@@ -96,5 +96,29 @@ describe('buildGenerationNodeTimelineClip', () => {
       })
       expect(await buildGenerationNodeTimelineClip(still, { fps: 30 })).toMatchObject({ type: 'image', frameCount: 90, endFrame: 90 })
     })
+
+    it('preserves measured audio metadata when probing fails', async () => {
+      readAudioDurationSeconds.mockResolvedValue(null)
+      const source = { ...music(), meta: { durationSec: 12.5 } }
+      expect(await buildGenerationNodeTimelineClip(source, { fps: 30 }))
+        .toMatchObject({ type: 'audio', frameCount: 375, endFrame: 375 })
+    })
+
+    it('does not borrow the current video duration for a historical result', async () => {
+      readVideoMetadata.mockResolvedValueOnce(null)
+      const source = videoNode({
+        meta: { videoDuration: 12 },
+        history: [{
+          id: 'older',
+          type: 'video',
+          url: 'nomi-local://asset/project/older.mp4',
+          createdAt: 1,
+        }],
+      })
+      expect(await buildGenerationNodeTimelineClip(source, {
+        fps: 30,
+        resultId: 'older',
+      })).toBeNull()
+    })
   })
 })

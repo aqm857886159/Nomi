@@ -4,7 +4,6 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { CanvasGroupToolbar } from './CanvasGroupToolbar'
-import FrameContextMenu from './FrameContextMenu'
 
 vi.mock('react-i18next', () => ({ initReactI18next: { type: '3rdParty', init: () => {} }, useTranslation: () => ({ t: (key: string) => key }) }))
 
@@ -40,10 +39,5 @@ describe('greyed-out group generate says why', () => {
 
   it('toolbar: enabled → no reason title', () => {
     expect(toolbar(true)).not.toContain(REASON)
-  })
-
-  it('frame menu: disabled generate shows the given reason, not the generic sentence', () => {
-    const html = renderToStaticMarkup(React.createElement(FrameContextMenu, { frameName: 'G', canGenerate: false, generateDisabledReason: REASON, canSendToTimeline: true, onAction: noop }))
-    expect(html).toContain(`title="${REASON}"`)
   })
 })

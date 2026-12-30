@@ -98,6 +98,7 @@ export type DesktopMediaBridge = {
       customColumns?: { name: string; hint?: string }[]
       concurrency?: number
       shotIndexes?: number[]
+      retryShotRange?: { startSeconds: number; endSeconds: number }
       /** 这次拆解挂在哪个分镜表节点上：账按它记、断了按它接着来，报价卡也按它说是哪张表。 */
       nodeId?: string
     }) => Promise<{
@@ -121,14 +122,12 @@ export type DesktopMediaBridge = {
       }[]
       durationSeconds: number
       hasAudio: boolean
-      /** 这张表是不是整条片子（超上限时自动抬了阈值，全片覆盖不变但行变少）。 */
-      cutCoverage: ShotCutCoverage
       failedShotIndexes: number[]
       /** 整次拆解层面的原因（如「对白没取到」）；UI 顶部一行显示，不摊进每一格。 */
       failureReason?: string
       /** 失败类别（机器可读）。`local-speech` = 本地离线转写那一路挂了，UI 据此给「改用云端重试」。 */
       failureKind?: 'local-speech'
-    } | null>
+    } & ({ cutCoverage: ShotCutCoverage; retryShot?: never } | { retryShot: true; cutCoverage?: never }) | null>
     /**
      * 撤回这个窗口发起的那次拆解（按 requestId）。不等回话也行：撤了之后主进程不再起新的一步、不再进付费闸，
      * 那次 `deconstruct` 回 `null`。已经过了付费闸的那一次照常结算（在途断开是第二刀）。

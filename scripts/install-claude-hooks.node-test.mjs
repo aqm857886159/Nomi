@@ -142,3 +142,10 @@ test('分型只看可执行行：注释里的 exit 2 不算，脚本自己 exit 
 
 // Keep the optional attention path inside check:claude-hooks, including native-player absence.
 import './attention-cue/attention-cue.node-test.mjs'
+
+test('hook 本身存在也必须检查它交给 node 和 bash 的脚本', () => {
+  const source = BLOCKING_SRC + 'node "$ROOT/scripts/foo.mjs"\nbash scripts/sub/bar.sh\n# scripts/old.sh'
+  const input = { ...GOOD, scriptSources: { [BYPASS]: source } }
+  assert.equal(validateRegistration(input).length, 2)
+  assert.deepEqual(validateRegistration({ ...input, existingScripts: [BYPASS, 'scripts/foo.mjs', 'scripts/sub/bar.sh'] }), [])
+})

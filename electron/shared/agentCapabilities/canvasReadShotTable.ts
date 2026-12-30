@@ -9,6 +9,8 @@
 // 以及 `canvasReadCompact.ts` 的 `formatCanvasForAgent`（应用内 Agent 的 look_at_canvas 文本）。两条路读同一个 canonical 字段，
 // 不许再长出第二个「把 meta.shotTable 变成模型读得懂的东西」的函数。
 import { z } from "zod";
+import { filmRhythm } from "../canvas/filmRhythm";
+import { isDroppedShot, shotLearnedFrom, type RemadeNodeFacts } from "../canvas/remake";
 import { deconstructionShotTableSchema, readShotTable, type ShotTableDocument } from "../canvas/shotTable";
 import { stripNomiErrorCode } from "../nomiErrorCodes";
 
@@ -17,16 +19,16 @@ import { stripNomiErrorCode } from "../nomiErrorCodes";
  *
  * - `fieldCharacters` 400：读图腿让模型写的是「30–60 字的画面描述」和「一段可直接喂图片模型的提示词」
  *   （`electron/video/deconstructVideo.ts` 的 `buildShotAnalysisPrompt`），实际 100–300 字。400 能把一整段提示词原样带给
- *   Agent（复刻要的就是它），又不让一格失控的长文（对白转写、用户粘贴）吃掉整张表的预算。
- * - `textCharacters` 20 000：一张表所有格子加起来的上限（≈ 7k token，128k 上下文的 6% 以内）。按每镜约 400 字算能放下约 50 镜——
- *   15–60 秒的广告片切出来通常 8–40 镜，整张表一次读全；超过的按「勾选的先、其余按表序」放，放不下的明说没放。
- * - `rows` 60：与上面同一个量级的硬上限（切点上限 `MAX_CUTS` = 120，最长的表约 121 行）。行数本身也要封顶：
- *   一行即使格子全空也有十几个字段名的开销。
+ *   Agent，又不让一格失控的长文（对白转写、用户粘贴）吃掉整张表的预算。
+ * - `textCharacters` 20 000：一张表所有格子加起来的上限（≈ 7k token，128k 上下文的 6% 以内）。整张放不下时，没勾选的镜先去掉
+ *   imagePrompt / motionPrompt 再放：那两段写的是「它长什么样」，镜头次序、每镜多长、谁说了什么才是照着拍时要学的，
+ *   少一镜就断了骨架（161 秒的参考片切出 66 镜，从前只读得到前 50 镜左右）。还放不下的按「勾选的先、其余按表序」，明说没放。
+ * - `rows` 121：切点上限 `MAX_CUTS` = 120，最长的表就是 121 行。
  * - `columns` 16：内置 6 列 + 用户自加的列；自定义列不设上限的话，列名本身就能撑爆。
  * - `selectedShots` 200：勾选的镜号是数字，便宜，但仍要封顶（分镜表文档本身不限行数）。
  */
 export const SHOT_TABLE_READ_LIMITS = Object.freeze({
-  rows: 60,
+  rows: 121,
   columns: 16,
   fieldCharacters: 400,
   columnLabelCharacters: 60,
@@ -55,13 +57,25 @@ const shotTableReadRowSchema = z.object({
   selected: z.literal(true).optional(),
   /** 可见列的非空格子，键是 `columns[].columnId`。 */
   cells: z.record(boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters)),
-  /** 读图腿给这一镜写的图片提示词（复刻这一镜时最该原样用的那段）。 */
+  /** 读图腿照原片这一镜写的图片提示词：说的是原片长什么样，不是新片该长什么样。 */
   imagePrompt: boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters).optional(),
   /** 运镜提示词——只在和 `motion` 列不同时给（两者同源，相同就不重复占预算）。 */
   motionPrompt: boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters).optional(),
   /** 这一镜没读出来（读图失败）；原因在 failureReason。 */
   unread: z.literal(true).optional(),
   failureReason: boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters).optional(),
+}).strict();
+
+const seconds = z.number().finite().nonnegative();
+/** 字段的意思见 `filmRhythm.ts`。 */
+const rhythmSchema = z.object({
+  secondsPerShot: seconds,
+  secondsPerShotByThird: z.tuple([seconds, seconds, seconds]),
+  shotsInFirst3Seconds: z.number().int().nonnegative(),
+  shotsInOpening: z.array(z.object({ seconds, shots: z.number().int().nonnegative() }).strict()).max(3),
+  spokenPerSecond: seconds.optional(),
+  longestSilence: z.object({ startSeconds: seconds, endSeconds: seconds }).strict().optional(),
+  shotsWithScreenText: z.number().int().nonnegative(),
 }).strict();
 
 export const canvasReadShotTableSchema = z.object({
@@ -76,8 +90,12 @@ export const canvasReadShotTableSchema = z.object({
   columns: z.array(shotTableReadColumnSchema).max(SHOT_TABLE_READ_LIMITS.columns),
   /** 表里一共多少行（rows 可能因为上限没放全）。 */
   rowCount: z.number().int().nonnegative(),
+  /** 从整张表算出来的节奏（不受 rows 放没放全影响）；还没拆出镜头就没有。 */
+  rhythm: rhythmSchema.optional(),
   /** 用户勾选的镜号，按表序。 */
   selectedShots: z.array(z.number().finite()).max(SHOT_TABLE_READ_LIMITS.selectedShots),
+  /** 照着这张表写的新镜头里，用户说「不拍了」的那几个节点。没有就缺席。 */
+  droppedNodeIds: z.array(identitySchema).max(SHOT_TABLE_READ_LIMITS.selectedShots).optional(),
   rows: z.array(shotTableReadRowSchema).max(SHOT_TABLE_READ_LIMITS.rows),
   /** 有行没放进 rows，或有格子 / 列被截断。 */
   truncated: z.literal(true).optional(),
@@ -93,7 +111,7 @@ function capText(value: string, max: number, flag: { cut: boolean }): string {
   return `${value.slice(0, max - 1)}…`;
 }
 
-function projectRow(row: FactRow, columns: readonly CanvasReadShotTable["columns"][number][], selected: boolean, flag: { cut: boolean }): { row: ReadRow; cost: number } {
+function projectRow(row: FactRow, columns: readonly CanvasReadShotTable["columns"][number][], selected: boolean, prompts: boolean, flag: { cut: boolean }): { row: ReadRow; cost: number } {
   const max = SHOT_TABLE_READ_LIMITS.fieldCharacters;
   let cost = 0;
   const take = (value: string | undefined): string | undefined => {
@@ -107,8 +125,8 @@ function projectRow(row: FactRow, columns: readonly CanvasReadShotTable["columns
     const text = take(row.cells[column.columnId]);
     if (text !== undefined) cells[column.columnId] = text;
   }
-  const imagePrompt = take(row.imagePrompt);
-  const motionPrompt = row.motionPrompt && row.motionPrompt !== row.cells.motion ? take(row.motionPrompt) : undefined;
+  const imagePrompt = prompts ? take(row.imagePrompt) : undefined;
+  const motionPrompt = prompts && row.motionPrompt && row.motionPrompt !== row.cells.motion ? take(row.motionPrompt) : undefined;
   const failureReason = row.visionFailed && row.failureReason ? take(stripNomiErrorCode(row.failureReason)) : undefined;
   return {
     cost,
@@ -132,7 +150,7 @@ function projectRow(row: FactRow, columns: readonly CanvasReadShotTable["columns
  * 分镜表节点的 meta → Agent 读到的那一块。读不出表（老格式 / 坏数据）→ undefined：分镜表那一侧 fail closed，
  * 这里不猜（`readShotTable` 失败的表在界面上也是「表找不到」）。
  */
-export function projectShotTableForAgent(meta: unknown): CanvasReadShotTable | undefined {
+export function projectShotTableForAgent(meta: unknown, tableNodeId = "", canvas: readonly RemadeNodeFacts[] = []): CanvasReadShotTable | undefined {
   const table = readShotTable(meta);
   if (!table) return undefined;
   const flag = { cut: false };
@@ -152,19 +170,28 @@ export function projectShotTableForAgent(meta: unknown): CanvasReadShotTable | u
   const selectedRows = table.rows.filter(isSelected);
   if (selectedRows.length > limits.selectedShots) flag.cut = true;
 
-  // 放行顺序：勾选的先（「复刻我勾的这几镜」必须读得到），其余按表序；输出永远按表序。
+  // 整张带着提示词放不下：没勾选的镜先不带（见 SHOT_TABLE_READ_LIMITS 的 textCharacters）。
+  const whole = table.rows.slice(0, limits.rows).reduce((sum, row) => sum + projectRow(row, columns, isSelected(row), true, { cut: false }).cost, 0);
+  const lean = whole > limits.textCharacters;
+  if (lean) flag.cut = true;
+
+  // 放行顺序：勾选的先（「照我勾的这几镜」必须读得到），其余按表序；输出永远按表序。
   const admitted = new Map<string, ReadRow>();
   let budget = limits.textCharacters;
   for (const row of [...selectedRows, ...table.rows.filter((candidate) => !isSelected(candidate))]) {
     if (admitted.size >= limits.rows) break;
-    const projected = projectRow(row, columns, isSelected(row), flag);
+    const projected = projectRow(row, columns, isSelected(row), !lean || isSelected(row), flag);
     if (projected.cost > budget) break;
     budget -= projected.cost;
     admitted.set(row.rowId, projected.row);
   }
   if (admitted.size < table.rows.length) flag.cut = true;
 
+  const nodeById = (id: string) => canvas.find((node) => node.id === id);
+  const dropped = canvas.filter((node) => shotLearnedFrom(node.meta)?.tableNodeId === tableNodeId && isDroppedShot(node, nodeById)).map((node) => node.id);
+
   const source = table.source;
+  const rhythm = filmRhythm(table.rows);
   const notice = source.errorMessage?.trim() ? capText(stripNomiErrorCode(source.errorMessage), limits.fieldCharacters, flag) : undefined;
   const progress = source.status === "running" && source.progressDetail?.trim()
     ? capText(source.progressDetail, limits.fieldCharacters, flag) : undefined;
@@ -177,7 +204,9 @@ export function projectShotTableForAgent(meta: unknown): CanvasReadShotTable | u
     ...(progress !== undefined ? { progress } : {}),
     columns,
     rowCount: table.rows.length,
+    ...(rhythm ? { rhythm } : {}),
     selectedShots: selectedRows.slice(0, limits.selectedShots).map((row) => row.order),
+    ...(dropped.length ? { droppedNodeIds: dropped.slice(0, limits.selectedShots) } : {}),
     rows: table.rows.flatMap((row) => admitted.get(row.rowId) ?? []),
     ...(flag.cut ? { truncated: true as const } : {}),
   };
@@ -206,25 +235,57 @@ function shotRanges(shots: readonly number[]): string {
   return parts.join(", ");
 }
 
-/** 预算紧时的一行：只留镜号、勾选和起草最要紧的那一段（imagePrompt，没有就 visual），截到这么长。 */
+/** 勾选的镜放不下时，留下的那一格最多这么长。 */
 const LEAN_FIELD_CHARACTERS = 200;
+/** full = 有什么给什么；cells = 不带两段提示词；数字 = 只剩画面和对白，每格最多这么多字。没勾选的镜从左往右试，全表同一档。 */
+type RowDetail = "full" | "cells" | 60 | 40 | 24;
+const ROW_DETAILS: readonly RowDetail[] = ["full", "cells", 60, 40, 24];
 
-function rowLine(row: ReadRow, labels: ReadonlyMap<string, string>, lean = false): string {
-  const flags = [row.selected ? "已勾选" : "", row.unread ? `没读出${row.failureReason ? `（${oneLine(row.failureReason)}）` : ""}` : ""].filter(Boolean);
-  const head = `镜 ${row.shot} (${row.rowId}) ${row.startSeconds}–${row.endSeconds}s`;
-  if (lean) {
-    const key = row.imagePrompt ? "imagePrompt" : "visual";
-    const value = oneLine(row.imagePrompt ?? row.cells.visual ?? "");
-    const clipped = value.length > LEAN_FIELD_CHARACTERS ? `${value.slice(0, LEAN_FIELD_CHARACTERS - 1)}…` : value;
-    return [head, ...flags, ...(clipped ? [`${key}: ${clipped}`] : []), "其余格子略"].join(" · ");
-  }
-  const fields = [
-    ...Object.entries(row.cells).map(([columnId, value]) => `${labels.get(columnId) ?? columnId}: ${oneLine(value)}`),
-    ...(row.imagePrompt ? [`imagePrompt: ${oneLine(row.imagePrompt)}`] : []),
-    ...(row.motionPrompt ? [`motionPrompt: ${oneLine(row.motionPrompt)}`] : []),
-  ];
-  return [head, ...flags, ...fields].join(" · ");
+function clippedFields(fields: ReadonlyArray<readonly [string, string | undefined]>, max: number): string[] {
+  return fields.flatMap(([key, text]) => {
+    const value = oneLine(text ?? "");
+    return value ? [`${key}: ${value.length > max ? `${value.slice(0, max - 1)}…` : value}`] : [];
+  });
 }
+
+/** 每一行都有的开头：镜号、起止秒、勾没勾、读没读出来。 */
+function rowHead(row: ReadRow): string[] {
+  return [
+    `镜 ${row.shot} (${row.rowId}) ${row.startSeconds}–${row.endSeconds}s`,
+    ...(row.selected ? ["已勾选"] : []),
+    ...(row.unread ? [`没读出${row.failureReason ? `（${oneLine(row.failureReason)}）` : ""}`] : []),
+  ];
+}
+
+/** 勾选的镜整行放不下时留的那一行：照着这一镜拍最要紧的一段。 */
+function leanSelectedLine(row: ReadRow): string {
+  const picked = row.imagePrompt ? ["imagePrompt", row.imagePrompt] as const : ["visual", row.cells.visual] as const;
+  return [...rowHead(row), ...clippedFields([picked], LEAN_FIELD_CHARACTERS), "其余格子略"].join(" · ");
+}
+
+function rowLine(row: ReadRow, labels: ReadonlyMap<string, string>, detail: RowDetail): string {
+  if (typeof detail === "number") return [...rowHead(row), ...clippedFields([["visual", row.cells.visual], ["dialogue", row.cells.dialogue]], detail)].join(" · ");
+  return [
+    ...rowHead(row),
+    ...Object.entries(row.cells).map(([columnId, value]) => `${labels.get(columnId) ?? columnId}: ${oneLine(value)}`),
+    ...(detail === "full" && row.imagePrompt ? [`imagePrompt: ${oneLine(row.imagePrompt)}`] : []),
+    ...(detail === "full" && row.motionPrompt ? [`motionPrompt: ${oneLine(row.motionPrompt)}`] : []),
+  ].join(" · ");
+}
+
+function rhythmLine(rhythm: NonNullable<CanvasReadShotTable["rhythm"]>, table: CanvasReadShotTable): string {
+  const [opening, middle, ending] = rhythm.secondsPerShotByThird;
+  return [
+    `节奏: ${table.durationSeconds !== undefined ? `全长 ${table.durationSeconds} 秒，` : ""}平均 ${rhythm.secondsPerShot} 秒换一镜（开头 ${opening}、中间 ${middle}、结尾 ${ending}），${[{ seconds: 3, shots: rhythm.shotsInFirst3Seconds }, ...rhythm.shotsInOpening].map(({ seconds, shots }) => `前 ${seconds} 秒 ${shots} 镜`).join("、")}`,
+    rhythm.spokenPerSecond !== undefined ? `说话每秒 ${rhythm.spokenPerSecond} 个字` : "表里没有对白",
+    ...(rhythm.longestSilence ? [`最长一段没人说话在 ${rhythm.longestSilence.startSeconds}–${rhythm.longestSilence.endSeconds}s`] : []),
+    `${rhythm.shotsWithScreenText} 镜屏幕上有字`,
+  ].join("；");
+}
+
+/** 照着一条片子拍新的，学什么、不拿什么。只有这一处说，工具说明和技能都不再各写一遍。 */
+const HOW_TO_LEARN_FROM_IT = "镜号就是用户在表里看到的编号。照着它拍新片时，学镜头次序、每镜多长、每一镜的景别和机位、它把那句话演成了什么动作、话怎么一步步递进、产品第几镜才出来；"
+  + "人、场景、台词、牌子、商标、功效说法都换成用户自己的，不把它的 imagePrompt 当起草提示词。用户只说复刻哪几镜、没给自己的东西，才以那一镜的 imagePrompt（没有就用 visual）起草。产品第几秒出来，看它第一次出现在哪一镜的 visual 里，用那一镜的起始秒。";
 
 /**
  * 一张分镜表的紧凑文本，长度 ≤ maxCharacters。勾选的行先占预算，其余按表序；没放下的镜号明着列出来，
@@ -243,7 +304,9 @@ export function formatShotTableForAgent(input: { id: string; title: string; tabl
   const lines = [header];
   if (table.notice) lines.push(`表顶提示: ${oneLine(table.notice)}`);
   if (table.progress) lines.push(`进度: ${oneLine(table.progress)}`);
-  if (table.rows.length) lines.push("镜号就是用户在表里看到的编号；复刻某一镜时，以那一镜的 imagePrompt（没有就用 visual）为起草提示词。");
+  if (table.rhythm) lines.push(rhythmLine(table.rhythm, table));
+  if (table.droppedNodeIds) lines.push(`用户划掉、不拍的新镜头: ${table.droppedNodeIds.join(", ")}（别再请他生成；要不要找回由他在表里点）`);
+  if (table.rows.length) lines.push(HOW_TO_LEARN_FROM_IT);
 
   const omittedNote = (shots: readonly number[]) => `…未列出 ${shots.length} 镜: ${shotRanges(shots)}（要读它们：请用户在表里勾选，勾选的镜永远先列出）`;
   const beyondCap = table.rowCount - table.rows.length;
@@ -252,15 +315,23 @@ export function formatShotTableForAgent(input: { id: string; title: string; tabl
   // 预留「未列出」那两行的最坏长度，保证它们永远写得下。
   const reserve = omittedNote(table.rows.map((row) => row.shot)).length + 1 + (beyondCap > 0 ? beyondNote.length + 1 : 0);
   let budget = maxCharacters - fixed.length - reserve;
-  // 整行放不下就退到精简行（镜号 + 起草提示词的前 200 字）；精简行也放不下才停——宁可每镜少说几格，也别让勾选的镜整行消失。
   const kept = new Map<string, string>();
-  for (const row of [...table.rows.filter((row) => row.selected), ...table.rows.filter((row) => !row.selected)]) {
-    const full = rowLine(row, labels);
-    const line = full.length + 1 <= budget ? full : rowLine(row, labels, true);
-    if (line.length + 1 > budget) break;
+  const keep = (row: ReadRow, line: string): boolean => {
+    if (line.length + 1 > budget) return false;
     budget -= line.length + 1;
     kept.set(row.rowId, line);
+    return true;
+  };
+  // 勾选的镜一行一行给到最全，放不下才精简；宁可每镜少说几格，也别让勾选的镜整行消失。
+  for (const row of table.rows.filter((row) => row.selected)) {
+    if (!keep(row, rowLine(row, labels, "full")) && !keep(row, leanSelectedLine(row))) break;
   }
+  // 没勾选的镜同一个详略：整张放得下就全给，放不下先一起去掉提示词，再一起精简。各行各退的话，开头写得细、后半截只剩镜号，
+  // 照着拍时最要紧的转折和产品出场恰好在后半截。
+  const others = table.rows.filter((row) => !row.selected);
+  const detail = ROW_DETAILS.find((level) =>
+    others.reduce((sum, row) => sum + rowLine(row, labels, level).length + 1, 0) <= budget) ?? 24;
+  for (const row of others) if (!keep(row, rowLine(row, labels, detail))) break;
   const out = [fixed, ...table.rows.flatMap((row) => kept.get(row.rowId) ?? [])];
   const omitted = table.rows.filter((row) => !kept.has(row.rowId)).map((row) => row.shot);
   if (omitted.length) out.push(omittedNote(omitted));

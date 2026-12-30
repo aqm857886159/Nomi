@@ -718,6 +718,7 @@
   "components": [
     "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
     "src/workbench/common/useDedupedModelSelect.ts",
+    "src/workbench/common/ModelPicker.tsx",
     "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
     "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx",
     "src/workbench/generationCanvas/nodes/composerBarYield.ts",
@@ -814,6 +815,10 @@
     {
       "file": "src/workbench/creation/storyboard/shotRow/ShotComposerBar.tsx",
       "reason": "分镜行底栏只把「已生成 / 已定稿 / 可找回」状态小标交给让位清单的同一个组件，不渲染模型选择器或样片行"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/shotRow/ShotFrameEditorBar.tsx",
+      "reason": "单帧静态画面底栏只选图片模型（无视频模型，不出现样片行）；借用 composerBarYield 仅用于窄栏把「选已有图 / 取上镜尾帧」收成纯图标，不出现样片模式的生成框让位或节点下方样片行"
     },
     {
       "file": "src/workbench/generationCanvas/spend/nodeMadeWith.ts",

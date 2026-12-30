@@ -44,7 +44,7 @@ export function NodeDerivedCopyBadge({ derivedFrom }: { derivedFrom: string }): 
   return (
     <button
       type="button"
-      className="generation-canvas-v2-node__derived-badge"
+      className="inline-flex min-h-6 cursor-pointer items-center gap-1 rounded-pill border-0 bg-nomi-paper/[0.88] px-2 py-[3px] font-[inherit] text-micro font-semibold leading-none text-nomi-accent shadow-nomi-md backdrop-blur-[8px] enabled:hover:bg-nomi-paper enabled:hover:text-nomi-ink disabled:cursor-not-allowed disabled:text-nomi-ink-40 disabled:opacity-[0.72]"
       aria-label={
         sourceNodeExists
           ? t('generationCommon.node.locateSource', { source: sourceNodeLabel })

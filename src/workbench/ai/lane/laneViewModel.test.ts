@@ -69,6 +69,29 @@ function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}):
 }
 
 describe('laneViewModel', () => {
+  it('only the host receipt can distinguish an explicit stop from an interrupted or old result', () => {
+    const cancelled = { code: 'capability_cancelled' }
+    const rows = [
+      { failure: cancelled, stopOutcome: 'stopped' as const },
+      { failure: cancelled },
+      { failure: { code: 'capability_receipt_unresolved' }, stopOutcome: 'check' as const },
+    ].map((meta, i) => toolRow({ toolCallId: `call-${i}`, toolName: 'preview_timeline', status: 'failed',
+      text: 'Tool execution was cancelled before completion.', meta }))
+    rows.push(part({ kind: 'host-note', noteType: LANE_APPROVAL_NOTE_TYPE,
+      data: { toolCallId: 'call-0', toolName: 'preview_timeline', decision: 'cancelled', cause: 'stopped' } }))
+    const view = laneViewModel(projection(rows), { ...labels, toolFailure: () => 'Keep the genuine error.' })
+    const receipts = view.items.flatMap(item => item.kind === 'tool' ? [item.receipt] : [])
+    expect(receipts).toMatchObject([
+      { status: 'output-denied', stopOutcome: 'stopped' },
+      { status: 'output-error', summary: 'Keep the genuine error.' },
+      { status: 'output-error', stopOutcome: 'check', failure: { code: 'capability_receipt_unresolved' } },
+    ])
+    expect(receipts[0]).not.toHaveProperty('failure')
+    expect(receipts[0]?.summary).toBeUndefined()
+    expect(receipts[0]?.output).toBeUndefined()
+    expect(receipts[1]).not.toHaveProperty('stopOutcome')
+  })
+
   it('keeps the fresh body model-only and marks only confirmed rereads', () => {
     const failure = laneToolPublicFailure({ code: 'capability_target_stale', staleReason: 'creator_hand_edit',
       message: 'Target changed.', nextAction: 'Revise.', now: 'private body' })
@@ -716,6 +739,20 @@ describe('审批（阶段 3a）', () => {
       expect(tool?.kind === 'tool' && tool.receipt.status).toBe('output-denied')
     },
   )
+
+  it('半路断掉的不写「已拒绝」：没人拒过它', () => {
+    const trailing = (decision: string) => {
+      const tool = laneViewModel(projection([NOTE(decision, 'nope'), RESULT]), labels).items.find((item) => item.kind === 'tool')
+      return tool?.kind === 'tool' && tool.receipt.trailing
+    }
+    expect([trailing('cancelled'), trailing('denied')]).toEqual([labels.interrupted, undefined])
+  })
+
+  it('他按了停：那一行写「中断」，不写「失败」', () => {
+    const stopped = { ...RESULT, toolCall: { ...RESULT.toolCall, _meta: { nomi: { failure: { code: 'capability_cancelled' as const } } } } }
+    const tool = laneViewModel(projection([stopped]), labels).items.find((item) => item.kind === 'tool')
+    expect(tool?.kind === 'tool' && tool.receipt).toMatchObject({ trailing: labels.interrupted })
+  })
 
   it('放行的记录不改收据的状态：它没被拒，它只是被批准了', () => {
     const model = laneViewModel(

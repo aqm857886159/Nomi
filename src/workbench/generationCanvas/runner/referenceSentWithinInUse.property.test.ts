@@ -37,6 +37,7 @@ import {
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { applyHeadlessParamDefaults, taskTemplateParams } from '../../../../electron/catalog/taskParams'
 import { modelReferenceSelection } from '../../../../electron/catalog/modelCatalogListing'
+import { firstString, isJsonRecord } from '../../../../electron/jsonUtils'
 import { findReferenceResidue } from '../../../../electron/catalog/archetypeInput'
 import { assertNoReferenceResidueBeforeSend } from '../../../../electron/tasks/referenceResidueGuard'
 import { matchNomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
@@ -49,7 +50,7 @@ import {
 } from '../../../../electron/catalog/newapiTransport'
 import { APIMART_VIDEO_MODELS } from '../../../../electron/catalog/apimartVideos'
 import { APIMART_IMAGE_MODELS } from '../../../../electron/catalog/apimartImages'
-import { selectExecutableModel, selectTaskMapping, type CatalogState, type HttpOperation, type Model, type Vendor } from '../../../../electron/catalog/types'
+import { selectExecutableModel, selectTaskMapping, type CatalogState, type HttpOperation, type Model, type ProfileKind, type Vendor } from '../../../../electron/catalog/types'
 import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
 import { wireReferencedParamKeys } from '../../../../electron/catalog/paramTranslate'
 import { DEFAULT_SLOT_INPUT_KEY } from '../../../../electron/catalog/referenceReachability'
@@ -67,7 +68,8 @@ import { buildCatalogTaskRequest } from './catalogTaskActions'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { resolveReferencePlacement, resolveReferenceSlots } from './referenceSlots'
 
-const REF = 'nomi-local://ref/'
+// 使用项目素材的正式地址形状，保留同一个前缀逐项追踪模板和最终请求。
+const REF = 'nomi-local://asset/project-ref/assets/'
 const img = (name: string) => `${REF}${name}.png`
 const imgs = (count: number, prefix = 'u', from = 1) => Array.from({ length: count }, (_, i) => img(`${prefix}${from + i}`))
 const vid = (name: string) => `${REF}${name}.mp4`
@@ -180,7 +182,7 @@ function wire(transport: Transport, request: { kind: string; prompt: string; ext
   if (!transport.op) return null
   let guarded: Record<string, unknown> | undefined
   try {
-    guarded = assertNoReferenceResidueBeforeSend(structuredClone(request.extras ?? {}) as never, 'property-test') as Record<string, unknown> | undefined
+    guarded = assertNoReferenceResidueBeforeSend(structuredClone(request.extras ?? {}) as never, 'property-test', request.kind as ProfileKind) as Record<string, unknown> | undefined
   } catch (error) {
     if (matchNomiErrorCode(String((error as Error).message)) === 'reference-not-in-use') return null
     throw error
@@ -188,7 +190,10 @@ function wire(transport: Transport, request: { kind: string; prompt: string; ext
   // 发送前的通用判定（方式缺必需输入）也是主进程拒发：放一边的那张不发之后方式缺了输入，就整单不发，同样一个字节都不上线。
   let extras: Record<string, unknown> | undefined
   try {
-    extras = applyHeadlessParamDefaults(guarded, modelReferenceSelection(transport.vendor.key, transport.model, request.kind),
+    // 与 runTask 一样，按这次请求已解析出的方式选槽。不能拿节点偏好或模板默认方式替代。
+    const archetype = request.extras?.archetype
+    const modeId = firstString(isJsonRecord(archetype) ? archetype.modeId : request.extras?.modeId)
+    extras = applyHeadlessParamDefaults(guarded, modelReferenceSelection(transport.vendor.key, transport.model, request.kind, modeId),
       transport.op.defaultParams, transport.op.body)
   } catch (error) {
     if (definiteSendRefusalOf(error)) return null
@@ -747,14 +752,14 @@ describe('主进程拒发：绕过渲染层，把节点 meta 原样塞进 extras
     // 模拟一个不经 buildReferenceExtras 的入口：节点 meta 原样进 extras，只留渲染层那份 archetypeInput。
     const raw = { ...request, extras: { ...graph.node.meta, archetypeInput: request.extras?.archetypeInput ?? {} } }
     expect(findReferenceResidue(raw.extras)).not.toEqual([])
-    expect(() => assertNoReferenceResidueBeforeSend(raw.extras as never, 'test')).toThrow(/NOMI_ERR::reference-not-in-use::/)
+    expect(() => assertNoReferenceResidueBeforeSend(raw.extras as never, 'test', 'text_to_video')).toThrow(/NOMI_ERR::reference-not-in-use::/)
     expect(wire(relayTransport('seedance-2', seedance.id, 'text_to_video'), raw as never)).toBeNull()
   })
 
   it('当前方式声明了的值照发（首尾帧方式的两帧不拒、不改）', () => {
     const archetype = archetypeOf('doubao-seedance-2.0')
     const request = rendererRequest(graphOn(archetype, 'doubao-seedance-2.0', 'apimart', 'firstlast', { firstFrameUrl: img('f'), lastFrameUrl: img('l') }))
-    expect(assertNoReferenceResidueBeforeSend(structuredClone(request.extras!) as never, 'test')).toEqual(request.extras)
+    expect(assertNoReferenceResidueBeforeSend(structuredClone(request.extras!) as never, 'test', 'image_to_video')).toEqual(request.extras)
   })
 
   it('认得每一个请求体实际读的参考键，值是字符串、数组还是对象形（[{url, role}]、火山 content）都认', () => {

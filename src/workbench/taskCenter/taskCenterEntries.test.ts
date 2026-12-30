@@ -316,7 +316,8 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
         action: { kind: 'interrupt_generation', nodeId: 'local' }, attemptCount: 2,
         historyAttempts: [{ id: 'run:older', action: null }],
       })
-      expect(view.summary).toMatchObject({ running: 1, overallProgressPercent: 40 })
+      expect(view.summary.running).toBe(1)
+      expect(view.summary).not.toHaveProperty('overallProgressPercent')
     }
   })
   const sample = {
@@ -335,6 +336,37 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
     expect(view.rows[0]).toMatchObject({ group: 'done', outcome: 'error' })
     expect(view.rows[0].action).toEqual({ kind: 'retry_one_off', nodeId: 'v', run: { sampleFinal: { draftTaskId: 'draft-1', resolution: '1080p' } } })
     expect(view.summary.failed).toBe(1)
+  })
+
+  it('同一样片的 4k 失败按原档重试，非法档不能偷偷改成默认档', () => {
+    const retry = (sampleFinalResolution: string) => {
+      const row = { ...hdRow(), sampleFinalResolution }
+      return buildTaskCenterView({ entries: [row], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 2 * HOUR }).rows[0].action
+    }
+    expect(retry('4k')).toEqual({ kind: 'retry_one_off', nodeId: 'v', run: { sampleFinal: { draftTaskId: 'draft-1', resolution: '4k' } } })
+    expect(retry('2160p')).toBeNull()
+  })
+
+  it('同号 1080p 找回不能冲掉 4k 失败，队列与重开仍认同一档', () => {
+    const start = T0 + HOUR
+    const failed = (id: string, startedAt: number, completedAt: number) => ({
+      id, status: 'error' as const, startedAt, updatedAt: completedAt, completedAt, error: 'HTTP 500 upstream',
+      attempt: { vendorKey: 'apimart', modelKey: sample.model, draftTaskId: sample.taskId, sampleFinalResolution: id },
+    })
+    // 离入队时间最近的是另一档。不能把那次运行配给 4k 队列行。
+    const runs = [failed('4k', start + 500, start + 1000), failed('1080p', start, start + 200)]
+    const source = sampleNode({ history: [finalAt(T0 + 2 * HOUR)], runs } as Partial<GenerationCanvasNode>)
+    for (const entries of [[hdRow({ sampleFinalResolution: '4k' })], []]) {
+      const view = buildTaskCenterView({ entries, batches, nodes: [source], fallbackTitle: 'Shot', now: T0 + 3 * HOUR })
+      expect(view.rows).toHaveLength(1)
+      expect(view.rows[0]).toMatchObject({
+        id: entries.length ? 'hd' : 'run:4k', outcome: 'error',
+        action: { kind: 'retry_one_off', nodeId: 'v', run: { sampleFinal: { draftTaskId: 'draft-1', resolution: '4k' } } },
+        historyAttempts: [{ id: 'run:1080p', outcome: 'success', action: null }],
+      })
+      expect(view.summary.failed).toBe(entries.length ? 1 : 0)
+      expect(summarizeTaskCenterGeneration({ entries, batches, nodes: [source] }).failed).toBe(view.summary.failed)
+    }
   })
 
   it('旧高清因缺密钥被拦，不能借后来的普通失败生成一颗高清重试按钮', () => {
@@ -358,7 +390,7 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
   })
 
   it('样片过期 / 不在了：如实留着失败，不给任何重试（不退回重新出样片）', () => {
-    const expired = buildTaskCenterView({ entries: [hdRow()], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 72 * HOUR })
+    const expired = buildTaskCenterView({ entries: [hdRow()], batches, nodes: [sampleNode()], fallbackTitle: 'Shot', now: T0 + 168 * HOUR })
     expect(expired.rows[0]).toMatchObject({ outcome: 'error', action: null })
     const gone = buildTaskCenterView({ entries: [hdRow()], batches, nodes: [sampleNode({ result: undefined })], fallbackTitle: 'Shot', now: T0 + 2 * HOUR })
     expect(gone.rows[0]).toMatchObject({ outcome: 'error', action: null })
@@ -369,6 +401,22 @@ describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () =
     expect(landed.rows[0]).toMatchObject({ group: 'done', outcome: 'success' })
     const older = buildTaskCenterView({ entries: [hdRow()], batches, nodes: [sampleNode({ history: [finalAt(T0 + HOUR / 2)] } as Partial<GenerationCanvasNode>)], fallbackTitle: 'Shot', now: T0 + 3 * HOUR })
     expect(older.rows[0]).toMatchObject({ outcome: 'error' })
+  })
+
+  it('FLUX 历史失败按原 hd 重试，不能交给现在的另一个连接', () => {
+    const key = 'flux-3-video-sample'
+    const result = {
+      ...sample, model: key,
+      provenance: { provider: 'apimart', timestamp: T0, params: { extras: { modelKey: key, archetype: { id: key, modeId: 't2v' } } } },
+    }
+    const action = (vendorKey: string) => {
+      const attempt = { vendorKey, modelKey: key, draftTaskId: sample.taskId, sampleFinalResolution: 'hd' }
+      const runs = [{ id: 'hd', status: 'error' as const, startedAt: T0 + HOUR, updatedAt: T0 + HOUR, error: 'HTTP 500 upstream', attempt }]
+      const source = sampleNode({ result, runs } as Partial<GenerationCanvasNode>)
+      return buildTaskCenterView({ entries: [], batches, nodes: [source], fallbackTitle: 'Shot', now: T0 + 2 * HOUR }).rows[0].action
+    }
+    expect(action('apimart')).toEqual({ kind: 'retry_one_off', nodeId: 'v', run: { sampleFinal: { draftTaskId: 'draft-1', resolution: 'hd' } } })
+    expect(action('apimart--other')).toBeNull()
   })
 
   it('改一块没成：再发同一份；重开以后那一份不在了就不给重试，不退成整张重画', () => {
@@ -441,7 +489,7 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
     expect(view.rows.find((r) => r.nodeId === 'n-recov')?.action).toEqual({ kind: 'recover_generation', nodeId: 'n-recov' })
     expect(view.rows.find((r) => r.nodeId === 'n-sample-ok')).toMatchObject({
       settledCredits: 1.5,
-      sampleExpiry: { kind: 'hours', count: 5, warning: false },
+      sampleExpiry: { kind: 'days', count: 6, warning: false },
     })
     expect(view.rows.find((r) => r.nodeId === 'n-refund')).toMatchObject({
       settledCredits: 0,
@@ -526,7 +574,7 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
     ])
   })
 
-  it('D2a/D2b：已完成未过期样片直接提供「出高清」动作、已过期不给；活跃批次计算整体进度环百分比与今日账单', () => {
+  it('已完成未过期样片提供「出高清」动作、已过期不给；活跃批次保留单镜进度与今日账单', () => {
     const sampleDraft = {
       id: 'res-sample-hd',
       type: 'video' as const,
@@ -574,8 +622,9 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
     const view = buildTaskCenterView({ projectId: 'project-test', entries: liveEntries, batches: batchMap, nodes, fallbackTitle: 'Shot', now: T0 + HOUR })
     const fast = summarizeTaskCenterGeneration({ projectId: 'project-test', entries: liveEntries, batches: batchMap, nodes })
     expect(view.summary).toEqual(fast)
-    // 批次内 3 镜：1 完成(100) + 1 运行中(60) + 1 排队(0) = 53%
-    expect(view.summary.overallProgressPercent).toBe(53)
+    expect(view.summary).toMatchObject({ running: 1, queued: 1 })
+    expect(view.summary).not.toHaveProperty('overallProgressPercent')
+    expect(view.rows.find((row) => row.nodeId === 's-running')?.percent).toBe(60)
     expect(view.rows.find((r) => r.nodeId === 's-sample')).toMatchObject({
       isBatchMember: true,
       batchTotal: 3,
@@ -585,9 +634,10 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
     // 今日账单只计今天（0.8），绝不混入昨天的 9.9
     expect(view.todayLedger).toEqual({ spentCredits: 0.8, refundedCount: 0, hasReceipts: true })
 
-    // 样片过期后不提供「出高清」按钮
-    const expiredView = buildTaskCenterView({ projectId: 'project-test', entries: [], batches: {}, nodes: [nodes[0]!], fallbackTitle: 'Shot', now: T0 + 8 * HOUR })
-    expect(expiredView.rows[0]?.action).toBeNull()
+    // 重开后，下载链接已过期仍可凭样片号出高清，直到任务到期。
+    const reopened = (now: number) => buildTaskCenterView({ projectId: 'project-test', entries: [], batches: {}, nodes: [nodes[0]!], fallbackTitle: 'Shot', now })
+    expect(reopened(T0 + 73 * HOUR).rows[0]?.action).toEqual(view.rows.find((r) => r.nodeId === 's-sample')?.action)
+    expect(reopened(T0 + 168 * HOUR).rows[0]?.action).toBeNull()
   })
 
   it('同镜头 60 秒内先失败再重试在跑：失败条目绝不误匹配新在跑 run，折叠历史恰好 1 条不重复', () => {

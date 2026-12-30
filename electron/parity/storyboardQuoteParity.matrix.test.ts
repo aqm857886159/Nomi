@@ -262,7 +262,8 @@ const seedanceShot = (extra: Partial<PlanShot> = {}): PlanShot => ({
 const planOf = (shots: PlanShot[], extra: Partial<StoryboardPlan> = {}): StoryboardPlan => ({ title: "报价对拍", anchors: [], shots, ...extra });
 const HERO = { id: "hero", kind: "character" as const, carrier: "visual" as const, name: "阿泽", description: "短发、黑色风衣",
   modelKey: "gpt-image-2", modelVendor: VENDOR };
-const KEYFRAME = { enabled: true, prompt: "街口全景", modelKey: "gpt-image-2", modelVendor: VENDOR };
+const KEYFRAME_DRAFT = { prompt: "街口全景", modelKey: "gpt-image-2", modelVendor: VENDOR };
+const KEYFRAME_FRAMES: NonNullable<PlanShot["frames"]> = [{ id: "frame-1", source: { kind: "generate", ...KEYFRAME_DRAFT } }];
 /** 先按这份方案落好画布（只摆不生成），再把方案改掉去跑——「先前落过、后来在分镜表里改了」。 */
 const landedAs = (plan: StoryboardPlan) => async () => { for (const row of await rowsOf(plan)) await materializeShotRow(context(plan), row.shot, row.mode); };
 const nodeWhere = (test: (meta: Record<string, unknown>) => boolean) => canvas().nodes.find((node) => test((node.meta ?? {}) as Record<string, unknown>))!;
@@ -289,25 +290,25 @@ const SCENARIOS: Scenario[] = [
     card: ["Seedance 2.0 Fast · 9:16 · 720p · 5s"],
     sends: ["doubao-seedance-2.0 · t2v · 720p · 9:16 · 5 秒"] },
   { name: "首帧还没出图：先发首帧，镜头按带一张首帧报",
-    plan: planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]),
+    plan: planOf([seedanceShot({ modeId: "firstlast", frames: KEYFRAME_FRAMES })]),
     card: ["本镜首帧 · GPT Image 2 · 9:16 · 1K\nSeedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["gpt-image-2 · t2i · 1K · 9:16", "doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "首帧还没出图、画幅跟整片默认",
-    plan: planOf([seedanceShot({ modeId: "firstlast", params: { resolution: "480p" }, keyframe: KEYFRAME })]),
+    plan: planOf([seedanceShot({ modeId: "firstlast", params: { resolution: "480p" }, frames: KEYFRAME_FRAMES })]),
     card: ["本镜首帧 · GPT Image 2 · 自动 · 1K\nSeedance 2.0 Mini · 自动 · 480p · 5s"],
     sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · firstlast · 480p · adaptive · 5 秒 · 1 张图"] },
   { name: "首帧已经出好、镜头还没落",
     before: async () => {
-      await landedAs(planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]))();
+      await landedAs(planOf([seedanceShot({ modeId: "firstlast", frames: KEYFRAME_FRAMES })]))();
       canvas().deleteNode(nodeWhere((meta) => meta.storyboardKeyframe !== true).id);
       canvas().updateNode(nodeWhere((meta) => meta.storyboardKeyframe === true).id, { status: "success", result: { id: "kf", type: "image", url: "nomi-local://asset/keyframe.png", createdAt: 1 } });
     },
-    plan: planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]),
+    plan: planOf([seedanceShot({ modeId: "firstlast", frames: KEYFRAME_FRAMES })]),
     card: ["Seedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["doubao-seedance-2.0 · mini · firstlast · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "首帧关掉了、画布上还留着没出图的那张：只发镜头",
-    before: landedAs(planOf([seedanceShot({ modeId: "omni", keyframe: KEYFRAME })])),
-    plan: planOf([seedanceShot({ modeId: "omni", keyframe: { ...KEYFRAME, enabled: false } })]),
+    before: landedAs(planOf([seedanceShot({ modeId: "omni", frames: KEYFRAME_FRAMES })])),
+    plan: planOf([seedanceShot({ modeId: "omni", inactiveFirstFrameDraft: KEYFRAME_DRAFT })]),
     card: ["Seedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["doubao-seedance-2.0 · mini · t2v · 480p · 9:16 · 5 秒"] },
   { name: "提到一张还没出图的参考卡：先出卡，镜头按带一张参考报；没人提到的卡不出",
@@ -421,7 +422,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
   it("没有勾选清单的卡（一镜先出首帧再出视频）：一张图、一条视频各写一行拿什么做", async () => {
     let details: unknown;
     useSpendConfirmStore.setState({ requestConfirm: async (request) => { details = request.details; return true; } });
-    const plan = planOf([seedanceShot({ modeId: "firstlast", keyframe: KEYFRAME })]);
+    const plan = planOf([seedanceShot({ modeId: "firstlast", frames: KEYFRAME_FRAMES })]);
     const [drafts] = [...(await storyboardBatchDrafts(context(plan), { anchors: [], rows: await rowsOf(plan) })).values()];
     await confirmGenerationSpend(drafts.map(({ node }) => node), { project: null, title: "生成", message: "", initiator: "user", price: [], graph: drafts.at(-1)!.graph });
     expect(details).toEqual([{ label: "GPT Image 2", value: "9:16 · 1K" }, { label: "Seedance 2.0 Mini", value: "9:16 · 480p · 5s" }]);

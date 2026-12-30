@@ -1,0 +1,42 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "video.take-apart",
+  "description": "Split a canvas film into a shot table (timing, visual, speech, text). Remaking or studying a film's shots. Table exists: look_at_canvas. One clip's speech: read_transcript. Long films quote first; retry while reading.",
+  "effect": "reversible_local",
+  "effectGroups": null,
+  "examples": [
+    {
+      "arguments": {
+        "nodeId": "video-1"
+      },
+      "when": "Film dropped in:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "media",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "take_apart_video",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "nodeId": {
+        "description": "Film node id (look_at_canvas).\nmaxLength=200.",
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "nodeId"
+    ],
+    "type": "object"
+  }
+}

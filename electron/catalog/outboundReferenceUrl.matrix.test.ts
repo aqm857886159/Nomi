@@ -16,6 +16,7 @@
 // audio_setting …）：seed-elevenlabs-scribe-v2 的 multipart 取字节源由第 1 轮另一道门在取字节时补上，其余都把原样
 // 空格发了出去。改后参数层一处收口，全绿。
 import { describe, expect, it } from "vitest";
+import { desktopT } from "../desktopStrings";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { buildProfileHttpRequest, templateContext } from "./profileHttpRequest";
 import { applyHeadlessParamDefaults } from "./taskParams";
@@ -75,10 +76,10 @@ function transportFor(mapping: Mapping): { vendor: Vendor; model: Model } {
 }
 
 /** 和 runtime.runTask 同顺序建出这条 mapping 要发的东西（渲染结果，传输层之前）。 */
-function renderedRequest(mapping: Mapping, extras: Record<string, unknown>): string {
+function renderedRequest(mapping: Mapping, extras: Record<string, unknown>, modeId?: string): string {
   const { vendor, model } = transportFor(mapping);
-  const guarded = assertNoReferenceResidueBeforeSend(structuredClone(extras), mapping.id);
-  const defaulted = applyHeadlessParamDefaults(guarded, modelReferenceSelection(vendor.key, model, mapping.taskKind),
+  const guarded = assertNoReferenceResidueBeforeSend(structuredClone(extras), mapping.id, mapping.taskKind);
+  const defaulted = applyHeadlessParamDefaults(guarded, modelReferenceSelection(vendor.key, model, mapping.taskKind, modeId),
     mapping.create.defaultParams, mapping.create.body);
   const request = { kind: mapping.taskKind, prompt: "一个镜头", extras: defaulted } as TaskRequest;
   const built = buildProfileHttpRequest({ vendor, model, apiKey: "k", request, operation: mapping.create });
@@ -107,6 +108,73 @@ const ARCHETYPE: Cell[] = FLAT.filter(({ mapping }) => {
 
 const extrasWith = (keys: string[]) => Object.fromEntries(keys.map((key) => [key, referenceValue(key, RAW)]));
 
+// 同一图生模板会读互斥方式。按供应商示例分组，仍用模板独立核对并集，不能因方式少报了某个键而漏测。
+type Probe = [modeId: string, keys: string[], canonical?: Record<string, unknown>];
+type Probes = { refused: string; groups: Probe[] };
+const images = { referenceImages: [RAW] };
+const videos = { referenceVideoUrls: [RAW] };
+const frames = { firstFrameUrl: RAW, lastFrameUrl: RAW };
+const refs = ["image_urls", "video_urls", "audio_urls"];
+const both = ["first_frame_image", "last_frame_image"];
+
+function probes(mapping: Mapping): Probes | undefined {
+  if (mapping.vendorKey !== "apimart" || mapping.taskKind !== "image_to_video") return;
+  switch (mapping.modelKey) {
+    case "doubao-seedance-2.5":
+    case "doubao-seedance-2.5-sample":
+    case "seedance-2-6":
+    case "wan3.0-video":
+    case "wan3.0-video-prime":
+    case "happywan":
+    case "happywan-prime":
+      return { refused: "audio_urls", groups: [
+        ["first", ["image_with_roles"], { firstFrameUrl: RAW }],
+        [mapping.modelKey.includes("seedance") ? "omni" : "ref", refs, { ...images, ...videos, referenceAudioUrls: [RAW] }],
+      ] };
+    case "magi-2":
+    case "kling-v4":
+      return { refused: "image_urls", groups: [["i2v", both], [mapping.modelKey === "magi-2" ? "ref" : "reference", refs]] };
+    case "kling-v4-flash":
+      return { refused: "image_urls", groups: [["i2v", ["first_frame_image"]], ["ref", ["image_urls", "video_urls"]]] };
+    case "flux-3-video":
+    case "flux-3-video-sample":
+      return { refused: "video_urls", groups: [
+        ["i2v", ["image_urls"], images], ["v2v", ["video_urls"], videos], ["v2v", ["video_url"]],
+      ] };
+    case "gemini-omni-1.2-flash":
+    case "gemini-omni-1.2-flash-ext":
+      return { refused: "last_frame_image", groups: [
+        ["firstlast", both, frames], ["reference", ["image_urls"], images], ["edit", ["video_urls"], videos],
+      ] };
+  }
+}
+
+function checkReferences({ keys, mapping }: Cell, nested: boolean) {
+  const wrap = (values: Record<string, unknown>) => nested ? { archetypeInput: values } : values;
+  const plan = probes(mapping);
+  const original = () => renderedRequest(mapping, wrap(extrasWith(keys)));
+  if (!plan) {
+    const sent = original();
+    expect(sent).not.toContain(RAW);
+    expect(sent).toContain(SERIALIZED);
+    return;
+  }
+  expect(original).toThrow(desktopT("modelConstraints.parameterCombination", { parameter: plan.refused }));
+  expect(plan.groups.flatMap(([, group]) => group).sort()).toEqual(keys);
+  for (const [modeId, group] of plan.groups) {
+    // 一次只给被测位带空格的文件名，其他必需位用不同链接，避免漏掉一个字段也能过。
+    for (const target of group) {
+      const input = Object.fromEntries(group.map((key) => {
+        const url = key === target ? RAW : "https://cdn.example.com/" + key;
+        return [key, modeId === "first" && key === "image_with_roles" ? [{ url, role: "first_frame" }] : referenceValue(key, url)];
+      }));
+      const sent = renderedRequest(mapping, wrap(input), modeId);
+      expect(sent).not.toContain(RAW);
+      expect(sent).toContain(SERIALIZED);
+    }
+  }
+}
+
 describe(`出站参考链接：参数层序列化覆盖 ${FLAT.length} 条内置 mapping（平铺参数 / 标准输入键两条路）+ ${ARCHETYPE.length} 条（archetypeInput 路）`, () => {
   it("覆盖面：内置 mapping 里读参考参数的至少 120 条、档案路至少 120 条，模板读到的参考键至少 40 个", () => {
     expect(FLAT.length).toBeGreaterThanOrEqual(120);
@@ -114,27 +182,31 @@ describe(`出站参考链接：参数层序列化覆盖 ${FLAT.length} 条内置
     expect(new Set(FLAT.flatMap((cell) => cell.keys)).size).toBeGreaterThanOrEqual(40);
   });
 
-  it.each(FLAT)("平铺参数 $id 读 $keys：请求里没有原样空格，序列化后的链接到了", ({ mapping, keys }) => {
-    const sent = renderedRequest(mapping, extrasWith(keys));
-    expect(sent).not.toContain(RAW);
-    expect(sent).toContain(SERIALIZED);
-  });
+  it.each(FLAT)("平铺参数 $id 读 $keys：请求里没有原样空格，序列化后的链接到了", (cell) => checkReferences(cell, false));
 
-  it.each(ARCHETYPE)("archetypeInput 路 $id 读 $keys：请求里没有原样空格，序列化后的链接到了", ({ mapping, keys }) => {
-    const sent = renderedRequest(mapping, { archetypeInput: extrasWith(keys) });
-    expect(sent).not.toContain(RAW);
-    expect(sent).toContain(SERIALIZED);
-  });
+  it.each(ARCHETYPE)("archetypeInput 路 $id 读 $keys：请求里没有原样空格，序列化后的链接到了", (cell) => checkReferences(cell, true));
 
   // headless / MCP 调用方只给标准输入键：参考由主进程翻译、按请求体读的键落位（headlessReferenceOverlay → 唯一降级函数），
   // 落到的键不一定在共享键表里（Wan 3.0 / Kling 3.0 的 audio、RunningHub 的 generateAudio …）。
   const CANONICAL = { referenceImages: [RAW], firstFrameUrl: RAW, lastFrameUrl: RAW, referenceVideoUrls: [RAW], referenceAudioUrls: [RAW] };
+  function standardRequests(mapping: Mapping): string[] {
+    const plan = probes(mapping);
+    // 旧标准输入能发的仍原样过全链；只能互斥发送的，原混输须明确拒，再逐方式验证投影。
+    if (!plan || !plan.groups.some(([, , input]) => input)) return [renderedRequest(mapping, CANONICAL)];
+    expect(() => renderedRequest(mapping, CANONICAL)).toThrow(desktopT("modelConstraints.parameterCombination", { parameter: plan.refused }));
+    return plan.groups.flatMap(([modeId, , input]) => {
+      if (!input) return [];
+      const sent = renderedRequest(mapping, input, modeId);
+      expect(sent).toContain(SERIALIZED);
+      return [sent];
+    });
+  }
   it.each(FLAT)("标准输入键路 $id：请求里没有原样空格", ({ mapping }) => {
-    expect(renderedRequest(mapping, CANONICAL)).not.toContain(RAW);
+    for (const sent of standardRequests(mapping)) expect(sent).not.toContain(RAW);
   });
 
   it("标准输入键路覆盖面：至少 120 条 mapping 的请求里收到了序列化后的参考", () => {
-    const reached = FLAT.filter(({ mapping }) => renderedRequest(mapping, CANONICAL).includes(SERIALIZED));
+    const reached = FLAT.filter(({ mapping }) => standardRequests(mapping).some((sent) => sent.includes(SERIALIZED)));
     expect(reached.length).toBeGreaterThanOrEqual(120);
   });
 });

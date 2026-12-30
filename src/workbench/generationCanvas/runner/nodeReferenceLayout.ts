@@ -17,10 +17,10 @@ import { GENERIC_REFERENCE_SLOTS } from '../../../../electron/shared/modelArchet
 export { nodeReferenceArm, type NodeReferenceArm } from '../../../../electron/shared/canvas/edgeAdmission'
 
 /**
- * 参考区的摆法：只有槽和总数上限。故意不是完整的 ArchetypeMode——通用臂的摆法不是档案方式，类型上递不进发送侧
+ * 参考区的摆法：只看槽、参考总数与附件上限。故意不是完整的 ArchetypeMode——通用臂的摆法不是档案方式，类型上递不进发送侧
  * （buildArchetypeInputParams / uploadPlacementForMode 要的是 ArchetypeMode）。
  */
-export type ReferenceLayout = Pick<ArchetypeMode, 'slots' | 'maxTotalReferences'>
+export type ReferenceLayout = Pick<ArchetypeMode, 'slots' | 'maxTotalReferences' | 'attachmentLimits'>
 
 const genericLayoutCache = new Map<string, ReferenceLayout>()
 

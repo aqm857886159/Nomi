@@ -442,6 +442,29 @@ export async function canvasZoomOutAboveDetailLine(win, label = 'zoom out above 
   return false
 }
 
+/**
+ * 放大到细节线以上（与 canvasZoomOutAboveDetailLine 对偶）：开场全览多张卡时，自动适屏可能缩到细节线以下，
+ * 失选卡片按设计退回轻量卡（不挂版本宫格 / 卡面控件）。判线只读产品唯一主人，点 + 到越线并等视口停稳。
+ */
+export async function canvasZoomInAboveDetailLine(win, label = 'zoom in above detail line') {
+  const { isZoomedOutForLightweight, LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } = detailLine()
+  const percent = (viewport) => `${Math.round(viewport.zoom * 1000) / 10}%`
+  const before = await readCanvasViewport(win)
+  if (!before) throw new Error(`${label}：读不到画布视口`)
+  if (!isZoomedOutForLightweight(before.zoom)) return false
+  let current = before
+  for (let step = 0; step < 12; step += 1) {
+    await canvasZoomStep(win, 'in', label)
+    await waitForCanvasViewportSettled(win)
+    current = await readCanvasViewport(win)
+    if (current && !isZoomedOutForLightweight(current.zoom)) {
+      console.log(`  [画布] ${label}：缩放 ${percent(before)} → ${percent(current)}`)
+      return true
+    }
+  }
+  throw new Error(`${label}：连点放大后缩放 ${current ? percent(current) : '未知'} 仍在细节线（${LIGHTWEIGHT_NODE_ZOOM_THRESHOLD * 100}%）以下`)
+}
+
 /** 缩放簇里的 ⋯（视图选项）触发钮。开 / 关 / 判焦点都经它，别在走查里按文案另抄一份。 */
 export function canvasViewOptionsButton(win) {
   return win.locator(CANVAS_ZOOM_BAR).getByRole('button', { name: navAny('viewOptions') })
@@ -927,7 +950,7 @@ export async function openTimelineClipMenu(win, label = 'open timeline clip menu
 export async function showCreationDocument(win, label = 'show creation document') {
   const editor = win.locator('[data-creation-editor="true"]:visible').first()
   if (await editor.isVisible().catch(() => false)) return
-  const back = win.locator('[data-storyboard-plan-footer="true"]:visible').getByRole('button', { name: new RegExp(`^(${alternatives(['storyboardEditor.backToCreation'])})$`) }).first()
+  const back = win.locator('[data-storyboard-plan-header="true"]:visible').getByRole('button', { name: new RegExp(`^(${alternatives(['storyboardEditor.backToCreation'])})$`) }).first()
   await clickOrFail(back, `${label}：点分镜编辑器底栏「返回原稿」`)
   await expect(editor, `${label}：点了「返回原稿」，文稿编辑器没出来`).toBeVisible()
 }

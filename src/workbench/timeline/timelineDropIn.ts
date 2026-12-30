@@ -6,7 +6,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { useWorkbenchStore } from '../workbenchStore'
 import { dropAssetsOnTimeline } from './addAssetToTimeline'
 import { clientXToFrame } from './kernel/timelineGeometry'
-import { buildSnapPoints, heldSnap, pixelThresholdToFrames, snapEnds, snapLabel } from './snapping'
+import { buildSnapPoints, heldSnap, pixelThresholdToFrames, resolveSnap, snapEnds, snapLabel } from './snapping'
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME, type TimelineIncoming } from './timelineDragPayload'
 import { followEdges, type EdgeScroll } from './timelineEdgeScroll'
@@ -57,7 +57,15 @@ function land(now: Carrying): TimelineDrop {
   // 第一段总是从头开始，不管指针停在哪。
   const empty = timeline.tracks.every((track) => track.clips.length === 0)
   const pointed = empty ? 0 : clientXToFrame(now.at.clientX, lanes?.getBoundingClientRect().left ?? 0, scale)
-  const { start, snap } = !empty && now.snaps(now.at) ? snapEnds(pointed, length, buildSnapPoints(timeline, targets), pixelThresholdToFrames(scale)) : { start: pointed, snap: null }
+  const snapping = !empty && now.snaps(now.at)
+  const points = snapping ? buildSnapPoints(timeline, targets) : []
+  const threshold = pixelThresholdToFrames(scale)
+  const head = snapping && now.carried.seconds === undefined
+    ? resolveSnap(pointed, points, threshold)
+    : null
+  const { start, snap } = snapping && now.carried.seconds !== undefined
+    ? snapEnds(pointed, length, points, threshold)
+    : { start: head?.frame ?? pointed, snap: head }
   const rowKind = now.carried.kind === 'audio' ? 'sound' : 'picture'
   const drop: TimelineDrop = { startFrame: start, ...now.aim(rowKind, now.at.clientY), rowKind }
   const before = now.shown

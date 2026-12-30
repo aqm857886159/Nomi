@@ -28,7 +28,7 @@ vi.mock('../../design', () => ({
   IconActionButton: ({ icon, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon: React.ReactNode }) => (
     <button {...rest}>{icon}</button>
   ),
-  DesignSegmentedControl: () => null,
+  NomiSegmented: () => null,
   DesignSwitch: () => null,
   ICON_TIERS: {
     corner: { size: 13, stroke: 1.8 },

@@ -27,7 +27,7 @@ function readModeSwitchNotice(meta: Record<string, unknown> | undefined): ModeSw
 }
 
 function inputSignature(inputs: readonly ModeInput[]): string {
-  return inputs.map((input) => `${input.asset}:${input.slots.join('/')}`).join('|')
+  return inputs.map((input) => `${input.asset}:${(input.imageList ? 'list/' : '') + input.slots.join('/')}`).join('|')
 }
 
 /** 这次写入里输入可能变了的节点：进出边变了的目标 + 自己 meta 变了的节点（上传列表住在 meta）。 */

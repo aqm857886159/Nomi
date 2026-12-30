@@ -15,6 +15,22 @@ export const ANCHOR_KIND_META_KEY = 'anchorKind' as const
 
 export type VisualAnchorKind = 'character' | 'scene' | 'prop'
 
+/**
+ * 一镜的静帧：起草时给一镜写了首帧提示词，方案里就多一张图（`<镜号>-frame`），人和产品照那一镜，出好了接回那一镜当参考。
+ * 它和参考卡一样先出图、不占镜号；它不是设定图：不定妆、不进 @ 的推荐位，自己还要参考人物卡。
+ */
+export const SHOT_STILL_KIND = 'frame' as const
+export type PlanCardKind = VisualAnchorKind | typeof SHOT_STILL_KIND
+
+export const shotStillId = (shotId: string): string => `${shotId}-${SHOT_STILL_KIND}`
+
+type PlanRow = { readonly role?: string; readonly anchorKind?: string }
+export const isShotStill = (row: PlanRow | undefined | null): boolean => row?.role === 'anchor' && row.anchorKind === SHOT_STILL_KIND
+/** 会参考同一份方案里的卡：镜头，和镜头的静帧。人物、场景、道具卡自己不参考别的卡。 */
+export const takesPlanCards = (row: PlanRow): boolean => row.role !== 'anchor' || isShotStill(row)
+export const isShotStillNode = (node: VisualAnchorNodeLike | undefined | null): boolean =>
+  node?.kind === 'image' && node.meta?.[ANCHOR_KIND_META_KEY] === SHOT_STILL_KIND
+
 /** 会落成参考卡的锚种类全集——全仓只在这里写一份（style 恒文本语义，不在内）。 */
 export const VISUAL_ANCHOR_KINDS: ReadonlySet<string> = new Set<VisualAnchorKind>(['character', 'scene', 'prop'])
 
@@ -47,7 +63,7 @@ export function visualAnchorKindOf(node: VisualAnchorNodeLike | undefined | null
  * 锚种类 → 画布节点种类。角色/场景有专用卡；道具无专用节点种类 → 用 image（通用参考图节点），
  * 由 `meta.anchorKind:'prop'` 把它认回道具。文本锚（style）不落图，不走到这。
  */
-export function anchorKindToNodeKind(kind: PlanAnchorKind): 'character' | 'scene' | 'image' {
+export function anchorKindToNodeKind(kind: PlanAnchorKind | PlanCardKind): 'character' | 'scene' | 'image' {
   if (kind === 'character') return 'character'
   if (kind === 'scene') return 'scene'
   return 'image'

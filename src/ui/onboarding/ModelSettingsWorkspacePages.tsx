@@ -1,11 +1,11 @@
 import React, { type JSX } from 'react'
-import { IconArrowLeft, IconChevronDown, IconTrash } from '@tabler/icons-react'
+import { IconChevronDown, IconTrash } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import type { Mapping } from '../../../electron/catalog/types'
 import type { ModelUnitPrice, ModelUsagePeriod } from '../../../electron/shared/contracts/modelSettingsAccount'
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { getAssistantBrandIcon } from '../../config/assistantIcons'
-import { DesignButton, DesignSwitch, ICON_TIERS, IconActionButton, NomiSegmented, NomiSelect, StatusBadge, VendorLogoImage } from '../../design'
+import { DesignButton, DesignSwitch, ICON_TIERS, NomiSegmented, NomiSelect, StatusBadge, VendorLogoImage } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { isComfyuiVendorKey } from '../../workbench/generationCanvas/model/comfyuiVendor'
@@ -46,42 +46,6 @@ export class ModelSettingsDetailBoundary extends React.Component<
   }
 }
 
-export function ModelSettingsPageHeader({
-  title,
-  subtitle,
-  backLabel,
-  onBack,
-  actions,
-  backAutoFocus = false,
-}: {
-  title: string
-  subtitle?: string
-  backLabel: string
-  onBack: () => void
-  actions?: React.ReactNode
-  backAutoFocus?: boolean
-}): JSX.Element {
-  return (
-    <header className="sticky top-0 z-10 flex h-14 min-h-14 items-center gap-2 border-b border-nomi-line-soft bg-nomi-paper px-4 pr-12">
-      <IconActionButton
-        data-model-settings-back
-        autoFocus={backAutoFocus}
-        onClick={onBack}
-        aria-label={backLabel}
-        title={backLabel}
-        size={28}
-        className="!size-7 shrink-0 text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
-        icon={<IconArrowLeft size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />}
-      />
-      <div className="min-w-0 flex-1">
-        <h2 className="m-0 truncate text-body font-semibold leading-5 text-nomi-ink" title={title}>{title}</h2>
-        {subtitle ? <p className="m-0 mt-0.5 truncate text-caption leading-4 text-nomi-ink-60" title={subtitle}>{subtitle}</p> : null}
-      </div>
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
-    </header>
-  )
-}
-
 export function ModelWorkspaceRecovery({
   vendorName,
   modelKey,
@@ -99,7 +63,7 @@ export function ModelWorkspaceRecovery({
       data-model-settings-model={modelKey}
       data-model-settings-recovery
     >
-      <ModelSettingsPageHeader
+      <SettingsPageHeader
         title={modelKey}
         subtitle={vendorName}
         backLabel={t('common.back')}
@@ -179,7 +143,7 @@ export function ModelWorkspacePage({
   const switchLocked = connection?.enabledLocked ?? Boolean(enabledLocked || missingFormat)
   return (
     <div className="flex h-full min-h-0 flex-col" data-model-settings-page="model" data-model-settings-model={modelKey}>
-      <ModelSettingsPageHeader
+      <SettingsPageHeader
         title={connection?.title || model.labelZh || modelKey}
         subtitle={t('onboardingProviders.workspace.modelIdentity', { vendor: vendorName, model: modelKey })}
         backLabel={t('common.back')}
@@ -458,7 +422,7 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
   }
   const row = 'grid grid-cols-[minmax(0,1fr)_auto_4rem] items-center gap-2 border-b border-nomi-line-soft px-2 py-1.5 text-caption'
   return <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="usage">
-    <ModelSettingsPageHeader title={t('settings.modelsHome.usageTitle')} subtitle={name} backLabel={t('common.back')} onBack={onBack} />
+    <SettingsPageHeader title={t('settings.modelsHome.usageTitle')} subtitle={name} backLabel={t('common.back')} onBack={onBack} />
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h3 className="text-caption font-semibold">{t('settings.modelsHome.spent')}</h3>
         <NomiSegmented ariaLabel={t('settings.modelsHome.spent')} density="compact" fit="content" value={String(period)}

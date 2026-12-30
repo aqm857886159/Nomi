@@ -6,13 +6,16 @@
 // 而且两个都在编译同一批 src 文件。
 //
 // app、CommonJS 主进程、NodeNext 岛、浏览器夹具和两类测试对 module / moduleResolution / types 的要求不同。
-// 一个入口调度五份检查，check:test-types 并发运行两类测试工程，也能单独用 pnpm run check:test-types 重跑。
+// 一个入口调度五份检查，check:test-types 并发检查两类测试工程，任一工程报错即失败，也能单独用 pnpm run check:test-types 重跑。
 // 六个工程都只查类型。dist-electron 仍由 build-electron.mjs 使用兼容版编译器生成。
 import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { TYPECHECK_PROJECTS } from './lib/typecheckProjects.mjs'
+import { TYPECHECK_PROJECTS, TYPECHECK_STARTED } from './lib/typecheckProjects.mjs'
 import { tscCommand } from './lib/tsc-run.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -69,8 +72,24 @@ export async function runTypecheckJobs(jobs, { run = spawnJob, now = Date.now } 
   }
 }
 
+// 同一账号的工作树共用一个 SQLite 写锁，不依赖仓库盘符、临时目录或 PID 文件。
+// 仅在独立的 typecheck 进程里等待，钩子仍可调度其他任务。进程异常退出时系统归还文件锁。
+export async function withTypecheckSlot(run, { dir = path.join(os.homedir(), '.cache', 'nomi'), timeout = 600_000 } = {}) {
+  fs.mkdirSync(dir, { recursive: true })
+  const lock = new DatabaseSync(path.join(dir, 'typecheck.sqlite'), { timeout })
+  try {
+    lock.exec('BEGIN IMMEDIATE')
+    return await run()
+  } finally {
+    lock.close()
+  }
+}
+
 async function main() {
-  const { results, failed, wallMs, sumMs } = await runTypecheckJobs(TYPECHECK_JOBS)
+  const { results, failed, wallMs, sumMs } = await withTypecheckSlot(() => {
+    process.send?.(TYPECHECK_STARTED)
+    return runTypecheckJobs(TYPECHECK_JOBS)
+  })
   for (const result of results) {
     const mark = result.code === 0 ? '✅' : '✖'
     console.log(`${mark} ${result.name}（${(result.ms / 1000).toFixed(1)}s）`)

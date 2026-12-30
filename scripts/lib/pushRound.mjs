@@ -22,7 +22,7 @@ const isTagRef = (ref) => ref.remoteRef.startsWith('refs/tags/')
  *   · 具名豁免 TAG_IN_MAIN：只对 refs/tags/*，且本地 SHA 已是 origin/main 的祖先（inMain(sha)）→ 跳过并打印 TAG_IN_MAIN_NOTICE；
  *   · 其余所有非零更新（分支、非 tag 的 ref、不在 main 的 tag）→ 都要判，且 SHA 必须等于当前工作树 HEAD——
  *     门岗跑的是工作树，不一致就阻断（fail-closed），哪怕那个 SHA 在 main 上。
- * 没有任何 ref 行（手动重跑）= 判当前 HEAD。返回 { check, reason?, blocked?, draft? }；draft = 云端这时不跑全套，见 onlyDrafts。
+ * 没有任何 ref 行（手动重跑）= 判当前 HEAD。返回 { check, reason?, blocked?, draft?, pullRequest? }；单一同仓正式请求可复用这一次查到的正文。
  */
 export function pushDecision(refs, headSha, inMain = () => false, options = {}) {
   const live = refs.filter((ref) => !ZERO_SHA.test(ref.localSha))
@@ -39,7 +39,7 @@ export function pushDecision(refs, headSha, inMain = () => false, options = {}) 
   if (branches.size && options.remoteUrl) {
     try {
       // 标签、别的 ref 和分支一起推时按正式的算。
-      if (checkPushRound(branches, { ...options, onlyBranches: branches.size === toCheck.length })) return { check: true, draft: true }
+      return { check: true, ...checkPushRound(branches, { ...options, onlyBranches: branches.size === toCheck.length }) }
     } catch (error) {
       return { check: true, blocked: error.message }
     }
@@ -51,21 +51,33 @@ export function pushDecision(refs, headSha, inMain = () => false, options = {}) 
  * 要推的每条分支，请求都还是草稿、或者还没开请求。草稿在云端不跑全套（quality-gate.yml 每个作业的 if），
  * 转正式那一刻对同一份代码全跑，所以本机也只查推出去就收不回的。只问 GitHub，没有开关；读不到、推主干，都按正式的算。
  */
-function onlyDrafts({ repo, branches, ask, log }) {
+function pullProfile({ repo, branches, ask, log }) {
   try {
-    return [...branches].every((branch) => {
-      if (branch === 'main') return false
-      const drafts = ask(['api', `repos/${repo}/pulls?state=open&per_page=100&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`, '--jq', '[.[].draft]'])
-      if (!Array.isArray(drafts)) throw new Error('返回格式异常')
-      return drafts.every((draft) => draft === true)
-    })
+    for (const branch of branches) {
+      if (branch === 'main') return {}
+      const pulls = ask(['api', `repos/${repo}/pulls?state=open&per_page=100&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`,
+        '--jq', 'if length == 1 then map({draft, number, repo: .head.repo.full_name, branch: .head.ref, title, body, createdAt: .created_at}) else map({draft}) end'])
+      if (!Array.isArray(pulls)) throw new Error('返回格式异常')
+      if (pulls.every((pull) => pull?.draft === true)) continue
+      // 多目标或多份请求仍走原来的分支查法，不能把其中一份套给其它分支。
+      if (branches.size !== 1 || pulls.length !== 1) return {}
+      const [pull] = pulls
+      if (pull?.draft !== false || pull.repo?.toLowerCase() !== repo.toLowerCase() || pull.branch !== branch) throw new Error('请求来源异常')
+      const { title, body, createdAt, number } = pull
+      if (!Number.isSafeInteger(number) || number < 1 || !title?.trim() || !createdAt?.trim() ||
+          (body !== null && typeof body !== 'string')) throw new Error('请求字段异常')
+      return { pullRequest: { available: true, title, body: body ?? '', createdAt, source: `${repo}#${number}（${branch}）` } }
+    }
+    return { draft: true }
   } catch (error) {
-    log(`[pre-push] 没读到请求是不是草稿，按正式的查：${error.message.split('\n')[0]}`)
-    return false
+    const reason = error.message.split('\n')[0]
+    log(`[pre-push] 没读到请求是不是草稿，按正式的查：${reason}`)
+    // 单一目标查不到时，不能回到本机临时分支，把网络错误误认成尚未开 PR。
+    return branches.size === 1 ? { pullRequest: { available: false, required: true, reason } } : {}
   }
 }
 
-// 只检查非删除的远端分支。手动快检、tag 和本地镜像没有对应的 Actions 运行。返回「这次推的全是草稿」。
+// 只检查非删除的远端分支。手动快检、tag 和本地镜像没有对应的 Actions 运行。
 function checkPushRound(branches, {
   remoteUrl, onlyBranches = true, cwd = process.cwd(), checkBase = checkFreshBase,
   read = execGhReadSync, changedFiles = [], log = console.error, ...rest
@@ -74,10 +86,11 @@ function checkPushRound(branches, {
   let repo
   try { repo = parseGitHubRepository(remoteUrl) } catch {
     log('[pre-push] 非 GitHub 远端，未查询 Quality Gate。')
-    return false
+    return {}
   }
   const ask = (args) => JSON.parse(read(args, { cwd, timeout: 20_000, killSignal: 'SIGKILL' }, { attempts: 2 }))
-  if (onlyBranches && onlyDrafts({ repo, branches, ask, log })) return true
+  const profile = onlyBranches ? pullProfile({ repo, branches, ask, log }) : {}
+  if (profile.draft) return profile
   for (const branch of branches) {
     // 一次取回所有状态再挑，不分开查排队和运行中，也就不会漏掉两次查询之间变了状态的那一轮。
     let runs
@@ -91,7 +104,7 @@ function checkPushRound(branches, {
     if (live) checkLiveRound({ repo, branch, live, ask, cwd, log, size: changedFiles?.length ?? 0, ...rest })
     checkRedRounds({ repo, branch, runs, ask, cwd, log, ...rest })
   }
-  return false
+  return profile
 }
 
 const runsOf = (repo, branch) => ['api', `repos/${repo}/actions/workflows/quality-gate.yml/runs?branch=${encodeURIComponent(branch)}&per_page=50`,

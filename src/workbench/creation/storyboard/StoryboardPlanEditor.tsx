@@ -4,10 +4,11 @@ import { deleteStoryboardRows, useStoryboardDeletionFocus, withoutStoryboardRows
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconMovie, IconPlayerPlay, IconX } from '@tabler/icons-react'
+import { IconPlayerPlay } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
 import { parseNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
-import { StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
+import { StoryboardPlanEditorHeader } from './StoryboardPlanEditorHeader'
+import { StoryboardBatchButton, StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
 import { notify } from '../../../ui/notificationPolicy'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -25,14 +26,16 @@ import {
   type PlanIssue,
 } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { isEmptyStoryboardPlan, stableShotId, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
+import { hasOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import StoryboardAnchorZone from './anchorZone/StoryboardAnchorZone'
 import StoryboardFilmAspect from './StoryboardFilmAspect'
+import StoryboardFilmFirstFrameSwitch, { StoryboardAnchorFilterBar } from './StoryboardFilmFirstFrameSwitch'
 import { NodePointerReturnDock } from '../../ai/pointer/NodePointerReturnDock'
 import { requestResidentComposerFocus } from '../../ai/residentComposerFocus'
 import StoryboardShotTable from './StoryboardShotTable'
-import { StoryboardShotCount, StoryboardWritingRows } from './StoryboardWritingPreview'
+import { StoryboardWritingRows } from './StoryboardWritingPreview'
 import { useStoryboardBeingWritten } from './storyboardWriting'
 import { ACTIVE_PLAN_SOURCE, selectActiveStoryboardDesign } from './activeStoryboardDesign'
 import {
@@ -44,6 +47,7 @@ import {
 } from './exec/storyboardRowStatus'
 import {
   generateAnchorCard,
+  generateShotFrame,
   generateShotRow,
   regenerateAnchorCard,
   regenerateShotRow,
@@ -52,11 +56,12 @@ import {
   toggleNodeFrozen,
   type RowActionContext,
 } from './exec/storyboardRowActions'
+import { isStoryboardPlaced } from './exec/storyboardRowDrafts'
+import { resolveStoryboardBatchPlanMode } from './exec/storyboardFrameActions'
 import { StoryboardRowPricesProvider } from './StoryboardRowPricesProvider'
 import { recoverNodeResult } from '../../generationCanvas/runner/recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
-import { runStoryboardAction } from './exec/storyboardActionGuard'
-import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
+import { runStoryboardAction, syncCanvasAutoReferences } from './exec/storyboardActionGuard'
 import { canvasNodeToAssetRefs } from '../../assets/assetTypes'
 import { AssetPreviewDialog } from '../../assets/AssetPreviewDialog'
 import type { AssetRef } from '../../assets/assetTypes'
@@ -69,7 +74,6 @@ import { describeBlocker, describeIssue } from './strategyText'
 import { storyboardShotId } from '../../generationCanvas/agent/storyboardStrategy'
 import { FOCUS_GENERATION_NODE_EVENT } from '../../generationCanvas/nodes/nodeSizing'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { autoReferenceFromCanvas } from './exec/storyboardAutoReference'
 
 /**
  * 分镜方案编辑器（v5 B：执行面）。表 = 画布节点的表格表示版——行内/批量直接生成，
@@ -129,6 +133,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const storyboardHistory = useWorkbenchStore((s) => (designId ? s.storyboardHistoryByDesignId[designId] : undefined))
   const { editorRef, lastEditorFocusRef, onFocusCapture, captureDeletedFocus } = useStoryboardDeletionFocus(plan)
   // 分镜页的滚动区：镜头表按它的视口只挂看得见的行（StoryboardShotTable 窗口化）。
+  const [selectionHost, setSelectionHost] = React.useState<HTMLDivElement | null>(null)
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const appendRevealRef = React.useRef<(shotId: string) => void>(null)
   const currentTargetRef = React.useRef({ projectId, activeDocumentId, designId, plan })
@@ -165,8 +170,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
 
   // 行执行态：plan × 画布节点的实时 derive（F2：组头/标题/footer 计数同一份，禁静态快照）。
   const rows = React.useMemo(
-    () => (plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, nodes: canvasNodes }) : []),
-    [plan, designId, imageModelOptions, videoModelOptions, canvasNodes],
+    () => (plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, nodes: canvasNodes, past: storyboardHistory?.past }) : []),
+    [plan, designId, imageModelOptions, videoModelOptions, canvasNodes, storyboardHistory?.past],
   )
   const batch = React.useMemo(() => deriveStoryboardBatch(rows), [rows])
   // 参考卡执行态（B3 图卡）：与行同一份 derive（生成态 / 是否出图）。
@@ -182,15 +187,16 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     .filter((card) => card.node && card.visual && card.resultUrl && !card.generating)
     .map((card) => `${card.anchor.id}=${card.resultUrl}`)
     .join('|')
+  const enabledKeyframeSignature = plan?.shots.filter(hasOpeningGeneratedFrame).map(stableShotId).join('|')
   React.useEffect(() => {
-    // 只认出图签名与方案身份：方案由写口现取，每次编辑都不重跑；自动补 @ 不占创作者撤销栈。
-    if (readyAnchorSignature) {
-      useWorkbenchStore.getState().editStoryboardPlan(
-        { documentId: designDocumentId, designId, recordHistory: false },
-        latest => autoReferenceFromCanvas(latest, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries),
-      )
-    }
-  }, [readyAnchorSignature, designDocumentId, designId])
+    // 只认出图签名、首帧启用状态与方案身份：方案由写口现取，每次编辑都不重跑；自动补 @ 不占创作者撤销栈。
+    if (!readyAnchorSignature) return
+    let live = true
+    const editWithoutHistory: EditStoryboardPlan = (edit) =>
+      useWorkbenchStore.getState().editStoryboardPlan({ documentId: designDocumentId, designId, recordHistory: false }, edit)?.plan ?? null
+    void syncCanvasAutoReferences(designId, currentTargetRef.current.plan, editWithoutHistory, () => live)
+    return () => { live = false }
+  }, [readyAnchorSignature, enabledKeyframeSignature, designDocumentId, designId])
 
   React.useEffect(() => {
     const onMentionPreview = (event: Event): void => {
@@ -310,17 +316,14 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       reference,
     ])
   }
-  const placed = rows.length > 0 && rows.every(row => row.exec.node &&
-    (!(row.shot.shotKind !== 'image' && row.shot.keyframe?.enabled) || row.exec.keyframeNode)) &&
-    anchorCards.every(card => card.anchor.carrier === 'text' || card.anchor.referenceUrl || card.anchor.referenceSourceNodeId || card.node)
+  const placed = isStoryboardPlaced(rows, anchorCards)
   const onPlaceOnCanvas = (): void => {
     if (placed) {
-      const nodeId = rows[0]?.exec.node?.id
       flushSync(() => setWorkspaceMode('generation'))
       // 「查看画布」= 带我去看**这一批**落在哪儿，不是「打开第 1 镜开始改」。
       // 所以只跳不选（`select: false`）：选中第 1 镜会浮出它那张 composer，
       // 而 composer 比卡本身宽，正好盖住紧挨着的第 2 镜——用户点「查看」却看不见第二个。
-      if (nodeId) window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId, select: false } }))
+      if (rows[0]) onLocateInCanvasRow(rows[0])
       return
     }
     void runAction(context => runStoryboardBatch(context, rows, { groupTitle: plan.title, placementOnly: true }))
@@ -332,9 +335,21 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const onGenerateRow = (runtime: StoryboardRowRuntime): void => {
     if (runtime.exec.status !== 'missing-required') void guardMaterialize([runtime], context => generateShotRow(context, runtime.shot, runtime.mode), `shot:${stableShotId(runtime.shot)}`)
   }
+  const onGenerateFrameRow = (runtime: StoryboardRowRuntime, frameId: string): void => {
+    void runAction(context => generateShotFrame(context, runtime.shot, frameId), [stableShotId(runtime.shot)], `shot:${stableShotId(runtime.shot)}:frame:${frameId}`)
+  }
+  const batchMode = resolveStoryboardBatchPlanMode(plan, designId, batch.runnable, t)
   const onRunBatch = (): void => {
     const running = batch.runnable
-    void guardMaterialize(running, context => runStoryboardBatch(context, running))
+    void guardMaterialize(
+      running,
+      context => runStoryboardBatch(context, running, batchMode.firstFramesOnly ? { firstFramesOnly: true } : undefined),
+    )
+  }
+  const onGenerateSelected = (selected: StoryboardRowRuntime[]): void => {
+    const running = deriveStoryboardBatch(selected).runnable
+    if (running.length === 0) return
+    void guardMaterialize(running, (context) => runStoryboardBatch(context, running))
   }
   /**
    * 「交给 Agent 改」（§2.7）：把选中的镜头挂成常驻 Agent 的引用，用户接着用人话说要改什么。
@@ -449,24 +464,19 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       data-storyboard-editor="true"
       data-storyboard-design={designId}
     >
-      <header className="flex items-center justify-between gap-3 h-12 px-4 border-b border-nomi-line">
-        <div className="flex items-center gap-2 min-w-0">
-          <IconMovie size={16} stroke={1.5} className="text-nomi-ink-60 shrink-0" />
-          <input
-            value={plan.title}
-            onChange={(event) => { const title = event.target.value; editPlan(latest => updateTitle(latest, title)) }}
-            aria-label={t('storyboardEditor.titleAria')}
-            placeholder={t('storyboardEditor.titlePlaceholder')}
-            className="min-w-0 max-w-[260px] text-title font-medium text-nomi-ink bg-transparent outline-none focus:bg-nomi-ink-05 rounded-nomi-sm px-1"
-          />
-          <StoryboardShotCount writing={writing} count={plan.shots.length} />
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
-            {t(placed ? 'storyboardEditor.viewOnCanvas' : 'storyboardEditor.placeOnCanvas')}
-          </WorkbenchButton>
-        </div>
-      </header>
+      <StoryboardPlanEditorHeader
+        title={plan.title}
+        count={plan.shots.length}
+        writing={writing}
+        onRename={title => editPlan(latest => updateTitle(latest, title))}
+        onBack={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}
+        onAddShot={onAddShot}
+      >
+        <WorkbenchButton size="sm" disabled={busy || rows.length === 0} onClick={onPlaceOnCanvas} data-place-storyboard={designId}>
+          {t(placed ? 'storyboardEditor.viewOnCanvas' : 'storyboardEditor.placeOnCanvas')}
+        </WorkbenchButton>
+        <StoryboardBatchButton label={batchMode.generateLabel} disabled={busy || batch.runnable.length === 0} onGenerate={onRunBatch} />
+      </StoryboardPlanEditorHeader>
 
       {/* 分镜行按**这块**的可用宽度分档（容器查询），不按视口宽——Agent 面板开/关才是真正的变量，
           视口宽只是它的一个远因。`container-type:inline-size` 同时把"内容反过来撑宽容器"这条路堵死，
@@ -518,20 +528,16 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               if (isPreviewAspectRatio(aspect)) useWorkbenchStore.getState().setCompositionAspect(aspect, 'storyboard')
               return next
             }} />
+            <StoryboardFilmFirstFrameSwitch plan={plan} rows={rows} onChange={editPlan} />
           </div>
-          {filterAnchorId ? (() => {
-            const anchor = plan.anchors.find((candidate) => candidate.id === filterAnchorId)
-            const hiddenGenerating = hiddenGeneratingCount(rows, visiblePositions)
-            return (
-              <div className="mb-2 flex items-center gap-2 rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05 px-2.5 py-1.5 text-caption text-nomi-ink-60" data-storyboard-filter="true">
-                <span className="min-w-0 truncate">{t('storyboardEditor.filter.active', { name: anchor?.name || t('storyboardEditor.unnamed'), count: visibleRows.length })}</span>
-                {hiddenGenerating > 0 ? <span className="shrink-0 text-nomi-warning">{t('storyboardEditor.filter.hiddenGenerating', { count: hiddenGenerating })}</span> : null}
-                <button type="button" onClick={() => setFilterAnchorId(null)} aria-label={t('storyboardEditor.filter.clear')} className="ml-auto shrink-0 size-5 grid place-items-center rounded-full text-nomi-ink-40 hover:bg-nomi-ink-10 hover:text-nomi-ink-80">
-                  <IconX size={13} stroke={1.8} />
-                </button>
-              </div>
-            )
-          })() : null}
+          {filterAnchorId ? (
+            <StoryboardAnchorFilterBar
+              anchorName={plan.anchors.find((candidate) => candidate.id === filterAnchorId)?.name ?? ''}
+              visibleCount={visibleRows.length}
+              hiddenGenerating={hiddenGeneratingCount(rows, visiblePositions)}
+              onClear={() => setFilterAnchorId(null)}
+            />
+          ) : null}
           {filterAnchorId && visibleRows.length === 0 ? <div className="mb-2 text-caption text-nomi-ink-40">{t('storyboardEditor.filter.empty')}</div> : null}
           <div className="flex flex-col gap-2">
             {writing && plan.shots.length === 0 ? null : <StoryboardShotTable
@@ -551,6 +557,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               onStoryboardShotSelect={onStoryboardShotSelect}
               onAgentHandoff={onAgentHandoff}
               onGenerateRow={onGenerateRow}
+              onGenerateFrameRow={onGenerateFrameRow}
+              onGenerateSelected={onGenerateSelected}
               onRegenerateRow={onRegenerateRow}
               onRecoverRow={onRecoverRow}
               onToggleFrozenRow={onToggleFrozenRow}
@@ -565,7 +573,11 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
                   return
                 }
                 try {
-                  const ids = selected.flatMap(runtime => [runtime.exec.node?.id, runtime.exec.keyframeNode?.id]).filter((id): id is string => Boolean(id))
+                  const ids = Array.from(new Set(selected.flatMap((runtime) => [
+                    runtime.exec.node?.id,
+                    runtime.exec.keyframeNode?.id,
+                    ...Object.values(runtime.exec.frameStates ?? {}).map((state) => state.nodeId),
+                  ]).filter((id): id is string => Boolean(id))))
                   const removed = selected.map(runtime => runtime.shot)
                   const deletion = deleteStoryboardRows(plan, removed, ids, useGenerationCanvasStore.getState())
                   captureDeletedFocus(editorRef.current)
@@ -578,6 +590,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               onPlayGroup={onStartPlayback}
               filterAnchorId={filterAnchorId}
               scrollRef={scrollRef}
+              selectionHost={selectionHost}
             />}
             {writing ? <StoryboardWritingRows writing={writing} plan={plan} /> : null}
           </div>
@@ -585,16 +598,13 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       </div>
       </StoryboardRowPricesProvider>
 
+      <div ref={setSelectionHost} data-storyboard-selection-host className="min-w-0" />
       <StoryboardPlanEditorFooter
         done={batch.countByStatus.done + batch.countByStatus.locked}
         failed={batch.countByStatus.failed}
         progress={excludedReasons.length > 0 ? `${excludedReasons.join(t('storyboardEditor.footer.reasonSeparator'))}${t('storyboardEditor.footer.excludedSuffix')}` : ''}
         issueLabel={visibleIssues.length > 0 ? t('storyboardEditor.issuesSummary', { count: visibleIssues.length, issue: firstIssueLabel(visibleIssues[0]) }) : undefined}
-        onBack={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}
-        onAddShot={onAddShot}
-        onGenerate={onRunBatch}
-        busy={busy}
-        runnableCount={batch.runnable.length}
+        summary={batchMode.summary}
       />
       {/* 只占中间那一行：「回到对话」浮在镜头上面，不压底栏。 */}
       <NodePointerReturnDock surface="storyboard" className="row-start-2 row-end-3" />

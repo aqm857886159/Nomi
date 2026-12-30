@@ -345,6 +345,7 @@ export const SURFACE_PORT_WIRE_ERROR_CODE_LIST = [
   // 文稿的选区 / 光标位置只在创作页编辑器里有（NF-1001-0001）。它和泛泛的「做不了」是两句不同的下一步：
   // 这一句能告诉模型改读整篇、告诉用户回创作页选中那段。
   "document_position_unavailable",
+  "document_read_only",
   // 素材库里没有这个编号。`fields` 说清它是哪个画布镜头，还是哪都没有。
   "media_not_found",
   "project_identity_unavailable",
@@ -478,6 +479,11 @@ export function surfacePortReplyPayload(value: unknown): { result: unknown } | {
   return { error: { code: "surface_port_unavailable" } };
 }
 
+export const DOCUMENT_READ_ONLY_COPY = {
+  zh: "有这一版不认识的格式，更新 Nomi 后再改",
+  en: "Unknown formatting. Update Nomi to edit.",
+} as const;
+
 export const DOCUMENT_POSITION_UNAVAILABLE_ADVICE = Object.freeze({
   message: "The requested script selection or cursor is unavailable (document_position_unavailable).",
   nextAction: "For write_script, ask the user to select the text or place the cursor on the creation page and send a new request. "
@@ -514,6 +520,10 @@ export function surfacePortFailureAdvice(failure: SurfacePortFailure): { message
     message: "The action was cancelled.", nextAction: "Wait for a new user instruction before starting another action.",
   };
   // 「这个面现在做不了这件事」和「目标过期」是两句不同的建议：前者重读多少次都不会变。
+  if (failure.code === "document_read_only") return {
+    message: DOCUMENT_READ_ONLY_COPY.en,
+    nextAction: `Nothing changed. Do not retry the write. Tell the user in their language (Chinese: “${DOCUMENT_READ_ONLY_COPY.zh}”). You can still use read_script to read the full script.`,
+  };
   if (failure.code === "document_position_unavailable") return DOCUMENT_POSITION_UNAVAILABLE_ADVICE;
   if (failure.code === "capability_unsupported") return {
     message: "This action is not available from where the user is right now (capability_unsupported).",

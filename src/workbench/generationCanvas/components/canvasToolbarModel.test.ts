@@ -95,7 +95,8 @@ describe('「+」菜单：点开、一个菜单两个入口（2026-10-08 Claude 
   const emptyState = fs.readFileSync(new URL('./CanvasEmptyState.tsx', import.meta.url), 'utf8')
 
   it('底部加节点条最后一颗「+」点开（不再悬停展开：hover 计时器与间隙桥整套删了，P1 不留两套）', () => {
-    expect(toolbar).toContain('onClick={() => setMoreOpen((open) => !open)}')
+    expect(toolbar).toContain('trigger={<TooltipTrigger asChild>')
+    expect(toolbar).not.toContain('moreAnchorRef')
     expect(toolbar).not.toContain('MORE_MENU_HOVER_DELAY_MS')
     expect(toolbar).not.toContain('data-canvas-more-hover-bridge')
     expect(toolbar).not.toContain('openTimerRef')

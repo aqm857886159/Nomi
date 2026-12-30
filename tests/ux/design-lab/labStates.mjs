@@ -44,6 +44,9 @@ export const LAB_SCREENS = {
   storyboard: {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/storyboard/states'),
   },
+  'storyboard-frames': {
+    registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/storyboardFrames/states'),
+  },
   'storyboard-reuse': {
     registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/storyboardReuse/states'),
   },

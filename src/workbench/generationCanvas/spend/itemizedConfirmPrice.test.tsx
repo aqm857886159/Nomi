@@ -50,9 +50,10 @@ import { runGroupGenerate } from '../components/groupGenerate'
 import { batchPlacement } from '../components/batchPlacement'
 import { confirmAndRunPlan } from '../components/batchPlanPreview'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
+import { handleCapabilityApply } from '../../capability/capabilityApplyHandler'
 import { SpendConfirmHost } from './SpendConfirmDialog'
 import { useSpendConfirmStore } from './spendConfirm'
-import { priceTotalsText, sendCostUnknownPill } from './sendCostFormat'
+import { priceTotalsForDisplay, priceTotalsText, sendCostUnknownPill } from './sendCostFormat'
 import { getSendCostUnit } from './sendCostUnitStore'
 
 const quote = (credits: number): VendorPricePreview => ({
@@ -208,6 +209,16 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     await cardShows(host, () => costText(host).includes(three!)) // 出过图的 D 默认没勾，不算进去
     tick(host, 'D')
     await cardShows(host, () => costText(host).includes(four!)) // 勾上 D 之后四项合计
+  })
+
+  it('拆一条长片先问他的那张卡：印主进程逐单问好的价，读图的粗估也算进去', async () => {
+    const host = mountCard()
+    const lines = Array.from({ length: 66 }, () => ({ vendorKey: 'apimart', modelKey: 'eyes', price: { ...quote(0.04), kind: 'rough', mediaKind: 'image', basis: 'official-token', sourceReason: 'token' } as VendorPricePreview }))
+    void handleCapabilityApply('spend.confirm', { intent: 'deconstruct', vendor: 'apimart', modelKey: 'eyes', callCount: 66, legs: [{ role: 'vision', vendor: 'apimart', modelKey: 'eyes' }], quote: { lines } })
+    await cardShows(host, () => host.querySelector('[data-spend-confirm-dialog]') !== null)
+    const { amount } = priceTotalsText(priceTotalsForDisplay(lines), i18n.language, getSendCostUnit(), i18n.t.bind(i18n))
+    expect(amount).not.toBeNull()
+    expect(costText(host)).toContain(amount!)
   })
 
   it('不逐项的卡（Agent 发起整批）也印同一份合计', async () => {

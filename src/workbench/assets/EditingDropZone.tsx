@@ -13,10 +13,10 @@ export function EditingBatchProvider({ active, children }: { active: boolean; ch
   return <EditingImportContext value={session}>{children}</EditingImportContext>
 }
 
-type Props = React.ComponentProps<'div'> & { region: 'assets' | 'source' | 'stage' | null; rail?: boolean }
+type Props = React.ComponentProps<'div'> & { region: 'assets' | 'source' | 'stage' | null }
 
 /** These three destinations put files in project assets. Only the timeline owns clip placement. */
-export function EditingDropZone({ region, rail, children, className, ...props }: Props): JSX.Element {
+export function EditingDropZone({ region, children, className, ...props }: Props): JSX.Element {
   const { t } = useTranslation()
   const batch = React.useContext(EditingImportContext)
   const [over, setOver] = React.useState(false)
@@ -59,7 +59,6 @@ export function EditingDropZone({ region, rail, children, className, ...props }:
       {...props}
       className={cn(className, enabled && 'relative')}
       data-editing-import={region ?? undefined}
-      data-rail={rail || undefined}
       onDragEnterCapture={onDrag}
       onDragOverCapture={onDrag}
       onDropCapture={onDrag}
@@ -75,15 +74,9 @@ export function EditingDropZone({ region, rail, children, className, ...props }:
         <div
           data-editing-import-hint
           role="status"
-          className={cn(
-            'pointer-events-none absolute inset-0 z-40 grid place-items-center overflow-hidden bg-nomi-ink/5 ring-2 ring-inset ring-nomi-ink-30',
-            rail ? 'p-1' : 'p-3',
-          )}
+          className="pointer-events-none absolute inset-0 z-40 grid place-items-center overflow-hidden bg-nomi-ink/5 p-3 ring-2 ring-inset ring-nomi-ink-30"
         >
-          <span className={cn(
-            'max-w-full break-words rounded-nomi bg-nomi-ink text-center text-caption font-medium text-nomi-paper shadow-nomi-sm',
-            rail ? 'whitespace-nowrap px-0.5 py-2 [writing-mode:vertical-rl]' : 'px-3 py-1.5',
-          )}>
+          <span className="max-w-full break-words rounded-nomi bg-nomi-ink px-3 py-1.5 text-center text-caption font-medium text-nomi-paper shadow-nomi-sm">
             {batch.value.busy ? t('assetLibrary.importBusy') : t('assetLibrary.dropToLibrary')}
           </span>
         </div>

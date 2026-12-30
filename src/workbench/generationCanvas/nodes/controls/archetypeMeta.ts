@@ -32,7 +32,8 @@ import { isImageUploadSlot, listPlacementInputs, normalizeReferenceListMeta, pla
 import { readModePreference, withHumanModePreference } from './modePreference'
 import { isLayerSplitMode, layerSplitModeOf, modeForInputs, type ModeForInputsResult, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
 import { declaredModeParams, type ModeParamsSelection } from '../../../../../electron/shared/modelArchetypes/modeParams'
-import { EDGE_MODE_SLOTS } from '../../../../../electron/shared/canvas/edgeAdmission'
+import { taskSourceFor, validateModeConstraints } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { EDGE_MODE_SLOTS, referenceDemandForRole } from '../../../../../electron/shared/canvas/edgeAdmission'
 import { collectModeInputs, resolveCanvasMode } from '../../../../../electron/shared/canvas/canvasModeInputs'
 export { collectModeInputs } from '../../../../../electron/shared/canvas/canvasModeInputs'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
@@ -162,7 +163,7 @@ function suppliedReferenceInputs(references: SuppliedReferences | undefined): Mo
   if (references.firstFrameUrl) inputs.push({ slots: EDGE_MODE_SLOTS.first_frame, asset: 'image' })
   if (references.lastFrameUrl) inputs.push({ slots: EDGE_MODE_SLOTS.last_frame, asset: 'image' })
   for (const url of references.referenceImages ?? []) if (url) inputs.push({ slots: EDGE_MODE_SLOTS.reference, asset: 'image' })
-  for (const url of references.referenceVideos ?? []) if (url) inputs.push({ slots: EDGE_MODE_SLOTS.reference, asset: 'video' })
+  for (const url of references.referenceVideos ?? []) if (url) inputs.push(referenceDemandForRole(undefined, 'video'))
   for (const url of references.referenceAudios ?? []) if (url) inputs.push({ slots: EDGE_MODE_SLOTS.reference, asset: 'audio' })
   return inputs
 }
@@ -189,6 +190,19 @@ export function sendArchetypeMode(
   return modeForInputs(archetype, supplied, readModePreference(archetype, meta), { firstFrameEmpty }).mode
 }
 
+/** 画布预检只投影当前输入框和已填的槽。任务号能否替代素材、两者是否冲突仍由发送规则判。 */
+export function sourceTaskInputsReady(
+  mode: ArchetypeMode,
+  taskId: unknown,
+  filled: ReadonlySet<ArchetypeReferenceSlotKind>,
+): boolean {
+  const source = taskSourceFor(mode)
+  if (!source) return false
+  const values = taskId === '' || taskId == null ? {} : { [source.key]: taskId }
+  const counts = Object.fromEntries(Array.from(filled, kind => [kind, 1]))
+  return !validateModeConstraints(mode, values, counts)
+}
+
 /**
  * 再放进一件东西（拖入 / 上传 / 粘贴一张参考）之后按什么方式摆——拖放落哪一格由「放进去之后的输入」现算，
  * 不先把方式写进节点（空视频节点拖一张图进来：放之后按参考摆，有参考格可落）。
@@ -199,7 +213,7 @@ export function effectiveArchetypeModeWithUpload(
   graph: ModeGraph,
   asset: 'image' | 'video' | 'audio',
 ): ArchetypeModeResolution {
-  return effectiveArchetypeModeWithInputs(archetype, node, graph, [{ slots: EDGE_MODE_SLOTS.reference, asset }])
+  return effectiveArchetypeModeWithInputs(archetype, node, graph, [referenceDemandForRole(undefined, asset)])
 }
 
 /** 再放进几件东西（各带想落的槽）之后的方式——落地回写一组参考前先问「放完之后按什么摆」。 */
@@ -299,6 +313,7 @@ export type EdgeReferenceLists = {
 
 /** 画布边解析结果的判定/发送共用视图（= ResolvedGenerationReferences 的子集，避免反向依赖 runner）。 */
 export type ResolvedReferenceValues = EdgeReferenceLists & {
+  orderedKeyframes?: readonly string[]
   firstFrameUrl?: string | null
   lastFrameUrl?: string | null
   relayFromVideoUrl?: string | null
@@ -682,11 +697,17 @@ export function mergeOrderedReferenceImageUrls(
   edgeImageUrls: readonly string[],
   uploadUrls: readonly string[],
   maxCap?: number,
+  orderedKeyframes?: readonly string[],
 ): string[] {
   const merged: string[] = []
   for (const candidate of [...edgeImageUrls, ...uploadUrls]) {
     const url = typeof candidate === 'string' ? candidate.trim() : ''
     if (url && !merged.includes(url)) merged.push(url)
+  }
+  // 只认当前落槽的完整集合，额外地址、残缺或超限的序列不能影响本次准入。
+  if (orderedKeyframes?.length && (maxCap === undefined || orderedKeyframes.length <= maxCap)
+      && new Set(orderedKeyframes).size === merged.length && orderedKeyframes.every((url) => merged.includes(url))) {
+    return [...orderedKeyframes]
   }
   return maxCap !== undefined && maxCap > 0 ? merged.slice(0, maxCap) : merged
 }
@@ -749,7 +770,8 @@ export function buildArchetypeInputParams(
       // 按槽资产类型喂对应的连线参考（B4：video_ref/audio_ref 槽此前只收 meta 上传，连线的视频/音频被丢）。
       // 这条规则与判定侧 hasArchetypeArrayReferences 共用同一个函数，别在这里就地展开成 ternary。
       const edgeList = edgeListForArraySlotAccept(arr.accept, references)
-      for (const url of mergeOrderedReferenceImageUrls(edgeList, metaList, slot.max)) intent.push({ binding: slotIndex, value: url })
+      const order = arr.accept === 'image' ? references?.orderedKeyframes : undefined
+      for (const url of mergeOrderedReferenceImageUrls(edgeList, metaList, slot.max, order)) intent.push({ binding: slotIndex, value: url })
       continue
     }
     const metaKey = SINGLE_SLOT_META_KEY[slot.kind]

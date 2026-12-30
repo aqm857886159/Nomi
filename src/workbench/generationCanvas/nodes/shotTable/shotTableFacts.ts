@@ -19,6 +19,8 @@ export function createDeconstructionShotTable(sourceNodeId: string, title: strin
   })
 }
 
+export const factRowId = (shot: number): string => `fact-${shot}`
+
 /** 引擎结果 → 分镜表。`cutCoverage` 缺失时原样缺着，理由见 `StoredDeconstructionResult`。 */
 export function deconstructionResultToShotTable(
   table: DeconstructionShotTableDocument,
@@ -31,7 +33,7 @@ export function deconstructionResultToShotTable(
     // 仍然答得出来——否则重启一次就又变回一张看不出缺口的表。
     source: { ...table.source, status: 'ready', durationSeconds: result.durationSeconds, cutCoverage: result.cutCoverage, failedShotIndexes: result.failedShotIndexes, errorMessage: result.failureReason || undefined, failureKind: result.failureKind },
     rows: result.shots.map((shot) => ({
-      rowId: `fact-${shot.index}`, order: shot.index,
+      rowId: factRowId(shot.index), order: shot.index,
       startSeconds: shot.startSeconds, endSeconds: shot.endSeconds, durationSeconds: shot.durationSeconds,
       carriedOver: shot.carriedOver, visionFailed: shot.visionFailed,
       ...(shot.failureReason ? { failureReason: shot.failureReason } : {}),

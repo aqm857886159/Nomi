@@ -31,24 +31,24 @@ CI 按风险面分层，选哪几档只看 `scripts/validation-policy.mjs`，本
 
 - **证据归档**：`docs/evidence/` 禁新增/复制/改名入二进制；截图录屏存 CI 产物或验收机，PR 附链接或哈希。`pre-commit` 查暂存区，推送前与 CI 查新增（不追溯存量）；`docs/design/boards/*/implemented/` 已批准实现快照照旧提交校验。
 - **查历史证据**：#1888 清理前路径见[`9b5f715cd`](https://github.com/aqm857886159/Nomi/tree/9b5f715cd952d6177ae90e793e37afce1691ed4e/docs/evidence)（`TextFormatDismiss` 图见[该目录](https://github.com/aqm857886159/Nomi/tree/9b5f715cd952d6177ae90e793e37afce1691ed4e/docs/evidence/2026-10-23-rich-text-controls)）；清单、预览、账本与夹具保留原引用。
-- **改界面的 PR 认领拍板图清单**：路径推出「新界面 / 改交互」的 PR，`## 拍板图` 要么认领 `- <板名>: <元素 id>`，要么写 `- 不适用：<例外 id>：<具体理由>`；例外只认 `test-routing.json` 的 `evidenceJudgement.boardClaimExceptions` 里登记的（纯 bug 修复、只改单个元素的样子、纯内部改动），新增界面文件不许用例外。性能证据的新口径见 `perf-scenarios.md`。
-- **样张合同与性能场景政策默认全拦（合同类数据不能由 PR 自己批准，2026-10-22 用户拍板）**：合同文件——拍板板文件 `docs/design/boards/**/*.board.json` 和性能场景文件 `tests/perf/scenarios/*.json`——按 base 与 head 的**整份规范化内容**对比；先剥掉白名单字段，剩下的**任何差异**（新增、删除、板级字段如 decor / functionCensus / 设计来源 / stage、以后新加的任何字段、整个文件被删）都要非作者点头。白名单（PR 可以自己改、零人工放行）：板 = 元素的 `status` / `assertions` / `owner`，加板级 `stage` 的**一种**前进（base 是已拍板阶段 approved / explored、head 是 built；其余 stage 变化均算合同变更，尤其是改成 approved）；场景 = `feature` / `scale` / `group` 描述字段 + `baseline` 的 `machine` / `date` / `commit`（含 baseline 的 median / p95 / runs / noisy 在内的其余全算政策）。**要核准的集合由真实 diff 构造，不看 PR 认领了什么、也不看是不是界面改动、有没有写 `## 拍板图` 一节**；认领只用来关联实现验收。手续只留一处：非作者核对 PR head 改动后在 PR 正文写「通过 + 提交号」，由云端「PR Body」检查（`scripts/check-pr-judgement.mjs --stage=merge`）统一把关（无「通过 + 提交号」即红，不再使用本机审批账本）。认领还要求每条至少一个合法元素 id；新增的生产 `.tsx`（文件状态 A，含 `src/design/`）不许用例外，只改令牌 / 样式可以。CI 读报告 / 原始结果 / 清单统一用 PR head（`git show <headSha>:路径`，headSha 取事件里的 `pull_request.head.sha`）。跟进（不在本 PR）：「可信运行收据自动绑定的正常基线刷新」批量确认。
+- **界面验收**沿用拍板图清单，按 `design-pipeline.md` 核对实现。正文写清创作者看到什么、怎样验过，并附截图。
+- **样张合同与性能场景政策**由云端 PR Body 按 base 与 head 的实际差异核对。改动 `docs/design/boards/**/*.board.json` 的合同或 `tests/perf/scenarios/*.json` 的政策，须非作者核对后在正文写「通过 + 提交号」。可直接修改的字段由 `scripts/lib/governanceRatchets.mjs` 和样张合同判据定义，PR 自述不能缩小核对范围。
 - **ESLint 批量抑制的冻结数上涨同样走云端 PR Body 把关（2026-10-22 协调定）**：`eslint-suppressions.json` 里任一文件 × 规则的冻结数或总数比 base 上涨（新开规则 / 扩大覆盖面把存量冻进来），须由非作者在 PR 正文附「通过 + 提交号」，由云端「PR Body」检查（`scripts/lib/governanceRatchets.mjs`）把关；只减少或改名搬家（总数不涨）零人工放行。
 - **合并只走 `pnpm run merge:pr -- <PR>`**（读取 PR 状态与精确 `headRefOid`，按 `--auto --merge --match-head-commit` 挂载 GitHub Auto-Merge；已全绿时直接按同提交号合并；质量和底线判据全部归云端 Quality Gate + PR Body 检查）。
 
 ## 用户可见改动的验收交付：测试表 + 真截图（2026-09-29 用户拍板）
 
-- PR 正文有「用户能力变化：新增 / 改变 / 去掉」三栏，**去掉或挡住已有能力必须用户点头**；再附测试表（编号 ｜ 在哪、做什么 ｜ 应该看到什么 ｜ 我们的结果 ｜ 用户的结果），新装机 / 老装机升级、中文 / 英文分开列，每行是用户能照着做的动作，不写代码术语（五层体系见 `docs/plan/2026-09-29-quality-system.md`）。
+- PR 正文照 `.github/pull_request_template.md` 写做了什么、创作者感受、验证、钱和老项目、删了什么。**去掉或挡住已有能力必须用户点头**。改存盘格式附老项目打开或迁移实证。用户验收步骤按新装与升级、中文与英文分开，写用户能照做的动作和预期结果。
 - 我们先把表**逐条真跑完**：截图必须来自要发的那个包、自己亲眼看过每一张，至少一次真实调用，不能全是本机模拟。
 - 交一个**验收页**（每行测试表配截图，不通过的排最前，带勾选框），用户扫一遍打勾就算验收；单个改动不要求用户装测试版亲手试。**发版前用户亲手用候选版 30 分钟那一关保留**：截图只能验我们想到的路，没想到的路只有亲手用才碰得到。
 - 门岗、文档、测试基础设施这类内部改动不需要验收页。
-- 删内置的老模型：**上游已经下线的直接删，不迁移、不做退役清单**（见 `design-card.md` ★1c，用户 2026-11-08 拍板）；**上游还在、只是我们想收掉的**，才出「建议删除」清单（写明证据：上游还在不在、是否被同家新版取代、用户项目里用过没有），用户逐个勾选后才删，PR 正文列勾选记录。旧项目里用过的节点要照常能打开（显示「模型已下架」，不报错）。
+- 删内置的老模型：**上游已经下线的直接删，不迁移、不做退役清单**（用户 2026-11-08 拍板）；**上游还在、只是我们想收掉的**，才出「建议删除」清单（写明证据：上游还在不在、是否被同家新版取代、用户项目里用过没有），用户逐个勾选后才删，PR 正文列勾选记录。旧项目里用过的节点要照常能打开（显示「模型已下架」，不报错）。
 
 ## 花钱路径的真实验收
 
 - **花钱路径（生成、派发、认领、授权、下载落盘）的 PR，合并前必须有真 App 按用户动作走一遍的收据**。零额度夹具 + 离屏真 App 只是前一步，真实测试 = 真 App + 真模型 + 真实任务闭环（结果落到节点，请求次数与预期对得上）；不能拿「pending-real-app」一直挂着。
 - **绕过真实边界的测试不算证据**：直接往仓库写数据、跳过 IPC / 校验层、前提状态和真实调用顺序不符。2026-09-29 的真额度验收就查出测试直接写 detach 绕过了 IPC 校验，全绿但功能是坏的。查到吞错（空 `catch {}`）当同类问题扫全仓并用门岗拦新增（渲染层空 catch 曾把主进程的拒收吞了一个多月）。
 - **花钱路径合并前，由协调会话亲自用真模型做最小量验收**：动手前先写清要证什么、最少几次请求、为什么少了不够，能用零额度夹具证明的就不花钱、同一条路径不重复花；跑完核对实际请求次数与预期一致，并如实报告（不知道就写「未知」，不估数）。子 agent 不认转述的同意，所以不由它们跑；隔离纪律照旧：不碰用户真实资料，跑前跑后核对，跑完清理。
-- **门岗怎么认**：花钱类 PR 的真付费抽检在推送前（`scripts/check-pr-judgement.mjs --stage=push`）与云端「PR Body」检查（`--stage=merge`）共用同一份判据（`scripts/lib/prBodyBlockers.mjs` / `paidSampleVerdict`）。`spend-paid-sample：` 开头行接受具体运行号 / 报告链接 / 报告路径和 `协调豁免：<理由>`（至少 3 字），拒收裸 PR 号（`#1203`）；合并档（`paidStrict: true`）拒收「未验证：<原因>」。
+- **付费凭据**由 `scripts/lib/prBodyBlockers.mjs` 的 `checkPaidRunId` 核对。正文声明真付费实跑时，在同一段写具体运行号、厂商任务号或 `actions/runs/<数字>`。占位词和其他段落的编号无效。
 - **真付费只跑一次（2026-10-17，规则 P3）**。前置三关缺一不跑：①同一脚本、同一构建的免费本地演练（loopback 夹具）先过；②构建成功，且产物含被验修复的标记——标记用**会原样进产物的字面量**（界面文案、错误码、日志前缀），函数名 / 变量名会被压缩，不能当标记；③在无人改动的专用工作树里跑（别的线在同一工作树改文件会让构建失败、走查跑在旧产物上）。②已由入口强制：`tests/ux/_paidRun.mjs` 的 `openPaidWalk` 开跑前调 `assertPaidBuildReady`，核两件事——构建戳（`scripts/package-build-stamp.mjs` 的 `verifyBuild`，戳 = 构建当时的源码树指纹，源码之后又变过、构建失败或没构建都对不上）、调用方传的 `buildMarkers` 逐个在 `dist/`、`dist-electron/` 里找得到；不满足抛错拒跑，在建隔离副本、拷凭据之前，一分钱不花（`--packaged` 跑安装包自带产物，不适用）。验某个修复的付费走查必须传 `buildMarkers`。另：**产品规则一改，同一个 PR 必须同步改对应的付费走查**（不然走查按旧预期判失败，白花一次）。必红测试 `tests/ux/_paidRun.test.mjs`。
 - 用真实资料副本测试前必须断开副本与真实项目的联系，见教训 [资料副本里的项目登记会指回用户的真实项目](../lessons/profile-copy-registry-points-at-real-projects.md)。

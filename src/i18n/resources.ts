@@ -75,7 +75,6 @@ export const zhCN = {
     wordStart: 'No',
     wordAccent: 'm',
     wordEnd: 'i',
-    aiLabel: 'Nomi {{suffix}}',
   },
   theme: {
     appearance: '外观',
@@ -609,7 +608,6 @@ export const en = {
     wordStart: 'No',
     wordAccent: 'm',
     wordEnd: 'i',
-    aiLabel: 'Nomi {{suffix}}',
   },
   theme: {
     appearance: 'Appearance',

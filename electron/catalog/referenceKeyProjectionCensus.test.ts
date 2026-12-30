@@ -29,8 +29,13 @@ function seededContext(mapping: ReturnType<typeof seededMapping>) {
 describe("reference-key projection census — declared reference behavior", () => {
   it("has no false positives in real seeded creation bodies", () => {
     const census = buildReferenceKeyCensus();
-    expect(census.summary.seededMappings).toBe(331); // 345 − 14 (#469)
-    expect(census.summary.rowsWithClassifiedKeys).toBe(176); // 181 − 5 (#469)
+    // FLUX 样片新增三条映射。图生和续拍共用媒体模板，转成片的样片任务号不属于媒体参考键。
+    expect(census.summary.seededMappings).toBe(334); // 331 + 3
+    expect(census.summary.rowsWithClassifiedKeys).toBe(177); // 176 + 1
+    const sample = census.rows.filter((row) => row.modelKey === "flux-3-video-sample");
+    expect(sample.map(({ id, keys }) => ({ id, keys: keys.map(({ key }) => key).sort() }))).toEqual([
+      { id: "seed-apimart-flux-3-video-sample-image_to_video", keys: ["image_urls", "video_url", "video_urls"] },
+    ]);
     expect(census.summary.falsePositiveRows).toBe(0);
     expect(census.summary.falsePositiveKeys).toBe(0);
     expect(census.summary.falsePositiveKeyNames).toEqual([]);

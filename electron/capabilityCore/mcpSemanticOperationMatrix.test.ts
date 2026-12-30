@@ -239,8 +239,30 @@ describe('MCP semantic operation production-path matrix', () => {
     expect(repeatedAgain.result?.isError).not.toBe(true)
     const afterRepeated = await client.call(9, 'nomi_document_read', { leaseHandle, scope: 'full' })
     expect(afterRepeated.result?.structuredContent?.text).toContain('重复编辑\n重复编辑')
-    const explicitDocument = await client.call(23, 'nomi_document_read', { leaseHandle, documentId: 'doc-2', scope: 'selection' })
+    const explicitDocument = await client.call(23, 'nomi_document_read', { leaseHandle, documentId: 'doc-2', scope: 'full' })
     expect(explicitDocument.result?.structuredContent).toEqual({ text: '' })
+
+    const fullDocument = await client.call(35, 'nomi_document_read', {
+      leaseHandle, documentId: 'doc-1', scope: 'full',
+    })
+    expect(fullDocument.result?.isError).not.toBe(true)
+    expect(fullDocument.result?.structuredContent?.text).toContain('初稿')
+    expect(fullDocument.result?.structuredContent?.text).toContain('第二稿 😀')
+
+    const defaultDocument = await client.call(36, 'nomi_document_read', {
+      leaseHandle, documentId: 'doc-1',
+    })
+    expect(defaultDocument.result?.structuredContent)
+      .toEqual(fullDocument.result?.structuredContent)
+
+    const selectionRead = await client.call(37, 'nomi_document_read', {
+      leaseHandle, documentId: 'doc-1', scope: 'selection',
+    })
+    expect(selectionRead.result?.isError).toBe(true)
+    expect(outcomeCode(selectionRead)).toBe('document_position_unavailable')
+    expect(selectionRead.result?.structuredContent).not.toHaveProperty('text')
+    expect(JSON.stringify(selectionRead)).not.toContain('初稿')
+    expect(JSON.stringify(selectionRead)).not.toContain('第二稿 😀')
     const nonTextDocument = await client.call(24, 'nomi_document_read', { leaseHandle, documentId: 'doc-3', scope: 'full' })
     expect(nonTextDocument.result?.structuredContent).toEqual({ text: '' })
     const emptyAppend = await client.call(29, 'nomi_document_edit', {
@@ -258,15 +280,18 @@ describe('MCP semantic operation production-path matrix', () => {
     })
     expect(outcomeCode(wrongDocument)).toBe('document_not_found')
     expect(JSON.stringify(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload)).not.toContain('不该写进别的文稿')
-    const fallbackDocument = await client.call(25, 'nomi_document_read', { leaseHandle, documentId: 'missing-document', scope: 'full' })
-    expect(fallbackDocument.result?.structuredContent).toEqual(expect.objectContaining({ text: expect.any(String) }))
+    const missingNamed = await client.call(25, 'nomi_document_read', { leaseHandle, documentId: 'missing-document', scope: 'full' })
+    expect(outcomeCode(missingNamed)).toBe('document_not_found')
+    expect(JSON.stringify(missingNamed.result)).not.toMatch(/初稿|空文档追加/)
+    expect(await readProjectDocument(PROJECT_ID, undefined, 'full')).toEqual({ text: '空文档追加' })
+    expect((await readProjectDocument(PROJECT_ID, 'doc-1', 'full')).text).toBe(afterRepeated.result?.structuredContent?.text)
     const currentRecord = readWorkspaceProject(PROJECT_ID, fixture.deps)!
     await saveWorkspaceProject(PROJECT_ID, {
       kind: 'content', baseRevision: currentRecord.revision,
       payload: { ...(currentRecord.payload as Record<string, unknown>), activeDocumentId: 42 },
     }, fixture.deps)
     const noActiveId = await client.call(31, 'nomi_document_read', { leaseHandle, scope: 'full' })
-    expect(noActiveId.result?.structuredContent).toEqual(expect.objectContaining({ text: expect.any(String) }))
+    expect(noActiveId.result?.structuredContent).toEqual(afterRepeated.result?.structuredContent)
     // The disk transport has no editor selection. Even a confirmed edit must leave the project intact.
     const beforeSelection = readWorkspaceProject(PROJECT_ID, fixture.deps)
     const selection = await client.call(26, 'nomi_document_edit', {
@@ -280,7 +305,7 @@ describe('MCP semantic operation production-path matrix', () => {
       leaseHandle, documentId: 'doc-1', operation: 'replace', content: '第一行\n第二行',
     }, { documentConfirmed: true })
     expect(multiline).toMatchObject({ applied: true })
-    expect(readProjectDocument(PROJECT_ID, 'doc-1')).toEqual({ text: '第一行\n第二行' })
+    await expect(readProjectDocument(PROJECT_ID, 'doc-1', 'full')).resolves.toEqual({ text: '第一行\n第二行' })
     // 没在窗口里打开就没有光标：如实说做不了，盘上一个字节不动，并说得出能改成什么。
     const projectFile = () => fs.readFileSync(workspaceProjectFile(fixture.projectRoot))
     const beforeInsert = projectFile()
@@ -295,7 +320,7 @@ describe('MCP semantic operation production-path matrix', () => {
       leaseHandle, documentId: 'doc-1', where: 'end', content: '写在光标处',
     })
     expect(atEnd.result?.structuredContent).toMatchObject({ applied: true })
-    expect(readProjectDocument(PROJECT_ID, 'doc-1')).toEqual({ text: '第一行\n第二行\n写在光标处' })
+    await expect(readProjectDocument(PROJECT_ID, 'doc-1', 'full')).resolves.toEqual({ text: '第一行\n第二行\n写在光标处' })
 
     // E: the published document contract has no expectedRevision field; reject stale-revision attempts instead of pretending to support them.
     const stale = await client.call(10, 'nomi_document_edit', {
@@ -328,7 +353,7 @@ describe('MCP semantic operation production-path matrix', () => {
     const missingDocumentNoArray = await client.call(33, 'nomi_document_read', { leaseHandle, scope: 'full' })
     expect(missingDocumentNoArray.result?.isError).toBe(true)
     expect(outcomeCode(missingDocumentNoArray)).toBe('document_not_found')
-    expect(() => readProjectDocument('missing-project', undefined)).toThrow(/project not found/i)
+    await expect(readProjectDocument('missing-project', undefined, 'full')).rejects.toThrow(/project not found/i)
     client.protocol.dispose()
   })
 

@@ -5,65 +5,45 @@
 // 这里是对**已有视频**做画面级切分。
 //
 // 两趟 ffmpeg，就两趟（不随切点数量增长）：
-//   ① 检测：select='gt(scene,LOW)',metadata=print → 吐出每个切点的 **pts（整数）**、pts_time 和 scene_score。
-//   ② 缩略图：select='eq(pts\,A)+eq(pts\,B)+…' + tile → 按①定下来的那份清单**点名选帧**拼成一张联系表。
+//   ① 检测：单趟 rawvideo 管道把 `0:V:0` 缩到不超过 96px 宽的 RGB24 小图，在主进程流式算 HSV 颜色直方图距离、
+//     亮度像素差与局部中位数基线（见 shotTrack / shotBoundaryDetect / shotTransitions），
+//     压住快摇、闪光、频闪，同时检出硬切、跳切、黑/白场淡入淡出、叠化与划像。
+//   ② 缩略图：select='<平衡树 eq(n\,frame)>' + tile → 按①定下来的**整数帧号**点名选帧拼成联系表。
 //
-// 关键设计：检测固定用**低阈值**跑一次拿到全集（带分数），UI 的灵敏度滑杆在**前端**按分数过滤。
-// 这样滑杆瞬时响应、且只花一次解码——不必每动一下滑杆重跑 ffmpeg。
-//
-// 「第 i 格 = 第 i 刀」怎么保证（2026-09-22 返工）：靠**第二趟按 pts 点名**，不靠「两边各筛一次应该筛出同一批」。
-// 原来第二趟也写 `gt(scene,T)`，前提是 JS 的 T 和 ffmpeg 的 scene 会做出同样的判断——可 JS 只看得到
-// 打印出来的 6 位小数，ffmpeg 比的是内部 double，分数恰好等于 T 的那一帧两边判断相反。
-// 真实素材上 ffmpeg 因此多吐一帧，120 刀里 21 刀指错格。pts 是整数，点名选帧没有这种缝。
+// 「第 i 格 = 第 i 刀」怎么保证：两趟都走 `-map 0:V:0 -fps_mode passthrough`，第二趟按整数帧号 `n`
+// 点名选帧，没有浮点舍入缝隙；平衡树把 120 刀的表达式嵌套深度压到 7 层，不撞 ffmpeg 的 100 层上限。
 import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import pLimit from "p-limit";
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { ensureExecutable } from "../export/ensureExecutable";
-import { probeMediaMetadata } from "../export/mediaProbe";
+import { probeMediaMetadata, type MediaProbeMetadata } from "../export/mediaProbe";
 import { projectCacheFile } from "../assets/projectCacheFile";
 import { resolveVideoLocalPath } from "./extractVideoFrame";
 import { logInfo } from "../logging/logger";
+import { createFrameTrackBuilder, planShotTrack } from "./shotTrack";
+import { DEFAULT_CUT_THRESHOLD } from "./shotBoundaryDetect";
+import { analyzeShotBoundaries } from "./shotBoundaryThread";
 // 「给全了没有」这份状态的 owner 在 shared（三个跨进程读侧共用同一份类型与 schema）。
 import type { ShotCutCoverage } from "../shared/canvas/shotTable";
-
-type ShotCutDetectRule = {
-  SHOT_CUT_DETECT_THRESHOLD: 0.1;
-  buildDetectFilter: (threshold: number) => string;
-  parseShotCutOutput: (stdout: string) => RawShotCut[];
-};
-
-export const { SHOT_CUT_DETECT_THRESHOLD, buildDetectFilter, parseShotCutOutput } =
-  createRequire(__filename)("./shotCutDetectRule.cjs") as ShotCutDetectRule;
 
 /** 联系表列数（行数由主进程按采用的刀数算好，随结果下发——渲染层不再自己推）。 */
 export const SHOT_SHEET_COLUMNS = 8;
 /** 每格高度（px）。宽度由源视频比例决定，前端按 sheet 实际宽 / 列数算。 */
 export const SHOT_SHEET_TILE_HEIGHT = 90;
 /**
- * 单次最多认多少个切点——极碎的片子（快剪 MV）能检出几百个，全铺出来既慢又没法选。
- *
- * **它压的是「一次给多少」，不是「看多长」**（2026-09-22 修）。原来的做法是
- * `all.slice(0, MAX_CUTS)`：按**时间顺序**取前 120 刀，于是 447 刀的片子只覆盖到第 55 秒，
- * 剩下 305 秒被并成**一个巨镜**——行数看着齐、整条片子其实没拆。更糟的是这一刀砍在
- * 灵敏度过滤**之前**，用户把滑杆拉到任何位置都换不回后半段。
- *
- * 现在按**分数**压（`capShotCutsByScore`）：留下最强的那些刀，全片覆盖不变，表短了但片子还是整条。
+ * 单次最多认多少个切点——极碎的长片（快剪 MV）能检出几百个，全铺出来既慢又没法选。
+ * 按**分数**压（`capShotCutsByScore`）：留下最强的那些刀，全片覆盖不变。
  */
 export const MAX_CUTS = 120;
-/**
- * 「同一刀连报两帧」的合并窗口（帧）。ffmpeg 的 scene 检测常把一个硬切报在相邻两帧上。
- *
- * 为什么是 2 帧而不是更大：2 帧是三条真实素材上**一条真切点都不误杀**的最大窗口
- * （实测 2026-09-22：F2 精确率 0.882→0.978 而召回恒为 1.0；放到 3 帧起就开始吃掉真快剪，
- * 5 帧/0.2s 虽然 F1 更好看，但那是拿召回换的——那是产品取舍，不是去重）。
- */
-const SHOT_CUT_DEDUPE_FRAMES = 2;
+/** 检测默认基准阈值（压上限未触发时记进 coverage.appliedThreshold）。 */
+export const SHOT_CUT_DEFAULT_THRESHOLD = DEFAULT_CUT_THRESHOLD;
 
-/** 一个切点。第 i 刀恒是联系表第 i 格——见文件头与 `buildSheetFilter`（按 pts 点名，由构造保证）。 */
+/** 一个切点。第 i 刀恒是联系表第 i 格——见文件头与 `buildSheetFilter`（按帧号点名，由构造保证）。 */
 export type ShotCut = {
   /** 切点在源视频里的秒数。 */
   seconds: number;
@@ -81,9 +61,8 @@ type DetectShotCutsResult = {
   sheetColumns: number;
   /**
    * 联系表有几行。**由主进程算好下发，渲染层不许自己推**（2026-09-22 第二条阻断）：
-   * 两侧各算一份时，只要末帧是被去重并掉的那一帧，两边就差一行——而 `background-size` 的高度
-   * 按行数算，少一行就把整张联系表**竖向压扁**，所有格子一起错位。实测 0.4%–2% 的片长会中，
-   * 且**不压上限的普通片子也会中**。格子数/行数只许有一个 owner，就是这里。
+   * 两侧各算一份时，只要末帧被并掉，两边就差一行——而 `background-size` 的高度按行数算，
+   * 少一行就把整张联系表竖向压扁，所有格子一起错位。行数只许有一个 owner，就是这里。
    */
   sheetRows: number;
   sheetTileHeight: number;
@@ -99,55 +78,10 @@ class ShotCutError extends Error {
 }
 
 /**
- * 跑 ffmpeg 并收 stdout（metadata=print:file=- 写的是 stdout，实测 stderr 无内容）。
- * `signal` 交给 spawn：abort 即杀子进程，`error`（AbortError）先到、Promise 只认这一次落定。
+ * 内部原始切点：`frame` 是 0-based 解码帧号（对应 ffmpeg `select` 里的整数 `n`），
+ * 联系表靠它精确点名选帧，不存在小数或浮点阈值对齐缝隙。
  */
-function runFfmpegCapture(ffmpegPath: string, args: string[], signal?: AbortSignal): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    ensureExecutable(ffmpegPath);
-    const child = spawn(ffmpegPath, args, { windowsHide: true, ...(signal ? { signal } : {}) });
-    let stdout = "";
-    let stderr = "";
-    child.stdout?.on("data", (chunk) => { stdout += String(chunk); });
-    child.stderr?.on("data", (chunk) => { stderr += String(chunk); });
-    child.on("error", reject);
-    child.on("close", (code) => resolve({ code: code ?? -1, stdout, stderr }));
-  });
-}
-
-/**
- * 解析出来的原始一行。
- *
- * `pts` 是这一帧的**整数**时间戳——联系表靠它点名选帧。为什么必须是 pts 而不是 `pts_time` 或分数：
- * 它是整数，两边比较不存在精度差；秒数是打印出来的小数，分数更是只有 6 位——拿它们跟 ffmpeg
- * 对齐就是在赌舍入（第一版正是这么栽的，见 `ShotCut` 的注释）。
- */
-export type RawShotCut = { seconds: number; score: number; pts: number };
-
-/**
- * 去掉「同一刀连报两帧」。纯函数。
- *
- * 一个硬切常被 ffmpeg 报在相邻两帧上（实测某短片 `5.400/0.576` 紧跟 `5.433/0.341`）。
- * 不去重的代价不只是联系表里多一个重影格子——**拆解那条路每一刀就是一镜、每一镜一次付费读图**，
- * 重复的刀直接变成重复的钱（实测三条素材各多出 5%–11% 的行）。
- *
- * 保留簇里**分数最高**的那一帧：它才是真正的切点位置，余震那帧画面已经切完了。
- * `fps` 读不出来时**原样返回**，不猜一个秒数窗口——猜窄了白做，猜宽了误杀真快剪。
- */
-export function dedupeShotCuts(cuts: readonly RawShotCut[], fps: number): RawShotCut[] {
-  if (!Number.isFinite(fps) || fps <= 0) return [...cuts];
-  const windowSeconds = SHOT_CUT_DEDUPE_FRAMES / fps;
-  const out: RawShotCut[] = [];
-  for (const cut of cuts) {
-    const prev = out[out.length - 1];
-    if (prev && cut.seconds - prev.seconds <= windowSeconds) {
-      if (cut.score > prev.score) out[out.length - 1] = cut;
-      continue;
-    }
-    out.push(cut);
-  }
-  return out;
-}
+export type RawShotCut = { seconds: number; score: number; frame: number };
 
 /** 联系表行数的**唯一** owner；语义与它防的那个 bug 见 `DetectShotCutsResult.sheetRows`。 */
 export function shotSheetRowsFor(cutCount: number, columns: number): number {
@@ -156,12 +90,7 @@ export function shotSheetRowsFor(cutCount: number, columns: number): number {
 
 /**
  * 从并列的那一档里按**时间**均匀挑 `need` 条。
- *
- * 为什么需要它：阈值取第 cap+1 名的分数，若那一档有大量并列，「严格大于阈值」会把整组一起丢掉。
- * 极端情形（200 刀分数全同）会得到 kept=0 → `buildShotBoundaries` 给出**一个整片长的镜头**，
- * 等于换条路走回这次要修的那个症状。所以并列时不能只会「宁少勿超」，要有个讲理的下限。
- *
- * 挑的判据是**时间均匀**而不是再比分数（同分之间没有可比性），这样补进来的刀仍然铺满全片。
+ * 极端情形（200 刀分数全同）下「严格大于阈值」会丢掉整组，按时间均匀补齐保证铺满全片。
  */
 export function pickEvenlyByTime(cuts: readonly RawShotCut[], need: number): RawShotCut[] {
   return Array.from({ length: need }, (_, i) => cuts[Math.floor((i * cuts.length) / need)]);
@@ -169,16 +98,7 @@ export function pickEvenlyByTime(cuts: readonly RawShotCut[], need: number): Raw
 
 /**
  * 压到上限——**按分数压，不按时间砍**。
- *
- * 返回「实际生效的阈值」而不是只返回留下来的那些刀，因为这个数有两个下游要用：
- * ① 用户要看得见「我被自动提到了 0.21」，才知道该往哪调；
- * ② 它是「这张表为什么只有 120 行」这句话的唯一依据。
- *
- * **阈值不再拿去跟 ffmpeg 对齐**（2026-09-22 第二版）：联系表改成按 `pts` 点名选帧，
- * 谁入选完全由这里说了算，ffmpeg 不再自己筛一遍。所以这个阈值只是一条**对内**的选取判据，
- * 它是打印值还是全精度值都不再影响任何跨系统的一致性。
- *
- * 并列处理：先取「严格大于阈值」的那些；若因为并列而不够 cap，再从并列那一档里按时间均匀补齐。
+ * 阈值只作为对内选取判据与 UI 提示，联系表按整数帧号点名选帧。
  */
 export function capShotCutsByScore(
   cuts: readonly RawShotCut[],
@@ -186,11 +106,8 @@ export function capShotCutsByScore(
   detectThreshold: number,
 ): { kept: RawShotCut[]; appliedThreshold: number; capped: boolean } {
   if (cuts.length <= cap) return { kept: [...cuts], appliedThreshold: detectThreshold, capped: false };
-  // 分数从高到低排，取第 cap+1 名当阈值：严格大于它的顶多 cap 条，而再低一档就必然超上限。
   const appliedThreshold = cuts.map((cut) => cut.score).sort((a, b) => b - a)[cap];
   const strong = cuts.filter((cut) => cut.score > appliedThreshold);
-  // 并列补齐：名额没用满的那部分，从恰好等于阈值的那一档里按时间均匀取。
-  // 名额正好用满时 need<=0，补齐集为空，这条路自然退化成「只要 strong」——不必单独提前返回。
   const tied = cuts.filter((cut) => cut.score === appliedThreshold);
   const filled = new Set(pickEvenlyByTime(tied, cap - strong.length));
   const kept = cuts.filter((cut) => cut.score > appliedThreshold || filled.has(cut));
@@ -198,13 +115,141 @@ export function capShotCutsByScore(
 }
 
 /**
- * 联系表的 filtergraph：按**整数 pts 点名选帧**（不按分数重筛，理由见文件头）。
- * 逗号要转义成 `\,`，否则会被 filtergraph 当成 filter 分隔符。
- * 表达式长度由 `MAX_CUTS` 封顶；真素材测试用 ffmpeg-static b6.1.1 验证执行结果，抬高 MAX_CUTS 要重验。
+ * 把帧号列表拼成平衡树加法表达式 `(eq(n\,a)+eq(n\,b))`：
+ * ffmpeg 拒绝嵌套超过 100 层的表达式，平铺 120 项 `a+b+c+...` 左结合会到 120 层，平衡树只有 7 层。
  */
-export function buildSheetFilter(ptsList: readonly number[], columns: number, rows: number, tileHeight: number): string {
-  const picks = ptsList.map((pts) => `eq(pts\\,${pts})`).join("+");
-  return `select='${picks}',scale=-2:${tileHeight},tile=${columns}x${rows}`;
+export function buildFrameSelectExpr(frames: readonly number[]): string {
+  if (frames.length === 0) return "0";
+  if (frames.length === 1) return `eq(n\\,${frames[0]})`;
+  const mid = frames.length >> 1;
+  return `(${buildFrameSelectExpr(frames.slice(0, mid))}+${buildFrameSelectExpr(frames.slice(mid))})`;
+}
+
+/**
+ * 联系表的 filtergraph：按**整数帧号 `n` 点名选帧**。
+ * 逗号要转义成 `\,`，否则会被 filtergraph 当成 filter 分隔符。
+ */
+export function buildSheetFilter(frameList: readonly number[], columns: number, rows: number, tileHeight: number): string {
+  return `select='${buildFrameSelectExpr(frameList)}',scale=-2:${tileHeight},tile=${columns}x${rows}`;
+}
+
+/**
+ * Pass 1 解码小图管道的参数。`-noautorotate` 让输出宽高与 `probeMediaMetadata` 严格一致，
+ * 且不改变帧序号 `n`（颜色直方图、像素差、叠化残差与旋转无关）。
+ */
+export function buildThumbDecodeArgs(filePath: string, width: number, height: number): string[] {
+  return [
+    "-hide_banner", "-nostats", "-v", "info", "-nostdin", "-noautorotate",
+    "-i", filePath,
+    "-map", "0:V:0", "-an", "-sn",
+    "-vf", `scale=${width}:${height}:flags=area,showinfo=checksum=0`,
+    "-fps_mode", "passthrough",
+    "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+  ];
+}
+
+function runFfmpegCapture(ffmpegPath: string, args: string[], signal?: AbortSignal): Promise<{ code: number; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    ensureExecutable(ffmpegPath);
+    const child = spawn(ffmpegPath, args, { windowsHide: true, ...(signal ? { signal } : {}) });
+    let stderr = "";
+    child.stderr?.on("data", (chunk) => {
+      stderr = (stderr + String(chunk)).slice(-4000);
+    });
+    child.on("error", reject);
+    child.on("close", (code) => resolve({ code: code ?? -1, stderr }));
+  });
+}
+
+// 主进程同一时间只保留一份帧轨。轮到时再查取消，已撤回的任务不启动新进程。
+const analyzeOneTrack = pLimit(1);
+type TrackMetadata = Pick<MediaProbeMetadata, "width" | "height" | "fps" | "durationSeconds" | "pictureSeconds">;
+
+/**
+ * 从本地视频文件流式解码小图并检测切点（供 `detectShotCuts` 与实测/测试共用）。
+ */
+export async function detectShotCutsFromFile(
+  filePath: string,
+  meta: TrackMetadata,
+  ffmpegPath: string,
+  signal?: AbortSignal,
+): Promise<RawShotCut[]> {
+  signal?.throwIfAborted();
+  return analyzeOneTrack(() => analyzeVideoTrack(filePath, meta, ffmpegPath, signal));
+}
+
+async function analyzeVideoTrack(filePath: string, meta: TrackMetadata, ffmpegPath: string, signal?: AbortSignal): Promise<RawShotCut[]> {
+  signal?.throwIfAborted();
+  // 画面时长只决定小图尺寸。总时长可能含音频尾巴，真正的上限按收到的完整帧执行。
+  const expectedFrames = (meta.pictureSeconds ?? 0) * (meta.fps ?? 0);
+  const { width, height, maxFrames } = planShotTrack(meta.width, meta.height, expectedFrames);
+  const tooLong = () => new ShotCutError("视频太长，先剪短再拆。");
+  if (!(maxFrames > 0)) throw tooLong();
+  const fps = typeof meta.fps === "number" && Number.isFinite(meta.fps) && meta.fps > 0 ? meta.fps : 30;
+  const duration = typeof meta.durationSeconds === "number" && Number.isFinite(meta.durationSeconds) ? meta.durationSeconds : 0;
+  const frameBytes = width * height * 3;
+  const builder = createFrameTrackBuilder(width, height, fps, duration);
+  // 联系表按帧号取图。变帧率视频的秒数也必须来自这一趟解码的同一帧。
+  const frameTimes: number[] = [];
+
+  await new Promise<void>((resolve, reject) => {
+    ensureExecutable(ffmpegPath);
+    const child = spawn(ffmpegPath, buildThumbDecodeArgs(filePath, width, height), {
+      windowsHide: true,
+      ...(signal ? { signal } : {}),
+    });
+    let stderr = "";
+    let carry = Buffer.alloc(0);
+    let received = 0;
+    let failure: Error | undefined;
+    const stop = (error: Error) => {
+      if (failure) return;
+      failure = error;
+      child.kill();
+    };
+    child.stdout?.on("data", (raw: Buffer | string) => {
+      if (failure) return;
+      const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
+      const combined = carry.length > 0 ? Buffer.concat([carry, chunk]) : chunk;
+      let offset = 0;
+      while (offset + frameBytes <= combined.length) {
+        if (++received > maxFrames) return stop(tooLong());
+        builder.pushRgbFrame(combined.subarray(offset, offset + frameBytes));
+        offset += frameBytes;
+      }
+      carry = offset < combined.length ? Buffer.from(combined.subarray(offset)) : Buffer.alloc(0);
+    });
+    createInterface({ input: child.stderr, crlfDelay: Infinity }).on("line", (line) => {
+      if (failure) return;
+      const stamp = /\[Parsed_showinfo_\d+ .*?\]\s+n:\s*(\d+).*?\bpts_time:\s*(\S+)/.exec(line);
+      if (stamp && Number(stamp[1]) === frameTimes.length && Number.isFinite(Number(stamp[2]))) {
+        if (frameTimes.length >= maxFrames) return stop(tooLong());
+        frameTimes.push(Number(stamp[2]));
+      } else if (!line.includes("Parsed_showinfo_")) {
+        stderr = (stderr + line + "\n").slice(-4000);
+      }
+    });
+    child.on("error", (error) => { failure ??= error; });
+    child.on("close", (code) => {
+      if (failure) return reject(failure);
+      if ((code ?? -1) !== 0) {
+        reject(new ShotCutError(`镜头切点检测失败（code ${code ?? -1}）：${stderr.trim().slice(-300) || "(无 stderr)"}`));
+        return;
+      }
+      resolve();
+    });
+  });
+
+  signal?.throwIfAborted();
+  const track = builder.finish();
+  if (frameTimes.length !== track.n) throw new ShotCutError("镜头切点与视频时间戳未能对齐");
+  const cuts = await analyzeShotBoundaries(track, signal);
+  signal?.throwIfAborted();
+  return cuts.map((b) => ({
+    seconds: Math.round(frameTimes[b.frame]! * 1000) / 1000,
+    score: b.score,
+    frame: b.frame,
+  }));
 }
 
 export async function detectShotCuts(
@@ -228,37 +273,24 @@ export async function detectShotCuts(
       ? meta.durationSeconds
       : 0;
 
-    // ① 检测
-    const detect = await runFfmpegCapture(ffmpegPath, [
-      "-hide_banner", "-nostats",
-      "-i", filePath,
-      "-vf", buildDetectFilter(SHOT_CUT_DETECT_THRESHOLD),
-      "-an", "-f", "null", "-",
-    ], signal);
-    if (detect.code !== 0) {
-      throw new ShotCutError(`镜头切点检测失败（code ${detect.code}）：${detect.stderr.trim().slice(-300) || "(无 stderr)"}`);
-    }
-    const parsed = parseShotCutOutput(detect.stdout);
-    // 先去掉「同一刀两帧」，再压上限——顺序不能反：先压上限会让重复的刀白占名额。
-    const deduped = dedupeShotCuts(parsed, typeof meta.fps === "number" ? meta.fps : 0);
-    const { kept, appliedThreshold, capped } = capShotCutsByScore(deduped, MAX_CUTS, SHOT_CUT_DETECT_THRESHOLD);
+    // ① 检测：单趟小图管道 + 自适应切点算法（快摇/闪光不误切，淡入淡出/叠化/划像不漏切）
+    const detected = await detectShotCutsFromFile(filePath, meta, ffmpegPath, signal);
+    const { kept, appliedThreshold, capped } = capShotCutsByScore(detected, MAX_CUTS, SHOT_CUT_DEFAULT_THRESHOLD);
     const cuts: ShotCut[] = kept.map((cut) => ({ seconds: cut.seconds, score: cut.score }));
     // 行数在这里算一次，既喂给 tile 也随结果下发——渲染层不许再推一遍（B 那条阻断）。
     const sheetRows = shotSheetRowsFor(cuts.length, SHOT_SHEET_COLUMNS);
     const coverage: ShotCutCoverage = {
-      detectedCuts: deduped.length,
+      detectedCuts: detected.length,
       keptCuts: cuts.length,
       appliedThreshold,
       capped,
       coveredSeconds: cuts.at(-1)?.seconds ?? 0,
       durationSeconds,
     };
-    // 压上限是**正常事件**，不是错误：用 logInfo 带结构化字段，别造一个假 Error 去挤错误通道
-    // （那会让「真的出错了」和「按设计压了一下」在日志里长得一样）。
     if (capped) {
       logInfo("tasks", "shotCuts.capped", {
         projectId,
-        detected: String(deduped.length),
+        detected: String(detected.length),
         kept: String(cuts.length),
         cap: String(MAX_CUTS),
         appliedThreshold: String(appliedThreshold),
@@ -269,17 +301,19 @@ export async function detectShotCuts(
     const base = { cuts, durationSeconds, sheetColumns: SHOT_SHEET_COLUMNS, sheetRows, sheetTileHeight: SHOT_SHEET_TILE_HEIGHT, coverage };
     if (!cuts.length) return { ...base, sheetUrl: null };
 
-    // ② 联系表：按**这份清单的 pts** 点名选帧，故第 i 格恒是 cuts[i]——由构造保证，不靠两边算得一样。
+    // ② 联系表：按**这份清单的整数帧号**点名选帧，故第 i 格恒是 cuts[i]——由构造保证。
     signal?.throwIfAborted();
-    const sheetFilter = buildSheetFilter(kept.map((cut) => cut.pts), SHOT_SHEET_COLUMNS, sheetRows, SHOT_SHEET_TILE_HEIGHT);
+    const sheetFilter = buildSheetFilter(kept.map((cut) => cut.frame), SHOT_SHEET_COLUMNS, sheetRows, SHOT_SHEET_TILE_HEIGHT);
     const sheetArgs = (input: string, output: string) => [
       "-y", "-hide_banner", "-nostats",
       "-i", input,
+      "-map", "0:V:0",
       "-vf", sheetFilter,
+      "-fps_mode", "passthrough",
       "-frames:v", "1", "-q:v", "4", "-an",
       output,
     ];
-    // 落项目缓存区而非素材库：这是可再生的中间产物，写进素材库会把用户的库刷屏（见 filmstrip 的同款教训）。
+    // 落项目缓存区而非素材库：这是可再生的中间产物，写进素材库会把用户的库刷屏。
     const sheet = await projectCacheFile({
       projectId,
       bucket: "shot-cuts",

@@ -176,25 +176,19 @@ export function GenerationCanvasReactFlowOverlays({
         />
       ) : contextNodeMenu ? (
         <NodeAddMenu
-          className="generation-canvas-react-flow__context-node-menu generation-canvas-v2__context-node-menu z-[20]"
-          style={{ left: contextNodeMenu.stageX, top: contextNodeMenu.stageY }}
+          className="generation-canvas-react-flow__context-node-menu generation-canvas-v2__context-node-menu"
+          point={{ x: contextNodeMenu.clientX, y: contextNodeMenu.clientY }}
+          onClose={onCloseContextNodeMenu}
           onPointerDown={(event) => event.stopPropagation()}
-          onContextMenu={(event) => event.preventDefault()}
           onAddNode={onAddContextNode}
           onImportFiles={onImportContextFiles}
         />
       ) : null}
       {frameMenu ? (
         <FrameContextMenu
-          className="generation-canvas-react-flow__frame-menu generation-canvas-v2__frame-menu z-[20]"
-          style={{ left: frameMenu.stageX, top: frameMenu.stageY }}
-          frameName={frameMenu.frameName}
-          canGenerate={frameMenu.canGenerate}
-          generateDisabledReason={frameMenu.generateDisabledReason}
-          canSendToTimeline={frameMenu.canSendToTimeline}
-          timelineDisabledReason={frameMenu.timelineDisabledReason}
+          className="generation-canvas-react-flow__frame-menu generation-canvas-v2__frame-menu"
+          {...frameMenu}
           onPointerDown={(event) => event.stopPropagation()}
-          onContextMenu={(event) => event.preventDefault()}
           onAction={onFrameMenuAction}
         />
       ) : null}

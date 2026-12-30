@@ -10,7 +10,8 @@ import { productionRunApi } from '../../production/productionRunApi'
 import { releaseUnknownSubmission, synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
 import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { reportCanvasFeedback } from '../components/canvasFeedback'
-import { finalsMadeFrom, sampleByTaskId, type SampleFinalRequest } from '../model/sampleFacts'
+import { finalsMadeFrom } from '../model/sampleFacts'
+import type { GenerationRunInputOptions } from './generationNodeReadiness'
 import { confirmGenerationResend, spendCostKind } from '../spend/spendConfirm'
 import { sampleFinalCredits } from '../spend/useSendCost'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -47,7 +48,7 @@ export async function resolveSingleNodeResendPrompt(input: {
   nodeId: string
   fallbackNode: GenerationCanvasNode | undefined
   decision: Extract<CanvasResendDecision, { action: 'ask' }>
-  sampleFinal?: SampleFinalRequest
+  sampleFinal?: GenerationRunInputOptions['sampleFinal']
   precheckBeforeRelease?: (
     releasing: ReadonlyArray<{ readonly runId: string; readonly jobId: string }>,
   ) => Promise<string | null> | string | null
@@ -58,11 +59,11 @@ export async function resolveSingleNodeResendPrompt(input: {
   synchronizeCanvasOpenRuns(projectId, decision.open)
   const current = useGenerationCanvasStore.getState().nodes.find(value => value.id === nodeId) ?? fallbackNode
   let secondSampleFinal: Parameters<typeof confirmGenerationResend>[0]['secondSampleFinal']
-  if (sampleFinal && current && !decision.resultUnknown && !decision.open.length && finalsMadeFrom(current, sampleFinal.draftTaskId).length) {
-    const sample = sampleByTaskId(current, sampleFinal.draftTaskId)
-    const price = sample && await sampleFinalCredits(sample, sampleFinal.resolution, i18n.language)
+  if (sampleFinal && current && !decision.resultUnknown && !decision.open.length && finalsMadeFrom(current, sampleFinal.request.draftTaskId).length) {
+    const { source, request } = sampleFinal
+    const price = await sampleFinalCredits(source, request.resolution, i18n.language)
     if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
-    secondSampleFinal = { resolution: sampleFinal.resolution, ...(price ? { credits: price } : {}) }
+    secondSampleFinal = { resolution: request.resolution, ...(price ? { credits: price } : {}) }
   }
   const confirmed = await confirmGenerationResend({
     resultUnknown: decision.resultUnknown,

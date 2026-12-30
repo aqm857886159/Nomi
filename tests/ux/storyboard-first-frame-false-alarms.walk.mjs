@@ -152,8 +152,8 @@ const failures = []
 const evidence = { locale: LOCALE, checks: {}, requests: {} }
 const snap = async (name) => { await screenshotSettled(win, { path: path.join(outDir, name) }) }
 const row = (index) => win.locator(`[data-storyboard-row="${index}"]`).first()
-// 2026-10-06 起参考在视觉列的缩略图条（ShotReferenceStrip）；计划首帧是最前面那一格只读占位。
-const plannedTile = (index) => row(index).locator('[data-storyboard-ref-planned="first-frame"]').first()
+// 画面条第 1 张画面（ShotFrameStrip 里的首帧缩略图格）。
+const firstFrameTile = (index) => row(index).locator('[data-shot-frame-position="1"]').first()
 const spendDialog = () => win.locator('[data-spend-confirm-dialog]').filter({ hasText: T.spendDialog }).last()
 
 try {
@@ -181,10 +181,10 @@ try {
 
   // ── C. 开了首帧的图生视频镜：不缺参考、不红、进批量 ──
   await expectVisible(row(1).locator('[data-storyboard-frame="ready"]'), 'C：镜 1 画面格不是就绪态（仍判「缺参考」？）')
-  const slotProbe = await proveProbe(plannedTile(1), 'C：镜 1 参考条里的「本镜首帧」那一格')
+  const slotProbe = await proveProbe(firstFrameTile(1), 'C：镜 1 画面条里第 1 张画面')
   await expectAbsent(row(1).locator('[data-storyboard-frame="missing-required"]'), { provenBy: slotProbe, message: 'C：镜 1 画面格仍显示缺必填参考' })
   const footer = win.locator('[data-storyboard-plan-footer="true"]')
-  const batchButton = footer.locator('[data-storyboard-batch="true"]')
+  const batchButton = win.locator('[data-storyboard-plan-header] [data-storyboard-batch="true"]')
   await expectVisible(batchButton, 'C：生成剩余按钮没有显示')
   await expect(batchButton, 'C：批量「生成剩余」不可点（开了首帧的镜仍被判缺参考、排除在批量外）').toBeEnabled()
   await expectVisible(footer.locator('[data-batch-counts]'), 'C：页脚没有显示批量结果')
@@ -233,13 +233,13 @@ try {
   if (imageUrls.length !== 1 || imageUrls[0] !== uploadedUrl) {
     failures.push(`D：视频请求的 image_urls 应当恰好是夹具记录的首帧上传地址（${uploadedUrl ?? '缺失'}），实际 ${JSON.stringify(imageUrls)}`)
   }
-  // 出片前（视频还在跑）：首帧图已出，参考格里就是它。
-  await expectVisible(plannedTile(1).locator('img'), 'D：首帧图出来后参考条里没有那张图')
+  // 出片前（视频还在跑）：首帧图已出，画面条第 1 张就是它。
+  await expectVisible(firstFrameTile(1).locator('img'), 'D：首帧图出来后画面条第 1 张没有那张图')
   await expectAbsent(row(1).locator('[data-storyboard-frame="missing-required"]'), { provenBy: slotProbe, message: 'D：生成中镜 1 变成缺必填参考' })
   await snap('03-first-frame-in-slot-while-video-runs.png')
   fixture.releaseVideos()
   await expectVisible(row(1).locator('[data-storyboard-frame="done"]'), 'D：视频出片后镜 1 没有变成已生成', stationTimeout({ operations: 6 }))
-  await expectVisible(plannedTile(1).locator('img'), 'D：出片后参考条里不是首帧图')
+  await expectVisible(firstFrameTile(1).locator('img'), 'D：出片后画面条第 1 张不是首帧图')
   evidence.checks.afterGeneration = await row(1).locator('[data-storyboard-frame]').first().getAttribute('data-storyboard-frame')
   await snap('04-after-generation.png')
 

@@ -59,6 +59,7 @@ function unlinkLink(link) {
  * @param {string[]} [input.copyDirs] 没有代码、但门岗会写或用例要改的目录（仓库相对路径）：真复制，不 junction，不然写的是真实仓库。
  */
 export function createGateMutationHarness({ gate, shareDirs = [], copyDirs = [] }) {
+  const childEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
   let copyRoot = null
   const links = []
 
@@ -88,7 +89,13 @@ export function createGateMutationHarness({ gate, shareDirs = [], copyDirs = [] 
   function ensureCopy() {
     if (copyRoot) return copyRoot
     copyRoot = makeTempDir('nomi-gate-mutation-')
-    const tree = buildTree(gitPaths(['ls-files'], { cwd: repoRoot }))
+    // 门岗用 trackedFiles 扫描。共享目录只是链接，副本也要能列出链接下的已跟踪文件。
+    // 复用同一次清单创建独立索引，不挂真实 .git，也不允许继承推送钩子的目标。
+    const entries = gitPaths(['ls-files', '--stage'], { cwd: repoRoot })
+    const tree = buildTree(entries.map(entry => entry.slice(entry.indexOf('\t') + 1)))
+    const options = { cwd: copyRoot, env: childEnv }
+    execFileSync('git', ['init', '--quiet'], options)
+    execFileSync('git', ['update-index', '-z', '--index-info'], { ...options, input: entries.join('\0') + '\0' })
     tree.isRoot = true
     plan(tree, repoRoot, copyRoot)
     const modules = path.join(repoRoot, 'node_modules')
@@ -112,7 +119,7 @@ export function createGateMutationHarness({ gate, shareDirs = [], copyDirs = [] 
     try {
       // 不经 pnpm：Windows 上 pnpm 是 pnpm.cmd，execFileSync('pnpm') 直接 ENOENT（输出为空，门岗自检于是在 Windows 上全红）。
       // 用当前 node + tsx 的 --import，与 `pnpm exec tsx <脚本>` 同一加载器，平台无关。
-      execFileSync(process.execPath, ['--import', 'tsx', path.join(root, gate), ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' })
+      execFileSync(process.execPath, ['--import', 'tsx', path.join(root, gate), ...args], { cwd: root, env: childEnv, encoding: 'utf8', stdio: 'pipe' })
       return { red: false, output: '' }
     } catch (error) {
       return { red: true, output: `${error.stdout ?? ''}${error.stderr ?? ''}` }
