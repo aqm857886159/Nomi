@@ -9,6 +9,8 @@ import { contentByLocale, macFloorForElectron, shared } from '../../scripts/mark
 import { PRICE_ESTIMATE_LABELS, PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
 import { serifSubset } from '../../scripts/marketing/shell.mjs'
 import { renderHomepage } from '../../scripts/marketing/template.mjs'
+import { readmeOutputs } from '../../scripts/readme/build.mjs'
+import { readmeWords } from '../../scripts/readme/words.mjs'
 
 // 官网首页 + 快速上手 + README 的静态合同。
 // 2026-12-07 换成 A 稿「片场暗房」（D-1207-site-style-a，设计卡 docs/plan/2026-12-07-site-style-a.md）：
@@ -307,12 +309,18 @@ expect(readmeEn.includes('not Apple Developer ID signed or notarized'), 'English
 expect(readmeEn.includes('no Authenticode signature'), 'English README discloses Windows signing status')
 expect(readmeEn.includes('System Settings → Privacy & Security'), 'English README prefers the supported macOS opening flow')
 expect(readmeZh.includes('“系统设置”→“隐私与安全性”'), 'Chinese README prefers the supported macOS opening flow')
-expect(readmeEn.includes('docs/assets/nomi-overview-en.gif'), 'English README embeds the animated v0.25.0 overview GIF')
-expect(readmeZh.includes('docs/assets/nomi-overview-zh.gif'), 'Chinese README embeds the animated v0.25.0 overview GIF')
-expectBefore(readmeEn, 'docs/assets/nomi-overview-en.gif', '## Download', 'English README places the animated GIF above the Download section')
-expectBefore(readmeZh, 'docs/assets/nomi-overview-zh.gif', '## 下载', 'Chinese README places the animated GIF above the Download section')
-expect(readmeEn.includes('v0.25.0') && readmeEn.includes('2026-12-10') && readmeEn.includes('3D-BOX'), 'English README covers v0.25.0 highlights, 3D-BOX, and dated comparison')
-expect(readmeZh.includes('v0.25.0') && readmeZh.includes('2026-12-10') && readmeZh.includes('3D-BOX'), 'Chinese README covers v0.25.0 highlights, 3D-BOX, and dated comparison')
+expect(readmeEn.includes('2026-12-10') && readmeEn.includes('3D-BOX'), 'English README covers 3D-BOX and the dated comparison')
+expect(readmeZh.includes('2026-12-10') && readmeZh.includes('3D-BOX'), 'Chinese README covers 3D-BOX and the dated comparison')
+// 首屏、下载表和下载按钮由 scripts/readme/build.mjs 生成：这里再算一遍，和仓里的逐字比。手改了、或安装包改名没重新生成，都会红。
+for (const lang of Object.keys(readmeWords)) {
+  for (const [file, content] of readmeOutputs(lang)) expect(read(file) === content, `${file} matches its generator (run node scripts/readme/build.mjs)`)
+}
+// 版本号和内置模型数不写进 README：发一次版就过期，也没人记得改。唯一例外是许可证换过的那一版。
+const staleReadmeNumber = /\bv?0\.\d+\.\d+\b|(?:内置|built-in)\s*\d+|\d+\+?\s*(?:内置|built-in)|\d+\+\s*(?:视频|video)/i
+for (const [name, content] of [['English README', readmeEn], ['Chinese README', readmeZh]]) {
+  const found = content.replaceAll('v0.18.1', '').match(staleReadmeNumber)
+  expect(!found, `${name} carries no hand-written version or model count: ${found?.[0]}`)
+}
 expectBefore(readmeZh.slice(readmeZh.indexOf('## 下载')), 'atomgit.com/aqm857886159/Nomi', '## 快速上手', 'Chinese README Download section links the AtomGit mirror prominently')
 const readmeLocales = [
   { file: 'README.md', label: 'English README', downloadHeading: '## Download', communityHeading: '## Community', content: readmeEn },
@@ -341,11 +349,12 @@ for (const entry of readmeLocales) {
   const { file, label, downloadHeading, communityHeading, content } = entry
   expect(content.includes('xattr -dr com.apple.quarantine "/Applications/Nomi.app"'), `${label} damaged-app recovery uses the scoped quarantine command`)
   expect(!content.includes('spctl --master-disable'), `${label} never disables Gatekeeper globally`)
-  const isZhReadme = file === 'README.zh-CN.md'
-  const expectedPlayerUrl = isZhReadme ? 'https://nomiaqm.com/?film=1#film' : 'https://nomiaqm.com/en/?film=1#film'
-  const expectedMp4Url = isZhReadme ? 'https://nomiaqm.com/assets/video/nomi-promo-zh.mp4' : 'https://nomiaqm.com/assets/video/nomi-promo-en.mp4'
-  expect(content.includes(expectedPlayerUrl), `${label} links the 90s film player at ${expectedPlayerUrl}`)
-  expect(content.includes(expectedMp4Url), `${label} links the 90s promo MP4 at ${expectedMp4Url}`)
+  // 中英文首屏由生成器写，片子链接在上面逐字比过；另外七种语言还是老首屏。
+  if (!Object.values(readmeWords).some((words) => words.file === file)) {
+    for (const url of ['https://nomiaqm.com/en/?film=1#film', 'https://nomiaqm.com/assets/video/nomi-promo-en.mp4']) {
+      expect(content.includes(url), `${label} links the 90s film at ${url}`)
+    }
+  }
   expect(!content.includes('nomi-0.22-film') && !content.includes('promo-0.22'), `${label} drops retired 0.22 promo assets and links`)
   for (const slogan of retiredSlogans) expect(!content.includes(slogan), `${label} avoids retired slogan: ${slogan}`)
   for (const installer of ['Nomi-windows-setup.exe', 'Nomi-mac-arm64.dmg', 'Nomi-mac-intel.dmg']) {
