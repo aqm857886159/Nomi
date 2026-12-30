@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Combobox, useCombobox } from '@mantine/core'
+import { useCallbackRef } from '@mantine/hooks'
 import { IconCheck, IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../utils/cn'
 import { NOMI_OVERLAY_Z_INDEX } from './overlayLayers'
@@ -209,18 +210,16 @@ export function NomiSelect({
     },
   })
   const isOpenRef = React.useRef(false)
-  isOpenRef.current = combobox.dropdownOpened
-  const wasOpen = React.useRef(false)
   React.useLayoutEffect(() => {
     if (!combobox.dropdownOpened && optionsRef.current) {
       optionsRef.current.style.maxHeight = ''
     }
     // Closing removes the focused search input. Restore only orphaned focus; a clicked field owns its focus.
     // No deferred focusTarget timer: that would steal focus after the user's next click.
-    if (searchable && wasOpen.current && !combobox.dropdownOpened && document.activeElement === document.body) {
+    if (searchable && isOpenRef.current && !combobox.dropdownOpened && document.activeElement === document.body) {
       combobox.targetRef.current?.focus()
     }
-    wasOpen.current = combobox.dropdownOpened
+    isOpenRef.current = combobox.dropdownOpened
   }, [combobox.dropdownOpened, combobox.targetRef, searchable])
   const selected = React.useMemo(() => options.find((option) => option.value === value), [options, value])
   const triggerText = nomiSelectTriggerText(selected, value, placeholder || t('common.select'))
@@ -249,13 +248,14 @@ export function NomiSelect({
     && visibleOptions.every(option => option.description && !option.group && !option.dividerAfter && !option.more)
   const rowFit = {
     padding: 8,
-    apply: ({ availableHeight }: { availableHeight: number }) => {
+    // Floating UI 会沿用首次注册的 size 中间件，切模型后要按当前菜单量整行。
+    apply: useCallbackRef(({ availableHeight }: { availableHeight: number }) => {
       const list = optionsRef.current
       if (!list || !isOpenRef.current || list.scrollHeight === 0) return
       const fitted = fittedOptionsHeight(list, availableHeight, fitActionRows ? NOMI_SELECT_WHOLE_ROWS : undefined)
       const height = fitActionRows || maxDropdownOptionsHeight === undefined ? fitted : Math.min(maxDropdownOptionsHeight, fitted)
       list.style.maxHeight = `${height}px`
-    },
+    }),
   }
 
   // keepMounted 模式下点开菜单只改 dropdownOpened，选项数据未变时不重跑 200+ 行 JSX 构造与对比。
