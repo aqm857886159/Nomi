@@ -81,7 +81,7 @@ function TagFace({ url, thing, n, words, name, note, full, gone = false, picture
   const aside = gone ? (words ? where : undefined) : note
   return (
     <span ref={ref} contentEditable={false} data-thing-tag={thing.kind} data-thing-url={url} data-hot={hot || undefined} data-flash={flash || undefined}
-      className="group/thing relative -top-px mx-0.5 inline-flex align-middle" onPointerEnter={enter} onPointerLeave={leave}>
+      className="group/thing relative -top-px mx-0.5 my-0.5 inline-flex align-middle" onPointerEnter={enter} onPointerLeave={leave}>
       <WorkbenchButton variant="text" size="xs" disabled={gone} aria-label={[n, spoken, aside].filter(Boolean).join(' ')}
         tabIndex={remove ? -1 : undefined}
         onFocus={remove ? undefined : enter} onBlur={remove ? undefined : leave}

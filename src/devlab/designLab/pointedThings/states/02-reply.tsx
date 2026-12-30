@@ -15,8 +15,8 @@ const zh: LabTalk = (clipOf) => [
     `- [镜 03](nomi:canvas/lab-coffee-3${CUP}) 是桌上那只浅灰陶杯`,
     '- [镜 04](nomi:canvas/lab-coffee-4) 换成了深灰大杯',
     `- [镜 05](nomi:clip/${clipOf(5)}) 又换成黑的，杯底一圈橙光`, '',
-    '观众会在 [0:09](nomi:time/9) 看出来：前一秒还是陶杯。', '',
-    '你之前问过的 [镜 06](nomi:canvas/lab-coffee-6) 已经不在画布上了，这次没有算它。',
+    // 两行都带标签的一段：上一行的标签不许贴到下一行的。
+    '观众会在 [0:09](nomi:time/9) 看出来：前一秒还是陶杯。你之前问过的 [镜 06](nomi:canvas/lab-coffee-6) 已经不在画布上了，这次没有算它。',
   ].join('\n')),
 ]
 const en: LabTalk = (clipOf) => [
@@ -26,8 +26,7 @@ const en: LabTalk = (clipOf) => [
     `- [Shot 03](nomi:canvas/lab-coffee-3${CUP}) has the pale stoneware cup on the desk`,
     '- [Shot 04](nomi:canvas/lab-coffee-4) switches to a large dark grey mug',
     `- [Shot 05](nomi:clip/${clipOf(5)}) switches again, to a black one with an orange ring`, '',
-    'Viewers will notice at [0:09](nomi:time/9), one second after the stoneware cup.', '',
-    '[Shot 06](nomi:canvas/lab-coffee-6), which you asked about earlier, is no longer on the canvas, so I left it out.',
+    'Viewers will notice at [0:09](nomi:time/9), one second after the stoneware cup. [Shot 06](nomi:canvas/lab-coffee-6), which you asked about earlier, is no longer on the canvas, so I left it out.',
   ].join('\n')),
 ]
 

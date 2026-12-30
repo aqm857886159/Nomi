@@ -104,7 +104,6 @@ export const TILE_LOCK_GROUPS: Record<string, readonly string[]> = {
     'no-accent-outline',
     'empty-node-ratios',
     'node-pointer',
-    'pointed-things',
     'find-reference',
     'shot-table',
   ],
