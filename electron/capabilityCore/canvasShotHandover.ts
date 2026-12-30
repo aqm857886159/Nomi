@@ -362,10 +362,6 @@ export function dispatchScopeHash(snapshot: string): string {
   return crypto.createHash("sha256").update(snapshot).digest("hex");
 }
 
-export function queuedProviderResult(runId: string, kind: string): CanvasTaskResult {
-  return { id: runId, kind, status: "queued", providerQueued: true, assets: [], raw: {} };
-}
-
 export function closeExpiredProviderQueue(
   repository: ProductionRunRepository,
   projectId: string,
