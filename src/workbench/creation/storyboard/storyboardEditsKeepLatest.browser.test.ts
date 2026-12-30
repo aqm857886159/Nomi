@@ -1,4 +1,7 @@
 import { resolve } from 'node:path'
+import postcss from 'postcss'
+import tailwindcss from 'tailwindcss'
+import tailwindConfig from '../../../../tailwind.config'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
@@ -111,6 +114,26 @@ describe('分镜表：连着改两下，两下都在', () => {
     const shot = (await plan()).shots[1]!
     expect(shot.modeId).toBe('edit')
     expect(shot.referenceBindings?.image_ref).toHaveLength(1)
+  })
+
+  it('不悬停也能用 Tab 找到行间加号，回车只插入一镜', async ({ onTestFinished }) => {
+    // 此用例需要真实的隐藏和焦点样式。其他编辑用例复用这个页面，结束时移除。
+    const css = await postcss([tailwindcss({ ...tailwindConfig, content: ['src/workbench/creation/storyboard/StoryboardShotTable.tsx'], safelist: [] })])
+      .process('@tailwind base; @tailwind utilities;', { from: undefined })
+    const style = await page.addStyleTag({ content: css.css })
+    onTestFinished(() => style.evaluate(element => element.remove()))
+    const insert = page.locator('[data-storyboard-insert-line="2"] button')
+    const visible = () => insert.evaluate(button => button.matches(':focus') && getComputedStyle(button).opacity === '1')
+    await page.mouse.move(0, 0)
+    expect(await insert.evaluate(button => getComputedStyle(button).pointerEvents)).toBe('none')
+    await insert.focus()
+    expect(await visible()).toBe(true)
+    await page.keyboard.press('Shift+Tab')
+    expect(await visible()).toBe(false)
+    await page.keyboard.press('Tab')
+    expect(await visible()).toBe(true)
+    await page.keyboard.press('Enter')
+    expect((await plan()).shots.map(shot => shot.prompt)).toEqual(['第一镜', '', '第二镜'])
   })
 
   it('插一镜马上把第一镜往下移：镜头插进来了，也移过去了', async () => {

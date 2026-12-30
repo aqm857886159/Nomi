@@ -614,8 +614,8 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
               type="button"
               onClick={() => { editHere((latest, position) => insertShotAt(latest, position, reservedShotIds)) }}
               aria-label={t('storyboardEditor.selection.insert')}
-              // 也在 focus-within 时现身：只靠 hover 的话键盘用户永远看不见这个入口。
-              className="absolute inset-x-2 top-1/2 z-[2] hidden h-5 -translate-y-1/2 items-center justify-center rounded-full border border-nomi-line bg-nomi-paper text-nomi-accent shadow-nomi-sm group-hover/insert:flex group-focus-within/insert:flex focus:flex"
+              // 保留 Tab 顺序。未聚焦时只有细缝响应悬停，上下两镜仍能点击。
+              className="absolute inset-x-2 top-1/2 z-[2] flex h-5 -translate-y-1/2 items-center justify-center rounded-full border border-nomi-line bg-nomi-paper text-nomi-accent shadow-nomi-sm pointer-events-none opacity-0 group-hover/insert:pointer-events-auto group-hover/insert:opacity-100 focus:pointer-events-auto focus:opacity-100"
             >
               <IconPlus size={13} stroke={1.8} />
             </button>
