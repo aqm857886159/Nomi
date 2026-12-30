@@ -70,6 +70,10 @@ function uniformPlan(aspect: string): StoryboardPlan {
 }
 
 function TableStageWithPlan({ plan, clip = true }: { plan: StoryboardPlan; clip?: boolean }): JSX.Element {
+  return <TableStage clip={clip}><PlanTable plan={plan} /></TableStage>
+}
+
+function PlanTable({ plan }: { plan: StoryboardPlan }): JSX.Element {
   const rows = deriveStoryboardRowRuntimes({
     plan,
     designId: 'design-lab',
@@ -78,27 +82,25 @@ function TableStageWithPlan({ plan, clip = true }: { plan: StoryboardPlan; clip?
     nodes: [],
   })
   return (
-    <TableStage clip={clip}>
-      <StoryboardShotTable
-        plan={plan}
-        planSource={fixedEditorOwner<StoryboardPlan | null>(plan)}
-        rows={rows}
-        imageModelOptions={LAB_IMAGE_MODELS}
-        videoModelOptions={LAB_VIDEO_MODELS}
-        emptyPromptShots={new Set()}
-        onChange={NOOP}
-        onGenerateRow={NOOP}
-        onRegenerateRow={NOOP}
-        onToggleFrozenRow={NOOP}
-        onOpenPreviewRow={NOOP}
-        onRerunFreshRefsRow={NOOP}
-        onDeleteSelected={NOOP}
-        onAgentHandoff={NOOP}
-        // 场组头的 ▶「播放本场」只在编辑器传了 onPlayGroup 时渲染；实验室不传就等于
-        // 把这枚按钮从取景里悄悄漏掉——形态没被钉住，只能靠人记得它存在（假绿）。
-        onPlayGroup={NOOP}
-      />
-    </TableStage>
+    <StoryboardShotTable
+      plan={plan}
+      planSource={fixedEditorOwner<StoryboardPlan | null>(plan)}
+      rows={rows}
+      imageModelOptions={LAB_IMAGE_MODELS}
+      videoModelOptions={LAB_VIDEO_MODELS}
+      emptyPromptShots={new Set()}
+      onChange={NOOP}
+      onGenerateRow={NOOP}
+      onRegenerateRow={NOOP}
+      onToggleFrozenRow={NOOP}
+      onOpenPreviewRow={NOOP}
+      onRerunFreshRefsRow={NOOP}
+      onDeleteSelected={NOOP}
+      onAgentHandoff={NOOP}
+      // 场组头的 ▶「播放本场」只在编辑器传了 onPlayGroup 时渲染；实验室不传就等于
+      // 把这枚按钮从取景里悄悄漏掉——形态没被钉住，只能靠人记得它存在（假绿）。
+      onPlayGroup={NOOP}
+    />
   )
 }
 
@@ -235,7 +237,7 @@ export const ZONE_STATES: readonly LabState[] = [
               onFilterByAnchor={NOOP}
               onAddAnchor={NOOP}
             />
-            <TableStageWithPlan plan={plan} />
+            <PlanTable plan={plan} />
           </div>
         </TableStage>
       )
