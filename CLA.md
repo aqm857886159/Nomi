@@ -1,6 +1,6 @@
 # Nomi 贡献政策（不要求 CLA）
 
-Nomi 现在只发布 **[AGPL-3.0-only](../LICENSE)** 版本，不要求贡献者签署 Contributor License Agreement（CLA），也没有机器人签字口令。提交 Pull Request、报告问题或参与讨论，都不需要额外签字。
+Nomi 现在只发布 **[AGPL-3.0-only](LICENSE)** 版本，不要求贡献者签署 Contributor License Agreement（CLA），也没有机器人签字口令。提交 Pull Request、报告问题或参与讨论，都不需要额外签字。
 
 贡献者保留自己贡献内容的版权；提交贡献即表示你有权按 AGPL-3.0-only 将它提供给本项目。项目会和其他 AGPL 代码一样，保留必要的版权、许可证和来源说明。
 
@@ -8,7 +8,7 @@ Nomi 现在只发布 **[AGPL-3.0-only](../LICENSE)** 版本，不要求贡献者
 
 ## English
 
-Nomi ships only under **[AGPL-3.0-only](../LICENSE)**. Contributors do not need to sign a Contributor License Agreement (CLA), and there is no bot phrase or signature ledger. Opening a pull request, reporting an issue, or joining a discussion requires no extra signature.
+Nomi ships only under **[AGPL-3.0-only](LICENSE)**. Contributors do not need to sign a Contributor License Agreement (CLA), and there is no bot phrase or signature ledger. Opening a pull request, reporting an issue, or joining a discussion requires no extra signature.
 
 Contributors keep the copyright in their work and submit it under AGPL-3.0-only, provided they have the right to do so. This file remains only to keep old links from misleading contributors; it is informational, not a contract, and requires no reply or checkbox.
 

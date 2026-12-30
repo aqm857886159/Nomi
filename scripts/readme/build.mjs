@@ -14,8 +14,8 @@ import { otherLanguages, readmeWords } from './words.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PICTURES = 'docs/assets/readme'
 const clip = (name) => `https://nomiaqm.com/clips/${name}.mp4`
-// 六张静帧是从这几条片子后半段的成片里切的（秒）：ember 81、apex 69、tempo 75、roast 82、relay 85.7、kite 75，切成 640 × 360。
-const FILMS = ['ember', 'apex', 'tempo', 'roast', 'relay', 'kite']
+// 只放正好 90 秒的六条（耳机那条 relay 是两分钟，和「每条 90 秒」对不上）。静帧是从这几条片子后半段的成片里切的（秒）：ember 81、apex 69、tempo 75、roast 82、river 70、kite 75，切成 640 × 360。
+const FILMS = ['ember', 'apex', 'tempo', 'roast', 'river', 'kite']
 
 const buttonPicture = (lang, system) => `${PICTURES}/${lang}/download-${system}.svg`
 
@@ -42,7 +42,9 @@ function firstScreen(lang) {
   const section = `#${words.downloadHeading.toLowerCase()}`
   const button = (system, url) => `<a href="${url}"><img src="${buttonPicture(lang, system)}" alt="${words.download[system]}" height="${BUTTON.height}"></a>`
   const film = (slug) => `  <a href="${clip(`film-${slug}-${lang}`)}"><img src="${PICTURES}/film-${slug}.webp" alt="${words.films[slug]}" width="32%"></a>`
-  return `<p align="center"><sub>${languages.map(([file, name]) => `<a href="${file}">${name}</a>`).join(' · ')}</sub></p>
+  // 走错语言的人一上来就要换：最上面只放中英互换那一个，其余七种排在首屏最后，不占手机头两行。
+  const [other, ...rest] = languages.map(([file, name]) => `<a href="${file}">${name}</a>`)
+  return `<p align="center"><sub>${other}</sub></p>
 
 <p align="center"><img src="public/nomi-logo.svg" alt="Nomi" width="48"></p>
 
@@ -72,7 +74,9 @@ function firstScreen(lang) {
 ${FILMS.map(film).join('\n')}
 </p>
 
-<p align="center"><sub>${words.filmsNote}</sub></p>`
+<p align="center"><sub>${words.filmsNote}</sub></p>
+
+<p align="center"><sub>${rest.join(' · ')}</sub></p>`
 }
 
 function downloadTable(lang) {
