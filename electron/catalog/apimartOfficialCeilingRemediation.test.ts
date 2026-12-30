@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { desktopT } from "../desktopStrings";
+import { BUILTIN_VOICE_SUCCESSORS } from "../shared/audioCapabilities/seedAudio15WireFacts";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { buildHttpRequest, buildTemplateContext } from "../ai/requestPipeline";
 import { executeMultipartOperation } from "./multipartOperation";
@@ -105,27 +107,35 @@ describe("APIMart official capability ceiling remediation (Image / Video / Audio
     expect(lyria.body).toMatchObject({ model: "flowmusic", version: "lyria-3.5", lyrics: "[Verse] Neon rain", seed: "4217", length: 45 });
   });
 
-  it("strips default preset_voice when Seed Audio 1.5 generate carries image_urls, and still rejects uploaded audio + image or >6 audio_urls", () => {
-    const withImageAndDefaultVoice = applyRequestTransformSync(SEED_AUDIO_VOICE_LINE_TRANSFORM, {
-      task_type: "generate",
-      prompt: "hello",
-      image_urls: ["https://example.com/ref.png"],
-      audio_urls: ["speaker://zh_female_vv_uranus_bigtts"],
-    }, { baseUrl: "https://api.apimart.ai" }) as Record<string, unknown>;
-    expect(withImageAndDefaultVoice).not.toHaveProperty("audio_urls");
-    expect(() => validateSeedAudioGenerateBody({
-      task_type: "generate",
-      prompt: "hello",
-      image_urls: ["https://example.com/ref.png"],
-      audio_urls: ["speaker://zh_female_vv_uranus_bigtts"],
-    })).not.toThrow();
+  it("preserves image-only generation when no voice was selected", () => {
+    const image_urls = ["https://example.com/ref.png"];
+    const { body } = previewAudio("seed-audio-1.5", { archetypeInput: { image_urls } });
+    const context = { baseUrl: "https://api.apimart.ai" };
+    expect(body).toMatchObject({ image_urls });
+    expect(body).not.toHaveProperty("audio_urls");
+    expect(applyRequestTransformSync(SEED_AUDIO_VOICE_LINE_TRANSFORM, body, context)).toEqual(body);
+  });
 
+  it.each([
+    "file://voice-01ABC",
+    BUILTIN_VOICE_SUCCESSORS.fable!.presetVoice,
+    BUILTIN_VOICE_SUCCESSORS.alloy!.presetVoice,
+  ])("refuses an image with the chosen voice %s before spend and dispatch", (preset_voice) => {
+    const image_urls = ["https://example.com/ref.png"];
+    const { body } = previewAudio("seed-audio-1.5", { preset_voice, archetypeInput: { image_urls } });
+    const context = { baseUrl: "https://api.apimart.ai" };
+    expect(body).toMatchObject({ image_urls, audio_urls: [preset_voice] });
+    expect(() => validateRequestTransformSync(SEED_AUDIO_VOICE_LINE_TRANSFORM, body, context)).toThrow(desktopT("seedAudio.imageOrVoice"));
+    expect(() => applyRequestTransformSync(SEED_AUDIO_VOICE_LINE_TRANSFORM, body, context)).toThrow(desktopT("seedAudio.imageOrVoice"));
+  });
+
+  it("rejects mixed uploads and more than six audio references without changing a valid spoken line", () => {
     expect(() => validateSeedAudioGenerateBody({
       task_type: "generate",
       prompt: "hello",
       image_urls: ["https://example.com/ref.png"],
       audio_urls: ["https://example.com/uploaded.mp3"],
-    })).toThrow(/cannot combine image_urls with uploaded audio_urls/);
+    })).toThrow(desktopT("seedAudio.imageOrVoice"));
 
     expect(() => validateRequestTransformSync(SEED_AUDIO_VOICE_LINE_TRANSFORM, {
       task_type: "generate",
@@ -139,7 +149,7 @@ describe("APIMart official capability ceiling remediation (Image / Video / Audio
         "https://example.com/6.mp3",
         "speaker://zh_female_vv_uranus_bigtts",
       ],
-    }, { baseUrl: "https://api.apimart.ai" })).toThrow(/at most 6 audio_urls/);
+    }, { baseUrl: "https://api.apimart.ai" })).toThrow(desktopT("seedAudio.tooManySources", { count: 6 }));
 
     const ok = applyRequestTransformSync(SEED_AUDIO_VOICE_LINE_TRANSFORM, {
       task_type: "generate",
