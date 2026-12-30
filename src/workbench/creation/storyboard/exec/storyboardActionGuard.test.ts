@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import { generationEditEffects } from '../../../generationCanvas/runner/generationEditEffects'
 import { createStoryboardActionGuard } from './storyboardActionGuard'
-import { autoReferenceFromCanvas } from './storyboardAutoReference'
+import { autoReferencedMode, autoReferenceFromCanvas } from './storyboardAutoReference'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
@@ -38,7 +38,8 @@ it('A7: queued main or keyframe nodes stay unchanged; explicit phase refresh is 
   const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: ['s1', 's2', 's3'], readPlan: async () => current, editPlan: edit => (current = applyPlanEdit(current, edit)) })
   const next = await guard.refreshReferences()
   expect(next.shots[0].referenceBindings?.image_ref).toHaveLength(1)
-  expect(next.shots[0].modeId).toBe('omni')
+  expect(next.shots[0].modeId).toBeUndefined()
+  expect(autoReferencedMode(next.shots[0])?.id).toBe('omni')
   expect(next.shots[1].prompt).toBe('Actor walks')
   expect(next.shots[2].prompt).toBe('Actor walks')
   expect(autoReferenceFromCanvas(current, 'design', nodes(), useGenerationQueueStore.getState().entries)).toBe(current)

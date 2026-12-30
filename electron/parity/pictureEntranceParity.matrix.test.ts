@@ -43,21 +43,30 @@ vi.mock("../../src/workbench/project/workbenchProjectSession", async (importOrig
 
 import { buildWorld } from "../../tests/world";
 import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
+import { verbToTransportCall } from "../agentLane/laneVerbTransport";
 import { admitPlanCandidate, type PlanCandidate } from "../capabilityCore/executionContract";
+import { withFixedCatalog } from "../capabilityCore/generationFixedCatalog.testkit";
+import { createPiGenerationTransportAdapterForTest } from "../capabilityCore/generationPlanning.testkit";
 import { createGenerationProviderBootstrap } from "../capabilityCore/generationProviderBootstrap";
+import { createInMemoryGenerationOperationStore } from "../capabilityCore/mcpGenerationOperationMemoryStore";
+import { createGenerationPlanningHandler } from "../capabilityCore/mcpGenerationTools";
 import { normalizeAuthoredCandidate, videoCompileOptions } from "../capabilityCore/mcpGenerationVideoResolve";
 import { createCatalogModuleRegistry } from "../capabilityCore/moduleCatalogBootstrap";
 import { catalogRowSnapshot, setCatalogRowLookup } from "../capabilityCore/modelAdmissionSchema";
 import { installCatalogRowLookup } from "../capabilityCore/modelSpecRead";
+import type { ProjectLeaseV2 } from "../capabilityCore/projectLease";
 import { admitShotIdentity, semanticCandidateFromParams } from "../capabilityCore/semanticGenerationCandidate";
 import { deriveUsableVideoModelCandidates } from "../capabilityCore/usableVideoModelCandidates";
 import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { buildMaterializeShotsPayload } from "../productionRun/multiShotCanvasLanding";
 import type { ProductionGenerationShot, ProductionRun } from "../productionRun/productionRunTypes";
+import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
 import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
+import { writeVerbs } from "../shared/agentCapabilities/verbs/writeVerbs";
 import { EVERY_VARIANT, everyBuiltInArchetype, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
+import { resolveTemporalFrameCapability } from "../shared/storyboard/shotFrameResolver";
 import type { ShotFrame } from "../shared/storyboard/shotFrames";
 import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { handleCapabilityApply } from "../../src/workbench/capability/capabilityApplyHandler";
@@ -65,6 +74,7 @@ import { resolveShotArchetypeMode, shotModelOption } from "../../src/workbench/c
 import { materializeShotRow } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
+import { autoReferencePlan } from "../../src/workbench/creation/storyboard/exec/storyboardAutoReference";
 import { loadStoryboardDefaultModels } from "../../src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
 import { shotFrameClientId, type PlanShot, type StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
@@ -78,6 +88,7 @@ import { priceCandidateOf } from "../../src/workbench/generationCanvas/spend/use
 import { resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
+import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
 const NOW = "2026-12-31T00:00:00.000Z";
 const PROJECT_ID = "proj-picture-entrance";
@@ -251,7 +262,13 @@ async function onStoryboardRow(subject: Subject, modeId: string | undefined, { p
     ...(unchosen ? {} : { modelKey: subject.modelKey, modelVendor: subject.vendorKey }), ...(modeId ? { modeId } : {}), ...(frames.length ? { frames } : {}),
     ...(refNames.length ? { referenceBindings: { image_ref: refNames.map((name) => ({ url: assetUrl(name) })) } } : {}),
   };
-  const plan: StoryboardPlan = { title: "放图对拍", anchors: [], shots: [shot] };
+  return measureStoryboardShot(subject, { title: "放图对拍", anchors: [], shots: [shot] }, refNames, { unchosen, repeated });
+}
+
+/** 分镜表里的一行：它写着什么、报价按什么算、单行发和整份方案落画布各拼出什么。 */
+async function measureStoryboardShot(subject: Subject, plan: StoryboardPlan, refNames: string[], { unchosen, repeated }: Pick<Given, "unchosen" | "repeated"> = {}): Promise<Measured> {
+  const shot = plan.shots[0]!;
+  const frameNames = (shot.frames ?? []).map((frame) => frame.id);
   const context = { documentId: "doc", designId: "design", plan, initiator: "user" as const };
   const nameOf = (name: string) => frameNames.find((id) => shotFrameClientId(shot, id) === name) ?? name;
   clearCanvas();
@@ -328,6 +345,59 @@ async function viaAssistant(subject: Subject, modeId: string | undefined, { plac
   await handleCapabilityApply("production.materialize-shots", { ...payload, shots: payload.shots.map((shot) => ({ ...shot, kind: subject.kind })) });
   const node = canvas().nodes.find((candidateNode) => candidateNode.meta?.productionShotId === "shot-1")!;
   return measureCard(subject, node, canvas(), drafted.map((reference) => reference.assetId));
+}
+
+// ── 入口四：助手写进分镜表的一行（真动词 → 真准入 → 文稿里的那一行，再按分镜行量） ──
+
+const DOCUMENT = { documentId: "doc", revision: 1, contentHash: "hash" };
+const BINDING = { projectId: PROJECT_ID, immutableProjectUuid: "11111111-1111-4111-8111-111111111111", projectGeneration: 1 };
+const LEASE = { ...BINDING, version: 2, keyId: "k", algorithm: "HMAC-SHA256", issuer: "nomi-main", canonicalRootDigest: "r", leasePrincipal: "mcp:codex", sessionId: "s",
+  connectionNonce: "n", manifestDigest: "m", audience: "nomi-mcp", issuedAt: NOW, expiresAt: "2099-01-01T00:00:00.000Z", nonce: "x", scopeSet: ["generation:create", "generation:plan"],
+  scopeHash: "h", revocationEpoch: 0, mac: "mac" } as ProjectLeaseV2;
+const operations = createInMemoryGenerationOperationStore();
+const lane = createPiGenerationTransportAdapterForTest(BINDING, { leaseFor: () => LEASE, planning: createGenerationPlanningHandler(withFixedCatalog({
+  registry, operations, videoModelCandidates: videoCandidates, now: () => NOW,
+  requestRenderer: (op, payload) => handleCapabilityApply(op, payload as Record<string, unknown>),
+  resolveAssetReferenceIdentity: (_projectId, assetId) => ({ contentHash: `hash-${assetId}`, version: 1, kind: "image" as const }),
+  resolveStoryboardReferenceUrl: (_projectId, reference) => assetUrl(reference.assetId),
+})) });
+let turns = 0;
+type Reply = { ok: boolean; code?: string; message?: string; result?: Record<string, unknown> };
+async function assistantTurn(requestId: string, toolName: "add_shots" | "update_shots", args: Record<string, unknown>): Promise<Reply> {
+  const verb = writeVerbs().find((entry) => entry.name === toolName)!;
+  const admitted = verb.schema.parse(verb.prepareArguments ? verb.prepareArguments(args) : args);
+  const { call } = verbToTransportCall({ toolCallId: `call-${turns += 1}`, toolName, args: admitted }, bridge.entries as Parameters<typeof verbToTransportCall>[1])!;
+  const plans = designs().map(({ id, title }) => ({ id, title }));
+  return lane.tryExecute(call, new AbortController().signal, { sourceDocument: DOCUMENT, storyboardTarget: { projectId: PROJECT_ID, sourceDocumentId: DOCUMENT.documentId,
+    sourceDocumentRevision: 1, sourceDocumentContentHash: "hash", targetKind: "storyboard", requestId, plans } } as GenerationInvocationContext) as Promise<Reply>;
+}
+const designs = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId[DOCUMENT.documentId] ?? [];
+
+type Written = { firstFrame: boolean; references: number; /** 先写好这一镜，下一句话才放画面。 */ pictureLater?: boolean; /** 写完以后，提示词里点到名字的参考卡出了图，自动补进来。 */ card?: boolean };
+type WrittenRow = Measured & { savedModeId: string | undefined; checkedModeId: string | undefined; carded: boolean };
+async function assistantWritesRow(subject: Subject, modeId: string | undefined, { firstFrame, references, pictureLater, card }: Written): Promise<WrittenRow | { refused: string }> {
+  const store = useWorkbenchStore.getState();
+  store.hydrateWorkbenchDocuments([{ id: DOCUMENT.documentId, version: 1, title: "Doc", updatedAt: 1, contentJson: { type: "doc", content: [] } }], DOCUMENT.documentId);
+  store.hydrateStoryboardDesigns({});
+  const requestId = `request-${turns}`;
+  const refNames = names("ref", references);
+  const picture = { firstFramePrompt: "门前" };
+  const drafted = await assistantTurn(requestId, "add_shots", { media: "video", model: `${subject.modelKey}@${subject.vendorKey}`, ...(modeId ? { modeId } : {}),
+    shots: [{ title: "推门", prompt: "林薇推门", ...(references ? { references: refNames } : {}), ...(firstFrame && !pictureLater ? picture : {}) }] });
+  if (!drafted.ok) return { refused: drafted.message ?? drafted.code ?? "" };
+  const designId = designs()[0]!.id;
+  if (pictureLater) {
+    const revised = await assistantTurn(requestId, "update_shots", { operationId: designId, items: [{ shotId: "shot-1", ...picture }] });
+    if (!revised.ok) return { refused: revised.message ?? revised.code ?? "" };
+  }
+  const saved = designs()[0]!.plan as StoryboardPlan;
+  const plan = card ? autoReferencePlan(saved, [{ anchorId: "ref-1", name: "林薇", url: assetUrl("ref-1") }]) : saved;
+  const carded = Boolean(card && plan.shots[0]!.referenceBindings?.image_ref?.length);
+  if (carded) refNames.push("ref-1");
+  const checked = (await operations.read(PROJECT_ID, designId))!.shots?.[0]?.candidate.modeId;
+  const measured = await measureStoryboardShot(subject, plan, refNames);
+  // 没有画面时，没写用途的图落进首帧那一格就是首帧，不算把参考当了头尾帧。
+  return { ...measured, ...(firstFrame ? {} : { frames: undefined }), savedModeId: plan.shots[0]!.modeId, checkedModeId: checked, carded };
 }
 
 // ── 判 ──
@@ -431,3 +501,47 @@ it.each([
     expect(problemsOf(measured)).toEqual([]);
   }
 });
+
+/**
+ * 助手写镜头：没点名方式，行里就不存方式，照放着的画面现算；点名的方式一张画面都收不了、这个模型又有收得了的，也按自动。
+ * 起草时核参数用的方式，必须就是行上算出来的那一种——两边各算一份，参数就会按一种核、按另一种发。
+ */
+it("助手写进分镜表的一行：没人选过的方式不存下来，放的图照样发出去", async () => {
+  const problems: string[] = [];
+  let cells = 0;
+  const written: Record<string, Written> = {
+    首帧图: { firstFrame: true, references: 0 }, 一张没写用途的图: { firstFrame: false, references: 1 }, 首帧图加参考: { firstFrame: true, references: 1 },
+    先写镜头再补首帧图: { firstFrame: true, references: 0, pictureLater: true }, 带参考的镜头再补首帧图: { firstFrame: true, references: 1, pictureLater: true },
+    首帧图加后出图的参考卡: { firstFrame: true, references: 0, card: true },
+  };
+  for (const subject of subjects.filter((candidate) => candidate.kind === "video")) {
+    const { modes } = subject.archetype;
+    const pictured = modes.filter((mode) => resolveTemporalFrameCapability(subject.archetype, mode).maxFrames !== 0);
+    for (const modeId of [undefined, ...modes.map((mode) => mode.id)]) {
+      for (const [name, given] of Object.entries(written)) {
+        cells += 1;
+        const label = `${subject.label} ${modeId ? `点名 ${modeId}` : "没点名"} · ${name}`;
+        // 点名的方式收不了画面、这一镜又放了画面：不采用，按自动。
+        const adopted = given.firstFrame && pictured.length && !pictured.some((mode) => mode.id === modeId) ? undefined : modeId;
+        const measured = await assistantWritesRow(subject, modeId, given);
+        // 参考卡后来补了进来，留着的方式收不了参考：放开回自动，画面也跟着现算。
+        const kept = !("refused" in measured) && measured.carded && !modes.find((mode) => mode.id === adopted)?.slots.some((slot) => slot.kind === "image_ref") ? undefined : adopted;
+        const mustSend = (given.firstFrame ? 1 : 0) + given.references === 1 && modes.some((mode) => (!kept || mode.id === kept) && takesOnePicture(mode));
+        if ("refused" in measured) {
+          // 点名的方式非要图不可、第一句话里还没给：照旧当场退回，不算漏图。
+          const awaitsPicture = given.pictureLater && modes.some((mode) => mode.id === modeId && mode.slots.some((slot) => slot.min > 0));
+          // 一张图都收不了的模型：首帧图照存，行上写用不上，不为它退回整句话。
+          const uselessPicture = !pictured.length && !given.references && !modes.some((mode) => mode.id === modeId && mode.slots.some((slot) => slot.min > 0));
+          if ((mustSend || uselessPicture) && !awaitsPicture) problems.push(`${label}：收得了图却被退回 ${measured.refused}`);
+          continue;
+        }
+        problems.push(...problemsOf(measured).map((problem) => `${label}：${problem}`));
+        if (measured.savedModeId !== kept) problems.push(`${label}：行里存着 ${measured.savedModeId}，应是 ${kept}`);
+        if (!given.pictureLater && !measured.carded && measured.checkedModeId !== measured.mode) problems.push(`${label}：参数按 ${measured.checkedModeId} 核，行上按 ${measured.mode} 发`);
+        if (mustSend && (measured.blocked || !measured.using.includes(given.firstFrame ? "frame-1" : "ref-1"))) problems.push(`${label}：收得了图却${measured.blocked ? "被拦下" : "一张没发"}`);
+      }
+    }
+  }
+  expect(cells).toBeGreaterThan(0);
+  expect(problems).toEqual([]);
+}, 120_000);

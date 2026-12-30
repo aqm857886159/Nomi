@@ -14,7 +14,7 @@ import {
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
 import { listAvailableModelsForAgent } from './availableModels'
-import { planModelNameResolver, resolvePlanModelNames, shotSettingsCheck } from './planModelNames'
+import { planModelNameResolver, resolvePlanModelNames, settlePlanModes, shotSettingsCheck } from './planModelNames'
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../electron/shared/canvas/plannedNodeMeta'
@@ -303,13 +303,14 @@ export async function applyCanvasToolCall(
     const input = record as StoryboardPatchShotsInput
     const seen = targetDesign.plan
     let preview = previewStoryboardPatchShots(seen, input)
+    let modeNotes: string[] = []
     const [withModelNames, checkSettings] = await Promise.all([planModelNameResolver(preview.nextPlan, seen), shotSettingsCheck(input.patch)])
     const updatedDesign = inCtx(() => store.editStoryboardPlan({ documentId: targetDocumentId, designId: targetDesign.id, syncSource: true }, (latest) => {
       const now = previewStoryboardPatchShots(latest, input, seen)
-      const nextPlan = withModelNames(now.nextPlan, latest)
-      checkSettings(nextPlan, now.changedShotIndexes)
-      preview = { ...now, nextPlan }
-      return nextPlan
+      const settled = checkSettings(withModelNames(now.nextPlan, latest), now.changedShotIndexes, latest)
+      preview = { ...now, nextPlan: settled.plan }
+      modeNotes = settled.notes
+      return settled.plan
     }))
     if (!updatedDesign) {
       throwIfPlanNotWritable(preview.nextPlan)
@@ -322,7 +323,7 @@ export async function applyCanvasToolCall(
       changedShotIndexes: preview.changedShotIndexes,
       changedFields: preview.changedFields,
       anchorIssues: preview.anchorIssues,
-      message: `已修改第 ${preview.changedShotIndexes.join('、')} 镜：${preview.changedFields.join('、')}。${preview.anchorIssues.map(issue => issue.correction).join('\n')}`,
+      message: `已修改第 ${preview.changedShotIndexes.join('、')} 镜：${preview.changedFields.join('、')}。${[...modeNotes, ...preview.anchorIssues.map(issue => issue.correction)].join('\n')}`,
     } as StoryboardPlanApplicationResult & { changedShotIndexes: number[]; changedFields: string[] }
   }
 
@@ -336,7 +337,7 @@ export async function applyCanvasToolCall(
     const canvasGeneration = getUndoJournalGeneration()
     // The command discriminator belongs to this boundary, not author content.
     const { operation: _operation, ...authorPlan } = record
-    const parsedPlan = await resolvePlanModelNames(parseStoryboardPlan(authorPlan), sourceDesign?.plan)
+    const { plan: parsedPlan, notes: modeNotes } = await settlePlanModes(await resolvePlanModelNames(parseStoryboardPlan(authorPlan), sourceDesign?.plan), sourceDesign?.plan)
     const plan = hasRealCharacterReferences(parsedPlan)
       ? normalizeStoryboardAnchorDefaults(parsedPlan, (await listAvailableModelsForAgent()).filter(isAgentConfigurableModel), (await getVendorPreference()).orderedVendorKeys)
       : parsedPlan
@@ -372,7 +373,7 @@ export async function applyCanvasToolCall(
       documentId: targetDocumentId,
       storyboardDesignId: design.id,
       anchorIssues: validateAnchorModelFit(plan),
-      message: `已生成分镜方案「${plan.title || '未命名'}」：${plan.anchors.length} 个锚 · ${plan.shots.length} 个镜头，在创作页左栏原稿下面，可逐镜审阅、修改，再在行内或底部批量生成。${validateAnchorModelFit(plan).map(issue => issue.correction).join('\n')}`,
+      message: `已生成分镜方案「${plan.title || '未命名'}」：${plan.anchors.length} 个锚 · ${plan.shots.length} 个镜头，在创作页左栏原稿下面，可逐镜审阅、修改，再在行内或底部批量生成。${[...modeNotes, ...validateAnchorModelFit(plan).map(issue => issue.correction)].join('\n')}`,
     } satisfies StoryboardPlanApplicationResult
   }
 

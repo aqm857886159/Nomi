@@ -7,6 +7,7 @@ import { anchorsConsumedBy } from '../../../../electron/shared/modelArchetypes/a
 import type { ArchetypeMode } from '../../../../electron/shared/modelArchetypes/types'
 import type { PlanShot, StoryboardPlan } from './storyboardPlan'
 import { placeShotInputs } from '../../../../electron/shared/storyboard/shotInputPlacement'
+import { resolveShotModeFromInputs } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { hasOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 import { isVisualAnchor } from './storyboardPromptCompiler'
 import i18n from '../../../i18n'
@@ -41,7 +42,7 @@ export function validateAnchorModelFit(plan: StoryboardPlan): AnchorModelFitIssu
   return plan.shots.flatMap(shot => {
     const archetype = resolveModelArchetype({ modelKey: shot.modelKey ?? '', vendorKey: shot.modelVendor }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } })
     if (!archetype) return []
-    const mode = archetype.modes.find(candidate => candidate.id === (shot.modeId ?? archetype.defaultModeId))
+    const { mode } = resolveShotModeFromInputs(archetype, shot)
     const ignoredAnchors = ignoredShotAnchors(plan, shot, mode)
     if (!ignoredAnchors.length) return []
     const alternative = archetype.modes.find(candidate => !anchorsConsumedBy(candidate).includes('none'))
@@ -62,7 +63,7 @@ function realCharacterReferences(plan: StoryboardPlan, shot: PlanShot) {
     && (!anchor.referenceKind || anchor.referenceKind === 'image'))
 }
 
-/** AI draft admission only. Stored plans and explicit row edits never call this. */
+/** AI draft admission only. Stored plans and explicit row edits never call this. 方式只留助手自己点的那个；这里挑出来的不写进行里，行上照放着的参考现算。 */
 export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries: readonly AgentModelEntry[], orderedVendorKeys: readonly string[] = []): StoryboardPlan {
   const shots = plan.shots.map(shot => {
     // The image+video workflow already routes character anchors through its keyframe;
@@ -86,7 +87,7 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
       vendorKey: entry.vendor, meta: { archetypeId: entry.archetypeId } }, { variant: { variantId: shot.variantId, modelId: entry.modelId } })
     const modes = archetype?.modes.filter(mode => entry.modes.some(candidate => candidate.modeId === mode.id)) ?? []
     const referenceModes = modes.filter(mode => mode.slots.some(slot => slot.kind === 'image_ref' || slot.kind === 'first_frame'))
-    if (!referenceModes.length) return { ...shot, modelKey: entry.modelId, ...(entry.vendor ? { modelVendor: entry.vendor } : {}), modeId: shot.modeId ?? entry.defaultModeId }
+    if (!referenceModes.length) return { ...shot, modelKey: entry.modelId, ...(entry.vendor ? { modelVendor: entry.vendor } : {}) }
     // The model may put an anchor in an edge-named/unknown bucket. Only an
     // exact anchor-id + URL proof allows rebinding it; authored declared slots
     // and unrelated unknown inputs retain their original semantics.
@@ -129,7 +130,7 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
         return count < required.min || (required.max !== undefined && count > required.max)
       })) continue
       if (mode.maxTotalReferences !== undefined && mode.slots.reduce((sum, slot) => sum + bindingsOf(bindings, slot.kind).length, 0) > mode.maxTotalReferences) continue
-      return { ...shot, modelKey: entry.modelId, ...(entry.vendor ? { modelVendor: entry.vendor } : {}), modeId: mode.id, referenceBindings: bindings }
+      return { ...shot, modelKey: entry.modelId, ...(entry.vendor ? { modelVendor: entry.vendor } : {}), modeId: shot.modeId === mode.id ? mode.id : undefined, referenceBindings: bindings }
     }
     throw new Error(i18n.t('storyboardEditor.anchorPolicy.capacityExceeded', { index: shot.index }))
   })

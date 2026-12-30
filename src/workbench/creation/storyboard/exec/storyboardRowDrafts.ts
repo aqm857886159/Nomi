@@ -206,7 +206,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
       useGenerationQueueStore.getState().entries,
       imageDefaults,
     ).shots[0]
-    if (normalized.modeId !== shot.modeId) mode = autoReferencedMode(normalized)
+    if (normalized !== shot) mode = autoReferencedMode(normalized) ?? mode
     shot = normalized
   }
   const ignoredAnchors = ignoredShotAnchors(ctx.plan, shot, mode)

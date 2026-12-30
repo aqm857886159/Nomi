@@ -27,9 +27,11 @@ import { effectiveModeParams, modeWhenUnrecorded } from "../shared/modelArchetyp
 import { resolveModelArchetype, type ModelArchetype } from "../shared/modelArchetypes";
 import { referenceDemandsForCandidate, type ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import { modeInputRefusal } from "../catalog/modeInputRefusal";
-import { aspectRatioControlsOf, aspectRatioParameter, deriveVideoAspectDefault, imageDimensionRatio, parseAspectRatioValue } from "../shared/aspectRatioValue";
+import { ASPECT_RATIO_META_KEYS, ASPECT_RATIO_SEMANTIC_KEY, aspectRatioControlsOf, aspectRatioParameter, deriveVideoAspectDefault, imageDimensionRatio, parseAspectRatioValue } from "../shared/aspectRatioValue";
 import type { ResolveAssetReferenceIdentity } from "./semanticGenerationCandidate";
 import { projectSemanticAspectRatio } from "./semanticAspectRatio";
+import { settleRowMode, type SettledRow } from "./documentRowMode";
+import { migrateLegacyShotKeyframeInput, type ShotFrameFields } from "../shared/storyboard/shotFrames";
 import { admitAuthoredSettings, authorInputs, type AuthorInput, type AuthoredCandidate } from "./generationAuthoredSettings";
 import { admitNumber, paramSeconds } from "../shared/videoCapabilities/paramValue";
 
@@ -297,6 +299,8 @@ function acceptedParameterSchema(
 }
 
 type AuthoredCandidateAdmissionOptions = AuthorInput & {
+  /** 写的是分镜表的一行：方式由行的主人按画面和参考定，结果里另带要存的那一份（`row`）。 */
+  documentRow?: boolean;
   resolveAsset?: ResolveAssetReferenceIdentity;
   /** A patch translates only the named fields. Seed after the merge. */
   partial?: boolean;
@@ -306,28 +310,47 @@ type AuthoredCandidateAdmissionOptions = AuthorInput & {
   enforceExplicitModeInputs?: boolean;
 };
 
-/** 认出候选此刻的档案与方式（视频走视频候选特化，其余图像/音频/3D 走通用档案入口）。 */
-function archetypeAndModeFor(
-  candidate: PlanCandidate,
+/** 认出候选此刻的档案（视频走视频候选特化，其余图像/音频/3D 走通用档案入口）。 */
+export function archetypeForCandidate(
+  candidate: Pick<PlanCandidate, "providerId" | "modelId" | "variantId">,
   candidates: readonly VideoModelCandidate[] | undefined,
-): { archetype: ModelArchetype; mode: ArchetypeMode } | null {
-  const modeId = typeof candidate.modeId === "string" ? candidate.modeId.trim() : "";
-  const selected = candidates ? videoCandidateForPlan(candidate, candidates) : null;
-  if (selected) {
-    const archetype: ModelArchetype = { ...selected.videoCandidate.archetype, modes: effectiveVideoModes(selected.videoCandidate) };
-    const mode = statedMode(archetype, modeId);
-    return mode ? { archetype, mode } : null;
-  }
+): ModelArchetype | null {
+  const selected = candidates ? videoCandidateForPlan(candidate as PlanCandidate, candidates) : null;
+  if (selected) return { ...selected.videoCandidate.archetype, modes: effectiveVideoModes(selected.videoCandidate) };
   const row = catalogRowFor(candidate.providerId, candidate.modelId);
-  const archetype = resolveModelArchetype({
+  return resolveModelArchetype({
     modelKey: candidate.modelId,
     modelAlias: row?.modelAlias ?? null,
     vendorKey: candidate.providerId,
     meta: row?.meta,
   }, { variant: { variantId: candidate.variantId, modelId: candidate.modelId } });
-  const mode = archetype && (modeId ? statedMode(archetype, modeId)
-    : modeWhenUnrecorded(archetype, candidate.mode, candidate.providerId));
-  return archetype && mode ? { archetype, mode } : null;
+}
+
+/** 认出候选此刻的档案与方式。视频候选没写方式 = 还没定（空占位），不替它补一个。 */
+function archetypeAndModeFor(
+  candidate: PlanCandidate,
+  candidates: readonly VideoModelCandidate[] | undefined,
+): { archetype: ModelArchetype; mode: ArchetypeMode } | null {
+  const modeId = typeof candidate.modeId === "string" ? candidate.modeId.trim() : "";
+  const archetype = archetypeForCandidate(candidate, candidates);
+  if (!archetype) return null;
+  const mode = modeId || (candidates && videoCandidateForPlan(candidate, candidates)) ? statedMode(archetype, modeId)
+    : modeWhenUnrecorded(archetype, candidate.mode, candidate.providerId);
+  return mode ? { archetype, mode } : null;
+}
+
+/** 起草的一行：画面从首帧图来。认不出视频档案 → null（方式照旧只看点没点名）。 */
+function settleDraftedRow(
+  candidate: PlanCandidate,
+  named: string | undefined,
+  storyboard: AuthorInput["storyboard"],
+  candidates: readonly VideoModelCandidate[] | undefined,
+): { candidate: PlanCandidate; settled: SettledRow } | null {
+  const archetype = archetypeForCandidate(candidate, candidates);
+  if (archetype?.kind !== "video") return null;
+  const { frames } = migrateLegacyShotKeyframeInput({ keyframe: storyboard?.keyframe }) as ShotFrameFields;
+  const settled = settleRowMode(archetype, { named }, { frames }, candidate.references);
+  return { settled, candidate: { ...candidate, modeId: settled.mode.id, mode: modeTransportFor(settled.mode, archetype, candidate.providerId) ?? candidate.mode } };
 }
 
 /** Use the same mode as admission, including options restricted by resolution or reference slots. */
@@ -441,24 +464,40 @@ export function normalizeAuthoredCandidate(
   tierReference?: Readonly<Record<string, unknown>>,
   options?: AuthoredCandidateAdmissionOptions,
 ): AuthoredCandidate {
-  const explicitModeId = typeof candidate.modeId === "string" && candidate.modeId.trim() !== "";
+  const named = candidate.modeId?.trim() || undefined;
   const authored = authorInputs(candidate, options);
-  const normalized = normalizeVideoCandidate(authored.candidate, candidates, options?.extraReferenceDemands);
+  const byTask = normalizeVideoCandidate(authored.candidate, candidates, options?.extraReferenceDemands);
+  const drafted = options?.documentRow ? settleDraftedRow(byTask, named, authored.storyboard, candidates) : null;
+  const normalized = drafted?.candidate ?? byTask;
   const accepted = acceptedParameterSchema(normalized, registry, candidates);
   // 目录里认不出这个模型 / 模式：这里不替它编一句「没有比例」——紧接着的身份准入（`admitShotIdentity` /
   // `admitPlanCandidate`）会说出真正的原因；语义键原样留着，到不了线缆（编合同时是未知参数，当场拒）。
   const result = accepted
     ? admitAuthoredSettings(projectSemanticAspectRatio(normalized, accepted, tierReference), accepted)
     : { candidate: normalized, adjustments: [], clearedParameters: [] };
-  if (options?.enforceExplicitModeInputs ?? explicitModeId) {
-    admitExplicitModeInputs(result.candidate, candidates, options?.extraReferenceDemands);
+  if (options?.enforceExplicitModeInputs ?? Boolean(drafted ? drafted.settled.modeId : named)) {
+    admitExplicitModeInputs(result.candidate, candidates, [...options?.extraReferenceDemands ?? [], ...drafted?.settled.inputs ?? []]);
   }
+  const admitted = options?.partial ? result.candidate : seedVideoCandidateAspect(result.candidate, candidates, options?.resolveAsset);
+  const { settled } = drafted ?? {};
+  const cleared = withoutUsedAspect(result.clearedParameters, settled?.pendingPicture, authored.candidate.parameters);
+  const aspect = cleared === result.clearedParameters ? undefined : aspectRatioParameter(authored.candidate.parameters, "display");
   return {
     ...result,
     ...(authored.storyboard ? { storyboard: authored.storyboard } : {}),
-    clearedParameters: [...result.clearedParameters, ...authored.clearedParameters],
-    candidate: options?.partial ? result.candidate : seedVideoCandidateAspect(result.candidate, candidates, options?.resolveAsset),
+    adjustments: [...result.adjustments, ...(settled?.adjustment ? [settled.adjustment] : [])],
+    clearedParameters: [...cleared, ...authored.clearedParameters],
+    candidate: admitted,
+    ...(options?.documentRow ? { row: { ...admitted, modeId: settled ? settled.modeId : named, references: settled?.references ?? admitted.references,
+      ...(aspect ? { parameters: { ...admitted.parameters, [ASPECT_RATIO_SEMANTIC_KEY]: aspect } } : {}) } } : {}),
   };
+}
+
+/** 视频这边没有画幅可选、但这一镜的画面还要先出：写着的画幅给那张画面用，不说成清掉了。`adaptive` 这类不是比例，画面也用不上，照实说。 */
+export function withoutUsedAspect(cleared: readonly string[], pendingPicture: boolean | undefined, written: Readonly<Record<string, unknown>>): readonly string[] {
+  const shapeless = ASPECT_RATIO_META_KEYS.some((key) => typeof written[key] === "string") && !aspectRatioParameter(written, "display");
+  const unused = pendingPicture && !shapeless ? cleared.filter((key) => !(ASPECT_RATIO_META_KEYS as readonly string[]).includes(key)) : cleared;
+  return unused.length === cleared.length ? cleared : unused;
 }
 
 /**

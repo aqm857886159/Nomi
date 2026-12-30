@@ -1,6 +1,6 @@
 import { resolveModelArchetype } from '../modelArchetypes'
 import { SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy'
-import { modeForInputs, type ModeInput } from '../modelArchetypes/modeForInputs'
+import { modeForInputs, statedMode, type ModeInput } from '../modelArchetypes/modeForInputs'
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from '../modelArchetypes/types'
 import type { ShotFrame, ShotFrameFields } from './shotFrames'
 
@@ -132,6 +132,32 @@ export function resolveTemporalFrameCapability(
   if (mode) return pictureCapabilityOf(mode)
   if (!archetype) return UNKNOWN_MODEL_CAPABILITY
   return pictureCapabilityOf(pictureModeOf(archetype) ?? archetype.modes[0]!)
+}
+
+/** 这一行记着的方式一张画面都收不了，这一镜却放着画面、这个模型又有收得了的方式。没人亲手选过的话，这个方式不作数，按自动算。 */
+function modeDropsPictures(archetype: ModelArchetype, shot: ShotModeResolutionInput): boolean {
+  if (shot.shotKind === 'image' || !shot.frames?.length) return false
+  const stated = archetype.modes.find((mode) => mode.id === shot.modeId)
+  return Boolean(stated) && pictureCapabilityOf(stated!).maxFrames === 0 && resolveTemporalFrameCapability(archetype).maxFrames !== 0
+}
+
+/**
+ * 助手写一行时，行里记哪个方式。`named` = 这次点名的；`saved` = 行上原来存着的（人选的，或早先点过名的）；
+ * `hadPictures` = 这次之前就放着画面。收不了这一镜画面的不记（`refused`），没有可记的就是自动，照输入现算。
+ * 点的就是行上原来那个 = 没改；原来那个只在「这次才放上第一张画面」时重新判：早先就放着画面还留着它，是人自己定的。
+ */
+export function statedShotMode(
+  archetype: ModelArchetype,
+  { named, saved, hadPictures }: { named?: string; saved?: string; hadPictures?: boolean },
+  shot: ShotModeResolutionInput,
+): { kept?: ArchetypeMode; refused?: { mode: ArchetypeMode; as: string } } {
+  const fits = (mode: ArchetypeMode) => !modeDropsPictures(archetype, { ...shot, modeId: mode.id })
+  const before = archetype.modes.find((mode) => mode.id === saved)
+  const asked = named ? statedMode(archetype, named) : undefined
+  const changed = asked && asked !== before ? asked : undefined
+  const kept = changed && fits(changed) ? changed : before && (hadPictures || fits(before)) ? before : undefined
+  if (changed && changed !== kept) return { kept, refused: { mode: changed, as: named! } }
+  return { kept, ...(before && !kept ? { refused: { mode: before, as: before.id } } : {}) }
 }
 
 const hasUrl = (binding: { url?: string } | null | undefined): boolean => Boolean(binding?.url?.trim())

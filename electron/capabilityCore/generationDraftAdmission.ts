@@ -85,6 +85,7 @@ export function admitSingleCandidate(
     taskKindWhenUnstated?: GenerationDefaultTaskKind;
     /** 画布节点先建后连：写了要图的方式、图还没连上，不是错。其余入口照候选写没写 `modeId` 判。 */
     enforceExplicitModeInputs?: false;
+    documentRow?: boolean;
   }>,
 ): AuthoredCandidate {
   const { projectId, params, noteResolvedModelName, registry = deps.registry } = input;
@@ -113,6 +114,7 @@ export function admitSingleCandidate(
     storyboard: params.storyboard === undefined ? undefined : storyboardAuthorFieldsSchema.parse(params.storyboard),
     resolveAsset: assetId => deps.resolveAssetReferenceIdentity?.(projectId, assetId),
     ...(input.enforceExplicitModeInputs === false ? { enforceExplicitModeInputs: false } : {}),
+    documentRow: input.documentRow,
   });
   admitShotIdentity(normalizedSingle.candidate, registry);
   admitDraftParameters(normalizedSingle.candidate, registry, deps.videoModelCandidates);
@@ -120,14 +122,18 @@ export function admitSingleCandidate(
 }
 
 export function createDraftAdmission(deps: DraftAdmissionDependencies) {
-  /** 起草的每一镜：同一套准入（候选合成 → 归一 → 身份核对 → 参数值），全镜一次扫完合并报全，消除串行遮挡。 */
+  /**
+   * 起草的每一镜：同一套准入（候选合成 → 归一 → 身份核对 → 参数值），全镜一次扫完合并报全，消除串行遮挡。
+   * `rows` 是写进分镜表的那一份：没点过名的方式不在里面。不落文稿时就是 `shots`。
+   */
   const admitDraftShots = async (
     projectId: string,
     params: Record<string, unknown>,
     registry: DraftRegistry = deps.registry,
     noteResolvedModelName?: NoteResolvedModelName,
     existingShots: readonly GenerationOperationDraftShot[] = [],
-  ): Promise<{ shots: GenerationOperationDraftShot[]; receipt: DraftNamesReceipt } | undefined> => {
+    documentRow = false,
+  ): Promise<{ shots: GenerationOperationDraftShot[]; rows: GenerationOperationDraftShot[]; receipt: DraftNamesReceipt } | undefined> => {
     const composed = await deps.resolveCreateShots(projectId, params, registry, noteResolvedModelName, existingShots);
     if (!composed) return undefined;
     const { shots: draftShots, indices, failures, scriptBatch, targetDurationSeconds } = composed;
@@ -143,19 +149,22 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       return anchorIds.length > 0 ? { ...shot, anchorIds } as GenerationOperationDraftShot : shot;
     });
     const normalizedShots: GenerationOperationDraftShot[] = [];
+    const rows: GenerationOperationDraftShot[] = [];
     const receipts: Array<{ shotId: string } & DraftSettingReceipt> = [];
     for (const [index, shot] of linked.entries()) {
       try {
-        const { candidate, storyboard, ...receipt } = normalizeAuthoredCandidate(shot.candidate, registry, deps.videoModelCandidates, undefined, {
-          role: shot.role, storyboard: isShotStill(shot) ? undefined : shot.storyboard,
+        const { candidate, storyboard, row, ...receipt } = normalizeAuthoredCandidate(shot.candidate, registry, deps.videoModelCandidates, undefined, {
+          documentRow, role: shot.role, storyboard: isShotStill(shot) ? undefined : shot.storyboard,
           resolveAsset: assetId => deps.resolveAssetReferenceIdentity?.(projectId, assetId),
           // 已保存的锚只留 anchorKind。和落地连边用同一批视觉锚，文字说明不能填图片槽。
           extraReferenceDemands: !takesPlanCards(shot) ? [] : shot.anchorIds?.map(() => referenceDemandForRole(undefined, "image")),
         });
         admitShotIdentity(candidate, registry, shot.role);
         admitDraftParameters(candidate, registry, deps.videoModelCandidates);
-        normalizedShots.push({ ...shot, candidate, ...(storyboard ? { storyboard } : {}),
-          ...(shot.role !== "anchor" ? shotAuthorFields(storyboard) : {}) });
+        const admitted = { ...shot, candidate, ...(storyboard ? { storyboard } : {}),
+          ...(shot.role !== "anchor" ? shotAuthorFields(storyboard) : {}) };
+        normalizedShots.push(admitted);
+        rows.push({ ...admitted, candidate: row ?? candidate });
         if (takesPlanCards(shot)) noteUnlinkedCards(receipt, shot.storyboard?.anchorIds, shot.anchorIds);
         receipts.push({ shotId: shot.shotId, ...receipt });
       } catch (error) {
@@ -166,7 +175,7 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
     const receipt = settingReceipt(receipts);
     // A mode may snap a proposed duration to a legal tier. Only admitted clips
     // can establish coverage, including for planners without a batch cursor.
-    if (!scriptBatch && targetDurationSeconds === undefined) return { shots: normalizedShots, receipt };
+    if (!scriptBatch && targetDurationSeconds === undefined) return { shots: normalizedShots, rows, receipt };
     const wholeScript = !scriptBatch || (scriptBatch.startSegment === 1 && !scriptBatch.hasMore);
     const requiredDurationSeconds = wholeScript ? targetDurationSeconds ?? scriptBatch?.durationSeconds
       : scriptBatch.durationSeconds ?? targetDurationSeconds;
@@ -179,7 +188,7 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       refuseArgument(`拟镜未覆盖目标时长 ${requiredDurationSeconds} 秒；每个视频镜头必须带有效 duration`);
     }
     const batch = scriptBatch && durationSeconds !== undefined ? { ...scriptBatch, durationSeconds } : scriptBatch;
-    return { shots: normalizedShots, receipt: { ...receipt, ...(batch ? { scriptBatch: batch } : {}) } };
+    return { shots: normalizedShots, rows, receipt: { ...receipt, ...(batch ? { scriptBatch: batch } : {}) } };
   };
 
   return {
@@ -191,8 +200,9 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
       params: Record<string, unknown>,
       registry: DraftRegistry = deps.registry,
       noteResolvedModelName?: NoteResolvedModelName,
+      documentRow = false,
     ): AuthoredCandidate => admitSingleCandidate(deps, {
-      projectId, operationId, params, registry, ...(noteResolvedModelName ? { noteResolvedModelName } : {}),
+      projectId, operationId, params, registry, documentRow, ...(noteResolvedModelName ? { noteResolvedModelName } : {}),
     }),
   };
 }
