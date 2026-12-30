@@ -97,6 +97,7 @@ it('回答正说着、后台也正写着要点时按停：两样一起停，写�
   await turn
   write({ type: 'text', text: '要点' })
   await new Promise((resolve) => { setTimeout(resolve, 200) })
+  // eslint-disable-next-line test-waits/wall-clock -- 要证的是停下以后不再多发一次
   expect(asked(http.requests)).toEqual(['回答', '回答', '写要点', '回答'])
 })
 

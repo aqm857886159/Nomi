@@ -1152,8 +1152,8 @@ test('必红：重门岗并发上限为 2，test:related 排在最前，轻门�
   const queue = buildTaskQueue(named)
   const pending = runWithDeadline(queue, 6, 10_000)
 
-  // 等初始槽位全部起动（2 重 + 4 轻 = 6）
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  // 等初始槽位全部起动（2 重 + 4 轻 = 6）：这里没有定时器，排着的 Promise 跑完就是全部起动
+  await new Promise(setImmediate)
   assert.equal(startOrder[0], RELATED_TESTS_GATE.name, `test:related 必须首个启动，实际启动顺序：${startOrder.join(', ')}`)
   assert.equal(activeHeavy, 2, '同时跑的重门岗不能超过 2 个')
   assert.equal(activeTotal, 6, '轻门岗应填满剩余 4 个槽位到并发上限 6')
@@ -1169,7 +1169,7 @@ test('必红：重门岗并发上限为 2，test:related 排在最前，轻门�
 
   // 放行一个轻门岗，再补进另一个轻门岗，重门岗仍不得超过 2
   release('check:filesize')
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await new Promise(setImmediate)
   assert.equal(activeHeavy, 2)
   assert.equal(activeTotal, 6)
 
@@ -1179,7 +1179,7 @@ test('必红：重门岗并发上限为 2，test:related 排在最前，轻门�
   release('check:vocabularies')
   release('check:controls')
   release('lint:changed')
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await new Promise(setImmediate)
   assert.ok(activeHeavy <= 2, `重门岗并发越界：${activeHeavy}`)
 
   // 放行其余全部任务（含排队后才启动的 typecheck）

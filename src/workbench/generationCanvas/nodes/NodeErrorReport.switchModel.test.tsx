@@ -43,8 +43,7 @@ describe('失败卡「换个模型」', () => {
       <NodeErrorReport nodeId="n1" message="Mundane malfunction" onRetry={vi.fn()} />
     </MantineProvider>))
     const button = [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.includes(i18n.t('generationCommon.observability.action.switchModel.main')))!
-    await act(async () => { button.click(); await new Promise((resolve) => setTimeout(resolve, 200)) })
-    expect(opened).toHaveBeenCalledTimes(1)
+    await act(async () => { button.click(); await vi.waitFor(() => expect(opened).toHaveBeenCalledTimes(1)) })
   })
 
   it('列表详情和隐藏画布有同一节点时，只打开详情里的模型下拉，不重试', async () => {

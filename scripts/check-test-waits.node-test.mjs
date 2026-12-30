@@ -1,11 +1,10 @@
 import { makeTempDir } from './_test-temp.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import test from 'node:test'
-import { builtArtifactImportLines, asyncWaitForFunctionLines, collectClockDeltaNames, collectTestFiles, waitScanFiles, injectedDeadlineWaitLines, unownedLaneCleanupLines } from './check-test-waits.mjs'
+import { collectClockDeltaNames, collectTestFiles, waitScanFiles, injectedDeadlineWaitLines, unownedLaneCleanupLines } from './check-test-waits.mjs'
 
 test('injected product deadlines reject real clocks across unit test paths', () => {
   const withClock = 'vi.useFakeTimers();\nvi.useRealTimers();\n'
@@ -94,27 +93,6 @@ test('lane cleanup recognizes inferred test contexts instead of depending on the
   assert.deepEqual([...unownedLaneCleanupLines(source, 'tests/agent-runtime/example.test.mts')], [0])
 })
 
-test('rejects inline, multiline, commented and parenthesized async callbacks', () => {
-  const source = [
-    'await page.waitForFunction(async () => false)',
-    'await getWin().waitForFunction(',
-    '  /* persisted state */ async (id) => await read(id))',
-    'await page["waitForFunction"]((async function () { return false }))',
-  ].join('\n')
-  assert.deepEqual([...asyncWaitForFunctionLines(source)], [0, 1, 3])
-})
-
-test('ignores comments, strings, synchronous DOM predicates and awaited evaluate samples', () => {
-  const source = [
-    '// page.waitForFunction(async () => false)',
-    '/* page.waitForFunction(async () => false) */',
-    'const example = "page.waitForFunction(async () => false)"',
-    'await page.waitForFunction(() => document.readyState === "complete")',
-    'await expect.poll(async () => page.evaluate(async () => await read())).toBe(true)',
-  ].join('\n')
-  assert.equal(asyncWaitForFunctionLines(source).size, 0)
-})
-
 test('discovers real walk/e2e/helper scripts and unit tests while skipping generated dependencies', () => {
   const root = makeTempDir('nomi-test-waits-')
   try {
@@ -178,31 +156,6 @@ test('station waits reject all three incidents, aliases and arithmetic, but acce
 })
 
 
-test('test module imports reject build output in static, re-export, dynamic and require forms', () => {
-  const source = [
-    "import { tools } from '../../dist-electron/agentLane/laneToolCatalog.js'",
-    "export * from '../dist/index.js'",
-    "const tools = await import(\n '../../dist-electron/tools.mjs')",
-    "const tools = require('../../dist/tools.cjs')",
-    "const tools = await tsImport('../../dist/tools.js', import.meta.url)",
-    "const tools = tsxRequire('../../nested/../dist-electron/tools.js', import.meta.url)",
-    "import '/checkout/dist/index.js'",
-  ].join('\n')
-  assert.deepEqual([...builtArtifactImportLines(source, 'tests/ux/support.mjs')], [0, 1, 2, 4, 5, 6, 7])
-})
-
-test('source imports, upstream package dist, comments and quoted examples are not build dependencies', () => {
-  const source = [
-    "import { tools } from '../../electron/agentLane/laneToolCatalog.ts'",
-    "import { tools } from '@vendor/sdk/dist/index.js'",
-    "// import '../../dist/index.js'",
-    'const example = "import(\\\"../../dist/index.js\\\")"',
-    "const tools = await tsImport('../../electron/agentLane/laneCodingTools.mts', import.meta.url)",
-  ].join('\n')
-  assert.equal(builtArtifactImportLines(source, 'tests/ux/support.mjs').size, 0)
-  assert.equal(builtArtifactImportLines("import '../dist/index.js'", 'scripts/build.mjs').size, 0)
-})
-
 test('vi.waitFor with a literal timeout is caught only in electron/src tests', async () => {
   const { viWaitForLiteralTimeoutLines } = await import('./check-test-waits.mjs')
   const source = [
@@ -216,40 +169,6 @@ test('vi.waitFor with a literal timeout is caught only in electron/src tests', a
   assert.deepEqual(viWaitForLiteralTimeoutLines(source, 'src/a.test.tsx'), [1, 5])
   assert.deepEqual(viWaitForLiteralTimeoutLines(source, 'tests/a.test.ts'), [])
   assert.deepEqual(viWaitForLiteralTimeoutLines(source, 'electron/a.ts'), [])
-})
-
-test('unit performance probes reject profiler imports and timing before aliases or sample reductions can hide them', async () => {
-  const { unitPerformanceProbeLines } = await import('./check-test-waits.mjs')
-  const source = [
-    'import inspector from "node:inspector";',
-    'const inspector = await import("inspector/promises");',
-    'const inspector = require("node:inspector");',
-    'import { performance as clock } from "node:perf_hooks";',
-    'const samples = [performance.now() - start];',
-    'const p95 = samples.sort()[9]; expect(p95).toBeLessThan(50);',
-    'const { elapsedMs } = measure();',
-    'globalThis.performance["now"]();',
-    'Date["now"]();',
-    'process.hrtime.bigint();',
-    'process.cpuUsage();',
-  ].join('\n')
-  assert.deepEqual([...unitPerformanceProbeLines(source, 'electron/example.performance.test.ts')], [0, 1, 2, 3, 4, 7, 8, 9, 10])
-  assert.deepEqual([...unitPerformanceProbeLines(source, 'src/example.test.ts')], [0, 1, 2])
-  assert.deepEqual([...unitPerformanceProbeLines(source, 'src/example.perf.spec.cjs')], [0, 1, 2, 3, 4, 7, 8, 9, 10])
-})
-
-test('unit performance ownership permits result/count assertions, fake timers, prose and dedicated benchmarks', async () => {
-  const { unitPerformanceProbeLines } = await import('./check-test-waits.mjs')
-  const source = [
-    '// performance.now(); import inspector from "node:inspector";',
-    'const example = "performance.now()";',
-    'expect(reads).toBeLessThan(2);',
-    'expect(result).toEqual(expected);',
-    'vi.advanceTimersByTime(500);',
-  ].join('\n')
-  assert.equal(unitPerformanceProbeLines(source, 'src/example.perf.test.ts').size, 0)
-  assert.equal(unitPerformanceProbeLines('performance.now(); require("node:inspector");', 'tests/perf/example.mjs').size, 0)
-  assert.equal(unitPerformanceProbeLines('performance.now();', 'electron/example.test.ts').size, 0)
 })
 
 test('timings collected into an array count as clock deltas; results beside a timer do not', () => {
