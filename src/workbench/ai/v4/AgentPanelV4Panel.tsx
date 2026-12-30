@@ -28,7 +28,7 @@ import { V4Tidied } from './AgentPanelV4Context'
 import { V4InterventionSlot, V4Queue, type V4InterventionHandlers } from './AgentPanelV4Cards'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { assistantFaultProblem } from '../lane/laneCommandFailure'
-import { V4LastExchange, V4ReceiptUndoScope } from './AgentPanelV4ReceiptExchange'
+import { V4EditingFlowRows, V4LastExchange, V4ReceiptUndoScope } from './AgentPanelV4ReceiptExchange'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
@@ -317,6 +317,17 @@ export function AgentPanelV4Panel({
   const quiet = Boolean(card?.side)
   /** 空对话是一页从头看的内容，不是「最新一条」：它不归跟到底管，窗口矮也从第一行看起。 */
   const blank = flow.length === 0 && !quiet
+  const drawEditingNotice = (text: string): JSX.Element => <V4ReceiptNotice text={text} />
+  const drawEditingToolFailed = (item: Extract<V4FlowItem, { kind: 'tool-failed' }>, index: number): JSX.Element => (
+    <V4ToolFailureRow
+      receipt={item.receipt}
+      count={item.count}
+      hideLabel={item.receipt.timelineEdit}
+      onAction={stableFlowHandlers?.onErrorAction ? () => stableFlowHandlers.onErrorAction?.(index) : undefined}
+      onFeedback={stableFlowHandlers?.onFeedback ? (problem, summary) => stableFlowHandlers.onFeedback?.(index, summary, problem, item.receipt.turnId) : undefined}
+    />
+  )
+  const onEditingUndo = (toolCallId: string) => stableFlowHandlers?.onUndoTool?.(toolCallId)
   const drawRow = (row: (typeof rows)[number]): JSX.Element => {
     if ('film' in row) return <RemakeFilmCard key="film" {...(filmName ? { filmName } : {})} />
     if ('storyboard' in row) return <StoryboardPointer key={`storyboard-${row.storyboard.operationId}`} {...row.storyboard} handedOver={row.handedOver} />
@@ -553,7 +564,15 @@ export function AgentPanelV4Panel({
                   所以它不是常驻件、不参与控件预算（设计系统 §1.5）。 */}
               {historyError ? <div role="alert">{t('agentPanelV4.historyLoadFailed')}</div> : null}
               {blank ? empty : null}
-              {rows.map(drawRow)}
+              {card ? (
+                <V4EditingFlowRows
+                  rows={rows}
+                  drawRow={drawRow}
+                  drawNotice={drawEditingNotice}
+                  drawToolFailed={drawEditingToolFailed}
+                  onUndo={onEditingUndo}
+                />
+              ) : rows.map(drawRow)}
               <StoryboardFirstWritePointer />
               {flowTail}
             </div>
@@ -580,7 +599,9 @@ export function AgentPanelV4Panel({
           running={composer?.mode === 'running'}
           conversationKey={receiptOwner}
           drawRow={drawRow}
-          onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
+          drawNotice={drawEditingNotice}
+          drawToolFailed={drawEditingToolFailed}
+          onUndo={onEditingUndo}
         />
         {quoteOutlet ? <div ref={quoteOutlet} className="shrink-0 empty:hidden" /> : null}
         <V4InterventionSlot
