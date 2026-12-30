@@ -2,7 +2,7 @@ import path from "node:path";
 import { extractTextTaskOutput } from "../shared/generationTextTaskResult";
 
 import type { GenerationProviderOutput, GenerationProviderMaterializationResult, GenerationProviderTaskContext } from "./generationRuntimeAdapter";
-import type { PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
+import { receiptQueryMapping, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
 import { expectedMediaKind, requestEchoUrls, mediaKindOf, readTaskLastFrame, readTaskResponse, type ExpectedMediaKind } from "../tasks/taskResultReading";
 
 import { firstString, isJsonRecord, readNestedRecord, type JsonRecord } from "../jsonUtils";
@@ -158,6 +158,17 @@ export function catalogDirectReceipt(receipt: PaidSubmissionReceipt | undefined,
   return readMaterializationOutputs(receipt.rawAcceptance, format, expectedMediaKind(receipt.model.kind), requestEchoUrls(parameters)).length ? format : undefined;
 }
 
+/** 只认封存回执中按原任务号另取 JSON 产物的 GET。状态和产物同址的通道仍只读一次。 */
+export function separateCatalogResult(receipt: PaidSubmissionReceipt | undefined) {
+  if (receipt?.source !== "catalog" || receipt.remoteTaskId !== receipt.taskId) return;
+  const { query, result } = receiptQueryMapping(receipt) ?? {};
+  if (!query || !result || result.path === query.path || result.method !== "GET") return;
+  if (!result.path.includes("{{providerMeta.task_id}}") || !result.response_mapping?.assets) return;
+  if (result.body != null || result.process || result.localEngine || result.multipart || result.mediaResponse ||
+    result.audioResponse || result.request_transform || result.response_transform) return;
+  return result;
+}
+
 export function materializeCatalogResult(
   input: { raw?: unknown; context: GenerationProviderTaskContext },
   remembered: RememberedTask | undefined,
@@ -173,7 +184,8 @@ export function materializeCatalogResult(
   if (!direct && !mapping) {
     try { mapping = resolveMapping(); } catch { /* Unknown route: only generic response shapes are available. */ }
   }
-  const query = direct ?? (mapping?.query ? { responseMapping: mapping.query.response_mapping ?? null, statusMapping: mapping.statusMapping } : null);
+  const operation = separateCatalogResult(receipt) ?? mapping?.query;
+  const query = direct ?? (operation ? { responseMapping: operation.response_mapping ?? null, statusMapping: mapping?.statusMapping } : null);
   const kind = taskKind ? billingKindForTaskKind(taskKind) : undefined;
   if (kind === "text") {
     const text = extractTextTaskOutput(raw, query?.responseMapping ?? mapping?.create.response_mapping);

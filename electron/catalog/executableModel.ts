@@ -5,7 +5,7 @@ import { catalogKeyForVendorAlias } from "../shared/catalog/vendorModelAliases";
 import { listModelCatalogModels, readCatalog, type CatalogView } from "./catalogStore";
 import { apiKeyDecryptStatus, decryptApiKeyRecord, decryptCustomConfigWithLegacy } from "./secrets";
 import { billingKindForTaskKind, selectExecutableModel, type BillingModelKind, type ProfileKind } from "./types";
-import type { Model, Vendor } from "./types";
+import type { CatalogState, Model, Vendor } from "./types";
 import { catalogModelAvailability, createCatalogAvailability } from "./catalogModelAvailability";
 import { orderByVendorPreference } from "../shared/contracts/vendorPreference";
 import { rowServesMode, type PublishedExecution } from "../shared/modelPublication";
@@ -17,10 +17,10 @@ export function catalogWithSameConnection(view: CatalogView | undefined, vendorK
   return sameConnection(view, vendorKey, readCatalog("shared"));
 }
 
-function sameConnection(view: CatalogView | undefined, vendorKey: string, current: CatalogView): CatalogView | undefined {
+export function sameConnection<T extends Readonly<CatalogState>>(view: T | undefined, vendorKey: string, current: T): T | undefined {
   if (!view || view === current) return current;
   // 未缓存的投影即使内容一致也会换身份；别家改设置也不使本次连接失效。
-  const connection = (state: CatalogView) => [
+  const connection = (state: T) => [
     state.vendors.find(row => row.key === vendorKey), state.apiKeysByVendor[vendorKey],
     state.models.filter(row => row.vendorKey === vendorKey), state.mappings.filter(row => row.vendorKey === vendorKey),
   ];

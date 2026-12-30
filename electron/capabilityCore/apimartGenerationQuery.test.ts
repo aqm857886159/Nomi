@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { AGNES_VIDEO_25_QUERY_OP } from "../catalog/agnesVendor";
 import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
-import { withPaidReceiptWriter } from "../productionRun/paidSubmissionReceipt";
+import { checkpointPaidResponse, withPaidReceiptWriter, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
 import { createProductionRunRuntimeEnvelope } from "../productionRun/productionRunRuntimeEnvelope";
 import { RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
 import { createGenerationRuntimeAdapter } from "./generationRuntimeAdapter";
@@ -101,4 +101,89 @@ it.each(["agnes-video-2.5", "agnes-video-2.5-flash"])("%s 重建后按已签受�
     } },
   })).rejects.toThrow(RETRIEVAL_UNAVAILABLE_MESSAGE);
   expect(fetchImpl).toHaveBeenCalledTimes(2);
+});
+
+// 只回放已受理回执，夹具不经过 create，整个运行中不应有一笔 POST。
+function falRetrieval() {
+  let state = applyBuiltinSeeds(
+    { version: 11, vendors: [], models: [], mappings: [], apiKeysByVendor: {} },
+    "2026-12-29T00:00:00.000Z",
+  ).state;
+  const providerId = "fal";
+  const modelId = "fal-ai/nano-banana-2";
+  const providerTaskId = "job-9";
+  const mapping = state.mappings.find(row => row.vendorKey === providerId && row.modelKey === modelId && row.modeId === "t2i")!;
+  expect(mapping.result?.method).toBe("GET");
+  const receipts: PaidSubmissionReceipt[] = [];
+  withPaidReceiptWriter(receipt => receipts.push(structuredClone(receipt)), () => checkpointPaidResponse({
+    source: "catalog", mapping, taskId: providerTaskId, remoteTaskId: providerTaskId,
+    vendor: state.vendors.find(row => row.key === providerId)!,
+    model: state.models.find(row => row.vendorKey === providerId && row.modelKey === modelId)!,
+    rawAcceptance: { request_id: providerTaskId, status: "IN_QUEUE" },
+  }));
+  const target = { providerId, providerTaskId, context: { modelId, mode: mapping.taskKind, acceptance: receipts[0]! } };
+  const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => {
+    return Response.json({ images: [{ url: "https://fixture.invalid/unexpected.png" }] });
+  });
+  const adapter = createGenerationRuntimeAdapter({ providers: [createProvider({
+    vendorKey: providerId, catalogReader: () => state, initialState: state,
+    resolveConnection: () => ({ apiKey: "fixture-only" }), fetchImpl,
+  })] });
+  const done = { request_id: providerTaskId, status: "COMPLETED", response_url: "https://other.invalid/ignore" };
+  const disconnect = () => {
+    state = { ...state, vendors: state.vendors.filter(row => row.key !== providerId) };
+  };
+  return { adapter, target, fetchImpl, done, disconnect };
+}
+
+it("fal 重新取回只按受理号读状态和结果，不跟随回包地址或再创建", async () => {
+  const { adapter, target, fetchImpl, done } = falRetrieval();
+  const url = "https://fixture.invalid/ready.png";
+  fetchImpl.mockResolvedValueOnce(Response.json(done)).mockResolvedValueOnce(Response.json({ images: [{ url }] }));
+  const polled = await adapter.query(target);
+  expect(polled.state).toBe("succeeded");
+  const result = await adapter.materialize({ ...target, raw: polled.raw });
+  const base = "https://queue.fal.run/fal-ai/nano-banana-2/requests/job-9";
+  expect(fetchImpl.mock.calls.map(([path, init]) => [String(path), init?.method])).toEqual([
+    [base + "/status", "GET"], [base, "GET"],
+  ]);
+  for (const [, init] of fetchImpl.mock.calls) {
+    const headers = new Headers(init?.headers);
+    expect(headers.get("authorization")).toBe("Key fixture-only");
+    expect(headers.has("Idempotency-Key")).toBe(false);
+    expect(init?.body).toBeUndefined();
+  }
+  expect(result.outputs).toMatchObject([{ kind: "image", url }]);
+});
+
+it.each(["IN_PROGRESS", "FAILED", "CANCELLED", "UNRECOGNIZED"])("fal 状态 %s 不发第二跳", async status => {
+  const { adapter, target, fetchImpl, done } = falRetrieval();
+  fetchImpl.mockResolvedValueOnce(Response.json({ ...done, status }));
+  expect((await adapter.query(target)).state).not.toBe("succeeded");
+  expect(fetchImpl.mock.calls.map(([, init]) => init?.method)).toEqual(["GET"]);
+});
+
+it("fal 查状态期间连接停用，不再向旧地址取结果", async () => {
+  const { adapter, target, fetchImpl, done, disconnect } = falRetrieval();
+  fetchImpl.mockImplementationOnce(async () => {
+    disconnect();
+    return Response.json(done);
+  });
+  await expect(adapter.query(target)).rejects.toThrow(RETRIEVAL_UNAVAILABLE_MESSAGE);
+  expect(fetchImpl.mock.calls.map(([, init]) => init?.method)).toEqual(["GET"]);
+});
+
+it("fal 取结果失败保留上游错误，不创建、不补发", async () => {
+  const { adapter, target, fetchImpl, done } = falRetrieval();
+  fetchImpl.mockResolvedValueOnce(Response.json(done))
+    .mockResolvedValueOnce(Response.json({ detail: "denied" }, { status: 403 }));
+  await expect(adapter.query(target)).rejects.toMatchObject({ code: "apimart_provider_error", cause: expect.any(Error) });
+  expect(fetchImpl.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET"]);
+});
+
+it.each([{}, { status: "IN_PROGRESS" }])("fal 结果端尚无产物 %j，不把状态端的完成当成取回成功", async raw => {
+  const { adapter, target, fetchImpl, done } = falRetrieval();
+  fetchImpl.mockResolvedValueOnce(Response.json(done)).mockResolvedValueOnce(Response.json(raw));
+  expect((await adapter.query(target)).state).not.toBe("succeeded");
+  expect(fetchImpl.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET"]);
 });

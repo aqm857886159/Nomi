@@ -16,10 +16,11 @@ import { RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
 import { appFetch } from "../appFetch";
 import { VendorRequestError } from "../vendor/vendorHttp";
 import { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
-import { catalogDirectReceipt, directRefinement, materializeCatalogResult, readMaterializationOutputs } from "./apimartGenerationOutputs";
+import { catalogDirectReceipt, directRefinement, materializeCatalogResult, readMaterializationOutputs, separateCatalogResult } from "./apimartGenerationOutputs";
 import { expectedMediaKind, readProviderStatusWord, requestEchoUrls } from "../tasks/taskResultReading";
 import { productionGenerationPayloadHash } from "../productionRun/productionGenerationAuthorization";
 import { readCatalog } from "../catalog/catalogStore";
+import { sameConnection } from "../catalog/executableModel";
 import { refusePausedModel } from "../catalog/pausedModelRefusal";
 import { builtinVendorScopeMatches, isBuiltinDirectKeyVendor } from "../catalog/builtinVendorSeeds";
 import { hasBuiltinCuratedExecution } from "../catalog/seedBuiltins";
@@ -414,7 +415,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
   });
 
   const observe = async (
-    taskId: string, target: Target, operation: HttpOperation, action: "query" | "cancel",
+    taskId: string, target: Target, operation: HttpOperation, action: "query" | "result" | "cancel",
     receipt?: GenerationProviderTaskContext["acceptance"],
   ) => {
     const providerMeta: JsonRecord = { task_id: taskId, query_id: taskId, id: taskId };
@@ -436,7 +437,7 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const { vendor, check } = transportFor(target);
     const { transport, body } = await compileProfileOperation({
       vendor, model: target.model, apiKey, request, operation, providerMeta,
-      afterBuild: (built) => assertNoReferencesOutsideSubmit("query", check(built)),
+      afterBuild: (built) => assertNoReferencesOutsideSubmit(action === "result" ? "result" : "query", check(built)),
     });
     const raw = await send(target.vendor, apiKey, transport, body, `task ${action}`, { paidSubmit: false });
     return { status: readProviderStatusWord(raw, operation.response_mapping ?? null, target.mapping.statusMapping), raw };
@@ -453,7 +454,17 @@ export function createCatalogGenerationProvider(options: CatalogGenerationProvid
     const target = taskTargetFor(taskId, context, "query");
     if (!target) throw new CatalogGenerationProviderError(`${vendorKey} cannot poll task ${taskId} without the model it was submitted with`);
     if (!target.mapping.query) throw new CatalogGenerationProviderError(`${vendorKey} catalog mapping ${target.mapping.id} declares no task query`);
-    return observe(taskId, target, target.mapping.query, "query", receipt);
+    const result = separateCatalogResult(receipt);
+    const before = result ? readCatalogSnapshot(catalogReader, vendorKey) : undefined;
+    const polled = await observe(taskId, target, target.mapping.query, "query", receipt);
+    if (!result || classifyUpstreamTaskStatus(polled.status) !== "succeeded") return polled;
+    // 两跳之间不跨连接、不换单；地址只从回执的声明构造，不跟随状态包里的链接。
+    if (profileAcceptanceIdentity(polled.raw, target.mapping.query, taskId).taskId !== taskId ||
+      !sameConnection(before, vendorKey, readCatalogSnapshot(catalogReader, vendorKey))) {
+      throw new CatalogGenerationProviderError(RETRIEVAL_UNAVAILABLE_MESSAGE);
+    }
+    const fetched = await observe(taskId, target, result, "result", receipt);
+    return classifyUpstreamTaskStatus(fetched.status) === "succeeded" ? { ...polled, raw: fetched.raw } : fetched;
   };
 
   const cancelTask = async (providerTaskId: string, context?: GenerationProviderTaskContext): Promise<GenerationProviderCancelResult> => {
