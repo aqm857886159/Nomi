@@ -42,3 +42,24 @@ export async function withFreshLabPage(browser, options, run) {
     await context.close()
   }
 }
+
+/**
+ * 样张页里有人要 `nomi-local://runtime/` 的文件，就是没人送（普通浏览器里这个协议只会 ERR_UNKNOWN_URL_SCHEME）。
+ * 拦在**浏览器发请求那一刻**：一格一格实时记下，用例在量字 / 截图之前断言它为空——
+ * 不等主线跑完整套短末行、也不靠那条泛泛的「有要不到的文件」。软件自带的图本该由 labBundle.mjs 的打包插件换成真文件，
+ * 换不到的才会走到这里。
+ * @param {import('playwright').Page} page
+ * @returns {string[]} 持续追加的、没人送的地址（去重）
+ */
+export function watchUnservedRuntimeUrls(page) {
+  const urls = []
+  const note = (request) => {
+    const url = request.url()
+    if (url.startsWith('nomi-local://runtime/') && !urls.includes(url)) urls.push(url)
+  }
+  page.on('request', note)
+  page.on('requestfailed', note)
+  return urls
+}
+
+export const UNSERVED_RUNTIME_MESSAGE = '样张里有 nomi-local://runtime/ 的请求，这个协议只有软件的主进程会送、样张页要不到：软件自带的 first-film 图由 labBundle.mjs 的打包插件换成真文件；别的随包文件，扩那个插件，不要在样张里手写路径、也不要放过这条检查'
