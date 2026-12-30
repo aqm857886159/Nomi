@@ -5,13 +5,13 @@
 输入框 占位：Describe the camera, action, and pacing... 值：她从清晨的码头走到傍晚的海堤，镜头缓慢推近。
 按钮 「Seedance 2.5」 语义名：Model 图标：chevron-down
 按钮 「Text to video」 语义名：Mode 图标：typography,chevron-down
-按钮 「Auto · 1080p · 15s」 语义名：Generation parameters 图标：chevron-down
+按钮 「1080p · 15s」 语义名：Generation parameters 提示：Auto · 1080p · 15s 图标：chevron-down
 分组「Prompt helpers」
   按钮 「Prompt presets」 图标：file-text
   按钮 「Translate prompt (Chinese ↔ English; select text to translate only that part)」 图标：language
   按钮 「Write with Nomi」 图标：pencil
   按钮 「Advanced settings」 图标：adjustments-horizontal
-按钮 「about 326.4 credits」 语义名：Generate asset 图标：arrow-up
+按钮 「~326.4 credits」 语义名：Generate asset 图标：arrow-up
 按钮 「Resize node from the n direction」 提示：Resize node
 按钮 「Resize node from the s direction」 提示：Resize node
 按钮 「Resize node from the e direction」 提示：Resize node

@@ -12,14 +12,14 @@ metadata:
       kind: skill
       indexTier: search-only
       title:
-        zh-CN: H3 四区微表情表演配方
-        en: H3 FACS acting recipes
+        zh-CN: 人物表情设计
+        en: Facial expressions
       summary:
         zh-CN: 面向 MiniMax H3 短剧的四区肌肉表演配方（眉/眼/口/颌，30 种高频情绪）、听戏五步链、群戏波浪反应与台词标点身体化指南。
         en: 30 MiniMax H3 emotion recipes mapped to visible brow/eye/mouth/jaw muscles, listening reaction chains, and punctuation-to-body rules.
       creatorSummary:
-        zh-CN: "面向 MiniMax H3 的 30 种高频情绪微表情配方，细致到眉、眼、口、颌与听戏反应。"
-        en: "30 MiniMax H3 micro-expression recipes mapping brow, eye, mouth, and jaw cues for believable acting."
+        zh-CN: "30 种高频情绪的面部表演写法，细到眉眼口颌的微动作与听戏反应，让人物更有戏。"
+        en: "30 emotion acting guides detailing brow, eye, mouth, and jaw cues so characters react naturally."
       appliesTo:
         - video
         - text

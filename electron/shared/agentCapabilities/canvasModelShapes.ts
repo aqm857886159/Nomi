@@ -30,8 +30,8 @@ import { authoredPlanAnchorSchema } from "../storyboard/storyboardPlanSchema";
 // electron/renderer 进程隔离故两处各一份，与 plannedNodeSchema 同例）。──
 // 每一格都得是方案自己存的字段：`satisfies` 不许这里多出方案没有的键，`.strict()` 不许助手多填。
 // 以前收着台词、字幕、转场三格，方案里没有它们的家，解析时静默丢掉（2026-12-26）。
-type StoredBy<Row> = Partial<Record<keyof Row, z.ZodTypeAny>>;
-const storyboardAnchorSchema = z.object({
+type StoredBy<Row> = Partial<Record<keyof Row, z.ZodType>>;
+const storyboardAnchorSchema = z.strictObject({
   id: z
     .string()
     .min(1)
@@ -41,14 +41,14 @@ const storyboardAnchorSchema = z.object({
   description: z
     .string()
     .describe("Reusable appearance."),
-} satisfies StoredBy<PlanAnchor>).strict();
+} satisfies StoredBy<PlanAnchor>);
 
 /** 一镜能填哪几格、每格怎么说：`SHOT_FIELDS` 的「整稿」那一列，外加冻结的外部首帧入参（落盘由 `shotFrames` 迁入 `frames`）。 */
-const storyboardShotSchema = z.object({
-  index: z.number().int().describe("Script order from 1."),
+const storyboardShotSchema = z.strictObject({
+  index: z.int().describe("Script order from 1."),
   ...askedShape(SHOT_FIELDS, "whole"),
   keyframe: legacyKeyframeWholeAskSchema,
-}).strict();
+});
 
 // Bound explicit model input batches, independent of the length of a saved storyboard.
 export const STORYBOARD_INPUT_BATCH_LIMIT = 24;
@@ -136,7 +136,7 @@ export const stagingReferenceParamsSchema = z.object({
     .optional(),
   environment: z.enum(["studio", "day", "night"]).optional(),
   crowd: z
-    .object({ rows: z.number().int().describe("Crowd row count."), columns: z.number().int().describe("Crowd column count.") })
+    .object({ rows: z.int().describe("Crowd row count."), columns: z.int().describe("Crowd column count.") })
     .optional()
     .describe("Optional background crowd grid behind the main characters."),
   // 灰模布景（走 UI 同一套 builder）：整套场景模板 + 单件语义道具，给参考图一个可读的环境/尺度背景。

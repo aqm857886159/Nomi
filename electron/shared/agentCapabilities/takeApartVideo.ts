@@ -9,27 +9,27 @@ import type { CapabilityContract } from "./capabilityContract";
  * 走的就是界面上那条路（渲染端 `deconstructToShotTable`）：同一张表、同一道钱闸。短片直接拆，
  * 超过 `DECONSTRUCT_ASK_ABOVE_CALLS` 次调用先弹报价卡、等他点头；这里不另判一次。
  */
-export const takeApartVideoInputSchema = z.object({
+export const takeApartVideoInputSchema = z.strictObject({
   nodeId: z.string().trim().min(1).max(200).describe("Film node id (look_at_canvas)."),
-}).strict();
+});
 
 /** 拆到哪一步，说法就是拆解表自己记的那两格（`shotTable.ts` 的 `source`），助手这边不另造一套。 */
 const tableSource = deconstructionShotTableSchema.shape.source.shape;
 
-export const takeApartVideoStateSchema = z.object({
+export const takeApartVideoStateSchema = z.strictObject({
   /** 拆解表是画布上的哪个节点；点名的不是一条片子时没有。 */
   tableNodeId: z.string().optional(),
   status: tableSource.status,
   /** 在拆的时候走到哪：0 或没有 = 找切点 / 等他看报价；1、2 = 读画面和对白。 */
   phase: tableSource.phase,
-  shots: z.number().int().nonnegative(),
+  shots: z.int().nonnegative(),
   /** 没读出画面的有几镜。 */
-  unreadShots: z.number().int().nonnegative(),
+  unreadShots: z.int().nonnegative(),
   /** 进行中的那句细话，或没成的原因；和表上显示的是同一句。 */
   detail: z.string().optional(),
   /** 现在停下的话，接着来从第几镜读起。只在读画面时有。 */
-  nextShot: z.number().int().positive().optional(),
-}).strict();
+  nextShot: z.int().positive().optional(),
+});
 
 type TakeApartVideoInput = z.infer<typeof takeApartVideoInputSchema>;
 export type TakeApartVideoState = z.infer<typeof takeApartVideoStateSchema>;

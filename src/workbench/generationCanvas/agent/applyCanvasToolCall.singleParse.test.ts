@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { canvasWriteSemanticInputSchema } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { buildCanvasWriteAdmissionForOperation, buildDirectorWriteAdmission } from '../../../../electron/shared/agentCapabilities/canvasWriteEvidence'
 import { directorWriteSemanticInputSchema } from '../../../../electron/shared/agentCapabilities/directorWrite'
-import { JSON_TEXT_BRANCH_MARKER } from '../../../../electron/shared/agentCapabilities/jsonArgTolerance'
+import { z } from 'zod'
+import { modelFacingBranch } from '../../../../electron/shared/agentCapabilities/jsonArgTolerance'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { captureCanvasWriteRawEvidence, captureDirectorWriteRawEvidence, executeCanvasWriteTarget } from './canvasWriteTarget'
@@ -35,28 +36,15 @@ function productionSources(dir: string): string[] {
   return out
 }
 
-type ZodNode = { _def?: Record<string, unknown> & { typeName?: string; effect?: { type?: string }; schema?: { _def?: { description?: string } } } }
-const VALUE_CHANGING = new Set(['ZodCatch', 'ZodPipeline', 'ZodLazy'])
-
-/** 走遍 schema 树，收集会改值（或藏着看不见的子树）的节点类型名。 */
 function valueChangingNodes(schema: unknown, seen = new Set<unknown>()): string[] {
-  if (!schema || typeof schema !== 'object' || seen.has(schema)) return []
+  if (!(schema instanceof z.ZodType) || seen.has(schema)) return []
   seen.add(schema)
-  const def = (schema as ZodNode)._def
-  if (!def) return []
-  const jsonTextBranch = def.typeName === 'ZodEffects' && def.effect?.type === 'transform'
-    && Boolean(def.schema?._def?.description?.startsWith(JSON_TEXT_BRANCH_MARKER))
-  const changes = (def.typeName === 'ZodEffects' && def.effect?.type !== 'refinement' && !jsonTextBranch)
-    || (def.typeName !== undefined && VALUE_CHANGING.has(def.typeName))
-  const found = changes ? [`${def.typeName}${def.effect?.type ? `:${def.effect.type}` : ''}`] : []
-  const shape = typeof def.shape === 'function' ? (def.shape as () => Record<string, unknown>)() : undefined
-  const children = [...Object.values(def), ...(shape ? Object.values(shape) : [])]
-  for (const child of children) {
-    if (Array.isArray(child)) for (const item of child) found.push(...valueChangingNodes(item, seen))
-    else if (child instanceof Map) for (const item of child.values()) found.push(...valueChangingNodes(item, seen))
-    else found.push(...valueChangingNodes(child, seen))
-  }
-  return found
+  const input = modelFacingBranch(schema)
+  if (input !== schema) return valueChangingNodes(input, seen)
+  const found = ['catch', 'pipe', 'transform', 'lazy'].includes(schema.type) ? [schema.type] : []
+  const children = Object.values(schema.def)
+  if (schema instanceof z.ZodObject) children.push(...Object.values(schema.shape))
+  return [...found, ...children.flat().flatMap(child => valueChangingNodes(child, seen))]
 }
 
 describe('applyCanvasToolCall 不再做第二次校验：等价证明', () => {
@@ -74,7 +62,7 @@ describe('applyCanvasToolCall 不再做第二次校验：等价证明', () => {
   })
 
   // 取证和执行是两条独立请求。只量执行，从入口联合校验一直到真实事务和工具分支。
-  // Zod 的联合分支和独立 parse / safeParse 都会进入该分支的 _parse。
+  // Zod 的联合分支和独立 parse / safeParse 都会进入该分支的 _zod.run。
   const execution = () => ({ receiptProposalId: 'receipt-test', approvalId: 'approval-test',
     signal: new AbortController().signal, assertCurrent: () => undefined })
 
@@ -89,7 +77,7 @@ describe('applyCanvasToolCall 不再做第二次校验：等价证明', () => {
     const input = { operation: 'patch_shots' as const, select: { kind: 'indexes' as const, indexes: [1] }, patch: { promptAppend: '雨天' } }
     const evidence = captureCanvasWriteRawEvidence(readGenerationCanvasSnapshot(), { operation: input.operation, input })
     const request = { ...execution(), input, ...buildCanvasWriteAdmissionForOperation(evidence, input) }
-    const parse = vi.spyOn(canvasWriteSemanticInputSchema, '_parse')
+    const parse = vi.spyOn(canvasWriteSemanticInputSchema._zod, 'run')
     onTestFinished(() => { parse.mockRestore() })
     expect(await executeCanvasWriteTarget(request, readGenerationCanvasSnapshot)).toMatchObject({ applied: true, changedShotIndexes: [1] })
     expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId[doc][0].plan.shots[0].prompt).toBe('街口，雨天')
@@ -107,7 +95,7 @@ describe('applyCanvasToolCall 不再做第二次校验：等价证明', () => {
     const evidence = captureDirectorWriteRawEvidence(readGenerationCanvasSnapshot(), input)
     const request = { ...execution(), ...buildDirectorWriteAdmission(evidence, [input.directorNodeId]),
       input: { ...input, directorNodeId: '  shot  ' } }
-    const parse = vi.spyOn(directorWriteSemanticInputSchema, '_parse')
+    const parse = vi.spyOn(directorWriteSemanticInputSchema._zod, 'run')
     onTestFinished(() => { parse.mockRestore() })
     expect(await executeCanvasWriteTarget(request, readGenerationCanvasSnapshot)).toMatchObject({
       operation: input.operation, applied: false, rejected: 'target_missing', messages: [expect.stringContaining('node shot on the canvas')],

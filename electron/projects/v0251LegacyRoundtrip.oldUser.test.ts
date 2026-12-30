@@ -1,11 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { notifications } from '@mantine/notifications'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { buildWorld, seedOldUserData } from '../../tests/world'
 import type { ProjectSaveCommand } from '../shared/contracts/projectSave'
 import { createProject, readProject, readProjectAsync, saveProject } from './repository'
+import { keepTimelineVersion, listTimelineVersions, readTimelineVersion } from './timelineVersions'
 import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import type { GenerationCanvasNode, GenerationCanvasSnapshot, GenerationNodeRunRecord } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
 import { regionEditView } from '../../src/workbench/generationCanvas/regionEdit/regionEditView'
@@ -14,6 +16,9 @@ import { createWorkbenchProjectPersistenceService } from '../../src/workbench/pr
 import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
 import { saveTimeline } from '../../src/workbench/timeline/kernel/timelineSavedForm'
 import type { TimelineState } from '../../src/workbench/timeline/timelineTypes'
+import { goBackToCut } from '../../src/workbench/timeline/versions/goBackToCut'
+import { settleTimelineVersions } from '../../src/workbench/timeline/versions/timelineVersionKeeper'
+import { recentVersions } from '../../src/workbench/timeline/versions/timelineVersionLines'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 
 /**
@@ -427,5 +432,57 @@ describe('改过一块的项目退回 v0.25.1 用一阵再升上来（v0.25.1-ar
     expect((await openProject()).errors).toEqual([])
     expect(useGenerationCanvasStore.getState().unreadCanvasContent).toBeNull()
     expectEdited()
+  })
+})
+
+describe('旧项目的「历史版本」', () => {
+  it.each(['v0.25.0-timeline', 'v0.25.1-timeline'])('%s：删掉带着唯一一处叠化的那一镜，存盘、重开，恰好一行是「现在」；回到旧版再换回来，行数不变', async (name) => {
+    const root = makeTempDir('nomi-old-versions-')
+    fs.mkdirSync(path.join(root, 'old-user', 'userData'), { recursive: true })
+    const seed = seedOldUserData(`projects/${name}`, { rootDir: root })
+    const world = buildWorld({ projects: [], builtinSeeds: false })
+    dirs.root = world.rootDir
+    restores.push(world.activate(), world.cleanup, seed.cleanup, () => fs.rmSync(root, { recursive: true, force: true }), () => notifications.clean())
+    folder = path.join(root, 'old-user', 'project')
+    const ipc = async <T>(run: () => Promise<T>) => ({ ok: true as const, value: structuredClone(await run()) })
+    Object.assign(window.nomiDesktop!.projects, { timelineVersions: {
+      keep: (_id: string, version: unknown) => ipc(() => keepTimelineVersion(folder, structuredClone(version))),
+      list: () => ipc(() => listTimelineVersions(folder)),
+      read: (_id: string, id: string) => ipc(() => readTimelineVersion(folder, id)),
+    } })
+    const kept = path.join(folder, '.nomi', 'timeline-versions')
+    /** 他打开列表看到的：几行，哪几行写着「现在」。 */
+    const seen = async () => {
+      const { recent } = (await recentVersions(parsed().id))!.versions
+      return { rows: recent.length, now: recent.flatMap((line, index) => line.endsWith(' · 现在') ? [index] : []) }
+    }
+
+    await openProject()
+    expect(useWorkbenchStore.getState().timeline.transitions).toHaveLength(1)
+    useWorkbenchStore.getState().removeTimelineClips(['clip-asset:shot-1-video-0'], true)
+    await settleTimelineVersions()
+    await persistActiveWorkbenchProjectNow()
+    expect(await seen()).toEqual({ rows: 2, now: [0] })
+
+    // 0.25.2 走完同样这几步，留在盘上的号是照内存算的，和文件里这份对不上。
+    const newest = fs.readdirSync(kept).sort().at(-1)!
+    const file = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(kept, newest))).toString()) as object
+    fs.rmSync(path.join(kept, newest))
+    fs.writeFileSync(path.join(kept, newest.replace(/-[0-9a-f]{16}/, '-a5d0c6ee7ce0b93f')), zlib.gzipSync(JSON.stringify({ ...file, content: 'a5d0c6ee7ce0b93f' })))
+    const written = fs.readdirSync(kept)
+
+    await openProject()
+    expect(await seen()).toEqual({ rows: 2, now: [0] })
+    const [after, before] = (await listTimelineVersions(folder)).rows.map(({ id }) => id)
+    expect(await goBackToCut(before)).toBe(after)
+    expect(useWorkbenchStore.getState().timeline.transitions).toHaveLength(1)
+    await settleTimelineVersions()
+    expect(await seen()).toEqual({ rows: 2, now: [1] })
+    expect(await goBackToCut(after)).toBe(before)
+    await settleTimelineVersions()
+    await persistActiveWorkbenchProjectNow()
+    await openProject()
+    expect(await seen()).toEqual({ rows: 2, now: [0] })
+    expect(fs.readdirSync(kept)).toEqual(written)
   })
 })

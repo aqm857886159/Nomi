@@ -1,7 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconX } from '@tabler/icons-react'
-import type { TimelineVersionRow } from '../../../../electron/shared/contracts/timelineVersions'
 import { DesignEmptyState, WorkbenchButton, WorkbenchIconButton } from '../../../design'
 import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import { toast } from '../../../ui/toast'
@@ -12,9 +11,10 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { useTimelineGestureActive } from '../timelineGesture'
 import { timelineTimecodePrecise } from '../timelineTimecode'
 import { goBackToCut, readCut } from './goBackToCut'
-import { contentIdOf, openVersionKeeper, settleTimelineVersions } from './timelineVersionKeeper'
+import { contentNow } from './timelineVersionContent'
+import { openVersionKeeper, settleTimelineVersions } from './timelineVersionKeeper'
 import { versionName, versionWhen } from './timelineVersionName'
-import { listOpenVersions, timelineVersionsListed, useTimelineVersionStore } from './timelineVersionStore'
+import { listOpenVersions, timelineVersionsListed, useTimelineVersionStore, type KeptCut } from './timelineVersionStore'
 
 /** 列表开着时，剪完停一下就留：最上面那行一直是现在这版。 */
 const SETTLE_MS = 2000
@@ -22,16 +22,17 @@ const SETTLE_MS = 2000
 /** 现在这版是哪一行。手还按着、还没留下来的那一会儿没有。 */
 function useCurrentContent(): string | undefined {
   const timeline = useWorkbenchStore((state) => state.timeline)
+  const unreadTimelineContent = useWorkbenchStore((state) => state.unreadTimelineContent)
   const dragging = useTimelineGestureActive()
   const [current, setCurrent] = React.useState<{ timeline: typeof timeline; content: string }>()
   const settled = React.useRef(false)
   React.useEffect(() => {
     if (dragging) return undefined
     let live = true
-    void contentIdOf(timeline).then((content) => { if (live) setCurrent({ timeline, content }) })
+    void contentNow({ timeline, unreadTimelineContent }).then((content) => { if (live) setCurrent({ timeline, content }) })
     const settle = setTimeout(() => { settled.current = true; void settleTimelineVersions() }, settled.current ? SETTLE_MS : 0)
     return () => { live = false; clearTimeout(settle) }
-  }, [dragging, timeline])
+  }, [dragging, timeline, unreadTimelineContent])
   return current?.timeline === timeline ? current.content : undefined
 }
 
@@ -46,11 +47,11 @@ async function look(id: string): Promise<void> {
 }
 
 const Row = React.memo(function Row({ row, current, viewed, onLook, onGoBack, going }: {
-  row: TimelineVersionRow
+  row: KeptCut
   current: boolean
   viewed: boolean
-  onLook: (row: TimelineVersionRow) => void
-  onGoBack: (row: TimelineVersionRow) => void
+  onLook: (row: KeptCut) => void
+  onGoBack: (row: KeptCut) => void
   going: boolean
 }): JSX.Element {
   const { t, i18n } = useTranslation()
@@ -97,13 +98,13 @@ export default function TimelineVersionList(): JSX.Element {
   const [listed, setListed] = React.useState(false)
   React.useEffect(() => { void timelineVersionsListed().then(() => setListed(true)) }, [])
 
-  const onLook = React.useCallback((row: TimelineVersionRow) => {
+  const onLook = React.useCallback((row: KeptCut) => {
     // 现在这版就在眼前，点它等于「不看了」。
     if (row.content === contentRef.current) { asked += 1; leave(); return }
     const keeper = openVersionKeeper()
     look(row.id).catch(() => { if (keeper && openVersionKeeper() === keeper) toast(t('timelineVersions.cannotOpen'), 'error') })
   }, [leave, t])
-  const onGoBack = React.useCallback((row: TimelineVersionRow) => {
+  const onGoBack = React.useCallback((row: KeptCut) => {
     setGoing(row.id)
     goBackToCut(row.id)
       .catch((error: unknown) => toast(t('timelineVersions.notBack', { reason: projectOperationFailureText('save', error, t) }), 'error'))
@@ -120,7 +121,7 @@ export default function TimelineVersionList(): JSX.Element {
     },
   })
 
-  const days: { day: string; rows: TimelineVersionRow[] }[] = []
+  const days: { day: string; rows: KeptCut[] }[] = []
   for (const row of rows ?? []) {
     const { day } = versionWhen(row, t, i18n.language)
     const last = days.at(-1)

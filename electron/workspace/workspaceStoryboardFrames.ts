@@ -32,7 +32,7 @@ const shotBundleSchema = z.object({
 const archiveSchema = z.object({
   owner: fingerprint,
   // documentId -> designId -> stableShotId -> bundle
-  designs: z.record(z.record(z.record(shotBundleSchema))),
+  designs: z.record(z.string(), z.record(z.string(), z.record(z.string(), shotBundleSchema))),
 }).strict();
 
 type ShotBundle = z.infer<typeof shotBundleSchema>;

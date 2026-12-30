@@ -26,7 +26,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { zipSync, strToU8 } from 'fflate'
 import { clickOrFail, expect, proveProbe, screenshotSettled } from './_assert.mjs'
-import { openRailDrawer } from './_shell.mjs'
+import { openRailDrawer, railDrawer } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER_CHIP, COMPOSER_SKILL, agentSlashMenu,
@@ -142,17 +143,26 @@ try {
   await openRailDrawer(win, 'skills', '侧栏「技能库」')
   const panel = win.locator('[data-skill-drop-zone]')
   await expect(panel, '技能库面板没渲染').toBeVisible()
-  // 面板默认停在「全部」（每组露两条）。找自己导进来的东西要先切到「我的」——2026-10-24 改版后抽屉里的分类
-  // 收进一颗「分类 ▾」，真实用户就是这么点的，而那句导入提示也只在「我的」为空时渲染。
-  // 旧断言写在默认栏上，于是 2026-09-15 复跑时红成「空态没有告诉用户怎么导入」，
-  // 其实是这条走查停在了另一栏（docs/lessons/dead-selector-lies-both-ways.md）。
-  await clickOrFail(panel.locator('[data-library-category-menu]'), '技能库的「分类 ▾」')
-  await clickOrFail(win.getByTestId('library-category-menu').getByRole('menuitemradio').filter({ hasText: '我的' }).first(), '分类菜单里的「我的」')
-  // 空态必须说得出「别人发来的技能怎么进来」——只指「让 AI 写」等于把手上已有文件的用户晾着。
-  await expect(
-    panel.locator('[data-library-mine-empty]').getByText('直接拖进这里', { exact: false }).first(),
-    '技能库空态没有告诉用户「别人发来的技能怎么导进来」',
-  ).toBeVisible()
+  // 我的 0 仍可直接挑现成技能。导入格式和拖入办法在同一个导入按钮上。
+  const menu = panel.locator('[data-library-category-menu]')
+  const mine = uiText('zh-CN', 'libraries.layout.mine')
+  await clickOrFail(menu, '技能库的分类菜单')
+  await clickOrFail(win.getByTestId('library-category-menu').getByRole('menuitemradio').filter({ hasText: mine }), '我的技能')
+  await expect(menu).toHaveAttribute('title', mine)
+  const ready = panel.locator('[data-skill-card]').first()
+  await expect(ready).toBeVisible()
+  const header = railDrawer(win, 'skills').locator('header')
+  const importButton = header.locator('[data-skill-import]')
+  await expect(importButton).toBeVisible()
+  await expect(importButton).toBeEnabled()
+  await expect(importButton).toHaveAttribute('title', uiText('zh-CN', 'libraries.skill.importAria'))
+  await expect(importButton).toHaveAttribute('aria-label', /SKILL\.md.*zip.*文件夹.*拖/)
+  await expect(header.locator('[data-skill-new]')).toBeEnabled()
+  const title = await ready.locator('[data-library-entry-title]').innerText()
+  const search = panel.locator('input[type="search"]')
+  await search.fill(title)
+  await expect(panel.locator('[data-skill-card]').getByText(title, { exact: true }).first()).toBeVisible()
+  await search.fill('')
   await shot(win, '01-skill-panel-entry')
 
   expect(skillDirs(), '走查开始时用户技能目录应为空').toEqual([])

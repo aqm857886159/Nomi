@@ -27,7 +27,7 @@ export type StoryboardRequestTarget = Readonly<{
  * 他这句话和左边的关系，写分镜的两头（对话里一开始写、写完落地）用的是同一份：哪句话；
  * 他点的是「拆成镜头」时，那一刻文稿的版本——纸上当然有字，之后没再改过就算空着。翻不翻由方案的主人定。
  */
-export const storyboardAskSchema = z.object({ turnId: z.string().min(1), askedAt: z.number().int().nonnegative().optional() }).strict();
+export const storyboardAskSchema = z.strictObject({ turnId: z.string().min(1), askedAt: z.int().nonnegative().optional() });
 export type StoryboardAsk = Readonly<z.infer<typeof storyboardAskSchema>>;
 export const storyboardAskOf = (target: StoryboardRequestTarget): StoryboardAsk =>
   ({ turnId: target.requestId, ...(target.openResult ? { askedAt: target.sourceDocumentRevision } : {}) });

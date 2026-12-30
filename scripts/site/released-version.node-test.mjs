@@ -262,8 +262,8 @@ test('Wrangler 上传前检查这次的成品，开发和生成类型无需先�
   assert.deepEqual(command, ['node', 'scripts/site/check-shallow-site-build.mjs', '--wrangler'])
   const cwd = makeTempDir('site-deploy-')
   t.after(() => cleanupTestTemp(cwd))
-  const run = (action) => spawnSync(process.execPath, [path.join(root, command[1]), command[2]], {
-    cwd, encoding: 'utf8', env: { ...process.env, WRANGLER_COMMAND: action },
+  const run = (action, env = {}) => spawnSync(process.execPath, [path.join(root, command[1]), command[2]], {
+    cwd, encoding: 'utf8', env: { ...process.env, WRANGLER_COMMAND: action, ...env },
   })
   // 干净检出的 marketing/ 里已有静态输入，不能只检查目录存在。
   const site = path.join(cwd, config.assets.directory)
@@ -282,6 +282,12 @@ test('Wrangler 上传前检查这次的成品，开发和生成类型无需先�
     fs.writeFileSync(target, 'built')
   }
   assert.equal(run('deploy').status, 0)
+  // 成品齐全也不行：Cloudflare 自动构建（WORKERS_CI=1）不许往下走，合进主线不会换掉线上官网。
+  for (const action of ['deploy', 'versions upload', '']) {
+    const cloud = run(action, { WORKERS_CI: '1' })
+    assert.equal(cloud.status, 1, action)
+    assert.match(cloud.stderr, /官网只从 pnpm run site:go 上线，云端自动构建不发布/)
+  }
   fs.truncateSync(path.join(site, 'sitemap.xml'), 0)
   const homepage = path.join(site, 'en/index.html')
   fs.unlinkSync(homepage)

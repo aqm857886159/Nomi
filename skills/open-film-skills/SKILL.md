@@ -14,14 +14,14 @@ metadata:
       kind: skill
       indexTier: search-only
       title:
-        zh-CN: "Open Film 22 项影视技能"
-        en: "Open Film Skills (22 Consolidated)"
+        zh-CN: "拍摄与分镜参考"
+        en: "Filmmaking & storyboard guides"
       summary:
         zh-CN: "Apache-2.0 影视全流程 22 项技能合集：导演分镜、资产合同、8 大类型视觉、人像美学、短剧控制、古风/硬科幻/白模预演。"
         en: "22 Apache-2.0 open film skills consolidated: story/storyboard, asset contracts, 8 genre visual languages, portrait aesthetics, short-drama & previs."
       creatorSummary:
-        zh-CN: "22 项影视制作方法合集：分镜、类型视觉语言、人像美学、短剧节奏与白模预演。"
-        en: "22 film craft guides covering storyboarding, genre visual styles, portraits, short drama, and previs."
+        zh-CN: "22 项影视拍摄参考合集：分镜、类型视觉风格、人像光线、短剧节奏与镜头草图。"
+        en: "22 film craft guides covering storyboarding, genre visual styles, portrait lighting, short drama, and rough blocking."
       appliesTo:
         - text
         - image

@@ -442,14 +442,16 @@ try {
   await expect(skillNav.locator(`[data-library-category="${groupId}"]`)).toHaveAttribute('aria-current', 'true')
   await expect.poll(() => page.locator('[data-skill-card]').count(), { message: '选中一组后没有全部摊开' }).toBe(total)
 
-  // 「我的」为空：一句说明（右上新建让 AI 写，或拖进来、点导入），不在空态里再放第二份按钮。
+  // #485：我的 0 直接列内置卡；新建、导入各留一处，拖放导入后只看自己的技能。
   await clickOrFail(skillNav.locator('[data-library-category="mine"]'), '分类「我的」')
-  const mineEmpty = page.locator('[data-library-mine-empty]')
-  await expect(mineEmpty, 'board:LibraryMine/mine.empty').toContainText(zh('libraries.skill.noMine'))
-  await expect(mineEmpty).toContainText('点右上「导入」')
-  await expect(mineEmpty).toBeVisible()
-  await expectAbsent(mineEmpty.locator('button'), {
-    provenBy: await proveProbe(mineEmpty, '我的技能空态已显示'), message: '空态里又放了一份按钮',
+  await expect(skillNav.locator('[data-library-category="mine"]')).toHaveAttribute('aria-current', 'true')
+  await expect(skillCards.first(), 'board:LibraryMine/mine.empty').toBeVisible()
+  await expect(importButton).toHaveAttribute('title', zh('libraries.skill.importAria'))
+  await expect(importButton).toBeEnabled()
+  await expect(libraryMain.locator('[data-skill-import]')).toHaveCount(1)
+  await expect(libraryMain.locator('[data-skill-new]')).toHaveCount(1)
+  await expectAbsent(page.locator('[data-library-mine-empty]'), {
+    provenBy: await proveProbe(skillCards.first(), '我的 0 中看得到现成技能'), message: '我的 0 仍有旧空态说明',
   })
   await shot('mine-empty-zh-light')
 
@@ -468,6 +470,7 @@ try {
   await dropZone.dispatchEvent('drop', { dataTransfer: transfer })
   const mineSkill = page.locator('[data-skill-card="skill:walk-improv-scene"]')
   await expect(mineSkill, 'board:LibraryMine/mine.skill-card').toBeVisible()
+  await expect(skillCards, '导入后只应显示个人技能').toHaveCount(1)
   await expect(dropZone).toHaveAttribute('data-skill-drop-zone', 'idle')
   await expect(mineSkill.locator('[data-library-entry-title]'), 'board:LibraryMine/mine.skill-card.title').toHaveText('walk-improv-scene')
   await expect(mineSkill.locator('[data-library-entry-summary]'), 'board:LibraryMine/mine.skill-card.summary').toContainText('即兴生台词')

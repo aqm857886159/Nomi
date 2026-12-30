@@ -30,7 +30,7 @@ import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
 import { isNightlyMachineComment } from './lib/nightlyIssueComment.mjs'
 
-const TRIAGE = '分诊只由协调会话做；其他会话看到不动手、不写待办。'
+const TRIAGE = '查出新东西由定时任务自动开「排队」单（同一件事只一张），领到单的机器分诊；开会话看到不另开单、不写待办。'
 const MODEL_TRIAGE_DOC = 'docs/engineering/daily-radars.md'
 const lastLine = (text) => String(text || '').split('\n').map((line) => line.trim()).filter(Boolean).at(-1) ?? ''
 export const RADARS = [
@@ -38,16 +38,16 @@ export const RADARS = [
     // 版本健康判停也退出 1（发布流程靠它拦放量），但雷达是跑完了的：报告最后一行固定是结论（docs/release-process.md）。
     ranWithAlarm: (result) => result.status === 1 && lastLine(result.stdout).startsWith('停止放量：'),
     next: (hasSkill) => (hasSkill
-      ? `待分诊不为 0 或有突增时，由协调会话起 nomi-intake-radar 技能分诊，记进待办后出账。${TRIAGE}`
-      : `技能 nomi-intake-radar 在这台机器上没有，今天没法按技能分诊（不是没有新反馈）；把「待分诊 N 条」告诉协调会话。${TRIAGE}`) },
+      ? `待分诊不为 0 或有突增时，领那张单的机器起 nomi-intake-radar 技能分诊，记进单里后出账。${TRIAGE}`
+      : `技能 nomi-intake-radar 在这台机器上没有，今天没法按技能分诊（不是没有新反馈）；把「待分诊 N 条」写在那张单上。${TRIAGE}`) },
   { key: 'models', label: '供应商模型雷达', script: 'radar:models', argv: ['node_modules/tsx/dist/cli.mjs', 'scripts/model-radar.ts'],
-    // 不恢复模型雷达的分诊技能（2026-10-01 用户拍板）：分诊一律按每日雷达细则，由协调会话手做。
-    next: () => `有新增或未覆盖模型时按 ${MODEL_TRIAGE_DOC} 的分诊规则由协调会话处理；要接某个先出接入方案，点头后才写码；快照等用户看过再 -- --update-baseline。${TRIAGE}` },
+    // 不恢复模型雷达的分诊技能（2026-10-01 用户拍板）：分诊一律按每日雷达细则，领单的机器手做。
+    next: () => `有新增或未覆盖模型时按 ${MODEL_TRIAGE_DOC} 的分诊规则由领单的机器处理；要接某个先出接入方案，点头后才写码；快照等用户看过再 -- --update-baseline。${TRIAGE}` },
   // 已接入模型的官方文档有没有变（指纹表 docs/research/model-radar/doc-fingerprints.json）：只读公开文档与不要 Key 的价目接口。
   // 读取入口：scripts/model-doc-drift.ts#FINGERPRINT_TABLE_PATH 与 scripts/model-doc-drift.ts#readFingerprintTable。
   // 要抓几百个地址，所以给更宽的摘要；「变了 / 没查成 / 新缺口」排在最前面。
   { key: 'docs', label: '模型文档漂移', script: 'radar:docs', argv: ['node_modules/tsx/dist/cli.mjs', 'scripts/model-doc-drift.ts'], tailLines: 12, tailChars: 1800,
-    next: () => `变了 / 新缺口：协调会话按完整报告逐项对账，改档案另走任务；对完用 pnpm run radar:docs -- --accept <verdicts.json> 落表（不落表每天都会再报）。「今天没查成」不是「没变」。${TRIAGE}` },
+    next: () => `变了 / 新缺口：领单的机器按完整报告逐项对账，改档案另走任务；对完用 pnpm run radar:docs -- --accept <verdicts.json> 落表（不落表每天都会再报）。「今天没查成」不是「没变」。${TRIAGE}` },
   // 夜跑走查：同一套后台抓取。结果当天会变（凌晨看到的是前一晚，上午新一晚跑完），所以不是一天一次，过了 refreshMs 就重查。
   { key: 'nightly', label: '夜跑走查', argv: [fileURLToPath(import.meta.url), '--nightly-walk'], refreshMs: 10 * 60_000, tailLines: 40, tailChars: 4000,
     nothingNew: '没有新转红', manual: `gh issue list --search "夜跑走查失败 in:title"`,
@@ -173,7 +173,7 @@ export function triageLine(cacheDir) {
   const asOf = lastRunAt ? `账本更新到 ${stamp(lastRunAt)}` : '账本更新到哪天不知道'
   if (pending.length === 0) return `【待分诊】0 条（${asOf}）。`
   const ids = pending.slice(0, TRIAGE_LINE_IDS).map((item) => item.id).join(' ')
-  return `【待分诊】${pending.length} 条还没记进待办（${asOf}；最新：${ids}${pending.length > TRIAGE_LINE_IDS ? ' …' : ''}）。协调会话分诊后出账：pnpm run intake:radar -- --triaged <编号…> --todo <待办号或说明>。`
+  return `【待分诊】${pending.length} 条还没记进待办（${asOf}；最新：${ids}${pending.length > TRIAGE_LINE_IDS ? ' …' : ''}）。领单的机器分诊后出账：pnpm run intake:radar -- --triaged <编号…> --todo <待办号或说明>。`
 }
 
 /** 报错原因进开工提示前去掉本机路径和凭据形状，只留第一行。 */
