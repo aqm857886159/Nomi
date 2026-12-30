@@ -165,6 +165,17 @@ describe('方式菜单穷举（视频档案 × 每种方式 × 0–4 张图）',
     expect(item.menu!.rows.map((row) => modeRowName(tOf('en'), row))).toEqual([EN.T2V, EN.I2V, EN.REF, EN.FL])
   })
 
+  it.each(['flux-3-video', 'flux-3-video-sample'])('%s 单段续拍保留动作名和同菜单的图生视频', (id) => {
+    const { archetype, menu } = cases.find((item) => item.archetype.id === id && item.inputName === 'video')!
+    const extension = archetype.modes.find((mode) => mode.id === 'v2v')!
+    expect(menu!.rows.map((row) => [row.id, modeRowName(tOf('zh-CN'), row), row.kind])).toEqual([
+      ['t2v', ZH.T2V, 'text'],
+      ['i2v', ZH.I2V, 'image'],
+      ['v2v', extension.vendorTerm, 'reference'],
+    ])
+    expect(menu!.rows.find((row) => row.id === 'v2v')!.disabled).toBe(false)
+  })
+
   it('lets the creator choose a Muse source task without attaching a video first', () => {
     const item = cases.find(row => row.archetype.id === 'muse-video-ext' && row.inputName === 'none')!
     expect(item.resolved.mode.id).toBe('t2v')
