@@ -178,3 +178,32 @@ describe('packageFromEnvelope（我们自己导出的 .nomiskill.json 仍然能�
     if (!res.ok) expect(res.reason).toBe('legacyManifest')
   })
 })
+
+describe('shared skill-package path classification', () => {
+  it('rejects malformed relative paths before sending the package to main', () => {
+    const result = packageFromZipEntries(entriesOf({
+      'SKILL.md': SKILL_MD,
+      'C:/x.md': 'drive',
+      'a /x.md': 'space',
+      'references/valid.md': 'valid',
+    }), 'demo')
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.payload.files).toEqual({
+      'SKILL.md': SKILL_MD,
+      'references/valid.md': 'valid',
+    })
+    expect(result.skipped.sort()).toEqual(['C:/x.md', 'a /x.md'])
+  })
+
+  it('uses the shared executable-zone and traversal rules', async () => {
+    const { isImportableTextPath } = await import('./parseSkillImport')
+    const { isSafeSkillFilePath } = await import('../../../electron/shared/skillPackageRules')
+
+    expect(isImportableTextPath).toBe(isSafeSkillFilePath)
+    expect(isImportableTextPath('scripts\\run.py')).toBe(true)
+    expect(isImportableTextPath('scripts/readme.md')).toBe(false)
+    expect(isImportableTextPath('../escape.md')).toBe(false)
+  })
+})

@@ -7,7 +7,6 @@ import type { NomiBrowserAsset, NomiBrowserAssetTab } from '../assets/browserAss
 import { dispatchBrowserAssetsImportToCanvas } from '../overlay/globalAssetPopoverEvents'
 import {
   BROWSER_IMAGE_DRAG_MIME,
-  LEGACY_BROWSER_ASSET_DRAG_MIME,
   NOMI_ASSET_DRAG_MIME,
   PROMPT_EXTRACTION_SETTINGS_DIALOG_SELECTOR,
 } from './browserAssetPopoverConstants'
@@ -380,7 +379,7 @@ export function NomiBrowserAssetPopover({
 
   const acceptsExternalAssetDrop = React.useCallback((dataTransfer: DataTransfer): boolean => {
     const types = Array.from(dataTransfer.types)
-    if (types.includes(NOMI_ASSET_DRAG_MIME) || types.includes(LEGACY_BROWSER_ASSET_DRAG_MIME)) return false
+    if (types.includes(NOMI_ASSET_DRAG_MIME)) return false
     // 只有 Nomi 网页桥的确定媒体 payload 或真实文件才亮“松开保存”。普通文本/HTML
     // 在 dragover 阶段无法可靠解析，提前接纳会造成松手后静默无事发生。
     return types.includes(BROWSER_IMAGE_DRAG_MIME) || dataTransfer.files.length > 0

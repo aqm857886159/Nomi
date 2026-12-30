@@ -19,6 +19,7 @@ import path from "node:path";
 import { desktopT } from "../desktopStrings";
 import { getUserSkillsRoot } from "../runtimePaths";
 import { readSkillCuration } from "../shared/skillCuration";
+import { isSafeSkillFilePath, SKILL_PATH_MAX_DEPTH } from "../shared/skillPackageRules";
 import { parseSkillFrontmatter, readSkillFrontmatterIdentity } from "./skillFrontmatter";
 import { readSkillManifest, type SkillManifest } from "./skillManifestSchema";
 import type { SkillRecord } from "./skillStore";
@@ -36,53 +37,7 @@ export type SkillPackage = {
   files: Record<string, string>;
 };
 
-/** 知识层文本白名单。二进制（图片等）不进包——由调用方统计并如实告知用户跳过了几个。 */
-const SKILL_TEXT_EXT = /\.(md|markdown|json|txt|ya?ml|csv)$/i;
-/** 子目录深度上限（`references/api/v2/spec.md` = 3 段目录，够用且防深层炸弹）。 */
-const SKILL_PATH_MAX_DEPTH = 4;
-/**
- * 可执行区。**现在收，但要标出来**——UI 据此告诉用户「这个技能含可执行脚本，运行需确认」。
- *
- * 为什么仍然要认得出它：用户在点「导入」那一刻有权知道自己收下的是不是会跑起来的东西。
- * 把它和普通 markdown 一视同仁不是更简洁，是把一个该说的事实藏起来了（D4）。
- */
-const SKILL_EXECUTABLE_DIRS = new Set(["scripts", "bin", "hooks"]);
-
-/** 可执行脚本的扩展名白名单。**不是所有文件都收**：二进制仍然不进包（它没法审阅）。 */
-const SKILL_SCRIPT_EXT = /\.(mjs|cjs|js|ts|mts|py|sh|bash|zsh|rb)$/i;
-
-/** 把 Windows 反斜杠归一成 `/`，并去掉冗余的 `./`。 */
-function normalizeSkillPath(raw: string): string {
-  return String(raw || "").replace(/\\/g, "/").replace(/^\.\//, "").replace(/\/{2,}/g, "/");
-}
-
-/** 这个路径是不是「可执行区」（v1 不收，但要与「非法路径」区分开，好给人话原因）。 */
-export function isExecutableSkillPath(raw: string): boolean {
-  const p = normalizeSkillPath(raw);
-  const top = p.split("/")[0]?.toLowerCase() ?? "";
-  return SKILL_EXECUTABLE_DIRS.has(top);
-}
-
-/**
- * 安全的 skill 相对路径：允许子目录（`references/x.md`、`assets/tpl.txt`），
- * 但禁 `..` / 绝对路径 / 盘符 / `\0` / 空段，限深度，限文本扩展名。
- */
-export function isSafeSkillFilePath(raw: string): boolean {
-  const p = normalizeSkillPath(raw);
-  if (!p || p.includes("\0")) return false;
-  if (p.startsWith("/") || /^[a-z]:/i.test(p)) return false;
-  const segments = p.split("/");
-  if (segments.length > SKILL_PATH_MAX_DEPTH) return false;
-  for (const segment of segments) {
-    if (!segment || segment === "." || segment === "..") return false;
-    // 段内不许再藏分隔符或空白包裹（zip 里出现过 `a /../b` 这种）
-    if (segment.trim() !== segment) return false;
-  }
-  const leaf = segments[segments.length - 1];
-  // 可执行区收脚本扩展名，知识区收文本扩展名。**两边都不收二进制**：
-  // 一个审阅不了的文件，用户点「允许运行」时等于在批一件他看不见的事。
-  return isExecutableSkillPath(p) ? SKILL_SCRIPT_EXT.test(leaf) : SKILL_TEXT_EXT.test(leaf);
-}
+export { isExecutableSkillPath, isSafeSkillFilePath } from "../shared/skillPackageRules";
 
 /** 打包（纯）：把文件表组装成 SkillPackage。 */
 export function buildSkillPackage(

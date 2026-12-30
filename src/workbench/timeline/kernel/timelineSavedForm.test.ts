@@ -3,6 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { trackAccepts, type TimelineClip, type TimelineState } from '../timelineTypes'
 import { editTimeline, validateTimeline } from './timelineKernel'
+import { TIMELINE_MAX_SCALE } from './timelineGeometry'
 import type { TimelineOperation } from './timelineOperationRules'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { createDefaultTimeline, loadTimeline, saveTimeline, type KernelTimeline } from './timelineSavedForm'
@@ -460,4 +461,28 @@ it('keeps caption looks and transitions of the same timeline across save and reo
     { fromClipId: 'b', toClipId: 'c', type: 'fade', durationFrames: 6 },
   ])
   expect(JSON.stringify(saveTimeline(reopened.timeline, reopened.unread))).toBe(file)
+})
+
+describe('时间轴缩放读写', () => {
+  it('长片缩放 0.05 原值往返，不产生未读内容', () => {
+    const saved = saveTimeline(createDefaultTimeline(), null, 0.05)
+    const first = loadTimeline(saved)
+    expect(first.timeline.scale).toBe(0.05)
+    expect(first.unread).toBeNull()
+
+    const written = saveTimeline(first.timeline, first.unread)
+    expect(written.scale).toBe(0.05)
+    const second = loadTimeline(written)
+    expect(second.timeline.scale).toBe(0.05)
+    expect(second.unread).toBeNull()
+  })
+
+  it('超过上限的缩放读入后限制到时间轴上限', () => {
+    const saved = saveTimeline(createDefaultTimeline(), null, TIMELINE_MAX_SCALE + 1)
+    const first = loadTimeline(saved)
+    expect(first.timeline.scale).toBe(TIMELINE_MAX_SCALE)
+
+    const second = loadTimeline(saveTimeline(first.timeline, first.unread))
+    expect(second.timeline.scale).toBe(TIMELINE_MAX_SCALE)
+  })
 })

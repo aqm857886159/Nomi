@@ -20,6 +20,7 @@ import {
 import type { DesktopBrowserAssetOverlayDockMode } from '../../../desktop/bridge'
 import type { DesktopBrowserSurface } from '../../../desktop/bridgeBrowserTypes'
 import { BodyPortal, NomiLogoMark } from '../../../design'
+import { BrowserBookmarkOverflowMenu } from './BrowserBookmarkOverflowMenu'
 import { useModalInputLayer } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { NomiBrowserAssetPopover, type BrowserAssetCaptureRequest } from '../popover/NomiBrowserAssetPopover'
@@ -45,6 +46,8 @@ import {
   type BrowserTabContextMenu,
 } from './NomiBrowserDialogModel'
 
+const BOOKMARK_BAR_LIMIT = 10
+
 type NomiBrowserDialogViewProps = {
   activeBookmarked?: boolean
   activeTab: BrowserTab | null
@@ -53,6 +56,7 @@ type NomiBrowserDialogViewProps = {
   bookmarkContextMenu?: BrowserBookmarkContextMenu | null
   bookmarkContextMenuRef: React.RefObject<HTMLDivElement | null>
   bookmarks: readonly BrowserBookmark[]
+  onBookmarkOverflowOpenChange?: (open: boolean) => void
   browserAssetPopoverOpen?: boolean
   browserBridge?: DesktopBrowserSurface
   browserCaptureRequest?: BrowserAssetCaptureRequest | null
@@ -120,6 +124,7 @@ export function NomiBrowserDialogView({
   bookmarkContextMenu,
   bookmarkContextMenuRef,
   bookmarks,
+  onBookmarkOverflowOpenChange,
   browserAssetPopoverOpen,
   browserBridge,
   browserCaptureRequest,
@@ -178,6 +183,13 @@ export function NomiBrowserDialogView({
   useModalInputLayer(true, null, { onEscape: onEscape ?? onClose, priority: 520 })
   const openProjectId = useOpenProjectId()
   const { t } = useTranslation()
+  const overflowBookmarks = bookmarks.slice(BOOKMARK_BAR_LIMIT)
+  const editingOverflowBookmark = overflowBookmarks.find(
+    (bookmark) => bookmark.id === editingBookmark?.id,
+  )
+  const visibleBookmarks = editingOverflowBookmark
+    ? [...bookmarks.slice(0, BOOKMARK_BAR_LIMIT - 1), editingOverflowBookmark]
+    : bookmarks.slice(0, BOOKMARK_BAR_LIMIT)
   const browserAssetPopoverBounds = React.useMemo(() => {
     if (!localBrowserAssetPopoverSplit || !webContentBounds) return webContentBounds
     const width = Math.min(dockPanelWidth, webContentBounds.width)
@@ -418,7 +430,7 @@ export function NomiBrowserDialogView({
           </form>
 
           <div className="flex min-h-9 shrink-0 items-center gap-1 overflow-hidden border-b border-nomi-line-soft bg-nomi-paper px-3">
-            {bookmarks.slice(0, 10).map((bookmark: BrowserBookmark) => (
+            {visibleBookmarks.map((bookmark: BrowserBookmark) => (
               editingBookmark?.id === bookmark.id ? <input
                 key={bookmark.id} autoFocus value={editingBookmark.title}
                 aria-label={t('browserAssets.renameBookmark')}
@@ -449,7 +461,16 @@ export function NomiBrowserDialogView({
                 <span className="min-w-0 truncate">{bookmark.title}</span>
               </button>
             ))}
-            {bookmarks.length > 10 ? <span className="px-2 text-caption text-nomi-ink-30">···</span> : null}
+            <BrowserBookmarkOverflowMenu
+              bookmarks={overflowBookmarks}
+              onOpenChange={onBookmarkOverflowOpenChange}
+              onOpenBookmark={(url) => {
+                setBookmarkContextMenu(null)
+                void createTab(url)
+              }}
+              onRenameBookmark={renameBookmark}
+              onRemoveBookmark={removeBookmark}
+            />
           </div>
 
           {lastError || browserFeedback ? <div role="status" data-browser-action-feedback className={cn('shrink-0 border-b border-nomi-line-soft px-3 py-2 text-caption', lastError ? 'text-workbench-danger' : 'text-nomi-ink-60')}>{lastError || browserFeedback}</div> : null}

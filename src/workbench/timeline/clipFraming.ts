@@ -52,14 +52,35 @@ export function usesAutomaticFit(clip: FramingSource | undefined, aspect: Previe
 // 居中铺满至多裁去一个方向的 3%（每边 1.5%）。480×832 放入 9:16、832×480 放入 16:9 都保留 97.5%。只看差多少，横竖、图片视频一样。
 const MAX_AUTO_CROP = 0.03
 
-function automaticFit(clip: FramingSource | undefined, aspect: PreviewAspectRatio): ClipFit {
+function retainedRatio(clip: FramingSource | undefined, aspect: PreviewAspectRatio): number | undefined {
   const source = finiteOr(clip?.sourceAspectRatio, 0)
-  if (!usesAutomaticFit(clip, aspect) || source <= 0) return 'contain'
+  if (source <= 0) return undefined
   const { width, height } = previewRatioOf(aspect)
   const target = width / height
-  if (target === source) return 'contain'
-  const retained = Math.min(source, target) / Math.max(source, target)
-  return retained + Number.EPSILON >= 1 - MAX_AUTO_CROP ? 'cover' : 'contain'
+  return Math.min(source, target) / Math.max(source, target)
+}
+
+function withinAutoCrop(retained: number): boolean {
+  return retained + Number.EPSILON >= 1 - MAX_AUTO_CROP
+}
+
+function automaticFit(clip: FramingSource | undefined, aspect: PreviewAspectRatio): ClipFit {
+  if (!usesAutomaticFit(clip, aspect)) return 'contain'
+  const retained = retainedRatio(clip, aspect)
+  return retained !== undefined && retained < 1 && withinAutoCrop(retained)
+    ? 'cover'
+    : 'contain'
+}
+
+// 留边模式下，保留原有的近似同画幅容差。
+const SAME_ASPECT_RETAINED = Math.exp(-0.005)
+
+export function hasFramingBarsChoice(clip: FramingSource, aspect: PreviewAspectRatio): boolean {
+  const retained = retainedRatio(clip, aspect)
+  if (retained === undefined) return true
+  return resolveClipFraming(clip, aspect).fit === 'cover'
+    ? !withinAutoCrop(retained)
+    : retained <= SAME_ASPECT_RETAINED
 }
 
 /** 这一镜在这种画幅里该怎么摆：手调过的照它，没调过的在读时按素材和画幅算，不写回。 */
@@ -100,7 +121,7 @@ export type FramedRect = { x: number; y: number; width: number; height: number }
 /**
  * 把源 sourceW×sourceH 按 framing 摆进帧 frameW×frameH，返回目标矩形（可超出帧边，由调用方裁切）。
  * factor = (contain? min : max)(frameW/sw, frameH/sh) × scale；居中后加 offset（帧尺寸的分数）。
- * @internal 只给测试用
+ * 预览缩小铺满画面时也用这份矩形，让舞台边界负责最终裁切。
  */
 export function computeFramedRect(
   framing: ClipFraming,

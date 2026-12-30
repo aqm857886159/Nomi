@@ -13,7 +13,6 @@ import {
   ASSET_CONTEXT_MENU_ESTIMATED_HEIGHT,
   ASSET_CONTEXT_MENU_MARGIN,
   ASSET_CONTEXT_MENU_WIDTH,
-  LEGACY_BROWSER_ASSET_DRAG_MIME,
   NOMI_ASSET_DRAG_MIME,
 } from './browserAssetPopoverConstants'
 import {
@@ -270,7 +269,6 @@ export function useBrowserAssetActions({
     const dragSelection = selectedIds.has(asset.id) ? selectedAssets : [asset]
     const serializedSelection = JSON.stringify(dragSelection)
     event.dataTransfer.setData(NOMI_ASSET_DRAG_MIME, serializedSelection)
-    event.dataTransfer.setData(LEGACY_BROWSER_ASSET_DRAG_MIME, serializedSelection)
     event.dataTransfer.setData('text/plain', dragSelection.map((item) => item.title).join('\n'))
     event.dataTransfer.effectAllowed = 'copyMove'
   }, [selectedAssets, selectedIds])

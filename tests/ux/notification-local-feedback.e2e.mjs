@@ -15,6 +15,7 @@ import { chromium } from 'playwright'
 import { expect } from '@playwright/test'
 import { createServer } from 'vite'
 import { screenshotSettled, proveProbe, expectAbsent } from './_assert.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
 
 const root = path.resolve(import.meta.dirname, '../..')
@@ -106,6 +107,43 @@ try {
   await expect(page.getByRole('button', { name: 'New policy bookmark', exact: true })).toBeVisible()
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('nomi.browser.bookmarks.v1'))[0].title), 'New policy bookmark')
   await screenshotSettled(page, { path: path.join(output, 'after-bookmark-inline-saved.png') })
+
+  const overflow = page.getByRole('button', { name: uiText('zh-CN', 'browserAssets.moreBookmarks') })
+  await expect(overflow).toBeVisible()
+  const barHeight = await overflow.evaluate((button) =>
+    button.parentElement.getBoundingClientRect().height)
+
+  await overflow.click()
+  await expect(page.getByText('Bookmark 11', { exact: true })).toBeVisible()
+  await page.locator('[data-menu-item="open-bookmark-11"]').click()
+  await expect(page.getByRole('textbox', { name: '地址栏' }))
+    .toHaveValue('https://example.com/11')
+
+  await overflow.click()
+  await page.locator('[data-menu-item="rename-bookmark-11"]').click()
+  await expect(rename).toHaveValue('Bookmark 11')
+  await rename.fill('Renamed overflow')
+  await rename.press('Enter')
+  assert.equal(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('nomi.browser.bookmarks.v1'))[10].title),
+    'Renamed overflow',
+  )
+
+  await overflow.click()
+  await expect(page.getByText('Renamed overflow', { exact: true })).toBeVisible()
+  assert.equal(
+    await overflow.evaluate((button) =>
+      button.parentElement.getBoundingClientRect().height),
+    barHeight,
+  )
+  await page.locator('[data-menu-item="remove-bookmark-11"]').click()
+  await expect(overflow).toHaveCount(0)
+  assert.equal(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('nomi.browser.bookmarks.v1')).length),
+    10,
+  )
 
   // 重复通知：五次只占一条（×5），点重试执行第 5 次的回调；关掉后新事件从一次算；最新错误不被提前收走。
   await open('repeat')
