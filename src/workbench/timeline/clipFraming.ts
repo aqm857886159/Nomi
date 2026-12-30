@@ -34,6 +34,10 @@ function finiteOr(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
+export function hasMeasuredRatio(ratio: number | undefined): ratio is number {
+  return finiteOr(ratio, 0) > 0
+}
+
 type FramingSource = Partial<Pick<TimelineClip, 'type' | 'sourceAspectRatio' | 'framings'>>
 
 /** 这一镜在这种画幅里手调过的那份；没调过就是 undefined。 */
@@ -53,8 +57,8 @@ export function usesAutomaticFit(clip: FramingSource | undefined, aspect: Previe
 const MAX_AUTO_CROP = 0.03
 
 function retainedRatio(clip: FramingSource | undefined, aspect: PreviewAspectRatio): number | undefined {
-  const source = finiteOr(clip?.sourceAspectRatio, 0)
-  if (source <= 0) return undefined
+  const source = clip?.sourceAspectRatio
+  if (!hasMeasuredRatio(source)) return undefined
   const { width, height } = previewRatioOf(aspect)
   const target = width / height
   return Math.min(source, target) / Math.max(source, target)
@@ -101,8 +105,8 @@ export function cleanFraming(framing: Partial<ClipFraming>): ClipFraming {
 
 /** 铺满的画面挪到自己的边上就停，不露黑。缩小到盖不满的那个方向，和「适应」一样随便挪。 */
 export function keepFilled(clip: FramingSource | undefined, aspect: PreviewAspectRatio, framing: ClipFraming): ClipFraming {
-  const source = finiteOr(clip?.sourceAspectRatio, 0)
-  if (framing.fit !== 'cover' || source <= 0) return framing
+  const source = clip?.sourceAspectRatio
+  if (framing.fit !== 'cover' || !hasMeasuredRatio(source)) return framing
   const { width, height } = previewRatioOf(aspect)
   const wider = source / (width / height)
   const stop = (offset: number, covers: number) => covers < 1 ? offset : Math.max((1 - covers) / 2, Math.min((covers - 1) / 2, offset))
@@ -160,7 +164,7 @@ export function clipFramingImpact(
   aspect: PreviewAspectRatio,
   sourceRatio = clip.sourceAspectRatio,
 ): ClipFramingImpact | undefined {
-  if (clip.type === 'audio' || !sourceRatio || !Number.isFinite(sourceRatio) || sourceRatio <= 0) return undefined
+  if (clip.type === 'audio' || !hasMeasuredRatio(sourceRatio)) return undefined
   const { width, height } = previewRatioOf(aspect)
   const frameW = width * 120
   const frameH = height * 120
