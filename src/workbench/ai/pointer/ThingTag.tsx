@@ -4,7 +4,7 @@
 //   · 先靠小图认，字只写最短的那个名字；用户指的带号（①②③），和画布、时间轴上的号同一个样子。
 //   · 停上去：那边那样东西一起亮，画布和时间轴都不动；再停一会儿出大图。
 //   · 点它：带你过去，那边闪一下。
-//   · 指的东西没了：写「已删除」，点不动。
+//   · 用户指过的东西没了：写「已删除」。助手说到、眼下不在的：只写「不在画布上」，不断言被删了（板 D4）。两种都点不动。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
@@ -75,10 +75,10 @@ function TagFace({ url, thing, n, words, name, note, full, gone = false, picture
   const leaveRef = React.useRef(leave)
   React.useEffect(() => { leaveRef.current = leave })
   React.useEffect(() => () => leaveRef.current(), [])
-  // 没了的东西：话里叫过它名字的，名字划掉留着，后面写「已删除」；没叫过的只写「已删除」。
-  const deleted = t('nodePointer.deleted')
-  const spoken = gone ? words || deleted : name || t('nodePointer.untitled')
-  const aside = gone ? (words ? deleted : undefined) : note
+  // 带号的是用户自己指的，指的时候它在；没号的是助手说到的，编号可能从来就没上过画布。
+  const where = n ? t('nodePointer.deleted') : t(thing.kind === 'clip' ? 'agentPanelV4.pointing.notOnTimeline' : 'agentPanelV4.pointing.notOnCanvas')
+  const spoken = gone ? words || where : name || t('nodePointer.untitled')
+  const aside = gone ? (words ? where : undefined) : note
   return (
     <span ref={ref} contentEditable={false} data-thing-tag={thing.kind} data-thing-url={url} data-hot={hot || undefined} data-flash={flash || undefined}
       className="group/thing relative -top-px mx-0.5 inline-flex align-middle" onPointerEnter={enter} onPointerLeave={leave}>
@@ -93,7 +93,7 @@ function TagFace({ url, thing, n, words, name, note, full, gone = false, picture
               : hot ? '[box-shadow:0_0_0_1.5px_var(--nomi-ink)]' : '[box-shadow:0_0_0_1px_var(--nomi-line)]')}>
         {n ? <PointedNumber n={n} className={cn('ml-0.5', gone && 'bg-nomi-ink-30')} /> : null}
         {gone ? null : picture(SMALL)}
-        <span className={cn('truncate', n || !gone ? 'pl-0.5' : 'pl-1.5', !aside && 'pr-1', gone && words && 'line-through')}>{spoken}</span>
+        <span className={cn('truncate', n || !gone ? 'pl-0.5' : 'pl-1.5', !aside && 'pr-1', gone && n && words && 'line-through')}>{spoken}</span>
         {aside ? <span className={cn('shrink-0 pr-1 font-normal tabular-nums', !gone && 'text-nomi-ink-60')}>{aside}</span> : null}
       </WorkbenchButton>
       {remove ? (

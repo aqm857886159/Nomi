@@ -28,6 +28,7 @@ import { draftInputFromMessage, isLaneInputMessage } from './laneInputMessage.js
 import type { LaneComposerContext } from './laneDesktopContracts.js';
 import { isCanvasResult } from '../agentContextSnapshot.js';
 import { pointedNames } from '../pointedContext.js';
+import { withoutThingUrlsIn } from '../thingLink.js';
 import type { NomiPricingBasis } from './laneModelConfig.js';
 import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE, LANE_LEGACY_TOOLS_NOTE, LANE_RETIRED_TASK_NOTE, laneLegacyFacts } from './laneLegacyNote.js';
 import {
@@ -96,7 +97,7 @@ function pushAssistantParts(
         name: part.name,
         kind: toolKindOf(part.name),
         status: runningToolCallIds.has(part.id) ? 'in_progress' : 'pending',
-        rawInput: part.arguments,
+        rawInput: withoutThingUrlsIn(part.arguments),
       };
       toolIndexById.set(part.id, out.length);
       out.push({ ...identity, kind: 'tool', toolCall });

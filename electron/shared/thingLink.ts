@@ -92,3 +92,25 @@ export function nextNumber(links: readonly ThingLink[]): number {
 
 /** 号写成字：①②③，过了二十写 (21)。 */
 export const thingMark = (n: number): string => (n <= 20 ? String.fromCodePoint(0x245f + n) : `(${n})`)
+
+const LINK_IN_TEXT = /\[((?:\\.|[^\]\\\n])*)\]\(nomi:(?:canvas|clip|time)\/[^)\s]*\)/g
+
+/**
+ * 画不出标签的地方（复制出去的字、问话卡的选项、写进提示词和文稿的字）只留名字：「[镜 03](nomi:…)」→「镜 03」。
+ * 地址里有编号，那是给软件认的，不给人看。
+ */
+export function withoutThingUrls(text: string): string {
+  return text.includes('](nomi:') ? text.replace(LINK_IN_TEXT, (_, words: string) => words.replace(/\\([[\]\\])/g, '$1')) : text
+}
+
+/** 同上，整份参数里的每一句话都过一遍；没有链接就原样还回去。 */
+export function withoutThingUrlsIn(value: unknown): unknown {
+  if (typeof value === 'string') return withoutThingUrls(value)
+  if (Array.isArray(value)) {
+    const next = value.map(withoutThingUrlsIn)
+    return next.some((entry, index) => entry !== value[index]) ? next : value
+  }
+  if (!value || typeof value !== 'object') return value
+  const next = Object.entries(value).map(([key, entry]) => [key, withoutThingUrlsIn(entry)] as const)
+  return next.some(([key, entry]) => entry !== (value as Record<string, unknown>)[key]) ? Object.fromEntries(next) : value
+}

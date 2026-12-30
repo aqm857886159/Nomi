@@ -19,6 +19,7 @@ import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { ActionIcon, IconBooks, IconBulb, IconCheck, IconChevronRight, IconCopy, IconRefresh } from './AgentPanelV4Icons'
 import { Message, MessageActions, MessageResponse } from './vendor/aiElementsPrimitives'
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
+import { withoutThingUrls } from '../../../../electron/shared/thingLink'
 import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
 import { CanvasSelectionChips } from './CanvasSelectionChips'
 import type { V4AssistantStatus, V4Chip } from './agentPanelV4Types'
@@ -172,7 +173,7 @@ export function V4AssistantMessage({
                 type="button"
                 aria-label={labels.copy}
                 data-v4-copied={copied ? 'true' : undefined}
-                onClick={() => { void Promise.resolve(onCopy(text)).then(() => setCopied(true), () => setCopied(false)) }}
+                onClick={() => { void Promise.resolve(onCopy(withoutThingUrls(text))).then(() => setCopied(true), () => setCopied(false)) }}
                 className="grid size-[22px] place-items-center rounded-nomi-sm hover:bg-nomi-ink-05"
               >
                 {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
