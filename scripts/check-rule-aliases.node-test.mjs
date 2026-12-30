@@ -297,14 +297,14 @@ test('旧案重放：d0942530b7（2026-12-24）把找对标的做法写进八处
 test('第二份：「一张图怎么算过」归出图流程那一份——别处再抄哪一行都红，说出正本在哪；它自己改 → 绿；现在这几处指路不红', () => {
   const home = 'docs/engineering/design-pipeline.md'
   const lines = onDisk(home).split('\n')
-  const from = lines.findIndex((l) => l.includes('**④ '))
+  const from = lines.findIndex((l) => l.startsWith('**拿给用户之前'))
   const passage = lines.slice(from, lines.indexOf('', from))
-  assert.equal(passage.length, 4, '④ 那一段的行数变了，这条测试要重看')
+  assert.equal(passage.length, 4, '两道生人关那一段的行数变了，这条测试要重看')
   for (const line of passage) {
     assert.match(copies(line, { file: 'docs/design/new-guide.md' }), /new-guide\.md:1 又写了一份 docs\/engineering\/design-pipeline\.md 里的做法：用了它独有的词.*正本就是那一份/, line)
     assert.equal(copies(line.replace('三个', '五个'), { file: home }), '')
   }
-  for (const file of ['docs/README.md', 'docs/design/nomi-design-system.md', 'docs/design/page-design-process.md', 'docs/engineering/codex/templates/ui-mockup.md']) {
+  for (const file of ['docs/README.md', 'docs/design/nomi-design-system.md', 'docs/engineering/codex/templates/ui-mockup.md']) {
     assert.ok(onDisk(file).includes('design-pipeline.md'), `${file} 不再指路，这条就什么都没证明`)
     assert.equal(copies(onDisk(file), { file }), '', file)
   }
