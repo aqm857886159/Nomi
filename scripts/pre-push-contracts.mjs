@@ -293,11 +293,18 @@ export function runNode(argv, env = {}, { timeoutMs = GATE_TIMEOUT_MS, name = ar
 }
 
 /** 统一把重门岗标重并按 HEAVY_GATES 顺序排在队首（test:related 首位），其余轻量门岗跟在后面填满并发余量。 */
-export function buildTaskQueue(namedTasks) {
+export function buildTaskQueue(namedTasks, { platform = process.platform, limit = CONCURRENCY } = {}) {
   const rank = new Map(HEAVY_GATES.map((name, index) => [name, index]))
   const heavy = namedTasks.filter((entry) => rank.has(entry.name)).sort((a, b) => rank.get(a.name) - rank.get(b.name))
-  const light = namedTasks.filter((entry) => !rank.has(entry.name)).map((entry) => entry.run)
-  return [...heavy.map((entry) => Object.assign(entry.run, { heavy: true })), ...light]
+  const light = namedTasks.filter((entry) => !rank.has(entry.name))
+  // Windows 正式推送末尾这三项会一起拖尾。保留首批，之后先跑三项；只余一个普通槽时实测回放反而更慢。
+  const first = limit - MAX_HEAVY_CONCURRENCY
+  const early = ['test:pre-push-structure', LINT_GATE.name, ...BODY_GATES]
+  if (platform === 'win32' && first > 1 && early.every(name => light.some(task => task.name === name))) {
+    const pending = light.splice(first)
+    light.push(...pending.filter(task => early.includes(task.name)), ...pending.filter(task => !early.includes(task.name)))
+  }
+  return [...heavy.map((entry) => Object.assign(entry.run, { heavy: true })), ...light.map((entry) => entry.run)]
 }
 
 /** 并发池：按序起动最多 limit 个任务，其中重门岗最多占 maxHeavy 个槽位，剩余槽位由轻量门岗补满。 */
@@ -427,7 +434,7 @@ export function formatSummary(results) {
  * 跑一道扫描型门岗（SCAN_TESTS 的一项），结果原样交回：超时就是 TIMED_OUT（124），这里不改判成 0，
  * 拦不拦只由 formatSummary 一处定。timeoutMs 只给测试注入。
  */
-export async function runScanTest(scan, files, { argv = scan.argvFor ? scan.argvFor(files) : scan.argv, timeoutMs = GATE_TIMEOUT_MS } = {}) {
+export async function runScanTest(scan, files, { argv = scan.batchFor?.(files).argv ?? scan.argv, timeoutMs = GATE_TIMEOUT_MS } = {}) {
   return { name: scan.name, ...(await runNode(argv, {}, { name: scan.name, timeoutMs })) }
 }
 
@@ -445,7 +452,7 @@ export async function runRelatedGate(files, selected, { select = relatedTests, r
   }
   try {
     // 只排除「这次真会由别的门岗跑」的测试：没被选中的扫描门岗不能连带吞掉相关单测对它的挑选
-    const exclude = new Set(SCAN_TESTS.filter((scan) => selected.has(scan.name)).flatMap((scan) => (scan.argvFor ? scan.argvFor(files).slice(2) : gateEntryFiles(scan.name))))
+    const exclude = new Set(SCAN_TESTS.filter((scan) => selected.has(scan.name)).flatMap((scan) => scan.batchFor?.(files).tests ?? gateEntryFiles(scan.name)))
     const selection = select(files, { root: repoRoot, exclude })
     return await run(selection, runNode)
   } catch (error) {
@@ -519,14 +526,12 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   }
   for (const scan of SCAN_TESTS) {
     if (!selected.has(scan.name)) continue
-    // 批量门岗（scan.argvFor）：按这次改动挑出要跑的守卫测试；files === null（算不出改动）= 全跑
-    const argv = scan.argvFor ? scan.argvFor(files) : scan.argv
-    const batch = scan.argvFor ? argv.length - 2 : 0
+    const { argv, tests = [] } = scan.batchFor?.(files) ?? scan
     const run = async () => {
       const result = await runScanTest(scan, files, { argv })
-      if (batch === 0) return result
-      if (result.status === 0) return { ...result, note: `${batch} 个扫描型守卫测试一个进程批量跑` }
-      return { ...result, output: [result.output, failedGuardSummary(result.output, argv.slice(2))].join('\n') }
+      if (tests.length === 0) return result
+      if (result.status === 0) return { ...result, note: `${tests.length} 个扫描型守卫测试一个进程批量跑` }
+      return { ...result, output: [result.output, failedGuardSummary(result.output, tests)].join('\n') }
     }
     entries.push({ name: scan.name, run })
   }

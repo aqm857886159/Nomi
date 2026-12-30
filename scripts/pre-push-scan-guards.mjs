@@ -314,22 +314,29 @@ function scanGuardBatch(files, nodeTests = false) {
   return files === null ? [...scanGuardsToRun(null, nodeTests), ...derivedScanGuards(null, nodeTests)] : scanGuardsToRun(files, nodeTests)
 }
 
+// 静态入口只列已登记守卫。执行时连同派生守卫一起选，统计、失败提示与相关单测共享实际文件清单。
+function guardRunner(prefix, nodeTests = false) {
+  return {
+    argv: [...prefix, ...scanGuardsToRun(null, nodeTests).map(guard => guard.file)],
+    batchFor(files) {
+      const tests = scanGuardBatch(files, nodeTests).map(guard => guard.file)
+      return { argv: [...prefix, ...tests], tests }
+    },
+    when: files => scanGuardsToRun(files, nodeTests).length > 0,
+  }
+}
+
 export const SCAN_GUARD_BATCHES = Object.freeze([
-  // 扫全仓 / 扫目录的守卫测试（单跑 2–13 秒，批量一个进程）：入口文件 = 全部登记的守卫（给「实现闭包被改 → 选中」和相关单测排除用），实际要跑的由 argvFor 按改动挑
   {
     name: SCAN_GUARDS_GATE,
     // 扫描型测试的耗时跟着机器负载走（单跑最长约 13 秒，本机同时跑走查 / 构建时同一条超过 30 秒——2026-10-10 #1128 推送被它假红）。超时不是它们要报的信号，放宽到 3 分钟；真卡死由推送前钩子的总时限兜。
-    argv: [VITEST_ENTRY, 'run', SCAN_GUARDS_TEST_TIMEOUT, ...scanGuardsToRun(null).map((guard) => guard.file)],
-    argvFor: (files) => [VITEST_ENTRY, 'run', SCAN_GUARDS_TEST_TIMEOUT, ...scanGuardBatch(files).map((guard) => guard.file)],
+    ...guardRunner([VITEST_ENTRY, 'run', SCAN_GUARDS_TEST_TIMEOUT]),
     rerun: 'node node_modules/vitest/vitest.mjs run <上面输出里 FAIL 点名的守卫测试文件>',
-    when: (files) => scanGuardsToRun(files).length > 0,
   },
   {
     name: 'test:node-scan-guards',
-    argv: ['--import=tsx', '--test', ...scanGuardsToRun(null, true).map((guard) => guard.file)],
-    argvFor: (files) => ['--import=tsx', '--test', ...scanGuardBatch(files, true).map((guard) => guard.file)],
+    ...guardRunner(['--import=tsx', '--test'], true),
     rerun: 'node --import tsx --test <上面输出里点名的 node 守卫测试文件>',
-    when: (files) => scanGuardsToRun(files, true).length > 0,
   },
 ])
 

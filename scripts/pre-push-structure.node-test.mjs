@@ -811,12 +811,16 @@ test('扫描型守卫：仓库里每个「遍历源码并对全集断言」的�
 test('扫描型守卫登记：每条的测试文件、扫描目录、固定文件真实存在（改名或挪目录后这里红，不会悄悄不跑）；批量门岗按改动只带该带的', () => {
   const batch = SCAN_TESTS.find((scan) => scan.name === SCAN_GUARDS_GATE)
   const nodeBatch = SCAN_TESTS.find((scan) => scan.name === 'test:node-scan-guards')
-  assert.ok(batch && typeof batch.argvFor === 'function', 'SCAN_TESTS 里缺批量门岗 test:scan-guards')
-  assert.ok(nodeBatch && typeof nodeBatch.argvFor === 'function', 'node:test 守卫需要独立批次')
+  assert.ok(batch && typeof batch.batchFor === 'function', 'SCAN_TESTS 里缺批量门岗 test:scan-guards')
+  assert.ok(nodeBatch && typeof nodeBatch.batchFor === 'function', 'node:test 守卫需要独立批次')
+  for (const runner of [batch, nodeBatch]) {
+    const { argv, tests } = runner.batchFor(null)
+    assert.deepEqual(tests, argv.filter(arg => TEST_FILE.test(arg)), '批次文件只含实际要跑的测试，超时和加载参数不算')
+  }
   assert.deepEqual(nodeBatch.argv.slice(0, 2), ['--import=tsx', '--test'])
-  assert.deepEqual([...batch.argvFor(null), ...nodeBatch.argvFor(null)].filter((arg) => SCAN_GUARDS.some((guard) => guard.file === arg)).sort(), SCAN_GUARDS.map((guard) => guard.file).sort(), '算不出改动 = 每个守卫恰好跑一次')
+  assert.deepEqual([...batch.batchFor(null).argv, ...nodeBatch.batchFor(null).argv].filter((arg) => SCAN_GUARDS.some((guard) => guard.file === arg)).sort(), SCAN_GUARDS.map((guard) => guard.file).sort(), '算不出改动 = 每个守卫恰好跑一次')
   // 扫描耗时跟着机器负载走：批量必须带放宽的用例超时，否则满载时假红（2026-10-10 #1128 推送被 30 秒默认超时拦过一次）
-  for (const argv of [batch.argv, batch.argvFor(null)]) {
+  for (const argv of [batch.argv, batch.batchFor(null).argv]) {
     const timeout = argv.find((arg) => arg.startsWith('--testTimeout='))
     assert.ok(timeout && Number(timeout.split('=')[1]) >= 120000, '批量门岗没带放宽的 --testTimeout（≥ 120 秒）')
   }
@@ -829,7 +833,7 @@ test('扫描型守卫登记：每条的测试文件、扫描目录、固定文�
     assert.ok(owner.argv.includes(guard.file), `批量门岗的入口里没有 ${guard.file}`)
     assert.ok(!other.argv.includes(guard.file), `守卫不能交给另一种 runner：${guard.file}`)
     assert.ok(selectGates([guard.file]).includes(owner.name), `改了守卫测试自己应选中批量门岗：${guard.file}`)
-    assert.ok(owner.argvFor([guard.file]).includes(guard.file), `改了守卫测试自己，批量里要带上它：${guard.file}`)
+    assert.ok(owner.batchFor([guard.file]).argv.includes(guard.file), `改了守卫测试自己，批量里要带上它：${guard.file}`)
   }
   assert.equal(new Set(SCAN_GUARDS.map((guard) => guard.file)).size, SCAN_GUARDS.length, '同一个守卫登记了两次')
   for (const group of SCAN_GUARD_CI_ONLY) for (const file of group.files) assert.ok(fs.existsSync(path.join(repoRoot, file)), `${file} 不存在`)
@@ -842,7 +846,7 @@ test('node 守卫批次覆盖新增工作流与动作，真实失败不能吞掉
   const guard = 'scripts/ci-external-download-cache.node-test.mjs'
   for (const file of ['.github/workflows/new.yml', '.github/workflows/new.yaml', '.github/actions/cache-external-downloads/action.yml', 'package.json', 'pnpm-lock.yaml']) {
     assert.ok(selectGates([file]).includes(batch.name), file)
-    assert.ok(batch.argvFor([file]).includes(guard), file)
+    assert.ok(batch.batchFor([file]).argv.includes(guard), file)
   }
   const work = fixtureRepo({ 'red.node-test.mjs': "import test from 'node:test'; import assert from 'node:assert/strict'; test('red', () => assert.fail('node-guard-failed'))" })
   const result = await isolatedRun([...batch.argv.slice(0, 2), path.join(work, 'red.node-test.mjs')], { NODE_TEST_CONTEXT: undefined }, { timeoutMs: 15000 })
@@ -1102,6 +1106,26 @@ test('批量守卫红了：失败输出只回放最后 25 行，所以红的守�
   assert.doesNotMatch(summary, /offLedgerEgress/, '绿的不点名')
   assert.match(summary, /vitest\.mjs run electron\/fileIdentity\.test\.ts electron\/shared\/mcpClientRegistry\.test\.ts/)
   assert.match(failedGuardSummary('boom', ran), /没认出是哪几个/)
+})
+
+test('正式推送的三项长检查齐备才前移；保留首批、低并发与其它平台的原顺序', () => {
+  const first = ['check:filesize', 'check:board-parity', 'check:no-evidence-binaries', 'check:self-written']
+  const slow = ['test:pre-push-structure', LINT_GATE.name, 'check:pr-judgement']
+  const rest = ['check:test-waits', 'check:scan-guard-census']
+  const original = [...first, rest[0], slow[0], rest[1], ...slow.slice(1)]
+  const order = (names, limit = 6, platform = 'win32') => {
+    const entries = names.map(name => ({ name, run: () => name }))
+    const queue = buildTaskQueue(entries, { platform, limit })
+    assert.deepEqual(new Set(queue), new Set(entries.map(entry => entry.run)))
+    return queue.map(run => run())
+  }
+  assert.deepEqual(order(original), [...first, ...slow, ...rest])
+  assert.deepEqual(order(original, 3), original)
+  assert.deepEqual(order(original, 6, 'linux'), original)
+  for (const missing of slow) {
+    const smaller = original.filter(name => name !== missing)
+    assert.deepEqual(order(smaller), smaller)
+  }
 })
 
 test('必红：重门岗并发上限为 2，test:related 排在最前，轻门岗继续填满 CONCURRENCY 剩余槽位', async () => {
