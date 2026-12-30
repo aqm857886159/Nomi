@@ -9,6 +9,7 @@ import type { SampleFacts } from '../model/sampleFacts'
 import type { RegionEditRequest } from '../regionEdit/regionEdit'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import {
+  composerEstimateText,
   printableQuote,
   printableRough,
   sendCostRoughDescription,
@@ -31,6 +32,8 @@ import { priceCandidateOf, readPricePreviewOnce, sampleFinalPriceRequest, useNod
 export type SendCost = {
   /** 键上印的约数（「约 / 最多 / 至少」+ 数 + 单位）；估不出时印「价未知」（`unit` 为 `none`）；不走公开价 / 忙着 / 新价没回来 = undefined（钮上只剩 ↑）。 */
   credits?: string
+  /** 只有生成浮框使用。粗估永远不作为正式报价传出。 */
+  hudEstimate?: string
   /** 当前展示单位（积分 / 人民币 / 美元；估不出的「价未知」没有单位 = `none`）。 */
   unit?: SendCostAmountUnit
   /** 单位切换菜单三项与分组标题（「预计 / Estimated」）。 */
@@ -112,6 +115,7 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
   const unitOptions = sendCostUnitOptions(price, t, language)
   return {
     credits,
+    hudEstimate: composerEstimateText(price, language, effectiveUnit, t),
     unit: effectiveUnit,
     ...(unitOptions.length > 0 ? {
       unitOptions,
