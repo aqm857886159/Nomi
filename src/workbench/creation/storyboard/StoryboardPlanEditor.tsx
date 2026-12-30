@@ -320,10 +320,13 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const onPlaceOnCanvas = (): void => {
     if (placed) {
       flushSync(() => setWorkspaceMode('generation'))
-      // 「查看画布」= 带我去看**这一批**落在哪儿，不是「打开第 1 镜开始改」。
-      // 所以只跳不选（`select: false`）：选中第 1 镜会浮出它那张 composer，
-      // 而 composer 比卡本身宽，正好盖住紧挨着的第 2 镜——用户点「查看」却看不见第二个。
-      if (rows[0]) onLocateInCanvasRow(rows[0])
+      // 「查看画布」= 带我去看**这一批**落在哪儿，不是「打开第 1 镜开始改」：整批装进一屏、一起亮一下，一张都不选
+      //（选中第 1 镜会浮出它那张 composer，比卡本身宽，正好盖住紧挨着的第 2 镜）。
+      const nodeIds = [...new Set([
+        ...rows.flatMap(({ exec }) => [exec.node?.id, exec.keyframeNode?.id, ...Object.values(exec.frameStates ?? {}).map((frame) => frame.nodeId)]),
+        ...anchorCards.map((card) => card.node?.id),
+      ])].filter((id): id is string => Boolean(id))
+      if (nodeIds.length) window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeIds, select: false } }))
       return
     }
     void runAction(context => runStoryboardBatch(context, rows, { groupTitle: plan.title, placementOnly: true }))

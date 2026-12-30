@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { composerFocusFootprint } from '../nodes/composerCanvasPlacement'
 import { NODE_COMPOSER_WIDTH } from '../nodes/nodeSizing'
-import { resolveCanvasFocusViewport, resolveFreeViewRect, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
+import { resolveCanvasBatchViewport, resolveCanvasFocusViewport, resolveFreeViewRect, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
 
 const node = (id: string, categoryId = 'shots') => ({
   id,
@@ -151,6 +151,37 @@ describe('only looking: no composer opens, so none is reserved', () => {
       expect(left - 40 * next.zoom).toBeGreaterThan(view.left + 20)
       expect(right + 40 * next.zoom).toBeLessThan(view.left + view.width - 20)
     }
+  })
+})
+
+describe('looking at a whole batch', () => {
+  // 普通笔记本窗口、助手停在右边时画布剩下的那一块；一行六张往下排。
+  const view = { left: 0, top: 0, width: 690, height: 560 }
+  const grid = (count: number) => Array.from({ length: count }, (_, i) => ({ x: (i % 6) * 460, y: Math.floor(i / 6) * 330, width: 412, height: 266 }))
+  const shown = (cards: ReturnType<typeof grid>, at: { x: number; y: number; zoom: number }) => cards.filter((card) =>
+    at.x + card.x * at.zoom >= view.left && at.x + (card.x + card.width) * at.zoom <= view.width
+    && at.y + card.y * at.zoom >= view.top && at.y + (card.y + card.height) * at.zoom <= view.height)
+
+  it('fits every card when they stay readable', () => {
+    for (const count of [1, 3, 4]) {
+      const cards = grid(count)
+      const next = resolveCanvasBatchViewport(cards, view)!
+      expect(next.zoom).toBeLessThanOrEqual(1)
+      expect(shown(cards, next)).toHaveLength(count)
+    }
+  })
+
+  it('stops at 25% and keeps the first screen of a long batch', () => {
+    const cards = grid(60)
+    const next = resolveCanvasBatchViewport(cards, view)!
+    expect(next.zoom).toBe(0.25)
+    expect(shown(cards, next)).toContain(cards[0])
+    expect(shown(cards, next).length).toBeGreaterThan(20)
+  })
+
+  it('a first card moved far from the rest is still on that screen', () => {
+    const cards = [{ x: 6000, y: 4000, width: 412, height: 266 }, ...grid(60)]
+    expect(shown(cards, resolveCanvasBatchViewport(cards, view)!)).toContain(cards[0])
   })
 })
 

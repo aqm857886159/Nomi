@@ -1,4 +1,4 @@
-import { CANVAS_MIN_ZOOM } from '../model/canvasFitBounds'
+import { CANVAS_MIN_ZOOM, unionCanvasFitBounds, type CanvasFitRect } from '../model/canvasFitBounds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 export type CanvasFocusViewport = {
@@ -9,6 +9,8 @@ export type CanvasFocusViewport = {
 
 export type PendingCanvasFocus = {
   nodeId: string
+  /** 去看的是一批（头一张就是 `nodeId`）；只看一张时没有。 */
+  batch?: readonly string[]
   categoryId: string
   viewport: CanvasFocusViewport
 }
@@ -104,5 +106,31 @@ export function resolveCanvasFocusViewport(input: {
     zoom,
     x: view.left + view.width / 2 - (node.x + node.width / 2) * zoom,
     y: blockTop - node.y * zoom,
+  }
+}
+
+/** 再远卡上的画面就认不出是哪一镜了。 */
+export const CANVAS_BATCH_MIN_ZOOM = 0.25
+
+/**
+ * 去看一批卡：整批装进可见区；多到装下就看不清时停在 25%，露出这一批开头那一屏（第一张一定在里面），后面的自己往下翻。
+ * `cards` 含各自的标题行，第一张排最前。
+ */
+export function resolveCanvasBatchViewport(cards: readonly CanvasFitRect[], view: FocusViewRect): CanvasFocusViewport | null {
+  const all = unionCanvasFitBounds(cards)
+  const first = cards[0]
+  if (!all || !first) return null
+  const room = { width: view.width - CANVAS_FOCUS_PADDING * 2, height: view.height - CANVAS_FOCUS_PADDING * 2 }
+  const zoom = Math.max(CANVAS_BATCH_MIN_ZOOM, Math.min(CANVAS_FOCUS_MAX_ZOOM, room.width / all.width, room.height / all.height))
+  const place = (start: number, size: number, firstStart: number, firstSize: number, from: number, space: number): number => {
+    if (size * zoom <= space) return from + CANVAS_FOCUS_PADDING + (space - size * zoom) / 2 - start * zoom
+    // 从这一批的边上开始；第一张不在这一屏里（被挪远了）就从它开始。
+    const inFirstScreen = (firstStart + firstSize - start) * zoom <= space
+    return from + CANVAS_FOCUS_PADDING - (inFirstScreen ? start : firstStart) * zoom
+  }
+  return {
+    zoom,
+    x: place(all.x, all.width, first.x, first.width, view.left, room.width),
+    y: place(all.y, all.height, first.y, first.height, view.top, room.height),
   }
 }

@@ -18,12 +18,18 @@ const WHOLE: RegionRect = { x: 0, y: 0, width: 1, height: 1 }
 /** 一张图里的那一块（不给 `box` 就是整张）。图没读出来之前先占住位置，不跳。 */
 export function StillPicture({ src, box = WHOLE, size, className }: { src: string; box?: RegionRect; size: PictureSize; className?: string }): JSX.Element {
   const [aspect, setAspect] = React.useState(1)
+  const image = React.useRef<HTMLImageElement>(null)
+  const measure = React.useCallback((): void => {
+    const { naturalWidth = 0, naturalHeight = 0 } = image.current ?? {}
+    if (naturalHeight) setAspect(naturalWidth / naturalHeight)
+  }, [])
+  // 指的东西就在屏上，它那张图早读好了：头一次画出来就按它的比例、带着画面，不先灰一块、也不先窄后宽。
+  React.useLayoutEffect(measure, [measure, src])
   const height = heightFor(size, (box.width / box.height) * aspect)
   const fit = croppedPicture(box, aspect, height, { min: height * LIMITS.min, max: height * LIMITS.max })
   return (
     <span aria-hidden="true" className={cn('relative block shrink-0 overflow-hidden rounded-sm bg-nomi-ink-05', className)} style={{ width: fit.width, height }}>
-      <img src={src} alt="" draggable={false} decoding="async" className="absolute max-w-none"
-        style={fit.image} onLoad={(event) => { const { naturalWidth, naturalHeight } = event.currentTarget; if (naturalHeight) setAspect(naturalWidth / naturalHeight) }} />
+      <img ref={image} src={src} alt="" draggable={false} decoding="sync" className="absolute max-w-none" style={fit.image} onLoad={measure} />
     </span>
   )
 }
