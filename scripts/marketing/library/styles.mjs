@@ -21,7 +21,7 @@ export const proseCss = `
 .prose pre code { padding: 0; border: 0; background: none; color: inherit; line-height: inherit; }
 .prose .table-wrap { margin-top: var(--space-4); }
 /* 四列以上的表：给字多的列封顶，不把第一列挤到折不折行全看字体。手机上不套。 */
-.prose td:first-child { color: var(--fg-primary); }
+.prose td:first-child { min-width: var(--space-7); color: var(--fg-primary); }
 @media (min-width: 761px) { .prose td:first-child:nth-last-child(n+4) ~ td { max-width: calc(var(--space-7) * 5); } }
 @media (max-width: 760px) {
   .prose .table-wrap :is(th, td) { min-width: calc(var(--space-7) * 2); }

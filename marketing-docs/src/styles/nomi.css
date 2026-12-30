@@ -140,6 +140,13 @@ h1#_top {
   }
 }
 
+/* 手机上的表：每一列至少放得下四五个字，放不下就左右滑，不一字一行。 */
+@media (max-width: 49.99rem) {
+  .sl-markdown-content :is(th, td) {
+    min-width: calc(var(--space-7) * 1.5);
+  }
+}
+
 /* 正文里的截图和短动图：和主站同一个框 */
 .sl-markdown-content img,
 .sl-markdown-content video {

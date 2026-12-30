@@ -129,7 +129,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(html.includes('<a class="button" data-watch-film') === filmOnDisk, `the hero watch-film CTA appears exactly when ${localFilm ?? 'this locale’s film'} is in the repo`)
   expect(html.includes('<video class="film-loop" data-film-loop') === loopOnDisk, `the muted loop appears exactly when ${localLoop ?? 'this locale’s loop'} is in the repo`)
   expect(html.includes('"@type":"VideoObject"') === filmOnDisk && (!filmOnDisk || html.includes('"duration":"PT1M30S"')), 'VideoObject JSON-LD matches the 90s film presence')
-  expect(!html.includes('data-segment') && !html.includes('data-open-dialog="launch-film"'), 'retired feature segments and launch-film dialog are gone')
+  expect(!html.includes('data-segment') && !html.includes('data-open-dialog'), 'retired feature segments and page-owned dialogs are gone')
 
   // 价格：只有 prices.mjs 写得出价，带核对日期和「预估」；块外一个报价都没有。
   expect((html.match(/data-price-examples/g) || []).length === 1, 'one price block on the homepage')
@@ -141,7 +141,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
     expect(fs.existsSync(path.join(root, 'marketing', src)) && Number(width) > 0 && Number(height) > 0, `${src} exists with an intrinsic size`)
   }
 
-  expect(!html.includes('author-dialog') && !html.includes('data-open-dialog="author'), 'the maintainer WeChat dialog and its button are gone (the QR card and the plain-text ID replace them)')
+  expect(!html.includes('author-dialog'), 'the maintainer WeChat dialog and its button are gone (the QR card and the plain-text ID replace them)')
   expect(html.includes('<dialog id="download-dialog"'), 'ambiguous platforms get an in-page download chooser')
   expect((html.match(/data-mac-install-guide/g) || []).length === 2, 'dialog and no-JS fallback explain macOS first launch')
   expect(html.includes('xattr -dr com.apple.quarantine "/Applications/Nomi.app"'), 'macOS damaged-app recovery uses the scoped quarantine command')
@@ -162,7 +162,6 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(html.includes(`src="${shared.authorQr}?v=`) && (committedExpired || html.includes(`src="${shared.groupQr.src}?v=`)), 'QR images carry a content-hash query so a replaced fixed-name file is not cached forever')
   expect(committedExpired || html.includes(formatExpiry(shared.groupQr.expires, locale)), 'the printed expiry date is computed from groupQr.expires, not hand-written')
   expect(!/天内.*有效|within 7 days/.test(html), 'no WeChat-style "valid for 7 days" copy')
-  expect(!html.includes('data-open-dialog="group'), 'community QR does not require a dialog trigger')
   expect(!/qr-content|微信截图|7 天内/.test(html), 'no WeChat screenshot leftovers on the page')
   expect(html.includes('<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />'), 'official Nomi mark stays the favicon')
   // 分镜那一步：真实 Nomi 列表视图的活演示（build:site 现打包；入口与演示 id 由 check-site-live-demos 守）；宣传片位不挂活演示。

@@ -170,13 +170,6 @@ export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } 
     if (document.readyState === 'complete') watchLiveDemos()
     else window.addEventListener('load', watchLiveDemos, { once: true })
   }
-  document.querySelectorAll('[data-open-dialog]').forEach((trigger) => trigger.addEventListener('click', (event) => {
-    const dialog = document.querySelector('#' + trigger.dataset.openDialog)
-    if (!dialog || typeof dialog.showModal !== 'function') return
-    event.preventDefault()
-    dialog.showModal()
-    document.body.classList.add('modal-open')
-  }))
 
   // 群码到期当天 00:00（北京时间）自动换成只剩维护者码卡；构建时已过期的页面本来就是这个状态（同一个 data-expired 标记）。
   const qrRow = document.querySelector('[data-community-qr]')

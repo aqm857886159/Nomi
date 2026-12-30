@@ -236,6 +236,8 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
   .site-header .nav, .nav-actions { gap: var(--space-2); }
   .nav-actions .button { padding-inline: var(--space-2); }
 }
+/* 最窄的手机（320）：顶栏只留一种别的语言，另一种在页脚。 */
+@media (max-width: 360px) { .nav-actions .locale + .locale { display: none; } }
 `
 
 /** 片子画面壳：封面永远在，循环播起来盖上去。画面上不压字、不压按钮。 */

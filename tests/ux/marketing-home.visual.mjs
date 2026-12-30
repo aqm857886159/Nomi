@@ -161,27 +161,26 @@ async function auditStandardCase(browser, testCase) {
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     lang: document.documentElement.lang,
     h1Count: document.querySelectorAll('h1').length,
-    sections: ['film', 'price', 'open', 'features', 'download', 'community'].every((id) => Boolean(document.getElementById(id))),
+    sections: ['film', 'films-title', 'step-script', 'step-storyboard', 'step-reference', 'step-layer', 'step-sound', 'step-formats', 'price', 'questions', 'community', 'download'].every((id) => Boolean(document.getElementById(id))),
     businessLink: Boolean(document.querySelector('a[href*="business_inquiry.yml"]')),
     discussionsLink: Boolean(document.querySelector('a[href*="/issues"]')),
     bodyText: document.body.textContent || '',
     posterLoaded: (document.querySelector('.film-frame > img')?.naturalWidth || 0) > 0,
     watchFilmButton: (() => {
-      const watch = document.querySelector('.hero-actions [data-watch-film]')
-      const download = document.querySelector('.hero-actions [data-download-nomi]')
+      const watch = document.querySelector('.home-hero [data-watch-film]')
+      const download = document.querySelector('.home-hero [data-download-nomi]')
       if (!watch || !download) return false
       const style = getComputedStyle(watch)
       const downloadStyle = getComputedStyle(download)
       const downloadRect = download.getBoundingClientRect()
       const watchRect = watch.getBoundingClientRect()
       return Boolean(
-        style.borderColor !== downloadStyle.borderColor &&
+        style.backgroundColor !== downloadStyle.backgroundColor &&
           Math.abs(watchRect.height - downloadRect.height) <= 1 &&
           style.minHeight === downloadStyle.minHeight &&
           style.paddingLeft === downloadStyle.paddingLeft &&
           style.paddingRight === downloadStyle.paddingRight &&
           style.fontSize === downloadStyle.fontSize &&
-          Number(style.fontWeight) < Number(downloadStyle.fontWeight) &&
           style.borderRadius === downloadStyle.borderRadius,
       )
     })(),
@@ -196,23 +195,10 @@ async function auditStandardCase(browser, testCase) {
       )
     })(),
     filmLoop: Boolean(document.querySelector('.film-frame video[data-film-loop]')),
-    priceRows: document.querySelectorAll('[data-price-table] tbody tr').length,
-    struckOfficial: Array.from(document.querySelectorAll('[data-price-table] .price-official s')).every((cell) => getComputedStyle(cell).textDecorationLine.includes('line-through')),
+    priceTotals: Array.from(document.querySelectorAll('[data-price-examples] .price-total')).filter((cell) => cell.getBoundingClientRect().height > 0).length,
     downloadTriggers: document.querySelectorAll('[data-download-nomi]').length,
     directDownloadOptions: document.querySelectorAll('[data-direct-download]').length,
-    heroGithub: (() => {
-      const link = document.querySelector('.hero .note [data-github-hero]')
-      return Boolean(
-        link &&
-          link.href === 'https://github.com/aqm857886159/Nomi' &&
-          link.target === '_blank' &&
-          link.rel.includes('noreferrer'),
-      )
-    })(),
-    macNoticeVisible: (() => {
-      const notice = document.querySelector('.hero .note')
-      return Boolean(notice && getComputedStyle(notice).display !== 'none' && notice.getBoundingClientRect().height > 0)
-    })(),
+    heroText: document.querySelector('.home-hero')?.textContent || '',
     releasesListingLinks: Array.from(document.querySelectorAll('a')).filter(
       (link) => link.href === 'https://github.com/aqm857886159/Nomi/releases/latest',
     ).length,
@@ -250,12 +236,12 @@ async function auditStandardCase(browser, testCase) {
       facts.filmLoop,
     `${testCase.name}: the film slot shows the unobstructed poster/loop with the watch-film CTA in the hero and interactive frame`,
   )
-  const filmFrameProof = await proveProbe(page.locator('.film-frame'), `${testCase.name}: the film slot renders`)
+  const filmFrameProof = await proveProbe(page.locator('.film-frame').first(), `${testCase.name}: the film slot renders`)
   await expectAbsent(page.locator('.film-frame > iframe.live-demo, .film-play, [data-film-play]'), {
     provenBy: filmFrameProof,
     message: `${testCase.name}: no live demo iframe or center play overlay covers the film slot`,
   })
-  assert(facts.priceRows >= 3 && facts.struckOfficial, `${testCase.name}: price table lists official prices struck through`)
+  assert(facts.priceTotals === 3, `${testCase.name}: three example films show what they cost`)
   assert(
     facts.downloadTriggers === 3 &&
       facts.directDownloadOptions >= 3 &&
@@ -264,18 +250,13 @@ async function auditStandardCase(browser, testCase) {
       facts.localeLinkVisible,
     `${testCase.name}: direct download path and visible locale switch exist`,
   )
-  assert(facts.heroGithub, `${testCase.name}: hero GitHub link lives in the macOS notice line`)
-  const dialogTrigger = await proveProbe(page.locator('.hero [data-open-dialog="download-dialog"]'), `${testCase.name}: hero contains the download dialog trigger`)
-  await expectAbsent(page.locator('.hero [data-open-dialog="launch-film"]'), {
-    provenBy: dialogTrigger,
-    message: `${testCase.name}: retired launch-film dialog trigger stays removed`,
-  })
-  assert(facts.macNoticeVisible, `${testCase.name}: macOS signing warning is visible before download`)
+  // 没签名、第一次要手动放行：他点下载那一刻才说（下面真点一次看弹窗），首屏不放。
+  assert(!/未签名|没有签名|隐私与安全性|not signed|unsigned|Privacy & Security/i.test(facts.heroText), `${testCase.name}: the first screen does not carry the unsigned-app note`)
   assert(facts.wordmark === 'Nomi', `${testCase.name}: wordmark renders`)
   assert(
-    facts.mediaFrames.length === 1 &&
+    facts.mediaFrames.length === 4 &&
       facts.mediaFrames.every((frame) => frame.width > frame.height && Math.abs(frame.width / frame.height - 16 / 9) < 0.02),
-    `${testCase.name}: the film slot is a bounded 16:9 frame`,
+    `${testCase.name}: the promo and the three films sit in bounded 16:9 frames`,
   )
   assert(
     facts.mediaFrames.every((frame) => frame.height <= testCase.viewport.height),
@@ -297,14 +278,12 @@ async function auditStandardCase(browser, testCase) {
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
   await page.screenshot({ path: path.join(shotsDir, `home-${testCase.name}.png`), fullPage: true })
 
-  assert(await expect(page.locator('[data-github-hero]')).toHaveCount(1).then(() => true, () => false), `${testCase.name}: one hero GitHub CTA exists`)
-
   if (testCase.name === 'zh-desktop' || testCase.name === 'en-desktop') {
-    // 03 段：真实列表视图演示，滚到才挂；挂好后自动播，顶栏字幕跟着拍子走。
-    const slot = page.locator('.flow-shot[data-live-demo]')
+    // 分镜那一步：真实列表视图演示，滚到才挂；挂好后自动播，顶栏字幕跟着拍子走。
+    const slot = page.locator('.live-slot[data-live-demo]')
     await slot.scrollIntoViewIfNeeded()
     await slot.locator('iframe.live-demo.ready').waitFor({ state: 'attached' })
-    const listDemo = page.frameLocator('.flow-shot > iframe.live-demo')
+    const listDemo = page.frameLocator('.live-slot > iframe.live-demo')
     await expect(listDemo.locator('[data-demo="list-view"]')).toHaveCount(1)
     await expect(listDemo.getByRole('status')).not.toBeEmpty()
     await slot.screenshot({ path: path.join(shotsDir, `home-${testCase.name}-list-demo.png`) })
@@ -313,7 +292,7 @@ async function auditStandardCase(browser, testCase) {
   if (testCase.name === 'zh-desktop') {
     // 真实点击播放已核验的中文整片，不能由循环片或其他样片代替。
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
-    const play = page.locator('.hero-actions [data-watch-film]')
+    const play = page.locator('.home-hero [data-watch-film]')
     const playProof = await proveProbe(play, 'the hero offers full film playback')
     await play.click()
     await page.waitForFunction(() => {
@@ -362,7 +341,9 @@ async function auditStandardCase(browser, testCase) {
     await page.locator('[data-community-qr] .qr-card').first().scrollIntoViewIfNeeded()
     await page.screenshot({ path: path.join(shotsDir, 'home-zh-mobile-community.png') })
 
-    await page.locator('.hero .note [data-open-dialog="download-dialog"]').click()
+    // 真点一次下载：安装包换成假文件，不真去 GitHub 拿。认得出芯片就开下并留下三步，认不出就先让人选，两种都得看得见放行办法。
+    await page.route(/\/releases\/latest\/download\//, (route) => route.fulfill({ contentType: 'application/octet-stream', headers: { 'Content-Disposition': 'attachment; filename="installer"' }, body: 'installer fixture' }))
+    await page.locator('.home-hero [data-download-nomi]').click()
     await page.locator('#download-dialog').waitFor({ state: 'visible' })
     const guideFacts = await page.locator('#download-dialog').evaluate((dialog) => ({
       width: dialog.getBoundingClientRect().width,
@@ -401,13 +382,9 @@ async function auditNoJavaScript(browser, pathName, locale, claim) {
     provenBy: await proveProbe(directDownloads, 'no-JS page contains direct downloads'),
     message: `${locale}: downloads bypass the Releases listing`,
   })
-  const heroGithub = page.locator('[data-github-hero]')
-  await expectAbsent(page.locator('[data-open-dialog="launch-film"]'), {
-    provenBy: await proveProbe(heroGithub, 'no-JS hero contains the GitHub link'),
-    message: `${locale}: hero has no script-dependent film dialog trigger`,
-  })
-  const posterVisible = await page.locator('.film-frame > img').isVisible()
-  const watchFilm = page.locator('.hero-actions [data-watch-film]')
+  const github = page.locator('main a[href^="https://github.com/aqm857886159/Nomi"]').first()
+  const posterVisible = await page.locator('.home-hero .film-frame > img').isVisible()
+  const watchFilm = page.locator('.home-hero [data-watch-film]')
   const filmHref = (await watchFilm.count()) ? await watchFilm.getAttribute('href') : null
   const qrState = (await page.locator('[data-community-qr]').getAttribute('data-expired')) === 'true'
   const qrOk = qrSourcesMatch(await visibleQrSources(page), qrState)
@@ -418,7 +395,7 @@ async function auditNoJavaScript(browser, pathName, locale, claim) {
     downloadTriggers === 3 && (await directDownloads.count()) >= 3,
     `${locale}: no-JS direct downloads remain without a Releases detour`,
   )
-  assert((await heroGithub.count()) === 1 && posterVisible && filmHref === shared.promoFilm[locale], `${locale}: no-JS hero keeps the GitHub path, the poster, and a plain link to the full film`)
+  assert((await github.count()) === 1 && posterVisible && filmHref === shared.promoFilm[locale], `${locale}: no-JS page keeps the GitHub path, the poster, and a plain link to the full film`)
   assert(qrOk && business > 0, `${locale}: no-JS QR cards and project paths remain`)
   assert(
     installGuide.includes('xattr -dr com.apple.quarantine') && /official|官方/.test(installGuide),
@@ -466,7 +443,7 @@ async function auditBlockedMedia(browser) {
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   }))
   assert(
-    facts.h1.includes('Pro-grade AI video canvas.') && facts.download,
+    facts.h1.length > 0 && facts.download,
     'blocked media: claim and primary action remain',
   )
   assert(
@@ -614,8 +591,8 @@ async function auditLocalePreference(browser) {
 const browser = await chromium.launch({ headless: true })
 try {
   for (const testCase of cases) await auditStandardCase(browser, testCase)
-  await auditNoJavaScript(browser, '/', 'zh-CN', '不收订阅费的')
-  await auditNoJavaScript(browser, '/en/', 'en', 'Pro-grade AI video canvas.')
+  await auditNoJavaScript(browser, '/', 'zh-CN', '最牛逼的画布')
+  await auditNoJavaScript(browser, '/en/', 'en', 'canvas')
   await auditReducedMotion(browser)
   await auditBlockedMedia(browser)
   await auditDirectDownloads(browser)

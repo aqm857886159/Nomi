@@ -97,7 +97,7 @@ export function renderJump(anchors, label) {
 }
 
 /** 每一页的开头：面包屑、一句大标题、一句小字、按钮、分组跳转。`media` 给了就放右半边（左边一句话，右边就是这句话的样子）。 */
-export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anchors = [], actions = [], chips = [], crumbs, locale, media = '', attrs = '' }) {
+export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = [], actions = [], chips = [], crumbs, locale, media = '', attrs = '' }) {
   const actionRow = actions.length
     ? `<div class="actions">${actions.map((action) => `<a class="button${action.primary ? ' primary' : ''}"${action.download ? ' data-download-nomi' : ''} href="${escapeAttr(action.download ? action.href : localizedPath(locale, action.href))}">${escapeText(action.label)}</a>`).join('')}</div>`
     : ''
@@ -110,10 +110,10 @@ export function renderLibraryHero({ eyebrow, titleLead, titleEmphasis, lede, anc
     chips.length ? `<ul class="chips">${chips.map((chip) => `<li>${escapeText(chip)}</li>`).join('')}</ul>` : '',
     actionRow,
   ].filter(Boolean).join('\n    ')
-  const jump = anchors.length ? renderJump(anchors, eyebrow ?? crumbs?.at(-1)?.name ?? titleLead) : ''
+  const jump = anchors.length ? renderJump(anchors, crumbs?.at(-1)?.name ?? titleLead) : ''
   return `<section class="page-hero">
   <div class="wrap">
-    ${[crumbs ? renderBreadcrumbs(crumbs, locale) : '', eyebrow ? `<p class="eyebrow">${escapeText(eyebrow)}</p>` : '', media ? `<div class="pair"><div>${copy}</div>${media}</div>` : copy, jump].filter(Boolean).join('\n    ')}
+    ${[crumbs ? renderBreadcrumbs(crumbs, locale) : '', media ? `<div class="pair"><div>${copy}</div>${media}</div>` : copy, jump].filter(Boolean).join('\n    ')}
   </div>
 </section>`
 }

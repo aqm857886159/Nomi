@@ -26,11 +26,11 @@ const featureShotFor = (id, locale) => (FEATURE_SHOTS[id] ? homeShot(FEATURE_SHO
 const zhCN = {
   path: '/features',
   meta: {
-    title: 'Nomi 功能：从分镜表、多版本画布到时间轴的 10 项核心能力',
-    description: 'Nomi 10 项核心能力：分镜表直编、定妆参考、画布多版本、列表视图、样片与按 APIMart 公开价预估、Agent 提问确认与权限控制、接外部助手与 ComfyUI、@ 引用素材、时间轴导出 MP4。',
+    title: 'Nomi 功能：从剧本、分镜表、多版本画布到时间轴导出',
+    description: 'Nomi 能做什么：分镜表直编、定妆参考、画布多版本、列表视图、样片与按 APIMart 公开价预估、Agent 提问确认与权限控制、接外部助手与 ComfyUI、@ 引用素材、时间轴导出 MP4。',
     imageAlt: 'Nomi 功能介绍',
   },
-  eyebrow: '功能 · 10 项核心能力',
+  crumbs: ['首页', '功能'],
   titleLead: '一个暗房工作台，',
   titleEmphasis: '把一条片子做完。',
   lede: '从文稿、分镜表、画布多版本到时间轴导出 MP4，都在本地项目文件夹里完成。接入你自己的 APIMart、Kie.ai、火山方舟、魔搭社区、即梦会员或本地 ComfyUI，代码开源（AGPL-3.0）。',
@@ -130,11 +130,11 @@ const zhCN = {
 const english = {
   path: '/en/features',
   meta: {
-    title: 'Nomi Features: 10 Core Capabilities from Storyboard to MP4 Export',
-    description: '10 core Nomi capabilities: storyboard table, look-dev anchors, multi-version canvas, sample pre-runs, agent approvals, ComfyUI & MP4 export.',
+    title: 'Nomi Features: From Script and Storyboard to MP4 Export',
+    description: 'What Nomi does: storyboard table, look-dev anchors, multi-version canvas, sample pre-runs, agent approvals, ComfyUI & MP4 export.',
     imageAlt: 'Nomi features overview',
   },
-  eyebrow: 'Features · 10 Core Capabilities',
+  crumbs: ['Home', 'Features'],
   titleLead: 'One darkroom studio',
   titleEmphasis: 'to finish a whole film.',
   lede: 'From script and storyboard to multi-version canvas and local MP4 export, every file stays in a project folder on your disk. Plug in APIMart, Kie.ai, Volcano Engine Ark, ModelScope, Jimeng membership, or local ComfyUI. Open source under AGPL-3.0.',
@@ -234,11 +234,11 @@ const english = {
 const japanese = {
   path: '/ja/features',
   meta: {
-    title: 'Nomiの10の機能 | 絵コンテからMP4の書き出しまで',
-    description: '絵コンテでのカット割り、人物の参照設定、テイクの比較、試し撮り、生成前の料金確認、ComfyUIとの連携、MP4への書き出しまで、Nomiの10の機能を画面付きで紹介します。',
+    title: 'Nomiの機能 | 絵コンテからMP4の書き出しまで',
+    description: '絵コンテでのカット割り、人物の参照設定、テイクの比較、試し撮り、生成前の料金確認、ComfyUIとの連携、MP4への書き出しまで、Nomiの機能を画面付きで紹介します。',
     imageAlt: 'Nomiの主な機能',
   },
-  eyebrow: '主な機能 · 10選', titleLead: '絵コンテから', titleEmphasis: '一本の映像へ。',
+  crumbs: ['ホーム', '主な機能'], titleLead: '絵コンテから', titleEmphasis: '一本の映像へ。',
   lede: '脚本をカットに分け、キャンバスでテイクを比べて、MP4に書き出すまで。すべての素材は手元のプロジェクトフォルダーで管理できます。画面例は英語版です。',
   flowLabel: '主な機能から選ぶ', more: '詳しく見る',
   items: [
@@ -353,7 +353,8 @@ export function renderFeatures(locale, runtimeFacts) {
   </div>
 </section>`
   }).join('\n')
-  const main = `${renderLibraryHero({ eyebrow: page.eyebrow, titleLead: page.titleLead, titleEmphasis: page.titleEmphasis, lede: page.lede, locale })}
+  const crumbs = [{ name: page.crumbs[0], path: '/' }, { name: page.crumbs[1], path: '/features' }]
+  const main = `${renderLibraryHero({ crumbs, titleLead: page.titleLead, titleEmphasis: page.titleEmphasis, lede: page.lede, locale })}
 <div class="jump-bar"><div class="wrap">${flow}</div></div>
 ${sections}
 <section class="block">
@@ -370,7 +371,7 @@ ${renderDownloadBand(locale)}`
     ogLocale: content.ogLocale,
     meta: page.meta,
     alternates: localizedRoutes(page.path),
-    breadcrumbs: [{ name: locale === 'ja' ? 'ホーム' : locale === 'zh-CN' ? '首页' : 'Home', path: localizedPath(locale, '/') }, { name: page.eyebrow, path: page.path }],
+    breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
   }, runtimeFacts)
   return renderDocument({ locale, pageKey: 'features', runtimeFacts, metadata, css: libraryCss() + filmShowcaseCss, main, alternateHref: featuresByLocale[otherLocale(locale)].path })
 }

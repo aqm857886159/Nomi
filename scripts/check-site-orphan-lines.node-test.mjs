@@ -119,10 +119,8 @@ test('正例 3：表格单元格带理由可以进白名单', () => {
   assert.doesNotThrow(() => validateAllowlist({ '/skills/a.html|1440|td.': WHY, '/docs/b.html|390|th.x': WHY }))
 })
 
-test('官网真实白名单：只剩手机宽度（390px）那三条，都是三段键', () => {
-  const keys = Object.keys(loadAllowlist())
-  assert.equal(keys.length, 3)
-  for (const key of keys) assert.match(key, /^[^|]+\|390\|[^|]+$/, '电脑宽度的格子折不折行跟着字体变，写进来就会有一边永远红；先在基础样式里把那一列放宽')
+test('官网真实白名单是空的：表格窄栏在基础样式里放宽了，不再靠豁免', () => {
+  assert.deepEqual(loadAllowlist(), {})
 })
 
 test('白名单只减不增：比 merge-base 多一条就红；持平、减少、首发不红；拿不到 merge-base 且非空就红', () => {
