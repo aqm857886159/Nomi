@@ -11,7 +11,7 @@ import type { ProjectAgentCommittedProposalRecord } from '../../../../electron/s
 import type { LanePart } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_RECEIPT_AUTHORITY_NOTE } from '../../../../electron/shared/agentLane/laneReceiptAuthority'
 import type { RecoveredAgentDraft } from '../projectAgentDraftRecovery'
-import { takeRecoveredAgentDraft } from '../projectAgentDraftRecovery'
+import { draftsOfConversation, takeRecoveredAgentDraft } from '../projectAgentDraftRecovery'
 import type { LaneDraftIntent } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import type { ComposerAttachment } from '../composer/composerAttachmentTypes'
 import { encodeMention } from '../../assets/promptMentions'
@@ -1091,6 +1091,36 @@ describe('忙时切换对话', () => {
     await Promise.resolve()
     expect(command).toHaveBeenCalledTimes(1)
     expect(fixture.abort).not.toHaveBeenCalled()
+    close()
+  })
+
+  it('切聊暂存到原对话，即使新投影迟到也不覆盖输入框、不跨项目代次', async () => {
+    const binding = { projectId: 'project-a', immutableProjectUuid: 'uuid-a', projectGeneration: 7 }
+    fixture.owner = { subscriptionId: 'workspace-a', binding }
+    fixture.state.setProjectAgentDraft('')
+    const { actions, close } = open()
+    const original = { laneName: 'main', sessionId: 'session-main', binding }
+    fixture.confirm.mockResolvedValue(true)
+    fixture.selectLane.mockResolvedValue({ ok: true, restoredInput: [
+      { entryId: 'first', kind: 'follow-up', text: '同一句', displayText: '先看这句' },
+      { entryId: 'second', kind: 'steer', text: '同一句' },
+    ] })
+    actions.activateThread('other')
+    await vi.waitFor(() => expect(fixture.selectLane).toHaveBeenCalledOnce())
+    expect(fixture.state.projectAgentDraft).toBe('')
+    const drafts = fixture.state.projectAgentRecoveredDrafts
+    expect(draftsOfConversation(drafts, 'uuid-a', original)).toMatchObject([
+      { id: 'first', kind: 'follow-up', displayText: '先看这句' }, { id: 'second', kind: 'steer' },
+    ])
+    const other = { ...original, binding: { ...binding, projectGeneration: 8 } }
+    expect(draftsOfConversation(drafts, 'uuid-a', other)).toEqual([])
+    fixture.state.setProjectAgentDraft('已在编辑的新内容')
+    takeRecoveredAgentDraft('first', 'uuid-a', other)
+    expect(fixture.state.projectAgentDraft).toBe('已在编辑的新内容')
+    takeRecoveredAgentDraft('first', 'uuid-a', original)
+    expect(fixture.state.projectAgentDraft).toBe('同一句')
+    expect(fixture.state.projectAgentRecoveredDrafts.map(item => item.text)).toEqual(['同一句', '已在编辑的新内容'])
+    expect(fixture.say).not.toHaveBeenCalled()
     close()
   })
 

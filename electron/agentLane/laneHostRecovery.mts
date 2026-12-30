@@ -27,6 +27,7 @@ export function fallbackToolFailure(toolName: string, abortRequested?: boolean) 
 }
 
 export interface QueuedMessageRecord {
+  readonly order: number;
   readonly submittedAt?: number;
   readonly entryId: string;
   readonly kind: 'steer' | 'followUp';

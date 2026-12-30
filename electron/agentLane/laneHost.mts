@@ -50,7 +50,7 @@ import { composeLaneSystemPrompt } from './lanePromptSections.js';
 import { loadPiSkillFormatter, renderLaneSkillSection, laneSkillUnlockReason } from './laneSkillCatalog.mjs';
 import { openLaneSession } from './laneSession.mjs';
 import { createLaneTools, type LaneExecutableTool } from './laneTools.mjs';
-import { projectLaneSnapshot, type LaneModelFacts } from '../shared/agentLane/laneProjection.js';
+import { projectLaneSnapshot, projectQueuedMessage, type LaneModelFacts } from '../shared/agentLane/laneProjection.js';
 import { LANE_DEFERRED_TOOL_GROUPS } from './laneToolCatalog.js';
 import { laneContinuationText } from './laneContinuation.mjs';
 import {
@@ -555,11 +555,15 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         const restoredInput = unsaid.map((item) => draftInputFromMessage(item.message));
         return restoredInput.length > 0 ? { restoredInput } : {};
       },
-      close: () => closing ??= (async () => {
+      close: (onUnconsumed) => closing ??= (async () => {
         closed = true;
         inputs.cancel();
         try {
-          if (gate?.pending() || lane.isBusy()) await lane.stop('window-closed');
+          if (gate?.pending() || lane.isBusy() || lane.queued().length) {
+            const unsaid = await lane.stop('window-closed');
+            // pi 按用途分两队。退回草稿按原入队次序，同文的两句也保留各自的编号。
+            if (unsaid.length) onUnconsumed?.(unsaid.sort((a, b) => a.order - b.order).map(projectQueuedMessage));
+          }
         } finally {
           lane.dispose();
           listeners.clear();

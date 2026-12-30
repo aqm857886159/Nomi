@@ -718,7 +718,8 @@ export interface LaneHandle {
   projection(): LaneProjection
   subscribe(listener: (projection: LaneProjection) => void): () => void
   execute(command: LaneCommand, options?: { onAccepted?(): void; admissionSignal?: AbortSignal }): Promise<LaneCommandOutcome>
-  close(): Promise<void>
+  /** 主动切聊可接回此刻确实还在队列里的原话。重复关闭不再交还。 */
+  close(onUnconsumed?: (entries: readonly LaneQueuedMessage[]) => void): Promise<void>
 }
 
 /**

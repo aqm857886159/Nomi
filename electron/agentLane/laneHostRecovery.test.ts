@@ -1,9 +1,10 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { desktopT } from '../desktopStrings'
 import { LaneDomainFailure } from '../shared/agentLane/laneToolContract'
 import { openLane } from './laneHost.mts'
+import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import { bindLaneTool, type LaneToolFailureEvent, type LaneTurnCompletedEvent } from './laneRuntimePort'
 import { LANE_APPROVAL_NOTE_TYPE, laneToolMetaOf, laneToolTextOf } from '../shared/agentLane/laneContracts'
 import { createLaneHostDrive } from './laneHostDrive.mts'
@@ -18,6 +19,50 @@ import { openLaneSession } from './laneSession.mts'
 import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 import { checkedExecutableTools, createLaneTools } from './laneTools.mts'
 import { laneRequestToolDefinition } from './laneToolGroups.mts'
+
+it.each(['lane-create', 'lane-select'] as const)('切聊交还 %s 真正未消费的原话，回到原对话也不擅自发送', async kind => {
+  const projectDir = makeTempDir('lane-switch-draft-')
+  let finish!: () => void
+  const held = new Promise<void>(resolve => { finish = resolve })
+  const http = await createHttpFixture([{ type: 'text', text: '还在回答', beforeFinish: () => held },
+    { type: 'text', text: '另一段的回答' }])
+  onTestFinished(async () => { finish(); await http.close(); cleanupTestTemp(projectDir) })
+  const policy = { mode: 'request' as const }
+  let draft: LaneComposerContext = { approvalPolicy: policy }
+  const ws = await openLaneWorkspace({ projectDir, systemPrompt: '剪辑', tools: [], fetch: globalThis.fetch,
+    model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'model', baseURL: http.baseURL, authType: 'none' },
+    input: { capture: () => draft, activate: () => undefined, rewritePayload: payload => payload, providerContent: async message => message.content },
+  })
+  onTestFinished(() => ws.close())
+  if (kind === 'lane-select') {
+    await ws.execute({ kind: 'lane-create', laneName: 'other' })
+    await ws.execute({ kind: 'lane-select', laneName: 'main' })
+  }
+  const running = ws.execute({ kind: 'prompt', text: '开始' })
+  await vi.waitFor(() => expect(ws.projection().active.parts.some(part => part.kind === 'assistant-text' && part.streaming)).toBe(true))
+  draft = { approvalPolicy: policy, displayText: '第一句', attachments: [{ assetId: 'a', version: 2 }] }
+  const first = await ws.execute({ kind: 'follow-up', text: '相同原话' })
+  draft = { approvalPolicy: policy, skillKey: 'test', skillSnapshot: { name: '写作', contentHash: 'hash' } }
+  const second = await ws.execute({ kind: 'steer', text: '相同原话' })
+  draft = { approvalPolicy: policy }
+  const from = ws.projection()
+  const original = from.lanes.find(item => item.laneName === 'main')!
+  const result = await ws.execute({ kind, laneName: 'other', switchFrom: {
+    laneName: 'main', sessionId: original.sessionId, operationId: from.active.operationId,
+    targetSessionId: from.lanes.find(item => item.laneName === 'other')?.sessionId,
+  } })
+  await running
+  expect(ws.projection().active.queues).toEqual([])
+  await ws.execute({ kind: 'prompt', text: '另一件事' })
+  expect(await ws.execute({ kind: 'lane-select', laneName: 'main' })).toEqual({})
+  expect(ws.projection().active.queues).toEqual([])
+  expect(http.requests).toHaveLength(2)
+  for (const request of http.requests) expect(request.raw).not.toContain('相同原话')
+  expect(result.restoredInput).toEqual([
+    { entryId: first.queuedEntryId, kind: 'follow-up', text: '相同原话', displayText: '第一句', attachments: [{ assetId: 'a', version: 2 }] },
+    { entryId: second.queuedEntryId, kind: 'steer', text: '相同原话', skillKey: 'test', skillSnapshot: { name: '写作', contentHash: 'hash' } },
+  ])
+})
 
 it('正在跑的工具：报了进度换那一句，跑完拿掉，另一个不受影响', () => {
   const operation = { runningTools: [] } as unknown as LiveLaneOperation
