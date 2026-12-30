@@ -9166,7 +9166,7 @@
         },
         {
           "name": "electron-updater 自带的 60 秒超时：等的是请求的 socket 事件，Electron 的联网模块不发这个事件，所以在软件里从没生效过，只能自己限时",
-          "source": "node_modules/builder-util-runtime/out/httpExecutor.js"
+          "source": "https://github.com/electron-userland/electron-builder/blob/master/packages/builder-util-runtime/src/httpExecutor.ts"
         }
       ],
       "whyNotIntegrated": "领域约束：国内不开代理的创作者从 GitHub 一个字节都下不来，海外和我们自己域名出事时又得有 GitHub 兜着，先问谁、等多久、收回了的那一版不再换地方下，只有我们知道。推不推、放量轮没轮到、校验和对不对，全是库自己判。",
