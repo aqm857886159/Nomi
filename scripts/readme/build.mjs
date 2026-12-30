@@ -46,7 +46,10 @@ function firstScreen(lang) {
   const [other, ...rest] = languages.map(([file, name]) => `<a href="${file}">${name}</a>`)
   return `<p align="center"><sub>${other}</sub></p>
 
-<p align="center"><img src="public/nomi-logo.svg" alt="Nomi" width="48"></p>
+<p align="center"><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="${PICTURES}/nomi-dark.webp">
+  <img src="${PICTURES}/nomi.webp" alt="Nomi" height="44">
+</picture></p>
 
 <h1 align="center">${words.title}</h1>
 
