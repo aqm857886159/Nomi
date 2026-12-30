@@ -4,6 +4,7 @@
 // 判据归写边界所有，不归调用方——这跟 HTTP 的 `Idempotency-Key` 是同一条道理：调用方只负责给一个
 // 稳定 key，「这次要不要真建」由被调用方说了算。少了这条，每多一个落地入口就多一份去重实现，
 // 而其中任何一份漏了，用户看到的就是 agent 重试堆出的重复节点。
+import { LEGACY_KEYFRAME_FRAME_ID } from '../../../../electron/shared/storyboard/shotFrames'
 import type { GenerationCanvasNode, GenerationNodeKind } from '../model/generationCanvasTypes'
 
 type MaterializedNodeLike = Pick<GenerationCanvasNode, 'id' | 'meta'> & Partial<Pick<GenerationCanvasNode, 'kind'>>
@@ -30,6 +31,11 @@ export function sanitizeMaterializationOperationId(value: unknown): string | und
 
 function trimmed(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+/** 这张卡是哪一次落地（哪一份方案）建出来的；不是方案落地的就没有。 */
+export function materializationOperationOf(node: MaterializedNodeLike): string | undefined {
+  return trimmed((node.meta as Record<string, unknown> | undefined)?.[MATERIALIZATION_OPERATION_META_KEY]) || undefined
 }
 
 /** 从一个 create_canvas_nodes 的节点入参里读章（章住在 `metadata`，与节点 meta 的键名一致）。 */
@@ -62,6 +68,11 @@ export function storyboardShotStampId(shotId: string, kind: MediaShotKind): stri
   return `${kind}:${shotId}`
 }
 
+/** 旧档只有 frame-1 沿用首图键。其余帧的身份不随调序、删图或模型限额变化。 */
+export function storyboardFrameStampId(shotId: string, frameId: string): string {
+  return frameId === LEGACY_KEYFRAME_FRAME_ID ? `${shotId}-keyframe` : `${shotId}-frame-${frameId}`
+}
+
 export function productionShotStampId(
   shot: Readonly<{ shotId: string; role?: 'anchor' | 'shot' }>,
   kind: GenerationNodeKind,
@@ -74,6 +85,14 @@ export function productionShotStampId(
 function normalizedStampClientId(node: MaterializedNodeLike, storedId: string): string {
   const meta = node.meta as Record<string, unknown> | undefined
   if (!meta || !isMediaShotKind(node.kind)) return storedId
+  // 已按位置写过章的项目仍可能把第二帧标成首图。只修正分镜图的旧键，不回写用户的卡。
+  const shotId = trimmed(meta.shotId)
+  const frameId = trimmed(meta.storyboardFrameId)
+  if (node.kind === 'image' && shotId && frameId && (
+    storedId === `${shotId}-keyframe` || storedId === `${shotId}-frame-${frameId}`
+  )) {
+    return storyboardFrameStampId(shotId, frameId)
+  }
   // 旧分镜本体与旧制作镜的章只有 shotId。按原节点镜种索引，不改存档，也不让新种类认领旧产物。
   if (storedId === meta.shotId || (storedId === meta.productionShotId && meta.productionShotRole !== 'anchor')) {
     return storyboardShotStampId(storedId, node.kind)
@@ -87,7 +106,7 @@ export function indexMaterializedNodes(nodes: readonly MaterializedNodeLike[]): 
   for (const node of nodes) {
     const meta = node.meta as Record<string, unknown> | undefined
     if (!meta) continue
-    const operationId = trimmed(meta[MATERIALIZATION_OPERATION_META_KEY])
+    const operationId = materializationOperationOf(node)
     const storedId = trimmed(meta[MATERIALIZATION_CLIENT_META_KEY])
     if (!operationId || !storedId) continue
     const clientId = normalizedStampClientId(node, storedId)
@@ -111,7 +130,7 @@ export function materializedNodeIdsByClientId(
   const opNodes: Array<{ id: string; kind: unknown; storedId: string; normalizedId: string }> = []
   for (const node of nodes) {
     const meta = node.meta as Record<string, unknown> | undefined
-    if (!meta || trimmed(meta[MATERIALIZATION_OPERATION_META_KEY]) !== operationId) continue
+    if (!meta || materializationOperationOf(node) !== operationId) continue
     const storedId = trimmed(meta[MATERIALIZATION_CLIENT_META_KEY])
     if (!storedId) continue
     opNodes.push({ id: node.id, kind: node.kind, storedId, normalizedId: normalizedStampClientId(node, storedId) })

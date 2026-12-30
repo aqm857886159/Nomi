@@ -18,7 +18,6 @@
     "link_canvas_nodes",
     "make_artifact",
     "write_node_text",
-    "stage_shot",
     "add_clips",
     "insert_clips",
     "move_clips",
@@ -50,6 +49,10 @@
     "set_aspect_ratio",
     "add_voiceovers",
     "replace_clip_audio",
-    "arrange_shots"
+    "arrange_shots",
+    "stage_scene",
+    "stage_cast",
+    "stage_camera",
+    "take_apart_video"
   ]
 }

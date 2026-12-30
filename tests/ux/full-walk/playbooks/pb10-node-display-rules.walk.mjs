@@ -8,12 +8,12 @@
 //   · 失败标题只说原因，不附「未计费」；
 //   · 视频草稿节点没有标题时说「镜头 N」，不回退成候选 id（cand-op-…）。
 // 单版角标由监视器的铁律 9（9a）现场判；这里负责把画面留下来，并对每条规则各写一句断言。
-import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe, waitForVisualQuiescence } from '../../_assert.mjs'
+import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe, waitForVisualQuiescence } from '../../_assert.mjs'
 import { stationTimeout } from '../../_station-budget.mjs'
 import { FIXTURE_APIMART_VENDOR, FIXTURE_IMAGE_MODEL, FIXTURE_VENDOR } from '../../agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, PERMISSION_POPOVER,
-  expandResidentPanel, permissionTier, sendCanvas,
+  CANVAS_PANEL, COMPOSER,
+  expandResidentPanel, sendCanvas, switchToDirectTier,
 } from '../../agent-runtime-walk-support.mjs'
 import { clickBlank, clickNodeGenerate, fitCanvasView, selectNode } from '../actions.mjs'
 import { operationIdOf, scriptTurn } from '../brain.mjs'
@@ -133,9 +133,12 @@ try {
     await monitor.screenshot('03-two-versions-selected-toolbar')
   }, { surfaces: ['canvasGesture'] })
 
-  await monitor.step('失败节点：标题只说原因，没有「未计费」', async () => {
+  await monitor.step('点空白取消选中，适应视图找回失败节点', async () => {
     await clickBlank(win())
     await fitCanvasView(win())
+  }, { surfaces: ['canvasGesture'] })
+
+  await monitor.step('失败节点：标题只说原因，没有「未计费」', async () => {
     await expect(win().locator('[data-node-id="blocked"]'), '失败节点在画面里').toBeVisible()
     const text = (await win().locator('[data-node-id="blocked"]').innerText()).replace(/\s+/g, ' ')
     expect(text, '失败节点上不出现「未计费 / Not charged」').not.toMatch(/未计费|没有扣费|not charged|nothing was charged/i)
@@ -157,14 +160,8 @@ try {
   await monitor.step('展开生成页的 Agent 面板，权限档切到「直接生成」', async () => {
     await expandResidentPanel(win())
     await expect(win().locator(`${CANVAS_PANEL} ${COMPOSER}`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    await clickOrFail(win().locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), 'permission selector')
-    await expect(win().locator(`${CANVAS_PANEL} ${PERMISSION_POPOVER}`)).toBeVisible()
-    await clickOrFail(win().locator(`${CANVAS_PANEL} ${permissionTier('direct')}`), 'full auto')
-    const switchCard = win().locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="approval-reversible"]`)
-    await expect(switchCard).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     monitor.consentFullAuto({ label: 'switch to full auto' })
-    await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), 'confirm full auto')
-    await expect(win().locator(`${CANVAS_PANEL} [data-v4-block="auto-mode"]`)).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    await switchToDirectTier(win().locator(CANVAS_PANEL))
   }, { surfaces: ['agentPanel', 'rightPanel'] })
 
   const SHOTS = EN ? ['Morning harbour in the mist', 'A cat sunbathing on the pier'] : ['清晨的渔港，雾里的小船', '码头上晒太阳的猫']
@@ -201,6 +198,16 @@ try {
     const labelOf = EN ? /^Shot \d+$/ : /^镜头 \d+$/
     for (const title of titles) expect(title.trim(), '草稿节点标题是「镜头 N」').toMatch(labelOf)
   }, { surfaces: ['canvasViewport'] })
+  await monitor.step('供应商放片，等两镜在画布上都出结果', async () => {
+    const ids = (await nodes()).filter((node) => node.kind === 'video').map((node) => node.id)
+    expect(new Set(ids).size, '两张视频草稿卡仍在').toBe(2)
+    fixture.releaseVideos()
+    await expect.poll(async () => {
+      const current = await nodes()
+      return ids.every((id) => current.find((node) => node.id === id)?.status === 'success')
+    }, { message: '两镜都出了结果', timeout: stationTimeout({ operations: 4 }) }).toBe(true)
+    expect(fixture.videos.length, '两镜各提交一次').toBe(2)
+  }, { user: false, surfaces: [] })
   await monitor.settle('收尾')
 } catch (error) {
   harnessError = error

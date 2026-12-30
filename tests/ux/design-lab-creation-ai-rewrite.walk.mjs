@@ -1,15 +1,15 @@
 // 设计实验室 · 写作区「选中文字 → AI 编辑」走查。零额度：纯本地渲染，模型一头是假桌面桥。
-// 产出：`tests/ux/shots/design-lab-creation-ai-rewrite/<state>.png` + `_contact-sheet.png`。
+// 产出：证据目录里的 `<state>.png` + `_contact-sheet.png`（NOMI_WALK_OUT 或 --out 可改）。
 // 其中 `rewrite-live-zh-light` 那一格由 Playwright 真选字、真点、真敲（见 expectRewriteState）。
-import fs from 'node:fs'
 import path from 'node:path'
-import { REPO_ROOT } from './design-lab/labStates.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { walkDesignLabScreen } from './design-lab/walkScreen.mjs'
 import { expect as pwExpect } from '@playwright/test'
 import { expectAbsent, proveProbe } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { composerPlaceholder } from './agent-runtime-walk-support.mjs'
 
-const OUT_DIR = path.join(REPO_ROOT, 'tests/ux/shots/design-lab-creation-ai-rewrite')
+const OUT_DIR = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 const TARGET_ZH = '她盯着纸条看了很久，才慢慢展开。'
 const REWRITTEN_ZH = '慢慢展开纸条。'
 
@@ -43,7 +43,7 @@ async function liveJourney(page, record) {
     await page.evaluate(() => { window.__popoverSettle = undefined })
   }
 
-  // ① 选中后，浮条提供 AI 编辑、拆成镜头、生成图、生成视频。格式按钮留在文稿工具栏。
+  // ① 选中后，浮条提供 AI 编辑、拆成镜头、生成图、生成视频。同一条上可改格式。
   await selectParagraph()
   const popover = page.locator('.workbench-selection-popover')
   await pwExpect(popover.locator('.workbench-selection-popover__tool--ai')).toBeVisible()
@@ -51,10 +51,8 @@ async function liveJourney(page, record) {
   await pwExpect(popover.locator('button[data-selection-action="storyboard"]')).toBeVisible()
   await pwExpect(popover.locator('button[data-selection-action="image"]')).toBeVisible()
   await pwExpect(popover.locator('button[data-selection-action="video"]')).toBeVisible()
-  await expectAbsent(popover.locator('[data-rich-text-action]'), {
-    provenBy: await proveProbe(popover.locator('[data-selection-action]'), '选区浮层已有创作操作'),
-    message: '选区浮层不放富文本格式操作',
-  })
+  await pwExpect(popover.locator('[data-rich-text-action]')).toHaveCount(5)
+  await pwExpect(popover.locator('[data-writing-style]')).toBeVisible()
   await shot('live-01-selected')
 
   // ② 点 AI 编辑 → 输入框 + 常用改法 + 用户已有的写作 Skill。
@@ -175,8 +173,6 @@ async function liveJourney(page, record) {
   await shot('live-07-switched')
 }
 
-fs.mkdirSync(OUT_DIR, { recursive: true })
-
 /**
  * 选区浮条「拆成镜头」的位置与长相（样张 B，用户 2026-11-12 拍板；清单 SelectionStoryboard）。
  * 读的是浮条真 DOM 的从左到右顺序，不读截图：「放回生成组」「换回胶片」「AI 编辑不在时丢了分隔线」都会在这里红。
@@ -188,6 +184,10 @@ async function expectSelectionBarState(page, state, record) {
     const slot = (node) => {
       if (node.classList.contains('workbench-selection-popover__divider')) return 'divider'
       const cluster = node.getAttribute('data-selection-cluster')
+      if (cluster === 'format') {
+        const formats = [...node.querySelectorAll('button')].map(button => button.getAttribute('data-rich-text-action') ?? 'style')
+        return `format[${formats.join(',')}]`
+      }
       if (!cluster) return node.className
       const items = [...node.children].map((child) => (
         child.classList.contains('workbench-selection-popover__tool--ai') ? 'ai-edit' : child.getAttribute('data-selection-action') ?? '?'
@@ -210,14 +210,16 @@ async function expectSelectionBarState(page, state, record) {
   }
   const scene = state.id.includes('no-ai-edit') ? 'no-ai-edit' : state.id.includes('unavailable') ? 'unavailable' : 'ready'
   const besideAi = scene === 'no-ai-edit' ? 'beside-ai-edit[storyboard]' : 'beside-ai-edit[ai-edit,storyboard]'
-  const expected = [besideAi, 'divider', 'generate[image,video]']
+  const expected = ['format[bold,italic,strike,highlight,style,link]', 'divider', besideAi, 'divider', 'generate[image,video]']
   // board:SelectionStoryboard/bar.shell board:SelectionStoryboard/bar.storyboard-beside-ai-edit board:SelectionStoryboard/bar.generate-pair
   expect(record, JSON.stringify(layout.slots) === JSON.stringify(expected), `${state.id} 浮条从左到右应是 ${expected.join(' | ')}，实际 ${layout.slots.join(' | ')}`)
   // board:SelectionStoryboard/bar.storyboard-icon
   expect(record, layout.storyboardIcon.includes('tabler-icon-layout-rows'), `${state.id} 「拆成镜头」图标不是分镜 IconLayoutRows：${layout.storyboardIcon}`)
   // board:SelectionStoryboard/bar.storyboard-name
-  const name = uiText(state.id.includes('-en-') ? 'en' : 'zh-CN', 'creationAi.selection.storyboard')
-  expect(record, layout.storyboardText === name && layout.storyboardName === name && layout.storyboardTitle === name, `${state.id} 「拆成镜头」悬停名字不对：${layout.storyboardName} / ${layout.storyboardTitle}`)
+  const locale = state.id.includes('-en-') ? 'en' : 'zh-CN'
+  const name = uiText(locale, 'creationAi.selection.storyboard')
+  const title = uiText(locale, 'creationAi.selection.storyboardTitle')
+  expect(record, layout.storyboardText === name && layout.storyboardName === name && layout.storyboardTitle === title, `${state.id} 「拆成镜头」悬停名字不对：${layout.storyboardName} / ${layout.storyboardTitle}`)
   // board:SelectionStoryboard/bar.storyboard-unavailable
   expect(record, layout.storyboardDisabled === (scene === 'unavailable'), `${state.id} 「拆成镜头」置灰状态不对：disabled=${layout.storyboardDisabled}`)
   // board:SelectionStoryboard/bar.no-ai-edit
@@ -240,12 +242,18 @@ async function expectRewriteState(page, state, record) {
     const status = state.id.split('-')[1]
     const present = (selector) => page.locator(selector).first().waitFor({ state: 'visible' }).then(() => true, () => false)
     const hasCount = (selector, n) => pwExpect(page.locator(selector)).toHaveCount(n).then(() => true, () => false)
-    if (status === 'empty') expect(record, await present('[data-board="u3.creation.empty-starter"]'), `${state.id} 空文稿上没有起始引导卡`)
+    if (status === 'empty') {
+      const editor = page.locator('[data-creation-editor="true"] .tiptap[contenteditable="true"]')
+      const text = uiText(state.id.includes('-en-') ? 'en' : 'zh-CN', 'creationAi.editor.placeholder')
+      const board = '[data-board="u3.creation.empty-starter"]'
+      expect(record, await present(board) && await hasCount(board + ' button[data-example]', 4), state.id + ' 空稿应有四个可用示例入口')
+      expect(record, await editor.locator('p:first-child.is-editor-empty').isVisible() && await composerPlaceholder(editor) === text, state.id + ' 空稿首行应显示「' + text + '」')
+    }
     if (status === 'selected') expect(record, await hasCount('.workbench-selection-popover__tool--ai', 1), `${state.id} 浮条上没有 AI 编辑`)
     if (status === 'menu') {
       expect(record, await hasCount('.workbench-ai-rewrite-bar input', 1), `${state.id} 没有输入框`)
       expect(record, await present('.nomi-ai-rewrite-pending'), `${state.id} 待改的字没有被标出来`)
-      expect(record, await present('.workbench-ai-rewrite-bar .nomi-agent-figure[data-nomi-brand-place="aiRewrite"]'), `${state.id} 输入框前没有 Nomi 助手小图标`)
+      expect(record, await present('.workbench-ai-rewrite-bar svg.tabler-icon-pencil:has(+ input)'), `${state.id} 输入框前没有改写铅笔图标`)
       expect(record, (await page.locator('.workbench-ai-rewrite-bar input').getAttribute('placeholder') ?? '').length > 0, `${state.id} 输入框占位文字不对`)
       expect(record, await present('.workbench-ai-rewrite-bar button[aria-label]'), `${state.id} 菜单态没有发送钮`)
     }
@@ -259,6 +267,7 @@ async function expectRewriteState(page, state, record) {
 
 await walkDesignLabScreen({
   screen: 'creation-ai-rewrite',
+  outDir: OUT_DIR,
   title: '写作区 AI 编辑 ',
   role: 'walk-creation-ai-rewrite',
   // liveJourney dynamically imports /src/workbench/workbenchStore.ts via Vite dev server.

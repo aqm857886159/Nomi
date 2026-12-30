@@ -25,6 +25,7 @@ import { mergeExternalCanvasWrite, type CanvasDocLike } from '../../../../electr
 import type { PatchDirection } from '../events/canvasDocumentPatches'
 import { referenceReplayEvents, type ReferenceChange } from './referenceChange'
 import type { CanvasRecoveryEvent } from '../../../../electron/shared/canvas/canvasRecoveryEvent'
+import { nodeWithDialogueInPrompt } from '../../../../electron/shared/canvas/shotDialogueInPrompt'
 import { withLiveNodeFacts, withLiveRunState } from '../../../../electron/shared/canvas/landedNodeFields'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
 import type { GenerationCanvasEdge, GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
@@ -255,19 +256,21 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
       }
       case 'load-tail': {
         // S5-b-1 崩溃恢复:把快照之后落盘的事件(lastSeq 尾巴)重放回投影。reducer 全 case 幂等。
+        const state = get()
         if (!write.events.length) {
-          // A validated receipt finishes loading the original card. No edit, history entry or synthetic log event.
+          // 有存盘游标也可能没有可接的事件（包括日志不可读）。仍须在原快照上收口一次。
           const imports = write.imports
-          if (imports?.size) {
-            const { projectId, nodes, edges, groups } = get()
-            const restored = nodes.map(node => node.meta?.interruptedImport === true ? imports.get(node) ?? node : node)
+          const restored = state.nodes.map(node => {
+            const recovered = node.meta?.interruptedImport === true ? imports?.get(node) ?? node : node
+            return nodeWithDialogueInPrompt(recovered)
+          })
+          if (restored.some((node, index) => node !== state.nodes[index])) {
             // A synchronous subscriber can emit the first gesture as soon as set publishes the recovered cards.
-            refreshCanvasEventGenesis(projectId, { nodes: restored, edges, groups })
+            refreshCanvasEventGenesis(state.projectId, { nodes: restored, edges: state.edges, groups: state.groups })
             restoring(() => set({ nodes: restored }))
           }
           return
         }
-        const state = get()
         let base = { nodes: state.nodes, edges: state.edges, groups: state.groups }
         const first = write.events[0]
         // readRecoveryTail 只在首位交还完整快照。先护住它没见过的结果，再按原顺序接上后续编辑。
@@ -282,7 +285,8 @@ export const createCanvasDocumentActions: CanvasSliceCreator<CanvasDocumentActio
         // 拆解进度的每一下写都走 canvas.node.updated 进了事件日志，重放会把 `status: 'running'` 原样写回来——
         // 终态判定的 owner 只有一份，重放完再问它一次；已终态的表它原样返回，幂等（重启后拆解表卡在「进行中」就是这一下）。
         // 同一个坑的另一半：存盘时在跑的本机处理 / 生成节点，重放后也要再收口一次（只在装载时收口会被尾巴盖回去，永久 running）。
-        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(projection.nodes.map((node) => stripEphemeralNodeViewState(withoutDroppedPromptCopy(node))))), edges: projection.edges, groups: projection.groups }))
+        const nodes = projection.nodes.map((node) => stripEphemeralNodeViewState(nodeWithDialogueInPrompt(withoutDroppedPromptCopy(node))))
+        restoring(() => set({ nodes: convergeStuckMidFlightNodes(convergeDeconstructionNodes(nodes)), edges: projection.edges, groups: projection.groups }))
         return
       }
       case 'rewind': {

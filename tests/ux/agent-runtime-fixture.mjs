@@ -5,6 +5,7 @@ import path from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 
 import { encryptFixtureKey } from './_launchApp.mjs'
+import { IMAGE_TOKENS } from '../../evals/agent-editing/budget.mjs'
 
 
 /**
@@ -135,8 +136,31 @@ export function estimateFixtureTokens(text) {
   return cjk + Math.ceil((value.length - cjk) / 4)
 }
 
+const DATA_IMAGE_BASE64_RE = /^data:image\/[\w.+-]+;base64,/i
+
+function stripInlineImagesForTokens(value, state) {
+  if (Array.isArray(value)) return value.map((item) => stripInlineImagesForTokens(item, state))
+  if (!value || typeof value !== 'object') return value
+  if (value.type === 'image_url' && typeof value.image_url?.url === 'string' && DATA_IMAGE_BASE64_RE.test(value.image_url.url)) {
+    state.images += 1
+    return { ...value, image_url: { ...value.image_url, url: 'data:image' } }
+  }
+  if (value.inlineData && typeof value.inlineData === 'object' && typeof value.inlineData.data === 'string') {
+    state.images += 1
+    return { ...value, inlineData: { ...value.inlineData, data: '' } }
+  }
+  const out = {}
+  for (const [key, item] of Object.entries(value)) out[key] = stripInlineImagesForTokens(item, state)
+  return out
+}
+
 function promptTokensOf(body) {
-  return estimateFixtureTokens(JSON.stringify({ messages: body?.messages ?? body?.input ?? body?.contents ?? [], tools: body?.tools ?? [] }))
+  const state = { images: 0 }
+  const payload = stripInlineImagesForTokens(
+    { messages: body?.messages ?? body?.input ?? body?.contents ?? [], tools: body?.tools ?? [] },
+    state,
+  )
+  return estimateFixtureTokens(JSON.stringify(payload)) + state.images * IMAGE_TOKENS
 }
 
 export function measuredFixtureUsage(body, reply) {
@@ -224,13 +248,14 @@ async function builtinApimartSlice(priced) {
   }
 }
 
-async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImageVendor = false, contextWindow = null }) {
+async function modelCatalog(baseURL, { locale, generationProvider, apimartKey, extraImageVendor = false, seeded = null, contextWindow = null }) {
   const common = { vendorKey: FIXTURE_VENDOR, enabled: true, createdAt: NOW, updatedAt: NOW }
   const priced = process.env.NOMI_WALK_UNPRICED_MODEL !== '1'
   const builtinVendorKey = generationProvider === 'higgsfield' ? FIXTURE_NON_APIMART_VENDOR : FIXTURE_APIMART_VENDOR
-  const builtin = generationProvider === 'apimart' || generationProvider === 'higgsfield'
+  // `seeded`：App 自己在空资料上第一次启动时建的那份目录（新装的人），原样用，不另造一份。
+  const builtin = seeded ?? (generationProvider === 'apimart' || generationProvider === 'higgsfield'
     ? await builtinApimartSlice(priced)
-    : null
+    : null)
   return {
     version: builtin?.version ?? 8,
     // 顺序有意义：`resolveOnboardingAgentFromCatalog` 按目录顺序取**第一个**可用的文本大脑。
@@ -246,19 +271,19 @@ async function modelCatalog(baseURL, { generationProvider, apimartKey, extraImag
       createdAt: NOW, updatedAt: NOW,
     }] : []), ...(builtin?.vendors ?? [])],
     models: [
-      { ...common, modelKey: FIXTURE_TEXT_MODEL, labelZh: FIXTURE_TEXT_MODEL_LABEL, kind: 'text', published: true, meta: { supportsImageInput: true, ...(contextWindow ? { contextWindow } : {}) } },
+      { ...common, modelKey: FIXTURE_TEXT_MODEL, labelZh: locale === 'en' ? 'Fixture Text' : FIXTURE_TEXT_MODEL_LABEL, kind: 'text', published: true, meta: { supportsImageInput: true, ...(contextWindow ? { contextWindow } : {}) } },
       // 价目是**目录里的一行**，不是走查编的数：`pricing.cost` 是基价，`specCosts` 是命中某个
       // 参数选择时的加价（`shotPricing.ts` 的唯一判据）。付费确认卡上的价格由主进程按它算出来，
       // 所以没有这一行，卡就只能诚实地印「暂时算不出价格」——那样「改参数 → 价格变」这条
       // 走查根本无从取证。加价键选 size 是因为它就是这个夹具模型真正暴露的那个参数。
-      { ...common, modelKey: FIXTURE_IMAGE_MODEL, labelZh: FIXTURE_IMAGE_MODEL_LABEL, kind: 'image', published: true,
+      { ...common, modelKey: FIXTURE_IMAGE_MODEL, labelZh: locale === 'en' ? 'Fixture Image' : FIXTURE_IMAGE_MODEL_LABEL, kind: 'image', published: true,
         meta: { archetypeId: 'agnes-image' },
         // NOMI_WALK_UNPRICED_MODEL=1：**不种这一行**，于是这个夹具模型和今天内置目录里 204 个
         // 生成模型处境一模一样（一条 pricing 都没有）。未知价开闸走查要的就是这台「干净装机」。
         ...(process.env.NOMI_WALK_UNPRICED_MODEL === '1'
           ? {}
           : { pricing: { cost: 0.3, enabled: true, specCosts: [{ specKey: 'size:1536x1024', cost: 0.2, enabled: true }] } }) },
-      ...(extraImageVendor ? [{ ...common, vendorKey: FIXTURE_IMAGE_VENDOR_B, modelKey: FIXTURE_IMAGE_MODEL, labelZh: FIXTURE_IMAGE_MODEL_B_LABEL, kind: 'image', published: true, meta: { archetypeId: 'agnes-image' } }] : []),
+      ...(extraImageVendor ? [{ ...common, vendorKey: FIXTURE_IMAGE_VENDOR_B, modelKey: FIXTURE_IMAGE_MODEL, labelZh: locale === 'en' ? 'Fixture Image B' : FIXTURE_IMAGE_MODEL_B_LABEL, kind: 'image', published: true, meta: { archetypeId: 'agnes-image' } }] : []),
       ...(builtin?.models ?? []),
     ],
     mappings: [
@@ -369,13 +394,60 @@ function sendResponsesText(state, reply) {
   response.end()
 }
 
-// Gemini 原生：一条 SSE 带完整回话、结束原因和用量，然后关流。
-function sendGeminiText(state, reply) {
-  if (reply.type !== 'text' || reply.reasoning) throw new Error('Gemini fixture only supports plain text replies')
+function geminiChat(body, ids) {
+  const messages = []
+  const pending = []
+  let count = 0
+  for (const { role, parts } of body.contents) {
+    const calls = []
+    const content = parts.map(part => part.text).filter(Boolean).join('\n')
+    for (const { functionCall: call, functionResponse: result } of parts) {
+      if (call) {
+        const id = call.id ?? ids[count] ?? `gemini-${count}`
+        count++
+        pending.push({ id, name: call.name })
+        calls.push({ id, type: 'function', function: { name: call.name, arguments: JSON.stringify(call.args ?? {}) } })
+      }
+      if (result) {
+        const index = pending.findIndex(c => result.id ? c.id === result.id : c.name === result.name)
+        const id = index < 0 ? undefined : pending.splice(index, 1)[0].id
+        if (!id) throw new Error('Unmatched Gemini functionResponse: ' + result.name)
+        const value = result.response.output ?? result.response.error ?? result.response
+        messages.push({ role: 'tool', tool_call_id: id, content: typeof value === 'string' ? value : JSON.stringify(value) })
+      }
+    }
+    if (role === 'model') messages.push({ role: 'assistant', content, tool_calls: calls })
+    else if (content || !parts.some(part => part.functionResponse)) messages.push({ role: 'user', content })
+  }
+  const tools = (body.tools ?? []).flatMap(tool => tool.functionDeclarations ?? []).map(fn => ({ type: 'function', function: fn }))
+  return { messages, tools, count }
+}
+
+// pi 在 Gemini 3 以前省略调用 ID。按本次演练的调用顺序还原剧本里的 read、edit-0 等键。
+export function answerRehearsalChat(id, model, respond) {
+  const ids = []
+  return (body, response, route) => {
+    const gemini = route === undefined ? Array.isArray(body.contents) : !!route
+    const chat = gemini ? geminiChat(body, ids) : body
+    const reply = respond(chat)
+    if (gemini) {
+      ids.length = chat.count
+      if (reply.type === 'tool') ids.push(reply.id)
+      if (reply.type === 'batch') ids.push(...reply.calls.map(call => call.id))
+    }
+    sendReply({ response, id, model: route?.model ?? body.model ?? model, gemini, stream: route?.stream ?? true, usage: () => measuredFixtureUsage(body, reply) }, reply)
+  }
+}
+
+function sendGeminiReply(state, reply) {
+  if (!['text', 'tool', 'batch'].includes(reply.type) || reply.reasoning) throw new Error('Unsupported Gemini fixture reply')
+  const parts = reply.type === 'text' || reply.text ? [{ text: reply.text }] : []
+  const calls = reply.type === 'batch' ? reply.calls : reply.type === 'tool' ? [reply] : []
+  for (const { id, name, args } of calls) parts.push({ functionCall: { id, name, args } })
   const usage = state.usage?.(reply) ?? FIXTURE_USAGE
   const chunk = {
     responseId: state.id, modelVersion: state.model,
-    candidates: [{ index: 0, content: { role: 'model', parts: [{ text: reply.text }] }, finishReason: 'STOP' }],
+    candidates: [{ index: 0, content: { role: 'model', parts }, finishReason: 'STOP' }],
     usageMetadata: { promptTokenCount: usage.prompt_tokens, candidatesTokenCount: usage.completion_tokens, totalTokenCount: usage.total_tokens },
   }
   if (!state.stream) return jsonResponse(state.response, 200, chunk)
@@ -386,7 +458,7 @@ function sendGeminiText(state, reply) {
 export function sendReply(state, reply) {
   if (!canWrite(state.response)) return
   if (reply.type === 'http-error') { jsonResponse(state.response, reply.status, reply.json); return }
-  if (state.gemini) return sendGeminiText(state, reply)
+  if (state.gemini) return sendGeminiReply(state, reply)
   if (state.responses) return sendResponsesText(state, reply)
   let wire = beginStream(state)
   if (reply.reasoning) wire += frame(state, { reasoning_content: reply.reasoning })
@@ -471,17 +543,19 @@ export function sendReply(state, reply) {
  *   |{type:'tool', id:string, name:string, args:unknown, text?:string, chunkChars?:number, intervalMs?:number}
  *   |{type:'hold', text?:string}|{type:'http-error', status:number, json:unknown}) & {reasoning?:string}} Reply
  *
- * Seed only a new, caller-isolated settings directory. Existing catalogs are never overwritten.
+ * Seed only a new, caller-isolated settings directory. Only freshInstall extends the app-created catalog.
  * expectText consumes the first unconsumed matching expectation, exactly once. Matchers are sync.
  * Its received promise resolves on request arrival; a hold does not emit headers unless text is set.
  * release(text/tool) also works before arrival and is harmless after cancellation/close/completion.
  * close owns server connections, not caller directories. Call assertClean before closing a walk.
  *
+ * `freshInstall`：先不放目录。App 在空资料上第一次启动、自己把内置目录和默认建好之后，走查再调 `installCatalog()`
+ * 把对话模型和钥匙加进去——「新装的人」就是这样来的，不手写默认文件。
  * `contextWindow`：目录里写明文本模型能装多少（缺省不写）；`contextLimitTokens`：超过它整条回 400。
  * `videoResultPath`：apimart 档出片地址的路径段（缺省 `/fixture/video.mp4`）。真供应商的产物地址常带一个很长的
  * basename（签名段 / 哈希段），落盘时怎么起名要靠它复现（2026-09-26 长文件名被截成 `.bin`）。
  */
-export async function createAgentRuntimeFixture({ rootDir, settingsDir, generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, contextWindow = null, seedApimartKey = true }) {
+export async function createAgentRuntimeFixture({ rootDir, settingsDir, locale = 'zh-CN', generationProvider = 'loopback', userDataDir, appName, videoResultPath = '/fixture/video.mp4', usage = 'fixed', extraImageVendor = false, contextLimitTokens = null, contextWindow = null, seedApimartKey = true, freshInstall = false }) {
   if (!/^\/fixture\/[^/?#]+$/.test(videoResultPath)) throw new TypeError('videoResultPath must be /fixture/<name>')
   if (!['fixed', 'measured'].includes(usage)) throw new TypeError("usage must be 'fixed' or 'measured'")
   if (!path.isAbsolute(rootDir) || !path.isAbsolute(settingsDir)) {
@@ -535,6 +609,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
   // 真视频要跑**几分钟**：受理之后供应商一直回 `processing`，直到走查说「供应商那边出片了」。
   // 默认就压着——一条走查若不 release，它看到的正是用户看到的「还在生成」。
   let videosHeld = true
+  /** 账户里还剩多少积分（`setAccountCredits` 改）。 */
+  let accountCredits = 52.3
   const unexpected = []
   /** 启动对账发来的只读模型清单请求（见 handleRequest）；走查想核时可读。 */
   const modelListProbes = []
@@ -634,8 +710,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       }
       if (task.kind === 'video') {
         // apimart 视频：结果在 data.result.videos[0].url[0]（url 本身是数组，见 APIMART_VIDEO_QUERY_OP）。
-        jsonResponse(response, 200, { code: 200, data: videosHeld
-          ? { id: taskQuery[1], status: 'processing' }
+        jsonResponse(response, 200, { code: 200, data: videosHeld && !task.released
+          ? { id: taskQuery[1], status: 'processing', ...(task.progress === undefined ? {} : { progress: task.progress }) }
           : { id: taskQuery[1], status: 'completed', result: { videos: [{ url: [`${fixtureOrigin}${videoResultPath}`] }] } } })
         return
       }
@@ -707,7 +783,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       }
       if (record.path === '/v1/user/balance') {
         accountBalanceProbes.push(record)
-        jsonResponse(response, 200, { success: true, remain_credits: 52.3 })
+        jsonResponse(response, 200, { success: true, remain_credits: accountCredits })
       } else {
         balanceProbes.push(record)
         jsonResponse(response, 200, { remain_balance: -1 })
@@ -774,6 +850,23 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       const taskId = `higgsfield-${++taskSequence}`
       tasks.set(taskId, { body: record.body })
       jsonResponse(response, 200, { request_id: taskId, status: 'queued' })
+      return
+    }
+    // 原生 Gemini 的读图口：没指定模型时，拆片逐镜读画面自动选的就是它（`autoImageReader`）。一镜一问、次数不定，只接常驻应答。
+    const geminiReader = /^\/v1beta\/models\/[^/:]+:streamGenerateContent/.test(record.path)
+      ? standing.find((entry) => entry.match(record.body, record)) : undefined
+    if (geminiReader) {
+      geminiReader.hits += 1
+      record.standing = geminiReader.label
+      // 应答可以是一个还没落定的 promise：走查据此停在「读到一半」。
+      const reply = await (typeof geminiReader.reply === 'function' ? geminiReader.reply(record.body, record) : geminiReader.reply)
+      validateReply(reply, false)
+      if (!canWrite(response)) return
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      response.end(`data: ${JSON.stringify({
+        candidates: [{ index: 0, content: { role: 'model', parts: [{ text: reply.text }] }, finishReason: 'STOP' }],
+        usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 160, totalTokenCount: 1360 },
+      })}\n\n`)
       return
     }
     if (!textRequest) {
@@ -864,13 +957,19 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
     const baseURL = `http://127.0.0.1:${server.address().port}`
     fixtureOrigin = baseURL
     await mkdir(settingsDir, { recursive: true })
-    const catalog = await modelCatalog(baseURL, {
-      generationProvider, extraImageVendor, contextWindow,
+    const catalogFile = path.join(settingsDir, 'model-catalog.json')
+    const installCatalog = async (seeded = null) => writeFile(catalogFile, `${JSON.stringify(await modelCatalog(baseURL, {
+      locale, generationProvider, extraImageVendor, seeded, contextWindow,
       // seedApimartKey: false = 目录里不预置那把钥匙，由走查自己走可见的接入页把 key 填进去（付费走查 env-key 路的演练）。
       ...(builtinMode && seedApimartKey ? { apimartKey: encryptApimartKey({ rootDir, userDataDir, appName }) } : {}),
-    })
-    await writeFile(path.join(settingsDir, 'model-catalog.json'), `${JSON.stringify(catalog, null, 2)}\n`, { flag: 'wx' })
+    }), null, 2)}\n`, seeded ? undefined : { flag: 'wx' })
+    if (!freshInstall) await installCatalog()
     return {
+      /** 只给 `freshInstall`：App 已经自己建好目录并关掉之后，把对话模型和钥匙加进那一份。 */
+      async installCatalog() {
+        if (!freshInstall) throw new Error('installCatalog requires a fresh install fixture')
+        await installCatalog(JSON.parse(await readFile(catalogFile, 'utf8')))
+      },
       baseURL, requests, images, videos, speeches, transcriptions, uploads, unexpected, modelListProbes, balanceProbes, accountBalanceProbes, close, generationProvider,
       /** 已受理的 apimart 图片任务先停在 `processing`（true），放开后下一次轮询照常出图（false）。 */
       holdTasks(on) { holdTasks = Boolean(on) },
@@ -890,6 +989,11 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       },
       /** 供应商那边出片了：此后每次查询都回 completed + 真 mp4 的地址。 */
       releaseVideos() { videosHeld = false },
+      /** 只放这一条出片，别的照旧在出。 */
+      releaseVideo(taskId) { tasks.get(taskId).released = true },
+      /** 这一条从此刻起回「失败」（受理以后才没成）。 */
+      failTask(taskId, message) { tasks.get(taskId).behavior = { fail: { message } } },
+      setAccountCredits(credits) { accountCredits = credits },
       taskPolls(taskId) { return tasks.get(taskId)?.polls ?? 0 },
       setTaskProgress(taskId, progress) { tasks.get(taskId).progress = progress },
       /** 每个视频任务被查询过几次（证「宿主一直在问」而不是停手了）。 */

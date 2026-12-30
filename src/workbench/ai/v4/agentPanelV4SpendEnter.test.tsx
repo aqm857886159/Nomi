@@ -5,14 +5,14 @@ import type { PendingSpendConfirm } from '../../../desktop/productionRunBridgeTy
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { PROJECT_ID, spendWorld, shotsDraft, resetSpendFixture, settleMicrotasks } from '../../../../electron/capabilityCore/agentPanelSpendConfirmTestUtils'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import '../../../i18n'
+import i18n from '../../../i18n'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import type { PromptEditorProps } from '../../assets/PromptEditor'
 import { AgentPanelV4Panel, type AgentPanelV4PanelProps } from './AgentPanelV4Panel'
 import { projectSpendCard } from './agentPanelSpendCard'
 import { createReactTestRenderer } from './testReactRenderer'
 
-vi.mock('../../generation/list/generationListModelLabels', () => ({ useNodeModelOption: () => () => undefined }))
+vi.mock('../../generation/list/generationListModelLabels', () => ({ useCatalogModelName: () => () => null, useModelLabels: () => () => '' }))
 vi.mock('../../../ui/toast', async (original) => ({ ...await original<object>(), toast: vi.fn() }))
 let editor: PromptEditorProps
 vi.mock('../../assets/PromptEditor', () => ({
@@ -147,7 +147,7 @@ describe('Agent spend bar and composer share Enter', () => {
       expect(world.renderer.handOverCalls, 'stale Enter started a second handoff').toHaveLength(1)
       expect(replay).toMatchObject({ ok: false })
       display()
-      expect(card.slot?.confirmLabel).toBe(zhAgentPanelV4.spendCard.retry)
+      expect(card.slot?.confirmLabel).toBe(`${zhAgentPanelV4.spendCard.retry} · ${i18n.t('generationCommon.composer.sendCost.unknownPill')}`)
       panel.render({ slot: card.slot, slotHandlers: handlers })
       enter()
       expect(ipc).toHaveBeenCalledTimes(2)
@@ -198,7 +198,7 @@ describe('Agent spend bar and composer share Enter', () => {
     if (next === 'delayed next quote') vi.advanceTimersByTime(2000)
     const newQuote = next.endsWith('next quote')
     const nextSlot = offer(newQuote ? 'second' : 'first', next === 'retry')
-    if (next === 'retry') expect(nextSlot.confirmLabel).toBe('agentPanelV4.spendCard.retry')
+    if (next === 'retry') expect(nextSlot.confirmLabel).toBe('agentPanelV4.spendCard.retry · generationCommon.composer.sendCost.unknownPill')
     render({ slot: nextSlot })
     vi.advanceTimersByTime(40)
     enter({ repeat: false })

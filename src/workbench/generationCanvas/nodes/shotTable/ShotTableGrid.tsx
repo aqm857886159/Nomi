@@ -1,6 +1,7 @@
 import type { JSX } from 'react'
 import type { ShotTableColumn } from '../../../../../electron/shared/canvas/shotTable'
 import { useTranslation } from 'react-i18next'
+import { usePausedFeature } from '../../../../desktop/pausedFeatureStore'
 import { cn } from '../../../../utils/cn'
 import { WorkbenchButton } from '../../../../design'
 import type { ShotTableRowView } from './selectShotTableRows'
@@ -24,6 +25,7 @@ type Props = {
 }
 export function ShotTableGrid({ rows, compact, rowMetrics, selectedIds, onSelect, factColumns, onEditCell, onColumnMenu, onRetry }: Props): JSX.Element {
   const { t } = useTranslation()
+  const retryPaused = usePausedFeature('deconstruct')
   // 中档（compact）只留 镜 · 关键帧 · 景别 · 画面（2026-10-18 拆解前选模型 图 4）；用户藏掉的列在哪一档都不出。
   const visibleFacts = factColumns.filter(column => column.visible).slice().sort((a, b) => a.order - b.order)
   const facts = compact ? visibleFacts.filter(column => COMPACT_FACT_COLUMNS.has(column.columnId)) : visibleFacts
@@ -54,7 +56,8 @@ export function ShotTableGrid({ rows, compact, rowMetrics, selectedIds, onSelect
           {facts.map(column => <td key={column.columnId} className="px-2" onDoubleClick={event => { event.stopPropagation(); onEditCell?.(row.id, column.columnId, row.cells?.[column.columnId] ?? '') }}><span className="block truncate" title={row.visionFailed && !row.cells?.[column.columnId] ? row.failureReason ?? undefined : row.cells?.[column.columnId]}>{row.visionFailed && !row.cells?.[column.columnId] ? t('shotTable.unread') : row.cells?.[column.columnId] || '—'}</span></td>)}
         <td className="px-2 text-micro"><span className={cn('inline-flex items-center gap-1.5', row.visionFailed ? 'text-nomi-danger' : 'text-nomi-ink-60')}><span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />{row.visionFailed ? t('shotTable.unread') : '—'}</span>
           {row.visionFailed && row.failureReason && <span data-testid="shot-table-row-failure-reason" title={row.failureReason} className="block truncate text-nomi-ink-60">{row.failureReason}</span>}
-          {row.visionFailed && onRetry && <WorkbenchButton size="sm" variant="default" onClick={() => onRetry(row.id)}>{t('shotTable.retry')}</WorkbenchButton>}
+          {row.visionFailed && onRetry && <WorkbenchButton size="sm" variant="default" disabled={retryPaused} onClick={() => onRetry(row.id)}>{t('shotTable.retry')}</WorkbenchButton>}
+          {row.visionFailed && onRetry && retryPaused && <span className="block text-nomi-ink-60">{t('common.featurePaused')}</span>}
         </td>
       </tr>)}</tbody>
     </table>

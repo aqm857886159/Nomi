@@ -26,7 +26,7 @@ import { FirstFilmHint } from '../onboarding/FirstFilmHint'
 import { drawnTextClips } from '../timeline/textOverlayCanvas'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PreviewAudioHost } from './PreviewMediaHost'
-import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
+import { usePreviewBgmPlayback, useShortAudioSlots } from './usePreviewBgmPlayback'
 import { resumePreviewAudioOutput } from './previewAudioOutput'
 import { aspectName, previewRatioOf } from './previewAspectRatios'
 import { exportFailureStands, exportTimelineToMp4, isExportCancelledError, readExportFailure, type ExportFailure, type ExportProgressStatus } from '../export/exportApi'
@@ -45,7 +45,7 @@ import { PreviewVideoStage } from './PreviewVideoStage'
 import { usePreviewStagePlan } from './usePreviewVideoPlayheadSync'
 import { isClickOnOwnSurface } from '../../design/ownSurfaceClick'
 import {
-  PREVIEW_EXPORT_EVENT,
+  onPreviewExportRequested,
   PREVIEW_EXPORT_IDLE,
   PREVIEW_FULLSCREEN_EVENT,
   PREVIEW_TEXT_EDIT_EVENT,
@@ -58,6 +58,7 @@ import {
 } from './previewExportRequest'
 
 type PreviewAudioTrackProps = {
+  onDurationChange: React.ReactEventHandler<HTMLAudioElement>
   clip: TimelineClip
   playing: boolean
   playheadFrame: number
@@ -67,7 +68,7 @@ type PreviewAudioTrackProps = {
   muted: boolean
 }
 
-function PreviewAudioTrack({ clip, playing, playheadFrame, fps, seekEpoch, volume, muted }: PreviewAudioTrackProps): JSX.Element | null {
+function PreviewAudioTrack({ clip, playing, playheadFrame, fps, seekEpoch, volume, muted, onDurationChange }: PreviewAudioTrackProps): JSX.Element | null {
   const { audioRef, audioUrl } = usePreviewBgmPlayback(clip, { playing, playheadFrame, fps, seekEpoch })
   if (!audioUrl) return null
   return (
@@ -80,6 +81,7 @@ function PreviewAudioTrack({ clip, playing, playheadFrame, fps, seekEpoch, volum
       volume={volume}
       muted={muted}
       src={audioUrl}
+      onDurationChange={onDurationChange}
       preload="auto"
       className="hidden"
       aria-hidden="true"
@@ -98,6 +100,9 @@ type TimelinePreviewProps = {
   mediaClockRef?: React.MutableRefObject<PreviewVideoMediaClockBridge>
   /** 右下角站着纸人头。 */
   cornerTaken?: boolean
+  /** 片库收着时，在播放栏最左边放一颗展开钮。 */
+  onExpandSource?: () => void
+  expandSourceButtonRef?: React.Ref<HTMLButtonElement>
 }
 
 export default function TimelinePreview({
@@ -108,10 +113,11 @@ export default function TimelinePreview({
   seekEpoch = 0,
   mediaClockRef,
   cornerTaken = false,
+  onExpandSource,
+  expandSourceButtonRef,
 }: TimelinePreviewProps): JSX.Element {
   const { t } = useTranslation()
   const playerRef = React.useRef<HTMLDivElement | null>(null)
-  const stageRef = React.useRef<HTMLDivElement | null>(null)
   const startEditSession = useTimelineEditSession()
   const roomRef = React.useRef<HTMLDivElement | null>(null)
   const [room, setRoom] = React.useState({ width: 0, height: 0 })
@@ -153,6 +159,10 @@ export default function TimelinePreview({
     },
     [playable.tracks, playheadFrame],
   )
+  const { short, measure: measureAudio } = useShortAudioSlots(activeAudioSlots, fps)
+  const audioNotice = short.length ? t('timelinePreview.jianying.difference.audioShort', {
+    shots: short.map(({ clip }) => clip.label || t('assetLibrary.audio')).join(t('timelinePreview.jianying.shotSeparator')),
+  }) : ''
   const { plan, hasMedia, visibleMediaClip } = usePreviewStagePlan(playable, shownFrameAt(timeline, playheadFrame), playing)
   const activeRatio = previewRatioOf(aspectRatio)
   const stageSize = React.useMemo(() => {
@@ -176,7 +186,7 @@ export default function TimelinePreview({
 
   // 全屏态跟随：用 fullscreenchange 同步图标，避免 document.fullscreenElement 在渲染期不反应。
   React.useEffect(() => {
-    const onChange = () => setIsFullscreen(document.fullscreenElement === stageRef.current)
+    const onChange = () => setIsFullscreen(document.fullscreenElement === roomRef.current)
     document.addEventListener('fullscreenchange', onChange)
     return () => document.removeEventListener('fullscreenchange', onChange)
   }, [])
@@ -188,7 +198,7 @@ export default function TimelinePreview({
   }, [setTimelinePlayhead])
 
   const toggleFullscreen = React.useCallback(() => {
-    const el = stageRef.current
+    const el = roomRef.current
     if (!el) return
     if (document.fullscreenElement) void document.exitFullscreen()
     else void el.requestFullscreen?.()
@@ -320,11 +330,7 @@ export default function TimelinePreview({
     }
   }, [exportQuality, exportResolution, generationNodes, timeline, t])
 
-  React.useEffect(() => {
-    const onExportRequest = (event: Event) => { void handleExport((event as CustomEvent<readonly PreviewAspectRatio[]>).detail) }
-    window.addEventListener(PREVIEW_EXPORT_EVENT, onExportRequest)
-    return () => window.removeEventListener(PREVIEW_EXPORT_EVENT, onExportRequest)
-  }, [handleExport])
+  React.useEffect(() => onPreviewExportRequested((aspects) => { void handleExport(aspects) }), [handleExport])
 
   // 预览页的唯一导出入口是应用顶栏右上那颗「导出 MP4」（合同 §2.2）；事件桥让 transport 与导出实现解耦。
 
@@ -379,14 +385,18 @@ export default function TimelinePreview({
           )}
         </div>
       ) : null}
+      {!visibleExportError && audioNotice && (
+        <div role="status" title={audioNotice} className="absolute inset-x-3 top-1 z-[4] truncate text-center text-caption text-nomi-warning-ink">
+          {audioNotice}
+        </div>
+      )}
       {/* 按钮一排在画面下面，剩下的都归画面。 */}
       <div ref={playerRef} {...fileDrop.handlers} className={cn(
         'workbench-preview-player__stage-area relative flex w-full min-w-0 flex-1 flex-col p-3',
         visibleExportError?.failure.sentence ? 'min-h-52' : 'min-h-0',
       )}>
-      <div ref={roomRef} className="grid min-h-0 w-full flex-1 place-items-center">
+      <div ref={roomRef} className="grid min-h-0 w-full flex-1 place-items-center [&:fullscreen]:bg-black">
       <div
-        ref={stageRef}
         className={cn(
           'workbench-preview-player__stage',
           'relative max-w-full max-h-full grid place-items-center overflow-hidden rounded-field',
@@ -438,6 +448,7 @@ export default function TimelinePreview({
         {activeAudioSlots.map(({ key, clip }) => (
           <PreviewAudioTrack
             key={key}
+            onDurationChange={event => measureAudio(key, event.currentTarget)}
             clip={clip}
             playing={playing}
             playheadFrame={playheadFrame}
@@ -486,6 +497,8 @@ export default function TimelinePreview({
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
         onAddText={addText}
+        onExpandSource={onExpandSource}
+        expandSourceButtonRef={expandSourceButtonRef}
       />
       </div>
     </section>

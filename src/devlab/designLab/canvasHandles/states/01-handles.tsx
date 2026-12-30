@@ -3,15 +3,16 @@ import React from 'react'
 import type { LabState } from '../../labScreen'
 import { FIXTURES, HandlesStage } from '../canvasHandlesLabKit'
 
-const SOURCE = '用户 10-08 拍板 ①②（Design 画布）；设计卡 docs/plan/2026-10-08-canvas-handles.md'
-const MIRRORS = 'src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.ts:35'
+const SOURCE = '用户 10-08 拍板 ①②（Design 画布）+ 12-29 只留加号圈；设计卡 docs/plan/2026-10-08-canvas-handles.md'
+const MIRRORS = 'src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.ts:126'
+const LAYOUT_MIRRORS = 'src/workbench/generationCanvas/reactFlow/generationCanvasReactFlowVisualContract.ts:54'
 const MENU_MIRRORS = 'src/workbench/generationCanvas/quickActions/connectionMenuModel.ts:23'
 const PICK_MIRRORS = 'src/workbench/generationCanvas/components/CanvasPickModeLayer.tsx:12'
 
 export const HANDLE_STATES: readonly LabState[] = [
   {
     id: 'ch-01-gen-selected-zh',
-    name: '选中生成类图片卡：左右都有「+」；旁边没选中的上传素材卡只有右侧小圆点',
+    name: '选中生成类图片卡：左右都有「+」；旁边没选中的上传素材卡边沿干净（悬停才出圈）',
     source: SOURCE,
     mirrors: MIRRORS,
     coverage: 'shell',
@@ -19,7 +20,7 @@ export const HANDLE_STATES: readonly LabState[] = [
   },
   {
     id: 'ch-01-gen-selected-en',
-    name: '选中生成类图片卡：左右都有「+」；旁边没选中的上传素材卡只有右侧小圆点（英文）',
+    name: '选中生成类图片卡：左右都有「+」；旁边没选中的上传素材卡边沿干净（英文）',
     source: SOURCE,
     mirrors: MIRRORS,
     coverage: 'shell',
@@ -27,7 +28,7 @@ export const HANDLE_STATES: readonly LabState[] = [
   },
   {
     id: 'ch-01-gen-selected-zh-dark',
-    name: '选中生成类图片卡：左右都有「+」；旁边没选中的上传素材卡只有右侧小圆点（暗色）',
+    name: '选中生成类图片卡：左右都有「+」；旁边没选中的上传素材卡边沿干净（暗色）',
     source: SOURCE,
     mirrors: MIRRORS,
     coverage: 'shell',
@@ -36,7 +37,7 @@ export const HANDLE_STATES: readonly LabState[] = [
   },
   {
     id: 'ch-02-asset-selected-zh',
-    name: '选中上传素材卡：只有右「+」（它不收任何输入）；没选中的生成卡两侧小圆点',
+    name: '选中上传素材卡：只有右「+」（它不收任何输入）；没选中的生成卡边沿干净',
     source: SOURCE,
     mirrors: MIRRORS,
     coverage: 'shell',
@@ -44,7 +45,7 @@ export const HANDLE_STATES: readonly LabState[] = [
   },
   {
     id: 'ch-02-asset-selected-en',
-    name: '选中上传素材卡：只有右「+」（它不收任何输入）；没选中的生成卡两侧小圆点（英文）',
+    name: '选中上传素材卡：只有右「+」（它不收任何输入）；没选中的生成卡边沿干净（英文）',
     source: SOURCE,
     mirrors: MIRRORS,
     coverage: 'shell',
@@ -52,12 +53,44 @@ export const HANDLE_STATES: readonly LabState[] = [
   },
   {
     id: 'ch-02-asset-selected-zh-dark',
-    name: '选中上传素材卡：只有右「+」（它不收任何输入）；没选中的生成卡两侧小圆点（暗色）',
+    name: '选中上传素材卡：只有右「+」（它不收任何输入）；没选中的生成卡边沿干净（暗色）',
     source: SOURCE,
     mirrors: MIRRORS,
     coverage: 'shell',
     scheme: 'dark',
     render: () => <HandlesStage locale="zh-CN" nodes={[FIXTURES.genImage(), FIXTURES.asset()]} selectedId="h-asset" />,
+  },
+  {
+    id: 'ch-02b-unselected-hover-zh',
+    name: '没点中、鼠标在卡上：只在悬停的这张卡可用侧浮现同一个「+」圈',
+    source: SOURCE,
+    mirrors: MIRRORS,
+    coverage: 'shell',
+    render: () => <HandlesStage locale="zh-CN" nodes={[FIXTURES.genImage(), FIXTURES.asset()]} hoverId="h-gen" />,
+  },
+  {
+    id: 'ch-02b-unselected-hover-en',
+    name: 'Unselected card hovered: the same + ring appears only on the hovered card (EN)',
+    source: SOURCE,
+    mirrors: MIRRORS,
+    coverage: 'shell',
+    render: () => <HandlesStage locale="en" nodes={[FIXTURES.genImage(), FIXTURES.asset()]} hoverId="h-gen" />,
+  },
+  {
+    id: 'ch-02c-tight-gap-zh',
+    name: '两卡挨得很近（只隔 20px）：圈放不下时骑在自己卡边上，不盖邻卡',
+    source: SOURCE,
+    mirrors: LAYOUT_MIRRORS,
+    coverage: 'shell',
+    render: () => <HandlesStage locale="zh-CN" nodes={[FIXTURES.genImage(200, 150), FIXTURES.asset(520, 150)]} selectedId="h-gen" />,
+  },
+  {
+    id: 'ch-02c-tight-gap-en',
+    name: 'Cards 20px apart: + ring straddles its own card edge without overlapping the neighbor (EN)',
+    source: SOURCE,
+    mirrors: LAYOUT_MIRRORS,
+    coverage: 'shell',
+    render: () => <HandlesStage locale="en" nodes={[FIXTURES.genImage(200, 150), FIXTURES.asset(520, 150)]} selectedId="h-gen" />,
   },
   {
     id: 'ch-03-right-menu-zh',

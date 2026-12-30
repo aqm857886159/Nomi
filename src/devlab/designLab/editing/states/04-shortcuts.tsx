@@ -20,7 +20,7 @@ export const SHORTCUTS_STATES: readonly LabState[] = [
     coverage: 'shell',
     render: () => (
       <FixedStage width={420} height={780}>
-        <TimelineShortcutsDialog onClose={NOOP} />
+        <TimelineShortcutsDialog withinPortal={false} onClose={NOOP} />
       </FixedStage>
     ),
   },

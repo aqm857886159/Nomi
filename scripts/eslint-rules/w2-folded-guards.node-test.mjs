@@ -37,6 +37,58 @@ test('w2-storyboard-owner/single-owner blocks raw shot.params outside allowed ow
   assert.ok(!green.includes('w2-storyboard-owner/single-owner'))
 })
 
+test('storyboard owner detects direct, optional and computed params access', async () => {
+  const rule = 'w2-storyboard-owner/single-owner'
+  const files = [
+    'src/workbench/creation/probeShot.ts',
+    'src/workbench/generationCanvas/agent/storyboardPlan.ts',
+    'src/workbench/creation/storyboard/exec/storyboardProjection.ts',
+  ]
+  for (const file of files) {
+    for (const expression of [
+      'shot.params',
+      'shot?.params',
+      "shot['params']",
+      "shot?.['params']",
+      'keyframe.params',
+      'keyframe?.params',
+      'keyframe["params"]',
+    ]) {
+      const errors = await lintErrors(
+        file,
+        `export const read = (shot: any, keyframe: any) => ${expression};\n`,
+      )
+      assert.equal(
+        errors.filter((id) => id === rule).length,
+        1,
+        `${file}: ${expression} — ${JSON.stringify(errors)}`,
+      )
+    }
+  }
+})
+
+test('storyboard owner ignores unrelated bindings, comments and strings', async () => {
+  const errors = await lintErrors(
+    'src/workbench/creation/probeShot.ts',
+    `
+      // shot.params
+      /* keyframe?.params */
+      export const note = "shot.params";
+      export const read = (snapshot: any, shot: any, params: string) =>
+        [snapshot.params, snapshot?.params, snapshot['params'], shot[params]];
+    `,
+  )
+  assert.ok(!errors.includes('w2-storyboard-owner/single-owner'))
+})
+
+test('storyboard owner permits computed access in the scope owner', async () => {
+  const errors = await lintErrors(
+    'src/workbench/generationCanvas/agent/storyboardShotScope.ts',
+    "export const read = (shot: any) => shot?.['params'];\n",
+  )
+  assert.ok(!errors.includes('w2-storyboard-owner/single-owner'))
+})
+
 test('w2-heavy-path/zero-debt blocks main-process sync child processes and ffmpeg -loop', async () => {
   const syncChild = await lintErrors('electron/probeHeavy.ts', 'import { execFileSync } from "node:child_process"; export const x = () => execFileSync("echo", ["hi"]);\n')
   assert.ok(syncChild.includes('w2-heavy-path/zero-debt'), JSON.stringify(syncChild))

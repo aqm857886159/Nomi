@@ -30,7 +30,7 @@ export function PriceTotalsEstimate({ totals, className, board }: { totals: Pric
       </span>
       {printed.amount !== null && printed.unknownCount > 0 ? (
         <span className={cn('text-micro text-nomi-ink-40 whitespace-nowrap')} data-batch-plan-cost-unknown>
-          {t('generationCommon.batchPlan.estCostUnknownCount', { count: printed.unknownCount })}
+          {t(totals.partlyUnknown ? 'generationCommon.batchPlan.estCostPartUnknownCount' : 'generationCommon.batchPlan.estCostUnknownCount', { count: printed.unknownCount })}
         </span>
       ) : null}
     </span>

@@ -114,6 +114,20 @@ describe('导出前把素材存到本机', () => {
     }
   })
 
+  it('同一组里画布导入卡和 AI 镜头都丢文件时，只给能生成的镜头报重新生成', async () => {
+    const file = localOf('uploaded.mp4')
+    const ai = localOf('render.mp4')
+    gone.add(file)
+    gone.add(ai)
+    const timeline = timelineOf(clip('客户片', file), clip('生成片', ai, { startFrame: 24, endFrame: 48 }))
+    const error = await save(timeline, [node('客户片', file, { kind: 'asset' }), node('生成片', ai)]).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(TimelineMediaError)
+    const lines = (error as Error).message.split('\n')
+    expect(lines.find(line => line.includes('客户片'))).toContain(i18n.t('timelineEditor.chooseFile'))
+    expect(lines.find(line => line.includes('客户片'))).not.toContain(i18n.t('generationCommon.composer.regenerate'))
+    expect(lines.find(line => line.includes('生成片'))).toContain(i18n.t('generationCommon.composer.regenerate'))
+  })
+
   it('照提示到画布重新生成：时间轴跟着换成新的，再来一次就走得通', async () => {
     const web = 'https://cdn.test/a.mp4'
     dead = { [web]: 'link-expired' }

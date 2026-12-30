@@ -32,6 +32,7 @@ import { notify } from '../../ui/notificationPolicy'
 import { FeedbackButton } from '../../ui/community/FeedbackButton'
 import { rejectionOf, reportMediaImport, unsupportedKindRejection, type AssetImportRejectionReport } from './assetImportRejection'
 import {
+  AssetCompactGrid,
   AssetGridCell,
   AssetLibraryEmptyState,
   FolderGridCell,
@@ -473,13 +474,14 @@ export function AssetLibraryContent({
     }
   }, [closeIfCurrent, projectId, reportDeletion, present, report, t])
 
-  const renderAssetCell = (asset: AssetRef, isCompact = false): JSX.Element => (
+  const renderAssetCell = (asset: AssetRef, isCompact = false, gridPortrait = false): JSX.Element => (
     <AssetGridCell
       key={asset.id}
       asset={asset}
       showDuration={usageContext === 'timeline'}
       caption={captionFor(asset)}
       compact={isCompact}
+      gridPortrait={isCompact ? gridPortrait : false}
       selectable={projectSelectionEnabled}
       selected={selectedIds.has(asset.id)}
       dragHint={assetBelongsToProject(asset, projectId) ? assetDragHint : t('assetLibrary.externalAssetHint')}
@@ -495,9 +497,7 @@ export function AssetLibraryContent({
   // In the editing sidebar the new clips also precede any existing folders.
   const aboveFolders = compact && visibleFolders.length ? importedCount : 0
   const compactGrid = (items: readonly AssetRef[]) => (
-    <div style={{ columnCount: 3, columnGap: '10px' }}>
-      {items.map((asset) => renderAssetCell(asset, true))}
-    </div>
+    <AssetCompactGrid items={items} allItems={scopedAssets} renderItem={(asset, portrait) => renderAssetCell(asset, true, portrait)} />
   )
 
   return (
@@ -628,7 +628,7 @@ export function AssetLibraryContent({
             }}
           />
         ) : (
-        <div ref={setScrollEl} className={cn('flex-1 overflow-y-auto', compact ? 'px-3 pb-3' : 'px-3.5 pb-4')}>
+        <div ref={setScrollEl} className={cn('flex-1 overflow-y-auto', compact ? 'px-2.5 pb-3' : 'px-3.5 pb-4')}>
           {sourceFilter === 'all' && allProjectAssetsPartial ? (
             <div className="mb-2 rounded-nomi-sm border border-nomi-warning/25 bg-nomi-warning-soft px-2.5 py-2 text-micro text-nomi-warning" role="status">
               {t('assetLibrary.partialResults')}

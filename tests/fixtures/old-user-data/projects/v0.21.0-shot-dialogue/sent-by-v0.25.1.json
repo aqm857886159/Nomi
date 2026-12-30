@@ -1,0 +1,9 @@
+{
+  "spoken/image": "店门半开，小周的手搭在门把上",
+  "spoken/video": "近景，小周推开店门\n\n对白：小周：有人吗？",
+  "rendered/video": "老板从柜台后抬头\n\n对白：老板：随便看。",
+  "own-caption/video": "小周在书架前停下\n\n对白：小周：我找一本地图册。",
+  "already-in-prompt/video": "特写，老板说：「最后一本了。」\n\n对白：最后一本了。",
+  "still/image": "摊开的地图册，页角卷起",
+  "silent/video": "空镜，雨打在店招上"
+}

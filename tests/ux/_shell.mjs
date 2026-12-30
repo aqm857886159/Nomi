@@ -26,7 +26,7 @@
 //     加节点条（`.generation-canvas-v2-toolbar`）宽时居中，窄时贴着帮助。流程在末尾的「+」前，「+」里有空间一组。
 //   · 新建项目：右上角「新建项目」，空库、库里有项目都在那儿。「打开文件夹」空库时收在它旁边的小箭头里。
 import { require as tsxRequire } from 'tsx/cjs/api'
-import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { findCanvasBlankPoint, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
@@ -442,6 +442,29 @@ export async function canvasZoomOutAboveDetailLine(win, label = 'zoom out above 
   return false
 }
 
+/**
+ * 放大到细节线以上（与 canvasZoomOutAboveDetailLine 对偶）：开场全览多张卡时，自动适屏可能缩到细节线以下，
+ * 失选卡片按设计退回轻量卡（不挂版本宫格 / 卡面控件）。判线只读产品唯一主人，点 + 到越线并等视口停稳。
+ */
+export async function canvasZoomInAboveDetailLine(win, label = 'zoom in above detail line') {
+  const { isZoomedOutForLightweight, LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } = detailLine()
+  const percent = (viewport) => `${Math.round(viewport.zoom * 1000) / 10}%`
+  const before = await readCanvasViewport(win)
+  if (!before) throw new Error(`${label}：读不到画布视口`)
+  if (!isZoomedOutForLightweight(before.zoom)) return false
+  let current = before
+  for (let step = 0; step < 12; step += 1) {
+    await canvasZoomStep(win, 'in', label)
+    await waitForCanvasViewportSettled(win)
+    current = await readCanvasViewport(win)
+    if (current && !isZoomedOutForLightweight(current.zoom)) {
+      console.log(`  [画布] ${label}：缩放 ${percent(before)} → ${percent(current)}`)
+      return true
+    }
+  }
+  throw new Error(`${label}：连点放大后缩放 ${current ? percent(current) : '未知'} 仍在细节线（${LIGHTWEIGHT_NODE_ZOOM_THRESHOLD * 100}%）以下`)
+}
+
 /** 缩放簇里的 ⋯（视图选项）触发钮。开 / 关 / 判焦点都经它，别在走查里按文案另抄一份。 */
 export function canvasViewOptionsButton(win) {
   return win.locator(CANVAS_ZOOM_BAR).getByRole('button', { name: navAny('viewOptions') })
@@ -552,7 +575,7 @@ export async function assertInLibrary(win, label = '应该在项目库') {
 export async function createBlankProject(win, label = 'create blank project') {
   await expect(newProjectEntry(win), `${label}：项目库里没有「新建项目」入口（不在项目库？）`).toBeVisible()
   await clickOrFail(newProjectEntry(win), label)
-  await expect(win.locator(`${STAGE_CENTER} [data-mode]`).first(), `${label}：点完没进项目（顶栏没出现工作区分段）`).toBeVisible()
+  await expectVisible(win.locator(`${STAGE_CENTER} [data-mode][aria-current="page"]`), `${label}：点完没进项目（顶栏没有可见的当前工作区）`)
 }
 
 const CANVAS_NODE = (kind) => `.generation-canvas-v2-node[data-kind="${kind}"]`
@@ -927,7 +950,7 @@ export async function openTimelineClipMenu(win, label = 'open timeline clip menu
 export async function showCreationDocument(win, label = 'show creation document') {
   const editor = win.locator('[data-creation-editor="true"]:visible').first()
   if (await editor.isVisible().catch(() => false)) return
-  const back = win.locator('[data-storyboard-plan-footer="true"]:visible').getByRole('button', { name: new RegExp(`^(${alternatives(['storyboardEditor.backToCreation'])})$`) }).first()
+  const back = win.locator('[data-storyboard-plan-header="true"]:visible').getByRole('button', { name: new RegExp(`^(${alternatives(['storyboardEditor.backToCreation'])})$`) }).first()
   await clickOrFail(back, `${label}：点分镜编辑器底栏「返回原稿」`)
   await expect(editor, `${label}：点了「返回原稿」，文稿编辑器没出来`).toBeVisible()
 }

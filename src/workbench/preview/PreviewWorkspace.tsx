@@ -29,7 +29,6 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import {
   EDITING_CARD_GAP,
   EDITING_PANEL_BOUNDS,
-  EDITING_PANEL_RAIL_WIDTH,
   editingSourceDragIntent,
   editingTimelineHeightMax,
   resolveEditingStageFrame,
@@ -64,22 +63,28 @@ const APPLY_TOLERANCE_PX = 1
 const APPLY_ATTEMPTS = 3
 
 /** 卡和卡之间那条缝，就是把手。平时看不见，指上去、按着、键盘停在上面时出一根短条。 */
-function SplitHandle({ vertical = false }: { vertical?: boolean }): JSX.Element {
+function SplitHandle({ vertical = false, hidden = false }: { vertical?: boolean; hidden?: boolean }): JSX.Element {
   return (
     <Separator
+      disabled={hidden}
+      aria-hidden={hidden || undefined}
       className={cn(
         'group relative z-10 flex flex-none items-center justify-center outline-none',
-        vertical ? 'w-2 cursor-col-resize' : 'h-2 cursor-row-resize',
+        hidden
+          ? (vertical ? 'pointer-events-none w-0 overflow-hidden' : 'pointer-events-none h-0 overflow-hidden')
+          : (vertical ? 'w-2 cursor-col-resize' : 'h-2 cursor-row-resize'),
       )}
       onPointerDownCapture={() => useWorkbenchStore.getState().editingPanelHistory.activate()}
       onFocusCapture={() => useWorkbenchStore.getState().editingPanelHistory.activate()}
     >
-      <span
-        className={cn(
-          'rounded-pill bg-nomi-ink-30 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100',
-          vertical ? 'h-9 w-1' : 'h-1 w-16',
-        )}
-      />
+      {hidden ? null : (
+        <span
+          className={cn(
+            'rounded-pill bg-nomi-ink-30 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100',
+            vertical ? 'h-9 w-1' : 'h-1 w-16',
+          )}
+        />
+      )}
     </Separator>
   )
 }
@@ -108,6 +113,7 @@ function useApplyGroupLayout(group: React.RefObject<GroupImperativeHandle | null
     const wanted = latest.current
     if (!signature || !wanted) return undefined
     const total = wanted.reduce((sum, [, pixels]) => sum + pixels, 0)
+    if (total <= 0) return undefined
     const requested: Layout = Object.fromEntries(wanted.map(([id, pixels]) => [id, (pixels / total) * 100]))
     let frame = 0
     let attempts = APPLY_ATTEMPTS
@@ -124,7 +130,19 @@ function useApplyGroupLayout(group: React.RefObject<GroupImperativeHandle | null
   }, [group, signature])
 }
 
-export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectShownAspect>; cornerTaken?: boolean }): JSX.Element {
+export function PreviewStagePlayer({
+  timeline,
+  aspectRatio,
+  cornerTaken = false,
+  onExpandSource,
+  expandSourceButtonRef,
+}: {
+  timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']
+  aspectRatio: ReturnType<typeof selectShownAspect>
+  cornerTaken?: boolean
+  onExpandSource?: () => void
+  expandSourceButtonRef?: React.Ref<HTMLButtonElement>
+}): JSX.Element {
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const setTimelinePlaying = useWorkbenchStore((state) => state.setTimelinePlaying)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
@@ -169,6 +187,8 @@ export function PreviewStagePlayer({ timeline, aspectRatio, cornerTaken = false 
       mediaClockRef={mediaClockRef}
       timeline={timeline}
       cornerTaken={cornerTaken}
+      onExpandSource={onExpandSource}
+      expandSourceButtonRef={expandSourceButtonRef}
     />
   )
 }
@@ -194,7 +214,8 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
   const cardWidth = useAgentFormStore((state) => state.previewCardWidth)
   const setCardWidth = useAgentFormStore((state) => state.setPreviewCardWidth)
   const agentForm = useShownForm('preview')
-  const cardShown = previewCardShown(agentForm, useAgentNarrow('preview'))
+  const cardNarrow = useAgentNarrow('preview')
+  const cardShown = previewCardShown(agentForm, cardNarrow)
   const side = useEditingSide()
   useVersionsStayWithCard(active && cardShown)
   const inputHostRef = React.useRef<HTMLElement | null>(null)
@@ -205,6 +226,9 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
   const rowRef = React.useRef<HTMLDivElement | null>(null)
   const stageRef = React.useRef<HTMLDivElement | null>(null)
   const columnRef = React.useRef<HTMLDivElement | null>(null)
+  const expandSourceButtonRef = React.useRef<HTMLButtonElement | null>(null)
+  const collapseSourceButtonRef = React.useRef<HTMLButtonElement | null>(null)
+  const [sourceFocusTarget, setSourceFocusTarget] = React.useState<'expand' | 'collapse' | null>(null)
   // defaultSize 只是挂载那一帧的初值；之后每一刻的布局都由下面的求解结果整组套上去。
   const initialLayout = React.useRef(layout).current
 
@@ -218,6 +242,7 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
   }) : null), [cardShown, cardWidth, layout.sourceWidth, layout.visibility.source, rowWidth, sourceOpenedNow])
   const frameRef = React.useRef(frame)
   frameRef.current = frame
+  const sourceOpen = frame ? frame.source.open : layout.visibility.source
   const fits = frame?.rightCardFits
   const alignedRef = React.useRef(false)
   React.useLayoutEffect(() => {
@@ -234,15 +259,30 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
     [COLUMN_PANEL.timeline, timelineHeight],
   ] : null)
 
-  // 片库画展开还是画那一条，看它此刻真有多宽：不到最小宽就画那一条，展开的内容永远不挤进窄列。
-  const [sourceDrawnOpen, setSourceDrawnOpen] = React.useState(layout.visibility.source)
+  React.useEffect(() => {
+    if (!sourceFocusTarget) return
+    // 切换片库会改变右卡的宽窄档。先等上面的布局对齐，新按钮才会挂上。
+    if (active && fits === cardNarrow) return
+    if (active) (sourceFocusTarget === 'expand' ? expandSourceButtonRef : collapseSourceButtonRef).current?.focus()
+    setSourceFocusTarget(null)
+  }, [active, sourceFocusTarget, fits, cardNarrow])
+  const collapseSourceFromButton = React.useCallback(() => {
+    setSourceFocusTarget('expand')
+    showEditingPanel('source', false)
+  }, [showEditingPanel])
+  const expandSourceFromButton = React.useCallback(() => {
+    setSourceFocusTarget('collapse')
+    showEditingPanel('source', true)
+  }, [showEditingPanel])
   const onStageLayoutChanged = React.useCallback((_layout: Layout, meta: LayoutChangedMeta) => {
-    const pixels = sourcePanelRef.current?.getSize().inPixels
-    if (!meta.isUserInteraction || !frameRef.current || pixels === undefined) return
+    const panel = sourcePanelRef.current
+    if (!meta.isUserInteraction || !frameRef.current || !panel) return
+    // Enter 收起时新布局已经提交，DOM 仍可能是上一帧的宽度。
+    const pixels = panel.isCollapsed() ? 0 : panel.getSize().inPixels
     const { open, width } = editingSourceDragIntent(frameRef.current, pixels)
     if (width !== undefined) syncSize({ sourceWidth: width })
-    if (open !== undefined) showEditingPanel('source', open)
-  }, [showEditingPanel, sourcePanelRef, syncSize])
+    if (open === false) collapseSourceFromButton()
+  }, [collapseSourceFromButton, sourcePanelRef, syncSize])
   const onColumnLayoutChanged = React.useCallback((_layout: Layout, meta: LayoutChangedMeta) => {
     const height = timelinePanelRef.current?.getSize().inPixels
     if (meta.isUserInteraction && height !== undefined) syncSize({ timelineHeight: Math.round(height) })
@@ -293,31 +333,40 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
           ) : null}
           <Group orientation="vertical" className="min-h-0 flex-1" id="editing-surface-left" groupRef={columnGroupRef} elementRef={columnRef} onLayoutChanged={onColumnLayoutChanged}>
             <Panel id={COLUMN_PANEL.stage} minSize={EDITING_PANEL_BOUNDS.stage.min}>
-              <div ref={rowRef} className="relative flex size-full min-w-0">
+              {/* 纸人探头时身子藏在这排下面，不能撑出 Panel 的滚动条挤掉片库的宽度。 */}
+              <div ref={rowRef} className="relative flex size-full min-w-0 overflow-clip">
                 <Group orientation="horizontal" className="h-full min-w-0 flex-1" id="editing-surface-stage-row" groupRef={stageGroupRef} elementRef={stageRef} onLayoutChanged={onStageLayoutChanged}>
                   <Panel
                     id={STAGE_PANEL.source}
                     panelRef={sourcePanelRef}
-                    defaultSize={initialLayout.sourceWidth}
+                    defaultSize={initialLayout.visibility.source ? initialLayout.sourceWidth : 0}
                     minSize={EDITING_PANEL_BOUNDS.source.min}
                     maxSize={EDITING_PANEL_BOUNDS.source.max}
                     collapsible
-                    collapsedSize={EDITING_PANEL_RAIL_WIDTH}
+                    collapsedSize={0}
                     groupResizeBehavior="preserve-pixel-size"
-                    onResize={(size) => setSourceDrawnOpen(size.inPixels >= EDITING_PANEL_BOUNDS.source.min - 0.5)}
                   >
-                    <EditingDropZone className={cn('h-full min-w-0', workspacePanelFrame)} region={active && (!sourceDrawnOpen || sourceTab === 'shots') ? 'source' : null} rail={!sourceDrawnOpen}>
-                      <PreviewSourcePanel
-                        collapsed={!sourceDrawnOpen}
-                        onExpand={() => showEditingPanel('source', true)}
-                        onCollapse={() => showEditingPanel('source', false)}
-                      />
-                    </EditingDropZone>
+                    {sourceOpen ? (
+                      <EditingDropZone className={cn('h-full min-w-0', workspacePanelFrame)} region={active && sourceTab === 'shots' ? 'source' : null}>
+                        <PreviewSourcePanel
+                          onCollapse={collapseSourceFromButton}
+                          collapseButtonRef={collapseSourceButtonRef}
+                        />
+                      </EditingDropZone>
+                    ) : null}
                   </Panel>
-                  <SplitHandle vertical />
+                  <SplitHandle vertical hidden={!sourceOpen} />
                   <Panel id={STAGE_PANEL.preview} minSize={Math.min(frame?.preview ?? EDITING_PANEL_BOUNDS.preview.min, EDITING_PANEL_BOUNDS.preview.min)}>
                     <EditingDropZone className={cn('relative h-full min-w-0', workspacePanelFrame)} region={active ? 'stage' : null}>
-                      {active && <PreviewStagePlayer timeline={timeline} aspectRatio={previewAspectRatio} cornerTaken={agentForm === 'collapsed'} />}
+                      {active && (
+                        <PreviewStagePlayer
+                          timeline={timeline}
+                          aspectRatio={previewAspectRatio}
+                          cornerTaken={agentForm === 'collapsed'}
+                          onExpandSource={sourceOpen ? undefined : expandSourceFromButton}
+                          expandSourceButtonRef={expandSourceButtonRef}
+                        />
+                      )}
                       {showExamples ? <EditingExamples /> : null}
                     </EditingDropZone>
                   </Panel>
@@ -333,7 +382,7 @@ export default function PreviewWorkspace({ active = true, agentDockRef, agentCor
                   >
                     <AssistantPane
                       dockRef={agentDockRef}
-                      sizing={{ width: frame.rightCard.width, max: rightCardWidthMax(rowWidth, frame.source.width), onResize: setCardWidth }}
+                      sizing={{ width: frame.rightCard.width, max: rightCardWidthMax(rowWidth, frame.source), onResize: setCardWidth }}
                     >
                       {agentForm === 'float' ? (
                         <div className={cn('flex size-full min-h-0 flex-col', workspacePanelFrame)}>

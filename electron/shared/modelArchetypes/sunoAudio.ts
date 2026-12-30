@@ -35,25 +35,33 @@ const SUNO_SFX_MODES: ModelArchetype["modes"] = [
 //   公开版本仅 v6.1 / v6.1-wild / v6 / v6-wild / v6-mini（默认 v6）；不支持自定义模型、Max、variety 或目标时长。
 // - Kie music (https://docs.kie.ai/suno-api/generate-music.md)：
 //   仅 V6 / V6_MINI / V6_WILD / V6_1 / V6_1_WILD（V4/V4_5/V5/V5_5 已停用）；已直接删除旧 KIE V5.5 种子。
-const SUNO_VERSIONS = ["v6", "v6-wild", "v6-mini", "v6.1", "v6.1-wild"] as const;
+// 2026-12-27 精简（nomi-collab#469）：内置只留 v6-mini / v6.1 / v6.1-wild（及对应 sounds 档）；
+// 旧 v6 / v6-wild（及 sounds-v6 / sounds-v6-wild）经 legacyIds + identifierPatterns 迁到 v6.1 / v6.1-wild，
+// 保证 v0.25.1 老项目与自建中转照常识别。
+const SUNO_VERSION_SPECS: ReadonlyArray<{ version: string; legacyVersion?: string }> = [
+  { version: "v6-mini" },
+  { version: "v6.1", legacyVersion: "v6" },
+  { version: "v6.1-wild", legacyVersion: "v6-wild" },
+];
 
-export const SUNO_V6_ARCHETYPES: ModelArchetype[] = SUNO_VERSIONS.flatMap((version) => [
+export const SUNO_V6_ARCHETYPES: ModelArchetype[] = SUNO_VERSION_SPECS.flatMap(({ version, legacyVersion }) => [
   {
+    ...(legacyVersion ? { legacyIds: [`suno-${legacyVersion}`] } : {}),
     id: `suno-${version}`, family: "suno", label: `Suno ${version.toUpperCase()}`,
     kind: "audio" as const, defaultModeId: "music", transportTaskKind: "text_to_audio" as const,
-    identifierPatterns: [`suno-${version}`],
+    identifierPatterns: legacyVersion ? [`suno-${version}`, `suno-${legacyVersion}`] : [`suno-${version}`],
     sources: [
       {
         url: "https://docs.apimart.ai/en/api-reference/audios/music/generation.md",
         checkedAt: "2026-12-25",
         vendorKey: "apimart",
-        covers: "Basic inspiration mode (custom=false), explicit version v6/v6-wild/v6-mini/v6.1/v6.1-wild (v5/v5.5 retired HTTP 400); version vs custom_model_id mutually exclusive; style on main generation vs tags on extensions/covers.",
+        covers: "Basic inspiration mode (custom=false), explicit version v6-mini/v6.1/v6.1-wild (legacy v6/v6-wild retired to v6.1/v6.1-wild; v5/v5.5 retired HTTP 400); version vs custom_model_id mutually exclusive; style on main generation vs tags on extensions/covers.",
       },
       {
         url: "https://docs.kie.ai/suno-api/generate-music.md",
         checkedAt: "2026-12-25",
         vendorKey: "kie",
-        covers: "Active versions V6/V6_MINI/V6_WILD/V6_1/V6_1_WILD only; V4/V4_5/V5/V5_5 discontinued.",
+        covers: "Active versions V6_MINI/V6_1/V6_1_WILD; V4/V4_5/V5/V5_5 discontinued.",
       },
     ],
     modes: [{
@@ -63,15 +71,16 @@ export const SUNO_V6_ARCHETYPES: ModelArchetype[] = SUNO_VERSIONS.flatMap((versi
     }],
   },
   {
+    ...(legacyVersion ? { legacyIds: [`suno-sfx-${legacyVersion}`] } : {}),
     id: `suno-sfx-${version}`, family: "suno-sfx", label: `Suno Sounds ${version.toUpperCase()}`,
     kind: "audio" as const, defaultModeId: "sfx", transportTaskKind: "text_to_audio" as const,
-    identifierPatterns: [`suno-sounds-${version}`],
+    identifierPatterns: legacyVersion ? [`suno-sounds-${version}`, `suno-sounds-${legacyVersion}`] : [`suno-sounds-${version}`],
     sources: [
       {
         url: "https://docs.apimart.ai/en/api-reference/audios/music/sounds.md",
         checkedAt: "2026-12-25",
         vendorKey: "apimart",
-        covers: "Versions v6/v6-wild/v6-mini/v6.1/v6.1-wild (default v6); type one-shot/loop, bpm 1-300, sharp key; no custom models, Max, variety or duration.",
+        covers: "Versions v6-mini/v6.1/v6.1-wild (legacy v6/v6-wild retired to v6.1/v6.1-wild); type one-shot/loop, bpm 1-300, sharp key; no custom models, Max, variety or duration.",
       },
     ],
     modes: SUNO_SFX_MODES,

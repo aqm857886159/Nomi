@@ -3,13 +3,13 @@
 //
 // 已知问题（0.22.1，pb06 抓到「原因说错」之后的同一类）：失败原因只按 HTTP 状态码归类（400 一律「参数不被接受」），
 // 结果已经送达却读不出来也被说成「服务商失败」并劝人换一家，完整可显示的图（IEND 之后带了尾数据）被本机判成解码失败。
-// 真实创作者会遇到的三件事，依次发生在同一张卡上：
+// 真实创作者会遇到的四件事，依次发生在同一张卡上：
 //   ① 供应商回「参数不对」（真的参数错误，不是模型下线）→ 卡上仍说「参数不被接受」——修复不能把这一类也改没；
 //   ② 供应商说成功、给的字节读不出来 → 卡上说「生成的文件没能读出来」；运行记录里记着它发给了谁；
 //      屏上不出现「切到另一家」这类劝换供应商的提示（结果已经送达，失败在本机，换一家不是解法）；
 //   ③ 供应商说成功、给的是一张完整的 PNG（IEND 之后带了尾数据）→ 图照常落地成功（这一类以前被判 decode_failed）；
-//   ④ 供应商明确拒了这一笔（404），回一句认不出类别的话（一句英文）→ 标题永远是界面语言：中文界面顶的是「生成失败」、英文原话降到「服务商原话」那一格，
-//      英文界面标题就是那句话（以前中文界面顶着一整句英文）；说明如实说「认不出」——不编「临时故障 / 额度」，供应商给了码就带上码；
+//   ④ 供应商明确拒了这一笔（404），回一句认不出类别的话（一句英文）→ 标题永远是界面语言：中文界面顶的是「生成失败」、技术详情保留英文原话，
+//      英文界面标题就是那句话（以前中文界面顶着一整句英文）；不编「临时故障 / 额度」，供应商给了码就带上码；
 //      屏上的切家提示里，原因自带句号时模板不再叠第二个。
 //
 // 零花费：两家本机回环供应商（第二家只是为了让「切家提示」有资格出现——② 里它不出现才有证明力）；四笔都发给第一家。
@@ -19,7 +19,7 @@ import { panCanvasUntilInside } from '../../_canvasHit.mjs'
 import { stationTimeout } from '../../_station-budget.mjs'
 import { FIXTURE_IMAGE_MODEL, FIXTURE_VENDOR, FIXTURE_VENDOR_NAME } from '../../agent-runtime-fixture.mjs'
 import { clickNodeGenerate, zoomOutUntilVisible } from '../actions.mjs'
-import { uiText } from '../invariants.mjs'
+import { uiText, uiTextWith } from '../invariants.mjs'
 import { startPlaybook } from '../launch.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
@@ -31,7 +31,7 @@ const CARD = 'kinds-card'
 /** 供应商回的一句认不出类别的话（英文）：它说了什么，界面只能原样转述，不能替它编原因。 */
 const UNKNOWN_SAID = 'The render farm returned an unrecognised state after the third checkpoint.'
 const UNKNOWN_CODE = 'render_farm_state'
-/** 一句真的参数错误（OpenAI 兼容形状：type=invalid_request_error、param 指向出错的参数、code 为 null）。 */
+/** 一句真的参数错误（OpenAI 兼容形状：invalid_request_error 只表明被拒，invalid_value 才是参数码）。 */
 const PARAM_ERROR = "Invalid value for 'size': 4096x4096 is not supported by this model. Supported sizes are 1024x1024 and 1024x1536."
 
 const base = { categoryId: 'shots', references: [], runs: [] }
@@ -59,7 +59,7 @@ const switchNotice = () => toast().filter({ hasText: /切到|Switch to/ })
 // 卡上只能照实转述那句话。不用 418：418 不在名单里，按名单是「结果未知」（拿不准收没收下，镜头锁住等核对）——那是另一张卡。
 const UNKNOWN_REPLY = { error: { message: UNKNOWN_SAID, code: UNKNOWN_CODE } }
 fixture.setMediaBehavior(({ index }) => {
-  if (index === 0) return { reject: { status: 400, json: { error: { message: PARAM_ERROR, type: 'invalid_request_error', param: 'size', code: null } } } }
+  if (index === 0) return { reject: { status: 400, json: { error: { message: PARAM_ERROR, type: 'invalid_request_error', param: 'size', code: 'invalid_value' } } } }
   if (index === 1) return { corruptResult: true }
   if (index === 2) return { trailingBytesResult: true }
   return { reject: { status: 404, json: UNKNOWN_REPLY } }
@@ -89,6 +89,7 @@ try {
   let firstRunId = null
   let secondRunId = null
   let thirdRunId = null
+  let preservedUrl = null
 
   await monitor.step('打开项目（从项目库）', () => smoke.openProject(), { surfaces: ['*'], critical: true })
 
@@ -100,9 +101,10 @@ try {
     firstRunId = run.id
     // 运行记录里记着这一次发给了谁——失败提示与健康记账点名的是它，不是「失败时节点碰巧选着谁」。
     expect(run.attempt, '失败的运行记录里带着这一次发给了哪家的哪个模型').toEqual({ vendorKey: FIXTURE_VENDOR, modelKey: FIXTURE_IMAGE_MODEL })
-    await expect(card(), '卡上说的是「参数不被接受」——真的参数错误，这条话不能被「按上游原话归类」带没').toContainText(reasonOf('input'), { timeout: DEFAULT_TIMEOUT_MS })
     // 这是服务商那一侧的失败，本场又有第二家可切：切家提示有资格出现。它出现，就是下一步「不该出现」的基线。
     noticeProof = await proveProbe(switchNotice(), '服务商这一侧的失败（参数错误）会弹出切家提示（本场有第二家可切）')
+    await expect(card(), '卡上说的是「参数不被接受」——真的参数错误，这条话不能被「按上游原话归类」带没').toContainText(reasonOf('input'), { timeout: DEFAULT_TIMEOUT_MS })
+    await expect(card().locator('[data-provider-quote]'), '参数错误附上原句，便于核对尺寸').toContainText(PARAM_ERROR)
     // 提示点名的是这一家的显示名（「模型接入」里看到的名字），不是内部 id；动作按钮上的字完整，没有省略号。
     const noticeText = await switchNotice().first().innerText()
     expect(noticeText, '提示点名的是供应商的显示名').toContain(FIXTURE_VENDOR_NAME)
@@ -136,6 +138,7 @@ try {
     const landed = await node()
     expect(landed?.status, '节点落成 success').toBe('success')
     expect(landed?.result?.url, '产物落进了项目（nomi-local 地址），不是供应商给的原始地址').toMatch(/^nomi-local:\/\//)
+    preservedUrl = landed.result.url
     await expectAbsent(switchNotice(), { provenBy: noticeProof, message: '成功之后屏上没有劝换供应商的提示' })
     await monitor.screenshot('trailing-bytes-landed')
   }, { surfaces: ['modal', 'canvasGesture', 'canvasViewport'] })
@@ -144,18 +147,21 @@ try {
     await monitor.consentNodeGenerate(CARD, { label: '第四次生成' })
     await clickNodeGenerate(win(), CARD)
     await expect.poll(async () => (await newRun(thirdRunId))?.status, { message: '第四次落成失败', timeout: stationTimeout({ operations: 4 }) }).toBe('error')
-    // 标题永远是界面当前语言的一句话：中文界面顶的是「生成失败」，供应商的英文原话降到「服务商原话」那一格（仍看得见）；
-    // 英文界面里那句话本来就是英文，直接当标题。
-    await expect(card(), SEED_EN ? '英文界面：标题就是供应商那句话' : '中文界面：标题是「生成失败」，不是一整句英文').toContainText(SEED_EN ? UNKNOWN_SAID : reasonOf('unknown'), { timeout: DEFAULT_TIMEOUT_MS })
-    await expect(card(), '供应商原话在「服务商原话」那一格里仍看得见').toContainText(UNKNOWN_SAID, { timeout: DEFAULT_TIMEOUT_MS })
-    // 说明如实说「认不出」并带上供应商给的码；不编原因（没有「临时故障 / 额度」）。
-    const honest = uiText(LOCALE, 'generationCommon.observability.error.unknown.hintWithCode').replace('{{code}}', UNKNOWN_CODE)
-    await expect(card(), '说明说的是「认不出」并带着供应商的错误码').toContainText(honest, { timeout: DEFAULT_TIMEOUT_MS })
+    expect((await node())?.result?.url, '重做失败不覆盖上一张成功的图').toBe(preservedUrl)
+    const strip = card().locator('[data-node-below-failure-strip]')
+    await expect(strip, '原图下方出现失败条').toBeVisible()
+    await expect(strip, SEED_EN ? '英文标题就是供应商原话' : '中文标题是「生成失败」').toContainText(SEED_EN ? UNKNOWN_SAID : reasonOf('unknown'))
+    const honest = uiTextWith(LOCALE, 'generationCommon.observability.error.unknown.detailHintWithCode', { code: UNKNOWN_CODE })
+    await expect(strip, '不猜原因，按原话给出错误码和详情入口').toContainText(honest)
     expect(await card().innerText(), '认不出的失败不编原因、不提额度').not.toMatch(/临时故障|额度|out of credit|temporarily unavailable/i)
     // 屏上的切家提示是同一句话的另一种排版：原因（供应商的整句话）自带句号时，提示模板不再补第二个（以前叠成「…checkpoint..」）。
     await expect(switchNotice().first(), '这一笔是服务商那一侧的失败，本场又有第二家可切：切家提示出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     expect(await switchNotice().first().innerText(), '提示里没有叠在一起的句号').not.toMatch(/[.。]{2}/)
     await showWholeCard()
+    const toggle = strip.getByRole('button', { name: uiText(LOCALE, 'generationCommon.error.technicalDetails'), exact: true })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await toggle.click()
+    await expect(strip.locator('pre'), '屏上能找到这一次的完整供应商原话').toContainText(UNKNOWN_SAID)
     await monitor.screenshot('unknown-kind-card')
   }, { surfaces: ['modal', 'canvasGesture', 'canvasViewport'] })
 

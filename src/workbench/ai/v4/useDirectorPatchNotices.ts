@@ -1,10 +1,10 @@
-// 3D-BOX：stage_shot 补丁覆盖了用户手调时，Agent 面板在那一笔工具行下面**确定性地**说一句
+// 3D-BOX：stage_cast / stage_camera 改动覆盖了用户手调时，Agent 面板在那一笔工具行下面**确定性地**说一句
 // 「这次改动覆盖了你在镜头 2 的手调，可撤销」（真实测试 ④：DeepSeek 一句没提，不能只靠模型复述）。
 //
 // 数据只读两处既有的事实，不另存：
 //   · 转录里的收据授权 host-note（toolCallId ↔ 提议 id，与面板「撤销」钮同一份，见 laneReceiptUndo）；
 //   · 导演节点计划 meta 上 applyDirectorWrite 记的 patchNotes（提议 id → 被覆盖的手调）。
-// 撤销那一笔 = 计划 meta 整份放回 → 记录消失 → 这句不再出现。没有 stage_shot 补丁时恒为原样。
+// 撤销那一笔 = 计划 meta 整份放回 → 记录消失 → 这句不再出现。没有 3D-BOX 覆盖时恒为原样。
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LanePart } from '../../../../electron/shared/agentLane/laneContracts'

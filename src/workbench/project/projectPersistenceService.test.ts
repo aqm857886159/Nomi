@@ -6,7 +6,7 @@ import { notifications, notificationsStore } from '@mantine/notifications'
 import { readEvents, readRecoveryTail } from '../../../electron/events/eventLogRepository'
 import { ensureLocalAssetPreview } from '../../../electron/assets/localFileImport'
 import { listProjectAssets, writeAsset } from '../../../electron/assets/projectAssetStore'
-import { unverifiedLocalUploads } from '../../../electron/assets/localAssetFile'
+import { missingLocalAssets, unverifiedLocalUploads } from '../../../electron/assets/localAssetFile'
 import { applyCanvasNodePatch } from '../../../electron/projects/projectCanvasWrite'
 import { getCanvasEventLastSeq, setCanvasEventProjectIdProvider, settleCanvasEventAppends } from '../generationCanvas/events/canvasEventEmitter'
 import { initResultMediaBackfillBridge } from '../generationCanvas/resultMediaBackfillBridge'
@@ -20,6 +20,8 @@ import { createReactTestRenderer } from '../ai/v4/testReactRenderer'
 import { useAutoFitOnLoad } from '../generationCanvas/components/useAutoFitOnLoad'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { readCanvasScopeStamp } from '../generationCanvas/store/canvasGuards'
+import { assetSourceId } from '../timeline/clipSource'
+import { findClip } from '../timeline/kernel/timelineClips'
 import { loadTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useProjectWindowLifecycle } from './useProjectWindowLifecycle'
@@ -738,6 +740,46 @@ describe('v0.24.1 project persistence', () => {
     expect(workbench().persistRevision).toBe(revision + 1)
     expect(save).toHaveBeenCalledOnce()
     expect(loadTimeline(readDisk().payload.timeline).timeline.tracks.flatMap(track => track.clips).find(entry => entry.id === clip.id)?.startFrame).toBe(clip.startFrame + 5)
+  })
+
+  it('opens the saved video and its corrected spoken caption in a fresh session after relinking a missing file', async () => {
+    const lost = assetSourceId('moved.mp4')
+    const { original, guard, readDisk, rootPath } = await open('A', undefined, record => {
+      const clip = { id: 'interview', type: 'video', sourceNodeId: lost, label: 'moved.mp4',
+        url: 'nomi-local://asset/' + record.id + '/assets/imported/moved.mp4',
+        startFrame: 0, endFrame: 24, frameCount: 30, offsetStartFrame: 3, offsetEndFrame: 3 }
+      record.payload.timeline.tracks = [{ id: 'videoTrack', type: 'video', clips: [clip] }]
+      record.payload.timeline.textClips = [
+        { id: 'line', style: 'caption', spoken: true, text: 'Transcript', sourceNodeId: lost, startFrame: 3, endFrame: 19 },
+      ]
+    })
+    const pathInProject = 'assets/imported/interview.mp4'
+    const target = path.join(rootPath, pathInProject)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.copyFileSync(path.resolve('tests/ux/fixtures/fixture-video.mp4'), target, fs.constants.COPYFILE_EXCL)
+    const url = 'nomi-local://asset/' + original.id + '/' + pathInProject
+    workbench().updateTimelineTextClip('line', 'Corrected by hand')
+    const { timeline } = workbench()
+    const { track, clip } = findClip(timeline, 'interview')!
+    const sourceNodeId = assetSourceId('interview.mp4')
+    const missing = await missingLocalAssets([clip.url!, url])
+    expect(missing).toEqual([clip.url])
+    const replacement = { ...clip, sourceNodeId, url, label: 'interview.mp4' }
+    expect(workbench().replaceTimelineFile(clip, replacement, timeline.fps, track.id, missing.includes(clip.url!))).toBe('changed')
+    await persistActiveWorkbenchProjectNow()
+    await dispose?.()
+    dispose = undefined
+    const words = { id: 'line', sourceNodeId, spoken: true, text: 'Corrected by hand', startFrame: 3, endFrame: 19 }
+    const saved = loadTimeline(readDisk().payload.timeline).timeline
+    expect(saved.textClips).toMatchObject([words])
+    expect(findClip(saved, 'interview')?.clip).toMatchObject({
+      id: 'interview', type: 'video', sourceNodeId, url, label: 'interview.mp4',
+      startFrame: 0, endFrame: 24, frameCount: 30, offsetStartFrame: 3, offsetEndFrame: 3,
+    })
+    const fresh = createWorkbenchProjectPersistenceService({ setActiveProject: vi.fn(), isActiveProject: () => true })
+    await expect(fresh.hydrateProject(original.id, guard)).resolves.toMatchObject({ id: original.id })
+    expect(workbench().timeline.textClips).toEqual(saved.textClips)
+    expect(findClip(workbench().timeline, 'interview')?.clip).toEqual(findClip(saved, 'interview')?.clip)
   })
 
   it('opening an old project with an unknown track and repeated clip ids saves nothing; the first edit keeps the track and settles the ids', async () => {

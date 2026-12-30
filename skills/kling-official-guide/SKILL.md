@@ -17,6 +17,9 @@ metadata:
       summary:
         zh-CN: 可灵官方视频（3.0 / 4.0 / 4.5 Preview）、图像（Image 4.0）与音频（Audio 1.0）提示词写法、运镜与多镜编排参考。
         en: Official Kling AI prompting guide for video (3.0/4.0/4.5 Preview), Image 4.0, and Audio 1.0 shots, references, and sound.
+      creatorSummary:
+        zh-CN: "可灵官方视频、图像与音频提示词指南，覆盖运镜语法、参考引用与多镜编排。"
+        en: "Official Kling prompting guide for video, image, and audio generation, camera moves, and multi-shot planning."
       appliesTo:
         - video
         - image

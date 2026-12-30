@@ -8,7 +8,6 @@ import {
   EDITING_PANEL_BOUNDS,
   EDITING_PANEL_DEFAULTS,
   EDITING_PANEL_PRESETS,
-  EDITING_PANEL_RAIL_WIDTH,
   editingLayoutPreset,
   editingPanelLayoutSchema,
   editingSourceDragIntent,
@@ -33,26 +32,26 @@ const solve = (window: number, { source = EDITING_PANEL_DEFAULTS.sourceWidth, ca
   source: { open: source !== false, width: source === false ? EDITING_PANEL_DEFAULTS.sourceWidth : source, openedNow: opened },
   rightCard: { shown: card !== false, width: card === false ? null : card },
 })
-const row = (frame: EditingStageFrame) => [frame.source.open ? frame.source.width : 'rail', frame.preview, frame.rightCard.shown ? `beside ${frame.rightCard.width}` : 'away']
+const row = (frame: EditingStageFrame) => [frame.source.open ? frame.source.width : 0, frame.preview, frame.rightCard.shown ? `beside ${frame.rightCard.width}` : 'away']
 
 describe('上面那一排怎么摆：五档窗口', () => {
   it('1440：332 / 692 / 332', () => expect(row(solve(1440))).toEqual([332, 692, 'beside 332']))
   it('1200：片库、右卡让到最窄，片子 576', () => expect(row(solve(1200))).toEqual([240, 576, 'beside 300']))
-  it('1000：右卡放不下，自己收着；点纸人，片库收成一条，右卡还能并排', () => {
+  it('1000：右卡放不下，自己收着；点纸人，片库整个收起（0、无缝），右卡并排、片子 624', () => {
     expect(solve(1000, { card: false }).rightCardFits).toBe(false)
     expect(row(solve(1000, { card: false }))).toEqual([332, 592, 'away'])
-    expect(row(solve(1000))).toEqual(['rail', 584, 'beside 300'])
+    expect(row(solve(1000))).toEqual([0, 624, 'beside 300'])
   })
-  it('850：片库让一点，片子守住 480；点开右卡，片库收成一条，剩下的 434 全是片子的', () => {
+  it('850：片库让一点，片子守住 480；点开右卡，片库整个收起，剩下的 474 全是片子的', () => {
     expect(row(solve(850, { card: false }))).toEqual([294, 480, 'away'])
-    expect(row(solve(850))).toEqual(['rail', 434, 'beside 300'])
+    expect(row(solve(850))).toEqual([0, 474, 'beside 300'])
   })
-  it('700：片库也收成一条；点开右卡，片子还有 284 露着；点开片库，片子让到 384', () => {
-    expect(row(solve(700, { card: false }))).toEqual(['rail', 592, 'away'])
-    expect(row(solve(700))).toEqual(['rail', 284, 'beside 300'])
+  it('700：片库自动收起为 0、无缝，片子拿走整排 632；点开右卡片子 324；点开片库片子让到 384', () => {
+    expect(row(solve(700, { card: false }))).toEqual([0, 632, 'away'])
+    expect(row(solve(700))).toEqual([0, 324, 'beside 300'])
     expect(row(solve(700, { card: false, opened: true }))).toEqual([240, 384, 'away'])
   })
-  it('两边都收（看成片）：片子拿走整排', () => expect(row(solve(1440, { source: false, card: false }))).toEqual(['rail', 1372 - 32 - 8, 'away']))
+  it('两边都收（看成片）：片库宽 0 且无缝，片子拿走整排（左边只剩外边距）', () => expect(row(solve(1440, { source: false, card: false }))).toEqual([0, 1372, 'away']))
   it('拖过的宽照旧：片库 400、右卡 420，片子放得下就一像素不让', () => {
     expect(row(solve(1600, { source: 400, card: 420 }))).toEqual([400, 1532 - 400 - 420 - 16, 'beside 420'])
   })
@@ -67,13 +66,13 @@ describe('上面那一排怎么摆：每一个窗口宽 × 开合 × 拖过的�
     const { source, rightCard, preview } = EDITING_PANEL_BOUNDS
     const beside = frame.rightCard.shown
     // 放不下时人点开了右卡：片库和右卡都让到头，片子拿剩下的全部。
-    const allGiven = beside && !frame.rightCardFits && frame.source.width === EDITING_PANEL_RAIL_WIDTH && frame.rightCard.width === rightCard.min
-    if (frame.source.open ? frame.source.width < source.min || frame.source.width > source.max : frame.source.width !== EDITING_PANEL_RAIL_WIDTH) problems.push(`片库宽 ${frame.source.width}`)
+    const allGiven = beside && !frame.rightCardFits && !frame.source.open && frame.rightCard.width === rightCard.min
+    if (frame.source.open ? frame.source.width < source.min || frame.source.width > source.max : frame.source.width !== 0) problems.push(`片库宽 ${frame.source.width}`)
     if (side.source === false && frame.source.open) problems.push('替人打开了关掉的片库')
     if (side.source && frame.source.width > side.source) problems.push('片库被撑宽')
     if ((side.card === false) === beside) problems.push('右卡没照人的意思开合')
     if (beside && (frame.rightCard.width < rightCard.min || frame.rightCard.width > rightCard.max)) problems.push(`右卡宽 ${frame.rightCard.width}`)
-    if (frame.source.width + frame.preview + EDITING_CARD_GAP + (beside ? frame.rightCard.width + EDITING_CARD_GAP : 0) !== rowOf(window)) problems.push('加起来不等于整排')
+    if ((frame.source.open ? frame.source.width + EDITING_CARD_GAP : 0) + frame.preview + (beside ? frame.rightCard.width + EDITING_CARD_GAP : 0) !== rowOf(window)) problems.push('加起来不等于整排')
     if (!allGiven && frame.preview < (side.opened ? preview.floor : preview.min)) problems.push(`片子只剩 ${frame.preview}`)
     return problems
   }
@@ -105,17 +104,18 @@ describe('上面那一排怎么摆：每一个窗口宽 × 开合 × 拖过的�
   it('拖哪条缝只动它两边的：拖右卡片库不动，拖片库右卡不动；拖到头片子还有 480', () => {
     for (const window of [1200, 1320, 1440, 1920]) {
       const start = solve(window)
-      for (let card = 300; card <= rightCardWidthMax(rowOf(window), start.source.width); card += 10) expect(row(solve(window, { card }))).toEqual([start.source.width, start.preview + start.rightCard.width - card, `beside ${card}`])
+      for (let card = 300; card <= rightCardWidthMax(rowOf(window), start.source); card += 10) expect(row(solve(window, { card }))).toEqual([start.source.width, start.preview + start.rightCard.width - card, `beside ${card}`])
       for (let source = 241; source <= start.preview + start.source.width - 480; source += 10) if (source <= 520 && source !== 332) expect(row(solve(window, { source }))).toEqual([source, start.preview + start.source.width - source, `beside ${start.rightCard.width}`])
     }
+    expect(rightCardWidthMax(rowOf(1000), { open: false, width: 0 })).toBe(rowOf(1000) - EDITING_PANEL_BOUNDS.preview.min - EDITING_CARD_GAP)
   })
 })
 
 describe('拖片库那条缝，写回什么', () => {
   const frame = solve(1440)
-  it('拖过最窄 → 收起；从那一条拖开 → 打开并记宽', () => {
-    expect(editingSourceDragIntent(frame, EDITING_PANEL_RAIL_WIDTH)).toEqual({ open: false })
-    expect(editingSourceDragIntent(solve(1440, { source: false }), 260.4)).toEqual({ open: true, width: 260 })
+  it('拖过最窄 → 收起；收着的时候无缝可拖', () => {
+    expect(editingSourceDragIntent(frame, 0)).toEqual({ open: false })
+    expect(editingSourceDragIntent(solve(1440, { source: false }), 260.4)).toEqual({})
   })
   it('只改宽 → 记宽；没动（1px 以内的取整）→ 什么都不写', () => {
     expect(editingSourceDragIntent(frame, 360.6)).toEqual({ width: 361 })

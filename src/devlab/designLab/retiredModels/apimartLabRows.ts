@@ -10,7 +10,6 @@ export const APIMART_IMAGE_LAB_ROWS: readonly Row[] = [
   ["doubao-seedream-5-0-pro", "Seedream 5.0 Pro", "seedream-5-pro", ["text_to_image","image_edit"]],
   ["seedream-5-5", "Seedream 5.5", "seedream-5-5", ["text_to_image","image_edit"]],
   ["doubao-seedream-4.5", "Seedream 4.5", "seedream", ["text_to_image","image_edit"]],
-  ["gemini-3.1-flash-image-preview", "Nano Banana 2", "nano-banana-2", ["text_to_image","image_edit"]],
   ["gpt-image-2", "GPT Image 2", "gpt-image-2", ["text_to_image","image_edit"]],
   ["gpt-image-2.5-flare", "GPT Image 2.5 Flare", "gpt-image-2.5-flare", ["text_to_image","image_edit"]],
   ["gpt-image-2.5-sunburst", "GPT Image 2.5 Sunburst", "gpt-image-2.5-sunburst", ["text_to_image","image_edit"]],
@@ -38,10 +37,6 @@ export const APIMART_IMAGE_LAB_ROWS: readonly Row[] = [
 
 export const APIMART_AUDIO_LAB_ROWS: readonly Row[] = [
   ["whisper-1", "Whisper", "apimart-whisper", ["transcribe"]],
-  ["suno-v6", "Suno V6", "suno-v6", ["text_to_audio"]],
-  ["suno-sounds-v6", "Suno Sounds V6", "suno-sfx-v6", ["text_to_audio"]],
-  ["suno-v6-wild", "Suno V6 WILD", "suno-v6-wild", ["text_to_audio"]],
-  ["suno-sounds-v6-wild", "Suno Sounds V6 WILD", "suno-sfx-v6-wild", ["text_to_audio"]],
   ["suno-v6-mini", "Suno V6 MINI", "suno-v6-mini", ["text_to_audio"]],
   ["suno-sounds-v6-mini", "Suno Sounds V6 MINI", "suno-sfx-v6-mini", ["text_to_audio"]],
   ["suno-v6.1", "Suno V6.1", "suno-v6.1", ["text_to_audio"]],

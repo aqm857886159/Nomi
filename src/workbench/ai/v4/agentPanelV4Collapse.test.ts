@@ -153,6 +153,12 @@ describe('③ 同一个工具连着调 N 次 → 一行', () => {
   })
 })
 
+it('一组里全是被打断的：整组也写「中断」，不写「全部失败」', () => {
+  const stopped = { kind: 'tool' as const, receipt: { ...receipt('拆片子', 'output-error'), trailing: '中断' } }
+  const flow = collapseV4Flow([stopped, stopped], t)
+  expect(flow[0]?.kind === 'process' && flow[0].details?.[0]?.item).toMatchObject({ kind: 'tool-group', trailing: '中断' })
+})
+
 describe('② 过程自述折起来，最终回答摊开', () => {
   it('没有可靠正文边界时，每段助手文本都保留可见', () => {
     const flow = collapseV4Flow(
@@ -301,6 +307,19 @@ describe('回合还在跑的时候：安静披露，不弹红条', () => {
     expect(process.failed).toBeUndefined()
     expect(failedRows(process)).toEqual([])
   })
+
+  it('他叫停或关了软件，那一行写停在哪、怎么接着来，不写没成；真没成的照写', () => {
+    const sentence = 'stopped at shot 4, say continue'
+    const stopped = (failure?: ToolReceipt['failure']): V4FlowItem => ({ kind: 'tool',
+      receipt: { ...receipt('take apart', 'output-error', sentence), ...(failure ? { failure } : {}) } })
+    const [halted] = collapseV4Flow([tool('look', 'output-available'), stopped({ code: 'capability_cancelled' })], t)
+    expect(halted).toMatchObject({ kind: 'process', label: sentence, stopped: true })
+    expect(halted).not.toHaveProperty('failed')
+    expect(failedRows(halted)).toEqual([])
+    const [broken] = collapseV4Flow([tool('look', 'output-available'), stopped()], t)
+    expect(broken).toMatchObject({ failed: 'agentPanelV4.processFailed(take apart)' })
+    expect(broken).not.toHaveProperty('stopped')
+  })
 })
 
 describe('process retry summary', () => {
@@ -308,8 +327,8 @@ describe('process retry summary', () => {
     const { createInstance } = await import('i18next')
     const { zhAgentPanelV4, enAgentPanelV4 } = await import('../../../i18n/locales/agentPanelV4')
     for (const [lng, locale, expected] of [
-      ['zh-CN', zhAgentPanelV4, retries ? `用了 ${retries + 1} 个工具 · ${retries} 次重试` : '用了 1 个工具'],
-      ['en', enAgentPanelV4, retries ? `${retries + 1} tools · ${retries} ${retries === 1 ? 'retry' : 'retries'}` : '1 tool'],
+      ['zh-CN', zhAgentPanelV4, retries ? `执行了 ${retries + 1} 步操作 · ${retries} 次重试` : '执行了 1 步操作'],
+      ['en', enAgentPanelV4, retries ? `${retries + 1} steps · ${retries} ${retries === 1 ? 'retry' : 'retries'}` : '1 step'],
     ] as const) {
       const i18n = createInstance()
       await i18n.init({ lng, resources: { [lng]: { translation: { agentPanelV4: locale } } } })

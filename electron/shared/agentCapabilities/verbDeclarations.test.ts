@@ -3,6 +3,7 @@
 // 规则本体住 `verbDeclaration.ts` 的 `assembleVerbDeclarations`；这里对每条先证明它会红，再证明
 // 真实的 `VERB_DECLARATIONS` 原样通过（合法近邻）。少了后者，一个「什么都判红」的规则也能过 CI。
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import { CAPABILITY_CONTRACTS, mcpToolNames } from "./registry";
 import { isPaidBoundaryAlias } from "./paidBoundary";
@@ -65,7 +66,13 @@ describe("动词声明 · 装配期不变量", () => {
   it("A2 · 参数没有分支的只写 does 就够；有分支的少一槽都抛", () => {
     const onlyDoes = (d: VerbDeclaration): VerbDeclaration => ({ ...d, describe: { does: d.describe.does } });
     expect(() => assemble(mutate("undo", onlyDoes))).not.toThrow();
-    expect(() => assemble(mutate("stage_shot", onlyDoes))).toThrow(/describe\.useWhen empty; its parameters branch/);
+    const branching = (d: VerbDeclaration): VerbDeclaration => ({
+      ...d,
+      schema: z.object({ choice: z.union([z.object({ a: z.string() }).strict(), z.object({ b: z.number() }).strict()]).describe("Choice") }).strict(),
+      examples: [],
+      describe: { does: d.describe.does },
+    });
+    expect(() => assemble(mutate("undo", branching))).toThrow(/describe\.useWhen empty; its parameters branch/);
   });
 
   it("只读的、改完就落能撤又不花钱的工具，后果那句不跟着每个工具说；别的后果照旧跟着自己的工具", () => {
@@ -97,7 +104,7 @@ describe("动词声明 · 装配期不变量", () => {
     const description = renderVerbDescription(generate);
     expect(description).toContain(verbConsequence(generate));
     // 2026-09-22 裁决 A：这次调用**等**用户答完那张卡再返回，结果里写着他做了什么。
-    expect(description).toContain("this call waits for him");
+    expect(description).toContain("this call waits;");
     expect(description).toContain("Say generation started only when the result says so");
     expect(description).not.toMatch(/nothing is generated and nothing is spent until the user approves/);
   });
@@ -117,9 +124,8 @@ describe("动词声明 · 装配期不变量", () => {
     expect(description("delete_from_canvas")).not.toMatch(/undone/i);
     expect(description("write_script")).not.toMatch(/cannot be undone/i);
     // 先不先问是用户的设置，工具说明不替它预告哪一档；此刻是哪一档由系统提示照实说。
-    expect(description("generate")).toContain("If the user's current setting shows him a priced confirmation card first");
+    expect(description("generate")).toContain("If his setting shows a priced card first");
     expect(description("generate")).not.toMatch(/always requires confirmation|auto-approves/i);
-    expect(description("generate")).toContain("confirmation card");
   });
 
   it("profile 差异只能来自声明：缺 profileReason 抛；付费边界一个名字都不进内部面", () => {

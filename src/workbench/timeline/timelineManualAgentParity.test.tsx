@@ -375,7 +375,7 @@ describe('把镜头接到片尾', () => {
   }) as GenerationCanvasNode
 
   it('配乐比画面长：按钮和 Agent 逐字段相同，字幕和转场也跟着上轨', async () => {
-    useGenerationCanvasStore.setState({ edges: [], nodes: [shot('n1', 1, { dialogue: '灯亮了', transition: { type: 'dissolve', durationFrames: 6 } }), shot('n2', 2, {})] })
+    useGenerationCanvasStore.setState({ edges: [], nodes: [shot('n1', 1, { subtitle: '灯亮了', transition: { type: 'dissolve', durationFrames: 6 } }), shot('n2', 2, {})] })
     const base = loadTimeline({
       tracks: [{ id: 'videoTrack', type: 'video', clips: [clip('a', 0, 90)] }, { id: 'audioTrack', type: 'audio', clips: [clip('music', 0, 390, { type: 'audio' })] }],
     }).timeline
@@ -444,5 +444,29 @@ describe('删节点再撤销', () => {
     expect(videoClips(live())).toEqual([])
     store().reconcileTimelineForRestoredNodes(['node-a', 'node-b'])
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
+  })
+})
+
+describe('手动拉长越过空当', () => {
+  it('先填五帧空当，再推开七帧，一步撤销', async () => {
+    const base = timelineOf([
+      clip('a', 0, 20, { frameCount: 32, offsetEndFrame: 12 }),
+      clip('b', 25, 45),
+    ], { textClips: [caption('tb', 30, 40)] })
+
+    const dragged = manual(base, () => gesture(() => store().resizeTimelineClip('a', 'right', 30)))
+    expect(find(dragged, 'a')).toMatchObject({ endFrame: 32, offsetEndFrame: 0 })
+    expect(find(dragged, 'b')).toMatchObject({ startFrame: 32, endFrame: 52 })
+    expect(dragged.textClips[0]).toMatchObject({ startFrame: 37, endFrame: 47 })
+    store().undoTimeline()
+    expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
+
+    const filled = await agent(base, 'set_clip_properties', {
+      items: [{ clipId: 'a', durationFrames: 25 }],
+    })
+    const extended = await agent(filled, 'set_clip_properties', {
+      items: [{ clipId: 'a', durationFrames: 32, ripple: true }],
+    })
+    expect(timelineContentOf(extended)).toEqual(timelineContentOf(dragged))
   })
 })

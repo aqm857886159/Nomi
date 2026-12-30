@@ -13,9 +13,51 @@ export async function expectMakeFinalButton(button, locale, { resolution = '1080
   await expect(button, `${message}：读屏名`).toHaveAttribute('aria-label', uiTextWith(locale, 'generationCommon.sample.makeFinalAria', { resolution }))
 }
 
-/** 出完高清、版本铺开时：第 2 版叫「高清版」且是主图，第 1 版样片还在。grid = `[data-version-grid="<节点 id>"]`。 */
-export async function expectFinalVersionCards(grid, locale, { message = 'board:SampleMode/sample.version-hd' } = {}) {
-  await expect(grid.locator('[data-version-card="2"] [data-version-card-number]'), `${message}：第 2 版叫高清版`).toHaveText(uiText(locale, 'generationCommon.sample.finalLabel'))
-  await expect(grid.locator('[data-version-card="2"]'), `${message}：第 2 版是主图`).toHaveAttribute('data-primary', 'true')
-  await expect(grid.locator('[data-version-card="1"]'), `${message}：第 1 版样片还在`).toHaveCount(1)
+/** 主图在节点里，铺开的网格只放另一版。两次任务可能返回相同素材，不能拿 URL 当版本身份。 */
+export async function expectFinalVersionCards(node, locale, { message, sampleTaskId, finalTaskId, primary = 2 }) {
+  const other = primary === 2 ? 1 : 2
+  const nodeId = await node.getAttribute('data-id')
+  const card = node.locator(`[data-version-grid="${nodeId}"] [data-version-card]`)
+  await expect(card, message).toHaveCount(1)
+  await expect(card, message).toHaveAttribute('data-version-card', String(other))
+  await expect(card, message).toBeVisible()
+  await expect(card, message).not.toHaveAttribute('data-primary', 'true')
+  const versions = await node.evaluate(el => {
+    const current = window.__nomiCanvasStore.getState().nodes.find(n => n.id === el.dataset.id)
+    const sample = current.history.find(item => item.versionNo === 1)
+    const final = current.history.find(item => item.versionNo === 2)
+    const extras = final?.provenance?.params?.extras
+    return {
+      ids: [sample?.id, final?.id], tasks: [sample?.taskId, final?.taskId],
+      mode: extras?.archetype?.modeId, source: extras?.draft_task_id,
+      active: current.result?.id, version: current.result?.versionNo,
+    }
+  })
+  expect(versions.ids, message).toEqual([expect.stringMatching(/\S/), expect.stringMatching(/\S/)])
+  expect(versions.ids[0], message).not.toBe(versions.ids[1])
+  expect(versions.tasks, message).toEqual([sampleTaskId, finalTaskId])
+  expect(versions.mode, message).toBe('sample-final')
+  expect(versions.source, message).toBe(sampleTaskId)
+  expect(versions.version, message).toBe(primary)
+  expect(versions.active, message).toBe(versions.ids[primary - 1])
+  await expect(card, message).toHaveAttribute('data-version-identity', versions.ids[other - 1])
+  const label = other === 2 ? uiText(locale, 'generationCommon.sample.finalLabel')
+    : uiTextWith(locale, 'generationCommon.versionCards.versionShort', { n: 1 })
+  await expect(card.locator('[data-version-card-number]'), message).toHaveText(label)
+
+  // 静止时可能只有独立封面。延迟挂载期间，旧封面或上一次的 video 不算新主图。
+  await expect.poll(() => node.evaluate((el, id) => {
+    const current = window.__nomiCanvasStore.getState().nodes.find(n => n.id === el.dataset.id)
+    const result = current?.history.find(item => item.id === id)
+    if (!result?.url || current.result?.id !== id || current.result.url !== result.url || current.result.taskId !== result.taskId) return false
+    const preview = el.querySelector('.generation-canvas-v2-node__preview')
+    if (!preview) return false
+    const media = preview.querySelectorAll('video[data-node-preview-video], img[data-node-video-poster]')
+    const visible = [...media].filter(item => item.clientWidth > 0 && item.clientHeight > 0
+      && item.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+    return visible.length > 0 && visible.every(item => item instanceof HTMLVideoElement
+      ? item.getAttribute('src') === result.url && item.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA
+      : item.getAttribute('src') === result.thumbnailUrl && item.naturalWidth > 0)
+  }, versions.active), { message: `${message}：主预览显示第 ${primary} 版` }).toBe(true)
+  return versions.ids
 }

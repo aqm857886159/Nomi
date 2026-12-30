@@ -71,7 +71,7 @@ export default function ClipNodePreview({
 
   return (
     <section
-      className={cn('relative w-[430px] overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper text-nomi-ink shadow-nomi-lg', className)}
+      className={cn('relative w-[min(430px,calc(100vw-24px))] overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper text-nomi-ink shadow-nomi-lg', className)}
       data-testid="clip-node-preview"
       data-active-clip-id={activeClip?.id ?? ''}
       data-muted={muted ? 'true' : 'false'}
@@ -121,7 +121,7 @@ export default function ClipNodePreview({
           className="shrink-0 bg-nomi-bg text-nomi-ink hover:bg-nomi-accent-soft hover:text-nomi-accent"
           onClick={() => setMuted((value) => !value)}
         />
-        <span className="w-[124px] shrink-0 text-center font-mono text-micro text-nomi-ink-60">
+        <span className="tabular-nums shrink-0 whitespace-nowrap text-center font-mono text-micro text-nomi-ink-60">
           {timelineTimecodePrecise(playheadFrame, fps)} / {timelineTimecodePrecise(durationFrame, fps)}
         </span>
         <input

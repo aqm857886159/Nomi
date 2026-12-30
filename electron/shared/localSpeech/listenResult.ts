@@ -6,4 +6,5 @@ export type ListenResult =
   | { state: "heard"; segments: HeardSegment[] }
   | { state: "listening"; secondsLeft: number; detail?: string }
   | { state: "needs_download"; megabytes: number; minutes: number }
+  | { state: "paused" }
   | { state: "failed"; reason: string };

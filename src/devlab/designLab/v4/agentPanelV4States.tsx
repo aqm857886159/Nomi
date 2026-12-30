@@ -9,7 +9,6 @@ import { V4_FLOW_STATES } from './states/03-flow'
 import { V4_WIRED_STATES } from './states/04-wired'
 import { V4_EMPTY_STATES } from './states/05-empty'
 import { V4_FORM_STATES } from './states/06-b2c-form'
-import { V4_AUTO_MODE_STATES } from './states/07-auto-mode'
 import { V4_CONSENT_STATES } from './states/08-consent'
 import { V4_CONTEXT_STATES } from './states/09-context'
 import type { LabState } from '../labScreen'
@@ -21,7 +20,6 @@ export const AGENT_PANEL_V4_STATES: readonly LabState[] = [
   ...V4_WIRED_STATES,
   ...V4_EMPTY_STATES,
   ...V4_FORM_STATES,
-  ...V4_AUTO_MODE_STATES,
   ...V4_CONSENT_STATES,
   ...V4_CONTEXT_STATES,
 ]

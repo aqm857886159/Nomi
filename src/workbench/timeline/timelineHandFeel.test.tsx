@@ -181,6 +181,103 @@ describe('从素材格拿一份进来', () => {
     carry('dragleave', 60, 110)
     expect(carry('dragover', 60, 110, { ...still, kind: 'model3d' })).toBe(false)
   })
+
+  it('左边裁短并合拢时，吸附线按实际裁掉的帧数判断', () => {
+    act(() => useWorkbenchStore.setState({
+      timelineSnapEnabled: true, timelinePlayheadFrame: 80,
+    }))
+    fire(at('[data-clip-id="b"] .workbench-timeline-clip__handle--left'), 'pointerdown', 200, 120)
+    fire(window, 'pointermove', 218, 120)
+    expect(store().timelineSnapGuide?.frame).toBe(80)
+    expect(store().timelineTrimFrame).toBe(60)
+    expect(store().timeline.tracks.flatMap((track) => track.clips)
+      .find((item) => item.id === 'b')).toMatchObject({ startFrame: 60, endFrame: 100 })
+    fire(window, 'pointerup', 218, 120)
+    expect(store().timelineSnapGuide).toBeNull()
+  })
+
+  describe('文字轨吸附', () => {
+    const text = (id: string) => at(`[data-text-clip-id="${id}"]`)
+    const item = (id: string) => store().timeline.textClips.find((clip) => clip.id === id)!
+    const edge = (id: string, side: 'left' | 'right') =>
+      text(id).querySelectorAll('[role="separator"]')[side === 'left' ? 0 : 1]!
+
+    beforeEach(() => {
+      act(() => {
+        captioned()
+        useWorkbenchStore.setState({ timelineSnapEnabled: true, timelineSnapGuide: null })
+      })
+    })
+
+    it('拖整条时尾部吸到画面开头，松手清掉辅助线', () => {
+      fire(text('one'), 'pointerdown', 200, 20)
+      fire(window, 'pointermove', 208, 20)
+      expect(item('one')).toMatchObject({ startFrame: 15, endFrame: 30 })
+      expect(store().timelineSnapGuide?.frame).toBe(30)
+      fire(window, 'pointerup', 208, 20)
+      expect(store().timelineSnapGuide).toBeNull()
+    })
+
+    it('左边吸到镜头交界，另一头不动', () => {
+      fire(edge('two', 'left'), 'pointerdown', 200, 20)
+      fire(window, 'pointermove', 193, 20)
+      expect(item('two')).toMatchObject({ startFrame: 60, endFrame: 90 })
+      expect(store().timelineSnapGuide?.frame).toBe(60)
+      expect(store().timelineTrimFrame).toBe(60)
+      fire(window, 'pointerup', 193, 20)
+      expect(store().timelineTrimFrame).toBeNull()
+      expect(store().timelineSnapGuide).toBeNull()
+    })
+
+    it('右边吸到下一句，同层邻居挡住更远目标时不亮假线', () => {
+      fire(edge('one', 'right'), 'pointerdown', 200, 20)
+      fire(window, 'pointermove', 247, 20)
+      expect(item('one').endFrame).toBe(70)
+      expect(store().timelineSnapGuide?.frame).toBe(70)
+      expect(store().timelineTrimFrame).toBe(69)
+
+      fire(window, 'pointermove', 268, 20)
+      expect(item('one').endFrame).toBe(70)
+      expect(item('two').startFrame).toBe(70)
+      expect(store().timelineSnapGuide).toBeNull()
+      fire(window, 'pointerup', 268, 20)
+    })
+
+    it('关闭磁铁时自由拖动，临时键反转后吸附，Esc 恢复', () => {
+      act(() => useWorkbenchStore.setState({ timelineSnapEnabled: false }))
+      fire(text('one'), 'pointerdown', 200, 20)
+      fire(window, 'pointermove', 208, 20)
+      expect(item('one')).toMatchObject({ startFrame: 13, endFrame: 28 })
+      expect(store().timelineSnapGuide).toBeNull()
+
+      fire(window, 'pointermove', 208, 20, { ctrlKey: true, metaKey: true })
+      expect(item('one')).toMatchObject({ startFrame: 15, endFrame: 30 })
+      expect(store().timelineSnapGuide?.frame).toBe(30)
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      })
+      expect(item('one')).toMatchObject({ startFrame: 5, endFrame: 20 })
+      expect(store().timelineSnapGuide).toBeNull()
+      expect(store().timelineTrimFrame).toBeNull()
+    })
+
+    it('标题整条拖动时也能用尾部吸到画面末尾', () => {
+      act(() => {
+        useWorkbenchStore.setState({
+          timeline: loadTimeline({
+            ...store().timeline,
+            textClips: [{ id: 'title', text: '标题', style: 'title', startFrame: 70, endFrame: 90 }],
+          }).timeline,
+        })
+      })
+      fire(text('title'), 'pointerdown', 200, 20)
+      fire(window, 'pointermove', 227, 20)
+      expect(item('title')).toMatchObject({ startFrame: 100, endFrame: 120 })
+      expect(store().timelineSnapGuide?.frame).toBe(120)
+      fire(window, 'pointerup', 227, 20)
+      expect(store().timelineSnapGuide).toBeNull()
+    })
+  })
 })
 
 describe('到边自己滚', () => {

@@ -73,7 +73,7 @@ function canonicalCapabilityId(name: string, args?: unknown): string {
  * （3D-BOX 计划补丁、画布排版），面板上不能叫「调整时间线」。返回撤回的是哪一面（没点名、结果又还没回来时
  * 说不准，就是 unknown）；不是撤销返回 null。
  */
-function undoSurfaceOf(name: string, args?: unknown): ChangeKind | 'unknown' | null {
+export function undoSurfaceOf(name: string, args?: unknown): ChangeKind | 'unknown' | null {
   if (!toolIdentity(name, args).split(' ').includes(TIMELINE_WRITE_ALIASES.undo)) return null
   const record = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
   if (record.undone === 'canvas' || record.undone === 'timeline' || record.undone === 'version' || record.undone === 'storyboard') return record.undone
@@ -156,15 +156,19 @@ function isAllArtifactDelivery(args: unknown): boolean {
  */
 const LEGACY_VERB_DISPLAY = {
   [LEGACY_SHOT_WRITE]: { name: 'agentResident.toolShotsDraft', summary: 'agentResident.toolShotsDraftSummary' },
+  stage_shot: { name: 'agentResident.toolStageShot', summary: 'agentResident.toolStageShotSummary' },
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 const VERB_DISPLAY = {
   search_media: { name: 'agentResident.toolMediaSearch', summary: 'agentResident.toolMediaSearchSummary' },
   inspect_media: { name: 'agentResident.toolMediaInspect', summary: 'agentResident.toolMediaInspectSummary' },
   write_node_text: { name: 'agentResident.toolNodeTextWrite', summary: 'agentResident.toolNodeTextWriteSummary' },
+  take_apart_video: { name: 'agentResident.toolTakeApart', summary: 'agentResident.toolTakeApartSummary' },
   link_canvas_nodes: { name: 'agentResident.toolCanvasLink', summary: 'agentResident.toolCanvasLinkSummary' },
   tidy_canvas: { name: 'agentResident.toolCanvasTidy', summary: 'agentResident.toolCanvasTidySummary' },
   make_artifact: { name: 'agentResident.toolCanvasWriteArtifact', summary: 'agentResident.toolCanvasWriteArtifactSummary' },
-  stage_shot: { name: 'agentResident.toolStageShot', summary: 'agentResident.toolStageShotSummary' },
+  stage_scene: { name: 'agentResident.toolStageScene', summary: 'agentResident.toolStageSceneSummary' },
+  stage_cast: { name: 'agentResident.toolStageCast', summary: 'agentResident.toolStageCastSummary' },
+  stage_camera: { name: 'agentResident.toolStageCamera', summary: 'agentResident.toolStageCameraSummary' },
   add_shots: { name: 'agentResident.toolShotsAdd', summary: 'agentResident.toolShotsAddSummary' },
   add_anchors: { name: 'agentResident.toolAnchorsAdd', summary: 'agentResident.toolAnchorsAddSummary' },
   update_shots: { name: 'agentResident.toolShotsUpdate', summary: 'agentResident.toolShotsUpdateSummary' },
@@ -176,11 +180,23 @@ const VERB_DISPLAY = {
   find_transcript: { name: 'agentResident.toolTranscriptFind', summary: 'agentResident.toolTranscriptFindSummary' },
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 
-/** 只有一个动词的契约：契约 id 与动词说同一句话（审批卡 / 工具条可能拿契约 id 来问）。 */
-const CONTRACT_SOLE_VERB: Readonly<Record<string, keyof typeof VERB_DISPLAY>> = { 'director.write': 'stage_shot' }
-
-function verbDisplay(name: string) {
-  const verb = Object.prototype.hasOwnProperty.call(CONTRACT_SOLE_VERB, name) ? CONTRACT_SOLE_VERB[name] : name
+function verbDisplay(name: string, rawArgs?: unknown) {
+  let verb = name === 'video.take-apart' ? 'take_apart_video' : name
+  if (name === 'director.write') {
+    switch (asRecord(rawArgs)?.operation) {
+      case 'create_director_plan':
+        verb = 'stage_scene'
+        break
+      case 'upsert_director_cast':
+        verb = 'stage_cast'
+        break
+      case 'upsert_director_camera':
+        verb = 'stage_camera'
+        break
+      default:
+        return LEGACY_VERB_DISPLAY.stage_shot
+    }
+  }
   if (Object.prototype.hasOwnProperty.call(VERB_DISPLAY, verb)) return VERB_DISPLAY[verb as keyof typeof VERB_DISPLAY]
   if (Object.prototype.hasOwnProperty.call(LEGACY_VERB_DISPLAY, verb)) return LEGACY_VERB_DISPLAY[verb as keyof typeof LEGACY_VERB_DISPLAY]
   return undefined
@@ -207,7 +223,7 @@ function shellCommandSummary(t: Translate, rawArgs?: unknown): string {
 }
 
 export function readableToolName(t: Translate, name: string, rawArgs?: unknown): string {
-  const exact = verbDisplay(name)
+  const exact = verbDisplay(name, rawArgs)
   if (exact) return t(exact.name)
   const args = semanticArgsOf(name, rawArgs)
   if (name === 'nomi_request_tools') return t('agentResident.toolPrepareTools')
@@ -262,7 +278,7 @@ export function readableToolName(t: Translate, name: string, rawArgs?: unknown):
 
 export function readableToolSummary(t: Translate, name: string, rawArgs?: unknown): string {
   if (isShellCommandToolName(name)) return shellCommandSummary(t, rawArgs)
-  const exact = verbDisplay(name)
+  const exact = verbDisplay(name, rawArgs)
   if (exact) return t(exact.summary)
   const args = semanticArgsOf(name, rawArgs)
   if (isStoryboardPlanWrite(name, args)) return t('agentResident.toolStoryboardWriteSummary')
@@ -313,7 +329,7 @@ export function readableToolSummary(t: Translate, name: string, rawArgs?: unknow
  */
 export function readableToolPreview(t: Translate, name: string, rawArgs?: unknown): string {
   if (isShellCommandToolName(name)) return shellCommandSummary(t, rawArgs)
-  const exact = verbDisplay(name)
+  const exact = verbDisplay(name, rawArgs)
   if (exact) return t(exact.summary)
   const args = semanticArgsOf(name, rawArgs)
   const normalized = toolIdentity(name, args)

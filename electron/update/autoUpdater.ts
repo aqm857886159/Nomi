@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { app, ipcMain, shell } from "electron";
 import { desktopT } from "../i18n";
-import { buildDownloadPageUrl } from "./downloadPage";
+import { buildDownloadPageUrl, buildRollbackUrl } from "./downloadPage";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { recordTelemetryEvent } from "../telemetry/telemetryOutbox";
@@ -11,16 +11,18 @@ import { recordTaskSettlement } from "../telemetry/taskSettlement";
 import type { TelemetryResult } from "../shared/contracts/telemetry";
 import { AUTO_CHECK_FIRST_DELAY_MS, classifyUpdateError, createAutoCheckScheduler, createVersionNotifyGate, describeUpdateFailure } from "./autoCheck";
 import { hasInFlightProductionWork } from "../backgroundLaunch";
+import type { WorkspaceRelocation } from "../workspace/workspaceSyncBaseline";
 import { markMainWindowQuitting } from "../mainWindowPresence";
 import { createInstallGate, type UpdaterInstaller } from "./installGate";
 import { createInstallOnQuit } from "./installOnQuit";
+import { isUpdateHeld, onPausedChange } from "./pausedFeatures";
 import { createUpdateBusyGate } from "./updateBusyGate";
 import { digestReleaseNotesHtml } from "../shared/releaseNotesDigest";
 import { currentUpdaterState, publishUpdateEvent } from "./updateHub";
 import { openUpdateReminderStore, type UpdateReminderStore } from "./updateReminderStore";
 import { quitStartProbeResult, registerQuitDrain, registerQuitStartProbe } from "../quitTeardown";
 import type { UpdateInfo } from "electron-updater";
-import { buildReleaseNotesUrl, withReleaseShowcase, type UpdaterErrorStage, type UpdateSnapshot, type VersionNotes } from "../shared/updateReminder";
+import { buildReleaseNotesUrl, EMPTY_UPDATE_MEMORY, withReleaseShowcase, type UpdaterErrorStage, type UpdateSnapshot, type VersionNotes } from "../shared/updateReminder";
 // 版本号 + 检查更新 + 一键更新（功能需求 1/2/3）。
 // GitHub Releases provider 由 package.json build.publish 自动派生，无需额外服务器。
 // 下载与安装都由用户显式触发（P2 用户掌控）：点「下载更新」= 同意更新，下好后下次退出时自动装
@@ -68,6 +70,8 @@ function describeError(error: unknown): string {
 let stage: UpdaterErrorStage = "check";
 let downloadInFlight = false;
 let installRequested = false;
+// 正在下的那一版被停住了：不再报进度、不报错、下完也不装。
+let downloadWithdrawn = false;
 let loadedUpdater: Awaited<ReturnType<typeof loadAutoUpdater>> | null = null;
 let reminderStore: UpdateReminderStore | null = null;
 
@@ -100,6 +104,10 @@ const busyGate = createUpdateBusyGate({ hasMainBusy: hasInFlightProductionWork }
  * 关窗藏 / 退（mainWindowPresence）、后台冷启空闲退出、退出时装更新都读这一份，不另数。
  */
 export const isProductionWorkBusy = (): boolean => busyGate.isBusyAtQuit();
+
+// 只给原生选目录的复核。关窗、后台退出和升级始终使用上面的全局判断。
+export const isWorkspacePickerBusy = (move?: WorkspaceRelocation): boolean =>
+  move ? busyGate.hasRendererWork() || hasInFlightProductionWork(move) : isProductionWorkBusy();
 
 const installOnQuit = createInstallOnQuit({
   registerDrain: registerQuitDrain,
@@ -141,15 +149,16 @@ function wireUpdaterEvents(autoUpdater: typeof import("electron-updater")["autoU
   });
   autoUpdater.on("update-not-available", () => { if (!silentCheck) publishUpdateEvent({ type: "up-to-date" }); });
   autoUpdater.on("download-progress", (progress) =>
-    quietPrepare ? undefined : publishUpdateEvent({ type: "progress", percent: Math.max(0, Math.min(100, Math.round(progress.percent))) }));
+    quietPrepare || downloadWithdrawn ? undefined : publishUpdateEvent({ type: "progress", percent: Math.max(0, Math.min(100, Math.round(progress.percent))) }));
   autoUpdater.on("update-downloaded", (info) => {
+    if (downloadWithdrawn) return;
     installOnQuit.markDownloaded();
     // 同意 + 已下载的目标版本和缓存路径落盘：进程退出后「退出时安装」的意愿不会跟着内存一起丢。
     reminderStore?.rememberDownloaded({ version: info.version, file: (info as { downloadedFile?: string }).downloadedFile ?? "" });
     if (!quietPrepare) publishUpdateEvent({ type: "downloaded", version: info.version });
   });
   autoUpdater.on("error", (error) => {
-    if (silentCheck) return;
+    if (silentCheck || (downloadWithdrawn && stage === "download")) return;
     if (stage === "install") { installRequested = false; installOnQuit.markInstallFailed(); }
     publishError(error);
   });
@@ -163,6 +172,11 @@ async function loadAutoUpdater(): Promise<typeof import("electron-updater")["aut
     autoUpdater.fullChangelog = true;
     // electron-updater 默认日志器会刷屏 + 抢崩溃日志，错误统一走事件透传给用户，关掉它。
     autoUpdater.logger = null;
+    // 「不推给谁」和「先给谁」都接在库自己留的两个口上：先加我们那一句，剩下的照它原来的判断（系统版本够不够、放量轮没轮到）。
+    const isSupported = autoUpdater.isUpdateSupported;
+    const isInRollout = autoUpdater.isUserWithinRollout;
+    autoUpdater.isUpdateSupported = (info) => !isUpdateHeld(info.version) && isSupported(info);
+    autoUpdater.isUserWithinRollout = (info) => reminderStore?.memory().earlyAccess || isInRollout(info);
     wireUpdaterEvents(autoUpdater);
     loadedUpdater = autoUpdater;
     return autoUpdater;
@@ -198,13 +212,12 @@ async function prepareCachedInstall(version: string): Promise<PrepareResult> {
   try {
     const updater = await loadAutoUpdater();
     const result = await updater.checkForUpdates();
-    const latest = result?.updateInfo?.version;
-    if (latest !== version) {
-      // 缓存的那一版已经不是最新（或根本没有更新了）：旧的待装记录作废，走正常的「有新版 / 已是最新」流程，
+    if (!result?.isUpdateAvailable || result.updateInfo.version !== version) {
+      // 缓存的那一版已经不是最新，或这一版现在不推给这台电脑了：旧的待装记录作废，走正常的「有新版 / 已是最新」流程，
       // 不再反复显示「上次没装上」。
       installOnQuit.revoke();
       reminderStore?.clearPendingInstall();
-      if (result?.isUpdateAvailable && result.updateInfo) {
+      if (result?.isUpdateAvailable) {
         publishUpdateEvent({
           type: "available",
           version: result.updateInfo.version,
@@ -218,7 +231,9 @@ async function prepareCachedInstall(version: string): Promise<PrepareResult> {
       return { kind: "superseded" };
     }
     installOnQuit.consent();
+    downloadWithdrawn = false;
     await updater.downloadUpdate();
+    if (downloadWithdrawn) return { kind: "superseded" };
     installOnQuit.markDownloaded();
     return { kind: "ready" };
   } catch (error) {
@@ -245,7 +260,24 @@ function restorePendingInstall(): void {
   timer.unref?.();
 }
 
+/**
+ * 名单停住了正显示着、正下着或已经下好的那一版：收回来，当它没来过，不提示、退出时也不装。
+ * 解除以后，下一次自动检查照常再推一次（安装包还在本机，不用重下）。
+ */
+function withdrawHeldUpdate(): void {
+  const versions = [currentUpdaterState().latestVersion, reminderStore?.pendingInstall()?.version];
+  if (installRequested || !versions.some((version) => version && isUpdateHeld(version))) return;
+  installOnQuit.revoke();
+  reminderStore?.clearPendingInstall();
+  downloadStarted = false;
+  downloadWithdrawn = true;
+  notifyGate.forget();
+  publishUpdateEvent({ type: "up-to-date" });
+}
+
 export function startAutoUpdateCheck(): void {
+  onPausedChange(withdrawHeldUpdate);
+  withdrawHeldUpdate();
   if (app.isPackaged && CAN_CHECK_UPDATES && !isAutomatedLaunch()) restorePendingInstall();
   autoCheckScheduler.start();
 }
@@ -271,7 +303,7 @@ export function registerUpdaterIpc(): void {
   // 渲染层挂载时补上已经发生的事（项目库页可能晚于「发现新版」事件才打开），再靠事件跟随。
   ipcMain.handle("nomi:update:snapshot", (event): UpdateSnapshot => {
     assertTrustedSender(event);
-    return { state: currentUpdaterState(), memory: reminderStore?.memory() ?? { dismissedBanners: [], updatedCard: null } };
+    return { state: currentUpdaterState(), memory: reminderStore?.memory() ?? EMPTY_UPDATE_MEMORY };
   });
 
   // 渲染层报「我这边还有几个排队 / 生成中的任务」：只报事实，能不能重启由主进程判。
@@ -293,6 +325,21 @@ export function registerUpdaterIpc(): void {
     if (request?.kind === "banner" && typeof request.version === "string") return reminderStore?.dismissBanner(request.version) ?? null;
     if (request?.kind === "updated-card") return reminderStore?.dismissUpdatedCard() ?? null;
     return null;
+  });
+
+  // 「抢先体验」：开了就不用等放量轮到，每次新版先拿到；关了照常排队。
+  ipcMain.handle("nomi:update:set-early-access", (event, enabled: unknown) => {
+    assertTrustedSender(event);
+    return reminderStore?.setEarlyAccess(enabled === true) ?? null;
+  });
+
+  // 退回抢先前的那一版：打开那一版的安装包，同时关掉抢先体验（不然装回去马上又推同一个新版）。
+  ipcMain.handle("nomi:update:open-rollback", async (event) => {
+    assertTrustedSender(event);
+    const version = reminderStore?.memory().rollbackVersion;
+    if (!version) return null;
+    await shell.openExternal(buildRollbackUrl(version, process.platform, process.arch));
+    return reminderStore?.setEarlyAccess(false) ?? null;
   });
 
   // 手动更新兜底（未签名 Mac）：把主进程已知的真实平台/架构交给官网，由官网直接启动对应安装包下载。
@@ -342,6 +389,7 @@ export function registerUpdaterIpc(): void {
     if (downloadInFlight) return { ok: true };
     downloadInFlight = true;
     downloadStarted = true;
+    downloadWithdrawn = false;
     stage = "download";
     // 点下载 = 同意更新：下好后下次退出时自动装；同时记下「从哪版到哪版 + 说明」，装好后第一次打开出「已更新」卡。
     installOnQuit.consent();
@@ -357,7 +405,7 @@ export function registerUpdaterIpc(): void {
     } catch (error) {
       downloadStarted = false;
       installOnQuit.revoke();
-      publishError(error, "download");
+      if (!downloadWithdrawn) publishError(error, "download");
       trackUpdate("download", "failure", startedAt, classifyUpdateError(error));
       return { ok: false };
     } finally {

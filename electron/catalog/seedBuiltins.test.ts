@@ -194,15 +194,15 @@ describe("applyBuiltinSeeds", () => {
       .toMatchObject({ catalogLifecycle: "flagship" });
     expect((fresh.models.find((model) => model.modelKey === "nano-banana-2-lite")?.meta as Record<string, unknown>))
       .toMatchObject({ catalogLifecycle: "value" });
-    expect((fresh.models.find((model) => model.modelKey === "nano-banana")?.meta as Record<string, unknown>))
+    expect((fresh.models.find((model) => model.modelKey === "rhart-image-v1")?.meta as Record<string, unknown>))
       .toMatchObject({ catalogLifecycle: "legacy" });
 
-    const staleIndex = fresh.models.findIndex((model) => model.modelKey === "nano-banana");
-    fresh.models[staleIndex] = { ...fresh.models[staleIndex], meta: { archetypeId: "nano-banana" } };
+    const staleIndex = fresh.models.findIndex((model) => model.modelKey === "rhart-image-v1");
+    fresh.models[staleIndex] = { ...fresh.models[staleIndex], meta: { archetypeId: "rh-nano-banana" } };
     const reconciled = applyBuiltinSeeds(fresh, "2026-08-30T00:00:00.000Z");
     expect(reconciled.changed).toBe(true);
     expect((reconciled.state.models[staleIndex].meta as Record<string, unknown>))
-      .toMatchObject({ archetypeId: "nano-banana", catalogLifecycle: "legacy" });
+      .toMatchObject({ archetypeId: "rh-nano-banana", catalogLifecycle: "legacy" });
   });
 
   it("re-sync（model）：meta 里用户自加的其它键不被对账抹掉（只覆盖 archetypeId）", () => {
@@ -253,8 +253,8 @@ describe("applyBuiltinSeeds", () => {
     // Seedream 伞模型带档案
     const sd = state.models.find((m) => m.modelKey === "seedream");
     expect((sd?.meta as { archetypeId?: string })?.archetypeId).toBe("seedream");
-    // 三个图像模型（GPT/Seedream/Nano Banana）同 image_edit 桶，各路由到自己
-    expect(selectTaskMapping(state.mappings, "kie", "image_edit", "nano-banana")?.modelKey).toBe("nano-banana");
+    // 三个图像模型（GPT/Seedream/Nano Banana 2）同 image_edit 桶，各路由到自己
+    expect(selectTaskMapping(state.mappings, "kie", "image_edit", "nano-banana-2")?.modelKey).toBe("nano-banana-2");
     expect(editBucket.length).toBeGreaterThanOrEqual(3);
   });
 
@@ -440,11 +440,11 @@ describe("canonicalModelId（跨供应商去重键，2026-07-17）", () => {
     expect((seedream?.meta as Record<string, unknown>)?.canonicalModelId).toBe(norm);
   });
 
-  it("版本级不合并：Seedream 5.0 Lite / 4.0（火山）不带 4.5 的 canonical", () => {
+  it("版本级不合并：Seedream 5.0 Lite（火山）不带 4.5 的 canonical；4.0 已退役不在种子目录里", () => {
     const { state } = applyBuiltinSeeds(emptyCatalog(), NOW);
     // 5.0 Lite 自 2026-09-28 起与 kie / Runway 的 Lite 同组（组里有渠道行就每行显式填），仍是版本级、不是 4.5。
     expect(canonicalOf(state, "volcengine", "doubao-seedream-5-0-260128")).toBe("seedream 5.0 lite");
-    expect(canonicalOf(state, "volcengine", "doubao-seedream-4-0-250828")).toBeUndefined();
+    expect(state.models.find((m) => m.vendorKey === "volcengine" && m.modelKey === "doubao-seedream-4-0-250828")).toBeUndefined();
   });
 
   it("渠道行（fal / Runway）写模型本身的身份，不带渠道名（2026-09-28 合并）", () => {
@@ -456,7 +456,6 @@ describe("canonicalModelId（跨供应商去重键，2026-07-17）", () => {
     expect(canonicalOf(state, "minimax", "MiniMax-H3")).toBe("minimax h3");
     expect(canonicalOf(state, "runway", "gemini_image3.1_flash")).toBe("nano banana 2");
     expect(canonicalOf(state, "fal", "fal-ai/nano-banana-2")).toBe("nano banana 2");
-    expect(canonicalOf(state, "runway", "gemini_2.5_flash")).toBe("nano banana");
     expect(canonicalOf(state, "runway", "gpt_image_2")).toBe("gpt image 2");
     expect(canonicalOf(state, "fal", "minimax/h3-max")).toBe("minimax h3-max");
     expect(canonicalOf(state, "elevenlabs", "eleven_v3")).toBe("eleven v3");
@@ -469,21 +468,21 @@ describe("canonicalModelId（跨供应商去重键，2026-07-17）", () => {
     expect(canonicalOf(state, "runway", "seedance2_fast")).toBeUndefined();
   });
 
-  it("老装机自愈：已落盘的 Runway 行下次启动补上模型身份，分档跟着模型走（gemini_2.5_flash = Nano Banana → legacy）", () => {
+  it("老装机自愈：已落盘的 Runway 行下次启动补上模型身份，分档跟着模型走（seedream5_lite = Seedream 5.0 Lite → value）", () => {
     const first = applyBuiltinSeeds(emptyCatalog(), NOW).state;
-    const idx = first.models.findIndex((m) => m.vendorKey === "runway" && m.modelKey === "gemini_2.5_flash");
+    const idx = first.models.findIndex((m) => m.vendorKey === "runway" && m.modelKey === "seedream5_lite");
     // 升级前的样子：没有 canonicalModelId、分档还是 flagship；用户改过名、关过它。
     first.models[idx] = {
       ...first.models[idx],
-      labelZh: "我的 Runway 香蕉",
+      labelZh: "我的 Runway 5 Lite",
       enabled: false,
-      meta: { archetypeId: "nano-banana", catalogLifecycle: "flagship" },
+      meta: { archetypeId: "kie-seedream-5-lite", catalogLifecycle: "flagship" },
     };
     const { state, changed } = applyBuiltinSeeds(first, "2026-09-28T00:00:00.000Z");
     expect(changed).toBe(true);
-    const healed = state.models.find((m) => m.vendorKey === "runway" && m.modelKey === "gemini_2.5_flash");
-    expect(healed?.meta).toMatchObject({ canonicalModelId: "nano banana", catalogLifecycle: "legacy" });
-    expect(healed?.labelZh).toBe("我的 Runway 香蕉");
+    const healed = state.models.find((m) => m.vendorKey === "runway" && m.modelKey === "seedream5_lite");
+    expect(healed?.meta).toMatchObject({ canonicalModelId: "seedream 5.0 lite", catalogLifecycle: "value" });
+    expect(healed?.labelZh).toBe("我的 Runway 5 Lite");
     expect(healed?.enabled).toBe(false);
   });
 
@@ -540,17 +539,17 @@ describe("Imagen 4 退役（2026-07-30：上游 Google 确定性 404，用户拍
 
 
 describe("Agnes complete catalog upgrade", () => {
-  it("adds ten public models, keeps user state, and preserves image attachments through explicit metadata", async () => {
+  it("adds eight public models, keeps user state, and preserves image attachments through explicit metadata", async () => {
     const { modelImageInputSupport, buildAgentUserContent } = await import("../ai/agentUserContent");
     const stale = applyBuiltinSeeds(emptyCatalog(), NOW).state;
-    const old = stale.models.find((m) => m.vendorKey === "agnes" && m.modelKey === "agnes-2.0-flash")!;
+    const old = stale.models.find((m) => m.vendorKey === "agnes" && m.modelKey === "agnes-2.5-flash")!;
     old.enabled = false; old.labelZh = "My Agnes"; old.meta = { note: "keep" };
     const mapping = stale.mappings.find((m) => m.id === "seed-agnes-video-v2-image_to_video")!;
     mapping.enabled = false; mapping.name = "My video";
     stale.apiKeysByVendor.agnes = { vendorKey: "agnes", apiKey: "synthetic-encrypted-fixture", enc: "safeStorage", enabled: false, createdAt: NOW, updatedAt: NOW };
     const savedKeys = structuredClone(stale.apiKeysByVendor);
     const { state } = applyBuiltinSeeds(stale, "2026-08-26T00:00:00.000Z");
-    expect(state.models.filter((m) => m.vendorKey === "agnes")).toHaveLength(10);
+    expect(state.models.filter((m) => m.vendorKey === "agnes")).toHaveLength(8);
     expect(state.models.find((m) => m === old) ?? state.models.find((m) => m.modelKey === old.modelKey)).toMatchObject({ enabled: false, labelZh: "My Agnes", meta: { note: "keep", supportsImageInput: true } });
     expect(state.mappings.find((m) => m.id === mapping.id)).toMatchObject({ enabled: false, name: "My video" });
     expect(state.apiKeysByVendor).toEqual(savedKeys);

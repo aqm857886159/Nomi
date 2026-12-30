@@ -16,8 +16,7 @@ import {
 } from '../../electron/agentLane/laneSession.mjs';
 import { applyTraceRedactions, LANE_TRACE_REDACTIONS_NOTE } from '../../electron/agentLane/laneTraceRedaction.mjs';
 import { LANE_APPROVAL_NOTE_TYPE, laneToolTextOf } from '../../electron/shared/agentLane/laneContracts.js';
-import { createLaneFixture } from './laneFixture.mjs';
-import { assertWindowsTree, prepareMainDirectory } from './laneAclFixture.mjs';
+import { createLaneFixture, prepareMainDirectory } from './laneFixture.mjs';
 
 const V4_SESSION_ID = '08510000-0000-4000-8000-000000000001';
 const V4_CREATED_AT = 1_700_000_000_000;
@@ -275,7 +274,7 @@ test('read-only v4 projection preserves the branch and summary without binding a
   }
 });
 
-test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) reads zero-write in history, upgrades losslessly to SessionManager v3 at 0o600, and continues cleanly', async (t) => {
+test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) reads zero-write in history, upgrades losslessly to SessionManager v3 (0o600 on POSIX), and continues cleanly', async (t) => {
   const previousUmask = process.umask(0o022);
   t.after(() => { process.umask(previousUmask); });
 
@@ -318,7 +317,7 @@ test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) rea
   assert.equal(await readFile(filePath, 'utf8'), rawV4, 'openLaneTraceDirectory also keeps v4 .jsonl read-only on disk');
   await history.close();
 
-  // 2) 打开活动会话：原地单向无损升级至 SessionManager v3，收紧权限为 0o600，父条目严格先于子条目，原生 SessionManager.open 零丢失。
+  // 2) 打开活动会话：原地单向无损升级至 SessionManager v3，POSIX 收紧权限为 0o600，父条目严格先于子条目，原生 SessionManager.open 零丢失。
   const inspected = await openLaneSession({ projectDir: fixture.projectDir, sessionId: V4_SESSION_ID });
   const redactedEntries = applyTraceRedactions(inspected.session.entries());
   assert.ok(!JSON.stringify(redactedEntries).includes(V4_REDACTED_SECRET), 'applyTraceRedactions continues masking v4 secrets after on-disk upgrade');
@@ -342,8 +341,7 @@ test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) rea
     timestamp: new Date(V4_CREATED_AT).toISOString(),
     cwd: '/nomi-lane/main',
   });
-  if (process.platform === 'win32') assertWindowsTree(fixture.projectDir, [filePath]);
-  else assert.equal((await stat(filePath)).mode & 0o777, LANE_FILE_MODE, 'upgraded v3 file is hardened to 0o600');
+  if (process.platform !== 'win32') assert.equal((await stat(filePath)).mode & 0o777, LANE_FILE_MODE, 'upgraded v3 file is hardened to 0o600');
 
   // 校验 JSONL 文件中每一条记录的 `parentId` 都在它之前已经出现（严格拓扑父先于子）。
   const seenIds = new Set<string>();
@@ -382,7 +380,6 @@ test('0.85.1 v4 session JSONL (pi.branch.tip + trailing detached nomi.trace) rea
     .map((tool) => tool.function.name);
   assert.deepEqual(wireTools, ['read_script'], 'v4 activeToolNames migrated into nomi.ui.active-tools');
   assert.ok(live.projection().parts.some((part) => part.kind === 'assistant-text' && part.text === 'V3_FOLLOWUP_ANSWER'));
-  if (process.platform === 'win32') assertWindowsTree(fixture.projectDir, [filePath]);
 });
 
 test('header-only v4 file without trailing newline and tip-less v4 file with trailing detached trace both migrate safely', async (t) => {

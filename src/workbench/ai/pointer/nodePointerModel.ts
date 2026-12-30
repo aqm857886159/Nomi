@@ -42,13 +42,14 @@ export type NodePointerSubject = Readonly<{
   /** 宿主在当前一次出价里给这一格的状态词（例如失败态的「还没发」）。 */
   hostStatus?: string
   /**
-   * 只对列表行、且组说「第二行只写有话要说的」（`rowDetail="status"`）时：这一镜和兄弟不一样的那一句（付费确认：
-   * 这一镜的参数和这一批的共同值不同，「9:16 · 5s」）。节点自己有状态 / 失败时让给状态。
+   * 只对列表行：这一镜的参数和这一批的共同值不同的那一句（「9:16 · 5s」）。节点自己有状态 / 失败时让给状态。
    */
   note?: string
+  /** `note` 开头的型号名：一行放不下时只让它（清晰度影响价钱，留全）。 */
+  noteModel?: string
 }>
 
-export type NodePointerDensity = 'card' | 'row' | 'chip'
+export type NodePointerDensity = 'card' | 'chip'
 
 export type Translate = ReturnType<typeof useTranslation>['t']
 
@@ -121,7 +122,7 @@ function aspectSize(aspect: string): { width: number; height: number } {
 }
 
 /** 节点比例文字（「16:9」）→ 画面框的宽 / 高；读不出就按 16:9 槽。指向元素自己和组里挂了小动作的格子（PointerCell）读同一个算式。 */
-function aspectFromText(aspect: string | null): number {
+export function aspectFromText(aspect: string | null): number {
   return aspect ? nodePointerAspect(aspectSize(aspect)) : SLOT_ASPECT
 }
 
@@ -149,9 +150,34 @@ function faceStatusText(t: Translate, face: NodePointerFace): string | null {
   }
 }
 
+/** 读屏念的名字。失败时宿主给的结局（例如「没有发出去」）也要念：它是「这一镜有没有发出去、钱有没有花」的事实，不只念节点自己的原因。 */
+export function pointerReadout(t: Translate, model: PointerModel, outcome?: string): string {
+  if (model.face.kind === 'removed') {
+    return model.shotText || model.title ? t('nodePointer.ariaDeleted', { name: model.name }) : t('nodePointer.deleted')
+  }
+  if (model.face.kind === 'unavailable') return t('nodePointer.ariaUnavailable', { name: model.name })
+  if (outcome && model.status) return t('nodePointer.ariaOutcome', { name: model.name, status: model.status, outcome })
+  const status = outcome ?? model.status
+  return status ? t('nodePointer.aria', { name: model.name, status }) : t('nodePointer.ariaPlain', { name: model.name })
+}
+
 /** 画面框的底色随脸走：失败不用粉底（板）；已停用节点同一个 warning 淡底；其余纸白 / ink-05。 */
 export function frameTone(face: NodePointerFace): string {
   if (face.kind === 'result' || face.kind === 'generating' || face.kind === 'processing') return 'bg-nomi-ink-05'
   if (face.kind === 'stopped') return 'bg-[color-mix(in_oklab,var(--nomi-warning)_6%,var(--nomi-paper))]'
   return 'bg-nomi-paper'
+}
+
+/**
+ * 列表行里节点自己此刻在说的那一句（已停原因 / 可找回 / 排队中 / 已去掉，不生成……）。等他点头时先用宿主给的词（「还没发」），
+ * 「等你确认」不重复（确认条正在问）；交出去以后没轮到的写「还没生成」。成功但没有缩略图的（例如音频）没有话要说，不许写成「还没生成」。
+ */
+export function rowStateLine(model: PointerModel, sent: boolean, t: Translate): string | null {
+  const face = model.face
+  if (face.kind === 'stopped' || face.kind === 'recoverable') return model.status
+  if (face.kind === 'production') {
+    if (!sent) return model.hostStatus ?? (face.state.phase === 'awaiting_confirmation' ? null : model.status)
+    return face.state.phase === 'not_generated' ? t('agentPanelV4.spendCard.receiptNotGenerated') : model.status
+  }
+  return sent && face.kind === 'empty' && model.node?.status === 'idle' ? t('agentPanelV4.spendCard.receiptNotGenerated') : null
 }

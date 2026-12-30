@@ -1,3 +1,6 @@
+import { getDesktopLocale } from '../desktopLocale'
+import { uiActionLabel } from '../shared/contracts/uiActionLabels'
+import { findInternalId } from '../shared/redaction/internalId'
 import { showFirst } from '../shared/agentCapabilities/seenWrite'
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import type { watchSpendCardClose } from './laneSpendCardClose'
@@ -19,8 +22,8 @@ import { modelToolCapabilityId } from '../shared/agentCapabilities/modelFacingTo
 import { residentGenerationUnavailableMessage } from '../capabilityCore/residentSurfaceLifecycle'
 import { capabilityContractById } from '../shared/agentCapabilities/registry'
 import { LANE_RECEIPT_AUTHORITY_NOTE } from '../shared/agentLane/laneReceiptAuthority'
-import { LANE_DEFERRED_TOOL_CATALOG, LANE_DEFERRED_TOOL_GROUPS } from './laneToolCatalog'
-import { createExtendedLaneTools } from './laneExtendedTools'
+import { LANE_DEFERRED_TOOL_GROUPS } from './laneToolCatalog'
+import { createExtendedLaneTools, LANE_EXTENDED_TOOL_CATALOG } from './laneExtendedTools'
 import { LaneDomainFailure, type OpenLaneOptions } from './laneRuntimePort'
 import type { LaneEditMemory } from './laneEditMemory'
 import { verbToTransportCall, withTimelineHost, type TimelineVerbCall, type VerbTransportCall } from './laneVerbTransport'
@@ -36,6 +39,7 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import { sentCanvasSelection } from './laneModelContext'
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels'
 import type { DraftShotModelDefaults } from '../shared/agentCapabilities/verbs/draftShotsProjection'
+import { waitForJob } from './laneWaitForJob'
 import { recordTurnGenerationHold, TURN_GENERATION_HOLD_MESSAGE, TURN_GENERATION_HOLD_NEXT } from './turnGenerationHold'
 
 type Prepared =
@@ -116,30 +120,60 @@ export function directorPreviewBlockedDecision(blocks: readonly DirectorPreviewB
   const stale = blocks.filter((block) => block.reason === 'stale')
   const unreferenced = blocks.filter((block) => block.reason === 'not_referenced')
   const mismatched = blocks.filter((block) => block.reason === 'duration_mismatch')
-  const name = (block: DirectorPreviewBlock) => block.shotId ?? block.nodeId
+  const locale = getDesktopLocale()
+  const rerenderLabel = uiActionLabel('directorPreviewRerender', locale)
+  const produceLabel = uiActionLabel('directorProduce', locale)
+  const retryLabel = uiActionLabel('directorPreviewRetry', locale)
+  const readableShotId = (block: DirectorPreviewBlock) => (block.shotId && findInternalId(block.shotId) === null ? block.shotId : null)
+  const blockParamId = (block: DirectorPreviewBlock) => (block.shotId ? `shotId=${block.shotId}` : `nodeId=${block.nodeId}`)
+  const humanTarget = (list: readonly DirectorPreviewBlock[]) => {
+    const ids = list.map(readableShotId)
+    return ids.every((id): id is string => id !== null)
+      ? ids.join(', ')
+      : (list.length === 1 ? 'that video shot' : `${list.length} video shots`)
+  }
   if (!rendering.length && !failed.length && stale.length) {
     return { ok: false, code: 'director_preview_pending',
-      message: `No spend card was shown and nothing was spent: the 3D-BOX preview attached to ${stale.map(name).join(', ')} is out of date — the user changed the 3D-BOX scene after it was rendered, so generating now would follow the old preview. `
-        + 'Tell the user to press Re-render preview on that video shot (or Produce in the 3D-BOX director view); call generate again once look_at_canvas shows preview=ready.' }
+      message: `No spend card was shown and nothing was spent: the 3D-BOX preview attached to ${humanTarget(stale)} is out of date — the user changed the 3D-BOX scene after it was rendered, so generating now would follow the old preview. `
+        + `Tell the user to click "${rerenderLabel}" on that video shot (or "${produceLabel}" in the 3D-BOX director view); call generate again once look_at_canvas shows preview=ready.` }
   }
   if (!rendering.length && !failed.length && mismatched.length) {
     const seconds = (value: number | undefined) => `${Number((value ?? 0).toFixed(2))}s`
+    const hasInternalOrUnlabeled = mismatched.some((block) => readableShotId(block) === null)
+    const detail = mismatched.map((block) => {
+      const label = readableShotId(block)
+      return `${label ? `shot ${label}` : (mismatched.length === 1 ? 'that video shot' : 'one of the video shots')} is ${seconds(block.previewSeconds)} but ${label ? 'that shot ' : ''}would be generated as ${seconds(block.shotSeconds)}`
+    }).join('; ')
+    const toolRefs = hasInternalOrUnlabeled
+      ? ` Tool arguments (internal, not shown in UI): ${mismatched.map(blockParamId).join(', ')}.`
+      : ''
     return { ok: false, code: 'director_preview_pending',
-      message: `No spend card was shown and nothing was spent: the 3D-BOX preview attached to ${mismatched.map((block) => `shot ${name(block)} is ${seconds(block.previewSeconds)} but that shot would be generated as ${seconds(block.shotSeconds)}`).join('; ')}. The preview must be exactly as long as the shot. `
-        + 'Either change the shot duration back to the preview length with update_shots (same operationId and shotId), or change the 3D-BOX plan with stage_shot edits so every shot and blocking window fits the new duration (the preview re-renders and re-attaches). Tell the user which one you are doing, then call generate again.' }
+      message: `No spend card was shown and nothing was spent: the 3D-BOX preview for ${detail}. Match length via update_shots (same operationId; include shotId if set) or stage_camera/stage_cast, tell the user, then call generate again.${toolRefs}` }
   }
   if (!rendering.length && !failed.length && unreferenced.length) {
+    const ids = unreferenced.map(readableShotId)
+    const summary = ids.every((id): id is string => id !== null)
+      ? unreferenced.map((block) => `shot ${block.shotId} needs preview video in references`).join('; ')
+      : `${unreferenced.length === 1 ? 'that video shot needs' : `${unreferenced.length} video shots need`} preview video in references`
+    const toolRefs = ` Tool arguments (internal, not shown in UI): ${unreferenced.map((block) => `${blockParamId(block)}, previewAssetId=${block.previewAssetId}`).join('; ')}.`
     return { ok: false, code: 'director_preview_pending',
-      message: `No spend card was shown and nothing was spent: the 3D-BOX preview is ready, but the draft that would be generated does not use it (${unreferenced.map((block) => `shot ${name(block)} needs preview asset ${block.previewAssetId}`).join('; ')}). `
-        + 'Update those shots with update_shots (same operationId and shotId): add the preview asset id to references and pick a mode of that model that accepts a reference video (list_models). Then call generate again.' }
+      message: `No spend card was shown and nothing was spent: 3D-BOX preview is ready but unused (${summary}). Use update_shots to add previewAssetId in references (video-ref mode, list_models), then call generate.${toolRefs}` }
   }
+  const tooLong = failed.filter((block) => block.failure === 'too_long')
+  const retryableFailed = failed.filter((block) => block.failure !== 'too_long')
   const parts = [
-    rendering.length ? `the 3D-BOX preview for ${rendering.map(name).join(", ")} is still rendering` : '',
-    failed.length ? `the 3D-BOX preview for ${failed.map(name).join(", ")} failed${failed.some((block) => block.failure === 'too_long') ? ' (longer than the 10-second preview limit)' : ''}` : '',
+    rendering.length ? `the 3D-BOX preview for ${humanTarget(rendering)} is still rendering` : '',
+    tooLong.length ? `the 3D-BOX preview for ${humanTarget(tooLong)} failed (longer than the 10-second preview limit)` : '',
+    retryableFailed.length ? `the 3D-BOX preview for ${humanTarget(retryableFailed)} failed` : '',
   ].filter(Boolean)
+  const failedGuidance = tooLong.length && retryableFailed.length
+    ? `Shorten ${humanTarget(tooLong)} to <=10s with stage_camera/stage_cast (no retry button); for ${humanTarget(retryableFailed)}, ask the user to click "${retryLabel}" on the 3D-BOX node, then call generate again.`
+    : retryableFailed.length
+      ? `Tell the user; shorten with stage_camera/stage_cast or ask him to click "${retryLabel}" on the 3D-BOX node, then call generate again.`
+      : 'Tell the user; shorten the plan to 10 seconds or less with stage_camera/stage_cast so the preview re-renders automatically, then call generate again.'
   return { ok: false, code: 'director_preview_pending',
-    message: `No spend card was shown and nothing was spent: ${parts.join('; ')}. Generating now would send the shot without its reference video. `
-      + (failed.length ? 'Tell the user; shorten the plan with stage_shot edits or ask him to press Retry preview on the 3D-BOX node, then call generate again.' : 'Tell the user the preview is still rendering and call generate again once look_at_canvas shows preview=ready.') }
+    message: `No spend card was shown and nothing was spent: ${parts.join('; ')}. `
+      + (failed.length ? failedGuidance : 'Tell the user the preview is still rendering and call generate again once look_at_canvas shows preview=ready.') }
 }
 
 function failure(code: string): Extract<RuntimeToolDecision, { ok: false }> {
@@ -195,16 +229,19 @@ function captureGenerationContext(
  * 模型面是 20 个动词；这里按 `verbToTransportCall` 把动词翻成传输层方法，再交给各领域适配器。
  */
 export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsInput) {
-  const byName = new Map(LANE_DEFERRED_TOOL_CATALOG.map(spec => [spec.name, spec]))
+  const byName = new Map(LANE_EXTENDED_TOOL_CATALOG.map(spec => [spec.name, spec]))
   const pending = new Map<string, Pending>()
+  /** `check_job` 带 `untilDone` 时等到的那一次读：等在预检期，执行只把它交出去。 */
+  const waited = new Map<string, RuntimeToolDecision>()
   let disposed = false
 
   /** 模型在索引与 list_models 里看到的那份清单：显式随消息传入的优先，缺席走主进程目录源；都没有才退回空清单。 */
   const currentModels = (): readonly AgentModelEntry[] => input.context?.()?.availableModels ?? input.availableModels?.() ?? []
   const currentDefaults = (): DraftShotModelDefaults => input.modelDefaults?.() ?? {}
   const translate = (wire: RuntimeToolCall, models: readonly AgentModelEntry[], defaults: DraftShotModelDefaults): VerbTransportCall => {
-    if ((wire.toolName === 'check_job' || wire.toolName === 'cancel_job') && !taskReferenceSchema.safeParse(wire.args).success) {
-      rejectPreparation('task_reference_required')
+    if (wire.toolName === 'check_job' || wire.toolName === 'cancel_job') {
+      const { domain, jobId } = (wire.args ?? {}) as { domain?: unknown; jobId?: unknown }
+      if (!taskReferenceSchema.safeParse({ domain, jobId }).success) rejectPreparation('task_reference_required')
     }
     const translated = verbToTransportCall(wire, models, defaults)
     if (!translated) rejectPreparation('capability_unsupported')
@@ -319,6 +356,10 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       pending.set(call.toolCallId, { call, prepared, models, defaults, generationContext: captureGenerationContext(input.context?.(), models) })
     },
     async approved(call, record, host) {
+      if (host && call.toolName === 'check_job' && (call.args as { untilDone?: unknown } | null)?.untilDone === true) {
+        waited.set(call.toolCallId, await waitForJob({ look: () => executeRead(call, host.signal), userWrote: host.userWrote, onProgress: host.onProgress, signal: host.signal }))
+        return
+      }
       const entry = pending.get(call.toolCallId)
       if (!entry) return
       if (entry.approved || disposed || entry.call.toolName !== call.toolName) rejectPreparation('capability_authority_invalid')
@@ -339,7 +380,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       // 时间轴写入的轮次编号不进审批日志。
       entry.approved = entry.prepared.kind === 'timeline' && host?.turnId ? { ...approval, turnId: host.turnId } : approval
     },
-    settled(call) { pending.delete(call.toolCallId) },
+    settled(call) { pending.delete(call.toolCallId); waited.delete(call.toolCallId) },
     nothingToRevoke(toolCallId) {
       const entry = pending.get(toolCallId)
       // 只有停「生成」问得出这一句；导出和别的任务照旧弹卡。
@@ -462,7 +503,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     // 不再是这里按 `internalGroup` 手写的分支树。`origin/main` 那棵树里的 `production` 一支随
     // 37 个内部名一起退役（v2 的声明里没有 `production` 组）；生成面不在时的那句相由
     // `generationSurfaceUnavailable()` 说（#785 的 owner），在 `executeRead` 里。
-    if (contract.effect === 'read') return executeRead(normalizedCall, signal, onProgress)
+    if (contract.effect === 'read') return waited.get(call.toolCallId) ?? executeRead(normalizedCall, signal, onProgress)
     const entry = pending.get(call.toolCallId)
     if (!entry?.approved || entry.call.toolName !== normalizedCall.toolName
       || JSON.stringify(entry.call.args) !== JSON.stringify(normalizedCall.args)) return failure('capability_authority_invalid')
@@ -516,6 +557,6 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
   }
 
   return { tools: createExtendedLaneTools({ execute, isGenerationHeld: () => Boolean(input.context?.()?.generationHeld) }), toolLifecycle, groups: LANE_DEFERRED_TOOL_GROUPS,
-    dispose() { disposed = true; pending.clear() },
+    dispose() { disposed = true; pending.clear(); waited.clear() },
   }
 }

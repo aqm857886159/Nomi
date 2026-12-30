@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assetAspectRatio, canvasNodeToAssetRefs, workspaceNodeToAssetRef } from './assetTypes'
+import { assetPixelRatio, canvasNodeToAssetRefs, mediaGridIsPortrait, workspaceNodeToAssetRef } from './assetTypes'
 import { assetToDragPayload } from './assetLibraryUsage'
 import type { DesktopAssetDto } from '../../desktop/bridge'
 import { assetRefFromDesktopAsset, kindFromDesktopAsset, mergeProjectLibraryAssets, parseProjectNames } from './useAllProjectAssets'
@@ -55,16 +55,27 @@ describe('useAllProjectAssets display metadata', () => {
     }))!
     const original = { id: 'original', type: 'image' as const, url: 'nomi-local://asset/project-2/assets/imported/original.png', createdAt: 1 }
     const rotated = { id: 'rotated', type: 'image' as const, url: receipt.renderUrl, createdAt: 2 }
-    const canvas = canvasNodeToAssetRefs({
-      id: 'shot', title: 'Shot', kind: 'image', position: { x: 0, y: 0 },
+    const node = {
+      id: 'shot', title: 'Shot', kind: 'image' as const, position: { x: 0, y: 0 },
       result: original, history: [rotated, original], meta: { imageWidth: 288, imageHeight: 256 },
-    })
-    expect(canvas.map(assetAspectRatio)).toEqual([288 / 256, undefined])
+    }
+    const canvas = canvasNodeToAssetRefs(node)
+    expect(canvas.map(assetPixelRatio)).toEqual([288 / 256, undefined])
     const library = { projectId, byUrl: new Map([[receipt.renderUrl, receipt]]), usageContext: 'canvas' as const }
     const cards = mergeProjectLibraryAssets(canvas, [receipt], [], library)
-    expect(cards.map(asset => [asset.ownerResultId, assetAspectRatio(asset)])).toEqual([
+    expect(cards.map(asset => [asset.ownerResultId, assetPixelRatio(asset)])).toEqual([
       ['rotated', 256 / 288], ['original', 288 / 256],
     ])
+    expect(cards.map(asset => asset.aspectRatio)).toEqual([256 / 288, 288 / 256])
+    expect(mediaGridIsPortrait(cards.map(assetPixelRatio))).toBe(false)
+    const cutout = {
+      ...rotated, id: 'cutout', url: 'nomi-local://asset/project-2/assets/imported/cutout.png',
+      createdAt: 3, raw: { width: 256, height: 288 },
+    }
+    const all = canvasNodeToAssetRefs({ ...node, history: [cutout, rotated, original] })
+    const three = mergeProjectLibraryAssets(all, [receipt], [], library)
+    expect(three.map(assetPixelRatio)).toEqual([256 / 288, 256 / 288, 288 / 256])
+    expect(mediaGridIsPortrait(three.map(assetPixelRatio))).toBe(true)
     expect(assetToDragPayload(cards[0])).toMatchObject({
       renderUrl: receipt.renderUrl, dimensions: { width: 256, height: 288 }, origin: canvas[1].origin,
     })

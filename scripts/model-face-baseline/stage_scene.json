@@ -1,0 +1,449 @@
+{
+  "aliasBoundInput": null,
+  "alsoCovers": null,
+  "contractId": "director.write",
+  "description": "Create a new 3D-BOX preview. Not stage_cast/stage_camera, add_shots, add_anchors, link_canvas_nodes, tidy_canvas, make_artifact or generate.",
+  "effect": "reversible_local",
+  "effectGroups": [
+    "canvas-node-creation"
+  ],
+  "examples": [
+    {
+      "arguments": {
+        "actors": [
+          {
+            "desc": "管理员",
+            "id": "librarian",
+            "kind": "person",
+            "placement": {
+              "ref": "s1-room-floor",
+              "relation": "at"
+            }
+          },
+          {
+            "desc": "学生",
+            "id": "student",
+            "kind": "person",
+            "placement": {
+              "ref": "librarian",
+              "relation": "in_front_of"
+            }
+          }
+        ],
+        "scene": {
+          "environment": "day",
+          "tags": [
+            "图书馆"
+          ],
+          "template": "room"
+        },
+        "shotId": "shot-3",
+        "shots": [
+          {
+            "angle": "over_shoulder:librarian",
+            "height": "eye",
+            "id": "over_librarian",
+            "move": {
+              "kind": "static"
+            },
+            "size": "中景",
+            "subject": "student",
+            "transitionIn": "cut",
+            "window": [
+              0,
+              3
+            ]
+          },
+          {
+            "angle": "over_shoulder:student",
+            "height": "eye",
+            "id": "over_student",
+            "move": {
+              "kind": "push_in",
+              "speed": "slow"
+            },
+            "size": "中景",
+            "subject": "librarian",
+            "transitionIn": "cut",
+            "window": [
+              3,
+              6
+            ]
+          }
+        ]
+      },
+      "when": "Create a new two-person dialogue preview for a shot:"
+    }
+  ],
+  "execution": {
+    "timeoutMs": 60000
+  },
+  "internalGroup": "director",
+  "mcpGuidelines": null,
+  "mcpTransportFields": null,
+  "name": "stage_scene",
+  "nextAction": "none",
+  "profileReason": "headlessHost",
+  "profiles": [
+    "internal"
+  ],
+  "publishedJsonSchema": {
+    "$defs": {
+      "d0": {
+        "description": "Rel",
+        "enum": [
+          "near",
+          "in_front_of",
+          "behind",
+          "left_of",
+          "right_of",
+          "on",
+          "between",
+          "along",
+          "at"
+        ],
+        "type": "string"
+      },
+      "d1": {
+        "description": "[start,end]s",
+        "items": {
+          "type": "number"
+        },
+        "maxItems": 2,
+        "minItems": 2,
+        "type": "array"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "actors": {
+        "description": "Actors",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "desc": {
+              "description": "Noun",
+              "type": "string"
+            },
+            "id": {
+              "description": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "description": "Kind",
+              "enum": [
+                "person",
+                "vehicle",
+                "product",
+                "prop"
+              ],
+              "type": "string"
+            },
+            "placement": {
+              "additionalProperties": false,
+              "description": "Pos",
+              "properties": {
+                "ref": {
+                  "description": "Ref",
+                  "type": "string"
+                },
+                "relation": {
+                  "$ref": "#/$defs/d0"
+                }
+              },
+              "required": [
+                "relation",
+                "ref"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "desc",
+            "placement"
+          ],
+          "type": "object"
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "blocking": {
+        "description": "Moves",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "description": "Action",
+              "type": "string"
+            },
+            "actor": {
+              "description": "Actor",
+              "type": "string"
+            },
+            "target": {
+              "description": "Target",
+              "type": "string"
+            },
+            "verb": {
+              "description": "Verb",
+              "enum": [
+                "walk_to",
+                "run_to",
+                "stop",
+                "sidestep",
+                "turn_to",
+                "hold_pose",
+                "drive_along",
+                "chase",
+                "static"
+              ],
+              "type": "string"
+            },
+            "window": {
+              "$ref": "#/$defs/d1"
+            }
+          },
+          "required": [
+            "actor",
+            "verb",
+            "window"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "scene": {
+        "additionalProperties": false,
+        "description": "Scene",
+        "properties": {
+          "environment": {
+            "description": "Light",
+            "enum": [
+              "day",
+              "night",
+              "studio"
+            ],
+            "type": "string"
+          },
+          "setPieces": {
+            "description": "Pieces",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "description": "Id",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "Noun",
+                  "type": "string"
+                },
+                "relation": {
+                  "additionalProperties": false,
+                  "description": "Pos",
+                  "properties": {
+                    "ref": {
+                      "description": "Ref",
+                      "type": "string"
+                    },
+                    "type": {
+                      "$ref": "#/$defs/d0"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "ref"
+                  ],
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "description": "Tags",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "template": {
+            "description": "Tpl",
+            "enum": [
+              "street",
+              "room",
+              "courtyard",
+              "product_stage"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "environment"
+        ],
+        "type": "object"
+      },
+      "shotId": {
+        "description": "Shot id",
+        "type": "string"
+      },
+      "shots": {
+        "description": "Shots",
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "angle": {
+              "description": "front|three_quarter|side|side_rear|back|over_shoulder:id|pov:id",
+              "type": "string"
+            },
+            "height": {
+              "description": "Height",
+              "enum": [
+                "eye",
+                "low",
+                "high",
+                "overhead"
+              ],
+              "type": "string"
+            },
+            "id": {
+              "description": "Id",
+              "type": "string"
+            },
+            "move": {
+              "additionalProperties": false,
+              "description": "Move",
+              "properties": {
+                "amount": {
+                  "description": "Amt",
+                  "type": "number"
+                },
+                "direction": {
+                  "description": "Dir",
+                  "enum": [
+                    "left",
+                    "right",
+                    "up",
+                    "down",
+                    "forward",
+                    "backward"
+                  ],
+                  "type": "string"
+                },
+                "easing": {
+                  "description": "Ease",
+                  "enum": [
+                    "linear",
+                    "ease_in",
+                    "ease_out",
+                    "ease_in_out"
+                  ],
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "Kind",
+                  "enum": [
+                    "orbit_left",
+                    "orbit_right",
+                    "push_in",
+                    "pull_out",
+                    "crane_up",
+                    "crane_down",
+                    "track_left",
+                    "track_right",
+                    "arc_left",
+                    "arc_right",
+                    "zoom_in",
+                    "zoom_out",
+                    "dolly_zoom",
+                    "pan",
+                    "tilt",
+                    "whip",
+                    "rack_focus",
+                    "follow",
+                    "static"
+                  ],
+                  "type": "string"
+                },
+                "speed": {
+                  "description": "Speed",
+                  "enum": [
+                    "slow",
+                    "medium",
+                    "fast"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "size": {
+              "description": "Size",
+              "enum": [
+                "远景",
+                "全景",
+                "中景",
+                "中近景",
+                "近景",
+                "特写",
+                "大特写"
+              ],
+              "type": "string"
+            },
+            "subject": {
+              "description": "Subj",
+              "type": "string"
+            },
+            "subjects": {
+              "description": "Extra",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "transitionIn": {
+              "description": "In",
+              "enum": [
+                "cut",
+                "continuous"
+              ],
+              "type": "string"
+            },
+            "window": {
+              "$ref": "#/$defs/d1"
+            }
+          },
+          "required": [
+            "id",
+            "window",
+            "transitionIn",
+            "subject",
+            "size",
+            "angle",
+            "height",
+            "move"
+          ],
+          "type": "object"
+        },
+        "minItems": 1,
+        "type": "array"
+      }
+    },
+    "required": [
+      "scene",
+      "actors",
+      "shots"
+    ],
+    "type": "object"
+  }
+}

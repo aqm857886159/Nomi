@@ -43,6 +43,7 @@ import { uploadThroughPlus } from './_composerPlus.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { sendTooltipLines } from './_sendTooltip.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { readButtonReach } from './_generateReach.mjs'
 import { panCanvasUntilInside } from './_canvasHit.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { sendCostText, uiText, uiTextWith } from './full-walk/invariants.mjs'
@@ -146,9 +147,12 @@ try {
     const options = {
       name: `send-cost-estimate-${locale}`, userDataDir: settingsDir, settingsDir, projectsDir: path.join(root, 'projects'),
       syntheticCredentialStorage: true,
-      env: { NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: origin }]) },
+      mainRequire: [path.resolve('scripts/walkthrough-network-guard.cjs')],
+      env: { NOMI_WALK_ALLOW_ORIGINS: '', NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: origin }]) },
       initialLocalStorage: { 'nomi-color-scheme': scheme, 'nomi:locale:v1': locale, 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen',
-        'nomi-onboarding-checklist:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },
+        'nomi-onboarding-checklist:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen',
+        // 这条走查从积分看起（新装的人默认按界面语言写人民币 / 美元）。
+        'nomi.sendCostUnit': 'credits' },
     }
     fs.mkdirSync(options.projectsDir, { recursive: true })
     await seedSavedFixtureCredentials(options, ['apimart'])
@@ -252,8 +256,12 @@ try {
       const fiveUsd = rate('seedance-2.0-mini', '720p') * 5
       if (!BASELINE) {
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, fiveUsd), { timeout: stationTimeout() })
-        pillShown = await proveProbe(pill, 'send key shows the estimate')
-        await expectAbsent(pillGroup.locator('svg.tabler-icon-coin, svg.tabler-icon-coins'), 'board:ModelSurfaces/cost.send-pill：单位写成字，不画硬币')
+        pillShown = await proveProbe(pillGroup.locator('[data-send-cost="credits"][data-send-cost-unit="credits"]:visible'), 'send group shows the estimate in credits')
+        // 硬币已从设计移除。先在同一计价组用同类 SVG 探针找出真实发送箭头。
+        const arrowShown = await proveProbe(pillGroup.locator('[data-bar-segment="generate"] svg.tabler-icon-arrow-up:visible'), 'priced send group has its up arrow')
+        await expectAbsent(pillGroup.locator('svg.tabler-icon-coin, svg.tabler-icon-coins'), {
+          provenBy: arrowShown, message: 'board:ModelSurfaces/cost.send-pill：单位写成字，不画硬币',
+        })
         await expect(send).toHaveAttribute('data-price-source', /seedance-2\.0-mini/)
       }
       if (perfFile) {
@@ -395,16 +403,14 @@ try {
       await win.setViewportSize({ width: 700, height: 720 })
       await expect.poll(() => win.evaluate(() => window.innerWidth), { timeout: stationTimeout() }).toBeLessThan(720)
       // 视口收窄后浮框还在原处、右半截出了窗口；真人会把画布拖过来再看——照做（中键拖，同 panCanvasUntilInside），拖不进来也照实记。
-      // 左右只留 8（700 宽里舞台放不下 600 的浮框再加左缘 72）；下面照默认留 72，让开右下角常驻钮和缩放条，不然截出来发送键被常驻钮盖住。
+      // 保留真实中键拖动。生成框进了舞台就要能发，不用再点卡片让视口上移。
       const narrowPan = await panCanvasUntilInside(win, composer, { margin: { left: 8, right: 8, top: 8 } })
+      assert(narrowPan.ok, `narrow: composer must pan into the stage: ${narrowPan.reason}`)
       await summaryClearOfTools('narrow window')
       const narrowBox = await fits('narrow')
-      const sendReachable = await send.first().evaluate((el) => {
-        const r = el.getBoundingClientRect()
-        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
-        return Boolean(hit && el.contains(hit))
-      })
-      assert(sendReachable, 'narrow: after panning the composer into view, nothing covers the send key')
+      record.narrowSend = await readButtonReach(send)
+      assert(record.narrowSend.hitIsButton && !record.narrowSend.disabled, 'narrow: after panning the composer into view, nothing covers the send key')
+      assert((await readButtonReach(pill)).hitIsButton, 'narrow: the estimate is reachable')
       assert(Math.abs(narrowBox.width - wideBox.width) < 1, `composer keeps its width in a narrow window: ${wideBox.width} → ${narrowBox.width}`)
       await frame('narrow')
       record.longest = { pill: await pill.innerText(), composerWidth: wideBox.width, narrowComposerWidth: narrowBox.width, narrowPan: { ok: narrowPan.ok, reason: narrowPan.reason ?? null } }

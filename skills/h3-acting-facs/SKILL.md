@@ -17,6 +17,9 @@ metadata:
       summary:
         zh-CN: 面向 MiniMax H3 短剧的四区肌肉表演配方（眉/眼/口/颌，30 种高频情绪）、听戏五步链、群戏波浪反应与台词标点身体化指南。
         en: 30 MiniMax H3 emotion recipes mapped to visible brow/eye/mouth/jaw muscles, listening reaction chains, and punctuation-to-body rules.
+      creatorSummary:
+        zh-CN: "面向 MiniMax H3 的 30 种高频情绪微表情配方，细致到眉、眼、口、颌与听戏反应。"
+        en: "30 MiniMax H3 micro-expression recipes mapping brow, eye, mouth, and jaw cues for believable acting."
       appliesTo:
         - video
         - text

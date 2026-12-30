@@ -73,6 +73,28 @@ describe('core smoke needs', () => {
     expect(checkNeeds(['nope'])[0]).toMatch(/缺依赖/)
   })
 
+  it.each([
+    ['en', 'Fixture Text', 'Fixture Image'],
+    ['zh-CN', 'Fixture 文本', 'Fixture 图片'],
+  ])('seeds the selected assistant and both image vendors in %s', async (locale, text, image) => {
+    const settingsDir = makeTempDir('nomi-core-smoke-labels-')
+    temps.push(settingsDir)
+    const supplied = await provisionNeeds(['fixtureTextModel', 'loopbackProvider'], {
+      repoRoot, settingsDir, options: { fixture: { locale, extraImageVendor: true } },
+    })
+    try {
+      const selected = JSON.parse(supplied.localStorage['nomi.assistantModel'])
+      const { models } = JSON.parse(fs.readFileSync(path.join(settingsDir, 'model-catalog.json'), 'utf8'))
+      expect(models.filter(m => m.vendorKey === selected.vendorKey && m.modelKey === selected.modelKey))
+        .toEqual([expect.objectContaining({ kind: 'text', labelZh: text })])
+      expect(models.filter(m => m.kind === 'image').map(m => [m.vendorKey, m.labelZh])).toEqual([
+        [selected.vendorKey, image], ['agent-runtime-loopback-b', image + ' B'],
+      ])
+    } finally {
+      await supplied.close()
+    }
+  })
+
   it('loopbackProvider + fixtureTextModel really stand up a zero-cost provider and select its text model', async () => {
     const settingsDir = makeTempDir('nomi-core-smoke-needs-')
     temps.push(settingsDir)

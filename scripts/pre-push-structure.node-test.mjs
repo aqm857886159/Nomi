@@ -79,10 +79,10 @@ const SCANNER_READS = {
   'check:design-lab-mirrors': ['src/devlab/designLab/a.tsx', 'tests/ux/design-lab/calibration.json', 'scripts/check-design-lab.mjs'],
   'check:site-data': ['skills/workbench-generation/SKILL.md', 'skills/x/assets/cover.svg', 'public/prompt-media/a.webp', 'electron/promptLibrary/promptLibrarySeed.json', 'electron/promptLibrary/builtinExpressionPack.json', 'marketing/data/site-data.json', 'marketing/data/site-media.json', 'scripts/site/export-site-data.mts', 'scripts/site/released-version.mjs', 'electron/shared/modelArchetypes/builtInCatalog.ts'],
   'check:walkthroughs': ['tests/ux/a.walk.mjs', 'tests/ux/x.json', 'scripts/walkthrough-baseline.json', 'scripts/check-walkthroughs.mjs'],
-  typecheck: ['src/a.ts', 'src/ui/A.tsx', 'electron/a.mts', 'electron/a.cts', 'tests/setup/a.ts', 'src/data.json', 'electron/tsconfig.pi.json', 'package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json', 'scripts/typecheck.mjs'],
+  typecheck: ['src/a.ts', 'src/ui/A.tsx', 'electron/a.mts', 'electron/a.cts', 'tests/setup/a.ts', 'src/data.json', 'electron/tsconfig.pi.json', 'package.json', 'pnpm-lock.yaml', 'scripts/typecheck.mjs'],
   'check:tokens': ['src/theme/nomi-tokens.css', 'tailwind.config.ts', 'scripts/check-design-tokens.mjs', 'scripts/lib/colorMixHue.mjs', 'scripts/lib/scopedTokenScan.mjs', 'scripts/lib/overlayZScan.mjs', 'scripts/overlay-z-baseline.json', 'scripts/lib/gitPaths.mjs'],
   'check:vocabularies': ['src/a.ts', 'src/a.tsx', 'src/a.mts', 'src/a.cts', 'electron/b.cts', 'electron/b.mts', 'scripts/check-vocabularies.mjs', 'scripts/check-vocabularies-scan.mjs', 'scripts/vocabularies-baseline.json'],
-  'check:controls': ['src/workbench/ai/v4/AgentPanelV4Row.tsx', 'src/i18n/locales/agentResident.ts', 'docs/GLOSSARY.md', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
+  'check:controls': ['src/workbench/ai/v4/AgentPanelV4Row.tsx', 'src/i18n/locales/agentResident.ts', 'docs/GLOSSARY.md', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
   'check:i18n-visible-text': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
   'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs'],
@@ -120,6 +120,21 @@ test('命令选取：平时只跑检查脚本本体；改到门岗自己的单�
   assert.equal(withTests.length, 2)
   assert.deepEqual(withTests[0].slice(0, 2), ['--test', './scripts/check-test-waits.node-test.mjs'])
   assert.throws(() => gateCommands('pnpm exec tsx scripts/x.ts', []), /只认 node 命令/)
+})
+
+test('check:icons：只按需跳过自测，两个生产检查始终按原顺序执行', () => {
+  const script = pkg.scripts['check:icons']
+  const validators = [
+    ['./scripts/check-app-icons.cjs'],
+    ['./scripts/packaging/check-dmg-assets.mjs'],
+  ]
+  const files = ['build/icon.ico']
+  assert.ok(selectGates(files).includes('check:icons'))
+  assert.deepEqual(gateCommands(script, files), validators)
+  assert.deepEqual(gateCommands(script, ['scripts/packaging/dmg-assets.node-test.mjs']), [
+    ['--test', './scripts/packaging/dmg-assets.node-test.mjs'],
+    ...validators,
+  ])
 })
 
 test('按改动选门岗：该片地没动就不跑；纯文档只跑登记类；算不出改动全跑', () => {
@@ -241,7 +256,7 @@ test('判据库入口：check-pr-judgement 从 pr-body-criteria.mjs 判，没有
 test('钩子入口：pre-push 由分发入口 git-hook.mjs 指向 pre-push-contracts.mjs，钩子文件里不写脚本名，也没有绕过开关', () => {
   const table = JSON.parse(read('scripts/git-hooks.json'))
   assert.equal(table['commit-msg'], undefined)
-  assert.deepEqual(table['pre-commit'], [['scripts/gen-agents-md.mjs'], ['scripts/check-no-secrets.mjs'], ['scripts/check-no-evidence-binaries.mjs']])
+  assert.deepEqual(table['pre-commit'], [['scripts/gen-agents-md.mjs'], ['scripts/check-no-secrets.mjs'], ['scripts/check-no-evidence-binaries.mjs'], ['scripts/check-test-copy-literals.mjs']])
   assert.ok(selectGates(['docs/evidence/shot.png']).includes('check:no-evidence-binaries'))
   assert.deepEqual(gateCommands(pkg.scripts['check:no-evidence-binaries'], []), [['./scripts/check-no-evidence-binaries.mjs', '--diff']])
   // 第一步查新推的提交，内容和说明（同一脚本认 NOMI_GIT_HOOK_DISPATCH），不读 stdin，ref 行原样留给第二步

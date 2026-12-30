@@ -14,6 +14,7 @@ import { LOCAL_SPEECH_MODEL_KEY, LOCAL_SPEECH_VENDOR_KEY } from "../catalog/loca
 import { LOCAL_SPEECH_DEFAULT_TIER, localSpeechEngineForPlatform, localSpeechTier } from "../shared/localSpeech/localSpeechAssets";
 import type { ListenResult } from "../shared/localSpeech/listenResult";
 import { LOCAL_ONLY_ADMISSION } from "../productionRun/runApprovedAdmission";
+import { isFeaturePaused } from "../update/pausedFeatures";
 import { assetOfClip, computeSourceFingerprint, readCachedTranscriptAsset, resolveTargetMediaAsset, type ProjectMediaAsset } from "./transcriptCache";
 import { resolveTranscribeLeg, runTranscription, transcribeLanguage, transcribeVideo, type TranscribeVideoOutcome } from "./understanding";
 
@@ -77,7 +78,11 @@ function start(projectId: string, asset: ProjectMediaAsset, key: string, seconds
     signal: job.stop.signal,
   });
   inflight.add(job);
-  const settle = (value: TranscribeVideoOutcome | Error) => { job.settled = value; inflight.delete(job); };
+  const settle = (value: TranscribeVideoOutcome | Error) => {
+    job.settled = value;
+    inflight.delete(job);
+    if (!(value instanceof Error) && (value.asset.status === "complete" || value.asset.status === "no_audio") && jobs.get(key) === job) jobs.delete(key);
+  };
   job.done.then(settle, (error: unknown) => settle(error instanceof Error ? error : new Error(String(error))));
   jobs.set(key, job);
   return job;
@@ -100,11 +105,15 @@ export async function listenToProjectAsset(input: {
   unlessStopped();
   const asset = input.clipUrl ? assetOfClip(input.projectId, input.clipUrl) : resolveTargetMediaAsset(input.projectId, input.sourceAssetId);
   if (!asset) return { state: "failed", reason: desktopT("localSpeech.clipFileMissing") };
-  const known = readCachedTranscriptAsset(input.projectId, [asset.id, urlOf(asset)], computeSourceFingerprint(input.projectId, urlOf(asset), asset.data));
+  const url = urlOf(asset);
+  const fingerprint = computeSourceFingerprint(input.projectId, url, asset.data);
+  const known = readCachedTranscriptAsset(input.projectId, [asset.id, url], fingerprint);
   if (known) return { state: "heard", segments: known.segments };
-  const key = `${input.projectId}::${urlOf(asset)}`;
+  const key = JSON.stringify([input.projectId, url, fingerprint]);
   let job = jobs.get(key);
   if (!job) {
+    // 正在听的那份照常听完；停的只是再开一份。
+    if (isFeaturePaused("listen")) return { state: "paused" };
     const tier = localSpeechTier(LOCAL_SPEECH_DEFAULT_TIER);
     const engine = localSpeechEngineForPlatform();
     if (!tier || !engine) return { state: "failed", reason: desktopT("localSpeech.unsupported-platform", { detail: `${process.platform}-${process.arch}` }) };
@@ -157,5 +166,8 @@ export async function listenToProjectAsset(input: {
   if (jobs.get(key) === job) jobs.delete(key);
   if (settled instanceof Error) return { state: "failed", reason: settled.message };
   if (settled.asset.status === "failed" || settled.asset.status === "partial") return { state: "failed", reason: settled.asset.failureReason || settled.asset.status };
+  if (settled.asset.sourceFingerprint !== computeSourceFingerprint(input.projectId, url, asset.data)) {
+    return { state: "failed", reason: desktopT("localSpeech.clipFileMissing") };
+  }
   return { state: "heard", segments: settled.asset.segments };
 }

@@ -42,7 +42,7 @@ async function commit(input: DirectorWriteInput): Promise<{ result: DirectorWrit
   if (outcome.status !== 'committed') throw new Error(`aborted: ${outcome.reason}`)
   return {
     result: outcome.results[0] as DirectorWriteDomainResult,
-    record: { proposalId: outcome.proposalId, summary: 'stage_shot', stepLabels: ['3D-BOX'], compensation: outcome.compensation, watchNodes: outcome.watchNodes, reconciliationOk: outcome.reconciliation.ok },
+    record: { proposalId: outcome.proposalId, summary: 'stage_camera', stepLabels: ['3D-BOX'], compensation: outcome.compensation, watchNodes: outcome.watchNodes, reconciliationOk: outcome.reconciliation.ok },
   }
 }
 
@@ -89,7 +89,7 @@ describe('面板「撤销这批」遇上开着的导演台', () => {
     if (!created.applied) throw new Error('create failed')
     const editor = openEditor(created.directorNodeId)
     try {
-      const { record } = await commit({ operation: 'patch_director_plan', directorNodeId: created.directorNodeId, baseRevision: created.revision, edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }] })
+      const { record } = await commit({ operation: 'upsert_director_camera', directorNodeId: created.directorNodeId, baseRevision: created.revision, shots: [{ id: 'close', size: '特写' }] })
       const wide = editor.store.getState().findCamera('shot:wide/camera')!
       editor.store.getState().updateCamera(wide.id, { fov: 18 })
       expect(editor.sync.isDirty()).toBe(true)
@@ -110,7 +110,7 @@ describe('面板「撤销这批」遇上开着的导演台', () => {
     const editor = openEditor(created.directorNodeId)
     try {
       const beforePatch = JSON.stringify(nodeById(created.directorNodeId)?.meta)
-      const { record } = await commit({ operation: 'patch_director_plan', directorNodeId: created.directorNodeId, baseRevision: created.revision, edits: [{ op: 'replace', path: '/shots/close/size', value: '特写' }] })
+      const { record } = await commit({ operation: 'upsert_director_camera', directorNodeId: created.directorNodeId, baseRevision: created.revision, shots: [{ id: 'close', size: '特写' }] })
       hydrate(record)
       await runProposalUndo(record)
       expect(JSON.stringify(nodeById(created.directorNodeId)?.meta)).toBe(beforePatch)

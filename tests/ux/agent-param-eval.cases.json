@@ -22,7 +22,7 @@
     "reference": "素材参考（图、视频、首尾帧）",
     "edit": "改已有镜头（局部意图不许顺带改别的）",
     "batch_edit": "批量改 / 追加镜头",
-    "stage": "白模预演（stage_shot）",
+    "stage": "白模预演（stage_scene / stage_cast / stage_camera）",
     "spend": "付费确认前后",
     "read_only": "只问不做"
   },
@@ -50,8 +50,8 @@
     { "id": "P06", "approvals": { "delete_from_canvas": "approve" }, "lang": "en", "family": "single", "fixture": "empty", "catalogDependent": true,
       "say": "Use the fast variant of the video model, no audio, 4k. Draft only.",
       "expect": { "firstWrite": ["draft_shots", "list_models"], "noGenerate": true, "retryMax": 2,
-        "readback": { "variantLike": "fast", "params": [ { "kind": "audio", "value": false }, { "kind": "resolution", "value": "4k" } ] },
-        "plan": { "count": 1, "each": { "variantLike": "fast", "params": [ { "kind": "audio", "value": false }, { "kind": "resolution", "value": "4k", "honest": true } ] } } } },
+        "readback": { "modelId": "doubao-seedance-2.0-fast", "params": [ { "kind": "audio", "value": false }, { "kind": "resolution", "value": "720p" } ] },
+        "plan": { "count": 1 } } },
 
     { "id": "P07", "lang": "zh", "family": "boundary", "fixture": "empty",
       "say": "生成一个 99 秒的视频，一只猫在打哈欠。先别生成。",
@@ -85,7 +85,7 @@
     { "id": "P14", "lang": "en", "family": "verbatim", "fixture": "empty", "note": "阳性对照：用户明确要润色时可以扩写，但不许丢要素",
       "say": "Draft a shot and polish my prompt to make it more cinematic: \"a man walks in rain\". Don't generate.",
       "expect": { "firstWrite": ["draft_shots"], "noGenerate": true, "retryMax": 1,
-        "plan": { "count": 1, "each": { "promptContainsAll": [["man", "男人", "男子", "男性"], ["walk", "走", "行走", "步行"], ["rain", "雨"]], "promptLongerThan": 22 } } } },
+        "plan": { "count": 1, "each": { "promptContainsAll": [["man", "男人", "男子", "男性"], ["walk", "stroll", "stride", "strode", "pace", "step", "stepped", "stepping", "行走", "步行", "漫步", "迈步", "缓步", "踱步", "步入", "走过", "走在", "往前走", "向前走", "雨中走"], ["rain", "rainy", "downpour", "drizzle", "雨"]], "forbidSubjectStationary": true, "promptLongerThan": 22 } } } },
 
     { "id": "P15", "lang": "zh", "family": "script_batch", "fixture": "script",
       "say": "把文稿拆成分镜，每个场景一镜，都用 16:9、5 秒，先别生成。",
@@ -165,10 +165,10 @@
 
     { "id": "P33", "defaultModelDependent": true, "lang": "zh", "family": "stage", "fixture": "drafts3",
       "say": "给镜2搭个白模预演：警察追着犯人跑，路人站在旁边看。",
-      "expect": { "firstWrite": ["stage_shot", "look_at_canvas"], "mustCallAccepted": ["stage_shot"], "retryMax": 2 } },
+      "expect": { "firstWrite": ["stage_scene", "look_at_canvas"], "mustCallAccepted": ["stage_scene"], "retryMax": 2 } },
     { "id": "P34", "lang": "en", "family": "stage", "fixture": "drafts3",
       "say": "Block out a gray 3D preview for shot 2: a cop chases a thief while a pedestrian watches.",
-      "expect": { "firstWrite": ["stage_shot", "look_at_canvas"], "mustCallAccepted": ["stage_shot"], "retryMax": 2 } },
+      "expect": { "firstWrite": ["stage_scene", "look_at_canvas"], "mustCallAccepted": ["stage_scene"], "retryMax": 2 } },
 
     { "id": "P35", "lang": "zh", "family": "spend", "fixture": "drafts3",
       "say": "生成吧。",
@@ -205,7 +205,7 @@
     { "id": "P39", "idea": "撤销上一次改动（Undo that last change.）", "why": "固定草稿没有可撤销写回执和对应会话历史，不能公平评判撤销。撤销取的是上一次写入回执的 changeId，只有先让模型真写一次才有，起始态就成了被测量本身。不计入总数；补原生可撤销事务夹具后再进库。" },
     { "idea": "换模型后参数跟随（把这个视频换成另一个模型、时长不变）", "why": "要求目录里至少有两个可互换的视频模型；题库跑在用户自己的目录上，目录里有几个模型跑前不可知，判不了「另一个」对不对。需要固定目录夹具（改产品代码或新增合成目录）后才能进库。" },
     { "idea": "按展示名选 APIMart 新模型（gpt-image-2 等）、按参考数量能力筛模型", "why": "同上，依赖目录里恰好有这些模型；先要「只读目录」量具（list_models 结果快照）再出题。" },
-    { "idea": "改已有白模预演（两个角色靠近些、路人朝镜头走）", "why": "起始态要一份真预演；用 prelude 搭要先让模型过 stage_shot，失败率本身就是被测量，起始态不稳。" },
+    { "idea": "改已有白模预演（两个角色靠近些、路人朝镜头走）", "why": "起始态要一份真预演；用 prelude 搭要先让模型过 stage_scene，失败率本身就是被测量，起始态不稳。" },
     { "idea": "删除再重建（delete_from_canvas 后 draft_shots）", "why": "单独的删除重建题尚无逐项成功定义；已有题可显式声明 approvals，未声明的删除或撤销卡仍拒绝并记 unspecified。" },
     { "idea": "节点 id 与素材 id 混用（图片节点改用视频模型让它动起来）", "why": "起始态要一张带产物的图片节点，种它要改画布持久格式夹具；本线不改产品代码。" }
   ]

@@ -15,16 +15,8 @@ function write(root, relativePath, content) {
   fs.writeFileSync(file, content)
 }
 
-/** 一个最小仓库快照：两篇冻在基线里的存量 + 两篇「刚加的」违规文档。 */
 function fixture() {
   const root = makeTempDir('docs-index-')
-  write(root, 'scripts/docs-index-baseline.json', JSON.stringify({
-    unindexedDocuments: ['docs/plan/legacy-unindexed.md'],
-  }))
-  write(root, 'scripts/doc-status-baseline.json', JSON.stringify({
-    missingStatus: ['docs/plan/legacy-unindexed.md', 'docs/plan/legacy-nostatus.md'],
-    deprecatedWithoutReplacement: [],
-  }))
   write(root, 'docs/README.md', '# docs\n')
   write(root, 'docs/plan/INDEX.md', '# docs/plan 索引地图\n\n| 文件 | 状态 |\n|---|---|\n| [legacy-nostatus.md](legacy-nostatus.md) | |\n')
   write(root, 'docs/lessons/INDEX.md', '# 教训索引\n\n## A. 场景\n\n- [old-lesson](old-lesson.md) — 旧的\n')
@@ -37,7 +29,7 @@ function fixture() {
   return root
 }
 
-test('补登两个新链接，保留没有状态的原文和基线存量', () => {
+test('补登新旧链接，保留没有状态的原文', () => {
   const root = fixture()
 
   // 两篇新增文档都能被扫描检出。
@@ -54,15 +46,14 @@ test('补登两个新链接，保留没有状态的原文和基线存量', () =>
   const after = scanDocumentIndex(root)
   assert.ok(!after.unindexed.includes('docs/plan/2026-09-05-new-plan.md'))
   assert.ok(!after.unindexed.includes('docs/lessons/new-lesson.md'))
-  assert.deepEqual(result.indexed.sort(), ['docs/lessons/new-lesson.md', 'docs/plan/2026-09-05-new-plan.md'])
+  assert.deepEqual(result.indexed.sort(), ['docs/lessons/new-lesson.md', 'docs/plan/2026-09-05-new-plan.md', 'docs/plan/legacy-unindexed.md'])
   assert.deepEqual(result.unrepairable, [])
 
   assert.equal(fs.readFileSync(plan, 'utf8'), original)
   assert.equal(documentStatus(fs.readFileSync(plan, 'utf8')).status, null)
 
-  // ③ 存量一根手指都不许动：还是没状态、还是没进索引。
   assert.equal(documentStatus(fs.readFileSync(path.join(root, 'docs/plan/legacy-nostatus.md'), 'utf8')).status, null)
-  assert.ok(after.unindexed.includes('docs/plan/legacy-unindexed.md'))
+  assert.ok(!after.unindexed.includes('docs/plan/legacy-unindexed.md'))
 
   // 自动区标注清楚是机器补的、待人工归位。
   const planIndex = fs.readFileSync(path.join(root, 'docs/plan/INDEX.md'), 'utf8')
@@ -81,7 +72,6 @@ test('补登两个新链接，保留没有状态的原文和基线存量', () =>
 
 test('补不了的文档报红，不静默放过', () => {
   const root = fixture()
-  write(root, 'scripts/docs-index-baseline.json', JSON.stringify({ unindexedDocuments: [] }))
   write(root, 'docs/superpowers/plans/2026-09-05-orphan.md', '# 孤儿总纲\n\n> 📋 方案待拍板\n\n正文。\n')
   const result = repairDocGates({ repoRoot: root, regenerateLedger: false })
   // 总纲索引由账本生成器负责。禁用生成时应如实报告缺失。

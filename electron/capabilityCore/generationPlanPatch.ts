@@ -1,6 +1,6 @@
 // 改稿准入、逐镜字段核对和提交回执。候选归 Run，已落地的节点由画布在写回时再核对。
 import { ContractCompilationError, admitDraftSettings, admitPlanCandidate, type PlanCandidate } from "./executionContract";
-import { noteUnlinkedCards, rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt } from "./generationAuthoredSettings";
+import { collectShotEdits, noteUnlinkedCards, rejectInvalidShots, settingReceipt, type DraftIssue, type DraftStage, type DraftSettingReceipt, type RevisionItem } from "./generationAuthoredSettings";
 import { catalogRowFor } from "./modelAdmissionSchema";
 import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 import { admitExplicitModeInputs, normalizeAuthoredCandidate, normalizeVideoCandidate, seedVideoCandidateAspect, stripParametersNotAccepted, videoCompileOptions } from "./mcpGenerationVideoResolve";
@@ -19,49 +19,13 @@ import type { GenerationInvocationContext } from "../shared/agentCapabilities/ge
 import { generationCandidateSchema, type ShotAddress, type ShotRevision, type StoryboardAuthorFields } from "../shared/agentCapabilities/generationPlanSchemas";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import { mergeNamedParameters, parameterChanges } from "../shared/generationParameterPatch";
-import { SECONDS_KEYS } from "../shared/videoCapabilities/paramValue";
 import type { ReferenceDemand } from "../shared/canvas/edgeAdmission";
-import { resolveAnchorIds } from "../shared/visualAnchorKind";
+import { filmAndClipSeconds } from "../shared/storyboard/storyboardPlan";
+import { paramSeconds, SECONDS_KEYS } from "../shared/videoCapabilities/paramValue";
+import { isShotStill, resolveAnchorIds, shotStillId } from "../shared/visualAnchorKind";
+import { GENERATION_DEFAULT_TASK_KINDS } from "../shared/contracts/generationModelDefaultsContract";
+import { needsLongClip, starterVideoModelFor } from "../shared/generationAutoPolicy";
 import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
-
-type RevisionItem = ShotRevision["items"][number];
-function mergeEdit(left: RevisionItem["patch"], right: RevisionItem["patch"]): RevisionItem["patch"] {
-  const fields = { ...left.storyboard, ...right.storyboard };
-  if (left.storyboard?.keyframe && right.storyboard?.keyframe) fields.keyframe = { ...left.storyboard.keyframe, ...right.storyboard.keyframe };
-  return { ...left, ...right, ...(Object.keys(fields).length ? { storyboard: fields } : {}),
-    ...(left.parameters || right.parameters ? { parameters: { ...left.parameters, ...right.parameters } } : {}) };
-}
-
-/** A node id is an address, never an instruction to pick the latest plan. */
-function collectShotEdits(revision: ShotRevision, target: GenerationInvocationContext["storyboardTarget"], options: ShotAddress[]) {
-  const { items } = revision;
-  const choices = options.filter(row => !revision.operationId || row.operationId === revision.operationId);
-  const groups = new Map<string, { sourceDocumentId?: string; edits: Map<string, RevisionItem> }>();
-  const unchanged: string[] = [], issues: string[] = [];
-  for (const [index, { shotId: id, patch }] of items.entries()) {
-    const matches = choices.filter(row => row.shotId === id || row.nodeIds.includes(id));
-    const path = `items[${index}].shotId: ${id}`, hit = matches[0];
-    if (!hit) {
-      const known = [...new Set(choices.map(row => row.shotId))].slice(0, 40);
-      issues.push(/^(shot|anchor)-\d+$/.test(id) || target
-        ? `${path} is not in this plan. Next: use one of ${known.join(", ") || "the ids in the selected storyboard"}.`
-        : `${path} has no matching draft. Next: change it on its card, or write a new one with add_shots.`);
-    } else if (matches.length > 1) {
-      issues.push(`${path} is in multiple plans. Next: add operationId ${matches.map(row => row.operationId + " (" + JSON.stringify(row.title ?? "") + ")").join(" or ")}.`);
-    } else if (target?.shotIds && (target.designId !== hit.operationId || !target.shotIds.includes(hit.shotId))) {
-      issues.push(`${path} is outside this selection. Next: use only ${target.shotIds.join(", ")}.`);
-    } else if (Object.keys(patch).length === 0) {
-      unchanged.push(id);
-    } else {
-      const { operationId, shotId, sourceDocumentId } = hit;
-      const group = groups.get(operationId) ?? { sourceDocumentId, edits: new Map<string, RevisionItem>() };
-      if (group.sourceDocumentId !== sourceDocumentId) issues.push(`${path} has conflicting plan addresses. Next: check the current plan before retrying.`);
-      group.edits.set(shotId, { shotId, patch: mergeEdit(group.edits.get(shotId)?.patch ?? {}, patch) });
-      groups.set(operationId, group);
-    }
-  }
-  return { groups, unchanged, issues };
-}
 
 /** Validate all edits, including document and canvas batches, before committing the first group. */
 export async function applyShotRevision(
@@ -77,7 +41,9 @@ export async function applyShotRevision(
   if (requestRenderer) {
     const canvasTargets = editReader && options.flatMap(option => {
       if (revision.operationId && option.operationId !== revision.operationId) return [];
-      const edits = items.filter(item => option.shotId === item.shotId || option.nodeIds.includes(item.shotId));
+      // 改一镜会带着它的静帧一起改（`withStillEdits`），静帧在画布上的现状也要核。
+      const rows = options.filter(row => row === option || (row.operationId === option.operationId && shotStillId(row.shotId) === option.shotId));
+      const edits = items.filter(item => rows.some(row => row.shotId === item.shotId || row.nodeIds.includes(item.shotId)));
       const keys = new Set(edits.flatMap(item => Object.keys(item.patch.parameters ?? {})));
       if (SECONDS_KEYS.some(key => keys.has(key))) SECONDS_KEYS.forEach(key => keys.add(key));
       return edits.length ? [{ ...option, parameterKeys: [...keys] }] : [];
@@ -183,6 +149,26 @@ export type PlanPatchResolution = DraftSettingReceipt & {
 export type PlanPatchEnvelope = ShotAuthorPatch;
 
 /**
+ * 宿主替新装的人挑的那一镜（`modelAuto`）改稿时怎么跟：
+ *  · 这次点名了模型 / 供应商 / 档位 → 是他自己选的了，戳去掉；
+ *  · 只改时长、跨过了 15 秒 → 按新时长重挑一个（5 秒改 20 秒，便宜那个出不了这么长），戳留着；
+ *  · 其余照原样。没有戳的镜头（老用户、点过名的）一个键都不加。
+ */
+function followNewcomerPick(
+  base: PlanCandidate,
+  patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>,
+  defaultFor: SemanticGenerationCandidateDeps["defaultModelForTaskKind"],
+): Partial<Omit<PlanCandidate, "candidateId" | "revision">> {
+  if (!base.modelAuto) return patch;
+  if (patch.modelId || patch.providerId || patch.variantId) return { ...patch, modelAuto: null };
+  const parameters = mergeNamedParameters(base.parameters, patch.parameters);
+  if (needsLongClip(parameters) === needsLongClip(base.parameters)) return patch;
+  const taskKind = GENERATION_DEFAULT_TASK_KINDS.find((kind) => sameTaskKind(kind, patch.mode ?? base.mode));
+  const starter = taskKind && defaultFor?.(taskKind)?.starter;
+  return { ...patch, ...(starter && starterVideoModelFor(starter, parameters)) };
+}
+
+/**
  * 两种参数，两种待遇（与 `admitAuthoredSettings` 同一条边界）：
  *  · 不认识的参数键（无论换模型带来的旧残留还是这一次传的）→ 清掉并经 `clearedParameters` 如实上报，落盘无残留；
  *  · 认识的参数键但类型 / 取值不合法 → 当场拒绝；直编合同（`compileExecutionContract`）仍拒 `unknown_parameter`。
@@ -202,19 +188,20 @@ export function resolvePlanPatch(input: {
   extraReferenceDemands?: readonly ReferenceDemand[];
 }): PlanPatchResolution {
   const { baseCandidate, registry, videoModelCandidates } = input;
+  const requested = followNewcomerPick(baseCandidate, input.userPatch, input.defaultModelForTaskKind);
   // 换模型时写下的名字先经名字主人认出目录里那一行（与起草同一个阶梯）：落盘的是目录原样的两段。
-  const renamed = typeof input.userPatch.modelId === "string" && input.userPatch.modelId.trim()
+  const renamed = typeof requested.modelId === "string" && requested.modelId.trim()
     ? resolvePatchedModel({ registry, ...(input.defaultModelForTaskKind ? { defaultModelForTaskKind: input.defaultModelForTaskKind } : {}) },
-      { ...(typeof input.userPatch.providerId === "string" ? { providerId: input.userPatch.providerId } : {}), modelId: input.userPatch.modelId },
+      { ...(typeof requested.providerId === "string" ? { providerId: requested.providerId } : {}), modelId: requested.modelId },
       baseCandidate.mode, baseCandidate.providerId)
     : undefined;
   const userPatch = renamed ? {
     ...(renamed.resolved?.modeId ? { modeId: renamed.resolved.modeId } : {}),
     ...(renamed.resolved?.variantId ? { variantId: renamed.resolved.variantId } : {}),
-    ...input.userPatch,
+    ...requested,
     providerId: renamed.providerId,
     modelId: renamed.modelId,
-  } : input.userPatch;
+  } : requested;
   const nextProviderId = typeof userPatch.providerId === "string" ? userPatch.providerId : baseCandidate.providerId;
   const nextModelId = typeof userPatch.modelId === "string" ? userPatch.modelId : baseCandidate.modelId;
   const modelChanged = nextProviderId !== baseCandidate.providerId || nextModelId !== baseCandidate.modelId;
@@ -346,7 +333,7 @@ function recordObject(value: unknown, label: string): Record<string, unknown> {
 
 type StoredShot = GenerationShotEnvelope & { candidate: PlanCandidate };
 function draftFields(candidate: PlanCandidate, shot?: GenerationShotEnvelope) {
-  const { revision: _revision, candidateId: _id, modelId, providerId, modeId, variantId, ...fields } = candidate;
+  const { revision: _revision, candidateId: _id, modelAuto: _auto, modelId, providerId, modeId, variantId, ...fields } = candidate;
   // Corrections can include both the draft and the live projection. Never expose library metadata.
   return { ...fields, references: candidate.references.map(stamp), model: { providerId, modelId, modeId, variantId },
     ...(shot && generationShotEnvelopeOf(shot)), title: shotLabel({ ...shot, candidate }) };
@@ -421,15 +408,20 @@ export async function executeCanvasPlanPatchBatch<Op extends {
       const userPatch: Partial<Omit<PlanCandidate, "candidateId" | "revision">> = patchedReferences === undefined
         ? patchRest
         : { ...patchRest, references: input.resolvePatchReferences(projectId, patchedReferences) };
+      // 照着片子拍的一镜改秒数，改的是它在片子里占几秒；拍几秒跟着往上取整。
+      const film = targetShot && targetShot.role !== "anchor" && targetShot.learnedFrom && filmAndClipSeconds(targetShot.learnedFrom, paramSeconds(patchRest.parameters));
+      if (film && film.clipSeconds) userPatch.parameters = { ...userPatch.parameters, duration: film.clipSeconds };
+      const still = isShotStill(targetShot);
       const resolved = resolvePlanPatch({
-        baseCandidate, role: targetShot?.role, storyboard: patchedStoryboard,
+        baseCandidate, role: targetShot?.role,
+        storyboard: still ? undefined : film && film.clipSeconds ? { ...patchedStoryboard, learnedFrom: film.learnedFrom } : patchedStoryboard,
         userPatch,
         resolveAsset: input.resolveAsset,
         registry: input.registry,
         videoModelCandidates: input.videoModelCandidates,
         ...(input.defaultModelForTaskKind ? { defaultModelForTaskKind: input.defaultModelForTaskKind } : {}),
       });
-      const story = targetShot?.role === "anchor" ? undefined : resolved.storyboard;
+      const story = still ? patchedStoryboard : targetShot?.role === "anchor" ? undefined : resolved.storyboard;
       const envelope: PlanPatchEnvelope | undefined = targetShot && (story || title) ? {
         ...(title ? { title } : {}),
         ...shotAuthorFields(story),
@@ -442,7 +434,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
         ...(title !== undefined && title !== targetShot?.title ? ["title"] : []),
         ...(resolved.normalizedPatch.references !== undefined
           && stamp(resolved.normalizedPatch.references) !== stamp(baseCandidate.references) ? ["references"] : []),
-        ...(story && Object.keys(story).length ? ["storyboard"] : []),
+        ...(story && patchedStoryboard && Object.keys(patchedStoryboard).length ? ["storyboard"] : []),
         ...(modelChanged ? ["model"] : []), ...(modeChanged ? ["mode"] : []),
         ...(Array.isArray(changedParameters) ? changedParameters.map(({ key }) => key as string) : []),
       ];

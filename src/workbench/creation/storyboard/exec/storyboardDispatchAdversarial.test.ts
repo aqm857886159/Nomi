@@ -141,7 +141,7 @@ describe('T8 上锁标记（正确形状）', () => {
     expect(sendsOf(frozen.id)).toBe(0)
   })
   it('T8c 关键帧带上锁标记（只有 Agent metadata 透传才写得到）：整镜吞不吞', async () => {
-    const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', keyframe: { enabled: true } }; seed(current); anchorDone()
+    const current = plan(); current.shots[1] = { ...current.shots[1], shotKind: 'video', frames: [{ id: 'frame-1', source: { kind: 'generate', prompt: '' } }] }; seed(current); anchorDone()
     const main = addShot('shot-2'), key = addShot('shot-2', { storyboardKeyframe: true, frozen: FROZEN })
     store().appendNodeRun(key.id, { id: 'kr', status: 'success' }); store().addNodeResult(key.id, imageResult('k'))
     calls.execute.mockImplementation(async (node: GenerationCanvasNode) => imageRun(node.id))

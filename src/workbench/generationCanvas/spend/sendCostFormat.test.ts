@@ -22,6 +22,7 @@ import {
   resolveSendCostVendorLabel,
   printableQuote,
   printableRough,
+  priceLinesText,
   priceTotalsText,
   sendCostRoughPrinted,
   sendCostUnitSwitchAria,
@@ -51,6 +52,37 @@ const dated = (locale: 'zh-CN' | 'en', text: string) => `${text} ${DICT[locale].
 
 /** 词典里的原文。逐字钉住在 scripts/check-i18n-no-cost-claims.mjs 的 COST_LABEL_EXACT（唯一一份登记），这里只从词典取。 */
 const DICT = { 'zh-CN': zhGenerationCommon.composer.sendCost, en: enGenerationCommon.composer.sendCost } as const
+
+describe('一条片子的预算行', () => {
+  const usd = (value: number, over: Partial<VendorPriceQuote> = {}) => ({ vendorKey: 'apimart', price: { ...amount, usd: value, credits: value * 10, ...over } as VendorPriceQuote })
+  const numbers = (lines: ReturnType<typeof priceLinesText>['lines'][number]) => lines.map((line) => Number(line.text.replace(/[^\d.]/g, '')))
+  const zhT = (key: string, opts?: Record<string, unknown>) => {
+    if (key === 'generationCommon.composer.sendCost.amount.credits') return DICT['zh-CN'].amount.credits.replace('{{value}}', String(opts?.value ?? ''))
+    if (key === 'generationCommon.composer.sendCost.creditsPill') return DICT['zh-CN'].creditsPill.replace('{{value}}', String(opts?.value ?? ''))
+    return key
+  }
+
+  it('几段印出来的数加起来正好是总数，整行一种单位', () => {
+    // 0.0145、0.0145、0.0145 元各自取整是 0.01，直接加原数会印成 0.04。
+    for (const unit of ['cny', 'usd', 'credits'] as const) {
+      const { lines, total, atLeast } = priceLinesText([[usd(0.00216)], [usd(0.00216)], [usd(0.00216)], [usd(0.0726), usd(0.0726)]], 'zh-CN', unit, zhT)
+      const sum = lines.flatMap(numbers).reduce((left, right) => left + right, 0)
+      expect(numbers(total)[0]).toBeCloseTo(sum, 6)
+      expect(new Set([...lines.flat(), ...total].map((part) => part.unit))).toEqual(new Set([unit]))
+      expect(atLeast).toBe(false)
+    }
+  })
+
+  it('有一段估不出：那段不印数，总数说「至少」', () => {
+    expect(priceLinesText([[usd(0.2)], [{ vendorKey: 'apimart', price: null }]], 'zh-CN', 'cny', zhT)).toMatchObject({ lines: [[{ unit: 'cny' }], []], total: [{ unit: 'cny' }], atLeast: true })
+    expect(priceLinesText([[], []], 'zh-CN', 'cny', zhT)).toEqual({ lines: [[], []], total: [], atLeast: false })
+  })
+
+  it('供应商自己的点数不换成钱，和美元分开写', () => {
+    const own = { vendorKey: 'metaso', price: { ...amount, unit: 'credits', credits: 5, usd: undefined } as unknown as VendorPriceQuote }
+    expect(priceLinesText([[usd(0.2), own]], 'zh-CN', 'cny', zhT).total.map((part) => part.unit)).toEqual(['cny', 'credits'])
+  })
+})
 
 describe('印给人看的合计', () => {
   const rough = {
@@ -539,11 +571,11 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       button,
       // 一批的按单位合计（A2.1）：批量条和「开始生成」确认卡共用这一格，印字同样只经格式化出口。
       'src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx',
-      // 合计逐段画（A2.1 第 2 轮）：只拿段的类型和「 + 」连接符，不格式化数字。
-      'src/workbench/generationCanvas/spend/SendCostAmount.tsx',
-      // 多镜确认卡的整批小计与整批上限（#81）：统一经 formatBatchMoneyAmount 走唯一货币格式器。
+      // 确认卡的展示合计（priceTotalsForDisplay）与多镜整批金额（formatBatchMoneyAmount，#81）都走唯一格式出口，不自己格式化数字。
       'src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx',
       'src/workbench/generationCanvas/spend/sendCostLowBalance.ts',
+      // 拆解表底那一行（一条片子一共多少）：几段的数和总数都由 priceLinesText 印。
+      'src/workbench/generationCanvas/spend/useFilmCost.ts',
       preview,
       // 「帮写」的悬停里写的约价：只拿格式化好的那句字。
       'src/workbench/generationCanvas/spend/useRewriteCost.ts',

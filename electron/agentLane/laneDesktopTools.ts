@@ -13,7 +13,6 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { CanvasWriteResult } from '../shared/agentCapabilities/canvasWrite'
-import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteResult } from '../shared/agentCapabilities/directorWrite'
 import type { DocumentWriteResult } from '../shared/agentCapabilities/documentWrite'
 import { LaneDomainFailure, type LaneToolExecutionContext, type OpenLaneOptions } from './laneRuntimePort'
 import { laneDecisionFacts, laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
@@ -39,6 +38,8 @@ import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 import { toSemanticInput } from '../shared/agentCapabilities/modelFacingTools'
 import { createAskUserLaneTools } from './laneAskUserTool'
+import { createTakeApartLaneTools } from './laneTakeApart'
+import { TAKE_APART_VIDEO_CAPABILITY } from '../shared/agentCapabilities/takeApartVideo'
 import { recordTurnGenerationHold } from './turnGenerationHold'
 import { specsForCapability } from '../shared/agentCapabilities/modelFacingToolRegistry'
 import { bindLaneTool } from './laneRuntimePort'
@@ -106,10 +107,12 @@ export function createDesktopLaneTools(input: {
   const approvedCalls = new Set<string>()
   const documentReceipts = new Map<string, { proposal: ReturnType<typeof documentProposalReceiptFor>; prepared: ReturnType<typeof prepareDocumentProposalReceipt>; approvalId: string }>()
 
+  const takeApart = createTakeApartLaneTools(input.binding.projectId)
+
   const readCanvas = (toolCallId: string, signal: AbortSignal) => canvasRead.tryExecute({
     toolCallId, toolName: CANVAS_READ_CAPABILITY.aliases.pi, args: {},
   }, signal)
-  async function writeCanvas<T extends CanvasWriteResult | DirectorWriteResult>(context: LaneToolExecutionContext, tool: string): Promise<T> {
+  async function writeCanvas<T extends CanvasWriteResult>(context: LaneToolExecutionContext, tool: string): Promise<T> {
     const prepared = preparedCanvases.get(context.toolCallId)
     const approval = approvals.get(context.toolCallId)
     if (!prepared || !approval || !approvedCalls.delete(context.toolCallId)) throw new Error('capability_authority_invalid')
@@ -185,12 +188,12 @@ export function createDesktopLaneTools(input: {
         ...(input.context().documentId ? { documentId: input.context().documentId } : {}),
       }, 15_000) as Promise<AgentPricedOverview | null>,
       write: (_value, context) => writeCanvas<CanvasWriteResult>(context, 'canvas write'),
-      writeDirector: (_value, context) => writeCanvas<DirectorWriteResult>(context, 'stage_shot'),
     }),
     ...createTimelineLaneTools({ imageInput: input.imageInput, read: async ({ operation, ...args }, context) => resultOf(await timelineRead.tryExecute({
       // The alias transport owns operation binding; its strict args exclude that semantic field.
       toolCallId: context.toolCallId, toolName: operation, args,
     }, context.signal), operation) }),
+    ...takeApart.tools,
     // `ask_user`：执行那一半住 `laneAskUserTool.ts`（用户答上了 = 成功形状，理由写在那里）。
     ...createAskUserLaneTools(answer => recordTurnGenerationHold(input.context(), answer)),
     // `start_model_setup`：只打开「设置 · 模型」面板并预填供应商；密钥永远由用户在面板里输入。
@@ -217,15 +220,17 @@ export function createDesktopLaneTools(input: {
         }, signal)
         if (!prepared) throw new Error('capability_unsupported')
         preparedDocuments.set(call.toolCallId, prepared)
-      } else if (tool.contractId === DIRECTOR_WRITE_CAPABILITY.id || tool.contractId === 'canvas.write') {
-        const toolName = tool.contractId === 'canvas.write' ? 'nomi_canvas_edit' : DIRECTOR_WRITE_CAPABILITY.id
+      } else if (tool.contractId === 'canvas.write') {
         const args = toSemanticInput(tool, verbArgs as Record<string, unknown>)
-        const prepared = await canvasWrite.prepare({ ...call, toolName, args }, signal)
+        const prepared = await canvasWrite.prepare({ ...call, toolName: 'nomi_canvas_edit', args }, signal)
         if (!prepared) throw new Error('capability_unsupported')
         preparedCanvases.set(call.toolCallId, prepared)
+      } else if (tool.contractId === TAKE_APART_VIDEO_CAPABILITY.id) {
+        await takeApart.prepare(call.toolCallId, verbArgs, signal)
       }
     },
     settled: (call) => {
+      takeApart.settled(call.toolCallId)
       preparedDocuments.delete(call.toolCallId)
       preparedCanvases.delete(call.toolCallId)
       approvals.delete(call.toolCallId)

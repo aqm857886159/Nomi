@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
 import { getDesktopLocale, setDesktopLocale } from "../desktopLocale";
 import { desktopT } from "../desktopStrings";
+import { isExecutableSkillPath } from "../shared/skillPackageRules";
 import { canCreateSymlink } from "../testSupport/canCreateSymlink";
 import {
   SKILL_PACKAGE_VERSION,
@@ -13,7 +14,6 @@ import {
   deleteUserSkill,
   exportSkillPackageByName,
   importSkillPackageToUserDir,
-  isExecutableSkillPath,
   normalizeSkillImportInput,
   isSafeSkillFilePath,
   readSkillDirFiles,
@@ -22,6 +22,7 @@ import {
   validateSkillPackage,
   writeSkillImport,
 } from "./skillPackage";
+import { isCreatorVisibleSkill } from "./skillStore";
 
 const tmpDirs: string[] = [];
 function mkTmp(): string {
@@ -497,5 +498,34 @@ describe("外部技能包的工具名写错了也照样装得进来", () => {
     // 我们不做「善意修正」：改用户装进来的文件，下次他更新技能就对不上了。
     expect(onDisk).toContain("totally_made_up_tool");
     expect(onDisk).toContain("它是只读的，不会碰画布");
+  });
+});
+
+// `requested-capabilities` 这一格已经删了（真正管工具放行的是 `shared/agentLane/laneApproval.ts`）。
+// 老技能包里还带着它：写对写错都得照样装得进、读得出，和没写这一格的同一个包一模一样。
+describe("老技能包带着已删的 requested-capabilities 照样能装能用", () => {
+  it.each([
+    ["写了合法编号", "canvas.write"],
+    ["写错了编号", "not.a.capability"],
+  ])("%s", async (_, capability) => {
+    const install = async (markdown: string) => {
+      const validated = validateSkillPackage(buildSkillPackage("brand-promo", { "SKILL.md": markdown }, 0));
+      if (!validated.ok) throw new Error(validated.error);
+      const root = mkTmp();
+      writeSkillImport(root, validated.pkg);
+      const { records, diagnostics } = await discoverSkillRecords([{ path: root, origin: "user" }]);
+      expect(diagnostics).toEqual([]);
+      expect(records).toHaveLength(1);
+      return records[0];
+    };
+    const plain = await install(validSkillMarkdown);
+    const old = await install(
+      validSkillMarkdown.replace("    tools:", `    requested-capabilities: [${capability}]\n    tools:`),
+    );
+    expect(plain.manifest).toBeTruthy();
+    expect(old.manifestError).toBeUndefined();
+    expect(old.manifest).toEqual(plain.manifest);
+    expect(old.content).toBe(plain.content);
+    expect(isCreatorVisibleSkill(old)).toBe(true);
   });
 });

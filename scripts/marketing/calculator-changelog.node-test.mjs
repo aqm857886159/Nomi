@@ -7,11 +7,11 @@ import { renderCalculatorPage } from './calculator-page.mjs'
 import { loadReleaseEntries, parseReleaseNote, renderChangelogPage } from './changelog-page.mjs'
 import { shared } from './content.mjs'
 import {
-  ALL_PRICING_ROWS,
   CALCULATOR_CATALOG,
+  CALCULATOR_CHECKED,
   CALCULATOR_DEFAULT_STATE,
-  CALCULATOR_MUSIC_TRACKS,
   PRICE_CHECKED,
+  SNAPSHOT_CALCULATOR_ROWS,
   buildCalculatorCatalog,
   computeCalculatorEstimate,
   parseUsdRate,
@@ -34,31 +34,29 @@ const officialReleaseVersions = fs.readdirSync(path.join(repoRoot, 'docs/release
 const latestVersion = officialReleaseVersions[0]
 const runtimeFacts = shared
 const rateOf = (id) => {
-  const row = ALL_PRICING_ROWS.find((item) => item.id === id)
-  assert.ok(row, `pricing row ${id} exists in prices.mjs`)
+  const row = SNAPSHOT_CALCULATOR_ROWS.find((item) => item.id === id)
+  assert.ok(row, `pricing row ${id} exists in SNAPSHOT_CALCULATOR_ROWS`)
   return parseUsdRate(row.apimart)
 }
 
-test('calculator video options dynamically mirror every unit===second row in prices.mjs', () => {
-  const expectedIds = ALL_PRICING_ROWS.filter((row) => row.unit === 'second').map((row) => row.id)
+test('calculator video options dynamically mirror every unit===second row in SNAPSHOT_CALCULATOR_ROWS', () => {
+  const expectedIds = SNAPSHOT_CALCULATOR_ROWS.filter((row) => row.unit === 'second').map((row) => row.id)
   assert.deepEqual(
     CALCULATOR_CATALOG.videos.map((v) => v.id),
     expectedIds,
   )
-  assert.equal(CALCULATOR_CATALOG.videos.length, 8)
+  assert.equal(CALCULATOR_CATALOG.videos.length, 13)
 })
 
-test('calculator arithmetic case 1: default 60s product video matches formula from prices.mjs', () => {
+test('calculator arithmetic case 1: default 30s ad matches formula from priceSnapshot.json with a single date on the page', () => {
   const est = computeCalculatorEstimate(CALCULATOR_DEFAULT_STATE)
-  const expectedVideo = 12 * 5 * 2 * rateOf('kling-3-720p')
-  const expectedImage = 12 * 2 * rateOf('nano-banana-pro-2k')
-  const expectedMusic = CALCULATOR_MUSIC_TRACKS * rateOf('suno-v6-music')
-  const expectedTotal = expectedVideo + expectedImage + expectedMusic
-  const expectedPerSecond = expectedTotal / (12 * 5)
+  const expectedVideo = 6 * 5 * 2 * rateOf('kling-3-720p')
+  const expectedImage = 6 * 2 * rateOf('seedream-5-5-2k')
+  const expectedTotal = expectedVideo + expectedImage
+  const expectedPerSecond = expectedTotal / (6 * 5)
 
   assert.equal(est.formatted.videoCost, `$${expectedVideo.toFixed(2)}`)
   assert.equal(est.formatted.imageCost, `$${expectedImage.toFixed(2)}`)
-  assert.equal(est.formatted.musicCost, `$${expectedMusic.toFixed(2)}`)
   assert.equal(est.formatted.total, `$${expectedTotal.toFixed(2)}`)
   assert.equal(est.formatted.perSecond, `$${expectedPerSecond.toFixed(2)}`)
 
@@ -66,7 +64,9 @@ test('calculator arithmetic case 1: default 60s product video matches formula fr
     const html = renderCalculatorPage(locale, runtimeFacts)
     assert.ok(html.includes(est.formatted.total), `${locale} static HTML renders default total`)
     assert.ok(html.includes(est.formatted.perSecond), `${locale} static HTML renders per-second rate`)
-    assert.ok(html.includes(PRICE_CHECKED), `${locale} static HTML includes PRICE_CHECKED`)
+    assert.ok(html.includes(CALCULATOR_CHECKED), `${locale} static HTML includes CALCULATOR_CHECKED`)
+    assert.ok(!html.includes(PRICE_CHECKED), `${locale} calculator page carries only one date (no stale ${PRICE_CHECKED})`)
+    assert.ok(!html.includes('priceSnapshot.json'), `${locale} calculator page hides internal filename`)
     assert.ok(html.includes('<nav class="crumbs"'), `${locale} calculator keeps breadcrumbs`)
     assert.ok(!html.includes('class="eyebrow"'), `${locale} calculator omits duplicate eyebrow`)
     const footerHtml = /<footer class="footer"[\s\S]*?<\/footer>/.exec(html)?.[0] ?? ''
@@ -74,17 +74,18 @@ test('calculator arithmetic case 1: default 60s product video matches formula fr
   }
 })
 
-test('calculator arithmetic case 2: Seedance 2.5 at 10s per shot matches prices.mjs', () => {
+test('calculator arithmetic case 2: Seedance 2.5 at 10s per shot matches priceSnapshot.json', () => {
   const est = computeCalculatorEstimate({
     ...CALCULATOR_DEFAULT_STATE,
     preset: 'custom',
+    shots: 12,
     secs: 10,
     video: 'seedance-2-5-720p',
+    image: 'nano-banana-pro-2k',
   })
   const expectedVideo = 12 * 10 * 2 * rateOf('seedance-2-5-720p')
   const expectedImage = 12 * 2 * rateOf('nano-banana-pro-2k')
-  const expectedMusic = CALCULATOR_MUSIC_TRACKS * rateOf('suno-v6-music')
-  const expectedTotal = expectedVideo + expectedImage + expectedMusic
+  const expectedTotal = expectedVideo + expectedImage
 
   assert.equal(est.seconds, 120)
   assert.equal(est.formatted.videoCost, `$${expectedVideo.toFixed(2)}`)
@@ -92,29 +93,28 @@ test('calculator arithmetic case 2: Seedance 2.5 at 10s per shot matches prices.
   assert.equal(est.formatted.perSecond, `$${(expectedTotal / 120).toFixed(2)}`)
 })
 
-test('calculator arithmetic case 3: no keyframes and no music computes video-only cost', () => {
+test('calculator arithmetic case 3: no keyframes computes video-only cost', () => {
   const est = computeCalculatorEstimate({
     ...CALCULATOR_DEFAULT_STATE,
     image: 'none',
     music: false,
   })
-  const expectedVideo = 12 * 5 * 2 * rateOf('kling-3-720p')
+  const expectedVideo = 6 * 5 * 2 * rateOf('kling-3-720p')
   assert.equal(est.image, null)
   assert.equal(est.music, null)
   assert.equal(est.imageCost, 0)
   assert.equal(est.musicCost, 0)
   assert.equal(est.formatted.total, `$${expectedVideo.toFixed(2)}`)
-  assert.equal(est.formatted.perSecond, `$${(expectedVideo / 60).toFixed(2)}`)
+  assert.equal(est.formatted.perSecond, `$${(expectedVideo / 30).toFixed(2)}`)
 })
 
-test('counterexample: removing a model from prices.mjs removes it from the calculator instead of showing 0', () => {
+test('counterexample: removing a model from SNAPSHOT_CALCULATOR_ROWS removes it from the calculator instead of showing 0', () => {
   const removedId = 'seedance-2-5-720p'
-  const reducedRows = ALL_PRICING_ROWS.filter((row) => row.id !== removedId)
+  const reducedRows = SNAPSHOT_CALCULATOR_ROWS.filter((row) => row.id !== removedId)
   const reducedCatalog = buildCalculatorCatalog(reducedRows)
   assert.ok(!reducedCatalog.videos.some((v) => v.id === removedId), 'deleted model disappears from catalog')
   const html = renderPriceCalculator('zh-CN', { catalog: reducedCatalog })
   assert.ok(!html.includes(`data-calc-video="${removedId}"`), 'deleted model disappears from rendered HTML')
-  assert.ok(!html.includes('Seedance 2.5'), 'deleted model label disappears from rendered HTML')
   assert.throws(
     () => computeCalculatorEstimate({ ...CALCULATOR_DEFAULT_STATE, video: removedId }, reducedCatalog),
     /Unknown calculator video model/,
@@ -157,6 +157,27 @@ test('changelog loads official releases only, computes counts dynamically, and s
   const enFooter = /<footer class="footer"[\s\S]*?<\/footer>/.exec(enHtml)?.[0] ?? ''
   assert.ok(enFooter.includes('href="/en/changelog"'), 'en footer links to /en/changelog')
   assert.ok(!enFooter.includes('Release notes') && !enFooter.includes('Nomi/releases"'), 'en footer has single home for changelog')
+})
+
+test('changelog renders and counts localized improvements without stringifying groups or leaving blank badge rows', () => {
+  const card = (heading) => ({ title: 'Changes', points: [], improvements: [
+    { heading, items: ['A < B', 'C & D'] }, { heading: 'More', items: ['<img>'] },
+  ] })
+  const latest = { version: 'v3.0.0', anchorId: 'new', latest: true, hasEnglish: true, zh: card('剪辑 & 字幕'), en: card('Edit & caption') }
+  const flat = { title: 'Legacy', points: [], improvements: ['A & B'] }
+  const entries = [latest, { version: 'v2.0.0', anchorId: 'old', hasEnglish: true, zh: flat, en: flat }]
+  for (const [locale, heading, total] of [['zh-CN', '剪辑 &amp; 字幕', '另外 3 处改进'], ['en', 'Edit &amp; caption', '3 more improvements']]) {
+    const html = renderChangelogPage(locale, runtimeFacts, { entries })
+    const [current, older] = html.match(/<article class="cl-card"[\s\S]*?<\/article>/g)
+    assert.doesNotMatch(current, /\[object Object\]/)
+    assert.ok(current.includes(`<summary>${total}</summary>`))
+    assert.ok(current.includes(`<span class="cl-point-head">${heading}</span>`))
+    assert.ok(current.includes('<span class="cl-point-head">More</span>'))
+    assert.deepEqual(current.match(/<li>.*?<\/li>/g), ['<li>A &lt; B</li>', '<li>C &amp; D</li>', '<li>&lt;img&gt;</li>'])
+    assert.ok(older.includes('<li>A &amp; B</li>'))
+    if (locale === 'en') assert.ok(older.includes('<summary>1 more improvement</summary>'))
+    assert.doesNotMatch(older, /class="cl-badge"|[ \t]+$/m)
+  }
 })
 
 test('changelog omits date when neither body nor git tag has one (never fabricates)', () => {

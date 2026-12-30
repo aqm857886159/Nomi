@@ -56,7 +56,9 @@ export function CanvasArrivalHint({ hint, onGo }: { hint: ArrivalHint; onGo: () 
       : t('generationCommon.canvas.arrival.categoryOne', { category: name })
   } else if (hint.kind === 'composer') {
     Arrow = ARROW[hint.direction]
-    label = hint.cardTop ? t('generationCommon.canvas.arrival.cardTop') : t(LABEL_COMPOSER[hint.direction])
+    label = hint.deconstruct
+      ? t('shotTable.node.composer')
+      : hint.cardTop ? t('generationCommon.canvas.arrival.cardTop') : t(LABEL_COMPOSER[hint.direction])
   } else {
     Arrow = ARROW[hint.direction]
     label = many

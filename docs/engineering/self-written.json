@@ -11,6 +11,30 @@
   "enforceFrom": "2026-10-08",
   "domainRoots": [
     {
+      "path": "electron/shared/contracts/pausedFeatures.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "electron/shared/contracts/uiActionLabels.ts",
+      "reason": "创作者界面按钮文案与助手工具回执共用的单源双语表（零 Electron 依赖），保证助手提到的按钮名与界面真按钮同源不漂移。"
+    },
+    {
+      "path": "electron/update/pausedFeatures.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "electron/update/pausedFeaturesFeed.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "electron/catalog/pausedModelRefusal.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
+      "path": "src/desktop/pausedFeatureStore.ts",
+      "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
+    },
+    {
       "path": "electron/export/jianying/jianying*",
       "reason": "去剪映接着改：Nomi 时间轴到外部剪辑器的映射、每次另建一份和差异回执。剪映草稿格式本身归 capcut-cli。"
     },
@@ -265,6 +289,10 @@
     {
       "path": "electron/productionRun/submissionOutbox.ts",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
+    },
+    {
+      "path": "electron/capabilityCore/shotStills.ts",
+      "reason": "一镜的静帧在画布草稿里怎么落：自己一行、照那一镜的人物卡和产品图、出好了接回那一镜"
     },
     {
       "path": "electron/capabilityCore/canvas*",
@@ -583,6 +611,10 @@
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
     {
+      "path": "electron/shared/agentCapabilities/takeApartVideo.ts",
+      "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
       "path": "electron/shared/agentCapabilities/taskReference.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -611,8 +643,8 @@
       "reason": "将生成草稿与持久制作的取消契约投影为两个独立的 MCP 动词，区分暂停、核对与取消。"
     },
     {
-      "path": "electron/shared/agentCapabilities/verbs/directorStageShotFace.ts",
-      "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+      "path": "electron/shared/agentCapabilities/verbs/directorVerbs.ts",
+      "reason": "能力契约与动词：3D-BOX 三个单用途扁平动词（stage_scene / stage_cast / stage_camera）"
     },
     {
       "path": "electron/shared/agentCapabilities/verbs/draftShotsProjection.ts",
@@ -624,6 +656,10 @@
     },
     {
       "path": "electron/shared/agentCapabilities/verbs/readVerbs.ts",
+      "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbs/takeApartVerb.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
     {
@@ -1035,6 +1071,34 @@
       "reason": "分镜：镜头表、编译与出站的领域规则"
     },
     {
+      "path": "electron/shared/storyboard/shotFrameResolver.ts",
+      "reason": "一镜几张画面里这次发哪几张、按哪种方式发，界面、价钱和请求都从这里取，是分镜自己的规矩"
+    },
+    {
+      "path": "electron/shared/storyboard/shotFrames.ts",
+      "reason": "一镜有几张画面、顺序、加减和撤销，是分镜自己的内容规则"
+    },
+    {
+      "path": "src/workbench/ai/pointer/ShotLineRows.tsx",
+      "reason": "对话里一镜一行：这一镜说什么、出到哪一步，点了去画布上那一张"
+    },
+    {
+      "path": "src/workbench/ai/pointer/shotLineFacts.ts",
+      "reason": "对话里一镜一行：从镜头的提示词读出引号里的话、画面和说话人的参考图"
+    },
+    {
+      "path": "src/workbench/ai/pointer/shotLineLayout.ts",
+      "reason": "对话里一镜一行：几条排几列、小图多大，按镜头数和面板宽定"
+    },
+    {
+      "path": "src/workbench/ai/v4/SpendTierChoice.tsx",
+      "reason": "花钱确认卡上的两档清晰度：一格里写这一批在这一档一共多少；分段开关用设计系统现成的"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/starterResolutionOfNode.ts",
+      "reason": "花钱语义：这一镜此刻归不归便宜那一档管、停在哪一格"
+    },
+    {
       "path": "electron/shared/canvas/canvas*",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
     },
@@ -1045,6 +1109,14 @@
     {
       "path": "electron/shared/canvas/externalCanvasWrite.ts",
       "reason": "画布节点状态、镜头顺序与时间的领域规则"
+    },
+    {
+      "path": "electron/shared/canvas/filmRhythm.ts",
+      "reason": "画布节点状态、镜头顺序与时间的领域规则"
+    },
+    {
+      "path": "electron/shared/canvas/remake.ts",
+      "reason": "照着原片拍的新片：哪一镜照原片哪几行、哪几镜他说不拍了"
     },
     {
       "path": "electron/shared/canvas/anchorBible.ts",
@@ -2003,6 +2075,10 @@
       "reason": "项目素材库：导入、本地化、解码判定、素材声明与引用"
     },
     {
+      "path": "electron/agentLane/laneTakeApart.ts",
+      "reason": "拆参考片：助手起拆、等报价点头、陪着读到第几镜、停了读过的留着"
+    },
+    {
       "path": "electron/video/deconstruct*",
       "reason": "创作向视频处理：抽帧、切镜检测、深度、拆解"
     },
@@ -2064,15 +2140,11 @@
     },
     {
       "path": "electron/shared/director/aiSceneSchema.ts",
-      "reason": "3D-BOX 导演计划（schema、词表、按名字寻址的补丁与修订号、写法指导）：Nomi 独有的导演领域对象，渲染端编译器与主进程工具面共用（P2 从 src 搬来）"
-    },
-    {
-      "path": "electron/shared/director/directorPlanGuidelines.ts",
-      "reason": "3D-BOX 导演计划（schema、词表、按名字寻址的补丁与修订号、写法指导）：Nomi 独有的导演领域对象，渲染端编译器与主进程工具面共用（P2 从 src 搬来）"
+      "reason": "3D-BOX 导演计划（schema、词表、按名字寻址的增改删与修订号）：Nomi 独有的导演领域对象，渲染端编译器与主进程工具面共用（P2 从 src 搬来）"
     },
     {
       "path": "electron/shared/director/directorPlanSchema.ts",
-      "reason": "3D-BOX 导演计划（schema、词表、按名字寻址的补丁与修订号、写法指导）：Nomi 独有的导演领域对象，渲染端编译器与主进程工具面共用（P2 从 src 搬来）"
+      "reason": "3D-BOX 导演计划（schema、词表、按名字寻址的增改删与修订号）：Nomi 独有的导演领域对象，渲染端编译器与主进程工具面共用（P2 从 src 搬来）"
     },
     {
       "path": "electron/shared/director/directorPreviewStatus.ts",
@@ -2169,6 +2241,10 @@
     {
       "path": "electron/workspace/workspaceTypes.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
+    },
+    {
+      "path": "electron/workspace/workspaceStoryboardFrames.ts",
+      "reason": "项目工作区：一镜多张画面的盘上形态和旧项目读回"
     },
     {
       "path": "electron/projects/canvasChangeLog.ts",
@@ -2463,6 +2539,18 @@
       "reason": "聊天里的指向元素（2026-10-23 D2 P1）：代表一个画布节点、长得和节点一样、点了定位过去——一个东西一个家的聊天端，所有聊天卡共用"
     },
     {
+      "path": "src/workbench/ai/pointer/RemakeFilmCards.tsx",
+      "reason": "对话里照片子拍的三张卡：先拍的那一镜、新旧两条挑一条、片子剪好了，都指向画布上那几镜"
+    },
+    {
+      "path": "src/workbench/ai/pointer/RemakePicturesCard.tsx",
+      "reason": "对话里照片子拍的一张卡：参考图出好了放大给他认，指向画布上那几张图；放大看用现成的素材预览窗"
+    },
+    {
+      "path": "src/workbench/ai/pointer/remakeFilmFacts.ts",
+      "reason": "对话里照片子拍的三张卡：先拍的那一镜、新旧两条挑一条、片子剪好了，都指向画布上那几镜"
+    },
+    {
       "path": "src/workbench/ai/pointer/revealNodeFromChat.ts",
       "reason": "聊天里的指向元素（2026-10-23 D2 P1）：代表一个画布节点、长得和节点一样、点了定位过去——一个东西一个家的聊天端，所有聊天卡共用"
     },
@@ -2481,6 +2569,10 @@
     {
       "path": "src/workbench/ai/v4/agentPanelSpendCard*",
       "reason": "付费卡的领域投影（D2）：出价 × 那几镜节点的事实 → 标题、一行只读摘要、主按钮、说明行"
+    },
+    {
+      "path": "src/workbench/ai/v4/remakeSpendCard.ts",
+      "reason": "付费卡的领域投影：照片子拍时写清拍第几镜、哪几张产品图带上了、哪一镜没带"
     },
     {
       "path": "src/workbench/ai/v4/AgentPanelV4SpendCard*",
@@ -2547,7 +2639,7 @@
       "reason": "面板里的上下文标签：当前选中的画布 / 镜头 / 文稿"
     },
     {
-      "path": "src/workbench/ai/v4/AgentPanelV4AutoMode*",
+      "path": "src/workbench/ai/v4/AgentPanelPermissionMenu*",
       "reason": "Agent 审批档位（请求批准 / 直接生成）的界面"
     },
     {
@@ -2744,6 +2836,10 @@
     {
       "path": "src/workbench/generationCanvas/reactFlow/CanvasNodeErrorBoundary.tsx",
       "reason": "画布节点：单节点双层错误隔离外壳与卡面，保留连线锚点与画布选删撤销闭环，Nomi 画布独有"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationFlowConnectionHandle.tsx",
+      "reason": "画布节点：单一「+」圈连线把手（唯一选中磁吸、未选中/多选悬停紧凑热区、20px 紧邻骑边与零空闲订阅），从 GenerationCanvasReactFlowNodes.tsx 按职责拆分，Nomi 画布独有"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
@@ -3958,6 +4054,30 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/FilmFrame.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/LoopingClip.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/ReadingTable.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/RemadeRow.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/RemadeTable.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/ReshootMenu.tsx",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/shotTable/Shot*",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
@@ -3972,6 +4092,26 @@
     {
       "path": "src/workbench/generationCanvas/nodes/shotTable/factBridge.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/remadeSummary.ts",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/remadeText.ts",
+      "reason": "拆解表的一镜对一镜：左边原片那几行，右边照着它新拍的那一镜，行就是镜头"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/remadeShots.ts",
+      "reason": "画布节点：各类生成节点的界面与状态呈现"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/reshootChoices.ts",
+      "reason": "重拍一镜：替他把话说给助手，挑哪一档、约多少钱"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/shotTable/reshootRequest.ts",
+      "reason": "重拍一镜：替他把话说给助手，挑哪一档、约多少钱"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/shotTable/selectShotTableRows.ts",
@@ -4192,6 +4332,10 @@
     {
       "path": "src/workbench/generationCanvas/spend/confirmEnter.ts",
       "reason": "画布上的花钱确认：哪一下回车算点头花钱（⌘ 回车发送的连发不算）"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/filmCost.ts",
+      "reason": "一条片子花了多少、还要约多少：按每一镜的价目和已扣的钱算，各家积分不相加"
     },
     {
       "path": "src/workbench/generationCanvas/spend/nodeMadeWith.ts",
@@ -5006,6 +5150,10 @@
       "reason": "能力落地到画布 / 分镜的渲染层写入点"
     },
     {
+      "path": "src/workbench/capability/takeApartVideoOp.ts",
+      "reason": "能力落地到画布 / 分镜的渲染层写入点"
+    },
+    {
       "path": "src/workbench/creation/Creation*",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
@@ -5047,14 +5195,6 @@
     },
     {
       "path": "src/workbench/creation/aiRewrite/rewriteSession.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
-      "path": "src/workbench/creation/assetMasterPrompt.en.ts",
-      "reason": "创作：文稿与分镜的编辑与编译"
-    },
-    {
-      "path": "src/workbench/creation/assetMasterPrompt.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
@@ -5148,6 +5288,14 @@
     {
       "path": "src/workbench/creation/storyboard/shotRow/storyboard*",
       "reason": "创作：文稿与分镜的编辑与编译"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel.ts",
+      "reason": "分镜行和首帧沿用落画布时的默认模型解析。React hook 按通用区规则另见 storyboard-default-model-hook。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/shotRow/useShotFrameEditing.ts",
+      "reason": "分镜行里选中、加、删、换一张画面；状态交给 React 和项目存储，这里只有分镜自己的动作"
     },
     {
       "path": "src/workbench/creation/storyboard/storyboard*",
@@ -6670,6 +6818,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/editing/states/06-editing-library-add.tsx",
+      "reason": "设计实验室：剪辑页片库与素材库样张状态集（对标 ChatCut 2026-12-29 与剪映素材格），不进产物"
+    },
+    {
       "path": "src/devlab/designLab/emptyNodeRatios/emptyNodeRatiosLabKit.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -6950,7 +7102,19 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/shotTable/RemadeChatStage.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/shotTable/RemadeStage.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/shotTable/states/01-table.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/shotTable/states/02-chat.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
@@ -7110,10 +7274,6 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
-      "path": "src/devlab/designLab/v4/states/07-auto-mode.tsx",
-      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
-    },
-    {
       "path": "src/devlab/designLab/v4/states/08-consent.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -7219,6 +7379,22 @@
     },
     {
       "path": "src/devlab/designLab/videoNodeNext/videoNodeNextToolbarKit.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/storyboardFrames/states/01-frames.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/storyboardFrames/storyboardFramesFixtures.ts",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/storyboardFrames/storyboardFramesLabKit.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/storyboardFrames/storyboardFramesStates.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
@@ -7856,7 +8032,7 @@
     },
     {
       "id": "lane-session-io",
-      "capability": "会话落盘与历史读：pi SessionManager v3 之上的 POSIX 0600 和 Windows 访问名单、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
+      "capability": "会话落盘与历史读：pi SessionManager v3 之上的 POSIX 0600 和 Windows 工程权限继承、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneSession.mts",
@@ -7875,8 +8051,8 @@
       ],
       "alternativesChecked": [
         {
-          "name": "Windows PowerShell 5.1 与 .NET Framework 的 Directory.CreateDirectory(path, DirectorySecurity)（在用）",
-          "source": "https://learn.microsoft.com/en-us/dotnet/api/system.io.directory.createdirectory?view=netframework-4.8.1"
+          "name": "Windows 默认权限继承、Node 独占创建、项目共用的 atomically 写入器（在用）",
+          "source": "https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights"
         },
         {
           "name": "pi 1.7.0 的 SessionManager v3 / buildSessionProjection / appendContextEdit（在用）",
@@ -7887,8 +8063,32 @@
           "source": "docs/research/2026-09-07-pi-reference-implementation-conformance.md"
         }
       ],
-      "whyNotIntegrated": "会话包含用户原稿。pi 不负责项目目录的访问名单。POSIX 文件用 0600、目录用 0700，Windows 通过系统接口把访问权限限于当前用户和系统，在写入或替换前复核。老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
-      "revisitWhen": "pi 能直接保证 POSIX 权限与 Windows 目录和文件的访问名单，且存量 v4 迁移窗口结束时"
+      "whyNotIntegrated": "会话包含用户原稿。项目迁移和助手统一使用身份核验后的真实根目录。POSIX 尝试为文件设置 0600、目录设置 0700，不支持改权限时仍以实际读写为准。Windows 新建和原子替换后的文件继承所在目录权限，原地续写保留已有权限。共享项目的读者也可能读到其中的对话。独占会话按路径登记。exFAT 首次写入和改名都可能改变文件编号，升级按内容复核，旧档改名发布后逐字节核对再删原件。老用户 0.85.1 的 v4 会话文件在首次打开时无损单向升级到 SessionManager v3；2026-12-27 前创作者的话存成自造角色，打开时只在内存里换成 pi 的 custom_message，盘上老行不动。",
+      "revisitWhen": "pi 可直接在创建时指定会话权限，且存量 v4 迁移窗口结束时"
+    },
+    {
+      "id": "lane-policy-handoff",
+      "capability": "切换项目、返回项目库或关闭窗口前，处理助手已排队的直接生成授权与撤回",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/lane/pendingLanePermissions.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "已用 p-limit 3.1.0 串行执行并读取在途和待执行数。clearQueue 会清掉全部待执行项。",
+          "source": "https://github.com/sindresorhus/p-limit/blob/v3.1.0/index.js#L12-L65"
+        },
+        {
+          "name": "生成模型默认值也用 pLimit(1) 顺序保存，负责模型与清晰度设置。",
+          "source": "src/workbench/generationCanvas/model/generationModelDefaults.ts:149"
+        },
+        {
+          "name": "对话删除在离开项目前并行提交待删项，每项都有自己的撤销期限。",
+          "source": "src/workbench/ai/lane/pendingLaneDeletes.ts:33"
+        }
+      ],
+      "whyNotIntegrated": "直接生成权限是全局设置，写入需要有效的项目会话。交接时要等撤回处理完，包括等待期间新点的撤回，同时跳过还没开始的直接生成授权。整批清空会丢撤回，整批提交会把旧授权带到下一项目。",
+      "revisitWhen": "当会话交接接口能等待撤回并丢弃未执行的授权时，把这条规则交给该接口，删除此适配。"
     },
     {
       "id": "lane-workspace",
@@ -8190,7 +8390,7 @@
     },
     {
       "id": "mcp-protocol",
-      "capability": "MCP 待替换 HTTP/桥接与待退役旧启动器薄壳（3 路径：含 3 处生产 jsonrpc: '2.0' 字面量；另有 mcpProtocol.ts 1 处与 mcpAppWidget.ts 3 处不在本条内，合计 7 处由 scripts/mcp-jsonrpc-literal-cap.json 统一封顶）",
+      "capability": "MCP 待替换 HTTP/桥接与待退役旧启动器薄壳（3 路径：0 处原始 jsonrpc: '2.0' 字面量；全仓仅 mcpAppWidget.ts 内嵌浏览器脚本留 3 处，由 scripts/mcp-jsonrpc-literal-cap.json 统一封顶）",
       "status": "to-replace",
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "paths": [
@@ -8212,12 +8412,12 @@
           "source": "https://github.com/geelen/mcp-remote"
         }
       ],
-      "whyNotIntegrated": "PR #2246 已删除 mcpStdioServer.ts（-379 行）并把 mcpNodeLauncher.ts 收口为指向 mcpHttpForwarder.ts 的 3 行薄壳；本 PR（Slice B）将 mcpProtocol.ts / mcpInstanceBoot.ts / mcpHttpForwarder.ts 迁出至 justified 条目 mcp-sdk-host-and-boot。本条保留仍待替换/退役的 3 个文件：（1）手写转发桥 mcpHttpBridge.ts（复用 SDK 的 JSONRPC_VERSION、isJSONRPCRequest 与 isJSONRPCResponse），在 SDK Transport 之上做协商版本透传、404 重握手、保活探活，以及旧未签名条目报错常量 NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE 与受信任离线态下的 ForwarderTargetRefused 预派发重拉判断；（2）mcpHttpServer.ts（0 处原始 jsonrpc: '2.0' 字面量，使用 SDK toWebRequest 限制请求体大小、transport.sessionId 跟踪会话，复用 mcpProtocol.ts 的 jsonRpcErrorResponse），保留签名身份绑定、握手前容量检查与在途请求保护；（3）兼容旧 v0.20+ / Codex 配置路径的 3 行薄壳 mcpNodeLauncher.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。全仓生产 jsonrpc: '2.0' 字面量实核共 4 处（mcpProtocol.ts:99 1 处 + mcpAppWidget.ts:376,377,484 3 处；mcpHttpServer.ts 为 0），统一受 scripts/mcp-jsonrpc-literal-cap.json 严格只减不增封顶。",
+      "whyNotIntegrated": "PR #2246 已删除 mcpStdioServer.ts（-379 行）并把 mcpNodeLauncher.ts 收口为指向 mcpHttpForwarder.ts 的 3 行薄壳；本 PR（Slice B）将 mcpProtocol.ts / mcpInstanceBoot.ts / mcpHttpForwarder.ts 迁出至 justified 条目 mcp-sdk-host-and-boot。本条保留仍待替换/退役的 3 个文件：（1）手写转发桥 mcpHttpBridge.ts（复用 SDK 的 JSONRPC_VERSION、isJSONRPCRequest 与 isJSONRPCResponse），在 SDK Transport 之上做协商版本透传、404 重握手、保活探活，以及旧未签名条目报错常量 NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE 与受信任离线态下的 ForwarderTargetRefused 预派发重拉判断；（2）mcpHttpServer.ts（0 处原始 jsonrpc: '2.0' 字面量，使用 SDK toWebRequest 限制请求体大小、transport.sessionId 跟踪会话，复用 mcpProtocol.ts 的 jsonRpcErrorResponse），保留签名身份绑定、握手前容量检查与在途请求保护；（3）兼容旧 v0.20+ / Codex 配置路径的 3 行薄壳 mcpNodeLauncher.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。全仓生产 jsonrpc: '2.0' 字面量实核共 3 处（仅 mcpAppWidget.ts:376,377,484 内嵌浏览器脚本；mcpProtocol.ts 与 mcpHttpServer.ts 均为 0），统一受 scripts/mcp-jsonrpc-literal-cap.json 严格只减不增封顶。",
       "revisitWhen": "mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、mcpHttpServer.ts 完成后续切片替换收口、3 行薄壳 mcpNodeLauncher.ts 按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
     },
     {
       "id": "mcp-sdk-host-and-boot",
-      "capability": "MCP SDK 之上的 Nomi 宿主装配、库指纹冷启引导与唯一受控转发入口（3 路径；其中 mcpProtocol.ts:99 含 1 处共用 jsonRpcErrorResponse 字面量，受 scripts/mcp-jsonrpc-literal-cap.json 合计 7 处封顶）",
+      "capability": "MCP SDK 之上的 Nomi 宿主装配、库指纹冷启引导与唯一受控转发入口（3 路径，0 处原始 jsonrpc: '2.0' 字面量）",
       "status": "justified",
       "paths": [
         "electron/capabilityCore/mcpProtocol.ts",
@@ -8238,7 +8438,7 @@
           "source": "https://github.com/geelen/mcp-remote"
         }
       ],
-      "whyNotIntegrated": "SDK 没有、只有 Nomi 需要：（1）mcpProtocol.ts（377 行，含 1 处 jsonrpc: '2.0' 字面量，位于共用 jsonRpcErrorResponse，mcpProtocol.ts:99）已将握手、路由与通知交给官方 SDK Server，仅在其外保留动态 zh/en 工具目录与标题（catalogServerOptions）、校验前参数容忍与信封校验（guardMcpTransport / tolerateToolArguments，须在 SDK 强制要求对象 arguments 前运行）、连接级认证门（-32001）、唯一付费确认入口（createGenerationGateConfirmation / dispatchMcpToolCall）与跨工具/资源/提示的在途计数（SessionServer._wrapHandler / inFlightCount）；（2）mcpInstanceBoot.ts（432 行；PR #2246 已删 createLauncherLocale / runWithLiveInstance）负责裸 Node 库指纹发现（instance.json / instance-<hash>.json）、跨库/心跳陈旧/旧版 v1 的 ≤10s 快速失败、单一安装根判定（nomiInstallRoot / isSameNomiInstall）、缺省启动命令解析（resolveDefaultAppCommand）与后台冷启单飞/退避/熔断（MAX_FAILED_EXITS=3、CIRCUIT_COOLDOWN_MS=30s），SDK 传输层默认服务端已可达且不处理桌面项目库隔离；（3）mcpHttpForwarder.ts（唯一受控转发入口）直接组合官方 StdioServerTransport 与 StreamableHTTPClientTransport，仅补齐客户端签名 proof 校验（verifyMcpClient；未签名/伪造立即回 -32001，不拉起、不挂起）、严格目标 URL 护栏（ForwarderTargetRefused + redirect: 'error'）、关闭头/体超时的 undici 回环 dispatcher、POST connection: close（防复用已死 keep-alive socket）与离线被动发现（answerPassiveRequest）。",
+      "whyNotIntegrated": "SDK 没有、只有 Nomi 需要：（1）mcpProtocol.ts（0 处原始 jsonrpc: '2.0' 字面量，共用 jsonRpcErrorResponse 复用 SDK JSONRPC_VERSION）已将握手、路由与通知交给官方 SDK Server，仅在其外保留动态 zh/en 工具目录与标题（catalogServerOptions）、校验前参数容忍与信封校验（guardMcpTransport / tolerateToolArguments，须在 SDK 强制要求对象 arguments 前运行）、连接级认证门（-32001）、唯一付费确认入口（createGenerationGateConfirmation / dispatchMcpToolCall）与跨工具/资源/提示的在途计数（SessionServer._wrapHandler / inFlightCount）；（2）mcpInstanceBoot.ts（432 行；PR #2246 已删 createLauncherLocale / runWithLiveInstance）负责裸 Node 库指纹发现（instance.json / instance-<hash>.json）、跨库/心跳陈旧/旧版 v1 的 ≤10s 快速失败、单一安装根判定（nomiInstallRoot / isSameNomiInstall）、缺省启动命令解析（resolveDefaultAppCommand）与后台冷启单飞/退避/熔断（MAX_FAILED_EXITS=3、CIRCUIT_COOLDOWN_MS=30s），SDK 传输层默认服务端已可达且不处理桌面项目库隔离；（3）mcpHttpForwarder.ts（唯一受控转发入口）直接组合官方 StdioServerTransport 与 StreamableHTTPClientTransport，仅补齐客户端签名 proof 校验（verifyMcpClient；未签名/伪造立即回 -32001，不拉起、不挂起）、严格目标 URL 护栏（ForwarderTargetRefused + redirect: 'error'）、关闭头/体超时的 undici 回环 dispatcher、POST connection: close（防复用已死 keep-alive socket）与离线被动发现（answerPassiveRequest）。",
       "revisitWhen": "官方 MCP SDK 原生提供校验前参数钩子、统一付费审批拦截或全部调用方迁至 ProtocolError 后可移除 jsonRpcErrorResponse；或各外部宿主不再需要 stdio 转发壳与库指纹冷启发现时复查删除对应模块"
     },
     {
@@ -8643,8 +8843,8 @@
           "source": "src/workbench/ai/lane/laneReceiptUndo.ts"
         },
         {
-          "name": "让模型在回复里复述被覆盖的手调（stage_shot 写法指导）：真实测试 ④ 里 DeepSeek 一句没提，不能当唯一出口",
-          "source": "electron/shared/director/directorPlanGuidelines.ts"
+          "name": "让模型在回复里复述被覆盖的手调（3D-BOX 技能提示词）：真实测试 ④ 里 DeepSeek 一句没提，不能当唯一出口",
+          "source": "electron/shared/agentCapabilities/verbs/directorVerbs.ts"
         }
       ],
       "whyNotIntegrated": "领域约束：镜头焦点来自导演台的计划镜头选择，覆盖提示来自导演计划的手改覆盖层（按稳定 id 的手调差）；两者都是 3D-BOX 独有的事实，文件以 use 开头只因为是 React hook，里面没有通用能力。",
@@ -8803,6 +9003,66 @@
       ],
       "whyNotIntegrated": "Domain constraint: the unsaved state is Nomi project data held in the renderer save queue (canvas, storyboard, timeline) and the only writer is the Nomi main-process project store. Electron and the OS give only the timing; no library knows which renderer has owed project writes or how to flush them in order. The module only requests the existing save path and waits for a receipt; it adds no write logic and registers into the single quit owner.",
       "revisitWhen": "When Electron offers a built-in renderer-flush-before-exit primitive, or when the project save path moves out of the renderer queue."
+    },
+    {
+      "id": "storyboard-default-model-hook",
+      "capability": "分镜表和镜头参数栏按模型目录和图片或视频类型共用一次默认模型查询。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/storyboard/shotRow/useStoryboardDefaultModel.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "落画布使用的 resolveStoryboardImageDefault 和 resolveStoryboardVideoDefault",
+          "source": "src/workbench/generationCanvas/agent/availableModels.ts"
+        },
+        {
+          "name": "按型号和供应商匹配目录项的 findModelOptionByIdentifier",
+          "source": "src/config/modelOptionResolvers.ts"
+        }
+      ],
+      "whyNotIntegrated": "两处现有解析都已复用。分镜首帧和镜头行要显示落画布实际采用的模型，hook 将异步结果匹配到当期目录选项，避免每行各查一次。",
+      "revisitWhen": "模型目录能直接提供落画布使用的图片和视频默认选项时，删掉这层查询。"
+    },
+    {
+      "id": "storyboard-shot-frame-editing-hook",
+      "capability": "分镜行里切换编辑视频或某一张画面，挑这次发的首尾两张，加、删、挪一张画面。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/storyboard/shotRow/useShotFrameEditing.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "一镜画面的增删挪和首尾选择（shotFrames 的纯函数）",
+          "source": "electron/shared/storyboard/shotFrames.ts"
+        },
+        {
+          "name": "这次发哪几张、按哪种方式发（shotFrameResolver）",
+          "source": "electron/shared/storyboard/shotFrameResolver.ts"
+        }
+      ],
+      "whyNotIntegrated": "规则都在上面两处，这里只用 React 自带的状态记住正在编辑哪一张、正在挑哪两张，再把动作交给项目存储；选哪张、能挑几张由模型收几张画面决定，是分镜自己的事。",
+      "revisitWhen": "分镜行改用画布的选中状态时，删掉这里记的那一份。"
+    },
+    {
+      "id": "shared-model-picker-surface",
+      "capability": "全仓唯一的模型选择框外壳：把 NomiSelect、跟随默认/自动首项、多供应商行尾小标签（含 +N）、底部整理入口以及已下架/已暂停角标与置灰行收拢到一处，供画布底栏与分镜单帧底栏共用。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/common/ModelPicker.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "直接让各处继续各自渲染 NomiSelect（原 InlineParameterBar 与 ShotFrameEditorBar 两份拼装）",
+          "source": "src/design/NomiSelect.tsx"
+        },
+        {
+          "name": "把已下架/已暂停与跟随默认首项塞进通用基础件 NomiSelect",
+          "source": "docs/design/nomi-design-system.md"
+        }
+      ],
+      "whyNotIntegrated": "NomiSelect 是通用下拉基础件，不懂「跟随默认模型」「多供应商小标签」和「已下架 / 已暂停」这套模型目录语义；以前由 InlineParameterBar 自己拼，分镜单帧底栏再拼第二份就漏掉了下架/暂停提示与菜单标题。从 InlineParameterBar 搬出为共享业务选择器，只做薄装配，不另写通用下拉。",
+      "revisitWhen": "模型目录与下拉交互合并进更上层统一生成条后，若全仓仅剩一处调用方再评估内联。"
     },
     {
       "id": "storyboard-plan-rows-renderer",
@@ -9208,6 +9468,26 @@
       "revisitWhen": "画板文档尺寸不再跟着画框走（例如画框只做视图缩放、尺寸只由比例和尺寸框决定），或节点外壳把「拖把手结束」交给节点自己处理时，删掉这份判定，改在拖完那一下提交。"
     },
     {
+      "id": "resident-agent-launchers",
+      "capability": "别处点一下，由常驻助手替他把那句话说出去：创作页的「拆分镜」，拆解表上的「重拍」，对话里的「用新的」",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/resident/useResidentLaunchers.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React 的 useEffect 与 Zustand 的 workbenchStore：登记和摘掉都直接用它们，没有自写订阅或事件总线",
+          "source": "src/workbench/workbenchStore.ts"
+        },
+        {
+          "name": "助手面板自己的 send：说出去、排队、失败怎么显示照旧归它一处，这里只递一句话",
+          "source": "src/workbench/ai/v4/useAgentPanelV4Actions.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：哪一句话替他说、在哪个工作区才接得住、画布上收着的助手要不要先打开让他看见花多少，是 Nomi 的创作流程，没有现成库管这个。原来就写在常驻壳里，壳超过体积上限后原样拆出来。",
+      "revisitWhen": "发送入口能直接被别的界面调用、不再需要常驻壳登记自己时，删掉这个钩子和 workbenchStore 里的两个启动器。"
+    },
+    {
       "id": "agent-canvas-reference-version",
       "capability": "助手引用画布结果时，区分本次选择的版本与消息实际发出的版本",
       "status": "justified",
@@ -9368,6 +9648,27 @@
       ],
       "whyNotIntegrated": "要按本页真实功能选择样稿和选区，停在生成与计费之前。助手可以浮在文稿或画布任意一侧，示例只占其余空间，不能改用户的助手位置。",
       "revisitWhen": "设计系统提供能随工作台助手避让的示例区时，移交布局和卡片，仅保留各页示例与动作归属。"
+    },
+    {
+      "id": "writing-tools-and-outline",
+      "capability": "写作页在顶栏和选段浮条分配格式动作，按标题数、正文可用宽度和助手开关决定章节目录的位置。跳章和末行跟随只滚动文稿视口。",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/WritingTools.tsx",
+        "src/workbench/creation/useWritingOutline.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "既有格式动作沿用 useRichTextActions 与 RichTextActionButton，切回正文用 Tiptap 的 setParagraph，菜单和溢出操作用 WorkbenchMenu 与 NomiOverflowRow。",
+          "source": "src/workbench/common/richTextActions.tsx:150"
+        },
+        {
+          "name": "Tiptap Table of Contents 提供标题索引与当前章节。写作页用 MutationObserver 读取现有标题，用 ResizeObserver 观察文稿视口。",
+          "source": "https://github.com/ueberdosis/tiptap/blob/main/packages/extension-table-of-contents/src/tableOfContents.ts"
+        }
+      ],
+      "whyNotIntegrated": "旧稿跳章不能写入锚点、移动选区或增加撤销记录。满三个标题才显示目录，助手打开或正文两侧空间不足时收进顶栏，给选段生成和拆镜保留操作空间。",
+      "revisitWhen": "当 Tiptap 目录可在旧稿上只读定位且支持文稿独立滚动容器时，复用其标题索引和当前章节，保留写作页的入口布局。"
     },
     {
       "id": "rich-text-action-button",
@@ -9552,15 +9853,17 @@
     },
     {
       "id": "send-cost-public-estimate",
-      "capability": "画布发送键、批量条和确认卡共用的约价。按节点最终请求询价，发送键显示单项估价，批量条和确认卡按单位展示所选项的合计及未计入的未知项数。",
+      "capability": "画布发送键、批量条和确认卡共用的约价。按节点最终请求询价，发送键显示单项估价，批量条和确认卡按单位展示所选项的合计及未计入的未知项数；拆解表表底把照着原片拍的那几镜（读原片、参考图、每一镜、重拍）用同一份合计写成一行。",
       "status": "justified",
       "plan": "docs/plan/2026-11-17-cost-step1-estimate.md",
       "paths": [
         "electron/ai/onboarding/vendorPricePreview.ts",
         "electron/ai/onboarding/vendorPriceRequest.ts",
         "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+        "src/workbench/generationCanvas/spend/useStarterClipPrice.ts",
         "src/workbench/generationCanvas/spend/useRewriteCost.ts",
         "src/workbench/generationCanvas/spend/useSendCost.ts",
+        "src/workbench/generationCanvas/spend/useFilmCost.ts",
         "src/workbench/generationCanvas/spend/sendCostFormat.ts",
         "src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx",
         "electron/shared/contracts/vendorPriceTotals.ts"
@@ -9823,6 +10126,30 @@
       "revisitWhen": "主进程将文本模型偏好对账与自动续任下沉为统一目录读口时，删除渲染层该解析器。"
     },
     {
+      "id": "lane-wait-for-paid-job",
+      "capability": "助手在同一轮里等已经发出去的出图 / 出片 / 导出做完，再接着做下一步；他打了字就放手，按停只是不等，已付的照出",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneWaitForJob.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 的 sendMessage + triggerTurn（活做完时另起一轮叫醒助手）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/extensions.md:1648"
+        },
+        {
+          "name": "p-wait-for（按间隔问一次直到成立，带总时限）",
+          "source": "https://github.com/sindresorhus/p-wait-for"
+        },
+        {
+          "name": "画布那边的查结果等待 catalogTaskPolling（管的是一个供应商任务的收尾，在渲染层）",
+          "source": "src/workbench/generationCanvas/runner/catalogTaskPolling.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：等的是已经付过钱的活，放手的三种结局各有花钱上的意思——他插话 = 先答他、活照跑；按停 = 不等了、不取消；有一条没出来 = 别的照剪、不自己重拍。计时只用 Node 自带的 timers/promises，看进度只读任务账本那一份，没有第二套轮询供应商的代码。pi 的 triggerTurn 是一轮结束以后另起一轮，他会看到助手先说「做完了」又自己冒出来，而且这一轮记着的剧本和点头要重新交代；通用等待库只有「成立 / 超时」两种结局。",
+      "revisitWhen": "pi 提供「工具在后台跑、做完再把结果递回同一轮」的原语时"
+    },
+    {
       "id": "catalog-task-result-wait",
       "capability": "画布生成任务提交之后的查结果等待：按后端时延分档的间隔与软 / 硬时限、429 退避、查询连续失败落「可找回」、每圈往这次运行的心跳栏 / 报数栏各报一次",
       "status": "justified",
@@ -9892,6 +10219,7 @@
         "src/workbench/timeline/TimelineClip.tsx",
         "src/workbench/timeline/TimelineClipLayers.tsx",
         "src/workbench/timeline/TimelineContextMenu.tsx",
+        "src/workbench/timeline/TimelineFileInput.tsx",
         "src/workbench/timeline/useTimelineViewport.ts",
         "src/workbench/generationCanvas/nodes/useClipNodeShortcuts.ts",
         "src/workbench/timeline/TimelineMiniPreview.tsx",
@@ -9912,6 +10240,7 @@
         "src/workbench/timeline/useClipSound.ts",
         "src/workbench/timeline/useClipState.ts",
         "src/workbench/timeline/useTimelineClipName.ts",
+        "src/workbench/timeline/useTimelineFilePicker.tsx",
         "src/workbench/timeline/useTimelineMarquee.ts"
       ],
       "alternativesChecked": [
@@ -10179,7 +10508,6 @@
       "reviewBy": "2027-01-19",
       "paths": [
         "src/workbench/preview/EditingLayoutMenu.tsx",
-        "src/workbench/preview/PanelRail.tsx",
         "src/workbench/preview/PreviewControlBar.tsx",
         "src/workbench/preview/PreviewWorkspace.tsx",
         "src/workbench/preview/ShotCover.tsx",
@@ -10458,6 +10786,7 @@
       "capability": "把剪辑表面的文件选择与目录拖放绑定到一次项目会话，按原输入顺序展示已入库素材，保留逐项失败名称和停止后的成功回执",
       "status": "justified",
       "paths": [
+        "src/workbench/assets/importFileNotice.ts",
         "src/workbench/assets/useEditingBatch.ts"
       ],
       "alternativesChecked": [

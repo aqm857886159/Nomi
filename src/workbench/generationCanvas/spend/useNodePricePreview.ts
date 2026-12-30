@@ -16,6 +16,8 @@ import type { GenerationCanvasState } from '../store/canvasStoreTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { createComposerGraphSelector } from '../nodes/composerGraphSnapshot'
+import { STARTER_VIDEO_RESOLUTIONS } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
+import { starterResolutionOfNode, withStarterResolution } from './starterResolutionOfNode'
 import { printableQuote } from './sendCostFormat'
 
 /** 改参数后等这么久再问价（连着改只问最后一次）。 */
@@ -185,18 +187,38 @@ export function usePricePreview(input: VendorPriceRequest | null): NodePricePrev
   return { vendorKey: input.vendorKey, quote: held, pending: true }
 }
 
+/** 一个节点要问的那几份价：平常就是发送键那一份；停在便宜档的那一镜是两档各一份（`STARTER_VIDEO_RESOLUTIONS` 的次序）。 */
+/** 调用者提供本批上游投影，公开报价不接触任务执行或授权。 */
+type PriceBatch = Readonly<{
+  ids: readonly string[]
+  prepare: (canvas: ComposerGraph) => (id: string, graph: ComposerGraph) => ComposerGraph
+}>
+
+type NodePriceRequests = (node: GenerationCanvasNode, graph: ComposerGraph) => (VendorPriceRequest | null)[]
+
+const sendRequestOnly: NodePriceRequests = (node, graph) => [priceRequest(node, graph)]
+
+const bothStarterRequests: NodePriceRequests = (node, graph) => (starterResolutionOfNode(node)
+  ? STARTER_VIDEO_RESOLUTIONS.map((resolution) => priceRequest(withStarterResolution(node, resolution), graph))
+  : sendRequestOnly(node, graph))
+
 /**
  * 一组节点各自此刻要发的那份请求（和发送键同一个 `priceRequest`、同一份依赖面快照），压成一个字符串给订阅比对：
  * 节点或它读得到的那一小片图没换就不重算；请求内容没变（拖动、改提示词）就不重渲、不重问。
  */
-function createPriceRequestsSelector(nodeIds: readonly string[]): (state: Pick<GenerationCanvasState, 'nodes' | 'edges'>) => string {
+function createPriceRequestsSelector(nodeIds: readonly string[], requestsOf: NodePriceRequests, context?: PriceBatch): (state: Pick<GenerationCanvasState, 'nodes' | 'edges'>) => string {
   const graphOf = nodeIds.map((id) => createComposerGraphSelector(id))
   let last: { nodes: readonly (GenerationCanvasNode | undefined)[]; graphs: readonly ComposerGraph[]; key: string } | null = null
   return (state) => {
     const nodes = nodeIds.map((id) => selectCanvasNodeById(state, id))
     const graphs = graphOf.map((select) => select(state))
     if (last && nodes.every((node, index) => node === last!.nodes[index]) && graphs.every((graph, index) => graph === last!.graphs[index])) return last.key
-    const key = JSON.stringify(nodes.map((node, index) => (node ? priceRequest(node, graphs[index]!) : null)))
+    const prepare = context?.prepare(state)
+    const key = JSON.stringify(nodes.map((node, index) => {
+      if (!node) return [null]
+      const graph = graphs[index]!
+      return requestsOf(node, prepare ? prepare(node.id, graph) : graph)
+    }))
     last = { nodes, graphs, key }
     return key
   }
@@ -210,10 +232,31 @@ function createPriceRequestsSelector(nodeIds: readonly string[]): (state: Pick<G
  * 新价回来直接换；过了还没回来才收成 undefined。否则卡上的逐镜明细会在每次改参数时先消失一下（展开的也被收起）。
  */
 export function useNodesPricePreview(nodeIds: readonly string[]) {
-  type Batch = { key: string; items: readonly PricedItem[] }
+  const { prices, currentFor } = useHeldNodePrices(nodeIds, sendRequestOnly)
+  const items = React.useMemo(() => prices?.map(([price]) => price!), [prices])
+  return { items, currentFor }
+}
+
+/**
+ * 确认卡的逐镜价。`bothTiers`（没定过默认视频模型的新装的人）时，停在便宜档的那几镜两档一起问，所以换一格不用重问、当场就对，
+ * 格子上的数和换过去以后要扣的数是同一份回答；`settled` = 此刻写的就是节点此刻参数的回答，旧数字过期只收起，不代表新询价已完成。
+ */
+export function useSpendCardPrices(nodeIds: readonly string[], bothTiers: boolean, context: PriceBatch): HeldNodePrices {
+  return useHeldNodePrices(nodeIds, bothTiers ? bothStarterRequests : sendRequestOnly, context)
+}
+
+/** 每个节点一组价，次序和张数跟着 `NodePriceRequests`；还没有能印的 = undefined。 */
+type Batch = Readonly<{ key: string; items: readonly (readonly PricedItem[])[] }>
+type HeldNodePrices = Readonly<{
+  prices: Batch['items'] | undefined
+  settled: boolean
+  currentFor: (selected: ReadonlySet<string>) => boolean
+}>
+
+function useHeldNodePrices(nodeIds: readonly string[], requestsOf: NodePriceRequests, context?: PriceBatch): HeldNodePrices {
   const idsKey = nodeIds.join('\n')
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const selector = React.useMemo(() => createPriceRequestsSelector(nodeIds), [idsKey])
+  const selector = React.useMemo(() => createPriceRequestsSelector(nodeIds, requestsOf, context), [idsKey, requestsOf, context])
   const key = useGenerationCanvasStore(selector)
   const [result, setResult] = React.useState<Batch>()
   const [expiredFor, setExpiredFor] = React.useState<string | null>(null)
@@ -227,11 +270,17 @@ export function useNodesPricePreview(nodeIds: readonly string[]) {
     let active = true
     // 用 globalThis 的计时器：卡的钩子也在没有 window 的测试渲染器里跑（useAgentPanelSpendCard.test.ts）。
     const hold = globalThis.setTimeout(() => setExpiredFor(key), PRICE_HOLD_MS)
-    readPricedItems(JSON.parse(key) as (VendorPriceRequest | null)[], (items) => { if (active) setResult({ key, items }) })
+    const groups = JSON.parse(key) as (VendorPriceRequest | null)[][]
+    readPricedItems(groups.flat(), (items) => {
+      let from = 0
+      if (active) setResult({ key, items: groups.map((group) => items.slice(from, from += group.length)) })
+    })
     return () => { active = false; globalThis.clearTimeout(hold) }
   }, [key])
   // 只在点击时核对。用问价的同一个选择器，带上上游参考。暂留的数只属于原来的请求。
+  // 两档同问时，换档不会改变这组请求。当前选中哪一档由确认卡的 shownInputs 对照节点 meta。
   const currentFor = (selected: ReadonlySet<string>) => {
+    if (context && (selected.size !== context.ids.length || context.ids.some(id => !selected.has(id)))) return false
     const live = selector(useGenerationCanvasStore.getState())
     if (live === key && (!batch || batch.key === key)) return true
     const requests = (value: string) => (JSON.parse(value) as unknown[]).map(request => JSON.stringify(request))
@@ -239,7 +288,7 @@ export function useNodesPricePreview(nodeIds: readonly string[]) {
     const latest = live === key ? rendered : requests(live)
     const priced = batch && batch.key !== key ? requests(batch.key) : rendered
     return nodeIds.every((id, index) => !selected.has(id) || (latest[index] === rendered[index]
-      && (priced[index] === rendered[index] || !printableQuote(batch?.items[index]?.price))))
+      && (priced[index] === rendered[index] || !batch?.items[index]?.some(item => printableQuote(item.price)))))
   }
-  return { items: batch?.items, currentFor }
+  return { prices: batch?.items, settled: result?.key === key, currentFor }
 }

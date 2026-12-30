@@ -1,3 +1,5 @@
+import { enGenerationCommon, zhGenerationCommon } from './generationCommon'
+
 // Agent 工具失败码 → 用户读到的那句话（C5，2026-09-18）。
 //
 // 为什么要这张表：失败正文由主进程的 `renderLaneToolFailure` 拼成**英文散文**给模型读
@@ -15,6 +17,8 @@
 //
 // 写法约束（R2 用户视角 + 极简）：每句只说**发生了什么** + **他现在该做什么**。
 // 不出现 lane / port / capability / binding 这些我们内部的词——用户那里没有这些指称。
+import { PAUSED_MODEL_SENTENCE } from '../../../electron/shared/contracts/pausedFeatures'
+
 export const zhAgentToolFailure = {
   task_reference_required: '任务信息不完整。请刷新任务或画布后重试，尚未取消任何任务。',
   generation_operation_not_found: '当前项目中没有找到这个生成任务。请刷新任务信息，先核对原任务，勿重复提交。',
@@ -37,6 +41,7 @@ export const zhAgentToolFailure = {
   capability_target_stale: '它针对的那个对象已经变了，这一步没有执行。',
   capability_unsupported: '这件事在当前页面做不了，它会换一种做法。要做的话，到对应的页面再说一次。',
   media_not_found: '素材库里没有它要找的这份素材。告诉它素材叫什么名字，再让它找。',
+  document_read_only: zhGenerationCommon.textDocument.unread,
   document_position_unavailable: '找不到文稿里的选区或光标位置。请在创作页选中文字或放好光标，再发送请求。',
   capability_receipt_unresolved: '这一步不确定做成了没有。先看一眼改动在不在，再决定要不要让它重做。',
   capability_invocation_unverified: '这次调用没通过校验，什么都没改。',
@@ -58,6 +63,7 @@ export const zhAgentToolFailure = {
   // ── 起草被拒的闭合原因（`generationProblem.ts`，2026-11-08）：码在抛出时定，这里一码一句 ──
   // 「这一步没有执行」前面尽量不超过 20 个字（用户 11-07「字有点多」）。
   problemUnknownModel: '没有这个模型，这一步没有执行。',
+  problemModelPaused: `这个模型${PAUSED_MODEL_SENTENCE.zh}，这一步没有执行。`,
   problemNoDefaultImage: '没有能用的默认图片模型，这一步没有执行。',
   problemNoDefaultVideo: '没有能用的默认视频模型，这一步没有执行。',
   problemModeNotInModel: '这个模型做不了这种镜头，这一步没有执行。',
@@ -118,6 +124,7 @@ export const enAgentToolFailure = {
   capability_target_stale: 'What it targeted has changed, so the step did not run.',
   capability_unsupported: 'That cannot be done on the current page; it will try another way. To do it, ask again from the page it belongs to.',
   media_not_found: 'The media library does not have what it looked for. Tell it what the media is called, then ask again.',
+  document_read_only: enGenerationCommon.textDocument.unread,
   document_position_unavailable: 'The requested selection or cursor is unavailable. Select the text or place the cursor on the creation page, then send a new request.',
   capability_receipt_unresolved: 'Not sure whether that step went through. Check whether the change is there before asking it to redo it.',
   capability_invocation_unverified: 'That call failed verification. Nothing was changed.',
@@ -147,6 +154,7 @@ export const enAgentToolFailure = {
   problemDurationNone: 'This model doesn’t take a duration, so the step did not run.',
   problemReferenceOverCapacity: 'This model takes at most {{max}} references, so the step did not run.',
   problemReferenceRole: 'This model doesn’t take a reference used that way, so the step did not run.',
+  problemModelPaused: `${PAUSED_MODEL_SENTENCE.en.replace('Paused', 'This model is paused')} The step did not run.`,
   problemNeedsCanvas: 'This draft has reference cards its videos must use, so it has to be generated on the Nomi canvas. The step did not run.',
   unknown: 'That step did not go through. Check the current state before deciding whether to retry.',
   argumentsWithField: 'Wrong argument: {{issue}}',

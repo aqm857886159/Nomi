@@ -3,31 +3,7 @@
 // 关键设计：拆解结果按**源视频节点身份（nodeId）**建槽，而不是按「面板 open 布尔」。
 // 这样同一条视频无论从哪个入口拆——v1 的节点浮条、M 线后的 Agent 工具——都写回**同一个槽**、
 // 渲染进**同一张卡**（R-C-7 双入口汇聚同一张卡）。现在把这个接缝留对，M 线接线不返工。
-import type { ShotCutCoverage } from '../../../../electron/shared/canvas/shotTable'
-
-/** 引擎回来的单镜结构（镜像 electron/video/deconstructVideo.ts 的 DeconstructShot，桥的投影形状）。 */
-type DeconstructionShot = {
-  index: number
-  startSeconds: number
-  endSeconds: number
-  durationSeconds: number
-  /** 原片帧（该镜中点那张）：只读对照缩略图。 */
-  sourceFrameUrl: string
-  shotSize: string
-  mood: string
-  visual: string
-  onScreenText: string
-  dialogue: string
-  /** 上一镜的话说到了这一镜 → UI 标「承接上镜」。 */
-  carriedOver: boolean
-  imagePrompt: string
-  motionPrompt: string
-  custom: Record<string, string>
-  /** 这一镜画面分析没成功（其余字段仍可用）。诚实标出，不假装成功。 */
-  visionFailed?: boolean
-  /** 这一镜为什么没读出来（供应商原话 / 抽帧失败）。 */
-  failureReason?: string
-}
+import type { DeconstructionShot, ShotCutCoverage } from '../../../../electron/shared/canvas/shotTable'
 
 /** 引擎整批结果（镜像 DeconstructVideoResult）。 */
 type DeconstructionResult = {

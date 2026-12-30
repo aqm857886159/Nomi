@@ -39,6 +39,7 @@ import { antigravityConnection } from "../ai/antigravityConnection";
 import { extractLegacyStages } from "./legacyMappingMigration";
 import * as custom from "./customConfigStore";
 import * as networkConfig from "./networkConfigStore";
+import { writeFreshInstallGenerationModelDefaults } from "../settings/generationModelDefaultsSettings";
 import * as packages from "./catalogPackageFormat";
 import { invalidateProviderAdapterRunsForVendors } from "../providerAdapter/store";
 import { modelFormatInProgress } from "../providerAdapter/formatProgress";
@@ -186,6 +187,7 @@ export function ensureBuiltinModelSeeds(): void {
     writeCatalog,
     applySeeds: applyBuiltinSeeds,
     commit: commitCatalogChange,
+    onFreshInstall: writeFreshInstallGenerationModelDefaults,
   });
 }
 
@@ -202,6 +204,10 @@ function writeCatalog(state: PersistedCatalogState, options?: { skipPreMigration
 }
 function commitCatalogChange(state: PersistedCatalogState): void {
   writeCatalog(state);
+  republishCatalog();
+}
+/** 盘上没变、可用性变了（停用名单换了一份）也算新的一版：按版本缓存的读者全部重算，界面收到新的一份。 */
+export function republishCatalog(): void {
   catalogReadCache = null;
   catalogSnapshotRevision += 1;
   lastSnapshotToken = null;

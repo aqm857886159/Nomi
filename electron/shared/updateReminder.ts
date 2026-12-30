@@ -107,7 +107,13 @@ export type UpdateReminderMemory = Readonly<{
   dismissedBanners: readonly string[];
   /** 更新后第一次打开要出的卡（✕ 后清空）。 */
   updatedCard: UpdatedCardData | null;
+  /** 「抢先体验」开着：新版不用排队，先给他。 */
+  earlyAccess: boolean;
+  /** 抢先装上新版之前用的那一版，可以退回去；不是抢先装的就没有。 */
+  rollbackVersion: string | null;
 }>;
+
+export const EMPTY_UPDATE_MEMORY: UpdateReminderMemory = { dismissedBanners: [], updatedCard: null, earlyAccess: false, rollbackVersion: null };
 
 export type UpdateSnapshot = Readonly<{ state: UpdaterState; memory: UpdateReminderMemory }>;
 

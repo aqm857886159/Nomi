@@ -12,7 +12,10 @@ describe('embedded model settings presentation', () => {
 
     expect(surface).toContain('data-model-settings-page={page}')
     expect(surface).toContain('data-model-settings-page-content')
-    expect(surface).toContain('onClick={onBack}')
+    expect(surface).toContain('<SettingsPageHeader')
+    expect(surface).toContain('onBack={onBack}')
+    expect(surface).toContain('backDisabled={backDisabled}')
+    expect(surface).not.toMatch(/<header\b/)
     expect(surface).toContain("page === 'script' ? 'max-w-[1120px]' : 'max-w-[760px]'")
     expect(surface).toContain("'min-h-0 w-full flex-1 overflow-y-auto p-4'")
     expect(surface).toContain('data-model-settings-page-footer')

@@ -9,6 +9,7 @@
 //   t2v=text2video（text_to_video 桶）/ i2v=image2video / 首尾帧=frames2video / 全能参考=multimodal2video（后三个同 image_to_video 桶，
 //   靠一条 mapping + per-mode params 控制 flag，空值自动丢 → 避开「image2video 不认 --ratio」类子命令 flag 差异）。
 // multiframe2video（多帧/transition）在 dreaminaMultiframe.ts 单列（无 model_version）。
+import type { VariantWithInputs } from "../modelArchetypes/entry";
 import type { ModelParameterControl } from "./types";
 import type { ModelArchetype } from "./types";
 
@@ -44,13 +45,10 @@ const MODES: ModelArchetype["modes"] = [
   {
     id: "multimodal", intent: "character", vendorTerm: "全能参考", hint: "多模态参考：2.0 最多 9 图 / 3 视频 / 3 音频；2.5 最多 30 图 / 10 视频 / 10 音频（可纯音频）",
     promptRequired: true, transportTaskKind: "image_to_video", fixedParams: { dreamina_cmd: "multimodal2video" },
+    maxTotalReferences: 12,
     slots: [
       { kind: "image_ref", label: "角色参考", min: 0, max: 9, characterIndexed: true, inputKey: "mm_images" },
       { kind: "video_ref", label: "参考视频", min: 0, max: 3, inputKey: "mm_videos" },
-      // requiresAnyOf 是**槽级声明**、无 per-variant 覆盖轴（ModelArchetypeVariant 只有 paramOverrides）。这里按 2.0 家族的
-      // 模型级契约声明「音频不能单独用」（同方舟/APIMart：不支持纯音频输入）。2.5 的 -h 虽解除此限（audio-only is allowed），
-      // 但因 dreamina CLI 是**单命令 + model_version 变体轴**（不像方舟/APIMart 各自独立档案），保留此声明是**保守安全**的：
-      // 只会拦下「2.5 纯音频」这一 2.5 独有场景，绝不会放行 2.0 的非法组合。此为诚实的有界限制，非 bug（见 matrix §1 multimodal2video）。
       { kind: "audio_ref", label: "参考音频", min: 0, max: 3, inputKey: "mm_audios", requiresAnyOf: ["image_ref", "video_ref"] },
     ], params: PARAMS_WITH_RATIO,
   },
@@ -70,6 +68,20 @@ const applySeedance25Shape = (params: ModelParameterControl[]): ModelParameterCo
   params.map((p) => (p.key === "video_resolution" ? res25Param : p.key === "duration" ? duration25Param : p));
 const SEEDANCE_25_OVERRIDES = Object.fromEntries(MODES.map((m) => [m.id, applySeedance25Shape] as const));
 
+const seedance25: VariantWithInputs = {
+  id: "v2_5", label: "2.5·VIP", modelKey: "seedance2.5", paramOverrides: SEEDANCE_25_OVERRIDES,
+  modeInputs: {
+    multimodal: {
+      maxTotalReferences: 50,
+      slots: [
+        { kind: "image_ref", label: "角色参考", min: 0, max: 30, characterIndexed: true, inputKey: "mm_images" },
+        { kind: "video_ref", label: "参考视频", min: 0, max: 10, inputKey: "mm_videos" },
+        { kind: "audio_ref", label: "参考音频", min: 0, max: 10, inputKey: "mm_audios" },
+      ],
+    },
+  },
+};
+
 export const DREAMINA_SEEDANCE_ARCHETYPE: ModelArchetype = {
   id: "dreamina-seedance-2",
   family: "seedance",
@@ -87,7 +99,7 @@ export const DREAMINA_SEEDANCE_ARCHETYPE: ModelArchetype = {
     { id: "vip", label: "VIP·可1080p", modelKey: "seedance2.0_vip" },
     { id: "fast_vip", label: "VIP快速·可1080p", modelKey: "seedance2.0fast_vip" },
     { id: "mini", label: "Mini", modelKey: "seedance2.0mini", paramOverrides: LOW_RES_OVERRIDES },
-    { id: "v2_5", label: "2.5·VIP", modelKey: "seedance2.5", paramOverrides: SEEDANCE_25_OVERRIDES },
+    seedance25,
   ],
   defaultVariantId: "fast",
 };

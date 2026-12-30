@@ -27,7 +27,6 @@ import { createLaneStreamFn, laneErrorAssistant, isLaneNoAnswerTimeout, LANE_NO_
 import { createLaneRequestComposer } from './laneRequestComposer.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
-import { checkLaneSessionFile } from './laneFileSystem.mjs';
 import { editLaneSummary } from './laneSummaryEdits.mjs';
 import { keepThinkingChoice } from './laneThinkingStart.mjs';
 import { createLaneTidying } from './laneTidying.mjs';
@@ -91,6 +90,7 @@ export function createLaneHostDrive(deps: {
   const toolHooks = createLaneToolHooks({
     session, options, tools, registeredToolNames, gate, turn, toolInput, toolAccessDenial: deps.toolAccessDenial, trace,
     getLiveOperation: () => liveOperation, consumedContext: composer.consumedContext,
+    hasQueuedMessages: () => pi?.agent.hasQueuedMessages() ?? false,
     appendCustomDuringOrAfterRun: deps.appendCustomDuringOrAfterRun, publish,
   });
   const tidying = createLaneTidying({
@@ -104,12 +104,7 @@ export function createLaneHostDrive(deps: {
 
   // ── pi 的那一份对话：第一次真要用时才打开（光是翻看旧对话，不往文件里写一个字）。
 
-  const openPi = async (op: LiveLaneOperation): Promise<AgentSession> => {
-    // A cached Pi session appends directly to its manager. Check it again before each run or compaction.
-    if (process.platform === 'win32' && session.metadata.path) await checkLaneSessionFile(session.metadata.path);
-    return openOnce(op);
-  };
-  const openOnce = (op: LiveLaneOperation): Promise<AgentSession> => opening ??= (async () => {
+  const openPi = (op: LiveLaneOperation): Promise<AgentSession> => opening ??= (async () => {
     await keepThinkingChoice(session);
     const opened = await openLanePiSession({
       manager: session.manager, provider: deps.provider, credentials: deps.credentials, model, tools,

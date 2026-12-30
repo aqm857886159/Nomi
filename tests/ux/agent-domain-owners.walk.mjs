@@ -18,13 +18,13 @@ import { DEFAULT_TIMEOUT_MS, clickOrFail, expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  ASSISTANT_MESSAGE, APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_ADD_FILE, COMPOSER_CHIP, COMPOSER_MODEL, CREATION_PANEL, MODEL_POPOVER, USER_BUBBLE,
-  closeSpendCard, expandResidentPanel, sendCanvas, sendCreation,
+  ASSISTANT_MESSAGE, APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_ADD_FILE, COMPOSER_CHIP, COMPOSER_MODEL, CREATION_PANEL, DOCUMENT, MODEL_POPOVER, USER_BUBBLE,
+  closeSpendCard, expandResidentPanel, readPersistedWorkbenchDocument, readProject, sendCanvas, sendCreation,
 } from './agent-runtime-walk-support.mjs'
 import { lastUserText, operationIdOf, scriptTurn } from './full-walk/brain.mjs'
 import { startPlaybook } from './full-walk/launch.mjs'
 import { ensureCreationResourceTree, openStoryboardEditor } from './_creationResourceTree.mjs'
-import { backToLibrary, closeRailDrawer } from './_shell.mjs'
+import { backToLibrary, closeRailDrawer, railDrawer } from './_shell.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 
@@ -39,7 +39,7 @@ const win = () => smoke.win
 const FIXTURE_KIND = process.env.NOMI_CORE_SMOKE_FIXTURE || 'empty'
 const rows = []
 
-const IMAGE_DEFAULT = { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: 'gemini-3.1-flash-image-preview', option: /^Nano Banana 2(\s|$|·)/ }
+const IMAGE_DEFAULT = { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: 'gemini-nano-banana-2.1-ext', option: /^Nano Banana 2\.1 Ext(\s|$|·)/ }
 const IMAGE_NAMED = { modelKey: 'gpt-image-2', label: 'GPT Image 2' }
 const VIDEO_DEFAULT = { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: 'kling-v3', option: /^(可灵 3\.0|Kling 3\.0)(\s|$|·)/ }
 // 暗号跟界面语言走：英文界面里不该出现中文，哪怕是走查自己种的文件内容（它会被 Agent 原样复述进对话）。
@@ -254,6 +254,9 @@ try {
   }, { surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection'] })
   const SHOTS = EN ? ['Morning harbour in the mist', 'A cat on the pier', 'Seagulls past the masts'] : ['清晨的渔港，雾里的小船', '码头上晒太阳的猫', '海鸥掠过桅杆']
   await pb.monitor.step('展开左栏「文稿」树', () => ensureCreationResourceTree(win(), '展开左栏「文稿」树'), { surfaces: ['modal', 'creationSelection'] })
+  const originalText = EN ? 'DOM-BTN: the harbour at dawn.' : 'DOM-BTN：清晨的渔港。'
+  // 分镜按钮也带 data-document-id；回原稿只能点原稿本身。
+  const paperButton = '[data-document-row] button[data-document-id]:not([data-storyboard-id])'
   const listStoryboards = () => win().evaluate(() => ({ ids: [...document.querySelectorAll('[data-storyboard-id]')].map((element) => element.getAttribute('data-storyboard-id')), active: [...document.querySelectorAll('[data-storyboard-id][data-active="true"]')].map((element) => element.getAttribute('data-storyboard-id')) }))
   await row('storyboard-button', EN ? 'Select text in the document, click "To shots"' : '在文稿里选中文字，点「拆成镜头」', EN ? 'The new plan opens by itself (the user did it); while the user is on a page with text it does not (next row)' : '新方案自动打开（是用户亲手点的）；他正看着有字的纸时不打开（见下一行）', async (record) => {
     const before = await listStoryboards()
@@ -263,26 +266,33 @@ try {
       { text: EN ? 'The storyboard is written.' : '分镜写好了。' },
     ] })
     await pb.monitor.step('用户：选中文稿文字，点「拆成镜头」', async () => {
-      const editor = win().locator('[aria-label="创作文档编辑区"] .tiptap[contenteditable="true"], .tiptap[contenteditable="true"]').first()
-      await clickOrFail(editor, '文稿编辑区')
-      // 用 selectText() 跨平台全选文稿，触发选区浮条上的「拆成镜头」。
-      await editor.fill(EN ? 'DOM-BTN: the harbour at dawn.' : 'DOM-BTN：清晨的渔港。')
+      const editor = win().locator(DOCUMENT)
+      record.documentId = await win().locator(`${paperButton}[data-active="true"]`).getAttribute('data-document-id')
+      expect(record.documentId, '拆分前左栏选中原稿').toBeTruthy()
+      await closeRailDrawer(win(), 'docs')
+      await clickOrFail(editor.locator('p').first(), '创作正文首行')
+      await editor.fill(originalText)
+      await expect(editor).toHaveText(originalText)
       await editor.selectText()
       await clickOrFail(win().locator('[data-selection-action="storyboard"]'), '选区浮条上的「拆成镜头」')
       // 方案落地、被打开发生在这一下点击的结果里：等它落完才算这一步结束，界面的变化才算在用户这一步声明里。
       await turn.done
       await ensureCreationResourceTree(win(), '展开左栏「文稿」树核对新方案')
       await expect.poll(async () => (await listStoryboards()).ids.length, { message: '新方案进了左栏', timeout: DEFAULT_TIMEOUT_MS }).toBe(before.ids.length + 1)
-    }, { surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection', 'storyboardTable', 'modal'] })
+    }, { critical: true, surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection', 'storyboardTable', 'modal'] })
     const after = await listStoryboards()
     const created = after.ids.find((id) => !before.ids.includes(id))
     record.screenshots.push(await shot('storyboard-button-opened'))
+    expect(created, '拆分确实新增了一份方案').toBeTruthy()
     expect(after.active, '用户亲手点的：新方案被打开').toEqual([created])
     return `新方案 ${created} 已打开（打开的方案 前 ${JSON.stringify(before.active)} 后 ${JSON.stringify(after.active)}）`
   })
 
   await row('storyboard-not-opened', EN ? 'Back on my own page, ask the Agent to draft a multi-shot storyboard' : '回到写着字的纸上，让 Agent 起草多镜头分镜', EN ? 'The storyboard table does not open by itself; the chat has one row that opens it' : '分镜表不会自己打开；聊天里有一条点一下就到的指向', async (record) => {
     const before = await listStoryboards()
+    const documentId = rows.find((entry) => entry.id === 'storyboard-button')?.documentId
+    expect(documentId, '必须能找到刚才拆分的原稿').toBeTruthy()
+    const original = win().locator(`${paperButton}[data-document-id="${documentId}"]`)
     const turn = scriptTurn(fixture, { label: 'dom-storyboard', marker: 'DOM-SB', steps: [
       { name: 'add_shots', args: { media: 'video', model: `kling-v3@${FIXTURE_APIMART_VENDOR}`,
         shots: SHOTS.map((prompt, index) => ({ title: `${EN ? 'Shot' : '镜头'} ${index + 1}`, prompt })) } },
@@ -290,10 +300,15 @@ try {
     ] })
     // 回到自己写着字的那张纸，再收起文稿树：发送和等待期间左边一格都不许动。
     await pb.monitor.step('用户：点回自己的原稿', async () => {
-      await clickOrFail(win().locator('[data-document-row] button[data-document-id]').first(), '左栏里自己的原稿')
-      await closeRailDrawer(win(), 'docs')
-    }, { surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection', 'storyboardTable', 'modal'] })
-    await pb.monitor.step('用户：请 Agent 起草新方案', () => sendCreation(win(), EN ? 'DOM-SB: draft a three-shot storyboard: harbour, cat, gulls.' : 'DOM-SB：起草一份三镜头分镜：渔港、猫、海鸥。'), { surfaces: [] })
+      await clickOrFail(original, '左栏里自己的原稿')
+      await expect(railDrawer(win(), 'docs'), '切回原稿后文稿树自动收起').toBeHidden()
+      await expect(win().locator(DOCUMENT), '普通发送前仍是有字的原稿').toHaveText(originalText)
+      // 单次读回只留证，不用尚未落盘的状态替代当前编辑器。
+      const { document } = readPersistedWorkbenchDocument(await readProject(win(), smoke.project.projectId))
+      record.beforeSend = { documentId, savedSameDocument: document?.id === documentId,
+        savedTextPresent: JSON.stringify(document?.contentJson ?? null).includes(originalText) }
+    }, { critical: true, surfaces: ['workspaceMode', 'agentPanel', 'rightPanel', 'canvasViewport', 'creationSelection', 'storyboardTable', 'modal'] })
+    await pb.monitor.step('用户：请 Agent 起草新方案', () => sendCreation(win(), EN ? 'DOM-SB: draft a three-shot storyboard: harbour, cat, gulls.' : 'DOM-SB：起草一份三镜头分镜：渔港、猫、海鸥。'), { critical: true, surfaces: [] })
     await turn.done
     await pb.monitor.step('展开左栏「文稿」树核对新方案', () => ensureCreationResourceTree(win(), '展开左栏「文稿」树核对新方案'), { surfaces: ['modal', 'creationSelection'] })
     await expect.poll(async () => (await listStoryboards()).ids.length, { message: '分镜方案已写进左栏列表（多出一份）', timeout: DEFAULT_TIMEOUT_MS }).toBe(before.ids.length + 1)
@@ -307,6 +322,8 @@ try {
     expect(created, '左栏里多出的那一份就是 Agent 新建的').toBeTruthy()
     expect(after.active, '左栏里选中的仍是原稿，没有一份方案被打开').toEqual([])
     expect(view.storyboardVisible, '分镜表没有自己出现').toBe(false)
+    await expect(original, '仍选中拆分前的同一篇原稿').toHaveAttribute('data-active', 'true')
+    await expect(win().locator(DOCUMENT), '普通对话完成后原稿仍在原处').toHaveText(originalText)
     await expect(pointer, '聊天里有一条指着这一份').toHaveCount(1)
     record.createdDesignId = created
     return `新方案 ${created}；打开的方案 ${JSON.stringify(after.active)}`
@@ -315,9 +332,11 @@ try {
   await row('storyboard-user-open', EN ? 'Click the storyboard myself' : '自己点开分镜', EN ? 'It opens normally' : '正常打开', async (record) => {
     const target = rows.find((entry) => entry.id === 'storyboard-not-opened')?.createdDesignId
     await pb.monitor.step('用户：点开左栏里 Agent 写好的分镜方案', async () => {
-      await openStoryboardEditor(win(), target ?? { pick: 'last' }, '左栏里的分镜方案')
+      expect(target, '必须打开这次普通对话刚写好的方案').toBeTruthy()
+      await openStoryboardEditor(win(), target, '左栏里的分镜方案')
       await expect(win().locator('.workbench-storyboard').first(), '分镜表打开了').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-    }, { surfaces: ['workspaceMode', 'storyboardTable', 'creationSelection', 'modal'] })
+      await expect(win().locator('[data-storyboard-editor]:visible')).toHaveAttribute('data-storyboard-design', target)
+    }, { critical: true, surfaces: ['workspaceMode', 'storyboardTable', 'creationSelection', 'modal'] })
     record.screenshots.push(await shot('storyboard-user-open'))
     return '用户点开后分镜表正常出现'
   })

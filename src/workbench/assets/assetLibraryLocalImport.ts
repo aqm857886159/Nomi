@@ -3,6 +3,8 @@ import { useAssetFileDrop } from './assetFileDrop'
 import i18n from '../../i18n'
 import { getDesktopBridge, type DesktopAssetDto } from '../../desktop/bridge'
 import { notify } from '../../ui/notificationPolicy'
+import { isProjectExecutionContextCurrent, withProjectAction } from '../project/projectCanvasReadSurface'
+import { rememberImportNotice } from './importFileNotice'
 import { mediaImportRejectionMessages } from './mediaImportMessage'
 import type { MediaImportRejection } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { logRendererError } from '../../desktop/rendererLog'
@@ -86,20 +88,29 @@ export function useAssetLibraryLocalImport({
     notify({ identity: `asset-import:${projectId ?? ''}`, reason: 'local-import', message, type, level: 'inline', present })
   }, [projectId, present])
 
-  const runImport = React.useCallback(async (paths: string[]) => {
+  const runImport = React.useCallback(async (input: string[] | (() => Promise<string[]>)) => {
+    // 剪贴板也可能跨项目才返回。粘贴当下就锁定本次打开，不能在回调里重新认领。
+    const project = withProjectAction(context => context)
+    if (!project || project.binding.projectId !== projectId) return
     present('')
-    if (paths.length === 0) {
-      report(i18n.t('assetLibrary.localImportNoImages'), 'warning')
-      return
-    }
+    let paths: string[] | undefined
     try {
-      const result = await importLocalPathsToLibrary(projectId, paths)
+      paths = typeof input === 'function' ? await input() : input
+      if (!isProjectExecutionContextCurrent(project)) return
+      if (paths.length === 0) {
+        report(i18n.t('assetLibrary.localImportNoImages'), 'warning')
+        return
+      }
+      const result = await importLocalPathsToLibrary(project.binding.projectId, paths)
+      if (!isProjectExecutionContextCurrent(project)) return
+      for (const receipt of result.created) rememberImportNotice(receipt, project)
       refreshProjectAssets()
       refreshAllProjectAssets()
       reportImport(result, report)
     } catch (error) {
-      logRendererError('asset-local-import-failed', error)
-      report(i18n.t('assetLibrary.localImportFailed', { count: paths.length }), 'error')
+      if (!isProjectExecutionContextCurrent(project)) return
+      logRendererError(paths ? 'asset-local-import-failed' : 'asset-clipboard-read-failed', error)
+      report(i18n.t('assetLibrary.localImportFailed', { count: paths?.length ?? 1 }), 'error')
     }
   }, [projectId, refreshAllProjectAssets, refreshProjectAssets, present, report])
 
@@ -111,18 +122,13 @@ export function useAssetLibraryLocalImport({
   const onPaste = React.useCallback<React.ClipboardEventHandler<HTMLDivElement>>((event) => {
     if (isTextEditingTarget(event.target)) return
     event.preventDefault()
-    present('')
     const readFilePaths = getDesktopBridge()?.clipboard?.readFilePaths
     if (!readFilePaths) {
+      present('')
       report(i18n.t('assetLibrary.localImportUnavailable'), 'error')
       return
     }
-    void readFilePaths()
-      .then((paths) => runImport(paths))
-      .catch((error) => {
-        logRendererError('asset-clipboard-read-failed', error)
-        report(i18n.t('assetLibrary.localImportFailed', { count: 1 }), 'error')
-      })
+    void runImport(readFilePaths)
   }, [runImport, present, report])
 
   return { ...drop, onPaste }

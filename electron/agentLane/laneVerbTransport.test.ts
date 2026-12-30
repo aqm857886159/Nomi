@@ -9,10 +9,11 @@
 import { describe, expect, it } from "vitest";
 
 import { GENERATION_METHOD_NAMES } from "../shared/agentCapabilities/generation";
+import { DIRECTOR_WRITE_CAPABILITY } from "../shared/agentCapabilities/directorWrite";
 import { resolveCapabilityAlias } from "../shared/agentCapabilities/registry";
 import { modelFacingToolSpecs } from "../shared/agentCapabilities/modelFacingToolRegistry";
 import { objectFieldKeys } from "../shared/agentCapabilities/verbs/verbProjections";
-import { LANE_DEFERRED_TOOL_CATALOG } from "./laneToolCatalog";
+import { LANE_EXTENDED_TOOL_CATALOG } from "./laneExtendedTools";
 import { exportJobTransportCall, verbToTransportCall, type VerbTransportCall } from "./laneVerbTransport";
 
 /** 生成那条 lane 认的方法名，就是契约里登记的那几个。 */
@@ -23,8 +24,9 @@ const ACCEPTED_BY_LANE: Record<VerbTransportCall["lane"], (method: string) => bo
   generation: isGenerationMethodName,
   timeline: (method) => resolveCapabilityAlias(method)?.contract.id === "timeline.write",
   canvas: (method) => {
+    if (method === DIRECTOR_WRITE_CAPABILITY.id) return true;
     const id = resolveCapabilityAlias(method)?.contract.id;
-    return id === "canvas.delete" || id === "canvas.write";
+    return id === "canvas.delete" || id === "canvas.write" || id === "director.write";
   },
   export: (method) => resolveCapabilityAlias(method)?.contract.id === "export.write",
   media: (method) => resolveCapabilityAlias(method)?.contract.id === "asset.read",
@@ -59,7 +61,27 @@ const SAMPLE_ITEMS: Record<string, unknown> = {
  * 对照表时代看不出问题（`projectByFieldMap` 只挑表里列过的键），投影之后模型面是 `.strict()` 的，
  * 一个外来键就该当场被拒——而那正是生产行为，所以要拒的是这份夹具，不是投影。
  */
+/** 少数动词字段名与通用夹具同名但内部形状不同（如导演台三动词的 `shots` / `scene` / `actors`）。 */
+const SAMPLE_OVERRIDES: Record<string, Record<string, unknown>> = {
+  stage_scene: {
+    scene: { environment: "day", template: "room", tags: ["书房"] },
+    actors: [{ id: "hero", kind: "person", desc: "主角", placement: { relation: "at", ref: "s1-room-floor" } }],
+    shots: [{ id: "wide", window: [0, 3], transitionIn: "cut", subject: "hero", size: "全景", angle: "front", height: "eye", move: { kind: "static" } }],
+  },
+  stage_cast: {
+    directorNodeId: "director-1",
+    baseRevision: "revision-1",
+    actors: [{ id: "hero", desc: "新描述" }],
+  },
+  stage_camera: {
+    directorNodeId: "director-1",
+    baseRevision: "revision-1",
+    shots: [{ id: "wide", move: { speed: "medium" } }],
+  },
+};
+
 function sampleArgsFor(verb: string): Record<string, unknown> {
+  if (verb in SAMPLE_OVERRIDES) return SAMPLE_OVERRIDES[verb]!;
   const spec = modelFacingToolSpecs("internal").find((item) => item.name === verb);
   const keys = spec ? objectFieldKeys(spec.schema, `verb ${verb}`) : [];
   return Object.fromEntries(Object.entries({ ...SAMPLE_FIELDS, items: [SAMPLE_ITEMS[verb]] }).filter(([key]) => keys.includes(key)));
@@ -78,9 +100,7 @@ const MODELS = [
 const translate = (call: Parameters<typeof verbToTransportCall>[0]) => verbToTransportCall(call, MODELS);
 
 function transportedVerbs(): string[] {
-  const deferred = LANE_DEFERRED_TOOL_CATALOG
-    .filter((spec) => spec.contractId !== "timeline.read")
-    .map((spec) => spec.name);
+  const deferred = LANE_EXTENDED_TOOL_CATALOG.map((spec) => spec.name);
   const checkJob = modelFacingToolSpecs("internal").find((spec) => spec.name === "check_job");
   return checkJob && !deferred.includes(checkJob.name) ? [...deferred, checkJob.name] : deferred;
 }

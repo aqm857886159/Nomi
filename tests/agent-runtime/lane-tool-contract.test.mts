@@ -77,54 +77,63 @@ test('tool descriptions live once, in the tool schema; examples join only on req
     const withExamples = laneToolModelDescription(spec, { includeExamples: true });
     for (const example of spec.examples) assert.ok(withExamples.includes(JSON.stringify(example.arguments)));
   }
-  // stage_shot deduplicates entity subschemas via $defs while preserving all 4 plan required fields in serialized JSON Schema.
-  const stageShot = LANE_MODEL_TOOL_CATALOG.find((spec) => spec.name === 'stage_shot')!;
-  const stageJson = toPublishedJsonSchema(stageShot.schema);
-  assert.ok(JSON.stringify(stageJson).length < 7_500, `stage_shot schema must stay compact (got ${JSON.stringify(stageJson).length})`);
-  const effectiveRequired = (node: JsonSchemaObject): Set<string> => {
+  // stage_scene / stage_cast / stage_camera preserve required fields in serialized JSON Schema with zero RFC-6902 patch paths.
+  const stageScene = LANE_DEFERRED_TOOL_CATALOG.find((spec) => spec.name === 'stage_scene')!;
+  const stageCast = LANE_DEFERRED_TOOL_CATALOG.find((spec) => spec.name === 'stage_cast')!;
+  const stageCamera = LANE_DEFERRED_TOOL_CATALOG.find((spec) => spec.name === 'stage_camera')!;
+  const stageJson = toPublishedJsonSchema(stageScene.schema);
+  const castJson = toPublishedJsonSchema(stageCast.schema);
+  const cameraJson = toPublishedJsonSchema(stageCamera.schema);
+  assert.ok(JSON.stringify(stageJson).length < 4_200, `stage_scene schema must stay compact (got ${JSON.stringify(stageJson).length})`);
+  assert.ok(JSON.stringify(castJson).length < 3_500, `stage_cast schema must stay compact (got ${JSON.stringify(castJson).length})`);
+  assert.ok(JSON.stringify(cameraJson).length < 2_500, `stage_camera schema must stay compact (got ${JSON.stringify(cameraJson).length})`);
+  const effectiveRequired = (root: JsonSchemaObject, node: JsonSchemaObject): Set<string> => {
     const out = new Set<string>();
     const collect = (cur: JsonSchemaObject | undefined) => {
       if (!cur) return;
       if (Array.isArray(cur.required)) for (const key of cur.required) if (typeof key === 'string') out.add(key);
-      if (typeof cur.$ref === 'string') collect(resolveSchemaPointer(stageJson, cur.$ref));
+      if (typeof cur.$ref === 'string') collect(resolveSchemaPointer(root, cur.$ref));
     };
     collect(node);
     return out;
   };
-  const planProps = (stageJson.properties as Record<string, JsonSchemaObject>).plan.properties as Record<string, JsonSchemaObject>;
-  const sceneProps = planProps.scene.properties as Record<string, JsonSchemaObject>;
-  assert.ok(effectiveRequired(planProps.actors.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require plan.actors[].id');
-  assert.ok(effectiveRequired(planProps.shots.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require plan.shots[].id');
-  assert.ok(effectiveRequired(sceneProps.setPieces.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require plan.scene.setPieces[].id');
-  assert.ok(effectiveRequired(planProps.blocking.items as JsonSchemaObject).has('actor'), 'serialized JSON Schema must require plan.blocking[].actor');
-  const stageValidator = compileJsonSchema(stageJson, { coerce: true, unresolvedRefs: 'reject' });
-  const validPlan = {
+  const sceneRootProps = stageJson.properties as Record<string, JsonSchemaObject>;
+  const sceneProps = sceneRootProps.scene.properties as Record<string, JsonSchemaObject>;
+  assert.ok(effectiveRequired(stageJson, sceneRootProps.actors.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require actors[].id');
+  assert.ok(effectiveRequired(stageJson, sceneRootProps.shots.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require shots[].id');
+  assert.ok(effectiveRequired(stageJson, sceneProps.setPieces.items as JsonSchemaObject).has('id'), 'serialized JSON Schema must require scene.setPieces[].id');
+  assert.ok(effectiveRequired(stageJson, sceneRootProps.blocking.items as JsonSchemaObject).has('actor'), 'serialized JSON Schema must require blocking[].actor');
+  const sceneValidator = compileJsonSchema(stageJson, { coerce: true, unresolvedRefs: 'reject' });
+  const validScene = {
     scene: { environment: 'day', template: 'room', tags: ['room'], setPieces: [{ id: 'desk', kind: 'desk' }] },
     actors: [{ id: 'hero', kind: 'person', desc: 'hero', placement: { relation: 'at', ref: 's1-room-floor' } }],
     blocking: [{ actor: 'hero', verb: 'walk_to', target: 'desk', window: [0, 3] }],
     shots: [{ id: 's1', window: [0, 3], transitionIn: 'cut', subject: 'hero', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } }],
   };
-  assert.equal(stageValidator.parse({ plan: validPlan }).ok, true, 'valid plan must pass serialized JSON Schema');
-  assert.equal(stageValidator.parse({
-    plan: { ...validPlan, actors: [{ kind: 'person', desc: 'hero', placement: { relation: 'at', ref: 's1-room-floor' } }] },
-  }).ok, false, 'serialized JSON Schema must reject plan.actors[] missing id');
-  assert.equal(stageValidator.parse({
-    plan: { ...validPlan, shots: [{ window: [0, 3], transitionIn: 'cut', subject: 'hero', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } }] },
-  }).ok, false, 'serialized JSON Schema must reject plan.shots[] missing id');
-  assert.equal(stageValidator.parse({
-    plan: { ...validPlan, scene: { ...validPlan.scene, setPieces: [{ kind: 'desk' }] } },
-  }).ok, false, 'serialized JSON Schema must reject plan.scene.setPieces[] missing id');
-  assert.equal(stageValidator.parse({
-    plan: { ...validPlan, blocking: [{ verb: 'walk_to', target: 'desk', window: [0, 3] }] },
-  }).ok, false, 'serialized JSON Schema must reject plan.blocking[] missing actor');
-  assert.equal(stageValidator.parse({
-    target: { directorNodeId: 'node-d1' },
+  assert.equal(sceneValidator.parse(validScene).ok, true, 'valid stage_scene must pass serialized JSON Schema');
+  assert.equal(sceneValidator.parse({
+    ...validScene, actors: [{ kind: 'person', desc: 'hero', placement: { relation: 'at', ref: 's1-room-floor' } }],
+  }).ok, false, 'serialized JSON Schema must reject actors[] missing id');
+  assert.equal(sceneValidator.parse({
+    ...validScene, shots: [{ window: [0, 3], transitionIn: 'cut', subject: 'hero', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } }],
+  }).ok, false, 'serialized JSON Schema must reject shots[] missing id');
+  assert.equal(sceneValidator.parse({
+    ...validScene, scene: { ...validScene.scene, setPieces: [{ kind: 'desk' }] },
+  }).ok, false, 'serialized JSON Schema must reject scene.setPieces[] missing id');
+  assert.equal(sceneValidator.parse({
+    ...validScene, blocking: [{ verb: 'walk_to', target: 'desk', window: [0, 3] }],
+  }).ok, false, 'serialized JSON Schema must reject blocking[] missing actor');
+  assert.equal(compileJsonSchema(castJson, { coerce: true, unresolvedRefs: 'reject' }).parse({
+    directorNodeId: 'node-d1',
     baseRevision: 'dplan-0123456789abcdef',
-    edits: [
-      { op: 'add', path: '/scene/setPieces/desk', value: { kind: 'desk' } },
-      { op: 'add', path: '/blocking/hero', value: [{ verb: 'walk_to', target: 'desk', window: [0, 3] }] },
-    ],
-  }).ok, true, 'serialized JSON Schema must still accept partial edit values omitting path-derived id/actor');
+    setPieces: [{ id: 'desk', kind: 'desk' }],
+    blocking: [{ actor: 'hero', actions: [{ verb: 'walk_to', target: 'desk', window: [0, 3] }] }],
+  }).ok, true, 'stage_cast serialized JSON Schema must accept flat setPieces & blocking upserts');
+  assert.equal(compileJsonSchema(cameraJson, { coerce: true, unresolvedRefs: 'reject' }).parse({
+    directorNodeId: 'node-d1',
+    baseRevision: 'dplan-0123456789abcdef',
+    shots: [{ id: 's1', move: { speed: 'slow' } }],
+  }).ok, true, 'stage_camera serialized JSON Schema must accept partial move merge');
 });
 
 test('工具预算是一条会挡人的规则，不是一句注释', () => {
@@ -196,21 +205,20 @@ test('lane 真正发布的三个画布工具带着跨字段约束，而不只是
   // 上一条测的是 `flattenDiscriminatedUnion(canvasWriteSemanticInputSchema)`——那不是 lane 发布的。
   // lane 发布的是三个语义分组，而分组是从 `.options` 拼出来的裸 union，**不会继承**外层的
   // `superRefine`。2026-09-07 合并评审实核：`connect_canvas_edges` 给空数组在发布版上是合法的。
-  const byName = new Map(LANE_MODEL_TOOL_CATALOG.map((spec) => [spec.name, spec] as const));
+  const byName = new Map([...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG].map((spec) => [spec.name, spec] as const));
   const rejects = (name: string, value: unknown, why: RegExp) => {
     const parsed = byName.get(name)!.schema.safeParse(value);
     assert.ok(!parsed.success, `${name} 应当拒绝 ${JSON.stringify(value)}`);
     assert.ok(parsed.error.issues.some((issue) => why.test(issue.message)), JSON.stringify(parsed.error.issues));
   };
-  // 20 动词：画布写是三个动词；stage_shot 已是 3D-BOX 的 director.write（plan 与 edits 二选一，跨字段约束挂在它自己的 schema 上）。
-  rejects('stage_shot', { target: { shotId: 's1' } }, /exactly one of plan/);
-  rejects('stage_shot', { target: { shotId: 's1' }, plan: (byName.get('stage_shot')!.examples[0].arguments as { plan: unknown }).plan, edits: [{ op: 'remove', path: '/shots/a' }], baseRevision: 'r1' }, /exactly one of plan/);
-  rejects('stage_shot', { target: { shotId: 's1', directorNodeId: 'n1' }, edits: [{ op: 'remove', path: '/shots/a' }], baseRevision: 'r1' }, /either shotId or directorNodeId/);
-  rejects('stage_shot', { target: { directorNodeId: 'n1' }, edits: [{ op: 'remove', path: '/shots/a' }] }, /edits need target.directorNodeId and baseRevision/);
+  // 3D-BOX 三个扁平动词（director.write）：stage_scene 不可传入 directorNodeId/edits；stage_cast 至少填一组变更；stage_camera 至少含一条 shot。
+  rejects('stage_scene', { directorNodeId: 'n1', ...byName.get('stage_scene')!.examples[0].arguments }, /Unrecognized key/);
+  rejects('stage_cast', { directorNodeId: 'n1', baseRevision: 'r1' }, /at least one of actors/);
+  rejects('stage_camera', { directorNodeId: 'n1', baseRevision: 'r1', shots: [] }, /at least 1/);
   // 别的动词的字段，形状合法（否则 ajv 那层就拒了，测不到组合那一层）。
   rejects('make_artifact', { fileType: 'table', title: 't', content: 'c', nodes: [{ clientId: 'c', kind: 'keyframe', title: 't', prompt: 'p' }] }, /Unrecognized key/);
-  // 阳性对照：每个示例仍然通过（上面那条「每个示例都能通过」已经钉住），这里再钉一个最小合法值。
-  assert.ok(byName.get('stage_shot')!.schema.safeParse({ target: { directorNodeId: 'n1' }, baseRevision: 'r1', edits: [{ op: 'replace', path: '/shots/a/move/kind', value: 'push_in' }] }).success);
+  // 阳性对照：最小合法值通过。
+  assert.ok(byName.get('stage_camera')!.schema.safeParse({ directorNodeId: 'n1', baseRevision: 'r1', shots: [{ id: 'a', move: { kind: 'push_in' } }] }).success);
 });
 
 test('每个字段的说明都标明它属于哪几个 operation', () => {

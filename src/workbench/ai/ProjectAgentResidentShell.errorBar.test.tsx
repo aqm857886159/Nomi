@@ -10,16 +10,18 @@ import type { LaneClient } from './lane/laneClient'
 
 const hoisted = vi.hoisted(() => {
   const say = vi.fn<LaneClient['say']>()
+  const createLane = vi.fn<LaneClient['createLane']>(async () => ({ ok: true }) as Awaited<ReturnType<LaneClient['createLane']>>)
   const openFeedbackFor = vi.fn()
   const withProjectAction = vi.fn((run: (project: { binding: { projectId: string } }) => unknown) =>
     run({ binding: { projectId: 'proj-feedback-1' } }))
+  let activeParts: LaneWorkspaceProjection['active']['parts'] = []
   const workspace: LaneWorkspaceProjection = {
     workspaceId: 'workspace-a',
     lanes: [{ laneName: 'main', sessionId: 'session-main', createdAt: 1, updatedAt: 1 }],
     active: {
       lane: 'main',
       running: false,
-      parts: [],
+      get parts() { return activeParts },
       queues: [],
       usage: {
         inputTokens: 0,
@@ -59,6 +61,7 @@ const hoisted = vi.hoisted(() => {
     projectAgentApprovalPolicy: { mode: 'request' as const },
     setProjectAgentApprovalPolicy: vi.fn(),
     setStoryboardPlannerLauncher: vi.fn(),
+    setRemakeLauncher: vi.fn(),
     beginStoryboardWriting: vi.fn(),
     endStoryboardWriting: vi.fn(),
     timeline: null,
@@ -70,7 +73,8 @@ const hoisted = vi.hoisted(() => {
     setWorkspaceMode: vi.fn(),
   }
   let capturedSubmit: ((choice?: 'primary' | 'secondary') => void) | undefined
-  let capturedFlowHandlers: { onErrorAction?: (index: number) => void } | undefined
+  type FlowHandlers = { onErrorAction?: (index: number) => void; onNewThread?: (index: number) => void }
+  let capturedFlowHandlers: FlowHandlers | undefined
   let capturedFlow: Array<Record<string, unknown>> = []
   let capturedPanelHeight: number | undefined
   let capturedHasErrorBanner = false
@@ -80,6 +84,7 @@ const hoisted = vi.hoisted(() => {
   let mockConnectionFailure: { ok: false; code: string; diagnostic: string } | null = null
   return {
     say,
+    createLane,
     openFeedbackFor,
     withProjectAction,
     workspace,
@@ -91,7 +96,7 @@ const hoisted = vi.hoisted(() => {
     getSubmit: () => capturedSubmit,
     setSubmit: (fn: ((choice?: 'primary' | 'secondary') => void) | undefined) => { capturedSubmit = fn },
     getFlowHandlers: () => capturedFlowHandlers,
-    setFlowHandlers: (handlers: { onErrorAction?: (index: number) => void } | undefined) => { capturedFlowHandlers = handlers },
+    setFlowHandlers: (handlers: FlowHandlers | undefined) => { capturedFlowHandlers = handlers },
     getFlow: () => capturedFlow,
     setFlow: (flow: Array<Record<string, unknown>>) => { capturedFlow = flow },
     getPanelHeight: () => capturedPanelHeight,
@@ -102,6 +107,7 @@ const hoisted = vi.hoisted(() => {
     setRenderErrorBanner: (enabled: boolean) => { renderErrorBanner = enabled },
     getConnectionFailure: () => mockConnectionFailure,
     setConnectionFailure: (failure: { ok: false; code: string; diagnostic: string } | null) => { mockConnectionFailure = failure },
+    setParts: (parts: LaneWorkspaceProjection['active']['parts']) => { activeParts = parts },
   }
 })
 
@@ -115,6 +121,7 @@ vi.mock('./lane/laneClient', () => ({
     conversation: () => ({ workspaceId: 'workspace-a', laneName: 'main', sessionId: 'session-main' }),
     prepareInput: async () => ({ workspaceId: 'workspace-a', laneName: 'main', sessionId: 'session-main' }),
     say: hoisted.say,
+    createLane: hoisted.createLane,
     abort: vi.fn(async () => ({ ok: true })),
     retryOpen: vi.fn(async () => false),
     connectionFailure: () => null,
@@ -263,11 +270,13 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', () => 0)
   vi.stubGlobal('cancelAnimationFrame', () => undefined)
   hoisted.say.mockReset()
+  hoisted.createLane.mockClear()
   hoisted.openFeedbackFor.mockReset()
   hoisted.withProjectAction.mockClear()
   hoisted.storeState.setProjectAgentDraft.mockClear()
   hoisted.storeState.projectAgentDraft = '帮我做一个镜头'
   hoisted.storeState.projectAgentAdmissionId = null
+  hoisted.setParts([])
   hoisted.setSubmit(undefined)
   hoisted.setFlowHandlers(undefined)
   hoisted.setFlow([])
@@ -310,6 +319,27 @@ describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V
     expect(composer?.openPopover).toBe('skill')
     escape({})
     expect(composer?.openPopover).toBeNull()
+  })
+
+  it.each([
+    ['输入框空着：没答上的那句带过去，等他自己按发送', '', '把结尾改短一点'],
+    ['输入框里正写着别的：不动它', '我正写着的', null],
+  ])('对话太长，点「新对话」：开一段新的，旧的不删；%s', async (_case, draft, carried) => {
+    hoisted.storeState.projectAgentDraft = draft
+    hoisted.setParts([{ sequence: 0, entrySeq: 0, contentIndex: 0, kind: 'user', text: '把结尾改短一点' }])
+    hoisted.setFlow([
+      { kind: 'user', text: '第一句' },
+      { kind: 'user', text: '把结尾改短一点' },
+      { kind: 'error', reason: 'x', fault: { kind: 'context-overflow' } },
+    ])
+    renderer = createReactTestRenderer()
+    renderer.render(React.createElement(ProjectAgentResidentShell, { surface: 'generation' }))
+    renderer.flushPassiveEffects()
+    hoisted.getFlowHandlers()!.onNewThread!(2)
+    await vi.waitFor(() => expect(hoisted.createLane).toHaveBeenCalledTimes(1))
+    expect(hoisted.say, '不替他发').not.toHaveBeenCalled()
+    if (carried) expect(hoisted.storeState.setProjectAgentDraft).toHaveBeenCalledWith(carried)
+    else expect(hoisted.storeState.setProjectAgentDraft).not.toHaveBeenCalled()
   })
 
   it('renders the true localized lane error & lane.* identity in V4ErrorBar (never unknown generation failure) and sends real projectId to openFeedbackFor', async () => {

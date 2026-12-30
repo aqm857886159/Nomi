@@ -49,18 +49,21 @@ export async function fitCanvasView(win) {
 }
 
 /**
- * 从 source 卡右侧那颗「+」起线，拖到 target 卡中间松手（同 canvas-batch-production.walk.mjs 的手法）。
- * 返回连线前后画布上的边数，调用方自己判「连上了没有」。
+ * 从 source 卡右侧「+」起线，落在 target 露出的卡面上；边数要增加，连的也得是这两张。
  */
 export async function connectNodes(win, sourceId, targetId, readEdges) {
   const before = (await readEdges()).length
   await selectNode(win, sourceId)
   await pressConnectionStart(win, { handleSelector: `${nodeSelector(sourceId)} .generation-canvas-react-flow__handle--source[data-side="right"]` })
-  const target = await win.locator(nodeSelector(targetId)).first().boundingBox()
-  if (!target) throw new Error(`连线目标找不到：${targetId}`)
-  await win.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 14 })
-  await win.mouse.up()
+  try {
+    const target = await findNodeHitPoint(win, { nodeSelector: `.generation-canvas-v2-node[data-node-id="${targetId}"]`, clearOfOtherNodes: 28 })
+    if (!target) throw new Error(`连线目标没有露出的落点：${targetId}`)
+    await win.mouse.move(target.x, target.y, { steps: 14 })
+  } finally {
+    await win.mouse.up()
+  }
   await expect.poll(async () => (await readEdges()).length, { message: `${sourceId} → ${targetId} 连上了`, timeout: stationTimeout() }).toBeGreaterThan(before)
+  expect((await readEdges()).filter(edge => edge.source === sourceId && edge.target === targetId), '指定的两张卡之间只有一条参考线').toHaveLength(1)
 }
 
 /**

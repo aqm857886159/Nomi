@@ -1,5 +1,10 @@
-import type { BuiltinCanvasCategoryId, GenerationCanvasEdgeMode } from '../model/generationCanvasTypes'
-import { storyboardShotStampId } from './materializationStamp'
+import { autoReferenceFromCanvas } from '../../creation/storyboard/exec/storyboardAutoReference'
+import { resolveFrameModel, resolveKeyframeModel } from '../../creation/storyboard/shotRow/shotRowModel'
+import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
+import type { ArchetypeMode, ModelArchetype } from '../../../../electron/shared/modelArchetypes/types'
+import type { BuiltinCanvasCategoryId, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { GenerationQueueEntry } from '../runner/generationQueueStore'
+import { storyboardFrameStampId, storyboardShotStampId } from './materializationStamp'
 import { DEFAULT_IMAGE_SECONDS } from '../model/buildClipFromGenerationNode'
 import i18n from '../../../i18n'
 import {
@@ -8,9 +13,11 @@ import {
   compileShotOutbound,
   isVisualAnchor,
 } from './storyboardPromptCompiler'
-import { landedSeconds, resolveKeyframeParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
+import { landedSeconds, resolveFrameParams, resolveKeyframeParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
 
 import { LEGACY_OMITTED_SHOT_KIND, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { openingGeneratedFrame, shotFrameById } from '../../../../electron/shared/storyboard/shotFrames'
+import { isLegacySingleKeyframeShot, resolveShotFramesForModel } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { anchorKindToNodeKind } from '../../../../electron/shared/visualAnchorKind'
 export type { PlanAnchorKind, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
@@ -161,8 +168,8 @@ function shotClientId(shot: PlanShot): string {
   return stableShotId(shot)
 }
 
-function shotKeyframeClientId(shot: PlanShot): string {
-  return `${stableShotId(shot)}-keyframe`
+export function shotFrameClientId(shot: PlanShot, frameId: string): string {
+  return storyboardFrameStampId(stableShotId(shot), frameId)
 }
 
 function storyboardShotMetadata(
@@ -247,15 +254,46 @@ function buildAnchorCardNode(anchor: PlanAnchor, options: StoryboardPlanToArgsOp
 export type StoryboardShotRowArgsOptions = StoryboardPlanToArgsOptions & {
   /** 已建过的首帧图节点（图片+视频镜）：真实节点 id，复用不重建。 */
   existingKeyframeNodeId?: string
+  /** 已建过的多画面生成节点（frameId → 真实节点 id），复用不重建。 */
+  existingFrameNodeIds?: Readonly<Record<string, string>>
+  /** 可选：显式传入该镜当前模型档案与模式（避免重复解析）。 */
+  archetype?: ModelArchetype | null
+  mode?: ArchetypeMode | null
+}
+
+function buildShotFrameNode(
+  plan: StoryboardPlan,
+  shot: PlanShot,
+  frameId: string,
+  options: StoryboardShotRowArgsOptions,
+): PlanCreatedNode | null {
+  const frame = shotFrameById(shot, frameId)
+  if (!frame || frame.source.kind !== 'generate') return null
+  const fallback = defaultModelOf(options, 'image')
+  const { modeId: frameModeId, mode: frameMode } = resolveFrameModel(shot, frameId, fallback)
+  const outbound = compileShotOutbound(shot, { kind: 'frame', frameId })
+  const clientId = shotFrameClientId(shot, frameId)
+  return {
+    clientId,
+    kind: 'image',
+    title: i18n.t('generationCommon.agentRuntime.shotKeyframeTitle', { index: shot.index }),
+    prompt: outbound.prompt,
+    storyboardKeyframe: true,
+    ...landedModelOf({ ...frame.source, ...(frameModeId ? { modeId: frameModeId } : {}) }, fallback),
+    params: resolveFrameParams(plan, shot, frameId),
+    metadata: {
+      ...storyboardShotMetadata(plan, shot, options.materializationOperationId, clientId, options.creationDocumentId, options.storyboardDesignId),
+      storyboardFrameId: frame.id,
+      ...shotReferenceMetaPatch(frameMode, outbound.referenceBindings, true),
+    },
+  }
 }
 
 /**
  * 一镜 → 节点+边（不含锚卡节点本身）。整方案转换与单行 materialize（B）共用的唯一构造器：
  * - 图片镜头 → image 节点（无 duration、绑图片模型）；视频镜头 → video 节点（带 duration、绑视频模型）。
- *   缺省 shotKind 按 video 兜底（旧草稿兼容）；参考图只来自行上的 referenceBindings（由 projectShotNode 投影进 meta），这里不连任何锚边。
- * - 图片+视频模式派生首帧图节点，再用 first_frame 边喂视频。
- * - 模型：用户为该镜选的 modelKey/modeId 优先，没选 → 按种类取默认兜底。
- * - **不连 shot→shot 链**：视频→视频会落到尚未实现的「首帧接力抽帧」必裸跑；镜头连贯靠共享锚参考。
+ * - 0 帧与旧 1-首帧镜头严格保持原有节点与边结构一字不差；
+ * - 多画面镜头只为当前模型**包含且待生成**的画面建图节点，按语义（首尾或有序）连边。
  */
 function buildShotRowNodes(
   plan: StoryboardPlan,
@@ -265,45 +303,104 @@ function buildShotRowNodes(
   const nodes: PlanCreatedNode[] = []
   const edges: PlanCreatedEdge[] = []
   const id = shotClientId(shot)
-  // 镜头种类分支（用户拍板：拆镜头默认图片分镜）。缺省无 shotKind → 按 video 兜底（旧草稿兼容）。
   const kind = shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND
   const isImageShot = kind === 'image'
-  const hasKeyframe = !isImageShot && shot.keyframe?.enabled === true
-  const keyframeTargetId = hasKeyframe ? (options.existingKeyframeNodeId || shotKeyframeClientId(shot)) : id
-  if (hasKeyframe && !options.existingKeyframeNodeId) {
+  const frames = isImageShot ? [] : (shot.frames ?? [])
+  const legacySingle = isLegacySingleKeyframeShot(shot)
+
+  if (frames.length === 0 || legacySingle) {
+    const openingFrame = legacySingle ? openingGeneratedFrame(shot) : null
+    const hasKeyframe = openingFrame !== null
+    const existingOpeningId = options.existingKeyframeNodeId ?? (openingFrame ? options.existingFrameNodeIds?.[openingFrame.id] : undefined)
+    const keyframeTargetId = hasKeyframe ? (existingOpeningId || shotFrameClientId(shot, openingFrame.id)) : id
+    if (hasKeyframe && !existingOpeningId) {
+      const fallback = defaultModelOf(options, 'image')
+      const { modeId: keyframeModeId, mode: keyframeMode } = resolveKeyframeModel(shot, fallback)
+      const outbound = compileShotOutbound(shot, 'keyframe')
+      nodes.push({
+        clientId: keyframeTargetId,
+        kind: 'image',
+        title: i18n.t('generationCommon.agentRuntime.shotKeyframeTitle', { index: shot.index }),
+        prompt: outbound.prompt,
+        storyboardKeyframe: true,
+        ...landedModelOf({ ...openingFrame.source, ...(keyframeModeId ? { modeId: keyframeModeId } : {}) }, fallback),
+        params: resolveKeyframeParams(plan, shot),
+        metadata: {
+          ...storyboardShotMetadata(plan, shot, options.materializationOperationId, keyframeTargetId, options.creationDocumentId, options.storyboardDesignId),
+          storyboardFrameId: openingFrame.id,
+          ...shotReferenceMetaPatch(keyframeMode, outbound.referenceBindings, true),
+        },
+      })
+    }
     nodes.push({
-      clientId: keyframeTargetId,
-      kind: 'image',
-      title: i18n.t('generationCommon.agentRuntime.shotKeyframeTitle', { index: shot.index }),
-      prompt: compileShotOutbound(shot, 'keyframe').prompt,
-      storyboardKeyframe: true,
-      ...landedModelOf(shot.keyframe, defaultModelOf(options, 'image')),
-      // 整片默认（画幅…）经唯一 resolver 合进首帧图——首帧与它喂的视频必须同画幅。
-      params: resolveKeyframeParams(plan, shot),
-      metadata: storyboardShotMetadata(
-        plan,
-        shot,
-        options.materializationOperationId,
-        keyframeTargetId,
-        options.creationDocumentId,
-        options.storyboardDesignId,
-      ),
+      clientId: id,
+      kind,
+      title: i18n.t('generationCommon.agentRuntime.shotTitle', { index: shot.index }),
+      prompt: compileShotOutbound(shot, 'shot').prompt,
+      ...landedModelOf(shot, defaultModelOf(options, isImageShot ? 'image' : 'video')),
+      params: {
+        ...resolveShotParams(plan, shot),
+        ...(!isImageShot && Number.isFinite(shot.durationSec) ? { duration: shot.durationSec } : {}),
+      },
+      metadata: {
+        ...storyboardShotMetadata(
+          plan,
+          shot,
+          options.materializationOperationId,
+          storyboardShotStampId(id, kind),
+          options.creationDocumentId,
+          options.storyboardDesignId,
+        ),
+        ...(isImageShot ? { imageDurationSec: effectiveShotDurationSec(shot) } : {}),
+      },
+    })
+    if (hasKeyframe) {
+      edges.push({ sourceClientId: keyframeTargetId, targetClientId: id, mode: 'first_frame' })
+    }
+    return { nodes, edges }
+  }
+
+  // 多画面视频镜：只为当前模型「包含」的生成帧建图节点，并按语义连边（排除「这次不发」的画面）。
+  const display = resolveShotFramesForModel(shot, { archetype: options.archetype, mode: options.mode })
+  const openingFrame = openingGeneratedFrame(shot)
+  const edgeFrameIds = new Set<string>()
+  const useEndpointEdges = display.capability.semantics === 'endpoints' || display.capability.semantics === 'first'
+
+  for (const item of display.items) {
+    if (!item.included || item.frame.source.kind !== 'generate') continue
+    const existingId = options.existingFrameNodeIds?.[item.frame.id]
+      ?? (openingFrame && openingFrame.id === item.frame.id ? options.existingKeyframeNodeId : undefined)
+    const sourceClientId = existingId || shotFrameClientId(shot, item.frame.id)
+    if (!existingId) {
+      const frameNode = buildShotFrameNode(plan, shot, item.frame.id, options)
+      if (frameNode) nodes.push(frameNode)
+    }
+    edgeFrameIds.add(item.frame.id)
+    const edgeMode: GenerationCanvasEdgeMode = useEndpointEdges
+      ? (item.badge === 'last' ? 'last_frame' : 'first_frame')
+      : 'reference'
+    edges.push({
+      sourceClientId,
+      targetClientId: id,
+      mode: edgeMode,
+      ...(edgeMode === 'reference' ? { order: item.position } : {}),
     })
   }
+
+  const outbound = compileShotOutbound(shot, 'shot', {
+    archetype: options.archetype,
+    mode: options.mode,
+    edgeFrameIds,
+  })
   nodes.push({
     clientId: id,
-    // 图片镜头 → image 节点（纯图生图静态画面，无 duration）；视频镜头 → video 节点（带 duration）。
     kind,
     title: i18n.t('generationCommon.agentRuntime.shotTitle', { index: shot.index }),
-    prompt: compileShotOutbound(shot, 'shot').prompt,
-    ...landedModelOf(shot, defaultModelOf(options, isImageShot ? 'image' : 'video')),
-    // duration 仅视频镜头写（由卡的「时长」选择器管）；图片镜头不写。
-    // 其余模型参数（比例/清晰度/负向…）一律经 resolveShotParams —— 它是「行覆盖 ?? 整片默认 ?? 缺席」
-    // 的唯一判定口。**不要**在这里直接铺 `shot.params`：那正是整片默认到不了画布的成因
-    // （2026-09-12 根因合同 storyboard-plan-defaults-passthrough）。
+    prompt: outbound.prompt,
+    ...landedModelOf(shot, defaultModelOf(options, 'video')),
     params: {
       ...resolveShotParams(plan, shot),
-      ...(!isImageShot && Number.isFinite(shot.durationSec) ? { duration: shot.durationSec } : {}),
+      ...(Number.isFinite(shot.durationSec) ? { duration: shot.durationSec } : {}),
     },
     metadata: {
       ...storyboardShotMetadata(
@@ -314,13 +411,10 @@ function buildShotRowNodes(
         options.creationDocumentId,
         options.storyboardDesignId,
       ),
-      // 图片镜停留时长（v5）：写进节点 meta，buildClipFromGenerationNode/顺播读取（默认值同源 DEFAULT_IMAGE_SECONDS）。
-      ...(isImageShot ? { imageDurationSec: effectiveShotDurationSec(shot) } : {}),
+      ...(options.mode ? shotReferenceMetaPatch(options.mode, outbound.referenceBindings) : {}),
+      ...(outbound.frameOrder ? { storyboardFrameOrder: outbound.frameOrder } : {}),
     },
   })
-  if (hasKeyframe) {
-    edges.push({ sourceClientId: keyframeTargetId, targetClientId: id, mode: 'first_frame' })
-  }
   return { nodes, edges }
 }
 
@@ -346,6 +440,17 @@ export function storyboardPlanToCreateNodesArgs(
   plan: StoryboardPlan,
   options: StoryboardPlanToArgsOptions = {},
 ): PlanCreateNodesArgs {
+  return prepareStoryboardPlanMaterialization(plan, options).args
+}
+
+/** Keep the normalized plan with its create payload so the subsequent projection uses the same prompt and bindings. */
+export function prepareStoryboardPlanMaterialization(
+  plan: StoryboardPlan,
+  options: StoryboardPlanToArgsOptions = {},
+  nodesOnCanvas: GenerationCanvasNode[] = [],
+  queueEntries: readonly GenerationQueueEntry[] = [],
+) {
+  plan = autoReferenceFromCanvas(plan, options.storyboardDesignId ?? '', nodesOnCanvas, queueEntries, defaultModelOf(options, 'image'))
   const nodes: PlanCreatedNode[] = []
   const edges: PlanCreatedEdge[] = []
 
@@ -374,7 +479,7 @@ export function storyboardPlanToCreateNodesArgs(
     && candidateSourceScriptVersion > 0
     ? candidateSourceScriptVersion
     : undefined
-  return {
+  const args: PlanCreateNodesArgs = {
     summary: plan.title.trim() || '分镜方案',
     nodes,
     edges,
@@ -384,6 +489,7 @@ export function storyboardPlanToCreateNodesArgs(
     ...(sourceScriptVersion !== undefined ? { sourceScriptVersion } : {}),
     ...(plan.sourceScriptHash?.trim() ? { sourceScriptHash: plan.sourceScriptHash.trim() } : {}),
   }
+  return { plan, args }
 }
 
 /**
@@ -401,6 +507,24 @@ export function storyboardShotToCreateNodesArgs(
     summary: `${plan.title.trim() || '分镜方案'} · shot-${shot.index}`,
     nodes: row.nodes,
     edges: row.edges,
+    anchorCount: 0,
+    groupCategoryId: 'shots',
+  }
+}
+
+/** 单帧「生成图片」materialize：只建这一张生成画面的图节点，不建视频或其他画面节点。 */
+export function storyboardShotFrameToCreateNodesArgs(
+  plan: StoryboardPlan,
+  shot: PlanShot,
+  frameId: string,
+  options: StoryboardShotRowArgsOptions = {},
+): PlanCreateNodesArgs | null {
+  const frameNode = buildShotFrameNode(plan, shot, frameId, options)
+  if (!frameNode) return null
+  return {
+    summary: `${plan.title.trim() || '分镜方案'} · shot-${shot.index} · ${frameId}`,
+    nodes: [frameNode],
+    edges: [],
     anchorCount: 0,
     groupCategoryId: 'shots',
   }

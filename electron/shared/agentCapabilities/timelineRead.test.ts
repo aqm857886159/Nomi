@@ -185,7 +185,7 @@ describe("timeline.read capability contract", () => {
 
   it("changes revision and duplicates or skips shots when inserting or deleting before offset", () => {
     const readVerb = readVerbs().find((verb) => verb.name === "read_timeline");
-    expect(readVerb?.describe.params).toContain("Continue with offset=nextOffset, no range. If revision changes, discard pages and restart.");
+    expect(readVerb?.describe.params).toContain("Page via offset=nextOffset without range. Restart on revision change.");
 
     const makeShot = (id: string, index: number) => ({
       id,

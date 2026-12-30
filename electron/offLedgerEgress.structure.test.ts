@@ -31,7 +31,6 @@ const REGISTRY: Record<string, Entry> = {
   "electron/catalog/dreaminaLoginIpc.ts#child-process": { ...CHILD_ASYNC, reason: "即梦登录 / 余额：设置页 IPC，不在付费派发里；即使被调进派发也进账" },
   "electron/catalog/codexCli.ts#child-process": CHILD_ASYNC,
   "electron/agentLane/laneCodingSandbox.mts#child-process": CHILD_ASYNC,
-  "electron/agentLane/laneWindowsAcl.mts#child-process": CHILD_ASYNC,
   "electron/agentHost/acpHost.ts#child-process": { ...CHILD_ASYNC, reason: "外部 ACP Agent 子进程：异步 spawn 经 child_process 诊断通道进派发账，花钱仍由 Nomi 付费卡把关" },
   "electron/agentHost/localAgentDiscovery.ts#child-process": { ...CHILD_ASYNC, reason: "选中后可选的 --version 探测：异步 execFile 经 child_process 诊断通道进派发账，不在付费派发里" },
   "electron/capabilityCore/mcpHttpForwarder.ts#inherited-stdin": { disposition: "outside-paid-dispatch", reason: "Windows Electron 只读宿主继承的标准输入 fd 0，接收 MCP 请求；供应商派发和记账在活实例执行，不经此管道" },
@@ -57,6 +56,7 @@ const REGISTRY: Record<string, Entry> = {
   "electron/director/mobileBridgeServer.ts#websocket": { disposition: "outside-paid-dispatch", reason: "手机遥控的本机 WebSocket 服务端，只收不发付费请求" },
   "electron/browser/media/browserViewMedia.ts#chromium-net": { disposition: "outside-paid-dispatch", reason: "内置浏览器里下载网页媒体（用户在浏览器里点的），不是生成提交" },
   "electron/diagnostics/diagnosticsFacts.ts#isolated-runtime": { disposition: "outside-paid-dispatch", reason: "导出诊断包时在 worker 线程里数工程节点数：只读本机工程文件、回传一个数字，不联网、不碰供应商，也不在任何付费派发的调用链上（用户点「导出诊断」才跑）" },
+  "electron/video/shotBoundaryThread.ts#isolated-runtime": { disposition: "outside-paid-dispatch", reason: "本机帧轨计算只收灰度小图和相邻帧特征，回传切点帧号与分数。无线程内联网、供应商调用或账单操作。" },
   "electron/assets/phonePhoto.ts#isolated-runtime": { disposition: "outside-paid-dispatch", reason: "手机照片导入时在 worker 线程里解码：只收本机那张照片的字节、回传像素，不联网、不碰供应商（用户自己放照片才跑）" },
 };
 
@@ -120,6 +120,7 @@ const HTTP_SENDERS: Record<string, HttpSender> = {
   "electron/promptLibrary/promptLibraryStore.ts": PUBLIC_PAGE,
   "electron/providerAdapter/docsDiscovery.ts": PUBLIC_PAGE,
   "electron/providerAdapter/providedDocs.ts": PUBLIC_PAGE,
+  "electron/update/pausedFeaturesFeed.ts": PUBLIC_PAGE,
   "electron/proxyProbe.ts": { free: "测代理通不通，打公开的连通性地址" },
   "electron/telemetry/intakeClient.ts": { free: "发到 Nomi 自己的反馈接收端" },
 

@@ -53,8 +53,7 @@ const MERGED: ReadonlyArray<{ kind: Kind; canonicalId: string; label: string; pr
   { kind: 'video', canonicalId: 'gemini omni 1.1 flash', label: 'Gemini Omni 1.1 Flash', providers: ['kie:google/gemini-omni-flash-1-1', 'fal:google/gemini-omni-flash/v1.1', 'runway:gemini_omni_flash'] },
   { kind: 'video', canonicalId: 'happyhorse 1.0', label: 'HappyHorse 1.0', providers: ['kie:happyhorse', 'runway:happyhorse_1_0'] },
   { kind: 'image', canonicalId: 'gpt image 2', label: 'GPT Image 2', providers: ['kie:gpt-image-2-text-to-image', 'kie:gpt-image-2-image-to-image', 'apimart:gpt-image-2', 'runninghub:rhart-image-g-2-official', 'runway:gpt_image_2'] },
-  { kind: 'image', canonicalId: 'nano banana 2', label: 'Nano Banana 2', providers: ['kie:nano-banana-2', 'apimart:gemini-3.1-flash-image-preview', 'fal:fal-ai/nano-banana-2', 'runway:gemini_image3.1_flash'] },
-  { kind: 'image', canonicalId: 'nano banana', label: 'Nano Banana', providers: ['kie:nano-banana', 'runninghub:rhart-image-v1', 'runway:gemini_2.5_flash'] },
+  { kind: 'image', canonicalId: 'nano banana 2', label: 'Nano Banana 2', providers: ['kie:nano-banana-2', 'fal:fal-ai/nano-banana-2', 'runway:gemini_image3.1_flash'] },
   { kind: 'image', canonicalId: 'seedream 5.0 pro', label: 'Seedream 5.0 Pro', providers: ['kie:seedream/5-pro-text-to-image', 'apimart:doubao-seedream-5-0-pro', 'volcengine:doubao-seedream-5-0-pro-260628', 'fal:bytedance/seedream/v5/pro', 'runway:seedream5_pro'] },
   { kind: 'image', canonicalId: 'seedream 5.0 lite', label: 'Seedream 5.0 Lite', providers: ['kie:seedream/5-lite-text-to-image', 'volcengine:doubao-seedream-5-0-260128', 'runway:seedream5_lite'] },
   { kind: 'audio', canonicalId: 'eleven v3', label: 'Eleven v3', providers: ['elevenlabs:eleven_v3', 'runway:eleven_v3'] },
@@ -250,7 +249,7 @@ describe('渠道行并进模型身份 · ③ 选的变体 = 真正发出去的 m
 
 describe('渠道行并进模型身份 · ④ 合并不让那一条换档', () => {
   const state = seeded()
-  it('合并后的分档 = 中转站那几行原来的分档（Nano Banana 第一代不会被 Runway 行顶进旗舰区）', () => {
+  it('合并后的分档 = 中转站那几行原来的分档（渠道行不会把合并组顶换档）', () => {
     for (const kind of KINDS) {
       for (const group of channelGroups(dropdown(state, kind))) {
         const relay = group.providers.filter((provider) => !isChannel(provider))
@@ -258,7 +257,7 @@ describe('渠道行并进模型身份 · ④ 合并不让那一条换档', () =>
         expect(modelCatalogLifecycle(group), group.canonicalId).toBe(modelCatalogLifecycle({ ...group, providers: relay }))
       }
     }
-    const nanoBanana = dropdown(state, 'image').find((group) => group.canonicalId === 'nano banana')!
-    expect(modelCatalogLifecycle(nanoBanana)).toBe('legacy')
+    const seedream5Lite = dropdown(state, 'image').find((group) => group.canonicalId === 'seedream 5.0 lite')!
+    expect(modelCatalogLifecycle(seedream5Lite)).toBe('value')
   })
 })

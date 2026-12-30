@@ -27,7 +27,7 @@ export function registerScreenshotIpc(): void {
   });
 
   // E2E 专用：全局热键是 OS 级按键，Playwright 发不出去（它只能往窗口里发键）。
-  // 走查要验的是热键**回调之后**那整条链（抓屏 → 落素材 → 弹选区 → 落节点），
+  // 走查要验的是热键**回调之后**那整条链（抓屏 → 内存预览 → 确认后落素材和节点），
   // 所以给它一个只在 NOMI_E2E=1 时存在的入口去调同一个函数——不是另写一条测试专用逻辑。
   // 与仓里既有的 E2E 后门同一套门禁（见 __nomiQueueStore 只在 localStorage.__nomiE2E==='1' 暴露）。
   if (isE2eModeEnabled()) {

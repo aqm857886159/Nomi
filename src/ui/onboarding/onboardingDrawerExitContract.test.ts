@@ -119,7 +119,7 @@ function returnedPages(body: ts.Node): Tag[] {
 
 const drawer = source(path.join(directory, 'OnboardingDrawer.tsx'))
 const pageRegistry = returnedPages(component(drawer, 'OnboardingDrawer'))
-const shells = new Set(['ModelSettingsPageSurface', 'ModelSettingsPageHeader', 'SettingsPageHeader', 'ModelWorkspaceRecovery'])
+const shells = new Set(['ModelSettingsPageSurface', 'SettingsPageHeader', 'ModelWorkspaceRecovery'])
 
 describe('OnboardingDrawer exits', () => {
   it('covers direct, dialog, connection helper and recovery returns', () => {

@@ -1,4 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { getDesktopLocale, setDesktopLocale } from '../desktopLocale'
+import { UI_ACTION_LABELS } from '../shared/contracts/uiActionLabels'
+import { leaksInternals } from '../../src/workbench/ai/resident/residentToolText'
+import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
 import { createExtendedLaneTools } from './laneExtendedTools'
 import { z } from 'zod'
 import { flattenDiscriminatedUnion, ConflictingBranchField } from '../shared/agentCapabilities/flatModelInput'
@@ -19,7 +23,8 @@ import {
 } from '../shared/agentLane/laneToolNextAction'
 
 const preserved = [...Object.keys(TIMELINE_TOOLS), 'undo', 'export_video',
-  'link_canvas_nodes', 'tidy_canvas', 'make_artifact', 'stage_shot', 'add_shots', 'add_anchors', 'update_shots', 'check_job',
+  'link_canvas_nodes', 'tidy_canvas', 'make_artifact', 'stage_scene', 'stage_cast', 'stage_camera',
+  'add_shots', 'add_anchors', 'update_shots', 'check_job',
   'search_media', 'inspect_media', 'cancel_job', 'delete_from_canvas']
 
 describe('lane extended domain menu', () => {
@@ -128,6 +133,36 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.nextAction?.userSees).not.toMatch(/card|approv|confirm/i)
   })
 
+  it('等出完回来：剪好的、点名没好的；他插了话就先答他，不说任务停了', async () => {
+    const check = async (result: unknown) => (await runVerb('check_job', result, undefined, { domain: 'generation', jobId: 'plan-1' })).nextAction?.userSees
+    const progress = (running: string[], ready: string[], failed: string[]) => {
+      const named = (titles: string[]) => titles.map((title) => ({ shotId: `id-${title}`, title }))
+      return { inFlightShots: named(running), completedShots: named(ready), attentionShots: named(failed) }
+    }
+    const partly = await check({ batchProgress: progress([], ['挤一条', '刷牙'], ['照镜子']) })
+    expect(partly).toMatch(/^Ready: 挤一条, 刷牙\. Carry on with these\. Did not come out: 照镜子\./)
+    expect(partly).toMatch(/do not generate them again on your own/)
+    const interrupted = await check({ waitEnded: 'user_wrote', batchProgress: progress(['刷牙'], ['挤一条'], []) })
+    expect(interrupted).toMatch(/Nothing was stopped.*Answer him first/)
+    expect(await check({ batchProgress: progress([], ['挤一条'], []) })).toBeUndefined()
+    const again = progress([], ['挤一条', '刷牙'], [])
+    const retaken = await check({ batchProgress: { ...again, inCutShots: [again.completedShots[1]] } })
+    expect(retaken).toMatch(/^Already in the cut: 刷牙\. The cut keeps playing/)
+  })
+
+  it('重拍的一镜：他那句话里说过要换就直接换、不再问；没说过才先给他看；有一镜没出来也不漏这句', async () => {
+    const shot = (title: string) => ({ shotId: `id-${title}`, title })
+    const receipt = async (failed: string[]) => (await runVerb('check_job', { batchProgress: {
+      inFlightShots: [], completedShots: [shot('刷牙')], attentionShots: failed.map(shot), inCutShots: [shot('刷牙')],
+    } }, undefined, { domain: 'generation', jobId: 'plan-1' })).nextAction?.userSees ?? ''
+    for (const said of [await receipt([]), await receipt(['照镜子'])]) {
+      const [alreadyAsked, notAsked] = said.split('otherwise')
+      expect(alreadyAsked).toMatch(/already asked for the new take to go into the cut, use swap_clip_media on its clip now without asking again/)
+      expect(notAsked).toMatch(/show him the new take first and swap it once he agrees/)
+    }
+    expect(await receipt(['照镜子'])).toMatch(/Did not come out: 照镜子\./)
+  })
+
   it('停生成：有镜已经发给供应商时，回执不许说取消了', async () => {
     const shot = (number: number) => ({ shotId: `shot-${number}`, number })
     const receipt = async (alreadySent: unknown[], notSent: unknown[]) => (await runVerb('cancel_job',
@@ -173,6 +208,16 @@ describe('工具回执从真实审批结论派生', () => {
     expect(timeline.nextAction?.userSees).toBe('The timeline is back to before your changes of that turn.')
   })
 
+  it('同一单分几回问：收据带着这一回的号给对话摆位置，写给模型的那一行不多出它', async () => {
+    const outcome = await runVerb('generate', {
+      drafted: { operation: { operationId: 'op-7', presentationId: 'op-7:presentation:2' } },
+      spendDecision: { decidedBy: 'policy:full_auto', receiptId: 'receipt-1' },
+      started: { ok: true },
+    }, 'auto-granted', { operationId: 'op-7' })
+    expect(outcome.nextAction).toMatchObject({ operationId: 'op-7', presentationId: 'op-7:presentation:2' })
+    expect(renderLaneToolNextAction(outcome.nextAction!)).not.toContain('presentation')
+  })
+
   it('不可逆动词的 kind 也从结论取：没出过卡就不说出过', async () => {
     const confirmed = await runVerb('delete_from_canvas', {}, 'granted-once', { nodeIds: ['node-1'] })
     expect(confirmed.nextAction?.kind).toBe('user_sees_confirm_card')
@@ -186,6 +231,7 @@ describe('工具回执从真实审批结论派生', () => {
     expect(action?.userSees).not.toMatch(/task list|progress shows/i)
     expect(action?.userSees).toContain('status and results appear automatically in the chat and on the canvas')
     expect(action?.userSees).toContain('do not tell the user it is still running or point them elsewhere to check progress')
+    expect(action?.userSees).toMatch(/call check_job with untilDone and carry on when it returns; otherwise finish here\.$/)
   }
 
   it('全自动档代答的 generate 已经开跑：不许再把模型停在一张不存在的报价卡上', async () => {
@@ -236,11 +282,12 @@ describe('工具回执从真实审批结论派生', () => {
     const operation = { operationId: 'op-land', state: 'draft', cardHidden: true }
     const draftWith = (canvasLanding: unknown) => runVerb('add_shots', { operation, canvasLanding }, 'auto-granted', { media: 'image', shots: [{ prompt: 'a' }] })
 
-    it('canvas-origin draft that landed: says the nodes exist, names them, never "no nodes"', async () => {
-      const outcome = await draftWith({ state: 'placed', shotCount: 2, nodes: [{ shotId: 's1', nodeId: 'n1' }, { shotId: 's2', nodeId: 'n2' }] })
+    it('canvas-origin draft that landed: says the nodes exist without leaking raw node IDs, never "no nodes"', async () => {
+      const outcome = await draftWith({ state: 'placed', shotCount: 2, nodes: [{ shotId: 's1', nodeId: 'node-4f2a9c1e-1' }, { shotId: 's2', nodeId: 'node-4f2a9c1e-2' }] })
       const says = outcome.nextAction?.userSees ?? ''
       expect(says).toMatch(/already on the canvas: 2 nodes/)
-      expect(says).toMatch(/n1, n2/)
+      expect(says).not.toMatch(/node-4f2a9c1e/)
+      expect(leaksInternals(says)).toBe(false)
       expect(says).not.toMatch(/NOT on the canvas|did not complete|Saving does not imply/)
     })
 
@@ -249,14 +296,21 @@ describe('工具回执从真实审批结论派生', () => {
       expect(outcome.nextAction?.userSees).toMatch(/Only 1 of the 3 shots/)
     })
 
-    it('document-origin plan: not on the canvas until the user places it', async () => {
-      const says = (await draftWith({ state: 'not_placed', reason: 'document_plan' })).nextAction?.userSees ?? ''
-      expect(says).toMatch(/NOT on the canvas/)
-      expect(says).toMatch(/Place on canvas/)
-      expect(says).not.toMatch(/already on the canvas/)
-      // 渲染层没报「开着」，就只能说点一下能到，不许说他正看着。
-      expect(says).toMatch(/one click away/)
-      expect(says).not.toMatch(/in front of the user/)
+    it.each(['zh-CN', 'en'] as const)('document-origin plan (%s): uses the exact localized UI button label', async (locale) => {
+      const prev = getDesktopLocale()
+      setDesktopLocale(locale)
+      try {
+        const says = (await draftWith({ state: 'not_placed', reason: 'document_plan' })).nextAction?.userSees ?? ''
+        expect(says).toMatch(/NOT on the canvas/)
+        expect(says).toContain(`"${UI_ACTION_LABELS.placeOnCanvas[locale]}"`)
+        expect(says).not.toMatch(/already on the canvas/)
+        expect(leaksInternals(says)).toBe(false)
+        // 渲染层没报「开着」，就只能说点一下能到，不许说他正看着。
+        expect(says).toMatch(/one click away/)
+        expect(says).not.toMatch(/in front of the user/)
+      } finally {
+        setDesktopLocale(prev)
+      }
     })
 
     it('document-origin plan already on screen: do not read it back to the user', async () => {
@@ -284,15 +338,33 @@ describe('工具回执从真实审批结论派生', () => {
     })
   })
 
-  it('a previously presented draft patch reports the save and the user’s control over generation', async () => {
-    const outcome = await runVerb('update_shots', { operation: { operationId: 'op-7', state: 'draft' } },
-      'auto-granted', { operationId: 'op-7', items: [{ shotId: 'shot-1', prompt: 'updated' }] })
-    expect(outcome.nextAction).toMatchObject({ kind: 'none', operationId: 'op-7' })
+  it('a previously presented draft patch reports the save and keeps operationId out of userSees', async () => {
+    const outcome = await runVerb('update_shots', { operation: { operationId: 'op-36e1f91e', state: 'draft' } },
+      'auto-granted', { operationId: 'op-36e1f91e', items: [{ shotId: 'shot-1', prompt: 'updated' }] })
+    expect(outcome.nextAction).toMatchObject({ kind: 'none', operationId: 'op-36e1f91e' })
     expect(outcome.nextAction?.userSees).toMatch(/saved in the project/)
     expect(outcome.nextAction?.userSees).toContain('Finish after saving edits to existing drafts')
-    expect(outcome.nextAction?.userSees).toContain('only if the user explicitly asked to generate')
+    expect(outcome.nextAction?.userSees).toContain('Call generate only if the user explicitly asked to generate')
+    expect(outcome.nextAction?.userSees).not.toContain('op-36e1f91e')
+    expect(leaksInternals(outcome.nextAction?.userSees ?? '')).toBe(false)
+    const rendered = renderLaneToolNextAction(outcome.nextAction!)
+    const [userLine, toolLine] = rendered.split('\n')
+    expect(userLine).not.toContain('op-36e1f91e')
+    expect(toolLine).toContain('operationId=op-36e1f91e')
     expect(outcome.nextAction?.userSees).not.toMatch(/no card|generation has started/)
-    expect(outcome.nextAction?.userSees).toContain('Call generate with operationId=op-7 only if')
+  })
+
+  it('describeGenerateOutcome keeps hex/UUID shot IDs out of userSees (#502)', () => {
+    const receipt = describeGenerateOutcome({
+      closedBy: 'user_closed',
+      generating: ['shot-4f2a9c1e'],
+      failedBeforeSending: ['shot-12345678-1234-1234-1234-123456789abc'],
+      removed: ['node-deadbeef-1'],
+      takenByCanvas: [],
+      undecided: [{ shotId: 'shot-cafebabe', reason: 'user_closed' }],
+    })
+    expect(leaksInternals(receipt.userSees)).toBe(false)
+    expect(receipt.userSees).toContain('1 shot')
   })
 
   it('historical submitted state without a current spendDecision does not claim this edit started generation', async () => {
@@ -390,12 +462,30 @@ describe('add_shots 回执首行写实际落成状态（复用 effectiveModePara
     }>
   }
 
-  it('改镜头的回执说得出改的是哪份方案；一次改了两份就不点名', async () => {
+  it('改镜头的回执说得出改的是哪份方案；一次改了两份就不点名，但每份计划仍保留内部后续参数行 (#502)', async () => {
     const row = (operationId: string) => ({ operationId, state: 'draft' })
     const planOf = async (result: unknown) => (await runDraft(result)).nextAction
     expect(await planOf(row('op-1'))).toMatchObject({ operationId: 'op-1' })
     expect(await planOf({ revised: [row('op-1')], unchanged: ['s2'] })).toMatchObject({ operationId: 'op-1' })
-    expect(await planOf({ revised: [row('op-1'), row('op-2')], unchanged: [] })).not.toHaveProperty('operationId')
+    const multi = await runDraft({ revised: [row('op-a1b2c3d4'), row('op-e5f60718')], unchanged: [] })
+    expect(multi.nextAction).not.toHaveProperty('operationId')
+    expect(multi.text).toContain('Tool arguments (internal, not shown in UI): operationId=op-a1b2c3d4')
+    expect(multi.text).toContain('Tool arguments (internal, not shown in UI): operationId=op-e5f60718')
+    expect(leaksInternals(multi.nextAction?.userSees ?? '')).toBe(false)
+  })
+
+  it('describeGenerateOutcome 隐藏裸 UUID 镜头编号，不泄露进 userSees (#502)', () => {
+    const bareUuid = '4f2a9c1e-8b3d-4a12-9c7e-0123456789ab'
+    const receipt = describeGenerateOutcome({
+      closedBy: 'resolved',
+      generating: [bareUuid],
+      failedBeforeSending: [],
+      removed: [],
+      takenByCanvas: [],
+      undecided: [],
+    })
+    expect(receipt.userSees).not.toContain(bareUuid)
+    expect(leaksInternals(receipt.userSees)).toBe(false)
   })
 
   it('只向模型回编辑结果和当前队列事实，省去宿主对象与没改的镜', async () => {
@@ -410,7 +500,11 @@ describe('add_shots 回执首行写实际落成状态（复用 effectiveModePara
       ] },
     })
     const text = outcome.text ?? ''
-    for (const fact of ['operationId=op-saved', 'shotId=s3', 'nodeId=n3', 'Harbor', 'Changed to fit: s3 durationSec 6 -> 5', 'Not used: seed', 'Tell the user in one sentence.', 'will not be sent']) expect(text).toContain(fact)
+    for (const fact of ['shotId=s3', 'nodeId=n3', 'Harbor', 'Changed to fit: s3 durationSec 6 -> 5', 'Not used: seed', 'Tell the user in one sentence.', 'will not be sent']) expect(text).toContain(fact)
+    expect(text.split('\n')[0]).not.toContain('operationId=op-saved')
+    expect(text).toContain('Tool arguments (internal, not shown in UI): operationId=op-saved')
+    expect(text).not.toContain('Choose Generate again')
+    expect(outcome.nextAction?.operationId).toBe('op-saved')
     expect(text).not.toContain('host-internal')
     expect(outcome.nextAction?.userSees).toContain('This edit')
     const restored = (await runDraft({ operationId: 'doc', editEffects: [{ shotId: 's3', nodeId: 'n3', effect: 'restored' }] })).text

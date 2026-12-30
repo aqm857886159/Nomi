@@ -19,6 +19,7 @@ import { awaitWithAbortSignal } from './laneInputAdmission.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { takeLaneToolFailure, type LaneExecutableTool } from './laneTools.mjs';
+import { isFeaturePaused } from '../update/pausedFeatures.js';
 
 type Preparation = SessionBeforeCompactEvent['preparation'];
 type PrepareCompaction = (branch: SessionEntry[], settings: ReturnType<SettingsManager['getCompactionSettings']>) => Preparation | undefined;
@@ -73,7 +74,7 @@ export function createLaneTidying(deps: {
     const { reach, cut } = recentTail(rows, keep);
     const over = !deps.failed() && total > line && tokensOf(foldable(rows, cut)) >= capacity * WORTHWHILE;
     return {
-      enabled: tidyAt !== 'off',
+      enabled: tidyAt !== 'off' && !isFeaturePaused('tidy'),
       reserveTokens: over ? model.contextWindow : 0,
       keepRecentTokens: rows.slice(reach).reduce((sum, { messages }) => sum + messages.reduce((part, message) => part + estimateTokens(message), 0), 0),
     } satisfies CompactionSettings;
@@ -98,7 +99,7 @@ export function createLaneTidying(deps: {
 
   function startDraft(): void {
     // 写坏的那次也占着位置：同一段对话不在后台反复花钱，到线时再正经写一次。
-    if (closed || deps.stopped() || deps.failed() || (draft && draftHolds(draft))) return;
+    if (closed || deps.stopped() || deps.failed() || isFeaturePaused('tidy') || (draft && draftHolds(draft))) return;
     dropDraft();
     const controller = new AbortController();
     const work = (async () => {
@@ -196,6 +197,8 @@ export function createLaneTidying(deps: {
     },
     /** pi 说该整理了（到线、装不下、或创作者点了「现在整理」）：交出要点，并把片子现状放回去。 */
     summarize: async ({ preparation, customInstructions, signal }: SessionBeforeCompactEvent): Promise<CompactionResult> => {
+      // 停用时走「摘要没写成」那条老路：这次不整理，原话都在，话照样往下聊。
+      if (isFeaturePaused('tidy')) throw new Error('Tidying is paused.');
       // 他特意交代了要记住什么：提前写的那份里没有这句，不能用。
       if (customInstructions) dropDraft();
       const ready = await takeDraft(signal);

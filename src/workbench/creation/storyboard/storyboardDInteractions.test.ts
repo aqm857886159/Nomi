@@ -27,7 +27,6 @@ function row(position: number, status: StoryboardRowRuntime['exec']['status'], u
       recoverableNode: null, failedNode: null,
       ignoredAnchors: [],
       missingSlots: [],
-      plannedFirstFrame: null,
       changedRefs: [],
       resultUrl: url ?? null,
       progressPercent: null,

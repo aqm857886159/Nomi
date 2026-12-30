@@ -6,6 +6,7 @@
  * 认名在合成器里经名字主人（`modelHandle.ts`）发生；`noteResolvedModelName` 只是把「这次不是一字不差
  * 落下的名字」交回给调用方装进回执，这里不判名字、不挑方式。
  */
+import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import { shotAuthorFields } from "../shared/generationShotEnvelope";
 import { storyboardAuthorFieldsSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { desktopT } from "../desktopStrings";
@@ -15,15 +16,14 @@ import { noteUnlinkedCards, rejectInvalidShots, settingReceipt, type AuthoredCan
 import type { AssertReferencesResolvable, ComposedShots, GenerationOperationDraftShot, ScriptBatch } from "./mcpGenerationMultiShot";
 import { normalizeAuthoredCandidate, videoCompileOptions } from "./mcpGenerationVideoResolve";
 import type { ModuleRegistry } from "./moduleRegistry";
-import { resolveAnchorIds, visualAnchorKindOfPlan, type VisualAnchorKind } from "../shared/visualAnchorKind";
-import { admitShotIdentity, DECLARED_DEFAULT_DEVIATION_NOTE, semanticCandidateFromParams, type AssetReferenceIdentity, type DeclaredDefaultDeviation } from "./semanticGenerationCandidate";
+import { isShotStill, resolveAnchorIds, takesPlanCards, visualAnchorKindOfPlan, type VisualAnchorKind } from "../shared/visualAnchorKind";
+import { admitShotIdentity, DECLARED_DEFAULT_DEVIATION_NOTE, semanticCandidateFromParams, type AssetReferenceIdentity, type DeclaredDefaultDeviation, type SemanticGenerationDefaultResolver } from "./semanticGenerationCandidate";
 import type { StoryboardSavedFact } from "./generationDocumentPlan";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
 import { paramSeconds } from "../shared/videoCapabilities/paramValue";
 import { unsavedTitleNote } from "../shared/storyboard/storyboardSubjectAdapter";
-import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import { referenceDemandForRole } from "../shared/canvas/edgeAdmission";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
@@ -46,7 +46,7 @@ export type DraftNamesReceipt = DraftSettingReceipt & {
 export type DraftAdmissionDependencies = {
   registry: DraftRegistry;
   videoModelCandidates?: readonly VideoModelCandidate[];
-  defaultModelForTaskKind?: (taskKind: GenerationDefaultTaskKind) => { moduleId: string; providerId: string; modelId: string; mode: string } | undefined;
+  defaultModelForTaskKind?: SemanticGenerationDefaultResolver;
   assertReferencesResolvable?: AssertReferencesResolvable;
   resolveAssetReferenceIdentity?: (projectId: string, assetId: string) => AssetReferenceIdentity | undefined;
   candidateFrom: (value: unknown) => PlanCandidate;
@@ -138,7 +138,7 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
     });
     const allShots = existingShots.length ? [...existingShots, ...kinded] : kinded;
     const linked = kinded.map((shot) => {
-      if (shot.role === "anchor") return shot;
+      if (!takesPlanCards(shot)) return shot;
       const anchorIds = resolveAnchorIds(shot.storyboard?.anchorIds, shot.shotId, allShots);
       return anchorIds.length > 0 ? { ...shot, anchorIds } as GenerationOperationDraftShot : shot;
     });
@@ -147,16 +147,16 @@ export function createDraftAdmission(deps: DraftAdmissionDependencies) {
     for (const [index, shot] of linked.entries()) {
       try {
         const { candidate, storyboard, ...receipt } = normalizeAuthoredCandidate(shot.candidate, registry, deps.videoModelCandidates, undefined, {
-          role: shot.role, storyboard: shot.storyboard,
+          role: shot.role, storyboard: isShotStill(shot) ? undefined : shot.storyboard,
           resolveAsset: assetId => deps.resolveAssetReferenceIdentity?.(projectId, assetId),
           // 已保存的锚只留 anchorKind。和落地连边用同一批视觉锚，文字说明不能填图片槽。
-          extraReferenceDemands: shot.role === "anchor" ? [] : shot.anchorIds?.map(() => referenceDemandForRole(undefined, "image")),
+          extraReferenceDemands: !takesPlanCards(shot) ? [] : shot.anchorIds?.map(() => referenceDemandForRole(undefined, "image")),
         });
         admitShotIdentity(candidate, registry, shot.role);
         admitDraftParameters(candidate, registry, deps.videoModelCandidates);
         normalizedShots.push({ ...shot, candidate, ...(storyboard ? { storyboard } : {}),
           ...(shot.role !== "anchor" ? shotAuthorFields(storyboard) : {}) });
-        if (shot.role !== "anchor") noteUnlinkedCards(receipt, shot.storyboard?.anchorIds, shot.anchorIds);
+        if (takesPlanCards(shot)) noteUnlinkedCards(receipt, shot.storyboard?.anchorIds, shot.anchorIds);
         receipts.push({ shotId: shot.shotId, ...receipt });
       } catch (error) {
         failures.push({ index: indices[index]!, shotId: shot.shotId, error });

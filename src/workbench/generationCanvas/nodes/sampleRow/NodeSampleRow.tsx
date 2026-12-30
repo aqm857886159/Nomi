@@ -9,22 +9,26 @@ import { ICON_TIERS, WorkbenchButton, WorkbenchIconButton } from '../../../../de
 import { TEXT_BUTTON_PRESS } from '../../../../design/motion'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../design/tooltip'
 import { cn } from '../../../../utils/cn'
+import { getCatalogStoreState, isCatalogRowPaused, subscribeCatalogStore } from '../../../../config/modelCatalogCache'
 import { sampleFinalResolution } from '../../../../../electron/shared/videoCapabilities/sampleMode'
 import { classifyGenerationError } from '../../../observability/classifyError'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { failureVendorKeyOf, openModelAccess, openVendorTopUp } from '../../../observability/failureActionPorts'
 import { narrateErrorActionLabel } from '../../../observability/narrate'
-import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
+import { ErrorDetailsDisclosure, SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import { useGenerationFeedbackClockValue } from '../../../observability/useGenerationFeedback'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { sampleExpiry, sampleRowOf, type SampleExpiry, type SampleFacts, type SampleRowFacts } from '../../model/sampleFacts'
 import { confirmAndRunNode } from '../../runner/generationRunController'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { NodeErrorReport } from '../NodeErrorReport'
+import { requestNodePromptFocus } from '../nodePromptFocus'
 import { nodePreservedResultFailure } from '../../store/nodeRunOutcome'
 import type { NodeInlineFailure } from '../useNodeImageEditing'
 import { useSampleFinalCost, useSendCost, type SendCost } from '../../spend/useSendCost'
 import { useComposerGraph } from '../composerGraphSnapshot'
 import { startGenerationFromComposer } from '../composerRun'
+import { nodeSelectedModelAddress } from '../controls/parameterControlModel'
 import { NODE_BELOW_ROW_GAP } from '../nodeSizing'
 import { useNodeOutsideRowsHidden } from '../nodeOutsideRows'
 import { retiredVoiceSuccessor } from '../sameCapabilityAlternative'
@@ -98,6 +102,9 @@ export function NodeBelowFailureStrip({
 
   if (!active) return null
 
+  const position = inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]'
+  const rowStyle: React.CSSProperties | undefined = inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }
+
   if (infoMessage) {
     return (
       <div
@@ -106,9 +113,9 @@ export function NodeBelowFailureStrip({
         data-node-below-info-strip="true"
         className={cn(
           'flex items-center gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption text-nomi-ink-60 shadow-nomi-sm',
-          inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]',
+          position,
         )}
-        style={inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }}
+        style={rowStyle}
         onPointerDown={(event) => event.stopPropagation()}
       >
         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{infoMessage}</span>
@@ -126,14 +133,28 @@ export function NodeBelowFailureStrip({
     )
   }
 
-  const regenReport = !inlineFailure && regenFailure ? classifyGenerationError(regenFailure) : null
+  // 上一笔可能已扣费。保留成品，在其下复用原确认与查任务入口，不降为普通重试。
+  if (!readOnly && regenFailure && regenActions?.primary === 'release-regenerate') {
+    return (
+      <div ref={stripRef} data-node-below-failure-strip="true" className={position} style={rowStyle} onPointerDown={(event) => event.stopPropagation()}>
+        <NodeErrorReport
+          belowResult message={regenFailure} nodeId={node.id} meta={node.meta} run={node.runs?.[0]}
+          onDismiss={() => {
+            useGenerationCanvasStore.getState().dismissNodeError(node.id)
+            requestNodePromptFocus(node.id, 'caret')
+          }}
+        />
+      </div>
+    )
+  }
+
   const successorVoice = retiredVoiceSuccessor(node.meta)?.[i18n.language.startsWith('en') ? 'en' : 'zh']
   const retiredHint = retiredSuccessor
     ? successorVoice
       ? t('generationCommon.observability.error.modelRetired.hintSuccessorVoice', { model: retiredSuccessor.option.label, voice: successorVoice })
       : t('generationCommon.observability.error.modelRetired.hintSuccessor', { model: retiredSuccessor.option.label })
     : null
-  const message = inlineFailure?.message ?? retiredHint ?? regenReport?.reason ?? ''
+  const message = inlineFailure?.message ?? retiredHint ?? regenActions?.reason ?? ''
   const action = readOnly
     ? null
     : inlineFailure
@@ -165,13 +186,21 @@ export function NodeBelowFailureStrip({
       data-node-below-failure-strip="true"
       className={cn(
         'flex items-start gap-1.5 rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2 py-1 text-caption leading-snug text-nomi-danger-ink shadow-nomi-sm',
-        inFlow ? 'mt-2 w-full' : 'absolute inset-x-0 z-[4]',
+        position,
       )}
-      style={inFlow ? undefined : { top: `calc(100% + ${NODE_BELOW_ROW_GAP + offsetTop}px)`, visibility: hidden ? 'hidden' : undefined }}
+      style={rowStyle}
       onPointerDown={(event) => event.stopPropagation()}
     >
       <IconAlertCircle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0" aria-hidden />
-      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{message}</span>
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span>{message}</span>
+        {regenActions?.providerReply ? (
+          <>
+            <p className="m-0 text-nomi-ink-60">{regenActions.hint}</p>
+            <ErrorDetailsDisclosure {...regenActions.providerReply} />
+          </>
+        ) : null}
+      </div>
       {action ? (
         <WorkbenchButton
           variant="text"
@@ -352,11 +381,12 @@ const ROW_BUTTON_CLASS = cn(
 )
 
 /** 钮上的价：和发送键同一句（「约 8.46 积分」）；估不出 / 忙着 = 不印数、不印 0。 */
-function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
+function RowButton({ label, ariaLabel, cost, disabled, disabledReason, onClick, ...attrs }: {
   label: string
   ariaLabel: string
   cost: SendCost
   disabled?: boolean
+  disabledReason?: string
   onClick: () => void
 } & Record<`data-${string}`, string>): JSX.Element {
   const button = (
@@ -365,6 +395,7 @@ function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
       className={ROW_BUTTON_CLASS}
       aria-label={ariaLabel}
       aria-description={cost.description}
+      title={disabledReason}
       disabled={disabled}
       onClick={(event) => { event.stopPropagation(); onClick() }}
       {...attrs}
@@ -377,8 +408,8 @@ function RowButton({ label, ariaLabel, cost, disabled, onClick, ...attrs }: {
       ) : null}
     </button>
   )
-  // 悬停：有数时说动作全名；估不出（钮上写「价未知」）时说发送键那一句（原因 + 价目日期）。
-  const hover = (cost.credits === undefined || cost.unit === 'none') && cost.description ? cost.description : ariaLabel
+  // 悬停：停用时先说停用原因；否则有数时说动作全名，估不出时说发送键那一句（原因 + 价目日期）。
+  const hover = disabledReason ?? ((cost.credits === undefined || cost.unit === 'none') && cost.description ? cost.description : ariaLabel)
   return (
     <TooltipProvider delayDuration={120}>
       <Tooltip delayDuration={120}>
@@ -398,9 +429,13 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
   onFeedback: (message: string) => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const cost = useSampleFinalCost(sample, resolution, { idle: !disabled })
+  React.useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
+  const paused = isCatalogRowPaused(sample.vendorKey, sample.modelKey)
+  const effectiveDisabled = disabled || paused
+  const cost = useSampleFinalCost(sample, resolution, { idle: !effectiveDisabled })
   // 第一次按下就发；这条样片已出过高清 → 控制器先弹「再出高清」确认（取消什么都不发）。
   const makeFinal = async () => {
+    if (paused) return
     try {
       const outcome = await confirmAndRunNode(node.id, { initiator: 'user', sampleFinal: { draftTaskId: sample.draftTaskId, resolution } })
       // 准入期间原按钮被「高清生成中」替换。等弹窗卸载和它自己的还焦点定时器走完再交回同一行的新按钮。
@@ -413,7 +448,8 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
       label={t('generationCommon.sample.makeFinal')}
       ariaLabel={t('generationCommon.sample.makeFinalAria', { resolution })}
       cost={cost}
-      disabled={disabled}
+      disabled={effectiveDisabled}
+      disabledReason={paused ? t('common.modelPaused') : undefined}
       onClick={() => { void makeFinal() }}
     />
   )
@@ -422,10 +458,15 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
 /** 过期后：按节点现在的设置再出一条样片（和生成框 ↑ 同一个口），钮上印样片价。 */
 function RedraftButton({ node, onFeedback }: { node: GenerationCanvasNode; onFeedback: (message: string) => void }): JSX.Element {
   const { t } = useTranslation()
+  React.useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
   const graph = useComposerGraph(node.id)
   const busy = node.status === 'queued' || node.status === 'running'
-  const cost = useSendCost(node, graph, { idle: !busy })
+  const address = nodeSelectedModelAddress((node.meta || {}) as Record<string, unknown>)
+  const paused = Boolean(address.vendorKey && address.modelKey && isCatalogRowPaused(address.vendorKey, address.modelKey))
+  const effectiveDisabled = busy || paused
+  const cost = useSendCost(node, graph, { idle: !effectiveDisabled })
   const redraft = async () => {
+    if (paused) return
     try { await startGenerationFromComposer(node, true) }
     catch (error) { onFeedback(error instanceof Error ? error.message : t('generationCommon.batchPlan.authorizationFailed')) }
   }
@@ -435,7 +476,8 @@ function RedraftButton({ node, onFeedback }: { node: GenerationCanvasNode; onFee
       label={t('generationCommon.sample.redraft')}
       ariaLabel={t('generationCommon.sample.redraft')}
       cost={cost}
-      disabled={busy}
+      disabled={effectiveDisabled}
+      disabledReason={paused ? t('common.modelPaused') : undefined}
       onClick={() => { void redraft() }}
     />
   )

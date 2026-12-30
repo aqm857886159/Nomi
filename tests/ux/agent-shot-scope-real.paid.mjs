@@ -14,7 +14,7 @@
 // 一镜不剩时宿主的拒绝正文里有本次的产物标记；点名的卡 = 点名的那几镜；上面那三方对账。
 //
 // 场景与判分见 _agentShotScopeScore.mjs，步骤本体见 _agentShotScopeSteps.mjs（与演练同一份）。
-// 授权：大脑 = App 里配好的 BRAIN（APIMart 的 DeepSeek V4 Pro）+ 图片 = APIMart 的 gemini-3.1-flash-image-preview，只授权这两个
+// 授权：大脑 = App 里配好的 BRAIN（APIMart 的 DeepSeek V4 Pro）+ 图片 = APIMart 的 gemini-nano-banana-2.1-ext，只授权这两个
 // （与 agent-spend-per-shot-real.paid.mjs 同一张图片模型）；别的生成模型一律停用。花钱前核对要保留的那一镜：不要多张出图、只授权 1K。
 // 凭据与原库保护见 _paidRun.mjs / _realProfile.mjs：从真实资料目录拷密文进隔离副本、不读 key、跑完删凭据副本、
 // 原库指纹跑前跑后比对；产物里找不到本次修复的标记字面量就拒跑，一分钱不花。
@@ -30,7 +30,7 @@ import { openPaidWalk } from './_paidRun.mjs'
 const SCRIPT = 'agent-shot-scope-real.paid.mjs'
 /** 付费留档进仓库：证据摘要的家（演练写自己的证据目录，不写这里）。 */
 const EVIDENCE_DIR = fileURLToPath(new URL('../../docs/evidence/2026-10-27-shot-scope-undecided', import.meta.url))
-const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-3.1-flash-image-preview' }
+const IMAGE = { vendorKey: 'apimart', modelKey: 'gemini-nano-banana-2.1-ext' }
 // 本次改动新加的拒绝正文里的固定句（electron/shared/agentCapabilities/generationShotScope.ts），origin/main 上没有。
 const SHOT_SCOPE_BUILD_MARKER = 'call generate again with shotIds naming them'
 const APIMART_HOST = 'api.apimart.ai'

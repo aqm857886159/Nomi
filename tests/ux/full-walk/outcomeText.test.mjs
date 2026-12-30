@@ -1,7 +1,8 @@
 // 「查结果」第 1 道的判据：先证明会红（每一类违例各一条真实形状），再证明不误报（整本中英词典 + 常见正常句子）。
 import { describe, expect, it } from 'vitest'
 
-import { activeDebt, CHARGE_RISK_DISCLOSURE_KEYS, compileExemptions, findLeaks, LOCAL_ONLY_NO_COST_KEYS, NON_MONEY_KEYS, NOT_MONEY, PRICE_WORDING } from './outcomeText.mjs'
+import { leaksInternals } from '../../../src/workbench/ai/resident/residentToolText'
+import { CHARGE_RISK_DISCLOSURE_KEYS, compileExemptions, findLeaks, LOCAL_ONLY_NO_COST_KEYS, NON_MONEY_KEYS, NOT_MONEY, PRICE_WORDING } from './outcomeText.mjs'
 import { loadDictionaries } from './invariants.mjs'
 
 const kinds = (text) => findLeaks(text).map((leak) => leak.kind)
@@ -12,12 +13,31 @@ describe('会红：每一类违例', () => {
     expect(kinds('Error: "code": 1113')).toContain('raw-json')
     expect(kinds('provider said invalid_request_error')).toContain('raw-json')
   })
-  it('内部 id', () => {
+  it('内部 id（完整 UUID、8 位十六进制短前缀与带序号节点 id，两条消费者同源命中且不误伤正常词）', () => {
     expect(kinds('模型 apimart/gpt-image-2 不可用')).toContain('internal-id')
     expect(kinds('候选 cand-op-12ab 已过期')).toContain('internal-id')
     expect(kinds('事务 gen-v2-9f3 失败')).toContain('internal-id')
     expect(kinds('op-123e4567-e89b-12d3-a456-426614174000')).toContain('internal-id')
     expect(kinds('[nomi-classified:rate-limit] 请稍后')).toContain('internal-id')
+    const uuid = '4f2a9c1e-7b3d-4e8a-9c21-0d5e6f7a8b9c'
+    for (const id of [
+      'op-36e1f91e', 'shot-4f2a9c1e', 'node-4f2a9c1e', 'node-4f2a9c1e-1',
+      uuid, `op-${uuid}`, `shot-${uuid}`, `node-${uuid}`,
+    ]) {
+      const sentence = `4镜图片分镜草稿已建好（${id}）`
+      expect(leaksInternals(sentence), id).toBe(true)
+      expect(findLeaks(sentence), id).toEqual([{ kind: 'internal-id', match: id }])
+    }
+    expect(leaksInternals('See draft op-36e1f91e.')).toBe(true)
+    expect(findLeaks('See draft op-36e1f91e.')).toEqual([{ kind: 'internal-id', match: 'op-36e1f91e' }])
+    for (const safe of [
+      'op-1234567', 'shot-123456789', 'node-1234567z', 'stop-12345678', 'op-12345678-abcd',
+      'shot-1', 'shot-reverse', 'node-editor',
+      'shot-20261229.mov', 'shot-20261229', 'shot-deadbeef.mov', 'node-1234abcd.mp4',
+    ]) {
+      expect(leaksInternals(safe), safe).toBe(false)
+      expect(findLeaks(safe), safe).toEqual([])
+    }
   })
   it('价格 / 预算字样（中英）', () => {
     expect(kinds('价格未知 · 以供应商账单为准')).toContain('price-wording')
@@ -99,17 +119,6 @@ describe('不误报', () => {
 
   it('词表本身不含单字泛词（防止把正常的「budget / 预算」都抓成违例）', () => {
     for (const word of [...PRICE_WORDING['zh-CN'], ...PRICE_WORDING.en]) expect(word.length).toBeGreaterThanOrEqual(2)
-  })
-})
-
-describe('欠账表', () => {
-  const debts = [{ rule: 'ui-leaked-internals', kind: 'price-wording', until: '2026-10-15', boundTo: '#947' }]
-  it('未到期算已登记，到期后重新算红', () => {
-    expect(activeDebt(debts, { rule: 'ui-leaked-internals', kind: 'price-wording', today: '2026-10-02' })).not.toBeNull()
-    expect(activeDebt(debts, { rule: 'ui-leaked-internals', kind: 'price-wording', today: '2026-10-16' })).toBeNull()
-  })
-  it('登记的是价格字样，不能顺带放过原始 JSON', () => {
-    expect(activeDebt(debts, { rule: 'ui-leaked-internals', kind: 'raw-json', today: '2026-10-02' })).toBeNull()
   })
 })
 

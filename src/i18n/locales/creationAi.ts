@@ -1,3 +1,5 @@
+const zhSplitDocument = '拆整篇'
+
 export const zhCreationAi = {
   workspace: {
     aria: '创作区',
@@ -27,7 +29,7 @@ export const zhCreationAi = {
     keepOneDocument: '项目至少需要保留一篇文稿',
   },
   editor: {
-    placeholder: '写在这里，或者把剧本粘进来',
+    placeholder: `贴入产品文案、广告需求，或写下脚本与故事。选中一段可拆成镜头，或点右上「${zhSplitDocument}」。`,
     examples: {
       title: '写在这里，写完就能拍',
       split: { title: '拆成镜头', detail: '一句一镜，每镜接着出图、出视频' },
@@ -40,7 +42,11 @@ export const zhCreationAi = {
     },
     toolbarAria: '文本工具栏',
     moreTools: '更多格式',
-    splitDocument: '拆成镜头',
+    paragraph: '正文',
+    outline: '大纲',
+    untitledHeading: '未命名标题 {{number}}',
+    splitDocument: zhSplitDocument,
+    splitDocumentTitle: '拆整篇为镜头',
     documentAria: '创作文档编辑区',
   },
   selection: {
@@ -64,7 +70,8 @@ export const zhCreationAi = {
     generate: '生成',
     image: '生成图片',
     video: '生成视频',
-    storyboard: '拆成镜头',
+    storyboard: '拆选段',
+    storyboardTitle: '拆选段为镜头',
     bulletList: '项目符号',
     orderedList: '编号列表',
     blockquote: '引用',
@@ -84,7 +91,7 @@ export const zhCreationAi = {
     discardHint: '放弃 Esc',
     working: '正在改…',
     presetsAria: '常用改法',
-    writingSkills: '编剧技能',
+    writingSkills: '写作技能',
     preset: { rewrite: '改写', shorter: '缩短', longer: '扩写', tone: '改语气', translate: '翻译' },
     tone: { formal: '更正式', casual: '更口语', restrained: '更克制', warm: '更温暖' },
     language: { en: '英文', zh: '中文', ja: '日文' },
@@ -115,41 +122,41 @@ export const zhCreationAi = {
       description: '像普通 AI 一样直接回答，不强制套创作模板、不写入文稿。',
     },
     story: {
-      label: '写故事',
-      short: '故事',
-      title: '故事开发',
-      description: '从主题、片段或选区扩展为可拍的故事梗概。',
+      label: '创意与故事',
+      short: '创意',
+      title: '创意与故事开发',
+      description: '把产品卖点、广告创意或故事想法整理成可拍的方案。',
     },
     script: {
-      label: '写剧本',
-      short: '剧本',
-      title: '剧本创作',
-      description: '按镜头、对白、OS/VO 和字幕格式生成剧本。',
+      label: '写脚本',
+      short: '脚本',
+      title: '脚本创作',
+      description: '按镜头、旁白/对白和字幕格式生成广告或短片脚本。',
     },
     assets: {
-      label: '素材规划',
-      short: '素材',
-      title: '角色/场景/道具',
-      description: '拆出角色、场景、道具，并生成生图提示词。',
+      label: '主体与参考',
+      short: '参考',
+      title: '产品/角色/场景',
+      description: '拆出跨镜一致的产品、角色、场景和风格参考卡及生图提示词。',
     },
     storyboard: {
       label: '写分镜文字稿',
       short: '文字稿',
       title: '分镜文字稿',
       description:
-        '在文稿里起草文字版分镜稿（15 秒一集，纯文字、不落画布）。想把故事结构化拆成镜头、落到画布生成，直接说「拆成镜头」或用浮现的卡片。',
+        '在文稿里起草文字版分镜稿（纯文字、不落画布）。想把文案或脚本拆成画布镜头直接生成，点右上「拆成镜头」。',
     },
     seedance: {
-      label: '提示词',
+      label: '视频提示词',
       short: '提示词',
       title: 'Seedance 提示词',
-      description: '生成可复制到 Seedance 2.0 的最终提示词。',
+      description: '生成可直接用于 Seedance 2.0 / 2.5 的时间轴提示词。',
     },
     review: {
       label: '审校优化',
       short: '审校',
-      title: '连续性审校',
-      description: '检查资产引用、时间轴、情绪弧和敏感风险。',
+      title: '交付前审校',
+      description: '检查产品/人物一致性、节奏、字幕安全区与合规风险。',
     },
   },
 } as const
@@ -157,6 +164,8 @@ export const zhCreationAi = {
 type TranslationShape<T> = {
   [K in keyof T]: T[K] extends string ? string : TranslationShape<T[K]>
 }
+
+const enSplitDocument = 'Split draft'
 
 export const enCreationAi = {
   workspace: {
@@ -185,7 +194,7 @@ export const enCreationAi = {
     keepOneDocument: 'A project must keep at least one document',
   },
   editor: {
-    placeholder: 'Write here, or paste your script',
+    placeholder: `Paste a product brief, ad copy, or script. Select a passage to turn into shots, or click “${enSplitDocument}” at the top right for the whole draft.`,
     examples: {
       title: 'Write it here, then shoot it',
       split: { title: 'Split into shots', detail: 'One line, one shot. Then make each one' },
@@ -198,7 +207,11 @@ export const enCreationAi = {
     },
     toolbarAria: 'Text toolbar',
     moreTools: 'More formatting',
-    splitDocument: 'To shots',
+    paragraph: 'Paragraph',
+    outline: 'Outline',
+    untitledHeading: 'Untitled heading {{number}}',
+    splitDocument: enSplitDocument,
+    splitDocumentTitle: 'Split draft into shots',
     documentAria: 'Creation document editor',
   },
   selection: {
@@ -222,7 +235,8 @@ export const enCreationAi = {
     generate: 'Generate',
     image: 'Image',
     video: 'Video',
-    storyboard: 'To shots',
+    storyboard: 'Split selection',
+    storyboardTitle: 'Split selection into shots',
     bulletList: 'Bulleted list',
     orderedList: 'Numbered list',
     blockquote: 'Quote',
@@ -275,41 +289,41 @@ export const enCreationAi = {
       description: 'Answer directly like a general AI without forcing a creation template or editing the document.',
     },
     story: {
-      label: 'Write story',
-      short: 'Story',
-      title: 'Story development',
-      description: 'Expand a theme, fragment, or selection into a filmable story outline.',
+      label: 'Concept & story',
+      short: 'Concept',
+      title: 'Concept & story development',
+      description: 'Turn a product angle, ad concept, or story idea into a filmable treatment.',
     },
     script: {
       label: 'Write script',
       short: 'Script',
       title: 'Script writing',
-      description: 'Generate a script with shots, dialogue, OS/VO, and subtitle formatting.',
+      description: 'Generate a shot-by-shot commercial or narrative script with VO/dialogue and captions.',
     },
     assets: {
-      label: 'Plan assets',
-      short: 'Assets',
-      title: 'Characters / scenes / props',
-      description: 'Identify characters, scenes, and props, then create image-generation prompts.',
+      label: 'Plan references',
+      short: 'Refs',
+      title: 'Products / characters / scenes',
+      description: 'Break down products/props, characters, scenes, and style references with image prompts.',
     },
     storyboard: {
       label: 'Write storyboard text',
       short: 'Storyboard',
       title: 'Storyboard text',
       description:
-        'Draft a text-only storyboard in the document. To split the story into canvas shots for generation, ask to “split into shots” or use the suggested card.',
+        'Draft a text-only shot list in the document. To build canvas shots ready to generate, click “To shots” or ask Nomi to split into shots.',
     },
     seedance: {
-      label: 'Prompts',
+      label: 'Video prompts',
       short: 'Prompts',
       title: 'Seedance prompts',
-      description: 'Generate final prompts ready to copy into Seedance 2.0.',
+      description: 'Generate timeline prompts ready for Seedance 2.0 / 2.5.',
     },
     review: {
-      label: 'Review and improve',
+      label: 'Review & polish',
       short: 'Review',
-      title: 'Continuity review',
-      description: 'Check asset references, timeline, emotional arc, and sensitivity risks.',
+      title: 'Pre-delivery review',
+      description: 'Check product/subject consistency, pacing, caption clarity, and compliance risks.',
     },
   },
 } satisfies TranslationShape<typeof zhCreationAi>

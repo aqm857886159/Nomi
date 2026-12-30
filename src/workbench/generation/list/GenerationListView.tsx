@@ -230,7 +230,7 @@ export function GenerationListView(): JSX.Element {
                 ) : row.kind === 'cards' ? (
                   <div className="flex items-start pb-6 pt-3" style={{ gap: CARD_GAP }}>
                     {row.cards.map((rowCard) => (
-                      <div key={rowCard.key} style={{ width: CARD_WIDTH }} className="shrink-0">
+                      <div key={rowCard.key} style={{ width: CARD_WIDTH }} className="min-w-0 max-w-full shrink-0">
                         <GenerationListCardView
                           card={rowCard}
                           flash={flashNodeId === rowCard.nodeId}

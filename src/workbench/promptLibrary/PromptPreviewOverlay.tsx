@@ -17,7 +17,7 @@ import { promptDisplayTitle } from './promptDisplay'
 
 type Props = {
   prompt: LibraryPrompt
-  originRect: DOMRect
+  originRect?: DOMRect | null
   onClose: () => void
   onAddToCanvas: (prompt: LibraryPrompt) => void
   /** 「放上画布」现在为什么点不了（项目库页上没开项目）；有它主按钮就禁用并说原因（C1）。 */
@@ -72,7 +72,10 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
     box.style.transition = ''
     box.style.transform = ''
     box.style.opacity = ''
-    if (shouldReduceMotion()) return
+    if (shouldReduceMotion() || !originRect) {
+      boxRef.current = null
+      return
+    }
     const rect = box.getBoundingClientRect()
     const scale = originRect.width / rect.width
     const originTransform = `translate(${originRect.left - rect.left}px, ${originRect.top - rect.top}px) scale(${scale})`

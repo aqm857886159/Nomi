@@ -129,10 +129,10 @@ describe('选区浮条只按动作表出钮（结构）', () => {
     expect(popover.match(/runSelectionAction\(/g)?.length).toBe(1)
   })
 
-  it('renders visible action names and leaves formatting to the document toolbar', () => {
+  it('writing layout: visible actions and formatting share one selection bar', () => {
     expect(popover).toMatch(/<action\.Icon[^>]*\/>\s*\{t\(action\.labelKey\)\}\s*<\/WorkbenchButton>/)
-    expect(popover).not.toContain('useRichTextActions')
-    expect(popover).not.toContain('RichTextActionButton')
+    expect(popover).toContain('<SelectionFormats editor={editor} />')
+    expect(popover.indexOf('<SelectionFormats')).toBeLessThan(popover.indexOf('data-selection-cluster="beside-ai-edit"'))
   })
 
   it('浮条里没有绕开动作表的去处：不直接建节点、不直接调分镜启动器', () => {

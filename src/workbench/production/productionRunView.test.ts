@@ -5,6 +5,7 @@ import { RETRIEVAL_UNAVAILABLE_MESSAGE } from '../../../electron/shared/nomiErro
 import type { TaskCenterGroup } from '../taskCenter/taskCenterProjection'
 import { buildProductionRunView, isProductionRunTask, productionRunStatusGroup, type ProductionRunTone } from './productionRunView'
 import { transitionRun } from '../../../electron/productionRun/productionRunState'
+import { applyProductionCommand } from '../../../electron/productionRun/productionRunReducer'
 
 /** 每一组允许的色调：状态签说「进行中」，颜色就不能是「等你确认」的琥珀色（排队组不会出现制作卡）。 */
 const VIEW_TONES_BY_GROUP: Readonly<Record<Exclude<TaskCenterGroup, 'queued'>, readonly ProductionRunTone[]>> = {
@@ -321,6 +322,82 @@ describe('production run view', () => {
     // 有任务号：仍走原来的对账（找到 / 没找到）。
     const withTask = run({ jobs: [{ ...run().jobs[0], status: 'submission_unknown', providerTaskId: 'task-9', progressPercent: undefined }] })
     expect(buildProductionRunView(withTask, now).primaryAction).toBe('reconcile')
+    // 核对中（reconciling）与结果未知走同一份 needs_reconcile 判定；
+    // reconciling 已进入对账阶段，任务中心提供放行重发（或删卡后提供「放弃记录」），且不伪装成正常进行中。
+    const reconcilingWithTask = run({ jobs: [{ ...run().jobs[0], status: 'reconciling', providerTaskId: 'task-9', submissionUnknownAt: '2026-08-08T08:02:00.000Z', progressPercent: undefined }] })
+    expect(buildProductionRunView(reconcilingWithTask, now)).toMatchObject({
+      group: 'attention',
+      tone: 'danger',
+      titleKey: 'generationCommon.production.status.submissionUnknown',
+      primaryAction: 'release-unknown',
+      targetId: 'job-1',
+      unknownJob: { at: '2026-08-08T08:02:00.000Z' },
+    })
+    const reconcilingNoTask = run({ jobs: [{ ...run().jobs[0], status: 'reconciling', progressPercent: undefined }] })
+    expect(buildProductionRunView(reconcilingNoTask, now)).toMatchObject({
+      group: 'attention',
+      tone: 'danger',
+      titleKey: 'generationCommon.production.status.submissionUnknown',
+      primaryAction: 'release-unknown',
+      targetId: 'job-1',
+    })
+    // 画布节点已删除时，不显示「再发一次」，而是诚实给出「放弃记录」及说明不会发起新请求。
+    expect(buildProductionRunView(value, now, { targetNodeMissing: true })).toMatchObject({
+      group: 'attention',
+      tone: 'danger',
+      titleKey: 'generationCommon.production.status.submissionUnknown',
+      descriptionKey: 'generationCommon.production.description.submissionUnknownNodeDeleted',
+      primaryAction: 'abandon-unknown',
+      targetId: 'job-1',
+    })
+    expect(buildProductionRunView(reconcilingWithTask, now, { targetNodeMissing: true })).toMatchObject({
+      primaryAction: 'abandon-unknown',
+      descriptionKey: 'generationCommon.production.description.submissionUnknownNodeDeleted',
+    })
+    // 经真实 plan.detach-shot-nodes reducer 删除画布节点后（清除 nodeId 并记 canvasDetached: true），
+    // 不依赖外部传 targetNodeMissing 也能直接投影成「放弃记录」，且保留原提交时间（不被删除时间覆盖）。
+    const detachCandidate = {
+      candidateId: 'shot-1', revision: 1, moduleId: 'generation.single-shot', providerId: 'tapcanvas',
+      modelId: 'seedance', mode: 'text-to-image', prompt: 'p', parameters: {}, references: [],
+    }
+    const multiShotWithNode = run({
+      generationPlan: {
+        operationId: 'run-1',
+        state: 'submitted' as const,
+        updatedAt: '2026-08-08T08:01:00.000Z',
+        candidate: detachCandidate,
+        shots: [{ shotId: 'shot-1', candidate: detachCandidate, nodeId: 'node-shot-1', updatedAt: '2026-08-08T08:01:00.000Z' }],
+      },
+      jobs: [{ ...run().jobs[0], stageId: 'generate', status: 'submission_unknown', nodeId: 'node-shot-1', metadata: { shotId: 'shot-1' }, updatedAt: '2026-08-08T08:05:00.000Z', progressPercent: undefined }],
+    })
+    const detachedMulti = applyProductionCommand(multiShotWithNode, {
+      commandId: 'detach-multi-1', expectedRevision: 1, type: 'plan.detach-shot-nodes',
+      payload: { nodeIds: ['node-shot-1'] }, issuedAt: '2026-08-08T08:09:00.000Z',
+    }, '2026-08-08T08:09:00.000Z').run
+    expect(buildProductionRunView(detachedMulti, now)).toMatchObject({
+      primaryAction: 'abandon-unknown',
+      descriptionKey: 'generationCommon.production.description.submissionUnknownNodeDeleted',
+      unknownJob: { at: '2026-08-08T08:05:00.000Z' },
+    })
+    const singleShotWithNode = run({
+      generationPlan: {
+        operationId: 'run-1',
+        state: 'submitted' as const,
+        nodeId: 'node-single-1',
+        updatedAt: '2026-08-08T08:01:00.000Z',
+        candidate: detachCandidate,
+      },
+      jobs: [{ ...run().jobs[0], stageId: 'generate', status: 'reconciling', nodeId: 'node-single-1', submissionUnknownAt: '2026-08-08T08:05:00.000Z', updatedAt: '2026-08-08T08:06:00.000Z', progressPercent: undefined }],
+    })
+    const detachedSingle = applyProductionCommand(singleShotWithNode, {
+      commandId: 'detach-single-1', expectedRevision: 1, type: 'plan.detach-shot-nodes',
+      payload: { nodeIds: ['node-single-1'] }, issuedAt: '2026-08-08T08:09:00.000Z',
+    }, '2026-08-08T08:09:00.000Z').run
+    expect(buildProductionRunView(detachedSingle, now)).toMatchObject({
+      primaryAction: 'abandon-unknown',
+      descriptionKey: 'generationCommon.production.description.submissionUnknownNodeDeleted',
+      unknownJob: { at: '2026-08-08T08:05:00.000Z' },
+    })
   })
 
   it('explains stale provider state without inventing failure or ETA', () => {

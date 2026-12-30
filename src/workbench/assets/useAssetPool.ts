@@ -29,11 +29,9 @@ export function composeAssetPoolSources(
   projectAssets: readonly AssetRef[],
 ): Pick<AssetPool, 'assets' | 'canvasAssets' | 'projectAssets'> {
   const byUrl = new Map<string, AssetRef>()
-  for (const asset of canvasAssets) {
-    if (!byUrl.has(asset.renderUrl)) byUrl.set(asset.renderUrl, asset)
-  }
-  for (const asset of projectAssets) {
-    if (!byUrl.has(asset.renderUrl)) byUrl.set(asset.renderUrl, asset)
+  for (const asset of [...canvasAssets, ...projectAssets]) {
+    const key = asset.renderUrl || asset.id
+    if (!byUrl.has(key)) byUrl.set(key, asset)
   }
   return {
     assets: Array.from(byUrl.values()),

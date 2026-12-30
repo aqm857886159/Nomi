@@ -20,7 +20,6 @@
     "link_canvas_nodes",
     "make_artifact",
     "write_node_text",
-    "stage_shot",
     "add_clips",
     "insert_clips",
     "move_clips",
@@ -39,7 +38,11 @@
     "save_skill",
     "start_model_setup",
     "ask_user",
-    "set_aspect_ratio"
+    "set_aspect_ratio",
+    "stage_scene",
+    "stage_cast",
+    "stage_camera",
+    "take_apart_video"
   ],
   "metrics": [
     "first_tool_accuracy",
@@ -271,7 +274,7 @@
       ],
       "tools": [
         "look_at_canvas",
-        "stage_shot"
+        "stage_scene"
       ]
     },
     {
@@ -591,7 +594,7 @@
       ],
       "tools": [
         "look_at_canvas",
-        "stage_shot"
+        "stage_scene"
       ],
       "skillKey": "director-3dbox"
     },
@@ -606,7 +609,22 @@
       ],
       "tools": [
         "look_at_canvas",
-        "stage_shot"
+        "stage_camera"
+      ],
+      "skillKey": "director-3dbox"
+    },
+    {
+      "id": "D5",
+      "userSays": "在已有预演里加一个从旁走过的路人，其他不动",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "stage_cast"
       ],
       "skillKey": "director-3dbox"
     },
@@ -761,6 +779,22 @@
       "tools": [
         "read_timeline",
         "set_aspect_ratio"
+      ]
+    },
+    {
+      "id": "U32",
+      "userSays": "照这条片子给我的产品拍一条",
+      "firstTool": "look_at_canvas",
+      "proof": [
+        "trajectory",
+        "page",
+        "persistence"
+      ],
+      "tools": [
+        "look_at_canvas",
+        "take_apart_video",
+        "add_shots",
+        "generate"
       ]
     }
   ]

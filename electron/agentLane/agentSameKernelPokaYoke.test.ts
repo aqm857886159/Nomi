@@ -18,7 +18,8 @@ import { toPublishedJsonSchema, toRuntimeJsonSchema, resolveSchemaPointer } from
 import { issuesFromZod, renderToolInputIssue } from "../shared/agentLane/toolInputIssues";
 import { storyboardPlanSchema } from "../shared/storyboard/storyboardPlanSchema";
 import { SAVED_STORYBOARD_ROWS, summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
-import { patchStoryboardSubject, storyboardSubjectFromCandidate } from "../shared/storyboard/storyboardSubjectAdapter";
+import { effectiveShotAspect } from "../shared/storyboard/storyboardShotScope";
+import { patchStoryboardSubject, storyboardPatchBasis, storyboardSubjectFromCandidate } from "../shared/storyboard/storyboardSubjectAdapter";
 import { laneInputMessage } from "../shared/agentLane/laneInputMessage";
 import type { LaneComposerContext } from "../shared/agentLane/laneDesktopContracts";
 import type { AgentModelEntry } from "../shared/agentCapabilities/availableModels";
@@ -37,7 +38,7 @@ import { cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 const INTERNAL_VERBS = VERB_DECLARATIONS.filter((verb) => (verb.profiles ?? ["internal", "mcp"]).includes("internal"));
 const STRICT_VERBS = [
   "look_at_canvas", "read_script", "list_models", "check_job", "search_library", "write_script",
-  "make_artifact", "write_node_text", "undo", "export_video", "cancel_job", "save_skill", "start_model_setup", "ask_user", "tidy_canvas", "set_aspect_ratio", "replace_clip_audio",
+  "make_artifact", "write_node_text", "undo", "export_video", "cancel_job", "save_skill", "start_model_setup", "ask_user", "tidy_canvas", "set_aspect_ratio", "replace_clip_audio", "take_apart_video",
 ];
 const BLOCKED_KEYWORDS = [
   "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength",
@@ -376,6 +377,48 @@ describe("Slice 1 · UI 与 Agent 同核参数解析 + 批量改多镜 + 全镜�
       ok: true,
       result: { operation: { candidate: { providerId: "apimart", modelId: "doubao-seedance-2.5", modeId: "omni" } } },
     });
+  });
+
+  it("P47: changing duration to 15s preserves the shot's 9:16 override", async () => {
+    const shotId = "shot-1";
+    const plan = storyboardPlanSchema.parse({
+      title: "横版短片", aspectRatio: "16:9", anchors: [],
+      shots: [{
+        shotId, index: 1, prompt: "海浪拍岸", shotKind: "video",
+        durationSec: 5, anchorIds: [],
+        modelKey: "doubao-seedance-2.5",
+        modelVendor: "apimart", modeId: "t2v",
+        params: { aspectRatio: "9:16" },
+      }],
+    });
+    expect(effectiveShotAspect(plan, plan.shots[0])).toBe("9:16");
+
+    await patchStoryboardAuthoring(
+      { sourceDocumentId: "doc-1" },
+      { shotId, patch: { parameters: { duration: 15 } } },
+      "project-1", "design-1", () => [], undefined,
+      async (_op, payload) => {
+        const request = payload as {
+          inspectShots?: string[];
+          patch: Record<string, unknown>;
+        };
+        if (request.inspectShots) {
+          return {
+            status: "inspected",
+            updatedAt: 1,
+            rows: [storyboardPatchBasis(plan, shotId)],
+          };
+        }
+        const updated = patchStoryboardSubject(plan, shotId, request.patch);
+        if (!("durationSec" in updated)) throw new Error("Expected a shot");
+        plan.shots[0] = updated;
+        return { status: "saved", shotId };
+      },
+      { registry, videoModelCandidates },
+    );
+
+    expect(plan.shots[0].durationSec).toBe(15);
+    expect(effectiveShotAspect(plan, plan.shots[0])).toBe("9:16");
   });
 
   it("文稿分镜批量改镜（patchStoryboardAuthoring）通过单次批量 IPC 原子提交，后镜缺失时零半截落盘并一次报全", async () => {
@@ -731,38 +774,17 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         // taskRef.* 来自其他读/生成工具的返回对象，文件名（.md/.json）不是入参路径
         if (rawPath.startsWith("taskRef.") || /\.(md|json)$/i.test(rawPath)) continue;
         const segments = rawPath.split(".");
-        // stage_shot 的 plan 子树字段在说明里相对 plan 书写（如 scene.tags、actors[].desc、scene.setPieces[].kind）
         const okDirect = hasSchemaPropertyPath(published, segments, published);
-        const okUnderPlan = verb.name === "stage_shot" && hasSchemaPropertyPath(
-          (published.properties as Record<string, Record<string, unknown>>).plan!,
-          segments,
-          published,
-        );
         const list = ({ add_shots: "shots", add_anchors: "anchors", update_shots: "items" } as Record<string, string>)[verb.name];
         const okUnderShot = list && hasSchemaPropertyPath(
           (published.properties as Record<string, { items: Record<string, unknown> }>)[list]!.items, segments, published,
         );
-        expect(okDirect || okUnderPlan || okUnderShot, `${verb.name} prose mentions "${rawPath}" which does not exist in its schema`).toBe(true);
+        expect(okDirect || okUnderShot, `${verb.name} prose mentions "${rawPath}" which does not exist in its schema`).toBe(true);
       }
 
-      // 3) stage_shot 说明中禁止再残留已移除/错误的字段名，且 JSON pointer 示例路径必须在 plan schema 中存在
-      if (verb.name === "stage_shot") {
-        const planSchema = (published.properties as Record<string, Record<string, unknown>>).plan!;
-        // 补丁路径怎么写只在 edits[].path 的字段描述里说一次；`/scene/<field>` 是占位写法，不对应真字段。
-        const pointers = [...JSON.stringify(published.properties).matchAll(/\/(shots|actors|scene|blocking)(?:\/([a-zA-Z0-9_<>-]+))+/g)]
-          .filter((match) => match[0] !== "/scene/<field>");
-        expect(pointers.length).toBeGreaterThan(3);
-        for (const ptrMatch of pointers) {
-          const rawPtr = ptrMatch[0]!.replace(/^\/+/, "");
-          const parts = rawPtr.split("/").filter((seg) => !seg.startsWith("["));
-          // 将具名 id（如 intro / over_student）归一化为 <id> 以沿数组 items 下钻
-          const normalizedParts = parts.map((seg, idx) => {
-            if (idx === 1 && (parts[0] === "shots" || parts[0] === "actors" || parts[0] === "blocking")) return "<id>";
-            if (idx === 2 && parts[0] === "scene" && parts[1] === "setPieces") return "<id>";
-            return seg;
-          });
-          expect(hasSchemaPropertyPath(planSchema, normalizedParts, published), `stage_shot pointer "${ptrMatch[0]}" invalid against plan schema`).toBe(true);
-        }
+      // 3) 3D-BOX 三个平坦动词不得再包含 RFC-6902 JSON Pointer 路径或旧字段名
+      if (verb.name === "stage_scene" || verb.name === "stage_cast" || verb.name === "stage_camera") {
+        expect(JSON.stringify(published.properties), `${verb.name} must not advertise RFC-6902 patch paths`).not.toMatch(/\/(shots|actors|scene|blocking)\//);
       }
 
       if (verb.name === "add_shots") {

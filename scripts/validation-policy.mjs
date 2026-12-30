@@ -280,11 +280,13 @@ const ORPHAN_PATTERNS = [
 // 规矩文字评测的离线演练（evals/t-text 的 node 测试）：30 天在合并请求上真抓到 0 件、拦错 3 次，碰到它或它判分用的脚本才跑，合入主干那一遍带着。
 const EVAL_REHEARSAL_PATTERNS = [
   /^evals\/t-text\//,
-  /^scripts\/(?:pr-body-criteria|pr-judgement-lib|check-direction-trailer|run-node-test-suites)\.mjs$/,
+  /^scripts\/(?:pr-body-criteria|pr-judgement-lib|run-node-test-suites)\.mjs$/,
 ]
 
 // 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
 export const SITE_REBUILD_PATTERNS = Object.freeze([
+  /^(?:site-demo\.html|vite\.siteDemo\.config\.ts|scripts\/build-tailwind\.mjs)$/,
+  /^src\/siteDemo\//,
   /^marketing(?:-docs)?\//,
   /^scripts\/(?:site|marketing|covers|seo)\//,
   /^scripts\/(?:build-marketing-(?:docs|site|sitemap)|check-site[^/]*)(?:\.|$)/,
@@ -303,12 +305,13 @@ export const SITE_REBUILD_PATTERNS = Object.freeze([
 
 export function shouldRunSiteDeployRebuild(changedFiles, options = {}) {
   const files = normalizeEntries(changedFiles)
+  const touched = touchedEntries(files)
   const eventName = options.eventName || 'pull_request'
   const requestedMode = options.requestedMode || ''
   if (requestedMode === 'full' || eventName === 'workflow_dispatch' || files.length === 0) return true
-  if (files.some(({ path }) => matchesAny(path, SITE_REBUILD_PATTERNS))) return true
+  if (touched.some(({ path }) => matchesAny(path, SITE_REBUILD_PATTERNS))) return true
   const policy = classifyValidationPolicy(files, options)
-  if (policy.failClosed && !files.every(({ path }) => matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS))) return true
+  if (policy.failClosed && !touched.every(({ path }) => matchesAny(path, VALIDATION_INFRASTRUCTURE_PATTERNS))) return true
   return false
 }
 
@@ -404,13 +407,17 @@ function normalizePath(file) {
     .replace(/^\.\//, '')
 }
 
+function touchedEntries(files) {
+  return files.flatMap((entry) => (entry.oldPath ? [entry, { ...entry, path: entry.oldPath }] : [entry]))
+}
+
 function normalizeEntries(changedFiles) {
   return changedFiles.map((entry) =>
     typeof entry === 'string'
       ? { status: 'M', path: normalizePath(entry) }
       : {
           status: String(entry.status || 'M'),
-          path: normalizePath(entry.path),
+          path: normalizePath(entry.newPath ?? entry.path),
           ...(entry.oldPath ? { oldPath: normalizePath(entry.oldPath) } : {}),
           ...(entry.packagingUnchanged ? { packagingUnchanged: true } : {}),
         },
@@ -450,6 +457,7 @@ export const LARGE_CHANGE_FILES = 50
 
 export function classifyValidationPolicy(changedFiles, options = {}) {
   const files = normalizeEntries(changedFiles)
+  const touched = touchedEntries(files)
   const eventName = options.eventName || 'pull_request'
   const requestedMode = options.requestedMode || ''
 
@@ -462,11 +470,11 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
   const pullRequest = eventName === 'pull_request'
   // Prove the whole diff is documentation before exempting deletion uncertainty.
   // Image extensions alone cannot distinguish docs from shipped/test assets.
-  const docsOnly = files.every(({ path, status }) =>
+  const docsOnly = touched.every(({ path, status }) =>
     /^(?:A|M|D)$/.test(status) && DOCS_ONLY_PATTERN.test(path),
   )
-  const validationInfrastructure = files.filter((entry) => isValidationInfrastructure(entry.path, pullRequest))
-  const ambiguousStructuralChange = files.find(
+  const validationInfrastructure = touched.filter((entry) => isValidationInfrastructure(entry.path, pullRequest))
+  const ambiguousStructuralChange = touched.find(
     (entry) =>
       (entry.status.startsWith('D') || entry.status.startsWith('R')) &&
       !docsOnly &&
@@ -477,7 +485,6 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
   if (ambiguousStructuralChange && (!pullRequest || files.some(({ status, oldPath }) => status.startsWith('R') && !oldPath))) {
     return failClosed(files, 'deletion_or_rename_fail_closed')
   }
-  const touched = files.flatMap((entry) => (entry.oldPath ? [entry, { ...entry, path: entry.oldPath }] : [entry]))
   if (!docsOnly) {
     const unrecognized = touched.find((entry) =>
       !DOCS_ONLY_PATTERN.test(entry.path)
@@ -608,7 +615,7 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
   // 本机 gates 默认按 PR 判；push / merge_group 仍跑冒烟，合后收据不变。
   if (
     pullRequest && !docsOnly && !policy.failClosed && policy.reasons.length === 0 &&
-    files.every(({ status, path }) => (status === 'A' || status === 'M') && STATIC_CHECK_FILES.has(path))
+    touched.every(({ status, path }) => (status === 'A' || status === 'M') && STATIC_CHECK_FILES.has(path))
   ) {
     policy.coreSmoke = false
     policy.reason = 'static_checks_only'

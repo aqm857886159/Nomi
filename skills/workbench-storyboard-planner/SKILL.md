@@ -23,6 +23,9 @@ metadata:
       summary:
         zh-CN: 把短故事拆成有序镜头，整理为可审阅的分镜方案。
         en: Turn a short story into an ordered, reviewable storyboard plan.
+      creatorSummary:
+        zh-CN: "把文案或故事拆成按镜排序的分镜方案，先给你审阅和微调再铺到画布。"
+        en: "Turn a brief or story into an ordered, reviewable storyboard plan before placing it on the canvas."
       appliesTo:
       - text
       group:
@@ -173,7 +176,7 @@ license: AGPL-3.0-only
 **落到 `durationSec`**：
 - 算出 **低于所选模式时长下限** → 按目录支持值调整或与邻镜合并。
 - 算出 **所选模式支持范围内** → 一镜，时长 = 算出值。
-- 算出 **超过上限** → **拆成连续多镜**（同场景内按「开口前 / 说话中 / 说话后」就近拆，每镜 ≤ 上限，`anchorIds` 复用同锚、靠首尾帧承接），别硬塞进一镜被截断。
+- 算出 **超过上限** → **拆成连续多镜**（同场景内按「开口前 / 说话中 / 说话后」就近拆，每镜 ≤ 上限，`anchorIds` 复用同锚；动作没断、机位没换的才用尾帧接，能换机位的就换），别硬塞进一镜被截断。
 
 > 例：「喉结滚→扑身→抓豆→举到脸前→（举着手抖）说 28 字三句」= 铺垫(1+3+2+2)=8s + max(台词 28÷4+1.2=8.2s, 手抖并行)=8.2s → 一拍 16.2s → 超 12s 上限 → 拆 2 镜。
 

@@ -19,6 +19,9 @@ metadata:
       summary:
         zh-CN: 读取当前文稿，追加或改写内容，并保留分镜列表格式。
         en: Read, append and revise the current creation document.
+      creatorSummary:
+        zh-CN: "读取并改写当前创作文稿，同时保留原有的分镜与脚本格式。"
+        en: "Read and revise your current document while keeping its script and shot formatting intact."
       appliesTo:
       - text
       group:

@@ -68,6 +68,7 @@ export function InlineParameterPanelSurface({
         ...(panelInit?.measured ? {} : { visibility: 'hidden' as const }),
         ...(panelInit?.side === 'above' && panelInit.measured ? { bottom: panelInit.top } : { top: panelInit?.top }),
         width: PANEL_W,
+        maxWidth: 'calc(100vw - 16px)',
         boxShadow: 'var(--workbench-shadow-pop)',
       }}
     >

@@ -75,6 +75,7 @@ const { assetReadInputForAlias } = await load('electron/shared/agentCapabilities
 const { exportReadInputForAlias, exportWriteInputForAlias } = await load('electron/shared/agentCapabilities/exportCapabilities.ts')
 const { timelineWriteInputForAlias } = await load('electron/shared/agentCapabilities/timelineWrite.ts')
 const { canvasDeleteInputForAlias } = await load('electron/shared/agentCapabilities/canvasDelete.ts')
+const { DIRECTOR_WRITE_CAPABILITY, directorWriteSemanticInputSchema } = await load('electron/shared/agentCapabilities/directorWrite.ts')
 const { canvasWriteSemanticInputSchema } = await load('electron/shared/agentCapabilities/canvasWrite.ts')
 const { librarySearchInputForAlias } = await load('electron/shared/agentCapabilities/librarySearch.ts')
 const { skillWriteInputForAlias } = await load('electron/shared/agentCapabilities/skillWrite.ts')
@@ -88,12 +89,13 @@ const { transcriptReadInputForAlias } = await load('electron/shared/agentCapabil
  */
 const TRANSLATOR_CONSUMED = {
   'check_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；域内宿主只接收自己的 jobId/operationId，不再次选择任务域',
+  'check_job/untilDone': 'laneExtendedDesktopPorts 在预检期自己消费（等到没有在跑的再读一次）；域内宿主只管读，不知道有人在等',
+  'add_shots/filmTableId': 'draftShotsProjection 把它和每一镜的 filmRowIds、durationSec 合成 storyboard.learnedFrom',
+  'add_shots/filmNote': '同上：合进 storyboard.learnedFrom.note；没给 filmTableId 就没有表可以写它',
   'cancel_job/domain': 'laneVerbTransport.verbToTransportCall 消费为 generation/export lane；laneExtendedDesktopPorts 先要求明确任务域，禁止用取消失败探测另一个域',
   'look_at_canvas/nodeIds': '读口照旧整张画布一份；laneCanvasTools 拿它决定回执里哪几张给整句提示词，不下传宿主',
   'read_script/scope': 'scope 是契约的 operation 判别值，翻译成 full/selection 后由方法名承载',
   'write_script/where': '同上：where 翻成 document.write 的 operation（insert/replace/append）',
-  'stage_shot/staging': '包裹对象摊平进 create_staging_reference 的字段',
-  'stage_shot/cameraMove': '包裹对象摊平进 create_camera_move 的字段',
   'make_artifact/fileType': '折进 artifact.fileType（节点内部结构），值仍在 payload 里',
   // 探针拿到的类型总是第一个枚举值 cut；别的类型和长度到没到，`timelineTools.test.ts` 用真内核逐个查。
   'set_transitions/items[].type': 'cut 就是「去掉转场」：折成 transition 的 action:remove，其余类型原样下传',
@@ -121,6 +123,11 @@ function hostBridge(lane, toolName, args) {
       if (!timelineWriteInputForAlias(toolName, args)) throw new Error(`timeline 桥不认 ${toolName}`)
       return
     case 'canvas':
+      if (toolName === DIRECTOR_WRITE_CAPABILITY.id) {
+        const parsed = directorWriteSemanticInputSchema.safeParse(args)
+        if (!parsed.success) throw new Error(issuesOf(parsed.error))
+        return
+      }
       if (toolName === 'nomi_canvas_edit') {
         const parsed = canvasWriteSemanticInputSchema.safeParse(args)
         if (!parsed.success) throw new Error(issuesOf(parsed.error))
@@ -192,7 +199,7 @@ function instanceFor(schema, requiredOnly) {
 
 /**
  * 从一个合法种子出发，把 schema 允许的每个缺席字段逐个试着补上，保留仍然合法的那些。
- * 跨字段约束（`stage_shot` 的二选一、范围的两端同在）因此天然被尊重——不必在门岗里复述一遍。
+ * 跨字段约束（`stage_cast` 至少给一组变更、范围的两端同在）因此天然被尊重——不必在门岗里复述一遍。
  */
 function saturate(seed, published, verbSchema) {
   let current = clone(seed)
@@ -289,6 +296,8 @@ function hostFieldValues(value, out = []) {
   // 只有到达宿主的 taskKind、参数键能还原 media、options[].name 与 reset[]。
   if (typeof value.taskKind === 'string') out.push(modelKindForTaskKind(value.taskKind))
   if (isRecord(value.parameters)) out.push(...Object.keys(value.parameters))
+  if (typeof value.over_shoulder === 'string') out.push(`over_shoulder:${value.over_shoulder}`)
+  if (typeof value.pov === 'string') out.push(`pov:${value.pov}`)
   for (const item of Object.values(value)) hostFieldValues(item, out)
   return out
 }
@@ -396,6 +405,8 @@ function fieldProbes(verb, published, minimal) {
         parent[key] = instanceFor(child, false)
         // 首帧模型只传给要求画首帧的镜头。在探针里实际要一张，才能检验模型有没有传下去。
         if (verb.name === 'add_shots' && key === 'firstFrameModel') attempt.shots[0].firstFramePrompt = 'still'
+        // 拆解表的行号归属于那张表：给一个表号，探针才检验得出 filmRowIds 真的落进了 storyboard.learnedFrom.rowIds。
+        if (verb.name === 'add_shots' && key === 'filmRowIds') attempt.filmTableId = 'table-1'
         const parsed = verb.schema.safeParse(attempt)
         if (parsed.success) probes.push({ path: pathLabel, field: key, args: parsed.data })
       } else if (isRecord(child) && child.type === 'object') {
@@ -616,8 +627,9 @@ const PLAN_SHOT_ANCHOR_IDS = '这不是信封重建：对象里的 anchorIds 是
 const ENVELOPE_REBUILD_ALLOWED = {
   'src/devlab/designLab/generationList/generationListLabKit.tsx {shotId, anchorIds}': PLAN_SHOT_ANCHOR_IDS,
   'electron/shared/storyboard/storyboardSubjectAdapter.ts {shotId, anchorIds}': PLAN_SHOT_ANCHOR_IDS,
+  'src/devlab/designLab/storyboardFrames/storyboardFramesFixtures.ts {shotId, title, anchorIds}': PLAN_SHOT_ANCHOR_IDS,
   'src/workbench/creation/storyboard/agentStoryboardDesign.ts {shotId, title}': 'inspectTargets 只返回 ShotAddress（方案、行号、标题、节点），用于消歧，不传候选或重建信封',
-  'electron/shared/agentCapabilities/generationPlanSchemas.ts {shotId, title, keyframe}': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
+  'electron/shared/agentCapabilities/generationPlanSchemas.ts {shotId, title}': '这不是信封重建：对象是 Zod 的 planShotSchema.omit(...) 剥离掩码，用于从分镜计划派生 authorShape，不构造或传递镜头信封',
 }
 
 function sourceFiles() {

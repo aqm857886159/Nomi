@@ -7,6 +7,7 @@ import { isDialogPhase } from './updateDialogView'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import {
+  EMPTY_UPDATE_MEMORY,
   reduceUpdaterState,
   UPDATER_INITIAL_STATE,
   type UpdateEvent,
@@ -26,11 +27,9 @@ export type UpdateStoreState = {
   installBlocked: boolean
 }
 
-const EMPTY_MEMORY: UpdateReminderMemory = { dismissedBanners: [], updatedCard: null }
-
 export const useUpdateStore = create<UpdateStoreState>(() => ({
   updater: UPDATER_INITIAL_STATE,
-  memory: EMPTY_MEMORY,
+  memory: EMPTY_UPDATE_MEMORY,
   dialogOpen: false,
   replay: null,
   macStepsShown: false,
@@ -95,7 +94,7 @@ export function resetUpdateStoreForTests(): void {
   stopSync?.()
   stopSync = null
   subscribers = 0
-  useUpdateStore.setState({ updater: UPDATER_INITIAL_STATE, memory: EMPTY_MEMORY, dialogOpen: false, replay: null, macStepsShown: false, installBlocked: false })
+  useUpdateStore.setState({ updater: UPDATER_INITIAL_STATE, memory: EMPTY_UPDATE_MEMORY, dialogOpen: false, replay: null, macStepsShown: false, installBlocked: false })
 }
 
 /** ✕ 热修横幅：先在本地立刻收起，再让主进程记住（一次性，之后不再出）。 */

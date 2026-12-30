@@ -334,7 +334,7 @@ type FailureView = {
   readonly hint: string
   readonly detail: string
   readonly problem: NomiProblemIdentity
-  readonly primary: 'open-settings' | 'top-up' | 'retry' | 'feedback' | 'switch-model'
+  readonly primary: 'open-settings' | 'top-up' | 'retry' | 'feedback' | 'switch-model' | 'new-thread'
   readonly actionLabel: string
   /** 动作表给的次动作（只有生成类失败才有），紧跟主钮、文字钮。 */
   readonly secondary?: { readonly action: 'retry' | 'switch-model' | 'open-settings' | 'top-up'; readonly label: string }
@@ -356,11 +356,23 @@ type FailureTranslate = (key: string, options?: Record<string, unknown>) => stri
 
 function projectFailureView(
   input: { readonly raw: string; readonly transient?: boolean; readonly localizedReason?: string; readonly identity?: NomiProblemIdentity },
-  options: { readonly action?: string; readonly hasOnAction: boolean },
+  options: { readonly action?: string; readonly hasOnAction: boolean; readonly newThread?: boolean },
   t: FailureTranslate,
 ): FailureView {
   const report = describeSurfaceFailure(input.raw, input.transient)
   const problem = input.identity ?? report.identity
+  // 对话太长：再发一次还是装不下，能接着做的只有开新对话，或换一个装得下的模型。报文归类出来的提示说的是同一件事，不再重复。
+  if (options.newThread) {
+    return {
+      summary: input.localizedReason ?? '',
+      hint: '',
+      detail: report.raw,
+      problem,
+      primary: 'new-thread',
+      actionLabel: t('agentResident.newThread'),
+      secondary: { action: 'switch-model', label: narrateErrorActionLabel('switch-model', 'secondary') },
+    }
+  }
   // 上一环已经认出原因（对话命令的码、超时事实）时，标题那句就是全部；报文归类出来的提示讲的是另一个原因，不显示。
   const alreadyNamed = input.identity !== undefined && input.identity.class !== 'unknown' && !isGenerationIdentity(input.identity)
   // 投影事实给出的超时身份（`trace.model-timeout:*`）只换反馈码：按钮照原样。
@@ -397,11 +409,13 @@ function projectFailureView(
 function useFailureActions({
   view,
   onAction,
+  onNewThread,
   onFeedback,
   anchorRef,
 }: {
   view: Pick<FailureView, 'primary' | 'secondary' | 'problem' | 'summary'> & { readonly detail?: string }
   onAction?: () => void
+  onNewThread?: () => void
   onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
   /** 错误条自己的根：「换个模型」从这里找所在面板的模型选择器。 */
   anchorRef?: React.RefObject<HTMLElement | null>
@@ -436,8 +450,12 @@ function useFailureActions({
       onAction()
       return
     }
+    if (action === 'new-thread' && onNewThread) {
+      onNewThread()
+      return
+    }
     runFeedback()
-  }, [anchorRef, onAction, runFeedback, view.detail, view.summary])
+  }, [anchorRef, onAction, onNewThread, runFeedback, view.detail, view.summary])
   const runPrimary = React.useCallback(() => run(view.primary), [run, view.primary])
   const secondaryAction = view.secondary?.action
   const runSecondary = React.useCallback(() => { if (secondaryAction) run(secondaryAction) }, [run, secondaryAction])
@@ -454,10 +472,12 @@ function useFailureActions({
  * 过程里没做成的那一步：和别的步骤同一行格式，原因写全、可以换行，右边一颗「重来」。
  * 整轮没成（服务商、断网）用下面的 `V4ErrorBar`。
  */
-export function V4ToolFailureRow({ receipt, count = 1, onAction, onFeedback }: {
+export function V4ToolFailureRow({ receipt, count = 1, hideLabel = false, onAction, onFeedback }: {
   receipt: ToolReceipt & { summary: string }
   /** 同一步连着没成的次数。 */
   count?: number
+  /** 剪辑页不出现「调整时间线」这类工具名，只直接说清原因和重来。 */
+  hideLabel?: boolean
   onAction?: () => void
   onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
 }): JSX.Element {
@@ -472,7 +492,7 @@ export function V4ToolFailureRow({ receipt, count = 1, onAction, onFeedback }: {
     <div className="flex min-h-6 min-w-0 items-start gap-2 px-0.5 text-caption" data-v4-block="tool" data-status={receipt.status} data-v4-tool-failed="true">
       <span className="flex h-[1lh] shrink-0 items-center text-nomi-danger" aria-hidden="true"><ToolStatusIcon status="output-error" size={13} /></span>
       <p className="m-0 min-w-0 flex-1 whitespace-pre-line [overflow-wrap:anywhere]">
-        <span className="mr-2">{receipt.label}{count > 1 ? ` ${t('agentPanelV4.toolGroupCount', { count })}` : ''}</span>
+        {!hideLabel ? <span className="mr-2">{receipt.label}{count > 1 ? ` ${t('agentPanelV4.toolGroupCount', { count })}` : ''}</span> : null}
         <span className="text-nomi-ink-80" data-v4-tool-reason>{receipt.output ?? receipt.summary}</span>
       </p>
       <WorkbenchButton size="xs" variant="default" className="shrink-0" onClick={runPrimary}>
@@ -486,7 +506,7 @@ export function V4ToolFailureRow({ receipt, count = 1, onAction, onFeedback }: {
  * 紧凑内联错误卡（UI-3）：柔和圆角浅红卡片，单行收拢重试 / 复制 / 反馈 / 技术详情与可选关闭钮。
  * 专用于面板级输入/连接报错、整轮终止 / 服务商 / 任务卡级错误。
  */
-export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, identity, action, onAction, onFeedback, onDismiss }: {
+export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, identity, action, onAction, onNewThread, onFeedback, onDismiss }: {
   reason: string
   raw?: string
   transient?: boolean
@@ -494,17 +514,19 @@ export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, i
   identity?: NomiProblemIdentity
   action?: string
   onAction?: () => void
+  /** 对话太长才给：开一段新对话接着聊。给了它，主钮就是它。 */
+  onNewThread?: () => void
   onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
   onDismiss?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
   const view = projectFailureView(
     { raw, transient, localizedReason, identity },
-    { action, hasOnAction: Boolean(onAction) },
+    { action, hasOnAction: Boolean(onAction), newThread: Boolean(onNewThread) },
     t,
   )
   const rootRef = React.useRef<HTMLDivElement | null>(null)
-  const { hasSeparateRecover, runPrimary, runSecondary, runFeedback } = useFailureActions({ view, onAction, onFeedback, anchorRef: rootRef })
+  const { hasSeparateRecover, runPrimary, runSecondary, runFeedback } = useFailureActions({ view, onAction, onNewThread, onFeedback, anchorRef: rootRef })
   return (
     <div
       ref={rootRef}

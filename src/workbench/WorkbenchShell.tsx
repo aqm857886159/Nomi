@@ -30,6 +30,7 @@ import { useShellLayoutStore } from '../ui/app-shell/shell/shellLayoutStore';
 import { bindPerfScene } from './observability/perfScene';
 import { useFirstFilmSession } from './onboarding/useFirstFilmSession';
 import { GenerationViewSwitcher } from './generation/list/GenerationViewSwitcher';
+import { usePendingContentDeepLink } from './library/libraryContentDeepLink';
 
 // 工作区懒加载走容错域（审计 A5）：单个工作区 chunk 失败不拖死其余工作区。
 const CreationWorkspace = lazyWithChunkBoundary(
@@ -233,6 +234,12 @@ export default function WorkbenchShell({
     const generationDocked = useShownForm('generation') === 'dock';
     const railCollapsed = useShellLayoutStore((state) => state.railCollapsed);
     const setRailCollapsed = useShellLayoutStore((state) => state.setRailCollapsed);
+    const pendingDeepLink = usePendingContentDeepLink();
+    React.useEffect(() => {
+        if (pendingDeepLink && (pendingDeepLink.kind === 'skill' || pendingDeepLink.kind === 'prompt')) {
+            setRailCollapsed(false);
+        }
+    }, [pendingDeepLink, setRailCollapsed]);
     const stepperMeta = useStepperMeta();
     const [mountedWorkspaceModes, setMountedWorkspaceModes] = React.useState<
         WorkspaceMode[]
@@ -358,7 +365,7 @@ export default function WorkbenchShell({
                                     dockTarget={agentDock}
                                     layerTarget={agentSurface === 'generation' ? generationAgentLayer : null}
                                     cornerTarget={agentSurface === 'generation' ? generationAgentCorner : agentSurface === 'preview' ? previewAgentCorner : null}
-                                    agent={<ProjectAgentResidentShell surface={agentSurface} />}
+                                    agent={<ProjectAgentResidentShell surface={agentSurface} projectName={projectName} />}
                                 />
                             </div>
                         </main>

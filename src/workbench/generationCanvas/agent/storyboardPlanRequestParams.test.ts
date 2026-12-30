@@ -20,8 +20,8 @@ const entries = buildModelEntryIndex(
   buildAgentModelEntries([
     // GPT Image 2：档案声明 canonical `aspect_ratio`（`electron/shared/modelArchetypes/gptImage2.ts`）。
     { value: 'gpt-image-2', label: 'GPT Image 2', modelKey: 'gpt-image-2', vendor: 'kie', kind: 'image' },
-    // Agnes Image 2.0：档案只声明像素 `size`，**没有** aspect_ratio 控件。
-    { value: 'agnes-image-2.0-flash', label: 'Agnes Image', modelKey: 'agnes-image-2.0-flash', vendor: 'agnes', kind: 'image' },
+    // 魔搭图像（Tongyi-MAI/Z-Image-Turbo）：档案只声明像素 `size`，**没有** aspect_ratio 控件。
+    { value: 'Tongyi-MAI/Z-Image-Turbo', label: 'Z-Image Turbo (ModelScope)', modelKey: 'Tongyi-MAI/Z-Image-Turbo', vendor: 'modelscope', kind: 'image' },
   ] satisfies ModelOption[]),
 )
 
@@ -54,6 +54,33 @@ describe('整片默认 → runner 读的那份 meta', () => {
     expect(buildPlannedNodeMeta(node, entries)).toMatchObject({ modelKey: 'gpt-image-2', aspect_ratio: '9:16' })
   })
 
+  it.each([
+    ['手动', (plan: StoryboardPlan, kind: 'image' | 'video') => updateShotAt(plan, 0, shotKindPatch(plan.shots[0], kind))],
+    ['助手', (plan: StoryboardPlan, kind: 'image' | 'video') => previewStoryboardPatchShots(plan, { operation: 'patch_shots', select: { kind: 'all' }, patch: { shotKind: kind } }).nextPlan],
+  ])('%s把视频镜切到图片再切回，保留手改画面、过渡和已选首尾', (_way, changeKind) => {
+    const video = planOf('seedance-2-0', 'apimart')
+    const original = video.shots[0]
+    original.shotKind = 'video'
+    original.durationSec = 5
+    original.frames = ['远景', '中景', '近景'].map((prompt, i) => ({
+      id: `frame-${i + 1}`,
+      source: { kind: 'generate', prompt },
+    }))
+    original.frameTransitions = [{ fromFrameId: 'frame-1', toFrameId: 'frame-2', prompt: '慢推' }]
+    original.endpointChoice = { modelKey: 'seedance-2-0', modeId: 'first_last', frameIds: ['frame-1', 'frame-2'] }
+    const image = changeKind(video, 'image')
+    expect(image.shots[0]).toMatchObject({ shotKind: 'image', frames: original.frames })
+    const restored = changeKind(image, 'video').shots[0]
+    expect(restored).toMatchObject({
+      shotKind: 'video',
+      frames: original.frames,
+      frameTransitions: original.frameTransitions,
+      endpointChoice: original.endpointChoice,
+    })
+    expect(restored.inactiveFirstFrameDraft).toBeUndefined()
+    expect(restored.modelKey).toBeUndefined()
+  })
+
   it('行覆盖同样贯通到底', () => {
     const plan = planOf('gpt-image-2', 'kie')
     plan.shots[0].params = { aspect_ratio: '1:1' }
@@ -66,8 +93,8 @@ describe('整片默认 → runner 读的那份 meta', () => {
     expect(requestMeta(plan)?.aspect_ratio).toBe('auto')
   })
 
-  it('只有像素尺寸可选的模型（Agnes 的 size 是 1024x1024 这种写法）：整片竖屏落到它的竖图，不多带一个它不认的键', () => {
-    const meta = requestMeta(planOf('agnes-image-2.0-flash', 'agnes'))
+  it('只有像素尺寸可选的模型（魔搭图像）：整片竖屏落到它的竖图，不多带一个它不认的键', () => {
+    const meta = requestMeta(planOf('Tongyi-MAI/Z-Image-Turbo', 'modelscope'))
     expect(meta?.aspect_ratio).toBeUndefined()
     expect(meta?.size).toBe('720x1280')
   })

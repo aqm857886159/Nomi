@@ -157,6 +157,14 @@ function projectCatalogExecutionMeta(meta: Record<string, unknown>, catalogMeta:
   return projectParameterReferenceSlots(replaceCustomCapabilityContractMeta(meta, catalogMeta), catalogMeta)
 }
 
+/** 选着的模型被名单停住：和主进程那道门同一个码，说「换一个」，不说「没连上」。 */
+function refusePausedRow(rows: readonly ModelCatalogModelDto[]): void {
+  const paused = rows.find((row) => !row.availability.usable && row.availability.reason === 'model_paused')
+  if (!paused) return
+  const subject = paused.labelZh?.trim() || paused.modelKey
+  throw new Error(tagNomiError('model-paused', i18n.t('generationCommon.observability.error.modelPaused.reason', { subject }), { subject }))
+}
+
 /** 一批节点问几次目录都是同一份答案：整批只读一次，也免得读到一半换了家。 */
 export function catalogReadOnce(): Pick<CatalogTaskActionOptions, 'listCatalogVendors' | 'listCatalogModels'> {
   let vendors: Promise<ModelCatalogVendorDto[]> | undefined
@@ -170,6 +178,25 @@ export function catalogReadOnce(): Pick<CatalogTaskActionOptions, 'listCatalogVe
       return known
     },
   }
+}
+
+function canDiagnoseKindMismatch(availability: ModelCatalogModelDto['availability'], vendor: ModelCatalogVendorDto): boolean {
+  if (availability.usable) return true
+  // 只有缺声明 / 请求格式才会先于凭据被报告。这两种情况下另核对连接，改类型后仍须重新准入。
+  if (availability.reason !== 'model_unpublished' && availability.reason !== 'capability_incomplete') return false
+  return vendor.authType === 'none' || Boolean(vendor.hasApiKey)
+}
+
+/** 生成框和执行前校验都按原供应商和型号（含别名）核对，不从同名的另一家推断类型。 */
+export function pinnedCatalogSelection(
+  models: readonly ModelCatalogModelDto[], vendor: ModelCatalogVendorDto, modelKey: string, kind: BillingModelKind,
+) {
+  const rows = models.filter((row) => row.vendorKey === vendor.key && [row.modelKey, row.modelAlias].includes(modelKey))
+  const matching = rows.filter((row) => row.kind === kind && row.enabled)
+  const registered = rows[0]
+  const kindMismatch = !matching.length && registered?.enabled && registered.kind !== kind
+    && canDiagnoseKindMismatch(registered.availability, vendor)
+  return { rows, matching, registered, usable: matching.find((row) => row.availability.usable), kindMismatch }
 }
 
 export async function resolveExecutableNodeFromCatalog(
@@ -196,29 +223,17 @@ export async function resolveExecutableNodeFromCatalog(
   const pinnedVendor = vendors.find((row) => row.key === vendor)
   if (modelKey && pinnedVendor?.enabled) {
     try {
-      const kind = catalogKindForNode(node)
-      const rows = (await listCatalogModels({ vendorKey: vendor })).filter((row) =>
-        row.vendorKey === vendor && [row.modelKey, row.modelAlias].includes(modelKey),
+      const { rows, matching, registered, usable, kindMismatch } = pinnedCatalogSelection(
+        await listCatalogModels({ vendorKey: vendor }), pinnedVendor, modelKey, catalogKindForNode(node),
       )
-      const matching = rows.filter((row) => row.kind === kind && row.enabled)
-      const usable = matching.find((row) => row.availability.usable)
       if (usable) return { ...node, meta: projectCatalogExecutionMeta(node.meta || {}, usable.meta) }
+      refusePausedRow(matching)
 
       // 与 findExecutableModel 同序：当前 kind 没有启用候选时，以同名登记行诊断。
       // 行已退役或类型错配时保留节点身份，主进程会在发送前给出具体原因与修复目标。
-      const registered = rows[0]
-      if (!registered) return node
+      if (!registered || kindMismatch) return node
       if (rows.every((row) => !row.enabled)) {
         throw stoppedByModel(undefined, translateModelDisplayText(registered.labelZh?.trim() || storedModelName([node], vendor, modelKey) || i18n.t('generationCommon.parameters.originalModel')))
-      }
-      if (!matching.length && registered.enabled && registered.kind !== kind) {
-        const availability = registered.availability
-        if (availability.usable) return node
-        // 缺声明 / 请求格式会先于凭据被报告；此时只核对连接凭据以决定能否显示改类型的动作。
-        // 行仍不可执行。重试时按新类型重建的通道和最新目录重新做准入。
-        if (availability.reason === 'model_unpublished' || availability.reason === 'capability_incomplete') {
-          if (pinnedVendor.authType === 'none' || pinnedVendor.hasApiKey) return node
-        }
       }
     } catch (error) {
       if (matchNomiErrorCode((error as Error)?.message)) throw error

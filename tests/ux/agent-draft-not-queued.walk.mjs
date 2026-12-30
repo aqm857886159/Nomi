@@ -48,7 +48,7 @@ const GO = 'S_DRAFT_GO：好，现在生成吧。'
 const PLAN_CALL = 's-draft-hold-1'
 const GENERATE_CALL = 's-draft-go-1'
 const TASK_TRIGGER = '[data-task-center-trigger="true"]'
-/** UxU1AgentTopbar 拍板：任务中心进度环（只在有任务进行中时渲染）。 */
+// 制作计划在等确认时有环，交给画布生成后只保留忙碌态。
 const TASK_RING = `${TASK_TRIGGER} [data-task-center-ring="true"]`
 const TASK_PANEL = '[data-nomi-right-panel="tasks"]'
 
@@ -196,6 +196,21 @@ try {
   expect(walk.fixture.images, '卡在等：供应商仍然一次请求都没收到').toHaveLength(0)
   expect(await landingHasRun(win, operationId), '报价卡在等人：画布落地 host 仍读着这份 Run').toBe(true)
   await expect.poll(async () => saysOnly(await nodeFace(win, nodeId), 'awaiting_confirmation', 'en'), { message: '报价卡在等人：节点只挂「等你确认」（不说排队）', timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
+  // 同一镜、同一按钮：现在只有一份等人确认的制作计划，不能把环当作派单凭证。
+  const plans = await win.evaluate((id) => window.nomiDesktop.productionRuns.list(id), projectId)
+  expect(plans.find((run) => run.runId === operationId)?.generationPlan, '任务中心读到的正是这份待确认计划').toEqual({ state: 'draft' })
+  const taskButton = win.locator(TASK_TRIGGER).first()
+  const ring = win.locator(TASK_RING)
+  await expect(taskButton).toHaveAttribute('data-task-center-pending', '1')
+  await expect(taskButton.locator('[data-task-center-dot]'), '制作计划等确认：有提醒点').toBeVisible()
+  await expect(ring, '只有制作计划等确认时，进度环可见').toBeVisible()
+  const ringProof = await proveProbe(ring, '同一份制作计划的进度环已出现')
+  await expect(ring.locator('circle[stroke-dasharray]'), '环有前景弧线').toBeVisible()
+  expect(await taskButton.getAttribute('data-task-center-progress'), '未派单的制作计划不显示虚构百分比').toBeNull()
+  await expect(ring.locator('circle[stroke-dasharray="28 54"]'), '制作活动环不虚构百分比').toBeVisible()
+  await expectAbsent(taskButton.locator('[data-task-center-count]'), { provenBy: ringProof, message: '制作环不叠旧数字徽标' })
+  await expect(taskButton, '制作环内不印数字').toHaveText('')
+  expect(walk.fixture.images, '任务按钮出现制作环时仍未发送').toHaveLength(0)
   await walk.snap('card-waiting-en')
   // D2 Q3c（用户 2026-10-23）：面板出价开着、这一镜还没决定 → 节点 ↑ 就是用户对这一镜的决定，按得下去
   // （按下去画布发这一镜、卡认出就不再交；那一下的集成证据在 agentPanelSpendCard.e2e 任务 C 与 sameShotOnceDoors M1）。
@@ -221,7 +236,10 @@ try {
   expect(inFlight.oldOverlay, '旧的模糊遮罩 + 大 N 不在').toBe(false)
   expect(inFlight.placeholder, '旧的批次占位不在').toBeNull()
   await expect(win.locator(TASK_TRIGGER).first(), '真的在跑：任务按钮待处理数为 1').toHaveAttribute('data-task-center-pending', '1')
-  await expect(win.locator(TASK_RING).first(), '真的在跑：任务按钮显示进度环').toBeVisible()
+  await expect(taskButton, '单镜已交给画布：任务按钮忙碌').toHaveAttribute('data-task-center-tone', 'busy')
+  await expectAbsent(ring.or(taskButton.locator('[data-task-center-count]')), { provenBy: ringProof, message: '同一镜已交给画布，制作环收起且无旧数字徽标' })
+  await expect(taskButton, '交接后仍只有这一镜').toHaveAttribute('data-task-center-pending', '1')
+  await expect(taskButton, '单镜生成不显示旧数字徽标').toHaveText('')
   // D2 一台发动机：卡上点「生成」= 把这一镜交给画布那一台。制作 Run 自己不派作业、计划一直是草稿，
   // 出价按「已交给画布」关，作业住在画布那一镜的单镜 Run 里（按镜的盘上证据）。
   await expect.poll(async () => (await offerFacts(win, projectId, operationId)).handOvers.map((entry) => `${entry.by}:${entry.outcome}`),

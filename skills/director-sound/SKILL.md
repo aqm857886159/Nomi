@@ -12,6 +12,9 @@ metadata:
       summary:
         zh-CN: 声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，服务叙事规划、原生音画视频模型提示词与 Nomi 时间轴后期混音：无原生音轨模型不写音频词，支持原生音频的模型可按需写台词与环境音，BGM 与多镜统一对白交后期。
         en: Plan ambience, effects, music and silence across native-audio models and timeline post-production.
+      creatorSummary:
+        zh-CN: "规划环境音、音效、配乐情绪与留白，供时间轴后期配音与混音参考。"
+        en: "Plan ambience, sound effects, music mood, and silence for your timeline edit."
       appliesTo:
       - text
       group:

@@ -48,7 +48,7 @@ export const zhAgentPanelV4 = {
   canvasDeleted: '先移除已删除的画布引用',
   send: '发送',
   stop: '停止',
-  skill: 'Skill',
+  skill: '技能',
   model: 'GPT-5.6',
   modelChat: '对话',
   modelReasoning: '推理',
@@ -80,9 +80,9 @@ export const zhAgentPanelV4 = {
   skillShotsDesc: '按导演方法论把剧本拆成分镜表',
   skillPace: '节奏剪辑',
   skillPaceDesc: '按情绪曲线收紧或放松每一镜',
-  skillAd: '产品短片',
-  skillAdDesc: '15 秒电商产品片模板',
-  goToSkillLibrary: '去 Skill 库',
+  skillAd: '产品广告片',
+  skillAdDesc: '15–30 秒商业产品片模板',
+  goToSkillLibrary: '去技能库',
   // 模型菜单「推理」那一行下拉顶上的一句共用提示（每档不再各写一句说明，2026-12-05）。
   thinkingHint: '越高想得越久，难题更稳',
   // 模型钮上的「· 档」（档为「关」时钮上不带后缀，所以没有 off）。
@@ -104,13 +104,22 @@ export const zhAgentPanelV4 = {
     max: '最高',
   },
   permission: { request: '请求批准', direct: '直接生成' },
-  permissionShort: { request: '批准', direct: '直接生成' },
   permissionGroup: 'Agent 权限',
-  systemPrompt: '编辑系统提示词',
+  /** 权限菜单每行右边那一句。没定过默认视频模型的新装的人，「直接生成」那一行换成按哪一档、一条多少钱。 */
+  permissionLine: {
+    request: '先给你看要出什么、花多少',
+    direct: '不再问，直接出，照常扣费',
+    directLead: '不再问，',
+    directTier: '视频按 {{resolution}}',
+    directAt: '视频按 {{resolution}}，{{seconds}} 秒{{price}}',
+    directUnpriced: '视频按 {{resolution}}，{{price}}',
+  },
+  /** 每一档完整的规矩：停在那一行上看得到；官网和说明文档印的也是这几句（`scripts/marketing/agent-permissions.mjs`）。 */
   permissionWhy: {
     request: '改文案、摆节点这类能撤销的直接做；要生成，或做撤销不了的事，先停下来等你确认。',
     direct: '要生成就直接开跑，不用一次次确认；同一个镜头连续失败、或要做计划外的生成时会停下来问你，随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。',
   },
+  permissionStillAsks: `${zhIrreversibleApproval}。`,
   /** 「直接生成」档的刹车触发时，报价卡上多出的那一行（只说为什么停，卡本身和「请求批准」下一样）。 */
   brakeRetry: { title: '这一镜连续失败了，先停下问你' },
   brakeOutOfPlan: { title: '这次要生成的镜头不在刚才说好的计划里，先停下问你' },
@@ -174,10 +183,10 @@ export const zhAgentPanelV4 = {
   // 队列
   queueStatus: { draft: '未发送', queued: '排队', running: '进行中', complete: '完成' },
   queueJumpAhead: '插队',
-  processSummary_one: '用了 {{count}} 个工具',
-  processSummary_other: '用了 {{count}} 个工具',
-  processSummaryWithRetries_one: '用了 {{tools}} 个工具 · {{count}} 次重试',
-  processSummaryWithRetries_other: '用了 {{tools}} 个工具 · {{count}} 次重试',
+  processSummary_one: '执行了 {{count}} 步操作',
+  processSummary_other: '执行了 {{count}} 步操作',
+  processSummaryWithRetries_one: '执行了 {{tools}} 步操作 · {{count}} 次重试',
+  processSummaryWithRetries_other: '执行了 {{tools}} 步操作 · {{count}} 次重试',
   processFailed: '{{name}}没成',
   processFailedMore: '{{name}}等 {{count}} 步没成',
   queueDelete: '取消这条指令',
@@ -313,10 +322,12 @@ export const zhAgentPanelV4 = {
   // 答完那一行收据的头两个字。协议上那次是 deny（lane 只有准/不准），
   // 但用户没有拒绝任何东西，他回答了一个问题。
   questionAnswered: '已回答',
+  toolInterrupted: '中断',
   rereadAfterHandEdit: '你刚改过这一处，先看了最新内容',
   receiptUndone: '已撤销',
   undoChanges_one: '撤销这 {{count}} 处',
   undoChanges_other: '撤销这 {{count}} 处',
+  viewChanges: '看改了哪',
   credentialSummary: '在 Nomi 自己的窗口里填，模型看不到。',
   credentialTitle: '这个模型还没配密钥',
   credentialConfirm: '去配置',
@@ -548,6 +559,8 @@ export const zhAgentPanelV4 = {
   spendActionFailed: '暂时无法确认这一步的结果，请查看任务状态后再操作。',
   spendActionNotStarted: '这一下没成，Nomi 没有发出去。再按一次试试。',
   /** 按下去的那一刻卡上的内容刚变了（Agent 改了稿 / 节点刚被改过）：没发起，看一眼现在的样子再按。 */
+  directTierNotSaved: '无法确认已保存的清晰度，未切换到直接生成。请重试。',
+  spendTierNotSaved: '这批已交给画布，默认清晰度未保存。下次生成前请核对。',
   spendActionCardChanged: '卡上的内容刚变了，Nomi 没有开始生成。看一眼现在的样子再按。',
   /** 这一段已经不在卡上（刚被决定，或卡已关掉）。 */
   spendActionShotGone: '这一段已经不在卡上了，Nomi 没有为它开始生成。',
@@ -593,6 +606,31 @@ export const zhAgentPanelV4 = {
     /** 比例逐镜不同、这一镜没有写比例时那一行第二行的说法。 */
     summaryAuto: '自动',
     summaryPickedModel: '{{model}}（{{picked}}）',
+    /** 480p / 720p 两格（没定过默认视频模型的新装的人）。 */
+    tier: {
+      label: '清晰度',
+      sharper: '更清楚',
+      totalOf: '{{count}} 条一共',
+      restModel: '其余 {{count}} 条 {{model}}',
+      eachSeconds: '每条 {{value}} 秒',
+      seconds: '{{value}} 秒',
+      generate: '生成 {{count}} 条',
+      generateRest: '生成其余 {{count}} 条',
+    },
+    /** 新装的人那一组行：说什么、走到哪、发出去以后那一句。 */
+    line: {
+      said: '「{{words}}」',
+      ready: '好了',
+      sent: '{{count}} 条都发出去了，扣{{price}}。',
+      sentOne: '发出去了，扣{{price}}。',
+    },
+    /** 按钮那一行左边：从谁的账户扣、还剩多少（这一下扣多少写在按钮上）。 */
+    account: {
+      short: '还差 {{amount}}',
+      balance: '{{vendor}} 余额 {{amount}}',
+      fromAccount: '从你的 {{vendor}} 账户扣',
+      payee: '画面由 {{vendor}} 出，钱付给它',
+    },
     /** 指向元素状态条上那一个词（宿主给的结局）。 */
     pointerFailed: '失败',
     pointerNotSentYet: '还没发',
@@ -614,6 +652,7 @@ export const zhAgentPanelV4 = {
       generation_reference_scope_changed: '这一镜在上传参考图期间被改过，没有发出去。',
       project_not_open: '这个项目已经不在前台了。',
       canvas_node_missing: '画布上已经没有这个节点了。',
+      shot_dropped: '你在拆解表里说了这一镜不拍。',
       resend_confirmation_required: '这次没有重发。请先核对上一次的结果，再到画布上确认是否重发。',
       node_generation_in_flight: '这个节点上还有一次生成在路上，这一段没有再发。等它出结果再决定要不要重发。',
       node_needs_reconcile: '这个节点上一次生成的结果还没核对，先在节点上找回它。',
@@ -638,16 +677,6 @@ export const zhAgentPanelV4 = {
       unclear: '不确定这一段有没有交到服务商手里。先去节点上核对结果，再决定要不要重发。',
     },
   },
-
-  // 「直接生成」档（2026-09-10 增量 2 的「全自动」；2026-10-12 用户拍板收成两档）
-  autoModeConfirmTitle: '切到「直接生成」？',
-  autoModeConfirmBody: `之后要生成时 Nomi 会**直接开跑，不再逐次问你**——这一次确认就是你对它的授权。同一个镜头连续失败、或要做计划外的生成时会停下来问你；${zhIrreversibleApproval}；随时可以点停止。按文稿里的分镜方案出图，仍会每批问一次。`,
-  autoModeConfirmOk: '切到直接生成',
-  autoModeConfirmCancel: '取消',
-  autoModeBannerNote: '不可逆的仍会问',
-  autoModeBannerRevert: '回到请求批准',
-  /** 叉掉这一条（2026-09-10 用户：可以叉掉，一直放占空间）。 */
-  autoModeBannerDismiss: '不再显示这条提醒',
 
   // 命令沙箱没起来时 composer 上沿那一行交代（见 `AgentPanelV4SandboxNotice.tsx`）。
   // `{{reason}}` 是两个原因码各自的那半句，不是上游的英文异常正文。
@@ -715,7 +744,7 @@ export const enAgentPanelV4 = {
   canvasDeleted: 'Remove deleted canvas references first',
   send: 'Send',
   stop: 'Stop',
-  skill: 'Skill',
+  skill: 'Skills',
   model: 'GPT-5.6',
   modelChat: 'Chat',
   modelReasoning: 'Reasoning',
@@ -747,8 +776,8 @@ export const enAgentPanelV4 = {
   skillShotsDesc: 'Turn a script into a shot table the way directors do',
   skillPace: 'Pacing edit',
   skillPaceDesc: 'Tighten or loosen each shot along the emotional curve',
-  skillAd: 'Product short',
-  skillAdDesc: '15-second e-commerce product template',
+  skillAd: 'Product ad',
+  skillAdDesc: '15–30s commercial product ad template',
   goToSkillLibrary: 'Skill library',
   thinkingHint: 'Higher: slower, better on hard tasks',
   // Button-only short names (user decision 12-05「改短档名」: Low / Med / High / XHigh / Max; 'Min' for minimal is the
@@ -772,13 +801,20 @@ export const enAgentPanelV4 = {
     max: 'Max',
   },
   permission: { request: 'Ask first', direct: 'Auto-run' },
-  permissionShort: { request: 'Ask', direct: 'Auto-run' },
   permissionGroup: 'Agent permission',
-  systemPrompt: 'Edit system prompt',
+  permissionLine: {
+    request: 'See the plan and cost first',
+    direct: 'Runs without asking, charges apply',
+    directLead: 'Won\'t ask. ',
+    directTier: '{{resolution}} video',
+    directAt: '{{resolution}} video, {{seconds}} s {{price}}',
+    directUnpriced: '{{resolution}} video, {{price}}',
+  },
   permissionWhy: {
     request: 'Undoable edits like rewriting text or placing nodes happen directly. Anything that generates, or cannot be undone, waits for your confirmation first.',
     direct: 'Generation starts right away, with no confirmation each time. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you. You can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch.',
   },
+  permissionStillAsks: `In this mode, ${enIrreversibleApproval}.`,
   brakeRetry: { title: 'This shot has failed repeatedly, so Nomi stopped to ask you' },
   brakeOutOfPlan: { title: 'This generation is not in the plan agreed earlier, so Nomi stopped to ask you' },
   brakeStopped: { title: 'You pressed Stop, so this one will not start on its own' },
@@ -837,10 +873,10 @@ export const enAgentPanelV4 = {
   queueJumpAhead: 'Move up',
   // 英文按数走单复数（「1 tools」是 2026-10-24 设计实验室完成格里看见的）。有重试那一句按重试次数走（「1 retries」）：
   // 有重试时工具至少两个，工具那一半恒为复数。
-  processSummary_one: '{{count}} tool',
-  processSummary_other: '{{count}} tools',
-  processSummaryWithRetries_one: '{{tools}} tools · {{count}} retry',
-  processSummaryWithRetries_other: '{{tools}} tools · {{count}} retries',
+  processSummary_one: '{{count}} step',
+  processSummary_other: '{{count}} steps',
+  processSummaryWithRetries_one: '{{tools}} steps · {{count}} retry',
+  processSummaryWithRetries_other: '{{tools}} steps · {{count}} retries',
   processFailed: 'Failed: {{name}}',
   processFailedMore: '{{count}} failed: {{name}}, …',
   queueDelete: 'Cancel this instruction',
@@ -954,10 +990,12 @@ export const enAgentPanelV4 = {
   questionRetryExhausted_one: '1 try failed — your call.',
   questionRetryExhausted_other: '{{count}} tries and none went through — your call.',
   questionAnswered: 'Answered',
+  toolInterrupted: 'Interrupted',
   rereadAfterHandEdit: 'You just edited this. I read the latest version first.',
   receiptUndone: 'Undone',
   undoChanges_one: 'Undo this change',
   undoChanges_other: 'Undo these {{count}} changes',
+  viewChanges: 'See changes',
   credentialSummary: 'Enter it in Nomi\u2019s own window; the model never sees it.',
   credentialTitle: 'This model has no API key yet',
   credentialConfirm: 'Set it up',
@@ -1169,6 +1207,8 @@ export const enAgentPanelV4 = {
   spendBatchNoneSentVideo_other: 'None of the {{count}} videos were sent.',
   spendActionFailed: 'The outcome could not be confirmed. Check the task status before trying again.',
   spendActionNotStarted: 'That did not go through, so Nomi sent nothing. Try pressing again.',
+  directTierNotSaved: 'Could not verify the saved resolution. Auto-run was not enabled. Try again.',
+  spendTierNotSaved: 'This batch went to the canvas. The default resolution was not saved. Check it before generating again.',
   spendActionCardChanged: 'The card just changed, so Nomi has not started generating. Check what it shows now, then press again.',
   spendActionShotGone: 'This shot is no longer on the card, so Nomi has not started generating it.',
   spendCard: {
@@ -1207,6 +1247,28 @@ export const enAgentPanelV4 = {
     perShotSeconds: '{{value}} each',
     summaryAuto: 'Auto',
     summaryPickedModel: '{{model}} ({{picked}})',
+    tier: {
+      label: 'Resolution',
+      sharper: 'sharper',
+      totalOf: '{{count}} total',
+      restModel: '{{count}} × {{model}}',
+      eachSeconds: '{{value}} s each',
+      seconds: '{{value}} s',
+      generate: 'Generate {{count}}',
+      generateRest: 'Generate other {{count}}',
+    },
+    line: {
+      said: '“{{words}}”',
+      ready: 'Ready',
+      sent: 'All {{count}} are on their way, {{price}}.',
+      sentOne: 'It is on its way, {{price}}.',
+    },
+    account: {
+      short: '{{amount}} short',
+      balance: '{{vendor}} balance {{amount}}',
+      fromAccount: 'From your {{vendor}} account',
+      payee: '{{vendor}} makes the footage; you pay them',
+    },
     pointerFailed: 'Failed',
     pointerNotSentYet: 'Not sent yet',
     pointerCannotSend: 'Can\'t send',
@@ -1225,6 +1287,7 @@ export const enAgentPanelV4 = {
       generation_reference_scope_changed: 'This shot changed while its reference was uploading, so nothing was sent.',
       project_not_open: 'This project is no longer open.',
       canvas_node_missing: 'This node is no longer on the canvas.',
+      shot_dropped: 'You dropped this shot in the breakdown table.',
       resend_confirmation_required: 'This request was skipped. Check the previous result, then confirm on the canvas before resending.',
       node_generation_in_flight: 'This node already has a generation on its way, so it wasn\'t sent again — you won\'t pay twice.',
       node_needs_reconcile: 'This node\'s last generation hasn\'t been checked yet. Recover it on the node first.',
@@ -1249,14 +1312,6 @@ export const enAgentPanelV4 = {
       unclear: 'It\'s unclear whether this shot reached the provider. Check the result on the node before sending it again.',
     },
   },
-
-  autoModeConfirmTitle: 'Switch to Auto-run?',
-  autoModeConfirmBody: `From now on Nomi will **start generating right away, without asking you each time** — this confirmation is your authorisation for it. If one shot keeps failing, or a generation falls outside the plan, it stops and asks you; ${enIrreversibleApproval}; you can press Stop at any time. Generating from a storyboard plan in your document still asks once per batch.`,
-  autoModeConfirmOk: 'Switch to auto-run',
-  autoModeConfirmCancel: 'Cancel',
-  autoModeBannerNote: 'Irreversible still asks',
-  autoModeBannerRevert: 'Back to Ask first',
-  autoModeBannerDismiss: 'Hide this reminder',
 
   sandboxInactive: 'Commands need confirming one at a time: {{reason}}',
   sandboxInactiveUnsupported: 'this device has no OS-level command sandbox',

@@ -23,6 +23,7 @@ import { ASPECT_RATIO_ALIAS_KEY, isAspectRatioControl } from '../generationCanva
 import { stableHash } from '../adoption/adoptionProposalKey'
 import { resolveMentionReference } from '../generationCanvas/model/canvasReferenceConnection'
 import { isVisualAnchorNode } from '../../../electron/shared/canvas/anchorBible'
+import { isShotStillNode } from '../../../electron/shared/visualAnchorKind'
 
 /** 一镜从起草写进节点的那一份意图：候选（模型身份 / 方式 / 变体 / 参数 / 参考）+ 提示词 + 标题。 */
 type LandedShotIntent = Readonly<ShotAuthorFields & {
@@ -52,6 +53,7 @@ function intentStampOf(intent: LandedShotIntent): IntentStamp {
   if (candidate?.modelKey) fields.model = fingerprint([candidate.vendor ?? '', candidate.modelKey])
   if (candidate?.modeId) fields.modeId = fingerprint(candidate.modeId)
   if (candidate?.variantId) fields.variantId = fingerprint(candidate.variantId)
+  if (candidate?.modelAuto) fields.modelAuto = fingerprint(true)
   for (const [key, value] of Object.entries(candidate?.parameters ?? {})) {
     fields[`param:${key}`] = fingerprint(candidate?.derivedVideoAspectKey === key ? { derived: value } : value)
   }
@@ -260,7 +262,9 @@ function revisionModel(
   const differentModel = next.fields.model && live.model !== next.fields.model
   const preservedMode = !switching && ((!automaticMode && live.modeId !== next.fields.modeId)
     || (model.variantId && live.variantId !== next.fields.variantId))
-  const keepModel = (!changed.has('model') && differentModel) || (switching && !(revised && ownChoice) && (
+  // 两头都是没人点名、宿主替他挑的：时长跨过 15 秒宿主会换一个。他在节点上挑过，这次换就不算数。
+  const hisPick = previous?.fields.modelAuto && next.fields.modelAuto && currentMeta.modelAuto !== true
+  const keepModel = hisPick || (!changed.has('model') && differentModel) || (switching && !(revised && ownChoice) && (
     (basis !== node && modelStamp !== nodeModelSelection(basis.meta).modelStamp)
     || (checked !== undefined && (selection === undefined ? !ownChoice : selection !== modelStamp))
   ))
@@ -281,8 +285,9 @@ function revisionModel(
 type RevisionModel = ReturnType<typeof revisionModel>
 
 function reviseControls(revision: RevisionModel) {
-  const { currentMeta, changed, full, input, oldModes } = revision
+  const { currentMeta, next, changed, full, input, oldModes } = revision
   const meta: Record<string, unknown> = { ...currentMeta }
+  if (changed.has('modelAuto') && !next.fields.modelAuto) delete meta.modelAuto
   if (full && changed.has('model')) {
     const oldAspectKeys = new Set<string>([ASPECT_EXPLICIT_META_KEY])
     // 切方式会保留隐藏参数，换模型时按旧档案各方式的控件选项认比例（size 也可能是清晰度）。
@@ -497,7 +502,7 @@ export function projectAnchorEdges(input: {
       const state = useGenerationCanvasStore.getState()
       const source = sourceId ? state.nodes.find((candidate) => candidate.id === sourceId) : undefined
       const target = state.nodes.find((candidate) => candidate.id === input.nodeId)
-      if (!sourceId || !source || !target || !isVisualAnchorNode(source)) continue
+      if (!sourceId || !source || !target || !(isVisualAnchorNode(source) || isShotStillNode(source))) continue
       // 这一对已经有边（出图桥先连的、用户手拖的）：认它，不再连第二条；也不记进「Agent 连的」，之后拆锚时不动它。
       if (state.edges.some((edge) => edge.source === sourceId && edge.target === input.nodeId)) continue
       const route = resolveMentionReference(target, state.nodes, state.edges, 'image')

@@ -133,6 +133,8 @@ export const COST_LABEL_EXACT = Object.freeze({
   'agentPanelV4.spendPriceUnknownMore_one': Object.freeze({ 'zh-CN': '，另有 {{count}} 项没有价格', en: ', {{count}} more without price' }),
   'agentPanelV4.spendPriceUnknownMore_other': Object.freeze({ 'zh-CN': '，另有 {{count}} 项没有价格', en: ', {{count}} more without price' }),
   'generationCommon.composer.sendCost.unitCredits': Object.freeze({ 'zh-CN': '积分', en: 'Credits' }),
+  // 新装的人那张卡（板 2026-12-27-cheap-first）权限菜单第二档那句：只认这一句（里面的价由 `priceTotalsText` 填，估不出时是 `unknownPill`）。
+  'agentPanelV4.permissionLine.direct': Object.freeze({ 'zh-CN': '不再问，直接出，照常扣费', en: 'Runs without asking, charges apply' }),
   'generationCommon.composer.sendCostLowBalance.shortfall': Object.freeze({ 'zh-CN': '还差 {{value}} 积分', en: 'Short {{value}} credits' }),
   'generationCommon.composer.sendCostLowBalance.topUp': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),
   'generationCommon.observability.action.topUp.main': Object.freeze({ 'zh-CN': '去充值', en: 'Top up' }),

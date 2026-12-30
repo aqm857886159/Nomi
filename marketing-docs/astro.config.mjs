@@ -41,6 +41,7 @@ export default defineConfig({
       sidebar: [
         { slug: 'docs', label: '教程首页', translations: { en: 'Docs home' } },
         section('开始', 'Get started', ['docs/start/what-is-nomi', 'docs/start/first-project']),
+        section('AI 广告片实战', 'AI ad guides', ['docs/guides/redo-one-shot', 'docs/guides/consistent-product-character', 'docs/guides/send-to-jianying']),
         section('外部 Agent（MCP）', 'External agents (MCP)', ['docs/mcp/before-you-connect', 'docs/mcp/connect-clients', 'docs/mcp/verify-and-troubleshoot']),
       ],
     }),

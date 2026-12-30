@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Run drafted shots or edit one boxed picture area under user approval. After add_shots/add_anchors/update_shots when asked to generate, for canvas cards (shotIds), or for his boxed area edit (shotIds + change). Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. For canvas cards, pass node ids from look_at_canvas in shotIds without operationId. For one picture area, pass one node id in shotIds plus change (without operationId); he draws the box. If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; started does not mean placed on the canvas.",
+  "description": "Run drafted shots or edit one boxed picture area under user approval. On request after add_shots/add_anchors/update_shots, for cards or boxed edits. Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. Canvas: shotIds from look_at_canvas, no operationId. User-drawn box: one picture id + change. If his setting shows a priced card first, this call waits; the result says whether he approved, dismissed it or wrote instead. Say generation started only when the result says so.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [

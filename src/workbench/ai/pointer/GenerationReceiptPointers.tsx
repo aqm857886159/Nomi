@@ -16,11 +16,18 @@ import { selectGenerationFeedbackNode } from '../../observability/useGenerationF
 import { ThumbCornerX } from '../../assets/ThumbCornerX'
 import { IconAlertTriangle, IconCheck, StatusSpinner } from '../v4/AgentPanelV4Icons'
 import type { SpendCardPointer } from '../v4/agentPanelSpendCard'
-import { spendOfferSubject, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
-import { NodePointerGroup, type NodePointerRowAccessory } from './NodePointerGroup'
+import type { GenerationOffer } from '../v4/agentPanelV4Types'
+import { spendOfferSubject, useSpendAsked, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
+import { priceTotalsText } from '../../generationCanvas/spend/sendCostFormat'
+import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
+import { ShotLineRows, type NodePointerRowAccessory } from './ShotLineRows'
 import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../generation/list/storyboardLabels'
 import type { NodePointerSubject, Translate } from './nodePointerModel'
-import { receiptLine, receiptNodeForLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
+import { memoSignature, type SignatureMemo } from '../v4/useAgentPanelSpendCard'
+import { RemakeTakeCard } from './RemakeFilmCards'
+import { RemakePicturesCard } from './RemakePicturesCard'
+import { isFinishedTake, selectFilmPictures, type FilmPictures } from './remakeFilmFacts'
+import { receiptLine, receiptNodeForLine, receiptShots, shotsLastSentIn, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
 
 const STOP_COPY = {
   stopped: 'agentToolFailure.generation_cancelled',
@@ -63,6 +70,9 @@ const RECEIPT_STYLE = {
   failed: { icon: IconAlertCircle, tone: 'font-medium text-nomi-danger-ink' },
   partial: { icon: IconAlertTriangle, tone: 'font-medium text-nomi-warning-ink' },
 } satisfies Record<ReceiptLine['phase'], { icon: React.ElementType | null; tone: string }>
+
+const readFilmPictures = (state: ReturnType<typeof useGenerationCanvasStore.getState>, nodeIds: readonly string[], memo: { current: SignatureMemo | null }): string =>
+  memoSignature(state, nodeIds.join('\n'), memo, () => JSON.stringify(selectFilmPictures(nodeIds, state.nodes, state.edges)))
 
 /**
  * 行尾那颗小钮本身（摆在哪、什么时候露出来、淡不淡归组指向管，`NodePointerRowAccessory`）。
@@ -110,12 +120,28 @@ function receiptSubject(shot: ReceiptShot, t: Translate, hostFailed: boolean): N
   return { nodeId, removed: true, ...(fallbackLabel ? { fallbackLabel } : {}) }
 }
 
-export function GenerationReceiptPointers({ operationId, stopped }: { operationId: string; stopped?: boolean }): JSX.Element | null {
+/**
+ * 「3 条都发出去了，扣约 2.72 积分。」：数就是他点头时卡上写着的那个（`useSpendAsked`），不另算。
+ * 交出去的不是卡上那几条（中途停了、有一条没交成、单独点过 ↑、关掉重开过）或当时估不出价，就没有这一句。
+ */
+function useSentSentence(operationId: string, shots: readonly ReceiptShot[], presentationId?: string): string | null {
+  const { t, i18n } = useTranslation()
+  const asked = useSpendAsked(operationId, presentationId)
+  const [unit] = useSendCostUnit()
+  if (!asked || shots.length !== asked.nodeIds.length) return null
+  const wentOut = new Set(shots.flatMap(shot => (shot.nodeId && !shot.failedBeforeSending ? [shot.nodeId] : [])))
+  if (!asked.nodeIds.every(nodeId => wentOut.has(nodeId))) return null
+  const price = priceTotalsText(asked.totals, i18n.language, unit, t).amount
+  if (!price) return null
+  return t(shots.length === 1 ? 'agentPanelV4.spendCard.line.sentOne' : 'agentPanelV4.spendCard.line.sent', { count: shots.length, price })
+}
+
+export function GenerationReceiptPointers({ operationId, presentationId, stopped }: GenerationOffer): JSX.Element | null {
   const { t } = useTranslation()
-  const offer = useSpendOfferRows(operationId)
+  const offer = useSpendOfferRows(operationId, presentationId)
   const shots = useStoreWithEqualityFn(
     useProductionCanvasLandingStore,
-    store => (offer ? EMPTY_SHOTS : receiptShots(store.runs, operationId, stopped)),
+    store => (offer ? EMPTY_SHOTS : receiptShots(store.runs, operationId, { presentationId, stopped })),
     sameFlatRecords,
   )
   // 重试入队时旧结果可能仍在节点上。与画布一样优先读排队状态，进度帧不改变计数就不重绘。
@@ -125,7 +151,7 @@ export function GenerationReceiptPointers({ operationId, stopped }: { operationI
     const node = selectCanvasNodeById(state, shot.nodeId)
     const queued = Boolean(node && entries.length && selectGenerationFeedbackNode(node, null, entries).queued)
     return receiptNodeForLine(shot, node, queued)
-  }), shots[0]?.stop)))
+  }), shots.length === 1 ? shots[0]?.stop : undefined)))
   const failedNodeIds = useGenerationCanvasStore(useShallow(state => shots.flatMap(shot => {
     if (shot.detached || !shot.failedBeforeSending || !shot.nodeId) return []
     const node = selectCanvasNodeById(state, shot.nodeId)
@@ -141,35 +167,44 @@ export function GenerationReceiptPointers({ operationId, stopped }: { operationI
     },
     [failedNodeIds, offer, shots, t],
   )
+  // 照片子拍自己的：这一回要的东西全好了，就放东西本身，不再列一行行。只拍了一镜 = 那一镜（重拍过就两条摆一起挑）；出的是人物图 = 那几张图。
+  // 停下之前已经发出去的照样会拍成：收据认出这一回的东西好了（按这一回的运行号，不认旧片），就照常摆成片。
+  const stopActive = (Boolean(stopped) || shots.some(shot => shot.stop !== undefined)) && line?.phase !== 'generated' && line?.phase !== 'ready'
+  const latest = useProductionCanvasLandingStore(useShallow(store => (offer || stopActive || shots.some(shot => shot.detached || shot.failedBeforeSending) ? [] : shotsLastSentIn(store.runs, operationId, presentationId))))
+  const ready = useGenerationCanvasStore(state => latest.length > 0 && latest.every(nodeId => {
+    const node = selectCanvasNodeById(state, nodeId)
+    return node?.status === 'success' && !(entries.length && selectGenerationFeedbackNode(node, null, entries).queued)
+  }))
+  const take = useGenerationCanvasStore(state => (ready && shots.length === 1 && isFinishedTake(selectCanvasNodeById(state, latest[0])) ? latest[0] : undefined))
+  const memo = React.useRef<SignatureMemo | null>(null)
+  const picturesKey = useGenerationCanvasStore(state => (ready && !take ? readFilmPictures(state, latest, memo) : 'null'))
+  const pictures = React.useMemo(() => JSON.parse(picturesKey) as FilmPictures | null, [picturesKey])
+  const sentSentence = useSentSentence(operationId, shots, presentationId)
+  const sentence = stopped || shots[0]?.stop ? null : sentSentence
+  if (take) return <RemakeTakeCard nodeId={take} />
+  if (pictures) return <RemakePicturesCard {...pictures} />
   if (subjects.length === 0 && !line) {
     return stopped ? <span role="status" className="text-caption text-nomi-ink-60">{t(STOP_COPY.stopped)}</span> : null
   }
   const Icon = line ? RECEIPT_STYLE[line.phase].icon : null
-  return (
-    <div className="flex flex-col gap-1.5 px-2" data-v4-block="generation-receipt-pointers" data-operation-id={operationId} data-offer-open={offer ? 'true' : undefined}>
-      <NodePointerGroup
-        subjects={subjects}
-        density="row"
-        rowDetail={offer ? 'status' : 'receipt'}
-        // 出价还开着时确认条在问「要不要」：行里不再重复「等你确认」。
-        suppressAwaitingConfirmation={Boolean(offer)}
-        {...(offer ? { rowAccessory: (_subject: NodePointerSubject, index: number) => exclusionAccessory(offer.pointers[index], offer) } : {})}
-      />
-      {line ? (
-        <span
-          role="status"
-          className={cn('flex items-center gap-1.5 text-caption', RECEIPT_STYLE[line.phase].tone)}
-          data-v4-block="generation-receipt-line"
-          data-receipt-phase={line.phase}
-        >
-          {Icon === StatusSpinner ? (
-            <span className="inline-flex shrink-0"><StatusSpinner size={ICON_TIERS.corner.size} /></span>
-          ) : Icon ? (
-            <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
-          ) : null}
-          {t(RECEIPT_COPY[line.unit][line.phase], { count: line.total, completed: line.completed, failed: line.failed })}
-        </span>
+  const receipt = line ? (
+    <span
+      role="status"
+      className={cn('flex items-center gap-1.5 text-caption', RECEIPT_STYLE[line.phase].tone)}
+      data-v4-block="generation-receipt-line"
+      data-receipt-phase={line.phase}
+    >
+      {Icon === StatusSpinner ? (
+        <span className="inline-flex shrink-0"><StatusSpinner size={ICON_TIERS.corner.size} /></span>
+      ) : Icon ? (
+        <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
       ) : null}
+      {t(RECEIPT_COPY[line.unit][line.phase], { count: line.total, completed: line.completed, failed: line.failed })}
+    </span>
+  ) : null
+  return (
+    <div className="flex flex-col gap-1.5" data-v4-block="generation-receipt-pointers" data-operation-id={operationId} data-offer-open={offer ? 'true' : undefined}>
+      <ShotLineRows subjects={subjects} sent={!offer} rowAccessory={index => (offer ? exclusionAccessory(offer.pointers[index], offer) : null)} sentence={sentence}>{receipt}</ShotLineRows>
     </div>
   )
 }

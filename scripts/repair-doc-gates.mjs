@@ -19,13 +19,6 @@ const AUTO_INDEX_NOTE = [
   '',
 ]
 
-function readBaselineList(repoRoot, file, keys) {
-  const target = path.join(repoRoot, 'scripts', file)
-  if (!fs.existsSync(target)) return new Set()
-  const baseline = JSON.parse(fs.readFileSync(target, 'utf8'))
-  return new Set(keys.flatMap((key) => (Array.isArray(baseline[key]) ? baseline[key] : [])))
-}
-
 /** 一篇未收录文档该由哪份索引收；生成物索引返回 null（它的补齐是重跑生成器）。 */
 export function indexOwnerFor(relativePath) {
   if (relativePath.startsWith('docs/plan/')) return 'docs/plan/INDEX.md'
@@ -62,7 +55,6 @@ function appendToIndex(repoRoot, indexRelative, documents) {
  * 夹具仓里跑它没有意义（那是它自己的门岗 build-delivery-ledger.node-test.mjs 的活）。
  */
 export function repairDocGates({ repoRoot, regenerateLedger = true, run = execFileSync } = {}) {
-  const indexBaseline = readBaselineList(repoRoot, 'docs-index-baseline.json', ['unindexedDocuments'])
 
   // 先读作者登记的状态生成账本和总纲索引，再查哪些链接还没收录。
   if (regenerateLedger) {
@@ -72,12 +64,10 @@ export function repairDocGates({ repoRoot, regenerateLedger = true, run = execFi
     })
   }
 
-  // 只补登基线外的新链接。
   const { unindexed } = scanDocumentIndex(repoRoot)
-  const pending = unindexed.filter((relativePath) => !indexBaseline.has(relativePath))
   const byIndex = new Map()
   const unrepairable = []
-  for (const relativePath of pending) {
+  for (const relativePath of unindexed) {
     const owner = indexOwnerFor(relativePath)
     if (!owner || !fs.existsSync(path.join(repoRoot, owner))) {
       unrepairable.push(relativePath)

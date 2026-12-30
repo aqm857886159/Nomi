@@ -13,6 +13,17 @@ describe('spendButtonCount：照词典认主按钮答应的是几镜', () => {
       expect(spendButtonCount(uiTextWith(locale, 'agentPanelV4.spendCard.generateAll', { count: 12 }), locale)).toBe(12)
       expect(spendButtonCount(uiTextWith(locale, 'agentPanelV4.spendCard.generateAllImage', { count: 1 }), locale)).toBe(1)
     })
+    it(`${locale}：报价和操作分开读，单镜、两镜去掉一镜、带编号的定位动作都不借价格凑数量`, () => {
+      const single = uiTextWith(locale, 'agentPanelV4.spendCard.generate')
+      const kept = uiTextWith(locale, 'agentPanelV4.spendCard.generateAllImage', { count: 1 })
+      const amount = uiTextWith(locale, 'generationCommon.composer.sendCost.creditsPill', { value: '0.3' })
+      const quote = uiTextWith(locale, 'generationCommon.composer.sendCost.amount.about', { amount })
+      const unknown = uiTextWith(locale, 'generationCommon.composer.sendCost.unknownPill')
+      expect(spendButtonCount(`${single} · ${quote}⏎`, locale)).toBe(1)
+      expect(spendButtonCount(`${single} · ${unknown}⏎`, locale)).toBe(1)
+      expect(spendButtonCount(`${kept} · ${quote}⏎`, locale)).toBe(1)
+      expect(spendButtonCount(uiTextWith(locale, 'agentPanelV4.spendCard.goCheck', { shot: '02' }), locale)).toBeNull()
+    })
   }
 
   it('英文主按钮不带名词（SpendAskSplit 板 source/Split.dc.html:183「Generate 12」）；中文照旧带量词「段 / 张」', () => {

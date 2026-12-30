@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { UpdateEvent, UpdateSnapshot } from '../../../electron/shared/updateReminder'
-import { UPDATER_INITIAL_STATE } from '../../../electron/shared/updateReminder'
+import { EMPTY_UPDATE_MEMORY, UPDATER_INITIAL_STATE } from '../../../electron/shared/updateReminder'
 import { resetUpdateStoreForTests, startUpdateSync, useUpdateStore } from './updateStore'
 
 const available: UpdateEvent = { type: 'available', version: '0.24.0', notes: [], sizeBytes: null, releaseUrl: null }
-const memory = { dismissedBanners: ['0.23.1'], updatedCard: null }
+const memory = { ...EMPTY_UPDATE_MEMORY, dismissedBanners: ['0.23.1'] }
 
 function fakeBridge(snapshot: UpdateSnapshot) {
   let listener: ((event: UpdateEvent) => void) | null = null

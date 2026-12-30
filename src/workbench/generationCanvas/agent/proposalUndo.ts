@@ -362,7 +362,7 @@ export function detectLostUserEdits(record: CommittedProposalRecord): string[] {
 }
 
 /**
- * 整份放回节点字段的补偿（今天只有 3D-BOX 的 stage_shot 用：工程 + 计划 + 预演一起放回）会把提交之后这个节点上的
+ * 整份放回节点字段的补偿（今天只有 3D-BOX 的 director.write 用：工程 + 计划 + 预演一起放回）会把提交之后这个节点上的
  * 一切改动一并抹掉——包括用户在导演台里的手调。提交之后它又被别的事务改过 → 不撤，说明原因（统一撤销的冲突规则）。
  * 调用前先 flushEmbeddedEditors()，没落盘的手调也算「改过」。
  */

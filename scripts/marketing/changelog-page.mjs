@@ -315,7 +315,7 @@ const english = {
   indexAria: 'Release index',
   earlierJump: (count) => `${count} earlier releases →`,
   latestBadge: 'Latest',
-  moreImprovements: (count) => `${count} more improvements`,
+  moreImprovements: (count) => count === 1 ? '1 more improvement' : `${count} more improvements`,
   fullNotes: 'Read full notes →',
   githubRelease: 'GitHub release ↗',
   earlierTitle: (count) => `${count} earlier releases`,
@@ -360,6 +360,18 @@ export function changelogMediaFiles(entries = loadReleaseEntries()) {
   return [...files].map(([relativePath, source]) => ({ relativePath, source }))
 }
 
+function renderImprovements(improvements, page) {
+  if (!improvements?.length) return ''
+  // 旧卡是条目列表，亮点清单按主题分组。只数条目，保留每组的小标题。
+  const groups = improvements.every((item) => typeof item === 'string') ? [{ items: improvements }] : improvements
+  const count = groups.reduce((total, group) => total + group.items.length, 0)
+  const content = groups.map(({ heading, items }) => {
+    const label = heading ? `<span class="cl-point-head">${escapeText(heading)}</span>` : ''
+    return `${label}<ul class="cl-points">${items.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul>`
+  }).join('')
+  return `<details class="cl-more"><summary>${escapeText(page.moreImprovements(count))}</summary>${content}</details>`
+}
+
 function renderReleaseCard(entry, locale, page, repositoryUrl) {
   const data = locale === 'zh-CN' ? entry.zh : entry.en
   const notesUrl = `${repositoryUrl}/blob/main/docs/release-notes/${entry.version}.md`
@@ -370,16 +382,22 @@ function renderReleaseCard(entry, locale, page, repositoryUrl) {
       ? `<li><span class="cl-point-head">${escapeText(point.head)}</span>${point.body ? `${sep}${escapeText(point.body)}` : ''}</li>`
       : `<li>${escapeText(point.body)}</li>`))
     .join('')
+  const meta = [
+    `<span class="cl-ver">${escapeText(entry.version)}</span>`,
+    entry.date && `<time class="cl-date" datetime="${escapeAttr(entry.date)}">${escapeText(entry.date)}</time>`,
+    entry.latest && `<span class="cl-badge" data-board="changelog.latest-badge">${escapeText(page.latestBadge)}</span>`,
+  ].filter(Boolean).join('\n    ')
+  const content = [
+    `<h2>${escapeText(data.title)}</h2>`,
+    renderCardMedia(data),
+    pointsHtml && `<ul class="cl-points">${pointsHtml}</ul>`,
+    renderImprovements(data.improvements, page),
+  ].filter(Boolean).join('\n  ')
   return `<article class="cl-card" id="${escapeAttr(entry.anchorId)}"${entry.latest ? ' data-board="changelog.latest-card"' : ''}>
   <div class="cl-card-meta">
-    <span class="cl-ver">${escapeText(entry.version)}</span>
-    ${entry.date ? `<time class="cl-date" datetime="${escapeAttr(entry.date)}">${escapeText(entry.date)}</time>` : ''}
-    ${entry.latest ? `<span class="cl-badge" data-board="changelog.latest-badge">${escapeText(page.latestBadge)}</span>` : ''}
+    ${meta}
   </div>
-  <h2>${escapeText(data.title)}</h2>
-  ${renderCardMedia(data)}
-  ${pointsHtml ? `<ul class="cl-points">${pointsHtml}</ul>` : ''}
-  ${data.improvements?.length ? `<details class="cl-more"><summary>${escapeText(page.moreImprovements(data.improvements.length))}</summary><ul class="cl-points">${data.improvements.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul></details>` : ''}
+  ${content}
   <div class="cl-card-links" data-board="changelog.card-links">
     <a class="cl-link-primary" href="${escapeAttr(notesUrl)}" ${externalAttrs}>${escapeText(page.fullNotes)}</a>
     <a class="cl-link-muted" href="${escapeAttr(tagUrl)}" ${externalAttrs}>${escapeText(page.githubRelease)}</a>

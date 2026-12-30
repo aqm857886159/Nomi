@@ -12,7 +12,6 @@ import type {
 import { finalsMadeFrom, sampleExpiry, sampleFactsOf, sampleFinalRetryOf, type SampleExpiry, type SampleFinalRequest } from '../generationCanvas/model/sampleFacts'
 import { regionEditLandedSince } from '../generationCanvas/regionEdit/regionEditRuns'
 import { taskCancelRoute } from '../generationCanvas/model/taskCancelRoute'
-import { progressViewOf } from '../generationCanvas/model/progressView'
 import type { GenerationQueueBatch, GenerationQueueEntry, OneOffRun } from '../generationCanvas/runner/generationQueueStore'
 import {
   TASK_CENTER_GROUPS,
@@ -35,8 +34,6 @@ export type TaskCenterSummary = {
   failed: number
   /** 有没有还没提交的可取消（决定汇总行给不给「取消排队的 N 个」）。 */
   cancellable: number
-  /** 活跃任务（含同批已完成项 + 正在跑百分比）的整体进度 0..100，供顶栏 D2b 进度环使用。 */
-  overallProgressPercent?: number
   /** 被连续失败刹车暂停的批次 id（面板顶部出横幅）。 */
   pausedBatchId?: string
 }
@@ -59,11 +56,6 @@ const EMPTY_LEDGER: TaskCenterTodayLedger = { spentCredits: 0, refundedCount: 0,
 
 export function resolveRunningCancelKind(node: GenerationCanvasNode | undefined): TaskCancelKind {
   return taskCancelRoute(node) ? 'interrupt' : 'none'
-}
-
-function clampPercent(value: number | undefined): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 0
-  return Math.max(0, Math.min(100, value))
 }
 
 export function elapsedFor(startedAt: number | undefined, endedAt: number | undefined, now: number): number | undefined {
@@ -130,44 +122,15 @@ export function persistedRunRowState(
   return { group: 'done', outcome: 'success', recoverable: false }
 }
 
-function computeOverallProgressPercent(rows: readonly TaskCenterProjection[]): number | undefined {
-  let hasActive = false
-  const activeBatchIds = new Set<string>()
-  for (const row of rows) {
-    if (row.group !== 'done') {
-      hasActive = true
-      if (row.kind === 'generation' && row.isBatchMember) activeBatchIds.add(row.batchId)
-    }
-  }
-  if (!hasActive) return undefined
-  let sum = 0
-  let count = 0
-  for (const row of rows) {
-    const inActiveBatch = row.kind === 'generation' && row.isBatchMember && activeBatchIds.has(row.batchId)
-    if (row.group === 'done') {
-      if (inActiveBatch) {
-        sum += 100
-        count += 1
-      }
-      continue
-    }
-    count += 1
-    if (row.group === 'running') sum += clampPercent(row.percent)
-  }
-  return count > 0 ? Math.round(sum / count) : undefined
-}
-
 /** 所有任务（生成 / 制作 / 导出）合在一起的汇总——任务按钮和任务面板共用这一份算法。 */
 export function summarizeTaskCenterRows(rows: readonly TaskCenterProjection[], pausedBatchId?: string): TaskCenterSummary {
   const count = (group: TaskCenterGroup): number => rows.filter((row) => row.group === group).length
-  const overallProgressPercent = computeOverallProgressPercent(rows)
   return {
     running: count('running'),
     queued: count('queued'),
     attention: count('attention'),
     failed: rows.filter((row) => row.outcome === 'error' && !row.recoverable && !row.historical).length,
     cancellable: rows.filter((row) => row.kind === 'generation' && row.cancel === 'free').length,
-    ...(overallProgressPercent !== undefined ? { overallProgressPercent } : {}),
     ...(pausedBatchId ? { pausedBatchId } : {}),
   }
 }
@@ -439,9 +402,6 @@ type FastShotRecord = {
   recoverable: boolean
   historical: boolean
   cancellable: boolean
-  percent?: number
-  batchId: string
-  isBatchMember: boolean
   sortTime: number
   seq: number
 }
@@ -459,7 +419,7 @@ function isPreferredShotRecord(candidate: FastShotRecord, existing: FastShotReco
 
 /**
  * 顶栏常驻「任务」按钮用的轻量汇总：面板关闭时无需构造文案、错误分类与结果索引，
- * 与 `buildTaskCenterView(...).summary` 共享完全相同的一镜一行去重、失败口径与进度环百分比。
+ * 与 `buildTaskCenterView(...).summary` 共享一镜一行去重和失败统计口径。
  */
 export function summarizeTaskCenterGeneration(input: {
   projectId?: string | null
@@ -495,24 +455,16 @@ export function summarizeTaskCenterGeneration(input: {
   if (hasEntries && nodeById && latestEntryByNode && matchedRunIds) {
     for (const entry of scopedEntries) {
       const node = nodeById.get(entry.nodeId)
-      const batch = batches[entry.batchId]
-      const isBatchMember = Boolean(batch && batch.total >= 2)
       const isLatestForNode = latestEntryByNode.get(entry.nodeId) === entry
       const matchedRun = matchRunForEntry(entry, node, batches, matchedRunIds, isLatestForNode)
       const { group, outcome, recoverable } = generationRowState(entry, node, isLatestForNode)
       const historical = outcome === 'error' && !recoverable && isSupersededSessionFailure(entry, node, isLatestForNode)
-      const percent = group === 'running'
-        ? (progressViewOf(matchedRun)?.percent ?? progressViewOf(node)?.percent)
-        : undefined
       recordShot(entry.nodeId, {
         group,
         outcome,
         recoverable,
         historical,
         cancellable: group === 'queued',
-        percent,
-        batchId: entry.batchId,
-        isBatchMember,
         sortTime: matchedRun?.completedAt ?? entry.endedAt ?? entry.startedAt ?? entry.enqueuedAt,
         seq: seq++,
       })
@@ -534,18 +486,12 @@ export function summarizeTaskCenterGeneration(input: {
       if (status === 'success' && !isLatestForNode) continue
       if (status === 'error' && (!isLatestForNode || (node.status !== 'running' && node.status !== 'recoverable'))) continue
       const { group, outcome, recoverable } = persistedRunRowState(run, node, isLatestForNode)
-      const percent = group === 'running'
-        ? (progressViewOf(run)?.percent ?? (isLatestForNode ? progressViewOf(node)?.percent : undefined))
-        : undefined
       recordShot(node.id, {
         group,
         outcome,
         recoverable,
         historical: outcome === 'error' && !recoverable,
         cancellable: false,
-        percent,
-        batchId: `persisted:${run.id}`,
-        isBatchMember: false,
         sortTime: run.completedAt ?? run.updatedAt ?? run.startedAt ?? 0,
         seq: seq++,
       })
@@ -557,37 +503,12 @@ export function summarizeTaskCenterGeneration(input: {
   let attention = 0
   let failed = 0
   let cancellable = 0
-  let hasActive = false
-  const activeBatchIds = new Set<string>()
   for (const shot of primaryByNode.values()) {
     if (shot.group === 'running') running += 1
     else if (shot.group === 'queued') queued += 1
     else if (shot.group === 'attention') attention += 1
     if (shot.cancellable) cancellable += 1
     if (shot.outcome === 'error' && !shot.recoverable && !shot.historical) failed += 1
-    if (shot.group !== 'done') {
-      hasActive = true
-      if (shot.isBatchMember) activeBatchIds.add(shot.batchId)
-    }
-  }
-
-  let overallProgressPercent: number | undefined
-  if (hasActive) {
-    let sum = 0
-    let count = 0
-    for (const shot of primaryByNode.values()) {
-      const inActiveBatch = shot.isBatchMember && activeBatchIds.has(shot.batchId)
-      if (shot.group === 'done') {
-        if (inActiveBatch) {
-          sum += 100
-          count += 1
-        }
-        continue
-      }
-      count += 1
-      if (shot.group === 'running') sum += clampPercent(shot.percent)
-    }
-    if (count > 0) overallProgressPercent = Math.round(sum / count)
   }
 
   let pausedBatchId: string | undefined
@@ -604,7 +525,6 @@ export function summarizeTaskCenterGeneration(input: {
     attention,
     failed,
     cancellable,
-    ...(overallProgressPercent !== undefined ? { overallProgressPercent } : {}),
     ...(pausedBatchId ? { pausedBatchId } : {}),
   }
 }
