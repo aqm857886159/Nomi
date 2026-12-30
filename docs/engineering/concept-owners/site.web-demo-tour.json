@@ -20,7 +20,7 @@
   "allowed_consumers": [
     "src/webDemo/entry.ts"
   ],
-  "parity_test": "src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts",
+  "parity_test": "src/ui/app-shell/shell/agentFormNarrowGestures.test.ts",
   "since": "2026-12-23",
   "notes": "父页面指令与自动跳转共用 mountWebDemo 安装的导览回调。步骤切换只通过 machineHold 临时展开或收起面板，保留用户偏好。"
 }

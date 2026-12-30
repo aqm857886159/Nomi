@@ -24,7 +24,7 @@
   "invariant_owner_layer": {
     "layer": "src/webDemo/mount.ts",
     "tests": [
-      "src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts"
+      "src/ui/app-shell/shell/agentFormNarrowGestures.test.ts"
     ]
   },
   "detected_by": "review",
@@ -96,11 +96,11 @@
     ]
   },
   "regression_tests": [
-    "src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts",
+    "src/ui/app-shell/shell/agentFormNarrowGestures.test.ts",
     "src/webDemo/demo.node-test.mjs"
   ],
   "class_regression_tests": [
-    "src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts"
+    "src/ui/app-shell/shell/agentFormNarrowGestures.test.ts"
   ],
   "legacy_paths": {
     "status": "not-applicable",
