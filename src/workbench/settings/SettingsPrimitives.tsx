@@ -15,9 +15,11 @@ import type { AssistantBrandIconSpec } from '../../config/assistantIcons'
 
 export type SettingsPageHeaderProps = {
   title: React.ReactNode
+  titleTooltip?: string
   subtitle?: React.ReactNode
   onBack?: () => void
   backLabel?: string
+  backDisabled?: boolean
   backAutoFocus?: boolean
   backButtonRef?: React.Ref<HTMLButtonElement>
   actions?: React.ReactNode
@@ -27,9 +29,11 @@ export type SettingsPageHeaderProps = {
 
 export function SettingsPageHeader({
   title,
+  titleTooltip,
   subtitle,
   onBack,
   backLabel,
+  backDisabled = false,
   backAutoFocus = false,
   backButtonRef,
   actions,
@@ -50,6 +54,7 @@ export function SettingsPageHeader({
         <IconActionButton
           ref={backButtonRef}
           data-model-settings-back
+          disabled={backDisabled}
           autoFocus={backAutoFocus}
           onClick={onBack}
           aria-label={resolvedBackLabel}
@@ -60,9 +65,23 @@ export function SettingsPageHeader({
         />
       ) : null}
       <div className="min-w-0 flex-1">
-        <h2 className="m-0 truncate text-body font-semibold leading-5 text-nomi-ink">{title}</h2>
+        {typeof title === 'string' ? (
+          <h2
+            className="m-0 truncate text-body font-semibold leading-5 text-nomi-ink"
+            title={titleTooltip ?? title}
+          >
+            {title}
+          </h2>
+        ) : (
+          <div className="min-w-0" title={titleTooltip}>{title}</div>
+        )}
         {subtitle ? (
-          <p className="m-0 mt-0.5 truncate text-caption leading-4 text-nomi-ink-60">{subtitle}</p>
+          <p
+            className="m-0 mt-0.5 truncate text-caption leading-4 text-nomi-ink-60"
+            title={typeof subtitle === 'string' ? subtitle : undefined}
+          >
+            {subtitle}
+          </p>
         ) : null}
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}

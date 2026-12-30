@@ -6,7 +6,8 @@ import { matchApprovedRequest } from '../../../../electron/shared/canvas/approve
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import i18n from '../../../i18n'
-import { narrateFailureText } from '../../observability/narrate'
+import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
+import { referenceDurationIssue } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import {
   type TaskKind,
   type TaskRequestDto,
@@ -22,8 +23,9 @@ import { resolveGenerationReferences } from './generationReferenceResolver'
 import { readParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { applyRelayFirstFrame } from './relayFrameResolver'
-import { narrateProgress, type ProgressNarrationContext, type RunLifecyclePhase } from '../../observability/narrate'
+import { narrateFailureText, narrateProgress, type ProgressNarrationContext, type RunLifecyclePhase } from '../../observability/narrate'
 import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, mergeOrderedReferenceImageUrls, readArchetypeArray, referenceSlotAccept, referenceSlotStorage, sendArchetypeMode, sentValueForSingleSlot, uploadPlacementForMode, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
+import { attachmentTaskInput } from '../nodes/controls/archetypeModePresentation'
 import { numberPromptReferences, projectPromptForSend, type PromptReference } from '../../assets/promptMentions'
 import { normalizeReferenceListMeta } from '../nodes/controls/referenceList'
 import { declaredReferenceArrays } from '../../../../electron/shared/capabilityModeManifest'
@@ -68,7 +70,8 @@ import { collectLocalAssetUrls, resultUrl } from './referenceUrl'
 import { readParameterReferenceContract } from '../../../../electron/catalog/parameterReferenceContract'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
 import { effectiveModeParams } from '../../../../electron/shared/modelArchetypes/modeParams'
-import { SAMPLE_FINAL_MODE_ID } from '../../../../electron/shared/videoCapabilities/sampleMode'
+import { SAMPLE_FINAL_MODE_ID, sampleSourceTaskId } from '../../../../electron/shared/videoCapabilities/sampleMode'
+import { sampleByTaskId } from '../model/sampleFacts'
 import { modelText } from '../../ai/systemPrompt/modelText'
 import { withRegionPaint } from '../regionEdit/regionEdit'
 
@@ -138,6 +141,7 @@ function buildReferenceExtras(
       lastFrameUrl: asTrimmedString(references.lastFrameUrl) || null,
       sourceVideoUrl: references.sourceVideoUrl,
       referenceImages: uniqueStrings(references.referenceImages || []),
+      orderedKeyframes: references.orderedKeyframes,
       referenceVideos: references.referenceVideos || [],
       referenceAudios: references.referenceAudios || [],
     }
@@ -163,6 +167,18 @@ function buildReferenceExtras(
       }
     }
     const archetypeInput = buildArchetypeInputParams(meta, mode, edgeReferences)
+    if (references.referenceDurations) {
+      const issue = referenceDurationIssue(mode, archetypeInput, references.referenceDurations)
+      if (issue) {
+        const params = { media: translateModelDisplayText(issue.label), seconds: issue.seconds }
+        const message = {
+          referenceTooShort: 'generationCommon.runner.referenceTooShort',
+          referenceTooLong: 'generationCommon.runner.referenceTooLong',
+          referenceTotalTooLong: 'generationCommon.runner.referenceTotalTooLong',
+        } as const
+        throw new Error(i18n.t(message[issue.kind], params))
+      }
+    }
     // 标准参考面（camelCase firstFrameUrl/lastFrameUrl/referenceImages）**与档案投影并存**——
     // electron 侧的标准键（reference_images/chat_image_parts/image_url…）由它派生，通用中转模板
     // 只认标准键。旧实现档案分支把 firstFrameUrl/lastFrameUrl 丢掉、archetypeInput 独占参考通道 →
@@ -188,7 +204,8 @@ function buildReferenceExtras(
       if (!storage?.isArray) return []
       const kind = referenceSlotAccept(slot.kind)
       const uploads = kind === 'image' ? placement.bySlot[index]! : readArchetypeArray(meta, storage.metaKey)
-      return mergeOrderedReferenceImageUrls(edges[kind], uploads, slot.max).map((url) => ({ kind, url }))
+      const order = kind === 'image' ? edgeReferences.orderedKeyframes : undefined
+      return mergeOrderedReferenceImageUrls(edges[kind], uploads, slot.max, order).map((url) => ({ kind, url }))
     }))
     const sent: Record<PromptReference['kind'], string[]> = { image: [], video: [], audio: [] }
     for (const { kind, url } of promptReferences) sent[kind].push(url)
@@ -200,11 +217,19 @@ function buildReferenceExtras(
     // 先一律置 undefined，再只填上面推导出的在用值——漏写的键默认是「不发」。这不是第二份「在用」判断：值全部来自
     // 同一个推导函数，键表只决定「哪些键算参考、要清」。显式参数参考槽（参数契约声明的键）是另一条通道，不在这里清。
     const declaredParameterKeys = new Set(Object.keys(parameterInputs))
-    const cleared = Object.fromEntries([...GENERIC_REFERENCE_KEYS]
+    // 清掉旧请求字段和未选方式的输入。只有当前源视频槽的显式任务号能替代视频。
+    const sourceTask = mode.attachmentLimits?.sourceTask
+    const taskInput = attachmentTaskInput(mode)
+    const taskId = taskInput ? meta[taskInput] : undefined
+    const apiOnly = sourceTask
+      ? [sourceTask.key, sourceTask.alias, ...sendMode.archetype.modes.map(attachmentTaskInput).filter(key => key !== undefined)]
+      : []
+    const cleared = Object.fromEntries([...GENERIC_REFERENCE_KEYS, ...apiOnly]
       .filter((key) => !declaredParameterKeys.has(key))
       .map((key) => [key, undefined]))
     const derived = {
       ...cleared,
+      ...(sourceTask && taskId != null && taskId !== '' ? { [sourceTask.key]: taskId } : {}),
       // 上传白名单由 buildCatalogTaskRequest 按清过的 extras 重算；meta 里若躺着旧的一份，不许它顶替。
       activeAssetUrls: undefined,
       referenceImages: sent.image.length ? sent.image : undefined,
@@ -254,6 +279,15 @@ function buildSampleFinalRequest(
   const archetype = resolveTaskArchetype(parameterContractRequestMeta(node.meta || {}))
   const final = archetype?.sampleOf?.final
   if (!vendor || !modelKey || !archetype || !final) throw new Error(i18n.t('generationCommon.runner.sampleModelUnknown'))
+  const source = sampleByTaskId(node, sampleFinal.draftTaskId)
+  if (!source || source.vendorKey !== vendor || source.modelKey !== modelKey || source.archetype.id !== archetype.id
+    || sampleSourceTaskId(node.meta) !== sampleFinal.draftTaskId || node.meta?.resolution !== sampleFinal.resolution) {
+    throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
+  }
+  // 普通下拉框能回默认档，已选定要花钱的成片不能。
+  if (!source.archetype.sampleOf.spec.finalResolutions.includes(sampleFinal.resolution)) {
+    throw new Error(i18n.t('generationCommon.sample.unavailable'))
+  }
   const selection = { archetype, modeId: final.id }
   const stored = { draft_task_id: sampleFinal.draftTaskId, resolution: sampleFinal.resolution }
   const params = fixDropdownsBeforeSend(selection, effectiveModeParams({ ...selection, stored }).params)
@@ -289,7 +323,9 @@ export function buildCatalogTaskRequest(
     return { ...built, request: withRegionPaint(built.request, regionEdit.paint) }
   }
   // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
-  if ((node.meta?.archetype as { modeId?: unknown } | undefined)?.modeId === SAMPLE_FINAL_MODE_ID) throw new Error('sample_final_needs_draft')
+  if ((node.meta?.archetype as { modeId?: unknown } | undefined)?.modeId === SAMPLE_FINAL_MODE_ID) {
+    throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
+  }
   const vendor = selectedVendor(node)
   if (!vendor) throw new Error(i18n.t('generationCommon.runner.vendorRequired'))
   const modelKey = selectedModelKey(node)
@@ -305,6 +341,9 @@ export function buildCatalogTaskRequest(
   // 这次按哪种方式发：画布路由解析参考时现算过一次（references.archetypeMode）；没经画布解析（只有这个节点）就按节点自己的输入现算。
   // 定下的方式随这次请求带走（archetype.modeId），参数只问方式参数 owner（effectiveModeParams）——节点上存的偏好和参数原样不动。
   const sendArchetype = resolveTaskArchetype(rawMeta)
+  if ((sendArchetype?.sampleOf || sendArchetype?.sampleMode) && sampleSourceTaskId(rawMeta) !== undefined) {
+    throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
+  }
   const sendMode = sendArchetype
     ? { archetype: sendArchetype, mode: sendArchetypeMode(sendArchetype, node, references) }
     : null
@@ -378,6 +417,7 @@ export function buildCatalogTaskRequest(
       }
     }
   }
+  delete extras.storyboardFrameOrder
   const activeAssetUrls = Array.from(collectLocalAssetUrls(extras))
   const exactParameterInputs = comfyParameterContract(meta)
     ? parameterReferenceInputs(meta, references)

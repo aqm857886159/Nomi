@@ -1339,8 +1339,12 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.deepEqual(definition.on, { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened', 'ready_for_review'] } })
   // 只读：判正文要读 PR（gh pr view）和仓库内容（git diff），别的一概不要。
   assert.deepEqual(definition.permissions, { contents: 'read', 'pull-requests': 'read' })
-  // 连改几次正文只留最新一次：旧的取消掉（合并前扫描只认最新一次，见 scripts/lib/prBodyCheck.mjs）。
-  assert.deepEqual(definition.concurrency, { group: 'pr-body-${{ github.event.pull_request.number }}', 'cancel-in-progress': true })
+  // 旧 run 的复评可以晚于正文编辑进组，不能挤掉同头的新检查，排队中的也要保留。
+  assert.deepEqual(definition.concurrency, {
+    group: 'pr-body-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}',
+    'cancel-in-progress': false,
+    queue: 'max',
+  })
   const jobs = Object.values(definition.jobs)
   assert.equal(jobs.length, 1, 'PR Body 只有一个 job：检查名就是合并前扫描认的那个名字')
   const [job] = jobs
@@ -1364,6 +1368,15 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.equal(job.steps.find((step) => step.uses === 'actions/checkout@v7').with['fetch-depth'], 0, '改动范围按 merge-base(HEAD, origin/main) 算，要完整历史')
   assert.ok(!job.steps.some((step) => /\b(?:pnpm|npm|yarn|npx)\b/.test(`${step.run ?? ''} ${step.uses ?? ''}`)), '不许有装依赖 / 包管理器的步骤')
   assert.deepEqual(job.steps.find((step) => step.uses === './.github/actions/setup-env').with, { pnpm: 'false' }, '只用 Node：不装 pnpm、不要包管理器缓存')
+})
+
+test('PR Veto preserves pending verdicts when another comment arrives', () => {
+  const veto = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/pr-veto.yml'), 'utf8'))
+  assert.deepEqual(veto.concurrency, {
+    group: 'pr-veto-${{ github.event.issue.number }}',
+    'cancel-in-progress': false,
+    queue: 'max',
+  })
 })
 
 test('PR Body runs without node_modules: the body criteria import only node built-ins', () => {
@@ -1602,17 +1615,16 @@ test('pr-veto.yml 在不通过与重新通过时均确定性重判，取消运�
   assert.ok(scriptMatch, 'pr-veto.yml 应包含内联 node 脚本')
   const inlineScript = scriptMatch[1]
 
-  const runScenario = ({ commentBody, initialStatus = 'in_progress', pollsUntilCompleted = 2, failRerun = false, autoMerge = true }) => {
+  const runScenario = ({ commentBody, initialStatus = 'in_progress', pollsUntilCompleted = 2, failRerun = false, autoMerge = true, linkedPR = 2466, total = 2 }) => {
     const tmp = makeTempDir('pr-veto-')
     const binDir = path.join(tmp, 'bin')
     fs.mkdirSync(binDir)
     const stateFile = path.join(tmp, 'state.json')
     fs.writeFileSync(stateFile, JSON.stringify({ polls: 0, calls: [] }))
-    const fakeGhPath = path.join(binDir, 'gh')
+    const fakeGhPath = path.join(binDir, 'gh.cjs')
     fs.writeFileSync(
       fakeGhPath,
-      `#!${process.execPath}
-const fs = require('node:fs');
+      `const fs = require('node:fs');
 const state = JSON.parse(fs.readFileSync(${JSON.stringify(stateFile)}, 'utf8'));
 const args = process.argv.slice(2);
 state.calls.push(args);
@@ -1628,7 +1640,10 @@ if (args[0] === 'pr' && args[1] === 'merge') {
 }
 if (args[0] === 'api' && args[1].includes('/workflows/pr-body.yml/runs')) {
   save();
-  console.log(JSON.stringify({ workflow_runs: [{ id: 9001, status: ${JSON.stringify(initialStatus)} }] }));
+  const current = { id: 9001, run_number: 12, head_sha: "a".repeat(40), status: ${JSON.stringify(initialStatus)},
+    pull_requests: ${JSON.stringify(linkedPR == null ? [] : [{ number: linkedPR }])} };
+  const older = { ...current, id: 8999, run_number: 11, run_attempt: 2, status: "completed", pull_requests: [{ number: 2466 }] };
+  console.log(JSON.stringify({ total_count: ${total}, workflow_runs: [older, current] }));
   process.exit(0);
 }
 if (args[0] === 'run' && args[1] === 'cancel') {
@@ -1656,12 +1671,20 @@ process.exit(2);
 `,
       { mode: 0o755 },
     )
-    const res = spawnSync(process.execPath, ['-e', inlineScript], {
+    // Windows 不能直接执行 Unix shebang。用 node:test 把 gh 送进同一份命令替身，保留进程退出码和 stderr。
+    const useTestGh = `
+      const child = require('node:child_process')
+      const run = child.execFileSync
+      require('node:test').mock.method(child, 'execFileSync', (file, args, options) => {
+        if (file !== 'gh') throw Error('unexpected command: ' + file)
+        return run(process.execPath, [${JSON.stringify(fakeGhPath)}, ...args], options)
+      })
+    `
+    const res = spawnSync(process.execPath, ['-e', useTestGh + inlineScript], {
       cwd: tmp,
       encoding: 'utf8',
       env: {
-        ...process.env,
-        PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+        PATH: binDir,  // 仅允许上面的 gh 替身，绝不回退到宿主 gh。
         GH_REPO: 'aqm857886159/Nomi',
         PR_NUMBER: '2466',
         COMMENT_BODY: commentBody,
@@ -1681,12 +1704,23 @@ process.exit(2);
   const cancelIdx = veto.calls.findIndex((c) => c[0] === 'run' && c[1] === 'cancel')
   const rerunIdx = veto.calls.findIndex((c) => c[0] === 'run' && c[1] === 'rerun')
   assert.ok(cancelIdx >= 0 && rerunIdx > cancelIdx, '必须先取消、等完成后再重跑')
+  assert.equal(veto.calls[cancelIdx][2], '9001')
+  assert.equal(veto.calls[rerunIdx][2], '9001')
 
   // 2) 重新通过：不摘自动合并，但确定性重跑 PR Body 解除红灯
   const repass = runScenario({ commentBody: '通过 aaaaaaa，复核完成', initialStatus: 'completed' })
   assert.equal(repass.status, 0, repass.stdout + repass.stderr)
   assert.ok(!repass.calls.some((c) => c.includes('--disable-auto')), '正常通过不摘自动合并')
   assert.ok(repass.calls.some((c) => c[0] === 'run' && c[1] === 'rerun'), '重新通过必须触发 PR Body 重判')
+  assert.deepEqual(repass.calls.filter(([tool]) => tool === 'run').map((args) => args.slice(1, 3)), [['rerun', '9001']])
+
+  // 列表残缺、最新检查无法归属或同头属于另一份 PR，都不能回退到旧检查。
+  for (const shape of [{ total: 3 }, { linkedPR: null }, { linkedPR: 2467 }]) {
+    const blocked = runScenario({ commentBody: '不通过 aaaaaaa', ...shape })
+    assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr)
+    assert.ok(blocked.calls.some((args) => args.includes('--disable-auto')))
+    assert.ok(!blocked.calls.some(([cmd]) => cmd === 'run'))
+  }
 
   // 3) 取消后重跑失败：绝不吞错当成功
   const rerunFailed = runScenario({ commentBody: '不通过 aaaaaaa', initialStatus: 'in_progress', pollsUntilCompleted: 1, failRerun: true })

@@ -21,7 +21,21 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { makeTempDir } from '../_test-temp.mjs'
 import { execGhReadSync } from './transientRetry.mjs'
+
+// Windows 子进程环境容不下长正文。分流时取到的远端正文由原有文件入口传递，退出时随临时目录回收。
+export function pushBodyEnv(pr, remote) {
+  const env = {}
+  if (pr === remote) {
+    const file = path.join(makeTempDir('nomi-pr-body-'), 'body.md')
+    fs.writeFileSync(file, pr.body, { mode: 0o600 })
+    env.NOMI_PR_BODY_FILE = file
+  } else env.NOMI_PR_BODY = pr.body
+  if (pr.title) env.NOMI_PR_TITLE = pr.title
+  if (typeof pr.createdAt === 'string' && pr.createdAt.trim()) env.PR_JUDGEMENT_CREATED_AT = pr.createdAt
+  return env
+}
 
 /** 还没有 PR 时，实现线按约定把 PR 正文草稿写在仓库根的这个文件（已 gitignore）；推送前就用它按合并前的标准判。 */
 export const LOCAL_PR_BODY_DRAFT = '.tmp-pr-body.md'
@@ -52,6 +66,7 @@ export function resolvePullRequestBody({
   cwd = process.cwd(),
   fetchBody = ghPullRequestBody,
   readDraft = readLocalDraft,
+  pushRequest,
   readFile = (file) => fs.readFileSync(file, 'utf8'),
 } = {}) {
   const inPullRequest = env.GITHUB_EVENT_NAME === 'pull_request'
@@ -80,6 +95,8 @@ export function resolvePullRequestBody({
   // 一并取 files、headRefOid、comments 与 url：再按 REST /issues/{num}/comments 取回带可信 updated_at（最后编辑时间）的完整留言，
   // 防止「编辑旧留言为不通过」在仅按 createdAt 排序时判反（#358）。
   const number = String(env.NOMI_PR_NUMBER ?? '').trim()
+  // 真推送时可能从临时分支推往已开 PR 的远端分支。只在没有显式来源时复用分流时的结果。
+  if (pushRequest && !inPullRequest && !number) return pushRequest
   const args = ['pr', 'view']
   if (number) args.push(number)
   args.push('--json', 'title,body,createdAt,files,headRefOid,comments,url')

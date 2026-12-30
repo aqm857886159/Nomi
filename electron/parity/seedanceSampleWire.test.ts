@@ -93,11 +93,11 @@ describe("Seedance 2.5（样片模式）出站报文", () => {
     expect("draft" in plainBody, "普通 2.5 不带 draft").toBe(false);
   });
 
-  it("出高清只发 model / draft_task_id / resolution，不重发提示词和任何继承字段（两条引擎逐字节相同）", async () => {
-    const input = { kind: "text_to_video", prompt: "", extras: FINAL_EXTRAS };
+  it.each(["1080p", "4k"])("出高清 %s 只发原样片号、模型和所选清晰度，两条引擎相同", async (resolution) => {
+    const input = { kind: "text_to_video", prompt: "", extras: { ...FINAL_EXTRAS, resolution } };
     const viaCanvas = await body(driveEngineA, input);
     expect(Object.keys(viaCanvas).sort()).toEqual(["draft_task_id", "model", "resolution"]);
-    expect(viaCanvas).toEqual({ model: "seedance-2.5", draft_task_id: "task_draft_parity_1", resolution: "1080p" });
+    expect(viaCanvas).toEqual({ model: "seedance-2.5", draft_task_id: "task_draft_parity_1", resolution });
     const viaRun = await body(driveEngineCanvasRun, input);
     expect(viaRun).toEqual(viaCanvas);
   });

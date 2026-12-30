@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconChevronLeft, IconChevronRight, IconLetterCase, IconMaximize, IconMinimize, IconPlayerPause, IconPlayerPlay, IconPlayerSkipBack, IconPlus, IconSubtitles, IconVolume, IconVolumeOff } from '@tabler/icons-react'
+import { IconChevronLeft, IconChevronRight, IconLayoutSidebarLeftExpand, IconLetterCase, IconMaximize, IconMinimize, IconPlayerPause, IconPlayerPlay, IconPlayerSkipBack, IconPlus, IconSubtitles, IconVolume, IconVolumeOff } from '@tabler/icons-react'
 import { AnchoredPopover, DesignPercentInput, DesignSlider, NomiOverflowRow, NomiSegmented, TooltipProvider, WorkbenchButton, WorkbenchIconButton, WorkbenchMenu, type NomiOverflowRowItem, type WorkbenchMenuNode } from '../../design'
 import { cn } from '../../utils/cn'
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
@@ -19,7 +19,7 @@ import { PREVIEW_RATIOS, aspectName, previewRatioOf } from './previewAspectRatio
 import { AutoCaptionsNotice, useAutoCaptionsAction } from './AutoCaptions'
 import { ShotCover } from './ShotCover'
 
-// 画面下面那一排：左边现在几秒、一共几秒，播放在整排正中，右边文字、画幅、音量、全屏。多窄都是一排，放不下的收进「⋯」。
+// 画面下面那一排：左边现在几秒、一共几秒（片库收着时最左边多一颗展开钮），播放在整排正中，右边文字、画幅、音量、全屏。多窄都是一排，放不下的收进「⋯」。
 
 /** 按这种画幅画的一小格，里面是片子现在这一镜。 */
 export function AspectThumb({ aspect, clip, height }: { aspect: PreviewAspectRatio; clip: TimelineClip | null | undefined; height: number }): JSX.Element {
@@ -121,9 +121,9 @@ function MusicVolume(): JSX.Element {
 
 function PreviewTimecode({ fps, totalTime }: { fps: number; totalTime: string }): JSX.Element {
   const currentTime = useWorkbenchStore((state) => timelineTimecodePrecise(state.timelinePlayheadFrame || 0, fps))
-  // 播放时每帧都在变：现在这个数的宽先定好（冒号和点各占半格），整页不用跟着重排。总长写不下就整个换到看不见的第二行，不切半个数。
-  return <p className="m-0 flex h-5 min-w-0 flex-1 flex-wrap gap-x-1 overflow-hidden whitespace-pre text-body-sm leading-5 tabular-nums text-nomi-ink-60" data-preview-timecode>
-    <span className="h-5 text-nomi-ink [contain:strict]" style={{ width: `${Math.max(currentTime.length, totalTime.length) - 1}ch` }}>{currentTime}</span><span>/ {totalTime}</span>
+  return <p className="m-0 flex min-w-0 flex-1 items-center gap-1 whitespace-nowrap text-body-sm leading-5 tabular-nums text-nomi-ink-60 [container-type:inline-size]" title={`${currentTime} / ${totalTime}`} data-preview-timecode>
+    <span className="shrink-0 text-nomi-ink [contain:layout_style]" style={{ minWidth: `${totalTime.length - 1}ch` }}>{currentTime}</span>
+    <span className="shrink-0 [@container_(max-width:21ch)]:hidden">/ {totalTime}</span>
   </p>
 }
 
@@ -147,11 +147,14 @@ export type PreviewControlBarProps = {
   isFullscreen: boolean
   onToggleFullscreen: () => void
   onAddText: (style: 'caption' | 'title') => void
+  /** 片库收着时，在播放栏最左边放一颗展开钮。 */
+  onExpandSource?: () => void
+  expandSourceButtonRef?: React.Ref<HTMLButtonElement>
 }
 
 export const PreviewControlBar = React.memo(function PreviewControlBar({
   narrow, cornerTaken, clip, playing, isEmpty, onTogglePlayback, onStepFrame, onRewind, fps = 30, totalTime,
-  muted, onMutedChange, volume, onVolumeChange, isFullscreen, onToggleFullscreen, onAddText,
+  muted, onMutedChange, volume, onVolumeChange, isFullscreen, onToggleFullscreen, onAddText, onExpandSource, expandSourceButtonRef,
 }: PreviewControlBarProps): JSX.Element {
   const { t } = useTranslation()
   const { many, ...aspect } = useAspectItem(clip, narrow)
@@ -160,7 +163,7 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
     { id: 'auto-captions', icon: IconSubtitles, label: autoCaptions.label, disabled: autoCaptions.disabled, disabledReason: autoCaptions.disabledReason, onSelect: autoCaptions.onSelect },
     ...(['caption', 'title'] as const).map((style) => ({ id: style, icon: IconLetterCase, label: t(style === 'caption' ? 'timelinePreview.caption' : 'timelinePreview.titleCard'), onSelect: () => onAddText(style) })),
   ]
-  const step = (delta: -1 | 1) => <WorkbenchIconButton size="sm" className="text-nomi-ink-80" label={t(delta < 0 ? 'timelinePreview.previousFrame' : 'timelinePreview.nextFrame')} title={t(delta < 0 ? 'timelinePreview.previousFrameShortcut' : 'timelinePreview.nextFrameShortcut')} icon={delta < 0 ? <IconChevronLeft /> : <IconChevronRight />} onClick={() => onStepFrame(delta)} disabled={isEmpty} />
+  const step = (delta: -1 | 1) => <WorkbenchIconButton size="sm" className="shrink-0 text-nomi-ink-80" label={t(delta < 0 ? 'timelinePreview.previousFrame' : 'timelinePreview.nextFrame')} title={t(delta < 0 ? 'timelinePreview.previousFrameShortcut' : 'timelinePreview.nextFrameShortcut')} icon={delta < 0 ? <IconChevronLeft /> : <IconChevronRight />} onClick={() => onStepFrame(delta)} disabled={isEmpty} />
   const fullscreen = t(isFullscreen ? 'timelinePreview.exitFullscreen' : 'timelinePreview.fullscreen')
   // 放不下时先收「文字」，再收全屏、音量，画幅最后。
   const items: NomiOverflowRowItem[] = [
@@ -185,8 +188,20 @@ export const PreviewControlBar = React.memo(function PreviewControlBar({
     <div className="relative mt-2 grid flex-none grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center" role="toolbar" aria-label={t('timelinePreview.controls')} data-preview-controls="true">
       <AutoCaptionsNotice className="absolute bottom-full right-2 z-20 mb-1 max-w-[min(420px,calc(100%-1rem))]" />
       <div className="flex min-w-0 items-center">
+        {onExpandSource ? (
+          <WorkbenchIconButton
+            ref={expandSourceButtonRef}
+            size="sm"
+            // 时间轴还空着时示例卡（z-5）盖住整块片子区；片库从这里打开，得一直点得到。
+            className="relative z-[6] -ml-1.5 shrink-0 text-nomi-ink-80"
+            icon={<IconLayoutSidebarLeftExpand />}
+            label={t('previewSource.expand')}
+            onClick={onExpandSource}
+            data-preview-source-expand="true"
+          />
+        ) : null}
         <PreviewTimecode fps={fps} totalTime={totalTime} />
-        <WorkbenchIconButton size="sm" className="text-nomi-ink-80" label={t('timelinePreview.rewind')} icon={<IconPlayerSkipBack />} onClick={onRewind} disabled={isEmpty} />
+        <WorkbenchIconButton size="sm" className="shrink-0 text-nomi-ink-80" label={t('timelinePreview.rewind')} icon={<IconPlayerSkipBack />} onClick={onRewind} disabled={isEmpty} />
         {step(-1)}
       </div>
       <WorkbenchIconButton className="mx-0.5 rounded-full bg-nomi-ink-10 text-nomi-ink" iconTier="bar" label={t(playing ? 'timelinePreview.pause' : 'timelinePreview.play')} title={isEmpty ? t('timelinePreview.emptyTimeline') : undefined} icon={playing ? <IconPlayerPause /> : <IconPlayerPlay />} data-preview-play="true" onClick={onTogglePlayback} disabled={isEmpty} />

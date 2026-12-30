@@ -146,13 +146,13 @@ export interface VerbDeclaration {
 const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction, string>>>> = Object.freeze({
   read: Object.freeze({
     none: "Read-only.",
-    user_sees_question_card: "Nothing changes. The turn pauses on a question card and the result is the user's own answer, so carry on in the same turn; if he stops the turn, you get no answer.",
+    user_sees_question_card: "The turn pauses on a question card; the result is the user's own answer, so carry on in the same turn.",
   }),
   reversible_local: Object.freeze({
     none: "The change lands in the project as a reversible local edit (it applies right away).",
     // 先不先问是用户的设置，此刻是哪一档由系统提示里「用户当前的设置」照实说（`laneHostRecovery.mts`），这里不替它预告。
-    user_sees_spend_card: "If the user's current setting shows him a priced confirmation card first, this call waits for him and the result reports approval, dismissal, or a new message that withdraws the quote. Say generation started only when the result says so; started does not mean placed on the canvas.",
-    user_sees_panel: "A Nomi panel opens for the user; this call stores nothing by itself.",
+    user_sees_spend_card: "If his setting shows a priced card first, this call waits; the result says whether he approved, dismissed it or wrote instead. Say generation started only when the result says so.",
+    user_sees_panel: "A Nomi panel opens; this call stores nothing by itself.",
   }),
   spend: Object.freeze({
     user_sees_spend_card: "The user's provider credit is spent only after the user approves the card in the host; the call itself never spends.",

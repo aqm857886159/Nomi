@@ -38,15 +38,16 @@ export type GenerationQueueEntry = {
   error?: string
   /**
    * 这一行是从这条样片出高清（样片号；和运行记录 attempt.draftTaskId、进度 draftTaskId 同一个值，同一处写下）。
-   * 任务中心据此认「这一行是不是出高清」、重试时只带样片号；普通生成不带。
+   * 任务中心据此认「这一行是不是出高清」、重试时带样片号和当时选的清晰度；普通生成不带。
    */
   draftTaskId?: string
+  sampleFinalResolution?: string
   /** 这一行是「改一块」：点下去那一刻冻住的整份请求。重试再发同一份；重开之后没有这一行，就没有重试（不退成整张重画）。 */
   regionEdit?: RegionEditRequest
 }
 
 /** 这一行是哪一种一次性的跑法；普通生成两样都没有。 */
-export type OneOffRun = Pick<GenerationQueueEntry, 'draftTaskId' | 'regionEdit'>
+export type OneOffRun = Pick<GenerationQueueEntry, 'draftTaskId' | 'sampleFinalResolution' | 'regionEdit'>
 
 export type GenerationQueueBatch = {
   id: string
@@ -140,7 +141,9 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
           waveIndex,
           state: 'queued',
           enqueuedAt: now,
-          ...extra,
+          ...(extra?.draftTaskId ? { draftTaskId: extra.draftTaskId } : {}),
+          ...(extra?.draftTaskId && extra.sampleFinalResolution ? { sampleFinalResolution: extra.sampleFinalResolution } : {}),
+          ...(extra?.regionEdit ? { regionEdit: extra.regionEdit } : {}),
         })
       })
     })
@@ -316,7 +319,7 @@ export async function waitForQueueGate(batchId?: string): Promise<QueueGate> {
   })
 }
 
-/** 单发生成（非批量）也进面板：自建 1 个节点的批次，否则面板对单发是瞎的。出高清带上样片号、改一块带上那份请求（都只走单发）。 */
+/** 单发生成（非批量）也进面板：自建 1 个节点的批次，否则面板对单发是瞎的。出高清带上样片号和清晰度、改一块带上那份请求（都只走单发）。 */
 export function beginSingletonBatch(nodeId: string, projectId: string, run?: OneOffRun): string {
   return useGenerationQueueStore.getState().enqueueBatch([[nodeId]], projectId, run)
 }

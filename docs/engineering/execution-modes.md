@@ -4,9 +4,9 @@
 
 ## 1. 多模型能力画像与异构派工
 
-额度充足时不卡细碎强度与配额，按模型所长综合派工：
+按模型所长派工。
 
-| 引擎 / 模型 | 最擅长什么 | 一条行为边界 |
+| 引擎 / 模型 | 最擅长什么 | 使用边界 |
 |---|---|---|
 | **Claude Code · `Opus 5.6`** | 架构与合同设计、复杂跨文件重构、空间/视觉与 3D 终审 | 避免大段机械活；高强度审查留意去噪 |
 | **Claude Code · `Sonnet 5.6`** | 高吞吐日常开发、PR 高召回首轮审查、边界清晰的快修 | 遇深层跨模块推理直接交 `Opus 5.6` |
@@ -31,7 +31,7 @@
 ## 3. 用数据持续改规矩
 
 1. **记账**：每条 Codex 交付在 [codex/delivery-ledger.jsonl](codex/delivery-ledger.jsonl) 记一行：`date, line, kind（research / implementation / acceptance / review / design / gate-fix / release）, pr, outcome（accepted-first-pass / returned-by-coordinator / ci-red-after-push）, defects（问题类别）, note`。
-2. **触发**：同一问题类别累计 ≥ 2 次 → 在 [质量画像](codex/quality-profile.md) 补对策，并在 [公共规矩](codex/rules.md) 加一条（写明日期和起因 PR）。
-3. **升级**：规矩加了仍复发 → 改成机器判据（门岗、lint、类型、必红测试、对抗评审检查项），补法优先级：删 > 结构 > 门岗 > 文字。
+2. **触发**：同一问题类别累计 ≥ 2 次 → 在 [质量画像](codex/quality-profile.md) 补对策，按 P2 查漏掉问题的步骤。需要改规则时按 [工程纪律](../engineering-rules.md) 核对正本。
+3. **升级**：优先改出错的步骤，能自动核对的用机器判据（门岗、lint、类型、必红测试、对抗评审检查项），补法优先级：删 > 结构 > 门岗 > 文字。
 4. **复盘节奏**：每周看一次首轮通过率和「推送后 CI 才红」率。
    运行 `node scripts/codex-ledger-stats.mjs` 查看统计；提交前用 `node scripts/codex-ledger-stats.mjs --check` 只校验账本。

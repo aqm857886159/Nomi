@@ -1,4 +1,6 @@
 import type { AssetRef } from '../../assets/assetTypes'
+import type { PreviewAspectRatio } from '../../workbenchTypes'
+import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import type { TimelineState, TimelineClip } from '../../timeline/timelineTypes'
 import i18n from '../../../i18n'
 import { useShallow } from 'zustand/react/shallow'
@@ -25,6 +27,7 @@ export type ClipNodeSource = {
 
 export type ClipNodeMeta = {
   nodeRole: 'clip'
+  aspectRatio?: PreviewAspectRatio
   sourceNodeIds: string[]
   clips: ClipNodeSource[]
   /** 用户在节点内明确移除的上游节点；避免连接同步 effect 下一帧把它重新灌回来。 */
@@ -48,6 +51,7 @@ export function readClipNodeMeta(meta: Record<string, unknown> | undefined): Cli
     : []
   return {
     nodeRole: 'clip',
+    ...(isPreviewAspectRatio(record.aspectRatio) ? { aspectRatio: record.aspectRatio } : {}),
     sourceNodeIds: clips.map((clip) => clip.id),
     clips,
     ...(excludedSourceNodeIds.length ? { excludedSourceNodeIds } : {}),
@@ -117,6 +121,7 @@ export function clipNodeTimeline(meta: ClipNodeMeta, fps = 30): TimelineState {
   }).sort((left, right) => left.startFrame - right.startFrame)
   return {
     version: 1,
+    ...(meta.aspectRatio ? { aspects: [meta.aspectRatio] as const } : {}),
     fps: safeFps,
     scale: 1,
     playheadFrame: 0,

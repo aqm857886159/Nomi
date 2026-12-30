@@ -2,11 +2,49 @@
 // 真相源 = referenceInputParams(extras)（与 wire 同源）+ ComfyUI 精确参考契约；发送参数（taskParams.ts）与
 // 发前诚实护栏（taskParamsGuard.ts）都从这里读，不另数一遍。
 import { firstString, isJsonRecord, type JsonRecord } from "../jsonUtils";
+import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
+import type { ArchetypeMode, ArchetypeReferenceSlotKind } from "../shared/modelArchetypes/types";
 import { referenceInputParams } from "./archetypeInput";
 import { hasMentions, numberPromptReferences, projectPromptForSend } from "../shared/storyboard/promptMentions";
 import { classifyReferenceKey, type ReferenceFamily } from "./referenceReachability";
 import { readSelectedComfyReferenceContract, type ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 import type { TaskParamsInput } from "./taskParams";
+
+const REFERENCE_KEYS_BY_FAMILY: Record<ReferenceFamily, readonly string[]> = {
+  image: ["referenceImages", "referenceImageUrls", "firstFrameUrl", "lastFrameUrl", "image_url", "image_urls", "first_frame_url", "last_frame_url", "reference_images", "reference_image_urls"],
+  video: ["referenceVideoUrls", "reference_video_urls", "source_video_url", "video_url", "video_urls"],
+  audio: ["referenceAudioUrls", "reference_audio_urls", "audio_url", "audio_urls"],
+};
+
+/** 从顶层和 archetypeInput 拿掉被互斥规则省略的那一侧，保留另一侧的槽键。 */
+export function withoutOmittedReferenceSlots(
+  mode: ArchetypeMode,
+  values: Record<string, unknown>,
+  omitted: readonly ArchetypeReferenceSlotKind[],
+): Record<string, unknown> {
+  const omittedSet = new Set(omitted);
+  const drop = new Set<string>();
+  for (const kind of omitted) {
+    const slot = mode.slots.find((item) => item.kind === kind);
+    if (slot?.inputKey) drop.add(slot.inputKey);
+    for (const family of SLOT_ACCEPTS[kind]) {
+      const kept = mode.slots.some((item) => !omittedSet.has(item.kind) && SLOT_ACCEPTS[item.kind].includes(family));
+      if (!kept) for (const key of REFERENCE_KEYS_BY_FAMILY[family]) drop.add(key);
+    }
+  }
+  for (const slot of mode.slots) {
+    if (!omittedSet.has(slot.kind) && slot.inputKey) drop.delete(slot.inputKey);
+  }
+  const strip = (record: Record<string, unknown>): Record<string, unknown> => {
+    const next: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(record)) {
+      if (drop.has(key)) continue;
+      next[key] = key === "archetypeInput" && isJsonRecord(value) ? strip(value) : value;
+    }
+    return next;
+  };
+  return strip(values);
+}
 
 export function firstReferenceImage(request: TaskParamsInput, selected?: ParameterReferenceSelection): string {
   const extras = request.extras || {};

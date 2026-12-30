@@ -16,6 +16,8 @@ permissions:
 concurrency:
   group: pr-veto-${{ github.event.issue.number }}
   cancel-in-progress: false
+  # 不能让后续留言挤掉排队中的撤签，已挂的自动合并仍由下方步骤立即摘除。
+  queue: max
 
 jobs:
   veto:
@@ -77,11 +79,15 @@ jobs:
             }
             const runsRes = JSON.parse(gh([
               "api",
-              `repos/${repo}/actions/workflows/pr-body.yml/runs?event=pull_request&head_sha=${pr.headRefOid}&per_page=5`,
+              `repos/${repo}/actions/workflows/pr-body.yml/runs?event=pull_request&head_sha=${pr.headRefOid}&per_page=100`,
             ]));
-            const latest = (runsRes.workflow_runs ?? [])[0];
-            if (!latest) {
-              console.error(`No PR Body run found for head ${pr.headRefOid}; failing closed.`);
+            // 旧 run 再次启动会改变时间，不会改变 run_number。最新一项必须能明确归到本 PR。
+            const runs = runsRes.workflow_runs ?? [];
+            const latest = runs.reduce((a, b) => !a || b.run_number > a.run_number ? b : a, null);
+            if (!latest || runsRes.total_count !== runs.length || runs.some(run => !Number.isSafeInteger(run.run_number)) ||
+                !Number.isSafeInteger(latest.id) || latest.head_sha !== pr.headRefOid ||
+                latest.pull_requests?.length !== 1 || String(latest.pull_requests[0].number) !== prNumber) {
+              console.error(`Cannot verify the latest PR Body run for PR #${prNumber} at ${pr.headRefOid}; failing closed.`);
               process.exit(1);
             }
             if (latest.status !== "completed") {

@@ -111,6 +111,7 @@ export type AgentPanelV4Data = Readonly<{
   /** 有回合活着就是 running；composer 换成「停止」、占位文案改「将排队发送」。 */
   running: boolean
   catalogReady: boolean
+  toolInterrupted?: boolean
   models: readonly ModelCatalogModelDto[]
   /** 图片 / 视频目录（模型弹层的「图片默认 / 视频默认」两行读它）。 */
   generationModels: readonly ModelCatalogModelDto[]
@@ -272,6 +273,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     formatCost: (amount) => t('agentPanelV4.costUsd', { amount: amount.toFixed(2) }),
     attachmentUnavailable: t('agentPanelV4.attachmentUnavailable'),
     answered: t('agentPanelV4.questionAnswered'),
+    interrupted: t('agentPanelV4.toolInterrupted'),
     rereadAfterHandEdit: t('agentPanelV4.rereadAfterHandEdit'),
     // 名字与 `/` 菜单、技能库画廊同一个 owner：菜单里选的是「分镜规划」，气泡上就得也叫「分镜规划」。
     skillLabel,
@@ -353,6 +355,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     primaryPending,
     running: view.running,
     catalogReady,
+    toolInterrupted: view.toolInterrupted,
     models,
     generationModels,
     orderedVendorKeys,

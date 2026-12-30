@@ -6,6 +6,7 @@
 // 反例：③ 循环不跳过任务方式 → 「绝不自动落到任务方式」红；选定后仍按输入换走 → 「选定的任务方式照它发」红。
 import { describe, expect, it } from 'vitest'
 import { MODEL_ARCHETYPES } from './builtInCatalog'
+import { SLOT_ACCEPTS } from './anchorPolicy'
 import { modeForInputs, modeIsTaskChoice, modeTakenCount, modeTakesAllInputs, type ModeInput, type ModePreference } from './modeForInputs'
 
 const REFERENCE: ModeInput['slots'] = ['image_ref', 'video_ref', 'source_video', 'first_frame', 'last_frame', 'audio_ref']
@@ -37,6 +38,12 @@ const prefersTaskChoice = (cell: (typeof cells)[number]) => {
   return Boolean(mode && modeIsTaskChoice(mode, cell.archetype))
 }
 const label = (cell: (typeof cells)[number]) => `${cell.archetype.id}:${cell.preference?.modeId ?? '-'}/${cell.preference?.chosenBy ?? '-'}/${cell.inputName}`
+// 这些格只提供素材，没有填源任务号。编辑和续写可以先选中，但没有源时绝不能说已齐。
+function expectedStatus(cell: (typeof cells)[number], mode: (typeof visual)[number]['modes'][number]) {
+  const missingSource = cell.preference?.modeId === mode.id && mode.slots.some(slot => slot.min > 0 && slot.sourceTaskIdParam
+    && !cell.inputs.some(input => input.slots.includes(slot.kind) && SLOT_ACCEPTS[slot.kind].includes(input.asset)))
+  return missingSource ? 'needsInput' : 'ok'
+}
 const requiredOk = (mode: (typeof visual)[number]['modes'][number], inputs: readonly ModeInput[]) =>
   modeTakenCount(mode, inputs) > 0 && modeForInputs({ ...visual[0]!, modes: [mode], defaultModeId: mode.id }, inputs, null).status === 'ok'
 
@@ -46,9 +53,15 @@ describe('modeForInputs 穷举（档案 × 存着的方式 × 输入）', () => 
     expect(cells.length).toBeGreaterThan(visual.length * 10 * 2)
   })
 
-  it('① 没放输入、档案有文字生成 → 文生（偏好不起作用）', () => {
+  it('① 没放输入时按文生；明确选了可填源任务号的方式则等来源，清除选择后仍按文生', () => {
     const wrong = cells.filter((cell) => !cell.inputs.length && !prefersTaskChoice(cell) && cell.archetype.modes.some((mode) => mode.intent === 'text'))
-      .filter((cell) => modeForInputs(cell.archetype, cell.inputs, cell.preference).mode.slots.length !== 0)
+      .filter((cell) => {
+        const result = modeForInputs(cell.archetype, cell.inputs, cell.preference)
+        const preferred = cell.archetype.modes.find(mode => mode.id === cell.preference?.modeId)
+        if (!preferred?.slots.some(slot => slot.sourceTaskIdParam)) return result.mode.slots.length !== 0
+        return result.mode.id !== preferred.id || result.status !== 'needsInput' || result.taken !== 0
+          || modeForInputs(cell.archetype, cell.inputs, null).mode.slots.length !== 0
+      })
     expect(wrong.map(label)).toEqual([])
   })
 
@@ -56,7 +69,7 @@ describe('modeForInputs 穷举（档案 × 存着的方式 × 输入）', () => 
     const wrong = cells.filter((cell) => cell.inputs.length > 0 && !prefersTaskChoice(cell) && cell.archetype.modes.some((mode) => modeTakesAllInputs(mode, cell.inputs)))
       .filter((cell) => {
         const result = modeForInputs(cell.archetype, cell.inputs, cell.preference)
-        return !(result.status === 'ok' && result.taken === cell.inputs.length && modeTakesAllInputs(result.mode, cell.inputs))
+        return !(result.status === expectedStatus(cell, result.mode) && result.taken === cell.inputs.length && modeTakesAllInputs(result.mode, cell.inputs))
       })
     expect(wrong.map(label)).toEqual([])
   })
@@ -79,9 +92,9 @@ describe('modeForInputs 穷举（档案 × 存着的方式 × 输入）', () => 
       if (!preferred) return false
       const result = modeForInputs(cell.archetype, cell.inputs, cell.preference)
       const fits = modeTakesAllInputs(preferred, cell.inputs) && !relayInsteadOfReference(cell)
-      // 放得下现有素材也可能还缺必填项。偏好只有在输入齐备时才决定发哪一种。
-      const sendsPreferred = result.status === 'ok' && result.mode.id === preferred.id && result.taken === cell.inputs.length
-      return fits !== sendsPreferred
+      const selected = result.mode.id === preferred.id && result.taken === cell.inputs.length
+        && result.status === expectedStatus(cell, preferred)
+      return fits !== selected
     })
     expect(wrong.map(label)).toEqual([])
   })

@@ -7,6 +7,7 @@ import { IconChevronDown, IconFileText, IconMovie, IconPlus } from '@tabler/icon
 import { WorkbenchMenu, type WorkbenchMenuNode } from '../../design'
 import { cn } from '../../utils/cn'
 import { useWorkbenchStore } from '../workbenchStore'
+import { createAndOpenCreationDocument, requestCreationEditorFocus } from './creationEditorFocus'
 
 export function CreationDocumentSwitcher(): JSX.Element {
   const { t } = useTranslation()
@@ -17,7 +18,6 @@ export function CreationDocumentSwitcher(): JSX.Element {
   const setActiveStoryboardId = useWorkbenchStore((state) => state.setActiveStoryboardId)
   const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
   const openStoryboardDesign = useWorkbenchStore((state) => state.openStoryboardDesign)
-  const addWorkbenchDocument = useWorkbenchStore((state) => state.addWorkbenchDocument)
   const [open, setOpen] = React.useState(false)
   const [rect, setRect] = React.useState({ left: 0, top: 0, width: 0, height: 0 })
   const triggerRef = React.useRef<HTMLButtonElement | null>(null)
@@ -34,6 +34,7 @@ export function CreationDocumentSwitcher(): JSX.Element {
         setActiveDocumentId(id)
         setActiveStoryboardId(null)
         setWorkspaceMode('creation')
+        requestCreationEditorFocus(id)
       },
       options: documents.map((document) => ({ id: document.id, value: document.id, label: document.title || t('runtime.project.untitled') })),
     },
@@ -52,7 +53,7 @@ export function CreationDocumentSwitcher(): JSX.Element {
       },
     ] : []),
     { kind: 'separator', id: 'sep-new' },
-    { id: 'new', label: t('appShell.docSwitcher.newDocument'), icon: IconPlus, onSelect: () => addWorkbenchDocument() },
+    { id: 'new', label: t('appShell.docSwitcher.newDocument'), icon: IconPlus, onSelect: () => createAndOpenCreationDocument() },
   ]
   return (
     <>
@@ -60,7 +61,7 @@ export function CreationDocumentSwitcher(): JSX.Element {
         ref={triggerRef}
         type="button"
         className={cn(
-          'inline-flex h-7 min-w-0 max-w-[220px] shrink-0 items-center gap-1.5 rounded-nomi-sm px-2',
+          'inline-flex h-7 min-w-[45px] max-w-[220px] shrink items-center gap-1 rounded-nomi-sm px-1',
           'bg-transparent text-body-sm font-medium text-nomi-ink hover:bg-nomi-ink-05',
         )}
         aria-label={t('appShell.docSwitcher.aria', { title })}

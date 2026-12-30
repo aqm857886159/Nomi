@@ -20,6 +20,8 @@ export type VendorErrorStructuredLite = {
   upstreamCode?: string
   category?: string
   reasonCode?: string
+  /** 成片提交收到明确的 400 拒绝且无新任务号。旧记录无此证据。 */
+  rejectedFinal?: { archetypeId: string; resolution: string }
   retryable?: boolean
   /** 见 VendorErrorStructured.neverSent。 */
   neverSent?: boolean

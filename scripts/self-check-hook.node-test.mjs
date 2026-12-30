@@ -22,6 +22,8 @@ const call = (prompt, project = emptyProject, extra = {}) => spawnSync('bash', [
 })
 const inject = (prompt) => call(prompt).stdout
 const CASES = [
+  ['src/workbench/foo.tsx 又坏了，第 3 轮', '【反复修】'],
+  ['派工改 src/workbench/foo.tsx', '【派工】'],
   ['接入模型时按官方能力列全', '【接模型】'],
   ['想引入一个新框架 SDK', '【先查别人】'],
   ['改 electron/agentLane/ 里的会话恢复', '【先查别人】'],
@@ -38,6 +40,7 @@ describe('命中才说，一次一条，不超过两行', () => {
       assert.equal(out.trimEnd().split('\n').length <= 2, true, out)
     })
   }
+  test('根目录不触发依赖调研', () => assert.equal(inject('改 src/workbench/foo.tsx'), ''))
   test('同时命中几类也只给一条', () => {
     const out = inject('接入模型用新框架 SDK，派工给子 agent，已经第 3 轮')
     assert.equal((out.match(/【/g) ?? []).length, 1, out)

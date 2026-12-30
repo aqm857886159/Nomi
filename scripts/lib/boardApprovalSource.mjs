@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { gitPaths } from './gitPaths.mjs'
@@ -43,4 +44,15 @@ export function checkChangedBoardApprovals({ repoRoot, baseRef, dir, records, bo
     }
   }
   return errors
+}
+
+// R12 依次找相对引用的目标，优先级沿用拍板图规则。索引由调用方按本次扫描提供。
+export function resolveBoardReference(from, spec, regular) {
+  if (!spec.startsWith('.')) return null
+  const base = path.resolve(path.dirname(from), spec)
+  const candidates = [base, ...['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.cjs'].map((ext) => base + ext), ...['index.ts', 'index.tsx', 'index.js', 'index.mjs'].map((name) => path.join(base, name)), base.replace(/\.(?:m?js|jsx)$/, '.ts'), base.replace(/\.(?:m?js|jsx)$/, '.tsx')]
+  return candidates.find((candidate) => {
+    if (!regular.has(candidate)) regular.set(candidate, fs.statSync(candidate, { throwIfNoEntry: false })?.isFile() ?? false)
+    return regular.get(candidate)
+  })
 }

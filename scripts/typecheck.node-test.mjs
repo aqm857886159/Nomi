@@ -1,6 +1,7 @@
 // typecheck 编排器的判据测试：五份检查一份都不许悄悄少；任何一份红整体红；并发且不早退。
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
@@ -9,9 +10,11 @@ import ts from 'typescript'
 
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { tscCommand } from './lib/tsc-run.mjs'
-import { TYPECHECK_PROJECTS } from './lib/typecheckProjects.mjs'
+import { TYPECHECK_PROJECTS, TYPECHECK_STARTED } from './lib/typecheckProjects.mjs'
 import { makeTempDir } from './_test-temp.mjs'
-import { TYPECHECK_JOBS, runTypecheckJobs } from './typecheck.mjs'
+import { TYPECHECK_JOBS, runTypecheckJobs, withTypecheckSlot } from './typecheck.mjs'
+import { GATE_TIMEOUT_MS } from './pre-push-contracts.mjs'
+import { gateTimer } from './lib/gateProcess.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -74,6 +77,41 @@ test('package.json：typecheck 走编排器；gates:contracts 里 typecheck 在�
   assert.ok(!gates.includes('check:test-types'), 'check:test-types 已并入 typecheck，不许同时再跑一遍')
 })
 
+test('跨树只准一份整库类型检查，同时进来得等，失败或进程异常退出都不留锁', async () => {
+  const dir = makeTempDir('nomi-typecheck-slot-')
+  const slot = (run) => withTypecheckSlot(run, { dir, timeout: 0 })
+  const script = new URL('./typecheck.mjs', import.meta.url).href
+  const probe = () => spawnSync(process.execPath, ['--input-type=module', '-'], {
+    cwd: dir, encoding: 'utf8', timeout: 10_000,
+    input: `import { withTypecheckSlot } from ${JSON.stringify(script)}
+      try { await withTypecheckSlot(() => process.exit(17), { dir: process.cwd(), timeout: 0 }) }
+      catch (error) { if (error.errcode !== 5) throw error; process.exit(23) }`,
+  })
+  await assert.rejects(slot(() => {
+    const blocked = probe()
+    assert.equal(blocked.status, 23, blocked.stderr)
+    throw new Error('模拟类型检查出错')
+  }), /模拟类型检查出错/)
+  const entered = probe()
+  assert.equal(entered.status, 17, entered.stderr)
+  assert.equal(await slot(() => '下一棵树'), '下一棵树')
+})
+
+test('类型检查等了五分钟后仍有完整四分钟执行预算，其他门岗照常计时', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const child = new EventEmitter()
+  const expired = []
+  gateTimer(child, true, GATE_TIMEOUT_MS, (ms) => expired.push(ms))
+  gateTimer(new EventEmitter(), false, GATE_TIMEOUT_MS, () => expired.push('普通门岗'))
+  t.mock.timers.tick(300_000)
+  assert.deepEqual(expired, ['普通门岗'])
+  child.emit('message', TYPECHECK_STARTED)
+  t.mock.timers.tick(GATE_TIMEOUT_MS - 1)
+  assert.deepEqual(expired, ['普通门岗'])
+  t.mock.timers.tick(1)
+  assert.deepEqual(expired, ['普通门岗', GATE_TIMEOUT_MS])
+})
+
 test('并发而不早退：先红的不阻止后面的跑完；任何一份红整体红，汇总点名', async () => {
   const started = []
   const finish = []
@@ -104,7 +142,7 @@ test('没跑起来也算红（失败方向只有一个）', async () => {
 test('动过任何代码 / JSON / 锁文件就选中 typecheck，含没有任何工程直接收录的间接依赖与已删文件；只改文档不选', async () => {
   const { touchesGateInputs } = await import('./pre-push-gate-inputs.mjs')
   for (const file of ['electron/agentLane/laneHostDrive.mts', 'tests/setup/modalTitleAssertions.ts', 'src/ui/app-shell/shell/ShellTopBar.tsx',
-    'electron/agentLane/deleted-file.mts', 'tests/ux/fixtures/deep/nested.tsx', 'tsconfig.app.json', 'package.json', 'pnpm-lock.yaml', 'scripts/test-types-baseline.json']) {
+    'electron/agentLane/deleted-file.mts', 'tests/ux/fixtures/deep/nested.tsx', 'tsconfig.app.json', 'package.json', 'pnpm-lock.yaml']) {
     assert.equal(touchesGateInputs('typecheck', [file]), true, file)
   }
   assert.equal(touchesGateInputs('typecheck', ['docs/engineering/x.md', 'src/styles/app.css']), false)

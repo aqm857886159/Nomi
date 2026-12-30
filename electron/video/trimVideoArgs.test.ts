@@ -36,3 +36,14 @@ describe("clampTrimRange", () => {
     expect(range.end).toBeLessThanOrEqual(24);
   });
 });
+
+it.each([[1.1, 1.2], [0.2, 0.3]])("keeps %s..%s at 100 ms", (start, end) => {
+  const range = clampTrimRange(start, end, 24);
+  const args = buildTrimVideoArgs({ inputPath: "in", outputPath: "out", startSeconds: range.start, durationSeconds: range.end - range.start });
+  expect(args[args.indexOf("-t") + 1]).toBe("0.100");
+  expect(range).toEqual({ start, end });
+});
+
+it("extends a short selection only to the minimum", () => {
+  expect(clampTrimRange(1, 1.01, 24)).toEqual({ start: 1, end: 1.1 });
+});

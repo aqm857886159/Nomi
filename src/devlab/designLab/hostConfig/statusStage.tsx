@@ -94,13 +94,14 @@ export function ConnectionStatusStage({ scenario, locale }: { scenario: StatusSc
     let selected = false
     let clicked = !plan.click
     const step = (): void => {
-      const radio = root.querySelector<HTMLInputElement>(`input[type="radio"][value="${plan.target}"]`)
+      const radio = root.querySelector<HTMLButtonElement>(`button[role="radio"][data-assistant-client="${plan.target}"]`)
       if (!radio) return
-      if (!selected && !radio.checked) {
+      const isChecked = radio.getAttribute('aria-checked') === 'true'
+      if (!selected && !isChecked) {
         selected = true
         radio.click()
       }
-      if (!radio.checked) return
+      if (!isChecked) return
       if (!clicked) {
         if (!settled) return
         const button = root.querySelector<HTMLButtonElement>(plan.click === 'test' ? '[data-assistant-test]' : '[data-assistant-uninstall]')

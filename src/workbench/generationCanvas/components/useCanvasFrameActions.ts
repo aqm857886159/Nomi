@@ -1,5 +1,3 @@
-import { canvasLayerMayHandleInput } from '../../shortcutSurface'
-import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 /**
  * 框的四个动作 + 那份菜单的开合：改名/说明、生成整框、整框进时间轴、折叠、解散。
  *
@@ -18,13 +16,12 @@ import { batchPlacement } from './batchPlacement'
 import { groupGenerateDisabledReason, runGroupGenerate } from './groupGenerate'
 import type { FrameContextMenuAction } from './FrameContextMenu'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
-import { useFloatingOutsideDismiss } from '../../../design'
 
 export type CanvasFrameMenuState = {
   groupId: string
   frameName: string
-  stageX: number
-  stageY: number
+  point: { x: number; y: number }
+  onClose: () => void
   canGenerate: boolean
   generateDisabledReason?: string
   canSendToTimeline: boolean
@@ -36,10 +33,6 @@ export function frameMenuGenerate(nodeIds: readonly string[]): Pick<CanvasFrameM
   const generateDisabledReason = groupGenerateDisabledReason(nodeIds)
   return { canGenerate: generateDisabledReason === undefined, generateDisabledReason }
 }
-
-const MENU_WIDTH = 212
-const MENU_HEIGHT = 250
-const MENU_EDGE_GAP = 8
 
 export function useCanvasFrameActions({
   readOnly,
@@ -83,9 +76,7 @@ export function useCanvasFrameActions({
   }, [selectedFrameId])
 
   const openFrameMenu = React.useCallback((groupId: string, point: { x: number; y: number }) => {
-    if (readOnly) return
-    const rect = stageRef.current?.getBoundingClientRect()
-    if (!rect) return
+    if (readOnly || !stageRef.current) return
     const state = useGenerationCanvasStore.getState()
     const group = state.groups.find((candidate) => candidate.id === groupId)
     if (!group) return
@@ -93,9 +84,8 @@ export function useCanvasFrameActions({
     setFrameMenu({
       groupId,
       frameName: group.name,
-      // 贴边时夹回视口内：框可能画在画布最右下角，菜单原样弹出会被切掉一半。
-      stageX: Math.max(MENU_EDGE_GAP, Math.min(point.x - rect.left, rect.width - MENU_WIDTH - MENU_EDGE_GAP)),
-      stageY: Math.max(MENU_EDGE_GAP, Math.min(point.y - rect.top, rect.height - MENU_HEIGHT - MENU_EDGE_GAP)),
+      point,
+      onClose: () => setFrameMenu(null),
       ...frameMenuGenerate(group.nodeIds),
       canSendToTimeline: timelineDisabledReason === undefined,
       timelineDisabledReason,
@@ -149,18 +139,6 @@ export function useCanvasFrameActions({
     if (!menu) return
     runFrameAction(menu.groupId, action)
   }, [frameMenu, runFrameAction])
-
-  // 菜单开着时点别处 / 按 Esc 就收——与节点右键菜单同一套开合心智，不让用户学第二种。
-  useFloatingOutsideDismiss({
-    open: Boolean(frameMenu),
-    isInside: (target) => target instanceof Element && Boolean(target.closest('[data-frame-menu="true"]')),
-    onDismiss: () => setFrameMenu(null),
-  })
-
-  useModalEscapeHandler(Boolean(frameMenu), {
-    canHandle: () => canvasLayerMayHandleInput(() => true),
-    onEscape: () => setFrameMenu(null),
-  })
 
   return {
     frameMenu,

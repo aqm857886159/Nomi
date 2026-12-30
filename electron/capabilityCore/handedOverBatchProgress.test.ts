@@ -243,6 +243,9 @@ describe("single-owner handed-over batch progress", () => {
     const deps: Partial<GenerationPlanningCallDependencies> = { readCanvasRun: (_op, _lease, id) => child(id), nodesOnTimeline };
     const run = safeRunProjection(parentRun, child, nodesOnTimeline);
     const operation = handleReadOperation(deps as GenerationPlanningCallDependencies, makeSixShotOperation(parentRun), lease, OP_ID) as Record<string, unknown>;
+    // 已经在片子里的点名：片子放的还是原来那条，重拍的要他点头才换。
+    const placed = parentRun.generationPlan!.shots!.filter((shot) => !left.includes(shot.nodeId!)).map((shot) => shot.title ?? shot.shotId);
+    expect((operation.batchProgress as { inCutShots?: { title?: string; shotId: string }[] }).inCutShots?.map((shot) => shot.title ?? shot.shotId) ?? []).toEqual(placed);
     for (const locale of ["zh-CN", "en"] as const) {
       const runOut = buildToolOutcome("nomi_read", { target: "run", projectId: PROJECT_ID, runId: OP_ID }, run, locale);
       const opOut = operationOutcome("nomi_read", { target: "operation", projectId: PROJECT_ID, operationId: OP_ID }, operation, locale);
@@ -250,6 +253,9 @@ describe("single-owner handed-over batch progress", () => {
         const asked = /nomi_timeline_edit.*?=(\[.*?\])[）)]/.exec(text ?? "");
         expect(asked ? JSON.parse(asked[1]!)[0].items.map((item: { sourceId: string }) => item.sourceId) : []).toEqual(left);
         expect(outcome).toMatchObject({ nextActions: [left.length > 0 ? "place_on_timeline" : "view_output"] });
+        const said = desktopT("batch.inCut", { shots: placed.join(desktopT("common.listSeparator", {}, locale)) }, locale);
+        if (placed.length) expect(text).toContain(said);
+        else expect(text).not.toContain(desktopT("batch.inCut", { shots: "" }, locale).split("：")[0]!.split(":")[0]!);
         // Placed or not, all three are still reported as done.
         for (const i of ids) expect(text).toContain(`node-${i}`);
       }

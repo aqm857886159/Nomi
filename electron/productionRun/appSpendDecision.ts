@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { quoteFinalRequest, quoteSpendLine } from "../ai/onboarding/vendorPricePreview";
 import { localAssetUrl } from "../assets/assetPaths";
+import { waitForGenerationGateAnswer } from "../capabilityCore/generationGateWait";
 import { requestRendererDecision } from "../capabilityCore/rendererBridge";
 import { readCatalog, type CatalogView } from "../catalog/catalogStore";
 import { desktopT } from "../i18n";
@@ -97,6 +98,7 @@ export async function askForAppBatch(input: {
   projectName?: string;
   nodeId: string;
   lines: readonly AppBatchLine[];
+  signal?: AbortSignal;
 }): Promise<BatchAgreement | null> {
   const catalog = readCatalog("shared");
   const quoteOf = (line: AppBatchLine, request: TaskRequest, now: CatalogView) => quoteSpendLine({ vendorKey: line.vendorKey, modelKey: line.modelKey, request }, now);
@@ -109,13 +111,16 @@ export async function askForAppBatch(input: {
       const line = input.lines.find((entry) => entry.role === role);
       return line ? [{ role, vendor: line.vendorKey, modelKey: line.modelKey }] : [];
     });
-    const reply = await requestRendererDecision("spend.confirm", {
+    const quoteId = randomUUID();
+    const asked = requestRendererDecision("spend.confirm", {
       projectId: input.projectId, projectName: input.projectName, nodeId: input.nodeId,
       intent: "deconstruct", vendor: first.vendorKey, modelKey: first.modelKey, prompt: "",
-      quote: { quoteId: randomUUID(), lines, totals: sumPricesByUnit(lines) },
-      callCount: lines.length, legs,
-    }) as { confirmed?: boolean } | null;
-    if (reply?.confirmed !== true) return null;
+      quote: { quoteId, lines, totals: sumPricesByUnit(lines) },
+      // 只报这次还要读的镜头。已读过的已被滤掉，转写另算一次调用。
+      callCount: lines.length, shotCount: input.lines.filter((line) => line.role === "vision").length, legs,
+    }) as Promise<{ confirmed?: boolean } | null>;
+    const reply = await waitForGenerationGateAnswer(asked, input.signal, quoteId, requestRendererDecision);
+    if (input.signal?.aborted || reply?.confirmed !== true) return null;
   }
   const entryOf = (key: string) => {
     const entry = quoted.get(key);

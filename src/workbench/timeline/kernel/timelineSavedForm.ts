@@ -38,7 +38,7 @@ import {
   type TimelineTrack,
   type TimelineTransition,
 } from '../timelineTypes'
-import { byStart, type Span } from './timelineGeometry'
+import { byStart, clampTimelineScale, type Span } from './timelineGeometry'
 import { freeId } from './timelineInspect'
 
 // 存盘那份（version 1，轨道类型写旧名 image / video / audio）和内存那份之间只在这里换算。
@@ -282,7 +282,7 @@ const readSettings = (raw: SavedRecord): SavedSettings => ({
     raw.aspectAuthority === 'auto-first-visual' ? raw.aspectAuthority : DEFAULT_TIMELINE_PROFILE.aspectAuthority,
   resolution: raw.resolution === '720p' ? '720p' : DEFAULT_TIMELINE_PROFILE.resolution,
   quality: raw.quality === 'small' || raw.quality === 'high' ? raw.quality : DEFAULT_TIMELINE_PROFILE.quality,
-  scale: Math.max(0.1, Number.isFinite(Number(raw.scale)) ? Number(raw.scale) : 1),
+  scale: clampTimelineScale(raw.scale),
   playheadFrame: toFiniteNonNegativeInteger(raw.playheadFrame, 0),
 })
 

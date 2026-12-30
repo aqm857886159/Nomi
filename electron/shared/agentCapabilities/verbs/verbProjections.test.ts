@@ -104,7 +104,8 @@ const CASES: readonly ProjectionCase[] = [
   {
     verb: "check_job（导出域）",
     hostSchema: exportReadSemanticInputSchema.options[0],
-    modelSchema: checkJobModelSchema,
+    // `untilDone` 是等出完的那一处自己用掉的（`laneExtendedDesktopPorts`），导出读不知道有人在等。
+    modelSchema: checkJobModelSchema.omit({ untilDone: true }),
     hostFill: CHECK_JOB_HOST_FILL,
     sample: { domain: "export", jobId: "export-1" },
     admit: (args) => exportReadInputForAlias(EXPORT_READ_ALIASES.inspect, args),

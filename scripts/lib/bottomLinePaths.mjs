@@ -90,7 +90,7 @@ export const PERMISSION_FILES = Object.freeze([
 export const GOVERNANCE_PERMISSION_PATTERNS = Object.freeze([
   /^\.github\/workflows\/(?:pr-body|pr-veto|quality-gate)\.yml$/i,
   /^scripts\/(?:check-pr-judgement|pr-body-criteria|pr-judgement-lib|perf-scenarios-lib|self-written-lib|check-board-parity|escape-ledger-lib|merge-pr|pr-open)\.mjs$/i,
-  /^scripts\/lib\/(?:bottomLinePaths|prBody|prBodyBlockers|prBodyCheck|prBodyLines|prChanges|prEvidenceInputs|governanceRatchets|statusCheckRollup|uiShortWords)\.mjs$/i,
+  /^scripts\/lib\/(?:boardApprovalSource|bottomLinePaths|prBody|prBodyBlockers|prBodyCheck|prBodyLines|prChanges|prEvidenceInputs|governanceRatchets|statusCheckRollup|uiShortWords)\.mjs$/i,
 ])
 
 export const BOTTOM_LINE_RULES = Object.freeze([

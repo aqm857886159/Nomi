@@ -1,3 +1,5 @@
+import { MIN_TRIM_DURATION_MS, trimMilliseconds } from "../shared/canvas/videoTrimRange";
+
 // 「直接剪辑」的 ffmpeg 参数（纯函数，单测钉住）。
 //
 // 默认**精确切 + 重编码**（设计卡：docs/plan/2026-10-10-video-clip-direct.md）：
@@ -14,7 +16,7 @@ export type TrimVideoArgsInput = {
 
 export function buildTrimVideoArgs(input: TrimVideoArgsInput): string[] {
   const start = Math.max(0, input.startSeconds);
-  const duration = Math.max(0.04, input.durationSeconds);
+  const duration = Math.max(MIN_TRIM_DURATION_MS, trimMilliseconds(input.durationSeconds)) / 1000;
   return [
     "-y",
     "-ss", start.toFixed(3),
@@ -39,10 +41,10 @@ export function buildTrimVideoArgs(input: TrimVideoArgsInput): string[] {
 
 /** 把剪辑区间夹进视频时长里：入点不早于 0、出点不晚于时长、至少留 0.1 秒。时长未知（<= 0）不夹出点。 */
 export function clampTrimRange(startSeconds: number, endSeconds: number, durationSeconds: number): { start: number; end: number } {
-  const known = Number.isFinite(durationSeconds) && durationSeconds > 0;
-  const rawStart = Math.max(0, Number.isFinite(startSeconds) ? startSeconds : 0);
-  const start = known ? Math.min(rawStart, Math.max(0, durationSeconds - 0.1)) : rawStart;
-  const rawEnd = Number.isFinite(endSeconds) ? endSeconds : start + 0.1;
-  const end = known ? Math.min(rawEnd, durationSeconds) : rawEnd;
-  return end - start < 0.1 ? { start: Math.max(0, Math.min(start, (known ? durationSeconds : start + 0.1) - 0.1)), end: Math.max(start, (known ? durationSeconds : start + 0.1)) } : { start, end };
+  const limit = Number.isFinite(durationSeconds) && durationSeconds > 0 ? trimMilliseconds(durationSeconds) : Infinity;
+  const rawStart = Number.isFinite(startSeconds) ? trimMilliseconds(startSeconds) : 0;
+  const start = Math.max(0, Math.min(rawStart, limit - MIN_TRIM_DURATION_MS));
+  const rawEnd = Number.isFinite(endSeconds) ? trimMilliseconds(endSeconds) : start;
+  const end = Math.min(limit, Math.max(rawEnd, start + MIN_TRIM_DURATION_MS));
+  return { start: start / 1000, end: end / 1000 };
 }

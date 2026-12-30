@@ -21,6 +21,7 @@
 // 不替他花钱。判据只看旧界面真实显示了什么（main 上的 resolveReferenceSlots：首帧槽读 firstFrameUrl、尾帧槽读
 // lastFrameUrl、参考数组槽读 referenceImageUrls，别的键一概不显示），按节点记着的那个方式（meta.archetype）算。
 import { resolveModelArchetype, type ArchetypeMode, type ArchetypeReferenceSlotKind } from '../modelArchetypes'
+import { imageListCapacity } from '../modelArchetypes/modeForInputs'
 import { REFERENCE_PARKED_KEY } from '../modelArchetypes/referenceKeys'
 import { referenceListFoldsLegacyKeys } from './edgeAdmission'
 
@@ -196,6 +197,8 @@ export function normalizeReferenceListMeta(meta: Record<string, unknown>, mode?:
 export type EdgeOccupancy = { countBySlot: readonly number[]; urls: ReadonlySet<string> }
 
 export type UploadPlacement = {
+  /** 档案另限图片总数时，落完边和上传后所有图片槽共享的余量。 */
+  imagesLeft?: number
   /** 每个槽（按 mode.slots 下标）落进来的上传图，按列表顺序。非图片槽恒为 []。 */
   bySlot: string[][]
   /** 在列表里、但当前方式放不下（或不收图、或先放一边）的图——界面淡显「未用到」，请求里不许出现。 */
@@ -213,7 +216,7 @@ export type UploadPlacement = {
  * 纯函数：界面（resolveReferenceSlots）和请求（buildArchetypeInputParams）都只从这里拿结果。
  */
 export function placeUploadedImages(
-  mode: Pick<ArchetypeMode, 'slots'>,
+  mode: Pick<ArchetypeMode, 'slots' | 'attachmentLimits' | 'maxTotalReferences'>,
   uploads: readonly string[],
   occupancy: EdgeOccupancy = { countBySlot: [], urls: new Set() },
   options: { totalBudget?: number; capOf?: (slotIndex: number) => number | undefined; firstFrameEmpty?: boolean; parked?: ReadonlySet<string> } = {},
@@ -229,6 +232,12 @@ export function placeUploadedImages(
     return Math.max(0, cap - (occupancy.countBySlot[index] ?? 0))
   })
   let budget = options.totalBudget ?? Number.POSITIVE_INFINITY
+  const sharedImageLimit = mode.attachmentLimits?.maxImages !== undefined
+  if (sharedImageLimit) {
+    // 连线优先，待生成和待抽帧也占图片格。视频、音频和文档不占这份余量。
+    const used = mode.slots.reduce((n, slot, i) => isImageUploadSlot(slot.kind) ? n + (occupancy.countBySlot[i] ?? 0) : n, 0)
+    budget = Math.min(budget, imageListCapacity(mode) - used)
+  }
   const unused: string[] = []
   const parked: string[] = []
   for (const url of dedupe(uploads.map(text))) {
@@ -247,7 +256,7 @@ export function placeUploadedImages(
     remaining[slotIndex]! -= 1
     budget -= 1
   }
-  return { bySlot, unused, parked }
+  return { bySlot, unused, parked, ...(sharedImageLimit ? { imagesLeft: Math.max(0, budget) } : {}) }
 }
 
 // ── 写：都只改这一份列表（调用方用 withReferenceList 落回 meta）──────────────────────────────

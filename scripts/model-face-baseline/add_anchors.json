@@ -51,7 +51,7 @@
               "type": "string"
             },
             "prompt": {
-              "description": "Full look (face, clothes, marks), no action\nmaxLength=8000.",
+              "description": "Full look (face, clothes, marks)\nmaxLength=8000.",
               "pattern": "[\\s\\S]",
               "type": "string"
             },

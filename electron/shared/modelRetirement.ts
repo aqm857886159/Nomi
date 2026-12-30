@@ -110,7 +110,7 @@ export const RETIRED_MODELS: readonly RetiredModel[] = [
   // ── 旧模型下架一批（2026-12-05 用户拍板，名单与依据：docs/plan/2026-12-05-retire-old-models.md）。
   {
     vendorKey: "apimart", modelKey: "gemini-2.5-flash-image-preview", label: "Nano Banana", kind: "image", since: "2026-12-05", disposition: "prune",
-    // 为什么：Nano Banana 第一代：2.1 Ext 逐项包含它（参考图 ≤14、比例 15 档、1K/2K/4K）且与原 2 代同价（$0.012/$0.014/$0.018）
+    // 为什么：Nano Banana 第一代：2.1 Ext 逐项包含它（支持参考图、比例 15 档、1K/2K/4K）且与原 2 代同价（$0.012/$0.014/$0.018）
     successor: { vendorKey: "apimart", modelKey: "gemini-nano-banana-2.1-ext" },
   },
   {
@@ -172,7 +172,7 @@ export const RETIRED_MODELS: readonly RetiredModel[] = [
   },
   {
     vendorKey: "apimart", modelKey: "gemini-3.1-flash-image-preview", label: "Nano Banana 2", kind: "image", since: "2026-12-27", disposition: "prune",
-    // 为什么：距 Nano Banana 3 落后两代；同家 Nano Banana 2.1 Ext 1K/2K/4K 逐档完全同价（$0.012/$0.014/$0.018）且能力完全一致（14 参考图、15 比例、文生图+改图）
+    // 为什么：距 Nano Banana 3 落后两代；同家 Nano Banana 2.1 Ext 1K/2K/4K 逐档完全同价（$0.012/$0.014/$0.018）且覆盖其能力（参考图、15 比例、文生图+改图）
     successor: { vendorKey: "apimart", modelKey: "gemini-nano-banana-2.1-ext" },
   },
   {
@@ -182,7 +182,7 @@ export const RETIRED_MODELS: readonly RetiredModel[] = [
   },
   {
     vendorKey: "runway", modelKey: "gemini_2.5_flash", label: "Runway Gemini 2.5 Flash Image", kind: "image", since: "2026-12-27", disposition: "prune",
-    // 为什么：落后三代（older）；同家 runway:gemini_image3.1_flash 严格超集（14 vs 3 参考图、56 比例含全部旧比例、新增 output_count 1–10）
+    // 为什么：落后三代（older）；同家 runway:gemini_image3.1_flash 严格超集（14 vs 3 参考图、56 比例含全部旧比例、新增 output_count 1 或 4）
     successor: { vendorKey: "runway", modelKey: "gemini_image3.1_flash" },
   },
   {

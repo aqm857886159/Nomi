@@ -3,7 +3,7 @@
 // 把产物搬进 marketing/，再写页面清单（marketing/data/docs-pages.json，sitePages() 读它）。
 //
 //   node scripts/build-marketing-docs.mjs           构建并写盘
-//   node scripts/build-marketing-docs.mjs --check   构建到临时目录，和磁盘上已入库的教程页逐字比对（门岗用）
+//   node scripts/build-marketing-docs.mjs --check   构建到临时目录，与磁盘上一次构建的教程页比对
 //
 // 搬运规则见 scripts/marketing/docs-site.mjs：只搬教程页 HTML（站内链接改成无 .html 的干净地址）、_astro/、pagefind/；
 // Astro 自带的 sitemap、404、favicon 都不搬（官网的 sitemap 由 build-marketing-sitemap.mjs 统一出）。
@@ -16,6 +16,7 @@ import {
   DOCS_ASSET_DIRS,
   DOCS_MANIFEST,
   cleanInternalLinks,
+  docsManifestFromSources,
   formatManifest,
   isDocsHtml,
   logicalAssetName,
@@ -70,43 +71,8 @@ function buildInto(outDir) {
 
 const docsHtmlOnDisk = () => walk(path.join(root, 'marketing')).filter((relativePath) => isDocsHtml(relativePath))
 
-/** Pagefind 跨页索引 / 元数据 / 预编译二进制自带的 wasm：在不同 OS 文件系统与二进制包下字节随平台浮动；页面 HTML、_astro 与逐页 fragment 完全一致时保留已入库版本。 */
-const isCrossOsPagefindBundleFile = (relativePath) =>
-  relativePath === 'pagefind/pagefind-entry.json'
-  || /^pagefind\/index\/[a-z-]+_[0-9a-f]+\.pf_index$/.test(relativePath)
-  || /^pagefind\/pagefind\.[a-z-]+_[0-9a-f]+\.pf_meta$/.test(relativePath)
-  || /^pagefind\/wasm\.[a-z-]+\.pagefind$/.test(relativePath)
-
-function committedDocsMatchExact(outputs) {
-  if (checkOutputs(outputs).length > 0) return false
-  const marketing = path.join(root, 'marketing')
-  const expectedExact = new Map()
-  for (const [relativePath, contents] of outputs) {
-    if (isCrossOsPagefindBundleFile(relativePath)) continue
-    expectedExact.set(relativePath, typeof contents === 'string' ? Buffer.from(contents, 'utf8') : contents)
-  }
-  const diskCandidates = [
-    ...docsHtmlOnDisk(),
-    ...DOCS_ASSET_DIRS.flatMap((dir) => (fs.existsSync(path.join(marketing, dir)) ? walk(path.join(marketing, dir)).map((file) => `${dir}/${file}`) : [])),
-  ].filter((relativePath) => !isCrossOsPagefindBundleFile(relativePath))
-  if (diskCandidates.length !== expectedExact.size) return false
-  for (const relativePath of diskCandidates) {
-    const expected = expectedExact.get(relativePath)
-    if (!expected) return false
-    const actual = isDocsHtml(relativePath)
-      ? Buffer.from(fs.readFileSync(path.join(marketing, relativePath), 'utf8').replaceAll('\r\n', '\n'), 'utf8')
-      : fs.readFileSync(path.join(marketing, relativePath))
-    if (Buffer.compare(actual, expected) !== 0) return false
-  }
-  return true
-}
-
 function writeOutputs(outputs) {
   const htmlPaths = [...outputs.keys()].filter(isDocsHtml)
-  if (committedDocsMatchExact(outputs)) {
-    console.log(`Verified ${htmlPaths.length} docs pages and committed assets unchanged (${DOCS_MANIFEST})`)
-    return
-  }
   const marketing = path.join(root, 'marketing')
   // 先清旧（加新必删旧）：教程页、_astro、pagefind 整个换掉，改名或删掉的页面不会留在站上。
   for (const relativePath of docsHtmlOnDisk()) fs.rmSync(path.join(marketing, relativePath))
@@ -119,41 +85,51 @@ function writeOutputs(outputs) {
   const manifestTarget = path.join(root, DOCS_MANIFEST)
   fs.mkdirSync(path.dirname(manifestTarget), { recursive: true })
   fs.writeFileSync(manifestTarget, formatManifest(manifestFromHtmlPaths(htmlPaths)))
+  const problems = checkOutputs(outputs, { sameBuild: true })
+  if (problems.length) throw new Error(`教程站构建产物自检失败：\n${problems.map((item) => `- ${item}`).join('\n')}`)
   console.log(`Generated ${htmlPaths.length} docs pages, ${outputs.size - htmlPaths.length} assets, ${DOCS_MANIFEST}`)
 }
 
-/** 门岗：重建一遍，教程页 HTML 和页面清单必须和磁盘上入库的逐字一致；_astro / pagefind 只核文件在不在（索引内容不比）。 */
-function checkOutputs(outputs) {
+/** 发布时逐字节核对刚写入的包。手动 --check 也可检查其他平台生成的副本，允许打包器指纹不同。 */
+function checkOutputs(outputs, { sameBuild = false } = {}) {
   const stale = []
   const marketing = path.join(root, 'marketing')
+  const expectedHtml = new Set([...outputs.keys()].filter(isDocsHtml))
+  const manifest = formatManifest(manifestFromHtmlPaths([...expectedHtml]))
+  if (manifest !== formatManifest(docsManifestFromSources(root))) {
+    stale.push(`${DOCS_MANIFEST} 与 marketing-docs/src/content/docs 源码清单不一致`)
+  }
   const assetsOnDisk = DOCS_ASSET_DIRS.flatMap((dir) => (fs.existsSync(path.join(marketing, dir)) ? walk(path.join(marketing, dir)).map((file) => `${dir}/${file}`) : []))
   const astroOnDisk = assetsOnDisk.filter((file) => file.startsWith('_astro/')).map((file) => file.slice('_astro/'.length))
-  const logicalOnDisk = new Set(assetsOnDisk.map(logicalAssetName))
+  const assetKey = sameBuild ? (file) => file : logicalAssetName
+  const logicalOnDisk = new Set(assetsOnDisk.map(assetKey))
   for (const [relativePath, contents] of outputs) {
     const target = path.join(marketing, relativePath)
-    if (logicalAssetName(relativePath) !== relativePath) {
+    if (assetKey(relativePath) !== relativePath) {
       // 打包产物的哈希名随平台变（见 logicalAssetName），只核逻辑文件在不在；引用得上由下面的 missing*References 核。
-      if (!logicalOnDisk.has(logicalAssetName(relativePath))) stale.push(`${relativePath}（磁盘上没有）`)
+      if (!logicalOnDisk.has(assetKey(relativePath))) stale.push(`${relativePath}（磁盘上没有）`)
       continue
     }
     if (!fs.existsSync(target)) { stale.push(`${relativePath}（磁盘上没有）`); continue }
-    if (isDocsHtml(relativePath)) {
+    if (sameBuild) {
+      if (!fs.readFileSync(target).equals(Buffer.from(contents))) stale.push(relativePath)
+    } else if (isDocsHtml(relativePath)) {
       const onDisk = fs.readFileSync(target, 'utf8').replaceAll('\r\n', '\n')
       // 打包器的哈希（文件名哈希、样式作用域类）不比，其余逐字比（见 normalizeBundlerHashes）。
       if (normalizeBundlerHashes(onDisk) !== normalizeBundlerHashes(contents)) stale.push(relativePath)
     }
   }
-  const expectedLogical = new Set([...outputs.keys()].map(logicalAssetName))
-  for (const file of assetsOnDisk) if (!expectedLogical.has(logicalAssetName(file))) stale.push(`${file}（源码里已经没有这个文件）`)
+  const expectedLogical = new Set([...outputs.keys()].map(assetKey))
+  for (const file of assetsOnDisk) if (!expectedLogical.has(assetKey(file))) stale.push(`${file}（源码里已经没有这个文件）`)
   const entryFile = path.join(marketing, 'pagefind', 'pagefind-entry.json')
   if (fs.existsSync(entryFile)) stale.push(...missingPagefindReferences(fs.readFileSync(entryFile, 'utf8'), assetsOnDisk.filter((file) => file.startsWith('pagefind/')).map((file) => file.slice('pagefind/'.length))))
   else stale.push('pagefind/pagefind-entry.json（磁盘上没有）')
   const htmlOnDisk = new Map(docsHtmlOnDisk().map((file) => [file, fs.readFileSync(path.join(marketing, file), 'utf8')]))
-  stale.push(...missingAstroReferences(htmlOnDisk, astroOnDisk))
-  const expectedHtml = new Set([...outputs.keys()].filter(isDocsHtml))
+  const scriptsOnDisk = new Map(astroOnDisk.filter((file) => file.endsWith('.js'))
+    .map((file) => [file, fs.readFileSync(path.join(marketing, '_astro', file), 'utf8')]))
+  stale.push(...missingAstroReferences(htmlOnDisk, astroOnDisk, scriptsOnDisk))
   for (const relativePath of docsHtmlOnDisk()) if (!expectedHtml.has(relativePath)) stale.push(`${relativePath}（源码里已经没有这一页）`)
   const manifestTarget = path.join(root, DOCS_MANIFEST)
-  const manifest = formatManifest(manifestFromHtmlPaths([...expectedHtml]))
   if (!fs.existsSync(manifestTarget) || fs.readFileSync(manifestTarget, 'utf8').replaceAll('\r\n', '\n') !== manifest) stale.push(DOCS_MANIFEST)
   return stale
 }

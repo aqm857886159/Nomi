@@ -307,3 +307,19 @@ test('未声明的提醒按人工处理，账本给出作者可执行的核对�
   assert.match(docs, /pnpm run gen:ledger.*pnpm run check:ledger/)
   assert.doesNotMatch(docs, /自动补齐/)
 })
+
+test('同一实现文件或散落在其他命令的参数不能替代显式执行边', async () => {
+  const { checkCoverage } = await import('./check-gates-chain.mjs')
+  const scripts = { gates: 'node scripts/build.mjs && node other.mjs --check', 'check:example': 'node scripts/build.mjs --check' }
+  assert.deepEqual(checkCoverage(scripts).missing, ['check:example'])
+  scripts.gates = 'echo pnpm run check:example && echo scripts/run-gates-contracts.mjs check:example'
+  assert.deepEqual(checkCoverage(scripts).missing, ['check:example'])
+  scripts.gates = 'echo "sample && pnpm run check:example && done"'
+  assert.deepEqual(checkCoverage(scripts).missing, ['check:example'])
+  scripts.gates = 'node scripts/run-gates-contracts.mjs --advisory=check:example lint'
+  assert.deepEqual(checkCoverage(scripts).missing, ['check:example'])
+  scripts.gates = 'python3 scripts/with-gates-lock.py --command "echo ok && pnpm run check:example"'
+  assert.deepEqual(checkCoverage(scripts).missing, [])
+  scripts.gates = 'pnpm run check:example'
+  assert.deepEqual(checkCoverage(scripts).missing, [])
+})

@@ -358,7 +358,7 @@ describe('R12–R15：2026-11-15 起的板要带设计流程输入（2026-11-14 
 })
 
 describe('R12 引用方扫描（makeReferrerScanner）：只看直接引用；桶文件换成从桶里取了组件的文件；测试和只取类型的不算', () => {
-  it('在临时仓库里数引用方', () => {
+  it('在临时仓库里数引用方', (t) => {
     const root = makeTempDir('bp-referrers-')
     const write = (rel, text) => {
       fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
@@ -379,9 +379,18 @@ describe('R12 引用方扫描（makeReferrerScanner）：只看直接引用；�
     write('src/workbench/Direct.test.tsx', "import { Thing } from '../design/Thing'\n")
     write('src/devlab/designLab/thing/thingLabKit.tsx', "import { Thing } from '../../../design/Thing'\nexport const e = Thing\n")
     write('src/workbench/Deep.tsx', "import { a } from './Direct'\nexport const f = a\n")
+    const stat = t.mock.method(fs, 'statSync')
     const scan = makeReferrerScanner(root)
+    const probes = stat.mock.calls.filter(call => call.arguments[0] === path.join(root, 'src/design/Thing.tsx'))
+    stat.mock.restore()
+    assert.ok(probes.length <= 1, `同一路径重复查了 ${probes.length} 次`)
     const got = scan('src/design/Thing.tsx')
     assert.ok(scan('src/design/Ghost.tsx') === null)
+    // 本轮存在的和不存在的文件都不能带入下一轮。新加的 .ts 优先于 .tsx。
+    write('src/design/Thing.ts', 'export const Thing = 1')
+    const fresh = makeReferrerScanner(root)
+    assert.deepEqual(fresh('src/design/Thing.ts'), got)
+    assert.deepEqual(fresh('src/design/Thing.tsx'), [])
     fs.rmSync(root, { recursive: true, force: true })
     assert.deepEqual(got, ['src/devlab/designLab/thing/thingLabKit.tsx', 'src/workbench/Direct.tsx', 'src/workbench/Interpolated.tsx', 'src/workbench/Lazy.tsx', 'src/workbench/LazyTemplate.tsx', 'src/workbench/ViaBarrel.tsx'])
   })

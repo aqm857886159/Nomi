@@ -287,6 +287,7 @@ test('目录优先底线分类 + 云端治理棘轮回归（正反例全覆盖�
     '.github/workflows/quality-gate.yml',
     'scripts/check-pr-judgement.mjs',
     'scripts/pr-body-criteria.mjs',
+    'scripts/lib/boardApprovalSource.mjs',
     'scripts/lib/prBodyBlockers.mjs',
     'scripts/lib/prEvidenceInputs.mjs',
     'scripts/lib/governanceRatchets.mjs',
