@@ -198,7 +198,7 @@ function parseReviewBlock(body) {
     ?? verdictTag
     ?? null
 
-  return { sectionPresent: section !== null, verdictLine, heads: uniqueHeads, link, author, reviewer }
+  return { sectionPresent: section !== null, verdictLine, heads: uniqueHeads, link, author, reviewer, verdictTag }
 }
 
 /**
@@ -210,7 +210,7 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
   if (!bottomLine?.hit) {
     return { ok: true, applicable: false, lines: ['· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件），无需独立验收'] }
   }
-  const parsed = parseReviewBlock(body)
+  const parsed = parseReviewBlock(bottomLine.selfWritten ? extractProseLines(body).join('\n') : body)
   const lines = []
   let ok = true
   const flag = (message, { hardAlways = false } = {}) => {
@@ -218,6 +218,18 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
     else {
       ok = false
       lines.push(`✖ ${message}`)
+    }
+  }
+
+  if (bottomLine.selfWritten) {
+    if (bottomLine.selfWritten.category === 'missing-registry') flag('请先取齐登记表的基线和 PR 头再核对')
+    const author = LINE_ID_KEY(parsed.author)
+    const reviewer = LINE_ID_KEY(parsed.reviewer)
+    if (!author || !reviewer || PLACEHOLDER_RUN_ID.test(author) || PLACEHOLDER_RUN_ID.test(reviewer)) {
+      flag('新增或扩大自写登记，请写作者和实际复核人，如「作者：甲」与「【乙】通过：核对登记范围 加提交号」')
+    }
+    if (parsed.verdictTag && LINE_ID_KEY(parsed.verdictTag) === author && reviewer !== author) {
+      flag('自写登记的通过由作者本人署名，须由非作者复核', { hardAlways: true })
     }
   }
 
@@ -275,6 +287,12 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
     flag('碰底线改动缺少验收提交号（写 `验收 HEAD：<提交号>` 或在「通过」同行附 7–40 位提交号）')
   } else {
     checkHeadMatch('验收 HEAD', parsed.heads)
+    if (bottomLine.selfWritten && parsed.verdictLine) {
+      const signed = extractHexShas(parsed.verdictLine)
+      if (signed.length && !signed.some((sha) => parsed.heads.some((head) => shaPrefixMatches(head, sha)))) {
+        checkHeadMatch('自写登记复核行', signed)
+      }
+    }
   }
 
   // 3) 若贴了报告链接且环境支持读取报告本体，则一并核对报告内容（不强制要求贴链接）
@@ -660,6 +678,7 @@ export function runBodyBlockers({
   comments = undefined,
   selfWrittenGrowth = null,
   newDependencyNames = [],
+  requireDeclarations = false,
   stage = 'merge',
   paidStrict = stage === 'merge',
   headSha = null,
@@ -690,6 +709,7 @@ export function runBodyBlockers({
     headAllowlist,
   })
   const reviewRequirement = {
+    selfWritten: resolvedRatchets.hits?.find(({ category }) => category === 'self-written' || category === 'missing-registry'),
     hit: bottomLine.hit || resolvedBoardContracts.hit || resolvedRatchets.hit,
     labels: [...new Set([...bottomLine.labels, ...resolvedBoardContracts.labels, ...resolvedRatchets.labels])],
   }
@@ -698,8 +718,9 @@ export function runBodyBlockers({
   const paidRun = checkPaidRunId(body, { bottomLine, paidStrict })
   const saveFormat = checkSaveFormatEvidence(body, { bottomLine })
   const secrets = checkBodySecrets(body)
-  const selfWritten = checkSelfWrittenLine(body, { growth: selfWrittenGrowth, stage })
-  const dependencies = checkNewDependencyLine(body, { names: newDependencyNames, stage })
+  const declarationStage = requireDeclarations ? 'merge' : stage
+  const selfWritten = checkSelfWrittenLine(body, { growth: selfWrittenGrowth, stage: declarationStage })
+  const dependencies = checkNewDependencyLine(body, { names: newDependencyNames, stage: declarationStage })
   const headerLine = bottomLine.hit
     ? `· 底线命中：${bottomLine.labels.join('、')}（${bottomLine.hits.slice(0, 4).map((h) => h.path).join('、')}${bottomLine.hits.length > 4 ? ' …' : ''}）`
     : '· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件）'

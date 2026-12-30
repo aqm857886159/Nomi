@@ -13,11 +13,12 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { checkBoardClaim, checkIndependentAcceptance } from './pr-body-criteria.mjs'
+import { SELF_WRITTEN_FILE } from './self-written-lib.mjs'
+import { checkBoardClaim, checkIndependentAcceptance, evaluatePrBody } from './pr-body-criteria.mjs'
 import { evidenceJudgementEnforced, inferRoutes } from './pr-judgement-lib.mjs'
 import { parsePerfEvidence } from './perf-scenarios-lib.mjs'
 import { checkPrBoardClaims } from './check-board-parity.mjs'
-import { boardsAtHead, checkHeadAncestry } from './lib/prEvidenceInputs.mjs'
+import { boardsAtHead, checkHeadAncestry, localEvidenceInputs } from './lib/prEvidenceInputs.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const HEAD = 'abcdef1234567890abcdef1234567890abcdef12'
@@ -347,6 +348,65 @@ function repoWith(t) {
   const ancestry = (from = accepted) => checkHeadAncestry({ git: gitIn(root), accepted: from, head: g('rev-parse', 'HEAD') })
   return { root, g, write, accepted, advanceMain, ancestry }
 }
+
+const baseScope = {
+  entries: [{ id: 'model', paths: ['src/Model.tsx', 'src/ModelButton.tsx'] }],
+  domainRoots: [{ path: 'src/Shot*', exclude: ['src/ShotUpload.ts'] }],
+}
+const registryFile = [{ path: SELF_WRITTEN_FILE, status: 'M' }]
+
+test('自写登记增加或放宽才要独立复核，净增零也不能自批', () => {
+  const judge = (head, body = '', stage = 'merge') => evaluatePrBody({
+    files: registryFile, body, stage, selfWrittenGrowth: 0,
+    evidence: { headSha: HEAD, selfWritten: { base: baseScope, head } },
+  })
+  const added = { ...baseScope, domainRoots: [...baseScope.domainRoots, { path: 'src/NewButton.tsx' }] }
+  for (const change of [
+    added,
+    { ...baseScope, domainRoots: [{ path: 'src/Shot*' }] },
+    { ...baseScope, domainRoots: [{ path: 'src/Sho*' }] },
+    { ...baseScope, entries: [{ id: 'new', paths: ['src/X.ts'] }] },
+    { ...baseScope, entries: [{ id: 'model', paths: ['src/Model*.tsx'] }] },
+  ]) assert.equal(judge(change).blocked, true)
+  for (const reduced of [
+    { ...baseScope, entries: [] },
+    { ...baseScope, entries: [{ id: 'model', paths: ['src/Model.tsx'], capability: '补说明' }] },
+    { ...baseScope, domainRoots: [{ path: 'src/ShotCard.tsx' }] },
+    { ...baseScope, domainRoots: [{ path: 'src/Shot*', exclude: ['src/ShotA.ts', 'src/ShotUpload.ts'] }] },
+  ]) assert.equal(judge(reduced).blocked, false)
+  assert.equal(judge(added, '', 'push').blocked, false)
+  assert.equal(judge(added, '通过：已核 ' + HEAD).blocked, true)
+  assert.equal(judge(added, '作者：A\n【Ａ】通过：已核 ' + HEAD).blocked, true)
+  assert.equal(judge(added, '作者：A\n通过：已核 ' + HEAD).blocked, true)
+  assert.equal(judge(added, '作者：A\n审核人：B\n【A】通过：已核 ' + HEAD).blocked, true)
+  assert.equal(judge(added, '作者：A\n【B】通过：已核 9876abc\n提交号：' + HEAD).blocked, true)
+  assert.equal(judge(added, '<!-- 作者：A -->\n【B】通过：已核 ' + HEAD).blocked, true)
+  assert.equal(judge(added, '作者：A\n【待补】通过：已核 ' + HEAD).blocked, true)
+  assert.equal(judge(added, '作者：A\n【B】通过：已核 ' + HEAD).blocked, false)
+  assert.equal(judge(added, acceptanceBody({ link: '', head: HEAD })).blocked, false)
+})
+
+test('自写登记扩大后不能沿用之前的通过，补说明或减量仍能沿用', t => {
+  const r = repoWith(t)
+  r.advanceMain(SELF_WRITTEN_FILE, JSON.stringify(baseScope))
+  r.g('rebase', '-q', 'main')
+  const save = domainRoots => {
+    r.write(SELF_WRITTEN_FILE, JSON.stringify({ ...baseScope, domainRoots }))
+    r.g('commit', '-qam', 'scope')
+    return r.g('rev-parse', 'HEAD')
+  }
+  const judge = head => evaluatePrBody({
+    files: registryFile, body: '作者：A\n【B】通过：已核 ' + head,
+    evidence: localEvidenceInputs({ root: r.root, env: {} }),
+  })
+  const reviewed = save([...baseScope.domainRoots, { path: 'src/Case*' }])
+  assert.equal(judge(reviewed).blocked, false)
+  const expanded = save([...baseScope.domainRoots, { path: 'src/Case*' }, { path: 'src/New.ts' }])
+  assert.equal(judge(reviewed).blocked, true)
+  assert.equal(judge(expanded).blocked, false)
+  save([...baseScope.domainRoots, { path: 'src/CaseCard.ts', reason: '缩回到单个文件' }])
+  assert.equal(judge(expanded).blocked, false)
+})
 
 test('验收 HEAD 祖先·合了一次干净的 main（无冲突）之后 → 绿；再加只改 docs/evidence 的提交 → 仍绿', (t) => {
   const r = repoWith(t)

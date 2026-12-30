@@ -184,7 +184,11 @@ function main() {
     const registryText = show(headRef, SELF_WRITTEN_FILE) // 没有登记表就没有登记范围（登记表缺失由 check:self-written 拦）
     const growth = registryText === null ? null : selfWrittenGrowth({ git, base, head: headRef, registry: JSON.parse(registryText) })
     const newDependencyNames = newDependencies({ git, base, head: headRef })
-    result = evaluatePrBody({ selfWrittenGrowth: growth, newDependencyNames, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable })
+    result = evaluatePrBody({
+      selfWrittenGrowth: growth, newDependencyNames, requireDeclarations: process.argv.includes('--require-declarations'),
+      title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile,
+      ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable,
+    })
   }
   const labels = result.bottomLine?.labels ?? []
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：底线命中 = ${labels.length ? labels.join('、') : '（无）'}`)

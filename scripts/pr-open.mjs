@@ -91,10 +91,12 @@ async function open(argv) {
     PR_JUDGEMENT_CREATED_AT: new Date().toISOString(),
     ...(values.title ? { NOMI_PR_TITLE: values.title } : {}),
   }
-  // 开和改都只按推送档拦（密钥、本机路径、假运行号、缺老项目证据、明确不通过）。改的时候合并档照跑、照印还差什么，
+  // 正式新建时自写净增和新依赖已能算准，同一趟推送档就要求正文写齐。改的时候合并档照跑、照印还差什么，
   // 但不拦：「通过」要对着新头写，新头要先推，推送又看页面上的旧正文，这里再拦就三样互相等。真合并时云端「PR Body」检查会再核。
   const check = stage => {
-    const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-pr-judgement.mjs'), `--stage=${stage}`], { env, stdio: 'inherit' })
+    const args = [path.join(import.meta.dirname, 'check-pr-judgement.mjs'), `--stage=${stage}`]
+    if (operation === 'create' && !values.draft) args.push('--require-declarations')
+    const result = spawnSync(process.execPath, args, { env, stdio: 'inherit' })
     if (result.error) throw result.error
     return result.status
   }

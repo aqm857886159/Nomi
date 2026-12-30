@@ -407,6 +407,35 @@ export function registryChanges(base, head) {
   return { changed: changedEntries.length > 0 || addedRoots.length > 0, changedEntries, addedRoots }
 }
 
+/** 只看登记范围。说明、排序、删除和可证明的收窄不要求重验。缺两端原件时不推定为减量。 */
+export function selfWrittenExpansion(pair) {
+  const { base, head } = pair ?? {}
+  if (![base, head].every((r) => Array.isArray(r?.entries) && Array.isArray(r?.domainRoots))) return undefined
+  const literal = (p) => !GLOB_MARKER.test(p) && !p.endsWith('/')
+  const stem = (p) => p.endsWith('*') && !GLOB_MARKER.test(p.slice(0, -1))
+  const covers = (before, after) => before === after
+    || (literal(after) && pathMatches(before, after))
+    || (stem(before) && stem(after) && pathMatches(before, after))
+  const { changedEntries, addedRoots } = registryChanges(base, head)
+  for (const id of changedEntries) {
+    const old = base.entries.find((entry) => entry.id === id)
+    const next = head.entries.find((entry) => entry.id === id)
+    if (!old || next.paths.some((p) => !old.paths.some((prev) => covers(prev, p)))) return 'entries: ' + id
+  }
+  for (const next of head.domainRoots) {
+    const { path } = next
+    if (!addedRoots.includes(path)) continue
+    const covered = base.domainRoots.some((old) => covers(old.path, path)
+      && (old.path === path || !head.domainRoots.some((root) => root.path === old.path))
+      && (old.exclude ?? []).every((p) => (literal(path) && !pathMatches(p, path))
+        || (next.exclude ?? []).some((exclude) => covers(exclude, p))))
+    if (!covered) return 'domainRoots: ' + path
+  }
+  // 缩小通用区就是放宽领域豁免。改理由、增加通用区仍可直接过。
+  const removed = base.genericZones?.find(({ path }) => !head.genericZones?.some((zone) => covers(zone.path, path)))
+  return removed ? 'genericZones: ' + removed.path : null
+}
+
 /** 周期审计（R14）的「自写登记复查」：到期的、评估中的、已标待替换的，列进替换计划。 */
 export function dueForReview(registry, today) {
   const rows = []

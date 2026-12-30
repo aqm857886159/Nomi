@@ -17,7 +17,7 @@ const FIVE_LINE_BODY = [
 // A call that slips past the test double must not reach a real account. Leave PATH alone: on Linux git lives next to gh.
 const isolated = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:gh_.*|github_token)$/i.test(key)))
 
-function fixture(changedRel = 'CLAUDE.md', content = '更新说明') {
+function fixture(changedRel = 'CLAUDE.md', content = '更新说明', entries = []) {
   const cwd = makeTempDir('pr-open-')
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' })
   const commit = () => {
@@ -27,7 +27,7 @@ function fixture(changedRel = 'CLAUDE.md', content = '更新说明') {
   git('init', '-q')
   fs.mkdirSync(path.dirname(path.join(cwd, ROUTING_FILE)), { recursive: true })
   fs.copyFileSync(path.resolve(import.meta.dirname, '..', ROUTING_FILE), path.join(cwd, ROUTING_FILE))
-  fs.writeFileSync(path.join(cwd, 'docs/engineering/self-written.json'), '{"entries":[]}\n')
+  fs.writeFileSync(path.join(cwd, 'docs/engineering/self-written.json'), JSON.stringify({ entries }) + '\n')
   commit()
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
   fs.mkdirSync(path.dirname(path.join(cwd, changedRel)), { recursive: true })
@@ -168,6 +168,36 @@ test('pr:open Ready PR（正例：纯 UI 文案改动 + 5 行正文 + 零人工�
   const realErr = run(FIVE_LINE_BODY, ['create', '--title', 'copy: real error'], { mergeMode: 'error' })
   assert.equal(realErr.status, 1, realErr.output)
   assert.match(realErr.output, /开启自动合并失败/)
+})
+
+test('pr:open 正式新建前拦少报的 50 行自写，草稿和修正文仍可先交', () => {
+  const file = 'src/registered.ts'
+  const code = Array.from({ length: 50 }, (_, n) => 'export const step' + n + ' = ' + n).join('\n')
+  const run = fixture(file, code, [{ id: 'registered', paths: [file] }])
+  const claim = n => FIVE_LINE_BODY + '\n自写多 ' + n + ' 行：比过 SWR，它不认领域归属'
+  const short = run(claim(49), ['create'])
+  assert.match(short.output, /实测多了 50 行/)
+  assert.deepEqual(short.calls, [])
+  assert.equal(short.status, 1)
+  for (const args of [['create', '--draft'], ['edit', '2134']]) {
+    const partial = run(FIVE_LINE_BODY, args)
+    assert.equal(partial.status, 0, partial.output)
+    assert.equal(partial.calls[0][1], args[0])
+  }
+  const complete = run(claim(50), ['create'])
+  assert.equal(complete.status, 0, complete.output)
+  assert.equal(complete.calls[0][1], 'create')
+})
+
+test('pr:open 正式新建前拦漏写的新依赖，已有判断通过才创建', () => {
+  const run = fixture('package.json', JSON.stringify({ dependencies: { example: '1.0.0' } }))
+  const missing = run(FIVE_LINE_BODY, ['create'])
+  assert.match(missing.output, /新依赖 example/)
+  assert.deepEqual(missing.calls, [])
+  assert.equal(missing.status, 1)
+  const complete = run(FIVE_LINE_BODY + '\n新依赖 example：没有第二家：仅支持样例协议 https://example.org', ['create'])
+  assert.equal(complete.status, 0, complete.output)
+  assert.equal(complete.calls[0][1], 'create')
 })
 
 test('pr:open blocks leaked secrets or local paths before calling gh', () => {
