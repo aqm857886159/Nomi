@@ -28,6 +28,9 @@ const PLATEAU = 0.3;
 const MIN_CHANGED = 0.5;
 const SPAN_PLATEAU = 0.4;
 const SPAN_SECONDS = [0.1, 0.2, 0.35, 0.6, 1.0, 1.5] as const;
+// 与 detectFades 的黑白场判据同源。纯色不等于黑白场。
+export const FADE_BLACK_LIMIT = 10.0;
+export const FADE_WHITE_LIMIT = 248;
 const MIN_EFFECT_S = 0.25;
 const TOUCH_GAP_S = 0.4;
 const BURST_GAP_S = 0.6;
@@ -716,7 +719,7 @@ function buildTransitionChains(
         && it.b - p.b <= TOUCH_GAP_S * fps;
       const flat = !touching && it.s > p.e && it.s - p.e <= 2.5 * fps
         && (stdOf(T[Math.max(0, p.b - 1)]) >= 8.0 || stdOf(T[it.b]) >= 8.0)
-        && isAllFlat(T, p.e, it.s);
+        && isFlatBridge(T, p.e, it.s, cuts);
       if (burst || touching || flat) {
         it.link = flat ? "flat" : (burst ? "burst" : "touching");
         c.push(it);
@@ -728,9 +731,17 @@ function buildTransitionChains(
   return chains;
 }
 
-function isAllFlat(T: readonly Uint8Array[], from: number, to: number): boolean {
-  for (let k = from; k <= to; k += 1) if (stdOf(T[k]) >= 8.0) return false;
-  return true;
+function isFlatBridge(T: readonly Uint8Array[], from: number, to: number, betweenCuts: boolean): boolean {
+  // 两刀间的纯色画面也可能是独立镜头。只有经过黑白场才据此把两刀合成一次淡变。
+  let hasFadeFrame = false;
+  for (let k = from; k <= to; k += 1) {
+    if (stdOf(T[k]) >= 8.0) return false;
+    if (betweenCuts && !hasFadeFrame) {
+      const level = meanOf(T[k]);
+      hasFadeFrame = level < FADE_BLACK_LIMIT || level > FADE_WHITE_LIMIT;
+    }
+  }
+  return !betweenCuts || hasFadeFrame;
 }
 
 function takeoverFrame(T: readonly Uint8Array[], type: string, s: number, e: number, b: number): number {
