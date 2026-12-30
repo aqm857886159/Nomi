@@ -68,3 +68,9 @@ test('a /clips/<id>.mp4 reference is fine only when the manifest knows the clip 
   assert.equal(problems.length, 1)
   assert.match(problems[0], /ghost-clip-9/)
 })
+
+test('下载地址由 worker 现答，不在仓库里：登记过的三个放行，写错一个字照样红', () => {
+  const problems = run({ 'marketing/index.html': page('<a href="/download/windows-x64">w</a><a href="/download/mac-arm64">a</a><a href="/download/mac-x64">x</a><a href="/download/mac-arm65">?</a>') })
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /mac-arm65/)
+})
