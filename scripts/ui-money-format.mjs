@@ -61,7 +61,6 @@ export const MONEY_FORMAT_EXITS = Object.freeze({
   'src/workbench/capability/generationGateConfirm.ts': Object.freeze({ count: 2, what: 'MCP 生成闸确认框里的单次最高价（货币码直接拼数字）' }),
   'src/workbench/generationCanvas/nodes/ProvenancePanel.tsx': Object.freeze({ count: 1, what: '节点来历面板的实付金额（只在 unit=actual 时出现）' }),
   'src/i18n/locales/generationCommon.ts': Object.freeze({ count: 2, what: '多镜确认卡逐镜价模板 production.batch.shotPrice（中英，币种写死）' }),
-  'src/i18n/locales/agentPanelV4.ts': Object.freeze({ count: 2, what: 'Agent 面板模型用量模板 costUsd（中英）' }),
 })
 
 /** 现成的货币格式化函数。 */

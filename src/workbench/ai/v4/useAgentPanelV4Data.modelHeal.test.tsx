@@ -4,6 +4,8 @@ import type { LaneWorkspaceProjection } from '../../../../electron/shared/agentL
 import type { LaneClient } from '../lane/laneClient'
 import type { ModelCatalogModelDto, ModelCatalogVendorDto } from '../../api/modelCatalogApi'
 import { getAssistantModelPref, setAssistantModelPref } from '../assistantModelPref'
+import { getSendCostUnit, setSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
+import { publicEstimateCny, publicEstimateUsd } from '../../generationCanvas/spend/sendCostFormat'
 import { createReactTestRenderer } from './testReactRenderer'
 
 function deferred<T>() {
@@ -257,6 +259,39 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
     await Promise.resolve()
     renderer!.flushPassiveEffects()
   }
+
+  it('keeps a positive chat estimate visible in the selected currency without sending again', async () => {
+    const original = hoisted.workspace
+    const previousUnit = getSendCostUnit()
+    const quote = { unit: 'usd' as const, usd: 0.001 }
+    try {
+      hoisted.workspace = {
+        ...original,
+        active: { ...original.active, usage: { ...original.active.usage, cost: { state: 'known', value: quote.usd } } },
+      }
+      hoisted.listModels.mockResolvedValue([])
+      setSendCostUnit('credits')
+      renderer = createReactTestRenderer()
+      renderer.render(React.createElement(Harness))
+      await flush()
+      const yuan = { amount: publicEstimateCny(quote, 'zh-CN') }
+      expect(latestData!.context.cost).toEqual(yuan)
+      setSendCostUnit('usd')
+      await flush()
+      expect(latestData!.context.cost).toEqual({ amount: publicEstimateUsd(quote, 'zh-CN') })
+      setSendCostUnit('cny')
+      await flush()
+      expect(latestData!.context.cost).toEqual(yuan)
+      hoisted.workspace = original
+      renderer.render(React.createElement(Harness))
+      await flush()
+      expect(latestData!.context.cost).toBe('unknown')
+      expect(hoisted.say).not.toHaveBeenCalled()
+    } finally {
+      hoisted.workspace = original
+      setSendCostUnit(previousUnit)
+    }
+  })
 
   it('rewrites a retired saved preference to its usable successor and submits the successor on send()', async () => {
     setAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-flash' })
