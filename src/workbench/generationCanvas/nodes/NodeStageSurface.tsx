@@ -27,7 +27,7 @@ import {
   isImageLikeGenerationNodeKind,
 } from '../model/generationNodeKinds'
 import { ImageQuickActionsToolbarHost } from '../quickActions/ImageQuickActionsToolbarHost'
-import { PointedOnCard } from '../../ai/pointer/PointedOnCard'
+import { PointedOnDetail } from '../../ai/pointer/PointedOnCard'
 import { RegionEditLayer } from '../regionEdit/RegionEditLayer'
 import { RegionEditStrip } from '../regionEdit/RegionEditStrip'
 import { closeRegionEdit, openRegionEdit, useRegionEditOf } from '../regionEdit/regionEditSession'
@@ -336,7 +336,7 @@ function NodeStageSurfaceBody({
         />
       ) : null}
       {whiteboardOpen || readOnly ? null : <RegionEditLayer node={node} away={!actionsActive} />}
-      {whiteboardOpen || readOnly ? null : <PointedOnCard node={node} />}
+      {isListDetail && !readOnly ? <PointedOnDetail node={node} /> : null}
       {localImageOpPending && hasResult ? (
         <LocalImageOpPendingStatus message={progressViewOf(node)?.message} progress={progressViewOf(node)?.percent} />
       ) : null}

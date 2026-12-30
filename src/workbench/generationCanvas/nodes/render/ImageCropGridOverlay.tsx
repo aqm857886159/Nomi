@@ -375,6 +375,8 @@ export function RegionBox({ region, stage, grips = true, beginDrag }: {
   // 框太小时四个把手往外让开，彼此不叠；贴边时留在图里，拖得到。
   const spread = (side: number) => Math.max(0, (edge * 3 - side) / 2)
   const inside = (value: number, max: number) => Math.min(max - edge, Math.max(edge, value))
+  // 把手周围多给 8 像素好按；框小时少给，中间始终留三分之一用来挪，不然四个把手盖满整个框，只能拉不能挪。
+  const reach = Math.max(0, Math.min(8, Math.min(box.width, box.height) / px / 3 - 6))
   return (
     <>
       <div
@@ -396,7 +398,7 @@ export function RegionBox({ region, stage, grips = true, beginDrag }: {
         <span
           key={corner}
           data-region-corner={corner}
-          className={cn('absolute size-3 rounded-full bg-nomi-media-ink before:absolute before:-inset-2 before:content-[""]', cursor)}
+          className={cn('absolute size-3 rounded-full bg-nomi-media-ink', cursor)}
           style={{
             left: inside(box.left + (x > 0 ? box.width : 0) + x * spread(box.width), stage.width),
             top: inside(box.top + (y > 0 ? box.height : 0) + y * spread(box.height), stage.height),
@@ -404,7 +406,7 @@ export function RegionBox({ region, stage, grips = true, beginDrag }: {
             boxShadow: '0 0 0 1px var(--nomi-media-veil)',
           }}
           onPointerDown={beginDrag({ kind: 'corner', corner })}
-        />
+        ><span aria-hidden="true" className="absolute" style={{ inset: -reach }} /></span>
       )) : null}
     </>
   )

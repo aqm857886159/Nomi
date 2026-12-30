@@ -46,6 +46,7 @@
     "src/workbench/generationCanvas/nodes/NodeLabelRow.tsx",
     "src/workbench/generationCanvas/nodes/composerAnchor.tsx",
     "src/workbench/generationCanvas/regionEdit/RegionEditLayer.tsx",
+    "src/workbench/ai/pointer/PointedOnCard.tsx",
     "src/workbench/generationCanvas/regionEdit/RegionEditStrip.tsx",
     "src/workbench/generationCanvas/components/BatchPlanOverlay.tsx",
     "src/workbench/generationCanvas/nodes/NodeVideoClipPanel.tsx",

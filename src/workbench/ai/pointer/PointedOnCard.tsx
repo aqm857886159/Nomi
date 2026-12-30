@@ -6,8 +6,9 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle'
-import { canvasImageSourceOf } from '../../generationCanvas/nodes/canvasImageSource'
-import { useNodeStageHost } from '../../generationCanvas/nodes/nodeStageHostContext'
+import { canvasImageSourceOf, canvasVideoPosterOf } from '../../generationCanvas/nodes/canvasImageSource'
+import { useNodeOutsideRowsHidden } from '../../generationCanvas/nodes/nodeOutsideRows'
+import { readNodeCardInfoHeight } from '../../generationCanvas/nodes/nodeSizing'
 import { draggedRect, type RectHold } from '../../generationCanvas/nodes/render/cropGridGeometry'
 import { RegionBox } from '../../generationCanvas/nodes/render/ImageCropGridOverlay'
 import { useContainedImageBox } from '../../generationCanvas/nodes/render/useContainedImageBox'
@@ -25,36 +26,53 @@ const isArea = (thing: Thing | null, nodeId: string): thing is Area => thing?.ki
 /** 手抖几个像素不算画框：那是「点了这张卡」。 */
 const DRAW_SLOP = 4
 
-export function PointedOnCard({ node }: { node: GenerationCanvasNode }): JSX.Element | null {
-  const host = useNodeStageHost()
+type LayerProps = Readonly<{ node: GenerationCanvasNode; things: readonly ThingInText[]; pointing: boolean; named: Area | null }>
+
+function useLayer(node: GenerationCanvasNode): LayerProps | null {
   const things = useThingsOnNode(node.id)
   const pointing = usePointing((state) => state.pointing)
   // 句子里没有、但此刻被点名的那一处（历史里、助手回话里的标签）：也给他看是哪一块。
   const named = usePointing((state) => (isArea(state.flash, node.id) ? state.flash : isArea(state.lit, node.id) ? state.lit : null))
-  if (!pointing && !things.length && !named) return null
-  const props = { node, things, pointing, named }
-  return host === 'canvas' ? <OnCanvas {...props} /> : <Layer {...props} zoom={1} />
+  return pointing || things.length || named ? { node, things, pointing, named } : null
 }
 
-type LayerProps = Readonly<{ node: GenerationCanvasNode; things: readonly ThingInText[]; pointing: boolean; named: Area | null }>
+/**
+ * 画布上的一张卡。挂在卡的外壳上（GenerationFlowNodeView），不挂在卡面里：整卡、缩远后的简图、还没读完的卡
+ * 都是同一个外壳，所以「指一处」按下时没有哪张卡接不住（2026-12-31：挂在整卡的卡面里，缩到 40% 以下就把卡拖走了）。
+ */
+export function PointedOnCanvasCard({ node, height }: { node: GenerationCanvasNode; height: number }): JSX.Element | null {
+  const layer = useLayer(node)
+  return layer ? <CanvasLayer {...layer} height={height - readNodeCardInfoHeight(node)} /> : null
+}
 
-function OnCanvas(props: LayerProps): JSX.Element {
-  return <Layer {...props} zoom={useCanvasLiveZoom()} />
+/** 分镜表里打开的那张大图。 */
+export function PointedOnDetail({ node }: { node: GenerationCanvasNode }): JSX.Element | null {
+  const layer = useLayer(node)
+  return layer ? <Layer {...layer} zoom={1} /> : null
+}
+
+function CanvasLayer(props: LayerProps & { height: number }): JSX.Element {
+  const titleHidden = useNodeOutsideRowsHidden()
+  return <Layer {...props} zoom={useCanvasLiveZoom()} title={!titleHidden} />
 }
 
 /** 按住的那一下：从哪开始、抓着哪一个框（没有就是在画新的）、松手前到了哪。 */
 type Press = { x: number; y: number; at: Readonly<{ x: number; y: number }>; held: Readonly<{ entry: ThingInText & { thing: Area }; hold: RectHold }> | null; moved: boolean; box: RegionRect | null }
 
-function Layer({ node, things, pointing, named, zoom }: LayerProps & { zoom: number }): JSX.Element {
+/** `height` = 图占多高（下面带资料的卡只有上半截是图）；`title` = 标题行也归它接，不然按在标题上会把卡拖走。 */
+function Layer({ node, things, pointing, named, zoom, height, title = false }: LayerProps & { zoom: number; height?: number; title?: boolean }): JSX.Element {
+  const layer = React.useRef<HTMLDivElement>(null)
   const ref = React.useRef<HTMLDivElement>(null)
   const [natural, setNatural] = React.useState<PixelSize | null>(null)
   const stage = useContainedImageBox(ref, natural)
   const press = React.useRef<Press | null>(null)
   const [drawing, setDrawing] = React.useState<RegionRect | null>(null)
-  const src = node.result?.type === 'image' ? canvasImageSourceOf(node.result) : undefined
+  // 视频圈的是封面那一格：圈的时候就把封面盖上来，他看着圈的和发给助手的是同一张。
+  const poster = canvasVideoPosterOf(node.result)
+  const src = canvasImageSourceOf(node.result) ?? poster
   const take = node.result ? resultIdentity(node.result) : ''
   const whole = things.find((entry) => entry.thing.kind === 'node')
-  useLitFromHost(ref, whole?.thing ?? null)
+  useLitFromHost(layer, whole?.thing ?? null)
 
   // 换了一版，框说的是旧的那张图：不画在新图上，句子里那枚照样认得出是哪一版的哪一块。
   const areas = things.filter((entry): entry is ThingInText & { thing: Area } => isArea(entry.thing, node.id) && entry.thing.take === take)
@@ -102,21 +120,29 @@ function Layer({ node, things, pointing, named, zoom }: LayerProps & { zoom: num
     setDrawing(null)
     if (event.type === 'pointercancel') { usePointing.setState({ live: null }); return }
     if (pressed.held) {
-      if (pressed.box) moveArea(pressed.held.entry, pressed.box)
+      if (pressed.box) {
+        moveArea(pressed.held.entry, pressed.box)
+        // 鼠标还停在它上面：换了位置也还是亮着的那一个，接着就能再拉。
+        lightThing({ ...pressed.held.entry.thing, box: pressed.box })
+      }
       usePointing.setState({ live: null })
       return
     }
     if (pressed.box) pointAt({ kind: 'area', nodeId: node.id, take, box: pressed.box })
-    else if (!pressed.moved) pointAt({ kind: 'node', nodeId: node.id })
+    // 没有图的卡（文字、空卡）拖了也算指着这张卡，不许没反应。
+    else pointAt({ kind: 'node', nodeId: node.id })
   }
   const swallow = (event: React.MouseEvent): void => event.stopPropagation()
 
   return (
-    <div ref={ref} data-pointed-layer={node.id} data-pointing={pointing || undefined}
+    <div ref={layer} data-pointed-layer={node.id} data-pointing={pointing || undefined}
       className={cn('absolute inset-0 z-[15] select-none', pointing ? 'nodrag generation-canvas-react-flow__no-pan cursor-crosshair touch-none' : 'pointer-events-none')}
       onPointerDown={pointing ? begin(null) : undefined} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish}
       onClick={swallow} onDoubleClick={swallow}>
-      {src ? <img src={src} alt="" hidden onLoad={(event) => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} /> : null}
+      {title && pointing ? <span className="absolute inset-x-0 bottom-full h-[34px]" /> : null}
+      <div ref={ref} className="absolute inset-x-0 top-0" style={{ height: height ?? '100%' }}>
+        {src ? <img src={src} alt="" draggable={false} className={poster && pointing ? 'absolute inset-0 size-full rounded-nomi object-contain' : 'hidden'}
+        onLoad={(event) => setNatural({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} /> : null}
       {stage ? (
         <div className="absolute" style={{ left: stage.left, top: stage.top, width: stage.width, height: stage.height }}>
           {whole ? <PointedNumber n={whole.n ?? 1} className={ON_PICTURE} style={{ left: 8 / zoom, top: 8 / zoom, transform: `scale(${1 / zoom})`, transformOrigin: 'left top' }} /> : null}
@@ -125,6 +151,7 @@ function Layer({ node, things, pointing, named, zoom }: LayerProps & { zoom: num
           {drawing ? <StillBox box={drawing} stage={stage} zoom={zoom} /> : null}
         </div>
       ) : null}
+      </div>
     </div>
   )
 }
