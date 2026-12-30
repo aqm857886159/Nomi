@@ -26,6 +26,17 @@ function send(modelKey: string, archetypeId: string, taskKind: string, modeId: s
 }
 
 describe('APIMart request contract（发送前通用一步）', () => {
+  it.each(['gemini-nano-banana-2.1', 'gemini-nano-banana-2.1-ext'])('%s keeps ordered reference arrays without a count cap', modelKey => {
+    const model = APIMART_IMAGE_MODELS.find(row => row.modelKey === modelKey)!;
+    const { taskKind, create } = model.mappings.find(row => row.taskKind === 'image_edit')!;
+    const selected = { vendorKey: 'apimart', modelKey, modelMeta: { archetypeId: model.archetypeId }, taskKind, modeId: 'i2i' };
+    for (const count of [1, 2, 15]) {
+      const referenceImages = Array.from({ length: count }, (_, i) => 'https://example.invalid/ref-' + i + '.png');
+      const params = applyHeadlessParamDefaults({ referenceImages }, selected, create.defaultParams, create.body);
+      expect(params?.image_urls).toEqual(referenceImages);
+    }
+  });
+
   it('Hailuo 2.3 不再挂按名字的请求变换', () => {
     const mappings = APIMART_VIDEO_MODELS.find(model => model.modelKey === 'MiniMax-Hailuo-2.3')!.mappings;
     expect(mappings.map(mapping => mapping.taskKind)).toEqual(['text_to_video', 'image_to_video']);

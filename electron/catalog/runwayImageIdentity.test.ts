@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { RUNWAY_OFFICIAL_MODELS } from "./runwayOfficial";
+import { desktopT } from "../desktopStrings";
+import { applyHeadlessParamDefaults } from "./taskParams";
 import { modeSlotReach } from "./referenceReachability";
 import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { MODEL_ARCHETYPES } from "../shared/modelArchetypes/builtInCatalog";
@@ -18,6 +20,20 @@ import {
  */
 describe("Runway 图像：一个模型一个档案主人，能力面与 wire 同源", () => {
   const imageRows = RUNWAY_OFFICIAL_MODELS.filter((m) => m.kind === "image");
+
+  it.each(["gemini_image3_pro", "gemini_image3.1_flash"])("%s enforces the selected count before sending", (modelKey) => {
+    const row = imageRows.find((item) => item.modelKey === modelKey)!;
+    const { create, taskKind, modeId } = row.mappings.find((mapping) => mapping.modeId === "t2i")!;
+    const selected = { vendorKey: "runway", modelKey, modelMeta: { archetypeId: row.archetypeId }, taskKind, modeId };
+    const prepare = (extras: Record<string, unknown>) =>
+      applyHeadlessParamDefaults(extras, selected, create.defaultParams, create.body);
+    const message = desktopT("modelConstraints.parameterCombination", { parameter: "output_count" });
+    expect(prepare({})).toMatchObject({ output_count: 1 });
+    expect(prepare({ output_count: 4 })).toMatchObject({ output_count: 4 });
+    expect(() => prepare({ output_count: 2 })).toThrow(message);
+    expect(() => prepare({ output_count: 1, archetypeInput: { output_count: 10 } })).toThrow(message);
+    expect(prepare({ archetypeInput: { output_count: "4" } })).toMatchObject({ archetypeInput: { output_count: 4 } });
+  });
 
   it("每一行都挂在**模型专属**档案上（没有跨产品共享的平台档案）", () => {
     expect(imageRows.length).toBe(9);

@@ -7,6 +7,7 @@ import {
   readTranscriptPiInputSchema,
 } from "../transcriptRead";
 import { z } from "zod";
+import { ARCHETYPE_REFERENCE_SLOT_KINDS } from "../../contracts/modelAccessCapabilities";
 import { agentModelEntrySchema } from "../availableModelsSchema";
 
 import { LANE_MODEL_OUTPUT_MAX_BYTES, LANE_MODEL_OUTPUT_MAX_LINES } from "../../agentLane/laneContracts";
@@ -157,10 +158,18 @@ export function readVerbs(): VerbDeclaration[] {
     accepts: z.object({ image: z.boolean(), video: z.boolean(), audio: z.boolean(), multiImage: z.boolean() }).strict(),
     keyStatus: z.string().optional(), usable: z.boolean().optional(), statusReason: z.string().optional(),
   }).strict();
+  const slotKind = z.enum(ARCHETYPE_REFERENCE_SLOT_KINDS);
+  const slotCount = z.number().int().nonnegative();
   const laneModelDetail = laneModelRow.extend({
     archetypeId: entry.archetypeId!, modelAlias: entry.modelAlias!, defaultModeId: entry.defaultModeId!, defaultVariantId: entry.defaultVariantId!,
     modes: entry.modes!, variants: z.array(z.object({ id: z.string(), label: z.string(),
       modeIds: z.array(z.string()).optional(),
+      referenceLimitsByMode: z.record(z.object({
+        maxTotalReferences: slotCount.optional(),
+        slots: z.array(z.object({
+          kind: slotKind, max: slotCount.optional(), requiresAnyOf: z.array(slotKind).optional(),
+        }).strict()).max(64),
+      }).strict()).optional(),
       parameterOverridesByMode: z.record(z.record(z.unknown())).optional() }).strict()).optional(),
   });
   const listModels: VerbDeclaration = {

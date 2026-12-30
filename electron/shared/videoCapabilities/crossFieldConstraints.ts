@@ -163,7 +163,7 @@ export function validateModeConstraints(
     }
   }
   for (const control of constrainParameterControls(mode.params, values, evidence.route === 'seen' ? counts : undefined)) {
-    const outputCount = control.key === 'n' && control.type === 'select';
+    const outputCount = control.type === 'select' && (control.key === 'n' || control.key === 'output_count');
     if (!control.optionConstraints?.length && !control.sharedSlotBudget && !outputCount) continue;
     const value = values[control.key] === undefined ? control.defaultValue : values[control.key];
     if (!control.options.some(option => sameValue(option.value, value))) return { kind: 'parameter', key: control.key };

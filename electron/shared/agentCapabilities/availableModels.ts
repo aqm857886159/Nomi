@@ -6,6 +6,7 @@ export type AgentModelSlot = {
   /** 模型自己的槽名（vendor 原词，如「角色参考」「首帧」）。 */
   label: string;
   max?: number;
+  asArray?: boolean;
   /** 角色参考（按序对应 prompt 的 character1..N）。 */
   characterIndexed?: boolean;
 };

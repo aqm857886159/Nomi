@@ -21,7 +21,8 @@ import type { AgentModelEntry, AgentModelVariant } from "./availableModels";
 import { missingDeclaredCapabilityFields } from "../customCapabilityContract";
 import { EVERY_VARIANT, resolveArchetypeVariant, resolveModelArchetype } from "../modelArchetypes";
 import { modelHandleOf } from "./modelHandle";
-import type { ModelParameterControl } from "../videoCapabilities/types";
+import type { VariantWithInputs } from "../modelArchetypes/entry";
+import type { ArchetypeReferenceSlot, ModelParameterControl } from "../videoCapabilities/types";
 
 /** A listed model without a media profile keeps its identity, with no invented settings. */
 export function agentModelEntry(row: {
@@ -55,7 +56,7 @@ export function agentModelEntry(row: {
           slots: mode.slots.map((slot) => ({
             kind: slot.kind,
             label: slot.label,
-            ...(slot.max !== undefined ? { max: slot.max } : {}),
+            ...(slot.max !== undefined ? { max: slot.max } : slot.asArray ? { asArray: true } : {}),
             ...(slot.characterIndexed ? { characterIndexed: true as const } : {}),
           })),
         }))
@@ -98,6 +99,11 @@ type ModelSpecFacts = Partial<ModelAvailabilityFacts> & {
 };
 export type ModelSpecRow = { model: string } & ModelSpecFacts;
 
+type ReferenceLimitsByMode = Record<string, {
+  maxTotalReferences?: number;
+  slots: Pick<ArchetypeReferenceSlot, "kind" | "max" | "requiresAnyOf">[];
+}>;
+
 /** 单模型详情：薄名单那一行 + 全部模式、参数、参考槽、变体。 */
 export type ModelSpecDetail = ModelSpecRow & {
   archetypeId?: string;
@@ -108,6 +114,7 @@ export type ModelSpecDetail = ModelSpecRow & {
   /** Mode parameters are for the default variant. Apply these differences for a named variant. */
   variants?: Array<AgentModelVariant & {
     modeIds?: string[];
+    referenceLimitsByMode?: ReferenceLimitsByMode;
     parameterOverridesByMode?: Record<string, Record<string, ModelParameterControl | null>>;
   }>;
 };
@@ -125,7 +132,7 @@ function acceptsOf(entry: AgentModelEntry): ModelSpecFacts["accepts"] {
     // 能不能一次吃多张图：看声明的槽容量，不另立判据。
     multiImage: entry.archetypeId?.startsWith("custom-capability:")
       ? entry.modes.some((mode) => acceptsMultipleDeclaredImages(mode.slots))
-      : slots.some((slot) => IMAGE_SLOTS.has(slot.kind) && (slot.max ?? 1) > 1),
+      : slots.some((slot) => IMAGE_SLOTS.has(slot.kind) && (slot.max === undefined ? slot.asArray === true : slot.max > 1)),
   };
 }
 
@@ -178,15 +185,28 @@ function variantDetails(entry: AgentModelEntry): Pick<ModelSpecDetail, "modes" |
     const params = defaultArchetype.modes.find((item) => item.id === mode.modeId)?.params;
     return params ? { ...mode, params } : mode;
   });
+  const inputModes = new Set(defaultArchetype.variants?.flatMap((v: VariantWithInputs) => Object.keys(v.modeInputs ?? {})));
   const variants = entry.variants.map((variant) => {
-    if (variant.id === defaultVariantId) return variant;
-    const selected = archetypeFor({ variantId: variant.id, modelId: undefined });
+    const isDefault = variant.id === defaultVariantId;
+    if (isDefault && !inputModes.size) return variant;
+    const selected = isDefault ? defaultArchetype : archetypeFor({ variantId: variant.id, modelId: undefined });
     if (!selected) return variant;
     const byMode: Record<string, Record<string, ModelParameterControl | null>> = {};
     const selectedModeIds = selected.modes.map((item) => item.id);
     const restrictsModes = modes.some((mode) => !selectedModeIds.includes(mode.modeId));
+    const limits: ReferenceLimitsByMode = {};
     for (const mode of modes) {
-      const params = selected.modes.find((item) => item.id === mode.modeId)?.params;
+      const active = selected.modes.find((item) => item.id === mode.modeId);
+      if (active && inputModes.has(mode.modeId)) {
+        const base = defaultArchetype.modes.find((item) => item.id === mode.modeId);
+        if (isDefault || active.slots !== base?.slots || active.maxTotalReferences !== base?.maxTotalReferences) {
+          limits[mode.modeId] = {
+            maxTotalReferences: active.maxTotalReferences,
+            slots: active.slots.map(({ kind, max, requiresAnyOf }) => ({ kind, max, requiresAnyOf })),
+          };
+        }
+      }
+      const params = active?.params;
       if (!params || params === mode.params) continue;
       const changes = changedParameters(mode.params, params);
       if (Object.keys(changes).length) byMode[mode.modeId] = changes;
@@ -194,6 +214,7 @@ function variantDetails(entry: AgentModelEntry): Pick<ModelSpecDetail, "modes" |
     return {
       ...variant,
       ...(restrictsModes ? { modeIds: modes.filter((mode) => selectedModeIds.includes(mode.modeId)).map((mode) => mode.modeId) } : {}),
+      ...(Object.keys(limits).length ? { referenceLimitsByMode: limits } : {}),
       ...(Object.keys(byMode).length ? { parameterOverridesByMode: byMode } : {}),
     };
   });

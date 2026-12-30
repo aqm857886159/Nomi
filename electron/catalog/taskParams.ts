@@ -198,7 +198,9 @@ export function applyHeadlessParamDefaults(
   // Older callers can supply scalar overrides alongside their placed references.
   // Preserve the existing wire encoding of every field except the declared image count.
   const nested = encoded?.archetypeInput;
-  const countControl = wireArchetype?.kind === "image" ? mode?.params.find((control) => control.key === "n") : undefined;
+  const countControl = wireArchetype?.kind === "image"
+    ? mode?.params.find((control) => control.key === "n" || (control.key === "output_count" && control.type === "select"))
+    : undefined;
   const encodedNested = countControl && isJsonRecord(nested) ? encodeParamsForWire([countControl], nested) : nested;
   const withDefaults = applyWireDefaults(encodedNested === nested ? encoded : { ...encoded, archetypeInput: encodedNested }, mappingDefaults);
   // 内部角色只由下方核量生成，直接调用和嵌套投影都不能提供或覆盖。

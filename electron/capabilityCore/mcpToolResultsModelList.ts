@@ -122,6 +122,13 @@ export function buildModelDetailOutcome(ctx: Ctx, value: Record<string, unknown>
   for (const variant of variants) {
     const modeSuffix = Array.isArray(variant.modeIds) && variant.modeIds.length ? `@${(variant.modeIds as string[]).join("/")}` : "";
     lines.push([variant.id, variant.label, variant.id === value.defaultVariantId ? "★" : "", modeSuffix].filter(Boolean).join(" · "));
+    for (const [mode, limits] of Object.entries(rec(variant.referenceLimitsByMode))) {
+      const { slots, maxTotalReferences } = rec(limits);
+      if (!Array.isArray(slots)) continue;
+      const counts = slots.map(rec).map(({ kind, max, requiresAnyOf }) =>
+        [kind, max != null && "× " + max, Array.isArray(requiresAnyOf) && "→ " + requiresAnyOf.join(" / ")].filter(Boolean).join(" "));
+      lines.push([mode, ...counts, maxTotalReferences != null && "Σ ≤ " + maxTotalReferences].filter(Boolean).join(" · "));
+    }
     for (const [mode, changes] of Object.entries(rec(variant.parameterOverridesByMode))) {
       for (const [key, control] of Object.entries(rec(changes))) {
         lines.push(mode + " · " + (control ? controlChoices(control) : key + desktopT("models.unavailableSuffix", {}, ctx.locale)));

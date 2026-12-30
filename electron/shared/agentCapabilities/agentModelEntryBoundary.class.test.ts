@@ -76,6 +76,17 @@ describe("Agent 模型清单：全部内置档案经真实投影都过真实入�
     expect(fromCatalog.some((entry) => entry.modes.some((mode) => mode.modeId === "layers"))).toBe(true);
   });
 
+  it.each(["gemini-nano-banana-2.1", "gemini-nano-banana-2.1-ext"])("%s still advertises multiple inputs at both boundaries", (modelKey) => {
+    for (const entries of [fromCatalog, fromRenderer]) {
+      const entry = entries.find((item) => item.vendor === "apimart" && item.modelId === modelKey);
+      expect(entry).toBeDefined();
+      const listed = agentModelEntrySchema.parse(entry);
+      expect(modelSpecRow(listed).accepts.multiImage).toBe(true);
+      const edit = modelSpecDetail(listed).modes.find((mode) => mode.modeId === "i2i");
+      expect(edit?.slots[0]).not.toHaveProperty("max");
+    }
+  });
+
   it("渲染层投影的每一条都过元素 schema", () => {
     expect(rejectedEntries(fromRenderer)).toEqual([]);
   });

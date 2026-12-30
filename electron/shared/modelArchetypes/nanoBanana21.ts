@@ -35,7 +35,7 @@ function modes(params: ModelParameterControl[]): ModelArchetype["modes"] {
     {
       id: "i2i", intent: "edit", vendorTerm: "改图", hint: "用输入图和提示词改图", promptRequired: true,
       transportTaskKind: "image_edit",
-      slots: [{ kind: "image_ref", label: "输入图", min: 1, inputKey: "image_urls" }],
+      slots: [{ kind: "image_ref", label: "输入图", min: 1, inputKey: "image_urls", asArray: true }],
       params,
     },
   ];

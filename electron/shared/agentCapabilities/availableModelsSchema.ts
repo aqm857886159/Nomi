@@ -41,7 +41,7 @@ export const agentModelEntrySchema: z.ZodType<AgentModelEntry> = z.object({
     consumesAnchors: z.array(text).max(64).optional(),
     params: z.array(z.object(agentParamShape).strict()).max(128),
     slots: z.array(z.object({ kind: z.enum(ARCHETYPE_REFERENCE_SLOT_KINDS), label: text,
-      max: z.number().finite().optional(), characterIndexed: z.boolean().optional(),
+      max: z.number().finite().optional(), asArray: z.boolean().optional(), characterIndexed: z.boolean().optional(),
     }).strict()).max(64),
   }).strict()).max(64),
   variants: z.array(z.object({ id: text.min(1), label: text, modelKey: text.optional() }).strict()).max(64).optional(),

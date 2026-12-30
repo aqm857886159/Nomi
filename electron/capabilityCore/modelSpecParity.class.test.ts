@@ -14,6 +14,8 @@ import { EVERY_VARIANT, resolveModelArchetype, resolveArchetypeVariant, rescopeA
 import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { createLaneModelRead } from "../agentLane/laneModelRead.mjs";
+import { readVerbs } from "../shared/agentCapabilities/verbs/readVerbs";
+import { buildToolOutcome } from "./mcpToolResults";
 import { modelSpecRow, type ModelSpecDetail } from "../shared/agentCapabilities/modelSpecProjection";
 import { modelHandleOf } from "../shared/agentCapabilities/modelHandle";
 import { catalogAvailabilityFor, requireModelSpecDetail } from "./modelSpecRead";
@@ -223,6 +225,29 @@ describe("model spec parity across the two model faces", () => {
       const allowed = variantId === "standard" ? ["480p", "720p", "1080p", "4k"] : ["480p", "720p"];
       expect(resolution?.options?.map((item) => item.value)).toEqual(allowed);
     }
+  });
+
+  it("publishes Dreamina reference limits without replacing the default variant", async () => {
+    const key = "dreamina-seedance-2.0";
+    const response = await laneCall({ model: handleOf(key, "dreamina") });
+    const detail = mcpDetail(key, "dreamina")!;
+    const fast = { maxTotalReferences: 12, slots: [
+      { kind: "image_ref", max: 9 }, { kind: "video_ref", max: 3 },
+      { kind: "audio_ref", max: 3, requiresAnyOf: ["image_ref", "video_ref"] },
+    ] };
+    const newer = { maxTotalReferences: 50, slots: [
+      { kind: "image_ref", max: 30 }, { kind: "video_ref", max: 10 }, { kind: "audio_ref", max: 10 },
+    ] };
+    for (const model of [response.model as ModelSpecDetail, detail]) {
+      expect(model.defaultVariantId).toBe("fast");
+      for (const [id, limits] of [["fast", fast], ["v2_5", newer]] as const) {
+        const variant = model.variants?.find((v) => v.id === id);
+        expect(variant).toHaveProperty("referenceLimitsByMode.multimodal", limits);
+      }
+    }
+    expect(() => readVerbs().find((verb) => verb.name === "list_models")!.outputSchema!.parse(response)).not.toThrow();
+    const { text } = buildToolOutcome("nomi_read", { target: "model" }, detail, "en");
+    expect(text).toMatch(/v2_5[\s\S]*image_ref × 30[\s\S]*audio_ref × 10/);
   });
 
   it("every published variant’s detail reconstructs its admission controls", () => {
