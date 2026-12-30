@@ -1,12 +1,10 @@
 # Agent 面板 v4 · 设计定稿（2026-09-06 用户拍板：「画布的设计没有问题」）
 
-状态：✅ 已拍板 · 待实施（设计实验室先行）
-
-画布：https://claude.ai/code/artifact/87799f18-02a5-400a-abaa-28aaa097e6ed（12 板）。源文件在 `docs/design/mockups/2026-09-06-agent-panel-v4/src/`（`build.mjs` 读 `src/theme/nomi-tokens.css` + `_agent.css` 生成 `*.dc.html`；改设计改 `*.body.html` 重建，不手改产物），每板预览 PNG 在 `preview/`。
+**这是 2026-09 的图纸，只留来历。** 助手面板现在以协作仓 `designs/assistant/` 里批过的图和 `src/workbench/ai/v4/` 的代码为准；对不上时不要照这份改回去。
 
 ## 底子（三样，缺一不可）
 1. **Nomi 设计系统**：token 原样引用（`--nomi-*`），Tabler icon，密度优先，暗色 = token 翻转（`data-mantine-color-scheme="dark"`）。
-2. **MiniMax Design 实测**（`docs/research/2026-09-06-minimax-design-agent-usage/`）：任务卡带完整状态、附件读取轨迹、复杂操作的确认与恢复闭环；我们要赢的：每张卡带花费、停止真停、错误带原因、真实 token。
+2. **MiniMax Design 实测**：任务卡带完整状态、附件读取轨迹、复杂操作的确认与恢复闭环；我们要赢的：每张卡带花费、停止真停、错误带原因、真实 token。
 3. **AI Elements（Vercel，Apache-2.0）+ Beautiful UI（MIT）**：解剖和长相；思路参照 Claude Code 自己（一行收据 / 思考行秒数 / 权限模式 / 清单 / 上下文环）。
 
 ## 拍板清单
@@ -23,12 +21,3 @@
 | 9 | **Markdown 沿用 `NomiMarkdown` compact 档**，面板档显示决定：标题降粗体行、代码块加复制+超 12 行折叠、内外链区分、**图片不渲内联走任务卡**、超长折 60%、流式不预测闭合、不做数学/mermaid | |
 | 10 | 多候选 = 任务卡里点一张采用，不是介入槽；反问 = 介入槽一行文字 + 选项 chip；计划卡 = 介入槽可展开 | |
 | 11 | **收起态 = 顶栏角标**：住顶栏右簇「浏览器」与「设置」之间那一格（现役 `CollapsedAiChip` 的家，`NomiAppBar.tsx:274`；win32 同位），ghost 钮 30px 高、同一枚 `NomiLogoMark`。长相只有两种：**蓝点 8px = 有新动静**（settle 420ms **单次**脉冲）、**数字徽标 = 未读条数**（待确认的介入槽计入未读，并在 tooltip 里被点名）。五档注意力状态只进 tooltip 与 `data-agent-dock-status`，不各画一种图形。点角标 = **原宽原状态**还原（宽度、对话流、以及**他读到哪儿了**；收起摘掉的是那棵子树，不是那段对话）。底部 composer 坞**默认保留，可关闭；关闭后顶栏角标是唯一还原入口**（快捷键仍可展开面板）。关闭选择按用户记住，展开后再收起也不重置；未读/待确认只更新角标，不弹回坞。原因：用户说「它会遮挡下面的东西，我有时候不想要那个东西」 | **2026-09-07 返工**，回到 2026-09-01 定稿 `docs/design/2026-09-01-agent-ui-final-redesign.md` §11.2「缩小三档」+ §11.4（样张「屏 E · 布局 · B①」）。09-06 那版把 logo 画在**内容区右上角**，落点跟着面板走——切一个面就换一个地方，用户每次得重新找它；顶栏是唯一跨创作/分镜/生成/预览四个面常驻的 chrome，所以收起角标的家在那儿。为什么两种长相不是五种：一格 8px 分不出五种意思，用户只会学会「它变了」然后点进去看；真正要被区分的「要不要现在管它」由「有没有数字」承担，具体哪一档由 tooltip 用人话说。状态词表单一 owner 不变：`src/workbench/ai/v4/agentPanelV4DockStatus.ts::V4DockStatus`（待确认 > 失败 > 运行中 > 刚完成 > 空闲）。**同格只出一颗**：过渡期拆解互斥角标与收起角标共用同一个组件（`src/ui/app-shell/CollapsedAiChip.tsx`，§11.4「CollapsedAiChip 泛化」），一条 if/else，双显在结构上不可能。**左侧栏落地时同格迁移**：设计画布二 A1 要把顶栏折进全局左侧栏，那时角标随这一格一起搬，落点规则不变（跟 chrome 走，不跟面板走）|
-
-## 可行性（实查 file）
-收据 ← 无损历史 message parts（#515）；任务卡 ← productionRun 投影 `nomi_get_run`；介入槽 ← `InterventionSlot`（#507/#514）+ `propose_edit_plan`；权限 ← `electron/shared/projectAgentContracts.ts`；撤销 ← `undo_timeline_edit`；token ← `src/workbench/ai/agentUsageStore.ts`；收起：下沿 composer 坞 ← `src/workbench/ai/v4/AgentPanelV4Dock.tsx::V4CollapsedDock`；顶栏角标 ← `src/ui/app-shell/CollapsedAiChip.tsx`（判断）+ `src/ui/app-shell/AgentTopbarChip.tsx`（长相），面板经 `src/workbench/ai/residentActivity.ts` 把状态/待决/未读投出来；Markdown ← `src/workbench/common/NomiMarkdown.tsx`。要补的四段：反问 kind、队列暴露 + 插队/删、代码块复制折叠、图片→chip。
-
-## 落地纪律
-- AI Elements **vendor 进仓改成 token**（它是 React 19 + Tailwind 4 + shadcn + AI SDK 5，我们 18 + 3 + Mantine + AI SDK 4），不装包、不并行两套样式；栈升级另立项（先 React 19 + AI SDK 5，Tailwind 4 最后；Mantine 7.13 对 React 19 支持未查）。
-- 设计实验室按「积木 × 状态」注册（`design-lab.html?screen=agent-panel`），截图与画布逐板对账，用户拍板后才更新基线。
-- 迁移：旧面板整体隐藏（不可达）→ 真机走查 → 同一轨里删旧。不留并行版。
-- 最终验收用真实用户 case（真项目/真素材/真模型调用），见 `docs/lessons/`。
