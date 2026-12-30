@@ -28,6 +28,7 @@ export async function httpEightLockExitJourney({ page, projectId, proxy, fixture
     proxy.setLimit(4); fixture.holdTasks(true)
     await page.evaluate(() => window.__nomiSetBatchConcurrency(6))
     await page.locator('[data-storyboard-batch]').click(); await expect(dialog).toBeVisible(); await shot('eight-confirm')
+    proxy.rateLimitNextImages(4, { after: 4 })
     await confirmLockExitSpend(page, report, { shot })
     await expect.poll(() => proxy.records.length).toBe(8)
     assert.equal(proxy.records.filter(r => r.rejected).length, 4)
