@@ -10938,26 +10938,6 @@
       "revisitWhen": "时间轴或导出任务自己就能回答「存过没有、看完的是哪一版」时，把对应的那条订阅删掉。"
     },
     {
-      "id": "sentences-awaiting-model",
-      "capability": "没连模型时他按了发送的那几句：留在对话里、回他一段话，连上模型就替他发出去",
-      "status": "justified",
-      "paths": [
-        "src/workbench/ai/firstFilm/useSentencesAwaitingModel.tsx"
-      ],
-      "alternativesChecked": [
-        {
-          "name": "pi 会话自己的 prompt / followUp：连上以后就走它发；没连模型时 prompt 当场报「没选模型」，那句话留不下来",
-          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js"
-        },
-        {
-          "name": "本仓收着的草稿（切走时留下的那份）：已接入，留着的话就存在它里面，不另开一份",
-          "source": "src/workbench/ai/projectAgentDraftRecovery.ts"
-        }
-      ],
-      "whyNotIntegrated": "领域约束：回他哪一段话要看这条片子里还有没有他自己就能改的字、要不要拍新画面、这一段约多少钱，只有本仓的时间轴和报价知道。这个 hook 只把草稿、对话和回话接到一起，没有新的队列或计时器。",
-      "revisitWhen": "pi 会话能在没有模型时先收下一句、连上再发时，把留话这一段换成它的。"
-    },
-    {
       "id": "reference-project-search-inputs",
       "capability": "找参考按项目记筛选，只有创作者尚未手填时才为当前中文查询预填本机译词",
       "status": "justified",
@@ -10981,6 +10961,26 @@
       ],
       "whyNotIntegrated": "领域约束：找参考的项目只记平台、地区、目标和周期，无项目时不落盘。查询词与译词不能跟着偏好保存，不能替换手填词或触发新的计费搜索。存储、防抖和翻译均由前述接口负责。",
       "revisitWhen": "项目偏好或工作台翻译入口能直接接受找参考的筛选约束和手填优先规则时，合并这两个接入点。"
+    },
+    {
+      "id": "sentences-awaiting-model",
+      "capability": "没连模型时他按了发送的那几句：留在对话里、回他一段话，连上模型就替他发出去",
+      "status": "justified",
+      "paths": [
+        "src/workbench/ai/firstFilm/useSentencesAwaitingModel.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 会话自己的 prompt / followUp：连上以后就走它发；没连模型时 prompt 当场报「没选模型」，那句话留不下来",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js"
+        },
+        {
+          "name": "本仓收着的草稿（切走时留下的那份）：已接入，留着的话就存在它里面，不另开一份",
+          "source": "src/workbench/ai/projectAgentDraftRecovery.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：回他哪一段话要看这条片子里还有没有他自己就能改的字、要不要拍新画面、这一段约多少钱，只有本仓的时间轴和报价知道。这个 hook 只把草稿、对话和回话接到一起，没有新的队列或计时器。",
+      "revisitWhen": "pi 会话能在没有模型时先收下一句、连上再发时，把留话这一段换成它的。"
     }
   ]
 }
