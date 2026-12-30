@@ -355,10 +355,10 @@ DaVinci Resolve 确实有「选中跟随播放头」，但它是 **opt-in 且默
 
 **分镜画面格**（76–136px 宽）用 `size="xs"`：居中；一行放不下时换成两行，主动作在上。
 
-**1.9.2 破坏性操作：能撤销的不弹确认，不可逆或花钱的才弹**
+**1.9.2 破坏性操作：能撤销的不弹确认，不可逆的才弹**
 
 - 可撤销（有撤销栈 / 撤销 toast）→ 直接做 + 撤销提示（`showUndoToast`，§5.4），**不弹确认框**；
-- 不可逆、花钱、影响面大 → `confirmDialog` / `SpendConfirmDialog`，确认框写清后果，主动作用具体动词，不设成默认聚焦；
+- 不可逆、影响面大 → `confirmDialog`，确认框写清后果，主动作用具体动词，不设成默认聚焦；花钱不弹框，见 §3.5；
 - 依据：微软「不必要的确认很烦」、NN/g「确认留给严重后果并配撤销」、Apple「预期内的数据损失不要警告」。
 - **落地状态**：规则已定；现有删除流程的改造（哪些确认框可换成撤销提示）见 `docs/research/2026-10-07-ui-basic-rules.md` §7 候选清单，**未改行为**。
 
@@ -859,26 +859,14 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 
 **悬停出现的两种东西**（2026-11-21）：墨色提示（`src/design/tooltip.tsx`）= 短文字说明，一句一行、调用方只给字；悬停卡（`src/design/hoverCard.tsx`）= 带画面或可滚动的预览，纸色底、调用方只给卡里的内容。两者都不收调用方的类名和样式。
 
-**破坏性操作确认**（先分流，见 §1.9.2：可撤销的用撤销提示，不弹框）：不可逆 / 花钱的用 `confirmDialog / alertDialog / promptDialog`（promise 风格，`src/design/confirmDialog.tsx`，宿主 `ConfirmDialogHost` 已挂 App 根部）。**禁用原生 `window.confirm/alert/prompt`**——脱设计系统、E2E 驱动自动 dismiss 测不到、Electron/macOS 有焦点丢失史（2026-06-13 审计 A7）。危险动作传 `danger: true`。
+**破坏性操作确认**（先分流，见 §1.9.2：可撤销的用撤销提示，不弹框）：不可逆的用 `confirmDialog / alertDialog / promptDialog`（promise 风格，`src/design/confirmDialog.tsx`，宿主 `ConfirmDialogHost` 已挂 App 根部）。**禁用原生 `window.confirm/alert/prompt`**——脱设计系统、E2E 驱动自动 dismiss 测不到、Electron/macOS 有焦点丢失史（2026-06-13 审计 A7）。危险动作传 `danger: true`。
 
-**付费生成确认**：语义单一收口在 `SpendConfirmRequest`（`spend/spendConfirm.ts`），但**宿主按「用户此刻人在哪」分两个**（2026-08-27 用户裁定，解 master plan §4.4 与本节旧文「全仓唯一弹窗」的冲突）：
+**花钱那一下**（用户 2026-12-27「花钱的大弹窗一处不留，换成写在按钮上、写在那一行」）：
 
-| 用户此刻在哪 | 确认长在哪 | 状态 |
-|---|---|---|
-| 正在跟内嵌 agent 对话 | **对话流内的付费富卡**，对话暂停等回答（不弹居中窗——弹窗会打断「对话主驾」心流） | 见 [nomi-agent-interaction.md](nomi-agent-interaction.md) |
-| 用户自己点单个生成（画布 ↑、分镜表「生成镜 N」、重试、重新生成；非首次托管） | **不弹**：按下即开始，照样先报价再凭报价铸令牌。 | ✅ 现役 |
-| 用户一下跑 ≥2 个（×N、多选、批量、先补参考）或首次匿名托管 | `SpendConfirmDialog` 居中弹窗，金币图标 | ✅ 现役 |
-| 人不在 Nomi，外部 MCP 驱动（`source: 'agent'`） | `SpendConfirmDialog` 居中弹窗 —— 这是唯一该「召唤注意力」的场景 | ✅ 现役 |
-
-按 §1.8.1，价格写在主按钮上（如「生成 ¥1.20」）。
-
-「要不要弹」只有一个判据：`spend/spendConfirm.ts` 的 `spendConfirmationRequirement`，只看事实：谁发起（Agent 必问）、一下跑几份（≥2 问）、首次匿名托管告知。**不看金额**。各入口只报事实，不各判各的。
-
-`SpendConfirmDialog`（`src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx`，挂一次于工作区根）= **非对话场景**的唯一付费确认 UI：
-- 外部 MCP 驱动额外带：机器人图标（`IconRobot`）+ 副标「经 AI 助手（MCP）驱动」+ 明细行（节点/模型/产物）。
-- 审批卡永不因空闲超时，没有倒计时、没有到点自动决定。
-- 弹窗使用 `DesignModal`，焦点、滚动与层级由外壳统一管理。
-- 两个宿主**共用同一个 `SpendConfirmRequest` 与同一份明细内容组件**（一语义两投影，不是两套逻辑）。新增确认来源/字段只改 `spendConfirm.ts`，不在别处复制确认 UI。
+- 几镜、多少钱写在他按的那颗按钮上（§1.8.1）；点一下出多份的先等 5 秒才真发，撤回不扣钱（随 nomi-collab#468 做）；只出一份的点了就发。先报价、再凭那份报价发，不变。
+- 助手替他发的，付费卡长在对话里（[nomi-agent-interaction.md](nomi-agent-interaction.md)），没有倒计时，不自动决定。
+- `SpendConfirmDialog` 也在那张单里整个拆掉。拆完之前老入口照走，**新入口不许接它**。
+- 「要不要先问」只由 `spend/spendConfirm.ts` 的 `spendConfirmationRequirement` 判：谁发起、一下几份、是不是第一次把素材传到外面。不看金额，各入口只报事实。
 
 ### 3.6–3.8 导航 / 表格 / 布局 —— 2026-09-07 整族删除
 
