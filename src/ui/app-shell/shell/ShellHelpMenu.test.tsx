@@ -140,7 +140,7 @@ describe('ShellTopBar & ShellHelpMenu（图 35 右上问号）', () => {
     expect(tutorialBtns.map((btn) => btn.getAttribute('data-shell-help-tutorial'))).toEqual(
       HELP_TUTORIALS.map((entry) => entry.id),
     )
-    const samePersonLabel = i18n.t('appShell.help.tutorials.samePerson')
+    const samePersonLabel = String(i18n.t('appShell.help.tutorials.samePerson'))
     expect(samePersonLabel).not.toContain('她')
     expect(samePersonLabel.length).toBeLessThanOrEqual(7)
     expect(menu!.querySelector('[data-shell-help-tutorial="same-person"]')?.textContent).toBe(samePersonLabel)
