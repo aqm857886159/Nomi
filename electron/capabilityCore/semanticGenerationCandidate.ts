@@ -1,6 +1,6 @@
 import { resolveShotTaskKind, statedShotTaskKind, taskKindForModeId, type ShotTaskKindRefusal } from "../shared/generationShotKind";
 import { modelKindForTaskKind } from "../shared/capabilityModeManifest";
-import { modeTransportFor, resolveModelArchetype } from "../shared/modelArchetypes";
+import { resolveModelArchetype } from "../shared/modelArchetypes";
 import { statedMode } from "../shared/modelArchetypes/modeForInputs";
 import { refuseArgument, refuseGeneration } from "./transportFailure";
 import { modelHandleOf, resolveModelForTask, resolvedModelNameOf, type ModelHandleRow, type ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
@@ -374,20 +374,14 @@ export function shotTaskKind(
   const modelId = text(deps.params.modelId);
   const requestedModeId = text(deps.params.modeId) || named?.resolved?.modeId || "";
   let explicit = explicitTaskKind(deps);
-  let modelModes: readonly string[] | undefined = named?.row.modes;
-  if (named && (requestedModeId || !explicit)) {
+  if (named && requestedModeId) {
     const rowMeta = catalogRowFor(named.row.vendor, named.row.modelId)?.meta;
     const variantId = text(deps.params.variantId) || named.resolved?.variantId;
     const archetype = resolveModelArchetype(
       { modelKey: named.row.modelId, modelAlias: named.row.modelAlias, vendorKey: named.row.vendor, meta: rowMeta },
       { variant: { variantId, modelId: named.row.modelId } },
     );
-    if (archetype && !requestedModeId) {
-      // 没写种类：只在它的方式真走的那几种里挑。有的目录行多声明了一种，挑中它就是自己选、自己又拒。
-      const sent = new Set(archetype.modes.map((mode) => normalized(modeTransportFor(mode, archetype, named.row.vendor))));
-      const real = named.row.modes.filter((mode) => sent.has(normalized(mode)));
-      if (real.length) modelModes = real;
-    } else if (archetype) {
+    if (archetype) {
       const mode = statedMode(archetype, requestedModeId);
       if (!mode) {
         return refuseGeneration({
@@ -410,7 +404,7 @@ export function shotTaskKind(
   }
   const verdict = resolveShotTaskKind({
     ...(explicit ? { explicit } : {}),
-    ...(modelId ? { modelModes } : {}),
+    ...(modelId ? { modelModes: named?.row.modes } : {}),
     hasReferences,
   });
   if (!verdict.ok) return refuseShotTaskKind(verdict.refusal, deps.registry, named?.row.vendor ?? text(deps.params.providerId), named?.row.modelId ?? modelId);

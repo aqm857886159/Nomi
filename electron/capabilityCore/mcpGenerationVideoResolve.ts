@@ -178,7 +178,8 @@ export function videoCandidateForPlan(candidate: PlanCandidate, candidates: read
  *    （铁律 ⑩「说的 = 摆的」：画布 0 输入会把多模模型退化成文生视频，不再假装「缺图照收与画布同一状态」）；
  *  · `mode` 本身就是这个档案的某个方式 id（老草稿的写法）：同样查表；
  *  · 否则 `mode` 是任务桶（未显式写 `modeId`）：在这一桶里按这次真放进来的参考选（`modeForInputs` + `task`，桶由 `modeTransportFor` 三级判）。
- *    桶里一个方式都没有 → `mode_not_in_model`；放了参考却没有方式收得下（`inputsNotAccepted`）→ 拒并列出这一桶的方式——不偷偷按文生发；
+ *    说的是图生、带了参考、这一桶却没有方式：有的模型把图生也收在文生那个端点上，就在它全部方式里按参考选；
+ *    一件都收不下，或桶本来就空 → `mode_not_in_model`；放了参考却没有方式收得下（`inputsNotAccepted`）→ 拒并列出这一桶的方式——不偷偷按文生发；
  *    纯图生空占位（`needsInput`，未显式写 `modeId`）照实留位，由草稿回执首行显式标出缺口并在发送前由 `taskParams.ts` 兜底。
  */
 function videoModeForCandidate(candidate: PlanCandidate, videoCandidate: VideoModelCandidate): ArchetypeMode {
@@ -196,6 +197,11 @@ function videoModeForCandidate(candidate: PlanCandidate, videoCandidate: VideoMo
   if (byId) return byId;
   const task = { kind: candidate.mode, vendor: videoCandidate.provider };
   const bucket = modesInTask(archetype, task);
+  const demands = referenceDemandsForCandidate(candidate.references);
+  if (bucket.length === 0 && candidate.mode === "image_to_video" && demands.length > 0) {
+    const anywhere = modeForInputs(archetype, demands, null);
+    if (anywhere.taken > 0) return anywhere.mode;
+  }
   if (bucket.length === 0) {
     refuseGeneration({ code: "mode_not_in_model", field: "taskKind", model, value: candidate.mode,
       allowed: archetype.modes.map((item) => {
@@ -203,7 +209,7 @@ function videoModeForCandidate(candidate: PlanCandidate, videoCandidate: VideoMo
         return transport ? `${item.id} (${transport})` : item.id;
       }) });
   }
-  const choice = modeForInputs(archetype, referenceDemandsForCandidate(candidate.references), null, { task });
+  const choice = modeForInputs(archetype, demands, null, { task });
   if (choice.status === "inputsNotAccepted") {
     refuseArgument(`No ${candidate.mode} mode on ${model} takes these references; its ${candidate.mode} modes are: ${bucket.map((item) => item.id).join(", ")}. Set modeId to one of them with references it takes, or drop the references.`,
       { field: "references", allowed: bucket.map((item) => item.id) });
