@@ -177,6 +177,38 @@ it("下好了等着退出时装，这时停住：退出时不装；没停就照�
   expect(await next.offered()).toBeNull();
 });
 
+it.each([0, 1])("重试核对缓存时这一版被停住（有 %i 个任务）：不重启，之后空闲退出也不装", async (busy) => {
+  vi.useFakeTimers({ toFake: ["setTimeout"] });
+  const first = await open();
+  await first.check();
+  const downloading = first.call("nomi:update:download");
+  await vi.waitFor(() => expect(first.updater.downloadUpdate).toHaveBeenCalledOnce());
+  first.finishDownload();
+  await downloading;
+  first.install.mockReturnValue(false);
+  await expect(first.quit()).rejects.toThrow("update installer did not start");
+  expect(first.install).toHaveBeenCalledOnce();
+
+  const app = await open();
+  expect(await app.phase()).toBe("error");
+  const restart = vi.spyOn(app.updater, "quitAndInstall").mockImplementation(() => {});
+  await app.call("nomi:update:report-busy", 0);
+  const retry = app.call("nomi:update:install");
+  await vi.waitFor(() => expect(app.updater.downloadUpdate).toHaveBeenCalledOnce());
+  await app.call("nomi:update:report-busy", busy);
+  app.hold(HERE);
+  app.finishDownload();
+  const result = await retry;
+  await app.call("nomi:update:report-busy", 0);
+  await app.quit();
+
+  expect(restart).not.toHaveBeenCalled();
+  expect(app.install).not.toHaveBeenCalled();
+  expect(result).toEqual({ ok: false, reason: "superseded" });
+  expect(await app.offered()).toBeNull();
+  expect(JSON.parse(fs.readFileSync(path.join(root, "update-reminder.json"), "utf8")).pendingInstall).toBeNull();
+});
+
 it("抢先体验：没轮到的人照常排队；打开开关就先拿到，关了又回去排队；被停住的那一版谁都拿不到", async () => {
   latest = { ...latest, stagingPercentage: 10 };
   const app = await open();

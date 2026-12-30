@@ -28,6 +28,7 @@ export type InstallOnQuit = {
   revoke(): void;
   /** 用户已经点了「重启以更新」（由 quitAndInstall 自己装）：退出排空项不再重复装。 */
   markInstallStarted(): void;
+  isInstallStarted(): boolean;
   /** 起装包程序失败：撤销上一条，退出时还可以再试一次。 */
   markInstallFailed(): void;
   /** 已经下好、还没装上（安装失败后仍然是 true，重试 / 下次退出才有东西可装）。 */
@@ -61,6 +62,9 @@ export function createInstallOnQuit(deps: InstallOnQuitDeps): InstallOnQuit {
     },
     markInstallStarted() {
       installStarted = true;
+    },
+    isInstallStarted() {
+      return installStarted;
     },
     markInstallFailed() {
       installStarted = false;

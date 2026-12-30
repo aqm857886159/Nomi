@@ -212,6 +212,7 @@ async function prepareCachedInstall(version: string): Promise<PrepareResult> {
   try {
     const updater = await loadAutoUpdater();
     const result = await updater.checkForUpdates();
+    if (downloadWithdrawn) return { kind: "superseded" };
     if (!result?.isUpdateAvailable || result.updateInfo.version !== version) {
       // 缓存的那一版已经不是最新，或这一版现在不推给这台电脑了：旧的待装记录作废，走正常的「有新版 / 已是最新」流程，
       // 不再反复显示「上次没装上」。
@@ -231,13 +232,13 @@ async function prepareCachedInstall(version: string): Promise<PrepareResult> {
       return { kind: "superseded" };
     }
     installOnQuit.consent();
-    downloadWithdrawn = false;
     await updater.downloadUpdate();
     if (downloadWithdrawn) return { kind: "superseded" };
     installOnQuit.markDownloaded();
     return { kind: "ready" };
   } catch (error) {
     installOnQuit.revoke();
+    if (downloadWithdrawn) return { kind: "superseded" };
     return { kind: "failed", error };
   } finally {
     quietPrepare = false;
@@ -266,7 +267,8 @@ function restorePendingInstall(): void {
  */
 function withdrawHeldUpdate(): void {
   const versions = [currentUpdaterState().latestVersion, reminderStore?.pendingInstall()?.version];
-  if (installRequested || !versions.some((version) => version && isUpdateHeld(version))) return;
+  // 点重试后还要异步核对缓存。直到安装入口同步交给安装器之前，名单都能撤回它。
+  if (installOnQuit.isInstallStarted() || !versions.some((version) => version && isUpdateHeld(version))) return;
   installOnQuit.revoke();
   reminderStore?.clearPendingInstall();
   downloadStarted = false;
@@ -435,6 +437,8 @@ export function registerUpdaterIpc(): void {
         }
       }
       await loadAutoUpdater();
+      withdrawHeldUpdate();
+      if (downloadWithdrawn) return { ok: false, reason: "superseded" };
       // ── 唯一安装入口：从这里开始到调用库之间没有 await；判忙在里面同步做（任务可能在上面的 await 期间开始）──
       stage = "install";
       const outcome = installGate.installIfIdleNow("restart", event.sender.id);
