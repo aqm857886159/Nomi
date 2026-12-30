@@ -38,12 +38,12 @@
 | 你可能搜的词 | 规范名 | 去哪找 |
 |---|---|---|
 | agent 引擎 · runAgentChatV2 · streamText 循环 | **pi runtime**（`@earendil-works/pi-*`，主进程 lane 宿主）。`runAgentChatV2` 是**已被取代**的旧名 | `electron/agentLane/` |
-| 文本任务 · streamTextTask · 文本流 · 首字超时 · 单次调用 · single-shot · callModelOnce · ai@4 · AI SDK | **调一次模型**（唯一核心 `callModelOnce`，pi-ai 单次调用 + lane 三相看门狗）。文本任务唯一一扇门是 `executeTextTask`；`streamTextTask` / `buildAiSdkModel` / `aiSdkVendorError` 与 `ai`、`@ai-sdk/*` 依赖 2026-10-21 **已删** | `electron/agentLane/laneModelCall.mts`、`electron/textTaskRunner.ts`、`docs/plan/2026-10-21-text-tasks-to-pi-ai.md` |
+| 文本任务 · streamTextTask · 文本流 · 首字超时 · 单次调用 · single-shot · callModelOnce · ai@4 · AI SDK | **调一次模型**（唯一核心 `callModelOnce`，pi-ai 单次调用 + lane 三相看门狗）。文本任务唯一一扇门是 `executeTextTask`；`streamTextTask` / `buildAiSdkModel` / `aiSdkVendorError` 与 `ai`、`@ai-sdk/*` 依赖 2026-10-21 **已删** | `electron/agentLane/laneModelCall.mts`、`electron/textTaskRunner.ts` |
 | 工具组 · toolset · skillKey 选工具 | **内部 profile 全量 + 延迟组**（#646 后不再按 capability 裁剪；工具组按 `internalGroup` 延迟披露） | `electron/agentLane/laneToolCatalog.ts` |
 | 工具定义 · tool schema · descriptor · 说明书 | **动词声明 `VerbDeclaration`** | `electron/shared/agentCapabilities/verbDeclarations.ts` |
 | 统一 agent · 跨区 agent · 常驻助手 | **项目级统一 Agent**（对话存在项目文件夹里） | `electron/agentLane/laneSession.mts#laneSessionsRoot` |
 | 会话 · 线程 · session · thread | **`{sessionKey, threadId}` 二元组**；area 仅 `creation \| generation` | `src/workbench/ai/agentSessionKey.ts#sessionKeyFor` |
-| 幻影工具 · phantom tool | 后端有 schema、前端未实现的工具（历史问题，已修） | `docs/plan/agent-merge-architecture.md`（⛔ 已过期） |
+| 幻影工具 · phantom tool | 后端有 schema、前端未实现的工具（历史问题，已修） | — |
 
 ## 生成 / 画布
 
@@ -54,7 +54,7 @@
 | 拆镜头 · 分镜 · storyboard · 镜头表 | **分镜 / storyboard**；产物是 **StoryboardPlan** | `src/workbench/generationCanvas/agent/storyboardPlan.ts` |
 | 锚 · 参考图 · 角色圣经 · 定妆 | **视觉锚 anchor**（character/scene/prop/style），**冻结**=frozen | `electron/shared/agentCapabilities/canvasModelShapes.ts` storyboardAnchorSchema |
 | 镜号 · shot number · 顺序 | **`shotIndex`**（存储身份，拖动不变，排片唯一排序信号） | `src/workbench/generationCanvas/model/shotNumbering.ts` |
-| 手艺产物 · Agent 画的图 · Agent 做的表 | **agent-artifact 节点**（Agent 不调模型、用代码/标记语言直接做出来的表达物：SVG/HTML/Markdown/表格/3D） | `src/workbench/generationCanvas/nodes/artifact/`，方案 `docs/plan/2026-09-06-agent-artifact-node.md` |
+| 手艺产物 · Agent 画的图 · Agent 做的表 | **agent-artifact 节点**（Agent 不调模型、用代码/标记语言直接做出来的表达物：SVG/HTML/Markdown/表格/3D） | `src/workbench/generationCanvas/nodes/artifact/` |
 
 ## 生产 / 门禁
 
@@ -81,7 +81,7 @@
 | **关闭** | 关掉 · 收掉 · 关上 | Close | `common.close`；弹窗、面板、预览的收起 |
 | **取消** | 算了 · 不要 · 不用 · 放弃 · 不了 | Cancel | `common.cancel`；否定动作统一样式（§1.8 规则 4） |
 | **生成** | 去生成 · 开始生成 · 生成一下 · 出图 | Generate | 生成主动作；带后果时写成「生成 ¥1.20」 |
-| **确认** | 确定 · 好的 · 没问题 | Confirm | `common.confirm`；花钱确认（§3.5 `SpendConfirmDialog`） |
+| **确认** | 确定 · 好的 · 没问题 | Confirm | `common.confirm` |
 | **知道了** | 收到 · 明白 · 我知道了 | Got it | `runtime.design.gotIt`；纯告知收尾，不代表接受或执行一个决定 |
 | **谢绝一次邀请**（用动作动词的否定式：不分享 · 不导入 · 不开启…） | 不用 · 不要 · 算了 · 不了 · 暂不 · 稍后再说 | Decline | 首次询问卡（`agentPanelV4.consent.decline`）等「邀请你开一个可选能力」的面 |
 | **以后再说**（推迟到下一版：这张卡下一版确实会再问） | 下次再说 · 回头再说 · 改天再说 | Not now | 迁移询问卡（`onboardingProviders.assistant.migration.defer`）等「这次不做、下一版再问」的面 |

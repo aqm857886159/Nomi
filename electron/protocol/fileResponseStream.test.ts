@@ -85,7 +85,6 @@ describe("createOwnedFileStream", () => {
     const reader = stream.getReader();
     await reader.read();
     await reader.cancel();
-    await new Promise((resolve) => setTimeout(resolve, 50));
     // destroy() 之后再读只会得到终态，不会继续吐数据。
     await expect(reader.read()).resolves.toMatchObject({ done: true });
   });

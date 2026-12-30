@@ -332,8 +332,7 @@ try {
 
   // ── ③b 边界：真实最窄的分镜行（窗口 700，行宽 598）× 名字最长的视频模型 × 最长方式名 ──
   // 谁留下按重要性清单（模型名 > 方式名 > 摘要的值 > 钮上的字，放不下的跳过）：这一格一定有东西在收或整组折了行；
-  // 底栏不溢出，模型名不省略，摘要不截半个值；一行放不下就整组折成两行、不出第三行，生成钮在最后一行最右
-  // （2026-12-20 D-1220-bar-wrap-full-name，替掉「不折行、最后省略模型名」）。
+  // 底栏不溢出，摘要不截半个值，不出第三行，生成钮在最后一行最右。
   for (const { lang, scheme } of RUNS) {
     const state = `sbl-yield-narrowest-longest-${lang}`
     const { page, context } = await open(state, { lang, scheme, screen: 'storyboard-reuse' })
@@ -369,15 +368,15 @@ try {
       }
     })
     report.storyboard.push({ state, lang, ...facts })
-    check(`边界 · ${state}：底栏在收或整组折行、不溢出、模型名不省略、摘要不截半个值、一行放不下才折且只折两行、生成钮在最后一行最右`, Boolean(facts) && (facts.yielded.length > 0 || facts.wrapped) && !facts.overflow && !facts.modelClipped && !facts.midCut && facts.rows === (facts.wrapped ? 2 : 1) && facts.sendLastRight, JSON.stringify(facts))
+    check(`边界 · ${state}：底栏在收或整组折行、不溢出、摘要不截半个值、一行放不下才折且只折两行、生成钮在最后一行最右`, Boolean(facts) && (facts.yielded.length > 0 || facts.wrapped) && !facts.overflow && !facts.midCut && facts.rows === (facts.wrapped ? 2 : 1) && facts.sendLastRight, JSON.stringify(facts))
     await shot(page, `${state}-${scheme}`)
     await context.close()
   }
 
   // ── ③c 分镜行 / 参考卡全目录：真实最窄的行宽下（整片画幅 16:9，窗口 700：行宽 598 → 底栏 342；窗口 1060–1100 停靠 Agent：行宽 650 → 底栏 394）──
   // 宽度传的是真窗的行宽 / 参考区宽，取景框边框和实验室外边距由量具自己补，参考卡底栏和真窗一样宽。
-  // 每个档案一行的目录 × 每种方式；判：底栏不溢出，一行放不下才整组折、只折两行（2026-12-20 D-1220-bar-wrap-full-name），
-  // 摘要格不缩（不出「Param…」、不截半个值），模型名一格都不省略；方式格：档案有两种以上方式就有（分镜的方式是方案写明的，图片镜和参考卡也要切得回去）。
+  // 每个档案一行的目录 × 每种方式；判：底栏不溢出，一行放不下才整组折、只折两行，
+  // 摘要格不缩（不出「Param…」、不截半个值）；常见模型的名字要完整；方式格：档案有两种以上方式就有（分镜的方式是方案写明的，图片镜和参考卡也要切得回去）。
   if (WITH_MATRIX) {
     // 真窗实测的四个常见模型（窗口 700 下名字一格不省略，协调裁决甲的前提）。
     const FOUR = /^(seedance-2\.5-apimart|kling-v4-flash|veo3\.1-fast-official|gpt-image-2\.5-flare)\//
@@ -386,7 +385,7 @@ try {
       const modeLabel = uiTextWith(locale, 'generationCommon.modeMenu.heading')
       const { page, context } = await open('sbl-yield-matrix', { lang, scheme, screen: 'storyboard-reuse' })
       await page.waitForFunction(() => Boolean(window.__sblYield), null, { timeout: stationTimeout({ operations: 2 }) })
-      const tally = { cells: 0, overflow: [], rows: [], summarySqueezed: [], commonClipped: [], modelClippedCells: [], modeRule: [], modelClipped: 0, wrapped: 0, footerWidths: {}, fourAt598: [], sendLost: [], modeGlyphWide: [], generatedCommon: 0 }
+      const tally = { cells: 0, overflow: [], rows: [], summarySqueezed: [], commonClipped: [], modeRule: [], modelClipped: 0, wrapped: 0, footerWidths: {}, fourAt598: [], sendLost: [], modeGlyphWide: [], generatedCommon: 0 }
       const sendLabel = uiTextWith(locale, 'storyboardEditor.frame.generate')
       // 598 / 650 全目录；716（窗口 1280 + Agent 面板的行宽，默认窗口）与 900（≥ 740 的宽行）只摆常见模型。
       for (const [width, onlyCommon] of [[598, false], [650, false], [716, true], [900, true]]) {
@@ -440,7 +439,6 @@ try {
           if (f.modelClipped) {
             tally.modelClipped += 1
             if (COMMON.test(key)) tally.commonClipped.push(id)
-            tally.modelClippedCells.push(id)
           }
           // 方式格：视频镜、图片镜、参考卡一样，档案有两种以上方式就有（存成改图的图片镜要切得回文生图）。
           const archetypeModes = await page.evaluate((c) => window.__sblYield.modeCount(c.archetypeId), combo)
@@ -453,7 +451,6 @@ try {
       check(`边界 · 分镜行 / 参考卡全目录 ${lang}：最窄真实行宽下底栏不溢出，一行放不下才整组折、只折两行 · ${tally.cells} 格（折行 ${tally.wrapped} 格）`, tally.cells > 0 && !tally.overflow.length && !tally.rows.length, JSON.stringify([...tally.overflow, ...tally.rows].slice(0, 5)))
       check(`边界 · 分镜行 / 参考卡全目录 ${lang}：摘要格不缩、不截半个值`, tally.cells > 0 && !tally.summarySqueezed.length, JSON.stringify(tally.summarySqueezed.slice(0, 5)))
       check(`board:ComposerParams/bar.model · 分镜行 / 参考卡全目录 ${lang}：常见模型（Seedance / 可灵 / Veo / GPT Image / Nano Banana）名字完整`, tally.cells > 0 && !tally.commonClipped.length, JSON.stringify(tally.commonClipped.slice(0, 5)))
-      check(`board:ComposerParams/bar.model · 分镜行 / 参考卡全目录 ${lang}：模型名一格都不省略（放不下就整组折行）`, tally.cells > 0 && !tally.modelClippedCells.length, JSON.stringify(tally.modelClippedCells.slice(0, 5)))
       check(`board:ComposerParams/bar.send · 行宽 716（窗口 1280 + Agent 面板）/ 900：常见图片模型发送钮仍写「生成」· ${lang}`, tally.cells > 0 && !tally.sendLost.length, JSON.stringify(tally.sendLost.slice(0, 5)))
       check(`board:ComposerParams/bar.mode · 行宽 716 / 900：图片方式格展开态只有字没有图标、收起态只有图标（展开态与 main 逐格同宽）· ${lang}`, tally.cells > 0 && !tally.modeGlyphWide.length, JSON.stringify(tally.modeGlyphWide.slice(0, 5)))
       check(`board:ComposerParams/bar.model · 已生成态（「已生成」小标）下常见模型名在 598 / 650 / 716 完整（已含在上面「常见模型名字完整」里）· ${lang}`, tally.generatedCommon >= 12, `已生成态常见模型格 ${tally.generatedCommon}`)

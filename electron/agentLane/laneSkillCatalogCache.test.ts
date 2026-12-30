@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { canCreateSymlink } from '../testSupport/canCreateSymlink'
 import { createLaneSkillIndexSource, discoverSkillRecords } from './laneSkillCatalog.mjs'
+import * as skillPackage from '../skills/skillPackage'
 import type { SkillDiscoveryRoot } from '../skills/skillStore'
 
 const dirs: string[] = []
@@ -81,6 +82,47 @@ describe('laneSkillCatalog 单槽目录树指纹记忆（反例覆盖新增/改 
     expect(readFileSyncSpy).not.toHaveBeenCalled()
     expect(readdirSyncSpy).not.toHaveBeenCalled()
     expect(watchSpy).not.toHaveBeenCalled()
+  })
+
+  it('并发读同一份技能目录只投影一次，各自拿到数组，别的根仍读自己的包', async () => {
+    const left = tempRoot('nomi-skill-flight-left-')
+    const right = tempRoot('nomi-skill-flight-right-')
+    await writeSkill(left, 'same', { description: 'left' })
+    await writeSkill(right, 'same', { description: 'right' })
+    const read = vi.spyOn(skillPackage, 'readSkillPackageFiles')
+    const list = (root: string) => discoverSkillRecords([{ path: root, origin: 'user' }])
+    const [first, second, other] = await Promise.all([list(left), list(left), list(right)])
+    expect(first.records.map(r => r.description)).toEqual(['left'])
+    expect(second).toEqual(first)
+    expect(second.records).not.toBe(first.records)
+    expect(second.diagnostics).not.toBe(first.diagnostics)
+    expect(other.records.map(r => r.description)).toEqual(['right'])
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('扫描中外部改包，不能把改之前的内容记到改之后的指纹下', async () => {
+    const root = tempRoot('nomi-skill-race-')
+    const file = await writeSkill(root, 'editable', { description: 'before' })
+    const read = skillPackage.readSkillPackageFiles
+    vi.spyOn(skillPackage, 'readSkillPackageFiles').mockImplementationOnce(record => {
+      const files = read(record)
+      fs.writeFileSync(file, files['SKILL.md'].replace('before', 'after edit'))
+      return files
+    })
+    const roots: SkillDiscoveryRoot[] = [{ path: root, origin: 'user' }]
+    await discoverSkillRecords(roots)
+    const next = await discoverSkillRecords(roots)
+    expect(next.records.map(r => r.description)).toEqual(['after edit'])
+  })
+
+  it('读包短暂失败不能缓存为缺失，未改盘也能重读', async () => {
+    const root = tempRoot('nomi-skill-retry-')
+    await writeSkill(root, 'retry')
+    const roots: SkillDiscoveryRoot[] = [{ path: root, origin: 'user' }]
+    vi.spyOn(skillPackage, 'readSkillPackageFiles').mockImplementationOnce(() => { throw new Error('busy') })
+    const failed = await discoverSkillRecords(roots)
+    expect(failed.diagnostics).toContainEqual(expect.objectContaining({ code: 'read_failed' }))
+    expect((await discoverSkillRecords(roots)).records.map(r => r.name)).toEqual(['retry'])
   })
 
   it('反例 1：两次发送之间在用户目录新增技能包或散装 .md，第二次 refresh 必须立刻看到', async () => {

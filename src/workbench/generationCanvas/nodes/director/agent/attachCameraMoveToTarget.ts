@@ -153,6 +153,7 @@ function promptOnlyOutcome(
   } else {
     const floor = cameraMoveDirective(move)
     if (!floor) return { kind: 'noop' }
+    // eslint-disable-next-line chinese-text-match/no-restricted-syntax -- 认的是自己写进提示词的固定标记，不随界面语言变
     prompt = basePrompt.includes('镜头运动：') ? basePrompt : `${basePrompt}${floor}`
   }
   const nextMeta: Record<string, unknown> = clearDirectorPreviewDismissed({ ...meta, [CAMERA_MOVE_ATTACHED_URL_KEY]: url })

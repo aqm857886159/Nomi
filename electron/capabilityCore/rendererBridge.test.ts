@@ -136,6 +136,7 @@ describe('waiting on a human decision', () => {
 
     // 把墙钟推远到任何一版倒计时都早就到点了的地方。
     await new Promise((resolve) => setTimeout(resolve, 30))
+    // eslint-disable-next-line test-waits/wall-clock -- 要证的是一直没有自己作答
     expect(settled).toBe('still-waiting')
 
     // 人终于按了 —— 回复照样被认领（此前 pending 已被超时删掉，这一条会被静默丢弃）。
