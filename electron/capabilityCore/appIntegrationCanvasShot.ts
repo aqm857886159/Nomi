@@ -36,7 +36,7 @@ import type { CanvasTaskResult, CanvasWireRequest } from "./canvasTransportProvi
 import { blockingReason, failedResult, latestJob, readyArtifacts, readSettledCanvasResult, unretrievedJob } from "./canvasShotResult";
 import { createCanvasShotRelease, createCanvasShotSettledBell, type CanvasShotSettledBellDeps } from "./canvasShotSettledBell";
 import type { ApprovedRequest, ApprovedRequestFill } from "../shared/canvas/approvedRequest";
-import { createApprovedSubmit, type CanvasConsent } from "./canvasApprovedSubmit";
+import { assertCanvasPrice, createApprovedSubmit, type CanvasConsent } from "./canvasApprovedSubmit";
 import { modelKeyOf } from "./canvasShotApproval";
 import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
 import { freezeCanvasExecutionContract } from "./executionContract";
@@ -239,6 +239,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     consented: ProductionRun | null,
     commitApproval: Parameters<CanvasShotDispatch>[3],
     onQueued: () => void,
+    approvedPrice?: ShotPrice,
   ): Promise<CanvasTaskResult> {
     const { projectId, nodeId, vendor, request } = input;
     // 交给画布的那一镜：这个画布 Run 的来历里记着它替哪个制作 Run 的哪一镜交；节点请求里绑着的那一镜必须就是它。
@@ -316,7 +317,10 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       const contract = freezeCanvasExecutionContract(candidate);
       const sealed = { ...candidate, sealedContractHash: contract.contractHash };
       // 就是随后原样交给 runTask 的那一份请求（运行时认它的形状；种类价目主人认不得的，报价是 null = 估不出）。
-      const price = deps.quote({ vendorKey: vendor, modelKey, request: request as TaskRequest });
+      const current = deps.quote({ vendorKey: vendor, modelKey, request: request as TaskRequest });
+      // 预演等待过后，不能拿新价替那次点头。未知价仍按既有规则报价。
+      if (consented) assertCanvasPrice(approvedPrice, current);
+      const price = approvedPrice?.known ? approvedPrice : current;
       // 授权按「冻住之后」的那一份候选算；计划版本、已有的尝试、门数与草稿相同（改候选不动它们）。
       const authorization = prepareProductionGenerationAuthorization({
         lease,
@@ -370,7 +374,9 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
         .values()
         .next().value;
       if (!admission) throw coded(`shot_not_landed: ${runId}`, "shot_not_landed", "shot_not_landed");
-      const attached = commitApproval(() => repository().executeBatch(projectId, runId, run.revision, commands));
+      const attached = commitApproval(() => {
+        run = repository().executeBatch(projectId, runId, run.revision, commands).at(-1)!.run;
+      });
       if (attached) {
         leases.delete(runId);
         handOff(projectId, runId);
@@ -383,7 +389,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       try {
         started = await withCanvasScopeGuard(
           {
-            projectId, nodeId, initialRecord: record, link,
+            projectId, nodeId, initialRecord: record, link, run, quote: deps.quote,
             dispatchedNodeSnapshot: input.scopeSnapshot,
             dispatchedScopeStamp: input.scopeStamp,
             readProject: deps.readProject, readRun: repository().read,
@@ -606,7 +612,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     }
     return withdrawn;
   }
-  const resumeQueuedCanvas = createCanvasProviderQueueResumer({ repository, identity, submissionFor, readProject: deps.readProject, nodesInFlight, executeOn, settle, observe, now });
+  const resumeQueuedCanvas = createCanvasProviderQueueResumer({ repository, identity, submissionFor, quote: deps.quote, readProject: deps.readProject, nodesInFlight, executeOn, settle, observe, now });
   const handOff = createCanvasRunHandoff({
     resolveProjectRoot: deps.resolveProjectRoot, repository, identity, submissionFor, consents, submitting, withdrawConsent, resumeQueuedCanvas, settledOutside: bell.settledOutside, observe, now,
   });
@@ -623,9 +629,9 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     withdraw: withdrawConsent,
     send: createCanvasShotSubmitter({
       projectRoot, submitting, read, consented: consentedDraft, replay,
-      dispatch: (input, runId, consent, approve) => new Promise((resolve, reject) => {
+      dispatch: (input, runId, consent, approve, approvedPrice) => new Promise((resolve, reject) => {
         const onQueued = () => resolve(queuedProviderResult(runId, input.request.kind));
-        void dispatch(input, runId, consent, approve, onQueued).then(resolve, reject);
+        void dispatch(input, runId, consent, approve, onQueued, approvedPrice).then(resolve, reject);
       }),
       withdraw: (projectId, runId) => withdrawConsent(projectId, runId, { outcome: "not_sent" }),
       confirm: resend.confirmsCompleted,
