@@ -93,7 +93,10 @@ export function extractShareUrl(shareText: string): string {
 /** 报价和请求只认将要发送的首条 URL。纯抖音口令仍交给端点解析。 */
 export function detectSharePlatform(shareText: string): ShareUrlPlatform | null {
   const target = extractShareUrl(shareText);
-  if (!/https?:\/\//i.test(target)) return target.includes("抖音") ? "douyin" : null;
+  if (!/https?:\/\//i.test(target)) {
+    // 无链接时只接受分享指令。普通关键词可能提及平台名，不能据此走分享详情请求。
+    return /(?:^|\s)复制打开抖音(?:[，,\s]|$)/u.test(target) ? "douyin" : null;
+  }
   try {
     const { hostname } = new URL(target);
     const matches = (domain: string) => hostname === domain || hostname.endsWith("." + domain);
