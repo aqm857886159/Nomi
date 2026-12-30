@@ -92,7 +92,7 @@ const SCANNER_READS = {
   'check:model-schema': ['electron/agentLane/laneCodingTools.mts', 'scripts/model-schema-baseline.json'],
   'check:model-face-snapshot': ['scripts/model-face-baseline/_meta.json', 'electron/shared/agentCapabilities/verbs/newVerb.ts'],
   'check:verb-host-shapes': ['electron/agentLane/laneVerbTransport.ts', 'electron/shared/generationShotEnvelope.ts', 'scripts/provenance-unverifiable-baseline.json'],
-  'check:i18n': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'electron/harness/context/agentContext.ts', 'src/config/knownVendors.ts', 'scripts/i18n-fragile-match-baseline.json', 'scripts/check-i18n-key-refs.ts', 'scripts/check-i18n-count-plural-lib.mjs', 'scripts/lib/i18nCopyReference.mjs', 'tests/ux/full-walk/outcomeText.mjs', 'electron/shared/visualAnchorKind.ts'],
+  'check:i18n': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'electron/harness/context/agentContext.ts', 'src/config/knownVendors.ts', 'scripts/check-i18n-key-refs.ts', 'scripts/check-i18n-count-plural-lib.mjs', 'scripts/lib/i18nCopyReference.mjs', 'tests/ux/full-walk/outcomeText.mjs', 'electron/shared/visualAnchorKind.ts'],
   'test:control-contract': ['scripts/check-control-contract.test.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/_test-temp.mjs'],
   'test:pre-push-structure': ['scripts/x.mjs', 'package.json', 'scripts/git-hooks.json', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'scripts/pre-push-gate-inputs.mjs', 'scripts/pre-push-contracts.mjs', 'scripts/pre-push-related-tests.mjs'],
   // 被登记对象 = 任何位置的测试文件（新增 / 改名 / 删除）；加上 package.json、核对脚本、登记表
@@ -1152,8 +1152,8 @@ test('必红：重门岗并发上限为 2，test:related 排在最前，轻门�
   const queue = buildTaskQueue(named)
   const pending = runWithDeadline(queue, 6, 10_000)
 
-  // 等初始槽位全部起动（2 重 + 4 轻 = 6）
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  // 等初始槽位全部起动（2 重 + 4 轻 = 6）：这里没有定时器，排着的 Promise 跑完就是全部起动
+  await new Promise(setImmediate)
   assert.equal(startOrder[0], RELATED_TESTS_GATE.name, `test:related 必须首个启动，实际启动顺序：${startOrder.join(', ')}`)
   assert.equal(activeHeavy, 2, '同时跑的重门岗不能超过 2 个')
   assert.equal(activeTotal, 6, '轻门岗应填满剩余 4 个槽位到并发上限 6')
@@ -1169,7 +1169,7 @@ test('必红：重门岗并发上限为 2，test:related 排在最前，轻门�
 
   // 放行一个轻门岗，再补进另一个轻门岗，重门岗仍不得超过 2
   release('check:filesize')
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await new Promise(setImmediate)
   assert.equal(activeHeavy, 2)
   assert.equal(activeTotal, 6)
 
@@ -1179,7 +1179,7 @@ test('必红：重门岗并发上限为 2，test:related 排在最前，轻门�
   release('check:vocabularies')
   release('check:controls')
   release('lint:changed')
-  await new Promise((resolve) => setTimeout(resolve, 20))
+  await new Promise(setImmediate)
   assert.ok(activeHeavy <= 2, `重门岗并发越界：${activeHeavy}`)
 
   // 放行其余全部任务（含排队后才启动的 typecheck）

@@ -46,6 +46,9 @@ afterEach(() => {
   while (restore.length) restore.pop()?.()
 })
 
+// 测量器在微任务和下一帧里收起，过了这一帧就落定。
+const nextFrame = () => new Promise<void>((resolve) => { requestAnimationFrame(() => resolve()) })
+
 const groups = (pushToEnd: boolean): NomiOverflowRowGroup[] => [{
   id: 'g',
   items: [
@@ -58,18 +61,18 @@ it('给了先后的一排：数小的先收，不管它站在哪', async () => {
   const [group] = groups(false)
   const [copy, technical] = group!.items
   await act(async () => root.render(<TooltipProvider><NomiOverflowRow groups={[{ id: 'g', items: [copy!, { ...technical!, priority: 1 }] }]} overflowLabel="更多" /></TooltipProvider>))
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+  await act(nextFrame)
   expect([...host.querySelectorAll('[data-overflow-item]')].map((item) => item.hasAttribute('data-overflowing'))).toEqual([true, false])
 })
 
 it('这一排没变宽、按钮里的字变长了，也会重新量一次', async () => {
   const [copy] = groups(false)[0]!.items
   await act(async () => root.render(<TooltipProvider><NomiOverflowRow groups={[{ id: 'g', items: [copy!] }]} overflowLabel="更多" /></TooltipProvider>))
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+  await act(nextFrame)
   const item = host.querySelector('[data-overflow-item]')!
   expect(item.hasAttribute('data-overflowing')).toBe(false)
   stubWidth('offsetWidth', (el) => (el === item ? ROW_WIDTH + 1 : 0))
-  await act(async () => { resized.get(item)!(); await new Promise((resolve) => setTimeout(resolve, 50)) })
+  await act(async () => { resized.get(item)!(); await nextFrame() })
   expect(item.hasAttribute('data-overflowing')).toBe(true)
 })
 
@@ -77,8 +80,7 @@ async function render(pushToEnd: boolean): Promise<HTMLElement> {
   await act(async () => {
     root.render(<TooltipProvider><NomiOverflowRow groups={groups(pushToEnd)} overflowLabel="更多" /></TooltipProvider>)
   })
-  // 测量器在微任务 / rAF 里收起；多等两轮让它落定。
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+  await act(nextFrame)
   return host.querySelector<HTMLElement>('[data-nomi-overflow-row]')!
 }
 

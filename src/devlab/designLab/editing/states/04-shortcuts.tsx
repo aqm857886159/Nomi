@@ -19,7 +19,8 @@ export const SHORTCUTS_STATES: readonly LabState[] = [
     source: '现役 TimelineShortcutsDialog.tsx（走查 editing-real-user-pass 第 8 步逐条对账）',
     coverage: 'shell',
     render: () => (
-      <FixedStage width={420} height={780}>
+      // 弹窗固定 620 宽，两边再各留 5vw；软件最窄的窗口也放得下。框比这窄，拍出来就是没人见过的挤法。
+      <FixedStage width={780} height={780}>
         <TimelineShortcutsDialog withinPortal={false} onClose={NOOP} />
       </FixedStage>
     ),
