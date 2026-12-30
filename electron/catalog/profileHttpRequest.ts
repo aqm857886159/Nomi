@@ -15,12 +15,12 @@ import { requestJson } from "../vendor/vendorHttp";
 import { vendorAuthSpec } from "./vendorAuthSpec";
 import { endpoint } from "../vendorEndpoint";
 import { extractVendorExtraHeaders } from "./catalogStore";
-import { applyHeadlessParamDefaults, sendRouteFor, taskTemplateParams, type SendRoute } from "./taskParams";
+import { prepareHeadlessTaskParams, sendRouteFor, taskTemplateParams, type SendRoute } from "./taskParams";
 import { projectOutboundPrompt } from "./taskParamsReferences";
 import { resolveCustomCallExecution, type ResolvedCustomCallExecution } from "./customCallMode";
 import { modelReferenceSelection } from "./modelCatalogListing";
 import type { ParameterReferenceSelection } from "./parameterReferenceContract";
-import { applyParamMap } from "./paramTranslate";
+import { applyParamMap, assertTranslatedImageSize, needsImageSizePreflight } from "./paramTranslate";
 import { connectionWireModel, noMappingWireModel } from "../shared/modelArchetypes/wireModelIdentity";
 import { isComfyuiVendor, type HttpOperation, type Mapping, type Model, type Vendor } from "./types";
 import { normalizeComfyuiBaseUrl } from "../comfyui/endpointResolver";
@@ -37,22 +37,27 @@ import type { TaskRequest } from "../runtime";
 
 /** 共享 requestPipeline context 构造。铁律翻译层：渲染 body 前按 op 的 paramMap 把档案中性参数译成该站 wire 字段。
  *  传整条 op（不只 paramMap）：`params.model` 由线上模型名 owner 按「这条 op 声明了什么」决定。 */
-export function templateContext(
+export function templateContext(...args: Parameters<typeof prepareTemplateContext>): JsonRecord {
+  return prepareTemplateContext(...args).context;
+}
+
+function prepareTemplateContext(
   request: TaskRequest,
   model: Model,
   apiKey: string,
   providerMeta: JsonRecord = {},
   operation?: Pick<HttpOperation, "paramMap" | "wireModel">,
-): JsonRecord {
-  return buildTemplateContext({
+) {
+  const selected = taskTemplateParams(request, {
+    vendorKey: model.vendorKey,
+    modelKey: model.modelKey,
+    modelAlias: model.modelAlias,
+    modelMeta: model.meta,
+    operation,
+  });
+  const context = buildTemplateContext({
     request: request as unknown as JsonRecord,
-    params: applyParamMap(operation?.paramMap, taskTemplateParams(request, {
-      vendorKey: model.vendorKey,
-      modelKey: model.modelKey,
-      modelAlias: model.modelAlias,
-      modelMeta: model.meta,
-      operation,
-    }), request.kind),
+    params: applyParamMap(operation?.paramMap, selected, request.kind),
     model: model as unknown as JsonRecord,
     // `{{model.modelKey}}` 渲染成连接名（别名优先）——与 owner 的回落值同一个表达式。
     modelKey: connectionWireModel(model),
@@ -60,6 +65,7 @@ export function templateContext(
     providerMeta,
     uiLanguage: getDesktopTwoLetterLanguage(),
   });
+  return { selected, context };
 }
 
 /** 拿一个不是本模块封存的东西去发 / 去变换：带原因拒，不出网。 */
@@ -198,6 +204,7 @@ export type BuiltProfileHttpRequest = {
 
 export function buildProfileHttpRequest(input: BuildProfileHttpRequestInput): BuiltProfileHttpRequest {
   const extraHeaders = extractVendorExtraHeaders(input.vendor);
+  const { selected, context } = prepareTemplateContext(input.request, input.model, input.apiKey, input.providerMeta, input.operation);
   const built = buildHttpRequest({
     baseUrl: isComfyuiVendor(input.vendor)
       ? normalizeComfyuiBaseUrl(String(input.vendor.baseUrlHint || ""))
@@ -207,10 +214,11 @@ export function buildProfileHttpRequest(input: BuildProfileHttpRequestInput): Bu
     authScheme: input.vendor.authScheme ?? undefined,
     authQueryParam: input.vendor.authQueryParam ?? undefined,
     apiKey: input.apiKey,
-    context: templateContext(input.request, input.model, input.apiKey, input.providerMeta || {}, input.operation),
+    context,
     operation: input.operation,
     ...(extraHeaders ? { extraHeaders } : {}),
   });
+  assertTranslatedImageSize(input.vendor.key, built.body, selected);
   return { ...built, sealed: sealRendered(built.body) };
 }
 
@@ -242,6 +250,7 @@ export type PreparedGenerationRequest = Readonly<{
   sendRoute: SendRoute;
   referenceSelection: ParameterReferenceSelection & { readonly taskKind: string };
   request: TaskRequest;
+  checkedVideoMode?: ReturnType<typeof prepareHeadlessTaskParams>["checkedVideoMode"];
 }>;
 
 /** 唯一请求准备入口：执行与约价共用同一份脚本选路、参考残留拒发、无头默认补齐与出站提示词投影。 */
@@ -265,7 +274,7 @@ export function prepareGenerationRequest(input: {
     modeId || customCall?.declared?.id,
   );
   const label = input.residueLabel ?? `${model.modelKey}/${modeId || "-"}`;
-  const extras = applyHeadlessParamDefaults(
+  const { extras, checkedVideoMode } = prepareHeadlessTaskParams(
     assertNoReferenceResidueBeforeSend(input.request.extras, label, input.request.kind),
     referenceSelection,
     mapping?.create?.defaultParams,
@@ -284,6 +293,7 @@ export function prepareGenerationRequest(input: {
     customCallScript,
     sendRoute,
     referenceSelection,
+    ...(checkedVideoMode ? { checkedVideoMode } : {}),
     request: { ...input.request, extras, prompt },
   };
 }
@@ -351,7 +361,9 @@ export async function validateProfileRequestBeforeSpend(input: {
   operation: HttpOperation;
 }): Promise<void> {
   const transform = input.operation.request_transform;
-  if (!transform) return;
+  if (!transform && (input.operation.process || input.operation.multipart
+    || !needsImageSizePreflight(input.vendor.key, connectionWireModel(input.model), input.request.extras))) return;
   const preflight = buildChecked(input);
+  if (!transform) return;
   await validateRequestTransform(transform, preflight.body, profileTransformContext(input.vendor, input.request));
 }

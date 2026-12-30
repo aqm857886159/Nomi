@@ -15,6 +15,13 @@ import { APIMART_VIDEO_MODELS } from "./apimartVideos";
 type Official = Record<string, readonly (string | number)[] | { min: number; max: number }>;
 
 const RATIOS_7 = ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"];
+// docs.apimart.ai/en/api-reference/videos/flux-3-video/generation.md，2026-12-27。
+const FLUX_VIDEO: Official = {
+  aspect_ratio: ["21:9", "2:1", "16:9", "4:3", "1:1", "3:4", "9:16", "auto"],
+  resolution: ["hd", "fhd", "720p", "1080p"],
+  duration: { min: 5, max: 20 },
+  safety_tolerance: [0, 1, 2, 3, 4],
+};
 // Flux 3 图片：aspect_ratio 与 size 兼容字段取值相同（官方页 flux-3-image / flux-3-image-klein）。
 const FLUX3_RATIOS = ["21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4", "1:1", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2", "9:21", "auto"];
 const FLUX3_RES = ["768sq", "1k", "1.5k", "2k", "4k"];
@@ -100,7 +107,7 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   // 万相图像 2.7：size 是比例，resolution 1K / 2K（Pro 文生另有 4K）。
   "wan2.7-image": { n: [1, 2, 3, 4], size: RATIOS_7, resolution: ["1k", "2k"] },
   "wan2.7-image-pro": { n: [1, 2, 3, 4], size: RATIOS_7, resolution: ["1k", "2k", "4k"] },
-  // 2026-11-12 整页对账：Seedream 5.0 Pro / 5.5 的 size 是比例（含 2:1 / 1:2），resolution 1K / 1.5K / 2K（3K / 4K 返回 400），
+  // 2026-11-12 整页对账：Seedream 5.0 Pro / 5.5 的 size 是比例（含 2:1 / 1:2），比例直传配 1K / 1.5K / 2K，
   // output_format 与 background（透明必须 png），官方页 images/seedream-5-0-pro/generation、images/seedream-5-5/generation。
   "seedream-5-pro": {
     size: ["auto", "1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9", "2:1", "1:2"],
@@ -110,7 +117,8 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   },
   "seedream-5-5": {
     size: ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9", "2:1", "1:2"],
-    resolution: ["1k", "1.5k", "2k"],
+    // 2026-12-27 同页「4K output」：面板有 4K，仅翻译为精确像素，禁止按档名发。
+    resolution: ["1k", "1.5k", "2k", "4k"],
     background: ["auto", "transparent", "opaque"],
     output_format: ["png", "jpeg"],
     // 2026-11-26 图层分离（同页 layer_decomposition 段）：max_images 2–100（默认 30，含底图，是上限）；
@@ -119,7 +127,7 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
     layer_size: ["auto", "1k", "1.5k", "2k"],
   },
   // ── 视频 ──
-  "kling-v4": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], resolution: ["720p", "1080p"], duration: { min: 3, max: 30 } },
+  "kling-v4": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], resolution: ["720p", "1080p"], duration: { min: 3, max: 30 }, audio_setting: ["auto", "origin"] },
   // MAGI-2（videos/magi-2/generation，2026-12-10）：文生/参考六档、图生五档加 auto（不收 21:9）；时长 4–30；enhance_prompt auto(省略)|true|false；seed 0..2147483647。
   "magi-2": { aspect_ratio: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"], duration: { min: 4, max: 30 }, enhance_prompt: ["auto", "true", "false"], seed: { min: 0, max: 2147483647 } },
   // HappyWan / Prime（videos/happywan/generation，2026-12-10）：两档同一组取值。比例含 adaptive 与 21:9；清晰度大写 P；时长 2–45。
@@ -148,13 +156,14 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
     resolution: ["360p", "540p", "720p", "1080p"],
     duration: { min: 1, max: 15 },
   },
-  // Muse 视频：时长约 10 秒、720p、有声都由供应商固定，档案只声明可选比例；这些控件一旦被声明，表里没有就红。
-  "muse-video-ext": { aspect_ratio: VIDEO_RATIOS_AUTO },
-  "flux-3-video": {
-    aspect_ratio: ["21:9", "2:1", "16:9", "4:3", "1:1", "3:4", "9:16", "auto"],
-    resolution: ["hd", "fhd", "720p", "1080p"],
-    duration: { min: 5, max: 20 },
+  // Muse Video 2.0 Ext. A fixed duration is a whole number, auto is a separate string.
+  "muse-video-ext": {
+    aspect_ratio: [...VIDEO_RATIOS_AUTO, "21:9"],
+    resolution: ["720p", "auto"],
+    duration: ["auto", 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
   },
+  "flux-3-video": FLUX_VIDEO,
+  "flux-3-video-sample": { ...FLUX_VIDEO, resolution: ["hd"] },
   "wan-3.0-apimart": WAN_30,
   "wan-3.0-prime-apimart": WAN_30,
   "minimax-h3-apimart": {

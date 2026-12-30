@@ -211,10 +211,24 @@ function videoModeForCandidate(candidate: PlanCandidate, videoCandidate: VideoMo
   return choice.mode;
 }
 
-export function normalizeVideoCandidate(candidate: PlanCandidate, candidates: readonly VideoModelCandidate[] | undefined): PlanCandidate {
+export function normalizeVideoCandidate(
+  candidate: PlanCandidate,
+  candidates: readonly VideoModelCandidate[] | undefined,
+  extraReferences: readonly ReferenceDemand[] = [],
+): PlanCandidate {
   const selected = candidates ? videoCandidateForPlan(candidate, candidates) : null;
   if (!selected) return candidate;
-  const mode = videoModeForCandidate(selected.candidate, selected.videoCandidate);
+  let mode = videoModeForCandidate(selected.candidate, selected.videoCandidate);
+  // 仅明确声明零素材的自动方式可按画布同一路径落文生。带素材、待交锚点或已封合同不重选。
+  if (mode.attachmentLimits?.minCount === 0 && !candidate.references.length && !extraReferences.length && !candidate.sealedContractHash) {
+    // 只写图生任务的空占位不能因本次推断被写成明选，下一次归一仍要等素材。
+    if (!candidate.modeId?.trim() && !statedMode({ modes: [mode] }, candidate.mode)) return selected.candidate;
+    const archetype = { ...selected.videoCandidate.archetype, modes: effectiveVideoModes(selected.videoCandidate) };
+    const text = modeForInputs(archetype, [], null).mode;
+    // 只接受文生参数。PDF、任务号、帧和非法附件即使没出现在 references 中也必须留给原守卫。
+    if (candidate.prompt.trim() && text.intent === "text" &&
+        Object.keys(candidate.parameters).every(key => text.params.some(control => control.key === key))) mode = text;
+  }
   return {
     ...selected.candidate,
     // Transport bucket comes from the one helper (vendor specialization > mode > archetype):
@@ -419,7 +433,7 @@ export function normalizeAuthoredCandidate(
 ): AuthoredCandidate {
   const explicitModeId = typeof candidate.modeId === "string" && candidate.modeId.trim() !== "";
   const authored = authorInputs(candidate, options);
-  const normalized = normalizeVideoCandidate(authored.candidate, candidates);
+  const normalized = normalizeVideoCandidate(authored.candidate, candidates, options?.extraReferenceDemands);
   const accepted = acceptedParameterSchema(normalized, registry, candidates);
   // 目录里认不出这个模型 / 模式：这里不替它编一句「没有比例」——紧接着的身份准入（`admitShotIdentity` /
   // `admitPlanCandidate`）会说出真正的原因；语义键原样留着，到不了线缆（编合同时是未知参数，当场拒）。

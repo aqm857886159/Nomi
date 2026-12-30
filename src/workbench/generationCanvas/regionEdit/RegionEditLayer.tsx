@@ -5,7 +5,8 @@ import ImageCropGridOverlay from '../nodes/render/ImageCropGridOverlay'
 import { CROP_ONLY } from '../nodes/render/cropGridGeometry'
 import { useNodeStageHost } from '../nodes/nodeStageHostContext'
 import { useCanvasLiveZoom } from '../reactFlow/canvasViewportScale'
-import { closeRegionEdit, noteRegionSourceSize, peekRegionBefore, updateRegionDraft, useRegionEditOf, useRegionEditSession, type RegionEditSessionView } from './regionEditSession'
+import { closeRegionEdit, noteRegionSourceSize, peekRegionBefore, regionDraftKey, updateRegionDraft, useRegionEditOf, useRegionEditSession, type RegionEditSessionView } from './regionEditSession'
+import { useRegionEditFirstDemoForNode } from './regionEditFirstDemo'
 
 /** 写字框的 textarea 带这个记号；框好以后光标落过去，画布一像素不动。 */
 export const REGION_TEXT_ATTRIBUTE = 'data-region-text'
@@ -39,6 +40,7 @@ function RegionLayer({ node, session, away, zoom }: LayerProps & { zoom: number 
   const peeking = useRegionEditSession((state) => state.peekNodeId === node.id)
   const { draft, view, size } = session
   const url = node.result?.url ?? ''
+  const demo = useRegionEditFirstDemoForNode(node.id, regionDraftKey(node), view.kind === 'draw' && !away && !draft.rect && !draft.text)
   return (
     <ImageCropGridOverlay
       imageUrl={url}
@@ -51,6 +53,7 @@ function RegionLayer({ node, session, away, zoom }: LayerProps & { zoom: number 
         size,
         label: t('generationCommon.regionEdit.boxLabel'),
         before: view.kind === 'edited' && !away ? { url: view.before.url, shown: peeking } : null,
+        demo,
         onRect: (rect) => updateRegionDraft(node, { rect }),
         onBegin: () => peekRegionBefore(null),
         onDrawn: () => focusRegionText(node.id),

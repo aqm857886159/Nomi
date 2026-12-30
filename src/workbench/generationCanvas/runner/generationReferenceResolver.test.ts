@@ -15,6 +15,23 @@ function node(id: string, kind: string, url?: string): GenerationCanvasNode {
 }
 
 describe('resolveGenerationReferences — T5 尾帧接力分流', () => {
+  it('有独立首尾帧和参考图时，边只进入实际落下的槽', () => {
+    const first = node('first', 'image', 'https://cdn/first.png')
+    const last = node('last', 'image', 'https://cdn/last.png')
+    const extra = node('extra', 'image', 'https://cdn/extra.png')
+    const video = node('v', 'video')
+    const target = { ...video, meta: { archetype: { id: 'muse-video-ext', modeId: 'first_last' } } }
+    const edges: GenerationCanvasEdge[] = [
+      { id: 'a', source: first.id, target: target.id, mode: 'first_frame' },
+      { id: 'b', source: last.id, target: target.id, mode: 'last_frame' },
+      { id: 'c', source: extra.id, target: target.id, mode: 'reference' },
+    ]
+    const refs = resolveGenerationReferences(target, { nodes: [first, last, extra, target], edges })
+    expect(refs.firstFrameUrl).toBe('https://cdn/first.png')
+    expect(refs.lastFrameUrl).toBe('https://cdn/last.png')
+    expect(refs.referenceImages).toEqual(['https://cdn/extra.png'])
+  })
+
   it('first_frame 边的源是 image → 现行为：firstFrameUrl = 该图', () => {
     const kf = node('kf1', 'image', 'https://cdn/keyframe.png')
     const video = node('v1', 'video')

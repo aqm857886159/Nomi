@@ -181,7 +181,9 @@ export function canvasNodeToAssetRefs(node: GenerationCanvasNode): AssetRef[] {
     const identity = resultIdentity(result)
     const renderUrl = generationMediaSource(result)
     const thumbUrl = String(result.thumbnailUrl || '').trim()
-    const mediaMetadata = assetMetadataFieldsFromMetadata(node.meta, result.type)
+    // 节点实测只属于当前这一版，历史结果用自己的尺寸或同一项目的原件登记。
+    const current = node.result?.type === result.type && identity === resultIdentity(node.result)
+    const mediaMetadata = assetMetadataFieldsFromMetadata(current ? node.meta : undefined, result.type)
     const resultMetadata = assetMetadataFieldsFromMetadata(result, result.type)
     const rawMetadata = assetMetadataFieldsFromMetadata(result.raw, result.type)
     const dimensions = mediaMetadata.dimensions ?? resultMetadata.dimensions ?? rawMetadata.dimensions

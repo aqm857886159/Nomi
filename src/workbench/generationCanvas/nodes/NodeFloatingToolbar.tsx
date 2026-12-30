@@ -33,7 +33,7 @@ const ICON = ICON_TIERS.tool
  * 写成可选，下一条浮条忘了传就是静默少一颗按钮——让编译器拦，别留给走查。
  * `null` 是合法的一档：手艺产物浮条挂的不是生成节点，没有时间轴按钮。
  */
-type FloatingToolbarShellProps = { ariaLabel: string; nodeId: string | null; dataBoard?: string; children: React.ReactNode; side?: 'above' | 'below'; centerOnNode?: boolean; avoidBottomDocks?: boolean; toolbarRef?: React.RefObject<HTMLDivElement | null> }
+type FloatingToolbarShellProps = { ariaLabel: string; nodeId: string | null; dataBoard?: string; children: React.ReactNode; side?: 'above' | 'below'; centerOnNode?: boolean; avoidBottomDocks?: boolean; avoidBounds?: (shell: HTMLElement) => DOMRect | undefined; toolbarRef?: React.RefObject<HTMLDivElement | null> }
 
 export function FloatingToolbarShell(props: FloatingToolbarShellProps): JSX.Element {
   const host = useNodeStageHost()
@@ -92,7 +92,7 @@ class FloatingToolbarBoundary extends React.Component<{ label: string; children:
   }
 }
 
-function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = 'above', centerOnNode, avoidBottomDocks = false, toolbarRef }: FloatingToolbarShellProps): JSX.Element {
+function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = 'above', centerOnNode, avoidBottomDocks = false, avoidBounds, toolbarRef }: FloatingToolbarShellProps): JSX.Element {
   // 反向缩放用的必须是**此刻贴在 DOM 上的那个缩放**——React Flow 的 transform（唯一真相，见 canvasViewportScale）。
   // 不许读 workbenchStore 里「记住的视角」：那份只在手势 / 动画结束时才写，打开项目摆全貌那一刻还停在 1，
   // 和屏幕上的 2.1 倍差出一倍多，下面的测量环就是被它带进无限更新的（React #185，整块画布崩）。
@@ -137,6 +137,7 @@ function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = '
       stage: { left: stageRect.left, right: stageRect.right, top: stageRect.top, width: stageRect.width, bottom: usableBottom },
       applied: placement,
       centerOnNode,
+      avoid: avoidBounds?.(shell),
     })
     if (next) setPlacement(next)
   })

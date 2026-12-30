@@ -15,7 +15,16 @@ import { toolbarButtonClass } from '../nodes/toolbarButtonClass'
 import { switchNodeMainVersion } from '../nodes/versionCards/switchNodeMainVersion'
 import { useCanvasLiveZoom } from '../reactFlow/canvasViewportScale'
 import { requestTaskCancel } from '../runner/localTaskControl'
-import { closeRegionEdit, peekRegionBefore, useRegionEditSession, type RegionEditSessionView } from './regionEditSession'
+import { regionPixels } from './regionEdit'
+import { REGION_DEMO_FINAL_RECT, useRegionEditFirstDemoStore } from './regionEditFirstDemo'
+import { closeRegionEdit, peekRegionBefore, regionDraftKey, useRegionEditSession, type RegionEditSessionView } from './regionEditSession'
+
+function demoBounds(shell: HTMLElement): DOMRect | undefined {
+  const frame = shell.parentElement?.querySelector('[data-crop-stage]')?.getBoundingClientRect()
+  if (!frame?.width || !frame.height) return
+  const box = regionPixels(REGION_DEMO_FINAL_RECT, frame)
+  return new DOMRect(frame.left + box.x, frame.top + box.y, box.width, box.height)
+}
 
 type StripProps = { node: GenerationCanvasNode; session: RegionEditSessionView; width: number; reportFeedback: (message: string) => void }
 
@@ -23,12 +32,15 @@ type StripProps = { node: GenerationCanvasNode; session: RegionEditSessionView; 
 export function RegionEditStrip({ node, session, width, reportFeedback }: StripProps): JSX.Element {
   const { t } = useTranslation()
   const { view, draft } = session
+  // 第一次打开时记住这版。按下关闭会先停止演示，不能让按钮在松手前跑开。
+  const [demoKey] = React.useState(() => useRegionEditFirstDemoStore.getState().active?.draftKey)
+  const reserveDemo = view.kind === 'draw' && !draft.rect && !draft.text && demoKey === regionDraftKey(node)
   const switchTo = (identity: string): void => {
     peekRegionBefore(null)
     void switchNodeMainVersion(node.id, identity, { requireOpenProject: true })
   }
   return (
-    <FloatingToolbarShell ariaLabel={t('generationCommon.regionEdit.title')} nodeId={null} avoidBottomDocks>
+    <FloatingToolbarShell ariaLabel={t('generationCommon.regionEdit.title')} nodeId={null} avoidBottomDocks avoidBounds={reserveDemo ? demoBounds : undefined}>
       <div data-region-strip={view.kind} className="inline-flex items-center gap-0.5">
         {view.kind === 'running' ? <Running node={node} startedAt={view.startedAt} reportFeedback={reportFeedback} />
           : view.kind === 'failed' ? <Failed error={view.error} />

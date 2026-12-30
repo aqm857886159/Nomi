@@ -1,7 +1,7 @@
 // 第一闸、第三闸照常执行，只是记下它们收到的参数。
 vi.mock("./catalog/taskParams", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./catalog/taskParams")>();
-  return { ...actual, applyHeadlessParamDefaults: vi.fn(actual.applyHeadlessParamDefaults) };
+  return { ...actual, prepareHeadlessTaskParams: vi.fn(actual.prepareHeadlessTaskParams) };
 });
 vi.mock("./catalog/taskParamsGuard", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./catalog/taskParamsGuard")>();
@@ -12,7 +12,7 @@ vi.mock("./catalog/taskParamsGuard", async (importOriginal) => {
  * 运行时第一闸、第三闸拿到的模型身份必须带连接自己的 meta（2026-10-25 #1331 独立验收；2026-10-27 第一闸）。
  *
  * 型号名认不出的模型（自建中转、用户接入）只能靠 meta 认档案与自写能力合同：第三闸据此判哪些键是参考、
- * 拒发时怎么说下一步；第一闸（applyHeadlessParamDefaults）据此在出网前按合同声明的上限拒超量参考。
+ * 拒发时怎么说下一步；第一闸（prepareHeadlessTaskParams）据此在出网前按合同声明的上限拒超量参考。
  * runtime.ts 把身份交给这两闸时若丢了 meta，清单那条路照样对，两闸却悄悄退回键名推断——这里锁的就是这根线。
  * 2026-10-27 之前第一闸只收 archetypeId（递给投影边界的是 `{ archetypeId }` 缩减对象），自写合同的上限进不来。
  */
@@ -49,7 +49,7 @@ import { buildCatalogTaskRequest } from "../src/workbench/generationCanvas/runne
 import { resolveGenerationReferences } from "../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import { classifyGenerationError } from "../src/workbench/observability/classifyError";
 import i18n from "../src/i18n";
-import { applyHeadlessParamDefaults } from "./catalog/taskParams";
+import { prepareHeadlessTaskParams } from "./catalog/taskParams";
 import { imageEditGuardRefusal } from "./catalog/taskParamsGuard";
 import { desktopT } from "./desktopStrings";
 import { PreSendError } from "./shared/generationDefiniteSendRefusal";
@@ -108,7 +108,7 @@ describe("runTask × 第三闸的模型身份", () => {
   });
 });
 
-describe("runTask × 第一闸（applyHeadlessParamDefaults）：自写能力合同的参考上限在出网前拒", () => {
+describe("runTask × 第一闸（prepareHeadlessTaskParams）：自写能力合同的参考上限在出网前拒", () => {
   const customCapabilityContract = {
     version: 1,
     kind: "video",
@@ -129,7 +129,7 @@ describe("runTask × 第一闸（applyHeadlessParamDefaults）：自写能力合
     tempRoots.push(mockedUserDataRoot);
     sent.length = 0;
     vi.mocked(imageEditGuardRefusal).mockClear();
-    vi.mocked(applyHeadlessParamDefaults).mockClear();
+    vi.mocked(prepareHeadlessTaskParams).mockClear();
     // 上游回 400：只为数清「发没发、发了几张」，任务不进入轮询。
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       sent.push({ url: String(input instanceof Request ? input.url : input), body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
@@ -165,7 +165,7 @@ describe("runTask × 第一闸（applyHeadlessParamDefaults）：自写能力合
     await expect(run(9)).rejects.toThrow(desktopT("modelConstraints.imageReferenceCapacity", { max: 8 }));
     expect(sent).toHaveLength(0);
     // 第一闸收到的就是这次连接的完整身份（带自写合同）。
-    expect(vi.mocked(applyHeadlessParamDefaults).mock.calls[0]?.[1]).toMatchObject({
+    expect(vi.mocked(prepareHeadlessTaskParams).mock.calls[0]?.[1]).toMatchObject({
       vendorKey: "custom-relay", modelKey: "custom-video-v1", modelMeta: { customCapabilityContract }, taskKind: "image_to_video",
     });
   });
@@ -174,7 +174,7 @@ describe("runTask × 第一闸（applyHeadlessParamDefaults）：自写能力合
     await run(8).catch(() => undefined);
     expect(sent).toHaveLength(1);
     expect(sent[0]?.body.image_urls).toHaveLength(8);
-    const first = vi.mocked(applyHeadlessParamDefaults).mock.calls[0]?.[1];
+    const first = vi.mocked(prepareHeadlessTaskParams).mock.calls[0]?.[1];
     expect(first).toMatchObject({ modelMeta: { customCapabilityContract } });
     expect(vi.mocked(imageEditGuardRefusal).mock.calls[0]?.[6]).toBe(first);
   });
