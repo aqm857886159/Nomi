@@ -21,13 +21,15 @@ import { Buffer } from 'node:buffer'
 import { spawn, spawnSync } from 'node:child_process'
 import console from 'node:console'
 import crypto from 'node:crypto'
+import dns from 'node:dns/promises'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import process from 'node:process'
 import { clearTimeout, setTimeout } from 'node:timers'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL, URL } from 'node:url'
+import { readPackagedIntakeConfig } from '../../scripts/check-packaged-intake.mjs'
 import { CUT_OWN_DOMAIN, downloadUpdate, installerRoute, recordRequests, restartToUpdate } from './in-app-update.mjs'
 import { encodedPowerShell, powershell, powerShellFailure, spawnPowerShell } from './powershell.mjs'
 import { COUNTEREXAMPLES, DEFAULT_PROJECTS_FOLDER, MARKER_VALUE_NAME, SCENARIOS } from './scenarios.mjs'
@@ -554,6 +556,24 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
       if (state.profileExisted) throw new Error(`setup: ${state.profile} was already here before this run; the in-app update steps would wipe real settings`)
       forgetApp(state)
     },
+    /**
+     * 数据上报的地址在这台机器上指回本机，跑完还原：装好后重开的那份是正式版，不带测试标记，不断开就会多算一个新用户。
+     * 断我们域名用的启动参数到不了它（它是安装程序打开的），所以改系统的 hosts。
+     */
+    async muteReports(dir) {
+      const host = new URL(readPackagedIntakeConfig(dir).endpoint).hostname
+      const hosts = path.join(process.env.SystemRoot, 'System32', 'drivers', 'etc', 'hosts')
+      const before = fs.readFileSync(hosts)
+      state.cleanups.push(() => fs.writeFileSync(hosts, before))
+      fs.appendFileSync(hosts, `\r\n127.0.0.1 ${host}\r\n::1 ${host}\r\n`)
+      const deadline = performance.now() + 30_000
+      for (;;) {
+        const found = (await dns.lookup(host, { all: true })).map((item) => item.address)
+        if (found.every((address) => address === '127.0.0.1' || address === '::1')) return
+        if (performance.now() >= deadline) throw new Error(`setup: usage reports would still leave this machine: ${host} is ${found.join(', ')}`)
+        await sleep(1000)
+      }
+    },
     /** 在软件里查到最新一版并下完，核安装包是从该走的那边拿到的；回来时软件还开着。 */
     async downloadInApp(dir, ownDomain) {
       const started = performance.now()
@@ -991,6 +1011,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
     const appCode = path.join(dir, 'resources', 'app.asar')
     t.forgetApp()
     await t.installLatest(dir)
+    await t.muteReports(dir)
     const latestAppCode = sha256File(appCode)
     const places = t.seedPlaces(dir, [...INCIDENT_FILES, ...NESTED_FILES])
     const run = await t.upgrade(`upgrade from latest ${t.latestVersion} --updated /S`)
@@ -1051,7 +1072,8 @@ async function runScenario(state, scenario, newExe) {
   } catch (error) {
     record.error = error instanceof Error ? error.message : String(error)
   } finally {
-    for (const cleanup of state.cleanups.splice(0)) {
+    // 倒着收：后开的先关，软件先停、它用的地址再还原。
+    for (const cleanup of state.cleanups.splice(0).reverse()) {
       try {
         await cleanup()
       } catch (error) {
