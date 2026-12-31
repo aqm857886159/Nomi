@@ -1201,6 +1201,33 @@
       "maxImages": 10,
       "imageLimitEvidence": "at most 10 reference images"
     },
+    "magi-2.5": {
+      "modelKey": "magi-2.5",
+      "kind": "video",
+      "docUrls": [
+        "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md"
+      ],
+      "endpoint": "POST /v1/videos/generations",
+      "requestFields": [
+        "aspect_ratio",
+        "audio_urls",
+        "duration",
+        "generate_audio",
+        "image_urls",
+        "model",
+        "nsfw_check",
+        "omni_reference_task_type",
+        "prompt",
+        "resolution",
+        "seed",
+        "video_urls"
+      ],
+      "hasImageUrls": true,
+      "hasFirstFrameImage": false,
+      "hasLastFrameImage": false,
+      "maxImages": 50,
+      "imageLimitEvidence": "Reference generation supports up to 50 reference images."
+    },
     "muse-image-ext": {
       "modelKey": "muse-image-ext",
       "kind": "image",

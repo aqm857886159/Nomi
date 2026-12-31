@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 540,
-  "archetypes": 61,
+  "samples": 546,
+  "archetypes": 62,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -990,6 +990,12 @@
   "kling-v4|apimart|kling-v4|t2v->extend",
   "kling-v4|apimart|kling-v4|t2v->i2v",
   "kling-v4|apimart|kling-v4|t2v->reference",
+  "magi-2.5|apimart|magi-2.5|i2v->ref",
+  "magi-2.5|apimart|magi-2.5|i2v->t2v",
+  "magi-2.5|apimart|magi-2.5|ref->i2v",
+  "magi-2.5|apimart|magi-2.5|ref->t2v",
+  "magi-2.5|apimart|magi-2.5|t2v->i2v",
+  "magi-2.5|apimart|magi-2.5|t2v->ref",
   "magi-2|apimart|magi-2|i2v->ref",
   "magi-2|apimart|magi-2|i2v->t2v",
   "magi-2|apimart|magi-2|ref->i2v",

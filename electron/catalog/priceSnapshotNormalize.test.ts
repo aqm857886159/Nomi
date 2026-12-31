@@ -9,6 +9,10 @@ import { parsePriceSnapshot } from "./priceSnapshotShape";
 const row = (id: keyof typeof recorded.models) => normalizeApimartModel(id, recorded.models[id], recorded.list);
 
 describe("normalizeApimartModel", () => {
+  it.each(["magi-2", "magi-2.5"] as const)("retains the verified source tariff on refresh for %s", model_name => {
+    const data = { model_name, membership: { category: "video" }, billing_type: "per_second", paid_price: 0.08 };
+    expect(normalizeApimartModel(model_name, { success: true, data }, null)).toEqual(priceSnapshot.vendors.apimart.models[model_name]);
+  });
   it("keeps resolution-duration prices per call and prefers the published default", () => {
     const model_name = "Omni-Flash-Ext";
     const normalize = (default_spec: string, resolution_duration_paid_prices: Record<string, number>) =>

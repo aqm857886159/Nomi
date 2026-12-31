@@ -383,7 +383,6 @@ async function main() {
   const { values } = parseArgs({ options: {
     dest: { type: 'string' }, platform: { type: 'string' }, arch: { type: 'string' }, 'verify-only': { type: 'boolean' },
   } })
-  if (process.env.WORKERS_CI === '1' && process.argv.length === 2) return
   const result = await ensureFfmpegBinary({
     destPath: values.dest, platform: values.platform, arch: values.arch, verifyOnly: values['verify-only'],
   })

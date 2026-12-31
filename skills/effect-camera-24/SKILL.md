@@ -1,6 +1,6 @@
 ---
 name: effect-camera-24
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求闪白转场时使用。
+description: "画面瞬间爆白后切入下一镜，适合闪回、灵感闪现或强光冲击转场。 用户要求闪白转场时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 闪白转场
         en: Flash-white
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Flash-white: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "画面瞬间爆白后切入下一镜，适合闪回、灵感闪现或强光冲击转场。"
+        en: "Blow the frame out to white and cut to the next shot. Good for flashbacks and sudden ideas."
       appliesTo:
       - video
       group:

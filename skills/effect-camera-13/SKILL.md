@@ -1,6 +1,6 @@
 ---
 name: effect-camera-13
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求焦点转换时使用。
+description: "画面不切镜，焦点从前景平滑移到后景（或反向），引导观众转移视线。 用户要求焦点转换时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 焦点转换
         en: Rack focus reveal
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Rack focus reveal: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "画面不切镜，焦点从前景平滑移到后景（或反向），引导观众转移视线。"
+        en: "Slide focus from foreground to background without cutting, and move the viewer's eye."
       appliesTo:
       - video
       group:

@@ -247,6 +247,7 @@ export function checkRequestFields(table: CapabilityTable, requestFields: Readon
 
 // 表 → 官方夹具（tests/fixtures/vendor-official/apimart/<modelKey>.json）。
 const FIXTURE_BY_ARCHETYPE: Record<string, string> = {
+  'magi-2.5': 'magi-2.5', 'magi-2': 'magi-2',
   'kling-v4': 'request-fields/kling-v4',
   'flux-3-video-sample': 'request-fields/flux-3-video',
   'muse-video-ext': 'request-fields/muse-video-ext',

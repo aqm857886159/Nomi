@@ -1,6 +1,6 @@
 ---
 name: effect-camera-30
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求上帝视角时使用。
+description: "垂直 90 度正俯拍的上帝视角，清晰展示地面走位、格局与几何对称。 用户要求上帝视角时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 上帝视角
         en: God's-eye top-down
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'God''s-eye top-down: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "垂直 90 度正俯拍的上帝视角，清晰展示地面走位、格局与几何对称。"
+        en: "Look straight down at 90 degrees to show movement, layout and symmetry."
       appliesTo:
       - video
       group:

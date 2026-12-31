@@ -10,6 +10,7 @@
  * 三个都是纯函数能答的，所以它们住这里、被单测钉住；界面只负责把答案画出来。
  */
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { projectPromptForDisplay } from '../../../../electron/shared/storyboard/promptMentions'
 import type { VideoDepthSourceReference } from '../../../../electron/shared/canvas/videoDepth'
 
 /**
@@ -32,7 +33,7 @@ export function videoDepthSourceFromNode(node: GenerationCanvasNode): VideoDepth
   return {
     sourceNodeId: node.id,
     sourceUrl: result.url,
-    title: node.title?.trim() || node.prompt?.trim().slice(0, 40) || result.id,
+    title: node.title?.trim() || projectPromptForDisplay(node.prompt ?? '', []).trim().slice(0, 40) || result.id,
     ...(typeof result.durationSeconds === 'number' ? { durationSeconds: result.durationSeconds } : {}),
   }
 }

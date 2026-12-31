@@ -1,3 +1,4 @@
+import type { LaneQueueListener } from '../shared/agentLane/laneUnsentContracts'
 // Agent lane · 主进程侧的接缝（CJS 这一半）
 //
 // 与旧运行核那道端口同一个形状、同一条理由：pi 的包是
@@ -184,6 +185,8 @@ export interface OpenLaneOptions {
    * 不注入 = 这三样不出现，**绝不编一个 usable:true 冒充**。
    */
   modelAvailability?: (entry: AgentModelEntry) => ModelAvailabilityFacts | undefined
+  /** 这条对话排着的话变了（入队、取回、送出去）。关宿主时为了收尾而清队不算。 */
+  onQueue?: LaneQueueListener
   /** 项目目录。会话落在 `<project>/.nomi/agent-sessions/` 下。 */
   projectDir: string
   /** 一条 lane = 一条独立的对话轨。默认 `main`。 */
