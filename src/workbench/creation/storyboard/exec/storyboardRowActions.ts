@@ -6,7 +6,8 @@ import { groupGenerateRows } from '../../../generationCanvas/components/groupGen
 import type { StoryboardActionGuard } from './storyboardActionGuard'
 import { requireLandedFrameId } from './storyboardNodeBinding'
 import { autoReferenceFromCanvas, autoReferencedMode } from './storyboardAutoReference'
-import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
+import { isUnsettledQueueEntry, useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
+import { readQueuedSendState } from '../../../generationCanvas/runner/queueJump'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import { pushUndoSnapshot, getUndoJournalGeneration } from '../../../generationCanvas/events/canvasPatchHistory'
 import { projectAnchorNode, projectFrameForGeneration, projectShotNode } from './storyboardProjection'
@@ -146,8 +147,10 @@ async function finishMaterializedShotRow(
 // ── 行编辑写回节点（跑之前的唯一收口）──
 
 function isCanvasNodeActivelyGenerating(node: GenerationCanvasNode): boolean {
+  // 排队时他改过内容（同意已收回）的不算忙：分镜行的「生成」要照常发得出去。
+  const queuedState = readQueuedSendState(node.id)
   return node.status === 'queued' || node.status === 'running'
-    || useGenerationQueueStore.getState().entries.some(entry => entry.nodeId === node.id && (entry.state === 'queued' || entry.state === 'running'))
+    || useGenerationQueueStore.getState().entries.some((entry) => entry.nodeId === node.id && isUnsettledQueueEntry(entry) && !(queuedState === 'send' && entry.state === 'queued'))
 }
 
 type NodeProjection = (current: GenerationCanvasNode, entries: Awaited<ReturnType<typeof liveModelEntryIndex>>) => Partial<GenerationCanvasNode>

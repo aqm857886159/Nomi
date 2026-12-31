@@ -343,7 +343,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const onGenerateFrameRow = (runtime: StoryboardRowRuntime, frameId: string): void => {
     void runAction(context => generateShotFrame(context, runtime.shot, frameId), [stableShotId(runtime.shot)], `shot:${stableShotId(runtime.shot)}:frame:${frameId}`)
   }
-  const batchMode = resolveStoryboardBatchPlanMode(plan, designId, batch.runnable, t)
+  const batchMode = resolveStoryboardBatchPlanMode(plan, designId, batch.runnable, batch.excluded, t)
   const onRunBatch = (): void => {
     const running = batch.runnable
     void guardMaterialize(

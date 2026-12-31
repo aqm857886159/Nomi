@@ -1,3 +1,4 @@
+import { useGenerationNodeActivity } from '../components/canvasProductionScope'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAdjustmentsHorizontal, IconBrush, IconLayoutGrid, IconScissors, IconVideo } from '@tabler/icons-react'
@@ -39,6 +40,7 @@ export type ImageStageActionRowProps = {
 
 export function ImageStageActionRow(props: ImageStageActionRowProps): JSX.Element {
   const { node, busy, imageUrl, derivedGrid, featured, deriveItems, makeRefineItems } = props
+  const { busy: nodeBusy } = useGenerationNodeActivity(node)
   const { t } = useTranslation()
   const [gridOpen, setGridOpen] = React.useState(false)
   const refineZoneRef = React.useRef<HTMLSpanElement>(null)
@@ -108,7 +110,7 @@ export function ImageStageActionRow(props: ImageStageActionRowProps): JSX.Elemen
         <ToolbarButton
           icon={<IconVideo size={I.size} stroke={I.stroke} />}
           label={t('creationAi.selection.video')}
-          disabled={busy || node.status === 'queued' || node.status === 'running' || !props.onCreateVideo}
+          disabled={busy || nodeBusy || !props.onCreateVideo}
           onClick={() => props.onCreateVideo?.()}
         />
       ) : null}
