@@ -76,6 +76,8 @@ export async function openLaneWorkspace(
   let lanes: readonly LaneSummary[] = composeLanes();
   let others: LaneMetric = incomplete;
   let costScan: AbortController | undefined;
+  // 旧页迟到只会要求再发布。会话快照和其他对话的用量没变时，保留当前对话的对象身份。
+  let priced: { source: LaneProjection; others: LaneMetric; value: LaneProjection } | undefined;
   let projection: LaneWorkspaceProjection = projectWorkspace();
   let unsubscribeActive = active.subscribe(() => publish());
   refreshCosts();
@@ -119,11 +121,13 @@ export async function openLaneWorkspace(
 
   function projectWorkspace(): LaneWorkspaceProjection {
     const snapshot = active.projection();
-    const usage = snapshot.usage;
-    const projectCost = addChatCosts(others, usage.cost);
+    if (priced?.source !== snapshot || priced.others !== others) {
+      const usage = { ...snapshot.usage, projectCost: addChatCosts(others, snapshot.usage.cost) };
+      priced = { source: snapshot, others, value: { ...snapshot, usage } };
+    }
     return {
       lanes: lanesWithActiveTitle(snapshot),
-      active: { ...snapshot, usage: { ...usage, projectCost } },
+      active: priced.value,
       ...(options.spend ? { spend: options.spend() } : {}),
     };
   }
