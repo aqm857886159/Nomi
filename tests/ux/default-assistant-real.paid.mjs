@@ -3,6 +3,8 @@
 //
 //   NOMI_PAID_REHEARSAL=no-key node tests/ux/default-assistant-real.paid.mjs    免费演练：替身照着答一遍，整条走完
 //   NOMI_SPEND_OK=1 node tests/ux/default-assistant-real.paid.mjs               真模型
+//   两条前面都能加 NOMI_REAL_PICK=1：没有环境变量里的钥匙时用。钥匙和模型行从真实资料里一起拷进隔离副本，那就不是新装的样子了，
+//   所以由走查点选同一个型号，报告写明「点选的，不是默认」。它答的只是真接口接不接第二步；默认是谁，看不带它的那一趟。
 //   两条后面都能加 --packaged <Nomi.app 的绝对路径>/Contents/MacOS/Nomi，在装好的包里走；不加就跑仓里构建的。
 //
 // 为什么要它：供应商退回「第二步」的请求（上一步的工具结果带回去那一次），只有真接口才看得出来，免费走查里替身什么都收。
@@ -29,10 +31,17 @@ const LINES = [{
   rehearse: [['look_at_canvas', {}], ['update_shots', REWRITE], ['update_shots', REWRITE]], answer: '第 2 镜的字改好了。',
 }]
 
+const PICKED = process.env.NOMI_REAL_PICK === '1'
+
 /** 盘上每一镜现在的字。 */
 const promptsOnDisk = (root) => Object.fromEntries(JSON.parse(fs.readFileSync(path.join(root, '.nomi', 'project.json'), 'utf8')).payload.generationCanvas.nodes.map((node) => [node.id, node.prompt]))
 
 async function eachLine({ win, walk, line, record, calls, root, speak }) {
+  if (PICKED) {
+    const picked = JSON.parse(await win.evaluate(() => localStorage.getItem('nomi.assistantModel')))
+    expect(picked, '点选的就是这个型号').toMatchObject(DEFAULT_PAID_BRAIN)
+    walk.report.assistant = { how: '点选的，不是默认', picked }
+  }
   const before = { prompts: promptsOnDisk(root), film: await filmNow(win) }
   await speak()
   await walk.snap(`${line.id}-answered`)
@@ -51,7 +60,7 @@ async function eachLine({ win, walk, line, record, calls, root, speak }) {
 
 const { profileDir, films } = coffeeFilms(['zh-CN'])
 await realTalk({
-  title: '默认助手', ...chosenLines(LINES, 0.25), brain: DEFAULT_PAID_BRAIN, untouched: true,
+  title: PICKED ? '点选的助手，不是默认' : '默认助手', ...chosenLines(LINES, 0.25), brain: DEFAULT_PAID_BRAIN, untouched: !PICKED,
   open: (options) => openPaidWalk('default-assistant-real.paid.mjs', 'default-assistant-real', [DEFAULT_PAID_BRAIN], options),
   profileDir, film: films['zh-CN'], eachLine,
   afterAll: ([record]) => {
