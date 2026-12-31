@@ -1,5 +1,6 @@
 // The real shell subscribes to the same lane client as the desktop app.
 import React, { type JSX } from 'react'
+import type { PointedAsSent } from '../../../../electron/shared/pointedContext'
 import type { LanePart, LaneQueuedMessage, LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
 import { capabilityAliasesFor } from '../../../../electron/shared/agentCapabilities/registry'
 import { EMPTY_LANE_PROJECTION, laneClient } from '../../../workbench/ai/lane/laneClient'
@@ -14,8 +15,8 @@ import { V4_PANEL_WIDTH } from './agentPanelV4LabKit'
 const CLOCK = Date.parse('2026-09-06T09:00:00.000Z')
 const identity = { sequence: 0, entrySeq: 0, contentIndex: 0 }
 
-export function labUserItem(_id: string, text: string, pointedNames?: Readonly<Record<string, string>>): readonly LanePart[] {
-  return [{ ...identity, kind: 'user', text, ...(pointedNames ? { pointedNames } : {}) }]
+export function labUserItem(_id: string, text: string, pointed?: PointedAsSent): readonly LanePart[] {
+  return [{ ...identity, kind: 'user', text, ...(pointed ? { pointed } : {}) }]
 }
 export function labAssistantItem(_id: string, text: string): readonly LanePart[] {
   return [{ ...identity, kind: 'assistant-text', text, streaming: false }]

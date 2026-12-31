@@ -7,7 +7,8 @@
 //   ② 报价卡开着的时候又圈一块说了一句 → 卡收回、一分钱没花；工具结果只写事实，他那句话是他自己的一条消息，画面跟着，只出现一次。
 //   ③ 提问卡开着的时候打字回答 → 同上。
 //   ④ 选的模型看不了图 → 发之前就说，旁边「换一个」点了就能换。
-//   ⑤ 他圈过的那一镜后来删了 → 那句话里写「① 镜 03（已删）」、点不动：还没发的那句是，发过的那句是，重开这条片子再看也是。
+//   ⑤ 他点两段说「这两个对调」，助手换完 → 他那句一个字不变，画面换了的那两枚只留名字；点它照旧去那一段现在的位置。
+//   ⑥ 他圈过的那一镜后来删了 → 那句话里写「① 镜 03（已删）」、点不动：还没发的那句是，发过的那句是，重开这条片子再看也是。
 // ①④ 在 1142×853 的小窗口里再走一遍，① 在英文界面里再走一遍。
 //
 // 产物（NOMI_WALK_OUT 点名的目录，不点名在系统临时区）：截图；requests/ 里是三条真请求（画面换成大小和指纹）和发出去的那几块画面。
@@ -16,7 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { clipOf, coffeeFilms, CUP, filmNow, freshTalk, likeness, nodeOf, openFilm, picturesIn, readable, rest, say, send, tagsInDraft } from './_pointAndSayScene.mjs'
+import { clipOf, coffeeFilms, CUP, filmNow, freshTalk, likeness, nodeOf, openFilm, picturesIn, readable, rest, say, send, sentTags, tagsInDraft } from './_pointAndSayScene.mjs'
 import { backToLibrary, canvasFitView, setAppLanguage } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, FIXTURE_VENDOR } from './agent-runtime-fixture.mjs'
@@ -155,6 +156,33 @@ async function typeAnswer(win) {
   await idle(win, '按他们的早晨来写')
 }
 
+/** ⑤ 两段对调：片子变了，他说出去的那句不变。 */
+async function swapAndStillAsSaid(win) {
+  const swap = (id, shot, from, after) => walk.fixture.expectText({
+    label: `助手把第 ${from} 镜换进第 ${shot} 段`, match: (body) => !after || hasToolResult(body, after),
+    reply: { type: 'tool', id, name: 'swap_clip_media', args: { clipId: clipOf(shot), sourceId: nodeOf(from) } },
+  })
+  swap('swap-1', 1, 4)
+  swap('swap-4', 4, 1, 'swap-1')
+  walk.fixture.expectText({ label: '两段都换好了', match: (body) => hasToolResult(body, 'swap-4'), reply: { type: 'text', text: `[第一段](nomi:clip/${clipOf(1)}) 和 [第四段](nomi:clip/${clipOf(4)}) 换好了。` } })
+  await say(win, [{ clip: 1 }, ' 和 ', { clip: 4 }, ' 这两个对调'])
+  await rest(win)
+  await send(win)
+  const said = win.locator(`${CANVAS_PANEL} ${USER_BUBBLE}`).last().locator('[data-thing-tag]')
+  await expect(said, '他那句话里两枚标签').toHaveCount(2)
+  const probe = await proveProbe(said.locator('img').first(), '发出去那一刻的小图')
+  const asSent = await sentTags(win)
+  await idle(win, '换好了')
+  await expect.poll(async () => (await filmNow(win)).cut.map((clip) => clip.holds), { message: '时间轴上两段的画面真的对调了' }).toEqual([4, 2, 3, 1, 5].map(nodeOf))
+  expect(await sentTags(win), '他说出去的那句一个字都没变').toEqual(asSent)
+  await expectAbsent(said.locator('img'), { provenBy: probe, message: '那两段装的已经不是当时那张，不拿现在的画面顶上' })
+  await rest(win)
+  await walk.snap('zh-swapped-and-still-as-said')
+  await clickOrFail(said.first().getByRole('button').first(), '点他那句话里的第一枚')
+  await expect(win.locator(`[data-testid="timeline-clip"][data-clip-id="${clipOf(1)}"] [data-glow="flash"]`).first(), '照旧去那一段现在的位置').toBeVisible()
+  walk.report.sentTags = asSent
+}
+
 /** ④ 选的模型看不了图。 */
 async function cannotSee(win, label) {
   const notice = win.locator(`${CANVAS_PANEL} [data-v4-block="model-cannot-see"]`)
@@ -172,7 +200,7 @@ async function cannotSee(win, label) {
   expect(await tagsInDraft(win), `${label}：换模型不丢他写的那句`).toHaveLength(1)
 }
 
-/** ⑤ 选中他圈过的第 3 镜，按删除键；`tags` 是圈过它的那句话里的标签。 */
+/** ⑥ 选中他圈过的第 3 镜，按删除键；`tags` 是圈过它的那句话里的标签。 */
 async function deleteWhatHeCircled(win, tags, locale, label) {
   await canvasFitView(win)
   await clickOrFail(win.locator(`.react-flow__node[data-id="${nodeOf(3)}"]`), `${label}：选中第 3 镜`)
@@ -201,20 +229,25 @@ try {
   walk.report.projectRoot = zh.root
   await openFilm(win, zh)
   await chooseAssistantModel(win, FIXTURE_TEXT_MODEL_LABEL, CANVAS_PANEL)
-  const before = await filmNow(win)
+  const unmoved = async (since) => expect(await filmNow(win), '说了这么多，原来的五张和时间轴一样没动').toMatchObject(since)
+  let before = await filmNow(win)
   await pointAndReply(win, 'zh-CN', 'zh', { exportRequest: true })
   await freshTalk(win)
   await pointWhilePriced(win)
   await freshTalk(win)
   await typeAnswer(win)
+  // 多出来的只有助手起的那张草稿。
+  await unmoved(before)
+  await freshTalk(win)
+  await swapAndStillAsSaid(win)
+  before = await filmNow(win)
 
   await walk.resizeWindow(1142, 853)
   await freshTalk(win)
   await pointAndReply(win, 'zh-CN', 'zh-1142x853')
   await freshTalk(win)
   await cannotSee(win, 'zh-1142x853')
-  // 多出来的只有助手起的那张草稿。
-  expect(await filmNow(win), '说了这么多，原来的五张和时间轴一样没动').toMatchObject(before)
+  await unmoved(before)
   await deleteWhatHeCircled(win, win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT} [data-thing-tag]`), 'zh-CN', 'zh-1142x853-not-sent-yet')
 
   await walk.resizeWindow(1440, 900)
@@ -227,7 +260,7 @@ try {
   await backToLibrary(win)
   await openFilm(win, films.en)
   await stillNamed(said, 'en', '重开这条片子')
-  walk.report.verified = ['the-area-he-circled-is-what-the-assistant-sees', 'replies-name-things-you-can-click', 'typing-while-a-card-waits-is-his-own-message', 'a-model-that-cannot-see-says-so-first', 'a-deleted-shot-is-still-named-where-he-circled-it']
+  walk.report.verified = ['the-area-he-circled-is-what-the-assistant-sees', 'replies-name-things-you-can-click', 'typing-while-a-card-waits-is-his-own-message', 'a-model-that-cannot-see-says-so-first', 'what-he-said-does-not-change-when-the-film-does', 'a-deleted-shot-is-still-named-where-he-circled-it']
 } catch (error) {
   failure = error
   process.exitCode = 1

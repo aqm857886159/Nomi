@@ -78,9 +78,11 @@ it('助手说到、画布上没有的：只说不在画布上，不断言被删�
   expect(tag().querySelector('button')!.disabled).toBe(true)
 })
 
-describe('他指过的东西后来没了', () => {
-  const card = (title: string): GenerationCanvasNode => ({ id: 'gen-3', kind: 'image', title, categoryId: 'shots', shotIndex: 3, prompt: '', position: { x: 0, y: 0 }, status: 'success', result: { id: 'v1', type: 'image', url: 'nomi-local://asset/p/v1.png', createdAt: 1 } })
-  const clip: TimelineClip = { id: 'cut-5', type: 'image', sourceNodeId: 'gen-3', label: '', startFrame: 0, endFrame: 90, frameCount: 90, offsetStartFrame: 0, offsetEndFrame: 0, url: 'nomi-local://asset/p/v1.png' }
+describe('他说出去的那句照发的那一刻写', () => {
+  const take = (shot: number, version = 1) => ({ id: `v${version}`, type: 'image' as const, url: `nomi-local://asset/p/${shot}-v${version}.png`, createdAt: version })
+  const card = (title: string, shot = 3): GenerationCanvasNode => ({ id: `gen-${shot}`, kind: 'image', title, categoryId: 'shots', shotIndex: shot, prompt: '', position: { x: 0, y: 0 }, status: 'success', result: take(shot) })
+  const placed = (id: string, shot: number, startFrame: number): TimelineClip => ({ id, type: 'image', sourceNodeId: `gen-${shot}`, label: '', startFrame, endFrame: startFrame + 90, frameCount: 90, offsetStartFrame: 0, offsetEndFrame: 0, url: take(shot).url })
+  const clip = placed('cut-5', 3, 0)
   const cup = encodeMention(thingUrl({ thing: { kind: 'area', nodeId: 'gen-3', take: 'v1', box: { x: 0.5, y: 0.1, width: 0.2, height: 0.2 } }, n: 1 }))
   const cut = encodeMention(thingUrl({ thing: { kind: 'clip', clipId: 'cut-5' }, n: 2 }))
   const put = (nodes: GenerationCanvasNode[], clips: TimelineClip[]) => act(async () => {
@@ -102,6 +104,39 @@ describe('他指过的东西后来没了', () => {
     const item = laneViewModel(projection, laneViewTestLabels).items.find((entry) => entry.kind === 'user')!
     return <V4UserBubble {...item as Extract<typeof item, { kind: 'user' }>} />
   }
+
+  const pictures = () => [...host.querySelectorAll('[data-thing-tag]')].map((tag) => tag.querySelector('img')?.getAttribute('src') ?? null)
+
+  it('两段对调以后：他那句一个字不变，换了画面的只留名字；助手的回话写现在的', async () => {
+    const cards = [card('晨光手冲', 1), card('第一口', 4)]
+    const clipTag = (id: string, n: number) => encodeMention(thingUrl({ thing: { kind: 'clip', clipId: id }, n }))
+    const talk = async (sent: React.ReactNode) => show(<>{sent}<V4AssistantMessage text="[第一段](nomi:clip/cut-1)" status="complete" labels={labels} /></>)
+    await put(cards, [placed('cut-1', 1, 0), placed('cut-4', 4, 270)])
+    const sent = said(`${clipTag('cut-1', 1)} 和 ${clipTag('cut-4', 2)} 这两个对调`)
+    await talk(sent)
+    const asSent = ['1 镜 01 0:00', '2 镜 04 0:09']
+    expect(read()).toEqual([...asSent, '第一段 0:00'])
+    expect(pictures()).toEqual([take(1).url, take(4).url, take(1).url])
+    // 换里面的画面：两段还在原处，装的换了。
+    await put(cards, [placed('cut-1', 4, 0), placed('cut-4', 1, 270)])
+    expect(read()).toEqual([...asSent, '第一段 0:00'])
+    expect(pictures()).toEqual([null, null, take(4).url])
+    // 挪位置：画面还是那两张。
+    await put(cards, [placed('cut-4', 4, 0), placed('cut-1', 1, 270)])
+    expect(read()).toEqual([...asSent, '第一段 0:09'])
+    expect(pictures()).toEqual([take(1).url, take(4).url, take(1).url])
+  })
+
+  it('指着的那张卡后来改了名、重出了：还写当时的名字、画当时那一版；那一版删了就不画', async () => {
+    const asked = { ...card('参考杯子', 7), categoryId: 'assets', shotIndex: undefined }
+    await put([asked], [])
+    await show(said(encodeMention(thingUrl({ thing: { kind: 'node', nodeId: 'gen-7' }, n: 1 }))))
+    expect([read(), pictures()]).toEqual([['1 参考杯子'], [take(7).url]])
+    await put([{ ...asked, title: '白杯子', result: take(7, 2), history: [take(7, 2), take(7)] }], [])
+    expect([read(), pictures()]).toEqual([['1 参考杯子'], [take(7).url]])
+    await put([{ ...asked, title: '白杯子', result: take(7, 2), history: [take(7, 2)] }], [])
+    expect([read(), pictures()]).toEqual([['1 参考杯子'], [null]])
+  })
 
   it('那句话里照当时的叫法写「镜 03（已删）」，点不动；时间轴上那一段只说不在时间轴上', async () => {
     await put([card('桌上那一杯 · 近景')], [clip])

@@ -19,6 +19,7 @@ import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { ActionIcon, IconBooks, IconBulb, IconCheck, IconChevronRight, IconCopy, IconRefresh } from './AgentPanelV4Icons'
 import { Message, MessageActions, MessageResponse } from './vendor/aiElementsPrimitives'
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
+import type { PointedAsSent } from '../../../../electron/shared/pointedContext'
 import { withoutThingUrls } from '../../../../electron/shared/thingLink'
 import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
 import { CanvasSelectionChips } from './CanvasSelectionChips'
@@ -65,13 +66,13 @@ export function V4UserBubble({
   text,
   chips,
   aboutClipId,
-  pointedNames,
+  pointed,
   darkMode = false,
 }: {
   text: string
   chips?: readonly V4Chip[]
   aboutClipId?: string
-  pointedNames?: Readonly<Record<string, string>>
+  pointed?: PointedAsSent
   darkMode?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
@@ -80,7 +81,7 @@ export function V4UserBubble({
   const visibleChips = chips?.filter(chip=>!chip.reference || !inlineUrls.has(chip.reference.url))
   const about = aboutClipId ? <AboutClip id={aboutClipId} /> : null
   const renderContent = (value:string) => hasMentions(value) ? parsePromptSegments(value).map((segment,index)=> segment.type==='text' ? segment.value
-    : <AssetInlineReference key={index} {...chips?.find(chip=>chip.reference?.url===segment.url)?.reference} url={segment.url} was={pointedNames?.[segment.url]} />) : value
+    : <AssetInlineReference key={index} {...chips?.find(chip=>chip.reference?.url===segment.url)?.reference} url={segment.url} was={pointed?.[segment.url]} />) : value
   return (
     <div
       className={cn(

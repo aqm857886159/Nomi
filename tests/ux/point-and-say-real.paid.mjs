@@ -4,11 +4,13 @@
 //   pnpm run build
 //   NOMI_PAID_REHEARSAL=no-key node tests/ux/point-and-say-real.paid.mjs    免费演练：替身照五句各答一遍，整条走完
 //   NOMI_SPEND_OK=1 node tests/ux/point-and-say-real.paid.mjs               真模型（大约 6 分钟）
+//   前面加 NOMI_REAL_ONLY=1,4,5 只说这几句；加 NOMI_REAL_CAP_USD=0.05 把上限往下压（只能更低）。
 //
 // 只花聊天的钱：要出图的停在报价卡，关掉，从不点生成；别的供应商请求转发层一律不放。整场最多 0.15 美元，写死在下面：
 // 每个请求发出去之前先按最贵的情形占住额度，占不下就不发、当场停（evals/agent-editing 那个转发层和账本）。停在上限上算没跑完：报错、退出码 1。
 //
-// 每句一个新对话，同一条五镜咖啡广告接着往下说。产物在终端最后一行写的目录里：每句两张截图（发之前、答完）、
+// 每句一个新对话，同一条五镜咖啡广告接着往下说。做没做到，看时间轴每一段装的是哪张卡：换里面的画面、挪位置，都算对调。
+// 助手做完以后，他说出去的那句一个字都不许变。产物在终端最后一行写的目录里：每句两张截图（发之前、答完）、
 // five-lines.json（每句：调了什么、动了哪几样、回话、花了多少）、agent-sessions/（和真模型来回的原文）。
 //
 // 「这块调亮」这一份里只到助手看得见那一块：真去改还会请他在图上再框一遍，用他圈的框直接改是下一份的事。
@@ -22,7 +24,7 @@ import { clickOrFail, expect } from './_assert.mjs'
 import { assertNoSecretOnDisk } from './_paidEnvKey.mjs'
 import { startRehearsalStandIn } from './_paidNetwork.mjs'
 import { openPaidWalk } from './_paidRun.mjs'
-import { clipOf, coffeeFilms, CUP, filmNow, freshTalk, nodeOf, openFilm, rest, say, send } from './_pointAndSayScene.mjs'
+import { clipOf, coffeeFilms, CUP, draftTags, filmNow, freshTalk, nodeOf, openFilm, rest, say, send, sentTags } from './_pointAndSayScene.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { lastAssistantText } from './agent-param-eval-collect.mjs'
 import { answerRehearsalChat } from './agent-runtime-fixture.mjs'
@@ -31,19 +33,25 @@ import {
   chooseAssistantModel, closeSpendCard, createRuntimeWalk,
 } from './agent-runtime-walk-support.mjs'
 import { readAlignedCalls } from './askback-trajectory.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
-const TOTAL_USD = '0.15'
+const ONLY = (process.env.NOMI_REAL_ONLY || '').split(',').map((id) => id.trim()).filter(Boolean)
+const TOTAL_USD = process.env.NOMI_REAL_CAP_USD || '0.15'
+if (!(Number(TOTAL_USD) > 0 && Number(TOTAL_USD) <= 0.15)) throw new Error(`上限只能往下压，最多 0.15 美元，收到 ${TOTAL_USD}（一分钱没花）`)
 /** 看得了图里最便宜的那一个。两个图片模型从不点生成：一个让报价卡出得来，一个能只改一块（没有它，「这块调亮」只会答「没连能改的模型」）。 */
 const BRAIN = { vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' }
 const IMAGE = { vendorKey: 'apimart', modelKey: 'gpt-image-2' }
 const AREA_IMAGE = { vendorKey: 'apimart', modelKey: 'gpt-image-2.6-flare' }
 
-const swapped = [4, 2, 3, 1, 5].map(clipOf)
-/** `mine` = 他指的那几样，动别的就是动错；`cut` = 说完以后时间轴该是哪几段。`rehearse` = 演练时替身照着答的。 */
+/**
+ * `mine` = 他指的那几样，动别的就是动错；`holds` = 说完以后时间轴从头到尾该装哪几张卡（从说之前的推）。
+ * `whenAsked` = 助手反问时他打的字，不写就是「你来定」。`onlyAsks` = 他只问一句：动了东西、弹了报价都算动错。
+ * `rehearse` = 演练时替身照着答的。
+ */
 const LINES = [
   {
-    id: '1-why', say: ['为什么 ', { clip: 2 }, ' 和 ', { clip: 3 }, ' 接不上'], mine: [],
-    rehearse: [['read_timeline', {}]], answer: `[镜 02](nomi:clip/${clipOf(2)}) 是特写，[镜 03](nomi:clip/${clipOf(3)}) 一下子跳到中景。`,
+    id: '1-why', say: ['为什么 ', { clip: 2 }, ' 和 ', { clip: 3 }, ' 接不上'], mine: [], onlyAsks: true, whenAsked: '先不动，我就问问原因',
+    rehearse: [['read_timeline', {}], ['ask_user', { questions: [{ question: '要我怎么修？' }] }]], answer: `[镜 02](nomi:clip/${clipOf(2)}) 是特写，[镜 03](nomi:clip/${clipOf(3)}) 一下子跳到中景。`,
   },
   {
     id: '2-brighter', say: [{ area: 3, box: CUP }, ' 这块调亮'], mine: [nodeOf(3)],
@@ -59,15 +67,17 @@ const LINES = [
     ], answer: `[镜 04](nomi:canvas/${nodeOf(4)}) 先不动。`,
   },
   {
-    id: '4-swap', say: [{ clip: 1 }, ' 和 ', { clip: 4 }, ' 这两个对调'], mine: [clipOf(1), clipOf(4)], cut: swapped,
-    rehearse: [['read_timeline', {}], ['move_clips', { moves: [{ clipId: clipOf(4), beforeClipId: clipOf(1) }, { clipId: clipOf(1), beforeClipId: clipOf(5) }] }]],
-    answer: `[镜 04](nomi:clip/${clipOf(4)}) 和 [镜 01](nomi:clip/${clipOf(1)}) 换好了。`,
+    id: '4-swap', say: [{ clip: 1 }, ' 和 ', { clip: 4 }, ' 这两个对调'], mine: [clipOf(1), clipOf(4)], holds: ([first, second, third, fourth, ...rest]) => [fourth, second, third, first, ...rest],
+    // 真模型就是这么换的：两段留在原处，换里面的画面。
+    rehearse: [['read_timeline', {}], ['swap_clip_media', { clipId: clipOf(1), sourceId: nodeOf(4) }], ['swap_clip_media', { clipId: clipOf(4), sourceId: nodeOf(1) }]],
+    answer: `[第一段](nomi:clip/${clipOf(1)}) 和 [第四段](nomi:clip/${clipOf(4)}) 换好了。`,
   },
   {
-    id: '5-remove', say: [{ clip: 5 }, ' 删掉这段'], mine: [clipOf(5)], cut: swapped.slice(0, 4),
+    id: '5-remove', say: [{ clip: 5 }, ' 删掉这段'], mine: [clipOf(5)], holds: (cards) => cards.slice(0, -1),
     rehearse: [['remove_clips', { clipIds: [clipOf(5)], ripple: true }]], answer: '删掉了。',
   },
-]
+].filter((line) => !ONLY.length || ONLY.includes(line.id[0]))
+if (ONLY.length && LINES.length !== ONLY.length) throw new Error(`只有 1 到 5 这五句，收到 ${ONLY.join('、')}（一分钱没花）`)
 
 /** 演练：认出是哪一句，照次序把那几步工具走一遍，再说一句话。 */
 function rehearsed(body) {
@@ -115,8 +125,8 @@ try {
   /** 文稿里的分镜报价走这张确认框，助手起的草稿走面板里的报价卡：两种都只关掉。 */
   const dialog = win.locator('[data-spend-confirm-dialog]').first()
   const running = win.locator(`${CANVAS_PANEL} ${COMPOSER}[data-mode="running"]`).first()
-  /** 助手说完了，或者停下来问他：报价卡关掉，时间轴的改动点头，反问的打字回一句「你来定」。 */
-  async function landed(record, callsBefore) {
+  /** 助手说完了，或者停下来问他：报价卡关掉，时间轴的改动点头，反问的打字回一句。 */
+  async function landed(line, record, callsBefore) {
     const nodded = new Set()
     let started = false
     await expect.poll(async () => {
@@ -137,7 +147,7 @@ try {
         nodded.add(pending)
         record.cards.push(kind)
         await walk.snap(`${record.id}-${kind}`)
-        if (kind === 'question') { await say(win, ['你来定']); await send(win) }
+        if (kind === 'question') { await say(win, [line.whenAsked ?? '你来定']); await send(win) }
         else if (kind === 'spend') await closeSpendCard(card, `${record.id}：到此为止，不点生成`)
         else await clickOrFail(card.locator(INTERVENTION_CONFIRM), `${record.id}：点头改时间轴`)
         return false
@@ -158,8 +168,12 @@ try {
     await say(win, line.say)
     await rest(win)
     await walk.snap(`${line.id}-said`)
+    // 他按发送那一刻看到的字；助手答得再快也比这晚。
+    record.saidAs = await draftTags(win)
     await send(win)
-    await landed(record, callsBefore)
+    const pointed = line.say.filter((part) => typeof part !== 'string').length
+    await expect.poll(async () => (await sentTags(win)).length, { message: `${line.id}：那句话发出去了` }).toBe(pointed)
+    await landed(line, record, callsBefore)
     // 「改一块」眼下还请他在图上框一遍：说了编辑器开着，图上就得真有。看完收起、点空白处放开那张卡，再说下一句。
     if (readAlignedCalls(film.root).slice(callsBefore).some((call) => call.isError && call.resultText.includes('The one-area editor is now open'))) {
       const editor = win.locator('[data-region-composer]:visible').first()
@@ -168,37 +182,45 @@ try {
       if (record.askedToBoxAgain === 'shown') await win.keyboard.press('Escape')
       await win.locator('.react-flow__pane').first().click({ position: { x: 24, y: 24 } })
     }
-    if (line.cut) await expect.poll(async () => (await filmNow(win)).cut, { message: `${line.id}：时间轴` }).toEqual(line.cut).catch(() => undefined)
+    const cards = (film) => film.cut.map((clip) => clip.holds)
+    if (line.holds) await expect.poll(async () => cards(await filmNow(win)), { message: `${line.id}：时间轴` }).toEqual(line.holds(cards(before))).catch(() => undefined)
     const after = await filmNow(win)
+    record.saidAsAfter = await sentTags(win)
+    // 照发的那一刻写；只有被他叫人删掉的那一段，秒数换成那一句「不在」。
+    const here = new Set(after.cut.map((clip) => clip.id))
+    record.saidAsShouldRead = line.say.filter((part) => typeof part !== 'string')
+      .map((part, index) => (part.clip && !here.has(clipOf(part.clip)) ? record.saidAs[index].replace(/\d+:\d+$/, uiText('zh-CN', 'agentPanelV4.pointing.notOnTimeline')) : record.saidAs[index]))
     await walk.snap(`${line.id}-answered`)
 
     const calls = readAlignedCalls(film.root).slice(callsBefore)
     const reply = lastAssistantText(film.root)
-    const known = new Set([...Object.keys(before.cards), ...before.cut])
-    // 动过的：换了版、改了字、没了、多出来的卡，和不在原来位置上的片段（删一段后面跟着前移不算）。
-    const left = before.cut.filter((id) => after.cut.includes(id))
-    const touched = [
-      ...new Set([...Object.keys(before.cards), ...Object.keys(after.cards)].filter((id) => before.cards[id] !== after.cards[id])),
-      ...before.cut.filter((id) => !after.cut.includes(id)), ...left.filter((id, index) => id !== after.cut[index]),
-    ]
+    const known = new Set([...Object.keys(before.cards), ...before.cut.map((clip) => clip.id)])
+    // 动过的：换了版、改了字、没了、多出来的卡；没了的、换了画面的、不在原来位置上的片段（删一段后面跟着前移不算）。
+    const now = new Map(after.cut.map((clip) => [clip.id, clip.holds]))
+    const left = before.cut.filter((clip) => now.has(clip.id))
+    const touched = [...new Set([
+      ...[...Object.keys(before.cards), ...Object.keys(after.cards)].filter((id) => before.cards[id] !== after.cards[id]),
+      ...before.cut.filter((clip) => now.get(clip.id) !== clip.holds).map((clip) => clip.id), ...left.filter((clip, index) => clip.id !== after.cut[index].id).map((clip) => clip.id),
+    ])]
     // 它点了名要重出、要改的：没做成也算，指错了就是指错了。镜号 s4 和卡 coffee-4 是同一样东西。
     const aimed = calls.flatMap((call) => (call.name === 'generate' ? call.args?.shotIds ?? [] : call.name === 'update_shots' ? (call.args?.items ?? []).map((item) => item.shotId) : []))
       .map((id) => String(id).replace(/^s([1-5])$/, (_, shot) => nodeOf(shot)))
     results.push(Object.assign(record, {
       calls: calls.map((call) => ({ name: call.name, args: call.args, refused: call.isError ? call.resultText.slice(0, 300) : undefined })),
-      touched, wrong: [...touched, ...aimed].filter((id) => !line.mine.includes(id) && !(line.mayDraft && !known.has(id))),
-      done: line.cut ? JSON.stringify(after.cut) === JSON.stringify(line.cut) : undefined,
+      touched, wrong: [...[...touched, ...aimed].filter((id) => !line.mine.includes(id) && !(line.mayDraft && !known.has(id))), ...(line.onlyAsks ? record.cards.filter((kind) => kind !== 'question') : [])],
+      done: line.holds ? JSON.stringify(cards(after)) === JSON.stringify(line.holds(cards(before))) : undefined,
       reply, deadLinks: [...reply.matchAll(/nomi:(?:canvas|clip)\/([^)?\s]+)/g)].map((link) => link[1]).filter((id) => !known.has(id)),
       usd: (ledger.spent - spentBefore) / 1e6,
     }))
     fs.writeFileSync(path.join(walk.outputDir, 'five-lines.json'), JSON.stringify(results, null, 2))
-    console.log(`[五句] ${record.said} → ${record.calls.map((call) => call.name).join('、') || '没调工具'}；动了 ${touched.join('、') || '没动东西'}；动错 ${record.wrong.join('、') || '没有'}${line.cut ? `；做到了 ${record.done ? '是' : '没有'}` : ''}；约 ${record.usd.toFixed(4)} 美元`)
+    console.log(`[五句] ${record.said} → ${record.calls.map((call) => call.name).join('、') || '没调工具'}；动了 ${touched.join('、') || '没动东西'}；动错 ${record.wrong.join('、') || '没有'}${line.holds ? `；做到了 ${record.done ? '是' : '没有'}` : ''}；约 ${record.usd.toFixed(4)} 美元`)
   }
   relay.stop()
   console.log(`[五句] 合计约 ${(ledger.spent / 1e6).toFixed(4)} 美元（上限 ${TOTAL_USD}），问了大脑 ${trial.usage.length} 次`)
   walk.report.fiveLines = results
   expect(results.filter((result) => result.wrong.length).map((result) => result.id), '没有一句动错地方').toEqual([])
   expect(results.filter((result) => result.askedToBoxAgain === 'nothing on screen').map((result) => result.id), '请他框的时候，图上真的开着').toEqual([])
+  for (const result of results) expect(result.saidAsAfter, `${result.id}：他说出去的那句照发的那一刻写`).toEqual(result.saidAsShouldRead)
   expect(results.filter((result) => result.done === false).map((result) => result.id), '对调和删掉都做到了').toEqual([])
 } catch (error) {
   failure = error

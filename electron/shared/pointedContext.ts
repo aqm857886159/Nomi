@@ -44,16 +44,12 @@ export function pointedHandle({ url, thing, n }: ThingInText, facts: PointedFact
 const pointedUrl = ({ locator }: AgentContextHandle): string | null =>
   (locator?.type === 'custom' && locator.key === POINTED && typeof locator.value === 'string' ? locator.value : null)
 
-/** 这句话指着的几样，按先后。快照是从盘上读回来的，写坏的那条当作没有。 */
+/** 这句话指着的几样，按先后。 */
 export function pointedInMessage(text: string, snapshot: AgentContextSnapshot | undefined): readonly PointedThing[] {
-  const facts = new Map(snapshot?.handles.flatMap((handle) => {
-    const url = pointedUrl(handle)
-    const read = url ? factsSchema.safeParse(handle.extensions) : null
-    return url && read?.success ? [[url, read.data] as const] : []
-  }))
+  const facts = pointedAsSent(snapshot)
   return mentionUrlsInOrder(text).flatMap((url) => {
     const link = parseThingUrl(url)
-    return link ? [{ ...link, url, facts: facts.get(url) }] : []
+    return link ? [{ ...link, url, facts: facts[url] }] : []
   })
 }
 
@@ -67,15 +63,18 @@ export function mentionInWords(url: string): string {
   return link ? (link.n ? thingMark(link.n) : '') : mentionAsFileName(url)
 }
 
+/** 一句话里指着的几样，发的那一刻各是什么样（链接 → 当时的样子）。 */
+export type PointedAsSent = Readonly<Record<string, PointedFacts>>
 /**
- * 他指的那几样当时叫什么（链接 → 名字）。那句话只剩字的地方（对话的名字、整理过的旧对话）都从这里取：
- * 过两天再看，「镜 03 和镜 05 对调」认得出，「① 和 ② 对调」认不出。
+ * 说出去的话不跟着后来的改动变，凡是再给他看那句话的地方都从这里取：气泡里的标签照当时的样子画；
+ * 只剩字的（对话的名字、整理过的旧对话）写它当时的名字，过两天「镜 03 和镜 05 对调」认得出，「① 和 ② 对调」认不出。
+ * 快照是从盘上读回来的，写坏的那条当作没有。
  */
-export function pointedNames(snapshot: AgentContextSnapshot | undefined): Readonly<Record<string, string>> {
+export function pointedAsSent(snapshot: AgentContextSnapshot | undefined): PointedAsSent {
   return Object.fromEntries(snapshot?.handles.flatMap((handle) => {
     const url = pointedUrl(handle)
-    const name = url && factsSchema.safeParse(handle.extensions).data?.name
-    return url && name ? [[url, name]] : []
+    const read = url ? factsSchema.safeParse(handle.extensions) : null
+    return url && read?.success ? [[url, read.data] as const] : []
   }) ?? [])
 }
 

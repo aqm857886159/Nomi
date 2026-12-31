@@ -4,6 +4,7 @@
 //   · 先靠小图认，字只写最短的那个名字；用户指的带号（①②③），和画布、时间轴上的号同一个样子。
 //   · 停上去：那边那样东西一起亮，画布和时间轴都不动；再停一会儿出大图。
 //   · 点它：带你过去，那边闪一下。
+//   · 用户说出去的那句照发的那一刻写（名字、第几秒、那一版的小图），片子后来怎么改都不变；那张画面已经不是当时那张，就只留名字。
 //   · 用户指过的东西没了：照指的时候叫什么写「镜 03（已删）」，连名字都没留下才只写「已删除」。
 //     时间轴上那一段没了只写「不在时间轴上」：那一镜多半还在画布上。助手说到、眼下不在的也只写「不在画布上」，不断言被删了（板 D4）。都点不动。
 import type { TFunction } from 'i18next'
@@ -21,6 +22,7 @@ import { listNodeMediaResults, resultIdentity } from '../../generationCanvas/mod
 import { canvasImageSourceOf, canvasVideoPosterOf } from '../../generationCanvas/nodes/canvasImageSource'
 import { getGenerationNodeIcon } from '../../generationCanvas/nodes/renderRegistry'
 import type { RegionRect } from '../../../../electron/shared/imageRegion'
+import type { PointedFacts } from '../../../../electron/shared/pointedContext'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useHoverLink } from '../../generationCanvas/store/nodeExternalHighlightStore'
@@ -40,9 +42,9 @@ const SMALL: PictureSize = { height: 20 }
 const BIG: PictureSize = { height: 160, widest: 216 }
 const BIG_PICTURE_AFTER_MS = 280
 
-type TagProps = Readonly<{ url: string; thing: Thing; n?: number; words?: string; was?: string }>
-type FaceProps = TagProps & Readonly<{
-  /** 最短的名字；空 = 说不出名字。 */
+type TagProps = Readonly<{ url: string; thing: Thing; n?: number; words?: string; was?: PointedFacts }>
+type FaceProps = Omit<TagProps, 'was'> & Readonly<{
+  /** 最短的名字；空 = 说不出名字。已经发出去的那句给的是当时的名字，东西没了也有。 */
   name: string
   /** 名字后面淡一号的几个字（时间轴上的几秒）。 */
   note?: string
@@ -52,7 +54,7 @@ type FaceProps = TagProps & Readonly<{
   picture: (size: PictureSize) => JSX.Element | null
 }>
 
-function TagFace({ url, thing, n, words, was = '', name, note, full, gone = false, picture }: FaceProps): JSX.Element {
+function TagFace({ url, thing, n, words, name, note, full, gone = false, picture }: FaceProps): JSX.Element {
   const { t } = useTranslation()
   const remove = React.useContext(ThingTagRemoval)
   const ref = React.useRef<HTMLSpanElement>(null)
@@ -81,7 +83,7 @@ function TagFace({ url, thing, n, words, was = '', name, note, full, gone = fals
   const [seen, setSeen] = React.useState('')
   if (!gone && name && name !== seen) setSeen(name)
   // 带号的是用户自己指的，指的时候它在；没号的是助手说到的，编号可能从来就没上过画布。
-  const called = words || (n ? shortOf(was, t) || seen : '')
+  const called = words || (n ? name || seen : '')
   const where = t(thing.kind === 'clip' ? 'agentPanelV4.pointing.notOnTimeline' : !n ? 'agentPanelV4.pointing.notOnCanvas' : called ? 'agentPanelV4.pointing.deleted' : 'nodePointer.deleted')
   const spoken = gone ? called || where : name || t('nodePointer.untitled')
   const aside = gone ? (called ? where : undefined) : note
@@ -120,10 +122,10 @@ function TagFace({ url, thing, n, words, was = '', name, note, full, gone = fals
 }
 
 const shortName = (name: TimelineClipName): string => fullClipName({ ...name, title: '' }) || name.title
-/** 发的时候记下的是全名（「镜 03 · 桌上那一杯」）；标签照旧写最短的：有镜号就到镜号为止。 */
+/** 发的时候记下的是全名（「镜 03 · 桌上那一杯」）；标签照旧写最短的：有镜号就到镜号为止。换过界面语言也认得出。 */
 function shortOf(full: string, t: TFunction): string {
   const parts = full.split(' · ')
-  const shot = parts.findIndex((part) => part === t('generationList.shot', { index: /\d+/.exec(part)?.[0] ?? '' }))
+  const shot = parts.findIndex((part) => ['zh-CN', 'en'].some((lng) => part === t('generationList.shot', { index: /\d+/.exec(part)?.[0] ?? '', lng })))
   return shot < 0 ? full : parts.slice(0, shot + 1).join(' · ')
 }
 
@@ -143,21 +145,23 @@ function AreaPicture({ src, box, size }: { src: string; box: RegionRect; size: P
   )
 }
 
-function CanvasTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind: 'node' | 'area' }> }): JSX.Element {
+function CanvasTag({ thing, was, ...tag }: TagProps & { thing: Extract<Thing, { kind: 'node' | 'area' }> }): JSX.Element {
   const { t } = useTranslation()
+  const take = thing.take ?? was?.resultId
   const node = useGenerationCanvasStore(useShallow((state) => {
     const found = selectCanvasNodeById(state, thing.nodeId)
     if (!found) return { here: false, ready: state.isReady, title: '', kind: null, src: '' }
-    const shown = thing.take ? listNodeMediaResults(found).find((entry) => resultIdentity(entry) === thing.take) : found.result
-    return { here: true, ready: true, title: found.title ?? '', kind: found.kind, src: pictureUrl(shown) }
+    const shown = take ? listNodeMediaResults(found).find((entry) => resultIdentity(entry) === take) : was ? undefined : found.result
+    // 指的那一版后来删了：不拿别的图顶上。
+    return { here: true, ready: true, title: found.title ?? '', kind: take && !shown ? null : found.kind, src: pictureUrl(shown) }
   }))
   const label = useDisplayShotLabel(thing.nodeId)
   const live = usePointing((state) => (state.live?.url === tag.url ? state.live.box : null))
-  const name = nodeDisplayName(node.title, label, t)
+  const now = nodeDisplayName(node.title, label, t)
   const box = thing.kind === 'area' ? live ?? thing.box : null
   const KindIcon = node.kind && getGenerationNodeIcon(node.kind)
   return (
-    <TagFace {...tag} thing={thing} name={tag.words || shortName(name)} full={[fullClipName(name) || t('nodePointer.untitled')]} gone={node.ready && !node.here}
+    <TagFace {...tag} thing={thing} name={tag.words || (was ? shortOf(was.name, t) : shortName(now))} full={[(was ? was.name : fullClipName(now)) || t('nodePointer.untitled')]} gone={node.ready && !node.here}
       picture={(size) => (!node.src ? KindIcon && <KindIcon size={14} stroke={1.8} aria-hidden="true" /> : box ? <AreaPicture src={node.src} box={box} size={size} /> : <StillPicture src={node.src} size={size} />)} />
   )
 }
@@ -165,16 +169,19 @@ function CanvasTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind:
 const clipById = (id: string) => (state: { timeline: { tracks: readonly { clips: readonly TimelineClip[] }[] } }): TimelineClip | undefined =>
   state.timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === id)
 
-function ClipTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind: 'clip' }> }): JSX.Element {
+function ClipTag({ thing, was, ...tag }: TagProps & { thing: Extract<Thing, { kind: 'clip' }> }): JSX.Element {
+  const { t } = useTranslation()
   const clip = useWorkbenchStore(clipById(thing.clipId))
   const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
-  const name = useTimelineClipName(clip)
-  const at = (frame: number): string => timelineTimecodePrecise(frame, fps, true)
+  const now = useTimelineClipName(clip)
+  const [from, to] = (was?.seconds?.map((seconds) => Math.round(seconds * fps)) ?? [clip?.startFrame ?? 0, clip?.endFrame ?? 0])
+    .map((frame) => timelineTimecodePrecise(frame, fps, true))
+  // 这一段里换了别的画面：不拿它顶当时那张。
+  const swapped = Boolean(was && clip) && (was?.picture ? clip?.url !== was.picture.url : Boolean(was?.fromNodeId) && clip?.sourceNodeId !== was?.fromNodeId)
   return (
-    <TagFace {...tag} thing={thing} name={tag.words || shortName(name)} gone={!clip}
-      note={clip ? at(clip.startFrame) : undefined}
-      full={clip ? [fullClipName(name), `${at(clip.startFrame)}–${at(clip.endFrame)}`].filter(Boolean) : []}
-      picture={(size) => (clip && (clip.type === 'video' || clip.type === 'image') ? <ClipPicture clip={clip} size={size} /> : <ActionIcon action={clip?.type === 'audio' ? 'audio' : 'document'} />)} />
+    <TagFace {...tag} thing={thing} name={tag.words || (was ? shortOf(was.name, t) : shortName(now))} gone={!clip}
+      note={from} full={[was ? was.name : fullClipName(now), `${from}–${to}`].filter(Boolean)}
+      picture={(size) => (swapped ? null : clip && (clip.type === 'video' || clip.type === 'image') ? <ClipPicture clip={clip} size={size} /> : <ActionIcon action={clip?.type === 'audio' ? 'audio' : 'document'} />)} />
   )
 }
 
@@ -187,8 +194,8 @@ function TimeTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind: '
   return <TagFace {...tag} thing={thing} name={at} full={[at]} picture={(size) => (clip ? <ClipPicture clip={clip} size={size} /> : null)} />
 }
 
-/** 一条链接画成一枚标签。`words` = 回话里写的那几个字（东西还在就照它叫）；`was` = 他指的时候它叫什么（没了才用得上）。 */
-export function ThingTag({ url, words, was }: { url: string; words?: string; was?: string }): JSX.Element | null {
+/** 一条链接画成一枚标签。`words` = 回话里写的那几个字（东西还在就照它叫）；`was` = 已经发出去的那句，它当时是什么样。 */
+export function ThingTag({ url, words, was }: { url: string; words?: string; was?: PointedFacts }): JSX.Element | null {
   const link = React.useMemo(() => parseThingUrl(url), [url])
   if (!link) return null
   const { thing, n } = link

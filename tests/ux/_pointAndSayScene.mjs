@@ -11,7 +11,7 @@ import { clickOrFail, expect } from './_assert.mjs'
 import { repoRoot } from './_launchApp.mjs'
 import { canvasFitView } from './_shell.mjs'
 import { buildWorld } from './_world.mjs'
-import { CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_SEND, newConversation, openCanvas } from './agent-runtime-walk-support.mjs'
+import { CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_SEND, USER_BUBBLE, newConversation, openCanvas } from './agent-runtime-walk-support.mjs'
 
 const FPS = 30
 const SECONDS = 3
@@ -103,6 +103,8 @@ export async function freshTalk(win) {
 const inputOf = (win) => win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT}`)
 /** 他这句话里现在有几枚标签，各指着什么。 */
 export const tagsInDraft = (win) => inputOf(win).locator('[data-thing-tag]').evaluateAll((tags) => tags.map((tag) => tag.getAttribute('data-thing-url')))
+/** 还没发的那句里，每枚标签写着什么字。 */
+export const draftTags = (win) => inputOf(win).locator('[data-thing-tag]').allInnerTexts()
 
 /** 画布缩放、挪动完了再量：还在动的时候量，拖出来的框会落到别处。 */
 async function standing(target) {
@@ -161,12 +163,15 @@ export async function rest(win) {
   await win.mouse.move(4, 4)
 }
 
-/** 这条片子此刻：画布上有哪几张卡（各是哪一版）、时间轴上从头到尾是哪几段。读的是他眼前这一份。 */
+/** 这条片子此刻：画布上有哪几张卡（各是哪一版）、时间轴上从头到尾是哪几段、每段装的是哪张卡的画面。读的是他眼前这一份。 */
 export const filmNow = (win) => win.evaluate(() => ({
   cards: Object.fromEntries(window.__nomiCanvasStore.getState().nodes.map((node) => [node.id, JSON.stringify([node.result?.id ?? null, node.title, node.prompt])])),
   cut: [...document.querySelectorAll('[data-testid="timeline-clip"][data-clip-id]')].filter((clip) => clip.getClientRects().length)
-    .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((clip) => clip.getAttribute('data-clip-id')),
+    .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+    .map((clip) => ({ id: clip.getAttribute('data-clip-id'), holds: clip.querySelector('[data-clip-layer="picture"] img')?.src.replace(/^.*shot-(\d+)\.webp.*$/, 'coffee-$1') ?? null })),
 }))
+/** 他说出去的那句，眼下在对话里一枚标签一枚标签怎么写（这段对话的头一句）。 */
+export const sentTags = (win) => win.locator(`${CANVAS_PANEL} ${USER_BUBBLE}`).first().locator('[data-thing-tag]').allInnerTexts()
 
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 const grey = (input, filter) => execFileSync(ffmpeg, ['-v', 'error', '-i', typeof input === 'string' ? input : 'pipe:0', '-frames:v', '1', '-vf', `${filter}scale=32:32:flags=area,format=gray`, '-f', 'rawvideo', 'pipe:1'], typeof input === 'string' ? {} : { input })

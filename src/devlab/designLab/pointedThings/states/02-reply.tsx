@@ -35,11 +35,11 @@ const en: LabTalk = (clipOf) => [
 const GONE = 'nomi:canvas/lab-coffee-6?v=lab-coffee-6-v1&box=0.4,0.3,0.2,0.3&n=1'
 const HERE = 'nomi:canvas/lab-coffee-5?n=2'
 const zhDeleted: LabTalk = () => [
-  labUserItem('ask', `${encodeMention(GONE)} 这只杯子换成 ${encodeMention(HERE)} 那只`, { [GONE]: '镜 06 · 杯子收进托盘', [HERE]: '镜 05' }),
+  labUserItem('ask', `${encodeMention(GONE)} 这只杯子换成 ${encodeMention(HERE)} 那只`, { [GONE]: { name: '镜 06 · 杯子收进托盘' }, [HERE]: { name: '镜 05', resultId: 'lab-coffee-5-v1' } }),
   labAssistantItem('answer', '[镜 06](nomi:canvas/lab-coffee-6) 这一镜我没动：现在找不到它。要换的话，先告诉我换到哪一镜上。'),
 ]
 const enDeleted: LabTalk = () => [
-  labUserItem('ask', `Swap ${encodeMention(GONE)} this cup for the one in ${encodeMention(HERE)}`, { [GONE]: 'Shot 06 · Cup back on the tray', [HERE]: 'Shot 05' }),
+  labUserItem('ask', `Swap ${encodeMention(GONE)} this cup for the one in ${encodeMention(HERE)}`, { [GONE]: { name: 'Shot 06 · Cup back on the tray' }, [HERE]: { name: 'Shot 05', resultId: 'lab-coffee-5-v1' } }),
   labAssistantItem('answer', 'I left [Shot 06](nomi:canvas/lab-coffee-6) alone because I can’t find it. Tell me which shot the cup should go into.'),
 ]
 

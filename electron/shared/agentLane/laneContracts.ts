@@ -25,6 +25,7 @@ import type { LaneToolNextAction } from './laneToolNextAction'
 import type { LaneToolPublicFailure } from './laneToolFailureEnvelope'
 import type { LaneDraftIntent } from './laneDesktopContracts'
 import type { AgentContextHandle } from '../agentContextSnapshot'
+import type { PointedAsSent } from '../pointedContext'
 
 /** 一段 = 模型一轮回复里的一个小块，或转录里的一条记录。顺序由 `sequence` 唯一决定。 */
 export interface LanePartIdentity {
@@ -149,8 +150,8 @@ export type LanePart =
       readonly storyboardTarget?: StoryboardRequestTarget
       /** 发这句话时在片子里选着的那一段（只选了一段才有）；叫什么由界面现算。 */
       readonly aboutClipId?: string
-      /** 这句话里指着的几样，发的时候叫什么（链接 → 名字）。 */
-      readonly pointedNames?: Readonly<Record<string, string>>
+      /** 这句话里指着的几样，发的那一刻各是什么样。 */
+      readonly pointed?: PointedAsSent
       /** 发这句话时挂着的附件（顺序 = 用户挂的顺序）。缺席 = 这句话没挂附件。 */
       readonly attachments?: readonly LaneUserAttachment[]
       readonly canvasReferences?: readonly LaneCanvasReference[]

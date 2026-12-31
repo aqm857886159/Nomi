@@ -7,6 +7,7 @@ import { AssetThumb } from './AssetTile'
 import { ReferenceNamesContext } from './referenceNames'
 import type { AssetKind, AssetRef } from './assetTypes'
 import { ThingTag } from '../ai/pointer/ThingTag'
+import type { PointedFacts } from '../../../electron/shared/pointedContext'
 import { parseThingUrl } from '../../../electron/shared/thingLink'
 
 // @ 内联媒体引用 chip 的 nodeview 组件:句中「16px 小图 + 名字」（B3：不写图1、图2）。
@@ -17,7 +18,7 @@ export default function AssetInlineReference(props: ReferenceProps): JSX.Element
   return parseThingUrl(props.url) ? <ThingTag url={props.url} was={props.was} /> : <MediaReference {...props} />
 }
 
-type ReferenceProps = { url: string; was?: string; index?: number; kind?: 'image' | 'video' | 'audio'; children?: React.ReactNode }
+type ReferenceProps = { url: string; was?: PointedFacts; index?: number; kind?: 'image' | 'video' | 'audio'; children?: React.ReactNode }
 
 function MediaReference({ url, index: suppliedIndex, kind: suppliedKind = 'image', children }: ReferenceProps): JSX.Element {
   const { t } = useTranslation()
