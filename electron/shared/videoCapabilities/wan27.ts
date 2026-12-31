@@ -41,7 +41,7 @@ export const WAN_2_7_ARCHETYPE: ModelArchetype = {
     {
       id: "i2v", intent: "single", vendorTerm: "图生视频", hint: "参考图驱动（1 张=首帧，2 张=首尾帧）", promptRequired: true,
       transportTaskKind: "image_to_video", modelEnum: "wan2.7",
-      slots: [{ kind: "image_ref", label: "首/尾帧", min: 1, max: 2, inputKey: "image_urls" }],
+      slots: [{ kind: "image_ref", label: "首/尾帧", min: 1, max: 2, inputKey: "image_urls", framesByPosition: true }],
       params: I2V_PARAMS,
     },
     {

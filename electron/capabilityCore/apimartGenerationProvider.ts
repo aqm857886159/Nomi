@@ -51,7 +51,7 @@ import {
   resolvedReferenceUrls,
   sameJson,
 } from "./apimartGenerationProjection";
-import { archetypeModeForModel, referenceCombineChannelFor } from "../shared/videoCapabilities/referenceChannels";
+import { archetypeModeForModel, videoArchetypeForModel, referenceCombineChannelFor } from "../shared/videoCapabilities/referenceChannels";
 import { standardizeExplicitRunReferences } from "../shared/generationLowering/runReferences";
 import { bodyReferencedParamKeys } from "../catalog/paramTranslate";
 import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
@@ -190,7 +190,7 @@ function projectionRequest(
   const modeIdentity = { meta, kind, modelKey, vendorKey, modeId: input.modeId, variantId: input.variantId };
   const combineKey = referenceCombineChannelFor({ ...modeIdentity, createBody })?.key ?? null;
   const isDeliverable = providerReferenceValueValidator(selection.vendor);
-  const projected = placeRunReferences(input, createBody, archetypeModeForModel(modeIdentity), combineKey, isDeliverable);
+  const projected = placeRunReferences(input, createBody, archetypeModeForModel(modeIdentity), combineKey, isDeliverable, videoArchetypeForModel(modeIdentity));
   const placed = normalizeParameters(projected.parameters, selection.mapping, projected.placedReferenceKeys);
   const parameters = { ...standardizeExplicitRunReferences(placed, bodyReferencedParamKeys(createBody)), ...projected.carriedReferenceParameters };
   const archetypeId = selection.model.meta && typeof selection.model.meta === "object" && !Array.isArray(selection.model.meta)
