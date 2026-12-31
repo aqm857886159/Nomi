@@ -135,6 +135,7 @@ try {
   expect(seventh.image_urls ?? [], '第 7 镜带着刚出好的那张参考图').toHaveLength(1)
   const pictures = (film) => Object.fromEntries(HAVE_PICTURES.map((id) => [id, film.cards[id]]))
   expect(pictures(await filmNow(win)), '有图的五镜一张没动').toEqual(pictures(now))
+  await expect.poll(async () => { const { cards } = await filmNow(win); return [6, 7].every((shot) => JSON.parse(cards[nodeOf(shot)])[0]) }, { message: '两镜的图都回来了', timeout: LONG }).toBe(true)
   await walk.snap('zh-5-the-rest-are-made')
 
   await backToLibrary(win)
@@ -144,14 +145,14 @@ try {
   await redoOne(win, 'en', 'en')
 
   // ⑤ 「直接生成」没有报价卡，点错一张当场扣钱。
-  await freshTalk(win)
+  await freshTalk(win, 'en')
   await switchToDirectTier(win.locator(CANVAS_PANEL))
   now = await filmNow(win)
   sent = walk.fixture.images.length
   const direct = await ask(win, 'en-direct-forgot', [{ card: 5 }, ' not this one, start over'], { shotIds: [nodeOf(5)] }, 'Shot 5 already has a picture.')
   expect(await direct.result(), '没写「再出一版」，一张不发').toContain('anotherTake: true')
   expect(walk.fixture.images, '一次都没发给供应商').toHaveLength(sent)
-  await freshTalk(win)
+  await freshTalk(win, 'en')
   const again = await ask(win, 'en-direct', [{ card: 5 }, ' one more take'], { shotIds: [nodeOf(5)], anotherTake: true }, 'Shot 5 is being redone.')
   await expect.poll(async () => (await filmNow(win)).cards[nodeOf(5)] !== now.cards[nodeOf(5)], { message: '新的一张出来了', timeout: LONG }).toBe(true)
   await again.done

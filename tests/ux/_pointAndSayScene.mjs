@@ -111,8 +111,8 @@ export async function openFilm(win, film) {
 }
 
 /** 另起一段对话，等它真的换过去：输入框跟着对话换一个新的，早一步点进去，点到的是旧的那个。 */
-export async function freshTalk(win) {
-  await newConversation(win, CANVAS_PANEL)
+export async function freshTalk(win, locale) {
+  await newConversation(win, CANVAS_PANEL, locale)
   await expect(win.locator(`${CANVAS_PANEL} [data-v4-panel-greeting]`), '换到新的一段对话').toBeVisible()
 }
 
