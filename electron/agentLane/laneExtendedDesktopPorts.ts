@@ -12,7 +12,10 @@ import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabi
 import type { PiTimelineReadTransportAdapter, PiTimelineWriteTransportAdapter, PreparedTimelineWrite } from '../capabilityCore/timelineTransportAdapters'
 import { projectCanonicalCanvasDisplayArgs, type PiCanvasWriteTransportAdapter, type PreparedCanvasWrite } from '../capabilityCore/canvasWriteTransportAdapters'
 import type { PiPhase4SurfaceTransportAdapter, PreparedExportWrite } from '../capabilityCore/phase4SurfaceTransportAdapters'
-import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
+import type { PiGenerationTransportAdapter } from '../capabilityCore/generationTransportAdapters'
+import type { ShotCandidateFacts } from '../capabilityCore/generationShotCandidateFacts'
+import { rendererDidNotAnswer } from '../capabilityCore/rendererBridge'
+import { logWarn } from '../logging/logger'
 import type { PiTranscriptReadTransportAdapter } from '../capabilityCore/transcriptReadTransportAdapters'
 import type { PiLibrarySearchTransportAdapter } from '../capabilityCore/skillSearchTransportAdapters'
 import type { PiSkillWriteTransportAdapter, PreparedSkillWrite } from '../capabilityCore/skillWriteTransportAdapters'
@@ -420,8 +423,11 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
         if (!generation.readShotCandidateFacts) throw new Error('director_preview_candidate_unreadable')
         const candidate = await generation.readShotCandidateFacts(id)
         blocks = await input.directorPreviewBlocks(id, shotIds, candidate)
-      } catch {
-        return { ok: false, code: 'director_preview_pending', message: 'No spend card was shown and nothing was spent: Nomi could not check whether the 3D-BOX previews for these shots are ready. Call generate again in a moment.' }
+      } catch (error) {
+        // 「过会儿再试」只对窗口这一刻没答上来说；别的再叫一次还是一样，照实说没开始、他还能怎么生成。
+        if (rendererDidNotAnswer(error)) return { ok: false, code: 'director_preview_pending', message: 'No spend card was shown and nothing was spent: Nomi could not check whether the 3D-BOX previews for these shots are ready. Call generate again in a moment.' }
+        logWarn('agent', 'preview-check-failed', undefined, error)
+        return { ok: false, code: 'generation_not_started', message: 'No spend card was shown and nothing was spent: Nomi could not read these shots, and calling generate again will not change that. Tell the user generation did not start and that he can still generate these shots from their cards on the canvas.' }
       }
       if (blocks.length) return directorPreviewBlockedDecision(blocks)
     }
