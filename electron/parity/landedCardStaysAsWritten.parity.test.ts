@@ -95,6 +95,12 @@ const world = buildWorld({
     models: [
       { vendorKey: "my-relay", modelKey: "my-video-v1", labelZh: "自己接的视频", kind: "video", enabled: true, selectable: true,
         meta: { customCapabilityContract: { version: 1, kind: "video", defaultModeId: "text", transportTaskKind: "text_to_video", modes: [text] } } },
+      { vendorKey: "my-relay", modelKey: "my-gone-video", labelZh: "后来下架的", kind: "video", enabled: true, selectable: true,
+        meta: { parameters: [
+          { key: "seed", label: "种子", type: "number", defaultValue: 424242 },
+          { key: "resolution", label: "清晰度", type: "select", options: [{ value: "4k", label: "4k" }], defaultValue: "4k" },
+          { key: "motion_strength", label: "运动幅度", type: "number", defaultValue: 77 },
+        ] } },
       { vendorKey: "my-relay", modelKey: "my-slot-video", labelZh: "自己接的带图片槽", kind: "video", enabled: true, selectable: true,
         meta: { parameters: [slot] } },
       { vendorKey: "comfyui-local", modelKey: "my-comfy-video", labelZh: "自己导的工作流", kind: "video", enabled: true, selectable: true,
@@ -382,5 +388,35 @@ describe("换了模型的卡和直接用新模型落的一张一样", () => {
 
     await show(nodeId);
     expect.soft(nodeOf(nodeId).meta, "露面后不变").toEqual(switched);
+  }, 60_000);
+
+  // 旧模型下架了（或那一家关掉了）：清单里查不到它，问不出它有哪几个参数。
+  it.each(doors)("%s · 原来的模型清单里已经查不到 → Seedance：旧参数不跟着发", async (_door, entry) => {
+    aspectRatio = undefined;
+    const GONE = { modelKey: "my-gone-video", vendorKey: "my-relay" };
+    const nodeId = await entry.land(GONE);
+    await show(nodeId);
+    // 他在画布上给旧模型填过的值。
+    canvas().updateNode(nodeId, { meta: { ...nodeOf(nodeId).meta, seed: 424242, resolution: "4k", motion_strength: 77 } });
+
+    const listed = catalogRows.models;
+    catalogRows.models = listed.filter((model) => (model as { modelKey?: string }).modelKey !== GONE.modelKey);
+    try {
+      notifyModelOptionsRefresh("all");
+      await preloadModelOptions("image", "any-published");
+      const video = await preloadModelOptions("video", "any-published");
+      expect(video.some((item) => (item.modelKey ?? item.value) === GONE.modelKey)).toBe(false);
+
+      await entry.change(nodeId, SEEDANCE);
+      const option = video.find((item) => (item.modelKey ?? item.value) === SEEDANCE.modelKey && item.vendor === SEEDANCE.vendorKey)!;
+      const switched = structuredClone(nodeOf(nodeId).meta!);
+      const sent = (await seen(nodeId, option, "video")).sent as { body: Record<string, unknown> };
+      expect(sent.body).toMatchObject({ model: "seedance-2.0-fast", resolution: "720p" });
+      expect(JSON.stringify(sent), "旧模型的种子、运动幅度没混进请求").not.toMatch(/424242|motion_strength/);
+      await show(nodeId);
+      expect(nodeOf(nodeId).meta, "露面后不变").toEqual(switched);
+    } finally {
+      catalogRows.models = listed;
+    }
   }, 60_000);
 });
