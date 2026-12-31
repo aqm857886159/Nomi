@@ -8,16 +8,17 @@ import {
   PRICE_CHECKED,
   PRICE_EXAMPLES,
   estimateVideo10s1080p,
-  renderAdCostBreakdown,
   renderModelDetailPriceTable,
-  renderPriceCalculator as renderCalculator,
   renderPriceExamples,
   renderPriceTable as renderTable,
 } from './marketing/prices.mjs'
+import { renderPriceCalculator as renderCalculator } from './marketing/cost-calculator.mjs'
 import { readRelative, repoRoot, withoutBreakMarks } from './marketing/html-scan.mjs'
+import { renderModelCostTable as renderCostTable } from './marketing/snapshot-cost-breakdown.mjs'
 
 // 只管断行的记号不算字：比的是读者念到的那句话
 const renderPriceCalculator = (...args) => withoutBreakMarks(renderCalculator(...args))
+const renderModelCostTable = (locale) => withoutBreakMarks(renderCostTable(locale, { pricingHref: '/pricing' }))
 const renderPriceTable = (...args) => withoutBreakMarks(renderTable(...args))
 
 const rules = (text) => findPriceMentions(text).map((mention) => mention.rule)
@@ -280,9 +281,9 @@ test('价格页先答「拍一条大概多少钱」，单价只有一张表（�
   }
 })
 
-test('30s ad cost breakdown shares single source with calculator, hides internal filenames, and rejects stale date or fabricated amounts', () => {
+test('每个模型拍 30 秒那张表：和计算器同一个日期，不露内部文件名，过期日期和编的金额都拦下', () => {
   for (const locale of ['zh-CN', 'en']) {
-    const block = renderAdCostBreakdown(locale)
+    const block = renderModelCostTable(locale)
     const html = page(block)
     assert.deepEqual(priceBlockProblems(html), [], locale)
     assert.deepEqual(findPriceMentions(pageText(html)), [], locale)

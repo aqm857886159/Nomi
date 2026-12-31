@@ -1,4 +1,4 @@
-// 功能介绍页（/features）：按真实创作工作流展示核心能力；其中剧本、画布改图、版本回溯、导演台、样片试拍、提示词预设、多画幅、音画剪辑八处以单片短循环呈现。
+// 功能介绍页（/features）：按做一条片子的先后分四章，每章三条。九条是单片短循环，三条是真画面。
 // 只写已合入并可验证的能力；不支持的功能（精确对口型）与平台限制（Mac 未苹果签名）照实说明。保留截图集中在 FEATURE_SHOT_DIMS。
 import { localizedRoutes } from './routes.mjs'
 import { agentPermissions } from './agent-permissions.mjs'
@@ -9,17 +9,19 @@ import { lessonLink } from './watch-pages.mjs'
 import { renderDownloadBand, renderJump, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
-import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument, titleTurns } from './shell.mjs'
+import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument, renderTurns, titleTurns } from './shell.mjs'
 
 const { 'zh-CN': zhPermissions, en: enPermissions } = agentPermissions
 
 /** 没有单片讲的能力配一张真画面（图和尺寸都在 contentShared.mjs 的 homeShot）。 */
 const FEATURE_SHOTS = {
   'canvas-list-view': 'live-demo',
-  'agent-ask-cards': 'agent-reply',
   'agent-permission': 'agent-permission',
   'agent-connect-assistant': 'agent-connect',
 }
+
+/** 截图不是 16:9 的，露哪一段：权限那张露两档，接入那张露「本机与自定义」。 */
+const SHOT_FOCUS = { 'agent-permission': '50% 17%', 'agent-connect-assistant': '50% 100%' }
 
 const featureShotFor = (id, locale) => (FEATURE_SHOTS[id] ? homeShot(FEATURE_SHOTS[id], locale) : null)
 
@@ -33,89 +35,55 @@ const zhCN = {
   crumbs: ['首页', '功能'],
   titleLead: '一个暗房工作台，',
   titleEmphasis: '把一条片子做完',
-  lede: '从文稿、分镜表、画布多版本到时间轴导出 MP4，都在本地项目文件夹里完成。接入你自己的 APIMart、Kie.ai、火山方舟、魔搭社区、即梦会员或本地 ComfyUI，代码开源（AGPL-3.0）。',
-  flowLabel: 'Nomi 的核心能力索引',
-  more: '详细了解',
-  items: [
+  lede: '写稿、出镜头、剪好导出，都在你电脑上的一个文件夹里。',
+  flowLabel: '本页四章',
+  chapters: [
     {
-      id: 'script-rewrite',
-      kicker: '剧本改写',
-      film: 'river',
-      link: { label: '看快速上手步骤', path: '/quickstart' },
+      id: 'plan', label: '拍之前', title: '想清楚了再花钱',
+      items: [
+        { id: 'script-rewrite', film: 'river', link: { label: '看快速上手步骤', path: '/quickstart' } },
+        { id: 'director-stage', film: 'apex', link: null },
+        { id: 'canvas-sample-mode', film: 'ember', link: { label: '算一条 30 秒的广告片要花多少', path: '/tools/ai-video-cost-calculator' } },
+      ],
     },
     {
-      id: 'storyboard-table',
-      kicker: '画布改图与分层',
-      film: 'kite',
-      link: { label: '看分镜与导演方法', path: libraryPaths.skills },
+      id: 'shots', label: '出镜头', title: '哪里不对，只改哪里',
+      items: [
+        { id: 'storyboard-table', film: 'kite', link: null },
+        { id: 'canvas-versions', film: 'pelagic', link: { label: '客户说「这一镜不行」，怎么只改这一镜', path: '/docs/guides/redo-one-shot' } },
+        { id: 'assets-mention-reference', film: 'roast', link: { label: '浏览提示词', path: libraryPaths.prompts } },
+      ],
     },
     {
-      id: 'canvas-versions',
-      kicker: '角色参考与版本回溯',
-      film: 'pelagic',
-      link: { label: '客户只说「这一镜不行」，怎么只改这一镜', path: '/docs/guides/redo-one-shot' },
+      id: 'edit', label: '剪和交片', title: '几十个镜头，收成一条片',
+      items: [
+        { id: 'timeline-send-to', film: 'polar', link: { label: '送进剪映接着剪', path: '/docs/guides/send-to-jianying' } },
+        {
+          id: 'canvas-list-view',
+          title: '镜头多了，切成列表看',
+          body: '几十个镜头按编号排好，点开一张就能改。',
+          link: { label: '看新手教程', path: '/quickstart' },
+        },
+        { id: 'timeline-audio', film: 'tempo', link: null },
+      ],
     },
     {
-      id: 'director-stage',
-      kicker: '导演台三维预演',
-      film: 'apex',
-      link: null,
-    },
-    {
-      id: 'canvas-list-view',
-      kicker: '列表视图',
-      title: '在空间画布和总览列表之间一键切换',
-      body: '镜头少时在画布上连线和调整构图，镜头多到几十个时一键切到列表视图，按序号总览全部画面、提示词与当前选用的模型。',
-      points: ['与画布视图共用同一份镜头数据，切换即同步', '点击单张缩略图可放大重生成或微调参数', '顶部直接新建镜头或一键生成全部未完成镜头'],
-      link: { label: '看新手教程', path: '/quickstart' },
-    },
-    {
-      id: 'canvas-sample-mode',
-      kicker: '样片试拍',
-      film: 'ember',
-      link: { label: '算一条 30 秒 AI 广告片要花多少钱', path: '/tools/ai-video-cost-calculator' },
-    },
-    {
-      id: 'agent-ask-cards',
-      kicker: 'Agent 提问与确认卡',
-      title: '拿不准先问你，计划清楚再动手',
-      body: 'Nomi 能读取你当前画布上的镜头、资产和文稿；遇到分支选择或批量生成前，会在右侧面板给出结构化选项与确认卡，而不是盲目乱跑。',
-      points: ['读取画布已有镜头，接着拆参考片或检查连线', '可配置自己的推理模型与项目 Skill 提示', '断线或超时支持重连取回上游已完成的任务结果'],
-      link: { label: '看 Agent 导演技能', path: libraryPaths.skills },
-    },
-    {
-      id: 'agent-permission',
-      kicker: 'Agent 权限控制',
-      title: '花钱之前问不问你，两档随时切',
-      body: '在 Agent 面板右下角直接切换自动化边界，把不可逆的生成花费牢牢握在自己手里。',
-      points: [`${zhPermissions.defaultLabel}：${zhPermissions.requestWhy}`, `${zhPermissions.direct}：${zhPermissions.directWhy}`],
-      link: null,
-    },
-    {
-      id: 'agent-connect-assistant',
-      kicker: '接入外部助手与 ComfyUI',
-      title: '接你自己的 Key、中转站、ComfyUI 与外部助手',
-      body: '一个设置窗口统一管理多家生图/生视频渠道：可填入 APIMart、Kie.ai、火山方舟、魔搭社区、即梦会员或任意 OpenAI 兼容接口，也可接入本机/云端 ComfyUI 工作流；还可连接 Claude Code、Codex 在本机驱动画布。',
-      points: ['所有 API Key 均在 Nomi 内录入并加密存放在本机配置目录', '直接粘贴 ComfyUI 的 workflow.json / API JSON 解析节点', '外部助手通过 MCP 协作，不读取你电脑里的私钥原文'],
-      link: { label: '看外部助手接入文档', path: '/docs/mcp/connect-clients' },
-    },
-    {
-      id: 'assets-mention-reference',
-      kicker: '提示词预设与 / 复用',
-      film: 'roast',
-      link: { label: '浏览提示词与预设', path: libraryPaths.prompts },
-    },
-    {
-      id: 'timeline-send-to',
-      kicker: '多画幅与时间轴导出',
-      film: 'polar',
-      link: { label: 'AI 出的镜头怎么送进剪映接着剪', path: '/docs/guides/send-to-jianying' },
-    },
-    {
-      id: 'timeline-audio',
-      kicker: '音画同步剪辑',
-      film: 'tempo',
-      link: null,
+      id: 'agent', label: '助手', title: '杂活交给它，花钱先问你',
+      items: [
+        { id: 'agent-breakdown', film: 'relay', link: { label: '看它会哪些技能', path: libraryPaths.skills } },
+        {
+          id: 'agent-permission', alias: 'agent-ask-cards',
+          title: '拿不准先问你，花钱也先问你',
+          body: `要选方向时停下来问你，出片前默认等你点头。放心了就切到「${zhPermissions.direct}」。`,
+          link: null,
+        },
+        {
+          id: 'agent-connect-assistant',
+          title: '用你自己的 Key，也接得上 ComfyUI',
+          body: 'Key 加密存在你的电脑里。Claude Code、Codex 也能直接操作画布。',
+          link: { label: '看怎么接', path: '/docs/mcp/connect-clients' },
+        },
+      ],
     },
   ],
   limitsTitle: '现在还做不到的',
@@ -137,89 +105,55 @@ const english = {
   crumbs: ['Home', 'Features'],
   titleLead: 'One darkroom studio',
   titleEmphasis: 'to finish a whole film',
-  lede: 'From script and storyboard to multi-version canvas and local MP4 export, every file stays in a project folder on your disk. Plug in APIMart, Kie.ai, Volcano Engine Ark, ModelScope, Jimeng membership, or local ComfyUI. Open source under AGPL-3.0.',
-  flowLabel: 'Index of Nomi’s core capabilities',
-  more: 'Learn more',
-  items: [
+  lede: 'Write it, shoot it, cut it and export. It all stays in one folder on your computer.',
+  flowLabel: 'Chapters',
+  chapters: [
     {
-      id: 'script-rewrite',
-      kicker: 'Script rewrite',
-      film: 'river',
-      link: { label: 'Walk through quickstart', path: '/quickstart' },
+      id: 'plan', label: 'Before you shoot', title: 'Get it right before you pay for it',
+      items: [
+        { id: 'script-rewrite', film: 'river', link: { label: 'Walk through the quickstart', path: '/quickstart' } },
+        { id: 'director-stage', film: 'apex', link: null },
+        { id: 'canvas-sample-mode', film: 'ember', link: { label: 'See what a 30-second ad costs', path: '/tools/ai-video-cost-calculator' } },
+      ],
     },
     {
-      id: 'storyboard-table',
-      kicker: 'Canvas layer editing',
-      film: 'kite',
-      link: { label: 'Browse directing skills', path: libraryPaths.skills },
+      id: 'shots', label: 'Making shots', title: 'Fix only what’s wrong',
+      items: [
+        { id: 'storyboard-table', film: 'kite', link: null },
+        { id: 'canvas-versions', film: 'pelagic', link: { label: 'Client rejected one shot? Redo only that one', path: '/docs/guides/redo-one-shot' } },
+        { id: 'assets-mention-reference', film: 'roast', link: { label: 'Browse prompts', path: libraryPaths.prompts } },
+      ],
     },
     {
-      id: 'canvas-versions',
-      kicker: 'References & versions',
-      film: 'pelagic',
-      link: { label: 'Redo only one shot without breaking the edit', path: '/docs/guides/redo-one-shot' },
+      id: 'edit', label: 'Edit and deliver', title: 'Dozens of shots, one finished film',
+      items: [
+        { id: 'timeline-send-to', film: 'polar', link: { label: 'Send the cut to Jianying', path: '/docs/guides/send-to-jianying' } },
+        {
+          id: 'canvas-list-view',
+          title: 'Too many shots? Switch to a list',
+          body: 'Every shot in order. Open one to change it.',
+          link: { label: 'Read the quickstart', path: '/quickstart' },
+        },
+        { id: 'timeline-audio', film: 'tempo', link: null },
+      ],
     },
     {
-      id: 'director-stage',
-      kicker: '3D Director Stage',
-      film: 'apex',
-      link: null,
-    },
-    {
-      id: 'canvas-list-view',
-      kicker: 'List view',
-      title: 'Toggle smoothly between spatial canvas and clean shot overview',
-      body: 'Arrange camera flow freely on the infinite canvas, or switch to List view to scan dozens of shots, captions, and assigned models in one screen.',
-      points: ['Backed by the exact same shot graph — switches stay synchronized', 'Open any card to tweak prompts or rerun individual clips', 'Create new shots or launch remaining clips from the top bar'],
-      link: { label: 'Read the quickstart', path: '/quickstart' },
-    },
-    {
-      id: 'canvas-sample-mode',
-      kicker: 'Look-test stills',
-      film: 'ember',
-      link: { label: 'Estimate a 30-second AI ad cost', path: '/tools/ai-video-cost-calculator' },
-    },
-    {
-      id: 'agent-ask-cards',
-      kicker: 'Agent ask cards',
-      title: 'Structured questions and plan checks before running batches',
-      body: 'Nomi reads your script, storyboard, and active canvas nodes, using structured ask cards in the right-hand sidebar to confirm plans when decisions branch.',
-      points: ['Understands existing shots so it continues rather than restarts', 'Pick your own reasoning model and custom workflow skills', 'Supports re-fetching completed upstream jobs if a connection drops'],
-      link: { label: 'See agent skills', path: libraryPaths.skills },
-    },
-    {
-      id: 'agent-permission',
-      kicker: 'Agent permissions',
-      title: 'Decide when Nomi asks before spending credits',
-      body: 'Toggle the permission tier right inside the Agent composer so irreversible actions follow your exact comfort level.',
-      points: [`${enPermissions.defaultLabel} — ${enPermissions.requestWhy}`, `${enPermissions.direct} — ${enPermissions.directWhy}`],
-      link: null,
-    },
-    {
-      id: 'agent-connect-assistant',
-      kicker: 'External assistants & ComfyUI',
-      title: 'Connect your keys, custom relays, local ComfyUI, and coding agents',
-      body: 'One settings hub links APIMart, Kie.ai, Volcano Engine Ark, ModelScope, Jimeng membership, OpenAI-compatible relays, or local/cloud ComfyUI — plus MCP integration for Claude Code or Codex.',
-      points: ['API keys are entered in Nomi and stored encrypted locally via OS keychain', 'Paste ComfyUI workflow.json or API JSON exports directly', 'External assistants drive canvas tools without seeing your raw API keys'],
-      link: { label: 'Read MCP setup docs', path: '/docs/mcp/connect-clients' },
-    },
-    {
-      id: 'assets-mention-reference',
-      kicker: 'Prompt presets & / recall',
-      film: 'roast',
-      link: { label: 'Explore prompts & presets', path: libraryPaths.prompts },
-    },
-    {
-      id: 'timeline-send-to',
-      kicker: 'Aspect ratios & timeline',
-      film: 'polar',
-      link: { label: 'Send AI shots to Jianying for final polish', path: '/docs/guides/send-to-jianying' },
-    },
-    {
-      id: 'timeline-audio',
-      kicker: 'Audio timing edit',
-      film: 'tempo',
-      link: null,
+      id: 'agent', label: 'The agent', title: 'It does the legwork and asks before spending',
+      items: [
+        { id: 'agent-breakdown', film: 'relay', link: { label: 'See its skills', path: libraryPaths.skills } },
+        {
+          id: 'agent-permission', alias: 'agent-ask-cards',
+          title: 'It asks when unsure, and before it spends',
+          body: `It stops when there’s a choice to make, and waits for your OK before generating. Switch to “${enPermissions.direct}” when you’re ready.`,
+          link: null,
+        },
+        {
+          id: 'agent-connect-assistant',
+          title: 'Use your own keys, and ComfyUI too',
+          body: 'Keys are stored encrypted on your computer. Claude Code and Codex can work on the canvas too.',
+          link: { label: 'See how to connect', path: '/docs/mcp/connect-clients' },
+        },
+      ],
     },
   ],
   limitsTitle: 'What Nomi doesn’t support yet',
@@ -239,64 +173,55 @@ const japanese = {
     imageAlt: 'Nomiの主な機能',
   },
   crumbs: ['ホーム', '主な機能'], titleLead: '絵コンテから', titleEmphasis: '一本の映像へ',
-  lede: '脚本をカットに分け、キャンバスでテイクを比べて、MP4に書き出すまで。すべての素材は手元のプロジェクトフォルダーで管理できます。画面例は英語版です。',
-  flowLabel: '主な機能から選ぶ', more: '詳しく見る',
-  items: [
+  lede: '脚本からカット、編集、書き出しまで、手元のフォルダーひとつで。画面例は英語版です。',
+  flowLabel: 'このページの4章',
+  chapters: [
     {
-      id: 'script-rewrite', kicker: '脚本の書き換え', film: 'river',
-      link: { label: '使い方を見る', path: '/quickstart' },
+      id: 'plan', label: '撮る前に', title: '決めてから、お金をかける',
+      items: [
+        { id: 'script-rewrite', film: 'river', link: { label: '使い方を見る', path: '/quickstart' } },
+        { id: 'director-stage', film: 'apex', link: null },
+        { id: 'canvas-sample-mode', film: 'ember', link: { label: 'モデルを選ぶ', path: libraryPaths.models } },
+      ],
     },
     {
-      id: 'storyboard-table', kicker: 'ポスターの部分修正', film: 'kite',
-      link: { label: '演出スキル集', path: libraryPaths.skills },
+      id: 'shots', label: 'カットをつくる', title: '直すのは、違うところだけ',
+      items: [
+        { id: 'storyboard-table', film: 'kite', link: null },
+        { id: 'canvas-versions', film: 'pelagic', link: null },
+        { id: 'assets-mention-reference', film: 'roast', link: { label: 'プロンプト集を見る（英語）', path: libraryPaths.prompts } },
+      ],
     },
     {
-      id: 'canvas-versions', kicker: '参照とテイク管理', film: 'pelagic',
-      link: { label: '演出プロンプト集（英語）', path: libraryPaths.prompts },
+      id: 'edit', label: '編集と書き出し', title: '何十カットも、1本の映像に',
+      items: [
+        { id: 'timeline-send-to', film: 'polar', link: { label: '最初の作品をつくる（英語）', path: '/docs/start/first-project' } },
+        {
+          id: 'canvas-list-view',
+          title: 'カットが増えたら、リストで見る',
+          body: '何十カットも番号順に並び、開けばすぐ直せます。',
+          link: { label: '使い方を見る', path: '/quickstart' },
+        },
+        { id: 'timeline-audio', film: 'tempo', link: null },
+      ],
     },
     {
-      id: 'director-stage', kicker: '3D演出台プレビュー', film: 'apex',
-      link: null,
-    },
-    {
-      id: 'canvas-list-view', kicker: 'リスト表示', title: '自由に並べて、一覧で見直す',
-      body: 'キャンバスでカメラの流れを考えたら、リストに切り替えて各カットの内容やモデルをまとめて確認できます。',
-      points: ['どちらの表示で編集しても変更が反映される', 'カードから指示を修正してカット単位で再生成', '上部のツールバーからカットを追加し、残りをまとめて生成'],
-      link: { label: '使い方を見る', path: '/quickstart' },
-    },
-    {
-      id: 'canvas-sample-mode', kicker: '静止画の試し撮り', film: 'ember',
-      link: { label: 'モデルを選ぶ', path: libraryPaths.models },
-    },
-    {
-      id: 'agent-ask-cards', kicker: 'エージェントとの対話', title: 'まとめて生成する前に方針を確認',
-      body: 'エージェントが脚本や絵コンテ、選択中のノードを読み取り、判断が必要なところで右側のパネルに質問を表示します。',
-      points: ['既存のカットを生かして続きを作成', '推論モデルや制作スキルを自分で選択', '接続が切れた場合も完了済みの結果を再取得'],
-      link: { label: 'スキル一覧', path: libraryPaths.skills },
-    },
-    {
-      id: 'agent-permission', kicker: '実行権限', title: '生成の前に確認するかを選べる',
-      body: 'エージェントの入力欄で確認方法を切り替えられます。取り消せない操作はどちらの設定でも毎回確認します。',
-      points: ['初期設定では文章の修正やノードの配置はすぐに反映し、生成前に確認します。', '自動実行では続けて生成します。失敗が続いたり計画から外れたりすると一時停止します。文書の絵コンテ案からの生成は一括処理ごとに確認します。'],
-      link: null,
-    },
-    {
-      id: 'agent-connect-assistant', kicker: '外部ツールとの連携', title: 'ComfyUIや外部のAIをつなぐ',
-      body: 'APIMart、Kie.ai、Volcano Engine Ark、ModelScope、Jimengの会員アカウント、OpenAI互換API、ローカルやクラウドのComfyUIを設定できます。',
-      points: ['APIキーはOSの機能で暗号化して手元に保存', 'ComfyUIのworkflow.jsonやAPI形式のJSONを貼り付けて読み込み', 'MCP経由でClaude CodeやCodexからAPIキーを見せずに操作'],
-      link: { label: 'MCPの接続手順（英語）', path: '/docs/mcp/connect-clients' },
-    },
-    {
-      id: 'assets-mention-reference', kicker: 'プリセットと / 呼び出し', film: 'roast',
-      link: { label: 'プロンプト集を見る（英語）', path: libraryPaths.prompts },
-    },
-    {
-      id: 'timeline-send-to', kicker: '縦横比の再構成と書き出し', film: 'polar',
-      link: { label: '最初の作品をつくる（英語）', path: '/docs/start/first-project' },
-    },
-    {
-      id: 'timeline-audio', kicker: '音のタイミング調整', film: 'tempo',
-      link: null,
+      id: 'agent', label: 'エージェント', title: '手間は任せて、生成前に確認',
+      items: [
+        { id: 'agent-breakdown', film: 'relay', link: { label: 'スキル一覧', path: libraryPaths.skills } },
+        {
+          id: 'agent-permission', alias: 'agent-ask-cards',
+          title: '迷ったときも、生成の前も確認',
+          body: '選ぶ必要があれば止まって質問し、初期設定では生成の前にも確認します。慣れたら、続けて生成する設定に切り替えられます。',
+          link: null,
+        },
+        {
+          id: 'agent-connect-assistant',
+          title: '自分のキーで、ComfyUIにもつながる',
+          body: 'キーは暗号化して手元に保存します。Claude CodeやCodexからもキャンバスを操作できます。',
+          link: { label: 'MCPの接続手順（英語）', path: '/docs/mcp/connect-clients' },
+        },
+      ],
     },
   ],
   limitsTitle: '現在の制限',
@@ -308,9 +233,9 @@ const japanese = {
 const featuresByLocale = { 'zh-CN': zhCN, en: english, ja: japanese }
 
 export function assertFeaturesParity() {
-  const sig = (locale) => featuresByLocale[locale].items.map((item) => `${item.id}:${item.film ?? 'shot'}`).join(',')
-  if (sig('zh-CN') !== sig('en') || sig('en') !== sig('ja')) throw new Error('Locale parity error in features items')
-  for (const item of zhCN.items) {
+  const sig = (locale) => featuresByLocale[locale].chapters.map((chapter) => `${chapter.id}(${chapter.items.map((item) => `${item.id}:${item.film ?? 'shot'}`)})`).join(',')
+  if (sig('zh-CN') !== sig('en') || sig('en') !== sig('ja')) throw new Error('Locale parity error in features chapters')
+  for (const item of zhCN.chapters.flatMap((chapter) => chapter.items)) {
     if (item.film) {
       if (!FILMS[item.film]) throw new Error(`Feature ${item.id} references unknown film: ${item.film}`)
       continue
@@ -321,42 +246,45 @@ export function assertFeaturesParity() {
   }
 }
 
+/** 一条功能：画面在上，一句大字、一句小字在下。有片子放片子，没有就放一张真画面。 */
+function renderItem(item, locale, { lead = false, eager = false } = {}) {
+  if (item.film) {
+    return renderFilmShowcase({
+      filmKey: item.film, locale, id: item.id, link: item.link, extraHtml: lessonLink(item.id, locale),
+      eager, tag: 'article', className: 'film-showcase', wrap: false, heading: 'h3', headingClass: lead ? 't-title' : '',
+    })
+  }
+  const shot = featureShotFor(item.id, locale)
+  const links = [item.link && `<a class="text-link" href="${escapeAttr(localizedPath(locale, item.link.path))}">${escapeText(item.link.label)} →</a>`, lessonLink(item.id, locale)].filter(Boolean).join('')
+  return `<article class="film-showcase" id="${escapeAttr(item.id)}">
+  <figure class="film-frame"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="lazy" decoding="async"${SHOT_FOCUS[item.id] ? ` style="object-position: ${SHOT_FOCUS[item.id]}"` : ''} /></figure>
+  <div class="film-showcase-copy"${item.alias ? ` id="${escapeAttr(item.alias)}"` : ''}>
+    <h3>${titleTurns(item.title)}</h3>
+    ${renderTurns(item.body)}
+    ${links ? `<div class="actions">${links}</div>` : ''}
+  </div>
+</article>`
+}
+
 export function renderFeatures(locale, runtimeFacts) {
   const content = contentByLocale[locale]
   const page = featuresByLocale[locale]
-  const flow = renderJump(page.items.map((item) => ({ id: item.id, label: item.kicker })), page.flowLabel)
-  let shotIndex = 0
-  const sections = page.items.map((item, index) => {
-    if (item.film) {
-      return renderFilmShowcase({
-        filmKey: item.film,
-        locale,
-        id: item.id,
-        link: item.link,
-        extraHtml: lessonLink(item.id, locale),
-        eager: index === 0,
-      })
-    }
-    const shot = featureShotFor(item.id, locale)
-    const flip = shotIndex++ % 2 ? ' flip' : ''
-    const link = item.link ? `<a class="text-link" href="${escapeAttr(localizedPath(locale, item.link.path))}">${escapeText(item.link.label)} →</a>` : ''
-    const links = link + lessonLink(item.id, locale)
-    return `<section class="block" id="${escapeAttr(item.id)}">
-  <div class="wrap pair${flip}">
-    <div class="feature-copy">
-      <h2>${titleTurns(item.title)}</h2>
-      <p class="body">${escapeText(item.body)}</p>
-      <ul class="bullets">${item.points.map((point) => `<li>${escapeText(point)}</li>`).join('')}</ul>
-      ${links ? `<div class="actions">${links}</div>` : ''}
-    </div>
-    <figure class="shot"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="lazy" decoding="async" /></figure>
+  const flow = renderJump(page.chapters.map(({ id, label }) => ({ id, label })), page.flowLabel)
+  // 一章一个意思：章头一句话，先一条大的，再两条并排。
+  const chapters = page.chapters.map((chapter, index) => {
+    const [lead, ...rest] = chapter.items
+    return `<section class="block chapter" id="${escapeAttr(chapter.id)}" aria-labelledby="${escapeAttr(chapter.id)}-title">
+  <div class="wrap">
+    <header class="chapter-head"><p>${escapeText(chapter.label)}</p><h2 class="t-big" id="${escapeAttr(chapter.id)}-title">${titleTurns(chapter.title)}</h2></header>
+    ${renderItem(lead, locale, { lead: true, eager: !index })}
+    <div class="card-grid two">${rest.map((item) => renderItem(item, locale)).join('\n')}</div>
   </div>
 </section>`
   }).join('\n')
   const crumbs = [{ name: page.crumbs[0], path: '/' }, { name: page.crumbs[1], path: '/features' }]
   const main = `${renderLibraryHero({ crumbs, titleLead: page.titleLead, titleEmphasis: page.titleEmphasis, lede: page.lede, locale })}
 <div class="jump-bar"><div class="wrap">${flow}</div></div>
-${sections}
+${chapters}
 <section class="block">
   <div class="wrap card-grid two">
     <div class="card"><h3>${escapeText(page.limitsTitle)}</h3><ul class="bullets">${page.limits.map((limit) => `<li>${escapeText(limit)}</li>`).join('')}</ul></div>
@@ -373,8 +301,16 @@ ${renderDownloadBand(locale)}`
     alternates: localizedRoutes(page.path),
     breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
   }, runtimeFacts)
-  return renderDocument({ locale, pageKey: 'features', runtimeFacts, metadata, css: libraryCss() + filmShowcaseCss, main, alternateHref: featuresByLocale[otherLocale(locale)].path })
+  return renderDocument({ locale, pageKey: 'features', runtimeFacts, metadata, css: libraryCss() + filmShowcaseCss + chapterCss, main, alternateHref: featuresByLocale[otherLocale(locale)].path })
 }
+
+const chapterCss = `
+.chapter { padding-block: var(--space-7); }
+.chapter-head { display: grid; gap: var(--space-2); }
+.chapter-head > p { color: var(--fg-secondary); }
+.block.chapter > .wrap > .card-grid { gap: var(--space-6) var(--space-5); margin-top: var(--space-6); }
+.chapter .film-showcase-copy { margin-top: var(--space-3); }
+`
 
 export function featurePages() {
   return [{ render: renderFeatures, output: { 'zh-CN': 'marketing/features.html', en: 'marketing/en/features.html' } }]

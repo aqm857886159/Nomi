@@ -6,17 +6,17 @@ import { fileURLToPath } from 'node:url'
 import { renderCalculatorPage } from './calculator-page.mjs'
 import { loadReleaseEntries, parseReleaseNote, renderChangelogPage } from './changelog-page.mjs'
 import { shared } from './content.mjs'
+import { renderPriceCalculator } from './cost-calculator.mjs'
 import {
   CALCULATOR_CATALOG,
   CALCULATOR_CHECKED,
   CALCULATOR_DEFAULT_STATE,
   PRICE_CHECKED,
-  SNAPSHOT_CALCULATOR_ROWS,
   buildCalculatorCatalog,
-  computeCalculatorEstimate,
-  parseUsdRate,
-  renderPriceCalculator,
+  calculatorInput,
+  estimateFilm,
 } from './prices.mjs'
+import { SNAPSHOT_CALCULATOR_ROWS } from './snapshot-cost-breakdown.mjs'
 import { renderPricingPage } from './pricing-page.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -35,91 +35,40 @@ const latestVersion = officialReleaseVersions[0]
 const runtimeFacts = shared
 const rateOf = (id) => {
   const row = SNAPSHOT_CALCULATOR_ROWS.find((item) => item.id === id)
-  assert.ok(row, `pricing row ${id} exists in SNAPSHOT_CALCULATOR_ROWS`)
-  return parseUsdRate(row.apimart)
+  assert.ok(row, `${id} 在单价清单里`)
+  return Number(row.apimart.slice(1))
 }
+const near = (actual, expected, what) => assert.ok(Math.abs(actual - expected) < 1e-9, `${what}：${actual}，应为 ${expected}`)
 
-test('calculator video options dynamically mirror every unit===second row in SNAPSHOT_CALCULATOR_ROWS', () => {
-  const expectedIds = SNAPSHOT_CALCULATOR_ROWS.filter((row) => row.unit === 'second').map((row) => row.id)
-  assert.deepEqual(
-    CALCULATOR_CATALOG.videos.map((v) => v.id),
-    expectedIds,
-  )
-  assert.equal(CALCULATOR_CATALOG.videos.length, 13)
-})
-
-test('calculator arithmetic case 1: default 30s ad matches formula from priceSnapshot.json with a single date on the page', () => {
-  const est = computeCalculatorEstimate(CALCULATOR_DEFAULT_STATE)
-  const expectedVideo = 6 * 5 * 2 * rateOf('kling-3-720p')
-  const expectedImage = 6 * 2 * rateOf('seedream-5-5-2k')
-  const expectedTotal = expectedVideo + expectedImage
-  const expectedPerSecond = expectedTotal / (6 * 5)
-
-  assert.equal(est.formatted.videoCost, `$${expectedVideo.toFixed(2)}`)
-  assert.equal(est.formatted.imageCost, `$${expectedImage.toFixed(2)}`)
-  assert.equal(est.formatted.total, `$${expectedTotal.toFixed(2)}`)
-  assert.equal(est.formatted.perSecond, `$${expectedPerSecond.toFixed(2)}`)
-
+test('一打开就算好一条 30 秒的：低清试两次、1080p 出一次、每镜两张图，页面上只有一个日期', () => {
+  const total = 30 * 2 * rateOf('seedance-2-0-480p') + 30 * rateOf('seedance-2-0-1080p') + 12 * rateOf('seedream-5-5-2k')
+  near(estimateFilm(calculatorInput(CALCULATOR_DEFAULT_STATE)).total, total, '总价')
   for (const locale of ['zh-CN', 'en']) {
     const html = renderCalculatorPage(locale, runtimeFacts)
-    assert.ok(html.includes(est.formatted.total), `${locale} static HTML renders default total`)
-    assert.ok(html.includes(est.formatted.perSecond), `${locale} static HTML renders per-second rate`)
-    assert.ok(html.includes(CALCULATOR_CHECKED), `${locale} static HTML includes CALCULATOR_CHECKED`)
-    assert.ok(!html.includes(PRICE_CHECKED), `${locale} calculator page carries only one date (no stale ${PRICE_CHECKED})`)
-    assert.ok(!html.includes('priceSnapshot.json'), `${locale} calculator page hides internal filename`)
-    assert.ok(html.includes('<nav class="crumbs"'), `${locale} calculator keeps breadcrumbs`)
-    assert.ok(!html.includes('class="eyebrow"'), `${locale} calculator omits duplicate eyebrow`)
-    const footerHtml = /<footer class="footer"[\s\S]*?<\/footer>/.exec(html)?.[0] ?? ''
-    assert.ok(!footerHtml.includes('Nomi/releases"'), `${locale} footer omits duplicate GitHub Releases link`)
+    const shown = [...html.matchAll(/data-calc-total(?: aria-live="polite")?>([^<]+)</g)].map((match) => match[1])
+    assert.deepEqual(shown, Array(2).fill(`$${total.toFixed(2)}`), `${locale}: 结果卡和手机底条各写一次总价`)
+    assert.ok(html.includes(`data-checked="${CALCULATOR_CHECKED}"`), locale)
+    assert.ok(!html.includes(PRICE_CHECKED), `${locale}: 不混进另一个日期 ${PRICE_CHECKED}`)
+    assert.ok(!html.includes('priceSnapshot.json'), `${locale}: 不露内部文件名`)
   }
 })
 
-test('calculator arithmetic case 2: Seedance 2.5 at 10s per shot matches priceSnapshot.json', () => {
-  const est = computeCalculatorEstimate({
-    ...CALCULATOR_DEFAULT_STATE,
-    preset: 'custom',
-    shots: 12,
-    secs: 10,
-    video: 'seedance-2-5-720p',
-    image: 'nano-banana-pro-2k',
-  })
-  const expectedVideo = 12 * 10 * 2 * rateOf('seedance-2-5-720p')
-  const expectedImage = 12 * 2 * rateOf('nano-banana-pro-2k')
-  const expectedTotal = expectedVideo + expectedImage
-
-  assert.equal(est.seconds, 120)
-  assert.equal(est.formatted.videoCost, `$${expectedVideo.toFixed(2)}`)
-  assert.equal(est.formatted.total, `$${expectedTotal.toFixed(2)}`)
-  assert.equal(est.formatted.perSecond, `$${(expectedTotal / 120).toFixed(2)}`)
+test('多做几版：整条都换每版全部重做，只换开头每多一版多做 1 镜；不试拍、不出图就不算那笔钱', () => {
+  const run = (state) => estimateFilm(calculatorInput({ ...CALCULATOR_DEFAULT_STATE, ...state }))
+  const one = run({})
+  near(run({ versions: 3 }).total, one.total * 3, '整条都换，3 版')
+  assert.equal(run({ versions: 3, swap: 'opening' }).clips, 8)
+  near(run({ versions: 3, swap: 'opening' }).total, (one.total / 6) * 8, '只换开头，3 版')
+  near(run({ draft: 'none', image: 'none' }).total, 30 * rateOf('seedance-2-0-1080p'), '只出成片')
 })
 
-test('calculator arithmetic case 3: no keyframes computes video-only cost', () => {
-  const est = computeCalculatorEstimate({
-    ...CALCULATOR_DEFAULT_STATE,
-    image: 'none',
-    music: false,
-  })
-  const expectedVideo = 6 * 5 * 2 * rateOf('kling-3-720p')
-  assert.equal(est.image, null)
-  assert.equal(est.music, null)
-  assert.equal(est.imageCost, 0)
-  assert.equal(est.musicCost, 0)
-  assert.equal(est.formatted.total, `$${expectedVideo.toFixed(2)}`)
-  assert.equal(est.formatted.perSecond, `$${(expectedVideo / 30).toFixed(2)}`)
-})
-
-test('counterexample: removing a model from SNAPSHOT_CALCULATOR_ROWS removes it from the calculator instead of showing 0', () => {
-  const removedId = 'seedance-2-5-720p'
-  const reducedRows = SNAPSHOT_CALCULATOR_ROWS.filter((row) => row.id !== removedId)
-  const reducedCatalog = buildCalculatorCatalog(reducedRows)
-  assert.ok(!reducedCatalog.videos.some((v) => v.id === removedId), 'deleted model disappears from catalog')
-  const html = renderPriceCalculator('zh-CN', { catalog: reducedCatalog })
-  assert.ok(!html.includes(`data-calc-video="${removedId}"`), 'deleted model disappears from rendered HTML')
-  assert.throws(
-    () => computeCalculatorEstimate({ ...CALCULATOR_DEFAULT_STATE, video: removedId }, reducedCatalog),
-    /Unknown calculator video model/,
-    'deleted model never silently computes 0',
-  )
+test('价格清单里没有的模型：页面上选不到，硬算就报错，不当成 0 元', () => {
+  assert.deepEqual(CALCULATOR_CATALOG.videos.map((item) => item.id), SNAPSHOT_CALCULATOR_ROWS.filter((row) => row.unit === 'second').map((row) => row.id))
+  const gone = 'seedance-2-5-720p'
+  const reduced = buildCalculatorCatalog(SNAPSHOT_CALCULATOR_ROWS.filter((row) => row.id !== gone))
+  assert.ok(renderPriceCalculator('zh-CN').includes(`value="${gone}"`))
+  assert.ok(!renderPriceCalculator('zh-CN', { catalog: reduced }).includes(gone))
+  assert.throws(() => calculatorInput({ ...CALCULATOR_DEFAULT_STATE, final: gone }, reduced), /Unknown calculator video model/)
 })
 
 test('changelog loads official releases only, computes counts dynamically, and separates zh/en properly', () => {

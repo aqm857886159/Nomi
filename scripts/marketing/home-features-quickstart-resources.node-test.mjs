@@ -116,6 +116,7 @@ test('all nine standalone films and homepage promo are served via R2 /clips/ man
     { key: 'roast', route: '/features', sectionId: 'assets-mention-reference', locales: ['zh-CN', 'en', 'ja'] },
     { key: 'polar', route: '/features', sectionId: 'timeline-send-to', locales: ['zh-CN', 'en', 'ja'] },
     { key: 'tempo', route: '/features', sectionId: 'timeline-audio', locales: ['zh-CN', 'en', 'ja'] },
+    { key: 'relay', route: '/features', sectionId: 'agent-breakdown', locales: ['zh-CN', 'en', 'ja'] },
     { key: 'ember', route: '/pricing', sectionId: 'look-test', locales: ['zh-CN', 'en', 'ja'] },
     { key: 'relay', route: '/skills', sectionId: 'same-beat', locales: ['zh-CN', 'en', 'ja'] },
     { key: 'roast', route: '/prompts', sectionId: 'recall-preset', locales: ['zh-CN', 'en'] },

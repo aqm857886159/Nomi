@@ -101,9 +101,12 @@ function finishTable(table, lang) {
   return classes ? body.replace('<table>', `<table class="${classes}">`) : body
 }
 
+/** 标题里带数字的连写词（30-second、GPT-4o）不从短横线后面断开。 */
+const holdNumbered = (text) => text.replace(/\b(?:\w*\d\w*-|[A-Za-z]+-(?=\d))(?=\w)/g, '$&\u2060')
+
 export function typeset(html) {
   const lang = /<html\b[^>]*\blang="([a-z]+)/.exec(html)?.[1] ?? 'zh'
   return html
     .replace(/<table\b[\s\S]*?<\/table>/g, (table) => finishTable(table, lang))
-    .replace(/(<h([1-4])\b[^>]*>)([\s\S]*?)(<\/h\2>)/g, (whole, open, level, inner, close) => (/\bvisually-hidden\b/.test(open) ? whole : `${open}${eachText(inner, (text, last) => breakAtWords(text, lang, last))}${close}`))
+    .replace(/(<h([1-4])\b[^>]*>)([\s\S]*?)(<\/h\2>)/g, (whole, open, level, inner, close) => (/\bvisually-hidden\b/.test(open) ? whole : `${open}${eachText(inner, (text, last) => breakAtWords(holdNumbered(text), lang, last))}${close}`))
 }

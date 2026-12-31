@@ -119,16 +119,14 @@ export function renderPromptGroup(locale, runtimeFacts, group) {
       : { title: copy.effectGroup.metaTitle(group.label, count, copy.kindWord[entries[0].medium]), description: words.groupDescription[type]?.(count) ?? copy.effectGroup.metaDescription(group.label, count) }
   const search = words.search[type] ?? words.search.other
   const picks = kinds.length ? [{ id: '', label: words.all }, ...kinds.map((kind) => ({ id: kind.id, label: kind.label[locale] }))] : []
-  // 「GPT-4o」这样的型号不从短横线后面断开。
-  const heading = escapeText(title).replace(/[A-Za-z]+-\d\w*/g, '<span class="turn">$&</span>')
   // 十来条以内一眼看得完，不摆搜索框。
   const finder = count > 12
     ? `<form class="prompt-finder" data-prompt-finder role="search">
-      <h1>${heading}</h1>
+      <h1>${escapeText(title)}</h1>
       <input type="search" class="field" hidden aria-label="${escapeAttr(search)}" placeholder="${escapeAttr(search)}" enterkeyhint="search" />
       ${picks.length ? `<div class="jump" role="group" hidden aria-label="${escapeAttr(words.kinds[type])}">${picks.map((pick) => `<button type="button" class="button" data-kind-pick="${pick.id}" aria-pressed="${pick.id === ''}">${escapeText(pick.label)}</button>`).join('')}</div>` : ''}
     </form>`
-    : `<h1>${heading}</h1>`
+    : `<h1>${escapeText(title)}</h1>`
   const main = `<section class="page-hero">
   <div class="wrap">
     ${renderBreadcrumbs(crumbs, locale)}
