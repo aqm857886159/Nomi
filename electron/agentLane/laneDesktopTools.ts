@@ -43,6 +43,7 @@ import { createTakeApartLaneTools } from './laneTakeApart'
 import { TAKE_APART_VIDEO_CAPABILITY } from '../shared/agentCapabilities/takeApartVideo'
 import { recordTurnGenerationHold } from './turnGenerationHold'
 import { specsForCapability } from '../shared/agentCapabilities/modelFacingToolRegistry'
+import { MODEL_SETUP_OPEN_CAPABILITY } from '../shared/agentCapabilities/modelSetup'
 import { bindLaneTool } from './laneRuntimePort'
 import { LANE_RECEIPT_AUTHORITY_NOTE } from '../shared/agentLane/laneReceiptAuthority'
 import { laneToolMutates } from '../shared/agentLane/laneToolContract'
@@ -199,12 +200,36 @@ export function createDesktopLaneTools(input: {
     ...takeApart.tools,
     // `ask_user`：执行那一半住 `laneAskUserTool.ts`（用户答上了 = 成功形状，理由写在那里）。
     ...createAskUserLaneTools(answer => recordTurnGenerationHold(input.context(), answer)),
-    // `start_model_setup`：只打开「设置 · 模型」面板并预填供应商；密钥永远由用户在面板里输入。
+    // 只有设置页知道哪个连接真正显示了。提示名不能当成功回执。
     ...specsForCapability('model.setup.open').map(spec => bindLaneTool(spec, async (args) => {
-      const provider = typeof (args as { provider?: unknown }).provider === 'string' ? (args as { provider: string }).provider : undefined
-      await requestRenderer('settings.open-model-provider', { ...(provider ? { provider } : {}) }, 30_000)
-      return { ok: true, text: 'Nomi opened the model settings panel.' + (provider ? ` The ${provider} provider is preselected.` : ''), details: { opened: true, ...(provider ? { provider } : {}) },
-        nextAction: { kind: 'user_sees_panel', userSees: `The model settings panel is open${provider ? ` on ${provider}` : ''}; the user pastes the API key there. This call stored nothing.` } }
+      const input = MODEL_SETUP_OPEN_CAPABILITY.inputSchema.parse(args)
+      const result = MODEL_SETUP_OPEN_CAPABILITY.outputSchema.parse(await requestRenderer('settings.open-model-provider', input, 30_000))
+      // 手填表单和接替本次请求的新操作都归用户。只知道这次选择中断，不能断言草稿已保存。
+      if (!result.opened && result.reason === 'request_replaced') return { ok: false, failure: {
+        code: 'model_selection_interrupted',
+        message: 'Another settings action interrupted this connection selection.',
+        nextAction: 'Let the user finish their current action. Do not reopen settings or ask for an API key in chat.',
+      } }
+      if (!result.opened) return { ok: false, failure: {
+        code: 'capability_target_stale',
+        message: 'Nomi could not confirm that model settings are visible.',
+        nextAction: 'Ask the user to open Settings → Models. Never ask for an API key in chat.',
+      } }
+      if ('reason' in result && result.reason === 'catalog_unavailable') return { ok: false, failure: {
+        code: 'model_selection_interrupted',
+        message: 'Model settings opened, but the connection list was unavailable.',
+        nextAction: 'Let the user reload the list in settings. Do not ask for an API key in chat.',
+      } }
+      if ('reason' in result || (input.provider && !result.focusedVendorKey)) return { ok: false, failure: {
+        code: 'reason' in result && result.reason === 'vendor_not_found' ? 'model_connection_not_found' : 'model_selection_interrupted',
+        message: 'reason' in result && result.reason === 'vendor_changed'
+          ? 'Model settings opened, but the connection changed before it could be selected.'
+          : 'Model settings opened, but Nomi could not identify a matching connection.',
+        nextAction: 'Let the user choose the connection in model settings. Never ask for an API key in chat.',
+      } }
+      const text = result.focusedVendorKey ? 'Nomi opened model settings on the requested connection.' : 'Nomi opened model settings.'
+      return { ok: true, text, details: result,
+        nextAction: { kind: 'user_sees_panel', userSees: text + ' The user enters any key there. This call stored nothing.' } }
     })),
   ]
   const byName = new Map(tools.map((tool) => [tool.name, tool]))

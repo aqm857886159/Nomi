@@ -408,7 +408,11 @@ export function OnboardingWizard({
   const showBaseUrlField = !isNamedPreset || editBaseUrl
 
   const content = (
-    <Stack gap="md" data-model-access-entry={MODEL_ACCESS_ENTRY_ONBOARDING}>
+    <Stack
+      gap="md"
+      data-model-access-entry={MODEL_ACCESS_ENTRY_ONBOARDING}
+      data-settings-unsaved={!savedConnection && selectedPreset?.custom && (noApiKey || kindForced) ? 'true' : undefined}
+    >
       {phase === 'input' && screen === 'form' && !existingVendorKey && (
         <Stack gap={12}>
           {showPresets ? (
