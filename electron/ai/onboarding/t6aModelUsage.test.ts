@@ -23,14 +23,46 @@ function run(id: string, age: number, cost: number | null, vendor = 'apimart', s
     { ...base, seq: 2, type: 'vendor.call.completed', payload: { runId: id, status, cost: cost === null ? null : { amount: cost, unit: 'credits' } } }]
 }
 describe('local generation receipts', () => {
-  it('separates account, time window and project identity, counts successful runs once, and preserves unknown credits', async () => {
+  it('separates account, time window and project identity, counts charged runs once, and keeps known totals alongside unknown runs', async () => {
     const first = run('same', 1, 3)
     const result = await summarizeModelUsage('apimart', [
-      [...first, first[1], ...run('failed', 1, 10, 'apimart', 'failed'), ...run('outside', 31, 100), ...run('other', 1, 3, 'kie')],
+      [...first, first[1], ...run('failed-charged', 1, 10, 'apimart', 'failed'), ...run('outside', 31, 100), ...run('other', 1, 3, 'kie')],
       [...run('same', 7, 0), ...run('old', 30, null)],
     ], now)
-    expect(result[7]).toEqual([{ modelKey: 'image', runs: 2, credits: 3 }])
-    expect(result[30]).toEqual([{ modelKey: 'image', runs: 3, credits: null }])
+    expect(result[7]).toEqual([{ modelKey: 'image', runs: 3, credits: 13, failedChargedRuns: 1 }])
+    expect(result[30]).toEqual([{ modelKey: 'image', runs: 4, credits: 13, unknownRuns: 1, failedChargedRuns: 1 }])
+  })
+  it('includes failed runs only when the provider returned a positive charge, ignoring unbilled or refunded failures', async () => {
+    const result = await summarizeModelUsage('apimart', [[
+      ...run('ok-1', 1, 1.5),
+      ...run('ok-2', 1, 1.5),
+      ...run('failed-billed', 1, 1.5, 'apimart', 'failed'),
+      ...run('failed-unknown', 1, null, 'apimart', 'failed'),
+      ...run('failed-refunded', 1, 0, 'apimart', 'failed'),
+      ...run('ok-unknown', 1, null, 'apimart', 'succeeded'),
+    ]], now)
+    expect(result[7]).toEqual([{ modelKey: 'image', runs: 4, credits: 4.5, unknownRuns: 1, failedChargedRuns: 1 }])
+  })
+  it('keeps the known sum for 9 billed runs plus 1 unknown run and converts APIMart USD receipts using the snapshot rate', async () => {
+    const nine = Array.from({ length: 9 }, (_, i) => run(`ok-${i}`, 1, 1)).flat()
+    const usdRun: NomiEvent[] = [
+      { v: 1, id: 'usd-req', seq: 1, ts: new Date(now - 86400000).toISOString(), source: 'runtime', type: 'vendor.call.requested', payload: { runId: 'usd-1', recipe: { vendorKey: 'apimart', modelKey: 'video' } } },
+      { v: 1, id: 'usd-done', seq: 2, ts: new Date(now - 86400000).toISOString(), source: 'runtime', type: 'vendor.call.completed', payload: { runId: 'usd-1', status: 'succeeded', cost: { amount: 0.15, unit: 'usd', provider: 'apimart' } } },
+    ]
+    const result = await summarizeModelUsage('apimart', [[...nine, ...run('unknown-1', 1, null), ...usdRun]], now)
+    expect(result[7]).toEqual([
+      { modelKey: 'image', runs: 10, credits: 9, unknownRuns: 1 },
+      { modelKey: 'video', runs: 1, credits: 1.5 },
+    ])
+  })
+  it('never double-counts when poll completion and error fallback both emit completion events', async () => {
+    const completed = run('poll-1', 1, 2.5)
+    const ipcGuardFallback: NomiEvent = {
+      v: 1, id: 'guard-1', seq: 3, ts: new Date(now - 86400000).toISOString(), source: 'runtime',
+      type: 'vendor.call.completed', payload: { runId: 'failed-abc12345', status: 'failed', assetCount: 0 },
+    }
+    const result = await summarizeModelUsage('apimart', [[...completed, completed[1], ipcGuardFallback]], now)
+    expect(result[7]).toEqual([{ modelKey: 'image', runs: 1, credits: 2.5 }])
   })
   it('starts today at local midnight, inside the rolling windows', async () => {
     const noon = new Date(2026, 10, 24, 12).getTime()

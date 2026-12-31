@@ -400,6 +400,12 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
   const rows = periods?.[period]
   const total = rows && usageTotal(rows)
   const amount = (v: number | null) => v === null ? t('settings.modelsHome.pending') : t('settings.modelsHome.credits', { amount: formatCreditValue(v, i18n.language) })
+  const rowNote = (entry: { credits: number | null; unknownRuns?: number; failedChargedRuns?: number }) => {
+    const notes: string[] = []
+    if (entry.failedChargedRuns && entry.failedChargedRuns > 0) notes.push(t('settings.modelsHome.failedCharged', { count: entry.failedChargedRuns }))
+    if (entry.credits !== null && entry.unknownRuns && entry.unknownRuns > 0) notes.push(t('settings.modelsHome.unknownRuns', { count: entry.unknownRuns }))
+    return notes.join(' · ')
+  }
   const periodLabel = (p: ModelUsagePeriod) => p === 'today' ? t('settings.modelsHome.today') : t('settings.modelsHome.days', { count: p })
   const spec = (p: ModelUnitPrice) => t(p.kind === 'video' ? 'settings.modelsHome.specVideo'
     : p.preview?.kind === 'output-estimate' ? 'settings.modelsHome.specImageQuality' : 'settings.modelsHome.specImage')
@@ -421,6 +427,7 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
     return <><span className="text-micro text-nomi-ink-60">{t(preview?.kind === 'unknown' ? UNKNOWN_SHORT_KEYS[preview.reason] : 'settings.modelsHome.unavailable')}</span> —</>
   }
   const row = 'grid grid-cols-[minmax(0,1fr)_auto_4rem] items-center gap-2 border-b border-nomi-line-soft px-2 py-1.5 text-caption'
+  const totalNote = total ? rowNote(total) : ''
   return <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="usage">
     <SettingsPageHeader title={t('settings.modelsHome.usageTitle')} subtitle={name} backLabel={t('common.back')} onBack={onBack} />
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
@@ -430,14 +437,25 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
           onChange={value => setPeriod(USAGE_PERIODS.find(p => String(p) === value) ?? 7)} />
         <span data-usage-scope className="text-micro text-nomi-ink-60">{t('settings.modelsHome.localScope')}</span></div>
       <div className="overflow-hidden rounded-nomi-lg border border-nomi-line-soft bg-nomi-ink-05/40">
-        {rows ? rows.map(r => <div key={r.modelKey} data-usage-model={r.modelKey} className={row}>
-          <span title={r.modelKey} className="truncate">{prices?.find(p => p.modelKey === r.modelKey)?.label || r.modelKey}</span>
-          <span>{amount(r.credits)}</span><span className="text-right">{t('settings.modelsHome.runs', { count: r.runs })}</span></div>)
+        {rows ? rows.map(r => {
+          const note = rowNote(r)
+          return <div key={r.modelKey} data-usage-model={r.modelKey} className={row}>
+            <div className="min-w-0">
+              <span title={r.modelKey} className="block truncate">{prices?.find(p => p.modelKey === r.modelKey)?.label || r.modelKey}</span>
+              {note && <span className="block truncate text-micro font-normal text-nomi-ink-60">{note}</span>}
+            </div>
+            <span className="tabular-nums">{amount(r.credits)}</span><span className="text-right tabular-nums">{t('settings.modelsHome.runs', { count: r.runs })}</span></div>
+        })
           : <p className="p-2 text-caption">{periods === undefined ? t('onboardingProviders.drawer.loading') : <>
             <span>{t('settings.modelsHome.unavailable')}</span> · <DesignButton type="button" size="xs" variant="subtle" className="text-nomi-accent" onClick={refresh}>{t('settings.modelsHome.retry')}</DesignButton>
           </>}</p>}
         {rows?.length === 0 && <p className="p-2 text-caption">{t('settings.modelsHome.empty')}</p>}
-        {total && <div className={row + ' bg-nomi-ink-05 font-semibold'}><span>{t('settings.modelsHome.total')}</span><span>{amount(total.credits)}</span><span className="text-right">{t('settings.modelsHome.runs', { count: total.runs })}</span></div>}
+        {total && <div className={row + ' bg-nomi-ink-05 font-semibold'}>
+          <div className="min-w-0">
+            <span className="block">{t('settings.modelsHome.total')}</span>
+            {totalNote && <span className="block truncate text-micro font-normal text-nomi-ink-60">{totalNote}</span>}
+          </div>
+          <span className="tabular-nums">{amount(total.credits)}</span><span className="text-right tabular-nums">{t('settings.modelsHome.runs', { count: total.runs })}</span></div>}
       </div>
       <p className="text-micro text-nomi-ink-60">{t('settings.modelsHome.receipt')}</p>
       <h3 className="text-caption font-semibold">{t('settings.modelsHome.rates')}</h3>

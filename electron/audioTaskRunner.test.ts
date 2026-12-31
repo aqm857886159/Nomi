@@ -27,6 +27,7 @@ import { writeGeneratedAsset } from "./assets/projectAssetStore";
 import { buildProfileHttpRequest } from "./catalog/profileHttpRequest";
 import { ELEVENLABS_MODELS } from "./catalog/elevenlabs";
 import type { Model, Vendor } from "./catalog/types";
+import * as vendorCallTrace from "./events/vendorCallTrace";
 
 const vendor = { key: "apimart", name: "APIMart", enabled: true, baseUrlHint: "https://api.apimart.ai", authType: "bearer", authHeader: "Authorization", createdAt: "", updatedAt: "" } as Vendor;
 const ttsModel = { modelKey: "sample-tts", vendorKey: "apimart", labelZh: "TTS", kind: "audio", enabled: true, createdAt: "", updatedAt: "" } as Model;
@@ -256,5 +257,42 @@ describe("runAudioTask（音频同步执行路径）", () => {
       request: { kind: "transcribe", prompt: "", extras: {} } as never,
       kind: "transcribe", taskId: "t4", projectId: "p", nodeId: "n", mapping: null,
     })).rejects.toThrow(/未提供音频/);
+  });
+
+  it("云端配音与云端转写记录 vendor 调用事件（含回传扣费）", async () => {
+    const reqSpy = vi.spyOn(vendorCallTrace, "traceVendorRequested").mockImplementation(() => undefined);
+    const doneSpy = vi.spyOn(vendorCallTrace, "traceVendorCompleted").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1, 2, 3, 4]).buffer, { status: 200 })));
+    await runAudioTask({
+      vendor, model: ttsModel, apiKey: "k",
+      request: { kind: "text_to_audio", prompt: "配音记账", extras: {} } as never,
+      kind: "text_to_audio", taskId: "t-trace-tts", projectId: "p", nodeId: "n", mapping: null,
+    });
+    expect(reqSpy).toHaveBeenCalledWith("p", expect.objectContaining({
+      runId: "t-trace-tts",
+      recipe: expect.objectContaining({ vendorKey: "apimart", modelKey: "sample-tts" }),
+    }));
+    expect(doneSpy).toHaveBeenCalledWith("p", expect.objectContaining({
+      runId: "t-trace-tts", status: "succeeded", assetCount: 1,
+    }));
+
+    reqSpy.mockClear();
+    doneSpy.mockClear();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ text: "听清了", data: { credits_cost: 0.4 } }), {
+      status: 200, headers: { "Content-Type": "application/json" },
+    })));
+    await runAudioTask({
+      vendor, model: whisperModel, apiKey: "k",
+      request: { kind: "transcribe", prompt: "", extras: { archetypeInput: { file: "data:audio/wav;base64,AAAA" } } } as never,
+      kind: "transcribe", taskId: "t-trace-stt", projectId: "p", nodeId: "n", mapping: null,
+    });
+    expect(reqSpy).toHaveBeenCalledWith("p", expect.objectContaining({
+      runId: "t-trace-stt",
+      recipe: expect.objectContaining({ vendorKey: "apimart", modelKey: "whisper-1" }),
+    }));
+    expect(doneSpy).toHaveBeenCalledWith("p", expect.objectContaining({
+      runId: "t-trace-stt", status: "succeeded", assetCount: 0,
+      cost: { amount: 0.4, unit: "credits", provider: "apimart" },
+    }));
   });
 });

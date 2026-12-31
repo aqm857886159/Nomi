@@ -12,7 +12,16 @@ export type ModelAccountBalance = {
   observedAt: number
 }
 
-export type ModelUsageRow = { modelKey: string; runs: number; credits: number | null }
+export type ModelUsageRow = {
+  modelKey: string
+  runs: number
+  /** 已知扣费之和；该模型所有笔都还没回数时为 null。 */
+  credits: number | null
+  /** 还没回数的笔数（缺省为 0）。 */
+  unknownRuns?: number
+  /** 失败但供应商真扣了费的笔数（缺省为 0）。 */
+  failedChargedRuns?: number
+}
 /** 'today' starts at local midnight; 7 and 30 are rolling day windows. */
 export type ModelUsagePeriod = 'today' | 7 | 30
 export type ModelUsagePeriods = Record<ModelUsagePeriod, ModelUsageRow[]>

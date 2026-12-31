@@ -12,6 +12,7 @@ import { projectOnboardingConnections } from './onboardingDrawerConnections'
 import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
 import { projectModelSettingsCatalog } from './modelSettingsCatalogProjection'
 import { ModelUsagePage } from './ModelSettingsWorkspacePages'
+import { usageTotal } from './useModelUsage'
 import { MoreBuiltinPlatformsPage } from './ModelSettingsSecondaryPages'
 import { ModelSettingsHome } from './ModelSettingsHome'
 
@@ -245,5 +246,46 @@ describe('ModelSurfaces connection ownership', () => {
       expect(sentence).not.toMatch(/[\u200B-\u200D\u2060\uFEFF]/)
     }
     expect(i18n.t('settings.ai.defaultModels.hint')).not.toMatch(/[\u200B-\u200D\u2060\uFEFF]/)
+  })
+
+  it('shows billed failures and pending receipts without wiping known totals in both zh-CN and en', async () => {
+    const previousLanguage = i18n.language
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    const rows = [
+      { modelKey: 'gpt-image-2', runs: 4, credits: 4.5, unknownRuns: 1, failedChargedRuns: 1 },
+      { modelKey: 'whisper-1', runs: 1, credits: null, unknownRuns: 1 },
+    ]
+    expect(usageTotal(rows)).toEqual({ runs: 5, credits: 4.5, unknownRuns: 2, failedChargedRuns: 1 })
+    vi.stubGlobal('nomiDesktop', { onboarding: {
+      modelUsage: () => ({ today: rows, 7: rows, 30: rows }),
+      modelUnitPrices: () => [{ modelKey: 'gpt-image-2', label: 'GPT Image 2', kind: 'image', preview: null }],
+    } })
+    try {
+      await i18n.changeLanguage('zh-CN')
+      await act(async () => { root.render(<MantineProvider><ModelUsagePage vendor="apimart" name="APIMart" onBack={() => {}} /></MantineProvider>); await Promise.resolve() })
+      expect(container.textContent).toContain('4.5 积分')
+      expect(container.textContent).toContain('含 1 笔扣了钱、没出来')
+      expect(container.textContent).toContain('另有 1 笔供应商没回扣费')
+      expect(container.textContent).toContain('另有 2 笔供应商没回扣费')
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.pending'))
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.receipt'))
+
+      await i18n.changeLanguage('en')
+      await act(async () => { root.render(<MantineProvider><ModelUsagePage vendor="apimart" name="APIMart" onBack={() => {}} /></MantineProvider>); await Promise.resolve() })
+      expect(container.textContent).toContain('4.5 credits')
+      expect(container.textContent).toContain('incl. 1 charged, no output')
+      expect(container.textContent).toContain('plus 1 with no charge reported')
+      expect(container.textContent).toContain('plus 2 with no charge reported')
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.pending'))
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.receipt'))
+    } finally {
+      await act(async () => root.unmount())
+      vi.unstubAllGlobals()
+      await i18n.changeLanguage(previousLanguage)
+    }
   })
 })

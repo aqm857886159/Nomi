@@ -16,9 +16,32 @@ export function useModelUsage(vendor: string) {
   return { periods, refresh }
 }
 
-export function usageTotal(rows: ModelUsageRow[]) {
-  return rows.reduce<{ runs: number; credits: number | null }>((sum, row) => ({
-    runs: sum.runs + row.runs,
-    credits: sum.credits === null || row.credits === null ? null : sum.credits + row.credits,
-  }), { runs: 0, credits: 0 })
+export type ModelUsageTotal = {
+  runs: number
+  credits: number | null
+  unknownRuns: number
+  failedChargedRuns: number
+}
+
+export function usageTotal(rows: ModelUsageRow[]): ModelUsageTotal {
+  let runs = 0
+  let knownCredits = 0
+  let hasKnown = false
+  let unknownRuns = 0
+  let failedChargedRuns = 0
+  for (const row of rows) {
+    runs += row.runs
+    if (row.credits !== null) {
+      knownCredits += row.credits
+      hasKnown = true
+    }
+    unknownRuns += row.unknownRuns ?? (row.credits === null ? row.runs : 0)
+    failedChargedRuns += row.failedChargedRuns ?? 0
+  }
+  return {
+    runs,
+    credits: hasKnown ? knownCredits : rows.length === 0 ? 0 : null,
+    unknownRuns,
+    failedChargedRuns,
+  }
 }
