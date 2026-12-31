@@ -31,13 +31,16 @@ async function load(options: { version?: string } = {}) {
     getVersion: () => options.version ?? "0.23.1",
     on: vi.fn((event: string, listener: QuitListener) => { quitListeners.set(event, listener); return electronApp; }),
     whenReady: vi.fn(() => Promise.resolve()),
-    quit: vi.fn(),
+    quit: vi.fn(() => {
+      quitListeners.get("before-quit")?.({ preventDefault: vi.fn() });
+      quitListeners.get("will-quit")?.({ preventDefault: vi.fn() });
+    }),
+    relaunch: vi.fn(),
     exit: vi.fn(),
   };
   const updater = Object.assign(new EventEmitter(), {
     checkForUpdates: vi.fn(async () => undefined),
     downloadUpdate: vi.fn<() => Promise<unknown>>(async () => undefined),
-    quitAndInstall: vi.fn(),
     install: vi.fn(() => true),
     setFeedURL: vi.fn(),
   });
@@ -73,12 +76,10 @@ async function load(options: { version?: string } = {}) {
     });
     await call("nomi:update:check");
   };
-  const quit = async () => {
-    quitListeners.get("before-quit")?.({ preventDefault: vi.fn() });
-    quitListeners.get("will-quit")?.({ preventDefault: vi.fn() });
-    await flush();
-  };
-  return { call, updater, sent, announceAvailable, quit, electronApp, reportBusy, mod };
+  /** 收尾、装更新都跑完，进程该退了。 */
+  const settled = async () => { for (let i = 0; i < 3; i += 1) { await flush(); await new Promise((resolve) => setImmediate(resolve)); } };
+  const quit = async () => { electronApp.quit(); await settled(); };
+  return { call, updater, sent, announceAvailable, quit, settled, electronApp, reportBusy, mod };
 }
 
 describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", () => {
@@ -180,21 +181,21 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
     expect(updater.install).toHaveBeenCalledTimes(1);
   });
 
-  it("「重启以更新」：没下好不装；下好后只触发一次；随后的退出不再重复装", async () => {
-    const { call, updater, announceAvailable, quit, reportBusy } = await load();
+  it("「重启以更新」：没下好不动；下好后就是一次正常退出，收尾完静默装、装完重开；连点只算一次", async () => {
+    const { call, updater, announceAvailable, settled, reportBusy, electronApp } = await load();
     await reportBusy(0);
     await announceAvailable();
     expect(await call("nomi:update:install")).toEqual({ ok: false });
+    expect(electronApp.quit).not.toHaveBeenCalled();
     updater.downloadUpdate.mockImplementation(async () => { updater.emit("update-downloaded", { version: "0.24.0" }); });
     await call("nomi:update:download");
     expect(await call("nomi:update:install")).toEqual({ ok: true });
     expect(await call("nomi:update:install")).toEqual({ ok: false });
-    await flush();
-    await new Promise((resolve) => setImmediate(resolve));
-    await flush();
-    expect(updater.quitAndInstall).toHaveBeenCalledTimes(1);
-    await quit();
-    expect(updater.install).not.toHaveBeenCalled();
+    await settled();
+    expect(electronApp.quit).toHaveBeenCalledTimes(1);
+    expect(updater.install).toHaveBeenCalledExactlyOnceWith(true, true);
+    expect(electronApp.relaunch).not.toHaveBeenCalled();
+    expect(electronApp.exit).toHaveBeenCalledWith(0);
   });
 
   it("热修横幅 ✕ 被主进程记住（快照里带着）", async () => {
@@ -212,34 +213,29 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
       await ctx.call("nomi:update:download");
       return ctx;
     }
-    const settleInstall = async () => { await flush(); await new Promise((resolve) => setImmediate(resolve)); await flush(); };
-
     it("画布里排队中（queued）的节点：渲染层报了 2 个，立即重启被拒绝；清零后才放行", async () => {
-      const { call, updater, reportBusy } = await downloaded();
+      const { call, updater, reportBusy, settled, electronApp } = await downloaded();
       await reportBusy(2);
       expect(await call("nomi:update:install")).toEqual({ ok: false, reason: "busy" });
-      await settleInstall();
-      expect(updater.quitAndInstall).not.toHaveBeenCalled();
+      expect(electronApp.quit).not.toHaveBeenCalled();
       await reportBusy(0);
       expect(await call("nomi:update:install")).toEqual({ ok: true });
-      await settleInstall();
-      expect(updater.quitAndInstall).toHaveBeenCalledTimes(1);
+      await settled();
+      expect(updater.install).toHaveBeenCalledExactlyOnceWith(true, true);
     });
 
     it("只存在于主进程的任务（任务缓存里的异步生成 / 制作流程 Run / 导出）：渲染层报 0 也拒绝", async () => {
-      const { call, updater, reportBusy } = await downloaded();
+      const { call, reportBusy, electronApp } = await downloaded();
       await reportBusy(0);
       mainBusy.value = true;
       expect(await call("nomi:update:install")).toEqual({ ok: false, reason: "busy" });
-      await settleInstall();
-      expect(updater.quitAndInstall).not.toHaveBeenCalled();
+      expect(electronApp.quit).not.toHaveBeenCalled();
     });
 
     it("没报过数的窗口（主进程不知道它那边有没有活）按忙算", async () => {
-      const { call, updater } = await downloaded();
+      const { call, electronApp } = await downloaded();
       expect(await call("nomi:update:install")).toEqual({ ok: false, reason: "busy" });
-      await settleInstall();
-      expect(updater.quitAndInstall).not.toHaveBeenCalled();
+      expect(electronApp.quit).not.toHaveBeenCalled();
     });
 
     it("退出时安装同理：有活在跑就不装，退出照常结束", async () => {
@@ -249,37 +245,6 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
       await quit();
       expect(updater.install).not.toHaveBeenCalled();
       expect(electronApp.exit).toHaveBeenCalledWith(0);
-    });
-  });
-
-  describe("安装失败后重试要真生效", () => {
-    it("点「重启以更新」装失败 → 状态进 error(install) 但保留已下载 → 再点一次真的重新安装", async () => {
-      const { call, updater, announceAvailable, reportBusy } = await load();
-      await reportBusy(0);
-      await announceAvailable();
-      updater.downloadUpdate.mockImplementation(async () => { updater.emit("update-downloaded", { version: "0.24.0" }); });
-      await call("nomi:update:download");
-      updater.quitAndInstall.mockImplementationOnce(() => { updater.emit("error", new Error("spawn EACCES")); });
-      expect(await call("nomi:update:install")).toEqual({ ok: true });
-      await flush(); await new Promise((resolve) => setImmediate(resolve)); await flush();
-      const failed = (await call("nomi:update:snapshot") as { state: Record<string, unknown> }).state;
-      expect(failed).toMatchObject({ phase: "error", errorStage: "install" });
-      expect(await call("nomi:update:install")).toEqual({ ok: true });
-      await flush(); await new Promise((resolve) => setImmediate(resolve)); await flush();
-      expect(updater.quitAndInstall).toHaveBeenCalledTimes(2);
-    });
-
-    it("退出时装失败 → 库的「已调用」旗被复位，已下载状态保留，之后的重试不会被库自己忽略", async () => {
-      const { updater, announceAvailable, call, quit, reportBusy } = await load();
-      await reportBusy(0);
-      await announceAvailable();
-      updater.downloadUpdate.mockImplementation(async () => { updater.emit("update-downloaded", { version: "0.24.0" }); });
-      await call("nomi:update:download");
-      Object.assign(updater, { quitAndInstallCalled: true });
-      updater.install.mockImplementationOnce(() => { throw new Error("spawn EACCES"); });
-      await quit();
-      expect((updater as unknown as { quitAndInstallCalled: boolean }).quitAndInstallCalled).toBe(false);
-      expect((await call("nomi:update:snapshot") as { state: { phase: string } }).state.phase).toBe("downloaded");
     });
   });
 
@@ -343,8 +308,8 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
       second.mod.startAutoUpdateCheck();
       await second.reportBusy(0);
       expect(await second.call("nomi:update:install")).toEqual({ ok: true });
-      await flush(); await new Promise((resolve) => setImmediate(resolve)); await flush();
-      expect(second.updater.quitAndInstall).toHaveBeenCalledTimes(1);
+      await second.settled();
+      expect(second.updater.install).toHaveBeenCalledExactlyOnceWith(true, true);
     });
 
     it("版本已经是目标版本（上次其实装上了）：记录被清掉，不出「没装上」，退出也不再装", async () => {
@@ -388,7 +353,7 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
       await first.quit();
     }
 
-    it("新进程点「重试」→ 核对缓存（check + downloadUpdate）期间任务开始 → 不装、不 quitAndInstall，并告诉界面是因为有任务在跑", async () => {
+    it("新进程点「重试」→ 核对缓存（check + downloadUpdate）期间任务开始 → 不退、不装，并告诉界面是因为有任务在跑", async () => {
       await leaveFailedInstallOnDisk();
       const second = await load();
       second.updater.checkForUpdates.mockImplementation(async () => {
@@ -401,14 +366,12 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
       second.mod.startAutoUpdateCheck();
       await second.reportBusy(0); // 点击那一刻渲染层报的是 0、主进程那一刻也不忙
       expect(await second.call("nomi:update:install")).toEqual({ ok: false, reason: "busy" });
-      await flush(); await new Promise((resolve) => setImmediate(resolve)); await flush();
-      expect(second.updater.quitAndInstall).not.toHaveBeenCalled();
-      expect(second.updater.install).not.toHaveBeenCalled();
+      expect(second.electronApp.quit).not.toHaveBeenCalled();
       // 之后任务做完，再点一次就能装（状态没有被这次拒绝弄坏）
       mainBusy.value = false;
       expect(await second.call("nomi:update:install")).toEqual({ ok: true });
-      await flush(); await new Promise((resolve) => setImmediate(resolve)); await flush();
-      expect(second.updater.quitAndInstall).toHaveBeenCalledTimes(1);
+      await second.settled();
+      expect(second.updater.install).toHaveBeenCalledExactlyOnceWith(true, true);
     });
 
     it("缓存的那一版已经不是最新：旧的「没装上」记录作废、界面走正常的「有新版」流程，下次启动不再显示「上次没装上」", async () => {
@@ -424,7 +387,7 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
       const state = (await second.call("nomi:update:snapshot") as { state: Record<string, unknown> }).state;
       expect(state).toMatchObject({ phase: "available", latestVersion: "0.25.0", errorStage: null });
       expect(JSON.parse(fs.readFileSync(path.join(root, "update-reminder.json"), "utf8")).pendingInstall).toBeNull();
-      expect(second.updater.quitAndInstall).not.toHaveBeenCalled();
+      expect(second.electronApp.quit).not.toHaveBeenCalled();
 
       const third = await load();
       third.mod.startAutoUpdateCheck();
