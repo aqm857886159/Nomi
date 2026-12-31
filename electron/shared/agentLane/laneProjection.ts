@@ -483,7 +483,8 @@ export function projectLaneSnapshot(
       cacheReadTokens: usage.cacheRead,
       cacheWriteTokens: usage.cacheWrite,
       totalTokens: usage.totalTokens,
-      cost: costMetric(snapshot, facts.pricing, walk.sawSettledTurn),
+      // 持久会话按各次请求的历史依据汇总。一次性请求没有会话。
+      ...(snapshot.stats.chatCosts ?? { cost: costMetric(snapshot, facts.pricing, walk.sawSettledTurn) }),
       context: facts.context ?? NOT_MEASURED,
       reasoningTokens: reasoningMetric(facts.supportedThinkingLevels, walk),
     },

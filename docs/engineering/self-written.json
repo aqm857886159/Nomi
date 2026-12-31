@@ -8088,6 +8088,7 @@
       "status": "justified",
       "paths": [
         "electron/agentLane/laneSession.mts",
+        "electron/agentLane/laneSessionEntries.mts",
         "electron/agentLane/laneOpeningWords.mts",
         "electron/agentLane/laneSessionV4Migration.mts",
         "electron/agentLane/laneFileSystem.mts",
@@ -8107,8 +8108,8 @@
           "source": "https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights"
         },
         {
-          "name": "pi 1.7.0 的 SessionManager v3 / buildSessionProjection / appendContextEdit（在用）",
-          "source": "electron/agentLane/laneSession.mts:13"
+          "name": "pi 1.10.0 的 SessionManager v3 / parseSessionEntries / buildSessionProjection（在用）",
+          "source": "electron/agentLane/laneSession.mts:100"
         },
         {
           "name": "pi 会话文件不指定 mode（世界可读）且不包含 0.85.1 实验 harness v4 分支迁回 v3",
@@ -8202,10 +8203,11 @@
     },
     {
       "id": "lane-trace",
-      "capability": "pi 条目的可重建视图：耗时记录、位置脱敏、回执权威关联",
+      "capability": "pi 条目的可重建视图：耗时记录、位置脱敏、回执权威关联和保留对话的费用估算",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneTrace.mts",
+        "electron/agentLane/laneChatCosts.mts",
         "electron/agentLane/laneTraceRecorder.mts",
         "electron/agentLane/lanePhaseTiming.mts",
         "electron/capabilityCore/rendererRequestObservation.ts",
