@@ -4,6 +4,14 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '../../../design'
 import i18n from '../../../i18n'
+import type { Editor } from '@tiptap/react'
+import { NomiEntryButton } from '../../../ui/app-shell/shell/ShellNomiEntry'
+import { useNomiEntry } from '../../../ui/app-shell/shell/useNomiEntry'
+import { collapseAgent } from '../../../ui/app-shell/shell/agentFormStore'
+import { useResidentComposerContext } from '../resident/ResidentComposerContext'
+import { createResidentCanvasDraft } from '../resident/residentContextSnapshot'
+import { focusComposerEditor, useResidentComposerFocusRequest } from '../residentComposerFocus'
+import { useGenerationCanvasReactFlowProjection } from '../../generationCanvas/reactFlow/useGenerationCanvasReactFlowProjection'
 import { GenerationFlowHandleMenuScope } from '../../generationCanvas/reactFlow/generationFlowNodeContext'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
@@ -77,6 +85,80 @@ describe('canvas references in the resident assistant', () => {
     expect(chips()[1]?.textContent).toContain('Deleted')
     expect(chips()[1]?.querySelector('img')).toBeNull()
     expect(host.querySelector('[data-v4-chip] button, [data-v4-clear-canvas-selection]')).toBeNull()
+  })
+
+  it('opens the top-right toggle with the current selection and the caret in the composer', async () => {
+    const { nodes, selectedNodeIds } = useGenerationCanvasStore.getState()
+    const canvasDraft = createResidentCanvasDraft()
+    function CanvasAssistant() {
+      const entry = useNomiEntry('generation')
+      const references = useResidentComposerContext('generation', [], key => key, vi.fn(), canvasDraft)
+      const [editor, setEditor] = React.useState<Editor | null>(null)
+      useResidentComposerFocusRequest(React.useCallback(() => focusComposerEditor(editor), [editor]))
+      return <>
+        <NomiEntryButton look={entry.look} pendingCount={entry.pendingCount} open={entry.open} label={entry.label} onClick={entry.toggle} />
+        <div hidden={!entry.open}><AgentPanelV4Composer draft={draft} chips={references} onEditorReady={setEditor} /></div>
+      </>
+    }
+    try {
+      collapseAgent('generation')
+      await act(async () => root.render(<TooltipProvider><CanvasAssistant /></TooltipProvider>))
+      const toggle = host.querySelector<HTMLButtonElement>('[data-shell-nomi-entry]')!
+      expect(toggle.getAttribute('aria-pressed')).toBe('false')
+      const selection = ['n1', 'n2', 'n3']
+      await act(async () => useGenerationCanvasStore.setState({
+        nodes: selection.map((id, index) => ({
+          id, kind: 'image', title: id, position: { x: 0, y: 0 },
+          result: { id, type: 'image', url: node(index + 1).cover!, createdAt: 1 },
+        })),
+        selectedNodeIds: selection,
+      }))
+      const ids = () => chips().map(chip => chip.dataset.v4ChipId)
+      const expected = selection.map(id => `canvas-node:${id}`)
+      expect(ids()).toEqual(expected)
+      toggle.focus()
+      await act(async () => toggle.click())
+      await act(async () => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
+      expect(toggle.getAttribute('aria-pressed')).toBe('true')
+      expect(document.activeElement).toBe(host.querySelector('[data-v4-control="input"]'))
+      expect(ids()).toEqual(expected)
+      expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual(selection)
+    } finally {
+      await act(async () => {
+        collapseAgent('generation')
+        useGenerationCanvasStore.setState({ nodes, selectedNodeIds })
+      })
+    }
+  })
+
+  it('lights the reference without replacing the selected flow node before a connection drag', async () => {
+    const { selectedNodeIds } = useGenerationCanvasStore.getState()
+    const selection = ['n1']
+    const nodes = [{ id: 'n1', kind: 'image' as const, title: '1', position: { x: 0, y: 0 } }]
+    const input = { nodes, selectedNodeIds: selection, edges: [], edgeNodeById: new Map(), selectedEdgeId: null, readOnly: false }
+    const projected = vi.fn()
+    function CanvasNode() {
+      const { flowNodes } = useGenerationCanvasReactFlowProjection(input)
+      projected(flowNodes[0])
+      return <div data-hover-node-id="n1"><span className="react-flow__handle" /></div>
+    }
+    useGenerationCanvasStore.setState({ selectedNodeIds: selection })
+    try {
+      await act(async () => root.render(<TooltipProvider>
+        <GenerationFlowHandleMenuScope open={vi.fn()}><CanvasNode /></GenerationFlowHandleMenuScope>
+        <AgentPanelV4Composer chips={[node(1)]} />
+      </TooltipProvider>))
+      const original = projected.mock.lastCall![0]
+      const handle = host.querySelector('.react-flow__handle')!
+      await act(async () => { handle.dispatchEvent(new MouseEvent('pointermove', { bubbles: true })) })
+      expect(chips()[0]!.dataset.chipLit).toBe('true')
+      expect(projected.mock.lastCall![0]).toBe(original)
+      await act(async () => { handle.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
+      expect(chips()[0]!.dataset.chipLit).toBeUndefined()
+      expect(projected.mock.lastCall![0]).toBe(original)
+    } finally {
+      await act(async () => useGenerationCanvasStore.setState({ selectedNodeIds }))
+    }
   })
 
   it('tracks the selected card underneath the React Flow marquee without taking over drag events', async () => {

@@ -83,7 +83,7 @@ export function GenerationFlowHandleMenuScope({
       ? document.elementsFromPoint(event.clientX, event.clientY).find(el => el.hasAttribute('data-hover-node-id'))
       : event.target
     const id = resolveHoveredNodeIdFromTarget(target ?? null)
-    if (id && selectedNodeIds.includes(id)) useNodeExternalHighlightStore.getState().claimHover(id, owner)
+    if (id && selectedNodeIds.includes(id)) useNodeExternalHighlightStore.getState().claimHover(id, owner, 'canvas')
     else releaseSelection()
   }, [owner, releaseSelection])
 

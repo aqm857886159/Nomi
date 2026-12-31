@@ -12,8 +12,6 @@ import * as NodeFloatingToolbarModule from '../nodes/NodeFloatingToolbar'
 import ImageQuickActionsToolbar from './ImageQuickActionsToolbar'
 import { CanvasSelectionToolbar } from '../components/CanvasSelectionToolbar'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { useResidentComposerFocusStore } from '../../ai/residentComposerFocus'
-import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
@@ -100,7 +98,7 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
     }
   })
 
-  it('A. ImageQuickActionsToolbar starts with Ask Nomi and keeps <= 6 original actions, unified menu triggers (no split/dialog mismatch), and uniform h-7/rounded-nomi-sm geometry', async () => {
+  it('A. ImageQuickActionsToolbar starts with video creation and keeps at most six actions, unified menu triggers (no split/dialog mismatch), and uniform h-7/rounded-nomi-sm geometry', async () => {
     await i18n.changeLanguage('zh-CN')
     const { container, cleanup } = await renderDom(
       <ReactFlowProvider>
@@ -128,8 +126,8 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
       expect(toolbar).not.toBeNull()
       expect(toolbar?.getAttribute('data-board')).toBe('u2.image-toolbar.shell')
       const buttons = [...toolbar!.querySelectorAll('button')]
-      expect(buttons[0]?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.selection.askNomi', { lng: 'zh-CN' }))
-      expect(buttons.slice(1).length).toBeLessThanOrEqual(6)
+      expect(buttons[0]?.getAttribute('aria-label')).toBe(i18n.t('creationAi.selection.video'))
+      expect(buttons.length).toBeLessThanOrEqual(6)
       for (const btn of buttons) {
         expect(btn.className).toContain('h-7')
         expect(btn.className).toContain('rounded-nomi-sm')
@@ -155,39 +153,30 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
     }
   })
 
-  it('multi-select opens the same assistant first, preserves the selection and asks for focus without sending', async () => {
-    await i18n.changeLanguage('en')
-    const workbench = useWorkbenchStore.getState()
-    const previousFocus = useResidentComposerFocusStore.getState()
-    const previousIds = useGenerationCanvasStore.getState().selectedNodeIds
-    const ids = ['first', 'second']
-    const otherAction = vi.fn()
+  it.each([true, false])('multi-select keeps only canvas actions with the assistant collapsed=%s', async collapsed => {
+    const { projectAgentDockCollapsed } = useWorkbenchStore.getState()
+    useWorkbenchStore.setState({ projectAgentDockCollapsed: collapsed })
+    const group = vi.fn()
     const { container, cleanup } = await renderDom(
       <CanvasSelectionToolbar
-        selectedCount={ids.length} transform="none" contactSheetCount={2}
-        onGroupSelectedNodes={otherAction} onBuildContactSheet={otherAction}
-        onSaveWorkflow={otherAction} onClearSelection={otherAction}
+        selectedCount={2} transform="none" contactSheetCount={2}
+        onGroupSelectedNodes={group} onBuildContactSheet={vi.fn()}
+        onSaveWorkflow={vi.fn()} onClearSelection={vi.fn()}
       />,
     )
     try {
-      useGenerationCanvasStore.setState({ selectedNodeIds: ids })
-      await act(async () => useWorkbenchStore.setState({ projectAgentDockCollapsed: true }))
-      useResidentComposerFocusStore.setState({ request: null })
-      const first = container.querySelector('button')!
-      expect(first.getAttribute('aria-label')).toBe(i18n.t('generationCommon.selection.askNomi', { lng: 'en' }))
-      await act(async () => first.click())
-      expect(useWorkbenchStore.getState().projectAgentDockCollapsed).toBe(false)
-      expect(container.querySelector(`button[aria-label="${i18n.t('generationCommon.selection.askNomi', { lng: 'en' })}"]`)).toBeNull()
-      expect(useResidentComposerFocusStore.getState().request).not.toBeNull()
-      expect(useWorkbenchStore.getState().projectAgentDraft).toBe(workbench.projectAgentDraft)
-      expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual(ids)
-      expect(otherAction).not.toHaveBeenCalled()
+      const buttons = [...container.querySelectorAll('button')]
+      expect(buttons.map(button => button.getAttribute('aria-label'))).toEqual([
+        i18n.t('generationCommon.selection.group'),
+        i18n.t('generationCommon.contactSheet.action', { count: 2 }),
+        i18n.t('generationCommon.selection.saveWorkflow'),
+        i18n.t('generationCommon.selection.clear'),
+      ])
+      buttons[0]!.click()
+      expect(group).toHaveBeenCalledOnce()
     } finally {
       await cleanup()
-      useResidentComposerFocusStore.setState(previousFocus)
-      useGenerationCanvasStore.setState({ selectedNodeIds: previousIds })
-      useWorkbenchStore.setState({ projectAgentDockCollapsed: workbench.projectAgentDockCollapsed, agentRecallNonce: workbench.agentRecallNonce })
-      await i18n.changeLanguage('zh-CN')
+      useWorkbenchStore.setState({ projectAgentDockCollapsed })
     }
   })
 
