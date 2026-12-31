@@ -2,14 +2,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import tileRoutes from '../src/devlab/designLab/tileLock/tileRoutes.json' with { type: 'json' }
+import { joinedPatterns } from './pre-push-related-tests.mjs'
 import { gitPaths, splitNulPaths } from './lib/gitPaths.mjs'
 import { assertTestsClaimed, findOrphanTests, isDefaultVitestFile, isTestStyleFile, otherLaneOf } from './lib/testLanes.mjs'
 import { makeTempDir } from './_test-temp.mjs'
 import { HEADROOM_OUT_ENV, HEADROOM_RATIO, formatHeadroomFailure, headroomViolations } from './vitest-headroom-reporter.mjs'
 
+const { SCREEN_DIRS, TILE_LOCK_GROUPS } = tileRoutes
+
 // 快检车道的每条 Vitest 命令都设 NOMI_VITEST_HEADROOM_OUT，让 vitest.config.ts 里常挂的余量量具写出结果，跑完在这里判红
 // （见 vitest-headroom-reporter.mjs 顶部：PR 上单跑就用掉一半超时的，合入后满载分片必超时）。
-
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -36,10 +39,6 @@ function isSourceFile(file) {
   return /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(file)
 }
 
-function escapeRegExp(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
 function trackedTestFiles(projectRoot = root) {
   // 非 git 临时夹具目录（如单测里的 makeProject）不走 git ls-files，也不退回全盘遍历。
   if (!fs.existsSync(path.join(projectRoot, '.git'))) return []
@@ -50,8 +49,8 @@ function trackedTestFiles(projectRoot = root) {
 
 function testsReferencingNonSource(nonSourceFiles, projectRoot = root) {
   if (nonSourceFiles.length === 0) return []
-  const patterns = nonSourceFiles.map(
-    (file) => new RegExp(`['"\`](?:\\.{1,2}\\/)*${escapeRegExp(file)}['"\`]`),
+  const patterns = joinedPatterns(nonSourceFiles.map(RegExp.escape)).map(
+    (group) => new RegExp(`['"\`](?:\\.{1,2}\\/)*(?:${group})['"\`]`),
   )
   const matched = []
   for (const testFile of trackedTestFiles(projectRoot)) {
@@ -106,6 +105,18 @@ export function selectFocusedTargets(files, projectRoot = root) {
   // 非源码改动（README、docs/**、JSON 等）不在 JS/TS import 图里，vitest related 抓不到；
   // 从 git ls-files 取测试清单，按字面仓库相对路径把读它的 vitest / node:test 选进来。
   for (const testFile of testsReferencingNonSource(nonSourceFiles, projectRoot)) tests.add(testFile)
+
+  // tileSnapshotPath 在运行时拼路径，字面路径引用和 Vitest import 图都看不见它。
+  for (const file of nonSourceFiles) {
+    const tile = /^src\/devlab\/designLab\/([^/]+)\/__snapshots__\/[^/]+\.snap$/.exec(file)
+    if (!tile) continue
+    const group = Object.entries(TILE_LOCK_GROUPS).find(([, screens]) => screens.some((id) => SCREEN_DIRS[id] === tile[1]))
+    if (!group && !exists(file)) continue // 整屏连登记一起删除，旧目录不再有对应测试。
+    if (!group) throw new Error('未登记样张快照目录：' + file)
+    const suite = 'src/devlab/designLab/tileLock/lock-' + group[0] + '.test.tsx'
+    if (!exists(suite)) throw new Error('找不到样张所属测试：' + suite)
+    tests.add(suite)
+  }
 
   // Node 回放没有 Vitest 依赖边。复用原有集合去重，只选输出离线报告的两份测试。
   if (normalized.some(affectsShortFilm)) {

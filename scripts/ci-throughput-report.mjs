@@ -4,7 +4,7 @@
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { QUALITY_GATE_WORKFLOW, stripLogPrefix } from './block-radar.mjs'
-import { execGhReadSync } from './lib/transientRetry.mjs'
+import { execGhReadSync, readGhJobLog } from './lib/transientRetry.mjs'
 
 const workflow = 'quality-gate.yml'
 const sampleSize = 15
@@ -111,7 +111,7 @@ export function collectReport({ gh = (args) => execGhReadSync(args, { timeout: 6
     if (jobs.length !== pages[0].total_count) throw new Error(`Incomplete job list for ${run.databaseId}`)
     if (jobs.some((job) => job.run_attempt > run.attempt)) throw new Error(`Run ${run.databaseId} changed during collection`)
     const scope = jobs.findLast((job) => job.name === 'Validation Scope' && job.conclusion === 'success')
-    const log = scope ? api(`jobs/${scope.id}/logs`, '--allow-escape-sequences') : ''
+    const log = scope ? readGhJobLog(gh, repo, scope.id) : ''
     return measureRun(run, jobs, log)
   })
   return { ...backlog, ...summarize(rows, details) }

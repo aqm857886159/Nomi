@@ -26,6 +26,7 @@ import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 // 卡上的话一律从词典按键取，不在这里另抄：10-08 改过一轮金额文案，抄着旧词的断言从那以后就红着。
 const LOCALE = 'zh-CN'
 const batch = (key, values = {}) => uiTextWith(LOCALE, `generationCommon.production.batch.${key}`, values)
+const points = (value) => uiTextWith(LOCALE, 'generationCommon.composer.sendCost.creditsPill', { value })
 const batchTitle = uiText(LOCALE, 'runtime.capability.generationGateBatchTitle')
 
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/mcp-generation-multishot-confirm')
@@ -123,9 +124,9 @@ try {
   check(await rows.count() === 3, '逐镜清单渲染出 3 行')
   check(cardText.includes('雨夜，阿雨推开便利店玻璃门') && cardText.includes('即梦（文生图）'), '逐镜行显示画面一句 + 模型·模式人话')
   const priceOf = (index) => rows.nth(index).locator('[data-production-shot-price]')
-  check(await priceOf(0).innerText() === batch('shotPrice', { amount: 4 }) && await priceOf(1).innerText() === batch('shotPrice', { amount: 6 }), '已定价镜显示单价（¥4 / ¥6）')
-  // 估不出价的那镜说「还不知道」，不伪造 ¥0。
-  check(await priceOf(2).getAttribute('data-production-shot-price') === 'unknown' && await priceOf(2).innerText() === batch('shotPriceUnknown') && !cardText.includes('¥0'), '未定价镜如实说还不知道，绝不伪造 ¥0')
+  check(await priceOf(0).innerText() === points(4) && await priceOf(1).innerText() === points(6), '已定价镜显示单价（4 点 / 6 点）')
+  // 估不出价的那镜说「还不知道」，不伪造 0。
+  check(await priceOf(2).getAttribute('data-production-shot-price') === 'unknown' && await priceOf(2).innerText() === batch('shotPriceUnknown') && !/[¥$]|CNY/.test(cardText), '未定价镜如实说还不知道；整张卡不印货币符号')
 
   // 降级镜：整行浅警示底 + 人话徽标「该模型认不了脸」。
   const degradedRow = card.locator('[data-production-shot-degraded="true"]')
@@ -140,9 +141,9 @@ try {
   const footer = card.locator('[data-production-footer]')
   check(await expect(footer).toHaveCount(1).then(() => true, () => false), '固定 footer 存在')
   const footerText = await footer.innerText()
-  check(footerText.includes(batch('estimateTotalWithUnknown', { amount: batch('shotPrice', { amount: 12 }), count: 1 })), '费用块：汇总一行（含主角 ¥2 + 镜头 ¥4 + ¥6 = ¥12）+ 明示有 1 项价未知')
+  check(footerText.includes(batch('estimateTotalWithUnknown', { amount: points(12), count: 1 })), '费用块：汇总一行（含主角 2 + 镜头 4 + 6 = 12 点）+ 明示有 1 项价未知')
   check(footerText.includes(batch('retryPromise')), '费用块含单镜返工承诺句')
-  check(await footer.locator('[data-production-hard-limit="set"]').innerText() === batch('maxSpend', { amount: batch('shotPrice', { amount: 30 }) }), '右侧写明上限 30')
+  check(await footer.locator('[data-production-hard-limit="set"]').innerText() === batch('maxSpend', { amount: points(30) }), '右侧写明上限 30')
   check(footerText.includes(batch('frozenLead')) && MULTISHOT_PAYLOAD.frozenItems.every((item) => footerText.includes(batch(`frozen.${item}`))), '冻结项一行：确认后不可再改 镜头清单/模型/参考/价格')
   check(footerText.includes(batch('trialFirst', { amount: 4 })), 'footer 左侧「先试拍第 1 镜」文字链')
   check(footerText.includes(batch('backToEdit')), 'footer 左侧「返回修改」文字链')

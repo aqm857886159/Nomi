@@ -12,6 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { SELF_WRITTEN_FILE, selfWrittenExpansion } from '../self-written-lib.mjs'
 import { loadManifests } from '../check-board-parity.mjs'
 import { readTreeSnapshot } from './walkthroughBaselineGuard.mjs'
 import {
@@ -72,6 +73,7 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
   const manifestsAt = (sha) => { try { return sha ? boardsAtHead({ git, sha, cache: boardsCache }) : null } catch { return null } }
   return {
     headSha,
+    selfWritten: () => registrationsAt(git, baseSha(), headSha),
     boards: () => manifestsAt(headSha),
     baseBoards: () => manifestsAt(baseSha()),
     suppressions: () => suppressionsAt({ git, sha: headSha }),
@@ -97,8 +99,15 @@ const NON_PRODUCT_REVIEW_PATTERNS = Object.freeze([
   /^scripts\/[^/]*(?:baseline|allowlist|ledger)[^/]*\.json$/i,
 ])
 
-export function isNonProductReviewPath(filePath) {
+function registrationsAt(git, base, head) {
+  if (!base || !head) return undefined
+  const read = (ref) => JSON.parse(git(['show', ref + ':' + SELF_WRITTEN_FILE]))
+  try { return { base: read(base), head: read(head) } } catch { return undefined }
+}
+
+export function isNonProductReviewPath(filePath, registrations) {
   const normalized = String(filePath ?? '').replaceAll('\\', '/')
+  if (normalized === SELF_WRITTEN_FILE) return selfWrittenExpansion(registrations?.()) === null
   if (GOVERNANCE_RATCHET_PATH_RE.test(normalized)) return false
   return NON_PRODUCT_REVIEW_PATTERNS.some((re) => re.test(normalized))
 }
@@ -124,7 +133,7 @@ export function productDiffFingerprint({ git, base, tip }) {
   const changed = String(git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--name-only', '-z', base, tip]))
     .split('\0')
     .filter(Boolean)
-    .filter((file) => !isNonProductReviewPath(file))
+    .filter((file) => !isNonProductReviewPath(file, () => registrationsAt(git, base, tip)))
     .sort()
   if (changed.length === 0) return { ok: true, files: [], hash: 'EMPTY' }
   const diff = String(git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '-U0', base, tip, '--', ...changed]))
@@ -167,7 +176,7 @@ export function checkHeadAncestry({ git, accepted, head, mainRef = 'origin/main'
     for (let i = 0; i + 1 < tokens.length; i += 2) {
       const file = tokens[i + 1]
       const symlink = /^:\d+ 120000 /.test(tokens[i]) || /^:120000 /.test(tokens[i])
-      if (symlink || !isNonProductReviewPath(file)) outside.push(file)
+      if (symlink || !isNonProductReviewPath(file, () => registrationsAt(git, sha + '^', sha))) outside.push(file)
     }
     return { ok: outside.length === 0, outside }
   }

@@ -16,6 +16,7 @@ import {
   CAPABILITY_APPLY_READY_CHANNEL,
   CAPABILITY_APPLY_REPLY_CHANNEL,
   ProjectNotOpenInWindowError,
+  rendererDidNotAnswer,
   requestRenderer,
   requestRendererDecision,
   setRendererTarget,
@@ -79,7 +80,7 @@ describe('renderer apply reply binding', () => {
   })
 
   it('fails closed when the renderer is unavailable or does not answer before the timeout', async () => {
-    await expect(requestRenderer('canvas.write', {}, 5)).rejects.toMatchObject({ name: 'RendererUnavailableError' })
+    await expect(requestRenderer('canvas.write', {}, 5)).rejects.toSatisfy(rendererDidNotAnswer)
 
     const target = {
       id: 18,
@@ -91,7 +92,7 @@ describe('renderer apply reply binding', () => {
     setRendererTarget(target as never)
     announceReady(target)
     const pending = requestRenderer('canvas.write', {}, 5)
-    const timeoutExpectation = expect(pending).rejects.toMatchObject({ name: 'RendererApplyError' })
+    const timeoutExpectation = expect(pending).rejects.toSatisfy(rendererDidNotAnswer)
     await new Promise((resolve) => setTimeout(resolve, 15))
     await timeoutExpectation
   })

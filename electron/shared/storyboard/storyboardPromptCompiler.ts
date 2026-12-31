@@ -1,7 +1,8 @@
-import type { ArchetypeMode, ModelArchetype } from '../modelArchetypes/types'
+import type { ArchetypeMode } from '../modelArchetypes/types'
 import type { PlanAnchor, PlanReferenceBinding, PlanShot } from './storyboardPlan'
 import { frameImagePlanFromSource, openingGeneratedFramePlan, shotFrameById, type ShotFrame } from './shotFrames'
-import { isLegacySingleKeyframeShot, isOrderedKeyframeSlot, resolveShotFramesForModel } from './shotFrameResolver'
+import { isOrderedKeyframeSlot, type ResolvedShotFrameDisplay } from './shotFrameResolver'
+import { placeShotInputs, type ShotInputPlacement } from './shotInputPlacement'
 import { visualAnchorKindOfPlan } from '../visualAnchorKind'
 
 /**
@@ -124,7 +125,7 @@ export type ShotOutbound = Readonly<{
 export type CompileShotOutboundPart = 'shot' | 'keyframe' | { kind: 'frame'; frameId: string }
 
 export type CompileShotOutboundOptions = {
-  archetype?: ModelArchetype | null
+  /** 这一行选出来的方式：带哪几张、各进哪格照它算。 */
   mode?: ArchetypeMode | null
   /** 已出图的生成画面地址表（frameId → url），供不经连边的纯出站视图与已生成多帧排序复用。 */
   frameUrls?: Readonly<Record<string, string>>
@@ -156,7 +157,7 @@ function frameResolvedBinding(
 function compileTransitionPrompt(
   shot: PlanShot,
   basePrompt: string,
-  display: ReturnType<typeof resolveShotFramesForModel>,
+  display: ResolvedShotFrameDisplay,
 ): string {
   if (!display.supportsTransitions || display.transitionPairs.length === 0) return basePrompt
   const transitions = shot.frameTransitions ?? []
@@ -168,45 +169,16 @@ function compileTransitionPrompt(
   return authored.map((line) => line || basePrompt).filter(Boolean).join('\n')
 }
 
-function compileFrameBindings(
-  baseBindings: Record<string, PlanReferenceBinding[]>,
-  display: ReturnType<typeof resolveShotFramesForModel>,
-  options: CompileShotOutboundOptions | undefined,
-): Record<string, PlanReferenceBinding[]> {
-  const includedItems = display.items.filter((item) => item.included)
-  const nextBindings: Record<string, PlanReferenceBinding[]> = { ...baseBindings }
-  const { semantics, hasNamedEndpointSlots } = display.capability
-  const hasModeEndpointSlot = Boolean(options?.mode?.slots.some((slot) => slot.kind === 'first_frame' || slot.kind === 'last_frame'))
-  const useNamedEndpoints = (semantics === 'endpoints' || semantics === 'first') && (hasNamedEndpointSlots || hasModeEndpointSlot)
-
-  if (useNamedEndpoints) {
-    const firstItem = includedItems.find((item) => item.badge === 'first')
-      ?? (includedItems.length >= 1 && includedItems[0]!.badge !== 'last' ? includedItems[0] : undefined)
-    const lastItem = includedItems.find((item) => item.badge === 'last')
-      ?? (includedItems.length >= 2 ? includedItems[includedItems.length - 1] : undefined)
-    const firstBinding = firstItem && !options?.edgeFrameIds?.has(firstItem.frame.id)
-      ? frameResolvedBinding(firstItem.frame, options?.frameUrls)
-      : null
-    const lastBinding = lastItem && !options?.edgeFrameIds?.has(lastItem.frame.id)
-      ? frameResolvedBinding(lastItem.frame, options?.frameUrls)
-      : null
-    if (firstBinding) nextBindings.first_frame = [firstBinding]
-    else if (firstItem) delete nextBindings.first_frame
-    if (lastBinding) nextBindings.last_frame = [lastBinding]
-    else if (lastItem) delete nextBindings.last_frame
-    return nextBindings
+/** 这次会发的画面 + 参考，按格分。同一格里画面在前；还没出图的、经画布连边送的画面不重复写进来。 */
+function outboundBindings(placement: ShotInputPlacement, options: CompileShotOutboundOptions | undefined): Record<string, PlanReferenceBinding[]> {
+  const bindings = { ...placement.references }
+  const pictures: Record<string, PlanReferenceBinding[]> = {}
+  for (const { frame, slot } of placement.pictures) {
+    const binding = options?.edgeFrameIds?.has(frame.id) ? null : frameResolvedBinding(frame, options?.frameUrls)
+    if (binding) (pictures[slot] ??= []).push(binding)
   }
-
-  if (semantics === 'none') return nextBindings
-  const ordered: PlanReferenceBinding[] = []
-  for (const item of includedItems) {
-    if (options?.edgeFrameIds?.has(item.frame.id)) continue
-    const binding = frameResolvedBinding(item.frame, options?.frameUrls)
-    if (binding) ordered.push(binding)
-  }
-  if (ordered.length > 0) nextBindings.image_ref = ordered
-  else delete nextBindings.image_ref
-  return nextBindings
+  for (const [slot, list] of Object.entries(pictures)) bindings[slot] = [...list, ...(bindings[slot] ?? [])]
+  return bindings
 }
 
 export function compileShotOutbound(
@@ -224,22 +196,14 @@ export function compileShotOutbound(
     return { prompt: target?.prompt?.trim() || shot.prompt.trim(), referenceBindings: cleanBindings(target?.referenceBindings) }
   }
 
-  const basePrompt = shot.prompt.trim()
-  const baseBindings = cleanBindings(shot.referenceBindings)
-  const frames = shot.shotKind === 'image' ? [] : (shot.frames ?? [])
-
-  // 老项目（0 帧，或仅 1 张待生成首帧且调用方未要求内联 URL）：出站结果与改前一字不差。
-  if (frames.length === 0 || (isLegacySingleKeyframeShot(shot) && !options?.frameUrls?.[frames[0]!.id])) {
-    return { prompt: basePrompt, referenceBindings: baseBindings }
-  }
-
-  const display = resolveShotFramesForModel(shot, { archetype: options?.archetype, mode: options?.mode })
-  const referenceBindings = compileFrameBindings(baseBindings, display, options)
-  const outbound = { prompt: compileTransitionPrompt(shot, basePrompt, display), referenceBindings }
-  if (!options?.mode?.slots.some(isOrderedKeyframeSlot) || options.frameUrls) return outbound
+  const placement = placeShotInputs(shot, options?.mode)
+  const referenceBindings = outboundBindings(placement, options)
+  const outbound = { prompt: compileTransitionPrompt(shot, shot.prompt.trim(), placement.display), referenceBindings }
+  // 进同一格的画面有的已经有图、有的还没出，画布会把先后排乱（首尾对调）：记下镜内顺序，发之前按它排。
+  const listed = placement.pictures.filter(({ slot }) => slot === 'image_ref')
+  const mixed = new Set(listed.map(({ frame }) => frame.source.kind === 'generate')).size > 1
+  if (!listed.length || options?.frameUrls || !(mixed || options?.mode?.slots.some(isOrderedKeyframeSlot))) return outbound
   const uploads = [...new Set(referenceBindings.image_ref?.map((binding) => binding.url))]
-  const frameOrder = display.items.filter((item) => item.included).map(({ frame }) =>
-    frame.source.kind === 'generate' ? frame.id : uploads.indexOf(frame.source.binding.url.trim()),
-  )
+  const frameOrder = listed.map(({ frame }) => frame.source.kind === 'generate' ? frame.id : uploads.indexOf(frame.source.binding.url.trim()))
   return { ...outbound, frameOrder }
 }

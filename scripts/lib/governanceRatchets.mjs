@@ -3,6 +3,7 @@
 // 不再使用本机 approvals.jsonl：样张合同变更与命中治理棘轮的 PR，与碰底线四样共用同一套云端 PR Body「非作者通过 + 提交号」规则。
 import crypto from 'node:crypto'
 import path from 'node:path'
+import { SELF_WRITTEN_FILE, selfWrittenExpansion } from '../self-written-lib.mjs'
 
 export const SUPPRESSIONS_FILE = 'eslint-suppressions.json'
 export const GENERATED_ALLOWLIST_PATH = 'docs/engineering/generated-allowlist.json'
@@ -419,6 +420,7 @@ export function detectBoardContractChanges({
 
 export function detectGovernanceRatchets({
   files = [],
+  selfWritten = undefined,
   scenarios = undefined,
   suppressions = undefined,
   baseSuppressions = undefined,
@@ -470,6 +472,12 @@ export function detectGovernanceRatchets({
     if (subject.needsApproval) {
       addHit('generated-allowlist', '机器产出白名单放宽', `${GENERATED_ALLOWLIST_PATH} 新增白名单规则（${subject.addedGlobs.join('、')}）`)
     }
+  }
+
+  if (normFiles.includes(SELF_WRITTEN_FILE)) {
+    const expansion = selfWrittenExpansion(resolveMaybeFn(selfWritten))
+    if (expansion === undefined) addHit('missing-registry', '自写登记', '取不到两端登记，无法核实范围')
+    else if (expansion !== null) addHit('self-written', '自写登记新增或扩大', expansion)
   }
 
   return {

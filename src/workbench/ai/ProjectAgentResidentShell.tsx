@@ -94,8 +94,11 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const panelFailure = connectionFailure ?? actions.failure
   const recoveredDrafts = useWorkbenchStore(state => state.projectAgentRecoveredDrafts)
   const admitting = useWorkbenchStore(state => Boolean(state.projectAgentAdmissionId))
-  const conversation = laneConversationOf(data.snapshot)
-  const projectUuid = laneClient.context()?.binding.immutableProjectUuid
+  const activeConversation = laneConversationOf(data.snapshot)
+  const recoveryOwner = laneClient.context()
+  const projectUuid = recoveryOwner?.binding.immutableProjectUuid
+  const conversation = activeConversation && recoveryOwner?.subscriptionId === data.snapshot.workspaceId
+    ? { ...activeConversation, binding: recoveryOwner?.binding } : null
   const inConversation = draftsOfConversation(recoveredDrafts, projectUuid, conversation)
   const recovered = inConversation.filter(entry => !isHeldSentence(entry))
   const queue: readonly QueueRowData[] = [...data.queue, ...recovered.map(entry => ({
@@ -377,10 +380,11 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   /** 对话太长那条错误上的「新对话」：开一段新的，没答上的那句带过去等他按发送；他正写着别的就不动。 */
   const continueInNewThread = React.useCallback((index: number) => {
     const unanswered = flow.slice(0, index).reverse().find(row => row.kind === 'user')
-    actions.newThread()
-    if (!draft.trim() && unanswered?.kind === 'user') setDraft(unanswered.text)
-    requestResidentComposerFocus()
-  }, [actions, draft, flow, setDraft])
+    actions.newThread(() => {
+      if (!useWorkbenchStore.getState().projectAgentDraft.trim() && unanswered?.kind === 'user') setDraft(unanswered.text)
+      requestResidentComposerFocus()
+    })
+  }, [actions, flow, setDraft])
 
   const { submit: submitSentence, ...awaitingModel } = useSentencesAwaitingModel({
     draft, drafts: inConversation, projectUuid, conversation, lane: data.snapshot.active.lane, hasTextModel, busy: admitting || data.running, send: actions.send,

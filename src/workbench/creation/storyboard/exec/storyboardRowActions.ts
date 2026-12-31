@@ -219,7 +219,7 @@ export async function generateShotRow(
     ctx.plan = await ctx.actionGuard.refreshReferences()
     const current = ctx.plan.shots.find(candidate => stableShotId(candidate) === stableShotId(shot))
     if (!current) throw new Error('storyboard_content_conflict')
-    if (current.modeId !== shot.modeId) mode = autoReferencedMode(current)
+    if (current !== shot) mode = autoReferencedMode(current) ?? mode
     shot = current
   }
   if (missingRequiredSlots(mode, shot, ctx.plan.anchors).length > 0) return

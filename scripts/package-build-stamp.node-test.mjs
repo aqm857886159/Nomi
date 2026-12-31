@@ -128,6 +128,21 @@ test('assertFreshBuild: no stamp refuses, stale stamp refuses, matching stamp pa
 
 // 指纹只算会影响构建产物的输入：构建之后写证据、提交文档 / 测试，戳仍新鲜；改 src / 依赖清单，过期。
 const writeAt = (root, file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text) }
+test('a tracked source under an ignored directory still invalidates the build, unlike its untracked neighbors', t => {
+  const { root, git, build } = fixture(t)
+  const file = 'src/director/outputs/OutputsPopover.tsx'
+  fs.appendFileSync(path.join(root, '.gitignore'), 'outputs/\n')
+  writeAt(root, file, 'first')
+  git('add', '-f', '--', file)
+  const staged = git('write-tree')
+  build()
+  writeAt(root, 'src/director/outputs/preview.png', 'local output')
+  assert.doesNotThrow(() => verifyBuild(root))
+  writeAt(root, file, 'changed after build')
+  assert.throws(() => assertFreshBuild(root), /OutputsPopover\.tsx/)
+  assert.equal(git('write-tree'), staged)
+})
+
 for (const [name, act] of [
   ['evidence written under docs/evidence', ({ root }) => writeAt(root, 'docs/evidence/2026-10-22/shot.png', 'png')],
   ['an existing docs file edited', ({ root }) => writeAt(root, 'docs/plan/p.md', 'edited')],

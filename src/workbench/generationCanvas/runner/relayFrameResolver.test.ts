@@ -48,13 +48,13 @@ describe('applyRelayFirstFrame — 视频接力帧（唯一消费 relayFromVideo
     expect(r.firstFrameUrl).toBe('keep.png')
   })
 
-  it('① 已有 lastFrameUrl（return_last_frame 链）→ 直接复用当首帧，省抽帧', async () => {
-    const extractFrame = vi.fn()
+  it('这一镜自己放了尾帧：首帧仍是上一镜取出来的那帧，尾帧还是自己那张', async () => {
+    const extractFrame = vi.fn().mockResolvedValue({ url: 'nomi-local://asset/p/frame-last.png' })
     mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
     const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4', lastFrameUrl: 'tail.png' })
     await applyRelayFirstFrame(r, 'p')
-    expect(extractFrame).not.toHaveBeenCalled()
-    expect(r.firstFrameUrl).toBe('tail.png')
+    expect(extractFrame).toHaveBeenCalledExactlyOnceWith({ videoUrl: 'nomi-local://asset/p/v.mp4', which: 'last', projectId: 'p' })
+    expect(r).toMatchObject({ firstFrameUrl: 'nomi-local://asset/p/frame-last.png', lastFrameUrl: 'tail.png' })
     expect(r.relayFromVideoUrl).toBeUndefined()
   })
 
@@ -68,7 +68,7 @@ describe('applyRelayFirstFrame — 视频接力帧（唯一消费 relayFromVideo
     expect(r.relayFromVideoUrl).toBeUndefined()
   })
 
-  it('② 无现成尾帧 → 抽源视频尾帧填首帧，清掉 relay 标记', async () => {
+  it('① 抽源视频尾帧填首帧，清掉 relay 标记', async () => {
     const extractFrame = vi.fn().mockResolvedValue({ url: 'nomi-local://asset/p/frame-last.png' })
     mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
     const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4' })
@@ -78,22 +78,27 @@ describe('applyRelayFirstFrame — 视频接力帧（唯一消费 relayFromVideo
     expect(r.relayFromVideoUrl).toBeUndefined()
   })
 
-  it('③ 抽帧抛错 → 透传人话错误，绝不冒充（firstFrameUrl 仍空）', async () => {
-    const detail = 'ffmpeg: EIO C:/fixture/protected-path.mp4'
+  it.each([undefined, 'tail.png'])('② 抽帧失败时首帧仍空，保留本镜尾帧 %s，路径只进诊断', async lastFrameUrl => {
+    const diagnostic = 'ffmpeg: EIO C:/fixture/protected-path.mp4'
+    const detail = lastFrameUrl ? `Error invoking remote method 'nomi:video:extract-frame': Error: ${diagnostic}` : diagnostic
     const extractFrame = vi.fn().mockRejectedValue(new Error(detail))
     mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
-    const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4' })
+    const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4', lastFrameUrl })
     const caught: unknown = await applyRelayFirstFrame(r, 'p').catch(error => error)
     if (!(caught instanceof Error)) throw new Error('expected a frame extraction error')
+    expect(extractFrame).toHaveBeenCalledExactlyOnceWith({ videoUrl: 'nomi-local://asset/p/v.mp4', which: 'last', projectId: 'p' })
+    expect(r.firstFrameUrl).toBeUndefined()
+    expect(r.lastFrameUrl).toBe(lastFrameUrl)
+    expect(caught.message).toContain(i18n.t('generationCommon.runner.relayFrameFailed'))
     const report = classifyGenerationError(caught.message)
     expect(report.kind).toBe('local-processing')
     expect(report.reason).toContain(i18n.t('generationCommon.runner.relayFrameFailed'))
-    expect(report.reason).not.toContain('protected-path')
+    expect([report.reason, report.hint].join(' ')).not.toMatch(/protected-path|C:\/fixture|nomi:video:extract-frame/)
+    expect(report.bodyQuote).toBeUndefined()
     expect(report.raw).toContain(detail)
-    expect(r.firstFrameUrl).toBeUndefined()
   })
 
-  it('③ 抽帧返回空 url → 抛错，不冒充', async () => {
+  it('② 抽帧返回空 url → 抛错，不冒充', async () => {
     const extractFrame = vi.fn().mockResolvedValue({ url: '' })
     mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
     const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4' })

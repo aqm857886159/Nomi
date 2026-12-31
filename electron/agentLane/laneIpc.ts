@@ -2,7 +2,7 @@
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { assertTrustedSender } from '../ipcSenderGuard'
-import { LANE_IPC_CHANNELS, laneCommandForConversation, type LaneWorkspaceHandle, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts'
+import { LANE_IPC_CHANNELS, laneCommandForConversation, type LaneCommand, type LaneCommandOutcome, type LaneWorkspaceHandle, type LaneWorkspaceProjection } from '../shared/agentLane/laneContracts'
 import { trimWorkspaceProjectionForIpc } from '../shared/agentLane/laneProjection'
 import { LaneCommandError, parseLaneCommand } from './laneCommandCodec'
 import { LaneAttachmentError } from './laneDesktopAttachments'
@@ -37,7 +37,7 @@ function laneDiagnostic(error: unknown): string {
 
 
 export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpcRegistration {
-  let active: { workspace: LaneWorkspaceHandle; workspaceId: string; target: WebContents; unsubscribe: () => void; destroyed: () => void } | undefined
+  let active: { workspace: LaneWorkspaceHandle; workspaceId: string; target: WebContents; unsubscribe: () => void; destroyed: () => void; terminal?: Promise<void> } | undefined
   let lifecycle = Promise.resolve()
   let inputPreparation = Promise.resolve()
   let switching = 0
@@ -89,6 +89,33 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
     }
   }
 
+  function desktopOutcome(workspace: LaneWorkspaceHandle, outcome: LaneCommandOutcome): LaneDesktopResult {
+    return { ok: true, ...outcome,
+      ...(outcome.restoredInput ? { restoredInput: dependencies.restoreInput(workspace, outcome.restoredInput) } : {}),
+    }
+  }
+
+  async function switchConversation(
+    owner: NonNullable<typeof active>,
+    command: Extract<LaneCommand, { kind: 'lane-create' | 'lane-select' }>,
+    assertCurrent: () => void,
+  ): Promise<LaneDesktopResult> {
+    let recovered: readonly LaneRestoredDesktopInput[] | undefined
+    try {
+      const outcome = await owner.workspace.execute(command, { onSwitchFailure: inputs => { recovered = inputs } })
+      if (outcome.restoredInput?.length) assertCurrent()
+      return desktopOutcome(owner.workspace, outcome)
+    } catch (error) {
+      if (!recovered) throw error
+      // 这次切换已关掉原宿主。权限已撤销，只交还原附件声明，不借另一项目解析。
+      if (disposed || active || owner.terminal !== lifecycle || owner.target.isDestroyed()) {
+        return { ok: false, code: 'agent_lane_workspace_stale', diagnostic: 'agent_lane_workspace_stale' }
+      }
+      const code = laneErrorCodeOf(error)
+      return { ok: false, code, diagnostic: code, restoredInput: recovered }
+    }
+  }
+
   ipcMain.handle(LANE_IPC_CHANNELS.command, async (event, wire: unknown) => {
     assertTrustedSender(event)
     try {
@@ -130,8 +157,11 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
               // its session wrapper. Revoke now (close() detaches synchronously before its first
               // await), then serialize disposal before the next open. Never await here: close may
               // itself be waiting for this publisher's operation.
+              const previous = switching ? undefined : active
               const closing = close()
               void replace(async () => { await closing }).catch(error => logError('agent', 'workspace-terminal-close-failed', error))
+              // 只认本次宿主自行关闭。下一次开关项目会替换同一个 lifecycle。
+              if (previous) previous.terminal = lifecycle
             }
             if (!target.isDestroyed()) {
               const trimmed = trimWorkspaceProjectionForIpc(projection)
@@ -204,6 +234,9 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
         }
       }
       assertCurrent()
+      if ((command.kind === 'lane-select' || command.kind === 'lane-create') && command.switchFrom) {
+        return await switchConversation(owner, command, assertCurrentWorkspace)
+      }
       if (command.kind === 'trace-visible-ack') {
         await owner.workspace.execute(command, { expectedConversation })
         return { ok: true as const }
@@ -233,11 +266,7 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
         }
         execution = owner.workspace.execute(command, { expectedConversation })
       }
-      const outcome = await execution
-      return { ok: true as const, ...outcome,
-        ...(outcome.restoredInput
-          ? { restoredInput: dependencies.restoreInput(owner.workspace, outcome.restoredInput) } : {}),
-      }
+      return desktopOutcome(owner.workspace, await execution)
     } catch (error) {
       // 桥上只出**码**。`message` 留着是给日志与「技术详情」的诊断串——渲染层的显示边界
       // (`laneCommandFailureText`) 按码取本地化文案，永不把它印成界面文字。

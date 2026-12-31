@@ -21,7 +21,7 @@ import type { MultiShotContractProjection } from './productionContractView'
 import { isConfirmEnter } from './confirmEnter'
 import { PlanRows } from '../../shared/PlanRows'
 import type { PlanRow } from '../../shared/PlanRows'
-import { formatBatchMoneyAmount, priceTotalsForDisplay } from './sendCostFormat'
+import { approvalPointsText, priceTotalsForDisplay } from './sendCostFormat'
 import { PriceTotalsEstimate } from './PriceTotalsEstimate'
 import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
 
@@ -403,7 +403,7 @@ function multiShotCardParts(props: {
   t: (key: string, opts?: Record<string, unknown>) => string
 }): { content: JSX.Element; footer: JSX.Element } {
   const { view, list, message, confirmLabel, locale, t } = props
-  const formatAmount = (value: number) => formatBatchMoneyAmount(locale, list.currency, value)
+  const formatAmount = (value: number) => approvalPointsText(value, locale, t)
   const firstShotPrice = list.shots[0]?.price
   const trialLabel = firstShotPrice?.known
     ? t('generationCommon.production.batch.trialFirst', { amount: formatAmount(firstShotPrice.amount) })
@@ -418,7 +418,7 @@ function multiShotCardParts(props: {
   // 决定栏：不随清单滚。费用块 → 冻结项 → 按钮区。
   const footer = (
     <div className={cn('grid gap-2.5 border-t border-nomi-line pt-3')} data-production-footer>
-      {/* 费用块：左「预估合计 + 单镜返工承诺句」 | 右「最多花费 ≤¥X」。 */}
+      {/* 费用块：左「预估合计 + 单镜返工承诺句」 | 右「整批上限 ≤X 点」。 */}
       <div className={cn('flex items-start justify-between gap-4')}>
         <div className={cn('min-w-0 grid gap-0.5')}>
           <span className={cn('text-body-sm font-semibold text-nomi-ink')} data-production-estimate-total>

@@ -24,6 +24,7 @@ export {
   builtInParameterKeys,
   builtInRegionEditPreferredLabel,
   builtInSizeIsRatioSemantic,
+  builtInArchetypesWithMode,
   everyBuiltInArchetype,
   EVERY_VARIANT,
   rescopeArchetypeVariant,

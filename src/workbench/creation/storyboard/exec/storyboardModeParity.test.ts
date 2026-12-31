@@ -4,7 +4,6 @@ import type { ModelOption } from '../../../../config/models'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import type { ModelCatalogHealthDto, ModelCatalogModelDto } from '../../../api/modelCatalogApi'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../../project/projectSessionTestHarness'
-import { KLING_4_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/kling4'
 import { PIXVERSE_V6_ARCHETYPE } from '../../../../../electron/shared/videoCapabilities/pixverse6'
 import type { ShotFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { resolveShotFramesForModel, resolveShotModeFromInputs } from '../../../../../electron/shared/storyboard/shotFrameResolver'
@@ -248,7 +247,7 @@ describe('分镜行模式、报价、真发请求三处单一主人对拍', () =
     })
 
     expect(row!.mode?.id).toBe('t2v')
-    const display = resolveShotFramesForModel(shot, { archetype: KLING_4_ARCHETYPE, mode: row!.mode })
+    const display = resolveShotFramesForModel(shot, { mode: row!.mode })
     expect(display.includedCount).toBe(0)
     expect(display.isDowngraded).toBe(false)
     expect(display.items.every((item) => !item.included && item.badge === 'excluded')).toBe(true)

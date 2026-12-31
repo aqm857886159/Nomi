@@ -405,6 +405,7 @@ export function evaluatePrBody({ body, files = [], comments = undefined, allowli
   const ratchets = strictEvidence
     ? detectGovernanceRatchets({
         files: normalized,
+        selfWritten: inputs.selfWritten,
         ...(touchesPerfScenarios || scenarios !== null
           ? { scenarios }
           : {}),

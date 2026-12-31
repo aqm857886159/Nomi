@@ -4,12 +4,13 @@ import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { FIXTURE_IMAGE_HANDLE, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   COMPOSER, COMPOSER_INPUT, COMPOSER_MODEL,
-  CREATION_PANEL, DOCUMENT, QUEUE,
+  CREATION_PANEL, DOCUMENT, QUEUE, USER_BUBBLE,
   chooseAssistantModel, createRuntimeWalk, hasToolResult, newConversation,
   readProject, recorded, selectConversation, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { laneDiskSnapshot, laneMessages, laneMessageText, readLaneTranscripts } from './agent-lane-observer.mjs'
 
+const MAIN = 'S4_MAIN：这段对话的标记是青伞。'
 const WRITE = 'S4_WRITE：在文稿末尾追加一句话。'
 const TASK = 'S4_TASK：为这段创作安排一个可审阅的制作任务。'
 const QUEUED = 'S4_QUEUE：接下来记住杯子保持红色。'
@@ -26,11 +27,28 @@ try {
   await win.locator(DOCUMENT).fill('红色杯子放在窗边的白桌上。')
   await chooseAssistantModel(win, FIXTURE_TEXT_MODEL_LABEL)
   await clickOrFail(win.locator(`${CREATION_PANEL} ${COMPOSER_MODEL}`), '收起模型弹层')
+  // 空白对话会复用。先在主会话真正说一句，再验证新对话从空白开始且不会串话。
+  const mainTurn = walk.fixture.expectText({ label: 'first conversation has its own history',
+    match: (body) => flattenRequestText(body).includes(MAIN),
+    reply: { type: 'text', text: '主对话记下了青伞。' } })
+  await sendCreation(win, MAIN)
+  await recorded(mainTurn.received, 'main conversation request')
+  const mainReply = win.locator(CREATION_PANEL).getByText('主对话记下了青伞。', { exact: true })
+  await waitForV4TurnIdle(win, { panel: CREATION_PANEL, settledBy: mainReply })
+  const prior = readLaneTranscripts(projectRoot)
+  expect(prior).toHaveLength(1)
+  const [original] = prior
+  expect(original.laneName).toBe('main')
+  expect(laneMessages(original).filter((message) => message.role === 'nomi.input').map(laneMessageText)).toEqual([MAIN])
+  const bubbles = win.locator(CREATION_PANEL).locator(USER_BUBBLE)
+  const mainProof = await proveProbe(bubbles, '主对话里看得到刚发的那句')
   await newConversation(win, CREATION_PANEL)
   await expect.poll(() => readLaneTranscripts(projectRoot).length).toBe(2)
   const created = readLaneTranscripts(projectRoot).find((session) => session.laneName !== 'main')
   expect(created?.sessionId).toBeTruthy()
+  expect(created.sessionId).not.toBe(original.sessionId)
   expect(laneMessages(created)).toEqual([])
+  await expectAbsent(bubbles, { provenBy: mainProof, message: '新对话不带主对话的消息' })
   await walk.snap('new-conversation')
 
   // 「请求批准」（默认档）下文稿追加直接做：2026-10-12 挡位收成两档，原来让这一步停下来等确认的「每步问」已删。
@@ -43,7 +61,8 @@ try {
   const written = walk.fixture.expectText({ label: 'direct append returns its actual receipt',
     match: (body) => hasToolResult(body, 's4-append'), reply: { type: 'text', text: '已追加到文稿，可以在收据上撤销。' } })
   await sendCreation(win, WRITE)
-  await recorded(write.received, 'document append request')
+  const writeWire = await recorded(write.received, 'document append request')
+  expect(flattenRequestText(writeWire.body)).not.toContain(MAIN)
   await recorded(written.received, 'direct document receipt without any approval click')
   await waitForV4TurnIdle(win, { panel: CREATION_PANEL,
     settledBy: win.locator(CREATION_PANEL).getByText('已追加到文稿，可以在收据上撤销。', { exact: true }) })
@@ -86,7 +105,7 @@ try {
     match: (body) => flattenRequestText(body).includes('S4_HOLD'), reply: { type: 'hold', text: '正在核对镜头，稍后继续。' } })
   const firstQueued = walk.fixture.expectText({ label: 'pi consumes queued inputs one at a time',
     match: (body) => flattenRequestText(body).includes(QUEUED) && !flattenRequestText(body).includes(STEER),
-    reply: { type: 'tool', id: 's4-read-after-first', name: 'read_full_text', args: {} } })
+    reply: { type: 'tool', id: 's4-read-after-first', name: 'read_script', args: { scope: 'full' } } })
   const continued = walk.fixture.expectText({ label: 'the second queued input is consumed after the first',
     match: (body) => flattenRequestText(body).includes(QUEUED) && flattenRequestText(body).includes(STEER),
     reply: { type: 'text', text: '两句补充都已收到，杯子保持红色。' } })
@@ -104,15 +123,19 @@ try {
   holding.release({ type: 'text', text: '当前检查完成。' })
   const firstQueuedWire = await recorded(firstQueued.received, 'first queued instruction')
   expect(flattenRequestText(firstQueuedWire.body)).not.toContain(STEER)
-  await recorded(continued.received, 'queued continuation')
+  const continuation = await recorded(continued.received, 'queued continuation')
+  const readResult = continuation.body.messages.find((message) => message.role === 'tool' && message.tool_call_id === 's4-read-after-first')
+  expect(flattenRequestText({ messages: [readResult] })).toContain('阳光照亮杯沿')
   await waitForV4TurnIdle(win, { panel: CREATION_PANEL,
     settledBy: win.locator(CREATION_PANEL).getByText('两句补充都已收到，杯子保持红色。', { exact: true }) })
   const final = readLaneTranscripts(projectRoot)
   const main = final.find((session) => session.laneName === 'main')
-  expect(laneMessages(main)).toEqual([])
+  expect(main.sessionId).toBe(original.sessionId)
+  expect(laneMessages(main)).toEqual(laneMessages(original))
   expect(laneMessages(final.find((session) => session.sessionId === created.sessionId))
     .filter((message) => message.role === 'nomi.input').map(laneMessageText)).toEqual([WRITE, TASK, 'S4_HOLD：先核对当前镜头。', QUEUED, STEER])
   await selectConversation(win, CREATION_PANEL, 'main')
+  await expect(mainReply).toBeVisible()
   await selectConversation(win, CREATION_PANEL, created.laneName)
   await expect(win.locator(CREATION_PANEL)).toContainText('两句补充都已收到')
   const requestsBeforeRestart = walk.fixture.requests.length

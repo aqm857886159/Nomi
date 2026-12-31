@@ -7,7 +7,7 @@ export function findLaneReceiptAuthority(snapshot: Pick<LaneSnapshot, 'transcrip
   if (!validLaneReceiptId(receiptProposalId)) throw new Error('lane_receipt_authority_invalid');
   const entries = snapshot.transcript.flatMap((entry) => entry.type === 'custom' && entry.customType === LANE_RECEIPT_AUTHORITY_NOTE
     ? [{ entryId: entry.id, data: entry.data }] : []);
-  // appendCustomEntry during before_tool is already durable, but joins the transcript only after the tool boundary.
+  // Older SDK snapshots can include a persisted note in the write queue. The desktop host now reads it from the transcript.
   entries.push(...snapshot.queues.flatMap((entry) => entry.kind === 'write' && entry.type === 'custom'
     && entry.customType === LANE_RECEIPT_AUTHORITY_NOTE ? [{ entryId: entry.entryId, data: entry.data }] : []));
   const seen = new Map<string, string>();
