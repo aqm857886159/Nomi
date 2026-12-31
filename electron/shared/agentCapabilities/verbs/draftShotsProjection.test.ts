@@ -126,7 +126,7 @@ describe("写镜头的三个动作在进入同一份计划前只做词汇转换"
 
 describe("「模型从哪拿到这个值」那条轴（投影接不住它，所以它留下来了）", () => {
   it("只剩没有运行时 operation 结果 schema 的两个生成动词", () => {
-    // 身份棘轮由 check:verb-host-conformance 的仓库基线与变异自检负责。
+    // 身份棘轮由 check-verb-host-conformance.mjs 的仓库基线与变异自检负责。
     expect(Object.keys(PROVENANCE_UNVERIFIABLE).sort())
       .toEqual(["add_shots", "generate"]);
   });

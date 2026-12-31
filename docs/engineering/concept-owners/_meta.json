@@ -1,4 +1,4 @@
 {
-  "_schema": "v2：concepts: [{ name, subject, lifecycle, authority_kind, trust_domain, fact_kind, migration_status, migration_strategy?, owner: { path, symbol }, write_api: [{ path, symbol }], forbidden_derivations: [{ symbol, kind, why }], identity_fields?, parity_test?, allowed_consumers: [path], since, notes }] · 字段表与判据见 docs/engineering-rules.md R33.4 · 门岗 pnpm run check:concept-owners",
+  "_schema": "v2：concepts: [{ name, subject, lifecycle, authority_kind, trust_domain, fact_kind, migration_status, migration_strategy?, owner: { path, symbol }, write_api: [{ path, symbol }], forbidden_derivations: [{ symbol, kind, why }], parity_test?, allowed_consumers: [path], since, notes }] · 速查：先来这里看归谁管；没登记、没更新都不拦",
   "schema_version": 2
 }

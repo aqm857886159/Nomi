@@ -1,6 +1,6 @@
 import { makeTempDir } from './_test-temp.mjs'
 // PR 正文判据（功能分类 → 测试路由 + 规则与门岗范围）的测试（R17：加规则必须先证明它会咬人）。
-// 判据层喂假数据；另有真 git 仓库端到端（临时仓库里跑 check:pr-judgement CLI）。
+// 判据层喂假数据；另有真 git 仓库端到端（临时仓库里跑 check-pr-judgement.mjs）。
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -742,11 +742,11 @@ test('全量跑：路由表 fullRun.commands 里的每一层都是真实存在�
   assert.throws(() => selectCommands(table, ['no-such-layer']), /不存在的层/)
   assert.deepEqual(selectCommands(table, ['laws']).map((item) => item.id), ['laws'])
   const calls = []
-  const results = await runFull(table.fullRun.commands.slice(0, 3), async (item) => { calls.push(item.id); return { code: item.id === 'laws' ? 1 : 0, output: `${item.id} out\nline2` } })
-  assert.deepEqual(calls, ['catalog', 'laws', 'feel'], '中间一层红了，后面照跑')
+  const results = await runFull(table.fullRun.commands.slice(0, 3), async (item) => { calls.push(item.id); return { code: item.id === 'feel' ? 1 : 0, output: `${item.id} out\nline2` } })
+  assert.deepEqual(calls, ['laws', 'feel', 'experience'], '中间一层红了，后面照跑')
   const report = renderReport(results, table, { when: 'T' })
   assert.match(report, /3 层，2 过，1 红/)
-  assert.match(report, /## laws 失败输出/)
+  assert.match(report, /## feel 失败输出/)
   assert.match(report, /没有覆盖的/)
   assert.match(report, /spend-paid-sample/)
   assert.match(report, /gen-eval-set/)

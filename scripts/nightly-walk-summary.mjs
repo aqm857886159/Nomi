@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url'
 import { makeTempDir, cleanupTestTemp } from './_test-temp.mjs'
 import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import { nightlyWalkBatchIds, nightlyWalkInventory, PAID_REHEARSAL_BATCH, walksForBatch } from './nightly-walk-selection.mjs'
-import { assessDebt, loadDatedDebts, todayUtc } from './lib/datedDebts.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
 import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
 import { perfSmokePlanFor } from './nightly-perf-smoke.mjs'
@@ -193,15 +192,6 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
   const wake = wakeVerdict({ failed: failed.length, total, gate: columns.gate.length })
   if (!jobsSuccessful && integrity.complete) { wake.red = true; wake.reasons.unshift('批次已完成，job 有失败') }
   if (!integrity.complete) { wake.red = true; wake.reasons.unshift('本夜未完整完成（infrastructure failed/unknown）') }
-  // 夜跑汇总即使没有新提交也检查全账。与走查计数分开，报告和退出码取同一份结论。
-  const today = options.today ?? todayUtc()
-  const debts = options.debts ?? loadDatedDebts(repoRoot, { required: true })
-  const deadlines = debts.map((debt) => assessDebt(debt, today, { strictExpired: true }))
-  // 用行内代码保留 @scope/pkg 的原名，避免登记文字触发提及或改变报告结构。
-  const debtLines = deadlines.filter((item) => item.error || item.warning).map(({ error, warning }) =>
-    '- ' + (error ? '✖ ' : '⚠️ ') + '`' + (error ?? warning).replace(/[`\r\n]/g, ' ') + '`')
-  const debtBlocked = deadlines.some((item) => item.error)
-  if (debtBlocked) { wake.red = true; wake.reasons.push('欠账门岗未过') }
   // 演练的红不在「N/M passed」里：两条从 12-30 起每晚都红，报数里看不出来，没人领。条数写进第一行，名字在下面逐条列。
   if (rehearsalReds.length) { wake.red = true; wake.reasons.push(`付费走查演练红 ${rehearsalReds.length} 条`) }
   const markdown = [
@@ -214,7 +204,6 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     `完整性：${integrity.complete ? 'complete' : 'infrastructure failed/unknown'}`,
     ...['walks', 'packaged-mac'].map((job) => `- ${job}: ${needs?.[job]?.result ?? 'unknown'}`),
     ...integrity.issues.map((message) => `- ${cell(message)}`),
-    ...debtLines,
     '', '| 批次 | Job 结果 | 应跑 | 实收 |', '|---|---|---:|---:|',
     ...batchResults.map((b) => `| ${b.batch} | ${b.result} | ${b.expected} | ${batches.find((x) => x.batch === b.batch).walks.filter((w) => observed.has(w)).length} |`),
     ...Object.keys(titles).flatMap((kind) => ['', `### ${titles[kind]}（${columns[kind].length}）`, '| Walkthrough | Exit | Seconds | 判定 / 日志 |', '|---|---:|---:|---|', ...columns[kind].map(({ row: r, reason }) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${reason}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)]),
@@ -229,7 +218,7 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     '', '通过的不逐行列出；逐条日志见本次 run 的 nightly-walks-* artifacts，红了的那几条截图见 nightly-walk-failure-shots-*（保留 7 天）。', `[nightly-logs]: ${receipt.url}#artifacts`,
   ].join('\n') + '\n'
   const perf = { ids: perfSet, expected: [...perfSet], passed: perfPassed, failed: perfFailed, missing: perfMissing, needsRealMedia: perfPlan.needsRealMedia, pending: perfPlan.pending }
-  return { debtBlocked, debtLines, passed, failed, skipped, missing, stateRows, expected, perf, columns, wake, total, integrity, receipt, evidence, markdown }
+  return { passed, failed, skipped, missing, stateRows, expected, perf, columns, wake, total, integrity, receipt, evidence, markdown }
 }
 
 /**
@@ -347,7 +336,7 @@ function mergeState(result, prior) {
     const observed = new Set(result.stateRows.map((r) => r.walk))
     for (const walk of Object.keys(state.walks)) if (!observed.has(walk) && !hasOwner(walk)) delete state.walks[walk]
   }
-  const recovered = !result.debtBlocked && prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.skipped.length === 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green')
+  const recovered = prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.skipped.length === 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green')
   const integrityRegressed = prior.status === 'ok' && prior.state.integrityComplete && !result.integrity.complete
   const justRecovered = recovered && !prior.state?.recovered
   state.latestRun = result.receipt
@@ -448,8 +437,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const result = summarizeRows(readRows(root), makeLogReader(root), readEvidence(root))
     fs.writeFileSync(output, result.markdown)
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, result.markdown)
-    for (const line of result.debtLines) console.log(line)
-    if (result.debtBlocked) process.exitCode = 1
     if (mayWriteIssue()) updateIssue({ result, repo: process.env.GH_REPO })
   }
 }
