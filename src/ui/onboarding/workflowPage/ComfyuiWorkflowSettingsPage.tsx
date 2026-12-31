@@ -163,6 +163,8 @@ export function ComfyuiWorkflowSettingsPage({
   }, [workflowKeys, catalog.ready])
 
   // 目录重查期间保留上次成功加载的草稿。重新就绪后先比对归属、正文和绑定，再决定是否回填。
+  // Acknowledged edits belong to this exact workflow. The catalog still describes the last certified version.
+  const returned = selectedModelKey === initialModelKey && vendorKey === initialVendorKey ? workflowResume : undefined
   const draftOf = catalog.draftOf
   const labelOf = catalog.labelOf
   React.useEffect(() => {
@@ -177,12 +179,13 @@ export function ComfyuiWorkflowSettingsPage({
       return
     }
     const draft = draftOf(selectedModelKey)
-    const bindingSignature = JSON.stringify(draft?.binding ?? null)
+    const savedBinding = returned?.binding ?? draft?.binding
+    const bindingSignature = JSON.stringify(savedBinding ?? null)
     if (shouldKeepLoadedWorkflowDraft(loadedDraftRef.current, feedbackOwner, draft, bindingSignature, dirtyRef.current)) return
     setError('')
     setDirty(false)
     setPreviewValues({})
-    setName(labelOf(selectedModelKey))
+    setName(returned?.name ?? labelOf(selectedModelKey))
     if (!draft) {
       loadedDraftRef.current = null
       setAnalysis(null)
@@ -206,11 +209,11 @@ export function ComfyuiWorkflowSettingsPage({
     const parsed = result.analysis as WorkflowAnalysis
     setAnalysis(parsed)
     // 老导入没存绑定 → 回落到自动识别的建议（总比空绑定强，用户看到的是「猜的」而不是「空的」）。
-    setBinding(normalizeBinding(draft.binding ?? parsed.suggested))
+    setBinding(normalizeBinding(savedBinding ?? parsed.suggested))
     loadedDraftRef.current = { owner: feedbackOwner, text: draft.text, bindingSignature }
   // draftOf/labelOf 随目录重查换引用，只在选中项、清单或就绪状态变化时读取最新值。
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedModelKey, vendorKey, feedbackOwner, workflowKeys, catalog.ready, t])
+  }, [selectedModelKey, vendorKey, feedbackOwner, workflowKeys, catalog.ready, returned, t])
 
   // 原始 JSON → 图。**必须容错**：草稿是落库的用户数据，手改坏过的、老版本存的半形态都可能进来，
   // 一个 throw 就是整页白屏（buildWorkflowGraphView 内部对畸形节点已经是逐个跳过，不会炸）。
@@ -278,7 +281,7 @@ export function ComfyuiWorkflowSettingsPage({
         vendorKey,
         name: label,
         modelKey: selectedModelKey,
-        ...(workflowResume && selectedModelKey === initialModelKey && vendorKey === initialVendorKey ? { resume: workflowResume } : {}),
+        ...(returned ? { resume: { sessionId: returned.sessionId, revision: returned.revision } } : {}),
         workflow: graphText,
         binding,
         ...(reconcile?.enumOptions?.length ? { enumOptions: reconcile.enumOptions } : {}),
@@ -304,7 +307,7 @@ export function ComfyuiWorkflowSettingsPage({
     } finally {
       setBusy(false)
     }
-  }, [selectedModelKey, initialModelKey, initialVendorKey, workflowResume, binding, busy, verificationPending, dirty, name, labelOf, vendorKey, graphText, reconcile?.enumOptions, uiWorkflowText, setError, onChanged, onClose, onVerificationRequested, t])
+  }, [selectedModelKey, returned, binding, busy, verificationPending, dirty, name, labelOf, vendorKey, graphText, reconcile?.enumOptions, uiWorkflowText, setError, onChanged, onClose, onVerificationRequested, t])
 
   const remove = React.useCallback(async () => {
     if (!selectedModelKey) return

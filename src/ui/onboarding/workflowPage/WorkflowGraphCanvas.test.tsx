@@ -489,8 +489,15 @@ describe('ComfyuiWorkflowSettingsPage unsaved edits', () => {
       integrationSessionPrepareComfy: prepare, integrationHandoffList: async () => queued,
     } })
     const resume = { sessionId: 'returned-a', revision: 3 }
-    renderCatalog(true, draft, { workflowResume: resume })
-    if (switched) click(element('[data-workflow-key="b"]'))
+    renderCatalog(true, draft, { workflowResume: { ...resume, name: 'edited a', binding: toggleField(analysis.suggested, width) } })
+    expect(draftName().value).toBe('edited a')
+    expect(node().textContent).toContain(badge())
+    expect(unsaved()).toBe(false)
+    if (switched) {
+      click(element('[data-workflow-key="b"]'))
+      expect(draftName().value).toBe('b')
+      expect(node().textContent).not.toContain(badge())
+    }
     rename('revision')
     await act(async () => click(element('[data-workflow-save]')))
     expect(prepare).toHaveBeenCalledOnce()

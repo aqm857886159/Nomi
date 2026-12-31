@@ -152,6 +152,24 @@ it('keeps the guide on refresh but shows the next live session', async () => {
   expect(progress()?.dataset.assistedOnboardingProgress).toBe('running')
 })
 
+it('keeps an inline failure with the request that issued it across page changes', () => {
+  let first!: (reason: string, message: string) => void
+  function Page({ id }: { id: number }) {
+    const { reportError, message } = catalogHooks.useOnboardingPageFeedback({
+      type: 'connection', vendorKey: 'shared', workflowRequestId: id, workflowModelKey: 'a',
+    })
+    if (id === 1) first = reportError
+    return <output>{message}</output>
+  }
+  const show = (id: number) => act(() => root.render(<Page id={id} />))
+  show(1)
+  show(2)
+  act(() => first('retry', 'first only'))
+  expect(document.querySelector('output')?.textContent).toBe('')
+  show(1)
+  expect(document.querySelector('output')?.textContent).toBe('first only')
+})
+
 const drawer = () => act(async () => root.render(<MantineProvider env="test"><OnboardingDrawer /></MantineProvider>))
 const back = () => document.querySelector<HTMLButtonElement>('[data-model-settings-back]')
 const keyInput = () => document.querySelector<HTMLInputElement>('input[type="password"]')

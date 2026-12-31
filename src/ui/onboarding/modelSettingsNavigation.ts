@@ -1,6 +1,7 @@
 import type { PreparedComfyVerification } from './comfyuiVerification'
+import type { WorkflowBinding } from './comfyuiWorkflowBinding'
 
-export type WorkflowResume = { sessionId: string; revision: number }
+export type WorkflowResume = { sessionId: string; revision: number; name?: string; binding?: WorkflowBinding }
 
 export type ModelSettingsPage =
   | { type: 'home'; prepared?: PreparedComfyVerification }

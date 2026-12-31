@@ -132,7 +132,12 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       const modelKey = String(config.modelKey || '').trim() || undefined
       const baseUrl = origin.trim() || undefined
       const resume = isWorkflow && ack?.ok && matchesComfyProjection(session, handoff, 'ready')
-        ? { sessionId: handoff.sessionId, revision: handoff.revision } : undefined
+        ? {
+            sessionId: handoff.sessionId, revision: handoff.revision,
+            ...(typeof config.name === 'string' && config.name.trim() ? { name: config.name } : {}),
+            ...(config.workflowBinding && typeof config.workflowBinding === 'object'
+              ? { binding: config.workflowBinding as WorkflowResume['binding'] } : {}),
+          } : undefined
       onBack({
         modelKey, baseUrl, requestId: handoff.requestId,
         ...(isWorkflow ? { isWorkflow, workflowVendorKey: String(config.workflowVendorKey || '').trim() || undefined, resume } : {}),
