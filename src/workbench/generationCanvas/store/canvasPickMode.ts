@@ -140,3 +140,20 @@ export function cancelCanvasPickMode(): boolean {
 export function handleCanvasPickModeKeyDown(event: Pick<KeyboardEvent, 'key'>): boolean {
   return event.key === 'Escape' ? cancelCanvasPickMode() : false
 }
+
+type CanvasHoverHighlightState = {
+  hoveredNodeId: string | null
+  setHoveredNodeId: (nodeId: string | null) => void
+}
+
+/** 输入框选区缩略图与画布卡片双向悬停高亮（项目级瞬态，切项目清零）。 */
+export const useCanvasHoverHighlightStore = create<CanvasHoverHighlightState>((set) => ({
+  hoveredNodeId: null,
+  setHoveredNodeId: (hoveredNodeId) => set({ hoveredNodeId }),
+}))
+
+declareStoreLifetime({
+  store: 'useCanvasHoverHighlightStore',
+  fields: { hoveredNodeId: 'project' },
+  releaseProject: () => useCanvasHoverHighlightStore.setState({ hoveredNodeId: null }),
+})

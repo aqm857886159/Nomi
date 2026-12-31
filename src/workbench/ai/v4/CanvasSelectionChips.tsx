@@ -4,7 +4,8 @@ import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { NomiImage } from '../../../design/media'
 import { cn } from '../../../utils/cn'
 import { generationNodeDefaultTitles } from '../../generationCanvas/model/generationNodeKinds'
-import { useCanvasHoverHighlightStore } from '../../generationCanvas/store/canvasHoverHighlightStore'
+import { useCanvasHoverHighlightStore } from '../../generationCanvas/store/canvasPickMode'
+import { classifyCanvasSelectionMode } from './agentPanelV4Logic'
 import { IconX } from './AgentPanelV4Icons'
 import type { V4Chip } from './agentPanelV4Types'
 
@@ -15,11 +16,6 @@ function rawCanvasNodeId(chipId: string): string | null {
 
 function isGenericFallbackNodeLabel(label: string): boolean {
   return generationNodeDefaultTitles().has(label.trim())
-}
-
-export function classifyCanvasSelectionMode(nodes: readonly V4Chip[]) {
-  if (nodes.length && nodes.length <= 4 && nodes.every(node => node.cover && !node.deleted)) return 'thumbs'
-  return nodes.length === 1 ? 'single' : 'stacked'
 }
 
 function CardStack({ nodes }: { nodes: readonly V4Chip[] }): JSX.Element {
