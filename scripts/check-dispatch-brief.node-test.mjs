@@ -164,7 +164,7 @@ describe('Claude 派线执行点', () => {
     fs.mkdirSync(path.dirname(hook), { recursive: true })
     fs.copyFileSync(HOOK, hook)
     const run = (prompt) => spawnSync('bash', [hook], { input: JSON.stringify({ tool_input: { prompt } }), encoding: 'utf8' })
-    assert.equal(run('请分析这个问题').status, 0)
+    assert.equal(run('请分析这个问题').status, 1) // 退 1 不拦派工，只报错
     assert.equal(run(`读任务书 ${writeBrief(GOOD)}`).status, 2)
   })
   test('审方案：只读任务书齐全就放行，被审的方案不当任务书查；任务书自己缺项照拦并点名是哪一份', () => {
@@ -1016,56 +1016,62 @@ describe('照谁做：看得见的新东西先写明照谁的', () => {
 })
 
 describe('派给 Claude 子代理先答为什么不给 Gemini', () => {
-  const why = (text, name = 'I-a.md') => checker.geminiWhyProblems(text, { name }).join()
-
-  test('写代码、拍图剪片、调研缺这一行就红；查一个文件、验收不用写', () => {
-    assert.match(why('# 实现线 · 改一处'), /缺「为什么不给 Gemini：」/)
-    assert.match(why('# 调研线 · 别家怎么做', 'R-a.md'), /缺/)
-    assert.match(why('# 剪片子\n目标：剪一条片', 'a.md'), /缺/)
-    assert.equal(why('# 只读：查一个文件里这个函数有几处', 'R-b.md'), '')
-    assert.equal(why('# 复验改动', 'V-a.md'), '')
-  })
-
-  test('四种理由放行；图快、图放心、习惯、空话都红', () => {
-    for (const ok of ['碰扣钱的最后一眼', '存盘格式最后看一遍', 'Gemini 做过两轮没过', '要用本人的录音', '手上这件做到一半，只差收尾']) {
-      assert.equal(why(`# 实现线\n为什么不给 Gemini：${ok}`), '', ok)
-    }
-    for (const bad of ['更快', '碰扣钱的最后一眼，也更放心', '习惯了', '这件比较难', '碰扣钱']) {
-      assert.match(why(`# 实现线\n为什么不给 Gemini：${bad}`), /理由不算/, bad)
+  const work = `把设置页的快捷键清单做出来。自己开工作树和分支，改完跑定向测试。${'键位从现成的命令表读，不另抄一份。'.repeat(12)}`
+  const problems = (text) => checker.geminiWhyProblems(text)
+  test('坏样子：空着、更快、更放心、习惯都拦', () => {
+    assert.match(problems(work).join(), /缺「为什么不给 Gemini：」/)
+    for (const why of ['', '这样更快', '我来更放心', '习惯了', '更快，反正只差收尾', '这件比较难']) {
+      assert.equal(problems(`${work}\n为什么不给 Gemini：${why}`).length, 1, why)
     }
   })
-
-  test('派工钩子拦得住', () => {
-    const file = writeBrief(`${GOOD}\n${OWNER}\n删掉：不选，保留必要能力。\n${CALLER_NONE}${SELF_CHECK}${PRODUCT_LINES}`)
-    const result = runHook(`读任务书 ${file}`)
-    assert.equal(result.status, 2)
-    assert.match(result.stderr, /为什么不给 Gemini/)
+  test('好样子：说得出事实就认，不卡字眼', () => {
+    for (const why of ['合之前最后一眼', '要我签字', '它们两轮没过', '已经第三轮了', '要听他本人的录音', '只差推送']) {
+      assert.deepEqual(problems(`${work}\n为什么不给 Gemini：${why}`), [], why)
+    }
+  })
+  test('只是提到一条 fix/ 分支的新活照样要答；叫它开 fix/ 分支的不问', () => {
+    assert.equal(problems(`${work}\n别碰别人的 fix/old-panel。`).length, 1)
+    assert.deepEqual(problems(`${work}\n从主线开分支 \`fix/panel-scroll\`。`), [])
+  })
+  test('验收、复盘、修毛病、只读查代码、扮读者和一句话的小问话不问', () => {
+    for (const text of [`你是验收线，只验不写。${work}`, `复盘线：${work}`, `修一个拖动丢选区的问题。${work}`, `只读代码，查清谁在调这个函数，不改。${work}`, `你扮一个第一次打开这页的人。${work}`, '看一下这个文件第几行报错。']) {
+      assert.deepEqual(problems(text), [], text.slice(0, 20))
+    }
+    assert.equal(problems(`只读调研：别人怎么做快捷键清单。${work}`).length, 1)
   })
 })
 
-describe('补话里加要求要带来处（只提醒）', () => {
-  const ADDED = '别家没拍过的一类：雨天里撑伞的自行车。首屏或版式说明那段放一条这个。'
-  const send = (message, to = 'a1b2') => spawnSync('bash', [HOOK], {
-    input: JSON.stringify({ tool_name: 'SendMessage', tool_input: { to, message } }), encoding: 'utf8', timeout: 20_000,
+describe('派工钩子：活写在哪儿就查哪儿', () => {
+  const film = `给新做的分享功能拍一条宣传片，竖版，三十秒。${'素材用真软件的录屏，字要在手机上读得清。'.repeat(12)}`
+  const answers = '照谁做：资料/某页/照谁做.md\n为什么不给 Gemini：要用本人的录音'
+  const run = (tool_input, hook = HOOK) => spawnSync('bash', [hook], { input: JSON.stringify({ tool_name: 'Agent', tool_input }), encoding: 'utf8' })
+  test('没点任务书文件：派工词本身就是任务书', () => {
+    const bad = run({ prompt: film })
+    assert.equal(bad.status, 2)
+    assert.match(bad.stderr, /缺「照谁做：/)
+    assert.match(bad.stderr, /缺「为什么不给 Gemini：」/)
+    assert.doesNotMatch(bad.stderr, /缺停点|缺归谁/)
+    assert.equal(run({ prompt: `${film}\n${answers}` }).status, 0)
   })
-
-  test('没来处的新要求：放行，但把那一行递回给发话的人', () => {
-    const result = send(ADDED)
-    assert.equal(result.status, 0)
-    const out = JSON.parse(result.stdout).hookSpecificOutput
-    assert.equal(out.hookEventName, 'PreToolUse')
-    assert.match(out.additionalContext, /没写来处/)
-    assert.equal(checker.unsourcedVisibleAsks(`页面里再加一块常见问题，排在价格下面。`).length, 1)
+  test('点到任务书文件：查那份文件，回答写在派工词里也认', () => {
+    const file = path.join(makeTempDir('dispatch-ask'), 'film.md')
+    fs.writeFileSync(file, film)
+    assert.equal(run({ prompt: `任务书：${file}` }).status, 2)
+    assert.equal(run({ prompt: `任务书：${file}\n${answers}` }).status, 0)
   })
-
-  test('带来处、回话、报进度、改报错、发给 main 的都不出声', () => {
-    for (const ok of [
-      '首屏放一条产品片，照某家模型页的做法。',
-      '首屏放一条产品片。他说过「先看到片子」。',
-      '照谁做：某页/照谁做.md\n首屏放一条产品片。',
-      '图我看过了，通过，推吧。',
-      '两条走查跑红了，补一条测试，首屏那张图一起拍。',
-    ]) assert.equal(send(ok).stdout, '', ok)
-    assert.equal(send(ADDED, 'main').stdout, '')
+  test('只读不产出的子代理一律不查；只调研的只问 Gemini', () => {
+    for (const subagent_type of ['claude-code-guide', 'Explore', 'web-fetch', 'Plan']) {
+      assert.equal(run({ prompt: film, subagent_type }).status, 0, subagent_type)
+    }
+    const research = run({ prompt: `只查资料：别人的宣传片怎么拍。${film}` })
+    assert.doesNotMatch(research.stderr, /缺「照谁做：/)
+    assert.match(research.stderr, /缺「为什么不给 Gemini：」/)
+  })
+  test('检查脚本坏了：没提任务书的派工放行，提到的仍拦', () => {
+    const hook = path.join(makeTempDir('dispatch-broken'), 'scripts', 'claude-hooks', 'dispatch-brief-gate.sh')
+    fs.mkdirSync(path.dirname(hook), { recursive: true })
+    fs.copyFileSync(HOOK, hook)
+    assert.equal(run({ prompt: film }, hook).status, 1)
+    assert.equal(run({ prompt: '任务书：/某处/I-x.md' }, hook).status, 2)
   })
 })
