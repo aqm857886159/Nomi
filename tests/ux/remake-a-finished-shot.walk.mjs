@@ -12,7 +12,7 @@
 // Run: pnpm run build && node tests/ux/remake-a-finished-shot.walk.mjs
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { clipOf, coffeeFilms, filmNow, freshTalk, nodeOf, openFilm, rest, say, send, SILL } from './_pointAndSayScene.mjs'
-import { backToLibrary, canvasFitView, setAppLanguage } from './_shell.mjs'
+import { backToLibrary, canvasFitView, canvasZoomInAboveDetailLine, setAppLanguage } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
 import { ASSISTANT_MESSAGE, CANVAS_PANEL, chooseAssistantModel, createRuntimeWalk, switchToDirectTier } from './agent-runtime-walk-support.mjs'
@@ -70,6 +70,7 @@ async function redoOne(win, locale, label) {
   expect(after.cut.find((clip) => clip.id === clipOf(4)).holds, `${label}：第 4 段跟着换成新的一张`).not.toBe(nodeOf(4))
 
   await canvasFitView(win)
+  await canvasZoomInAboveDetailLine(win) // 缩得太小时卡上不画角标
   await clickOrFail(win.locator(`[data-node-id="${nodeOf(4)}"] [data-version-badge]`).first(), `${label}：点开第 4 镜的各版`)
   const versions = win.locator(`[data-version-grid="${nodeOf(4)}"] [data-version-identity]`)
   await expect(versions, `${label}：两版都在，原来那张翻得回去`).toHaveCount(2)
