@@ -28,6 +28,7 @@ import {
 import type { ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
+import { projectPromptForDisplay } from '../../../../../electron/shared/storyboard/promptMentions'
 import i18n from '../../../../i18n'
 import type { RowActionContext } from './storyboardRowActions'
 import type { StoryboardRowRuntime } from './storyboardRowStatus'
@@ -218,7 +219,7 @@ export async function buildStoryboardBatchPlanRows(
     ...selection.anchors.map((anchor) => row(anchorRowId(anchor), nameOf(anchor), i18n.t('storyboardEditor.batch.groupAnchors', { count: selection.anchors.length }))),
     ...selection.rows.map(({ shot }) => row(
       shotRowId(shot),
-      i18n.t('storyboardEditor.batch.shotLabel', { index: shot.index, text: shot.prompt.trim() || shot.shotKind }),
+      i18n.t('storyboardEditor.batch.shotLabel', { index: shot.index, text: projectPromptForDisplay(shot.prompt, []).trim() || shot.shotKind }),
       i18n.t('storyboardEditor.batch.groupShots', { count: selection.rows.length }),
       cardsFor([shot]),
     )),

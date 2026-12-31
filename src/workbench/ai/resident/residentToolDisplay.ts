@@ -5,6 +5,7 @@ import { GENERATION_METHOD_NAMES } from '../../../../electron/shared/agentCapabi
 import { TIMELINE_WRITE_ALIASES } from '../../../../electron/shared/agentCapabilities/timelineWrite'
 import { TIMELINE_TOOLS } from '../../../../electron/shared/timeline/timelineTools'
 import { parseChangeId, type ChangeKind } from '../../../../electron/shared/agentCapabilities/changeId'
+import { projectPromptForDisplay } from '../../../../electron/shared/storyboard/promptMentions'
 import { asRecord, readableParameters, readableParameterSummary } from './residentToolParameterDisplay'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
@@ -298,7 +299,7 @@ export function readableToolSummary(t: Translate, name: string, rawArgs?: unknow
     const title = typeof shot.title === 'string' ? shot.title : t('agentResident.untitledShot')
     const shotModelKey = typeof shot.modelKey === 'string' ? shot.modelKey : ''
     const shotModel = shotModelKey ? (shotModelKey.toLowerCase().includes('video') ? t('agentResident.toolVideoModel') : shotModelKey.toLowerCase().includes('image') ? t('agentResident.toolImageModel') : shotModelKey) : ''
-    const shotPrompt = typeof shot.prompt === 'string' ? shot.prompt.slice(0, 72) : ''
+    const shotPrompt = typeof shot.prompt === 'string' ? projectPromptForDisplay(shot.prompt, []).slice(0, 72) : ''
     const shotParams = shot.params && typeof shot.params === 'object' ? readableParameters(t, shot.params as Record<string, unknown>) : ''
     return [title, shotModel, shotParams, shotPrompt].filter(Boolean).join(' · ')
   }).filter(Boolean).join(' | ') : ''
