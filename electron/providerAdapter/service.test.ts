@@ -1009,6 +1009,26 @@ describe("ProviderAdapterService", () => {
     ]));
   });
 
+  it("keeps a local self-check timeout retryable without marking the address unreachable", async () => {
+    const catalog = fakeCatalog();
+    const deps = dependencies(catalog);
+    const check = deps.verify;
+    deps.verifyTimeoutMs = 20;
+    deps.verify = (input) => input.mode.taskKind === "image_edit" ? deferred<never>().promise : check(input);
+    const service = new ProviderAdapterService(store(), deps);
+    const started = await service.start(startInput);
+
+    await service.executeRun(started.id);
+
+    const run = service.getRun(started.id)!;
+    expect(run.stage).toBe("partial");
+    expect(run.models.find((model) => model.modelKey === "paint-v2")?.modes).toMatchObject([
+      { taskKind: "text_to_image", state: "verified" },
+      { taskKind: "image_edit", state: "failed", stage: "contract", errorCategory: "timeout", selfCheckReason: "step_timeout" },
+    ]);
+    expect(catalog.promoted[0]?.verified).toEqual(["paint-v2/text_to_image", "text-v1/chat"]);
+  });
+
   it("publishes verified work when the batch deadline is reached during a later mode", async () => {
     const catalog = fakeCatalog();
     const deps = dependencies(catalog);
