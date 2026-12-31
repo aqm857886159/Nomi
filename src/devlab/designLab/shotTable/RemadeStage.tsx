@@ -165,7 +165,7 @@ export function seedRemade({ locale = 'zh-CN', width = 718, height = 694, filmed
 
   const person = (id: Who, url: string): GenerationCanvasNode => ({
     id, kind: 'image', title: say(NAMES[id]), prompt: say(NAMES[id]), position: { x: -400, y: 0 }, status: painted ? 'success' : 'idle',
-    meta: { modelKey: 'gpt-image-2', modelVendor: 'apimart' }, ...(painted ? { result: { id: `${id}-r`, type: 'image', url, createdAt: 1 } } : {}),
+    meta: { modelKey: 'gpt-image-2', modelVendor: 'apimart' }, ...(painted ? { result: { id: `${id}-r`, type: 'image', url, createdAt: 1, settledCredits: 0.4 } } : {}),
   })
   const references: GenerationCanvasNode[] = [
     person('ding', ART_WATCH), person('manny', ART_LIN_WEI),
