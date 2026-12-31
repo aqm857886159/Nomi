@@ -25,6 +25,7 @@ import { cn } from '../../../utils/cn'
 import { confirmDialog, NOMI_OVERLAY_Z_INDEX } from '../../../design'
 import { currentFullscreenOverlayTopOffset } from '../../app-shell/windowChrome'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { useSettingsDiscard } from '../../../workbench/settings/useSettingsDiscard'
 import { notify } from '../../notificationPolicy'
 import { buildWorkflowGraphView, type GraphInput } from '../comfyuiWorkflowGraphView'
 import { buildCanvasPreview } from '../comfyuiCanvasPreview'
@@ -115,18 +116,30 @@ export function ComfyuiWorkflowSettingsPage({
   const [running, setRunning] = React.useState(false)
   const [previewValues, setPreviewValues] = React.useState<Record<string, string>>({})
   const [verificationPending, setVerificationPending] = React.useState(false)
-  const closePage = React.useCallback(() => { onClose() }, [onClose])
+  // 同名重访也已是另一份草稿。旧请求仍可在主进程完成，回执只能推进发起它的那一版。
+  const draftRevision = React.useRef(0)
+  React.useLayoutEffect(() => () => {
+    draftRevision.current += 1
+  }, [feedbackOwner, name, binding, graphText, uiWorkflowText])
+
+  const requestLeave = useSettingsDiscard()
+  const closePage = React.useCallback(() => { void requestLeave(dirty, onClose) }, [requestLeave, dirty, onClose])
   // Esc 关整页：经 modalInputLayer 唯一派发器，并由其 preventDefault + stopPropagation，不误关底下的设置对话框。
   // 节点菜单开着时其 capture 监听先吃掉 Esc（WorkflowNodeMenu）。
   useModalInputLayer(true, null, { onEscape: closePage, priority: NOMI_OVERLAY_Z_INDEX.dialog })
-  const selectVendor = React.useCallback((next: string) => {
-    setVerificationPending(false)
-    setVendorKey(next)
-  }, [])
-  const selectWorkflow = React.useCallback((next: string) => {
-    setVerificationPending(false)
-    setSelectedModelKey(next)
-  }, [])
+  const switchDraft = (select: () => void) => {
+    const scope = name.trim() || (selectedModelKey ? catalog.labelOf(selectedModelKey) : '')
+    void requestLeave(dirty, () => {
+      setVerificationPending(false)
+      select()
+    }, { message: t('settings.unsaved.scopeDiscardMessage', { scope }) })
+  }
+  const selectVendor = (next: string) => {
+    if (next !== vendorKey) switchDraft(() => setVendorKey(next))
+  }
+  const selectWorkflow = (next: string) => {
+    if (next !== selectedModelKey) switchDraft(() => setSelectedModelKey(next))
+  }
 
   const bumpAll = React.useCallback(() => {
     setRefreshToken((v) => v + 1)
@@ -250,12 +263,13 @@ export function ComfyuiWorkflowSettingsPage({
   }, [patchBinding])
 
   const save = React.useCallback(async (): Promise<boolean> => {
-    if (!selectedModelKey || !binding) return false
+    if (!selectedModelKey || !binding || busy) return false
     if (verificationPending && !dirty) return true
     const prepare = getDesktopBridge()?.onboarding?.integrationSessionPrepareComfy
     if (!prepare) { setError(t('comfyuiWorkflowPage.errors.unsupported')); return false }
     const label = name.trim() || labelOf(selectedModelKey)
     setError('')
+    const revision = draftRevision.current
     setBusy(true)
     try {
       await prepare({
@@ -267,6 +281,7 @@ export function ComfyuiWorkflowSettingsPage({
         ...(reconcile?.enumOptions?.length ? { enumOptions: reconcile.enumOptions } : {}),
         ...(uiWorkflowText ? { uiWorkflow: uiWorkflowText } : {}),
       })
+      if (revision !== draftRevision.current) return false
       setDirty(false)
       setError('')
       onChanged()
@@ -278,6 +293,7 @@ export function ComfyuiWorkflowSettingsPage({
       }
       return true
     } catch (value) {
+      if (revision !== draftRevision.current) return false
       setError(t('comfyuiWorkflowPage.errors.saveFailed', {
         error: value instanceof Error ? value.message : String(value),
       }))
@@ -285,7 +301,7 @@ export function ComfyuiWorkflowSettingsPage({
     } finally {
       setBusy(false)
     }
-  }, [selectedModelKey, binding, verificationPending, dirty, name, labelOf, vendorKey, graphText, reconcile?.enumOptions, uiWorkflowText, setError, onChanged, onClose, onVerificationRequested, t])
+  }, [selectedModelKey, binding, busy, verificationPending, dirty, name, labelOf, vendorKey, graphText, reconcile?.enumOptions, uiWorkflowText, setError, onChanged, onClose, onVerificationRequested, t])
 
   const remove = React.useCallback(async () => {
     if (!selectedModelKey) return
@@ -384,6 +400,7 @@ export function ComfyuiWorkflowSettingsPage({
         aria-modal="true"
         aria-label={t('comfyuiWorkflowPage.aria')}
         data-comfyui-workflow-page
+        data-settings-unsaved={dirty ? 'true' : undefined}
       >
         <header className="flex flex-none items-center gap-2 border-b border-nomi-line px-3 py-2">
           <button
@@ -441,7 +458,7 @@ export function ComfyuiWorkflowSettingsPage({
                 isEmpty={preview.isEmpty}
                 values={previewValues}
                 onChangeValue={(key, value) => setPreviewValues((current) => ({ ...current, [key]: value }))}
-                blockedReason={runBlockedReason}
+                blockedReason={busy ? t('comfyuiWorkflowPage.header.saving') : runBlockedReason}
                 running={running}
                 onRun={() => void runTest()}
               />

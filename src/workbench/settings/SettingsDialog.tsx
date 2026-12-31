@@ -2,7 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAdjustmentsHorizontal, IconBrain, IconFolder, IconInfoCircle, IconPlugConnected, IconShieldCheck, IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { confirmDialog, DesignButton, DesignModal, ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSegmented } from '../../design'
+import { DesignButton, DesignModal, ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSegmented } from '../../design'
 import { useSettingsEscape } from '../../design/overlayLayers'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useAutomationPolicyWrite } from './automationPolicyWrite'
@@ -19,6 +19,7 @@ import { AutomationPermissionsSection } from './AutomationPermissionsSection'
 import { defaultAutomationPolicySettings } from './settingsAutomationView'
 import type { AutomationPolicySettings } from '../../../electron/shared/contracts/automationPolicyContract'
 import { hasSettingsUnsavedChanges } from './settingsUnsavedChanges'
+import { useSettingsDiscard } from './useSettingsDiscard'
 import { focusSettingsSectionWhenReady } from './settingsSectionFocus'
 import { AttentionSoundSection } from './AttentionSoundSection'
 import { TelemetrySection } from './TelemetrySection'
@@ -110,27 +111,9 @@ export function SettingsDialog({
   const dialogRef = React.useRef<HTMLDivElement | null>(null)
   const contentRef = React.useRef<HTMLElement>(null)
   const navRef = React.useRef<HTMLElement>(null)
-  const closePromptOpenRef = React.useRef(false)
-
-  const requestClose = React.useCallback(async (): Promise<void> => {
-    if (!hasSettingsUnsavedChanges(dialogRef.current)) {
-      onClose()
-      return
-    }
-    if (closePromptOpenRef.current) return
-    closePromptOpenRef.current = true
-    try {
-      const discard = await confirmDialog({
-        title: t('settings.unsaved.title'),
-        message: t('settings.unsaved.message'),
-        confirmLabel: t('settings.unsaved.discard'),
-        danger: true,
-      })
-      if (discard) onClose()
-    } finally {
-      closePromptOpenRef.current = false
-    }
-  }, [onClose, t])
+  const requestLeave = useSettingsDiscard()
+  const requestClose = React.useCallback(() =>
+    requestLeave(hasSettingsUnsavedChanges(dialogRef.current), onClose), [requestLeave, onClose])
 
   const selectTab = React.useCallback((nextTab: SettingsTab, nextSection: SettingsInitialSection = null): void => {
     if (nextTab === 'models') setModelsMounted(true)

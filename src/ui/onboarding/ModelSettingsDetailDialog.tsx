@@ -1,9 +1,10 @@
 import React, { type JSX } from 'react'
 import { IconX } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
-import { confirmDialog, DesignModal, ICON_TIERS, IconActionButton } from '../../design'
+import { DesignModal, ICON_TIERS, IconActionButton } from '../../design'
 import { useSettingsEscape } from '../../design/overlayLayers'
 import { hasSettingsUnsavedChanges } from '../../workbench/settings/settingsUnsavedChanges'
+import { useSettingsDiscard } from '../../workbench/settings/useSettingsDiscard'
 import type { ModelSettingsDialogEscapeAction } from './modelSettingsNavigation'
 
 export function ModelSettingsDetailDialog({
@@ -19,27 +20,9 @@ export function ModelSettingsDetailDialog({
 }): JSX.Element {
   const { t } = useTranslation()
   const contentRef = React.useRef<HTMLDivElement>(null)
-  const closePromptOpenRef = React.useRef(false)
-
-  const requestClose = React.useCallback(async (): Promise<void> => {
-    if (!hasSettingsUnsavedChanges(contentRef.current)) {
-      onClose()
-      return
-    }
-    if (closePromptOpenRef.current) return
-    closePromptOpenRef.current = true
-    try {
-      const discard = await confirmDialog({
-        title: t('settings.unsaved.title'),
-        message: t('settings.unsaved.message'),
-        confirmLabel: t('settings.unsaved.discard'),
-        danger: true,
-      })
-      if (discard) onClose()
-    } finally {
-      closePromptOpenRef.current = false
-    }
-  }, [onClose, t])
+  const requestLeave = useSettingsDiscard()
+  const requestClose = React.useCallback(() =>
+    requestLeave(hasSettingsUnsavedChanges(contentRef.current), onClose), [requestLeave, onClose])
 
   const escape = useSettingsEscape(contentRef, () => {
     if (escapeAction === 'back') window.dispatchEvent(new CustomEvent('nomi-model-settings-back'))
