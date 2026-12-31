@@ -6,16 +6,16 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import * as capture from './short-film-capture.mjs'
 import { meterRehearsal } from './short-film-wire.mjs'
 import * as film from './short-film.mjs'
-import { defaultModel, prompts } from './short-film-metrics.mjs'
+import { meteredModel, prompts } from './short-film-metrics.mjs'
 import * as metrics from './short-film-metrics.mjs'
 
-const message = (usage, timestamp) => ({ type: 'message', message: { role: 'assistant', model: defaultModel, provider: 'apimart', usage, timestamp } })
+const message = (usage, timestamp) => ({ type: 'message', message: { role: 'assistant', model: meteredModel, provider: 'apimart', usage, timestamp } })
 const usage = (total, cacheRead = 0) => ({ input: 4000 - cacheRead, output: 10, cacheRead, cacheWrite: 0,
   cost: { input: total, cacheRead: 0, cacheWrite: 0, output: 0, total } })
 
 test('paired capture needs ten sequential identical request bodies and rejects retries, missing fields or changed models', async () => {
-  const input = metrics.probeInput(defaultModel, 'gemini')
-  const base = { model: defaultModel, provider: 'apimart', protocol: 'gemini', requestBody: JSON.stringify(input.body),
+  const input = metrics.probeInput(meteredModel, 'gemini')
+  const base = { model: meteredModel, provider: 'apimart', protocol: 'gemini', requestBody: JSON.stringify(input.body),
     usageMetadata: { promptTokenCount: 3000, candidatesTokenCount: 1 } }
   const rows = [0, 500, 1000, 2000, 5000].flatMap((gap, i) => [
     { ...base, startedAt: i * 10000, endedAt: i * 10000 + 100 },
@@ -32,7 +32,7 @@ test('paired capture needs ten sequential identical request bodies and rejects r
 })
 
 test('paid compaction and branch summaries consume their POST and reset pi cache only after the previous receipt', () => {
-  const plain = { model: defaultModel, messages: [{ role: 'user', content: prompts[0] }] }
+  const plain = { model: meteredModel, messages: [{ role: 'user', content: prompts[0] }] }
   for (const type of ['compaction', 'branch_summary']) {
     const entries = [message(usage(0.01, 3000), 1), { type, usage: usage(0.02) }, message(usage(0.03), 3)]
     const calls = capture.joinReceipts(entries, [plain, plain, plain])
@@ -90,7 +90,7 @@ test('same local evidence path replays pi JSONL, a tool continuation, raw Gemini
       assert.equal(sample.cacheHitRatio, null)
       assert.equal(sample.waste, null)
     })
-    mutate('wire.jsonl', text => text.replaceAll(defaultModel, 'unexpected-model'), () => assert.throws(read, /model/))
+    mutate('wire.jsonl', text => text.replaceAll(meteredModel, 'unexpected-model'), () => assert.throws(read, /model/))
     mutate('wire.jsonl', text => text.replace(/^[^\n]+/, line => {
       const first = JSON.parse(line), body = JSON.parse(first.requestBody)
       body.tools.push({ name: 'PRIVATE' })
@@ -118,8 +118,8 @@ test('integrity of protocol paths and paired delay measurements', async t => {
     assert.equal(delta.field, 'contents[0].parts[0].functionResponse.response.#0.#0')
     assert.doesNotMatch(JSON.stringify(delta), /ClientAlice/)
   })
-  const base = { model: defaultModel, provider: 'apimart', protocol: 'gemini',
-    requestBody: JSON.stringify(metrics.probeInput(defaultModel, 'gemini').body),
+  const base = { model: meteredModel, provider: 'apimart', protocol: 'gemini',
+    requestBody: JSON.stringify(metrics.probeInput(meteredModel, 'gemini').body),
     usageMetadata: { promptTokenCount: 3000, candidatesTokenCount: 1 } }
   const rows = [0, 500, 1000, 2000, 5000].flatMap((delay, i) => [
     { ...base, startedAt: i * 10000, endedAt: i * 10000 + 100 },
@@ -184,7 +184,7 @@ test('integrity of a local private export', async t => {
       assert.match(report.samples[0].thinking, /^[0-9a-f]{64}$/)
       // Reuse the three projects already replayed through the editing kernel.
       const current = await meterRehearsal('short-film', report, trials)
-      assert.equal(current.model, defaultModel)
+      assert.equal(current.model, meteredModel)
       assert.equal(current.budget.status, 'complete')
       assert.equal(current.samples.length, 3)
       assert.equal(current.medians.all.billedUsd, null)
@@ -236,7 +236,7 @@ function makeGuardTrial(root) {
     const dir = path.join(root, name)
     const wire = lines(path.join(dir, 'wire.jsonl'))
     const bodies = wire.map((row, i) => ({ kind: 'allowed-request', via: 'fetch', method: 'POST', host: 'api.apimart.ai',
-      at: new Date(row.startedAt).toISOString(), pid: 1, seq: i + 1, url: 'https://api.apimart.ai/v1beta/models/' + defaultModel +
+      at: new Date(row.startedAt).toISOString(), pid: 1, seq: i + 1, url: 'https://api.apimart.ai/v1beta/models/' + meteredModel +
         ':streamGenerateContent?<redacted>', body: { text: row.requestBody, truncated: false } }))
     const file = path.join(dir, 'bodies.json')
     fs.writeFileSync(file, JSON.stringify(bodies))
@@ -271,7 +271,7 @@ test('Mac source pairs native request logs with pi durations and separately char
     const { file, bodies } = guards[0]
     for (const [label, change, reason] of [
       ['truncated request', row => { row.body.truncated = true }, /truncated/],
-      ['unexpected model', row => { row.url = row.url.replace(defaultModel, 'unexpected') }, /model|POST/],
+      ['unexpected model', row => { row.url = row.url.replace(meteredModel, 'unexpected') }, /model|POST/],
       ['late request', row => { row.at = new Date(1800).toISOString() }, /turn|order/],
       ['guard error', row => { row.kind = 'allowed-response'; row.status = 500 }, /response/],
     ]) await t.test(label, () => {
@@ -293,8 +293,8 @@ test('Mac source pairs native request logs with pi durations and separately char
 })
 
 test('evidence integrity prevents paired rehearsal receipts entering a fetch series', async () => {
-  const base = { model: defaultModel, provider: 'apimart', protocol: 'gemini',
-    requestBody: JSON.stringify(metrics.probeInput(defaultModel, 'gemini').body),
+  const base = { model: meteredModel, provider: 'apimart', protocol: 'gemini',
+    requestBody: JSON.stringify(metrics.probeInput(meteredModel, 'gemini').body),
     usageMetadata: { promptTokenCount: 3000, candidatesTokenCount: 1 } }
   const rows = [0, 500, 1000, 2000, 5000].flatMap((delay, i) => [
     { ...base, startedAt: i * 10000, endedAt: i * 10000 + 100 },

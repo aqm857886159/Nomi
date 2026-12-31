@@ -4,11 +4,11 @@ import { randomUUID } from 'node:crypto'
 import { Worker } from 'node:worker_threads'
 import { calculateCost } from '@earendil-works/pi-ai/models'
 import { completeReport, createShortFilmCap } from './short-film-cap.mjs'
-import { defaultModel, digest, middle, photoPrompts, priceOf, prompts } from './short-film-metrics.mjs'
+import { meteredModel, digest, middle, photoPrompts, priceOf, prompts } from './short-film-metrics.mjs'
 import { openPhotoUpload } from './short-film-upload.mjs'
 
-const route = { provider: 'apimart', modelKey: defaultModel, protocol: 'gemini', via: 'rehearsal-vendor' }
-const path = '/v1beta/models/' + defaultModel + ':streamGenerateContent?alt=sse'
+const route = { provider: 'apimart', modelKey: meteredModel, protocol: 'gemini', via: 'rehearsal-vendor' }
+const path = '/v1beta/models/' + meteredModel + ':streamGenerateContent?alt=sse'
 const packet = data => Buffer.from('data: ' + JSON.stringify(data) + '\n\n')
 const message = (role, content) => ({ type: 'message', message: { role, content } })
 const request = (turn, body, usage) => ({
@@ -23,10 +23,10 @@ function photoFixture(image) {
     if (!i && image) parts.push({ inlineData: { mimeType: 'image/jpeg', data: image } })
     contents.push({ role: 'user', parts })
     const usage = { input: 100, cacheRead: i * 200, output: 1, cacheWrite: 0, cost: {} }
-    calculateCost({ cost: priceOf(defaultModel) }, usage)
+    calculateCost({ cost: priceOf(meteredModel) }, usage)
     const post = request(i + 1, { contents }, usage)
     entries.push(message('user', text), { type: 'message', message: { role: 'assistant', provider: route.provider,
-      model: defaultModel, timestamp: Date.now(), usage } })
+      model: meteredModel, timestamp: Date.now(), usage } })
     contents.push({ role: 'model', parts: [{ text: 'OK' }] })
     return post
   })
@@ -116,7 +116,7 @@ function syntheticBalance(secondReadAgeMs) {
 }
 
 const identity = (task, arm) => ({
-  synthetic: true, mode: 'rehearsal', source: 'wire', via: route.via, provider: route.provider, model: defaultModel,
+  synthetic: true, mode: 'rehearsal', source: 'wire', via: route.via, provider: route.provider, model: meteredModel,
   ...(arm === 'film' ? { task } : { task: 'phone-photo', arm }),
 })
 const armOf = task => task === 'phone-photo' ? 'photo' : task === 'photo-control' ? 'text' : 'film'
