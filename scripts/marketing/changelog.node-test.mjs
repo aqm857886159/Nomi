@@ -3,11 +3,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
+import { renderSitemap } from '../build-marketing-sitemap.mjs'
+import { isReleasedForSite } from '../site/released-version.mjs'
 import { loadReleaseEntries, parseReleaseNote, renderChangelogPage } from './changelog-page.mjs'
 import { shared } from './content.mjs'
+import { loadSiteData } from './library/data.mjs'
+import { renderLlmsFullTxt, renderLlmsTxt } from './llms.mjs'
+import { computeSitemapEntries, siteOutputPlan } from './pages.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const officialReleaseVersions = fs.readdirSync(path.join(repoRoot, 'docs/release-notes'))
+const writtenVersions = fs.readdirSync(path.join(repoRoot, 'docs/release-notes'))
   .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name))
   .map((name) => name.replace(/\.md$/, ''))
   .sort((a, b) => {
@@ -18,6 +24,7 @@ const officialReleaseVersions = fs.readdirSync(path.join(repoRoot, 'docs/release
     }
     return 0
   })
+const officialReleaseVersions = writtenVersions.filter((version) => isReleasedForSite(version, shared.version))
 const latestVersion = officialReleaseVersions[0]
 const runtimeFacts = shared
 
@@ -57,6 +64,28 @@ test('changelog loads official releases only, computes counts dynamically, and s
   const enFooter = /<footer class="footer"[\s\S]*?<\/footer>/.exec(enHtml)?.[0] ?? ''
   assert.ok(enFooter.includes('href="/en/changelog"'), 'en footer links to /en/changelog')
   assert.ok(!enFooter.includes('Release notes') && !enFooter.includes('Nomi/releases"'), 'en footer has single home for changelog')
+})
+
+// 2027-01-01：0.26 的说明先进了仓，更新日志就写上「v0.26.0 最新」，可那天能下载的还是 0.25.2。
+test('说明写好了、正式版还没发的版本，官网哪一页都不提；正式版记录里一有它，更新日志自己把它排到最前', (t) => {
+  const siteData = loadSiteData()
+  const outputs = siteOutputPlan(siteData).filter(({ prebuilt }) => !prebuilt).map(({ render, ...page }) => ({ ...page, contents: render(shared) }))
+  const { entries } = computeSitemapEntries({ outputs, today: '2027-01-01' })
+  const site = [
+    ...outputs.map(({ relativePath, contents }) => [relativePath, contents]),
+    ['sitemap.xml', renderSitemap(shared.siteUrl, entries)], ['llms.txt', renderLlmsTxt(siteData, shared)], ['llms-full.txt', renderLlmsFullTxt(siteData, shared)],
+  ]
+  for (const page of ['marketing/index.html', 'marketing/en/index.html', 'marketing/ja/index.html', 'marketing/changelog.html', 'marketing/en/changelog.html']) assert.ok(site.some(([name]) => name === page), page)
+  for (const version of writtenVersions.filter((item) => !officialReleaseVersions.includes(item))) {
+    assert.deepEqual(site.filter(([, text]) => text.includes(version.slice(1))).map(([name]) => name), [], `${version} 还没发，官网先提了`)
+  }
+
+  const notesDir = makeTempDir('changelog-notes-')
+  t.after(() => cleanupTestTemp(notesDir))
+  for (const version of ['v1.0.0', 'v1.1.0']) fs.writeFileSync(path.join(notesDir, `${version}.md`), `# Nomi ${version}\n\n- **改动**：测试。\n`)
+  const listed = (releasedVersion) => loadReleaseEntries({ notesDir, tagDates: new Map(), releasedVersion }).map(({ version, latest }) => [version, latest])
+  assert.deepEqual(listed('1.0.0'), [['v1.0.0', true]])
+  assert.deepEqual(listed('1.1.0'), [['v1.1.0', true], ['v1.0.0', false]])
 })
 
 test('changelog renders and counts localized improvements without stringifying groups or leaving blank badge rows', () => {
