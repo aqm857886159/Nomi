@@ -473,7 +473,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   // 2026-12-27：正文只在 pr-body.yml 判。这里连取正文要用的东西都没有，想加回来得先过这一条。
   for (const key of ['PRIOR_ART_PR_BODY', 'DOOR_MAP_PR_BODY', 'GH_TOKEN', 'GH_REPO', 'NOMI_PR_NUMBER']) assert.equal(contracts.env[key], undefined, key)
   assert.equal(contracts.env.GITHUB_EVENT_NAME, '${{ github.event_name }}')
-  // 2026-12-25（#307）：Contracts 里四项互不依赖的检查只靠 !cancelled() + 前置成功条件让后步照跑，
+  // 2026-12-25（#307）：Contracts 里互不依赖的几项检查只靠 !cancelled() + 前置成功条件让后步照跑，
   // 不许出现 continue-on-error，也不用汇总步补判——任一步红直接让 job 红。
   const chromium = contracts.steps.find((step) => step.name === 'Install Chromium for site orphan-line gate')
   assert.equal(chromium?.id, 'chromium')
@@ -481,7 +481,6 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   const contractChecks = [
     'Static contracts, lint, and types',
     'Dev server opens the home page and the design lab',
-    'Autosync publication regression',
     'Simulated shallow deploy rebuild',
     'Retired page 301 baseline check',
   ]
@@ -543,7 +542,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(focused.run, 'pnpm run test:system:focused')
   assert.equal(unit.strategy['fail-fast'], false)
   assert.match(unit.strategy.matrix.shard, /unit == 'full' && '\[1,2,3\]' \|\| '\[1\]'/)
-  // vitest 之外的 agent-runtime 与 node:test 套件不归 vitest 分片管，必须恰好跑一次：固定在第 3 片，
+  // vitest 之外的两套不归 vitest 分片管，必须恰好跑一次：agent-runtime 在 full 档第 3 片；整套 node 测试两档都跑，在最后一片。
   // 拆成三步只靠 !cancelled() + install 成功条件让后步照跑（#307）；不许出现 continue-on-error，也不用汇总步补判。
   const install = unit.steps.find((step) => step.id === 'install')
   assert.equal(install?.run, 'pnpm install --frozen-lockfile')
@@ -551,7 +550,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   const agentRuntime = unit.steps.find((step) => step.run === 'pnpm run test:agent-runtime')
   const nodeSuites = unit.steps.find((step) => step.run === 'node ./scripts/run-node-test-suites.mjs')
   assert.equal(agentRuntime?.if, shard3If)
-  assert.equal(nodeSuites?.if, shard3If)
+  assert.equal(nodeSuites?.if, "${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == strategy.job-total }}")
   assert.equal(Object.hasOwn(unit, 'continue-on-error'), false, 'Unit job 不许出现 continue-on-error')
   for (const step of unit.steps) {
     assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Unit 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)

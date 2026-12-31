@@ -102,7 +102,7 @@ describe('private pi build and test wiring', () => {
       'python3 scripts/with-gates-lock.py --command "node scripts/lib/tsc-run.mjs -p tests/agent-runtime/tsconfig.json && node --test --test-concurrency=1 --test-timeout=60000 .tmp/agent-runtime-tests/tests/agent-runtime/*.test.mjs"',
     )
     // 本机全量档 = pnpm run test → test:node-suites → 原生套件。
-    expect(TIER_COMMANDS.full).toEqual(['run', 'test'])
+    expect(TIER_COMMANDS.full).toEqual([['run', 'test']])
     expect(pkg.scripts.test).toContain('pnpm run test:node-suites')
     expect(pkg.scripts['test:node-suites']).toContain('pnpm run test:agent-runtime')
     const config = json('tests/agent-runtime/tsconfig.json')

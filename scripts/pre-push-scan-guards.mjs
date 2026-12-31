@@ -57,7 +57,7 @@ export const SCAN_GUARDS = Object.freeze([
  */
 export const SCAN_GUARD_CI_ONLY = Object.freeze([
   {
-    reason: '扫描全部工作流以防文档修补器恢复自动提交。quality-gate.yml 的 Autosync publication regression 单独直跑，不重复占用推送前的底线守卫。',
+    reason: '扫描全部工作流以防文档修补器恢复自动提交。云端整套 node 测试每次都跑，不重复占用推送前的底线守卫。',
     files: ['docs/fixes/docs-autosync.node-test.mjs'],
   },
   {
