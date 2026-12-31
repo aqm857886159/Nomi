@@ -4,6 +4,7 @@ import type { GateDismissal } from '../../../electron/shared/capabilityApplyRepl
 import i18n from '../../i18n'
 import { useSpendConfirmStore, type SpendConfirmRequest } from '../generationCanvas/spend/spendConfirm'
 import { buildMultiShotContractView, type MultiShotGatePayload } from '../generationCanvas/spend/productionContractView'
+import { approvalPointsText } from '../generationCanvas/spend/sendCostFormat'
 
 export type GenerationGateConfirmPayload = {
   challengeId?: string
@@ -31,10 +32,10 @@ export async function confirmGenerationGateForAgent(info: GenerationGateConfirmP
     ...(info.challengeId ? { challengeId: info.challengeId } : {}),
     ...(info.purpose ? { purpose: info.purpose } : {}),
   }
-  // 同一张卡上的逐镜、合计和单镜共用金额出口，保留单镜已有的紧排样式。
+  // 单镜卡和信任卡（逐镜、合计）的数，和多镜卡同一个印法。
   const costText = (amount: number | null) => amount === null
     ? i18n.t('runtime.capability.generationGateCostUnknown')
-    : `${typeof info.currency === 'string' ? info.currency : ''}${info.purpose === 'trust' ? ' ' : ''}${amount}`
+    : approvalPointsText(amount, i18n.language, i18n.t)
   const ask = async (card: SpendConfirmRequest) => {
     let action: GateDismissal | 'trial' | undefined
     const confirmed = await useSpendConfirmStore.getState().requestConfirm({

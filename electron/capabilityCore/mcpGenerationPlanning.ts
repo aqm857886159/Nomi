@@ -4,7 +4,6 @@ import { GenerationOperationNotFoundError } from '../productionRun/productionRun
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
 import { shotsOnOffer } from "../shared/agentCapabilities/generationShotScope";
 import crypto from "node:crypto";
-import { shotAuthorFields } from "../shared/generationShotEnvelope";
 import { hasMentions } from "../shared/storyboard/promptMentions";
 import { unsavedTitleNote } from "../shared/storyboard/storyboardSubjectAdapter";
 import {
@@ -31,7 +30,7 @@ import { addressPresentation, type AddressedPresentation } from "./generationPre
 import { applyShotRevision, executeCanvasPlanPatchBatch, newDraftReceipt, normalizeStoredDraft, resolvePatchReferencesFor } from "./generationPlanPatch";
 import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
 import { withShotStills, withStillEdits } from "./shotStills";
-import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, type DraftNamesReceipt } from "./generationDraftAdmission";
+import { createDraftAdmission, draftContinuationNextAction, persistCreatedDraft, singleDraftShot, type DraftNamesReceipt } from "./generationDraftAdmission";
 import { settingReceipt, type DraftStage } from "./generationAuthoredSettings";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
 import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
@@ -124,20 +123,17 @@ async function handleCreateOperation(
   const params = input.origin?.sourceDocument ? input.params : withShotStills(input.params, current?.shots ?? [], assetKindIn(ctx, projectId));
   const resolvedNames: ResolvedModelName[] = [];
   const noteName = (entry: ResolvedModelName) => { resolvedNames.push(entry); };
-  const multi = await ctx.admitDraftShots(projectId, params, registry, noteName, current?.shots);
+  const documentRow = Boolean(input.origin?.sourceDocument);
+  const multi = await ctx.admitDraftShots(projectId, params, registry, noteName, current?.shots, documentRow);
   const singleId = !multi && current ? hostAssignedSubjectIds([{}], current.shots)[0]! : operationId;
-  const single = multi ? undefined : ctx.admitSingleCandidate(projectId, singleId, params, registry, noteName);
-  const shots = multi?.shots ?? [{
-    shotId: current ? singleId : single!.candidate.candidateId,
-    candidate: single!.candidate,
-    ...(single!.storyboard ? { storyboard: single!.storyboard, ...shotAuthorFields(single!.storyboard) } : {}),
-  }];
+  const single = multi ? undefined : ctx.admitSingleCandidate(projectId, singleId, params, registry, noteName, documentRow);
+  const { shots, rows } = multi ?? singleDraftShot(current ? singleId : single!.candidate.candidateId, single!);
   const namesReceipt = {
     ...(resolvedNames.length ? { modelNamesResolved: resolvedNames } : {}),
     ...(multi?.receipt ?? settingReceipt([{ shotId: shots[0]!.shotId, ...single! }])),
   };
   if (current) {
-    return ctx.extendedReceipt(current, shots, namesReceipt, beforeShotId ? undefined : `Added to plan ${current.operationId}, which this request already drafted, instead of starting a second plan. ${addShotsGuidance(current.operationId)}`, beforeShotId);
+    return ctx.extendedReceipt(current, rows, namesReceipt, beforeShotId ? undefined : `Added to plan ${current.operationId}, which this request already drafted, instead of starting a second plan. ${addShotsGuidance(current.operationId)}`, beforeShotId);
   }
   // The top-level candidate must match the first shot at sealing.
   const candidate = shots[0]!.candidate;
@@ -148,7 +144,7 @@ async function handleCreateOperation(
   const saved = await persistCreatedDraft({
     operations, saveDocumentPlan: (project, source, id, rows, target, turn) =>
       ctx.documentPlans.saveDocumentPlan(project, source, id, rows, target, turn, input.editReader),
-    operationId, projectId, candidate, ...(multi || single?.storyboard ? { shots } : {}), planShots: shots, now: ctx.now(), origin: input.origin,
+    operationId, projectId, candidate, ...(multi || single?.storyboard ? { shots } : {}), planShots: rows, now: ctx.now(), origin: input.origin,
     storyboardTarget: input.storyboardTarget, turnId: input.turnId, cardHidden: params.cardHidden === true,
     policySnapshot: input.approvalPolicy, namesReceipt,
     deviations: declaredDefaultDeviations(entries, ctx.deps.defaultModelForTaskKind, input.modelNames),
@@ -177,10 +173,10 @@ async function handleExtendOperation(
   const result = await ctx.admitDraftShots(
     lease.projectId,
     current.sourceDocumentId ? { shots: params.shots } : withShotStills({ shots: params.shots }, current.shots ?? [], assetKindIn(ctx, lease.projectId)),
-    ctx.deps.registry, entry => { resolvedNames.push(entry); }, current.shots,
+    ctx.deps.registry, entry => { resolvedNames.push(entry); }, current.shots, Boolean(current.sourceDocumentId),
   );
   if (!result) refuseArgument("Adding to a plan needs the new shots.");
-  return ctx.extendedReceipt(current, result.shots, {
+  return ctx.extendedReceipt(current, result.rows, {
     ...(resolvedNames.length ? { modelNamesResolved: resolvedNames } : {}),
     ...result.receipt,
   }, undefined, beforeShotId);

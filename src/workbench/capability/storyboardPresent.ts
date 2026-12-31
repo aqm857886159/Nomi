@@ -7,6 +7,7 @@ import { preloadModelOptions } from '../../config/useModelOptions'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { loadStoryboardDefaultModels } from '../creation/storyboard/shotRow/useStoryboardDefaultModel'
 import { deriveStoryboardBatch, deriveStoryboardRowRuntimes, deriveAnchorCardRuntimes } from '../creation/storyboard/exec/storyboardRowStatus'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { resolveGeneratableGate } from '../creation/storyboard/strategyGate'
@@ -54,6 +55,7 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     if (!scope.length) return { status: 'presented' as const, designId, shotIds: scope, decision: 'nothing-to-run' as const }
     const presentation = storyboardPresentation(data, project.binding, plan, sourceDocumentId, designId, scope)
     const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
+    const defaultModels = await loadStoryboardDefaultModels(imageModelOptions, videoModelOptions)
     project.assertCurrent()
     const actionGuard = createStoryboardActionGuard({ plan, designId, shotIds: scope,
       readPlan: async () => {
@@ -75,7 +77,7 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
       ...(presentation.targets.size ? { targetCurrent: presentation.current } : {}),
       gesture: { source: 'agent' as const, txnId: crypto.randomUUID(), canWrite: () => { project.assertCurrent(); return !project.signal.aborted } } }
     const runtimes = () => deriveStoryboardRowRuntimes({ plan, designId,
-      nodes: useGenerationCanvasStore.getState().nodes, imageModelOptions, videoModelOptions })
+      nodes: useGenerationCanvasStore.getState().nodes, imageModelOptions, videoModelOptions, defaultModels })
     const anchors = deriveAnchorCardRuntimes({ plan, designId, nodes: canvas.nodes, projectId })
     // 每一次问都可能被他拒掉，所以逐次收结局，最后合成一个（规则见 `mergeRunOutcomes`）。
     const outcomes: GenerationRunOutcome[] = []

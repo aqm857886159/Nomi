@@ -471,10 +471,10 @@ function canvasRunSubmitter(
 ): NonNullable<CatalogTaskRunOptions['runTask']> {
   return async (vendor, request, projectId) => {
     if (!projectId) throw new Error('canvas generation requires a project')
-    const { approved, resendDecisionId, ...run } = canvasRun
+    const { approved, quoteId, resendDecisionId, ...run } = canvasRun
     const shot = { projectId, nodeId, ...run, vendor, request }
     try {
-      if (!approved) return unlessStoppedInQueue(await submitCanvasShotRun({ ...shot, ...(resendDecisionId ? { resendDecisionId } : {}) }))
+      if (!approved) return unlessStoppedInQueue(await submitCanvasShotRun({ ...shot, ...(quoteId ? { quoteId } : {}), ...(resendDecisionId ? { resendDecisionId } : {}) }))
       const fill = matchApprovedRequest(approved, request)
       if (!fill) throw new Error('generation_input_changed')
       return unlessStoppedInQueue(await submitCanvasShotRun({ ...shot, fill }))

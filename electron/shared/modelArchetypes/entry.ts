@@ -282,6 +282,11 @@ export function everyBuiltInArchetype(): readonly ModelArchetype[] {
   return MODEL_ARCHETYPES;
 }
 
+/** 只剩一个方式名、认不出是哪个模型时：这一类内置档案里，哪些有叫这个名字的方式。 */
+export function builtInArchetypesWithMode(kind: ModelArchetype["kind"], modeId: string): readonly ModelArchetype[] {
+  return MODEL_ARCHETYPES.filter((archetype) => archetype.kind === kind && archetype.modes.some((mode) => mode.id === modeId));
+}
+
 function resolveByIdOrUniqueLegacy(archetypeId: string | null | undefined): ModelArchetype | null {
   const direct = getArchetypeById(archetypeId);
   if (direct) return direct;

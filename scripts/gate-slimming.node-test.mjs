@@ -84,7 +84,7 @@ const REAL_PROBLEM_GATES = [
   'check:test-waits',
   'check:vocabularies',
   'check:icon-semantics',
-  // 纸面类里仍保留的：PR 正文与先查别人（原 check:prior-art 于 2026-11-23 T-8 并入 check:pr-judgement）。概念写口 check:concept-owners 2026-10-02 降为警告档、2026-10-19 用户拍板「改回挡合并」，见下方 REAL_PROBLEM_GATES 的末项
+  // 纸面类里仍保留的：PR 正文。概念写口 check:concept-owners 2026-10-02 降为警告档、2026-10-19 用户拍板「改回挡合并」，见下方 REAL_PROBLEM_GATES 的末项
   'check:pr-judgement',
   // 2026-10-19 用户拍板「改回挡合并（推荐）」：advisory 档下未登记边界从 37 攒到 121 而无人被拦，必须阻断
   'check:concept-owners',

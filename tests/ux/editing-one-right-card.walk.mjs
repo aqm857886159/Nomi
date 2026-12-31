@@ -291,8 +291,11 @@ try {
   await clickOrFail(win.getByRole('menuitemcheckbox', { name: words('timelinePreview.previewLayout.panels.source'), exact: true }), '布局菜单里收起片库')
   await win.keyboard.press('Escape')
   await expectRow('片库收起来了', [GONE, 1032, 332])
-  await win.keyboard.press('Meta+z')
-  await expectRow('⌘Z 撤回', ROWS[1440])
+  await win.keyboard.press('ControlOrMeta+z')
+  // 片库出现后，播放器还要按缩小的可用空间重排。等内层画面稳定并留图，原尺寸和越界判据不变。
+  await expectVisible(win.locator('[data-testid="editing-surface-source"]'), '撤回后片库重新展开')
+  await snapTo(win, '06b-source-undo')
+  await expectRow('撤回收起片库', ROWS[1440])
   await win.evaluate(() => window.__nomiCapabilityApply('layout.write', { layout: { visibility: { source: false } } }))
   await expectRow('助手收起片库', [GONE, 1032, 332])
   await win.evaluate(() => window.__nomiCapabilityApply('layout.write', { layout: { visibility: { source: true } } }))

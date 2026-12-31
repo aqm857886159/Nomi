@@ -1,3 +1,4 @@
+import { describeOpaqueFailure } from '../../../observability/opaqueFailure'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPlugConnected, IconTable } from '@tabler/icons-react'
@@ -45,7 +46,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
   const { vision, action, paused, stale, blockedReason, cloudBlocked } = useDeconstructActions(table.source, sourceAvailable)
   const run = (transcribe?: 'cloud') => {
     withProjectAction((project) => {
-      void deconstructToShotTable(table.source.sourceNodeId, project, transcribe).catch((cause: unknown) => onError(cause instanceof Error ? cause.message : String(cause)))
+      void deconstructToShotTable(table.source.sourceNodeId, project, transcribe).catch((cause: unknown) => onError(describeOpaqueFailure(cause)))
     })
   }
   const addColumn = async () => {

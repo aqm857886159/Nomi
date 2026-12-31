@@ -11,7 +11,6 @@ import { fileURLToPath } from 'node:url'
 
 import { knownScenarios, loadScenarios } from './perf-scenarios-lib.mjs'
 import { compareBoardManifests } from './check-board-parity.mjs'
-import { referencedPlans } from './prior-art-lib.mjs'
 import {
   extractSection,
   evidenceLineVerdict,
@@ -561,6 +560,11 @@ export function evaluatePrJudgement({ body, files: rawFiles, addedLines = '', ad
     scope,
     blocked: !scope.ok || blocking,
   }
+}
+
+/** PR 正文里引用到的计划文档路径（去重，保序）。 */
+export function referencedPlans(body) {
+  return [...new Set(String(body ?? '').match(/docs\/plan\/[\w./+-]+\.md/g) ?? [])]
 }
 
 function hasProtectionExit(body, readRaw) {

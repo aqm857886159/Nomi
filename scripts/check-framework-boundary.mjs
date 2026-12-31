@@ -12,7 +12,6 @@
 // 用法：
 //   node scripts/check-framework-boundary.mjs                  跑门岗
 //   node scripts/check-framework-boundary.mjs --update-baseline 重写债基线（只在登记新框架时用，且必须人工复核 diff）
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +25,7 @@ import {
   validateRegistry,
 } from './framework-boundary-lib.mjs'
 import { deadScopes, formatDeadScopes } from './framework-registry-scopes.mjs'
+import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { FRAMEWORK_BASELINE_FILE, FRAMEWORK_REGISTRY_FILE, todayUtc } from './lib/datedDebts.mjs'
 
@@ -143,22 +143,7 @@ function loadCapacityMaps(registry) {
   return maps
 }
 
-function readBaseCapacity(capacityFile) {
-  const explicit = process.env.FRAMEWORK_BOUNDARY_BASE_REF?.trim() || process.env.ROOT_CAUSE_BASE_REF?.trim()
-  let base = null
-  const git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
-  if (explicit && !/^0+$/.test(explicit)) {
-    try { git(['rev-parse', '--verify', `${explicit}^{commit}`]); base = explicit } catch { base = null }
-  }
-  if (!base) {
-    try { base = git(['merge-base', 'HEAD', 'origin/main']) } catch { return null }
-  }
-  try {
-    return JSON.parse(git(['show', `${base}:${capacityFile}`]))
-  } catch {
-    return null
-  }
-}
+const base = baseRevision(repoRoot, process.env.FRAMEWORK_BOUNDARY_BASE_REF, process.env.ROOT_CAUSE_BASE_REF)
 
 const capacityMaps = loadCapacityMaps(registry)
 const hits = scanSources(collectedSources, registry, { capacityMaps })
@@ -196,7 +181,7 @@ for (const framework of registry.frameworks) {
       capacityErrors.push(...evaluateCapacity({
         capacityFile: rule.capacityFile,
         capacity: capacityMaps.get(rule.capacityFile),
-        baseCapacity: readBaseCapacity(rule.capacityFile),
+        baseCapacity: jsonAtRevision(repoRoot, base, rule.capacityFile),
         fileCounts: countRuleHitsByFile(collectedSources, capability.scope, rule.pattern),
       }))
     }
@@ -225,23 +210,9 @@ for (const [plan, count] of missingPlans) {
 // 只扫本次改动的文件，不扫全仓：全仓扫出来的几百条提醒等于零条（heavy-path 教训）。
 function changedSourceFiles() {
   const files = new Map()
-  const explicit = process.env.FRAMEWORK_BOUNDARY_BASE_REF?.trim() || process.env.ROOT_CAUSE_BASE_REF?.trim()
-  let base = null
-  const git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8' }).trim()
-  if (explicit && !/^0+$/.test(explicit)) {
-    try { git(['rev-parse', '--verify', `${explicit}^{commit}`]); base = explicit } catch { base = null }
-  }
-  if (!base) {
-    try { base = git(['merge-base', 'HEAD', 'origin/main']) } catch { return files }
-  }
-  let names = []
-  try {
-    // `-z`：默认 quotePath 转义非 ASCII 路径 → `fs.existsSync` 恒 false → 门岗静默漏扫那些文件。
-    names = [...gitPaths(['diff', '--name-only', '--diff-filter=ACMR', base, '--', 'src', 'electron'], { cwd: repoRoot }),
-      ...gitPaths(['ls-files', '--others', '--exclude-standard', '--', 'src', 'electron'], { cwd: repoRoot })]
-  } catch {
-    return files
-  }
+  // `-z`：默认 quotePath 转义非 ASCII 路径 → `fs.existsSync` 恒 false → 门岗静默漏扫那些文件。
+  const names = [...gitPaths(['diff', '--name-only', '--diff-filter=ACMR', base, '--', 'src', 'electron'], { cwd: repoRoot }),
+    ...gitPaths(['ls-files', '--others', '--exclude-standard', '--', 'src', 'electron'], { cwd: repoRoot })]
   for (const name of names) {
     if (!name || !SOURCE_EXTENSIONS.test(name) || TEST_FILE.test(name)) continue
     const full = path.join(repoRoot, name)

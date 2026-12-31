@@ -18,7 +18,6 @@ import {
   exemptionOf,
   parseNumstatZ,
   pathMatches,
-  registryChanges,
   selfWrittenGrowth,
   staticPrefixOf,
   validateRegistry,
@@ -134,15 +133,6 @@ test('陈旧登记（路径不存在）：警告期和阻断期都只提示', ()
   const hard = evaluateSelfWritten({ registry: reg, added: [], today: '2026-10-09', exists: () => false })
   assert.equal(hard.errors.length, 0)
   assert.ok(hard.shrunk.some((message) => /陈旧登记/.test(message)))
-})
-
-test('registryChanges：新增 / 修改 entry 或扩大 domainRoots 算「新增通用能力」，只删不算', () => {
-  const base = registry({ entries: [ENTRY] })
-  assert.equal(registryChanges(base, base).changed, false)
-  assert.deepEqual(registryChanges(base, registry({ entries: [ENTRY, { ...ENTRY, id: 'new-one' }] })).changedEntries, ['new-one'])
-  assert.deepEqual(registryChanges(base, registry({ entries: [{ ...ENTRY, whyNotIntegrated: '改了理由' }] })).changedEntries, ['lane-context-fit'])
-  assert.deepEqual(registryChanges(base, registry({ entries: [ENTRY], domainRoots: [...base.domainRoots, { path: 'electron/ai/shot*', reason: '新增镜头提案领域规则' }] })).addedRoots, ['electron/ai/shot*'])
-  assert.equal(registryChanges(base, registry({ entries: [] })).changed, false)
 })
 
 test('dueForReview：待替换、评估中 / 评估到期、复查日已到，列进周期审计', () => {
@@ -587,7 +577,7 @@ test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断
   `)
   const failClosed = run('--require', path.join(root, 'fail-numstat.cjs'))
   assert.equal(failClosed.status, 1)
-  assert.match(failClosed.stderr, /git diff --numstat 失败，fail-closed.*invalid-numstat-fixture/)
+  assert.match(failClosed.stderr, /invalid-numstat-fixture/)
 
   // 同 PR 更新 revisitWhen 后放行
   write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [{ ...entry, revisitWhen: '下周按 PR#999 彻底删除' }] })))

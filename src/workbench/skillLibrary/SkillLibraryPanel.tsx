@@ -7,6 +7,7 @@
  * 设计卡：docs/plan/2026-10-23-skill-prompt-library-layout.md。导入/导出纯走渲染层（FileReader 读包 / Blob 下载），
  * 版本戳与安全校验都在主进程 skillPackage.ts。创建只走 AI（复用创作区「让 AI 帮我写技能」）。
  */
+import { userFailureText } from '../observability/userText'
 import React, { type JSX } from 'react'
 import { useFocusReturn } from '@mantine/hooks'
 import { createPortal } from 'react-dom'
@@ -212,7 +213,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
       }
       const res = importPackage(parsed.payload)
       if (!res.ok) {
-        report(`import:${parsed.payload.dirName}`, t('libraries.skill.importFailed', { message: res.error ?? t('libraries.skill.unknownError') }))
+        report(`import:${parsed.payload.dirName}`, userFailureText('libraries.skill.importFailed', res.error, 'libraries.skill.checkPackage'))
         return
       }
       const name = res.skillName ?? t('libraries.skill.newSkill')
@@ -227,7 +228,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
   const handleImportFile = React.useCallback(
     async (file: File) => {
       setFeedback({})
-      try { landImport(await parseSkillImportFile(file)) } catch (error) { report(file.name, error instanceof Error ? error.message : String(error)) }
+      try { landImport(await parseSkillImportFile(file)) } catch (error) { report(file.name, userFailureText('libraries.skill.importFailed', error, 'libraries.skill.checkPackage')) }
     },
     [landImport, report],
   )
@@ -258,7 +259,7 @@ export function SkillLibraryContent({ host, toolbarHost, className }: SkillLibra
       setFeedback({})
       try {
         for (const parsed of await parseSkillDrop(event.dataTransfer)) landImport(parsed)
-      } catch (error) { report('drop', error instanceof Error ? error.message : String(error)) }
+      } catch (error) { report('drop', userFailureText('libraries.skill.importFailed', error, 'libraries.skill.checkPackage')) }
     },
     [landImport, report],
   )

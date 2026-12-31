@@ -13,16 +13,20 @@ import { getSupportedThinkingLevels, isContextOverflow, isRetryableAssistantErro
 import { createLaneContextMeter } from './laneContextMeter.mjs';
 import { createNomiModelDescriptor, pricingBasisOf } from './laneModelProvider.mjs';
 import { laneThinkingLevel, savedThinkingLevel } from './laneThinkingStart.mjs';
-import { openLaneSession } from './laneSession.mjs';
+import { openEmptyPreview, openLaneSession } from './laneSession.mjs';
 
 export async function openLaneHistory(
   options: Pick<OpenLaneOptions, 'projectDir' | 'laneName' | 'createSessionId' | 'attachments' | 'tidyAt'> & {
     modelPreview?: NomiModelConfig;
     persistSession?: boolean;
+    damagedSessionId?: string;
   },
 ): Promise<LaneHandle> {
-  const opened = await openLaneSession({ ...options, readOnly: !options.persistSession });
   const laneName = options.laneName ?? 'main';
+  const readError = options.damagedSessionId ? 'agent_lane_conversation_damaged' as const : undefined;
+  const opened = options.damagedSessionId
+    ? await openEmptyPreview(laneName, options.damagedSessionId)
+    : await openLaneSession({ ...options, readOnly: !options.persistSession });
   let unregisterTrace: (() => void) | undefined;
   try {
     const history = await openLaneHistoryPage(opened.session);
@@ -78,6 +82,7 @@ export async function openLaneHistory(
     const buildProjection = () => ({
       ...projectLaneSnapshot(snapshot, modelFacts, undefined, history.entries(), history.previousInputId(), options.attachments),
       history: history.state(),
+      ...(readError ? { readError } : {}),
     });
     let projection = buildProjection();
     const listeners = new Set<(next: typeof projection) => void>();
@@ -115,6 +120,7 @@ export async function openLaneHistory(
       subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
       execute: async (command) => {
         if (command.kind === 'abort') return {};
+        if (readError) throw new Error(readError);
         if (command.kind === 'history-older') {
           await history.older(command.before);
           publish();

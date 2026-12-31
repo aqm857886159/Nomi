@@ -22,11 +22,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { isDeepStrictEqual } from 'node:util'
 import { execFileSync } from 'node:child_process'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectVisible, expectHittable, expectOverlayReachable, proveProbe, expectAbsent, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { COMPOSER, PREVIEW_PANEL } from './agent-runtime-walk-support.mjs'
 import { startPreviewExport } from './_previewExport.mjs'
+import { generatedClipMenu } from './_timelineOrder.mjs'
 import { closeRailDrawer, openRailDrawer, railDrawerPanel } from './_shell.mjs'
 import { assertOutsideRepo, defaultEvidenceDir } from './uiDriverOptions.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
@@ -478,10 +480,9 @@ try {
   const keepGapKey = mac ? '⇧⌫' : 'Shift+⌫'
   const undoKey = mac ? '⌘Z' : 'Ctrl+Z'
   const menuItems = (await menu.getByRole('menuitem').allInnerTexts()).map((text) => text.trim().replace(/\s+/g, ' '))
-  check(`片段右键 11 项，删除写 ⌫、留空当写 ${keepGapKey}`,
-    menuItems.length === 11 && menuItems.includes(`${uiText('zh-CN', 'timelineEditor.context.delete')} ⌫`)
-      && menuItems.includes(`${uiText('zh-CN', 'timelineEditor.context.deleteKeepGap')} ${keepGapKey}`),
-    menuItems.join(' · '))
+  const expected = generatedClipMenu(uiText).map(({ label, shortcut }) => shortcut ? `${label} ${shortcut}` : label)
+  check(`片段右键 ${expected.length} 项顺序与快捷键，删除写 ⌫、留空当写 ${keepGapKey}`,
+    isDeepStrictEqual(menuItems, expected), menuItems.join(' · '))
   await clickOrFail(menu.getByRole('menuitem', { name: /^删除 ?⌫/ }), '删除第 2 镜')
   await expect.poll(async () => videoClips(await persisted()).length,
     { message: '删除没生效', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)

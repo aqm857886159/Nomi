@@ -1,6 +1,6 @@
+import { userFailureText } from '../observability/userText'
 import React from 'react'
 import type { UserPromptRestoreSnapshot } from '../../../electron/shared/contracts/promptLibrary'
-import i18n from '../../i18n'
 import {
   addUserPrompt as apiAdd,
   deleteUserPromptWithSnapshot as apiDelete,
@@ -60,7 +60,7 @@ export function useUserPrompts(opened: boolean, options: UseUserPromptsOptions =
       (error: unknown) => setStatus({
         loading: false,
         loaded: true,
-        error: error instanceof Error ? error.message : i18n.t('runtime.promptLibrary.loadFailed'),
+        error: userFailureText('runtime.promptLibrary.ownLoadFailed', error, 'runtime.promptLibrary.readAgain'),
       }),
     )
   }, [])

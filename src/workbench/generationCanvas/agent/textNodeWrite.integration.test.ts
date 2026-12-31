@@ -785,7 +785,7 @@ describe('Text visible to the model versus the canonical canvas', () => {
     const bodies = ['一', '二', '三', '四'].map(c => c.repeat(4000))
     const ids = bodies.map(text => addTextNode(text).id)
     const lane = await openTextLane([clipped, ...ids])
-    const selected = await lane.toolLifecycle.modelInput('scope', [{ role: 'user' }], true)
+    const selected = await lane.toolLifecycle.modelInput('scope', [{ role: 'user' }], true, 'main')
     if (!selected) throw new Error('missing selection')
     const visible = JSON.parse(selected.text).selectedText as Record<string, string>
     expect(selected.text.length).toBeLessThanOrEqual(12000)

@@ -47,9 +47,9 @@
 - **生效日**：`effectiveFrom`（表里）之前开的 PR 路由只警告；规则与门岗范围不吃宽限。
 - **其他层的工具决定**（调研结论）：功能分类 = 自写路由表 + Playwright tag / annotation 打类别标签（不接 Kiwi、TestLink）；交互预期 = ⑫ `catalog.mjs` + Playwright role/name 定位；体验指标 = 主指标逃逸数 + 关键时刻 User Timing + 用户每次亲手用 30 分钟后填 SUS；测试体系体检 = 汇总 Playwright JSON 报告（每层多久没跑、哪些用例时好时坏），Stryker 先不上、继续手动变异校验。
 
-## 节奏：每个 PR 按路由跑，全量由用户手动触发
+## 节奏：每个 PR 按路由跑，走查每晚自动跑
 
-用户 2026-10-06 定：不要定时自动跑；重要的是每次代码改动都跑这些测试；全量由用户自己手动触发。路由表里每层只有两种 `when`：
+重要的是每次代码改动都跑这些测试。走查每晚自动跑（`nightly-walkthroughs.yml`），主干每天全开两遍（`main-full-round.yml`）；含真实规模性能的体验全量仍手动触发。路由表里每层只有两种 `when`：
 
 | when | 什么时候跑 | 做法 |
 |---|---|---|
@@ -58,6 +58,5 @@
 
 - **全量入口**：GitHub Actions 的「Full Experience Run」（`.github/workflows/full-experience-run.yml`，只有 `workflow_dispatch`，**没有 `schedule`**）。它调 `pnpm run test:experience:full`（`scripts/experience-full-run.mjs`），把路由表 `fullRun.commands` 里所有零花费层串起来跑，每层独立计结果（一层红了后面照跑），出一份汇总报告（job summary + artifact）；报告末尾列出「没有覆盖的」——付费层和工具还没建的层，免得「没跑」被读成「通过」。本地可 `pnpm run test:experience:full -- --list` 看会跑什么、`--only catalog,laws` 只跑几层。
 - **发版时**：全部层都跑（手动触发一次全量跑），再加真付费抽检（由协调会话亲自跑，先算最小量）和用户亲手用 30 分钟。
-- **定时触发只有一条**：体验类全量跑不加 `schedule`，仍是手动触发；仅有的定时任务是走查那条定时工作流，里面加了一个性能场景冒烟 job，只看有没有数、不判预算（见 `perf-scenarios.md` 的「夜跑」一节）；判预算和基线仍然手动全量跑。
 
 `tool` 字段：`exists` = 已有；`<工具名> (planned)`（或 `missing`）= 还没建，写的是计划接什么，PR 对这类证据可以写「未验证：工具未建」，缺口会被列出来。

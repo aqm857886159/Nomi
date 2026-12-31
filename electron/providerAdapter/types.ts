@@ -233,6 +233,8 @@ export type ProviderAdapterRun = {
   models: AdapterModelResult[];
   sourceUrls: string[];
   activeRevision?: string;
+  /** 原发布证据属于任务本身。清理失败候选会删除输入边表，再单独写回终态任务。 */
+  modeRetry?: { runId: string; modelKeys: string[] };
   error?: string;
   recovery?: {
     reasonCode: "submission_unknown" | "submission_reconcile_unavailable" | "promotion_commit_unknown" | "certification_start_rolled_back";

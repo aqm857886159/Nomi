@@ -57,6 +57,7 @@ function publish(tag: string) {
     "Nomi-win-x64.exe": windows,
     "Nomi-windows-setup.exe": windows,
     "latest.yml": new TextEncoder().encode(`version: ${tag}\nstagingPercentage: 10\n`),
+    "latest-mac.yml": new TextEncoder().encode(`version: ${tag}\nstagingPercentage: 20\n`),
   };
   const sums = Object.entries(files).map(([file, bytes]) => `${sha256(bytes).toString("hex")}  ${file}\n`).join("");
   github.releases[tag] = { ...files, "SHA256SUMS.txt": new TextEncoder().encode(sums) };
@@ -162,7 +163,7 @@ describe("哪一版是现在", () => {
     }
     const left = [...bucket.objects.keys()];
     expect(left).toEqual(expect.arrayContaining(others));
-    expect(new Set(left.filter((key) => !others.includes(key)).map((key) => key.split("/")[1]))).toEqual(new Set(["manifest.json", "v1.1.0", "v1.2.0"]));
+    expect(new Set(left.filter((key) => !others.includes(key)).map((key) => key.split("/")[1]))).toEqual(new Set(["answers.json", "manifest.json", "v1.1.0", "v1.2.0"]));
   });
 });
 
@@ -186,13 +187,127 @@ describe("坏了就回 GitHub，不许原地打转", () => {
     }
   });
 
-  it("给人点的地址在我们自己的域名，GitHub 也连不上时软件更新照样指向 github.com 同一个地址", async () => {
+  it("给人点的地址在我们自己的域名，没存的那几样照样指向 github.com 同一个地址", async () => {
     for (const url of Object.values(downloadUrls)) expect(new URL(url).host).toBe("nomiaqm.com");
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("unreachable"); }));
-    for (const path of [`${RELEASES}.atom`, `${RELEASES}/download/v1.0.0/latest.yml`, `${RELEASES}/download/v0.9.0/Nomi-win-x64.exe`]) {
+    vi.stubGlobal("fetch", unreachable());
+    for (const path of [`${RELEASES}/download/v0.9.0/latest.yml`, `${RELEASES}/download/v0.9.0/Nomi-win-x64.exe`]) {
       expect((await ask(path)).headers.get("Location")).toBe(`https://github.com${path}`);
     }
-    expect((await ask(`/api/v3/repos${RELEASES}/latest`)).headers.get("Location")).toBe(`https://github.com${RELEASES}/latest`);
+  });
+});
+
+const unreachable = () => vi.fn(async (_url: string) => { throw new Error("unreachable"); });
+
+describe("问不到 GitHub 时给存的那份", () => {
+  const LATEST = `/api/v3/repos${RELEASES}/latest`;
+  /** 软件一次查更新问的三样，照它的先后；最后一样是 Mac 问的那份。 */
+  const questions = [`${RELEASES}.atom`, LATEST, `${RELEASES}/download/v1.0.0/latest.yml`, `${RELEASES}/download/v1.0.0/latest-mac.yml`];
+  const askAll = async (paths = questions) => {
+    const answers = [];
+    for (const path of paths) {
+      const { status, headers, body } = await ask(path).then(async (response) => ({ status: response.status, headers: response.headers, body: await response.text() }));
+      answers.push({ status, body, type: headers.get("Content-Type"), savedAt: headers.get("X-Nomi-Saved-At"), location: headers.get("Location") });
+    }
+    return answers;
+  };
+  const toGitHub = questions.map((path) => `https://github.com${path.replace("/api/v3/repos", "")}`);
+
+  it("四样都和 GitHub 上一次答的一字不差，带着存的时间，日志记下哪一样、为什么", async () => {
+    const live = await askAll();
+    expect(live.map(({ status, savedAt }) => [status, savedAt])).toEqual(Array(4).fill([200, null]));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 429 })));
+    vi.mocked(console.error).mockClear();
+    const saved = await askAll();
+    expect(saved).toEqual(live.map((one) => ({ ...one, savedAt: expect.any(String) })));
+    for (const { savedAt } of saved) expect(Date.now() - Date.parse(savedAt!)).toBeLessThan(60_000);
+    expect(vi.mocked(console.error).mock.calls.map(([line]) => line)).toEqual(questions.map((pathname) =>
+      expect.objectContaining({ event: "github-did-not-answer", pathname, gave: "saved", reason: expect.stringContaining("GitHub answered 429") })));
+  });
+
+  it("存满一小时就不给了，跳去 GitHub", async () => {
+    vi.stubGlobal("fetch", unreachable());
+    vi.useFakeTimers({ now: Date.now() + 59 * 60 * 1000 });
+    expect((await askAll()).map(({ status }) => status)).toEqual([200, 200, 200, 200]);
+    vi.setSystemTime(Date.now() + 60 * 1000);
+    expect((await askAll()).map(({ location }) => location)).toEqual(toGitHub);
+  });
+
+  it("GitHub 接了不回话：软件一次问完三样不到十秒，它最多等十五秒", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise((_, reject) => { init.signal!.addEventListener("abort", () => reject(new Error("timed out"))); })));
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => { const stop = new AbortController(); setTimeout(() => stop.abort(), ms); return stop.signal; });
+    const startedAt = Date.now();
+    const answers = askAll(questions.slice(0, 3)).then((all) => ({ statuses: all.map(({ status }) => status), took: Date.now() - startedAt }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    const { statuses, took } = await answers;
+    expect(statuses).toEqual([200, 200, 200]);
+    expect(took).toBeLessThan(10_000);
+  });
+
+  it.each([["写坏了", "{"], ["缺了回答那一栏", `{"at":${Date.now()}}`], ["没写时间", '{"answers":{}}']])("存的那份%s：当没有", async (_name, text) => {
+    await bucket.put("releases/answers.json", text);
+    vi.stubGlobal("fetch", unreachable());
+    expect((await askAll()).map(({ location }) => location)).toEqual(toGitHub);
+  });
+
+  it("这一次没存成，上一次存的不动，安装包照抄；定时算失败", async () => {
+    publish("v1.1.0");
+    delete github.releases["v1.1.0"]["latest-mac.yml"];
+    await expect(copy()).rejects.toThrow("latest-mac.yml: GitHub answered 404");
+    expect(await (await click("mac-arm64")).text()).toBe("v1.1.0 arm64 installer");
+    vi.stubGlobal("fetch", unreachable());
+    expect(await (await ask(LATEST)).json()).toEqual({ tag_name: "v1.0.0" });
+  });
+});
+
+describe("停发以后立刻重存", () => {
+  const LATEST = `/api/v3/repos${RELEASES}/latest`;
+  const saveNow = () => worker.fetch(new Request(`https://nomiaqm.com${LATEST}`, { method: "POST" }), env);
+  const latestWithoutGitHub = async () => {
+    vi.stubGlobal("fetch", unreachable());
+    return (await (await ask(LATEST)).json()).tag_name;
+  };
+
+  it("叫一次就换成退回去的那一版，回给叫的人看", async () => {
+    publish("v1.1.0");
+    await copy();
+    github.latest = "v1.0.0";
+    const { answers } = await (await saveNow()).json();
+    expect(JSON.parse(answers[LATEST])).toEqual({ tag_name: "v1.0.0" });
+    expect(await latestWithoutGitHub()).toBe("v1.0.0");
+  });
+
+  it("停发以后重存不成：刚停的那一版也不再给，软件去 GitHub", async () => {
+    vi.stubGlobal("fetch", unreachable());
+    expect((await (await ask(LATEST)).json()).tag_name).toBe("v1.0.0");
+    expect((await saveNow()).status).toBe(502);
+    expect((await ask(LATEST)).headers.get("Location")).toBe(`https://github.com${RELEASES}/latest`);
+  });
+
+  it("停发前就开始问的那次定时，晚写也盖不回来", async () => {
+    publish("v1.1.0");
+    await copy();
+    let stopped = false;
+    const slow = vi.fn(async (url: string, init?: RequestInit) => {
+      // 定时已经问到「最新是 v1.1.0」、正在取它的说明，这一版被停了，停发那步先存好了。
+      if (url.endsWith("/v1.1.0/latest.yml") && !stopped) {
+        stopped = true;
+        github.latest = "v1.0.0";
+        expect((await saveNow()).status).toBe(200);
+      }
+      return answerAsGitHub(url, init);
+    });
+    vi.stubGlobal("fetch", slow);
+    await copy();
+    expect(stopped).toBe(true);
+    expect(await latestWithoutGitHub()).toBe("v1.0.0");
+  });
+
+  it("GitHub 问不到、存储坏了：明说没存成", async () => {
+    vi.stubGlobal("fetch", unreachable());
+    expect([(await saveNow()).status, await (await saveNow()).text()]).toEqual([502, "Error: unreachable"]);
+    env.CLIPS = undefined;
+    expect((await saveNow()).status).toBe(502);
   });
 });
 

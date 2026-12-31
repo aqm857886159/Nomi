@@ -1,3 +1,4 @@
+import { sameProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
 import type { LaneConversationRef } from '../../../electron/shared/agentLane/laneContracts'
 import type { LaneDraftIntent, LaneRestoredDesktopInput } from '../../../electron/shared/agentLane/laneDesktopContracts'
 import type { LibraryPrompt } from '../api/promptLibraryApi'
@@ -17,7 +18,9 @@ type DraftBuffer = {
 }
 /** 没连模型时按了发送的那句，先回他什么：指他自己能改的字 / 直接说拍新画面要开户 / 指完字，他又点了「要拍新画面」。 */
 export type AwaitingModelReply = 'words' | 'new-shot' | 'words-then-new-shot'
-export type RecoveredAgentDraft = DraftBuffer & { id: string; projectUuid: string; conversation: LaneConversationRef
+type DraftOwner = LaneConversationRef & { binding?: ProjectBinding }
+export type RecoveredAgentDraft = DraftBuffer & { id: string; projectUuid: string; conversation: DraftOwner
+  kind?: LaneRestoredDesktopInput['kind']
   /** 他已经按过发送、只差连上模型：在对话里照气泡摆着，连上就替他发出去。 */
   awaitingModel?: AwaitingModelReply }
 export type HeldAgentSentence = RecoveredAgentDraft & { awaitingModel: AwaitingModelReply }
@@ -50,11 +53,12 @@ const EMPTY_BUFFER: DraftBuffer = { text: '', displayText: null, skill: null, te
 
 export const isHeldSentence = (draft: RecoveredAgentDraft): draft is HeldAgentSentence => draft.awaitingModel !== undefined
 
-const belongsTo = (draft: RecoveredAgentDraft, projectUuid: string, conversation: LaneConversationRef): boolean =>
+const belongsTo = (draft: RecoveredAgentDraft, projectUuid: string, conversation: DraftOwner): boolean =>
   draft.projectUuid === projectUuid && draft.conversation.sessionId === conversation.sessionId && draft.conversation.laneName === conversation.laneName
+  && (!draft.conversation.binding || Boolean(conversation.binding && sameProjectAgentBinding(draft.conversation.binding, conversation.binding)))
 
 /** 这段对话里收着的全部草稿。 */
-export const draftsOfConversation = (drafts: readonly RecoveredAgentDraft[], projectUuid: string | undefined, conversation: LaneConversationRef | null): readonly RecoveredAgentDraft[] =>
+export const draftsOfConversation = (drafts: readonly RecoveredAgentDraft[], projectUuid: string | undefined, conversation: DraftOwner | null): readonly RecoveredAgentDraft[] =>
   projectUuid && conversation ? drafts.filter(draft => belongsTo(draft, projectUuid, conversation)) : []
 
 /** 没连模型时他按了发送：整份输入留下来，输入框腾空。 */
@@ -90,16 +94,24 @@ export function takeHeldSentences(projectUuid: string, conversation: LaneConvers
   return text
 }
 
-export function restoreProjectAgentInputs(projectUuid: string, conversation: LaneConversationRef, inputs: readonly LaneRestoredDesktopInput[], isCurrent: boolean): void {
+export function restoreProjectAgentInputs(projectUuid: string, conversation: DraftOwner, inputs: readonly LaneRestoredDesktopInput[], isCurrent: boolean): void {
   if (!inputs.length) return
-  const recovered: RecoveredAgentDraft[] = inputs.map(input => ({
-    id: crypto.randomUUID(), projectUuid, conversation, text: input.text, displayText: input.displayText ?? null,
-    skill: input.skillKey ? { key: input.skillKey,
-      ...(input.skillSnapshot ? { contentHash: input.skillSnapshot.contentHash } : {}) } : null,
-    template: null, references: [], intent: input.intent ?? null,
-    attachments: composerAttachmentsFromProjectAgentRefs(input.attachments ?? []),
-  }))
   const state = useWorkbenchStore.getState()
+  const known = new Set(draftsOfConversation(state.projectAgentRecoveredDrafts, projectUuid, conversation).map(item => item.id))
+  const recovered: RecoveredAgentDraft[] = []
+  for (const input of inputs) {
+    const id = input.entryId ?? crypto.randomUUID()
+    if (known.has(id)) continue
+    known.add(id)
+    recovered.push({ id, ...(input.kind ? { kind: input.kind } : {}), projectUuid, conversation,
+      text: input.text, displayText: input.displayText ?? null,
+      skill: input.skillKey ? { key: input.skillKey,
+        ...(input.skillSnapshot ? { contentHash: input.skillSnapshot.contentHash } : {}) } : null,
+      template: null, references: [], intent: input.intent ?? null,
+      attachments: composerAttachmentsFromProjectAgentRefs(input.attachments ?? []),
+    })
+  }
+  if (!recovered.length) return
   const first = isCurrent && !state.projectAgentAdmissionId && !occupied(currentBuffer()) ? recovered.shift() : undefined
   useWorkbenchStore.setState({
     projectAgentRecoveredDrafts: [...state.projectAgentRecoveredDrafts, ...recovered],
@@ -108,19 +120,19 @@ export function restoreProjectAgentInputs(projectUuid: string, conversation: Lan
 }
 
 /** Taking back a draft swaps complete buffers, so current text, skill and files remain available. */
-export function takeRecoveredAgentDraft(id: string, projectUuid: string, conversation: LaneConversationRef): void {
+export function takeRecoveredAgentDraft(id: string, projectUuid: string, conversation: DraftOwner): void {
   const state = useWorkbenchStore.getState()
   if (state.projectAgentAdmissionId) return
-  const picked = state.projectAgentRecoveredDrafts.find(draft => draft.id === id)
-  if (!picked || !belongsTo(picked, projectUuid, conversation)) return
-  const remaining = state.projectAgentRecoveredDrafts.filter(draft => draft.id !== id)
+  const picked = state.projectAgentRecoveredDrafts.find(draft => draft.id === id && belongsTo(draft, projectUuid, conversation))
+  if (!picked) return
+  const remaining = state.projectAgentRecoveredDrafts.filter(draft => draft !== picked)
   const current = currentBuffer()
   if (occupied(current)) remaining.push({ ...current, id: crypto.randomUUID(), projectUuid, conversation })
   useWorkbenchStore.setState({ ...bufferPatch(picked), projectAgentRecoveredDrafts: remaining,
     projectAgentDraftRevision: state.projectAgentDraftRevision + 1 })
 }
 
-export function discardRecoveredAgentDraft(id: string, projectUuid: string, conversation: LaneConversationRef): void {
+export function discardRecoveredAgentDraft(id: string, projectUuid: string, conversation: DraftOwner): void {
   useWorkbenchStore.setState(state => ({ projectAgentRecoveredDrafts: state.projectAgentRecoveredDrafts.filter(draft =>
     draft.id !== id || !belongsTo(draft, projectUuid, conversation)) }))
 }
@@ -142,7 +154,8 @@ export function settleProjectAgentAttachment(context: ProjectExecutionContext, i
       projectAgentAttachments: attachments,
       projectAgentDraftRevision: state.projectAgentDraftRevision + (visible ? 1 : 0),
       projectAgentRecoveredDrafts: state.projectAgentRecoveredDrafts.flatMap(draft => {
-        if (draft.projectUuid !== context.binding.immutableProjectUuid) return [draft]
+        if (draft.projectUuid !== context.binding.immutableProjectUuid
+          || (draft.conversation.binding && !sameProjectAgentBinding(draft.conversation.binding, context.binding))) return [draft]
         const files = settle(draft.attachments)
         if (files === draft.attachments) return [draft]
         const settled = { ...draft, attachments: files }

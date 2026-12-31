@@ -172,6 +172,7 @@ export const LANE_ERROR_CODES = [
   /** 面板点进了一条盘上已经没有的对话（列表过期）。 */
   'agent_lane_conversation_missing',
   'agent_lane_conversation_private_access',
+  'agent_lane_conversation_damaged',
   /** 「新建对话」撞上同名的一条——静默打开旧的会让他以为自己在白纸上开始。 */
   'agent_lane_conversation_exists',
   /** 要删的正是当前这条。 */

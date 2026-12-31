@@ -244,13 +244,13 @@ describe("external MCP batch progress over real loopback HTTP transport", () => 
     expect(m2.runText).toContain("3/6");
     expect(m2.opText).toContain("3/6");
 
-    // 3. All 6 completed (6/6 completed + approved cap CNY 12 + place_on_timeline + 6 nodeIds)
+    // 3. All 6 completed (6/6 completed + approved cap 12 credits + place_on_timeline + 6 nodeIds)
     setStatuses(["completed", "completed", "completed", "completed", "completed", "completed"]);
     const m3 = await readBoth();
     console.log("=== MOMENT 3: 6 OF 6 DONE ===\n[run]\n" + m3.runText + "\n[operation]\n" + m3.opText);
     for (const text of [m3.runText, m3.opText]) {
       expect(text).toContain("已完成 6/6 镜");
-      expect(text).toContain("已批准上限 CNY 12");
+      expect(text).toContain("已批准上限 12 点");
       expect(text).toContain("nomi_timeline_edit");
       expect(text).not.toContain("尚未花费");
       expect(text).not.toContain("定创意方向");

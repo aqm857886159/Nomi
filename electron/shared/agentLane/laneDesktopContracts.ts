@@ -7,7 +7,7 @@ import type { ProjectBinding } from '../projectBinding'
 import type { ProjectAgentApprovalPolicy } from '../agentCapabilities/capabilityApprovalPolicy';
 import { MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES, type AgentContextSnapshot } from '../agentContextSnapshot'
 import type { PreconditionSet, TargetRef } from '../capabilityTargeting'
-import type { LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneProjection, LaneThinkingLevel, LaneTidyAt } from './laneContracts'
+import type { LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneProjection, LaneQueuedMessage, LaneThinkingLevel, LaneTidyAt } from './laneContracts'
 import type { LaneErrorCode } from '../observability/errorTaxonomy'
 import type { ProjectAgentProposalReceiptWrite, ProjectAgentProposalReceiptTransition, ProjectAgentProposalReceiptClear, ProjectAgentProposalReceiptView } from '../projectAgentProposalReceipt'
 
@@ -98,7 +98,7 @@ export type LaneDesktopCommand = (LaneCommand | LaneReceiptCommand
   | { kind: 'workspace-model'; model?: LaneComposerContext['model'] }
 ) & { workspaceId?: string; expectedLane?: string; expectedSessionId?: string; context?: LaneComposerContext }
 
-export interface LaneRestoredDesktopInput {
+export interface LaneRestoredDesktopInput extends Partial<Pick<LaneQueuedMessage, 'entryId' | 'kind'>> {
   text: string
   displayText?: string
   skillKey?: string
@@ -113,7 +113,8 @@ export type LaneDesktopResult =
   // （可能是内部不变量断言、第三方栈文本，或一句没翻译的英文）。界面文案由渲染层按
   // `LANE_ERROR_TEXT_KEY[code]` 取；把这一格印到界面上就是 2026-09-11 那次红色英文原文泄漏。
   // `assetIds` 只有附件用不了时才有：界面拿它对回输入框里那几颗小块的文件名。
-  | { ok: false; code: LaneErrorCode; diagnostic: string; assetIds?: readonly string[] }
+  // 切换没成功仍是失败。已从原对话取出的待发原话只随本次命令返回，不进错误诊断。
+  | { ok: false; code: LaneErrorCode; diagnostic: string; assetIds?: readonly string[]; restoredInput?: readonly LaneRestoredDesktopInput[] }
 
 /**
  * 创作者说的一句话，存成 pi 自带的「带附加数据的消息」（`custom_message`）：正文 pi 自己会发给模型、会算进整理，

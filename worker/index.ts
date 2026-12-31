@@ -4,7 +4,7 @@ import { COMMUNITY_QR_PATH, serveCommunityQr } from "./communityQr";
 import { type Counters, downloadRedirect } from "./downloadRedirect";
 import { ACK_PATH } from "./kieSunoAck";
 import { copyLatestRelease } from "./releaseCopy";
-import { isReleaseFeedPath, serveReleaseFeed } from "./releaseFeed";
+import { isReleaseFeedPath, saveAnswers, serveReleaseFeed } from "./releaseFeed";
 import type { ReleaseBucket } from "./releaseStore";
 
 export { DownloadCounter } from "./downloadRedirect";
@@ -55,8 +55,12 @@ export default {
     return serveAssetWithRanges(request, assets, (length) => new FixedLengthStream(length), ctx);
   },
 
-  /** 每隔几分钟看一眼 GitHub 最新是哪一版，抄进自己的存储（wrangler.json 的 triggers.crons）。 */
+  /** 每隔几分钟看一眼 GitHub 最新是哪一版，把更新要问的几份回答和安装包抄进自己的存储（wrangler.json 的 triggers.crons）。 */
   async scheduled(_event: unknown, env: WorkerEnv): Promise<void> {
-    if (env.CLIPS) await copyLatestRelease(env.CLIPS);
+    if (!env.CLIPS) return;
+    // 两件事互不耽误；有一件没成，这一次就算失败：每天数这趟失败几次，就知道多常问不到 GitHub。
+    const done = await Promise.allSettled([saveAnswers(env.CLIPS), copyLatestRelease(env.CLIPS)]);
+    const failed = done.flatMap((one) => (one.status === "rejected" ? [one.reason] : []));
+    if (failed.length > 0) throw new AggregateError(failed, failed.map(String).join("; "));
   },
 };

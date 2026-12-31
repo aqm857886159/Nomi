@@ -1,3 +1,4 @@
+import { userFailureText } from '../../observability/userText'
 import React from 'react'
 import i18n from '../../../i18n'
 import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
@@ -104,6 +105,11 @@ export function useComposerAttachments(opts: {
       else setAttachments(prev => !isProjectExecutionContextCurrent(context) ? prev
         : prev.map(item => item.id === id ? update(item) : item))
     }
+    const fail = (message: string, named = false) => {
+      settle(item => ({ ...item, status: 'error', error: message }))
+      onErrorRef.current?.(named ? message : i18n.t('runtime.attachments.uploadFailedWithName', { name: file.name, message }))
+      return null
+    }
     try {
       context.assertCurrent()
       const meta = { projectBinding: context.binding, assertCurrent: context.assertCurrent, surface }
@@ -113,9 +119,9 @@ export function useComposerAttachments(opts: {
       context.assertCurrent()
       const url = readAssetUrl(asset)
       const contentHash = readAssetContentHash(asset)
-      if (!asset.id || !url || !contentHash) throw new Error(i18n.t('runtime.attachments.uploadNoUrl'))
+      if (!asset.id || !url || !contentHash) return fail(i18n.t('runtime.attachments.uploadNoUrl'))
       const size = typeof asset.data.size === 'number' ? asset.data.size : undefined
-      if (size !== undefined && size > COMPOSER_ATTACHMENT_MAX_BYTES) throw new Error(oversizedAttachment(file.name))
+      if (size !== undefined && size > COMPOSER_ATTACHMENT_MAX_BYTES) return fail(oversizedAttachment(file.name), true)
       settle(item => {
         if (item.previewUrl) {
           try { if (item.previewUrl.startsWith('blob:')) URL.revokeObjectURL(item.previewUrl) } catch { /* noop */ }
@@ -151,10 +157,7 @@ export function useComposerAttachments(opts: {
           : i18n.t('assetLibrary.rejectedUnsupportedUnknown', { name: file.name }))
         return null
       }
-      const message = caught instanceof Error ? caught.message : i18n.t('runtime.attachments.uploadFailed')
-      settle(item => ({ ...item, status: 'error', error: message }))
-      onErrorRef.current?.(i18n.t('runtime.attachments.uploadFailedWithName', { name: file.name, message }))
-      return null
+      return fail(userFailureText('runtime.attachments.uploadFailed', caught))
     }
   }, [setAttachments, settleAttachment, surface, removeAttachment])
 

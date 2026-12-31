@@ -104,7 +104,15 @@ export function registerProductionActionIpc(deps: {
         shotIds.some(id => !Object.prototype.hasOwnProperty.call(sent, id) || !/^sha256-[0-9a-f]{64}$/.test(inputStamps[id]))) {
       return { ok: false, code: "failed", message: "generation_quote_changed" };
     }
-    return (await deps.loadCore()).handOverPendingSpendShots({ ...scoped, ...cardIdentity(raw), quoteId: str(raw.quoteId), handOverRevision, shotIds, inputStamps });
+    const lines = objectOf(raw.priceQuoteIds);
+    const ids = Object.values(lines).map(str);
+    if (raw.priceQuoteIds !== undefined && (raw.priceQuoteIds !== lines ||
+        Object.keys(lines).some(id => !shotIds.includes(id)) || ids.some(id => !id) || new Set(ids).size !== ids.length)) {
+      return { ok: false, code: "failed", message: "generation_requote_required" };
+    }
+    const priceQuoteIds = Object.fromEntries(Object.keys(lines).map(id => [id, str(lines[id])]));
+    return (await deps.loadCore()).handOverPendingSpendShots({ ...scoped, ...cardIdentity(raw), quoteId: str(raw.quoteId),
+      handOverRevision, shotIds, inputStamps, ...(ids.length ? { priceQuoteIds } : {}) });
   });
 
   ipcMain.handle("nomi:production-runs:discard-spend", async (event, payload: unknown): Promise<ProductionActionResult> => {

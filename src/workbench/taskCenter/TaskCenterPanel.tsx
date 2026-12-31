@@ -1,5 +1,6 @@
 // 任务中心面板（D2a 拍板稿：按批分组 + 一镜一行缩略图 + ▾ 折叠历次重试 + 样片直出高清 + 简洁今日账单底栏）。
 // 只负责画；分组/排序/可取消性/今日账单判定全在纯函数 taskCenterEntries.ts（可单测）。
+import { userFailureText } from '../observability/userText'
 import React, { type JSX } from 'react'
 import { useGenerationFeedbackClock } from '../observability/useGenerationFeedback'
 import { useTranslation } from 'react-i18next'
@@ -235,7 +236,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
       if (!rowId) return
       notify({
         identity: rowId, reason: 'retry_all', level: 'inline', type: 'error',
-        message: `${t('taskCenter.actionFailed')}: ${error instanceof Error ? error.message : String(error)}`,
+        message: userFailureText('taskCenter.actionFailedTitle', error),
         present: (message) => setActionErrors((current) => ({ ...current, [rowId]: message })),
       })
     }
@@ -319,7 +320,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
       notify({
         identity: row.id, reason: action.kind, level: 'inline', type: 'error',
         message: row.kind === 'export_job' ? t('taskCenter.actionFailed')
-          : `${t('taskCenter.actionFailed')}: ${error instanceof Error ? error.message : String(error)}`,
+          : userFailureText('taskCenter.actionFailedTitle', error),
         present: (message) => setActionErrors((current) => ({ ...current, [row.id]: message })),
       })
     }
@@ -334,7 +335,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
       logRendererError('task-center-history-action-failed', error)
       notify({
         identity: row.id, reason: attempt.action.kind, level: 'inline', type: 'error',
-        message: `${t('taskCenter.actionFailed')}: ${error instanceof Error ? error.message : String(error)}`,
+        message: userFailureText('taskCenter.actionFailedTitle', error),
         present: (message) => setActionErrors((current) => ({ ...current, [row.id]: message })),
       })
     }
