@@ -76,6 +76,7 @@ import { composerAssetSlots } from './controls/composerAssetSlots'
 import { liveModeSwitchNotice } from '../store/canvasModeChoiceForget'
 import { readModePreference } from './controls/modePreference'
 import AssetReference, { type AssetSlot } from '../../assets/AssetReference'
+import { linkedFrameCells } from './LinkedFrameTile'
 import { parameterChipOptions } from './primaryParameterChips'
 import QuantitySelect from './controls/QuantitySelect'
 import referenceRowTail, { modelLimitNotice } from './controls/referenceRowTail'
@@ -401,6 +402,7 @@ export default function NodeParameterControls({
     arrayOccupiedByKey,
     assetValuesByKey,
     slotEdgeSource,
+    frameLinksByKey,
   } = resolveNodeAssetSlotValues({
     node,
     nodes,
@@ -628,6 +630,7 @@ export default function NodeParameterControls({
       {hasReferenceRow ? (
         <AssetReference
           slots={assetSlots}
+          linkedCells={linkedFrameCells(frameLinksByKey, canConnect ? (edgeId) => storeDisconnectEdge(edgeId, { scope: 'parameter' }) : undefined, refsUnsupported)}
           remainingCapacity={remainingCapacity}
           {...(fullMark ? { fullMark } : {})}
           capacityMessage={referenceMode?.maxTotalReferences === undefined ? undefined : t('generationCommon.parameters.referenceTotal', { max: referenceMode.maxTotalReferences })}

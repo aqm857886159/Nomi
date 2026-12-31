@@ -18,7 +18,7 @@ export { nodeReferenceArm, type NodeReferenceArm } from '../../../../electron/sh
 
 /**
  * 参考区的摆法：只看槽、参考总数与附件上限。故意不是完整的 ArchetypeMode——通用臂的摆法不是档案方式，类型上递不进发送侧
- * （buildArchetypeInputParams / uploadPlacementForMode 要的是 ArchetypeMode）。
+ * （buildArchetypeInputParams 要的是 ArchetypeMode）。
  */
 export type ReferenceLayout = Pick<ArchetypeMode, 'slots' | 'maxTotalReferences' | 'attachmentLimits'>
 

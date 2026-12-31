@@ -24,7 +24,7 @@ import { readParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { applyRelayFirstFrame } from './relayFrameResolver'
 import { narrateFailureText, narrateProgress, type ProgressNarrationContext, type RunLifecyclePhase } from '../../observability/narrate'
-import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, mergeOrderedReferenceImageUrls, readArchetypeArray, referenceSlotAccept, referenceSlotStorage, sendArchetypeMode, sentValueForSingleSlot, uploadPlacementForMode, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
+import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeSend, orderedSentMediaReferenceUrls, sendArchetypeMode, sentReferenceSlots, type ArchetypeMode, type ModelArchetype } from '../nodes/controls/archetypeMeta'
 import { attachmentTaskInput } from '../nodes/controls/archetypeModePresentation'
 import { numberPromptReferences, projectPromptForSend, type PromptReference } from '../../assets/promptMentions'
 import { normalizeReferenceListMeta } from '../nodes/controls/referenceList'
@@ -139,20 +139,20 @@ function buildReferenceExtras(
     const edgeReferences = {
       firstFrameUrl: asTrimmedString(references.firstFrameUrl) || null,
       lastFrameUrl: asTrimmedString(references.lastFrameUrl) || null,
-      sourceVideoUrl: references.sourceVideoUrl,
+      connections: references.connections,
+      relayFromVideoUrl: references.relayFromVideoUrl,
       referenceImages: uniqueStrings(references.referenceImages || []),
-      orderedKeyframes: references.orderedKeyframes,
       referenceVideos: references.referenceVideos || [],
       referenceAudios: references.referenceAudios || [],
     }
     // 档案写槽时会截到上限。手填方式应在截取前说明哪种素材超了，不能让用户少发一份。
-    const placement = uploadPlacementForMode(meta, mode, edgeReferences)
+    const card = sentReferenceSlots(meta, mode, edgeReferences)
     const custom = sendMode.archetype.family === 'custom-capability'
     if (custom) {
-      const uploads = placement.bySlot[mode.slots.findIndex((slot) => slot.kind === 'image_ref')] ?? []
-      const overflow = placement.unused.filter((url) => !placement.parked.includes(url))
+      const inImageSlot = card.slots[mode.slots.findIndex((slot) => slot.kind === 'image_ref')] ?? []
+      const overflow = card.unused.filter((url) => !card.parked.includes(url))
       const refs = {
-        image: [...edgeReferences.referenceImages, ...uploads, ...overflow],
+        image: [...edgeReferences.referenceImages, ...inImageSlot, ...overflow],
         video: [...edgeReferences.referenceVideos, ...readStringArray(meta.referenceVideoUrls)],
         audio: [...edgeReferences.referenceAudios, ...readStringArray(meta.referenceAudioUrls)],
       }
@@ -186,27 +186,16 @@ function buildReferenceExtras(
     // M2 互斥同样约束标准面：首/尾帧只在**当前模式声明了对应槽**时才带（活边优先、meta 兜底），
     // 否则「首帧模式残留尾帧」的 §2 坑2 会从标准键复活（kie 同名 token 渲进 body）。
     const declared = new Set((mode.slots || []).map((slot) => slot.kind))
-    // 发出去哪些参考，只问一个主人：上传图按 uploadPlacementForMode（→ placeUploadedImages）落槽，和参考行同一个推导；
-    // 连线按 references。首 / 尾帧：连线优先，否则是参考列表里落进这一格的那张上传图。
-    const uploadIn = (kind: string) => {
-      const slotIndex = (mode.slots || []).findIndex((slot) => slot.kind === kind)
-      return slotIndex >= 0 ? placement.bySlot[slotIndex]?.[0] ?? '' : ''
+    // 发出去哪些参考、什么顺序、@ 编几号，只问一个主人：卡上那份（sentReferenceSlots）。
+    const urlIn = (kind: string) => {
+      const slotIndex = mode.slots.findIndex((slot) => slot.kind === kind)
+      return slotIndex >= 0 ? card.slots[slotIndex]![0] ?? '' : ''
     }
-    const firstFrameUrl = declared.has('first_frame') ? asTrimmedString(references.firstFrameUrl) || uploadIn('first_frame') : ''
-    const lastFrameUrl = declared.has('last_frame') ? asTrimmedString(references.lastFrameUrl) || uploadIn('last_frame') : ''
-    const sourceVideoUrl = declared.has('source_video')
-      ? sentValueForSingleSlot('source_video', edgeReferences) || asTrimmedString(meta.sourceVideoUrl)
-      : ''
-    // 标准数组和 @ 编号共用档案落槽时的完整占位。只拿数组重新落槽会把上传图挪到已连线的首尾帧。
-    const edges = { image: edgeReferences.referenceImages, video: edgeReferences.referenceVideos, audio: edgeReferences.referenceAudios }
-    const promptReferences = numberPromptReferences(mode.slots.flatMap((slot, index) => {
-      const storage = referenceSlotStorage(slot)
-      if (!storage?.isArray) return []
-      const kind = referenceSlotAccept(slot.kind)
-      const uploads = kind === 'image' ? placement.bySlot[index]! : readArchetypeArray(meta, storage.metaKey)
-      const order = kind === 'image' ? edgeReferences.orderedKeyframes : undefined
-      return mergeOrderedReferenceImageUrls(edges[kind], uploads, slot.max, order).map((url) => ({ kind, url }))
-    }))
+    const firstFrameUrl = declared.has('first_frame') ? urlIn('first_frame') : ''
+    const lastFrameUrl = declared.has('last_frame') ? urlIn('last_frame') : ''
+    const sourceVideoUrl = declared.has('source_video') ? urlIn('source_video') : ''
+    const promptReferences = numberPromptReferences(orderedSentMediaReferenceUrls(meta, mode, edgeReferences)
+      .map(({ kind, url }) => ({ kind, url })))
     const sent: Record<PromptReference['kind'], string[]> = { image: [], video: [], audio: [] }
     for (const { kind, url } of promptReferences) sent[kind].push(url)
     const within = (values: unknown, allowed: readonly string[]) => {

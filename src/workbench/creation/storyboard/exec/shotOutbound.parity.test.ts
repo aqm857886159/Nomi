@@ -16,7 +16,7 @@ import { useGenerationCanvasStore } from '../../../generationCanvas/store/genera
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
 import { storyboardPlanToCreateNodesArgs, prepareStoryboardPlanMaterialization, renderShotNodePrompt, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { compileShotOutbound } from '../../../generationCanvas/agent/storyboardPromptCompiler'
-import { referenceSlotStorage } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { referenceSlotStorage } from '../../../generationCanvas/runner/referencePlacementCore'
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
 import { shotReferenceMetaPatch } from '../shotRow/shotReferenceSlots'
