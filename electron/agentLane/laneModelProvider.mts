@@ -19,14 +19,13 @@ import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from
 import { resolveStrictToolCallingSupport } from '../shared/textModelCapabilities.js';
 import { modelCost } from './laneModelCost.mjs';
 import { fitModelImages } from './laneModelImages.mjs';
-import { thoughtSignatureLedger, type ThoughtSignatureLedger } from './laneThoughtSignatures.mjs';
 import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, laneErrorAssistant, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
 import { observeModelFetch, urlWithoutQuery, type ModelCallRecorder } from '../ai/modelCallFetch.js';
 import { modelCallFailure } from '../ai/runtimeVendorError.js';
-import { isThoughtSignatureRefusal, VendorRequestError } from '../shared/vendorFailure.js';
+import { VendorRequestError } from '../shared/vendorFailure.js';
 import { describeAgentError } from '../ai/agentError.js';
 import { illegalHeaderRequestError } from '../jsonUtils.js';
-import { appVersion, logInfo, logWarn } from '../logging/logger.js';
+import { appVersion, logWarn } from '../logging/logger.js';
 
 export type { NomiStreamGuard } from './laneProviderGuard.mjs';
 
@@ -187,30 +186,18 @@ function truncatedToolCallFailure(message: AssistantMessage, intendedOutputLimit
  * 原样、按序转交一条流，只在终止事件上定结果（`settle`）：失败挂载荷；成功收场若被 `settle` 改成失败（截断的工具调用），
  * 推出去的就是一条 `error` 事件而不是 `done`。终止事件就是 `result()` 的来源，所以这一步发生在**推出去之前**
  * （与 laneProviderGuard 的归一同理）；没推终止事件、只被 `end(result)` 收尾的流，按结果再定一次。
- *
- * `sendAgain`：一个字都还没出就失败时问它一次，说是就从头再发，最多一次。被换下的那次不往外推，所以对话、用量和 pi 的重试都只看见一次调用；
- * 两次的 `start`（响应头到了）只推先来的那个。
  */
 function settleTerminal(
   chosen: Pick<Model<Api>, 'api' | 'provider' | 'id'>,
   start: () => AssistantMessageEventStream | Promise<AssistantMessageEventStream>,
   settle: (message: AssistantMessage) => AssistantMessage,
-  sendAgain?: (message: AssistantMessage) => boolean,
 ): AssistantMessageEventStream {
   const output = createAssistantMessageEventStream();
   void (async () => {
-    const forward = async (mayAskAgain: boolean, headersSeen: boolean): Promise<void> => {
+    try {
       const stream = await start();
       let settled: AssistantMessage | undefined;
-      let spoke = false;
       for await (const event of stream) {
-        if (event.type === 'start') {
-          if (!headersSeen) output.push(event);
-          headersSeen = true;
-          continue;
-        }
-        if (event.type === 'error' && mayAskAgain && !spoke && sendAgain?.(event.error)) return forward(false, headersSeen);
-        spoke = true;
         if (event.type === 'error') {
           settled = settle(event.error);
           output.push({ ...event, error: settled });
@@ -222,9 +209,6 @@ function settleTerminal(
         }
       }
       output.end(settled ?? settle(await stream.result()));
-    };
-    try {
-      await forward(true, false);
     } catch (err) {
       let error = laneErrorAssistant(chosen, err);
       try { error = settle(error); } catch { /* Preserve the original failure if annotation itself fails. */ }
@@ -332,7 +316,7 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
     headers.Authorization = null;
   }
   const native = protocol.streams();
-  const requestOptions = <T extends StreamOptions>(options: T | undefined, recorder: ModelCallRecorder, signatures: ThoughtSignatureLedger) => ({
+  const requestOptions = <T extends StreamOptions>(options: T | undefined, recorder: ModelCallRecorder) => ({
     ...options,
     // 对供应商报的是 Nomi，不是 pi。
     identity: { userAgent: { custom: `Nomi/${appVersion()}` }, attribution: null },
@@ -366,7 +350,7 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
         else currentConfig.maxOutputTokens = cap;
         if (config.temperature !== undefined) currentConfig.temperature = config.temperature;
         body.config = currentConfig;
-        return signatures.outgoing(((await options?.onPayload?.(body, selected)) ?? body) as object);
+        return (await options?.onPayload?.(body, selected)) ?? body;
       }
       const wantsMaxCompletionTokens = config.kind === 'openai-compatible'
         && (config.compat?.maxTokensField === 'max_completion_tokens'
@@ -396,7 +380,7 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
     return illegalHeaderRequestError(outgoing, { vendorKey: config.providerId, method: 'POST', url: urlWithoutQuery(baseUrl) });
   };
   const observed = (chosen: Model<Api>, context: TranscriptContext, options: StreamOptions | undefined,
-    send: (context: TranscriptContext, recorder: ModelCallRecorder, signatures: ThoughtSignatureLedger) => AssistantMessageEventStream): AssistantMessageEventStream => {
+    send: (recorder: ModelCallRecorder, context: TranscriptContext) => AssistantMessageEventStream): AssistantMessageEventStream => {
     const recorder = observeModelFetch(fetchRequest, { modelId: config.modelId, knownSecrets: config.apiKey ? [config.apiKey] : [] });
     const settle = (message: AssistantMessage) => withVendorFailure(message, config.providerId, recorder);
     // 头里有发不出去的字符：一个字节都不出本机，把守卫的结构化失败记成这次调用的事实（文本任务 / 编译器读同一份留证），
@@ -407,24 +391,14 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
       return settleTerminal(chosen, () => { throw new Error(HEADER_GUARD_TEXT); }, settle);
     }
     const intendedLimit = options?.maxTokens ?? chosen.maxTokens;
-    const signatures = thoughtSignatureLedger();
-    let fitted: Promise<TranscriptContext> | undefined;
-    return settleTerminal(chosen, async () => send(await (fitted ??= fitModelImages(context)), recorder, signatures), (message) =>
-      withVendorFailure(truncatedToolCallFailure(message, intendedLimit, chosen.contextWindow) ?? message, config.providerId, recorder),
-    (message) => {
-      const attempt = recorder.lastAttempt();
-      const said = attempt?.kind === 'http' ? attempt.body : attempt?.kind === 'response' ? attempt.sseErrorBody : undefined;
-      if (options?.signal?.aborted || !isThoughtSignatureRefusal(said ?? message.errorMessage ?? '')) return false;
-      const signed = signatures.refuse();
-      if (signed.length) logInfo('agent', 'lane-model-request-resent', { provider: chosen.provider, model: chosen.id, reason: 'thought-signature', signed: signed.join(' ') });
-      return signed.length > 0;
-    });
+    return settleTerminal(chosen, async () => send(recorder, await fitModelImages(context)), (message) =>
+      withVendorFailure(truncatedToolCallFailure(message, intendedLimit, chosen.contextWindow) ?? message, config.providerId, recorder));
   };
   const base: ProviderStreams = {
-    stream: (chosen, context, options) => observed(chosen, context, options, (fitted, ...call) =>
-      native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), fitted, requestOptions(options, ...call))),
-    streamSimple: (chosen, context, options) => observed(chosen, context, options, (fitted, ...call) =>
-      native.streamSimple(sdkModelForCall(chosen, true), fitted, requestOptions(options, ...call))),
+    stream: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted) =>
+      native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), fitted, requestOptions(options, recorder))),
+    streamSimple: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted) =>
+      native.streamSimple(sdkModelForCall(chosen, true), fitted, requestOptions(options, recorder))),
   };
   const streams = guard ? guardProviderStreams(base, guard) : base;
   const provider = createProvider({
