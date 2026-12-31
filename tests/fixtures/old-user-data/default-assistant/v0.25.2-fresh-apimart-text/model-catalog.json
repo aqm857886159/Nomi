@@ -1,0 +1,727 @@
+{
+  "version": 13,
+  "unverifiedUsableRecovered": true,
+  "modelDeclarationDefaultsApplied": true,
+  "vendors": [
+    {
+      "key": "apimart",
+      "name": "APIMart",
+      "enabled": true,
+      "baseUrlHint": "https://api.apimart.ai",
+      "authType": "bearer",
+      "authHeader": "Authorization",
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    }
+  ],
+  "models": [
+    {
+      "modelKey": "gpt-6-astra",
+      "vendorKey": "apimart",
+      "labelZh": "GPT-6 Astra",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "textProtocol": "openai-responses",
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 16,
+        "outputPerMTokUsd": 60,
+        "cacheReadPerMTokUsd": 1.6,
+        "cacheWritePerMTokUsd": 40,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=gpt-6-astra",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "gpt-6.1-sol",
+      "vendorKey": "apimart",
+      "labelZh": "GPT-6.1 Sol",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "textProtocol": "openai-responses",
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 3.2,
+        "outputPerMTokUsd": 12,
+        "cacheReadPerMTokUsd": 0.16,
+        "cacheWritePerMTokUsd": 8,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=gpt-6.1-sol",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "gpt-6.1-terra",
+      "vendorKey": "apimart",
+      "labelZh": "GPT-6.1 Terra",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "textProtocol": "openai-responses",
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": "none",
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 1.6,
+        "outputPerMTokUsd": 6,
+        "cacheReadPerMTokUsd": 0.08,
+        "cacheWritePerMTokUsd": 4,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=gpt-6.1-terra",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "gpt-6-luna",
+      "vendorKey": "apimart",
+      "labelZh": "GPT-6 Luna",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "textProtocol": "openai-responses",
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": "none",
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 0.16,
+        "outputPerMTokUsd": 0.6,
+        "cacheReadPerMTokUsd": 0.016,
+        "cacheWritePerMTokUsd": 0.4,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=gpt-6-luna",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "claude-opus-5-5",
+      "vendorKey": "apimart",
+      "labelZh": "Claude Opus 5.5",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "supportsImageInput": true,
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 3.2,
+        "outputPerMTokUsd": 16,
+        "cacheReadPerMTokUsd": 0.16,
+        "cacheWritePerMTokUsd": 6.4,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=claude-opus-5-5",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "claude-sonnet-5-5",
+      "vendorKey": "apimart",
+      "labelZh": "Claude Sonnet 5.5",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "supportsImageInput": true,
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 1.6,
+        "outputPerMTokUsd": 8,
+        "cacheReadPerMTokUsd": 0.16,
+        "cacheWritePerMTokUsd": 3.2,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=claude-sonnet-5-5",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "claude-haiku-5-5",
+      "vendorKey": "apimart",
+      "labelZh": "Claude Haiku 5.5",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "supportsImageInput": true,
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 0.4,
+        "outputPerMTokUsd": 2,
+        "cacheReadPerMTokUsd": 0.04,
+        "cacheWritePerMTokUsd": 0.8,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=claude-haiku-5-5",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "claude-fable-5.1",
+      "vendorKey": "apimart",
+      "labelZh": "Claude Fable 5.1",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "xhigh": "xhigh",
+          "max": "max"
+        },
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 8,
+        "outputPerMTokUsd": 40,
+        "cacheReadPerMTokUsd": 0.2,
+        "cacheWritePerMTokUsd": 16,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=claude-fable-5.1",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "gemini-4-neon",
+      "vendorKey": "apimart",
+      "labelZh": "Gemini 4 Neon",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "supportsImageInput": true,
+        "textProtocol": "google-generative-ai",
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": null
+        },
+        "catalogLifecycle": "flagship",
+        "autoTextPriority": 3,
+        "inputModalities": [
+          "pdf"
+        ]
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 2.4,
+        "outputPerMTokUsd": 12,
+        "cacheReadPerMTokUsd": 0.12,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=gemini-4-neon",
+          "checkedAt": "2026-12-23"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "gemini-4-carbon",
+      "vendorKey": "apimart",
+      "labelZh": "Gemini 4 Carbon",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "supportsImageInput": true,
+        "textProtocol": "google-generative-ai",
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": null,
+          "max": null
+        },
+        "catalogLifecycle": "flagship",
+        "inputModalities": [
+          "pdf"
+        ]
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 3.2,
+        "outputPerMTokUsd": 16,
+        "cacheReadPerMTokUsd": 0.16,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=gemini-4-carbon",
+          "checkedAt": "2026-12-23"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "gemini-4-hydrogen",
+      "vendorKey": "apimart",
+      "labelZh": "Gemini 4 Hydrogen",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "textProtocol": "google-generative-ai",
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": null
+        },
+        "catalogLifecycle": "flagship",
+        "inputModalities": [
+          "pdf"
+        ]
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 1.2,
+        "outputPerMTokUsd": 6,
+        "cacheReadPerMTokUsd": 0.06,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=gemini-4-hydrogen",
+          "checkedAt": "2026-12-23"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "gemini-3.8-flash",
+      "vendorKey": "apimart",
+      "labelZh": "Gemini 3.8 Flash",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "supportsImageInput": true,
+        "autoImageReader": true,
+        "textProtocol": "google-generative-ai",
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": null,
+          "max": null
+        },
+        "catalogLifecycle": "flagship",
+        "inputModalities": [
+          "pdf"
+        ]
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 0.6,
+        "outputPerMTokUsd": 3,
+        "cacheReadPerMTokUsd": 0.06,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=gemini-3.8-flash",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "deepseek-v4-pro",
+      "vendorKey": "apimart",
+      "labelZh": "DeepSeek V4 Pro",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "autoTextPriority": 2,
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 1.0285712,
+        "outputPerMTokUsd": 3.0857144,
+        "cacheReadPerMTokUsd": 0.1028568,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=deepseek-v4-pro",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "deepseek-v4.1-flash",
+      "vendorKey": "apimart",
+      "labelZh": "DeepSeek V4.1 Flash",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "supportsImageInput": true,
+        "autoTextPriority": 1,
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 0.2285712,
+        "outputPerMTokUsd": 0.9142856,
+        "cacheReadPerMTokUsd": 0.0228568,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=deepseek-v4.1-flash",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "qwen3.8-max",
+      "vendorKey": "apimart",
+      "labelZh": "Qwen 3.8 Max",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 1.3714288,
+        "outputPerMTokUsd": 4.1142856,
+        "cacheReadPerMTokUsd": 0.1714288,
+        "cacheWritePerMTokUsd": 1.7142856,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=qwen3.8-max",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "qwen3.8-flash",
+      "vendorKey": "apimart",
+      "labelZh": "Qwen 3.8 Flash",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 0.0914288,
+        "outputPerMTokUsd": 0.3085712,
+        "cacheReadPerMTokUsd": 0.0114288,
+        "cacheWritePerMTokUsd": 0.1428568,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=qwen3.8-flash",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "qwen3.8-27b",
+      "vendorKey": "apimart",
+      "labelZh": "Qwen 3.8 27B",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 0.3428568,
+        "outputPerMTokUsd": 1.3714288,
+        "cacheReadPerMTokUsd": 0.0685712,
+        "cacheWritePerMTokUsd": 0.4285712,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=qwen3.8-27b",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "qwen3.8-2.4t-a95b",
+      "vendorKey": "apimart",
+      "labelZh": "Qwen 3.8 2.4T A95B",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 1.3714288,
+        "outputPerMTokUsd": 4.1142856,
+        "cacheReadPerMTokUsd": 0.1714288,
+        "cacheWritePerMTokUsd": 1.7142856,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=qwen3.8-2.4t-a95b",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "glm-5.3",
+      "vendorKey": "apimart",
+      "labelZh": "GLM 5.3",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": null,
+          "max": "max"
+        },
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 1.12,
+        "outputPerMTokUsd": 3.52,
+        "cacheReadPerMTokUsd": 0.208,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=glm-5.3",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "glm-5.3-flash",
+      "vendorKey": "apimart",
+      "labelZh": "GLM 5.3 Flash",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": null,
+          "max": "max"
+        },
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 0.06,
+        "outputPerMTokUsd": 0.2,
+        "cacheReadPerMTokUsd": 0.012,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=glm-5.3-flash",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "kimi-k3",
+      "vendorKey": "apimart",
+      "labelZh": "Kimi K3",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": null,
+          "high": "high",
+          "xhigh": null,
+          "max": "max"
+        },
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 2.4,
+        "outputPerMTokUsd": 12,
+        "cacheReadPerMTokUsd": 0.24,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=kimi-k3",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "grok-4.7",
+      "vendorKey": "apimart",
+      "labelZh": "Grok 4.7",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "reasoning": true,
+        "thinkingLevelMap": {
+          "off": null,
+          "minimal": null,
+          "low": "low",
+          "medium": "medium",
+          "high": "high",
+          "xhigh": "xhigh",
+          "max": null
+        },
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 3.2,
+        "outputPerMTokUsd": 9.6,
+        "cacheReadPerMTokUsd": 0.8,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=grok-4.7",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "minimax-m3",
+      "vendorKey": "apimart",
+      "labelZh": "MiniMax M3",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 0.24,
+        "outputPerMTokUsd": 0.96,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=minimax-m3",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "step-3.7-flash",
+      "vendorKey": "apimart",
+      "labelZh": "Step 3.7 Flash",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "catalogLifecycle": "flagship"
+      },
+      "tokenPricing": {
+        "inputPerMTokUsd": 0.15424,
+        "outputPerMTokUsd": 0.92544,
+        "source": {
+          "url": "https://api.apimart.ai/api/pricing/model?model=step-3.7-flash",
+          "checkedAt": "2026-11-07"
+        }
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    },
+    {
+      "modelKey": "MiniMax-H3-Context-IR",
+      "vendorKey": "apimart",
+      "labelZh": "MiniMax H3 · Context-IR 提示词增强",
+      "kind": "text",
+      "enabled": true,
+      "meta": {
+        "promptRefineOnly": true,
+        "catalogLifecycle": "flagship"
+      },
+      "createdAt": "2026-12-31T16:49:58.106Z",
+      "updatedAt": "2026-12-31T16:49:58.106Z"
+    }
+  ],
+  "mappings": [],
+  "apiKeysByVendor": {},
+  "suppressedBuiltinModels": [],
+  "suppressedBuiltinVendors": []
+}

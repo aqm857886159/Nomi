@@ -21,9 +21,11 @@ import {
   workspaceProjectQuarantineFile,
 } from "./workspacePaths";
 import {
+  manifestIdentity,
   normalizeWorkspaceProjectRecord,
   workspaceProjectRecordSchema,
   WorkspaceProjectIdentityUnavailableError,
+  type ManifestIdentity,
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
 import { logWarn } from "../logging/logger";
@@ -43,11 +45,6 @@ type ManifestState = {
   raw: Record<string, unknown>;
   record: WorkspaceProjectRecordV2;
 };
-
-type ManifestIdentity =
-  | { state: "none" }
-  | { state: "partial" }
-  | { state: "complete"; immutableProjectUuid: string; projectGeneration: number };
 
 export type WorkspaceManifestMutationContext = {
   canonicalRootPath: string;
@@ -199,24 +196,6 @@ function localizeEmbeddedMediaUrls<T>(
   };
 
   return { value: visit(input) as T, changed };
-}
-
-function manifestIdentity(record: Record<string, unknown> | null): ManifestIdentity {
-  if (!record) return { state: "none" };
-  const hasUuid = record.immutableProjectUuid !== undefined;
-  const hasGeneration = record.projectGeneration !== undefined;
-  if (!hasUuid && !hasGeneration) return { state: "none" };
-  if (!hasUuid || !hasGeneration) return { state: "partial" };
-  const parsed = workspaceProjectRecordSchema
-    .pick({ immutableProjectUuid: true, projectGeneration: true })
-    .required()
-    .safeParse(record);
-  if (!parsed.success) return { state: "partial" };
-  return {
-    state: "complete",
-    immutableProjectUuid: parsed.data.immutableProjectUuid,
-    projectGeneration: parsed.data.projectGeneration,
-  };
 }
 
 function deepFreezeJson<T>(value: T): T {
@@ -606,22 +585,30 @@ function settledManifestIdentity(main: Record<string, unknown> | null, backup: R
   return { id: main.id, immutableProjectUuid: mainIdentity.immutableProjectUuid, projectGeneration: mainIdentity.projectGeneration };
 }
 
+export type WorkspaceManifestProblem = "main-missing" | "main-damaged" | "backup-damaged" | "backup-differs";
+
+/** 正本和备份说的是不是同一个工程；null = 是。还没有备份、还没有身份都不算问题，打开那一步会补。 */
+export function manifestPairProblem(
+  main: Record<string, unknown> | null,
+  backup: { raw: Record<string, unknown> | null } | null,
+): WorkspaceManifestProblem | null {
+  if (!main || !workspaceProjectRecordSchema.safeParse(main).success || manifestIdentity(main).state === "partial") return "main-damaged";
+  if (!backup) return null;
+  if (!backup.raw || typeof backup.raw.id !== "string" || manifestIdentity(backup.raw).state === "partial") return "backup-damaged";
+  const mainIdentity = manifestIdentity(main);
+  const backupIdentity = manifestIdentity(backup.raw);
+  return backup.raw.id !== main.id
+    || (mainIdentity.state === "complete" && backupIdentity.state === "complete" && !sameCompleteIdentity(mainIdentity, backupIdentity))
+    ? "backup-differs" : null;
+}
+
 /** 快照读的判定（纯函数，同步读与异步读共用；null = 要走加锁读）。 */
 function snapshotFromRawManifest(
   rawRecord: Record<string, unknown> | null,
   backup: { raw: Record<string, unknown> | null } | null,
 ): WorkspaceProjectRecordV2 | null {
-  if (!rawRecord) return null;
-  const parsed = workspaceProjectRecordSchema.safeParse(rawRecord);
-  if (!parsed.success || manifestIdentity(rawRecord).state === "partial") return null;
   // 备份身份冲突必须走加锁读，由它抛出规范的身份错误，不能静默回一份可能不安全的投影。
-  if (backup) {
-    if (!backup.raw || backup.raw.id !== parsed.data.id) return null;
-    const backupIdentity = manifestIdentity(backup.raw);
-    if (backupIdentity.state === "partial") return null;
-    const mainIdentity = manifestIdentity(rawRecord);
-    if (mainIdentity.state === "complete" && backupIdentity.state === "complete" && !sameCompleteIdentity(mainIdentity, backupIdentity)) return null;
-  }
+  if (!rawRecord || manifestPairProblem(rawRecord, backup)) return null;
   // 内嵌 data URL（要加锁瘦身）与构建产物地址（要迁移成项目资产，项目库封面也靠这一步修好）一律走加锁读。
   const rawText = JSON.stringify(rawRecord);
   if (rawText.includes('"data:') || mayContainBuildArtifactUrl(rawText)) return null;

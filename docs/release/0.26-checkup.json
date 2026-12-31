@@ -29,6 +29,8 @@
     { "id": "queued-questions-lost", "severity": "P1", "title": "Follow-up questions waiting in one conversation were lost after switching to another", "disposition": "fixed:2727" },
     { "id": "removable-drive-import", "severity": "P1", "title": "Pictures and videos could not be dragged into a project stored on a removable drive", "disposition": "fixed:2637" },
     { "id": "retry-overwrote-model-edits", "severity": "P1", "title": "Retrying model setup could replace settings the creator had changed since", "disposition": "fixed:2713" },
+    { "id": "existing-project-refused", "severity": "P1", "title": "An existing project folder could not be added when the library held an older project, another project had been opened, or the project had moved", "disposition": "fixed:2796" },
+    { "id": "fresh-default-assistant-stops", "severity": "P1", "title": "The default assistant on a new install stopped at its second step because the provider rejected its own signature", "disposition": "fixed:2797" },
     { "id": "relay-price-unknown", "severity": "P1", "title": "Continuing from the previous shot showed no price, and the batch total left those shots out", "disposition": "fixed:2748" },
     { "id": "storyboard-pulled-back", "severity": "P1", "title": "After a picture was selected, the storyboard kept scrolling back to it, so Generate image on later shots did nothing", "disposition": "fixed:2751" },
     { "id": "bundled-ws-advisory", "severity": "P1", "title": "The bundled ws library had a published high severity advisory", "disposition": "fixed:2728" },

@@ -34,6 +34,7 @@
     字：The picture gets bigger when you hide the clip library while editing.
     字：On a Mac, Nomi takes about 50 MB less space than before.
     字：Drag images and videos into projects stored on an external drive.
+    字：Add an existing project back from its folder, even after you move it to another drive.
     字：Continue from the previous shot and set an end frame, and both ends now match.
     字：Shots that continue from the previous one now show an estimate before you generate.
     字：If a feature breaks, it pauses and comes back on its own once it’s fixed.
@@ -42,6 +43,7 @@
     字：If the app can’t find the update, download 0.26 from nomiaqm.com. Your projects stay where they are.
     字：Don’t go back to 0.25.1 after upgrading. Saving there breaks up the groups you made on the canvas. If you must, copy the whole project folder first.
     字：We removed 10 outdated models. Cards that used them tell you which model to switch to.
+    字：If you never picked an assistant model, it’s now DeepSeek V4 Pro. It can’t see images. To have the assistant look at pictures, switch it to DeepSeek V4.1 Flash.
   字：Usage data can be turned off in Settings › General › Privacy & diagnostics
   链接 「Full release notes」 图标：external-link
   按钮 「Start creating」
