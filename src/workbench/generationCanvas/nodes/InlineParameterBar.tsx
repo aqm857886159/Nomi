@@ -243,7 +243,7 @@ export default function InlineParameterBar({
   const selectedMode = modeMenu?.options.find(option => option.value === modeMenu.value)
   const modeText = modeMenu ? nomiSelectTriggerText(selectedMode, modeMenu.value, t('common.select')) : null
   const modeGlyph = Boolean(selectedMode?.glyph)
-  const sendText = footer?.send?.label ? footer.send.busy ? t('storyboardEditor.frame.generating') : footer.send.label : null
+  const sendText = footer?.send?.label ? footer.send.busy ? footer.send.busyLabel ?? t('storyboardEditor.frame.generating') : footer.send.label : null
   const sendCollapsible = sendText !== null
   // 忙着时钮上写的是「生成中」，不印钱。
   const sendCost = sendText !== null && !footer?.send?.busy ? footer?.send?.labelCost : undefined

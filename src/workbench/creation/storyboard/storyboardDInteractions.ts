@@ -33,7 +33,7 @@ export function hiddenGeneratingCount(
   visiblePositions: readonly number[],
 ): number {
   const visible = new Set(visiblePositions)
-  return rows.reduce((count, row, position) => count + (!visible.has(position) && row.exec.status === 'generating' ? 1 : 0), 0)
+  return rows.reduce((count, row, position) => count + (!visible.has(position) && row.exec.status === 'generating' && !row.exec.queued ? 1 : 0), 0)
 }
 
 /**

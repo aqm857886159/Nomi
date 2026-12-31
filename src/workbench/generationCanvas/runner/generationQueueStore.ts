@@ -44,6 +44,8 @@ export type GenerationQueueEntry = {
   sampleFinalResolution?: string
   /** 开跑时要花钱的那一次在主进程账本里的运行记录号。供应商忙、还在排着时，靠它把这一笔停下来。 */
   runRecordId?: string
+  /** 这一行不是被叫停的：他给这一镜单点了「生成」，它换到自己那一批里先跑了。整批收尾不算它「停了」。 */
+  promoted?: boolean
   /** 这一行是「改一块」：点下去那一刻冻住的整份请求。重试再发同一份；重开之后没有这一行，就没有重试（不退成整张重画）。 */
   regionEdit?: RegionEditRequest
 }
@@ -125,7 +127,7 @@ type GenerationQueueState = {
    * 取消一行。还没轮到的当场取消；已经轮到的只请主进程停——供应商忙、确定没收下的那一笔停得住，
    * 停住了主进程会说（withdrawnShots.ts），说之前这一行原样不动。已经收下的停不下来，照常跑完。
    */
-  cancelEntry: (batchId: string, nodeId: string) => void
+  cancelEntry: (batchId: string, nodeId: string, options?: { promoted: true }) => void
   /** 取消该批次所有还没被供应商收下的（同上）；返回当场取消的个数。 */
   cancelBatchRemaining: (batchId: string) => number
   resumeBatch: (batchId: string) => void
@@ -217,12 +219,12 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
     })
   },
 
-  cancelEntry: (batchId, nodeId) => {
+  cancelEntry: (batchId, nodeId, options) => {
     const target = get().entries.find((entry) => entry.id === entryId(batchId, nodeId))
     set((state) => ({
       entries: state.entries.map((entry) =>
         entry.id === entryId(batchId, nodeId) && entry.state === 'queued'
-          ? { ...entry, state: 'cancelled', endedAt: Date.now() }
+          ? { ...entry, state: 'cancelled', endedAt: Date.now(), ...(options?.promoted ? { promoted: true } : {}) }
           : entry,
       ),
     }))
@@ -290,6 +292,12 @@ export function isEntryCancelled(batchId: string | undefined, nodeId: string): b
   if (!batchId) return false
   const entry = useGenerationQueueStore.getState().entries.find((candidate) => candidate.id === entryId(batchId, nodeId))
   return entry?.state === 'cancelled'
+}
+
+/** 这一批里没轮到的这一镜为什么不发了：换到自己那一批先跑了（`promoted`），还是被叫停了。 */
+export function droppedBecause(batchId: string | undefined, nodeId: string): 'promoted' | 'stopped' {
+  const entry = batchId ? useGenerationQueueStore.getState().entries.find((candidate) => candidate.id === entryId(batchId, nodeId)) : undefined
+  return entry?.promoted ? 'promoted' : 'stopped'
 }
 
 export type QueueGate = 'go' | 'stop'
