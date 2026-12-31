@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Run drafted shots or edit one boxed picture area under user approval. On request after add_shots/add_anchors/update_shots, for cards or boxed edits. Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. If his setting shows a priced card first, this call waits; the result says whether he approved, dismissed it or wrote instead. Say generation started only when the result says so.",
+  "description": "Run drafted shots or edit one boxed picture area under user approval. On request after add_shots/add_anchors/update_shots. Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. If his setting shows a priced card first, this call waits; the result says whether he approved, dismissed it or wrote instead. Say generation started only when the result says so.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -59,7 +59,7 @@
         "type": "boolean"
       },
       "change": {
-        "description": "Edit only his boxedArea on picture shotIds[0].\nmaxLength=2000.",
+        "description": "Edit only his boxedArea on the one picture in shotIds.\nmaxLength=2000.",
         "pattern": "\\S",
         "type": "string"
       },
@@ -69,7 +69,7 @@
         "type": "string"
       },
       "shotIds": {
-        "description": "Canvas node ids from look_at_canvas, or shot ids with operationId. Pass one picture node id with change.",
+        "description": "Canvas node ids from look_at_canvas, or shot ids with operationId.",
         "items": {
           "description": "maxLength=160.",
           "pattern": "\\S",

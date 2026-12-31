@@ -236,7 +236,7 @@ export function writeVerbs(): VerbDeclaration[] {
     name: "generate", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.plan", effect: "reversible_local", nextAction: "user_sees_spend_card", internalGroup: "generation",
     describe: {
       does: "Run drafted shots or edit one boxed picture area under user approval.",
-      useWhen: "On request after add_shots/add_anchors/update_shots, for cards or boxed edits.",
+      useWhen: "On request after add_shots/add_anchors/update_shots.",
       notWhen: "Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots.",
     },
     // 模型面 = `generation.plan` 的 `present` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。

@@ -7,7 +7,6 @@
 // 「都开始了」只在每一镜都在生成时才说。
 import type { GeneratePresentationOutcome } from "../productionGenerationPresentation";
 import type { GenerationPresentationCloser } from "../../productionRun/productionRunTypes";
-import type { LeftOutShot } from "../agentCapabilities/generationShotScope";
 import { findInternalId } from "../redaction/internalId";
 
 export type GenerateOutcomeReceipt = Readonly<{ kind: "job_running" | "none"; userSees: string }>;
@@ -26,25 +25,6 @@ const UNDECIDED_BECAUSE: Readonly<Record<GenerationPresentationCloser | "open", 
 
 const hasInternal = (ids: readonly string[]): boolean => ids.some((id) => findInternalId(id) !== null);
 const shotList = (ids: readonly string[]): string => hasInternal(ids) ? `${ids.length} shot${ids.length === 1 ? "" : "s"}` : ids.join(", ");
-
-const HAS_RESULT = "it already has a result. Only if the user asked to redo it, call generate with its id in shotIds and anotherTake: true; the result it has now stays as an earlier version";
-/** 点了名、这一次没摆上的镜：每一种原因是什么、接着能做什么。 */
-const LEFT_OUT_BECAUSE: Readonly<Record<LeftOutShot["reason"], string>> = {
-  done: HAS_RESULT,
-  failed: HAS_RESULT,
-  generating: "it is generating now; wait for it",
-  recoverable: "its request may have reached the provider and is still to be checked; he can check it on its card at no cost. Do not generate it again",
-  unretrieved: "it was generated and paid for but not downloaded yet; he can fetch it on its card at no cost. Do not generate it again",
-  frozen: "he locked it as final; he has to unlock it on its card before it can be redone",
-  "missing-required": "something it needs is missing; fill it in with update_shots first",
-  ready: "it was not included this time",
-};
-
-/** 没摆上的那几镜 → 回执里的一段。结果里的 `leftOut` 逐镜点名，这里只说每一种原因接着怎么办。 */
-export function describeLeftOut(leftOut: readonly LeftOutShot[]): string {
-  const reasons = [...new Set(leftOut.map((entry) => entry.reason))];
-  return `${leftOut.length} of the shots you named ${leftOut.length === 1 ? "was" : "were"} left out: leftOut in the result names each one and why. ${reasons.map((reason) => `${reason}: ${LEFT_OUT_BECAUSE[reason]}.`).join(" ")} Tell the user which shots these are.`;
-}
 
 /** 宿主给的逐镜结局 → 回执。纯函数：同一个值永远是同一句话（外部 MCP 拿的是这个值本身：operation 视图里的 `presentationOutcome`）。 */
 export function describeGenerateOutcome(shots: GeneratePresentationOutcome): GenerateOutcomeReceipt {

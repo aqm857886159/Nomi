@@ -262,6 +262,25 @@ export type ScopeRow = Readonly<{ id: string; state: "checked" | "unchecked" | "
 /** 点了名、这一次没摆上报价的一镜，和它为什么没摆。 */
 export type LeftOutShot = Readonly<{ shotId: string; reason: ScopeRowReason }>;
 
+const HAS_RESULT = "it already has a result. Only if the user asked to redo it, call generate with its id in shotIds and anotherTake: true; the result it has now stays as an earlier version";
+/** 点了名、这一次没摆上的镜：每一种原因是什么、接着能做什么。 */
+const LEFT_OUT_BECAUSE: Readonly<Record<LeftOutShot["reason"], string>> = {
+  done: HAS_RESULT,
+  failed: HAS_RESULT,
+  generating: "it is generating now; wait for it",
+  recoverable: "its request may have reached the provider and is still to be checked; he can check it on its card at no cost. Do not generate it again",
+  unretrieved: "it was generated and paid for but not downloaded yet; he can fetch it on its card at no cost. Do not generate it again",
+  frozen: "he locked it as final; he has to unlock it on its card before it can be redone",
+  "missing-required": "something it needs is missing; fill it in with update_shots first",
+  ready: "it was not included this time",
+};
+
+/** 没摆上的那几镜 → 回执里的一段。结果里的 `leftOut` 逐镜点名，这里只说每一种原因接着怎么办。 */
+export function describeLeftOut(leftOut: readonly LeftOutShot[]): string {
+  const reasons = [...new Set(leftOut.map((entry) => entry.reason))];
+  return `${leftOut.length} of the shots you named ${leftOut.length === 1 ? "was" : "were"} left out: leftOut in the result names each one and why. ${reasons.map((reason) => `${reason}: ${LEFT_OUT_BECAUSE[reason]}.`).join(" ")} Tell the user which shots these are.`;
+}
+
 function scopeRowOf(intent: GenerationScopeIntent, item: ScopeItemFacts): ScopeRow {
   const cells = SCOPE_INTENT_TABLE[intent];
   const row = (state: ScopeRow["state"], reason: ScopeRowReason): ScopeRow => ({ id: item.id, state, reason });

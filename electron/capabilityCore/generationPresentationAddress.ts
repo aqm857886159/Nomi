@@ -29,6 +29,19 @@ function leftOutBecause({ shotId, presentation, frozen }: ShotAddress, anotherTa
   return verdict && verdict.state !== "checked" ? verdict.reason : undefined;
 }
 
+/** 没点名就是「这一份里剩下的」。
+ * A canvas result can predate this Run's offer ledger. It may only subtract from the
+ * pending set. Never turn this inspection into an explicit request for all other cards. */
+function remainingOnCanvas(planId: string, live: readonly ShotAddress[], unbound: readonly string[], history: readonly ShotAddress[]): AddressedPresentation | undefined {
+  const cards = live.filter(row => row.operationId === planId && !row.sourceDocumentId && row.presentation);
+  const excludedShotIds = [...unbound, ...cards.filter(row => leftOutBecause(row, false)).map(row => row.shotId)];
+  const presentationTargets = cards.filter(row => !leftOutBecause(row, false)).map(row => row.presentation!);
+  if (!excludedShotIds.length && !presentationTargets.length) return;
+  const sourceDocumentId = history.find(row => row.operationId === planId)?.sourceDocumentId;
+  return { operationId: planId, sourceDocumentId, ...(excludedShotIds.length ? { excludedShotIds } : {}),
+    ...(presentationTargets.length ? { presentationTargets } : {}) };
+}
+
 /** History is evidence of a former binding, never evidence that the card still belongs to it. */
 export async function addressPresentation(
   projectId: string, params: Record<string, unknown>, target: GenerationInvocationContext["storyboardTarget"],
@@ -74,22 +87,7 @@ export async function addressPresentation(
   });
   const excludedShotIds = history.filter(row => row.operationId === planId && row.nodeIds.length &&
     !live.some(current => same(current, row) && row.nodeIds.includes(current.presentation!.nodeId))).map(row => row.shotId);
-  if (!names) {
-    // A canvas result can predate this Run's offer ledger. It may only subtract from the
-    // pending set. Never turn this inspection into an explicit request for all other cards.
-    const presentationTargets = live.flatMap(row => {
-      if (row.operationId !== planId || row.sourceDocumentId || !row.presentation) return [];
-      if (leftOutBecause(row, params.anotherTake)) {
-        excludedShotIds.push(row.shotId);
-        return [];
-      }
-      return [row.presentation];
-    });
-    if (!planId || (!excludedShotIds.length && !presentationTargets.length)) return;
-    const sourceDocumentId = history.find(row => row.operationId === planId)?.sourceDocumentId;
-    return { operationId: planId, sourceDocumentId, ...(excludedShotIds.length ? { excludedShotIds } : {}),
-      ...(presentationTargets.length ? { presentationTargets } : {}) };
-  }
+  if (!names) return planId ? remainingOnCanvas(planId, live, excludedShotIds, history) : undefined;
 
   const selected: ShotAddress[] = [];
   for (const name of names) {
