@@ -14,7 +14,9 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPhoto, IconTrendingUp, IconExternalLink, IconPlus } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
-import { DesignEmptyState, DesignSearchInput, DesignTextInput, NomiSelect, WorkbenchButton } from '../../design'
+import { DecisionBar, DesignEmptyState, DesignSearchInput, DesignTextInput, NomiSelect, WorkbenchButton } from '../../design'
+import { isConfirmEnter } from '../generationCanvas/spend/confirmEnter'
+import { isPromptCompositionKey } from './promptSuggestionMenu'
 import { publicEstimateUsd } from '../generationCanvas/spend/sendCostFormat'
 import { containsHan, useReferenceTranslation } from './useReferenceTranslation'
 import { AD_OBJECTIVES, AD_PERIODS, regionName, type ReferenceFilters } from './referenceFilters'
@@ -80,7 +82,9 @@ export function FindReferencePanel({
   const linkPlatform = isLink ? detectSharePlatform(term) : null
   const showAds = !isLink && facts.hasAdPerformance
   const needsEnglish = !isLink && facts.indexLanguage === 'en' && containsHan(term)
-  const [english, changeEnglish] = useReferenceTranslation(needsEnglish ? term : '')
+  const translationInput = useReferenceTranslation(needsEnglish ? term : '', projectId)
+  const [english, , translation] = translationInput
+  const translating = translation.phase === 'running'
   const effectiveKeyword = needsEnglish ? english.trim() : term
   const region = showAds ? regionName(countryCode, i18n.language) : undefined
   const disabledReason = !term ? t('assetLibrary.findReference.placeholder')
@@ -104,7 +108,7 @@ export function FindReferencePanel({
 
   const platformName = t(`assetLibrary.findReference.platform.${platform}`)
   const runSearch = async (periodDays = filters.periodDays) => {
-    if (pending.current) return
+    if (pending.current || translating) return
     if (disabledReason) {
       if (needsEnglish && !english.trim()) focusKeyword()
       return
@@ -178,7 +182,7 @@ export function FindReferencePanel({
   }
 
   const onEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229 || event.repeat) return
+    if (!isConfirmEnter(event)) return
     event.preventDefault()
     void runSearch()
   }
@@ -231,7 +235,7 @@ export function FindReferencePanel({
             onKeyDown={onEnter}
           />
           <WorkbenchButton variant="primary" size="sm" loading={running} onClick={() => void runSearch()}
-            disabled={!!disabledReason} title={disabledReason || undefined}>
+            disabled={translating || !!disabledReason} title={disabledReason || undefined}>
             {t(isLink ? 'assetLibrary.findReference.importLink' : 'assetLibrary.findReference.search')}
           </WorkbenchButton>
         </div>
@@ -247,16 +251,7 @@ export function FindReferencePanel({
                 : t('assetLibrary.pasteLink.errUnsupported')}
           </div>
         )}
-        {needsEnglish && (
-          <div className="flex items-center gap-2 px-3 pb-2">
-            <label className="shrink-0 text-caption text-nomi-ink-60" htmlFor={englishId}>
-              {t('assetLibrary.findReference.english')}
-            </label>
-            <DesignTextInput id={englishId} size="xs" className="min-w-0 flex-1" data-reference-english
-              placeholder={t('assetLibrary.findReference.englishHint')}
-              value={english} onChange={(event) => changeEnglish(event.currentTarget.value)} onKeyDown={onEnter} />
-          </div>
-        )}
+        {needsEnglish && <ReferenceTranslationRow englishId={englishId} input={translationInput} onEnter={onEnter} focusEnglish={focusKeyword} />}
         {showAds && (
           <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2">
             <DesignTextInput aria-label={t('assetLibrary.findReference.country')} data-reference-country
@@ -300,7 +295,7 @@ export function FindReferencePanel({
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <WorkbenchButton onClick={focusKeyword}>{t('assetLibrary.findReference.changeTerm')}</WorkbenchButton>
                 {canWiden && (
-                  <WorkbenchButton variant="primary" data-reference-widen onClick={() => void runSearch(180)}>
+                  <WorkbenchButton variant="primary" data-reference-widen disabled={translating} onClick={() => void runSearch(180)}>
                     {t('assetLibrary.findReference.widen', { price })}
                   </WorkbenchButton>
                 )}
@@ -419,5 +414,69 @@ function ReferenceCard({
         ) : null}
       </div>
     </div>
+  )
+}
+
+function ReferenceTranslationRow({ englishId, input, onEnter, focusEnglish }: {
+  englishId: string
+  input: ReturnType<typeof useReferenceTranslation>
+  onEnter: React.KeyboardEventHandler<HTMLInputElement>
+  focusEnglish: () => void
+}) {
+  const { t } = useTranslation()
+  const [english, changeEnglish, translation] = input
+  const quoting = translation.phase === 'quoting'
+  const translating = translation.phase === 'running'
+  const deciding = quoting || translation.phase === 'ready' || translating
+  // Only move focus on the user's action. The quote or translation may arrive after they moved elsewhere.
+  const actOnWord = (action: () => void) => {
+    focusEnglish()
+    action()
+  }
+  const guardActivation = (event: React.KeyboardEvent) => {
+    if (event.key === 'Enter' && !isConfirmEnter(event)) event.preventDefault()
+    if (event.key === ' ' && (event.repeat || isPromptCompositionKey(event.nativeEvent))) event.preventDefault()
+  }
+  return (
+    <>
+      <div className="flex items-center gap-2 px-3 pb-2">
+        <label className="shrink-0 text-caption text-nomi-ink-60" htmlFor={englishId}>
+          {t('assetLibrary.findReference.english')}
+        </label>
+        <DesignTextInput id={englishId} size="xs" className="min-w-0 flex-1" data-reference-english
+          placeholder={t('assetLibrary.findReference.englishHint')}
+          value={english} onChange={(event) => changeEnglish(event.currentTarget.value)} onKeyDown={onEnter} />
+        {!deciding && !english.trim() && (
+          <WorkbenchButton size="sm" variant="text" className="min-h-7 shrink-0 px-3" data-reference-translate
+            onKeyDown={guardActivation} onClick={() => actOnWord(translation.prepare)}>
+            {t('assetLibrary.findReference.translatePreview')}
+          </WorkbenchButton>
+        )}
+      </div>
+      {deciding && (
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2 text-caption text-nomi-ink-60" onKeyDownCapture={guardActivation}>
+          {!quoting && (
+            <span className="min-w-40 flex-1 basis-40 break-words" aria-live="polite" data-reference-translation-price>
+              {t('assetLibrary.findReference.translateQuote', { model: translation.model, price: translation.price })}
+            </span>
+          )}
+          <DecisionBar inline size="sm"
+            cancelLabel={t(translating ? 'assetLibrary.findReference.translateStop' : 'assetLibrary.findReference.translateCancel')}
+            cancelProps={{ 'data-reference-translate-cancel': 'true' }}
+            onCancel={() => actOnWord(translation.cancel)}
+            primaryLabel={t('assetLibrary.findReference.translateConfirm')}
+            primaryProps={{ 'data-reference-translate': 'true' }}
+            primaryLoading={quoting || translating}
+            primaryDisabled={!translation.model || !translation.price}
+            onPrimary={event => { if (event.detail <= 1) actOnWord(translation.translate) }}
+          />
+        </div>
+      )}
+      {translation.reason && (
+        <div role="status" className="px-3 pb-2 text-caption text-nomi-ink-60">
+          {t(`assetLibrary.findReference.translateReason.${translation.reason}`)}
+        </div>
+      )}
+    </>
   )
 }
