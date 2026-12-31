@@ -38,7 +38,7 @@ import { createCanvasStop } from "./canvasStop";
 import { createCanvasShotRelease, createCanvasShotSettledBell, type CanvasShotSettledBellDeps } from "./canvasShotSettledBell";
 import type { ApprovedRequest, ApprovedRequestFill } from "../shared/canvas/approvedRequest";
 import { assertCanvasPrice, createApprovedSubmit, type CanvasConsent } from "./canvasApprovedSubmit";
-import { modelKeyOf, type CanvasShotPrice } from "./canvasShotApproval";
+import { attachCanvasShotPrice, modelKeyOf, type CanvasShotPrice } from "./canvasShotApproval";
 import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
 import { freezeCanvasExecutionContract } from "./executionContract";
 import type { GenerationProvider } from "./generationRuntimeAdapter";
@@ -332,10 +332,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       // 预演等待过后，不能拿新价替那次点头。未知价仍按既有规则报价。
       if (consented || approvedPrice) assertCanvasPrice(approvedPrice, current);
       const price = approvedPrice?.known ? approvedPrice : current;
-      // 批量按最终选中的模板，单发按点击时的请求。只随首次提交回执交给画布，轮询不重新问价。
-      const preview = (approvedPrice ?? current).preview;
-      const withPrice = (receipt: CanvasTaskResult): CanvasTaskResult =>
-        preview ? { ...receipt, approvedPrice: { vendorKey: vendor, price: preview } } : receipt;
+      const withPrice = (receipt: CanvasTaskResult) => attachCanvasShotPrice(receipt, vendor, approvedPrice ?? current);
       // 授权按「冻住之后」的那一份候选算；计划版本、已有的尝试、门数与草稿相同（改候选不动它们）。
       const authorization = prepareProductionGenerationAuthorization({
         lease,

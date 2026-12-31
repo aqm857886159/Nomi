@@ -7,7 +7,7 @@ import type { VendorPricePreview } from "../shared/contracts/vendorPricePreview"
 import type { TaskRequest } from "../taskTypes";
 import type { CanvasConsentShot, CanvasShotDeps, CanvasShotRequest } from "./appIntegrationCanvasShot";
 import { latestJob, readSettledCanvasResult } from "./canvasShotResult";
-import type { CanvasWireRequest } from "./canvasTransportProvider";
+import type { CanvasTaskResult, CanvasWireRequest } from "./canvasTransportProvider";
 
 // 点头的那一刻记下什么、轮到时拿什么对：都只在这里判。这里只读，不写账本；谁来收回同意、怎么交，归 `appIntegrationCanvasShot`。
 
@@ -15,6 +15,10 @@ import type { CanvasWireRequest } from "./canvasTransportProvider";
 export type CanvasShotPrice = ShotPrice & { preview?: VendorPricePreview | null };
 export function canvasShotPrice(preview: VendorPricePreview | null): CanvasShotPrice {
   return { ...ledgerShotPriceOf(preview), preview };
+}
+/** 批量按最终选中的模板，单发按点击时的请求；只随首次提交回执交给画布，轮询不重新问价。 */
+export function attachCanvasShotPrice(receipt: CanvasTaskResult, vendor: string, price: CanvasShotPrice): CanvasTaskResult {
+  return price.preview ? { ...receipt, approvedPrice: { vendorKey: vendor, price: price.preview } } : receipt;
 }
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
