@@ -11,7 +11,8 @@ export const CUT_OWN_DOMAIN = `--host-resolver-rules=MAP ${OWN_HOST} ~NOTFOUND`
 /**
  * 按更新器自己的联网记录，说安装包是从哪边拿到的；和该走的那边对不上就是 problem。
  * 我们的域名好好的（up）：必须从它拿到。唯一的例外是 Cloudflare 把这台机器当机器人拦了：软件自己换 GitHub 下完，
- * 该做的都做到了，只记一句 note。断了（cut）：先问过它、没连上，再从 GitHub 拿到。
+ * 该做的都做到了，只记一句 note。包是它给的、但它把别的问话转去了 GitHub，也记一句：连不上 GitHub 的人那时查不到更新。
+ * 断了（cut）：先问过它、没连上，再从 GitHub 拿到。
  */
 export function installerRoute(requests, { installerName, ownDomain }) {
   const to = (host) => requests.filter((request) => new URL(request.url).hostname === host)
@@ -25,7 +26,7 @@ export function installerRoute(requests, { installerName, ownDomain }) {
     if (own.some((request) => typeof request.answer === 'number')) return { from, problem: `${OWN_HOST} still answered after it was cut off: ${heard}` }
     return from === GITHUB_HOST ? { from } : { from, problem: `the installer did not come from ${GITHUB_HOST} after ${OWN_HOST} was cut off` }
   }
-  if (from === OWN_HOST) return { from }
+  if (from === OWN_HOST) return own.some((request) => request.answer >= 300) ? { from, note: `${OWN_HOST} did not answer everything itself: ${heard}` } : { from }
   if (from === GITHUB_HOST && own.some((request) => request.challenged)) return { from, note: `Cloudflare challenged this machine, so the app switched to ${GITHUB_HOST}: ${heard}` }
   return { from, problem: `the installer did not come from ${OWN_HOST}: ${heard}` }
 }

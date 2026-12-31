@@ -312,6 +312,7 @@ describe('which side the in-app update got its installer from', () => {
 
   it('own domain up: the installer must come from it', () => {
     expect(route('up', own('latest.yml', 200), own(INSTALLER, 200))).toEqual({ from: 'nomiaqm.com' })
+    expect(route('up', own('latest.yml', 302), github('latest.yml', 302), own(INSTALLER, 200))).toEqual({ from: 'nomiaqm.com', note: expect.stringContaining('did not answer everything itself: 302 /o/r/releases/download/v1.0.0/latest.yml') })
     expect(route('up', own('latest.yml', 200), own(INSTALLER, 302), github(INSTALLER, 302)).problem).toContain('did not come from nomiaqm.com')
     expect(route('up', own('latest.yml', 200), own(INSTALLER, 'net::ERR_ABORTED'), github(INSTALLER, 302)).problem).toContain('did not come from nomiaqm.com')
     expect(route('up', github('latest.yml', 302), github(INSTALLER, 302)).problem).toBe('nomiaqm.com was never asked')
