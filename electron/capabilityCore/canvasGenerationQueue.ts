@@ -221,7 +221,8 @@ export function createCanvasGenerationQueue(deps: QueueDeps) {
     if (!wire || scope.status !== "present" || dispatchScopeHash(scope.snapshot) !== expected) {
       return invalidate(batch, row, "generation_input_changed");
     }
-    const price = waiting ? sealed?.dispatchQuote as CanvasPrice | undefined : row.prices[0];
+    // A ledger-only approval has no extra contract field. Only an unambiguous signed price can stand in.
+    const price = (sealed?.dispatchQuote as CanvasPrice | undefined) ?? (row.prices.length === 1 ? row.prices[0] : undefined);
     const current = deps.quote({ vendorKey: wire.vendor, modelKey: modelKeyOf(wire.request), request: wire.request as TaskRequest });
     try {
       if (!waiting && row.shownPrice && price) assertCanvasPrice(row.shownPrice, price);

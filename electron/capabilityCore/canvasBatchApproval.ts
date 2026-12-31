@@ -36,7 +36,7 @@ export function bindCanvasDispatch(
   return { ...candidate, parameters: {
     ...candidate.parameters,
     ...(selected ? { dispatchScopeHash: dispatchScopeHash(selected) } : {}),
-    ...(approved ? { dispatchQuote: approved } : {}),
+    ...(approved?.line ? { dispatchQuote: approved } : {}),
   } };
 }
 
