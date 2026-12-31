@@ -6,9 +6,9 @@ import { makeTempDir } from '../_test-temp.mjs'
 const page = (lang, body) => `<html lang="${lang}"><head><title>t</title></head><body>${body}</body></html>`
 const lettersOf = (html) => Object.fromEntries(pageFonts(html).map(({ name, text }) => [name, text]))
 
-test('每页只带自己标题里的字：大字、小标题分开，正文不算；总价那种会变的数给全十个数字', () => {
-  const { big, title } = titleLetters('<h1>价格 $2</h1><h2>常见问题</h2><p>正文不算</p><p class="calc-total t-big">$7.08</p>')
-  assert.equal([...big].sort().join('').trim(), '$,.0123456789价格')
+test('每页只带自己标题里的字：大字、小标题分开，正文不算', () => {
+  const { big, title } = titleLetters('<h1>价格 $2</h1><h2>常见问题</h2><p>正文不算</p><p class="t-big">大字</p>')
+  assert.equal([...big].sort().join('').trim(), '$2价大字格')
   assert.equal([...title].join(''), '常见问题')
 })
 

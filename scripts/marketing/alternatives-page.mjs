@@ -75,7 +75,7 @@ const zhCN = {
   sourcesLabel: '出处',
   detail: '原话与细节',
   report: '发现写错了？提给我们 ↗',
-  calculator: '算一算整条片',
+  modelPrices: '看模型单价',
   shotAlt: 'Nomi 生成画布真实界面',
   verdicts: { platform: '桌面应用', storage: '你电脑上的文件夹', openSource: '开源', pricing: '不订阅，直付渠道', models: '接自己的渠道', canvas: '三样都有', export: '本机出 MP4', agent: '内置，加本机 MCP', team: '没有', noLogin: '不用账号' },
   trademark: 'LibTV 是其所有者的商标。本页只做公开信息的事实对比，和 LibTV 没有合作关系。',
@@ -98,7 +98,7 @@ const english = {
   sourcesLabel: 'Sources',
   detail: 'Wording and detail',
   report: 'Spotted a mistake? Tell us ↗',
-  calculator: 'Estimate a film',
+  modelPrices: 'See model prices',
   shotAlt: 'The Nomi generation canvas',
   verdicts: { platform: 'Desktop app', storage: 'A folder on your computer', openSource: 'Open source', pricing: 'No subscription', models: 'Your own provider', canvas: 'All three', export: 'MP4 on your computer', agent: 'Built in, plus local MCP', team: 'None', noLogin: 'No account needed' },
   trademark: 'LibTV is a trademark of its owner. This page is a factual comparison of public information and is not affiliated with LibTV.',
@@ -123,7 +123,7 @@ function nomiCopy(locale, facts, hasTry) {
         team: '目前没有团队协作，一台电脑一个人用',
         noLogin: hasTry
           ? '在浏览器里打开完整工作台，改剧本、排分镜、看预估价'
-          : `官网上不用登录就能看功能介绍、${facts.modelCount} 个模型的资料、提示词和技能库，还能用成本计算器估整条片的钱；要用工作台，需要下载安装`,
+          : `官网上不用登录就能看功能介绍、${facts.modelCount} 个模型的资料和单价、提示词和技能库；要用工作台，需要下载安装`,
       }
     : {
         platform: 'Desktop app for macOS and Windows',
@@ -137,33 +137,33 @@ function nomiCopy(locale, facts, hasTry) {
         team: 'No team features for now: one computer, one person',
         noLogin: hasTry
           ? 'Open the full workbench in your browser, edit the script, lay out shots and see the estimate'
-          : `Without signing in, the site lets you read the feature pages, browse ${facts.modelCount} model profiles, the prompt and skill libraries, and size a whole film with the cost calculator; the workbench needs a download`,
+          : `Without signing in, the site lets you read the feature pages, browse ${facts.modelCount} model profiles with their prices, and read the prompt and skill libraries; the workbench needs a download`,
       }
   const picks = zh
     ? [
         `想看源码、自己改（${facts.license}）`,
         '项目和素材想放在自己电脑的普通文件夹里，不想建账号',
         '不想按月交会员费，生成花多少就付渠道多少',
-        '想在每一镜点生成之前就看到这一镜的预估价',
+        '想先看到这一镜大约花多少，再决定点不点生成',
         '想让 Claude Code、Codex 通过本机 MCP 直接操作项目',
       ]
     : [
         `You want to read and modify the source (${facts.license})`,
         'You want projects and assets in a plain folder on your own computer, with no account',
         'You do not want a monthly membership and prefer to pay only for what you generate',
-        'You want to see an estimate for each shot before you press generate',
+        'You want to see roughly what a shot costs before you decide to generate it',
         'You want Claude Code or Codex to drive the project through the local MCP server',
       ]
   const faq = zh
     ? [
         { q: 'LibTV 的项目能搬进 Nomi 吗？', a: 'Nomi 没有导入 LibTV 项目文件的功能。已经下载到电脑上的图片和视频，可以拖进 Nomi 的素材里接着用。' },
-        { q: '用 Nomi 一条片要花多少钱？', a: '软件本身不收费，钱花在模型上。可以先用 AI 视频成本计算器按公开价估一下整条片。', link: { href: '/tools/ai-video-cost-calculator', label: 'AI 视频成本计算器' } },
+        { q: '用 Nomi 一条片要花多少钱？', a: '软件本身不收费，钱花在模型上，看你选的模型、清晰度和重做几次。能估价的模型，点生成之前按钮上就写着这次大约花多少。', link: { href: '/pricing', label: '看模型单价' } },
         { q: 'LibTV 要花多少钱？', a: libtv.priceFaq.text[locale], lineRef: libtv.priceFaq },
         { q: 'Nomi 有手机版吗？', a: '没有。Nomi 只有 macOS 和 Windows 桌面版。' },
       ]
     : [
         { q: 'Can I move a LibTV project into Nomi?', a: 'Nomi cannot import LibTV project files. Images and videos you have already downloaded can be dropped into Nomi as assets.' },
-        { q: 'How much does a film cost with Nomi?', a: 'The app is free; the money goes to models. Use the AI video cost calculator to estimate a whole film at public rates first.', link: { href: '/tools/ai-video-cost-calculator', label: 'AI video cost calculator' } },
+        { q: 'How much does a film cost with Nomi?', a: 'The app is free; the money goes to models, so it depends on the models you pick, the resolution and how often you redo a shot. When a run can be estimated, the Generate button shows roughly what it costs before you click.', link: { href: '/pricing', label: 'See model prices' } },
         { q: 'How much does LibTV cost?', a: libtv.priceFaq.text[locale], lineRef: libtv.priceFaq },
         { q: 'Does Nomi have a phone app?', a: 'No. Nomi is a desktop app for macOS and Windows only.' },
       ]
@@ -173,8 +173,8 @@ function nomiCopy(locale, facts, hasTry) {
 function answerText(locale, facts) {
   const zh = locale === 'zh-CN'
   return zh
-    ? `${libtv.summary.text[locale]}Nomi 是开源桌面应用（${facts.license}）：项目是你电脑上的一个普通文件夹，生成费用直接付给你接入的渠道，每一镜点生成之前先看到预估价。要团队协作、一个账号就用上很多模型，选 LibTV；要开源、本地项目文件夹、不订阅、看清每一镜的钱，选 Nomi。`
-    : `${libtv.summary.text[locale]} Nomi is an open-source desktop app (${facts.license}): a project is a plain folder on your computer, you pay your connected provider directly, and you see an estimate before every shot. Pick LibTV for teamwork and many models behind one account; pick Nomi for open source, a local project folder, no subscription and a clear price per shot.`
+    ? `${libtv.summary.text[locale]}Nomi 是开源桌面应用（${facts.license}）：项目是你电脑上的一个普通文件夹，生成费用直接付给你接入的渠道；能估价的模型，点生成之前先看到大约花多少。要团队协作、一个账号就用上很多模型，选 LibTV；要开源、本地项目文件夹、不订阅，选 Nomi。`
+    : `${libtv.summary.text[locale]} Nomi is an open-source desktop app (${facts.license}): a project is a plain folder on your computer, you pay your connected provider directly, and when a run can be estimated you see the price before you click. Pick LibTV for teamwork and many models behind one account; pick Nomi for open source, a local project folder and no subscription.`
 }
 
 export function metaFor(locale) {
@@ -225,7 +225,7 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
 
   const cell = (verdict, detail) => `<strong>${escapeText(verdict)}</strong>${detail}`
   const tableRows = Object.keys(page.rowHeads).map((key) => {
-    const own = `<span>${escapeText(copy.rows[key])}</span>${key === 'pricing' ? `<a href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(page.calculator)}</a>` : ''}`
+    const own = `<span>${escapeText(copy.rows[key])}</span>${key === 'pricing' ? `<a href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(page.modelPrices)}</a>` : ''}`
     const other = libtv.rows[key]
     return {
       headHtml: escapeText(page.rowHeads[key]),

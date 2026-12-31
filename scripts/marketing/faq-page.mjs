@@ -5,7 +5,7 @@ import { contentByLocale } from './content.mjs'
 import { renderDownloadBand, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
-import { PRICE_CHECKED, renderPriceTable } from './prices.mjs'
+import { renderPriceTable } from './prices.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument, renderFaqList } from './shell.mjs'
 import { priceCss } from './styles.mjs'
 
@@ -23,10 +23,10 @@ const zhCN = {
       items: [
         { q: 'AI 视频怎么做到不收订阅费？Nomi 靠什么方式运作？', a: 'Nomi 是遵循 AGPL-3.0 协议的开源桌面软件，软件本身免费、不设 Nomi 账号也不卖点数套餐。你把自己在 APIMart、Kie.ai、火山方舟、魔搭社区或任意中转站的 API Key 填进去，由你和模型渠道直接结算；也可以接本地 ComfyUI。' },
         { q: 'Nomi 会在模型账单上额外抽成或加价吗？', a: '不抽成、不经手资金。点击生成前，画布输入框旁的胶囊按 APIMart 公开价做单次预估，最终扣费以你实际接入的上游服务商结算账单为准。' },
-        { q: '可灵 3.0、Seedance 2.0、Veo 3.1 Fast、Suno V6 这些模型怎么看各自参考价？', a: `可灵 3.0、Nano Banana Pro、GPT Image 2 等已对照厂商官网公开价的行展示在本节末尾的参考价表与「价格」页；Seedance 2.0、Seedance 2.5、Veo 3.1 Fast 与 Suno V6 均在「价格」页单列 ${PRICE_CHECKED} 核对的 APIMart 公开参考价，并在画布发送键旁实时预估。` },
-        { q: '点击生成前能知道这一镜大概花多少吗？', a: '可以。Nomi 在画布发送按钮旁提供悬浮计费胶囊，根据你当前选定的模型、清晰度和时长提前估出参考用量；生成完成后按服务商实际返回记账。' },
+        { q: '可灵 3.0、Seedance 2.0、Veo 3.1 Fast、Suno V6 这些模型怎么看各自参考价？', a: `可灵 3.0、Nano Banana Pro、GPT Image 2 等已对照厂商官网公开价的行展示在本节末尾的参考价表与「价格」页；Seedance 2.0、Seedance 2.5、Veo 3.1 Fast 与 Suno V6 均在「价格」页单列 APIMart 公开参考价，核对日期写在表下，并在画布发送键旁实时预估。` },
+        { q: '点击生成前能知道这一镜大概花多少吗？', a: '能估的都会写。选好模型、清晰度和时长，生成按钮上就写着这次大约花多少；估不出的写「价未知」，没有公开价的中转站不写数。生成完按服务商实际返回的记账。' },
         { home: true, q: '有没有不花钱也能跑通测试的方法？', a: '有两条路：一是在设置接入魔搭社区等提供免费额度的渠道，二是把计算路由切到你自己的本地 ComfyUI；另外在做高清成片前也可以先用画布的样片模式低成本验证构图。' },
-        { q: '为什么价格都写着核对日期，不说「全网最低」？', a: `各模型渠道与官方定价随时间动态调整，Nomi 不经手交易也不保证任意渠道在任意时段一定最低；我们只展示标注了核对日期（${PRICE_CHECKED}）和公开出处的参考价对照表。` },
+        { q: '为什么价格都写着核对日期，不说「全网最低」？', a: `各模型渠道与官方定价随时间动态调整，Nomi 不经手交易也不保证任意渠道在任意时段一定最低；我们只展示标注了核对日期和公开出处的参考价对照表。` },
       ],
     },
     {
@@ -82,10 +82,10 @@ const english = {
       items: [
         { q: 'How does Nomi work without a monthly subscription?', a: 'Nomi is open-source desktop software under AGPL-3.0 with no Nomi account and no subscription fee. You plug in your own keys from APIMart, Kie.ai, Volcano Engine, ModelScope, or any compatible relay — or connect local ComfyUI — and settle usage directly with your provider.' },
         { q: 'Does Nomi add any platform fee or surcharge on model calls?', a: 'No Nomi surcharge and no Nomi billing layer. Before generating on the canvas, a hover capsule previews an estimate from public APIMart rates, while final settlement happens directly with your chosen provider.' },
-        { q: 'Where can I check reference rates for Kling 3.0, Seedance 2.0, Veo 3.1 Fast, and Suno V6?', a: `Rates verified against vendor public pricing (Kling 3.0, Nano Banana Pro, GPT Image 2) appear in the table at the end of this section and on the Pricing page. Seedance 2.0, Seedance 2.5, Veo 3.1 Fast, and Suno V6 APIMart rates as of ${PRICE_CHECKED} are listed separately on the Pricing page and estimated live in the canvas composer.` },
-        { q: 'Can I preview estimated cost before clicking Generate?', a: 'Yes. Selecting a model, resolution, and duration on the canvas updates the pre-run estimate capsule beside the send button before your task launches.' },
+        { q: 'Where can I check reference rates for Kling 3.0, Seedance 2.0, Veo 3.1 Fast, and Suno V6?', a: `Rates verified against vendor public pricing (Kling 3.0, Nano Banana Pro, GPT Image 2) appear in the table at the end of this section and on the Pricing page. Seedance 2.0, Seedance 2.5, Veo 3.1 Fast, and Suno V6 APIMart rates are listed separately on the Pricing page, with the check date under the table, and estimated live in the canvas composer.` },
+        { q: 'Can I preview estimated cost before clicking Generate?', a: 'Whenever it can be estimated. Pick a model, resolution and duration, and the Generate button shows roughly what this run costs. If it can’t be estimated, it says “No estimate”. Relays without a public price list show no number.' },
         { home: true, q: 'Can I test workflows without paying first?', a: 'Yes — connect free model tiers such as ModelScope or route image/video generation through your own local ComfyUI setup, and use lower-cost draft/sample modes to validate framing before final renders.' },
-        { q: 'Why do prices carry a check date instead of a “lowest price” claim?', a: `Provider pricing moves dynamically and Nomi does not control upstream billing. We publish checked reference sheets stamped with an exact date (${PRICE_CHECKED}) and public source links.` },
+        { q: 'Why do prices carry a check date instead of a “lowest price” claim?', a: `Provider pricing moves dynamically and Nomi does not control upstream billing. We publish checked reference sheets stamped with an exact date and public source links.` },
       ],
     },
     {
@@ -140,7 +140,7 @@ const japanese = {
       items: [
         { q: '月額料金なしで使えるのはなぜですか？', a: 'NomiはAGPL-3.0で公開している無料のデスクトップアプリです。登録は不要で、生成料金はご自身のAPIキーで接続したサービスに直接支払います。ローカルのComfyUIも使えます。' },
         { q: '生成料金に手数料が上乗せされますか？', a: 'Nomiの手数料はありません。キャンバスにはAPIMartの公開料金を基にした概算が表示されます。請求額は実際に利用したサービスで確認してください。' },
-        { q: 'Kling 3.0やSeedanceの参考料金はどこで見られますか？', a: `この項目の末尾の表ではKling 3.0、Nano Banana Pro、GPT Image 2の公式料金を比較できます。料金ページにはSeedance 2.0と2.5、Veo 3.1 Fast、Suno V6の参考料金も掲載しています（${PRICE_CHECKED}確認）。` },
+        { q: 'Kling 3.0やSeedanceの参考料金はどこで見られますか？', a: `この項目の末尾の表ではKling 3.0、Nano Banana Pro、GPT Image 2の公式料金を比較できます。料金ページにはSeedance 2.0と2.5、Veo 3.1 Fast、Suno V6の参考料金も、確認日つきで掲載しています。` },
         { q: '生成前に費用を確認できますか？', a: 'はい。キャンバスでモデル、解像度、尺を選ぶと、送信ボタンの横に概算料金が表示されます。条件を変えると金額も更新されます。' },
         { home: true, q: '無料で制作の流れを試せますか？', a: 'ModelScopeなどの無料枠や、手元のComfyUIを使えます。有料モデルで構図を試すなら、低コストのサンプルモードも便利です。' },
         { q: '料金表に確認日があるのはなぜですか？', a: '料金は提供元が変更することがあります。比較した時点と条件がわかるよう、確認日と公開ページへのリンクを添えています。' },
