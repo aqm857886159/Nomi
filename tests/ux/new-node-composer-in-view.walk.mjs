@@ -324,7 +324,8 @@ const REAL_ASPECT_PROBE = `(() => {
     composer: rect(host),
     composerHint: hint ? { side: hint.getAttribute('data-canvas-composer-hint'), board: hint.getAttribute('data-board'), text: (hint.textContent || '').trim(), clickable: true } : null,
     dockOverComposer,
-    summary: (document.querySelector('[data-parameter-summary]')?.textContent || '').trim(),
+    // 窄窗口里画幅先让位，底栏只剩后面几项；挂在钮上的整句一项不少。
+    summary: (document.querySelector('[data-parameter-summary]')?.getAttribute('title') || '').trim(),
     viewport: document.querySelector('.react-flow__viewport')?.style.transform || null,
   })
 })()`

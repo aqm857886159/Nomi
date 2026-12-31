@@ -50,6 +50,8 @@ export const REHEARSAL_SKIPS = Object.freeze({
 export const REHEARSAL_TIMEOUTS = Object.freeze({
   // 三道题各起一次 App，还没在夜跑机上量过：先按每题 60 秒给，量到实数再改。
   'agent-editing-eval.paid.mjs': Object.freeze({ samples: 3, fixedSeconds: 30, perSampleSeconds: 60 }),
+  // 中英各一遍。2026-12-31 本机忙的时候演练两遍共 84 秒；夜跑机还没量过，按每遍 90 秒给。
+  'agent-stop-real-brain.paid.mjs': Object.freeze({ samples: 2, fixedSeconds: 60, perSampleSeconds: 90 }),
   'archetype-batch1-samples.paid.mjs': Object.freeze({ samples: 4, fixedSeconds: 60, perSampleSeconds: 30 }),
 })
 
@@ -83,6 +85,8 @@ export const BRAIN_ONLY = Object.freeze({
   'agent-spend-per-shot-real.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
   'agent-spend-real-image.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
   'production-shot-claim.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
+  // 2026-12-27 新加这份时漏登记，每晚都红。它的演练只走到第一次问大脑，整段走通只有付费那次；替身能答完整段时删。
+  'agent-remake-from-film-real.paid.mjs': 'Agent 开口的第一条是 streamGenerateContent，替身答不了对话，走不到媒体创建',
 })
 
 /**
