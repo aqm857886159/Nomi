@@ -103,7 +103,7 @@ En anglais : [grille des prix](https://nomiaqm.com/en/pricing) · [calculateur d
 
 ## Télécharger et installer
 
-Les derniers installateurs sont sur [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest), avec les changements de chaque version.
+Cliquez sur un nom de fichier pour télécharger la dernière version. Les changements de chaque version sont dans le [journal des modifications](https://nomiaqm.com/en/changelog) (en anglais).
 
 | Système | Version | Téléchargement |
 | --- | --- | --- |

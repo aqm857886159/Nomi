@@ -103,7 +103,7 @@ With the built-in APIMart, an estimate sits next to the send button. By default 
 
 ## Download and install
 
-The latest installers are on [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest), with notes on what changed in each version.
+Click a file name to download the latest version. What changed in each one is in the [changelog](https://nomiaqm.com/en/changelog).
 
 | System | Build | Download |
 | --- | --- | --- |

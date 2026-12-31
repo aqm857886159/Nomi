@@ -63,7 +63,7 @@ Arayüz her yerde gerçektir, bekleme süreleri kesilmiştir. Gerçek özellikle
     more: (site) => `İngilizce: [fiyat listesi](${site}/pricing) · [maliyet hesaplayıcı](${site}/tools/ai-video-cost-calculator)`,
   },
   install: {
-    latest: (url) => `En yeni yükleyiciler [GitHub Releases](${url}) sayfasında; her sürümde nelerin değiştiği de orada yazar.`,
+    latest: (site) => `En son sürümü indirmek için dosya adına tıklayın. Her sürümde nelerin değiştiği [değişiklik günlüğünde](${site}/changelog) (İngilizce) yazar.`,
     head: ['Sistem', 'Derleme', 'Dosya'],
     rows: { macArm64: ['macOS', 'Apple Silicon (`arm64`)'], macX64: ['macOS', 'Intel (`x64`)'], windowsX64: ['Windows', 'Windows 10 / 11 x64'] },
     platforms: 'Linux, Windows arm64 ve macOS universal yükleyicileri şu anda yayımlanmamaktadır. Uygulamanın arayüzü İngilizce ve Çincedir.',

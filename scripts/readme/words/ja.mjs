@@ -67,7 +67,7 @@ export default {
     more: (site) => `[料金](${JA}/pricing) · [費用の計算ツール（英語）](${site}/tools/ai-video-cost-calculator)`,
   },
   install: {
-    latest: (url) => `最新のインストーラーは [GitHub Releases](${url}) にあります。各バージョンの変更点もそこに書いてあります。`,
+    latest: (site) => `ファイル名をクリックすると、最新版をダウンロードできます。各バージョンの変更点は[更新履歴（英語）](${site}/changelog)にあります。`,
     head: ['システム', 'ビルド', 'ダウンロード'],
     rows: { macArm64: ['macOS', 'Apple Silicon (`arm64`)'], macX64: ['macOS', 'Intel (`x64`)'], windowsX64: ['Windows', 'Windows 10 / 11 x64'] },
     platforms: 'Linux、Windows arm64、macOS ユニバーサル版のインストーラーは現在公開していません。アプリの画面は英語と中国語です。',

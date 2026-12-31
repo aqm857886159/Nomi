@@ -325,6 +325,11 @@ for (const { words: { file: name }, content } of readmes) {
   const found = content.replaceAll('v0.18.1', '').match(staleReadmeNumber)
   expect(!found, `${name} carries no hand-written version or model count: ${found?.[0]}`)
 }
+// 下载只走我们自己的域名：国内不开代理，GitHub 上的安装包下不动。官网几页上面已经查过，这里管九份首页和给人看的文档。
+const readerDocs = ['docs/quickstart.md', 'docs/user-guide.md', ...fs.readdirSync(path.join(root, 'docs/guide')).filter((name) => name.endsWith('.md')).map((name) => `docs/guide/${name}`)]
+for (const file of [...readmes.map(({ words }) => words.file), ...readerDocs]) {
+  expect(!/aqm857886159\/Nomi\/releases\/(?:latest|download)|pan\.quark\.cn/.test(read(file)), `${file} sends people to our own download addresses, not GitHub or a cloud drive`)
+}
 expectBefore(readmeZh.slice(readmeZh.indexOf(`## ${readmeWords.zh.headings.download}`)), 'atomgit.com/aqm857886159/Nomi', `## ${readmeWords.zh.headings.questions}`, 'Chinese README Download section links the AtomGit mirror')
 const readmeFiles = ['.', 'docs/readme'].flatMap((dir) => fs.readdirSync(path.join(root, dir)).filter((name) => /^README(?:\.[^.]+)?\.md$/.test(name)).map((name) => path.posix.join(dir, name))).sort()
 expect(

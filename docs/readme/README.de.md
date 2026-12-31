@@ -103,7 +103,7 @@ Auf Englisch: [Preisliste](https://nomiaqm.com/en/pricing) · [Kostenrechner](ht
 
 ## Herunterladen und installieren
 
-Die neuesten Installer liegen unter [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest), mit den Änderungen jeder Version.
+Ein Klick auf den Dateinamen lädt die neueste Version. Was sich in jeder Version geändert hat, steht im [Änderungsprotokoll](https://nomiaqm.com/en/changelog) (auf Englisch).
 
 | System | Build | Download |
 | --- | --- | --- |

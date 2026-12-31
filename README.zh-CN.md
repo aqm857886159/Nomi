@@ -103,7 +103,7 @@ Nomi 免费：不用注册账号，也没有订阅费。要花钱的只有模型
 
 ## 下载和安装
 
-最新安装包都在 [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest)，每一版改了什么也写在那里。
+点文件名就能下，下到的都是最新一版。每一版改了什么，看[更新记录](https://nomiaqm.com/changelog)。
 
 | 系统 | 版本 | 下载 |
 | --- | --- | --- |

@@ -62,7 +62,7 @@ La interfaz es real en todo momento y los tiempos de espera están cortados. Las
     more: (site) => `En inglés: [lista de precios](${site}/pricing) · [calculadora de costes](${site}/tools/ai-video-cost-calculator)`,
   },
   install: {
-    latest: (url) => `Los instaladores más recientes están en [GitHub Releases](${url}), con los cambios de cada versión.`,
+    latest: (site) => `Haz clic en el nombre de un archivo para descargar la última versión. Los cambios de cada versión están en el [historial de cambios](${site}/changelog) (en inglés).`,
     head: ['Sistema', 'Compilación', 'Descarga'],
     rows: { macArm64: ['macOS', 'Apple Silicon (`arm64`)'], macX64: ['macOS', 'Intel (`x64`)'], windowsX64: ['Windows', 'Windows 10 / 11 x64'] },
     platforms: 'Actualmente no se publican instaladores para Linux, Windows arm64 ni macOS universal. La interfaz de la app está en inglés y en chino.',

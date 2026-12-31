@@ -61,7 +61,7 @@ export default {
     more: (site) => `[价格表](${site}/pricing) · [算一算你的片子](${site}/tools/ai-video-cost-calculator)`,
   },
   install: {
-    latest: (url) => `最新安装包都在 [GitHub Releases](${url})，每一版改了什么也写在那里。`,
+    latest: (site) => `点文件名就能下，下到的都是最新一版。每一版改了什么，看[更新记录](${site}/changelog)。`,
     head: ['系统', '版本', '下载'],
     rows: { macArm64: ['macOS', 'Apple 芯片（`arm64`）'], macX64: ['macOS', 'Intel（`x64`）'], windowsX64: ['Windows', 'Windows 10 / 11 x64'] },
     platforms: '暂时没有 Linux、Windows arm64 和 macOS 通用版安装包。',

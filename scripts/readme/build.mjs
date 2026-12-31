@@ -137,7 +137,7 @@ function install({ install: words, headings, site }) {
 ${body}
 </details>`
   const command = '```bash\nxattr -dr com.apple.quarantine "/Applications/Nomi.app"\n```'
-  return `${words.latest(`${REPO}/releases/latest`)}
+  return `${words.latest(site)}
 
 ${table(words.head, Object.entries(words.rows).map(([target, [system, build]]) => [system, build, `[${installers[target].file}](${downloadUrls[target]})`]))}
 

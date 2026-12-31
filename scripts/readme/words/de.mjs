@@ -62,7 +62,7 @@ Die Oberfläche ist überall echt, Wartezeiten sind herausgeschnitten. Tatsächl
     more: (site) => `Auf Englisch: [Preisliste](${site}/pricing) · [Kostenrechner](${site}/tools/ai-video-cost-calculator)`,
   },
   install: {
-    latest: (url) => `Die neuesten Installer liegen unter [GitHub Releases](${url}), mit den Änderungen jeder Version.`,
+    latest: (site) => `Ein Klick auf den Dateinamen lädt die neueste Version. Was sich in jeder Version geändert hat, steht im [Änderungsprotokoll](${site}/changelog) (auf Englisch).`,
     head: ['System', 'Build', 'Download'],
     rows: { macArm64: ['macOS', 'Apple Silicon (`arm64`)'], macX64: ['macOS', 'Intel (`x64`)'], windowsX64: ['Windows', 'Windows 10 / 11 x64'] },
     platforms: 'Installer für Linux, Windows arm64 und macOS Universal werden derzeit nicht veröffentlicht. Die Oberfläche der App gibt es auf Englisch und Chinesisch.',

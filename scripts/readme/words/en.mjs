@@ -59,7 +59,7 @@ The interface is real throughout, and waiting time is cut. Actual features and p
     more: (site) => `[Price list](${site}/pricing) · [Cost calculator](${site}/tools/ai-video-cost-calculator)`,
   },
   install: {
-    latest: (url) => `The latest installers are on [GitHub Releases](${url}), with notes on what changed in each version.`,
+    latest: (site) => `Click a file name to download the latest version. What changed in each one is in the [changelog](${site}/changelog).`,
     head: ['System', 'Build', 'Download'],
     rows: { macArm64: ['macOS', 'Apple Silicon (`arm64`)'], macX64: ['macOS', 'Intel (`x64`)'], windowsX64: ['Windows', 'Windows 10 / 11 x64'] },
     platforms: 'Linux, Windows arm64, and macOS universal installers are not currently published.',

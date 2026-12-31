@@ -64,7 +64,7 @@ export default {
     more: (site) => `[가격표](${site}/pricing) · [비용 계산기](${site}/tools/ai-video-cost-calculator) (영어)`,
   },
   install: {
-    latest: (url) => `최신 설치 파일은 [GitHub Releases](${url})에 있고, 버전마다 바뀐 점도 거기에 적혀 있습니다.`,
+    latest: (site) => `파일 이름을 누르면 최신 버전이 내려받아집니다. 버전마다 바뀐 점은 [업데이트 기록](${site}/changelog)(영어)에 있습니다.`,
     head: ['운영체제', '빌드', '다운로드'],
     rows: { macArm64: ['macOS', 'Apple Silicon (`arm64`)'], macX64: ['macOS', 'Intel (`x64`)'], windowsX64: ['Windows', 'Windows 10 / 11 x64'] },
     platforms: 'Linux, Windows arm64, macOS 유니버설 설치 파일은 현재 배포하지 않습니다. 앱 화면은 영어와 중국어로 제공됩니다.',

@@ -103,7 +103,7 @@ En inglés: [lista de precios](https://nomiaqm.com/en/pricing) · [calculadora d
 
 ## Descargar e instalar
 
-Los instaladores más recientes están en [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest), con los cambios de cada versión.
+Haz clic en el nombre de un archivo para descargar la última versión. Los cambios de cada versión están en el [historial de cambios](https://nomiaqm.com/en/changelog) (en inglés).
 
 | Sistema | Compilación | Descarga |
 | --- | --- | --- |

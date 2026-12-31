@@ -103,7 +103,7 @@ Yerleşik APIMart’ta tahmini tutar gönder düğmesinin yanında yazar. Varsay
 
 ## Bilgisayarınıza kurun
 
-En yeni yükleyiciler [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest) sayfasında; her sürümde nelerin değiştiği de orada yazar.
+En son sürümü indirmek için dosya adına tıklayın. Her sürümde nelerin değiştiği [değişiklik günlüğünde](https://nomiaqm.com/en/changelog) (İngilizce) yazar.
 
 | Sistem | Derleme | Dosya |
 | --- | --- | --- |
