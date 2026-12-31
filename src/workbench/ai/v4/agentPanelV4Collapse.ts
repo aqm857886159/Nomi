@@ -185,12 +185,12 @@ function resolveProcessLabel(params: {
 
 function resolveProcessOutcome(params: {
   running: boolean
-  receipts: readonly V4ToolReceipt[]
+  receipts: readonly ToolReceipt[]
   stretch: readonly V4FlowItem[]
-  unresolved: readonly V4ToolReceipt[]
-  checks: readonly V4ToolReceipt[]
-  retried: readonly V4ToolReceipt[]
-  last: V4ToolReceipt
+  unresolved: readonly ToolReceipt[]
+  checks: readonly ToolReceipt[]
+  retried: readonly ToolReceipt[]
+  last: ToolReceipt
   t: Translate
 }): { failed: string; stopped: boolean; summaryLabel: string } {
   const { running, receipts, stretch, unresolved, checks, retried, last, t } = params
