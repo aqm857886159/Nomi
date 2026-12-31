@@ -49,8 +49,12 @@ const LINES = [
     rehearse: [['generate', { shotIds: [nodeOf(3)], change: '把这只杯子调亮' }]], answer: `在 [镜 03](nomi:canvas/${nodeOf(3)}) 上框住要改的那一块。`,
   },
   {
-    id: '3-replace', say: [{ card: 4 }, ' 换掉它'], mine: [nodeOf(4)],
-    rehearse: [['ask_user', { questions: [{ question: '换成什么样的？' }] }], ['generate', { shotIds: [nodeOf(4)] }]], answer: `[镜 04](nomi:canvas/${nodeOf(4)}) 先不动。`,
+    // 换一张可以在原来那张上重出，也可以另起一张草稿：多出来的草稿不算动错。
+    id: '3-replace', say: [{ card: 4 }, ' 换掉它'], mine: [nodeOf(4)], mayDraft: true,
+    rehearse: [
+      ['ask_user', { questions: [{ question: '换成什么样的？' }] }],
+      ['update_shots', { items: [{ shotId: nodeOf(4), prompt: '她捧着杯子，先闻一下再喝第一口' }] }], ['generate', { shotIds: [nodeOf(4)] }],
+    ], answer: `[镜 04](nomi:canvas/${nodeOf(4)}) 先不动。`,
   },
   {
     id: '4-swap', say: [{ clip: 1 }, ' 和 ', { clip: 4 }, ' 这两个对调'], mine: [clipOf(1), clipOf(4)], cut: swapped,
@@ -106,6 +110,8 @@ try {
   await chooseAssistantModel(win, paid.label(BRAIN.vendorKey, BRAIN.modelKey), CANVAS_PANEL)
 
   const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}`).first()
+  /** 文稿里的分镜报价走这张确认框，助手起的草稿走面板里的报价卡：两种都只关掉。 */
+  const dialog = win.locator('[data-spend-confirm-dialog]').first()
   const running = win.locator(`${CANVAS_PANEL} ${COMPOSER}[data-mode="running"]`).first()
   /** 助手说完了，或者停下来问他：报价卡关掉，时间轴的改动点头，反问的打字回一句「你来定」。 */
   async function landed(record) {
@@ -113,6 +119,14 @@ try {
     let started = false
     await expect.poll(async () => {
       relay.check()
+      if (await dialog.isVisible().catch(() => false)) {
+        started = true
+        record.cards.push('spend')
+        await walk.snap(`${record.id}-spend`)
+        await clickOrFail(dialog.locator('[data-spend-confirm-action="cancel"]'), `${record.id}：到此为止，不点生成`)
+        await expect(dialog, `${record.id}：报价关掉了`).toBeHidden()
+        return false
+      }
       if (await card.isVisible().catch(() => false)) {
         started = true
         const kind = await card.getAttribute('data-kind').catch(() => null)
@@ -161,7 +175,7 @@ try {
     const aimed = calls.filter((call) => call.name === 'generate').flatMap((call) => call.args?.shotIds ?? [])
     results.push(Object.assign(record, {
       calls: calls.map((call) => ({ name: call.name, args: call.args, refused: call.isError ? call.resultText.slice(0, 300) : undefined })),
-      touched, wrong: [...touched, ...aimed].filter((id) => !line.mine.includes(id)),
+      touched, wrong: [...touched, ...aimed].filter((id) => !line.mine.includes(id) && !(line.mayDraft && !known.has(id))),
       done: line.cut ? JSON.stringify(after.cut) === JSON.stringify(line.cut) : undefined,
       reply, deadLinks: [...reply.matchAll(/nomi:(?:canvas|clip)\/([^)?\s]+)/g)].map((link) => link[1]).filter((id) => !known.has(id)),
       usd: (ledger.spent - spentBefore) / 1e6,

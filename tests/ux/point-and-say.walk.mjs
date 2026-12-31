@@ -18,11 +18,12 @@ import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { clipOf, coffeeFilms, CUP, filmNow, likeness, nodeOf, openFilm, picturesIn, readable, rest, say, send, tagsInDraft } from './_pointAndSayScene.mjs'
 import { backToLibrary, setAppLanguage } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { FIXTURE_TEXT_MODEL_LABEL, FIXTURE_VENDOR } from './agent-runtime-fixture.mjs'
+import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, FIXTURE_VENDOR } from './agent-runtime-fixture.mjs'
 import {
   APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, MODEL_POPOVER, USER_BUBBLE,
   chooseAssistantModel, createRuntimeWalk, hasToolResult, newConversation, recorded, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
+import { operationIdOf, toolResultText } from './full-walk/brain.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const LONG = stationTimeout({ operations: 6 })
@@ -97,12 +98,18 @@ async function pointAndReply(win, locale, label, { exportRequest = false } = {})
 /** ② 报价卡开着，他又圈一块说了一句。 */
 async function pointWhilePriced(win) {
   const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`).first()
-  walk.fixture.expectText({ label: '助手把第 5 镜摆上报价卡', reply: { type: 'tool', id: 'redo-5', name: 'generate', args: { shotIds: [nodeOf(5)] } } })
-  const told = walk.fixture.expectText({
-    label: '卡收回以后，他那句话到助手手里', match: (body) => hasToolResult(body, 'redo-5'),
-    reply: { type: 'text', text: '好，第 5 镜先不重做。' },
+  walk.fixture.expectText({ label: '助手接着第 5 镜起一镜草稿', reply: { type: 'tool', id: 'add-6', name: 'add_shots', args: {
+    media: 'image', model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, shots: [{ title: '杯子放回窗台', prompt: '空杯子放回窗台，晨光' }],
+  } } })
+  walk.fixture.expectText({
+    label: '助手把这一镜摆上报价卡', match: (body) => hasToolResult(body, 'add-6'),
+    reply: (body) => ({ type: 'tool', id: 'price-6', name: 'generate', args: { operationId: operationIdOf(toolResultText(body, 'add-6')) } }),
   })
-  await say(win, ['把 ', { card: 5 }, ' 重做一张'])
+  const told = walk.fixture.expectText({
+    label: '卡收回以后，他那句话到助手手里', match: (body) => hasToolResult(body, 'price-6'),
+    reply: { type: 'text', text: '好，新的这一镜先不出。' },
+  })
+  await say(win, ['接着 ', { card: 5 }, ' 再加一镜：杯子放回窗台'])
   await rest(win)
   await send(win)
   await expect(card, '报价卡出现').toBeVisible({ timeout: LONG })
@@ -122,7 +129,7 @@ async function pointWhilePriced(win) {
   expect(JSON.stringify(body.messages).split('这块也调亮'), '他的话只出现一次').toHaveLength(2)
   expect(picturesIn([said]), '画面跟着他那句话').toHaveLength(1)
   await sentTheArea(picturesIn([said])[0], 1, area, '报价卡开着时圈的')
-  await idle(win, '第 5 镜先不重做')
+  await idle(win, '新的这一镜先不出')
   await expectAbsent(card, { provenBy: probe, message: '报价卡收回了' }, LONG)
   expect(walk.fixture.images, '一张都没去生成').toHaveLength(0)
 }
@@ -189,7 +196,8 @@ try {
   await pointAndReply(win, 'zh-CN', 'zh-1142x853')
   await newConversation(win, CANVAS_PANEL)
   await cannotSee(win, 'zh-1142x853')
-  expect(await filmNow(win), '说了这么多，片子一样没动').toEqual(before)
+  // 多出来的只有助手起的那张草稿。
+  expect(await filmNow(win), '说了这么多，原来的五张和时间轴一样没动').toMatchObject(before)
 
   await walk.resizeWindow(1440, 900)
   await backToLibrary(win)

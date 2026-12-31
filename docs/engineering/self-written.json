@@ -8982,7 +8982,7 @@
         },
         {
           "name": "Mantine FileButton 给子元素提供点击入口和重置，现有附件按钮选用的是助手或分镜的媒体范围",
-          "source": "src/workbench/assets/AssetReferenceButton.tsx:26"
+          "source": "src/workbench/assets/AssetReferenceButton.tsx:8"
         },
         {
           "name": "Mantine useFileDialog 在 body 创建文件输入，打开时绑定一次 change 回调",
