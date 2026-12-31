@@ -2,7 +2,7 @@
 // 一条一个文件：tests/perf/scenarios/<id>.json。本模块是登记表的唯一读写口：
 //   · scripts/check-perf-scenarios.node-test.mjs（登记表结构，每份请求都跑）调 loadScenarios + validateScenarios；
 //   · pnpm run perf:scenarios（scripts/perf-scenarios.mjs，统一跑法）调 DRIVERS + 统计函数；
-//   · check:pr-judgement 的 `perf-scenario` 证据行（scripts/pr-judgement-lib.mjs）调 parsePerfEvidence + scenarioIds。
+//   · PR 正文检查的 `perf-scenario` 证据行（scripts/pr-judgement-lib.mjs）调 parsePerfEvidence + scenarioIds。
 // 不自写剖析器：量具是现有的 Playwright + CDP + PerformanceObserver 脚本（DRIVERS 里列的那几个），本模块只管登记、跑、读、比。
 import fs from 'node:fs'
 import os from 'node:os'

@@ -192,7 +192,7 @@ function render(documents) {
     '每轮开头显示「现役欠账 N 篇 + 最久停滞的三篇」。数字现算，不依赖本文件是否新鲜。',
     '',
     '> hook 由 `scripts/install-claude-hooks.cjs` 从仓库安装到 `.claude/`（`.claude/` 本身被 gitignore），',
-    '> `check:claude-hooks` 在 gates 链里拦漂移。换机 / 新 worktree 跑 `pnpm install` 即自动装好。',
+    '> `scripts/install-claude-hooks.node-test.mjs` 拦漂移。换机 / 新 worktree 跑 `pnpm install` 即自动装好。',
     '> 想手跑：`pnpm run ledger:brief`。',
     '',
   ]

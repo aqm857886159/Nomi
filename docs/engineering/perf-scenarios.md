@@ -127,7 +127,7 @@ Windows 上 `pnpm run perf:scenarios` 外面那层 `python3 scripts/with-gates-l
 | 门岗 | 管什么 |
 |---|---|
 | `scripts/check-perf-scenarios.node-test.mjs`（结构，每份请求都跑） | 登记表每条：id 唯一且同文件名、script 存在且是 `DRIVERS` 里有适配的现有量具、metrics 合法且量具量得出、budget 是正数、`budgetStatus` 只能是 proposed / approved 且提议的预算要写 `budgetBasis`、baseline 的 median / p95 / runs(≥5) 是数字、machine / date / commit 不空；超预算的基线必须登记 `budgetDebt`、达标了必须删掉；待测场景（`measurement`）只许 proposed、不许有基线 |
-| `check:pr-judgement` | 路径推出「新增功能 / 性能」类的 PR，`## 验收证据` 必须有 `perf-scenario` 行：格式对、id 在登记表里、写的预算等于登记的预算、中位数不超预算（欠账场景：不比欠账基线差 >20%）、「未验证」红、「不适用」要有具体理由；2026-10-11 之前开的 PR 不要求 |
+| `scripts/check-pr-judgement.mjs` | 路径推出「新增功能 / 性能」类的 PR，`## 验收证据` 必须有 `perf-scenario` 行：格式对、id 在登记表里、写的预算等于登记的预算、中位数不超预算（欠账场景：不比欠账基线差 >20%）、「未验证」红、「不适用」要有具体理由；2026-10-11 之前开的 PR 不要求 |
 
 已知缺口：`feat` 前缀本身不是路径，纯后端新增（路径没命中上面几类）的新功能靠设计卡 ★7 自己勾「新增功能 / 性能」，门岗拦不到；合并前扫描 / 独立验收线核设计卡时看这一项。
 

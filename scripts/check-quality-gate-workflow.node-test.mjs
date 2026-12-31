@@ -982,8 +982,6 @@ test('package scripts expose canonical separated profiles and classifier contrac
   // 收紧由 lint:changed 在推送前管，只管自己改到的文件；超限函数换人由 --complexity-only 拦，不靠冻结数。
   // --cache（按内容判，检出会改 mtime）：本机重跑走缓存；CI 上没有恢复缓存时每次冷跑、结果不变。警告上限不受缓存影响。
   assert.equal(scripts['lint:ci'], 'node scripts/lint-changed.mjs --complexity-only && eslint . --max-warnings=95 --pass-on-unpruned-suppressions --cache --cache-location .tmp/eslintcache --cache-strategy content')
-  assert.match(scripts['check:quality-gate-workflow'], /validation-policy\.node-test\.mjs/)
-  assert.match(scripts['check:quality-gate-workflow'], /real-user-test-gates\.node-test\.mjs/)
 })
 
 test('Quality Gate requires mandatory jobs and every risk-selected optional surface', () => {
@@ -1430,15 +1428,13 @@ test('PR Body runs without node_modules: the body criteria import only node buil
 })
 
 test('Quality Gate never judges the PR body: that lives in PR Body and the push hook', () => {
-  // 判据自己的测试留在 Contracts；判这一份 PR 的正文不在——改几个字不该重跑整个静态作业。
-  assert.doesNotMatch(packageJson.scripts['check:pr-judgement'], /check-pr-judgement\.mjs/)
+  // 判据自己的测试在整套 node 测试里；判这一份 PR 的正文不在——改几个字不该重跑整个静态作业。
   assert.doesNotMatch(fs.readFileSync(path.join(repoRoot, '.github/workflows/quality-gate.yml'), 'utf8'), /check-pr-judgement/)
   // 哪个作业都拿不到正文，写回判据也跑不起来。
   const readers = [workflow, ...Object.values(workflow.jobs)].map((scope) => (scope === workflow ? workflow.permissions : scope))
     .filter((scope) => /NOMI_PR_NUMBER|pull-requests/.test(JSON.stringify(scope)))
   assert.deepEqual(readers, [])
   assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/pre-push-contracts.mjs'), 'utf8'), /scripts\/check-pr-judgement\.mjs/)
-  assert.match(packageJson.scripts['check:pr-judgement'], /pr-body-check\.node-test\.mjs/)
   // statusCheckRollup 认的检查名与工作流里的同一份。
   assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/lib/statusCheckRollup.mjs'), 'utf8'), /prBodyCheckVerdict/)
   // PR Body 不进 Quality Gate 的汇总：它红不该把代码检查拖进重跑。

@@ -1,6 +1,6 @@
 import { makeTempDir } from './_test-temp.mjs'
 // PR 正文判据（功能分类 → 测试路由 + 规则与门岗范围）的测试（R17：加规则必须先证明它会咬人）。
-// 判据层喂假数据；另有真 git 仓库端到端（临时仓库里跑 check:pr-judgement CLI）。
+// 判据层喂假数据；另有真 git 仓库端到端（临时仓库里跑 check-pr-judgement.mjs）。
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'

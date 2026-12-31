@@ -83,7 +83,6 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:storyboard-owner', when: (files) => touchesGateInputs('check:storyboard-owner', files) },
   { name: 'check:walkthroughs', when: (files) => touchesGateInputs('check:walkthroughs', files) },
   // 全仓登记一致性类的小门岗（本机 Windows 实测每项 1–5 秒、main 上是绿的）：它们看的是登记表 / 文档 / 工作流 / 清单，几乎任何改动都可能碰到 → 总跑（和 filesize / self-written 同一口径）
-  { name: 'check:desktop-rc-workflow', when: null },
   { name: 'check:supply-chain-pins', when: null },
   { name: 'check:skills-format', when: null },
   { name: 'check:model-facts', when: null },
@@ -91,7 +90,6 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:push-bypass', when: null },
   { name: 'check:real-media-fixture', when: null },
   { name: 'check:framework-boundary', when: null, draftWhen: (files) => touchesGateInputs('check:framework-boundary', files) },
-  { name: 'check:tikhub-search', when: null },
   { name: 'check:nul-bytes', when: null },
   { name: 'check:git-path-quoting', when: null },
   { name: 'check:boundaries', when: (files) => touchesGateInputs('check:boundaries', files) },
@@ -169,7 +167,7 @@ export const SCAN_TESTS = Object.freeze([
   ...SCAN_GUARD_BATCHES,
 ])
 
-/** 正文类（需要 PR 正文）：正文取不到时只说「今天没查成」（CI 的「PR Body」仍然 fail-closed）。 */
+/** 正文类（需要 PR 正文）：正文取不到时只说「今天没查成」（CI 的「PR Body」仍然 fail-closed）。名字沿用被拦记录里的老名字，不是 package.json 里的命令。 */
 export const BODY_GATES = Object.freeze(['check:pr-judgement'])
 
 /** 改动文件的 eslint 子集（警告数不得比 base 多、错误一律拦、批量抑制只减不增）；脚本是 scripts/lint-changed.mjs，不在 package.json 里。 */
@@ -377,7 +375,6 @@ const tail = (text, lines) => String(text).trimEnd().split('\n').slice(-lines).j
 export const rerunCommand = (name) => {
   if (name === LINT_GATE.name) return `node ${LINT_GATE.script}`
   if (name === RELATED_TESTS_GATE.name) return '用上面输出里点名的测试文件单独重跑：node node_modules/vitest/vitest.mjs run <文件> 或 node --test <文件>'
-  // package.json 里同名的脚本只跑判据自己的测试；要判正文就直接跑判据。
   if (BODY_GATES.includes(name)) return 'node scripts/check-pr-judgement.mjs --pr --stage=push'
   const scan = SCAN_TESTS.find((item) => item.name === name)
   return scan ? scan.rerun : `pnpm run ${name}`

@@ -38,7 +38,7 @@
       "says": [
         "删前先答老用户怎么过"
       ],
-      "caughtBy": "gate:check:pr-judgement",
+      "caughtBy": "gate:scripts/check-pr-judgement.mjs",
       "level": "always",
       "why": "存盘：强退后重开，图和提示词都坏了还存回项目。改动路径判成数据格式，要交老项目升级证据"
     },

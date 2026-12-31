@@ -23,7 +23,7 @@
     },
     {
       "file": "docs/engineering/generated-allowlist.json",
-      "gate": "check:pr-judgement",
+      "gate": "scripts/check-pr-judgement.mjs",
       "kind": "registry"
     },
     {

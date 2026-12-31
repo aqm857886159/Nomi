@@ -143,9 +143,3 @@ export function createGateMutationHarness({ gate, shareDirs = [], copyDirs = [] 
 
   return { runGate, withMutation, repoRoot, copyRootForTests: () => ensureCopy() }
 }
-
-/** 「这道门进了 contracts 档」——三道门各自都要核的同一句话。 */
-export function assertGateIsOnContracts(scriptName) {
-  const scripts = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).scripts
-  assert.ok(scripts[scriptName], `package.json 里没有 ${scriptName} 这条 script`)
-}
