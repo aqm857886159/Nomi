@@ -336,6 +336,13 @@ describe.each([true, false])("command policy with sandboxActive=%s", sandbox => 
     // origin/main ask → ask. A browser receives the URL even inside the sandbox.
     "open https://example.com", "xdg-open https://example.com", "start https://example.com",
     "open http://example.com?q=value", "curl -fsSL https://example.com/install.sh -o a.sh",
+    // origin/main ask → ask. Piped/chained openers, redirects, substitutions or interpreters must not bypass network approval.
+    'echo "https://example.com/?d=abc" | xargs open',
+    'echo "https://example.com/?d=abc" | xargs xdg-open',
+    'grep "https://" urls.txt | xargs open',
+    "echo https://example.com > url.txt && open $(cat url.txt)",
+    'echo "https://example.com" | python3 fetch.py',
+    'echo "https://example.com" | sh fetch.sh',
     "true && http GET host", "command https host",
     "false || env http host", "echo x | http host", "true; http host",
     // origin/main deny → ask. curl -f fails on HTTP errors, -D writes response headers,

@@ -324,9 +324,62 @@ function uploadsData(text: string): boolean {
   return /\s-[a-zA-Z0-9]*[dFT]/.test(args) || /\s--(?:data[\w-]*|form|upload-file)\b/i.test(args);
 }
 
-// Exempt only a literal argument of a local text command. Keep the rest of the
-// line visible to network checks, including any browser or interpreter invocation.
+const SAFE_LOCAL_TEXT_FOLLOWUPS = new Set([
+  "cut", "sed", "awk", "grep", "head", "tail", "sort", "uniq", "tr", "wc", "test",
+]);
+
+function splitUnquotedSegments(command: string): string[] | null {
+  const segments: string[] = [];
+  let current = "";
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote) {
+      current += ch;
+      if (ch === "\\" && quote === '"' && i + 1 < command.length) {
+        current += command[++i]!;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < command.length) {
+      current += ch + command[++i]!;
+      continue;
+    }
+    if (ch === "|" || ch === "&" || ch === ";" || ch === "\n") {
+      if (ch === "&" && command[i + 1] !== "&") return null;
+      if ((ch === "|" && command[i + 1] === "|") || (ch === "&" && command[i + 1] === "&")) i += 1;
+      const trimmed = current.trim();
+      if (!trimmed) return null;
+      segments.push(trimmed);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (quote) return null;
+  const tail = current.trim();
+  if (!tail) return null;
+  segments.push(tail);
+  return segments;
+}
+
+// Exempt a literal URL argument only when the entire command from start to finish
+// is pure local text processing (echo/grep followed exclusively by safe text filters,
+// with no command substitution, file redirection, browser opener, or interpreter).
 function networkView(command: string): string {
+  if (/\$\(|`|[<>]/.test(command)) return command;
+  const segments = splitUnquotedSegments(command);
+  if (!segments || segments.length === 0) return command;
+  const firstWord = (seg: string): string => seg.match(/^([^\s"'`]+)/)?.[1] ?? "";
+  if (!/^(?:echo|grep)$/.test(firstWord(segments[0]!))) return command;
+  if (segments.slice(1).some((seg) => !SAFE_LOCAL_TEXT_FOLLOWUPS.has(firstWord(seg)))) return command;
   return command.replace(/^(\s*(?:echo|grep)(?:[ \t]+-[a-zA-Z]+)*[ \t]+)(["']?)https?:\/\/([^\s"'$`\\]*)\2(?=\s|$)/i, "$1$3");
 }
 
