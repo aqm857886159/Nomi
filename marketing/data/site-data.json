@@ -7531,12 +7531,12 @@
       },
       "groupId": "advertising",
       "title": {
-        "zh-CN": "午后疲惫工位痛点",
+        "zh-CN": "午后犯困与专注软糖",
         "en": "3pm Crash, Lit Desk"
       },
       "summary": {
-        "zh-CN": "屏幕绿光与空罐环绕的趴桌低谷状态，为提神饮品建立共情开场。",
-        "en": "Screen-lit afternoon slump at a cluttered desk surrounded by cans, setting up an energy-boost hook."
+        "zh-CN": "趴在空罐堆里的下午，一只手放下软糖瓶，人坐直，桌面亮起来。",
+        "en": "An afternoon slump among empty cans: a hand sets down a gummy bottle, the worker sits up, the desk turns bright."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -7574,8 +7574,8 @@
         "en": "Absorption Time-Lapse: Hydrating Serum"
       },
       "summary": {
-        "zh-CN": "上下分屏连接滴落瞬间与肌肤表面吸收变化，量化保湿卖点。",
-        "en": "Split macro sequence linking a clear serum droplet on glass to rapid skin absorption below."
+        "zh-CN": "一滴精华从滴管落下，在皮肤上摊开、吸收，画面底边一条进度条走完。",
+        "en": "One drop falls from the pipette, spreads and sinks into the skin while a slim progress bar fills below."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -7687,12 +7687,12 @@
       },
       "groupId": "advertising",
       "title": {
-        "zh-CN": "海滨木栈道清凉特写",
+        "zh-CN": "海滨木栈道墨镜",
         "en": "Boardwalk Eyewear Heat-Haze"
       },
       "summary": {
-        "zh-CN": "烈日海边凝露玻璃瓶反射蓝天日光，快速拉满夏日度假通透感。",
-        "en": "Bright coastal boardwalk glare hitting a chilled glass bottle against clear summer heat haze."
+        "zh-CN": "正午热浪里推一下墨镜，镜头绕他转半圈，镜片映出海浪。",
+        "en": "High noon on the boardwalk: he pushes up his sunglasses, the camera circles, and the lenses catch the surf."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -7705,13 +7705,13 @@
         "url": "https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md",
         "author": "LichAmnesia",
         "revision": "ac5b61177a81343e958f63212c4df7f25dc4c265",
-        "changes": "Nomi adds bilingual title, summary, group, and CC-BY-4.0 attribution. Uses the upstream author-generated still resized to max 1024px WebP (visually verified trademark-clean and watermark-free)."
+        "changes": "Nomi adds bilingual title, summary, group, and CC-BY-4.0 attribution. The upstream still shows a different product, so Nomi draws its own cover."
       },
       "preview": {
         "640": "/assets/library/curated-boardwalk-eyewear-heat-haze-640.webp",
         "1280": "/assets/library/curated-boardwalk-eyewear-heat-haze-1280.webp",
-        "provenance": "upstream-output",
-        "sourceUrl": "https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/boardwalk-eyewear-heat-haze.png"
+        "provenance": "illustration",
+        "sourceUrl": null
       },
       "repositoryPath": "skills/curated-boardwalk-eyewear-heat-haze",
       "nomiTools": [],
@@ -8755,12 +8755,12 @@
       },
       "groupId": "advertising",
       "title": {
-        "zh-CN": "绿幕手持产品讲解",
+        "zh-CN": "绿幕耳机讲解",
         "en": "Green-Screen Spec Reveal"
       },
       "summary": {
-        "zh-CN": "干净绿幕背景下直视镜头举瓶口播，方便二次抠像叠加参数卖点。",
-        "en": "Clean chroma-green presenter shot holding an unbranded bottle for easy spec-card compositing."
+        "zh-CN": "绿幕前讲解，头戴耳机在手心上方出现，转半圈给人看清，再落回手里。",
+        "en": "In front of a green screen, over-ear headphones appear above her palm, turn half a circle, and drop into her hand."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -8773,13 +8773,13 @@
         "url": "https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md",
         "author": "LichAmnesia",
         "revision": "ac5b61177a81343e958f63212c4df7f25dc4c265",
-        "changes": "Nomi adds bilingual title, summary, group, and CC-BY-4.0 attribution. Uses the upstream author-generated still resized to max 1024px WebP (visually verified trademark-clean and watermark-free)."
+        "changes": "Nomi adds bilingual title, summary, group, and CC-BY-4.0 attribution. The upstream still shows a different product, so Nomi draws its own cover."
       },
       "preview": {
         "640": "/assets/library/curated-green-screen-spec-reveal-640.webp",
         "1280": "/assets/library/curated-green-screen-spec-reveal-1280.webp",
-        "provenance": "upstream-output",
-        "sourceUrl": "https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/green-screen-spec-reveal.png"
+        "provenance": "illustration",
+        "sourceUrl": null
       },
       "repositoryPath": "skills/curated-green-screen-spec-reveal",
       "nomiTools": [],
