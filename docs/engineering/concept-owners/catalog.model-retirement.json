@@ -44,16 +44,6 @@
     "src/workbench/generationCanvas/nodes/sameCapabilityAlternative.ts",
     "src/workbench/settings/DefaultGenerationModelsSection.tsx"
   ],
-  "exception_deadlines": [
-    {
-      "id": "whisper-1-shutdown",
-      "due": "2027-02-05",
-      "paths": [
-        "electron/catalog/apimartAudios.ts"
-      ],
-      "reason": "上游 2027-02-26 停用 whisper-1（https://platform.openai.com/docs/deprecations）。到期前把 apimart/whisper-1 从 SCHEDULED_RETIREMENTS 挪进 RETIRED_MODELS，云端转写换成本机听写，随一次发版送到用户手里。"
-    }
-  ],
   "since": "2026-12-13",
   "notes": "Arch Wave W0-B：统一收口 prune 与 keep_unlisted 两档内置模型下架处置，并通过 ActiveBuiltinModelRefForKind<K> | null 在 TypeScript 编译期强制每条后继指向现役同类内置模型或显式 null。"
 }

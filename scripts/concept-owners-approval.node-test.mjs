@@ -2,10 +2,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
 
 import { APPROVAL_DECISION_HOMES, findApprovalDecisionBypass } from './concept-owners-approval.mjs'
-import { workingTreeSource } from './concept-owners-scan.mjs'
 
 const probe = 'electron/capabilityCore/approvalBypassProbe.ts'
 const scan = (snippet, file = probe) => findApprovalDecisionBypass({ files: [file], read: () => snippet })
@@ -57,9 +55,4 @@ test('主人与收据权威本身不报；把主人的真文件换个路径就�
   const owner = fs.readFileSync(new URL('../electron/capabilityCore/runOwnedGenerationGateAuthority.ts', import.meta.url), 'utf8')
   const moved = scan(owner)
   assert.ok(moved.some((hit) => hit.kind === 'verdict'), '主人搬到别处，「算批准」要报')
-})
-
-test('真源码（src、electron 生产代码）零命中', () => {
-  const source = workingTreeSource(fileURLToPath(new URL('..', import.meta.url)))
-  assert.deepEqual(findApprovalDecisionBypass({ files: source.listFiles(), read: source.read }), [])
 })

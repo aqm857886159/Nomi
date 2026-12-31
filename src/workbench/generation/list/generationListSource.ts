@@ -1,6 +1,7 @@
 // 生成页列表的数据入口：读画布 + 分镜方案 → 列表投影；切行；在画布里定位一个节点。
 // 只读、不写（写只在大详情的生成框里，经画布 store）。
 import React from 'react'
+import { useGenerationQueueKey } from '../../generationCanvas/components/canvasProductionScope'
 import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { MEDIA_MEASUREMENT_META_KEYS } from '../../generationCanvas/nodes/nodeSizing'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
@@ -84,9 +85,10 @@ export function useGenerationListModel(): GenerationListModel {
   const designsByDocumentId = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const imageModelOptions = useModelOptionsState('image').options
   const videoModelOptions = useModelOptionsState('video').options
+  const queueKey = useGenerationQueueKey()
   return React.useMemo(
-    () => deriveGenerationList({ nodes, edges, groups, designsByDocumentId, projectId, imageModelOptions, videoModelOptions }),
-    [nodes, edges, groups, designsByDocumentId, projectId, imageModelOptions, videoModelOptions],
+    () => (void queueKey, deriveGenerationList({ nodes, edges, groups, designsByDocumentId, projectId, imageModelOptions, videoModelOptions })),
+    [nodes, edges, groups, designsByDocumentId, projectId, imageModelOptions, videoModelOptions, queueKey],
   )
 }
 

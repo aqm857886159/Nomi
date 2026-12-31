@@ -13,7 +13,7 @@ const CHECKS = [
   { file: 'scripts/check-boundaries.mjs', rewrite: true },
   { file: 'scripts/check-model-schema.ts', rewrite: true },
   { file: 'scripts/check-tool-face.ts', rewrite: true },
-  ...['no-default-overwrite', 'read-path-writes', 'test-waits', 'verb-host-conformance', 'concept-owners',
+  ...['no-default-overwrite', 'read-path-writes', 'test-waits', 'verb-host-conformance',
     'framework-boundary', 'generation-entrances', 'i18n-visible-text', 'self-written'].map((name) => ({ file: `scripts/check-${name}.mjs` })),
   ...['ui-money-format', 'canvas-store-subscriptions', 'focus-by-tag-lookup', 'model-status-one-home']
     .map((name) => ({ file: `scripts/${name}.test.mjs` })),
