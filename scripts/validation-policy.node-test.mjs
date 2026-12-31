@@ -13,7 +13,7 @@ import { trackedFiles } from './lib/gitPaths.mjs'
 import { spendReachOf, writeGithubOutput } from './select-quality-gate-profile.mjs'
 import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
 import { filesReaching } from './pre-push-gate-inputs.mjs'
-import { LARGE_CHANGE_FILES, SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest } from './validation-policy.mjs'
+import { LARGE_CHANGE_FILES, SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, SPEND_WALK_REACHES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest } from './validation-policy.mjs'
 
 function surfaces(result) {
   return {
@@ -703,6 +703,7 @@ test('画布显示相关概念在概念登记（docs/engineering/concept-owners/
   for (const concept of concepts) {
     const paths = [concept.owner?.path, ...(concept.write_api ?? []).map((entry) => entry.path)].filter(Boolean)
     for (const file of new Set(paths)) {
+      assert.ok(fs.existsSync(new URL(`../${file}`, import.meta.url)), `${concept.subject} 登记的 ${file} 不在了：改登记，别拿过时的路径验`)
       assert.equal(classifyValidationPolicy([file]).canvas, 'full', `${concept.subject} 的 ${file}`)
     }
   }
@@ -803,6 +804,10 @@ test('花钱走查按走得到的代码派：只改点头挂着的那一圈也�
   const cwd = path.resolve(import.meta.dirname, '..')
   const reachOf = (file) => spendReachOf([{ path: file, status: 'M' }], { cwd, base: 'HEAD' })
   const policy = (file) => classifyValidationPolicy([file], { spendReach: reachOf(file) })
+  // 起点写在概念登记里，登记过时了没别人拦：指的文件不在了，这里先红，不然花钱走查会悄悄少派。
+  for (const { subject, owner, write_api: doors } of loadConceptRegistry(cwd).concepts.filter(({ subject }) => SPEND_WALK_REACHES.includes(subject))) {
+    for (const { path: file } of [owner, ...doors]) assert.ok(fs.existsSync(path.join(cwd, file)), `${subject} 登记的 ${file} 不在了：改登记`)
+  }
   // Nomi#2448 换掉的那一圈：名字里都没有 spend，单看名字一条都派不到，每一份单独改也要派到。
   for (const file of [
     'electron/agentLane/laneToolHooks.mts', 'electron/agentLane/lanePiSession.mts', 'electron/agentLane/laneHostDrive.mts',

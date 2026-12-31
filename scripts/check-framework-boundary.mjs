@@ -16,7 +16,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  advisoryCapabilityHits,
   countRuleHitsByFile,
   evaluate,
   evaluateCapacity,
@@ -26,12 +25,10 @@ import {
 } from './framework-boundary-lib.mjs'
 import { deadScopes, formatDeadScopes } from './framework-registry-scopes.mjs'
 import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
-import { gitPaths } from './lib/gitPaths.mjs'
-import { FRAMEWORK_BASELINE_FILE, FRAMEWORK_REGISTRY_FILE, todayUtc } from './lib/datedDebts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const REGISTRY_FILE = path.join(repoRoot, FRAMEWORK_REGISTRY_FILE)
-const BASELINE_FILE = path.join(repoRoot, FRAMEWORK_BASELINE_FILE)
+const REGISTRY_FILE = path.join(repoRoot, 'docs/engineering/framework-boundaries.json')
+const BASELINE_FILE = path.join(repoRoot, 'scripts/framework-boundary-baseline.json')
 const SOURCE_EXTENSIONS = /\.(tsx?|mts|cts)$/
 const SKIP_DIRECTORIES = new Set(['node_modules', 'dist', 'dist-electron', '.tmp', '.git', '__tests__'])
 const TEST_FILE = /\.(test|spec|node-test)\.[cm]?[jt]sx?$/
@@ -96,7 +93,7 @@ if (dead.length > 0) {
 // —— 第二份必交物：参考实现逐层对照（R29，2026-09-07）——
 // 四列表按我们自己列的能力清单走，只覆盖已经想到的；参考实现（框架自带的 coding agent、
 // 官方 example）拆开逐层摆，才照得出「压根没想到还有这一层」。所以它是独立的一格登记，
-// 不是四列表的附注：缺了就红，除非登记成带到期日的债。
+// 不是四列表的附注：缺了就红。
 function installedVersionsOf(registry) {
   const versions = {}
   const names = new Set()
@@ -110,16 +107,13 @@ function installedVersionsOf(registry) {
     try {
       const version = JSON.parse(fs.readFileSync(manifest, 'utf8')).version
       if (typeof version === 'string') versions[pkg] = version
-    } catch { /* 装机残缺不该让门岗红：版本落后本来就只是 advisory */ }
+    } catch { /* 装机残缺不该让门岗红：版本落后本来就只提醒 */ }
   }
   return versions
 }
 
-// 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可固定某一天）。
-const today = todayUtc()
 const conformance = evaluateReferenceConformance({
   registry,
-  today,
   docExists: (doc) => fs.existsSync(path.join(repoRoot, doc)),
   readDoc: (doc) => fs.readFileSync(path.join(repoRoot, doc), 'utf8'),
   installedVersions: installedVersionsOf(registry),
@@ -149,30 +143,19 @@ const capacityMaps = loadCapacityMaps(registry)
 const hits = scanSources(collectedSources, registry, { capacityMaps })
 
 if (process.argv.includes('--update-baseline')) {
+  const recorded = readJson(BASELINE_FILE)
+  const kept = new Map(recorded.debt.map((entry) => [entry.identity, entry]))
+  // plan 留空：不写收敛方案，门岗照样红。
   const debt = [...hits.values()]
     .sort((a, b) => a.identity.localeCompare(b.identity))
-    .map((hit) => ({
-      identity: hit.identity,
-      hits: hit.hits,
-      note: `${hit.file}:${hit.line} — ${hit.why}`,
-      plan: 'docs/plan/2026-09-07-agent-runtime-rebuild.md',
-      due: '2026-11-07',
-    }))
-  fs.writeFileSync(BASELINE_FILE, `${JSON.stringify({
-    _comment: [
-      '框架边界棘轮基线（R29）：登记的是**债**，不是豁免。只减不增。',
-      '每条债必须绑一份收敛方案文档（plan）和一个到期日（due）——过期未清由夜跑汇总报红。',
-      '身份 = 框架/能力/规则::文件路径；带命中数，挡住「删一处、同 commit 加一处」。',
-      '新增命中不许追加到这里：先按 R29 出四列表，证明框架真的不提供这个能力。',
-    ],
-    debt,
-  }, null, 2)}\n`)
+    .map((hit) => ({ note: `${hit.file}:${hit.line} — ${hit.why}`, plan: '', ...kept.get(hit.identity), identity: hit.identity, hits: hit.hits }))
+  fs.writeFileSync(BASELINE_FILE, `${JSON.stringify({ ...recorded, debt }, null, 2)}\n`)
   console.log(`✅ 已重写 ${rel(BASELINE_FILE)}：${debt.length} 条债（请人工复核 diff 再提交）`)
   process.exit(0)
 }
 
 const baseline = readJson(BASELINE_FILE)
-const ratchet = evaluate({ hits, baseline, today })
+const ratchet = evaluate({ hits, baseline })
 const capacityErrors = []
 for (const framework of registry.frameworks) {
   for (const capability of framework.capabilities) {
@@ -189,10 +172,7 @@ for (const framework of registry.frameworks) {
 }
 const errors = [...ratchet.errors, ...capacityErrors, ...conformance.errors]
 
-for (const line of [...ratchet.dueSoon, ...conformance.dueSoon]) console.warn(`⚠️ ${line}`)
-
-// 上游对齐（advisory，不阻断）：上游发版 ≠ 我们的对照就错了，但它确实可能过期。
-// 升红条件写死在登记表 referenceConformanceAdvisory.promotion 里，不靠谁记得。
+// 上游对齐（不阻断）：上游发版 ≠ 我们的对照就错了，但它确实可能过期。
 for (const warning of conformance.warnings) console.warn(`⚠️ [上游对齐] ${warning}`)
 
 // 方案文档缺失只出提醒不阻断：收敛方案常常还在在途分支上，而门岗拦不住的东西不该假装拦得住。
@@ -206,40 +186,6 @@ for (const [plan, count] of missingPlans) {
   console.warn(`⚠️ ${count} 条债的收敛方案尚未落到本分支：${plan}`)
 }
 
-// —— 启发式一条（advisory，2026-09-07）：改动文件的文件名/导出符号命中能力词就提醒 ——
-// 只扫本次改动的文件，不扫全仓：全仓扫出来的几百条提醒等于零条（heavy-path 教训）。
-function changedSourceFiles() {
-  const files = new Map()
-  // `-z`：默认 quotePath 转义非 ASCII 路径 → `fs.existsSync` 恒 false → 门岗静默漏扫那些文件。
-  const names = [...gitPaths(['diff', '--name-only', '--diff-filter=ACMR', base, '--', 'src', 'electron'], { cwd: repoRoot }),
-    ...gitPaths(['ls-files', '--others', '--exclude-standard', '--', 'src', 'electron'], { cwd: repoRoot })]
-  for (const name of names) {
-    if (!name || !SOURCE_EXTENSIONS.test(name) || TEST_FILE.test(name)) continue
-    const full = path.join(repoRoot, name)
-    if (fs.existsSync(full)) files.set(name, fs.readFileSync(full, 'utf8'))
-  }
-  return files
-}
-
-const advisory = registry.advisory
-if (advisory && Array.isArray(advisory.watchWords)) {
-  const exemptionFile = path.join(repoRoot, advisory.exemptions ?? '')
-  const exemptions = new Set(
-    (advisory.exemptions && fs.existsSync(exemptionFile) ? readJson(exemptionFile).exempt ?? [] : [])
-      .map((entry) => (typeof entry === 'string' ? entry : entry?.path))
-      .filter(Boolean),
-  )
-  const notices = advisoryCapabilityHits({ files: changedSourceFiles(), watchWords: advisory.watchWords, exemptions })
-  for (const notice of notices) {
-    console.warn(`⚠️ [advisory] ${notice.file}：${notice.kind} \`${notice.where}\` 命中框架能力词「${notice.word}」`
-      + ' —— 先确认框架里是不是已经有了（读它的 .d.ts 导出与 README），'
-      + `确属无关就登记进 ${advisory.exemptions}`)
-  }
-  if (notices.length > 0) {
-    console.warn(`⚠️ 共 ${notices.length} 条能力词提醒（advisory，不阻断；升红条件与复核日期见登记表 advisory.promotion）`)
-  }
-}
-
 if (errors.length > 0) {
   console.error('✖ 框架边界门岗失败（R29：框架已提供的能力不许再长一份自研版本）：')
   for (const error of errors) console.error(`  - ${error}`)
@@ -248,6 +194,4 @@ if (errors.length > 0) {
 
 const frameworks = registry.frameworks.length
 const capabilities = registry.frameworks.reduce((sum, framework) => sum + framework.capabilities.length, 0)
-const conformanceDebt = (registry.referenceConformanceDebt ?? []).length
-console.log(`✅ 框架边界门岗：${frameworks} 个框架 / ${capabilities} 项能力，${baseline.debt.length} 条自研债在册；`
-  + `参考实现逐层对照 ${conformanceDebt} 条债在册`)
+console.log(`✅ 框架边界门岗：${frameworks} 个框架 / ${capabilities} 项能力，${baseline.debt.length} 条自研债在册`)

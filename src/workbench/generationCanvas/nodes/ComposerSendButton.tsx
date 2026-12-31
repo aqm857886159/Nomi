@@ -94,12 +94,14 @@ const CostTriggerSpan = React.forwardRef<HTMLSpanElement, React.ComponentPropsWi
  *   `confirmAndRunNode` 先问「再发一次？上一次还没结束，可能再扣」，确认才发；同一次点击只发一次靠 `preparingSingleGeneration`。
  */
 export function ComposerSendButton({
-  label, busy = false, disabled = false, ariaLabel, title, onClick, attrs, cost, labelCost, lowBalance,
+  label, busy = false, busyLabel, disabled = false, ariaLabel, title, onClick, attrs, cost, labelCost, lowBalance,
   onDisabledHoverChange, onDisabledClick,
 }: {
   /** 钮上的字（分镜传「生成」）；不传 = 圆形 ↑。 */
   label?: string
   busy?: boolean
+  /** 忙着时钮上写别的字（例如「排队中」）；不给 = 「生成中」。 */
+  busyLabel?: string
   disabled?: boolean
   ariaLabel: string
   /** 悬停说明（点不了时说清为什么）。禁用的 button 自己不触发 title，外层包一层。 */
@@ -218,7 +220,7 @@ export function ComposerSendButton({
       data-composer-action="generate"
     >
       {busy ? <IconLoader2 size={12} stroke={2} className="animate-spin" aria-hidden /> : null}
-      {sendIconOnly ? null : busy ? t('storyboardEditor.frame.generating') : label}
+      {sendIconOnly ? null : busy ? busyLabel ?? t('storyboardEditor.frame.generating') : label}
       {pricedLabel && !sendIconOnly && !sendCostHidden ? (
         <span data-send-cost="label" className="whitespace-pre font-normal tabular-nums">· {pricedLabel.text}</span>
       ) : null}
