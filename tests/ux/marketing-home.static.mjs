@@ -355,17 +355,17 @@ for (const entry of readmeLocales) {
   const { file, label, downloadHeading, communityHeading, content } = entry
   expect(content.includes('xattr -dr com.apple.quarantine "/Applications/Nomi.app"'), `${label} damaged-app recovery uses the scoped quarantine command`)
   expect(!content.includes('spctl --master-disable'), `${label} never disables Gatekeeper globally`)
-  // 中英文首屏由生成器写，片子链接在上面逐字比过；另外七种语言还是老首屏。
+  // 中英文的首屏和下载表由生成器写，片子和安装包的链接在上面逐字比过；另外七种语言还是老首屏。
   if (!Object.values(readmeWords).some((words) => words.file === file)) {
     for (const url of ['https://nomiaqm.com/en/?film=1#film', 'https://nomiaqm.com/assets/video/nomi-promo-en.mp4']) {
       expect(content.includes(url), `${label} links the 90s film at ${url}`)
     }
+    for (const installer of ['Nomi-windows-setup.exe', 'Nomi-mac-arm64.dmg', 'Nomi-mac-intel.dmg']) {
+      expect(content.includes(`/releases/latest/download/${installer}`), `${label} keeps direct link for ${installer}`)
+    }
   }
   expect(!content.includes('nomi-0.22-film') && !content.includes('promo-0.22'), `${label} drops retired 0.22 promo assets and links`)
   for (const slogan of retiredSlogans) expect(!content.includes(slogan), `${label} avoids retired slogan: ${slogan}`)
-  for (const installer of ['Nomi-windows-setup.exe', 'Nomi-mac-arm64.dmg', 'Nomi-mac-intel.dmg']) {
-    expect(content.includes(`/releases/latest/download/${installer}`), `${label} keeps direct link for ${installer}`)
-  }
   expect(content.includes('business_inquiry.yml'), `${label} keeps business inquiry link`)
   // 仓内的每一条链接和每一张图，都从这份 README 自己所在的目录找得到。
   for (const link of content.matchAll(/(?:src|srcset|href)="([^"]+)"|\]\(([^)\s]+)\)/g)) {

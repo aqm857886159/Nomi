@@ -4,18 +4,19 @@
 //   node scripts/readme/build.mjs           写回 README.md / README.zh-CN.md 和下载按钮的图
 //
 // 手改生成的那两段会被 tests/ux/marketing-home.static.mjs 拦下：它拿这里的 buildReadme() 再算一遍来比。
-// 首屏只回答三件事：给谁用、能做出什么片子、从哪下。哪一块说不出自己答的是哪件，就删掉。
+// 首屏从上到下：封面 → 会动的片子 → 一句话说它是什么 → 下载。哪一块说不出自己答的是哪件，就删掉。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { downloadUrls } from '../marketing/downloads.mjs'
+import { downloadUrls, installers } from '../marketing/downloads.mjs'
 import { otherLanguages, readmeWords } from './words.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const PICTURES = 'docs/assets/readme'
 const clip = (name) => `https://nomiaqm.com/clips/${name}.mp4`
-// 只放正好 90 秒的六条（耳机那条 relay 是两分钟，和「每条 90 秒」对不上）。静帧是从这几条片子后半段的成片里切的（秒）：ember 81、apex 69、tempo 75、roast 82、river 70、kite 75，切成 640 × 360。
-const FILMS = ['ember', 'apex', 'tempo', 'roast', 'river', 'kite']
+// 格子是从这几条片子后半段的成片里剪的几秒循环，片名和时长压在图上（每条正好 90 秒，格子上写着 1:30）。
+// 挑法：头一帧和后面每一段都看得见产品，读者哪一刻看过来都认得出拍的是什么。
+const FILMS = ['ember', 'apex', 'tempo', 'roast']
 
 const buttonPicture = (lang, system) => `${PICTURES}/${lang}/download-${system}.svg`
 
@@ -37,19 +38,25 @@ function buttonSvg(label) {
 
 function firstScreen(lang) {
   const words = readmeWords[lang]
+  const pictures = `${PICTURES}/${lang}`
+  const promo = clip(`nomi-promo-${lang}`)
+  // 中英互换排在最前，后面是还没换成新首屏的七种。
   const languages = [...Object.values(readmeWords).map(({ file, language }) => [file, language]), ...otherLanguages]
     .filter(([file]) => file !== words.file)
+    .map(([file, name]) => `<a href="${file}">${name}</a>`)
   const section = `#${words.installHeading.toLowerCase().replaceAll(' ', '-')}`
   const button = (system, url) => `<a href="${url}"><img src="${buttonPicture(lang, system)}" alt="${words.download[system]}" height="${BUTTON.height}"></a>`
-  const film = (slug) => `  <a href="${clip(`film-${slug}-${lang}`)}"><img src="${PICTURES}/film-${slug}.webp" alt="${words.films[slug]}" width="32%"></a>`
-  // 走错语言的人一上来就要换：最上面只放中英互换那一个，其余七种排在首屏最后，不占手机头两行。
-  const [other, ...rest] = languages.map(([file, name]) => `<a href="${file}">${name}</a>`)
-  return `<p align="center"><sub>${other}</sub></p>
+  const film = (slug) => `  <a href="${clip(`film-${slug}-${lang}`)}"><img src="${pictures}/film-${slug}.webp" alt="${words.films[slug]}" width="416"></a>`
+  return `<p align="center"><a href="${promo}"><picture>
+  <source media="(max-width: 600px)" srcset="${pictures}/cover-phone.webp">
+  <img src="${pictures}/cover.webp" alt="${words.coverAlt}" width="100%">
+</picture></a></p>
 
-<p align="center"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="${PICTURES}/nomi-dark.webp">
-  <img src="${PICTURES}/nomi.webp" alt="Nomi" height="44">
-</picture></p>
+<p align="center">
+${FILMS.map(film).join('\n')}
+</p>
+
+<p align="center"><sub>${words.filmsNote}</sub></p>
 
 <h1 align="center">${words.title}</h1>
 
@@ -60,26 +67,9 @@ function firstScreen(lang) {
   ${button('windows', downloadUrls.windowsX64)}
 </p>
 
-<p align="center"><sub>${words.otherDownloads(downloadUrls.macX64, section)}</sub></p>
+<p align="center"><sub>${words.links({ promo, intel: downloadUrls.macX64, section })}</sub></p>
 
-<p align="center"><a href="${clip(`nomi-promo-${lang}`)}"><picture>
-  <source media="(max-width: 600px)" srcset="${PICTURES}/${lang}/hero-phone.webp">
-  <img src="${PICTURES}/${lang}/hero.webp" alt="${words.heroAlt}" width="100%">
-</picture></a></p>
-
-<p align="center"><sub>${words.heroCaption(clip(`nomi-promo-${lang}`))}</sub></p>
-
-<h3 align="center">${words.filmsHeading}</h3>
-
-<p align="center">${words.filmsLede}</p>
-
-<p align="center">
-${FILMS.map(film).join('\n')}
-</p>
-
-<p align="center"><sub>${words.filmsNote}</sub></p>
-
-<p align="center"><sub>${rest.join(' · ')}</sub></p>`
+<p align="center"><sub>${languages.join(' · ')}</sub></p>`
 }
 
 function downloadTable(lang) {
@@ -88,7 +78,7 @@ function downloadTable(lang) {
     `| ${head.join(' | ')} |`,
     '|---|---|---|',
     ...Object.entries(rows).map(([target, [system, build]]) =>
-      `| ${system} | ${build} | [${path.posix.basename(downloadUrls[target])}](${downloadUrls[target]}) |`),
+      `| ${system} | ${build} | [${installers[target].file}](${downloadUrls[target]}) |`),
   ].join('\n')
 }
 
