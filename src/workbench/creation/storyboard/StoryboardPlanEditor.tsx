@@ -1,5 +1,6 @@
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import React, { type JSX } from 'react'
+import { useGenerationQueueKey } from '../../generationCanvas/components/canvasProductionScope'
 import { deleteStoryboardRows, useStoryboardDeletionFocus, withoutStoryboardRows } from './storyboardDeleteUndo'
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
@@ -43,6 +44,7 @@ import {
   deriveAnchorCardRuntimes,
   deriveStoryboardBatch,
   deriveStoryboardRowRuntimes,
+  excludedProgressText,
   type AnchorCardRuntime,
   type StoryboardRowRuntime,
 } from './exec/storyboardRowStatus'
@@ -170,16 +172,17 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     }
   }
 
+  const queueKey = useGenerationQueueKey()
   // 行执行态：plan × 画布节点的实时 derive（F2：组头/标题/footer 计数同一份，禁静态快照）。
   const rows = React.useMemo(
-    () => (plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, defaultModels, nodes: canvasNodes, past: storyboardHistory?.past }) : []),
-    [plan, designId, imageModelOptions, videoModelOptions, defaultModels, canvasNodes, storyboardHistory?.past],
+    () => (void queueKey, plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, defaultModels, nodes: canvasNodes, past: storyboardHistory?.past }) : []),
+    [plan, designId, imageModelOptions, videoModelOptions, defaultModels, canvasNodes, storyboardHistory?.past, queueKey],
   )
   const batch = React.useMemo(() => deriveStoryboardBatch(rows), [rows])
   // 参考卡执行态（B3 图卡）：与行同一份 derive（生成态 / 是否出图）。
   const anchorCards = React.useMemo(
-    () => (plan ? deriveAnchorCardRuntimes({ plan, designId, nodes: canvasNodes, projectId }) : []),
-    [plan, designId, canvasNodes, projectId],
+    () => (void queueKey, plan ? deriveAnchorCardRuntimes({ plan, designId, nodes: canvasNodes, projectId }) : []),
+    [plan, designId, canvasNodes, projectId, queueKey],
   )
 
   // 自动引用（设计卡 §B，owner = `insertAutoMentions`，画布调同一个函数）：参考卡出图 → 提示词里出现它名字的镜头，
@@ -436,12 +439,6 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   }
   const previewNode = previewNodeId ? canvasNodes.find((node) => node.id === previewNodeId) ?? null : null
   const previewAsset = previewNode ? canvasNodeToAssetRefs(previewNode)[0] ?? null : null
-  // 不进批量的原因摘要（footer 写明原因，与批次判定同一份 derive）。
-  const excludedReasons: string[] = []
-  if (batch.excluded.missingRequired > 0) excludedReasons.push(t('storyboardEditor.footer.reasonMissing', { count: batch.excluded.missingRequired }))
-  if (batch.excluded.generating > 0) excludedReasons.push(t('storyboardEditor.footer.reasonGenerating', { count: batch.excluded.generating }))
-  if (batch.excluded.recoverable > 0) excludedReasons.push(t('storyboardEditor.footer.reasonRecoverable', { count: batch.excluded.recoverable }))
-  if (batch.excluded.locked > 0) excludedReasons.push(t('storyboardEditor.footer.reasonFrozen', { count: batch.excluded.locked }))
 
   return (
     <section
@@ -604,7 +601,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       <StoryboardPlanEditorFooter
         done={batch.countByStatus.done + batch.countByStatus.locked}
         failed={batch.countByStatus.failed}
-        progress={excludedReasons.length > 0 ? `${excludedReasons.join(t('storyboardEditor.footer.reasonSeparator'))}${t('storyboardEditor.footer.excludedSuffix')}` : ''}
+        progress={excludedProgressText(batch.excluded, t)}
         issueLabel={visibleIssues.length > 0 ? t('storyboardEditor.issuesSummary', { count: visibleIssues.length, issue: firstIssueLabel(visibleIssues[0]) }) : undefined}
         summary={batchMode.summary}
       />

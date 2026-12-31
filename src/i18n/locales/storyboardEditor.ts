@@ -65,6 +65,7 @@ export const zhStoryboardEditor = {
     reasonMissing_one: '{{count}} 缺参考',
     reasonMissing_other: '{{count}} 缺参考',
     reasonGenerating: '{{count}} 生成中',
+    reasonQueued: '{{count}} 排队中',
     reasonRecoverable: '{{count}} 已提交待找回',
     reasonFrozen: '{{count}} 已定稿',
     reasonSeparator: '，',
@@ -322,6 +323,7 @@ export const zhStoryboardEditor = {
     collapseAll: '全部收起',
     headReady: '{{count}} 张就绪',
     headGenerating: '{{count}} 张生成中',
+    headQueued: '{{count}} 张排队中',
     headPending: '{{count}} 张待生成',
     stat: {
       textOnly: '不会发送',
@@ -459,6 +461,7 @@ export const enStoryboardEditor = {
     reasonMissing_one: '1 missing required ref',
     reasonMissing_other: '{{count}} missing required refs',
     reasonGenerating: '{{count}} generating',
+    reasonQueued: '{{count}} queued',
     reasonRecoverable: '{{count}} submitted, awaiting re-fetch',
     reasonFrozen: '{{count}} finalized',
     reasonSeparator: ', ',
@@ -717,6 +720,7 @@ export const enStoryboardEditor = {
     collapseAll: 'Collapse all',
     headReady: '{{count}} ready',
     headGenerating: '{{count}} generating',
+    headQueued: '{{count}} queued',
     headPending: '{{count}} pending',
     stat: {
       textOnly: 'Not sent',

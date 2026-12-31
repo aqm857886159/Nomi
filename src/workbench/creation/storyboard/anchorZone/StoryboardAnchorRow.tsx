@@ -379,7 +379,7 @@ function AnchorFace({
               <span className="text-micro leading-tight">
                 {runtime.progressPercent !== null
                   ? t('storyboardEditor.frame.generatingPercent', { percent: Math.round(runtime.progressPercent) })
-                  : t('storyboardEditor.frame.generating')}
+                  : runtime.queued ? t('generationCommon.observability.progress.queued') : t('storyboardEditor.frame.generating')}
               </span>
             </span>
           </div>
