@@ -25,8 +25,9 @@ import { cn } from '../../../utils/cn'
 import { confirmDialog, NOMI_OVERLAY_Z_INDEX } from '../../../design'
 import { currentFullscreenOverlayTopOffset } from '../../app-shell/windowChrome'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import type { WorkflowResume } from '../modelSettingsNavigation'
 import { prepareComfyVerification, type OpenComfyVerification } from '../comfyuiVerification'
-import { useSettingsDiscard } from '../../../workbench/settings/useSettingsDiscard'
+import { useSettingsDiscard } from '../../../workbench/settings/settingsUnsavedChanges'
 import { notify } from '../../notificationPolicy'
 import { buildWorkflowGraphView, type GraphInput } from '../comfyuiWorkflowGraphView'
 import { buildCanvasPreview } from '../comfyuiCanvasPreview'
@@ -54,6 +55,7 @@ type ComfyuiWorkflowSettingsPageProps = {
   vendorKey: string
   /** 进来时直接打开哪条工作流（从工作流行进来时带上）。 */
   initialModelKey?: string
+  workflowResume?: WorkflowResume
   onClose: () => void
   /** 保存/删除后冒泡，让底下的模型面重查。 */
   onChanged: () => void
@@ -82,6 +84,7 @@ function shouldKeepLoadedWorkflowDraft(
 export function ComfyuiWorkflowSettingsPage({
   vendorKey: initialVendorKey,
   initialModelKey,
+  workflowResume,
   onClose,
   onChanged,
   onVerificationRequested,
@@ -275,6 +278,7 @@ export function ComfyuiWorkflowSettingsPage({
         vendorKey,
         name: label,
         modelKey: selectedModelKey,
+        ...(workflowResume && selectedModelKey === initialModelKey && vendorKey === initialVendorKey ? { resume: workflowResume } : {}),
         workflow: graphText,
         binding,
         ...(reconcile?.enumOptions?.length ? { enumOptions: reconcile.enumOptions } : {}),
@@ -300,7 +304,7 @@ export function ComfyuiWorkflowSettingsPage({
     } finally {
       setBusy(false)
     }
-  }, [selectedModelKey, binding, busy, verificationPending, dirty, name, labelOf, vendorKey, graphText, reconcile?.enumOptions, uiWorkflowText, setError, onChanged, onClose, onVerificationRequested, t])
+  }, [selectedModelKey, initialModelKey, initialVendorKey, workflowResume, binding, busy, verificationPending, dirty, name, labelOf, vendorKey, graphText, reconcile?.enumOptions, uiWorkflowText, setError, onChanged, onClose, onVerificationRequested, t])
 
   const remove = React.useCallback(async () => {
     if (!selectedModelKey) return

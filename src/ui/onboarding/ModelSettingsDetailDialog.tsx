@@ -3,8 +3,7 @@ import { IconX } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { DesignModal, ICON_TIERS, IconActionButton } from '../../design'
 import { useSettingsEscape } from '../../design/overlayLayers'
-import { hasSettingsUnsavedChanges } from '../../workbench/settings/settingsUnsavedChanges'
-import { useSettingsDiscard } from '../../workbench/settings/useSettingsDiscard'
+import { hasSettingsUnsavedChanges, useSettingsDiscard } from '../../workbench/settings/settingsUnsavedChanges'
 import type { ModelSettingsDialogEscapeAction } from './modelSettingsNavigation'
 
 export function ModelSettingsDetailDialog({

@@ -18,7 +18,7 @@ import {
 import { getDesktopBridge } from '../../desktop/bridge'
 import { getTextBrain } from '../../workbench/api/promptLibraryApi'
 import { runWorkbenchTextTaskStream, textTaskFailureText } from '../../workbench/api/taskApi'
-import { useSettingsDiscard } from '../../workbench/settings/useSettingsDiscard'
+import { useSettingsDiscard } from '../../workbench/settings/settingsUnsavedChanges'
 import { stripCodeFences } from './customCallIntent'
 import { configPatchFromRows, configRowsFromMaskedEntries, hasCustomConfig, type CustomConfigRow } from './customCallConfig'
 import {

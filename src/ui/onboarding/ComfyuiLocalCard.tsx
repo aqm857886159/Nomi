@@ -17,6 +17,7 @@ import { IconPlugConnected, IconCircleCheck, IconAlertTriangle, IconPhoto, IconM
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
+import type { WorkflowResume } from './modelSettingsNavigation'
 import type { OpenComfyVerification } from './comfyuiVerification'
 import { notify } from '../notificationPolicy'
 import { confirmDialog, DecisionBar, DesignButton, DesignTextInput, ICON_TIERS, VendorLogoImage } from '../../design'
@@ -53,6 +54,7 @@ type ComfyuiLocalCardProps = {
   onVerificationRequested?: OpenComfyVerification
   initialWorkflowModelKey?: string
   initialWorkflowRequestId?: number
+  workflowResume?: WorkflowResume
   onOpenDetails?: () => void
   detailMode?: boolean
 }
@@ -74,7 +76,7 @@ function hasWorkflowGraph(meta: unknown, mappings: ComfyuiLocalCardProps['mappin
 
 export function ComfyuiLocalCard({
   vendorKey, instanceName, enabled, baseUrl, models, mappings, onChanged, onVerificationRequested,
-  initialWorkflowModelKey, initialWorkflowRequestId, onOpenDetails, detailMode = false,
+  initialWorkflowModelKey, initialWorkflowRequestId, workflowResume, onOpenDetails, detailMode = false,
 }: ComfyuiLocalCardProps): JSX.Element | null {
   const { t } = useTranslation()
   // 多实例：所有写操作都打到**这一台**（缺省第一台，存量调用零改动）。
@@ -264,6 +266,7 @@ export function ComfyuiLocalCard({
   const workflowPage = workflowPageKey !== null ? (
     <ComfyuiWorkflowSettingsPage
       vendorKey={key}
+      workflowResume={workflowPageKey === initialWorkflowModelKey ? workflowResume : undefined}
       {...(workflowPageKey ? { initialModelKey: workflowPageKey } : {})}
       onClose={() => setWorkflowPageKey(null)}
       onChanged={onChanged}

@@ -306,7 +306,7 @@ const draft: WorkflowDraft = { text: JSON.stringify(small), binding: analysis.su
 function renderCatalog(
   ready: boolean,
   current: WorkflowDraft | null = draft,
-  callbacks: Pick<React.ComponentProps<typeof ComfyuiWorkflowSettingsPage>, 'onVerificationRequested'> & { onClose?: () => void } = {},
+  callbacks: Pick<React.ComponentProps<typeof ComfyuiWorkflowSettingsPage>, 'onVerificationRequested' | 'workflowResume'> & { onClose?: () => void } = {},
 ) {
   vi.mocked(useWorkflowCatalog).mockReturnValue({
     ready, loadError: null, reachable: true, refresh: vi.fn(),
@@ -482,6 +482,20 @@ describe('ComfyuiWorkflowSettingsPage unsaved edits', () => {
   const prepared = { id: 'film-b', revision: 5, kind: 'comfyui-workflow', stage: 'ready_to_certify', ownerClientId: 'nomi' }
   const current = { target: 'verification', requestId: 'req-b', sessionId: prepared.id, revision: prepared.revision, ownerClientId: 'nomi' }
   const queued = [{ ...current, requestId: 'req-a', sessionId: 'film-a' }, { ...current, requestId: 'older', revision: 3 }, current]
+
+  it.each([false, true])('only resumes the draft explicitly returned to this editor (switch=%s)', async switched => {
+    const prepare = vi.fn(async (_input: Record<string, unknown>) => prepared)
+    vi.stubGlobal('nomiDesktop', { modelCatalog: { analyzeComfyWorkflow }, onboarding: {
+      integrationSessionPrepareComfy: prepare, integrationHandoffList: async () => queued,
+    } })
+    const resume = { sessionId: 'returned-a', revision: 3 }
+    renderCatalog(true, draft, { workflowResume: resume })
+    if (switched) click(element('[data-workflow-key="b"]'))
+    rename('revision')
+    await act(async () => click(element('[data-workflow-save]')))
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(prepare.mock.calls[0][0].resume).toEqual(switched ? undefined : resume)
+  })
 
   it('keeps the actual submission backend and queue request after switching inside the workflow editor', async () => {
     const prepare = vi.fn(async () => prepared)

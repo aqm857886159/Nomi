@@ -138,6 +138,7 @@ export type DesktopOnboardingBridge = {
   integrationHandoffAck?: (requestId: string) => Promise<{ ok: boolean }>
   integrationSessionSaveCredential?: (payload: { sessionId: string; expectedRevision: number; apiKey: string }) => Promise<unknown>
   integrationSessionPrepareComfy?: (payload: {
+    resume?: Pick<IntegrationHandoff, 'sessionId' | 'revision'>
     vendorKey: string
     name: string
     workflow: string
