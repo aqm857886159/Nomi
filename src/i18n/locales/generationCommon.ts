@@ -542,6 +542,11 @@ export const zhGenerationCommon = {
       modelNotPublished: { reason: '这个模型还没发布', hint: '到模型接入把 {{subject}} 发布，再生成。' },
       modelDisabled: { reason: '{{subject}} 已停用', reason_removed: '{{subject}} 已删除', reason_removedProvider: '原来的服务商已删除', hint: '到模型接入把它打开，再生成。', hint_removed: '换一个模型，再生成。', hint_removedProvider: '换一个模型，再生成。' },
       modelPaused: { reason: '{{subject}} 暂时停用', hint: '换一个能接着做，这一次没有发出去。' },
+      unfitModel: {
+        reason: '{{subject}} 做不了这一步', reason_vision: '{{subject}} 看不了图', reason_transcribe: '{{subject}} 听不了对白', reason_noVision: '还没有能读图的模型', reason_noTranscribe: '还没有能转写对白的模型',
+        hint: '换一个模型，再试一次。', hint_vision: '在拆解表下面换一个能读图的，再拆一次。', hint_transcribe: '在拆解表下面换一个能转写的，再拆一次。', hint_noVision: '到模型接入打开一个，再拆一次。', hint_noTranscribe: '到模型接入打开一个，再拆一次。',
+      },
+      priceChanged: { reason: '报价变了，先停在这里', hint: '后面的没有再发。再点一次接着来：已经读到的不会重读，剩下的按新报价来。' },
       requestHeaderInvalid: { reason: '密钥或请求头里有发不出去的字符', hint: '到模型接入检查密钥和请求头，改掉中文或全角字符。' },
       connectorInvalid: { reason: '这条接入的配置不完整', hint: '到模型接入补齐地址和请求写法，再生成。' },
       referenceLimitExceeded: {
@@ -2182,7 +2187,8 @@ export const zhGenerationCommon = {
   error: {
     surface: {
       playback: { reason: '这段素材播放不了。', hint: '请确认原素材还能打开，再回到时间轴播放。' },
-      shotTable: { reason: '镜头表没有生成。', hint: '请检查源素材，再重新拆解。' },
+      shotTable: { reason: '这次没拆成。', hint: '请检查源素材，再重新拆解。' },
+      shotTableDialogue: { reason: '画面拆好了，对白没取到。', hint: '在拆解表下面换一个转写模型，再拆一次。已经读到的镜不会重读。' },
       rewrite: { reason: '这次没有得到可用的改写结果。', hint: '可以修改要求后再试一次。' },
     },
     /** 任务报成功但产物是空的：按类型说清缺的是哪一样，别让用户对着「失败」猜。 */
@@ -2802,6 +2808,11 @@ export const enGenerationCommon = {
       modelNotPublished: { reason: 'This model is not published', hint: 'Publish {{subject}} in model access, then generate.' },
       modelDisabled: { reason: '{{subject}} is turned off', reason_removed: '{{subject}} was removed', reason_removedProvider: 'Its provider was removed', hint: 'Turn it on in model access, then generate.', hint_removed: 'Choose another model, then generate.', hint_removedProvider: 'Choose another model, then generate.' },
       modelPaused: { reason: '{{subject}} is paused for now', hint: 'Pick another model to keep going. This one was not sent.' },
+      unfitModel: {
+        reason: '{{subject}} can’t do this step', reason_vision: '{{subject}} can’t read images', reason_transcribe: '{{subject}} can’t transcribe speech', reason_noVision: 'No model can read images yet', reason_noTranscribe: 'No model can transcribe speech yet',
+        hint: 'Choose another model, then try again.', hint_vision: 'Pick one that can below the breakdown table, then run it again.', hint_transcribe: 'Pick one that can below the breakdown table, then run it again.', hint_noVision: 'Turn one on in model access, then run it again.', hint_noTranscribe: 'Turn one on in model access, then run it again.',
+      },
+      priceChanged: { reason: 'The estimate changed, so this stopped', hint: 'Nothing further was sent. Run it again to continue: what was already read is kept, and the rest uses the new estimate.' },
       requestHeaderInvalid: { reason: 'Bad characters in key or headers', hint: 'Check the key and headers in model access and remove non-ASCII characters.' },
       connectorInvalid: { reason: 'This connection is incomplete', hint: 'Complete its address and request format in model access, then generate.' },
       referenceLimitExceeded: {
@@ -4392,7 +4403,8 @@ export const enGenerationCommon = {
   error: {
     surface: {
       playback: { reason: 'This clip could not be played.', hint: 'Check that the source file opens, then play it again in the timeline.' },
-      shotTable: { reason: 'The shot table could not be created.', hint: 'Check the source clip, then run the breakdown again.' },
+      shotTable: { reason: 'This breakdown did not finish.', hint: 'Check the source clip, then run the breakdown again.' },
+      shotTableDialogue: { reason: 'The shots are ready, but the dialogue is missing.', hint: 'Pick another transcription model below the breakdown table, then run it again. Shots already read are kept.' },
       rewrite: { reason: 'The rewrite did not produce a usable result.', hint: 'Try changing the instructions and running the edit again.' },
     },
     noText: 'The model task finished but returned no text content',

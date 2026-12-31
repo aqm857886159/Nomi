@@ -127,7 +127,7 @@ export type DesktopMediaBridge = {
       failureReason?: string
       /** 失败类别（机器可读）。`local-speech` = 本地离线转写那一路挂了，UI 据此给「改用云端重试」。 */
       failureKind?: 'local-speech'
-    } & ({ cutCoverage: ShotCutCoverage; retryShot?: never } | { retryShot: true; cutCoverage?: never }) | null>
+    } & ({ cutCoverage: ShotCutCoverage; retryShot?: never } | { retryShot: true; cutCoverage?: never }) | { declined: true } | null>
     /**
      * 撤回这个窗口发起的那次拆解（按 requestId）。不等回话也行：撤了之后主进程不再起新的一步、不再进付费闸，
      * 那次 `deconstruct` 回 `null`。已经过了付费闸的那一次照常结算（在途断开是第二刀）。

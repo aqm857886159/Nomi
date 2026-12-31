@@ -13,13 +13,9 @@
 import { findExecutableModel } from "../catalog/executableModel";
 import { modelImageInputSupport, type ImageInputSupport } from "../ai/agentUserContent";
 import { resolveTextBrainKeys } from "../ai/textBrainResolver";
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 
 export type VisionLegIdentity = { vendorKey: string; modelKey: string };
-
-export type VisionLegResolution =
-  | { ok: true; vendor: string; modelKey: string }
-  | { ok: false; reason: "requested-unavailable"; requested: VisionLegIdentity; detail: string }
-  | { ok: false; reason: "no-vision-model" };
 
 /** payload 来自 IPC（未经 schema）：不是两段非空字符串就当没给。 */
 function cleanIdentity(value: unknown): VisionLegIdentity | undefined {
@@ -31,37 +27,32 @@ function cleanIdentity(value: unknown): VisionLegIdentity | undefined {
 }
 
 /** 解出一行此刻可执行的 text 模型，带上它的读图三态；用不了就照 `findExecutableModel` 原样抛。 */
-function executableTextModel(identity: VisionLegIdentity): { vendor: string; modelKey: string; imageInput: ImageInputSupport } {
+function executableTextModel(identity: VisionLegIdentity): { leg: VisionLegIdentity; imageInput: ImageInputSupport } {
   const { vendor, model } = findExecutableModel(identity.vendorKey, identity.modelKey, "text");
-  return { vendor: vendor.key, modelKey: model.modelKey, imageInput: modelImageInputSupport(model) };
+  return { leg: { vendorKey: vendor.key, modelKey: model.modelKey }, imageInput: modelImageInputSupport(model) };
 }
 
-export function resolveVisionLeg(raw: { requested?: unknown; preferred?: unknown }): VisionLegResolution {
+/** 用不了就抛，原因带着码：点名的那个为什么用不了，或者一个能读图的都没有。 */
+export function resolveVisionLeg(raw: { requested?: unknown; preferred?: unknown }): VisionLegIdentity {
   const input = { requested: cleanIdentity(raw.requested), preferred: cleanIdentity(raw.preferred) };
   if (input.requested) {
-    try {
-      const leg = executableTextModel(input.requested);
-      if (leg.imageInput === "unsupported") {
-        // 与「解不出」同一条路、同一句话（deconstruct.visionModelUnavailable）：开拆前拒，零报价、零调用。
-        return { ok: false, reason: "requested-unavailable", requested: input.requested, detail: `Model does not accept image input: ${leg.modelKey}` };
-      }
-      return { ok: true, vendor: leg.vendor, modelKey: leg.modelKey };
-    } catch (error) {
-      return { ok: false, reason: "requested-unavailable", requested: input.requested, detail: error instanceof Error ? error.message : String(error) };
+    const { leg, imageInput } = executableTextModel(input.requested);
+    if (imageInput === "unsupported") {
+      throw new PreSendError("unfit-model", `Model does not accept image input: ${leg.modelKey}`, { subject: leg.modelKey, context: "vision" });
     }
+    return leg;
   }
   if (input.preferred) {
     try {
-      const leg = executableTextModel(input.preferred);
-      if (leg.imageInput !== "unsupported") return { ok: true, vendor: leg.vendor, modelKey: leg.modelKey };
+      const { leg, imageInput } = executableTextModel(input.preferred);
+      if (imageInput !== "unsupported") return leg;
     } catch {
       /* 软偏好用不了：当没给，走自动 */
     }
   }
   const brain = resolveTextBrainKeys({ preferImageInput: true });
-  if (!brain) return { ok: false, reason: "no-vision-model" };
   // 带图选型把「不能」排在最后：第一名就是「不能」，目录里就没有能（或可能能）读图的文本模型。
-  // 这一行此刻解不出来的话，紧接着的报价一样解不出（deconstructVideo 用同一个 findExecutableModel），异常原样上抛。
-  const auto = executableTextModel({ vendorKey: brain.vendor, modelKey: brain.modelKey });
-  return auto.imageInput === "unsupported" ? { ok: false, reason: "no-vision-model" } : { ok: true, vendor: auto.vendor, modelKey: auto.modelKey };
+  const auto = brain && executableTextModel({ vendorKey: brain.vendor, modelKey: brain.modelKey });
+  if (!auto || auto.imageInput === "unsupported") throw new PreSendError("unfit-model", "No text model accepts image input", { context: "noVision" });
+  return auto.leg;
 }
