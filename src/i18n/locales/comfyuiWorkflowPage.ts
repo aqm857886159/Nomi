@@ -119,10 +119,10 @@ export const zhComfyuiWorkflowPage = {
   },
 
   errors: {
-    analyzeFailed: '这条工作流读不出来：{{error}}',
+    analyzeFailed: '这条工作流读不出来，请检查导出的 JSON。',
     noDraft: '这条工作流没有存下原始 JSON，改不了绑定——重新导入一次即可。',
-    saveFailed: '保存失败：{{error}}',
-    deleteFailed: '删除失败：{{error}}',
+    saveFailed: '未能保存工作流',
+    deleteFailed: '未能删除工作流',
     unsupported: '当前版本不支持编辑工作流',
   },
 } as const
@@ -247,10 +247,10 @@ export const enComfyuiWorkflowPage = {
   },
 
   errors: {
-    analyzeFailed: 'This workflow could not be read: {{error}}',
+    analyzeFailed: 'Could not read this workflow. Check the exported JSON.',
     noDraft: 'This workflow has no stored source JSON, so its bindings cannot be edited — re-import it once.',
-    saveFailed: 'Save failed: {{error}}',
-    deleteFailed: 'Delete failed: {{error}}',
+    saveFailed: 'Could not save the workflow',
+    deleteFailed: 'Could not delete the workflow',
     unsupported: 'Editing workflows is unavailable in this version',
   },
 } satisfies TranslationShape<typeof zhComfyuiWorkflowPage>

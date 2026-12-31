@@ -56,7 +56,8 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   }, [bridge, handoff.sessionId, t])
 
   const sessionStage = typeof session?.stage === 'string' ? session.stage : null
-  const canStart = Boolean(session && (!sessionStage || sessionStage === 'ready_to_certify'))
+  const [awaitingResult, setAwaitingResult] = React.useState(false)
+  const canStart = !awaitingResult && Boolean(session && (!sessionStage || sessionStage === 'ready_to_certify'))
 
   const startSelfCheck = React.useCallback(async () => {
     const run = bridge?.onboarding?.integrationSessionStartSelfCheck
@@ -65,7 +66,10 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
     setError('')
     try {
       const revision = Number(session.revision)
-      if (!Number.isSafeInteger(revision)) throw new Error(t('modelSetup.integrationUnavailable'))
+      if (!Number.isSafeInteger(revision)) {
+        setError(t('modelSetup.integrationUnavailable'))
+        return
+      }
       const projection = await run({ sessionId: handoff.sessionId, expectedRevision: revision })
       if (projection && typeof projection === 'object') setSession(projection as Record<string, unknown>)
       // 主进程已经把失败原因如实写回来了；不看返回值就 onDone = 弹层默默关掉、
@@ -81,8 +85,10 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       }
       await bridge.onboarding.integrationHandoffAck?.(handoff.requestId)
       onDone()
-    } catch (value) {
-      setError(value instanceof Error ? value.message : t('modelSetup.integrationSelfCheckFailed'))
+    } catch {
+      // A rejected IPC request does not establish that the backend never received the check.
+      setAwaitingResult(true)
+      setError(t('modelSetup.integrationSelfCheckUnknown'))
     } finally {
       setBusy(false)
     }

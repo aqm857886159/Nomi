@@ -43,6 +43,16 @@ afterEach(() => {
   for (const root of tempRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
+it.each([
+  ["{", "invalidJson"], ["[]", "invalidShape"], ["{}", "empty"], ['{"nodes":[]}', "uiFormat"],
+  [JSON.stringify({ DEMO_PRIVATE_FIELD_104: { inputs: {} } }), "missingClassType"],
+])("keeps workflow validation machine-readable without echoing the node key (%s)", async (text, kind) => {
+  const { analyzeComfyWorkflowText } = await import("./comfyuiWorkflowImportStore");
+  const result = analyzeComfyWorkflowText(text);
+  expect(result).toMatchObject({ ok: false, code: "comfyWorkflow." + kind });
+  expect(JSON.stringify(result)).not.toContain("DEMO_PRIVATE_FIELD_104");
+});
+
 describe("importComfyWorkflowToCatalog（S3 落库）", () => {
   it("导入 i2v 图 → 落一个 video 模型 + i2v mapping（带 modelKey）", async () => {
     emptyCatalog();

@@ -7,6 +7,7 @@
  * 身份：第 2+ 台的 vendorKey = `comfyui-local-{slug}`（前缀判据见 electron/catalog/types.isComfyuiVendor）。
  * 起的名字直接当 vendor.name，卡头显示它，画布上模型名也带它——用户靠名字认机器。
  */
+import { userFailureText } from '../../workbench/observability/userText'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPlus, IconServerBolt } from '@tabler/icons-react'
@@ -50,7 +51,7 @@ export function AddComfyuiInstanceButton({ onAdded }: { onAdded: () => void }): 
       setName('')
       onAdded()
     } catch (e) {
-      notify({ identity: `comfy-instance:${trimmedName}`, reason: 'add', level: 'inline', message: e instanceof Error ? e.message : String(e), type: 'error', present: setError })
+      notify({ identity: `comfy-instance:${trimmedName}`, reason: 'add', level: 'inline', message: userFailureText('modelSetup.addFailed', e), type: 'error', present: setError })
     } finally {
       setBusy(false)
     }

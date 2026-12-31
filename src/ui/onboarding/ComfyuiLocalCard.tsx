@@ -9,6 +9,7 @@
  * 特殊卡（不走通用自定义供应商卡 CustomVendorManage）：那张卡假设有 key + BaseURL 手填，对无 key 本地后端
  * 是错的隐喻；本地后端要的是「启用/停用 + 健康状态」，同即梦会员卡一样各有专属卡（非并行版）。
  */
+import { userFailureText } from '../../workbench/observability/userText'
 import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
@@ -30,7 +31,7 @@ import { normalizeComfyuiAddressInput } from './comfyuiAddress'
 export const COMFYUI_VENDOR_KEY = 'comfyui-local'
 const BUILTIN_COMFYUI_TXT2IMG_MODEL_KEY = 'comfyui-txt2img'
 
-type ComfyuiHealth = { ok: true; summary: string; version?: string; protocol?: 'enhanced' | 'compatibility' } | { ok: false; error: string }
+type ComfyuiHealth = { ok: true; summary: string; version?: string; protocol?: 'enhanced' | 'compatibility' } | { ok: false }
 
 type ComfyuiLocalCardProps = {
   /** 多实例：这张卡是哪一台（第一台=comfyui-local，第 2+ 台=comfyui-local-*）。缺省第一台。 */
@@ -99,20 +100,20 @@ export function ComfyuiLocalCard({
   const shownAddr = baseUrl || 'http://127.0.0.1:8188'
 
   const probe = React.useCallback(async (): Promise<ComfyuiHealth> => {
-    if (!catalog?.probeComfyui) return { ok: false, error: t('onboardingProviders.comfyLocal.unsupportedProbe') }
+    if (!catalog?.probeComfyui) return { ok: false }
     setChecking(true)
     try {
       const r = await catalog.probeComfyui(normalizeComfyuiAddressInput(baseUrl))
       setHealth(r)
       return r
-    } catch (e) {
-      const r = { ok: false as const, error: e instanceof Error ? e.message : String(e) }
+    } catch {
+      const r = { ok: false as const }
       setHealth(r)
       return r
     } finally {
       setChecking(false)
     }
-  }, [catalog, baseUrl, t])
+  }, [catalog, baseUrl])
 
   // 已启用则进卡时探一次，显示当前连接状态。
   React.useEffect(() => {
@@ -133,7 +134,7 @@ export function ComfyuiLocalCard({
       onChanged()
       report('verification-required', r.ok ? t('onboardingProviders.comfyWorkflow.awaitingVerification', { name: instanceName || key }) : t('onboardingProviders.comfyLocal.enabledWithoutConnection'), false)
     } catch (e) {
-      report('enable-failed', e instanceof Error ? e.message : t('onboardingProviders.comfyLocal.enableFailed'))
+      report('enable-failed', userFailureText('onboardingProviders.comfyLocal.enableFailed', e))
     } finally {
       setBusy(false)
     }
@@ -147,7 +148,7 @@ export function ComfyuiLocalCard({
       setHealth(null)
       onChanged()
     } catch (e) {
-      report('disable-failed', e instanceof Error ? e.message : t('onboardingProviders.comfyLocal.disableFailed'))
+      report('disable-failed', userFailureText('onboardingProviders.comfyLocal.disableFailed', e))
     } finally {
       setBusy(false)
     }
@@ -161,7 +162,7 @@ export function ComfyuiLocalCard({
       catalog.upsertVendor({ key, baseUrlHint: next })
       setEditing(false)
       onChanged() // 父组件重查 → baseUrl 变 → useEffect 重探
-    } catch (e) { report('address-failed', e instanceof Error ? e.message : String(e)) }
+    } catch (e) { report('address-failed', userFailureText('modelSetup.saveFailed', e)) }
   }
 
   const cancelAddressEditing = (): void => {
@@ -185,7 +186,7 @@ export function ComfyuiLocalCard({
       catalog.deleteVendor?.(key)
       onChanged()
     } catch (e) {
-      report('delete-failed', e instanceof Error ? e.message : String(e))
+      report('delete-failed', userFailureText('onboardingProviders.comfyInstance.removeFailed', e))
     } finally {
       setBusy(false)
     }
@@ -204,7 +205,7 @@ export function ComfyuiLocalCard({
       catalog.deleteModels([{ vendorKey: model.vendorKey ?? key, modelKey: model.modelKey }])
       onChanged()
     } catch (e) {
-      report('delete-failed', e instanceof Error ? e.message : String(e))
+      report('delete-failed', userFailureText('comfyuiWorkflowPage.errors.deleteFailed', e))
     }
   }
 

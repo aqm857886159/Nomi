@@ -12,6 +12,7 @@
 import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
 import { PAUSED_FEATURE_SENTENCE, PAUSED_MODEL_SENTENCE } from "./shared/contracts/pausedFeatures";
 import { MAY_STILL_BE_BILLED } from "./shared/nomiErrorCodes";
+import { COMFY_WORKFLOW_INPUT } from "./shared/contracts/comfyWorkflowInput";
 
 // 导出只为门岗读（scripts/check-test-copy-literals.mjs：测试不许手抄这里的文案）；运行时取词仍只走 desktopT。
 export const desktopTranslations = {
@@ -675,11 +676,7 @@ export const desktopTranslations = {
     "modeInput.slotKind.video_ref": "参考视频",
     "modeInput.slotKind.audio_ref": "参考音频",
     "modeInput.slotKind.source_video": "源视频",
-    "comfyWorkflow.invalidJson": "不是合法 JSON —— 请粘贴完整的 ComfyUI workflow.json 或 workflow_api.json。",
-    "comfyWorkflow.invalidShape": "workflow 格式不对（应是节点对象）。",
-    "comfyWorkflow.uiFormat": "这是 ComfyUI 保存的界面工作流，需要连接当前 ComfyUI 才能自动转换；启动后重试，也可以改用 Workflow → Export (API) 导出。",
-    "comfyWorkflow.empty": "workflow 是空的。",
-    "comfyWorkflow.missingClassType": "节点 {{id}} 缺 class_type —— 确认导出的是 API 格式（每个节点带 class_type + inputs）。",
+    ...COMFY_WORKFLOW_INPUT["zh-CN"],
     "comfyWorkflow.noOutput": "工作流没有可用的成品输出，请添加保存图片或视频的输出节点。",
     "comfyWorkflow.outputNodeMissing": "成品输出节点 #{{id}} 不存在，请重新选择输出节点。",
     "comfyWorkflow.createVideoNotOutput": "CreateVideo 不是成品输出，请选择下游保存视频的节点。",
@@ -1430,11 +1427,7 @@ export const desktopTranslations = {
     "modeInput.slotKind.video_ref": "a reference video",
     "modeInput.slotKind.audio_ref": "reference audio",
     "modeInput.slotKind.source_video": "a source video",
-    "comfyWorkflow.invalidJson": "Invalid JSON. Paste a complete ComfyUI workflow.json or workflow_api.json.",
-    "comfyWorkflow.invalidShape": "Invalid workflow shape. It must be a node object.",
-    "comfyWorkflow.uiFormat": "This is a ComfyUI interface workflow. Connect the current ComfyUI instance to convert it, or export it as Workflow → Export (API).",
-    "comfyWorkflow.empty": "The workflow is empty.",
-    "comfyWorkflow.missingClassType": "Node {{id}} is missing class_type. Make sure the export is API format with class_type and inputs on every node.",
+    ...COMFY_WORKFLOW_INPUT.en,
     "comfyWorkflow.noOutput": "The workflow has no usable final output. Add an image or video save node.",
     "comfyWorkflow.outputNodeMissing": "Final output node #{{id}} does not exist. Select the output node again.",
     "comfyWorkflow.createVideoNotOutput": "CreateVideo is not a final output. Select a downstream video save node.",

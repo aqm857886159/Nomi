@@ -1,6 +1,15 @@
 import { MAY_STILL_BE_BILLED } from '../../../electron/shared/nomiErrorCodes'
 import { PAUSED_WORD } from '../../../electron/shared/contracts/pausedFeatures'
 export const zhOnboardingProviders = {
+  failure: {
+    connect: '连接失败',
+    disconnect: '未能断开连接',
+    migrate: '未能迁移连接',
+    revoke: '未能撤销授权',
+    install: '安装失败',
+    login: '登录失败',
+    logout: '未能退出登录',
+  },
   apimartConnect: {
     pageTitle: '连接 APIMart',
     title: '开一个 APIMart 账户，\n新画面就能拍了',
@@ -315,7 +324,7 @@ export const zhOnboardingProviders = {
       title: '删除整个供应商',
       message: '删除「{{name}}」及其全部 {{count}} 个模型？此操作不可恢复，之后要用需重新接入。',
       confirm: '删除',
-      failed: '删除失败：{{message}}',
+      failed: '未能删除供应商',
     },
     deleteModel: '删除模型',
     deleteModels_one: '删除 {{count}} 个模型',
@@ -387,7 +396,6 @@ export const zhOnboardingProviders = {
     publishedHint_other: '密钥已加密保存，{{count}} 个预置模型现在就能在画布和 Agent 的模型列表里选到。',
     replaceKey: '更换密钥',
     unavailable: '暂时连不上 Nomi 后台，请重启应用后再试。',
-    saveFailed: '保存失败：{{message}}',
     // 「这台机器上到底存没存住这把 key」——从状态派生，不是一条文案分支（2026-09-17，W-17）。
     storedYes: '这台机器上已经存着 {{name}} 的密钥。',
     storedNo: '这台机器上还没有存 {{name}} 的密钥。',
@@ -508,13 +516,10 @@ export const zhOnboardingProviders = {
     hideField: '隐藏{{name}}',
     fillAllCredentials: '请把上面每一项都填上。',
     pasteApiKeyFirst: '请先粘贴 API Key。',
-    unlockFailed: '解锁失败：{{message}}',
     disconnectTitle: '断开供应商',
     disconnectMessage: '断开「{{name}}」？该家模型会回到“未连通”，需重新填 key。',
     disconnect: '断开',
-    disconnectFailed: '断开失败：{{message}}',
     invalidAddress: '接入地址需以 http(s):// 开头。',
-    saveFailed: '保存失败：{{message}}',
     recommended: '新手推荐',
     unlock: '解锁',
     credentialHint: '填一次即可，密钥本地加密存储、只在调用时使用。',
@@ -546,7 +551,6 @@ export const zhOnboardingProviders = {
     },
     copy: '复制指引',
     copied: '已复制',
-    copyFailed: '复制失败：{{message}}',
     preview: '看内容',
     previewSummary: '任务提示词 · 技能文件',
     previewSummaryWithMcp: '任务提示词 · 技能文件 · MCP 配置',
@@ -597,8 +601,6 @@ export const zhOnboardingProviders = {
   assistant: {
     example: '请读取 Nomi 项目列表，告诉我有几个项目。不要打开、新建或修改项目，也不要生成内容。',
     addModelPointer: '想让它替你接一个新模型？去「模型」页拿指引 →',
-    connectFailed: '接入失败：{{message}}',
-    disconnectFailed: '撤销失败：{{message}}',
     status: {
       using: '近期活动',
       configured: '已配置，等待助手',
@@ -935,6 +937,7 @@ export const zhOnboardingProviders = {
     },
   },
   dreamina: {
+    windowsInstall: 'Windows 暂不支持一键安装。请在 WSL 中安装即梦 CLI，或按即梦官方说明手动安装。',
     name: '即梦会员',
     subtitle: '用即梦接入跑 Seedance 2.0 视频',
     status: {
@@ -1073,6 +1076,7 @@ export const zhOnboardingProviders = {
     hint: '工作流按机器各管各的——每台装的模型不同，缺件也各报各的。画布上选模型时能看出是哪台。',
     remove: '移除这台',
     removeTitle: '移除这台 ComfyUI',
+    removeFailed: '未能移除这台 ComfyUI',
     removeMessage_one:
       '将移除「{{name}}」以及它名下的 {{count}} 个工作流（那些工作流指向这台的地址，留着也用不了）。本机那台不受影响。',
     removeMessage_other:
@@ -1107,7 +1111,6 @@ export const zhOnboardingProviders = {
     unsupported: '当前版本不支持模板库',
   },
   comfyLocal: {
-    unsupportedProbe: '当前版本不支持探测',
     enabledWithoutConnection: '已启用，但没探测到 ComfyUI（确认已在该地址启动）',
     enableFailed: '启用失败',
     disableFailed: '停用失败',
@@ -1300,6 +1303,15 @@ type TranslationShape<T> = {
 }
 
 export const enOnboardingProviders = {
+  failure: {
+    connect: 'Connection failed',
+    disconnect: 'Could not disconnect',
+    migrate: 'Could not migrate the connection',
+    revoke: 'Could not revoke access',
+    install: 'Installation failed',
+    login: 'Sign-in failed',
+    logout: 'Could not sign out',
+  },
   apimartConnect: {
     pageTitle: 'Connect APIMart',
     title: 'Open an APIMart account\nand get new shots',
@@ -1621,7 +1633,7 @@ export const enOnboardingProviders = {
       message:
         'Delete “{{name}}” and all {{count}} of its models? This cannot be undone; reconnect it to use it again.',
       confirm: 'Delete',
-      failed: 'Delete failed: {{message}}',
+      failed: 'Could not delete the provider',
     },
     deleteModel: 'Delete model',
     deleteModels_one: 'Delete 1 model',
@@ -1690,7 +1702,6 @@ export const enOnboardingProviders = {
     publishedHint_other: 'Your key is encrypted locally. All {{count}} preset models are already selectable on the canvas and in the agent model list.',
     replaceKey: 'Replace key',
     unavailable: 'The Nomi backend is unavailable. Restart the app and try again.',
-    saveFailed: 'Could not save: {{message}}',
     storedYes: 'A {{name}} key is stored on this machine.',
     storedNo: 'No {{name}} key is stored on this machine yet.',
   },
@@ -1817,13 +1828,10 @@ export const enOnboardingProviders = {
     hideField: 'Hide {{name}}',
     fillAllCredentials: 'Complete every credential field above.',
     pasteApiKeyFirst: 'Paste an API key first.',
-    unlockFailed: 'Unlock failed: {{message}}',
     disconnectTitle: 'Disconnect provider',
     disconnectMessage: 'Disconnect “{{name}}”? Its models will become unavailable until you enter the key again.',
     disconnect: 'Disconnect',
-    disconnectFailed: 'Disconnect failed: {{message}}',
     invalidAddress: 'The connection address must start with http(s)://.',
-    saveFailed: 'Save failed: {{message}}',
     recommended: 'Recommended',
     unlock: 'Unlock',
     credentialHint: 'Enter it once. The key is encrypted locally and used only for requests.',
@@ -1854,7 +1862,6 @@ export const enOnboardingProviders = {
     },
     copy: 'Copy guide',
     copied: 'Copied',
-    copyFailed: 'Copy failed: {{message}}',
     preview: 'Preview',
     previewSummary: 'Task prompt · Skill file',
     previewSummaryWithMcp: 'Task prompt · Skill file · MCP config',
@@ -1906,8 +1913,6 @@ export const enOnboardingProviders = {
     example:
       'Read my Nomi project list and tell me how many projects there are. Do not open, create or change projects, or generate anything.',
     addModelPointer: 'Want it to connect a new model for you? Get the guide on the Models page →',
-    connectFailed: 'Connection failed: {{message}}',
-    disconnectFailed: 'Failed to remove connection: {{message}}',
     status: {
       using: 'Recent activity',
       configured: 'Configured, waiting for a visit',
@@ -2240,6 +2245,7 @@ export const enOnboardingProviders = {
     },
   },
   dreamina: {
+    windowsInstall: 'One-click installation is unavailable on Windows. Install the Dreamina CLI in WSL or follow the official manual setup instructions.',
     name: 'Dreamina account',
     subtitle: 'Use Dreamina account access for Seedance 2.0 video',
     status: {
@@ -2386,6 +2392,7 @@ export const enOnboardingProviders = {
     hint: 'Workflows belong to each machine — different models installed, separate missing-file checks. You can tell which machine a model runs on from the canvas.',
     remove: 'Remove Machine',
     removeTitle: 'Remove this ComfyUI',
+    removeFailed: 'Could not remove this ComfyUI instance',
     removeMessage_one:
       'This removes "{{name}}" and its 1 workflow (it points at this machine’s address and would not work anyway). Your local one is unaffected.',
     removeMessage_other:
@@ -2423,7 +2430,6 @@ export const enOnboardingProviders = {
     unsupported: 'Template library is unavailable in this version',
   },
   comfyLocal: {
-    unsupportedProbe: 'Connection checks are unavailable in this version',
     enabledWithoutConnection: 'Enabled, but ComfyUI was not detected. Make sure it is running at this address.',
     enableFailed: 'Failed to enable',
     disableFailed: 'Failed to disable',

@@ -359,7 +359,7 @@ export function OnboardingWizard({
         models: [],
       })
       if (!res.ok || !res.registration) {
-        if (res.validation && Object.hasOwn(CONFIGURATION_HINT, res.validation)) {
+        if (res.validation && Object.prototype.hasOwnProperty.call(CONFIGURATION_HINT, res.validation)) {
           setConnectionSaveError(t(CONFIGURATION_HINT[res.validation]))
         } else {
           setConnectionSaveError(!res.error || res.error === 'Connection configuration failed'

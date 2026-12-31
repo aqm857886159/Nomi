@@ -1,3 +1,4 @@
+import { COMFY_WORKFLOW_INPUT } from '../../../electron/shared/contracts/comfyWorkflowInput'
 import { toolUserActionHint } from '../../../electron/shared/generationFailureCopy'
 import i18n from '../../i18n'
 import type { zhCN } from '../../i18n/resources'
@@ -31,6 +32,8 @@ function ownText(value: unknown, name: string): string | undefined {
 function shortFailure(error: unknown): string[] {
   const message = typeof error === 'string' ? error : ownText(error, 'message') ?? ''
   const code = ownText(error, 'laneCode') ?? ownText(error, 'code')
+  const input = code && ownText(COMFY_WORKFLOW_INPUT[uiFailureLocale()], code)
+  if (input) return [input]
   const action = toolUserActionHint(code ?? message)
   if (action) return [uiFailureLocale() === 'en' ? action.en : action.zh]
   for (const keys of [LANE_ERROR_TEXT_KEY, AGENT_TOOL_FAILURE_TEXT_KEY]) {
@@ -64,13 +67,13 @@ function shortFailure(error: unknown): string[] {
   return [reason, next && !next.includes('{{') ? next : i18n.t(CHECK_RESULT)]
 }
 
-/** operation 是无插值的操作失败标题。仅原因未知时用 unknownHint，已有完整提示可传 null。 */
+/** operation 是无插值的操作失败标题，界面自带标题时传 null。仅原因未知时用 unknownHint，已有完整提示可传 null。 */
 export function userFailureText(
-  operation: NoticeKey,
+  operation: NoticeKey | null,
   error: unknown,
   unknownHint: NoticeKey | null = CHECK_RESULT,
 ): UserText {
-  const title = fixedText(operation)
+  const title = operation ? fixedText(operation) : ''
   const detail = shortFailure(error)
   if (!detail.length && unknownHint) detail.push(fixedText(unknownHint))
   const lines = [title, ...detail].filter(Boolean)

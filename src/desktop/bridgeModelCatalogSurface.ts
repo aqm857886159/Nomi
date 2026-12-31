@@ -4,6 +4,7 @@
  * 从 src/desktop/bridge.ts 抽出来（R9）。只搬家、不改形状；bridge.ts 用
  * `modelCatalog: DesktopModelCatalogSurface` 组装。
  */
+import type { ComfyWorkflowAnalysisResult } from '../../electron/shared/contracts/comfyWorkflowInput'
 import type { CustomCallBridge } from './modelCatalogBridgeTypes'
 
 export type DesktopModelCatalogSurface = CustomCallBridge & {
@@ -43,7 +44,7 @@ export type DesktopModelCatalogSurface = CustomCallBridge & {
   probeLocalTextEndpoints?: () => Promise<{ hits: Array<{ id: 'ollama' | 'lmstudio' | 'localai'; label: string; baseUrl: string; models: string[] }> }>
   probeLocalTextCapability?: (payload: { baseUrl: string; modelId: string }) => Promise<{ verdict: 'agent' | 'chat-only' | 'unknown'; detail?: string }>
   /** 校验 + 识别 workflow_api.json 可绑定节点（同步）。analysis 结构见 comfyuiWorkflowImport.WorkflowAnalysis。 */
-  analyzeComfyWorkflow: (text: string) => { ok: true; analysis: unknown } | { ok: false; error: string }
+  analyzeComfyWorkflow: (text: string) => ComfyWorkflowAnalysisResult
   /** 缺件对账（异步问本机 /object_info）：缺节点类 + 引用了本机没有的模型文件 + combo 可选值。旧 preload 可能没有 → 可选。 */
   reconcileComfyWorkflow?: (text: string, vendorKey?: string) => Promise<
     | {
@@ -78,10 +79,7 @@ export type DesktopModelCatalogSurface = CustomCallBridge & {
     | { ok: false; error: string }
   >
   /** T1：贴什么格式都吃——界面格式借 ComfyUI 自己的前端转成 API 再分析。旧 preload 可能没有 → 可选。 */
-  analyzeComfyWorkflowSmart?: (text: string, vendorKey?: string) => Promise<
-    | { ok: true; analysis: unknown; convertedText?: string; sourceWorkflowText?: string }
-    | { ok: false; error: string }
-  >
+  analyzeComfyWorkflowSmart?: (text: string, vendorKey?: string) => Promise<ComfyWorkflowAnalysisResult>
   /** T2：读用户自己 ComfyUI 里的官方模板库（几百个）。null = 没连上/这台没有模板包。 */
   listComfyuiTemplates?: (vendorKey?: string) => Promise<Array<{
     name: string; title: string; description: string; group: string; groupType: string

@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesktopHttpCertificationRun, IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
+import { userFailureText } from '../../workbench/observability/userText'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { confirmDialog, DesignButton, DesignEmptyState, DesignSearchInput, NomiLoadingMark, VendorLogoImage } from '../../design'
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
@@ -118,7 +119,7 @@ export function ModelSettingsHome({
       getDesktopBridge()!.modelCatalog.clearVendorApiKey(c.vendorKey)
       setError('')
       onChanged()
-    } catch (e) { setError(t('onboardingProviders.vendorCard.disconnectFailed', { message: String(e) })) }
+    } catch (error) { setError(userFailureText('onboardingProviders.failure.disconnect', error)) }
   }
 
   const accounts = groups.apimart.filter(c => !c.savedOnly)

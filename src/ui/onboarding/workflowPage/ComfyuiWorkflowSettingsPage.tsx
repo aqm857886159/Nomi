@@ -15,6 +15,7 @@
  *   贴 JSON 导入 = 接入动作，留在 ComfyUI 卡里；
  *   改绑定/改字段/改名/删除 = 配置动作，全在这页。窄栏那套编辑态已同 commit 删除，不留并行版（P1）。
  */
+import { userFailureText } from '../../../workbench/observability/userText'
 import { CatalogNoticeBanner } from '../ModelCatalogNotices'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -182,7 +183,7 @@ export function ComfyuiWorkflowSettingsPage({
       setAnalysis(null)
       setBinding(null)
       setError(result
-        ? t('comfyuiWorkflowPage.errors.analyzeFailed', { error: result.error })
+        ? userFailureText(null, result, 'comfyuiWorkflowPage.errors.analyzeFailed')
         : t('comfyuiWorkflowPage.errors.unsupported'))
       return
     }
@@ -278,9 +279,7 @@ export function ComfyuiWorkflowSettingsPage({
       }
       return true
     } catch (value) {
-      setError(t('comfyuiWorkflowPage.errors.saveFailed', {
-        error: value instanceof Error ? value.message : String(value),
-      }))
+      setError(userFailureText('comfyuiWorkflowPage.errors.saveFailed', value))
       return false
     } finally {
       setBusy(false)
@@ -303,7 +302,7 @@ export function ComfyuiWorkflowSettingsPage({
       setSelectedModelKey(null)
       bumpAll()
     } catch (e) {
-      setError(t('comfyuiWorkflowPage.errors.deleteFailed', { error: e instanceof Error ? e.message : String(e) }))
+      setError(userFailureText('comfyuiWorkflowPage.errors.deleteFailed', e))
     }
   }, [selectedModelKey, catalog, labelOf, bumpAll, setError, t])
 
@@ -328,7 +327,7 @@ export function ComfyuiWorkflowSettingsPage({
       if (backend.vendorKey === vendorKey) setVendorKey(initialVendorKey)
       bumpAll()
     } catch (e) {
-      reportBackend(backend.vendorKey, e instanceof Error ? e.message : String(e))
+      reportBackend(backend.vendorKey, userFailureText('onboardingProviders.comfyInstance.removeFailed', e))
     }
   }, [vendorKey, initialVendorKey, bumpAll, reportBackend, t])
 
@@ -338,7 +337,7 @@ export function ComfyuiWorkflowSettingsPage({
       getDesktopBridge()?.modelCatalog?.upsertVendor({ key, baseUrlHint: address })
       bumpAll()
     } catch (e) {
-      reportBackend(key, e instanceof Error ? e.message : String(e))
+      reportBackend(key, userFailureText('modelSetup.saveFailed', e))
     }
   }, [bumpAll, reportBackend])
 

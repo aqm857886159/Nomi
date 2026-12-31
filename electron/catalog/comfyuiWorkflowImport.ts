@@ -13,6 +13,7 @@ import { COMFYUI_VENDOR_KEY, type HttpOperation, type Model, type Mapping } from
 import type { CapabilityModelDraft } from "../providerAdapter/promotionMeta";
 import type { ModelParameterControl } from "../shared/videoCapabilities/types";
 import { desktopT } from "../i18n";
+import type { ComfyWorkflowInputCode } from "../shared/contracts/comfyWorkflowInput";
 import type { ComfyComboValue, ComfyObjectInfoIndex } from "../comfyuiObjectInfo";
 import { normalizeWorkflowBinding } from "./comfyuiWorkflowBindingNormalize";
 import { comfyOutputCandidates, resolveComfyWorkflowOutput, suggestedComfyOutput } from "./comfyuiWorkflowOutput";
@@ -243,25 +244,31 @@ function pushScalarWidgetCandidate(candidates: NodeInputCandidate[], nodeId: str
   pushUniqueCandidate(candidates, { nodeId, inputKey, classType: node.class_type ?? "", title: node._meta?.title, value });
 }
 
+export class ComfyWorkflowInputError extends Error {
+  constructor(readonly code: ComfyWorkflowInputCode) {
+    super(desktopT(code));
+  }
+}
+
 /** 解析 + 校验 workflow_api.json。非 API 格式（UI 保存格式）给明确可行动的提示。 */
 export function parseComfyApiWorkflow(text: string): ComfyGraph {
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
-    throw new Error(desktopT("comfyWorkflow.invalidJson"));
+    throw new ComfyWorkflowInputError("comfyWorkflow.invalidJson");
   }
-  if (!json || typeof json !== "object" || Array.isArray(json)) throw new Error(desktopT("comfyWorkflow.invalidShape"));
+  if (!json || typeof json !== "object" || Array.isArray(json)) throw new ComfyWorkflowInputError("comfyWorkflow.invalidShape");
   const obj = json as Record<string, unknown>;
   // UI 保存格式（nodes[]+links[]）≠ API 格式 → 明确提示（治「导错格式」最常见坑）。
   if (Array.isArray(obj.nodes) || Array.isArray(obj.links)) {
-    throw new Error(desktopT("comfyWorkflow.uiFormat"));
+    throw new ComfyWorkflowInputError("comfyWorkflow.uiFormat");
   }
-  const entries = Object.entries(obj);
-  if (entries.length === 0) throw new Error(desktopT("comfyWorkflow.empty"));
-  for (const [id, node] of entries) {
+  const entries = Object.values(obj);
+  if (entries.length === 0) throw new ComfyWorkflowInputError("comfyWorkflow.empty");
+  for (const node of entries) {
     if (!node || typeof node !== "object" || Array.isArray(node) || typeof (node as ComfyNode).class_type !== "string") {
-      throw new Error(desktopT("comfyWorkflow.missingClassType", { id }));
+      throw new ComfyWorkflowInputError("comfyWorkflow.missingClassType");
     }
   }
   return obj as ComfyGraph;

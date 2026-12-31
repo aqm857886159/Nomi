@@ -13,6 +13,7 @@
  * 不留并行版（P1）。**别再把编辑态加回来**——同一件事两个长得不一样的界面正是要治的病。
  * 角色/参数互斥规则的单一真相源在 comfyuiWorkflowBinding.ts，两条路共用同一份。
  */
+import { userFailureText } from '../../workbench/observability/userText'
 import i18n from '../../i18n'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -168,6 +169,7 @@ export function ComfyuiWorkflowImportPanel({ onImported, onVerificationRequested
   }, [vendorKey])
 
   const reset = React.useCallback(() => {
+    ++reconcileSeq.current
     setText(''); setAnalysis(null); setBinding(null); setLabelZh(''); setError(''); setReconcile(null); setUiWorkflowText('')
   }, [])
 
@@ -176,37 +178,31 @@ export function ComfyuiWorkflowImportPanel({ onImported, onVerificationRequested
    * 转成功就把编辑框里的原文换成 API 文本——后续导入/编辑链只面对一种形态（不留两套并行）。
    * 老 preload（没有 smart 口）回落到原来的同步分析，行为与今天一致。
    */
-  const analyze = React.useCallback(() => {
+  const analyze = React.useCallback(async () => {
     setError('')
-    const smart = catalog?.analyzeComfyWorkflowSmart
-    if (!smart) {
-      const r = catalog?.analyzeComfyWorkflow?.(text)
-      if (!r) { setError(t('onboardingProviders.comfyWorkflow.unsupported')); return }
-      if (!r.ok) { setError(r.error); setAnalysis(null); setBinding(null); setReconcile(null); return }
-      const a = r.analysis as Analysis
-      setAnalysis(a)
-      setBinding(bindingFromAnalysis(a))
-      runReconcile(text)
-      return
-    }
+    const seq = ++reconcileSeq.current
     setBusy(true)
-    void smart(text, vendorKey)
-      .then((r) => {
-        if (!r.ok) { setError(r.error); setAnalysis(null); setBinding(null); setReconcile(null); return }
-        const effectiveText = r.convertedText ?? text
-        if (r.convertedText) {
-          setText(r.convertedText)
-          setUiWorkflowText(r.sourceWorkflowText ?? text)
-        } else {
-          setUiWorkflowText('')
-        }
-        const a = r.analysis as Analysis
-        setAnalysis(a)
-        setBinding(bindingFromAnalysis(a))
-        runReconcile(effectiveText)
-      })
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setBusy(false))
+    try {
+      const smart = catalog?.analyzeComfyWorkflowSmart
+      const result = smart ? await smart(text, vendorKey) : catalog?.analyzeComfyWorkflow?.(text)
+      if (seq !== reconcileSeq.current) return
+      if (!result) { setError(t('onboardingProviders.comfyWorkflow.unsupported')); return }
+      if (!result.ok) {
+        setError(userFailureText(null, result, 'comfyuiWorkflowPage.errors.analyzeFailed'))
+        return
+      }
+      const converted = result.convertedText
+      if (converted) setText(converted)
+      setUiWorkflowText(converted ? result.sourceWorkflowText ?? text : '')
+      const next = result.analysis as Analysis
+      setAnalysis(next)
+      setBinding(bindingFromAnalysis(next))
+      runReconcile(converted ?? text)
+    } catch (error) {
+      if (seq === reconcileSeq.current) setError(userFailureText(null, error, 'comfyuiWorkflowPage.errors.analyzeFailed'))
+    } finally {
+      setBusy(false)
+    }
   }, [catalog, text, t, runReconcile, vendorKey])
 
   const paramKeyError = React.useMemo(() => {
@@ -238,7 +234,7 @@ export function ComfyuiWorkflowImportPanel({ onImported, onVerificationRequested
       onImported()
       onVerificationRequested?.()
     } catch (value) {
-      setError(value instanceof Error ? value.message : String(value))
+      setError(userFailureText('comfyuiWorkflowPage.errors.saveFailed', value))
     } finally { setBusy(false) }
   }, [binding, text, labelZh, reset, onImported, onVerificationRequested, paramKeyError, reconcile, vendorKey, uiWorkflowText, t])
 
@@ -382,7 +378,7 @@ export function ComfyuiWorkflowImportPanel({ onImported, onVerificationRequested
       </div>
       <textarea
         value={text}
-        onChange={(e) => { setText(e.target.value); setAnalysis(null); setBinding(null); setError(''); setReconcile(null) }}
+        onChange={(e) => { ++reconcileSeq.current; setText(e.target.value); setUiWorkflowText(''); setAnalysis(null); setBinding(null); setError(''); setReconcile(null) }}
         spellCheck={false}
         aria-label={t('onboardingProviders.comfyWorkflow.pasteArea')}
         placeholder={t('onboardingProviders.comfyWorkflow.jsonPlaceholder')}

@@ -72,6 +72,17 @@ const back = 'data-self-check-back'
 const startButton = 'data-self-check-start'
 
 describe('integration self-check exit', () => {
+  it('does not echo a transport error or offer an immediate second submission', async () => {
+    const { find, click, start, onDone, ack } = await mount()
+    start.mockRejectedValueOnce(new Error('DEMO_PRIVATE_FIELD_104'))
+    await click(startButton)
+    expect(find('role', 'alert').children).toBe(i18n.t('modelSetup.integrationSelfCheckUnknown'))
+    expect(find(startButton).disabled).toBe(true)
+    expect(find(back).disabled).toBe(false)
+    expect(onDone).not.toHaveBeenCalled()
+    expect(ack).not.toHaveBeenCalled()
+  })
+
   it('offers both exits and an enabled Start in the ready page shell', async () => {
     const { find } = await mount()
     find('data-model-settings-page', 'selfCheck')

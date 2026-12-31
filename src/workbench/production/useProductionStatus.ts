@@ -96,7 +96,7 @@ export function useProductionStatus(options: { enabled?: boolean } = {}) {
   const actionInFlightRef = React.useRef(false)
   const [failure, setFailure] = React.useState<{ identity: string; message: string } | null>(null)
   const identity = production.run ? `production-run:${production.run.projectId}:${production.run.runId}` : ''
-  const reportFailure = React.useCallback((error: unknown, reason: Parameters<typeof userFailureText>[0]) => {
+  const reportFailure = React.useCallback((error: unknown, reason: NonNullable<Parameters<typeof userFailureText>[0]>) => {
     notify({
       identity, reason, level: 'inline', type: 'error',
       message: userFailureText(reason, error),

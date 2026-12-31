@@ -10,6 +10,7 @@
  * 检测复用 Tier-1 的 reconcileComfyWorkflow（/object_info 对账）；提交统一进入
  * integration session handoff，不直接启用 Catalog。
  */
+import { userFailureText } from '../../workbench/observability/userText'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMovie, IconCheck, IconX, IconCopy, IconExternalLink, IconRefresh, IconAlertTriangle } from '@tabler/icons-react'
@@ -77,7 +78,7 @@ export function ComfyuiPresetSection({ vendorKey, modelLabels, onImported, onVer
       onImported()
       onVerificationRequested?.()
     } catch (error) {
-      report(preset.key, error instanceof Error ? error.message : String(error))
+      report(preset.key, userFailureText('comfyuiWorkflowPage.errors.saveFailed', error))
     } finally { setBusy(false) }
   }
 
@@ -167,7 +168,7 @@ export function ComfyuiPresetSection({ vendorKey, modelLabels, onImported, onVer
                         type="button"
                         aria-label={t('onboardingProviders.comfyPreset.copyName', { name: m.file })}
                         title={t('onboardingProviders.comfyPreset.copyNameShort')}
-                        onClick={() => { report(preset.key, ''); void navigator.clipboard.writeText(m.file).then(() => report(preset.key, t('onboardingProviders.comfyPreset.copied'))).catch((error: unknown) => report(preset.key, error instanceof Error ? error.message : String(error))) }}
+                        onClick={() => { report(preset.key, ''); void navigator.clipboard.writeText(m.file).then(() => report(preset.key, t('onboardingProviders.comfyPreset.copied'))).catch((error: unknown) => report(preset.key, userFailureText('onboardingProviders.assistedOnboarding.task.copyFailed', error, null))) }}
                         className="grid size-6 shrink-0 place-items-center rounded-nomi-sm text-nomi-ink-30 hover:bg-nomi-ink-05 hover:text-nomi-ink-60"
                       >
                         <IconCopy size={13} stroke={1.7} />

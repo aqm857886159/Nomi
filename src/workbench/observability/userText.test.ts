@@ -32,10 +32,24 @@ describe.each(['zh-CN', 'en'] as const)('操作失败的短提示（%s）', (loc
     }
     expect(userFailureText(operation, privateLine, 'common.reload')).toContain(i18n.t('common.reload'))
     expect(userFailureText(operation, privateLine, null)).toBe(heading)
+    expect(userFailureText(null, privateLine)).toBe(i18n.t(check))
+    expect(userFailureText(null, privateLine, 'common.reload')).toBe(i18n.t('common.reload'))
     expect(userFailureText(privateLine as typeof operation, privateLine)).not.toContain(privateLine)
     expectTypeOf<string>().not.toMatchTypeOf<UserText>()
     expectTypeOf<string>().not.toMatchTypeOf<Parameters<typeof userFailureText>[0]>()
     expectTypeOf(projectOperationFailureText('save', new Error(privateLine), i18n.t)).toEqualTypeOf<UserText>()
+  })
+
+  it('工作流输入只展示当前语言的固定说明，旧回执与未知代码保留通用指引', async () => {
+    await i18n.changeLanguage(locale)
+    const hint = 'comfyuiWorkflowPage.errors.analyzeFailed'
+    const known = userFailureText(null, { code: 'comfyWorkflow.missingClassType', error: privateLine }, hint)
+    expect(known).toContain('class_type')
+    expect(known).not.toContain(privateLine)
+    expect(known).not.toContain('{{')
+    for (const code of ['comfyWorkflow.unsupportedOutput', '__proto__', undefined]) {
+      expect(userFailureText(null, { code, error: privateLine }, hint)).toBe(i18n.t(hint))
+    }
   })
 
   it('机器码选择词典，原报错、上游详情和不可信插值没有进入提示的通道', async () => {

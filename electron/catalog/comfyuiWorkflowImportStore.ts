@@ -1,10 +1,12 @@
 // 本地 ComfyUI「导入工作流」的 store 集成层（S3 电子侧薄壳）。
 // 纯解析/建图/建 model+mapping 在 comfyuiWorkflowImport（可测、零副作用）；这里只接 store 写 + 生成唯一
 // modelKey + 把异常包成 { ok:false, error } 供 IPC 透传。独立成文件是为了不把 catalogStore 顶破 800 行门。
+import type { ComfyWorkflowAnalysisResult } from "../shared/contracts/comfyWorkflowInput";
 import { mutateCatalog, readCatalog } from "./catalogStore";
 import { metaWithoutExtraHeaders } from "./networkConfigStore";
 import { isJsonRecord } from "../jsonUtils";
 import {
+  ComfyWorkflowInputError,
   parseComfyApiWorkflow,
   analyzeComfyWorkflow,
   collectGraphEnumOptions,
@@ -27,9 +29,7 @@ import {
   type StagedVendorIdentity,
 } from "./stagedVendorIdentity";
 
-export type AnalyzeWorkflowResult =
-  | { ok: true; analysis: WorkflowAnalysis; /** 转换后的 API 文本 + 原 UI 图（执行/可复现各用一份）。 */ convertedText?: string; sourceWorkflowText?: string }
-  | { ok: false; error: string };
+export type AnalyzeWorkflowResult = ComfyWorkflowAnalysisResult<WorkflowAnalysis>;
 export type ImportWorkflowResult = {
   ok: true;
   modelKey: string;
@@ -63,6 +63,7 @@ export function analyzeComfyWorkflowText(text: unknown): AnalyzeWorkflowResult {
     const graph = parseComfyApiWorkflow(String(text ?? ""));
     return { ok: true, analysis: analyzeComfyWorkflow(graph) };
   } catch (e) {
+    if (e instanceof ComfyWorkflowInputError) return { ok: false, code: e.code, error: e.message };
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
 }
@@ -83,7 +84,7 @@ export async function analyzeComfyWorkflowTextSmart(text: unknown, vendorKey?: u
   const converted = await convertUiWorkflowToApi(String(vendor?.baseUrlHint || ""), raw);
   if (!converted.ok) {
     // 转不动 → 保持解析层的恢复指引，并把转换失败原因附后，便于排查。
-    return { ok: false, error: `${direct.ok ? "" : direct.error}（自动转换也没成：${converted.error}）` };
+    return { ...direct, error: `${direct.error}（自动转换也没成：${converted.error}）` };
   }
   const convertedText = JSON.stringify(converted.api, null, 2);
   const after = analyzeComfyWorkflowText(convertedText);

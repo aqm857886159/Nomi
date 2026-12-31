@@ -10,6 +10,7 @@
  * 缺件闸复用既有 reconcile；提交统一进入 integration session handoff，
  * 不直接写入 Catalog 或绕过 canonical certification。
  */
+import { userFailureText } from '../../workbench/observability/userText'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconBooks, IconCheck, IconX, IconExternalLink, IconRefresh, IconAlertTriangle, IconSearch } from '@tabler/icons-react'
@@ -87,15 +88,20 @@ export function ComfyuiTemplateLibrary({ vendorKey, modelLabels, onImported, onV
     })
   }, [list, group, query])
 
+  const detailRequest = React.useRef(0)
   const openDetail = React.useCallback((name: string) => {
+    const request = ++detailRequest.current
     if (openName === name) { setOpenName(null); setDetail(null); return }
     setOpenName(name)
     const call = catalog?.getComfyuiTemplateDetail
     if (!call) { setDetail({ error: t('onboardingProviders.comfyTemplates.unsupported') }); return }
     setDetail('loading')
+    const present = (value: Detail | { error: string }) => {
+      if (request === detailRequest.current && currentVendor.current === vendorKey) setDetail(value)
+    }
     void call(name, vendorKey)
-      .then((r) => setDetail((r as Detail | { error: string }) ?? { error: t('onboardingProviders.comfyTemplates.detailFailed') }))
-      .catch((e) => setDetail({ error: e instanceof Error ? e.message : String(e) }))
+      .then((r) => present(r && !('error' in r) ? r : { error: userFailureText('onboardingProviders.comfyTemplates.detailFailed', r?.error, null) }))
+      .catch((e) => present({ error: userFailureText('onboardingProviders.comfyTemplates.detailFailed', e, null) }))
   }, [catalog, openName, vendorKey, t])
 
   if (!catalog) return null
@@ -116,7 +122,7 @@ export function ComfyuiTemplateLibrary({ vendorKey, modelLabels, onImported, onV
       onImported()
       onVerificationRequested?.()
     } catch (error) {
-      report(entry.name, error instanceof Error ? error.message : String(error))
+      report(entry.name, userFailureText('comfyuiWorkflowPage.errors.saveFailed', error))
     } finally { setBusy(false) }
   }
 
