@@ -24,7 +24,7 @@ afterEach(() => {
 
 /** 仓库里的真实样本（2026-08-26 agnes 预检，new-api 网关）：第 1 条是模型无权访问，第 2 条是余额不够预扣。 */
 const PAID_RECHECK = JSON.parse(
-  fs.readFileSync(path.resolve(__dirname, "../../outputs/agnes-gemini-preflight-20260826/paid-recheck.json"), "utf8"),
+  fs.readFileSync(path.resolve(__dirname, "vendorFailureCorpus.agnes.json"), "utf8"),
 ) as Array<{ http_status: number; error: string }>;
 
 type Row = {
