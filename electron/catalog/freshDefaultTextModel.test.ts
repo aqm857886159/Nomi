@@ -38,7 +38,7 @@ function priorityOf(state: CatalogState, modelKey: string): unknown {
   return (row?.meta as Record<string, unknown> | undefined)?.autoTextPriority;
 }
 
-describe("gemini-4-neon default text model is fresh-install-only", () => {
+describe("automatic default assistant: every install gets the same code-owned order", () => {
   const cleanups: Array<() => void> = [];
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -66,9 +66,8 @@ describe("gemini-4-neon default text model is fresh-install-only", () => {
       restore();
       world.cleanup();
     });
-    // Seed as a non-fresh (pre-existing) catalog so gemini-4-neon starts without autoTextPriority.
     mutateCatalog((tx, state) => {
-      const seeded = applyBuiltinSeeds(state, NOW, { isFreshCatalog: false }).state;
+      const seeded = applyBuiltinSeeds(state, NOW).state;
       if (transform) transform(seeded);
       Object.assign(state, seeded);
       for (const vendor of state.vendors) {
@@ -80,43 +79,56 @@ describe("gemini-4-neon default text model is fresh-install-only", () => {
     return world;
   }
 
-  it("1 & 2. brand-new install selects gemini-4-neon on boot 1 and keeps priority 3 on boot 2+ (even after unrelated drift)", () => {
-    freshSettingsEnv();
-    // Boot 1: model-catalog.json does not exist -> isFreshCatalog: true
-    ensureBuiltinModelSeeds();
-    const boot1 = readCatalog();
-    expect(priorityOf(boot1, "gemini-4-neon")).toBe(3);
-    expect(priorityOf(boot1, "deepseek-v4-pro")).toBe(2);
-    expect(priorityOf(boot1, "deepseek-v4.1-flash")).toBe(1);
-    expect(topAutomaticModels(boot1)).toEqual(["gemini-4-neon", "deepseek-v4-pro", "deepseek-v4.1-flash"]);
-
-    // Enable apimart with authType: none so chooseTextModel runs end-to-end against disk catalog.
+  function onlyApimartOnDisk() {
     mutateCatalog((tx, state) => {
-      const apimart = state.vendors.find((vendor) => vendor.key === "apimart")!;
-      tx.upsertVendor({ key: apimart.key, enabled: true, authType: "none" });
       for (const vendor of state.vendors) {
-        if (vendor.key !== "apimart") tx.upsertVendor({ key: vendor.key, enabled: false });
+        tx.upsertVendor(vendor.key === "apimart"
+          ? { key: vendor.key, enabled: true, authType: "none" }
+          : { key: vendor.key, enabled: false });
       }
     });
-    expect(chooseTextModel().model.modelKey).toBe("gemini-4-neon");
+  }
 
-    // Boot 2: model-catalog.json now exists -> isFreshCatalog: false, keeps priority 3
+  /**
+   * 0.25.2 全新装机留在盘上的样子：那一版只在全新目录首次播种时给 gemini-4-neon 写 `autoTextPriority: 3`
+   * （v0.25.2 的 seedModelMeta.initialModelMeta + APIMART_FRESH_AUTO_TEXT_PRIORITY），此后对账原样保留。
+   */
+  function seed025FreshInstall() {
     ensureBuiltinModelSeeds();
-    const boot2 = readCatalog();
-    expect(priorityOf(boot2, "gemini-4-neon")).toBe(3);
-    expect(chooseTextModel().model.modelKey).toBe("gemini-4-neon");
-
-    // Boot 3 with unrelated meta/pricing drift on gemini-4-neon -> reconciles drift without wiping autoTextPriority: 3
     mutateCatalog((tx, state) => {
       const neon = state.models.find((model) => model.vendorKey === "apimart" && model.modelKey === "gemini-4-neon")!;
-      tx.upsertModel({ ...neon, meta: { ...(neon.meta as Record<string, unknown>), supportsImageInput: false } });
+      tx.upsertModel({ ...neon, meta: { ...(neon.meta as Record<string, unknown>), autoTextPriority: 3 } });
     });
+    onlyApimartOnDisk();
+    expect(priorityOf(readCatalog(), "gemini-4-neon")).toBe(3);
+  }
+
+  it("1. brand-new install defaults to deepseek-v4-pro and stays there on the next boot", () => {
+    freshSettingsEnv();
     ensureBuiltinModelSeeds();
-    const boot3 = readCatalog();
-    const neonAfterDrift = boot3.models.find((model) => model.vendorKey === "apimart" && model.modelKey === "gemini-4-neon")!;
-    expect((neonAfterDrift.meta as Record<string, unknown>).supportsImageInput).toBe(true);
-    expect((neonAfterDrift.meta as Record<string, unknown>).autoTextPriority).toBe(3);
-    expect(chooseTextModel().model.modelKey).toBe("gemini-4-neon");
+    onlyApimartOnDisk();
+    expect(chooseTextModel().model.modelKey).toBe("deepseek-v4-pro");
+
+    ensureBuiltinModelSeeds();
+    expect(chooseTextModel().model.modelKey).toBe("deepseek-v4-pro");
+    expect(priorityOf(readCatalog(), "gemini-4-neon")).toBeUndefined();
+  });
+
+  it("2. a 0.25.2 fresh install (software-picked gemini-4-neon on disk) moves to deepseek-v4-pro after one boot", () => {
+    const { settingsDir } = freshSettingsEnv();
+    seed025FreshInstall();
+
+    ensureBuiltinModelSeeds();
+    expect(chooseTextModel().model.modelKey).toBe("deepseek-v4-pro");
+    const file = path.join(settingsDir, "model-catalog.json");
+    const upgraded = fs.readFileSync(file, "utf8");
+    const neon = (JSON.parse(upgraded) as CatalogState).models.find((m) => m.vendorKey === "apimart" && m.modelKey === "gemini-4-neon")!;
+    expect(neon.meta).not.toHaveProperty("autoTextPriority");
+    // Gemini 仍在列表里，手选照用。
+    expect(chooseTextModel("gemini-4-neon", false, "apimart").model.modelKey).toBe("gemini-4-neon");
+
+    ensureBuiltinModelSeeds();
+    expect(fs.readFileSync(file, "utf8")).toBe(upgraded);
   });
 
   it("3. existing install upgrading directly (no gemini-4-neon yet) stays on deepseek-v4-pro", () => {
@@ -189,53 +201,23 @@ describe("gemini-4-neon default text model is fresh-install-only", () => {
     expect(topAutomaticModels(migrated, 2)).toEqual(["deepseek-v4-pro", "deepseek-v4.1-flash"]);
   });
 
-  it("7. explicit user selection (nomi.assistantModel) is never overridden by fresh/non-fresh boots or re-seeds", () => {
+  it("7. a model the user picked (nomi.assistantModel) survives the upgrade unchanged", () => {
     freshSettingsEnv();
-    ensureBuiltinModelSeeds(); // fresh boot 1 -> gemini-4-neon: 3
-    mutateCatalog((tx, state) => {
-      const apimart = state.vendors.find((vendor) => vendor.key === "apimart")!;
-      tx.upsertVendor({ key: apimart.key, enabled: true, authType: "none" });
-      for (const vendor of state.vendors) {
-        if (vendor.key !== "apimart") tx.upsertVendor({ key: vendor.key, enabled: false });
-      }
-    });
+    seed025FreshInstall();
+    const userPicks = ["gpt-6-luna", "deepseek-v4.1-flash", "gemini-4-neon"] as const;
+    const picked = () => userPicks.flatMap((pick) => [false, true].map((image) => chooseTextModel(pick, image, "apimart").model.modelKey));
+    const before = picked();
+    expect(before).toEqual(userPicks.flatMap((pick) => [pick, pick]));
 
-    const userPicks = ["gpt-6-luna", "deepseek-v4-pro", "gemini-4-neon"] as const;
-    // Assert immutability across fresh boot, subsequent boots, and explicit re-seeds.
-    for (const pick of userPicks) {
-      expect(chooseTextModel(pick, false, "apimart").model.modelKey).toBe(pick);
-      expect(chooseTextModel(pick, true, "apimart").model.modelKey).toBe(pick);
-    }
-
-    ensureBuiltinModelSeeds(); // boot 2 (non-fresh)
-    for (const pick of userPicks) {
-      expect(chooseTextModel(pick, false, "apimart").model.modelKey).toBe(pick);
-      expect(chooseTextModel(pick, true, "apimart").model.modelKey).toBe(pick);
-    }
-
-    const empty: CatalogState = { version: 11, vendors: [], models: [], mappings: [], apiKeysByVendor: {} };
-    const variants = [
-      withApimartOnly(applyBuiltinSeeds(empty, NOW, { isFreshCatalog: true }).state),
-      withApimartOnly(applyBuiltinSeeds(empty, NOW, { isFreshCatalog: false }).state),
-      withApimartOnly(applyBuiltinSeeds(applyBuiltinSeeds(empty, NOW, { isFreshCatalog: false }).state, LATER, { isFreshCatalog: true }).state),
-    ];
-
-    for (const state of variants) {
-      const availability = createCatalogAvailability(state, () => "ok");
-      for (const pick of userPicks) {
-        expect(selectTextModelCandidates(state, { vendorKey: "apimart", modelKey: pick }, false, availability).map((c) => c.model.modelKey))
-          .toEqual([pick]);
-        expect(selectTextModelCandidates(state, { vendorKey: "apimart", modelKey: pick }, true, availability).map((c) => c.model.modelKey))
-          .toEqual([pick]);
-      }
-    }
+    ensureBuiltinModelSeeds();
+    expect(picked()).toEqual(before);
   });
 
   it("8. retired/removed/suppressed default cleanly falls back for both text-only and image conversations", () => {
     const empty: CatalogState = { version: 11, vendors: [], models: [], mappings: [], apiKeysByVendor: {} };
 
-    // Existing install: deepseek-v4-pro disabled, removed, or suppressed -> falls back to deepseek-v4.1-flash (text) & vision model (image).
-    const existing = withApimartOnly(applyBuiltinSeeds(empty, NOW, { isFreshCatalog: false }).state);
+    // Default deepseek-v4-pro disabled, removed, or suppressed -> falls back to deepseek-v4.1-flash (text) & vision model (image).
+    const existing = withApimartOnly(applyBuiltinSeeds(empty, NOW).state);
     const existingVariants: CatalogState[] = [
       {
         ...existing,
@@ -280,18 +262,6 @@ describe("gemini-4-neon default text model is fresh-install-only", () => {
     expect(prunedImageTop.modelKey).not.toBe("gemini-3.8-flash");
     expect(modelImageInputSupport(prunedImageTop)).toBe("supported");
 
-    // Fresh install default (gemini-4-neon) disabled/removed -> falls back to deepseek-v4-pro (text) & gemini-3.8-flash (image).
-    const fresh = withApimartOnly(applyBuiltinSeeds(empty, NOW, { isFreshCatalog: true }).state);
-    const freshWithoutNeon: CatalogState = {
-      ...fresh,
-      models: fresh.models.map((m) => (m.vendorKey === "apimart" && m.modelKey === "gemini-4-neon" ? { ...m, enabled: false } : m)),
-    };
-    const freshAvailability = createCatalogAvailability(freshWithoutNeon, () => "ok");
-    expect(selectTextModelCandidates(freshWithoutNeon, undefined, false, freshAvailability)[0]!.model.modelKey).toBe("deepseek-v4-pro");
-    const freshImageTop = selectTextModelCandidates(freshWithoutNeon, undefined, true, freshAvailability)[0]!.model;
-    expect(freshImageTop.modelKey).toBe("gemini-3.8-flash");
-    expect(modelImageInputSupport(freshImageTop)).toBe("supported");
-
     // Explicit preference on retired models lands on registered vision-capable successors.
     for (const [retired, successor] of [
       ["deepseek-v4-flash", "deepseek-v4.1-flash"],
@@ -303,7 +273,7 @@ describe("gemini-4-neon default text model is fresh-install-only", () => {
     }
   });
 
-  it("non-fresh re-seed (e.g. default applyBuiltinSeeds on whole-vendor restore) never sets gemini-4-neon priority", () => {
+  it("re-seeding a removed vendor (whole-vendor restore) lands on the same default", () => {
     const empty: CatalogState = { version: 11, vendors: [], models: [], mappings: [], apiKeysByVendor: {} };
     const existing = applyBuiltinSeeds(empty, NOW).state;
     const withoutApimart = {
@@ -312,7 +282,6 @@ describe("gemini-4-neon default text model is fresh-install-only", () => {
     };
     const reseeded = applyBuiltinSeeds(withoutApimart, LATER).state;
     expect(priorityOf(reseeded, "gemini-4-neon")).toBeUndefined();
-    expect(priorityOf(reseeded, "deepseek-v4-pro")).toBe(2);
     expect(topAutomaticModels(reseeded, 2)).toEqual(["deepseek-v4-pro", "deepseek-v4.1-flash"]);
   });
 });

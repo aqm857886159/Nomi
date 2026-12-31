@@ -330,7 +330,7 @@ export function runCatalogStartupSeed(deps: {
   reconcile: (state: CatalogState) => { state: PersistedCatalogState; hadLockedCheck: boolean };
   migrate: (state: CatalogState, write: (next: CatalogState) => CatalogState) => CatalogState;
   writeCatalog: (state: PersistedCatalogState, options?: { skipPreMigrationSnapshot?: boolean }) => PersistedCatalogState;
-  applySeeds: (base: CatalogState, now: string, opts: { isFreshCatalog: boolean }) => { state: CatalogState; changed: boolean };
+  applySeeds: (base: CatalogState, now: string) => { state: CatalogState; changed: boolean };
   commit: (state: PersistedCatalogState) => void;
   onFreshInstall?: () => void;
 }): void {
@@ -342,9 +342,7 @@ export function runCatalogStartupSeed(deps: {
   const current = outcome.kind === "ok" ? outcome.raw : null;
   const migrated = current ? migrateReconciledCatalogNonFatal(current, deps) : null;
   if (migrated?.writeRefused) return;
-  const { state, changed } = deps.applySeeds(migrated ? migrated.state : defaultCatalogState(), new Date().toISOString(), {
-    isFreshCatalog: current === null,
-  });
+  const { state, changed } = deps.applySeeds(migrated ? migrated.state : defaultCatalogState(), new Date().toISOString());
   if (!current || changed) {
     try {
       deps.commit(state as PersistedCatalogState);

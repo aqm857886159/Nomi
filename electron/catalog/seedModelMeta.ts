@@ -1,5 +1,3 @@
-import { APIMART_FRESH_AUTO_TEXT_PRIORITY } from "./apimartTexts";
-import { APIMART_VENDOR_SEED } from "./apimartVendor";
 import { CANONICAL_MODEL_IDS, curatedCatalogLifecycle } from "./seedModelIdentity";
 import type { Model } from "./types";
 
@@ -16,7 +14,7 @@ export type CuratedModel = {
   free?: true;
 };
 
-function curatedModelMeta(c: CuratedModel): Record<string, unknown> {
+export function curatedModelMeta(c: CuratedModel): Record<string, unknown> {
   const canonicalId = CANONICAL_MODEL_IDS[c.modelKey];
   return {
     ...(c.archetypeId ? { archetypeId: c.archetypeId } : {}),
@@ -26,22 +24,7 @@ function curatedModelMeta(c: CuratedModel): Record<string, unknown> {
   };
 }
 
-export function initialModelMeta(c: CuratedModel, vendorKey: string, isFreshCatalog: boolean) {
-  const curatedMeta = curatedModelMeta(c);
-  const freshPriority =
-    isFreshCatalog &&
-    vendorKey === APIMART_VENDOR_SEED.key &&
-    Object.prototype.hasOwnProperty.call(APIMART_FRESH_AUTO_TEXT_PRIORITY, c.modelKey)
-      ? APIMART_FRESH_AUTO_TEXT_PRIORITY[c.modelKey]
-      : undefined;
-  return freshPriority !== undefined ? { ...curatedMeta, autoTextPriority: freshPriority } : curatedMeta;
-}
-
-// 已有行保留原优先级，缺失时只补 curated 声明的值，避免老装机被切到新装机默认模型。
-export function modelMetaForReconciliation(c: CuratedModel, exMeta: Record<string, unknown>): Record<string, unknown> {
-  const { autoTextPriority, ...forcedMeta } = curatedModelMeta(c);
-  return {
-    ...forcedMeta,
-    ...(exMeta.autoTextPriority === undefined && autoTextPriority !== undefined ? { autoTextPriority } : {}),
-  };
+// 自动挑默认模型的先后（`autoTextPriority`）全归代码：声明里没有的，盘上旧值不算数。新装、升级同一套。
+export function modelMetaForReconciliation(c: CuratedModel): Record<string, unknown> {
+  return { autoTextPriority: undefined, ...curatedModelMeta(c) };
 }

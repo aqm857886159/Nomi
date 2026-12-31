@@ -22,9 +22,9 @@ type OwnerEntry = {
 
 const OWNER_MODELS = ownerMapJson.models as Record<string, OwnerEntry>;
 
-function resolveDefaultAssistant(isFreshCatalog: boolean) {
+function resolveDefaultAssistant() {
   const empty: CatalogState = { version: 11, vendors: [], models: [], mappings: [], apiKeysByVendor: {} };
-  const seeded = applyBuiltinSeeds(empty, "2026-12-28T00:00:00.000Z", { isFreshCatalog }).state;
+  const seeded = applyBuiltinSeeds(empty, "2026-12-28T00:00:00.000Z").state;
   const apimartOnly: CatalogState = {
     ...seeded,
     vendors: seeded.vendors.map((vendor) => ({
@@ -35,16 +35,14 @@ function resolveDefaultAssistant(isFreshCatalog: boolean) {
   };
   const availability = createCatalogAvailability(apimartOnly, () => "ok");
   const top = selectTextModelCandidates(apimartOnly, undefined, false, availability)[0];
-  expect(top, `expected default assistant for isFreshCatalog=${String(isFreshCatalog)}`).toBeDefined();
+  expect(top, "expected a default assistant").toBeDefined();
   return top!;
 }
 
 describe("default assistant model capability registry gate (#350)", () => {
-  it.each([
-    { label: "fresh-install", isFreshCatalog: true },
-    { label: "existing-install", isFreshCatalog: false },
-  ])("$label default assistant has explicit, non-empty capability metadata end-to-end", ({ isFreshCatalog }) => {
-    const { vendor, model } = resolveDefaultAssistant(isFreshCatalog);
+  // 2027-01-01 起新装与升级同一套默认，只剩一个默认助手要核。
+  it("default assistant has explicit, non-empty capability metadata end-to-end", () => {
+    const { vendor, model } = resolveDefaultAssistant();
     const fact = UPSTREAM_TEXT_MODEL_FACTS[model.modelKey as UpstreamTextModelKey];
     const owner = OWNER_MODELS[model.modelKey];
 

@@ -11,7 +11,7 @@
 // （P1：不开并行版）。GPT Image 2 的视频形状坏 mapping repair 是 kie 历史包袱，仍 kie 专属。
 
 import type { CatalogState, HttpOperation, Mapping, Model, Vendor } from "./types";
-import { initialModelMeta, modelMetaForReconciliation, type CuratedModel } from "./seedModelMeta";
+import { curatedModelMeta, modelMetaForReconciliation, type CuratedModel } from "./seedModelMeta";
 import { MODEL_DECLARATION_KEYS } from "./modelDeclaration";
 import { withModelDeclarationDefaults } from "./modelDeclarationDefaults";
 import {
@@ -382,7 +382,6 @@ function reconcileModels(
   curated: CuratedModel[],
   now: string,
   suppressed: CatalogState["suppressedBuiltinModels"],
-  isFreshCatalog: boolean,
 ): boolean {
   let changed = false;
   for (const c of curated) {
@@ -395,10 +394,9 @@ function reconcileModels(
     } as Pick<Model, "tokenPricing" | "free">;
     const i = models.findIndex((m) => m.modelKey === c.modelKey && m.vendorKey === vendorKey);
     if (i < 0) {
-      const insertMeta = initialModelMeta(c, vendorKey, isFreshCatalog);
       models.push({
         modelKey: c.modelKey, vendorKey, labelZh: c.labelZh, kind: c.kind, enabled: true,
-        meta: withModelDeclarationDefaults({ kind: c.kind, modelKey: c.modelKey, meta: insertMeta }),
+        meta: withModelDeclarationDefaults({ kind: c.kind, modelKey: c.modelKey, meta: curatedModelMeta(c) }),
         ...curatedPricing,
         createdAt: now, updatedAt: now,
       });
@@ -407,7 +405,7 @@ function reconcileModels(
     }
     const ex = models[i];
     const exMeta = (ex.meta || {}) as Record<string, unknown>;
-    const reconcileMeta = modelMetaForReconciliation(c, exMeta);
+    const reconcileMeta = modelMetaForReconciliation(c);
     const declared = withModelDeclarationDefaults({ kind: c.kind, modelKey: c.modelKey, modelAlias: ex.modelAlias,
       meta: { ...exMeta, ...reconcileMeta } }) as Record<string, unknown>;
     const metaDrift = Object.entries(reconcileMeta).some(([key, value]) => JSON.stringify(exMeta[key]) !== JSON.stringify(value))
@@ -464,12 +462,7 @@ function reconcileMappings(mappings: Mapping[], vendorKey: string, curated: Cura
   return changed;
 }
 
-export function applyBuiltinSeeds(
-  state: CatalogState,
-  now: string,
-  options?: { isFreshCatalog?: boolean },
-): { state: CatalogState; changed: boolean } {
-  const isFreshCatalog = options?.isFreshCatalog === true;
+export function applyBuiltinSeeds(state: CatalogState, now: string): { state: CatalogState; changed: boolean } {
   const vendors = [...state.vendors];
   const models = [...state.models];
   const mappings = [...state.mappings];
@@ -507,7 +500,7 @@ export function applyBuiltinSeeds(
   // 模型 insert + 对账（两家各跑同一套逻辑）。
   for (const contract of CURATED_VENDOR_CONTRACTS) {
     if (deletedVendors.has(contract.vendorKey)) continue;
-    if (reconcileModels(models, contract.vendorKey, contract.models, now, deletions.models, isFreshCatalog)) changed = true;
+    if (reconcileModels(models, contract.vendorKey, contract.models, now, deletions.models)) changed = true;
   }
 
   // kie 历史包袱 repair：把视频形状的坏 (kie, text_to_image) 替换成正确的 GPT Image 2 文生图契约
