@@ -95,7 +95,7 @@ export function useProjectWindowLifecycle(projectId?: string): void {
       if (!requestId) return
       if (pendingClose.current) { windowBridge.cancelClose?.(requestId); return }
       pendingClose.current = requestId
-      void confirmDialog({ title: t('studio.closeTitle'), message: t('studio.closeMessage'), confirmLabel: t('common.close'), cancelLabel: t('common.cancel'), tone: 'info' })
+      void (payload.confirmed ? Promise.resolve(true) : confirmDialog({ title: t('studio.closeTitle'), message: t('studio.closeMessage'), confirmLabel: t('common.close'), cancelLabel: t('common.cancel'), tone: 'info' }))
         .then(async (confirmed) => {
           if (!confirmed) { getDesktopBridge()?.window?.cancelClose?.(requestId); return }
           // BrowserWindow.close() and app.quit() both wait for this decision.
