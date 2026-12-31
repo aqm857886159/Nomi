@@ -1,5 +1,6 @@
 // 视觉轨分段计划与接缝滤镜发射器：把单条视觉轨切成互不重叠的「空档 / 片段主体 / 转场接缝」，
 // 让未触碰转场的主体帧跳过转场混合直通 concat，并记录每段主体是否满足无损流拷贝条件。
+import { DEFAULT_TRANSITION_FRAMES } from "../shared/timeline/transitionRules";
 import {
   BT709_SETPARAMS,
   buildBlackFrameSource,
@@ -369,7 +370,7 @@ export function planVisualTrackSegments<TClip extends SegmentClipRef>(input: {
     profile,
     textOverlays = [],
     hasMultipleVisualTracks = false,
-    defaultTransitionFrames = 15,
+    defaultTransitionFrames = DEFAULT_TRANSITION_FRAMES,
   } = input;
 
   const segments: PlannedVisualSegment<TClip>[] = [];
@@ -583,7 +584,7 @@ export function emitSequentialPlanStream<TClip extends SegmentClipRef>(options: 
   filters.push(`${segmentLabels.map((label) => `[${label}]`).join("")}concat=n=${segmentLabels.length}:v=1:a=0,settb=${tb},setpts=N[${outLabel}]`);
 }
 
-/** 联系表抽帧：将底轨分段计划与请求窗口求交，输出逐窗拼接的画面标签数组。 */
+/** 联系表抽帧：将视觉轨分段计划与请求窗口求交，输出逐窗拼接的画面标签数组。 */
 export function emitPartialBaseWindows<TClip extends SegmentClipRef>(options: {
   plan: VisualTrackSegmentPlan<TClip>;
   windows: readonly { startFrame: number; endFrame: number; at: number }[];
@@ -592,8 +593,10 @@ export function emitPartialBaseWindows<TClip extends SegmentClipRef>(options: {
   profile: ExportProfile;
   backgroundColor: string;
   filters: string[];
+  prefix?: string;
+  clear?: boolean;
 }): string[] {
-  const { plan, windows, placePartialClip, fps, profile, backgroundColor, filters } = options;
+  const { plan, windows, placePartialClip, fps, profile, backgroundColor, filters, prefix = "pw", clear = false } = options;
   const tb = frameTimebase(fps);
   const labels: string[] = [];
   if (!plan.canConcatSequentially) return labels;
@@ -604,10 +607,11 @@ export function emitPartialBaseWindows<TClip extends SegmentClipRef>(options: {
       const end = Math.min(window.endFrame, segment.endFrame);
       if (begin >= end) return;
       const len = end - begin;
-      const segLabel = `pw${wIndex}_s${sIndex}`;
+      const segLabel = `${prefix}${wIndex}_s${sIndex}`;
 
       if (segment.kind === "gap") {
-        emitExactBlackSegment({ width: profile.width, height: profile.height, fps, frames: len, label: segLabel, backgroundColor, filters });
+        const emitGap = clear ? emitExactClearSegment : emitExactBlackSegment;
+        emitGap({ width: profile.width, height: profile.height, fps, frames: len, label: segLabel, backgroundColor, filters });
         labels.push(segLabel);
         return;
       }
@@ -637,6 +641,7 @@ export function emitPartialBaseWindows<TClip extends SegmentClipRef>(options: {
         seamKey: segLabel,
         outLabel: fullSeam,
         filters,
+        clear,
       });
       const offsetInSeam = begin - segment.startFrame;
       filters.push(`[${fullSeam}]trim=start_frame=${offsetInSeam}:end_frame=${offsetInSeam + len},settb=${tb},setpts=N[${segLabel}]`);

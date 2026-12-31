@@ -197,7 +197,6 @@ export function buildJianyingSpec(input: {
   const { groups } = collectVisualTransitionGroups(
     manifest.timeline.transitions,
     visual.map((entry) => ({ ...entry, inputIndex: 0 })),
-    fps,
   );
   for (const group of groups) {
     group.transitions.forEach((transition, index) => {
