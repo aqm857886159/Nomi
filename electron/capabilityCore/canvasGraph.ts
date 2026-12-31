@@ -20,7 +20,7 @@ import { layoutBatchWith, type NodeBox } from '../shared/canvas/canvasNodeLayout
 import {
   nodeKindDefaultCategory,
   nodeKindDefaultSize,
-  nodeKindFootprint,
+  nodeKindCardSize,
   nodeKindIsShotNumbered,
   nodeKindNextShotIndex,
   isNodeKind,
@@ -201,7 +201,7 @@ export function addNodes(
     position: node.position || { x: 0, y: 0 },
     size: node.size,
   }))
-  const positions = layoutBatchWith(nodeKindFootprint, factorySpecs.map((spec) => spec.kind), existingBoxes)
+  const positions = layoutBatchWith(nodeKindCardSize, factorySpecs, existingBoxes)
 
   // 镜号只需既有节点的 shotIndex（工厂纯函数，不吃整节点）；显式投影避开 CanvasNode 的 index signature。
   const existingShotIndexes = next.nodes.map((node) => ({

@@ -29,6 +29,6 @@
 > scene/: three / R3F 世界（画布、相机、实体、gizmo、描边、拾取、创建模式、标签、播放求值），见 scene/CLAUDE.md
 > panels/: DOM 面板（顶栏五簇 topbar/ 是唯一常驻控件条，2026-09-09 收掉了视口左缘创建栏 / 底中底栏 / 右下显示模式三条，见 docs/plan/2026-09-09-director-chrome-five-clusters.md；右栏大纲/资产库/检查器、字段原语、分栏、浮层），见 panels/CLAUDE.md
 > timeline/: 片段时间轴，见 timeline/CLAUDE.md
-> 开发入口: 仓库根 director-lab.html → src/devlab/directorLab.tsx（仅 dev，脱离画布、自己摆一格铺满窗口的容器挂编辑器）
+> 开发入口: src/devlab/director-lab.html → src/devlab/directorLab.tsx（仅 dev，脱离画布、自己摆一格铺满窗口的容器挂编辑器）
 > 法则: 成员完整·一行一文件·父级链接·技术词前置
 > [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md

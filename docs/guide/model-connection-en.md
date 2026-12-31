@@ -6,7 +6,7 @@ Nomi stores projects, prompts, and API keys on your computer. Do not paste a key
 
 ## 1. Start with the latest desktop build
 
-Download the current macOS or Windows build from [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest), then open Nomi and create or open a project.
+Download the current build for [Mac with Apple silicon](https://nomiaqm.com/download/mac-arm64), [Mac with Intel](https://nomiaqm.com/download/mac-x64), or [Windows](https://nomiaqm.com/download/windows-x64), then open Nomi and create or open a project.
 
 For a first test, use one text model and one image model. You can add video after the image path works.
 
