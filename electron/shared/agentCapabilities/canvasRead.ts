@@ -1,5 +1,10 @@
 import { modelHandleOf } from "./modelHandle";
-import { archetypeChoiceInMeta } from "../modelArchetypes";
+import {
+  archetypeChoiceInMeta,
+  resolveArchetypeVariant,
+  resolveModelArchetype,
+  variantRecordedInMeta,
+} from "../modelArchetypes";
 import { currentModelAddress } from "../modelRetirement";
 import { z } from "zod";
 import { boxedAreaSchema } from "./areaEdit";
@@ -107,6 +112,8 @@ const canvasReadNodeSchema = z
       .optional(),
     model: trimmedNonEmptyStringSchema.optional(),
     variantId: trimmedNonEmptyStringSchema.optional(),
+    /** 没人给这张卡点过档：`variantId` 是发出去时会用的默认档，卡上没存它。 */
+    variantByDefault: z.literal(true).optional(),
     modeId: trimmedNonEmptyStringSchema.optional(),
   });
 
@@ -272,11 +279,24 @@ function projectNodeModel(meta: UnknownRecord | undefined) {
   const vendor = nonEmptyString(meta?.modelVendor) ?? nonEmptyString(meta?.vendor);
   const { modeId, variantId } = archetypeChoiceInMeta(meta);
   const address = currentModelAddress({ modelKey, vendorKey: vendor ?? "" }, modeId);
+  // 卡上没存档 = 用默认那一档；回答「这镜用什么档」问发送时问的同一个主人。
+  const byDefault = variantId ? undefined : defaultVariantId(meta, address.modelKey, address.vendorKey);
   return {
     model: modelHandleOf({ modelId: address.modelKey, vendor: address.vendorKey || null }),
     ...(variantId ? { variantId } : {}),
+    ...(byDefault ? { variantId: byDefault, variantByDefault: true as const } : {}),
     ...(modeId ? { modeId } : {}),
   };
+}
+
+function defaultVariantId(meta: UnknownRecord | undefined, modelKey: string, vendorKey: string): string | undefined {
+  const storedId = archetypeChoiceInMeta(meta).id;
+  const variant = variantRecordedInMeta(meta, modelKey);
+  const archetype = resolveModelArchetype(
+    { modelKey, vendorKey, meta: storedId ? { archetypeId: storedId } : undefined },
+    { variant },
+  );
+  return archetype ? resolveArchetypeVariant(archetype, variant(archetype))?.id : undefined;
 }
 
 function namesOf(value: unknown, key: "id"): string[] {

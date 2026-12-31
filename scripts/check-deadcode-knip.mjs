@@ -34,7 +34,7 @@ function scan(flags, expected) {
   const report = z.object({ issues: z.array(row), suppressed: z.array(row) }).strict()
   // --no-exit-code leaves scan errors fatal while letting us format findings.
   const output = execFileSync(process.execPath, [
-    path.join(root, 'node_modules/knip/bin/knip.js'), ...flags, '--reporter', 'json', '--no-exit-code',
+    path.join(root, 'node_modules/knip/bin/knip.js'), '--config', 'scripts/knip.jsonc', ...flags, '--reporter', 'json', '--no-exit-code',
   ], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 64 * 1024 * 1024 })
   let issues
   try {

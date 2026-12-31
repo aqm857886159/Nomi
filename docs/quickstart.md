@@ -4,13 +4,13 @@
 
 ## 方式一：桌面版（推荐，双击即用）
 
-从 [GitHub Releases](https://github.com/aqm857886159/Nomi/releases/latest) 下载安装包：
+点文件名下载，下到的都是最新一版：
 
 | 系统 | 适用机型 | 下载 |
 |------|---------|------|
-| 🍎 macOS | Apple Silicon（M1/M2/M3/M4） | Nomi-mac-arm64.dmg |
-| 🍎 macOS | Intel 芯片 | Nomi-mac-intel.dmg |
-| 🪟 Windows | Win 10 / 11 | Nomi-windows-setup.exe |
+| 🍎 macOS | Apple Silicon（M1/M2/M3/M4） | [Nomi-mac-arm64.dmg](https://nomiaqm.com/download/mac-arm64) |
+| 🍎 macOS | Intel 芯片 | [Nomi-mac-intel.dmg](https://nomiaqm.com/download/mac-x64) |
+| 🪟 Windows | Win 10 / 11 | [Nomi-windows-setup.exe](https://nomiaqm.com/download/windows-x64) |
 
 无需 Docker，无需数据库，无需命令行。项目文件全部保存在本地 `文档/Nomi Projects` 目录。
 

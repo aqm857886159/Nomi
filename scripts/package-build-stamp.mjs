@@ -20,7 +20,7 @@ const STAMP_VERSION = 2
  * 每一项的证据（2026-10-22 在 src/、electron/、vite.config.ts、tailwind.config.ts、scripts/build-*.mjs、
  * scripts/write-intake-config.mjs、package.json 里 grep，含 ?raw 导入、import.meta.glob、new URL、构建期 fs 读取）：
  *   · .github/、.claude/、.agents/  —— 构建链与源码里没有任何引用（只有提示文案里的提及）。
- *   · 根目录 *.md（AGENTS / CLAUDE / README* / Design / CHANGELOG / CLA / CODEX-* / MARKET-RESEARCH）—— 没有被导入或读取。
+ *   · 根目录 *.md（AGENTS / CLAUDE / README* / Design / CHANGELOG / CLA）—— 没有被导入或读取。
  *   · docs/ —— 除 docs/release-notes/：src/devlab 以 ?raw 导入 docs/release-notes/*.md，进产物，见 KEEP_INSIDE_EXCLUDED。
  *   · tests/ —— 除 tests/ux/fixtures/：src/devlab 以 new URL(...) 引用 tests/ux/fixtures 里的视频，进产物，见 KEEP_INSIDE_EXCLUDED。
  * 不能排除的（有引用）：evals/（src/devlab 导入）、skills/、agent-skills/（?raw）、src 下所有 *.md。
