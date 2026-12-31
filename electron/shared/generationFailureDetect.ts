@@ -1,7 +1,7 @@
 // 失败原文里的各类「检测器」：看原文 / 供应商结构化字段，回答「是不是 X」。判定入口在 observability/errorTaxonomy.ts 的 decideProblem；
 // 这里只检测、不决定类别，也不产生任何词条文字。
 import { builtinVendorKeyOfKey } from './builtinVendorIdentity'
-import { detectBalance } from './vendorFailure'
+import { detectBalance, isThoughtSignatureRefusal } from './vendorFailure'
 import { isRetrievalStageCode, matchNomiErrorCode, nomiErrorParams, stripNomiErrorCode } from './nomiErrorCodes'
 import { withoutIpcInvokeWrapper } from './contracts/ipcInvokeFailure'
 import { type FailureLocale } from './generationFailureCopy'
@@ -613,6 +613,7 @@ export function readGenerationFailureEvidence(input: {
       return category === 'balance' || detectBalance(legacyEvidence(upstream, raw))
     },
     get contextLengthExceeded() { return detectContextLengthExceeded(structured?.upstreamCode, upstream) },
+    get cannotContinue() { return isThoughtSignatureRefusal(upstream ?? '') },
     get assetTooLarge() { return detectAssetTooLarge(raw) },
     get assetUploadFailed() { return detectAssetUploadFailed(raw) },
     get referenceUnfetchable() {

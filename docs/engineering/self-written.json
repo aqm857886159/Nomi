@@ -7950,6 +7950,34 @@
       "revisitBy": "2027-02-28"
     },
     {
+      "id": "lane-thought-signatures",
+      "capability": "谷歌的思考签名被退时，把退过的那几个换成谷歌写明的替代值，同一次调用里再发一次",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneThoughtSignatures.mts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi-ai 1.10.0 对签名的处理：只在换模型时丢掉，同一个模型、供应商换了线路不管；1.12.0 的更新说明里也没有",
+          "source": "node_modules/@earendil-works/pi-ai/dist/api/google-shared.js"
+        },
+        {
+          "name": "谷歌文档写明的替代值（在用：只借这个值，不自造签名）",
+          "source": "https://aistudio.google.com/docs/thought-signatures"
+        },
+        {
+          "name": "scaleapi/agentenv-framework 对同一个 400 的写法：整段历史换成替代值再发（它自己写明没有真跑过）",
+          "source": "https://github.com/scaleapi/agentenv-framework/pull/1154"
+        },
+        {
+          "name": "pydantic-ai 的同一个问题，还没有修",
+          "source": "https://github.com/pydantic/pydantic-ai/issues/10905"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：供应商由创作者自己接，中转站同一个模型背后有几条线路轮着来，前一条签的名后一条不认，助手第二步就断。pi 没有这一步，也没有「被退后改一改再发」的钩子。400 不收钱，重发只算一次调用，用量和对话的钱不多记。",
+      "revisitWhen": "pi 自己处理签名被退时"
+    },
+    {
       "id": "model-call-boundary",
       "capability": "「调一次模型」接 pi-ai 的 Nomi 边界：唯一调用入口（文本任务 / 编译器 / lane 一次性提问共用）、CJS→ESM 桥与有意图时预热、失败留证（去密钥）、远程图按出站授权本机取回",
       "status": "justified",

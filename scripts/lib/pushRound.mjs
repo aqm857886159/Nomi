@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { baseComparison, checkFreshBase } from '../check-fresh-base.mjs'
+import { baseComparison, checkFreshBase, freshBaseRef } from '../check-fresh-base.mjs'
 import { parseGitHubRepository } from '../git-delivery.mjs'
 import { CORE_SMOKE_ADVISORY_CHECK_NAMES, LARGE_CHANGE_FILES } from '../validation-policy.mjs'
 import { execGhReadSync, execGhWriteSync } from './transientRetry.mjs'
@@ -124,7 +124,7 @@ const isWorthWaiting = (job) => WORTH_WAITING.checks.includes(job.name.split(' (
 /** 这一推会顶掉在跑的那一轮：把已经红的、还没跑完的摆出来；值得等的拦下，别的照推。 */
 function checkLiveRound({
   repo, branch, live, ask, cwd, log, size, now = Date.now(),
-  conflicted = (sha) => Boolean(baseComparison(sha, 'origin/main', cwd).conflicts),
+  conflicted = (sha) => Boolean(baseComparison(sha, freshBaseRef(sha, cwd), cwd).conflicts),
 }) {
   let open, reds
   try {
@@ -145,7 +145,7 @@ function checkLiveRound({
   throw new Error(`${branch} 上一轮已经有红，${names(waitFor)} 还没出完，等出完把红的一次看全再推（${size} 个文件的请求常常不止一处）。${minutesLeft(waitFor, { repo, ask, now })}\n${seen}\n这段时间先改上面这些。进度：${live.url}`)
 }
 
-/** 那一轮和主干真冲突，它测的树已经合不进去，不用等。那个提交不在本机就当没冲突。 */
+/** 那一轮和要进的分支真冲突，它测的树已经合不进去，不用等。那个提交不在本机就当没冲突。 */
 function conflicts(conflicted, sha) {
   try { return conflicted(sha) } catch { return false }
 }

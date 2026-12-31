@@ -1,9 +1,10 @@
 // Agent 面板这一轮的错误条读同一张失败动作表（2026-12-16，板 FailureActionsOneTable · 对照表 #22–#29）：
 // 守卫拦下（这一家的请求头写了中文）——标题「这一轮没跑完：这次请求没有发出去，停在了这台电脑上」、说明 = 定稿那句、
 // 主「重试」、次「换个模型」当场打开输入框旁的模型选择器，对话请求一笔都没出本机；
-// 400（秘塔真实回包）主「换个模型」次「仍要重试」；429 主「重来」次「换个模型」；余额不足（402）主「去充值」次「仍要重试」。
+// 400（秘塔真实回包）主「换个模型」次「仍要重试」；429 主「重来」次「换个模型」；余额不足（402）主「去充值」次「仍要重试」；
+// 签名连着两次被退（谷歌原生口，先做完一步工具）——标题「这个模型这会儿接不上前一句」、主「换个模型」次「仍要重试」，恰好只多发一次，不露英文原话。
 // 免费：本机回环假服务商只回对话接口（假 key，产品自带的测试网闸只放行本机）；零外网、零额度。
-// node tests/ux/agent-errorbar-failure-table.walk.mjs [--out /仓库外目录] [--locale zh|en] [--theme light|dark] [--size 1440x960] [--modes guard,rejected]
+// node tests/ux/agent-errorbar-failure-table.walk.mjs [--out /仓库外目录] [--locale zh|en] [--theme light|dark] [--size 1440x960] [--modes guard,signature]
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -20,7 +21,7 @@ import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const MODES = ['guard', 'rejected', 'ratelimit', 'insufficient-balance']
+const MODES = ['guard', 'rejected', 'ratelimit', 'insufficient-balance', 'signature']
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, arg, i, all) => (arg.startsWith('--') ? [...pairs, [arg.slice(2), all[i + 1]]] : pairs), []))
 const out = walkEvidenceDir({ absolute: true, checkouts: [ROOT] })
 const locale = args.locale === 'en' ? 'en' : 'zh-CN'
@@ -30,6 +31,11 @@ const modes = args.modes ? args.modes.split(',') : MODES
 for (const mode of modes) assert.ok(MODES.includes(mode), `不认识的失败种类 ${mode}（可选 ${MODES.join(' / ')}）`)
 fs.mkdirSync(out, { recursive: true })
 
+/** 谷歌原生口的一句回话（SSE 一包）。签名被退是 HTTP 200，400 写在正文里（2026-12-31 真回包）。 */
+const NATIVE = Object.freeze({
+  tool: { candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ functionCall: { name: 'look_at_canvas', args: {} }, thoughtSignature: Buffer.from('errorbar walk signature').toString('base64') }] } }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 10, totalTokenCount: 110 } },
+  refused: { error: { code: 400, message: 'Invalid thought signature.', status: 'INVALID_ARGUMENT', details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'VALIDATION_ERROR', domain: 'ge-cloud-hub' }] } },
+})
 /** 仓库语料里的真实回包（electron/vendor/vendorFailureCorpus.test.ts 与 #1990 秘塔样片）。 */
 const REPLIES = Object.freeze({
   rejected: { status: 400, body: { type: 'error', error: { type: 'bad_request_error', message: 'Idempotency-Key 不能超过 128 个字符 (2013)', http_code: '400' }, request_id: '00000000-0000-4000-8000-000000000000' } },
@@ -45,6 +51,7 @@ const EXPECT = Object.freeze({
   guard: { title: TURN_FAILED(G('error.submissionNotSent.reason')), hint: G('error.submissionNotSent.hint'), primary: G('action.retry.main'), secondary: G('action.switchModel.alt') },
   rejected: { title: TURN_FAILED(G('error.requestRejected.reason')), primary: G('action.switchModel.main'), secondary: G('action.retry.alt') },
   ratelimit: { title: TURN_FAILED(G('error.quota.reason')), primary: A('retry'), secondary: G('action.switchModel.alt') },
+  signature: { title: TURN_FAILED(G('error.cannotContinue.reason')), hint: G('error.cannotContinue.hint'), primary: G('action.switchModel.main'), secondary: G('action.retry.alt') },
   'insufficient-balance': { title: TURN_FAILED(G('error.balance.reason')), primary: G('action.topUp.main'), secondary: G('action.retry.alt') },
 })
 
@@ -60,6 +67,11 @@ for (const mode of modes) {
     req.on('end', () => {
       const reply = (status, payload) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(payload)) }
       if (req.method === 'GET' && /models$/.test(req.url)) return reply(200, { object: 'list', data: [{ id: TEXT_MODEL, object: 'model' }] })
+      if (req.method === 'POST' && /:streamGenerateContent/.test(req.url)) {
+        chatHits += 1
+        res.writeHead(200, { 'content-type': 'text/event-stream' })
+        return res.end(`data: ${JSON.stringify(chatHits === 1 ? NATIVE.tool : NATIVE.refused)}\n\n`)
+      }
       if (req.method === 'POST' && /chat\/completions/.test(req.url)) {
         chatHits += 1
         const scripted = REPLIES[mode] ?? { status: 500, body: { error: { message: 'guard mode: this request should never arrive' } } }
@@ -78,7 +90,7 @@ for (const mode of modes) {
   const vendor = { key: V, name: 'Loopback Errorbar', enabled: true, authType: 'bearer', authHeader: null, authQueryParam: null, providerKind: 'openai-compatible', baseUrlHint: origin }
   const world = buildWorld({
     rootDir: tempRoot, builtinSeeds: false, projects: [],
-    catalog: { vendors: [vendor], models: [{ vendorKey: V, modelKey: TEXT_MODEL, labelZh: 'Errorbar Text', kind: 'text', enabled: true, published: true }], mappings: [] },
+    catalog: { vendors: [vendor], models: [{ vendorKey: V, modelKey: TEXT_MODEL, labelZh: 'Errorbar Text', kind: 'text', enabled: true, published: true, ...(mode === 'signature' && { meta: { textProtocol: 'google-generative-ai' } }) }], mappings: [] },
     encryptedApiKeys: { [V]: { vendorKey: V, apiKey: key, enc: 'safeStorage', enabled: true, createdAt: now, updatedAt: now } },
   })
   const runOut = path.join(out, mode)
@@ -144,6 +156,10 @@ for (const mode of modes) {
     assert.equal(record.secondary, want.secondary, `${mode}：次按钮`)
     assert.deepEqual(record.buttons.slice(0, 2), [want.primary, want.secondary], `${mode}：主次紧挨着排在最前`)
     assert.deepEqual(record.buttons.slice(2), TAIL, `${mode}：其后是复制详情 / 反馈问题 / 技术详情`)
+    if (mode === 'signature') {
+      assert.equal(record.hint, want.hint, '签名：说明是定稿那一句')
+      assert.ok(!/signature/i.test(record.text), '签名：不露英文原话')
+    }
     if (mode === 'guard') {
       assert.equal(record.hint, want.hint, '守卫：说明是定稿那一句')
       assert.ok(record.hintLines <= (locale === 'en' ? 3 : 2), `守卫：说明 zh ≤ 2 行 / en ≤ 3 行（量得 ${record.hintLines} 行）`)
@@ -165,6 +181,7 @@ for (const mode of modes) {
   // 金丝雀：守卫那组对话请求一笔都没出本机；其余组真打到了回环（是它拒的，不是本机拦的）。零外网。
   record.chatHits = chatHits
   if (mode === 'guard') assert.equal(chatHits, 0, 'guard：对话请求在本机就被拦下，回环一笔都没收到')
+  else if (mode === 'signature') assert.equal(chatHits, 3, 'signature：一句做工具、一句被退、只多发一次')
   else assert.ok(chatHits >= 1, `${mode}：对话请求真打到了回环（收到 ${chatHits} 笔）`)
   const netLog = path.join(runOut, 'network.jsonl')
   const network = fs.existsSync(netLog) ? fs.readFileSync(netLog, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : []
