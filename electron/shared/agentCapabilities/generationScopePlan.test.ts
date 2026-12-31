@@ -41,10 +41,12 @@ const EXPECTED: Record<GenerationScopeIntent, Record<keyof typeof SHAPES, string
   "anchor-wave": { ready: "checked", failedNoResult: "checked", failedWithResult: "excluded", idleWithResult: "excluded", settled: "excluded", busy: "disabled", recoverable: "disabled", missingRequired: "excluded", frozenDone: "excluded", frozenNoResult: "checked" },
   "retry-failed": { ready: "checked", failedNoResult: "checked", failedWithResult: "checked", idleWithResult: "excluded", settled: "excluded", busy: "disabled", recoverable: "disabled", missingRequired: "excluded", frozenDone: "excluded", frozenNoResult: "checked" },
   "hand-over": { ready: "checked", failedNoResult: "checked", failedWithResult: "checked", idleWithResult: "checked", settled: "checked", busy: "disabled", recoverable: "disabled", missingRequired: "excluded", frozenDone: "checked", frozenNoResult: "checked" },
+  // 助手没写「再出一版」：手里有图的（含最近一次失败、手里还有上一版的）一张不进报价。
+  "agent-offer": { ready: "checked", failedNoResult: "checked", failedWithResult: "excluded", idleWithResult: "excluded", settled: "excluded", busy: "disabled", recoverable: "disabled", missingRequired: "excluded", frozenDone: "excluded", frozenNoResult: "checked" },
 };
 
 describe("意图表：每个入口的默认只在这一张表里", () => {
-  it("表里的意图就是这七个（新增入口必须先在表里落一行）", () => {
+  it("表里的意图就是这八个（新增入口必须先在表里落一行）", () => {
     expect(Object.keys(SCOPE_INTENT_TABLE).sort()).toEqual(Object.keys(EXPECTED).sort());
   });
 

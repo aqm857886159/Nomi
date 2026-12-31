@@ -218,15 +218,14 @@ export type ShotArrangement = z.infer<typeof shotArrangementSchema>;
 export const lanePresentationFields = generationPlanInputSchema.options[4].extend({
   operationId: operationId.optional(),
   change: areaChangeSchema.optional(),
+  anotherTake: z.boolean().optional(),
 });
-export const hasPresentationAddress = (args: { operationId?: string; shotIds?: string[]; change?: unknown }) =>
+export const hasPresentationAddress = (args: { operationId?: string; shotIds?: string[]; change?: unknown; anotherTake?: boolean }) =>
   args.change !== undefined
-    ? !args.operationId && Array.isArray(args.shotIds) && args.shotIds.length === 1
-    : Boolean(args.operationId) || Boolean(args.shotIds?.length);
-const lanePresentation = lanePresentationFields.refine(
-  hasPresentationAddress,
-  "Supply either change with one card id in shotIds (edit one area he boxed) or operationId / shotIds (generate drafted shots or canvas cards), never both.",
-);
+    ? !args.operationId && !args.anotherTake && Array.isArray(args.shotIds) && args.shotIds.length === 1
+    : Boolean(args.shotIds?.length) || (Boolean(args.operationId) && !args.anotherTake);
+export const PRESENTATION_ADDRESS_RULE = "Supply either change with one card id in shotIds (edit one area he boxed) or operationId / shotIds (generate drafted shots or canvas cards), never both. anotherTake needs shotIds.";
+const lanePresentation = lanePresentationFields.refine(hasPresentationAddress, PRESENTATION_ADDRESS_RULE);
 export function lanePlanSchemaFor(args: unknown) {
   if (args && typeof args === "object") {
     if ("arrange" in args) return shotArrangementSchema;
@@ -245,6 +244,10 @@ export type ShotAddress = {
   prior?: number;
   parameterKeys?: string[];
   presentation?: PresentationTarget;
+  /** 画布上都说自己是这一镜的几张卡（他复制过）。有这一格就没有 `presentation`：新一版该归哪张，软件不替他选。 */
+  copies?: string[];
+  /** 他定了稿。放在这里不放进 `presentation`：那一格整个算进出价时的指纹，定不定稿不该让报价作废。 */
+  frozen?: boolean;
 };
 
 export const generationStatusInputSchema = z.discriminatedUnion("operation", [

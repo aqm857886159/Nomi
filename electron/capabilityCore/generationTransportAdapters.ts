@@ -328,9 +328,9 @@ export function createPiGenerationTransportAdapter(
       lease: currentLease,
       origin: { host: "nomi", actorId: "project-agent-host", ...(context?.sourceDocument ? { sourceDocument: context.sourceDocument } : {}) },
       ...(context?.turnId ? { turnId: context.turnId } : {}),
-      ...(capability === "present" && context?.checkPresentation ? { checkPresentation: async (id: string, ids: readonly string[]) => {
+      ...(capability === "present" && context?.checkPresentation ? { checkPresentation: async (id: string, ids: readonly string[], names?: readonly string[]) => {
         if (disposed || signal.aborted) throw abortError();
-        const blocked = await context.checkPresentation!(id, ids);
+        const blocked = await context.checkPresentation!(id, ids, names);
         if (disposed || signal.aborted) throw abortError();
         return blocked;
       } } : {}),
