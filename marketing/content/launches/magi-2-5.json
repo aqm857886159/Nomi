@@ -6,7 +6,7 @@
   "checkedAt": "2026-12-31",
   "previous": "magi-2",
   "sample": {
-    "title": { "zh-CN": "同一张首帧拍一条 4 秒：视频通话挂断以后。一共拍了两次，这是第 2 次。第 1 次画面左边闪过两道黑印，约两秒半", "en": "A 4-second shot from one first frame: after the video call ends. We ran it twice; this is take 2. In take 1, two black marks showed on the left of the frame for about two and a half seconds" },
+    "title": { "zh-CN": "同一张首帧拍一条 4 秒：视频通话挂断以后。一共拍了两次，这是第 2 次。第 1 次画面左边冒出过两道黑印，约两秒半后自己没了", "en": "A 4-second shot from one first frame: after the video call ends. We ran it twice; this is take 2. In take 1, two black marks appeared on the left of the frame and went away on their own after about two and a half seconds" },
     "clip": { "src": "/clips/film-magi-2-5-4s.mp4", "poster": "/assets/video/film-magi-2-5-poster.webp" },
     "frame": {"src": "/assets/video/film-magi-2-5-first-frame.webp", "width": 1280, "height": 720, "caption": {"zh-CN": "首帧。AI 生成，人是虚构的", "en": "First frame, AI-generated; the person is fictional. The prompt is the Chinese original we sent"}},
     "prompt": "固定机位，一镜到底，不切镜头，不推拉。图中这位女生正在和客户视频通话。她保持礼貌的笑容，看着镜头，用普通话轻快地说：「好的，没问题。」说完通话结束，她的笑容一点一点掉下来，眼神放空，看着镜头不说话。只有她的说话声和安静的房间声。不加音乐，不加字幕，画面里不出现文字。",
