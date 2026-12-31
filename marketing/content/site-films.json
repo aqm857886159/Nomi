@@ -299,17 +299,17 @@
       "durationSec": 90.0
     },
     {
-      "id": "nomi-promo-loop-2-en",
-      "bytes": 3568970,
-      "sha256": "defc15f5965b48d31314a4e0e2b1fc6b34bec69b16d1b2737788fd7f60d39d81",
+      "id": "nomi-promo-loop-3-en",
+      "bytes": 3573963,
+      "sha256": "b70093c216eb7693cfb6a4a7b27fa2f18c4fbc44c0a1e03a28025640f903d5ac",
       "width": 1920,
       "height": 1080,
       "durationSec": 12.23
     },
     {
-      "id": "nomi-promo-loop-2",
-      "bytes": 3503131,
-      "sha256": "7fb3440ae3cd956c5ac10b333608b48ea4499c71f1d154f51fe8587c2f0d4dad",
+      "id": "nomi-promo-loop-3",
+      "bytes": 3507270,
+      "sha256": "810e1ee46b5d0cc13e0d4dab6b23ddbd4c0bd057344401fdb424c8da1e8d3d79",
       "width": 1920,
       "height": 1080,
       "durationSec": 12.23

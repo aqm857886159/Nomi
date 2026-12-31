@@ -8,6 +8,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { fontTags } from '../fonts.mjs'
 import { escapeAttr, escapeText } from '../shell.mjs'
+import { typeset } from '../typeset.mjs'
 import { copyFor } from './common.mjs'
 import { renderMarkdown } from './markdown.mjs'
 import { skillTitle } from './skill-i18n.mjs'
@@ -408,7 +409,7 @@ export function renderReferenceSubpage(item, ref, refs, runtimeFacts, missingCol
     </div>
   </div>
 </main>`
-  return `<!doctype html>
+  return typeset(`<!doctype html>
 <html lang="${escapeAttr(ref.lang)}">
 <head>
 <meta charset="utf-8" />
@@ -423,7 +424,7 @@ ${fontTags(`<html lang="${escapeAttr(ref.lang)}">${main}`)}
 ${main}
 </body>
 </html>
-`
+`)
 }
 
 /** 生成全站全部技能附属资料小页（中英日共用，每份资料只产出一次）。 */

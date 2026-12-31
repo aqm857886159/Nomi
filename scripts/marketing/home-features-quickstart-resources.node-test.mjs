@@ -125,7 +125,7 @@ test('all nine standalone films and homepage promo are served via R2 /clips/ man
     'every one of the nine standalone films is placed on at least one page',
   )
   // 首页四条片子也登记在同一份 R2 清单里，不再放在 marketing/assets/video/。
-  for (const promoId of ['nomi-promo-zh', 'nomi-promo-en', 'nomi-promo-loop-2', 'nomi-promo-loop-2-en']) {
+  for (const promoId of ['nomi-promo-zh', 'nomi-promo-en', 'nomi-promo-loop-3', 'nomi-promo-loop-3-en']) {
     assert.ok(manifest.has(promoId), `site-films.json registers homepage promo ${promoId}`)
     assert.equal(fs.existsSync(path.join(repoRoot, `marketing/assets/video/${promoId}.mp4`)), false, `${promoId}.mp4 is moved out of git`)
   }

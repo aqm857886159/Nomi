@@ -8,6 +8,7 @@
 import fs from 'node:fs'
 
 export const siteTokensCss = fs.readFileSync(new URL('./tokens.css', import.meta.url), 'utf8')
+const typesetCss = fs.readFileSync(new URL('./typeset.css', import.meta.url), 'utf8')
 
 /** 全站共用：底子、排版、按钮、页头、页脚、下载弹窗，和各页拼页面用的零件。 */
 export const baseCss = `
@@ -19,7 +20,7 @@ html { scroll-behavior: smooth; scroll-padding-top: calc(var(--header-height) + 
 body { text-wrap: balance; margin: 0; background: var(--bg-canvas); color: var(--fg-primary); font: var(--type-body); -webkit-font-smoothing: antialiased; }
 /* 日文按词断行，不断在「ワ／ンクリック」中间。窄格子（卡片、表格）里照旧按字断：一个长词放不下时按词断反而甩出一个字。 */
 body:lang(ja) { word-break: auto-phrase; }
-:lang(ja) :is(.card, .media-card, table) { word-break: normal; }
+:lang(ja) :is(.card, .media-card) { word-break: normal; }
 body.modal-open { overflow: hidden; }
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure, pre, blockquote { margin: 0; }
 h1, h2, h3, h4 { color: var(--fg-primary); }
@@ -90,7 +91,6 @@ main .actions > :is(.button, .text-link) { font: var(--type-control); }
 .title-line { display: block; }
 .hang { display: inline-block; width: 0; }
 .body { margin-top: var(--space-3); max-width: var(--track-prose); color: var(--fg-secondary); }
-.turn { display: inline-block; } /* 说明、标题里的一截（shell.mjs 的 renderTurns、titleTurns）：放得下就不拆 */
 .block { padding-block: var(--space-6); border-top: 1px solid var(--border-subtle); }
 .block > .wrap:not(.reading, .pair, .cols, .card-grid, .download-band-inner) > * + * { margin-top: var(--space-4); }
 .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2) var(--space-3); }
@@ -155,9 +155,10 @@ a.media-card:hover, .media-card:target { border-color: var(--accent); color: inh
 .table-wrap th { font: var(--type-caption-strong); }
 .table-wrap tbody th { color: var(--fg-primary); }
 .table-wrap td { color: var(--fg-secondary); }
-
+@media (max-width: 760px) { .table-wrap :is(th, td) { padding-inline: var(--space-2); } }
+${typesetCss}
 /* 竖着排的一叠、点列表、点开再看的折叠块 */
-.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-3); min-width: 0; }
 .bullets { padding-left: var(--space-4); display: grid; gap: var(--space-2); color: var(--fg-secondary); }
 .body + .bullets, .bullets + .actions { margin-top: var(--space-3); }
 .fold { border: 1px solid var(--border-subtle); border-radius: var(--radius-card); padding-inline: var(--space-4); }
@@ -281,9 +282,7 @@ export const priceCss = `
 .price-unit { display: inline-block; margin-left: var(--space-2); font: var(--type-caption); color: var(--fg-secondary); }
 @media (max-width: 760px) {
   .price-table thead th:first-child { width: 44%; }
-  .price-table :is(th, td) { padding-inline: var(--space-2); }
   .price-unit { display: block; margin-left: 0; }
-  :lang(ja) .price-apimart .price-unit { word-break: keep-all; }
 }
 `
 

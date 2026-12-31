@@ -8,6 +8,7 @@ import { fontTags } from './fonts.mjs'
 import { renderCopyButton } from './library/common.mjs'
 import { NAV_ITEMS, localizedPath, localizedRoutes } from './routes.mjs'
 import { baseCss } from './styles.mjs'
+import { typeset } from './typeset.mjs'
 
 export { localizedPath }
 
@@ -275,7 +276,7 @@ ${renderFooter(content, runtimeFacts, locale, alternateHref, pageKey)}
 ${renderDialogs(content)}
 ${renderNoScriptDownload(content)}
 <script>${homepageClientJs(downloadUrls, { home, hasFilms })}</script>${extraScriptTags}`
-  return `<!doctype html>
+  return typeset(`<!doctype html>
 <html lang="${escapeAttr(content.htmlLang)}">
 <head>
 <meta charset="utf-8" />
@@ -289,5 +290,5 @@ ${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchp
 ${body}
 </body>
 </html>
-`
+`)
 }

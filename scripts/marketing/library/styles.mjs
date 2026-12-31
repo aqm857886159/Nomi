@@ -20,11 +20,8 @@ export const proseCss = `
 .prose pre { margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .prose pre code { padding: 0; border: 0; background: none; color: inherit; }
 .prose .table-wrap { margin-top: var(--space-4); }
-/* 四列以上的表：给字多的列封顶，不把第一列挤到折不折行全看字体。手机上不套。 */
-.prose td:first-child { min-width: var(--space-7); color: var(--fg-primary); }
-@media (min-width: 761px) { .prose td:first-child:nth-last-child(n+4) ~ td { max-width: calc(var(--space-7) * 5); } }
+.prose td:first-child { color: var(--fg-primary); }
 @media (max-width: 760px) {
-  .prose .table-wrap :is(th, td) { min-width: calc(var(--space-7) * 2.75); }
   .prose ul, .prose ol { padding-left: var(--space-3); }
 }
 .prose blockquote { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border: 1px solid var(--border-subtle); border-left: 3px solid var(--accent); border-radius: var(--radius-card); background: var(--bg-surface); }
@@ -69,23 +66,11 @@ const libraryOnlyCss = `
 .license-text { margin-top: var(--space-2); }
 .license-text pre { margin-top: var(--space-2); max-height: calc(var(--space-7) * 3); overflow: auto; padding: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-surface); white-space: pre-wrap; }
 
-/* 对比表：宽屏是表，窄屏一项一块、每行「列名：内容」，不横滑 */
+/* 对比表：窄屏一项一块，和别的表同一套（typeset.css） */
 .compare-tier { display: block; margin-top: var(--space-1); font: var(--type-caption); color: var(--fg-secondary); }
 .cmp-table tbody th a { color: var(--accent); }
-.compare-matrix thead th { min-width: var(--space-7); word-break: keep-all; }
+.compare-matrix thead th { min-width: var(--space-7); }
 .compare-matrix thead th:first-child { min-width: calc(var(--space-7) * 1.5); }
-@media (max-width: 760px) {
-  .cmp-wrap { overflow: visible; }
-  .cmp-table, .cmp-table tbody, .cmp-table tr, .cmp-table th, .cmp-table td { display: block; width: auto; min-width: 0; }
-  .cmp-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .cmp-table tr { padding: var(--space-3); border-bottom: 1px solid var(--border-subtle); }
-  .cmp-table tbody tr:last-child { border-bottom: 0; }
-  .cmp-table tbody th, .cmp-table tbody td { padding: 0; border: 0; overflow-wrap: anywhere; }
-  .cmp-table th { margin-bottom: var(--space-2); }
-  .cmp-table td + td { margin-top: var(--space-2); }
-  .cmp-table td::before { content: attr(data-label); font: var(--type-caption-strong); color: var(--fg-primary); }
-  .cmp-table td > strong { display: inline; }
-}
 `
 
 /** 技能页的附属资料：左栏分组目录（手机收成下拉），右栏正文。 */

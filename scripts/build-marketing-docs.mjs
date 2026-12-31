@@ -26,6 +26,7 @@ import {
   normalizeBundlerHashes,
 } from './marketing/docs-site.mjs'
 import { fontTags } from './marketing/fonts.mjs'
+import { typeset } from './marketing/typeset.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const docsProject = path.join(root, 'marketing-docs')
@@ -58,7 +59,7 @@ export function collectOutputs(distDir) {
   const outputs = new Map()
   for (const relativePath of walk(distDir)) {
     const buffer = fs.readFileSync(path.join(distDir, relativePath))
-    if (isDocsHtml(relativePath)) outputs.set(relativePath, withFonts(cleanInternalLinks(buffer.toString('utf8').replaceAll('\r\n', '\n'))))
+    if (isDocsHtml(relativePath)) outputs.set(relativePath, withFonts(typeset(cleanInternalLinks(buffer.toString('utf8').replaceAll('\r\n', '\n')))))
     else if (DOCS_ASSET_DIRS.some((dir) => relativePath.startsWith(`${dir}/`))) outputs.set(relativePath, buffer)
   }
   if (![...outputs.keys()].some(isDocsHtml)) throw new Error('Astro 没有产出任何教程页（docs.html）——检查 marketing-docs/src/content/docs')

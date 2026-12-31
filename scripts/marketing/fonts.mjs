@@ -41,7 +41,8 @@ const versionOf = (face) => {
 const FALLBACKS = `@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 105.9%; ascent-override: 91.5%; descent-override: 22.8%; line-gap-override: 0%; }
 @font-face { font-family: "Fraunces Fallback"; src: local("Georgia"), local("Liberation Serif"); size-adjust: 100%; ascent-override: 97.8%; descent-override: 25.5%; line-gap-override: 0%; }`
 
-const letters = (html) => new Set(decodeEntities(html.replace(/<[^>]+>/g, '')))
+/** 不断行的空格就是空格；零宽连接符（typeset.mjs 放的）不画。 */
+const letters = (html) => new Set(decodeEntities(html.replace(/<[^>]+>/g, '')).replaceAll('\u00a0', ' ').replaceAll('\u2060', ''))
 /** 日文字集（JIS）：日文页上抄来的中文原文，简体字不在里面，那几个字用 SC 那份画。 */
 const JIS = new Set()
 for (let lead = 0x81; lead < 0xf0; lead += 1) for (let trail = 0x40; trail < 0xfd; trail += 1) JIS.add(new TextDecoder('shift_jis').decode(Uint8Array.of(lead, trail)))

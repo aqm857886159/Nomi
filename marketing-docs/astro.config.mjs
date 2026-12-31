@@ -27,7 +27,7 @@ export default defineConfig({
       routeMiddleware: './src/docs-routes.mjs',
       favicon: '/assets/nomi-logo.svg',
       // 字、颜色、间距只有一处：官网的 tokens.css（字体文件由 build-marketing-docs.mjs 按页放进 <head>）；nomi.css 只把 Starlight 的变量接过去。
-      customCss: ['../scripts/marketing/tokens.css', './src/styles/nomi.css'],
+      customCss: ['../scripts/marketing/tokens.css', '../scripts/marketing/typeset.css', './src/styles/nomi.css'],
       components: {
         Head: './src/components/Head.astro',
         SiteTitle: './src/components/SiteTitle.astro',

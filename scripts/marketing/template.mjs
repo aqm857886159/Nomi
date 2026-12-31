@@ -63,11 +63,11 @@ function renderHero(content, shared, locale, poster, filmSrc, fileExists) {
 </section>`
 }
 
-/** 真片子：一条整宽、两条并排。封面是成片里的画面，点一下就地播整片。 */
+/** 真片子：三条并排。封面是成片里的画面，点一下就地播整片。 */
 const HOME_FILMS = ['ember', 'apex', 'roast']
 
 function renderFilms(content, locale, fileExists) {
-  const [first, ...rest] = HOME_FILMS.map((key) => {
+  const films = HOME_FILMS.map((key) => {
     const copy = FILMS[key].copy[locale] ?? FILMS[key].copy.en
     const { full } = filmAssets(key, locale)
     const frameId = `film-${key}`
@@ -79,8 +79,7 @@ function renderFilms(content, locale, fileExists) {
   <div class="wrap">
     <h2 id="films-title">${escapeText(content.films.title)}</h2>
     <p class="section-intro">${escapeText(content.films.body)}</p>
-    ${first}
-    <div class="card-grid two">${rest.join('')}</div>
+    <div class="card-grid">${films.join('')}</div>
   </div>
 </section>`
 }

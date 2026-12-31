@@ -318,7 +318,7 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
 const altCss = `
 .alt-table thead th { width: 41%; }
 .alt-table thead th:first-child { width: 18%; }
-.alt-table td > strong { display: block; color: var(--fg-primary); }
+.alt-table td > div > strong { display: block; color: var(--fg-primary); }
 .alt-table td > a { color: var(--accent); }
 .alt-table td > :is(span, a) { display: block; }
 .alt-table details { margin-top: var(--space-1); }
