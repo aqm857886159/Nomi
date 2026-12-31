@@ -729,8 +729,12 @@ jobs:
 
   dependency-audit:
     name: Dependency audit
+    needs: scope
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     uses: ./.github/workflows/dependency-security.yml
+    with:
+      # 请求上是合进主干那棵树的第一父提交（scope 算的）；推主线是推之前的主线。
+      base: ${{ github.event_name == 'push' && github.event.before || needs.scope.outputs.base_sha }}
 
   quality:
     name: Quality Gate
