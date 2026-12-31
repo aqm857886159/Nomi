@@ -14,6 +14,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../../generationCanvas/store/canvasNodeProjection'
 import { useModelOptionsState } from '../../../config/useModelOptions'
+import { useStoryboardDefaultModels } from './shotRow/useStoryboardDefaultModel'
 import {
   addAnchor,
   addShot,
@@ -107,6 +108,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   // 图片/视频模型清单各拉一次，按镜头种类传给镜行的模型选择器 + 参数控件（完整 option 供解析 archetype 参数）。
   const videoModelOptions = useModelOptionsState('video', 'any-published').options
   const imageModelOptions = useModelOptionsState('image', 'any-published').options
+  const defaultModels = useStoryboardDefaultModels(imageModelOptions, videoModelOptions)
   // 行内/批量生成的重入闸（生成本身异步、确认卡在别处；按钮点两下不重复 materialize）。
   const actionKeys = React.useRef(new Set<string>())
   const [pendingActions, setPendingActions] = React.useState<ReadonlySet<string>>(new Set())
@@ -170,8 +172,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
 
   // 行执行态：plan × 画布节点的实时 derive（F2：组头/标题/footer 计数同一份，禁静态快照）。
   const rows = React.useMemo(
-    () => (plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, nodes: canvasNodes, past: storyboardHistory?.past }) : []),
-    [plan, designId, imageModelOptions, videoModelOptions, canvasNodes, storyboardHistory?.past],
+    () => (plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, defaultModels, nodes: canvasNodes, past: storyboardHistory?.past }) : []),
+    [plan, designId, imageModelOptions, videoModelOptions, defaultModels, canvasNodes, storyboardHistory?.past],
   )
   const batch = React.useMemo(() => deriveStoryboardBatch(rows), [rows])
   // 参考卡执行态（B3 图卡）：与行同一份 derive（生成态 / 是否出图）。

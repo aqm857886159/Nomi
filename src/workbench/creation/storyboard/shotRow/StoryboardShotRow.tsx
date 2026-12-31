@@ -27,7 +27,7 @@ import { findModelOptionByIdentifier } from '../../../../config/modelOptionResol
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
-import { modelChoiceOnNode, resolveKeyframeModel, resolveShotArchetypeMode } from './shotRowModel'
+import { modelChoiceOnNode, resolveKeyframeModel, resolveShotArchetypeMode, shotModelChoice, shotModelOption } from './shotRowModel'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import { videoVisualExec, type ShotRowExec } from '../exec/storyboardRowStatus'
@@ -159,6 +159,8 @@ type Props = {
 const ENTER_BELONGS_TO_CONTROL =
   'input, textarea, select, button, a[href], [contenteditable="true"], [role="button"], [role="combobox"], [role="option"], [role="switch"]'
 
+const NO_MODEL_OPTIONS: readonly ModelOption[] = []
+
 export default function StoryboardShotRow(props: Props): JSX.Element {
   const { t } = useTranslation()
   const {
@@ -202,6 +204,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const { variantId } = modelChoiceOnNode(shot, exec?.node)
   const resolved = resolveShotArchetypeMode(modelOption, { ...shot, variantId })
   const resolvedMode = resolved?.mode ?? null
+  // 没选模型的镜头，画面写「发 / 这次不发」、参考写「用不上」，照它真会用的那个模型（与行状态同一个判定口）。
+  const defaultOption = useStoryboardDefaultModel(isImageShot ? 'image' : 'video', modelOptions ?? NO_MODEL_OPTIONS, orderedVendorKeys)
+  const sending = resolved ?? (shot.modelKey ? null
+    : resolveShotArchetypeMode(shotModelOption(modelOptions ?? NO_MODEL_OPTIONS, shot, exec?.node, defaultOption), { ...shot, ...shotModelChoice(shot, exec?.node) }))
   const resolvedImageModels = React.useMemo(
     () => props.imageModelOptions ?? (modelOptions ?? []).filter((option) => option.kind === 'image'),
     [props.imageModelOptions, modelOptions],
@@ -220,7 +226,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
     isImageShot,
     archetype: resolved?.archetype ?? null,
     mode: resolvedMode,
-    frameDisplay: resolved?.frameDisplay,
+    frameDisplay: sending?.frameDisplay,
     modelOption,
     frameImageUrls: props.frameImageUrls,
     frameStates: exec?.frameStates,
@@ -232,9 +238,9 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
   const sentAspect = storyboardSentAspect(aspect, { ...shot, variantId }, modelOption, resolvedMode)
   // 当前模式用不上的参考图：一句话点名（模式名与下拉同一个出口；换哪个模式才带得上也说出来）。
   // 行上摆着的、想从提示词里放进来的，说的是同一句；模型认不出方式时说模型。
-  const ignoredSwitch = resolvedMode ? referenceCapableSibling(resolvedMode, resolved?.archetype ?? null) : undefined
+  const ignoredSwitch = sending ? referenceCapableSibling(sending.mode, sending.archetype) : undefined
   const unusedReferenceText = (names: string): string => {
-    const mode = resolvedMode ? modeDisplayLabel(resolvedMode) : modelOption?.label
+    const mode = sending ? modeDisplayLabel(sending.mode) : modelOption?.label
     if (!mode) return t('storyboardEditor.anchorPolicy.catalogMissing', { index: shot.index })
     return ignoredSwitch
       ? t('storyboardEditor.anchorPolicy.rowIgnored', { names, mode, other: ignoredSwitch.modeLabel })
@@ -416,7 +422,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
       {exec?.node ? <StoryboardOverrideBadge node={exec.node} shot={shot} modelOptions={modelOptions} onResolve={(field, action) => resolveStoryboardOverride(exec.node!.id, field, action)} /> : null}
       {exec?.ignoredAnchors?.length ? (
         <span className="text-micro text-nomi-ink-40" data-storyboard-anchor-ignored={shot.index} title={exec.ignoredAnchors.map(anchor => `${anchor.name}: ${anchor.reason}`).join('\n')}>
-          {resolvedMode && ignoredNames ? unusedReferenceText(ignoredNames) : null}
+          {sending && ignoredNames ? unusedReferenceText(ignoredNames) : null}
         </span>
       ) : null}
       <ShotSentAspectNote said={aspect} sent={sentAspect} />

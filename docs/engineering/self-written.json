@@ -1083,6 +1083,10 @@
       "reason": "一镜几张画面里这次发哪几张、按哪种方式发，界面、价钱和请求都从这里取，是分镜自己的规矩"
     },
     {
+      "path": "electron/shared/storyboard/shotInputPlacement.ts",
+      "reason": "一镜这次带哪几张画面、哪几张参考、各进哪一格、哪几张用不上，只算这一次；画面先占位、参考再填，是分镜自己的规矩"
+    },
+    {
       "path": "electron/shared/storyboard/shotFrames.ts",
       "reason": "一镜有几张画面、顺序、加减和撤销，是分镜自己的内容规则"
     },
