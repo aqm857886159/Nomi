@@ -9,10 +9,10 @@
 // 改旧检查、存量清单、登记表不算：近 30 天 746 份合入重放，算上它们每三份就要重查一份。
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { makeTempDir } from './_test-temp.mjs'
 import { gitNameStatus, gitPaths } from './lib/gitPaths.mjs'
 import { execGhReadSync, readGhJobLog } from './lib/transientRetry.mjs'
 
@@ -76,7 +76,7 @@ function latestRound(head, read) {
 
 /** 把一棵树摊到临时目录里跑类型检查。锁文件和本机装好的那份一样就借用，不一样才装。 */
 function typecheckTree(cwd, tree) {
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-trial-'))
+  const scratch = makeTempDir('trial-')
   const dir = path.join(scratch, 'tree')
   try {
     const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, 'index') }
@@ -116,10 +116,10 @@ export function trialMerge({ head, base, main, cwd = process.cwd(), log = consol
   if (base === main) return ''
   let tree
   try {
-    tree = git(cwd, 'merge-tree', '--write-tree', '--name-only', '--no-messages', main, head).trim()
+    tree = git(cwd, 'merge-tree', '--write-tree', '-z', '--name-only', '--no-messages', main, head).split('\0')[0]
   } catch (error) {
     if (error.status !== 1) throw error
-    return `和此刻的主线合不到一起，冲突在：${String(error.stdout).trim().split('\n').slice(1).join('、')}`
+    return `和此刻的主线合不到一起，冲突在：${String(error.stdout).split('\0').slice(1).filter(Boolean).join('、')}`
   }
   log(`绿灯之后主线又动了，试合到 ${main.slice(0, 9)} 上跑类型检查…`)
   const errors = typecheckTree(cwd, tree)
