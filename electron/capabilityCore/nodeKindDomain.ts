@@ -34,22 +34,17 @@ export function isNodeKind(value: unknown): value is string {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(NODE_KIND_DEFAULT_SIZE, value)
 }
 
-// 极端兜底尺寸（理论不可达；仅防 kind 串入非法值）。与 src generationNodeKinds FOOTPRINT_FALLBACK_SIZE 同值。
+// 极端兜底尺寸（理论不可达；仅防 kind 串入非法值）。
 const FALLBACK_SIZE = { width: 340, height: 280 }
-
-// 「渲染足迹 = 名义 + 安全余量」的余量常量——**必须与 src NODE_RENDER_SAFETY 同值**（等价测试守恒）。
-// 足迹自带余量即是间距，单插避让与批量布局共用同一足迹。
-export const NODE_RENDER_SAFETY = 64
 
 /** per-kind 默认尺寸（缺省兜底）。 */
 export function nodeKindDefaultSize(kind: string): { width: number; height: number } {
   return NODE_KIND_DEFAULT_SIZE[kind] ?? FALLBACK_SIZE
 }
 
-/** 渲染足迹（名义或显式 size + 安全余量）。 */
-export function nodeKindFootprint(kind: string, size?: { width: number; height: number }): { width: number; height: number } {
-  const base = size ?? nodeKindDefaultSize(kind)
-  return { width: base.width + NODE_RENDER_SAFETY, height: base.height + NODE_RENDER_SAFETY }
+/** 主进程量一张卡：它只看得到存盘尺寸，没记的按这一种的默认大小。间距由共享排版加。 */
+export function nodeKindCardSize(card: { kind: string; size?: { width: number; height: number } }): { width: number; height: number } {
+  return card.size ?? nodeKindDefaultSize(card.kind)
 }
 
 /**

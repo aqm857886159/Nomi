@@ -67,3 +67,16 @@ describe("看画布：同一场戏的九张卡分得开，点名就给整句", (
     expect(prompts[3]).toBe(prompts[4]);
   });
 });
+
+describe("看画布：点名读时说得出用哪一档", () => {
+  const card = (archetype: Record<string, unknown>) => canvas({ extra: [{ id: "tier", kind: "video", title: "档", prompt: "一句", position: { x: 0, y: 0 },
+    meta: { modelKey: "doubao-seedance-2.0", modelVendor: "apimart", archetype } }] });
+  const read = (archetype: Record<string, unknown>) => projectCanvasForAgent(card(archetype), ["tier"]).text;
+
+  it("没人点过报默认档并说明；点过的只报那一档", () => {
+    expect(read({ id: "seedance-2-apimart", modeId: "t2v" })).toContain("档: fast（默认档，卡上没点过）");
+    const picked = read({ id: "seedance-2-apimart", modeId: "t2v", variantId: "mini" });
+    expect(picked).toContain("档: mini");
+    expect(picked).not.toContain("默认档");
+  });
+});

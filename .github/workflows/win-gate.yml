@@ -59,7 +59,7 @@ jobs:
 
       # 不是只打印声明：同时核对安装包、dist 元数据和真正执行的二进制。
       - name: Verify actual Electron identity
-        run: pnpm run check:electron-install
+        run: pnpm run verify:electron-install
 
       - name: Build
         run: pnpm run build

@@ -23,7 +23,7 @@
     },
     {
       "file": "docs/engineering/generated-allowlist.json",
-      "gate": "check:pr-judgement",
+      "gate": "scripts/check-pr-judgement.mjs",
       "kind": "registry"
     },
     {
@@ -228,7 +228,7 @@
     },
     {
       "file": "tests/ux/full-walk/escapeLedger/USER-20261016-main-process-decode-freeze.json",
-      "gate": "check:escape-ledger",
+      "gate": "scripts/check-escape-ledger.node-test.mjs",
       "kind": "registry"
     },
     {

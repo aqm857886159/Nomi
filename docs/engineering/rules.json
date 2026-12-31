@@ -13,7 +13,7 @@
       "enforcement": [
         "gate:check:self-written(新增未认领模块 + 评估到期真拦、最多续一次 + 已替换要删登记)",
         "coordinator-tool:scripts/self-written-review.mjs(排版本计划时跑，到期清单给用户看)",
-        "gate:check:pr-judgement(自写行数增长须说明比较对象和领域约束；新依赖须给出同口径对比)",
+        "gate:scripts/check-pr-judgement.mjs(自写行数增长须说明比较对象和领域约束；新依赖须给出同口径对比)",
         "hook:self-check(先查别人块)"
       ],
       "owner": "协调会话",
@@ -28,7 +28,7 @@
       "rule": "新实现同提交删旧，不留并行版与 fallback；删前先答老用户怎么过。旧决定伤体验或逼人打补丁，就在仓库真源直接换掉，不记**仓外账**。CSS 只写组件 `className`。原来就不写冗余的东西：动手前先看已经有几处。",
       "disease": "旧路径没删仍能写（最大一类逃逸）；旧决定过时后靠堆补丁或仓外私账维持双轨",
       "enforcement": [
-        "gate:check:pr-judgement(机器产出体积；存盘格式改动须附老项目打开或迁移实证)",
+        "gate:scripts/check-pr-judgement.mjs(机器产出体积；存盘格式改动须附老项目打开或迁移实证)",
         "gate:check:orphan-cables",
         "gate:check:tokens",
         "gate:check:concept-owners(converged 概念换主人未删旧实现报 superseded-owner-retained)"
@@ -78,9 +78,9 @@
         "hook:completion-check",
         "skill:verify-nomi",
         "gate:test:core-smoke",
-        "gate:check:full-walk-catalog",
+        "gate:scripts/check-full-walk-catalog.mjs",
         "gate:tests/ux/_paidRun.mjs(付费走查开跑前核构建戳与产物标记，不满足拒跑)",
-        "gate:check:pr-judgement(声明付费实跑须附具体运行号)",
+        "gate:scripts/check-pr-judgement.mjs(声明付费实跑须附具体运行号)",
         "template:tests/ux/full-walk/escapeLedger/"
       ],
       "owner": "协调会话",
@@ -97,11 +97,10 @@
       "enforcement": [
         "template:docs/engineering/design-card.md(目标与性能预算)",
         "template:docs/engineering/design-pipeline.md",
-        "gate:check:pr-judgement(样张合同或性能场景政策变动须非作者通过)",
-        "gate:check:perf-scenarios",
+        "gate:scripts/check-pr-judgement.mjs(样张合同或性能场景政策变动须非作者通过)",
+        "gate:scripts/check-perf-scenarios.node-test.mjs",
         "gate:lint:ci(渲染进程同步 IPC 存量只减不增；store 选择器禁 JSON.stringify)",
         "gate:check:board-parity",
-        "gate:.github/workflows/pr-body.yml(云端同一份判据)",
         "coordinator-tool:scripts/check-dispatch-brief.mjs(模型可见工具必读)",
         "template:tests/ux/full-walk/catalog.mjs(⑫ click target 对照)"
       ],
@@ -149,7 +148,7 @@
       "rule": "独立 worktree 干活，开工先 `pnpm run delivery:preflight`；不在共享主仓切分支，禁直推 `main`，禁 reset、压缩、force-push；**仅落后**主干不用并。",
       "disease": "多会话踩同一工作树、推送丢提交",
       "enforcement": [
-        "gate:check:fresh-base",
+        "gate:scripts/check-fresh-base.mjs",
         "hook:pre-push-check",
         "gate:check:push-bypass"
       ],
@@ -179,12 +178,12 @@
       "rule": "合并只认 CI 绿（含 `PR Body`），不跑本机 `pnpm run gates`。**状态词只有**四档：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（合后真验过）。",
       "disease": "把「写了」说成「解决了」",
       "enforcement": [
-        "gate:scripts/pre-push-contracts.mjs(git 的 pre-push 钩子在推送那一刻自动跑的快检)",
+        "gate:scripts/pre-push-contracts.mjs(推送那一刻自动跑的快检)",
         "hook:pre-push-check(跳过 git 钩子的推送记进被推那棵树的绕口日志)",
         "gate:check:push-bypass(没确认的绕口拦下这棵树的下一次推送)",
         "gate:.github/workflows/quality-gate.yml(完整门岗以 CI 为准)",
         "gate:.github/workflows/pr-body.yml(合并档正文判据)",
-        "gate:check:git-delivery",
+        "gate:scripts/git-delivery.mjs",
         "coordinator-tool:delivery:verify-merged"
       ],
       "owner": "协调会话",
@@ -303,7 +302,7 @@
       "disease": "测试预算与风险错配",
       "enforcement": [
         "gate:scripts/validation-policy.mjs",
-        "gate:check:quality-gate-workflow"
+        "gate:scripts/check-quality-gate-workflow.node-test.mjs"
       ],
       "owner": "协调会话",
       "review_on": "2027-03-10",
