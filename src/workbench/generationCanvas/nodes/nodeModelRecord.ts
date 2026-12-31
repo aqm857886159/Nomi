@@ -10,7 +10,7 @@ import {
   variantRecordedInMeta,
 } from '../../../../electron/shared/modelArchetypes'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
-import { nodeSelectedModelAddress } from './controls/parameterControlModel'
+import { nodeSelectedModelAddress, readMeta } from './controls/parameterControlModel'
 import { isImageLikeGenerationNodeKind, isVideoLikeGenerationNodeKind } from '../model/generationNodeKinds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { ensureArchetypeNodeMeta } from './controls/archetypeMeta'
@@ -22,7 +22,7 @@ export function bindModelOptionToNodeMeta(
   option: ModelOption,
   isVideoLike: boolean,
 ): Record<string, unknown> | null {
-  const read = (key: string) => (typeof meta[key] === 'string' ? (meta[key] as string).trim() : '')
+  const read = (key: string) => readMeta(meta, key)
   const optionVendor = typeof option.vendor === 'string' ? option.vendor.trim() : ''
   const currentVendor = read('modelVendor') || read('vendor') || read(isVideoLike ? 'videoModelVendor' : 'imageModelVendor')
   if (!optionVendor || (currentVendor && currentVendor !== optionVendor)) return null

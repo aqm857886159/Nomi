@@ -15,7 +15,7 @@ import {
   type GenerationModelDefaults,
   type StarterVideoResolution,
 } from "./contracts/generationModelDefaultsContract";
-import { archetypeChoiceInMeta, resolveArchetypeVariant, resolveModelArchetype } from "./modelArchetypes";
+import { archetypeChoiceInMeta, resolveModelArchetype } from "./modelArchetypes";
 import { paramSeconds } from "./videoCapabilities/paramValue";
 
 /** 便宜那个模型一条最长几秒；超过就换能出长镜头的那个。 */
@@ -35,12 +35,6 @@ export type StarterVideoModels<Row extends StarterRow = StarterRow> = Readonly<{
   short: StarterVideoModel<Row>;
   long: StarterVideoModel<Row> | null;
 }>;
-
-function ranVariantId(model: Readonly<{ modelKey: string; vendorKey: string }>, variantId: string | undefined): string | undefined {
-  const input = { variantId, modelId: model.modelKey };
-  const archetype = resolveModelArchetype({ modelKey: model.modelKey, vendorKey: model.vendorKey }, { variant: input });
-  return archetype ? resolveArchetypeVariant(archetype, input)?.id : variantId;
-}
 
 /** 两档清晰度都给得出，才配上卡上那两格。 */
 function offersBothResolutions(row: StarterRow, variantId: string | undefined, modeId?: string): boolean {
@@ -109,7 +103,6 @@ export function starterResolutionInMeta(
   const known = ROLE_BY_IDENTITY[CANONICAL_MODEL_IDS[model.modelKey] ?? ""];
   if (known?.role !== (needsLongClip(meta) ? "long" : "short")) return null;
   const choice = archetypeChoiceInMeta(meta);
-  // 卡上没记档 = 用默认那一档，问唯一主人。
-  if (known.variantId && ranVariantId(model, choice.variantId) !== known.variantId) return null;
+  if (known.variantId && choice.variantId !== known.variantId) return null;
   return offersBothResolutions(model, known.variantId, choice.modeId) ? meta.resolution : null;
 }

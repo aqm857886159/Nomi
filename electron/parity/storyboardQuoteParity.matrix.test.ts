@@ -464,6 +464,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
     ["只改了提示词", false, THREE, { edit: change("shot-2", { prompt: "阿泽走出街口" }) }],
     ["没勾的那一镜换了清晰度", false, THREE, { uncheck: ["shot:shot-3"], edit: change("shot-3", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
     ["勾着的一镜换了清晰度", true, THREE, { edit: change("shot-2", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
+    ["勾着的一镜换了模型", true, THREE, { edit: change("shot-2", { modelKey: "viduq3", variantId: undefined, modeId: undefined }) }],
     ["勾着的一镜换了秒数", true, THREE, { edit: change("shot-2", { durationSec: 8 }) }],
     ["勾着的一镜换成 Fast", true, THREE, { edit: change("shot-2", { variantId: "fast" }) }],
     ["勾着的一镜多放了一张参考", true, THREE, { edit: change("shot-2", { referenceBindings: { image_ref: [{ url: "https://assets.example.com/quote/extra.png" }] } }) }],

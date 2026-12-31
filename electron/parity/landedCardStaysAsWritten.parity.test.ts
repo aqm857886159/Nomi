@@ -130,6 +130,8 @@ async function land(row: (typeof rows)[number]): Promise<{ nodeId: string; optio
   const plan: StoryboardPlan = { title: "落卡", anchors: [], shots: [shot] };
   const context: RowActionContext = { documentId: "doc", designId: "design", plan, initiator: "user" };
   const [runtime] = deriveStoryboardRowRuntimes({ plan, designId: "design", nodes: [], imageModelOptions: image, videoModelOptions: video });
+  // 落卡那一步自己把目录读进来，不靠别处先读过。
+  notifyModelOptionsRefresh("all");
   return { nodeId: (await materializeShotRow(context, runtime.shot, runtime.mode)).shotNodeId, option: option! };
 }
 
