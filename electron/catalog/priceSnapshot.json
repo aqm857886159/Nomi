@@ -88,7 +88,8 @@
         "kling-v4-long-image": {"billing":"per-unit","category":"image","unitRates":{"1k-long":0.7142856,"1k-medium":0.4285712,"1k-short":0.2142856,"1k-webpage":0.5,"2k-long":0.7857144,"2k-medium":0.5,"2k-short":0.2571432,"2k-webpage":0.5428568},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[],"inputImageRate":0.0028568},
         "kling-v4.5-preview": {"billing":"per-unit","category":"video","unitRates":{"480p":0.0529416,"1080p":0.1985296},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[],"inputImagePricing":{"freeCount":0,"ratePerExtra":0},"defaultResolution":"1080p"},
         "kling-video-o1": {"billing":"tiered","category":"video","roughEstimate":{"basis":"official-tier","unitRates":{"pro":0.0896,"pro-video":0.1344,"video":0.1008,"std":0.0672},"defaultTier":"std"}},
-        "magi-2": {"billing":"per-unit","category":"video","unitRates":{"*":0.08},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
+        "magi-2": {"billing":"per-unit","category":"video","unitRates":{"*":0.08},"hasInputTier":false,"imageRefKeepsTier":true,"tokenSettledTiers":[],"inputVideoRate":0,"inputImagePricing":{"freeCount":0,"ratePerExtra":0}},
+        "magi-2.5": {"billing":"per-unit","category":"video","unitRates":{"*":0.08},"hasInputTier":false,"imageRefKeepsTier":true,"tokenSettledTiers":[],"inputVideoRate":0.05,"inputImagePricing":{"freeCount":0,"ratePerExtra":0}},
         "mai-image-2.6": {"billing":"token","category":"image","roughEstimate":{"basis":"official-token","unitRates":{"1k":0.032,"2k":0.072},"defaultTier":"1k"}},
         "mai-image-2.6-flash": {"billing":"token","category":"image","roughEstimate":{"basis":"official-token","unitRates":{"1k":0.016,"2k":0.036},"defaultTier":"1k"}},
         "mai-image-2.7": {"billing":"token","category":"image","roughEstimate":{"basis":"official-token","unitRates":{"1k":0.028,"2k":0.112},"defaultTier":"1k"}},
@@ -147,6 +148,18 @@
         "wan3.0-video": {"billing":"per-unit","category":"video","unitRates":{"480p":0.03288,"720p":0.065752,"1080p":0.131504},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[],"defaultResolution":"1080p"},
         "wan3.0-video-prime": {"billing":"per-unit","category":"video","unitRates":{"480p":0.0514288,"720p":0.1028568,"1080p":0.2057144},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[],"defaultResolution":"1080p"},
         "z-image-turbo": {"billing":"per-unit","category":"image","unitRates":{"*":0.01},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]}
+      }
+    },
+    "kie": {
+      "asOf": "2026-12-31",
+      "unit": "credits",
+      "coverage": "listed-models",
+      "usdPerCredit": {"rate":0.005,"asOf":"2026-12-31"},
+      "requestShape": {"inputKey":"input","pricingIds":{"magi-2/text-to-video":"magi-2","magi-2/image-to-video":"magi-2","magi-2/reference-to-video":"magi-2","magi-2-5/text-to-video":"magi-2-5","magi-2-5/image-to-video":"magi-2-5","magi-2-5/reference-to-video":"magi-2-5"},"endpoints":{"video":["/api/v1/jobs/createTask"]},"ignoredKeys":["first_frame_url","last_frame_url","reference_image_urls","enhance_prompt"]},
+      "source": {"list":"https://kie.ai/pricing","model":"https://kie.ai/pricing"},
+      "models": {
+        "magi-2": {"billing":"per-unit","category":"video","unitRates":{"*":17.6},"hasInputTier":false,"imageRefKeepsTier":true,"tokenSettledTiers":[],"inputVideoRate":0,"inputImagePricing":{"freeCount":0,"ratePerExtra":0}},
+        "magi-2-5": {"billing":"per-unit","category":"video","unitRates":{"*":16},"hasInputTier":false,"imageRefKeepsTier":true,"tokenSettledTiers":[],"inputVideoRate":10,"inputImagePricing":{"freeCount":0,"ratePerExtra":0}}
       }
     },
     "metaso": {

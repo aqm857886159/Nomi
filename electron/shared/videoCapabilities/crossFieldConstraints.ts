@@ -158,6 +158,7 @@ function countsFromInputKeys(mode: ArchetypeMode, values: Values): ReferenceCoun
 export type ModeConstraintViolation =
   | { kind: 'parameter'; key: string }
   | { kind: 'references'; max: number; count?: number }
+  | { kind: 'referenceMissing' }
   | { kind: 'slotMissing'; slot: ArchetypeReferenceSlotKind }
   /** 素材给了，但这条路没有这个方式要的那一族素材的位置（渠道走不了这个方式）。 */
   | { kind: 'slotUnrouted'; slot: ArchetypeReferenceSlotKind }
@@ -285,7 +286,7 @@ function validateModeControls(
   values: Values,
   counts?: ReferenceCounts,
 ): ModeConstraintViolation | null {
-  const checkControls = Boolean(mode.attachmentLimits || taskSourceFor(mode));
+  const checkControls = Boolean(mode.validateParameters || mode.attachmentLimits || taskSourceFor(mode));
   for (const control of constrainParameterControls(mode.params, values, counts)) {
     if (checkControls && values[control.key] != null) {
       const choice = admitParamValue(control, values[control.key]);
@@ -319,7 +320,7 @@ export function validateModeConstraints(
   let extra = 0;
   if (evidence.route === 'seen') {
     // A caller can provide counts, explicit wire fields, or both. Never double-count a projected URL.
-    if (hasVideoOperation(mode) || taskSourceFor(mode)) {
+    if (mode.requireReference || hasVideoOperation(mode) || taskSourceFor(mode)) {
       for (const slot of mode.slots) {
         const raw = slot.inputKey ? values[slot.inputKey] : undefined;
         const count = Math.max(counts[slot.kind] ?? 0, referenceValueCount(raw));
@@ -327,6 +328,7 @@ export function validateModeConstraints(
         if (count) counts[slot.kind] = count;
       }
     }
+    if (mode.requireReference && !mode.slots.some(slot => filled(slot.kind))) return { kind: 'referenceMissing' };
     const attachments = attachmentEvidence(mode, values, counts, evidence.unrouted);
     if ('kind' in attachments) return attachments;
     extra = attachments.extra;

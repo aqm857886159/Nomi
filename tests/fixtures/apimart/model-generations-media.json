@@ -153,11 +153,11 @@
     },
     {
       "family": "magi",
-      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
-      "latest": ["magi-2"],
-      "previous": [],
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "latest": ["magi-2.5"],
+      "previous": ["magi-2"],
       "older": [],
-      "note": "Sand AI MAGI-2，APIMart 单 model id magi-2；没有上一代可接"
+      "note": "Sand AI MAGI-2.5 和 MAGI-2"
     },
     {
       "family": "happywan",

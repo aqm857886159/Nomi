@@ -2,6 +2,7 @@ import type { CatalogState, HttpOperation, Model, Vendor } from '../../catalog/t
 import type { TaskRequest } from '../../taskTypes'
 import { billingKindForTaskKind, selectExecutableModel, selectTaskMapping } from '../../catalog/types'
 import { resolveCustomCallExecution } from '../../catalog/customCallMode'
+import { comparableReferenceUrl } from '../../catalog/outboundReferenceUrl'
 import { variantFromRequestExtras } from '../../catalog/taskParams'
 import {
   compileProfileOperationSync,
@@ -54,7 +55,8 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   // wan3.0-video/generation.md: "Both models accept exactly the same request parameters."
   'wan3.0-video-prime': new Set(['generation_type']),
   // magi-2/generation.md: "All three generation modes use the same per-second rate."
-  'magi-2': new Set(['omni_reference_task_type']),
+  'magi-2': new Set(['omni_reference_task_type', 'enhance_prompt']),
+  'magi-2.5': new Set(['omni_reference_task_type']),
   // Omni 1.2 Ext 的系统指令不改变清晰度和计费秒数。
   'gemini-omni-1.2-flash-ext': new Set(['system_prompt']),
   // HappyWan：model_parameters（generate_audio / seed / output_format）不改 credits 单价。
@@ -455,13 +457,16 @@ type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'modelId' 
 export function priceQueryFromFinalRequest(
   final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null, spokenSeconds?: number,
 ): PriceQueryOutcome {
-  const { vendorKey, modelId, kind, body } = final
+  const { vendorKey, modelId, kind } = final
+  const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
+  const inputKey = resolvedSnapshot?.requestShape?.inputKey
+  const body = inputKey ? final.body[inputKey] : final.body
+  if (!isJsonRecord(body)) return { reason: 'not-listed' }
   const rendered = 'model' in final ? final : null
   if (kind === 'audio') {
     return rendered && !rendered.roughOnlyTransform && modelId === body.model
       ? seedAudioPriceOutcome(vendorKey, body, rendered.request.prompt, spokenSeconds) : { reason: 'not-listed' }
   }
-  const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 常规报价只允许「会进查询」或「核过不改价」的键。
   // FLUX 样片转正片按原模式、时长和目标清晰度全价结算，转正片请求本身缺少前两项。
   if (body.draft_from_task_id !== undefined) return { reason: 'not-listed' }
@@ -482,6 +487,24 @@ export function priceQueryFromFinalRequest(
     || (key === 'safety_tolerance' && input.defaultSafety)
     || (key === 'enable_gif' && body.enable_gif === false)
   const row = resolvedSnapshot && resolvedSnapshot.models[snapshotModelId(resolvedSnapshot, modelId)]
+  let referenceVideoDurations: number[] | undefined
+  if (row?.billing === 'per-unit' && row.inputVideoRate && videoInput) {
+    const urls = body.video_urls ?? body.reference_video_urls
+    const measured = rendered?.request.extras?.referenceVideoSeconds
+    if (!Array.isArray(urls) || !urls.length || !isJsonRecord(measured)) return { reason: 'input-media' }
+    // Match the actual wire URL, including escaped spaces. Conflicting measurements cannot be priced.
+    const byUrl = new Map<string, unknown>()
+    for (const [raw, seconds] of Object.entries(measured)) {
+      const key = comparableReferenceUrl(raw)
+      byUrl.set(key, byUrl.has(key) && byUrl.get(key) !== seconds ? null : seconds)
+    }
+    referenceVideoDurations = []
+    for (const url of urls) {
+      const seconds = typeof url === 'string' ? byUrl.get(url) : undefined
+      if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return { reason: 'input-media' }
+      referenceVideoDurations.push(seconds)
+    }
+  }
   const roughOnly = (row?.billing === 'tiered' || row?.billing === 'token') && row.roughEstimate
   const snapshotOnlyUnit = !rendered && row?.billing === 'per-unit' && row.category === kind
   if (!rendered && !roughOnly && !snapshotOnlyUnit) return { reason: 'not-listed' }
@@ -611,6 +634,7 @@ export function priceQueryFromFinalRequest(
       ...(assumedOptions || snapshotOnlyUnit || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || mediaInput,
+      ...(referenceVideoDurations ? { referenceVideoDurations } : {}),
       hasVideoReference: contentVideo || videoInput,
       ...(Object.keys(flags).length > 0 ? { flags } : {}),
       ...(layerMax ? { layerSplit: { maxImages: layerMax } } : {}),

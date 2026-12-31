@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 204,
-  "archetypes": 27,
+  "samples": 216,
+  "archetypes": 29,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -252,6 +252,18 @@
   "kie-seedream-5-pro|kie|seedream/5-pro-text-to-image|t2i->edit",
   "kling-3.0|kie|kling-3.0|i2v->t2v",
   "kling-3.0|kie|kling-3.0|t2v->i2v",
+  "magi-2-5-kie|kie|magi-2-5/text-to-video|i2v->ref",
+  "magi-2-5-kie|kie|magi-2-5/text-to-video|i2v->t2v",
+  "magi-2-5-kie|kie|magi-2-5/text-to-video|ref->i2v",
+  "magi-2-5-kie|kie|magi-2-5/text-to-video|ref->t2v",
+  "magi-2-5-kie|kie|magi-2-5/text-to-video|t2v->i2v",
+  "magi-2-5-kie|kie|magi-2-5/text-to-video|t2v->ref",
+  "magi-2-kie|kie|magi-2/text-to-video|i2v->ref",
+  "magi-2-kie|kie|magi-2/text-to-video|i2v->t2v",
+  "magi-2-kie|kie|magi-2/text-to-video|ref->i2v",
+  "magi-2-kie|kie|magi-2/text-to-video|ref->t2v",
+  "magi-2-kie|kie|magi-2/text-to-video|t2v->i2v",
+  "magi-2-kie|kie|magi-2/text-to-video|t2v->ref",
   "minimax-h3|kie|minimax-h3|i2v->ref",
   "minimax-h3|kie|minimax-h3|i2v->t2v",
   "minimax-h3|kie|minimax-h3|ref->i2v",

@@ -194,7 +194,7 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
     .map((k) => (Number.isInteger(refs[k]) && refs[k] > 0 ? refs[k] : 0))
     .reduce((a, b) => a + b, 0)
   const onlyImageRef = multiRefSum > 0 && multiRefSum === (refs.image_ref ?? 0)
-  const maxRes = (resolutionsOfFn(model).at(-1) ?? (model.slug === 'magi-2' ? '1080p' : null))?.toUpperCase() ?? null
+  const maxRes = resolutionsOfFn(model).at(-1)?.toUpperCase() ?? null
 
   if (model.kind === 'video') {
     const est10s = estimateVideo10s1080p(model.slug, pricingMap)

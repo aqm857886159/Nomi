@@ -227,7 +227,7 @@ export function checkTable(table: CapabilityTable, archetype: ModelArchetype): s
 
 /** 一行认领了哪些请求字段：落点记号里的字段名，加上「项」里写出的英文字段名（如 `model`、别名行）。 */
 export function fieldsClaimedByRow(row: TableRow): Set<string> {
-  const fields = new Set<string>(row.item.match(/[a-z][a-z0-9_]*/g) ?? [])
+  const fields = new Set<string>(row.item.match(/[a-z][a-zA-Z0-9_]*/g) ?? [])
   for (const { kind, value } of row.tokens) {
     if (kind === 'param' || kind === 'constrain' || kind === 'when' || kind === 'auto') fields.add(value.slice(value.indexOf('/') + 1).split(/[=:]/)[0]!)
     else if (kind === 'prompt') fields.add('prompt')
@@ -247,6 +247,8 @@ export function checkRequestFields(table: CapabilityTable, requestFields: Readon
 
 // 表 → 官方夹具（tests/fixtures/vendor-official/apimart/<modelKey>.json）。
 const FIXTURE_BY_ARCHETYPE: Record<string, string> = {
+  'magi-2.5': 'magi-2.5', 'magi-2': 'magi-2',
+  'magi-2-kie': '../kie/magi-2', 'magi-2-5-kie': '../kie/magi-2-5',
   'kling-v4': 'request-fields/kling-v4',
   'flux-3-video-sample': 'request-fields/flux-3-video',
   'muse-video-ext': 'request-fields/muse-video-ext',
@@ -365,7 +367,7 @@ describe('capability tables (docs/models/capabilities) vs archetypes', () => {
     expect(fields.length, `${table.file} 的官方夹具没有 requestFields`).toBeGreaterThan(0)
     for (const field of fields) {
       expect(field.quote.trim().length, `${field.name} 没有文档原文`).toBeGreaterThan(0)
-      expect(field.source, `${field.name} 出处不是官方文档`).toMatch(/^https:\/\/(?:docs\.apimart\.ai|metaso\.cn)\//)
+      expect(field.source, `${field.name} 出处不是官方文档`).toMatch(/^https:\/\/(?:docs\.apimart\.ai|docs\.kie\.ai|metaso\.cn)\//)
       expect(field.fetchedAt, `${field.name} 没有抓取日`).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     }
     expect(checkRequestFields(table, fields)).toEqual([])

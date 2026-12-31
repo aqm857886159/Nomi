@@ -1,0 +1,94 @@
+{
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "magi-2-5/text-to-video",
+      "source": "https://docs.kie.ai/market/magi-2-5/text-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "callBackUrl",
+      "quote": "The callback URL",
+      "source": "https://docs.kie.ai/market/magi-2-5/text-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "prompt",
+      "quote": "up to 20,000 characters",
+      "source": "https://docs.kie.ai/market/magi-2-5/text-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "duration",
+      "quote": "4 to 30 seconds",
+      "source": "https://docs.kie.ai/market/magi-2-5/text-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "resolution",
+      "quote": "Only 1080p",
+      "source": "https://docs.kie.ai/market/magi-2-5/text-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "16:9, 9:16, 1:1, 4:3, 3:4, 21:9, adaptive",
+      "source": "https://docs.kie.ai/market/magi-2-5/text-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "generate_audio",
+      "quote": "default: true",
+      "source": "https://docs.kie.ai/market/magi-2-5/text-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "seed",
+      "quote": "0–4294967295",
+      "source": "https://docs.kie.ai/market/magi-2-5/text-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "enhance_prompt",
+      "quote": "On by default",
+      "source": "https://docs.kie.ai/market/magi-2-5/text-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "watermark",
+      "quote": "Off by default",
+      "source": "https://docs.kie.ai/market/magi-2-5/text-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "first_frame_url",
+      "quote": "first-frame image",
+      "source": "https://docs.kie.ai/market/magi-2-5/image-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "last_frame_url",
+      "quote": "last-frame image",
+      "source": "https://docs.kie.ai/market/magi-2-5/image-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "reference_image_urls",
+      "quote": "up to 50 reference images",
+      "source": "https://docs.kie.ai/market/magi-2-5/reference-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "reference_video_urls",
+      "quote": "up to 10 reference videos",
+      "source": "https://docs.kie.ai/market/magi-2-5/reference-to-video",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "reference_audio_urls",
+      "quote": "up to 10 reference audio clips",
+      "source": "https://docs.kie.ai/market/magi-2-5/reference-to-video",
+      "fetchedAt": "2026-12-31"
+    }
+  ]
+}

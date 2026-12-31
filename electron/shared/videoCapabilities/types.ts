@@ -138,6 +138,11 @@ export type ArchetypeMode = {
   params: ModelParameterControl[];
   vendorParams?: Record<string, ModelParameterControl[]>;
   promptRequired: boolean;
+  maxPromptCharacters?: number;
+  /** Enforce declared control ranges and choices for direct calls as well as the composer. */
+  validateParameters?: boolean;
+  /** At least one of the optional reference slots must be filled. */
+  requireReference?: boolean;
   modelEnum?: string;
   transportTaskKind?: ArchetypeTransportTaskKind;
   /**
@@ -189,7 +194,7 @@ export type ArchetypeSource = {
 };
 
 /** Documented output properties of a channel that have no user-adjustable parameter. */
-export type FixedVideoOutput = { durationSeconds?: number; audioTrack?: true };
+export type FixedVideoOutput = { resolution?: string; durationSeconds?: number; audioTrack?: true };
 
 export type ModelArchetype = {
   fixedOutputByVendor?: Readonly<Record<string, FixedVideoOutput>>;

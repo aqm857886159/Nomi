@@ -89,15 +89,15 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   //   - MiniMax-Hailuo-2.3-Fast 仅支持 i2v（allowedModeIds: ["i2v"]）：去掉 hailuo-2.3/fast/t2v（-1 无比例）；
   //   - PixVerse V6 补齐多图融合 reference 模式（img_references 1–7 + size 比例）：+1 有比例；
   //   - Grok Imagine 2.0 Ext（grok-imagine-image-2/apimart/i2i）改接 APIMart size 7 档比例，不再借 Runway 像素 ratio（+1 共享比例判据，-1 像素档）。
-  // 总数保持 524，有比例 364+2=366，无比例 147-1=146，像素档 53-1=52。
-  it("总数与「有比例控件」的数和验收线对得上：524 个组合，按共享判据 366 个有比例控件", () => {
-    expect(combos).toHaveLength(524);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(366);
+  // MAGI 新增 9 个组合，其中 KIE 两代图生跟随首帧，另 7 个可选比例。
+  it("总数与「有比例控件」的数和验收线对得上：533 个组合，按共享判据 373 个有比例控件", () => {
+    expect(combos).toHaveLength(533);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(373);
   });
 
-  it("宿主翻译多认 12 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），146 个没有比例选择，没有一个组合有两个比例控件", () => {
+  it("宿主翻译多认 12 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），148 个没有比例选择，没有一个组合有两个比例控件", () => {
     const outcomes = combos.map((combo) => resolveAspectRatioChoice("16:9", combo.controls));
-    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(146);
+    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(148);
     for (const id of ["kling-v4/*/extend", "gemini-omni-1.2-flash-ext/*/extend"]) {
       expect(outcomes[combos.findIndex((combo) => combo.id === id)], id).toMatchObject({ ok: false, reason: "no_ratio_control" });
     }

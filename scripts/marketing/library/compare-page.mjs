@@ -181,7 +181,7 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     const model = bySlug.get(row.slug)
     if (!model) return ''
     const dur = formatDurationRangeText(model, locale) ?? durationValues(model.facts.durationSeconds, copy).at(-1) ?? copy.model.spotlight.no
-    const res = resolutionsOf(model).at(-1) ?? (row.slug === 'magi-2' ? '1080p' : copy.model.spotlight.no)
+    const res = resolutionsOf(model).at(-1) ?? copy.model.spotlight.no
     const refs = maxRefText(model, locale, copy)
     const audio = model.facts.audio ? copy.model.spotlight.yes : copy.model.spotlight.no
     const vendors = vendorList(apiVendors(model, locale))

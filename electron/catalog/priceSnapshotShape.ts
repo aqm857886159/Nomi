@@ -17,6 +17,7 @@ export type SnapshotRequestShape = {
   /** 供应商已核实的线上名 → 价目行。是否能报价仍由行的计费方式和参数决定。 */
   pricingIds?: Readonly<Record<string, string>>;
   endpoints?: Readonly<Partial<Record<SnapshotCategory | "audio", readonly string[]>>>;
+  inputKey?: string;
   ignoredKeys?: readonly string[];
 };
 
@@ -38,6 +39,8 @@ export type SnapshotUnitRow = {
   tokenSettledTiers: readonly string[];
   /** 每张输入图另收的价（与供应商 `unit` 一致）；写了才说明「参考图只加不减」→ 带图片参考时图片可给下限。 */
   inputImageRate?: number;
+  /** Verified free audio and a rate per video second, rounded separately per clip. */
+  inputVideoRate?: number;
   /** 改图省略 size 时分辨率跟随输入图，计费档不确定，只能按最低档报下限。 */
   editWithoutSizeUsesMinTier?: boolean;
   /** 图层分离的预扣口径（只在价目列了层数上限与档位价时才有）。 */
@@ -134,6 +137,7 @@ function validRequestShape(value: unknown): value is SnapshotRequestShape {
   if (value.roughOnlyTransforms !== undefined && !nonEmptyStrings(value.roughOnlyTransforms)) return false;
   if (value.pricingIds !== undefined && (!isJsonRecord(value.pricingIds)
     || !Object.entries(value.pricingIds).every(([key, id]) => key.trim() && typeof id === "string" && id.trim()))) return false;
+  if (value.inputKey !== undefined && (typeof value.inputKey !== "string" || !value.inputKey.trim())) return false;
   if (value.ignoredKeys !== undefined && !nonEmptyStrings(value.ignoredKeys)) return false;
   if (value.endpoints !== undefined) {
     if (!isJsonRecord(value.endpoints)) return false;
@@ -176,6 +180,7 @@ function validRow(row: unknown): row is SnapshotModelRow {
         || !Object.prototype.hasOwnProperty.call(row.unitRates, row.defaultResolution))) return false;
       if (row.defaultDurationSec !== undefined && (row.category !== "video" || !finitePositive(row.defaultDurationSec))) return false;
       if (!Array.isArray(row.tokenSettledTiers) || !row.tokenSettledTiers.every((t) => typeof t === "string" && t in (row.unitRates as object))) return false;
+      if (row.inputVideoRate !== undefined && (row.category !== "video" || !finiteNonNegative(row.inputVideoRate))) return false;
       if (row.inputImageRate !== undefined && !finiteNonNegative(row.inputImageRate)) return false;
       if (row.editWithoutSizeUsesMinTier !== undefined && typeof row.editWithoutSizeUsesMinTier !== "boolean") return false;
       if (row.durationMultiplier !== undefined && !validDurationMultiplier(row.durationMultiplier)) return false;

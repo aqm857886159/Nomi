@@ -1,18 +1,9 @@
-import type { ModelParameterControl } from "./types";
-import type { ModelArchetype } from "./types";
-
-// MAGI-2（Sand AI；APIMart 官方页 docs.apimart.ai/en/api-reference/videos/magi-2/generation.md，2026-12-10 核）。
-// 单 model id `magi-2`。POST /v1/videos/generations，data[0].task_id 异步轮询。
-// 三种方式：文生视频 / 图生视频（首帧必填，尾帧可选）/ 全能参考（图 ≤10、视频 ≤5、音频 ≤5，omni_reference_task_type=reference）。
-// 清晰度只有 1080p（别的值 400，省略也是 1080p），所以不声明、不发。
-// 计费：三种方式同一个按秒单价，时长默认 5 秒；比例、参考素材、generate_audio 都不改单价
-// （公开价目 billing_type=per_second，没有分辨率分档）。
-// enhance_prompt：官方明说只有 SandBase 通道支持且显式传 true/false 会路由至 SandBase，故默认「auto（省略不发）」守住默认通道，人手挑 true/false 再发真布尔。
-// 不发：seconds（duration 的别名）、audio（generate_audio 的别名）；文档明确 400 不支持：edit/extend、watermark: true、negative_prompt、resolution≠1080p、video_url 单数、keyframe 中间帧。
+import { builtinVendorKeyOfKey } from "../builtinVendorIdentity";
+import type { ModelParameterControl, ModelArchetype } from "./types";
 
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 
-const DURATION: ModelParameterControl = { key: "duration", label: "时长(秒)", type: "number", options: [], min: 4, max: 30, defaultValue: 5 };
+const DURATION: ModelParameterControl = { key: "duration", label: "时长(秒)", type: "number", options: [], min: 4, max: 30, step: 1, defaultValue: 5 };
 const AUDIO: ModelParameterControl = { key: "generate_audio", label: "生成声音", type: "boolean", options: [], defaultValue: true };
 const ENHANCE_PROMPT: ModelParameterControl = {
   key: "enhance_prompt",
@@ -33,61 +24,72 @@ const T2V_ASPECT: ModelParameterControl = {
   options: opt(["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]),
   defaultValue: "16:9",
 };
-// 图生不收 21:9；省略或 auto 跟随首帧。这里把 auto 做成可选项并照发（官方两种都认）。
+// 图生不收 21:9；省略或 auto 跟随首帧。2.5 选择 auto 时省略。
 const I2V_ASPECT: ModelParameterControl = {
   key: "aspect_ratio", label: "比例", type: "select",
   options: opt(["auto", "16:9", "9:16", "1:1", "4:3", "3:4"]),
   defaultValue: "auto",
 };
 
-export const MAGI_2_ARCHETYPE: ModelArchetype = {
-  id: "magi-2",
-  family: "magi",
-  label: "MAGI-2",
-  kind: "video",
-  defaultModeId: "t2v",
-  transportTaskKind: "text_to_video",
-  identifierPatterns: ["magi-2"],
-  sources: [{
-    url: "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
-    checkedAt: "2026-12-10",
-    vendorKey: "apimart",
-    covers:
-      "POST /v1/videos/generations，model `magi-2`；三种方式（均要求 prompt ≤15000 字符）：文生 / 图生 / 全能参考（omni_reference_task_type=reference，image_urls ≤10、video_urls ≤5、audio_urls ≤5）；" +
-      "duration 4–30 整数(默认 5)，seconds 是别名不发；resolution 只有 1080p，省略即 1080p，不声明；" +
-      "文生与参考 aspect_ratio 16:9(默认)|9:16|1:1|4:3|3:4|21:9；图生首帧 first_frame_image、可选尾帧 last_frame_image，比例 auto(默认，跟随首帧)|16:9|9:16|1:1|4:3|3:4（不收 21:9）；" +
-      "generate_audio 默认 true（audio 是别名，不发）；enhance_prompt 默认省略(auto)不强切 SandBase、显式 true/false 发布尔；seed 0–2147483647；nsfw_check 默认 false；" +
-      "三种方式同一个按秒单价，比例和声音不改价；文档不支持 edit/extend。",
-  }],
-  modes: [
-    {
-      id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成 4–30 秒、1080p 视频",
-      promptRequired: true, transportTaskKind: "text_to_video", slots: [],
-      params: [T2V_ASPECT, DURATION, AUDIO, ENHANCE_PROMPT, SEED, NSFW_CHECK],
-    },
-    {
-      id: "i2v", intent: "firstlast", vendorTerm: "图生视频", hint: "首帧必填，尾帧可选；比例默认跟随首帧",
-      promptRequired: true, transportTaskKind: "image_to_video",
-      slots: [
-        { kind: "first_frame", label: "首帧", min: 1, max: 1, inputKey: "first_frame_image", asArray: false },
-        { kind: "last_frame", label: "尾帧", min: 0, max: 1, inputKey: "last_frame_image", asArray: false },
-      ],
-      params: [I2V_ASPECT, DURATION, AUDIO, ENHANCE_PROMPT, SEED, NSFW_CHECK],
-    },
-    {
-      id: "ref",
-      intent: "character",
-      vendorTerm: "全能参考",
-      hint: "参考图（最多 10 张）+ 参考视频（最多 5 段）+ 参考音频（最多 5 段）；提示词必填",
-      promptRequired: true,
-      transportTaskKind: "image_to_video",
-      fixedParams: { omni_reference_task_type: "reference" },
-      slots: [
-        { kind: "image_ref", label: "参考图", min: 0, max: 10, characterIndexed: true, inputKey: "image_urls" },
-        { kind: "video_ref", label: "参考视频", min: 0, max: 5, inputKey: "video_urls" },
-        { kind: "audio_ref", label: "参考音频", min: 0, max: 5, inputKey: "audio_urls" },
-      ],
-      params: [T2V_ASPECT, DURATION, AUDIO, ENHANCE_PROMPT, SEED, NSFW_CHECK],
-    },
-  ],
-};
+// Fixed 1080p on both channels. Only 2.5 charges separately for reference video.
+function magi(vendor: "kie" | "apimart", version: "2" | "2.5"): ModelArchetype {
+  const kie = builtinVendorKeyOfKey(vendor) === "kie";
+  const newer = version === "2.5";
+  const key = kie && newer ? "magi-2-5" : `magi-${version}`;
+  const route = (mode: string) => kie ? { modelEnum: `${key}/${mode}-to-video` } : {};
+  const aspect = kie && newer ? { ...T2V_ASPECT, options: [...T2V_ASPECT.options, ...opt(["adaptive"])] } : T2V_ASPECT;
+  const params: ModelParameterControl[] = [DURATION, AUDIO];
+  if (!kie && !newer) params.push(ENHANCE_PROMPT);
+  params.push(kie && newer ? { ...SEED, max: 4294967295 } : SEED);
+  if (!kie) params.push(NSFW_CHECK);
+  if (kie && newer) params.push(
+    { key: "enhance_prompt", label: "提示词增强", type: "boolean", options: [], defaultValue: true },
+    { key: "watermark", label: "水印", type: "boolean", options: [], defaultValue: false },
+  );
+  const durationLimits = { minSeconds: 2, maxSeconds: 30, ...(kie || newer ? { maxTotalSeconds: 30 } : {}) };
+  const maxPromptCharacters = kie && newer ? 20000 : 15000;
+  const requirements = { promptRequired: true, maxPromptCharacters, validateParameters: true };
+  const sources = kie
+    ? ["text", "image", "reference"].map(mode => `https://docs.kie.ai/market/${key}/${mode}-to-video`)
+    : [`https://docs.apimart.ai/en/api-reference/videos/${key}/generation.md`];
+  return {
+    id: kie ? `${key}-kie` : key, family: "magi", label: `MAGI-${version}`, kind: "video",
+    fixedOutputByVendor: { [vendor]: { resolution: "1080p" } },
+    defaultModeId: "t2v", transportTaskKind: "text_to_video",
+    identifierPatterns: kie ? [`${key}/text-to-video`, `${key}/image-to-video`, `${key}/reference-to-video`] : [key],
+    sources: sources.map(url => ({ url, checkedAt: "2026-12-31", vendorKey: vendor,
+      covers: `1080p, 4–30s, prompt ≤ ${maxPromptCharacters}, generate_audio, seed, ${newer ? "output + individually rounded video inputs" : "output seconds only"}` })),
+    modes: [
+      {
+        id: "t2v", intent: "text", vendorTerm: "文生视频", hint: "纯文字生成 4–30 秒、1080p 视频",
+        ...requirements, transportTaskKind: "text_to_video", slots: [], ...route("text"),
+        params: [aspect, ...params],
+      },
+      {
+        id: "i2v", intent: "firstlast", vendorTerm: "图生视频", hint: "首帧必填，尾帧可选；比例默认跟随首帧",
+        ...requirements, transportTaskKind: "image_to_video", ...route("image"),
+        ...(!kie && newer ? { combineSlotsInto: { key: "image_urls", flat: true } } : {}),
+        slots: [
+          { kind: "first_frame", label: "首帧", min: 1, max: 1, inputKey: kie ? "first_frame_url" : "first_frame_image", asArray: false },
+          { kind: "last_frame", label: "尾帧", min: 0, max: 1, inputKey: kie ? "last_frame_url" : "last_frame_image", asArray: false },
+        ],
+        params: kie ? params : [I2V_ASPECT, ...params],
+      },
+      {
+        id: "ref", requireReference: true, intent: "character", vendorTerm: "全能参考",
+        hint: newer ? "参考图（最多 50 张）+ 参考视频（最多 10 段）+ 参考音频（最多 10 段）；提示词必填"
+          : "参考图（最多 10 张）+ 参考视频（最多 5 段）+ 参考音频（最多 5 段）；提示词必填",
+        ...requirements, transportTaskKind: "image_to_video", ...route("reference"),
+        ...(!kie ? { fixedParams: { omni_reference_task_type: "reference" } } : {}),
+        slots: [
+          { kind: "image_ref", label: "参考图", min: 0, max: newer ? 50 : 10, characterIndexed: true, inputKey: kie ? "reference_image_urls" : "image_urls" },
+          { kind: "video_ref", label: "参考视频", min: 0, max: newer ? 10 : 5, durationLimits, inputKey: kie ? "reference_video_urls" : "video_urls" },
+          { kind: "audio_ref", label: "参考音频", min: 0, max: newer ? 10 : 5, durationLimits, inputKey: kie ? "reference_audio_urls" : "audio_urls" },
+        ],
+        params: [aspect, ...params],
+      },
+    ],
+  };
+}
+
+export const MAGI_ARCHETYPES = [magi("kie", "2.5"), magi("kie", "2"), magi("apimart", "2.5"), magi("apimart", "2")];

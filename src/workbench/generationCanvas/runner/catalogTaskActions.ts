@@ -145,10 +145,10 @@ function buildReferenceExtras(
       referenceVideos: references.referenceVideos || [],
       referenceAudios: references.referenceAudios || [],
     }
-    // 档案写槽时会截到上限。手填方式应在截取前说明哪种素材超了，不能让用户少发一份。
+    // 在写槽截取之前检查手填方式和必选参考组，避免悄悄少发素材。
     const placement = uploadPlacementForMode(meta, mode, edgeReferences)
     const custom = sendMode.archetype.family === 'custom-capability'
-    if (custom) {
+    if (custom || mode.requireReference) {
       const uploads = placement.bySlot[mode.slots.findIndex((slot) => slot.kind === 'image_ref')] ?? []
       const overflow = placement.unused.filter((url) => !placement.parked.includes(url))
       const refs = {
@@ -227,8 +227,14 @@ function buildReferenceExtras(
     const cleared = Object.fromEntries([...GENERIC_REFERENCE_KEYS, ...apiOnly]
       .filter((key) => !declaredParameterKeys.has(key))
       .map((key) => [key, undefined]))
+    // Retain measured playback time only for the final video inputs, outside the wire parameters.
+    const videoSeconds = sent.video.flatMap(url => {
+      const item = references.referenceDurations?.get(url)
+      return item?.kind === 'video_ref' ? [[url, item.seconds] as const] : []
+    })
     const derived = {
       ...cleared,
+      ...(videoSeconds.length ? { referenceVideoSeconds: Object.fromEntries(videoSeconds) } : {}),
       ...(sourceTask && taskId != null && taskId !== '' ? { [sourceTask.key]: taskId } : {}),
       // 上传白名单由 buildCatalogTaskRequest 按清过的 extras 重算；meta 里若躺着旧的一份，不许它顶替。
       activeAssetUrls: undefined,

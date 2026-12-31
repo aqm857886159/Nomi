@@ -43,6 +43,10 @@ export function modeInputRefusal(archetype: ModelArchetype, mode: ArchetypeMode,
   switch (violation.kind) {
     case "slotUnrouted":
       return new ModeRouteMissingError(`${desktopT("modeInput.routeMissing", { mode: mode.vendorTerm, slot: slotName(mode, violation.slot) })}${hint}`, fits?.id);
+    case "referenceMissing":
+      return refuse(desktopT("modeInput.slotMissing", {
+        slot: mode.slots.map(slot => slotName(mode, slot.kind)).join(desktopT("modeInput.or")),
+      }));
     case "slotMissing":
       return refuse(desktopT("modeInput.slotMissing", { slot: slotName(mode, violation.slot) }));
     case "companionMissing":
