@@ -3,6 +3,7 @@
 //   ① 起一镜（flux-3-video）→ 点「+ 画面」加到 5 张，给 #1 / #3 写画面提示词；
 //   ② 换成只收 2 张的模型（Kling 4）→ 恰好 3 张标「这次不发 / Not sent」且 5 张全在存盘里；
 //   ③ 点 #1 画面「生成图片」→ 只发 1 笔图片请求、0 笔视频请求，左侧视频框保持 ready；
+//      接着往下滚到第 3 镜，加一张、写好、点「生成图片」→ 表停在原处，第 3 镜也发出 1 笔；
 //   ④ 切回多帧模型加第 6 张再按撤销（Cmd/Ctrl+Z）→ 退回 5 张；
 //   ⑤ 关掉应用重开 → 5 张画面、提示词与已生成的第 1 张都在。
 //
@@ -22,6 +23,7 @@ const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
 const EDITOR = '[data-storyboard-editor]:visible'
 const ROW1 = `${EDITOR} [data-storyboard-row="1"]`
+const ROW3 = `${EDITOR} [data-storyboard-row="3"]`
 const MULTI_MODEL = `flux-3-video@${FIXTURE_APIMART_VENDOR}`
 
 const walk = await createRuntimeWalk(IS_EN ? 'storyboard-multiframe-en' : 'storyboard-multiframe', {
@@ -61,11 +63,12 @@ try {
     await win.reload()
   }
   ;({ projectId } = await walk.newProject())
+  await walk.resizeWindow(1440, 900)
   await chooseAssistantModel(win, FIXTURE_TEXT_MODEL_LABEL, CREATION_PANEL)
 
-  // ① 让助手写 1 镜视频（flux-3-video，最多 10 张画面），打开分镜表
+  // ① 让助手写 3 镜视频（flux-3-video，最多 10 张画面），打开分镜表。三镜放不进一屏，表要滚。
   const callId = 'mf-walk-1'
-  const doneText = IS_EN ? 'Created one storyboard shot.' : '已建好一镜分镜方案。'
+  const doneText = IS_EN ? 'Created three storyboard shots.' : '已建好三镜分镜方案。'
   const draftCall = {
     type: 'tool',
     id: callId,
@@ -74,12 +77,16 @@ try {
       media: 'video',
       model: MULTI_MODEL,
       aspectRatio: '16:9',
-      shots: [{ title: IS_EN ? 'Rainy Platform' : '雨夜站台', prompt: IS_EN ? 'Slow push toward the wet glass door.' : '镜头缓缓推向湿漉漉的玻璃门。', durationSec: 5 }],
+      shots: [
+        { title: IS_EN ? 'Rainy Platform' : '雨夜站台', prompt: IS_EN ? 'Slow push toward the wet glass door.' : '镜头缓缓推向湿漉漉的玻璃门。', durationSec: 5 },
+        { title: IS_EN ? 'Last Train' : '末班车', prompt: IS_EN ? 'The last train pulls in, light sweeping the platform.' : '末班车进站，车灯扫过站台。', durationSec: 5 },
+        { title: IS_EN ? 'Closing Doors' : '车门合上', prompt: IS_EN ? 'The doors close on her reflection.' : '车门合上，映出她的脸。', durationSec: 5 },
+      ],
     },
   }
-  const first = walk.fixture.expectText({ label: '建 1 镜分镜', reply: draftCall })
+  const first = walk.fixture.expectText({ label: '建 3 镜分镜', reply: draftCall })
   const second = walk.fixture.expectText({ label: '收尾回复', match: (body) => hasToolResult(body, callId), reply: { type: 'text', text: doneText } })
-  await sendCreation(win, IS_EN ? 'Create one rainy platform shot with flux-3-video.' : '用 flux-3-video 建一镜雨夜站台分镜。')
+  await sendCreation(win, IS_EN ? 'Create three rainy platform shots with flux-3-video.' : '用 flux-3-video 建三镜雨夜站台分镜。')
   await recorded(first.received, '收到建分镜请求')
   await recorded(second.received, '收到工具回执')
   await waitForV4TurnIdle(win, { panel: STORYBOARD_PANEL, settledBy: win.locator(STORYBOARD_PANEL).getByText(doneText) })
@@ -121,6 +128,19 @@ try {
   await expect(win.locator(`${ROW1} [data-storyboard-frame]`), '左侧视频框保持 ready，不被单帧影响').toHaveAttribute('data-storyboard-frame', 'ready')
   await walk.snap('3-single-frame-generated')
 
+  // 第 1 镜的画面还选中着，往下滚到第 3 镜出一张：第 1 镜重画不许把表拽回去，按下去的键不许从鼠标底下跑掉
+  const listTop = () => win.locator('[data-storyboard-scroll="true"]:visible').evaluate((el) => el.scrollTop)
+  await clickOrFail(win.locator(`${ROW3} [data-shot-frame-add="true"]`), '给第 3 镜加一张画面')
+  await win.locator(`${ROW3} [data-storyboard-single-editor="frame:frame-1"] [contenteditable="true"]`).fill(IS_EN ? 'Her reflection in the closing doors' : '合上的车门映出她的脸')
+  await win.locator(`${ROW3} [data-shot-frame-generate="frame-1"]`).scrollIntoViewIfNeeded()
+  const before = await listTop()
+  expect(before, '三镜放不进一屏，走到第 3 镜时表已经往下滚过').toBeGreaterThan(0)
+  await clickOrFail(win.locator(`${ROW3} [data-shot-frame-generate="frame-1"]`), '点第 3 镜这张的「生成图片」')
+  await expect.poll(() => walk.fixture.images.length, { message: '第 3 镜这张也真的发出去了', timeout: stationTimeout({ operations: 4 }) }).toBe(2)
+  expect(await listTop(), '点完表还停在他滚到的地方').toBe(before)
+  await expect(win.locator(`${ROW3} [data-shot-frame-item="frame-1"] img`), '第 3 镜这张已出图').toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
+  await walk.snap('3b-last-shot-frame-generated')
+
   // ④ 换回 FLUX 3 Video，加第 6 张画面，按 Cmd/Ctrl+Z 撤销 → 退回 5 张
   await clickOrFail(win.locator(`${ROW1} [data-shot-frame-video="true"]`), '切回视频态换回多帧模型')
   await clickOrFail(modelButton, '打开视频模型下拉')
@@ -155,6 +175,7 @@ try {
     'five-frames-authored',
     'downgrade-5-to-2-marks-3-excluded-keeps-all-5',
     'single-frame-generate-only-1-image-0-video-left-ready',
+    'last-shot-frame-generates-and-list-stays-put',
     'undo-reverts-added-frame-to-5',
     'cold-reopen-preserves-5-frames-prompts-and-result',
   ]
