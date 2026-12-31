@@ -8111,7 +8111,13 @@
         "electron/shared/agentLane/laneUnsentContracts.ts",
         "src/workbench/ai/unsentDraftSync.ts"
       ],
-      "reason": "哪些字算「按过发送」、重开后绝不代发（花钱要他点头）、带着画布指认和技能的整份输入原样放回，是本应用的领域语义；pi 的队列只在内存里。文件读写用仓里现成的 jsonFile 原子写。"
+      "reason": "哪些字算「按过发送」、重开后绝不代发（花钱要他点头）、带着画布指认和技能的整份输入原样放回，是本应用的领域语义；pi 的队列只在内存里。文件读写用仓里现成的 jsonFile 原子写。",
+      "alternativesChecked": [
+        "pi 的会话与队列：队列只在内存里，会话只记说出去的话，输入框里没发的它不知道",
+        "zustand persist：写在界面这一侧，会多出第二个写盘的人，且不跟项目目录走"
+      ],
+      "whyNotIntegrated": "现成的持久化只管存一份状态；「按过回车的只摆出来、绝不代发」和「跟着项目目录走」要自己定，读写本身接现成原子写。",
+      "revisitWhen": "pi 提供可持久化的队列时，排队那一半改接它。"
     },
     {
       "id": "lane-session-io",

@@ -132,6 +132,15 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
     }
   }
 
+  /** 打字就会来：不排队、不等切换。认不出是哪次打开的就当没收到。 */
+  function saveUnsent(sender: WebContents, wire: unknown) {
+    const { workspaceId, client } = wire as { workspaceId?: unknown; client?: unknown }
+    if (active && active.target === sender && active.workspaceId === workspaceId) {
+      active.workspace.saveUnsent?.(parseLaneUnsentClient(client))
+    }
+    return { ok: true as const }
+  }
+
   ipcMain.handle(LANE_IPC_CHANNELS.command, async (event, wire: unknown) => {
     assertTrustedSender(event)
     try {
@@ -193,14 +202,7 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
         })
         return { ok: true as const, workspaceId, approvalPolicy, ...(unsent ? { unsent } : {}) }
       }
-      if (kind === 'unsent-save') {
-        // 打字就会来：不排队、不等切换。认不出是哪次打开的就当没收到。
-        const { workspaceId, client } = wire as { workspaceId?: unknown; client?: unknown }
-        if (active && active.target === event.sender && active.workspaceId === workspaceId) {
-          active.workspace.saveUnsent?.(parseLaneUnsentClient(client))
-        }
-        return { ok: true as const }
-      }
+      if (kind === 'unsent-save') return saveUnsent(event.sender, wire)
       if (kind === 'workspace-close' && !active && !switching) {
         abortSingleShots(event.sender)
         return { ok: true as const }
