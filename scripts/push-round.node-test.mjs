@@ -214,7 +214,8 @@ test('查不到前几轮红在哪就说一声照推，不拿它拦人', () => {
   assert.match(logs, /没查到.*502/)
 })
 
-function freshBase(topic, main) {
+/** release = 发版分支切出来后先后两次提交；from = 这条分支从哪长出来；back = 从 main 长出来、再把发版分支并进来的那种。 */
+function freshBase(topic, main, { release, from = 'main', back = false } = {}) {
   const cwd = makeTempDir('fresh-base-')
   const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' })
   const commit = (files) => {
@@ -228,9 +229,22 @@ function freshBase(topic, main) {
   git('init', '-q', '-b', 'main')
   commit({ '共同文件': 'a\nb\nc\nd\ne\n' })
   git('branch', 'topic')
+  if (release) {
+    git('checkout', '-q', '-b', 'release')
+    commit(release[0])
+    if (from === 'release') git('branch', '-f', 'topic')
+    if (release[1]) commit(release[1])
+    git('update-ref', 'refs/remotes/origin/release/1.2.0', 'HEAD')
+    git('checkout', '-q', 'main')
+  }
+  if (back) {
+    commit({ '主干后来的': 'x' })
+    git('branch', '-f', 'topic')
+  }
   commit(main)
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
   git('checkout', '-q', 'topic')
+  if (back) git('-c', 'user.name=Test', '-c', 'user.email=fixture@example.com', 'merge', '-q', '--no-edit', 'release')
   commit(topic)
   const result = spawnSync(process.execPath, [path.resolve(import.meta.dirname, 'check-fresh-base.mjs')], {
     cwd, encoding: 'utf8', env: { ...process.env, CI: 'false' },
@@ -258,4 +272,28 @@ test('fresh-base：真冲突照拦，话里写出是哪几个文件；路径不�
   const paths = freshBase({ 'dir/file': 'a' }, { dir: 'b' })
   assert.equal(paths.status, 1)
   assert.match(paths.stderr, /合并有冲突：dir/)
+})
+
+test('fresh-base：从发版分支长出来的只和那条比；和 main 冲突不拦，那条后来又走了、真冲突才拦', () => {
+  const release = [{ '发版改的': '甲\n' }]
+  const behind = freshBase({ '发版改的': '修好\n' }, { '发版改的': '主线另写的\n' }, { release, from: 'release' })
+  assert.equal(behind.status, 0, behind.stderr)
+  assert.match(behind.stdout, /和 origin\/release\/1\.2\.0 比/)
+  const conflict = freshBase({ '发版改的': '修好\n' }, { main: 'b' }, { release: [release[0], { '发版改的': '又走了一步\n' }], from: 'release' })
+  assert.equal(conflict.status, 1)
+  assert.match(conflict.stderr, /和 origin\/release\/1\.2\.0 合并有冲突：发版改的.*git merge origin\/release\/1\.2\.0/)
+  assert.doesNotMatch(conflict.stderr, /origin\/main/)
+})
+
+test('fresh-base：从 main 长出来的只看 main，和发版分支撞不撞都一样；把发版分支并回 main 的那种也算', () => {
+  const release = [{ '共同文件': '发版\n' }]
+  const both = freshBase({ '共同文件': 'A\n' }, { '共同文件': 'B\n' }, { release })
+  assert.equal(both.status, 1)
+  assert.match(both.stderr, /和 origin\/main 合并有冲突：共同文件/)
+  const onlyRelease = freshBase({ '共同文件': 'A\n' }, { main: 'b' }, { release })
+  assert.equal(onlyRelease.status, 0, onlyRelease.stderr)
+  assert.match(onlyRelease.stdout, /和 origin\/main 比/)
+  const back = freshBase({ topic: 'a' }, { '共同文件': 'B\n' }, { release, back: true })
+  assert.equal(back.status, 1)
+  assert.match(back.stderr, /和 origin\/main 合并有冲突：共同文件/)
 })
