@@ -15,6 +15,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { leaveProjectIfOpen, switchWorkspace } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const tempRoot = makeTempDir('nomi-creation-flow-')
@@ -180,7 +181,7 @@ async function verifySystemPromptSettings() {
   const general = await box.inputValue()
   await clickOrFail(win.locator('[data-system-prompt-editor] [data-settings-prompt-mode="assets"]'), '系统提示词里管素材的那一档')
   // 切档后编辑框内容是异步换的：轮询等它换掉，别拿固定 sleep 赌。
-  await expect.poll(() => box.inputValue(), { message: '切到「参考」档后，编辑框应当换成那一档的正文', timeout: 8000 }).not.toBe(general)
+  await expect.poll(() => box.inputValue(), { message: '切到「参考」档后，编辑框应当换成那一档的正文', timeout: stationTimeout() }).not.toBe(general)
   const builtin = await box.inputValue()
   const full = builtin.length
   await shot('E-settings-system-prompt-assets')
@@ -211,9 +212,9 @@ async function verifySystemPromptSettings() {
 
   // 切走再切回来：读回的是落盘那一份，一个字不少（旧的只读小框硬截断在 360 字）。
   await clickOrFail(win.locator('[data-system-prompt-editor] [data-settings-prompt-mode]').first(), '切回第一档')
-  await expect.poll(() => box.inputValue(), { message: '切回「通用」', timeout: 8000 }).toBe(general)
+  await expect.poll(() => box.inputValue(), { message: '切回「通用」', timeout: stationTimeout() }).toBe(general)
   await clickOrFail(win.locator('[data-system-prompt-editor] [data-settings-prompt-mode="assets"]'), '再切到素材那一档')
-  await expect.poll(() => box.inputValue(), { timeout: 8000 }).not.toBe(general).catch(() => {})
+  await expect.poll(() => box.inputValue(), { timeout: stationTimeout() }).not.toBe(general).catch(() => {})
   const reread = await box.inputValue()
   record('E 提示词不截断', longText.length > 360 && reread === longText,
     `写进 ${longText.length} 字，切走再切回读到 ${reread.length} 字`)
