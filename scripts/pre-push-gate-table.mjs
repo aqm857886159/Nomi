@@ -51,7 +51,6 @@ export const CI_ONLY = Object.freeze([
       'check:mcp-scope-reachable',
       'check:credential-origin',
       'check:reference-contract',
-      'check:release-notes',
     ],
   },
   {
@@ -66,7 +65,6 @@ export const CI_ONLY = Object.freeze([
       'check:design-lab',
       'check:feedback-worker',
       'check:site',
-      'check:electron-install', // 要 electron 二进制已下载
     ],
   },
   {

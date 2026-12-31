@@ -158,7 +158,7 @@ const PULL_REQUEST_PACKAGE_PATTERNS = [
   /^(?:build|patches)\//,
   // 界面构建在那台 Mac 上内存撑爆过（12-14），Linux 没红。
   /^vite\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
-  /^scripts\/(?:packaging\/|(?:after-pack-mac|build-electron|electron-build-artifacts|package-build-stamp|ensure-electron-signature|ensure-ffmpeg-binary|install-electron-runtime|check-electron-install|electron-install-identity)(?:\.|$))/,
+  /^scripts\/(?:packaging\/|(?:after-pack-mac|build-electron|electron-build-artifacts|package-build-stamp|ensure-electron-signature|ensure-ffmpeg-binary|install-electron-runtime|check-electron-install|check-app-icons|electron-install-identity)(?:\.|$))/,
   /^electron\/(?:runtimePaths|shared\/asarUnpackedPath)\.(?:ts|tsx|js|mjs|cjs)$/,
   // 装好以后，外部助手从包里起的那一串：起动脚本、转发、端口和本机登记。只有真打了包才走得到（12-23 #2246 就红在这）。
   /^electron\/capabilityCore\/(?:mcpNodeLauncher|mcpHttpForwarder|mcpHttpEndpoint|mcpInstanceBoot|mcpConfig|instanceAdvert)\.ts$/,
@@ -169,7 +169,7 @@ const PULL_REQUEST_PACKAGE_PATTERNS = [
 const touchesPackaging = ({ path, packagingUnchanged }) => !packagingUnchanged && matchesAny(path, PULL_REQUEST_PACKAGE_PATTERNS)
 
 /** package.json 里决定怎么打包的那部分：除了 scripts 全算，scripts 里只算打包这条路上跑到的。 */
-const PACKAGING_SCRIPT = /^(?:build(?::(?:renderer|electron))?|dist(?::.*)?|postinstall|check:electron-install)$/
+const PACKAGING_SCRIPT = /^(?:build(?::(?:renderer|electron))?|dist(?::.*)?|postinstall|verify:(?:electron-install|icons))$/
 export function packagingManifest(text) {
   const manifest = JSON.parse(text)
   const scripts = Object.fromEntries(Object.entries(manifest.scripts ?? {}).filter(([name]) => PACKAGING_SCRIPT.test(name)))

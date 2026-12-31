@@ -966,7 +966,7 @@ test('package scripts expose canonical separated profiles and classifier contrac
   assert.match(scripts['test:real-user-journeys'], /real-user-test-gates\.mjs --provider loopback/)
   assert.equal(
     scripts['test:mcp-elicitation'],
-    'python3 scripts/with-gates-lock.py --command "pnpm run check:electron-install && node tests/ux/mcp-generation-elicitation-first.e2e.mjs"',
+    'python3 scripts/with-gates-lock.py --command "pnpm run verify:electron-install && node tests/ux/mcp-generation-elicitation-first.e2e.mjs"',
   )
   // A 件（2026-09-18）：本地一条命令按 CI 同序跑完七步。必须**只持一次 gates 锁**——
   // 七个 test:* 各自套锁，不在最外层套一次就会逐个重新排队（本机常有 20+ worktree）。

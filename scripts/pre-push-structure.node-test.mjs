@@ -161,19 +161,11 @@ test('工具快检沿真实动词依赖选一次，时间轴界面不带工具�
   }
 })
 
-test('check:icons：只按需跳过自测，两个生产检查始终按原顺序执行', () => {
-  const script = pkg.scripts['check:icons']
-  const validators = [
-    ['./scripts/check-app-icons.cjs'],
-    ['./scripts/packaging/check-dmg-assets.mjs'],
-  ]
-  const files = ['build/icon.ico']
-  assert.ok(selectGates(files).includes('check:icons'))
-  assert.deepEqual(gateCommands(script, files), validators)
-  assert.deepEqual(gateCommands(script, ['scripts/packaging/dmg-assets.node-test.mjs']), [
-    ['--test', './scripts/packaging/dmg-assets.node-test.mjs'],
-    ...validators,
-  ])
+test('一条命令里有两个检查：只按需跳过自测，两个检查始终按原顺序执行', () => {
+  const script = 'node --test ./scripts/a.node-test.mjs && node ./scripts/check-a.cjs && node ./scripts/check-b.mjs'
+  const validators = [['./scripts/check-a.cjs'], ['./scripts/check-b.mjs']]
+  assert.deepEqual(gateCommands(script, ['src/a.ts']), validators)
+  assert.deepEqual(gateCommands(script, ['scripts/a.node-test.mjs']), [['--test', './scripts/a.node-test.mjs'], ...validators])
 })
 
 test('按改动选门岗：该片地没动就不跑；纯文档只跑登记类；算不出改动全跑', () => {
