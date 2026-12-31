@@ -70,7 +70,7 @@ import { useVariantAxisLiveOf } from './controls/useVariantAxisLiveOf'
 import { modeTransportFor, variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
 import ModeBar from './controls/ModeBar'
 import { frameReferenceMode } from './controls/frameReferenceMode'
-import { buildModeMenu, modeRowName } from './controls/modeMenuModel'
+import { buildModeMenu } from './controls/modeMenuModel'
 import { modeMenuOptions } from './controls/modeMenuOptions'
 import { composerAssetSlots } from './controls/composerAssetSlots'
 import { liveModeSwitchNotice } from '../store/canvasModeChoiceForget'
@@ -79,8 +79,8 @@ import AssetReference, { type AssetSlot } from '../../assets/AssetReference'
 import { linkedFrameCells } from './linkedFrameCells'
 import { parameterChipOptions } from './primaryParameterChips'
 import QuantitySelect from './controls/QuantitySelect'
-import referenceRowTail, { modelLimitNotice } from './controls/referenceRowTail'
-import { computeReferenceRowModel, referenceCapacity } from './controls/referenceRowModel'
+import referenceRowTail, { modelLimitNotice, modeSwitchNotice, referenceModeContext } from './controls/referenceRowTail'
+import { computeReferenceRowModel } from './controls/referenceRowModel'
 import type { AssetRef, AssetKind } from '../../assets/assetTypes'
 import InlineParameterBar, { type ComposerFooterSlots } from './InlineParameterBar'
 import { composerBarSummary } from './composerBarSummary'
@@ -586,19 +586,13 @@ export default function NodeParameterControls({
   // 图层分离放多了只拆第 1 张：那一句在底栏上方（layers.two-images-hint），行尾不再重复报「最多用 1 张」，也不写「按图改」。
   const splitting = Boolean(archMode && isLayerSplitMode(archMode))
   const switchedRow = modeMenu && archMode ? modeMenu.rows.find((row) => row.id === archMode.id) : undefined
-  // 方式钮只在视频节点上；换得到的方式 = 钮里列的别的那几行。
-  const modeContext = isVideoLike && switchedRow && modeMenu && archetype ? {
-    name: modeRowName(t, switchedRow),
-    elsewhere: referenceCapacity(archetype.modes.filter((mode) => mode.id !== switchedRow.id && modeMenu.rows.some((row) => row.id === mode.id))),
-  } : undefined
+  const modeContext = isVideoLike ? referenceModeContext(t, modeMenu, archetype, archMode) : undefined
   const modelLimit = modeInputs ? modelLimitNotice(modelOptions, selectedModelOption, sendTally, splitting, modeContext) : null
   const hasUnsentNotice = unusedUrls.length > 0 || modelLimit !== null
   const switchNoticeMeta = modeInputs && archMode ? liveModeSwitchNotice(meta, inputCount, archMode.id) : null
   const tail = referenceRowTail(t, {
     unusedListReason: refsUnsupported ? 'model' : referenceArm.kind === 'declared-only' ? 'workflow' : null, unusedCount: unusedUrls.length, counts: arrayCounts, full: arrayFull, marked: Boolean(fullMark), guidanceNote, modelLimit,
-    switchNotice: switchNoticeMeta && switchedRow
-      ? { count: switchNoticeMeta.count, allImages: Boolean(modeInputs?.inputs.every((input) => input.asset === 'image')), modeName: modeRowName(t, switchedRow) }
-      : null,
+    switchNotice: modeSwitchNotice(t, switchNoticeMeta, modeInputs, switchedRow),
     imageEdit: isImageLike && arrayCount > 0 && !splitting,
   })
 

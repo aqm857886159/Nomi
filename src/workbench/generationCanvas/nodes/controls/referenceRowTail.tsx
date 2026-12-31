@@ -1,7 +1,9 @@
 import React from 'react'
 import type { ModelOption } from '../../../../config/models'
 import { modelOptionDisplayLabel } from '../../../common/useDedupedModelSelect'
-import type { ReferenceSendTally } from './referenceRowModel'
+import { referenceCapacity, type ReferenceSendTally } from './referenceRowModel'
+import { modeRowName, type ModeMenuRow } from './modeMenuModel'
+import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes'
 
 /** 方式刚被输入自动改掉（放多了、原来那种放不下）：行尾说一句「放了 N 张，已改成 X」。 */
 export type ModeSwitchNotice = { count: number; allImages: boolean; modeName: string }
@@ -11,6 +13,30 @@ export type ReferenceModeContext = { name: string; elsewhere: ReferenceKindCount
 
 /** 这次有放进来却发不出的东西：模型名问底栏模型钮那一份，两种语言都和底栏逐字相同。 */
 export type ModelLimitNotice = ReferenceSendTally & { model: string; mode?: ReferenceModeContext | undefined }
+
+/** 方式刚被输入换掉时行尾那一句要的三样；方式钮里没有这一行就不说。 */
+export function modeSwitchNotice(
+  t: Parameters<typeof modeRowName>[0],
+  notice: { count: number } | null,
+  modeInputs: { inputs: ReadonlyArray<{ asset: string }> } | null | undefined,
+  row: ModeMenuRow | undefined,
+): ModeSwitchNotice | null {
+  if (!notice || !row) return null
+  return { count: notice.count, allImages: Boolean(modeInputs?.inputs.every((input) => input.asset === 'image')), modeName: modeRowName(t, row) }
+}
+
+/** 眼下这个方式叫什么、换得到的别的方式（方式钮里列的那几行）各能收几件。没有方式钮就没有「换个方式」可说。 */
+export function referenceModeContext(
+  t: Parameters<typeof modeRowName>[0],
+  menu: { rows: ReadonlyArray<ModeMenuRow> } | null | undefined,
+  archetype: { modes: ReadonlyArray<ArchetypeMode> } | null | undefined,
+  current: { id: string } | null | undefined,
+): ReferenceModeContext | undefined {
+  const row = menu?.rows.find((item) => item.id === current?.id)
+  if (!row || !menu || !archetype) return undefined
+  const others = archetype.modes.filter((mode) => mode.id !== row.id && menu.rows.some((item) => item.id === mode.id))
+  return { name: modeRowName(t, row), elsewhere: referenceCapacity(others) }
+}
 
 export function modelLimitNotice(modelOptions: readonly ModelOption[], option: ModelOption | null, tally: ReferenceSendTally, skipImages = false, mode?: ReferenceModeContext): ModelLimitNotice | null {
   // skipImages：图层分离放多了图那一半归底栏上方那句；放进来的视频 / 音频照样在这里说。
