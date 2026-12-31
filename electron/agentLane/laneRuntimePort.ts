@@ -144,6 +144,8 @@ type LaneToolPreflightHost = Readonly<{
   signal: AbortSignal
   /** 这次调用属于 Agent 的哪一轮。时间轴按它把同一轮的几次改动收成一步撤销。 */
   turnId?: string
+  /** 他最近说的那一句的编号（`latestWordsId`）。同一句话不许替他办两遍的事按它记。 */
+  wordsId(): string
   /** 这条 lane 此刻有没有一个能问的人（没装闸 / MCP stdio / 后台批 = false）。 */
   canAskUser: boolean
   /** 开始替一张画在别处的卡等用户。`settle` 把那张卡上的结论递进来（只认第一次）。 */

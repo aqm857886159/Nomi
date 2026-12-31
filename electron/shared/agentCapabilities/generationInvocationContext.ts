@@ -73,7 +73,7 @@ export type GenerationInvocationContext = Readonly<{
   /** Main-process only. Never parse the read basis out of tool arguments. */
   editReader?: import('./seenWrite').EditReader;
   /** Main-process only. Give preflight canonical ids before any quote or policy decision. */
-  checkPresentation?: (operationId: string, shotIds: readonly string[]) =>
+  checkPresentation?: (operationId: string, shotIds: readonly string[], names?: readonly string[]) =>
     Promise<Extract<import('./transportContracts').RuntimeToolDecision, { ok: false }> | undefined>;
   storyboardTarget?: StoryboardRequestTarget;
   /** Sent selectors only. Verify the exact version against the bound canvas before resolving an asset. */
