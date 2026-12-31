@@ -91,6 +91,17 @@ async function openProjectToPreview() {
   await win.waitForFunction(() => new URL(location.href).searchParams.get('step') === 'preview', undefined, { timeout: DEFAULT_TIMEOUT_MS })
 }
 
+/** 镜头栏里某个镜头那一格的「+」。创作者的动作是：指针停到格子上，右上角亮出「+」，点它。按节点认格子，不按钮上的字认。 */
+async function hoverAddButton(nodeId, message) {
+  const tile = win.locator(`.workbench-preview [data-media-tile]:has([data-node-id="${nodeId}"])`).first()
+  await expect(tile, message).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await tile.hover()
+  const add = tile.locator('[data-add-to-timeline]')
+  await expect(add, `${message}：悬停后「+」亮出来`).toHaveCSS('opacity', '1', { timeout: DEFAULT_TIMEOUT_MS })
+  await expect(add, `${message}：「+」的名字说的是这个镜头`).toHaveAccessibleName(/采纳桥镜头 1/)
+  return add
+}
+
 try {
   await launch('adoption-bridge')
   await win.evaluate(() => {
@@ -103,8 +114,7 @@ try {
   await openProjectToPreview()
 
   // ── 腿 1：点加入接到片尾 ────────────────────────────────────────────────
-  const sourceButton = win.getByRole('button', { name: /将「.*采纳桥镜头 1.*」加入时间轴/ }).first()
-  await expect(sourceButton, '生成产物来源按钮没有出现').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  const sourceButton = await hoverAddButton('adoption-shot-1', '生成产物来源按钮没有出现')
   await proveProbe(sourceButton, '预览区确实渲染了产物来源按钮')
   await clickOrFail(sourceButton, '加入时间轴（点加入接到片尾）')
 
@@ -185,10 +195,7 @@ try {
   await openProjectToPreview()
   await screenshotSettled(win, { path: path.join(shotsDir, '05-light-restored.png') })
   // 正向探针的阳性对照，避免「光色截图」其实拍到错误页面。
-  await expect(
-    win.getByRole('button', { name: /将「.*采纳桥镜头 1.*」加入时间轴/ }).first(),
-    '光色重开后产物来源探针失效',
-  ).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+  await hoverAddButton('adoption-shot-1', '光色重开后产物来源探针失效')
   console.log(`✅ P5 E1 采纳桥走查通过（点击腿 + 拖拽腿）；光/暗截图见 ${shotsDir}`)
 } catch (error) {
   failed = error

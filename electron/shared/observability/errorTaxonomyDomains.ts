@@ -100,6 +100,8 @@ export const GENERATION = {
   'model-disabled': generation('user', 'modelDisabled', fixElsewhere('open-model-access'), false),
   // 名单停住的模型：去模型接入没有可打开的东西，重试还会停在这里，能接着做的只有换一个。
   'model-paused': generation('ours', 'modelPaused', { primary: 'switch-model', secondary: null, unchangedResend: 'not-offered' }, false),
+  'unfit-model': generation('user', 'unfitModel', { primary: 'switch-model', secondary: null, unchangedResend: 'not-offered' }, false),
+  'price-changed': generation('user', 'priceChanged', RETRY_FIRST, false),
   'request-header-invalid': generation('account', 'requestHeaderInvalid', fixElsewhere('open-model-access'), false),
   'connector-invalid': generation('user', 'connectorInvalid', fixElsewhere('open-model-access'), false),
   unknown: generation('unknown', 'unknown', RETRY_FIRST, false),
@@ -216,6 +218,8 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   "generation_cancelled",
   "generation_not_started",
   "generation_provider_unavailable",
+  // 查或停的时候读不到「有没有在跑的」：不是没有，也不是停了。
+  "generation_state_unreadable",
   // 准入层（模型档案）拒收入参的粗码。它不是 lane 自己铸的，但它是 Agent 起草时**最常见**的失败
   // （11-07 用户反馈「经常参数不合法」）；不在这张表里时面板只能落到兜底那一句。
   "generation_input_invalid",
@@ -350,6 +354,8 @@ const DOMAIN_PROBLEM_CLASSES = {
     'custom-script-stalled': GENERATION['custom-script-stalled'].class,
     'model-disabled': GENERATION['model-disabled'].class,
     'model-paused': GENERATION['model-paused'].class,
+    'unfit-model': GENERATION['unfit-model'].class,
+    'price-changed': GENERATION['price-changed'].class,
     'request-header-invalid': GENERATION['request-header-invalid'].class,
     'network-not-ready': GENERATION['network-not-ready'].class,
     'connector-invalid': GENERATION['connector-invalid'].class,

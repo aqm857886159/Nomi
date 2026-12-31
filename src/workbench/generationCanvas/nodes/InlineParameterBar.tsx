@@ -1,6 +1,6 @@
 import { useSavedModelChip } from './retiredModelChip'
 import React, { type JSX } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
@@ -13,6 +13,7 @@ import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { compactHeadlineParts, fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
+import { useQueuedSend } from '../runner/queueJump'
 import { COMPOSER_HUD_SINGLE_LINE_MIN_WIDTH, COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
 import { useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import ModelPicker, { type ModelPickerLeadingOption } from '../../common/ModelPicker'
@@ -22,11 +23,14 @@ import { revealInScrollParent, useParameterPanelPlacement } from './parameterPan
 import type { ParameterNotice } from './controls/ParameterControlBody'
 import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl, InlineParameterPanelSurface } from './InlineParameterBarParts'
 
+export type InlineSendConfig = NonNullable<ComposerFooterSlots['send']>
+
 function stripSendDisabledTarget(
   send: NonNullable<ComposerFooterSlots['send']>,
 ): React.ComponentProps<typeof ComposerSendButton> {
-  const { disabledTarget, ...rest } = send
+  const { disabledTarget, queue, ...rest } = send
   void disabledTarget
+  void queue
   return rest
 }
 
@@ -126,6 +130,8 @@ export type ComposerFooterSlots = {
   send?: React.ComponentProps<typeof ComposerSendButton> & {
     /** 禁用原因为模型不可用时指到左侧模型钮：悬停高亮、点击聚焦模型钮，模型钮本身也挂上这句原因。 */
     disabledTarget?: 'model'
+    /** 这颗钮发的是哪张卡：它在排队时，钮换成「先生成这镜」/「排队中」（`useQueuedSend`）。`shot` = 是分镜里的一镜。 */
+    queue?: { nodeId: string; shot: boolean }
   }
   /** 未连模型时最右「连接模型」主按钮的悬停说明（O1a-canvas entry.composer-connect）。 */
   connectTooltip?: string
@@ -161,9 +167,11 @@ export default function InlineParameterBar({
   summaryOverride, wrap = false, summaryParts, summaryIcon, summaryStatic = false, summaryBoardAnchor,
   controlNotices, modeMenu, modeChoices, activeModeId = '', modeLabel, onModeSelect,
   leadingModelOption, forceLeadingModelSelected = false, savedModel, modelMenuHeading, modelChipBoardAnchor, modelGroupLabels,
-  panelFooter, footer,
+  panelFooter, footer: hostFooter,
 }: InlineParameterBarProps): JSX.Element {
   const { t } = useTranslation()
+  const send = useQueuedSend(hostFooter?.send)
+  const footer = hostFooter && { ...hostFooter, send }
   // 去重选择 view-model（hook 必须在任何早返回前调用）。
   const modelSelect = useDedupedModelSelect(
     modelOptions, selectedModelOption?.value || '', onModelChange, selectedModelOption?.vendor, modelGroupLabels, variantMenu,
@@ -243,7 +251,7 @@ export default function InlineParameterBar({
   const selectedMode = modeMenu?.options.find(option => option.value === modeMenu.value)
   const modeText = modeMenu ? nomiSelectTriggerText(selectedMode, modeMenu.value, t('common.select')) : null
   const modeGlyph = Boolean(selectedMode?.glyph)
-  const sendText = footer?.send?.label ? footer.send.busy ? t('storyboardEditor.frame.generating') : footer.send.label : null
+  const sendText = footer?.send?.label ? footer.send.busy ? footer.send.busyLabel ?? t('storyboardEditor.frame.generating') : footer.send.label : null
   const sendCollapsible = sendText !== null
   // 忙着时钮上写的是「生成中」，不印钱。
   const sendCost = sendText !== null && !footer?.send?.busy ? footer?.send?.labelCost : undefined
@@ -300,11 +308,13 @@ export default function InlineParameterBar({
     const summarySlot = tail.querySelector<HTMLElement>(':scope > [data-parameter-summary-slot]')
     let send: HTMLElement | null = null
     let fixed: HTMLElement[] = []
+    let fittedWidth = Number.NaN
     const fit = (): void => {
       const style = getComputedStyle(row)
       const available = parseFloat(style.width)
       const scale = row.getBoundingClientRect().width / available
       if (!scale) return
+      fittedWidth = available
       const width = (el: Element | null | undefined): number => el ? el.getBoundingClientRect().width / scale : 0
       // 排版占的宽 = 画出来的宽 + 左右外边距（约价胶囊 `-mr-0.5` 往右探出 2px，不占行宽）。
       const occupied = (el: Element | null | undefined): number => {
@@ -357,7 +367,16 @@ export default function InlineParameterBar({
         fit()
       })
     }
-    const observer = new ResizeObserver(schedule)
+    // 行宽变了要在这一帧画出来之前重排：推到下一帧，钮会先按旧宽度画一拍（首挂载时只剩「↑」再长出字）。
+    // 其余尺寸通知仍合并到下一帧只量一次。
+    const observer = new ResizeObserver((entries) => {
+      const rowEntry = entries?.find((entry) => entry.target === row)
+      // 两个数来源不同（观察器的浮点数 / 计算样式的字串），半像素以内算没变。
+      if (!rowEntry || Math.abs(rowEntry.contentRect.width - fittedWidth) < .5) return schedule()
+      if (frame !== null) cancelAnimationFrame(frame)
+      frame = null
+      flushSync(fit)
+    })
     for (const el of [row, identity, model, summary, ...rulerSpans]) if (el) observer.observe(el)
     // 数量、状态和约价可以独立挂卸。只更新尾部的观察目标，不因宿主重渲染重挂整条。
     const observeTail = () => {

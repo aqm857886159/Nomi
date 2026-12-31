@@ -10,7 +10,7 @@ import { hasSeenRegionEditFirstDemo, markRegionEditFirstDemoSeen } from '../../o
 import { declareStoreLifetime } from '../../project/storeLifetime'
 import { canvasWindowInput } from '../../shortcutSurface'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import type { RegionRect } from './regionEdit'
+import type { RegionRect } from '../../../../electron/shared/imageRegion'
 import { regionDraftKey, regionDraftOf } from './regionEditSession'
 
 export type RegionEditDemoSnapshot = Readonly<{

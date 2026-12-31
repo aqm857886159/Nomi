@@ -10,7 +10,7 @@
 // 「先说什么后做什么」在数据里就不存在了；这道门送出去的是 `LaneProjection`，
 // 一串**有序的段**，顺序是记下来的不是推出来的。
 import type {
-  LaneApprovalDecision, LaneAttachmentResolver, LaneConversationRef, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneWorkspaceHandle,
+  LaneApprovalAnswer, LaneApprovalDecision, LaneAttachmentResolver, LaneConversationRef, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneWorkspaceHandle,
 } from '../shared/agentLane/laneContracts'
 import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shared/agentLane/laneToolContract'
 import type { LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract';
@@ -74,13 +74,13 @@ export type LaneToolExecutionContext = {
    */
   approvalDecision?: LaneApprovalDecision
   /**
-   * 用户回答这道题时的**原话**（只有 `approvalDecision === 'answered'` 才有）。
+   * 用户怎么答的这道题（只有 `approvalDecision === 'answered'` 才有）。
    *
-   * `ask_user` 的 execute 读它，把这句话原样作为**成功形状**的 tool result 交回模型。
+   * `ask_user` 的 execute 读它，作为**成功形状**的 tool result 交回模型。
    * 2026-09-22 之前「他答上了」走的是 `block`，而 pi 对 block 硬编码 `isError: true`——
    * 模型收到的是一条「ask_user 失败了」，正文恰好是他那句答案（run4 六次全中）。
    */
-  approvalAnswer?: string
+  approvalAnswer?: LaneApprovalAnswer
 }
 
 export type LaneToolDescriptor = LaneToolSpec & {
@@ -144,6 +144,8 @@ type LaneToolPreflightHost = Readonly<{
   signal: AbortSignal
   /** 这次调用属于 Agent 的哪一轮。时间轴按它把同一轮的几次改动收成一步撤销。 */
   turnId?: string
+  /** 他最近说的那一句的编号（`latestWordsId`）。同一句话不许替他办两遍的事按它记。 */
+  wordsId(): string
   /** 这条 lane 此刻有没有一个能问的人（没装闸 / MCP stdio / 后台批 = false）。 */
   canAskUser: boolean
   /** 开始替一张画在别处的卡等用户。`settle` 把那张卡上的结论递进来（只认第一次）。 */

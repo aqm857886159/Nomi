@@ -234,11 +234,12 @@ describe('③ 一行收据 · 七态', () => {
     expect(markup).toContain('读取时间轴')
   })
 
-  it('失败/拒绝走 danger，完成走 success，其余走 accent', () => {
-    const tone = (status: V4ToolStatus) => html(el(V4ToolReceipt, { receipt: { ...base, status }, statusLabel: 'x' }))
+  it('失败/拒绝走 danger，说做成了才走 success，其余走 accent', () => {
+    const tone = (status: V4ToolStatus, outcome?: ToolReceipt['outcome']) => html(el(V4ToolReceipt, { receipt: { ...base, status, outcome }, statusLabel: 'x' }))
     expect(tone('output-error')).toContain('text-nomi-danger')
     expect(tone('output-denied')).toContain('text-nomi-danger')
-    expect(tone('output-available')).toContain('text-nomi-success')
+    expect(tone('output-available', 'done')).toContain('text-nomi-success')
+    for (const other of ['not_started', undefined] as const) expect(tone('output-available', other)).not.toContain('text-nomi-success')
     expect(tone('input-streaming')).toContain('text-nomi-accent')
   })
 

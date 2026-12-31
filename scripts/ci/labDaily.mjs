@@ -10,16 +10,18 @@ const beijing = (ms) => new Date(ms + 8 * HOUR).toISOString()
 
 /**
  * 每天北京 5 点以后起一次，9 点前看得到。runs 是这个工作流在主干上的运行，新的在前。
+ * 没绿：同一版最多起两次；主干往前走了（多半是有人修了）就再起，一天到 6 次为止。
  * 比成了、每一格都画得出来，才算绿；下一次从最近那次绿的提交比起，所以红一天不会漏掉那一天的改动。
  * @returns {{ wait: string } | { base: string }}
  */
-export function nextRound({ now, runs }) {
+export function nextRound({ now, runs, head }) {
   const today = beijing(now).slice(0, 10)
   if (now < Date.parse(`${today}T05:00:00+08:00`)) return { wait: '还没到清早 5 点' }
   const rounds = runs.filter((run) => Date.parse(run.created_at) >= Date.parse(`${today}T05:00:00+08:00`))
   if (rounds.some((run) => run.status !== 'completed')) return { wait: '正在比' }
   if (rounds.some((run) => run.conclusion === 'success')) return { wait: '今天这一页出过了' }
-  if (rounds.length >= 2) return { wait: '今天起过两次都没绿，原因在那条 Issue 上' }
+  if (rounds.length >= 6) return { wait: '今天起过 6 次都没绿，原因在那条 Issue 上' }
+  if (rounds.filter((run) => run.head_sha === head).length >= 2) return { wait: '这一版起过两次都没绿，等主干往前走；原因在那条 Issue 上' }
   const last = runs.find((run) => run.conclusion === 'success')
   if (!last) return { wait: `还没有一次绿的，第一次手动起：gh workflow run ${WORKFLOW} -f base=<主干上的提交>` }
   return { base: last.head_sha }
@@ -70,7 +72,7 @@ export function dailyPage({ now, repo, run, review, problems }) {
 function start() {
   const repo = process.env.GITHUB_REPOSITORY
   const { workflow_runs: runs } = JSON.parse(execGhReadSync(['api', `repos/${repo}/actions/workflows/${WORKFLOW}/runs?branch=main&per_page=100`]))
-  const { wait, base } = nextRound({ now: Date.now(), runs })
+  const { wait, base } = nextRound({ now: Date.now(), runs, head: process.env.GITHUB_SHA })
   if (base) execGhWriteSync(['workflow', 'run', WORKFLOW, '--ref', 'main', '--repo', repo, '-f', `base=${base}`])
   console.log(base ? `已起，从 ${base} 比起` : `不起：${wait}`)
 }

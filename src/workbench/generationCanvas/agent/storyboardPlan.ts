@@ -406,7 +406,7 @@ export function prepareStoryboardPlanMaterialization(
   nodesOnCanvas: GenerationCanvasNode[] = [],
   queueEntries: readonly GenerationQueueEntry[] = [],
 ) {
-  plan = autoReferenceFromCanvas(plan, options.storyboardDesignId ?? '', nodesOnCanvas, queueEntries, defaultModelOf(options, 'image'))
+  plan = autoReferenceFromCanvas(plan, options.storyboardDesignId ?? '', nodesOnCanvas, queueEntries, { image: defaultModelOf(options, 'image'), video: defaultModelOf(options, 'video') })
   const nodes: PlanCreatedNode[] = []
   const edges: PlanCreatedEdge[] = []
 

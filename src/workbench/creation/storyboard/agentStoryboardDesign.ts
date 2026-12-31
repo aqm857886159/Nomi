@@ -2,7 +2,7 @@ import type { ShotAddress } from '../../../../electron/shared/agentCapabilities/
 import { makeChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import { storyboardAskSchema } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
 import { generationShotEnvelopeOf } from '../../../../electron/shared/generationShotEnvelope'
-import { canvasOfferTarget, landedNodeLive } from '../../capability/landedShotIntent'
+import { canvasOfferTarget, landedNodeLive, landedOriginals } from '../../capability/landedShotIntent'
 import { checkDraftRows, stamp, type Basis, type DraftRow, type WriteFeedback } from '../../../../electron/shared/agentCapabilities/seenWrite'
 import { planAnchorSchema, planShotSchema, reconcilePlanShotDurations, storyboardPlanSchema } from '../../../../electron/shared/storyboard/storyboardPlanSchema'
 import { migrateLegacyShotKeyframeInput } from '../../../../electron/shared/storyboard/shotFrames'
@@ -11,6 +11,7 @@ import {
   appendStoryboardSubjects, stableShotId, StoryboardSubjectNotFoundError, type AppendedStoryboardSubject,
 } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { PlanAnchor, PlanShot } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { isAnchorFrozen } from '../../../../electron/shared/canvas/anchorBible'
 import { isUntouchedStarterPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { duplicateShotAt, moveShot, removeAnchor, shotPositionOf, totalDurationSec, updateTitle, type LatestStoryboardPlan } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { withoutStoryboardRows } from './storyboardDeleteUndo'
@@ -18,14 +19,13 @@ import { withDefaultStoryboardAspect } from '../../generationCanvas/agent/storyb
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { generationEditEffects } from '../../generationCanvas/runner/generationEditEffects'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
-import { recordStoryboardEdit } from '../../capability/storyboardPresentEdits'
 import { projectShotOntoNodeByPlanMode } from './exec/storyboardProjection'
 import { overriddenShotFields } from '../../generationCanvas/model/storyboardOverrides'
 import { MODEL_IDENTITY_META_KEYS, nodeModelSelection } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { CANDIDATE_META_KEYS } from '../../generationCanvas/agent/candidateNodeMeta'
-import { findAnchorNode, findShotKeyframeNode, findShotNode, findUniqueShotNode, findUniqueAnchorNode, presentationTarget } from './exec/storyboardNodeBinding'
+import { findAnchorNode, findShotKeyframeNode, findShotNode, findUniqueShotNode, findUniqueAnchorNode, originalCards, presentationTarget } from './exec/storyboardNodeBinding'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { defaultAspectOfWrittenPlan } from '../../workbenchDocumentSlice'
 import type { StoryboardDesign } from '../../workbenchTypes'
@@ -90,6 +90,8 @@ export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean
           const node = row.kind === 'shot' ? findUniqueShotNode(nodes, operationId, row.shot)
             : findUniqueAnchorNode(nodes, operationId, row.anchor)
           if (node) return { operationId, sourceDocumentId: id, shotId, nodeIds: [node.id], presentation: presentationTarget(shotId, node) }
+          const copies = originalCards(nodes, operationId, row).map(card => card.id)
+          if (copies.length > 1) return { operationId, sourceDocumentId: id, shotId, nodeIds: copies, copies }
         }
         return { operationId, sourceDocumentId: id, title, shotId, nodeIds: rowNodes(operationId, row) }
       })
@@ -98,7 +100,9 @@ export function hasAgentStoryboardDesign(data: Record<string, unknown>): boolean
       for (const { operationId, shotId, parameterKeys = [] } of data.canvasTargets as ShotAddress[]) {
         if (data.forPresentation === true) {
           const presentation = canvasOfferTarget(nodes, operationId, shotId)
-          if (presentation) addresses.push({ operationId, shotId, nodeIds: [presentation.nodeId], presentation })
+          const cards = landedOriginals(nodes, operationId, shotId), copies = cards.map(card => card.id)
+          if (presentation) addresses.push({ operationId, shotId, nodeIds: copies, presentation, ...(isAnchorFrozen(cards[0]!) ? { frozen: true } : {}) })
+          else if (copies.length > 1) addresses.push({ operationId, shotId, nodeIds: copies, copies })
           continue
         }
         const node = nodes.find(item => item.meta?.productionRunId === operationId && item.meta.productionShotId === shotId)
@@ -420,7 +424,6 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): (({ s
   const editEffects = generationEditEffects(data.projectId as string, bindings, graph, { before: result.before, after: result.saved.plan })
   const after = useGenerationCanvasStore.getState()
   const savedRows = projectedRows(result.receipt.savedRows, designId, result.before, result.saved.plan, graph, after)
-  recordStoryboardEdit({ before: graph, after, documentId, designId, plan: result.saved.plan, rows: savedRows, seen, turnId: data.turnId })
   const receipt = { open: result.open, ...result.receipt, savedRows, ...(result.changeId ? { changeId: result.changeId } : {}), ...(editEffects.length ? { editEffects } : {}) }
   return batch ? { status: 'saved', shotIds, ...receipt } : { status: 'saved', shotId: shotIds[0]!, ...receipt }
 }

@@ -44,7 +44,7 @@ node tests/ux/full-walk/playbooks/pb02-reference-image.walk.mjs   # 单跑一条
 1. 在 `playbooks/` 写剧本：`startPlaybook()` 起 App（核心冒烟那只夹具），每个动作包在 `monitor.step(label, action, { user, surfaces })` 里；用户点头的那一下之前调 `monitor.consentSpendCard / consentNodeGenerate / consentDialog / consentFullAuto`，按暂停时调 `monitor.revokeConsents`；「此刻用户发起的事都该收场了」调 `monitor.settle(label)`。
 2. 在 `catalog.mjs` 的 `FULL_WALK_PLAYBOOKS` 登记它，并挂到至少一条旅程的 `scripts` 上。
 3. 改了哪条旅程经过的界面 / 状态 / 时限，就改那条旅程的状态行（owner 写成 `文件#符号`，时限只引用登记处；没有登记就写 `gap`——那本身就是一条发现）。
-4. `pnpm run check:full-walk-catalog`：owner 符号在、每条旅程有剧本、每个非终态有 deadline、visibleText 在中英词典里都在、上报事件已登记。
+4. `node --test scripts/check-full-walk-catalog.node-test.mjs`（整套 node 测试里也有，整趟走查开跑前会再核一遍）：owner 符号在、每条旅程有剧本、每个非终态有 deadline、visibleText 在中英词典里都在、上报事件已登记。
 5. 用户新报的问题加进 `userReports.mjs`（写它应该被哪条规则抓到），报告会自动标「复现 / 没复现」。
 
 ## 发版前

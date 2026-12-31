@@ -715,7 +715,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, locale =
           : { id: taskQuery[1], status: 'completed', result: { videos: [{ url: [`${fixtureOrigin}${videoResultPath}`] }] } } })
         return
       }
-      if (holdTasks) { jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'processing', progress: task.progress } }); return }
+      if (holdTasks && !task.released) { jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'processing', progress: task.progress } }); return }
       jsonResponse(response, 200, { code: 200, data: {
         id: taskQuery[1], status: 'completed',
         result: { images: [{ id: taskQuery[1], url: [task.behavior?.inlineResult ? `data:image/jpeg;base64,${imageBytes.toString('base64')}` : `${fixtureOrigin}/fixture/${task.behavior?.corruptResult ? 'corrupt' : 'image'}.jpg`], filename: 'fixture.jpg' }] },
@@ -973,6 +973,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, locale =
       baseURL, requests, images, videos, speeches, transcriptions, uploads, unexpected, modelListProbes, balanceProbes, accountBalanceProbes, close, generationProvider,
       /** 已受理的 apimart 图片任务先停在 `processing`（true），放开后下一次轮询照常出图（false）。 */
       holdTasks(on) { holdTasks = Boolean(on) },
+      /** 只放第 index 个受理的图片任务（从 0 数），别的照旧压着。 */
+      releaseImage(index) { [...tasks.values()].filter((task) => !task.kind)[index].released = true },
       /** 参考图 multipart 上传收到完整请求后停住；由走查显式 release，禁止固定毫秒数掩盖上传窗口。 */
       holdReferenceUploads(on) {
         referenceUploadsHeld = Boolean(on)

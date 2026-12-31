@@ -40,4 +40,4 @@ locator.waitFor: Timeout 10000ms exceeded.
 
 **出处**：`tests/ux/production-mcp-journey.e2e.mjs`；CI run 33991470467 / 33993567585；根因合同 `docs/fixes/2026-09-06-production-mcp-taskcard-timeout.root-cause.json`。
 
-**相关**：[dead-selector-lies-both-ways](dead-selector-lies-both-ways.md)、[assert-you-are-in-the-situation-you-claim](assert-you-are-in-the-situation-you-claim.md)、[repeated-timeout-means-check-the-assertion](repeated-timeout-means-check-the-assertion.md)、[race-repro-needs-positive-control](race-repro-needs-positive-control.md)
+**相关**：[dead-selector-lies-both-ways](dead-selector-lies-both-ways.md)、[assert-you-are-in-the-situation-you-claim](assert-you-are-in-the-situation-you-claim.md)、[race-repro-needs-positive-control](race-repro-needs-positive-control.md)

@@ -112,7 +112,7 @@ export const deconstructionShotTableSchema = z.strictObject({
      */
     failureKind: z.literal('local-speech').optional(),
     /**
-     * 用户在分镜表底栏给**读图腿**选的模型（与转写腿的显式身份同形）。缺席 = 自动挑。
+     * 用户在拆解栏给**读图腿**选的模型（与转写腿的显式身份同形）。缺席 = 自动挑。
      * 整表重拆与单镜重试都带它——换了模型的人重试不会悄悄退回默认。身份必须是双段 (vendorKey, modelKey)。
      */
     visionModel: z.strictObject({ vendorKey: z.string().min(1), modelKey: z.string().min(1) }).optional(),

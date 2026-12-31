@@ -18,6 +18,6 @@
 - 判据用仓库既定那条：**三家一致才算模型级、才该钉在共享档案上**（见 `seedance25Contract.test.ts` 头部）。不一致时**以模型厂商自家平台为准**，中转的收紧值别往共享档案上钉。
 - 遇到「合计上限」这类数字，先算它是否等于各分项之和——**相等 = 不咬合 = 别加**。
 - **否定结论也要钉成测试**（负向钉子 + 出处），否则下一个人看到同一个中转页又来补一遍。
-- `sources.url` 会烂：apimart 的 `/cn/api-reference/videos/doubao-seedance-2-5` 已 404，现行是 `/en/api-reference/videos/seedance-2-5/generation`。`check:archetype-sources` **只查字段在不在，查不出 URL 死没死**，复核时顺手抓一次。
+- `sources.url` 会烂：apimart 的 `/cn/api-reference/videos/doubao-seedance-2-5` 已 404，现行是 `/en/api-reference/videos/seedance-2-5/generation`。没有检查会替你发现，复核时顺手抓一次。
 
 **出处**：2026-08-20 实查 fal / 火山方舟 / APIMart 三方文档；`seedance25Contract.test.ts`。相关 [`assert-you-are-in-the-situation-you-claim.md`](assert-you-are-in-the-situation-you-claim.md)、[`kie-file-upload-real-contract.md`](kie-file-upload-real-contract.md)。

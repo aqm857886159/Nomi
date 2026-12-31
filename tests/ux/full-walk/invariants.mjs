@@ -142,10 +142,15 @@ export function uiTextWith(locale, key, values = {}, dictionaries = loadDictiona
   return template.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, name) => String(values[name] ?? `{{${name}}}`))
 }
 
-/** 发送键上那句价该写成什么（和 `sendCostFormat.ts` 同一份词典）：`kind` 是 about / atMost / atLeast；`amount` 是裸积分数，或已经带货币号的「¥1.31」。 */
-export function sendCostText(locale, amount, kind = 'about') {
+/**
+ * 一句价该写成什么（和 `sendCostFormat.ts` 同一份词典）：`kind` 是 about / atMost / atLeast；`amount` 是裸积分数，或已经带货币号的「¥1.31」。
+ * `bar: true` = 量的是浮框底栏的发送键：约数在那里写短的「~4.8 积分」（2026-12-30 #2656 底栏一行放下定的）；
+ * 上限、下限，以及确认卡等别处照旧写全。量哪里就要哪一种，不做两种都认。
+ */
+export function sendCostText(locale, amount, kind = 'about', { bar = false } = {}) {
   const at = (key, values) => uiTextWith(locale, `generationCommon.composer.sendCost.amount.${key}`, values)
-  return at(kind, { amount: /^[\d.,]+$/.test(amount) ? at('credits', { value: amount }) : amount })
+  const whole = /^[\d.,]+$/.test(amount) ? at('credits', { value: amount }) : amount
+  return bar && kind === 'about' ? uiTextWith(locale, 'generationCommon.composerB3.estimate', { amount: whole }) : at(kind, { amount: whole })
 }
 
 /**

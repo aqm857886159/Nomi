@@ -31,13 +31,11 @@ Agent tool 起的后台任务、`run_in_background` 的 Bash、自己写的看�
 
 恢复会话后第一件事就是读这三样，判断死在哪一步、从哪接。
 
-真需要跨会话存活的进程，用 `nohup <cmd> & disown` —— 代价是**放弃完成通知**，得靠轮询或哨兵文件补上（哨兵文件的坑见下方相关条目）。
-
 **怎么用**：
 
 - 后台 `codex exec` 命令行末尾检查有没有 `</dev/null`，没有就是待挂起状态。
 - 派完 1-2 分钟 tail 一眼日志找 `Reading additional input`，早发现早重派。
 - 派长班之前先想清楚「它死了我从哪接」——答不上来就先补里程碑 commit / 心跳 / 报告三件套。
-- 别指望会话内后台工人跨会话存活；要跨会话就 `nohup … & disown` 并自己补轮询。
+- 别指望会话内后台工人跨会话存活，靠盘上的现场接着干。
 
 **出处**：2026-09-02 分镜表 v5 双池派工实测（白等 51 分钟）；`codex exec --help` 的 stdin 说明。相关：[`piped-test-runs-mask-exit-codes`](piped-test-runs-mask-exit-codes.md)（哨兵文件与假退出码）、[编排手册](../engineering/agent-orchestration-playbook.md)的「等」与 [`execution-modes.md`](../engineering/execution-modes.md) §2（Codex 执行体限制）。

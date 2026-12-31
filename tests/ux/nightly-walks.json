@@ -9,6 +9,7 @@
     "接着聊的时候，付费卡只摆还没定的镜头": "agent-shot-scope-real.rehearsal.walk.mjs",
     "按文稿方案生成前，先出确认": "agent-storyboard-generate-confirm.walk.mjs",
     "自己新建的分镜，让助手生成也出得来卡": "agent-generate-his-own-storyboard.walk.mjs",
+    "自己新建的分镜，说停掉就真停，已发的照实说": "agent-stop-his-own-storyboard.walk.mjs",
     "分镜确认时去掉两镜，只算剩下的": "storyboard-confirm-selection.walk.mjs",
     "两家同名模型，钱花在选中的那家": "storyboard-model-same-name.walk.mjs",
     "生成键按一次只出一版": "version-one-per-click.walk.mjs",
@@ -194,6 +195,7 @@
     "手改过的提示词有角标，能退回原稿": "storyboard-anchor-policy.walk.mjs",
     "整片画幅真的发给服务商": "storyboard-film-aspect-passthrough.walk.mjs",
     "首帧齐全时不误报缺东西": "storyboard-first-frame-false-alarms.walk.mjs",
+    "一镜放几张画面，每镜都点得动、不把表拽走": "storyboard-multiframe.walk.mjs",
     "窄屏下镜头行排得下": "storyboard-narrow-row.walk.mjs",
     "浮层不挡模型选择": "storyboard-overlay-clearance.walk.mjs",
     "镜头行里加参考、换参考、去参考": "storyboard-reference-slots.walk.mjs",
@@ -282,7 +284,9 @@
     "写提示词跟着界面语言走": "agent-prompt-language.rehearsal.walk.mjs",
     "输入框的按钮、斜杠命令和权限档": "agent-ui-a-composer.walk.mjs",
     "助手看得出我选中了哪个节点（演练）": "look-at-canvas-selection-real.rehearsal.walk.mjs",
-    "对话里提到的技能和提示词，点得过去": "library-pointers.walk.mjs"
+    "对话里提到的技能和提示词，点得过去": "library-pointers.walk.mjs",
+    "圈一处说一句，助手看得见那一块；回话里的镜头、片段点得到": "point-and-say.walk.mjs",
+    "指着有图的一镜说重做，点头才再出一张，原来那张还在；没说重做的有图镜头一张不出": "remake-a-finished-shot.walk.mjs"
   },
   "接模型": {
     "下架的旧模型说得清、换得掉": "retired-models-app.walk.mjs",

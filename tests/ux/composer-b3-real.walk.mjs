@@ -548,10 +548,10 @@ async function runPass({ locale, scheme }) {
 
     await section('host-agent-input', async () => {
       await ensureAgentPanelOpen(win)
-      const pointer = win.locator('[data-agent-surface="generation"] [data-reference-entry]').first()
-      await expectVisible(pointer, 'Agent 输入框的参考钮')
+      const pointer = win.locator('[data-agent-surface="generation"] [data-v4-control="point"]').first()
+      await expectVisible(pointer, 'Agent 输入框的「指一处」')
       const box = await pointer.boundingBox()
-      check(`[${tag}] Agent 输入框参考钮 28px`, Boolean(box) && Math.round(box.width) === 28, JSON.stringify(box))
+      check(`[${tag}] Agent 输入框「指一处」28px`, Boolean(box) && Math.round(box.width) === 28, JSON.stringify(box))
       await snap('12-agent-input')
     })
 

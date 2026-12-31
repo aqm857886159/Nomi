@@ -5,7 +5,7 @@
 // 同点堆叠时收纳成：材料行（顶）→ 镜头网格（按 shotIndex 阅读序，随宽折行）→ 切片贴父镜头成簇。
 //
 // 散节点和分组框都按实际渲染尺寸排版，间距统一用 NODE_RENDER_SAFETY。
-import { getGenerationNodeFootprintSize, NODE_RENDER_SAFETY } from '../model/generationNodeKinds'
+import { NODE_RENDER_SAFETY } from '../../../../electron/shared/canvas/canvasNodeLayout'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { overlaps } from '../../../../electron/shared/canvas/canvasNodeLayout'
 import { occupiedSize, partitionCardCollisions } from './resolveInsertionPosition'
@@ -23,8 +23,10 @@ const ORIGIN_X = 160
 const ORIGIN_Y = 160
 const LANE_GAP = 80 // 材料区与镜头区之间的分隔
 
+/** 一张卡加上它右边和下面要留的间距。 */
 function footprint(node: TidyNode): Size {
-  return getGenerationNodeFootprintSize(node.kind, node.size)
+  const size = occupiedSize(node)
+  return { width: size.width + NODE_RENDER_SAFETY, height: size.height + NODE_RENDER_SAFETY }
 }
 
 // 框按整数平移后，同一行的 y 各自可能差半像素。先按行首归带，避免两两比较容差破坏传递性。
@@ -260,8 +262,7 @@ export function tidyCanvasBlocks(
   for (const pile of piles.values()) {
     if (pile.length < 2) continue
     const origin = pile[0].position
-    const stacked = pile.map(({ node }) => ({ ...node, size: occupiedSize(node) }))
-    for (const [id, point] of tidyCanvasLayout(stacked, edges, targetAspect)) {
+    for (const [id, point] of tidyCanvasLayout(pile.map(({ node }) => node), edges, targetAspect)) {
       grid.set(id, { x: origin.x + point.x - ORIGIN_X, y: origin.y + point.y - ORIGIN_Y })
     }
   }

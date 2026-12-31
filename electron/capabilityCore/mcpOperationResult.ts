@@ -228,7 +228,7 @@ export function generationView(result: unknown, args: Row = {}, locale: ResultLo
   const link = str(source.openInNomi ?? value.openInNomi)
   const openInNomi = safeNomiDeepLink(link) || safeNomiDeepLink(`nomi://project/${projectId}/run/${operationId}`)
   const failed = ['failed', 'needs_attention'].includes(status)
-  const message = sanitizeCapabilityErrorText(str(source.notice) || str(rec(source.recovery).message) || str(rec(source.error).message) || str(source.error))
+  const message = sanitizeCapabilityErrorText(str(source.notice) || str(rec(source.recovery).message) || str(rec(source.error).message) || str(source.error) || str(rec(operation.stop).note))
     || (failed ? desktopT('operation.review', {}, locale) : '')
   const chips = [model, variant, mode, ratio, duration ? duration.replace(/s?$/, 's') : '', scalar(params.resolution), cost].filter(Boolean)
   return { projectId, operationId, model, mode, variant, aspectRatio: ratio, duration, cost, status, media, chips, message, openInNomi }

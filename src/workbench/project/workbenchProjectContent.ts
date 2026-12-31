@@ -106,6 +106,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   },
   'useProductionCanvasLandingStore': { projectId: UI_STATE, runs: { none: '制作运行落地进度：只存 run / 节点 id' }, pinnedForE2E: UI_STATE },
   'useNodePointerStore': { locatedNodeId: UI_STATE, returnTo: UI_STATE },
+  'usePointing': { pointing: UI_STATE, lit: UI_STATE, flash: UI_STATE, live: UI_STATE },
   'useGenerationViewStore': { view: UI_STATE, reveal: UI_STATE, inspectorKey: UI_STATE },
   'useGenerationPageLayerTenants': { open: UI_STATE },
   'useRegionEditSession': {

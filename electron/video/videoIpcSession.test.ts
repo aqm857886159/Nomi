@@ -15,7 +15,8 @@ vi.mock('../ipcSenderGuard', () => ({ assertTrustedSender: vi.fn() }))
 vi.mock('../quitTeardown', () => ({ registerQuitDrain: (name: string, drain: () => void | Promise<void>) => { mocks.drains.set(name, drain); return () => undefined } }))
 vi.mock('./depthVideoIpc', () => ({ registerVideoDepthIpc: vi.fn() }))
 vi.mock('./extractVideoFrame', () => ({ extractVideoFrameToAsset: mocks.extract }))
-vi.mock('./deconstructVideo', () => ({ deconstructVideo: mocks.deconstruct }))
+class DeconstructDeclinedError extends Error {}
+vi.mock('./deconstructVideo', () => ({ deconstructVideo: mocks.deconstruct, DeconstructDeclinedError }))
 vi.mock('./transcriptListening', () => ({ listenToProjectAsset: mocks.listen }))
 import { createProjectInteractionCapture } from '../assets/projectInteractionCapture'
 import { IPC_REQUEST_CONTEXT_POLL_MS } from '../ipcRequestRegistry'
@@ -235,6 +236,12 @@ describe('拆解的停止边界（IPC）', () => {
     setup()
     mocks.deconstruct.mockRejectedValue(new Error('vision vendor down'))
     await expect(deconstruct(new FakeSender(1), request())).rejects.toThrow('vision vendor down')
+  })
+
+  it('报价卡上他说了不：回一句「他说了不」，不当失败抛', async () => {
+    setup()
+    mocks.deconstruct.mockRejectedValue(new DeconstructDeclinedError())
+    await expect(deconstruct(new FakeSender(1), request())).resolves.toEqual({ declined: true })
   })
 
   // 剪辑页「自动字幕」的听写和拆解进同一份登记，停法一样。

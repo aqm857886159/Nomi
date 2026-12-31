@@ -95,12 +95,12 @@ const cases = {
   ],
 }
 
-export function put(dir, file, content) {
+function put(dir, file, content) {
   const destination = path.join(dir, file)
   fs.mkdirSync(path.dirname(destination), { recursive: true })
   fs.writeFileSync(destination, content)
 }
-export function linkDependencies(repo, dir = 'node_modules') {
+function linkDependencies(repo, dir = 'node_modules') {
   fs.symlinkSync(path.join(root, dir), path.join(repo, dir), process.platform === 'win32' ? 'junction' : 'dir')
 }
 

@@ -6,7 +6,7 @@
  * 实现它的错误：ModeInputMissingError（方式要的输入请求里没有，electron/catalog/modeInputRefusal.ts）。
  * 以后别的确定拒收（如请求体指纹漂移）接上来 = 让那个错误实现这个接口。
  */
-import { tagNomiError } from "./nomiErrorCodes";
+import { matchNomiErrorCode, tagNomiError } from "./nomiErrorCodes";
 import type { NomiErrorCode } from "./observability/errorTaxonomy";
 
 export interface DefiniteSendRefusal {
@@ -56,6 +56,12 @@ export function explainedRefusalOf(error: unknown): ExplainedSendRefusal | undef
     current = candidate.cause;
   }
   return undefined;
+}
+
+/** 过进程边界时只剩一句话：说得出原因的，把原因码写进这句话里；已经带码的、说不出的，原话。 */
+export function explainedMessageOf(error: Error): string {
+  const refusal = explainedRefusalOf(error);
+  return refusal && !matchNomiErrorCode(error.message) ? tagNomiError(refusal.refusalCode, error.message, refusal.refusalParams) : error.message;
 }
 
 /** 错误本身或它包着的原因（`cause` 链，供应商适配层会再包一层）里第一个确定拒收；没有 = undefined。 */

@@ -570,7 +570,7 @@ try {
   }
   {
     await open('agent-panel-v4', 'v4-composer-reference-button')
-    const agent = await page.evaluate(() => { const b = document.querySelector('[data-reference-entry]'); const r = b?.getBoundingClientRect(); return { w: Math.round(r?.width ?? 0), chips: [...document.querySelectorAll('[data-storyboard-mention-chip]')].map((e) => e.getAttribute('aria-label')) } })
+    const agent = await page.evaluate(() => { const b = document.querySelector('[data-v4-control="point"]'); const r = b?.getBoundingClientRect(); return { w: Math.round(r?.width ?? 0), chips: [...document.querySelectorAll('[data-storyboard-mention-chip]')].map((e) => e.getAttribute('aria-label')) } })
     check('board:ComposerB3/host.agent-input-ref-button', agent.w === 28 && agent.chips.join() === '女主肖像,海边小镇', JSON.stringify(agent))
     await shot(page, 'agent-panel-v4', 'v4-composer-reference-button', 'E1b-zh-light')
   }

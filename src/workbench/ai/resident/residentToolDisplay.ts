@@ -204,7 +204,7 @@ function verbDisplay(name: string, rawArgs?: unknown) {
 
 /**
  * 契约桶里**本来就该这么说**、并且带着按 args 展开的专门分支的动词（不进上面的静态表）：
- * 改时间轴的那几个（调整时间线 + 细节）、undo（按 changeId 分撤画布 / 撤时间线）、generate（准备生成 + 模型 / 参数）。
+ * 改时间轴的那几个（调整时间线 + 细节）、undo（按 changeId 分撤画布 / 撤时间线）、generate（生成 + 模型 / 参数）。
  * 新动词不在这里也不在表里、却和别人共用一个契约桶，就是继承别人的话——测试会红。
  */
 const BUCKET_NATIVE_VERBS = ['read_timeline', ...Object.keys(TIMELINE_TOOLS), 'undo', 'generate']
@@ -313,7 +313,7 @@ export function readableToolSummary(t: Translate, name: string, rawArgs?: unknow
   const undoSurface = undoSurfaceOf(name, args)
   if (undoSurface) return undoSurface === 'unknown' ? '' : t(UNDO_SUMMARY[undoSurface])
   if (normalized.includes('timeline.write') || normalized.includes('timeline_edit')) return details ? `${t('agentResident.toolTimelineWriteSummary')} · ${details}` : t('agentResident.toolTimelineWriteSummary')
-  // 只改一张图上的一块：说改成什么，不说「准备生成素材」——他会以为整张重来。
+  // 只改一张图上的一块：说改成什么，不说「生成素材」——他会以为整张重来。
   const area = isGenerationToolName(name) ? asRecord(record.area) : null
   if (area) return [t('generationCommon.regionEdit.title'), typeof area.change === 'string' ? area.change.slice(0, 96) : ''].filter(Boolean).join(' · ')
   if (isGenerationToolName(name)) return details ? `${t('agentResident.toolGenerationSummary')} · ${details}` : t('agentResident.toolGenerationSummary')
