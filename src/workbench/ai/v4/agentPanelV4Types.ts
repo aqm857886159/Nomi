@@ -344,6 +344,8 @@ export type V4FlowItem = { readonly identity?: string } & (
 
 export type QueueRowData = Readonly<{
   title: string
+  /** 已经发出去、还排着的那句：里头指到的东西当时叫什么。 */
+  pointed?: PointedAsSent
   status: 'queued' | 'running' | 'complete' | 'draft'
   /** 行尾动作（插队 / 删 / 立即中断）。 */
   actions?: readonly string[]

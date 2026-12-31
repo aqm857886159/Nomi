@@ -9,6 +9,7 @@
 //   ④ 选的模型看不了图 → 发之前就说，旁边「换一个」点了就能换。
 //   ⑤ 他点两段说「这两个对调」，助手换完 → 他那句一个字不变，画面换了的那两枚只留名字；点它照旧去那一段现在的位置。
 //   ⑥ 他圈过的那一镜后来删了 → 那句话里写「① 镜 03（已删）」、点不动：还没发的那句是，发过的那句是，重开这条片子再看也是。
+//   ⑦ 助手还在说话时，他又圈一块说了一句 → 那句先排在输入框上面，里头也是标签、看不到地址；轮到它时画面跟着去。
 // ①④ 在 1142×853 的小窗口里再走一遍，① 在英文界面里再走一遍。
 //
 // 产物（NOMI_WALK_OUT 点名的目录，不点名在系统临时区）：截图；requests/ 里是三条真请求（画面换成大小和指纹）和发出去的那几块画面。
@@ -22,7 +23,7 @@ import { backToLibrary, canvasFitView, setAppLanguage } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, FIXTURE_VENDOR } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER_INPUT, MODEL_POPOVER, USER_BUBBLE,
+  APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER_INPUT, MODEL_POPOVER, QUEUE_ROW, USER_BUBBLE,
   chooseAssistantModel, createRuntimeWalk, hasToolResult, recorded, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { operationIdOf, toolResultText } from './full-walk/brain.mjs'
@@ -183,6 +184,32 @@ async function swapAndStillAsSaid(win) {
   walk.report.sentTags = asSent
 }
 
+/** ⑦ 助手还在说话，他又圈一块说了一句。 */
+async function pointWhileBusy(win) {
+  const busy = walk.fixture.expectText({ label: '助手说到一半', reply: { type: 'hold', text: '我先看开头这几镜。' } })
+  await say(win, ['先看看开头'])
+  await send(win)
+  await recorded(busy.received, '助手开始说')
+  await say(win, [{ area: 3, box: CUP }, ' 这块也调亮'])
+  const [area] = await tagsInDraft(win)
+  await rest(win)
+  await send(win)
+  const row = win.locator(`${CANVAS_PANEL} ${QUEUE_ROW}`)
+  await expect(row, '那句排在输入框上面').toHaveCount(1)
+  await expect(row.locator('[data-thing-tag="area"]'), '排着队也是同一枚标签').toContainText(uiTextWith('zh-CN', 'generationList.shot', { index: '03' }))
+  expect(await row.innerText(), '看不到内部地址').not.toMatch(/nomi|asset|@\[/)
+  await walk.snap('zh-waiting-its-turn')
+  const probe = await proveProbe(row, '排着的那句')
+  const told = walk.fixture.expectText({ label: '轮到那句话', reply: { type: 'text', text: '好，杯子也提亮。' } })
+  busy.release({ type: 'text', text: '看完了。' })
+  const { body } = await recorded(told.received, '轮到那句话', LONG)
+  const said = body.messages.at(-1)
+  expect(textOf(said), '那句话到了助手手里').toContain('这块也调亮')
+  await sentTheArea(picturesIn([said])[0], 3, area, '排过队的那一块')
+  await idle(win, '杯子也提亮')
+  await expectAbsent(row, { provenBy: probe, message: '说出去了就不再排着' })
+}
+
 /** ④ 选的模型看不了图。 */
 async function cannotSee(win, label) {
   const notice = win.locator(`${CANVAS_PANEL} [data-v4-block="model-cannot-see"]`)
@@ -236,6 +263,8 @@ try {
   await pointWhilePriced(win)
   await freshTalk(win)
   await typeAnswer(win)
+  await freshTalk(win)
+  await pointWhileBusy(win)
   // 多出来的只有助手起的那张草稿。
   await unmoved(before)
   await freshTalk(win)
@@ -260,7 +289,7 @@ try {
   await backToLibrary(win)
   await openFilm(win, films.en)
   await stillNamed(said, 'en', '重开这条片子')
-  walk.report.verified = ['the-area-he-circled-is-what-the-assistant-sees', 'replies-name-things-you-can-click', 'typing-while-a-card-waits-is-his-own-message', 'a-model-that-cannot-see-says-so-first', 'what-he-said-does-not-change-when-the-film-does', 'a-deleted-shot-is-still-named-where-he-circled-it']
+  walk.report.verified = ['the-area-he-circled-is-what-the-assistant-sees', 'replies-name-things-you-can-click', 'typing-while-a-card-waits-is-his-own-message', 'a-model-that-cannot-see-says-so-first', 'what-he-said-does-not-change-when-the-film-does', 'what-he-says-while-it-is-busy-waits-with-the-same-tags', 'a-deleted-shot-is-still-named-where-he-circled-it']
 } catch (error) {
   failure = error
   process.exitCode = 1

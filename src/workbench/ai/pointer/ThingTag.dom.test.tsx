@@ -11,7 +11,9 @@ import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { laneViewModel } from '../lane/laneViewModel'
 import { pointedReferenceContext } from '../resident/pointedReferenceContext'
+import { V4Queue } from '../v4/AgentPanelV4Cards'
 import { V4AssistantMessage, V4UserBubble } from '../v4/AgentPanelV4Message'
+import { queuedRow } from '../v4/useAgentPanelV4Data'
 import { V4Tidied } from '../v4/AgentPanelV4Context'
 import { AGENT_CONTEXT_SNAPSHOT_VERSION } from '../../../../electron/shared/agentContextSnapshot'
 import { laneInputMessage } from '../../../../electron/shared/agentLane/laneInputMessage'
@@ -90,18 +92,20 @@ describe('他说出去的那句照发的那一刻写', () => {
     useWorkbenchStore.setState({ timeline: loadTimeline({ version: 1, fps: 30, textClips: [], tracks: [{ id: 'main', type: 'visual', label: '', clips }] }).timeline })
   })
   const read = () => [...host.querySelectorAll('[data-thing-tag] button:first-child')].map((button) => button.getAttribute('aria-label'))
-  /** 发出去、存进对话、再读回来画出来的那一句：走的就是软件里那一整条。 */
-  function said(text: string): React.ReactNode {
+  /** 发出去、存进对话、再读回来画出来的那一句：走的就是软件里那一整条。助手还在忙时，它先排在输入框上面。 */
+  function said(text: string, waiting = false): React.ReactNode {
     const { nodes, edges, persistRevision } = useGenerationCanvasStore.getState()
     const handles = pointedReferenceContext(text, { canvas: { nodes, edges, persistRevision }, designs: {}, timeline: useWorkbenchStore.getState().timeline, timelineRevision: () => 'r1' })
     const message = laneInputMessage(text, { approvalPolicy: { mode: 'request' }, contextSnapshot: { version: AGENT_CONTEXT_SNAPSHOT_VERSION, handles } })
     const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
     const projection = projectLaneSnapshot({
-      lane: 'main', tipId: 'said', operation: null, queues: [], faulted: false, stats: { messageCount: 1, usage },
+      lane: 'main', tipId: 'said', operation: null, queues: waiting ? [{ entryId: 'said', kind: 'steer', message }] : [], faulted: false, stats: { messageCount: 1, usage },
       configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
-      transcript: JSON.parse(JSON.stringify([{ id: 'said', parentId: null, seq: 1, timestamp: 1, type: 'message', message }])),
+      transcript: waiting ? [] : JSON.parse(JSON.stringify([{ id: 'said', parentId: null, seq: 1, timestamp: 1, type: 'message', message }])),
     }, { contextWindow: 200_000, supportedThinkingLevels: ['off'], canTurnOff: true } as never)
-    const item = laneViewModel(projection, laneViewTestLabels).items.find((entry) => entry.kind === 'user')!
+    const { items, queues } = laneViewModel(projection, laneViewTestLabels)
+    if (waiting) return <V4Queue rows={queues.map((entry) => queuedRow(entry, i18n.t))} labels={{ draft: '', queued: '', running: '', complete: '' }} />
+    const item = items.find((entry) => entry.kind === 'user')!
     return <V4UserBubble {...item as Extract<typeof item, { kind: 'user' }>} />
   }
 
@@ -138,19 +142,29 @@ describe('他说出去的那句照发的那一刻写', () => {
     expect([read(), pictures()]).toEqual([['1 参考杯子'], [null]])
   })
 
-  it('那句话里照当时的叫法写「镜 03（已删）」，点不动；时间轴上那一段只说不在时间轴上', async () => {
+  it('那句话里照当时的叫法写「镜 03（已删）」，点不动；时间轴上那一段没了只说那一段', async () => {
     await put([card('桌上那一杯 · 近景')], [clip])
     const bubble = said(`${cup} 调亮，再看 ${cut}`)
     await show(bubble)
     expect(read()).toEqual(['1 镜 03', '2 镜 03 0:00'])
     await put([], [])
-    expect(read()).toEqual(['1 镜 03 （已删）', '2 镜 03 不在时间轴上'])
+    expect(read()).toEqual(['1 镜 03 （已删）', '2 镜 03 这段不在时间轴上'])
     expect([...host.querySelectorAll<HTMLButtonElement>('[data-thing-tag] button')].every((button) => button.disabled)).toBe(true)
     // 重开软件：没有「刚才还在」可记，名字从存下来的那句里来。
     act(() => root.unmount())
     root = createRoot(host)
     await show(bubble)
-    expect(read()).toEqual(['1 镜 03 （已删）', '2 镜 03 不在时间轴上'])
+    expect(read()).toEqual(['1 镜 03 （已删）', '2 镜 03 这段不在时间轴上'])
+  })
+
+  it('助手还在忙时说的那句，排着队也是同一枚标签，看不到地址', async () => {
+    await put([card('桌上那一杯')], [clip])
+    await show(said(`${cup} 调亮，再看 ${cut}`, true))
+    expect(read()).toEqual(['1 镜 03', '2 镜 03 0:00'])
+    expect(host.querySelector('[data-v4-block="queue"]')!.textContent).not.toMatch(/nomi|asset|@\[/)
+    // 排着队的时候片子动了：这句话已经说出去了，不跟着变。
+    await put([card('换过的名字')], [placed('cut-1', 3, 0), { ...clip, startFrame: 90, endFrame: 180 }])
+    expect(read()).toEqual(['1 镜 03', '2 镜 03 0:00'])
   })
 
   it('没镜号的写它的标题；连名字都没留下的旧对话还是「已删除」', async () => {

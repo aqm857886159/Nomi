@@ -62,6 +62,13 @@ function AboutClip({ id }: { id: string }): JSX.Element | null {
   return clip ? <b className="mr-1.5 font-semibold" data-v4-about-clip="true">{name}</b> : null
 }
 
+/** 他说的一句话：指到的东西、@ 到的素材画成标签，别的照字。气泡里和排着队的那行都用它。 */
+export function SpokenWords({ text, chips, pointed }: { text: string; chips?: readonly V4Chip[]; pointed?: PointedAsSent }): JSX.Element {
+  if (!hasMentions(text)) return <>{text}</>
+  return <>{parsePromptSegments(text).map((segment, index) => segment.type === 'text' ? segment.value
+    : <AssetInlineReference key={index} {...chips?.find((chip) => chip.reference?.url === segment.url)?.reference} url={segment.url} was={pointed?.[segment.url]} />)}</>
+}
+
 export function V4UserBubble({
   text,
   chips,
@@ -80,8 +87,7 @@ export function V4UserBubble({
   const inlineUrls = new Set(mentionUrlsInOrder(text))
   const visibleChips = chips?.filter(chip=>!chip.reference || !inlineUrls.has(chip.reference.url))
   const about = aboutClipId ? <AboutClip id={aboutClipId} /> : null
-  const renderContent = (value:string) => hasMentions(value) ? parsePromptSegments(value).map((segment,index)=> segment.type==='text' ? segment.value
-    : <AssetInlineReference key={index} {...chips?.find(chip=>chip.reference?.url===segment.url)?.reference} url={segment.url} was={pointed?.[segment.url]} />) : value
+  const renderContent = (value: string) => <SpokenWords text={value} chips={chips} pointed={pointed} />
   return (
     <div
       className={cn(

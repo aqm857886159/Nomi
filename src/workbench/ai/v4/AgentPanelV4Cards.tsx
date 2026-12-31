@@ -22,6 +22,7 @@ import {
   useSlotReject,
   V4SlotShell,
 } from './AgentPanelV4SlotShell'
+import { SpokenWords } from './AgentPanelV4Message'
 import { V4SpendBar } from './AgentPanelV4SpendBar'
 import { askCardQuestions } from './agentPanelV4AskModel'
 import type { V4QuestionReply } from './agentPanelV4Question'
@@ -298,7 +299,7 @@ export function V4Queue({
       {rows.map((row, rowIndex) => (
         // key 用行序而不是标题：两条一模一样的排队消息是完全合法的（「再来一张」×2），
         // 用标题当 key 时 React 会把它们当成同一行，删掉第一条后第二条会跟着消失。
-        <V4Row as="div" key={`${rowIndex}-${row.title}`} className="h-6 text-caption text-nomi-ink-80" data-status={row.status}>
+        <V4Row as="div" key={`${rowIndex}-${row.title}`} className="min-h-6 text-caption text-nomi-ink-80" data-status={row.status}>
           <span
             className={cn(
               'size-1.5 shrink-0 rounded-pill',
@@ -307,7 +308,7 @@ export function V4Queue({
             aria-hidden="true"
           />
           <span className={cn('min-w-0 truncate', row.status === 'complete' && 'text-nomi-ink-40 line-through')}>
-            {row.title}
+            <SpokenWords text={row.title} pointed={row.pointed} />
           </span>
           <span className="flex shrink-0 items-center gap-1.5 text-micro text-nomi-ink-40">
             {row.actions?.map((action) => (
