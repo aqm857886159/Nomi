@@ -27,14 +27,13 @@
 
 同一次运行、同一份代码，`wallMs` 在 1509↔4222 之间摆了 2.8 倍，而 `cpuMs` 稳定在 ~1400。
 
-**为什么 CPU 时间抗得住**：机器忙的时候，你的进程被别人抢占，**墙钟**被拉长；但你自己那份活该烧多少 CPU 周期没变，所以 `user+sys` 基本不动。它抵消不了的是 CPU 型号/频率差异（跨机器、跨 CI runner 比较时无效），那一层再用「同进程内固定对照负载」的比值抵消——这就是 `scripts/bench-agent-host.ts` 里 `ratio` 的用途。
+**为什么 CPU 时间抗得住**：机器忙的时候，你的进程被别人抢占，**墙钟**被拉长；但你自己那份活该烧多少 CPU 周期没变，所以 `user+sys` 基本不动。它抵消不了的是 CPU 型号/频率差异（跨机器、跨 CI runner 比较时无效），那一层再用「同进程内固定对照负载」的比值抵消。
 
 **怎么用**：
 
-- 要判断某个重构有没有拖慢 agent-host 验证热路径，直接跑 `pnpm run bench:agent-host`，按脚本头部注释交错 A/B。看 `cpuMs` 与 `ratio`，**不看 `wallMs`**。
 - **两臂区间重叠 = 没有信号**。别拿中位数差几个百分点说事——上面那次 7%/11% 的「差异」再多跑两轮就翻号了。
 - 下「我没测出回归」这种否定式结论前，**必须先注入一个已知变慢证明尺子有效**（同 [复现竞态必须有阳性对照](race-repro-needs-positive-control.md)）。没有阳性对照的 null result 不作数。
-- 写对照负载时小心 V8 把它整个优化掉：第一版每轮 new 一个临时对象，逃逸分析删了整个循环，300 万次「跑」了 5ms，`ratio` 于是变成纯噪声却毫无报错。`bench-agent-host.ts` 现在带 `controlSane` 自检，低于 2ms CPU 直接 exit 1。
+- 写对照负载时小心 V8 把它整个优化掉：第一版每轮 new 一个临时对象，逃逸分析删了整个循环，300 万次「跑」了 5ms，比值于是变成纯噪声却毫无报错。对照负载自己也要设个下限，低于 2ms CPU 就当这次没量成。
 - 反过来也要小心：**别因为这条就以为常数因子回归不可能发生**。它可能发生，而且只有墙钟/CPU 量得出来（计数器看不见）；只是「量出来了」的门槛比大多数人以为的高得多。
 
-**出处**：`scripts/bench-agent-host.ts`（量具与用法）、`docs/fixes/2026-09-03-wallclock-as-unit-test-oracle.root-cause.json`（residual_risks 已据此更正）、PR #410（9.1s / 29,668ms 同代码漂移实测）。相关：[性能预算在 macOS 校准却在 Linux CI 执行](canvas-perf-budget-calibrated-on-macos-fails-on-linux.md)、[判测试翻红前先查别的 worktree](flaky-test-check-other-worktrees-first.md)。
+**出处**：`docs/fixes/2026-09-03-wallclock-as-unit-test-oracle.root-cause.json`（residual_risks 已据此更正）、PR #410（9.1s / 29,668ms 同代码漂移实测）。相关：[性能预算在 macOS 校准却在 Linux CI 执行](canvas-perf-budget-calibrated-on-macos-fails-on-linux.md)、[判测试翻红前先查别的 worktree](flaky-test-check-other-worktrees-first.md)。
