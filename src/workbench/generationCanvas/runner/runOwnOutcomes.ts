@@ -93,6 +93,11 @@ export function createRunOwnOutcomes(target: RunProjectTarget, nodeId: string, r
       await delivery
       return deliveryFailure
     },
+    /** 供应商从没收下这一次（停在排队里）：已经写进记录的那条拿掉，卡回到点下去之前的样子。 */
+    async neverSent(): Promise<void> {
+      await delivery
+      await deliverRunOutcome(target, nodeId, { kind: 'attempt-refused', runId: run.id })
+    },
     /**
      * 主进程拒了 = 这次从来不是一次运行（D3）：不写记录、不恢复开始时的快照；它占着显示的话，显示按记录重算。
      * 已经写进记录的（不花钱的路开始即写）只追加「这次结束」，同样不回滚。

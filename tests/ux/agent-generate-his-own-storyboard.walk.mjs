@@ -8,9 +8,8 @@
 // 供应商和助手的大脑都是本机假的，零额度。
 // Run: pnpm run build && node tests/ux/agent-generate-his-own-storyboard.walk.mjs
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { ensureCreationResourceTree } from './_creationResourceTree.mjs'
-import { switchWorkspace } from './_shell.mjs'
-import { createRuntimeWalk, openCanvas, readProject, sendCanvas } from './agent-runtime-walk-support.mjs'
+import { writeHisOwnStoryboard } from './_hisOwnStoryboard.mjs'
+import { createRuntimeWalk, sendCanvas } from './agent-runtime-walk-support.mjs'
 import { scriptTurn, toolResultText } from './full-walk/brain.mjs'
 
 const SPEND_DIALOG = '[data-spend-confirm-dialog]'
@@ -22,37 +21,8 @@ let failure
 try {
   const { win } = await walk.start({ first: true })
   const { projectId } = await walk.newProject()
-  const project = async () => (await readProject(win, projectId)).payload
-
-  // ── 他自己新建一份分镜，写两镜 ──
-  await switchWorkspace(win, 'creation', '去创作页')
-  await ensureCreationResourceTree(win, '创作页')
-  const documentId = (await project()).workbenchDocuments[0].id
-  await win.locator(`[data-document-row="${documentId}"]`).hover()
-  await clickOrFail(win.locator(`[data-add-storyboard="${documentId}"]`), '文稿这一行的「新建分镜」')
-  const editor = win.locator('[data-storyboard-editor="true"]:visible')
-  await expect(editor, '分镜表打开').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
-  for (const [index, words] of SHOTS.entries()) {
-    const box = editor.locator(`[data-storyboard-row="${index + 1}"] [data-storyboard-prompt-block] [contenteditable="true"]`).first()
-    await clickOrFail(box, `第 ${index + 1} 镜的提示词框`)
-    await win.keyboard.type(words, { delay: 10 })
-    await expect(box).toHaveText(words)
-  }
-  const design = async () => ((await project()).storyboardDesignsByDocumentId?.[documentId] ?? [])
-    .find(entry => entry.plan.shots.some(shot => shot.prompt === SHOTS[1]))
-  await expect.poll(async () => (await design())?.plan.shots.map(shot => shot.prompt),
-    { timeout: DEFAULT_TIMEOUT_MS, message: '写的两镜存进项目' }).toEqual(SHOTS)
-  const his = await design()
-  await walk.snap('01-his-own-storyboard')
-
-  // ── 放到画布 ──
-  await clickOrFail(win.locator(`[data-place-storyboard="${his.id}"]`), '「放到画布」')
-  const cardOf = async index => (await project()).generationCanvas.nodes
-    .find(node => node.meta?.storyboardDesignId === his.id && node.meta?.shotId === his.plan.shots[index].shotId)
-  await expect.poll(async () => Boolean(await cardOf(1)),
-    { timeout: DEFAULT_TIMEOUT_MS, message: '第 2 镜在画布上有了自己的卡' }).toBe(true)
+  const { cardOf } = await writeHisOwnStoryboard(win, projectId, SHOTS, { written: () => walk.snap('01-his-own-storyboard') })
   const second = await cardOf(1)
-  await openCanvas(win)
 
   // ── 让助手生成第 2 镜：卡要出来 ──
   const turn = scriptTurn(walk.fixture, { label: 'generate-second-shot', marker: ASK, steps: [
