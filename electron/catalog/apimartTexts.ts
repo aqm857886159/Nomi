@@ -292,7 +292,7 @@ const textModels: ApimartTextModel[] = [
 /**
  * 全新安装的默认助手：换人只改这一个值（备选 `"deepseek-v4-pro"`），测试都读它，不另抄型号名。
  * 它在盘上带 `autoTextPriority: APIMART_FRESH_DEFAULT_PRIORITY`。这个值只有软件在全新安装时写得出，
- * 升级对账据此认出「默认是软件挑的」，把它挪到当前这个型号上（seedModelMeta.moveFreshDefaultMarker）。
+ * 升级对账据此认出「默认是软件挑的」，把它挪到当前这个型号上（seedModelMeta.moveDefaultMarker）。
  * 没有这个值的老目录不动；用户手选的模型另存在界面侧，优先于它。
  */
 export const APIMART_FRESH_DEFAULT_TEXT_MODEL: string = "deepseek-v4.1-flash";

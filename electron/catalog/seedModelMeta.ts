@@ -49,8 +49,10 @@ export function modelMetaForReconciliation(c: CuratedModel, exMeta: Record<strin
 /**
  * 目录里带着全新安装的记号时，让它落在当前的默认型号上，原来带它的行退回声明里的值。
  * 只改这一个键（不动 `updatedAt`）；跑几遍结果一样。当前默认那一行不在了，记号随之拿掉。
+ * 要在这家的种子行都对账完之后调（当前默认可能是这一版才插进去的行）。
  */
-export function moveFreshDefaultMarker(models: Model[]): boolean {
+export function moveDefaultMarker(models: Model[], vendorKey: string): boolean {
+  if (vendorKey !== APIMART_VENDOR_SEED.key) return false;
   const apimart = (model: Model) => model.vendorKey === APIMART_VENDOR_SEED.key;
   const priority = (model: Model) => (model.meta as Record<string, unknown> | undefined)?.autoTextPriority;
   const marked = (model: Model) => priority(model) === APIMART_FRESH_DEFAULT_PRIORITY;
