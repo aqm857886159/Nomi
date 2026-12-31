@@ -120,7 +120,7 @@ async function textOnText() {
 }
 const homes = ['/', '/en/', '/ja/']
 for (const p of homes) push(new URL(p, base), '首页')
-let busy = 0; const crawl = () => new Promise((done) => { const pump = () => { while (busy < 6 && queue.length) { busy++; const k = queue.shift(); attempt(() => visit(k), (why) => seen.set(k, why)).finally(() => { busy--; pump() }) } if (!busy && !queue.length) done() }; pump() })
+let busy = 0; const crawl = () => new Promise((done) => { const pump = () => { while (busy < 20 && queue.length) { busy++; const k = queue.shift(); attempt(() => visit(k), (why) => seen.set(k, why)).finally(() => { busy--; pump() }) } if (!busy && !queue.length) done() }; pump() })
 await crawl()
 await attempt(livePages, (why) => { noMap = `（${why}）` })
 await crawl()
@@ -128,6 +128,7 @@ await Promise.all([...installers].map((k) => { from.set(k, '下载按钮'); retu
 await again()
 const bad = [...seen].filter(([, s]) => s !== 200).map(([k, s]) => `${s} ${k} 在 ${from.get(k)}`)
 const sources = loadSources()
+const missed = []
 for (const e of sources.errors) bad.push(e)
 for (const p of homes) if (!ids.has(p)) bad.push('首页未读到 HTML ' + p)
 if (!had.length) bad.push(`读不到线上现在的站点地图${noMap}，没法确认有没有少页`)
@@ -143,13 +144,13 @@ if (!a.includes('--links-only')) {
       await open(p, k, err)
       if (new URL(p.url()).origin !== base.origin) throw new Error('页面跳到站外')
       const L = p.locator('main button:visible, main summary:visible, main [role=tab]:visible, main select:visible, [data-file]:visible, header button:visible'); const n = Math.min(await L.count(), 14)
-      for (let i = 0; i < n; i++) { const e = L.nth(i); if (!(await e.isVisible().catch(() => false)) || !(await e.isEnabled().catch(() => false))) continue; await e.click({ timeout: 1500 }).then(() => clicked++, (x) => { if (/intercepts pointer/.test(x.message)) err.push(`按钮被挡住点不到：第 ${i + 1} 个`) }); await p.keyboard.press('Escape') }
+      for (let i = 0; i < n; i++) { const e = L.nth(i); if (!(await e.isVisible().catch(() => false)) || !(await e.isEnabled().catch(() => false))) continue; await e.click({ timeout: 1500 }).then(() => clicked++, (x) => { if (/intercepts pointer/.test(x.message)) err.push(`按钮被挡住点不到：第 ${i + 1} 个`); else missed.push(`${k} 宽 ${width} 第 ${i + 1}/${n} 个 ${x.message.replace(/\s+/g, ' ').slice(0, 300)}`) }); await p.keyboard.press('Escape') }
       if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) err.push('页面能左右晃')
       const lap = await p.evaluate(textOnText); if (lap) err.push(`滚动时字压着字：${lap}`)
     } catch (e) { if (lost(e)) throw e; err.push(`打不开 ${e.message.slice(0, 60)}`) } finally { await p.close() }
     for (const e of new Set(err)) bad.push(`${e} 在 ${k}（宽 ${width}）`)
   }
-  await Promise.all(Array.from({ length: 6 }, async () => { for (let k; (k = todo.pop()); ) for (const width of [1440, 390]) await attempt(() => clickPage(k, width), (why) => bad.push(`${why} 在 ${k}（宽 ${width}）`)) }))
+  await Promise.all(Array.from({ length: 9 }, async () => { for (let k; (k = todo.pop()); ) for (const width of [1440, 390]) await attempt(() => clickPage(k, width), (why) => bad.push(`${why} 在 ${k}（宽 ${width}）`)) }))
   // 来路整条路：/go/<标记> → 落在登记页 → 地址栏干净 → 点下载带标记 → 关标签页重开首页不带标记。
   const sampleSource = sources.valid[0]
   if (sampleSource) {
@@ -213,4 +214,5 @@ if (!a.includes('--links-only')) {
   if (!clicked) bad.push('未实际点通任何按钮')
 }
 console.log(`点了 ${seen.size} 个地址、${clicked} 个按钮，${bad.length ? `✖ ${bad.length} 处不对` : '全部能打开'}`); for (const x of bad.slice(0, 25)) console.log('  ' + x)
+if (missed.length) console.log(`另有 ${missed.length} 个按钮没点到：`); for (const x of missed) console.log('  ' + x)
 process.exitCode = bad.length ? 1 : 0
