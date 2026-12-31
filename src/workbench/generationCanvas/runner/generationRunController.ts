@@ -587,6 +587,13 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
         decision,
         sampleFinal: approvedFinal,
         resendPrice: card.resendPrice,
+        assertBeforeRelease: async () => {
+          await card.checkPrice()
+          project.assertCurrent()
+          if (assertApprovedInputs && assertApprovedInputs.inspect(useGenerationCanvasStore.getState(), nodeId) !== 'ok') {
+            throw new Error('generation_input_changed')
+          }
+        },
         precheckBeforeRelease: async (releasing) => {
           const liveGraph = useGenerationCanvasStore.getState()
           const liveNode = opts.deferredMaterialization?.draftNode ?? liveGraph.nodes.find((candidate) => candidate.id === nodeId)

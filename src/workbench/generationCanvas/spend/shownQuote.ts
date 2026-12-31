@@ -8,7 +8,7 @@ import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import type { GenerationRunInputOptions } from '../runner/generationNodeReadiness'
 import type { confirmAndRunNode } from '../runner/generationRunController'
 import { sampleFinalCredits } from './useSendCost'
-import { prepareCardPrices, confirmGenerationSpend, describeGenerationCost, generationCostContextForNode, generationSpendNeedsCard, generationSpendsCredits, spendCostKind, withGenerationEtaStats, type CardPrices, type ResendPrice } from './spendConfirm'
+import { checkCardPrice, prepareCardPrices, confirmGenerationSpend, describeGenerationCost, generationCostContextForNode, generationSpendNeedsCard, generationSpendsCredits, spendCostKind, withGenerationEtaStats, type CardPrices, type ResendPrice } from './spendConfirm'
 import { sameApprovableRequest, withAwaitedFilled } from '../../../../electron/shared/canvas/approvedRequest'
 import type { GenerationScopePlan } from '../../../../electron/shared/agentCapabilities/generationShotScope'
 import type { VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
@@ -67,18 +67,19 @@ export function singleNodeSpendCard(input: {
   const failure = sampleFinal ? failedSampleFinalOf(node?.runs) : regionEdit ? failedRegionEditOf(node?.runs) : null
   const changedSinceShown = Boolean(opts.shown && !shown) || requiresGenerationRequote(failure?.error)
   const show = !shown && generationSpendNeedsCard([spending], { initiator: opts.initiator, changedSinceShown })
-  let quoteId = shown?.quoteId
+  let approved = shown
   let card: CardPrices | undefined
   return {
     show,
-    get quoteId() { return quoteId },
+    get quoteId() { return approved?.quoteId },
+    checkPrice: () => checkCardPrice(project.binding.projectId, nodeId, approved),
     release: () => card?.release(),
     async resendPrice(secondFinal: boolean): Promise<ResendPrice> {
       // 重发警示也是这次付款的确认卡。若已有单镜或整批批准，用原价，不能趁警示弹出改签新价。
-      if (!card && !quoteId && (secondFinal || generationSpendsCredits([spending]))) {
+      if (!card && !approved?.quoteId && (secondFinal || generationSpendsCredits([spending]))) {
         const row = current()
         card = await prepareCardPrices(project.binding.projectId, [row], Boolean(opts.rerun || opts.deferredMaterialization))
-        quoteId = card.shown.get(row)?.quoteId
+        approved = card.shown.get(row)
       }
       if (secondFinal && sampleFinal) {
         const { resolution } = sampleFinal.request
@@ -97,7 +98,7 @@ export function singleNodeSpendCard(input: {
       return confirmGenerationSpend([spending], {
         project, price, changedSinceShown, initiator: opts.initiator,
         drafts: Boolean(opts.rerun || opts.deferredMaterialization),
-        onPriceConfirmed: accepted => { card = accepted; quoteId = accepted.shown.get(price[0])?.quoteId },
+        onPriceConfirmed: accepted => { card = accepted; approved = accepted.shown.get(price[0]) },
         ...(spendGraph ? { graph: spendGraph } : {}),
         title: variant || opts.title || i18n.t('generationCommon.spend.startGeneration'),
         message: eta ? describeGenerationCost(1, kind, eta, price) : '',

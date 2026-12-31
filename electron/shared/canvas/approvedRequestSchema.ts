@@ -12,6 +12,7 @@ export const sendableRequestSchema = z.object({
 export const canvasQuoteSchema = z.object({
   projectId: z.string().trim().min(1),
   rows: z.array(z.object({
+    checkQuoteId: z.string().min(1).optional(),
     nodeId: z.string().trim().min(1).optional(),
     request: z.object({
       vendorKey: z.string().trim().min(1),

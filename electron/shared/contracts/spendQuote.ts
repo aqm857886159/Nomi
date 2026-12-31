@@ -15,6 +15,6 @@ export type SpendQuoteInput = {
 export type SpendQuoteLine = { vendorKey: string; modelKey: string; price: VendorPricePreview | null }
 
 /** 画布确认卡的只读问价。草稿落地前没有节点号，一行可含多笔。 */
-export type CanvasQuoteRow = { nodeId?: string; request: VendorPriceRequest | null }
+export type CanvasQuoteRow = { nodeId?: string; request: VendorPriceRequest | null; checkQuoteId?: string }
 /** 只把主进程发的单笔引用带回提交口。引用不算同意，不能创建任务。 */
 export type CanvasQuoteLine = SpendQuoteLine & { quoteId?: string }

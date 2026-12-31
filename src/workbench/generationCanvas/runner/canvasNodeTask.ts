@@ -6,6 +6,7 @@ import { resolveGenerationReferences } from './generationReferenceResolver'
 import type { GenerationNodeExecutorContext } from './generationNodeExecutor'
 import type { CanvasResendDecision } from '../../../../electron/shared/canvas/canvasResendDecide'
 import i18n from '../../../i18n'
+import { classifyGenerationError } from '../../observability/classifyError'
 import { productionRunApi } from '../../production/productionRunApi'
 import { releaseUnknownSubmission, synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
 import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
@@ -49,6 +50,7 @@ export async function resolveSingleNodeResendPrompt(input: {
   decision: Extract<CanvasResendDecision, { action: 'ask' }>
   sampleFinal?: GenerationRunInputOptions['sampleFinal']
   resendPrice: (secondFinal: boolean) => Promise<ResendPrice>
+  assertBeforeRelease: () => Promise<void>
   precheckBeforeRelease?: (
     releasing: ReadonlyArray<{ readonly runId: string; readonly jobId: string }>,
   ) => Promise<string | null> | string | null
@@ -73,20 +75,30 @@ export async function resolveSingleNodeResendPrompt(input: {
   // 活卡写放弃前重读当前节点并跑同一套生成准备检查：模型断连/缺输入时保留可追踪状态与旧单预占，直接呈现原因。
   const precheckError = await precheckBeforeRelease?.(decision.release)
   if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
-  if (precheckError) {
-    if (precheckError !== 'node not found') {
+  const blocked = (reason: string): { outcome: 'unavailable' } => {
+    if (reason !== 'node not found') {
       const feedbackMessage = decision.release.length > 0
-        ? i18n.t('generationCommon.observability.releaseConfirm.blockedKeepOpen', { reason: precheckError })
-        : precheckError
+        ? i18n.t('generationCommon.observability.releaseConfirm.blockedKeepOpen', { reason })
+        : reason
       reportCanvasFeedback(feedbackMessage, 'error', { identity: `node:${nodeId}`, reason: 'generation-precheck-failed', projectId, nodeIds: [nodeId] })
     }
     return { outcome: 'unavailable' }
   }
+  if (precheckError) return blocked(precheckError)
   try {
     // 只放行主进程这一次列出的那几笔；卡开着时新冒出来的不在号里，主进程照旧拒。
-    for (const entry of decision.release) await releaseUnknownSubmission(projectId, entry.runId, entry.jobId, productionRunApi, decision.decisionId)
+    // 读取旧单和修订冲突重试都可能隔一段时间，放在每次实际写放弃之前。
+    const command: typeof productionRunApi.command = async (...args) => {
+      await input.assertBeforeRelease()
+      return productionRunApi.command(...args)
+    }
+    const api = { read: productionRunApi.read, command }
+    for (const entry of decision.release) await releaseUnknownSubmission(projectId, entry.runId, entry.jobId, api, decision.decisionId)
     project.assertCurrent()
-  } catch {
+  } catch (error) {
+    if (!isProjectExecutionContextCurrent(project)) return { outcome: 'unavailable' }
+    const refusal = classifyGenerationError(error instanceof Error ? error.message : String(error))
+    if (refusal.kind === 'local-refusal') return blocked(refusal.reason)
     reportCanvasFeedback(i18n.t('generationCommon.observability.releaseConfirm.failed'), 'error', { identity: `node:${nodeId}`, reason: 'release-failed', projectId, nodeIds: [nodeId] })
     return { outcome: 'unavailable' }
   }

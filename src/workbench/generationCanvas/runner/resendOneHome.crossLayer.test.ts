@@ -560,7 +560,8 @@ it('#189：已提交但待取回（needs_attention + output_retrieval_failed + p
   expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.status).toBe('success')
 })
 
-it('核对中（reconciling）的画布镜点「再发一次」确认后释放旧单并真实发出 1 笔新请求', async () => {
+it.each([false, true])('核对中的画布镜确认后释放旧单且只发 1 笔新请求（卡片附原价 %s）', async quoted => {
+  if (quoted) priceWorld(7)
   const id = addImageNode()
   h.vendor.answer = async () => { throw new Error('acme create failed: socket hang up') }
   await h.submit(id, 'run-reconciling').catch(() => undefined)
@@ -591,6 +592,56 @@ it('核对中（reconciling）的画布镜点「再发一次」确认后释放�
   expect(h.repository.read(PROJECT, runId)!.jobs[0]).toMatchObject({ status: 'needs_attention', errorCode: 'user_checked_abandoned' })
   expect(h.vendor.executes).toHaveLength(2)
   expect(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.status).toBe('success')
+})
+
+it.each(['price', 'prompt'] as const)('stale-resend-%s：重发卡打开后报价或原输入失效，保留核对中的旧单和预占', async change => {
+  priceWorld(7)
+  const id = addImageNode()
+  const answer = h.vendor.answer
+  h.vendor.answer = async call => {
+    if (call === 1) throw new Error('acme create failed: socket hang up')
+    return answer(call)
+  }
+  await h.submit(id, 'previous').catch(() => undefined)
+  const runId = canvasRunIdFor('previous')
+  const seeded = h.repository.read(PROJECT, runId)!
+  const jobId = seeded.jobs[0]!.jobId
+  h.repository.execute(PROJECT, runId, {
+    commandId: 'seed-reconciling-stale-resend',
+    expectedRevision: seeded.revision,
+    type: 'job.status',
+    payload: { jobId, status: 'reconciling', patch: { providerTaskId: 'task-reconciling' } },
+    issuedAt: '2026-10-02T12:00:00.000Z',
+  })
+  const hold = () => Object.values(h.repository.readBudgetLedger(PROJECT, runId).reservations).find(row => row.jobId === jobId)
+  const priorHold = hold()
+  expect(priorHold).toMatchObject({ amount: 7, status: 'unsettled' })
+  expect(h.vendor.executes).toHaveLength(1)
+
+  const createDraft = vi.spyOn(h.service, 'createGenerationDraft')
+  const feedback = vi.spyOn(useToastStore.getState(), 'push')
+  confirm.mockImplementationOnce(async (req: SpendConfirmRequest) => {
+    expect(req.quoted?.[0]).toMatchObject({ quoteId: expect.any(String) })
+    expect(ledgerShotPriceOf(req.quoted![0].price)).toEqual({ known: true, amount: 7 })
+    if (change === 'price') setPrice(19)
+    else useGenerationCanvasStore.getState().updateNode(id, { prompt: 'a blue cube' })
+    return true
+  })
+  const outcome = await confirmAndRunNode(id, { initiator: 'user', resend: true })
+
+  expect(resendCards()).toHaveLength(1)
+  const after = h.repository.read(PROJECT, runId)!
+  expect.soft(after.jobs[0]).toMatchObject({ jobId, status: 'reconciling', providerTaskId: 'task-reconciling' })
+  expect.soft(hold()).toEqual(priorHold)
+  expect.soft(after.budget.unsettled).toBe(7)
+  expect.soft(h.runs.canvasOpenRuns({ projectId: PROJECT, nodeId: id }).map(row => row.runId)).toEqual([runId])
+  expect.soft(createDraft).not.toHaveBeenCalled()
+  expect.soft(h.vendor.executes).toHaveLength(1)
+  expect.soft(outcome).toBe('unavailable')
+  const reason = change === 'price'
+    ? i18n.t('generationCommon.observability.error.generationPriceChanged')
+    : i18n.t('generationCommon.observability.error.storyboardContentChanged')
+  expect(feedback).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: expect.stringContaining(reason) }))
 })
 
 it('原画布卡片已删除时，取消保持 submission_unknown，确认仅放弃旧记录并释放预占且 0 新请求', async () => {

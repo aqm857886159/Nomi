@@ -9,6 +9,7 @@ import { BoundedCache } from "../shared/boundedCache";
 import type { ShotPrice } from "../shared/contracts/shotPricingRule";
 import { ledgerShotPriceOf } from "../productionRun/shotPricing";
 import type { CanvasQuoteLine, CanvasQuoteRow } from "../shared/contracts/spendQuote";
+import { assertCanvasPrice } from "./canvasApprovedSubmit";
 import { modelKeyOf } from "./canvasShotApproval";
 
 import type { ProductionRun } from "../productionRun/productionRunTypes";
@@ -49,6 +50,13 @@ export function createCanvasCardQuotes() {
       const vendorKey = row.request?.vendorKey ?? "";
       const modelKey = request ? modelKeyOf(request) : "";
       const amount = ledgerShotPriceOf(price);
+      // 旧单放弃前只读复核，既不消费原报价，也不签发替代它的新报价。
+      if (row.checkQuoteId !== undefined) {
+        if (!request || !row.nodeId) throw stale();
+        const original = this.bind(row.checkQuoteId, { ...scope, nodeId: row.nodeId }, vendorKey, request);
+        assertCanvasPrice(original.price, amount);
+        return { vendorKey, modelKey, price, quoteId: row.checkQuoteId };
+      }
       if (!request || !amount.known) return { vendorKey, modelKey, price };
       const quoteId = crypto.randomUUID();
       pending.set(quoteId, { ...scope, nodeId: row.nodeId, vendor: vendorKey, model: modelKey, kind: request.kind, price: amount });

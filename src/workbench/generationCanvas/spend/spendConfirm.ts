@@ -16,7 +16,7 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import type { PlanRow } from '../../shared/PlanRows'
 import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { PriceCandidate } from './useNodePricePreview'
-import type { SpendQuoteLine } from '../../../../electron/shared/contracts/spendQuote'
+import type { CanvasQuoteRow, SpendQuoteLine } from '../../../../electron/shared/contracts/spendQuote'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { madeWithDetails, madeWithLine, nodeMadeWith } from './nodeMadeWith'
 
@@ -347,11 +347,22 @@ export type CardPrices = {
   release: () => void
 }
 
-export async function prepareCardPrices(projectId: string, price: readonly PriceCandidate[], drafts = false) {
+async function quoteCardRows(projectId: string, rows: CanvasQuoteRow[]) {
   const tasks = getDesktopBridge()?.tasks
-  const rows = price.map(({ rowId, request }) => ({ ...(drafts ? {} : { nodeId: rowId }), request }))
   if (rows.length && tasks?.canvasSubmit && !tasks.canvasQuote) throw new Error('generation_requote_required')
   const quoted = rows.length && tasks?.canvasQuote ? await tasks.canvasQuote({ projectId, rows }) : undefined
+  return { tasks, quoted }
+}
+
+export async function checkCardPrice(projectId: string, nodeId: string, approved?: PriceCandidate) {
+  if (!approved?.quoteId) return
+  const { quoted } = await quoteCardRows(projectId, [{ nodeId, request: approved.request, checkQuoteId: approved.quoteId }])
+  if (quoted?.[0]?.quoteId !== approved.quoteId) throw new Error('generation_requote_required')
+}
+
+export async function prepareCardPrices(projectId: string, price: readonly PriceCandidate[], drafts = false) {
+  const rows = price.map(({ rowId, request }) => ({ ...(drafts ? {} : { nodeId: rowId }), request }))
+  const { tasks, quoted } = await quoteCardRows(projectId, rows)
   const quoteIds = quoted?.flatMap(line => line.quoteId ? [line.quoteId] : []) ?? []
   const release = () => {
     if (quoteIds.length) void tasks?.canvasWithdraw?.({ projectId, quoteIds: quoteIds.splice(0), runRecordIds: [], by: 'stopped' })?.catch(() => undefined)
