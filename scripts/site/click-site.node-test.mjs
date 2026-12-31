@@ -47,7 +47,43 @@ test('断线一秒多再好，不算打不开；一直断，写出断线的原�
   const flaky = (until) => ({ get '/font.woff2'() { first ||= Date.now(); return Date.now() - first < until ? { drop: true } : 'ok' }, '/': '<img src="/font.woff2">' })
   assert.equal((await run(flaky(1500))).code, 0)
   first = 0
-  assert.match((await run(flaky(Infinity))).out, /(ECONNRESET|UND_ERR_SOCKET|other side closed) \/font\.woff2/)
+  assert.match((await run(flaky(Infinity))).out, /断线，隔开试了三次：(ECONNRESET|UND_ERR_SOCKET|other side closed) \/font\.woff2/)
+})
+
+// 真浏览器开页面也一样。先用取文件那一遍把地址点完，断的只是浏览器来开页面那几下。
+const openPages = async (answer) => {
+  const tries = []
+  const server = http.createServer((q, r) => {
+    const { pathname } = new URL(q.url, 'http://127.0.0.1'), browser = /Mozilla/.test(q.headers['user-agent'] ?? '')
+    if (pathname.startsWith('/download/')) return goodInstaller(q, r)
+    if (pathname === '/sitemap.xml') return r.end(sitemap('/'))
+    if (browser && pathname === '/a') { tries.push(Date.now()); if (answer(tries.length, q, r)) return }
+    if (pathname === '/go/site-check') { r.writeHead(302, { location: '/features?from=site-check' }); return r.end() }
+    r.writeHead(['/', '/en/', '/ja/', '/a', '/features'].includes(pathname) ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' })
+    r.end(buildMinimalPage(homepageClientJs(downloadUrls, { home: false })).replace('<main>', '<main><a href="/a">去</a>'))
+  }).listen(0, '127.0.0.1')
+  await new Promise((done) => server.once('listening', done))
+  const url = `http://127.0.0.1:${server.address().port}`
+  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, `--live=${url}`])
+  let out = ''; child.stdout.on('data', (d) => { out += d }); child.stderr.on('data', (d) => { out += d })
+  const code = await new Promise((done) => child.once('exit', done)); server.close()
+  return { code, out, tries }
+}
+
+test('开页面：断一两次再好就过；一直断报断线，不说成打不开；真回 404、500 当场算错，不重试', async () => {
+  const back = await openPages((n, q) => n < 3 && q.socket.destroy())
+  assert.equal(back.code, 0, back.out)
+  const never = await openPages((n, q) => q.socket.destroy())
+  assert.equal(never.code, 1)
+  assert.match(never.out, /断线，隔开试了三次：ERR_\w+ 在 \/a（宽 1440）/)
+  assert.doesNotMatch(never.out, /打不开/)
+  for (const [status, body] of [[404, '没有'], [500, '']]) {
+    const wrong = await openPages((n, q, r) => { r.writeHead(status, { 'content-type': 'text/html' }); r.end(body); return true })
+    assert.equal(wrong.code, 1)
+    assert.match(wrong.out, new RegExp(`${status} /a 在 /a（宽 1440）`))
+    assert.doesNotMatch(wrong.out, /断线/)
+    assert.equal(wrong.tries.length, 2, '电脑宽、手机宽各开一次，没有重试')
+  }
 })
 
 const home = { '/': '<a href="https://nomiaqm.com/download/mac-arm64">下载</a>' }
