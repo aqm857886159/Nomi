@@ -175,10 +175,9 @@ export async function resolveTimelinePlan(operations: readonly InAppTimelineOper
       return use(sourceId, operationIndex, 'sourceId', ({ clip }) => ({ kind: 'pending-audio' as const, clipId, sourceId, clip: audioOf(sourceId, clip) }), true)
     }
     if (operation.kind === 'replace') {
-      const { kind, clipId, sourceId, sourceStartFrame } = operation
-      const from = sourceStartFrame ?? findClip(host.timeline, clipId)?.clip.offsetStartFrame ?? 0
-      if (sourceId === undefined) return { kind, clipId, sourceStartFrame: from }
-      return use(sourceId, operationIndex, 'sourceId', ({ clip }) => ({ kind, clipId, clip: { ...clip, offsetStartFrame: from } }))
+      const { kind, clipId, sourceId, sourceStartFrame = 0 } = operation
+      if (sourceId === undefined) return { kind, clipId, sourceStartFrame }
+      return use(sourceId, operationIndex, 'sourceId', ({ clip }) => ({ kind, clipId, clip: { ...clip, offsetStartFrame: sourceStartFrame } }))
     }
     if (operation.kind !== 'place') return operation
     const { items, ...landing } = operation
