@@ -132,7 +132,6 @@ await again()
 const bad = [...seen].filter(([, s]) => s !== 200).map(([k, s]) => `${s} ${k} 在 ${from.get(k)}`)
 for (const [was, to] of moved) if (seen.get(was) === 200 && landed.get(was) !== to) bad.push(`旧地址 ${was} 落到了 ${landed.get(was)}，登记的是 ${to}`)
 const sources = loadSources()
-const missed = []
 for (const e of sources.errors) bad.push(e)
 for (const p of homes) if (!ids.has(p)) bad.push('首页未读到 HTML ' + p)
 if (!had.length) bad.push(`读不到线上现在的站点地图${noMap}，没法确认有没有少页`)
@@ -142,15 +141,36 @@ let clicked = 0
 if (!a.includes('--links-only')) {
   const { chromium } = await import('playwright'); const b = await chromium.launch(); const todo = [...new Set([...kinds.values()].flatMap((x) => [...x]))]
   const clickPage = async (k, width) => {
-    const p = await b.newPage({ viewport: { width, height: 900 } }); const err = []
+    // 剪贴板放开，和真浏览器一样：无界面浏览器默认不让写，点「复制」就走不到真人走的那条路。
+    const p = await b.newPage({ viewport: { width, height: 900 }, permissions: ['clipboard-write'] }); const err = []
     p.on('pageerror', (e) => err.push(`脚本出错 ${e.message.slice(0, 80)}`)); p.on('response', (r) => { if (r.status() >= 400 && new URL(r.url()).host === base.host) err.push(`${r.status()} ${new URL(r.url()).pathname}`) })
+    // 有的按钮点了会去别的页，而且晚一拍才走。每点一下等页面停稳；走了就等那一页开完（打不开上面会记下），再回原页，不在半路上接着点、接着量。
+    let left = false; p.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) left = true })
+    const start = async () => { const kept = [...err]; await open(p, k, err); err.push(...kept); await p.evaluate(() => { window.nomiClickHere = true }); left = false }
+    const settle = async () => {
+      await p.evaluate(() => new Promise((done) => setTimeout(done, 50))).catch(() => {})
+      if (!left) return false
+      await p.waitForFunction(() => !window.nomiClickHere && document.readyState === 'complete', null, { timeout: 5000 }).catch(() => {}); await start() // 认的是「已经不是原来那一页」：刚要走的时候，原来那页早就是开完的样子
+      return true
+    }
+    const click = (e) => e.click({ timeout: 1500 }).then(() => { clicked++; return '' }, (x) => x.message.replace(/\s+/g, ' '))
     try {
-      await open(p, k, err)
+      await start()
       if (new URL(p.url()).origin !== base.origin) throw new Error('页面跳到站外')
       const L = p.locator('main button:visible, main summary:visible, main [role=tab]:visible, main select:visible, [data-file]:visible, header button:visible'); const n = Math.min(await L.count(), 14)
-      for (let i = 0; i < n; i++) { const e = L.nth(i); if (!(await e.isVisible().catch(() => false)) || !(await e.isEnabled().catch(() => false))) continue; await e.click({ timeout: 1500 }).then(() => clicked++, (x) => { if (/intercepts pointer/.test(x.message)) err.push(`按钮被挡住点不到：第 ${i + 1} 个`); else missed.push(`${k} 宽 ${width} 第 ${i + 1}/${n} 个 ${x.message.replace(/\s+/g, ' ').slice(0, 300)}`) }); await p.keyboard.press('Escape') }
-      if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) err.push('页面能左右晃')
-      const lap = await p.evaluate(textOnText); if (lap) err.push(`滚动时字压着字：${lap}`)
+      for (let i = 0; i < n; i++) {
+        const e = L.nth(i); if (!(await e.isVisible().catch(() => false)) || !(await e.isEnabled().catch(() => false))) continue
+        let why = await click(e); await p.keyboard.press('Escape').catch(() => {}); const moved = await settle()
+        // 前面点过的会把它收起来（手机底部那条复制，滚过原文就收）。重开这一页、头一下就点它，还点不到就是真人也点不到。
+        if (why && (moved || !/intercepts pointer/.test(why))) { if (!moved) await start(); why = await click(e); await settle() }
+        if (why) err.push(/intercepts pointer/.test(why) ? `按钮被挡住点不到：第 ${i + 1} 个` : `按钮点不到：第 ${i + 1} 个（${why.slice(-80)}）`)
+      }
+      for (let round = 1; ; round++) try {
+        const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), lap = await p.evaluate(textOnText)
+        if (wide) err.push('页面能左右晃')
+        if (lap) err.push(`滚动时字压着字：${lap}`)
+        break
+      } catch (e) { if (round > 2 || !(await settle())) throw e } // 量到一半页面换了：回来重量
     } catch (e) { if (lost(e)) throw e; err.push(`打不开 ${e.message.slice(0, 60)}`) } finally { await p.close() }
     for (const e of new Set(err)) bad.push(`${e} 在 ${k}（宽 ${width}）`)
   }
@@ -218,5 +238,4 @@ if (!a.includes('--links-only')) {
   if (!clicked) bad.push('未实际点通任何按钮')
 }
 console.log(`点了 ${seen.size} 个地址（${moved.length} 个是搬过家的旧地址）、${clicked} 个按钮，${bad.length ? `✖ ${bad.length} 处不对` : '全部能打开'}`); for (const x of bad.slice(0, 25)) console.log('  ' + x)
-if (missed.length) console.log(`另有 ${missed.length} 个按钮没点到：`); for (const x of missed) console.log('  ' + x)
 process.exitCode = bad.length ? 1 : 0
