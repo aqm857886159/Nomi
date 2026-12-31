@@ -52,11 +52,10 @@ const libraryOnlyCss = `
 .prompt-block .copy-button { position: absolute; right: var(--space-2); bottom: var(--space-2); }
 .alt-name { font: var(--type-caption); color: var(--fg-secondary); }
 
-/* 挑一个、填一格：提示词页和算账页共用 */
+/* 挑一个、填一格 */
 .jump .button[aria-pressed="true"] { background: var(--fg-primary); border-color: var(--fg-primary); color: var(--bg-canvas); }
 .field { width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-surface); }
 .field:focus { border-color: var(--accent); outline-offset: 1px; }
-select.field { cursor: pointer; }
 
 /* 手机底部那条（phonebar.mjs） */
 .phonebar { display: none; }

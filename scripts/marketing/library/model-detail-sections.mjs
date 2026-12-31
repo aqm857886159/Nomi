@@ -340,7 +340,7 @@ export function renderPriceAndCautionsSection({ model, editorial, mdSections, lo
   const maxDurationSeconds = apimartMaxDuration(model)
   const priceTableHtml = renderModelDetailPriceTable(model.slug, locale, {
     maxDurationSeconds,
-    calculatorHref: localizedPath(locale, '/tools/ai-video-cost-calculator'),
+    pricingHref: localizedPath(locale, '/pricing'),
     pricingMap,
     metasoMap: metasoPricingMap,
   })

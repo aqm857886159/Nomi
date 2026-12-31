@@ -56,13 +56,13 @@ const HOME_SHOT_SIZES = Object.freeze({
   'step-layer': { width: 1840, height: 1208 },
   'step-sound': { width: 2000, height: 990 },
   'step-formats': { width: 1156, height: 584 },
-  // 上手页、功能页、计算器页：前两张是片子里的真组件画面（RELAY 36 秒、37 秒），后四张是 0.25.2 的真组件深色截图。
+  // 首页、上手页、功能页：前两张是片子里的真组件画面（RELAY 36 秒、37 秒），后四张是 0.25.2 的真组件深色截图。
   'step-ask': { width: 1120, height: 456 },
   'agent-reply': { width: 1120, height: 519 },
   'step-connect': { width: 1280, height: 724 },
   'agent-permission': { width: 920, height: 920 },
   'agent-connect': { width: 1280, height: 1024 },
-  'calculator-estimate': { width: 1256, height: 499 },
+  'send-price': { width: 1256, height: 499 },
 })
 export const homeShot = (name, locale) => {
   const size = HOME_SHOT_SIZES[name]

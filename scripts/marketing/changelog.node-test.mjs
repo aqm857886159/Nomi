@@ -3,21 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { renderCalculatorPage } from './calculator-page.mjs'
 import { loadReleaseEntries, parseReleaseNote, renderChangelogPage } from './changelog-page.mjs'
 import { shared } from './content.mjs'
-import { renderPriceCalculator } from './cost-calculator.mjs'
-import {
-  CALCULATOR_CATALOG,
-  CALCULATOR_DEFAULT_STATE,
-  OFFICIAL_PRICE_CHECKED,
-  PRICE_CHECKED,
-  buildCalculatorCatalog,
-  calculatorInput,
-  estimateFilm,
-} from './prices.mjs'
-import { SNAPSHOT_CALCULATOR_ROWS } from './snapshot-cost-breakdown.mjs'
-import { renderPricingPage } from './pricing-page.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const officialReleaseVersions = fs.readdirSync(path.join(repoRoot, 'docs/release-notes'))
@@ -33,43 +20,6 @@ const officialReleaseVersions = fs.readdirSync(path.join(repoRoot, 'docs/release
   })
 const latestVersion = officialReleaseVersions[0]
 const runtimeFacts = shared
-const rateOf = (id) => {
-  const row = SNAPSHOT_CALCULATOR_ROWS.find((item) => item.id === id)
-  assert.ok(row, `${id} 在单价清单里`)
-  return Number(row.apimart.slice(1))
-}
-const near = (actual, expected, what) => assert.ok(Math.abs(actual - expected) < 1e-9, `${what}：${actual}，应为 ${expected}`)
-
-test('一打开就算好一条 30 秒的：低清试两次、1080p 出一次、每镜两张图，页面上只有一个日期', () => {
-  const total = 30 * 2 * rateOf('seedance-2-0-480p') + 30 * rateOf('seedance-2-0-1080p') + 12 * rateOf('seedream-5-5-2k')
-  near(estimateFilm(calculatorInput(CALCULATOR_DEFAULT_STATE)).total, total, '总价')
-  for (const locale of ['zh-CN', 'en']) {
-    const html = renderCalculatorPage(locale, runtimeFacts)
-    const shown = [...html.matchAll(/data-calc-total(?: aria-live="polite")?>([^<]+)</g)].map((match) => match[1])
-    assert.deepEqual(shown, Array(2).fill(`$${total.toFixed(2)}`), `${locale}: 结果卡和手机底条各写一次总价`)
-    assert.ok(html.includes(`data-checked="${PRICE_CHECKED}"`), locale)
-    assert.ok(!html.includes(OFFICIAL_PRICE_CHECKED), `${locale}: 不混进另一个日期 ${OFFICIAL_PRICE_CHECKED}`)
-    assert.ok(!html.includes('priceSnapshot.json'), `${locale}: 不露内部文件名`)
-  }
-})
-
-test('多做几版：整条都换每版全部重做，只换开头每多一版多做 1 镜；不试拍、不出图就不算那笔钱', () => {
-  const run = (state) => estimateFilm(calculatorInput({ ...CALCULATOR_DEFAULT_STATE, ...state }))
-  const one = run({})
-  near(run({ versions: 3 }).total, one.total * 3, '整条都换，3 版')
-  assert.equal(run({ versions: 3, swap: 'opening' }).clips, 8)
-  near(run({ versions: 3, swap: 'opening' }).total, (one.total / 6) * 8, '只换开头，3 版')
-  near(run({ draft: 'none', image: 'none' }).total, 30 * rateOf('seedance-2-0-1080p'), '只出成片')
-})
-
-test('价格清单里没有的模型：页面上选不到，硬算就报错，不当成 0 元', () => {
-  assert.deepEqual(CALCULATOR_CATALOG.videos.map((item) => item.id), SNAPSHOT_CALCULATOR_ROWS.filter((row) => row.unit === 'second').map((row) => row.id))
-  const gone = 'seedance-2-5-720p'
-  const reduced = buildCalculatorCatalog(SNAPSHOT_CALCULATOR_ROWS.filter((row) => row.id !== gone))
-  assert.ok(renderPriceCalculator('zh-CN').includes(`value="${gone}"`))
-  assert.ok(!renderPriceCalculator('zh-CN', { catalog: reduced }).includes(gone))
-  assert.throws(() => calculatorInput({ ...CALCULATOR_DEFAULT_STATE, final: gone }, reduced), /Unknown calculator video model/)
-})
 
 test('changelog loads official releases only, computes counts dynamically, and separates zh/en properly', () => {
   const entries = loadReleaseEntries()
@@ -135,9 +85,3 @@ test('changelog omits date when neither body nor git tag has one (never fabricat
   assert.equal(parsed.date, '')
 })
 
-test('pricing page links to the cost calculator in both locales without hardcoded prices', () => {
-  const zhPricing = renderPricingPage('zh-CN', runtimeFacts)
-  const enPricing = renderPricingPage('en', runtimeFacts)
-  assert.ok(zhPricing.includes('href="/tools/ai-video-cost-calculator"'))
-  assert.ok(enPricing.includes('href="/en/tools/ai-video-cost-calculator"'))
-})

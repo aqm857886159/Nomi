@@ -135,7 +135,6 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(!html.includes('data-segment') && !html.includes('data-open-dialog'), 'retired feature segments and page-owned dialogs are gone')
 
   // 价格：只有 prices.mjs 写得出价，带核对日期和「预估」；块外一个报价都没有。
-  expect((html.match(/data-price-examples/g) || []).length === 1, 'one price block on the homepage')
   expect((html.match(/data-price-table/g) || []).length === 1, 'one price table on the homepage')
   expect(html.includes(priceCheckedLine(PRICE_ROWS, locale)) && html.includes(PRICE_ESTIMATE_LABELS[locale]), 'the price table carries the source + checked date once and marks the amount column as an estimate')
   expect(/<td class="price-official"><s>\$[\d.]+<\/s><\/td>/.test(html), 'the official price is struck through')

@@ -43,7 +43,7 @@ const zhCN = {
       items: [
         { id: 'script-rewrite', film: 'river', link: { label: '看快速上手步骤', path: '/quickstart' } },
         { id: 'director-stage', film: 'apex', link: null },
-        { id: 'canvas-sample-mode', film: 'ember', link: { label: '算一条 30 秒的广告片要花多少', path: '/tools/ai-video-cost-calculator' } },
+        { id: 'canvas-sample-mode', film: 'ember', link: { label: '看每个模型的单价', path: '/pricing' } },
       ],
     },
     {
@@ -114,7 +114,7 @@ const english = {
       items: [
         { id: 'script-rewrite', film: 'river', link: { label: 'Walk through the quickstart', path: '/quickstart' } },
         { id: 'director-stage', film: 'apex', link: null },
-        { id: 'canvas-sample-mode', film: 'ember', link: { label: 'See what a 30-second ad costs', path: '/tools/ai-video-cost-calculator' } },
+        { id: 'canvas-sample-mode', film: 'ember', link: { label: 'See the price of each model', path: '/pricing' } },
       ],
     },
     {
