@@ -12,7 +12,7 @@ import { storedAssetFileParts, uniqueAssetPath, type ProjectAssetSource } from '
 import { broadcastAssetsUpdated } from './assetEvents'
 import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteContext'
 import { copyFileWithProgress, type AssetCopyProgress } from './assetImportProgress'
-import { writeJsonFileAtomic, writeJsonFileAtomicAsync } from '../jsonFile'
+import { isAtomicTempFilePath, writeJsonFileAtomic, writeJsonFileAtomicAsync } from '../jsonFile'
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, type VerifyStagedFile } from './scratchCleanup'
 import { publishStagedFile, safeUnlink } from './publishStagedFile'
 import { finalizeAssetMeta, reconcileReuse } from './assetSourceEvidence'
@@ -122,7 +122,7 @@ async function findStoredUpload(context: AssetWriteContext, size: number, hash: 
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error }
     for (const entry of entries) {
       context.signal?.throwIfAborted()
-      if (entry.name.endsWith('.meta')) continue
+      if (entry.name.endsWith('.meta') || isAtomicTempFilePath(entry.name)) continue
       // 只用散列目录缩小候选范围。同桶仍核内容和来源，旧日期目录仍按原规则找。
       if (directory === hashDirectory && entry.isDirectory() && /^[0-9a-f]{64}$/.test(entry.name) && entry.name !== hash) continue
       const absolutePath = path.join(directory, entry.name)
