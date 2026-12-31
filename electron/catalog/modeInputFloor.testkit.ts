@@ -4,7 +4,8 @@ export const routeAssetUrl = (kind: string, i: number) => `https://assets.exampl
 
 /** 标准输入键。先满足各槽下限，再补足跨槽下限（例如 Muse 的任一份参考）。 */
 export function inputsAtFloor(mode: ArchetypeMode): Record<string, unknown> {
-  let missing = Math.max(0, (mode.attachmentLimits?.minCount ?? 0) - mode.slots.reduce((sum, slot) => sum + slot.min, 0));
+  const minTotal = Math.max(mode.attachmentLimits?.minCount ?? 0, mode.requireReference ? 1 : 0);
+  let missing = Math.max(0, minTotal - mode.slots.reduce((sum, slot) => sum + slot.min, 0));
   const counts = new Map<ArchetypeReferenceSlotKind, number>();
   for (const slot of mode.slots) {
     const extra = Math.min(missing, (slot.max ?? Infinity) - slot.min);
