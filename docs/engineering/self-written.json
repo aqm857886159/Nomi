@@ -7849,10 +7849,13 @@
     },
     {
       "id": "provider-submission-queue",
-      "capability": "供应商明确拒绝并发提交后，按原授权排队并恢复单镜头提交",
+      "capability": "按画布确认卡调度镜头，恢复未提交和供应商明确拒收的作业，已受理的只取回结果",
       "status": "justified",
       "paths": [
-        "electron/productionRun/providerSubmissionQueue.ts"
+        "electron/productionRun/providerSubmissionQueue.ts",
+        "electron/capabilityCore/canvasGenerationQueue.ts",
+        "electron/shared/canvas/canvasGenerationQueue.ts",
+        "electron/capabilityCore/canvasShotPoll.ts"
       ],
       "alternativesChecked": [
         {
@@ -7860,11 +7863,15 @@
           "source": "https://github.com/sindresorhus/p-queue/tree/v10.0.0"
         },
         {
+          "name": "ProductionGenerationSubmission.poll / materialize",
+          "source": "electron/productionRun/productionGenerationSubmission.ts"
+        },
+        {
           "name": "retryWithBackoff",
           "source": "electron/shared/retryPolicy.ts"
         }
       ],
-      "whyNotIntegrated": "领域约束：并发、暂停和优先级已交给 p-queue，退避复用 retryWithBackoff。只有制作流程能判断镜头仍有原授权、供应商未返回任务 ID 且镜头落点仍在，恢复提交时还须保留该镜头的发送前检查。",
+      "whyNotIntegrated": "领域约束：并发、暂停和优先级已交给 p-queue，退避复用 retryWithBackoff。画布按确认卡核对镜头内容、报价和落点，按 Run 账本判定能否再提交。已受理的只走现有 poll 和 materialize，取回并写回镜头才释放批次名额。只读投影也从同一份账本读取。",
       "revisitWhen": "提交出口原生支持按供应商动态限流、撤回时中断和从原授权恢复镜头提交时合并"
     },
     {
