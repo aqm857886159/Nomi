@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../i18n'
 import '../../ui/onboarding/OnboardingDrawer'
 import { NomiColorSchemeProvider } from '../../theme/NomiColorSchemeProvider'
+import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
 import { SettingsDialog } from './SettingsDialog'
 import { useSettingsDialogController } from './useSettingsDialogController'
 import { NOMI_OPEN_APIMART_CONNECT_EVENT } from '../../ui/onboarding/apimartConnectRoute'
@@ -18,7 +19,7 @@ const availability = vi.hoisted(() => ({ loading: false, hasUsableModelConnectio
 const catalog = vi.hoisted(() => {
   const demo = { name: 'Demo', hasApiKey: false, enabled: false, authType: 'bearer', baseUrl: '', customCallOnly: false }
   const rows = new Map([['kie', demo]])
-  return { rows, demo, read: vi.fn(() => rows) }
+  return { rows, demo, loaded: true, read: vi.fn(() => rows) }
 })
 vi.mock('../../ui/onboarding/onboardingModelAvailability', async original => ({
   ...await original<typeof import('../../ui/onboarding/onboardingModelAvailability')>(),
@@ -30,7 +31,7 @@ vi.mock('../../ui/onboarding/useOnboardingDrawerCatalog', async original => ({
   useOnboardingDrawerCatalog: () => ({
     models: [], mappings: [], customCallScripts: new Map(),
     vendorMeta: catalog.read(),
-    dreaminaStatus: null, loaded: true, bridgeMissing: false, loadError: null, readOnly: null,
+    dreaminaStatus: null, loaded: catalog.loaded, bridgeMissing: false, loadError: null, readOnly: null,
     reloadFromError: vi.fn(), refresh: vi.fn(),
   }),
 }))
@@ -61,6 +62,7 @@ describe('settings destinations', () => {
   const ways = '[data-model-home-action="other-ways"]'
 
   beforeEach(async () => {
+    catalog.loaded = true
     catalog.read.mockReset().mockReturnValue(catalog.rows)
     availability.loading = false
     availability.hasUsableModelConnection = false
@@ -176,9 +178,63 @@ describe('settings destinations', () => {
     })
     await click(ai)
     expect(await setup('Demo')).toEqual({ opened: false, reason: 'request_replaced' })
+    expect(select(ai)?.getAttribute('aria-current')).toBe('page')
     await click(models)
     expect(select(field)).toBe(input)
     expect(input.value).toBe('unsaved')
+  })
+
+  it('keeps a keyless draft even when no text field was edited', async () => {
+    await open({ tab: 'models' })
+    await click(ways)
+    await click('[data-model-home-action="custom-api"]')
+    const toggle = '[data-model-settings-page="add"] input[type="checkbox"]'
+    const input = select(toggle) as HTMLInputElement
+    await click(toggle)
+    expect(input.checked).toBe(true)
+    expect(await setup('Demo')).toEqual({ opened: false, reason: 'request_replaced' })
+    expect(select(toggle)).toBe(input)
+    expect(input.checked).toBe(true)
+    await click(toggle)
+    expect(await setup('Demo')).toEqual({ opened: true, focusedVendorKey: 'kie' })
+  })
+
+  const showEditor = () => {
+    const editor = document.body.appendChild(document.createElement('section'))
+    editor.setAttribute('role', 'dialog')
+    editor.style.zIndex = String(NOMI_OVERLAY_Z_INDEX.dialog)
+    // jsdom has no layout. The editor is a visible Portal sibling of the settings window.
+    Object.defineProperty(editor, 'getClientRects', { value: () => [new DOMRect(0, 0, 600, 400)] })
+    return editor
+  }
+
+  it('does not claim or replace a connection covered by a settings editor', async () => {
+    await open({ tab: 'models' })
+    const editor = showEditor()
+    const input = editor.appendChild(document.createElement('input'))
+    input.dataset.settingsUnsaved = 'true'
+    input.value = 'my unsaved edits'
+    const interrupted = { opened: false, reason: 'request_replaced' }
+    expect(await setup('Demo')).toEqual(interrupted)
+    expect(select(home)).toBeTruthy()
+    expect(await setup()).toEqual(interrupted)
+    expect(input.value).toBe('my unsaved edits')
+    editor.remove()
+    expect(await setup('Demo')).toEqual({ opened: true, focusedVendorKey: 'kie' })
+  })
+
+  it('stops a pending selection if an editor opens while the catalog loads', async () => {
+    catalog.loaded = false
+    let reply!: Promise<unknown>
+    await act(async () => { reply = handleCapabilityApply('settings.open-model-provider', { provider: 'Demo' }) })
+    const editor = showEditor()
+    catalog.loaded = true
+    await act(async () => root.render(
+      <NomiColorSchemeProvider><MantineProvider env="test"><Host /></MantineProvider></NomiColorSchemeProvider>
+    ))
+    expect(await reply).toEqual({ opened: false, reason: 'request_replaced' })
+    expect(select('[data-model-connection-field="apiKey"]')).toBeNull()
+    editor.remove()
   })
 
   it('does not replay a closed vendor request on the next plain open', async () => {

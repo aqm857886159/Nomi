@@ -76,7 +76,7 @@ export function DirectScriptDraftForm({
   }
 
   return (
-    <form data-direct-script-draft-form onSubmit={submit} className="mx-auto flex w-full max-w-[680px] flex-col gap-4 px-1">
+    <form data-direct-script-draft-form data-settings-unsaved={noApiKey || kind !== 'image' ? 'true' : undefined} onSubmit={submit} className="mx-auto flex w-full max-w-[680px] flex-col gap-4 px-1">
       <div>
         <h3 className="text-body font-semibold text-nomi-ink">{t('onboardingProviders.customCall.directDraft.title')}</h3>
         <p className="mt-1 text-caption leading-relaxed text-nomi-ink-60">{t('onboardingProviders.customCall.directDraft.subtitle')}</p>

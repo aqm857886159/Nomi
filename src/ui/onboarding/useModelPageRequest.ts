@@ -17,6 +17,7 @@ type Destinations = Pick<ReturnType<typeof projectOnboardingConnections>, 'group
   vendorMeta: ReadonlyMap<string, OnboardingVendorMeta>
   loaded: boolean
   unavailable: boolean
+  isEditingModel?: () => boolean
 }
 
 /** 沿用设置首页和「更多内置平台」真实存在的行及其跳转，不能把助手给的名称当作连接键。 */
@@ -58,6 +59,8 @@ export function useModelPageRequest(
       return
     }
     if (!setup.pending) return
+    // 目录加载或页面切换时可能又打开了编辑器。跳转前和确认落点前都要让出。
+    if (destinations.isEditingModel?.()) return setup.finish({ opened: false, reason: 'request_replaced' })
     if (document.hidden) return setup.finish({ opened: false, reason: 'window_hidden' })
     if (!setup.provider) return setup.finish({ opened: true })
     const { page, vendorMeta, loaded, unavailable } = destinations

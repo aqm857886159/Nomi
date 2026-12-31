@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { IconAdjustmentsHorizontal, IconBrain, IconFolder, IconInfoCircle, IconPlugConnected, IconShieldCheck, IconX } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { confirmDialog, DesignButton, DesignModal, ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSegmented } from '../../design'
-import { useSettingsEscape } from '../../design/overlayLayers'
+import { hasOpenDialogAbove, useSettingsEscape } from '../../design/overlayLayers'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useAutomationPolicyWrite } from './automationPolicyWrite'
 import { useNomiColorScheme } from '../../theme/colorScheme'
@@ -138,10 +138,12 @@ export function SettingsDialog({
       : { tab: nextTab, section: nextSection })
   }, [])
 
-  const editingModel = React.useCallback(() => {
+  const editingModel = React.useCallback((): boolean => {
+    // 模型详情和工作流在 Portal 里，沿用 Esc 的层级判定，不能让后台请求越过前台编辑器。
+    if (dialogRef.current && hasOpenDialogAbove(dialogRef.current)) return true
     const workspace = contentRef.current?.querySelector<HTMLElement>('[data-settings-model-workspace]')
     // 不读取或保存输入内容。用户回到首页和助手要求跳转都不能丢掉正在编辑的表单。
-    return workspace && (hasSettingsUnsavedChanges(workspace)
+    return !!workspace && (hasSettingsUnsavedChanges(workspace)
       || Array.from(workspace.querySelectorAll('input, textarea')).some(field => editedFields.current.has(field)))
   }, [])
   React.useEffect(() => {
@@ -150,7 +152,8 @@ export function SettingsDialog({
       return
     }
     setModelPageRequest(initialModelPageRequest)
-  }, [initialModelPageRequest, editingModel])
+    selectTab(initialTab, initialSection)
+  }, [initialModelPageRequest, editingModel, initialTab, initialSection, selectTab])
 
   // 只有用户点左栏才要求回到首层。外部传来的平台和设置项深链仍按原目标打开。
   const selectFromNav = (id: SettingsTab) => {
@@ -164,8 +167,6 @@ export function SettingsDialog({
     }
     selectTab(id)
   }
-
-  React.useEffect(() => selectTab(initialTab, initialSection), [initialTab, initialSection, initialModelPageRequest, selectTab])
 
   React.useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -328,7 +329,7 @@ export function SettingsDialog({
               {/* 本地 Suspense 保住懒加载边界；没有访问模型页时仍不会下载接入模块。 */}
               <React.Suspense fallback={<div className="px-5 py-4 pr-14 text-caption text-nomi-ink-40">{t('settings.automation.loading')}</div>}>
                 <AssistantConnectionContext.Provider value={assistantConnections}>
-                  <OnboardingDrawer pageRequest={modelPageRequest} homeRequest={modelHomeRequest} dataSourceRequested={section === 'tikhub-connector'} />
+                  <OnboardingDrawer pageRequest={modelPageRequest} isEditingModel={editingModel} homeRequest={modelHomeRequest} dataSourceRequested={section === 'tikhub-connector'} />
                 </AssistantConnectionContext.Provider>
               </React.Suspense>
             </div>

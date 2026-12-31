@@ -72,8 +72,9 @@ import { CertificationUiError, certificationFailureMessage } from './certificati
 import { IntegrationSelfCheckPanel, type IntegrationVerificationHandoff, type SelfCheckBackPayload } from './IntegrationSelfCheckPanel'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 
-export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = false, homeRequest = 0 }: {
+export function OnboardingDrawer({ pageRequest = null, isEditingModel, dataSourceRequested = false, homeRequest = 0 }: {
   pageRequest?: ModelPageRequest
+  isEditingModel?: () => boolean
   dataSourceRequested?: boolean
   homeRequest?: number
 } = {}): JSX.Element {
@@ -261,7 +262,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     },
   })
   useModelPageRequest(pageRequest, openPage, dataSourceRequested, {
-    page, groups, moreBuiltinPlatforms, vendorMeta, loaded, unavailable: bridgeMissing || !!loadError,
+    page, groups, moreBuiltinPlatforms, vendorMeta, loaded, isEditingModel, unavailable: bridgeMissing || !!loadError,
   })
   const openModelPage = (model: ChipModel) => openPage({ type: 'model', vendorKey: model.vendorKey, modelKey: model.modelKey })
   const handleCertificationStarted = React.useCallback(

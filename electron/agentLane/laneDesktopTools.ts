@@ -215,8 +215,13 @@ export function createDesktopLaneTools(input: {
         message: 'Nomi could not confirm that model settings are visible.',
         nextAction: 'Ask the user to open Settings → Models. Never ask for an API key in chat.',
       } }
+      if ('reason' in result && result.reason === 'catalog_unavailable') return { ok: false, failure: {
+        code: 'model_selection_interrupted',
+        message: 'Model settings opened, but the connection list was unavailable.',
+        nextAction: 'Let the user reload the list in settings. Do not ask for an API key in chat.',
+      } }
       if ('reason' in result || (input.provider && !result.focusedVendorKey)) return { ok: false, failure: {
-        code: 'reason' in result && result.reason === 'vendor_not_found' ? 'model_connection_not_found' : 'capability_target_stale',
+        code: 'reason' in result && result.reason === 'vendor_not_found' ? 'model_connection_not_found' : 'model_selection_interrupted',
         message: 'reason' in result && result.reason === 'vendor_changed'
           ? 'Model settings opened, but the connection changed before it could be selected.'
           : 'Model settings opened, but Nomi could not identify a matching connection.',
