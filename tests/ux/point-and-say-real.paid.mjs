@@ -159,8 +159,14 @@ try {
     await walk.snap(`${line.id}-said`)
     await send(win)
     await landed(record, callsBefore)
-    // 「改一块」眼下会在图上打开框选，收起它再说下一句。
-    if (await win.locator('[data-region-composer]:visible').first().isVisible().catch(() => false)) { await walk.snap(`${line.id}-box-again`); await win.keyboard.press('Escape'); record.askedToBoxAgain = true }
+    // 「改一块」眼下还请他在图上框一遍：说了编辑器开着，图上就得真有。看完收起、点空白处放开那张卡，再说下一句。
+    if (readAlignedCalls(film.root).slice(callsBefore).some((call) => call.isError && call.resultText.includes('The one-area editor is now open'))) {
+      const editor = win.locator('[data-region-composer]:visible').first()
+      record.askedToBoxAgain = await editor.waitFor({ timeout: 5_000 }).then(() => 'shown', () => 'nothing on screen')
+      await walk.snap(`${line.id}-box-again`)
+      if (record.askedToBoxAgain === 'shown') await win.keyboard.press('Escape')
+      await win.locator('.react-flow__pane').first().click({ position: { x: 24, y: 24 } })
+    }
     if (line.cut) await expect.poll(async () => (await filmNow(win)).cut, { message: `${line.id}：时间轴` }).toEqual(line.cut).catch(() => undefined)
     const after = await filmNow(win)
     await walk.snap(`${line.id}-answered`)
@@ -189,6 +195,7 @@ try {
   console.log(`[五句] 合计约 ${(ledger.spent / 1e6).toFixed(4)} 美元（上限 ${TOTAL_USD}），问了大脑 ${trial.usage.length} 次`)
   walk.report.fiveLines = results
   expect(results.filter((result) => result.wrong.length).map((result) => result.id), '没有一句动错地方').toEqual([])
+  expect(results.filter((result) => result.askedToBoxAgain === 'nothing on screen').map((result) => result.id), '请他框的时候，图上真的开着').toEqual([])
   expect(results.filter((result) => result.done === false).map((result) => result.id), '对调和删掉都做到了').toEqual([])
 } catch (error) {
   failure = error
