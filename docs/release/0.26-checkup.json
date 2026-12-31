@@ -1,17 +1,17 @@
 {
-  "description": "Draft, not a pass. No layer has run on the final 0.26 commit yet, so every layer is blocked and says what is missing. Set the baseline to the final cut before use.",
+  "description": "Written into the final cut, before the full Nightly and the packaged checks run on it. A blocked layer says what had been done by then. Later results are kept in the release checklist.",
   "issue": "https://github.com/aqm857886159/Nomi/pull/2643",
   "baseline": "9303d05081ded7244f89ca8003198ef07d63c6ab",
   "layers": [
-    { "name": "full-walk-playbooks", "status": "blocked", "reason": "Not run for 0.26. Build the final cut, then run every free playbook in tests/ux/full-walk." },
-    { "name": "ux-audit-sweep-strict", "status": "blocked", "reason": "Not run on the final cut. It is part of the Nightly run." },
-    { "name": "frame-reference-mode-continuity", "status": "blocked", "reason": "Not run on the final cut. It is part of the Nightly run." },
-    { "name": "canvas-zoom-media-continuity", "status": "blocked", "reason": "Not run on the final cut. It is part of the Nightly run." },
-    { "name": "i18n-sweep", "status": "blocked", "reason": "Not run on the final cut. It is part of the Nightly run." },
-    { "name": "feel-nightly", "status": "blocked", "reason": "Not run for 0.26. Run feel:nightly on the build made from the final cut." },
-    { "name": "real-media-checklist-structure", "status": "blocked", "reason": "Not run for 0.26. Run release:real-media-checklist with --check on the final cut." },
+    { "name": "full-walk-playbooks", "status": "blocked", "reason": "Runs on the build made from the final cut." },
+    { "name": "ux-audit-sweep-strict", "status": "blocked", "reason": "Part of the Nightly run on the final cut." },
+    { "name": "frame-reference-mode-continuity", "status": "blocked", "reason": "Part of the Nightly run on the final cut." },
+    { "name": "canvas-zoom-media-continuity", "status": "blocked", "reason": "Part of the Nightly run on the final cut." },
+    { "name": "i18n-sweep", "status": "blocked", "reason": "Part of the Nightly run on the final cut." },
+    { "name": "feel-nightly", "status": "blocked", "reason": "Runs on the build made from the final cut." },
+    { "name": "real-media-checklist-structure", "status": "verified" },
     { "name": "upgrade-roundtrip", "status": "blocked", "reason": "Four projects made by the 0.25.1 and 0.25.2 tags opened, saved and reopened in source builds of ba004b7c14, an earlier main. Not repeated on the final cut or with installed builds." },
-    { "name": "candidate-media-and-billing", "status": "blocked", "reason": "No film has been made from script to export for 0.26, and no real charge has been compared with its quote. No portrait photo from a real iPhone has been imported." },
+    { "name": "candidate-media-and-billing", "status": "blocked", "reason": "No film has been made from script to export for 0.26, and no real charge has been compared with its quote. A portrait HEVC MOV and a HEIC, each with a rotation flag, stay upright on the canvas, in the editor and in the exported film. They are samples, not files from a real iPhone." },
     { "name": "windows-upgrade-and-installer", "status": "blocked", "reason": "The cloud installer scenarios passed on ba004b7c14 only. Repeat them on the final cut. The final package has not been opened on a physical Windows PC." }
   ],
   "findings": [
@@ -39,6 +39,11 @@
     { "id": "shorter-retake-black-frames", "severity": "P2", "title": "A retake shorter than the shot it replaces leaves black frames in the export", "disposition": "deferred: 0.25.2 does the same. Planned for 0.26.1. Until then, drag the next shot up to close the gap." },
     { "id": "old-card-turns-landscape", "severity": "P2", "title": "An older PixVerse V6 card with several pictures can come out landscape in a portrait project", "disposition": "deferred: The shape is visible on the card before generating. Check it on older cards until the fix lands." },
     { "id": "second-account-stays-old", "severity": "P2", "title": "A second account for the same provider keeps the request format from the day it was added", "disposition": "deferred: The first account is updated. The effect on models and prices has not been measured yet." },
-    { "id": "custom-page-frames-downgrade", "severity": "P2", "title": "Group frames on custom pages disappear when a project is opened again in 0.25.1", "disposition": "deferred: 0.25.1 loses them without 0.26 too, and 0.25.2 keeps them. The release notes must tell people to copy the project before going back to 0.25.1." }
+    { "id": "custom-page-frames-downgrade", "severity": "P2", "title": "Group frames on custom pages disappear when a project is opened again in 0.25.1", "disposition": "deferred: 0.25.1 loses them without 0.26 too, and 0.25.2 keeps them. The release notes must tell people to copy the project before going back to 0.25.1." },
+    { "id": "spent-total-before-approval", "severity": "P2", "title": "Choosing another model for a finished shot can raise the total spent in the breakdown table before anything is approved", "disposition": "deferred: Nothing is sent or charged, and canceling restores the total. First in line for 0.26.1." },
+    { "id": "unopened-old-project-marked-broken", "severity": "P2", "title": "A project made before 0.8.1 and never opened since shows a file problem in the library and cannot be renamed", "disposition": "deferred: Nothing is lost. Opening it once clears the mark and renaming works. Planned for 0.26.1." },
+    { "id": "retake-resolution-label", "severity": "P2", "title": "The retake card can print 1080p for a Seedance 2.0 tier that is sent and charged at 720p", "disposition": "deferred: The price shown and charged is the 720p price. The fix is written and ships in 0.26.1." },
+    { "id": "rename-focus-lost", "severity": "P3", "title": "After renaming a project with Enter, keyboard focus sometimes does not return to the card", "disposition": "deferred: The name is saved every time. Planned for 0.26.1." },
+    { "id": "copied-version-offset", "severity": "P3", "title": "An older version dragged out with Alt lands slightly above the drop point", "disposition": "deferred: 0.25.2 does the same. The picture and version are correct. Planned for 0.26.1." }
   ]
 }

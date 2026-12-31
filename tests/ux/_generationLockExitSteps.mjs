@@ -83,7 +83,9 @@ export async function generationLockExitJourney(input) {
   const success = async id => confirm('single-recovery', async () => (await state()).find(n => n.id === id)?.status === 'success')
   try {
     await openStoryboardEditor(page, design.id); await collapseAgentPanel(page)
-    proxy.setLimit(2)
+    // 「服务商正忙」会自己排队重发，不算失败；要一次不再重发的拒绝，就给普通 429。
+    // 发出顺序是两张资产、再三镜：第一镜收下后丢掉回执，第三镜被拒。
+    proxy.setLimit(5); proxy.rateLimitNextImages(1, { after: 4 })
     // Assets are forwarded normally; discard the first shot reply, including in the paid run.
     proxy.dropNextReplyMatching('@image')
     await page.locator('[data-storyboard-batch]').click(); await expect(page.locator(dialog)).toBeVisible(); await shot('storyboard-confirm'); await confirm('batch-storyboard')
@@ -146,7 +148,7 @@ export async function generationLockExitJourney(input) {
     }
     await shot('canvas-cancel-confirm'); const beforeCancel = proxy.records.length
     await page.locator(`${dialog} [data-spend-confirm-action="cancel"]`).click(); assert.equal(proxy.records.length, beforeCancel)
-    proxy.setLimit(1); proxy.dropNextReply()
+    proxy.rateLimitNextImages(1, { after: 1 }); proxy.dropNextReply()
     await generateGroup()
     await selectTwoShots()
     await confirm('batch-canvas'); await expect.poll(async () => (await state()).filter(n => shotNodes.slice(0, 2).some(s => s.id === n.id) && n.status === 'error').length, { timeout }).toBe(2); await settled(shotNodes.slice(0, 2).map(n => n.id))
@@ -168,7 +170,7 @@ export async function generationLockExitJourney(input) {
     await shot('canvas-released'); report.stages.push('canvas')
 
     await list(); await expect(page.locator('[data-list-card]')).toHaveCount(3)
-    proxy.setLimit(1); proxy.dropNextReply()
+    proxy.rateLimitNextImages(1, { after: 1 }); proxy.dropNextReply()
     await page.locator('[data-section-generate]').first().click(); await expect(page.locator(dialog)).toBeVisible()
     await selectTwoShots()
     await shot('list-confirm'); await confirm('batch-list'); await expect.poll(async () => (await state()).filter(n => shotNodes.slice(0, 2).some(s => s.id === n.id) && n.status === 'error').length, { timeout }).toBe(2); await settled(shotNodes.slice(0, 2).map(n => n.id))
