@@ -300,7 +300,7 @@ describe("single-owner handed-over batch progress", () => {
     const runProj = safeRunProjection(parentRun, (id) => childRuns.get(id));
     expect(runProj.budget).toEqual({ currency: "CNY", authorized: 3.5, actual: null });
     const zh = buildToolOutcome("nomi_read", { target: "run", projectId: PROJECT_ID, runId: OP_ID }, runProj, "zh-CN");
-    expect(zh.text).toContain("已批准上限 CNY 3.5");
+    expect(zh.text).toContain("已批准上限 3.5 点");
     expect(zh.text).not.toContain("尚未花费");
     expect(zh.text).not.toContain("定创意方向");
   });
@@ -419,7 +419,7 @@ describe("single-owner handed-over batch progress", () => {
     });
   });
 
-  it("6/6 completed shots with realistic reserved-only ledger reports approved cap CNY 12, all 6 nodeIds, and place_on_timeline", () => {
+  it("6/6 completed shots with realistic reserved-only ledger reports approved cap 12 credits, all 6 nodeIds, and place_on_timeline", () => {
     const childIds = Array.from({ length: 6 }, (_, i) => `canvas-${i + 1}`);
     const nodeIds = Array.from({ length: 6 }, (_, i) => `node-${i + 1}`);
     const childRuns = new Map(
@@ -447,7 +447,7 @@ describe("single-owner handed-over batch progress", () => {
     expect(runProj.budget).toEqual({ currency: "CNY", authorized: 12, actual: null });
     const runOut = buildToolOutcome("nomi_read", { target: "run", projectId: PROJECT_ID, runId: OP_ID }, runProj, "zh-CN");
     expect(runOut.text).toContain("已完成 6/6 镜");
-    expect(runOut.text).toContain("已批准上限 CNY 12");
+    expect(runOut.text).toContain("已批准上限 12 点");
     expect(runOut.text).toContain("nomi_timeline_edit");
     expect(runOut.text).not.toContain("尚未花费");
     expect(runOut.text).not.toContain("定创意方向");
@@ -459,7 +459,7 @@ describe("single-owner handed-over batch progress", () => {
     const opRead = handleReadOperation(opDeps, makeSixShotOperation(parentRun), lease, OP_ID) as Record<string, unknown>;
     const opOut = operationOutcome("nomi_read", { target: "operation", projectId: PROJECT_ID, operationId: OP_ID }, opRead, "zh-CN");
     expect(opOut.text).toContain("已完成 6/6 镜");
-    expect(opOut.text).toContain("已批准上限 CNY 12");
+    expect(opOut.text).toContain("已批准上限 12 点");
     expect(opOut.text).toContain("nomi_timeline_edit");
     expect(opOut.text).not.toContain("尚未花费");
     expect(opOut.text).not.toContain("定创意方向");

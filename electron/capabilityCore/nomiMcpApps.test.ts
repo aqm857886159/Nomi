@@ -328,7 +328,7 @@ describe('leased operation results', () => {
   it('renders one video, pricing, parameters, a deep link and actionable failure copy', () => {
     expect(buildNomiRunFromProjection({ result })).toMatchObject({
       kind: 'generation', status: 'succeeded', deepLink: 'nomi://project/p/run/op',
-      chips: ['studio', 'text-to-video', '9:16', '5s', '720p', 'Spent CNY 4'],
+      chips: ['studio', 'text-to-video', '9:16', '5s', '720p', 'Spent 4 credits'],
       shots: [{ videoUrl: 'https://example.org/out.mp4', kind: 'video' }],
     })
     expect(buildNomiRunFromProjection({ result: { ...result, executionState: 'failed', artifacts: [] } })).toMatchObject({

@@ -270,7 +270,7 @@ export function DialogStage({ locale = 'zh-CN', view, version, currentVersion, c
   const resolvedCurrent = currentVersion ?? (version === '0.25.0' ? '0.24.1' : version === '0.23.0' ? '0.22.5' : '0.23.0')
   return (
     // 底色 = 现役 UpdaterDialog 遮罩（bg-nomi-ink/20）压在页面底色上的样子；这里保留 700px 最小窗口检查自适应。
-    <div data-design-lab-stage="update-dialog" className="relative h-[min(800px,100vh)] w-[min(700px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
+    <div data-design-lab-stage="update-dialog" className="relative h-[min(800px,100vh)] w-[min(920px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
       <div className="bg-nomi-ink/20 p-6">
         {localeReady ? (
           <UpdateDialogCard

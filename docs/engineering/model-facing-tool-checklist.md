@@ -1,6 +1,6 @@
 # 模型可见工具必读
 
-适用于新增、改名、改参数、改说明、改错误文案的模型可见动词（`electron/shared/agentCapabilities/` 的 `VERB_DECLARATIONS`）。先读本文和链接，再写设计卡；结论单独提交后才动实现。这里只放结论，不复制教训正文。
+适用于新增、改名、改参数、改说明、改错误文案的模型可见动词（`electron/shared/agentCapabilities/` 的 `VERB_DECLARATIONS`）。先读本文和链接再动手。这里只放结论，不复制教训正文。
 
 ## 我们踩过的坑
 
@@ -21,10 +21,10 @@
 - `VERB_DECLARATIONS` 的顺序是 prompt / KV-cache 合同；新动词追加到末尾，不能按实现细节重新排序。
 - 改完跑 `check:model-schema`。
 
-## 外部调研（设计卡必须引用原文）
+## 外部调研
 
 - [MCP 分页规范](https://modelcontextprotocol.io/specification/latest/server/utilities/pagination)：使用不透明 cursor / `nextCursor`，缺失 `nextCursor` 才表示结束；无效 cursor 要给可识别错误。
 - [Anthropic：Writing effective tools for AI agents](https://www.anthropic.com/engineering/writing-tools-for-agents)：工具应面向高价值工作流、返回高信号上下文，并用真实、多轮评测检查工具选择、参数错误、工具错误和回合成功。
 - 对照 pi 的参考实现：工具定义、schema、执行与结果分层；顺序稳定以保护 prompt/KV cache；Nomi 的差异必须逐字段写领域理由。
 
-顺序固定为：先调研，把结论写进设计卡并单独提交；再动代码。设计卡按 R5、P5 ★0、R5.5 写偏差表。验收使用 R13.3 的真实模型数字：工具写对率 + 回合成功率。
+验收用真实模型跑，看两个数：工具写对率、回合成功率（规则 R13.1）。

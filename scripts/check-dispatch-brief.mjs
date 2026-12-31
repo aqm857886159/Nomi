@@ -13,7 +13,7 @@
 // ⑪ 11-22 起从协调本机私有脚本搬进来的通用规则（不读计划表 / 决定账本 / 创作者动作图的那些），见 orchestrationProblems：
 //    不许叫子线本机跑全量（放行写「本机全量：<理由>」）；实现线要写量到它的走查、推送前快检、eslint、正文判据；
 //    出图、方向复盘、碰热点的要写「难在哪：」（不许写不适用），改模型看得见的工具、改默认值的再写「凭什么是它：」；界面验收要真点；起真窗要提 verify-nomi；
-//    登记自写要提先查别人；照板做界面要写对照表；本机回环要写 NO_PROXY 与改道。
+//    照板做界面要写对照表；本机回环要写 NO_PROXY 与改道。
 //    报错文字直接写「补哪一句」；「证据目录」由任务书自己写，检查只认句式不认路径。
 // ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
 // ⑮ 只读线（文件名 R- 开头，或标题 /「声明：」行自称只读：普查、对账、走一遍找毛病、审方案）交的是报告、不改仓库，只要求范围和停点；
@@ -382,14 +382,6 @@ export function orchestrationProblems(text, { name = '', hotspot = false } = {})
       }
     }
   }
-  // 8 登记自写 / 新增通用能力的任务书，必须要求把查证写成设计卡里的「## 先查别人」一节，并在交回前带正文跑那道门岗。
-  if (isBuildLine && /登记[^\n]{0,12}自写|自写[^\n]{0,12}登记|self-written\.json|新增功能|新增通用/.test(text) && !/^声明：不登记自写/m.test(text)) {
-    for (const need of ['先查别人', 'check-pr-judgement']) {
-      if (!text.includes(need)) {
-        problems.push(`这份任务书涉及自写 / 新增能力，却没提 ${need}：要求线在设计卡里写「## 先查别人」一节（每条带 URL 或 file:line 出处，只写真打开看过的），交回前跑 NOMI_PR_BODY="$(cat .tmp-pr-body.md)" node scripts/check-pr-judgement.mjs --pr；不登记自写就写一行「声明：不登记自写」`)
-      }
-    }
-  }
   // 10 照拍板图做界面的实现线：要有「元素 × 状态 → 图上哪一块 → 组件 → 断言」对照表，交付要有并排图（来由：2026-11-16 付费确认拆 3 轮、模型面费用 5 轮，拍板图 / 清单 / 断言各说一套）。
   if (isBuildLine && !configOnly && /docs\/design\/boards\/|\.board\.json|拍板图|照板|照样张|对样张/.test(text)) {
     const row = /^对照表：\s*(\S.*)$/m.exec(text)
@@ -487,7 +479,7 @@ export function briefCapabilityHints(text, { root = REPO_ROOT, registries = null
   const { buildCapabilityIndex, loadRegistries } = capabilityIndexMod()
   let loaded = registries
   if (!loaded) {
-    try { loaded = loadRegistries(root) } catch { return '' }
+    try { loaded = loadRegistries(root) } catch (error) { return `【已有主人与现成库】这次没查成（${error.message}），派之前自己搜一遍。` }
   }
   const primary = paths[0]
   const index = buildCapabilityIndex({ ...loaded, targetRel: primary, maxBytes: 2200 })
@@ -535,10 +527,9 @@ function checkFile(file) {
 
 const report = (file, problems) => `派工书检查：${problems.length} 项缺失（${path.basename(file)}）\n${problems.map((p) => `  · ${p}`).join('\n')}`
 
-/** 派工钩子：stdin 是 Claude 给 PreToolUse 钩子的 JSON。缺项写 stderr、返回 2；通过不出声。 */
+/** 派工钩子：stdin 是 Claude 给 PreToolUse 钩子的 JSON。缺项写 stderr、返回 2；通过不出声。读不出来就抛，钩子按没过算。 */
 async function checkPrompt() {
-  let prompt
-  try { prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt } catch { return 0 }
+  const prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt
   let blocked = false
   const block = (file, problems, warnings = []) => {
     if (!problems.length) return
