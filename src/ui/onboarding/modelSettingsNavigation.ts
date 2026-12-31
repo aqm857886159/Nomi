@@ -1,5 +1,7 @@
+import type { PreparedComfyVerification } from './comfyuiVerification'
+
 export type ModelSettingsPage =
-  | { type: 'home' }
+  | { type: 'home'; prepared?: PreparedComfyVerification }
   | { type: 'otherWays'; section?: 'network' | 'data' }
   | { type: 'moreBuiltin' }
   | { type: 'tikhub' }

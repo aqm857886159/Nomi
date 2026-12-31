@@ -208,6 +208,10 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
     'zh-CN': '这次试跑已经下过一单。再下一单可能再扣一次钱。',
     en: 'This test run has already placed one order. Another one may be charged again.',
   }),
+  'modelSetup.integrationWorkflowScope': Object.freeze({
+    'zh-CN': '运行工作流会消耗算力。如果使用付费服务，这次生成可能产生费用。',
+    en: 'Running the workflow uses computing resources. Your provider may charge for this run.',
+  }),
 })
 /**
  * 只在他电脑上做的事（改字、换照片）：不发请求、不经过供应商，「不花钱」是 Nomi 自己能保证的事实，所以可以说。

@@ -306,7 +306,7 @@ const draft: WorkflowDraft = { text: JSON.stringify(small), binding: analysis.su
 function renderCatalog(
   ready: boolean,
   current: WorkflowDraft | null = draft,
-  callbacks: { onClose?: () => void; onVerificationRequested?: (key?: string) => void } = {},
+  callbacks: Pick<React.ComponentProps<typeof ComfyuiWorkflowSettingsPage>, 'onVerificationRequested'> & { onClose?: () => void } = {},
 ) {
   vi.mocked(useWorkflowCatalog).mockReturnValue({
     ready, loadError: null, reachable: true, refresh: vi.fn(),
@@ -479,10 +479,49 @@ describe('ComfyuiWorkflowSettingsPage unsaved edits', () => {
     }
   })
 
+  const prepared = { id: 'film-b', revision: 5, kind: 'comfyui-workflow', stage: 'ready_to_certify', ownerClientId: 'nomi' }
+  const current = { target: 'verification', requestId: 'req-b', sessionId: prepared.id, revision: prepared.revision, ownerClientId: 'nomi' }
+  const queued = [{ ...current, requestId: 'req-a', sessionId: 'film-a' }, { ...current, requestId: 'older', revision: 3 }, current]
+
+  it('keeps the actual submission backend and queue request after switching inside the workflow editor', async () => {
+    const prepare = vi.fn(async () => prepared)
+    vi.stubGlobal('nomiDesktop', { modelCatalog: { analyzeComfyWorkflow }, onboarding: {
+      integrationSessionPrepareComfy: prepare, integrationHandoffList: async () => queued,
+    } })
+    const requested = vi.fn()
+    renderCatalog(true, draft, { onVerificationRequested: requested })
+    click(element('[data-backend-key="remote"] button'))
+    click(element('[data-workflow-key="b"]'))
+    rename('film')
+    await act(async () => click(element('[data-workflow-save]')))
+    expect(prepare).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ vendorKey: 'remote', modelKey: 'b' }))
+    expect(requested).toHaveBeenCalledExactlyOnceWith({ vendorKey: 'remote', modelKey: 'b', handoff: current })
+  })
+
+  it.each(['retired', 'running', 'invalid'])('keeps the draft open when verification is %s', async (state) => {
+    const receipt = state === 'running' ? { ...prepared, stage: 'certifying' } : state === 'invalid' ? {} : prepared
+    vi.stubGlobal('nomiDesktop', { modelCatalog: { analyzeComfyWorkflow }, onboarding: {
+      integrationSessionPrepareComfy: async () => receipt, integrationHandoffList: async () => queued.slice(0, 2),
+    } })
+    const onClose = vi.fn()
+    const onVerificationRequested = vi.fn()
+    renderCatalog(true, draft, { onClose, onVerificationRequested })
+    rename('film')
+    await act(async () => click(element('[data-workflow-save]')))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(onVerificationRequested).not.toHaveBeenCalled()
+    expect(unsaved()).toBe(true)
+    expect(draftName().value).toBe('film')
+    const reason = state === 'running' ? i18n.t('modelSetup.integrationWorkflowRunning') : i18n.t('modelSetup.integrationUnavailable')
+    expect(element('main [role="alert"]').textContent).toContain(reason)
+  })
+
   it.each(['unchanged', 'rename', 'field', 'revisit'])('only hands off the draft that started saving (%s)', async (change) => {
     let finish!: () => void
-    const prepare = vi.fn(() => new Promise<void>((resolve) => { finish = resolve }))
-    vi.stubGlobal('nomiDesktop', { modelCatalog: { analyzeComfyWorkflow }, onboarding: { integrationSessionPrepareComfy: prepare } })
+    const prepare = vi.fn(() => new Promise<typeof prepared>((resolve) => { finish = () => resolve(prepared) }))
+    vi.stubGlobal('nomiDesktop', { modelCatalog: { analyzeComfyWorkflow }, onboarding: {
+      integrationSessionPrepareComfy: prepare, integrationHandoffList: async () => queued,
+    } })
     const onClose = vi.fn()
     const onVerificationRequested = vi.fn()
     renderCatalog(true, draft, { onClose, onVerificationRequested })
@@ -503,7 +542,7 @@ describe('ComfyuiWorkflowSettingsPage unsaved edits', () => {
     await act(async () => finish())
     expect(unsaved()).toBe(change !== 'unchanged')
     expect(onClose).toHaveBeenCalledTimes(change === 'unchanged' ? 1 : 0)
-    expect(onVerificationRequested.mock.calls).toEqual(change === 'unchanged' ? [['a']] : [])
+    expect(onVerificationRequested.mock.calls).toEqual(change === 'unchanged' ? [[{ vendorKey: 'comfyui-local', modelKey: 'a', handoff: current }]] : [])
     expect(draftName().value).toBe(change === 'rename' ? 'second' : 'first')
   })
 })

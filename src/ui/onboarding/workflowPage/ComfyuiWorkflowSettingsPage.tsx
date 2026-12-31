@@ -25,6 +25,7 @@ import { cn } from '../../../utils/cn'
 import { confirmDialog, NOMI_OVERLAY_Z_INDEX } from '../../../design'
 import { currentFullscreenOverlayTopOffset } from '../../app-shell/windowChrome'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { prepareComfyVerification, type OpenComfyVerification } from '../comfyuiVerification'
 import { useSettingsDiscard } from '../../../workbench/settings/useSettingsDiscard'
 import { notify } from '../../notificationPolicy'
 import { buildWorkflowGraphView, type GraphInput } from '../comfyuiWorkflowGraphView'
@@ -57,7 +58,7 @@ type ComfyuiWorkflowSettingsPageProps = {
   /** 保存/删除后冒泡，让底下的模型面重查。 */
   onChanged: () => void
   /** Navigate to the trusted verification handoff after save prepares a session. */
-  onVerificationRequested?: (modelKey?: string) => void
+  onVerificationRequested?: OpenComfyVerification
 }
 
 type LoadedWorkflowDraft = { owner: string; text: string; bindingSignature: string }
@@ -265,14 +266,12 @@ export function ComfyuiWorkflowSettingsPage({
   const save = React.useCallback(async (): Promise<boolean> => {
     if (!selectedModelKey || !binding || busy) return false
     if (verificationPending && !dirty) return true
-    const prepare = getDesktopBridge()?.onboarding?.integrationSessionPrepareComfy
-    if (!prepare) { setError(t('comfyuiWorkflowPage.errors.unsupported')); return false }
     const label = name.trim() || labelOf(selectedModelKey)
     setError('')
     const revision = draftRevision.current
     setBusy(true)
     try {
-      await prepare({
+      const prepared = await prepareComfyVerification({
         vendorKey,
         name: label,
         modelKey: selectedModelKey,
@@ -287,7 +286,7 @@ export function ComfyuiWorkflowSettingsPage({
       onChanged()
       if (onVerificationRequested) {
         onClose()
-        onVerificationRequested(selectedModelKey)
+        onVerificationRequested(prepared)
       } else {
         setVerificationPending(true)
       }

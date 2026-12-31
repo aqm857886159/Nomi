@@ -17,6 +17,7 @@ import { IconPlugConnected, IconCircleCheck, IconAlertTriangle, IconPhoto, IconM
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { cn } from '../../utils/cn'
 import { getDesktopBridge } from '../../desktop/bridge'
+import type { OpenComfyVerification } from './comfyuiVerification'
 import { notify } from '../notificationPolicy'
 import { confirmDialog, DecisionBar, DesignButton, DesignTextInput, ICON_TIERS, VendorLogoImage } from '../../design'
 import { FoldableModelCard } from './FoldableModelCard'
@@ -49,7 +50,7 @@ type ComfyuiLocalCardProps = {
   onChanged: () => void
   /** Navigate to the trusted verification handoff after a canonical workflow
    * integration session is prepared. */
-  onVerificationRequested?: (modelKey?: string) => void
+  onVerificationRequested?: OpenComfyVerification
   initialWorkflowModelKey?: string
   initialWorkflowRequestId?: number
   onOpenDetails?: () => void

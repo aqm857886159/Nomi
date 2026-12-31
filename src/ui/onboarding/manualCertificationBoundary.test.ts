@@ -27,8 +27,10 @@ describe('manual onboarding certification boundary', () => {
     expect(add).not.toMatch(/upsertVendor\([\s\S]{0,220}enabled:\s*true/)
     expect(card).toContain('<ComfyuiWorkflowImportPanel')
     expect(card).toContain('onVerificationRequested={onVerificationRequested}')
+    expect(read('src/ui/onboarding/comfyuiVerification.ts')).toContain('integrationSessionPrepareComfy')
     for (const source of [templateLibrary, presetSection]) {
-      expect(source).toContain('integrationSessionPrepareComfy')
+      expect(source).toContain('prepareComfyVerification(')
+      expect(source).toContain('onVerificationRequested?.(prepared)')
       expect(source).not.toContain('importComfyWorkflow(')
     }
   })
@@ -48,8 +50,8 @@ describe('manual onboarding certification boundary', () => {
     for (const section of [back, leave]) {
       expect(section).not.toMatch(/importComfyWorkflow|integrationSession|httpCertification|startSelfCheck|onDone\(/)
     }
-    expect(editor).toContain('onVerificationRequested(selectedModelKey)')
-    expect(drawer).toContain('openVerificationHandoff({ vendorKey: comfy.key')
+    expect(editor).toContain('onVerificationRequested(prepared)')
+    expect(drawer).toContain('onVerificationRequested={openVerificationHandoff}')
     expect(drawer).toContain('initialWorkflowModelKey={workflowModelKey}')
     expect(drawer).toContain('initialWorkflowRequestId={workflowRequestId}')
     expect(card).toContain('setWorkflowPageKey(initialWorkflowModelKey)')

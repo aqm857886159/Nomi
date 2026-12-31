@@ -85,6 +85,9 @@ export const zhModelSetup = {
   // 2026-11-18 起自检只剩格式完整性检查（D-1117-delete-verification）：不再用这把密钥探鉴权、拉清单。
   integrationSelfCheckHint: '自检只检查调用方式是否完整：不用这把密钥发请求，也不发起生成请求。',
   integrationSelfCheckScope: '自检只访问显示的接入地址。Nomi 不会把 API Key 展示给对话助手。',
+  integrationWorkflowHint: '点击“开始自检”，即允许 Nomi 将工作流和测试输入提交给下方的 ComfyUI 实例，进行一次真实生成。',
+  integrationWorkflowScope: '运行工作流会消耗算力。如果使用付费服务，这次生成可能产生费用。',
+  integrationWorkflowRunning: '这条工作流正在自检，请等待结果。',
   integrationSelfCheckAction: '开始自检',
   integrationSelfCheckBack: '返回设置',
   integrationSelfCheckBackFailed: '未能退出自检页，请重试。',
@@ -211,6 +214,9 @@ export const enModelSetup = {
     'The self-check only checks that the call contract is complete. It sends no request with this key and never sends a generation request.',
   integrationSelfCheckScope:
     'The self-check only reaches the integration address shown here. Nomi never shows your API key to the assistant.',
+  integrationWorkflowHint: 'Starting the self-check allows Nomi to send this workflow and test inputs to the ComfyUI instance below for a real generation run.',
+  integrationWorkflowScope: 'Running the workflow uses computing resources. Your provider may charge for this run.',
+  integrationWorkflowRunning: 'This workflow is already being checked. Wait for the result.',
   integrationSelfCheckAction: 'Start self-check',
   integrationSelfCheckBack: 'Edit settings',
   integrationSelfCheckBackFailed: 'Could not leave self-check. Please try again.',

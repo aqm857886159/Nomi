@@ -69,7 +69,7 @@ import {
 import { useModelPageRequest, type ModelPageRequest } from './useModelPageRequest'
 import { CertificationIntentKey } from './certificationIntentKey'
 import { CertificationUiError, certificationFailureMessage } from './certificationFailureMessage'
-import { IntegrationSelfCheckPanel, type IntegrationVerificationHandoff, type SelfCheckBackPayload } from './IntegrationSelfCheckPanel'
+import { IntegrationSelfCheckPanel, type SelfCheckBackPayload } from './IntegrationSelfCheckPanel'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 
 export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = false, homeRequest = 0 }: {
@@ -92,18 +92,6 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   const openPage = React.useCallback((next: Exclude<ModelSettingsPage, { type: 'home' }>) => {
     setNavigation((current) => openModelSettingsPage(current, next))
   }, [])
-  const lastHomeRequest = React.useRef(homeRequest)
-  React.useLayoutEffect(() => {
-    if (lastHomeRequest.current === homeRequest) return
-    lastHomeRequest.current = homeRequest
-    setNavigation(current => {
-      const active = currentModelSettingsPage(current)
-      // 编辑器、向导和接手任务有自己的返回与确认逻辑，不能从旁清空它们。
-      if (active.type === 'home' || active.type === 'add' || active.type === 'verification'
-        || active.type === 'script' || active.type === 'capability') return current
-      return createModelSettingsNavigation()
-    })
-  }, [homeRequest])
   useModelPageRequest(pageRequest, openPage, dataSourceRequested)
   const goBack = React.useCallback(() => {
     // A late save can only pop the page that started it.
@@ -129,20 +117,19 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   } = useOnboardingDrawerCatalog()
   const { integrationHandoffs, assistedSession, setIntegrationHandoffs, reloadIntegrationHandoffs, refreshAfterIntegrationVerification } =
     useIntegrationHandoffs(loaded, refresh, openPage)
-  const { selfCheckReturnOriginRef, workflowOpenRequestRef, verificationHandoff, openVerificationHandoff, clearReturnOrigin } =
-    useIntegrationHandoffNavigation({ page, integrationHandoffs, setNavigation, reloadIntegrationHandoffs })
+  const { workflowOpenRequestRef, verificationHandoff, openVerificationHandoff } =
+    useIntegrationHandoffNavigation({ page, homeRequest, integrationHandoffs, setNavigation, reloadIntegrationHandoffs })
   const leaveIntegrationSelfCheck = React.useCallback(({ modelKey, baseUrl, requestId }: SelfCheckBackPayload) => {
     setIntegrationHandoffs((cur) => cur.filter((item) => item.requestId !== requestId))
-    const origin = selfCheckReturnOriginRef.current
+    const origin = page.type === 'home' ? page.prepared : undefined
     const workflowRequestId = ++workflowOpenRequestRef.current
     const vendors = [...vendorMeta.entries()].map(([vendorKey, meta]) => ({ vendorKey, baseUrl: meta.baseUrl }))
-    setNavigation((cur) => resolveSelfCheckBackNavigation(cur, {
+    setNavigation((cur) => currentModelSettingsPage(cur) === page ? resolveSelfCheckBackNavigation(cur, {
       origin, sessionModelKey: modelKey, sessionBaseUrl: baseUrl, models, vendors, requestId: workflowRequestId,
-    }))
-    selfCheckReturnOriginRef.current = null
+    }) : cur)
     void reloadIntegrationHandoffs()
     refresh()
-  }, [models, vendorMeta, selfCheckReturnOriginRef, workflowOpenRequestRef, setIntegrationHandoffs, reloadIntegrationHandoffs, refresh])
+  }, [models, vendorMeta, page, workflowOpenRequestRef, setIntegrationHandoffs, reloadIntegrationHandoffs, refresh])
   const [selectedVariants, setSelectedVariants] = React.useState<Record<string, string>>({})
   const antigravitySession = useAntigravitySettings(
     'vendorKey' in page && page.vendorKey === ANTIGRAVITY_VENDOR_KEY,
@@ -305,6 +292,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     if (comfy) {
       return (
         <ComfyuiLocalCard
+          key={comfy.key}
           vendorKey={comfy.key}
           instanceName={translateModelDisplayText(comfy.meta.name)}
           enabled={comfy.meta.enabled}
@@ -312,7 +300,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
           models={comfy.models}
           mappings={mappings}
           onChanged={refresh}
-          onVerificationRequested={(modelKey) => openVerificationHandoff({ vendorKey: comfy.key, ...(modelKey ? { modelKey } : {}) })}
+          onVerificationRequested={openVerificationHandoff}
           initialWorkflowModelKey={workflowModelKey}
           initialWorkflowRequestId={workflowRequestId}
           detailMode
@@ -430,10 +418,10 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     return (
       <IntegrationSelfCheckPanel
         key={verificationHandoff.requestId}
-        handoff={verificationHandoff as IntegrationVerificationHandoff}
+        handoff={verificationHandoff}
         onBack={leaveIntegrationSelfCheck}
         onDone={() => {
-          clearReturnOrigin()
+          if (page.prepared) setNavigation((cur) => currentModelSettingsPage(cur) === page ? createModelSettingsNavigation() : cur)
           void reloadIntegrationHandoffs()
           refreshAfterIntegrationVerification()
         }}

@@ -111,10 +111,13 @@ describe('save-first gateway onboarding contract', () => {
       path.join(process.cwd(), 'src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx'),
       'utf8',
     )
-    const productionSurfaces = `${importPanel}\n${settingsPage}`
+    const prepare = source('comfyuiVerification.ts')
+    const productionSurfaces = `${importPanel}\n${settingsPage}\n${prepare}`
 
-    expect(importPanel).toContain('integrationSessionPrepareComfy')
-    expect(settingsPage).toContain('integrationSessionPrepareComfy')
+    expect(importPanel).toContain('prepareComfyVerification(')
+    expect(settingsPage).toContain('prepareComfyVerification(')
+    expect(prepare).toContain('integrationSessionPrepareComfy')
+    expect(prepare).toContain('integrationHandoffList')
     expect(productionSurfaces).not.toContain('runTestGeneration')
     expect(productionSurfaces).not.toContain('importComfyWorkflow(')
     expect(productionSurfaces).not.toContain('updateComfyWorkflow(')

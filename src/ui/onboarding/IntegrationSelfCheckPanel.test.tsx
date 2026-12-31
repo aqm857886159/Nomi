@@ -2,7 +2,8 @@ import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { createReactTestRenderer } from '../../workbench/ai/v4/testReactRenderer'
-import { useIntegrationHandoffs } from './useOnboardingDrawerCatalog'
+import { useIntegrationHandoffNavigation, useIntegrationHandoffs } from './useOnboardingDrawerCatalog'
+import { createModelSettingsNavigation, currentModelSettingsPage } from './modelSettingsNavigation'
 import { IntegrationSelfCheckPanel } from './IntegrationSelfCheckPanel'
 
 // Keep the real page shell and observe the design buttons' public props before Mantine styling.
@@ -21,6 +22,7 @@ const ready = {
   config: { name: 'Workflow', modelKey: ' workflow-1 ', baseUrl: ' http://localhost:8188/ ' },
 }
 const failed = { ...ready, revision: 3, stage: 'failed', blockingReason: { code: 'workflow_invalid' } }
+const workflow = { ...ready, id: handoff.sessionId, kind: 'comfyui-workflow', ownerClientId: 'nomi' }
 
 type Host = { props: Record<string, unknown> }
 const mounted: Array<() => void> = []
@@ -29,12 +31,15 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function mount(load = async () => ready) {
+async function mount(load = async () => ready, requests: typeof handoff[] = [handoff]) {
   const ack = vi.fn(async (_id: string) => ({ ok: true }))
-  const start = vi.fn(async (): Promise<typeof ready> => failed)
+  const start = vi.fn(async (): Promise<unknown> => failed)
   const onBack = vi.fn()
   const onDone = vi.fn()
-  const onboarding = { integrationSessionGet: load, integrationSessionStartSelfCheck: start, integrationHandoffAck: ack }
+  const onboarding = {
+    integrationSessionGet: load, integrationSessionStartSelfCheck: start, integrationHandoffAck: ack,
+    integrationHandoffList: async () => requests,
+  }
   vi.stubGlobal('window', { nomiDesktop: { onboarding } })
   const nodes: Host[] = []
   const renderer = createReactTestRenderer<Host>({
@@ -64,7 +69,8 @@ async function mount(load = async () => ready) {
     onClick()
     await flush()
   }
-  return { ack, start, onBack, onDone, find, click, flush }
+  const shows = (text: string) => nodes.some((node) => node.props.children === text)
+  return { ack, start, onBack, onDone, find, click, flush, shows }
 }
 
 const header = 'data-model-settings-back'
@@ -72,8 +78,63 @@ const back = 'data-self-check-back'
 const startButton = 'data-self-check-start'
 
 describe('integration self-check exit', () => {
+  it.each(['zh-CN', 'en'])('acknowledges real generation and possible cost before the ComfyUI action (%s)', async (language) => {
+    const previous = i18n.language
+    try {
+      await i18n.changeLanguage(language)
+      const { find, start, ack, shows } = await mount(async () => workflow)
+      expect(shows(i18n.t('modelSetup.integrationWorkflowHint'))).toBe(true)
+      expect(shows(i18n.t('modelSetup.integrationWorkflowScope'))).toBe(true)
+      expect(shows(i18n.t('modelSetup.integrationSelfCheckHint'))).toBe(false)
+      expect(find(startButton).disabled).toBe(false)
+      expect(start).not.toHaveBeenCalled()
+      expect(ack).not.toHaveBeenCalled()
+    } finally {
+      await i18n.changeLanguage(previous)
+    }
+  })
+
+  it('never starts the newer workflow through a stale request and leaves Back available', async () => {
+    const { find, ack, start, click } = await mount(async () => ({ ...workflow, revision: 3 }))
+    expect(find(startButton).disabled).toBe(true)
+    expect(find('role', 'alert').children).toBe(i18n.t('modelSetup.integrationUnavailable'))
+    await click(back)
+    expect(ack).toHaveBeenCalledExactlyOnceWith(handoff.requestId)
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('does not run or acknowledge a requeued copy after another subscriber has removed this request', async () => {
+    const { find, ack, start, click } = await mount(async () => workflow, [{ ...handoff, requestId: 'replacement' }])
+    await click(startButton)
+    expect(start).not.toHaveBeenCalled()
+    expect(ack).not.toHaveBeenCalled()
+    expect(find(startButton).disabled).toBe(true)
+    expect(find(back).disabled).toBe(false)
+    expect(find('role', 'alert').children).toBe(i18n.t('modelSetup.integrationUnavailable'))
+  })
+
+  it.each(['cancelled', 'other', 'missing', 'completed'])('acknowledges only a matching finished workflow (%s)', async (state) => {
+    const { find, ack, start, click, onDone } = await mount(async () => workflow)
+    const result = { ...workflow, stage: state === 'cancelled' ? state : 'completed', revision: 4 }
+    start.mockResolvedValueOnce(state === 'missing' ? null : state === 'other' ? { ...result, id: 'other' } : result)
+    await click(startButton)
+    expect(start).toHaveBeenCalledExactlyOnceWith({ sessionId: handoff.sessionId, expectedRevision: handoff.revision })
+    if (state === 'completed') {
+      expect(ack).toHaveBeenCalledExactlyOnceWith(handoff.requestId)
+      expect(onDone).toHaveBeenCalledOnce()
+    } else {
+      expect(ack).not.toHaveBeenCalled()
+      expect(onDone).not.toHaveBeenCalled()
+      expect(find(startButton).disabled).toBe(true)
+      expect(find(back).disabled).toBe(false)
+      expect(find('role', 'alert').children).toBeTruthy()
+    }
+  })
+
   it('offers both exits and an enabled Start in the ready page shell', async () => {
-    const { find } = await mount()
+    const { find, shows } = await mount()
+    expect(shows(i18n.t('modelSetup.integrationSelfCheckHint'))).toBe(true)
+    expect(shows(i18n.t('modelSetup.integrationWorkflowHint'))).toBe(false)
     find('data-model-settings-page', 'selfCheck')
     expect(find(header)).toMatchObject({ disabled: false, 'aria-label': i18n.t('modelSetup.integrationSelfCheckBack') })
     expect(find(back)).toMatchObject({ disabled: false, variant: 'subtle' })
@@ -161,6 +222,39 @@ describe('integration self-check exit', () => {
 })
 
 describe('self-check handoff polling', () => {
+  it('opens only the prepared request, including after an ACK and resubmission of the same revision', () => {
+    const first = { ...handoff, requestId: 'first', sessionId: 'session-a' }
+    const prior = { ...handoff, requestId: 'retired' }
+    const target = { vendorKey: 'comfyui-2', modelKey: 'film-b', handoff }
+    let controls!: ReturnType<typeof useIntegrationHandoffNavigation>
+    let homeRequest = 0
+    const reload = vi.fn(async () => undefined)
+    function Drawer({ requests }: { requests: typeof handoff[] }) {
+      const [nav, setNavigation] = React.useState(() => createModelSettingsNavigation({ type: 'connection', vendorKey: 'comfyui' }))
+      controls = useIntegrationHandoffNavigation({
+        page: currentModelSettingsPage(nav), homeRequest, integrationHandoffs: requests, setNavigation, reloadIntegrationHandoffs: reload,
+      })
+      return null
+    }
+    const renderer = createReactTestRenderer()
+    mounted.push(renderer.close)
+    const show = (...requests: typeof handoff[]) => {
+      renderer.render(<Drawer requests={requests} />)
+      renderer.flushPassiveEffects()
+      return controls.verificationHandoff?.requestId
+    }
+    expect(show(first, prior)).toBe(first.requestId)
+    controls.openVerificationHandoff(target)
+    expect(show(first, prior)).toBeUndefined()
+    expect(show(first, prior, handoff)).toBe(handoff.requestId)
+    homeRequest++
+    expect(show(first, handoff)).toBe(handoff.requestId)
+    expect(show(first, { ...handoff, revision: 3 })).toBeUndefined()
+    expect(show(first)).toBeUndefined()
+    homeRequest++
+    expect(show(first)).toBe(first.requestId)
+  })
+
   it('ignores a stale list that resolves after an acknowledgement refresh', async () => {
     let finishPoll!: (entries: typeof handoff[]) => void
     const pendingPoll = new Promise<typeof handoff[]>((resolve) => { finishPoll = resolve })

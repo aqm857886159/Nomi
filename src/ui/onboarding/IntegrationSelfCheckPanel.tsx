@@ -5,15 +5,7 @@ import { DesignButton, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { ModelSettingsPageSurface } from './ModelSettingsPageSurface'
 import { integrationSelfCheckOutcome } from './integrationSelfCheckOutcome'
-
-export type IntegrationVerificationHandoff = {
-  requestId: string
-  target: 'verification'
-  sessionId: string
-  revision: number
-  ownerClientId: string
-  display?: { name?: string; origin?: string; authType?: string; runId?: string }
-}
+import { comfyVerificationUnavailable, matchesComfyProjection, matchesVerification, type IntegrationVerificationHandoff } from './comfyuiVerification'
 
 export type SelfCheckBackPayload = { modelKey?: string; baseUrl?: string; requestId: string }
 
@@ -23,9 +15,7 @@ type Props = {
   onBack: (payload: SelfCheckBackPayload) => void
 }
 
-/** 模型页的「开始自检」那一屏。自检是一次**不花钱**的检查（密钥能不能用、模型清单拉不拉得到、
- * 调用方式全不全），所以这里没有报价、没有挑战、没有收据——只是让用户知道要检查什么，
- * 并亲手按下开始。钱的闸只有一处：画布每次提交时的报价卡。 */
+/** HTTP 只检查调用格式。ComfyUI 会用测试输入实际试跑，说明和启动按钮必须同时出现。 */
 export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): JSX.Element {
   const { t } = useTranslation()
   const [session, setSession] = React.useState<Record<string, unknown> | null>(null)
@@ -33,6 +23,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   const [backBusy, setBackBusy] = React.useState(false)
   const [error, setError] = React.useState('')
   const bridge = getDesktopBridge()
+  const checkingRequest = React.useRef(false)
 
   React.useEffect(() => {
     let alive = true
@@ -45,28 +36,53 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
     }
     void get(handoff.sessionId)
       .then((value) => {
-        if (alive && value && typeof value === 'object') setSession(value as Record<string, unknown>)
+        if (!alive) return
+        const current = value && typeof value === 'object' ? value as Record<string, unknown> : null
+        if (!current || (current.kind === 'comfyui-workflow' && !matchesComfyProjection(current, handoff, 'ready'))) {
+          setSession(null)
+          setError(comfyVerificationUnavailable(current?.stage))
+          return
+        }
+        setSession(current)
       })
       .catch(() => {
         if (alive) setError(t('modelSetup.integrationUnavailable'))
       })
     return () => {
       alive = false
+      checkingRequest.current = false
     }
-  }, [bridge, handoff.sessionId, t])
+  }, [bridge, handoff, t])
 
   const sessionStage = typeof session?.stage === 'string' ? session.stage : null
   const canStart = Boolean(session && (!sessionStage || sessionStage === 'ready_to_certify'))
 
   const startSelfCheck = React.useCallback(async () => {
     const run = bridge?.onboarding?.integrationSessionStartSelfCheck
-    if (!run || !session || !canStart || busy || backBusy) return
+    if (!run || !session || !canStart || busy || backBusy || checkingRequest.current) return
+    checkingRequest.current = true
     setBusy(true)
     setError('')
     try {
       const revision = Number(session.revision)
       if (!Number.isSafeInteger(revision)) throw new Error(t('modelSetup.integrationUnavailable'))
+      if (session.kind === 'comfyui-workflow') {
+        // ACK and resubmission can reuse the session and revision. Never start a
+        // replacement while the drawer is still showing its predecessor.
+        const queued = await bridge.onboarding.integrationHandoffList?.()
+        if (!checkingRequest.current) return
+        if (!queued?.some((entry) => matchesVerification(entry, handoff))) {
+          setSession(null)
+          setError(t('modelSetup.integrationUnavailable'))
+          return
+        }
+      }
       const projection = await run({ sessionId: handoff.sessionId, expectedRevision: revision })
+      if (session.kind === 'comfyui-workflow' && !matchesComfyProjection(projection, handoff, 'finished')) {
+        setSession(null)
+        setError(t('modelSetup.integrationUnavailable'))
+        return
+      }
       if (projection && typeof projection === 'object') setSession(projection as Record<string, unknown>)
       // 主进程已经把失败原因如实写回来了；不看返回值就 onDone = 弹层默默关掉、
       // 用户回到「还没有接入生成模型」而毫不知情（真机矩阵 §BUG-2 的后半段）。
@@ -84,6 +100,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
     } catch (value) {
       setError(value instanceof Error ? value.message : t('modelSetup.integrationSelfCheckFailed'))
     } finally {
+      checkingRequest.current = false
       setBusy(false)
     }
   }, [backBusy, bridge, busy, canStart, handoff, onDone, session, t])
@@ -93,6 +110,9 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   const selections = Array.isArray(session?.selections) ? (session.selections as Array<Record<string, unknown>>) : []
   const displayName = String(config.name || handoff.display?.name || '')
   const origin = String(config.baseUrl || handoff.display?.origin || '')
+  const isWorkflow = session?.kind === 'comfyui-workflow'
+  const models = selections.map((item) => String(item.modelKey || '')).filter(Boolean).join('、')
+    || (isWorkflow ? String(config.modelKey || '') : t('modelSetup.integrationPending'))
 
   async function backToSettings(): Promise<void> {
     if (busy || backBusy) return
@@ -144,7 +164,9 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       }
     >
       <div className="flex flex-col gap-4">
-        <p className="m-0 text-caption leading-4 text-nomi-ink-60">{t('modelSetup.integrationSelfCheckHint')}</p>
+        {session && <p className="m-0 text-caption leading-4 text-nomi-ink-60">
+          {isWorkflow ? t('modelSetup.integrationWorkflowHint') : t('modelSetup.integrationSelfCheckHint')}
+        </p>}
         <div className="flex flex-col gap-2 rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05/40 px-3 py-3 text-caption text-nomi-ink-60">
           {displayName ? (
             <div>
@@ -158,18 +180,17 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
               {origin}
             </div>
           ) : null}
-          <div>
+          {models && <div>
             <span className="font-medium text-nomi-ink">{t('modelSetup.models')}：</span>
-            {selections
-              .map((item) => String(item.modelKey || ''))
-              .filter(Boolean)
-              .join('、') || t('modelSetup.integrationPending')}
-          </div>
+            {models}
+          </div>}
         </div>
-        <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2 text-caption leading-4 text-nomi-ink-60">
+        {session && <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-ink-05 px-3 py-2 text-caption leading-4 text-nomi-ink-60">
           <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="mt-0.5 shrink-0 text-nomi-warning-ink" aria-hidden="true" />
-          <p className="m-0 text-caption leading-4 text-nomi-ink-60">{t('modelSetup.integrationSelfCheckScope')}</p>
-        </div>
+          <p className="m-0 text-caption leading-4 text-nomi-ink-60">
+            {isWorkflow ? t('modelSetup.integrationWorkflowScope') : t('modelSetup.integrationSelfCheckScope')}
+          </p>
+        </div>}
         {error ? (
           <div className="text-caption leading-4 text-workbench-danger-ink" role="alert">
             {error}

@@ -6,13 +6,14 @@ import type { Mapping } from '../../../electron/catalog/types'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
+import { matchesVerification, type IntegrationVerificationHandoff, type OpenComfyVerification } from './comfyuiVerification'
 import {
   createModelSettingsNavigation,
+  currentModelSettingsPage,
   pruneStaleIntegrationPages,
   resolveSelfCheckBackNavigation,
   type ModelSettingsNavigation,
   type ModelSettingsPage,
-  type SelfCheckReturnOrigin,
 } from './modelSettingsNavigation'
 import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
 import { isAdapterRunTerminal } from './adapterVerificationViewModel'
@@ -399,16 +400,17 @@ export function useIntegrationHandoffs(
 
 export function useIntegrationHandoffNavigation({
   page,
+  homeRequest,
   integrationHandoffs,
   setNavigation,
   reloadIntegrationHandoffs,
 }: {
   page: ModelSettingsPage
+  homeRequest: number
   integrationHandoffs: readonly IntegrationHandoff[]
   setNavigation: React.Dispatch<React.SetStateAction<ModelSettingsNavigation>>
   reloadIntegrationHandoffs: () => Promise<void>
 }) {
-  const selfCheckReturnOriginRef = React.useRef<SelfCheckReturnOrigin | null>(null)
   const workflowOpenRequestRef = React.useRef(0)
   // Keep focus on the credential session that just exited until the user leaves
   // home or explicitly opens a queued verification, regardless of list timing.
@@ -428,30 +430,39 @@ export function useIntegrationHandoffNavigation({
     setNavigation((current) => pruneStaleIntegrationPages(current, active))
   }, [integrationHandoffs, setNavigation])
 
-  const openVerificationHandoff = React.useCallback(
-    (origin?: SelfCheckReturnOrigin) => {
-      selfCheckReturnOriginRef.current = origin ?? null
-      setFocusedCredentialSessionId(null)
-      setNavigation(createModelSettingsNavigation())
-      void reloadIntegrationHandoffs()
-    },
-    [reloadIntegrationHandoffs, setNavigation],
+  const openVerificationHandoff = React.useCallback<OpenComfyVerification>((prepared) => {
+    // A late prepare cannot replace a different editor or another session's handoff.
+    setNavigation((current) => currentModelSettingsPage(current) === page ? { stack: [{ type: 'home', prepared }] } : current)
+    void reloadIntegrationHandoffs()
+  }, [page, reloadIntegrationHandoffs, setNavigation])
+
+  // Only manual entry may take the queue head. A delayed list or a retired request
+  // must never lend the originating backend to an unrelated workflow.
+  const target = page.type === 'home' ? page.prepared?.handoff : undefined
+  const verificationHandoff = integrationHandoffs.find((item): item is IntegrationVerificationHandoff =>
+    target ? matchesVerification(item, target)
+      : item.target === 'verification' && (!focusedCredentialSessionId || item.sessionId === focusedCredentialSessionId),
   )
 
-  const clearReturnOrigin = React.useCallback(() => {
-    selfCheckReturnOriginRef.current = null
-  }, [])
-
-  const verificationHandoff = integrationHandoffs.find(
-    (item) => item.target === 'verification' && (!focusedCredentialSessionId || item.sessionId === focusedCredentialSessionId),
-  )
+  const lastHomeRequest = React.useRef(homeRequest)
+  React.useLayoutEffect(() => {
+    if (lastHomeRequest.current === homeRequest) return
+    lastHomeRequest.current = homeRequest
+    setNavigation(current => {
+      const active = currentModelSettingsPage(current)
+      // 显式准备的交接单在别处退回后，只有用户再点模型首页才能恢复手动队列。
+      if (active.type === 'home') return active.prepared && !verificationHandoff ? createModelSettingsNavigation() : current
+      // 编辑器、向导和接手任务有自己的返回与确认逻辑，不能从旁清空它们。
+      if (active.type === 'add' || active.type === 'verification'
+        || active.type === 'script' || active.type === 'capability') return current
+      return createModelSettingsNavigation()
+    })
+  }, [homeRequest, setNavigation, verificationHandoff])
 
   return {
-    selfCheckReturnOriginRef,
     workflowOpenRequestRef,
     verificationHandoff,
     openVerificationHandoff,
-    clearReturnOrigin,
   }
 }
 
