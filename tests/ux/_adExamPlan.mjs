@@ -82,6 +82,14 @@ export function wireProblems(body, plan, prompt) {
 }
 
 /** 再拍一条约多少：这张卡的报价，和同一个模型上一条真扣的，取大的。别的模型花多少与它无关。 */
+/** 一次运行最多花这么多：超过要先问用户，题里和环境变量都抬不高。 */
+export const RUN_CAP_USD = 1
+
+/** 这一次要按的几条报价合计超线就一条都不按。 */
+export function assertRunWithinCap(quotedTotalUsd) {
+  if (!(quotedTotalUsd <= RUN_CAP_USD)) stop(`这一次报价合计 ${quotedTotalUsd} 美元，超过一次 ${RUN_CAP_USD} 美元的线（超过要先问用户），一条都没按；用 NOMI_AD_EXAM_ONLY 一家一家拍`)
+}
+
 export function nextTakeEstimate(model, quotedUsd, chargedByModel) {
   return Math.max(quotedUsd, chargedByModel.get(model.wireModel) ?? 0)
 }

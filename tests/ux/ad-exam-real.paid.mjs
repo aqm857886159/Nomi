@@ -18,7 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { clickOrFail, expect, expectVisible } from './_assert.mjs'
-import { SPEND_DIALOG, openPaidWalk } from './_paidRun.mjs'
+import { REHEARSAL_ENV, SPEND_DIALOG, openPaidWalk } from './_paidRun.mjs'
 import { probeLandedMedia } from './_agentVideoPaid.mjs'
 import { openCanvas } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -36,15 +36,17 @@ const FORM_OVERHEAD = 2048
 const LANDS_MS = stationTimeout({ turns: 6 })
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const { cardPlan, examFor, modelByName, nextTakeEstimate, wireProblems } = await tsImport('./_adExamPlan.mjs', import.meta.url)
-const NAME = process.env.NOMI_AD_EXAM
+const { RUN_CAP_USD, assertRunWithinCap, cardPlan, examFor, modelByName, nextTakeEstimate, wireProblems } = await tsImport('./_adExamPlan.mjs', import.meta.url)
+// 批量演练不带任何参数：演练档下默认题二第 1 次；真花钱照旧两样都要写明。
+const REHEARSING = Boolean(process.env[REHEARSAL_ENV]?.trim())
+const NAME = process.env.NOMI_AD_EXAM ?? (REHEARSING ? 'one-face' : undefined)
 const DATA = new URL(`./fixtures/ad-exam/${NAME}.exam.json`, import.meta.url)
 if (!NAME || !fs.existsSync(DATA)) throw new Error('NOMI_AD_EXAM 要写题名：fixtures/ad-exam/<名>.exam.json（一分钱没花）')
 const VARIANT = process.env.NOMI_AD_EXAM_VARIANT
 const EXAM = examFor(JSON.parse(fs.readFileSync(DATA, 'utf8')), { variant: VARIANT, only: process.env.NOMI_AD_EXAM_ONLY })
 /** 整场的钱上限写在代码里：题里只能往下收，抬不高。 */
 const TOTAL_CAP_USD = Math.min(2, EXAM.totalCapUsd ?? 2)
-const WHICH = Number(process.env.NOMI_AD_EXAM_TAKE)
+const WHICH = Number(process.env.NOMI_AD_EXAM_TAKE ?? (REHEARSING ? 1 : undefined))
 if (!(Number.isInteger(WHICH) && WHICH >= 1 && WHICH <= EXAM.takes)) throw new Error(`NOMI_AD_EXAM_TAKE 要是 1 到 ${EXAM.takes}（一分钱没花）`)
 const WAY = process.env.NOMI_AD_EXAM_WAY ?? EXAM.way
 const PICTURES = EXAM.pictures.map(({ title, file }) => ({ title, file: path.join(REPO_ROOT, file) }))
@@ -296,7 +298,8 @@ try {
   let total = 0
   for (const take of TAKES) total += (await readPrice(win, app, take)).price.quotedUsd
   evidence.quotedTotalUsd = Math.round(total * 1e6) / 1e6
-  console.log(`[exam] 全部报价合计 ${evidence.quotedTotalUsd} 美元，上限 ${TOTAL_CAP_USD}`)
+  console.log(`[exam] 全部报价合计 ${evidence.quotedTotalUsd} 美元，一次上限 ${RUN_CAP_USD}，整场上限 ${TOTAL_CAP_USD}`)
+  assertRunWithinCap(evidence.quotedTotalUsd)
 
   const chargedByModel = new Map()
   for (const take of TAKES) {
@@ -304,8 +307,9 @@ try {
     const row = { take: take.title, model: take.model.name, ...price, startedAt: new Date().toISOString() }
     evidence.takes.push(row)
     const next = nextTakeEstimate(take.model, price.quotedUsd, chargedByModel)
-    if (evidence.spentUsd + next > TOTAL_CAP_USD) {
-      row.skipped = `已花 ${evidence.spentUsd.toFixed(3)} 美元，再拍一条约 ${next.toFixed(3)}，超过 ${TOTAL_CAP_USD}，没拍`
+    // 实扣可能高过报价：按着按着这一次或整场要超，后面的就不按。
+    if (evidence.spentUsd + next > TOTAL_CAP_USD || evidence.spentUsd - ALREADY_SPENT_USD + next > RUN_CAP_USD) {
+      row.skipped = `已花 ${evidence.spentUsd.toFixed(3)} 美元，再拍一条约 ${next.toFixed(3)}，会超过整场 ${TOTAL_CAP_USD} 或一次 ${RUN_CAP_USD}，没拍`
       console.log(`[exam] ${take.title}：${row.skipped}`)
       continue
     }
