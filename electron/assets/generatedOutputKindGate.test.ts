@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
-import type { RemoteAssetImportPayload } from "./projectAssetStore";
+import type { RemoteAssetImportPayload } from "./projectAssetRemoteImport";
 import type { RemoteLinkOf } from "../shared/contracts/assetImportResult";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { writeWorkspaceManifest } from "../workspace/workspaceManifest";
@@ -26,7 +26,9 @@ vi.mock("../projects/repository", async (importOriginal) => ({
 }));
 
 const projectAssetStore = await import("./projectAssetStore");
-const { copyAssetFile, importRemoteAsset, writeGeneratedAsset, writeGeneratedDeterministicAsset } = projectAssetStore;
+const projectAssetRemoteImport = await import("./projectAssetRemoteImport");
+const { copyAssetFile, writeGeneratedAsset, writeGeneratedDeterministicAsset } = projectAssetStore;
+const { importRemoteAsset } = projectAssetRemoteImport;
 const { importLocalFile } = await import("./localFileImport");
 type Stored = { data?: { relativePath?: string; contentType?: string } };
 const fixture = (name: string) => fs.readFileSync(path.join(__dirname, "../providerAdapter/__fixtures__/certification-media", name));
@@ -137,6 +139,8 @@ describe("落盘关口：字节不是任务要的那一类就不收（retrieval-
 
     // @ts-expect-error storeAssetBytes (kind as data, expected kind nullable) stays inside the asset module
     expect(projectAssetStore.storeAssetBytes).toBeUndefined();
+    // @ts-expect-error and projectAssetRemoteImport does not export storeAssetBytes either
+    expect(projectAssetRemoteImport.storeAssetBytes).toBeUndefined();
     const runtimeReexport = (runtime: typeof import("../runtime")) =>
       // @ts-expect-error and runtime does not re-export it either
       runtime.storeAssetBytes;

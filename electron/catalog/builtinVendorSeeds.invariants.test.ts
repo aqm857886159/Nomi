@@ -237,3 +237,26 @@ describe("每一类各自的正路（用户反馈里被点名的四种情形）"
     expect(readCatalog().vendors.find((vendor) => vendor.key === "my-relay")?.enabled).toBe(true);
   });
 });
+
+/** 请求模板里每一个对象键（递归），带上它在模板里的路径。 */
+function templateKeys(value: unknown, at: string): { key: string; at: string }[] {
+  if (Array.isArray(value)) return value.flatMap((item, index) => templateKeys(item, `${at}.${index}`));
+  if (!value || typeof value !== "object") return [];
+  return Object.entries(value).flatMap(([key, child]) => [{ key, at: `${at}.${key}` }, ...templateKeys(child, `${at}.${key}`)]);
+}
+
+describe("内置请求模板的键名", () => {
+  // 供应商按键名逐字认：头尾多一个空白，那一项就可能等于没发。
+  // 唯一例外只点名 kieSeedance.ts 里 `reference_video_urls ` 这一个键（它挂在下面两条路由上）：
+  // 官方页今天读不到（2026-12-31 回 404），等 KIE 是否还卖 Seedance 有了结论，一起改或一起删。
+  const UNVERIFIED = ["seed-kie-seedance2-image_to_video", "seed-kie-seedance2-text_to_video"]
+    .map((id) => `${id}.create.body.input.reference_video_urls `);
+
+  it("全部内置供应商：键的头尾没有空白", () => {
+    const keys = seededCatalog().mappings.flatMap(({ id, create, query, result, abandon }) =>
+      templateKeys({ create, query, result, abandon }, id));
+    // 先证明采到了样本：采不到的扫描会以全绿的样子通过。
+    expect(keys.length).toBeGreaterThan(1000);
+    expect(keys.filter(({ key }) => key !== key.trim()).map(({ at }) => at)).toEqual(UNVERIFIED);
+  });
+});

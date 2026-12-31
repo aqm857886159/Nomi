@@ -466,6 +466,7 @@ export function projectLaneSnapshot(
       ? { model: { ...snapshot.configuration.model } } : {}),
     parts,
     running: snapshot.operation !== null,
+    ...(snapshot.operation?.id ? { operationId: snapshot.operation.id } : {}),
     ...(retry ? { retry: { attempt: retry.attempt, maxAttempts: retry.maxAttempts,
       nextAttemptAt: retry.nextAttemptAt } } : {}),
     ...(snapshot.operation?.compacting ? { compacting: true } : {}),

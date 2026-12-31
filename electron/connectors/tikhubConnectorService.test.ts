@@ -20,8 +20,8 @@ vi.mock("./tikhubConnector", async (importOriginal) => {
     resolveShareVideo: (...args: unknown[]) => resolveShareVideo(...args),
   };
 });
-vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../assets/projectAssetStore")>()),
+vi.mock("../assets/projectAssetRemoteImport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../assets/projectAssetRemoteImport")>()),
   importRemoteAsset: (...args: unknown[]) => importRemoteAsset(...args),
 }));
 vi.mock("../catalog/catalogStore", () => ({

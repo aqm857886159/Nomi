@@ -188,6 +188,35 @@ function pendingApproval(workspace: LaneWorkspaceHandle) {
   });
 }
 
+test('only a switch confirmed for the current operation may interrupt it', { timeout: 10_000 }, async (t) => {
+  const fixture = await createLaneFixture(t, [
+    { type: 'tool', calls: [{ id: 'append', name: 'write_script', arguments: { where: 'end', content: 'Must not run.' } }] },
+  ], mustConfirm());
+  const workspace = await openLaneWorkspace(fixture.options);
+  t.after(() => workspace.close());
+  const [{ laneName, sessionId }] = workspace.projection().lanes;
+  const idle = { laneName, sessionId };
+  const prompt = workspace.execute({ kind: 'prompt', text: 'Append with approval.' });
+  const pending = await pendingApproval(workspace);
+  const { operationId } = workspace.projection().active;
+  assert.ok(operationId);
+  for (const switchFrom of [idle, { ...idle, operationId: 'earlier' }, { ...idle, operationId, sessionId: 'replaced' }]) {
+    await assert.rejects(workspace.execute({ kind: 'lane-create', laneName: 'other', switchFrom }), /agent_lane_workspace_stale/);
+    assert.equal(workspace.projection().active.pending?.toolCallId, pending.toolCallId);
+  }
+  await workspace.execute({ kind: 'lane-create', laneName: 'other', switchFrom: { ...idle, operationId } });
+  await prompt;
+  assert.equal(workspace.projection().active.lane, 'other');
+  const current = workspace.projection().lanes.find(item => item.laneName === 'other')!;
+  const from = { laneName: 'other', sessionId: current.sessionId };
+  await assert.rejects(workspace.execute({
+    kind: 'lane-select', laneName, switchFrom: { ...from, targetSessionId: 'replaced' },
+  }), /agent_lane_workspace_stale/);
+  await workspace.execute({ kind: 'lane-select', laneName, switchFrom: { ...from, targetSessionId: sessionId } });
+  assert.equal(workspace.projection().active.lane, laneName);
+  assert.equal(fixture.http.requests.length, 1);
+});
+
 for (const kind of ['assistant-text', 'thinking', 'tool'] as const) {
   test(`closed terminal snapshot stops live ${kind} parts without changing the previous projection`, { timeout: 10_000 }, async (t) => {
     const release = deferred();
