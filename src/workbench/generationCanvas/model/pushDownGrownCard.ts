@@ -36,21 +36,26 @@ function settle(items: readonly Item[], grown: { id: string; before: Rect; after
   const rects = new Map(items.map((item) => [item.id, item.rect]))
   const moved = new Map<string, number>()
   if (bottom(grown.after) <= bottom(grown.before)) return moved
-  const queue = [grown]
+  // 谁在谁下面、本来隔多少，一律按这一次挪动之前的样子算：挪过一半再量会量出个大间距，先后不同结果就不同。
+  const original = new Map(items.map((item) => [item.id, item.rect])).set(grown.id, grown.before)
+  rects.set(grown.id, grown.after)
+  const queue = [grown.id]
   while (queue.length) {
-    const { id, before, after } = queue.shift()!
+    const id = queue.shift()!
+    const before = original.get(id)!
+    const after = rects.get(id)!
     for (const item of items) {
       if (item.id === id || item.id === grown.id) continue
       const rect = rects.get(item.id)!
-      if (rect.y <= before.y || !sideBySide(rect, after) || stacked(rect, before)) continue
+      const start = original.get(item.id)!
+      if (start.y <= before.y || !sideBySide(rect, after) || stacked(start, before)) continue
       // 让开以后留的间距 = 长高前本来的间距，最多一个画布避让间距：手排得紧的只挪长出来的那几个像素。
-      const gap = Math.min(NODE_RENDER_SAFETY, Math.max(0, rect.y - bottom(before)))
-      const top = Math.ceil(bottom(after) + gap)
+      // 只舍到百分位（去浮点尾差）：往上取整会让带小数的版面按先后多出 1 像素。
+      const top = Math.round((bottom(after) + Math.min(NODE_RENDER_SAFETY, Math.max(0, start.y - bottom(before)))) * 100) / 100
       if (rect.y >= top) continue
-      const next = { ...rect, y: top }
-      rects.set(item.id, next)
+      rects.set(item.id, { ...rect, y: top })
       moved.set(item.id, top)
-      queue.push({ id: item.id, before: rect, after: next })
+      queue.push(item.id)
     }
   }
   return moved

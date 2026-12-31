@@ -11,8 +11,9 @@ const store = () => useGenerationCanvasStore.getState()
 const card = (id: string, x: number, y: number): GenerationCanvasNode => ({ id, kind: 'image', title: id, categoryId: 'shots', position: { x, y }, size: { width: 340, height: 192 }, prompt: '', meta: {} })
 const STEP = 192 + 80
 
-function load(columns: number, rows: number, framed: boolean) {
-  const nodes = Array.from({ length: columns * rows }, (_, i) => card(`c${Math.floor(i / rows)}r${i % rows}`, Math.floor(i / rows) * 500, (i % rows) * STEP))
+/** gap = 放卡时上下留的间距；origin = 整版的起点（他拖过的卡位置带小数）。 */
+function load(columns: number, rows: number, framed: boolean, gap = 80, origin = 0) {
+  const nodes = Array.from({ length: columns * rows }, (_, i) => card(`c${Math.floor(i / rows)}r${i % rows}`, Math.floor(i / rows) * 500, origin + (i % rows) * (192 + gap)))
   const groups: NodeGroup[] = framed ? [{ id: 'g', name: 'g', categoryId: 'shots', nodeIds: nodes.filter((n) => n.id.startsWith('c0') && n.id !== 'c0r0').map((n) => n.id), createdAt: 1, updatedAt: 1 }] : []
   clearHistory()
   store().restoreSnapshot({ nodes, edges: [], groups })
@@ -44,12 +45,13 @@ describe('结果长高后下面的卡让开', () => {
     let cases = 0
     let withoutPush = 0
     let withPush = 0
-    for (const columns of [1, 2]) for (const rows of [2, 3, 4]) for (const framed of [false, true]) {
-      if (framed && rows < 3) continue
+    // 手排得紧的两档（含小数位置）不套框：框头比间距高，一套框就先压住了上面那张。
+    for (const [gap, origin] of [[80, 0], [20, 0], [20.5, 0.4]]) for (const columns of [1, 2]) for (const rows of [2, 3, 4]) for (const framed of [false, true]) {
+      if (framed && (rows < 3 || gap < 80)) continue
       const arriving = Array.from({ length: Math.min(rows, 3) }, (_, i) => `c0r${i}`)
       const finals = new Set<string>()
       for (const order of orders(arriving)) {
-        load(columns, rows, framed)
+        load(columns, rows, framed, gap, origin)
         const start = store().nodes.map((n) => n.position)
         order.forEach(land)
         cases += 1
@@ -59,7 +61,7 @@ describe('结果长高后下面的卡让开', () => {
         useGenerationCanvasStore.setState((state) => { state.nodes.forEach((n, i) => { n.position = start[i] }) })
         withoutPush += overlapping() ? 1 : 0
       }
-      expect(finals.size, `${columns}列 ${rows}张 框=${framed}`).toBe(1)
+      expect(finals.size, `间距${gap} ${columns}列 ${rows}张 框=${framed}`).toBe(1)
     }
     console.info(`${cases} 种走法：不让开有 ${withoutPush} 种压住卡，让开后 ${withPush} 种`)
     expect(withoutPush).toBeGreaterThan(0)
