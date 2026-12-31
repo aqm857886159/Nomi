@@ -1,3 +1,4 @@
+import type { LaneUnsentClient, LaneUnsentOpen } from '../../../../electron/shared/agentLane/laneUnsentContracts'
 // Agent lane · 渲染层订阅（唯一 owner，**本层零状态机**）
 //
 // 今天渲染层有一整套自己的记账：手写 external store、待决工具登记表、工具正文写进
@@ -25,6 +26,7 @@ import { laneComposerIntent, type LaneComposerIntent } from '../../../../electro
 import { LaneCommandFailure, laneCommandFailureAsResult } from './laneCommandFailure'
 import { flushPermissionWrites, permissionPending } from './pendingLanePermissions'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { startUnsentSync } from '../unsentDraftSync'
 
 export type LaneCommandResult = LaneDesktopResult
 
@@ -154,7 +156,11 @@ const NO_BRIDGE: LaneCommandResult = {
 export function createLaneClient(
   bridge: LaneBridge | undefined = resolveLaneBridge(),
   onOpenPolicy?: (policy: LaneComposerContext['approvalPolicy']) => void,
+  /** 打开一个项目的对话后接上「没发出去的话」的落盘；返回停止函数，关掉之前调。 */
+  onOpenUnsent?: (projectUuid: string, unsent: LaneUnsentOpen, send: (client: LaneUnsentClient) => void) => () => void,
 ): LaneClient {
+  let stopUnsent: (() => void) | undefined
+  const dropUnsent = () => { stopUnsent?.(); stopUnsent = undefined }
   let latest: LaneWorkspaceProjection = EMPTY_LANE_WORKSPACE
   let current: Readonly<{ subscriptionId: string; binding: ProjectBinding }> | null = null
   let reopen: { binding: ProjectBinding; model?: LaneComposerContext['model'] } | null = null
@@ -188,6 +194,7 @@ export function createLaneClient(
       if (!current) return
       reopen = { binding: current.binding, model: openedModel }
       current = null
+      dropUnsent()
     }
     latest = projection
     for (const listener of listeners) listener(projection)
@@ -308,6 +315,7 @@ export function createLaneClient(
       if (generation !== epoch) return stale()
     }
     current = null
+    dropUnsent()
     reopen = null
     openingProjections.clear()
     openingEpoch = generation
@@ -324,6 +332,12 @@ export function createLaneClient(
         if (result.approvalPolicy) onOpenPolicy?.(result.approvalPolicy)
         const buffered = openingProjections.get(result.workspaceId)
         if (buffered) publish(buffered)
+        const workspaceId = result.workspaceId
+        if (result.unsent && bridge) {
+          const post = bridge.send.bind(bridge)
+          stopUnsent = onOpenUnsent?.(binding.immutableProjectUuid, result.unsent,
+            (client) => { post({ kind: 'unsent-save', client, workspaceId }).catch(() => undefined) })
+        }
       }
       return result
     } finally {
@@ -345,6 +359,8 @@ export function createLaneClient(
     subscribeConnection: (listener) => { connectionListeners.add(listener); return () => connectionListeners.delete(listener) },
     connectionFailure: () => connectionFailure,
     close: async () => {
+      // 先停：随后离开项目清空输入框，那不是他删的。
+      dropUnsent()
       cancelFrames()
       const closing = ++epoch
       if (current && permissionPending()) {
@@ -417,7 +433,7 @@ export function createLaneClient(
 }
 
 /** One subscription owner for the persistent panel and collapsed dock. */
-export const laneClient = createLaneClient(resolveLaneBridge(), policy => useWorkbenchStore.getState().setProjectAgentApprovalPolicy(policy))
+export const laneClient = createLaneClient(resolveLaneBridge(), policy => useWorkbenchStore.getState().setProjectAgentApprovalPolicy(policy), startUnsentSync)
 
 // 走查探针（只读，仓里既有的 `__nomiE2E` 写法：只在 localStorage 置了旗才给值，生产不置旗）。
 // 真 App 走查要核「卡上画的就是宿主那一份」，而那一份唯一的来路就是这条投影——2026-10-05 起没有第二条去拉它的 IPC。

@@ -1,3 +1,4 @@
+import type { LaneUnsentClient, LaneUnsentLoad } from './laneUnsentContracts'
 import type { ToolCall, ToolCallContent, ToolKind } from '@agentclientprotocol/sdk'
 import type { LaneAssistantFault } from './laneAssistantFault.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevel } from '../modelFacts.generated.js';
@@ -746,6 +747,9 @@ export type LaneSwitchFrom = LaneConversationRef & Readonly<{ operationId?: stri
 
 export interface LaneWorkspaceHandle {
   readonly isRestartRecovery?: () => boolean
+  /** 还没发出去的话：打开时读一次；之后界面每次变了整份送来。 */
+  loadUnsent?(): LaneUnsentLoad
+  saveUnsent?(client: LaneUnsentClient): void
   /** Main-only: capture before async configuration; Stop retires this conversation admission scope. */
   captureInputSignal(): AbortSignal
   /** Main-only configuration; credentials never enter the IPC projection. */

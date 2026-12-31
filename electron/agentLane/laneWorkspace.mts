@@ -8,10 +8,12 @@ import { laneSwitchStillCurrent } from '../shared/agentLane/laneConversation.js'
 //   · 删除 = `deleteLaneSession`
 // 项目只另存当前选择的 laneName/sessionId 指针；恢复时必须重新对上盘上的真实会话列表。
 import type {
-  LaneCommand, LaneCommandOutcome, LaneHandle, LaneMetric, LaneProjection, LaneQueuedMessage, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
+  LaneCommand, LaneCommandOutcome, LaneConversationRef, LaneHandle, LaneMetric, LaneProjection, LaneQueuedMessage, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
 } from '../shared/agentLane/laneContracts.js';
+import type { LaneUnsentLoad } from '../shared/agentLane/laneUnsentContracts.js';
 import { conversationTitle } from '../shared/agentLane/laneInputMessage.js';
 import { openLaneHistory } from './laneHistory.mjs';
+import { openLaneUnsentStore } from './laneUnsentStore.js';
 import { deleteLaneSession, listLaneSessions, openLaneSession, otherChatCosts } from './laneSession.mjs';
 import { addChatCosts, incomplete } from './laneChatCosts.mjs';
 import { logWarn } from '../logging/logger.js';
@@ -42,6 +44,8 @@ export async function openLaneWorkspace(
     : openLaneHistory(next),
 ): Promise<LaneWorkspaceHandle> {
   const inputs = createLaneInputAdmission();
+  const unsent = openLaneUnsentStore(options.projectDir);
+  options = { ...options, onQueue: unsent.saveQueue };
   const listeners = new Set<(projection: LaneWorkspaceProjection) => void>();
   let closed = false;
   let structuralPending = 0;
@@ -313,6 +317,7 @@ export async function openLaneWorkspace(
     if (command.laneName === active.laneName) {
       throw new Error('agent_lane_conversation_in_use');
     }
+    unsent.forget(command.laneName);
     if (ephemeralSummary?.laneName === command.laneName) {
       options.toolLifecycle?.conversationClosed?.(ephemeralSummary, 'delete');
       ephemeralSummary = undefined;
@@ -330,7 +335,22 @@ export async function openLaneWorkspace(
   }
 
   let closing: Promise<void> | undefined;
+  /**
+   * 上次留下的话交给界面。认不出是哪条对话的（那条从没说过话，重开是新的一条）挂到现在开着的这条，
+   * 否则它在盘上、却哪儿都看不见。
+   */
+  function loadUnsent(): LaneUnsentLoad {
+    const known = new Set(lanes.map((lane) => lane.sessionId));
+    const here = { laneName: active.laneName, sessionId: active.sessionId };
+    const placed = <T extends { conversation?: LaneConversationRef }>(item: T): T =>
+      item.conversation && known.has(item.conversation.sessionId) ? item : { ...item, conversation: here };
+    const stored = unsent.load();
+    return { here, composer: stored.composer, drafts: stored.drafts.map(placed), returned: stored.returned.map(placed) };
+  }
+
   return {
+    loadUnsent,
+    saveUnsent: unsent.saveClient,
     captureInputSignal: () => { assertOpen(); return inputs.capture(); },
     configureModel: (model) => changeStructure(async () => {
       const { running, readError } = active.projection();
@@ -400,7 +420,8 @@ export async function openLaneWorkspace(
       inputs.cancel();
       closing = Promise.resolve().then(async () => {
         await structure;
-        await active.close();
+        try { await active.close(); }
+        finally { await unsent.flush(); }
       });
       publishClosed();
       return closing;

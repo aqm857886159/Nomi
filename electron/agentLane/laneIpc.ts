@@ -1,3 +1,5 @@
+import { parseLaneUnsentClient } from './laneUnsentStore'
+import type { LaneUnsentOpen } from '../shared/agentLane/laneUnsentContracts'
 // The IPC registration lives for the app; its workspace subscription lives for the project.
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
@@ -116,6 +118,20 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
     }
   }
 
+  /** 上次留下的话交给界面。排着的那几句和主动切对话退回来的话走同一条附件认领。读坏了不拖累打开项目。 */
+  function unsentFor(workspace: LaneWorkspaceHandle): LaneUnsentOpen | undefined {
+    try {
+      const stored = workspace.loadUnsent?.()
+      if (!stored) return undefined
+      return { here: stored.here, composer: stored.composer, drafts: stored.drafts,
+        returned: stored.returned.map(({ conversation, ...queued }) => (
+          { conversation, input: dependencies.restoreInput(workspace, [queued])[0]! })) }
+    } catch (error) {
+      logError('agent', 'lane-unsent-load-failed', error)
+      return undefined
+    }
+  }
+
   ipcMain.handle(LANE_IPC_CHANNELS.command, async (event, wire: unknown) => {
     assertTrustedSender(event)
     try {
@@ -142,6 +158,7 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
         abortSingleShots(event.sender)
         const workspaceId = randomUUID()
         let approvalPolicy: LaneComposerContext['approvalPolicy'] | undefined
+        let unsent: LaneUnsentOpen | undefined
         await replace(async () => {
           await close()
           if (disposed) throw new Error('agent_lane_disposed')
@@ -149,6 +166,7 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
           if (disposed || event.sender.isDestroyed()) { await workspace.close(); return }
           // 回传本次打开读到的设置，不能拿自动续跑时临时收紧的权限覆盖它。
           approvalPolicy = workspace.initialApprovalPolicy
+          unsent = unsentFor(workspace)
           const target = event.sender
           const push = (projection: LaneWorkspaceProjection) => {
             if (active?.workspaceId !== workspaceId) return
@@ -173,7 +191,15 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
           target.once('destroyed', destroyed)
           push(workspace.projection())
         })
-        return { ok: true as const, workspaceId, approvalPolicy }
+        return { ok: true as const, workspaceId, approvalPolicy, ...(unsent ? { unsent } : {}) }
+      }
+      if (kind === 'unsent-save') {
+        // 打字就会来：不排队、不等切换。认不出是哪次打开的就当没收到。
+        const { workspaceId, client } = wire as { workspaceId?: unknown; client?: unknown }
+        if (active && active.target === event.sender && active.workspaceId === workspaceId) {
+          active.workspace.saveUnsent?.(parseLaneUnsentClient(client))
+        }
+        return { ok: true as const }
       }
       if (kind === 'workspace-close' && !active && !switching) {
         abortSingleShots(event.sender)

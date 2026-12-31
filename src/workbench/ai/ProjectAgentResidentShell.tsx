@@ -242,19 +242,20 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const attachmentApi = useComposerAttachments({ surface: 'agent-composer', attachments, setAttachments, settleAttachment: settleProjectAgentAttachment, onError: setReferenceError })
   const conversationId = `${openProjectId}:${data.activeThreadId}`
   const mentions = useAgentReferenceMentions({ projectId: openProjectId, conversationKey: conversationId, attachments, api:attachmentApi, draft, setDraft, onError:setReferenceError })
-  // 草稿一个项目一份，换对话照旧跟着；身份带上对话，换了对话撤销从头记，退不出别的对话已经发出去的话。
+  // 草稿一个项目一份，换对话照旧跟着，输入框也不换；换了对话只清撤销记录，退不出别的对话已经发出去的话。
   // 输入框的 owner：store 里此刻的草稿（不是渲染时的 draft），编辑经 mentions.onChange 写回（它顺带删掉被删 @ 的附件），并同步「/」弹层状态。
   const mentionsOnChange = mentions.onChange
   const handleSlashDraftWrite = slashMenu.handleDraftWrite
   const draftOwner = React.useMemo<NomiEditorOwner<string>>(() => ({
-    id: conversationId,
+    id: openProjectId ?? '',
+    history: conversationId,
     subscribe: useWorkbenchStore.subscribe,
     getSnapshot: () => useWorkbenchStore.getState().projectAgentDraft,
     write: (next, previous) => {
       mentionsOnChange(next, previous())
       handleSlashDraftWrite(next)
     },
-  }), [conversationId, handleSlashDraftWrite, mentionsOnChange])
+  }), [openProjectId, conversationId, handleSlashDraftWrite, mentionsOnChange])
   const addInlineReference = mentions.addReference
   const pickReferenceOnCanvas = () => {
     setPopover(null)
