@@ -1,0 +1,190 @@
+diff --git a/electron/assets/portableVolume.test.ts b/electron/assets/portableVolume.test.ts
+--- a/electron/assets/portableVolume.test.ts
++++ b/electron/assets/portableVolume.test.ts
+@@ -1,5 +1,4 @@
+-// exFAT 移动硬盘不支持硬链接（fs.linkSync / fs.promises.link 一律报 ENOTSUP）。
+-// 这三条回归用假盘锁死两处落盘入口（uploadContentStore 与 projectAssetStore.copyNativeFileToBucket）：
++// Hosted-only copy of the candidate's three cases. Both project roots must resolve to the verified exFAT volume.
+ // 1) 拖图、手机照片、reference 桶、跨项目复制都成；
+ // 2) 拖视频（含转码归一化与跨项目复制）都成；
+ // 3) 目标名已被占时绝不盖掉别人的文件，不留孤立 .meta，不留暂存，不改原件。
+@@ -11,7 +10,8 @@
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
+ import { buildWorld, type World } from '../../tests/world'
+-import { resolveFfmpegPath } from '../export/ffmpegRunner'
++import { resolveFfmpegPath } from '../export/ffmpegRunner'
++import { getDurabilityMode, setDurabilityMode } from '../durability'
+ import { projectDirById } from '../projects/repository'
+ import { importLocalFilePaths } from './localFileCopy'
+ import { copyAssetFile, copyProjectAsset, listProjectAssets } from './projectAssetStore'
+@@ -48,11 +48,70 @@
+ const sha256 = (file: string) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+ const stagingDirs = (root: string) => fs.readdirSync(root).filter(name => name.startsWith('.nomi-upload-'))
+
+-function denyHardLinksLikeExfat(): void {
+-  const enotsup = () => Object.assign(new Error('ENOTSUP: operation not supported on socket, link'), { code: 'ENOTSUP' })
+-  vi.spyOn(fs, 'linkSync').mockImplementation(() => { throw enotsup() })
+-  vi.spyOn(fs.promises, 'link').mockRejectedValue(enotsup())
+-}
++// Preserve each real rejection before the batch layer turns it into failedCount.
++// Record only error categories and source locations, never file paths or data.
++vi.mock('./localFileImport', async importActual => {
++  const actual = await importActual<typeof import('./localFileImport')>()
++  return { ...actual, async importLocalFile(...args: Parameters<typeof actual.importLocalFile>) {
++    try { return await actual.importLocalFile(...args) }
++    catch (cause) {
++      const stack = cause instanceof Error ? cause.stack ?? cause.message : ''
++      const reason = stack.match(/\b(?:E[A-Z_]{2,24}|Video scratch output changed|project_binding_stale|Invalid scratch directory|Asset snapshot changed)\b/)?.[0] ?? 'other'
++      const sites = Array.from(stack.matchAll(/([\w-]+\.ts:\d+:\d+)/g), m => m[1]).slice(0, 8)
++      fs.appendFileSync(path.join(volume, 'diagnostics.log'), JSON.stringify({ reason, sites }) + '\n')
++      throw cause
++    }
++  } }
++})
++
++const volume = process.env.NOMI_EXFAT_FIXTURE ?? ''
++const beforeMode = getDurabilityMode()
++function onVolume(value: string, parent = volume) {
++  const rel = path.relative(fs.realpathSync.native(parent), fs.realpathSync.native(value))
++  expect(rel.length > 0 && !path.isAbsolute(rel) && rel.split(path.sep)[0] !== '..').toBe(true)
++}
++
++function assertPublished(project: string, asset: StoredAsset) {
++  const expected = path.join(project, asset.data.relativePath)
++  expect(path.relative(fs.realpathSync.native(expected), fs.realpathSync.native(asset.data.absolutePath))).toBe('')
++  for (const entry of [expected, expected + '.meta', ...(asset.data.originalRelativePath ? [path.join(project, asset.data.originalRelativePath)] : [])]) {
++    onVolume(entry, project)
++    expect(fs.statSync(entry).size).toBeGreaterThan(0)
++  }
++}
++
++// Explain whether the same bytes keep the same file identity across this filesystem's rename.
++// A changed file ID is diagnostic only. The normal import and copy assertions must still pass.
++async function measureRename() {
++  const from = fs.mkdtempSync(path.join(volume, 'from-'))
++  const to = fs.mkdtempSync(path.join(volume, 'to-'))
++  const src = path.join(from, 'content'), dst = path.join(to, 'playback.mp4')
++  fs.copyFileSync(VIDEO_MP4, src, fs.constants.COPYFILE_EXCL)
++  const claim = await fs.promises.open(dst, 'wx')
++  const c = await claim.stat({ bigint: true })
++  await claim.close()
++  const d = fs.lstatSync(dst, { bigint: true })
++  const a = fs.lstatSync(src, { bigint: true })
++  const held = await fs.promises.open(src, 'r')
++  const oldHandle = await held.stat({ bigint: true })
++  let blocked = false
++  try { await fs.promises.rename(src, dst) }
++  catch { blocked = true }
++  const newHandle = await held.stat({ bigint: true })
++  await held.close()
++  if (blocked) await fs.promises.rename(src, dst)
++  const b = fs.lstatSync(dst, { bigint: true })
++  const compare = (x: fs.BigIntStats, y: fs.BigIntStats) => ({
++    sameIno: x.ino === y.ino, sameBirth: x.birthtimeNs === y.birthtimeNs,
++    sameDev: x.dev === y.dev, sameMtime: x.mtimeNs === y.mtimeNs, sameSize: x.size === y.size,
++  })
++  expect(sha256(dst)).toBe(sha256(VIDEO_MP4))
++  fs.writeFileSync(path.join(volume, 'rename.json'), JSON.stringify({
++    blocked, claim: compare(c,d), before: compare(oldHandle,a), after: compare(newHandle,b),
++    sameIno: a.ino === b.ino, sameBirth: a.birthtimeNs === b.birthtimeNs,
++    sameMtime: a.mtimeNs === b.mtimeNs, bytesPreserved: true,
++  }), { flag: 'wx' })
++}
+
+ let fixtureDir = ''
+ let videoMkv = ''
+@@ -59,25 +118,39 @@
+ let leaveWorld = () => {}
+ let sourceDir = ''
+
+-beforeAll(() => {
+-  fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-exfat-fixtures-'))
+-  videoMkv = path.join(fixtureDir, 'clip.mkv')
+-  const remux = spawnSync(resolveFfmpegPath(), ['-v', 'error', '-y', '-i', VIDEO_MP4, '-c', 'copy', videoMkv], { timeout: 20_000 })
+-  if (remux.status !== 0) throw new Error(`mkv fixture failed: ${String(remux.stderr)}`)
+-})
+-
+-beforeEach(() => {
+-  world = buildWorld({ projects: [{ name: '移动硬盘项目' }, { name: '第二个项目' }] })
+-  leaveWorld = world.activate()
+-  sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-exfat-source-'))
+-  denyHardLinksLikeExfat()
+-})
+-
+-afterEach(() => {
+-  vi.restoreAllMocks()
+-  leaveWorld()
+-  world.cleanup()
+-  fs.rmSync(sourceDir, { recursive: true, force: true })
++beforeAll(async () => {
++  if (process.platform !== 'win32' || process.env.NOMI_RUNNER_ENVIRONMENT !== 'github-hosted'
++    || process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || !/^[D-Z]:\\nomi-exfat-[a-f0-9]{32}$/i.test(volume)
++    || path.relative(fs.realpathSync.native(volume), volume) !== '' || fs.readdirSync(volume).length !== 0)
++    throw new Error('Expected an empty isolated exFAT fixture')
++  expect(vi.isMockFunction(fs.linkSync) || vi.isMockFunction(fs.promises.link)).toBe(false)
++  await measureRename()
++  fixtureDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-exfat-fixtures-'))
++  videoMkv = path.join(fixtureDir, 'clip.mkv')
++  const remux = spawnSync(resolveFfmpegPath(), ['-v', 'error', '-y', '-i', VIDEO_MP4, '-c', 'copy', videoMkv], { timeout: 20_000 })
++  if (remux.status !== 0) throw new Error('mkv fixture failed')
++})
++
++beforeEach(() => {
++  setDurabilityMode('durable')
++  const projectsDir = fs.mkdtempSync(path.join(volume, 'projects-'))
++  world = buildWorld({ projectsDir, projects: [{ name: '移动硬盘项目' }, { name: '第二个项目' }] })
++  leaveWorld = world.activate()
++  sourceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-exfat-source-'))
++  const roots = [projectDirById(projectId(0))!, projectDirById(projectId(1))!]
++  for (const root of roots) onVolume(root)
++  expect(path.relative(fs.realpathSync.native(roots[0]), fs.realpathSync.native(roots[1]))).not.toBe('')
++  for (const dir of [sourceDir, world.settingsDir]) {
++    expect(path.parse(fs.realpathSync.native(dir)).root.toUpperCase()).not.toBe(path.parse(volume).root.toUpperCase())
++  }
++})
++
++afterEach(() => {
++  vi.restoreAllMocks()
++  setDurabilityMode(beforeMode)
++  leaveWorld()
++  world?.cleanup()
++  if (sourceDir) fs.rmSync(sourceDir, { recursive: true, force: true })
+ })
+
+ afterAll(() => {
+@@ -91,7 +164,7 @@
+   return file
+ }
+
+-describe('项目在 exFAT 移动硬盘上（硬链接一律报 ENOTSUP）', () => {
++describe('Windows mounted exFAT without hard-link mocks', () => {
+   it('拖图片、存手机照片、落 reference 桶与跨项目复制素材都成功，原文件一个字节不动', async () => {
+     const projectA = projectId(0)
+     const projectB = projectId(1)
+@@ -125,8 +198,10 @@
+       targetProjectId: projectB,
+       relativePath: reference.data.relativePath,
+     }) as StoredAsset
+-    expect(sha256(copiedUpload.data.absolutePath)).toBe(photoHash)
+-    expect(sha256(copiedRef.data.absolutePath)).toBe(refHash)
++    expect(sha256(copiedUpload.data.absolutePath)).toBe(photoHash)
++    expect(sha256(copiedRef.data.absolutePath)).toBe(refHash)
++    for (const asset of [importedPhoto, importedPhone, reference]) assertPublished(rootA, asset)
++    for (const asset of [copiedUpload, copiedRef]) assertPublished(rootB, asset)
+
+     expect(sha256(photo)).toBe(photoHash)
+     expect(sha256(phone)).toBe(phoneHash)
+@@ -158,8 +233,10 @@
+       relativePath: imported.data.relativePath,
+     }) as StoredAsset
+     expect(copied.data.originalRelativePath).toBeTruthy()
+-    expect(sha256(path.join(rootB, copied.data.originalRelativePath!))).toBe(clipHash)
+-    expect(sha256(copied.data.absolutePath)).toBe(sha256(imported.data.absolutePath))
++    expect(sha256(path.join(rootB, copied.data.originalRelativePath!))).toBe(clipHash)
++    expect(sha256(copied.data.absolutePath)).toBe(sha256(imported.data.absolutePath))
++    assertPublished(rootA, imported)
++    assertPublished(rootB, copied)
+
+     expect(sha256(clip)).toBe(clipHash)
+     expect(stagingDirs(rootA)).toEqual([])
