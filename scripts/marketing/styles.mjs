@@ -103,7 +103,7 @@ main .actions > :is(.button, .text-link) { font: var(--type-control); }
 /* 左栏标签 + 右栏正文：272 + 64 + 720 = 1056，和上下整宽的块共用同一条右边线。目录、问答分组、更新日期都放左栏。 */
 .reading { display: grid; grid-template-columns: var(--rail-toc) minmax(0, var(--track-prose)); gap: var(--space-6); align-items: start; }
 .reading > * { min-width: 0; }
-.toc { position: sticky; top: calc(var(--header-height) + var(--space-4)); max-height: calc(100vh - var(--header-height) - var(--space-6)); overflow-y: auto; padding: var(--space-4); background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); font: var(--type-caption); }
+.toc { position: sticky; top: calc(var(--header-height) + var(--space-4)); max-height: calc(100vh - var(--header-height) - var(--space-4) * 2); overflow-y: auto; overscroll-behavior: contain; padding: var(--space-4); background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); font: var(--type-caption); }
 .toc > p { margin-bottom: var(--space-3); color: var(--fg-secondary); font: var(--type-caption-strong); }
 .toc ol, .toc ul { list-style: none; padding: 0; display: grid; gap: var(--space-2); }
 .toc a { display: block; padding-left: var(--space-3); border-left: 2px solid var(--border-subtle); color: var(--fg-secondary); overflow-wrap: anywhere; }
