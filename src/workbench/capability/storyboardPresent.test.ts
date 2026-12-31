@@ -368,6 +368,38 @@ it('文稿重做 · 拒绝保留旧版和方案，重放本轮调用不再出卡
   expect(design().plan.shots[0]?.prompt).toContain('两三枝绿叶')
 })
 
+it.each(['declined', 'started'] as const)('文稿重做 · 补余遇到两张失败卡，只给手里还没有结果的那张报价 %s', async decision => {
+  const graph = useGenerationCanvasStore.getState()
+  const [kept, empty] = plan.shots.map(shot => graph.addNode({
+    kind: 'image', prompt: shot.prompt, meta: { storyboardDesignId: 'run', shotId: shot.shotId },
+  }))
+  graph.addNodeResult(kept.id, { id: 'v1', createdAt: 1, type: 'image', url: 'https://fixture.invalid/v1.png' })
+  for (const { id } of [kept, empty]) graph.setNodeStatus(id, 'error', 'offline')
+  expect(shotNodes()).toMatchObject([
+    { id: kept.id, status: 'error', result: { id: 'v1' } },
+    { id: empty.id, status: 'error' },
+  ])
+
+  calls.spend.mockResolvedValueOnce(decision === 'started')
+  const receipt = await presentStoryboard({ ...input(), shotIds: undefined })
+  expect(receipt).toMatchObject({ status: 'presented', decision })
+  expect(calls.spend).toHaveBeenCalledOnce()
+  expect(calls.spend.mock.calls[0][0]).toMatchObject({ planRows: [{ id: 'shot:shot-2', checked: true }] })
+  const reply = await presentStoryboardAuthoring('doc', 'p', 'run', undefined, async () => structuredClone(receipt))
+  // shots 是本次请求范围。operations 记录交接。此处替身用节点号回传，仅断言个数，实际节点另核。
+  expect(reply.shots).toEqual(['shot-1', 'shot-2'])
+  expect(reply).not.toHaveProperty('unavailableShots')
+  if (decision === 'started') {
+    expect(calls.confirm).toHaveBeenCalledOnce()
+    expect(calls.confirm.mock.calls[0][0].waves.flat()).toEqual([empty.id])
+    expect(reply).toHaveProperty('operations', [expect.any(String)])
+  } else {
+    expect(calls.confirm).not.toHaveBeenCalled()
+    expect(reply).not.toHaveProperty('operations')
+  }
+  expect(shotNodes().find(node => node.id === kept.id)?.result?.id).toBe('v1')
+})
+
 it('文稿重做 · 同样改过，补余不点名仍只出第二镜', async () => {
   const { id, scope } = reviseCompletedShot()
   await presentStoryboard({ ...scope, shotIds: undefined })
@@ -430,6 +462,31 @@ it('文稿重做 · 宿主按卡查址后发生换版，弹框之前拒绝', asy
     { shotId: 'shot-1', nodeId: id, resultId: 'other', versionNo: 2 },
   ] })).rejects.toThrow('storyboard_content_conflict')
   expect(calls.spend).not.toHaveBeenCalled()
+  expect(calls.confirm).not.toHaveBeenCalled()
+})
+
+it.each(['before', 'during'] as const)('文稿重做 · 补余不替两张同绑定主卡任选一张 %s', async when => {
+  const graph = useGenerationCanvasStore.getState()
+  const { id } = graph.addNode({ kind: 'image', prompt: 'Prompt 1', meta: { storyboardDesignId: 'run', shotId: 'shot-1' } })
+  const duplicate = () => {
+    graph.selectNode(id)
+    graph.duplicateSelectedNodes()
+    expect(shotNodes().filter(n => n.meta?.shotId === 'shot-1')).toHaveLength(2)
+  }
+  const scope = { ...input(), shotIds: undefined }
+  if (when === 'before') {
+    duplicate()
+    calls.spend.mockResolvedValueOnce(false)
+    expect(await presentStoryboard(scope)).toMatchObject({ decision: 'declined' })
+    expect(calls.spend.mock.calls[0][0]).toMatchObject({ planRows: [{ id: 'shot:shot-2', checked: true }] })
+  } else {
+    calls.spend.mockImplementationOnce(async () => {
+      duplicate()
+      return true
+    })
+    await expect(presentStoryboard(scope)).rejects.toThrow('storyboard_content_conflict')
+  }
+  expect(calls.spend).toHaveBeenCalledOnce()
   expect(calls.confirm).not.toHaveBeenCalled()
 })
 
