@@ -126,13 +126,17 @@ export function useProjectRenameInput(
     setEdit({ target, value: project.name })
   }
 
+  // 等 React 卸下输入框、挂回顶栏按钮再归还焦点。保存期间已转去别处时不抢回来。
+  const returnFocus = React.useRef(false)
+  React.useLayoutEffect(() => {
+    if (edit || !returnFocus.current) return
+    returnFocus.current = false
+    if (document.activeElement === document.body) trigger.current?.focus()
+  }, [edit, trigger])
+
   const close = (keyboard: boolean) => {
+    returnFocus.current = keyboard && document.activeElement === inputRef.current
     setEdit(null)
-    if (keyboard && document.activeElement === inputRef.current) {
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body) trigger.current?.focus()
-      })
-    }
   }
 
   const editable = () => {
