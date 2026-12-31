@@ -67,15 +67,19 @@ it('does not replay the log over an older project that has cards but no log posi
 })
 
 it('keeps the canvas empty after every card was deleted and saved', async () => {
-  const { original, dispose, reopen, readDisk } = await asNewProject()
+  const { original, dispose, reopen, readDisk, events } = await asNewProject()
   add('要删掉的')
   await persistActiveWorkbenchProjectNow()
   canvas().deleteNode(canvas().nodes[0]!.id)
   await persistActiveWorkbenchProjectNow()
   expect(readDisk().payload.generationCanvas.nodes).toEqual([])
+  // 整条规则靠的前提:删光再存,盘上记着大于 0 的日志位置,重开从那里接,不从头放。
+  const saved = readDisk().payload.generationCanvasLastSeq
+  expect(saved).toBeGreaterThan(0)
   await dispose()
   await settleCanvasEventAppends(original.id)
 
   await reopen()
   expect(cards()).toEqual([])
+  expect(events.recoveryTail).toHaveBeenLastCalledWith(original.id, saved)
 })
