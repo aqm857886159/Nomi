@@ -210,9 +210,8 @@ export function priceOrUnknown(price: PriceTotalsPrinted, t: PriceTranslate): st
 }
 
 /** 花钱的那颗按钮：做什么 · 这一下约多少（「生成 10 条 · 约 9.08 积分」）；不要钱的只写做什么。 */
-export function actionWithPrice(action: string, price: PriceTotalsPrinted, t: PriceTranslate): string {
-  const said = priceOrUnknown(price, t)
-  return said ? `${action} · ${said}` : action
+export function actionWithPrice(action: string, price: string | null): string {
+  return price ? `${action} · ${price}` : action
 }
 
 /** 四种口径各写成什么字（`Record<PriceQuoteKind, …>`：加一种口径漏写过不了类型检查）。 */
@@ -245,12 +244,22 @@ export function composerEstimateText(price: VendorPriceQuote | VendorPriceRough,
   return t('generationCommon.composerB3.estimate', { amount: amountText(price, locale, unit, t) })
 }
 
-/** 只给人看的合计：粗估也当约价加进来。要不要点头、名额扣多少仍认 `sumPricesByUnit`，那里粗估不算数。 */
-export function priceTotalsForDisplay(items: readonly PricedItem[]): PriceTotals {
-  return sumPricesByUnit(items.map((item) => {
-    const rough = printableRough(item.price)
-    return rough ? { ...item, price: { ...rough, kind: 'estimate' } as VendorPriceQuote } : item
+function previewTotals(items: readonly PricedItem[], purpose: 'display' | 'quoted'): PriceTotals {
+  return sumPricesByUnit(items.map((item): PricedItem => {
+    if (item.price?.kind === 'local') return item
+    const rough = purpose === 'display' && printableRough(item.price)
+    return { ...item, price: rough ? { ...rough, kind: 'estimate' } : printableQuote(item.price) }
   }))
+}
+
+/** 只给人看的合计：有效粗估也按约价展示，原始报价不变。 */
+export function priceTotalsForDisplay(items: readonly PricedItem[]): PriceTotals {
+  return previewTotals(items, 'display')
+}
+
+/** 只计正式报价。粗估不能作为判断资金是否充足的依据。 */
+export function quotedPriceTotals(items: readonly PricedItem[]): PriceTotals {
+  return previewTotals(items, 'quoted')
 }
 
 /** 每种单位平常印到小数点后几位（更小的按两位有效数字）；和上面三个印法同一把尺子。 */
