@@ -1,7 +1,7 @@
 import { ApimartGenerationProviderError } from "../capabilityCore/apimartGenerationErrors";
 import { SAMPLE_FINAL_MODE_ID } from "../shared/videoCapabilities/sampleMode";
 import { providerExplicitlyRejected } from "../outboundDispatchEvidence";
-import { failureAlreadyRecorded } from "../events/recordedFailures";
+import { failureAlreadyRecorded } from "../events/vendorCallTraceFailures";
 // S4-2:VendorRequestError 的 structured 经 base64 标记穿 IPC(rejection 只剩 message 字符串);
 // 顺带补「创建即失败」的 vendor.call.completed(failed) 事件(执行器记过的不重记;成功/轮询终态在执行器内记)。
 export async function runTaskIpcGuard<T>(payload: unknown, thunk: () => Promise<T>): Promise<T> {

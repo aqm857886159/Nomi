@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { appendEvents } from "./eventLogRepository";
 import type { NormalizedRecipe } from "../vendor/provenance";
 import { VendorRequestError } from "../shared/vendorFailure";
-import { markFailureRecorded } from "./recordedFailures";
+import { markFailureRecorded } from "./vendorCallTraceFailures";
 import type { VendorErrorStructured } from "../vendor/vendorHttp";
 import { vendorFailureFacts } from "../logging/diskSafeFailure";
 import type { ProviderCostActual } from "../vendor/cost";
