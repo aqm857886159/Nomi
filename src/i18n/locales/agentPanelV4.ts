@@ -166,6 +166,15 @@ export const zhAgentPanelV4 = {
     outputDenied: '已拒绝',
     outputError: '失败',
   },
+  toolOutcome: {
+    started: '已开始',
+    unchanged: '没有改动',
+    not_started: '没有开始',
+    nothing_running: '没有在跑的',
+    partly_stopped: '停了一部分',
+    not_stopped: '没停住，已经发出去了',
+    unknown: '不确定做没做成',
+  },
 
   // 收据 / 工具组的撤销
   undo: '撤销',
@@ -858,6 +867,15 @@ export const enAgentPanelV4 = {
     outputAvailable: 'Done',
     outputDenied: 'Declined',
     outputError: 'Failed',
+  },
+  toolOutcome: {
+    started: 'Started',
+    unchanged: 'Nothing changed',
+    not_started: 'Not started',
+    nothing_running: 'Nothing was running',
+    partly_stopped: 'Partly stopped',
+    not_stopped: 'Too late to stop',
+    unknown: 'Result unknown',
   },
 
   undo: 'Undo',

@@ -8,8 +8,9 @@
 import type { GeneratePresentationOutcome } from "../productionGenerationPresentation";
 import type { GenerationPresentationCloser } from "../../productionRun/productionRunTypes";
 import { findInternalId } from "../redaction/internalId";
+import type { LaneToolNextAction } from "./laneToolNextAction";
 
-export type GenerateOutcomeReceipt = Readonly<{ kind: "job_running" | "none"; userSees: string }>;
+export type GenerateOutcomeReceipt = Readonly<Pick<LaneToolNextAction, "kind" | "outcome" | "userSees">>;
 
 /** 没决定的那几镜为什么没决定：卡是怎么关的。 */
 const UNDECIDED_BECAUSE: Readonly<Record<GenerationPresentationCloser | "open", string>> = {
@@ -52,5 +53,7 @@ export function describeGenerateOutcome(shots: GeneratePresentationOutcome): Gen
   const next = shots.generating.length > 0
     ? "Do not call generate again for the shots that are generating."
     : "Do not call generate again right now and do not redraft on your own; ask him what he would like instead.";
-  return { kind: shots.generating.length > 0 ? "job_running" : "none", userSees: `${parts.join(" ")} ${next}`.trim() };
+  // 他自己在画布上点了生成的那几镜，也是开始了。
+  const outcome = shots.generating.length + shots.takenByCanvas.length > 0 ? "started" : "not_started";
+  return { kind: shots.generating.length > 0 ? "job_running" : "none", outcome, userSees: `${parts.join(" ")} ${next}`.trim() };
 }

@@ -3,7 +3,7 @@ import { numberPromptReferences } from '../../assets/promptMentions'
 import { capabilitySupportsUndo } from '../../../../electron/shared/agentCapabilities/registry'
 import { isCurrentShotWrite } from '../../../../electron/shared/agentCapabilities/isShotWrite'
 import { maskResidentSensitiveText, redactResidentSensitiveText } from '../resident/residentToolText'
-import { undoSurfaceOf } from '../resident/residentToolDisplay'
+import { isReadOnlyToolName, undoSurfaceOf } from '../resident/residentToolDisplay'
 import { parseQuestionSheet } from '../v4/agentPanelV4Question'
 // Agent lane · 视图投影（纯函数，唯一 owner）
 //
@@ -280,7 +280,7 @@ function mergeAssistantTextPerTurn(
 }
 
 /** 原生文件/终端工具名集合（无结构化信封时走清洗兜底摘要）。 */
-const NATIVE_TOOL_NAMES = new Set(['read', 'ls', 'grep', 'find', 'edit', 'write', 'bash'])
+const NATIVE_TOOL_NAMES = new Set(['read', 'ls', 'grep', 'find', 'edit', 'write', 'bash', 'powershell'])
 
 /** 收据七态里，「结果回来了」只有三种可能：成了 / 被闸拒了 / 坏了。 */
 function settledStatus(isError: boolean, denied: boolean): V4ToolStatus {
@@ -479,6 +479,9 @@ export function laneViewModel(
       }
       const text = laneToolTextOf(toolCall)
       const undone = meta?.nextAction?.undone
+      // 读到了、文件和命令跑完没报错，就是做完了；别的动作自己说结果，没说就是不知道。
+      const outcome = isError ? undefined : meta?.nextAction?.outcome
+        ?? (NATIVE_TOOL_NAMES.has(toolName) || isReadOnlyToolName(toolName, args) ? 'done' : undefined)
       let failureEnvelope = isError ? meta?.failure : undefined
       let failure = isError ? labels.toolFailure(text, meta?.failure) : undefined
       // 展开体和「没做成」那一行写的都是它：整段原因，字段一条一行。
@@ -508,7 +511,9 @@ export function laneViewModel(
             ? { ...withoutSummary, status: 'output-denied', answered: true as const,
                 label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
             : { ...withoutSummary, status: 'output-denied', ...(denial.decision === 'cancelled' ? { trailing: labels.interrupted } : {}) }
-          : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+          // 摘要说的是打算做什么。没做成的不留它，只留结果那个词。
+          : { ...(isError || (outcome && outcome !== 'done') ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+            ...(outcome ? { outcome } : {}),
             ...(stopOutcome === 'check' ? { stopOutcome: 'check' as const } : {}),
             ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
             ...(undone ? { summary: labels.toolSummary(toolName, { undone }) } : {}),
