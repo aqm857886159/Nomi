@@ -17,6 +17,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconTrash } from '@tabler/icons-react'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { userFailureText } from '../../workbench/observability/userText'
 import { confirmDialog, DecisionBar, DesignButton, ICON_TIERS } from '../../design'
 import { confirmAndDeleteVendor } from './vendorDeleteAction'
 import { VendorBaseUrlField } from './VendorBaseUrlField'
@@ -91,7 +92,7 @@ export function CustomVendorManage({
       setKeyEditing(false)
       onChanged()
     } catch (e) {
-      setError(t('onboardingProviders.vendorCard.saveFailed', { message: e instanceof Error ? e.message : String(e) }))
+      setError(userFailureText('modelSetup.saveFailed', e))
     } finally {
       setBusy(false)
     }
@@ -113,9 +114,7 @@ export function CustomVendorManage({
       bridge.modelCatalog.clearVendorApiKey(vendorKey)
       onChanged()
     } catch (e) {
-      setError(
-        t('onboardingProviders.vendorCard.disconnectFailed', { message: e instanceof Error ? e.message : String(e) }),
-      )
+      setError(userFailureText('onboardingProviders.failure.disconnect', e))
     } finally {
       setBusy(false)
     }
@@ -133,7 +132,7 @@ export function CustomVendorManage({
       onChanged()
     } catch (e) {
       // 跨进程命令被拒绝时必须说出来：否则按钮像是生效了、提示却还在，用户以为是 bug。
-      setError(e instanceof Error ? e.message : String(e))
+      setError(userFailureText('modelSetup.saveFailed', e))
     } finally {
       setBusy(false)
     }
@@ -178,7 +177,11 @@ export function CustomVendorManage({
             <DecisionBar
               inline
               cancelLabel={hasApiKey ? t('common.cancel') : undefined}
-              onCancel={() => setKeyEditing(false)}
+              onCancel={() => {
+                setKeyDraft('')
+                setError('')
+                setKeyEditing(false)
+              }}
               cancelDisabled={busy}
               primaryLabel={t('onboardingProviders.vendorCard.save')}
               onPrimary={handleSaveKey}

@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { IconExternalLink } from '@tabler/icons-react'
 import { KnownVendorCredentialForm } from './KnownVendorCredentialForm'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { userFailureText } from '../../workbench/observability/userText'
 import { confirmDialog, DecisionBar, VendorLogoImage } from '../../design'
 import type { KnownVendor } from '../../config/knownVendors'
 import { FoldableModelCard } from './FoldableModelCard'
@@ -96,13 +97,11 @@ export function VendorOnboardCard({
       setEditing(false)
       onChanged()
     } catch (e) {
-      setError(
-        t('onboardingProviders.vendorCard.unlockFailed', { message: e instanceof Error ? e.message : String(e) }),
-      )
+      setError(userFailureText('modelSetup.saveFailed', e))
     } finally {
       setBusy(false)
     }
-  }, [directory.vendorKey, onChanged, t])
+  }, [directory.vendorKey, onChanged])
 
   const handleDisconnect = React.useCallback(async () => {
     const bridge = getDesktopBridge()
@@ -120,9 +119,7 @@ export function VendorOnboardCard({
       bridge.modelCatalog.clearVendorApiKey(directory.vendorKey)
       onChanged()
     } catch (e) {
-      setError(
-        t('onboardingProviders.vendorCard.disconnectFailed', { message: e instanceof Error ? e.message : String(e) }),
-      )
+      setError(userFailureText('onboardingProviders.failure.disconnect', e))
     } finally {
       setBusy(false)
     }
@@ -175,7 +172,10 @@ export function VendorOnboardCard({
             <DecisionBar
               inline={!isMulti}
               cancelLabel={hasApiKey ? t('common.cancel') : undefined}
-              onCancel={() => setEditing(false)}
+              onCancel={() => {
+                setError('')
+                setEditing(false)
+              }}
               cancelDisabled={busy}
               primaryLabel={t('onboardingProviders.vendorCard.unlock')}
               onPrimary={() => credentialFormRef.current?.requestSubmit()}

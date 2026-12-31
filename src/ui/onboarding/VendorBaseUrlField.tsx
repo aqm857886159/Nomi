@@ -16,6 +16,7 @@ import { IconPencil } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { DecisionBar } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { userFailureText } from '../../workbench/observability/userText'
 import type { ModelSettingsConnectionFocus } from './modelSettingsNavigation'
 
 type VendorBaseUrlFieldProps = {
@@ -78,7 +79,7 @@ export function VendorBaseUrlField({
       setEditing(false)
       onSaved()
     } catch (e) {
-      setError(t('onboardingProviders.vendorCard.saveFailed', { message: e instanceof Error ? e.message : String(e) }))
+      setError(userFailureText('modelSetup.saveFailed', e))
     } finally {
       setBusy(false)
     }

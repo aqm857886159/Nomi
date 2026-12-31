@@ -11,7 +11,7 @@ import { modelConnectionAttempt } from "../telemetry/modelConnectionTelemetry";
 import type { ModelClass } from "../shared/contracts/telemetry";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
-import { safeCertificationIpcError } from "./ipcValidationError";
+import { certificationInputFailure } from "./ipcValidationError";
 
 function providerClassOfConnection(baseUrl: string): ModelClass {
   try {
@@ -71,14 +71,14 @@ export function registerProviderAdapterIpc(service: ConnectionCertificationServi
       step("verify_succeeded");
       return { ok: true, registration };
     } catch (error) {
-      const message = safeCertificationIpcError(error, "Connection configuration failed");
+      const inputFailure = certificationInputFailure(error);
       step(
         "verify_failed",
-        !/^https?:\/\//i.test(input.baseUrl) || message !== "Connection configuration failed"
+        !/^https?:\/\//i.test(input.baseUrl) || inputFailure
           ? generationIdentity("input")
           : projectDomainProblem("connection", "START_FAILED"),
       );
-      return { ok: false, code: "START_FAILED", error: message };
+      return { ok: false, code: "START_FAILED", ...(inputFailure ?? { error: "Connection configuration failed" }) };
     }
   });
   ipcMain.handle("nomi:integration-certification:cancel", async (event, payload: unknown) => {

@@ -2,7 +2,7 @@ import type { ExistingConnectionErrorCode, ModelListFailureKind } from '../../el
 import type { ProviderKind } from './providerKind'
 import type { VendorAuthType } from '../../electron/shared/catalog/vendorAuth'
 import type { AntigravityConnectionStatus, AntigravityTestRequest } from '../../electron/shared/antigravity'
-import type { AdapterRunStage, CertificationSubmissionState } from '../../electron/shared/contracts/providerAdapterContract'
+import type { AdapterRunStage, CertificationSubmissionState, HttpConfigurationValidation } from '../../electron/shared/contracts/providerAdapterContract'
 export type { AntigravityConnectionStatus } from '../../electron/shared/antigravity'
 
 /** 集成握手 DTO（integrationHandoffList/subscribe 的投影形状；跨凭据/连接/工作流/验证四类目标）。 */
@@ -102,6 +102,7 @@ type AdapterRegistrationResponse = Promise<{
   ok: boolean
   registration?: DesktopProviderRegistration
   error?: string
+  validation?: HttpConfigurationValidation
 }>
 
 export type DesktopExistingConnectionSummary = {

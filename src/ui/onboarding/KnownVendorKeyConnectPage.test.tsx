@@ -7,9 +7,20 @@ import { getKnownVendor, type KnownVendor } from '../../config/knownVendors'
 import i18n from '../../i18n'
 import { VendorOnboardCard } from './VendorOnboardCard'
 import { KnownVendorKeyConnectPage } from './KnownVendorKeyConnectPage'
+import { CustomVendorManage } from './CustomVendorManage'
+import { OnboardingWizard } from './OnboardingWizard'
+import { confirmAndDeleteVendor } from './vendorDeleteAction'
+
+const confirmDialog = vi.hoisted(() => vi.fn())
+vi.mock('../../design', async importOriginal => ({
+  ...await importOriginal<typeof import('../../design')>(),
+  confirmDialog,
+}))
 
 const write = vi.fn()
 const saved = vi.fn()
+const privateValue = 'fixture-key-PRIVATE'
+const rejected = () => { throw new Error(privateValue) }
 let root: Root
 beforeEach(async () => {
   await i18n.changeLanguage('en')
@@ -121,7 +132,7 @@ it('keeps the old credential stored and associates a rejected replacement with t
   const [id, token] = inputs()
   fill(id, 'fixture-id')
   fill(token, 'fixture-value')
-  write.mockRejectedValueOnce(new Error('401'))
+  write.mockRejectedValueOnce(new Error('401 Unauthorized ' + privateValue))
   await click(i18n.t('onboardingProviders.keyOnly.save'))
   expect(saved).not.toHaveBeenCalled()
   expect(document.querySelector('[data-vendor-key-stored]')?.getAttribute('data-vendor-key-stored')).toBe('yes')
@@ -129,7 +140,8 @@ it('keeps the old credential stored and associates a rejected replacement with t
     expect(field.disabled).toBe(false)
     expect(field.getAttribute('aria-invalid')).toBe('true')
     const descriptions = field.getAttribute('aria-describedby')!.split(' ').map(id => document.getElementById(id)?.textContent)
-    expect(descriptions.join(' ')).toContain('401')
+    expect(descriptions.join(' ')).toContain(i18n.t('generationCommon.observability.error.auth.reason'))
+    expect(descriptions.join(' ')).not.toContain(privateValue)
   }
 })
 
@@ -160,4 +172,158 @@ it('starts with fresh fields when the open page switches platforms', async () =>
   mount({ ...directory, vendorKey: 'second-platform' })
   expect(inputs().map(field => [field.value, field.type])).toEqual([['', 'text'], ['', 'password']])
   expect(write).not.toHaveBeenCalled()
+})
+
+function mountCard(custom: boolean, connected: boolean, catalog: object) {
+  vi.stubGlobal('nomiDesktop', { modelCatalog: catalog })
+  const props = { vendorName: 'Platform', hasApiKey: connected, baseUrl: 'https://fixture.invalid', onChanged: saved }
+  act(() => root.render(<MantineProvider env="test">
+    {custom ? <CustomVendorManage {...props} vendorKey="custom" modelCount={1} fieldLossNoticeAt="2026-10-01" />
+      : <VendorOnboardCard {...props} directory={getKnownVendor('kie')!} models={[]} detailMode />}
+  </MantineProvider>))
+}
+
+function expectFeedback(heading: string) {
+  expect(document.body.textContent).not.toContain(privateValue)
+  expect(document.body.textContent).toContain(heading)
+  expect(saved).not.toHaveBeenCalled()
+}
+
+it.each([true, false])('does not publish a failed credential write (custom=%s)', async custom => {
+  mountCard(custom, true, { upsertVendorApiKey: rejected })
+  await click(i18n.t('onboardingProviders.vendorCard.replace'))
+  fill(inputs()[0], privateValue)
+  await click(i18n.t(custom ? 'onboardingProviders.vendorCard.save' : 'onboardingProviders.vendorCard.unlock'))
+  expectFeedback(i18n.t('modelSetup.saveFailed'))
+  await click(i18n.t('common.cancel'))
+  expect(document.body.textContent).not.toContain(i18n.t('modelSetup.saveFailed'))
+  await click(i18n.t('onboardingProviders.vendorCard.replace'))
+  expect(inputs()[0].value).toBe('')
+})
+
+it.each([true, false])('distinguishes cancellation from a refused disconnect (custom=%s)', async custom => {
+  const clearVendorApiKey = vi.fn(rejected)
+  mountCard(custom, true, { clearVendorApiKey })
+  confirmDialog.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  const label = i18n.t('onboardingProviders.vendorCard.disconnect')
+  await click(label)
+  expect(clearVendorApiKey).not.toHaveBeenCalled()
+  expect(document.body.textContent).not.toContain(i18n.t('onboardingProviders.failure.disconnect'))
+  await click(label)
+  expect(clearVendorApiKey).toHaveBeenCalledOnce()
+  expectFeedback(i18n.t('onboardingProviders.failure.disconnect'))
+})
+
+it('keeps local address validation and hides rejected address details', async () => {
+  const upsertVendor = vi.fn(rejected)
+  mountCard(true, true, { upsertVendor })
+  await click(i18n.t('onboardingProviders.customVendor.editAddress'))
+  fill(inputs()[0], 'incomplete')
+  await click(i18n.t('onboardingProviders.vendorCard.save'))
+  expectFeedback(i18n.t('onboardingProviders.vendorCard.invalidAddress'))
+  expect(upsertVendor).not.toHaveBeenCalled()
+  fill(inputs()[0], 'https://fixture.invalid/new')
+  await click(i18n.t('onboardingProviders.vendorCard.save'))
+  expect(upsertVendor).toHaveBeenCalledExactlyOnceWith({ key: 'custom', baseUrlHint: 'https://fixture.invalid/new' })
+  expectFeedback(i18n.t('modelSetup.saveFailed'))
+})
+
+it('retains the field-loss notice after a refused acknowledgement', async () => {
+  mountCard(true, true, { upsertVendor: rejected })
+  await click(i18n.t('runtime.design.gotIt'))
+  expect(document.querySelector('[data-vendor-field-loss-notice]')).toBeTruthy()
+  expectFeedback(i18n.t('modelSetup.saveFailed'))
+})
+
+it('returns a safe delete failure only after confirming, never for cancel', async () => {
+  const deleteVendor = vi.fn(rejected)
+  vi.stubGlobal('nomiDesktop', { modelCatalog: { deleteVendor } })
+  const args = { vendorKey: 'custom', vendorName: 'Platform', modelCount: 1, onChanged: saved }
+  confirmDialog.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  expect(await confirmAndDeleteVendor(args)).toEqual({ deleted: false })
+  expect(deleteVendor).not.toHaveBeenCalled()
+  const result = await confirmAndDeleteVendor(args)
+  expect(deleteVendor).toHaveBeenCalledExactlyOnceWith('custom')
+  expect(result.deleted).toBe(false)
+  expect(result.error).not.toContain(privateValue)
+  expect(result.error).toContain(i18n.t('onboardingProviders.drawer.deleteVendorDialog.failed'))
+  expect(result.error).toContain(i18n.t('generationCommon.production.description.submissionUnknown'))
+  expect(saved).not.toHaveBeenCalled()
+})
+
+const session = { config: { name: 'Example', baseUrl: 'https://fixture.invalid' }, revision: 6, stage: 'needs_credential' }
+async function mountWizard(onboarding: object, handoff = false) {
+  const close = vi.fn()
+  vi.stubGlobal('nomiDesktop', { onboarding })
+  await act(async () => root.render(<MantineProvider env="test">
+    <OnboardingWizard opened presentation="page" onClose={close} onConnectionConfigured={saved}
+      initialPreset="custom" integrationSessionId={handoff ? 's1' : undefined} />
+  </MantineProvider>))
+  if (!handoff) {
+    fill(inputs()[0], session.config.name)
+    fill(inputs()[1], session.config.baseUrl)
+  }
+  fill(document.querySelector<HTMLInputElement>('input[type="password"]')!, privateValue)
+  await click(i18n.t('modelSetup.saveConnection'))
+  return close
+}
+
+it.each(['rejected', 'returned', 'credential'])('hides private connection failures with one save title (%s)', async source => {
+  const close = await mountWizard({
+    integrationSessionGet: async () => session,
+    integrationSessionSaveCredential: rejected,
+    httpConnectionConfigure: source === 'rejected' ? rejected : async () => ({ ok: false, error: privateValue }),
+  }, source === 'credential')
+  expectFeedback(i18n.t('generationCommon.production.description.submissionUnknown'))
+  expect(document.querySelector('[role="alert"]')?.textContent?.split(i18n.t('modelSetup.saveFailed'))).toHaveLength(2)
+  expect(close).not.toHaveBeenCalled()
+})
+
+it('reports the local session state and cannot save credentials to a retired handoff', async () => {
+  const saveCredential = vi.fn()
+  await mountWizard({ integrationSessionGet: async () => ({ ...session, stage: 'configured' }),
+    integrationSessionSaveCredential: saveCredential }, true)
+  expectFeedback(i18n.t('modelSetup.integrationUnavailable'))
+  expect(saveCredential).not.toHaveBeenCalled()
+})
+
+it('still recognizes the existing generic connection failure without a field code', async () => {
+  await mountWizard({ httpConnectionConfigure: async () => ({ ok: false, error: 'Connection configuration failed' }) })
+  expectFeedback(i18n.t('modelSetup.saveFailedHint'))
+})
+
+it.each([
+  ['api-key-missing', 'onboardingProviders.vendorCard.pasteApiKeyFirst'],
+  ['base-url-invalid', 'onboardingProviders.vendorCard.invalidAddress'],
+  ['proxy-url-invalid', 'modelSetup.invalidProxyUrl'],
+  ['CREDENTIAL_MISSING', 'modelSetup.existingConnectionError.CREDENTIAL_MISSING'],
+  ['NO_MODELS_SELECTED', 'modelSetup.existingConnectionError.NO_MODELS_SELECTED'],
+  ['request-header-invalid', 'generationCommon.observability.error.requestHeaderInvalid.hint'],
+  ['constructor', 'generationCommon.production.description.submissionUnknown'],
+] as const)('retains only the local field advice for %s', async (validation, key) => {
+  await mountWizard({ httpConnectionConfigure: async () => ({ ok: false, validation, error: privateValue }) })
+  expectFeedback(i18n.t(key))
+})
+
+it('does not initiate a credential write after leaving during the revision read', async () => {
+  let finish!: (value: typeof session) => void
+  const get = vi.fn().mockResolvedValueOnce(session).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const saveCredential = vi.fn()
+  const close = await mountWizard({ integrationSessionGet: get, integrationSessionSaveCredential: saveCredential }, true)
+  act(() => root.render(null))
+  await act(async () => finish(session))
+  expect(saveCredential).not.toHaveBeenCalled()
+  expect(saved).not.toHaveBeenCalled()
+  expect(close).not.toHaveBeenCalled()
+})
+
+it('does not close the next page when a credential save completes after leaving', async () => {
+  let finish!: () => void
+  const saveCredential = vi.fn(() => new Promise<void>(resolve => { finish = resolve }))
+  const close = await mountWizard({ integrationSessionGet: async () => session, integrationSessionSaveCredential: saveCredential }, true)
+  expect(saveCredential).toHaveBeenCalledExactlyOnceWith({ sessionId: 's1', expectedRevision: 6, apiKey: privateValue })
+  act(() => root.render(null))
+  await act(async () => finish())
+  expect(saved).toHaveBeenCalledOnce()
+  expect(close).not.toHaveBeenCalled()
 })

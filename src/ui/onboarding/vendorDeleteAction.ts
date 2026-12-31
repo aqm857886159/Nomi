@@ -6,13 +6,14 @@
 import { getDesktopBridge } from '../../desktop/bridge'
 import { confirmDialog } from '../../design'
 import i18n from '../../i18n'
+import { userFailureText, type UserText } from '../../workbench/observability/userText'
 
 export async function confirmAndDeleteVendor(args: {
   vendorKey: string
   vendorName: string
   modelCount: number
   onChanged: () => void
-}): Promise<{ deleted: boolean; error?: string }> {
+}): Promise<{ deleted: boolean; error?: UserText }> {
   const bridge = getDesktopBridge()
   if (!bridge) return { deleted: false }
   const ok = await confirmDialog({
@@ -32,9 +33,7 @@ export async function confirmAndDeleteVendor(args: {
   } catch (e) {
     return {
       deleted: false,
-      error: i18n.t('onboardingProviders.drawer.deleteVendorDialog.failed', {
-        message: e instanceof Error ? e.message : String(e),
-      }),
+      error: userFailureText('onboardingProviders.drawer.deleteVendorDialog.failed', e),
     }
   }
 }

@@ -1,11 +1,14 @@
 import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY_ONBOARDING } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
+import type { HttpConfigurationValidation } from '../../../electron/shared/contracts/providerAdapterContract'
+import type { TranslationKey } from '../../i18n/translationKey'
 import { Stack, Text, PasswordInput, Anchor } from '@mantine/core'
 import { IconCheck } from '@tabler/icons-react'
 import { DesignButton, DesignModal, DesignTextInput, DesignSwitch } from '../../design'
 import { ModelPickerScreen } from './ModelPickerScreen'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { userFailureText } from '../../workbench/observability/userText'
 import type { CustomCallDraftIdentity } from '../../desktop/modelCatalogBridgeTypes'
 import { useDuplicateHostHint } from './useDuplicateHostHint'
 import type {
@@ -35,6 +38,16 @@ const MODEL_KINDS: ModelKind[] = ['text', 'image', 'video', 'audio', 'model3d']
 function asModelKind(value: unknown): ModelKind {
   return (MODEL_KINDS as string[]).includes(String(value)) ? (value as ModelKind) : 'text'
 }
+
+// 只展示主进程明确指向的校验项，不带回密钥字符、请求头或代理地址。
+const CONFIGURATION_HINT = {
+  'api-key-missing': 'onboardingProviders.vendorCard.pasteApiKeyFirst',
+  'base-url-invalid': 'onboardingProviders.vendorCard.invalidAddress',
+  'proxy-url-invalid': 'modelSetup.invalidProxyUrl',
+  CREDENTIAL_MISSING: 'modelSetup.existingConnectionError.CREDENTIAL_MISSING',
+  NO_MODELS_SELECTED: 'modelSetup.existingConnectionError.NO_MODELS_SELECTED',
+  'request-header-invalid': 'generationCommon.observability.error.requestHeaderInvalid.hint',
+} as const satisfies Record<HttpConfigurationValidation, TranslationKey>
 
 export function OnboardingWizard({
   opened,
@@ -117,13 +130,14 @@ export function OnboardingWizard({
     return out
   }, [headerRows])
 
+  const credentialRevision = React.useRef(0)
   React.useEffect(() => {
     if (!opened || !integrationSessionId || !bridge?.onboarding?.integrationSessionGet) return
-    let alive = true
+    const revision = credentialRevision.current
     void bridge.onboarding
       .integrationSessionGet(integrationSessionId)
       .then((value) => {
-        if (!alive || !value || typeof value !== 'object') return
+        if (revision !== credentialRevision.current || !value || typeof value !== 'object') return
         const session = value as Record<string, unknown>
         const config =
           session.config && typeof session.config === 'object' ? (session.config as Record<string, unknown>) : {}
@@ -141,7 +155,7 @@ export function OnboardingWizard({
       })
       .catch(() => undefined)
     return () => {
-      alive = false
+      credentialRevision.current += 1
     }
   }, [opened, integrationSessionId, bridge])
 
@@ -294,12 +308,16 @@ export function OnboardingWizard({
       }
       setSaving(true)
       setConnectionSaveError('')
+      const revision = credentialRevision.current
       try {
         const current = await bridge.onboarding.integrationSessionGet?.(integrationSessionId)
+        if (revision !== credentialRevision.current) return
         const currentRecord = current && typeof current === 'object' ? (current as Record<string, unknown>) : null
         const expectedRevision = Number(currentRecord?.revision || 0)
-        if (currentRecord?.stage !== 'needs_credential' || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1)
-          throw new Error(t('modelSetup.integrationUnavailable'))
+        if (currentRecord?.stage !== 'needs_credential' || !Number.isSafeInteger(expectedRevision) || expectedRevision < 1) {
+          setConnectionSaveError(t('modelSetup.integrationUnavailable'))
+          return
+        }
         // The request retires before discovery completes. Its result belongs to the session on home.
         await saveCredential({
           sessionId: integrationSessionId,
@@ -314,9 +332,10 @@ export function OnboardingWizard({
           models: [],
           savedAt: new Date().toISOString(),
         })
-        onClose()
+        // 已完成的写入仍需刷新目录，不能在用户离开后再次后退。
+        if (revision === credentialRevision.current) onClose()
       } catch (error) {
-        setConnectionSaveError(error instanceof Error ? error.message : t('modelSetup.saveFailedHint'))
+        if (revision === credentialRevision.current) setConnectionSaveError(userFailureText(null, error))
       } finally {
         setSaving(false)
       }
@@ -340,17 +359,18 @@ export function OnboardingWizard({
         models: [],
       })
       if (!res.ok || !res.registration) {
-        setConnectionSaveError(
-          res.error && res.error !== 'Connection configuration failed'
-            ? res.error
-            : t('modelSetup.saveFailedHint'),
-        )
+        if (res.validation && Object.hasOwn(CONFIGURATION_HINT, res.validation)) {
+          setConnectionSaveError(t(CONFIGURATION_HINT[res.validation]))
+        } else {
+          setConnectionSaveError(!res.error || res.error === 'Connection configuration failed'
+            ? t('modelSetup.saveFailedHint') : userFailureText(null, res.error))
+        }
         return
       }
       setSavedConnection(res.registration)
       onConnectionConfigured?.(res.registration)
     } catch (error) {
-      setConnectionSaveError(error instanceof Error ? error.message : t('modelSetup.saveFailedHint'))
+      setConnectionSaveError(userFailureText(null, error))
     } finally {
       setSaving(false)
     }

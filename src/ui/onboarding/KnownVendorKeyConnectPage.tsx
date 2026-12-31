@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { KnownVendor } from '../../config/knownVendors'
 import { DesignButton, VendorLogoImage } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { userFailureText } from '../../workbench/observability/userText'
 import { cn } from '../../utils/cn'
 import { ModelChipGroups, type ChipModel } from './ModelChipGroups'
 import { groupModelsByKind } from './modelChipGrouping'
@@ -95,9 +96,7 @@ function VendorConnection({
       setReplacing(false)
       onSaved()
     } catch (reason) {
-      setError(t('onboardingProviders.keyOnly.saveFailed', {
-        message: reason instanceof Error ? reason.message : String(reason),
-      }))
+      setError(userFailureText('modelSetup.saveFailed', reason))
     } finally {
       setBusy(false)
     }

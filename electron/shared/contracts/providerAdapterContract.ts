@@ -1,4 +1,13 @@
 // Provider Adapter 跨主进程、IPC 与渲染层的中立运行阶段合同（单一真源）。
+import type { ExistingConnectionErrorCode, NomiErrorCode } from "../observability/errorTaxonomy";
+
+/** 保存 HTTP 连接时能明确归属到本地输入的校验问题。 */
+export type HttpConfigurationValidation =
+  | Extract<NomiErrorCode, "api-key-missing" | "request-header-invalid">
+  | Extract<ExistingConnectionErrorCode, "CREDENTIAL_MISSING" | "NO_MODELS_SELECTED">
+  | "base-url-invalid"
+  | "proxy-url-invalid";
+
 export const ADAPTER_RUN_STAGES = [
   "queued",
   "discovering_docs",

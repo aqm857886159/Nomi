@@ -153,12 +153,30 @@ describe("registerProviderAdapterIpc", () => {
       apiKey: "sk-valid",
     });
 
-    expect(badKey).toEqual({ ok: false, code: "START_FAILED", error: byteStringMessage });
+    expect(badKey).toEqual({ ok: false, code: "START_FAILED", error: byteStringMessage, validation: "request-header-invalid" });
     expect(JSON.stringify(badKey)).not.toContain("衣sk-badkey");
     expect(badUrl).toEqual({
       ok: false,
       code: "START_FAILED",
+      validation: "base-url-invalid",
       error: "Provider base URL must begin with http:// or https://",
     });
+  });
+
+  it.each([
+    ["API key is required", "api-key-missing"],
+    ["Provider proxy URL is empty", "proxy-url-invalid"],
+    ["Invalid provider proxy URL: sk-fixture", "proxy-url-invalid"],
+    ["Select at least one model to verify", "NO_MODELS_SELECTED"],
+    ["The saved connection credential needs to be saved again", "CREDENTIAL_MISSING"],
+    ["请求头 X-Test 第 1 位「标」，码点 26631：含非法字符", "request-header-invalid"],
+  ])("carries only the matching validation code for %s", async (message, validation) => {
+    registerProviderAdapterIpc({
+      configureHttpConnection: () => { throw new Error(message); },
+      resumeInterrupted: vi.fn(),
+    } as never);
+    const result = await handlers.get("nomi:integration-certification:http:configure")?.(trustedEvent(), {});
+    expect(result).toMatchObject({ ok: false, code: "START_FAILED", validation });
+    expect(JSON.stringify(result)).not.toContain("sk-fixture");
   });
 });
