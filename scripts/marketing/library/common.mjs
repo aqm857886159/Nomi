@@ -235,7 +235,7 @@ export function renderPromptBlock(text, id, locale) {
 }
 
 /** 对比表（全站所有对比页同一份写法）：宽屏是表格；窄屏一项一块（typeset.css 的 row-cards）。 */
-export function renderCompareTable({ locale, tableClass = '', headHtml, cols, rows }) {
+export function renderCompareTable({ tableClass = '', headHtml, cols, rows }) {
   const body = rows.map((row) => {
     const cells = row.cells.map((cell, index) => {
       const extra = cell.className ? ` class="${cell.className}"` : ''

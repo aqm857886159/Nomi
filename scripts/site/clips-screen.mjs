@@ -1,9 +1,9 @@
 // 认一个成片画面上的字：开头、每一秒、正中、结尾各取一帧。判什么算红在 ../marketing/library/clip-screen.mjs。
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import os from 'node:os'
+import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { modelKey } from '../marketing/library/clip-screen.mjs'
 import { probe, sha256File } from './clips-media.mjs'
 
@@ -29,7 +29,7 @@ export function frameTimes(duration) {
 export function readClipScreen(file, workdir) {
   const binary = ocrBinary(workdir)
   const times = frameTimes(probe(file).duration)
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'nomi-clip-frames-'))
+  const dir = makeTempDir('nomi-clip-frames-')
   try {
     const frames = times.map((time) => {
       const png = path.join(dir, `${time}.png`)
@@ -46,6 +46,6 @@ export function readClipScreen(file, workdir) {
     })
     return { sha256: sha256File(file), names: [...seen.values()] }
   } finally {
-    rmSync(dir, { recursive: true, force: true })
+    cleanupTestTemp(dir)
   }
 }

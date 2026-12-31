@@ -225,14 +225,14 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     `<section class="block" id="video-matrix" aria-labelledby="video-matrix-title">
   <div class="wrap">
     <h2 id="video-matrix-title">${escapeText(c.videoTitle)}</h2>
-    ${renderCompareTable({ locale, tableClass: 'compare-matrix', cols: c.videoCols, rows: videoRows })}
+    ${renderCompareTable({ tableClass: 'compare-matrix', cols: c.videoCols, rows: videoRows })}
     ${note(escapeText(c.videoNote))}
   </div>
 </section>`,
     `<section class="block" id="image-matrix" aria-labelledby="image-matrix-title">
   <div class="wrap">
     <h2 id="image-matrix-title">${escapeText(c.imageTitle)}</h2>
-    ${renderCompareTable({ locale, tableClass: 'compare-matrix', cols: c.imageCols, rows: imageRows })}
+    ${renderCompareTable({ tableClass: 'compare-matrix', cols: c.imageCols, rows: imageRows })}
     ${note(escapeText(c.imageNote))}
   </div>
 </section>`,

@@ -215,17 +215,9 @@ export const NOT_SOURCE_SCANS = Object.freeze({
   'tests/ux/design-lab/pairedRuntime.test.mjs': '测样张运行包的打包工具：readdirSync 只走测试自建临时目录里的 pnpm 链接，不遍历仓库源码做全集断言',
   'tests/ux/design-lab/localRelative.test.mjs': '测同机比较工具：导入闭包的 readdirSync 只枚举工作树外快照缓存，不遍历仓库源码做全集断言',
   'scripts/eng-metrics.node-test.mjs': '测指标脚本：readContracts 喂的是测试自建的临时 docs/fixes 夹具（运行时实测没有遍历仓库目录）',
-  'scripts/build-marketing-site.node-test.mjs': '同 check-site-attribution：validateRetiredPageRedirects 纯函数单测（基线比对的测试在 scripts/site/check-retired-page-redirects.node-test.mjs），不对仓库源码做全集断言；站点整体检查是 CI_ONLY 的 check:site',
+  'scripts/build-marketing-site.node-test.mjs': 'validateRetiredPageRedirects 纯函数单测（基线比对的测试在 scripts/site/check-retired-page-redirects.node-test.mjs），不对仓库源码做全集断言；站点整体检查是 CI_ONLY 的 check:site',
   'scripts/site/check-retired-page-redirects.node-test.mjs': '测基线比对的纯判定与基线引用解析：喂测试自建的 sitemap / _redirects 文本与产物集合（导入闭包里的 readdirSync 只在构建主流程运行，测试不遍历仓库源码）；基线比对本身是 CI 里单独跑的 check-retired-page-redirects.mjs',
-  'scripts/check-site-attribution.node-test.mjs': '测站点扫描函数：喂测试自建的夹具目录（运行时实测没有遍历仓库目录）；站点整体检查是 CI_ONLY 的 check:site',
-  'scripts/check-site-descriptions.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-editorial.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-external-links.node-test.mjs': '同 check-site-attribution：资料卡外链死链检查的本地环回服务器单测，不遍历仓库源码',
-  'scripts/check-site-links.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-locales.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-pricing.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-schema.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-no-lang-redirect.node-test.mjs': '同 check-site-schema：站点扫描函数的夹具单测',
+  'scripts/check-site-editorial.node-test.mjs': '站点扫描函数的夹具单测',
   'scripts/site/scaffold-model-seo.node-test.mjs': '测新模型 SEO 脚手架与 --list-missing CLI：生成与校验均只在 makeTempDir 临时夹具目录运行，不对仓库源码做全集断言',
   'tests/ux/feel-policy.test.mjs': '测 feel-nightly 的收集函数：喂 makeTempDir 建的夹具目录',
   'tests/ux/uiDriverOptions.test.mjs': '测常驻驱动启动参数：readdirSync 只拷一份点名的旧项目库夹具进 makeTempDir 建的临时根；electron-build-artifacts 是经 _launchApp 间接 import 进来的，测试里不调用',
@@ -248,6 +240,8 @@ export const NOT_SOURCE_SCANS = Object.freeze({
  *   · 按文件的名单里的测试若已被模块覆盖，也红（多余，删掉那一条）。
  */
 export const SCAN_MODULES = Object.freeze({
+  'scripts/marketing/html-scan.mjs': { roots: ['scripts/marketing', 'marketing/content', 'marketing/data'], exts: '*', reason: '官网成品页清单：只列 marketing/ 下生成出来的 HTML；成品不进仓，改到生成它的脚本和内容才会变' },
+  'scripts/marketing/fonts.mjs': { roots: ['scripts/marketing', 'marketing/content', 'marketing/data'], exts: '*', reason: '官网每页自带的字：只列生成出来的字体目录，核对缺哪份、多哪份；成品不进仓，改到生成它的脚本和内容才会变' },
   'scripts/marketing/library/skill-references.mjs': { roots: ['skills'], exts: '*', reason: '技能附属资料收集器：只遍历 skills/<skill>/references 与 assets 下的参考文档，不遍历仓库源码' },
   'tests/fixtures/skills/repoSkillTruth.ts': { roots: ['skills'], exts: '*', reason: '内置技能数量真源：只数 skills/ 下带 SKILL.md 的目录并读 frontmatter 的 kind，不遍历仓库源码' },
   'tests/world/oldUserData.mjs': { roots: ['tests/fixtures/old-user-data'], exts: '*', reason: '旧用户数据名册：只列旧数据夹具目录（tests/fixtures/old-user-data），不遍历仓库源码' },
