@@ -112,7 +112,7 @@ Voici ce qu’ont coûté les images de la pub de crème pour les mains, faites 
 
 Les reprises sont en plus, et les échanges avec l’assistant aussi : ces cinq messages, avec Gemini 4 Neon, sont revenus à environ $1.50 au tarif affiché.
 
-En 720p, les mêmes images coûteraient environ $0.64. Le tarif vidéo est le prix public d’APIMart au 25 décembre 2026 ; la photo est au montant qui nous a réellement été facturé. Les prix changent : fiez-vous à l’estimation affichée dans&nbsp;l’application.
+Le tarif vidéo est le prix public d’APIMart au 25 décembre 2026 ; la photo est au montant qui nous a réellement été facturé. Les prix changent : fiez-vous à l’estimation affichée dans&nbsp;l’application.
 
 Avec APIMart intégré, l’estimation s’affiche à côté du bouton d’envoi. Par défaut, rien n’est dépensé sans votre accord, et ce que vous validez est exactement ce qui est envoyé.
 

@@ -112,7 +112,7 @@ Esto es lo que costaron las imágenes del anuncio de crema de manos, hechas una 
 
 Las repeticiones van aparte, y también las conversaciones con el asistente: aquellos cinco mensajes, con Gemini 4 Neon, salieron por unos $1.50 a precio de tarifa.
 
-A 720p, las mismas imágenes costarían unos $0.64. La tarifa de video es el precio público de APIMart del 25 de diciembre de 2026; la foto es lo que se nos cobró de verdad. Los precios cambian, así que guíate por la estimación&nbsp;de&nbsp;la&nbsp;app.
+La tarifa de video es el precio público de APIMart del 25 de diciembre de 2026; la foto es lo que se nos cobró de verdad. Los precios cambian, así que guíate por la estimación&nbsp;de&nbsp;la&nbsp;app.
 
 Con el APIMart integrado, la estimación aparece junto al botón de enviar. Por defecto no se gasta nada hasta que lo apruebas, y se envía exactamente lo que aprobaste.
 

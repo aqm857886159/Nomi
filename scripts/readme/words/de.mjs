@@ -56,7 +56,7 @@ Die Oberfläche ist überall echt, Wartezeiten sind herausgeschnitten. Tatsächl
     total: 'Summe',
     sum: ({ roughUsd }) => roughUsd,
     chat: ({ chatModel, chat }) => `Wiederholungen kommen dazu, Gespräche mit dem Assistenten auch: Die fünf Nachrichten, mit ${chatModel}, kosteten nach Listenpreis rund ${chat}.`,
-    after: ({ higherTier, higherUsd, asOf }) => `In ${higherTier} würden dieselben Bilder rund ${higherUsd} kosten. Der Videopreis ist der öffentliche Preis von APIMart vom ${asOf('de-DE')}; das Foto ist der Betrag, der uns wirklich berechnet wurde. Preise ändern sich, richte dich also nach der Schätzung&nbsp;in&nbsp;der&nbsp;App.`,
+    after: ({ asOf }) => `Der Videopreis ist der öffentliche Preis von APIMart vom ${asOf('de-DE')}; das Foto ist der Betrag, der uns wirklich berechnet wurde. Preise ändern sich, richte dich also nach der Schätzung&nbsp;in&nbsp;der&nbsp;App.`,
     consent: 'Beim eingebauten APIMart steht die Schätzung neben dem Senden-Knopf. Standardmäßig wird nichts ausgegeben, bevor du zustimmst, und gesendet wird genau das, was du freigibst.',
     disclosure: `**Hinweis:** Du nutzt immer deinen eigenen Schlüssel und bezahlst den Anbieter direkt. Nomi schaltet sich nicht dazwischen und verkauft nichts weiter, und du kannst jeden Anbieter gegen deinen eigenen tauschen. Der APIMart-Link auf dieser Seite enthält einen Empfehlungscode.`,
     more: (site) => `Auf Englisch: [Preisliste](${site}/pricing)`,
