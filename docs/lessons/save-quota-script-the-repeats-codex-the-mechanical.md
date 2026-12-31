@@ -36,9 +36,9 @@
   ```bash
   # 先 30 秒探活
   codex exec --skip-git-repo-check -s read-only "Reply with exactly: CODEX_OK" </dev/null
-  # 独立 worktree、关 stdin、脱离会话、日志带 worktree 后缀
-  nohup codex exec -s workspace-write -C <独立 worktree 绝对路径> "$(cat brief.md)" \
-    </dev/null > <scratchpad>/codex-<任务>-<worktree>.log 2>&1 & disown
+  # 独立 worktree、关 stdin、日志带 worktree 后缀，用 run_in_background 起
+  codex exec -s workspace-write -C <独立 worktree 绝对路径> "$(cat brief.md)" \
+    </dev/null > <scratchpad>/codex-<任务>-<worktree>.log 2>&1
   ```
 
   任务书写死四件：**只新增文件（或列明可改的文件）**；**不 commit / push / checkout**；**不跑 gates、Electron、Playwright、pnpm install**；**必须复现的已知数字**当验收（例：「run1 必须得到 121 次调用、45 次重试，对不上先查自己的解析」）。回来后编排会话核数字、读 diff，自己提交。`</dev/null` 的原因见 [codex-exec-background-needs-stdin-closed](codex-exec-background-needs-stdin-closed.md)；`-s read-only` 连 scratchpad 都写不了，要落文件至少 `workspace-write`。
@@ -46,6 +46,6 @@
 - **别续跑大上下文**：工人累计 token > 约 50 万且剩余工作小 → 新开一个，任务书里写清盘上现场（分支、HEAD、哪些文件、哪份报告的哪一章）。盘上现场 + 报告就是交接，不需要它「记得」。
 - **脚本化的两个现成例子**：`scripts/agent-trajectory-report.mjs`（轨迹 JSONL → 工具×错误表、归一化失败正文 Top-N、多轮并排对照、最长重试链）；编排会话 scratchpad 里的 `lanes.sh`（各 worktree 分支/HEAD/脏文件数 + 心跳尾行 + main 最新 + Codex 日志尾，一条命令看全）。
 - **每完成一块立刻 commit + 追加报告 + 写心跳**：额度上限、断网、应用崩溃都会在任意时刻切断工人；没落盘的活 = 白烧的额度。
-- **不许省的**：花钱路真机走查、真实模型数字（工具写对率 / 回合成功率）、编排会话亲眼看截图、跨池独立验收、根因分析。省掉这些换来的是「测试全绿但一用就坏」，返工比省下的贵得多。
+- **不许省的**：花钱路真机走查、真实模型数字（工具写对率 / 回合成功率）、编排会话亲眼看截图、碰底线的由没写它的人看一遍、根因分析。省掉这些换来的是「测试全绿但一用就坏」，返工比省下的贵得多。
 
 **出处**：2026-09-22 用户原话「后续可以考虑一下额度的消耗…在保证质量的前提下…有些是不是可以写自动化脚本，有些也可以发给 codex，当然不是所有」；当晚两路工人 429（`You've hit your session limit`）同时被切断的现场；Codex 探活 `CODEX_OK`（codex-cli 0.155.1）；首个按此法外发的任务 = `scripts/agent-trajectory-report.mjs`。
