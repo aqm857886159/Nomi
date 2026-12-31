@@ -1,5 +1,7 @@
 import { BT709_SETPARAMS, buildColorNormalizeScaleFilter, buildTextOverlayColorFilter } from "./colorNormalize";
 import { filmFrame } from "../shared/filmFrameColors";
+import { clipAudioLinearGain, isClipAudioSilent } from "../shared/timeline/clipAudio";
+import { cleanFraming } from "../shared/timeline/clipFraming";
 import {
   collectVisualTransitionGroups,
   DEFAULT_TRANSITION_FRAMES,
@@ -19,7 +21,6 @@ import {
   framingOverlayPosition,
   labelForClip,
   planVisualTrackSegments,
-  readManifestFraming,
   type VisualTrackSegmentPlan,
   type VisualTrackUnit,
 } from "./exportSegmentPlan";
@@ -77,10 +78,11 @@ function clipAudioProcessingFilters(clip: NomiRenderClip, fps: number): string {
   if (!audio) return "";
 
   const filters: string[] = [];
-  if (audio.muted) {
+  const gain = clipAudioLinearGain(audio);
+  if (gain === 0) {
     filters.push("volume=0");
   } else if (audio.gainDb !== 0) {
-    filters.push(`volume=${formatNumber(10 ** (audio.gainDb / 20))}`);
+    filters.push(`volume=${formatNumber(gain)}`);
   }
   if (audio.fadeInFrames > 0) {
     filters.push(`afade=t=in:st=0:d=${formatSeconds(secondsFromFrames(audio.fadeInFrames, fps))}`);
@@ -110,7 +112,7 @@ function placeClearClip(options: {
 }): string {
   const { resolved, sourceLabel, range, fps, profile, key, filters } = options;
   const tb = frameTimebase(fps);
-  const framing = readManifestFraming(resolved.clip.transform);
+  const framing = cleanFraming(resolved.clip.transform);
   const segmentLabel = labelForClip(key, "segment");
   const fittedLabel = labelForClip(key, "fitted");
   const bgLabel = labelForClip(key, "bg");
@@ -238,8 +240,9 @@ function buildAudioGraph(
       : `[${inputIndex}:a]`;
     const delaySamples = samplesFromSeconds(secondsFromFrames(clip.startFrame, fps));
     const clipDurationFrames = clip.endFrame - clip.startFrame;
-    const sourceStart = secondsFromFrames(clip.sourceStartFrame ?? 0, fps);
-    const sourceEnd = secondsFromFrames(clip.sourceEndFrame ?? (clip.sourceStartFrame ?? 0) + clipDurationFrames, fps);
+    const sourceStartFrames = clip.sourceStartFrame ?? 0;
+    const sourceStart = secondsFromFrames(sourceStartFrames, fps);
+    const sourceEnd = secondsFromFrames(sourceStartFrames + clipDurationFrames, fps);
     const clipAudioFilters = clipAudioProcessingFilters(clip, fps);
     const equalizeDuration = audioSources.length > 1
       ? `,apad,atrim=end_sample=${timelineSamples}`
@@ -297,7 +300,7 @@ function buildOverlayClipLayer(options: {
   filters: string[];
 }): { label: string; position: string } {
   const { resolved, sourceLabel, range, firstFrame, fps, profile, key, filters } = options;
-  const framing = readManifestFraming(resolved.clip.transform);
+  const framing = cleanFraming(resolved.clip.transform);
   const segmentLabel = labelForClip(key, "segment");
   const fittedLabel = labelForClip(key, "fitted");
 
@@ -686,7 +689,7 @@ export function compileFfmpegFiltergraph(input: FfmpegFiltergraphInput): FfmpegF
     filterComplex: filters.join(";"),
     videoOutputLabel,
     audioOutputLabel: audioFilters.length > 0 ? "[aout]" : undefined,
-    audioExpected: audioSources.some(({ clip }) => !clip.audio?.muted),
+    audioExpected: audioSources.some(({ clip }) => !isClipAudioSilent(clip.audio)),
     warnings: transitionResolution.warnings,
     ...(visual.segmentStats ? { segmentStats: visual.segmentStats } : {}),
   };

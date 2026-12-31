@@ -429,7 +429,7 @@ export default function TimelinePreview({
               type={firstReadyShot.mediaType}
               url={firstReadyShot.url}
               thumbnailUrl={firstReadyShot.thumbnailUrl}
-              fit={resolveClipFraming({ type: firstReadyShot.mediaType }, aspectRatio).fit}
+              fit={resolveClipFraming({ type: firstReadyShot.mediaType, sourceAspectRatio: firstReadyShot.sourceAspectRatio }, aspectRatio).fit}
             />
           </div>
         ) : null}

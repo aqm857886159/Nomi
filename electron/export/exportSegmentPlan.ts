@@ -1,5 +1,6 @@
 // 视觉轨分段计划与接缝滤镜发射器：把单条视觉轨切成互不重叠的「空档 / 片段主体 / 转场接缝」，
 // 让未触碰转场的主体帧跳过转场混合直通 concat，并记录每段主体是否满足无损流拷贝条件。
+import { cleanFraming, isSimpleFraming, type ClipFraming } from "../shared/timeline/clipFraming";
 import { DEFAULT_TRANSITION_FRAMES } from "../shared/timeline/transitionRules";
 import {
   BT709_SETPARAMS,
@@ -69,35 +70,7 @@ export type VisualTrackSegmentPlan<TClip extends SegmentClipRef = SegmentClipRef
 
 type OverlayRange = { startFrame: number; endFrame: number };
 
-export type ClipFraming = {
-  fit: "contain" | "cover";
-  scale: number;
-  offsetX: number;
-  offsetY: number;
-};
-
-const DEFAULT_FRAMING: ClipFraming = { fit: "contain", scale: 1, offsetX: 0, offsetY: 0 };
-
-function finiteOr(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
-}
-
-/** 从 clip.transform 读出取景（缺省补默认、清洗、缩放 clamp[0.25,4]，与 src 端 resolveClipFraming 同语义）。 */
-export function readManifestFraming(transform: NomiRenderClip["transform"]): ClipFraming {
-  if (!transform || typeof transform !== "object") return { ...DEFAULT_FRAMING };
-  const raw = transform as Record<string, unknown>;
-  const scale = finiteOr(raw.scale, DEFAULT_FRAMING.scale);
-  return {
-    fit: raw.fit === "cover" ? "cover" : "contain",
-    scale: Math.max(0.25, Math.min(4, scale)),
-    offsetX: finiteOr(raw.offsetX, DEFAULT_FRAMING.offsetX),
-    offsetY: finiteOr(raw.offsetY, DEFAULT_FRAMING.offsetY),
-  };
-}
-
-export function isSimpleFraming(framing: ClipFraming): boolean {
-  return framing.scale === 1 && framing.offsetX === 0 && framing.offsetY === 0;
-}
+export { isSimpleFraming, type ClipFraming };
 
 export function framingOverlayPosition(framing: ClipFraming): { x: string; y: string } {
   return {
@@ -197,7 +170,7 @@ export function emitFramedSegment(options: {
 }): string {
   const { segmentLabel, clip, asset, durationFrames, fps, profile, backgroundColor, key, filters } = options;
   const tb = frameTimebase(fps);
-  const framing = readManifestFraming(clip.transform);
+  const framing = cleanFraming(clip.transform);
   const readyLabel = labelForClip(key, "ready");
 
   if (isSimpleFraming(framing)) {
@@ -345,7 +318,7 @@ export function evaluateBodyStreamCopyEligibility(input: {
     if (asset.fps === undefined || Math.abs(asset.fps - profile.fps) >= 0.01) reasons.push("fps_mismatch");
     if (!classifyInputColor(asset).isAlreadyTargetBt709Tv) reasons.push("color_normalization_required");
   }
-  if (!isSimpleFraming(readManifestFraming(clip.transform))) reasons.push("framing_transform_active");
+  if (!isSimpleFraming(cleanFraming(clip.transform))) reasons.push("framing_transform_active");
   if ((clip.sourceStartFrame ?? 0) + clipOffsetFrames > 0) reasons.push("non_zero_source_trim");
 
   return { eligible: reasons.length === 0, reasons };

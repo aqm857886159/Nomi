@@ -1,7 +1,7 @@
 import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
 import { framingPatchSchema, hasTextLayout } from '../../../../electron/shared/agentCapabilities/timelineVisuals'
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
-import { resolveClipFraming, withFramingAt } from '../clipFraming'
+import { keepFilled, resolveClipFraming, withFramingAt } from '../clipFraming'
 import { viewedAspect, withAspectChosen, withoutAspect } from '../composition'
 import { isFramableClip } from '../framingTarget'
 import { withDefaultLook } from '../textLayout'
@@ -277,14 +277,14 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (!isFramableClip(at.clip)) refuse('clip_framing_unsupported', 'operation.clipId', `${clipId} is sound and has no picture to frame`)
     const patch = framingPatchSchema.safeParse(framing)
     if (!patch.success) return refuse('clip_framing_invalid', 'operation.framing', patch.error.issues[0].message)
-    // 第一次拖动或缩放从眼前的构图开始；没有实际位移时不锁定自动取景。
+    // 第一次拖动或缩放从眼前的构图开始；铺满的画面在内核统一防露黑（人手与助手同一份边界）；没有实际位移时不锁定自动取景。
     const current = resolveClipFraming(at.clip, aspect)
-    const next = {
+    const next = keepFilled(at.clip, aspect, {
       fit: patch.data.fit ?? current.fit,
       scale: patch.data.scale ?? current.scale,
       offsetX: patch.data.offsetX ?? current.offsetX,
       offsetY: patch.data.offsetY ?? current.offsetY,
-    }
+    })
     if (!patch.data.fit && next.scale === current.scale && next.offsetX === current.offsetX && next.offsetY === current.offsetY) return timeline
     return withClip(timeline, at, withFramingAt(at.clip, aspect, next))
   },

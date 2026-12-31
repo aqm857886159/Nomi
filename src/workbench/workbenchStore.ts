@@ -7,7 +7,7 @@ import i18n from '../i18n'
 import { clampAssistantWidth } from './assistantWidthBounds'
 import { commitTimelineEdit, inPresentView, isLookingBack, liveTimeline, selectAdded, shownTimeline, stillThere, type TimelineHost } from './timeline/timelineCommit'
 import { clipsOfNodes, stashDetachedClips, takeDetachedClips, type DetachedClips } from './timeline/timelineDetachedClips'
-import { applyRegeneratedResultToClip } from './generationCanvas/model/buildClipFromGenerationNode'
+import { replaceClipsWithTake, type TakeMediaOverride } from './timeline/replaceClipWithTake'
 import type { GenerationNodeResult } from './generationCanvas/model/generationCanvasTypes'
 import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
 import type { CaptionEdit } from './timeline/kernel/timelineOperationRules'
@@ -196,7 +196,7 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
    * 换成新产物——位置不变（startFrame 不动）、URL 走 providerUrl 优先、trim 越界夹取。
    * 由 in-place 重生成完成后调用（见 generationRunController）。
    */
-  reconcileTimelineForUpdatedNodes: (nodeId: string, result: GenerationNodeResult | null) => void
+  reconcileTimelineForUpdatedNodes: (nodeId: string, result: GenerationNodeResult | null, media?: TakeMediaOverride) => void
   splitTimelineClip: (clipId: string, frame: number) => void
   duplicateTimelineClips: (clipIds: string[]) => void
   copyTimelineClips: (clipIds: string[]) => void
@@ -501,14 +501,17 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const { transitions } = taken.detached
     return { ...commitTimelineEdit(state, [{ kind: 'place', clips, transitions }], { undoable: false }), detachedTimelineClips: taken.remaining }
   }),
-  reconcileTimelineForUpdatedNodes: (nodeId, result) => set(state => {
+  reconcileTimelineForUpdatedNodes: (nodeId, result, media) => {
     const id = String(nodeId || '').trim()
-    const operations = (id ? state.timeline.tracks.flatMap(track => track.clips) : []).flatMap((current) => {
-      const clip = current.sourceNodeId === id ? applyRegeneratedResultToClip(current, result, state.timeline.fps) : current
-      return clip === current ? [] : [{ kind: 'replace' as const, clipId: current.id, clip, regenerated: true as const }]
+    if (!id) return
+    replaceClipsWithTake({
+      set,
+      selectTargets: (timeline) => timeline.tracks.flatMap(track => track.clips).filter((current) => current.sourceNodeId === id),
+      result,
+      byHand: false,
+      media,
     })
-    return commitTimelineEdit(state, operations, { byHand: false }) ?? state
-  }),
+  },
   splitTimelineClip: (clipId, frame) => {
     set(state => commitTimelineEdit(state, [{ kind: 'split', clipId, atFrame: clampInteger(frame, 0) }]) ?? state)
     get().setTimelineSelection([clipId])

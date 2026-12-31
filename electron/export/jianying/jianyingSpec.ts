@@ -2,6 +2,8 @@
 // 剪映草稿格式归 capcut-cli；这里只决定每个字段是原样、换个近的，还是带不过去。
 // 取数只从成片导出的清单（加字幕的框）——两条路看同一份数据，内核改时间轴内存形状也不牵连这里。
 import type { JianyingDifference, JianyingDifferenceCode, JianyingTextLayer } from "../../shared/contracts/jianyingTypes";
+import { clipAudioLinearGain, isClipAudioSilent } from "../../shared/timeline/clipAudio";
+import { cleanFraming } from "../../shared/timeline/clipFraming";
 import type { NomiRenderAsset, NomiRenderClip, NomiRenderManifestV1, NomiRenderTrack, NomiRenderTransition } from "../exportManifest";
 import { MISSING_PICTURE_SECONDS } from "../exportAssetProbe";
 import { collectVisualTransitionGroups } from "../ffmpegFiltergraph";
@@ -114,7 +116,7 @@ export function buildJianyingSpec(input: {
     if (asset.kind !== "image" && sourceStart > 0) item.sourceStart = seconds(sourceStart);
     const audio = clip.audio;
     if (audio && asset.kind !== "image") {
-      const volume = audio.muted ? 0 : 10 ** (audio.gainDb / 20);
+      const volume = clipAudioLinearGain(audio);
       if (volume !== 1) item.volume = volume;
     }
     return { item, frames };
@@ -128,16 +130,16 @@ export function buildJianyingSpec(input: {
     const look: SpecItem = {};
     if (source.width) look.width = source.width;
     if (source.height) look.height = source.height;
-    const framing = clip.transform as { fit?: string; scale?: number; offsetX?: number; offsetY?: number } | undefined;
-    if (framing) {
+    if (clip.transform) {
+      const framing = cleanFraming(clip.transform);
       // 剪映 scale=1 就是「适应」；铺满再乘两个方向缩放比之差。位移单位是半个画布，向上为正。
-      let scale = Math.min(4, Math.max(0.25, framing.scale ?? 1));
+      let scale = framing.scale;
       if (framing.fit === "cover" && source.width && source.height) {
         const ratios = [width / source.width, height / source.height];
         scale *= Math.max(...ratios) / Math.min(...ratios);
       }
-      const x = (framing.offsetX ?? 0) * 2;
-      const y = 0 - (framing.offsetY ?? 0) * 2;
+      const x = framing.offsetX * 2;
+      const y = 0 - framing.offsetY * 2;
       // 和默认摆法一样（铺满但比例相同也算）就不用提。
       if (Math.abs(scale - 1) > 0.001 || x !== 0 || y !== 0) {
         Object.assign(look, { scale, x, y });
@@ -145,7 +147,7 @@ export function buildJianyingSpec(input: {
       }
     }
     const audio = clip.audio;
-    if (audio && asset.kind === "video" && source.hasAudio && !audio.muted && (audio.fadeInFrames > 0 || audio.fadeOutFrames > 0)) {
+    if (audio && asset.kind === "video" && source.hasAudio && !isClipAudioSilent(audio) && (audio.fadeInFrames > 0 || audio.fadeOutFrames > 0)) {
       note("videoAudioFade", clip.id);
     }
     Object.assign(item, look);
@@ -153,7 +155,7 @@ export function buildJianyingSpec(input: {
     if (asset.kind !== "video" || hold <= 0) return { items: [item], startFrame: clip.startFrame };
     note("sourceShort", clip.id);
     // 声音比画面长的那一截没地方放了。
-    if (source.hasAudio && !audio?.muted && (source.durationSeconds ?? 0) * fps >= (clip.sourceStartFrame ?? 0) + frames + 1) note("audioShort", clip.id);
+    if (source.hasAudio && !isClipAudioSilent(audio) && (source.durationSeconds ?? 0) * fps >= (clip.sourceStartFrame ?? 0) + frames + 1) note("audioShort", clip.id);
     // 转场接在这一段的末尾，引用跟着最后一块走。
     delete item.ref;
     const still: SpecItem = { ref: clip.id, path: lastFrames[asset.id], type: "photo", start: seconds(clip.startFrame + frames), duration: seconds(hold), ...look };
@@ -220,7 +222,7 @@ export function buildJianyingSpec(input: {
       if (!lane) tracks.push((lane = { type: "audio", name, items: [] }));
       lane.items.push(mediaItem(entry).item);
       const audio = entry.clip.audio;
-      if (audio && !audio.muted && (audio.fadeInFrames > 0 || audio.fadeOutFrames > 0)) {
+      if (audio && !isClipAudioSilent(audio) && (audio.fadeInFrames > 0 || audio.fadeOutFrames > 0)) {
         operations.push({ op: "audio-fade", target: entry.clip.id, fadeIn: seconds(audio.fadeInFrames), fadeOut: seconds(audio.fadeOutFrames) });
       }
     });
