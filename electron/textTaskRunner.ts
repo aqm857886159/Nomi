@@ -24,18 +24,12 @@ import { desktopT } from "./i18n";
 import { billingKindForTaskKind, findExecutableModelForTask, type TaskRequest, type TaskResult } from "./runtime";
 import type { Model, Vendor } from "./catalog/types";
 import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
-import type { NormalizedRecipe } from "./vendor/provenance";
+import { buildNormalizedRecipe, type NormalizedRecipe } from "./vendor/provenance";
 import { traceVendorCompleted, traceVendorRequested } from "./events/vendorCallTrace";
 
 /** 用量页只需要知道哪家、哪个模型、哪一类；文字/识图不把整段提示词和对话历史写进项目事件日志。 */
 function textTaskTraceRecipe(vendor: Vendor, model: Model, kind: TaskRequest["kind"]): NormalizedRecipe {
-  return {
-    vendorKey: vendor.key,
-    modelKey: model.modelAlias || model.modelKey,
-    kind,
-    prompt: "",
-    params: {},
-  };
+  return buildNormalizedRecipe({ vendor, model, request: { kind, prompt: "" } });
 }
 
 /** 迁移前的缺省温度（streamTextTask 没给就是 0.7）。 */
