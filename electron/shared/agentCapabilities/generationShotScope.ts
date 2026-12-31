@@ -248,7 +248,7 @@ export const SCOPE_INTENT_TABLE: Readonly<Record<GenerationScopeIntent, Readonly
 
 /**
  * 助手点的这几镜按哪条意图判。有图的能不能再出一张，只看它在这一次调用里写没写「再出一版」：
- * 全自动档没有报价卡，点错一镜当场扣钱，不能靠它自己数对哪几镜已经有图。
+ * 全自动档里助手自己排的镜头没有报价卡，点错一镜当场扣钱，不能靠它自己数对哪几镜已经有图。
  */
 export function agentOfferIntent(anotherTake: unknown): GenerationScopeIntent {
   return anotherTake === true ? "shot-row" : "agent-offer";

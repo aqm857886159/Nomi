@@ -247,7 +247,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
   const waited = new Map<string, RuntimeToolDecision>()
   /**
    * 已经替他问过、或直接开跑过「再出一版」的镜，按「他说的哪一句 + 哪份方案 + 哪一镜」记。
-   * 同一句话助手会办两遍；全自动档没有报价卡，第二遍就是第二笔钱。只活在这条对话里：重开后续跑的那一轮花钱一律重新点头。
+   * 同一句话助手会办两遍；全自动档里助手自己排的镜头没有报价卡，第二遍就是第二笔钱。只活在这条对话里：重开后续跑的那一轮花钱一律重新点头。
    */
   const retaken = new Set<string>()
   let disposed = false

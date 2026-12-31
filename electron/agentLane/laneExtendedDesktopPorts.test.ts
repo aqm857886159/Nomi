@@ -574,7 +574,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
     expect(generation.tryExecute).toHaveBeenCalledTimes(1)
   })
 
-  // 全自动档没有报价卡：同一句「重做一张」助手叫两遍，第二遍就是第二笔钱。
+  // 全自动档里助手自己排的镜头没有报价卡：同一句「重做一张」助手叫两遍，第二遍就是第二笔钱。
   describe('同一句话只替他再出一次', () => {
     const redo: RuntimeToolCall = { toolName: 'generate', args: { shotIds: ['node-1'], anotherTake: true }, toolCallId: 'redo-1' }
     type Offer = Awaited<ReturnType<NonNullable<ReturnType<LaneExtendedDesktopPortsInput['generation']>>['tryExecute']>>

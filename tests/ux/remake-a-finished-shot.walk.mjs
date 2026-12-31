@@ -144,7 +144,7 @@ try {
   await win.locator(`${CANVAS_PANEL} [data-v4-control="permission"]`).first().waitFor()
   await redoOne(win, 'en', 'en')
 
-  // ⑤ 「直接生成」没有报价卡，点错一张当场扣钱。
+  // ⑤ 「直接生成」档：没写「再出一版」一张不发；写了，按分镜方案出图照旧每批问一次。
   await freshTalk(win, 'en')
   await switchToDirectTier(win.locator(CANVAS_PANEL))
   now = await filmNow(win)
@@ -154,12 +154,16 @@ try {
   expect(walk.fixture.images, '一次都没发给供应商').toHaveLength(sent)
   await freshTalk(win, 'en')
   const again = await ask(win, 'en-direct', [{ card: 5 }, ' one more take'], { shotIds: [nodeOf(5)], anotherTake: true }, 'Shot 5 is being redone.')
+  await expect(quote, '这一批照旧问一次').toBeVisible({ timeout: LONG })
+  await expect(quote, '卡上只有第 5 镜').toContainText('Still hot')
+  await walk.snap('en-3-direct-tier-quote')
+  expect(walk.fixture.images, '点头之前一次都没发').toHaveLength(sent)
+  await clickOrFail(quote.locator('[data-spend-confirm-action="confirm"]'), '点头出第 5 镜')
   await expect.poll(async () => (await filmNow(win)).cards[nodeOf(5)] !== now.cards[nodeOf(5)], { message: '新的一张出来了', timeout: LONG }).toBe(true)
   await again.done
   expect(sentPrompts(sent), '只发了第 5 镜一张').toEqual([expect.stringContaining('Still hot')])
-  await walk.snap('en-3-direct-tier')
   walk.report.sentPrompts = sentPrompts()
-  walk.report.verified = ['a-finished-shot-can-be-redone-after-his-nod', 'the-old-take-stays', 'shots-with-pictures-stay-out-unless-named-for-a-redo', 'the-rest-means-only-the-ones-without-pictures', 'no-quote-tier-never-redoes-by-mistake']
+  walk.report.verified = ['a-finished-shot-can-be-redone-after-his-nod', 'the-old-take-stays', 'shots-with-pictures-stay-out-unless-named-for-a-redo', 'the-rest-means-only-the-ones-without-pictures', 'direct-tier-never-redoes-by-mistake']
 } catch (error) {
   failure = error
   process.exitCode = 1
