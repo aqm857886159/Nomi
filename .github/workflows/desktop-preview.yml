@@ -46,7 +46,7 @@ jobs:
           NOMI_INTAKE_TOKEN: ${{ secrets.NOMI_INTAKE_TOKEN }}
         run: pnpm run build
       - name: Package Nomi Preview for Apple Silicon
-        run: pnpm exec electron-builder --config electron-builder.preview.cjs --mac dmg --arm64 --publish never
+        run: pnpm exec electron-builder --config build/electron-builder.preview.cjs --mac dmg --arm64 --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: nomi-preview-mac-arm64
@@ -79,7 +79,7 @@ jobs:
           NOMI_INTAKE_TOKEN: ${{ secrets.NOMI_INTAKE_TOKEN }}
         run: pnpm run build
       - name: Package Nomi Preview for Windows
-        run: pnpm exec electron-builder --config electron-builder.preview.cjs --win nsis --x64 --publish never
+        run: pnpm exec electron-builder --config build/electron-builder.preview.cjs --win nsis --x64 --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: nomi-preview-windows-x64

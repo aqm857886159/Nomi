@@ -41,23 +41,6 @@ function symbolEvidence(symbol) {
   return { symbol, present: matches.length > 0, files: matches }
 }
 
-function catalogSummary() {
-  const catalogPath = path.join(repoRoot, 'model-catalog.json')
-  if (!fs.existsSync(catalogPath)) return { present: false, enabledTextModels: 0 }
-  try {
-    const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'))
-    const models = Array.isArray(catalog.models) ? catalog.models : []
-    return {
-      present: true,
-      vendors: Array.isArray(catalog.vendors) ? catalog.vendors.length : 0,
-      models: models.length,
-      enabledTextModels: models.filter((model) => model.enabled && model.kind === 'text').length,
-    }
-  } catch {
-    return { present: true, readable: false, enabledTextModels: 0 }
-  }
-}
-
 const ui = {
   launched: false,
   projectCreated: false,
@@ -154,7 +137,6 @@ const report = {
   environment: {
     platform: process.platform,
     node: process.version,
-    modelCatalog: catalogSummary(),
     note: '无可用文本模型；未运行模型质量、agentTurns、token 或真实 time-to-outcome。',
   },
   ui,
@@ -196,7 +178,6 @@ const lines = [
   `- 已实现相关 surface：Prompt 选择器=${ui.creationPromptPicker}，浏览器=${ui.browserEntry}，素材库=${ui.assetLibraryEntry}。`,
   `- 空白项目当前 DOM：Prompt 选择器=${ui.creationPromptPickerRendered}，浏览器=${ui.browserEntryRendered}，素材库=${ui.assetLibraryRendered}；未挂载不等于未实现。`,
   `- 当前缺失入口：结构化补问=${!ui.structuredElicitation}，权利筛选=${!ui.rightsFilter}，能力库=${!ui.capabilityLibrary}。`,
-  `- 模型目录：${report.environment.modelCatalog.enabledTextModels} 个已启用文本模型。`,
   '',
   '## 复跑门',
   '',

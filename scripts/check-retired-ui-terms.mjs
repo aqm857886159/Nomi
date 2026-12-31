@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer'
 import { globSync, lstatSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { withoutBreakMarks } from './marketing/html-scan.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const glossary = 'docs/GLOSSARY.md'
@@ -29,13 +30,13 @@ function retiredTerms() {
 
 const terms = retiredTerms()
 // marketing/assets/demo/ 是 build:site 现打包的官网活演示；marketing/skills/*/files/ 是第三方上游技能的附属参考原文（noindex），两者都不是 Nomi 自写界面文案。
-const publicFiles = globSync(['README*.md', 'marketing/**/*', 'marketing-docs/src/content/docs/**/*', 'docs/help/**/*'], { cwd: root, exclude: ['marketing/assets/demo/**', 'marketing/skills/*/files/**'] })
+const publicFiles = globSync(['README*.md', 'docs/readme/*.md', 'marketing/**/*', 'marketing-docs/src/content/docs/**/*', 'docs/help/**/*'], { cwd: root, exclude: ['marketing/assets/demo/**', 'marketing/skills/*/files/**'] })
 for (const file of publicFiles) {
   const absolute = path.join(root, file)
   if (!lstatSync(absolute).isFile()) continue
   const bytes = readFileSync(absolute)
   if (bytes.includes(0) || !isUtf8(bytes)) continue
-  const text = bytes.toString()
+  const text = file.endsWith('.html') ? withoutBreakMarks(bytes.toString()) : bytes.toString()
   const matches = terms.filter((term) => text.includes(term))
   if (!matches.length) continue
 

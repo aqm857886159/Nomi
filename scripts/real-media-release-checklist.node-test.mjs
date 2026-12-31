@@ -27,14 +27,14 @@ function fixture() {
     'scripts/check-real-media-fixture.mjs': "const hint = 'requireRealMediaAssets()'",
     'tests/ux/comment.walk.mjs': '// requireRealMediaAssets([])\nconst message = "NOMI_REAL_MEDIA_DIR"',
     'tests/ux/video.rehearsal.walk.mjs': 'run({realMedia: false})',
-    'vitest.realMedia.config.ts': 'export default { test: {include: REAL_MEDIA_TESTS} }',
+    'tests/vitest.realMedia.config.ts': 'export default { test: {include: REAL_MEDIA_TESTS} }',
     'vitest.config.ts': 'export const REAL_MEDIA_TESTS = ["**/*.realMedia.test.ts"]',
   }))
   return {
     files, docs: '### 真素材演练发版门\n`pnpm run release:real-media-checklist`',
     scripts: {
       'release:real-media-checklist': 'node ./scripts/real-media-release-checklist.mjs',
-      'test:real-media': 'vitest run --config vitest.realMedia.config.ts',
+      'test:real-media': 'vitest run --config tests/vitest.realMedia.config.ts',
       'perf:scenarios': 'node scripts/perf-scenarios.mjs', 'eval:journey': 'node scripts/eval-journey.mjs',
     },
     registry: {
@@ -208,7 +208,7 @@ test('文档断链、车道断链、登记漂移、未知素材与缺失判据�
   for (const change of [
     input => { input.docs = '<!-- pnpm run release:real-media-checklist -->' },
     input => { input.scripts['release:real-media-checklist'] = 'node old.mjs' },
-    input => input.files.delete('vitest.realMedia.config.ts'),
+    input => input.files.delete('tests/vitest.realMedia.config.ts'),
     input => input.files.delete(live),
     input => input.files.set(bench, "requireRealMediaAssets(['missing'])"),
     input => input.journeys.splice(0),
