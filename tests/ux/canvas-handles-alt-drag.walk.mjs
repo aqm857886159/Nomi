@@ -295,7 +295,8 @@ async function stageBlankTarget(avoid = []) {
   const stage = await rectOf(CANVAS_STAGE_SELECTOR)
   return win.evaluate(({ stage, avoid }) => {
     for (const ry of [0.78, 0.7, 0.62, 0.3, 0.22]) {
-      for (const rx of [0.7, 0.62, 0.55, 0.45, 0.35, 0.8]) {
+      // 1280px 窗口选中图片时，生成框和右侧的卡会挡住中、右两列，左侧仍有整片空白。
+      for (const rx of [0.7, 0.62, 0.55, 0.45, 0.35, 0.8, 0.2]) {
         const x = stage.left + stage.width * rx
         const y = stage.top + stage.height * ry
         const hit = document.elementFromPoint(x, y)
@@ -528,7 +529,8 @@ try {
     const newFrameId = await win.evaluate((selector) => Array.from(document.querySelectorAll(selector)).map((el) => el.getAttribute('data-group-id')).find((id) => id !== 'frame-rain') ?? null, CANVAS_FRAME_SELECTOR)
     const copyRect = newFrameId ? await canvasRectOf(`${CANVAS_FRAME_SELECTOR}[data-group-id="${newFrameId}"]`) : null
     const frameAfter = await canvasRectOf(frameSel)
-    const addedNodes = (await nodeIds()).filter((id) => !nodesBefore.includes(id))
+    // 选中框的连线端口也投影为 React Flow 节点，id 就是框 id。框单独计数，只数它的成员卡。
+    const addedNodes = (await nodeIds()).filter((id) => id !== newFrameId && !nodesBefore.includes(id))
     const deviation = copyRect ? { dx: Math.round(copyRect.x - (frameBefore.x + delta.x)), dy: Math.round(copyRect.y - (frameBefore.y + delta.y)) } : null
     results.altDragFrame = { framesBefore, framesAfter, addedNodes, deviation, originalMoved: { dx: Math.round(frameAfter.x - frameBefore.x), dy: Math.round(frameAfter.y - frameBefore.y) } }
     check(framesAfter === framesBefore + 1 && addedNodes.length === 2, 'B2·Alt 拖框：多出一个框 + 两张成员副本', { framesBefore, framesAfter, addedNodes })
@@ -572,13 +574,18 @@ try {
     expect(target2, '舞台里找不到放结果副本的空白处').not.toBeNull()
     await humanDrag(grab2, target2, { alt: true })
     const added = (await nodeIds()).filter((id) => !before.includes(id))
-    const copy = added[0] ? await rectOf(sel(added[0])) : null
     const copyUrl = added[0] ? await waitNodeImageSrc(added[0]) : null
-    const deviation = copy ? { dx: Math.round(copy.cx - target2.x), dy: Math.round(copy.cy - target2.y) } : null
+    // 等解码后的真实卡面落定再量，避免量到默认尺寸占位卡（#618）。
+    if (copyUrl) {
+      await win.locator(`${sel(added[0])} img`).first().evaluate((img) => img.decode())
+      await waitForVisualQuiescence(win)
+    }
+    const copy = added[0] ? await rectOf(sel(added[0])) : null
+    const deviation = copy ? { dx: copy.cx - target2.x, dy: copy.cy - target2.y } : null
     const versionCards = await grid.locator('[data-version-identity]').count()
     results.altDragResult = { added, deviation, copyUrl, versionCards }
     check(added.length === 1, 'B3·Alt 拖第 2 张版本卡 → 多出一张独立卡', added)
-    check(deviation && Math.abs(deviation.dx) <= 3 && Math.abs(deviation.dy) <= 3, 'B3·新卡中心落在松手点（屏幕 px 偏差 ≤3）', deviation)
+    check(deviation && Math.hypot(deviation.dx, deviation.dy) <= 3, 'B3·新卡中心落在松手点（屏幕 px 偏差 ≤3）', deviation)
     check(Boolean(copyUrl && copyUrl.includes('frame-b.png')), 'B3·新卡是第 2 张版本卡那张图', { copyUrl })
     check(versionCards === 1, 'B3·原节点仍是 2 个版本（主图在节点上，宫格 1 张旧版）', { versionCards })
     await shot('07-alt-drag-result-version')
