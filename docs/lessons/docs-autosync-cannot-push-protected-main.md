@@ -8,4 +8,4 @@
 
 [GitHub 官方触发规则](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow#triggering-a-workflow-from-a-workflow)说明默认 token 的 push 不递归启动工作流；当时自动 PR 的 opened/synchronize/reopened 工作流可能需要维护者批准。防循环可以依赖这项 token 语义，但不能把它描述成无人值守 CI。修复 PR 全绿只证明修复分支的检查通过。
 
-后来发现缺少状态的方案会被统一标为待拍板，已交付的工作也会进入待办。现在由作者核实状态，按需运行 `pnpm run gen:ledger` 和 `pnpm run check:ledger`。
+后来发现缺少状态的方案会被统一标为待拍板，已交付的工作也会进入待办。现在由作者核实状态，按需运行 `pnpm run gen:ledger`。

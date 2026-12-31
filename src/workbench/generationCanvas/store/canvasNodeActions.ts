@@ -154,7 +154,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
           : { area, areaSize: undefined }
         const stageArea = autoSelected ? stageCanvasRect(categoryId, view) : null
         nextNode.position = resolveInsertionPosition(
-          input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area,
+          nextNode, requested, siblings, 6, bounds.area, bounds.areaSize, stageArea, area,
           autoSelected ? landing?.preferred : undefined,
         )
       }
@@ -431,19 +431,12 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     // 变体落点经同分类避让：默认贴在原卡右下 +40，被占则螺旋挪开，不压住原卡或邻卡。
     const dupSiblings = state.nodes.filter((candidate) => (candidate.categoryId || 'shots') === (node.categoryId || 'shots'))
     const preferredDupPosition = { x: node.position.x + 40, y: node.position.y + 40 }
-    let dupPosition = resolveInsertionPosition(node.kind, preferredDupPosition, dupSiblings, 6, null, occupiedSize(node))
+    let dupPosition = resolveInsertionPosition(node, preferredDupPosition, dupSiblings)
     // Keep a duplicate in the usable canvas when the first free spiral slot
     // happens to be above/left of the origin. The below-source fallback still
     // goes through the shared collision resolver and preserves spacing.
     if (dupPosition.x < 0 || dupPosition.y < 0) {
-      dupPosition = resolveInsertionPosition(
-        node.kind,
-        { x: node.position.x, y: node.position.y + resolveNodeVisualSize(node).height + 48 },
-        dupSiblings,
-        6,
-        null,
-        occupiedSize(node),
-      )
+      dupPosition = resolveInsertionPosition(node, { x: node.position.x, y: node.position.y + resolveNodeVisualSize(node).height + 48 }, dupSiblings)
     }
     const nextNode = createGenerationNode({
       id: createNodeId(node.kind),
@@ -540,12 +533,9 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     // 固定偏移会直接压上去）。比同分类——目标分类 id，不是源分类。
     const copySiblings = get().nodes.filter((candidate) => (candidate.categoryId || 'shots') === (id || 'shots'))
     const copyPosition = resolveInsertionPosition(
-      source.kind,
+      source,
       { x: source.position.x + CLIPBOARD_OFFSET, y: source.position.y + CLIPBOARD_OFFSET },
       copySiblings,
-      6,
-      null,
-      occupiedSize(source),
     )
     const copiedNode: GenerationCanvasNode = {
       ...rest,
