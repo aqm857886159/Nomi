@@ -144,14 +144,14 @@ function nomiCopy(locale, facts, hasTry) {
         `想看源码、自己改（${facts.license}）`,
         '项目和素材想放在自己电脑的普通文件夹里，不想建账号',
         '不想按月交会员费，生成花多少就付渠道多少',
-        '想在每一镜点生成之前就看到这一镜的预估价',
+        '想先看到这一镜大约花多少，再决定点不点生成',
         '想让 Claude Code、Codex 通过本机 MCP 直接操作项目',
       ]
     : [
         `You want to read and modify the source (${facts.license})`,
         'You want projects and assets in a plain folder on your own computer, with no account',
         'You do not want a monthly membership and prefer to pay only for what you generate',
-        'You want to see an estimate for each shot before you press generate',
+        'You want to see roughly what a shot costs before you decide to generate it',
         'You want Claude Code or Codex to drive the project through the local MCP server',
       ]
   const faq = zh
@@ -173,8 +173,8 @@ function nomiCopy(locale, facts, hasTry) {
 function answerText(locale, facts) {
   const zh = locale === 'zh-CN'
   return zh
-    ? `${libtv.summary.text[locale]}Nomi 是开源桌面应用（${facts.license}）：项目是你电脑上的一个普通文件夹，生成费用直接付给你接入的渠道，每一镜点生成之前先看到预估价。要团队协作、一个账号就用上很多模型，选 LibTV；要开源、本地项目文件夹、不订阅、看清每一镜的钱，选 Nomi。`
-    : `${libtv.summary.text[locale]} Nomi is an open-source desktop app (${facts.license}): a project is a plain folder on your computer, you pay your connected provider directly, and you see an estimate before every shot. Pick LibTV for teamwork and many models behind one account; pick Nomi for open source, a local project folder, no subscription and a clear price per shot.`
+    ? `${libtv.summary.text[locale]}Nomi 是开源桌面应用（${facts.license}）：项目是你电脑上的一个普通文件夹，生成费用直接付给你接入的渠道；能估价的模型，点生成之前先看到大约花多少。要团队协作、一个账号就用上很多模型，选 LibTV；要开源、本地项目文件夹、不订阅，选 Nomi。`
+    : `${libtv.summary.text[locale]} Nomi is an open-source desktop app (${facts.license}): a project is a plain folder on your computer, you pay your connected provider directly, and when a run can be estimated you see the price before you click. Pick LibTV for teamwork and many models behind one account; pick Nomi for open source, a local project folder and no subscription.`
 }
 
 export function metaFor(locale) {

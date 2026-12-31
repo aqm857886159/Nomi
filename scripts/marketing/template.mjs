@@ -178,11 +178,12 @@ function renderCost(content, locale) {
 </section>
 <section class="block" aria-labelledby="same-models-title">
   <div class="wrap reading">
-    <div class="stack">
+    <div class="words">
       <h2 id="same-models-title">${lines(price.titleLines)}</h2>
       <p class="body">${escapeText(price.body)}</p>
+      <div class="actions"><a class="text-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(price.more)} →</a></div>
     </div>
-    <div class="stack">${renderPriceTable(locale)}<div class="actions"><a class="text-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(price.more)} →</a></div></div>
+    ${renderPriceTable(locale)}
   </div>
 </section>`
 }
