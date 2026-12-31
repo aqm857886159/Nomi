@@ -77,9 +77,9 @@ export function drawCardPlan({ name, ratio, references }) {
   const offered = aspect?.options?.find((option) => String(option.value) === ratio) ?? stop(`${name} 的画幅没有 ${ratio} 这一档`)
   const resolution = controls.find((control) => control.key === 'resolution')
   const wireModel = normalizeApimartCanonicalModelId({ model: entry.modelKey }).model
-  const display = modeDisplayKind(base, mode)
+  // 图片卡底栏没有方式格：连上参考图就是改图，所以这里不给菜单上的名字。
   const plan = {
-    modeId: mode.id, menuKind: display === 'other' ? null : display, menuTerm: mode.vendorTerm,
+    modeId: mode.id,
     sets: [{ key: aspect.key, label: aspect.label, value: offered.value }],
     // 发给供应商的画幅键叫 size（目录的 paramMap）。
     expected: { model: wireModel, size: offered.value, ...(resolution ? { resolution: resolution.defaultValue } : {}) },

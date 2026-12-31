@@ -160,9 +160,9 @@ async function checkModel(win, card) {
 async function setUpTake(win, take, pictureNodes) {
   const composer = await addCard(win, take, CARD_KIND, { x: take.column * 720, y: 900 })
   // 先连图再选方式：没放图时要图的方式是灰的。连的顺序就是提示词里「图1、图2、图3」的顺序。
-  for (const from of pictureNodes) await win.evaluate(({ from, to, mode }) => window.__nomiCanvasStore.getState().connectNodes(from, to, mode), { from, to: take.nodeId, mode: WAY === 'firstFrame' ? 'first_frame' : 'reference' })
+  for (const from of pictureNodes) await win.evaluate(({ from, to, mode }) => window.__nomiCanvasStore.getState().connectNodes(from, to, mode), { from, to: take.nodeId, mode: !DRAW && WAY === 'firstFrame' ? 'first_frame' : 'reference' })
   if (take.plan.menuKind) await pickMode(win, composer, 'zh', take.plan.menuKind)
-  else await pickModeByName(win, composer, 'zh', take.plan.menuTerm)
+  else if (take.plan.menuTerm) await pickModeByName(win, composer, 'zh', take.plan.menuTerm)
   for (const set of take.plan.sets) await setParameter(win, take, set)
   await fillPrompt(composer, PROMPT)
   await checkModel(win, take)
