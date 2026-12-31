@@ -38,7 +38,8 @@ $RunOnTestVolume = {
       @($cases | Where-Object { $_.status -ne 'passed' }).Count -or !$receipt.rename.bytesPreserved) {
     throw 'Expected all five real-volume asset cases and intact rename control'
   }
-  & git diff --quiet HEAD --
+  # 测试用的家目录是新建的，读不到 runner 那份长路径设置，夹具里的长文件名会被当成「改过」。
+  & git -c core.longpaths=true diff --quiet HEAD --
   if ($LASTEXITCODE) { throw 'Source changed during verification' }
   $receipt.passed = $true
 }
