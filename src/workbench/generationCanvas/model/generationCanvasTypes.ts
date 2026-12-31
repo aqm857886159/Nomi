@@ -1,4 +1,5 @@
 import type { ProgressNarrationContext, RunLifecyclePhase } from '../../observability/narrate'
+import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { TaskCancelRoute } from './taskCancelRoute'
 import type { GenerationNodeKind } from './generationNodeKinds'
 import type { BuiltinCategoryId, NodeRenderKind } from '../../project/projectCategories'
@@ -188,6 +189,8 @@ export type GenerationNodeRunRecord = {
   status: GenerationNodeRunStatus
   /** 这次运行发给谁（提交那一刻固定，见 GenerationNodeRunAttempt）。制作流程写的记录不带它。 */
   attempt?: GenerationNodeRunAttempt
+  /** 这笔生成点头时的报价，归 resultId / resultIds 对应的版本共有。旧记录没有就不补猜。 */
+  approvedPrice?: PricedItem
   /** 运行所属项目（提交那一刻固定）。旧记录没有这一栏：由记录所在项目派生，派生不出即拒绝找回。 */
   projectId?: string
   taskId?: string

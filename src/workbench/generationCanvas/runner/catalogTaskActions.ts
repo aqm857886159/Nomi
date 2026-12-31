@@ -553,7 +553,7 @@ async function runCatalogGenerationTaskWithFeedback(
   }
   // S2 进度报告:每个阶段说人话(narrate 注册表),治"卡 30 秒像死了"(bug② 根因之一:
   // 此前轮询拿到 status 后随手丢弃,且无任何阶段回报)。
-  const report = (phase: RunLifecyclePhase, identity: { taskId?: string; cancel?: TaskCancelRoute } = {}, ctx?: ProgressNarrationContext) =>
+  const report = (phase: RunLifecyclePhase, identity: { taskId?: string; cancel?: TaskCancelRoute; approvedPrice?: TaskResultDto['approvedPrice'] } = {}, ctx?: ProgressNarrationContext) =>
     options.onProgress?.({ ...identity, heartbeat: { phase, message: narrateProgress(phase, ctx) } })
   report('resolving')
   const { executableNode, vendor, request } = await prepareCatalogTaskRequest(node, options, (step) => awaitWithinPhase(step, guard))
@@ -636,7 +636,10 @@ async function runCatalogGenerationTaskWithFeedback(
   // 别的供应商没有能停下上游的路（停了钱照花、上游照跑），不声明，停止钮就不出现。
   const cancel: TaskCancelRoute | undefined = comfyWatching ? { via: 'comfyui-interrupt', promptId: initialResult.id }
     : isLocalTaskJobId(initialResult.id) ? { via: 'local-job', jobId: initialResult.id } : undefined
-  report('waiting', { taskId: initialResult.id, ...(cancel ? { cancel } : {}) })
+  report('waiting', {
+    taskId: initialResult.id, ...(cancel ? { cancel } : {}),
+    ...(initialResult.approvedPrice ? { approvedPrice: initialResult.approvedPrice } : {}),
+  })
   if (comfyWatching && initialResult.id !== watchedPromptId) {
     if (watchedPromptId) unwatchComfyuiProgress(watchedPromptId)
     const registered = await awaitWithinPhase(watchComfyuiProgress({

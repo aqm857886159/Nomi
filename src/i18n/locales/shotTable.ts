@@ -53,7 +53,7 @@ export const zhShotTable = {
     useNewThenRest: '第 {{shot}} 镜用新的这条，接着拍其余的', keepOldThenRest: '第 {{shot}} 镜还用原来那条，接着拍其余的',
     newFilm: '新片', filmFacts_one: '{{count}} 镜 · {{aspect}}', filmFacts_other: '{{count}} 镜 · {{aspect}}', playFilm: '从头看这条片子', exportFilm: '导出', openInEdit: '去剪辑',
     whole: '拍完约 {{price}}', wholeAtLeast: '拍完至少 {{price}}', spent: '一共花了约 {{price}}', spentAtLeast: '一共至少花了 {{price}}',
-    costReading: '拆片', costReferences: '参考图', costShots_one: '{{count}} 镜', costShots_other: '{{count}} 镜', costReshoots: '重拍',
+    spentUnknown: '至少有一笔费用未知', costReading: '拆片', costReferences: '参考图', costShots_one: '{{count}} 镜', costShots_other: '{{count}} 镜', costReshoots: '重拍',
     costVoices: '配音', costVoicesIncluded: '含在镜头里', costCaptions: '字幕', costCaptionsLocal: '本机添加',
   },
   firstDemo: {
@@ -118,7 +118,7 @@ export const enShotTable = {
     useNewThenRest: 'Use the new take of shot {{shot}} and shoot the rest', keepOldThenRest: 'Keep the old take of shot {{shot}} and shoot the rest',
     newFilm: 'New film', filmFacts_one: '1 shot · {{aspect}}', filmFacts_other: '{{count}} shots · {{aspect}}', playFilm: 'Watch the film from the start', exportFilm: 'Export', openInEdit: 'Open editor',
     whole: 'Whole film ≈ {{price}}', wholeAtLeast: 'Whole film, at least {{price}}', spent: 'Spent ≈ {{price}}', spentAtLeast: 'Spent at least {{price}}',
-    costReading: 'Reading', costReferences: 'References', costShots_one: '1 shot', costShots_other: '{{count}} shots', costReshoots: 'Reshoots',
+    spentUnknown: 'At least one cost is unknown', costReading: 'Reading', costReferences: 'References', costShots_one: '1 shot', costShots_other: '{{count}} shots', costReshoots: 'Reshoots',
     costVoices: 'Voices', costVoicesIncluded: 'in the shots', costCaptions: 'Captions', costCaptionsLocal: 'Added locally',
   },
   firstDemo: {

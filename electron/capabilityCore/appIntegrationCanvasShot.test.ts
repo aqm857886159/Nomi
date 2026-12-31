@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // 设计卡：docs/plan/2026-10-05-engine-convergence-cut1-step12-design-card.md、…-step34-design-card.md。
 
 import { canvasProviderId } from "./canvasTransportProvider";
+import { canvasShotPrice } from "./canvasShotApproval";
 import { CANVAS_TEST_PROJECT as PROJECT, canvasTestRequest as request, setupCanvasShots } from "./canvasShotTestUtils";
 import { semanticCanvasNodeSnapshotFromGraph } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { unsealedGenerationPlanFields } from "../productionRun/productionGenerationPlanEdits";
@@ -50,6 +51,17 @@ const queued = (id: string) => async () => ({ id, kind: "text_to_image", status:
 function rejection(): VendorRequestError {
   return new VendorRequestError("Provider request failed (HTTP 400): content policy", { vendorKey: "acme", method: "POST", url: "x", httpStatus: 400, upstreamMsg: "content policy", category: "input", retryable: false }, { httpStatus: 400, envelopeFailure: false, taskIdReturned: false });
 }
+
+it("returns the selected template’s frozen display price even when the ledger has no catalog amount", async () => {
+  const preview = (usd: number) => ({ kind: "estimate", origin: "snapshot", asOf: "2026-11-23", source: "test", unit: "usd", usd } as const);
+  let current = preview(0.1);
+  const h = setup({ quote: () => canvasShotPrice(current) });
+  h.consent([{ nodeId: "first", runRecordId: "approved" }]);
+  current = preview(0.4);
+  expect((await h.take("first", "approved")).approvedPrice).toEqual({ vendorKey: "acme", price: preview(0.1) });
+  h.vendor.answer = queued("second-task");
+  expect((await h.submit("second", "direct")).approvedPrice).toEqual({ vendorKey: "acme", price: current });
+});
 
 describe("durable provider queue", () => {
   function busy() {

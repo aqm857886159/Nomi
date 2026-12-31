@@ -9,7 +9,7 @@ import type {
 } from '../model/generationCanvasTypes'
 
 /** cancel 给 null = 收回这次运行的停的路（开始落地之后停不了了）；不带 = 不动。 */
-type ProgressIdentity = Pick<GenerationNodeProgress, 'runId' | 'taskId' | 'taskKind' | 'draftTaskId' | 'editedFrom'> & {
+type ProgressIdentity = Pick<GenerationNodeRunRecord, 'approvedPrice'> & Pick<GenerationNodeProgress, 'runId' | 'taskId' | 'taskKind' | 'draftTaskId' | 'editedFrom'> & {
   cancel?: GenerationNodeProgress['cancel'] | null
   updatedAt?: number
 }

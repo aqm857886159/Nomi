@@ -2,13 +2,20 @@ import { localAssetUrl } from "../assets/assetPaths";
 import { attachedCanvasRunId } from "../productionRun/canvasShotRunIndex";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { approvedRequestProblem, type ApprovedRequest, type ApprovedRequestAwait } from "../shared/canvas/approvedRequest";
-import type { ShotPrice } from "../shared/contracts/shotPricingRule";
+import { ledgerShotPriceOf, type ShotPrice } from "../shared/contracts/shotPricingRule";
+import type { VendorPricePreview } from "../shared/contracts/vendorPricePreview";
 import type { TaskRequest } from "../taskTypes";
 import type { CanvasConsentShot, CanvasShotDeps, CanvasShotRequest } from "./appIntegrationCanvasShot";
 import { latestJob, readSettledCanvasResult } from "./canvasShotResult";
 import type { CanvasWireRequest } from "./canvasTransportProvider";
 
 // 点头的那一刻记下什么、轮到时拿什么对：都只在这里判。这里只读，不写账本；谁来收回同意、怎么交，归 `appIntegrationCanvasShot`。
+
+/** 账本只认目录点数。给成片留住同一次询价的原单位、换算和估价口径，公开价也能跟着走。 */
+export type CanvasShotPrice = ShotPrice & { preview?: VendorPricePreview | null };
+export function canvasShotPrice(preview: VendorPricePreview | null): CanvasShotPrice {
+  return { ...ledgerShotPriceOf(preview), preview };
+}
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
@@ -33,7 +40,7 @@ export function consentTerms(input: {
   shot: CanvasConsentShot;
   batch: ReadonlyMap<string, string>;
   quote: CanvasShotDeps["quote"];
-}): { modelKey: string; prices: readonly ShotPrice[] } {
+}): { modelKey: string; prices: readonly CanvasShotPrice[] } {
   const { nodeId, vendor, approved, production } = input.shot;
   const refuse = (why: string): never => { throw invalid(nodeId, why); };
   const problem = approvedRequestProblem(approved);

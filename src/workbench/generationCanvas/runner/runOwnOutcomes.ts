@@ -44,7 +44,7 @@ export function createRunOwnOutcomes(target: RunProjectTarget, nodeId: string, r
     const next = deliverRunOutcome(target, nodeId, outcome).then(() => undefined, (error: unknown) => { deliveryFailure ??= error })
     delivery = delivery.then(() => next)
   }
-  const admit = (patch: { taskId?: string } = {}): void => {
+  const admit = (patch: Pick<GenerationNodeRunRecord, 'taskId' | 'approvedPrice'> = {}): void => {
     if (admitted) return
     admitted = true
     queue({ kind: 'run-started', run: { ...run, status: 'running', updatedAt: Date.now(), ...patch } })
@@ -52,9 +52,9 @@ export function createRunOwnOutcomes(target: RunProjectTarget, nodeId: string, r
   // 每一帧进度都盖上：节点下方那一行靠它认出「高清生成中」，图上那条小条靠它认出「正在改」。
   const { draftTaskId, editedFrom } = run.attempt ?? {}
   const stamp: OneOffRunStamp = { ...(draftTaskId ? { draftTaskId } : {}), ...(editedFrom ? { editedFrom } : {}) }
-  const reportProgress = (frame: NodeProgressInput): void => {
+  const reportProgress = ({ approvedPrice, ...frame }: NodeProgressInput): void => {
     const progress = { ...frame, ...stamp }
-    if (paidRun && !admitted && progress.taskId) admit({ taskId: progress.taskId })
+    if (paidRun && !admitted && progress.taskId) admit({ taskId: progress.taskId, ...(approvedPrice ? { approvedPrice } : {}) })
     // 前台看进度；不在前台只把首次拿到的 taskId 写进原项目（找回靠它），其余瞬态不写盘。
     if (whenRunTargetLoaded(target, () => useGenerationCanvasStore.getState().setNodeProgress(nodeId, progress))) return
     if (progress.taskId && progress.taskId !== persistedTaskId) {

@@ -34,13 +34,16 @@ export function useFilmCost(film: readonly FilmShot[], reading: FilmReading): Fi
   const sources = React.useMemo(() => [...new Set(film.flatMap((shot) => shot.pictures))], [film])
   const painted = useGenerationCanvasStore(useShallow((state) => sources.map((id) => selectCanvasNodeById(state, id)).filter(isPaintedReference)))
   const nodes = React.useMemo(() => [...film.map((shot) => shot.node), ...painted], [film, painted])
-  const { items: prices } = useNodesPricePreview(React.useMemo(() => nodes.map((node) => node.id), [nodes]))
+  // 已拍过的版本只读自己的账，换档时表底也不用等新报价。
+  const planned = React.useMemo(() => nodes.filter((node) => !node.result).map((node) => node.id), [nodes])
+  const { items: prices } = useNodesPricePreview(planned)
   const perShot = usePricePreview(reading.request)
   const readingPending = perShot.pending && !perShot.quote
   return React.useMemo(() => {
-    if (!prices || prices.length !== nodes.length || readingPending) return undefined
+    if (readingPending || (planned.length && prices?.length !== planned.length)) return undefined
+    const estimates = new Map(planned.map((id, index) => [id, prices?.[index]]))
     const used = new Set(film.filter((shot) => !shot.dropped).flatMap((shot) => [shot.node.id, ...shot.pictures]))
-    const costs = nodes.flatMap((node, index) => used.has(node.id) ? [{ shot: index < film.length, ...nodeCost(node, prices[index]!) }] : [])
+    const costs = nodes.flatMap((node, index) => used.has(node.id) ? [{ shot: index < film.length, ...nodeCost(node, estimates.get(node.id)) }] : [])
     const readOne = { vendorKey: perShot.vendorKey ?? '', price: perShot.quote }
     const { lines, total, atLeast } = priceLinesText([
       [...Array.from({ length: reading.shots }, () => readOne), ...(reading.paidTranscript ? [{ vendorKey: '', price: null }] : [])],
@@ -49,5 +52,5 @@ export function useFilmCost(film: readonly FilmShot[], reading: FilmReading): Fi
       costs.flatMap((cost) => cost.earlier),
     ], i18n.language, unit, t)
     return { reading: lines[0]!, references: lines[1]!, shots: lines[2]!, reshoots: lines[3]!, total, atLeast }
-  }, [film, i18n.language, nodes, perShot.quote, perShot.vendorKey, prices, reading.paidTranscript, reading.shots, readingPending, t, unit])
+  }, [film, i18n.language, nodes, perShot.quote, perShot.vendorKey, planned, prices, reading.paidTranscript, reading.shots, readingPending, t, unit])
 }

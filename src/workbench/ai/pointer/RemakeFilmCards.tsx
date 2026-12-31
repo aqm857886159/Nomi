@@ -15,10 +15,9 @@ import { resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle
 import { canvasVideoPosterOf } from '../../generationCanvas/nodes/canvasImageSource'
 import { LoopingClip, PlayMark } from '../../generationCanvas/nodes/shotTable/LoopingClip'
 import { frameInRow } from '../../generationCanvas/nodes/shotTable/shotTableRowMetrics'
-import { settledPrice } from '../../generationCanvas/spend/filmCost'
+import { takeCost } from '../../generationCanvas/spend/filmCost'
 import { priceInWords } from '../../generationCanvas/spend/sendCostFormat'
 import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
-import { useNodesPricePreview } from '../../generationCanvas/spend/useNodePricePreview'
 import { reconcilePrimaryChange } from '../../generationCanvas/store/canvasTimelineBridge'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -92,7 +91,6 @@ function FinishedTake({ node, shot }: { node: GenerationCanvasNode & { result: G
   const nameOf = useModelLabels()
   const tracks = useWorkbenchStore((state) => state.timeline.tracks)
   const say = useWorkbenchStore((state) => state.remakeLauncher)
-  const price = useNodesPricePreview(React.useMemo(() => [node.id], [node.id])).items?.[0]
   const [, redraw] = React.useReducer((count: number) => count + 1, 0)
   const [opened, setOpened] = React.useState<AssetRef | null>(null)
   const choice = takeChoice(node, { tracks })
@@ -101,8 +99,8 @@ function FinishedTake({ node, shot }: { node: GenerationCanvasNode & { result: G
   const open = (take: GenerationNodeResult) => setOpened(canvasNodeToAssetRefs(node).find((asset) => asset.ownerResultId === resultIdentity(take)) ?? null)
 
   const facts = nodePointerSummaryFacts(nodeWhenTaken(node, choice.now), nameOf(nodeWhenTaken(node, choice.now)))
-  const settled = price && settledPrice(choice.now, price.price)
-  const paid = settled && priceInWords([{ vendorKey: price.vendorKey, price: settled }], i18n.language, unit, t)
+  const cost = takeCost(node, choice.now)
+  const paid = cost.settled && priceInWords([cost.item], i18n.language, unit, t)
   const name = t('shotTable.remade.shotNumber', { shot: shot.number })
   const aspect = aspectFromText(facts.aspect)
   const playLabel = t('shotTable.remade.playShot', { shot: shot.number })

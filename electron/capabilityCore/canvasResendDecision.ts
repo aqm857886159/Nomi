@@ -6,11 +6,9 @@
 // 号只在主进程内存里：过期、用过、发起的窗口没了都作废；渲染层拿不到号以外的任何许可。
 import crypto from "node:crypto";
 import { BoundedCache } from "../shared/boundedCache";
-import type { ShotPrice } from "../shared/contracts/shotPricingRule";
-import { ledgerShotPriceOf } from "../productionRun/shotPricing";
 import type { CanvasQuoteLine, CanvasQuoteRow } from "../shared/contracts/spendQuote";
 import { assertCanvasPrice } from "./canvasApprovedSubmit";
-import { modelKeyOf } from "./canvasShotApproval";
+import { canvasShotPrice, modelKeyOf, type CanvasShotPrice } from "./canvasShotApproval";
 
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import type { CanvasAdmission, CanvasResendDecidePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
@@ -40,7 +38,7 @@ const DECISION_TTL_MS = 30 * 60 * 1000;
 /** 只留卡上已知的价，不留正文、文件、凭据，也不造 Run。短期引用跟重发决定同寿命。 */
 export function createCanvasCardQuotes() {
   type Scope = Pick<ResendDecisionScope, "projectId" | "senderId">;
-  type Line = ResendDecisionScope & { vendor: string; model: string; kind: string; price: ShotPrice };
+  type Line = ResendDecisionScope & { vendor: string; model: string; kind: string; price: CanvasShotPrice };
   const pending = new BoundedCache<string, Line>({ maxEntries: 2048, ttlMs: DECISION_TTL_MS });
   const stale = () => Object.assign(new Error("generation_requote_required"), { code: "generation_input_changed", reason: "generation_requote_required" });
   const ours = (line: Line, scope: Scope) => line.projectId === scope.projectId && line.senderId === scope.senderId;
@@ -49,7 +47,7 @@ export function createCanvasCardQuotes() {
       const request = row.request?.request;
       const vendorKey = row.request?.vendorKey ?? "";
       const modelKey = request ? modelKeyOf(request) : "";
-      const amount = ledgerShotPriceOf(price);
+      const amount = canvasShotPrice(price);
       // 旧单放弃前只读复核，既不消费原报价，也不签发替代它的新报价。
       if (row.checkQuoteId !== undefined) {
         if (!request || !row.nodeId) throw stale();

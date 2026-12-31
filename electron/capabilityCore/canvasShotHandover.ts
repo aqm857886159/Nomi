@@ -9,7 +9,7 @@ import type { ProductionGenerationSubmission } from "../productionRun/production
 import { blockingReason, latestJob } from "./canvasShotResult";
 import { canvasProviderId, type CanvasTaskResult } from "./canvasTransportProvider";
 import { canvasCandidate, canvasPolicy, consentedDraft } from "./canvasShotRunApi";
-import { consentTerms, modelKeyOf, requestOfRun } from "./canvasShotApproval";
+import { type CanvasShotPrice, consentTerms, modelKeyOf, requestOfRun } from "./canvasShotApproval";
 import { assertCanvasPrice, type CanvasConsent } from "./canvasApprovedSubmit";
 import { authorizationGateForJob } from "../shared/productionSpendAuthority";
 import type { TaskRequest } from "../taskTypes";
@@ -441,7 +441,7 @@ export function createCanvasConsentLifecycle(deps: {
   resolveProjectRoot: (projectId: string) => string | null;
   repository: () => ProductionRunRepository;
   service: Pick<ProductionRunService, "createGenerationDraft">;
-  quote: (input: SpendQuoteInput) => ShotPrice;
+  quote: (input: SpendQuoteInput) => CanvasShotPrice;
   executeOn: ExecuteOn;
   onConsentFailed: (projectId: string, runId: string) => void;
   now: () => string;

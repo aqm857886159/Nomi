@@ -61,7 +61,7 @@ import { createCanvasHandOver } from './canvasHandOver'
 import { canvasProviderId, canvasTransportProviders, lazyCanvasTransport } from './canvasTransportProvider'
 import { quoteSpendLine } from '../ai/onboarding/vendorPricePreview'
 import { readCatalog } from '../catalog/catalogStore'
-import { ledgerShotPriceOf } from '../productionRun/shotPricing'
+import { canvasShotPrice } from './canvasShotApproval'
 export { canvasOpenRuns, decideCanvasResend, consentCanvasShots, submitCanvasShot, pollCanvasShot, releaseCanvasShot, withdrawCanvasShots, releaseCanvasShotSender } from './appIntegrationCanvasShot'
 // 付费卡的四个动作住在它自己的模块里（这里只装配）。main.ts 的 IPC 经能力核门面转调，所以门面要露出这四个名字。
 export { handOverPendingSpendShots, discardPendingSpendConfirmation, removePendingSpendShot, restorePendingSpendShot } from './appIntegrationSpendConfirm'
@@ -371,7 +371,7 @@ export async function startCapabilityCore(
       buildSubmission,
       // 回包只经唯一解析认：认不得的挡住原因按挡处理（fail-closed），不再白名单过滤成「放行」
       previewBlock: async (projectId, nodeId) => parseDirectorPreviewBlockReply(await requestRenderer('director.preview-blocks', { projectId, nodeIds: [nodeId] }, 10_000)),
-      quote: (input) => ledgerShotPriceOf(quoteSpendLine(input, readCatalog("shared")).price),
+      quote: (input) => canvasShotPrice(quoteSpendLine(input, readCatalog("shared")).price),
       observe: observeSingleShotRun,
       notifySettled: (notice) => requestRenderer(CANVAS_SHOT_SETTLED_OP, notice, 60_000),
       notifyWithdrawn: (notice) => requestRenderer(CANVAS_SHOTS_WITHDRAWN_OP, notice, 10_000),

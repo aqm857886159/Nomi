@@ -38,7 +38,7 @@ import { createCanvasStop } from "./canvasStop";
 import { createCanvasShotRelease, createCanvasShotSettledBell, type CanvasShotSettledBellDeps } from "./canvasShotSettledBell";
 import type { ApprovedRequest, ApprovedRequestFill } from "../shared/canvas/approvedRequest";
 import { assertCanvasPrice, createApprovedSubmit, type CanvasConsent } from "./canvasApprovedSubmit";
-import { modelKeyOf } from "./canvasShotApproval";
+import { modelKeyOf, type CanvasShotPrice } from "./canvasShotApproval";
 import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
 import { freezeCanvasExecutionContract } from "./executionContract";
 import type { GenerationProvider } from "./generationRuntimeAdapter";
@@ -89,7 +89,7 @@ type CanvasShotSubmitOrigin = {
 /** 手里有整份请求的一次交：单节点 ↑（这一下点击就是同意），或已同意的那一镜由主进程自己拿出封好的那份。 */
 export type CanvasShotDispatchInput = CanvasShotSubmitOrigin & CanvasWireRequest & {
   /** 主进程从出卡时的引用取回。IPC 不收金额。 */
-  shownQuote?: { price: ShotPrice; take(): ShotPrice };
+  shownQuote?: { price: CanvasShotPrice; take(): CanvasShotPrice };
 };
 
 /**
@@ -134,7 +134,7 @@ export type CanvasShotDeps = Pick<CanvasShotSettledBellDeps, "notifySettled" | "
   /** 3D-BOX 预演闸（判据住渲染层 directorPreviewState，这里是唯一问它的地方）。 */
   previewBlock: (projectId: string, nodeId: string) => Promise<DirectorPreviewSpendBlockReason | "unrecognized" | null>;
   /** 这一次真发的请求记进 Run 账本的价（报价出自价目主人 `quoteFinalRequest`，与发送键同一个函数）。 */
-  quote: (input: SpendQuoteInput) => ShotPrice;
+  quote: (input: SpendQuoteInput) => CanvasShotPrice;
   /** 交给主进程观察者（渲染层不在时）。 */
   observe: (submission: ProductionGenerationSubmission, projectId: string, runId: string) => void;
   now?: () => string;
@@ -249,8 +249,8 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     runId: string,
     consented: ProductionRun | null,
     commitApproval: Parameters<CanvasShotDispatch>[3],
-    onQueued: () => void,
-    approvedPrice?: ShotPrice,
+    onQueued: (receipt: CanvasTaskResult) => void,
+    approvedPrice?: CanvasShotPrice,
   ): Promise<CanvasTaskResult> {
     const { projectId, nodeId, vendor, request } = input;
     // 交给画布的那一镜：这个画布 Run 的来历里记着它替哪个制作 Run 的哪一镜交；节点请求里绑着的那一镜必须就是它。
@@ -332,6 +332,10 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       // 预演等待过后，不能拿新价替那次点头。未知价仍按既有规则报价。
       if (consented || approvedPrice) assertCanvasPrice(approvedPrice, current);
       const price = approvedPrice?.known ? approvedPrice : current;
+      // 批量按最终选中的模板，单发按点击时的请求。只随首次提交回执交给画布，轮询不重新问价。
+      const preview = (approvedPrice ?? current).preview;
+      const withPrice = (receipt: CanvasTaskResult): CanvasTaskResult =>
+        preview ? { ...receipt, approvedPrice: { vendorKey: vendor, price: preview } } : receipt;
       // 授权按「冻住之后」的那一份候选算；计划版本、已有的尝试、门数与草稿相同（改候选不动它们）。
       const authorization = prepareProductionGenerationAuthorization({
         lease,
@@ -407,7 +411,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
           },
           () => submission.start({
             projectId, operationId: runId, admission,
-            onQueued: () => { returnedQueueHandle = true; onQueued(); },
+            onQueued: () => { returnedQueueHandle = true; onQueued(withPrice(queuedProviderResult(runId, request.kind))); },
           }),
         );
       } catch (error) {
@@ -433,8 +437,8 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       };
       // 交的那一刻就有结论（同步出图 / 缓存命中）：渲染层不会再来查，这里当场收进 Run。
       if (returnedQueueHandle && !leases.has(runId) && nodesInFlight.get(nodeKey)?.has(runId)) observe(submission, projectId, runId);
-      if (!returnedQueueHandle && isTerminalTaskStatus(receipt.status)) return await pollRun(projectId, runId, request.kind);
-      return receipt;
+      return withPrice(!returnedQueueHandle && isTerminalTaskStatus(receipt.status)
+        ? await pollRun(projectId, runId, request.kind) : receipt);
     } catch (error) {
       leases.delete(runId);
       // 批量卡上同意的那一镜没能交出去（准入拒了 / 没批下来）：出价收回，这一镜按「没交」收尾，不留一个永远开着的同意。
@@ -616,8 +620,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     send: createCanvasShotSubmitter({
       projectRoot, submitting, read, consented: consentedDraft, replay,
       dispatch: (input, runId, consent, approve, approvedPrice) => new Promise((resolve, reject) => {
-        const onQueued = () => resolve(queuedProviderResult(runId, input.request.kind));
-        void dispatch(input, runId, consent, approve, onQueued, approvedPrice).then(resolve, reject);
+        void dispatch(input, runId, consent, approve, resolve, approvedPrice).then(resolve, reject);
       }),
       withdraw: (projectId, runId) => withdrawConsent(projectId, runId, { outcome: "not_sent" }),
       confirm: resend.confirmsCompleted,

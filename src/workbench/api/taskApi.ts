@@ -11,6 +11,7 @@ import { describeSurfaceFailure } from '../observability/classifyError'
 import type { CanvasAdmission, CanvasReleasePayload, CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
 import type { CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { ApprovedRequest, ApprovedRequestFill } from '../../../electron/shared/canvas/approvedRequest'
+import type { PricedItem } from '../../../electron/shared/contracts/vendorPriceTotals'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
 
 export type TaskKind =
@@ -57,6 +58,7 @@ export type TaskResultDto = {
   assets: TaskAssetDto[]
   raw: unknown
   progressPercent?: number
+  approvedPrice?: PricedItem
   settledCredits?: number
   settledUsd?: number
   actualDurationSec?: number
