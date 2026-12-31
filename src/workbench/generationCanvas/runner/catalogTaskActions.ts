@@ -454,6 +454,12 @@ export function buildCatalogTaskRequest(
   }
 }
 
+/** 主进程在供应商收下之前停住了这一笔（不是供应商自己回的「取消」）：按从没发出去收尾。 */
+function unlessStoppedInQueue(result: TaskResultDto): TaskResultDto {
+  if (result.stoppedInQueue) throw new LocalTaskCancelledError(false, true)
+  return result
+}
+
 /**
  * 单镜 Run 路的「交」：与 runWorkbenchTaskByVendor 同形，主进程按这一次运行记录号建 / 认这个 Run。
  * 单节点 ↑：这一下点击就是同意，把请求交过去。批量卡上点过头的：请求早就封在主进程，这里只交占位里该填的产物，交不了第二份请求。
@@ -465,15 +471,15 @@ function canvasRunSubmitter(
 ): NonNullable<CatalogTaskRunOptions['runTask']> {
   return async (vendor, request, projectId) => {
     if (!projectId) throw new Error('canvas generation requires a project')
-    const { approved, resendDecisionId, ...run } = canvasRun
+    const { approved, quoteId, resendDecisionId, ...run } = canvasRun
     const shot = { projectId, nodeId, ...run, vendor, request }
     try {
-      if (!approved) return await submitCanvasShotRun({ ...shot, ...(resendDecisionId ? { resendDecisionId } : {}) })
+      if (!approved) return unlessStoppedInQueue(await submitCanvasShotRun({ ...shot, ...(quoteId ? { quoteId } : {}), ...(resendDecisionId ? { resendDecisionId } : {}) }))
       const fill = matchApprovedRequest(approved, request)
       if (!fill) throw new Error('generation_input_changed')
-      return await submitCanvasShotRun({ ...shot, fill })
+      return unlessStoppedInQueue(await submitCanvasShotRun({ ...shot, fill }))
     } catch (error) {
-      if (String(error instanceof Error ? error.message : error).includes('canvas_generation_withdrawn')) throw new LocalTaskCancelledError()
+      if (String(error instanceof Error ? error.message : error).includes('canvas_generation_withdrawn')) throw new LocalTaskCancelledError(false, true)
       throw error
     }
   }
@@ -485,7 +491,7 @@ function canvasRunFetcher(runRecordId: string): NonNullable<CatalogTaskRunOption
     const projectId = asTrimmedString(payload.projectId)
     const result = projectId ? await pollCanvasShotRun({ projectId, runRecordId }) : null
     if (!result) throw new Error(`canvas generation run not found: ${runRecordId}`)
-    return { vendor: asTrimmedString(payload.vendor), result }
+    return { vendor: asTrimmedString(payload.vendor), result: unlessStoppedInQueue(result) }
   }
 }
 

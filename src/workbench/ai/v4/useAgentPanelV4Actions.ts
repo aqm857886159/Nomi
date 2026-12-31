@@ -274,7 +274,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
 
   const send = React.useCallback(async (rawText: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => {
     const text = rawText.trim()
-    if (!text || permissionPending()) return false
+    if (!text || permissionPending() || laneClient.projection().readError) return false
     if (full) {
       onFull()
       return false
@@ -443,7 +443,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     if (!mounted.current || switchingThread.current || name === active.lane) return
     const { running, operationId } = laneClient.projection()
     // 眼前这段一句都没说过，它就是新对话。打开失败时仍允许另建一段走开。
-    if (name === undefined && visibleAddress && !data.connectionFailure && !running && !active.parts.length && !active.queues.length) return
+    if (name === undefined && visibleAddress && !data.connectionFailure && !active.readError && !running && !active.parts.length && !active.queues.length) return
     const from = visibleConversation ? {
       ...visibleConversation,
       ...(operationId ? { operationId } : {}),

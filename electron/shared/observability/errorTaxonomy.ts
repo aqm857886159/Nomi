@@ -336,6 +336,9 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       },
     )
   }
+  if (facts.priceChanged) {
+    return { ...local('local-refusal'), reason: { key: 'generationCommon.observability.error.generationPriceChanged' }, primary: 'retry', secondary: null, unchangedResend: 'not-offered' }
+  }
   if (['generation_input_changed', 'storyboard_content_conflict'].includes(transport.code ?? '')
     || facts.storyboardChanged) {
     return { ...local('local-refusal'), reason: { key: 'generationCommon.observability.error.storyboardContentChanged' }, primary: 'retry', secondary: null, unchangedResend: 'same-request' }

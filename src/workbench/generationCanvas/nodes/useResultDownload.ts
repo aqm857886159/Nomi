@@ -1,3 +1,4 @@
+import { userFailureText } from '../../observability/userText'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { getDesktopBridge } from '../../../desktop/bridge'
@@ -34,7 +35,7 @@ export function downloadNodeResult(
       else if (!res.canceled) reportFeedback(t('generationCommon.resultDownload.failed'))
     })
     .catch((error: unknown) =>
-      reportFeedback(error instanceof Error ? error.message : t('generationCommon.resultDownload.failed')),
+      reportFeedback(userFailureText('generationCommon.resultDownload.failed', error)),
     )
 }
 

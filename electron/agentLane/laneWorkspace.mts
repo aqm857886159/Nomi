@@ -8,11 +8,13 @@ import { laneSwitchStillCurrent } from '../shared/agentLane/laneConversation.js'
 //   · 删除 = `deleteLaneSession`
 // 项目只另存当前选择的 laneName/sessionId 指针；恢复时必须重新对上盘上的真实会话列表。
 import type {
-  LaneCommand, LaneCommandOutcome, LaneHandle, LaneProjection, LaneQueuedMessage, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
+  LaneCommand, LaneCommandOutcome, LaneHandle, LaneMetric, LaneProjection, LaneQueuedMessage, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
 } from '../shared/agentLane/laneContracts.js';
 import { conversationTitle } from '../shared/agentLane/laneInputMessage.js';
 import { openLaneHistory } from './laneHistory.mjs';
-import { deleteLaneSession, listLaneSessions, openLaneSession } from './laneSession.mjs';
+import { deleteLaneSession, listLaneSessions, openLaneSession, otherChatCosts } from './laneSession.mjs';
+import { addChatCosts, incomplete } from './laneChatCosts.mjs';
+import { logWarn } from '../logging/logger.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { PendingSpendRead } from '../shared/contracts/pendingSpendConfirm.js';
 import { readLaneWorkspaceSelection, writeLaneWorkspaceSelection } from './laneWorkspaceSelection.js';
@@ -54,7 +56,17 @@ export async function openLaneWorkspace(
   }
   const initialLane = explicit?.laneName ?? selected?.laneName ?? diskLanes[0]?.laneName ?? options.laneName ?? DEFAULT_LANE;
   const openedAt = Date.now();
-  let active: LaneHandle = await openOne({ ...options, laneName: initialLane });
+  // Preserve the selected identity, never route a pending prompt to a different conversation.
+  async function openSelected(next: LaneWorkspaceOptions): Promise<LaneHandle> {
+    try {
+      return await openOne(next);
+    } catch (error) {
+      const saved = diskLanes.find((lane) => lane.laneName === next.laneName);
+      if (!saved || !(error instanceof Error) || error.message !== 'agent_lane_conversation_damaged') throw error;
+      return openLaneHistory({ ...next, damagedSessionId: saved.sessionId });
+    }
+  }
+  let active: LaneHandle = await openSelected({ ...options, laneName: initialLane });
   let ephemeralSummary: LaneSummary | undefined;
   try {
     if (options.model || options.persistSession) rememberSelection();
@@ -72,9 +84,36 @@ export async function openLaneWorkspace(
     throw error;
   }
   let lanes: readonly LaneSummary[] = composeLanes();
-  const opening = active.projection();
-  let projection: LaneWorkspaceProjection = withSpend({ lanes: lanesWithActiveTitle(opening), active: opening });
+  let others: LaneMetric = incomplete;
+  let costScan: AbortController | undefined;
+  // 旧页迟到只会要求再发布。会话快照和其他对话的用量没变时，保留当前对话的对象身份。
+  let priced: { source: LaneProjection; others: LaneMetric; value: LaneProjection } | undefined;
+  let projection: LaneWorkspaceProjection = projectWorkspace();
   let unsubscribeActive = active.subscribe(() => publish());
+  refreshCosts();
+
+  function invalidateCosts(): void {
+    costScan?.abort();
+    costScan = undefined;
+    others = incomplete;
+  }
+
+  // 先交出当前对话。只有结构变化才重读其他文件，刷新时从当前宿主取最新回执。
+  function refreshCosts(): void {
+    if (closed || structuralPending || costScan) return;
+    costScan = new AbortController();
+    const { signal } = costScan;
+    const { projectDir } = options;
+    const { laneName, sessionId } = active;
+    setImmediate(() => {
+      if (signal.aborted) return;
+      void otherChatCosts(projectDir, sessionId, laneName, signal).then(cost => {
+        if (signal.aborted || closed || active.sessionId !== sessionId || active.laneName !== laneName) return;
+        others = cost;
+        if (!active.projection().running) publish();
+      }).catch(error => logWarn('agent', 'lane-project-cost-refresh-failed', undefined, error));
+    });
+  }
 
   function composeLanes(): readonly LaneSummary[] {
     if (!ephemeralSummary || diskLanes.some((lane) => lane.laneName === ephemeralSummary!.laneName)) {
@@ -90,20 +129,29 @@ export async function openLaneWorkspace(
     selection = next;
   }
 
-  function withSpend(next: LaneWorkspaceProjection): LaneWorkspaceProjection {
-    return options.spend ? { ...next, spend: options.spend() } : next;
+  function projectWorkspace(): LaneWorkspaceProjection {
+    const snapshot = active.projection();
+    if (priced?.source !== snapshot || priced.others !== others) {
+      const usage = { ...snapshot.usage, projectCost: addChatCosts(others, snapshot.usage.cost) };
+      priced = { source: snapshot, others, value: { ...snapshot, usage } };
+    }
+    return {
+      lanes: lanesWithActiveTitle(snapshot),
+      active: priced.value,
+      ...(options.spend ? { spend: options.spend() } : {}),
+    };
   }
 
   function publish(): void {
     if (closed || structuralPending) return;
-    const snapshot = active.projection();
-    projection = withSpend({ lanes: lanesWithActiveTitle(snapshot), active: snapshot });
+    projection = projectWorkspace();
     for (const listener of listeners) listener(projection);
   }
 
   function publishClosed(): void {
     if (projection.closed) return;
     closed = true;
+    invalidateCosts();
     unsubscribeActive();
     const snapshot = active.projection();
     const parts = snapshot.parts.map((part) => {
@@ -163,6 +211,7 @@ export async function openLaneWorkspace(
       structuralPending -= 1;
       if (changesLane) laneChangePending -= 1;
       publish();
+      refreshCosts();
     });
     structure = next.catch(() => undefined);
     return next;
@@ -195,6 +244,7 @@ export async function openLaneWorkspace(
 
   type Recover = (entries: readonly LaneQueuedMessage[]) => void;
   async function switchTo(laneName: string, nextOptions = options, change?: { createLane?: boolean; recover?: Recover }): Promise<void> {
+    invalidateCosts();
     unsubscribeActive();
     try {
       const priorEphemeral = ephemeralSummary;
@@ -209,7 +259,7 @@ export async function openLaneWorkspace(
         ...(createSessionId ? { createSessionId } : {}),
         ...(change?.createLane ? { persistSession: true } : {}),
       };
-      const opened = await openOne(openInput);
+      const opened = await openSelected(openInput);
       if (closed) { await opened.close(); assertOpen(); }
       if (priorEphemeral && priorEphemeral.laneName !== laneName && (nextOptions.model || change?.createLane)) {
         const seeded = await openLaneSession({
@@ -269,6 +319,7 @@ export async function openLaneWorkspace(
       lanes = composeLanes();
       return;
     }
+    invalidateCosts();
     if (!(await deleteLaneSession(options.projectDir, command.laneName))) {
       throw new Error('agent_lane_conversation_missing');
     }
@@ -282,7 +333,9 @@ export async function openLaneWorkspace(
   return {
     captureInputSignal: () => { assertOpen(); return inputs.capture(); },
     configureModel: (model) => changeStructure(async () => {
-      if (active.projection().running) throw new Error('agent_lane_busy_running');
+      const { running, readError } = active.projection();
+      if (readError) throw new Error(readError);
+      if (running) throw new Error('agent_lane_busy_running');
       await switchTo(active.laneName, { ...options, model, modelPreview: model });
     }),
     previewModel: (modelPreview) => {

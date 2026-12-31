@@ -23,6 +23,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { handOverPrecheck } from '../production/handOverPrecheck'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
+import { requiresGenerationRequote } from '../../../electron/shared/generationFailureDetect'
 import type { HandOverShotsReply, HandOverShotsRequest } from '../../../electron/shared/contracts/canvasHandOver'
 import { stamp } from '../../../electron/shared/agentCapabilities/seenWrite'
 import { canvasOfferTarget } from './landedShotIntent'
@@ -42,8 +43,10 @@ function parseInput(data: Record<string, unknown>): HandOverShotsInput {
     const nodeId = text(record.nodeId)
     if (record.canvasStamp !== undefined && !text(record.canvasStamp)) throw new SurfacePortWireError('capability_input_invalid')
     if (record.inputStamp !== undefined && !text(record.inputStamp)) throw new SurfacePortWireError('capability_input_invalid')
+    if (record.quoteId !== undefined && !text(record.quoteId)) throw new SurfacePortWireError('capability_input_invalid')
     return shotId && nodeId ? [{ shotId, nodeId, ...(record.canvasStamp ? { canvasStamp: text(record.canvasStamp) } : {}),
-      ...(record.inputStamp ? { inputStamp: text(record.inputStamp) } : {}) }] : []
+      ...(record.inputStamp ? { inputStamp: text(record.inputStamp) } : {}),
+      ...(record.quoteId ? { quoteId: text(record.quoteId) } : {}) }] : []
   }) : []
   const projectId = text(data.projectId)
   const runId = text(data.runId)
@@ -120,13 +123,19 @@ export async function handOverShotsOp(data: Record<string, unknown>): Promise<Ha
     logRendererWarn('production-hand-over-request-failed', { projectId: input.projectId, nodeId }, error)
     skipped.push({ shotId: shotOf.get(nodeId)!.shotId, failure: notSent('canvas_consent_failed') })
   }
+  for (const shot of shots) {
+    const quoteId = shotOf.get(shot.nodeId)?.quoteId
+    if (quoteId) shot.quoteId = quoteId
+  }
   const consents = consentsOf(shots)
   try {
     if (shots.length) await consentCanvasShots({ projectId: input.projectId, shots })
   } catch (error) {
     // 主进程那头一镜没开成就整批收回（出价在两步之间关了 / 交接绑不上）：一镜都没交。
     logRendererWarn('production-hand-over-consent-failed', { projectId: input.projectId }, error)
-    return skip(ready.filter((target) => consents.has(target.nodeId)), notSent('canvas_consent_failed'))
+    const code = requiresGenerationRequote(error instanceof Error ? error.message : String(error))
+      ? 'generation_requote_required' : 'canvas_consent_failed'
+    return skip(ready.filter((target) => consents.has(target.nodeId)), notSent(code))
   }
   if (!isProjectExecutionContextCurrent(project)) {
     // 开同意那一下里换了项目：还没交任何东西，收回刚开的同意（主进程按没发出去落定）。

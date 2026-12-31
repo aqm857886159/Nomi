@@ -1,5 +1,5 @@
 // 去官网取「暂时停用」名单。只在后台取，没人等它：取不到、取慢了，软件照常开、照常用。
-// 请求是一次不带参数的 GET，认不出是谁、哪个版本、装在什么电脑上。
+// 请求是一次不带参数的 GET，只报 Nomi 和版本号，认不出是谁、哪台电脑。不报名字，机房里的电脑会被官网前面的防机器人挡下（403）。
 import path from "node:path";
 import { app, BrowserWindow, ipcMain } from "electron";
 import { readConfigFileOrDefault, writeConfigFileAtomic } from "../configFileStore";
@@ -41,6 +41,7 @@ export function startPausedFeatures(filePath: string = path.join(getSettingsRoot
     try {
       const { text, truncated } = await outsidePaidDispatch(() => hardenedFetchText(walkListUrl() ?? LIST_URL, {
         timeoutMs: FETCH_TIMEOUT_MS, maxBytes: MAX_BYTES, allowRedirect: false,
+        headers: { "User-Agent": `Nomi/${app.getVersion()}` },
       }));
       if (truncated) throw new Error("paused-features list is too large");
       const { list, problems } = readPausedList(text);

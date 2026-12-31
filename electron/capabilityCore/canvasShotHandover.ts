@@ -107,6 +107,10 @@ export function handOverFailureOf(error: unknown, job?: ProductionJob): Generati
   if (raw === "node_generation_in_flight" && reason === "resend_confirmation_required") {
     return { kind: "not_sent", code: reason };
   }
+  if ((raw === "generation_input_changed" && error instanceof Error && error.message === "generation_requote_required")
+    || (job?.errorCode === "provider_not_reached" && job.errorMessage === "generation_requote_required")) {
+    return { kind: "not_sent", code: "generation_requote_required" };
+  }
   if (raw === "generation_reference_scope_changed") {
     return { kind: "not_sent", code: "generation_reference_scope_changed" };
   }
@@ -118,7 +122,7 @@ export function handOverFailureOf(error: unknown, job?: ProductionJob): Generati
   return { kind: code === "director_preview_blocked" ? "parameter_rejected" : "not_sent", code };
 }
 
-type ExecuteOn = (
+export type ExecuteOn = (
   projectId: string,
   runId: string,
   build: (current: ProductionRun) => Omit<RunCommand, "expectedRevision"> | null,
@@ -354,7 +358,7 @@ export function withCanvasScopeGuard<T>(
     if (!charge) scope();
     if (maximum == null) return;
     const actual = charge ?? (wire && { vendorKey: wire.vendor, modelKey: modelKeyOf(wire.request), request: wire.request as TaskRequest });
-    if (actual) assertCanvasPrice({ known: true, amount: maximum }, quote(actual));
+    if (actual) assertCanvasPrice({ known: true, amount: maximum }, quote(actual), Boolean(currentPresentation(run.generationPlan)));
   }, work);
 }
 
@@ -515,7 +519,7 @@ export function createCanvasConsentLifecycle(deps: {
           candidate: canvasCandidate(runId, shot.vendor, modelKey, shot.approved.requests[0], 1),
           policy: canvasPolicy(canvasProviderId(shot.vendor), modelKey),
         });
-        deps.consents.set(runId, { projectId: input.projectId, senderId: input.senderId, vendor: shot.vendor, approved: shot.approved, prices, batch });
+        deps.consents.set(runId, { projectId: input.projectId, senderId: input.senderId, vendor: shot.vendor, approved: shot.approved, prices, shownPrice: shot.shownPrice, batch });
         runIds.push(runId);
       }
       recordHandOverBindings({ projectId: input.projectId, shots: input.shots, runIds, executeOn: deps.executeOn, now: deps.now });

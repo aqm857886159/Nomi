@@ -16,7 +16,8 @@ import {
   compileShotOutbound,
   isVisualAnchor,
 } from './storyboardPromptCompiler'
-import { landedSeconds, resolveFrameParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
+import { landedSeconds, resolveFrameParams, resolveShotParams, shotModeControls, withDefaultStoryboardAspect } from './storyboardShotScope'
+import { storyboardProjectAspect } from './storyboardProfiles'
 
 import { LEGACY_OMITTED_SHOT_KIND, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { openingGeneratedFrame, shotFrameById } from '../../../../electron/shared/storyboard/shotFrames'
@@ -32,12 +33,10 @@ export type { PlanAnchorKind, StoryboardProfile, PromptSegmentRange, PlanAnchor,
  * surface reachable before the user (or Agent) supplies the actual prompts.
  * New plans default to the project aspect ratio (16:9 unless overridden by the caller).
  */
-export function createEmptyStoryboardPlan(defaultAspectRatio: string = '16:9'): StoryboardPlan {
-  const aspectRatio = defaultAspectRatio.trim()
-  return {
+export function createEmptyStoryboardPlan(defaultAspectRatio?: string, explicit = false): StoryboardPlan {
+  return withDefaultStoryboardAspect({
     title: '',
     anchors: [],
-    ...(aspectRatio ? { aspectRatio } : {}),
     shots: [1, 2].map((index) => ({
       index,
       shotId: `shot-${index}`,
@@ -46,7 +45,7 @@ export function createEmptyStoryboardPlan(defaultAspectRatio: string = '16:9'): 
       anchorIds: [],
       prompt: '',
     })),
-  }
+  }, storyboardProjectAspect(defaultAspectRatio, explicit))
 }
 
 export function isEmptyStoryboardPlan(plan: StoryboardPlan): boolean {

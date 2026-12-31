@@ -16,7 +16,7 @@ export async function shotCandidateFactsOf(readDraft: () => Promise<unknown>): P
   try {
     read = await readDraft() as ReadDraft | undefined;
   } catch (error) {
-    // 他自己新建 / 复制的分镜只在文稿里，主进程没有第二份候选可以和预演对不上：预演照样按画布上的卡查。id 是编的，下一步出价会照实拒。
+    // 没有这份任务（id 是编的）：下一步出价会照实拒。
     if (error instanceof GenerationOperationNotFoundError) return { references: {}, durationSeconds: {} };
     throw error;
   }
@@ -29,8 +29,10 @@ export async function shotCandidateFactsOf(readDraft: () => Promise<unknown>): P
   const references: Record<string, readonly string[]> = {};
   const durationSeconds: Record<string, number> = {};
   for (const [shotId, candidate] of entries) {
-    references[shotId] = (candidate?.references ?? []).flatMap((reference) => typeof reference?.assetId === "string" ? [reference.assetId] : []);
-    const seconds = candidate ? shotDurationSeconds({ parameters: candidate.parameters ?? {} } as never) : undefined;
+    // 他自己写的镜头只在分镜表里，主进程没有第二份候选可以和预演对不上：不列，预演照画布上的卡查。
+    if (!candidate) continue;
+    references[shotId] = (candidate.references ?? []).flatMap((reference) => typeof reference?.assetId === "string" ? [reference.assetId] : []);
+    const seconds = shotDurationSeconds({ parameters: candidate.parameters ?? {} } as never);
     if (typeof seconds === "number" && seconds > 0) durationSeconds[shotId] = seconds;
   }
   return { references, durationSeconds };

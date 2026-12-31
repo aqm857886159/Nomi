@@ -191,7 +191,7 @@ describe('clipboardImagePaste', () => {
       importOptions: {
         uploadFile,
         recoverFile: async () => null,
-        readVideoDuration: async () => 4.25,
+        readVideoMetadata: async () => ({ durationSeconds: 4.25 }),
       },
     })
 

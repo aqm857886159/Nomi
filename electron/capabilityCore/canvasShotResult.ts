@@ -113,6 +113,10 @@ export function queuedProviderResult(runId: string, kind: string): CanvasTaskRes
   return { id: runId, kind, status: "queued", providerQueued: true, assets: [], raw: {} };
 }
 
+/** 供应商没收、本机排着的时候就停了：这一笔从没发出去，不是一次失败的生成。 */
+export const stoppedInQueueResult = (job: ProductionJob, kind: string): CanvasTaskResult =>
+  ({ ...failedResult(job, kind), error: "cancelled", stoppedInQueue: true });
+
 export function readImmediatePollResult(input: {
   projectRoot: string;
   runId: string;
@@ -143,7 +147,7 @@ export function readImmediatePollResult(input: {
   }
   if (cancelledProviderQueue(run, job)) {
     if (!transient || hasOpenMarker()) settle(job);
-    return { ...failedResult(job, kind), error: "cancelled" };
+    return stoppedInQueueResult(job, kind);
   }
   if (queuedForProvider(job)) return queuedProviderResult(runId, kind);
   if (!job.providerTaskId && isSubmitting()) return running(runId);

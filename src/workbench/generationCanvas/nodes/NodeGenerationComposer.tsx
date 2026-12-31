@@ -1,3 +1,4 @@
+import { userFailureText } from '../../observability/userText'
 import { ApimartConnectedHint } from '../../../ui/onboarding/ApimartConnectedHint'
 import { notify } from '../../../ui/notificationPolicy'
 import { logRendererWarn } from '../../../desktop/rendererLog'
@@ -345,7 +346,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     if (promptEditor && !promptEditor.isDestroyed) promptEditor.view.focus()
     else if (acceptsPrompt && !audioIsTranscribe) requestNodePromptFocus(node.id, 'caret')
     try { await startGenerationFromComposer(node, hasResult) }
-    catch (error) { reportFeedback(error instanceof Error ? error.message : t('generationCommon.batchPlan.authorizationFailed')) }
+    catch (error) { reportFeedback(userFailureText('generationCommon.batchPlan.runFailed', error)) }
   }
 
   // 吃提示词的节点才有「最小可用高度」——不吃的（如某些 ComfyUI 工作流）本来就该按内容自然矮。

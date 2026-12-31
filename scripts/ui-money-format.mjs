@@ -59,7 +59,6 @@ export const MONEY_FORMAT_EXITS = Object.freeze({
   'src/workbench/ai/v4/formatMoney.ts': Object.freeze({ count: 2, what: 'Agent 面板付费卡逐镜价的货币格式化（Intl currency，失败退回「货币码 + 两位小数」）' }),
   'src/workbench/generationCanvas/spend/ProductionContractSummary.tsx': Object.freeze({ count: 3, what: '制作合同确认卡的估价区间与硬上限（文件内自带一份货币格式化）' }),
   'src/workbench/generationCanvas/nodes/ProvenancePanel.tsx': Object.freeze({ count: 1, what: '节点来历面板的实付金额（只在 unit=actual 时出现）' }),
-  'src/i18n/locales/agentPanelV4.ts': Object.freeze({ count: 2, what: 'Agent 面板模型用量模板 costUsd（中英）' }),
 })
 
 /** 现成的货币格式化函数。 */

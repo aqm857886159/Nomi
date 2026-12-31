@@ -6,6 +6,7 @@
 // 不把任何 Node / CLI 运行时拖进浏览器 bundle。
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import type { AssistantMessage, JsonValue, Usage } from '@earendil-works/pi-ai';
+import type { LaneUsage } from './laneContracts.js';
 
 export interface LaneEntryBase {
   readonly id: string;
@@ -151,6 +152,7 @@ export interface LaneSnapshot {
   readonly stats: {
     readonly messageCount: number;
     readonly usage: Usage;
+    readonly chatCosts?: Pick<LaneUsage, 'cost' | 'turnId' | 'turnCost'>;
   };
   readonly operation: LaneOperationSnapshot | null;
   readonly queues: readonly LaneQueueItem[];

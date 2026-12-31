@@ -46,7 +46,7 @@ import { useDirectorPatchNotices } from './v4/useDirectorPatchNotices'
 import { useShotFocusTag } from '../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag'
 import { useAgentPanelV4Data } from './v4/useAgentPanelV4Data'
 import { openAgentPanelFeedback, projectActionFailure, useAgentPanelV4Actions } from './v4/useAgentPanelV4Actions'
-import { LaneCommandFailure } from './lane/laneCommandFailure'
+import { LANE_ERROR_TEXT_KEY, LaneCommandFailure } from './lane/laneCommandFailure'
 import { AgentPanelV4SpendCardBody } from './v4/AgentPanelV4SpendCardBody'
 import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
@@ -91,6 +91,8 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const connectionFailure = data.connectionFailure && !data.connectionFailure.ok
     ? projectActionFailure(new LaneCommandFailure(data.connectionFailure.code, data.connectionFailure.diagnostic), t)
     : null
+  const readError = data.snapshot.active.readError
+  const sendBlockedReason = readError ? t(LANE_ERROR_TEXT_KEY[readError]) : undefined
   const panelFailure = connectionFailure ?? actions.failure
   const recoveredDrafts = useWorkbenchStore(state => state.projectAgentRecoveredDrafts)
   const admitting = useWorkbenchStore(state => Boolean(state.projectAgentAdmissionId))
@@ -390,10 +392,10 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
     draft, drafts: inConversation, projectUuid, conversation, lane: data.snapshot.active.lane, hasTextModel, busy: admitting || data.running, send: actions.send,
   })
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
-    if (!draft.trim()) return
+    if (readError || !draft.trim()) return
     setReferenceError('')
     submitSentence(choice)
-  }, [draft, submitSentence])
+  }, [draft, readError, submitSentence])
   const replaceEmptyWithAwaiting = Boolean(awaitingModel.tail)
     && (inConversation.length > recovered.length || FIRST_FILM_LANE_NAMES.has(data.snapshot.active.lane))
 
@@ -442,9 +444,9 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
     () => selectedChatModelIcon(data.selectedModel, data.modelLabel),
     [data.selectedModel, data.modelLabel],
   )
-  const panelErrorBanner = referenceError || panelFailure ? (
+  const panelErrorBanner = sendBlockedReason || referenceError || panelFailure ? (
     <ResidentPanelNotices
-      referenceError={referenceError}
+      referenceError={sendBlockedReason ?? referenceError}
       failure={panelFailure}
       disconnected={Boolean(connectionFailure)}
       onAction={connectionFailure ? () => { void actions.reconnect() } : () => {
@@ -586,6 +588,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
         queueHandlers={queueHandlers}
         composer={{
           admitting,
+          sendBlockedReason,
           mode: data.running ? 'running' : liveChips.length ? 'reference' : 'idle',
           permission: actions.permission,
           chips: liveChips.filter(chip => !mentions.hiddenAttachmentIds.has(chip.id)),
