@@ -1,3 +1,4 @@
+import { useGenerationNodeActivity } from '../components/canvasProductionScope'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
@@ -328,7 +329,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
           <ToolbarButton
             icon={<IconVideo size={I.size} stroke={I.stroke} />}
             label={t('creationAi.selection.video')}
-            disabled={busy || node.status === 'queued' || node.status === 'running' || !props.onCreateVideo}
+            disabled={busy || nodeBusy || !props.onCreateVideo}
             onClick={() => props.onCreateVideo?.()}
           />
         ) : null}

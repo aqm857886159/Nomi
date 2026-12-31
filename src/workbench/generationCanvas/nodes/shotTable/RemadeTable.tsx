@@ -1,3 +1,4 @@
+import { isGenerationNodeBusy } from '../../components/canvasProductionScope'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useModelOptionsState } from '../../../../config/useModelOptions'
@@ -18,7 +19,7 @@ import { splitSpokenLines, textWhenShot } from './remadeText'
  */
 function shotWorthOpening(remade: readonly RemadeShot[]): string | undefined {
   const filmed = remade.filter((shot) => !shot.dropped && shot.node.result)
-  const changing = filmed.find(({ node }) => node.status === 'queued' || node.status === 'running') ?? filmed.find((shot) => textWhenShot(shot) !== undefined)
+  const changing = filmed.find(({ node }) => isGenerationNodeBusy(node)) ?? filmed.find((shot) => textWhenShot(shot) !== undefined)
   if (changing) return changing.node.id
   const only = filmed.length === 1 && remade.length > 1 && remade.every((shot) => shot === filmed[0] || shot.unshot) ? filmed[0] : undefined
   return only?.node.id

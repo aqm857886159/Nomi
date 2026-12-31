@@ -11,6 +11,7 @@
  *   · 续写 / 改写 / 重写三种原有写法收进最后那个下拉，功能一个不少；
  *   · 模型默认「跟随 Agent 的模型」（节点上没选文本模型 = 运行时用 Agent 的文本大脑，见 textActions），也可以手动换。
  */
+import { useGenerationNodeActivity } from '../components/canvasProductionScope'
 import { userFailureText } from '../../observability/userText'
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import { getCatalogStoreState, isCatalogRowPaused, subscribeCatalogStore } from '../../../config/modelCatalogCache'
@@ -137,7 +138,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   const nodeId = node.id
   const meta = (node.meta || {}) as Record<string, unknown>
   const status = node.status || 'idle'
-  const running = status === 'queued' || status === 'running'
+  const { busy: running, queued } = useGenerationNodeActivity(node)
   const explicitMode = chosenTextGenMode(node)
   const activePreset = readTextProcessPreset(meta)?.id
 
