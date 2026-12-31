@@ -9,7 +9,7 @@ import { modelHasPublishedExecution } from '../shared/modelPublication'
 import { validateCandidateCredential, candidateCredentialSnapshot } from './validateCandidateCredential'
 import { carriesCertificationMark, isCertificationOwnedConnection } from './certificationOwnership'
 import { publishConfiguredVendor } from './directKeyCredential'
-import { bindCredentialDestination, judgeCredentialDestination, readCredentialBinding } from './credentialBinding'
+import { bindCredentialDestination, CREDENTIAL_PLACEMENT_FIELDS, judgeCredentialDestination, readCredentialBinding } from './credentialBinding'
 import { codeDeclaredFallbackOrigins } from '../vendor/vendorBaseFallback'
 import { desktopT } from '../i18n'
 
@@ -20,7 +20,7 @@ function record(value: unknown): Json {
 }
 
 /** 认证连接上设置页改不了的字段。接口地址不在其中：它归用户在设置里亲手改（2026-09-29，主域被墙要能换线路）。 */
-const SECURITY_SCOPE_FIELDS = ['authType', 'authHeader', 'authQueryParam', 'providerKind'] as const
+const SECURITY_SCOPE_FIELDS = [...CREDENTIAL_PLACEMENT_FIELDS, 'providerKind'] as const
 
 function normalizedScopeValue(value: unknown): unknown {
   return typeof value === 'string' ? value.trim() : value ?? null
@@ -46,7 +46,7 @@ function preserveCertificationMeta(incoming: unknown, existing: unknown): Json |
 
 export function sanitizeRendererVendorMutation(payload: unknown, state: CatalogState): Json {
   const { networkCredentials: _stripInternal, ...raw } = record(payload)
-  const key = String(raw.key || '').trim()
+  const key = normalizeCatalogVendorKey(raw.key)
   const existing = state.vendors.find((vendor) => vendor.key === key)
   assertMutableConnectionScope(raw, existing, state)
   const hasPublishedModel = state.models.some((model) => model.vendorKey === key

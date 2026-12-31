@@ -1,3 +1,6 @@
+import type { JsonRecord } from "../jsonUtils";
+import type { CatalogState, ProfileKind } from "./types";
+
 /**
  * 「保存一次连接就静默丢字段」的类闭包（P2/R21，2026-09-18）。
  *
@@ -36,4 +39,28 @@ export type UpsertDraft<T> = { [K in AllFieldsOf<T>]: T[K] | undefined };
  */
 export function sealUpsertDraft<T extends object>(draft: UpsertDraft<T>): T {
   return Object.fromEntries(Object.entries(draft).filter(([, value]) => value !== undefined)) as T;
+}
+
+/** 导入的“保留”与单条写入必须认出同一行。先按写入规则确定目标，再决定保留或修改。 */
+export function modelUpsertTarget(state: Pick<CatalogState, "models">, raw: JsonRecord) {
+  const modelKey = String(raw.modelKey || "").trim();
+  const vendorKey = String(raw.vendorKey || "").trim();
+  if (!modelKey || !vendorKey) throw new Error("modelKey and vendorKey are required");
+  const existing = state.models.find((model) => model.vendorKey === vendorKey && model.modelKey === modelKey);
+  return { vendorKey, modelKey, existing };
+}
+
+export function mappingUpsertTarget(state: Pick<CatalogState, "mappings">, raw: JsonRecord) {
+  const vendorKey = String(raw.vendorKey || "").trim();
+  const taskKind = (raw.taskKind as ProfileKind) || "chat";
+  if (!vendorKey) throw new Error("vendorKey is required");
+  const modelKey = typeof raw.modelKey === "string" ? raw.modelKey.trim() || undefined : undefined;
+  const modeId = typeof raw.modeId === "string" ? raw.modeId.trim() || undefined : undefined;
+  // 旧文件没有 id，按供应商、任务、模型和模式定位。无 modelKey 的通用模板与模型专属项独立。
+  const suppliedId = String(raw.id || "");
+  const existing = state.mappings.find((entry) => suppliedId
+    ? entry.id === suppliedId
+    : entry.vendorKey === vendorKey && entry.taskKind === taskKind
+      && (entry.modelKey || undefined) === modelKey && (entry.modeId || undefined) === modeId);
+  return { vendorKey, taskKind, modelKey, modeId, existing };
 }

@@ -151,6 +151,22 @@ describe("renderer Catalog mutation boundary", () => {
       .not.toThrow(/Certification-owned|integration session/);
   });
 
+  it.each([
+    { current: undefined, patch: { authScheme: null } },
+    { current: null, patch: { authScheme: undefined } },
+    { current: "Key", patch: {} },
+    { current: "Key", patch: { authScheme: "Key" } },
+  ])("allows address changes without changing a certified connection's auth scheme (%o)", ({ current, patch }) => {
+    const catalog = state();
+    catalog.vendors[0].authScheme = current;
+    const vendor = { key: "relay", baseUrlHint: "https://new.example/v1", ...patch };
+    expect(sanitizeRendererVendorMutation(vendor, catalog)).toMatchObject(vendor);
+    const imported = sanitizeRendererCatalogImport({ vendors: [{ vendor }] }, catalog);
+    expect(imported).toMatchObject({
+      vendors: [{ vendor: { baseUrlHint: vendor.baseUrlHint, authScheme: current, ...patch } }],
+    });
+  });
+
   // 2026-09-29：新装机点过「继续验证 → 自检」的 APIMart 会带上 meta.adapter，于是设置里改接口地址
   // 被这道锁拒掉，老装机却能改。地址归用户在设置里亲手改——新老装机一个样。
   it("lets the settings page change the address of a certification-owned connection", () => {

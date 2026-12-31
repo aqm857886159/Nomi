@@ -1,4 +1,5 @@
 import { nowIso } from "../jsonUtils";
+import { CREDENTIAL_PLACEMENT_FIELDS } from "./credentialBinding";
 import type { AiSdkProviderKind, CatalogState, Vendor } from "./types";
 
 function record(value: unknown): Record<string, unknown> {
@@ -15,9 +16,7 @@ export function normalizedConnectionScope(vendor: Vendor | undefined): string {
   if (!vendor) return "";
   return JSON.stringify([
     vendor.baseUrlHint || null,
-    vendor.authType || null,
-    vendor.authHeader || null,
-    vendor.authQueryParam || null,
+    ...CREDENTIAL_PLACEMENT_FIELDS.map((field) => vendor[field] || null),
     normalizeProviderKind(vendor.providerKind),
   ]);
 }

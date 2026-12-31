@@ -25,7 +25,7 @@ import type {
   Vendor,
 } from "./types";
 import { normalizeCustomCall } from "./customCallMode";
-import { sealUpsertDraft } from "./upsertDraft";
+import { mappingUpsertTarget, modelUpsertTarget, sealUpsertDraft } from "./upsertDraft";
 import { derivePublishedExecution } from "../shared/modelPublication";
 import { installModelNameSourceLookup } from "../shared/modelArchetypes/modelNameSource";
 import { modelNameSourceKey, modelNameSourceTable } from "./modelNameSource";
@@ -516,12 +516,9 @@ export function upsertModelCatalogCustomCallConfig(vendorKey: string, payload: u
   return result;
 }
 /** 纯函数:把一次 model upsert 应用到内存 state(原地改 state.models)。见 applyVendorUpsert 同理。 */
-function applyModelUpsert(state: CatalogState, payload: unknown): Model {
+function applyModelUpsert(state: CatalogState, payload: unknown, target = modelUpsertTarget(state, payload as JsonRecord)): Model {
   const raw = payload as JsonRecord;
-  const modelKey = String(raw.modelKey || "").trim();
-  const vendorKey = String(raw.vendorKey || "").trim();
-  if (!modelKey || !vendorKey) throw new Error("modelKey and vendorKey are required");
-  const existing = state.models.find((model) => model.vendorKey === vendorKey && model.modelKey === modelKey);
+  const { vendorKey, modelKey, existing } = target;
   guard.guardAntigravityModelWrite({ ...raw, vendorKey, modelKey, enabled: normalizeEnabled(raw.enabled, existing?.enabled ?? true) }, existing,
     (request) => antigravityConnection.canEnable(request));
   const t = nowIso();
@@ -568,22 +565,9 @@ export function deleteModelCatalogModels(targets: Array<{ vendorKey: string; mod
   if (Array.isArray(targets) && targets.length) mutateCatalog((tx) => tx.deleteModels(targets));
 }
 /** 纯函数:把一次 mapping upsert 应用到内存 state(原地改 state.mappings)。见 applyVendorUpsert 同理。 */
-function applyMappingUpsert(state: CatalogState, payload: unknown): Mapping {
+function applyMappingUpsert(state: CatalogState, payload: unknown, target = mappingUpsertTarget(state, payload as JsonRecord)): Mapping {
   const raw = payload as JsonRecord;
-  const vendorKey = String(raw.vendorKey || "").trim();
-  const taskKind = (raw.taskKind as ProfileKind) || "chat";
-  if (!vendorKey) throw new Error("vendorKey is required");
-  // 可选 modelKey：把 mapping 绑到特定模型。本地 ComfyUI 导入的每条 workflow 各一 mapping——同 vendor 同 taskKind
-  // 靠 modelKey 区分、不互相覆盖（selectTaskMapping：精确 modelKey > generic）。缺省=generic 桶模板（老行为不变）。
-  const modelKey = typeof raw.modelKey === "string" && raw.modelKey.trim() ? raw.modelKey.trim() : undefined;
-  const modeId = typeof raw.modeId === "string" && raw.modeId.trim() ? raw.modeId.trim() : undefined;
-  // 定位既有行：给了 id 按 id；否则按 (vendor, taskKind, modelKey, modeId)——让调用方无需追 id 也能精确 upsert，
-  // 且带 modelKey 的与 generic 的、以及不同 modelKey 的互不覆盖。
-  const existing = state.mappings.find((m) =>
-    raw.id
-      ? m.id === raw.id
-      : m.vendorKey === vendorKey && m.taskKind === taskKind && (m.modelKey || undefined) === modelKey && (m.modeId || undefined) === modeId,
-  );
+  const { vendorKey, taskKind, modelKey, modeId, existing } = target;
   const id = String(raw.id || existing?.id || `mapping-${crypto.randomUUID()}`);
   const t = nowIso();
   // Accept new shape (create/query/result) directly, or legacy {requestMapping,...}
@@ -665,30 +649,31 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
       }
       const apiKey = bundle.apiKey;
       // 默认合并只补缺失的凭据。内部显式替换可写凭据；设置里的替换只交回配置结构。
-      const hasCredential = Boolean(state.apiKeysByVendor[vendorKey]);
+      const hasCredential = Boolean(state.apiKeysByVendor[vendorKey]) || custom.hasLegacyCustomConfigField(existingVendor);
       if (apiKey?.apiKey && (!hasCredential || !keepExisting)) applyApiKeyUpsert(state, vendorKey, apiKey);
       if (isJsonRecord(apiKey?.customConfig) && (!hasCredential || !keepExisting)) {
         custom.applyPlainCustomConfigWrite(state, vendorKey, custom.normalizedCustomConfig(apiKey.customConfig));
       }
       for (const row of bundle.models || []) {
-        const modelKey = String(row.modelKey || "");
-        const owner = String(row.vendorKey || vendorKey);
-        if (keepExisting && state.models.some((item) => item.vendorKey === owner && item.modelKey === modelKey)) {
-          result.conflicts.push({ kind: "model", vendorKey: owner, modelKey });
+        const payload = { ...row, vendorKey: row.vendorKey || vendorKey };
+        const target = modelUpsertTarget(state, payload);
+        if (keepExisting && target.existing) {
+          result.conflicts.push({ kind: "model", vendorKey: target.vendorKey, modelKey: target.modelKey });
           result.kept.models += 1;
           continue;
         }
-        applyModelUpsert(state, { ...row, vendorKey: owner });
+        applyModelUpsert(state, payload, target);
         result.imported.models += 1;
       }
       for (const row of bundle.mappings || []) {
-        const mappingId = String(row.id || "");
-        if (keepExisting && mappingId && state.mappings.some((item) => item.id === mappingId)) {
-          result.conflicts.push({ kind: "mapping", vendorKey: String(row.vendorKey || vendorKey), mappingId });
+        const payload = { ...row, vendorKey: row.vendorKey || vendorKey };
+        const target = mappingUpsertTarget(state, payload);
+        if (keepExisting && target.existing) {
+          result.conflicts.push({ kind: "mapping", vendorKey: target.existing.vendorKey, mappingId: target.existing.id });
           result.kept.mappings += 1;
           continue;
         }
-        applyMappingUpsert(state, { ...row, vendorKey: row.vendorKey || vendorKey });
+        applyMappingUpsert(state, payload, target);
         result.imported.mappings += 1;
       }
     }

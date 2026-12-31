@@ -58,6 +58,23 @@ describe("凭据绑定的写门", () => {
     expect(readCredentialBinding(readCatalog().vendors[0])?.origin).toBe("https://api.elsewhere.example");
   });
 
+  it.each(["替换配置包", "直接编辑"])("%s 不能改已认证连接的鉴权前缀，已保存的凭据保持原样", async (action) => {
+    const { upsertModelCatalogVendor, upsertModelCatalogVendorApiKey, readCatalog } = await import("./catalogStore");
+    const { importRendererCatalogPackage, upsertRendererCatalogVendor } = await import("./rendererCatalogMutation");
+    upsertModelCatalogVendor({ key: "relay", authScheme: "Key", meta: { adapter: { activeRevision: "r1" } } });
+    upsertModelCatalogVendorApiKey("relay", { apiKey: "sk-fixture", enabled: true });
+    expect(readCatalog().vendors[0].credentialBinding?.authScheme).toBe("Key");
+
+    const file = path.join(state.root, "model-catalog.json");
+    const before = fs.readFileSync(file, "utf8");
+    const vendor = { key: "Relay", authScheme: "Bearer" };
+    const save = () => action === "替换配置包"
+      ? importRendererCatalogPackage({ vendors: [{ vendor, models: [], mappings: [] }] }, { conflictPolicy: "replace" })
+      : upsertRendererCatalogVendor(vendor);
+    expect(save).toThrow("这个连接的鉴权方式不能在这里改");
+    expect(fs.readFileSync(file, "utf8")).toBe(before);
+  });
+
   it("绑定后改名及重新保存密钥都保留 assetIngestion / authScheme", async () => {
     const { upsertModelCatalogVendorApiKey, upsertModelCatalogVendor, readCatalog } = await import("./catalogStore");
     const { readCredentialBinding } = await import("./credentialBinding");

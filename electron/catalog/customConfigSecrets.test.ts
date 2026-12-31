@@ -246,6 +246,13 @@ describe("custom-call custom config secure persistence", () => {
     expect(JSON.parse(disk).version).toBe(8);
     expect(disk).toContain("v7-legacy-secret");
     expect(safeStorageState.isEncryptionAvailable).not.toHaveBeenCalled();
+
+    // 默认合并遇到同名连接时，旧字段仍是本机唯一的一份凭据。不能在用户选择替换前清走它。
+    const result = store.importModelCatalogPackage({ vendors: [{ vendor: vendor(), apiKey: { customConfig: {} } }] });
+    expect(result.errors).toEqual([]);
+    expect(result.kept.vendors).toBe(1);
+    expect(store.listModelCatalogCustomCallConfig("signed-relay")).toEqual([{ name: "signingKey", hasValue: true }]);
+    expect(fs.readFileSync(catalogFile(), "utf8")).toContain("v7-legacy-secret");
   });
 
   it("reads a future catalog without probing safeStorage or rewriting any bytes", async () => {

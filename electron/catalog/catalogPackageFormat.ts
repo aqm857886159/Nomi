@@ -171,7 +171,8 @@ export const catalogPackageSchema = z
  */
 const importBundleSchema = z
   .looseObject({
-    vendor: z.looseObject({}),
+    // 旧导出包可能含原电脑保存密钥时的确认记录。导入只搬结构，不能据此替本机确认去向。
+    vendor: z.looseObject({}).transform(({ credentialBinding: _local, ...vendor }) => vendor),
     apiKey: z.looseObject({}).optional(),
     models: z.array(z.looseObject({})).optional(),
     mappings: z.array(z.looseObject({})).optional(),
@@ -221,11 +222,13 @@ export function buildCatalogPackage(state: CatalogState): CatalogPackage {
   return {
     version: CATALOG_PACKAGE_VERSION,
     exportedAt: nowIso(),
-    vendors: state.vendors.map((vendor) => ({
-      // publicVendor 同时剥掉解密叠加层与遗留明文；网络凭据（代理 URL / 额外请求头）也一并不出门。
-      vendor: publicVendor(vendor),
-      models: state.models.filter((model) => model.vendorKey === vendor.key),
-      mappings: state.mappings.filter((mapping) => mapping.vendorKey === vendor.key),
-    })),
+    vendors: state.vendors.map((item) => {
+      const { credentialBinding: _local, ...vendor } = publicVendor(item);
+      return {
+        vendor,
+        models: state.models.filter((model) => model.vendorKey === vendor.key),
+        mappings: state.mappings.filter((mapping) => mapping.vendorKey === vendor.key),
+      };
+    }),
   };
 }

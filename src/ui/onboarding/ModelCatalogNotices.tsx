@@ -182,16 +182,28 @@ export function CatalogPackageActions({ onImported }: { onImported: () => void }
         })
         return
       }
+      const { vendors, models, mappings } = kept.imported
+      const items = [
+        vendors && t('onboardingProviders.drawer.importedVendor', { count: vendors }),
+        models && t('onboardingProviders.drawer.importedModel', { count: models }),
+        mappings && t('onboardingProviders.drawer.importedMapping', { count: mappings }),
+      ].filter(Boolean).join(t('assetLibrary.listSeparator'))
+      const added = items ? t('onboardingProviders.drawer.importDoneBody', { items }) : ''
       if (!kept.conflicts.length) {
         await alertDialog({
           title: t('onboardingProviders.drawer.importDoneTitle'),
-          message: t('onboardingProviders.drawer.importDoneBody', { vendors: kept.imported.vendors, models: kept.imported.models, mappings: kept.imported.mappings }),
+          message: added || t('onboardingProviders.drawer.importNoEntries'),
         })
         return
       }
       const answer = await confirmDialogWithToggle({
         title: t('onboardingProviders.drawer.importConflictTitle', { count: kept.conflicts.length }),
-        message: `${t('onboardingProviders.drawer.importDoneBody', { vendors: kept.imported.vendors, models: kept.imported.models, mappings: kept.imported.mappings })}\n${t('onboardingProviders.drawer.importConflictKept')}\n\n${conflictSummary(kept)}`,
+        message: [
+          added,
+          added && t('onboardingProviders.drawer.importAdditionsStay'),
+          t('onboardingProviders.drawer.importConflictKept'),
+          conflictSummary(kept),
+        ].filter(Boolean).join('\n'),
         toggleLabel: t('onboardingProviders.drawer.importConflictReplaceToggle'),
         confirmLabel: t('onboardingProviders.drawer.importConflictConfirm'),
       })

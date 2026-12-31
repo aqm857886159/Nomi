@@ -333,6 +333,51 @@ describe("PersistedCatalogState vs ProjectedCatalogState isolation", () => {
     expect(selectTaskMapping(state.mappings, "vendor-b", "text_to_image", "img-1")?.create.path).toBe("/v1/images");
   });
 
+  it("does not carry this machine's confirmation into an export or keep one imported from another device", () => {
+    store.upsertModelCatalogVendor(baseVendor("relay"));
+    store.upsertModelCatalogVendorApiKey("relay", { apiKey: "DEMO_LOCAL" });
+    const find = () => store.readCatalog().vendors.find((vendor) => vendor.key === "relay")!;
+    const ownBinding = find().credentialBinding;
+    expect(ownBinding).toBeDefined();
+    const exported = store.exportModelCatalogPackage();
+    const saved = exported.vendors.find(({ vendor }) => vendor.key === "relay")!;
+    expect.soft(saved.vendor).not.toHaveProperty("credentialBinding");
+    const otherBinding = { ...ownBinding!, confirmedAt: "2024-01-02T00:00:00.000Z" };
+    const older = (key: string) => ({ ...exported, vendors: [{
+      ...saved, vendor: { ...saved.vendor, key, name: "Older export", credentialBinding: otherBinding },
+    }] });
+    expect.soft(importRendererCatalogPackage(older("relay"), { conflictPolicy: "replace" }).errors).toEqual([]);
+    expect.soft(find().name).toBe("Older export");
+    expect(find().credentialBinding).toEqual(ownBinding);
+    expect(importRendererCatalogPackage(older("new-copy")).errors).toEqual([]);
+    const fresh = store.readCatalog().vendors.find((vendor) => vendor.key === "new-copy");
+    expect(fresh).toBeDefined();
+    expect(fresh?.credentialBinding).toBeUndefined();
+    expect(() => store.upsertModelCatalogVendor({ key: "relay", credentialBinding: otherBinding })).toThrow(/credentialBinding/);
+  });
+
+  it("uses the actual model and legacy mapping identity before the first keep commit", () => {
+    const seed = { vendor: baseVendor("relay"),
+      models: [{ modelKey: "image", labelZh: "A", kind: "image", enabled: true }],
+      mappings: [{ taskKind: "chat", modelKey: "image", modeId: "a", enabled: true, create: { method: "POST", path: "/local" } }] };
+    expect(store.importModelCatalogPackage({ vendors: [seed] }).errors).toEqual([]);
+    const id = readDiskJson().mappings[0].id;
+    const receipt = importRendererCatalogPackage({ vendors: [{
+      ...seed,
+      models: [{ ...seed.models[0], modelKey: " image ", labelZh: "B" }],
+      mappings: [
+        { ...seed.mappings[0], modeId: " a ", create: { method: "POST", path: "/other" } },
+        { ...seed.mappings[0], modeId: "b" },
+      ],
+    }] });
+    expect(receipt.errors).toEqual([]);
+    expect(receipt.kept).toEqual({ vendors: 1, models: 1, mappings: 1 });
+    expect(receipt.imported).toEqual({ vendors: 0, models: 0, mappings: 1 });
+    expect(receipt.conflicts).toContainEqual({ kind: "mapping", vendorKey: "relay", mappingId: id });
+    expect(readDiskJson().models[0]).toMatchObject({ modelKey: "image", labelZh: "A", enabled: true });
+    expect(readDiskJson().mappings.find((entry) => entry.id === id)).toMatchObject({ enabled: true, create: { path: "/local" } });
+  });
+
   it("replaces only when settings requested it, preserves local credentials and never publishes imported models", () => {
     store.upsertModelCatalogVendor({
       ...baseVendor("relay"),

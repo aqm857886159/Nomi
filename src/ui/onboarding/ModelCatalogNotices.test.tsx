@@ -131,6 +131,24 @@ describe('导入配置包的桌面回执', () => {
     })
   })
 
+  it.each([0, 1, 3])('只列真实新增的类别，按语言处理数量 %i', async (models) => {
+    await act(async () => { await i18n.changeLanguage('en') })
+    dialogs.receive.mockResolvedValueOnce({ ...first, imported: { ...none, models } })
+    dialogs.choose.mockResolvedValueOnce({ confirmed: false, toggled: false })
+    const refresh = await selectFile()
+    const message = dialogs.choose.mock.calls[0][0].message
+    const count = i18n.t('onboardingProviders.drawer.importedModel', { count: models })
+    if (models) {
+      expect(message).toContain(count)
+      expect(message).toContain(i18n.t('onboardingProviders.drawer.importAdditionsStay'))
+    } else {
+      expect(message).not.toContain(count)
+      expect(message).not.toContain(i18n.t('onboardingProviders.drawer.importAdditionsStay'))
+    }
+    expect(message).not.toContain(i18n.t('onboardingProviders.drawer.importedVendor', { count: 0 }))
+    expect(refresh).toHaveBeenCalledTimes(models ? 1 : 0)
+  })
+
   it('替换确实成功只刷新一次', async () => {
     dialogs.receive.mockResolvedValueOnce(first).mockResolvedValueOnce({ ...first, kept: none })
     dialogs.choose.mockResolvedValueOnce({ confirmed: true, toggled: true })

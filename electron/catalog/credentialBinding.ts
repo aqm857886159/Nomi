@@ -27,9 +27,11 @@ import type { CredentialBinding, Vendor } from "./types";
  * 「记下来但没有人判」正是这条不变量要杀的那个形状，所以绑定上不留这样的字段：
  * `proxyUrl` 曾经以一个 `proxied` 布尔的形式记在这里而从不参与授权——而且代理开关是
  * `connect_provider` **明确允许**的合法动作，把它记成绑定的一部分会让一次合法操作看起来像违规。
- * 它已经删掉。剩下的四个全部在 `judgeCredentialDestination` 里判。
+ * 绑定、发送判定、验证失效和认证连接的写保护共用以下四个鉴权字段。地址另判，用户可以在设置里改。
  */
-export const ENFORCED_BINDING_FIELDS = Object.freeze(["origin", "authType", "authHeader", "authQueryParam", "authScheme"] as const);
+export const CREDENTIAL_PLACEMENT_FIELDS = Object.freeze(["authType", "authHeader", "authQueryParam", "authScheme"] as const);
+type PlacementField = (typeof CREDENTIAL_PLACEMENT_FIELDS)[number];
+export const ENFORCED_BINDING_FIELDS = Object.freeze(["origin", ...CREDENTIAL_PLACEMENT_FIELDS] as const);
 
 
 export type { CredentialBinding };
@@ -47,17 +49,15 @@ function originOf(raw: unknown): string {
 
 /** 从一行 vendor 派生「此刻的去向」。保存 key 的事务用它做快照；守卫用它比对。 */
 export function deriveCredentialBinding(
-  vendor: Pick<Vendor, "baseUrlHint" | "authType" | "authHeader" | "authQueryParam" | "authScheme" | "network"> | undefined,
+  vendor: Pick<Vendor, "baseUrlHint" | PlacementField | "network"> | undefined,
   confirmedAt: string,
 ): CredentialBinding {
-  return {
-    origin: originOf(vendor?.baseUrlHint),
-    ...(vendor?.authType ? { authType: String(vendor.authType) } : {}),
-    ...(vendor?.authHeader ? { authHeader: String(vendor.authHeader) } : {}),
-    ...(vendor?.authQueryParam ? { authQueryParam: String(vendor.authQueryParam) } : {}),
-    ...(vendor?.authScheme ? { authScheme: String(vendor.authScheme) } : {}),
-    confirmedAt,
-  };
+  const placement: Pick<CredentialBinding, PlacementField> = {};
+  for (const field of CREDENTIAL_PLACEMENT_FIELDS) {
+    const value = vendor?.[field];
+    if (value) placement[field] = String(value);
+  }
+  return { origin: originOf(vendor?.baseUrlHint), ...placement, confirmedAt };
 }
 
 /**
@@ -70,15 +70,12 @@ export function readCredentialBinding(vendor: Pick<Vendor, "credentialBinding"> 
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const record = raw as Record<string, unknown>;
   if (typeof record.origin !== "string" || typeof record.confirmedAt !== "string") return undefined;
-  const text = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
-  return {
-    origin: record.origin,
-    ...(text(record.authType) ? { authType: text(record.authType) as string } : {}),
-    ...(text(record.authHeader) ? { authHeader: text(record.authHeader) as string } : {}),
-    ...(text(record.authQueryParam) ? { authQueryParam: text(record.authQueryParam) as string } : {}),
-    ...(text(record.authScheme) ? { authScheme: text(record.authScheme) as string } : {}),
-    confirmedAt: record.confirmedAt,
-  };
+  const placement: Pick<CredentialBinding, PlacementField> = {};
+  for (const field of CREDENTIAL_PLACEMENT_FIELDS) {
+    const value = record[field];
+    if (typeof value === "string" && value) placement[field] = value;
+  }
+  return { origin: record.origin, ...placement, confirmedAt: record.confirmedAt };
 }
 
 /**
@@ -95,7 +92,7 @@ function sameCredentialDestination(left: CredentialBinding | undefined, right: C
 export type CredentialDestinationVerdict =
   | { allowed: true }
   /** `changed` 说清**是哪一样变了**：地址，还是 key 的放法——两者给用户的下一句话不同。 */
-  | { allowed: false; boundOrigin: string; attemptedOrigin: string; changed: "origin" | "authType" | "authHeader" | "authQueryParam" | "authScheme" };
+  | { allowed: false; boundOrigin: string; attemptedOrigin: string; changed: (typeof ENFORCED_BINDING_FIELDS)[number] };
 
 /**
  * 带 key 的这次请求，目的地是用户确认过的那个吗。
@@ -109,7 +106,7 @@ export function judgeCredentialDestination(input: {
   url: string;
   codeDeclaredOrigins: readonly string[];
   /** 这次请求实际要用的鉴权放法（vendor 行上的那几个字段）。 */
-  placement?: Pick<Vendor, "authType" | "authHeader" | "authQueryParam" | "authScheme">;
+  placement?: Pick<Vendor, PlacementField>;
 }): CredentialDestinationVerdict {
   const binding = input.binding;
   if (!binding || !binding.origin) return { allowed: true };
@@ -122,7 +119,7 @@ export function judgeCredentialDestination(input: {
   // 被送出去」，和换地址是同一件事：同一把钥匙，换了一个信封。
   const placement = input.placement;
   if (placement) {
-    const drifted = (["authType", "authHeader", "authQueryParam", "authScheme"] as const)
+    const drifted = CREDENTIAL_PLACEMENT_FIELDS
       .find((field) => String(placement[field] ?? "") !== String(binding[field] ?? ""));
     if (drifted) {
       return { allowed: false, boundOrigin: binding.origin, attemptedOrigin: attempted, changed: drifted };

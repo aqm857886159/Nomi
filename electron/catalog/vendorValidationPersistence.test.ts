@@ -103,10 +103,13 @@ describe("vendor validation persistence invalidation", () => {
     ).snapshot().revisions).toEqual([]);
   });
 
-  it("invalidates the same failure when the connection scope is corrected", async () => {
+  it.each([
+    { baseUrlHint: "http://127.0.0.1:43124/v1" },
+    { authScheme: "Key" },
+  ])("invalidates the same failure when the connection scope is corrected by %o", async (patch) => {
     const store = await import("./catalogStore");
 
-    store.upsertModelCatalogVendor({ key: "relay", baseUrlHint: "http://127.0.0.1:43124/v1" });
+    store.upsertModelCatalogVendor({ key: "relay", ...patch });
 
     expect(store.readCatalog().models[0]?.meta).toMatchObject({ adapter: { state: "unverified" } });
     expect(new (await import("../providerAdapter/store")).ProviderAdapterStore(
