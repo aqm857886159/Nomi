@@ -164,6 +164,7 @@ export const zhStoryboardEditor = {
   aspectScope: {
     film: '整片画幅',
     modelDefault: '按模型默认',
+    modelDefaultWith: '按模型默认（{{aspect}}）',
     bulkHint_one: '已覆盖画幅的 {{count}} 镜不跟着变',
     bulkHint_other: '已覆盖画幅的 {{count}} 镜不跟着变',
     sentOther: '这个模型没有 {{said}}，会出 {{sent}}',
@@ -556,6 +557,7 @@ export const enStoryboardEditor = {
   aspectScope: {
     film: 'Film aspect',
     modelDefault: 'Model default',
+    modelDefaultWith: 'Model default ({{aspect}})',
     bulkHint_one: '1 shot has a custom aspect ratio and will keep it',
     bulkHint_other: '{{count}} shots with an overridden aspect stay as they are',
     sentOther: 'This model has no {{said}}, so it comes out {{sent}}',

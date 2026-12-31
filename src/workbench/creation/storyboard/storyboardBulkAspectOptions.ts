@@ -2,7 +2,9 @@ import type { VendorMappingsReader } from '../../generationCanvas/nodes/controls
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../../../config/modelOptionResolvers'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
-import { effectiveShotAspect, planDefaultAspect, resolveShotParams } from '../../generationCanvas/agent/storyboardShotScope'
+import { effectiveShotAspect, planDefaultAspect, resolveShotParams, setPlanDefaultAspect, shotAspectOverride } from '../../generationCanvas/agent/storyboardShotScope'
+import { resolveArchetypeForOption } from '../../generationCanvas/nodes/nodeModelArchetype'
+import { archetypeChoiceInMeta, variantRecordedInMeta } from '../../../../electron/shared/modelArchetypes'
 import { composerEntryIndex, storyboardComposerControls, storyboardComposerMeta } from './shotRow/storyboardComposerModel'
 import { localizeAutoOption } from '../../generationCanvas/nodes/parameterOptionPresentation'
 import { isParameterControl } from '../../generationCanvas/nodes/controls/parameterControlModel'
@@ -32,6 +34,36 @@ export function projectAspectOptions(
   // `auto` 和 `adaptive` 是同一档的两家写法（落地时互相认得），只列一个；存着的是哪个就列哪个。
   const auto = usable.includes(current) && isAutoOptionValue(current) ? current : usable.find(isAutoOptionValue)
   return usable.filter((value) => !isAutoOptionValue(value) || value === auto)
+}
+
+/**
+ * 「按模型默认」括号里那一截：选了它之后，没有自己画幅的镜头发出去是几比几（说法同下面那串候选；自动档回 `auto`）。
+ * 都一样才回；说不准就 null——各镜不一样、模型没有画幅可选或没有默认、没点模型、
+ * 或视频镜头会带图（画幅跟着图走，见 `videoAspectSeedPatch`）。
+ */
+export function modelDefaultAspect(
+  plan: StoryboardPlan, imageModelOptions: readonly ModelOption[], videoModelOptions: readonly ModelOption[],
+  readMappings?: VendorMappingsReader,
+): string | null {
+  const next = setPlanDefaultAspect(plan, '')
+  const said = next.shots.filter((shot) => shotAspectOverride(shot) === null).map((shot) => {
+    const kind = shot.shotKind === 'image' ? 'image' : 'video'
+    const option = findModelOptionByIdentifier(kind === 'image' ? imageModelOptions : videoModelOptions, shot.modelKey, shot.modelVendor)
+    if (!option) return null
+    const meta = storyboardComposerMeta({ ...shot, params: resolveShotParams(next, shot) }, composerEntryIndex(option))
+    if (kind === 'video') {
+      const modeId = archetypeChoiceInMeta(meta).modeId
+      const mode = resolveArchetypeForOption(option, variantRecordedInMeta(meta, option.modelKey))?.modes.find((candidate) => candidate.id === modeId)
+      if (shot.anchorIds.length || shot.frames?.length || mode?.slots.some((slot) => slot.kind !== 'audio_ref')) return null
+    }
+    const controls = aspectRatioControlsOf(storyboardComposerControls(option, meta, kind, readMappings).filter(isParameterControl))
+    const key = shapeControlKey(controls)
+    const value = key ? meta[key] : undefined
+    if (!key || value === undefined) return null
+    if (isAutoOptionValue(value)) return 'auto'
+    return offeredAspectRatios(controls).find((name) => placeAspectRatio({ aspect_ratio: name }, controls).parameters[key] === value) ?? null
+  })
+  return said.length && said.every((value) => value === said[0]) ? said[0]! : null
 }
 
 /** 同一份下拉值供整片画幅和持久化属性门使用；空串明确表示按模型默认。 */
