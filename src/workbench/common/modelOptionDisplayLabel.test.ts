@@ -27,7 +27,7 @@ describe('modelOptionDisplayLabel — 别处写模型名都问底栏模型钮那
   it('英文界面：行尾那句话里不出现中文模型名', async () => {
     await i18n.changeLanguage('en')
     const model = modelOptionDisplayLabel(options, kling)
-    const sentence = i18n.t('assetLibrary.refRow.modelLimitRange', { model, max: 2, rest: 28 })
+    const sentence = i18n.t('assetLibrary.refRow.limitRest.image', { model, max: 2, rest: 28 })
     expect(sentence).not.toMatch(CJK)
     expect(sentence).toContain('Kling 4.0')
   })
