@@ -53,10 +53,12 @@ function headless(): Record<string, unknown> {
 function approved(mode: ArchetypeMode | null, createBody: unknown = BODY, images: readonly string[] = [A, B]): Record<string, unknown> {
   // 首帧只在 body 有帧位时给（没有帧位的 body 收首帧是拒发，另由特征测试钉）。
   const frame = createBody === BODY ? [{ url: F, kind: "image", role: "first_frame" }] : [];
-  return placeApprovedRunReferences({}, [
+  const placed = placeApprovedRunReferences({}, [
     ...frame,
     ...images.map((url) => ({ url, kind: "image", role: "reference" })),
-  ], createBody, mode).parameters;
+  ], createBody, mode);
+  // 首帧走携带键（发送口照画布那一步放进请求体），和参数合在一起看。
+  return { ...placed.carried, ...placed.parameters };
 }
 
 function explicit(parameters: Record<string, unknown>, bodyKeys: readonly string[] = BODY_KEYS): Record<string, unknown> {
@@ -72,9 +74,9 @@ describe("参考绑定合同", () => {
   it("headless · url-string", () => expect(headless().first_frame_url).toBe(F));
 
   it("run-approved · url-list", () => expect(approved(null).image_urls).toEqual([A, B]));
-  it("run-approved · url-string", () => expect(approved(null).first_frame_url).toBe(F));
+  it("run-approved · url-string", () => expect(approved(null).firstFrameUrl).toBe(F));
   it("run-approved · role-objects", () => expect(approved(ROLES_MODE).image_with_roles).toEqual(ROLES));
-  it("run-approved · every-read", () => expect(Object.keys(approved(null))).toEqual(["first_frame_url", "image_urls", "imageUrls"]));
+  it("run-approved · every-read", () => expect(Object.keys(approved(null))).toEqual(["firstFrameUrl", "image_urls", "imageUrls"]));
   it("run-approved · head-when-none-read", () => expect(approved(null, EMPTY_BODY, [A]).image_urls).toEqual([A]));
   it("run-approved · no-mode-not-slot-encoded", () => expect(approved(null, BODY, [A]).image_urls).toEqual([A]));
 

@@ -1,6 +1,6 @@
 ---
 name: effect-multi-angle-grid
-description: 多机位九宫格：使用连接的参考，保留主体一致性。 用户要求多机位九宫格时使用。
+description: "用同一场景和角色生成 3×3 多机位九宫格，一次挑出最合适的景别与角度。 用户要求多机位九宫格时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 多机位九宫格
         en: Multi-angle grid
       summary:
-        zh-CN: 多机位九宫格：使用连接的参考，保留主体一致性。
-        en: 'Multi-angle 3x3 sheet: same moment, nine camera positions, everything else held.'
+        zh-CN: "用同一场景和角色生成 3×3 多机位九宫格，一次挑出最合适的景别与角度。"
+        en: "One scene and cast from nine camera positions in a 3 × 3 sheet, so you can pick the best angle."
       appliesTo:
       - image
       group:

@@ -231,8 +231,9 @@ describe("generation provider bootstrap", () => {
     const referenceUrls = Object.fromEntries(references.map(reference => [spendReferenceKey(reference), `https://cdn.example/${reference.assetId}`]));
     const body = { first_frame_image: "{{request.params.first_frame_image}}", last_frame_image: "{{request.params.last_frame_image}}", video_urls: "{{request.params.video_urls}}", audio_urls: "{{request.params.audio_urls}}" };
     const projected = placeRunReferences({ ...generationInput({ references }), referenceUrls }, body, null, null, providerReferenceValueValidator());
-    // 参考视频 / 参考音频按数组落进 body 读的那种写法；首帧 / 尾帧说成标准输入，放进 body 哪个帧位交给唯一降级函数（applyHeadlessParamDefaults）。
-    expect(projected.parameters).toEqual({ first_frame_url: "https://cdn.example/first", last_frame_url: "https://cdn.example/last", video_urls: ["https://cdn.example/video"], audio_urls: ["https://cdn.example/audio"] });
+    // 参考视频 / 参考音频按数组落进 body 读的那种写法；首帧 / 尾帧走携带键，放进 body 哪个帧位交给唯一降级函数（applyHeadlessParamDefaults）。
+    expect(projected.parameters).toEqual({ video_urls: ["https://cdn.example/video"], audio_urls: ["https://cdn.example/audio"] });
+    expect(projected.carriedReferenceParameters).toEqual({ firstFrameUrl: "https://cdn.example/first", last_frame_url: "https://cdn.example/last" });
   });
 
   it("registers an enabled encrypted credential without resolving it until the first network request", async () => {

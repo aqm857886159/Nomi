@@ -1,6 +1,8 @@
 // 停一份生成之后「哪几笔撤不回、哪几笔真没发、哪几笔说不清」，以及怎么说：只有这一份。
 // 画布草稿（`productionGenerationOperationStore.cancel`）和文稿分镜 / 画布单镜（`storyboardRuns`）都用它。
 
+import type { LaneActionOutcome } from "./agentLane/laneToolNextAction";
+
 /** 停的那一刻数到的一笔。同一镜连出两版就是两条，镜号相同。 */
 export type StoppedShot = Readonly<{
   shotId: string;
@@ -64,6 +66,13 @@ export function stopSentence(stop: Pick<GenerationStop, "alreadySent" | "notSent
     ...(stop.notSent.length ? [`${stop.alreadySent.length || unclear.length ? "" : "Stopped. "}${capitalized(named(stop.notSent))} was never sent and will not be.`] : []),
   ];
   return sentences.join(" ") || "Nothing was generating or waiting to be sent, so there was nothing to stop.";
+}
+
+/** 同一份事实给聊天那一行：停住了、停了一部分、没停住、本来没在跑、说不准。 */
+export function stopResult(stop: Pick<GenerationStop, "alreadySent" | "notSent" | "unclear">): Extract<LaneActionOutcome, "done" | "partly_stopped" | "not_stopped" | "nothing_running" | "unknown"> {
+  if (stop.alreadySent.length + (stop.unclear?.length ?? 0) === 0) return stop.notSent.length ? "done" : "nothing_running";
+  if (stop.notSent.length) return "partly_stopped";
+  return stop.alreadySent.length ? "not_stopped" : "unknown";
 }
 
 /** 分镜表里的一行。`number` = 第几镜；参考卡没有号，只有名字。 */

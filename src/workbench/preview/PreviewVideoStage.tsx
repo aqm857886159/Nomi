@@ -26,6 +26,7 @@ type StageProps = {
   stageSize: { width: number; height: number } | null
   volume: number
   muted: boolean
+  livePlayheadSource?: 'store' | 'prop'
   onPlaybackStop: () => void
   /** 停下来修的那段修好了、人也没动过：接着播。 */
   onPlaybackResume: () => void
@@ -33,7 +34,7 @@ type StageProps = {
 }
 
 function PreviewStageSlot({
-  slot, row, stagePlaying, aspectRatio, fps, seekEpoch, mediaClockRef, stageSize, volume, muted, onPlaybackStop, onPlaybackResume,
+  slot, row, stagePlaying, aspectRatio, fps, seekEpoch, mediaClockRef, stageSize, volume, muted, livePlayheadSource, onPlaybackStop, onPlaybackResume,
   compact, renderPlaybackFailure = raw => raw,
 }: StageProps & { slot: PreviewVideoSlot; row: PreviewStageRow; stagePlaying: boolean }): JSX.Element {
   const wrapperRef = React.useRef<HTMLDivElement>(null)
@@ -183,6 +184,7 @@ function PreviewStageSlot({
             playheadFrame={playheadFrame}
             volume={volume}
             muted={muted}
+            livePlayheadSource={livePlayheadSource}
             className={cn(mediaClass, visible && 'workbench-preview-player__video', holdOutgoingFrame && 'hidden')}
             src={heal.playbackUrl}
             playsInline

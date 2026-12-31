@@ -93,7 +93,7 @@ export function buildMetadata(locale, page, shared) {
           license: shared.licenseUrl,
           url: `${shared.siteUrl}/`,
           softwareVersion: shared.version,
-          downloadUrl: shared.releaseUrl,
+          downloadUrl: `${shared.siteUrl}/#download`,
           description: contentByLocale[locale]?.meta.description,
           screenshot: `${shared.siteUrl}/assets/promo-0.22/still-agent.jpg`,
           isAccessibleForFree: true,

@@ -90,13 +90,16 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
       if (!event.sender.isDestroyed()) event.sender.send("nomi:video:deconstruction-progress", { requestId, projectId: raw.projectId, ...news });
     };
     return stoppable.run(event.sender, requestId, assertCurrent, async (signal) => {
-      const { deconstructVideo } = await import("./deconstructVideo");
+      const { deconstructVideo, DeconstructDeclinedError } = await import("./deconstructVideo");
       return deconstructVideo(payload, {
         signal,
           // 这条通道只收主窗口里起的（上面 assertTrustedSender 已核）：他亲手点的、应用内助手替他起的，一样待遇（D-1216-a3）。
           origin: { kind: "nomi-ui-click" },
           onPhase: (phase, detail) => report({ phase, ...(detail ? { detail } : {}) }),
           onReading: (reading) => report({ reading }),
+      }).catch((error: unknown) => {
+        if (error instanceof DeconstructDeclinedError) return { declined: true as const };
+        throw error;
       });
     });
   });

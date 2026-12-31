@@ -85,7 +85,7 @@ export function ensureBinding(deps: ExecutionBindingDependencies, run: Productio
     contractHash: contract.contractHash,
     runtimeTaskId,
     providerNamespace: contract.providerId,
-    providerIdempotencyKey: `generation:${run.runId}:${bindingShotId}:${contract.contractHash}:attempt-${attempt}`,
+    providerIdempotencyKey: productionGenerationProviderIdempotencyKey(run.runId, contract.contractHash, attempt, bindingShotId),
     requestFingerprint,
     runtimeEnvelopeRef: envelopeRefFor(run.runId, jobId),
     fencingEpoch,

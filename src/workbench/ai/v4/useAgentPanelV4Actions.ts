@@ -3,6 +3,7 @@ import { createResidentCanvasDraft, type ResidentCanvasDraft } from '../resident
 import { mentionUrlsInOrder } from '../../assets/promptMentions'
 import { storyboardShotIdsForTarget, isStoryboardReference } from '../resident/residentReferences'
 // Composer intent and input remain local; the lane owns execution, model catalog resolution, and approvals.
+import { requestResidentComposerFocus } from '../residentComposerFocus'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
@@ -464,6 +465,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
           })
           if (!confirmed || !stillCurrent()) return
         }
+        // 点下去就把键盘交给输入框：切换要读盘，这段时间里打的字进这个项目的草稿，不落在刚点过的按钮上。
+        requestResidentComposerFocus()
         await checked(name === undefined
           ? laneClient.createLane(newLaneName(), from)
           : laneClient.selectLane(name, from), true)

@@ -29,6 +29,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "8c77f1592755b931e0fda7c24b7a8ea94900826ff801f3c95d1ebc11c2a8b6b7",
+        "names": []
       }
     },
     {
@@ -59,6 +63,15 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "df9f9ef88d5352c29a7058f000d22794d22dc1ffe45031228fae9fde0de8c4b2",
+        "names": [
+          [
+            6,
+            "Nano Banana 3"
+          ]
+        ]
       }
     },
     {
@@ -89,6 +102,19 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "6b02177f202d598db157d4c1c9074d11e4bacd001ac9e448f3b156bebe14d55c",
+        "names": [
+          [
+            7,
+            "Nano Banana 3w"
+          ],
+          [
+            7.7,
+            "Nano Banana 3<"
+          ]
+        ]
       }
     },
     {
@@ -119,6 +145,15 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "4fa27572c825a6cd1f405ba3d38f1f35a58aa828116bbd497e1e43867834636f",
+        "names": [
+          [
+            7,
+            "gemini-nano-banana-3"
+          ]
+        ]
       }
     }
   ]

@@ -22,6 +22,15 @@
 
 `via` 是这个请求怎么发的：`task` 是直接交一个任务；`canvas` 是图只能经档案的槽进请求的路由，用画布节点造的请求。写了 `unverified` 的模式不比对（要写明原因，并在 PR 里单列）；现在没有这样的模式。
 
+## 默认助手（`default-assistant/`）
+
+全新安装后第一次启动落下的目录，在那一版的导出里跑 `generators/zzDefaultAssistantGen.ts.txt`（真实的 `ensureBuiltinModelSeeds`，空设置目录）。只留 APIMart 连接和它的文本模型行，没有密钥。`electron/catalog/freshDefaultTextModel.test.ts` 读它们。
+
+| 目录 | 谁落的 | 里面有什么 |
+|---|---|---|
+| `default-assistant/v0.25.1-fresh-apimart-text` | 0.25.1 | 还没有全新安装记号：默认靠 `deepseek-v4-pro` 的 2 |
+| `default-assistant/v0.25.2-fresh-apimart-text` | 0.25.2 | `gemini-4-neon` 带着软件在全新安装时写的 `autoTextPriority: 3` |
+
 ## 文本模型行（`text-quirks/`）
 
 | 目录 | 谁落的 | 怎么落的 | 里面有什么 |

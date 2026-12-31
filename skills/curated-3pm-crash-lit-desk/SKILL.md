@@ -1,12 +1,12 @@
 ---
 name: curated-3pm-crash-lit-desk
-description: "屏幕绿光与空罐环绕的趴桌低谷状态，为提神饮品建立共情开场。 Screen-lit afternoon slump at a cluttered desk surrounded by cans, setting up an energy-boost hook."
+description: "趴在空罐堆里的下午，一只手放下软糖瓶，人坐直，桌面亮起来。 An afternoon slump among empty cans: a hand sets down a gummy bottle, the worker sits up, the desk turns bright."
 license: CC-BY-4.0
 disable-model-invocation: true
 metadata:
   nomi:
     version: 1.0.0
-    label: "午后疲惫工位痛点"
+    label: "午后犯困与专注软糖"
     selectable-in-workbench: false
     tools: []
     required-providers:
@@ -14,11 +14,11 @@ metadata:
     library:
       kind: effect
       title:
-        zh-CN: "午后疲惫工位痛点"
+        zh-CN: "午后犯困与专注软糖"
         en: "3pm Crash, Lit Desk"
       summary:
-        zh-CN: "屏幕绿光与空罐环绕的趴桌低谷状态，为提神饮品建立共情开场。"
-        en: "Screen-lit afternoon slump at a cluttered desk surrounded by cans, setting up an energy-boost hook."
+        zh-CN: "趴在空罐堆里的下午，一只手放下软糖瓶，人坐直，桌面亮起来。"
+        en: "An afternoon slump among empty cans: a hand sets down a gummy bottle, the worker sits up, the desk turns bright."
       appliesTo:
         - video
       group:

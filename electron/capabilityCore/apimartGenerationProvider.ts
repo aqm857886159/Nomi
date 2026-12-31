@@ -192,7 +192,7 @@ function projectionRequest(
   const isDeliverable = providerReferenceValueValidator(selection.vendor);
   const projected = placeRunReferences(input, createBody, archetypeModeForModel(modeIdentity), combineKey, isDeliverable);
   const placed = normalizeParameters(projected.parameters, selection.mapping, projected.placedReferenceKeys);
-  const parameters = standardizeExplicitRunReferences(placed, bodyReferencedParamKeys(createBody));
+  const parameters = { ...standardizeExplicitRunReferences(placed, bodyReferencedParamKeys(createBody)), ...projected.carriedReferenceParameters };
   const archetypeId = selection.model.meta && typeof selection.model.meta === "object" && !Array.isArray(selection.model.meta)
     ? (selection.model.meta as Record<string, unknown>).archetypeId
     : undefined;

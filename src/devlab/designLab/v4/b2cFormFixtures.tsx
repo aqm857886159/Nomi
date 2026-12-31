@@ -34,7 +34,7 @@ export function B2cModelSpecimen(): JSX.Element {
 export function B2cProcessSpecimen({ state }: { state: V4ToolStatus }): JSX.Element {
   const { t } = useTranslation()
   const turn = { turnId: 'b2c-turn', createdAt: '2026-09-09T00:00:00Z', updatedAt: '2026-09-09T00:00:12Z' }
-  const tool = (label: string, status: V4ToolStatus): V4FlowItem => ({ kind: 'tool', receipt: { label, action: 'document', status, turnId: turn.turnId, summary: status === 'output-error' ? '写入失败，请重试' : undefined } })
+  const tool = (label: string, status: V4ToolStatus): V4FlowItem => ({ kind: 'tool', receipt: { label, action: 'document', status, ...(status === 'output-available' ? { outcome: 'done' as const } : {}), turnId: turn.turnId, summary: status === 'output-error' ? '写入失败，请重试' : undefined } })
   const flow: V4FlowItem[] = [
     { kind: 'user', text: '把这篇文稿拆成 8 个分镜。' },
     ...(state === 'output-available' ? [{ kind: 'assistant', text: '已写入 8 个分镜。\n\n下一步：补齐角色参考图，再开始生成。', status: 'complete' } as V4FlowItem] : []),

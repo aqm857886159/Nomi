@@ -7,7 +7,7 @@ import { logWarn } from "../logging/logger";
 import { projectDirById, resolveProjectRelativePath } from "../projects/repository";
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { createAssetProbe, type WorkspaceFile } from "../workspace/workspacePaths";
-import { listRecentWorkspaces } from "../workspace/workspaceRegistry";
+import { findRegisteredWorkspaceRootAsync } from "../workspace/workspaceRegistry";
 import { readLocalAssetAddress } from "./assetPaths";
 import { resolveContentType } from "./mediaTypes";
 import { VendorRequestError, categorizeVendorFailure } from "../vendor/vendorHttp";
@@ -30,7 +30,7 @@ export function absolutePathFromLocalAssetUrl(url: unknown, projectId: string): 
 
 /** 一个项目里的文件怎么查。登记的文件夹看都看不了（没权限）时，里面的文件也说不准，不能当成丢了。 */
 async function openProjectProbe(projectId: string): Promise<(relativePath: string) => Promise<WorkspaceFile>> {
-  const registered = listRecentWorkspaces(getWorkspaceRepositoryDeps().settingsRoot).find((entry) => entry.id === projectId)?.rootPath;
+  const registered = await findRegisteredWorkspaceRootAsync(getWorkspaceRepositoryDeps().settingsRoot, projectId);
   const folder = registered ? await (await createAssetProbe(registered))(".nomi") : null;
   if (folder?.state === "unknown") return async () => folder;
   const projectDir = projectDirById(projectId);

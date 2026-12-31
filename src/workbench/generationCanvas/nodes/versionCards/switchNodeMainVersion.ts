@@ -90,7 +90,7 @@ export async function switchNodeMainVersion(
         })
       : null
 
-    useGenerationCanvasStore.getState().setNodeMainResult(nodeId, identity, patch?.meta)
+    useGenerationCanvasStore.getState().setNodeMainResult(nodeId, identity, patch?.meta, dimensions)
     if (options.onSwitched) {
       const downstreamCount = new Set(
         useGenerationCanvasStore.getState().edges.filter((edge) => edge.source === nodeId).map((edge) => edge.target),

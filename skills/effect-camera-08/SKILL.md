@@ -1,6 +1,6 @@
 ---
 name: effect-camera-08
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求移轴虚化时使用。
+description: "上下压虚、只留中间窄带清晰，把大场景拍成精致微缩模型感。 用户要求移轴虚化时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 移轴虚化
         en: Tilt-shift miniature
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Tilt-shift miniature: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "上下压虚、只留中间窄带清晰，把大场景拍成精致微缩模型感。"
+        en: "Blur the top and bottom, keep a narrow band sharp, and a real place looks like a model."
       appliesTo:
       - video
       group:

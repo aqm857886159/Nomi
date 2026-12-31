@@ -1,6 +1,6 @@
 ---
 name: effect-camera-12
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求快动作降格时使用。
+description: "降格延时加速时间流逝，适合云层奔涌、人流穿梭与光影变迁。 用户要求快动作降格时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 快动作降格
         en: Time-lapse undercrank
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Time-lapse undercrank: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "降格延时加速时间流逝，适合云层奔涌、人流穿梭与光影变迁。"
+        en: "Speed time up: clouds racing, crowds streaming, light moving across a place."
       appliesTo:
       - video
       group:

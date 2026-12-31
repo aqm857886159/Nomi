@@ -189,6 +189,8 @@ function assertResolvedReferences(
 export type PlacedRunReferences = GenerationProviderRequestInputV1 & Readonly<{
   /** 这一步替合同参考写下的参数键（报「参数不支持」时按参考位称呼它们）。 */
   placedReferenceKeys: readonly string[];
+  /** 画布携带键（首尾帧）：不是请求体参数，交给参数层推单图位 / 帧键。 */
+  carriedReferenceParameters: Record<string, unknown>;
 }>;
 
 /**
@@ -207,6 +209,7 @@ export function placeRunReferences(
 ): PlacedRunReferences {
   let parameters = structuredClone(input.parameters);
   let placedReferenceKeys: readonly string[] = [];
+  let carried: Record<string, unknown> = {};
   if (input.referenceUrls) {
     const urls = input.referenceUrls;
     const approved = input.references.map((reference) => {
@@ -215,7 +218,7 @@ export function placeRunReferences(
       return { url, ...(reference.kind ? { kind: reference.kind } : {}), ...(reference.role ? { role: reference.role } : {}) };
     });
     try {
-      ({ parameters, placedKeys: placedReferenceKeys } = placeApprovedRunReferences(parameters, approved, createBody, mode));
+      ({ parameters, placedKeys: placedReferenceKeys, carried } = placeApprovedRunReferences(parameters, approved, createBody, mode));
     } catch (error) {
       if (!(error instanceof RunReferenceError)) throw error;
       if (error.reason === "not-in-use") {
@@ -225,9 +228,8 @@ export function placeRunReferences(
       throw new ApimartGenerationProviderError(error.message);
     }
   }
-  const projected = { ...input, parameters };
-  assertResolvedReferences(projected, mode, combineKey, isDeliverable);
-  return { ...projected, placedReferenceKeys };
+  assertResolvedReferences({ ...input, parameters: { ...parameters, ...carried } }, mode, combineKey, isDeliverable);
+  return { ...input, parameters, placedReferenceKeys, carriedReferenceParameters: carried };
 }
 
 // Nomi 意图里的标量写法 → 线上标准写法。参考键不在这里：同一参考位的几种写法由 shared 声明表分组，

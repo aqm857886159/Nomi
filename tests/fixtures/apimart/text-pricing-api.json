@@ -1,7 +1,7 @@
 {
   "_note": "APIMart 公开价目接口原始返回（只留算价要用的字段；extras / membership 等去掉）。逐个 GET 下面的 url，不用 Key。契约测试从这里按 APIMART_TEXT_PRICING_RULE 重算，和 apimartTexts.ts 的 tokenPricing 逐项对；这里不手写任何算好的数。",
   "url": "https://api.apimart.ai/api/pricing/model?model=<id>",
-  "fetchedAt": "2026-11-07",
+  "fetchedAt": "2027-01-01",
   "priced": [
     "gpt-6-astra",
     "gpt-6.1-sol",
@@ -69,7 +69,7 @@
       ],
       "limits": {
         "max_input_tokens": 922000,
-        "max_output_tokens": 12800,
+        "max_output_tokens": 128000,
         "supports_cache_read": true,
         "supports_cache_write": true
       }
@@ -113,7 +113,7 @@
       ],
       "limits": {
         "max_input_tokens": 922000,
-        "max_output_tokens": 12800,
+        "max_output_tokens": 128000,
         "supports_cache_read": true,
         "supports_cache_write": true
       }
@@ -157,7 +157,7 @@
       ],
       "limits": {
         "max_input_tokens": 922000,
-        "max_output_tokens": 12800,
+        "max_output_tokens": 128000,
         "supports_cache_read": true,
         "supports_cache_write": true
       }
@@ -201,7 +201,7 @@
       ],
       "limits": {
         "max_input_tokens": 922000,
-        "max_output_tokens": 12800,
+        "max_output_tokens": 128000,
         "supports_cache_read": true,
         "supports_cache_write": true
       }
@@ -212,25 +212,23 @@
       "price_factor": 0.8,
       "time_rate": 1,
       "rates": {
-        "input": 4,
-        "cached_input": 0.2,
-        "cache_write": 0,
-        "cache_write_5m": 5,
-        "cache_write_1h": 8,
-        "output": 20
+        "input": 4.75,
+        "cached_input": 0.2375,
+        "cache_write_5m": 5.9375,
+        "cache_write_1h": 9.5,
+        "output": 23.75
       },
       "effective_rates": {
-        "input": 3.2,
-        "cached_input": 0.16,
-        "cache_write": 0,
-        "cache_write_5m": 4,
-        "cache_write_1h": 6.4,
-        "output": 16
+        "input": 3.8,
+        "cached_input": 0.19,
+        "cache_write_5m": 4.75,
+        "cache_write_1h": 7.6,
+        "output": 19
       },
       "tier_count": 1,
       "limits": {
-        "max_input_tokens": 128000,
-        "max_output_tokens": 16000,
+        "max_input_tokens": 1000000,
+        "max_output_tokens": 128000,
         "supports_cache_read": true,
         "supports_cache_write": true
       }
@@ -241,18 +239,18 @@
       "price_factor": 0.8,
       "time_rate": 1,
       "rates": {
-        "input": 2,
-        "cached_input": 0.2,
-        "cache_write_5m": 2.5,
-        "cache_write_1h": 4,
-        "output": 10
+        "input": 2.375,
+        "cached_input": 0.11875,
+        "cache_write_5m": 2.96875,
+        "cache_write_1h": 4.75,
+        "output": 11.875
       },
       "effective_rates": {
-        "input": 1.6,
-        "cached_input": 0.16,
-        "cache_write_5m": 2,
-        "cache_write_1h": 3.2,
-        "output": 8
+        "input": 1.9,
+        "cached_input": 0.095,
+        "cache_write_5m": 2.375,
+        "cache_write_1h": 3.8,
+        "output": 9.5
       },
       "tier_count": 1,
       "limits": {
@@ -268,35 +266,35 @@
       "price_factor": 0.8,
       "time_rate": 1,
       "rates": {
-        "input": 0.1,
-        "cached_input": 0.01,
-        "cache_write_5m": 0.125,
-        "cache_write_1h": 0.2,
-        "output": 0.5
+        "input": 0.11875,
+        "cached_input": 0.011875,
+        "cache_write_5m": 0.1484375,
+        "cache_write_1h": 0.2375,
+        "output": 0.59375
       },
       "effective_rates": {
-        "input": 0.08,
-        "cached_input": 0.008,
-        "cache_write_5m": 0.1,
-        "cache_write_1h": 0.16,
-        "output": 0.4
+        "input": 0.095,
+        "cached_input": 0.0095,
+        "cache_write_5m": 0.11875,
+        "cache_write_1h": 0.19,
+        "output": 0.475
       },
       "tier_count": 2,
       "tiers": [
         {
           "up_to_input_tokens": 100000,
-          "input": 0.1,
-          "cached_input": 0.01,
-          "cache_write_5m": 0.125,
-          "cache_write_1h": 0.2,
-          "output": 0.5
+          "input": 0.11875,
+          "cached_input": 0.011875,
+          "cache_write_5m": 0.1484375,
+          "cache_write_1h": 0.2375,
+          "output": 0.59375
         },
         {
-          "input": 0.5,
-          "cached_input": 0.05,
-          "cache_write_5m": 0.625,
-          "cache_write_1h": 1,
-          "output": 2.5
+          "input": 0.59375,
+          "cached_input": 0.059375,
+          "cache_write_5m": 0.7421875,
+          "cache_write_1h": 1.1875,
+          "output": 2.96875
         }
       ],
       "limits": {
@@ -312,29 +310,28 @@
       "price_factor": 0.8,
       "time_rate": 1,
       "rates": {
-        "input": 10,
-        "cached_input": 0.25,
-        "cache_write_5m": 12.5,
-        "cache_write_1h": 20,
-        "output": 50
+        "input": 11.875,
+        "cached_input": 0.296875,
+        "cache_write_5m": 14.84375,
+        "cache_write_1h": 23.75,
+        "output": 59.375
       },
       "effective_rates": {
-        "input": 8,
-        "cached_input": 0.2,
-        "cache_write_5m": 10,
-        "cache_write_1h": 16,
-        "output": 40
+        "input": 9.5,
+        "cached_input": 0.2375,
+        "cache_write_5m": 11.875,
+        "cache_write_1h": 19,
+        "output": 47.5
       },
       "tier_count": 1,
       "limits": {
         "max_input_tokens": 1000000,
-        "max_output_tokens": 1000000,
+        "max_output_tokens": 128000,
         "supports_cache_read": true,
         "supports_cache_write": true
       }
     },
     "gemini-4-neon": {
-      "fetchedAt": "2026-12-23",
       "billing_type": "tiered_token",
       "source": "v2",
       "price_factor": 0.8,
@@ -358,7 +355,6 @@
       }
     },
     "gemini-4-carbon": {
-      "fetchedAt": "2026-12-23",
       "billing_type": "tiered_token",
       "source": "v2",
       "price_factor": 0.8,
@@ -382,7 +378,6 @@
       }
     },
     "gemini-4-hydrogen": {
-      "fetchedAt": "2026-12-23",
       "billing_type": "tiered_token",
       "source": "v2",
       "price_factor": 0.8,
@@ -431,17 +426,36 @@
     "deepseek-v4-pro": {
       "billing_type": "tiered_token",
       "source": "v2",
-      "price_factor": 0.8,
-      "time_rate": 1,
+      "price_factor": 0.4,
+      "time_rate": 0.5,
       "time_pricing": {
+        "calendar": "calendar_1",
+        "timezone": "UTC",
         "base_window": "peak",
+        "current_window": "off_peak",
+        "current_rate": 0.5,
+        "next_switch_at": 1798761600,
         "windows": [
           {
             "name": "peak",
-            "rate": 1
+            "label": "高峰",
+            "rate": 1,
+            "weekdays": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "ranges": [
+              "00:00-14:00"
+            ]
           },
           {
             "name": "off_peak",
+            "label": "低峰",
             "rate": 0.5
           }
         ]
@@ -452,9 +466,9 @@
         "output": 3.857143
       },
       "effective_rates": {
-        "input": 1.0285712,
-        "cached_input": 0.1028568,
-        "output": 3.0857144
+        "input": 0.5142856,
+        "cached_input": 0.0514284,
+        "output": 1.5428572
       },
       "tier_count": 1,
       "limits": {
@@ -467,30 +481,49 @@
     "deepseek-v4.1-flash": {
       "billing_type": "tiered_token",
       "source": "v2",
-      "price_factor": 0.8,
-      "time_rate": 1,
+      "price_factor": 0.4,
+      "time_rate": 0.5,
       "time_pricing": {
+        "calendar": "calendar_1",
+        "timezone": "UTC",
         "base_window": "peak",
+        "current_window": "off_peak",
+        "current_rate": 0.5,
+        "next_switch_at": 1798761600,
         "windows": [
           {
             "name": "peak",
-            "rate": 1
+            "label": "高峰",
+            "rate": 1,
+            "weekdays": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "ranges": [
+              "00:00-14:00"
+            ]
           },
           {
             "name": "off_peak",
+            "label": "低峰",
             "rate": 0.5
           }
         ]
       },
       "rates": {
         "input": 0.285714,
-        "cached_input": 0.028571,
+        "cached_input": 0.00566,
         "output": 1.142857
       },
       "effective_rates": {
-        "input": 0.2285712,
-        "cached_input": 0.0228568,
-        "output": 0.9142856
+        "input": 0.1142856,
+        "cached_input": 0.002264,
+        "output": 0.4571428
       },
       "tier_count": 1,
       "limits": {
@@ -625,8 +658,8 @@
       },
       "tier_count": 1,
       "limits": {
-        "max_input_tokens": 128000,
-        "max_output_tokens": 16000,
+        "max_input_tokens": 1000000,
+        "max_output_tokens": 128000,
         "supports_cache_read": true,
         "supports_cache_write": false
       }
@@ -637,19 +670,19 @@
       "price_factor": 0.8,
       "time_rate": 1,
       "rates": {
-        "input": 0.075,
-        "cached_input": 0.015,
-        "output": 0.25
+        "input": 0.15,
+        "cached_input": 0.03,
+        "output": 0.5
       },
       "effective_rates": {
-        "input": 0.06,
-        "cached_input": 0.012,
-        "output": 0.2
+        "input": 0.12,
+        "cached_input": 0.024,
+        "output": 0.4
       },
       "tier_count": 1,
       "limits": {
-        "max_input_tokens": 128000,
-        "max_output_tokens": 16000,
+        "max_input_tokens": 1000000,
+        "max_output_tokens": 128000,
         "supports_cache_read": true,
         "supports_cache_write": false
       }
@@ -683,72 +716,80 @@
       "price_factor": 0.8,
       "time_rate": 1,
       "rates": {
-        "input": 2,
-        "cached_input": 0.5,
-        "output": 6
+        "input": 2.375,
+        "cached_input": 0.59375,
+        "output": 7.125
       },
       "effective_rates": {
-        "input": 1.6,
-        "cached_input": 0.4,
-        "output": 4.8
+        "input": 1.9,
+        "cached_input": 0.475,
+        "output": 5.7
       },
       "tier_count": 2,
       "tiers": [
         {
           "up_to_input_tokens": 199999,
-          "input": 2,
-          "cached_input": 0.5,
-          "output": 6
+          "input": 2.375,
+          "cached_input": 0.59375,
+          "output": 7.125
         },
         {
-          "input": 4,
-          "cached_input": 1,
-          "output": 12
+          "input": 4.75,
+          "cached_input": 1.1875,
+          "output": 14.25
         }
       ],
       "limits": {
         "max_input_tokens": 500000,
-        "max_output_tokens": 12800,
+        "max_output_tokens": 128000,
         "supports_cache_read": true,
         "supports_cache_write": false
       }
     },
     "minimax-m3": {
-      "billing_type": "model_ratio",
-      "source": "v1",
+      "billing_type": "tiered_token",
+      "source": "v2",
       "price_factor": 0.8,
       "time_rate": 1,
       "rates": {
         "input": 0.3,
+        "cached_input": 0.06,
         "output": 1.2
       },
       "effective_rates": {
         "input": 0.24,
+        "cached_input": 0.048,
         "output": 0.96
       },
       "tier_count": 1,
-      "legacy_ratio": {
-        "model_ratio": 0.15,
-        "completion_ratio": 4
+      "limits": {
+        "max_input_tokens": 1000000,
+        "max_output_tokens": 131072,
+        "supports_cache_read": true,
+        "supports_cache_write": false
       }
     },
     "step-3.7-flash": {
-      "billing_type": "model_ratio",
-      "source": "v1",
+      "billing_type": "tiered_token",
+      "source": "v2",
       "price_factor": 0.8,
       "time_rate": 1,
       "rates": {
-        "input": 0.1928,
-        "output": 1.1568
+        "input": 0.2,
+        "cached_input": 0.04,
+        "output": 1.15
       },
       "effective_rates": {
-        "input": 0.15424,
-        "output": 0.92544
+        "input": 0.16,
+        "cached_input": 0.032,
+        "output": 0.92
       },
       "tier_count": 1,
-      "legacy_ratio": {
-        "model_ratio": 0.0964,
-        "completion_ratio": 6
+      "limits": {
+        "max_input_tokens": 262144,
+        "max_output_tokens": 131072,
+        "supports_cache_read": true,
+        "supports_cache_write": false
       }
     }
   }

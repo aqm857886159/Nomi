@@ -389,8 +389,8 @@ esac
   })
 
   const installed = fileURLToPath(new URL(`../node_modules/ffmpeg-static/${process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'}`, import.meta.url))
-  it.skipIf(process.env.WORKERS_CI === '1' || (!fs.existsSync(installed) &&
-    !fs.existsSync(fileURLToPath(new URL('../node_modules/ffmpeg-static/package.json', import.meta.url)))))('checks the installed host FFmpeg version, build configuration, license and scene detection', () => {
+  it.skipIf(!fs.existsSync(installed) &&
+    !fs.existsSync(fileURLToPath(new URL('../node_modules/ffmpeg-static/package.json', import.meta.url))))('checks the installed host FFmpeg version, build configuration, license and scene detection', () => {
     verifyFfmpegBinaryExecutable(installed, { expectedVersion: host.expectedVersion })
     const probe = verifyFfmpegSceneDetection(installed)
     expect(probe.hardCutCount).toBeGreaterThanOrEqual(1)
@@ -542,15 +542,13 @@ describe('stagePackagedFfmpegBinary', () => {
   })
 })
 
-it('skips the Workers postinstall and propagates CLI verification failures without downloading', () => {
+it('propagates CLI verification failures without downloading', () => {
   const { options } = fixture()
   const script = fileURLToPath(new URL('./ensure-ffmpeg-binary.mjs', import.meta.url))
-  const env = { ...process.env, WORKERS_CI: '1' }
-  expect(spawnSync(process.execPath, [script], { env }).status).toBe(0)
   fs.writeFileSync(options.destPath, 'tampered')
   const check = spawnSync(process.execPath, [
     script, '--verify-only', '--dest', options.destPath, '--platform', 'darwin', '--arch', 'x64',
-  ], { env: { ...env, WORKERS_CI: '0' }, encoding: 'utf8' })
+  ], { encoding: 'utf8' })
   expect(check.status).toBe(1)
   expect(check.stderr).toMatch(/SHA-256/)
   expect(fs.existsSync(options.destPath)).toBe(false)

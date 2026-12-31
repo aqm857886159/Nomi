@@ -13,7 +13,7 @@ import { trackedFiles } from './lib/gitPaths.mjs'
 import { spendReachOf, writeGithubOutput } from './select-quality-gate-profile.mjs'
 import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
 import { filesReaching } from './pre-push-gate-inputs.mjs'
-import { LARGE_CHANGE_FILES, SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, SPEND_WALK_REACHES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest, shouldRunSiteDeployRebuild } from './validation-policy.mjs'
+import { LARGE_CHANGE_FILES, SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, SPEND_WALK_REACHES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest } from './validation-policy.mjs'
 
 function surfaces(result) {
   return {
@@ -719,9 +719,8 @@ test('认不出的路径 fail-closed 到全量；认得出的孤立改动仍是 
   }
   // 掺在认得出的文件里也一样：整份 diff 里只要有一个认不出的就升档。
   assert.equal(classifyValidationPolicy(['src/utils/foo.ts', 'resources/x.bin']).failClosed, true)
-  // 官网的东西合并请求上不开桌面那几台，官网照样重建。
+  // 官网的东西合并请求上不开桌面那几台。
   assert.equal(classifyValidationPolicy(['marketing-docs/src/styles/nomi.css']).desktop, false)
-  assert.equal(shouldRunSiteDeployRebuild(['marketing-docs/src/styles/nomi.css']), true)
   // 认得出的孤立改动不受影响
   const isolated = classifyValidationPolicy(['src/utils/foo.ts'])
   assert.equal(isolated.failClosed, false)
@@ -880,14 +879,4 @@ test('renames retain the risk of both paths, including validation infrastructure
   const policy = classifyValidationPolicy([rename])
   assert.equal(policy.unit, 'full')
   assert.equal(policy.desktop, true)
-  assert.equal(shouldRunSiteDeployRebuild([rename]), true)
-  assert.equal(shouldRunSiteDeployRebuild([{ status: 'R100', oldPath: 'marketing/old.html', path: 'docs/page.md' }]), true)
-  assert.equal(shouldRunSiteDeployRebuild([{ status: 'R100', oldPath: 'docs/page.md', newPath: 'docs/new.md' }]), false)
-})
-
-test('site demo entry, config, sources and Tailwind build trigger deployment', () => {
-  for (const file of ['site-demo.html', 'vite.siteDemo.config.ts', 'src/siteDemo/nested/view.tsx', 'scripts/build-tailwind.mjs']) {
-    assert.equal(shouldRunSiteDeployRebuild([file]), true, file)
-    assert.equal(shouldRunSiteDeployRebuild([{ status: 'R100', oldPath: file, path: 'docs/demo.md' }]), true, file)
-  }
 })

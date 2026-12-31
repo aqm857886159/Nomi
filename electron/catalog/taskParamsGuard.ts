@@ -114,13 +114,14 @@ export function reachableModeSuggestion(
 }
 
 /**
- * **无 mapping 时 runtime 兜底请求体的形状**（单一真相源）。
+ * **无 mapping 时 runtime 出图兜底请求体的核心形状**（单一真相源）。
  *
- * runtime 在找不到任何 mapping 时会 POST `/v1/images/generations` 或 `/v1/videos/generations`，
- * body 是写死的这几个键（electron/runtime.ts 的兜底分支直接展开它）。这里声明它是为了让 L3 第三闸
- * 能用**同一份形状**判断「参考发不发得出去」——闸门与真实 wire 必须同源，否则又是一处
- * 「UI/闸门说能发、实际发不出」的漂移。值用 `{{request.params.X}}` 占位与模板同构，
- * bodyReferencedParamKeys 据此取键；**刻意不含任何参考族的键**（这条兜底 wire 确实没有图片位）。
+ * runtime 在找不到任何 mapping 时会由 `profileHttpRequest.sendNoMappingImageFallback` POST
+ * `/v1/images/generations`（视频无 mapping 会直接拒发），核心键即下面 6 项（只按白名单透传该模型
+ * 声明过的非参考参数，未声明的内部字段绝不外发）。这里声明它是为了让 L3 第三闸能用**同一份形状**
+ * 判断「参考发不发得出去」——闸门与真实 wire 必须同源，否则又是一处「UI/闸门说能发、实际发不出」的漂移。
+ * 值用 `{{request.params.X}}` 占位与模板同构，bodyReferencedParamKeys 据此取键；
+ * **刻意不含任何参考族的键**（这条兜底 wire 确实没有图片位）。
  */
 export const NO_MAPPING_FALLBACK_BODY = {
   model: "{{model.modelKey}}",
@@ -189,8 +190,8 @@ export function imageEditGuardRefusal(
   // `createBody === undefined` 有两种截然不同的成因，处置也相反：
   //  · 有 mapping、只是调用方没把 body 传进来（如 customCall 走脚本，不看模板 body）→ 无证据，放行；
   //  · **压根没有 mapping**（hasMapping=false）→ 这不是「查不到」，而是**确知**接下来会走
-  //    runtime 的无 mapping 兜底（electron/runtime.ts:449-481），那条 body 是写死的
-  //    `{model,prompt,size,seed,n,response_format,extras}`，**任何参考族都没有位置**。
+  //    runtime 的无 mapping 兜底（electron/runtime.ts → sendNoMappingImageFallback），那条 body 的核心形状是
+  //    `{model,prompt,size,seed,n,response_format}`（只按白名单透传该模型声明过的非参考参数），**任何参考族都没有位置**。
   // 后者此前只在 image_edit / image_to_video 两个 kind 被拦（下方 !hasMapping 分支），于是
   // 自建中转的 text_to_image / text_to_video 带着参考图落进兜底：模板丢键 → 生成成功、扣费成功、
   // 和参考图毫无关系——正是本闸设立要根治的那种静默退化，只是从另一个 kind 的入口回来了。

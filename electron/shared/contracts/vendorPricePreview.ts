@@ -14,6 +14,7 @@ export type VendorPriceQuery = {
   durationSec?: number; count: number; referenceCount: number; hasAudio?: boolean; hasVideoInput?: boolean;
   /** 仅当请求体真带视频参考（非纯音频参考）时为真；省略时回落到 hasVideoInput。 */
   hasVideoReference?: boolean;
+  referenceVideoDurations?: number[];
   flags?: Readonly<Record<string, boolean>>;
   /** 已知有未计价的输出选项，只允许显示基础档。 */
   assumedOptions?: true;
@@ -119,8 +120,11 @@ export type SnapshotPricePreview = VendorPriceQuote | VendorPriceRough | VendorP
 /** 价目主人唯一的出口：正式报价、仅展示的粗估、本机跑已知 0、或估不出（必带原因）。 */
 export type VendorPricePreview = SnapshotPricePreview | VendorPriceLocal;
 
-/** Wire / request keys declaring how many images a single image request produces. */
-export const OUTPUT_COUNT_KEYS = ["n", "num_images", "outputCount", "output_count", "count"] as const;
+/**
+ * Wire / request keys declaring how many images a single image request produces.
+ * The only list: quoting, the unmapped send path, the confirm card and the composer's quantity control all read it.
+ */
+export const OUTPUT_COUNT_KEYS = ["n", "num_images", "outputCount", "output_count", "count", "batch_size", "number_of_images"] as const;
 
 /**
  * Single canonical owner for extracting the rendered output count from a final wire HTTP body.

@@ -14,7 +14,7 @@ import { captureFilm } from './short-film-capture.mjs'
 import { normalizeUsage } from './budget.mjs'
 import { editOf, loadTimeline, saveTimeline } from './fixture.mjs'
 import { rehearse } from './rehearsal.mjs'
-import { defaultModel, digest, priceOf, probeDelays, probeInput, prompts, replayProbe, summarizeRuns } from './short-film-metrics.mjs'
+import { meteredModel, digest, priceOf, probeDelays, probeInput, prompts, replayProbe, summarizeRuns } from './short-film-metrics.mjs'
 
 const { viewedAspect } = load('../../src/workbench/timeline/composition.ts', import.meta.url)
 const { resolveClipFraming } = load('../../src/workbench/timeline/clipFraming.ts', import.meta.url)
@@ -145,7 +145,7 @@ function rehearsal({ media, nodes, image }, root, run) {
       () => [{ name: 'update_texts', args: { items: [{ clipId: titleOf(project.timeline).id, scale: 1.3, x: 0.5, y: 0.22 }] } }],
     ][i]()
     messages.push({ role: 'user', content: i ? prompt : [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url: image } }] })
-    const body = { model: defaultModel, messages: [...messages] }
+    const body = { model: meteredModel, messages: [...messages] }
     project = rehearse('short-film', project, 'direct', i ? undefined : root, calls.map(editOf)).after
     const reply = { type: 'text', text: '已完成第' + (i + 1) + '步。' }
     messages.push({ role: 'assistant', content: reply.text })
@@ -154,9 +154,9 @@ function rehearsal({ media, nodes, image }, root, run) {
     const { prompt: total, completion: output } = normalizeUsage('openai', estimate)
     const cacheRead = i ? Math.floor(total / 2) : 0
     const usage = { input: total - cacheRead, cacheRead, cacheWrite: 0, output, cost: {} }
-    calculateCost({ cost: priceOf(defaultModel) }, usage)
+    calculateCost({ cost: priceOf(meteredModel) }, usage)
     const sentAt = run * 10000 + i * 2000
-    const assistant = { role: 'assistant', timestamp: sentAt + 100, provider: 'apimart', model: defaultModel, usage }
+    const assistant = { role: 'assistant', timestamp: sentAt + 100, provider: 'apimart', model: meteredModel, usage }
     return { prompt, sentAt, firstVisibleAt: sentAt + 300 + run, endedAt: sentAt + 1000 + run,
       requests: [{ body, protocol: 'openai', assistant, cacheReported: true }], timeline: project.timeline }
   })
@@ -210,7 +210,7 @@ export function writeRehearsal(root, progress) {
       const post = (entry, parts) => {
         const u = (entry.message ?? entry).usage
         const startedAt = t.sentAt + 50 + ordinal * 150
-        wire.push({ via: 'rehearsal-vendor', index: ordinal++, turn, startedAt, endedAt: startedAt + 120, protocol: 'gemini', model: defaultModel, provider: 'apimart',
+        wire.push({ via: 'rehearsal-vendor', index: ordinal++, turn, startedAt, endedAt: startedAt + 120, protocol: 'gemini', model: meteredModel, provider: 'apimart',
           requestBody: JSON.stringify({ systemInstruction: { parts: [{ text: 'PRIVATE' }] }, tools: [], contents: parts }),
           usageMetadata: { cachedContentTokenCount: u.cacheRead, promptTokenCount: u.input + u.cacheRead, candidatesTokenCount: u.output } })
         add(entry)
@@ -293,7 +293,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
       : values['mac-capture'] ? captureSeries(values['mac-capture'], { source: 'guard' })
       : values.capture ? captureSeries(values.capture) : summarizeFilm(replay())
     if (values['dry-run']) {
-      report.probe = await probeDelays({ ...probeInput(defaultModel, 'gemini'), rehearsal: true,
+      report.probe = await probeDelays({ ...probeInput(meteredModel, 'gemini'), rehearsal: true,
         send: async wire => {
           const reply = measuredFixtureUsage({ messages: JSON.parse(wire).contents }, { type: 'text', text: '好' })
           return { promptTokenCount: reply.prompt_tokens, candidatesTokenCount: reply.completion_tokens, cachedContentTokenCount: 0 }
