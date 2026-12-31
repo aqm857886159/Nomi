@@ -307,7 +307,7 @@ export function V4Queue({
             )}
             aria-hidden="true"
           />
-          <span className={cn('min-w-0 truncate', row.status === 'complete' && 'text-nomi-ink-40 line-through')}>
+          <span className={cn('min-w-0 line-clamp-2', row.status === 'complete' && 'text-nomi-ink-40 line-through')}>
             <SpokenWords text={row.title} pointed={row.pointed} />
           </span>
           <span className="flex shrink-0 items-center gap-1.5 text-micro text-nomi-ink-40">
