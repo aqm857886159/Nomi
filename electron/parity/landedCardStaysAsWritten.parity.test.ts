@@ -217,6 +217,21 @@ describe("落卡一次写全：画布露面不再改记下的东西", () => {
     expect(nodeOf("old").meta).toEqual(expected ?? old);
   }, 60_000);
 
+  it("老项目 · 没点过档、存着默认档出不了的清晰度：底栏、确认卡印的和真发出去的一致", async () => {
+    await preloadModelOptions("image", "any-published");
+    const video = await preloadModelOptions("video", "any-published");
+    const option = video.find((item) => (item.modelKey ?? item.value) === "doubao-seedance-2.0" && item.vendor === "apimart")!;
+    const meta = { ...SEEDANCE, resolution: "1080p", archetype: { id: "seedance-2-apimart", modeId: "t2v" } };
+    canvas().restoreSnapshot({ nodes: [{ id: "old", kind: "video", title: "老卡", prompt: "雨夜的街口", position: { x: 0, y: 0 }, meta: structuredClone(meta) }], edges: [], groups: [] });
+    await show("old");
+    const card = await seen("old", option, "video");
+    expect((card.sent as { body: Record<string, unknown> }).body).toMatchObject({ model: "seedance-2.0-fast", resolution: "720p" });
+    // 「存的 → 真发的」：单印存的那个值会让他以为要出 1080p。
+    expect(card.bar.headline).toContain("1080p → 720p");
+    expect(card.confirm.params).toBe(card.bar.headline);
+    expect(nodeOf("old").meta).toEqual(meta);
+  }, 60_000);
+
   let withVariants = 0;
   it.each(rows)("档位空着和写着默认档一样 · $vendorKey · $modelKey", async (row) => {
     const { nodeId, option } = await land(row);
