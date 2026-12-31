@@ -171,6 +171,49 @@ test('preflight fails closed on protected, dirty, and stale task branches', asyn
   )
 })
 
+test('preflight resumes a changed task on a newer cleanly mergeable base without claiming verification', async (t) => {
+  const f = fixture()
+  t.after(f.cleanup)
+  git(f.work, ['switch', '-c', 'codex/resume'])
+  write(path.join(f.work, 'topic.txt'), 'task\n')
+  git(f.work, ['add', 'topic.txt'])
+  git(f.work, ['commit', '-m', 'task'])
+  const head = git(f.work, ['rev-parse', 'HEAD'])
+  const main = commit(f.seed, 'remote advances', 'remote\n')
+  git(f.seed, ['push', 'origin', 'main'])
+
+  const result = await runDeliveryCommand(['preflight'], { cwd: f.work })
+  const { state } = result
+  assert.equal(result.stage, 'preflight')
+  assert.equal(result.receipt, undefined)
+  assert.equal(state.headCommit, head)
+  assert.equal(state.remoteCommit, main)
+  assert.equal(state.remoteBaseIsAncestor, false)
+  assert.equal(state.baselineUpdate.mergeTree, git(f.work, ['merge-tree', '--write-tree', head, main]))
+  assert.match(state.baselineUpdate.notice, /基准已更新.*旧验收/)
+  assert.equal(git(f.work, ['rev-parse', 'HEAD']), head)
+  assert.equal(git(f.work, ['status', '--porcelain']), '')
+})
+
+test('preflight rejects empty or already integrated tasks, conflicts and unrelated history on a newer base', async (t) => {
+  const f = fixture()
+  t.after(f.cleanup)
+  git(f.work, ['switch', '-c', 'codex/stale-empty'])
+  git(f.work, ['commit', '--allow-empty', '-m', 'no work'])
+  commit(f.seed, 'remote advances', 'remote\n')
+  git(f.seed, ['push', 'origin', 'main'])
+  await assert.rejects(preflightDelivery({ cwd: f.work }), { code: 'stale_task_branch' })
+
+  const check = () => assertPreflightState(inspectDeliveryState({ cwd: f.work }))
+  commit(f.work, 'already on main', 'remote\n')
+  assert.throws(check, { code: 'stale_task_branch' })
+  commit(f.work, 'conflicting work', 'topic\n')
+  assert.throws(check, (error) => error.code === 'task_branch_conflict' && error.details.conflicts.includes('tracked.txt'))
+  git(f.work, ['switch', '--orphan', 'codex/unrelated'])
+  commit(f.work, 'unrelated', 'other\n')
+  assert.throws(check, { code: 'git_state_failed' })
+})
+
 test('merged verification accepts the current origin/main tip', async (t) => {
   const f = fixture()
   t.after(f.cleanup)

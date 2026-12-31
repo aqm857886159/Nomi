@@ -41,6 +41,34 @@ afterEach(() => {
   }
 })
 
+test('按样张目录选实际锁组，跨平台、同组多格和已选文件去重，普通快照不加', () => {
+  const project = makeProject()
+  const lock = 'src/devlab/designLab/tileLock/lock-'
+  const editing = lock + '07-editing-and-system.test.tsx'
+  const dialog = lock + '08-primitives.test.tsx'
+  const layer = 'src/devlab/designLab/primitivesSurfaces/__snapshots__/'
+  for (const testFile of [editing, dialog]) write(project, testFile)
+  assert.deepEqual(selectFocusedTargets([layer + 'ps-24-shortcuts-dialog.snap'], project), picked({ vitest: [dialog] }))
+  const files = [
+    dialog, (layer + 'ps-34-help-dialog.snap').replaceAll('/', '\\'),
+    'src/devlab/designLab/editing/__snapshots__/shortcuts-01-dialog.snap',
+    'src/devlab/designLab/updateReminder/__snapshots__/update-01-badge-library-en.snap',
+    'src/workbench/__snapshots__/sample.snap',
+  ]
+  assert.deepEqual(selectFocusedTargets(files, project), picked({ vitest: [dialog, editing] }))
+  assert.deepEqual(selectFocusedTargets(['src/workbench/__snapshots__/sample.snap'], project), picked({}))
+})
+
+test('未登记的锁格目录和已丢失的测试不能安静跳过', () => {
+  const project = makeProject()
+  const added = 'src/devlab/designLab/newScreen/__snapshots__/a.snap'
+  // 删除最后一屏时，旧目录已从当前登记中移除。仍在的未登记样张才是漏测。
+  assert.deepEqual(selectFocusedTargets([added], project), picked({}))
+  write(project, added)
+  assert.throws(() => selectFocusedTargets([added], project), /未登记样张/)
+  assert.throws(() => selectFocusedTargets(['src/devlab/designLab/editing/__snapshots__/a.snap'], project), /找不到样张所属测试/)
+})
+
 test('classifies Vitest and Node test naming without overlap', () => {
   assert.equal(isDefaultVitestFile('electron/foo.test.ts'), true)
   assert.equal(isDefaultVitestFile('scripts/check-foo.node-test.mjs'), false)
@@ -192,6 +220,8 @@ test('git 仓库夹具：非源码改动按字面相对路径命中 vitest 与 n
   write(projectRoot, 'README.md', '# demo\n')
   write(projectRoot, 'docs/guide/mcp.md', '# guide\n')
   write(projectRoot, 'docs/unreferenced.md', '# untouched\n')
+  write(projectRoot, 'scripts/escaped.node-test.mjs', "const f = '../docs/镜头 [1] (A+B).md'\n")
+  write(projectRoot, 'src/nearly.test.ts', "const f = 'x/docs/镜头 [1] (A+B).md'\n")
   write(projectRoot, 'electron/docContract.test.ts', "const r = fs.readFileSync(path.join(root, 'README.md'), 'utf8')\n")
   // 专用车道（OTHER_LANES）里的测试即使字面引用 README.md，也不塞进默认 vitest run，只点名由谁跑
   write(projectRoot, 'electron/demo.realMedia.test.ts', "const r = 'README.md'\n")
@@ -217,6 +247,9 @@ test('git 仓库夹具：非源码改动按字面相对路径命中 vitest 与 n
   }))
   assert.deepEqual(selectFocusedTargets(['docs/guide/mcp.md'], projectRoot), picked({ node: ['scripts/guideCheck.node-test.mjs'] }))
   assert.deepEqual(selectFocusedTargets(['docs/unreferenced.md'], projectRoot), picked({}))
+  const batch = Array.from({ length: 101 }, (_, i) => 'docs/ignored-' + i + '.md')
+  batch.push('docs/镜头 [1] (A+B).md')
+  assert.deepEqual(selectFocusedTargets(batch, projectRoot), picked({ node: ['scripts/escaped.node-test.mjs'] }))
   assert.deepEqual(selectFocusedTargets(['src/widget.ts', 'src/other.ts'], projectRoot), picked({
     vitest: ['src/widget.test.ts'],
     related: ['src/widget.ts', 'src/other.ts'],

@@ -10960,6 +10960,30 @@
       ],
       "whyNotIntegrated": "领域约束：回他哪一段话要看这条片子里还有没有他自己就能改的字、要不要拍新画面、这一段约多少钱，只有本仓的时间轴和报价知道。这个 hook 只把草稿、对话和回话接到一起，没有新的队列或计时器。",
       "revisitWhen": "pi 会话能在没有模型时先收下一句、连上再发时，把留话这一段换成它的。"
+    },
+    {
+      "id": "staged-file-exclusive-publish",
+      "capability": "把暂存好的文件放进项目，名字被占就停下，绝不盖掉别人的；在不支持硬链接的盘（exFAT 移动硬盘）上也行。",
+      "status": "justified",
+      "paths": [
+        "electron/assets/publishStagedFile.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "fs-extra@11.3.1 的 move：doRename 先 await pathExists(dest) 问在不在、再 await fs.rename(src, dest) 改名，中间有空档，会盖掉刚出现的同名文件",
+          "source": "node_modules/.pnpm/fs-extra@11.3.1/node_modules/fs-extra/lib/move/move.js:27-38"
+        },
+        {
+          "name": "Node 自带的 fs.link / fs.promises.link：依赖硬链接，exFAT 移动硬盘不支持（报 ENOTSUP）",
+          "source": "node_modules/@types/node/fs.d.ts:1240-1244"
+        },
+        {
+          "name": "Node 自带的 fs.copyFile（COPYFILE_EXCL）：Node 明确不保证复制操作原子性，拷到一半进程被杀会在目标位留下半个文件",
+          "source": "node_modules/@types/node/fs.d.ts:4008-4020"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：创作者的素材文件不能被盖，半个文件不能冒充素材。",
+      "revisitWhen": "Node 提供不覆盖的改名时。"
     }
   ]
 }

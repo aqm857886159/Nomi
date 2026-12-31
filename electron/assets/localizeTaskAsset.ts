@@ -4,7 +4,7 @@ import { hardenedFetchDiagnostics } from "../hardenedFetch";
 import { logWarn } from "../logging/logger";
 import { withResultLandingEvidence } from "../outboundDispatchEvidence";
 import { retrievalStageError } from "../tasks/retrievalStageError";
-import { importRemoteAsset } from "./projectAssetStore";
+import { importRemoteAsset } from "./projectAssetRemoteImport";
 import { broadcastAssetLocalizationStarted } from "./assetEvents";
 import { localizedTaskAssetFileName } from "./localizedAsset";
 import { canvasPreviewFieldsFromReceipt } from "../shared/canvas/canvasMediaPreview";

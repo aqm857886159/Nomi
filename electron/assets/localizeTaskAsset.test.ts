@@ -3,7 +3,7 @@ import type { LogFields } from "../logging/logger";
 
 const importRemoteAsset = vi.fn();
 const logWarn = vi.fn<(scope: string, event: string, fields?: LogFields, error?: unknown) => void>();
-vi.mock("./projectAssetStore", () => ({ importRemoteAsset }));
+vi.mock("./projectAssetRemoteImport", () => ({ importRemoteAsset }));
 vi.mock("../logging/logger", () => ({ logWarn }));
 vi.mock("./assetEvents", () => ({ broadcastAssetLocalizationStarted: vi.fn(async () => {}) }));
 vi.mock("../review/reviewTrace", () => ({ scheduleTechnicalReview: vi.fn() }));

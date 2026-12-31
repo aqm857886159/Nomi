@@ -1,0 +1,99 @@
+{
+  "SCREEN_DIRS": {
+    "retired-models": "retiredModels",
+    "creation-ai-rewrite": "creationAiRewrite",
+    "no-accent-outline": "noAccentOutline",
+    "empty-node-ratios": "emptyNodeRatios",
+    "node-pointer": "nodePointer",
+    "spend-card": "spendCard",
+    "find-reference": "findReference",
+    "creation-columns": "creationColumns",
+    "shot-table": "shotTable",
+    "canvas-group-header": "canvasGroupHeader",
+    "generation-list": "generationList",
+    "process-feedback": "processFeedback",
+    "settings-sound": "settingsSound",
+    "catalog-liveness": "catalogLiveness",
+    "agent-panel-v4": "v4",
+    "editing": "editing",
+    "storyboard": "storyboard",
+    "storyboard-reuse": "storyboardReuse",
+    "storyboard-frames": "storyboardFrames",
+    "storyboard-batch": "storyboardBatch",
+    "host-config": "hostConfig",
+    "canvas-add-menu": "canvasAddMenu",
+    "canvas-frame": "canvasFrame",
+    "canvas-handles": "canvasHandles",
+    "canvas-grouping": "canvasGrouping",
+    "node-composer-bar": "nodeComposerBar",
+    "version-cards": "versionCards",
+    "node-quick-actions": "nodeQuickActions",
+    "settings": "settings",
+    "primitives-actions": "primitivesActions",
+    "primitives-forms": "primitivesForms",
+    "primitives-menu": "primitivesMenu",
+    "primitives-surfaces": "primitivesSurfaces",
+    "depth-action": "videoDepth",
+    "vendor-order": "vendorOrder",
+    "director-3dbox": "director3dbox",
+    "director-refine": "directorRefine",
+    "director-crowd": "directorCrowd",
+    "video-node-next": "videoNodeNext",
+    "update-reminder": "updateReminder"
+  },
+  "TILE_LOCK_GROUPS": {
+    "01-agent-v4": [
+      "agent-panel-v4"
+    ],
+    "02-node-composer": [
+      "node-composer-bar"
+    ],
+    "03-storyboard-reuse": [
+      "storyboard-reuse",
+      "storyboard-frames"
+    ],
+    "04-storyboard-core": [
+      "storyboard",
+      "storyboard-batch"
+    ],
+    "05-canvas": [
+      "canvas-handles",
+      "canvas-group-header",
+      "canvas-frame",
+      "canvas-add-menu",
+      "canvas-grouping",
+      "node-quick-actions",
+      "version-cards",
+      "depth-action",
+      "video-node-next"
+    ],
+    "06-spend-and-creation": [
+      "spend-card",
+      "creation-ai-rewrite",
+      "creation-columns",
+      "no-accent-outline",
+      "empty-node-ratios",
+      "node-pointer",
+      "find-reference",
+      "shot-table"
+    ],
+    "07-editing-and-system": [
+      "editing",
+      "retired-models",
+      "generation-list",
+      "process-feedback",
+      "settings",
+      "settings-sound",
+      "catalog-liveness",
+      "vendor-order",
+      "host-config",
+      "update-reminder"
+    ],
+    "08-primitives": [
+      "primitives-actions",
+      "primitives-forms",
+      "primitives-menu",
+      "primitives-surfaces"
+    ]
+  }
+}
