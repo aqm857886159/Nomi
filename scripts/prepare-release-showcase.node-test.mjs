@@ -88,7 +88,7 @@ test('website, updater metadata, and the previous client digest consume the same
     assert.equal(digest[locale].groups[0].items[0], data.highlights[0][locale].headline)
     assert.deepEqual(digest[locale].telemetryFixes, data.telemetryFixes[locale])
   }
-  assert.deepEqual(loadReleaseEntries({ notesDir: dir, tagDates: new Map() }), [{ ...changelogEntry(data), latest: true }])
+  assert.deepEqual(loadReleaseEntries({ notesDir: dir, tagDates: new Map(), releasedVersion: data.version }), [{ ...changelogEntry(data), latest: true }])
   const text = yaml.dump({ version: data.version, files: [{ url: 'app.zip' }] })
   const hash = createHash('sha256').update(text).digest('hex')
   const files = Object.fromEntries(METADATA.map((name) => [name, text]))

@@ -3,7 +3,7 @@ import { baseCss, filmFrameCss } from '../styles.mjs'
 
 /** 长正文：技能正文、资料小页、模型的详细介绍。 */
 export const proseCss = `
-.prose { min-width: 0; color: var(--fg-secondary); }
+.prose { min-width: 0; color: var(--fg-secondary); overflow-wrap: break-word; }
 .prose > :first-child { margin-top: 0; }
 .prose h2 { margin: var(--space-5) 0 var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
 .prose > h2:first-child { padding-top: 0; border-top: 0; }

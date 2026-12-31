@@ -60,7 +60,7 @@ test('构建路径只读已提交数据，不调 git 标签、不读 NOMI_SITE_R
   assert.equal(dates.get('v0.25.0'), '2026-12-11')
   assert.ok(dates.size >= 69)
   const officialReleaseCount = fs.readdirSync(path.join(root, 'docs/release-notes'))
-    .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name)).length
+    .filter((name) => /^v\d+\.\d+\.\d+\.md$/.test(name) && isReleasedForSite(name.replace(/\.md$/, ''), release.releasedVersion)).length
   assert.ok(officialReleaseCount >= 37)
   const entries = loadReleaseEntries()
   assert.equal(entries.length, officialReleaseCount)
