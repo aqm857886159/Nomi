@@ -8,10 +8,11 @@ import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { loadStoryboardDefaultModels } from '../creation/storyboard/shotRow/useStoryboardDefaultModel'
-import { deriveStoryboardRowRuntimes, deriveAnchorCardRuntimes } from '../creation/storyboard/exec/storyboardRowStatus'
+import { deriveStoryboardRowRuntimes, deriveAnchorCardRuntimes, type StoryboardRowRuntime } from '../creation/storyboard/exec/storyboardRowStatus'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { resolveGeneratableGate } from '../creation/storyboard/strategyGate'
 import { unavailableStoryboardShots } from './storyboardUnavailableShots'
+import { cardsBeforeShots } from '../creation/storyboard/exec/storyboardBatchSelection'
 import { afterReferenceWave } from '../creation/storyboard/exec/storyboardRowDrafts'
 import { generateAnchorCard, regenerateAnchorCard, runStoryboardBatch } from '../creation/storyboard/exec/storyboardRowActions'
 import { mergeRunOutcomes, type GenerationRunOutcome } from '../generationCanvas/runner/generationRunOutcome'
@@ -91,13 +92,24 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     const runtimes = () => deriveStoryboardRowRuntimes({ plan, designId,
       nodes: useGenerationCanvasStore.getState().nodes, imageModelOptions, videoModelOptions, defaultModels })
     const anchors = deriveAnchorCardRuntimes({ plan, designId, nodes: canvas.nodes, projectId })
-    /** 摆不摆由共用主人按 `intent` 定。点了名却没摆的记下为什么，回话要逐镜说得出来。 */
-    const offered = (item: ScopeItemFacts, missing = false) => {
+    /** 摆不摆由共用主人按 `intent` 定；不摆的说得出为什么。 */
+    const unofferedBecause = (item: ScopeItemFacts, missing = false): LeftOutShot['reason'] | undefined => {
       const [row] = classifyGenerationScope(intent, [item])
-      if (row.state === 'checked' && !missing) return true
-      if (named) leftOut.push({ shotId: item.id, reason: row.state === 'checked' ? 'missing-required' : row.reason })
-      return false
+      return row.state !== 'checked' ? row.reason : missing ? 'missing-required' : undefined
     }
+    // 有没有图只看卡上：上一次重拍失败、手里还留着上一版的，也是有图。旧图会盖住「缺参考」，所以缺不缺另看今天的。
+    const rowUnofferedBecause = ({ shot, exec }: StoryboardRowRuntime) => {
+      const hasResult = hasUsableResult(exec.node)
+      return unofferedBecause({ ...storyboardRowScopeItem(shot.shotId!, exec.status), hasResult }, hasResult && exec.missingSlots.length > 0)
+    }
+    /** 点了名却没摆的记下为什么，回话要逐镜说得出来。 */
+    const offered = (shotId: string, reason: LeftOutShot['reason'] | undefined) => {
+      if (reason && named) leftOut.push({ shotId, reason })
+      return !reason
+    }
+    // 镜头要用的参考卡跟着镜头报：同一张报价、他点一次头、参考先出。单独问的只剩没有镜头用的。
+    const withShots = new Set(cardsBeforeShots(context, runtimes().filter(row => scope.includes(row.shot.shotId!) && !rowUnofferedBecause(row)))
+      .anchors.map(anchor => anchor.id))
     for (const { anchor, node, visual, resultUrl } of anchors) {
       if (!scope.includes(anchor.id) || !visual) continue
       // 他自己放进来的设定图没有卡，谈不上重出一版。
@@ -105,11 +117,16 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
         if (named) leftOut.push({ shotId: anchor.id, reason: 'frozen' })
         continue
       }
-      if (!offered(storyboardAnchorScopeItem(anchor.id, node))) continue
+      if (!offered(anchor.id, unofferedBecause(storyboardAnchorScopeItem(anchor.id, node)))) continue
       const anchorContext = { ...context, assertCurrent: () => assertCurrent([anchor.id]) }
       const redo = node && hasUsableResult(node) ? node : undefined
       if (redo && !presentation.hold(anchor.id, redo)) throw new Error('storyboard_content_conflict')
       await anchorContext.assertCurrent()
+      if (withShots.has(anchor.id)) {
+        // 出好以后它就换了版；确认前后是不是还空着，整批自己另有一道在看。
+        presentation.targets.delete(anchor.id)
+        continue
+      }
       outcomes.push(await (redo ? regenerateAnchorCard(anchorContext, anchor, redo) : generateAnchorCard(anchorContext, anchor)))
       if (outcomes.at(-1) === 'started') presentation.targets.delete(anchor.id)
       // 他对锚卡说了「不」，就别再拿下一张卡追问他——这一次 present 到此为止。
@@ -117,14 +134,12 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     }
     plan = await actionGuard.refreshReferences()
     context.plan = plan
-    const rows = runtimes().filter(({ shot, exec }) => {
-      const id = shot.shotId!
-      if (!scope.includes(id)) return false
-      // 有没有图只看卡上：上一次重拍失败、手里还留着上一版的，也是有图。旧图会盖住「缺参考」，所以缺不缺另看今天的。
-      const hasResult = hasUsableResult(exec.node)
-      if (!offered({ ...storyboardRowScopeItem(id, exec.status), hasResult }, hasResult && exec.missingSlots.length > 0)) return false
+    const rows = runtimes().filter((row) => {
+      const { exec } = row
+      const id = row.shot.shotId!
+      if (!scope.includes(id) || !offered(id, rowUnofferedBecause(row))) return false
       if (!exec.node) return true
-      if (hasResult) {
+      if (hasUsableResult(exec.node)) {
         if (!presentation.holdContent(id, exec.node)) throw new Error('storyboard_content_conflict')
         return true
       }

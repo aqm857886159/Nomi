@@ -15,7 +15,7 @@ import { CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_SEND, USER_BUBBLE, newConversati
 
 const FPS = 30
 const SECONDS = 3
-const DESIGN_ID = 'coffee-design'
+export const DESIGN_ID = 'coffee-design'
 const DOCUMENT_ID = 'coffee-script'
 const SHOTS = [
   { picture: 'sunrise-pour-over-ritual', width: 576, height: 1024, x: 0, y: 0, w: 292, 'zh-CN': '晨光手冲', en: 'Sunrise pour-over' },

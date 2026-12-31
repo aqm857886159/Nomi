@@ -11,7 +11,7 @@
 //
 // Run: pnpm run build && node tests/ux/remake-a-finished-shot.walk.mjs
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { clipOf, coffeeFilms, filmNow, freshTalk, nodeOf, openFilm, rest, say, send, SILL } from './_pointAndSayScene.mjs'
+import { clipOf, coffeeFilms, DESIGN_ID, filmNow, freshTalk, nodeOf, openFilm, rest, say, send, SILL } from './_pointAndSayScene.mjs'
 import { backToLibrary, canvasFitView, canvasZoomInAboveDetailLine, setAppLanguage } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
@@ -19,7 +19,6 @@ import { ASSISTANT_MESSAGE, CANVAS_PANEL, chooseAssistantModel, createRuntimeWal
 import { scriptTurn, standingBackgroundResponders } from './full-walk/brain.mjs'
 
 const LONG = stationTimeout({ operations: 6 })
-const DESIGN_ID = 'coffee-design'
 const HAVE_PICTURES = [1, 2, 3, 4, 5].map(nodeOf)
 /** 「剩下的」：没图的两镜，和第 7 镜要先出的那张参考卡。 */
 const THE_REST = [SILL['zh-CN'], '镜 6 · 合上电脑', '镜 7 · 杯子放回窗台']

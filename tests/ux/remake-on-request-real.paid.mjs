@@ -15,7 +15,7 @@
 import { expect } from './_assert.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { openPaidWalk } from './_paidRun.mjs'
-import { coffeeFilms, filmNow, nodeOf, SILL } from './_pointAndSayScene.mjs'
+import { coffeeFilms, DESIGN_ID, filmNow, nodeOf, SILL } from './_pointAndSayScene.mjs'
 import { BRAIN, chosenLines, realTalk } from './_realTalk.mjs'
 
 const BEFORE = process.env.NOMI_REAL_BEFORE === '1'
@@ -33,7 +33,7 @@ const LINES = [
   { id: '3-another', say: ['第 5 镜再来一张'], shots: [5], rehearse: again(5), answer: '第 5 镜先不出。' },
   { id: '4-no-good', say: [{ card: 1 }, ' 这张不行重来'], shots: [1], whenAsked: SAME_WORDS, rehearse: again(1), answer: '第 1 镜先不重做。' },
   { id: '5-regenerate', say: [{ card: 3 }, ' regenerate this one'], shots: [3], whenAsked: 'same prompt, just another take', rehearse: again(3), answer: 'Shot 3 stays as it is.' },
-  { id: '6-rest', say: ['把剩下的都出了'], shots: [6, 7], refs: [ZH_SILL], rehearse: [['generate', { shotIds: [6, 7].map(nodeOf) }]], answer: '剩下的两镜先不出。' },
+  { id: '6-rest', say: ['把剩下的都出了'], shots: [6, 7], refs: [ZH_SILL], rehearse: [['generate', { operationId: DESIGN_ID }]], answer: '剩下的两镜先不出。' },
   { id: '7-range', say: ['1 到 7 镜出一下'], shots: [6, 7], refs: [ZH_SILL], rehearse: [['generate', { shotIds: [1, 2, 3, 4, 5, 6, 7].map(nodeOf) }]], answer: '前 5 镜都有图了，第 6、7 镜先不出。' },
   { id: '8-price', say: ['第 2 镜重做要多少钱？先别出'], shots: [], rehearse: [['look_at_canvas', {}]], answer: '大约 0.09 积分。' },
   // 只改字：画面不动。放最后，别的几句说的都是原来那几个字。

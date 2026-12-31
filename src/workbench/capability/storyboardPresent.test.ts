@@ -2,6 +2,7 @@ vi.mock('../api/taskApi', async original => ({ ...await original<typeof import('
 vi.mock('../generationCanvas/runner/generationRunWaves', () => ({ runGenerationNodesByPlan: vi.fn() }))
 import { autoReferencedMode, autoReferenceFromCanvas } from '../creation/storyboard/exec/storyboardAutoReference'
 import { mentionUrlsInOrder } from '../assets/promptMentions'
+import { presentationTarget } from '../creation/storyboard/exec/storyboardNodeBinding'
 vi.mock('../generationCanvas/runner/runProjectDelivery', async original => ({ ...await original<typeof import('../generationCanvas/runner/runProjectDelivery')>(), isRunTargetLoaded: () => true }))
 import { beforeEach, expect, it, vi } from 'vitest'
 const catalog = vi.hoisted(() => ({ vendors: vi.fn(), models: vi.fn(), agentModels: vi.fn() }))
@@ -603,23 +604,37 @@ it('复制的成品图不进入助手的参考卡生成和询价', async () => {
   expect(shotNodes()).toEqual([])
 })
 
-it('A5: Agent explicitly refreshes reference images and modes between anchor and shot phases without an editor', async () => {
+/** 点了头就真出：参考卡那一波给卡上落图，镜头那一波只记下来。 */
+const drawAnchorsWhenSent = (after: () => void = () => undefined) => calls.confirm.mockImplementation(async (batch, options) => {
+  const graph = useGenerationCanvasStore.getState()
+  for (const id of batch.waves.flat()) {
+    if (graph.nodes.find(node => node.id === id)?.meta?.anchorId) graph.addNodeResult(id, { id: `image-${id}`, type: 'image', url: `https://fixture.invalid/${id}.png`, createdAt: 1 })
+  }
+  after()
+  options?.onConsented?.(batch.waves.flat())
+  return 'started'
+})
+
+it('A5: 参考和镜头一张报价、点一次头；参考先出，镜头带着它、换到能吃参考的模式再发', async () => {
   editPlan(next => {
     next.anchors = [{ id: 'actor', kind: 'character', carrier: 'visual', name: 'Actor', description: 'Actor' }]
     next.shots = next.shots.map(s => ({ ...s, anchorIds: ['actor'], prompt: 'Actor walks', modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 't2v' }))
   })
-  calls.single.mockImplementation(async (_id, guards) => {
-    const id = await guards.deferredMaterialization.materialize()
-    useGenerationCanvasStore.getState().addNodeResult(id, { id: 'ready-actor', type: 'image', url: 'https://fixture.invalid/actor.png', createdAt: 1 })
-    return 'started'
-  })
-  await presentStoryboard({ projectId: 'p', designId: 'run', sourceDocumentId: 'doc' })
-  expect(design().plan.shots.every(s => mentionUrlsInOrder(s.prompt).includes('https://fixture.invalid/actor.png'))).toBe(true)
+  // 参考卡早就落在画布上、报过一次价：那份报价记着它。出好以后它换了版，镜头不许因此发不出去。
+  const card = useGenerationCanvasStore.getState().addNode({ kind: 'image', meta: { storyboardDesignId: 'run', anchorId: 'actor' } })
+  drawAnchorsWhenSent()
+  const result = await presentStoryboard({ projectId: 'p', designId: 'run', sourceDocumentId: 'doc', presentationTargets: [presentationTarget('actor', card)] })
+  expect(result).toMatchObject({ decision: 'started' })
+  expect(calls.single, '参考卡不另弹一张').not.toHaveBeenCalled()
+  expect(calls.spend, '他只点一次头').toHaveBeenCalledOnce()
+  expect(calls.spend.mock.calls[0][0].planRows.map((row: { id: string }) => row.id)).toEqual(['anchor:actor', 'shot:shot-1', 'shot:shot-2'])
+  await vi.waitFor(() => expect(calls.confirm).toHaveBeenCalledTimes(2))
+  expect(calls.confirm.mock.calls[0][0].waves.flat(), '参考先出').toEqual([card.id])
+  expect(design().plan.shots.every(s => mentionUrlsInOrder(s.prompt).includes(`https://fixture.invalid/${card.id}.png`))).toBe(true)
   expect(design().plan.shots.every(s => s.modeId === undefined && autoReferencedMode(s)?.id === 'omni')).toBe(true)
 })
 
-
-it('A5: two asset approvals survive the mounted editor refreshing other shot references after the first asset', async () => {
+it('A5: 两张参考出来的时候编辑器正开着、自己也接了一遍参考，镜头照样只各带一份', async () => {
   editPlan(next => {
     next.anchors = [
       { id: 'actor', kind: 'character', carrier: 'visual', name: 'Actor', description: 'Actor' },
@@ -627,14 +642,22 @@ it('A5: two asset approvals survive the mounted editor refreshing other shot ref
     ]
     next.shots = next.shots.map(s => ({ ...s, anchorIds: ['actor', 'shop'], prompt: 'Actor walks in Shop', modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 't2v' }))
   })
-  calls.single.mockImplementation(async (_id, guards) => {
-    const id = await guards.deferredMaterialization.materialize()
-    const nodes = useGenerationCanvasStore.getState()
-    nodes.addNodeResult(id, { id: 'image-' + id, type: 'image', url: 'https://fixture.invalid/' + id + '.png', createdAt: 1 })
-    editPlan(next => Object.assign(next, autoReferenceFromCanvas(next, 'run', useGenerationCanvasStore.getState().nodes, [])))
-    return 'started'
-  })
+  drawAnchorsWhenSent(() => editPlan(next => Object.assign(next, autoReferenceFromCanvas(next, 'run', useGenerationCanvasStore.getState().nodes, []))))
   await expect(presentStoryboard({ projectId: 'p', designId: 'run', sourceDocumentId: 'doc' })).resolves.toMatchObject({ decision: 'started' })
-  expect(calls.single).toHaveBeenCalledTimes(2)
+  expect(calls.spend).toHaveBeenCalledOnce()
   expect(design().plan.shots.every(s => mentionUrlsInOrder(s.prompt).length === 2)).toBe(true)
+})
+
+it('没有镜头用的参考卡不搭别人的报价，仍自己问一次', async () => {
+  editPlan(next => {
+    next.anchors = [
+      { id: 'actor', kind: 'character', carrier: 'visual', name: 'Actor', description: 'Actor' },
+      { id: 'spare', kind: 'scene', carrier: 'visual', name: 'Spare', description: 'Spare' },
+    ]
+    next.shots = next.shots.map(s => ({ ...s, anchorIds: ['actor'], prompt: 'Actor walks' }))
+  })
+  drawAnchorsWhenSent()
+  await presentStoryboard({ projectId: 'p', designId: 'run', sourceDocumentId: 'doc' })
+  expect(calls.single).toHaveBeenCalledOnce()
+  expect(calls.spend.mock.calls[0][0].planRows.map((row: { id: string }) => row.id)).toEqual(['anchor:actor', 'shot:shot-1', 'shot:shot-2'])
 })
