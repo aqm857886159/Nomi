@@ -16,7 +16,8 @@ const PICTURES = 'docs/assets/readme'
 const clip = (name) => `https://nomiaqm.com/clips/${name}.mp4`
 // 格子是从这几条片子后半段的成片里剪的几秒循环，片名和时长压在图上（每条正好 90 秒，格子上写着 1:30）。
 // 挑法：头一帧和后面每一段都看得见产品，读者哪一刻看过来都认得出拍的是什么。
-const FILMS = ['ember', 'apex', 'tempo', 'roast']
+// 香水放最后：封面演的就是它，不挨着。
+const FILMS = ['tempo', 'apex', 'roast', 'ember']
 
 const buttonPicture = (lang, system) => `${PICTURES}/${lang}/download-${system}.svg`
 
