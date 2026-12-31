@@ -295,7 +295,8 @@ async function stageBlankTarget(avoid = []) {
   const stage = await rectOf(CANVAS_STAGE_SELECTOR)
   return win.evaluate(({ stage, avoid }) => {
     for (const ry of [0.78, 0.7, 0.62, 0.3, 0.22]) {
-      for (const rx of [0.7, 0.62, 0.55, 0.45, 0.35, 0.8]) {
+      // 选中的卡会带出工具条和生成框，小窗口里右边放不下就到左边那片空白找。
+      for (const rx of [0.7, 0.62, 0.55, 0.45, 0.35, 0.8, 0.2, 0.15]) {
         const x = stage.left + stage.width * rx
         const y = stage.top + stage.height * ry
         const hit = document.elementFromPoint(x, y)

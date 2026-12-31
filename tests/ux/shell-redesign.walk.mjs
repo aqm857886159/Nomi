@@ -45,7 +45,8 @@ const art = (from, to, w = 320, h = 180) => 'data:image/svg+xml;utf8,' + encodeU
 function seedProjects(projectsDir) {
   const projectId = 'shell-redesign'
   const projectRoot = path.join(projectsDir, projectId)
-  fs.mkdirSync(projectRoot, { recursive: true })
+  // 项目文件住在 .nomi 里（0.8.1 起）。放在文件夹根上的是更早的老项目，点开过一次才搬进来，搬之前改不了名。
+  fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
   const designId = 'design-rain'
   const documentId = 'doc-rain'
   const shots = [
@@ -71,7 +72,7 @@ function seedProjects(projectsDir) {
   }
   const paragraph = (text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })
   const project = {
-    id: projectId, name: T('雨夜来信', 'Rain letter'), version: 1, createdAt: 1, updatedAt: 1, savedAt: 1, revision: 1,
+    id: projectId, name: T('雨夜来信', 'Rain letter'), version: 2, createdAt: 1, updatedAt: 1, savedAt: 1, revision: 1,
     lastKnownRootPath: projectRoot,
     payload: {
       workbenchDocuments: [{
@@ -87,10 +88,10 @@ function seedProjects(projectsDir) {
       storyboardDesignsByDocumentId: { [documentId]: [design] },
     },
   }
-  fs.writeFileSync(path.join(projectRoot, 'project.json'), JSON.stringify(project, null, 2))
+  fs.writeFileSync(path.join(projectRoot, '.nomi', 'project.json'), JSON.stringify(project, null, 2))
   const otherRoot = path.join(projectsDir, 'shell-redesign-other')
-  fs.mkdirSync(otherRoot, { recursive: true })
-  fs.writeFileSync(path.join(otherRoot, 'project.json'), JSON.stringify({ id: 'shell-redesign-other', name: T('天台', 'Rooftop'), version: 1, createdAt: 0, updatedAt: 0, savedAt: 0, revision: 1, lastKnownRootPath: otherRoot, payload: { workbenchDocuments: [], timeline: null, generationCanvas: { nodes: [], edges: [], selectedNodeIds: [], groups: [] } } }, null, 2))
+  fs.mkdirSync(path.join(otherRoot, '.nomi'), { recursive: true })
+  fs.writeFileSync(path.join(otherRoot, '.nomi', 'project.json'), JSON.stringify({ id: 'shell-redesign-other', name: T('天台', 'Rooftop'), version: 2, createdAt: 0, updatedAt: 0, savedAt: 0, revision: 1, lastKnownRootPath: otherRoot, payload: { workbenchDocuments: [], timeline: null, generationCanvas: { nodes: [], edges: [], selectedNodeIds: [], groups: [] } } }, null, 2))
   return project
 }
 
