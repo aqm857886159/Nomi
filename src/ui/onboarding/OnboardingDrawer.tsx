@@ -23,7 +23,6 @@ import { ANTIGRAVITY_VENDOR_KEY } from '../../../electron/shared/antigravity'
 import { projectOnboardingConnections } from './onboardingDrawerConnections'
 import { confirmDialog } from '../../design'
 import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
-import { notify } from '../notificationPolicy'
 import {
   ConnectionWorkspacePage,
   ModelSettingsDetailBoundary,
@@ -42,7 +41,7 @@ import { adapterRunsRequiringCatalogRefresh } from './adapterTaskVisibility'
 import { isAdapterRunTerminal } from './adapterVerificationViewModel'
 import { useModelSettingsPageFocus } from './useModelSettingsPageFocus'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { executeModelAdaptation, resolveSelfCheckBackNavigation, useIntegrationHandoffNavigation, useIntegrationHandoffs, useOnboardingCatalogActions, useOnboardingDrawerCatalog } from './useOnboardingDrawerCatalog'
+import { executeModelAdaptation, resolveSelfCheckBackNavigation, useIntegrationHandoffNavigation, useIntegrationHandoffs, useOnboardingCatalogActions, useOnboardingDrawerCatalog, useOnboardingPageFeedback } from './useOnboardingDrawerCatalog'
 import { DREAMINA_CONNECTION_KEY } from './onboardingDrawerConstants'
 import { canConfigureModelRequestScript } from './modelRequestScriptAvailability'
 import { ModelSettingsHome } from './ModelSettingsHome'
@@ -82,13 +81,8 @@ export function OnboardingDrawer({ pageRequest = null, isEditingModel, dataSourc
   const adaptationIntentKey = React.useRef(new CertificationIntentKey())
   const [navigation, setNavigation] = React.useState(createModelSettingsNavigation)
   const page = currentModelSettingsPage(navigation)
-  const feedbackOwner = JSON.stringify(page)
-  const [errors, setErrors] = React.useState<Record<string, string>>({})
-  const reportError = React.useCallback((reason: string, message: string) => {
-    notify({ identity: `model-settings:${feedbackOwner}`, reason, message, type: 'error', level: 'inline',
-      present: (text) => setErrors((current) => ({ ...current, [feedbackOwner]: text })) })
-  }, [feedbackOwner])
-  const feedback = errors[feedbackOwner] ? <p role="alert" className="px-3 py-2 text-caption leading-relaxed text-workbench-danger">{errors[feedbackOwner]}</p> : null
+  const { reportError, message } = useOnboardingPageFeedback(page)
+  const feedback = message ? <p role="alert" className="px-3 py-2 text-caption leading-relaxed text-workbench-danger">{message}</p> : null
   const detailDialogOwner = modelSettingsDialogOwner(navigation)
   const openPage = React.useCallback((next: Exclude<ModelSettingsPage, { type: 'home' }>) => {
     setNavigation((current) => openModelSettingsPage(current, next))

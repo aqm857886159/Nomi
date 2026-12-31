@@ -1,4 +1,5 @@
 import React from 'react'
+import { notify } from '../notificationPolicy'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { confirmDialog } from '../../design'
@@ -198,6 +199,19 @@ export function useOnboardingDrawerCatalog(): {
     reloadFromError,
     refresh,
   }
+}
+
+export function useOnboardingPageFeedback(page: ModelSettingsPage) {
+  // A draft's editable fields are content, never a notification identity.
+  const feedbackOwner = page.type === 'connection'
+    ? JSON.stringify([page.type, page.vendorKey, page.focus, page.workflowModelKey, page.workflowRequestId])
+    : JSON.stringify(page)
+  const [errors, setErrors] = React.useState<Record<string, string>>({})
+  const reportError = React.useCallback((reason: string, message: string) => {
+    notify({ identity: `model-settings:${feedbackOwner}`, reason, message, type: 'error', level: 'inline',
+      present: (text) => setErrors((current) => ({ ...current, [feedbackOwner]: text })) })
+  }, [feedbackOwner])
+  return { reportError, message: errors[feedbackOwner] }
 }
 
 export function useOnboardingCatalogActions(
