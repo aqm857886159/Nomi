@@ -1,5 +1,4 @@
 import {
-  clipAudioLinearGain,
   gainFromDecibels,
   isClipAudioSilent,
   MAX_CLIP_GAIN_DB,
@@ -7,7 +6,7 @@ import {
 } from '../../../electron/shared/timeline/clipAudio'
 import type { TimelineClip, TimelineClipAudio } from './timelineTypes'
 
-export { clipAudioLinearGain, gainFromDecibels, isClipAudioSilent, MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB }
+export { gainFromDecibels, isClipAudioSilent, MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB }
 
 export type ResolvedClipAudio = Required<TimelineClipAudio>
 

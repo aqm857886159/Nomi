@@ -9,13 +9,12 @@ import {
   DEFAULT_CLIP_FRAMING,
   type ClipFit,
   type ClipFraming,
-  type FramedRect,
 } from '../../../electron/shared/timeline/clipFraming'
 import { previewRatioOf } from '../preview/previewAspectRatios'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { TimelineClip } from './timelineTypes'
 
-export { clampFramingScale, cleanFraming, computeFramedRect, DEFAULT_CLIP_FRAMING, type ClipFraming, type FramedRect }
+export { clampFramingScale, cleanFraming, computeFramedRect, DEFAULT_CLIP_FRAMING, type ClipFraming }
 
 /** 一镜在各种画幅里手调过的样子。`every`：几种画幅共用的那份，单独调过的那种不听它的。 */
 export type ClipFramings = Readonly<Partial<Record<PreviewAspectRatio | 'every', ClipFraming>>>
