@@ -534,6 +534,14 @@ export function recoverableFailureMessage(incoming: string | undefined, ...previ
   return incoming || undefined
 }
 
+/** 重新询价不属于结果不明的「再发一次」。排队恢复时只留下作业原话和任务号。 */
+export function requiresGenerationRequote(message?: string, evidence = message ? parseVendorErrorFromMessage(message) : null): boolean {
+  if (!message) return false
+  if (evidence?.code === 'generation_input_changed' && evidence.reason === 'generation_requote_required') return true
+  const text = withoutIpcInvokeWrapper(stripVendorErrorMarker(message))
+  return (parseTaskFailureMessage(text)?.upstream ?? text) === 'generation_requote_required'
+}
+
 export function requiresResendConfirmation(error: Error): boolean {
   const evidence = parseVendorErrorFromMessage(error.message) ?? error as Error & { code?: string; reason?: string }
   if (evidence.reason) return evidence.code === 'node_generation_in_flight' && evidence.reason === 'resend_confirmation_required'
@@ -612,6 +620,7 @@ export function readGenerationFailureEvidence(input: {
     },
     get moderated() { return detectContentModerationTarget(upstream, raw, structured?.upstreamCode) },
     get openRefusal() { return isOpenGenerationRefusal(message, structured) },
+    get priceChanged() { return raw === 'generation_quote_changed' || requiresGenerationRequote(message, structured) },
     get storyboardChanged() { return /generation_input_changed|storyboard_content_conflict|Storyboard target changed/.test(raw) },
     get webMediaDownloadFailed() { return raw.includes('网页媒体下载失败') },
     get legacyKind() { return detectLegacyErrorKind(legacyEvidence(upstream, raw)) },

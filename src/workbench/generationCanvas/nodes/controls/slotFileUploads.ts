@@ -9,6 +9,7 @@
  * 写入仍然归调用方：这里不碰 meta / 边，只把拿到的 url 交回给 onReferenceAdd / onSingleFrameUrl。
  * 刻意不是 hook：宿主组件在 `!isGenerationNode` 处提前 return null，钩子调用不能落在它后面。
  */
+import { userFailureText } from '../../../observability/userText'
 import type { TFunction } from 'i18next'
 import { importWorkbenchLocalAssetFile } from '../../../api/assetUploadApi'
 import type { ImageUrlSlot } from '../../model/parameterReferenceSlots'
@@ -57,11 +58,11 @@ export function createSlotFileUploads(deps: {
         })
         context.assertCurrent()
         const url = assetUrl(uploaded)
-        if (!url) throw new Error(t('generationCommon.parameters.missingAssetUrl'))
+        if (!url) return setUploadError(t('generationCommon.parameters.missingAssetUrl'))
         onReferenceAdd(kind, url)
       } catch (error) {
         if (!isProjectExecutionContextCurrent(context) || isProjectImportCancellation(error)) return
-        setUploadError(error instanceof Error ? error.message : String(error))
+        setUploadError(userFailureText('generationCommon.node.assetDrop.uploadFailed', error))
       } finally {
         if (isProjectExecutionContextCurrent(context)) setUploadingArrayKey('')
       }
@@ -82,11 +83,11 @@ export function createSlotFileUploads(deps: {
         )
         context.assertCurrent()
         const url = assetUrl(uploaded)
-        if (!url) throw new Error(t('generationCommon.parameters.missingVideoUrl'))
+        if (!url) return setUploadError(t('generationCommon.parameters.missingVideoUrl'))
         onSourceVideoUrl(metaKey, url)
       } catch (error) {
         if (!isProjectExecutionContextCurrent(context) || isProjectImportCancellation(error)) return
-        setUploadError(error instanceof Error ? error.message : String(error))
+        setUploadError(userFailureText('generationCommon.node.assetDrop.uploadFailed', error))
       } finally {
         if (isProjectExecutionContextCurrent(context)) setUploadingArrayKey('')
       }
@@ -116,7 +117,7 @@ export function createSlotFileUploads(deps: {
         })
         context.assertCurrent()
         const url = assetUrl(uploaded)
-        if (!url) throw new Error(t(
+        if (!url) return setUploadError(t(
           slot.mediaKind === 'video' ? 'generationCommon.parameters.missingVideoUrl'
             : slot.mediaKind === 'audio' ? 'generationCommon.parameters.missingAudioUrl'
               : 'generationCommon.parameters.missingImageUrl',
@@ -124,7 +125,7 @@ export function createSlotFileUploads(deps: {
         onSingleFrameUrl(slot, url)
       } catch (error) {
         if (!isProjectExecutionContextCurrent(context) || isProjectImportCancellation(error)) return
-        setUploadError(error instanceof Error ? error.message : String(error))
+        setUploadError(userFailureText('generationCommon.node.assetDrop.uploadFailed', error))
       } finally {
         if (isProjectExecutionContextCurrent(context)) setUploadingSlotKey('')
       }

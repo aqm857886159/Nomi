@@ -173,5 +173,11 @@ describe('改画幅的改动名单和创作者摘要', () => {
     expect(changes).toMatchObject([{ kind: 'aspect', fromAspect: '16:9', toAspect: '9:16' }])
     expect(changes[0]?.marks.map((mark) => mark.clipId)).toEqual(['a', 'c'])
     expect(timelinePlanLines(changes, [], after, zh)).toEqual(['画幅改成 9:16。2 段上下露黑边：开场、回望'])
+
+    const unknown = timelineChanges(before, after, operations, new Map([['b', Number.NaN]]))
+    expect(unknown[0]?.marks.map((mark) => mark.clipId)).toEqual(['a', 'c'])
+    expect(timelinePlanLines(unknown, [], after, zh)).toEqual(['画幅改成 9:16。2 段上下露黑边：开场、回望；没量到尺寸：竖镜'])
+    const en = (key: string, values?: Record<string, unknown>) => String(i18n.getFixedT('en')(key as never, values as never))
+    expect(timelinePlanLines(unknown, [], after, en)[0]).toContain('Dimensions unavailable: 竖镜')
   })
 })

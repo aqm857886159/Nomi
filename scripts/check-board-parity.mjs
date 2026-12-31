@@ -232,7 +232,7 @@ export function checkCensusPlacement({ board, manifest, date }) {
     }
     if (item.placement === 'menu') {
       if (!isNonEmptyString(item.frequency)) errors.push(tag(`${name}收进菜单，缺 frequency：创作者多久用一次（有数据写数据，没有写「不知道」）`))
-      if (!isNonEmptyString(item.peerPlacement)) errors.push(tag(`${name}收进菜单，缺 peerPlacement：最接近的成熟同类产品把它放在哪`))
+      if (!isNonEmptyString(item.peerPlacement)) errors.push(tag(`${name}收进菜单，缺 peerPlacement：这件事做得好的产品把它放在哪，跨行业也可以`))
     }
     if (item.placement !== 'dropped' && !isNonEmptyString(item.ifRemoved)) errors.push(tag(`${name}留下来了，缺 ifRemoved：删掉它创作者会做错什么（说不出来就该删）`))
   }

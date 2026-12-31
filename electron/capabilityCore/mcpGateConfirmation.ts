@@ -97,11 +97,13 @@ export function verdictOf(value: unknown): GenerationGateVerificationResult {
   }
 }
 
+/** 这些数都是目录里填的价，单位是点数；授权单上的 `CNY` 是核对额度用的标签，不印给人看。 */
+const pointsText = (points: number, locale: ResultLocale): string => desktopT('spend.points', { points }, locale)
+
 /** 一镜一行：镜号 · 模型 · 价格。价格算不出就如实写「价格未知」，绝不写 ¥0（shotPricing.ts 的同一条诚实规则）。 */
 function shotPriceLines(projection: MultiShotGateProjection, locale: ResultLocale): string[] {
-  const currency = projection.currency || ''
   return projection.shots.map((shot) => {
-    const price = shot.price.known ? `${currency}${shot.price.amount}` : desktopT('spend.unknownPrice', {}, locale)
+    const price = shot.price.known ? pointsText(shot.price.amount, locale) : desktopT('spend.unknownPrice', {}, locale)
     return `#${shot.index} ${shot.sceneOneLiner || shot.shotId} · ${shot.providerModelText} · ${price}`
   })
 }
@@ -110,10 +112,9 @@ function shotPriceLines(projection: MultiShotGateProjection, locale: ResultLocal
  * 付费确认的摘要正文（R2：用户要能一眼看清「花在哪几镜、每镜多少、一共多少」）。
  *
  * 为什么摊开逐镜而不是只报一个总数：外部 MCP 客户端里没有 Nomi 的确认卡，这段文字**就是**那张卡。
- * 只给「最多花费 ¥X」等于让用户闭着眼签字。逐镜价目 + 合计是把不可见的花费变可见的最小充分披露。
+ * 只给「最多花费 X 点」等于让用户闭着眼签字。逐镜价目 + 合计是把不可见的花费变可见的最小充分披露。
  */
 export function spendConfirmationMessage(challenge: GenerationGateChallengeProjection, locale: ResultLocale = 'zh-CN'): string {
-  const currency = challenge.currency || ''
   const unknown = challenge.unknownShotCount ?? 0
   const lines = challenge.shots?.shots.length ? shotPriceLines(challenge.shots, locale) : [`· ${challenge.model}`]
   const project = challenge.projectName
@@ -125,12 +126,11 @@ export function spendConfirmationMessage(challenge: GenerationGateChallengeProje
         project, model: challenge.model, summary: challenge.shotSummary || desktopT('spend.shot', {}, locale),
       }, locale)
   // 全部未知、部分未知、全部已知分别披露，不能用已知小计代替总价。
-  const amount = `${currency}${challenge.maximumCost}`
   const total = challenge.maximumCost === null
     ? desktopT('spend.noPrices', {}, locale)
     : unknown > 0
-      ? desktopT('spend.subtotal', { amount, unknown }, locale)
-      : desktopT('spend.total', { amount }, locale)
+      ? desktopT('spend.subtotal', { amount: pointsText(challenge.maximumCost, locale), unknown }, locale)
+      : desktopT('spend.total', { amount: pointsText(challenge.maximumCost, locale) }, locale)
   const tail = challenge.trustGrant
     ? desktopT('spend.scope', { total }, locale)
     : desktopT(unknown > 0 ? 'spend.acceptUnknown' : 'spend.summary', { total }, locale)

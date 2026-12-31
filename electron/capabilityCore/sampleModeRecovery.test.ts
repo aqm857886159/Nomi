@@ -27,8 +27,8 @@ vi.mock("electron", async () => {
 });
 
 // 媒体下载与探测的边界。提交、查询、回执、观察者、找回和节点版本都走生产入口。
-vi.mock("../assets/projectAssetStore", async (original) => ({
-  ...await original<typeof import("../assets/projectAssetStore")>(),
+vi.mock("../assets/projectAssetRemoteImport", async (original) => ({
+  ...await original<typeof import("../assets/projectAssetRemoteImport")>(),
   importRemoteAsset: async ({ url }: { url: string }) => {
     const file = path.basename(new URL(url).pathname);
     fs.writeFileSync(path.join(world.rootDir, "assets", file), file);

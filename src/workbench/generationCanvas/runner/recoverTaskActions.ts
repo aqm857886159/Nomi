@@ -119,7 +119,7 @@ async function performRecoverNodeResult(
         store.applyRunOutcome(id, {
           kind: 'status',
           status: 'recoverable',
-          error: error instanceof Error ? error.message : String(error),
+          error: describeOpaqueFailure(error),
         })
         return
       }

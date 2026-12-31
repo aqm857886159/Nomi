@@ -129,13 +129,23 @@ export function verifyFfmpegBinaryOutput({ versionOutput, buildconfOutput = '', 
   }
 }
 
+class FfmpegProbeTimeout extends Error {}
+
+function checkProbe(result, context, includeStderr = false) {
+  if (!result.error && result.status === 0) return
+  const reason = result.error?.message ?? result.signal ?? `exit status ${result.status}`
+  const detail = includeStderr && result.stderr?.trim().slice(-1000)
+  const message = `${context}: ${reason}${detail ? `\n${detail}` : ''}`
+  if (result.error?.code === 'ETIMEDOUT' && result.status === null) {
+    throw new FfmpegProbeTimeout(message, { cause: result.error })
+  }
+  throw new Error(message)
+}
+
 export function verifyFfmpegBinaryExecutable(binaryPath, { expectedVersion } = {}) {
   function probe(flag) {
     const result = spawnSync(binaryPath, [flag], { encoding: 'utf8', timeout: 15_000 })
-    if (result.error || result.status !== 0) {
-      const reason = result.error?.message ?? result.signal ?? `exit status ${result.status}`
-      throw new Error(`FFmpeg ${flag} failed for ${binaryPath}: ${reason}`)
-    }
+    checkProbe(result, `FFmpeg ${flag} failed for ${binaryPath}`)
     return `${result.stdout}\n${result.stderr}`
   }
   verifyFfmpegBinaryOutput({
@@ -169,11 +179,7 @@ export function evaluateFfmpegSceneDetection({
 export function verifyFfmpegSceneDetection(binaryPath, { threshold = SHOT_CUT_DETECT_THRESHOLD } = {}) {
   function run(step, args) {
     const result = spawnSync(binaryPath, args, { encoding: 'utf8', timeout: 30_000, windowsHide: true })
-    if (result.error || result.status !== 0) {
-      const reason = result.error?.message ?? result.signal ?? `exit status ${result.status}`
-      const detail = result.stderr?.trim().slice(-1000)
-      throw new Error(`FFmpeg scene detection failed to ${step} with ${binaryPath}: ${reason}${detail ? `\n${detail}` : ''}`)
-    }
+    checkProbe(result, `FFmpeg scene detection failed to ${step} with ${binaryPath}`, true)
     return result.stdout
   }
 
@@ -322,7 +328,14 @@ export async function ensureFfmpegBinary({
       if (!skipSceneDetectionCheck) sceneProbe = verifyFfmpegSceneDetection(binaryPath)
     } catch (error) {
       fs.rmSync(destPath, { force: true })
-      fs.rmSync(path.join(cacheDir, binary.asset), { force: true })
+      const cachePath = path.join(cacheDir, binary.asset)
+      // A host timeout proves nothing about the cached bytes. Recheck the actual file,
+      // even in verify-only mode. Never restore the target or accept a failed probe.
+      if (error instanceof FfmpegProbeTimeout) {
+        try { readVerified(cachePath, binary) } catch { fs.rmSync(cachePath, { force: true }) }
+      } else {
+        fs.rmSync(cachePath, { force: true })
+      }
       throw error
     }
   }

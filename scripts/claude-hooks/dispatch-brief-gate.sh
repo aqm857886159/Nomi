@@ -4,7 +4,6 @@
 INPUT="$(cat)"
 # 没提任务书的派工和它无关，先放行：检查脚本坏了也只拦提到任务书的，不会拦下所有派工。
 case "$INPUT" in *briefs*|*任务书*|*派工书*) ;; *) exit 0 ;; esac
-command -v node >/dev/null 2>&1 || exit 0
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 printf '%s' "$INPUT" | node "$repo/scripts/check-dispatch-brief.mjs" --prompt || exit 2
 exit 0

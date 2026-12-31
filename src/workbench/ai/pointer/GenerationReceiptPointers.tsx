@@ -112,7 +112,9 @@ const EMPTY_SHOTS: readonly ReceiptShot[] = []
 function receiptSubject(shot: ReceiptShot, t: Translate, hostFailed: boolean): NodePointerSubject {
   const nodeId = shot.nodeId ?? ''
   if (!shot.detached) {
-    return hostFailed ? { nodeId, hostFailure: t('agentPanelV4.spendCard.pointerFailed') } : { nodeId }
+    if (!hostFailed) return { nodeId }
+    const hostFailure = t(shot.stop === 'unknown' ? 'agentPanelV4.spendCard.pointerUnclear' : 'agentPanelV4.spendCard.pointerFailed')
+    return { nodeId, hostFailure }
   }
   const shotText = shot.shotNumber ? formatStoryboardShotLabel(t, { number: shot.shotNumber, scoped: false, designTitle: '' }) : undefined
   const title = shot.title && (!shot.shotNumber || !isAutoStoryboardShotTitle(shot.title, shot.shotNumber)) ? shot.title : undefined
@@ -153,9 +155,11 @@ export function GenerationReceiptPointers({ operationId, presentationId, stopped
     return receiptNodeForLine(shot, node, queued)
   }), shots.length === 1 ? shots[0]?.stop : undefined)))
   const failedNodeIds = useGenerationCanvasStore(useShallow(state => shots.flatMap(shot => {
-    if (shot.detached || !shot.failedBeforeSending || !shot.nodeId) return []
+    if (shot.detached || !shot.nodeId || (!shot.failedBeforeSending && shot.stop !== 'unknown')) return []
     const node = selectCanvasNodeById(state, shot.nodeId)
-    if (!node || node.status !== 'idle') return []
+    if (!node) return []
+    if (shot.stop === 'unknown') return receiptNodeForLine(shot, node, false)?.status === 'success' ? [] : [shot.nodeId]
+    if (node.status !== 'idle') return []
     if (entries.length && selectGenerationFeedbackNode(node, null, entries).queued) return []
     return [shot.nodeId]
   })))
@@ -169,7 +173,8 @@ export function GenerationReceiptPointers({ operationId, presentationId, stopped
   )
   // 照片子拍自己的：这一回要的东西全好了，就放东西本身，不再列一行行。只拍了一镜 = 那一镜（重拍过就两条摆一起挑）；出的是人物图 = 那几张图。
   // 停下之前已经发出去的照样会拍成：收据认出这一回的东西好了（按这一回的运行号，不认旧片），就照常摆成片。
-  const stopActive = (Boolean(stopped) || shots.some(shot => shot.stop !== undefined)) && line?.phase !== 'generated' && line?.phase !== 'ready'
+  const stoppedOrUnclear = Boolean(stopped) || shots.some(shot => shot.stop !== undefined)
+  const stopActive = stoppedOrUnclear && line?.phase !== 'generated' && line?.phase !== 'ready'
   const latest = useProductionCanvasLandingStore(useShallow(store => (offer || stopActive || shots.some(shot => shot.detached || shot.failedBeforeSending) ? [] : shotsLastSentIn(store.runs, operationId, presentationId))))
   const ready = useGenerationCanvasStore(state => latest.length > 0 && latest.every(nodeId => {
     const node = selectCanvasNodeById(state, nodeId)
@@ -180,7 +185,7 @@ export function GenerationReceiptPointers({ operationId, presentationId, stopped
   const picturesKey = useGenerationCanvasStore(state => (ready && !take ? readFilmPictures(state, latest, memo) : 'null'))
   const pictures = React.useMemo(() => JSON.parse(picturesKey) as FilmPictures | null, [picturesKey])
   const sentSentence = useSentSentence(operationId, shots, presentationId)
-  const sentence = stopped || shots[0]?.stop ? null : sentSentence
+  const sentence = stoppedOrUnclear ? null : sentSentence
   if (take) return <RemakeTakeCard nodeId={take} />
   if (pictures) return <RemakePicturesCard {...pictures} />
   if (subjects.length === 0 && !line) {

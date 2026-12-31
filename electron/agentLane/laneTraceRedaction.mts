@@ -41,6 +41,18 @@ function validRedaction(value: unknown): value is Redaction {
       && range[0] >= 0 && range[1] > range[0]));
 }
 
+/** A migration cannot safely discard an unreadable redaction or silently expose its target. */
+export function traceRedactionsMatch(data: unknown, earlierEntry: (id: string) => unknown): boolean {
+  if (!isRecord(data) || data.version !== 1 || !Array.isArray(data.redactions)) return false;
+  return data.redactions.every((location) => {
+    if (!validRedaction(location)) return false;
+    const target = earlierEntry(location.entryId);
+    const value = ownValue(target, location.path);
+    if (location.omit) return value !== undefined;
+    return typeof value === 'string' && location.ranges!.every(([, end]) => end <= value.length);
+  });
+}
+
 function storedRedactions(entries: readonly LaneEntry[]): Redaction[] {
   const byId = new Map(entries.map(entry => [entry.id, entry]));
   const redactions: Redaction[] = [];

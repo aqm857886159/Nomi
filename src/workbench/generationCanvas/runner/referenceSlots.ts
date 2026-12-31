@@ -116,18 +116,6 @@ export function firstFrameTaggedSlot(resolved: readonly ResolvedReferenceSlot[])
 }
 
 /**
- * 一条**首帧边**（图片源）落进这组声明槽里的哪一个——就是上面 `assignEdgeToSlot` 的判据，不另写一份。
- * 首帧槽优先，没有就是 image_ref[0]；这与发送侧一致：generationReferenceResolver 把首帧边的图同时放进
- * `firstFrameUrl`（喂首帧槽）与 `referenceImages`（喂 image_ref 数组槽），而没有模式同时声明这两种槽
- * （shotRowModel.plannedFirstFrame.test.ts 按全部视频档案逐模式核对）。
- * 消费方：分镜行「计划首帧」——那一行还没落画布，首帧边还不存在，但生成时它会落在这里。落不下 → null。
- */
-export function firstFrameEdgeSlot(slots: readonly ArchetypeReferenceSlot[]): ArchetypeReferenceSlot | null {
-  const assignment = assignEdgeToSlot('first_frame', 'image', slots)
-  return assignment ? slots[assignment.slotIndex] ?? null : null
-}
-
-/**
  * 这个节点的参考区此刻按什么摆（三臂见 nodeReferenceLayout）：认得档案 → 这张画布上现算的方式；没档案 → 通用列表格；
  * 只有平铺参数的工作流 → 零格。参考行、落格、@、连线放不放得下都从这里拿摆法，不各自解析档案。
  */
@@ -278,8 +266,9 @@ function storyboardSequence(
   options: ReferencePlacementOptions,
 ): string[] | undefined {
   const order = meta.storyboardFrameOrder
-  if (!Array.isArray(order) || !order.length || !meta.shotId || !meta.storyboardDesignId) return
-  const index = mode.slots.findIndex(isOrderedKeyframeSlot)
+  if (!Array.isArray(order) || !order.length || !meta.shotId) return
+  const keyframes = mode.slots.findIndex(isOrderedKeyframeSlot)
+  const index = keyframes >= 0 ? keyframes : mode.slots.findIndex((slot) => slot.kind === 'image_ref')
   const slot = mode.slots[index]
   if (!slot || order.length > Math.min(slot.max ?? Infinity, options.capOf?.(slot) ?? Infinity)) return
   const otherCount = fills.reduce((n, row, i) => i === index ? n : n + row.filter(Boolean).length, 0)
@@ -296,8 +285,11 @@ function storyboardSequence(
     const id = source.storyboardFrameId ?? (source.storyboardKeyframe === true ? LEGACY_KEYFRAME_FRAME_ID : null)
     if (typeof id === 'string') byKey.set(id, fill)
   }
-  const sequence = order.map((key) => byKey.get(key))
-  if (!sequence.every((fill): fill is ReferenceFill => Boolean(fill)) || new Set(sequence).size !== fills[index].length) return
+  // 画面按镜内顺序排在前，同一格里的参考图照原来的先后接在后面。少一张画面就不重排。
+  const pictures = order.map((key) => byKey.get(key))
+  if (!pictures.every((fill): fill is ReferenceFill => Boolean(fill))) return
+  // 首尾同一张的循环片：同一张图在画面里出现两次就发两次，不去重。
+  const sequence = [...pictures, ...fills[index].filter((fill): fill is ReferenceFill => fill !== null && !pictures.includes(fill))]
   fills[index] = sequence.map((fill, position) => ({ ...fill, position }))
   return sequence.every((fill) => fill.url) ? sequence.map((fill) => fill.url!) : undefined
 }

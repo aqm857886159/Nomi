@@ -584,6 +584,11 @@ export async function assertInLibrary(win, label = '应该在项目库') {
 export async function createBlankProject(win, label = 'create blank project') {
   await expect(newProjectEntry(win), `${label}：项目库里没有「新建项目」入口（不在项目库？）`).toBeVisible()
   await clickOrFail(newProjectEntry(win), label)
+  await expectProjectWorkspace(win, label)
+}
+
+// 项目卡先出现，载入项目、会话和待处理回执后才进入工作区。
+async function expectProjectWorkspace(win, label) {
   await expectVisible(win.locator(`${STAGE_CENTER} [data-mode][aria-current="page"]`), `${label}：点完没进项目（顶栏没有可见的当前工作区）`)
 }
 
@@ -761,6 +766,7 @@ export async function openFirstFilm(win, label = 'open the bundled film') {
     await expect(tutorial, `${label}：首片必须在第一格`).toHaveAttribute('data-shell-help-tutorial', 'first-film')
     await clickOrFail(tutorial, label)
   }
+  await expectProjectWorkspace(win, label)
   await expect(win.locator(`${STAGE_CENTER} [data-mode="preview"]`).first(), `${label}：点完没有停在预览`).toHaveAttribute('aria-current', 'page')
 }
 

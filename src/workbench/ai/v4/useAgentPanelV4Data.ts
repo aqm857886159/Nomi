@@ -1,4 +1,5 @@
-import { formatV4Tokens } from './agentPanelV4UsageFormat'
+import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
+import { formatV4Cost, formatV4Tokens } from './agentPanelV4UsageFormat'
 // The lane owns conversation state; workbenchStore owns unsent input.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
@@ -132,6 +133,7 @@ export type AgentPanelV4Data = Readonly<{
 
 export function useAgentPanelV4Data(): AgentPanelV4Data {
   const { t, i18n } = useTranslation()
+  const [costUnit] = useSendCostUnit()
   const labels = useV4Labels()
   const toolDisplayCache = React.useMemo(() => createToolDisplayCache(t), [t])
   const previousFlowRef = React.useRef<readonly V4FlowItem[]>([])
@@ -270,7 +272,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     assistantRecovered: t('agentPanelV4.errorRecovered'),
     thinkingLabel: t('agentPanelV4.thinkingLabel'),
     formatTokens: formatV4Tokens,
-    formatCost: (amount) => t('agentPanelV4.costUsd', { amount: amount.toFixed(2) }),
+    formatCost: (usd) => formatV4Cost(usd, i18n.language, costUnit),
     attachmentUnavailable: t('agentPanelV4.attachmentUnavailable'),
     answered: t('agentPanelV4.questionAnswered'),
     interrupted: t('agentPanelV4.toolInterrupted'),
@@ -284,7 +286,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
       return found ? { cover: found.cover, preview: found.preview } : undefined
     },
   }, undoableToolCallId, timelineReceiptFacts(laneReceiptProposalIds(snapshot.active.parts), timelineStep?.metadata.receiptProposalId, t)) },
-  [snapshot.active, skills, skillLabel, t, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead, canvasMedia])
+  [snapshot.active, skills, skillLabel, t, i18n.language, costUnit, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead, canvasMedia])
   useLogUnclassifiedProviderFailures(view.items)
   const awaitingUser = Boolean(primaryPending || spend.pending || spend.slot)
   const flow = React.useMemo(() => {
@@ -334,7 +336,10 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     status: 'queued' as const,
     actions: [t('agentPanelV4.queueDelete')],
   }))
-  const context = view.usage
+  // 扫描期间先报未知。全新项目还没有其他对话，别让空圈闪一下。
+  const context = view.usage.used === undefined && view.usage.cost === undefined && view.usage.projectCost === 'unknown'
+    && !snapshot.lanes.some(lane => lane.laneName !== snapshot.active.lane)
+    ? { ...view.usage, projectCost: undefined } : view.usage
 
   return {
     connectionFailure,

@@ -85,7 +85,7 @@ describe('autoUpdater.ts 接线（真实模块，假 electron）', () => {
     sent.length = 0
     telemetry.length = 0
     vi.stubEnv("NOMI_E2E", opts.automated ? '1' : '')
-    updater = Object.assign(new EventEmitter(), { checkForUpdates: vi.fn(async () => undefined), downloadUpdate: vi.fn(async () => undefined), quitAndInstall: vi.fn() })
+    updater = Object.assign(new EventEmitter(), { checkForUpdates: vi.fn(async () => undefined), downloadUpdate: vi.fn(async () => undefined), quitAndInstall: vi.fn(), setFeedURL: vi.fn() })
     vi.doMock('electron', () => ({
       app: { isPackaged: opts.packaged, getName: () => opts.name ?? 'Nomi', getVersion: () => '0.22.5' },
       BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { send: (_c: string, p: Record<string, unknown>) => sent.push(p) } }] },
@@ -112,6 +112,7 @@ describe('autoUpdater.ts 接线（真实模块，假 electron）', () => {
     })
     mod.startAutoUpdateCheck()
     await vi.advanceTimersByTimeAsync(AUTO_CHECK_FIRST_DELAY_MS)
+    await vi.dynamicImportSettled() // 更新库和来源是用到才装载的
     expect(sent).toEqual([{
       type: 'available',
       version: '0.23.0',
@@ -134,6 +135,7 @@ describe('autoUpdater.ts 接线（真实模块，假 electron）', () => {
     })
     mod.startAutoUpdateCheck()
     await vi.advanceTimersByTimeAsync(AUTO_CHECK_FIRST_DELAY_MS)
+    await vi.dynamicImportSettled() // 更新库和来源是用到才装载的
     expect(updater.checkForUpdates).toHaveBeenCalledTimes(1)
     expect(sent).toEqual([])
     expect(telemetry).toEqual([])

@@ -1,3 +1,4 @@
+import { userFailureText } from '../observability/userText'
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -393,7 +394,7 @@ export function WorkflowLibraryContent({ projectId, compact = false, showHeader 
       if (materialized.failed) report(entry.id, t('libraries.workflow.assetCopyFailed'))
     } catch (error) {
       if (!isProjectExecutionContextCurrent(project)) return
-      report(entry.id, error instanceof Error ? error.message : String(error))
+      report(entry.id, userFailureText('libraries.workflow.addFailed', error))
     } finally {
       setCopyingId(null)
     }
@@ -412,7 +413,7 @@ export function WorkflowLibraryContent({ projectId, compact = false, showHeader 
       await applyStarterFlowToCanvas(starter.id, project, insertionPosition(), t)
     } catch (error) {
       if (!isProjectExecutionContextCurrent(project)) return
-      report(starter.id, error instanceof Error ? error.message : String(error))
+      report(starter.id, userFailureText('libraries.workflow.addFailed', error))
     } finally {
       setCopyingId(null)
     }

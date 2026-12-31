@@ -5,8 +5,8 @@ import type { PaidSubmissionReceipt } from "../productionRun/paidSubmissionRecei
 import type { TaskRequest } from "../taskTypes";
 
 const importRemoteAsset = vi.hoisted(() => vi.fn());
-vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../assets/projectAssetStore")>()),
+vi.mock("../assets/projectAssetRemoteImport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../assets/projectAssetRemoteImport")>()),
   importRemoteAsset: (...args: unknown[]) => importRemoteAsset(...args),
 }));
 

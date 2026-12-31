@@ -21,6 +21,15 @@ import { modelCallFailure } from '../../../../electron/ai/runtimeVendorError'
 const key = (k: string) => k
 
 describe('lane failure → 界面文案', () => {
+  it('keeps a broken conversation distinct from permission and retry errors', () => {
+    const code = laneErrorCodeOf(new Error('agent_lane_conversation_damaged'))
+    expect(code).toBe('agent_lane_conversation_damaged')
+    expect(laneFailureText(new LaneCommandFailure(code, 'secret/project/path'), key))
+      .toBe(LANE_ERROR_TEXT_KEY.agent_lane_conversation_damaged)
+    expect(zhAgentLaneError.agent_lane_conversation_damaged).toContain('已保留原文件')
+    expect(enAgentLaneError.agent_lane_conversation_damaged).toContain('original file is unchanged')
+  })
+
   it('explains private storage failures without exposing the path', () => {
     const code = laneErrorCodeOf(Object.assign(new Error('agent_lane_conversation_private_access'), { code: 'permission_denied' }))
     expect(code).toBe('agent_lane_conversation_private_access')

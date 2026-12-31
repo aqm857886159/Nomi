@@ -5,10 +5,10 @@ import { applyCanvasToolCall } from './applyCanvasToolCall'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import type { StoryboardPlan } from './storyboardPlan'
-import { EVERY_VARIANT, resolveModelArchetype } from '../../../../electron/shared/modelArchetypes'
 import { anchorsConsumedBy } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { deriveStoryboardRowRuntimes } from '../../creation/storyboard/exec/storyboardRowStatus'
 import { normalizeStoryboardAnchorDefaults, validateAnchorModelFit } from './storyboardAnchorPolicy'
+import { autoReferencedMode } from '../../creation/storyboard/exec/storyboardAutoReference'
 import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 
 vi.mock('./availableModels', async importOriginal => ({
@@ -40,8 +40,8 @@ describe('real character reference at the shared storyboard write boundary', () 
     const plan = await write(input)
     if (process.env.ANCHOR_REAL_CAPTURE) writeFileSync(`docs/plan/anchor-real-evidence/${process.env.ANCHOR_REAL_CAPTURE}.json`, JSON.stringify(plan, null, 2) + '\n')
     for (const shot of plan.shots) {
-      const archetype = resolveModelArchetype({ modelKey: shot.modelKey!, vendorKey: shot.modelVendor }, { variant: EVERY_VARIANT })!
-      const mode = archetype.modes.find(mode => mode.id === shot.modeId)!
+      expect(shot.modeId, '算出来的方式不写进行里').toBeUndefined()
+      const mode = autoReferencedMode(shot)!
       expect(anchorsConsumedBy(mode), `shot ${shot.index}`).not.toContain('none')
       expect(shot.referenceBindings?.image_ref).toEqual([{ url: anchor.referenceUrl, name: anchor.name, anchorId: anchor.id }])
       expect(Object.values(shotReferenceMetaPatch(mode, shot.referenceBindings)).flat()).toContain(anchor.referenceUrl)
@@ -72,6 +72,8 @@ describe('real character reference at the shared storyboard write boundary', () 
       // 方案进门时视频镜头的时长只留 durationSec 一个家（params.duration 收掉，reconcileShotDuration）；其余原样。
       const expected = structuredClone(input)
       expected.shots.forEach(shot => { delete shot.params?.duration })
+      // 点的文生收不了这一镜的首帧画面：不采用，按自动。
+      if (variant === 'keyframe') expected.shots.forEach(shot => { delete shot.modeId })
       expect(await write(input)).toEqual(expected)
     }
   })
@@ -116,7 +118,7 @@ describe('real character reference at the shared storyboard write boundary', () 
     const entry = buildAgentModelEntries([{ value: 'MiniMax-H3', vendor: 'apimart', label: 'H3', kind: 'video' }])[0]
     const firstOnly = { ...entry, modes: entry.modes.filter(mode => mode.modeId === 'first') }
     const plan = normalizeStoryboardAnchorDefaults(input, [firstOnly])
-    expect(plan.shots.every(shot => shot.modeId === 'first' && shot.referenceBindings?.first_frame?.[0].anchorId === 'hero')).toBe(true)
+    expect(plan.shots.every(shot => shot.modeId === undefined && autoReferencedMode(shot)?.id === 'first' && shot.referenceBindings?.first_frame?.[0].anchorId === 'hero')).toBe(true)
     const firstLastOnly = { ...entry, modes: entry.modes.filter(mode => mode.modeId === 'firstlast') }
     expect(() => normalizeStoryboardAnchorDefaults(input, [firstLastOnly])).toThrow()
   })

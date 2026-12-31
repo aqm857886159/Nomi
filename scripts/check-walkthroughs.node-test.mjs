@@ -18,7 +18,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
-import { judgeBaselineGrowth, judgeBaseUnavailable } from './lib/walkthroughBaselineGuard.mjs'
+import { judgeBaselineGrowth } from './lib/walkthroughBaselineGuard.mjs'
 import { findRawShellAnchors, RAW_SHELL_EXEMPT } from './lib/rawShellAnchors.mjs'
 import { findComposerInputReads } from './lib/composerInputReads.mjs'
 import { findAbsenceWithoutBaseline, newWalkAbsences, scanWalkAbsences } from './lib/absenceWithoutBaseline.mjs'
@@ -255,13 +255,6 @@ describe('走查基线只减不增（#1136 评审阻断 2）', () => {
 })
 
 describe('merge-base 拿不到时 fail-closed（#1136 复审阻断）', () => {
-  const rules = [{ id: 'dead-selector', measurable: false }, { id: 'dead-data-attr', measurable: true }]
-
-  it('有 merge-base 实测能力的规则基线非零 → 红；基线为 0 或没有实测能力的规则 → 不拦', () => {
-    assert.equal(judgeBaseUnavailable({ rules, baseline: { 'dead-selector': 5, 'dead-data-attr': 97 } }).length, 1)
-    assert.deepEqual(judgeBaseUnavailable({ rules, baseline: { 'dead-selector': 5, 'dead-data-attr': 0 } }), [])
-  })
-
   it('集成：真实脚本在没有 origin/main 的仓库里跑，必须红（旧行为是 warning + exit 0）', () => {
     const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
     const emptyGitDir = makeTempDir('nomi-no-origin-')
@@ -274,7 +267,7 @@ describe('merge-base 拿不到时 fail-closed（#1136 复审阻断）', () => {
         encoding: 'utf8',
       })
       assert.notEqual(run.status, 0, run.stdout + run.stderr)
-      assert.match(run.stderr, /走查基线无法核对/)
+      assert.match(run.stderr, /读不到和主线的分叉点/)
     } finally {
       cleanupTestTemp(emptyGitDir)
     }

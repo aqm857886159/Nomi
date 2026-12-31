@@ -1,3 +1,4 @@
+import { describeOpaqueFailure } from '../../../observability/opaqueFailure'
 import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import React, { type JSX } from 'react'
 import { useViewportStore } from '@xyflow/react'
@@ -120,7 +121,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
     editShotTableFacts(node.id, current => ({ ...current, rows: current.rows.map(row => row.rowId === rowId ? { ...row, cells: { ...row.cells, [columnId]: value } } : row) }))
   }
   const film = React.useMemo(() => sourceFacts.url ? { url: sourceFacts.url, aspect: sourceFacts.aspect ?? 16 / 9 } : undefined, [sourceFacts.url, sourceFacts.aspect])
-  const rereadShot = readOnly || busy || !sourceAvailable ? undefined : (rowId: string) => { withProjectAction(project => { setBusy(true); void retryShot(node.id, rowId, project).catch(cause => setError(cause instanceof Error ? cause.message : String(cause))).finally(() => setBusy(false)) }) }
+  const rereadShot = readOnly || busy || !sourceAvailable ? undefined : (rowId: string) => { withProjectAction(project => { setBusy(true); void retryShot(node.id, rowId, project).catch(cause => setError(describeOpaqueFailure(cause))).finally(() => setBusy(false)) }) }
   // 选中才出上方浮条与下方拆解栏（同其它节点）；它们是卡片的兄弟——卡片 overflow-hidden，放进去会被裁掉。
   const engaged = Boolean(facts) && selected && !isMultiSelectActive && !readOnly
   return <><article data-node-id={node.id} data-kind="shot_table" data-testid="shot-table-node" data-density={density}
@@ -156,7 +157,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
       { id: 'rename-column', label: t('shotTable.renameColumn'), onSelect: () => { const column = columnMenu.column; void promptDialog({ title: t('shotTable.renameColumn'), initialValue: column.labelKey }).then(name => { if (name?.trim()) editShotTableFacts(node.id, current => ({ ...current, columns: current.columns.map(item => item.columnId === column.columnId ? { ...item, labelKey: name.trim() } : item) })) }) } },
       { id: 'remove-column', label: t('shotTable.removeColumn'), danger: true, onSelect: () => { const id = columnMenu.column.columnId; editShotTableFacts(node.id, current => ({ ...current, columns: current.columns.filter(item => item.columnId !== id), rows: current.rows.map(row => ({ ...row, cells: Object.fromEntries(Object.entries(row.cells).filter(([key]) => key !== id)) })) })) } },
     ]} />}
-    {error && <div role="alert" className="px-3 text-micro text-nomi-danger"><SurfaceFailure raw={error} /></div>}
+    {error && <div role="alert" className="px-3 text-micro text-nomi-danger"><SurfaceFailure surface="shotTable" raw={error} /></div>}
   </article>
     {/* 浮条管的是显示哪些列、行高多少；新旧挨着看的那一屏只有三列，没有可管的。 */}
     {engaged && facts && !remade.length && <ShotTableToolbar nodeId={node.id} table={facts} />}

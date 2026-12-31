@@ -62,9 +62,9 @@ test('每一格写得出最可能是哪几份请求、凭哪个文件：只牵�
 })
 
 test('画面会读到的才算改动：界面源码、被界面印出来的文档、对照自己；别的文档和官网不算', () => {
-  for (const file of ['src/workbench/timeline/TimelinePanel.tsx', 'electron/shared/mainWindowSize.json', 'electron/productionRun/budgetLedger.ts', 'tailwind.config.ts', 'public/fonts/mono.woff2', 'pnpm-lock.yaml', 'docs/release-notes/v0.25.0.md', 'tests/ux/design-lab/design-lab.visual.spec.mjs'])
+  for (const file of ['src/workbench/timeline/TimelinePanel.tsx', 'electron/shared/mainWindowSize.json', 'electron/productionRun/budgetLedger.ts', 'tailwind.config.ts', 'public/fonts/mono.woff2', 'pnpm-lock.yaml', 'resources/first-film/1.mp4', 'docs/release-notes/v0.25.0.md', 'tests/ux/design-lab/design-lab.visual.spec.mjs'])
     assert.equal(isLabPictureInput(file), true, file)
-  for (const file of ['README.md', 'docs/plan/x.md', 'electron/preload.ts', 'src/workbench/README.md', 'marketing/site.css', 'scripts/check-design-lab.mjs'])
+  for (const file of ['README.md', 'resources/THIRD_PARTY_NOTICES.md', 'docs/plan/x.md', 'electron/preload.ts', 'src/workbench/README.md', 'marketing/site.css', 'scripts/check-design-lab.mjs'])
     assert.equal(isLabPictureInput(file), false, file)
 })
 

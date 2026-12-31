@@ -256,7 +256,7 @@ export async function submitCanvasShotRun(input: {
   request: TaskRequestDto
   scopeSnapshot?: string
   scopeStamp?: CanvasScopeStamp
-} & ({ resendDecisionId?: string; fill?: never } | { fill: ApprovedRequestFill; resendDecisionId?: never })): Promise<TaskResultDto> {
+} & ({ resendDecisionId?: string; quoteId?: string; fill?: never } | { fill: ApprovedRequestFill; quoteId?: never; resendDecisionId?: never })): Promise<TaskResultDto> {
   const desktop = requireDesktopRuntime('canvas generation')
   if (!desktop.tasks.canvasSubmit) throw new Error('canvas generation requires a newer desktop runtime')
   const telemetry = generationTelemetryContext(String(input.vendor || '').trim(), input.request, nowMs())
@@ -266,6 +266,7 @@ export async function submitCanvasShotRun(input: {
       projectId: input.projectId,
       nodeId: input.nodeId,
       runRecordId: input.runRecordId,
+      ...(input.quoteId ? { quoteId: input.quoteId } : {}),
       ...(input.resendDecisionId ? { resendDecisionId: input.resendDecisionId } : {}),
       ...(input.scopeSnapshot ? { scopeSnapshot: input.scopeSnapshot } : {}),
       ...(input.scopeStamp ? { scopeStamp: input.scopeStamp } : {}),
@@ -308,7 +309,7 @@ export async function releaseCanvasShotRun(input: CanvasReleasePayload): Promise
  * 一镜的同意。`production` = 这一镜是 Agent 付费卡（或「直接生成」档）交给画布的那一镜：主进程把这个画布 Run 绑到那一次交接上
  * （`generation.handover.bind`），派发只认绑着的那一个；缺席 = 画布自己的批量（框选生成 / 分镜整批）。
  */
-export type CanvasConsentShot = { nodeId: string; runRecordId: string; vendor: string; approved: ApprovedRequest<TaskRequestDto>; production?: { runId: string; shotId: string } }
+export type CanvasConsentShot = { nodeId: string; runRecordId: string; vendor: string; approved: ApprovedRequest<TaskRequestDto>; quoteId?: string; production?: { runId: string; shotId: string } }
 
 /**
  * 批量卡上点了确认：卡上列出的每一镜在主进程各建一个单镜 Run，出价开着 = 这一镜他同意了（这一张卡就是这一份授权）。

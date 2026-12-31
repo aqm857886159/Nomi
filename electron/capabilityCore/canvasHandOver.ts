@@ -32,6 +32,7 @@ type CanvasHandOverInput = Readonly<{
   runId: string;
   shotIds: readonly string[];
   inputStamps?: Readonly<Record<string, string>>;
+  priceQuoteIds?: Readonly<Record<string, string>>;
 }> & CanvasHandOverDecider;
 
 /**
@@ -173,7 +174,9 @@ export function createCanvasHandOver(deps: CanvasHandOverDeps) {
           }
         }
         const inputStamp = input.inputStamps?.[shotId];
-        return nodeId ? [{ shotId, nodeId, ...(canvasStamp ? { canvasStamp } : {}), ...(inputStamp ? { inputStamp } : {}) }] : [];
+        const quoteId = input.priceQuoteIds?.[shotId];
+        return nodeId ? [{ shotId, nodeId, ...(canvasStamp ? { canvasStamp } : {}),
+          ...(inputStamp ? { inputStamp } : {}), ...(quoteId ? { quoteId } : {}) }] : [];
       }) : [];
       // ③ 渲染层按画布批量那一条路开同意（绑交接）并开跑；只等同意开好。档位代答的，等落画布这段时间里话可能已经收回了。
       if (input.by === "policy" && !input.stillDecided()) {
