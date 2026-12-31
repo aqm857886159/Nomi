@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import type { ModelCatalogModelDto, ModelCatalogVendorDto } from '../../api/modelCatalogApi'
@@ -8,10 +8,8 @@ import { NEWAPI_STANDARD_VIDEO_PARAMS } from '../../../../electron/catalog/newap
 
 // 上一镜视频的最后一帧要主进程取，取出来的就是这一张。
 const PREVIOUS_SHOT_FRAME = 'https://asset.test/previous-shot-last-frame.png'
-vi.mock('../../../desktop/bridge', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../../desktop/bridge')>()
-  return { ...real, getDesktopBridge: () => ({ ...real.getDesktopBridge(), video: { extractFrame: async () => ({ url: PREVIOUS_SHOT_FRAME }) } }) }
-})
+beforeEach(() => { vi.stubGlobal('window', { nomiDesktop: { video: { extractFrame: async () => ({ url: PREVIOUS_SHOT_FRAME }) } } }) })
+afterEach(() => { vi.unstubAllGlobals() })
 const TEST_TARGET = { projectId: 'project-test', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 } as const
 
 const vendor: ModelCatalogVendorDto = { key: 'custom', name: 'custom', enabled: true, hasApiKey: true, createdAt: '', updatedAt: '' }

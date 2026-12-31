@@ -24,10 +24,6 @@ vi.mock("../../src/workbench/api/modelCatalogApi", async (importOriginal) => ({
 vi.mock("../../src/workbench/api/vendorPreferenceApi", () => ({ getVendorPreference: async () => ({ schemaVersion: 1, orderedVendorKeys: ["apimart"] }) }));
 // 视频的尾帧要主进程抽：轮到时抽出来的就是这一张。
 const EXTRACTED_FRAME = "nomi-local://asset/project-approved/extracted-frame.png";
-vi.mock("../../src/desktop/bridge", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../../src/desktop/bridge")>();
-  return { ...real, getDesktopBridge: () => ({ ...real.getDesktopBridge(), video: { extractFrame: async () => ({ url: EXTRACTED_FRAME }) } }) };
-});
 
 import { buildWorld } from "../../tests/world";
 import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
@@ -135,12 +131,13 @@ const priceOf = (row: Row, request: Parameters<typeof quoteSpendLine>[0]["reques
 describe("点头封好的那一份，填上产物以后 = 真要发的那一份", () => {
   let session: ProjectSessionTestHarness;
   beforeEach(async () => {
+    vi.stubGlobal("window", { nomiDesktop: { video: { extractFrame: async () => ({ url: EXTRACTED_FRAME }) } } });
     notifyModelOptionsRefresh();
     session = createProjectSessionTestHarness();
     await session.open(PROJECT.projectId);
     await Promise.all([preloadModelOptions("image", "any-published"), preloadModelOptions("video", "any-published")]);
   });
-  afterEach(() => session.dispose());
+  afterEach(() => { session.dispose(); vi.unstubAllGlobals(); });
   afterAll(() => { leaveWorld(); world.cleanup(); });
 
   let waited = 0;
