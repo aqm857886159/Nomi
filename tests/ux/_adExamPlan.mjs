@@ -1,5 +1,6 @@
 // 广告考题（ad-exam-real.paid.mjs）花钱前的全部判断：题怎么读、模型的参数叫什么有哪些档、这一条发出去该长什么样。
 // 单独一份是为了能单测（走查脚本一导入就开跑）。模型的事只问它的主人（目录、档案、方式菜单），这里不抄名单。
+import { APIMART_IMAGE_MODELS } from '../../electron/catalog/apimartImages.ts'
 import { APIMART_VIDEO_MODELS } from '../../electron/catalog/apimartVideos.ts'
 import { normalizeApimartCanonicalModelId } from '../../electron/catalog/apimartModelIds.ts'
 import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant } from '../../electron/shared/modelArchetypes/index.ts'
@@ -65,6 +66,28 @@ export function cardPlan(model, { way, ask, pictures }) {
   return { modeId: mode.id, menuKind: display === 'other' ? null : display, menuTerm: mode.vendorTerm, sets, expected: { model: model.wireModel, ...asked, ...fixedParams }, defaults, notes }
 }
 
+/** 题里要先出的那张图（`draw`）：带参考图改图，只定画幅，清晰度用档案默认。和视频卡同一种计划形状。 */
+export function drawCardPlan({ name, ratio, references }) {
+  const entry = APIMART_IMAGE_MODELS.find((model) => model.labelZh === name) ?? stop(`没有叫「${name}」的图片模型`)
+  const base = resolveModelArchetype({ modelKey: entry.modelKey, vendorKey: 'apimart', meta: { archetypeId: entry.archetypeId } }, { variant: EVERY_VARIANT })
+  const mode = base.modes.find((candidate) => candidate.slots.some((slot) => slot.kind === 'image_ref' && (slot.max ?? Infinity) >= references.length))
+    ?? stop(`${name} 没有能放 ${references.length} 张参考图的方式`)
+  const { controls } = declaredModeParams({ archetype: base, modeId: mode.id })
+  const aspect = controls.find((control) => ASPECT_RATIO_META_KEYS.includes(control.key))
+  const offered = aspect?.options?.find((option) => String(option.value) === ratio) ?? stop(`${name} 的画幅没有 ${ratio} 这一档`)
+  const resolution = controls.find((control) => control.key === 'resolution')
+  const wireModel = normalizeApimartCanonicalModelId({ model: entry.modelKey }).model
+  const display = modeDisplayKind(base, mode)
+  const plan = {
+    modeId: mode.id, menuKind: display === 'other' ? null : display, menuTerm: mode.vendorTerm,
+    sets: [{ key: aspect.key, label: aspect.label, value: offered.value }],
+    // 发给供应商的画幅键叫 size（目录的 paramMap）。
+    expected: { model: wireModel, size: offered.value, ...(resolution ? { resolution: resolution.defaultValue } : {}) },
+    defaults: {}, notes: [],
+  }
+  return { model: { name, modelKey: entry.modelKey, wireModel }, plan }
+}
+
 const RATIO_AND_MEDIA = [...ASPECT_RATIO_META_KEYS, 'resolution', 'image_url', 'first_frame_image', 'last_frame_image', 'video_urls', 'audio_urls']
 
 /** 发出去的参数对不对：题要的逐个一致；没动过的控件只能不带或带默认值；不该有的一个不带。返回问题清单。 */
@@ -81,7 +104,6 @@ export function wireProblems(body, plan, prompt) {
   return problems
 }
 
-/** 再拍一条约多少：这张卡的报价，和同一个模型上一条真扣的，取大的。别的模型花多少与它无关。 */
 /** 一次运行最多花这么多：超过要先问用户，题里和环境变量都抬不高。 */
 export const RUN_CAP_USD = 1
 
@@ -90,6 +112,7 @@ export function assertRunWithinCap(quotedTotalUsd) {
   if (!(quotedTotalUsd <= RUN_CAP_USD)) stop(`这一次报价合计 ${quotedTotalUsd} 美元，超过一次 ${RUN_CAP_USD} 美元的线（超过要先问用户），一条都没按；用 NOMI_AD_EXAM_ONLY 一家一家拍`)
 }
 
+/** 再拍一条约多少：这张卡的报价，和同一个模型上一条真扣的，取大的。别的模型花多少与它无关。 */
 export function nextTakeEstimate(model, quotedUsd, chargedByModel) {
   return Math.max(quotedUsd, chargedByModel.get(model.wireModel) ?? 0)
 }

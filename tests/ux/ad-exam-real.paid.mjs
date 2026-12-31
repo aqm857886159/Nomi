@@ -36,7 +36,7 @@ const FORM_OVERHEAD = 2048
 const LANDS_MS = stationTimeout({ turns: 6 })
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const { RUN_CAP_USD, assertRunWithinCap, cardPlan, examFor, modelByName, nextTakeEstimate, wireProblems } = await tsImport('./_adExamPlan.mjs', import.meta.url)
+const { RUN_CAP_USD, assertRunWithinCap, cardPlan, drawCardPlan, examFor, modelByName, nextTakeEstimate, wireProblems } = await tsImport('./_adExamPlan.mjs', import.meta.url)
 // 批量演练不带任何参数：演练档下默认题二第 1 次；真花钱照旧两样都要写明。
 const REHEARSING = Boolean(process.env[REHEARSAL_ENV]?.trim())
 const NAME = process.env.NOMI_AD_EXAM ?? (REHEARSING ? 'one-face' : undefined)
@@ -46,12 +46,15 @@ const VARIANT = process.env.NOMI_AD_EXAM_VARIANT
 const EXAM = examFor(JSON.parse(fs.readFileSync(DATA, 'utf8')), { variant: VARIANT, only: process.env.NOMI_AD_EXAM_ONLY })
 /** 整场的钱上限写在代码里：题里只能往下收，抬不高。 */
 const TOTAL_CAP_USD = Math.min(2, EXAM.totalCapUsd ?? 2)
-const WHICH = Number(process.env.NOMI_AD_EXAM_TAKE ?? (REHEARSING ? 1 : undefined))
+/** 先出图那一步：只出题里 `draw` 写的那张，不拍视频。 */
+const DRAW = process.env.NOMI_AD_EXAM_DRAW === '1'
+if (DRAW && !EXAM.draw) throw new Error('这道题没有要先出的图（一分钱没花）')
+const WHICH = DRAW ? 1 : Number(process.env.NOMI_AD_EXAM_TAKE ?? (REHEARSING ? 1 : undefined))
 if (!(Number.isInteger(WHICH) && WHICH >= 1 && WHICH <= EXAM.takes)) throw new Error(`NOMI_AD_EXAM_TAKE 要是 1 到 ${EXAM.takes}（一分钱没花）`)
 const WAY = process.env.NOMI_AD_EXAM_WAY ?? EXAM.way
-const PICTURES = EXAM.pictures.map(({ title, file }) => ({ title, file: path.join(REPO_ROOT, file) }))
-const PROMPT = EXAM.prompt
-const TAKES = EXAM.models.map(({ name, capUsd }, column) => {
+const PICTURES = (DRAW ? EXAM.draw.references : EXAM.pictures).map(({ title, file }) => ({ title, file: path.join(REPO_ROOT, file) }))
+const PROMPT = DRAW ? EXAM.draw.prompt : EXAM.prompt
+const videoTakes = () => EXAM.models.map(({ name, capUsd }, column) => {
   const model = { ...modelByName(name), capUsd }
   return {
     model, plan: cardPlan(model, { ...EXAM, way: WAY }), column,
@@ -59,6 +62,14 @@ const TAKES = EXAM.models.map(({ name, capUsd }, column) => {
     file: [name.replace(/[ .]+/g, '-'), VARIANT, WHICH].filter(Boolean).join('-'),
   }
 })
+const drawTake = () => {
+  const { model, plan } = drawCardPlan(EXAM.draw)
+  return { model: { ...model, capUsd: EXAM.draw.capUsd }, plan, column: 0, title: '出首帧', file: 'first-frame' }
+}
+const TAKES = DRAW ? [drawTake()] : videoTakes()
+const CARD_KIND = DRAW ? 'image' : 'video'
+/** 这一场花钱的那个供应商接口。 */
+const CREATE_PATH = DRAW ? /\/images\/generations$/ : /\/videos\/generations$/
 for (const { model, plan } of TAKES) for (const note of plan.notes) console.log(`[exam] ${model.name} ${note}`)
 const ALREADY_SPENT_USD = Number(process.env.NOMI_AD_EXAM_SPENT_USD ?? 0)
 if (!(ALREADY_SPENT_USD >= 0)) throw new Error('NOMI_AD_EXAM_SPENT_USD 要是一个数（一分钱没花）')
@@ -146,8 +157,8 @@ async function checkModel(win, card) {
   await walk.snap(`setup-${card.file}`)
 }
 
-async function setUpVideoCard(win, take, pictureNodes) {
-  const composer = await addCard(win, take, 'video', { x: take.column * 720, y: 900 })
+async function setUpTake(win, take, pictureNodes) {
+  const composer = await addCard(win, take, CARD_KIND, { x: take.column * 720, y: 900 })
   // 先连图再选方式：没放图时要图的方式是灰的。连的顺序就是提示词里「图1、图2、图3」的顺序。
   for (const from of pictureNodes) await win.evaluate(({ from, to, mode }) => window.__nomiCanvasStore.getState().connectNodes(from, to, mode), { from, to: take.nodeId, mode: WAY === 'firstFrame' ? 'first_frame' : 'reference' })
   if (take.plan.menuKind) await pickMode(win, composer, 'zh', take.plan.menuKind)
@@ -201,7 +212,7 @@ function chargedUsd(card, row, node) {
 const fileOf = (projectRoot, url) => path.join(projectRoot, ...new URL(url).pathname.slice(1).split('/').slice(1).map(decodeURIComponent))
 
 function creates(entries) {
-  return entries.filter((entry) => entry.kind === 'allowed-request' && entry.host === APIMART_HOST && entry.method === 'POST' && /\/videos\/generations$/.test(new URL(entry.url).pathname))
+  return entries.filter((entry) => entry.kind === 'allowed-request' && entry.host === APIMART_HOST && entry.method === 'POST' && CREATE_PATH.test(new URL(entry.url).pathname))
 }
 
 /** 账本里的每次上传 → 公网地址和字节数。 */
@@ -294,7 +305,7 @@ try {
     }, { url: `nomi-local://asset/${projectId}/assets/imported/${fileName}`, title: picture.title, position: { x: index * 480, y: 0 } }))
   }
 
-  for (const take of TAKES) await setUpVideoCard(win, take, pictureNodes)
+  for (const take of TAKES) await setUpTake(win, take, pictureNodes)
   let total = 0
   for (const take of TAKES) total += (await readPrice(win, app, take)).price.quotedUsd
   evidence.quotedTotalUsd = Math.round(total * 1e6) / 1e6
@@ -353,6 +364,8 @@ try {
     if (row.failed) {
       break
     }
+    // 出图那一步到这就完：图已经存好，尺寸和字由看图的人核。
+    if (DRAW) continue
     const media = await probeLandedMedia(projectRoot, projectId, node.result.url)
     row.landed = { ...row.landed, seconds: media.probe.durationSeconds ?? null, width: media.probe.width ?? null, height: media.probe.height ?? null }
   }
