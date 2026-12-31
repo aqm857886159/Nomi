@@ -1,6 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { projectPromptForDisplay } from '../../../../electron/shared/storyboard/promptMentions'
 import { cn } from '../../../utils/cn'
 import { DesignModal } from '../../../design'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
@@ -89,7 +90,7 @@ export default function ProvenancePanel({ node, open, onClose }: Props): JSX.Ele
               {t('generationCommon.provenance.prompt')}
             </div>
             <div className="bg-nomi-bg border border-nomi-line-soft rounded-nomi-sm p-2 text-caption font-mono leading-relaxed whitespace-pre-wrap break-words text-nomi-ink-80">
-              {provenance.prompt || t('generationCommon.provenance.empty')}
+              {projectPromptForDisplay(provenance.prompt ?? '', []) || t('generationCommon.provenance.empty')}
             </div>
             {provenance.prompt ? (
               <button

@@ -278,7 +278,7 @@ export function modeForInputs(
     const empty = preferred && runnable(preferred) ? preferred : archetype.modes.find(runnable)
     // An image task with no material is a placeholder. Recording the optional
     // auto mode here would convert it to a paid text request on the next pass.
-    if (!preferred && options.task?.kind === 'image_to_video' && empty?.attachmentLimits?.minCount === 0) {
+    if (!preferred && options.task?.kind === 'image_to_video' && empty?.minReferences === 0) {
       const image = archetype.modes.find(mode => mode.slots.some(slot => slot.kind === 'image_ref' && slot.min > 0))
       if (image) return { mode: image, status: 'needsInput', taken: 0 }
     }

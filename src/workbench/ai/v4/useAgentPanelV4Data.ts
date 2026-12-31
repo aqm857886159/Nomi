@@ -80,11 +80,15 @@ function createToolDisplayCache(t: (key: string, options?: Record<string, unknow
   }
 }
 
+/** 输入框上面一行里他说的那句话：和发出去的气泡写同样的字、同样的标签。排队的和没发出去的都从这里取。 */
+export function spokenRow(said: Readonly<{ displayText?: string | null; text: string; intent?: { contextSnapshot?: Parameters<typeof pointedAsSent>[0] } | null }>, untitled: string): Pick<QueueRowData, 'title' | 'pointed'> {
+  return { title: said.displayText || said.text || untitled, pointed: pointedAsSent(said.intent?.contextSnapshot) }
+}
+
 /** 助手还在忙时他又说的一句：排在输入框上面，和发出去的气泡写同样的字。 */
 export function queuedRow(entry: LaneQueuedMessage, t: TFunction): QueueRowData {
   return {
-    title: entry.displayText || entry.text || t('agentPanelV4.queueUntitled'),
-    pointed: pointedAsSent(entry.intent?.contextSnapshot),
+    ...spokenRow(entry, t('agentPanelV4.queueUntitled')),
     status: 'queued',
     actions: [t('agentPanelV4.queueDelete')],
   }

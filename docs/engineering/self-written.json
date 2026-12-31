@@ -8185,6 +8185,29 @@
       "revisitWhen": "@anthropic-ai/sandbox-runtime 或 pi 原生支持 Windows PowerShell 进程级沙箱包裹时，将 powershell 并入免逐次强制确认通道"
     },
     {
+      "id": "lane-unsent-words",
+      "capability": "创作者还没发出去的话跨重开保留：输入框、「未发送」列表、回复进行中排着队的话，按项目落一份；重开只摆出来，绝不自动发",
+      "status": "justified",
+      "paths": [
+        "electron/agentLane/laneUnsentStore.ts",
+        "electron/shared/agentLane/laneUnsentContracts.ts",
+        "src/workbench/ai/unsentDraftSync.ts"
+      ],
+      "reason": "哪些字算「按过发送」、重开后绝不代发（花钱要他点头）、带着画布指认和技能的整份输入原样放回，是本应用的领域语义；pi 的队列只在内存里。文件读写用仓里现成的 jsonFile 原子写。",
+      "alternativesChecked": [
+        {
+          "name": "pi 的会话与队列（队列只在内存里，会话只记说出去的话，没发的它不知道）",
+          "source": "electron/agentLane/laneHostDrive.mts"
+        },
+        {
+          "name": "zustand persist（写在界面这一侧，会多一个写盘的人，且不跟项目目录走）",
+          "source": "src/workbench/workbenchStore.ts"
+        }
+      ],
+      "whyNotIntegrated": "现成的持久化只管存一份状态；「按过回车的只摆出来、绝不代发」和「跟着项目目录走」要自己定，读写本身接现成原子写。",
+      "revisitWhen": "pi 提供可持久化的队列时，排队那一半改接它。"
+    },
+    {
       "id": "lane-session-io",
       "capability": "会话落盘与历史读：pi SessionManager v3 之上的 POSIX 0600 和 Windows 工程权限继承、单持有者互斥、v4→v3 无损迁移、老对话打开时在内存里换成 pi 认识的存法、分页与输入还原",
       "status": "justified",
