@@ -29,6 +29,7 @@ import {
 } from "../shared/agentCapabilities/registry";
 import type {
   LaneApprovalAction,
+  LaneApprovalAnswer,
   LaneApprovalCancelCause,
   LaneApprovalDecision,
   LaneApprovalNote,
@@ -98,11 +99,13 @@ export interface LaneApprovalGate {
    * （2026-09-12 「劈成两半」那次）。事实在这里，回执就该从这里取。
    */
   decisionFor(toolCallId: string): LaneApprovalDecision | undefined;
+  /** 他没在卡上答，在输入框里打字答的：那句话照平常的消息发，这里只记「答案在下一条消息里」。问话卡不在了就返回 `false`。 */
+  answerInNextMessage(toolCallId: string, words: string): boolean;
   /**
-   * 用户回答这道题时的**原话**（只有 `answered` 有）。`ask_user` 的 execute 读它，
-   * 把这句话作为成功形状的 tool result 交回模型——「他答上了」不是一次工具失败。
+   * 用户怎么答的这道题（只有 `answered` 有）。`ask_user` 的 execute 读它，
+   * 作为成功形状的 tool result 交回模型——「他答上了」不是一次工具失败。
    */
-  answerFor(toolCallId: string): string | undefined;
+  answerFor(toolCallId: string): LaneApprovalAnswer | undefined;
   /** 这次调用结束了，忘掉它的结论（宿主在 `after_tool` 调）。 */
   forget(toolCallId: string): void;
   /**
@@ -171,8 +174,8 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
    * 被闸拦下的调用在某些路径上不走 `after_tool`，而一条永远只涨不落的表在一条活一整天的
    * lane 上就是泄漏。超了丢最老的（Map 按插入序），丢掉的后果只是那条回执少一句限定语。
    */
-  /** `toolCallId` → 用户答这道题时的原话。只有 `answered` 有，随 `decisions` 同生同死。 */
-  const answers = new Map<string, string>();
+  /** `toolCallId` → 用户怎么答的这道题。只有 `answered` 有，随 `decisions` 同生同死。 */
+  const answers = new Map<string, LaneApprovalAnswer>();
   const decisions = new BoundedCache<string, LaneApprovalDecision>({
     maxEntries: 256,
     order: "fifo",
@@ -184,9 +187,9 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     decisions.set(toolCallId, decision);
   }
 
-  function rememberAnswer(toolCallId: string, text: string): void {
+  function rememberAnswer(toolCallId: string, answer: LaneApprovalAnswer): void {
     if (!toolCallId) return;
-    answers.set(toolCallId, text);
+    answers.set(toolCallId, answer);
   }
 
   function note(entry: LaneApprovalNote): void {
@@ -351,7 +354,7 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
          * 把这句原话原样作为**成功形状**的 tool result 交回去（`laneDesktopTools.ts`）。
          * 读不到才是 fail-closed 的那一支（没装闸 = 这条会话没有能问的人）。
          */
-        rememberAnswer(toolCallId, text);
+        rememberAnswer(toolCallId, { words: text, inNextMessage: false });
         return settleWaiting(toolCallId, { allow: true, decision: "answered", reason: text });
       }
       if (action === "deny") {
@@ -373,6 +376,13 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
         return settleWaiting(toolCallId, { allow: true, decision: "granted-session" });
       }
       return settleWaiting(toolCallId, { allow: true, decision: "granted-once" });
+    },
+
+    answerInNextMessage: (toolCallId, words) => {
+      if (!waiting.has(toolCallId)) return false;
+      rememberAnswer(toolCallId, { words, inNextMessage: true });
+      // 不带原话：他那句话就在下面那条消息里，这一行再写一遍就是说两遍。
+      return settleWaiting(toolCallId, { allow: true, decision: "answered" });
     },
 
     hold: async (request, signal) => {

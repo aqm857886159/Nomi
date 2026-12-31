@@ -51,6 +51,9 @@ function toolGroupFor(receipts: readonly ToolReceipt[], t: Translate): V4FlowIte
     : allDenied
       ? 'output-denied'
       : normalizedLastStatus
+  // 答完的反问也是做完了。结果不全一样时不替整组下结论，展开逐条看。
+  const outcomeOf = (receipt: ToolReceipt) => receipt.answered ? 'done' : receipt.outcome
+  const outcome = receipts.every((receipt) => outcomeOf(receipt) === outcomeOf(last)) ? outcomeOf(last) : undefined
   // 原因取**第一条**失败的摘要：后面几次是同一个错的复读，第一条才是模型撞上的那堵墙。
   const reason = failures[0]?.summary
   // 全停在同一个词上（都是「中断」）就写那个词：他自己叫停的几步不是「全部失败」。
@@ -65,12 +68,13 @@ function toolGroupFor(receipts: readonly ToolReceipt[], t: Translate): V4FlowIte
           ? t('agentPanelV4.toolGroupSomeFailed', { count: failures.length })
           : denials.length
             ? t('agentPanelV4.toolGroupSomeDenied', { count: denials.length })
-            : t('agentPanelV4.toolGroupAllDone')
+            : outcome === 'done' ? t('agentPanelV4.toolGroupAllDone') : ''
   return {
     kind: 'tool-group',
     label: receipts[0]!.label,
     action: receipts[0]!.action,
     status,
+    ...(outcome ? { outcome } : {}),
     count: receipts.length,
     trailing,
     ...(reason ? { reason } : {}),

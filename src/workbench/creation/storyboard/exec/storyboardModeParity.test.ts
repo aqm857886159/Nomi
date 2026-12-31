@@ -17,6 +17,7 @@ import { useWorkbenchStore } from '../../../workbenchStore'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import { lazyModelEntryIndex, shotRowArgs, shotRowDrafts } from './storyboardRowDrafts'
 import { shotPriceKey, storyboardRowRequests } from './storyboardRowPrices'
+import { deriveStoryboardBatch } from './storyboardRowStatus'
 import { resolveStoryboardBatchPlanMode, rowsNeedingOpeningFrame } from './storyboardFrameActions'
 
 const fixtureModels: ModelCatalogModelDto[] = [
@@ -270,7 +271,7 @@ describe('分镜行模式、报价、真发请求三处单一主人对拍', () =
 
     // 页脚用同一行作决定，不能为已明确排除的首张追加独立图片任务。
     const runnable = [row!]
-    expect.soft(resolveStoryboardBatchPlanMode(plan, ctx.designId, runnable, (key) => key).firstFramesOnly).toBe(false)
+    expect.soft(resolveStoryboardBatchPlanMode(plan, ctx.designId, runnable, deriveStoryboardBatch(runnable).excluded, (key) => key).firstFramesOnly).toBe(false)
     expect(rowsNeedingOpeningFrame(ctx, runnable)).toHaveLength(0)
   })
 })

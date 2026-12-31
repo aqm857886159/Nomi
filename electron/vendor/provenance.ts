@@ -16,7 +16,7 @@ export type TaskProvenance = {
   seed?: number;
   params?: Record<string, unknown>;
   vendorRequestId?: string;
-  cost?: { amount: number; currency: "credits"; unit: "actual" };
+  cost?: { amount: number; currency: "credits" | "usd"; unit: "actual" };
   timestamp: number;
 };
 

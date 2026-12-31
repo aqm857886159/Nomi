@@ -32,7 +32,7 @@ function attach(node: GenerationCanvasNode, edgeVideoUrls: string[] = []): Gener
 function sent(node: GenerationCanvasNode, edgeVideos: string[] = []): { prompt: string; videos: string[] } {
   const edgeInputs = edgeVideos.map(() => ({ slots: EDGE_MODE_SLOTS.reference, asset: 'video' as const }))
   const mode = effectiveArchetypeModeWithInputs(archetypeForNode(node)!, node, { nodes: [node], edges: [] }, edgeInputs).mode
-  const ordered = orderedSentMediaReferenceUrls((node.meta ?? {}) as Record<string, unknown>, mode, { image: [], video: edgeVideos, audio: [] })
+  const ordered = orderedSentMediaReferenceUrls((node.meta ?? {}) as Record<string, unknown>, mode, { referenceVideos: edgeVideos })
   return { prompt: projectPromptForSend(node.prompt ?? '', ordered), videos: ordered.filter((item) => item.kind === 'video').map((item) => item.url) }
 }
 

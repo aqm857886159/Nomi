@@ -48,6 +48,10 @@ export const NOMI_ERROR_ONLY_BEFORE_SUBMIT: Readonly<Record<NomiErrorCode, boole
   'custom-script-stalled': false,
   'model-disabled': true,
   'model-paused': true,
+  // 拆参考片：选的模型看不了图 / 听不了对白，或者一个能用的都没有。
+  'unfit-model': true,
+  // 报过价以后价变了：后面的没有再发。
+  'price-changed': true,
   'request-header-invalid': true,
   'network-not-ready': true,
   'connector-invalid': true,

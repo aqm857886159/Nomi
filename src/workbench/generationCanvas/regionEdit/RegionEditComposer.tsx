@@ -17,7 +17,7 @@ import { NODE_SCROLL_REGION_CLASS_NAME } from '../nodes/nodeScrollRegionClassNam
 import { NODE_COMPOSER_WIDTH } from '../nodes/nodeSizing'
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
 import { useSendCostLowBalance } from '../spend/useSendCostLowBalance'
-import { regionPixels, type PixelSize, type RegionRect } from './regionEdit'
+import { regionPixels, type PixelSize, type RegionRect } from '../../../../electron/shared/imageRegion'
 import { REGION_TEXT_ATTRIBUTE } from './RegionEditLayer'
 import { RegionEditNote } from './RegionEditNote'
 import { pickRegionEditModel } from './regionEditModels'

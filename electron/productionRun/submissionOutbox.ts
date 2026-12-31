@@ -6,7 +6,7 @@ import { answeredSubmissionFailure, providerExplicitlyRejected, rejectedForConcu
 import { observeGenerationSubmission, ProviderBusyError } from "../tasks/generationSettlement";
 import { matchNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
 import { authorizeSubmission } from "./approvalPolicy";
-import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
+import { explainedMessageOf } from "../shared/generationDefiniteSendRefusal";
 import { ProductionRunRevisionConflictError, type ProductionRunRepository } from "./productionRunRepository";
 import type { ProductionRunIntentLog } from "./productionRunIntentLog";
 import { ProductionRunLockBusyError, ProductionRunLockLostError, type ProductionRunLock, type ProductionRunLockLease } from "./productionRunLock";
@@ -24,8 +24,7 @@ export class SubmissionNotDispatchedError extends Error {
 
   // 只收原错误：原因跟着原错误走进消息和 cause，「包了一层就丢原因」写不出来。
   constructor(original: Error, reason: NotDispatchedReason) {
-    const refusal = explainedRefusalOf(original);
-    super(refusal && !matchNomiErrorCode(original.message) ? tagNomiError(refusal.refusalCode, original.message, refusal.refusalParams) : original.message, { cause: original });
+    super(explainedMessageOf(original), { cause: original });
     this.name = "SubmissionNotDispatchedError";
     this.reason = reason;
   }

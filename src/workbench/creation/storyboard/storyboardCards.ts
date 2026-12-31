@@ -4,7 +4,7 @@ import { storyboardRows } from '../../../../electron/shared/storyboard/storyboar
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { isVisualAnchor } from '../../generationCanvas/agent/storyboardPromptCompiler'
-import { queueRunRecordId, useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
+import { queueRunRecordId, isUnsettledQueueEntry, useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { findAnchorNode } from './exec/storyboardNodeBinding'
@@ -22,7 +22,7 @@ function rowsOf(plan: StoryboardPlan) {
 function queuedRuns(nodeId: string): string[] {
   const { entries, batches } = useGenerationQueueStore.getState()
   return entries.flatMap(entry => {
-    const run = entry.nodeId === nodeId && (entry.state === 'queued' || entry.state === 'running')
+    const run = entry.nodeId === nodeId && isUnsettledQueueEntry(entry)
       ? queueRunRecordId(batches[entry.batchId], entry) : undefined
     return run ? [run] : []
   })

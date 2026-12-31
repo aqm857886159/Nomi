@@ -32,7 +32,7 @@ vi.mock('../../../generationCanvas/runner/nodeModelHealth', () => ({ recordNodeM
 vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: async () => [] }))
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => (await import('./storyboardLandingTestUtils')).pricedCatalog(),
+  resolveStoryboardImageDefault: async () => ({ modelKey: 'gpt-image-2', modelVendor: 'apimart' }), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => (await import('./storyboardLandingTestUtils')).pricedCatalog(),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
   applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; prompt?: string }[] }, gesture?: CanvasGestureContext) => {
@@ -40,7 +40,7 @@ vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
     const write = () => {
       const clientIdToNodeId: Record<string, string> = {}
       for (const node of args.nodes) {
-        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: node.kind === 'video' ? 'video' : 'image', prompt: node.prompt ?? 'fixture', meta: landedMeta(node) }).id
+        clientIdToNodeId[node.clientId] = useGenerationCanvasStore.getState().addNode({ kind: (node.kind ?? 'image') as GenerationCanvasNode['kind'], prompt: node.prompt ?? 'fixture', meta: landedMeta(node) }).id
       }
       return { clientIdToNodeId }
     }

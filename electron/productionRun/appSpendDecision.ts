@@ -4,7 +4,7 @@ import { localAssetUrl } from "../assets/assetPaths";
 import { waitForGenerationGateAnswer } from "../capabilityCore/generationGateWait";
 import { requestRendererDecision } from "../capabilityCore/rendererBridge";
 import { readCatalog, type CatalogView } from "../catalog/catalogStore";
-import { desktopT } from "../i18n";
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { fillApprovedRequest, type ApprovedRequest } from "../shared/canvas/approvedRequest";
 import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
 import { PROMPT_EXTRACTION_SPEND_INTENT } from "../shared/contracts/browserPromptExtraction";
@@ -134,7 +134,7 @@ export async function askForAppBatch(input: {
       const ours = localAssetUrl(input.projectId, "");
       const request = fillApprovedRequest(line.approved, { request: 0, values: files }, (_slot, file) => file.startsWith(ours));
       if (!priceStillApproved(ledgerShotPriceOf(quote.price), ledgerShotPriceOf(quoteOf(line, request, readCatalog("shared")).price))) {
-        throw new Error(desktopT("deconstruct.priceChanged"));
+        throw new PreSendError("price-changed", "The price changed after it was approved; nothing further was sent");
       }
       const order: AppSpendRequest = { vendor: line.vendorKey, model: line.modelKey, kind: request.kind, prompt: request.prompt,
         params: request.extras ?? {}, source: { kind: "deconstruct", line: key } };

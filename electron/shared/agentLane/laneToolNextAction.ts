@@ -33,8 +33,16 @@ import type { VerbNextAction } from "../agentCapabilities/modelFacingTools";
  */
 export const LANE_TOOL_NEXT_ACTION_REFS = ["changeId", "operationId", "jobId"] as const;
 
+/**
+ * 这一步做成了什么。聊天里那一行只照它写，只有 `done` 写「完成」；必填，新动作不给就编译不过。
+ * 不写进给模型的末行：那边 `userSees` 已经说了。
+ */
+export type LaneActionOutcome =
+  | "done" | "started" | "unchanged" | "not_started" | "nothing_running" | "partly_stopped" | "not_stopped" | "unknown";
+
 export interface LaneToolNextAction {
   readonly kind: VerbNextAction;
+  readonly outcome: LaneActionOutcome;
   readonly userSees: string;
   /** 给 `undo` 用；`reversible_local` 的写动词必有。名字与 `undo` 收的字段、与契约声明的返回字段同一个词。 */
   readonly changeId?: string;

@@ -24,7 +24,7 @@ import {
 } from '../shared/agentLane/laneToolContract.js';
 import { issuesFromZod } from '../shared/agentLane/toolInputIssues.js';
 import { creatorSentenceOf, type LaneToolPublicFailure } from '../shared/agentLane/laneToolFailureEnvelope.js';
-import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts.js';
+import type { LaneApprovalAnswer, LaneApprovalDecision } from '../shared/agentLane/laneContracts.js';
 import type { LaneToolDescriptor } from './laneRuntimePort.js';
 import { toModelVisibleSchema } from './laneToolSchema.mjs';
 
@@ -119,7 +119,7 @@ function detailsWithTruncation(details: unknown, truncation: LaneOutputTruncatio
 }
 
 export type LaneApprovalDecisionReader = (toolCallId: string) => LaneApprovalDecision | undefined;
-export type LaneApprovalAnswerReader = (toolCallId: string) => string | undefined;
+export type LaneApprovalAnswerReader = (toolCallId: string) => LaneApprovalAnswer | undefined;
 
 /**
  * 工具装配只取协议交集，实际是否开启由 pi-ai 按连接能力决定。核对于 2026-12-19。

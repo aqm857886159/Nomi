@@ -78,6 +78,17 @@ describe('对话那一行的选项', () => {
     expect(choices.map((choice) => choice.description)).toEqual(['Relay', 'APIMart · 读图', 'Relay · 读图'])
   })
 
+  it('因为看不了图要换：看得了的排前面，没说的其次，看不了的最后；平时照目录的次序', async () => {
+    const { buildV4ModelRows } = await import('./agentPanelV4ModelRows')
+    const blind = { ...model('apimart', 'blind'), cannotSeePictures: true as const }
+    const unknown = model('my-relay', 'unknown')
+    const seeing = { ...model('apimart', 'seeing'), meta: { supportsImageInput: true } } as ModelCatalogModelDto
+    const order = (seeingFirst: boolean) => buildV4ModelRows({ models: [blind, unknown, seeing], generationModels: [], vendors: {}, orderedVendorKeys: [], selectedModel: blind, modelLabel: 'blind', selectModel: () => {}, generationDefaults: {}, setGenerationDefault: () => {}, thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true } }, key => key, undefined, seeingFirst)
+      .find(row => row.kind === 'chat')!.options!.map(option => option.value.split(/[/:]/).pop())
+    expect(order(true)).toEqual(['seeing', 'unknown', 'blind'])
+    expect(order(false)).toEqual(['blind', 'unknown', 'seeing'])
+  })
+
   it('目录没写价就没有价——不印一个编出来的 ≈¥0.00', () => {
     const [plain] = chatModelChoices([model('apimart', 'm')], {}, [], encode, (cost) => `${cost} 积分`)
     expect(plain?.trailing).toBeUndefined()

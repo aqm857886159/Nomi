@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { extractProviderCostActual } from "./cost";
+import { readTaskCostActual } from "../tasks/taskResultReading";
 
-describe("extractProviderCostActual", () => {
+describe("readTaskCostActual（收口到 taskResultReading 唯一扣费读法）", () => {
   it("reads APIMart credits_cost without confusing the money cost field", () => {
     expect(
-      extractProviderCostActual("apimart", {
-        data: { cost: 0.852, credits_cost: 8.52, status: "completed" },
-      }),
+      readTaskCostActual({
+        vendorKey: "apimart",
+        response: { data: { cost: 0.852, credits_cost: 8.52, status: "completed" } },
+      }).actualCost,
     ).toEqual({ amount: 8.52, unit: "credits", provider: "apimart" });
   });
 
   it("reads APIMart records nested in a data array and keeps zero as known", () => {
-    expect(extractProviderCostActual("APIMART", { data: [{ credits_cost: 0 }] })).toEqual({
+    expect(readTaskCostActual({ vendorKey: "APIMART", response: { data: [{ credits_cost: 0 }] } }).actualCost).toEqual({
       amount: 0,
       unit: "credits",
       provider: "apimart",
@@ -20,16 +21,17 @@ describe("extractProviderCostActual", () => {
 
   it("reads KIE recordInfo creditsConsumed", () => {
     expect(
-      extractProviderCostActual("kie", {
-        code: 200,
-        data: { state: "success", creditsConsumed: 50, resultJson: "{\"resultUrls\":[]}" },
-      }),
+      readTaskCostActual({
+        vendorKey: "kie",
+        response: { code: 200, data: { state: "success", creditsConsumed: 50, resultJson: "{\"resultUrls\":[]}" } },
+      }).actualCost,
     ).toEqual({ amount: 50, unit: "credits", provider: "kie" });
   });
 
-  it("does not guess for missing, invalid, or unknown-provider responses", () => {
-    expect(extractProviderCostActual("apimart", { data: { credits_cost: "8.52" } })).toBeUndefined();
-    expect(extractProviderCostActual("kie", { data: { creditsConsumed: -1 } })).toBeUndefined();
-    expect(extractProviderCostActual("custom", { data: { credits_cost: 8 } })).toBeUndefined();
+  it("does not guess for missing, invalid, empty-vendor, or undeclared custom-vendor responses", () => {
+    expect(readTaskCostActual({ vendorKey: "apimart", response: { data: { credits_cost: "8.52" } } }).actualCost).toBeUndefined();
+    expect(readTaskCostActual({ vendorKey: "kie", response: { data: { creditsConsumed: -1 } } }).actualCost).toBeUndefined();
+    expect(readTaskCostActual({ vendorKey: "", response: { data: { credits_cost: 8 } } }).actualCost).toBeUndefined();
+    expect(readTaskCostActual({ vendorKey: "custom", response: { data: { cost: 3, credits_cost: 8 } } }).actualCost).toBeUndefined();
   });
 });

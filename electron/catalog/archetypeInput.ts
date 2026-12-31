@@ -8,7 +8,7 @@
 // **M2 互斥**：camelCase 只投影非空值；显式 snake 槽值原样保留（null 表示该槽空着）。
 // 当前方式没声明的参考键不许进 body，两道守：
 //   ① 渲染层 catalogTaskActions.buildReferenceExtras 对有档案的模型，把 GENERIC_REFERENCE_KEYS 全集先置 undefined，
-//      值只取唯一推导（placeUploadedImages，经 uploadPlacementForMode）——结构上做不出残留；
+//      值只取唯一推导（placeUploadedImages，经 sentReferenceSlots）——结构上做不出残留；
 //   ② 主进程 runTask 入口先过 findReferenceResidue（下面），不信①——带档案投影的请求，通用参考键里凡是
 //      不在 archetypeInput 里的地址 → 在花钱之前拒发（electron/tasks/referenceResidueGuard.ts，协调 10-22 定）。
 // 键表由声明推导（shared/modelArchetypes/referenceKeys.ts：翻译输入键 + 各槽 inputKey / 合并键 + APIMart 别名 + 档案的

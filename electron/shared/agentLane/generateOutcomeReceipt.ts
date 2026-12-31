@@ -8,8 +8,7 @@
 import type { GeneratePresentationOutcome } from "../productionGenerationPresentation";
 import type { GenerationPresentationCloser } from "../../productionRun/productionRunTypes";
 import { findInternalId } from "../redaction/internalId";
-
-export type GenerateOutcomeReceipt = Readonly<{ kind: "job_running" | "none"; userSees: string }>;
+import type { LaneToolNextAction } from "./laneToolNextAction";
 
 /** 没决定的那几镜为什么没决定：卡是怎么关的。 */
 const UNDECIDED_BECAUSE: Readonly<Record<GenerationPresentationCloser | "open", string>> = {
@@ -27,7 +26,7 @@ const hasInternal = (ids: readonly string[]): boolean => ids.some((id) => findIn
 const shotList = (ids: readonly string[]): string => hasInternal(ids) ? `${ids.length} shot${ids.length === 1 ? "" : "s"}` : ids.join(", ");
 
 /** 宿主给的逐镜结局 → 回执。纯函数：同一个值永远是同一句话（外部 MCP 拿的是这个值本身：operation 视图里的 `presentationOutcome`）。 */
-export function describeGenerateOutcome(shots: GeneratePresentationOutcome): GenerateOutcomeReceipt {
+export function describeGenerateOutcome(shots: GeneratePresentationOutcome): Readonly<Pick<LaneToolNextAction, "kind" | "outcome" | "userSees">> {
   const total = shots.generating.length + shots.failedBeforeSending.length + shots.removed.length + shots.takenByCanvas.length + shots.undecided.length;
   const parts: string[] = [];
   if (shots.generating.length > 0) {
@@ -51,6 +50,7 @@ export function describeGenerateOutcome(shots: GeneratePresentationOutcome): Gen
   }
   const next = shots.generating.length > 0
     ? "Do not call generate again for the shots that are generating."
-    : "Do not call generate again right now and do not redraft on your own; ask him what he would like instead.";
-  return { kind: shots.generating.length > 0 ? "job_running" : "none", userSees: `${parts.join(" ")} ${next}`.trim() };
+    : shots.closedBy === "user_wrote" ? "" /* 下一步写在他那条消息里 */ : "Do not call generate again right now and do not redraft on your own; ask him what he would like instead.";
+  const outcome = shots.generating.length + shots.takenByCanvas.length > 0 ? "started" : "not_started"; // 他自己在画布上点了生成的，也是开始了。
+  return { kind: shots.generating.length > 0 ? "job_running" : "none", outcome, userSees: `${parts.join(" ")} ${next}`.trim() };
 }

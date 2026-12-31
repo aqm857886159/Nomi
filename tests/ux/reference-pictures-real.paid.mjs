@@ -8,6 +8,7 @@
 //
 // 一幕 = SCENES 里的一项：几镜按顺序拍，每镜写明放哪几张、期望发出去哪几张。要加一种摆法，加一项，不另写脚本。
 //   relay：第一镜放一张产品图拍出来；第二镜首帧接上一镜的视频、自己再放一张尾帧（首帧要是上一镜停住的那一帧）。
+//   flip：尾帧先放、首帧后放，发到只有一格参考图的型号（第一张要是首帧那张）。
 //
 // 花钱的边界写死：每一镜按下去之前，键上印的价读不出、或高过这一镜的 capUsd，就不按；各幕 capUsd 加起来超过 1 美元，开跑前就停。
 //
@@ -49,6 +50,7 @@ const seedanceMini = (modeId) => ({
 
 /**
  * pictures：这一幕要用的图（名字 → 仓里的文件）。shots 按顺序拍：
+ *   placedOn：可选，先按这个型号摆图，摆完换成 meta（创作者换型号那一步）。
  *   place：放上去的东西，`picture` 是上面的名字，`shot` 是前面某一镜的视频；`as` 是连到哪一格。
  *   sends：请求里应该有的图，一张不多一张不少。`frame: { of, at }` = 前面那一镜视频的最后一帧。
  *   key：这几张图应该放在请求的哪个键下，别的图键不许出现。
@@ -69,6 +71,18 @@ const SCENES = {
         sends: [{ frame: { of: 'first', at: 'last' }, role: 'first_frame' }, { picture: 'tail', role: 'last_frame' }], key: 'image_with_roles',
       },
     ],
+  },
+  // 换过首帧：尾帧先连、首帧后放（卡上摘掉旧首帧再放新图就是这个顺序），型号只有一格参考图。发出去第一张得是首帧那张。
+  flip: {
+    pictures: { head: 'product.jpg', tail: 'ending.jpg' },
+    shots: [{
+      id: 'one', title: '换过首帧', prompt: '镜头缓慢推近，光线柔和', capUsd: 0.15,
+      // 图是在认首尾帧的型号上摆的（这一步不发），摆好再换成只有一格参考图的型号。
+      placedOn: seedanceMini('firstlast'),
+      meta: { modelKey: 'grok-imagine-1.5-video-apimart', modelVendor: 'apimart', vendor: 'apimart', archetype: { id: 'grok-imagine-1.5-video', modeId: 'i2v' }, quality: '480p', duration: 6 },
+      place: [{ picture: 'tail', as: 'last_frame' }, { picture: 'head', as: 'first_frame' }],
+      sends: [{ picture: 'head' }, { picture: 'tail' }], key: 'image_urls',
+    }],
   },
 }
 const IMAGE_KEYS = ['image_urls', 'image_with_roles', 'image_url', 'first_frame_image', 'last_frame_image']
@@ -145,10 +159,11 @@ try {
         const state = window.__nomiCanvasStore.getState()
         const { id } = state.addNode({ kind: 'video', title: input.title, prompt: input.prompt, position, meta: input.meta })
         for (const { source, as } of sources) state.connectNodes(source, id, as)
+        if (input.switchTo) window.__nomiCanvasStore.getState().updateNode(id, { meta: input.switchTo })
         state.selectNode(id)
         return id
       }, {
-        shot: { title: shot.title, prompt: shot.prompt, meta: shot.meta },
+        shot: { title: shot.title, prompt: shot.prompt, meta: shot.placedOn ?? shot.meta, switchTo: shot.placedOn ? shot.meta : null },
         sources: shot.place.map(({ picture, shot: from, as }) => ({ source: picture ? pictures[picture].node : videos[from].node, as })),
         position: { x: shotIndex * 620, y: sceneIndex * 1400 },
       })

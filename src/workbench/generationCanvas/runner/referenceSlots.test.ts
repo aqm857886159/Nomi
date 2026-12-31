@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { NODE_KIND_CONNECTS, validateReferenceEdge } from '../../../../electron/shared/canvas/edgeAdmission'
 import * as referenceCapabilities from '../agent/referenceEdgeCapability'
+import { SLOT_ACCEPTS } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import * as referenceLayout from './nodeReferenceLayout'
 import { buildArchetypeInputParams } from '../nodes/controls/archetypeMeta'
 import { canFitReferenceEdge, resolveReferencePlacement, resolveReferenceSlots, decideArrayReferenceRemoval, findOrphanArrayReferences } from './referenceSlots'
@@ -41,7 +42,7 @@ describe('generic reference admission and capacity', () => {
       const source = node('source', asset)
       const admitted = validateReferenceEdge(source, dest, 'reference').ok
       expect({
-        slot: slots.some(slot => referenceCapabilities.SLOT_ACCEPTS[slot.kind].includes(asset)),
+        slot: slots.some(slot => SLOT_ACCEPTS[slot.kind].includes(asset)),
         capacity: canFitReferenceEdge(source, dest, [source, dest], [], 'reference'),
         fromSource: referenceCapabilities.connectionCreateVerdictsForSource(source, [dest.kind])[0].ok,
         toTarget: referenceCapabilities.connectionCreateVerdictsForTarget(dest, [asset])[0].ok,

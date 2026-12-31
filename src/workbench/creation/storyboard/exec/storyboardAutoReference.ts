@@ -5,7 +5,8 @@ import { insertAutoMentions, mentionUrlsInOrder, removeMention, type AutoMention
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import { resolveShotModeFromInputs } from '../../../../../electron/shared/storyboard/shotFrameResolver'
-import type { PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import type { PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { LEGACY_OMITTED_SHOT_KIND } from '../../../../../electron/shared/storyboard/storyboardPlan'
 import { openingGeneratedFramePlan, patchOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { stableShotId } from '../../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
@@ -30,21 +31,29 @@ import { appendBinding, bindingsOf } from '../shotRow/shotReferenceSlots'
  * 只放开一次、只在同一模型内、之前「生成」上的报价照常显示）；否则这一镜不补。算出来的模式不写进行里。
  * 补过的记在账本里，用户选回去不会被再改一次。
  *
+ * 自己没选模型的镜，照它真会用的那个默认模型判收不收得了；行上仍然是「没选」。调用方没给默认模型 = 此刻不知道，不补。
+ *
  * 判断「名字包含」时用方案里**全部**参考卡的名字（不只出了图的那几张），见 `insertAutoMentions` 的 `knownNames`。
  */
 
 type ReferenceTarget = Pick<PlanShot, 'prompt' | 'modelKey' | 'modelVendor' | 'modeId' | 'variantId' | 'referenceBindings' | 'autoReferenced'>
   & Partial<Pick<PlanShot, 'shotKind' | 'frames' | 'endpointChoice'>>
+/** 没选模型的镜头 / 首帧图真会用的那一份，两种各一（异步的主人是 `storyboardModelDefaults`）。 */
+export type StoryboardModelDefaults = Readonly<Partial<Record<'image' | 'video', PlanModelChoice>>>
 export type ReadyAnchorImage = { anchorId: string; name: string; url: string }
 
-function shotArchetype(shot: ReferenceTarget): ModelArchetype | null {
-  if (!shot.modelKey) return null
-  return resolveModelArchetype({ modelKey: shot.modelKey, vendorKey: shot.modelVendor ?? null }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } })
+function shotArchetype({ modelKey, modelVendor, variantId }: PlanModelChoice): ModelArchetype | null {
+  if (!modelKey) return null
+  return resolveModelArchetype({ modelKey, vendorKey: modelVendor ?? null }, { variant: { variantId, modelId: modelKey } })
 }
 
+/** 这一镜真会用的那个模型：自己选过就是它，没选就是这一种镜头的默认。 */
+const modelInUse = (shot: PlanShot, defaults: StoryboardModelDefaults): PlanModelChoice =>
+  shot.modelKey ? shot : defaults[(shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image' ? 'image' : 'video'] ?? {}
+
 /** 补过参考以后这一镜按哪种模式发。 */
-export function autoReferencedMode(shot: PlanShot): ArchetypeMode | null {
-  return resolveShotModeFromInputs(shotArchetype(shot), shot).mode
+export function autoReferencedMode(shot: PlanShot, defaults: StoryboardModelDefaults = {}): ArchetypeMode | null {
+  return resolveShotModeFromInputs(shotArchetype(modelInUse(shot, defaults)), shot).mode
 }
 
 function takesImageReference(mode: ArchetypeMode | null | undefined): boolean {
@@ -87,25 +96,19 @@ function positionNewReference(refs: PlanReferenceBinding[], ready: readonly Read
   if (index < last) refs.splice(index, 0, refs.pop()!)
 }
 
-/** 这一镜的文字里提到、又还没补过 @ 的那几张卡。补 @ 和「先出哪几张卡」用同一把尺。 */
-export function mentionedAnchorImages(shot: Pick<PlanShot, 'prompt' | 'autoReferenced'>, ready: readonly ReadyAnchorImage[], knownNames: readonly string[]) {
-  const candidates: AutoMentionCandidate[] = ready.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
-  return insertAutoMentions(shot.prompt, candidates, shot.autoReferenced ?? [], knownNames)
-}
-
 /**
  * 一镜（调用方保证它还没出结果）：补 @ + 绑参考（+ 必要时切模式）。没有变化就原样返回同一个对象。
  * `knownNames` = 方案里全部参考卡的名字。
  */
-function autoReferenceTarget<T extends ReferenceTarget>(shot: T, ready: readonly ReadyAnchorImage[], knownNames: readonly string[]): T {
+function autoReferenceTarget<T extends ReferenceTarget>(shot: T, ready: readonly ReadyAnchorImage[], knownNames: readonly string[], model: PlanModelChoice): T {
   if (!ready.length) return shot
-  const archetype = shotArchetype(shot)
+  const archetype = shotArchetype(model)
   if (!archetype) return shot
   const mode = referenceMode(archetype, shot, ready[0]!)
   if (!mode) return shot
   const slot = mode.slots.find((candidate) => candidate.kind === 'image_ref')!
   const candidates: AutoMentionCandidate[] = ready.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
-  const result = mentionedAnchorImages(shot, ready, knownNames)
+  const result = insertAutoMentions(shot.prompt, candidates, shot.autoReferenced ?? [], knownNames)
   let prompt = result.prompt
   let bindings = shot.referenceBindings
   const applied = new Set(result.applied)
@@ -148,8 +151,8 @@ function autoReferenceTarget<T extends ReferenceTarget>(shot: T, ready: readonly
   }
 }
 
-export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = []): PlanShot {
-  return autoReferenceTarget(shot, ready, knownNames)
+export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = [], defaults: StoryboardModelDefaults = {}): PlanShot {
+  return autoReferenceTarget(shot, ready, knownNames, modelInUse(shot, defaults))
 }
 
 /**
@@ -160,17 +163,17 @@ export function autoReferencePlan<P extends StoryboardPlan>(
   plan: P,
   ready: readonly ReadyAnchorImage[],
   settledShotIds: ReadonlySet<string> = new Set(),
-  keyframeDefaults: Parameters<typeof resolveKeyframeModel>[1] = {},
+  defaults: StoryboardModelDefaults = {},
 ): P {
   if (!ready.length) return plan
   const knownNames = plan.anchors.map((anchor) => anchor.name)
   let changed = false
   const shots = plan.shots.map((shot) => {
     if (settledShotIds.has(stableShotId(shot))) return shot
-    let next = autoReferenceShot(shot, ready, knownNames)
+    let next = autoReferenceShot(shot, ready, knownNames, defaults)
     const framePlan = openingGeneratedFramePlan(shot)
     if (framePlan) {
-      const resolved = resolveKeyframeModel(shot, keyframeDefaults)
+      const resolved = resolveKeyframeModel(shot, defaults.image)
       const target = {
         ...framePlan,
         modelKey: resolved.modelKey,
@@ -180,7 +183,7 @@ export function autoReferencePlan<P extends StoryboardPlan>(
         ...(resolved.variantId ? { variantId: resolved.variantId } : {}),
         prompt: framePlan.prompt?.trim() ? framePlan.prompt : shot.prompt,
       }
-      const keyframe = autoReferenceTarget(target, ready, knownNames)
+      const keyframe = autoReferenceTarget(target, ready, knownNames, target)
       if (keyframe !== target) next = { ...next, ...patchOpeningGeneratedFrame(next, keyframe) }
       else if (!framePlan.prompt?.trim() && next.prompt !== shot.prompt) {
         // An inherited opening prompt must not pick up the video's new mentions.
@@ -199,7 +202,7 @@ export function autoReferenceFromCanvas<P extends StoryboardPlan>(
   designId: string,
   nodes: GenerationCanvasNode[],
   entries: readonly GenerationQueueEntry[],
-  keyframeDefaults?: Parameters<typeof resolveKeyframeModel>[1],
+  defaults?: StoryboardModelDefaults,
 ): P {
   const ready = deriveAnchorCardRuntimes({ plan, designId, nodes })
     .filter(card => card.node && card.visual && card.resultUrl && !card.generating)
@@ -208,5 +211,5 @@ export function autoReferenceFromCanvas<P extends StoryboardPlan>(
   const rows = deriveStoryboardRowRuntimes({ plan, designId, nodes, imageModelOptions: [], videoModelOptions: [] })
   const settled = new Set(rows.filter(row => hasUsableResult(row.exec.keyframeNode) || row.exec.resultUrl || row.exec.status === 'generating' || row.exec.status === 'recoverable'
     || (row.exec.node && active.has(row.exec.node.id)) || (row.exec.keyframeNode && active.has(row.exec.keyframeNode.id))).map(row => stableShotId(row.shot)))
-  return autoReferencePlan(plan, ready, settled, keyframeDefaults)
+  return autoReferencePlan(plan, ready, settled, defaults)
 }
