@@ -14,14 +14,14 @@ metadata:
       kind: skill
       indexTier: search-only
       title:
-        zh-CN: 全资产大师 V3.0（古风 / 短剧）
-        en: Full-Asset Master V3.0 (Period & Drama)
+        zh-CN: 人物、场景与道具
+        en: Characters, scenes & props
       summary:
         zh-CN: 原内置 537 行影视级场景七层递进、角色概念表与道具卡规范，适合古装、仙侠、科幻与多集短剧深度设定。
         en: Full 539-line cinema-grade breakdown spec for period drama, fantasy, sci-fi, and episodic character, scene, and prop sheets (English spec in references/spec-en.md).
       creatorSummary:
-        zh-CN: 把古装、仙侠、科幻或多集短剧剧本拆成超精细的角色概念表、七层场景设定和道具参考卡。
-        en: Break down period drama, fantasy, sci-fi, or episodic scripts into detailed character, seven-layer scene, and prop reference sheets.
+        zh-CN: 把古装、仙侠、科幻或多集短剧剧本拆成细致的人物形象、分层场景和道具参考卡。
+        en: Break down period drama, fantasy, sci-fi, or episodic scripts into detailed character, layered scene, and prop reference sheets.
       appliesTo:
         - text
         - image

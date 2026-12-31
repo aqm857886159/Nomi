@@ -369,6 +369,8 @@ export interface LaneProjection {
   readonly history?: { readonly hasMore: boolean; readonly before?: string }
   /** 这条 lane 现在有没有在跑（`LaneSnapshot.operation !== null`）。 */
   readonly running: boolean
+  /** 当前回复的宿主编号。确认切换时只允许中断眼前这一轮。 */
+  readonly operationId?: string
   readonly usage: LaneUsage
   /** 有一张卡在等用户。**这一段不在 pi 的快照里**，见 `LanePendingApproval`。 */
   readonly pending?: LanePendingApproval
@@ -638,9 +640,9 @@ export type LaneCommand =
    */
   | { readonly kind: 'cancel-queued'; readonly entryId: string }
   /** 切到这个项目的另一条对话。不存在就抛，不静默新建。 */
-  | { readonly kind: 'lane-select'; readonly laneName: string }
+  | { readonly kind: 'lane-select'; readonly laneName: string; readonly switchFrom?: LaneSwitchFrom }
   /** 新建一条对话并切过去。同名已存在就抛——「新建」不该悄悄变成「打开」。 */
-  | { readonly kind: 'lane-create'; readonly laneName: string }
+  | { readonly kind: 'lane-create'; readonly laneName: string; readonly switchFrom?: LaneSwitchFrom }
   /** 删掉一条对话（连同它的落盘转录）。当前这条不许删——删了就没有活着的对话了。 */
   | { readonly kind: 'lane-delete'; readonly laneName: string }
   /** 切换当前对话的推理/思考档位（仅允许 `thinking.supportedLevels` 内的值）。 */
@@ -727,6 +729,9 @@ export interface LaneHandle {
  * 而同时开两条**不同**会话虽然安全，却意味着两条对话同时在跑、同时在花钱，而用户只看得见一条。
  */
 export type LaneConversationRef = Readonly<{ laneName: string; sessionId: string }>
+
+/** 主动切换的前提。未带 operationId 表示点击时空闲，不能打断后来开始的回复。 */
+export type LaneSwitchFrom = LaneConversationRef & Readonly<{ operationId?: string; targetSessionId?: string }>
 
 export interface LaneWorkspaceHandle {
   readonly isRestartRecovery?: () => boolean

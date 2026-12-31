@@ -9,6 +9,7 @@ import type { WorkspaceFileListResult } from '../../electron/workspace/workspace
 import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
 import type { ProjectRenameNotice, ProjectSaveBridge } from '../../electron/shared/contracts/projectSave'
 import type { ProjectDeleteIntent } from '../../electron/shared/projectDeleteIntent'
+import type { WorkspaceProjectDiagnostic } from '../../electron/shared/contracts/projectDiagnostic'
 import type { DesktopMediaBridge, DesktopVideoDepthBridge } from './bridgeMedia'
 import type { DeleteAssetResultOutcome } from '../workbench/assets/deleteAssetResult'
 import type { ExportableManifest } from '../workbench/export/exportTypes'
@@ -228,7 +229,7 @@ export type DesktopBridge = DesktopMediaBridge &
     quarantineWrite?: (projectId: string, items: unknown) => Promise<import("../../electron/shared/contracts/ipcResult").IpcResult<import("../../electron/shared/contracts/projectSaveFailure").QuarantineWriteOutcome, import("../../electron/shared/contracts/projectSaveFailure").QuarantineWriteFailure>>
     /** 片子的每一版，存在项目自己的 `.nomi/timeline-versions/`。 */
     timelineVersions?: TimelineVersionsBridge
-    diagnose?: (projectId: string) => Promise<{ projectId: string; rootPath?: string; status: 'ok' | 'not-registered' | 'missing-folder' | 'missing-manifest' | 'corrupt-manifest' | 'id-mismatch'; recoverable: boolean; backupAvailable: boolean }>
+    diagnose?: (projectId: string) => Promise<WorkspaceProjectDiagnostic>
     recover?: (projectId: string) => Promise<unknown>
     save: ProjectSaveBridge
     applyCanvasNodePatch?: (input: { projectId: string; nodeId: string; patch: Record<string, unknown>; expectedBinding?: unknown }) => Promise<{ applied: boolean }>

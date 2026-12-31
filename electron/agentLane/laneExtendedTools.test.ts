@@ -70,8 +70,8 @@ it('published timeline operations have no const and still enforce their original
 
 it('enum merging is opt-in and never relaxes the source branch constraints', () => {
   const schema = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('first'), action: z.enum(['one']) }).strict(),
-    z.object({ kind: z.literal('second'), action: z.enum(['two']) }).strict(),
+    z.strictObject({ kind: z.literal('first'), action: z.enum(['one']) }),
+    z.strictObject({ kind: z.literal('second'), action: z.enum(['two']) }),
   ])
   expect(() => flattenDiscriminatedUnion(schema, { name: 'test' })).toThrow(ConflictingBranchField)
   const flat = flattenDiscriminatedUnion(schema, { name: 'test', mergeEnumFields: ['action'] })
@@ -131,6 +131,17 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.nextAction?.userSees).toMatch(/is applied/)
     expect(outcome.nextAction?.userSees).toMatch(/undo/)
     expect(outcome.nextAction?.userSees).not.toMatch(/card|approv|confirm/i)
+  })
+
+  it('只改画幅且没有尺寸时，回执能撤，但不能保证片段已在轴上高亮', async () => {
+    const outcome = await runVerb('set_aspect_ratio', {
+      applied: true, aspectRatio: '9:16', changeId: 'timeline:v1:undo-1',
+      notes: ['Aspect ratio changed to 9:16. Source dimensions unavailable for: clip-b (Bridge). Manual framings were kept.'],
+    }, 'auto-granted', { aspectRatio: '9:16' })
+    expect(outcome.nextAction?.kind).toBe('none')
+    expect(outcome.nextAction?.userSees).toMatch(/is applied/)
+    expect(outcome.nextAction?.userSees).toMatch(/one undo/)
+    expect(outcome.nextAction?.userSees).not.toMatch(/marked|highlight|card|approv|confirm/i)
   })
 
   it('等出完回来：剪好的、点名没好的；他插了话就先答他，不说任务停了', async () => {

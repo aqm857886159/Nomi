@@ -151,7 +151,7 @@ RC 工作流会：
 1. 先跑 `pnpm run release:real-media-checklist -- --check`。它只检查清单和引用是否完整，不执行演练。CI 和普通夜跑没有私有库，不能为私有项签字。随仓项可复用同一 SHA、相同环境的有效证据，缺证据再跑。
 2. 私有项由 macOS 发版机主跑。按表在 Windows 发版机同跑涉及编解码、路径、导入导出和性能的跨平台项。两台机器均先设置 `NOMI_REAL_MEDIA_DIR` 指向本机登记素材库，备好 ffmpeg、ffprobe，按表先在当前提交运行一次 `pnpm build`。命令使用 Bash，Windows 可用 Git Bash。另需目录的行按证据栏准备，不能用小样替换私有素材。
 3. 先跑[免费走查](engineering/full-walk.md)和对应演练。付费仅在获准使用相应素材、模型及单次硬上限后，在专用机按小额最便宜档执行，逐条显式设置 `NOMI_SPEND_OK=1`，清除 `NOMI_PAID_REHEARSAL`。按需设置 `TEXT_MODEL` 为本机模型显示名、`VISION_MODEL` 为已授权的供应商/模型 ID。小样通过后再按批准范围完成全套，核对调用次数和账单。未授权或缺凭据记未验证，不放行。
-4. [核心任务版本对比](plan/2026-11-07-release-core-compare.md)的免费演练须取消设置 `NOMI_SPEND_OK`。上一正式版与候选版分别构建，`TARGET_ROOT` 指向对应隔离源码副本的绝对路径，`COMMIT` 填该版归档源码的 40 位小写 SHA。每版分别设置 `LOCALE=zh-CN` 和 `LOCALE=en`，每次用新的绝对证据目录 `OUTPUT`。按相同语言成对比较收据，保留比较结果。演练不能替代真模型评测或安装包验收。
+4. 核心任务版本对比的免费演练须取消设置 `NOMI_SPEND_OK`。上一正式版与候选版分别构建，`TARGET_ROOT` 指向对应隔离源码副本的绝对路径，`COMMIT` 填该版归档源码的 40 位小写 SHA。每版分别设置 `LOCALE=zh-CN` 和 `LOCALE=en`，每次用新的绝对证据目录 `OUTPUT`。按相同语言成对比较收据，保留比较结果。演练不能替代真模型评测或安装包验收。
 5. 私有项缺目录或素材，起步就红。skip、断言失败、缺指标、缺当次报告或证据文件均红。非零退出只接受版本对比器凭完整收据确认的前台护栏单独退出 1，比较器本身必须退出 0。只有应跑的每台机器逐项通过且证据齐全才可晋级。私有素材、凭据和未脱敏记录留在本机。
 
 RC 发现问题时，在原功能分支或 release 分支修复并重新运行 RC。不要修改已经生成的安装包。
@@ -190,7 +190,7 @@ RC 验收通过后：
    - `https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg`
    - `https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg`
    - `https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe`
-3. 在 `https://nomiaqm.com/` 和 `https://nomiaqm.com/en/` 实测下载按钮：已知平台应直接请求对应的 `releases/latest/download/...` 安装包；无法判断 Mac 芯片时应在站内提供三个直链选项，不能把用户送到 Releases 列表。
+3. 在 `https://nomiaqm.com/` 和 `https://nomiaqm.com/en/` 实测下载按钮：已知平台应直接请求 `https://nomiaqm.com/download/<平台>`，由我们自己的存储给这一版的安装包（发布后几分钟内抄好；没抄好时跳到 GitHub 上的原文件，也算对）；无法判断 Mac 芯片时应在站内提供三个直链选项，不能把用户送到 Releases 列表。
 4. 实测应用更新入口 `https://nomiaqm.com/?download=1&source=app-update&platform=darwin&arch=arm64`，确认只触发一次对应 DMG 下载，并清除一次性查询参数。
 5. 检查 `latest-mac.yml`、`latest.yml` 和三个稳定安装包别名都属于本次版本，文件大小非零，下载响应不是 `text/html`。
 
@@ -259,6 +259,6 @@ node scripts/release-rollout.mjs pause --tag v0.24.0
 node scripts/release-rollout.mjs pause --tag v0.24.0 --yes
 ```
 
-只坏了一块、或只对某类电脑有毛病，先看[怎么先停住](engineering/pause-a-broken-feature.md)，不必停整版。暂停不改yml比例。打开「抢先体验」的人不参加分批，新版一发布就收到；它不是另一条发布通道。已升级的不降级、在途/已缓存下载无法撤回，tag直链仍可下载；官网latest入口也回到上一稳定版。公开资产替换不是原子事务：脚本失败立即停止后续放量，由协调读回两份元数据与SHA256SUMS处理，不把部分成功当完成。仓库以后若开启不可变发布，资产重写会拒绝；协调另定独立可变feed或发更高版本，不能临时改设置绕过。
+只坏了一块、或只对某类电脑有毛病，先看[怎么先停住](engineering/pause-a-broken-feature.md)，不必停整版。暂停不改yml比例。打开「抢先体验」的人不参加分批，新版一发布就收到；它不是另一条发布通道。已升级的不降级、在途/已缓存下载无法撤回，tag直链仍可下载；官网latest入口也回到上一稳定版（官网自己存的那份最多晚五分钟跟着退）。公开资产替换不是原子事务：脚本失败立即停止后续放量，由协调读回两份元数据与SHA256SUMS处理，不把部分成功当完成。仓库以后若开启不可变发布，资产重写会拒绝；协调另定独立可变feed或发更高版本，不能临时改设置绕过。
 
 **放坏了用更高版本换版**：暂停当前版 → 修复并验证 → 版本号高于坏版（如0.24.0坏了发0.24.1）→ 按RC和两道硬门完整走 → 新版本首批20%。不能复用坏版版本号或覆盖安装包，让已升级用户滞留。重新发布已暂停版本或自动恢复不在本批范围。

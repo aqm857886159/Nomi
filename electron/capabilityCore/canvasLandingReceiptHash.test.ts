@@ -10,8 +10,8 @@ import { __canvasReceiptArtifactRereadsForTests } from "./canvasShotRunApi";
 // 回执不读文件，记下的哈希必须就是那份文件真实的哈希——链上哪一环传错、丢了，这里都会红。
 
 const importRemoteAsset = vi.fn();
-vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../assets/projectAssetStore")>()),
+vi.mock("../assets/projectAssetRemoteImport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../assets/projectAssetRemoteImport")>()),
   importRemoteAsset,
 }));
 vi.mock("../review/reviewTrace", () => ({ scheduleTechnicalReview: vi.fn() }));

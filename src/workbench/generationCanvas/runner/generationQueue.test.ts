@@ -619,6 +619,7 @@ describe('生成队列外化', () => {
         const batchId = queue().entries[0]!.batchId
         releaseBLookup()
         await new Promise(resolve => setTimeout(resolve, 20))
+        // eslint-disable-next-line test-waits/wall-clock -- 要证的是停住以后没有再发
         expect(sent).toEqual([a])
         expect(queue().entries.map(entry => [entry.nodeId, entry.state])).toEqual([[a, 'error'], [b, 'queued'], [c, 'queued']])
         if (action === 'resume') queue().resumeBatch(batchId)

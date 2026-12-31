@@ -9,8 +9,8 @@ import { OPERATION_ID, PROJECT_ID, callTool, resetSpendFixture, shotsDraft, spen
 
 // 结果落地门用真的（「答过了」的正证据只有它挂得上），只把它下面的落盘换成按剧本失败。
 const importRemoteAsset = vi.hoisted(() => vi.fn());
-vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../assets/projectAssetStore")>()),
+vi.mock("../assets/projectAssetRemoteImport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../assets/projectAssetRemoteImport")>()),
   importRemoteAsset: (...args: unknown[]) => importRemoteAsset(...args),
 }));
 const { localizeTaskAsset } = await import("../assets/localizeTaskAsset");

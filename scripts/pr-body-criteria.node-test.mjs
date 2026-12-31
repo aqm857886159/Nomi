@@ -458,6 +458,44 @@ test('阻断 2（真花过钱必须有运行号）：声称真花钱却无运行
   }
 })
 
+test('阻断 2 的否定只管本句，实际扣费要看当段凭据', () => {
+  const first = '1. 实际扣费 2 元，任务号：task_01MA961A8S416CVP5SY7G3VT4C'
+  const both = first + '\n2. 实际扣费 3 元'
+  assert.equal(checkPaidRunId(both, { paidStrict: true }).ok, false)
+  assert.equal(checkPaidRunId(both + '，运行号：paid-20261226-02').ok, true)
+  const original = '未调用真实供应商、未在安装版整程生成，不涉及实际扣费。'
+  for (const text of [original, '未访问真实供应商、未产生实际扣费，未验证移动硬盘', '没有实际付费，未产生实际花费', '未涉及实际扣费', '实际扣费规则应附编号', '未执行真付费实跑', '真花过钱需填写运行号，付费抽检必须留证']) {
+    const result = checkPaidRunId(text, { paidStrict: true })
+    assert.equal(result.ok, true, text)
+    assert.equal(result.applicable, false, text)
+  }
+  const mixed = '没花钱，另一笔实际扣费 ￥2'
+  for (const stage of ['push', 'merge']) {
+    const blocked = (text) => evaluatePrBody({ body: FIVE_LINE + '\n' + text, files: docsChange, stage, evidence: { headSha: HEAD40 } }).blocked
+    assert.equal(blocked(original), false)
+    assert.equal(blocked(mixed), true)
+    assert.equal(blocked(mixed + '，运行号：paid-20261226-01'), false)
+  }
+})
+
+test('阻断 2 的非零金额和相邻的否定语段不能豁免消费', () => {
+  for (const text of [
+    '花了 10 元', '实际扣费 10.00 元', '实际花费 1.0 元', '实际付费 0.01 元', '花了 $0.42',
+    '没花钱，另一笔实际扣费 ￥2', '实际扣费 2 元；其余未花钱', '实际扣费 0 元。另一笔花了 10 元',
+    '不涉及实际扣费但另一笔实际扣费 ￥2', '真花过钱必须留证，已真付费', 'no paid run, real spend ok',
+    'spend-paid-sample：协调豁免：只改文案；另一笔实际扣费 2 元',
+    '实际扣费 2 元（优惠券 0 元）', '实际扣费 0 元且花了 2 元', '未产生实际扣费 另一项实际花费 3 元',
+  ]) {
+    assert.equal(checkPaidRunId(text).ok, false, text)
+    const withProof = checkPaidRunId(text + '，任务号：task_01MA961A8S416CVP5SY7G3VT4C')
+    assert.equal(withProof.ok && withProof.applicable, true, text)
+    assert.equal(checkPaidRunId('3. 走查 actions/runs/123456\n4. ' + text).ok, false, text)
+  }
+  for (const text of ['实际扣费 0 元', '实际花费 0.00 元', '实际付费 ￥0', '花了 $0.00', '付费抽检：零花费']) {
+    assert.equal(checkPaidRunId(text, { paidStrict: true }).applicable, false, text)
+  }
+})
+
 test('阻断 3（改了存盘格式必须有老项目打开/迁移实证）：无实证或占位词必拦，附测试文件/运行凭据放行', () => {
   const saveFiles = [{ path: 'electron/workspace/legacyProjectMigration.ts', status: 'M' }]
   const reviewLine = `通过：已核对迁移逻辑 ${HEAD40}`

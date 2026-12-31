@@ -6,6 +6,7 @@ import { findPriceMentions, pageText, priceBlockProblems } from '../../scripts/c
 import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
 import { formatExpiry, groupQrExpiredForBuild } from '../../scripts/marketing/community-qr.mjs'
 import { contentByLocale, macFloorForElectron, shared } from '../../scripts/marketing/content.mjs'
+import { downloadUrls } from '../../scripts/marketing/downloads.mjs'
 import { PRICE_ESTIMATE_LABELS, PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
 import { serifSubset } from '../../scripts/marketing/shell.mjs'
 import { renderHomepage } from '../../scripts/marketing/template.mjs'
@@ -152,9 +153,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect((html.match(/data-download-nomi href="#download-options"/g) || []).length === 3, 'nav, hero and download-band buttons use the in-page fallback')
   expect((html.match(/data-direct-download href=/g) || []).length === 6, 'dialog and no-JS fallback both expose three direct installers')
   expect(!/<a[^>]+href="https:\/\/github\.com\/aqm857886159\/Nomi\/releases\/latest"/.test(html), 'no download button links to the Releases listing')
-  for (const installer of ['Nomi-windows-setup.exe', 'Nomi-mac-arm64.dmg', 'Nomi-mac-intel.dmg']) {
-    expect(html.includes(`/releases/latest/download/${installer}`), `${installer} direct link exists`)
-  }
+  for (const url of Object.values(downloadUrls)) expect(html.includes(`href="${url}"`), `${url} direct link exists`)
   expect(html.includes('business_inquiry.yml'), 'business CTA destination exists')
   expect(html.includes('https://github.com/aqm857886159/Nomi/discussions'), 'community Discussions link exists')
   expect(html.includes('https://github.com/aqm857886159/Nomi/issues'), 'community Issues link exists')
@@ -218,9 +217,9 @@ const macFirstOpen = [
 for (const { locale, home, quickstart, names, monterey, rightClick } of macFirstOpen) {
   const requirement = `macOS ${macFloor}${locale === 'ja' ? '以降' : '+'}`
   for (const [page, html] of Object.entries({ home, quickstart })) {
-    const downloads = [...html.matchAll(/<a [^>]*href="[^"]*\/Nomi-mac-(arm64|intel)\.dmg"[^>]*>([\s\S]*?)<\/a>/g)]
-    for (const arch of ['arm64', 'intel']) {
-      const options = downloads.filter(([, cpu]) => cpu === arch)
+    const downloads = [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)]
+    for (const arch of ['macArm64', 'macX64']) {
+      const options = downloads.filter(([, url]) => url === downloadUrls[arch])
       expect(options.length > 0 && options.every(([, , label]) => label.includes(requirement)), `${locale} ${page} ${arch} downloads must show ${requirement} for Electron ${releasedElectronVersion}`)
     }
   }

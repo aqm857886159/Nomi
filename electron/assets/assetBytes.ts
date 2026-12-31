@@ -24,7 +24,7 @@ export async function hashSnapshot(
   const hash = crypto.createHash("sha256");
   let first: Buffer | undefined;
   let last: Buffer | undefined;
-  const stream = typeof source === "string" ? fs.createReadStream(source, { signal }) : source.createReadStream({ signal, autoClose: false });
+  const stream = typeof source === "string" ? fs.createReadStream(source, { signal }) : source.createReadStream({ start: 0, signal, autoClose: false });
   for await (const chunk of stream) {
     const bytes = chunk as Buffer;
     hash.update(bytes);
@@ -65,17 +65,30 @@ export async function assetSourceStat(filePath: string, signal?: AbortSignal, ex
   return stat;
 }
 
-/** 先挡设备和管道；两步之间换成 FIFO 也不能阻塞打开。句柄和读完时的目录项都要核对。 */
-export async function withAssetSource<T>(
-  filePath: string, signal: AbortSignal | undefined, expected: fs.BigIntStats | undefined,
-  read: (file: FileHandle, stat: fs.BigIntStats) => Promise<T>, checkSize?: SizeCheck,
-): Promise<T> {
+/** 先挡设备、管道和叶子软链。改名时由发布方持有同一个句柄并复核新路径。 */
+export async function openAssetSource(
+  filePath: string, signal?: AbortSignal, expected?: fs.BigIntStats, checkSize?: SizeCheck,
+) {
   const stat = await assetSourceStat(filePath, signal, expected, checkSize);
   const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
   const file = await fs.promises.open(filePath, O_RDONLY | (O_NOFOLLOW ?? 0) | (O_NONBLOCK ?? 0));
   try {
     verifySource(await file.stat({ bigint: true }), stat, checkSize);
     signal?.throwIfAborted();
+    return { file, stat };
+  } catch (error) {
+    await file.close();
+    throw error;
+  }
+}
+
+/** 读取既有文件时，结束后原路径仍须指向同一份数据。 */
+export async function withAssetSource<T>(
+  filePath: string, signal: AbortSignal | undefined, expected: fs.BigIntStats | undefined,
+  read: (file: FileHandle, stat: fs.BigIntStats) => Promise<T>, checkSize?: SizeCheck,
+): Promise<T> {
+  const { file, stat } = await openAssetSource(filePath, signal, expected, checkSize);
+  try {
     const result = await read(file, stat);
     await assetSourceStat(filePath, signal, stat, checkSize);
     return result;

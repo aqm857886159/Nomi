@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createHash } from 'node:crypto'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { SWRConfig } from 'swr'
@@ -40,7 +41,7 @@ const saved = () => JSON.stringify(saveTimeline(liveTimeline(store()), store().u
 
 const disk = new Map<string, TimelineVersion>()
 let gone: string[] = []
-const rowOf = ({ timeline: _timeline, files: _files, ...row }: TimelineVersion, id: string) => ({ ...row, id })
+const rowOf = ({ timeline: _timeline, files: _files, content: _content, ...row }: TimelineVersion, id: string) => ({ ...row, id })
 const ok = async <T,>(value: T) => ({ ok: true as const, value })
 
 /** 第一版三镜；之后删了第三镜、加一句字幕。正看着第一版。 */
@@ -71,12 +72,14 @@ beforeEach(async () => {
       keep: (_project: string, version: TimelineVersion) => {
         const id = String(disk.size + 1).padStart(3, '0')
         disk.set(id, structuredClone(version))
-        return ok({ row: rowOf(version, id), fresh: true })
+        return ok(rowOf(version, id))
       },
       list: () => ok({ rows: [...disk].map(([id, version]) => rowOf(version, id)).reverse(), files: [] }),
       read: (_project: string, id: string) => ok(structuredClone(disk.get(id)!)),
     } },
   } })
+  // 真的算内容号走系统线程，机器一忙会晚到几百毫秒。这里看的是点了以后界面怎么变，不看它多快：当场算完，不用猜等多久。
+  vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (_name, data) => Uint8Array.from(createHash('sha256').update(data as Uint8Array).digest()).buffer)
   startKeepingVersions('project-1', Date.now())
 })
 afterEach(() => {

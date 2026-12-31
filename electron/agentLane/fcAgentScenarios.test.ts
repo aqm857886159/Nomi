@@ -20,6 +20,8 @@ import { nomiModelConfigFor } from '../ai/vendorModelConnection'
 import type { Model, Vendor } from '../catalog/types'
 import { resolveModelHandle, resolvedModelNameOf } from '../shared/agentCapabilities/modelHandle'
 import { LANE_VENDOR_FAILURE_DIAGNOSTIC, laneVendorFailureText } from '../shared/agentLane/laneAssistantFault'
+import { directorWriteInputOf } from '../shared/agentCapabilities/verbs/directorVerbs'
+import { isObject } from '../shared/agentCapabilities/modelVisibleJsonSchema'
 import { parseDirectorPlan } from '../shared/director/directorPlanSchema'
 import { applyDirectorCameraUpsert, directorPlanRevision } from '../shared/director/planPatch'
 import { decideProblem } from '../shared/observability/errorTaxonomy'
@@ -107,19 +109,27 @@ describe('F-C · 场景 1–4 前序闭合防线对账', () => {
     shots: [{ id: 's1', window: [0, 3], transitionIn: 'cut', subject: 'lead', size: '全景', angle: 'front', height: 'eye', move: { kind: 'static' } }],
   }
 
-  it('场景 1：stage_camera 入参 shots[].move（运镜对象）与新增镜头的 window 完整通过 schema 与增量合并', () => {
-    const parsedPlan = parseDirectorPlan(DIRECTOR_BASE)
-    expect(parsedPlan.success).toBe(true)
-    if (!parsedPlan.success) return
+  function cameraInput(args: unknown) {
     const tools = createCanvasLaneTools({
       read: async () => ({ nodes: [], edges: [], groups: [], selectedNodeIds: [] }),
       write: async () => { throw new Error('unused') },
       writeDirector: async () => { throw new Error('unused') },
     }, { includeDeferred: true })
     const stageCamera = tools.find((candidate) => candidate.name === 'stage_camera')!
+    const parsed = stageCamera.schema.parse(args)
+    if (!isObject(parsed)) throw new Error('expected stage_camera arguments')
+    const input = directorWriteInputOf('stage_camera', parsed)
+    if (input.operation !== 'upsert_director_camera') throw new Error('expected upsert_director_camera')
+    return input
+  }
+
+  it('场景 1：stage_camera 入参 shots[].move（运镜对象）与新增镜头的 window 完整通过 schema 与增量合并', () => {
+    const parsedPlan = parseDirectorPlan(DIRECTOR_BASE)
+    expect(parsedPlan.success).toBe(true)
+    if (!parsedPlan.success) return
     const baseRevision = directorPlanRevision(parsedPlan.data)
 
-    const parsedArgs = stageCamera.schema.safeParse({
+    const input = cameraInput({
       directorNodeId: 'node-director',
       baseRevision,
       shots: [
@@ -127,9 +137,7 @@ describe('F-C · 场景 1–4 前序闭合防线对账', () => {
         { id: 's2', window: [3, 6], transitionIn: 'cut', subject: 'lead', size: '近景', angle: 'front', height: 'eye', move: { kind: 'static' } },
       ],
     })
-    expect(parsedArgs.success).toBe(true)
-    if (!parsedArgs.success) return
-    const patched = applyDirectorCameraUpsert(parsedPlan.data, { shots: parsedArgs.data.shots })
+    const patched = applyDirectorCameraUpsert(parsedPlan.data, input)
     expect(patched.ok).toBe(true)
     if (patched.ok) {
       expect(patched.plan.shots[0]?.move).toMatchObject({ kind: 'pan', direction: 'left' })
@@ -141,21 +149,13 @@ describe('F-C · 场景 1–4 前序闭合防线对账', () => {
     const parsedPlan = parseDirectorPlan(DIRECTOR_BASE)
     expect(parsedPlan.success).toBe(true)
     if (!parsedPlan.success) return
-    const tools = createCanvasLaneTools({
-      read: async () => ({ nodes: [], edges: [], groups: [], selectedNodeIds: [] }),
-      write: async () => { throw new Error('unused') },
-      writeDirector: async () => { throw new Error('unused') },
-    }, { includeDeferred: true })
-    const stageCamera = tools.find((candidate) => candidate.name === 'stage_camera')!
     const baseRevision = directorPlanRevision(parsedPlan.data)
-    const parsedArgs = stageCamera.schema.safeParse({
+    const input = cameraInput({
       directorNodeId: 'node-director',
       baseRevision,
       shots: [{ id: 's1', window: [0.5, 4.5] }],
     })
-    expect(parsedArgs.success).toBe(true)
-    if (!parsedArgs.success) return
-    const patched = applyDirectorCameraUpsert(parsedPlan.data, { shots: parsedArgs.data.shots })
+    const patched = applyDirectorCameraUpsert(parsedPlan.data, input)
     expect(patched.ok).toBe(true)
     if (patched.ok) expect(patched.plan.shots[0]?.window).toEqual([0.5, 4.5])
   })

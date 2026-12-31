@@ -11,7 +11,8 @@ vi.mock('electron', () => ({ clipboard: { read: mocks.readClipboard }, dialog: {
   handle: (name: string, handler: (event: IpcMainInvokeEvent, payload: unknown) => Promise<unknown>) => mocks.handlers.set(name, handler),
 } }))
 vi.mock('../ipcSenderGuard', () => ({ assertTrustedSender: mocks.trusted, assertTrustedUiSender: mocks.trusted }))
-vi.mock('./projectAssetStore', () => ({ copyProjectAsset: vi.fn(), importRemoteAsset: mocks.importRemote }))
+vi.mock('./projectAssetStore', () => ({ copyProjectAsset: vi.fn() }))
+vi.mock('./projectAssetRemoteImport', () => ({ importRemoteAsset: mocks.importRemote }))
 vi.mock('./downloadPrefs', () => ({ getAutoSavePrefs: vi.fn(), setAutoSavePrefs: vi.fn() }))
 vi.mock('./localFileImport', async importOriginal => ({
   ...await importOriginal<typeof import('./localFileImport')>(),

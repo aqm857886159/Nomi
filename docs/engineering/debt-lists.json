@@ -117,11 +117,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/i18n-fragile-match-baseline.json",
-      "gate": "check:i18n",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/icon-semantics-baseline.json",
       "gate": "check:icon-semantics",
       "kind": "debt"

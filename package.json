@@ -23,6 +23,7 @@
     "build:electron": "node scripts/build-electron.mjs",
     "build:site": "node scripts/marketing/page-dates.mjs && node --import tsx scripts/site/export-site-data.mts && node scripts/build-marketing-docs.mjs && node scripts/build-marketing-site.mjs && node scripts/build-marketing-sitemap.mjs && node scripts/build-marketing-site.mjs --check && pnpm run build:site-demo && node scripts/check-site-live-demos.mjs --built",
     "build:site-demo": "node scripts/build-tailwind.mjs && vite build --config vite.siteDemo.config.ts",
+    "site:go": "bash scripts/site/go-live.sh",
     "site:clips": "node scripts/site/clips.mjs",
     "site:refresh-releases": "node scripts/site/refresh-releases.mjs",
     "build:docs": "node scripts/build-marketing-docs.mjs",
@@ -72,7 +73,7 @@
     "ledger:brief": "node ./scripts/build-delivery-ledger.mjs --brief",
     "check:test-copy-literals": "node --test ./scripts/check-test-copy-literals.node-test.mjs && node ./scripts/check-test-copy-literals.mjs",
     "check:i18n-visible-text": "node ./scripts/check-i18n-visible-text.mjs",
-    "check:i18n": "node --test ./scripts/check-i18n-count-plural.node-test.mjs ./scripts/check-i18n-no-cost-claims.node-test.mjs && node ./scripts/check-i18n-no-cost-claims.mjs && tsx ./scripts/check-i18n-key-parity.ts && tsx ./scripts/check-i18n-key-refs.ts && node ./scripts/check-i18n-fragile-match.mjs",
+    "check:i18n": "node --test ./scripts/check-i18n-count-plural.node-test.mjs ./scripts/check-i18n-no-cost-claims.node-test.mjs && node ./scripts/check-i18n-no-cost-claims.mjs && tsx ./scripts/check-i18n-key-parity.ts && tsx ./scripts/check-i18n-key-refs.ts",
     "check:test-waits": "node --test ./scripts/check-test-waits.node-test.mjs && node ./scripts/check-test-waits.mjs",
     "release:real-media-checklist": "node ./scripts/real-media-release-checklist.mjs",
     "check:real-media-fixture": "node --test ./scripts/check-real-media-fixture.node-test.mjs ./scripts/real-media-release-checklist.node-test.mjs && node ./scripts/check-real-media-fixture.mjs",
@@ -266,8 +267,7 @@
     "undici": "6.29.2",
     "ws": "8.23.3",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "zod": "^3.25.76",
-    "zod-to-json-schema": "3.25.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

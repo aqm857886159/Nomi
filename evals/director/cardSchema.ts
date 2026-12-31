@@ -17,11 +17,11 @@ const sceneSchema = z
   .object({
     tags: z.array(z.string()).default([]),
     required: z.array(z.string()).default([]),
-    aliases: z.record(z.array(z.string())).default({}),
+    aliases: z.record(z.string(), z.array(z.string())).default({}),
     relations: z.array(z.string()).default([]),
     style: z.string().optional(),
   })
-  .default({})
+  .prefault({})
 const actorSchema = z.object({
   id: z.string(),
   aliases: z.array(z.string()).default([]),
@@ -67,7 +67,7 @@ export const directorCardSchema = z.object({
   blocking: z.array(blockingSchema).default([]),
   shots: z.array(shotSchema).default([]),
   coverageRequired: z.array(z.string()).default([]),
-  minCount: z.number().int().positive().optional(),
+  minCount: z.int().positive().optional(),
   move: z.string().optional(),
   moveAnyOf: z.array(z.string()).optional(),
   continuity: z.array(z.string()).default([]),

@@ -289,6 +289,7 @@ test('安全断言④ 超时把整棵进程树杀掉，不是只杀那一个 bas
   );
   assert.ok(Date.now() - started < 1_200, '超时没生效——它等到了子进程自己结束');
   await new Promise((resolve) => setTimeout(resolve, 1_500));
+  // eslint-disable-next-line test-waits/wall-clock -- 要证的是子进程没活下来写文件
   await assert.rejects(() => readFile(survivor), /ENOENT/, '子进程活过了超时：杀的是 bash 不是进程组');
 });
 

@@ -41,16 +41,20 @@ describe("curated Skill and effect intake", () => {
     expect(records.filter(isCreatorVisibleSkill)).toHaveLength(repoSkillTruth().skills)
   })
 
-  it("gives every curated creator Skill a human-only creatorSummary free of agent-routing jargon", async () => {
+  it("gives every curated creator Skill a human-only title and creatorSummary free of routing or methodology jargon", async () => {
     const records = await builtin()
     const skills = records.filter(record => record.curation?.kind === 'skill')
-    const banned = /你是\s*Nomi\s*的|add_anchors|add_shots|只返回\s*JSON|纯\s*Markdown|说「|定妆|\bcarrier:\s*visual\b|\banchorIds\b/i
+    const bannedSummary = /你是\s*Nomi\s*的|add_anchors|add_shots|只返回\s*JSON|纯\s*Markdown|说「|定妆|\bcarrier:\s*visual\b|\banchorIds\b|工业化套件|全资产大师|四区微表情|好莱坞剧作法|灰模预演|白模预演|3D-BOX|\bFACS\b|\bprevis\b|方法论/i
+    const bannedTitle = /工业化套件|全资产大师|四区微表情|灰模预演|白模预演|3D-BOX|\bFACS\b|\bprevis\b/i
     expect(skills.length).toBeGreaterThan(0)
     for (const record of skills) {
+      const title = record.curation?.title
+      expect(title?.["zh-CN"], `${record.directoryName}: title.zh-CN`).not.toMatch(bannedTitle)
+      expect(title?.en, `${record.directoryName}: title.en`).not.toMatch(bannedTitle)
       const cs = record.curation?.creatorSummary
       expect(cs, `${record.directoryName}: missing curation.creatorSummary`).toBeDefined()
-      expect(cs?.["zh-CN"], `${record.directoryName}: creatorSummary.zh-CN`).not.toMatch(banned)
-      expect(cs?.en, `${record.directoryName}: creatorSummary.en`).not.toMatch(banned)
+      expect(cs?.["zh-CN"], `${record.directoryName}: creatorSummary.zh-CN`).not.toMatch(bannedSummary)
+      expect(cs?.en, `${record.directoryName}: creatorSummary.en`).not.toMatch(bannedSummary)
     }
   })
 

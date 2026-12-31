@@ -70,7 +70,7 @@ const projectSource = z.object({
     generationCanvas: z.object({ nodes: z.array(z.unknown()), edges: z.array(z.unknown()).catch([]) }),
   }).passthrough(),
 })
-const savedDesigns = z.record(z.array(z.unknown()).catch([])).catch({})
+const savedDesigns = z.record(z.string(), z.array(z.unknown()).catch([])).catch({})
 
 export function readAssetShotNames(projectId: string, raw: unknown): AssetShotNames {
   const parsed = projectSource.safeParse(raw)

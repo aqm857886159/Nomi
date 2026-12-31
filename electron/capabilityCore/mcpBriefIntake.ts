@@ -34,6 +34,7 @@ export const INTAKE_MAX_QUESTIONS = 3
  */
 export function buildIntakeQuestions(input: { kind?: string } = {}): IntakeQuestion[] {
   const kind = String(input.kind || '').toLowerCase()
+  // eslint-disable-next-line chinese-text-match/no-restricted-syntax -- 这里读的是创作者自己写的片型，中英都认
   const tone = kind.includes('promo') || kind.includes('宣传')
     ? { options: ['warm', 'crisp', 'premium'], optionLabels: ['温暖亲和', '干净利落', '高级质感'], fallback: 'crisp' }
     : { options: ['grounded', 'noir', 'playful'], optionLabels: ['写实冷峻', '悬疑黑色', '轻松幽默'], fallback: 'grounded' }

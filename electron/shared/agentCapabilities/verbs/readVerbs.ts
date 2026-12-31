@@ -43,11 +43,11 @@ export function appendedReadVerbs(): VerbDeclaration[] {
       params: "assetId alone or with startFrame+endFrame.",
     },
     mcpGuidelines: READ_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       assetId,
-      startFrame: z.number().int().min(0).optional().describe("Start frame."),
-      endFrame: z.number().int().min(1).optional().describe("Exclusive end frame."),
-    }).strict().superRefine((value, context) => {
+      startFrame: z.int().min(0).optional().describe("Start frame."),
+      endFrame: z.int().min(1).optional().describe("Exclusive end frame."),
+    }).superRefine((value, context) => {
       rangeRefinement("startFrame", "endFrame")(value as Record<string, unknown>, context);
     }),
     examples: [
@@ -71,7 +71,7 @@ export function readVerbs(): VerbDeclaration[] {
     },
     mcpGuidelines: READ_GUIDELINES,
     // 点名只决定应用内回哪几张的整句；读口本身照旧整张画布一份，参数不往下传。
-    schema: z.object({ nodeIds: z.array(z.string()).optional().describe("Only these cards, prompts in full.") }).strict(),
+    schema: z.strictObject({ nodeIds: z.array(z.string()).optional().describe("Only these cards, prompts in full.") }),
     semanticInputOf: () => ({}),
     examples: [{ when: "See the whole canvas:", arguments: {} }],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["nodeIds"], knownFields: ["nodeIds"] }),
@@ -136,11 +136,11 @@ export function readVerbs(): VerbDeclaration[] {
       notWhen: "Not for one asset's metadata/sound (inspect_media), canvas (look_at_canvas) or timeline (read_timeline).",
     },
     mcpGuidelines: READ_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       query: z.string().trim().max(200).optional().describe("Search text."),
       kinds: z.array(z.enum(["image", "video", "audio"])).max(3).optional().describe("Kind filter."),
-      limit: z.number().int().min(1).max(100).optional().describe("Max results."),
-    }).strict(),
+      limit: z.int().min(1).max(100).optional().describe("Max results."),
+    }),
     examples: [
       { when: "Find rainy footage:", arguments: { query: "雨天", kinds: ["video"] } },
     ],
@@ -151,23 +151,23 @@ export function readVerbs(): VerbDeclaration[] {
   // 真实返回（`laneModelRead.mts`）：薄名单 `{models: 行[]}`，或单模型 `{model: 详情 | null, …拒收出路}`。
   // 行 = `modelSpecRow(entry)`：身份头是完整名字 `model`，不是条目的 modelId + vendor 两半。
   // 条目里本来就有的事实（label / kind / modes …）取条目 schema 的同一份，不另抄。来源核对（verbFieldProvenance）按这份认。
-  const entry = (agentModelEntrySchema as unknown as z.AnyZodObject).shape;
-  const laneModelRow = z.object({
-    model: z.string(), label: entry.label!, kind: entry.kind!, modeIds: z.array(z.string()), variantIds: z.array(z.string()).optional(),
-    accepts: z.object({ image: z.boolean(), video: z.boolean(), audio: z.boolean(), multiImage: z.boolean() }).strict(),
+  const entry = agentModelEntrySchema.shape;
+  const laneModelRow = z.strictObject({
+    model: z.string(), label: entry.label, kind: entry.kind, modeIds: z.array(z.string()), variantIds: z.array(z.string()).optional(),
+    accepts: z.strictObject({ image: z.boolean(), video: z.boolean(), audio: z.boolean(), multiImage: z.boolean() }),
     keyStatus: z.string().optional(), usable: z.boolean().optional(), statusReason: z.string().optional(),
-  }).strict();
+  });
   const laneModelDetail = laneModelRow.extend({
-    archetypeId: entry.archetypeId!, modelAlias: entry.modelAlias!, defaultModeId: entry.defaultModeId!, defaultVariantId: entry.defaultVariantId!,
-    modes: entry.modes!, variants: z.array(z.object({ id: z.string(), label: z.string(),
+    archetypeId: entry.archetypeId, modelAlias: entry.modelAlias, defaultModeId: entry.defaultModeId, defaultVariantId: entry.defaultVariantId,
+    modes: entry.modes, variants: z.array(z.strictObject({ id: z.string(), label: z.string(),
       modeIds: z.array(z.string()).optional(),
-      parameterOverridesByMode: z.record(z.record(z.unknown())).optional() }).strict()).optional(),
+      parameterOverridesByMode: z.record(z.string(), z.record(z.string(), z.unknown())).optional() })).optional(),
   });
   const listModels: VerbDeclaration = {
     outputSchema: z.union([
-      z.object({ models: z.array(laneModelRow) }).strict(),
-      z.object({ model: laneModelDetail.nullable(), resolvedFrom: z.string().optional(), errorCode: z.string().optional(),
-        error: z.string().optional(), candidates: z.array(z.string()).optional(), recoveryActions: z.array(z.string()).optional() }).strict(),
+      z.strictObject({ models: z.array(laneModelRow) }),
+      z.strictObject({ model: laneModelDetail.nullable(), resolvedFrom: z.string().optional(), errorCode: z.string().optional(),
+        error: z.string().optional(), candidates: z.array(z.string()).optional(), recoveryActions: z.array(z.string()).optional() }),
     ]),
     name: "list_models", profiles: ["internal"], profileReason: "mcpHandwrittenTransport", contractId: "generation.context.read", effect: "read", nextAction: "none", internalGroup: "models",
     describe: {
@@ -176,11 +176,11 @@ export function readVerbs(): VerbDeclaration[] {
       notWhen: "Cannot connect providers (start_model_setup); never invent names.",
     },
     mcpGuidelines: READ_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       kind: z.enum(["image", "video", "audio"]).optional().describe("Filter by output kind."),
       // 2026-11-15：入参与 add_shots, add_anchors or update_shots 同一个名字（完整名字 `模型id@供应商`），不再是 modelId + vendor 两半。
       model: z.string().trim().min(1).optional().describe("Full id@vendor for full spec."),
-    }).strict(),
+    }),
     examples: [{ when: "Which models can make video:", arguments: { kind: "video" } }],
     prepareArguments: modelArgumentTolerance({}),
   };

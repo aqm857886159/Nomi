@@ -5,7 +5,7 @@
 输入框 占位：Describe the camera, action, and pacing... 值：她从清晨的码头走到傍晚的海堤，镜头缓慢推近。
 按钮 「Seedance 2.5」 语义名：Model 图标：chevron-down
 按钮 「Text to video」 语义名：Mode 图标：typography,chevron-down
-按钮 「Auto · 720p · Auto duration」 语义名：Generation parameters 图标：chevron-down
+按钮 「720p · Auto duration」 语义名：Generation parameters 提示：Auto · 720p · Auto duration 图标：chevron-down
 分组「Prompt helpers」
   按钮 「Prompt presets」 图标：file-text
   按钮 「Translate prompt (Chinese ↔ English; select text to translate only that part)」 图标：language

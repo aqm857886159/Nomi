@@ -2,7 +2,8 @@ import type { TFunction } from 'i18next'
 import { makeChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import i18n from '../../../i18n'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { contentIdOf, openVersionKeeper, settleTimelineVersions } from './timelineVersionKeeper'
+import { contentNow } from './timelineVersionContent'
+import { openVersionKeeper, settleTimelineVersions } from './timelineVersionKeeper'
 import { versionName, versionWhen } from './timelineVersionName'
 import { useTimelineVersionStore } from './timelineVersionStore'
 
@@ -19,7 +20,7 @@ export async function recentVersions(projectId: string): Promise<{ versions: { h
   if (openVersionKeeper() !== keeper) return undefined
   const rows = useTimelineVersionStore.getState().rows ?? []
   if (rows.length === 0) return undefined
-  const now = await contentIdOf(useWorkbenchStore.getState().timeline)
+  const now = await contentNow(useWorkbenchStore.getState())
   if (openVersionKeeper() !== keeper) return undefined
   const t: TFunction = i18n.t
   const recent = rows.slice(0, MOST).map((row) => {

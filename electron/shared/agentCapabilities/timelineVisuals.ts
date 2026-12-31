@@ -14,22 +14,22 @@ export const DEFAULT_TEXT_POSITION = {
   title: { x: 0.5, y: 0.5 },
 } as const
 
-export const framingSchema = z.object({
+export const framingSchema = z.strictObject({
   fit: z.enum(['contain', 'cover']).describe('Contain the whole image or cover the frame.'),
-  scale: z.number().finite().min(FRAMING_SCALE_MIN).max(FRAMING_SCALE_MAX).describe('Zoom relative to fit.'),
-  offsetX: z.number().finite().describe('Frame widths right of center.'),
-  offsetY: z.number().finite().describe('Frame heights below center.'),
-}).strict()
+  scale: z.number().min(FRAMING_SCALE_MIN).max(FRAMING_SCALE_MAX).describe('Zoom relative to fit.'),
+  offsetX: z.number().describe('Frame widths right of center.'),
+  offsetY: z.number().describe('Frame heights below center.'),
+})
 
 export const framingPatchSchema = framingSchema.partial().refine(
   patch => Object.values(patch).some(value => value !== undefined),
   'framing requires at least one field',
 )
 
-export const captionLookSchema = z.object({
+export const captionLookSchema = z.strictObject({
   preset: z.string().describe('Caption preset ID'),
   color: z.string().regex(/^#[0-9a-f]{6}$/i).describe('Text color override (#RRGGBB)').optional(),
-}).strict()
+})
 export type CaptionLook = z.infer<typeof captionLookSchema>
 
 /** 单改颜色沿用预设；切换预设时只保留这次指定的颜色。 */
@@ -37,20 +37,24 @@ export function resolveCaptionLook(previous: CaptionLook | undefined, patch: Par
   return { preset: patch.preset ?? previous?.preset ?? 'legacy-bar', ...(patch.color ? { color: patch.color } : {}) }
 }
 
-export const textLayoutSchema = z.object({
-  position: z.object({
+const textPositionDescription = 'Text center'
+
+export const textLayoutSchema = z.strictObject({
+  position: z.strictObject({
     x: z.number().min(0).max(1).describe('Fraction of width from left'),
     y: z.number().min(0).max(1).describe('Fraction of height from top'),
-  }).strict().describe('Text center'),
-  scale: z.number().finite().min(OVERLAY_SCALE_MIN).max(OVERLAY_SCALE_MAX).describe('Text zoom'),
+  }).describe(textPositionDescription),
+  scale: z.number().min(OVERLAY_SCALE_MIN).max(OVERLAY_SCALE_MAX).describe('Text zoom'),
   look: captionLookSchema.describe('Caption appearance'),
   fontFamily: z.enum(TEXT_FONT_IDS).describe('Typeface'),
-}).strict()
+})
 
 /** 只写要改的：位置也可以只写一个方向，另一个留原来的。 */
 export const textLayoutPatchSchema = textLayoutSchema.partial().extend({
   look: captionLookSchema.partial().refine(({ preset, color }) => (preset ?? color) !== undefined, 'write preset, color or both').optional(),
-  position: textLayoutSchema.shape.position.partial().refine(({ x, y }) => (x ?? y) !== undefined, { message: 'write x, y or both' }).optional(),
+  position: textLayoutSchema.shape.position.partial()
+    .refine(({ x, y }) => (x ?? y) !== undefined, { error: 'write x, y or both' })
+    .describe(textPositionDescription).optional(),
 })
 export type TextLayoutPatch = z.infer<typeof textLayoutPatchSchema>
 

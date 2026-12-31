@@ -27,6 +27,7 @@ import type { PreparedSkillWrite } from '../capabilityCore/skillWriteTransportAd
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import { timelineObservation, type TimelineReadResult } from '../shared/agentCapabilities/timelineRead'
 import type { ProjectAgentProposalReceiptView } from '../shared/projectAgentProposalReceipt'
+import { ProjectNotOpenInWindowError, RendererUnavailableError } from '../capabilityCore/rendererBridge'
 import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneApprovalGate } from './laneApprovalGate'
 import { holdsTurnGeneration } from './turnGenerationHold'
@@ -655,10 +656,15 @@ describe('generate × 3D-BOX 预演闸', () => {
     expect(outcome.failure?.message).toContain('longer than the 10-second preview limit')
   })
 
-  it('cannot ask the renderer → fail closed: no card, nothing spent', async () => {
-    const { outcome, generation } = await run(async () => { throw new Error('renderer gone') })
+  it.each([
+    ['the window did not answer this moment', new RendererUnavailableError(), 'director_preview_pending', true],
+    ['the window answered that it cannot', new ProjectNotOpenInWindowError('the project is not open'), 'generation_not_started', false],
+  ])('%s → no card, nothing spent; "in a moment" only when a moment helps', async (_why, error, code, retry) => {
+    const { outcome, generation } = await run(async () => { throw error })
     expect(generation.tryExecute).not.toHaveBeenCalled()
-    expect(outcome.failure?.message).toContain('could not check')
+    expect(outcome.failure?.code).toBe(code)
+    expect(outcome.failure?.message).toContain('nothing was spent')
+    expect(outcome.failure?.message.includes('in a moment')).toBe(retry)
   })
 
   it('preview ready but the draft does not carry it → no card, the model is told exactly which asset to add with update_shots', async () => {
@@ -674,7 +680,7 @@ describe('generate × 3D-BOX 预演闸', () => {
     expect(toolArgs).toContain('shotId=shot-1, previewAssetId=asset-preview-1')
   })
 
-  it('the draft cannot be read → fail closed, no card', async () => {
+  it('the draft cannot be read → fail closed, no card, and never "again in a moment"', async () => {
     const f = setup()
     const generation = { tryExecute: vi.fn(async () => ({ ok: true as const, result: {} })), withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => undefined), readShotCandidateFacts: vi.fn(async () => { throw new Error('gone') }), dispose: vi.fn() }
     vi.mocked(f.input.generation).mockReturnValue(generation as never)
@@ -683,7 +689,8 @@ describe('generate × 3D-BOX 预演闸', () => {
     await assembly.toolLifecycle.approved(generateCall, f.record, host as never)
     const outcome = await assembly.tools.find((tool) => tool.name === 'generate')!.execute(generateCall.args, { toolCallId: generateCall.toolCallId, signal }) as { ok: boolean; failure?: { message: string } }
     expect(generation.tryExecute).not.toHaveBeenCalled()
-    expect(outcome.failure?.message).toContain('could not check')
+    expect(outcome.failure?.message).toContain('generation did not start')
+    expect(outcome.failure?.message).not.toContain('in a moment')
   })
 
   it('预演挂好后镜头时长被改了 → 主进程读出候选时长交给判据；对不上就不出卡，两条路都说清', async () => {
