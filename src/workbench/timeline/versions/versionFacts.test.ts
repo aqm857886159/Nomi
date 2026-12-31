@@ -54,11 +54,23 @@ describe('一版动了什么', () => {
     expect(versionName(versionFacts(film(), empty(), called), zh)).toBe(zh('timelineVersions.done.cleared'))
   })
 
-  it('列表里最多说两样，后面还有就带个「等」；回去以后会怎样全说', () => {
-    const many = after({ kind: 'trim', clipId: 's5', edge: 'right', deltaFrame: -30 }, { kind: 'remove', clipIds: ['c1', 'music'], ripple: false }, { kind: 'clip-audio', clipId: 's2', audio: { gainDb: -6 } })
-    expect(versionName(many, zh, 2)).toBe('剪短镜 05，去掉 1 句字幕等')
-    expect(versionName(many, zh)).toBe('剪短镜 05，去掉 1 句字幕，调声音：镜 02，去掉配乐')
-    expect(versionName(many, en, 2)).toBe('Shorten Shot 05, remove 1 caption and more')
+  it('列表里最多说两样、不带「等」；回去以后会怎样全说（1 件 / 2 件 / 5 件）', () => {
+    const one = after({ kind: 'trim', clipId: 's5', edge: 'right', deltaFrame: -30 })
+    const two = after({ kind: 'trim', clipId: 's5', edge: 'right', deltaFrame: -30 }, { kind: 'remove', clipIds: ['c1'], ripple: false })
+    const five = after(
+      { kind: 'trim', clipId: 's5', edge: 'right', deltaFrame: -30 },
+      { kind: 'remove', clipIds: ['c1', 'music'], ripple: false },
+      { kind: 'clip-audio', clipId: 's2', audio: { gainDb: -6 } },
+      { kind: 'transition', action: 'remove', fromClipId: 's1', toClipId: 's2' },
+    )
+    expect(five).toHaveLength(5)
+    expect(versionName(one, zh, 2)).toBe('剪短镜 05')
+    expect(versionName(two, zh, 2)).toBe('剪短镜 05，去掉 1 句字幕')
+    expect(versionName(five, zh, 2)).toBe('剪短镜 05，去掉 1 句字幕')
+    expect(versionName(five, zh)).toBe('剪短镜 05，去掉 1 句字幕，去掉 1 处转场，调声音：镜 02，去掉配乐')
+    expect(versionName(one, en, 2)).toBe('Shorten Shot 05')
+    expect(versionName(two, en, 2)).toBe('Shorten Shot 05, remove 1 caption')
+    expect(versionName(five, en, 2)).toBe('Shorten Shot 05, remove 1 caption')
   })
 
   it('没有镜号用标题；画幅说横竖；更新的 Nomi 写下的事不编', () => {

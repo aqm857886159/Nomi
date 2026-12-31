@@ -1,9 +1,24 @@
+import childProcess from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import { pipeline } from "node:stream/promises";
 
 import { assetSourceStat, withAssetSource } from "./assetBytes";
 import { broadcastAssetImportProgress } from "./assetEvents";
+import { ignoreExpectedError } from "../shared/expectedError";
 import type { AssetLocalizationEvent, AssetRequestProgress } from "../shared/assets/assetLocalizationEvent";
+
+const apfsDeviceCache = new Map<bigint, boolean>();
+let cloneSequence = 0;
+
+function runExecFile(file: string, args: readonly string[], signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    childProcess.execFile(file, args, signal ? { signal } : {}, (error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+}
 
 export type NativeImportProgress = {
   requestId: string;
@@ -20,7 +35,78 @@ export type AssetCopyProgress = ((copiedBytes: number, totalBytes: number) => vo
   snapshotReady?: (snapshot: string, signal?: AbortSignal) => Promise<void>;
 };
 
-async function cloneAsset(sourcePath: string, target: string, fd: number, signal?: AbortSignal, expected?: fs.BigIntStats): Promise<boolean> {
+const CLONE_UNSUPPORTED_CODES = new Set(["EXDEV", "ENOSYS", "ENOTSUP", "EOPNOTSUPP", "ENOTTY", "EINVAL", "EPERM"]);
+
+async function isApfsVolume(dir: string, dev: bigint, signal?: AbortSignal): Promise<boolean> {
+  const cached = apfsDeviceCache.get(dev);
+  if (cached !== undefined) return cached;
+  try {
+    await runExecFile("/bin/df", ["-T", "apfs", path.resolve(dir)], signal);
+    apfsDeviceCache.set(dev, true);
+    return true;
+  } catch {
+    signal?.throwIfAborted();
+    apfsDeviceCache.set(dev, false);
+    return false;
+  }
+}
+
+async function clearDarwinImmutableFlags(filePath: string, signal?: AbortSignal): Promise<void> {
+  await runExecFile("/usr/bin/chflags", ["-h", "--", "nouchg,noschg", filePath], signal);
+}
+
+/**
+ * macOS 上 Node/Electron 自带的 libuv 对 COPYFILE_FICLONE_FORCE 直接报 ENOSYS，
+ * 对 COPYFILE_FICLONE 也会退回整份字节复制（200 MB 实测多占 200 MB 磁盘）。
+ * 同卷 APFS 改走系统自带 /bin/cp -cP（底层调 clonefile(2)，不引入原生模块）：
+ * 先克隆到同目录临时名，去掉访达锁定标志（nouchg,noschg）再 chmod 和原子 link 到目标，
+ * 保住原件锁不动、EEXIST、可取消、无半份/临时残留、跨盘/非 APFS 退回带进度的流式复制。
+ */
+async function cloneAssetOnDarwin(
+  sourcePath: string, target: string, sourceStat: fs.BigIntStats, signal?: AbortSignal, expected?: fs.BigIntStats,
+): Promise<boolean> {
+  const targetDir = path.dirname(target);
+  const dirStat = await fs.promises.stat(targetDir, { bigint: true });
+  if (sourceStat.dev !== dirStat.dev) return false;
+  if (!(await isApfsVolume(targetDir, dirStat.dev, signal))) return false;
+  try {
+    await fs.promises.lstat(target);
+    throw Object.assign(new Error(`EEXIST: file already exists, copyfile '${target}'`), { code: "EEXIST" });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  const tempTarget = path.join(targetDir, `.nomi-clone-${process.pid}-${++cloneSequence}-${path.basename(target)}`);
+  try {
+    await runExecFile("/bin/cp", ["-cP", "--", sourcePath, tempTarget], signal);
+    signal?.throwIfAborted();
+    await clearDarwinImmutableFlags(tempTarget, signal);
+    signal?.throwIfAborted();
+    if (expected) await assetSourceStat(sourcePath, signal, sourceStat);
+    await fs.promises.chmod(tempTarget, 0o600);
+    signal?.throwIfAborted();
+    await fs.promises.link(tempTarget, target);
+    return true;
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (error instanceof Error && error.message === "source file is unavailable") throw error;
+    const code = (error as NodeJS.ErrnoException).code;
+    if (typeof code === "string" && !CLONE_UNSUPPORTED_CODES.has(code)) throw error;
+    return false;
+  } finally {
+    await fs.promises.unlink(tempTarget).catch(async (unlinkError: NodeJS.ErrnoException) => {
+      if (unlinkError.code === "ENOENT") return;
+      await clearDarwinImmutableFlags(tempTarget).catch((error) => ignoreExpectedError("darwin-clone-temp-unlock", error));
+      await fs.promises.unlink(tempTarget).catch((error) => ignoreExpectedError("darwin-clone-temp-unlink", error));
+    });
+  }
+}
+
+async function cloneAsset(
+  sourcePath: string, target: string, fd: number, sourceStat: fs.BigIntStats, signal?: AbortSignal, expected?: fs.BigIntStats,
+): Promise<boolean> {
+  if (process.platform === "darwin") {
+    return cloneAssetOnDarwin(sourcePath, target, sourceStat, signal, expected);
+  }
   const { COPYFILE_EXCL, COPYFILE_FICLONE_FORCE } = fs.constants;
   // 本机选中的 POSIX 原件不再按用户路径打开，避免它在进度回调期间变成管道。
   const source = expected && process.platform !== "win32" ? `/dev/fd/${fd}` : sourcePath;
@@ -36,7 +122,7 @@ async function cloneAsset(sourcePath: string, target: string, fd: number, signal
       return false;
     }
     // 外置盘和云盘可能只拒绝克隆。流仍然独占创建，已有目标、缺件、无空间按原错失败。
-    if (!code || !["EXDEV", "ENOSYS", "ENOTSUP", "EOPNOTSUPP", "ENOTTY", "EINVAL", "EPERM"].includes(code)) throw error;
+    if (!code || !CLONE_UNSUPPORTED_CODES.has(code)) throw error;
     return false;
   }
 }
@@ -49,6 +135,7 @@ export async function copyFileWithProgress(
   const completed = await withAssetSource(sourcePath, signal, expected, async (file, stat) => {
     const total = Number(stat.size);
     if (!expected && !onProgress && !signal && !checkSize) {
+      if (await cloneAsset(sourcePath, destinationPath, file.fd, stat, signal, expected)) return total;
       const { COPYFILE_EXCL, COPYFILE_FICLONE } = fs.constants;
       await fs.promises.copyFile(sourcePath, destinationPath, COPYFILE_EXCL | COPYFILE_FICLONE);
       return total;
@@ -59,7 +146,7 @@ export async function copyFileWithProgress(
     signal?.throwIfAborted();
 
     // 助手附件必须在交给写端之前逐块验收，整文件复制没有这一道回调。
-    if (!checkSize && await cloneAsset(sourcePath, destinationPath, file.fd, signal, expected)) return total;
+    if (!checkSize && await cloneAsset(sourcePath, destinationPath, file.fd, stat, signal, expected)) return total;
 
     signal?.throwIfAborted();
     const target = fs.createWriteStream(destinationPath, { flags: "wx", mode: 0o600 });

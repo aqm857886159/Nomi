@@ -11,6 +11,7 @@ import { useTimelineEditSession } from '../timeline/timelineGesture'
 import { useFirstFilmPhotoDrop } from '../onboarding/firstFilmPhotoSwap'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
+import { addTimelineTextAtPlayhead } from '../timeline/addNodeToTimelineEnd'
 import { refusedWhileLookingBack } from '../timeline/timelineCommit'
 import { RELEASES_OUTSIDE_FOCUS_ATTRIBUTE } from '../shortcutSurface'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
@@ -134,7 +135,6 @@ export default function TimelinePreview({
     setMuted(next === 0)
   }, [])
   const [isFullscreen, setIsFullscreen] = React.useState(false)
-  const addTimelineTextClip = useWorkbenchStore((state) => state.addTimelineTextClip)
   const updateTimelineTextClip = useWorkbenchStore((state) => state.updateTimelineTextClip)
   const updateTimelineTextClipTransform = useWorkbenchStore((state) => state.updateTimelineTextClipTransform)
   const selectTimelineClip = useWorkbenchStore((state) => state.selectTimelineClip)
@@ -226,12 +226,8 @@ export default function TimelinePreview({
   const rewind = React.useCallback(() => setTimelinePlayhead(0), [setTimelinePlayhead])
 
   const addText = React.useCallback((style: 'caption' | 'title') => {
-    if (refusedWhileLookingBack(useWorkbenchStore.getState())) return
-    const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
-    const id = addTimelineTextClip(style, baseFrame)
-    setEditingTextId(id)
-    setEditingDraft('')
-  }, [addTimelineTextClip])
+    addTimelineTextAtPlayhead(style)
+  }, [])
 
   const beginEditText = React.useCallback((id: string, text: string) => {
     if (refusedWhileLookingBack(useWorkbenchStore.getState())) return
@@ -246,12 +242,12 @@ export default function TimelinePreview({
       if (!asked) return
       const store = useWorkbenchStore.getState()
       if (refusedWhileLookingBack(store)) return
-      const clip = store.timeline.textClips.find((item) => item.id === asked)
+      const clip = store.timeline.textClips.find((item) => item.id === asked.id)
       if (!clip) return
       // 右键点名时播放头可能在别处：先带过去，画面里才有这条字幕可打字。
       store.setTimelinePlaying(false)
       if (!resolveActiveTextClipsAtFrame(store.timeline, shownFrameAt(store.timeline, store.timelinePlayheadFrame)).includes(clip)) store.setTimelinePlayhead(clip.startFrame)
-      beginEditText(clip.id, clip.text)
+      beginEditText(clip.id, asked.draft ?? clip.text)
     }
     onEditText()
     window.addEventListener(PREVIEW_TEXT_EDIT_EVENT, onEditText)

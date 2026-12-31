@@ -66,7 +66,7 @@ const Row = React.memo(function Row({ row, current, viewed, onLook, onGoBack, go
         onClick={() => onLook(row)}
       >
         <time dateTime={row.at} className="tabular-nums text-nomi-ink-60">{versionWhen(row, t, i18n.language).time}</time>
-        <span className="text-pretty" title={versionName(row.done, t)}>
+        <span data-version-summary="true" title={versionName(row.done, t)}>
           {row.by === 'assistant' ? <span className={cn('mr-1.5 inline-block rounded-nomi-sm px-1.5 text-caption font-medium leading-[18px]', viewed ? 'bg-nomi-paper' : 'bg-nomi-ink-10')}>{t('timelineVersions.assistant')}</span>
             : row.by === 'you' ? <span className="mr-1.5 text-nomi-ink-60">{t('timelineVersions.you')}</span> : null}
           <span className="font-semibold">{versionName(row.done, t, 2)}</span>

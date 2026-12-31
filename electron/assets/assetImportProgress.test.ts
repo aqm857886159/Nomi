@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import childProcess, { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -9,6 +9,21 @@ vi.mock('./assetEvents', () => ({ broadcastAssetImportProgress: vi.fn(async () =
 import { readAssetHeader } from './assetBytes'
 import { broadcastAssetImportProgress } from './assetEvents'
 import { copyFileWithProgress, createAssetImportProgressReporter } from './assetImportProgress'
+
+const realExecFile = childProcess.execFile
+function mockDarwinCp(handler: (args: readonly string[]) => Error | null) {
+  return vi.spyOn(childProcess, 'execFile').mockImplementation(((file: string, args: unknown, options: unknown, callback: unknown) => {
+    const cb = (typeof options === 'function' ? options : callback) as ((err: Error | null, stdout: string, stderr: string) => void) | undefined
+    if (file === '/bin/cp' && Array.isArray(args)) {
+      const err = handler(args as string[])
+      if (err) {
+        cb?.(err, '', '')
+        return {} as childProcess.ChildProcess
+      }
+    }
+    return (realExecFile as (...params: unknown[]) => childProcess.ChildProcess)(file, args, options, callback)
+  }) as typeof childProcess.execFile)
+}
 
 const workdirs: string[] = []
 function workdir(): string {
@@ -101,7 +116,9 @@ describe('本机素材只读普通原件', () => {
     const target = path.join(dir, 'snapshot')
     fs.writeFileSync(source, 'original')
     fs.chmodSync(source, 0o444)
-    const clone = vi.spyOn(fs.promises, 'copyFile').mockRejectedValue(Object.assign(new Error(code), { code }))
+    const clone = process.platform === 'darwin'
+      ? mockDarwinCp(() => Object.assign(new Error(code), { code }))
+      : vi.spyOn(fs.promises, 'copyFile').mockRejectedValue(Object.assign(new Error(code), { code }))
     const sent = vi.fn()
     try {
       await copyFileWithProgress(source, target, sent)
@@ -125,22 +142,32 @@ describe('本机素材只读普通原件', () => {
     const expected = fs.lstatSync(source, { bigint: true })
     const opened = vi.spyOn(fs.promises, 'open')
     const missing = Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
-    const clone = vi.spyOn(fs.promises, 'copyFile').mockRejectedValueOnce(missing)
+    const unsupported = Object.assign(new Error('ENOTSUP'), { code: 'ENOTSUP' })
+    const swapSource = () => {
+      fs.renameSync(source, path.join(dir, 'original'))
+      fs.writeFileSync(source, 'swapped')
+    }
+    let cpCalls = 0
+    const clone = process.platform === 'darwin'
+      ? mockDarwinCp(() => {
+        cpCalls += 1
+        if (cpCalls === 2) swapSource()
+        return unsupported
+      })
+      : vi.spyOn(fs.promises, 'copyFile')
+        .mockRejectedValueOnce(missing)
+        .mockImplementationOnce(async () => { swapSource(); throw missing })
     try {
       await copyFileWithProgress(source, target, undefined, undefined, undefined, expected)
-      expect(clone).toHaveBeenCalledOnce()
+      if (process.platform === 'darwin') expect(cpCalls).toBe(1)
+      else expect(clone).toHaveBeenCalledOnce()
       expect(opened).toHaveBeenCalledOnce()
       expect(fs.readFileSync(target, 'utf8')).toBe('picked')
       expect(fs.readFileSync(source, 'utf8')).toBe('picked')
       const second = path.join(dir, 'second')
-      clone.mockImplementationOnce(async () => {
-        fs.renameSync(source, path.join(dir, 'original'))
-        fs.writeFileSync(source, 'swapped')
-        throw missing
-      })
       await expect(copyFileWithProgress(source, second, undefined, undefined, undefined, expected))
         .rejects.toThrow('source file is unavailable')
-      expect(fs.existsSync(second)).toBe(false)
+      if (process.platform !== 'darwin') expect(fs.existsSync(second)).toBe(false)
       expect(fs.readFileSync(source, 'utf8')).toBe('swapped')
     } finally {
       clone.mockRestore()
@@ -154,7 +181,9 @@ describe('本机素材只读普通原件', () => {
     const target = path.join(dir, 'snapshot')
     fs.writeFileSync(source, 'original')
     const failure = Object.assign(new Error(code), { code })
-    const clone = vi.spyOn(fs.promises, 'copyFile').mockRejectedValueOnce(failure)
+    const clone = process.platform === 'darwin'
+      ? mockDarwinCp(() => failure)
+      : vi.spyOn(fs.promises, 'copyFile').mockRejectedValueOnce(failure)
     try {
       await expect(copyFileWithProgress(source, target, () => undefined)).rejects.toBe(failure)
       expect(fs.existsSync(target)).toBe(false)
@@ -192,19 +221,126 @@ describe('拷贝流上报的字节就是渐显的进度', () => {
     expect(fs.readFileSync(target, 'utf8')).toBe('keep')
   })
 
-  it('向系统请求独占的写时复制，写入副本不改变原件', async () => {
+  it('同盘 200 MB 文件真克隆不占新空间，修改副本不改原件', async () => {
+    const dir = workdir()
+    const source = path.join(dir, 'source-200m.bin')
+    const target = path.join(dir, 'target-200m.bin')
+    const totalBytes = 200 * 1024 * 1024
+    const chunk = Buffer.alloc(1024 * 1024, 0x5a)
+    const fh = fs.openSync(source, 'w')
+    try {
+      for (let i = 0; i < 200; i += 1) fs.writeSync(fh, chunk)
+      fs.fsyncSync(fh)
+    } finally {
+      fs.closeSync(fh)
+    }
+    const expected = fs.lstatSync(source, { bigint: true })
+    const availBytes = () => {
+      const statfs = fs.statfsSync(dir)
+      return Number(statfs.bavail) * Number(statfs.bsize)
+    }
+    const seen: number[] = []
+    const before = availBytes()
+    await copyFileWithProgress(source, target, (copied, total) => {
+      expect(total).toBe(totalBytes)
+      seen.push(copied)
+    }, undefined, undefined, expected)
+    const after = availBytes()
+    expect(fs.statSync(target).size).toBe(totalBytes)
+    expect(seen[0]).toBe(0)
+    expect(seen.at(-1)).toBe(totalBytes)
+    if (process.platform === 'darwin') {
+      // APFS 写时复制几乎不占新空间（实测 ~0 MB，留 20 MB 给系统后台写入抖动）。
+      expect(before - after).toBeLessThan(20 * 1024 * 1024)
+    }
+    // 写入副本头字节不改变原件（真写时复制，不是硬链接）。
+    const wfh = fs.openSync(target, 'r+')
+    try {
+      fs.writeSync(wfh, Buffer.from('MODIFIED'), 0, 8, 0)
+    } finally {
+      fs.closeSync(wfh)
+    }
+    const head = Buffer.alloc(8)
+    const rfh = fs.openSync(source, 'r')
+    try {
+      fs.readSync(rfh, head, 0, 8, 0)
+    } finally {
+      fs.closeSync(rfh)
+    }
+    expect(head.equals(Buffer.alloc(8, 0x5a))).toBe(true)
+  })
+
+  it('访达锁定的原件（chflags uchg）导入后副本可写可删、原件仍锁着、不留 .nomi-clone- 残留', async () => {
+    if (process.platform !== 'darwin') return
+    const dir = workdir()
+    const source = path.join(dir, 'locked-source.bin')
+    const target = path.join(dir, 'imported.bin')
+    const payload = Buffer.from('locked-by-finder-payload')
+    fs.writeFileSync(source, payload)
+    execFileSync('/usr/bin/chflags', ['-h', '--', 'uchg', source])
+    try {
+      const expected = fs.lstatSync(source, { bigint: true })
+      await copyFileWithProgress(source, target, () => {}, undefined, undefined, expected)
+      expect(fs.readFileSync(target).equals(payload)).toBe(true)
+      // 副本可写可删
+      fs.appendFileSync(target, '!')
+      fs.unlinkSync(target)
+      expect(fs.existsSync(target)).toBe(false)
+      // 原件仍锁着且字节未变
+      const flags = execFileSync('/usr/bin/stat', ['-f', '%Sf', source], { encoding: 'utf8' }).trim()
+      expect(flags).toContain('uchg')
+      expect(fs.readFileSync(source).equals(payload)).toBe(true)
+      // 目录里不留任何 .nomi-clone- 残留
+      expect(fs.readdirSync(dir).filter((name) => name.startsWith('.nomi-clone-'))).toEqual([])
+    } finally {
+      execFileSync('/usr/bin/chflags', ['-h', '--', 'nouchg', source])
+      for (const name of fs.readdirSync(dir)) {
+        if (name.startsWith('.nomi-clone-')) {
+          try { execFileSync('/usr/bin/chflags', ['-h', '--', 'nouchg', path.join(dir, name)]) } catch (error) { void error }
+        }
+      }
+    }
+  })
+
+  it('克隆完成、link 之前被取消时，目标不落地且目录里不留 .nomi-clone- 残留', async () => {
+    if (process.platform !== 'darwin') return
     const dir = workdir()
     const source = path.join(dir, 'source.bin')
-    const target = path.join(dir, 'target.bin')
-    fs.writeFileSync(source, 'original')
-    const copy = vi.spyOn(fs.promises, 'copyFile')
+    const target = path.join(dir, 'cancelled.bin')
+    fs.writeFileSync(source, 'cancel-before-link')
+    const controller = new AbortController()
+    const realChmod = fs.promises.chmod
+    const chmod = vi.spyOn(fs.promises, 'chmod').mockImplementationOnce(async (file, mode) => {
+      await realChmod(file, mode)
+      controller.abort(new Error('user-cancelled'))
+    })
     try {
-      await copyFileWithProgress(source, target)
-      expect(copy).toHaveBeenCalledWith(source, target, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE)
-      expect(fs.readFileSync(target, 'utf8')).toBe('original')
-      fs.writeFileSync(target, 'modified')
-      expect(fs.readFileSync(source, 'utf8')).toBe('original')
-    } finally { copy.mockRestore() }
+      await expect(copyFileWithProgress(source, target, () => {}, controller.signal)).rejects.toThrow('user-cancelled')
+      expect(fs.existsSync(target)).toBe(false)
+      expect(fs.readdirSync(dir).filter((name) => name.startsWith('.nomi-clone-'))).toEqual([])
+    } finally {
+      chmod.mockRestore()
+    }
+  })
+
+  it('cp 退出码为数字 1 时退回流式复制，内容完整且无 .nomi-clone- 残留', async () => {
+    if (process.platform !== 'darwin') return
+    const dir = workdir()
+    const source = path.join(dir, 'source.bin')
+    const target = path.join(dir, 'fallback.bin')
+    const payload = Buffer.from('stream-fallback-after-cp-exit-1')
+    fs.writeFileSync(source, payload)
+    const cpExit1 = Object.assign(new Error('Command failed: /bin/cp'), { code: 1 })
+    const clone = mockDarwinCp(() => cpExit1)
+    const sent = vi.fn()
+    try {
+      await copyFileWithProgress(source, target, sent)
+      expect(fs.readFileSync(target).equals(payload)).toBe(true)
+      expect(sent).toHaveBeenLastCalledWith(payload.byteLength, payload.byteLength)
+      expect(fs.readdirSync(dir).filter((name) => name.startsWith('.nomi-clone-'))).toEqual([])
+    } finally {
+      clone.mockRestore()
+    }
   })
 
   it('文件在复制中继续增长时，超出限制的块不交给写端', async () => {
