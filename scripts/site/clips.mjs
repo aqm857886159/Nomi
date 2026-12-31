@@ -3,7 +3,7 @@
 //   add <slug> <原帖地址> <起秒> <止秒> [x,y,w,h] --curation '<JSON>'   在清单里登记一条（还没转码）；--curation 必填：{reviewer,date,ip,music,sexual,ui,celeb,weak}，后六项各 none/hit
 //   build [id ...]                                    下载 → 截取 → 转码，写回清单（缺 sha256 的，或指定 id）
 //   upload [id ...]                                   传到 R2（内容一样就跳过）
-//   upload-films <本机目录> [--dry-run]               按 marketing/content/site-films.json 上传官网影片到 R2（内容一样就跳过、传完核校验和）
+//   upload-films <本机目录> [id ...] [--dry-run]      按 marketing/content/site-films.json 上传官网影片到 R2（内容一样就跳过、传完核校验和；写了 id 就只传那几条）
 //   takedown <id> [原因]                              下架：删 R2 对象 + 删所有清单里的条目，并记进 _takedowns.json（之后不许再登记）
 // 中间文件放 $NOMI_CLIPS_WORKDIR（仓库之外）。怎么用、下架流程见 docs/engineering/site-clips.md。
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -95,13 +95,16 @@ function add(args) {
 
 function uploadFilms(args) {
   const dryRun = args.includes('--dry-run')
-  const dir = args.find((arg) => !arg.startsWith('--'))
-  if (!dir) throw new Error('用法：pnpm run site:clips -- upload-films <本机视频目录> [--dry-run]')
-  const manifest = readSiteFilmsManifest()
-  if (!manifest.items?.length) throw new Error('marketing/content/site-films.json 清单为空')
+  const [dir, ...ids] = args.filter((arg) => !arg.startsWith('--'))
+  if (!dir) throw new Error('用法：pnpm run site:clips -- upload-films <本机视频目录> [id ...] [--dry-run]')
+  const all = readSiteFilmsManifest().items ?? []
+  const unknown = ids.filter((id) => !all.some((item) => item.id === id))
+  if (unknown.length) throw new Error(`清单里没有：${unknown.join('、')}`)
+  const items = ids.length ? all.filter((item) => ids.includes(item.id)) : all
+  if (!items.length) throw new Error('marketing/content/site-films.json 清单为空')
   let uploaded = 0
   let skipped = 0
-  for (const [index, item] of manifest.items.entries()) {
+  for (const [index, item] of items.entries()) {
     const errors = validateSiteFilmEntry(item, item?.id ?? `#${index}`)
     if (errors.length) throw new Error(`清单格式有误：\n${errors.join('\n')}`)
     const file = path.join(dir, `${item.id}.mp4`)
@@ -112,16 +115,16 @@ function uploadFilms(args) {
     if (actualSha !== item.sha256) throw new Error(`${item.id}.mp4 sha256 不符：本地 ${actualSha}，清单 ${item.sha256}`)
     const key = siteFilmKey(item.id)
     if (dryRun) {
-      console.log(`[${index + 1}/${manifest.items.length}] ${key}: verified local sha256 (${(size / 1e6).toFixed(2)} MB)`)
+      console.log(`[${index + 1}/${items.length}] ${key}: verified local sha256 (${(size / 1e6).toFixed(2)} MB)`)
       continue
     }
     const status = uploadObject({ key, file, contentType: 'video/mp4', sha256: item.sha256 })
     if (status === 'uploaded') uploaded += 1
     else skipped += 1
-    console.log(`[${index + 1}/${manifest.items.length}] ${key}: ${status}`)
+    console.log(`[${index + 1}/${items.length}] ${key}: ${status}`)
   }
-  if (dryRun) console.log(`dry-run 完成：${manifest.items.length} 个文件全部通过本地大小与 sha256 校验`)
-  else console.log(`upload-films 完成：上传 ${uploaded} 个，跳过 ${skipped} 个，共 ${manifest.items.length} 个（全部已核对远端 sha256）`)
+  if (dryRun) console.log(`dry-run 完成：${items.length} 个文件全部通过本地大小与 sha256 校验`)
+  else console.log(`upload-films 完成：上传 ${uploaded} 个，跳过 ${skipped} 个，共 ${items.length} 个（全部已核对远端 sha256）`)
 }
 
 const [cmd, ...rest] = process.argv.slice(2).filter((arg, index) => !(index === 0 && arg === '--'))

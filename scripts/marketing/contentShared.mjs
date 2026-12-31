@@ -40,7 +40,7 @@ export const shared = Object.freeze({
   // 首屏宣传片位：视频托管在 R2（nomi-site-clips，走 /clips/*，登记在 marketing/content/site-films.json），
   // 登记存在才出看片入口 / 循环底片，没登记时只放海报，页面不缺东西、不报 404。
   promoFilm: { 'zh-CN': siteFilmSrc('nomi-promo-zh'), en: siteFilmSrc('nomi-promo-en'), ja: siteFilmSrc('nomi-promo-en') },
-  promoLoop: { 'zh-CN': siteFilmSrc('nomi-promo-loop'), en: siteFilmSrc('nomi-promo-loop-en'), ja: siteFilmSrc('nomi-promo-loop-en') },
+  promoLoop: { 'zh-CN': siteFilmSrc('nomi-promo-loop-2'), en: siteFilmSrc('nomi-promo-loop-2-en'), ja: siteFilmSrc('nomi-promo-loop-2-en') },
 })
 
 

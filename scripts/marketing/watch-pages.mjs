@@ -4,7 +4,7 @@ import { localizedRoutes, outputPathFromRoute } from './routes.mjs'
 import { renderBreadcrumbs } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
-import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from './shell.mjs'
+import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument, titleTurns } from './shell.mjs'
 import { lessons } from './watch-lessons.mjs'
 
 const lessonLocales = (item) => Object.keys(localizedRoutes(lessonPath(item))).filter((locale) => item[locale])
@@ -270,7 +270,7 @@ function renderWatch(item, locale, runtimeFacts) {
       </video>
       ${reader}
     </div>`
-  const intro = `<h1>${escapeText(copy.title)}</h1>
+  const intro = `<h1>${titleTurns(copy.title)}</h1>
       <p class="lede">${escapeText(copy.answer)}</p>`
   // 横片整宽放；竖片、方片和标题并排，高度不超过一屏。
   const top = wide
@@ -279,7 +279,7 @@ function renderWatch(item, locale, runtimeFacts) {
       ${chapterList}`
     : `<div class="pair"><div>${intro}${chapterList}</div>${reel}</div>`
   const main = `<article class="lesson">
-  <header class="page-hero">
+  <header class="page-hero${wide ? ' centered' : ''}">
     <div class="wrap">
       ${renderBreadcrumbs(crumbs, locale)}
       ${top}

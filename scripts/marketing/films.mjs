@@ -186,7 +186,7 @@ export const FILMS = Object.freeze({
         posterAlt: 'Canvas version history comparing takes and restoring version 1 with three amber lights as primary',
       },
       ja: {
-        title: '前のテイクを残し、いつでも戻す',
+        title: 'テイクは残る、いつでも戻せる',
         body: '直すほど前のほうがよかった？ワンクリックで前の版に戻せます。',
         watch: '90秒の本編を見る（英語）',
         posterAlt: 'キャンバスの履歴から前のテイクを主画像に戻す画面',

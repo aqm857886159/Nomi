@@ -49,7 +49,7 @@ function renderHero(content, shared, locale, poster, filmSrc, fileExists) {
   const hero = content.hero
   const loopSrc = typeof shared.promoLoop === 'string' ? shared.promoLoop : shared.promoLoop?.[locale]
   const frame = renderFilmFrame({ poster, alt: hero.posterAlt, loopSrc, filmSrc: shared.promoFilm[locale], ariaLabel: hero.play, eager: true, fileExists })
-  return `<section class="page-hero home-hero" id="top">
+  return `<section class="page-hero home-hero centered" id="top">
   <div class="wrap">
     <h1>${lines(hero.titleLines)}</h1>
     ${renderTurns(hero.lede, 'lede')}
@@ -110,10 +110,10 @@ function renderSteps(content, locale) {
     const figure = copy
       ? `<figure class="shot">${shotImg(homeShot(`step-${step.id}`, locale), copy.posterAlt)}</figure>`
       : `<figure class="shot live-slot" data-board="home.flow-live-demo"${liveDemoAttrs(step.demo, locale, flow.liveDemoTitle)}>${shotImg(homeShot('live-demo', locale), flow.shotAlt)}</figure>`
-    const attrs = `class="block${step.wide ? ' loud' : ''}" id="step-${step.id}" aria-labelledby="step-${step.id}-title"`
+    const attrs = `class="block${step.wide ? ' loud centered' : ''}" id="step-${step.id}" aria-labelledby="step-${step.id}-title"`
     if (step.wide) return `<section ${attrs}>
   <div class="wrap">
-    <div>${text}</div>
+    <div class="words">${text}</div>
     ${figure}
   </div>
 </section>`

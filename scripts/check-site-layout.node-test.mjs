@@ -78,6 +78,16 @@ test('底子·种坏样子 5：手机上一问一答从一截中间折，红；�
   assert.deepEqual(await plain('每次都要重写？<br>存一次，下回打一个斜杠它就自己出来了，不用再从头写。'), [])
 })
 
+test('底子·种坏样子 6：整宽画面上面的字靠左（12-31 用户指出的首屏），红；居中却没落在页面正中，也红', async () => {
+  for (const page of ['/index.html', '/watch/camera-angle.html']) {
+    assert.deepEqual(await foundationOf(page, ''), [])
+    const left = await foundationOf(page, '.centered > .wrap > *, .centered .words > * { text-align: left !important; }')
+    assert.ok(left.some((line) => line.includes('下面是整宽的画面，字要居中')), left.join(' | '))
+  }
+  const off = await foundationOf('/index.html', '.home-hero .lede { margin-inline: 0 !important; }')
+  assert.ok(off.some((line) => line.includes('居中却落在')), off.join(' | '))
+})
+
 test('正例：首页、功能页、快速上手中英在 1440 和 1024 宽下，每个两栏内容块中线都对齐', async () => {
   const rows = await measurePairs({ siteDir, pages: PAGES })
   assert.ok(rows.length >= 30, `应量到不少两栏，实际 ${rows.length}`)

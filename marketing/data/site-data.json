@@ -7450,8 +7450,8 @@
         "en": "Pure Markdown camera-control & clay previs guide: 137-template catalog, prompt anatomy, stills-first QA, failure ladder & rig physics (no bulk media)."
       },
       "creatorSummary": {
-        "zh-CN": "用 3D 灰模预演先定好机位与运镜，附 137 套常见运镜模板与静态画面自查方法。",
-        "en": "Plan camera moves with 3D clay previs, 137 camera templates, and stills-first quality checks."
+        "zh-CN": "先定好机位和镜头走法，附 137 套常用运镜参考和静态画面自查方法。",
+        "en": "137 shot templates to plan camera moves and check stills."
       },
       "appliesTo": [
         "text",
@@ -7494,7 +7494,7 @@
         "en": "Read, append and revise the current creation document."
       },
       "creatorSummary": {
-        "zh-CN": "读取并改写当前创作文稿，同时保留原有的分镜与脚本格式。",
+        "zh-CN": "读取并帮你改写当前文稿，同时保留原有的分镜与脚本格式。",
         "en": "Read and revise your current document while keeping its script and shot formatting intact."
       },
       "appliesTo": [
@@ -9611,8 +9611,8 @@
         "en": "Block a gray-box scene with actors and cameras from one sentence, check the measured preview, revise by name, then use it as the reference video."
       },
       "creatorSummary": {
-        "zh-CN": "一句话搭出 3D 场景走位和多镜机位，先看预演效果，满意后再拿去做成片参考。",
-        "en": "Block a 3D scene and camera angles from one sentence, check the preview, then render from it."
+        "zh-CN": "一句话摆出人物站位和多镜机位，先看动态草图，满意后再拿去做成片参考。",
+        "en": "Block characters and camera angles from one sentence, check the rough motion, then render from it."
       },
       "appliesTo": [
         "video"
@@ -12174,8 +12174,8 @@
         "en": "30 MiniMax H3 emotion recipes mapped to visible brow/eye/mouth/jaw muscles, listening reaction chains, and punctuation-to-body rules."
       },
       "creatorSummary": {
-        "zh-CN": "面向 MiniMax H3 的 30 种高频情绪微表情配方，细致到眉、眼、口、颌与听戏反应。",
-        "en": "30 MiniMax H3 micro-expression recipes mapping brow, eye, mouth, and jaw cues for believable acting."
+        "zh-CN": "30 种高频情绪的面部表演写法，细到眉眼口颌的微动作与听戏反应，让人物更有戏。",
+        "en": "30 emotion acting guides detailing brow, eye, mouth, and jaw cues so characters react naturally."
       },
       "appliesTo": [
         "video",
@@ -12297,8 +12297,8 @@
         "en": "Consolidated V9.0.0 industrial short-drama & manju suite (1 master + 10 engines): script, asset templates, blocking, combat, FACS & QC rules."
       },
       "creatorSummary": {
-        "zh-CN": "短剧与漫剧全流程制作参考库，涵盖剧本、资产设定、调度、动作戏与成片质检。",
-        "en": "End-to-end short-drama production kit covering scripts, asset sheets, blocking, action, and review."
+        "zh-CN": "短剧与漫剧全流程制作参考库，涵盖剧本、人物与场景设定、调度、动作戏与成片自查。",
+        "en": "End-to-end short-drama production guide covering scripts, character sheets, blocking, action, and review."
       },
       "appliesTo": [
         "text",
@@ -12384,8 +12384,8 @@
         "en": "22 Apache-2.0 open film skills consolidated: story/storyboard, asset contracts, 8 genre visual languages, portrait aesthetics, short-drama & previs."
       },
       "creatorSummary": {
-        "zh-CN": "22 项影视制作方法合集：分镜、类型视觉语言、人像美学、短剧节奏与白模预演。",
-        "en": "22 film craft guides covering storyboarding, genre visual styles, portraits, short drama, and previs."
+        "zh-CN": "22 项影视拍摄参考合集：分镜、类型视觉风格、人像光线、短剧节奏与镜头草图。",
+        "en": "22 film craft guides covering storyboarding, genre visual styles, portrait lighting, short drama, and rough blocking."
       },
       "appliesTo": [
         "text",
@@ -12508,8 +12508,8 @@
         "en": "Pure Markdown micro-drama writing guide: 13 genres (with overseas localization), 5s opening hooks, paywalls, villains & compliance checklist."
       },
       "creatorSummary": {
-        "zh-CN": "微短剧编剧实战指南：13 种热门题材、5 秒开篇钩子、卡点节奏与合规自查清单。",
-        "en": "Micro-drama writing guide covering 13 genres, 5-second hooks, pacing beats, and compliance checks."
+        "zh-CN": "帮你写 5 秒抓住人的短剧开头、卡点节奏与热门题材桥段，并附合规自查清单。",
+        "en": "Write 5-second short-drama hooks, pacing beats, and genre setups with compliance checks."
       },
       "appliesTo": [
         "text"
@@ -12550,8 +12550,8 @@
         "en": "Turn an existing workflow or request into a usable Nomi skill."
       },
       "creatorSummary": {
-        "zh-CN": "把一段创作流程、方法论或现成模板整理成可复用的 Nomi 技能。",
-        "en": "Turn your workflow, checklist, or existing template into a reusable Nomi skill."
+        "zh-CN": "把一段顺手的创作流程、检查清单或现成模板整理成可复用的技能。",
+        "en": "Turn a favorite workflow, checklist, or existing template into a reusable skill."
       },
       "appliesTo": [
         "text"
@@ -13157,8 +13157,8 @@
         "en": "Develop story structure, scenes and dialogue into a screenplay."
       },
       "creatorSummary": {
-        "zh-CN": "按经典好莱坞剧作法搭建故事结构、场景冲突与对白，支持短片与多集剧本。",
-        "en": "Build classic story structure, scene conflict, and dialogue for shorts or episodic scripts."
+        "zh-CN": "帮你搭好故事结构、每场戏的冲突推进与自然对白，适合短片与多集剧本。",
+        "en": "Build clear story structure, scene conflict, and natural dialogue for shorts or episodic scripts."
       },
       "appliesTo": [
         "text"

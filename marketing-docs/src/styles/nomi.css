@@ -145,6 +145,10 @@ h1#_top {
   .sl-markdown-content :is(th, td) {
     min-width: calc(var(--space-7) * 1.5);
   }
+  /* 三列起本来就要左右滑，每列放宽到一行放得下四五个英文词。 */
+  .sl-markdown-content tr:has(> :nth-child(3)) > :is(th, td) {
+    min-width: calc(var(--space-7) * 2);
+  }
 }
 
 /* 正文里的截图和短动图：和主站同一个框 */

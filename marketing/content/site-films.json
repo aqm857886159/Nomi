@@ -299,6 +299,22 @@
       "durationSec": 90.0
     },
     {
+      "id": "nomi-promo-loop-2-en",
+      "bytes": 3568970,
+      "sha256": "defc15f5965b48d31314a4e0e2b1fc6b34bec69b16d1b2737788fd7f60d39d81",
+      "width": 1920,
+      "height": 1080,
+      "durationSec": 12.23
+    },
+    {
+      "id": "nomi-promo-loop-2",
+      "bytes": 3503131,
+      "sha256": "7fb3440ae3cd956c5ac10b333608b48ea4499c71f1d154f51fe8587c2f0d4dad",
+      "width": 1920,
+      "height": 1080,
+      "durationSec": 12.23
+    },
+    {
       "id": "nomi-promo-loop-en",
       "bytes": 3506886,
       "sha256": "e05b1a080c18b072b7f2e8248eed8613099b20cc59e17f94d5b90a0812ff7b61",

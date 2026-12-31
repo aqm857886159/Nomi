@@ -1,7 +1,7 @@
 // 官网底子的两把尺子（check-site-layout.mjs 用）：
 //   1. 样式里只许写名字：字号、行高、颜色、圆角、间距、宽度的数只活在 scripts/marketing/tokens.css。
 //      扫的是构建产物里真正发给浏览器的 <style> 和 style=、svg 属性，不扫生成器源码（CSS 散在十来个模块里，`#add` 这种锚点会误报）。
-//   2. 整页量一遍：1440 宽时字号 ≤6 种、主内容左边线 ≤2 条、右边线 1 条、同一行卡片标题齐平；390 宽没有吸住不放的目录、开头的图不超过半屏、一问一答的短说明不从一截中间折。
+//   2. 整页量一遍：1440 宽时字号 ≤6 种、主内容左边线 ≤2 条、右边线 1 条、居中的字落在页面正中、整宽画面上面那段字居中、同一行卡片标题齐平；390 宽没有吸住不放的目录、开头的图不超过半屏、一问一答的短说明不从一截中间折。
 //      左右摇（390 横向溢出）由 check-site-orphan-lines.mjs 逐页量，不在这里写第二遍。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -110,6 +110,7 @@ export function probeFoundation({ edges = true } = {}) {
   // 其中有一块占到这行一半以上（目录旁的正文）再走进去。目录、面包屑、绝对定位的不算主内容。
   const left = []
   const right = []
+  const center = []
   const MEDIA = new Set(['IMG', 'SVG', 'VIDEO', 'IFRAME', 'CANVAS', 'PICTURE', 'TABLE'])
   const clear = (color) => color === 'transparent' || /^rgba\(.*,\s*0\)$/.test(color)
   const boxed = (el, style) => MEDIA.has(el.tagName.toUpperCase())
@@ -128,6 +129,9 @@ export function probeFoundation({ edges = true } = {}) {
     const full = box.width >= vw - 2
     if (/^(?:A|BUTTON|INPUT|SELECT)$/.test(el.tagName) && box.height <= 64) { add(left, box.left, el); return }
     if (!full && boxed(el, style)) { add(left, box.left, el); add(right, box.right, el); return }
+    // 居中的字和跟在它后面的那排按钮没有左边线，看的是它们落没落在页面正中。左对齐的页面里单独居中一排按钮，照旧算多一条线。
+    const centredButtons = style.display === 'flex' && style.justifyContent === 'center' && el.previousElementSibling && getComputedStyle(el.previousElementSibling).textAlign === 'center'
+    if (!full && (style.textAlign === 'center' || centredButtons)) { add(center, (innerLeft + innerRight) / 2, el); return }
     if (!full && (hasOwnText(el) || /^(?:H[1-6]|P)$/.test(el.tagName))) { add(left, el.tagName === 'BLOCKQUOTE' ? box.left : innerLeft, el); return }
     const kids = [...el.children].filter((kid) => shown(kid) && !/^(?:absolute|fixed)$/.test(getComputedStyle(kid).position))
     // 一行里有没有左右并排的两块（不看书写次序：图文互换过左右的也是一行）；多列的格子哪怕只放了一张卡，也按格子的外框算。
@@ -149,6 +153,21 @@ export function probeFoundation({ edges = true } = {}) {
   }
   const main = document.querySelector('main')
   if (edges && main) for (const kid of main.children) walk(kid)
+
+  // 字下面直接是整宽的画面，字就要居中（用户 12-31 看首屏：「为什么不居中 感觉怪怪的」）。字在画面旁边、画面在字上面的不管。
+  const offCentre = []
+  if (edges && main) for (const wrap of main.querySelectorAll('.wrap')) {
+    const wrapStyle = getComputedStyle(wrap)
+    const room = wrap.clientWidth - Number.parseFloat(wrapStyle.paddingLeft) - Number.parseFloat(wrapStyle.paddingRight)
+    const kids = [...wrap.children].filter(shown)
+    kids.forEach((kid, index) => {
+      const words = kids[index - 1]
+      const picture = kid.matches('img,video') ? kid : kid.querySelector('img,video')
+      if (!words || !picture || !shown(picture) || picture.getBoundingClientRect().width < room * 0.85) return
+      const text = words.matches('h1,h2,h3,p') ? words : words.querySelector(':scope > :is(h1, h2, h3)')
+      if (text && getComputedStyle(text).textAlign !== 'center') offCentre.push({ el: label(text), text: text.textContent.trim().slice(0, 20) })
+    })
+  }
 
   // 同一行的卡片：同样写法的兄弟块上沿齐时，各自第一个标题也要齐。
   const titles = []
@@ -200,7 +219,7 @@ export function probeFoundation({ edges = true } = {}) {
     }
   }
 
-  return { sizes: [...sizes].map(([size, where]) => ({ size, where })).sort((a, b) => a.size - b.size), left, right, titles, stuck, tallHero, splitTurns }
+  return { sizes: [...sizes].map(([size, where]) => ({ size, where })).sort((a, b) => a.size - b.size), left, right, center, middle: vw / 2, offCentre, titles, stuck, tallHero, splitTurns }
 }
 
 /** 把相差不超过容差的边归成一条线：返回 [{ at, el, count }]。 */
@@ -229,6 +248,8 @@ export function foundationProblems(page, probe, { phone = false } = {}) {
   const list = (lines) => lines.map(({ at, el, count }) => `${at}px ×${count} ${el}`).join('、')
   if (lefts.length > MAX_LEFT_EDGES) problems.push(`${page}：主内容左边线 ${lefts.length} 条（最多 ${MAX_LEFT_EDGES}）：${list(lefts)}`)
   if (rights.length > MAX_RIGHT_EDGES) problems.push(`${page}：主内容右边线 ${rights.length} 条（最多 ${MAX_RIGHT_EDGES}）：${list(rights)}`)
+  for (const { at, el } of distinctEdges(probe.center)) if (Math.abs(at - probe.middle) > EDGE_TOLERANCE_PX) problems.push(`${page}：${el} 居中却落在 ${at}px，页面正中是 ${probe.middle}px`)
+  for (const { el, text } of probe.offCentre) problems.push(`${page}：${el}「${text}」下面是整宽的画面，字要居中（那一段加 centered）`)
   for (const { el, delta } of probe.titles) if (delta > CARD_TITLE_TOLERANCE_PX) problems.push(`${page}：${el} 同一行的标题高低差 ${delta.toFixed(1)}px（最多 ${CARD_TITLE_TOLERANCE_PX}px）`)
   return problems
 }

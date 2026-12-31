@@ -83,6 +83,9 @@ summary { cursor: pointer; }
 .eyebrow { margin-bottom: var(--space-3); font-family: var(--font-mono); font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--fg-secondary); }
 .lede { margin-top: var(--space-3); max-width: var(--track-prose); font-size: var(--text-lead); color: var(--fg-secondary); }
 .page-hero .actions, .page-hero .chips { margin-top: var(--space-4); }
+/* 全站一条规矩：字下面是整宽的画面，字就居中，那一段加 centered；字在画面旁边，才靠左（用户 12-31：「为什么不居中 感觉怪怪的」）。 */
+.centered > .wrap > :is(h1, h2, .lede, .section-intro, .platforms, .words), .centered .words > .body { text-align: center; margin-inline: auto; }
+.centered :is(.lede, .words > .body) + .actions { justify-content: center; }
 .title-line { display: block; }
 .body { margin-top: var(--space-3); max-width: var(--track-prose); color: var(--fg-secondary); }
 .turn { display: inline-block; } /* 说明、标题里的一截（shell.mjs 的 renderTurns、titleTurns）：放得下就不拆 */
@@ -293,10 +296,6 @@ export const filmShowcaseCss = `${filmFrameCss}
 
 /** 首页：首屏大字、整宽放大的几步、在线演示、二维码。 */
 export const homeCss = `${baseCss}${filmShowcaseCss}${priceCss}
-/* 首页一条规矩：字下面是整宽的画面，字就居中；字在画面旁边，才靠左（用户 12-31：「为什么不居中 感觉怪怪的」）。 */
-.home-hero > .wrap > :not(#film), .loud > .wrap > :first-child, .centered > .wrap > h2, .centered > .wrap > .section-intro { text-align: center; margin-inline: auto; }
-.home-hero .lede, .loud .body { margin-inline: auto; }
-.home-hero .actions, .loud .wrap > :first-child .actions { justify-content: center; }
 .home-hero h1 { font-size: var(--text-display); }
 .home-hero .platforms { margin-top: var(--space-3); }
 .home-hero #film { margin-top: var(--space-5); }
