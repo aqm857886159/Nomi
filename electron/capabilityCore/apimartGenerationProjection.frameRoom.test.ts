@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { placeRunReferences } from "./apimartGenerationProjection";
+import { providerReferenceValueValidator } from "./generationProviderReferenceValue";
 
 const archetype = getArchetypeById("seedance-2.5-apimart")!;
 const firstlast = archetype.modes.find((mode) => mode.id === "firstlast")!;
@@ -13,7 +14,7 @@ describe("首尾帧方式收到首帧加一张普通参考图", () => {
     const referenceUrls = Object.fromEntries(references.map((ref) => [spendReferenceKey(ref), `https://cdn.example/${ref.role}.png`]));
     expect(() => placeRunReferences(
       { modelId: "doubao-seedance-2.5", mode: "image_to_video", modeId: "firstlast", prompt: "p", parameters: {}, references, referenceUrls } as never,
-      { image_with_roles: "{{request.params.image_with_roles}}" }, firstlast, null, () => true, archetype,
+      { image_with_roles: "{{request.params.image_with_roles}}" }, firstlast, null, providerReferenceValueValidator(), archetype,
     )).toThrow(/首尾帧.*首帧.*尾帧.*第 2 个放不下.*（omni）.*reference/);
   });
 });
