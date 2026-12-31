@@ -210,7 +210,7 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
 
     const budgetCapped = await runThinkingLevelsRehearsal({
       tier: 'single',
-      credential: 'sk-never-sent',
+      send: async () => { throw new Error('must not be sent'); },
       modelKeys: ['claude-fable-5.1'],
       maxBudgetUsd: 0.0001,
       maxOutputTokens: 1024,
@@ -228,7 +228,7 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
       await expect(
         runThinkingLevelsRehearsal({
           tier: 'single',
-          credential: 'sk-never-sent',
+          send: async () => { throw new Error('must not be sent'); },
           modelKeys: ['claude-fable-5.1'],
           maxBudgetUsd: 0.0001,
           pricingOverrides: {
@@ -243,7 +243,7 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
       await expect(
         runThinkingLevelsRehearsal({
           tier: 'single',
-          credential: 'sk-never-sent',
+          send: async () => { throw new Error('must not be sent'); },
           modelKeys: ['claude-fable-5.1'],
           pricingOverrides: { 'claude-fable-5.1': undefined },
         }),
@@ -252,6 +252,10 @@ describe('Issue #350 Item 2 · chat models thinking-level free rehearsal', () =>
     } finally {
       fetchSpy.mockRestore();
     }
+
+    // The paid tier has no network path of its own: without the app's sender it refuses before anything runs.
+    await expect(runThinkingLevelsRehearsal({ tier: 'single', modelKeys: ['deepseek-v4-pro'] }))
+      .rejects.toThrow(/starts from tests\/ux\/chat-thinking-levels\.paid\.mjs/);
 
     // 1) Missing pricing fails closed (never $0 fallback).
     expect(() => estimateMaxCallCostUsd(undefined, 1024)).toThrow(/pricing_missing/);
