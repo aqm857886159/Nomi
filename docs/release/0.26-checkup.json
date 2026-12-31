@@ -1,0 +1,40 @@
+{
+  "description": "Draft, not a pass. No layer has run on the final 0.26 commit yet, so every layer is blocked and says what is missing. Set the baseline to the final cut before use.",
+  "issue": "https://github.com/aqm857886159/Nomi/pull/2643",
+  "baseline": "c1c3b93cf2e193e2154d5e05c35abf0b862ab9df",
+  "layers": [
+    { "name": "full-walk-playbooks", "status": "blocked", "reason": "Not run for 0.26. Build the final cut, then run every free playbook in tests/ux/full-walk." },
+    { "name": "ux-audit-sweep-strict", "status": "blocked", "reason": "Not run on the final cut. It is part of the Nightly run." },
+    { "name": "frame-reference-mode-continuity", "status": "blocked", "reason": "Not run on the final cut. It is part of the Nightly run." },
+    { "name": "canvas-zoom-media-continuity", "status": "blocked", "reason": "Not run on the final cut. It is part of the Nightly run." },
+    { "name": "i18n-sweep", "status": "blocked", "reason": "Not run on the final cut. It is part of the Nightly run." },
+    { "name": "feel-nightly", "status": "blocked", "reason": "Not run for 0.26. Run feel:nightly on the build made from the final cut." },
+    { "name": "real-media-checklist-structure", "status": "blocked", "reason": "Not run for 0.26. Run release:real-media-checklist with --check on the final cut." },
+    { "name": "upgrade-roundtrip", "status": "blocked", "reason": "Four projects made by the 0.25.1 and 0.25.2 tags opened, saved and reopened in source builds of ba004b7c14, an earlier main. Not repeated on the final cut or with installed builds." },
+    { "name": "candidate-media-and-billing", "status": "blocked", "reason": "No film has been made from script to export for 0.26, and no real charge has been compared with its quote. No portrait photo from a real iPhone has been imported." },
+    { "name": "windows-upgrade-and-installer", "status": "blocked", "reason": "The cloud installer scenarios passed on ba004b7c14 only. Repeat them on the final cut. The final package has not been opened on a physical Windows PC." }
+  ],
+  "findings": [
+    { "id": "old-draft-over-new-work", "severity": "P0", "title": "When the project manifest was missing, saving put the draft from before the upgrade over newer work", "disposition": "fixed:2680" },
+    { "id": "placed-picture-not-sent", "severity": "P0", "title": "A picture placed on a storyboard shot could be left out of a paid request", "disposition": "fixed:2695" },
+    { "id": "happyhorse-frame-key", "severity": "P0", "title": "KIE HappyHorse picture keys carried a trailing space, so the picture may not have reached the model", "disposition": "fixed:2696" },
+    { "id": "first-frame-was-last-frame", "severity": "P0", "title": "Continuing from the previous shot sent the shot's own last frame as its first frame", "disposition": "fixed:2730" },
+    { "id": "price-changed-while-queued", "severity": "P0", "title": "A price that rose while the shot was queued was charged under the older approval", "disposition": "fixed:2691" },
+    { "id": "price-changed-on-the-card", "severity": "P0", "title": "A price that rose while the card was open, or on retry, was sent without asking again", "disposition": "fixed:2723" },
+    { "id": "unknown-shot-sent-twice", "severity": "P0", "title": "If pending requests could not be read, a shot still awaiting its result could be sent again", "disposition": "fixed:2733" },
+    { "id": "damaged-chat-rewritten", "severity": "P0", "title": "Continuing an old conversation with one damaged record rewrote the file and lost replies", "disposition": "fixed:2731" },
+    { "id": "stop-did-not-stop", "severity": "P0", "title": "The assistant said generation was cancelled while two shots kept running and charging", "disposition": "fixed:2744" },
+    { "id": "current-version-unknown", "severity": "P1", "title": "After reopening, edit history could not tell which version was the current one", "disposition": "fixed:2682" },
+    { "id": "own-storyboard-refused", "severity": "P1", "title": "The assistant could not quote shots in a storyboard the creator wrote or duplicated", "disposition": "fixed:2709" },
+    { "id": "queued-questions-lost", "severity": "P1", "title": "Follow-up questions waiting in one conversation were lost after switching to another", "disposition": "fixed:2727" },
+    { "id": "removable-drive-import", "severity": "P1", "title": "Pictures and videos could not be dragged into a project stored on a removable drive", "disposition": "fixed:2637" },
+    { "id": "retry-overwrote-model-edits", "severity": "P1", "title": "Retrying model setup could replace settings the creator had changed since", "disposition": "fixed:2713" },
+    { "id": "bundled-ws-advisory", "severity": "P1", "title": "The bundled ws library had a published high severity advisory", "disposition": "fixed:2728" },
+    { "id": "first-and-last-frame-swapped", "severity": "P2", "title": "Replacing the first frame and then moving to some models can send the last frame first", "disposition": "deferred: 0.25.2 does the same. Planned for 0.26.1. Until then, remove both pictures after changing the model and add the first frame before the last." },
+    { "id": "copied-link-lost-after-crash", "severity": "P2", "title": "One of two links between the same cards can be missing in a copied group after a crash before saving", "disposition": "deferred: 0.25.2 does the same. A normal save keeps both links. Planned for 0.26.1." },
+    { "id": "shorter-retake-black-frames", "severity": "P2", "title": "A retake shorter than the shot it replaces leaves black frames in the export", "disposition": "deferred: 0.25.2 does the same. Planned for 0.26.1. Until then, drag the next shot up to close the gap." },
+    { "id": "old-card-turns-landscape", "severity": "P2", "title": "An older PixVerse V6 card with several pictures can come out landscape in a portrait project", "disposition": "deferred: The shape is visible on the card before generating. Check it on older cards until the fix lands." },
+    { "id": "second-account-stays-old", "severity": "P2", "title": "A second account for the same provider keeps the request format from the day it was added", "disposition": "deferred: The first account is updated. The effect on models and prices has not been measured yet." },
+    { "id": "custom-page-frames-downgrade", "severity": "P2", "title": "Group frames on custom pages disappear when a project is opened again in 0.25.1", "disposition": "deferred: 0.25.1 loses them without 0.26 too, and 0.25.2 keeps them. The release notes must tell people to copy the project before going back to 0.25.1." }
+  ]
+}
