@@ -109,6 +109,7 @@ export const zhCN = {
     freeToCancel: '可随时取消',
     cancelQueued: '取消排队的 {{count}} 个',
     retryFailed: '重试失败的 {{count}} 个',
+    actionFailedTitle: '这个操作没执行成',
     actionFailed: '这个操作没执行成，请再试一次',
     // 任务分组的唯一一套名字：区段标题和制作卡的状态签都用它（数量另起一格，不拼进文案）。
     groups: {
@@ -425,6 +426,7 @@ export const zhCN = {
     projectFolderMissing: '项目文件夹不存在或磁盘未连接，请恢复文件夹后重试',
     projectRepairTitle: '项目暂时无法打开',
     projectRepairMessage: '未找到可用的自动备份。可以打开项目文件夹检查项目配置文件：{{path}}',
+    projectNoPermission: '没有权限读取项目文件。请检查这个文件夹的访问权限，再重新打开项目：{{path}}',
     openProjectFolder: '打开项目文件夹',
     integrationSelfCheckPending: '「{{name}}」等你开始自检',
     integrationSelfCheckPendingAction: '去自检',
@@ -642,6 +644,7 @@ export const en = {
     freeToCancel: 'cancel anytime',
     cancelQueued: 'Cancel {{count}} queued',
     retryFailed: 'Retry {{count}} failed',
+    actionFailedTitle: 'That action did not go through.',
     actionFailed: 'That action did not go through. Try again.',
     groups: {
       running: 'Running',
@@ -950,6 +953,7 @@ export const en = {
     projectFolderMissing: 'The project folder is missing or its drive is disconnected. Restore the folder and try again.',
     projectRepairTitle: 'The project cannot be opened',
     projectRepairMessage: 'No valid automatic backup was found. Open the project folder and inspect the project settings file: {{path}}',
+    projectNoPermission: 'Nomi does not have permission to read the project file. Check access to this folder, then open the project again: {{path}}',
     openProjectFolder: 'Open project folder',
     integrationSelfCheckPending: '"{{name}}" is waiting for you to start its self-check',
     integrationSelfCheckPendingAction: 'Review',

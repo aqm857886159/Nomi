@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
 import { createReadStream, existsSync, mkdirSync } from 'node:fs'
+import { downloadUrls } from '../../scripts/marketing/downloads.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const marketingRoot = path.join(repoRoot, 'marketing')
@@ -79,8 +80,8 @@ async function auditViewport(browser, target, name, viewport) {
   assert(result.overflow <= 1, `${label}: 无横向溢出`)
   assert(result.headings.includes(target.h1), `${label}: hero H1 可见`)
   assert(result.headings.length >= 5, `${label}: 四步 + 常见问题都有标题`)
-  assert(result.links.includes('https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg'), `${label}: Mac arm64 下载链接在位`)
-  assert(result.links.includes('https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe'), `${label}: Windows 下载链接在位`)
+  assert(result.links.includes(downloadUrls.macArm64), `${label}: Mac arm64 下载链接在位`)
+  assert(result.links.includes(downloadUrls.windowsX64), `${label}: Windows 下载链接在位`)
   assert(result.images.length >= 3 && result.wordmark === 'Nomi', `${label}: 三张步骤截图和顶栏字标都在`)
   assert(result.blankImages.length === 0, `${label}: 图片非空渲染`)
   assert(result.missingAlt.length === 0, `${label}: 图片 alt 完整`)

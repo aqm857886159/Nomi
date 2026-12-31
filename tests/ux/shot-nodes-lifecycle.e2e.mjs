@@ -41,7 +41,7 @@ try {
   await page.evaluate(() => window.__nomiSetBatchConcurrency(1))
   await app.app.evaluate(async (_, root) => {
     const require = process.mainModule.require.bind(process.mainModule)
-    const store = require(root + '/dist-electron/assets/projectAssetStore.js')
+    const store = require(root + '/dist-electron/assets/projectAssetRemoteImport.js')
     const original = store.importRemoteAsset
     let first = true
     globalThis.__shotNodeMaterialize = { received: false }

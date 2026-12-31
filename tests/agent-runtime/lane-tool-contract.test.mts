@@ -29,13 +29,14 @@ import { laneToolBillable, type ExecutionPolicy } from '../../electron/shared/ag
 interface PublishedSchema {
   type?: string;
   anyOf?: unknown[];
+  oneOf?: unknown[];
   required?: string[];
   properties?: Record<string, { type?: string; enum?: string[]; description?: string }>;
 }
 
-const published = (schema: z.ZodTypeAny): PublishedSchema => toPublishedJsonSchema(schema) as PublishedSchema;
+const published = (schema: z.ZodType): PublishedSchema => toPublishedJsonSchema(schema) as PublishedSchema;
 
-function findings(schema: z.ZodTypeAny): string[] {
+function findings(schema: z.ZodType): string[] {
   const json = toPublishedJsonSchema(schema);
   const out: string[] = [];
   collectStructuralFailures(json, '', out);
@@ -53,7 +54,7 @@ test('lane 的每个模型可见 schema 都干净：没有空 schema、没有根
   // 少了这条，上面那个 for 循环在尺子失效时也会全绿。
   const legacy = findings(canvasWriteSemanticInputSchema);
   assert.ok(legacy.length > 0, '旧的 canvas.write 契约必须被这把尺子判红，否则尺子是坏的');
-  assert.ok(legacy.some((line) => /根是一个 anyOf/.test(line)), '旧形状的病灶就是根级 anyOf（G-01）');
+  assert.ok(legacy.some((line) => /根是一个 oneOf/.test(line)), '旧形状的病灶就是根级 oneOf（G-01）');
 });
 
 test('每个示例都能通过它自己工具的 schema', () => {
@@ -186,6 +187,7 @@ test('扁平化产物的根是对象，且判别字段是 enum 不是 const', ()
   const json = published(flat);
   assert.equal(json.type, 'object');
   assert.equal(json.anyOf, undefined);
+  assert.equal(json.oneOf, undefined);
   assert.deepEqual(json.required, ['operation']);
   assert.equal(json.properties?.operation.type, 'string');
   // 数量不再手抄：以契约自己的 operation 清单为准（新增 set_node_text 后是 10 个），一个都不能在扁平化时掉。
@@ -206,17 +208,18 @@ test('lane 真正发布的三个画布工具带着跨字段约束，而不只是
   // lane 发布的是三个语义分组，而分组是从 `.options` 拼出来的裸 union，**不会继承**外层的
   // `superRefine`。2026-09-07 合并评审实核：`connect_canvas_edges` 给空数组在发布版上是合法的。
   const byName = new Map([...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG].map((spec) => [spec.name, spec] as const));
-  const rejects = (name: string, value: unknown, why: RegExp) => {
+  // Default error prose changes between Zod versions. Require the rejected field and constraint.
+  const rejects = (name: string, value: unknown, why: Partial<z.ZodIssue>) => {
     const parsed = byName.get(name)!.schema.safeParse(value);
     assert.ok(!parsed.success, `${name} 应当拒绝 ${JSON.stringify(value)}`);
-    assert.ok(parsed.error.issues.some((issue) => why.test(issue.message)), JSON.stringify(parsed.error.issues));
+    assert.partialDeepStrictEqual(parsed.error.issues, [why], name);
   };
   // 3D-BOX 三个扁平动词（director.write）：stage_scene 不可传入 directorNodeId/edits；stage_cast 至少填一组变更；stage_camera 至少含一条 shot。
-  rejects('stage_scene', { directorNodeId: 'n1', ...byName.get('stage_scene')!.examples[0].arguments }, /Unrecognized key/);
-  rejects('stage_cast', { directorNodeId: 'n1', baseRevision: 'r1' }, /at least one of actors/);
-  rejects('stage_camera', { directorNodeId: 'n1', baseRevision: 'r1', shots: [] }, /at least 1/);
+  rejects('stage_scene', { directorNodeId: 'n1', ...byName.get('stage_scene')!.examples[0].arguments }, { code: 'unrecognized_keys', keys: ['directorNodeId'] });
+  rejects('stage_cast', { directorNodeId: 'n1', baseRevision: 'r1' }, { code: 'custom', path: ['actors'], message: 'provide at least one of actors, setPieces, blocking or scene' });
+  rejects('stage_camera', { directorNodeId: 'n1', baseRevision: 'r1', shots: [] }, { code: 'too_small', path: ['shots'], minimum: 1, inclusive: true });
   // 别的动词的字段，形状合法（否则 ajv 那层就拒了，测不到组合那一层）。
-  rejects('make_artifact', { fileType: 'table', title: 't', content: 'c', nodes: [{ clientId: 'c', kind: 'keyframe', title: 't', prompt: 'p' }] }, /Unrecognized key/);
+  rejects('make_artifact', { fileType: 'table', title: 't', content: 'c', nodes: [{ clientId: 'c', kind: 'keyframe', title: 't', prompt: 'p' }] }, { code: 'unrecognized_keys', keys: ['nodes'] });
   // 阳性对照：最小合法值通过。
   assert.ok(byName.get('stage_camera')!.schema.safeParse({ directorNodeId: 'n1', baseRevision: 'r1', shots: [{ id: 'a', move: { kind: 'push_in' } }] }).success);
 });
@@ -230,8 +233,8 @@ test('每个字段的说明都标明它属于哪几个 operation', () => {
 
 test('同名字段在两支上形状不同时，扁平化拒收而不是替作者挑一个', () => {
   const conflicting = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('a'), value: z.string() }).strict(),
-    z.object({ kind: z.literal('b'), value: z.number() }).strict(),
+    z.strictObject({ kind: z.literal('a'), value: z.string() }),
+    z.strictObject({ kind: z.literal('b'), value: z.number() }),
   ]);
   assert.throws(
     () => flattenDiscriminatedUnion(conflicting, { name: 'probe' }),
@@ -239,16 +242,16 @@ test('同名字段在两支上形状不同时，扁平化拒收而不是替作�
   );
   // 阳性对照：同名同形状就该通过——否则这条规则等于禁掉了所有共享字段。
   const compatible = z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('a'), value: z.string() }).strict(),
-    z.object({ kind: z.literal('b'), value: z.string() }).strict(),
+    z.strictObject({ kind: z.literal('a'), value: z.string() }),
+    z.strictObject({ kind: z.literal('b'), value: z.string() }),
   ]);
   assert.doesNotThrow(() => flattenDiscriminatedUnion(compatible, { name: 'probe' }));
 });
 
 test('没有判别字段的 union 拒绝扁平化，而不是把语义放宽', () => {
   const noDiscriminator = z.union([
-    z.object({ a: z.string() }).strict(),
-    z.object({ b: z.string() }).strict(),
+    z.strictObject({ a: z.string() }),
+    z.strictObject({ b: z.string() }),
   ]);
   assert.throws(() => flattenDiscriminatedUnion(noDiscriminator, { name: 'probe' }), /判别字段/);
 });

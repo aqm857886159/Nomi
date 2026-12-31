@@ -1,5 +1,6 @@
 // 技能库面板的数据 hook：列出技能（内置+用户合并）、删除/导入/导出。
 // 列表与导出是异步 IPC（目录由 pi 的加载器给）；导入/删除仍是同步回执。
+import { userFailureText } from '../observability/userText'
 import React from 'react'
 import {
   deleteWorkbenchSkill,
@@ -48,7 +49,7 @@ export function useWorkbenchSkills(opened: boolean): UseWorkbenchSkills {
       .catch((cause: unknown) => {
         if (!mountedRef.current || seq !== loadSeqRef.current) return
         setItems([])
-        setError(cause instanceof Error ? cause.message : 'failed to load skills')
+        setError(userFailureText('libraries.skill.loadFailed', cause))
         setLoaded(true)
         setLoading(false)
       })

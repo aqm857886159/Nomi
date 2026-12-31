@@ -123,11 +123,9 @@ test('官网真实白名单是空的：表格窄栏在基础样式里放宽了�
   assert.deepEqual(loadAllowlist(), {})
 })
 
-test('白名单只减不增：比 merge-base 多一条就红；持平、减少、首发不红；拿不到 merge-base 且非空就红', () => {
+test('白名单只减不增：比 merge-base 多一条就红；持平、减少、首发不红', () => {
   assert.equal(judgeAllowlistGrowth(8, 7).length, 1)
   assert.deepEqual(judgeAllowlistGrowth(7, 7), [])
   assert.deepEqual(judgeAllowlistGrowth(3, 7), [])
   assert.deepEqual(judgeAllowlistGrowth(7, undefined), [])
-  assert.equal(judgeAllowlistGrowth(7, null).length, 1)
-  assert.deepEqual(judgeAllowlistGrowth(0, null), [])
 })

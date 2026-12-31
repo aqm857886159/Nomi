@@ -20,6 +20,7 @@ import yaml from 'js-yaml'
 import { afterEach, describe, expect, it } from 'vitest'
 import { registerInstallerCompileTests } from '../../scripts/packaging/installer-compile.cases.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { installerRoute } from './in-app-update.mjs'
 import { COUNTEREXAMPLES, DEFAULT_PROJECTS_FOLDER, MARKER_VALUE_NAME, REQUIRED_COVERAGE, SCENARIOS } from './scenarios.mjs'
 import { DEFAULT_OLD_VERSION, SCENARIO_RUNNERS, applyMutation, expectedTopLevelNames, parseOldVersion } from './windows-installer-scenarios.mjs'
 
@@ -191,6 +192,7 @@ function workflowProblems(text) {
   if (!steps.some((step) => typeof step.run === 'string' && step.run.includes('gh release download "v$env:OLD_VERSION" '))) {
     problems.push('no step downloads the old release installer by v$env:OLD_VERSION')
   }
+  if (!steps.some((step) => /npm pkg set "version=\d+\.\d+\.\d+"/.test(step.run ?? ''))) problems.push('the build under test must get a plain x.y.z version (the in-app update of A17 looks for the latest release)')
   if (!runner.every((step) => step.run.includes('--old-version "$env:OLD_VERSION"'))) problems.push('the runner step does not pass --old-version "$env:OLD_VERSION"')
   const triggers = workflow.on ?? {}
   const dispatchDefault = triggers.workflow_dispatch?.inputs?.old_version?.default
@@ -203,7 +205,7 @@ function workflowProblems(text) {
   if (!triggers.schedule?.length) problems.push('schedule trigger missing (it keeps windows-2025 exercised when nobody touches the installer)')
   const paths = triggers.pull_request?.paths ?? []
   const covered = (file) => paths.some((pattern) => (pattern.endsWith('/**') ? file.startsWith(pattern.slice(0, -2)) : pattern === file))
-  for (const file of [INSTALLER_NSH, 'scripts/packaging/installer-manifest.cjs', 'scripts/after-pack-mac.cjs', 'tests/installer/scenarios.mjs', 'tests/installer/windows-installer-scenarios.mjs', 'tests/installer/dialog-watcher.ps1', 'tests/installer/late-deleter-gate.mjs', 'tests/installer/installerScenarios.test.mjs', WORKFLOW]) {
+  for (const file of [INSTALLER_NSH, 'scripts/packaging/installer-manifest.cjs', 'scripts/after-pack-mac.cjs', 'tests/installer/scenarios.mjs', 'tests/installer/windows-installer-scenarios.mjs', 'tests/installer/dialog-watcher.ps1', 'tests/installer/late-deleter-gate.mjs', 'tests/installer/installerScenarios.test.mjs', 'electron/update/updateSources.ts', WORKFLOW]) {
     if (!covered(file)) problems.push(`pull_request.paths does not cover ${file}`)
   }
   return problems
@@ -274,6 +276,7 @@ describe('Windows installer workflow', () => {
     expect(workflowProblems(text.replaceAll("inputs.old_version || '0.24.0'", "inputs.old_version || '0.23.9'"))).toContain(`the job env OLD_VERSION must be inputs.old_version falling back to ${DEFAULT_OLD_VERSION} (pull-request and release-gate runs have no input)`)
     expect(workflowProblems(text.replaceAll("default: '0.24.0'", "default: '0.23.2'"))).toContain(`workflow_dispatch input old_version default must be ${DEFAULT_OLD_VERSION}, got 0.23.2`)
     expect(workflowProblems(text.replaceAll('          --old-version "$env:OLD_VERSION"\n', ''))).toContain('the runner step does not pass --old-version "$env:OLD_VERSION"')
+    expect(workflowProblems(text.replace('version=0.0.1', 'version=0.0.1-installer-test'))).toContain('the build under test must get a plain x.y.z version (the in-app update of A17 looks for the latest release)')
     expect(workflowProblems(text.replace('  workflow_call:\n', ''))).toContain(`workflow_call trigger missing (${RC_WORKFLOW} calls this workflow as a release gate)`)
   })
 
@@ -297,6 +300,36 @@ describe('Windows installer workflow', () => {
     expect(releaseGateProblems(yaml.dump(candidate))).toContain('finalize does not need windows-installer, so a red installer run would not stop the candidate')
     expect(releaseGateProblems(text.replace(`uses: ${CALLED_AS}`, 'uses: ./.github/workflows/win-gate.yml'))).toContain(`expected one ${RC_WORKFLOW} job calling ${CALLED_AS}, found 0`)
     expect(releaseGateProblems(text.replace(`    uses: ${CALLED_AS}`, `    if: false\n    uses: ${CALLED_AS}`))).toContainEqual(expect.stringMatching(/^the windows-installer job has a condition/))
+  })
+})
+
+describe('which side the in-app update got its installer from', () => {
+  const INSTALLER = 'Nomi-win-x64.exe'
+  const own = (file, answer, extra) => ({ url: `https://nomiaqm.com/o/r/releases/download/v1.0.0/${file}`, answer, ...extra })
+  const github = (file, answer) => ({ url: `https://github.com/o/r/releases/download/v1.0.0/${file}`, answer })
+  const route = (ownDomain, ...requests) => installerRoute(requests, { installerName: INSTALLER, ownDomain })
+  const GONE = 'net::ERR_NAME_NOT_RESOLVED'
+
+  it('own domain up: the installer must come from it', () => {
+    expect(route('up', own('latest.yml', 200), own(INSTALLER, 200))).toEqual({ from: 'nomiaqm.com' })
+    expect(route('up', own('latest.yml', 302), github('latest.yml', 302), own(INSTALLER, 200))).toEqual({ from: 'nomiaqm.com', note: expect.stringContaining('did not answer everything itself: 302 /o/r/releases/download/v1.0.0/latest.yml') })
+    expect(route('up', own('latest.yml', 200), own(INSTALLER, 302), github(INSTALLER, 302)).problem).toContain('did not come from nomiaqm.com')
+    expect(route('up', own('latest.yml', 200), own(INSTALLER, 'net::ERR_ABORTED'), github(INSTALLER, 302)).problem).toContain('did not come from nomiaqm.com')
+    expect(route('up', github('latest.yml', 302), github(INSTALLER, 302)).problem).toBe('nomiaqm.com was never asked')
+  })
+
+  it('own domain up, but Cloudflare challenged the machine: switching to GitHub is a note, not a failure', () => {
+    const challenged = own('latest.yml', 403, { challenged: true })
+    expect(route('up', challenged, own(INSTALLER, 403, { challenged: true }), github(INSTALLER, 302))).toEqual({ from: 'github.com', note: expect.stringContaining('Cloudflare challenged') })
+    expect(route('up', own('latest.yml', 403), github(INSTALLER, 302)).problem).toContain('did not come from nomiaqm.com')
+    expect(route('up', challenged).problem).toContain('did not come from nomiaqm.com')
+  })
+
+  it('own domain cut off: it must have been tried, must not have answered, and GitHub must deliver', () => {
+    expect(route('cut', own('latest.yml', GONE), own(INSTALLER, GONE), github(INSTALLER, 302))).toEqual({ from: 'github.com' })
+    expect(route('cut', github(INSTALLER, 302)).problem).toBe('nomiaqm.com was never asked')
+    expect(route('cut', own('latest.yml', 200), github(INSTALLER, 302)).problem).toContain('still answered after it was cut off')
+    expect(route('cut', own('latest.yml', GONE)).problem).toContain('did not come from github.com')
   })
 })
 

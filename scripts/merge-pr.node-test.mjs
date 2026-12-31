@@ -14,6 +14,7 @@ import {
 } from './merge-pr.mjs'
 
 const HEAD40 = 'abcdef1234567890abcdef1234567890abcdef12'
+const judge = () => ({ green: true, locks: [], stale: '' })
 
 function makeFakeGh({
   headSha = HEAD40,
@@ -57,7 +58,7 @@ function captureLogs() {
 test('正例：同仓 OPEN 非 Draft PR 开启 --auto --merge --delete-branch --match-head-commit；fork 省略 --delete-branch；--dry-run 不写', () => {
   const gh = makeFakeGh()
   const out = captureLogs()
-  const code = mergePrMain(['42'], { execRead: gh.execRead, execWrite: gh.execWrite, log: out.log, warn: out.warn, err: out.err })
+  const code = mergePrMain(['42'], { execRead: gh.execRead, execWrite: gh.execWrite, judge, log: out.log, warn: out.warn, err: out.err })
   assert.equal(code, 0, out.text())
   assert.deepEqual(gh.reads, [['pr', 'view', '42', '--json', PR_VIEW_FIELDS]])
   assert.deepEqual(gh.writes, [['pr', 'merge', '42', '--auto', '--merge', '--delete-branch', '--match-head-commit', HEAD40]])
@@ -69,6 +70,7 @@ test('正例：同仓 OPEN 非 Draft PR 开启 --auto --merge --delete-branch --
   const forkCode = mergePrMain(['42', '--head', HEAD40.slice(0, 12), '--repo', 'o/r'], {
     execRead: forkGh.execRead,
     execWrite: forkGh.execWrite,
+    judge,
     log: forkOut.log,
     warn: forkOut.warn,
     err: forkOut.err,
@@ -83,6 +85,7 @@ test('正例：同仓 OPEN 非 Draft PR 开启 --auto --merge --delete-branch --
   assert.equal(mergePrMain(['--', '42', '--dry-run'], {
     execRead: dryGh.execRead,
     execWrite: dryGh.execWrite,
+    judge,
     log: dryOut.log,
     warn: dryOut.warn,
     err: dryOut.err,
@@ -105,7 +108,7 @@ test('回退：PR 已全绿且 GitHub 提示 Pull request is in clean status →
       },
     })
     const out = captureLogs()
-    const code = mergePrMain(['42'], { execRead: gh.execRead, execWrite: gh.execWrite, log: out.log, warn: out.warn, err: out.err })
+    const code = mergePrMain(['42'], { execRead: gh.execRead, execWrite: gh.execWrite, judge, log: out.log, warn: out.warn, err: out.err })
     assert.equal(code, 0, out.text())
     const expectedDelete = isCrossRepository ? [] : ['--delete-branch']
     assert.deepEqual(gh.writes, [
@@ -126,7 +129,7 @@ test('反例：Draft / CLOSED / MERGED / 无效 headRefOid / --head 不一致 / 
   ]) {
     const gh = makeFakeGh(opts)
     const out = captureLogs()
-    const code = mergePrMain(argv, { execRead: gh.execRead, execWrite: gh.execWrite, log: out.log, warn: out.warn, err: out.err })
+    const code = mergePrMain(argv, { execRead: gh.execRead, execWrite: gh.execWrite, judge, log: out.log, warn: out.warn, err: out.err })
     assert.equal(code, 1, `${label}: ${out.text()}`)
     assert.deepEqual(gh.writes, [], `${label} 绝不能调用 gh pr merge`)
   }
@@ -140,7 +143,7 @@ test('反例：Draft / CLOSED / MERGED / 无效 headRefOid / --head 不一致 / 
     },
   })
   const outErr = captureLogs()
-  assert.equal(mergePrMain(['42'], { execRead: ghErr.execRead, execWrite: ghErr.execWrite, log: outErr.log, warn: outErr.warn, err: outErr.err }), 1)
+  assert.equal(mergePrMain(['42'], { execRead: ghErr.execRead, execWrite: ghErr.execWrite, judge, log: outErr.log, warn: outErr.warn, err: outErr.err }), 1)
   assert.equal(ghErr.writes.length, 1, '真实错误不得回退直接 merge')
   assert.match(outErr.text(), /开启自动合并失败/)
 })
@@ -172,4 +175,18 @@ test('参数守卫：拒绝危险参数（--squash / --rebase / --admin / --auto
   const outStrict = captureLogs()
   const strict = enableAutoMerge({ pr: '42', headSha: HEAD40, execWrite: disabledErr, allowRepoDisabled: false, log: outStrict.log, warn: outStrict.warn, err: outStrict.err })
   assert.equal(strict.ok, false)
+})
+
+test('绿灯对着旧主线、自己上了新锁还没绿、或没查成 → 都不合', () => {
+  for (const [verdict, said] of [
+    [() => ({ green: true, locks: [], stale: '它查过之后，主线给全仓上了新锁' }), /它查过之后，主线给全仓上了新锁/],
+    [() => ({ green: false, locks: ['新检查 check:x'], stale: '' }), /绿了、并且是对着此刻的主线绿的才合/],
+    [() => { throw new Error('HTTP 502') }, /没查成.*HTTP 502/],
+  ]) {
+    const gh = makeFakeGh()
+    const out = captureLogs()
+    assert.equal(mergePrMain(['42'], { execRead: gh.execRead, execWrite: gh.execWrite, judge: verdict, log: out.log, warn: out.warn, err: out.err }), 1)
+    assert.deepEqual(gh.writes, [])
+    assert.match(out.text(), said)
+  }
 })

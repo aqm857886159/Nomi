@@ -46,8 +46,22 @@ export function parseLaneCommand(wire: unknown): LaneCommand {
   if (record.kind === "abort") return { kind: "abort" };
   if (record.kind === "approval") return parseApproval(record);
   if (record.kind === "cancel-queued") return { kind: "cancel-queued", entryId: parseEntryId(record.entryId) };
-  if (record.kind === "lane-select") return { kind: "lane-select", laneName: parseLaneName(record.laneName) };
-  if (record.kind === "lane-create") return { kind: "lane-create", laneName: parseLaneName(record.laneName) };
+  if (record.kind === "lane-select" || record.kind === "lane-create") {
+    const command = { kind: record.kind, laneName: parseLaneName(record.laneName) } as const;
+    if (record.switchFrom === undefined) return command;
+    if (!record.switchFrom || typeof record.switchFrom !== "object") throw new LaneCommandError("agent_lane_invalid_command");
+    const { laneName, sessionId, operationId, targetSessionId } = record.switchFrom as Record<string, unknown>;
+    const validId = (id: unknown): id is string => typeof id === "string" && id.length <= 128 && !!id.trim();
+    if (!validId(sessionId) || (operationId !== undefined && !validId(operationId))
+      || (record.kind === "lane-select" ? !validId(targetSessionId) : targetSessionId !== undefined)) {
+      throw new LaneCommandError("agent_lane_invalid_command");
+    }
+    return { ...command, switchFrom: {
+      laneName: parseLaneName(laneName), sessionId,
+      ...(operationId ? { operationId } : {}),
+      ...(typeof targetSessionId === "string" ? { targetSessionId } : {}),
+    } };
+  }
   if (record.kind === "lane-delete") return { kind: "lane-delete", laneName: parseLaneName(record.laneName) };
   if (record.kind === "thinking-level") {
     if (typeof record.level !== "string" || !THINKING_LEVELS.has(record.level)) {

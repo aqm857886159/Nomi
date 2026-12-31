@@ -698,7 +698,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
     const args = { anchors: [{ kind: "style", title: "全片色调", prompt: "暖色胶片感" }] };
     const result = verb.schema.safeParse(args);
     if (result.success) throw new Error("风格卡不该收得下");
-    const told = issuesFromZod(result.error.issues as never, args, toRuntimeJsonSchema(verb.schema)).map(renderToolInputIssue).join("\n");
+    const told = issuesFromZod(result.error.issues, args, toRuntimeJsonSchema(verb.schema)).map(renderToolInputIssue).join("\n");
     expect(told).toContain("anchors.0.kind");
     expect(told).toContain("write it in every shot's prompt");
   });

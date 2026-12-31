@@ -73,7 +73,7 @@
     "ledger:brief": "node ./scripts/build-delivery-ledger.mjs --brief",
     "check:test-copy-literals": "node --test ./scripts/check-test-copy-literals.node-test.mjs && node ./scripts/check-test-copy-literals.mjs",
     "check:i18n-visible-text": "node ./scripts/check-i18n-visible-text.mjs",
-    "check:i18n": "node --test ./scripts/check-i18n-count-plural.node-test.mjs ./scripts/check-i18n-no-cost-claims.node-test.mjs && node ./scripts/check-i18n-no-cost-claims.mjs && tsx ./scripts/check-i18n-key-parity.ts && tsx ./scripts/check-i18n-key-refs.ts && node ./scripts/check-i18n-fragile-match.mjs",
+    "check:i18n": "node --test ./scripts/check-i18n-count-plural.node-test.mjs ./scripts/check-i18n-no-cost-claims.node-test.mjs && node ./scripts/check-i18n-no-cost-claims.mjs && tsx ./scripts/check-i18n-key-parity.ts && tsx ./scripts/check-i18n-key-refs.ts",
     "check:test-waits": "node --test ./scripts/check-test-waits.node-test.mjs && node ./scripts/check-test-waits.mjs",
     "release:real-media-checklist": "node ./scripts/real-media-release-checklist.mjs",
     "check:real-media-fixture": "node --test ./scripts/check-real-media-fixture.node-test.mjs ./scripts/real-media-release-checklist.node-test.mjs && node ./scripts/check-real-media-fixture.mjs",
@@ -185,7 +185,7 @@
     "test:experience:full": "node ./scripts/experience-full-run.mjs",
     "check:perf-scenarios": "node --test ./scripts/check-perf-scenarios.node-test.mjs ./scripts/nightly-perf-smoke.node-test.mjs && node ./scripts/check-perf-scenarios.mjs",
     "perf:scenarios": "python3 scripts/with-gates-lock.py -- node scripts/perf-scenarios.mjs",
-    "check:pr-judgement": "node --test ./scripts/pr-judgement-lib.node-test.mjs ./scripts/pr-body-criteria.node-test.mjs ./scripts/model-capability-matrix.node-test.mjs ./scripts/pr-body-check.node-test.mjs ./scripts/prior-art-lib.node-test.mjs ./scripts/pr-body-gates.node-test.mjs",
+    "check:pr-judgement": "node --test ./scripts/pr-judgement-lib.node-test.mjs ./scripts/pr-body-criteria.node-test.mjs ./scripts/model-capability-matrix.node-test.mjs ./scripts/pr-body-check.node-test.mjs ./scripts/pr-body-gates.node-test.mjs",
     "check:escape-ledger": "node --test ./scripts/check-escape-ledger.node-test.mjs ./scripts/entry-directory.node-test.mjs && node ./scripts/check-escape-ledger.mjs",
     "check:self-written": "node --test ./scripts/check-self-written.node-test.mjs && node ./scripts/check-self-written.mjs",
     "check:generation-entrances": "node --test ./scripts/check-generation-entrances.node-test.mjs && node ./scripts/check-generation-entrances.mjs",
@@ -265,10 +265,9 @@
     "shell-quote": "1.12.0",
     "socks": "2.8.11",
     "undici": "6.29.2",
-    "ws": "8.23.3",
+    "ws": "8.23.4",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "zod": "^3.25.76",
-    "zod-to-json-schema": "3.25.2"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

@@ -181,7 +181,7 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     }
 
     // 1. 默认 5 → 2：出站只有 #1（first_frame）和 #5（last_frame），#2/#3/#4 不发、也没从 shot.frames 丢掉
-    const defaultOutbound = compileShotOutbound(klingShot, 'shot', { archetype: KLING_4_ARCHETYPE, mode: KLING_I2V })
+    const defaultOutbound = compileShotOutbound(klingShot, 'shot', { mode: KLING_I2V })
     expect(defaultOutbound.prompt).toBe('镜头穿过怀表的裂纹')
     expect(defaultOutbound.referenceBindings.first_frame?.map((b) => b.url)).toEqual(['nomi-local://asset/p/assets/f-1.png'])
     expect(defaultOutbound.referenceBindings.last_frame?.map((b) => b.url)).toEqual(['nomi-local://asset/p/assets/f-5.png'])
@@ -193,13 +193,13 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
       ...klingShot,
       ...setShotEndpointChoice(klingShot, { modelKey: 'kling-v4', modeId: 'i2v', frameIds: ['frame-4', 'frame-2'] }),
     }
-    const customOutbound = compileShotOutbound(customPairShot, 'shot', { archetype: KLING_4_ARCHETYPE, mode: KLING_I2V })
+    const customOutbound = compileShotOutbound(customPairShot, 'shot', { mode: KLING_I2V })
     expect(customOutbound.referenceBindings.first_frame?.map((b) => b.url)).toEqual(['nomi-local://asset/p/assets/f-2.png'])
     expect(customOutbound.referenceBindings.last_frame?.map((b) => b.url)).toEqual(['nomi-local://asset/p/assets/f-4.png'])
 
     // 3. 切回 FLUX 3 Video（收 10 张）：五张按原顺序全部恢复出站
     const backToFlux: PlanShot = { ...customPairShot, modelKey: 'flux-3-video', modeId: 'i2v' }
-    const fluxOutbound = compileShotOutbound(backToFlux, 'shot', { archetype: FLUX_3_VIDEO_ARCHETYPE, mode: FLUX_I2V })
+    const fluxOutbound = compileShotOutbound(backToFlux, 'shot', { mode: FLUX_I2V })
     expect(fluxOutbound.referenceBindings.image_ref?.map((b) => b.url)).toEqual([
       'nomi-local://asset/p/assets/f-1.png',
       'nomi-local://asset/p/assets/f-2.png',
@@ -243,7 +243,6 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     }
 
     const outbound = compileShotOutbound(twentyShot, 'shot', {
-      archetype: DREAMINA_MULTIFRAME_ARCHETYPE,
       mode: DREAMINA_MF,
       frameUrls: {
         'frame-19': 'nomi-local://asset/p/assets/f-19.png',

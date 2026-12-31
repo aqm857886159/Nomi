@@ -18,7 +18,8 @@ import { shownItem, shownSeams } from '../kernel/timelineShown'
 import { liveTimeline } from '../timelineCommit'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { goBackToCut, readCut } from './goBackToCut'
-import { contentIdOf, openVersionKeeper, settleTimelineVersions, startKeepingVersions, stopKeepingVersions } from './timelineVersionKeeper'
+import { contentNow } from './timelineVersionContent'
+import { openVersionKeeper, settleTimelineVersions, startKeepingVersions, stopKeepingVersions } from './timelineVersionKeeper'
 import { versionName } from './timelineVersionName'
 import { useTimelineVersionStore } from './timelineVersionStore'
 
@@ -85,7 +86,7 @@ function open(saved?: unknown): void {
 const saved = () => saveTimeline(liveTimeline(store()), store().unreadTimelineContent, store().persistedTimelineScale)
 /** 时钟是假的，算内容号是真的：先等手头这一下记上，再往后拨。不等的话，机器一忙，五分钟就从还没记上的时候开始数。 */
 const minutes = async (count: number) => {
-  await contentIdOf(store().timeline)
+  await contentNow(store())
   await new Promise((resolve) => setImmediate(resolve))
   await vi.advanceTimersByTimeAsync(count * 60_000)
 }
@@ -113,7 +114,7 @@ const heard = (timeline: TimelineState) => ({ items: itemsOf(timeline).map(shown
 
 async function afternoon() {
   await assistantTurn('t1', '照着分镜剪一遍', [{ kind: 'place', sequence: shots(5) }], [{ kind: 'place', clips: [{ clip: clip('audio', 'music', 0, 450), startFrame: 0 }] }, { kind: 'transition', action: 'set', fromClipId: 's1', toClipId: 's2', type: 'dissolve', durationFrames: 15 }])
-  const first = { heard: heard(store().timeline), content: await contentIdOf(store().timeline), id: rows()[0].id }
+  const first = { heard: heard(store().timeline), content: await contentNow(store()), id: rows()[0].id }
   await minutes(10)
   store().nudgeTimelineClip('music', 30)
   await minutes(6)
@@ -188,11 +189,11 @@ describe('回到那一版', () => {
   it('镜头、字幕、声音、转场和当时逐项一样；后悔了还能回到退之前', async () => {
     const first = await afternoon()
     store().nudgeTimelineClip('music', 15)
-    const left = { heard: heard(store().timeline), content: await contentIdOf(store().timeline) }
+    const left = { heard: heard(store().timeline), content: await contentNow(store()) }
     expect(left.heard).not.toEqual(first.heard)
     await goBackToCut(first.id)
     expect(heard(store().timeline)).toEqual(first.heard)
-    expect(await contentIdOf(store().timeline)).toBe(first.content)
+    expect(await contentNow(store())).toBe(first.content)
     expect(rows()[0].content).toBe(left.content)
     await settleTimelineVersions()
     expect(rows()).toHaveLength(6)
@@ -200,7 +201,7 @@ describe('回到那一版', () => {
     expect(heard(store().timeline)).toEqual(left.heard)
     expect(rows()).toHaveLength(6)
     store().undoTimeline()
-    expect(await contentIdOf(store().timeline)).toBe(first.content)
+    expect(await contentNow(store())).toBe(first.content)
   })
 
   it('存盘、关掉、重开：还是回去以后的那一版，每一行都在', async () => {
@@ -209,7 +210,7 @@ describe('回到那一版', () => {
     await settleTimelineVersions()
     const [listed, file] = [rows(), JSON.parse(JSON.stringify(saved()))]
     open(file)
-    expect(await contentIdOf(store().timeline)).toBe(first.content)
+    expect(await contentNow(store())).toBe(first.content)
     await settleTimelineVersions()
     expect(rows()).toEqual(listed)
     await goBackToCut(rows()[0].id)
@@ -228,6 +229,46 @@ describe('回到那一版', () => {
     await goBackToCut(first.id)
     expect(store().timelinePlayheadFrame).toBe(loadTimeline(saved()).timeline.playheadFrame)
     expect(store().timelinePlayheadFrame).toBeLessThanOrEqual(450)
+  })
+
+  it('点了就一定换过去：途中算号、读盘、留版，停在哪一步时片子又动了一下，都不会当成「一样」，动过的那份也留住了', async () => {
+    const { timelineVersions } = window.nomiDesktop!.projects as unknown as { timelineVersions: Record<string, (...args: unknown[]) => Promise<unknown>> }
+    const digest = crypto.subtle.digest.bind(crypto.subtle)
+    let steps = 0
+    let onStep = (_step: number) => {}
+    const stop = async <T>(run: () => Promise<T>) => { const step = (steps += 1); onStep(step); const value = await run(); onStep(step + 0.5); return value }
+    const slowed = vi.spyOn(crypto.subtle, 'digest').mockImplementation((...args) => stop(() => digest(...args)))
+    for (const name of ['keep', 'read']) { const real = timelineVersions[name]; timelineVersions[name] = (...args) => stop(() => real(...args)) }
+
+    const ids = () => itemsOf(store().timeline).map(({ id }) => id).join()
+    const wrong: string[] = []
+    let tried = 0
+    /** 途中动的那一下：剪成又一个样子，或者正好撤成要回去的那个样子。 */
+    const moves = { 又剪一刀: () => store().removeTimelineClips(['s2'], true), 撤成那一版: () => store().undoTimeline() }
+    for (const [name, move] of Object.entries(moves)) {
+      for (let at = 1, reached = true; reached; at += 0.5) {
+        fs.rmSync(path.join(dir, '.nomi'), { recursive: true, force: true })
+        onStep = () => {}
+        open()
+        for (const [index, { clip: shot }] of shots(3).entries()) store().addTimelineClipAtFrame(shot, index * 90)
+        await settleTimelineVersions()
+        const [target, wanted] = [rows()[0], await contentNow(store())]
+        store().removeTimelineClips(['s3'], true)
+        steps = 0
+        reached = false
+        let moved = ''
+        onStep = (step) => { if (step !== at || ids() === 's1,s2,s3') return; reached = true; onStep = () => {}; move(); moved = ids() }
+        const left = await goBackToCut(target.id)
+        onStep = () => {}
+        if (!reached) break // 已经换上了，之后再动就是另一步
+        tried += 1
+        const back = left ? itemsOf((await readCut(left)).timeline).map(({ id }) => id).join() : ''
+        if (await contentNow(store()) !== wanted || back !== moved) wrong.push(`${name}，第 ${at} 步：现在 ${ids()}，换掉的是 ${moved}，给回的是 ${back}`)
+      }
+    }
+    slowed.mockRestore()
+    expect(wrong).toEqual([])
+    expect(tried, '换上之前真的停过好几处').toBeGreaterThan(6)
   })
 
   it('现在这版留不下来就停住，片子一处不动', async () => {
@@ -297,8 +338,7 @@ describe('回到那一版', () => {
     const captionId = store().timeline.textClips[0]!.id
     store().updateTimelineTextClipFont(captionId, 'songti')
     store().updateTimelineTextClipFont(captionId, 'default')
-    const beforeRollback = store().timeline
-    const beforeContent = await contentIdOf(beforeRollback)
+    const beforeContent = await contentNow(store())
     const countBeforeSettle = rows().length
 
     // 自动留版因 looksSame=true 跳过写入，不污染列表；但内容号已不同。
@@ -321,7 +361,7 @@ describe('回到那一版', () => {
     await minutes(1)
     store().nudgeTimelineClip('music', 15)
     await settleTimelineVersions()
-    const currentContent = await contentIdOf(store().timeline)
+    const currentContent = await contentNow(store())
     const currentId = rows()[0].id
     expect(rows()[0].content).toBe(currentContent)
     store().nudgeTimelineClip('music', 15)
@@ -401,6 +441,31 @@ describe('对助手说一句就到', () => {
     expect(await assistant.call('undo')).toMatchObject({ ok: true })
     expect(heard(store().timeline)).toEqual(there)
     expect(rows()).toHaveLength(6)
+  })
+
+  it('切走后要明确说回哪版，不用上次的反撤替换当前剪辑', async () => {
+    const assistant = await openTimelineLane()
+    const first = await afternoon()
+    const enter = (name: string) => assistant.toolLifecycle.modelInput(name + '-session', [], false, name)
+    await enter('A')
+    const before = timelineRevision(store().timeline)
+    const explicit = await assistant.call('undo', { changeId: makeChangeId('version', first.id) })
+    expect(explicit.ok).toBe(true)
+    const prior = timelineRevision(store().timeline)
+    expect(prior).not.toBe(before)
+    await enter('B')
+    store().nudgeTimelineClip('music', 15)
+    await settleTimelineVersions()
+    const changed = timelineRevision(store().timeline)
+    expect(changed).not.toBe(prior)
+    expect(changed).not.toBe(before)
+    await enter('A')
+    expect(await assistant.call('undo')).toMatchObject({ ok: false, failure: {
+      code: 'undo_token_invalid', nextAction: expect.stringContaining('which saved version'),
+    } })
+    expect(timelineRevision(store().timeline)).toBe(changed)
+    expect(await assistant.call('undo', { changeId: makeChangeId('version', first.id) })).toMatchObject({ ok: true })
+    expect(timelineRevision(store().timeline)).toBe(prior)
   })
 
   it('对不上的编号、别的项目的历史：说没找到，片子一处不动', async () => {

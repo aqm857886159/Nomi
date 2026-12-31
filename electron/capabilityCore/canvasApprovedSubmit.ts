@@ -19,14 +19,29 @@ export type CanvasConsent = {
   approved: ApprovedRequest<CanvasShotRequest>;
   /** 每一份模板点头那一刻的价。 */
   prices: readonly ShotPrice[];
+  shownPrice?: ShotPrice;
   /** 同一张卡上的每一镜：节点 → 它的 Run。占位填进来的产物只认它们的。 */
   batch: ReadonlyMap<string, string>;
 };
 
+class CanvasPriceChanged extends Error {
+  readonly code = "generation_input_changed";
+  readonly reason = "generation_requote_required";
+  constructor() { super("generation_requote_required"); }
+}
+
+/** 只有先前出过价的卡需要重问。排队恢复只剩消息正文，也保留同一个原因码。 */
+export function assertCanvasPrice(approved: ShotPrice | undefined, current: ShotPrice, presented = true): void {
+  if (!approved || !priceStillApproved(approved, current)) {
+    if (presented && approved?.known) throw new CanvasPriceChanged();
+    throw Object.assign(new Error("generation_input_changed"), { code: "generation_input_changed", reason: "not_the_approved_request" });
+  }
+}
+
 export function createApprovedSubmit(deps: {
   consents: ReadonlyMap<string, CanvasConsent>;
   quote: CanvasShotDeps["quote"];
-  send: (input: CanvasShotDispatchInput) => Promise<CanvasTaskResult>;
+  send: (input: CanvasShotDispatchInput, approvedPrice?: ShotPrice) => Promise<CanvasTaskResult>;
   read: (projectId: string, runId: string) => ProductionRun | null;
   projectRoot: (projectId: string) => string;
   /** 点过头、还没轮到、也没正在交。 */
@@ -35,12 +50,13 @@ export function createApprovedSubmit(deps: {
 }): (input: CanvasShotSubmitInput) => Promise<CanvasTaskResult> {
   /** 和点头的不是同一份：同意当场收回（还在等的那一镜），一分钱都不花。 */
   function refuse(projectId: string, runId: string, code: string, reason: string): never {
-    if (deps.waiting(projectId, runId)) deps.withdraw(projectId, runId, { outcome: "not_sent", failure: { kind: "not_sent", code } });
+    const failureCode = reason === "generation_requote_required" ? reason : code;
+    if (deps.waiting(projectId, runId)) deps.withdraw(projectId, runId, { outcome: "not_sent", failure: { kind: "not_sent", code: failureCode } });
     throw Object.assign(new Error(`${code}: ${runId}`), { code, reason });
   }
 
   /** 主进程存住的那一份，占位只认同一张卡上那一步的产物；填不进去就不发。 */
-  async function theApprovedOne(input: Extract<CanvasShotSubmitInput, { fill: ApprovedRequestFill }>): Promise<CanvasShotDispatchInput> {
+  async function theApprovedOne(input: Extract<CanvasShotSubmitInput, { fill: ApprovedRequestFill }>): Promise<[input: CanvasShotDispatchInput, approvedPrice?: ShotPrice]> {
     const { fill, ...origin } = input;
     const { projectId } = origin;
     const runId = canvasRunIdFor(origin.runRecordId);
@@ -49,26 +65,29 @@ export function createApprovedSubmit(deps: {
     if (!waiting || !consent) {
       // 同一次意图再来一次：照它自己的 Run 回话。没人点过头、或那次点头没活过重启 → 要重新确认，不发。
       const sent = waiting ? null : requestOfRun(deps.read(projectId, runId));
-      return sent ? { ...origin, ...sent } : refuse(projectId, runId, "canvas_consent_predates_upgrade", "predates_upgrade");
+      return sent ? [{ ...origin, ...sent }] : refuse(projectId, runId, "canvas_consent_predates_upgrade", "predates_upgrade");
     }
     try {
       const admits = await upstreamOutputs({ projectId, consent, projectRoot: deps.projectRoot(projectId), read: deps.read });
       const { vendor, approved, prices } = consent;
       const request = fillApprovedRequest(approved, fill, admits);
       const price = deps.quote({ vendorKey: vendor, modelKey: modelKeyOf(request), request: request as TaskRequest });
-      if (!priceStillApproved(prices[fill.request]!, price)) throw new Error("the price is not the approved one");
-      return { ...origin, vendor, request };
+      const approvedPrice = prices[fill.request];
+      // 卡上一笔，点头时可能有多份画幅模板。只核最终选中那份的点头价和现价。
+      if (consent.shownPrice && approvedPrice) assertCanvasPrice(consent.shownPrice, approvedPrice);
+      assertCanvasPrice(approvedPrice, price);
+      return [{ ...origin, vendor, request }, approvedPrice];
     } catch (error) {
       logWarn("production-run", "canvas-shot-not-the-approved-request", { runId }, error);
-      return refuse(projectId, runId, "generation_input_changed", "not_the_approved_request");
+      return refuse(projectId, runId, "generation_input_changed", error instanceof CanvasPriceChanged ? error.reason : "not_the_approved_request");
     }
   }
 
   return async (input) => {
-    if ("fill" in input) return deps.send(await theApprovedOne(input));
+    if ("fill" in input) return deps.send(...(await theApprovedOne(input)));
     // 单节点 ↑：这一下点击同意的就是它带的这一份。拿着点过头的那一镜的号另递一份请求进来，不是同意过的那一份。
     const runId = canvasRunIdFor(input.runRecordId);
     if (deps.waiting(input.projectId, runId)) return refuse(input.projectId, runId, "generation_input_changed", "not_the_approved_request");
-    return deps.send(input);
+    return deps.send(input, input.shownQuote?.price);
   };
 }

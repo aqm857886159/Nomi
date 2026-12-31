@@ -6,14 +6,15 @@ import { afterEach, describe, expect, it } from "vitest";
 // 走真仓库、真 Run 服务、真收据机构、真提交出口；只有传输换成进程内的假供应商（canvasShotTestUtils）。
 
 import { CANVAS_TEST_PROJECT as PROJECT, canvasTestRequest, setupCanvasShots } from "./canvasShotTestUtils";
+import { canvasRunIdFor } from "../productionRun/canvasShotRunIndex";
 import { awaitedMediaToken } from "../shared/canvas/approvedRequest";
 import type { CanvasShotRequest } from "./appIntegrationCanvasShot";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
 
-function setup() {
-  const harness = setupCanvasShots();
+function setup(options: Parameters<typeof setupCanvasShots>[0] = {}) {
+  const harness = setupCanvasShots(options);
   roots.push(harness.root);
   return harness;
 }
@@ -70,5 +71,74 @@ describe("点头的那一份 = 发出去的那一份", () => {
     await take("node-shot", "run-shot", { request: 0, values: { [token]: url } });
     expect(sent(vendor)).toHaveLength(2);
     expect(sent(vendor)[1]).toEqual(seedance("node-shot", "mini", "480p", { firstFrameUrl: url }));
+  });
+});
+
+describe("批量镜头沿用选中模板的批准价", () => {
+  const first = canvasTestRequest("node-a", "first", { aspectRatio: "1:1" });
+  const second = canvasTestRequest("node-a", "second", { aspectRatio: "16:9" });
+  const approve = (h: ReturnType<typeof setup>) => h.consent([{
+    nodeId: "node-a", runRecordId: "priced", approved: { requests: [first, second], awaits: [] },
+  }]);
+  const take = (h: ReturnType<typeof setup>) => h.take("node-a", "priced", { request: 1, values: {} });
+  const runId = canvasRunIdFor("priced");
+  const reservations = (h: ReturnType<typeof setup>) =>
+    Object.values(h.repository.readBudgetLedger(PROJECT, runId).reservations).map(row => row.status);
+
+  it("预演期间第二份涨价，第一份正好就是新价：收回同意，不补批", async () => {
+    let amount = 7;
+    const h = setup({
+      quote: ({ request }) => ({ known: true, amount: request.prompt === first.prompt ? 19 : amount }),
+      get previewBlock() { queueMicrotask(() => { amount = 19; }); return null; },
+    });
+    approve(h);
+    await expect(take(h)).rejects.toMatchObject({ code: "generation_input_changed" });
+    await expect(take(h)).rejects.toMatchObject({ code: "canvas_generation_withdrawn" });
+    expect(h.repository.readApprovals(PROJECT, runId)).toHaveLength(0);
+    expect(reservations(h)).toEqual([]);
+    expect(h.vendor.executes).toHaveLength(0);
+  });
+
+  it.each([19, null])("封存后等上传，第二份变为 %s：不发，释放原预留", async (next) => {
+    let amount: number | null = 7;
+    let posts = 0;
+    const h = setup({
+      quote: ({ request }) => request.prompt === first.prompt ? { known: true, amount: 19 }
+        : amount === null ? { known: false } : { known: true, amount },
+      transport: {
+        networkTransport: "app-fetch",
+        execute: async (_payload, options) => {
+          await Promise.resolve();
+          amount = next;
+          await options.beforeSend!();
+          posts += 1;
+          return { id: "unexpected", status: "queued", kind: "text_to_image", assets: [] };
+        },
+        fetchResult: async () => { throw new Error("unexpected poll"); },
+      },
+    });
+    approve(h);
+    await expect(take(h)).rejects.toMatchObject({ code: "generation_input_changed" });
+    await expect(take(h)).resolves.toMatchObject({ status: "failed" });
+    expect(posts).toBe(0);
+    const run = h.repository.read(PROJECT, runId)!;
+    expect(run.budget).toMatchObject({ authorized: 7, reserved: 0, actual: 0 });
+    expect(run.jobs[0]).toMatchObject({ errorCode: "provider_not_reached" });
+    expect(h.repository.readApprovals(PROJECT, runId)).toHaveLength(1);
+    expect(reservations(h)).toEqual(["released"]);
+  });
+
+  it.each([true, false])("确认时已知价=%s，封存第二份 7 点，同一意图只发一次", async (known) => {
+    let priced = known;
+    const h = setup({ quote: ({ request }) => request.prompt === first.prompt ? { known: true, amount: 19 }
+      : priced ? { known: true, amount: 7 } : { known: false } });
+    approve(h);
+    priced = true;
+    await expect(take(h)).resolves.toMatchObject({ status: "succeeded" });
+    await expect(take(h)).resolves.toMatchObject({ status: "succeeded" });
+    expect(sent(h.vendor)).toEqual([second]);
+    expect(h.repository.read(PROJECT, runId)?.budget).toMatchObject({ authorized: 7, reserved: 7, actual: 0 });
+    expect(h.repository.readApprovals(PROJECT, runId)).toHaveLength(1);
+    expect(reservations(h)).toEqual(["reserved"]);
   });
 });

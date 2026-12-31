@@ -1,4 +1,13 @@
 # canvas-handles/ch-08-empty-clip-en
 分组
-  字：Untitled node
   图标：scissors
+  字：Clip timeline 0 clips · Total 0:00.00
+  分组「Clip actions」
+    按钮 「Split clip」 图标：cut 不能点
+    按钮 「Duplicate clip」 图标：copy 不能点
+    按钮 「Remove clip」 图标：trash 不能点
+  按钮 「Export」 图标：download 不能点
+  分组「Edit timeline」
+    字：0:00.00 0:10.00 0:20.00 0:30.00
+    图标：scissors
+    按钮 「Add material」 图标：plus

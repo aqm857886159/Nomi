@@ -13,7 +13,7 @@ import { toast } from '../../../ui/toast'
 import { logRendererCrash } from '../../../desktop/rendererLog'
 import { IconCoin, IconFileText, IconRobot, IconMovie, IconPhoto, IconUser } from '@tabler/icons-react'
 import { DecisionBar, DesignModal, type DesignModalProps, NOMI_OVERLAY_Z_INDEX, WorkbenchButton } from '../../../design'
-import { planRowTicked, selectTickedSpendPriceItems, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
+import { planRowTicked, selectTickedSpendPriceItems, useSpendConfirmStore, type SpendConfirmState, type SpendConfirmRequest } from './spendConfirm'
 import { ProductionContractSummary } from './ProductionContractSummary'
 import { MultiShotContractSummary } from './MultiShotContractSummary'
 import { AnchorCheckpointCard } from './AnchorCheckpointCard'
@@ -21,7 +21,7 @@ import type { MultiShotContractProjection } from './productionContractView'
 import { isConfirmEnter } from './confirmEnter'
 import { PlanRows } from '../../shared/PlanRows'
 import type { PlanRow } from '../../shared/PlanRows'
-import { formatBatchMoneyAmount, priceTotalsForDisplay } from './sendCostFormat'
+import { approvalPointsText, priceTotalsForDisplay } from './sendCostFormat'
 import { PriceTotalsEstimate } from './PriceTotalsEstimate'
 import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
 
@@ -344,7 +344,7 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
       ) : null}
     </>,
     <DecisionBar
-      leading={pending.price ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} />
+      leading={pending.price ? <SpendConfirmEstimate price={pending.price} quoted={pending.quoted} planRows={pending.planRows} />
         : pending.quoted ? <PriceTotalsEstimate totals={priceTotalsForDisplay(pending.quoted)} board="cost.batch-card" /> : undefined}
       cancelLabel={pending.cancelLabel || cancelLabel}
       onCancel={decline}
@@ -375,8 +375,9 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
  * 勾掉 / 勾上一项不重问，合计当场变。勾着却没有任何问价单的行计一项「价未知」（不丢、不当 0）。
  * 怎么印、估不出怎么说归共用费用块（和批量条同一个）。
  */
-function SpendConfirmEstimate({ price, planRows }: { price: readonly PriceCandidate[]; planRows: readonly PlanRow[] | undefined }): JSX.Element | null {
-  const items = usePriceCandidates(price)
+function SpendConfirmEstimate({ price, planRows, quoted }: { quoted: SpendConfirmRequest['quoted']; price: readonly PriceCandidate[]; planRows: readonly PlanRow[] | undefined }): JSX.Element | null {
+  const preview = usePriceCandidates(quoted ? [] : price)
+  const items = quoted ?? preview
   const totals = React.useMemo(() => {
     if (!items) return null
     const ofRow = items.map((item, index) => ({ ...item, rowId: price[index]?.rowId }))
@@ -403,7 +404,7 @@ function multiShotCardParts(props: {
   t: (key: string, opts?: Record<string, unknown>) => string
 }): { content: JSX.Element; footer: JSX.Element } {
   const { view, list, message, confirmLabel, locale, t } = props
-  const formatAmount = (value: number) => formatBatchMoneyAmount(locale, list.currency, value)
+  const formatAmount = (value: number) => approvalPointsText(value, locale, t)
   const firstShotPrice = list.shots[0]?.price
   const trialLabel = firstShotPrice?.known
     ? t('generationCommon.production.batch.trialFirst', { amount: formatAmount(firstShotPrice.amount) })
@@ -418,7 +419,7 @@ function multiShotCardParts(props: {
   // 决定栏：不随清单滚。费用块 → 冻结项 → 按钮区。
   const footer = (
     <div className={cn('grid gap-2.5 border-t border-nomi-line pt-3')} data-production-footer>
-      {/* 费用块：左「预估合计 + 单镜返工承诺句」 | 右「最多花费 ≤¥X」。 */}
+      {/* 费用块：左「预估合计 + 单镜返工承诺句」 | 右「整批上限 ≤X 点」。 */}
       <div className={cn('flex items-start justify-between gap-4')}>
         <div className={cn('min-w-0 grid gap-0.5')}>
           <span className={cn('text-body-sm font-semibold text-nomi-ink')} data-production-estimate-total>

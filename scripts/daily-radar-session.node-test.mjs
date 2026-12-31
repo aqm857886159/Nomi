@@ -143,12 +143,12 @@ describe('已过期欠账：每次开场现读本检出，不进每日缓存', (
 })
 
 describe('成功', () => {
-  test('两个脚本都成功 → 带出结果、哪天几点抓的与「分诊只由协调会话做」', async () => {
+  test('两个脚本都成功 → 带出结果、哪天几点抓的与「分诊归领单的机器」', async () => {
     const { text, state } = await runDailyRadar({ root: '/x', now: NOW, run: okRun(), hasSkill: allSkills })
     assert.match(text, /【用户反馈雷达】2026-10-02 09:05 抓的/)
     assert.match(text, /intake:radar 结果行/)
     assert.match(text, /【供应商模型雷达】2026-10-02 09:05 抓的/)
-    assert.match(text, /分诊只由协调会话做；其他会话看到不动手、不写待办/)
+    assert.match(text, /领到单的机器分诊；开会话看到不另开单、不写待办/)
     assert.equal(state.radars.intake.attempt.ok, true)
     assert.match(state.radars.intake.success.text, /intake:radar 结果行/)
     assert.doesNotMatch(text, /^【每日雷达】/, '当天抓到的，第一行不报停更')
@@ -565,11 +565,11 @@ describe('技能在不在：不存在的技能不能叫人去跑；论文雷达�
     assert.doesNotMatch(text, /docs\/research\/.*-radar\.md/)
   })
 
-  test('模型雷达：不按技能在不在分支，永远指向每日雷达细则，分诊只由协调会话做', async () => {
+  test('模型雷达：不按技能在不在分支，永远指向每日雷达细则，分诊归领单的机器', async () => {
     const present = await runDailyRadar({ root: '/x', now: NOW, run, hasSkill: allSkills })
     const missing = await runDailyRadar({ root: '/x', now: NOW, run, hasSkill: noSkills })
     for (const { text } of [present, missing]) {
-      assert.match(text, /docs\/engineering\/daily-radars\.md 的分诊规则由协调会话处理/)
+      assert.match(text, /docs\/engineering\/daily-radars\.md 的分诊规则由领单的机器处理/)
     }
     const modelsLine = (text) => text.split('\n').find((line) => line.startsWith('→') && line.includes('daily-radars.md'))
     assert.ok(modelsLine(present.text))
@@ -585,7 +585,7 @@ describe('技能在不在：不存在的技能不能叫人去跑；论文雷达�
     })
     assert.match(present.text, /起 nomi-intake-radar 技能分诊/)
     assert.match(present.text, /【三日竞品雷达】正常（最新报告 2026-09-29，距今 3 天 ≤ 8 天）。只由协调会话做：/)
-    assert.match(present.text, /分诊只由协调会话做/)
+    assert.match(present.text, /领到单的机器分诊/)
     assert.match(present.text, /私有仓的 research\/competitive\/.*绝不在公开主仓提交、绝不开公开 PR/)
     const missing = await runDailyRadar({ root: '/x', now: NOW, run, hasSkill: noSkills })
     assert.match(missing.text, /技能 nomi-intake-radar 在这台机器上没有/)

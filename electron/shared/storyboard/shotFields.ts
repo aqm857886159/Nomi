@@ -26,10 +26,10 @@ export type Off = Readonly<{ none: string }>
 export const off = <const Why extends string>(none: Why extends '' ? never : Why): Off => ({ none })
 
 /** 助手能写进来的值：必须放得进盘上那一格，放不进编不过。给助手看的说明直接写在 `.describe()` 里。 */
-type Ask<S extends z.ZodTypeAny> = z.ZodType<z.infer<S>, z.ZodTypeDef, unknown> | Off
+type Ask<S extends z.ZodType> = z.ZodType<z.infer<S>> | Off
 /** 新镜跟不跟时看得到的那一点上下文：供应商和档位只有连着模型才有意义，首帧图开关只对视频镜有意义，画幅要认得出写在哪个键上。 */
 type InheritFrom = Readonly<PlanModelChoice & { shotKind?: 'image' | 'video'; params?: Record<string, unknown> }>
-type Columns<S extends z.ZodTypeAny> = Readonly<{
+type Columns<S extends z.ZodType> = Readonly<{
   ask: Readonly<{
     /** 外部助手一次交一整份分镜（`propose_storyboard_plan`）。自己写可不可以不填。 */
     whole: Ask<S>
@@ -45,9 +45,9 @@ type Columns<S extends z.ZodTypeAny> = Readonly<{
 }>
 declare const CHECKED: unique symbol
 /** 每一行都从 `cell` 过，跳过它直接写一个对象进不了 `SHOT_FIELDS`。 */
-export type Checked = Readonly<{ schema: z.ZodTypeAny; [CHECKED]: true }>
+export type Checked = Readonly<{ schema: z.ZodType; [CHECKED]: true }>
 /** `schema` = 盘上长什么样（旧稿也要读得进来，所以比助手的入口松），后面三列都对着它查。 */
-export const cell = <S extends z.ZodTypeAny, const C extends Columns<S>>(schema: S, columns: C) =>
+export const cell = <S extends z.ZodType, const C extends Columns<S>>(schema: S, columns: C) =>
   ({ schema, ...columns }) as unknown as Readonly<{ schema: S; [CHECKED]: true }> & C
 
 // ── 几格共用的小说明书 ──
@@ -65,10 +65,10 @@ export { referenceBindingsSchema }
 export const planModelChoiceShape = frameModelChoiceShape satisfies Record<keyof PlanModelChoice, z.ZodOptional<z.ZodString>>
 
 /** 这一镜照着参考片的哪几镜写的；只给人对照和让助手回头读，从不发给出片模型。 */
-export const shotLearnedFromSchema = z.object({
+export const shotLearnedFromSchema = z.strictObject({
   tableNodeId: z.string().min(1), rowIds: z.array(z.string().min(1)),
   seconds: z.number().positive().optional(), note: z.string().optional(),
-}).strict()
+})
   .describe('Shots of a taken-apart film this one follows: its table node id, row ids in film order (none = newly added), its seconds in the new film (the clip may run longer), and a note on what was cut and what changed.')
 
 const NOT_FOR_AGENTS = '只由产品自己写'
@@ -106,8 +106,8 @@ export const SHOT_FIELDS = {
    * 秒。视频镜 = 生成时长，落画布写进节点的 duration 参数，按所选模型的控件钳值；图片镜 = 停留时长（进时间轴时这张图停几秒）。
    * ≤0（旧 planner 对图片镜吐 0）经 `effectiveShotDurationSec` 回落到默认，别在展示 / 合计处再写字面量。
    */
-  durationSec: cell(z.number().finite(), {
-    ask: { whole: z.number().describe('Seconds capped by model. Stills use 0.'), patch: z.number().int().min(1).max(60), inApp: ['durationSec'] },
+  durationSec: cell(z.number(), {
+    ask: { whole: z.number().describe('Seconds capped by model. Stills use 0.'), patch: z.int().min(1).max(60), inApp: ['durationSec'] },
     goesWith: false, inherit: true,
   }),
   /** 这镜用到哪些锚（按 anchor.id 引用）。真正发出去的图看 `referenceBindings`。 */
@@ -138,7 +138,7 @@ export const SHOT_FIELDS = {
     goesWith: false, inherit: false,
   }),
   /** 片种骨架在 prompt 里的轻量标注；失效或丢失时不影响纯文本。 */
-  promptSegments: cell(z.array(z.object({ key: z.string().min(1), start: z.number().int().min(0), end: z.number().int().min(0) })).optional(), {
+  promptSegments: cell(z.array(z.object({ key: z.string().min(1), start: z.int().min(0), end: z.int().min(0) })).optional(), {
     ask: { whole: off('标注按字数定位，走起草'), patch: off('标注按字数定位，走起草'), inApp: off('没有对应的说法') },
     goesWith: 'prompt', inherit: false,
   }),
@@ -163,16 +163,16 @@ export const SHOT_FIELDS = {
     goesWith: 'modelKey', inherit: (value, from) => (from.modelKey ? value : undefined),
   }),
   /** 用户为该镜调的模型参数（档案控件键 → 值）；落画布铺进节点 meta。留空 = 用模型默认。画幅住 `aspect_ratio` 这一个键。 */
-  params: cell(z.record(z.unknown()).optional(), {
-    ask: { whole: z.record(generationParamValueSchema).optional().describe('Declared model keys only. Omit for defaults.'),
-      patch: z.record(z.union([...generationParamValueSchema.options, z.null()])).describe('Merged by key. null resets.'), inApp: ['options', 'aspectRatio'] },
+  params: cell(z.record(z.string(), z.unknown()).optional(), {
+    ask: { whole: z.record(z.string(), generationParamValueSchema).optional().describe('Declared model keys only. Omit for defaults.'),
+      patch: z.record(z.string(), z.union([...generationParamValueSchema.options, z.null()])).describe('Merged by key. null resets.'), inApp: ['options', 'aspectRatio'] },
     goesWith: 'modelKey', // 只带画幅。它自己写着的画幅由 `shotAspectOverride` 认：老方案还写在模型自己的尺寸键上。
     inherit: (_value, from) => { const aspect = shotAspectOverride(from); return aspect ? { aspect_ratio: aspect } : undefined },
   }),
   /** 镜头内变化幅度（large / medium / small）。 */
   variationType: cell(z.enum(['large', 'medium', 'small']).optional(), { ask: unreadAsk, goesWith: false, inherit: false }),
   /** 机位索引：同机位的镜头共享构图。 */
-  camIdx: cell(z.number().int().min(0).optional(), { ask: unreadAsk, goesWith: false, inherit: false }),
+  camIdx: cell(z.int().min(0).optional(), { ask: unreadAsk, goesWith: false, inherit: false }),
   /** 静态首帧描述。 */
   ffDesc: cell(z.string().optional(), { ask: unreadAsk, goesWith: false, inherit: false }),
   /** 静态尾帧描述。 */
@@ -180,7 +180,7 @@ export const SHOT_FIELDS = {
   /** 运动描述。 */
   motionDesc: cell(z.string().optional(), { ask: unreadAsk, goesWith: false, inherit: false }),
   /** 衔接说明。 */
-  continuity: cell(z.union([z.string(), z.number().finite(), z.record(z.unknown())]).optional(), { ask: unreadAsk, goesWith: false, inherit: false }),
+  continuity: cell(z.union([z.string(), z.number(), z.record(z.string(), z.unknown())]).optional(), { ask: unreadAsk, goesWith: false, inherit: false }),
   /**
    * 一镜的有序画面列表（首帧、中间帧、尾帧）。旧字段 `keyframe` 已退役，读旧项目与旧助手入参时在 `shotFrames.ts`
    * 统一迁入这里；生成画面的结果挂在画布节点 `storyboardDesignId × shotId × storyboardFrameId` 上。
@@ -216,10 +216,10 @@ export const SHOT_FIELDS = {
 
 // ── 从表里生成 ──
 
-type FieldRows = Readonly<Record<string, Readonly<{ schema: z.ZodTypeAny; ask: Readonly<{ whole: unknown; patch?: unknown }> }>>>
-type AskedKeys<F extends FieldRows, Door extends 'whole' | 'patch'> = { [K in keyof F]: F[K]['ask'][Door] extends z.ZodTypeAny ? K : never }[keyof F]
+type FieldRows = Readonly<Record<string, Readonly<{ schema: z.ZodType; ask: Readonly<{ whole: unknown; patch?: unknown }> }>>>
+type AskedKeys<F extends FieldRows, Door extends 'whole' | 'patch'> = { [K in keyof F]: F[K]['ask'][Door] extends z.ZodType ? K : never }[keyof F]
 type AskedShape<F extends FieldRows, Door extends 'whole' | 'patch'> = {
-  [K in AskedKeys<F, Door>]: F[K]['ask'][Door] extends infer A extends z.ZodTypeAny ? Door extends 'patch' ? z.ZodOptional<A> : A : never
+  [K in AskedKeys<F, Door>]: F[K]['ask'][Door] extends infer A extends z.ZodType ? Door extends 'patch' ? z.ZodOptional<A> : A : never
 }
 
 /** 盘上那一份的形状。 */

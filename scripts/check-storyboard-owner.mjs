@@ -67,7 +67,7 @@ for (const [relative, label] of schemaSurfaces) {
 // ③b 两条落地路径必须**确实**调到 resolver（只禁裸铺还不够：整段删掉也会"通过"）。
 const resolverCallSites = [
   ['src/workbench/generationCanvas/agent/storyboardPlan.ts', 'resolveShotParams', 'buildShotRowNodes (plan → canvas nodes)'],
-  ['src/workbench/generationCanvas/agent/storyboardPlan.ts', 'resolveKeyframeParams', 'buildShotRowNodes (first-frame node)'],
+  ['src/workbench/generationCanvas/agent/storyboardPlan.ts', 'resolveFrameParams', 'buildShotFrameNode (every generated picture, first frame included)'],
   ['src/workbench/creation/storyboard/exec/storyboardProjection.ts', 'resolveShotParams', 'projectShotNode (plan edits → node meta)'],
   ['src/workbench/creation/storyboard/exec/storyboardProjection.ts', 'resolveKeyframeParams', 'projectShotNode (first-frame node)'],
   ['src/workbench/generationCanvas/agent/storyboardStrategy.ts', 'resolveShotParams', 'storyboardPlanToPlanShotInputs (strategy resolver input)'],

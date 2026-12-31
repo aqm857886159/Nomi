@@ -1,4 +1,5 @@
 import { validateAnchorModelFit, type AnchorModelFitIssue } from './storyboardAnchorPolicy'
+import { releaseModesForFirstPictures } from './storyboardFirstPicture'
 import { effectiveShotDurationSec, type PlanAnchor, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { planModelChoiceOf } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { authoredPlanAnchorSchema } from './storyboardPlanSchema'
@@ -32,9 +33,12 @@ export type StoryboardPlanEdit = (latest: LatestStoryboardPlan) => LatestStorybo
  * store 里的主人是 `workbenchDocumentSlice.editStoryboardPlan`。
  */
 export type EditStoryboardPlan = (edit: StoryboardPlanEdit) => StoryboardPlan | null
-/** 把一个改法落到一份方案上。`LatestStoryboardPlan` 只在这里发出来：调用方交的必须是此刻存着的那份。 */
+/**
+ * 把一个改法落到一份方案上。`LatestStoryboardPlan` 只在这里发出来：调用方交的必须是此刻存着的那份。
+ * 哪一行因此放上了第一张画面，收不了它的方式也在这里放开，改法自己不用管。
+ */
 export function applyPlanEdit(plan: StoryboardPlan, edit: StoryboardPlanEdit): StoryboardPlan {
-  return edit(plan as LatestStoryboardPlan)
+  return releaseModesForFirstPictures(plan, edit(plan as LatestStoryboardPlan))
 }
 
 /**

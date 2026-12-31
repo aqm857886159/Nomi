@@ -10,14 +10,14 @@ const isRow = (value: unknown): value is Row => !!value && typeof value === "obj
 const digest = (tuple: unknown[]) => createHash("sha256").update(JSON.stringify(tuple)).digest("hex");
 const owner = (record: Row) => digest([record.id, record.immutableProjectUuid, record.projectGeneration]);
 const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
-const framingIn = z.record(z.union([aspect, z.literal("every")]), framingSchema);
+const framingIn = z.partialRecord(z.union([aspect, z.literal("every")]), framingSchema);
 const frame = z.object({ framing: framingSchema.optional(), framingIn: framingIn.optional() });
 const header = z.object({
   aspect,
   otherAspects: z.array(aspect).nonempty().max(aspect.options.length - 1),
   viewAspect: aspect.optional(),
 });
-const sourceFrame = z.number().int().nonnegative();
+const sourceFrame = z.int().nonnegative();
 const span = z.tuple([sourceFrame, sourceFrame]).refine(([start, end]) => start < end);
 const savedFrame = frame.extend({ source: span.optional() }).strict();
 const archive = header.extend({ owner: fingerprint, frames: z.record(fingerprint, savedFrame) }).strict();

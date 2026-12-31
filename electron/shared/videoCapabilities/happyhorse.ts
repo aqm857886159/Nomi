@@ -10,8 +10,7 @@ import { runwayRatioControl } from "./runwayWireFacts";
 //   - image-to-video：`image_urls`（正好 1 张，作首帧）—— 单图槽但序列化成 1 元素数组（asArray）。
 //   - reference-to-video / video-edit：`reference_image`（角色/参考图数组）。
 //   - video-edit：`video_url`（源视频）。
-// 供应商（kie）的尾随空格 quirk（`image_urls ` / `reference_image `，§2 坑1）只在 kieHappyhorse body
-// 照抄一次（M1）；这里只写模型契约的逻辑键名。
+// 供应商（kie）的线上键名只写在 kieHappyhorse body（M1）；这里只写模型契约的逻辑键名。
 
 const toOptions = (values: string[]): ModelParameterControl["options"] =>
   values.map((value) => ({ value, label: value }));

@@ -130,7 +130,7 @@ export function referencePattern(file) {
  * 把许多模式拼成一条 `a|b|c`：每行只扫一遍（97 个改动文件，CPU 从 55.8 秒降到 2.9 秒，命中一样）。
  * 每 100 个一段：PCRE 编译后有 64K 上限，400 个拼成一条时 git 直接退出 128。
  */
-function joinedPatterns(patterns, size = 100) {
+export function joinedPatterns(patterns, size = 100) {
   return Array.from({ length: Math.ceil(patterns.length / size) }, (_, i) =>
     patterns.slice(i * size, (i + 1) * size).map((pattern) => `(?:${pattern})`).join('|'))
 }

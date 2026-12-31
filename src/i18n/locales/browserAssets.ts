@@ -112,7 +112,7 @@ export const zhBrowserAssets = {
   deleteUnsupported: '当前运行环境不支持删除落盘素材',
   deleteCountFailed_one: '{{count}} 个素材删除失败',
   deleteCountFailed_other: '{{count}} 个素材删除失败',
-  deleteFailedPermission: '删除素材失败，请检查文件权限',
+  deleteFailed: '删除素材失败',
   extractingPrompt: '正在提取{{mode}}提示词…',
   savedToPromptLibraryNamed: '已存入提示词库：{{name}}',
   promptExtractionFailedToast: '提示词提取失败：{{error}}',
@@ -120,7 +120,6 @@ export const zhBrowserAssets = {
   promptExtractionCancelled: '已取消提取',
   promptExtractionBusy: '上一张提取确认还没处理',
   savedToPromptLibraryToast: '已存入提示词库',
-  saveToPromptLibraryFailed: '存入提示词库失败：{{error}}',
   screenshotStyle: '网页截图风格',
   screenshotPromptTitle: '网页截图提示词',
   sites: {
@@ -314,7 +313,7 @@ export const enBrowserAssets = {
   deleteUnsupported: 'Deleting saved assets is not supported in this environment',
   deleteCountFailed_one: 'Failed to delete 1 asset',
   deleteCountFailed_other: 'Failed to delete {{count}} assets',
-  deleteFailedPermission: 'Could not delete the asset. Check the file permissions.',
+  deleteFailed: 'Could not delete the asset.',
   extractingPrompt: 'Extracting {{mode}} prompt...',
   savedToPromptLibraryNamed: 'Saved to the prompt library: {{name}}',
   promptExtractionFailedToast: 'Prompt extraction failed: {{error}}',
@@ -322,7 +321,6 @@ export const enBrowserAssets = {
   promptExtractionCancelled: 'Extraction cancelled',
   promptExtractionBusy: 'The previous extraction is still waiting for confirmation',
   savedToPromptLibraryToast: 'Saved to the prompt library',
-  saveToPromptLibraryFailed: 'Could not save to the prompt library: {{error}}',
   screenshotStyle: 'Web screenshot style',
   screenshotPromptTitle: 'Web screenshot prompt',
   sites: {

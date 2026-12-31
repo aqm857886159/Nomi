@@ -84,7 +84,7 @@ const REAL_PROBLEM_GATES = [
   'check:test-waits',
   'check:vocabularies',
   'check:icon-semantics',
-  // 纸面类里仍保留的：PR 正文与先查别人（原 check:prior-art 于 2026-11-23 T-8 并入 check:pr-judgement）。概念写口 check:concept-owners 2026-10-02 降为警告档、2026-10-19 用户拍板「改回挡合并」，见下方 REAL_PROBLEM_GATES 的末项
+  // 纸面类里仍保留的：PR 正文。概念写口 check:concept-owners 2026-10-02 降为警告档、2026-10-19 用户拍板「改回挡合并」，见下方 REAL_PROBLEM_GATES 的末项
   'check:pr-judgement',
   // 2026-10-19 用户拍板「改回挡合并（推荐）」：advisory 档下未登记边界从 37 攒到 121 而无人被拦，必须阻断
   'check:concept-owners',
@@ -427,6 +427,43 @@ test('SM-gates-B2 全量真实 ESLint 配置内存正反单测（9 道退役门�
       `${badNodeFile} 非法真 Node 语法应被 mjs-cjs-node-syntax/valid-node-syntax 拦截：${badNodeCode.trim()}`,
     )
   }
+
+  // ── 按中文字样判断（原 check-i18n-fragile-match）──
+  const byChinese = async (file, code) => (await errorsOf(file, code)).filter((m) => m.ruleId === 'chinese-text-match/no-restricted-syntax').length
+  assert.equal(await byChinese('src/textProbe.ts', 'export const a = (s: string) => s.includes("超时了") || s.includes(`${s}未开通`)\n'), 2)
+  assert.equal(await byChinese('src/textProbe.ts', 'export const a = (s: string) => s.includes("timeout") || ["超时了"].includes(s)\n'), 0)
+
+  // ── 测试里的等待（原 check-test-waits 里能用一行选择器写的几条）──
+  const waits = async (file, code) => (await errorsOf(file, code)).map((m) => m.ruleId).filter((id) => id?.startsWith('test-waits/')).map((id) => id.slice(11))
+  const inTest = (body) => `import { act } from 'react'\nimport { expect, it, vi } from 'vitest'\nit('x', async () => {\n${body}\n})\nexport { act, vi }\n`
+  const nap = 'await new Promise((resolve) => setTimeout(resolve, 20))'
+  for (const body of [
+    `${nap}\nexpect(sent).toHaveLength(2)`,
+    `${nap}\nexpect(await read()).toEqual(['a'])`,
+    `await act(async () => { button.click(); ${nap} })`,
+  ]) assert.deepEqual(await waits('src/waitProbe.test.tsx', inTest(body)), ['wall-clock'], body)
+  for (const body of [
+    `${nap}\nexpect(sent).toEqual([])`,
+    `${nap}\nexpect(write).not.toHaveBeenCalled()`,
+    `${nap}\nexpect(stopped).toBe(false)`,
+    'await new Promise((resolve) => setTimeout(resolve, 0))\nexpect(sent).toHaveLength(2)',
+    'await vi.waitFor(() => expect(sent).toHaveLength(2))',
+  ]) assert.deepEqual(await waits('src/waitProbe.test.tsx', inTest(body)), [], body)
+  assert.deepEqual(await waits('scripts/waitProbe.node-test.mjs', `import assert from 'node:assert/strict'\n${nap}\nassert.equal(globalThis.started, 6)\n`), ['wall-clock'])
+  for (const body of [
+    'async function waitFor(check) { return check() }',
+    'const deadline = Date.now() + 500',
+    'while (Date.now() < startAt) { pause() }',
+    'const worker = `while (Date.now() < ${startAt}) {}`',
+  ]) assert.deepEqual(await waits('electron/pollProbe.test.ts', inTest(body)), ['private-poll'], body)
+  assert.deepEqual(await waits('electron/pollProbe.test.ts', inTest('const expired = new Date(Date.now() - 1000)')), [])
+  assert.deepEqual(await waits('tests/ux/probe.walk.mjs', 'await page.waitForFunction(async () => false)\nawait page["waitForFunction"]((async function () { return false }))\n'), ['async-predicate', 'async-predicate'])
+  assert.deepEqual(await waits('tests/ux/probe.walk.mjs', 'await page.waitForFunction(() => document.readyState === "complete")\n'), [])
+  for (const line of ["import '../../dist-electron/tools.js'", "export * from '../dist/index.js'", "await import('../../dist/tools.mjs')", "require('/checkout/dist/tools.cjs')"])
+    assert.deepEqual(await waits('tests/ux/support.mjs', `${line}\n`), ['built-artifact'], line)
+  assert.deepEqual(await waits('tests/ux/support.mjs', "import '@vendor/sdk/dist/index.js'\n"), [])
+  assert.deepEqual(await waits('src/a.test.ts', "import 'node:inspector'\nexport const t = performance.now()\n"), ['unit-profiler'])
+  assert.deepEqual(await waits('src/a.perf.test.ts', "import 'node:perf_hooks'\nexport const t = [performance.now(), Date['now'](), globalThis.performance.now(), process.hrtime.bigint(), process.cpuUsage()]\n"), Array(6).fill('perf-timing'))
 
   // ── B2-2: llm-stream-owner（禁 ai/@ai-sdk/* + 禁非主人 .streamSimple/.completeSimple）──
   for (const badImport of [

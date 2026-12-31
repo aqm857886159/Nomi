@@ -11,7 +11,7 @@ import type { ProjectAgentCommittedProposalRecord } from '../../../../electron/s
 import type { LanePart } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_RECEIPT_AUTHORITY_NOTE } from '../../../../electron/shared/agentLane/laneReceiptAuthority'
 import type { RecoveredAgentDraft } from '../projectAgentDraftRecovery'
-import { takeRecoveredAgentDraft } from '../projectAgentDraftRecovery'
+import { draftsOfConversation, takeRecoveredAgentDraft } from '../projectAgentDraftRecovery'
 import type { LaneDraftIntent } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import type { ComposerAttachment } from '../composer/composerAttachmentTypes'
 import { encodeMention } from '../../assets/promptMentions'
@@ -42,7 +42,7 @@ const fixture = vi.hoisted(() => {
   }
   return { state, owner: { subscriptionId: 'workspace-a', binding: { projectId: 'project-a', immutableProjectUuid: 'uuid-a' } } as { subscriptionId: string; binding?: { projectId?: string; immutableProjectUuid: string } } | null, say: vi.fn(), models: vi.fn(),
     prepareInput: vi.fn(), setPolicy: vi.fn(),
-    cancelQueued: vi.fn(), abort: vi.fn(), createLane: vi.fn(),
+    cancelQueued: vi.fn(), abort: vi.fn(), createLane: vi.fn(), selectLane: vi.fn(), confirm: vi.fn(), targetSession: 'session-other', operationId: 'op-1',
     full: false, running: false, compact: vi.fn(), editSummary: vi.fn(),
     record: null as ProjectAgentCommittedProposalRecord | null, undo: vi.fn(), projection: { lane: 'main', parts: [] as LanePart[] } }
 })
@@ -52,12 +52,20 @@ vi.mock('../../generationCanvas/agent/availableModels', async importOriginal => 
 vi.mock('react-i18next', async importOriginal => ({
   ...await importOriginal<typeof import('react-i18next')>(), useTranslation: () => ({ t: (key: string, detail?: { excess?: number }) => key === 'runtime.attachments.sendLimit' ? [key, detail?.excess].join(' ') : key }),
 }))
+function actionLanes() {
+  return [{ laneName: fixture.projection.lane, sessionId: 'session-main' }, { laneName: 'other', sessionId: fixture.targetSession }]
+}
+function actionProjection() {
+  return { ...fixture.projection, running: fixture.running, operationId: fixture.running ? fixture.operationId : undefined }
+}
+vi.mock('../../../design/confirmDialogStore', () => ({ confirmDialog: fixture.confirm }))
 vi.mock('../lane/laneClient', () => ({ laneClient: { context: () => fixture.owner, say: fixture.say,
   setPolicy: fixture.setPolicy,
   prepareInput: () => fixture.prepareInput(),
   conversation: () => fixture.owner ? { workspaceId: (fixture.owner as { subscriptionId: string }).subscriptionId, laneName: fixture.projection.lane, sessionId: 'session-main' } : null,
-  lanes: () => [{ laneName: fixture.projection.lane, sessionId: 'session-main' }], createLane: fixture.createLane,
-  projection: () => fixture.projection, cancelQueued: fixture.cancelQueued, abort: fixture.abort,
+  lanes: actionLanes, createLane: fixture.createLane, selectLane: fixture.selectLane,
+  workspace: () => ({ workspaceId: fixture.owner?.subscriptionId, active: actionProjection(), lanes: actionLanes() }),
+  projection: actionProjection, cancelQueued: fixture.cancelQueued, abort: fixture.abort,
   compact: fixture.compact, editSummary: fixture.editSummary } }))
 vi.mock('../../workbenchStore', () => ({ useWorkbenchStore: Object.assign(
   (selector: (state: typeof fixture.state) => unknown) => selector(fixture.state), { getState: () => fixture.state, setState: (patch: Partial<typeof fixture.state> | ((state: typeof fixture.state) => Partial<typeof fixture.state>)) => Object.assign(fixture.state, typeof patch === 'function' ? patch(fixture.state) : patch) },
@@ -81,7 +89,7 @@ function mountActions(
     actions = useAgentPanelV4Actions(surface, {
       context: { full: fixture.full },
       running: fixture.running,
-      snapshot: { workspaceId: 'workspace-a', lanes: [{ laneName: fixture.projection.lane, sessionId: 'session-main' }], active: { lane: fixture.projection.lane, queues: [{ entryId: 'queued-1' }], ...active } },
+      snapshot: { workspaceId: 'workspace-a', lanes: actionLanes(), active: { lane: fixture.projection.lane, queues: [{ entryId: 'queued-1' }], ...active } },
       ...more,
     } as unknown as AgentPanelV4Data, onFull)
     if (latest) latest.current = actions
@@ -128,6 +136,10 @@ beforeEach(() => {
   fixture.prepareInput.mockReset().mockImplementation(async () => currentAddress())
   fixture.cancelQueued.mockReset()
   fixture.abort.mockReset()
+  fixture.confirm.mockReset()
+  fixture.targetSession = 'session-other'
+  fixture.operationId = 'op-1'
+  fixture.selectLane.mockReset().mockResolvedValue({ ok: true })
   fixture.createLane.mockReset().mockImplementation(async (lane: string) => { fixture.projection = { ...fixture.projection, lane }; return { ok: true } })
   fixture.full = false
   fixture.running = false
@@ -1026,10 +1038,147 @@ describe('点「新对话」', () => {
     ['这一段一句都没说过：不多建一段空的', { parts: [], queues: [] }, {}, 0],
     ['说过话了：建一段', { parts: [{ id: 'said' }], queues: [] }, {}, 1],
     ['这一段没打开成：还能建一段走开', { parts: [], queues: [] }, { connectionFailure: { ok: false } }, 1],
-    ['刚发出去还没回：建一段', { parts: [], queues: [] }, { running: true }, 1],
   ])('%s', (_name, active, more, times) => {
     fixture.createLane.mockReset().mockResolvedValue({ ok: true })
     mountActions('creation', undefined, undefined, active as never, more as never).newThread()
     expect(fixture.createLane).toHaveBeenCalledTimes(times)
+  })
+})
+
+describe('忙时切换对话', () => {
+  function open(running = true) {
+    fixture.running = running
+    fixture.createLane.mockResolvedValue({ ok: true })
+    const renderer = createReactTestRenderer()
+    const actions = mountActions('creation', renderer, undefined, { parts: [], queues: [] })
+    return { actions, close: renderer.close }
+  }
+
+  it('空闲时直接切换，点当前对话始终不发命令', () => {
+    const { actions, close } = open(false)
+    actions.activateThread('main')
+    actions.activateThread('other')
+    expect(fixture.selectLane.mock.calls).toEqual([['other', { laneName: 'main', sessionId: 'session-main', targetSessionId: 'session-other' }]])
+    expect(fixture.confirm).not.toHaveBeenCalled()
+    close()
+  })
+
+  it('仍渲染上个工程的会话时，不把切换请求交给新工程', () => {
+    fixture.owner = { subscriptionId: 'workspace-b' }
+    const { actions, close } = open(false)
+    actions.activateThread('other')
+    expect(fixture.confirm).not.toHaveBeenCalled()
+    expect(fixture.selectLane).not.toHaveBeenCalled()
+    close()
+  })
+
+  it.each(['新建', '切换'])('%s前等确认，取消后仍留在原对话，再点才可放行一次', async (kind) => {
+    const { actions, close } = open()
+    const go = () => kind === '新建' ? actions.newThread() : actions.activateThread('other')
+    const command = kind === '新建' ? fixture.createLane : fixture.selectLane
+    actions.activateThread('main')
+    expect(fixture.confirm).not.toHaveBeenCalled()
+    fixture.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    go()
+    actions.activateThread('other')
+    actions.newThread()
+    expect(fixture.confirm).toHaveBeenCalledTimes(1)
+    expect(fixture.createLane).not.toHaveBeenCalled()
+    expect(fixture.selectLane).not.toHaveBeenCalled()
+    await Promise.resolve()
+    expect(command).not.toHaveBeenCalled()
+    go()
+    await Promise.resolve()
+    expect(command).toHaveBeenCalledTimes(1)
+    expect(fixture.abort).not.toHaveBeenCalled()
+    close()
+  })
+
+  it('切聊暂存到原对话，即使新投影迟到也不覆盖输入框、不跨项目代次', async () => {
+    const binding = { projectId: 'project-a', immutableProjectUuid: 'uuid-a', projectGeneration: 7 }
+    fixture.owner = { subscriptionId: 'workspace-a', binding }
+    fixture.state.setProjectAgentDraft('')
+    const { actions, close } = open()
+    const original = { laneName: 'main', sessionId: 'session-main', binding }
+    fixture.confirm.mockResolvedValue(true)
+    fixture.selectLane.mockResolvedValue({ ok: true, restoredInput: [
+      { entryId: 'first', kind: 'follow-up', text: '同一句', displayText: '先看这句' },
+      { entryId: 'second', kind: 'steer', text: '同一句' },
+    ] })
+    actions.activateThread('other')
+    await vi.waitFor(() => expect(fixture.selectLane).toHaveBeenCalledOnce())
+    expect(fixture.state.projectAgentDraft).toBe('')
+    const drafts = fixture.state.projectAgentRecoveredDrafts
+    expect(draftsOfConversation(drafts, 'uuid-a', original)).toMatchObject([
+      { id: 'first', kind: 'follow-up', displayText: '先看这句' }, { id: 'second', kind: 'steer' },
+    ])
+    const other = { ...original, binding: { ...binding, projectGeneration: 8 } }
+    expect(draftsOfConversation(drafts, 'uuid-a', other)).toEqual([])
+    fixture.state.setProjectAgentDraft('已在编辑的新内容')
+    takeRecoveredAgentDraft('first', 'uuid-a', other)
+    expect(fixture.state.projectAgentDraft).toBe('已在编辑的新内容')
+    takeRecoveredAgentDraft('first', 'uuid-a', original)
+    expect(fixture.state.projectAgentDraft).toBe('同一句')
+    expect(fixture.state.projectAgentRecoveredDrafts.map(item => item.text)).toEqual(['同一句', '已在编辑的新内容'])
+    expect(fixture.say).not.toHaveBeenCalled()
+    close()
+  })
+
+  it('切聊失败已关闭旧订阅，仍先把草稿留给原会话，不当成新建成功', async () => {
+    const binding = { projectId: 'project-a', immutableProjectUuid: 'uuid-a', projectGeneration: 7 }
+    fixture.owner = { subscriptionId: 'workspace-a', binding }
+    const { actions, close } = open()
+    const carry = vi.fn()
+    fixture.confirm.mockResolvedValueOnce(true)
+    fixture.createLane.mockImplementationOnce(async () => {
+      fixture.owner = null
+      return { ok: false, code: 'agent_lane_execute_failed', diagnostic: 'agent_lane_execute_failed',
+        restoredInput: [{ entryId: 'pending', kind: 'follow-up', text: '只归原段' }] }
+    })
+    actions.newThread(carry)
+    await vi.waitFor(() => expect(fixture.state.projectAgentRecoveredDrafts).toHaveLength(1))
+    expect(fixture.state.projectAgentRecoveredDrafts[0]).toMatchObject({ id: 'pending', text: '只归原段',
+      conversation: { laneName: 'main', sessionId: 'session-main', binding } })
+    expect(fixture.state.projectAgentDraft).toBe('keep this draft')
+    expect(carry).not.toHaveBeenCalled()
+    expect(fixture.say).not.toHaveBeenCalled()
+    close()
+  })
+
+  it('取消不带草稿，确认后等新建成功再带，期间再点不重发', async () => {
+    const { actions, close } = open()
+    const carry = vi.fn()
+    const created = deferred()
+    fixture.confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    fixture.createLane.mockReturnValueOnce(created.promise)
+    actions.newThread(carry)
+    await Promise.resolve()
+    expect(carry).not.toHaveBeenCalled()
+    actions.newThread(carry)
+    await Promise.resolve()
+    actions.activateThread('other')
+    expect(fixture.confirm).toHaveBeenCalledTimes(2)
+    expect(fixture.createLane).toHaveBeenCalledOnce()
+    expect(fixture.selectLane).not.toHaveBeenCalled()
+    expect(carry).not.toHaveBeenCalled()
+    created.resolve({ ok: true })
+    await vi.waitFor(() => expect(carry).toHaveBeenCalledOnce())
+    close()
+  })
+
+  it.each(['换工程', '换对话', '目标已重建', '回复已结束', '下一轮已开始', '离开面板'])('确认前%s，不把旧决定交给新对话', async reason => {
+    const { actions, close } = open()
+    fixture.confirm.mockResolvedValue(true)
+    actions.activateThread('other')
+    if (reason === '换工程') fixture.owner = { subscriptionId: 'workspace-b' }
+    if (reason === '换对话') fixture.projection.lane = 'third'
+    if (reason === '目标已重建') fixture.targetSession = 'new-session'
+    if (reason === '回复已结束') fixture.running = false
+    if (reason === '下一轮已开始') fixture.operationId = 'op-2'
+    if (reason === '离开面板') close()
+    await Promise.resolve()
+    expect(fixture.confirm).toHaveBeenCalledOnce()
+    expect(fixture.selectLane).not.toHaveBeenCalled()
+    if (reason !== '离开面板') close()
   })
 })

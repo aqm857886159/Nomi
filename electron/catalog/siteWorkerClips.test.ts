@@ -29,7 +29,7 @@ function bucketWith(entries: Record<string, { bytes: Uint8Array; type: string }>
 
 const env = (bucket?: ClipsBucket): WorkerEnv => ({
   ASSETS: { fetch: async () => new Response("asset", { status: 200 }) },
-  CLIPS: bucket,
+  CLIPS: bucket as WorkerEnv["CLIPS"], // /clips/* 只用到 get
 });
 
 const fixedLength = (globalThis as { FixedLengthStream?: unknown }).FixedLengthStream;

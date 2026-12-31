@@ -39,24 +39,24 @@ export const SHOT_TABLE_READ_LIMITS = Object.freeze({
 const identitySchema = z.string().trim().min(1);
 const boundedText = (max: number) => z.string().max(max);
 
-const shotTableReadColumnSchema = z.object({
+const shotTableReadColumnSchema = z.strictObject({
   columnId: identitySchema,
   /** 内置列 = 列 id（shotSize / motion / visual / dialogue / onScreenText / mood）；自定义列 = 用户起的名字。 */
   label: boundedText(SHOT_TABLE_READ_LIMITS.columnLabelCharacters),
   custom: z.literal(true).optional(),
-}).strict();
+});
 
-const shotTableReadRowSchema = z.object({
+const shotTableReadRowSchema = z.strictObject({
   rowId: identitySchema,
   /** 用户在表里看到的那个镜号（表的 `order`）。「镜 3」= shot 3。 */
-  shot: z.number().finite(),
-  startSeconds: z.number().finite().nonnegative(),
-  endSeconds: z.number().finite().nonnegative(),
-  durationSeconds: z.number().finite().nonnegative(),
+  shot: z.number(),
+  startSeconds: z.number().nonnegative(),
+  endSeconds: z.number().nonnegative(),
+  durationSeconds: z.number().nonnegative(),
   /** 用户在表里勾了这一行。 */
   selected: z.literal(true).optional(),
   /** 可见列的非空格子，键是 `columns[].columnId`。 */
-  cells: z.record(boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters)),
+  cells: z.record(z.string(), boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters)),
   /** 读图腿照原片这一镜写的图片提示词：说的是原片长什么样，不是新片该长什么样。 */
   imagePrompt: boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters).optional(),
   /** 运镜提示词——只在和 `motion` 列不同时给（两者同源，相同就不重复占预算）。 */
@@ -64,42 +64,42 @@ const shotTableReadRowSchema = z.object({
   /** 这一镜没读出来（读图失败）；原因在 failureReason。 */
   unread: z.literal(true).optional(),
   failureReason: boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters).optional(),
-}).strict();
+});
 
-const seconds = z.number().finite().nonnegative();
+const seconds = z.number().nonnegative();
 /** 字段的意思见 `filmRhythm.ts`。 */
-const rhythmSchema = z.object({
+const rhythmSchema = z.strictObject({
   secondsPerShot: seconds,
   secondsPerShotByThird: z.tuple([seconds, seconds, seconds]),
-  shotsInFirst3Seconds: z.number().int().nonnegative(),
-  shotsInOpening: z.array(z.object({ seconds, shots: z.number().int().nonnegative() }).strict()).max(3),
+  shotsInFirst3Seconds: z.int().nonnegative(),
+  shotsInOpening: z.array(z.strictObject({ seconds, shots: z.int().nonnegative() })).max(3),
   spokenPerSecond: seconds.optional(),
-  longestSilence: z.object({ startSeconds: seconds, endSeconds: seconds }).strict().optional(),
-  shotsWithScreenText: z.number().int().nonnegative(),
-}).strict();
+  longestSilence: z.strictObject({ startSeconds: seconds, endSeconds: seconds }).optional(),
+  shotsWithScreenText: z.int().nonnegative(),
+});
 
-export const canvasReadShotTableSchema = z.object({
+export const canvasReadShotTableSchema = z.strictObject({
   /** 拆解的生命周期，词表 = 分镜表文档自己的那一份。 */
   status: deconstructionShotTableSchema.shape.source.shape.status,
   sourceNodeId: identitySchema,
-  durationSeconds: z.number().finite().nonnegative().optional(),
+  durationSeconds: z.number().nonnegative().optional(),
   /** 表顶上那句话（拆失败 / 半成的原因）。 */
   notice: boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters).optional(),
   /** 拆解进行中那句更细的进度。 */
   progress: boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters).optional(),
   columns: z.array(shotTableReadColumnSchema).max(SHOT_TABLE_READ_LIMITS.columns),
   /** 表里一共多少行（rows 可能因为上限没放全）。 */
-  rowCount: z.number().int().nonnegative(),
+  rowCount: z.int().nonnegative(),
   /** 从整张表算出来的节奏（不受 rows 放没放全影响）；还没拆出镜头就没有。 */
   rhythm: rhythmSchema.optional(),
   /** 用户勾选的镜号，按表序。 */
-  selectedShots: z.array(z.number().finite()).max(SHOT_TABLE_READ_LIMITS.selectedShots),
+  selectedShots: z.array(z.number()).max(SHOT_TABLE_READ_LIMITS.selectedShots),
   /** 照着这张表写的新镜头里，用户说「不拍了」的那几个节点。没有就缺席。 */
   droppedNodeIds: z.array(identitySchema).max(SHOT_TABLE_READ_LIMITS.selectedShots).optional(),
   rows: z.array(shotTableReadRowSchema).max(SHOT_TABLE_READ_LIMITS.rows),
   /** 有行没放进 rows，或有格子 / 列被截断。 */
   truncated: z.literal(true).optional(),
-}).strict();
+});
 
 export type CanvasReadShotTable = z.infer<typeof canvasReadShotTableSchema>;
 type ReadRow = CanvasReadShotTable["rows"][number];

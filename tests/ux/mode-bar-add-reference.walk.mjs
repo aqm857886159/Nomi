@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
+import { buildPng } from './_mcpL2Fixture.mjs'
 import { DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectVisible, clickOrFail, proveProbe, screenshotSettled } from './_assert.mjs'
 import { composerPlus, plusFileInput } from './_composerPlus.mjs'
 import { canvasAddBar, newProjectEntry } from './_shell.mjs'
@@ -40,14 +41,13 @@ function writeTinyWav(target) {
   header.writeUInt32LE(16000, 28); header.writeUInt16LE(2, 32); header.writeUInt16LE(16, 34); header.write('data', 36); header.writeUInt32LE(data.length, 40)
   fs.writeFileSync(target, Buffer.concat([header, data]))
 }
-const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 const wav = path.join(tempRoot, 'voice.wav')
 writeTinyWav(wav)
 const pngA = path.join(tempRoot, 'frame-a.png')
 const pngB = path.join(tempRoot, 'frame-b.png')
-fs.writeFileSync(pngA, Buffer.from(PNG_1PX, 'base64'))
+fs.writeFileSync(pngA, buildPng(1, 1, [20, 120, 200, 255]))
 // 第二张要是另一张图：同样的字节导入后是同一个地址，会被当成「已经放过」静默跳过。
-fs.writeFileSync(pngB, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGM4oaEBAALUARkFUI+kAAAAAElFTkSuQmCC', 'base64'))
+fs.writeFileSync(pngB, buildPng(1, 1, [210, 65, 50, 255]))
 
 const { app, win } = await launchNomiApp({
   name: 'mode-bar-add-reference', userDataDir, settingsDir: userDataDir, projectsDir,
@@ -110,7 +110,15 @@ async function scenario(lang, locale) {
   record(`${lang} · 文生视频空节点「+」给图 / 视频 / 音频（accept=${empty.accept}）`)
   await shot(`${lang}-01-text-plus-picker`)
   await empty.input.setInputFiles(wav)
-  await expect.poll(() => readModeCell(composer, locale), { message: '放了音频后方式格应自己换成全能参考', timeout: DEFAULT_TIMEOUT_MS }).toBe(modeName(locale, 'reference'))
+  await expect.poll(async () => {
+    const [mode, tiles, mentions] = await Promise.all([
+      readModeCell(composer, locale),
+      composer.locator('[data-reference-row] [data-asset-tile]').evaluateAll(items => items.map(item => item.dataset.assetTile)),
+      composer.locator('[data-asset-mention]').count(),
+    ])
+    return { mode, tiles, mentions }
+  }, { message: '上传一次音频，参考行和提示词各有一处，方式切成全能参考', timeout: DEFAULT_TIMEOUT_MS })
+    .toEqual({ mode: modeName(locale, 'reference'), tiles: ['audio'], mentions: 1 })
   record(`${lang} · 「+」上传音频 → 方式格「${modeName(locale, 'reference')}」`)
   await shot(`${lang}-02-audio-to-reference`)
 

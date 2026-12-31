@@ -2,7 +2,7 @@ import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projec
 import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { logWarn } from "../logging/logger";
 import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
-import { hasLegacyProjectFileAsync, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
+import { migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import { isWorkspaceBoundaryError, readWorkspaceManifestAsync, readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { WorkspaceManifestLockBusyError } from "./workspaceManifestLock";
 import { canMigrateWorkspaceMedia, hasWorkspaceReadTarget, nativeDirectoryInstanceAsync, WorkspaceFolderChangedError } from "./workspaceSyncBaseline";
@@ -21,14 +21,12 @@ import {
 export const openedRecord = (manifest: WorkspaceProjectRecordV2, rootPath: string, phase?: "before-replay"): WorkspaceProjectRecordV2 =>
   normalizeWorkspaceProjectRecord({ ...withShotDialogueInPrompt(repairCanvasLogDamage(manifest, rootPath), phase), lastKnownRootPath: rootPath });
 
-export async function readManifestOrMigrateLegacyAsync(
+async function readManifestOrMigrateLegacyAsync(
   rootPath: string, registered: { settingsRoot: string; projectId: string; instance?: string },
 ): Promise<WorkspaceProjectRecordV2 | null> {
   const manifest = (await readWorkspaceManifestSnapshotAsync(rootPath))
     ?? await readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
-  if (manifest) return manifest;
-  if (!(await hasLegacyProjectFileAsync(rootPath))) return null;
-  return migrateLegacyProjectFolderAsync(rootPath);
+  return manifest ?? migrateLegacyProjectFolderAsync(rootPath);
 }
 
 export async function readWorkspaceProjectAsync(

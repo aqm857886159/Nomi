@@ -14,14 +14,14 @@ metadata:
       kind: skill
       indexTier: search-only
       title:
-        zh-CN: "漫剧老李 V9 工业化套件"
-        en: "Manju Laoli V9 Industrial Suite"
+        zh-CN: "短剧与漫剧制作"
+        en: "Short-drama production"
       summary:
         zh-CN: "整合 1 总控 + 10 子引擎的短剧/漫剧工业化知识库：剧本、资产模板、空间调度、打戏、FACS 与投喂质检规约（纯知识层）。"
         en: "Consolidated V9.0.0 industrial short-drama & manju suite (1 master + 10 engines): script, asset templates, blocking, combat, FACS & QC rules."
       creatorSummary:
-        zh-CN: "短剧与漫剧全流程制作参考库，涵盖剧本、资产设定、调度、动作戏与成片质检。"
-        en: "End-to-end short-drama production kit covering scripts, asset sheets, blocking, action, and review."
+        zh-CN: "短剧与漫剧全流程制作参考库，涵盖剧本、人物与场景设定、调度、动作戏与成片自查。"
+        en: "End-to-end short-drama production guide covering scripts, character sheets, blocking, action, and review."
       appliesTo:
         - text
         - image

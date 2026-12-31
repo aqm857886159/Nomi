@@ -1,3 +1,5 @@
+import { isJsonRecord } from '../jsonUtils.js';
+import { isTimelineTool } from '../shared/timeline/timelineTools.js';
 import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
 import { hasCredentialBearingDiagnostic, laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
 // Agent lane · 中断工具恢复与工具结算辅助
@@ -27,6 +29,7 @@ export function fallbackToolFailure(toolName: string, abortRequested?: boolean) 
 }
 
 export interface QueuedMessageRecord {
+  readonly order: number;
   readonly submittedAt?: number;
   readonly entryId: string;
   readonly kind: 'steer' | 'followUp';
@@ -222,7 +225,9 @@ export function settleLaneToolResult(input: {
     return { details, content: [{ type: 'text' as const, text: contentText }] };
   }
   if (appliedDirectly && !isError) {
-    const undoNote = '\n[Applied directly; user can undo with Cmd+Z / Ctrl+Z.]';
+    // 预授权只说明工具支持撤销。已有画幅间的切换和幂等请求都不产生撤销步骤。
+    const undoable = !isTimelineTool(toolCall.name) || (isJsonRecord(result.details) && typeof result.details.changeId === 'string');
+    const undoNote = undoable ? '\n[Applied directly; user can undo with Cmd+Z / Ctrl+Z.]' : '';
     return {
       content: [{ type: 'text' as const, text: `${text}${undoNote}${stop ? `\n\n${stop}` : ''}` }],
     };

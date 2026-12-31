@@ -21,7 +21,7 @@
 // 对照今天：`agentPanelV4Projection.sortedItems()` 拿 `createdAt` 加数组下标排一遍，
 // 是因为宿主那边的记录本来就没有可信顺序。那个 `sort` 在阶段 4 会被整个删掉。
 import type { AssistantMessage, JsonValue, Usage } from '@earendil-works/pi-ai';
-import type { LaneSnapshot } from './laneSnapshotTypes.js';
+import type { LaneQueueItem, LaneSnapshot } from './laneSnapshotTypes.js';
 
 export type { LaneSnapshot } from './laneSnapshotTypes.js';
 import { draftInputFromMessage, isLaneInputMessage } from './laneInputMessage.js';
@@ -240,9 +240,13 @@ function projectQueues(snapshot: LaneSnapshot): LaneQueuedMessage[] {
   for (const item of snapshot.queues) {
     if (item.kind === 'write') continue;
     // 拿不出文本的（纯图片插话）不编一个占位串：面板画一行空白，比画一句我们编的话诚实。
-    queued.push({ entryId: item.entryId, kind: QUEUE_KIND[item.kind], ...draftInputFromMessage(item.message) });
+    queued.push(projectQueuedMessage(item));
   }
   return queued;
+}
+
+export function projectQueuedMessage(item: Exclude<LaneQueueItem, { kind: 'write' }>): LaneQueuedMessage {
+  return { entryId: item.entryId, kind: QUEUE_KIND[item.kind], ...draftInputFromMessage(item.message) };
 }
 
 /** pi 的 camelCase 队列词 → 中立层的词表。两侧各自的拼写习惯，一张表管死。 */
@@ -466,6 +470,7 @@ export function projectLaneSnapshot(
       ? { model: { ...snapshot.configuration.model } } : {}),
     parts,
     running: snapshot.operation !== null,
+    ...(snapshot.operation?.id ? { operationId: snapshot.operation.id } : {}),
     ...(retry ? { retry: { attempt: retry.attempt, maxAttempts: retry.maxAttempts,
       nextAttemptAt: retry.nextAttemptAt } } : {}),
     ...(snapshot.operation?.compacting ? { compacting: true } : {}),
@@ -478,7 +483,8 @@ export function projectLaneSnapshot(
       cacheReadTokens: usage.cacheRead,
       cacheWriteTokens: usage.cacheWrite,
       totalTokens: usage.totalTokens,
-      cost: costMetric(snapshot, facts.pricing, walk.sawSettledTurn),
+      // 持久会话按各次请求的历史依据汇总。一次性请求没有会话。
+      ...(snapshot.stats.chatCosts ?? { cost: costMetric(snapshot, facts.pricing, walk.sawSettledTurn) }),
       context: facts.context ?? NOT_MEASURED,
       reasoningTokens: reasoningMetric(facts.supportedThinkingLevels, walk),
     },

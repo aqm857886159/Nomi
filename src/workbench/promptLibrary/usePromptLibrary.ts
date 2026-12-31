@@ -1,3 +1,4 @@
+import { userFailureText } from '../observability/userText'
 import React from 'react'
 import { fetchPromptLibrary, type LibraryPrompt } from '../api/promptLibraryApi'
 import { useTranslation } from 'react-i18next'
@@ -39,7 +40,7 @@ export function usePromptLibrary(opened: boolean): State & { reload: () => void 
             loading: false,
             loaded: true,
             failed: true,
-            error: error instanceof Error ? error.message : t('runtime.promptLibrary.loadFailed'),
+            error: userFailureText('libraries.prompt.fetchFailed', error, 'libraries.prompt.fetchFailedHint'),
           })
         })
     },

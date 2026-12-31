@@ -1,7 +1,7 @@
 // Rebuildable views of pi entries. No second session writer or raw JSONL parser.
 import { applyTraceRedactions } from './laneTraceRedaction.mjs';
 import { dirname, join } from 'node:path';
-import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
+import type { LaneEntry, LaneUsageEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { LaneSession, LaneSessionMetadata } from './laneSession.mjs';
 import { redactDeep } from '../shared/redaction/redactKernel.js';
 import { draftInputFromMessage, isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
@@ -120,6 +120,61 @@ export function traceSafeValue(value: unknown, secrets: readonly string[] = []):
   return value;
 }
 
+// 一次恢复可接着同一句话说。逐行匹配 (fromTipId, tipId]，不拿最后一次的模型套整句。
+export function runsFor(entries: readonly LaneEntry[], byId: Map<string, LaneEntry>) {
+  const result = new Map<string, LaneTraceRun | null>();
+  for (const note of entries) {
+    if (note.type !== 'custom' || note.customType !== LANE_TRACE_NOTE) continue;
+    const run = note.data as unknown as LaneTraceRun | undefined;
+    if (!run?.model || typeof run.model.provider !== 'string' || !run.tipId) continue;
+    const path = new Set<string>();
+    let id: string | null = run.tipId;
+    while (id && id !== run.fromTipId && !path.has(id)) {
+      const entry = byId.get(id);
+      if (!entry) break;
+      path.add(id);
+      id = entry.parentId;
+    }
+    if (id !== run.fromTipId) continue;
+    for (const key of path) result.set(key, result.has(key) ? null : run);
+  }
+  return {
+    runs: result,
+    // 老用量没有备注，沿用当时的轨迹。新要点独立计价，只有发起和写回同属一次运行才有可能算给这一句。
+    summaryBasis(entry: LaneUsageEntry) {
+      if (entry.kind !== 'compaction' || entry.note === undefined) return undefined;
+      // A damaged note cannot borrow the price or turn of the run that happened to finish next.
+      if (!entry.model || typeof entry.note !== 'string') return null;
+      const { pricing, tipId } = summaryOrigin(entry.note);
+      if (pricing !== 'priced' && pricing !== 'free' && pricing !== 'unpriced') return null;
+      const run = result.get(entry.id);
+      const source = typeof tipId === 'string' ? byId.get(tipId) : undefined;
+      const sameRun = source && !isTurnInput(source) && source.seq < entry.seq && result.get(source.id) === run
+        && runBasis(run, entry)?.pricing === pricing;
+      return { provider: entry.provider, pricing, source: sameRun ? source.id : null };
+    },
+  };
+}
+
+export function isTurnInput(entry: LaneEntry): boolean {
+  return entry.type === 'message' && (entry.message.role === 'user' || isLaneInputMessage(entry.message));
+}
+
+export function runBasis(run: LaneTraceRun | null | undefined, request?: LaneTraceRun['model']) {
+  if (!run || (request && (request.provider !== run.model.provider || request.model !== run.model.model))) return undefined;
+  return { provider: run.model.provider, pricing: run.pricing };
+}
+
+function summaryOrigin(note: string): { pricing?: unknown; tipId?: unknown } {
+  // pi 的 note 是自由文本。只有价态、没有出处时，仍可计入会话。
+  if (!note.startsWith('{')) return { pricing: note };
+  try {
+    return JSON.parse(note);
+  } catch {
+    return {};
+  }
+}
+
 export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string, settled?: SettledRun): LaneTraceTurn[] {
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const approvalByCallId = new Map<string, LaneApprovalDecision>();
@@ -136,6 +191,7 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
       }
     }
   }
+  let coverage: ReturnType<typeof runsFor> | undefined;
   const turns = new Map<string, LaneTraceTurn>();
   const resultByCall = new Map<string, Extract<import('@earendil-works/pi-agent-core').AgentMessage, { role: 'toolResult' }>>();
   const rawCosts = new Map<string, number>();
@@ -149,7 +205,7 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
     return undefined;
   };
   for (const entry of entries) {
-    if (entry.type === 'message' && (entry.message.role === 'user' || isLaneInputMessage(entry.message))) {
+    if (entry.type === 'message' && isTurnInput(entry)) {
       turns.set(entry.id, {
         schemaVersion: 1, sessionId, turnId: entry.id, timestamp: entry.timestamp,
         spanName: 'invoke_agent Nomi', prompt: draftInputFromMessage(entry.message).text, response: '', models: [],
@@ -180,6 +236,11 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
           });
         }
       }
+    }
+    if (entry.type === 'usage' && entry.kind === 'compaction' && entry.note !== undefined) {
+      coverage ??= runsFor(entries, byId);
+      const summary = coverage.summaryBasis(entry);
+      if (!summary || owner(summary.source) !== turn) continue;
     }
     if ((entry.type === 'compaction' || entry.type === 'branch_summary' || entry.type === 'usage') && entry.usage) {
       for (const key of Object.keys(turn.tokens) as (keyof LaneTraceTurn['tokens'])[]) turn.tokens[key] += entry.usage[key];

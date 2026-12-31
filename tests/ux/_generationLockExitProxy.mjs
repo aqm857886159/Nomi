@@ -10,13 +10,14 @@ export function createLockExitJourneyProxy({ target, imageModel, maxImages }) {
   return createGenerationLockExitProxy({ target, imageModel, maxImages, fakeDelayMs: LOCK_EXIT_JOURNEY_REPLY_HOLD_MS })
 }
 
-/** Test-only fault boundary: forward bytes unchanged, reject concurrency, or discard one accepted reply. */
+/** Test-only fault boundary: forward bytes unchanged, refuse an image, or discard one accepted reply. */
 export async function createGenerationLockExitProxy({ target, imageModel, fakeDelayMs = 0, maxImages = 14 }) {
   const records = []
   let active = 0
   let dropNext = false
   let dropMatch = null
   let limit = 2
+  let rateLimitFrom = 0, rateLimitUntil = 0
   // Every request still open (any path): the away walk only moves the clocks while nothing is in flight.
   let open = 0
   const server = http.createServer(async (req, res) => {
@@ -31,10 +32,16 @@ export async function createGenerationLockExitProxy({ target, imageModel, fakeDe
       let parsed
       try { parsed = JSON.parse(body.toString()) } catch { res.writeHead(400).end(); return }
       if (parsed.model !== imageModel || records.filter(r => r.forwarded).length >= maxImages) { res.writeHead(403).end(); return }
+      // A busy provider queues the shot. A plain 429 exercises the terminal failure surface.
+      const rateLimited = records.length >= rateLimitFrom && records.length < rateLimitUntil
       const references = parsed.image ?? parsed.images ?? parsed.image_urls
-      record = { at: Date.now(), sequence: records.length + 1, model: parsed.model, resolution: parsed.resolution, prompt: redact(parsed.prompt), referenceCount: Array.isArray(references) ? references.length : references ? 1 : 0, forwarded: false, rejected: active >= limit, dropped: false }
+      record = { at: Date.now(), sequence: records.length + 1, model: parsed.model, resolution: parsed.resolution, prompt: redact(parsed.prompt), referenceCount: Array.isArray(references) ? references.length : references ? 1 : 0, forwarded: false, rejected: rateLimited || active >= limit, dropped: false }
       records.push(record)
-      if (record.rejected) { res.writeHead(429, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'concurrency limit exceeded; too many simultaneous requests' } })); return }
+      if (record.rejected) {
+        const message = rateLimited ? 'rate limited' : 'concurrency limit exceeded; too many simultaneous requests'
+        res.writeHead(429, { 'content-type': 'application/json' }).end(JSON.stringify({ error: { message } }))
+        return
+      }
       active++
       record.forwarded = true
       record.dropped = dropNext || (dropMatch !== null && String(parsed.prompt).includes(dropMatch))
@@ -69,6 +76,11 @@ export async function createGenerationLockExitProxy({ target, imageModel, fakeDe
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   return { origin: `http://127.0.0.1:${server.address().port}`, records,
     setLimit(value) { limit = value }, dropNextReply() { dropNext = true }, dropNextReplyMatching(value) { dropMatch = value },
+    // Count eligible image POSTs relative to this action, independently of receipt timing.
+    rateLimitNextImages(count = 1, { after = 0 } = {}) {
+      rateLimitFrom = records.length + after
+      rateLimitUntil = rateLimitFrom + count
+    },
     inFlight: () => open,
     async close() { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) },
   }

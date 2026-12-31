@@ -421,7 +421,22 @@ test('依赖漏洞扫描是 Quality Gate 必须等的一项：没跑、跳过、
   assert.ok(workflow.jobs.quality.needs.includes('dependency-audit'))
   const called = load(fs.readFileSync(path.join(repoRoot, audit.uses), 'utf8'))
   assert.deepEqual(Object.keys(called.on).sort(), ['schedule', 'workflow_call', 'workflow_dispatch'], 'PR 上只经 Quality Gate 跑，不另开一处判')
-  assert.ok(runCommands(called.jobs.audit).some((run) => run.startsWith('node scripts/dependency-audit.mjs')))
+  assert.equal(audit.needs, 'scope')
+  assert.equal(audit.with.base, "${{ github.event_name == 'push' && github.event.before || needs.scope.outputs.base_sha }}")
+  // 真跑那一步（git / node 换成只记参数的桩）：请求类触发带比对提交，空的也带上（脚本自己红）；其余扫全部。
+  const step = called.jobs.audit.steps.find((candidate) => candidate.run?.includes('dependency-audit.mjs'))
+  assert.equal(step.env.BASE_SHA, '${{ inputs.base }}')
+  assert.equal(step.env.EVENT_NAME, '${{ github.event_name }}')
+  const calls = (event, base) => spawnSync('bash', ['-e', '-c', `git() { echo "git $*"; }; node() { echo "node $#:$*"; }\n${step.run}`], {
+    encoding: 'utf8', env: { PATH: process.env.PATH, EVENT_NAME: event, BASE_SHA: base },
+  }).stdout.trim().split('\n')
+  for (const event of ['pull_request', 'merge_group', 'push']) {
+    assert.deepEqual(calls(event, 'abc'), ['git fetch --no-tags --depth=1 origin abc', 'node 5:scripts/dependency-audit.mjs --since abc --report osv-report.json'], event)
+    assert.deepEqual(calls(event, ''), ['node 5:scripts/dependency-audit.mjs --since  --report osv-report.json'], event)
+  }
+  for (const event of ['schedule', 'workflow_dispatch']) {
+    assert.deepEqual(calls(event, 'abc'), ['node 3:scripts/dependency-audit.mjs --report osv-report.json'], event)
+  }
   const script = workflow.jobs.quality.steps.find((step) => step.name === 'Require every validation surface').run
   const lines = script.split('\n').filter((line) => line.includes("needs['dependency-audit'].result"))
   assert.equal(lines.length, 1)
@@ -647,18 +662,31 @@ test('Linux walkthrough job builds once and keeps only smoke, journey, and criti
 
 test('E2E walkthrough job is a shard matrix whose plan covers every walkthrough exactly once', () => {
   const desktop = workflow.jobs['desktop-linux']
-  // 选中弹层普查开三片；没选中只剩走查，两片。片数和计划步的 --walks-only 看同一个开关，两边不会各说各话。
-  assert.deepEqual(desktop.strategy, { 'fail-fast': false, matrix: { shard: "${{ fromJSON(needs.scope.outputs.popup == 'true' && '[1,2,3]' || '[1,2]') }}" } })
+  // 只开桌面冒烟时一片跑完。任何额外走查、未知或缺失的开关都保留原来的并行度。
+  const { shard } = desktop.strategy.matrix
+  assert.deepEqual(desktop.strategy, { 'fail-fast': false, matrix: { shard } })
+  const smokeOnly = { popup: 'false', desktop: 'true', journeys: 'false', canvas: 'none', spend_walks: 'false', disclosure_walks: 'false' }
+  const shards = (overrides = {}) => vm.runInNewContext(/^\$\{\{ (.+) \}\}$/.exec(shard)[1], {
+    fromJSON: JSON.parse, needs: { scope: { outputs: { ...smokeOnly, ...overrides } } },
+  }, { timeout: 1000 })
+  assert.deepEqual(shards(), [1])
+  assert.deepEqual(shards({ popup: 'true' }), [1, 2, 3])
+  for (const extra of [{ journeys: 'true' }, { canvas: 'critical' }, { canvas: 'full' }, { spend_walks: 'true' }, { disclosure_walks: 'true' }, { desktop: 'false' }]) {
+    assert.deepEqual(shards(extra), [1, 2])
+  }
+  for (const key of Object.keys(smokeOnly)) assert.deepEqual(shards({ [key]: '' }), [1, 2])
   const shardTotal = 3
   const plan = desktop.steps.find((step) => step.id === 'plan')
   assert.equal(plan.run, "node scripts/e2e-shards.mjs --shard ${{ matrix.shard }}/${{ strategy.job-total }} --github-output ${{ needs.scope.outputs.popup != 'true' && '--walks-only' || '' }}")
-  // 真跑一遍计划步：两片合起来恰好是全部走查，一格普查都不排，而且两片差不到两分钟。
-  const walkBins = [1, 2].map((shard) => {
+  // 用真实计划步核对一片与两片都分到全部走查，一格普查都不排。
+  const walkUnits = (part) => {
     const output = path.join(makeTempDir('nomi-walk-shards-'), 'output')
-    const log = execFileSync(process.execPath, ['scripts/e2e-shards.mjs', '--shard', `${shard}/2`, '--github-output', '--walks-only'], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: output } })
+    const log = execFileSync(process.execPath, ['scripts/e2e-shards.mjs', '--shard', part, '--github-output', '--walks-only'], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: output } })
     assert.match(log, /普查 0 格/)
     return fs.readFileSync(output, 'utf8').match(/^units=\|(.+)\|$/m)[1].split('|')
-  })
+  }
+  assert.deepEqual(walkUnits('1/1').sort(), E2E_UNITS.map((unit) => unit.id).sort())
+  const walkBins = ['1/2', '2/2'].map(walkUnits)
   assert.deepEqual(walkBins.flat().sort(), E2E_UNITS.map((unit) => unit.id).sort())
   const walkSeconds = walkBins.map((ids) => E2E_UNITS.filter((unit) => ids.includes(unit.id)).reduce((sum, unit) => sum + unit.seconds, 0))
   assert.ok(Math.abs(walkSeconds[0] - walkSeconds[1]) < 120, `两片 ${walkSeconds.join(' / ')} 秒`)

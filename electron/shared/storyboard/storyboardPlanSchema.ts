@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { LEGACY_OMITTED_SHOT_KIND, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { SHOT_FIELDS, planModelChoiceShape, referenceBindingsSchema, shotLearnedFromSchema, storedShape } from './shotFields'
-import { checkShotFrameInvariants, migrateLegacyShotKeyframeInput, migrateSavedShotKeyframeInput, savedFrameFields } from './shotFrames'
+import { migrateSavedShotInput } from './shotFrameResolver'
+import { checkShotFrameInvariants, migrateLegacyShotKeyframeInput, savedFrameFields } from './shotFrames'
 export { shotLearnedFromSchema }
 import { jsonTolerantArray } from '../agentCapabilities/jsonArgTolerance'
 import { admitNumber } from '../videoCapabilities/paramValue'
@@ -23,7 +24,7 @@ export const draftPlanAnchorSchema = z.object({
   referenceKind: z.enum(['image', 'video', 'audio']).optional(),
   referenceSourceNodeId: z.string().min(1).optional(),
   ...planModelChoiceShape,
-  params: z.record(z.unknown()).optional(), referenceBindings: referenceBindingsSchema.optional(),
+  params: z.record(z.string(), z.unknown()).optional(), referenceBindings: referenceBindingsSchema.optional(),
 })
 
 const storyboardProfileSchema = z.object({
@@ -39,7 +40,7 @@ const storyboardProfileSchema = z.object({
 
 /** 一镜。有哪些格、键的先后都照 `SHOT_FIELDS`，这里只加两格身份。要加一格内容，去那张表里加一行。 */
 export const planShotSchema = z.object({
-  index: z.number().int(),
+  index: z.int(),
   shotId: z.string().min(1).optional().describe('Stable shot id; the host assigns one when omitted.'),
   ...storedShape(SHOT_FIELDS),
 })
@@ -49,8 +50,8 @@ export const planShotSchema = z.object({
  * 同时校验画面不变量（帧 ID 唯一、首尾与过渡引用有效）。只给存盘、读盘和改已有的一行用；助手交来的那一面照旧不留未知键。
  */
 export const savedShotSchema = z.preprocess(
-  migrateSavedShotKeyframeInput,
-  planShotSchema.extend(savedFrameFields).passthrough().superRefine(checkShotFrameInvariants),
+  migrateSavedShotInput,
+  planShotSchema.extend(savedFrameFields).loose().superRefine(checkShotFrameInvariants),
 )
 
 /** 助手交来的一镜：不认得的格子不留；镜名还送不到卡上，也不收。 */
@@ -74,7 +75,7 @@ export const storyboardDraftPlanSchema = z.object({
   profileKey: z.string().min(1).optional(),
   storyboardProfile: storyboardProfileSchema.optional(),
   sourceScriptArtifactId: z.string().min(1).optional(),
-  sourceScriptVersion: z.number().int().positive().optional(),
+  sourceScriptVersion: z.int().positive().optional(),
   sourceScriptHash: z.string().min(1).optional(),
 })
 

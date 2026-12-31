@@ -78,7 +78,7 @@ export type NomiDocument = {
   replace(entry: StdioShape | string | null): string
 }
 
-const strings = z.record(z.string())
+const strings = z.record(z.string(), z.string())
 const entryFields = z.object({
   command: z.string().optional(), args: z.array(z.string()).optional(), env: strings.optional(),
   url: z.string().optional(), headers: strings.optional(), type: z.string().optional(),

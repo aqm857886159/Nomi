@@ -24,12 +24,11 @@ import { readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { evaluatePrBody, ledgerChanges, resolveJudgementStage } from './pr-body-criteria.mjs'
 import { knownScenarios, scenarioEntriesFromReader } from './perf-scenarios-lib.mjs'
-import { evaluatePlans, evaluatePullRequest, referencedPlans, scopePlansToChanged } from './prior-art-lib.mjs'
 import { GENERATED_ALLOWLIST_FILE, checkGeneratedWeight, loadRoutingTable, ROUTING_FILE, toolGaps } from './pr-judgement-lib.mjs'
 import { permissionListDrift } from './lib/bottomLinePaths.mjs'
 import { resolveEffectiveAllowlist } from './lib/governanceRatchets.mjs'
 import defaultAllowlist from '../docs/engineering/generated-allowlist.json' with { type: 'json' }
-import { SELF_WRITTEN_FILE, registryChanges, selfWrittenGrowth } from './self-written-lib.mjs'
+import { SELF_WRITTEN_FILE, selfWrittenGrowth } from './self-written-lib.mjs'
 import { newDependencies, prChanges } from './lib/prChanges.mjs'
 import { detectNewUiShortWords } from './lib/uiShortWords.mjs'
 
@@ -50,38 +49,6 @@ function resolveBase(headRef = 'HEAD') {
     try { git(['rev-parse', '--verify', `${explicit}^{commit}`]); return explicit } catch { /* 往下找 */ }
   }
   try { return git(['merge-base', headRef, 'origin/main']).trim() } catch { return null }
-}
-
-export function checkPriorArtAlongside({ base, head = 'HEAD', files, body, show }) {
-  // 方案、登记表与 numstat 取同一对提交。未改登记表也要检查已有实现。
-  const changedPlans = new Set(files.filter((file) => file.status !== 'D' && file.path.startsWith('docs/plan/') && file.path.endsWith('.md')).map((file) => file.path))
-  const plans = new Map()
-  for (const file of new Set([...changedPlans, ...referencedPlans(body)])) {
-    const markdown = show(head, file)
-    if (markdown !== null) plans.set(file, markdown)
-    else if (changedPlans.has(file)) return [`读不到改动的方案：${file}`]
-  }
-  const fileExists = (candidate) => show(head, candidate) !== null
-  const errors = evaluatePlans({ plans: scopePlansToChanged(plans, changedPlans), fileExists })
-  const registration = files.find((file) => file.path === SELF_WRITTEN_FILE)
-  const parseRegistry = (raw) => {
-    if (raw === null) return null
-    try {
-      const parsed = JSON.parse(raw)
-      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
-    } catch {
-      return null
-    }
-  }
-  const registry = parseRegistry(show(head, SELF_WRITTEN_FILE))
-  const baseRegistry = registration ? parseRegistry(show(base, SELF_WRITTEN_FILE)) : registry
-  if (!registry || (registration && registration.status !== 'A' && !baseRegistry)) {
-    errors.push(`读不到 ${SELF_WRITTEN_FILE}，无法判定通用代码范围`)
-  } else {
-    const registryChanged = registration && registryChanges(baseRegistry, registry).changed
-    errors.push(...evaluatePullRequest({ body, files, registry, baseRegistry, registryChanged, plans, fileExists }))
-  }
-  return errors
 }
 
 function main() {

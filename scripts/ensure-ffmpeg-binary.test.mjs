@@ -14,11 +14,17 @@ import {
   verifyFfmpegBinaryExecutable, verifyFfmpegBinaryOutput, verifyFfmpegSceneDetection,
 } from './ensure-ffmpeg-binary.mjs'
 
+vi.mock(import('node:child_process'), async (importOriginal) => {
+  const actual = await importOriginal()
+  return { ...actual, spawnSync: vi.fn(actual.spawnSync) }
+})
+
 const release = 'https://github.com/eugeneware/ffmpeg-static/releases/download/b6.1.1'
 const riedlZip = 'https://ffmpeg.martin-riedl.de/download/macos/arm64/1708546399_6.1.1/ffmpeg.zip'
 const sha256 = (buffer) => createHash('sha256').update(buffer).digest('hex')
 const roots = []
 afterEach(() => {
+  vi.mocked(spawnSync).mockReset()
   vi.unstubAllGlobals()
   for (const root of roots.splice(0)) cleanupTestTemp(root)
 })
@@ -339,6 +345,42 @@ esac
     await expect(ensureFfmpegBinary(options)).rejects.toThrow(/version.*6\.0/i)
     expect(fs.existsSync(options.destPath)).toBe(false)
     expect(fs.existsSync(path.join(options.cacheDir, options.spec.asset))).toBe(false)
+  })
+
+  it.each(['version', 'scene'])('keeps a digest-valid cache on a local %s timeout, never the unverified target', async (probe) => {
+    const { binary, options } = fixture(process.platform, process.arch)
+    const { cacheDir, spec, destPath, fetcher } = options
+    const cache = path.join(cacheDir, spec.asset)
+    const timeout = Object.assign(new Error('local probe expired'), { code: 'ETIMEDOUT' })
+    vi.mocked(spawnSync).mockReturnValueOnce({ status: null, error: timeout })
+    const check = { ...options, skipExecutableComplianceCheck: probe === 'scene', skipSceneDetectionCheck: false }
+    await expect(ensureFfmpegBinary(check)).rejects.toThrow(probe === 'scene' ? /scene detection failed/ : /-version failed/)
+    expect(fs.existsSync(destPath)).toBe(false)
+    expect(fs.readFileSync(cache)).toEqual(binary)
+
+    fetcher.mockClear()
+    await expect(ensureFfmpegBinary({ ...check, verifyOnly: true })).rejects.toThrow(/Missing FFmpeg asset/)
+    // The next install must probe again. A diagnostic containing the word ETIMEDOUT is not a timeout.
+    vi.mocked(spawnSync).mockReturnValueOnce({ status: 1, stderr: 'ETIMEDOUT' })
+    await expect(ensureFfmpegBinary(check)).rejects.toThrow(/exit status 1/)
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(fs.existsSync(destPath)).toBe(false)
+    expect(fs.existsSync(cache)).toBe(false)
+  })
+
+  it('still removes a damaged cache when an installed binary times out in verify-only mode', async () => {
+    const { options } = fixture(process.platform, process.arch)
+    await ensureFfmpegBinary(options)
+    const cache = path.join(options.cacheDir, options.spec.asset)
+    fs.writeFileSync(cache, 'tampered')
+    options.fetcher.mockClear()
+    const timeout = Object.assign(new Error('local probe expired'), { code: 'ETIMEDOUT' })
+    vi.mocked(spawnSync).mockReturnValueOnce({ status: null, error: timeout })
+    await expect(ensureFfmpegBinary({ ...options, verifyOnly: true, skipExecutableComplianceCheck: false }))
+      .rejects.toThrow(/-version failed/)
+    expect(options.fetcher).not.toHaveBeenCalled()
+    expect(fs.existsSync(options.destPath)).toBe(false)
+    expect(fs.existsSync(cache)).toBe(false)
   })
 
   it('fails closed when the executable cannot start', () => {

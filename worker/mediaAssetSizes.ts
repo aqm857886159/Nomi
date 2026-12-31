@@ -18,7 +18,11 @@ export const MEDIA_ASSET_SIZES: Readonly<Record<string, number>> = {
   "/assets/video/watch/sound-bridge-en.mp4": 5112976,
   "/assets/video/watch/sound-bridge-zh.mp4": 5100719,
   "/docs-media/en/mcp-open-card.webm": 43286,
+  "/docs-media/en/timeline-go-back-blank.webm": 133538,
+  "/docs-media/en/timeline-go-back.webm": 513170,
   "/docs-media/en/workflow-steps.webm": 70764,
   "/docs-media/zh-CN/mcp-open-card.webm": 38161,
+  "/docs-media/zh-CN/timeline-go-back-blank.webm": 127373,
+  "/docs-media/zh-CN/timeline-go-back.webm": 483318,
   "/docs-media/zh-CN/workflow-steps.webm": 62170,
 };

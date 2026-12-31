@@ -15,18 +15,20 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { TYPECHECK_PROJECTS, TYPECHECK_STARTED } from './lib/typecheckProjects.mjs'
+import { TEST_TYPES_JOB, TYPECHECK_PROJECTS, TYPECHECK_STARTED } from './lib/typecheckProjects.mjs'
 import { tscCommand } from './lib/tsc-run.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
+const APP_JOB = Object.freeze({ name: 'tsc app', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.app], projects: Object.freeze([TYPECHECK_PROJECTS.app]) })
+
 /** 五份检查。顺序只影响输出顺序；少一份就是静默少查一块，scripts/typecheck.node-test.mjs 钉死名单。 */
 export const TYPECHECK_JOBS = Object.freeze([
-  Object.freeze({ name: 'tsc app', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.app], projects: Object.freeze([TYPECHECK_PROJECTS.app]) }),
+  APP_JOB,
   Object.freeze({ name: 'tsc electron', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.electron], projects: Object.freeze([TYPECHECK_PROJECTS.electron]) }),
   Object.freeze({ name: 'tsc electron-pi', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.electronPi, '--noEmit'], projects: Object.freeze([TYPECHECK_PROJECTS.electronPi]) }),
   Object.freeze({ name: 'tsc fixtures', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.fixtures], projects: Object.freeze([TYPECHECK_PROJECTS.fixtures]) }),
-  Object.freeze({ name: 'check:test-types', kind: 'script', script: 'scripts/check-test-types.mjs', projects: Object.freeze([TYPECHECK_PROJECTS.test, TYPECHECK_PROJECTS.nativeTest]) }),
+  TEST_TYPES_JOB,
 ])
 
 /**
@@ -85,10 +87,19 @@ export async function withTypecheckSlot(run, { dir = path.join(os.homedir(), '.c
   }
 }
 
+// 只有钩子通过 IPC 调用的草稿快检可缩小范围。手动和 CI 的 typecheck 始终保留五份。
+export function typecheckJobs(argv, hasIpc) {
+  if (!hasIpc) return TYPECHECK_JOBS
+  const jobs = []
+  if (argv.includes('--draft-app')) jobs.push(APP_JOB)
+  if (argv.includes('--draft-tests')) jobs.push(TEST_TYPES_JOB)
+  return jobs.length ? jobs : TYPECHECK_JOBS
+}
+
 async function main() {
   const { results, failed, wallMs, sumMs } = await withTypecheckSlot(() => {
     process.send?.(TYPECHECK_STARTED)
-    return runTypecheckJobs(TYPECHECK_JOBS)
+    return runTypecheckJobs(typecheckJobs(process.argv, Boolean(process.send)))
   })
   for (const result of results) {
     const mark = result.code === 0 ? '✅' : '✖'

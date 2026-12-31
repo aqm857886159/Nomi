@@ -158,28 +158,31 @@ describe('判据：成立时返回空清单，不成立时说清哪里不对', (
 })
 
 describe('花钱保险丝', () => {
-  test('受理数超过当前上限就停 App，只停一次；上限不能被调高到总上限之上', async () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  test('受理数超过当前上限就停 App，只停一次；上限不能被调高到总上限之上', () => {
     let accepted = 2
     let stops = 0
     const cap = createSpendCap({ projectRoot: 'x', stopApp: () => { stops += 1 }, intervalMs: 10, read: () => accepted })
     cap.setCeiling(99)
     expect(() => cap.assertNotBreached()).not.toThrow()
     accepted = IMAGE_HARD_CAP + 1
-    await new Promise((resolve) => setTimeout(resolve, 80))
+    vi.advanceTimersByTime(80)
     expect(stops).toBe(1)
     expect(() => cap.assertNotBreached()).toThrow(/保险丝/)
     cap.stop()
   })
 
-  test('当前上限收到 2 时，第 3 次受理就跳', async () => {
+  test('当前上限收到 2 时，第 3 次受理就跳', () => {
     let accepted = 2
     let stops = 0
     const cap = createSpendCap({ projectRoot: 'x', stopApp: () => { stops += 1 }, intervalMs: 10, read: () => accepted })
     cap.setCeiling(2)
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    vi.advanceTimersByTime(50)
     expect(stops).toBe(0)
     accepted = 3
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    vi.advanceTimersByTime(50)
     expect(stops).toBe(1)
     cap.stop()
   })

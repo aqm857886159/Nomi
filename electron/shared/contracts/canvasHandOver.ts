@@ -11,7 +11,7 @@ export const HAND_OVER_SHOTS_OP = "production.hand-over-shots";
 export type HandOverShotsRequest = Readonly<{
   projectId: string;
   runId: string;
-  shots: ReadonlyArray<Readonly<{ shotId: string; nodeId: string; canvasStamp?: string; inputStamp?: string }>>;
+  shots: ReadonlyArray<Readonly<{ shotId: string; nodeId: string; canvasStamp?: string; inputStamp?: string; quoteId?: string }>>;
   /** 卡上摆过托管披露、用户点的就是「生成」（手势）。策略那一档恒 false：托管要问人，策略不代答。 */
 }>;
 

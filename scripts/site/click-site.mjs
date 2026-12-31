@@ -1,19 +1,23 @@
 #!/usr/bin/env node
-// 像用户一样把官网点一遍：每一页的每个链接、图片、视频都真的打开；每种页面挑一张，把能点的按钮逐个点一下。
+// 像用户一样把官网点一遍：每一页的每个链接、图片、视频，还有写在别的属性里的站内文件，都真的打开；每种页面挑一张，把能点的按钮逐个点一下。
 // node scripts/site/click-site.mjs [网址，默认线上] [--links-only]   有一处打不开就退出码 1。上线走 go-live.sh，它会来叫这里。
 // 只从页面出发找地址，不从源码猜；相对地址、锚点、站内绝对地址全按浏览器的规则算。
+// 另外两样页面上看不出来，单独查：三个平台的安装包真取一个字节；线上现在有的页，这一版一页不能少。
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
+import { downloadUrls } from '../marketing/downloads.mjs'
 import { refs } from './settled.mjs'
 // 单独跑也读代理设置，和 go-live.sh 是同一个开关。Node 只在启动时认它，所以带上它再启动一次自己。
 if (!process.env.NODE_USE_ENV_PROXY) process.exit(spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } }).status ?? 1)
 const a = process.argv.slice(2), base = new URL(a.find((x) => /^https?:/.test(x)) ?? 'https://nomiaqm.com')
+const live = a.find((x) => x.startsWith('--live='))?.slice(7) ?? 'https://nomiaqm.com' // 测试用，换掉「线上」
+const installers = new Set(Object.values(downloadUrls).map((url) => new URL(url).pathname)), headers = { 'user-agent': 'nomi-site-click' }
 const seen = new Map(), from = new Map(), ids = new Map(), hashes = [], queue = [], long = new Map()
 const push = (u, page) => { const k = u.pathname + u.search; if (!from.has(k)) { from.set(k, page); queue.push(k) } }
 async function visit(k) {
   for (let n = 0; ; n++) try {
-    const page = !path.extname(k.split('?')[0]) || /\.(html|md)$/.test(k)
-    const r = await fetch(new URL(k, base), { method: page ? 'GET' : 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(20000), headers: { 'user-agent': 'nomi-site-click' } })
+    const page = /^(|\.html|\.md)$/.test(path.extname(k.split('?')[0]))
+    const r = await fetch(new URL(k, base), { method: page ? 'GET' : 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(20000), headers })
     if (page && new URL(r.url).origin !== base.origin) return void seen.set(k, '页面跳到站外')
     seen.set(k, r.status)
     if (!page || !r.ok || !/html/.test(r.headers.get('content-type') ?? '')) return
@@ -22,12 +26,31 @@ async function visit(k) {
       if (/^(mailto|tel|data|javascript|nomi):/.test(v)) continue
       let u; try { u = new URL(v, here) } catch { seen.set(v, '地址写坏了'); from.set(v, k); continue }
       if (u.host === 'nomiaqm.com') u = new URL(u.pathname + u.search + u.hash, base) // 预览地址上也查写死的正式地址
-      if (u.host !== base.host || u.pathname.startsWith('/cdn-cgi/') || u.pathname.startsWith('/download/')) continue
+      if (u.host !== base.host || u.pathname.startsWith('/cdn-cgi/')) continue
+      if (u.pathname.startsWith('/download/')) { installers.add(u.pathname); continue }
       if (tag === 'a' && u.hash.length > 1) hashes.push([u.pathname, decodeURIComponent(u.hash.slice(1)), k])
       push(u, k)
     }
     return
   } catch (e) { if (n > 1) return void seen.set(k, e.name) }
+}
+// 安装包：跟着跳转走到底，真取第一个字节。跳到 GitHub 也算对；原地打转、给网页、小得不像安装包，都算坏。
+async function installer(k) {
+  for (let n = 0; ; n++) try {
+    const r = await fetch(new URL(k, base), { signal: AbortSignal.timeout(30000), headers: { ...headers, range: 'bytes=0-0' } })
+    const reader = r.body.getReader(), { value } = await reader.read(); await reader.cancel()
+    const size = Number(r.status === 206 ? r.headers.get('content-range')?.split('/')[1] : r.headers.get('content-length'))
+    const wrong = !r.ok ? r.status : /html/.test(r.headers.get('content-type') ?? '') ? '给的是网页' : !value?.length ? '一个字节都没有' : !(size > 50e6) ? `只有 ${size} 字节` : 200
+    return void seen.set(k, wrong)
+  } catch (e) { if (n > 1) return void seen.set(k, e.cause?.message ?? e.name) }
+}
+// 线上现在有哪些页。只从新页面出发找，少掉的页没有人指着它，看不见。
+async function livePages() {
+  for (let n = 0; n < 3; n++) try {
+    const r = await fetch(new URL('/sitemap.xml', live), { signal: AbortSignal.timeout(20000), headers })
+    if (r.ok) return [...(await r.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname)
+  } catch { /* 再试一次 */ }
+  return []
 }
 // 悬着不动、自己又没有底色的块，滚到哪儿底下还露着别人的字，就是字压字。在页面里跑。
 async function textOnText() {
@@ -46,9 +69,15 @@ async function textOnText() {
 }
 const homes = ['/', '/en/', '/ja/']
 for (const p of homes) push(new URL(p, base), '首页')
-let busy = 0; await new Promise((done) => { const pump = () => { while (busy < 40 && queue.length) { busy++; visit(queue.shift()).finally(() => { busy--; pump() }) } if (!busy && !queue.length) done() }; pump() })
+let busy = 0; const crawl = () => new Promise((done) => { const pump = () => { while (busy < 40 && queue.length) { busy++; visit(queue.shift()).finally(() => { busy--; pump() }) } if (!busy && !queue.length) done() }; pump() })
+await crawl()
+const had = await livePages()
+for (const p of had) push(new URL(p, base), '线上现在的站点地图，这一版少了它')
+await crawl()
+await Promise.all([...installers].map((k) => { from.set(k, '下载按钮'); return installer(k) }))
 const bad = [...seen].filter(([, s]) => s !== 200).map(([k, s]) => `${s} ${k} 在 ${from.get(k)}`)
 for (const p of homes) if (!ids.has(p)) bad.push('首页未读到 HTML ' + p)
+if (!had.length) bad.push('读不到线上现在的站点地图，没法确认有没有少页')
 for (const [p, h, k] of hashes) if (ids.has(p) && !ids.get(p).has(h) && !/^(:~:|资料-)/.test(h)) bad.push(`锚点没有 ${p}#${h} 在 ${k}`)
 const kinds = new Map(); for (const [k, s] of seen) if (s === 200 && ids.has(k)) { const q = k.split('/').filter(Boolean); const l = ['en', 'ja'].includes(q[0]) ? q.shift() : 'zh'; const id = `${l}/${q[0] ?? ''}/${q.length}`; if (!kinds.has(id)) kinds.set(id, new Set([k])); const L = kinds.get(id), top = [...L].at(-1); if (long.get(k) > long.get(top)) { if (L.size > 1) L.delete(top); L.add(k) } } // 每种挑两张：头一张和最长的那张
 let clicked = 0

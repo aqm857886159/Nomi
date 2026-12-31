@@ -9,6 +9,7 @@ import { expectAbsent, proveProbe } from './_assert.mjs'
 
 import { isExpired } from '../../scripts/marketing/community-qr.mjs'
 import { shared } from '../../scripts/marketing/content.mjs'
+import { downloadUrls, installers } from '../../scripts/marketing/downloads.mjs'
 import { readSiteFilmsManifest, siteFilmSrc, validateSiteFilmEntry } from '../../scripts/marketing/site-films-manifest.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -377,7 +378,7 @@ async function auditNoJavaScript(browser, pathName, locale, claim) {
   await page.goto(`${baseUrl}${pathName}`, { waitUntil: 'networkidle' })
   const h1 = (await page.locator('h1').textContent()) || ''
   const downloadTriggers = await page.locator('[data-download-nomi][href="#download-options"]').count()
-  const directDownloads = page.locator('[data-direct-download][href*="/releases/latest/download/"]')
+  const directDownloads = page.locator(Object.values(downloadUrls).map((url) => `[data-direct-download][href="${url}"]`).join(', '))
   await expectAbsent(page.locator('a[href="https://github.com/aqm857886159/Nomi/releases/latest"]'), {
     provenBy: await proveProbe(directDownloads, 'no-JS page contains direct downloads'),
     message: `${locale}: downloads bypass the Releases listing`,
@@ -456,8 +457,7 @@ async function auditBlockedMedia(browser) {
 }
 
 // 模拟安装包的附件响应。中断导航会把页面留在错误页，无法判断下载时安装指引是否仍在。
-async function expectInstallerDownload(page, url, platform) {
-  const filename = path.basename(new URL(url).pathname)
+async function expectInstallerDownload(page, url, filename, platform) {
   await page.route(url, (route) => route.fulfill({
     contentType: 'application/octet-stream',
     headers: { 'Content-Disposition': 'attachment; filename="' + filename + '"' },
@@ -478,14 +478,14 @@ async function auditDirectDownloads(browser) {
     Object.defineProperty(navigator, 'userAgentData', { configurable: true, get: () => undefined })
   })
   const windowsPage = await windowsContext.newPage()
-  const windowsUrl = 'https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe'
+  const windowsUrl = downloadUrls.windowsX64
   await windowsPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
   await windowsPage.waitForFunction((url) => document.querySelector('[data-download-nomi]')?.href === url, windowsUrl)
   assert(
     (await windowsPage.locator('[data-download-nomi]').first().getAttribute('href')) === windowsUrl,
     'Windows download button resolves directly to the x64 installer',
   )
-  await expectInstallerDownload(windowsPage, windowsUrl, 'Windows')
+  await expectInstallerDownload(windowsPage, windowsUrl, installers.windowsX64.file, 'Windows')
   await expect(windowsPage.locator('#download-dialog[data-started="windows"] [data-windows-install-guide] ol')).toBeVisible()
   await expect(windowsPage.locator('#download-dialog [data-mac-install-guide]')).toBeHidden()
   await windowsPage.screenshot({ path: path.join(shotsDir, 'home-windows-install-guide.png') })
@@ -503,13 +503,13 @@ async function auditDirectDownloads(browser) {
   })
   const armPage = await armContext.newPage()
   await armPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
-  const armUrl = 'https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg'
+  const armUrl = downloadUrls.macArm64
   await armPage.waitForFunction((url) => document.querySelector('[data-download-nomi]')?.href === url, armUrl)
   assert(
     (await armPage.locator('[data-download-nomi]').first().getAttribute('href')) === armUrl,
     'Apple silicon download button resolves directly to the arm64 installer',
   )
-  await expectInstallerDownload(armPage, armUrl, 'Apple silicon')
+  await expectInstallerDownload(armPage, armUrl, installers.macArm64.file, 'Apple silicon')
   await expect(armPage.locator('#download-dialog[data-started="mac"] [data-mac-install-guide] ol')).toBeVisible()
   await expect(armPage.locator('#download-dialog [data-windows-install-guide]')).toBeHidden()
   await armPage.screenshot({ path: path.join(shotsDir, 'home-mac-install-guide.png') })
