@@ -42,7 +42,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     });
   });
 
-  // 开卡只问价，不开同意。沿用 vendor-price-preview 的同一入口，一张卡只读一次目录。
+  // 开卡只询价，不授权。和单项预览共用报价函数，一张卡只读一次目录。
   ipcMain.handle("nomi:tasks:canvas-quote", async (event, payload) => {
     assertTrustedSender(event);
     trackOwner(event.sender);

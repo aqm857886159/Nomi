@@ -1,9 +1,11 @@
 import React from 'react'
 import { productionRunApi } from '../../production/productionRunApi'
 import { useAgentPanelSpendCard, type AgentPanelSpendCard } from './useAgentPanelSpendCard'
+import type { DesktopBridge } from '../../../desktop/bridge'
 import type { PendingSpendConfirm } from '../../../desktop/productionRunBridgeTypes'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { PROJECT_ID, spendWorld, shotsDraft, resetSpendFixture, settleMicrotasks } from '../../../../electron/capabilityCore/agentPanelSpendConfirmTestUtils'
+import { createCanvasCardQuotes } from '../../../../electron/capabilityCore/canvasResendDecision'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
@@ -99,7 +101,12 @@ describe('Agent spend bar and composer share Enter', () => {
 
   it('rejects stale Enter after a clicked generation was not sent and accepts the explicit retry click', async () => {
     const previous = useGenerationCanvasStore.getState()
+    const previousWindow = globalThis.window
     const world = spendWorld()
+    // 夹具没有价目。点下时仍要逐镜核价，由主进程的封价实现返回未知价，不造批准号。
+    const quotes = createCanvasCardQuotes()
+    const canvasQuote = vi.fn<NonNullable<DesktopBridge['tasks']['canvasQuote']>>(async ({ projectId, rows }) =>
+      rows.map(row => quotes.issue({ projectId, senderId: world.canvas.senderId }, row, null)))
     const ipc = vi.spyOn(productionRunApi, 'handOverSpend').mockImplementation(world.card.handOverShots)
     const hook = createReactTestRenderer()
     let card!: AgentPanelSpendCard
@@ -108,6 +115,7 @@ describe('Agent spend bar and composer share Enter', () => {
       return null
     }
     try {
+      vi.stubGlobal('window', Object.assign(new EventTarget(), { nomiDesktop: { tasks: { canvasQuote } } }))
       await shotsDraft(world, [{}])
       // 卡片从当前项目的画布核对真实输入。让这里和宿主读同一次落地的镜头。
       const landed = world.renderer.nodeOf('shot-1')!
@@ -122,11 +130,20 @@ describe('Agent spend bar and composer share Enter', () => {
         }],
       })
       world.renderer.setHandOverFailing(true)
-      const display = () => hook.render(<ProjectCard shown={world.pending()!} />)
-      display()
+      const display = async () => {
+        hook.render(<ProjectCard shown={world.pending()!} />)
+        hook.flushPassiveEffects()
+        await settleMicrotasks()
+        hook.flushPassiveEffects()
+      }
+      await display()
       const handlers = { onConfirm: () => card.primary(), onPlanToggle: vi.fn(), onCollapsePlan: vi.fn() }
       const panel = mount('', {}, { slot: card.slot, slotHandlers: handlers })
       panel.clickPrimary()
+      expect(canvasQuote).toHaveBeenCalledExactlyOnceWith({
+        projectId: PROJECT_ID, rows: [expect.objectContaining({ nodeId: landed.nodeId })],
+      })
+      await settleMicrotasks()
       expect(ipc).toHaveBeenCalledTimes(1)
       expect(ipc.mock.calls[0]![0]).toMatchObject({
         projectId: PROJECT_ID, shotIds: [landed.shotId],
@@ -141,24 +158,31 @@ describe('Agent spend bar and composer share Enter', () => {
 
       // IPC has unlocked. Keep the old card painted until its replacement snapshot arrives.
       enter()
+      await settleMicrotasks()
       expect(ipc).toHaveBeenCalledTimes(2)
       const replay = await ipc.mock.results[1]!.value
       await settleMicrotasks()
       expect(world.renderer.handOverCalls, 'stale Enter started a second handoff').toHaveLength(1)
       expect(replay).toMatchObject({ ok: false })
-      display()
+      await display()
       expect(card.slot?.confirmLabel).toBe(`${zhAgentPanelV4.spendCard.retry} · ${i18n.t('generationCommon.composer.sendCost.unknownPill')}`)
       panel.render({ slot: card.slot, slotHandlers: handlers })
       enter()
+      await settleMicrotasks()
+      expect(canvasQuote).toHaveBeenCalledTimes(2)
       expect(ipc).toHaveBeenCalledTimes(2)
       world.renderer.setHandOverFailing(false)
       panel.clickPrimary()
+      await settleMicrotasks()
+      expect(canvasQuote).toHaveBeenCalledTimes(3)
+      expect(ipc).toHaveBeenCalledTimes(3)
       await ipc.mock.results[2]!.value
       await world.renderer.drain()
       expect(world.renderer.handOverCalls).toHaveLength(2)
       expect(world.sentShots()).toEqual(['shot-1'])
     } finally {
       hook.close()
+      vi.stubGlobal('window', previousWindow)
       ipc.mockRestore()
       useGenerationCanvasStore.setState(previous, true)
       resetSpendFixture()

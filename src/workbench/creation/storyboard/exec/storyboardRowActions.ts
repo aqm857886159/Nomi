@@ -469,6 +469,18 @@ function storyboardBatchShotUnclaimed(ctx: RowActionContext, shot: PlanShot, app
     && (!hasOpeningGeneratedFrame(shot) || storyboardNodeRunUnclaimed(bound.keyframeNode, approved[1]))
 }
 
+function beginStoryboardGroup(ctx: RowActionContext): RowActionContext {
+  const generation = getUndoJournalGeneration()
+  pushUndoSnapshot()
+  const canWrite = ctx.gesture?.canWrite
+  const source = ctx.gesture ? ctx.gesture.source : ctx.initiator === 'agent' ? 'agent' as const : 'user' as const
+  const { documentId, designId, plan, assertCurrent, assertAuthorCurrent, actionGuard } = ctx
+  const gesture = { source, txnId: `storyboard-batch-shot-ownership-v2-${crypto.randomUUID()}`, suppressUndoBarriers: true, canWrite: () => getUndoJournalGeneration() === generation && (canWrite?.() ?? true) }
+  return assertCurrent
+    ? { documentId, designId, plan, assertCurrent, assertAuthorCurrent, actionGuard, gesture }
+    : { documentId, designId, plan, gesture }
+}
+
 /**
  * 「生成未生成的 N 镜」：把就绪行（含失败重试）一次 materialize，再交给既有批量通路
  * confirmAndRunPlan（一次花钱确认 + 依赖波次「首帧先、镜头后」+ 失败汇总/重试）。
@@ -481,37 +493,17 @@ export async function runStoryboardBatch(
   /** 卡上点了确认、出价开好的那一刻（见 `confirmAndRunPlan` 的同名项）。Agent 的 `generate` 据此当场交回，不等整批跑完。 */
   onConsented?: (runIds: string[]) => void,
 ): Promise<GenerationRunOutcome> {
-  const held: { card?: CardPrices } = {}
-  try { return await runStoryboardWithPrices(held, ctx, rows, landing, onConsented) } finally { held.card?.release() }
-}
-
-async function runStoryboardWithPrices(
-  held: { card?: CardPrices },
-  ctx: RowActionContext,
-  rows: readonly StoryboardRowRuntime[],
-  landing?: Parameters<typeof runStoryboardBatch>[2],
-  onConsented?: (runIds: string[]) => void,
-): Promise<GenerationRunOutcome> {
+  const placementOnly = landing?.placementOnly
   const firstFramesOnly = landing?.firstFramesOnly === true
   const targetRows = firstFramesOnly ? rowsNeedingOpeningFrame(ctx, rows) : rows
-  if (targetRows.length === 0 && !landing?.placementOnly) return 'nothing-to-run'
-  if (landing?.placementOnly && targetRows.every(row => isStoryboardRowPlaced(row, existingRowBindings(ctx, row.shot)))
+  if (targetRows.length === 0 && !placementOnly) return 'nothing-to-run'
+  if (placementOnly && targetRows.every(row => isStoryboardRowPlaced(row, existingRowBindings(ctx, row.shot)))
     && ctx.plan.anchors.every(anchor => !isVisualAnchor(anchor) || anchorCarriesOwnMaterial(anchor) || anchorNodeFor(ctx, canvasState().nodes, anchor))) return 'nothing-to-run'
   const project = withProjectAction<ProjectExecutionContext | null>(issued => issued, () => null)
   const projectId = project?.binding.projectId
   const existingNodeIds = new Set(canvasState().nodes.map(node => node.id))
-  if (landing?.groupTitle) {
-    const generation = getUndoJournalGeneration()
-    pushUndoSnapshot()
-    const canWrite = ctx.gesture?.canWrite
-    const source = ctx.gesture ? ctx.gesture.source : ctx.initiator === 'agent' ? 'agent' as const : 'user' as const
-    const { documentId, designId, plan, assertCurrent, assertAuthorCurrent, actionGuard } = ctx
-    const gesture = { source, txnId: `storyboard-batch-shot-ownership-v2-${crypto.randomUUID()}`, suppressUndoBarriers: true, canWrite: () => getUndoJournalGeneration() === generation && (canWrite?.() ?? true) }
-    ctx = assertCurrent
-      ? { documentId, designId, plan, assertCurrent, assertAuthorCurrent, actionGuard, gesture }
-      : { documentId, designId, plan, gesture }
-  }
-  if (landing?.placementOnly) {
+  if (landing?.groupTitle) ctx = beginStoryboardGroup(ctx)
+  if (placementOnly) {
     for (const anchor of ctx.plan.anchors) {
       if (anchorCarriesOwnMaterial(anchor)) continue
       const args = await anchorCardArgs(ctx, anchor)
@@ -527,44 +519,65 @@ async function runStoryboardWithPrices(
     const bound = existingRowBindings(ctx, row.shot)
     return [stableShotId(row.shot), [bound.shotNode, bound.keyframeNode].map(runAtAsk)] as const
   }))
-  const confirmed: ConfirmedStoryboardBatch | null = landing?.placementOnly
-    ? { rows: [...targetRows], anchors: [], skipped: 0, confirmations: 0, drafts: new Map() }
-    : await confirmStoryboardBatch(ctx, targetRows, project, held, firstFramesOnly ? { firstFramesOnly: true } : undefined)
-  if (!confirmed) return project && !isProjectExecutionContextCurrent(project) ? 'unavailable' : 'declined'
-  if (!landing?.placementOnly && confirmed.rows.length === 0 && confirmed.anchors.length === 0) {
-    if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped, confirmed.confirmations)
-    return 'nothing-to-run'
-  }
+  const held: { card?: CardPrices } = {}
+  try {
+    const confirmed: ConfirmedStoryboardBatch | null = placementOnly
+      ? { rows: [...targetRows], anchors: [], skipped: 0, confirmations: 0, drafts: new Map() }
+      : await confirmStoryboardBatch(ctx, targetRows, project, held, firstFramesOnly ? { firstFramesOnly: true } : undefined)
+    if (!confirmed) return project && !isProjectExecutionContextCurrent(project) ? 'unavailable' : 'declined'
+    if (!placementOnly && confirmed.rows.length === 0 && confirmed.anchors.length === 0) {
+      if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped, confirmed.confirmations)
+      return 'nothing-to-run'
+    }
 
-  // Reference cards are a separate wave. A failed card stops here; shot nodes are not even materialized,
-  // so a missing reference can never be silently dispatched as a shot without it.
-  const cards: Array<{ nodeId: string; draft: RowDraft | undefined }> = []
-  if (!landing?.placementOnly && confirmed.anchors.length > 0) {
-    for (const anchor of confirmed.anchors) {
-      const nodeId = await materializeAnchorCard(ctx, anchor)
-      if (nodeId) cards.push({ nodeId, draft: confirmed.drafts.get(anchorRowId(anchor))?.[0] })
+    // Reference cards are a separate wave. A failed card stops here; shot nodes are not even materialized,
+    // so a missing reference can never be silently dispatched as a shot without it.
+    const cards: LandedAnchor[] = []
+    if (!placementOnly && confirmed.anchors.length > 0) {
+      for (const anchor of confirmed.anchors) {
+        const nodeId = await materializeAnchorCard(ctx, anchor)
+        if (nodeId) cards.push({ nodeId, draft: confirmed.drafts.get(anchorRowId(anchor))?.[0] })
+      }
+      const anchorRunIds = cards.map((card) => card.nodeId)
+      if (anchorRunIds.length > 0) {
+        const anchorOutcome = await confirmAndRunPlan(
+          planCanvasGenerationScope('anchor-wave', anchorRunIds, canvasState()),
+          { ...storyboardBatchGuards(ctx), shown: new Map(cards.flatMap(({ nodeId, draft }) => draft ? [[nodeId, draft.price] as const] : [])), filterBeforeEnqueue: ids => {
+            const available = new Set(confirmed.anchors.filter(anchor => storyboardNodeRunUnclaimed(anchorNodeFor(ctx, canvasState().nodes, anchor), confirmedAnchorRuns.get(anchor.id)))
+              .map(anchor => anchorNodeFor(ctx, canvasState().nodes, anchor)?.id))
+            return ids.filter(id => available.has(id))
+          } },
+        )
+        if (anchorOutcome === 'unavailable' || anchorOutcome === 'declined') return anchorOutcome
+        const afterAnchors = useGenerationCanvasStore.getState().nodes
+        if (anchorRunIds.some((id) => !hasUsableResult(afterAnchors.find((node) => node.id === id)))) return 'started'
+      }
     }
-    const anchorRunIds = cards.map((card) => card.nodeId)
-    if (anchorRunIds.length > 0) {
-      const anchorOutcome = await confirmAndRunPlan(
-        planCanvasGenerationScope('anchor-wave', anchorRunIds, canvasState()),
-        { ...storyboardBatchGuards(ctx), shown: new Map(cards.flatMap(({ nodeId, draft }) => draft ? [[nodeId, draft.price] as const] : [])), filterBeforeEnqueue: ids => {
-          const available = new Set(confirmed.anchors.filter(anchor => storyboardNodeRunUnclaimed(anchorNodeFor(ctx, canvasState().nodes, anchor), confirmedAnchorRuns.get(anchor.id)))
-            .map(anchor => anchorNodeFor(ctx, canvasState().nodes, anchor)?.id))
-          return ids.filter(id => available.has(id))
-        } },
-      )
-      if (anchorOutcome === 'unavailable' || anchorOutcome === 'declined') return anchorOutcome
-      const afterAnchors = useGenerationCanvasStore.getState().nodes
-      if (anchorRunIds.some((id) => !hasUsableResult(afterAnchors.find((node) => node.id === id)))) return 'started'
+    if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped, confirmed.confirmations)
+    // 卡上勾得到的镜头都带着它要的参考卡；到这里还缺图的只剩「点了确认以后图又没了」：停下、说一声，不让镜头缺着参考发出去。
+    if (!placementOnly && afterReferenceWave(ctx).cardsFor(confirmed.rows.map(row => row.shot)).length > 0) {
+      reportCanvasFeedback(i18n.t('storyboardEditor.batch.stoppedByAnchor'), 'warning', { projectId: projectId ?? '', identity: `storyboard-batch:reference-missing:${ctx.designId}`, reason: 'reference-missing' })
+      return confirmed.anchors.length ? 'started' : 'nothing-to-run'
     }
+    return await runConfirmedShots(ctx, confirmed, cards, confirmedShotRuns, existingNodeIds, landing, onConsented)
+  } finally {
+    held.card?.release()
   }
-  if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped, confirmed.confirmations)
-  // 卡上勾得到的镜头都带着它要的参考卡；到这里还缺图的只剩「点了确认以后图又没了」：停下、说一声，不让镜头缺着参考发出去。
-  if (!landing?.placementOnly && afterReferenceWave(ctx).cardsFor(confirmed.rows.map(row => row.shot)).length > 0) {
-    reportCanvasFeedback(i18n.t('storyboardEditor.batch.stoppedByAnchor'), 'warning', { projectId: projectId ?? '', identity: `storyboard-batch:reference-missing:${ctx.designId}`, reason: 'reference-missing' })
-    return confirmed.anchors.length ? 'started' : 'nothing-to-run'
-  }
+}
+
+type LandedAnchor = { nodeId: string; draft: RowDraft | undefined }
+
+/** 等参考卡全部落定才刷新镜头。沿用确认时的节点快照，别把别处新开的任务算进来。 */
+async function runConfirmedShots(
+  ctx: RowActionContext,
+  confirmed: ConfirmedStoryboardBatch,
+  cards: readonly LandedAnchor[],
+  confirmedShotRuns: ReadonlyMap<string, StoryboardShotRuns>,
+  existingNodeIds: ReadonlySet<string>,
+  landing?: Parameters<typeof runStoryboardBatch>[2],
+  onConsented?: (runIds: string[]) => void,
+): Promise<GenerationRunOutcome> {
+  const firstFramesOnly = landing?.firstFramesOnly === true
   ctx.plan = ctx.actionGuard
     ? await ctx.actionGuard.refreshReferences()
     : autoReferenceFromCanvas(

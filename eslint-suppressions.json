@@ -1092,11 +1092,6 @@
       "count": 1
     }
   },
-  "src/workbench/creation/storyboard/exec/storyboardRowActions.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
   "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx": {
     "complexity": {
       "count": 1

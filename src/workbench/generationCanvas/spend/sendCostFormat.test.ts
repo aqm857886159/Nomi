@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import i18next from 'i18next'
 import { toPosix } from '../../../../scripts/lib/repoPaths.mjs'
@@ -491,33 +492,41 @@ describe('约价怎么印（唯一一处格式化：积分与货币一样写「�
  */
 describe('约价链：一个读取处、一处格式化、链上不发生成也不授权、与账户余额解耦', () => {
   const root = path.resolve(__dirname, '../../../..')
-  const walk = (dir: string): string[] => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(entry => {
-    const rel = path.join(dir, entry.name)
-    if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : walk(rel)
-    // 只看产品代码（含 .ts/.tsx/.mts/.cts/.js/.jsx/.mjs/.cjs）：*.d.ts、*.test.* 和 *TestUtils.* 都不算。
-    return /\.(?:c|m)?[jt]sx?$/.test(entry.name) && !/\.d\.[cm]?ts$|\.test\.|\.node-test\.|TestUtils\./.test(entry.name) ? [rel] : []
-  })
-  const production = [...walk('src'), ...walk('electron')]
-  const users = (pattern: RegExp) => production
-    .filter(file => pattern.test(fs.readFileSync(path.join(root, file), 'utf8')))
-    .map(toPosix)
-    .sort()
+  const production = fs.globSync(['src/**/*', 'electron/**/*'], { cwd: root, exclude: ['**/node_modules/**'] })
+    .filter(file => /\.(?:c|m)?[jt]sx?$/.test(file) && !/\.d\.[cm]?ts$|\.test\.|\.node-test\.|TestUtils\./.test(file))
+    .map(file => ({ file: toPosix(file), source: fs.readFileSync(path.join(root, file), 'utf8') }))
+  const users = (pattern: RegExp) => production.filter(p => pattern.test(p.source)).map(p => p.file).sort()
+
+  // 用 TypeScript 读真实通道字面量，同一文件重复使用也逐次计数。注释和文档里的简称不占一个入口。
+  const channelUses = (channel: string) => production.flatMap(({ file, source }) => {
+    if (!source.includes(channel)) return []
+    const found: string[] = []
+    function visit(node: ts.Node) {
+      if (ts.isStringLiteralLike(node) && node.text === channel) found.push(file)
+      ts.forEachChild(node, visit)
+    }
+    visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest))
+    return found
+  }).sort()
 
   it('两种分隔符指向同一出口时保留两次命中，异目录同名出口仍可区分', () => {
     const paths = ['src\\spend\\sendCostFormat.ts', 'src/spend/sendCostFormat.ts', 'src\\other\\sendCostFormat.ts']
     expect(paths.map(toPosix)).toEqual(['src/spend/sendCostFormat.ts', 'src/spend/sendCostFormat.ts', 'src/other/sendCostFormat.ts'])
   })
 
-  it('渲染层只有一个钩子问价，主进程只有一条 IPC 读公开价；余额走独立钩子与 IPC', () => {
+  it('单项和整卡各有一条询价通道，共用最终请求报价。余额独立', () => {
     expect(users(/\.vendorPricePreview\b|vendorPricePreview\s*\(/)).toEqual([
       'src/workbench/generationCanvas/spend/useNodePricePreview.ts',
     ])
-    expect(users(/vendor-price-preview/)).toEqual([
+    expect(channelUses('nomi:onboarding:vendor-price-preview')).toEqual([
       'electron/ai/onboarding/onboardingIpc.ts',
       'electron/preload.ts',
     ])
-    // 价格只有一个主人：按最终请求体报价的函数只在价目主人文件里定义；调它的只有 IPC（发送键 / Agent 卡 / 批量条经这一条）
-    // 和主进程发之前再核的那几处。数的是 import 与调用，注释里点名主人不算。
+    expect(channelUses('nomi:tasks:canvas-quote')).toEqual([
+      'electron/preload/runtimeBridge.ts',
+      'electron/tasks/taskIpcHandlers.ts',
+    ])
+    // 两种询价和发前复核都调用相同的报价函数。
     expect(users(/\bquote(?:FinalRequest|SpendLine)\s*\(|import\s*\{[^}]*\bquote(?:FinalRequest|SpendLine)\b[^}]*\}/)).toEqual([
       'electron/ai/onboarding/onboardingIpc.ts',
       'electron/ai/onboarding/vendorPricePreview.ts',
@@ -525,6 +534,7 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
       'electron/capabilityCore/appIntegration.ts',
       'electron/productionRun/appSpendDecision.ts',
       'electron/productionRun/runApprovedAdmission.ts',
+      'electron/tasks/taskIpcHandlers.ts',
     ])
     expect(users(/\.vendorAccountBalance\b|vendorAccountBalance\s*\(/)).toEqual([
       'src/workbench/generationCanvas/spend/useVendorBalance.ts',
