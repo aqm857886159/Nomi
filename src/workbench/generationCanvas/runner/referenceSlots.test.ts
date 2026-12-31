@@ -8,6 +8,7 @@ import { canFitReferenceEdge, resolveReferencePlacement, resolveReferenceSlots, 
 import { resolveCanvasReferenceConnection, resolveMentionReference } from '../model/canvasReferenceConnection'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { referenceCapableSibling } from '../../creation/storyboard/shotRow/shotReferenceCells'
 import { autoReferenceShot } from '../../creation/storyboard/exec/storyboardAutoReference'
 import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import { compileShotOutbound } from '../../../../electron/shared/storyboard/storyboardPromptCompiler'
@@ -445,8 +446,10 @@ describe('参考类的图不自动当尾帧：角色 / 场景卡只在没有别�
     const bound = autoReferenceShot(shot, [{ anchorId: 'c', name: '林薇', url: 'https://x/linwei.png' }, { anchorId: 's', name: '后巷', url: 'https://x/alley.png' }])
     const mode = archetype.modes.find((item) => item.id === modeId)!
     const tgt = target('video', archetypeId, modeId, shotReferenceMetaPatch(mode, compileShotOutbound(bound, 'shot', { mode }).referenceBindings))
-    // 只有一张画面时发出去的样子，和不带角色卡的同一镜相同（muse 首尾帧缺尾帧会按图生视频发，这一点改前就是这样）。
+    // 只有一张画面时发出去的样子，和不带角色卡的同一镜相同（muse 首尾帧缺尾帧会按「自动」方式发，这一点改前就是这样）。
     expect(sent(tgt, [tgt])).toEqual(['image_ref:https://x/prev.png'])
+    // 行上建议换过去的方式，要真收得下参考图（muse 的「首帧」方式收不下）。
+    expect(referenceCapableSibling(mode, archetype)?.modeLabel).toBe(archetypeId === 'muse-video-ext' ? '自动' : undefined)
   })
 
   it.each(['拖线', '直接建线'])('手工%s：先角色卡、再上一镜，发上一镜；只有角色卡时它补首帧', (way) => {

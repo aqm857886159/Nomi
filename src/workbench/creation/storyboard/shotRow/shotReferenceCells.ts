@@ -34,9 +34,10 @@ export function referenceCapableSibling(
   mode: ArchetypeMode,
   archetype: ModelArchetype | null | undefined,
 ): { modeLabel: string; slotLabel: string } | undefined {
-  // 现在的方式只有画面格：放不下的参考要靠带真参考图格的方式，换到另一种首尾帧还是放不下。
+  // 现在的方式有画面格：放不下的参考要靠带真参考图格的方式，换到另一种首帧 / 首尾帧还是放不下。
+  const framed = takesFramesOnly(mode.slots) || mode.slots.some((slot) => slot.kind === 'first_frame' || slot.kind === 'last_frame')
   const candidates = (archetype?.modes ?? []).filter((entry) => entry.id !== mode.id && entry.slots.length > 0
-    && (!takesFramesOnly(mode.slots) || entry.slots.some(isReferenceImageSlot)))
+    && (!framed || entry.slots.some(isReferenceImageSlot)))
   const preferred = candidates.find((entry) => entry.slots.some((slot) => slot.kind === 'first_frame')) ?? candidates[0]
   if (!preferred) return undefined
   const slot = preferred.slots.find((entry) => entry.kind === 'first_frame') ?? preferred.slots[0]
