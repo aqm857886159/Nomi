@@ -689,7 +689,8 @@
         "resolutions": [
           "1K",
           "2K",
-          "4K"
+          "4K",
+          "0.5K"
         ],
         "aspectRatios": [
           "auto",
@@ -766,7 +767,20 @@
         ],
         "durationSeconds": null,
         "audio": false,
-        "variants": []
+        "variants": [],
+        "resolutionsByVendor": {
+          "kie": [
+            "1K",
+            "2K",
+            "4K"
+          ],
+          "fal": [
+            "0.5K",
+            "1K",
+            "2K",
+            "4K"
+          ]
+        }
       }
     },
     {
@@ -3188,8 +3202,7 @@
       "lifecycle": "value",
       "recognized": true,
       "archetypeIds": [
-        "kie-seedream-5-lite",
-        "volcengine-seedream"
+        "kie-seedream-5-lite"
       ],
       "family": "seedream",
       "identityGapWith": null,
@@ -3197,11 +3210,6 @@
         {
           "key": "kie",
           "name": "Kie.ai",
-          "authType": "bearer"
-        },
-        {
-          "key": "volcengine",
-          "name": "火山方舟",
           "authType": "bearer"
         },
         {
@@ -3653,7 +3661,6 @@
       "recognized": true,
       "archetypeIds": [
         "seedream",
-        "volcengine-seedream",
         "rh-seedream-4.5"
       ],
       "family": "seedream",
@@ -3667,11 +3674,6 @@
         {
           "key": "apimart",
           "name": "APIMart",
-          "authType": "bearer"
-        },
-        {
-          "key": "volcengine",
-          "name": "火山方舟",
           "authType": "bearer"
         },
         {

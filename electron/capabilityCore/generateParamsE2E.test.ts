@@ -27,7 +27,7 @@ function t2iProfile(model: { modelKey: string; archetypeId: string; mappings: Ar
 // 比例语义 size 的档案（apimart seedream：size 默认 "1:1"）；调用方 aspect_ratio 该穿透进 body.size。
 const APIMART_SEEDREAM = t2iProfile(SEEDREAM, "apimart", "https://api.apimart.ai");
 // 像素语义 size 的档案：火山 seedream（默认 "2048x2048"）、modelscope（默认 "1024x1024"）——调用方 aspect_ratio 不许污染 size。
-const VOLCENGINE_SEEDREAM = t2iProfile(VOLCENGINE_IMAGE_MODELS.find((m) => m.archetypeId === "volcengine-seedream")!, "volcengine", "https://ark.cn-beijing.volces.com");
+const VOLCENGINE_SEEDREAM = t2iProfile(VOLCENGINE_IMAGE_MODELS.find((m) => m.archetypeId === "volcengine-seedream-5-pro")!, "volcengine", "https://ark.cn-beijing.volces.com");
 const MODELSCOPE_IMAGE = t2iProfile(MODELSCOPE_IMAGE_MODELS.find((m) => m.archetypeId === "modelscope-image")!, "modelscope", "https://api-inference.modelscope.cn");
 
 // Canonical provider request 在 authorization gate 前已冻结归一化 extras；这里直接构造该 seam 的输入。

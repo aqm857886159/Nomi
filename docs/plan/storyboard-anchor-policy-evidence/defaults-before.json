@@ -1440,6 +1440,15 @@
     },
     "video": {}
   },
+  "nano-banana-2/fal": {
+    "image": {
+      "modelKey": "nano-banana-2",
+      "modelVendor": "fal",
+      "modeId": "t2i",
+      "refModeId": "edit"
+    },
+    "video": {}
+  },
   "nano-banana-2-lite/kie": {
     "image": {
       "modelKey": "nano-banana-2-lite",
