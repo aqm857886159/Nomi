@@ -33,12 +33,16 @@ export function chosenLines(lines, maxUsd) {
   return { lines: chosen, capUsd }
 }
 
-/** 演练：认出是哪一句，照次序把那几步工具走一遍，再说一句话。 */
-const rehearsed = (lines) => (body) => {
-  const plain = (message) => (Array.isArray(message.content) ? message.content.map((part) => part.text ?? '').join('') : String(message.content ?? ''))
-  const spoken = (line, message) => plain(message).includes(line.say.at(-1).trim())
-  const said = body.messages.findLastIndex((message) => message.role === 'user' && lines.some((line) => spoken(line, message)))
-  const line = lines.find((item) => spoken(item, body.messages[said]))
+/** 演练：认出是哪一句，照次序把那几步工具走一遍，再说一句话。按他说的一整句认（标签按「指了一样」算），不按里面有哪几个字；认不出就停。 */
+const POINTED = '<指了一样>'
+const wholeLine = (line) => line.say.map((part) => (typeof part === 'string' ? part : POINTED)).join('').replace(/\s+/g, '')
+export const rehearsed = (lines) => (body) => {
+  // 他说的那句在最前面，软件附的工作区说明接在 `[Nomi …]` 后面。
+  const heard = (message) => (Array.isArray(message.content) ? message.content.map((part) => part.text ?? '').join('') : String(message.content ?? ''))
+    .split('\n\n[Nomi ')[0].replace(/[①-⑳]/g, POINTED).replace(/\s+/g, '')
+  const said = body.messages.findLastIndex((message) => message.role === 'user' && lines.some((line) => wholeLine(line) === heard(message)))
+  const line = lines.find((item) => said >= 0 && wholeLine(item) === heard(body.messages[said]))
+  if (!line) throw new Error(`演练替身认不出这一句：${heard(body.messages.findLast((message) => message.role === 'user') ?? {}).slice(0, 80)}`)
   const step = body.messages.slice(said).filter((message) => message.role === 'tool').length
   const call = line.rehearse[step]
   return call ? { type: 'tool', id: `${line.id}-${step}`, name: call[0], args: call[1] } : { type: 'text', text: line.answer }
@@ -92,6 +96,8 @@ export async function realTalk({ script, name, title, lines, capUsd, images, bui
         if (await dialog.isVisible().catch(() => false)) {
           started = true
           record.cards.push('spend')
+          // 反问还等着他答，报价就摆出来了。
+          if (await card.getAttribute('data-kind', { timeout: 200 }).catch(() => null) === 'question') record.askedWithQuote = true
           record.quotes.push(await dialog.innerText())
           await walk.snap(`${record.id}-spend`)
           await clickOrFail(dialog.locator('[data-spend-confirm-action="cancel"]'), `${record.id}：到此为止，不点生成`)
@@ -126,7 +132,7 @@ export async function realTalk({ script, name, title, lines, capUsd, images, bui
       const calls = () => readAlignedCalls(film.root).slice(callsBefore)
       if (records.length) await freshTalk(win)
       const told = await eachLine({
-        win, walk, line, record, calls,
+        win, walk, line, record, calls, root: film.root,
         speak: async () => {
           await say(win, line.say)
           await rest(win)

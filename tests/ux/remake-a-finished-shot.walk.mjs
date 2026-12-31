@@ -11,7 +11,7 @@
 //
 // Run: pnpm run build && node tests/ux/remake-a-finished-shot.walk.mjs
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { clipOf, coffeeFilms, filmNow, freshTalk, nodeOf, openFilm, rest, say, send } from './_pointAndSayScene.mjs'
+import { clipOf, coffeeFilms, filmNow, freshTalk, nodeOf, openFilm, rest, say, send, SILL } from './_pointAndSayScene.mjs'
 import { backToLibrary, canvasFitView, setAppLanguage } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
@@ -21,6 +21,8 @@ import { scriptTurn, standingBackgroundResponders } from './full-walk/brain.mjs'
 const LONG = stationTimeout({ operations: 6 })
 const DESIGN_ID = 'coffee-design'
 const HAVE_PICTURES = [1, 2, 3, 4, 5].map(nodeOf)
+/** 「剩下的」：没图的两镜，和第 7 镜要先出的那张参考卡。 */
+const THE_REST = [SILL['zh-CN'], '镜 6 · 合上电脑', '镜 7 · 杯子放回窗台']
 const WORDS = {
   'zh-CN': { redo: ' 重做一张', redone: '新的一张好了，原来那张还在。', four: '第一口' },
   en: { redo: ' regenerate this one', redone: 'The new take is in; the old one is still there.', four: 'First sip' },
@@ -97,7 +99,8 @@ try {
   const range = await ask(win, 'zh-range', ['1 到 7 镜出一下'], { shotIds: [1, 2, 3, 4, 5, 6, 7].map(nodeOf) }, '第 1 到第 5 镜都有图了，这次只报第 6、7 镜；要重做哪一镜，说一声。')
   await expect(quote, '只有没图的两镜在报价里').toBeVisible({ timeout: LONG })
   const quoteSeen = await proveProbe(quote, '报价卡')
-  expect(await quoted(quote), '报价卡上就两行').toHaveLength(2)
+  expect(await quoted(quote), '没图的两镜，加上第 7 镜要先出的那张参考卡').toEqual(THE_REST)
+  await expect(quote, '每一行都有价').not.toContainText('未知')
   await walk.snap('zh-3-only-the-two-without-pictures')
   await clickOrFail(quote.locator('[data-spend-confirm-action="cancel"]'), '先不出')
   const told = await range.result()
@@ -119,12 +122,16 @@ try {
   await freshTalk(win)
   const restOf = await ask(win, 'zh-rest', ['把剩下的都出了'], { operationId: DESIGN_ID }, '剩下的两镜出好了。')
   await expect(quote, '剩下的两镜报价').toBeVisible({ timeout: LONG })
-  expect(await quoted(quote), '报价卡上就两行').toHaveLength(2)
+  expect(await quoted(quote), '报价卡上还是那三行').toEqual(THE_REST)
   expect(walk.fixture.images, '点头之前一次都没发').toHaveLength(sent)
   await clickOrFail(quote.locator('[data-spend-confirm-action="confirm"]'), '点头出剩下的')
-  await expect.poll(() => walk.fixture.images.length, { message: '两张都发了', timeout: LONG }).toBe(sent + 2)
+  await expect.poll(() => walk.fixture.images.length, { message: '三张都发了', timeout: LONG }).toBe(sent + 3)
   await restOf.done
-  expect(sentPrompts(sent), '发的就是没图的那两镜').toEqual(expect.arrayContaining([expect.stringContaining('合上电脑'), expect.stringContaining('杯子放回窗台')]))
+  const [first, ...shots] = walk.fixture.images.slice(sent).map((record) => record.body)
+  expect(first.prompt, '参考卡先出').toContain(SILL.look['zh-CN'])
+  expect(shots.map((body) => String(body.prompt)), '再出没图的那两镜').toEqual(expect.arrayContaining([expect.stringContaining('合上电脑'), expect.stringContaining('杯子放回窗台')]))
+  const seventh = shots.find((body) => String(body.prompt).includes('杯子放回窗台'))
+  expect(seventh.image_urls ?? [], '第 7 镜带着刚出好的那张参考图').toHaveLength(1)
   const pictures = (film) => Object.fromEntries(HAVE_PICTURES.map((id) => [id, film.cards[id]]))
   expect(pictures(await filmNow(win)), '有图的五镜一张没动').toEqual(pictures(now))
   await walk.snap('zh-5-the-rest-are-made')
