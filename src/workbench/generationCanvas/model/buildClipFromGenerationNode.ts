@@ -1,6 +1,7 @@
 import type { TimelineClip, TimelineClipType } from '../../timeline/timelineTypes'
 import type { GenerationCanvasNode, GenerationNodeResult } from './generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from './generationNodeKinds'
+import { projectPromptForDisplay } from '../../../../electron/shared/storyboard/promptMentions'
 import { generationMediaSource, storedDurationSeconds } from '../../assets/assetTypes'
 
 /**
@@ -107,7 +108,7 @@ export function buildClipFromGenerationNode(node: GenerationCanvasNode, options?
   const fps = readPositiveNumber(options?.fps) || 30
   const startFrame = normalizeFrame(options?.startFrame)
   const type = resolveClipType(node, result)
-  const label = readString(node.title) || readString(node.prompt) || node.id
+  const label = readString(node.title) || projectPromptForDisplay(readString(node.prompt), []).trim() || node.id
   const url = pickClipUrl(result)
   const thumbnailUrl = readString(result?.thumbnailUrl) || (type === 'image' ? url : '')
 

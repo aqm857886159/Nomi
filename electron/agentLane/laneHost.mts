@@ -331,7 +331,15 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     };
     let projection = currentProjection();
     const listeners = new Set<(next: LaneProjection) => void>();
+    let queueKey = '';
     const publish = (tracePublish?: LaneProjection['tracePublish']) => {
+      // 关宿主收尾时队列会被清空，那些话并没有说出去：盘上那份不跟着清。
+      const waiting = closed ? undefined : drive?.queued();
+      const nextKey = waiting?.map((item) => item.entryId).join() ?? queueKey;
+      if (waiting && nextKey !== queueKey) {
+        queueKey = nextKey;
+        options.onQueue?.({ laneName, sessionId }, waiting.map(projectQueuedMessage));
+      }
       snapshot = buildSnapshot();
       projection = tracePublish ? { ...currentProjection(), tracePublish } : currentProjection();
       for (const listener of listeners) listener(projection);
@@ -567,6 +575,8 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
             const unsaid = await lane.stop('window-closed');
             // pi 按用途分两队。退回草稿按原入队次序，同文的两句也保留各自的编号。
             if (unsaid.length) onUnconsumed?.(unsaid.sort((a, b) => a.order - b.order).map(projectQueuedMessage));
+            // 主动切对话：这些话交回界面了，归它那份「未发送」列表。没有接手人（退出、换项目、刷新）就留在盘上。
+            if (onUnconsumed) options.onQueue?.({ laneName, sessionId }, []);
           }
         } finally {
           lane.dispose();
