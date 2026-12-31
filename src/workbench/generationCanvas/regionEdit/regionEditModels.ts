@@ -10,7 +10,8 @@ import {
 } from '../nodes/controls/parameterControlModel'
 import type { VendorMappingsReader } from '../nodes/controls/useChannelCreateBody'
 import { resolveArchetypeForOption, resolveRenderedControls } from '../nodes/nodeModelArchetype'
-import { regionEditModeOf, regionEditSizeBlock, regionEditSpecOf, type PixelSize } from './regionEdit'
+import { regionEditModeOf, regionEditSizeBlock, regionEditSpecOf } from './regionEdit'
+import type { PixelSize } from '../../../../electron/shared/imageRegion'
 
 export type RegionEditModel = Readonly<{ option: ModelOption; spec: ArchetypeRegionEdit }>
 export type RegionEditPick = RegionEditModel & Readonly<{ meta: Record<string, unknown> }>

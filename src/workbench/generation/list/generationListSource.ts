@@ -92,13 +92,13 @@ export function useGenerationListModel(): GenerationListModel {
   )
 }
 
-/** 切回画布并定位这个节点（现役 FOCUS_GENERATION_NODE_EVENT：切分类、选中、居中）。 */
-export function viewNodeInCanvas(nodeId: string): void {
+/** 切回画布并定位这个节点（现役 FOCUS_GENERATION_NODE_EVENT：切分类、选中、居中）。`select: false` = 只去看，不选中。 */
+export function viewNodeInCanvas(nodeId: string, { select = true }: { select?: boolean } = {}): void {
   useGenerationViewStore.getState().setView('canvas')
   void focusCanvasNodeWhenReady({
     nodeId,
     hasNode: () => useGenerationCanvasStore.getState().nodes.some((node) => node.id === nodeId),
-    dispatch: (id) => window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId: id } })),
+    dispatch: (id) => window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId: id, select } })),
     waitFrame: () => new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve())),
   })
 }

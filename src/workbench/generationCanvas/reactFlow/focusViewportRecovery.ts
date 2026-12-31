@@ -1,4 +1,4 @@
-import { CANVAS_MIN_ZOOM } from '../model/canvasFitBounds'
+import { CANVAS_MIN_ZOOM, unionCanvasFitBounds, type CanvasFitRect } from '../model/canvasFitBounds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 export type CanvasFocusViewport = {
@@ -9,6 +9,8 @@ export type CanvasFocusViewport = {
 
 export type PendingCanvasFocus = {
   nodeId: string
+  /** 去看的是一批（头一张就是 `nodeId`）；只看一张时没有。 */
+  batch?: readonly string[]
   categoryId: string
   viewport: CanvasFocusViewport
 }
@@ -40,6 +42,8 @@ export type FocusComposerFootprint = { gap: number; height: number }
 /** 对焦是为了读 / 点，不是为了放大：缩放不超过 100%（小节点也不会被放大成一堵墙）。 */
 export const CANVAS_FOCUS_MAX_ZOOM = 1
 export const CANVAS_FOCUS_PADDING = 16
+/** 只去看一眼时，这张卡最多占可见区多宽：两边各留一条，看得见挨着它的是哪一镜。 */
+export const CANVAS_LOOK_WIDTH_SHARE = 0.7
 
 /**
  * 舞台里扣掉浮在上面的东西（浮动 Agent 面板、迷你画面窗、缩放条、工具条……）后，最大的那块空地。
@@ -77,16 +81,19 @@ export function resolveFreeViewRect(
  * 对焦的唯一算式：把「节点 + 选中后浮在它下面的生成框」当成一整块，框进扣掉浮层后的可见区。
  * 缩放 = 整块装得下的最大值，封顶 100%（下限 CANVAS_MIN_ZOOM）；整块在可见区里居中。
  * 即使缩到下限还装不下，也让生成框那一端贴着可见区底边——主操作（↑）可见优先于节点完整。
+ * `editing` = 这张卡此刻是选中的。没选中就没有生成框，不给它留位置，只管把卡看清，两边留出邻镜。
  */
 export function resolveCanvasFocusViewport(input: {
   node: { x: number; y: number; width: number; height: number }
   composer: FocusComposerFootprint | null
   view: FocusViewRect
+  editing: boolean
 }): CanvasFocusViewport {
-  const { node, composer, view } = input
+  const { node, view } = input
+  const composer = input.editing ? input.composer : null
   const composerHeight = composer?.height ?? 0
   const gap = composer?.gap ?? 0
-  const usableWidth = Math.max(1, view.width - CANVAS_FOCUS_PADDING * 2)
+  const usableWidth = Math.max(1, input.editing ? view.width - CANVAS_FOCUS_PADDING * 2 : view.width * CANVAS_LOOK_WIDTH_SHARE)
   const usableHeight = Math.max(1, view.height - CANVAS_FOCUS_PADDING * 2)
   const fitHeight = (usableHeight - composerHeight) / (node.height + gap)
   const fitWidth = usableWidth / node.width
@@ -99,5 +106,31 @@ export function resolveCanvasFocusViewport(input: {
     zoom,
     x: view.left + view.width / 2 - (node.x + node.width / 2) * zoom,
     y: blockTop - node.y * zoom,
+  }
+}
+
+/** 再远卡上的画面就认不出是哪一镜了。 */
+export const CANVAS_BATCH_MIN_ZOOM = 0.25
+
+/**
+ * 去看一批卡：整批装进可见区；多到装下就看不清时停在 25%，露出这一批开头那一屏（第一张一定在里面），后面的自己往下翻。
+ * `cards` 含各自的标题行，第一张排最前。
+ */
+export function resolveCanvasBatchViewport(cards: readonly CanvasFitRect[], view: FocusViewRect): CanvasFocusViewport | null {
+  const all = unionCanvasFitBounds(cards)
+  const first = cards[0]
+  if (!all || !first) return null
+  const room = { width: view.width - CANVAS_FOCUS_PADDING * 2, height: view.height - CANVAS_FOCUS_PADDING * 2 }
+  const zoom = Math.max(CANVAS_BATCH_MIN_ZOOM, Math.min(CANVAS_FOCUS_MAX_ZOOM, room.width / all.width, room.height / all.height))
+  const place = (start: number, size: number, firstStart: number, firstSize: number, from: number, space: number): number => {
+    if (size * zoom <= space) return from + CANVAS_FOCUS_PADDING + (space - size * zoom) / 2 - start * zoom
+    // 从这一批的边上开始；第一张不在这一屏里（被挪远了）就从它开始。
+    const inFirstScreen = (firstStart + firstSize - start) * zoom <= space
+    return from + CANVAS_FOCUS_PADDING - (inFirstScreen ? start : firstStart) * zoom
+  }
+  return {
+    zoom,
+    x: place(all.x, all.width, first.x, first.width, view.left, room.width),
+    y: place(all.y, all.height, first.y, first.height, view.top, room.height),
   }
 }

@@ -2,6 +2,7 @@ import { useMediaViewport } from './timelineViewport'
 import { pulseSnap } from './pulseSnap'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PointedOnClip } from '../ai/pointer/PointedOnClip'
 import { cn } from '../../utils/cn'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -394,6 +395,7 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
         <TimelineClipHandle edge="left" label={startLabel} spent={trimming?.edge === 'left' && trimming.spent} {...handle} />
         <TimelineClipHandle edge="right" label={endLabel} spent={trimming?.edge === 'right' && trimming.spent} {...handle} />
       </div>
+      <PointedOnClip clip={clip} top={layers.head} />
       {ring !== null ? <span className="pointer-events-none absolute inset-y-0 rounded-nomi-sm border-2 border-nomi-ink" style={{ ...corner, left: ring, right: ring }} aria-hidden="true" /> : null}
       {/* 剪刀模式切点线：橙色虚线 + 剪刀图标，跟随光标 */}
       {splitMode && cutPx !== null ? (

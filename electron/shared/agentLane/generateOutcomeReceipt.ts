@@ -50,7 +50,7 @@ export function describeGenerateOutcome(shots: GeneratePresentationOutcome): Rea
   }
   const next = shots.generating.length > 0
     ? "Do not call generate again for the shots that are generating."
-    : "Do not call generate again right now and do not redraft on your own; ask him what he would like instead.";
+    : shots.closedBy === "user_wrote" ? "" /* 下一步写在他那条消息里 */ : "Do not call generate again right now and do not redraft on your own; ask him what he would like instead.";
   const outcome = shots.generating.length + shots.takenByCanvas.length > 0 ? "started" : "not_started"; // 他自己在画布上点了生成的，也是开始了。
   return { kind: shots.generating.length > 0 ? "job_running" : "none", outcome, userSees: `${parts.join(" ")} ${next}`.trim() };
 }

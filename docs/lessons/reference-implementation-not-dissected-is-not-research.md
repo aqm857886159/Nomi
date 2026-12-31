@@ -19,7 +19,7 @@
 **怎么用**：
 - 派框架题时把对照文档路径**写死进任务书**（`docs/research/<date>-<框架>-reference-implementation-conformance.md`，模板 `docs/research/TEMPLATE-reference-conformance.md`）——不写路径，交回来的就是一段散文。
 - 收货抽查两件：① `有意不同` 的理由是不是领域约束；② `没想到` 清单清零没有。**`没想到` 清单是实施阶段的前置门，不是待办**——那格没补，对应阶段不许开工。
-- 登记进 `docs/engineering/framework-boundaries.json` 的 `referenceConformance: { doc, verifiedAt, upstreamVersion }`。缺登记门岗红，还没做就登记进 `referenceConformanceDebt` 绑到期日——**债不是豁免**。
+- 登记进 `docs/engineering/framework-boundaries.json` 的 `referenceConformance: { doc, verifiedAt, upstreamVersion }`。缺登记门岗红。
 - 上游发版时门岗会拿 `upstreamVersion` 比实装版本报 warning：**改过分层的参考实现读起来和旧的一模一样**，只有版本号看得出来。
 
 **出处**：2026-09-07 用户拍板「把框架的东西完整拆开、逐个对照分析」；规则 `docs/engineering-rules.md` R29「第二份必交物」；门岗判据 `scripts/framework-boundary-lib.mjs` `evaluateReferenceConformance`；测试 `scripts/check-framework-boundary.node-test.mjs`；上一层的教训（研究只写在文档里 = 下一个 agent 眼里不存在）见 `docs/fixes/2026-09-07-framework-boundary-not-enforced.root-cause.json`。

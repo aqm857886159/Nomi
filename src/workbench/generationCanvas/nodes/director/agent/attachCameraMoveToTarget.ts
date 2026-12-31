@@ -201,12 +201,12 @@ export function computeAttachCameraMove(
     const kept = existing.filter((item) => item !== prevAttached || item === url)
     const referenceVideoUrls = kept.includes(url) ? kept : [...kept, url]
     const nextMeta = clearDirectorPreviewDismissed({ ...meta, [videoRef.metaKey]: referenceVideoUrls, [CAMERA_MOVE_ATTACHED_URL_KEY]: url })
-    // 它在**实际发送**的参考视频列表里排第几：连线在前、上传在后、去重、按槽上限截断——和 buildArchetypeInputParams 同一个函数
+    // 它在**实际发送**的参考视频列表里排第几：连线在前、上传在后、去重、按槽上限截断——和 buildArchetypeInputParams 读同一份落槽结果
     // 方式按「挂上之后的全部输入」现算：节点自己的参考 + 画布上连进来的视频边（只看上传会把连线漏掉，算出别的方式）。
     const attachedNode = { ...target, meta: nextMeta }
     const edgeVideoInputs = (context.edgeVideoUrls ?? []).map(() => ({ slots: EDGE_MODE_SLOTS.reference, asset: 'video' as const }))
     const targetMode = effectiveArchetypeModeWithInputs(archetype, attachedNode, { nodes: [attachedNode], edges: [] }, edgeVideoInputs).mode
-    const sentVideos = orderedSentMediaReferenceUrls(nextMeta, targetMode, { video: context.edgeVideoUrls ?? [] }).filter((item) => item.kind === 'video')
+    const sentVideos = orderedSentMediaReferenceUrls(nextMeta, targetMode, { referenceVideos: context.edgeVideoUrls ?? [] }).filter((item) => item.kind === 'video')
     if (!sentVideos.some((item) => item.url === url)) {
       // 槽被用户的片占满：不删用户的任何参考（不靠删它们「修好」编号），预演退成文字兜底并明说
       return promptOnlyOutcome(target, meta, url, prevAttached, preview, move, i18n.t('director.agent.previewReferenceFull'))
