@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
 import { readCatalog } from '../../catalog/catalogStore'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
@@ -7,10 +8,13 @@ import type { NomiEvent } from '../../events/types'
 import { isJsonRecord } from '../../jsonUtils'
 import { getWorkspaceRepositoryDeps } from '../../runtimePaths'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
-import type { ModelUnitPrice, ModelUsagePeriod, ModelUsagePeriods, ModelUsageRow } from '../../shared/contracts/modelSettingsAccount'
+import type {
+  ModelChatUsagePeriods, ModelUnitPrice, ModelUsagePeriod, ModelUsagePeriods, ModelUsageRow, ProjectChatUsagePeriods,
+} from '../../shared/contracts/modelSettingsAccount'
 import type { SnapshotPricePreview, VendorPriceQuery } from '../../shared/contracts/vendorPricePreview'
 import { connectionWireModel } from '../../shared/modelArchetypes/wireModelIdentity'
 import { listRegisteredProjectIds } from '../../workspace/workspaceRegistry'
+import { resolveWorkspaceProjectDir } from '../../workspace/workspaceRepository'
 
 const CALL_TYPES = new Set(['vendor.call.requested', 'vendor.call.completed'])
 const DAY = 86_400_000
@@ -21,19 +25,62 @@ export const UNIT_PRICE_MODEL_KEYS = ['gpt-image-2.6-flare', 'gpt-image-2', 'gem
 
 type UsageAcc = { modelKey: string; runs: number; credits: number | null; unknownRuns: number; failedChargedRuns: number }
 
+function creditsPerUsdRate(vendor: string): number | null {
+  const builtinKey = builtinVendorKeyOfKey(vendor)
+  const rate = builtinKey ? snapshotFile.vendors[builtinKey]?.creditsPerUsd?.rate : undefined
+  return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? rate : null
+}
+
 function actualCreditsOf(cost: unknown, vendor: string): number | null {
   if (!isJsonRecord(cost) || typeof cost.amount !== 'number' || !Number.isFinite(cost.amount) || cost.amount < 0) return null
   if (cost.unit === 'credits') return cost.amount
   if (cost.unit === 'usd') {
-    const builtinKey = builtinVendorKeyOfKey(vendor)
-    const rate = builtinKey ? snapshotFile.vendors[builtinKey]?.creditsPerUsd?.rate : undefined
-    return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? cost.amount * rate : null
+    const rate = creditsPerUsdRate(vendor)
+    return rate !== null ? cost.amount * rate : null
   }
   return null
 }
 
+export function summarizeModelChatUsage(vendor: string, items: Iterable<ProjectChatUsagePeriods>): ModelChatUsagePeriods {
+  const rate = creditsPerUsdRate(vendor)
+  const unit: 'credits' | 'usd' = rate !== null ? 'credits' : 'usd'
+  const list = Array.isArray(items) ? items : [...items]
+  const out: ModelChatUsagePeriods = {}
+  for (const period of PERIODS) {
+    let messages = 0
+    let unknownMessages = 0
+    let knownUsd = 0
+    let hasKnown = false
+    let incomplete = false
+    for (const item of list) {
+      const bucket = item[period]
+      messages += bucket.messages
+      unknownMessages += bucket.unknownMessages
+      if (bucket.estimatedUsd !== null) {
+        knownUsd += bucket.estimatedUsd
+        hasKnown = true
+      }
+      if (bucket.incomplete) incomplete = true
+    }
+    if (messages === 0 && !hasKnown && unknownMessages === 0 && !incomplete) continue
+    const estimatedUsd = hasKnown ? knownUsd : null
+    const estimatedCredits = estimatedUsd !== null && rate !== null ? estimatedUsd * rate : null
+    out[period] = {
+      messages,
+      estimatedUsd,
+      estimatedCredits,
+      unit,
+      ...(unknownMessages > 0 ? { unknownMessages } : {}),
+      ...(incomplete ? { incomplete: true } : {}),
+    }
+  }
+  return out
+}
+
 export async function summarizeModelUsage(
-  vendor: string, projects: Iterable<AsyncIterable<NomiEvent> | Iterable<NomiEvent>>, now = Date.now(),
+  vendor: string,
+  projects: Iterable<AsyncIterable<NomiEvent> | Iterable<NomiEvent>>,
+  now = Date.now(),
 ): Promise<ModelUsagePeriods> {
   const windows: Record<ModelUsagePeriod, Map<string, UsageAcc>> = { today: new Map(), 7: new Map(), 30: new Map() }
   const midnight = new Date(now).setHours(0, 0, 0, 0)
@@ -80,10 +127,41 @@ export async function summarizeModelUsage(
   return { today: sorted(windows.today), 7: sorted(windows[7]), 30: sorted(windows[30]) }
 }
 
+function readProjectChatUsageViaBridge(projectDir: string, vendor: string, now: number): Promise<ProjectChatUsagePeriods> {
+  const native = createRequire(__filename)('../../agentLane/laneNativeLoader.cjs') as {
+    readProjectChatUsage(dir: string, vendorKey: string, at?: number): Promise<ProjectChatUsagePeriods>
+  }
+  return native.readProjectChatUsage(projectDir, vendor, now)
+}
+
 export function readModelSettingsUsage(vendor: string) {
-  if (typeof vendor !== 'string' || builtinVendorKeyOfKey(vendor) !== 'apimart') return null
+  if (typeof vendor !== 'string' || !vendor.trim()) return null
   const projects = listRegisteredProjectIds(getWorkspaceRepositoryDeps().settingsRoot)
   return summarizeModelUsage(vendor, projects.map(id => streamProjectEvents(id, CALL_TYPES)))
+}
+
+export async function readModelSettingsChatUsage(
+  vendor: string,
+  readProject: (projectDir: string, vendorKey: string, now: number) => Promise<ProjectChatUsagePeriods> = readProjectChatUsageViaBridge,
+  now = Date.now(),
+): Promise<ModelChatUsagePeriods | null> {
+  if (typeof vendor !== 'string' || !vendor.trim()) return null
+  const deps = getWorkspaceRepositoryDeps()
+  const projects = listRegisteredProjectIds(deps.settingsRoot)
+  const items: ProjectChatUsagePeriods[] = []
+  for (const id of projects) {
+    const dir = resolveWorkspaceProjectDir(id, deps)
+    if (!dir) {
+      items.push({
+        today: { messages: 0, estimatedUsd: null, unknownMessages: 0, incomplete: true },
+        7: { messages: 0, estimatedUsd: null, unknownMessages: 0, incomplete: true },
+        30: { messages: 0, estimatedUsd: null, unknownMessages: 0, incomplete: true },
+      })
+      continue
+    }
+    items.push(await readProject(dir, vendor, now))
+  }
+  return summarizeModelChatUsage(vendor, items)
 }
 
 /** Quote the board's reference specs only for models present in this connection's catalog. */

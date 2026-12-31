@@ -1,6 +1,6 @@
 import React from 'react'
 import { getDesktopBridge } from '../../desktop/bridge'
-import type { ModelUsagePeriods, ModelUsageRow } from '../../../electron/shared/contracts/modelSettingsAccount'
+import type { ModelChatUsagePeriods, ModelUsagePeriods, ModelUsageRow } from '../../../electron/shared/contracts/modelSettingsAccount'
 
 export function useModelUsage(vendor: string) {
   const [periods, setPeriods] = React.useState<ModelUsagePeriods | null>()
@@ -14,6 +14,27 @@ export function useModelUsage(vendor: string) {
     return () => { active = false }
   }, [vendor, revision])
   return { periods, refresh }
+}
+
+/** 用量页异步补算聊天估价，不阻塞生成列表首屏；旧桥未提供 `modelChatUsage` 时退回 `periods.chat`。 */
+export function useModelChatUsage(vendor: string, periods: ModelUsagePeriods | null | undefined) {
+  const reader = getDesktopBridge()?.onboarding?.modelChatUsage
+  const [chatPeriods, setChatPeriods] = React.useState<ModelChatUsagePeriods | null>()
+  const [revision, refresh] = React.useReducer(n => n + 1, 0)
+  React.useEffect(() => {
+    if (!reader) return
+    let active = true
+    setChatPeriods(undefined)
+    void Promise.resolve(reader(vendor)).then(
+      value => { if (active) setChatPeriods(value ?? null) },
+      () => { if (active) setChatPeriods(null) },
+    )
+    return () => { active = false }
+  }, [vendor, revision, reader])
+  if (!reader) {
+    return { chatPeriods: periods?.chat ?? null, chatLoading: periods === undefined, refresh }
+  }
+  return { chatPeriods: chatPeriods ?? null, chatLoading: chatPeriods === undefined, refresh }
 }
 
 export type ModelUsageTotal = {
