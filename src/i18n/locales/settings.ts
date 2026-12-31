@@ -109,6 +109,8 @@ export const zhSettings = {
     title: '放弃未保存的修改',
     message: '设置里还有未保存的修改，关闭后会丢失。',
     discard: '放弃并关闭',
+    scopeDiscardMessage: '“{{scope}}”还有未保存的修改。切换后会丢失这些修改。',
+    scopeDiscardConfirm: '丢弃并切换',
   },
   tab: { file: '文件与保存', models: '模型', ai: 'AI 策略', automation: '自动化与权限', general: '通用', about: '关于' },
   ai: {
@@ -539,6 +541,8 @@ export const enSettings = {
     title: 'Discard unsaved changes',
     message: 'Some settings changes have not been saved and will be lost when you close this window.',
     discard: 'Discard and close',
+    scopeDiscardMessage: '“{{scope}}” has unsaved changes. Switching will discard them.',
+    scopeDiscardConfirm: 'Discard and switch',
   },
   tab: { file: 'File & saving', models: 'Models', ai: 'AI policy', automation: 'Automation & permissions', general: 'General', about: 'About' },
   ai: {

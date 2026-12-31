@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
+import { bindConfirmDialogHost, type DialogRequest } from '../../../design/confirmDialogStore'
 import { fitOffset, fitZoom, workflowTopologyKey } from '../comfyuiGraphGeometry'
 import {
   assignRole, clearRole, fieldChoicesForNode, roleChoicesForNode, toggleField,
@@ -302,9 +303,14 @@ describe('WorkflowGraphCanvas reset identity', () => {
 })
 
 const draft: WorkflowDraft = { text: JSON.stringify(small), binding: analysis.suggested }
-function renderCatalog(ready: boolean, current: WorkflowDraft | null = draft) {
+function renderCatalog(
+  ready: boolean,
+  current: WorkflowDraft | null = draft,
+  callbacks: { onClose?: () => void; onVerificationRequested?: (key?: string) => void } = {},
+) {
   vi.mocked(useWorkflowCatalog).mockReturnValue({
-    ready, loadError: null, backends: [], reachable: true, refresh: vi.fn(),
+    ready, loadError: null, reachable: true, refresh: vi.fn(),
+    backends: [{ vendorKey: 'remote', name: 'remote', baseUrl: '', workflowCount: 1, reachable: true, removable: false }],
     workflows: ['a', 'b'].map((modelKey) => ({
       modelKey, labelZh: modelKey, fieldCount: 1, missing: null, missingFileNames: [], offline: false, builtin: false,
     })),
@@ -313,7 +319,7 @@ function renderCatalog(ready: boolean, current: WorkflowDraft | null = draft) {
     vendorOf: () => 'comfyui-local',
     reconcileOf: () => null,
   })
-  render(<ComfyuiWorkflowSettingsPage vendorKey="comfyui-local" initialModelKey="a" onClose={vi.fn()} onChanged={vi.fn()} />)
+  render(<ComfyuiWorkflowSettingsPage vendorKey="comfyui-local" initialModelKey="a" onClose={vi.fn()} onChanged={vi.fn()} {...callbacks} />)
 }
 
 const unsaved = () => element('main').textContent?.includes(i18n.t('comfyuiWorkflowPage.header.unsaved'))
@@ -398,5 +404,106 @@ describe('ComfyuiWorkflowSettingsPage catalog refresh', () => {
     expect(preview().value).toBe('')
     expect(unsaved()).toBe(false)
     expect(analyzeComfyWorkflow).toHaveBeenCalledTimes(3)
+  })
+})
+
+const draftName = () => element<HTMLInputElement>('main input[aria-label]')
+function rename(value: string) {
+  act(() => {
+    const input = draftName()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
+describe('ComfyuiWorkflowSettingsPage unsaved edits', () => {
+  const dialogs: DialogRequest[] = []
+  beforeEach(() => {
+    dialogs.length = 0
+    bindConfirmDialogHost((request) => dialogs.push(request))
+  })
+  afterEach(() => { bindConfirmDialogHost(null) })
+
+  it('asks once before switching, keeps both edits on cancel and drops them only on discard', async () => {
+    renderCatalog(true)
+    flushFit()
+    rename('draft')
+    click(element('[role="menuitemcheckbox"]', openMenu()))
+    click(element('[data-workflow-key="a"]'))
+    expect(dialogs).toHaveLength(0)
+    const other = element('[data-workflow-key="b"]')
+    click(other)
+    click(other)
+    expect(dialogs).toHaveLength(1)
+    expect(dialogs[0]).toMatchObject({
+      confirmLabel: i18n.t('settings.unsaved.scopeDiscardConfirm'),
+      message: i18n.t('settings.unsaved.scopeDiscardMessage', { scope: 'draft' }), danger: true,
+    })
+    await act(async () => dialogs[0].resolve(false))
+    expect(draftName().value).toBe('draft')
+    expect(node().textContent).toContain(badge())
+    expect(unsaved()).toBe(true)
+    click(other)
+    await act(async () => dialogs[1].resolve(true))
+    expect(other.getAttribute('aria-current')).toBe('true')
+    expect(draftName().value).toBe('b')
+    expect(node().textContent).not.toContain(badge())
+    expect(unsaved()).toBe(false)
+  })
+
+  it.each(['back', 'close', 'escape', 'backend'])('guards %s until discard', async (action) => {
+    const onClose = vi.fn()
+    renderCatalog(true, draft, { onClose })
+    rename('draft')
+    const leave = () => {
+      if (action === 'escape') {
+        act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+      } else if (action === 'backend') {
+        click(element('[data-backend-key="remote"] button'))
+      } else {
+        click(element(action === 'back' ? 'header button' : 'header button[aria-label]'))
+      }
+    }
+    leave()
+    expect(dialogs).toHaveLength(1)
+    await act(async () => dialogs[0].resolve(false))
+    expect(onClose).not.toHaveBeenCalled()
+    expect(draftName().value).toBe('draft')
+    leave()
+    await act(async () => dialogs[1].resolve(true))
+    if (action === 'backend') {
+      expect(vi.mocked(useWorkflowCatalog)).toHaveBeenLastCalledWith('remote', 0)
+      expect(unsaved()).toBe(false)
+    } else {
+      expect(onClose).toHaveBeenCalledOnce()
+    }
+  })
+
+  it.each(['unchanged', 'rename', 'field', 'revisit'])('only hands off the draft that started saving (%s)', async (change) => {
+    let finish!: () => void
+    const prepare = vi.fn(() => new Promise<void>((resolve) => { finish = resolve }))
+    vi.stubGlobal('nomiDesktop', { modelCatalog: { analyzeComfyWorkflow }, onboarding: { integrationSessionPrepareComfy: prepare } })
+    const onClose = vi.fn()
+    const onVerificationRequested = vi.fn()
+    renderCatalog(true, draft, { onClose, onVerificationRequested })
+    flushFit()
+    rename('first')
+    click(element('[data-workflow-save]'))
+    expect(prepare).toHaveBeenCalledOnce()
+    expect(element<HTMLButtonElement>('[data-workflow-test-run]').disabled).toBe(true)
+    if (change === 'rename') rename('second')
+    if (change === 'field') click(element('[role="menuitemcheckbox"]', openMenu()))
+    if (change === 'revisit') {
+      click(element('[data-workflow-key="b"]'))
+      expect(dialogs).toHaveLength(1)
+      await act(async () => dialogs[0].resolve(true))
+      click(element('[data-workflow-key="a"]'))
+      rename('first')
+    }
+    await act(async () => finish())
+    expect(unsaved()).toBe(change !== 'unchanged')
+    expect(onClose).toHaveBeenCalledTimes(change === 'unchanged' ? 1 : 0)
+    expect(onVerificationRequested.mock.calls).toEqual(change === 'unchanged' ? [['a']] : [])
+    expect(draftName().value).toBe(change === 'rename' ? 'second' : 'first')
   })
 })
