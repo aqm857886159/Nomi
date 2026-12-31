@@ -4,7 +4,8 @@ import { bodyReferencedParamKeys, consumedCanonicalKeys } from "../catalog/param
 import type { Mapping } from "../catalog/types";
 import { productionGenerationPayloadHash } from "../productionRun/productionGenerationAuthorization";
 import { ApimartGenerationProviderError } from "./apimartGenerationErrors";
-import type { ArchetypeMode } from "../shared/videoCapabilities/types";
+import type { ArchetypeMode, ModelArchetype } from "../shared/videoCapabilities/types";
+import { frameModeReferenceRefusal } from "../catalog/modeInputRefusal";
 import {
   placeApprovedRunReferences,
   runReferenceGroupHead,
@@ -193,6 +194,20 @@ export type PlacedRunReferences = GenerationProviderRequestInputV1 & Readonly<{
   carriedReferenceParameters: Record<string, unknown>;
 }>;
 
+/** 只有首尾帧格的方式，收到「首帧 + 普通参考图」：发之前就拒，说清哪张放不下、这个方式收什么、换哪个方式。 */
+function assertFrameModeTakesReferences(references: GenerationProviderRequestInputV1["references"], mode: ArchetypeMode, archetype: ModelArchetype | null): void {
+  if (!mode.slots.some(({ kind }) => kind === "first_frame") || mode.slots.some(({ kind }) => kind === "image_ref")) return;
+  if (!references.some(({ role }) => role === "first_frame")) return;
+  const extra = references.flatMap(({ kind, role }, index) => kind === "image" && role !== "first_frame" && role !== "last_frame" ? [index + 1] : []);
+  if (!extra.length) return;
+  const counts = {
+    first_frame: 1,
+    last_frame: references.filter(({ role }) => role === "last_frame").length,
+    image_ref: extra.length,
+  };
+  throw new ApimartGenerationProviderError(frameModeReferenceRefusal(archetype, mode, counts, extra));
+}
+
 /**
  * 参考素材 → 参数，**一条路**：`input.referenceUrls` 是授权时封存的那份 URL 快照。放哪个键、什么形状不在这里答：
  * 合并槽交给降级函数（`shared/generationLowering`，与画布同一份模式声明），其余说成标准输入键，
@@ -206,7 +221,10 @@ export function placeRunReferences(
   mode: ArchetypeMode | null,
   combineKey: string | null,
   isDeliverable: ProviderReferenceValueValidator,
+  /** 这个模型的档案：放不下时点名收得下的另一个方式。 */
+  archetype: ModelArchetype | null = null,
 ): PlacedRunReferences {
+  if (mode) assertFrameModeTakesReferences(input.references, mode, archetype);
   let parameters = structuredClone(input.parameters);
   let placedReferenceKeys: readonly string[] = [];
   let carried: Record<string, unknown> = {};
