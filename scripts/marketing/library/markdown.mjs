@@ -4,14 +4,15 @@
 import { Marked } from 'marked'
 import { escapeText } from '../shell.mjs'
 
+// 锚点照 GitHub 的规矩起名：资料原文里的 `#标题` 链接就是按它写的，换一种起法就点不到。
 const slugify = (text) => text
   .toLowerCase()
-  .replace(/[`*_~[\]()]/g, '')
-  .replace(/[^\p{L}\p{N}]+/gu, '-')
-  .replace(/^-+|-+$/g, '')
+  .replace(/&[a-z0-9#]+;|[^\p{L}\p{N}\p{M}_\- ]/gu, '')
+  .trim()
+  .replace(/ /g, '-')
 
 /** 渲染一段 Markdown；返回 HTML 与二级标题目录。`idPrefix` 防止同页两段正文的锚点撞车。 */
-export function renderMarkdown(markdown, { idPrefix = '' } = {}) {
+export function renderMarkdown(markdown, { idPrefix = '', resolveLink = null, resolveCode = null } = {}) {
   const toc = []
   const used = new Map()
   const marked = new Marked({ gfm: true, breaks: false })
@@ -27,18 +28,30 @@ export function renderMarkdown(markdown, { idPrefix = '' } = {}) {
         const base = `${idPrefix}${slugify(plain) || 'section'}`
         const count = used.get(base) ?? 0
         used.set(base, count + 1)
-        const id = count ? `${base}-${count + 1}` : base
+        const id = count ? `${base}-${count}` : base
         if (depth === 2) toc.push({ id, text: plain })
         return `<h${depth} id="${id}">${inner}</h${depth}>\n`
       },
       link({ href, title, tokens }) {
         const inner = this.parser.parseInline(tokens)
+        if (resolveLink) {
+          const custom = resolveLink({ href: href ?? '', title: title ?? '', inner })
+          if (custom !== undefined) return custom
+        }
         const external = /^https?:\/\//.test(href)
         const titleAttr = title ? ` title="${escapeText(title)}"` : ''
         return `<a href="${escapeText(href)}"${titleAttr}${external ? ' target="_blank" rel="noreferrer"' : ''}>${inner}</a>`
       },
+      ...(resolveCode ? {
+        codespan({ text }) {
+          const custom = resolveCode(text)
+          if (custom !== undefined) return custom
+          return `<code>${escapeText(text)}</code>`
+        },
+      } : {}),
     },
   })
-  const html = marked.parse(markdown)
+  // 表格一律套上可横滑的外框（原文里的 HTML 已转义成文字，这里替换到的只会是渲染出来的表）。
+  const html = marked.parse(markdown).replaceAll('<table>', '<div class="table-wrap"><table>').replaceAll('</table>', '</table></div>')
   return { html, toc }
 }

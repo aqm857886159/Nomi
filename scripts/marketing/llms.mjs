@@ -13,9 +13,9 @@ export function renderLlmsTxt(siteData, runtimeFacts, detailed = false) {
 > Pro-grade AI video canvas. No subscription. Open source (AGPL-3.0-only), local-first desktop app for macOS and Windows that connects your own API keys (APIMart, Kie.ai, Volcano Engine Ark, ModelScope, OpenAI-compatible relays) or local ComfyUI.
 
 ## Core Pages
-- [Homepage (zh-CN)](${base}/): No-subscription commercial AI video canvas, pricing table, interactive canvas demo, and direct desktop downloads.
-- [Homepage (en)](${base}/en/): English overview of Nomi, pricing comparison, interactive shot canvas demo, and downloads.
-- [10 Core Capabilities](${base}/features): Storyboard table, character/scene anchors, multi-version canvas, list view, sample mode & cost estimation, agent ask cards, two-tier permissions, external MCP & ComfyUI, @ asset mentions, and timeline MP4 export ([en](${base}/en/features)).
+- [Homepage (zh-CN)](${base}/): What Nomi is, finished films made with it, each step of making an ad from script to export, what a film costs, and direct desktop downloads.
+- [Homepage (en)](${base}/en/): The same page in English.
+- [Features](${base}/features): Storyboard table, character/scene anchors, multi-version canvas, list view, sample mode & cost estimation, agent ask cards, two-tier permissions, external MCP & ComfyUI, @ asset mentions, and timeline MP4 export ([en](${base}/en/features)).
 - [Transparent Pricing](${base}/pricing): Verified APIMart vs vendor pricing sheet (checked ${PRICE_CHECKED}), zero-subscription breakdown, and per-shot estimation rules ([en](${base}/en/pricing)).
 - [AI Video Cost Calculator](${base}/tools/ai-video-cost-calculator): Interactive project-level cost estimator by format, shots, duration, retakes, video/keyframe/music models using verified APIMart public rates (${PRICE_CHECKED}) ([en](${base}/en/tools/ai-video-cost-calculator)).
 - [Changelog](${base}/changelog): Reverse-chronological creator release notes for every Nomi desktop build with upgrade guidance and GitHub release links ([en](${base}/en/changelog)).

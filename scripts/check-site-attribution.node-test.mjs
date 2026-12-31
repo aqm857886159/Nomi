@@ -30,8 +30,11 @@ const goodPages = () => {
   const pages = new Map()
   for (const prefix of ['marketing', 'marketing/en']) {
     pages.set(`${prefix}/prompts/camera.html`, page(aside({ url: REPO, label: 'jnMetaCode', license: 'MIT', licenseText: MIT_TEXT })))
+    pages.set(`${prefix}/skills/effect-camera-01.html`, page(aside({ url: REPO, label: 'jnMetaCode', license: 'MIT', licenseText: MIT_TEXT })))
     pages.set(`${prefix}/skills/curated-recipe.html`, page(aside({ url: 'https://github.com/LichAmnesia/ads/blob/x/README.md', label: 'LichAmnesia', license: 'CC-BY-4.0', licenseText: 'Creative Commons Attribution 4.0 International' })))
     pages.set(`${prefix}/prompts/character.html`, page(aside({ url: APACHE_REPO, label: 'PicoTrex/Awesome-Nano-Banana-images', links: [[POST_A, '@author_a'], [POST_B, '@author_b']], license: 'Apache-2.0', licenseText: 'Apache License Version 2.0' })))
+    pages.set(`${prefix}/skills/effect-character-a.html`, page(aside({ url: APACHE_REPO, label: 'PicoTrex/Awesome-Nano-Banana-images', links: [[POST_A, '@author_a']], license: 'Apache-2.0', licenseText: 'Apache License Version 2.0' })))
+    pages.set(`${prefix}/skills/effect-character-b.html`, page(aside({ url: APACHE_REPO, label: 'PicoTrex/Awesome-Nano-Banana-images', links: [[POST_B, '@author_b']], license: 'Apache-2.0', licenseText: 'Apache License Version 2.0' })))
     pages.set(`${prefix}/prompts/collections/c1.html`, page(aside({ url: 'https://github.com/example/c1', license: 'CC0-1.0' })))
   }
   return pages

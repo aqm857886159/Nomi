@@ -10,7 +10,6 @@ import { fileURLToPath } from 'node:url'
 
 import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { parseRedirects } from '../seo/seo-audit.mjs'
-import { shouldRunInCurrentCiContext } from './check-shallow-site-build.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const LOCAL_FALLBACK_REF = 'origin/main'
@@ -45,6 +44,7 @@ const BASELINE_ROUTE_ARCHIVE_PATHS = Object.freeze([
   'scripts',
   'marketing/content',
   'marketing/data',
+  'marketing-docs/package.json', // 页面用到的字体包版本号
   'marketing-docs/src/content/docs',
   'src/i18n/locales/agentPanelV4.ts',
   'electron/catalog/priceSnapshot.json',
@@ -151,10 +151,5 @@ export async function runRetiredPageRedirectsCheck({ repoRoot = REPO_ROOT, env =
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv.includes('--if-needed') && !shouldRunInCurrentCiContext()) {
-    console.log('⏭ 未命中官网构建触发范围（validation-policy），跳过下线页面 301 基线检查')
-    process.exitCode = 0
-  } else {
-    process.exitCode = await runRetiredPageRedirectsCheck()
-  }
+  process.exitCode = await runRetiredPageRedirectsCheck()
 }

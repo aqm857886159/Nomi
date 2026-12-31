@@ -3,7 +3,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { validateClipScreen } from './marketing/library/clip-screen.mjs'
 import { validateClipEntry } from './marketing/library/clips.mjs'
+import { readSiteFilmsManifest, validateSiteFilmEntry } from './marketing/site-films-manifest.mjs'
 import { catalogEligibleModels } from './marketing/library/data.mjs'
 import {
   ALLOWED_REPO_MEDIA_LICENSES,
@@ -239,6 +241,7 @@ export function validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs }) {
       clipCount += 1
       const at = `${file}#${idx}`
       errors.push(...validateClipEntry(clip, at))
+      errors.push(...validateClipScreen(clip, slug, at))
       if (clip?.workUrl && !workUrls.has(clip.workUrl)) errors.push(`${at}: workUrl 不在 content/works/${file} 里：${clip.workUrl}`)
       if (seenIds.has(clip?.id)) errors.push(`${at}: id 重复：${clip.id}`)
       seenIds.add(clip?.id)
@@ -247,19 +250,35 @@ export function validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs }) {
   return { errors, clipCount }
 }
 
+export function validateSiteFilmsManifest(root) {
+  const errors = []
+  const manifest = readSiteFilmsManifest(root)
+  if (manifest.bucket !== 'nomi-site-clips') errors.push(`site-films.json: bucket 必须是 nomi-site-clips（当前 ${manifest.bucket}）`)
+  if (manifest.prefix !== 'clips/') errors.push(`site-films.json: prefix 必须是 clips/（当前 ${manifest.prefix}）`)
+  const seen = new Set()
+  const items = manifest.items ?? []
+  for (const [idx, item] of items.entries()) {
+    errors.push(...validateSiteFilmEntry(item, `site-films.json#${idx}`))
+    if (seen.has(item?.id)) errors.push(`site-films.json#${idx}: id 重复：${item?.id}`)
+    seen.add(item?.id)
+  }
+  return { errors, filmCount: items.length }
+}
+
 export function main({ root = resolveRootArg(), log = console.log, error = console.error } = {}) {
   const worksDir = path.join(root, 'marketing/content/works')
   const eligibleSlugs = loadEligibleSlugs(root)
   const { errors, fileCount, workCount } = validateWorksDirectory({ worksDir, eligibleSlugs })
   const clipsDir = path.join(root, 'marketing/content/clips')
   const clipResult = validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs })
-  const all = [...errors, ...clipResult.errors]
+  const filmResult = validateSiteFilmsManifest(root)
+  const all = [...errors, ...clipResult.errors, ...filmResult.errors]
   if (all.length > 0) {
     error(`✖ check-site-works 未通过（${all.length} 处）：`)
     for (const msg of all) error(`  - ${msg}`)
     return 1
   }
-  log(`✅ check-site-works 通过：${fileCount} 份模型作品文件，${workCount} 条作品，${clipResult.clipCount} 条转存片段`)
+  log(`✅ check-site-works 通过：${fileCount} 份模型作品文件，${workCount} 条作品，${clipResult.clipCount} 条转存片段，${filmResult.filmCount} 条官网影片`)
   return 0
 }
 

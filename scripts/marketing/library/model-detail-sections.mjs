@@ -12,9 +12,9 @@ import {
   primaryNonVideoPriceStat,
   renderModelDetailPriceTable,
 } from '../prices.mjs'
-import { escapeAttr, escapeText, externalAttrs, localizedPath } from '../shell.mjs'
+import { escapeAttr, escapeText, externalAttrs, localizedPath, renderFaqList } from '../shell.mjs'
 import { getBenchmark } from './benchmarks.mjs'
-import { copyFor, durationMaxOf, formatDurationMaxText, primaryDurationOf } from './common.mjs'
+import { durationMaxOf, formatDurationMaxText, primaryDurationOf, renderDownloadBand, renderPromptBlock } from './common.mjs'
 
 export function extractMarkdownSections(body) {
   const tokens = new Marked({ gfm: true }).lexer(body)
@@ -273,19 +273,11 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
 }
 
 function renderPromptCardItem(item, promptId, locale) {
-  const isZh = locale === 'zh-CN'
-  const copyIdle = isZh ? '复制' : 'Copy'
-  const copyDone = isZh ? '已复制' : 'Copied'
-  const downloadLabel = copyFor(locale).downloadNomi
-  const metaPart = item.meta ? ` <span class="mp-prompt-meta">· ${escapeText(item.meta)}</span>` : ''
-  return `<div class="mp-prompt-card">
-  <p class="mp-prompt-title">${escapeText(item.title)}${metaPart}</p>
-  <pre class="mp-prompt-code prompt-text" id="${escapeAttr(promptId)}">${escapeText(item.prompt)}</pre>
-  <div class="mp-prompt-actions">
-    <button class="mp-btn-copy" type="button" data-copy="${escapeAttr(promptId)}"><span class="copy-idle">${escapeText(copyIdle)}</span><span class="copy-done">${escapeText(copyDone)}</span></button>
-    <a class="mp-btn-open" data-download-nomi href="#download-options">${escapeText(downloadLabel)}</a>
-  </div>
-</div>`
+  return `<article class="card">
+  <h3>${escapeText(item.title)}</h3>
+  ${item.meta ? `<p class="card-text">${escapeText(item.meta)}</p>` : ''}
+  ${renderPromptBlock(item.prompt, promptId, locale)}
+</article>`
 }
 
 export function renderPromptsSection({ model, editorial, mdSections, locale, includeLegacyCasesAnchor, defaultIntentLabel, entryLinks = [] }) {
@@ -310,7 +302,7 @@ export function renderPromptsSection({ model, editorial, mdSections, locale, inc
       : null
 
   const bulletsHtml = bullets
-    .map((b) => `<li><span class="mp-tip-lead">${b.lead}</span>${b.desc ? `<span class="mp-tip-desc">${b.desc}</span>` : ''}</li>`)
+    .map((b) => `<li><span class="tip-lead">${b.lead}</span>${b.desc ? `<span class="tip-desc">${b.desc}</span>` : ''}</li>`)
     .join('')
 
   const primaryCardHtml = primaryPrompt
@@ -319,24 +311,24 @@ export function renderPromptsSection({ model, editorial, mdSections, locale, inc
 
   const extraCases = cases.slice(1)
   const moreHtml = extraCases.length > 0
-    ? `<details class="mp-details-box">
+    ? `<details class="fold">
   <summary>${escapeText(isZh ? `再看 ${extraCases.length} 条提示词` : `See ${extraCases.length} more prompt${extraCases.length === 1 ? '' : 's'}`)}</summary>
-  <div class="mp-details-body mp-more-prompts">
+  <div class="fold-body">
     ${extraCases.map((c, idx) => renderPromptCardItem({ title: c.title, meta: c.settings, prompt: c.prompt.trim() }, `prompt-${model.slug}-${idx + 2}`, locale)).join('\n')}
   </div>
 </details>`
     : ''
 
-  return `<section class="mp-sec" aria-labelledby="prompts" data-board="model.prompts">
-  ${includeLegacyCasesAnchor ? '<span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>' : ''}
-  <div class="cols">
-    <div class="mp-col-stack">
-      <div class="mp-sec-head"><h2 id="prompts">${isZh ? '提示词怎么写' : 'How to prompt it'}</h2>${entryLinks.length ? `<span class="mp-sec-links">${entryLinks.map((link) => `<a class="mp-sec-more" href="${escapeAttr(localizedPath(locale, link.path))}">${escapeText(link.label)} →</a>`).join('')}</span>` : ''}</div>
-      <ul class="mp-tips-list">${bulletsHtml}</ul>
-    </div>
-    <div class="mp-col-stack">
-      ${primaryCardHtml}
-${moreHtml ? '      ' + moreHtml : ''}
+  return `<section class="block" aria-labelledby="prompts" data-board="model.prompts">
+  <div class="wrap">
+    ${includeLegacyCasesAnchor ? '<span id="cases" class="anchor-alias" aria-hidden="true"></span>' : ''}
+    <div class="section-head"><h2 id="prompts">${isZh ? '提示词怎么写' : 'How to prompt it'}</h2>${entryLinks.map((link) => `<a class="text-link" href="${escapeAttr(localizedPath(locale, link.path))}">${escapeText(link.label)} →</a>`).join('')}</div>
+    <div class="cols">
+      <ul class="tips">${bulletsHtml}</ul>
+      <div class="stack">
+        ${primaryCardHtml}
+        ${moreHtml}
+      </div>
     </div>
   </div>
 </section>`
@@ -361,25 +353,29 @@ export function renderPriceAndCautionsSection({ model, editorial, mdSections, lo
     return { html: '', hasPriceTable: false }
   }
 
-  const cautionBlock = cautions.length > 0
-    ? `<div class="mp-caution-col${priceTableHtml ? '' : ' is-standalone'}" data-board="model.cautions">
-  ${priceTableHtml ? `<p class="mp-caution-head">${isZh ? '要注意' : 'Watch out for'}</p>` : `<div class="mp-sec-head"><h2 id="cautions">${isZh ? '要注意' : 'Watch out for'}</h2></div>`}
-  <ul class="mp-caution-list">${cautions.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul>
-</div>`
-    : ''
+  const cautionTitle = isZh ? '要注意' : 'Watch out for'
+  const cautionList = `<ul class="bullets">${cautions.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul>`
 
   if (!priceTableHtml) {
     return {
-      html: `<section class="mp-sec" aria-labelledby="cautions">${cautionBlock}</section>`,
+      html: `<section class="block" aria-labelledby="cautions" data-board="model.cautions">
+  <div class="wrap reading">
+    <h2 id="cautions">${cautionTitle}</h2>
+    ${cautionList}
+  </div>
+</section>`,
       hasPriceTable: false,
     }
   }
 
   return {
-    html: `<section class="mp-sec" aria-labelledby="price" data-board="model.price-section">
-  <div class="cols">
-    ${priceTableHtml}
-    ${cautionBlock}
+    html: `<section class="block" aria-labelledby="price" data-board="model.price-section">
+  <div class="wrap reading">
+    <h2 id="price">${isZh ? '多少钱' : 'Price'}</h2>
+    <div class="stack">
+      ${priceTableHtml}
+      ${cautions.length > 0 ? `<div class="stack" data-board="model.cautions"><h3>${cautionTitle}</h3>${cautionList}</div>` : ''}
+    </div>
   </div>
 </section>`,
     hasPriceTable: true,
@@ -389,12 +385,11 @@ export function renderPriceAndCautionsSection({ model, editorial, mdSections, lo
 export function renderFaqSectionV2(editorial, locale) {
   if (!editorial.faqs?.length) return ''
   const isZh = locale === 'zh-CN'
-  const items = editorial.faqs
-    .map((item) => `<details class="mp-faq-item"><summary>${escapeText(item.q)}</summary><p>${escapeText(item.a)}</p></details>`)
-    .join('\n')
-  return `<section class="mp-sec" aria-labelledby="faq" data-board="model.faq">
-  <div class="mp-sec-head"><h2 id="faq">${isZh ? '常见问题' : 'FAQ'}</h2></div>
-  <div class="mp-faq-grid">${items}</div>
+  return `<section class="block" aria-labelledby="faq" data-board="model.faq">
+  <div class="wrap reading">
+    <h2 id="faq">${isZh ? '常见问题' : 'FAQ'}</h2>
+    ${renderFaqList(editorial.faqs)}
+  </div>
 </section>`
 }
 
@@ -407,23 +402,23 @@ export function renderDetailsDisclosureSection({ editorial, articleHtml, locale,
     ? `<div><h3>${escapeText(copy.model.bestForTitle)}</h3><ul>${editorial.bestFor.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul></div>`
     : ''
 
-  return `<section class="mp-sec" aria-labelledby="details" data-board="model.details">
-  ${includeLegacyEvalAnchor ? '<span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>' : ''}
-  <details class="mp-details-box">
-    <summary><span id="details">${isZh ? '详细介绍（完整参数表与使用说明）' : 'Full guide (complete specs & notes)'}</span></summary>
-    <div class="mp-details-body">
-      <div>
-        <p class="spec-head">${escapeText(copy.model.specTitle)}</p>
-        <dl class="spec-rows">${specs}</dl>
+  return `<section class="block" aria-labelledby="details" data-board="model.details">
+  <div class="wrap">
+    ${includeLegacyEvalAnchor ? '<span id="evaluation" class="anchor-alias" aria-hidden="true"></span>' : ''}
+    <div class="faq"><details>
+      <summary><span id="details">${isZh ? '详细介绍（完整参数表与使用说明）' : 'Full guide (complete specs & notes)'}</span></summary>
+      <div class="reading fold-body">
+        <h3>${escapeText(copy.model.specTitle)}</h3>
+        <div class="stack">
+          <dl class="spec-rows">${specs}</dl>
+          <article class="prose">
+            ${bestForHtml}
+            ${articleHtml}
+          </article>
+        </div>
       </div>
-      <div class="prose-wrap">
-        <article class="prose">
-          ${bestForHtml}
-          ${articleHtml}
-        </article>
-      </div>
-    </div>
-  </details>
+    </details></div>
+  </div>
 </section>`
 }
 
@@ -484,22 +479,12 @@ export function renderBottomBandAndSources({
     : ''
   const sourcesPrefix = isZh ? `出处（核对于 ${latestDate}）：` : `Sources (checked ${latestDate}): `
 
-  return `<section class="mp-band" id="in-nomi" aria-labelledby="in-nomi-title" data-board="model.download-band">
-  <div class="mp-band-inner">
-    <div class="mp-band-copy">
-      <h2 class="mp-band-title" id="in-nomi-title">${escapeText(bandTitle)}</h2>
-      <p class="mp-band-sub">${escapeText(bandSub)}</p>
-    </div>
-    <div class="mp-band-actions">
-      <a class="mp-pill is-primary" data-download-nomi href="${escapeAttr(downloadUrls.macArm64)}">${isZh ? '下载 macOS 版' : 'Download for macOS'}</a>
-      <a class="mp-pill is-quiet" href="${escapeAttr(downloadUrls.windowsX64)}">${isZh ? '下载 Windows 版' : 'Download for Windows'}</a>
-      <a class="mp-pill is-quiet" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>
-    </div>
-  </div>
-  <div class="mp-sources" id="sources" data-board="model.sources"><p class="attribution">${escapeText(sourcesPrefix)}${sourceLinks.join(' · ')}${escapeText(worksTail)}。</p></div>
-</section>
+  const actions = `<a class="button primary" data-download-nomi href="${escapeAttr(downloadUrls.macArm64)}">${isZh ? '下载 macOS 版' : 'Download for macOS'}</a>
+      <a class="button" href="${escapeAttr(downloadUrls.windowsX64)}">${isZh ? '下载 Windows 版' : 'Download for Windows'}</a>`
+  return `<section class="block fine-print" id="sources" data-board="model.sources"><div class="wrap"><p class="attribution">${escapeText(sourcesPrefix)}${sourceLinks.join(' · ')}${escapeText(worksTail)}。</p></div></section>
+${renderDownloadBand(locale, { title: bandTitle, body: bandSub, id: 'in-nomi', actions })}
 <div class="mp-phonebar" data-board="model.phonebar">
-  <a class="mp-phone-dl" data-download-nomi href="#download-options">${isZh ? '免费下载' : 'Free download'}</a>
-  <a class="mp-phone-gh" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>
+  <a class="button primary" data-download-nomi href="#download-options">${isZh ? '免费下载' : 'Free download'}</a>
+  <a class="button" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>
 </div>`
 }

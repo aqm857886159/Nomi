@@ -7385,6 +7385,10 @@
         "zh-CN": "产品/品牌宣传片：产品从头露到尾，一镜一个卖点。说「宣传片 / 产品视频 / promo / 广告片」用我；要先讲道理、最后才出产品，改用「讲道理的广告」。",
         "en": "Product promo film. For ads that explain first, use Explain-first ad."
       },
+      "creatorSummary": {
+        "zh-CN": "把产品卖点做成 15–30 秒商业宣传片：前 3 秒抓人，一镜一个卖点，片尾带行动号召。",
+        "en": "Turn product selling points into a fast 15–30s commercial ad with a 3-second hook and closing CTA."
+      },
       "appliesTo": [
         "text"
       ],
@@ -7445,6 +7449,10 @@
         "zh-CN": "纯 Markdown 运镜控制与 3D 灰模预演方法论：137 张模板目录、提示词解剖学、静帧 QA、失败阶梯与机位物理规则（不含大体积视频）。",
         "en": "Pure Markdown camera-control & clay previs guide: 137-template catalog, prompt anatomy, stills-first QA, failure ladder & rig physics (no bulk media)."
       },
+      "creatorSummary": {
+        "zh-CN": "先定好机位和镜头走法，附 137 套常用运镜参考和静态画面自查方法。",
+        "en": "137 shot templates to plan camera moves and check stills."
+      },
       "appliesTo": [
         "text",
         "image",
@@ -7484,6 +7492,10 @@
       "summary": {
         "zh-CN": "读取当前文稿，追加或改写内容，并保留分镜列表格式。",
         "en": "Read, append and revise the current creation document."
+      },
+      "creatorSummary": {
+        "zh-CN": "读取并帮你改写当前文稿，同时保留原有的分镜与脚本格式。",
+        "en": "Read and revise your current document while keeping its script and shot formatting intact."
       },
       "appliesTo": [
         "text"
@@ -7526,6 +7538,7 @@
         "zh-CN": "屏幕绿光与空罐环绕的趴桌低谷状态，为提神饮品建立共情开场。",
         "en": "Screen-lit afternoon slump at a cluttered desk surrounded by cans, setting up an energy-boost hook."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7564,6 +7577,7 @@
         "zh-CN": "上下分屏连接滴落瞬间与肌肤表面吸收变化，量化保湿卖点。",
         "en": "Split macro sequence linking a clear serum droplet on glass to rapid skin absorption below."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7602,6 +7616,7 @@
         "zh-CN": "手持镜前近景记录素颜涂抹护肤品的真实质地与光线。",
         "en": "Handheld bathroom-mirror skincare check highlighting natural texture and candid morning light."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7640,6 +7655,7 @@
         "zh-CN": "冷纹黑石底座与高对比侧逆光突出瓶身轮廓，塑造静谧奢品调性。",
         "en": "High-contrast monochrome studio lighting framing a dark glass serum bottle on veined black marble."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7678,6 +7694,7 @@
         "zh-CN": "烈日海边凝露玻璃瓶反射蓝天日光，快速拉满夏日度假通透感。",
         "en": "Bright coastal boardwalk glare hitting a chilled glass bottle against clear summer heat haze."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7716,6 +7733,7 @@
         "zh-CN": "滚烫蒸汽腾起的办公杯镜头，直观传达控温饮具的价值主张。",
         "en": "Steaming desk mug shot framing the too-hot morning sip problem before temperature-controlled relief."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7754,6 +7772,7 @@
         "zh-CN": "窗外雨幕与暖色烛光映照居家时刻，营造治愈系晚间氛围。",
         "en": "Rain-streaked night window paired with flickering candlelight for an intimate indoor wind-down."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7792,6 +7811,7 @@
         "zh-CN": "深木书架、皮质扶手椅与单盏烛火构成电影感暗调奢品空间。",
         "en": "Deep mahogany library and leather armchair warmed by a single dark-glass amber candle flame."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7830,6 +7850,7 @@
         "zh-CN": "用点火、暖光与烟雾营造安静氛围。",
         "en": "Create a quiet atmosphere through ignition, warm light, and smoke."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7873,6 +7894,7 @@
         "zh-CN": "柔光布景下俯拍琥珀玻璃烛杯与干花纹理，呈现温润手作细节。",
         "en": "Soft-lit overhead close-up of a fluted amber glass candle vessel framed by dried botanicals."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7911,6 +7933,7 @@
         "zh-CN": "皮质沙发、唱机与暖灯交织的夜间客厅，沉淀克制而高级的松弛感。",
         "en": "Evening living-room pan linking warm lamp light, vinyl spinning, and quiet leather-sofa calm."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7949,6 +7972,7 @@
         "zh-CN": "车厢自然光下直面镜头的真实口播式体验分享。",
         "en": "Parked-car talking-head clip built for direct, unpolished daily supplement storytelling."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -7987,6 +8011,7 @@
         "zh-CN": "暗纹大理石上厚实黑巧断口清晰呈现气孔与丝滑切面，诱发听觉联想。",
         "en": "Moody marble tabletop macro highlighting sharp broken edges and matte sheen on dark chocolate."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8025,6 +8050,7 @@
         "zh-CN": "从杂乱深夜工位切换到整洁暖光桌面，用烛光完成情绪重置。",
         "en": "Desk reset shifting from harsh midnight clutter to a calm, candlelit evening workspace."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8063,6 +8089,7 @@
         "zh-CN": "从黯淡冷清到热气翻涌的咖啡萃变过程，突出香气与层次。",
         "en": "Visual shift from quiet flat coffee to a lively fresh bloom with rising aroma and crema."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8101,6 +8128,7 @@
         "zh-CN": "把注入、油脂和蒸汽拆成清楚的镜头节拍。",
         "en": "Break the pour, crema, and steam into clear shot beats."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8144,6 +8172,7 @@
         "zh-CN": "黑底逆光下冰块玻璃杯壁水珠密集挂壁，放大冰凉爽冽视觉刺激。",
         "en": "High-contrast chilled glass tumbler packed with clear ice cubes and sparkling condensation beads."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8182,6 +8211,7 @@
         "zh-CN": "绿植玻璃房内的柔和涂抹动作，传递纯净自然与舒缓质感。",
         "en": "Sunlit botanical conservatory skincare moment emphasizing serene pace and translucent glass."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8220,6 +8250,7 @@
         "zh-CN": "冷调硬光地面上的干燥裂纹特写，直击修护类产品使用痛点。",
         "en": "Clinical close-up highlighting dry, cracked heel texture on cold stone to establish the problem."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8258,6 +8289,7 @@
         "zh-CN": "透明柱状冷萃壶纵向分层特写，直观拆解浸泡与过滤结构。",
         "en": "Clean studio cutaway view illustrating internal coffee grounds, mesh filter, and slow drip flow."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8296,6 +8328,7 @@
         "zh-CN": "清晨工位旁自拍感咖啡冲煮与开喝瞬间，传递松弛陪伴感。",
         "en": "Morning desk selfie ritual pairing warm window light with an authentic first coffee sip."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8334,6 +8367,7 @@
         "zh-CN": "微距肤质前后切换，直白呈现水润光泽与细腻纹理变化。",
         "en": "Macro complexion transition contrasting dull dryness against hydrated, luminous skin texture."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8372,6 +8406,7 @@
         "zh-CN": "金属手柄双流注入玻璃杯的暖金慢镜，放大丝滑油脂与厚重质感。",
         "en": "Low, warm slow-motion extraction pouring twin golden espresso ribbons into a thick glass."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8410,6 +8445,7 @@
         "zh-CN": "昏暗室内火柴点燃小烛芯的写实瞬间，为反差幽默短片铺垫起点。",
         "en": "Dimly lit real-world match strike on a tiny tealight framing a candid expectation-gap gag."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8448,6 +8484,7 @@
         "zh-CN": "盖板、蜡芯、玻璃杯与礼盒垂直悬浮分离，完整呈现环保结构。",
         "en": "Vertical exploded-view stack isolating lid, wax core, glass vessel, and packaging layers."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8486,6 +8523,7 @@
         "zh-CN": "正午蓝天沙丘与粗犷岩石映衬玳瑁镜架，凸显极简度假奢华感。",
         "en": "Harsh noon sunlight across pale desert dunes framing tortoiseshell sunglasses on raw stone."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8524,6 +8562,7 @@
         "zh-CN": "用移动光线表现镜片与镜架材质。",
         "en": "Show lens and frame materials with moving light."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8567,6 +8606,7 @@
         "zh-CN": "雨夜车窗前起雾眼镜与霓虹街景虚实对照，突出清晰视野需求。",
         "en": "Rainy transit window frame contrasting misted eyewear lenses against vivid neon city bokeh."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8605,6 +8645,7 @@
         "zh-CN": "镜片由厚重水雾瞬间转为通透锐利，直观演示防雾效果。",
         "en": "Side-by-side optical clear-up sweeping heavy condensation off eyeglass lenses to crisp focus."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8643,6 +8684,7 @@
         "zh-CN": "工业金属背景下的炭灰内衬盒慢开，突出极简结构与精密质感。",
         "en": "Minimalist dark molded cradle reveal framed over brushed metal to stress industrial precision."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8681,6 +8723,7 @@
         "zh-CN": "冷调办公室疲惫起点衔接快节奏甩镜变身，适合社媒强反差钩子。",
         "en": "Cool-toned fatigued desk opening designed for a snappy whip-pan transformation payoff."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8719,6 +8762,7 @@
         "zh-CN": "干净绿幕背景下直视镜头举瓶口播，方便二次抠像叠加参数卖点。",
         "en": "Clean chroma-green presenter shot holding an unbranded bottle for easy spec-card compositing."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8757,6 +8801,7 @@
         "zh-CN": "暖棕极简背景下金色蜂蜜垂落烤焦吐司表面，突出拉丝与酥脆光泽。",
         "en": "Backlit ribbon of golden honey dripping slowly over charred artisan toast on speckled ceramic."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8795,6 +8840,7 @@
         "zh-CN": "镜前浴袍第一视角滴落精华液，贴近社交平台真实测评节奏。",
         "en": "Intimate mirror POV capturing a dropper hovering over cheek skin in crisp daylight."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8833,6 +8879,7 @@
         "zh-CN": "通过擦镜转场展示同一产品的清洁变化。",
         "en": "Show before-and-after cleaning on the same product with a wipe transition."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8876,6 +8923,7 @@
         "zh-CN": "用微距、水滴和环绕镜头展示产品质感。",
         "en": "Present product texture with macro detail, droplets, and an orbiting shot."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8919,6 +8967,7 @@
         "zh-CN": "让部件分离展示后归位，保持产品结构。",
         "en": "Separate parts for display and reassemble them while keeping product structure intact."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -8962,6 +9011,7 @@
         "zh-CN": "保持鞋型和细节，完成转台环绕展示。",
         "en": "Keep shoe shape and details consistent through a turntable orbit showcase."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9005,6 +9055,7 @@
         "zh-CN": "按揭盖、取出和定格组织一次开箱。",
         "en": "Structure an unboxing around lifting the lid, taking out the product, and holding the final frame."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9052,6 +9103,7 @@
         "zh-CN": "霓虹倒映湿润长街的背影跟拍，塑造城市运动与坚持情绪。",
         "en": "Rear tracking run down rain-slick dusk streets reflecting towers and moody streetlights."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9090,6 +9142,7 @@
         "zh-CN": "纸灯笼暖光照亮浓汤拉面与升腾热气，还原深夜食堂沉浸食色。",
         "en": "Paper-lantern lit wooden counter framing a steaming ramen bowl with glossy broth and toppings."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9128,6 +9181,7 @@
         "zh-CN": "磨损旧鞋甩镜切换为防水跑鞋踩过积水的前后对比广告。",
         "en": "Horizontal before-after sneaker ad transitioning from battered soles to clean water-repellent runners on wet pavement."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9166,6 +9220,7 @@
         "zh-CN": "哑光黑鞋盒慢启与衬纸翻开的特写，放大期待感与触感音效。",
         "en": "Slow lid lift and crisp tissue-paper pull inside a matte black box for tactile ASMR tension."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9204,6 +9259,7 @@
         "zh-CN": "户外台阶第一视角拆开鞋盒，节奏明快的真实感开箱短片。",
         "en": "Casual outdoor staircase sneaker-box unboxing filmed with natural daylight and tight beats."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9242,6 +9298,7 @@
         "zh-CN": "暮色雨后湿滑路面跑鞋踏水溅花与霓虹反光动效广告。",
         "en": "Moody dusk streetwear sneaker commercial splashing rain-slicked concrete with neon reflections."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9280,6 +9337,7 @@
         "zh-CN": "柔和珊瑚渐变背景搭配水珠罐身与鲜切柑橘，明快呈现气泡活力。",
         "en": "Bright coral backdrop pairing a dewy patterned aluminum can with fresh sliced citrus wedges."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9318,6 +9376,7 @@
         "zh-CN": "朝阳斜射木质厨房台面，缓慢手冲水流展现慢生活品牌调性。",
         "en": "Golden sunrise beams cutting across a calm kitchen counter during a deliberate pour-over brew."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9356,6 +9415,7 @@
         "zh-CN": "极简桌面上的哑光黑保温杯底部暖光指示，可视化恒温卖点。",
         "en": "Studio desk shot of a matte-black smart mug glowing softly on its charging coaster."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9394,6 +9454,7 @@
         "zh-CN": "竖屏中线分屏对比旧帆布鞋与缓震跑鞋的起跳回弹效果。",
         "en": "Vertical split-screen comparison pitting a worn canvas shoe against cushioned performance runners on push-off."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9432,6 +9493,7 @@
         "zh-CN": "街景自然光下转身展示墨镜贴合度、镜片反光与穿搭气场。",
         "en": "Street-level eyewear try-on spin showing frame fit, lens reflections, and outfit motion."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9470,6 +9532,7 @@
         "zh-CN": "暗调丝绒上缓缓开启木质表盒，金属反光与机芯细节逐层显现。",
         "en": "Moody velvet-backed reveal of a skeleton wristwatch gleaming inside a warm walnut presentation box."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9508,6 +9571,7 @@
         "zh-CN": "无标黑色跑鞋悬浮发光透视中底，清晰呈现回弹能量结构。",
         "en": "Floating unbranded black runner with illuminated translucent midsole highlighting energy return."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -9545,6 +9609,10 @@
       "summary": {
         "zh-CN": "一句话搭白盒场景、走位和多镜机位，看实测预演、按名字改，满意后把预演当参考视频去出片。",
         "en": "Block a gray-box scene with actors and cameras from one sentence, check the measured preview, revise by name, then use it as the reference video."
+      },
+      "creatorSummary": {
+        "zh-CN": "一句话摆出人物站位和多镜机位，先看动态草图，满意后再拿去做成片参考。",
+        "en": "Block characters and camera angles from one sentence, check the rough motion, then render from it."
       },
       "appliesTo": [
         "video"
@@ -9588,6 +9656,10 @@
         "zh-CN": "非对抗性动作场景（跑酷/追逐/攀爬/特技/坠落）的动作编排知识——专业动作词汇、环境交互、动作节奏、FPV 追拍、身体力学约束、怎么把动作精确物理化地描述进视频提示词；Nomi 写动作戏 shot 时参考。",
         "en": "Plan clear physical action, movement and environmental interaction."
       },
+      "creatorSummary": {
+        "zh-CN": "把跑酷、追逐、特技等动作戏拆成清晰的身体动作与环境互动，写进镜头描述。",
+        "en": "Turn chases, parkour, and stunts into clear physical movement and environmental interaction."
+      },
       "appliesTo": [
         "text"
       ],
@@ -9626,6 +9698,10 @@
         "zh-CN": "服化道——设计「人物设定图」与「场景环境图」的生图提示词，含顶部「风格前缀块」（摄影机/胶片/调色/画幅等烧进画面的统一风格）+ 生图 avoid（多指/文字水印/穿帮等）+ identity DNA（角色跨图一致的关键特征锁定）。Nomi 为角色/场景/道具参考卡写生图 prompt 时参考。",
         "en": "Design consistent character, costume, prop and environment references."
       },
+      "creatorSummary": {
+        "zh-CN": "统一人物、服装、道具和场景的视觉参考图写法，让整条片子风格与外貌一致。",
+        "en": "Design unified character, costume, prop, and environment reference images for consistent visuals."
+      },
       "appliesTo": [
         "text"
       ],
@@ -9663,6 +9739,10 @@
       "summary": {
         "zh-CN": "纯 Markdown 导演与预演模板：节拍表、导演书、分镜表、关键帧、剪辑时间轴、20 位导演风格透镜与故障诊断手册。",
         "en": "Pure Markdown directing & previs templates: beat sheet, director book, shot plan, keyframe prompts, edit timeline, 20 director lenses & QC handbook."
+      },
+      "creatorSummary": {
+        "zh-CN": "导演与剪辑全套参考模板：节拍表、分镜表、时间轴规划、20 种导演风格与成片自查。",
+        "en": "Directing and editing templates: beat sheets, shot plans, timelines, 20 director styles, and review checklists."
       },
       "appliesTo": [
         "text",
@@ -9704,6 +9784,10 @@
         "zh-CN": "镜头语言与摄影技法方法论——统一景别体系/构图规则/运镜的情绪语言/打光方案/景深控制/色温光源/镜头特性，以及这些怎么翻译成视频提示词该怎么写。Nomi 拆镜头或写视频 shot 的 prompt 时参考。",
         "en": "Choose framing, camera motion and lighting to support a scene."
       },
+      "creatorSummary": {
+        "zh-CN": "按情绪挑选景别、构图、打光、景深与运镜，把镜头想法写成清晰可拍的画面描述。",
+        "en": "Choose framing, lighting, depth of field, and camera moves that match the mood of each scene."
+      },
       "appliesTo": [
         "text"
       ],
@@ -9741,6 +9825,10 @@
       "summary": {
         "zh-CN": "治 AI 视频多镜头「同角色换脸 / 同道具换形 / 同场景换景」三大顽疾的方法论——六维一致性检查、参考图锚定、场内状态表、段间承接。Nomi 拆镜头与跨镜生成时参考：把每个跨镜的角色/场景/道具落成参考卡，镜头用 anchorIds 引用、系统连参考边；风格没有卡，同一句原话写进每一镜；一口气连着的两镜才用尾帧承接。",
         "en": "Preserve character, prop and location identity across shots."
+      },
+      "creatorSummary": {
+        "zh-CN": "治 AI 视频多镜头变脸、换景和穿帮，用参考卡与首尾帧让全片外观保持统一。",
+        "en": "Keep characters, products, props, and scenes visually consistent across every shot."
       },
       "appliesTo": [
         "text"
@@ -9780,6 +9868,10 @@
         "zh-CN": "中国古装题材形制知识——服饰造型(朝代/身份/发冠/妆容/色彩等级)、建筑形制(屋顶等级/开间/斗拱/院落/衙门公堂)、礼仪调度、穿帮自检，以及古装参考图/视频提示词要点(古匾汉字放开、现代穿帮 avoid)；Nomi 做古装短片/微短剧时参考。",
         "en": "Check period costumes, architecture and staging for historical coherence."
       },
+      "creatorSummary": {
+        "zh-CN": "古装题材服饰、朝代、建筑形制与礼仪自查，避免年代混搭和现代穿帮。",
+        "en": "Check period costumes, architecture, and etiquette so historical shorts stay accurate and free of anachronisms."
+      },
       "appliesTo": [
         "text"
       ],
@@ -9817,6 +9909,10 @@
       "summary": {
         "zh-CN": "参考图（角色/场景/产品设定图）的 Go/No-Go 审图清单——区分意外文字乱码与客户指定产品标识，含逐项检查 + 判定规则 + 反馈模板，帮用户快速识别设定图是否合格、不合格时怎么反馈调整重抽；Nomi 生成参考图后审核时用。",
         "en": "Review character, location and product references before generating shots."
+      },
+      "creatorSummary": {
+        "zh-CN": "生成镜头前先给参考图把关：逐项检查构图、细节与一致性，不合格直接给出修改意见。",
+        "en": "Review character, product, and scene reference images before generating shots and spot fixes early."
       },
       "appliesTo": [
         "text"
@@ -9856,6 +9952,10 @@
         "zh-CN": "非武打文戏的表演指导——微表情/肢体语言/视线设计/沉默表演/角色行为模式。AI 不会自己「演」，情绪必须在 prompt 里精确物理化成可拍的身体信号（眉/眼/嘴/手/肩/呼吸/停顿）。Nomi 写文戏 shot 的 prompt 时参考，让画面演得出「情绪」而不是只写情绪词。",
         "en": "Translate emotion into visible gestures, gaze and physical behavior."
       },
+      "creatorSummary": {
+        "zh-CN": "把抽象情绪拆成眼神、微表情、手势和呼吸停顿，让文戏画面自然演得出情绪。",
+        "en": "Turn abstract emotions into visible gaze, micro-expressions, gestures, and pauses."
+      },
       "appliesTo": [
         "text"
       ],
@@ -9893,6 +9993,10 @@
       "summary": {
         "zh-CN": "把「镜头意图」翻译成视频提示词的手册——运镜翻译表（推/拉/摇/跟/环绕…→提示词措辞）、焦点翻译、复合镜头(多 clip)模式、污染词替换铁律、把抽象动作/情绪换成物理动作。Nomi 写视频 shot 的 `prompt` 字段时参考。",
         "en": "Translate a shot intention into precise visual generation instructions."
+      },
+      "creatorSummary": {
+        "zh-CN": "把想拍的画面、景别和运镜转成视频模型听得懂的具体动作描述，减少画面跑偏。",
+        "en": "Translate shot ideas and camera moves into concrete visual descriptions models follow accurately."
       },
       "appliesTo": [
         "text"
@@ -9932,6 +10036,10 @@
         "zh-CN": "声音设计知识——环境音/音效/配乐情绪/沉默设计/听觉记号（leitmotif）/声画对位，服务叙事规划、原生音画视频模型提示词与 Nomi 时间轴后期混音：无原生音轨模型不写音频词，支持原生音频的模型可按需写台词与环境音，BGM 与多镜统一对白交后期。",
         "en": "Plan ambience, effects, music and silence across native-audio models and timeline post-production."
       },
+      "creatorSummary": {
+        "zh-CN": "规划环境音、音效、配乐情绪与留白，供时间轴后期配音与混音参考。",
+        "en": "Plan ambience, sound effects, music mood, and silence for your timeline edit."
+      },
       "appliesTo": [
         "text"
       ],
@@ -9969,6 +10077,10 @@
       "summary": {
         "zh-CN": "多角色调度方法论——3 人以上同框的站位设计/视线网络/注意力引导/前后景分层/AI 生成中的多角色一致性控制；Nomi 写多人 shot 的 prompt（谁站哪/朝向/视线/谁是焦点）时参考，走应用内 Seedance/可灵生成。",
         "en": "Arrange positions, gaze and attention in scenes with multiple characters."
+      },
+      "creatorSummary": {
+        "zh-CN": "安排三人以上同框的站位、视线与前后景层次，让多人镜头主次分明不混乱。",
+        "en": "Organize positions, eyelines, and foreground/background depth for multi-person shots."
       },
       "appliesTo": [
         "text"
@@ -10008,6 +10120,10 @@
         "zh-CN": "导演风格融合招式·大友启史 × 埃德加·赖特（时尚动作怪盗 DNA）——按情节类型（飙车/打斗/跑酷/盗窃潜入/文戏温情/时尚换装登场）分别配运镜 + 剪辑节奏 + 声画卡点；Nomi 做高燃动作 / 时尚怪盗戏、想要这种质感时套用。运镜写进镜头 prompt，卡点节奏当时间轴剪辑参考，经应用内 Seedance / 可灵生成。",
         "en": "Combine dynamic action, precise cutting and audiovisual rhythm."
       },
+      "creatorSummary": {
+        "zh-CN": "结合利落动作运镜与踩点剪辑节奏，打造时髦明快的动作与轻喜视觉质感。",
+        "en": "Blend kinetic camera work with beat-matched editing for stylish, high-energy sequences."
+      },
       "appliesTo": [
         "text"
       ],
@@ -10046,6 +10162,10 @@
         "zh-CN": "创意转场方法论。AI 视频逐条生成、帧天然对不齐，硬切会露缝——用遮挡/甩镜/入暗/匹配剪辑/物体擦过镜头等创意转场把相邻两条缝合成一气呵成，同时把转场当叙事工具用（场景切换/时间跳转/角色替换/情绪转折）。Nomi 里设计跨镜衔接、给相邻 shot 写首尾帧提示词时参考。",
         "en": "Connect separately generated shots through motivated visual transitions."
       },
+      "creatorSummary": {
+        "zh-CN": "用遮挡、甩镜、入暗与匹配剪辑自然衔接相邻镜头，消除独立生成片段间的割裂感。",
+        "en": "Bridge separately generated shots seamlessly with motivated visual transitions."
+      },
       "appliesTo": [
         "text"
       ],
@@ -10083,6 +10203,10 @@
       "summary": {
         "zh-CN": "做剧情类短剧/短片。当用户要把一个故事、梗概、小说片段或「深夜便利店发生了什么」这类情境做成有人物、有转折的短剧，或提到「短剧 / 微短剧 / 剧情短片 / 小说改编」时用我。",
         "en": "Develop a story into a short film with characters and a dramatic turn."
+      },
+      "creatorSummary": {
+        "zh-CN": "把故事梗概或小说片段做成 30–60 秒剧情短片，前 3 秒设钩子、结尾留反转或悬念。",
+        "en": "Turn a story idea or excerpt into a 30–60s narrative short with a strong hook and twist."
       },
       "appliesTo": [
         "text"
@@ -10136,6 +10260,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Empty-frame bridge: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10179,6 +10304,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "OTS dialogue: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10217,6 +10343,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Emotion close-up: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10260,6 +10387,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Dolly follow: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10303,6 +10431,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Low-angle hero: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10346,6 +10475,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "High-angle crowd: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10389,6 +10519,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Pan-scan vista: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10432,6 +10563,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Tilt-shift miniature: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10470,6 +10602,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Backlit silhouette: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10513,6 +10646,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Handheld chase: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10556,6 +10690,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Slow-mo overcrank: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10599,6 +10734,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Time-lapse undercrank: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10637,6 +10773,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Rack focus reveal: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -10680,6 +10817,7 @@
         "zh-CN": "用明确的画面结构组织视觉重点。",
         "en": "Frame-within-frame: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -10723,6 +10861,7 @@
         "zh-CN": "用明确的画面结构组织视觉重点。",
         "en": "Diagonal dynamic: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -10766,6 +10905,7 @@
         "zh-CN": "用明确的画面结构组织视觉重点。",
         "en": "Absolute symmetry: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -10809,6 +10949,7 @@
         "zh-CN": "用明确的画面结构组织视觉重点。",
         "en": "Rule-of-thirds: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -10852,6 +10993,7 @@
         "zh-CN": "用明确的画面结构组织视觉重点。",
         "en": "Foreground occlusion: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -10895,6 +11037,7 @@
         "zh-CN": "用明确的画面结构组织视觉重点。",
         "en": "Background bokeh: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -10938,6 +11081,7 @@
         "zh-CN": "用明确的画面结构组织视觉重点。",
         "en": "Foreground bokeh: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -10981,6 +11125,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Oner / long take: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -11024,6 +11169,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Montage intercut: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -11062,6 +11208,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Dissolve: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -11100,6 +11247,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Flash-white: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -11138,6 +11286,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Cut-to-black: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -11176,6 +11325,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Match cut: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -11219,6 +11369,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Sound bridge: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -11257,6 +11408,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Subjective POV: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -11300,6 +11452,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "Objective POV: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -11343,6 +11496,7 @@
         "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
         "en": "God's-eye top-down: Add a precise camera or composition instruction to the scene."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "video"
       ],
@@ -11386,6 +11540,7 @@
         "zh-CN": "人物三视图：使用连接的参考，保留主体一致性。",
         "en": "Character turnaround: Apply the effect to connected references while preserving the subject."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11429,6 +11584,7 @@
         "zh-CN": "表情九宫格：使用连接的参考，保留主体一致性。",
         "en": "Expression grid: Apply the effect to connected references while preserving the subject."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11472,6 +11628,7 @@
         "zh-CN": "自然扩图：使用连接的参考，保留主体一致性。",
         "en": "Natural outpainting: Apply the effect to connected references while preserving the subject."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11515,6 +11672,7 @@
         "zh-CN": "多机位九宫格：使用连接的参考，保留主体一致性。",
         "en": "Multi-angle 3x3 sheet: same moment, nine camera positions, everything else held."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11553,6 +11711,7 @@
         "zh-CN": "去 AI 感：使用连接的参考，保留主体一致性。",
         "en": "Natural texture: Apply the effect to connected references while preserving the subject."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11596,6 +11755,7 @@
         "zh-CN": "下一刻：使用连接的参考，保留主体一致性。",
         "en": "Render the most plausible moment a few seconds after the reference."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11634,6 +11794,7 @@
         "zh-CN": "物件六视图：使用连接的参考，保留主体一致性。",
         "en": "Object views: Apply the effect to connected references while preserving the subject."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11677,6 +11838,7 @@
         "zh-CN": "俯视构图：使用连接的参考，保留主体一致性。",
         "en": "Overhead composition: Apply the effect to connected references while preserving the subject."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11720,6 +11882,7 @@
         "zh-CN": "前一刻：使用连接的参考，保留主体一致性。",
         "en": "Render the most plausible moment a few seconds before the reference."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11758,6 +11921,7 @@
         "zh-CN": "旧图重绘：使用连接的参考，保留主体一致性。",
         "en": "Restore drawing: Apply the effect to connected references while preserving the subject."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11801,6 +11965,7 @@
         "zh-CN": "场景三视图：使用连接的参考，保留主体一致性。",
         "en": "Scene views: Apply the effect to connected references while preserving the subject."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11844,6 +12009,7 @@
         "zh-CN": "剧情四宫格：使用连接的参考，保留主体一致性。",
         "en": "Four-beat story sheet: setup, escalation, climax, aftermath on one 2x2 sheet."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11882,6 +12048,7 @@
         "zh-CN": "宽屏分镜：使用连接的参考，保留主体一致性。",
         "en": "Widescreen storyboard: Apply the effect to connected references while preserving the subject."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11925,6 +12092,7 @@
         "zh-CN": "参考表情：使用连接的参考，保留主体一致性。",
         "en": "Reference expression: Apply the effect to connected references while preserving the subject."
       },
+      "creatorSummary": null,
       "appliesTo": [
         "image"
       ],
@@ -11968,6 +12136,10 @@
         "zh-CN": "Black Forest Labs 官方 FLUX 3 视频路由与写法，内置 6 篇专项参考（年代感/音频/插入镜/关键帧/广告/诊断）。",
         "en": "Official Black Forest Labs FLUX 3 video guide with 6 specialist references (archival, audio, inserts, keyframes, ads, prompt doctor)."
       },
+      "creatorSummary": {
+        "zh-CN": "FLUX 3 视频官方写法指南，涵盖广告、关键帧、年代感、音频与提示词排障技巧。",
+        "en": "Official FLUX 3 video guide covering ads, keyframes, archival looks, audio, and prompt fixes."
+      },
       "appliesTo": [
         "video"
       ],
@@ -12000,6 +12172,10 @@
       "summary": {
         "zh-CN": "面向 MiniMax H3 短剧的四区肌肉表演配方（眉/眼/口/颌，30 种高频情绪）、听戏五步链、群戏波浪反应与台词标点身体化指南。",
         "en": "30 MiniMax H3 emotion recipes mapped to visible brow/eye/mouth/jaw muscles, listening reaction chains, and punctuation-to-body rules."
+      },
+      "creatorSummary": {
+        "zh-CN": "30 种高频情绪的面部表演写法，细到眉眼口颌的微动作与听戏反应，让人物更有戏。",
+        "en": "30 emotion acting guides detailing brow, eye, mouth, and jaw cues so characters react naturally."
       },
       "appliesTo": [
         "video",
@@ -12040,6 +12216,10 @@
         "zh-CN": "将剧本拆解为 MiniMax H3 镜头与可执行表演动作，每条附实测验证状态（已繁体转简体）。",
         "en": "Turn scripts into MiniMax H3 shots with grounded acting and beat timings, annotated with verification status."
       },
+      "creatorSummary": {
+        "zh-CN": "把剧本拆成适配 MiniMax H3 的逐镜分镜与可执行表演节拍，附实拍经验参考。",
+        "en": "Break scripts into MiniMax H3 shots with grounded acting beats and pacing notes."
+      },
       "appliesTo": [
         "video"
       ],
@@ -12072,6 +12252,10 @@
       "summary": {
         "zh-CN": "可灵官方视频（3.0 / 4.0 / 4.5 Preview）、图像（Image 4.0）与音频（Audio 1.0）提示词写法、运镜与多镜编排参考。",
         "en": "Official Kling AI prompting guide for video (3.0/4.0/4.5 Preview), Image 4.0, and Audio 1.0 shots, references, and sound."
+      },
+      "creatorSummary": {
+        "zh-CN": "可灵官方视频、图像与音频提示词指南，覆盖运镜语法、参考引用与多镜编排。",
+        "en": "Official Kling prompting guide for video, image, and audio generation, camera moves, and multi-shot planning."
       },
       "appliesTo": [
         "video",
@@ -12111,6 +12295,10 @@
       "summary": {
         "zh-CN": "整合 1 总控 + 10 子引擎的短剧/漫剧工业化知识库：剧本、资产模板、空间调度、打戏、FACS 与投喂质检规约（纯知识层）。",
         "en": "Consolidated V9.0.0 industrial short-drama & manju suite (1 master + 10 engines): script, asset templates, blocking, combat, FACS & QC rules."
+      },
+      "creatorSummary": {
+        "zh-CN": "短剧与漫剧全流程制作参考库，涵盖剧本、人物与场景设定、调度、动作戏与成片自查。",
+        "en": "End-to-end short-drama production guide covering scripts, character sheets, blocking, action, and review."
       },
       "appliesTo": [
         "text",
@@ -12152,6 +12340,10 @@
         "zh-CN": "MiniMax 官方视频运镜指令（[Push in] 等）、MiniMax-H3-Image 多图编辑与尺寸规格、素材预设及 Music 3 音乐提示词指南。",
         "en": "Official MiniMax media guide for Hailuo bracket camera commands, H3-Image multi-ref editing, asset presets, and Music 3 prompting."
       },
+      "creatorSummary": {
+        "zh-CN": "MiniMax 官方视频运镜指令、多图编辑、素材预设与音乐提示词实用指南。",
+        "en": "Official MiniMax guide for camera commands, multi-image editing, asset presets, and music prompts."
+      },
       "appliesTo": [
         "video",
         "image"
@@ -12190,6 +12382,10 @@
       "summary": {
         "zh-CN": "Apache-2.0 影视全流程 22 项技能合集：导演分镜、资产合同、8 大类型视觉、人像美学、短剧控制、古风/硬科幻/白模预演。",
         "en": "22 Apache-2.0 open film skills consolidated: story/storyboard, asset contracts, 8 genre visual languages, portrait aesthetics, short-drama & previs."
+      },
+      "creatorSummary": {
+        "zh-CN": "22 项影视拍摄参考合集：分镜、类型视觉风格、人像光线、短剧节奏与镜头草图。",
+        "en": "22 film craft guides covering storyboarding, genre visual styles, portrait lighting, short drama, and rough blocking."
       },
       "appliesTo": [
         "text",
@@ -12231,6 +12427,10 @@
         "zh-CN": "PixVerse V6/V7 官方视频提示词指南：分镜时间段、一镜到底、@ 素材引用、表演与物理光影技法及海报构图参考。",
         "en": "Official PixVerse V6/V7 prompting guide for shot timing, continuous takes, @ references, performance/lighting craft, and poster composition."
       },
+      "creatorSummary": {
+        "zh-CN": "PixVerse 官方视频写法指南：分段节奏、一镜到底、参考引用、表演光影与海报构图。",
+        "en": "Official PixVerse guide for shot timing, continuous takes, references, lighting, and poster framing."
+      },
       "appliesTo": [
         "video",
         "image"
@@ -12270,6 +12470,10 @@
         "zh-CN": "火山引擎官方 Seedance 2.0 提示词重构与排障指南，含 6 篇参考文档与原运镜速查表。",
         "en": "Official Volcano Engine Seedance 2.0 prompt engineering and troubleshooting guide with 6 references and camera table."
       },
+      "creatorSummary": {
+        "zh-CN": "Seedance 2.0 官方提示词写法、运镜速查表与常见画面问题排查指南。",
+        "en": "Official Seedance 2.0 prompting guide with camera-move tables and troubleshooting tips."
+      },
       "appliesTo": [
         "video"
       ],
@@ -12302,6 +12506,10 @@
       "summary": {
         "zh-CN": "纯 Markdown 微短剧编剧指南：13 种题材（含出海）、5 秒开篇钩子、付费卡点、爽点矩阵、4 层反派与合规审核清单。",
         "en": "Pure Markdown micro-drama writing guide: 13 genres (with overseas localization), 5s opening hooks, paywalls, villains & compliance checklist."
+      },
+      "creatorSummary": {
+        "zh-CN": "帮你写 5 秒抓住人的短剧开头、卡点节奏与热门题材桥段，并附合规自查清单。",
+        "en": "Write 5-second short-drama hooks, pacing beats, and genre setups with compliance checks."
       },
       "appliesTo": [
         "text"
@@ -12340,6 +12548,10 @@
       "summary": {
         "zh-CN": "把用户给的任意东西（别家的 skill、一段流程文档、或一句需求）转写成一个能用的 Nomi 技能：映射工具、声明能力、换不了的标缺口。用户说「帮我把这个 skill 变成 Nomi 能用的」「照这个做一个技能」时用我。",
         "en": "Turn an existing workflow or request into a usable Nomi skill."
+      },
+      "creatorSummary": {
+        "zh-CN": "把一段顺手的创作流程、检查清单或现成模板整理成可复用的技能。",
+        "en": "Turn a favorite workflow, checklist, or existing template into a reusable skill."
       },
       "appliesTo": [
         "text"
@@ -12382,6 +12594,10 @@
         "zh-CN": "Google Cloud 官方 Veo 视频提示词结构：主体、动作、场景、运镜、光学、光影、节奏、原生音频与负面提示。",
         "en": "Official Google Cloud Veo video prompting guide covering anatomy, camera, optics, lighting, timing, audio, and negative prompts."
       },
+      "creatorSummary": {
+        "zh-CN": "Google Veo 官方视频提示词指南：主体、动作、运镜、光学、光影、节奏与原生音频。",
+        "en": "Official Google Veo video guide covering subject, motion, optics, lighting, pacing, and native audio."
+      },
       "appliesTo": [
         "video"
       ],
@@ -12414,6 +12630,10 @@
       "summary": {
         "zh-CN": "阿里通义万相 Wan 2.7 Image 官方文生图、多图编辑融合（图X 指代）与最多 12 张连续组图生成指南。",
         "en": "Official Alibaba Wan 2.7 Image guide for text-to-image, multi-reference editing/fusion (up to 9 refs), and sequential image series (up to 12)."
+      },
+      "creatorSummary": {
+        "zh-CN": "通义万相 Wan 2.7 官方图像指南：文生图、多图融合编辑与最多 12 张连续组图。",
+        "en": "Official Wan 2.7 image guide for text-to-image, multi-image fusion, and sequential image sets."
       },
       "appliesTo": [
         "image"
@@ -12452,6 +12672,10 @@
       "summary": {
         "zh-CN": "协助写作、改写和编剧，生成提示词及分镜草稿，修改前交由用户确认。",
         "en": "Develop and revise stories, scripts and generation prompts."
+      },
+      "creatorSummary": {
+        "zh-CN": "协助起草、润色和改写文案与脚本，所有文稿修改先给你确认再写入。",
+        "en": "Draft, polish, and rewrite briefs and scripts, always asking before changing your document."
       },
       "appliesTo": [
         "text"
@@ -12494,6 +12718,10 @@
         "zh-CN": "定妆/定景规划师。从一段剧本里识别主要角色与关键场景，为每个建一张参考卡，并写入净底无文字的定妆/定景提示词（剧本驱动、一锚一图、身份锁定），写入生成画布。",
         "en": "Identify story characters and locations and plan consistent reference images."
       },
+      "creatorSummary": {
+        "zh-CN": "从脚本中提炼核心产品、人物与场景，自动在画布建好视觉参考卡并补齐参考描述。",
+        "en": "Extract key products, characters, and scenes from a script and set up visual reference cards on the canvas."
+      },
       "appliesTo": [
         "text"
       ],
@@ -12534,6 +12762,10 @@
       "summary": {
         "zh-CN": "规划图片和视频节点及其提示词，由用户决定何时开始生成。",
         "en": "Plan image and video canvas nodes before generating media."
+      },
+      "creatorSummary": {
+        "zh-CN": "把想法整理成画布上的参考卡、镜头卡和连线，等你确认后再开始生成。",
+        "en": "Lay out reference cards, shots, and connections on the canvas and wait for your go-ahead to generate."
       },
       "appliesTo": [
         "text"
@@ -12587,6 +12819,10 @@
         "zh-CN": "把短故事拆成有序镜头，整理为可审阅的分镜方案。",
         "en": "Turn a short story into an ordered, reviewable storyboard plan."
       },
+      "creatorSummary": {
+        "zh-CN": "把文案或故事拆成按镜排序的分镜方案，先给你审阅和微调再铺到画布。",
+        "en": "Turn a brief or story into an ordered, reviewable storyboard plan before placing it on the canvas."
+      },
       "appliesTo": [
         "text"
       ],
@@ -12626,6 +12862,10 @@
         "zh-CN": "改编顾问——原著分析 / 改编策略 / 戏剧点提炼 / 结构映射 / 人物迁移。Nomi 创作区把小说/原著改编成剧本时参考。",
         "en": "Transform source material into a coherent dramatic screenplay."
       },
+      "creatorSummary": {
+        "zh-CN": "把小说、文章或资料改写成适合拍成视频的脚本，提炼冲突点与场景结构。",
+        "en": "Adapt novels, articles, or source material into a filmable script with clear beats."
+      },
       "appliesTo": [
         "text"
       ],
@@ -12663,6 +12903,10 @@
       "summary": {
         "zh-CN": "行为心理学编剧工具——把认知失调 / 依恋理论 / 防御机制 / 微表情等心理学工具转化为角色行为设计与观众心理操控。Nomi 创作区设计角色行为/心理转折时参考。",
         "en": "Use psychological conflicts to design believable character behavior."
+      },
+      "creatorSummary": {
+        "zh-CN": "用动机、潜意识防御和细微行为反应塑造立得住的人物表现与心理转折。",
+        "en": "Use motivation, subtext, and subtle behavior to make characters and turns feel believable."
       },
       "appliesTo": [
         "text"
@@ -12702,6 +12946,10 @@
         "zh-CN": "对白专家（David Mamet 方法论）——台词创作 / 潜台词设计 / 角色语言个性化 / 对白节拍分析 / 沉默设计。Nomi 创作区写剧本/对白时参考。",
         "en": "Write distinctive dialogue, subtext and purposeful silence."
       },
+      "creatorSummary": {
+        "zh-CN": "打磨人物台词、潜台词、说话节奏与留白，让每句对白都推动情节。",
+        "en": "Sharpen spoken lines, subtext, rhythm, and silence so every line moves the scene forward."
+      },
       "appliesTo": [
         "text"
       ],
@@ -12739,6 +12987,10 @@
       "summary": {
         "zh-CN": "即兴生台词——让角色在设定好的世界里即兴对戏，长出编剧预设不出的真实口语与情节；再把即兴原料按「剪水→留金→上结构→转场景」消化成可拍剧本。Nomi 创作区想要自然口语/真实关系张力时用。",
         "en": "Develop natural exchanges through character improvisation."
+      },
+      "creatorSummary": {
+        "zh-CN": "通过角色即兴对戏长出自然口语和真实张力，再提炼成可拍的完整场景。",
+        "en": "Improvise character exchanges to discover natural speech and tension, then shape them into scenes."
       },
       "appliesTo": [
         "text"
@@ -12778,6 +13030,10 @@
         "zh-CN": "创意孵化——在有故事骨架之前，基于 Truby 有机结构 + 宋方金人物先于情节 + Kasdan 核心信念检验，通过多轮追问帮用户从碎片里长出故事的根系（主题/人物内核/核心信念/世界）。Nomi 创作区立项初期、还没想清楚要写什么时用。",
         "en": "Grow fragments into themes, characters and a story premise."
       },
+      "creatorSummary": {
+        "zh-CN": "在还没想清大纲前，通过追问帮你把零散灵感聚成清晰的主题、人物与核心钩子。",
+        "en": "Turn scattered ideas into a clear premise, character core, and hook before outlining."
+      },
       "appliesTo": [
         "text"
       ],
@@ -12815,6 +13071,10 @@
       "summary": {
         "zh-CN": "小说消化——把原著文本按 Truby/Mamet/McKee/Gilroy 方法论拆解，输出结构分析/对白范例/场景范例/叙事技法/本剧对标映射。Nomi 创作区改编或从原著取养分时参考，分层读取不必一次读完全本。",
         "en": "Analyze source structure, dialogue and scenes for adaptation."
+      },
+      "creatorSummary": {
+        "zh-CN": "按结构、对白和经典场景拆解原著素材，提炼可直接复用的改编要点。",
+        "en": "Break down source books into reusable structural beats, dialogue patterns, and scene takeaways."
       },
       "appliesTo": [
         "text"
@@ -12854,6 +13114,10 @@
         "zh-CN": "剧本审查·导演视角——用视觉叙事/节奏把控/镜头语言/空间调度/情绪曲线等导演维度审一份剧本，找出「读着顺但拍不出/立不住」的问题。Nomi 创作区写完剧本回头检查时用。",
         "en": "Review visual storytelling, pacing and whether scenes can be filmed."
       },
+      "creatorSummary": {
+        "zh-CN": "从导演视角回头审一份脚本，找出读着顺但拍不出画面或节奏拖沓的地方。",
+        "en": "Review a script with a director’s eye to catch pacing drag and lines that do not play visually."
+      },
       "appliesTo": [
         "text"
       ],
@@ -12891,6 +13155,10 @@
       "summary": {
         "zh-CN": "专业编剧（Lawrence Kasdan《星战》《肖申克》× Tony Gilroy《谍影重重》方法论）——故事结构/场景写作/对白/质量审查，含格式变体（长片/剧集/短片/超短）与严肃叙事风格。Nomi 创作区写剧本时参考。",
         "en": "Develop story structure, scenes and dialogue into a screenplay."
+      },
+      "creatorSummary": {
+        "zh-CN": "帮你搭好故事结构、每场戏的冲突推进与自然对白，适合短片与多集剧本。",
+        "en": "Build clear story structure, scene conflict, and natural dialogue for shorts or episodic scripts."
       },
       "appliesTo": [
         "text"
@@ -12930,6 +13198,10 @@
         "zh-CN": "宋方金编剧方法论（中国编剧《手机》《给青年编剧的信》）——人物先于情节 / 生活质感 / 关系即戏剧 / 对白零废话。Nomi 创作区写剧本时参考，尤其中式现实题材。",
         "en": "Build grounded drama from character relationships and everyday life."
       },
+      "creatorSummary": {
+        "zh-CN": "以人物关系与真实生活细节驱动剧情，写出自然接地气、少废话的中文对白。",
+        "en": "Drive stories through grounded character relationships, everyday detail, and crisp dialogue."
+      },
       "appliesTo": [
         "text"
       ],
@@ -12968,6 +13240,10 @@
         "zh-CN": "结构师（John Truby 方法论）——故事有机结构设计 / 对手网络构建 / 场景编织 / 节奏控制 / 钩子编排。Nomi 创作区搭故事骨架时参考。",
         "en": "Build causal story structure from character needs and opposition."
       },
+      "creatorSummary": {
+        "zh-CN": "从主角需求与对手冲突长出有机故事骨架，把控全片节奏与悬念钩子。",
+        "en": "Build a causal story spine from character needs, opposition, pacing, and narrative hooks."
+      },
       "appliesTo": [
         "text"
       ],
@@ -13005,6 +13281,10 @@
       "summary": {
         "zh-CN": "保罗·施拉德（Paul Schrader，《出租车司机》编剧、《美国舞男》《第一归正会》导演）的叙事风格——超验电影式的极简、克制与蓄压，写孤独主角在平庸日常里被侵蚀、由偶遇而非选择推向转折，意义在\"一切照旧\"中悄然位移。适用于都市孤独、边缘人物、慢节奏内心戏、生活流的现实题材。Nomi 创作区想要这种冷峻克制、不解释情绪、靠并置与余波而非说破因果的剧本质感时套用。",
         "en": "Shape a restrained story around solitude, routine and growing pressure."
+      },
+      "creatorSummary": {
+        "zh-CN": "营造冷静克制、蓄压慢热的日常叙事质感，靠画面并置而非直白煽情打动观众。",
+        "en": "Craft restrained, slow-burn storytelling that builds meaning through routine and juxtaposition."
       },
       "appliesTo": [
         "text"

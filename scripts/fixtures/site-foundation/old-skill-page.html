@@ -1,0 +1,426 @@
+<!doctype html>
+<!-- 2026-12-31 换底子之前线上的「跨镜一致性」技能页（b8cd3b6d95 的构建产物，删掉没用到的样式、脚本和后半篇正文，图换成同尺寸空图）。只当反例用：check-site-layout 必须判它红。 -->
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>跨镜一致性：定样阶段的 AI 视频技能｜Nomi 技能库</title>
+<style>
+:root {
+  --ground: #0b0b0c;
+  --paper: #141416;
+  --ink: #f2efe8;
+  --ink-2: #b9b4aa;
+  --ink-3: #8e897f;
+  --ink-4: #858076;
+  --line: #24231f;
+  --line-soft: #1e1d1a;
+  --line-strong: #3a3833;
+  --accent: #7db4ff;
+  --accent-soft: rgb(125 180 255 / 0.12);
+  --shadow-node: 0 0 0 1px var(--line);
+  --shadow-window: 0 0 0 1px var(--line), 0 30px 90px rgb(0 0 0 / 0.6);
+  --font-serif: "Noto Serif SC", "Noto Serif SC Fallback", "Songti SC", "STSong", "SimSun", serif;
+  --font-ui: "Inter", "Inter Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius: 10px;
+  --radius-lg: 16px;
+  color-scheme: dark;
+}
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Songti SC Bold"), local("STSongti-SC-Bold"), local("SimSun"), local("Noto Serif CJK SC Bold"); font-weight: 700; size-adjust: 100%; }
+@font-face { font-family: "Noto Serif SC Fallback"; src: local("Georgia Bold"), local("Georgia-Bold"); font-weight: 700; size-adjust: 98.6%; ascent-override: 92%; descent-override: 25.4%; line-gap-override: 0%; unicode-range: U+0000-00FF, U+2010-2027; }
+@font-face { font-family: "Inter Fallback"; src: local("Arial"), local("Liberation Sans"); size-adjust: 105.9%; ascent-override: 91.5%; descent-override: 22.8%; line-gap-override: 0%; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { text-wrap: balance; margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font-ui); font-size: 16px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+a:hover { color: var(--accent); }
+img, video { max-width: 100%; display: block; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; }
+@media (max-width: 560px) { .wrap { padding-inline: 20px; } }
+h1, h2, .wordmark { font-family: var(--font-serif); font-weight: 700; }
+.display { margin: 14px 0 0; letter-spacing: -0.01em; font-size: clamp(40px, 5.4vw, 72px); line-height: 1.12; }
+.lede { margin: 22px 0 0; font-size: 19px; line-height: 1.7; color: var(--ink-2); max-width: 40em; }
+h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--font-ui); font-weight: 600; font-size: 16px; line-height: 1;
+  padding: 15px 28px; border-radius: 999px; text-decoration: none; cursor: pointer; border: 1px solid transparent;
+  background: none; color: var(--ink);
+  transition: transform 140ms cubic-bezier(.2,.7,.3,1), background-color 140ms, border-color 140ms;
+}
+.button:active { transform: translateY(1px); }
+.button.primary { background: var(--ink); color: var(--ground); }
+.button.primary:hover { background: #ffffff; color: var(--ground); }
+.button.small { padding: 10px 18px; font-size: 15px; }
+.site-header { position: sticky; top: -12px; z-index: 30; background: var(--ground); }
+:root { --header-stuck: 74px; }
+html { scroll-padding-top: var(--header-stuck); }
+.site-header .nav { display: flex; align-items: center; gap: 28px; padding-block: 24px; }
+.wordmark { font-size: 22px; line-height: 1; text-decoration: none; color: var(--ink); flex-shrink: 0; }
+.nav-links { display: flex; gap: 28px; font-size: 15px; color: var(--ink-2); margin-left: auto; }
+.nav-links a { text-decoration: none; white-space: nowrap; }
+.nav-links a[aria-current="page"] { color: var(--ink); }
+.nav-actions { display: flex; align-items: center; gap: 16px; flex-shrink: 0; }
+.locale { font-size: 14px; color: var(--ink-3); text-decoration: none; white-space: nowrap; }
+.menu-toggle { display: none; font-family: var(--font-ui); font-size: 14px; background: none; border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 14px; color: var(--ink); cursor: pointer; }
+@media (max-width: 1060px) {
+  .menu-toggle { display: inline-flex; }
+  .site-header .nav { position: relative; gap: 12px; padding-block: 16px; }
+  :root { --header-stuck: 60px; }
+  .site-header { top: -6px; }
+  .nav-actions { margin-left: auto; gap: 10px; }
+  .nav-links { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 20; flex-direction: column; gap: 0; background: var(--ground); border-bottom: 1px solid var(--line); padding: 8px 20px 16px; }
+  .nav-links a { padding: 10px 0; font-size: 16px; }
+}
+@media (max-width: 380px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+.block { padding-block: 120px; border-top: 1px solid var(--line-soft); }
+@media (max-width: 760px) { .block { padding-block: 72px; } }
+.footer { border-top: 1px solid var(--line-soft); padding-block: 40px 56px; font-size: 14px; color: var(--ink-3); }
+.footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
+.footer a { text-decoration: none; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 12px 22px; }
+.lib-hero { padding-block: 44px 12px; }
+.lib-hero .hero-actions { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 14px; }
+.library-download { display: flex; justify-content: center; padding-bottom: 56px; }
+.crumbs ol { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; letter-spacing: 0.03em; color: var(--ink-4); }
+.crumbs li + li::before { content: "/"; margin-right: 6px; color: var(--ink-4); }
+.crumbs a { text-decoration: none; color: var(--ink-3); }
+.crumbs a:hover { color: var(--ink); }
+.lib-title { font-size: clamp(34px, 4.4vw, 56px); }
+.lib-section { padding-block: 40px; }
+.section-head { display: flex; align-items: baseline; gap: 12px; }
+.section-head h2 { margin: 0; font-size: clamp(24px, 2.6vw, 32px); }
+.card-grid { margin-top: 26px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 28px 22px; }
+.lib-card { display: flex; flex-direction: column; min-width: 0; }
+.lib-card .node-title { margin: 0 0 6px 2px; min-height: 18px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; letter-spacing: 0.04em; color: var(--ink-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-frame { position: relative; flex: 1; display: flex; flex-direction: column; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-node); text-decoration: none; color: inherit; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.card-frame::before, .card-frame::after { content: ""; position: absolute; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; border-radius: 50%; background: var(--paper); border: 1px solid var(--ink-4); transition: border-color .18s ease, background .18s ease; }
+.card-frame::before { left: -5px; }
+.card-frame::after { right: -5px; }
+a.card-frame:hover { border-color: var(--accent); box-shadow: var(--shadow-node), 0 0 36px rgba(125, 180, 255, 0.12); transform: translateY(-1px); }
+a.card-frame:hover::before, a.card-frame:hover::after { border-color: var(--accent); background: var(--accent); }
+a.card-frame:hover h3 { color: var(--accent); }
+.card-media { aspect-ratio: 16 / 9; max-width: 100%; overflow: hidden; border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; background: var(--line-soft); }
+.card-media img { width: 100%; height: 100%; object-fit: cover; }
+.card-body { flex: 1; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; }
+.card-body h3 { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.35; }
+.card-text { margin: 0; font-size: 14px; color: var(--ink-3); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.chips { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips li { font-family: var(--font-mono, var(--font-ui)); font-size: 11px; line-height: 1.5; padding: 2px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.card-meta { margin: auto 0 0; white-space: pre-line; padding-top: 8px; font-family: var(--font-mono, var(--font-ui)); font-size: 11px; color: var(--ink-4); }
+.prose { font-size: 17px; line-height: 1.8; color: var(--ink-2); min-width: 0; }
+.prose h2 { margin: 40px 0 12px; font-size: 26px; line-height: 1.3; color: var(--ink); }
+.prose h3 { margin: 28px 0 8px; font-size: 19px; color: var(--ink); }
+.prose p, .prose ul, .prose ol { margin: 12px 0 0; }
+.prose ul, .prose ol { padding-left: 1.3em; }
+.prose li + li { margin-top: 6px; }
+.prose strong { color: var(--ink); }
+.prose code { font-family: var(--font-mono); font-size: 0.88em; background: var(--line-soft); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+.prose table { display: block; width: 100%; overflow-x: auto; border-collapse: collapse; margin-top: 16px; font-size: 15px; }
+.prose th, .prose td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+@media (min-width: 761px) { .prose td:first-child:nth-last-child(n+4) ~ td { max-width: 36em; } }
+.prose th { color: var(--ink); font-weight: 700; }
+.prose blockquote { margin: 16px 0 0; padding: 2px 0 2px 16px; border-left: 3px solid var(--accent); color: var(--ink-3); }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
+.skill-hero { padding-bottom: 0; }
+.hero-chips { margin-top: 18px; }
+.skill-use { padding-block: 28px 8px; }
+.use-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .use-grid { grid-template-columns: 1fr; } }
+.use-box { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.use-box h2 { margin: 0; font-family: var(--font-ui); font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.use-box p { margin: 6px 0 0; font-size: 15px; color: var(--ink-2); }
+.skill-preview { margin: 24px 0 0; }
+.skill-preview img { width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45), 0 0 60px rgba(125, 180, 255, 0.07); }
+.skill-preview.compact-preview { max-width: 680px; }
+.skill-body { padding-block: 32px; }
+.skill-layout { display: grid; grid-template-columns: 220px minmax(0, 760px); gap: 48px; justify-content: start; }
+@media (max-width: 960px) { .skill-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; } }
+.skill-main { min-width: 0; }
+.skill-main .attribution { margin-top: 36px; }
+.toc { font-family: var(--font-ui); font-size: 13px; }
+@media (min-width: 961px) { .toc { position: sticky; top: calc(var(--header-stuck) + 16px); align-self: start; } }
+.toc p { margin: 0 0 8px; font-weight: 600; color: var(--ink-3); }
+.toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
+.toc li a { display: block; padding: 4px 0 4px 12px; color: var(--ink-3); text-decoration: none; line-height: 1.5; }
+.toc li a:hover { color: var(--ink); }
+.attribution { margin-top: 20px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; font-size: 14px; }
+.attribution dl { margin: 0; display: grid; gap: 6px; }
+.attribution dl div { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: 12px; }
+@media (max-width: 560px) { .attribution dl div { grid-template-columns: 1fr; gap: 0; } }
+.attribution dt { color: var(--ink-4); }
+.attribution dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
+.attribution a { color: var(--accent); }
+@media (max-width: 480px) {
+  .site-header .nav, .nav-actions { gap: 8px; }
+  .wordmark { font-size: 20px; }
+  .locale { font-size: 13px; }
+  .nav-actions .button.small { padding: 8px 10px; font-size: 13px; }
+  .menu-toggle { padding: 6px 10px; font-size: 13px; }
+}
+@media (max-width: 360px) {
+  .site-header .nav { padding-inline: 10px; }
+  .site-header .nav, .nav-actions { gap: 5px; }
+  .nav-actions .button.small, .menu-toggle { padding-inline: 7px; }
+}
+</style>
+</head>
+<body class="page-skills">
+<header class="site-header" data-board="topbar.shell">
+  <nav class="nav wrap" aria-label="主导航">
+    <a class="wordmark" data-board="topbar.wordmark" href="/">Nomi</a>
+    <div class="nav-links" id="nav-links" data-board="topbar.links">
+      <a href="/features">功能</a>
+      <a href="/models">模型</a>
+      <a href="/prompts">提示词</a>
+      <a href="/skills" aria-current="page">技能</a>
+      <a href="/pricing">价格</a>
+      <a href="/quickstart">上手</a>
+      <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+    <div class="nav-actions" data-board="topbar.actions">
+      <a class="locale" href="/en/skills/director-consistency" data-locale-choice="en" aria-label="切换到英文">EN</a> <a class="locale" href="/ja/skills/director-consistency" data-locale-choice="ja" aria-label="日本語に切り替える">日本語</a>
+      <a class="button primary small" data-download-nomi="" href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">免费下载</a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">菜单</button>
+    </div>
+  </nav>
+</header>
+<main id="main">
+<section class="lib-hero skill-hero">
+  <div class="wrap">
+    <nav class="crumbs" aria-label="breadcrumb"><ol><li><a href="/">首页</a></li><li><a href="/skills">技能库</a></li><li><a href="/skills#look-dev">定样</a></li><li><span aria-current="page">跨镜一致性</span></li></ol></nav>
+    <h1 class="display lib-title"><span>跨镜一致性</span></h1>
+    <p class="lede">治 AI 视频多镜头变脸、换景和穿帮，用参考卡与首尾帧让全片外观保持统一。</p>
+    <ul class="chips hero-chips"><li>工序：定样</li><li>适用：文字</li><li>许可证：AGPL-3.0-only</li></ul>
+    <div class="hero-actions">
+      <a class="button primary" data-download-nomi="" href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">下载 Nomi</a>
+    </div>
+  </div>
+</section>
+<section class="block skill-use">
+  <div class="wrap">
+    <div class="use-grid" aria-label="怎么用">
+      <div class="use-box"><h2>在 Nomi 里</h2><p>Agent 需要时会自己用；也可以在 Nomi 左侧「技能」里点开它，让 Agent 按这份方法来。</p></div>
+      <div class="use-box"><h2>在其他助手里</h2><p>这是标准的 SKILL.md 技能包。把整个文件夹放进支持技能的助手（如 Claude Code、Codex）的技能目录即可。</p></div>
+    </div><figure class="skill-preview compact-preview"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22360%22%2F%3E" alt="跨镜一致性" width="640" height="360" decoding="async"></figure>
+  </div>
+</section>
+<section class="block skill-body">
+  <div class="wrap skill-layout">
+    <nav class="toc" aria-label="本页目录"><p>本页目录</p><ol><li><a href="#一一致性的六个维度">一、一致性的六个维度</a></li><li><a href="#二三级锚定体系">二、三级锚定体系</a></li><li><a href="#三场内状态表-state-table">三、场内状态表 (State Table)</a></li><li><a href="#四段与段的承接检查">四、段与段的承接检查</a></li><li><a href="#五常见一致性陷阱与规避">五、常见一致性陷阱与规避</a></li><li><a href="#六拆镜头--审镜头时的一致性核对清单">六、拆镜头 / 审镜头时的一致性核对清单</a></li></ol></nav>
+    <div class="skill-main">
+      <article class="prose"><p>AI 视频生成的头号敌人不是「画面不好看」，而是<strong>同一个人看起来不像同一个人</strong>。多镜头、多段的片子若不解决一致性，观众看两三镜就出戏。本文不发明技术，而是把业界已验证的一致性手段整理成拆镜头与生成时的强制动作。</p>
+<p><strong>在 Nomi 里落地的方式</strong>：跨镜头要保持一致的角色、场景、道具，都建成画布上的<strong>参考卡</strong>（下文叫锚；<code>kind</code>：<code>character</code> 角色 / <code>scene</code> 场景 / <code>prop</code> 道具），每张卡出一张参考图锁住长相。镜头用 <code>anchorIds</code> 点名哪些卡、提示词里用卡的名字叫它，系统就把那些卡的图<strong>连给这一镜</strong>。所以下文凡说「@引用某素材」，在 Nomi 里就是<strong>在该镜的 <code>anchorIds</code> 里点名那张卡</strong>，不是把提示词复制到外部工具。</p>
+<p><strong>一镜发给模型的只有它自己的提示词和连上的图。</strong> 连上的卡管长相，不用重写脸和衣服；没有图的，把认得出它的几处写进这一镜。风格、色调、画质没有卡，用同一句原话写进每一镜。</p>
+<hr>
+<h2 id="一一致性的六个维度">一、一致性的六个维度</h2>
+<p>每个镜头产出前，逐维度自检——哪一维会漂移，就为它建/引用对应的锚：</p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>盯什么</th>
+<th>失控表现</th>
+<th>在 Nomi 的锚定手段</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>角色</strong></td>
+<td>脸、身材、发型、肤色、瞳色</td>
+<td>换脸、身高忽高忽低</td>
+<td><code>character</code> 视觉锚（参考图含面部特写 + 三视图）+ 镜头 <code>anchorIds</code> 引用</td>
+</tr>
+<tr>
+<td><strong>服化</strong></td>
+<td>服装版型、配色、质地、饰品、武器</td>
+<td>同场戏换衣、纽扣数变化</td>
+<td>角色卡的定妆图锁版型和配色；有图连不上的镜头，在这一镜写关键细节词</td>
+</tr>
+<tr>
+<td><strong>道具</strong></td>
+<td>关键道具的造型、材质、铭文</td>
+<td>道具外形每镜不同、设备换型</td>
+<td><code>prop</code> 视觉锚（多角度 + 材质特写 + 比例参照）+ <code>anchorIds</code> 引用</td>
+</tr>
+<tr>
+<td><strong>场景</strong></td>
+<td>空间布局、光源位置、装饰细节</td>
+<td>同一房间家具搬家、窗户消失</td>
+<td><code>scene</code> 视觉锚（空场景全景 + 光位）+ 镜头复述主光方向</td>
+</tr>
+<tr>
+<td><strong>风格</strong></td>
+<td>色调、光感、颗粒、画质</td>
+<td>一镜暖一镜冷、有的像胶片有的像动画</td>
+<td>没有卡。定一句原话，一字不改地写进每一镜的 prompt</td>
+</tr>
+<tr>
+<td><strong>时序</strong></td>
+<td>同场戏内动作连续性、伤痕、服装残损</td>
+<td>上一镜干净下一镜染血（或反之）</td>
+<td>场内状态表（见 §三），锚管不了「同一场内的状态推进」</td>
+</tr>
+</tbody></table>
+<p>前四维靠<strong>锚</strong>（跨镜「这一个特定实例」保持不变），风格靠<strong>每镜同一句原话</strong>，时序靠<strong>状态表</strong>（同场景内状态只增不倒退）——三套机制互补，别混用。</p>
+<hr>
+<h2 id="二三级锚定体系">二、三级锚定体系</h2>
+<p>一致性靠三层由强到弱的绑定，越靠上越硬：</p>
+<h3 id="level-1--参考图锚定源头">Level 1 · 参考图锚定（源头）</h3>
+<p>主要角色、关键道具、固定场景都建成<strong>参考卡</strong>，先出一张参考图作为「唯一真相」。图只照卡上的 <code>prompt</code> 出，认得出它的特征全写在里面。参考图质量直接决定后面所有镜头的下限，所以定妆/定景描述要中性、干净：</p>
+<ul>
+<li><strong>角色</strong>：<code>面部特写 + 全身三视图（正/侧/背） + 干净背景</code>，全身中性站姿、不带剧情动作、光影不过强，<strong>零文字标注、零漫画特效</strong>。</li>
+<li><strong>道具</strong>：<code>多角度（至少 3 个视角） + 材质特写 + 比例参照</code>（放一只手或常见物体作尺度）；商业产品挂客户实物原图作参考。</li>
+<li><strong>场景</strong>：<code>单张空场景全景 + 关键光位</code>，不带人物、不带剧情、无分格线。</li>
+</ul>
+<blockquote>
+<p><strong>一元素一锚，不要合成</strong>：人物、场景、道具各自独立建锚、各自独立参考图，<strong>绝不把人物和场景塞进同一张参考图，也绝不把多场景宫格图直接连作 <code>scene</code> 参考锚</strong>（宫格只作前期风格探索板，进正式生成前必须裁切或单出一张无格线的空景全景图，见 <code>director-art-design</code>）。合成或拼格会同时拉低 identity 精度并把格线污染进视频。这正是 Nomi「每个跨镜元素一个 anchor 节点」的设计初衷：系统会把多张参考图分别喂给生成，不需要、也不要你手动拼成一张。</p>
+</blockquote>
+<h3 id="level-2--anchor-引用镜头层">Level 2 · anchor 引用（镜头层）</h3>
+<p>镜头引用了锚，图也连上了，就<strong>不在 prompt 里重描它的静态外貌</strong>。外貌由参考图管，镜头 prompt 写这一镜独有的运镜与动作，再加全片那句风格：</p>
+<ul>
+<li>良例：<code>anchorIds: [角色A, 指挥舱]</code>；prompt =「角色A背部直挺，右手食指缓慢从面板抬起后放下。冷蓝低饱和，胶片颗粒」（最后一句每镜相同）。</li>
+<li>劣例：不引用锚，prompt 里从头描述「一个穿制服的男人在飞船舱桥中……」→ 每镜重描 = 每镜重掷骰子 = 必漂移。</li>
+</ul>
+<p><strong>硬规则</strong>：出现在某镜里的每个角色 / 所在场景 / 用到的道具，都要列进这一镜的 <code>anchorIds</code>；只出现一次的一次性元素（群演、路过的物件）<strong>不建锚</strong>，直接写进那一镜 prompt。</p>
+<h3 id="level-3--段间承接handoff">Level 3 · 段间承接（handoff）</h3>
+<p>段与段之间（一场戏拆成多个连续镜头，或一整段接下一段）的视觉连续性，靠<strong>首尾帧承接</strong>：上一镜的尾帧状态（角色位置/朝向/姿态/环境/光位）明确传给下一镜的起点。Nomi 里对应「用上一镜产物做下一镜的首帧（<code>first_frame</code>）」或在下一镜 prompt 里显式承接尾帧状态。承接分三级：</p>
+<table>
+<thead>
+<tr>
+<th>级别</th>
+<th>何时用</th>
+<th>怎么接</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>L1 强锚定</strong>（同场景跨镜）</td>
+<td>尾帧和下一镜起点必须严格一致</td>
+<td>下一镜用上一镜尾帧做首帧，或 prompt 明确承接「角色位置/朝向/姿态/环境」</td>
+</tr>
+<tr>
+<td><strong>L2 软锚定</strong>（换场景但情绪连续）</td>
+<td>位置不必对齐，但色调/光位/角色朝向要匹配</td>
+<td>下一镜 prompt 保持「同色调 + 同主光方向 + 朝向匹配」</td>
+</tr>
+<tr>
+<td><strong>L3 硬切</strong>（叙事跳转/时间跳跃/蒙太奇）</td>
+<td>视觉不需连续</td>
+<td>下一镜独立起帧，连续性交后期剪辑</td>
+</tr>
+</tbody></table>
+</article>
+      <aside class="attribution" aria-label="出处">
+  <dl>
+    <div><dt>出处</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/director-consistency/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
+    <div><dt>许可证</dt><dd>AGPL-3.0-only</dd></div>
+    <div><dt>Nomi 做的改动</dt><dd>补充了技能库目录元数据，并按 Nomi 的画布、分镜与时间轴流程做了适配。</dd></div>
+  </dl>
+</aside>
+    </div>
+  </div>
+</section>
+<section class="block lib-section" aria-labelledby="related-title">
+  <div class="wrap">
+    <div class="section-head"><h2 id="related-title">同工序的其他技能</h2></div>
+    <div class="card-grid"><article class="lib-card linked">
+  <p class="node-title">文字</p>
+  <a class="card-frame" href="/skills/director-art-design">
+    <div class="card-media"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22360%22%2F%3E" alt="服化道设计" loading="lazy" decoding="async" width="640" height="360"></div>
+    <div class="card-body">
+      <h3>服化道设计</h3>
+      <p class="card-text">统一人物、服装、道具和场景的视觉参考图写法，让整条片子风格与外貌一致。</p>
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">文字</p>
+  <a class="card-frame" href="/skills/director-guzhuang">
+    <div class="card-media"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22360%22%2F%3E" alt="古装形制" loading="lazy" decoding="async" width="640" height="360"></div>
+    <div class="card-body">
+      <h3>古装形制</h3>
+      <p class="card-text">古装题材服饰、朝代、建筑形制与礼仪自查，避免年代混搭和现代穿帮。</p>
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">文字</p>
+  <a class="card-frame" href="/skills/workbench-fixation-planner">
+    <div class="card-media"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22360%22%2F%3E" alt="定妆定景" loading="lazy" decoding="async" width="640" height="360"></div>
+    <div class="card-body">
+      <h3>定妆定景</h3>
+      <p class="card-text">从脚本中提炼核心产品、人物与场景，自动在画布建好视觉参考卡并补齐参考描述。</p>
+      <p class="card-meta">AGPL-3.0-only</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">图片</p>
+  <a class="card-frame" href="/skills/effect-character-three-view">
+    <div class="card-media"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22360%22%2F%3E" alt="人物三视图" loading="lazy" decoding="async" width="640" height="360"></div>
+    <div class="card-body">
+      <h3>人物三视图</h3>
+      <p class="card-text">基于参考图在白底上生成角色正面、侧面、背面等高三视图，用于跨镜锁定人物外貌。</p>
+      <p class="card-meta">Apache-2.0</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">图片</p>
+  <a class="card-frame" href="/skills/effect-expression-grid">
+    <div class="card-media"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22360%22%2F%3E" alt="表情九宫格" loading="lazy" decoding="async" width="640" height="360"></div>
+    <div class="card-body">
+      <h3>表情九宫格</h3>
+      <p class="card-text">保持同一角色长相、发型和服装不变，一次生成 3×3 九种不同面部表情参考图。</p>
+      <p class="card-meta">Apache-2.0</p>
+    </div>
+  </a>
+</article>
+<article class="lib-card linked">
+  <p class="node-title">图片</p>
+  <a class="card-frame" href="/skills/effect-natural-texture">
+    <div class="card-media"><img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22640%22%20height%3D%22360%22%2F%3E" alt="去 AI 感" loading="lazy" decoding="async" width="640" height="360"></div>
+    <div class="card-body">
+      <h3>去 AI 感</h3>
+      <p class="card-text">去掉 AI 塑料感与过度磨皮，还原真实皮肤纹理、材质细节与自然光线。</p>
+      <p class="card-meta">Apache-2.0</p>
+    </div>
+  </a>
+</article></div>
+  </div>
+</section>
+<div class="wrap library-download"><a class="button primary" data-download-nomi="" href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg">免费下载</a></div>
+</main>
+<footer class="footer">
+  <div class="wrap">
+    <span class="wordmark">Nomi</span>
+    <nav class="footer-links" aria-label="站内导航">
+      <a href="/features">功能</a>
+      <a href="/models">模型</a>
+      <a href="/prompts">提示词</a>
+      <a href="/skills">技能</a>
+      <a href="/quickstart">上手</a>
+      <a href="/pricing">价格透明</a>
+      <a href="/tools/ai-video-cost-calculator">成本计算器</a>
+      <a href="/changelog">更新日志</a>
+      <a href="/faq">常见问题</a>
+      <a href="/alternatives/libtv" data-board="alt.footer-link">对比 LibTV</a>
+      <a href="/docs">教程</a>
+      <a href="/#community" data-board="topbar.community-in-footer">社区</a>
+    </nav>
+    <a href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub 源码</a>
+    <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noreferrer">AGPL-3.0 开源</a>
+    <a href="https://x.com/sdf297417627618" target="_blank" rel="noreferrer">X / Twitter</a>
+    <a href="/en/skills/director-consistency" data-locale-choice="en">English</a> <a href="/ja/skills/director-consistency" data-locale-choice="ja">日本語</a>
+  </div>
+</footer>
+</body></html>

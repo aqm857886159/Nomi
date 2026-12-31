@@ -152,8 +152,9 @@ test('changelog loads official releases only, computes counts dynamically, and s
   assert.ok(enHtml.includes('Latest'))
   assert.ok(enHtml.includes(`${entries.length - enEntriesWithEnglish.length} earlier releases`))
   assert.ok(enHtml.includes('Chinese notes only'))
-  assert.equal((enHtml.match(/class="cl-card"/g) || []).length, enEntriesWithEnglish.length)
-  assert.equal((enHtml.match(/class="cl-archive-row"/g) || []).length, entries.length - enEntriesWithEnglish.length)
+  assert.equal((enHtml.match(/class="block cl-release"/g) || []).length, enEntriesWithEnglish.length)
+  const enArchive = /<ol class="cl-archive">[\s\S]*?<\/ol>/.exec(enHtml)?.[0] ?? ''
+  assert.equal((enArchive.match(/<li /g) || []).length, entries.length - enEntriesWithEnglish.length)
   const enFooter = /<footer class="footer"[\s\S]*?<\/footer>/.exec(enHtml)?.[0] ?? ''
   assert.ok(enFooter.includes('href="/en/changelog"'), 'en footer links to /en/changelog')
   assert.ok(!enFooter.includes('Release notes') && !enFooter.includes('Nomi/releases"'), 'en footer has single home for changelog')
@@ -168,15 +169,15 @@ test('changelog renders and counts localized improvements without stringifying g
   const entries = [latest, { version: 'v2.0.0', anchorId: 'old', hasEnglish: true, zh: flat, en: flat }]
   for (const [locale, heading, total] of [['zh-CN', '剪辑 &amp; 字幕', '另外 3 处改进'], ['en', 'Edit &amp; caption', '3 more improvements']]) {
     const html = renderChangelogPage(locale, runtimeFacts, { entries })
-    const [current, older] = html.match(/<article class="cl-card"[\s\S]*?<\/article>/g)
+    const [current, older] = html.match(/<article class="block cl-release"[\s\S]*?<\/article>/g)
     assert.doesNotMatch(current, /\[object Object\]/)
     assert.ok(current.includes(`<summary>${total}</summary>`))
-    assert.ok(current.includes(`<span class="cl-point-head">${heading}</span>`))
-    assert.ok(current.includes('<span class="cl-point-head">More</span>'))
+    assert.ok(current.includes(`<strong>${heading}</strong>`))
+    assert.ok(current.includes('<strong>More</strong>'))
     assert.deepEqual(current.match(/<li>.*?<\/li>/g), ['<li>A &lt; B</li>', '<li>C &amp; D</li>', '<li>&lt;img&gt;</li>'])
     assert.ok(older.includes('<li>A &amp; B</li>'))
     if (locale === 'en') assert.ok(older.includes('<summary>1 more improvement</summary>'))
-    assert.doesNotMatch(older, /class="cl-badge"|[ \t]+$/m)
+    assert.doesNotMatch(older, /data-board="changelog\.latest-badge"|[ \t]+$/m)
   }
 })
 

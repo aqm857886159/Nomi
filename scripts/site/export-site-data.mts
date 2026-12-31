@@ -255,6 +255,7 @@ async function exportLibrary(media: MediaEntry[], releasedVersion: string | null
       groupId: slugify(curation.group.en),
       title: curation.title as Localized,
       summary: curation.summary as Localized,
+      creatorSummary: (curation.creatorSummary ?? null) as Localized | null,
       appliesTo: curation.appliesTo,
       slots: curation.slots,
       license: curation.license,

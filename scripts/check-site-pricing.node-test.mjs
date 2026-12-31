@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { findPriceMentions, pageText, priceBlockProblems } from './check-site-pricing.mjs'
 import {
@@ -11,10 +10,15 @@ import {
   estimateVideo10s1080p,
   renderAdCostBreakdown,
   renderModelDetailPriceTable,
-  renderPriceCalculator,
+  renderPriceCalculator as renderCalculator,
   renderPriceExamples,
-  renderPriceTable,
+  renderPriceTable as renderTable,
 } from './marketing/prices.mjs'
+import { readRelative, repoRoot, withoutBreakMarks } from './marketing/html-scan.mjs'
+
+// 只管断行的记号不算字：比的是读者念到的那句话
+const renderPriceCalculator = (...args) => withoutBreakMarks(renderCalculator(...args))
+const renderPriceTable = (...args) => withoutBreakMarks(renderTable(...args))
 
 const rules = (text) => findPriceMentions(text).map((mention) => mention.rule)
 
@@ -68,6 +72,10 @@ test('a verbatim prompt block may contain a price the image model should draw; t
   assert.deepEqual(findPriceMentions(pageText(promptBlock)), [])
   const prose = '<main><p>Launch poster, Price: $280 Primary CTA</p></main>'
   assert.ok(findPriceMentions(pageText(prose)).length >= 1)
+})
+
+test('red: 标题里夹着断行记号，报价照样认得出来', () => {
+  assert.ok(findPriceMentions(pageText('<main><h2>视频<wbr>按<wbr>秒<wbr>计费</h2></main>')).length >= 1)
 })
 
 test('titles and meta descriptions are scanned too, scripts and JSON-LD are not', () => {
@@ -260,14 +268,14 @@ test('价格页先答「拍一条大概多少钱」，单价只有一张表（�
     ['en/pricing.html', 'What one video costs'],
     ['ja/pricing.html', '1本作るといくら？'],
   ]) {
-    const html = readFileSync(new URL(`../marketing/${file}`, import.meta.url), 'utf8')
+    const html = readRelative(repoRoot, `marketing/${file}`)
     const at = html.indexOf(`<h2>${heading}</h2>`)
     assert.equal(at, html.indexOf('<h2'), `${file}: 第一个小标题应是「${heading}」`)
     assert.ok(at > 0, `${file}: 缺「${heading}」`)
     const tables = [...html.matchAll(/<table\b[\s\S]*?<\/table>/g)]
     assert.equal(tables.length, 1, `${file}: 单价表应只有一张，实际 ${tables.length} 张`)
     const answer = html.slice(at, tables[0].index)
-    for (const { total } of PRICE_EXAMPLES) assert.ok(answer.includes(`<strong>${total}</strong>`), `${file}: 表前缺片型预估 ${total}`)
+    for (const { total } of PRICE_EXAMPLES) assert.ok(answer.includes(`<strong class="price-total t-big">${total}</strong>`), `${file}: 表前缺片型预估 ${total}`)
     assert.equal(tables[0][0].match(/class="price-apimart"/g)?.length, ALL_PRICING_ROWS.length, `${file}: 单价表行数不对`)
   }
 })

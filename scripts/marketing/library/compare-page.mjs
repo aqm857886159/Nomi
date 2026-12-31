@@ -3,9 +3,9 @@
 import { contentByLocale } from '../content.mjs'
 import { buildMetadata } from '../metadata.mjs'
 import { note } from '../note.mjs'
-import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
+import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument, renderFaqList } from '../shell.mjs'
 import { formatCompareBenchmarks } from './benchmarks.mjs'
-import { copyFor, formatDurationRangeText, renderCompareTable, renderDownloadBand, renderLibraryHero } from './common.mjs'
+import { copyFor, formatDurationRangeText, renderCardGrid, renderCompareTable, renderDownloadBand, renderLibraryHero } from './common.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { libraryCss } from './styles.mjs'
 
@@ -197,20 +197,12 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     return compareRow(row, [res, refs, row.strengths[locale], benchmarkCellText(row, locale), row.tradeoff[locale], vendors])
   }).filter(Boolean)
 
-  const picksHtml = c.picks.map((pick) => {
-    const href = published.has(pick.slug) ? localizedPath(locale, libraryPaths.model(pick.slug)) : localizedPath(locale, libraryPaths.models)
-    return `<a class="compare-pick" href="${escapeAttr(href)}">
-  <p class="compare-pick-tag">${escapeText(pick.tag)}</p>
-  <h3>${escapeText(pick.title)}</h3>
-  <p>${escapeText(pick.body)}</p>
-  <span class="compare-pick-open">${escapeText(c.pickOpen)}</span>
-</a>`
-  }).join('\n')
-
-  const faqHtml = c.faqs.map((item) => `<details class="faq-item">
-  <summary>${escapeText(item.q)}</summary>
-  <p>${escapeText(item.a)}</p>
-</details>`).join('\n')
+  const picks = c.picks.map((pick) => ({
+    title: pick.tag,
+    body: `${pick.title}${locale === 'en' ? '. ' : '：'}${pick.body}`,
+    href: published.has(pick.slug) ? libraryPaths.model(pick.slug) : libraryPaths.models,
+    locale,
+  }))
 
   const main = [
     renderLibraryHero({
@@ -224,36 +216,30 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
       crumbs,
       locale,
     }),
-    `<section class="block lib-section" id="picks" aria-labelledby="picks-title">
+    `<section class="block" id="picks" aria-labelledby="picks-title">
   <div class="wrap">
     <h2 id="picks-title">${escapeText(c.picksTitle)}</h2>
-    <div class="compare-picks">${picksHtml}</div>
+    ${renderCardGrid(picks)}
   </div>
 </section>`,
-    `<section class="block lib-section" id="video-matrix" aria-labelledby="video-matrix-title">
+    `<section class="block" id="video-matrix" aria-labelledby="video-matrix-title">
   <div class="wrap">
     <h2 id="video-matrix-title">${escapeText(c.videoTitle)}</h2>
-    <div class="compare-table-wrap cmp-wrap">
-      ${renderCompareTable({ locale, tableClass: 'compare-matrix', cols: c.videoCols, rows: videoRows })}
-    </div>
+    ${renderCompareTable({ tableClass: 'compare-matrix', cols: c.videoCols, rows: videoRows })}
     ${note(escapeText(c.videoNote))}
   </div>
 </section>`,
-    `<section class="block lib-section" id="image-matrix" aria-labelledby="image-matrix-title">
+    `<section class="block" id="image-matrix" aria-labelledby="image-matrix-title">
   <div class="wrap">
     <h2 id="image-matrix-title">${escapeText(c.imageTitle)}</h2>
-    <div class="compare-table-wrap cmp-wrap">
-      ${renderCompareTable({ locale, tableClass: 'compare-matrix', cols: c.imageCols, rows: imageRows })}
-    </div>
+    ${renderCompareTable({ tableClass: 'compare-matrix', cols: c.imageCols, rows: imageRows })}
     ${note(escapeText(c.imageNote))}
   </div>
 </section>`,
-    `<section class="block lib-section" id="compare-faq" aria-labelledby="compare-faq-title">
-  <div class="wrap">
-    <div class="prose-wrap">
-      <h2 id="compare-faq-title">${escapeText(c.faqTitle)}</h2>
-      <div class="compare-faq-list">${faqHtml}</div>
-    </div>
+    `<section class="block" id="compare-faq" aria-labelledby="compare-faq-title">
+  <div class="wrap reading">
+    <h2 id="compare-faq-title">${escapeText(c.faqTitle)}</h2>
+    ${renderFaqList(c.faqs)}
   </div>
 </section>`,
     renderDownloadBand(locale),

@@ -1,10 +1,6 @@
-import { DatabaseSync } from "node:sqlite";
+import http from "node:http";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  DownloadCounter,
-  downloadRedirect,
-  type Counters,
-} from "./downloadRedirect";
+import { downloadRedirect } from "./downloadRedirect";
 import worker from "./index";
 
 const release =
@@ -16,211 +12,148 @@ const destinations = [
   ["windows-x64", "Nomi-windows-setup.exe"],
 ] as const;
 
-function fixture() {
-  const databases = new Map<string, DatabaseSync>();
-  const objects = new Map<string, DownloadCounter>();
-  const calls: Array<{ target: string; url: string }> = [];
-
-  const counters: Counters = {
-    getByName(target) {
-      if (!objects.has(target)) {
-        const db = new DatabaseSync(":memory:");
-        databases.set(target, db);
-        objects.set(
-          target,
-          new DownloadCounter({
-            storage: {
-              sql: {
-                exec(query, ...args) {
-                  return db.prepare(query).run(...args);
-                },
-              },
-            },
-          }),
-        );
-      }
-      const object = objects.get(target)!;
-      return {
-        fetch(url) {
-          calls.push({ target, url });
-          return object.fetch(new Request(url));
-        },
-      };
-    },
-  };
-
-  function rows(target: string) {
-    return databases
-      .get(target)
-      ?.prepare("SELECT day, hits FROM daily ORDER BY day")
-      .all();
-  }
-
-  function close() {
-    for (const db of databases.values()) db.close();
-  }
-
-  // 数一下放在回话之后：测试里收着，要看账的时候再等它。
-  const pending: Promise<unknown>[] = [];
-  const later = (work: Promise<unknown>) => void pending.push(work);
-  const settled = () => Promise.all(pending);
-
-  return { counters, calls, rows, close, later, settled };
-}
-
 afterEach(() => {
-  vi.useRealTimers();
+  vi.restoreAllMocks();
 });
+
+async function startWorkerServer() {
+  const fetchAsset = vi.fn(async () => new Response("asset"));
+  const server = http.createServer(async (req, res) => {
+    const origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const url = new URL(req.url ?? "/", origin);
+    const request = new Request(url, { method: req.method ?? "GET" });
+    const response = await worker.fetch(request, { ASSETS: { fetch: fetchAsset } });
+    res.writeHead(response.status, Object.fromEntries(response.headers.entries()));
+    res.end(Buffer.from(await response.arrayBuffer()));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as { port: number };
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    fetchAsset,
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
 
 describe("download redirect", () => {
   it.each(destinations)(
     "without our own copy, redirects %s to the corresponding latest release asset",
     async (target, filename) => {
-      const f = fixture();
-      try {
-        const response = await downloadRedirect("GET", target, undefined, f.counters, f.later);
-        await f.settled();
-        expect(response.status).toBe(302);
-        expect(response.headers.get("Location")).toBe(`${release}/${filename}`);
-        expect(response.headers.get("Cache-Control")).toBe("no-store");
-        expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
-        expect(response.headers.has("Set-Cookie")).toBe(false);
-        expect(await response.text()).toBe("");
-        expect(f.calls).toHaveLength(1);
-      } finally {
-        f.close();
-      }
+      const response = await downloadRedirect("GET", target);
+      expect(response.status).toBe(302);
+      expect(response.headers.get("Location")).toBe(`${release}/${filename}`);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+      expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
+      expect(response.headers.has("Set-Cookie")).toBe(false);
+      expect(await response.text()).toBe("");
     },
   );
-
-  it("increments independently per platform and UTC day", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-06-01T23:59:59Z"));
-    const f = fixture();
-    try {
-      for (let i = 0; i < 20; i++) void downloadRedirect("GET", "mac-arm64", undefined, f.counters, f.later);
-      void downloadRedirect("GET", "mac-x64", undefined, f.counters, f.later);
-      vi.setSystemTime(new Date("2026-06-02T00:00:00Z"));
-      void downloadRedirect("GET", "mac-arm64", undefined, f.counters, f.later);
-      await f.settled();
-
-      expect(f.rows("mac-arm64")).toEqual([
-        { day: "2026-06-01", hits: 20 },
-        { day: "2026-06-02", hits: 1 },
-      ]);
-      expect(f.rows("mac-x64")).toEqual([
-        { day: "2026-06-01", hits: 1 },
-      ]);
-    } finally {
-      f.close();
-    }
-  });
 
   it.each([
     "",
     "linux-x64",
+    "linux-x64/site-check",
     "constructor",
     "__proto__",
-    "mac-arm64/",
-    "mac-arm64/extra",
     "MAC-ARM64",
-  ])("rejects unknown target %s without counting", async (target) => {
-    const getByName = vi.fn();
-    const response = await downloadRedirect("GET", target, undefined, { getByName });
+  ])("rejects unknown target %s with 404", async (target) => {
+    const response = await downloadRedirect("GET", target);
     expect(response.status).toBe(404);
     expect(response.headers.has("Location")).toBe(false);
-    expect(getByName).not.toHaveBeenCalled();
   });
 
   it.each(["POST", "PUT", "DELETE"])(
-    "does not count %s requests",
+    "rejects %s requests with 405",
     async (method) => {
-      const getByName = vi.fn();
-      const response = await downloadRedirect(method, "mac-arm64", undefined, { getByName });
+      const response = await downloadRedirect(method, "mac-arm64");
       expect(response.status).toBe(405);
       expect(response.headers.get("Allow")).toBe("GET, HEAD");
-      expect(getByName).not.toHaveBeenCalled();
     },
   );
 
-  it("never forwards visitor information to the counter", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-06-01T12:00:00Z"));
-    const f = fixture();
+  it("never sets cookies or logs the source tag", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
     const fetchAsset = vi.fn(async () => new Response("asset"));
-    try {
-      const response = await worker.fetch(
-        new Request(
-          "https://nomiaqm.com/download/mac-arm64?email=private&source=test",
-          {
-            headers: {
-              Cookie: "session=private",
-              "CF-Connecting-IP": "192.0.2.1",
-              "User-Agent": "private-agent",
-              Referer: "https://example.com/private",
-            },
-          },
-        ),
+    const response = await worker.fetch(
+      new Request(
+        "https://nomiaqm.com/download/mac-arm64/exam-1-article?email=private",
         {
-          ASSETS: { fetch: fetchAsset },
-          DOWNLOAD_COUNTER: f.counters,
+          headers: {
+            Cookie: "session=private",
+            "CF-Connecting-IP": "192.0.2.1",
+            "User-Agent": "private-agent",
+            Referer: "https://example.com/private",
+          },
         },
-        { waitUntil: f.later },
-      );
-      await f.settled();
-
-      expect(response.status).toBe(302);
-      expect(f.calls).toEqual([
-        { target: "mac-arm64", url: "https://counter/2026-06-01" },
-      ]);
-      expect(f.rows("mac-arm64")).toEqual([{ day: "2026-06-01", hits: 1 }]);
-      expect(response.headers.get("Location")).toBe(
-        `${release}/Nomi-mac-arm64.dmg`,
-      );
-      expect(response.headers.has("Set-Cookie")).toBe(false);
-      expect(fetchAsset).not.toHaveBeenCalled();
-    } finally {
-      f.close();
-    }
+      ),
+      { ASSETS: { fetch: fetchAsset } },
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe(`${release}/Nomi-mac-arm64.dmg`);
+    expect(response.headers.has("Set-Cookie")).toBe(false);
+    expect(fetchAsset).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+    expect(info).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    expect(err).not.toHaveBeenCalled();
   });
 
   it("returns 404 for unknown download routes before asset lookup", async () => {
     const fetchAsset = vi.fn(async () => new Response("asset"));
-    const getByName = vi.fn();
     const response = await worker.fetch(
       new Request("https://nomiaqm.com/download/linux"),
-      {
-        ASSETS: { fetch: fetchAsset },
-        DOWNLOAD_COUNTER: { getByName },
-      },
+      { ASSETS: { fetch: fetchAsset } },
     );
     expect(response.status).toBe(404);
     expect(fetchAsset).not.toHaveBeenCalled();
-    expect(getByName).not.toHaveBeenCalled();
   });
 
-  // 计数坏了，人也要下得了：没配、报错、回了 500、一直不回，四种都当场跳走。
-  it.each<[string, Counters | undefined]>([
-    ["没配", undefined],
-    ["报错", { getByName: () => ({ fetch: () => Promise.reject(new Error("down")) }) }],
-    ["拿不到", { getByName: () => { throw new Error("down"); } }],
-    ["回了 500", { getByName: () => ({ fetch: async () => new Response(null, { status: 500 }) }) }],
-    ["一直不回", { getByName: () => ({ fetch: () => new Promise<Response>(() => {}) }) }],
-  ])("计数%s，照样跳去下载", async (_name, counters) => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    const response = await worker.fetch(new Request("https://nomiaqm.com/download/mac-arm64"), {
-      ASSETS: { fetch: async () => new Response("asset") },
-      DOWNLOAD_COUNTER: counters,
-    });
+  it("探路的 HEAD 给地址，不报错", async () => {
+    const response = await downloadRedirect("HEAD", "windows-x64/site-check");
     expect(response.status).toBe(302);
-    expect(response.headers.get("Location")).toBe(`${release}/Nomi-mac-arm64.dmg`);
-    log.mockRestore();
+    expect(response.headers.get("Location")).toBe(`${release}/Nomi-windows-setup.exe`);
   });
 
-  it("探路的 HEAD 给地址，不算一次下载", async () => {
-    const getByName = vi.fn();
-    const response = await downloadRedirect("HEAD", "windows-x64", undefined, { getByName });
-    expect(response.status).toBe(302);
-    expect(getByName).not.toHaveBeenCalled();
+  it("真起一遍 worker：六种坏标记 × 三个平台，全都拿到和没标记时一样的跳转地址，绝不 404", async () => {
+    const server = await startWorkerServer();
+    try {
+      const badTags: Array<[string, string]> = [
+        ["没登记", "unregistered-999"],
+        ["中文", encodeURIComponent("中文标记")],
+        ["200个字", "a".repeat(200)],
+        ["../", encodeURIComponent("../")],
+        ["带问号", "bad?foo=bar"],
+        ["空的", ""],
+      ];
+      for (const [target] of destinations) {
+        const baseline = await fetch(`${server.baseUrl}/download/${target}`, { redirect: "manual" });
+        expect(baseline.status).toBe(302);
+        const expectedLocation = baseline.headers.get("Location");
+        expect(expectedLocation).toBeTruthy();
+
+        const validTagged = await fetch(`${server.baseUrl}/download/${target}/site-check`, { redirect: "manual" });
+        expect(validTagged.status).toBe(302);
+        expect(validTagged.headers.get("Location")).toBe(expectedLocation);
+
+        for (const [label, suffix] of badTags) {
+          const response = await fetch(`${server.baseUrl}/download/${target}/${suffix}`, { redirect: "manual" });
+          expect(response.status, `${target} + ${label}`).toBe(302);
+          expect(response.headers.get("Location"), `${target} + ${label}`).toBe(expectedLocation);
+          expect(response.headers.get("Cache-Control"), `${target} + ${label}`).toBe("no-store");
+          expect(response.headers.has("Set-Cookie"), `${target} + ${label}`).toBe(false);
+        }
+
+        // 未编码的 `../` 直接进 downloadRedirect 也必须给同一个安装包，绝不 404
+        const rawTraversal = await downloadRedirect("GET", `${target}/../`);
+        expect(rawTraversal.status, `${target} + raw ../`).toBe(302);
+        expect(rawTraversal.headers.get("Location"), `${target} + raw ../`).toBe(expectedLocation);
+      }
+      expect(server.fetchAsset).not.toHaveBeenCalled();
+    } finally {
+      await server.close();
+    }
   });
 });

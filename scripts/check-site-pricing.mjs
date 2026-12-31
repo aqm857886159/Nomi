@@ -20,7 +20,7 @@
 // 用法：node scripts/check-site-pricing.mjs [--root <官网副本目录>]
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { listHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
+import { listIndexableHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
 import {
   CALCULATOR_ALLOWED_AMOUNTS,
   CALCULATOR_CHECKED,
@@ -194,7 +194,7 @@ export function priceBlockProblems(html) {
 }
 
 export function main({ root = rootFromArgs(), log = console.log, error = console.error } = {}) {
-  const pages = listHtmlFiles(root)
+  const pages = listIndexableHtmlFiles(root)
   const offenders = []
   const badBlocks = []
   let blocks = 0
