@@ -383,3 +383,40 @@ describe('findOrphanArrayReferences — 显示出的数组参考必有对应边�
     expect(findOrphanArrayReferences([a, tgt], edges)).toEqual([])
   })
 })
+
+describe('首帧不反：明说的帧排在普通参考前；首帧格里有上传图时，新连的线去尾帧', () => {
+  const urls = (tgt: GenerationCanvasNode, nodes: GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[]) =>
+    Object.fromEntries(resolveReferenceSlots(tgt, nodes, [...edges]).filter((slot) => slot.fills.length).map((slot) => [slot.slotKind, slot.fills.map((fill) => fill.url)]))
+  const sources = [node('a', 'image', { url: 'https://x/a.png' }), node('b', 'image', { url: 'https://x/b.png' })]
+  const edge = (source: string, mode: GenerationCanvasEdge['mode'], order: number): GenerationCanvasEdge => ({ id: source, source, target: 'tgt', mode, order })
+
+  it('先连普通参考、后连明说首帧：首帧是明说的那张；多参考方式原序不动', () => {
+    const edges = [edge('a', 'reference', 0), edge('b', 'first_frame', 1)]
+    const frames = target('video', 'seedance-2', 'firstlast')
+    expect(urls(frames, [...sources, frames], edges).first_frame).toEqual(['https://x/b.png'])
+    const omni = target('video', 'seedance-2', 'omni', { referenceVideoUrls: ['https://x/v.mp4'] })
+    expect(urls(omni, [...sources, omni], edges).image_ref).toEqual(['https://x/a.png', 'https://x/b.png'])
+  })
+
+  it.each(['拖线', '直接建线'])('首帧格里是上传图，再%s连一张：上传图留在首帧，这条线记成尾帧', (way) => {
+    const tgt = target('video', 'seedance-2', 'firstlast', { referenceImageUrls: ['https://x/b.png'] })
+    useGenerationCanvasStore.setState({ nodes: [...sources, tgt], edges: [], pendingConnectionSourceId: 'a' })
+    if (way === '拖线') useGenerationCanvasStore.getState().connectToNode('tgt')
+    else useGenerationCanvasStore.getState().connectNodes('a', 'tgt')
+    const state = useGenerationCanvasStore.getState()
+    expect(state.edges.map((item) => item.mode)).toEqual(['last_frame'])
+    expect(urls(tgt, state.nodes, state.edges)).toEqual({ first_frame: ['https://x/b.png'], last_frame: ['https://x/a.png'] })
+  })
+
+  it('首帧格里不是上传图、或这个节点是多参考：线还是原来的叫法', () => {
+    const empty = target('video', 'seedance-2', 'firstlast')
+    useGenerationCanvasStore.setState({ nodes: [...sources, empty], edges: [] })
+    useGenerationCanvasStore.getState().connectNodes('a', 'tgt')
+    useGenerationCanvasStore.getState().connectNodes('b', 'tgt')
+    expect(useGenerationCanvasStore.getState().edges.map((item) => item.mode)).toEqual(['reference', 'reference'])
+    const omni = target('video', 'seedance-2', 'omni', { referenceImageUrls: ['https://x/b.png'], referenceVideoUrls: ['https://x/v.mp4'] })
+    useGenerationCanvasStore.setState({ nodes: [...sources, omni], edges: [] })
+    useGenerationCanvasStore.getState().connectNodes('a', 'tgt')
+    expect(useGenerationCanvasStore.getState().edges.map((item) => item.mode)).toEqual(['reference'])
+  })
+})

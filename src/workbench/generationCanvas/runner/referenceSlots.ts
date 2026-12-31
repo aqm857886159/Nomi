@@ -189,6 +189,24 @@ export function decideArrayReferenceRemoval(
   return { kind: 'noop' }
 }
 
+/**
+ * 一条没明说是哪一帧的图片线连上来时，它该叫什么。首帧格里现在落着的是用户传的图、尾帧空着 → 记成尾帧：
+ * 不记，这条线会把上传的那张从首帧格挤到尾帧（连线排在上传前面落格）。按连上之后的方式看；其余情况交回 null，照原样。
+ */
+export function tailModeWhenFirstHoldsUpload(source: GenerationCanvasNode, target: GenerationCanvasNode, nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[]): 'last_frame' | null {
+  if (referenceAssetKindForNode(source) !== 'image' || nodeReferenceArm(target.meta).kind !== 'archetype') return null
+  const pending: GenerationCanvasEdge = { id: `pending-${source.id}-${target.id}`, source: source.id, target: target.id, mode: 'reference' }
+  const layout = referenceLayoutOf(target, { nodes, edges: [...edges, pending] })
+  const placed = (withEdges: readonly GenerationCanvasEdge[]) => {
+    const { slots } = resolveReferencePlacement(target, [...nodes], [...withEdges], { layout })
+    return { first: slots.find((slot) => slot.slotKind === 'first_frame'), last: slots.find((slot) => slot.slotKind === 'last_frame') }
+  }
+  const before = placed(edges)
+  if (before.first?.fills[0]?.origin.type !== 'upload' || !before.last || before.last.fills.length) return null
+  // 只在这条线照原样连会占掉首帧格时才换：另有参考图位的方式里，它本来就不碰首帧。
+  return placed([...edges, pending]).first?.fills[0]?.origin.type === 'edge' ? 'last_frame' : null
+}
+
 /** Same slot placement and aggregate budget for uploads and pending connections. */
 export function canFitReferenceEdge(source: GenerationCanvasNode, target: GenerationCanvasNode, nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[], semantic: GenerationCanvasEdgeMode): boolean {
   const asset = referenceAssetKindForNode(source)

@@ -148,6 +148,19 @@ function genericSlotCandidates(
   return ordered.map((slotIndex) => ({ slotIndex }))
 }
 
+/**
+ * 明说是首帧 / 尾帧的线先落它说的那一格，普通参考不许先占。只管有这一格的方式（首帧另算上「只有一个图位」的方式）；
+ * 多参考方式里没有首尾帧这回事，原序不动——一挪，图 1、图 2 的编号全变，提示词里写的「图 1」就指到另一张。
+ */
+function framesFirst(connections: readonly ReferenceConnection[], slots: readonly ArchetypeReferenceSlot[]): ReferenceConnection[] {
+  const imageSlots = slots.filter((slot) => SLOT_ACCEPTS[slot.kind].includes('image'))
+  const oneImage = imageSlots.length === 1 && imageSlots[0]!.max === 1
+  const claims = ({ edgeMode }: ReferenceConnection) =>
+    (edgeMode === 'first_frame' && (oneImage || slots.some((slot) => slot.kind === 'first_frame')))
+    || (edgeMode === 'last_frame' && slots.some((slot) => slot.kind === 'last_frame'))
+  return [...connections.filter(claims), ...connections.filter((connection) => !claims(connection))]
+}
+
 /** 把连接项和节点自己的上传落进这个摆法的每一格。卡上画的、发出去的、@ 编号读的都是这一份结果。 */
 export function arrangeReferences(
   meta: Record<string, unknown>,
@@ -177,7 +190,7 @@ export function arrangeReferences(
   }
 
   // 1) 连线：一对一落槽，按传进来的先后（画布上 = edge.order 升序 → 数组参考 character1..N 顺序稳定，audit §1d）。
-  for (const connection of connections) {
+  for (const connection of framesFirst(connections, slots)) {
     const { asset } = connection
     // 候选槽依次试：第一格满了落下一格（首尾帧方式下第二条参考连线落尾帧）。
     for (const assignment of edgeSlotCandidates(connection.edgeMode, asset, slots)) {
