@@ -248,10 +248,14 @@ export function collapseV4Flow(
     const activeProgress = activeReceipts.filter(receipt => receipt.progress).at(-1)?.progress
     const streamingThought = [...thoughts].reverse().find(item => item.streaming === true)
     const streamingAssistant = stretch.some(item => item.kind === 'assistant' && item.status === 'streaming')
+    // 选择连接没完成时，设置页可能已经打开。收起后也保留窗口给出的具体原因。
+    const first = unresolved[0]
+    const selection = first?.failure?.code === 'model_connection_not_found' || first?.failure?.code === 'model_selection_interrupted'
+      ? first.summary : undefined
     const failed = [
       unresolved.length > 1
-        ? t('agentPanelV4.processFailedMore', { count: unresolved.length, name: unresolved[0]!.label })
-        : unresolved.length === 1 && t('agentPanelV4.processFailed', { name: unresolved[0]!.label }),
+        ? t('agentPanelV4.processFailedMore', { count: unresolved.length, name: selection || first!.label })
+        : first && (selection || t('agentPanelV4.processFailed', { name: first.label })),
       checks.length > 0 && t('agentPanelV4.spendCard.pointerUnclear'),
     ].filter(Boolean).join(' · ')
     // 拆片的中断句带着镜号，比通用的停止提示更具体。真正的失败和待核对仍优先。

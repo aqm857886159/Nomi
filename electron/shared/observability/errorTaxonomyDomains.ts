@@ -204,6 +204,8 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   "tool_execution_failed",
   "tool_timed_out",
   "wrong_verb",
+  "model_connection_not_found",
+  "model_selection_interrupted",
   "generation_surface_unavailable",
   "task_reference_required",
   "generation_operation_not_found",

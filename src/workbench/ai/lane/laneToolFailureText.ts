@@ -49,6 +49,8 @@ export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   capability_cancelled: 'agentToolFailure.capability_cancelled',
   capability_input_invalid: 'agentToolFailure.capability_input_invalid',
   capability_target_stale: 'agentToolFailure.capability_target_stale',
+  model_connection_not_found: 'agentToolFailure.model_connection_not_found',
+  model_selection_interrupted: 'agentToolFailure.model_selection_interrupted',
   capability_unsupported: 'agentToolFailure.capability_unsupported',
   document_position_unavailable: 'agentToolFailure.document_position_unavailable',
   document_read_only: 'agentToolFailure.document_read_only',

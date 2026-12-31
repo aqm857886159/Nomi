@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { creatorSentenceOf } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import { laneToolFailureSummary } from '../lane/laneToolFailureText'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import type { ToolReceipt, V4FlowItem, V4ToolStatus } from './agentPanelV4Types'
 
@@ -42,6 +43,15 @@ describe('跑着的那一行', () => {
   it('没报进度的还是写工具名', () => {
     expect(lineOf(receipt(READ, 'input-available'))).toBe(READ)
   })
+})
+
+it.each(['model_connection_not_found', 'model_selection_interrupted'])('模型设置的步骤说清连接选择结果，不冒充打开页面失败 (%s)', code => {
+  const failure = { code }
+  const label = zhAgentResident.toolModelSetup
+  const row = { ...receipt(label, 'output-error', laneToolFailureSummary(t, failure)), failure }
+  const [step] = collapseV4Flow([{ kind: 'tool', receipt: row }], t)
+  expect(step).toMatchObject({ kind: 'process', failed: 'agentToolFailure.' + code })
+  expect(failedRows(step)).toEqual([{ step: label, reason: 'agentToolFailure.' + code, count: 1 }])
 })
 
 it('keeps rereads separate without counting retries or clearing a real failure', () => {

@@ -204,13 +204,19 @@ export function createDesktopLaneTools(input: {
     ...specsForCapability('model.setup.open').map(spec => bindLaneTool(spec, async (args) => {
       const input = MODEL_SETUP_OPEN_CAPABILITY.inputSchema.parse(args)
       const result = MODEL_SETUP_OPEN_CAPABILITY.outputSchema.parse(await requestRenderer('settings.open-model-provider', input, 30_000))
+      // 手填表单和接替本次请求的新操作都归用户。只知道这次选择中断，不能断言草稿已保存。
+      if (!result.opened && result.reason === 'request_replaced') return { ok: false, failure: {
+        code: 'model_selection_interrupted',
+        message: 'Another settings action interrupted this connection selection.',
+        nextAction: 'Let the user finish their current action. Do not reopen settings or ask for an API key in chat.',
+      } }
       if (!result.opened) return { ok: false, failure: {
         code: 'capability_target_stale',
         message: 'Nomi could not confirm that model settings are visible.',
         nextAction: 'Ask the user to open Settings → Models. Never ask for an API key in chat.',
       } }
       if ('reason' in result || (input.provider && !result.focusedVendorKey)) return { ok: false, failure: {
-        code: 'capability_target_stale',
+        code: 'reason' in result && result.reason === 'vendor_not_found' ? 'model_connection_not_found' : 'capability_target_stale',
         message: 'reason' in result && result.reason === 'vendor_changed'
           ? 'Model settings opened, but the connection changed before it could be selected.'
           : 'Model settings opened, but Nomi could not identify a matching connection.',
