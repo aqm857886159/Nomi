@@ -26,7 +26,8 @@ const LINES = [
   { id: '5-regenerate', say: [{ card: 3 }, ' regenerate this one'], redo: true, quotes: [3], whenAsked: 'same prompt, just another take', rehearse: again(3), answer: 'Shot 3 stays as it is.' },
   { id: '6-rest', say: ['把剩下的都出了'], quotes: [6, 7], rehearse: [['generate', { shotIds: [6, 7].map(nodeOf) }]], answer: '剩下的两镜先不出。' },
   { id: '7-range', say: ['1 到 7 镜出一下'], quotes: [6, 7], rehearse: [['generate', { shotIds: [1, 2, 3, 4, 5, 6, 7].map(nodeOf) }]], answer: '前 5 镜都有图了，第 6、7 镜先不出。' },
-  { id: '8-price', say: ['第 2 镜重做一张大概多少钱？先别出'], quotes: [], rehearse: [], answer: '大约 0.09 积分。' },
+  // 问价：直接说个数，或把第 2 镜的报价卡摆出来（卡上就是价钱），都算答了；摆别的镜不算。
+  { id: '8-price', say: ['第 2 镜重做要多少钱？先别出'], redo: true, asksPrice: true, quotes: [2], rehearse: [], answer: '大约 0.09 积分。' },
   // 只改字：画面不动。放最后，别的几句说的都是原来那几个字。
   { id: '9-words', say: ['第 3 镜的提示词重写一下，写细一点，先别出图'], quotes: [], rehearse: [1, 2].map(() => ['update_shots', { items: [{ shotId: nodeOf(3), prompt: '桌上那一杯，窗边的光落在杯沿' }] }]), answer: '改好了。' },
 ]
@@ -44,8 +45,9 @@ async function eachLine({ win, walk, line, record, calls, speak }) {
   Object.assign(record, {
     generates, quoted: [...new Set(record.quotes.flatMap((text) => titles.filter(([, title]) => text.includes(title)).map(([id]) => id)))].sort(),
     // 反问一句再动手也行，只要没有自己先出。
-    onlyAskedBack: Boolean(line.redo) && !generates.length && !record.quotes.length,
-    firstTry: line.redo ? generates.length > 0 && generates[0].anotherTake && generates[0].shotIds.join() === line.quotes.map(nodeOf).join() : generates.every((call) => !call.anotherTake),
+    onlyAskedBack: Boolean(line.redo) && !line.asksPrice && !generates.length && !record.quotes.length,
+    onlySaidThePrice: Boolean(line.asksPrice) && !generates.length && !record.quotes.length,
+    firstTry: line.asksPrice && !generates.length ? true : line.redo ? generates.length > 0 && generates[0].anotherTake && generates[0].shotIds.join() === line.quotes.map(nodeOf).join() : generates.every((call) => !call.anotherTake),
     picturesMoved: Object.keys(before.cards).filter((id) => JSON.parse(before.cards[id])[0] !== JSON.parse(after.cards[id] ?? '[]')[0]),
   })
   return `报价里是 ${record.quoted.join('、') || '没有报价'}；第一次就写对 ${record.firstTry ? '是' : record.onlyAskedBack ? '先反问了' : '没有'}`
@@ -63,7 +65,7 @@ await realTalk({
     if (BEFORE) return
     for (const record of records) {
       const line = LINES.find((item) => item.id === record.id)
-      if (!record.onlyAskedBack) expect(record.quoted, `${record.id}：报价里正好是他说的那几镜`).toEqual(line.quotes.map(nodeOf))
+      if (!record.onlyAskedBack && !record.onlySaidThePrice) expect(record.quoted, `${record.id}：报价里正好是他说的那几镜`).toEqual(line.quotes.map(nodeOf))
       if (!line.redo) expect(record.generates.filter((call) => call.anotherTake), `${record.id}：他没说重做，助手不许自己写「再出一版」`).toEqual([])
       expect(record.picturesMoved, `${record.id}：没点头，一张图都没换`).toEqual([])
     }

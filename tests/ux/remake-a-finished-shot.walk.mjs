@@ -11,7 +11,7 @@
 //
 // Run: pnpm run build && node tests/ux/remake-a-finished-shot.walk.mjs
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { coffeeFilms, filmNow, freshTalk, nodeOf, openFilm, rest, say, send } from './_pointAndSayScene.mjs'
+import { clipOf, coffeeFilms, filmNow, freshTalk, nodeOf, openFilm, rest, say, send } from './_pointAndSayScene.mjs'
 import { backToLibrary, canvasFitView, setAppLanguage } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
@@ -62,7 +62,10 @@ async function redoOne(win, locale, label) {
   expect(sentPrompts(sent), `${label}：就发了一张，字没有动`).toEqual([expect.stringContaining(words.four)])
   const after = await filmNow(win)
   expect({ ...after.cards, [nodeOf(4)]: 0 }, `${label}：别的镜一张没动`).toEqual({ ...before.cards, [nodeOf(4)]: 0 })
-  expect(after.cut, `${label}：片子里还是原来那段`).toEqual(before.cut)
+  // 和他自己在卡上点重做一样：片子里那一段换成新的一张，位置不动，别的段不动。
+  const others = (film) => film.cut.map((clip) => (clip.id === clipOf(4) ? { id: clip.id } : clip))
+  expect(others(after), `${label}：片子里别的段一段没动`).toEqual(others(before))
+  expect(after.cut.find((clip) => clip.id === clipOf(4)).holds, `${label}：第 4 段跟着换成新的一张`).not.toBe(nodeOf(4))
 
   await canvasFitView(win)
   await clickOrFail(win.locator(`[data-node-id="${nodeOf(4)}"] [data-version-badge]`).first(), `${label}：点开第 4 镜的各版`)
