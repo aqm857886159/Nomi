@@ -1,6 +1,5 @@
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import { V4Row } from './AgentPanelV4Row'
-import { RESIDENT_CANVAS_SUMMARY_SIZE } from '../resident/residentContextSnapshot'
 import { CanvasSelectionChips, FoldedSelectionChips } from './CanvasSelectionChips'
 // Agent 面板 v4 · 积木 ⑧ composer（AI Elements PromptInput + MiniMax 底栏）
 //
@@ -37,7 +36,6 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-  WorkbenchButton,
   type NomiIdentityIconSource,
 } from '../../../design'
 import {
@@ -206,11 +204,9 @@ export function AgentPanelV4Composer({
     chip.onRemove()
     editorRef.current?.view.focus()
   }
-  const limit = RESIDENT_CANVAS_SUMMARY_SIZE
-  const overLimit = nodes.length > limit
   const blockedReason = nodes.some(node => node.deleted) ? t('agentPanelV4.canvasDeleted') : sendBlockedReason
   const reasonId = React.useId()
-  const chipRows = overLimit ? 2 : chips?.length || focusTag ? 1 : 0
+  const chipRows = chips?.length || focusTag ? 1 : 0
   const height = useComposerHeight(panelHeight, dock ? 'dock' : mode, rows, chipRows)
   // 高度是**下限 + 上限**，不是写死值：`height` 是规则算出来的自然高（一行 86px、逐行长），
   // 上限由面板高 derive。中间交给内容——附件 chip 换行时框跟着长，不会把文字压没
@@ -306,7 +302,7 @@ export function AgentPanelV4Composer({
           className="flex min-h-0 shrink-0 flex-col gap-1.5 px-2.5 pt-2"
           style={hasSelection ? { maxHeight: cap - baseHeight } : undefined}
         >
-          <div className={cn('flex flex-wrap gap-1.5', hasSelection && 'min-h-0 overflow-y-auto overscroll-contain', editingClips && 'gap-y-1')}>
+          <div className={cn('flex flex-wrap gap-1.5', hasSelection && 'min-h-0 overflow-y-auto overscroll-contain', nodes.length > 0 && '-m-0.5 p-0.5', editingClips && 'gap-y-1')}>
             {focusTag}
             {chips?.filter(chip => chip.kind !== 'node' && chip.kind !== 'clip').map(chip => (
               <ComposerChip
@@ -319,7 +315,7 @@ export function AgentPanelV4Composer({
               <FoldedSelectionChips
                 key={`clips:${clips[0]?.id}`}
                 items={clips}
-                summary={t('timelinePreview.rightCard.many', { count: clips.length })}
+                summary={t('agentPanelV4.timelineClipsSummary', { count: clips.length })}
                 renderChip={(clip, index) => (
                   <ComposerChip
                     key={clip.id}
@@ -335,28 +331,13 @@ export function AgentPanelV4Composer({
                 key={nodes[0]?.id}
                 nodes={nodes}
                 onRemove={removeSelection}
+                onClearAll={() => {
+                  nodes.forEach(node => node.onRemove())
+                  editorRef.current?.view.focus()
+                }}
               />
             )}
           </div>
-          {overLimit ? (
-            <V4Row
-              data-board="agent.selection-chip.over-limit"
-              className="min-h-7 shrink-0 flex-wrap gap-y-0 rounded-nomi-sm bg-nomi-warning-soft pl-2 pr-1 text-caption text-nomi-warning-ink"
-            >
-              <span role="status">{t('agentResident.canvasSummary', { count: nodes.length, limit })}</span>
-              <WorkbenchButton
-                variant="text"
-                size="sm"
-                className="h-6 shrink-0 rounded-pill px-2 font-semibold text-nomi-warning-ink hover:bg-nomi-warning-edge hover:text-nomi-warning-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
-                onClick={() => {
-                  nodes.slice(limit).forEach(node => node.onRemove())
-                  editorRef.current?.view.focus()
-                }}
-              >
-                {t('agentPanelV4.canvasKeep', { limit })}
-              </WorkbenchButton>
-            </V4Row>
-          ) : null}
           {blockedReason ? <span className="sr-only" role="status" id={reasonId}>{blockedReason}</span> : null}
         </div>
       ) : null}

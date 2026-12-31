@@ -171,12 +171,13 @@ describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
     )
     try {
       useGenerationCanvasStore.setState({ selectedNodeIds: ids })
-      useWorkbenchStore.setState({ projectAgentDockCollapsed: true })
+      await act(async () => useWorkbenchStore.setState({ projectAgentDockCollapsed: true }))
       useResidentComposerFocusStore.setState({ request: null })
       const first = container.querySelector('button')!
       expect(first.getAttribute('aria-label')).toBe(i18n.t('generationCommon.selection.askNomi', { lng: 'en' }))
       await act(async () => first.click())
       expect(useWorkbenchStore.getState().projectAgentDockCollapsed).toBe(false)
+      expect(container.querySelector(`button[aria-label="${i18n.t('generationCommon.selection.askNomi', { lng: 'en' })}"]`)).toBeNull()
       expect(useResidentComposerFocusStore.getState().request).not.toBeNull()
       expect(useWorkbenchStore.getState().projectAgentDraft).toBe(workbench.projectAgentDraft)
       expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual(ids)

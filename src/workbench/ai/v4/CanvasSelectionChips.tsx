@@ -3,96 +3,169 @@ import { useTranslation } from 'react-i18next'
 import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { NomiImage } from '../../../design/media'
 import { cn } from '../../../utils/cn'
+import { generationNodeDefaultTitles } from '../../generationCanvas/model/generationNodeKinds'
+import { useCanvasHoverHighlightStore } from '../../generationCanvas/store/canvasHoverHighlightStore'
 import { IconX } from './AgentPanelV4Icons'
 import type { V4Chip } from './agentPanelV4Types'
 
-const VISIBLE_CHIPS = 3
+function rawCanvasNodeId(chipId: string): string | null {
+  const prefix = 'canvas-node:'
+  return chipId.startsWith(prefix) ? chipId.slice(prefix.length) || null : null
+}
 
-/** 仅折叠显示，发送、上限判断和批量移除始终使用原数组。 */
-export function CanvasSelectionChips<T extends V4Chip>({ nodes, onRemove }: {
+function isGenericFallbackNodeLabel(label: string): boolean {
+  return generationNodeDefaultTitles().has(label.trim())
+}
+
+export function classifyCanvasSelectionMode(nodes: readonly V4Chip[]) {
+  if (nodes.length && nodes.length <= 4 && nodes.every(node => node.cover && !node.deleted)) return 'thumbs'
+  return nodes.length === 1 ? 'single' : 'stacked'
+}
+
+function CardStack({ nodes }: { nodes: readonly V4Chip[] }): JSX.Element {
+  const covers = nodes.filter(node => node.cover && !node.deleted).slice(0, 3)
+  return covers.length ? (
+    <span className="flex shrink-0 -space-x-1.5">
+      {covers.map((node, index) => (
+        <NomiImage key={node.id ?? index} src={node.cover!} alt="" className="size-4 rounded-sm border border-nomi-paper object-cover" />
+      ))}
+    </span>
+  ) : (
+    <span aria-hidden="true" className="relative size-4 shrink-0">
+      <span className="absolute left-0 top-0 size-3 rounded-sm border border-nomi-ink-40" />
+      <span className="absolute bottom-0 right-0 size-3 rounded-sm border border-nomi-ink-60 bg-nomi-paper" />
+    </span>
+  )
+}
+
+export function CanvasSelectionChips<T extends V4Chip>({ nodes, onRemove, onClearAll }: {
   nodes: readonly T[]
   onRemove?: (node: T) => void
-}): JSX.Element {
+  onClearAll?: () => void
+}): JSX.Element | null {
+  const { t } = useTranslation()
+  if (!nodes.length) return null
+  const mode = classifyCanvasSelectionMode(nodes)
+  const blank = nodes.every(node => !node.cover && !node.deleted)
   return (
     <FoldedSelectionChips
       items={nodes}
-      renderChip={node => (
-        <CanvasSelectionChip key={node.id} chip={node} onRemove={onRemove && (() => onRemove(node))} />
+      collapseToSummary={mode === 'stacked'}
+      summary={blank ? t('agentPanelV4.canvasBlankCards', { count: nodes.length }) : t('agentPanelV4.canvasCards', { count: nodes.length })}
+      leading={<CardStack nodes={nodes} />}
+      onClearAll={onRemove && (onClearAll ?? (() => nodes.forEach(onRemove)))}
+      renderChip={(node, index) => (
+        <CanvasSelectionChip
+          key={node.id ?? index}
+          chip={node}
+          thumbnail={mode === 'thumbs' && Boolean(onRemove)}
+          blankIndex={mode === 'stacked' ? index + 1 : undefined}
+          onRemove={onRemove && (() => onRemove(node))}
+        />
       )}
     />
   )
 }
 
-/** 画布和时间轴只共用展开方式。选区、取消动作和数量限制各归原主。 */
-export function FoldedSelectionChips<T>({ items, renderChip, summary }: {
+/** 折叠只改变展示；发送和逐项排除仍使用原选区。 */
+export function FoldedSelectionChips<T extends V4Chip>({
+  items, renderChip, summary, leading, onClearAll,
+  collapseToSummary = items.length > 4 || (items.length > 3 && new Set(items.map(item => item.label)).size < items.length),
+}: {
   items: readonly T[]
   renderChip: (item: T, index: number) => JSX.Element
-  summary?: string
+  summary: string
+  collapseToSummary?: boolean
+  leading?: JSX.Element
+  onClearAll?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
   const [expanded, setExpanded] = React.useState(false)
-  const more = items.length - VISIBLE_CHIPS
-  const action = more <= 0 ? '' : expanded ? t('agentPanelV4.collapse') : t('nodePointer.more', { count: more })
+  if (!collapseToSummary || items.length < 2) return <>{items.map(renderChip)}</>
   return (
     <>
-      {items.slice(0, VISIBLE_CHIPS).map(renderChip)}
-      {more > 0 && (
+      <span data-v4-chip-summary={items[0]?.kind} className="inline-flex h-7 max-w-full items-center rounded-nomi-sm border border-nomi-line bg-nomi-paper text-nomi-ink-80">
         <WorkbenchButton
           variant="text"
           size="sm"
           aria-expanded={expanded}
-          aria-label={summary ? `${action} · ${summary}` : undefined}
-          className="h-[26px] shrink-0 rounded-nomi-sm bg-nomi-ink-05 px-2 font-normal text-nomi-ink-80 hover:bg-nomi-ink-10 hover:text-nomi-ink-80 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink"
+          className="h-full min-w-0 gap-1.5 px-2 text-caption font-normal hover:bg-nomi-ink-05"
           onClick={() => setExpanded(value => !value)}
         >
-          {action}
+          {leading}
+          <span className="truncate">{summary}</span>
         </WorkbenchButton>
-      )}
-      {expanded && items.slice(VISIBLE_CHIPS).map((item, i) => renderChip(item, VISIBLE_CHIPS + i))}
+        {onClearAll && (
+          <WorkbenchIconButton
+            size="sm" iconTier="corner" icon={<IconX aria-hidden="true" />}
+            className="mr-1 size-[18px] shrink-0 text-nomi-ink-60"
+            label={t('agentPanelV4.clearCanvasSelection')}
+            data-v4-clear-canvas-selection="true"
+            onClick={onClearAll}
+          />
+        )}
+      </span>
+      {expanded && items.map(renderChip)}
     </>
   )
 }
 
-/** 输入框与已发气泡共享版本和缩略图。历史没有移除动作，也不回画布查当前主图。 */
-function CanvasSelectionChip({ chip, onRemove }: { chip: V4Chip; onRemove?: () => void }): JSX.Element {
+function CanvasSelectionChip({ chip, thumbnail, blankIndex, onRemove }: {
+  chip: V4Chip
+  thumbnail: boolean
+  blankIndex?: number
+  onRemove?: () => void
+}): JSX.Element {
   const { t } = useTranslation()
   const [failedCover, setFailedCover] = React.useState<string>()
+  const nodeId = rawCanvasNodeId(chip.id ?? '')
+  const lit = useCanvasHoverHighlightStore(state => nodeId !== null && state.hoveredNodeId === nodeId)
+  const leave = React.useCallback(() => {
+    const hover = useCanvasHoverHighlightStore.getState()
+    if (nodeId && hover.hoveredNodeId === nodeId) hover.setHoveredNodeId(null)
+  }, [nodeId])
+  React.useEffect(() => leave, [leave])
   const version = chip.versionNo == null ? '' : t('generationCommon.versionCards.versionShort', { n: chip.versionNo })
   const deleted = chip.deleted ? t('nodePointer.deleted') : ''
-  const title = [chip.label, version, deleted].filter(Boolean).join(' · ')
-  const removeLabel = `${t('agentPanelV4.removeChip')} ${title}`
+  const label = !chip.deleted && !chip.cover && isGenericFallbackNodeLabel(chip.label)
+    ? blankIndex ? t('agentPanelV4.canvasBlankCardIndex', { n: blankIndex }) : t('agentPanelV4.canvasBlankCards', { count: 1 })
+    : chip.label
+  const title = [label, version, deleted].filter(Boolean).join(' · ')
+  const square = thumbnail && failedCover !== chip.cover
   return (
     <span
       data-board="agent.selection-chip"
       data-v4-chip={chip.kind}
       data-v4-chip-id={chip.id}
+      data-chip-lit={lit ? 'true' : undefined}
       title={title}
+      onMouseEnter={nodeId && !chip.deleted ? () => useCanvasHoverHighlightStore.getState().setHoveredNodeId(nodeId) : undefined}
+      onMouseLeave={leave}
       className={cn(
-        'group/node-chip inline-flex min-w-0 max-w-full shrink-0 items-center gap-1.5 rounded-nomi-sm border pl-1 text-caption',
-        onRemove ? 'h-[26px] pr-1' : 'h-6 pr-2',
-        chip.deleted
-          ? 'border-dashed border-nomi-warning-edge bg-nomi-warning-soft text-nomi-warning-ink'
-          : 'border-nomi-line text-nomi-ink-80',
+        'inline-flex max-w-full shrink-0 items-center rounded-nomi-sm border border-nomi-line text-caption text-nomi-ink-80',
+        square ? 'relative group/thumb-chip size-7' : 'min-w-0 gap-1.5 pl-1',
+        !square && (onRemove ? 'h-[26px] pr-1' : 'h-6 pr-2'),
+        chip.deleted && 'border-dashed border-nomi-warning-edge bg-nomi-warning-soft text-nomi-warning-ink',
         onRemove && !chip.deleted && 'bg-nomi-paper hover:bg-nomi-ink-05 focus-within:bg-nomi-ink-05',
+        lit && 'ring-2 ring-nomi-accent border-nomi-accent',
       )}
     >
       {!chip.deleted && chip.cover && failedCover !== chip.cover && (
-        <NomiImage src={chip.cover} alt="" className="size-[18px] shrink-0 rounded-sm object-cover" onError={() => setFailedCover(chip.cover)} />
+        <NomiImage src={chip.cover} alt={square ? title : ''} className={cn('shrink-0 object-cover', square ? 'size-full rounded-nomi-sm' : 'size-[18px] rounded-sm')} onError={() => setFailedCover(chip.cover)} />
       )}
-      <span className="min-w-0 max-w-[150px] truncate">{chip.label}</span>
-      {version && <span className={cn('shrink-0 whitespace-nowrap', onRemove && !chip.deleted && 'text-nomi-ink-60')}>{onRemove ? version : `· ${version}`}</span>}
+      {!square && <span className="min-w-0 max-w-[150px] truncate">{label}</span>}
+      {!square && version && <span className={cn('shrink-0 whitespace-nowrap', onRemove && !chip.deleted && 'text-nomi-ink-60')}>{onRemove ? version : `· ${version}`}</span>}
       {deleted && <span className="shrink-0 whitespace-nowrap">{deleted}</span>}
       {onRemove && (
         <WorkbenchIconButton
           size="sm"
           iconTier="corner"
           icon={<IconX aria-hidden="true" />}
-          label={removeLabel}
+          label={`${t('agentPanelV4.removeChip')} ${title}`}
           className={cn(
-            'size-[18px] shrink-0 rounded-sm hover:bg-transparent focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
-            chip.deleted
-              ? 'text-nomi-warning-ink hover:text-nomi-warning-ink'
-              : 'text-nomi-ink-40 hover:text-nomi-ink-80 group-hover/node-chip:text-nomi-ink-80 focus-visible:text-nomi-ink',
+            'size-[18px] shrink-0 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
+            square && 'absolute right-0 top-0 bg-nomi-paper text-nomi-ink opacity-0 group-hover/thumb-chip:opacity-100 group-focus-within/thumb-chip:opacity-100',
+            !square && (chip.deleted ? 'text-nomi-warning-ink' : 'text-nomi-ink-60 hover:text-nomi-ink'),
           )}
           onClick={onRemove}
         />

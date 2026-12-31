@@ -20,7 +20,7 @@ import { ActionIcon, IconBooks, IconBulb, IconCheck, IconChevronRight, IconCopy,
 import { Message, MessageActions, MessageResponse } from './vendor/aiElementsPrimitives'
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
 import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
-import { CanvasSelectionChips } from './CanvasSelectionChips'
+import { CanvasSelectionChips, FoldedSelectionChips } from './CanvasSelectionChips'
 import type { V4AssistantStatus, V4Chip } from './agentPanelV4Types'
 
 /**
@@ -75,6 +75,7 @@ export function V4UserBubble({
   const lines = text.split(/\r?\n/)
   const inlineUrls = new Set(mentionUrlsInOrder(text))
   const visibleChips = chips?.filter(chip=>!chip.reference || !inlineUrls.has(chip.reference.url))
+  const clips = visibleChips?.filter(chip => chip.kind === 'clip') ?? []
   const about = aboutClipId ? <AboutClip id={aboutClipId} /> : null
   const renderContent = (value:string) => hasMentions(value) ? parsePromptSegments(value).map((segment,index)=> segment.type==='text' ? segment.value
     : <AssetInlineReference key={index} {...chips?.find(chip=>chip.reference?.url===segment.url)?.reference} url={segment.url} />) : value
@@ -89,9 +90,14 @@ export function V4UserBubble({
     >
       {visibleChips?.length ? (
         <div className="mb-1.5 flex flex-wrap gap-1.5">
-          {visibleChips.filter(chip => chip.kind !== 'node').map((chip) => (
+          {visibleChips.filter(chip => chip.kind !== 'node' && chip.kind !== 'clip').map((chip) => (
             <BubbleChip key={chip.id ?? chip.label} chip={chip} />
           ))}
+          <FoldedSelectionChips
+            items={clips}
+            summary={t('agentPanelV4.timelineClipsSummary', { count: clips.length })}
+            renderChip={(chip, index) => <BubbleChip key={chip.id ?? index} chip={chip} />}
+          />
           <CanvasSelectionChips nodes={visibleChips.filter(chip => chip.kind === 'node')} />
         </div>
       ) : null}

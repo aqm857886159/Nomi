@@ -1,5 +1,4 @@
 export const zhAgentResident = {
-  canvasSummary: '已选 {{count}} 个 · 先发送前 {{limit}} 个的摘要，其余可按需读取',
   aria: 'Nomi Agent 工作区',
   newThread: '新对话',
   interruptReply: '切换对话会中断这次回复',
@@ -114,7 +113,7 @@ export const zhAgentResident = {
   toolUndoTimelineSummary: '把时间线上的那一笔调整放回改之前',
   toolUndoVersionSummary: '时间轴换成留过的那一版，换掉的那版还在「历史版本」里',
   toolGenerationSummary: '准备生成素材',
-  toolPendingSummary: '正在准备可审阅的变更摘要',
+  toolPendingSummary: '正在准备待确认的修改清单',
   toolModel: '模型 {{model}}',
   toolImageModel: '图片模型',
   toolVideoModel: '视频模型',
@@ -210,7 +209,6 @@ export const zhAgentResident = {
 } as const
 
 export const enAgentResident = {
-  canvasSummary: '{{count}} selected · Summaries of the first {{limit}} sent initially. More available on request.',
   aria: 'Nomi Agent workspace',
   newThread: 'New conversation',
   interruptReply: 'Switching chats will stop the current reply',
@@ -324,7 +322,7 @@ export const enAgentResident = {
   toolUndoTimelineSummary: 'Put that timeline adjustment back to how it was',
   toolUndoVersionSummary: 'Put a kept version back on the timeline. The one it replaced is still in Version history.',
   toolGenerationSummary: 'Prepare a media generation',
-  toolPendingSummary: 'Preparing a reviewable change summary',
+  toolPendingSummary: 'Preparing the changes to review',
   toolModel: 'Model {{model}}',
   toolImageModel: 'Image model',
   toolVideoModel: 'Video model',

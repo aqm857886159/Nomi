@@ -86,14 +86,16 @@ test('下载页只随发版标签更新版本号、两种 Mac 安装包要求和
   const tag = (version, electron) => {
     manifest(version, electron)
     git('add', 'package.json')
-    git('commit', '-qm', version)
-    git('tag', 'v' + version)
+    // Annotated tree tags supply a creation date and a frozen manifest without a branch or commits.
+    git('tag', '-a', 'v' + version, '-m', version, git('write-tree').toString().trim())
   }
   git('init', '-q')
   git('config', 'tag.gpgSign', 'false')
   const dataFile = path.join(cwd, 'marketing/data/site-data.json')
   fs.mkdirSync(path.dirname(dataFile), { recursive: true })
-  fs.writeFileSync(dataFile, JSON.stringify({ schemaVersion: 1, models: [] }))
+  // The shared page template loads the calculator's vendor duration capabilities.
+  const { models } = JSON.parse(fs.readFileSync(path.join(root, 'marketing/data/site-data.json'), 'utf8'))
+  fs.writeFileSync(dataFile, JSON.stringify({ schemaVersion: 1, models }))
   // 独立工作目录 + 新进程，真实读取各自的 package.json、标签和已提交数据，避免模块缓存掩盖主干变更。
   for (const file of ['marketing/content/prices', 'scripts/marketing', 'scripts/check-site-live-demos.mjs', 'scripts/site/released-version.mjs', 'src/i18n/locales/agentPanelV4.ts', 'electron/catalog/priceSnapshot.json']) {
     fs.cpSync(path.join(root, file), path.join(cwd, file), { recursive: true })
@@ -105,7 +107,7 @@ test('下载页只随发版标签更新版本号、两种 Mac 安装包要求和
   `], { cwd, encoding: 'utf8' })
 
   tag('0.25.1', '43.4.1')
-  git('tag', 'v0.26.0-rc.1')
+  git('tag', '-a', 'v0.26.0-rc.1', '-m', 'rc', 'v0.25.1^{}')
   refreshSiteReleases({ cwd })
   const first = render()
   assert.equal(first.match(/"softwareVersion":"0\.25\.1"/g)?.length, 3)
@@ -130,7 +132,7 @@ test('下载页只随发版标签更新版本号、两种 Mac 安装包要求和
   assert.ok(!second.includes('macOS 12') && !second.includes('系统偏好设置') && !second.includes('System Preferences'))
   assert.ok(second.includes('仍要打开') && second.includes('Open Anyway'))
   const data = JSON.parse(fs.readFileSync(dataFile, 'utf8'))
-  assert.deepEqual(data, { schemaVersion: 1, releasedVersion: '0.26.0', releasedElectronVersion: '45.8.1', models: [] })
+  assert.deepEqual(data, { schemaVersion: 1, releasedVersion: '0.26.0', releasedElectronVersion: '45.8.1', models })
   const dates = readCommittedReleaseDates(path.join(cwd, 'marketing/data/release-dates.json'))
   assert.deepEqual([...dates.keys()], ['v0.26.0', 'v0.25.1'])
 
@@ -138,7 +140,7 @@ test('下载页只随发版标签更新版本号、两种 Mac 安装包要求和
   assert.ok(render() === first, '显式选择旧版也要读取同一个标签的 Electron')
   assert.throws(() => refreshSiteReleases({ cwd, releasedVersion: 'invalid' }), /releasedVersion/)
   assert.throws(() => refreshSiteReleases({ cwd, releasedVersion: '0.99.0' }), /v0.99.0/)
-  git('tag', 'v0.26.1')
+  git('tag', '-a', 'v0.26.1', '-m', 'mismatch', 'v0.26.0^{}')
   assert.throws(() => refreshSiteReleases({ cwd }), /版本/)
   tag('0.27.0', undefined)
   assert.throws(() => refreshSiteReleases({ cwd }), /Electron/)

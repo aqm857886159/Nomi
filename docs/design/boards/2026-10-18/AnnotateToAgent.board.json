@@ -2,7 +2,7 @@
   "board": "AnnotateToAgent",
   "approvedOn": "2026-10-18",
   "stage": "explored",
-  "draft": "2026-10-21 设计准备线起草；同日 Q-1 – Q-6 已定；2026-10-22 按用户要求改成「分离 + 接入」结构：已有组件原样用（reusedComponents 指向它们的板，不进候选），新增 Δ1–Δ6 只画组件级 5 格（Δ6 只改字）。stage 仍是 explored；`pending: true` 只剩 A3b 一项。",
+  "draft": "2026-10-21 设计准备线起草；同日 Q-1 – Q-6 已定；2026-10-22 按用户要求改成「分离 + 接入」结构：已有组件原样用（reusedComponents 指向它们的板，不进候选），新增 Δ1–Δ6 只画组件级 4 格（Δ6 只改字）。stage 仍是 explored；`pending: true` 只剩 A3b 一项。",
   "approval": "docs/design/proposals/2026-10-18/README.md「分组和状态」第 3 组原文：「标注 → Agent 极简版（M） | M1–M8（A3a–A3j 是对照） | 评论模式、线程、意见列表 | 已按推荐拍板 | 三点：底栏放「评论」、节点浮条去掉「提意见」、列表分未解决 / 已解决两档」（README 注明以用户 10-18 晚到 10-19 说的为准；本线没有找到用户逐字原话，以 README 记录为准）。 2026-10-22 用户追加（协调会话转述，逐字）：「问题在于能不能把这个原来这些东西和你现在最新的设计做分离，然后做接入呢？为什么要重新的去做这个设计？」「可以。画布撤掉 8 张整屏，换成 5 格组件级新增稿（旁边放现有组件真实截图对照），清单和设计卡改成接入结构，整屏效果用设计实验室拼。」",
   "approvalUpdates": [
     {
@@ -34,7 +34,7 @@
       "quote": "问题在于能不能把这个原来这些东西和你现在最新的设计做分离，然后做接入呢？为什么要重新的去做这个设计？ / 可以。画布撤掉 8 张整屏，换成 5 格组件级新增稿（旁边放现有组件真实截图对照），清单和设计卡改成接入结构，整屏效果用设计实验室拼。"
     }
   ],
-  "sourceBoundary": "第 3 组（M1–M8 拍板、A3a–A3j 对照）的板源是 docs/design/proposals/2026-10-18/（preview/*.png、各格 .dc.html、canvas.json）。select-to-iterate 的新增 Δ1–Δ5 的板源是 docs/design/boards/2026-10-21/select-to-iterate/source/（canvas.json + Main.dc.html〔Δ1〕、D2-version-draft.dc.html、D3-confirm-target.dc.html、D4-over-limit.dc.html、D5-draft-node.dc.html，每格左边是现有组件真实截图、右边是新增；对照截图副本在 source/assets/，来源见同目录 README）；Δ6 只改字不画。画布上原来的 8 张整屏（S1–S6、暗色、英文）已撤，不收。整屏效果下一步在设计实验室用生产组件拼。预览图待补：缺本地渲染器（见 README）。设计卡：docs/plan/2026-10-21-select-to-iterate.md。",
+  "sourceBoundary": "第 3 组（M1–M8 拍板、A3a–A3j 对照）的板源是 docs/design/proposals/2026-10-18/（preview/*.png、各格 .dc.html、canvas.json）。select-to-iterate 的新增 Δ1–Δ3、Δ5 的板源是 docs/design/boards/2026-10-21/select-to-iterate/source/（canvas.json + Main.dc.html〔Δ1〕、D2-version-draft.dc.html、D3-confirm-target.dc.html、D5-draft-node.dc.html，每格左边是现有组件真实截图、右边是新增；对照截图副本在 source/assets/，来源见同目录 README）；Δ6 只改字不画。画布上原来的 8 张整屏（S1–S6、暗色、英文）已撤，不收。整屏效果下一步在设计实验室用生产组件拼。预览图待补：缺本地渲染器（见 README）。设计卡：docs/plan/2026-10-21-select-to-iterate.md。",
   "designIntent": "意见挂在**某个节点的某一版**上：点底栏「评论」进评论模式，在图上点一下钉点或拖一下框区域、写一句就发给 Nomi；回复与结果留在这条意见的线程里。请求批准档先在原节点上摆出写好提示词的「第 N 版 · 待生成」草稿给人看、确认才生成；直接生成档直接出新版。新版落地即主图（沿用 2026-09-28 版本卡规则），线程里「放弃」= 回到上一版。另一个入口：画布上选中节点，左侧 Agent 输入框出现选区 chip，发送即确认对象。意见列表只分未解决 / 已解决。 2026-10-22 起按「分离 + 接入」：已有组件原样用，新增只在已有组件里加一种 chip、一种版本格、确认卡的一行、chip 区的一行、草稿节点外观，以及线程按钮改字。",
   "decisions": [
     {
@@ -109,9 +109,9 @@
     },
     {
       "id": "Q-6",
-      "text": "选区超过 12 个仍可发送，提示总数与前 12 个摘要，其余按需读取，可主动缩减选区。",
+      "text": "选区自动进入输入框，大组选区折叠为一颗可展开的卡片计数标签，发送时保留全部未排除的卡片。",
       "appliesTo": [
-        "agent.selection-chip.over-limit"
+        "agent.selection-chip"
       ],
       "source": "协调会话 2026-10-21 决定"
     },
@@ -126,12 +126,11 @@
     },
     {
       "id": "S-1",
-      "text": "「分离 + 接入」：已有组件原样用（reusedComponents），画布只画组件级新增 Δ1–Δ5，Δ6 只改字；整屏效果由设计实验室用生产组件拼。",
+      "text": "「分离 + 接入」：已有组件原样用（reusedComponents），画布只画组件级新增 Δ1–Δ3、Δ5，Δ6 只改字；整屏效果由设计实验室用生产组件拼。",
       "appliesTo": [
         "agent.selection-chip",
         "node.version-draft-slot",
         "spendcard.target-line",
-        "agent.selection-chip.over-limit",
         "node.draft-node",
         "thread.discard-revert"
       ],
@@ -147,7 +146,7 @@
     {
       "url": "https://docs.flora.ai/editor/fauna",
       "takeaway": "Flora 的 Fauna：选中的节点自动进下一条消息的上下文，未选中的用 @ 引用；单条最多 15 个节点；Assist 模式先列出要跑的节点和预估用量、批准才跑，Auto 模式直接跑。",
-      "decisionImpact": "确认了：选区 chip 自动进输入框、发送即确认；Assist / Auto 两档与请求批准 / 直接生成同构（Q-1）。改了：批量要有明示上限（Q-6，暂定 12）。"
+      "decisionImpact": "确认了：选区 chip 自动进输入框、发送即确认；Assist / Auto 两档与请求批准 / 直接生成同构（Q-1）。批量选区折叠展示（Q-6）。"
     },
     {
       "url": "https://code.claude.com/docs/en/vs-code",
@@ -604,7 +603,7 @@
     },
     {
       "id": "agent.selection-chip",
-      "label": "Δ1 输入框 chip 多一种「选中的节点」：18px 缩略图 + 「镜头 03」+ 浅色「第 2 版」+ ×，选中即出现、灰色引用、× = 这次不带（不改画布选中）、发送即确认；发出后气泡里保留「镜头 03 · 第 2 版」",
+      "label": "Δ1 画布选中即同步。1–4 张有图卡仅显示 28px 方形缩略图，与画布双向悬停高亮；单张无图卡显示名称或空白卡计数，多张含无图或已删除卡、以及 5 张以上折叠为可展开的叠卡计数。× 仅排除本次引用，已发气泡保留名称和版本。",
       "cells": [
         "docs/design/boards/2026-10-21/select-to-iterate/source/Main.dc.html",
         "docs/design/mockups/2026-09-06-agent-panel-v4/preview/preview-FlowGeneration.png"
@@ -627,26 +626,6 @@
       "change": "new-kind",
       "hostComponent": "src/workbench/ai/v4/agentPanelV4Types.ts:96（V4ChipKind）；src/workbench/ai/v4/useAgentPanelV4Data.ts:313-331；src/workbench/ai/v4/AgentPanelV4Composer.tsx:49-80；src/workbench/ai/v4/AgentPanelV4Message.tsx:54",
       "plannedAssertion": "board:AnnotateToAgent/agent.selection-chip"
-    },
-    {
-      "id": "agent.selection-chip.over-limit",
-      "label": "Δ4 选区超过 12 个仍可发送，显示总数、摘要范围及只留前 12 个入口",
-      "cells": [
-        "docs/design/boards/2026-10-21/select-to-iterate/source/D4-over-limit.dc.html"
-      ],
-      "anchor": "未定",
-      "status": "missing",
-      "owner": "select-to-iterate 实现线（待派）",
-      "states": [
-        "long-text",
-        "narrow",
-        "zh-en",
-        "dark"
-      ],
-      "delta": "Δ4",
-      "change": "new-row",
-      "hostComponent": "Δ1 的 chip 区；src/workbench/ai/v4/AgentPanelV4Composer.tsx:182（canSend）",
-      "plannedAssertion": "board:AnnotateToAgent/agent.selection-chip.over-limit"
     },
     {
       "id": "comments.toggle",

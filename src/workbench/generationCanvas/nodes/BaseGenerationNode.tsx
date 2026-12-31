@@ -10,6 +10,7 @@ import { NodeResizeHandles } from './render/CardCommon'
 import { cn } from '../../../utils/cn'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useCanvasNodeActions } from '../reactFlow/generationFlowNodeContext'
+import { useCanvasHoverHighlightStore } from '../store/canvasHoverHighlightStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { NodeGenerationStatus } from './NodeGenerationStatus'
 import { sampleRowOwnsProgress } from '../model/sampleFacts'
@@ -118,6 +119,7 @@ function BaseGenerationNodeImpl({
     setInlineFailure(null)
   }, [])
   useNodeNoticeAutoClear(node, whiteboardOpen, clearBelowNotices, hasBelowNotice)
+  const chipHovered = useCanvasHoverHighlightStore((state) => state.hoveredNodeId === node.id)
   const [hovered, setHovered] = React.useState(false)
   const [focusedWithin, setFocusedWithin] = React.useState(false)
   const showHoverTimelineHandle = !readOnly && (hovered || focusedWithin)
@@ -136,9 +138,11 @@ function BaseGenerationNodeImpl({
         'cursor-grab select-none touch-none overflow-visible',
         'data-[selected=true]:z-[5]',
         'block isolate group/node [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere]',
+        chipHovered && 'ring-2 ring-nomi-accent ring-offset-2 rounded-nomi',
         labelCovered && '[&_[data-node-label-row]]:invisible',
       )}
       data-label-covered={labelCovered ? 'true' : undefined}
+      data-canvas-hovered={chipHovered ? 'true' : undefined}
       data-node-id={node.id}
       data-kind={node.kind}
       data-selected={selected ? 'true' : 'false'}
@@ -153,8 +157,15 @@ function BaseGenerationNodeImpl({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
-      onMouseEnter={readOnly ? undefined : () => setHovered(true)}
-      onMouseLeave={readOnly ? undefined : () => setHovered(false)}
+      onMouseEnter={readOnly ? undefined : () => {
+        setHovered(true)
+        if (selected) useCanvasHoverHighlightStore.getState().setHoveredNodeId(node.id)
+      }}
+      onMouseLeave={readOnly ? undefined : () => {
+        setHovered(false)
+        const hover = useCanvasHoverHighlightStore.getState()
+        if (hover.hoveredNodeId === node.id) hover.setHoveredNodeId(null)
+      }}
       onFocus={readOnly ? undefined : () => setFocusedWithin(true)}
       onBlur={readOnly ? undefined : (event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusedWithin(false)
