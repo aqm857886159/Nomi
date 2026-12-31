@@ -1,6 +1,6 @@
 {
   "//": "渲染层 (src/) 类型检查配置。build 用 vite(esbuild) 只转译不查类型，这份给 `pnpm typecheck` / CI 做真正的 tsc --noEmit。",
-  "//2": "覆盖范围：src/ 下的 .ts/.tsx/.d.ts，**不含** *.test.ts / *.test.tsx（见下面 exclude）。",
+  "//2": "覆盖范围：src/ 下的 .ts/.tsx/.d.ts，**不含** *.test.ts / *.test.tsx 和只给测试用的 *.testkit.ts（见下面 exclude，和主进程那份同一套叫法）。",
   "//3": "⚠️ 别把这里的绿灯读成「整个 src 类型没问题」——它看不见任何测试文件。",
   "//4": "测试文件由 `pnpm run typecheck`（走 tsconfig.test.json，已进 gates）负责，不是这份。",
   "//5": "2026-08-25 之前测试确实没有任何工具在查（vitest 走 esbuild 只转译不核对，tsc 又被这里排除），",
@@ -11,5 +11,5 @@
     "noEmit": true
   },
   "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.d.ts"],
-  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/vendor/tablerIcons.ts"]
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx", "src/**/*.testkit.ts", "src/**/*.testkit.tsx", "src/vendor/tablerIcons.ts"]
 }

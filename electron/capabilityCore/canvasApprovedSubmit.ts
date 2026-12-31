@@ -47,6 +47,8 @@ export function createApprovedSubmit(deps: {
   /** 点过头、还没轮到、也没正在交。 */
   waiting: (projectId: string, runId: string) => boolean;
   withdraw: (projectId: string, runId: string, end: ConsentEnd) => void;
+  /** 窗口还在准备的时候他就停了 / 把卡删了。 */
+  stopped: (projectId: string, runId: string) => boolean;
 }): (input: CanvasShotSubmitInput) => Promise<CanvasTaskResult> {
   /** 和点头的不是同一份：同意当场收回（还在等的那一镜），一分钱都不花。 */
   function refuse(projectId: string, runId: string, code: string, reason: string): never {
@@ -88,6 +90,7 @@ export function createApprovedSubmit(deps: {
     // 单节点 ↑：这一下点击同意的就是它带的这一份。拿着点过头的那一镜的号另递一份请求进来，不是同意过的那一份。
     const runId = canvasRunIdFor(input.runRecordId);
     if (deps.waiting(input.projectId, runId)) return refuse(input.projectId, runId, "generation_input_changed", "not_the_approved_request");
+    if (deps.stopped(input.projectId, runId)) return refuse(input.projectId, runId, "canvas_generation_withdrawn", "withdrawn");
     return deps.send(input, input.shownQuote?.price);
   };
 }

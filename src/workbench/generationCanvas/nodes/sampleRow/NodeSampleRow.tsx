@@ -302,11 +302,10 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
           onSampleRow ? <RedraftButton node={node} onFeedback={reportActionError} /> : null
         ) : (
           <>
-            <span className="text-caption text-nomi-ink-60">{t('generationCommon.sample.fullPrice')}</span>
             {spec.finalResolutions.length > 1 ? (
               <NomiSegmented
                 fit="content"
-                density="compact"
+                density="row"
                 ariaLabel={t('generationCommon.sample.finalResolution')}
                 value={resolution}
                 onChange={setChoice}
@@ -403,10 +402,12 @@ const ROW_BUTTON_CLASS = cn(
 )
 
 /** 钮上的价：和发送键同一句（「约 8.46 积分」）；估不出 / 忙着 = 不印数、不印 0。 */
-function RowButton({ label, ariaLabel, cost, disabled, disabledReason, onClick, ...attrs }: {
+function RowButton({ label, ariaLabel, cost, note, disabled, disabledReason, onClick, ...attrs }: {
   label: string
   ariaLabel: string
   cost: SendCost
+  /** 只在悬停说明（读屏随悬停说明读到）里补的一句，不占行上的地方。 */
+  note?: string
   disabled?: boolean
   disabledReason?: string
   onClick: () => void
@@ -436,7 +437,9 @@ function RowButton({ label, ariaLabel, cost, disabled, disabledReason, onClick, 
     <TooltipProvider delayDuration={120}>
       <Tooltip delayDuration={120}>
         <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent data-sample-button-hover="">{hover}</TooltipContent>
+        <TooltipContent data-sample-button-hover="">
+          {note ? `${hover}\n${note}` : hover}
+        </TooltipContent>
       </Tooltip>
     </TooltipProvider>
   )
@@ -470,6 +473,7 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
       label={t('generationCommon.sample.makeFinal')}
       ariaLabel={t('generationCommon.sample.makeFinalAria', { resolution })}
       cost={cost}
+      note={t('generationCommon.sample.fullPrice')}
       disabled={effectiveDisabled}
       disabledReason={paused ? t('common.modelPaused') : undefined}
       onClick={() => { void makeFinal() }}

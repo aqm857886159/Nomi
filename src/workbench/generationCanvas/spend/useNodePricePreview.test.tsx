@@ -20,7 +20,10 @@ vi.mock('../runner/catalogTaskActions', () => ({
     request: { kind: 'text_to_video', prompt: node.prompt, extras: { modelKey: 'm', archetypeInput: { duration: node.meta?.duration } } },
   }),
 }))
-vi.mock('../runner/generationReferenceResolver', () => ({ resolveGenerationReferences: () => ({}) }))
+vi.mock('../runner/generationReferenceResolver', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../runner/generationReferenceResolver')>()),
+  resolveGenerationReferences: () => ({}),
+}))
 vi.mock('../../../desktop/bridge', () => ({
   getDesktopBridge: () => ({
     onboarding: {

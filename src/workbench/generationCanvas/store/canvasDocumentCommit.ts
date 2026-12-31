@@ -65,7 +65,7 @@ function readOutcome(landed: Readonly<Record<string, unknown>>): HeldNodeOutcome
   if (landed.kind === 'content' && landed.contentJson && typeof landed.contentJson === 'object') return landed as unknown as HeldNodeOutcome
   if (landed.kind === 'status' && typeof landed.status === 'string') return landed as unknown as HeldNodeOutcome
   if (landed.kind === 'run-started' && landed.run && typeof landed.run === 'object') return landed as unknown as HeldNodeOutcome
-  if (landed.kind === 'host-open-run' && typeof landed.runId === 'string') return landed as unknown as HeldNodeOutcome
+  if ((landed.kind === 'host-open-run' || landed.kind === 'attempt-refused') && typeof landed.runId === 'string') return landed as unknown as HeldNodeOutcome
   return null
 }
 

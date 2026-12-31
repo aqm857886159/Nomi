@@ -3,6 +3,7 @@
 // 从 GenerationCanvas 抽出，保持组件壳瘦身（R9）。
 
 import type { DragEvent } from 'react'
+import pLimit from 'p-limit'
 import {
   WORKSPACE_FILE_DRAG_MIME,
   buildWorkspaceFileUrl,
@@ -15,14 +16,19 @@ import {
 } from '../../assets/assetLibraryDrag'
 import { tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
 import { mediaImportRejectionMessages } from '../../assets/mediaImportMessage'
-import { importLocalMediaFilesToGenerationCanvas } from '../adapters/assetImportAdapter'
+import { importLocalMediaFilesToGenerationCanvas, layoutImportPositions } from '../adapters/assetImportAdapter'
+import { IMPORT_CONCURRENCY } from '../../assets/uploadClassification'
+import { readImagePixelSize, readVideoMetadata } from '../../../media/videoDurationProbe'
+import { pushUndoSnapshot } from '../events/canvasPatchHistory'
+import { withCanvasGestureContext } from '../events/canvasGestureContext'
+import { occupiedSize } from '../store/resolveInsertionPosition'
 import { materializeAssetLibraryItems } from '../../assets/assetLibraryMaterialize'
-import { getGenerationNodeDefaultSize, getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
+import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { CENTER_PLACEMENT_ANCHOR, placementOrigin } from '../model/canvasPlacement'
 import { CANVAS_RESULT_DRAG_MIME, createNodeFromDraggedResult, parseCanvasResultDrag } from './canvasResultDrag'
 import { reportCanvasFeedback } from './canvasFeedback'
-import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../project/projectCanvasReadSurface'
+import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import type { BrowserAssetCanvasImportItem } from '../../../ui/browser/overlay/globalAssetPopoverEvents'
 import type { TiptapDocJson } from '../model/generationCanvasTypes'
 import i18n from '../../../i18n'
@@ -43,26 +49,6 @@ type BrowserAssetCanvasItem = {
   title: string
   url?: string
   prompt?: string
-}
-
-function layoutColumns(count: number): number {
-  if (count <= 1) return 1
-  return Math.min(4, Math.ceil(Math.sqrt(count)))
-}
-
-export function layoutBrowserAssetDropPositions(
-  basePosition: { x: number; y: number },
-  count: number,
-): Array<{ x: number; y: number }> {
-  if (count <= 0) return []
-  const columns = layoutColumns(count)
-  const footprint = getGenerationNodeFootprintSize('asset')
-  const cellWidth = footprint.width + 36
-  const cellHeight = footprint.height + 36
-  return Array.from({ length: count }, (_, index) => ({
-    x: Math.round(basePosition.x + (index % columns) * cellWidth),
-    y: Math.round(basePosition.y + Math.floor(index / columns) * cellHeight),
-  }))
 }
 
 /** 放下时光标该压在第一张卡的哪一点：素材库卡带着「抓在哪」就按它，其余来源（系统文件 / 文件树 / 浏览器素材盒）按卡中心。 */
@@ -153,69 +139,122 @@ export type BrowserAssetsToCanvasResult = {
   nodeIds: string[]
 }
 
-export function importBrowserAssetsToGenerationCanvas(
+type MediaSize = { width: number; height: number }
+
+/** 落之前先知道图有多大：记着的直接用，没记的读一次；读不出来给 undefined（按默认大小落，不挡整批）。 */
+async function readDroppedMediaSize(type: 'image' | 'video', url: string): Promise<MediaSize | undefined> {
+  try {
+    const size = type === 'video' ? (await readVideoMetadata(url))?.dimensions : await readImagePixelSize(url)
+    return size ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** 这张素材卡落下去以后在画布上占多大：问「一张卡占多大」的主人。 */
+function droppedMediaCardSize(type: 'image' | 'video', url: string, dimensions: MediaSize | undefined): MediaSize {
+  const meta = dimensions ? computeMediaMetaPatch({ resultType: type, meta: {}, ...dimensions })?.meta : undefined
+  return occupiedSize({ kind: 'asset', meta, result: { id: '', type, url, createdAt: 0 } })
+}
+
+type DroppedCard = { size: MediaSize; create: (position: { x: number; y: number }) => string }
+
+/** 一批卡一起落：按每张真正占的大小排开，整批一个撤销点、整批选中。落点不避让原有卡片（用户指定的点优先）。 */
+function createDroppedBatch(basePosition: { x: number; y: number }, cards: readonly DroppedCard[]): string[] {
+  if (!cards.length) return []
+  const positions = layoutImportPositions(basePosition, cards.map((card) => card.size))
+  pushUndoSnapshot()
+  const nodeIds = withCanvasGestureContext(
+    { source: 'user', txnId: `canvas-drop-${crypto.randomUUID()}`, suppressUndoBarriers: true },
+    () => cards.map((card, index) => card.create(positions[index]!)),
+  )
+  useGenerationCanvasStore.getState().selectNodes(nodeIds)
+  return nodeIds
+}
+
+function createBrowserPromptNode(asset: BrowserAssetCanvasItem, position: { x: number; y: number }, categoryId?: string): string {
+  const store = useGenerationCanvasStore.getState()
+  const node = store.addNode({
+    kind: 'text',
+    title: asset.title.replace(/\.[^.]+$/, '') || i18n.t('generationCommon.defaultTitles.prompt'),
+    // 拖进来的字就是正文。文字卡的 prompt 是「要怎么改」，他还没写。
+    prompt: '',
+    position,
+    categoryId,
+    exactPosition: true,
+    select: false,
+    meta: { source: 'browser-asset', browserAssetId: asset.id, fileName: asset.title },
+  })
+  store.writeNodeBody(node.id, tiptapDocFromPlainText(asset.prompt || asset.title) as TiptapDocJson)
+  return node.id
+}
+
+function createBrowserMediaNode(
+  asset: BrowserAssetCanvasItem & { type: 'image' | 'video'; url: string },
+  dimensions: MediaSize | undefined,
+  position: { x: number; y: number },
+  categoryId?: string,
+): string {
+  const sourceMeta = { source: 'browser-asset', browserAssetId: asset.id, fileName: asset.title }
+  const store = useGenerationCanvasStore.getState()
+  const node = store.addNode({
+    kind: 'asset',
+    title: asset.title.replace(/\.[^.]+$/, '') || (asset.type === 'video' ? '参考视频' : '参考图片'),
+    prompt: '',
+    position,
+    categoryId,
+    exactPosition: true,
+    select: false,
+    meta: sourceMeta,
+  })
+  const result = {
+    id: `browser-asset-${node.id}-${Date.now()}`,
+    type: asset.type,
+    url: asset.url,
+    createdAt: Date.now(),
+  }
+  // 量到的像素建卡时就写上：第一帧就是真实大小，不等卡面自己读完再长高。
+  const mediaMeta = dimensions
+    ? computeMediaMetaPatch({ resultType: asset.type, meta: node.meta || {}, ...dimensions })?.meta
+    : undefined
+  store.updateNode(node.id, {
+    result,
+    history: [result],
+    status: 'success',
+    meta: { ...(node.meta || {}), ...sourceMeta, ...(mediaMeta || {}) },
+  })
+  return node.id
+}
+
+/**
+ * 内置浏览器素材 → 画布。落点在调用那一刻定下，读完尺寸再一次落齐（不先落后挪）。
+ * 读的时候换了项目就什么都不写，返回 null。
+ */
+export async function importBrowserAssetsToGenerationCanvas(
   assets: readonly BrowserAssetCanvasImportItem[],
   options: { basePosition: { x: number; y: number }; categoryId?: string },
-): BrowserAssetsToCanvasResult {
+): Promise<BrowserAssetsToCanvasResult | null> {
+  const project = withProjectAction((issued) => issued)
+  if (!project) return null
   const normalized = assets.flatMap((asset) => {
     const item = normalizeBrowserAssetCanvasItem(asset)
     return item ? [item] : []
   })
-  if (!normalized.length) return { createdCount: 0, skippedCount: assets.length, nodeIds: [] }
-
-  const store = useGenerationCanvasStore.getState()
-  const positions = layoutBrowserAssetDropPositions(options.basePosition, normalized.length)
-  const nodeIds: string[] = []
-
-  normalized.forEach((asset, index) => {
-    const sourceMeta = { source: 'browser-asset', browserAssetId: asset.id, fileName: asset.title }
+  const limit = pLimit(IMPORT_CONCURRENCY)
+  const cards = await Promise.all(normalized.map((asset) => limit(async (): Promise<DroppedCard | null> => {
     if (asset.type === 'prompt') {
-      const prompt = asset.prompt || asset.title
-      const node = store.addNode({
-        kind: 'text',
-        title: asset.title.replace(/\.[^.]+$/, '') || i18n.t('generationCommon.defaultTitles.prompt'),
-        // 拖进来的字就是正文。文字卡的 prompt 是「要怎么改」，他还没写。
-        prompt: '',
-        position: positions[index],
-        categoryId: options.categoryId,
-        exactPosition: true,
-        select: false,
-        meta: sourceMeta,
-      })
-      store.writeNodeBody(node.id, tiptapDocFromPlainText(prompt) as TiptapDocJson)
-      nodeIds.push(node.id)
-      return
+      return { size: occupiedSize({ kind: 'text' }), create: (position) => createBrowserPromptNode(asset, position, options.categoryId) }
     }
-
-    if (!asset.url) return
-    const node = store.addNode({
-      kind: 'asset',
-      title: asset.title.replace(/\.[^.]+$/, '') || (asset.type === 'video' ? '参考视频' : '参考图片'),
-      prompt: '',
-      position: positions[index],
-      categoryId: options.categoryId,
-      exactPosition: true,
-      select: false,
-      meta: sourceMeta,
-    })
-    const result = {
-      id: `browser-asset-${node.id}-${Date.now()}`,
-      type: asset.type,
-      url: asset.url,
-      createdAt: Date.now(),
+    const { type, url } = asset
+    if (!url) return null
+    const dimensions = await readDroppedMediaSize(type, url)
+    return {
+      size: droppedMediaCardSize(type, url, dimensions),
+      create: (position) => createBrowserMediaNode({ ...asset, type, url }, dimensions, position, options.categoryId),
     }
-    store.updateNode(node.id, {
-      result,
-      history: [result],
-      status: 'success',
-      meta: { ...(node.meta || {}), ...sourceMeta },
-    })
-    nodeIds.push(node.id)
-  })
-
-  if (nodeIds.length) {
-    nodeIds.forEach((nodeId, index) => store.selectNode(nodeId, index > 0))
-  }
+  })))
+  if (!isProjectExecutionContextCurrent(project)) return null
+  const nodeIds = createDroppedBatch(options.basePosition, cards.flatMap((card) => (card ? [card] : [])))
 
   return {
     createdCount: nodeIds.length,
@@ -266,13 +305,24 @@ export function addAssetLibraryNode(
   return node.id
 }
 
-/** 素材库条目 → 画布素材卡，网格排开、整批选中。 */
-function addAssetLibraryNodes(items: readonly AssetLibraryDragPayload[], basePosition: { x: number; y: number }, categoryId?: string): void {
-  if (!items.length) return
-  const positions = layoutBrowserAssetDropPositions(basePosition, items.length)
-  const nodeIds = items.map((assetDrag, index) => addAssetLibraryNode(assetDrag, positions[index], categoryId, true))
-  const store = useGenerationCanvasStore.getState()
-  nodeIds.forEach((nodeId, index) => store.selectNode(nodeId, index > 0))
+/** 素材库条目 → 画布素材卡。落点在松手时定下，缺尺寸的读完再一次落齐。 */
+async function addAssetLibraryNodes(
+  items: readonly AssetLibraryDragPayload[],
+  basePosition: { x: number; y: number },
+  project: ProjectExecutionContext,
+  categoryId?: string,
+): Promise<void> {
+  const limit = pLimit(IMPORT_CONCURRENCY)
+  const cards = await Promise.all(items.map((item) => limit(async (): Promise<DroppedCard> => {
+    const type = item.kind === 'video' ? 'video' : 'image'
+    const dimensions = item.dimensions ?? await readDroppedMediaSize(type, item.renderUrl)
+    return {
+      size: droppedMediaCardSize(type, item.renderUrl, dimensions),
+      create: (position) => addAssetLibraryNode({ ...item, dimensions }, position, categoryId, true),
+    }
+  })))
+  if (!isProjectExecutionContextCurrent(project)) return
+  createDroppedBatch(basePosition, cards)
 }
 
 export function handleCanvasStageDrop(event: DragEvent<HTMLDivElement>, ctx: CanvasStageDropContext): void {
@@ -340,7 +390,7 @@ export function handleCanvasStageDrop(event: DragEvent<HTMLDivElement>, ctx: Can
       if (mediaItems.length < items.length) {
         reportCanvasFeedback(i18n.t('generationCommon.canvas.audioToTimeline'), 'info', { ...feedback, reason: 'audio-target', workspaceMode: 'preview' })
       }
-      addAssetLibraryNodes(mediaItems, anchoredPosition, ctx.activeCategoryId)
+      return addAssetLibraryNodes(mediaItems, anchoredPosition, project, ctx.activeCategoryId)
     })
     return
   }
@@ -350,7 +400,7 @@ export function handleCanvasStageDrop(event: DragEvent<HTMLDivElement>, ctx: Can
   if (browserAssets.length) {
     event.preventDefault()
     event.stopPropagation()
-    importBrowserAssetsToGenerationCanvas(
+    void importBrowserAssetsToGenerationCanvas(
       browserAssets.map((asset) => ({
         id: asset.id,
         type: asset.type,

@@ -26,7 +26,7 @@ afterEach(() => { vi.restoreAllMocks() })
 describe('离屏打开一个视频', () => {
   it('长度和宽高：网页那头没给许可也量得出来', async () => {
     openVideos({ allowed: false, soundTracks: 1 })
-    expect(await readVideoMetadata('https://cdn.test/a.mp4')).toEqual({ durationSeconds: 15, aspectRatio: 160 / 90 })
+    expect(await readVideoMetadata('https://cdn.test/a.mp4')).toEqual({ durationSeconds: 15, aspectRatio: 160 / 90, dimensions: { width: 160, height: 90 } })
   })
 
   it('有没有声音：有就是有，没有就是没有；没给许可时是不知道，不说成没有', async () => {
