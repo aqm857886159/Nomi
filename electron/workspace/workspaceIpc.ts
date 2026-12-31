@@ -310,9 +310,9 @@ export function createWorkspacePicker(input: {
     try { opened.set(project.projectId, listRegisteredWorkspaceRoots(getSettingsRoot()).get(project.projectId) ?? ""); }
     catch { /* 登记表这一刻读不了，不能连累他打开项目 */ }
   });
-  const heldElsewhere = ({ id, rootPath }: RecoveryItem) => {
+  const openedElsewhere = ({ id, rootPath }: RecoveryItem) => {
     const root = opened.get(id);
-    return Boolean(root) && path.relative(root!, rootPath) !== "" && fs.existsSync(root!);
+    return root && path.relative(root, rootPath) !== "" ? root : undefined;
   };
   return {
     async select(owner: PickerOwner): Promise<WorkspaceFolderSelection> {
@@ -335,6 +335,14 @@ export function createWorkspacePicker(input: {
       }
       pick.phase = "used";
       const current = () => !owner.isDestroyed() && owner.mainFrame === frame && picks.get(frame) === pick;
+      // 读盘要等。等回来时他已经关了窗口、换了页面或另选了一个，就不再弹。
+      const page = { showMessageBox: async (options: MessageBoxOptions) => current() ? await dialog.showMessageBox(options) : { response: 0 } };
+      // 那个文件夹还在不在，问他之前和他点头之后各看一次；写登记表那一刻只比记着的，不等盘。没看过的、看完又换了地方打开的，都按还在算。
+      let gone: string | undefined;
+      const look = async (item: RecoveryItem) => {
+        const root = openedElsewhere(item);
+        gone = root && !await exists(root) ? root : undefined;
+      };
       return openWorkspaceFolder(payload, {
         createProject: input.createProject,
         selectedRootPaths: new Set([pick.root]),
@@ -342,13 +350,18 @@ export function createWorkspacePicker(input: {
         registration: {
           prepare: async root => {
             const choice = await input.prepare(root);
+            if (choice.status === "candidate") await look(choice.item);
             return current() ? choice : { status: "blocked" };
           },
           // 库里没有它：只多写一行，不问别的项目忙不忙。库里有、换个位置：全问。
-          isSafe: ({ item, relocation }) => current() && (item.previousRoot === undefined ? !heldElsewhere(item) : input.isSafe(relocation)),
-          confirm: async (item) => await ask(dialog, recoveryText("register"), describeLocation(item), [recoveryText("only")]) === 1,
-          notify: (message) => notice(dialog, message),
-          refused: (refusal) => explainRefusal(dialog, refusal, openPath),
+          isSafe: ({ item, relocation }) => current() && (item.previousRoot === undefined ? openedElsewhere(item) === gone : input.isSafe(relocation)),
+          confirm: async (item) => {
+            if (await ask(page, recoveryText("register"), describeLocation(item), [recoveryText("only")]) !== 1) return false;
+            await look(item);
+            return true;
+          },
+          notify: (message) => notice(page, message),
+          refused: (refusal) => explainRefusal(page, refusal, openPath),
         },
         confirmInitialize: async (rootPath) =>
           await ask(dialog, desktopT("workspace.initializeTitle"), desktopT("workspace.initializeDetail", { path: rootPath }), [desktopT("common.initialize")]) === 1
@@ -373,6 +386,7 @@ function notice(dialog: Pick<RecoveryDialogs, "showMessageBox">, message: string
   return dialog.showMessageBox({ type: "info", message, detail, buttons: [recoveryText("ok")], defaultId: 0, cancelId: 0 });
 }
 
+const exists = (folder: string) => fs.promises.access(folder).then(() => true, () => false);
 const plain = (value: string) => value.replace(/[\r\n\u202a-\u202e\u2066-\u2069]/gu, " ");
 
 /** 说清为什么没加进来：和库里哪个是同一个、它在哪；或所选文件夹里哪个文件缺了、坏了，并直接带他去看。 */
@@ -382,7 +396,8 @@ async function explainRefusal(
   const clash = reason === "same-project" || reason === "same-project-gone" || reason === "same-project-offline";
   const args = { name: plain(name), path: plain(rootPath) };
   // .nomi 在访达里默认看不见，直接打开它，他才看得到说的是哪个文件。
-  const target = clash ? undefined : [path.join(rootPath, ".nomi"), rootPath].find(folder => fs.existsSync(folder));
+  const metadata = path.join(rootPath, ".nomi");
+  const target = clash ? undefined : await exists(metadata) ? metadata : await exists(rootPath) ? rootPath : undefined;
   const { response } = await dialog.showMessageBox({
     type: "info", message: recoveryText(clash ? "inLibrary" : "notAdded", args), detail: recoveryText(reason, args),
     buttons: [recoveryText("ok"), ...(target ? [desktopT("workspace.openButton")] : [])], defaultId: 0, cancelId: 0, noLink: true,

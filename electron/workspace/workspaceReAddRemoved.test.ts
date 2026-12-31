@@ -77,9 +77,8 @@ function run() {
     prepare: root => prepareWorkspaceRegistration(deps, root), isSafe: move => !hadProject && !hasInFlightProductionWork(move),
     createProject: () => { throw new Error("加进来不该新建工程"); },
   });
-  return async (selected: string) => {
+  return async (selected: string, owner = { mainFrame: {}, isDestroyed: () => false }) => {
     [folder, shown] = [selected, []];
-    const owner = { mainFrame: {}, isDestroyed: () => false };
     await picker.select(owner);
     return { result: await picker.open(owner, { rootPath: selected, initialize: false }), shown };
   };
@@ -285,6 +284,78 @@ describe("同一块盘上两个工程，盘换了新的，这次运行里点开�
     expect(fingerprint(moved), "加进来不改盘上任何一个文件").toEqual(chosen);
     expect(fs.existsSync(drive), "不在老位置重新长出文件夹").toBe(false);
     expect((await readProjectAsync(id))?.name).toBe(content === "内容没变" ? "短片" : "短片 新版");
+  });
+});
+
+describe("盘很慢，还在读的时候他又做了别的", () => {
+  /** 这次运行里打开过 film，盘换了新的，film 已移出库；接下来看文件夹还在不在的，先不答。 */
+  async function waiting() {
+    const drive = path.join(base, "drive");
+    const { id } = await create(path.join(drive, "film"));
+    const { id: otherId } = await create(path.join(base, "clients", "other"), { name: "另一部" });
+    await listProjects();
+    const session = run();
+    await openThenLeave(id);
+    fs.renameSync(drive, path.join(base, "new-drive"));
+    await deleteProject(id, "unbind");
+    const now = path.join(base, "new-drive", "film");
+    const access = fs.promises.access.bind(fs.promises);
+    const held: Array<() => void> = [];
+    const slow = vi.spyOn(fs.promises, "access").mockImplementation(async (...args) => {
+      await new Promise<void>(resolve => held.push(resolve));
+      await access(...args);
+    });
+    const answer = () => { slow.mockRestore(); for (const go of held.splice(0)) go(); };
+    const other = { id: otherId, rootPath: path.join(base, "clients", "other") };
+    return { id, now, session, held, answer, other };
+  }
+
+  it("同一个文件夹连选两次：只问一次、只加一份", async () => {
+    const { id, now, session, held, answer, other } = await waiting();
+    const owner = { mainFrame: {}, isDestroyed: () => false };
+    const first = session(now, owner);
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    const second = session(now, owner);
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+    answer();
+    expect((await first).result).toEqual({ canceled: true });
+    const { result, shown } = await second;
+    expect(result).toEqual({ registeredOnly: true });
+    expect(shown.map(({ message }) => message)).toEqual([desktopT("workspace.recovery.register")]);
+    expect(rows()).toHaveLength(2);
+    expect(rows()).toEqual(expect.arrayContaining([other, { id, rootPath: now }]));
+  });
+
+  it.each([
+    ["关了窗口", "好的"], ["关了窗口", "坏了的"], ["换去打开另一个项目", "好的"],
+  ])("%s，选的是%s", async (then, picked) => {
+    const { id, now, session, held, answer, other } = await waiting();
+    if (picked === "坏了的") fs.unlinkSync(workspaceProjectFile(now));
+    let closed = false;
+    const reading = session(now, { mainFrame: {}, isDestroyed: () => closed });
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    if (then === "关了窗口") closed = true;
+    else await openThenLeave(other.id);
+    answer();
+    const { result, shown } = await reading;
+    expect(result).toEqual(closed ? { canceled: true } : { registeredOnly: true });
+    expect(shown, "窗口关了就不再弹任何提示").toHaveLength(closed ? 0 : 1);
+    expect(rows()).toHaveLength(closed ? 1 : 2);
+    expect(rows()).toEqual(expect.arrayContaining([other, ...(closed ? [] : [{ id, rootPath: now }])]));
+  });
+
+  it("他点头的时候老文件夹又接回来了：这次不加", async () => {
+    const { now, session, held, answer, other } = await waiting();
+    const reading = session(now);
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    held[0]!();
+    await vi.waitFor(() => expect(held, "点头以后再看一次").toHaveLength(2));
+    fs.mkdirSync(path.join(base, "drive", "film"), { recursive: true });
+    answer();
+    const { result, shown } = await reading;
+    expect(result).toEqual({ canceled: true });
+    expect(shown.map(({ message }) => message)).toEqual([desktopT("workspace.recovery.register"), desktopT("workspace.recovery.changed")]);
+    expect(rows()).toEqual([other]);
   });
 });
 

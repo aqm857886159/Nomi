@@ -106,7 +106,10 @@ async function identifyManifest(root: string): Promise<{ owner: ManifestOwner | 
       const bytes = await retryOnSharingViolationAsync(() => fsp.readFile(target));
       seen.contentHash = crypto.createHash("sha256").update(bytes).digest("hex");
       seen.raw = JSON.parse(bytes.toString("utf8"));
-    } catch { /* 读不出就是认不出，由 problem 说清是哪个文件 */ }
+    } catch {
+      // 读不出就是认不出，不用另报：留空交回去，problem 会说清是哪个文件缺了、坏了。
+      seen.raw = null;
+    }
     return seen;
   };
   const [main, backup] = await Promise.all([read("manifest"), read("backup")]);
