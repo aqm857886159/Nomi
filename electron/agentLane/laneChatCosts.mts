@@ -3,10 +3,9 @@ import type { Usage } from '@earendil-works/pi-ai';
 import { LOCAL_TEXT_VENDOR_KEY } from '../localRuntime/localTextVendorSeed.js';
 import { PI_CONTEXT_OVERFLOW_MESSAGE } from '../shared/agentLane/laneAssistantFault.js';
 import type { LaneMetric } from '../shared/agentLane/laneContracts.js';
-import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
-import type { LaneEntry, LaneUsageEntry } from '../shared/agentLane/laneSnapshotTypes.js';
+import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import { editedSummaryTarget, usageReported } from '../shared/agentLane/laneProjection.js';
-import { LANE_TRACE_NOTE, type LaneTraceRun } from './laneTrace.mjs';
+import { isTurnInput, runBasis, runsFor } from './laneTrace.mjs';
 import type { LaneEntryIndex } from './laneSessionEntries.mjs';
 
 const empty: LaneMetric = { state: 'unknown', reason: 'no-settled-turn' };
@@ -46,41 +45,16 @@ function estimate(usage: Usage | undefined, basis?: Basis): LaneMetric {
   return { state: 'known', value };
 }
 
-// 一次恢复可接着同一句话说。逐行匹配 (fromTipId, tipId]，不拿最后一次的模型套整句。
-function runsFor(entries: readonly LaneEntry[], byId: Map<string, LaneEntry>) {
-  const result = new Map<string, LaneTraceRun | null>();
-  for (const note of entries) {
-    if (note.type !== 'custom' || note.customType !== LANE_TRACE_NOTE) continue;
-    const run = note.data as unknown as LaneTraceRun | undefined;
-    if (!run?.model || typeof run.model.provider !== 'string' || !run.tipId) continue;
-    const path = new Set<string>();
-    let id: string | null = run.tipId;
-    while (id && id !== run.fromTipId && !path.has(id)) {
-      const entry = byId.get(id);
-      if (!entry) break;
-      path.add(id);
-      id = entry.parentId;
-    }
-    if (id !== run.fromTipId) continue;
-    for (const key of path) result.set(key, result.has(key) ? null : run);
-  }
-  return result;
-}
-
-function input(entry: LaneEntry): boolean {
-  return entry.type === 'message' && (entry.message.role === 'user' || isLaneInputMessage(entry.message));
-}
-
 // 沿原树找当前这句，整理后的投影和分页都可能已看不见原话。
 function currentTurn({ list, byId }: LaneEntryIndex, tip: string | null) {
   const current = new Set<string>();
   for (let id = tip; id && !current.has(id);) {
     const entry = byId.get(id);
     if (!entry) break;
-    if (input(entry)) {
+    if (isTurnInput(entry)) {
       // 自动整理可能先于输入落盘。一次找出两次输入之间的区间，不逐条整理重扫会话。
       let first = entry.seq;
-      while (first > 1 && !input(list[first - 2]!)) first--;
+      while (first > 1 && !isTurnInput(list[first - 2]!)) first--;
       return { current, turn: entry, first };
     }
     current.add(id);
@@ -89,24 +63,12 @@ function currentTurn({ list, byId }: LaneEntryIndex, tip: string | null) {
   return undefined;
 }
 
-function runBasis(run: LaneTraceRun | null | undefined, request?: LaneTraceRun['model']): Basis | undefined {
-  if (!run || (request && (request.provider !== run.model.provider || request.model !== run.model.model))) return undefined;
-  return { provider: run.model.provider, pricing: run.pricing };
-}
-
-// 后台要点可能在回合结束后才写回。用量备注带发起时的定价依据，旧记录仍需匹配原回合。
-function summaryBasis(entry: LaneUsageEntry): Basis | undefined {
-  if (entry.kind !== 'compaction' || !entry.model) return undefined;
-  const { note, provider } = entry;
-  return note === 'priced' || note === 'free' || note === 'unpriced' ? { provider, pricing: note } : undefined;
-}
-
 export function recordedCosts(index: LaneEntryIndex, tip: string | null = null) {
   const { list: entries, byId } = index;
   if (byId.size !== entries.length || entries.some(e => !e.id || (e.parentId !== null && !byId.has(e.parentId)))) {
     return { cost: incomplete, turnCost: incomplete };
   }
-  const runs = runsFor(entries, byId);
+  const { runs, summaryBasis } = runsFor(entries, byId);
   const active = currentTurn(index, tip);
   let cost: LaneMetric = empty;
   let turnCost: LaneMetric = empty;
@@ -142,10 +104,10 @@ export function recordedCosts(index: LaneEntryIndex, tip: string | null = null) 
       item = estimate(entry.usage, runBasis(run));
     } else if (entry.type === 'usage') {
       if (entry.kind === 'compaction') preparedSummary = true;
-      const basis = runBasis(run, entry);
       const own = summaryBasis(entry);
-      if (entry.kind === 'v4_import_adjustment' || !runs.has(entry.id) || (own && basis?.pricing !== own.pricing)) inTurn = false;
-      item = estimate(entry.usage, own ?? basis);
+      if (entry.kind === 'v4_import_adjustment' || !runs.has(entry.id)) inTurn = false;
+      else if (own !== undefined && (!own?.source || !active?.current.has(own.source))) inTurn = false;
+      item = own === null ? incomplete : estimate(entry.usage, own ?? runBasis(run, entry));
     } else continue;
     cost = addChatCosts(cost, item);
     if (inTurn) turnCost = addChatCosts(turnCost, item);

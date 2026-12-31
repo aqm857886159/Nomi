@@ -21,7 +21,7 @@ import type { LaneMetric } from '../../electron/shared/agentLane/laneContracts.j
 import { createLaneFixture } from './laneFixture.mjs';
 import type { FixtureReply } from './httpFixture.mjs';
 import { laneSessionDirectory, laneSessionsRoot, openLaneSession, otherChatCosts } from '../../electron/agentLane/laneSession.mjs';
-import { LANE_TRACE_NOTE } from '../../electron/agentLane/laneTrace.mjs';
+import { deriveLaneTrace, LANE_TRACE_NOTE } from '../../electron/agentLane/laneTrace.mjs';
 import { openLaneWorkspace } from '../../electron/agentLane/laneWorkspace.mjs';
 
 /**
@@ -292,7 +292,8 @@ test('#424 · 同一句的多次请求和自动整理都计一次，编辑要点
   try {
     const id = await session.appendMessage({ role: 'user', content: 'one', timestamp: 1 });
     await session.appendMessage(reply);
-    await session.appendUsage('compaction', { provider: reply.provider, id: reply.model }, summary);
+    // 老会话只写 pi 用量，没有发起条目的备注。
+    session.manager.appendUsage('compaction', reply.provider, reply.model, summary);
     const summaryId = await session.appendCompaction('auto', id, 24, {}, true);
     await session.appendMessage({ ...reply, timestamp: 2 });
     await session.appendCustomEntry(LANE_TRACE_NOTE, {
@@ -357,6 +358,32 @@ function assistant(usage: { input: number; output: number; cacheRead: number; ca
   };
 }
 
+test('#424 · 坏备注不能借本轮的价，误指输入行的摘要只算入会话', async t => {
+  for (const kind of ['bad-json', 'bad-price', 'input'] as const) {
+    const { projectDir } = await createLaneFixture(t, []);
+    const { session, sessionId, release } = await openLaneSession({ projectDir });
+    try {
+      const reply = assistant({ input: 20, output: 4, cacheRead: 0, cacheWrite: 0 });
+      reply.usage.cost.total = 0.000040;
+      const input = await session.appendMessage({ role: 'user', content: 'B', timestamp: 1 });
+      const answer = await session.appendMessage(reply);
+      const note = kind === 'bad-json' ? '{bad' : JSON.stringify(kind === 'input'
+        ? { pricing: 'priced', tipId: input } : { pricing: 'unknown', tipId: answer });
+      session.manager.appendUsage('compaction', reply.provider, reply.model,
+        { ...reply.usage, cost: { ...reply.usage.cost, total: 0.000007 } }, note);
+      await session.appendCustomEntry(LANE_TRACE_NOTE, {
+        runId: 'b', fromTipId: null, tipId: session.getTipId(), pricing: 'priced', tools: [],
+        model: { provider: reply.provider, model: reply.model }, status: 'completed',
+      });
+      const costs = session.getStats().chatCosts;
+      dollars(costs?.turnCost, 40);
+      if (kind === 'input') dollars(costs?.cost, 47);
+      else assert.deepEqual(costs?.cost, { state: 'unknown', reason: 'incomplete-cost-history' });
+      assert.equal(deriveLaneTrace(session.entries(), sessionId)[0]?.estimatedCostUsd, 0.000040);
+    } finally { await release(); }
+  }
+});
+
 test('#424 · 后台要点晚于回复落账，冷开保留原定价，只加到会话和项目', async t => {
   const f = await createLaneFixture(t, []);
   const { session, release } = await openLaneSession({ projectDir: f.projectDir });
@@ -365,12 +392,12 @@ test('#424 · 后台要点晚于回复落账，冷开保留原定价，只加到
   const model = { provider: reply.provider, id: reply.model };
   try {
     await session.appendMessage({ role: 'user', content: 'one', timestamp: 1 });
-    await session.appendMessage(reply);
+    const tipId = await session.appendMessage(reply);
     await session.appendCustomEntry(LANE_TRACE_NOTE, {
-      runId: 'r', fromTipId: null, tipId: session.getTipId(), pricing: 'priced', tools: [],
+      runId: 'r', fromTipId: null, tipId, pricing: 'priced', tools: [],
       model: { provider: reply.provider, model: reply.model }, status: 'completed',
     });
-    await session.appendUsage('compaction', model, { ...reply.usage, cost: { ...reply.usage.cost, total: 0.000007 } }, 'priced');
+    await session.appendUsage('compaction', model, { ...reply.usage, cost: { ...reply.usage.cost, total: 0.000007 } }, { pricing: 'priced', tipId });
   } finally { await release(); }
   const cold = await openLaneWorkspace({ ...f.options, model: undefined });
   try {
@@ -379,6 +406,50 @@ test('#424 · 后台要点晚于回复落账，冷开保留原定价，只加到
     await waitProjectCost(cold);
     dollars(cold.projection().active.usage.projectCost, 35);
   } finally { await cold.close(); }
+});
+
+test('#424 · 要点跟发起它的那一句核对，换上、改字、切回分支不串账', async t => {
+  const { projectDir } = await createLaneFixture(t, []);
+  const { session, sessionId, release } = await openLaneSession({ projectDir });
+  const reply = assistant({ input: 20, output: 4, cacheRead: 0, cacheWrite: 0 });
+  reply.usage.cost.total = 0.000028;
+  const model = { provider: reply.provider, id: reply.model };
+  const draft = (tipId: string | null, micro: number) => session.appendUsage('compaction', model,
+    { ...reply.usage, cost: { ...reply.usage.cost, total: micro / 1e6 } }, { pricing: 'priced', tipId });
+  const trace = (runId: string, fromTipId: string | null) => session.appendCustomEntry(LANE_TRACE_NOTE, {
+    runId, fromTipId, tipId: session.getTipId(), pricing: 'priced', tools: [],
+    model: { provider: reply.provider, model: reply.model }, status: 'completed',
+  });
+  const check = (turnId: string, turn: number, total: number) => {
+    const costs = session.getStats().chatCosts;
+    assert.equal(costs?.turnId, turnId);
+    dollars(costs.turnCost, turn);
+    dollars(costs.cost, total);
+    const row = deriveLaneTrace(session.entries(), sessionId).find(row => row.turnId === turnId);
+    assert.ok(row && row.estimatedCostUsd !== null);
+    assert.equal(Math.round(row.estimatedCostUsd * 1e6), turn);
+  };
+  try {
+    const a = await session.appendMessage({ role: 'user', content: 'A', timestamp: 1 });
+    const sent = await session.appendMessage(reply);
+    const end = await trace('A', null);
+    const b = await session.appendMessage({ role: 'user', content: 'B', timestamp: 2 });
+    await draft(sent, 7);
+    const summary = await session.appendCompaction('auto', b, 24, {}, true);
+    await session.appendMessage({ ...reply, usage: { ...reply.usage, cost: { ...reply.usage.cost, total: 0.000040 } } });
+    await trace('B', end);
+    await session.appendCompaction('edit', b, 48, { editOf: summary }, true);
+    check(b, 40, 75);
+    await session.branchTo(end);
+    check(a, 28, 75);
+
+    const c = await session.appendMessage({ role: 'user', content: 'C', timestamp: 3 });
+    const here = await session.appendMessage(reply);
+    await draft(here, 7);
+    await draft(null, 11);
+    await trace('C', end);
+    check(c, 35, 121);
+  } finally { await release(); }
 });
 
 test('#424 · 未归入回合的要点不能从金额或当前模型猜单价', async t => {
@@ -393,7 +464,8 @@ test('#424 · 未归入回合的要点不能从金额或当前模型猜单价', 
     const reply = assistant({ input: 20, output: 4, cacheRead: 0, cacheWrite: 0 });
     if (!basis) reply.usage.cost.total = 0.000028;
     try {
-      await session.appendUsage('compaction', { provider: reply.provider, id: reply.model }, reply.usage, basis);
+      if (basis) await session.appendUsage('compaction', { provider: reply.provider, id: reply.model }, reply.usage, { pricing: basis, tipId: null });
+      else session.manager.appendUsage('compaction', reply.provider, reply.model, reply.usage);
       assert.deepEqual(session.getStats().chatCosts?.cost, expected);
     } finally { await release(); }
   }

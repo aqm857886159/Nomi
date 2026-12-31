@@ -330,7 +330,10 @@ export interface LaneSession {
   appendContextEdit(targetId: string, replacement: { content: Array<{ type: 'text'; text: string }> } | null): Promise<string>;
   appendModelChange(provider: string, modelId: string): Promise<string>;
   /** 记一笔不属于任何一条回复的花费（后台写要点）。只进「已花」，不进发给模型的内容。 */
-  appendUsage(kind: string, model: Readonly<{ provider: string; id: string }>, usage: Usage, pricing?: NomiPricingBasis): Promise<string>;
+  appendUsage(
+    kind: string, model: Readonly<{ provider: string; id: string }>, usage: Usage,
+    origin: { pricing: NomiPricingBasis; tipId: string | null },
+  ): Promise<string>;
   close(): Promise<void>;
 }
 
@@ -465,9 +468,9 @@ function createLaneSessionAdapter(
       await beforeAppend();
       return manager.appendModelChange(provider, modelId);
     },
-    appendUsage: async (kind, model, usage, pricing) => {
+    appendUsage: async (kind, model, usage, { pricing, tipId }) => {
       await beforeAppend();
-      const { id } = manager.appendUsage(kind, model.provider, model.id, usage, pricing);
+      const { id } = manager.appendUsage(kind, model.provider, model.id, usage, JSON.stringify({ pricing, tipId }));
       return id;
     },
     close: async () => {
