@@ -335,7 +335,7 @@
   },
   "electron/productionRun/canvasShotRunIndex.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 7
+      "count": 5
     }
   },
   "electron/productionRun/productionGenerationAuthorizationState.ts": {
@@ -370,7 +370,7 @@
   },
   "electron/productionRun/productionRunRepository.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 13
+      "count": 12
     }
   },
   "electron/productionRun/productionRunRuntimeEnvelope.ts": {
