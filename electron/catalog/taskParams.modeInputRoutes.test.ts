@@ -478,6 +478,9 @@ describe("性质：点名即可用——拒收原话点了名的方式，同一�
         const fitsModeId = lastRefusal.error?.fitsModeId;
         if (!DEFINITE.includes(String(first.failure?.code)) || !fitsModeId) continue;
         named.push(`${where(cell)}→${fitsModeId}`);
+        // 换一个新宿主再发：冻住的宿主攒着前面各格批过的请求，这里走的裸 submit 遇到两个方式请求体相同会认不出是哪一份
+        // （真实发送口带着方式号走 submitWithContext，不受影响）。
+        runHost.bootstrap = undefined;
         const again = await sendViaRun(cell, cell.archetype.modes.find((mode) => mode.id === fitsModeId)!);
         if (!again.request) broken.push(`${where(cell)}→${fitsModeId}: ${again.failure?.code} ${String(again.failure?.message).slice(0, 140)}`);
       }
