@@ -139,8 +139,8 @@ function V4ContextDetails({ usage, tidy, held, onClose }: { usage: ContextUsage;
       data-v4-block="context"
       className="w-[288px] max-w-[calc(100vw-16px)] rounded-nomi border border-nomi-line bg-nomi-paper text-caption leading-[18px] text-nomi-ink-60 shadow-nomi-md"
     >
-      <div className="flex items-center justify-between gap-2 pb-0.5 pl-3.5 pr-1.5 pt-1.5">
-        <strong id={title} className="text-body-sm font-semibold text-nomi-ink">
+      <V4Row className="gap-2 pb-0.5 pl-3.5 pr-1.5 pt-1.5">
+        <strong id={title} className={cn('text-body-sm font-semibold text-nomi-ink', used === undefined && 'flex-1')}>
           {used === undefined ? t('agentPanelV4.contextSpent') : t('agentPanelV4.contextTitle')}
         </strong>
         {used === undefined ? null : (
@@ -149,7 +149,7 @@ function V4ContextDetails({ usage, tidy, held, onClose }: { usage: ContextUsage;
           </span>
         )}
         <WorkbenchIconButton size="sm" icon={<IconX />} label={t('agentPanelV4.contextClose')} onClick={onClose} />
-      </div>
+      </V4Row>
       <div className="px-3.5 pb-2.5">
         {held ? <p className="m-0 mb-1 text-nomi-warning-ink" data-v4-context-held="">{t('agentPanelV4.contextFull')}</p> : null}
         {percent === undefined ? null : (
