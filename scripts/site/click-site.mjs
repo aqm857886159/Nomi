@@ -146,20 +146,22 @@ if (!a.includes('--links-only')) {
     p.on('pageerror', (e) => err.push(`脚本出错 ${e.message.slice(0, 80)}`)); p.on('response', (r) => { if (r.status() >= 400 && new URL(r.url()).host === base.host) err.push(`${r.status()} ${new URL(r.url()).pathname}`) })
     // 有的按钮点了会去别的页，而且晚一拍才走。每点一下等页面停稳；走了就等那一页开完（打不开上面会记下），再回原页，不在半路上接着点、接着量。
     let left = false; p.on('request', (r) => { if (r.isNavigationRequest() && r.frame() === p.mainFrame()) left = true })
-    const start = async () => { const kept = [...err]; await open(p, k, err); err.push(...kept); await p.evaluate(() => { window.nomiClickHere = true }); left = false }
+    // 先离开再进来：直接重开同一个地址算刷新，提示词页会记着上次选的筛选。
+    const start = async () => { const kept = [...err]; await p.goto('about:blank'); await open(p, k, err); err.push(...kept); await p.evaluate(() => { window.nomiClickHere = true }); left = false }
     const settle = async () => {
       await p.evaluate(() => new Promise((done) => setTimeout(done, 50))).catch(() => {})
       if (!left) return false
       await p.waitForFunction(() => !window.nomiClickHere && document.readyState === 'complete', null, { timeout: 5000 }).catch(() => {}); await start() // 认的是「已经不是原来那一页」：刚要走的时候，原来那页早就是开完的样子
       return true
     }
+    const ready = async (e) => await e.isVisible().catch(() => false) && await e.isEnabled().catch(() => false)
     const click = (e) => e.click({ timeout: 1500 }).then(() => { clicked++; return '' }, (x) => x.message.replace(/\s+/g, ' '))
     try {
       await start()
       if (new URL(p.url()).origin !== base.origin) throw new Error('页面跳到站外')
       const L = p.locator('main button:visible, main summary:visible, main [role=tab]:visible, main select:visible, [data-file]:visible, header button:visible'); const n = Math.min(await L.count(), 14)
       for (let i = 0; i < n; i++) {
-        const e = L.nth(i); if (!(await e.isVisible().catch(() => false)) || !(await e.isEnabled().catch(() => false))) continue
+        const e = L.nth(i); if (!(await ready(e))) { await start(); if (!(await ready(e))) continue } // 被前面点的筛选、展开收走了：重开再点；重开还是灰的，本来就不让点
         let why = await click(e); await p.keyboard.press('Escape').catch(() => {}); const moved = await settle()
         // 前面点过的会把它收起来（手机底部那条复制，滚过原文就收）。重开这一页、头一下就点它，还点不到就是真人也点不到。
         if (why && (moved || !/intercepts pointer/.test(why))) { if (!moved) await start(); why = await click(e); await settle() }

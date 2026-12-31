@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { chromium } from 'playwright'
 import { renderFeatures } from './features.mjs'
 import { FILMS, filmAssets } from './films.mjs'
 import { siteFilmById } from './site-films-manifest.mjs'
@@ -26,6 +27,25 @@ test('download requirements change at Electron 44 and unknown majors require a f
   for (const version of ['37.0.0', '47.0.0', '^45.0.0', undefined]) {
     assert.throws(() => macFloorForElectron(version), /Electron/)
   }
+})
+
+// 2027-01-01：连着点开几段片子，前面的只暂停、还占着下载通道，第四段要等十几秒才播。
+test('点开下一段片子，前一段放掉、收回封面，再点还能打开', async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage()
+    await page.route('**/*', (route) => route.request().url() === 'https://nomi.test/features' ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: renderFeatures('zh-CN', runtimeFacts) }) : route.abort())
+    await page.goto('https://nomi.test/features')
+    const frames = page.locator('[data-film-frame][data-film-src]')
+    const ids = (await frames.evaluateAll((all) => all.map((frame) => frame.id))).slice(0, 2)
+    assert.equal(ids.length, 2)
+    const open = () => page.evaluate(() => [...document.querySelectorAll('video.film-video')].map((player) => player.closest('[data-film-frame]').id))
+    for (const id of [...ids, ids[0]]) {
+      await page.locator(`#${id}`).click()
+      assert.deepEqual(await open(), [id])
+    }
+    assert.equal(await page.locator(`#${ids[1]}[role="button"][tabindex="0"][aria-label][data-film-src]`).count(), 1)
+  } finally { await browser.close() }
 })
 
 /** 官网页面资源加载矩阵清单（语言 × 页面 × 是否首页）。 */
