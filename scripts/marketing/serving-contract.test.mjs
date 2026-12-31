@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { downloadUrls, LATEST_API_PATH } from './downloads.mjs'
+import { FONT_DIR, neededFonts } from './fonts.mjs'
 import { isFile, metaContent, tagAttributes } from './html-scan.mjs'
 import { loadSiteData } from './library/data.mjs'
 import { sitePages } from './pages.mjs'
@@ -98,9 +99,12 @@ describe('marketing site serving contract', () => {
     const assets = tagAttributes(html, 'link').map(({ href }) => href)
     expect(assets).toContain('/assets/nomi-logo.svg')
     const generatedOutputs = new Set(sitePages(loadSiteData()).flatMap(({ output }) => Object.values(output)))
+    // 字体是搭站时现切的，不进仓：认搭站写盘用的同一份名单，不认盘上有没有（搭过站的机器有，云端没有）。
+    const cutFonts = neededFonts([html])
+    const published = (file) => (path.posix.dirname(file) === FONT_DIR ? cutFonts.has(path.posix.basename(file)) : generatedOutputs.has(file) || isFile(root, file))
     for (const href of [...links, ...assets]) {
       expect(href).toMatch(/^\/(?!\/)/)
-      expect(fileCandidatesForPath(href).some((file) => generatedOutputs.has(file) || isFile(root, file)), href).toBe(true)
+      expect(fileCandidatesForPath(href).some(published), href).toBe(true)
     }
     const routes = [...generatedOutputs].map(routeFromOutputPath)
     expect(routes.some((route) => /\/404(?:[./]|$)/.test(route))).toBe(false)
@@ -112,7 +116,7 @@ describe('marketing site serving contract', () => {
     const mediaExtensions = [...new Set(mediaPaths.map((pathname) => path.extname(pathname).toLowerCase()))]
     expect(mediaExtensions).toContain('.mp4')
     // `/clips/*` 是转存短片（R2 桶，不在 marketing/ 里）：同样走 worker 才有 Range，见 worker/clipsBucket.ts。
-    const releaseRoutes = ['/download/*', '/aqm857886159/Nomi/releases*', LATEST_API_PATH]
+    const releaseRoutes = ['/go/*', '/download/*', '/aqm857886159/Nomi/releases*', LATEST_API_PATH]
     expect([...config.assets.run_worker_first].sort()).toEqual([...mediaExtensions.map((extension) => `/*${extension}`), '/clips/*', '/community/qr.png', ...releaseRoutes].sort())
   })
 

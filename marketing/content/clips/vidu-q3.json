@@ -29,6 +29,15 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "f8cff983dd954addd9cfb20f160594ced13757a6199290fedec62c8e9a4fb523",
+        "names": [
+          [
+            7,
+            "Vidu"
+          ]
+        ]
       }
     },
     {
@@ -59,6 +68,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "3c1f0823bad7cb2d45c815ceade907c6a57b2d3c1207ff1a9042264d24f8c8bc",
+        "names": []
       }
     },
     {
@@ -89,6 +102,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "112e7593ab6aed7761ba3a66cbb7e79a9bf35cbbeda309ede68a871cdd1aae9a",
+        "names": []
       }
     },
     {
@@ -119,6 +136,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "33fba104c442951a979164da76b4b9eabb2c5548cc92dc5ba3a54c85e2b1c657",
+        "names": []
       }
     },
     {
@@ -149,6 +170,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "673257ce7c200a2c23b30b6bb4c451cff9dc26c7a32f78c88bcd71982fb16edb",
+        "names": []
       }
     },
     {
@@ -179,6 +204,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "7a846a8f8e337e708e02b5a60ac6dae6bb22fce5aa6dc6c10a83f9085c979170",
+        "names": []
       }
     }
   ]

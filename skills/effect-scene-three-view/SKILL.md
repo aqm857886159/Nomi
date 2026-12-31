@@ -1,6 +1,6 @@
 ---
 name: effect-scene-three-view
-description: 场景三视图：使用连接的参考，保留主体一致性。 用户要求场景三视图时使用。
+description: "生成同一场景的三个不同视角参考图，方便后续镜头切换时不穿帮。 用户要求场景三视图时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 场景三视图
         en: Scene views
       summary:
-        zh-CN: 场景三视图：使用连接的参考，保留主体一致性。
-        en: 'Scene views: Apply the effect to connected references while preserving the subject.'
+        zh-CN: "生成同一场景的三个不同视角参考图，方便后续镜头切换时不穿帮。"
+        en: "Three views of one place, so the background still matches when the camera moves."
       appliesTo:
       - image
       group:

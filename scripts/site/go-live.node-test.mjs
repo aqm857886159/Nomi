@@ -50,10 +50,6 @@ npx() {
       if [ "$3" != --json ]; then echo "Message: $AFTER"; return 0; fi
       read -r id version < "$HOME/state"
       printf '{"id":"%s","versions":[{"version_id":"%s","percentage":%s}]}\\n' "$id" "$version" "$PERCENT" ;;
-    "versions view")
-      binding=''
-      if [ "$CASE" = counter ]; then binding='{"name":"DOWNLOAD_COUNTER","type":"durable_object_namespace"}'; fi
-      printf '{"id":"%s","resources":{"bindings":[%s]}}\\n' "$3" "$binding" ;;
     "versions upload")
       log upload
       printf '{"type":"version-upload","version":1,"worker_name":"nomi","version_id":"%s","preview_url":"%s"}\\n' "$AFTER" "$URL" > "$WRANGLER_OUTPUT_FILE_PATH" ;;
@@ -137,7 +133,7 @@ test('定时没设成要报出来，恢复成发布前的样子，不说上线�
 })
 test('错参数、流量不明、预览版本错配或点不通均不能切换', () => {
   for (const [scenario, args, expected] of [
-    ['ok', ['--dry-run'], []], ['partial', [], trial.slice(0, 3)], ['counter', [], trial.slice(0, 3)],
+    ['ok', ['--dry-run'], []], ['partial', [], trial.slice(0, 3)],
     ['unreadable-crons', [], trial.slice(0, 3)],
     ['wrong', [], trial.slice(0, 4)], ['broken-preview', [], trial],
   ]) {

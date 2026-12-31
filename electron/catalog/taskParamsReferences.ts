@@ -5,6 +5,7 @@ import { firstString, isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind } from "../shared/modelArchetypes/types";
 import { referenceInputParams } from "./archetypeInput";
+import { bodyReferencedParamKeys } from "./paramTranslate";
 import { hasMentions, numberPromptReferences, projectPromptForSend } from "../shared/storyboard/promptMentions";
 import { classifyReferenceKey, type ReferenceFamily } from "./referenceReachability";
 import { readSelectedComfyReferenceContract, type ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
@@ -59,6 +60,22 @@ export function firstReferenceImage(request: TaskParamsInput, selected?: Paramet
     extras.lastFrameUrl,
     referenceImages[0],
   );
+}
+
+/**
+ * 请求体里的单图聚合位 `image_url`（模板拿它当首帧 / 那一张图）。
+ * 只凭「参考列表里排第一」认出来、而这张图已经以参考图的身份（reference_image_urls）进了请求体时，不再把它另当首帧发一次
+ * ——MiniMax H3 的参考生视频就是这样被拼成「首帧 + 参考」两样，在本机被拒（官方直连），或多带一个首帧发出去（kie）。
+ * 明说是首 / 尾帧、或点名了 image_url 的照旧；请求体读不到参考图键的渠道（通用中转只读 image_url）也照旧靠它过图。
+ */
+export function singleImageAlias(extras: JsonRecord, references: JsonRecord, selected?: ParameterReferenceSelection): string | undefined {
+  const url = firstReferenceImage({ extras }, selected);
+  if (!url) return undefined;
+  if (firstString(extras.image_url, extras.imageUrl, extras.firstFrameUrl, extras.lastFrameUrl)) return url;
+  const body = (selected?.operation as { body?: unknown } | null | undefined)?.body;
+  const sentAsReference = Array.isArray(references.reference_image_urls) && references.reference_image_urls.includes(url)
+    && bodyReferencedParamKeys(body).includes("reference_image_urls");
+  return sentAsReference ? undefined : url;
 }
 
 /**

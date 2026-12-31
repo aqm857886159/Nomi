@@ -274,7 +274,7 @@ function renderMetasoPriceDisclosure(slug, locale, metasoMap = METASO_PRICING_BY
       .filter(Boolean)
       .join('')
     parts.push(
-      `<div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr>${heads.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`,
+      `<div class="table-wrap"><table class="mp-table" data-price-grid><thead><tr>${heads.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`,
     )
   }
 
@@ -291,7 +291,7 @@ function renderMetasoPriceDisclosure(slug, locale, metasoMap = METASO_PRICING_BY
       })
       .join('')
     parts.push(
-      `<div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">${escapeHtml(col1Head)}</th><th scope="col">${escapeHtml(col2Head)}</th></tr></thead><tbody>${body}</tbody></table></div>`,
+      `<div class="table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">${escapeHtml(col1Head)}</th><th scope="col">${escapeHtml(col2Head)}</th></tr></thead><tbody>${body}</tbody></table></div>`,
     )
   }
 
@@ -299,9 +299,9 @@ function renderMetasoPriceDisclosure(slug, locale, metasoMap = METASO_PRICING_BY
   const summary = isZh
     ? `秘塔 AI${label} 点数价目（核对于 ${checkedAt} · ${minSeconds}–${maxSeconds} 秒）`
     : `Metaso AI${label} credits pricing (checked ${checkedAt} · ${minSeconds}–${maxSeconds} s)`
-  return `<details class="mp-details-box" data-vendor-price-table="metaso" data-checked="${checkedAt}" data-price-model="${escapeHtml(slug)}">
+  return `<details class="fold" data-vendor-price-table="metaso" data-checked="${checkedAt}" data-price-model="${escapeHtml(slug)}">
     <summary>${escapeHtml(summary)}</summary>
-    <div class="mp-price-col" style="padding: 4px 0 18px;">
+    <div class="fold-body">
       ${parts.join('\n      ')}
       ${note(escapeHtml(metasoPriceNotes(metaso)[locale]))}
     </div>
@@ -355,7 +355,7 @@ export function renderModelDetailPriceTable(
       .join('')
 
     tablesHtml.push(
-      `<div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">${escapeHtml(col1Head)}</th><th scope="col">${escapeHtml(col2Head)}</th><th scope="col">${escapeHtml(col3Head)}</th><th scope="col">${escapeHtml(col4Head)}</th></tr></thead><tbody>${bodyRows}</tbody></table></div>`,
+      `<div class="table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">${escapeHtml(col1Head)}</th><th scope="col">${escapeHtml(col2Head)}</th><th scope="col">${escapeHtml(col3Head)}</th><th scope="col">${escapeHtml(col4Head)}</th></tr></thead><tbody>${bodyRows}</tbody></table></div>`,
     )
   }
 
@@ -371,20 +371,19 @@ export function renderModelDetailPriceTable(
       })
       .join('')
     tablesHtml.push(
-      `<div class="mp-table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">${escapeHtml(col1Head)}</th><th scope="col">${escapeHtml(col2Head)}</th></tr></thead><tbody>${bodyRows}</tbody></table></div>`,
+      `<div class="table-wrap"><table class="mp-table" data-price-grid><thead><tr><th scope="col">${escapeHtml(col1Head)}</th><th scope="col">${escapeHtml(col2Head)}</th></tr></thead><tbody>${bodyRows}</tbody></table></div>`,
     )
   }
 
   const vendorSubhead = entry && metasoHtml
-    ? `<h3 class="mp-vendor-head" data-vendor-price-subhead>${escapeHtml(isZh ? `APIMart（默认展示 · 最长 ${maxColSeconds} 秒）` : `APIMart (default · up to ${maxColSeconds} s)`)}</h3>`
+    ? `<h3 data-vendor-price-subhead>${escapeHtml(isZh ? `APIMart（默认展示 · 最长 ${maxColSeconds} 秒）` : `APIMart (default · up to ${maxColSeconds} s)`)}</h3>`
     : ''
   const calcText = isZh ? '算一整条片子 →' : 'Estimate a full video →'
   const apimartNote = entry
     ? note(`${escapeHtml(MODEL_TABLE_PRICE_NOTES[locale])} · <a href="${escapeHtml(calculatorHref)}">${escapeHtml(calcText)}</a>`)
     : ''
   const inner = [vendorSubhead, ...tablesHtml, apimartNote, metasoHtml].filter(Boolean).join('\n  ')
-  return `<article class="mp-price-col" data-model-price-table data-checked="${MODEL_PRICE_CHECKED}" data-board="model.price-table">
-  <div class="mp-sec-head"><h2 id="price">${isZh ? '多少钱' : 'Price'}</h2></div>
+  return `<article class="stack" data-model-price-table data-checked="${MODEL_PRICE_CHECKED}" data-board="model.price-table">
   ${inner}
 </article>`
 }

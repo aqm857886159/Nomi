@@ -23,6 +23,8 @@ function isRecord(value: unknown): value is RecordValue {
 
 export function normalizeMinimaxH3OfficialBody(body: unknown, _context?: RequestTransformContext): unknown {
   if (!isRecord(body)) return body;
+  // 放行卡那条路提交前会对封存体再跑一遍：已经是 content 形状（提示词和素材都在里面）的原样通过。
+  if (body.prompt === undefined && Array.isArray(body.content)) return body;
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
   if (!prompt) throw new Error("MiniMax H3 需要非空视频提示词。");
   const { frames, references, content } = minimaxContent(body, prompt);

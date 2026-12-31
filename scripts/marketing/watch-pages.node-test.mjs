@@ -152,7 +152,10 @@ test('A change of language keeps the action while preserving the local edit and 
     assert.ok(zh.includes('data-cue="41.75"') && en.includes('data-cue="53.708"'))
     assert.ok(zh.includes('data-alternate="53.708"') && en.includes('data-alternate="41.75"'))
     assert.ok(cues.includes('00:53.708 --> 01:52.000\nThe camera'))
-    assert.ok(zh.includes('lesson-wide') && en.includes('lesson-wide'))
+    // 横版片子整宽放在标题下面，不塞进「左片右字」的两栏；竖版才进两栏。
+    const inPair = (html) => html.slice(0, html.indexOf('class="lesson-reel"')).includes('<div class="pair">')
+    assert.ok(!inPair(zh) && !inPair(en))
+    assert.ok(inPair(watchPages()[0].render('zh-CN', shared)))
     assert.ok(en.includes('width="1280" height="720"'))
   } finally {
     lessons.pop()

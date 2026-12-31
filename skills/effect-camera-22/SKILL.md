@@ -1,6 +1,6 @@
 ---
 name: effect-camera-22
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求蒙太奇剪辑时使用。
+description: "用短促快切串联多个相关动作片段，几秒内浓缩时间跨度或情绪升级。 用户要求蒙太奇剪辑时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 蒙太奇剪辑
         en: Montage intercut
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Montage intercut: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "用短促快切串联多个相关动作片段，几秒内浓缩时间跨度或情绪升级。"
+        en: "String short cuts together to squeeze time or build up a feeling in seconds."
       appliesTo:
       - video
       group:

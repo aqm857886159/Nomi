@@ -15,7 +15,7 @@
    "run": 0,
    "emptyValue": 0
   },
-  "pathsDiffer": 46
+  "pathsDiffer": 44
  },
  "pathDifferences": [
   {
@@ -139,19 +139,7 @@
    "runStatus": "refused:apimart_provider_error"
   },
   {
-   "id": "minimax-h3|minimax|MiniMax-H3|i2v->t2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
    "id": "minimax-h3|minimax|MiniMax-H3|ref->i2v",
-   "kind": "one-refused",
-   "canvasStatus": "sent",
-   "runStatus": "refused:apimart_provider_error"
-  },
-  {
-   "id": "minimax-h3|minimax|MiniMax-H3|ref->t2v",
    "kind": "one-refused",
    "canvasStatus": "sent",
    "runStatus": "refused:apimart_provider_error"
@@ -1231,58 +1219,7 @@
    }
   },
   {
-   "id": "minimax-h3|minimax|MiniMax-H3|i2v->ref",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3|minimax|MiniMax-H3|i2v->t2v",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
    "id": "minimax-h3|minimax|MiniMax-H3|ref->i2v",
-   "canvas": {
-    "status": "sent",
-    "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3|minimax|MiniMax-H3|ref->t2v",
    "canvas": {
     "status": "sent",
     "statusWithParams": "sent",
@@ -1303,23 +1240,6 @@
    "canvas": {
     "status": "sent",
     "statusWithParams": "sent",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   },
-   "run": {
-    "status": "refused:apimart_provider_error",
-    "statusWithParams": "refused:apimart_provider_error",
-    "leaks": [],
-    "defaultCarried": [],
-    "emptyDuration": null
-   }
-  },
-  {
-   "id": "minimax-h3|minimax|MiniMax-H3|t2v->ref",
-   "canvas": {
-    "status": "refused:Error",
-    "statusWithParams": "refused:Error",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null

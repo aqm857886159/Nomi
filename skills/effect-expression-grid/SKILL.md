@@ -1,6 +1,6 @@
 ---
 name: effect-expression-grid
-description: 表情九宫格：使用连接的参考，保留主体一致性。 用户要求表情九宫格时使用。
+description: "保持同一角色长相、发型和服装不变，一次生成 3×3 九种不同面部表情参考图。 用户要求表情九宫格时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 表情九宫格
         en: Expression grid
       summary:
-        zh-CN: 表情九宫格：使用连接的参考，保留主体一致性。
-        en: 'Expression grid: Apply the effect to connected references while preserving the subject.'
+        zh-CN: "保持同一角色长相、发型和服装不变，一次生成 3×3 九种不同面部表情参考图。"
+        en: "One character, same hair and clothes, nine expressions in one 3 × 3 sheet."
       appliesTo:
       - image
       group:
