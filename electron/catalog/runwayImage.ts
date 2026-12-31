@@ -50,7 +50,9 @@ function normalizeRunwayImageReferences(body: unknown): unknown {
     images.push(...runwayUriArray(input[key]));
     delete input[key];
   }
-  if (RUNWAY_IMAGE_REFERENCE_REQUIRED.includes(model as RunwayImageModelKey) && images.length === 0) {
+  // 放行卡那条路提交前会对封存体再跑一遍：那时参考图已经整形在 referenceImages 里，不算没给。
+  const shaped = Array.isArray(input.referenceImages) && input.referenceImages.length > 0;
+  if (RUNWAY_IMAGE_REFERENCE_REQUIRED.includes(model as RunwayImageModelKey) && images.length === 0 && !shaped) {
     throw new Error(desktopT("runway.gen4ReferenceRequired"));
   }
   // 上限**逐模型**取官方 referenceImages.maxItems（3/10/14/16），不再一刀切 3 张：
