@@ -167,13 +167,14 @@ export async function realTalk({ open, title, lines, capUsd, profileDir, film, e
       const told = await eachLine({
         win, walk, line, record, calls, root: film.root,
         speak: async () => {
+          const pointed = line.say.filter((part) => typeof part !== 'string').length
           await say(win, line.say)
-          await rest(win)
+          // 没指东西的那句不去收「指一处」：0.26.0 的包里还没有这个按钮。
+          if (pointed) await rest(win)
           await walk.snap(`${line.id}-said`)
           // 他按发送那一刻看到的字；助手答得再快也比这晚。
           record.saidAs = await draftTags(win)
           await send(win)
-          const pointed = line.say.filter((part) => typeof part !== 'string').length
           if (pointed) await expect.poll(async () => (await sentTags(win)).length, { message: `${line.id}：那句话发出去了` }).toBe(pointed)
           await landed(line, record, callsBefore)
         },
