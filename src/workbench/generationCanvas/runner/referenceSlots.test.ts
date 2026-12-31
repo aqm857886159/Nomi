@@ -398,6 +398,14 @@ describe('首帧不反：明说的帧排在普通参考前；首帧格里有上�
     expect(urls(omni, [...sources, omni], edges).image_ref).toEqual(['https://x/a.png', 'https://x/b.png'])
   })
 
+  it.each([['kling-3.0', 'i2v'], ['wan-2.7', 'i2v'], ['viduq3-pro', 'i2v'], ['viduq3-turbo', 'i2v'], ['muse-video-ext', 'frames']])(
+    '%s %s 按位置读图：明说的首帧排第 1、尾帧排第 2', (archetype, mode) => {
+      const list = target('video', archetype, mode)
+      expect(urls(list, [...sources, list], [edge('a', 'reference', 0), edge('b', 'first_frame', 1)]).image_ref).toEqual(['https://x/b.png', 'https://x/a.png'])
+      // muse 同时连明说首尾帧时自动挑到带首尾帧格的方式，不经这张列表。
+      if (mode === 'i2v') expect(urls(list, [...sources, list], [edge('a', 'last_frame', 0), edge('b', 'first_frame', 1)]).image_ref).toEqual(['https://x/b.png', 'https://x/a.png'])
+    })
+
   it.each(['拖线', '直接建线'])('首帧格里是上传图，再%s连一张：上传图留在首帧，这条线记成尾帧', (way) => {
     const tgt = target('video', 'seedance-2', 'firstlast', { referenceImageUrls: ['https://x/b.png'] })
     useGenerationCanvasStore.setState({ nodes: [...sources, tgt], edges: [], pendingConnectionSourceId: 'a' })

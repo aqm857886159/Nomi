@@ -150,14 +150,16 @@ function genericSlotCandidates(
 
 /**
  * 明说是首帧 / 尾帧的线先落它说的那一格，普通参考不许先占。只管有这一格的方式（首帧另算上「只有一个图位」的方式）；
- * 多参考方式里没有首尾帧这回事，原序不动——一挪，图 1、图 2 的编号全变，提示词里写的「图 1」就指到另一张。
+ * 按位置读图的那一格（framesByPosition）算有首尾帧：首帧放第 1 张、尾帧放第 2 张。
+ * 别的多参考方式里没有首尾帧这回事，原序不动——一挪，图 1、图 2 的编号全变，提示词里写的「图 1」就指到另一张。
  */
 function framesFirst(connections: readonly ReferenceConnection[], slots: readonly ArchetypeReferenceSlot[]): ReferenceConnection[] {
   const imageSlots = slots.filter((slot) => SLOT_ACCEPTS[slot.kind].includes('image'))
   const oneImage = imageSlots.length === 1 && imageSlots[0]!.max === 1
+  const byPosition = slots.some((slot) => slot.framesByPosition)
   const claims = ({ edgeMode }: ReferenceConnection) =>
-    (edgeMode === 'first_frame' && (oneImage || slots.some((slot) => slot.kind === 'first_frame')))
-    || (edgeMode === 'last_frame' && slots.some((slot) => slot.kind === 'last_frame'))
+    (edgeMode === 'first_frame' && (byPosition || oneImage || slots.some((slot) => slot.kind === 'first_frame')))
+    || (edgeMode === 'last_frame' && (byPosition || slots.some((slot) => slot.kind === 'last_frame')))
   return [...connections.filter(claims), ...connections.filter((connection) => !claims(connection))]
 }
 
