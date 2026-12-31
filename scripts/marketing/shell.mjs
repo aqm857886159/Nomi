@@ -19,9 +19,9 @@ export const escapeAttr = (value) => escapeText(value)
   .replaceAll('"', '&quot;')
   .replaceAll("'", '&#39;')
 
-// 说明和标题的断行：每一截自己是一个整体，一行放不下就在两截之间断，一截自己超过一行才折。说明按问号、句号分截，标题按逗号、顿号分截。
+// 说明和标题的断行：每一截自己是一个整体，一行放不下就在两截之间断，一截自己超过一行才折。说明按问号、句号分截，标题再加上逗号、顿号。
 const SENTENCE_END = /(?<=[？！。])(?=\S)|(?<=[?!.])(?=\s+\S)/
-const CLAUSE_END = /(?<=[，、])(?=\S)/
+const CLAUSE_END = /(?<=[，、？！。])(?=\S)/
 
 function turns(text, end) {
   const parts = String(text).split(end)
@@ -35,7 +35,7 @@ function turns(text, end) {
 /** 一问一答、几个短句连着说的那种说明。 */
 export const renderTurns = (text, className = 'body') => `<p class="${escapeAttr(className)}">${turns(text, SENTENCE_END)}</p>`
 
-/** 用逗号、顿号连着几截的标题。 */
+/** 用逗号、顿号、问号连着几截的标题。 */
 export const titleTurns = (text) => turns(text, CLAUSE_END)
 
 export const externalAttrs = 'target="_blank" rel="noreferrer"'
