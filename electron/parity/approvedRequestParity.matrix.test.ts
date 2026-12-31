@@ -24,22 +24,15 @@ vi.mock("../../src/workbench/api/modelCatalogApi", async (importOriginal) => ({
 vi.mock("../../src/workbench/api/vendorPreferenceApi", () => ({ getVendorPreference: async () => ({ schemaVersion: 1, orderedVendorKeys: ["apimart"] }) }));
 // 视频的尾帧要主进程抽：轮到时抽出来的就是这一张。
 const EXTRACTED_FRAME = "nomi-local://asset/project-approved/extracted-frame.png";
-vi.mock("../../src/workbench/generationCanvas/runner/relayFrameResolver", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../../src/workbench/generationCanvas/runner/relayFrameResolver")>();
-  return { ...real, applyRelayFirstFrame: async (references: Parameters<typeof real.applyRelayFirstFrame>[0], projectId: string) => {
-    if (references.relayFromVideoUrl && !references.firstFrameUrl && !references.lastFrameUrl && !awaitedFrameOf(references.relayFromVideoUrl)) {
-      references.firstFrameUrl = EXTRACTED_FRAME;
-      delete references.relayFromVideoUrl;
-      return;
-    }
-    await real.applyRelayFirstFrame(references, projectId);
-  } };
+vi.mock("../../src/desktop/bridge", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../src/desktop/bridge")>();
+  return { ...real, getDesktopBridge: () => ({ ...real.getDesktopBridge(), video: { extractFrame: async () => ({ url: EXTRACTED_FRAME }) } }) };
 });
 
 import { buildWorld } from "../../tests/world";
 import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
-import { approvedRequestProblem, awaitedFrameOf, fillApprovedRequest, matchApprovedRequest } from "../shared/canvas/approvedRequest";
+import { approvedRequestProblem, fillApprovedRequest, matchApprovedRequest } from "../shared/canvas/approvedRequest";
 import { tiptapDocFromPlainText } from "../shared/canvas/textNodeBody";
 import { EVERY_VARIANT, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
 import { aspectRatioControlKey, aspectRatioControlsOf, isAutoOptionValue } from "../shared/aspectRatioValue";
@@ -151,6 +144,7 @@ describe("点头封好的那一份，填上产物以后 = 真要发的那一份"
   afterAll(() => { leaveWorld(); world.cleanup(); });
 
   let waited = 0;
+  let relayed = 0;
   for (const row of rows) {
     for (const mode of row.archetype.modes) {
       if (!modeTransportFor(mode, row.archetype, VENDOR)) continue;
@@ -181,6 +175,12 @@ describe("点头封好的那一份，填上产物以后 = 真要发的那一份"
             const sent = fillApprovedRequest(shot.approved, fill, () => true);
             try {
               expect(sent).toEqual(actual);
+              // 首帧接上一镜：发出去的是它的最后一帧；自己放的尾帧还在，没有顶到首帧上去。
+              if (upstreams.some((entry) => entry.id === "clip")) {
+                relayed += 1;
+                const wanted = [EXTRACTED_FRAME, ...upstreams.filter((entry) => entry.edge === "last_frame").map((entry) => `nomi-local://asset/project-approved/made-${entry.id}.png`)];
+                expect(wanted.filter((url) => !JSON.stringify(sent.extras?.archetypeInput).includes(url))).toEqual([]);
+              }
               // 填进去的产物不改价：点头时按哪一份报，发的时候还是那个数。
               expect(priceOf(row, sent as never)).toEqual(priceOf(row, shot.approved.requests[fill.request] as never));
             } catch (error) {
@@ -196,5 +196,6 @@ describe("点头封好的那一份，填上产物以后 = 真要发的那一份"
   it("矩阵不是空转：每一格都真的在等上一步", () => {
     expect(rows.length).toBeGreaterThan(20);
     expect(waited).toBeGreaterThan(rows.length * SHAPES.length);
+    expect(relayed).toBeGreaterThan(rows.length);
   });
 });

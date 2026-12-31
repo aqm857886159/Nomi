@@ -1,10 +1,17 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import type { ModelCatalogModelDto, ModelCatalogVendorDto } from '../../api/modelCatalogApi'
 import type { TaskRequestDto } from '../../api/taskApi'
 import { runCatalogGenerationTask } from './catalogTaskActions'
 import { NEWAPI_STANDARD_VIDEO_PARAMS } from '../../../../electron/catalog/newapiTransport'
+
+// 上一镜视频的最后一帧要主进程取，取出来的就是这一张。
+const PREVIOUS_SHOT_FRAME = 'https://asset.test/previous-shot-last-frame.png'
+vi.mock('../../../desktop/bridge', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../desktop/bridge')>()
+  return { ...real, getDesktopBridge: () => ({ ...real.getDesktopBridge(), video: { extractFrame: async () => ({ url: PREVIOUS_SHOT_FRAME }) } }) }
+})
 const TEST_TARGET = { projectId: 'project-test', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 } as const
 
 const vendor: ModelCatalogVendorDto = { key: 'custom', name: 'custom', enabled: true, hasApiKey: true, createdAt: '', updatedAt: '' }
@@ -62,7 +69,7 @@ describe('catalog execution uses current parameter declarations and resolved med
     const request = await run(node, source('video'), {
       id: 'edge', source: 'source', target: node.id, mode: 'first_frame', ...(declared ? { targetParamKey: 'first_frame_url' } : {}),
     }, meta)
-    expect(request.extras?.firstFrameUrl).toBe('https://asset.test/actual-tail.png')
-    if (declared) expect(request.extras?.first_frame_url).toBe('https://asset.test/actual-tail.png')
+    expect(request.extras).toMatchObject({ firstFrameUrl: PREVIOUS_SHOT_FRAME, lastFrameUrl: 'https://asset.test/actual-tail.png' })
+    if (declared) expect(request.extras?.first_frame_url).toBe(PREVIOUS_SHOT_FRAME)
   })
 })
