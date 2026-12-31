@@ -338,7 +338,7 @@ describe('P0-2: ProjectAgentResidentShell preserves real LaneCommandFailure in V
     hoisted.getFlowHandlers()!.onNewThread!(2)
     await vi.waitFor(() => expect(hoisted.createLane).toHaveBeenCalledTimes(1))
     expect(hoisted.say, '不替他发').not.toHaveBeenCalled()
-    if (carried) expect(hoisted.storeState.setProjectAgentDraft).toHaveBeenCalledWith(carried)
+    if (carried) await vi.waitFor(() => expect(hoisted.storeState.setProjectAgentDraft).toHaveBeenCalledWith(carried))
     else expect(hoisted.storeState.setProjectAgentDraft).not.toHaveBeenCalled()
   })
 

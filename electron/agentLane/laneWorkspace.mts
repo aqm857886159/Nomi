@@ -1,4 +1,5 @@
 import { awaitWithAbortSignal, createLaneInputAdmission } from './laneInputAdmission.mjs';
+import { laneSwitchStillCurrent } from '../shared/agentLane/laneConversation.js';
 // Agent lane · 一个项目的多条对话（方案 §2.2 G2「多线程 = 多 lane」）
 //
 // 一条对话 = 一条 pi `SessionManager` v3 会话，住在 `<project>/.nomi/agent-sessions/--nomi-lane-<名字>--/` 下。
@@ -118,6 +119,7 @@ export async function openLaneWorkspace(
         ...snapshot,
         parts,
         running: false,
+        operationId: undefined,
         pending: undefined,
         awaitingDecisionToolCallIds: undefined,
         retry: undefined,
@@ -237,6 +239,10 @@ export async function openLaneWorkspace(
   }
 
   async function handleLaneCommand(command: Extract<LaneCommand, { laneName: string }>): Promise<void> {
+    // 在串行队列里复核实际宿主；排队时之前那份公开投影可能还没更新。
+    if (command.kind !== 'lane-delete' && command.switchFrom && !laneSwitchStillCurrent(
+      { lanes, active: active.projection() }, command.switchFrom, command.kind === 'lane-select' ? command.laneName : undefined,
+    )) throw new Error('agent_lane_workspace_stale');
     if (command.kind === 'lane-create') {
       if (lanes.some((lane) => lane.laneName === command.laneName)) {
         throw new Error('agent_lane_conversation_exists');
