@@ -12,6 +12,7 @@
 | --- | --- |
 | `add <slug> <原帖地址> <起秒> <止秒> [x,y,w,h] --curation '<JSON>'` | 往 `marketing/content/clips/<slug>.json` 加一条；不给裁切框就居中裁 16:9；**必须带 `--curation`**（见「选片标准」），缺了或任一类判中就拒绝 |
 | `build [id…]` | 下载（有缓存不重下）、截取、转码、出封面，写回规格、体积和 sha256 |
+| `read-screen [id…]` | 认画面上的字（开头、每一秒、正中、结尾各一帧，macOS 自带的认字），记进清单的 `screen`；`build` 会自动做这一步 |
 | `upload [id…]` | 传到 R2；先读回比 sha256，一样就跳过，传完再读回校验，所以可重复跑 |
 | `takedown <id> [原因]` | **下架**：删 R2 上的成片、预览版和封面、从清单里删掉这条、记进 `_takedowns.json`（之后 `add` 拒绝同一条） |
 
@@ -31,6 +32,8 @@
 | 弱 | `weak` | 画质差、主体看不清、水印压画面、压着别家 AI 平台的标（Pollo、RHTV 这类，或 Runway 的标压在别家模型的页上；模型自己家的标不算）、画面里标着别的模型名（对比视频只截到一半最常见）、静帧或空画面，不足以代表该模型 |
 
 清单每条的必填字段 `curation`：`{"reviewer":"审核人","date":"YYYY-MM-DD","ip":"none","music":"none","sexual":"none","ui":"none","celeb":"none","weak":"none"}`，六类各填 `none`（未命中）或 `hit`（命中）。门岗 `check-site-works` 遇缺字段、缺类别或任一类为 `hit` 判红；`add` 不带该字段直接拒绝。
+
+**从头到尾是同一个模型。** 对比视频、测评视频最容易截到一半换了模型，只看第一帧看不出来。`build` / `read-screen` 认出别的模型名（含同一家的别的版本号、「其他模型」字样）就报错，`check-site-works` 按清单里的 `screen` 记录判红；没有记录、或记录的指纹和成片对不上，也判红。认字认不出的情形（不写名字就换了画面）仍靠审核人看完整条。写法表在 `scripts/marketing/library/clip-screen.mjs`，新模型上墙时门岗会要求先补它的写法。
 
 ## 要求下架时
 

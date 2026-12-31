@@ -29,6 +29,19 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "0151301918e9321d175fb7736e4250209d6f9f80a7199b48b11acaa2ae6533ff",
+        "names": [
+          [
+            5,
+            "Banana 2"
+          ],
+          [
+            6,
+            "其他模型1"
+          ]
+        ]
       }
     }
   ]

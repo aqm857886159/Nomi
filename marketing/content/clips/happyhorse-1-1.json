@@ -29,6 +29,19 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "c086380eb4233241313f2c3ba09155d387890ab78349bc517a6005025e617178",
+        "names": [
+          [
+            1,
+            "HappyHorse 1.1"
+          ],
+          [
+            7,
+            "Seedance 2.0"
+          ]
+        ]
       }
     },
     {
@@ -59,6 +72,15 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "6d1d1fb7de79f429909ec38c9b81cdc6e232c6c6bd67c3b638f8a8d4c4c91adf",
+        "names": [
+          [
+            3,
+            "Happy Horse"
+          ]
+        ]
       }
     },
     {
@@ -89,6 +111,23 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "ec2c9453167cfdd288c459aecdbcef6a6ec777318870d3920ae42f0cae8a7d39",
+        "names": [
+          [
+            0.3,
+            "Seedance 2.0"
+          ],
+          [
+            3,
+            "Happy Horse 1.1"
+          ],
+          [
+            4,
+            "Happy Horse 1.al"
+          ]
+        ]
       }
     }
   ]

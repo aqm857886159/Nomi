@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { validateClipScreen } from './marketing/library/clip-screen.mjs'
 import { validateClipEntry } from './marketing/library/clips.mjs'
 import { readSiteFilmsManifest, validateSiteFilmEntry } from './marketing/site-films-manifest.mjs'
 import { catalogEligibleModels } from './marketing/library/data.mjs'
@@ -240,6 +241,7 @@ export function validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs }) {
       clipCount += 1
       const at = `${file}#${idx}`
       errors.push(...validateClipEntry(clip, at))
+      errors.push(...validateClipScreen(clip, slug, at))
       if (clip?.workUrl && !workUrls.has(clip.workUrl)) errors.push(`${at}: workUrl 不在 content/works/${file} 里：${clip.workUrl}`)
       if (seenIds.has(clip?.id)) errors.push(`${at}: id 重复：${clip.id}`)
       seenIds.add(clip?.id)

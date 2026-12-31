@@ -29,6 +29,19 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "66413077c1d7678cbf2aceb05e7bf0c527ed754b268ddeab142a660ef6ff1fd8",
+        "names": [
+          [
+            1,
+            "MAGI-2"
+          ],
+          [
+            7,
+            "MAGI=2"
+          ]
+        ]
       }
     },
     {
@@ -59,6 +72,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "8935857d186f5d2a330274b20bc9c89f86175fcc95a2674198890d1d6a2fc923",
+        "names": []
       }
     },
     {
@@ -89,6 +106,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "87043aec0fb98865140fe78635551877fce77504d6b13dfa05fd51b237c504f4",
+        "names": []
       }
     },
     {
@@ -119,6 +140,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "772f413250eff9b03c00f481371e24539a73a2eaffdc845106a120776f4f12a5",
+        "names": []
       }
     }
   ]
