@@ -137,6 +137,8 @@ async function nativeToolbarDrag(win, source, target, { targetPosition }) {
     if (!root) throw new Error('Actual React root missing')
     const read = (event, phase) => events.push({
       type: event.type, phase, altKey: event.altKey,
+      // 松手那一刻还亮着的落点框（应用收到 drop 之前读）。
+      litLeft: event.type === 'drop' && phase === 'capture' ? parseFloat(document.querySelector('[data-timeline-outline="landing"]')?.style.left) : undefined,
       action: event.target.closest?.('[data-toolbar-action]')?.getAttribute('data-toolbar-action'),
       types: Array.from(event.dataTransfer?.types ?? []),
     })
@@ -167,6 +169,15 @@ async function nativeToolbarDrag(win, source, target, { targetPosition }) {
   assert.equal(await sourceTransform(), before, 'Dragging the toolbar action must leave its source node in place')
   return events
 }
+/** 拖过片尾：接在最后一段后面（主行不留尾部空档）。亮着的框、松手落的位置、最后一段的结尾，三样同一个数。 */
+async function expectLandedAfterLast(win, clip, events, pointed) {
+  const baseline = timeline(win).locator('[data-clip-id="baseline"]')
+  const end = await startFrameOf(win, baseline) + await framesLongOf(win, baseline)
+  assert.ok(pointed > end, 'The pointer must be beyond the end of the film')
+  const framePx = await baseline.evaluate((el) => (parseFloat(el.style.width) + 1) / 60)
+  const lit = Math.round(events.find((event) => event.type === 'drop' && event.phase === 'capture').litLeft / framePx)
+  assert.deepEqual({ lit, landed: await startFrameOf(win, clip) }, { lit: end, landed: end }, 'The lit box and the landed clip must both start where the last clip ends')
+}
 async function freeMainRowPoint(win, track) {
   const baseline = timeline(win).locator('[data-clip-id="baseline"]')
   await expect(baseline).toBeVisible()
@@ -185,7 +196,7 @@ async function freeMainRowPoint(win, track) {
   assert.ok(hittable, 'The requested free drop frame must be visible empty track space')
   assert.ok(lane.x + targetPosition.x > baselineRect.x + baselineRect.width, 'Free drop must be beyond the occupied baseline')
   assert.equal(Math.floor(targetPosition.x / scale), frame, 'Use the production floor(pixel / scale) frame convention')
-  return { targetPosition, frame }
+  return { targetPosition, pointed: frame }
 }
 async function fit(win) {
   const fitButton = canvasFitViewButton(win)
@@ -409,13 +420,13 @@ try {
       const freeDrop = await freeMainRowPoint(win, mainRow)
       const dragEvents = await nativeToolbarDrag(win, source, mainRow, freeDrop)
       await expectLatestResult()
-      assert.equal(await startFrameOf(win, latest), freeDrop.frame, 'Native drag must land on the frame under the pointer')
+      await expectLandedAfterLast(win, latest, dragEvents, freeDrop.pointed)
       const draggedProof = await proveProbe(latest, 'native drag produced the latest-result timeline clip')
       await expect(win.getByText(uiText(locale, 'timelineEditor.addedAtPosition'), { exact: true }).first()).toBeVisible()
       await shot(win, `${locale}-native-drag-global-timeline`)
       await undo(win, locale)
       await expectAbsent(latest, { provenBy: draggedProof, message: 'One UI Undo removes the native dragged clip' })
-      record(`${locale} Latest main result: native icon drag lands under the pointer (frame 75), source stays still, one UI Undo restores baseline`, { nativeEvents: dragEvents })
+      record(`${locale} Latest main result: native icon drag dropped past the end (frame 75) lands after the last clip, as lit, source stays still, one UI Undo restores baseline`, { nativeEvents: dragEvents })
       // 用户 10-12 拍板「悬停也能拖」：未选中（浮条不在）的节点，悬停就能把它拖进时间轴。
       await clearSelection(win)
       await expectAbsent(win.locator('article.generation-canvas-v2-node[data-selected="true"]'), {
@@ -445,12 +456,12 @@ try {
       await node(win, 'image').hover({ position: { x: hoverRect.width / 2, y: hoverRect.height / 2 } })
       const hoverEvents = await nativeToolbarDrag(win, hoverSource, mainRow, hoverDrop)
       await expectLatestResult()
-      assert.equal(await startFrameOf(win, latest), hoverDrop.frame, 'Hover native drag must land on the frame under the pointer')
+      await expectLandedAfterLast(win, latest, hoverEvents, hoverDrop.pointed)
       const hoverProof = await proveProbe(latest, 'hover native drag produced the latest-result timeline clip')
       await shot(win, `${locale}-hover-drag-global-timeline`)
       await undo(win, locale)
       await expectAbsent(latest, { provenBy: hoverProof, message: 'One UI Undo removes the hover-dragged clip' })
-      record(`${locale} Unselected node: hover shows the drag handle, native drag lands under the pointer, source stays still, one UI Undo restores baseline`, { nativeEvents: hoverEvents })
+      record(`${locale} Unselected node: hover shows the drag handle, native drag past the end lands after the last clip, as lit, source stays still, one UI Undo restores baseline`, { nativeEvents: hoverEvents })
       await collapseTimeline(win)
       const clipTarget = node(win, 'clip').locator('[data-testid="clip-node-axis-content"]')
       const clipEvents = await nativeToolbarDrag(win, await select(win, 'image'), clipTarget, { targetPosition: { x: 120, y: 70 } })
