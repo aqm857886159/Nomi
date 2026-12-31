@@ -524,7 +524,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               <IconPlayerPlay size={12} stroke={1.8} />
               {t('storyboardEditor.playback.start')}
             </button>
-            <StoryboardFilmAspect plan={plan} imageModelOptions={imageModelOptions} videoModelOptions={videoModelOptions} onChange={edit => {
+            <StoryboardFilmAspect plan={plan} rows={rows} imageModelOptions={imageModelOptions} videoModelOptions={videoModelOptions} defaultModels={defaultModels} onChange={edit => {
               const next = editPlan(edit)
               const aspect = next && planDefaultAspect(next)
               if (isPreviewAspectRatio(aspect)) useWorkbenchStore.getState().setCompositionAspect(aspect, 'storyboard')

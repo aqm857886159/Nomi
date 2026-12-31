@@ -7,10 +7,14 @@ import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan
 import type { EditStoryboardPlan } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { overriddenAspectCount, planDefaultAspect, setPlanDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import { localizeAutoOption } from '../../generationCanvas/nodes/parameterOptionPresentation'
+import type { StoryboardRowRuntime } from './exec/storyboardRowStatus'
+import type { StoryboardDefaultModels } from './shotRow/useStoryboardDefaultModel'
 import { modelDefaultAspect, projectAspectOptions, storyboardBulkAspectOptions } from './storyboardBulkAspectOptions'
 
-export default function StoryboardFilmAspect({ plan, imageModelOptions, videoModelOptions, onChange }: {
+export default function StoryboardFilmAspect({ plan, rows, imageModelOptions, videoModelOptions, defaultModels, onChange }: {
   plan: StoryboardPlan
+  rows: readonly StoryboardRowRuntime[]
+  defaultModels?: StoryboardDefaultModels
   imageModelOptions: ModelOption[]
   videoModelOptions: ModelOption[]
   onChange: EditStoryboardPlan
@@ -21,13 +25,13 @@ export default function StoryboardFilmAspect({ plan, imageModelOptions, videoMod
   const readMappings = useVendorMappingsReader()
   const options = useMemo(() => {
     const autoLabel = t('generationCommon.parameters.auto')
-    const fallback = modelDefaultAspect(plan, imageModelOptions, videoModelOptions, readMappings)
+    const fallback = modelDefaultAspect(plan, rows, imageModelOptions, videoModelOptions, defaultModels, readMappings)
     const modelDefault = fallback
       ? t('storyboardEditor.aspectScope.modelDefaultWith', { aspect: localizeAutoOption(fallback, fallback, autoLabel).text })
       : t('storyboardEditor.aspectScope.modelDefault')
     return storyboardBulkAspectOptions(projectAspectOptions(plan, imageModelOptions, videoModelOptions, readMappings), aspect, autoLabel)
       .map(option => option.value === '' ? { ...option, label: modelDefault } : option)
-  }, [plan, imageModelOptions, videoModelOptions, readMappings, aspect, t])
+  }, [plan, rows, imageModelOptions, videoModelOptions, defaultModels, readMappings, aspect, t])
   if (plan.shots.length === 0) return null
   return <>
     <span data-storyboard-aspect-default={aspect || 'model-default'}>
