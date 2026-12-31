@@ -28,6 +28,7 @@ import { spendDecisionByPolicy, type SpendDecisionByPolicy } from "../shared/age
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { POLICY_SETTLEMENT_TIMEOUT_MS, type CanvasHandOver } from "./canvasHandOver";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
+import { StoryboardRunsUnavailableError } from "./storyboardRuns";
 import { shotCandidateFactsOf, type ShotCandidateFacts } from "./generationShotCandidateFacts";
 
 /**
@@ -141,6 +142,7 @@ function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }
     fallbackCode: 'generation_execution_failed',
     classify: (value) => productionTaskAbsenceCode(value)
       ? 'generation_operation_not_found'
+      : value instanceof StoryboardRunsUnavailableError ? 'generation_state_unreadable'
       : value instanceof GenerationProviderCapabilityError || value instanceof GenerationProviderObservationError
         ? 'generation_provider_unavailable'
         : value instanceof ProductionGenerationAuthorizationError || value instanceof GenerationRuntimeBindingError

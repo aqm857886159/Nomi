@@ -283,17 +283,16 @@ export function standingShotIds(run: Pick<ProductionRun, "generationPlan">): str
 /**
  * 这一镜有没有被送去生成过（生成过 / 正在生成）。再出价时先问没送过的（Q5）。三种都算：制作流程的付费门批过；
  * 卡 / 策略交给了画布、没被确定地退回来（交到了、结果未知、还在交）；画布认领过（用户在节点上生成过）。
+ * 卡交出去的那一笔留下的认领不单独算：供应商说忙、没收、停下来了的，认领还在，东西没送到——听那一笔交接的结局。
  */
 export function shotEverSent(run: Pick<ProductionRun, "gates" | "generationPlan">, shotId: string): boolean {
   if (everAuthorized(run, shotId)) return true;
   const plan = run.generationPlan;
   if (!plan) return false;
-  if (claimOf(plan, shotId)?.by === "canvas") return true;
-  return (plan.presentations ?? []).some((presentation) => {
-    const handOver = latestHandOver(presentation, shotId);
-    const outcome = handOver?.settled?.outcome;
-    return Boolean(handOver) && outcome !== "not_sent" && outcome !== "withdrawn";
-  });
+  const claim = claimOf(plan, shotId);
+  if (claim?.by === "canvas" && claim.via !== "handover") return true;
+  return (plan.presentations ?? []).some((presentation) => (presentation.handOvers ?? []).some((handOver) =>
+    handOver.shotId === shotId && handOver.settled?.outcome !== "not_sent" && handOver.settled?.outcome !== "withdrawn"));
 }
 
 /**

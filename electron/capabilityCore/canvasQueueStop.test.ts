@@ -1,8 +1,7 @@
 import fs from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
-import { CANVAS_TEST_PROJECT as PROJECT, setupCanvasShots } from "./canvasShotTestUtils";
+import { CANVAS_TEST_PROJECT as PROJECT, sentWithin, setupCanvasShots, vendorRefusal } from "./canvasShotTestUtils";
 import { canvasRunIdFor, openCanvasRuns } from "../productionRun/canvasShotRunIndex";
-import { VendorRequestError } from "../vendor/vendorHttp";
 
 // 停一笔画布生成：确定没交到供应商手里的真停、一次都不再发；收下了的、说不清收没收下的一律不动。
 // 真仓库、真提交出口、真退避，只有供应商是假的。
@@ -13,10 +12,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-const refusal = (httpStatus: number, busy: boolean) => new VendorRequestError(`HTTP ${httpStatus}`, {
-  vendorKey: "acme", method: "POST", url: "x", httpStatus, upstreamMsg: `HTTP ${httpStatus}`, category: busy ? "rate_limit" : "server", retryable: true,
-} as ConstructorParameters<typeof VendorRequestError>[1], { httpStatus, taskIdReturned: false, envelopeFailure: false, ...(busy ? { concurrencyBusy: true } : {}) });
-const busy = () => refusal(429, true);
+const busy = () => vendorRefusal(429);
 const accepted = (id: string) => ({ id, kind: "text_to_image", status: "queued" as const, assets: [], raw: {} });
 
 function setup() {
@@ -30,8 +26,10 @@ function setup() {
 function held(h: ReturnType<typeof setup>) {
   let answer!: (value: ReturnType<typeof accepted>) => void;
   let fail!: (error: unknown) => void;
-  h.vendor.answer = () => new Promise((resolve, reject) => { answer = resolve as typeof answer; fail = reject; });
-  return { accept: (id: string) => answer(accepted(id)), refuse: (error: unknown) => fail(error) };
+  const arrived = new Promise<void>((here) => {
+    h.vendor.answer = () => new Promise((resolve, reject) => { answer = resolve as typeof answer; fail = reject; here(); });
+  });
+  return { arrived, accept: (id: string) => answer(accepted(id)), refuse: (error: unknown) => fail(error) };
 }
 
 it("供应商说忙、本机排着再试的那一笔：停了一次都不再发，这张卡马上能再点", async () => {
@@ -55,7 +53,7 @@ it("供应商说忙、本机排着再试的那一笔：停了一次都不再发�
 it.each([
   ["忙、没收", (vendor: ReturnType<typeof held>) => vendor.refuse(busy()), true],
   ["收下了", (vendor: ReturnType<typeof held>) => vendor.accept("task-1"), false],
-  ["没有回音", (vendor: ReturnType<typeof held>) => vendor.refuse(refusal(504, false)), false],
+  ["没有回音", (vendor: ReturnType<typeof held>) => vendor.refuse(vendorRefusal(504)), false],
 ] as const)("停的时候那一下正在路上，供应商回「%s」", async (_answer, reply, stops) => {
   const h = setup();
   const vendor = held(h);
@@ -66,8 +64,7 @@ it.each([
   expect(h.run("on-the-wire").status).not.toBe("cancelled");
   reply(vendor);
   await click;
-  await new Promise((resolve) => setTimeout(resolve, 1_300));
-  expect(h.vendor.executes).toHaveLength(1);
+  expect(await sentWithin(() => h.vendor.executes.length, 1_300)).toBe(0);
   expect(h.run("on-the-wire").status === "cancelled").toBe(stops);
   expect(h.stopped()).toEqual(stops ? ["on-the-wire"] : []);
 });
@@ -84,7 +81,7 @@ it("让助手停：正在重试的那一下有了回音才算数", async () => {
   h.vendor.answer = async () => { throw busy(); };
   await h.submit("node-a", "retrying");
   const vendor = held(h);
-  await vi.waitFor(() => expect(h.vendor.executes).toHaveLength(2), { timeout: 3_000 });
+  await vendor.arrived;
   const stopping = h.runs.stopRuns({ projectId: PROJECT, canvasRunIds: [canvasRunIdFor("retrying")] });
   setTimeout(() => vendor.refuse(busy()), 150);
   await stopping;

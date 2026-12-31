@@ -1,11 +1,11 @@
-// 他说「出到哪了」「停掉」「再加一镜」，助手手里只有这份分镜的号（搭台见 hisOwnStoryboard.testkit.ts）。
+// 他说「出到哪了」「停掉」「再加一镜」，助手手里只有这份分镜的号（搭台见 testSupport/hisOwnStoryboard.testkit.ts）。
 //
 // 每一条都拿三样对照：助手听到的回话、主进程的账本、供应商真收到几笔。
 // 修之前：助手起草的，停掉说「取消了，没花钱」，两镜照跑照扣；他自己新建的、复制出来的，说没有这份任务。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { cardOf, designOf, nodes, nomi, placeOnCanvas, PROJECT, reopen, shotIdOf, STORYBOARDS, VENDOR, vendorHandsOutTickets, vendorKeepsWorking, vendorRefusal } from './hisOwnStoryboard.testkit'
-import { canvasTestRequest } from '../../../../electron/capabilityCore/canvasShotTestUtils'
+import { cardOf, designOf, nodes, nomi, placeOnCanvas, PROJECT, projectClosed, reopen, shotIdOf, STORYBOARDS, VENDOR, vendorHandsOutTickets, vendorKeepsWorking } from './testSupport/hisOwnStoryboard.testkit'
+import { canvasTestRequest, sentWithin, vendorRefusal } from '../../../../electron/capabilityCore/canvasShotTestUtils'
 import { openCanvasRuns } from '../../../../electron/productionRun/canvasShotRunIndex'
 import { addAnchor, updateAnchor, updateShotAt } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { setCanvasBatchConcurrencyForE2E } from '../../generationCanvas/components/canvasProductionScope'
@@ -91,8 +91,7 @@ describe.each(STORYBOARDS)('%s分镜，两镜交出去以后', (_from, build) =>
     expect(await stop(id)).toMatchObject({ coming: [1], stopped: [2] })
     vendor.finish()
     await vi.waitFor(() => expect(cardOf(id, 0).status).toBe('success'))
-    await new Promise(done => setTimeout(done, 200))
-    expect(sent()).toBe(1)
+    expect(await sentWithin(sent, 200)).toBe(0)
     expect(await progress(id)).toMatchObject({ running: [], done: ['shot-1'] })
   })
 
@@ -104,11 +103,9 @@ describe.each(STORYBOARDS)('%s分镜，两镜交出去以后', (_from, build) =>
     await vi.waitFor(() => expect(open().flatMap(run => run.jobs).some(job => job.providerBusyCount)).toBe(true))
 
     const reply = await stop(id)
-    const before = sent()
 
     expect({ coming: reply.coming.length, stopped: reply.stopped.length }).toEqual({ coming: 1, stopped: 1 })
-    await new Promise(done => setTimeout(done, 1_600))
-    expect(sent()).toBe(before)
+    expect(await sentWithin(sent, 1_600)).toBe(0)
   })
 
   it('补：加的一镜进这份分镜，在跑的两镜不动；接着只出新的那一镜', async () => {
@@ -162,8 +159,7 @@ describe('现算最容易漏的几种', () => {
 
     expect(reply).toMatchObject({ coming: [2], stopped: [2] })
     vendor.finish()
-    await new Promise(done => setTimeout(done, 200))
-    expect(sent()).toBe(1)
+    expect(await sentWithin(sent, 200)).toBe(0)
   })
 
   it('同一镜连出两版：两笔都在跑，停的时候一笔不漏', async () => {
@@ -267,6 +263,31 @@ describe('现算最容易漏的几种', () => {
       expect(words).toMatch(/may have (already )?received/)
       expect(words).not.toMatch(/nothing was (charged|spent)|cost nothing/)
     }
+  })
+
+  it('项目关着、窗口答不上来：说现在说不准，不说没在跑、也不说停了；拿着其中一镜的号照样能停', async () => {
+    const id = await hisOwn()
+    vendorKeepsWorking()
+    const { operations } = await generate(id)
+    await vi.waitFor(() => expect(sent()).toBe(2))
+    projectClosed.close()
+
+    for (const toolName of ['check_job', 'cancel_job'] as const) {
+      const reply = await nomi.assistant.call('canvas', toolName, { domain: 'generation', jobId: id })
+      expect(reply).toMatchObject({ ok: false, said: expect.stringMatching(/could not read which generations.*already sent keep running and are billed/s) })
+    }
+    expect((await said('cancel_job', operations[0])).words).toMatch(/cannot be recalled and will still be billed/)
+    await projectClosed.open()
+    expect(await progress(id)).toMatchObject({ running: ['shot-1', 'shot-2'] })
+  })
+
+  it('助手起草的那份整个删了、一笔都没出过：说没有在跑的，不说没有这份任务', async () => {
+    const id = await draftedByAssistant()
+    for (const { id: card } of nodes()) useGenerationCanvasStore.getState().deleteNode(card)
+    useWorkbenchStore.getState().deleteStoryboardDesign(id, 'doc')
+
+    expect((await said('cancel_job', id)).words).toContain('Nothing was generating or waiting to be sent')
+    expect(await progress(id)).toEqual({ running: [], done: [], look: [] })
   })
 
   it('旧版本里停过的助手分镜（主进程那份草稿已记成取消）：升级以后照样能出、能查、能补', async () => {

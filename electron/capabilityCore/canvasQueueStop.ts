@@ -31,7 +31,7 @@ export function createCanvasStop(deps: {
   read: ProductionRunRepository["read"];
   executeOn: ExecuteOn;
   withdrawConsent: (projectId: string, runId: string, end: ConsentEnd) => boolean;
-  /** 不再排了：节点的占位、租约、「没收尾」标记都放掉，创作者马上能再点。 */
+  /** 不再排了：节点的占位、租约都放掉，创作者马上能再点。 */
   released: (run: ProductionRun) => void;
   /** 告诉画布这几笔从没发出去。 */
   withdrawn: (projectId: string, runIds: readonly string[]) => void;
@@ -64,6 +64,8 @@ export function createCanvasStop(deps: {
       settlement: { outcome: "withdrawn", withdrawnBy: by }, executeOn: deps.executeOn, now: deps.now,
     });
     deps.released(left);
+    // 「没收尾」标记和收回同意同一个口放：这一笔已经取消，走它只做收尾那一段。
+    deps.withdrawConsent(projectId, runId, { outcome: "withdrawn", by });
     return true;
   }
 

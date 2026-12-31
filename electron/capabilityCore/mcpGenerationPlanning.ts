@@ -45,6 +45,7 @@ import {
   handleReadOperation,
   readinessReceiptFields,
 } from "./generationGateProjections";
+import { dispatchStoryboardRuns } from "./storyboardRuns";
 import { refusePausedCandidate } from "../catalog/pausedModelRefusal";
 import type { DocumentPlansAuthoring, PlanningCallContext } from "./generationPlanningDependencies";
 import type { GenerationOperation } from "./generationOperationTypes";
@@ -382,10 +383,13 @@ async function dispatchOperationCapability(
       { sourceDocumentId, editReader: input.editReader, turnId: desktopEditTurn(input, lease)?.turnId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer, ctx.deps),
   });
   if (docResult !== undefined) return docResult;
+  const extend = (plan: GenerationOperation) => handleExtendOperation(ctx, plan, lease, params);
+  const ofStoryboard = await dispatchStoryboardRuns(ctx.deps, lease, input.capability, operationId, current, extend);
+  if (ofStoryboard !== undefined) return ofStoryboard;
   if (!current) throw new GenerationOperationNotFoundError();
   switch (input.capability) {
     case "extend":
-      return handleExtendOperation(ctx, current, lease, params);
+      return extend(current);
     case "present":
       return handlePresentOperation(ctx, input, lease, operationId, addressed);
     case "plan":
@@ -400,7 +404,6 @@ async function dispatchOperationCapability(
       return startSealedGenerationOperation({ current, operationId, start: ctx.deps.start ? () => ctx.deps.start!(current, lease) : undefined });
     case "withdraw": {
       // 宿主内部用（不在任何模型可见的方法表里）：问这句话的那个回合没了 → 收回这一次出价，计划留着。
-      if (current.sourceDocumentId) return { operation: current, taskRef: generationTaskReference(operationId), nextAction: "present" };
       const reason = params.reason === "user_wrote" || params.reason === "stopped" ? params.reason : "user_closed";
       return { operation: await ctx.deps.operations.withdraw(lease.projectId, operationId, ctx.now(), reason), taskRef: generationTaskReference(operationId), nextAction: "present" };
     }

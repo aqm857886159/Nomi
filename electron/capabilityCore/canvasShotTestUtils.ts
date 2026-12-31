@@ -19,6 +19,7 @@ import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 import type { CanvasShotSettledNotice } from "../shared/canvas/canvasShotSettled";
 import type { CanvasShotsWithdrawnNotice } from "../shared/contracts/canvasHandOver";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
+import { VendorRequestError } from "../vendor/vendorHttp";
 
 export const CANVAS_TEST_PROJECT = "project-1";
 
@@ -28,6 +29,18 @@ type CanvasTestVendor = {
   answer: (call: number) => Promise<CanvasTaskResult>;
   poll: (taskId: string, call: number) => CanvasTaskResult;
 };
+
+/** 供应商那头回的一次错：429 = 现在满了（明确没收），504 = 中间断了（收没收下说不清）。 */
+export const vendorRefusal = (httpStatus: 429 | 504, upstreamMsg = `HTTP ${httpStatus}`, vendorKey = "acme") => new VendorRequestError(upstreamMsg,
+  { vendorKey, method: "POST", url: "x", httpStatus, upstreamMsg, category: httpStatus === 429 ? "rate_limit" : "server", retryable: true } as ConstructorParameters<typeof VendorRequestError>[1],
+  { httpStatus, taskIdReturned: false, envelopeFailure: false, ...(httpStatus === 429 ? { concurrencyBusy: true } : {}) });
+
+/** 过一段时间再数：供应商又多收到了几笔。要证的是「没有再发」，等不到一个信号，只能等过下一次再试的时候。 */
+export async function sentWithin(sent: () => number, ms: number): Promise<number> {
+  const before = sent();
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  return sent() - before;
+}
 
 export function canvasTestRequest(nodeId: string, prompt = "a red cube", extras: Record<string, unknown> = {}): CanvasShotRequest {
   return { kind: "text_to_image", prompt, extras: { nodeId, projectId: CANVAS_TEST_PROJECT, modelKey: "img-model", idempotencyKey: "k", ...extras } };

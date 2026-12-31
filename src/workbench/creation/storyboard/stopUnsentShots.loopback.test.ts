@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 // 搭台里换掉了 Electron，得排在别的前面。
-import { cardOf, designOf, nodes, nomi, placeOnCanvas, PROJECT, STORYBOARDS, vendorHandsOutTickets, vendorKeepsWorking, vendorRefusal } from './hisOwnStoryboard.testkit'
+import { cardOf, designOf, nodes, nomi, placeOnCanvas, PROJECT, STORYBOARDS, vendorHandsOutTickets, vendorKeepsWorking } from './testSupport/hisOwnStoryboard.testkit'
+import { sentWithin, vendorRefusal } from '../../../../electron/capabilityCore/canvasShotTestUtils'
 import { openCanvasRuns } from '../../../../electron/productionRun/canvasShotRunIndex'
 import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
 import { waitsForProvider } from '../../generationCanvas/model/progressView'
@@ -15,7 +16,8 @@ import { generateShotRow } from './exec/storyboardRowActions'
 // 真窗口代码、真主进程、真账本，只有供应商是假的。
 
 const sent = () => nomi.main.vendor.executes.length
-const wait = (ms: number) => new Promise(done => setTimeout(done, ms))
+/** 够它再试两回。 */
+const RETRIES_MS = 2_600
 const canvas = () => useGenerationCanvasStore.getState()
 const queue = () => useGenerationQueueStore.getState()
 const rows = () => buildTaskCenterView({ projectId: PROJECT, entries: queue().entries, batches: queue().batches, nodes: nodes(), fallbackTitle: '镜', now: Date.now() }).rows
@@ -55,10 +57,8 @@ it.each(WAYS)('%s：供应商空出来以后也不再发', async (_way, stop) =>
 
   stop(card, designId)
   await vi.waitFor(() => expect(rowOf(card)).toMatchObject({ group: 'done', outcome: 'cancelled' }))
-  const before = sent()
   vendorHandsOutTickets()
-  await wait(2_600)
-  expect(sent()).toBe(before)
+  expect(await sentWithin(sent, RETRIES_MS)).toBe(0)
   expect(openRuns()).toEqual([])
 })
 
@@ -72,7 +72,7 @@ it('删了又撤销：卡回到能点生成的样子，不自己又发出去；�
 
   vendorHandsOutTickets()
   canvas().undo()
-  await wait(2_600)
+  expect(await sentWithin(sent, RETRIES_MS)).toBe(0)
   expect(nodes().find(node => node.id === card)).toMatchObject({ status: 'idle', runs: [] })
   expect(rowOf(card)?.outcome).toBe('cancelled')
   const before = sent()
@@ -86,7 +86,7 @@ it('已经收下的那一笔，删卡不取消；撤销以后结果照样落回�
   generate(designId)
   await vi.waitFor(() => expect(sent()).toBe(1))
   canvas().deleteNode(card)
-  await wait(50)
+  expect(await sentWithin(sent, 50)).toBe(0)
   expect(rowOf(card)?.outcome).toBeUndefined()
   vendor.finish()
   await vi.waitFor(() => expect(rowOf(card)?.group).toBe('done'))
@@ -100,18 +100,17 @@ it('取消时那一下正在路上、供应商没给回音：收没收下说不�
   generate(designId)
   await waitingForTheProvider(card)
   let noAnswer!: (error: unknown) => void
-  nomi.main.vendor.answer = () => new Promise((_, reject) => { noAnswer = reject })
-  const before = sent()
-  await vi.waitFor(() => expect(sent()).toBe(before + 1), { timeout: 5_000 })
+  await new Promise<void>(arrived => {
+    nomi.main.vendor.answer = () => new Promise((_, reject) => { noAnswer = reject; arrived() })
+  })
 
   queue().cancelEntry(rowOf(card)!.batchId, card)
   noAnswer(vendorRefusal(504, 'upstream timed out'))
-  await wait(2_600)
+  expect(await sentWithin(sent, RETRIES_MS)).toBe(0)
   const [{ runId }] = openRuns()
   expect(nomi.main.repository.read(PROJECT, runId)).toMatchObject({ status: 'draft', jobs: [{ status: 'submission_unknown' }] })
   expect(rowOf(card)).toMatchObject({ group: 'running', outcome: undefined })
   expect(nodes().find(node => node.id === card)).toMatchObject({ status: 'running', runs: [{ status: 'running' }] })
-  expect(sent()).toBe(before + 1)
   // 窗口还会替他再问两分钟才认「没取回来」：这一条不等它。
   stopUnsentTask(card, queue().entries[0].runRecordId!)
 })

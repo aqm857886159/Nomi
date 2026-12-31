@@ -1,10 +1,10 @@
-// 助手替他生成分镜里的一镜，从 `generate` 一路走到供应商那头（搭台见 hisOwnStoryboard.testkit.ts）。
+// 助手替他生成分镜里的一镜，从 `generate` 一路走到供应商那头（搭台见 testSupport/hisOwnStoryboard.testkit.ts）。
 //
 // 分镜有三种来路：助手起草的、他自己新建的、复制出来的。后两种只在文稿里，主进程没有草稿。
 // 修之前只有第一种出得来卡，另两种回「3D-BOX 预演查不了，过会儿再试」，再试多少次都一样（0.25.1 起；真用户 12-28 报来过）。
 import { describe, expect, it, vi } from 'vitest'
 
-import { cardOf, nomi, PICTURE, placeOnCanvas, shotIdOf, STORYBOARDS, VENDOR } from './hisOwnStoryboard.testkit'
+import { cardOf, nomi, PICTURE, placeOnCanvas, shotIdOf, STORYBOARDS, VENDOR } from './testSupport/hisOwnStoryboard.testkit'
 import { DIRECTOR_PREVIEW_META_KEY } from '../../generationCanvas/nodes/director/model/directorNodeMeta'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 

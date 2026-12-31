@@ -38,7 +38,7 @@ const catalogModels = vi.hoisted(() => ([
   { modelKey: 'fixture-video', labelZh: '假出片', kind: 'video', vendorKey: 'fixture-vendor', meta: { archetypeId: 'seedance-2' },
     enabled: true, published: true, publishedModes: ['image_to_video'], availability: { usable: true }, createdAt: 't', updatedAt: 't' },
 ]))
-vi.mock('../../api/modelCatalogApi', () => ({
+vi.mock('../../../api/modelCatalogApi', () => ({
   listWorkbenchModelCatalogModels: async ({ kind, vendorKey }: { kind?: string; vendorKey?: string } = {}) =>
     catalogModels.filter(model => (!kind || model.kind === kind) && (!vendorKey || model.vendorKey === vendorKey)),
   getWorkbenchAgentModelSnapshot: async (knownRevision?: number) => {
@@ -51,45 +51,45 @@ vi.mock('../../api/modelCatalogApi', () => ({
   getWorkbenchModelCatalogHealth: async () => ({ ok: true, counts: { vendors: 1, enabledVendors: 1, models: 2, enabledModels: 2, mappings: 2, enabledMappings: 2, enabledApiKeys: 0 },
     byKind: ['image', 'video'].map(kind => ({ kind, enabledModels: 1, executableModels: 1 })), issues: [] }),
 }))
-vi.mock('../../api/vendorPreferenceApi', () => ({ getVendorPreference: async () => ({ orderedVendorKeys: [] }) }))
+vi.mock('../../../api/vendorPreferenceApi', () => ({ getVendorPreference: async () => ({ orderedVendorKeys: [] }) }))
 
-import { extendedLaneInputs } from '../../../../tests/setup/extendedLanePorts'
-import { buildWorld } from '../../../../tests/world'
-import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from '../../../../electron/agentLane/laneExtendedDesktopPorts'
-import { setMainWindow } from '../../../../electron/appWindowRegistry'
-import * as canvasCore from '../../../../electron/capabilityCore/canvasShotRunApi'
-import { CANVAS_TEST_PROJECT, setupCanvasShots } from '../../../../electron/capabilityCore/canvasShotTestUtils'
-import type { CanvasTaskResult } from '../../../../electron/capabilityCore/canvasTransportProvider'
-import { withFixedCatalog } from '../../../../electron/capabilityCore/generationFixedCatalog.testkit'
-import { createPiGenerationTransportAdapterForTest } from '../../../../electron/capabilityCore/generationPlanning.testkit'
-import { createGenerationPlanningHandler } from '../../../../electron/capabilityCore/mcpGenerationTools'
-import { createModuleRegistry } from '../../../../electron/capabilityCore/moduleRegistry'
-import type { ProjectLeaseV2 } from '../../../../electron/capabilityCore/projectLease'
-import { resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../../electron/events/eventLogRepository'
-import { registerEventsIpc } from '../../../../electron/events/eventsIpc'
-import { runtimeBridge } from '../../../../electron/preload/runtimeBridge'
-import { createProductionGenerationOperationStore } from '../../../../electron/productionRun/productionGenerationOperationStore'
-import { registerProductionRunIpc } from '../../../../electron/productionRun/productionRunIpc'
-import { LaneDomainFailure, renderLaneToolFailure } from '../../../../electron/shared/agentLane/laneToolContract'
-import { unknownSubmissionShotLabels } from '../../../../electron/shared/productionShotPhase'
-import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
-import { CANVAS_SHOTS_WITHDRAWN_OP } from '../../../../electron/shared/contracts/canvasHandOver'
-import { registerTaskIpcHandlers } from '../../../../electron/tasks/taskIpcHandlers'
-import { VendorRequestError } from '../../../../electron/vendor/vendorHttp'
-import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from '../../../config/modelCatalogCache'
-import { handleCapabilityApply } from '../../capability/capabilityApplyHandler'
-import { buildAgentModelEntries } from '../../generationCanvas/agent/availableModels'
-import { updateShotAt, addShot } from '../../generationCanvas/agent/storyboardPlanEdits'
-import { isGenerationNodeBusy } from '../../generationCanvas/components/canvasProductionScope'
-import { setCanvasEventProjectIdProvider, settleCanvasEventAppends } from '../../generationCanvas/events/canvasEventEmitter'
-import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
-import { initStopRemovedCards } from '../../generationCanvas/runner/stopRemovedCards'
-import { useSpendConfirmStore, type SpendConfirmRequest } from '../../generationCanvas/spend/spendConfirm'
-import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
-import { createProjectSessionTestHarness, testProjectBinding, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
-import { useWorkbenchStore } from '../../workbenchStore'
-import { runStoryboardBatch } from './exec/storyboardRowActions'
-import { deriveStoryboardRowRuntimes } from './exec/storyboardRowStatus'
+import { extendedLaneInputs } from '../../../../../tests/setup/extendedLanePorts'
+import { buildWorld } from '../../../../../tests/world'
+import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from '../../../../../electron/agentLane/laneExtendedDesktopPorts'
+import { setMainWindow } from '../../../../../electron/appWindowRegistry'
+import { createCanvasLedger } from '../../../../../electron/capabilityCore/canvasLedger'
+import * as canvasCore from '../../../../../electron/capabilityCore/canvasShotRunApi'
+import { CANVAS_TEST_PROJECT, setupCanvasShots, vendorRefusal } from '../../../../../electron/capabilityCore/canvasShotTestUtils'
+import type { CanvasTaskResult } from '../../../../../electron/capabilityCore/canvasTransportProvider'
+import { withFixedCatalog } from '../../../../../electron/capabilityCore/generationFixedCatalog.testkit'
+import { createPiGenerationTransportAdapterForTest } from '../../../../../electron/capabilityCore/generationPlanning.testkit'
+import { createGenerationPlanningHandler } from '../../../../../electron/capabilityCore/mcpGenerationTools'
+import { createModuleRegistry } from '../../../../../electron/capabilityCore/moduleRegistry'
+import type { ProjectLeaseV2 } from '../../../../../electron/capabilityCore/projectLease'
+import { resetEventLogStateForTests, setEventLogProjectDirResolverForTests } from '../../../../../electron/events/eventLogRepository'
+import { registerEventsIpc } from '../../../../../electron/events/eventsIpc'
+import { runtimeBridge } from '../../../../../electron/preload/runtimeBridge'
+import { createProductionGenerationOperationStore } from '../../../../../electron/productionRun/productionGenerationOperationStore'
+import { registerProductionRunIpc } from '../../../../../electron/productionRun/productionRunIpc'
+import { LaneDomainFailure, renderLaneToolFailure } from '../../../../../electron/shared/agentLane/laneToolContract'
+import { unknownSubmissionShotLabels } from '../../../../../electron/shared/productionShotPhase'
+import { stableShotId } from '../../../../../electron/shared/storyboard/storyboardSubjectIdentity'
+import { CANVAS_SHOTS_WITHDRAWN_OP } from '../../../../../electron/shared/contracts/canvasHandOver'
+import { registerTaskIpcHandlers } from '../../../../../electron/tasks/taskIpcHandlers'
+import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from '../../../../config/modelCatalogCache'
+import { handleCapabilityApply } from '../../../capability/capabilityApplyHandler'
+import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
+import { updateShotAt, addShot } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { isGenerationNodeBusy } from '../../../generationCanvas/components/canvasProductionScope'
+import { setCanvasEventProjectIdProvider, settleCanvasEventAppends } from '../../../generationCanvas/events/canvasEventEmitter'
+import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
+import { initStopRemovedCards } from '../../../generationCanvas/runner/stopRemovedCards'
+import { useSpendConfirmStore, type SpendConfirmRequest } from '../../../generationCanvas/spend/spendConfirm'
+import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
+import { createProjectSessionTestHarness, testProjectBinding, type ProjectSessionTestHarness } from '../../../project/projectSessionTestHarness'
+import { useWorkbenchStore } from '../../../workbenchStore'
+import { runStoryboardBatch } from '../exec/storyboardRowActions'
+import { deriveStoryboardRowRuntimes } from '../exec/storyboardRowStatus'
 
 export const PROJECT = CANVAS_TEST_PROJECT
 export const PICTURE = `nomi-local://asset/${PROJECT}/assets/out.png`
@@ -123,15 +123,17 @@ function createAssistant() {
   let page: Page = 'creation'
   let seq = 0
   const { repository, service } = nomi.main
-  const operations = createProductionGenerationOperationStore(service, { listRuns: projectId => repository.listRuns(projectId) })
-  // 读画布那几笔的三个口子与 generationDomain.ts 同一种接法。
+  // 停、读画布那几笔的口子与 generationDomain.ts 同一种接法。
+  const stop = (projectId: string, canvasRunIds: readonly string[]) => canvasCore.stopCanvasRuns({ projectId, canvasRunIds })
+  const operations = createProductionGenerationOperationStore(service, { listRuns: projectId => repository.listRuns(projectId), stopCanvasRuns: stop })
   const readRun = (runId: string) => { try { return repository.read(PROJECT, runId) } catch { return undefined } }
   const planning = createGenerationPlanningHandler(withFixedCatalog({ registry, operations,
     requestRenderer: (op, payload) => handleCapabilityApply(op, payload), requestRendererDecision: (op, payload) => handleCapabilityApply(op, payload),
     unknownShotsOf: operation => unknownSubmissionShotLabels(readRun(operation.operationId)),
     canvasRunStatusOf: (_operation, _lease, runId) => readRun(runId)?.status,
     readCanvasRun: (_operation, _lease, runId) => readRun(runId),
-    nodesOnTimeline: () => new Set<string>() }))
+    nodesOnTimeline: () => new Set<string>(),
+    canvasLedger: createCanvasLedger({ rootOf: () => nomi.main.root, readRun: (projectId, runId) => repository.read(projectId, runId), stop }) }))
   const generation = createPiGenerationTransportAdapterForTest(binding, { planning, leaseFor: () => lease })
   const ports = createLaneExtendedDesktopPorts({ ...extendedLaneInputs(binding), generation: () => generation,
     directorPreviewBlocks: async (...[operationId, shotIds, candidate]: Parameters<NonNullable<LaneExtendedDesktopPortsInput['directorPreviewBlocks']>>) => {
@@ -233,8 +235,11 @@ export async function reopen() {
   nomi.main.runs.recoverOrphans(PROJECT)
 }
 
+/** 他回到项目列表：窗口还在，手上没有打开的项目，问它这个项目的事一律答不上来。 */
+export const projectClosed = { close: () => session.close(), open: () => session.open(PROJECT) }
+
 type Held = { kind: string; done: (result: CanvasTaskResult) => void }
-let held: Held[] = []
+const held: Held[] = []
 const outcome = (id: string, kind: string, status: 'succeeded' | 'queued' | 'running') => ({ id, kind, status, raw: {},
   assets: status === 'succeeded' ? [{ type: kind.endsWith('video') ? 'video' as const : 'image' as const, url: PICTURE }] : [] })
 const kindOf = (call: number) => nomi.main.vendor.executes[call - 1].request.kind
@@ -252,10 +257,6 @@ export function vendorHandsOutTickets(busyFrom = Infinity) {
   }
   nomi.main.vendor.poll = id => outcome(id, 'text_to_image', 'running')
 }
-/** 供应商那头回的一次错：429 = 现在满了（明确没收），504 = 中间断了（收没收下说不清）。 */
-export const vendorRefusal = (httpStatus: 429 | 504, upstreamMsg: string) => new VendorRequestError(upstreamMsg,
-  { vendorKey: VENDOR, method: 'POST', url: 'x', httpStatus, upstreamMsg, category: httpStatus === 429 ? 'rate_limit' : 'server', retryable: true } as never,
-  { httpStatus, taskIdReturned: false, envelopeFailure: false, ...(httpStatus === 429 ? { concurrencyBusy: true } : {}) })
 /** 没收尾的都让它出完：供应商那条排队道和窗口里的整批是整个进程共用的，留着会卡住下一条。 */
 async function vendorFinishesEverything() {
   nomi.main.vendor.answer = async call => outcome(`late-${call}`, kindOf(call), 'succeeded')

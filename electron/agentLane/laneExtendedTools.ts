@@ -9,6 +9,7 @@ import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
 import { laneDecisionFacts, laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
+import { stopSentence, type GenerationStop } from '../shared/storyboardRunFacts'
 import type { HandedOverBatchProgress } from '../shared/productionGenerationPresentation'
 import type { CanvasWriteResult } from '../shared/agentCapabilities/canvasWrite'
 import { canvasWriteNextAction, canvasWriteReceiptText } from './laneCanvasTools'
@@ -157,13 +158,10 @@ function nextActionFor(
     case 'export_video':
       return { kind: 'job_running', userSees: 'The export is running; progress shows in the task list.', ...(typeof record.jobId === 'string' ? { jobId: record.jobId } : {}) }
     case 'cancel_job': {
-      // 交给过画布的生成：回执跟着逐镜实情走。有镜已经发给供应商时不许说「取消了」。
-      const stop = (record.operation as { stop?: { alreadySent: readonly { number: number }[]; notSent: readonly { number: number }[] } } | undefined)?.stop
-      if (stop?.alreadySent.length) {
-        const list = (shots: readonly { number: number }[]) => shots.map((shot) => shot.number).join(', ')
-        return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
-          userSees: `Not stopped: shot ${list(stop.alreadySent)} already sent to the provider, cannot be recalled and will still be billed.`
-            + (stop.notSent.length ? ` Shot ${list(stop.notSent)} was never sent and will not be.` : '') }
+      // 交给过画布的生成：回执跟着逐镜实情走。计划没有整份停掉，就不许说「取消了」。
+      const { stop, state } = (record.operation ?? {}) as { stop?: GenerationStop; state?: string }
+      if (stop && (stop.alreadySent.length || stop.unclear?.length || (state && state !== 'cancelled'))) {
+        return { kind: confirmed ? 'user_sees_confirm_card' : 'none', userSees: stopSentence(stop) }
       }
       return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
         userSees: confirmed

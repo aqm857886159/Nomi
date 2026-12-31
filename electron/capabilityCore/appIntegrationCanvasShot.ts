@@ -591,8 +591,6 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       nodesInFlight.get(`${projectId}\u0000${origin.nodeId}`)?.delete(runId);
       leases.delete(runId);
       bell.reclaimed(projectId, runId);
-      const root = deps.resolveProjectRoot(projectId);
-      if (root) markCanvasRunSettled(root, runId);
     },
   });
   const projectRoot = (id: string) => {

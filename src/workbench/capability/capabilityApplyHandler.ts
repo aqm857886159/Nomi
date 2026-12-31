@@ -57,6 +57,8 @@ import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdraw
 import { settleWithdrawnShots } from '../generationCanvas/runner/withdrawnShots'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
 import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskActions'
+import { STORYBOARD_CARDS_OP } from '../../../electron/shared/storyboardRunFacts'
+import { readStoryboardCards } from '../creation/storyboard/storyboardCards'
 import { arrangeAgentStoryboardDesign, extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
 import { readAgentPricedOverview, withStoryboardRowCosts } from '../creation/storyboard/exec/storyboardReceiptCosts'
 import { spendModelLine } from './spendCardModelLine'
@@ -471,6 +473,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (op === AREA_EDIT_OP) return editAreaForAgent(data)
   if (op === AREA_EDIT_WITHDRAW_OP) return withdrawAreaEdit(data)
   if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
+  if (op === STORYBOARD_CARDS_OP) return readStoryboardCards(data)
   if (op === 'storyboard.read-design') return readAgentStoryboardDesign(data)
   if (op === 'storyboard.read-priced') return readAgentPricedOverview({ ...(typeof data.documentId === 'string' ? { documentId: data.documentId } : {}) })
   if (op === 'storyboard.upsert-design') return withStoryboardRowCosts(data, upsertAgentStoryboardDesign(data))
