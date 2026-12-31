@@ -143,17 +143,6 @@
     },
     {
       "title": {
-        "zh-CN": "不进棚的产品广告",
-        "en": "Product ads without a studio"
-      },
-      "text": {
-        "zh-CN": "打光干净，产品的质感像真的。",
-        "en": "Clean light, and products that feel real."
-      },
-      "shot": "ad"
-    },
-    {
-      "title": {
         "zh-CN": "人物会演戏",
         "en": "Characters that act"
       },
@@ -164,10 +153,6 @@
       "shot": "acting"
     }
   ],
-  "missing": {
-    "zh-CN": "改一段现成的片子、接着往下拍：Nomi 里还没有。",
-    "en": "Editing an existing clip or extending it: not in Nomi yet."
-  },
   "weights": {
     "previous": {
       "zh-CN": "能下载，非商用许可",
@@ -216,15 +201,11 @@
         "en": "Pick MAGI-2.5 on a video node, add a first frame and prompt, check the estimate, generate."
       },
       "src": {
-        "zh-CN": "/assets/launch/magi-2-5-composer-zh.png",
-        "en": "/assets/launch/magi-2-5-composer-zh.png"
+        "zh-CN": "/assets/launch/magi-2-5-step-write-zh.webp",
+        "en": "/assets/launch/magi-2-5-step-write-en.webp"
       },
-      "width": 600,
-      "height": 236,
-      "note": {
-        "zh-CN": "",
-        "en": "Screenshot shows the Chinese UI."
-      },
+      "width": 1280,
+      "height": 724,
       "title": {
         "zh-CN": "写提示词",
         "en": "Write the prompt"
@@ -236,11 +217,11 @@
         "en": "Arrange it on the timeline and export the MP4 file."
       },
       "src": {
-        "zh-CN": "/assets/home/step-formats-zh.webp",
-        "en": "/assets/home/step-formats-en.webp"
+        "zh-CN": "/assets/launch/magi-2-5-step-export-zh.webp",
+        "en": "/assets/launch/magi-2-5-step-export-en.webp"
       },
-      "width": 1156,
-      "height": 584,
+      "width": 1280,
+      "height": 720,
       "title": {
         "zh-CN": "生成和导出",
         "en": "Generate and export"
@@ -350,7 +331,6 @@
     }
   ],
   "pendingSwaps": [
-    "第 9 段英文版现在用中文界面截图；带 MAGI-2.5 的新版发出后换英文真界面图",
     "没拍的片子现在是静帧或空框（带 data-launch-pending），有一个就不许 site:go；拍齐上传后填 clip、删 still"
   ],
   "shots": [
@@ -576,5 +556,13 @@
     "closeup",
     "acting"
   ],
-  "demo": "https://sand.ai/"
+  "demo": "https://sand.ai/",
+  "featureIntro": {
+    "zh-CN": "和上一代比，能给的参考多了。下面四样，各一条。",
+    "en": "Compared with the last version it takes more references. Four things to look at, one each."
+  },
+  "compareIntro": {
+    "zh-CN": "能给的参考素材多了，权重这一代没有放出来。",
+    "en": "It takes more references; this time the weights are not released."
+  }
 }

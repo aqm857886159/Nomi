@@ -45,12 +45,12 @@ const libraryOnlyCss = `
 .launch-thumb { flex: 0 0 auto; width: var(--space-7); padding: var(--space-1); border: 2px solid transparent; border-radius: var(--radius-control); }
 .launch-thumb img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-control); }
 .launch-tabs input:checked + .launch-thumb { border-color: var(--accent); }
-.launch-reel { overflow: clip; }
+.launch-reel { overflow: clip; margin-top: var(--space-4); }
 .reel-track { position: relative; }
 .reel-slide { display: none; position: absolute; top: 0; width: 66%; min-width: 0; text-align: center; }
 .reel-words { position: absolute; left: 0; bottom: var(--space-5); width: 100%; padding: var(--space-5) var(--space-3) var(--space-3); text-align: left; background: linear-gradient(to top, color-mix(in srgb, var(--bg-canvas) 80%, transparent), transparent); pointer-events: none; }
-.launch-reel > .launch-tabs { margin: var(--space-4) 0 var(--space-3); }
-.launch-reel > .actions { justify-content: center; }
+.launch-reel > .launch-tabs { align-items: center; margin: var(--space-4) 0 0; padding-inline: var(--space-3); }
+.launch-reel > .launch-tabs > .actions { margin: 0; }
 .launch-reel button:disabled { opacity: 0.4; cursor: default; }
 @media (max-width: 760px) { .reel-words { position: static; padding: var(--space-2) 0 0; background: none; } }
 .pair.wide-media, .launch-test { --words: start; --words-side: 0; }
@@ -58,6 +58,8 @@ const libraryOnlyCss = `
 .launch-ratio .launch-tabs { justify-content: var(--words, flex-start); margin: var(--space-3) 0 0; }
 .launch-ratio .words .actions { margin-top: var(--space-4); }
 .launch-test .words { text-align: start; }
+.launch-source { display: grid; grid-template-columns: 1fr 3fr; gap: var(--space-4); align-items: start; margin-top: var(--space-4); text-align: start; }
+@media (max-width: 760px) { .launch-source { grid-template-columns: minmax(0, 1fr); } }
 .launch-slot p { max-width: var(--track-prose); }
 .launch-slot { display: flex; align-items: center; justify-content: center; padding: var(--space-4); text-align: center; font: var(--type-caption); color: var(--fg-secondary); }
 /* 首屏：片子在上、名字两句话按钮在下，第一眼要同时看得见，所以按屏高收片子的宽。 */
@@ -77,7 +79,7 @@ const libraryOnlyCss = `
 .launch-recipe .prompt-block { margin: 0; align-self: center; }
 .launch-recipe .prompt-text { padding: var(--space-6) var(--space-3) var(--space-3); margin: 0; }
 .launch-recipe .prompt-block .copy-button { top: var(--space-2); bottom: auto; }
-.launch-links { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.launch-links { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
 .launch-table tbody th { word-break: keep-all; }
 .maker-line { margin-top: var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
 .page-hero .pair { align-items: center; }
@@ -148,8 +150,10 @@ const reelRules = [3, 4, 5, 6, 7].flatMap((count) => Array.from({ length: count 
   const at = (slide) => `.launch-reel[data-count="${count}"]:has(> .launch-tabs > input:nth-of-type(${picked + 1}):checked) .reel-slide:nth-child(${slide + 1})`
   return [
     `${at(picked)} { display: block; position: relative; margin-inline: auto; }`,
-    `${at((picked - 1 + count) % count)} { display: block; right: calc(83% + var(--space-3)); }`,
-    `${at((picked + 1) % count)} { display: block; left: calc(83% + var(--space-3)); }`,
+    `${at((picked - 1 + count) % count)} { display: block; right: calc(83% + var(--space-3)); opacity: 0.2; }`,
+    `${at((picked + 1) % count)} { display: block; left: calc(83% + var(--space-3)); opacity: 0.2; }`,
+    // 两侧的相邻片只露画面，上面的字不给读。
+    `${[(picked - 1 + count) % count, (picked + 1) % count].map((side) => `${at(side)} :is(.reel-words, figcaption)`).join(', ')} { visibility: hidden; }`,
   ].join('\n')
 })).join('\n')
 

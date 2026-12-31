@@ -11,7 +11,6 @@ import { launchFacts, launchStatus, loadModelSince } from './launches.mjs'
 import { renderFilmFrame, renderReelControls } from '../films.mjs'
 import { siteFilmSrc } from '../site-films-manifest.mjs'
 import { modelCss } from './styles.mjs'
-import { compareEntry, lessonEntry } from '../watch-pages.mjs'
 
 const money = (value) => `$${value.toFixed(2)}`
 
@@ -113,23 +112,16 @@ function switcher(name, items, kind = '') {
 
 const thumbOf = (shot) => shot.clip?.poster ?? shot.still
 
-/** 做出来的片和整段提示词：第一条是已经拍好的那条（首帧、原文、复制），后面和上面用的是同一批片。缩略图切换。 */
+/** 做出来的片和整段提示词：一格大片、下面缩略图切换，和上面用的是同一批。已经拍好的那条只放在「我们实测」。 */
 function gallerySection(launch, locale) {
   const isZh = locale === 'zh-CN'
-  const { sample } = launch
-  if (!sample.prompt) return ''
-  const { frame } = sample
-  const ours = {
-    label: isZh ? '视频通话挂断以后' : 'After the call ends',
-    thumb: sample.clip.poster,
-    html: `${sampleFigure(launch, locale)}<div class="pair launch-recipe"><figure class="launch-clip"><img src="${escapeAttr(frame.src)}" alt="${escapeAttr(frame.caption[locale])}" width="${frame.width}" height="${frame.height}" loading="lazy"><figcaption>${escapeText(frame.caption[locale])}</figcaption></figure>${renderPromptBlock(sample.prompt, 'launch-prompt', locale)}</div>`,
-  }
-  const rest = (launch.gallery ?? []).map((key) => shotOf(launch, key)).map((shot) => {
+  const items = (launch.gallery ?? []).map((key) => shotOf(launch, key)).map((shot) => {
     // 参考图要什么只在中文页列（给拍片的人看的中文清单）；英文页占位框里已经写了张数。
     const refs = isZh && shot.refs.length ? `<p class="body">${escapeText(`${shot.refs[0]?.startsWith('首帧') ? '' : '参考图：'}${shot.refs.join('；')}`)}</p>` : ''
     return { label: shot.label[locale], thumb: thumbOf(shot), html: `${shotFigure(shot, locale)}<div class="launch-recipe">${refs}${renderPromptBlock(shot.prompt[locale], `launch-prompt-${shot.key}`, locale)}</div>` }
   })
-  return section(5, 'recipe', isZh ? '做出来的片和整段提示词' : 'Clips and their full prompts', switcher('made', [ours, ...rest], ' launch-gallery'))
+  if (!items.length) return ''
+  return section(5, 'recipe', isZh ? '做出来的片和整段提示词' : 'Clips and their full prompts', switcher('made', items, ' launch-gallery'))
 }
 
 // 结果只有三种说法；没全做到的，后面跟半句是什么样。
@@ -139,7 +131,11 @@ const resultText = ({ verdict, note }, locale) => [RESULT_WORDS[verdict][locale]
 function resultSection({ sample }, locale) {
   const isZh = locale === 'zh-CN'
   const rows = table(isZh ? ['要它做的', '结果'] : ['Asked', 'Result'], sample.asked.map((item) => [item[locale], resultText(item.result, locale)]))
-  return section(6, 'sample', isZh ? '我们实测：照做了多少' : 'Our test: how much of the brief it followed', `<div class="pair launch-test"><div class="words">${rows}</div>${sampleFigure({ sample }, locale)}</div>`)
+  const { frame } = sample
+  const intro = isZh ? '同一张首帧拍了两次，下面是第 2 次，逐条对照提示词。' : 'We ran one first frame twice; this is take 2, checked against the prompt line by line.'
+  // 发出去的首帧（小图）和整段提示词放在一起。
+  const source = sample.prompt ? `<div class="launch-source"><figure class="launch-clip"><img src="${escapeAttr(frame.src)}" alt="${escapeAttr(frame.caption[locale])}" width="${frame.width}" height="${frame.height}" loading="lazy"><figcaption>${escapeText(frame.caption[locale])}</figcaption></figure>${renderPromptBlock(sample.prompt, 'launch-prompt', locale)}</div>` : ''
+  return section(6, 'sample', isZh ? '我们实测：照做了多少' : 'Our test: how much of the brief it followed', `<p class="lede">${escapeText(intro)}</p><div class="pair launch-test"><div class="words">${rows}</div>${sampleFigure({ sample }, locale)}</div>${source}`)
 }
 
 const INPUT_KEYS = [['image_ref', '参考图', 'Reference images'], ['video_ref', '参考视频', 'Reference videos'], ['audio_ref', '参考音频', 'Reference audios']]
@@ -157,17 +153,27 @@ function compareSection(launch, data, facts, price, pricingMap, locale, attrs) {
   const same = specRows(facts, isZh).filter(([label, value], index) => label !== inputs && value === before[index][1]).map(([label]) => (isZh ? label : label.toLowerCase()))
   const sameLine = same.length ? `<p>${escapeText(isZh ? `${same.join('、')}和上一代一样。` : `Unchanged from ${previous.label}: ${same.join(', ')}.`)}</p>` : ''
   const source = launch.weights ? `<p class="attribution"><a href="${escapeAttr(launch.weights.source.url)}" ${externalAttrs}>${escapeText(launch.weights.source.title[locale])}</a></p>` : ''
-  return section(7, 'compare', isZh ? `和上一代 ${previous.label} 差在哪` : `How it differs from ${previous.label}`, `${table([isZh ? '项目' : 'Spec', launch.name, previous.label], rows)}${sameLine}${source}`, attrs)
+  const intro = launch.compareIntro ? `<p class="lede">${escapeText(launch.compareIntro[locale])}</p>` : ''
+  return section(7, 'compare', isZh ? `和上一代 ${previous.label} 差在哪` : `How it differs from ${previous.label}`, `${intro}${table([isZh ? '项目' : 'Spec', launch.name, previous.label], rows)}${sameLine}${source}`, attrs)
 }
 
-/** 能拍成什么样：当前这条在中间（片上一个小标题一句话），两侧露出相邻的两条，下面是类别、暂停和声音。 */
+/** 能拍成什么样：当前这条在中间（片上一个小标题一句话），两侧压暗露出相邻的两条、撑满屏宽；类别、暂停和声音在同一行。 */
 function showcaseSection(launch, locale) {
   const isZh = locale === 'zh-CN'
   const shots = (launch.showcase ?? []).map((key) => shotOf(launch, key))
   if (!shots.length) return ''
+  const labels = shots.map((shot) => shot.label[locale])
+  const intro = isZh ? `${labels.join('、')}，这 ${shots.length} 类各一条。` : `${labels.join(', ')}: one of each.`
   const slides = shots.map((shot) => `<div class="reel-slide" data-reel-slide>${shotFigure(shot, locale)}<div class="reel-words"><h3>${escapeText(shot.label[locale])}</h3><p>${escapeText(shot.what[locale])}</p></div></div>`).join('')
-  const inner = `<div class="launch-reel" data-reel data-count="${shots.length}"><div class="reel-track">${slides}</div><div class="launch-tabs">${radios('show', shots.map((shot) => ({ label: shot.label[locale] })))}</div>${renderReelControls(locale, shots.some((shot) => shot.clip))}</div>`
-  return section(2, 'show', isZh ? '能拍成什么样' : 'What it can look like', inner)
+  const controls = renderReelControls(locale, shots.some((shot) => shot.clip))
+  // 片子带不套 .wrap：两侧的相邻片要露到屏幕边。
+  return `<section class="block centered" data-seg="2" aria-labelledby="show">
+  <div class="wrap">
+    <h2 id="show">${escapeText(isZh ? '能拍成什么样' : 'What it can look like')}</h2>
+    <p class="lede">${escapeText(intro)}</p>
+  </div>
+  <div class="launch-reel" data-reel data-count="${shots.length}"><div class="reel-track">${slides}</div><div class="launch-tabs">${radios('show', shots.map((shot) => ({ label: shot.label[locale] })))}${controls}</div></div>
+</section>`
 }
 
 /** 新在哪：字占三分之一，片子占三分之二；画幅那一块能在两种画幅之间切。 */
@@ -184,7 +190,8 @@ function featureSections(launch, locale) {
   </div>`
   }).join('')
   if (!blocks) return ''
-  return section(3, 'new', isZh ? '新在哪' : "What's new", `${blocks}<p class="body">${escapeText(launch.missing[locale])}</p>`)
+  const intro = launch.featureIntro ? `<p class="lede">${escapeText(launch.featureIntro[locale])}</p>` : ''
+  return section(3, 'new', isZh ? '新在哪' : "What's new", `${intro}${blocks}`)
 }
 
 function connectSection(launch, locale) {
@@ -202,10 +209,9 @@ function stepsSection(launch, status, locale, keyUrl) {
   const isZh = locale === 'zh-CN'
   if (!launch.steps) return ''
   const cards = launch.steps.map((step, i) => {
-    const note = step.note?.[locale] ?? ''
     // 第 2 步要用到的这个模型，现在下载的版本里还没有。
     const title = status.state === 'next' && i === 1 ? `${step.title[locale]}${isZh ? '（下一版）' : ' (next release)'}` : step.title[locale]
-    return `<figure class="card launch-step"><img src="${escapeAttr(step.src[locale])}" alt="${escapeAttr(step.text[locale])}" width="${step.width}" height="${step.height}" loading="lazy"><figcaption><strong>${i + 1}. ${escapeText(title)}</strong><br>${escapeText(step.text[locale])}${note ? ` ${escapeText(note)}` : ''}</figcaption></figure>`
+    return `<figure class="card launch-step"><img src="${escapeAttr(step.src[locale])}" alt="${escapeAttr(step.text[locale])}" width="${step.width}" height="${step.height}" loading="lazy"><figcaption><strong>${i + 1}. ${escapeText(title)}</strong><br>${escapeText(step.text[locale])}</figcaption></figure>`
   }).join('')
   return section(9, 'how', isZh ? '三步用起来' : 'Three steps', `<div class="card-grid">${cards}</div>
     <div class="actions"><a class="button" href="${escapeAttr(keyUrl)}" ${externalAttrs}>${isZh ? '去 APIMart 拿 Key' : 'Get an APIMart key'}</a></div>`)
@@ -242,12 +248,8 @@ function moreSection(launch, data, locale) {
     .filter((model) => model.kind === launch.kind && model.slug !== launch.slug)
     .sort((a, b) => Number(b.slug === launch.previous) - Number(a.slug === launch.previous))
     .slice(0, 6)
-  const links = [lessonEntry(locale), compareEntry(locale)]
-    .filter(Boolean)
-    .map((link) => `<a class="text-link" href="${escapeAttr(localizedPath(locale, link.path))}">${escapeText(link.label)} →</a>`)
-    .join('')
   const chips = others.map((model) => `<li><a href="${escapeAttr(localizedPath(locale, libraryPaths.model(model.slug)))}">${escapeText(model.label)}</a></li>`).join('')
-  return section(14, 'more', isZh ? '更多视频模型' : 'More video models', `<ul class="chips launch-links">${chips}</ul><p class="launch-links">${links}</p>`)
+  return section(14, 'more', isZh ? '更多视频模型' : 'More video models', `<ul class="chips launch-links">${chips}</ul>`)
 }
 
 export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSince = loadModelSince(), pricingMap = MODEL_PRICING_BY_SLUG } = {}) {
@@ -282,6 +284,9 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
     </div>
   </div>
 </section>`
+  // 出处和官方演示并在数字下面那行小字里，页尾不另起一段。
+  const sources = [...launch.sources, ...(launch.demo ? [{ url: launch.demo, title: { 'zh-CN': '官方演示', en: 'official demos' } }] : [])]
+    .map((source) => `<a href="${escapeAttr(source.url)}" ${externalAttrs}>${escapeText(source.title[locale])}</a>`)
   // 数字一览照 Renoise：四格大数（时长、清晰度、参考素材、单价），其余几样收在下面一句里。
   const r = facts.references ?? {}
   const counts = [r.image_ref ?? 0, r.video_ref ?? 0, r.audio_ref ?? 0]
@@ -294,9 +299,7 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
   const specsHtml = `<div class="card-grid four">${tiles.map(([value, label, note]) => `<div class="card"><p class="t-title">${escapeText(value)}</p><h3>${escapeText(label)}</h3><p>${escapeText(note)}</p></div>`).join('')}</div>
     <p class="section-intro">${escapeText(isZh
       ? `${launch.maker} 出品；${specRows(facts, isZh)[4][1]}。Nomi 里：${statusText(status, isZh)}。价格 ${price.checkedAt} 查。`
-      : `Made by ${launch.maker}. ${specRows(facts, isZh)[4][1]}. In Nomi: ${statusText(status, isZh)}. Price checked ${price.checkedAt}.`)}</p>`
-  const sources = launch.sources
-    .map((source) => `<a href="${escapeAttr(source.url)}" ${externalAttrs}>${escapeText(source.title[locale])}</a>`)
+      : `Made by ${launch.maker}. ${specRows(facts, isZh)[4][1]}. In Nomi: ${statusText(status, isZh)}. Price checked ${price.checkedAt}.`)} ${isZh ? '出处：' : 'Sources: '}${sources.join(' · ')}</p>`
   const main = [
     hero,
     showcaseSection(launch, locale),
@@ -310,7 +313,6 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
     downloadBand(launch, status, locale),
     section(13, 'faq', isZh ? '常见问题' : 'FAQ', renderFaqList(faqs.map((item, i) => ({ ...item, open: i === 0 }))), priceAttrs),
     moreSection(launch, data, locale),
-    `<section class="block fine-print" id="sources"><div class="wrap"><p class="attribution">${isZh ? '出处：' : 'Sources: '}${sources.join(' · ')}</p>${launch.demo ? `<p class="attribution"><a href="${escapeAttr(launch.demo)}" ${externalAttrs}>${isZh ? '看官方演示' : 'Watch the official demos'}</a></p>` : ''}</div></section>`,
   ].filter(Boolean).join('\n')
 
   const canonical = `${runtimeFacts.siteUrl}${path}`
