@@ -1,6 +1,6 @@
 ---
 name: effect-camera-16
-description: 用明确的画面结构组织视觉重点。 用户要求绝对对称时使用。
+description: "左右严格对称、主体居中，拍出庄重、仪式感或冷静克制的视觉秩序。 用户要求绝对对称时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 绝对对称
         en: Absolute symmetry
       summary:
-        zh-CN: 用明确的画面结构组织视觉重点。
-        en: 'Absolute symmetry: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "左右严格对称、主体居中，拍出庄重、仪式感或冷静克制的视觉秩序。"
+        en: "Center the subject and mirror both sides, for a formal, calm order."
       appliesTo:
       - image
       group:

@@ -23,6 +23,7 @@ function fixture(t) {
   const copiedChecker = path.join(cwd, 'scripts', path.basename(checker))
   fs.mkdirSync(path.dirname(copiedChecker))
   fs.copyFileSync(checker, copiedChecker)
+  write('scripts/marketing/html-scan.mjs', fs.readFileSync(new URL('./marketing/html-scan.mjs', import.meta.url), 'utf8'))
   return { write, run: () => spawnSync(process.execPath, [copiedChecker], { encoding: 'utf8' }) }
 }
 
@@ -36,6 +37,12 @@ test('each glossary retirement is reported in public copy, including rendered im
   for (const file of files) {
     for (const [index, term] of terms.entries()) assert.ok(result.stderr.includes(`${file}:${index + 1}: ${term}`), result.stderr)
   }
+})
+
+test('a break mark inside a retired term does not hide it', (t) => {
+  const { write, run } = fixture(t)
+  write('marketing/index.html', `<p>${terms[0].slice(0, 1)}<wbr>${terms[0].slice(1)}</p>`)
+  assert.equal(run().status, 1)
 })
 
 test('historical designs and the glossary can describe every retired term', (t) => {
@@ -59,6 +66,7 @@ test('a missing or malformed glossary table fails the gate', (t) => {
 test('both published tiers retain the panel’s explanations and the irreversible-action confirmation', async () => {
   const { zhAgentPanelV4, enAgentPanelV4, zhIrreversibleApproval, enIrreversibleApproval } = await import('../src/i18n/locales/agentPanelV4.ts')
   const { agentPermissions } = await import('./marketing/agent-permissions.mjs')
+  const { readRelative, withoutBreakMarks } = await import('./marketing/html-scan.mjs')
   const repoRoot = fileURLToPath(new URL('../', import.meta.url))
   let renderedCache = null
   const renderPage = (locale, page) => {
@@ -99,10 +107,10 @@ test('both published tiers retain the panel’s explanations and the irreversibl
       const file = prefix + page + '.html'
       const url = new URL('../' + file, import.meta.url)
       if (fs.existsSync(url)) {
-        const published = fs.readFileSync(url, 'utf8')
+        const published = readRelative(repoRoot, file)
         for (const copy of requiredCopy) assert.ok(published.includes(copy), `${file}: missing ${copy}`)
       } else if (page === 'features' || page === 'quickstart') {
-        const published = renderPage(locale, page)
+        const published = withoutBreakMarks(renderPage(locale, page))
         for (const copy of requiredCopy) assert.ok(published.includes(copy), `${file} (rendered): missing ${copy}`)
       } else {
         // 未构建教程 HTML 时直接核对源 MDX 与其引用的 agentPermissions 单源

@@ -197,7 +197,7 @@ describe('image-to-video prices use the final image count and the selected input
     const reference = { omni_reference_task_type: 'reference', image_urls: ['a.png'] }
     const verified = price('magi-2', reference)
     expect(verified.query).not.toHaveProperty('assumedOptions')
-    expect(verified.quote).toMatchObject({ kind: 'lower-bound' })
+    expect(verified.quote).toMatchObject({ kind: 'estimate', usd: 0.4 })
     for (const result of [
       price('happywan', { generation_type: 'frame', image_with_roles: frames, resolution: '720p' }),
       price('kling-v4-flash', reference),

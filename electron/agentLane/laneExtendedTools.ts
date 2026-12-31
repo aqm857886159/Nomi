@@ -10,7 +10,7 @@ import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
 import { laneDecisionFacts, laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { generateUserDecisionOf, WROTE_INSTEAD_OF_DECIDING } from '../shared/agentLane/generateUserDecision'
-import { stopSentence, type GenerationStop } from '../shared/storyboardRunFacts'
+import { stopResult, stopSentence, type GenerationStop } from '../shared/storyboardRunFacts'
 import type { HandedOverBatchProgress } from '../shared/productionGenerationPresentation'
 import type { CanvasWriteResult } from '../shared/agentCapabilities/canvasWrite'
 import { canvasWriteNextAction, canvasWriteReceiptText } from './laneCanvasTools'
@@ -77,7 +77,7 @@ const AFTER_GENERATION_STARTED = 'Live status and results appear automatically i
 /** One receipt for an explicit policy decision that already started generation. */
 function startedGenerationAction(result: unknown): LaneToolNextAction {
   const jobId = operationIdOf(result)
-  return { kind: 'job_running', ...(jobId ? { jobId, operationId: jobId } : {}),
+  return { kind: 'job_running', outcome: 'started', ...(jobId ? { jobId, operationId: jobId } : {}),
     userSees: `The user is in full-auto approval mode, so Nomi approved the spend on the authorisation they gave when switching in: generation has started and their provider credit is being spent. No card is waiting for them.` }
 }
 
@@ -92,7 +92,7 @@ function draftSavedAction(result: unknown, generationHeld: boolean): LaneToolNex
   const canvas = describeDraftCanvasLanding(draftCanvasLandingOf(result), getDesktopLocale())
   const saved = canvas ?? 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows.'
   const holdNotice = generationHeld ? ` ${TURN_GENERATION_HOLD_MESSAGE} ${TURN_GENERATION_HOLD_NEXT}` : ''
-  return { kind: 'none', userSees: `${saved} ${draftNextStep()}${holdNotice}` }
+  return { kind: 'none', outcome: 'done', userSees: `${saved} ${draftNextStep()}${holdNotice}` }
 }
 
 /**
@@ -130,16 +130,17 @@ function nextActionFor(
     // keep the provider-facing tail single-source instead of repeating it.
     // 切到已有画幅只换当前视角，没有新增撤销步骤，但切换确实成功。
     if (typeof record.changeId !== 'string' && record.applied === true && typeof record.aspectRatio === 'string') {
-      return { kind: 'none', userSees: `Switched the current cut to its saved ${record.aspectRatio} view. No undo step was added.` }
+      return { kind: 'none', outcome: 'done', userSees: `Switched the current cut to its saved ${record.aspectRatio} view. No undo step was added.` }
     }
-    if (typeof record.changeId !== 'string') return { kind: 'none', userSees: 'Nothing on the timeline changed, so there is nothing to undo. The notes say what was not possible.' }
+    if (typeof record.changeId !== 'string') return { kind: 'none', outcome: 'unchanged', userSees: 'Nothing on the timeline changed, so there is nothing to undo. The notes say what was not possible.' }
     // 改画幅是否画出高亮取决于实际受影响的片段，缺尺寸或都合幅时没有标记。
     const mark = typeof record.aspectRatio === 'string' ? '' : ' and marked on the timeline'
-    return { kind: 'none', userSees: `The timeline edit is applied${mark}. It is reversible: one undo takes back everything you changed on the timeline this turn.` }
+    return { kind: 'none', outcome: 'done', userSees: `The timeline edit is applied${mark}. It is reversible: one undo takes back everything you changed on the timeline this turn.` }
   }
   if (isCurrentShotWrite(verb)) {
     const saved: LaneToolNextAction = !Array.isArray(record.revised) ? draftSavedAction(result, generationHeld)
-      : { kind: 'none', userSees: record.revised.length ? 'Saved. Nothing was generated or charged.' : 'Nothing changed. Supply the fields to edit in items.' }
+      : record.revised.length ? { kind: 'none', outcome: 'done', userSees: 'Saved. Nothing was generated or charged.' }
+        : { kind: 'none', outcome: 'unchanged', userSees: 'Nothing changed. Supply the fields to edit in items.' }
     return { ...saved, ...(draftOperationId ? { operationId: draftOperationId } : {}) }
   }
   switch (verb) {
@@ -151,12 +152,12 @@ function nextActionFor(
     case 'make_artifact':
     case 'write_node_text': {
       const changeId = typeof record.changeId === 'string' ? record.changeId : undefined
-      return { kind: 'none', userSees: 'The canvas change is applied. It is reversible; call undo to take it back.', ...(changeId ? { changeId } : {}) }
+      return { kind: 'none', outcome: 'done', userSees: 'The canvas change is applied. It is reversible; call undo to take it back.', ...(changeId ? { changeId } : {}) }
     }
     case 'undo': {
       // 同一个动词撤两种面上的改动，回执跟着 changeId 的前缀走（真实测试 ④：撤销画布改动却回「时间线回去了」）。
       const kind = typeof record.changeId === 'string' ? parseChangeId(record.changeId)?.kind : undefined
-      return { kind: 'none', ...(kind ? { undone: kind } : {}), userSees: kind === 'canvas'
+      return { kind: 'none', outcome: 'done', ...(kind ? { undone: kind } : {}), userSees: kind === 'canvas'
         ? 'The canvas is back to before that change (for a 3D-BOX plan edit: back to its previous revision, and any hand adjustments that edit replaced are restored).'
         : kind === 'storyboard' ? 'The storyboard is back to before that change.'
         : kind === 'version' ? `The timeline is now the kept cut you named; the canvas is untouched.${record.previousCut ? ' The cut it replaced is kept too: undo without a changeId puts it back.' : ''}`
@@ -165,17 +166,17 @@ function nextActionFor(
     case 'delete_from_canvas':
       // 不可逆动词在每一档都先出确认卡（`capabilityIsHardGated`），但 `kind` 仍从真实结论取：
       // 写死的那一刻，下一个动词就会再来一次 T-ED-02。
-      return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
+      return { kind: confirmed ? 'user_sees_confirm_card' : 'none', outcome: 'done',
         userSees: confirmed ? 'The nodes are gone from the canvas after the user confirmed.' : 'The nodes are gone from the canvas.' }
     case 'export_video':
-      return { kind: 'job_running', userSees: 'The export is running; progress shows in the task list.', ...(typeof record.jobId === 'string' ? { jobId: record.jobId } : {}) }
+      return { kind: 'job_running', outcome: 'started', userSees: 'The export is running; progress shows in the task list.', ...(typeof record.jobId === 'string' ? { jobId: record.jobId } : {}) }
     case 'cancel_job': {
       // 交给过画布的生成：回执跟着逐镜实情走。计划没有整份停掉，就不许说「取消了」。
       const { stop, state } = (record.operation ?? {}) as { stop?: GenerationStop; state?: string }
       if (stop && (stop.alreadySent.length || stop.unclear?.length || (state && state !== 'cancelled'))) {
-        return { kind: confirmed ? 'user_sees_confirm_card' : 'none', userSees: stopSentence(stop) }
+        return { kind: confirmed ? 'user_sees_confirm_card' : 'none', outcome: stopResult(stop), userSees: stopSentence(stop) }
       }
-      return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
+      return { kind: confirmed ? 'user_sees_confirm_card' : 'none', outcome: 'done',
         userSees: confirmed
           ? 'The job was cancelled after the user confirmed; credit already spent is not refunded.'
           : 'The job was cancelled; credit already spent is not refunded.' }
@@ -183,7 +184,7 @@ function nextActionFor(
     case 'check_job':
       return checkedJobAction(result)
     case 'save_skill':
-      return { kind: 'none', userSees: 'The skill is in the user\'s library and can be deleted there.' }
+      return { kind: 'none', outcome: 'done', userSees: 'The skill is in the user\'s library and can be deleted there.' }
     default:
       return undefined
   }
@@ -192,15 +193,15 @@ function nextActionFor(
 /** 等出完那一次读回来之后怎么接：他插了话先答他；有没出来的，剪好的、点名问剩下的，不自己重拍；重拍的已经在片子里：他说过要换就换，没说先给他看。 */
 function checkedJobAction(result: unknown): LaneToolNextAction | undefined {
   const read = (result ?? {}) as { waitEnded?: string; batchProgress?: HandedOverBatchProgress }
-  if (read.waitEnded === 'user_wrote') return { kind: 'none',
+  if (read.waitEnded === 'user_wrote') return { kind: 'none', outcome: 'done',
     userSees: 'The user wrote a message, so the wait ended early. Nothing was stopped: everything already sent keeps running and will land on its own. Answer him first, then call check_job with untilDone again if he still wants the rest of the work done.' }
   const progress = read.batchProgress
   if (!progress || progress.inFlightShots.length) return undefined
   const named = (shots: HandedOverBatchProgress['completedShots']) => shots.map((shot) => shot.title ?? shot.shotId).join(', ')
   const inCut = progress.inCutShots?.length
     ? `Already in the cut: ${named(progress.inCutShots)}. The cut keeps playing the take it was given. If you just made one of these again and he already asked for the new take to go into the cut, use swap_clip_media on its clip now without asking again; otherwise show him the new take first and swap it once he agrees.` : ''
-  if (!progress.attentionShots.length) return inCut ? { kind: 'none', userSees: inCut } : undefined
-  return { kind: 'none',
+  if (!progress.attentionShots.length) return inCut ? { kind: 'none', outcome: 'done', userSees: inCut } : undefined
+  return { kind: 'none', outcome: 'done',
     userSees: `${inCut && `${inCut} `}${progress.completedShots.length ? `Ready: ${named(progress.completedShots)}. Carry on with these.` : 'None of them is ready.'} Did not come out: ${named(progress.attentionShots)}. Name these to the user and ask whether to make them again; do not generate them again on your own.` }
 }
 
@@ -244,36 +245,36 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   // 付费卡（逐镜）：回执只渲染宿主给的逐镜结局（`describeGenerateOutcome`），一个字都不自己加。
   if (decision?.outcome === 'card_closed') {
     const receipt = describeGenerateOutcome(decision.shots)
-    return { kind: receipt.kind, ...(receipt.kind === 'job_running' && operationId ? { jobId: operationId } : {}), userSees: receipt.userSees }
+    return { ...receipt, ...(receipt.kind === 'job_running' && operationId ? { jobId: operationId } : {}) }
   }
   if (decision?.outcome === 'redirected' && decision.shots) {
     const receipt = describeGenerateOutcome(decision.shots)
-    return { kind: receipt.kind, ...(receipt.kind === 'job_running' && operationId ? { jobId: operationId } : {}),
+    return { ...receipt, ...(receipt.kind === 'job_running' && operationId ? { jobId: operationId } : {}),
       userSees: `${WROTE_INSTEAD_OF_DECIDING} ${receipt.userSees} Do what his message asks: update_shots for changes, generate on this same draft when he wants it made.` }
   }
   if (decision?.outcome === 'approved') {
-    return { kind: 'job_running', ...(operationId ? { jobId: operationId, operationId } : {}),
+    return { kind: 'job_running', outcome: 'started', ...(operationId ? { jobId: operationId, operationId } : {}),
       userSees: `The user approved the priced card, so generation has started and their provider credit is being spent. No card is waiting any more. Do not call generate again for this draft.` }
   }
   if (decision?.outcome === 'declined') {
-    return { kind: 'none',
+    return { kind: 'none', outcome: 'not_started',
       userSees: 'The user closed the priced card without approving it. Nothing was generated and nothing was spent. He withdrew this quote, not the draft: the shots, parameters and his own edits are all still there, and so are the placeholder nodes on the canvas. Do not call generate again right now and do not redraft on your own: acknowledge it briefly and ask what he would like instead. If he asks for it again later, call generate on this same draft (revise it first with update_shots if he wants changes).' }
   }
   // 逐镜结局没读回来：卡上可能已经有镜交出去了，不替账本说「没花钱」，也不叫它整批再来一次。
   if (decision?.outcome === 'redirected') {
-    return { kind: 'none',
+    return { kind: 'none', outcome: 'unknown',
       userSees: `${WROTE_INSTEAD_OF_DECIDING} That quote was withdrawn and the draft is kept. Nomi could not read back which shots had already been started from the card, so do not say that nothing was generated or that nothing was spent. Do what his message asks (update_shots for changes). Before calling generate again, read this draft and leave out every shot that is already generating.` }
   }
   if (policyStartedGeneration(result)) return startedGenerationAction(result)
   // 手改是否保留看逐镜编辑回执。点名失去绑定由查址端拒绝，不能从空范围推断。
   if (nothingNeededGenerating(result) && leftOutOf(result).length) {
-    return { kind: 'none', userSees: 'No card was offered: nothing started and nothing was spent.' }
+    return { kind: 'none', outcome: 'not_started', userSees: 'No card was offered: nothing started and nothing was spent.' }
   }
   if (nothingNeededGenerating(result)) {
     const scope = Array.isArray(result.shots) && result.shots.length === 0
       ? 'This generation scope is empty.'
       : 'There was nothing to generate in this request.'
-    return { kind: 'none',
+    return { kind: 'none', outcome: 'not_started',
       userSees: `${scope} No approval to generate was recorded. Nothing started and nothing was spent. Preserve the user's edits and existing versions. Base any explanation on the shot receipts and current canvas. Do not retry automatically.` }
   }
   // 卡摆出去了，却没有任何结论随结果回来：预检期那次等待没跑（宿主没接 `toolLifecycle.approved`）。
@@ -319,7 +320,7 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
           + (toolMaySubmitGeneration(spec.name) ? ' Do not repeat an unknown paid submission.' : ''),
       }))
       const shownFirst = seenFirstText(decision.result)
-      if (shownFirst) return { ok: true, text: shownFirst, details: decision.result }
+      if (shownFirst) return { ok: true, text: shownFirst, details: decision.result, nextAction: { kind: 'none', outcome: 'unchanged', userSees: 'Nothing changed yet.' } }
       if (spec.contractId === DIRECTOR_WRITE_CAPABILITY.id) {
         const directorResult = decision.result as DirectorWriteResult
         if (!directorResult.applied) throw new LaneDomainFailure(directorRejection(directorResult, spec.name))

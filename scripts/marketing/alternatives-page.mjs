@@ -6,14 +6,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { libtv } from './alternatives/libtv.mjs'
-import { contentByLocale } from './content.mjs'
+import { contentByLocale, homeShot } from './content.mjs'
 import { note } from './note.mjs'
-import { libraryGroups, publicModels } from './library/data.mjs'
+import { publicModels } from './library/data.mjs'
+import { totalSiteSkills } from './library/skill-stages.mjs'
 import { renderBreadcrumbs, renderCompareTable } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { clipDescription } from './seo-limits.mjs'
-import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from './shell.mjs'
+import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderFaqList } from './shell.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -30,7 +31,7 @@ export function nomiFacts(siteData) {
   return {
     license: pkg.license,
     modelCount: publicModels(siteData).length,
-    skillCount: libraryGroups(siteData, 'skill').reduce((sum, group) => sum + group.items.length, 0),
+    skillCount: totalSiteSkills(siteData),
     maxExportP: Math.max(...heights),
   }
 }
@@ -195,14 +196,17 @@ export function metaFor(locale) {
 function renderSources(locale, page, repositoryUrl) {
   const urls = libtvSources()
   const links = urls.map((url) => `<li><a href="${escapeAttr(url)}" ${externalAttrs}>${escapeText(pathOf(url))}</a></li>`).join('')
-  const head = locale === 'zh-CN' ? `${page.sourcesLabel}（${libtv.checkedOn} 核对）` : `${page.sourcesLabel} (checked ${libtv.checkedOn})`
-  return `<footer class="alt-sources-box" data-board="alt.sources">
-  <p class="alt-sources-head">${escapeText(head)}</p>
-  <ul class="alt-sources">${links}</ul>
-  <p><a class="alt-report" href="${escapeAttr(`${repositoryUrl}/issues/new`)}" ${externalAttrs}>${escapeText(page.report)}</a></p>
-  ${note(escapeText(page.staleNote))}
-  ${note(escapeText(page.trademark), 'data-board="alt.trademark"')}
-</footer>`
+  return `<section class="block fine-print" data-board="alt.sources">
+  <div class="wrap reading">
+    <h2>${escapeText(page.sourcesLabel)}</h2>
+    <div class="stack">
+      <ul class="alt-sources">${links}</ul>
+      <p><a class="text-link" href="${escapeAttr(`${repositoryUrl}/issues/new`)}" ${externalAttrs}>${escapeText(page.report)}</a></p>
+      ${note(escapeText(page.staleNote))}
+      ${note(escapeText(page.trademark), 'data-board="alt.trademark"')}
+    </div>
+  </div>
+</section>`
 }
 
 export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes = new Set() } = {}) {
@@ -232,48 +236,56 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
     }
   })
   const list = (items) => items.map((item) => `<li>${escapeText(item)}</li>`).join('')
-  const faqHtml = copy.faq.map((item) => {
-    const link = item.link ? ` <a href="${escapeAttr(localizedPath(locale, item.link.href))}">${escapeText(item.link.label)}</a>` : ''
-    return `<h3>${escapeText(item.q)}</h3><p>${escapeText(item.a)}${link}</p>`
-  }).join('\n')
+  const faqHtml = renderFaqList(copy.faq.map((item) => (item.link
+    ? { ...item, aHtml: `${escapeText(item.a)} <a class="text-link" href="${escapeAttr(localizedPath(locale, item.link.href))}">${escapeText(item.link.label)}</a>` }
+    : item)))
   const tryButton = hasTry ? `<a class="button primary" href="${escapeAttr(localizedPath(locale, TRY_ROUTE))}">${escapeText(page.tryButton)}</a>` : ''
-  const download = `<a class="button ${hasTry ? 'quiet' : 'primary'}" data-download-nomi href="#download-options">${escapeText(content.nav.download)}</a>`
+  const download = `<a class="button${hasTry ? '' : ' primary'}" data-download-nomi href="#download-options">${escapeText(content.nav.download)}</a>`
 
-  const main = `<article class="alt-page">
-  <div class="wrap alt-wrap">
-    <header class="alt-head">
+  const shot = homeShot('live-demo', locale)
+  const main = `<article>
+  <header class="page-hero">
+    <div class="wrap">
       ${renderBreadcrumbs(crumbs, locale)}
-      <h1 class="display alt-title" data-board="alt.hero">${escapeText(page.title)}</h1>
-      <div class="alt-answer" data-board="alt.answer"><p>${escapeText(answerText(locale, facts))}</p></div>
-      ${note(escapeText(checkedLine))}
-    </header>
-    <section aria-labelledby="alt-table-title" data-board="alt.table">
+      <h1 data-board="alt.hero">${escapeText(page.title)}</h1>
+      <p class="lede" data-board="alt.answer">${escapeText(answerText(locale, facts))}</p>
+      <p class="maker-line">${escapeText(checkedLine)}</p>
+    </div>
+  </header>
+  <section class="block" aria-labelledby="alt-table-title" data-board="alt.table">
+    <div class="wrap">
       <h2 id="alt-table-title">${escapeText(page.tableTitle)}</h2>
-      <div class="alt-scroll cmp-wrap" tabindex="0">${renderCompareTable({
-        locale,
+      ${renderCompareTable({
+        tableClass: 'alt-table',
         headHtml: `<th scope="col"><span class="visually-hidden">${escapeText(zh ? '项目' : 'Item')}</span></th><th scope="col">Nomi</th><th scope="col">LibTV</th>`,
         cols: ['', 'Nomi', 'LibTV'],
         rows: tableRows,
-      })}</div>
-      <img class="alt-shot" loading="lazy" width="2400" height="1008" src="/assets/home-2026-12-07/canvas-${zh ? 'zh' : 'en'}.webp" alt="${escapeAttr(page.shotAlt)}" />
-    </section>
-    <section aria-labelledby="alt-pick-title" data-board="alt.pick">
+      })}
+      <figure class="shot"><img loading="lazy" width="${shot.width}" height="${shot.height}" src="${shot.src}" alt="${escapeAttr(page.shotAlt)}" /></figure>
+    </div>
+  </section>
+  <section class="block" aria-labelledby="alt-pick-title" data-board="alt.pick">
+    <div class="wrap">
       <h2 id="alt-pick-title">${escapeText(page.pickTitle)}</h2>
-      <div class="alt-picks">
-        <div class="alt-card"><h3>${escapeText(page.libtvBetter)}</h3><ul>${list(libtv.picks.map((item) => item.text[locale]))}</ul></div>
-        <div class="alt-card alt-card-nomi"><h3>${escapeText(page.nomiBetter)}</h3><ul>${list(copy.picks)}</ul></div>
+      <div class="card-grid two">
+        <div class="card"><h3>${escapeText(page.libtvBetter)}</h3><ul class="bullets">${list(libtv.picks.map((item) => item.text[locale]))}</ul></div>
+        <div class="card"><h3>${escapeText(page.nomiBetter)}</h3><ul class="bullets">${list(copy.picks)}</ul></div>
       </div>
-    </section>
-    <section class="alt-faq" aria-labelledby="alt-faq-title" data-board="alt.faq">
+    </div>
+  </section>
+  <section class="block" aria-labelledby="alt-faq-title" data-board="alt.faq">
+    <div class="wrap reading">
       <h2 id="alt-faq-title">${escapeText(page.faqTitle)}</h2>
       ${faqHtml}
-    </section>
-    <section class="alt-go" aria-labelledby="alt-go-title" data-board="alt.actions">
+    </div>
+  </section>
+  <section class="block" aria-labelledby="alt-go-title" data-board="alt.actions">
+    <div class="wrap download-band-inner">
       <h2 id="alt-go-title">${escapeText(hasTry ? page.tryTitle : page.downloadTitle)}</h2>
-      <div class="alt-actions">${tryButton}${download}</div>
-    </section>
-    ${renderSources(locale, page, runtimeFacts.repositoryUrl)}
-  </div>
+      <div class="actions">${tryButton}${download}</div>
+    </div>
+  </section>
+  ${renderSources(locale, page, runtimeFacts.repositoryUrl)}
 </article>`
 
   const canonical = `${runtimeFacts.siteUrl}${page.path}`
@@ -303,45 +315,15 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
 }
 
 const altCss = `
-.alt-page { padding-block: 24px 96px; }
-.alt-wrap { display: flex; flex-direction: column; gap: 64px; }
-.alt-head { display: flex; flex-direction: column; gap: 18px; max-width: 52em; }
-.alt-title { font-size: clamp(34px, 4.6vw, 56px); line-height: 1.15; margin: 0; }
-.alt-answer { padding: 20px 24px; border-radius: var(--radius-lg); background: var(--paper); border: 1px solid var(--line-strong); }
-.alt-answer p { margin: 0; font-size: 18px; line-height: 1.75; }
-.alt-page h2 { margin: 0 0 20px; font-size: clamp(26px, 3vw, 36px); line-height: 1.25; }
-.alt-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); }
-.alt-scroll table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; text-align: left; }
-.alt-scroll th, .alt-scroll td { padding: 14px 20px; vertical-align: top; border-bottom: 1px solid var(--line); }
-.alt-scroll tbody tr:last-child th, .alt-scroll tbody tr:last-child td { border-bottom: 0; }
-.alt-scroll thead th { background: var(--paper); font-weight: 600; width: 41%; }
-.alt-scroll thead th:first-child { width: 18%; }
-.alt-scroll tbody th { width: 18%; font-weight: 500; color: var(--ink-2); }
-.alt-scroll .alt-other { color: var(--ink-2); }
-.alt-scroll td > strong { display: block; color: var(--ink); font-weight: 600; margin-bottom: 4px; }
-.alt-scroll td > span { display: block; color: var(--ink-2); }
-.alt-scroll td > a { display: inline-block; margin-top: 4px; color: var(--ink); }
-.alt-scroll summary { cursor: pointer; font-size: 13px; color: var(--ink-3); }
-.alt-scroll details p { margin: 6px 0 0; font-size: 14px; }
-.alt-shot { display: block; width: 100%; height: auto; margin-top: 24px; border-radius: var(--radius-lg); border: 1px solid var(--line); }
-.alt-sources-box .alt-report { color: var(--ink); }
-.alt-picks { display: flex; flex-wrap: wrap; gap: 20px; }
-.alt-card { flex: 1 1 420px; min-width: 0; padding: 24px; border-radius: var(--radius-lg); border: 1px solid var(--line-strong); display: flex; flex-direction: column; gap: 10px; }
-.alt-card-nomi { background: var(--paper); }
-.alt-card h3 { margin: 0; font-size: 20px; }
-.alt-card ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: var(--ink-2); }
-.alt-faq { max-width: 52em; }
-.alt-faq h3 { margin: 22px 0 6px; font-size: 18px; }
-.alt-faq p { margin: 0; color: var(--ink-2); }
-.alt-faq a { color: var(--ink); text-decoration: underline; }
-.alt-go { border-top: 1px solid var(--line); padding-top: 40px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; }
-.alt-go h2 { margin: 0; flex: 1 1 420px; }
-.alt-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.alt-sources-box { display: flex; flex-direction: column; gap: 8px; max-width: 60em; }
-.alt-sources-box p { margin: 0; }
-.alt-sources { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.alt-sources a { color: var(--ink-3); overflow-wrap: anywhere; }
-@media (max-width: 560px) { .alt-wrap { gap: 48px; } .alt-answer { padding: 16px; } .alt-answer p { font-size: 16px; } .alt-card { padding: 18px; } }
+.alt-table thead th { width: 41%; }
+.alt-table thead th:first-child { width: 18%; }
+.alt-table td > div > strong { display: block; color: var(--fg-primary); }
+.alt-table td > a { color: var(--accent); }
+.alt-table td > :is(span, a) { display: block; }
+.alt-table details { margin-top: var(--space-1); }
+.alt-table details p { margin-top: var(--space-1); }
+.alt-sources { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
+.alt-sources a { overflow-wrap: anywhere; }
 `
 
 export function alternativesPages(siteData) {

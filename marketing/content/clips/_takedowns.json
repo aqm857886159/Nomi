@@ -388,5 +388,45 @@
     "id": "bili-bv1tuxx6pecz-23",
     "date": "2026-12-14",
     "reason": "UI：测评幻灯片边框加口播字幕，展示的不是作品本身"
+  },
+  {
+    "id": "bili-bv1fgyyzje49-373",
+    "date": "2026-12-31",
+    "reason": "WEAK：画面第 2.5 秒起换成 Seedance2.5（原作者在做对比）"
+  },
+  {
+    "id": "bili-bv1aej96qedz-48",
+    "date": "2026-12-31",
+    "reason": "WEAK：画面第 6.4 秒起换成 Seedance 2.0"
+  },
+  {
+    "id": "bili-bv1k8j96geey-126",
+    "date": "2026-12-31",
+    "reason": "WEAK：前 2.5 秒是 Seedance 2.0"
+  },
+  {
+    "id": "bili-bv1hqdhbpezi-356",
+    "date": "2026-12-31",
+    "reason": "WEAK：画面第 4.1 秒起换成与 Banana 2、「其他模型」的对比"
+  },
+  {
+    "id": "bili-bv1fgyyzje49-231",
+    "date": "2026-12-31",
+    "reason": "WEAK：结尾约 0.7 秒是测评人真人出镜，掐尾后改登记为 bili-bv1fgyyzje49-232；R2 旧对象等官网发布后再删"
+  },
+  {
+    "id": "bili-bv1r67a6sel5-53",
+    "date": "2026-12-31",
+    "reason": "WEAK：约 6.5 秒起是带提示词的教程幻灯片，掐尾后改登记为 bili-bv1r67a6sel5-54；R2 旧对象等官网发布后再删"
+  },
+  {
+    "id": "yt-fxs4p6ihkxs-244",
+    "date": "2026-12-31",
+    "reason": "WEAK：画面左上压着别家平台 Pollo.ai 的标"
+  },
+  {
+    "id": "bili-bv1kmkx6ce6e-9",
+    "date": "2026-12-31",
+    "reason": "WEAK：画面左上压着别家平台 rhTV.ai 的标"
   }
 ]

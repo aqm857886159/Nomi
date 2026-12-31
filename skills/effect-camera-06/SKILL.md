@@ -1,6 +1,6 @@
 ---
 name: effect-camera-06
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求俯拍众生时使用。
+description: "高机位俯瞰整片人群或环境，一镜交代空间格局与渺小感。 用户要求俯拍众生时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 俯拍众生
         en: High-angle crowd
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'High-angle crowd: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "高机位俯瞰整片人群或环境，一镜交代空间格局与渺小感。"
+        en: "Look down on a crowd or a whole place and show the layout in one shot."
       appliesTo:
       - video
       group:

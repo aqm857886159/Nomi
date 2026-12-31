@@ -28,6 +28,7 @@ import { storyboardBatchNeeds, type StoryboardBatchSelection } from './storyboar
 import type { ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
+import { projectPromptForDisplay } from '../../../../../electron/shared/storyboard/promptMentions'
 import i18n from '../../../../i18n'
 import type { RowActionContext } from './storyboardRowActions'
 import type { deriveStoryboardBatch, StoryboardRowRuntime } from './storyboardRowStatus'
@@ -229,7 +230,7 @@ export async function buildStoryboardBatchPlanRows(
     ...first.map((card) => row(card.rowId, card.name, i18n.t('storyboardEditor.batch.groupAnchors', { count: first.length }), card.needs)),
     ...selection.rows.map(async (runtime) => row(
       shotRowId(runtime.shot),
-      i18n.t('storyboardEditor.batch.shotLabel', { index: runtime.shot.index, text: runtime.shot.prompt.trim() || runtime.shot.shotKind }),
+      i18n.t('storyboardEditor.batch.shotLabel', { index: runtime.shot.index, text: projectPromptForDisplay(runtime.shot.prompt, []).trim() || runtime.shot.shotKind }),
       i18n.t('storyboardEditor.batch.groupShots', { count: selection.rows.length }),
       await needsOf(runtime),
     )),

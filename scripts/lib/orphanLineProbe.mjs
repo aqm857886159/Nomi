@@ -14,7 +14,10 @@
 // 短末行要等断行碰巧露出来，换一套字体就换一批（两边各清查一遍：Mac 抓到 83 格，Linux 漏 11 格）；规则有没有被盖掉不看字体。
 // 两把都要：规则没被盖掉时，超长不可断的词、很窄的格子照样会剩一两个字，只有短末行看得见。
 //
-// 两个 probe 都会被 `page.evaluate` 序列化进浏览器，所以必须自包含：不许引用模块里的任何别的名字。
+// 第三把量具 `probeSplitWords`（2026-12-31 立，官网用）：标题和表格的每一格里，两个字的词不许拆在两行上。
+// 教程里那张表的第一列只有一个字宽，「创作」竖成两行，是用户看出来的；短末行量具只看最后一行剩几个字，漏了它。
+//
+// 三个 probe 都会被 `page.evaluate` 序列化进浏览器，所以必须自包含：不许引用模块里的任何别的名字。
 
 import fs from 'node:fs'
 
@@ -120,6 +123,49 @@ export function probeWrapOverrides(unbalancedSelector) {
     found.set(block, { width: innerWidth, block: name(block), by: name(by), wrapStyle: wrapStyle(block), text: block.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) })
   }
   return [...found.values()]
+}
+
+/** 在页面里跑：标题和表格里被拆成两行的两字词（空 = 通过）。词由浏览器自己的分词（Intl.Segmenter）认。 */
+export function probeSplitWords() {
+  const HAN = /^[\p{Script=Han}\p{Script=Katakana}\p{Script=Hiragana}]{2}$/u
+  const segmenter = new Intl.Segmenter(document.documentElement.lang || 'zh', { granularity: 'word' })
+  const out = []
+  for (const el of document.querySelectorAll('h1, h2, h3, h4, th, td')) {
+    const hidden = (box) => box && (box.getBoundingClientRect().width < 8 || hidden(box.parentElement))
+    if (!el.checkVisibility({ checkVisibilityCSS: true }) || hidden(el)) continue
+    const chars = []
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (!node.parentElement.closest('code, pre')) for (let i = 0; i < node.length; i += 1) chars.push([node, i])
+      else chars.push([null, 0])
+    }
+    const middle = ([node, i]) => {
+      if (!node) return null
+      const range = document.createRange()
+      range.setStart(node, i)
+      range.setEnd(node, i + 1)
+      const box = range.getBoundingClientRect()
+      return box.width ? box.top + box.height / 2 : null
+    }
+    const text = chars.map(([node, i]) => (node ? node.data[i] : ' ')).join('')
+    for (const { segment, index } of segmenter.segment(text)) {
+      if (!HAN.test(segment)) continue
+      const [first, second] = [middle(chars[index]), middle(chars[index + 1])]
+      if (first === null || second === null || Math.abs(first - second) <= 4) continue
+      out.push({ width: innerWidth, tag: el.tagName.toLowerCase(), word: segment, text: text.trim().replace(/\s+/g, ' ').slice(0, 60) })
+    }
+  }
+  return out
+}
+
+/** 在页面里跑：手机上比自己的框还宽、右边被切掉的表格（空 = 通过）。页面不横向溢出时也藏得住。只有表头的空模板不算。 */
+export function probeCutTables() {
+  if (innerWidth > 760) return []
+  return [...document.querySelectorAll('table:has(tbody td)')].filter((table) => table.checkVisibility()).flatMap((table) => {
+    const box = table.parentElement
+    const cut = Math.round(table.getBoundingClientRect().right - box.getBoundingClientRect().right)
+    return cut > 1 || table.scrollWidth > table.clientWidth + 1 ? [{ width: innerWidth, cut: Math.max(cut, table.scrollWidth - table.clientWidth), text: table.innerText.trim().replace(/\s+/g, ' ').slice(0, 60) }] : []
+  })
 }
 
 /** 量具列出但不判红的两类：短标签（布局问题）、超过 6 行的长块（Chromium 的 balance 管不到）。官网与实验室两道门岗共用这一处。 */

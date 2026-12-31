@@ -29,14 +29,20 @@ const page = (...blocks) => `<html><body>${blocks.join('')}</body></html>`
 const goodPages = () => {
   const pages = new Map()
   for (const prefix of ['marketing', 'marketing/en']) {
-    pages.set(`${prefix}/prompts/camera.html`, page(aside({ url: REPO, label: 'jnMetaCode', license: 'MIT', licenseText: MIT_TEXT })))
+    pages.set(`${prefix}/prompts/empty-frame-bridge.html`, page(aside({ url: REPO, label: 'jnMetaCode', license: 'MIT', licenseText: MIT_TEXT })))
     pages.set(`${prefix}/skills/curated-recipe.html`, page(aside({ url: 'https://github.com/LichAmnesia/ads/blob/x/README.md', label: 'LichAmnesia', license: 'CC-BY-4.0', licenseText: 'Creative Commons Attribution 4.0 International' })))
-    pages.set(`${prefix}/prompts/character.html`, page(aside({ url: APACHE_REPO, label: 'PicoTrex/Awesome-Nano-Banana-images', links: [[POST_A, '@author_a'], [POST_B, '@author_b']], license: 'Apache-2.0', licenseText: 'Apache License Version 2.0' })))
-    pages.set(`${prefix}/prompts/collections/c1.html`, page(aside({ url: 'https://github.com/example/c1', license: 'CC0-1.0' })))
+    pages.set(`${prefix}/prompts/character-a.html`, page(aside({ url: APACHE_REPO, label: 'PicoTrex/Awesome-Nano-Banana-images', links: [[POST_A, '@author_a']], license: 'Apache-2.0', licenseText: 'Apache License Version 2.0' })))
+    pages.set(`${prefix}/prompts/character-b.html`, page(aside({ url: APACHE_REPO, label: 'PicoTrex/Awesome-Nano-Banana-images', links: [[POST_B, '@author_b']], license: 'Apache-2.0', licenseText: 'Apache License Version 2.0' })))
+    for (const file of ['c1', 'c1/1']) pages.set(`${prefix}/prompts/collections/${file}.html`, page(aside({ url: 'https://github.com/example/c1', license: 'CC0-1.0' })))
   }
   return pages
 }
-const run = (pages = goodPages(), mutate = (value) => value) => findAttributionProblems({ data: mutate(data()), pages })
+/** 每条提示词的页在哪儿：真站从 prompt-entries.mjs 来，这里只放对账要用的两样。 */
+const groupsOf = ({ collections }) => [
+  { entries: [{ name: 'effect-camera-01', path: '/prompts/empty-frame-bridge' }, { name: 'effect-character-a', path: '/prompts/character-a' }, { name: 'effect-character-b', path: '/prompts/character-b' }] },
+  { collection: collections[0], path: '/prompts/collections/c1', entries: [{ name: 'p1', path: '/prompts/collections/c1/1' }] },
+]
+const run = (pages = goodPages(), mutate = (value) => value) => { const value = mutate(data()); return findAttributionProblems({ data: value, pages, groups: groupsOf(value) }) }
 const expectProblem = (problems, pattern) => assert.ok(problems.some((problem) => pattern.test(problem)), `expected ${pattern}, got ${JSON.stringify(problems)}`)
 
 test('green: every non-AGPL entry has a block with the upstream link, the author, the license and its full text, in both languages', () => {
@@ -58,34 +64,34 @@ test('red: a missing page, a missing block, a block without the right link or li
   expectProblem(run(noPage), /curated-recipe（en）: 页面 marketing\/en\/skills\/curated-recipe\.html 不存在/)
 
   const noBlock = goodPages()
-  noBlock.set('marketing/prompts/camera.html', page('<p>no attribution here</p>'))
-  expectProblem(run(noBlock), /effect-camera-01（zh-CN）: marketing\/prompts\/camera\.html 上没有一个出处块同时带着原仓库链接/)
+  noBlock.set('marketing/prompts/empty-frame-bridge.html', page('<p>no attribution here</p>'))
+  expectProblem(run(noBlock), /effect-camera-01（zh-CN）: marketing\/prompts\/empty-frame-bridge\.html 上没有一个出处块同时带着原仓库链接/)
 
   const wrongLicense = goodPages()
-  wrongLicense.set('marketing/prompts/camera.html', page(aside({ url: REPO, label: 'jnMetaCode', license: 'Apache-2.0', licenseText: MIT_TEXT })))
+  wrongLicense.set('marketing/prompts/empty-frame-bridge.html', page(aside({ url: REPO, label: 'jnMetaCode', license: 'Apache-2.0', licenseText: MIT_TEXT })))
   expectProblem(run(wrongLicense), /effect-camera-01（zh-CN）.*许可证 MIT/)
 })
 
 test('red: the full license text of a non-AGPL entry must be on the page', () => {
   const noText = goodPages()
-  noText.set('marketing/prompts/camera.html', page(aside({ url: REPO, label: 'jnMetaCode', license: 'MIT' })))
+  noText.set('marketing/prompts/empty-frame-bridge.html', page(aside({ url: REPO, label: 'jnMetaCode', license: 'MIT' })))
   expectProblem(run(noText), /缺许可证全文/)
   const otherText = goodPages()
-  otherText.set('marketing/prompts/camera.html', page(aside({ url: REPO, label: 'jnMetaCode', license: 'MIT', licenseText: 'Some other license entirely' })))
+  otherText.set('marketing/prompts/empty-frame-bridge.html', page(aside({ url: REPO, label: 'jnMetaCode', license: 'MIT', licenseText: 'Some other license entirely' })))
   expectProblem(run(otherText), /许可证全文跟目录里的对不上/)
 })
 
 test('red: every author is credited — a named author by name, a post author by a link to the post', () => {
   const missingNamed = goodPages()
-  missingNamed.set('marketing/prompts/camera.html', page(aside({ url: REPO, label: 'someone else', license: 'MIT', licenseText: MIT_TEXT })))
+  missingNamed.set('marketing/prompts/empty-frame-bridge.html', page(aside({ url: REPO, label: 'someone else', license: 'MIT', licenseText: MIT_TEXT })))
   expectProblem(run(missingNamed), /没有作者 jnMetaCode/)
 
   const missingPost = goodPages()
-  missingPost.set('marketing/prompts/character.html', page(aside({ url: APACHE_REPO, label: 'PicoTrex/Awesome-Nano-Banana-images', links: [[POST_A, '@author_a']], license: 'Apache-2.0', licenseText: 'Apache License Version 2.0' })))
+  missingPost.set('marketing/prompts/character-b.html', page(aside({ url: APACHE_REPO, label: 'PicoTrex/Awesome-Nano-Banana-images', links: [[POST_A, '@author_a']], license: 'Apache-2.0', licenseText: 'Apache License Version 2.0' })))
   expectProblem(run(missingPost), new RegExp(`effect-character-b（zh-CN）.*没有作者 ${POST_B.replaceAll('/', '\\/').replaceAll('.', '\\.')}`))
 })
 
-test('red: two entries from one source address with different licenses cannot share one block', () => {
+test('red: a changed license must show on the page of that one entry', () => {
   const conflicting = goodPages()
   assert.deepEqual(run(conflicting), [])
   expectProblem(run(conflicting, (value) => { value.library[3].license = 'MIT'; return value }), /effect-character-b（zh-CN）.*许可证 MIT/)
@@ -95,6 +101,9 @@ test('red: an open-source collection page needs the upstream link and license; A
   const noUpstream = goodPages()
   noUpstream.set('marketing/prompts/collections/c1.html', page(aside({ url: 'https://elsewhere.example', license: 'CC0-1.0' })))
   expectProblem(run(noUpstream), /合集 c1（zh-CN）.*没有出处块同时带着原仓库链接/)
+  const oneBare = goodPages()
+  oneBare.set('marketing/en/prompts/collections/c1/1.html', page('<p>no attribution here</p>'))
+  expectProblem(run(oneBare), /合集 c1（en）: marketing\/en\/prompts\/collections\/c1\/1\.html 上没有出处块/)
   const agplOnly = goodPages()
   agplOnly.delete('marketing/skills/director-cinematography.html')
   assert.deepEqual(run(agplOnly), [], 'AGPL-3.0-only (Nomi own) skills are not checked here')

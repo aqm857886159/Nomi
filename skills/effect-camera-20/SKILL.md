@@ -1,6 +1,6 @@
 ---
 name: effect-camera-20
-description: 用明确的画面结构组织视觉重点。 用户要求前景虚化时使用。
+description: "让前景物体自然虚化形成柔和框边，把视线牢牢锁在清晰的中后景主体上。 用户要求前景虚化时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 前景虚化
         en: Foreground bokeh
       summary:
-        zh-CN: 用明确的画面结构组织视觉重点。
-        en: 'Foreground bokeh: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "让前景物体自然虚化形成柔和框边，把视线牢牢锁在清晰的中后景主体上。"
+        en: "Blur what is close to the lens into a soft border, and hold the eye on the subject behind it."
       appliesTo:
       - image
       group:

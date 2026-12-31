@@ -29,6 +29,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "fe9749706aa00605965e6e9b9f7d80e82fbecf0b70f53dde1b2d5b4e32e37ae2",
+        "names": []
       }
     },
     {
@@ -59,6 +63,15 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "bf99ad581aed55ad428adabeab85f3fb944ab7086379ba86ce01963c7e11747a",
+        "names": [
+          [
+            7,
+            "WAN"
+          ]
+        ]
       }
     },
     {
@@ -89,6 +102,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "8d9e2bef3cb22166b8a0f8bc064c6ec7be664e14d0541a7f50dd14f63e88a175",
+        "names": []
       }
     },
     {
@@ -119,6 +136,15 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "fde11397bd5235e9f4b8bf63bb6842cbb4a10b450968e79d021afd0222ba36a4",
+        "names": [
+          [
+            0.3,
+            "Wan"
+          ]
+        ]
       }
     },
     {
@@ -149,6 +175,15 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "deb71ea56f8edcff9e37df8905c951c98eace34cda28f9815136180f385a1bce",
+        "names": [
+          [
+            0.3,
+            "Wan"
+          ]
+        ]
       }
     },
     {
@@ -179,6 +214,19 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "cdd57942caa65d60c7799e73077b2ff0b096101f8f5638b2be419fb3e47fb325",
+        "names": [
+          [
+            0.3,
+            "Wan"
+          ],
+          [
+            1,
+            "Dive Into Wan 3.0 now tor a richer, more empowered Creative experlence."
+          ]
+        ]
       }
     },
     {
@@ -209,6 +257,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "b47cb7b85db0da4a781a8dd8cd32338c0d93fcda85563fe8bccf6d1aa2a6cf52",
+        "names": []
       }
     }
   ]

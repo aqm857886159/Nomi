@@ -43,19 +43,17 @@ export function modelEditorial(slug, locale) {
   return parseEditorial(fs.readFileSync(file, 'utf8'), path.relative(root, file))
 }
 
-/** 分组展示顺序（只管顺序，不管分组本身——分组来自 SKILL.md 的 library.group）。 */
-const GROUP_ORDER = {
-  effect: ['camera', 'composition', 'character', 'scene', 'storyboard', 'editing', 'natural-texture', 'advertising'],
-  skill: ['directing', 'writing', 'make-an-ad', 'workflow'],
-}
+/** 提示词库效果分组的优先顺序；不在表里的新分组排在后面按字母序，不再因新增分组报错。 */
+const EFFECT_GROUP_ORDER = ['advertising', 'camera', 'composition', 'character', 'scene', 'storyboard', 'editing', 'natural-texture']
 
-/** 某一类（effect / skill）按分组排好：[{ id, label: {zh-CN,en}, items }]。数据里出现了顺序表没有的分组就报错，不许悄悄掉。 */
+/** 提示词库（effect）按分组排好：[{ id, label: {zh-CN,en}, items }]；技能库请用 skill-stages.mjs 的 skillStages()。 */
 export function libraryGroups(data, kind) {
   const items = data.library.filter((item) => item.kind === kind)
-  const order = GROUP_ORDER[kind]
-  const unknown = [...new Set(items.map((item) => item.groupId))].filter((id) => !order.includes(id))
-  if (unknown.length) throw new Error(`官网不认识的${kind}分组：${unknown.join(', ')}（加进 library/data.mjs 的 GROUP_ORDER）`)
-  return order
+  const preferred = kind === 'effect' ? EFFECT_GROUP_ORDER : []
+  const extras = [...new Set(items.map((item) => item.groupId))]
+    .filter((id) => !preferred.includes(id))
+    .sort()
+  return [...preferred, ...extras]
     .map((id) => {
       const groupItems = items.filter((item) => item.groupId === id)
       return groupItems.length ? { id, label: groupItems[0].group, items: groupItems } : null

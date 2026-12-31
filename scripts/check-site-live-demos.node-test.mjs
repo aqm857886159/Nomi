@@ -26,15 +26,16 @@ test('registry: both shipped demos are registered', () => {
   assert.ok(registered.has('canvas-tour') && registered.has('list-view'), [...registered].join(','))
 })
 
-test('the rendered homepages pass the static check (zh and en, hero + section 03)', (t) => {
+test('the rendered homepages pass the static check (zh, en and ja, section 03)', (t) => {
   const root = site({
     'marketing/index.html': renderHomepage('zh-CN', shared),
     'marketing/en/index.html': renderHomepage('en', shared),
+    'marketing/ja/index.html': renderHomepage('ja', shared),
   })
   t.after(() => cleanupTestTemp(root))
   const { count, problems } = checkLiveDemos({ root, built: false })
   assert.deepEqual(problems, [])
-  assert.ok(count >= 4, `expected at least 4 live demo slots, found ${count}`)
+  assert.ok(count >= 3, `expected at least 3 live demo slots, found ${count}`)
 })
 
 test('red: a page points at a demo id nobody registered', (t) => {

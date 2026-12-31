@@ -120,9 +120,9 @@ export function areaEditReceipt(result: unknown, decision: GenerateUserDecision 
   const running = 'The edit was sent and is being charged. The new version will appear on the same card by itself, the old one stays and he can switch back. Do not call generate again for it and do not tell him to go and check.'
   const nothingSent = 'Nothing was sent and nothing was spent. The picture is unchanged; the box and the sentence stay on it.'
   if (decision.outcome === 'redirected') {
-    return { kind: edit.sent ? 'job_running' : 'none',
+    return { kind: edit.sent ? 'job_running' : 'none', outcome: edit.sent ? 'started' : 'not_started',
       userSees: `${WROTE_INSTEAD_OF_DECIDING} ${edit.sent ? running : nothingSent}` }
   }
-  if (decision.outcome === 'approved') return { kind: 'job_running', userSees: `The user approved. ${running}` }
-  return { kind: 'none', userSees: `The user did not approve the edit. ${nothingSent} Acknowledge it briefly and wait for what he wants; do not ask again on your own.` }
+  if (decision.outcome === 'approved') return { kind: 'job_running', outcome: 'started', userSees: `The user approved. ${running}` }
+  return { kind: 'none', outcome: 'not_started', userSees: `The user did not approve the edit. ${nothingSent} Acknowledge it briefly and wait for what he wants; do not ask again on your own.` }
 }
