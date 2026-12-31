@@ -337,7 +337,7 @@ export function boardsAtHead({ git, sha, cache = null }) {
         }
       }
     }
-    const manifests = loadManifests(path.join(tmp, 'docs/design/boards/2026-10-08'))
+    const manifests = loadManifests(path.join(tmp, 'docs/design/boards'))
     for (const { dirRel, boardName } of boards) {
       const manifest = manifests[boardName]
       if (!manifest || manifest.ambiguous) continue

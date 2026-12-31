@@ -35,11 +35,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 export const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-export const BOARDS_DIR = path.join(REPO_ROOT, 'docs/design/boards/2026-10-08')
-export const BOARD_NAMES = Object.freeze([
-  'Main', 'Chrome', 'List', 'ListDetail', 'EmptyStates', 'Edges',
-  'TextNode', 'Creation', 'CreationDoc', 'Library', 'LibraryEmpty', 'CanvasAgent',
-])
+const BOARDS_DIR = path.join(REPO_ROOT, 'docs/design/boards')
 export const BOARD_STATUSES = Object.freeze(['implemented', 'in-progress', 'missing', 'deferred', 'dropped'])
 export const BOARD_STATES = Object.freeze(['empty', 'loading', 'error', 'selected', 'disabled', 'hover', 'narrow', 'long-text', 'zh-en', 'dark', 'max-count'])
 export const BOARD_STAGES = Object.freeze(['explored', 'built'])
@@ -556,6 +552,10 @@ export function checkPrBoardClaims(body, manifests, { pending } = {}) {
       errors.push(`拍板图 ${board} 重名（不止一个日期目录有这张板），按板名认领有歧义：先改名`)
       continue
     }
+    if (Object.hasOwn(manifest, 'supersededBy')) {
+      errors.push(`拍板图 ${board} 已退役，不能再认领，请核对 ${manifest.supersededBy}`)
+      continue
+    }
     for (const id of valid) {
       const el = (manifest.elements ?? []).find((e) => e.id === id)
       if (!el) {
@@ -578,42 +578,23 @@ export function checkPrBoardClaims(body, manifests, { pending } = {}) {
   return errors
 }
 
-/**
- * 其它日期目录里的板（`docs/design/boards/<日期>/<板名>.board.json`，不在 BOARD_NAMES 那 12 张里）。
- * 2026-10-16：新板（例如只有文字拍板、没有画布的板）原来对门岗和合并前扫描都不可见——
- * 门岗不查它，PR 正文 `## 拍板图` 认领它时合并前扫描只会报「不存在」。
- * 身份 = 日期目录 + 板名，同名板分别读取。
- */
-export function findDatedBoards(root = path.dirname(BOARDS_DIR), skipDir = BOARDS_DIR) {
-  const out = []
-  if (!fs.existsSync(root)) return out
-  for (const day of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!day.isDirectory()) continue
+// 不保留特殊日期或板名。跨日期同名板分别校验，按名字认领时拒绝歧义。
+export function findDatedBoards(root = BOARDS_DIR) {
+  if (!fs.existsSync(root)) return []
+  return fs.readdirSync(root, { withFileTypes: true }).filter(day => day.isDirectory()).flatMap(day => {
     const dir = path.join(root, day.name)
-    if (path.resolve(dir) === path.resolve(skipDir)) continue
-    for (const name of fs.readdirSync(dir)) {
-      if (!name.endsWith('.board.json')) continue
-      const board = name.slice(0, -'.board.json'.length)
-      out.push({ board, dir })
-    }
+    return boardNamesIn(dir).map(board => ({ board, dir }))
+  })
+}
+
+export function loadManifests(root = BOARDS_DIR) {
+  const out = Object.create(null)
+  for (const { board, manifest } of listBoardManifests({ root })) {
+    out[board] = out[board] ? { ambiguous: true } : manifest
   }
   return out
 }
 
-export function loadManifests(dir = BOARDS_DIR, root = path.dirname(dir)) {
-  const out = Object.fromEntries(BOARD_NAMES.map(board => [board, null]))
-  for (const row of listBoardManifests({ dir, root })) {
-    // 固定板名保留给默认目录；跨目录重名不能按名字认领。
-    const reserved = row.dir !== dir && BOARD_NAMES.includes(row.board)
-    out[row.board] = reserved || out[row.board] ? { ambiguous: true } : row.manifest
-  }
-  return out
-}
-
-/**
- * 仓库内所有已批板清单的唯一读取入口（同时覆盖 BOARDS_DIR 与所有其它日期目录）。
- * check:board-parity 与 delivery:preflight 欠账汇总共用这一份，不另写第二份板读取器。
- */
 function boardDirHasArtboard(boardDir) {
   for (const sub of ['preview', 'source']) {
     const target = path.join(boardDir, sub)
@@ -630,12 +611,9 @@ function boardDirHasArtboard(boardDir) {
   return false
 }
 
-export function listBoardManifests({ dir = BOARDS_DIR, root = path.dirname(dir) } = {}) {
-  const boards = [
-    ...boardNamesIn(dir).map(board => ({ board, dir })),
-    ...findDatedBoards(root, dir),
-  ]
-  return boards.map(({ board, dir: boardDir }) => {
+// 对账、PR 认领和交付预检共用同一个读取入口。
+export function listBoardManifests({ root = BOARDS_DIR } = {}) {
+  return findDatedBoards(root).map(({ board, dir: boardDir }) => {
     const file = path.join(boardDir, `${board}.board.json`)
     const manifest = JSON.parse(fs.readFileSync(file, 'utf8'))
     Object.defineProperty(manifest, '__hasArtboard', {
@@ -745,6 +723,7 @@ export function summarizeBoardDebt(records, { now = new Date(), prs = [], branch
   const todayUtc = parseIsoDayUtc(asOf)
   const boards = []
   for (const record of records ?? []) {
+    if (record.manifest?.supersededBy) continue
     const elements = Array.isArray(record?.manifest?.elements) ? record.manifest.elements : []
     let missing = 0
     let inProgress = 0
@@ -798,15 +777,36 @@ export function summarizeBoardDebt(records, { now = new Date(), prs = [], branch
   }
 }
 
-export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/main', dir = BOARDS_DIR, root = path.dirname(dir), designRepo = process.env.NOMI_DESIGN_REPO, legacyComponentCounts, brandPlaces } = {}) {
+// 整板退役只认仓内清单路径。元素自己的 supersededBy 不改变整板的责任。
+function checkSupersessions(records) {
+  const byPath = new Map(records.map(row => [`docs/design/boards/${row.boardKey}.board.json`, row]))
+  const errors = []
+  for (const row of records) {
+    const seen = new Set()
+    let current = row
+    while (Object.hasOwn(current.manifest, 'supersededBy')) {
+      const target = current.manifest.supersededBy
+      if (!byPath.has(target) || seen.has(current)) {
+        errors.push(`[${row.board}] supersededBy ${JSON.stringify(target)} ${seen.has(current) ? '形成循环' : '没有对应的设计板清单'}`)
+        break
+      }
+      seen.add(current)
+      current = byPath.get(target)
+    }
+  }
+  return errors
+}
+
+export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/main', root = path.join(repoRoot, 'docs/design/boards'), designRepo = process.env.NOMI_DESIGN_REPO, legacyComponentCounts, brandPlaces } = {}) {
   const errors = []
   if (legacyComponentCounts === undefined) legacyComponentCounts = loadLegacyComponentBaseline()
   errors.push(...checkBrandPlacesRegistry(brandPlaces))
   // R12 的引用方扫描要读全部源文件：第一次用到时才建，之后共用。
   let scanner = null
   const referrersOf = (file) => (scanner ??= makeReferrerScanner())(file)
-  const records = listBoardManifests({ dir, root })
-  errors.push(...checkChangedBoardApprovals({ repoRoot, baseRef, dir, records, boardNames: BOARD_NAMES }))
+  const records = listBoardManifests({ root })
+  errors.push(...checkChangedBoardApprovals({ repoRoot, baseRef, records }))
+  errors.push(...checkSupersessions(records))
   const places = new Map()
   for (const row of records) {
     const { board, manifest, dirName } = row
@@ -822,7 +822,10 @@ export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/m
 
 async function main() {
   if (process.argv.includes('--debt')) {
-    const summary = summarizeBoardDebt(listBoardManifests())
+    const records = listBoardManifests()
+    const errors = checkSupersessions(records)
+    if (errors.length) throw new Error(errors.join('\n'))
+    const summary = summarizeBoardDebt(records)
     console.log(formatBoardDebtReport(summary, { color: Boolean(process.stdout.isTTY || process.env.FORCE_COLOR) }))
     if (process.argv.includes('--fail-on-overdue') && summary.overdueBoards > 0) process.exit(1)
     return

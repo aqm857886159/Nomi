@@ -1,5 +1,6 @@
 {
   "board": "Edges",
+  "supersededBy": "docs/design/boards/2026-12-26-tab-and-connect/PromptReferenceTab.board.json",
   "approvedOn": "2026-10-08",
   "stage": "explored",
   "source": "preview/Edges.html",

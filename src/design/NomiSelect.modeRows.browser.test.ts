@@ -94,6 +94,12 @@ it.each(['muse-video-ext', 'seedance-2.5-apimart'])('Muse keeps ten real choices
     }
     await changeModel.click()
     await checkShort()
+    await page.setViewportSize({ width: 300, height: 720 })
+    await open(6)
+    await expect.poll(() => page.locator('[data-nomi-select-dropdown]').evaluate(el => {
+      const rect = el.getBoundingClientRect()
+      return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && getComputedStyle(el).maxWidth === '284px'
+    })).toBe(true)
   } finally {
     await browser.close()
   }

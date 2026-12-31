@@ -1,5 +1,6 @@
 {
   "board": "CanvasAgent",
+  "supersededBy": "docs/design/boards/2026-12-02-ux-u1-agent-topbar/UxU1AgentTopbar.board.json",
   "approvedOn": "2026-10-08",
   "stage": "explored",
   "source": "preview/CanvasAgent.html",

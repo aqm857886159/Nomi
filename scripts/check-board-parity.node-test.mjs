@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { BOARD_MANIFEST_FROZEN_FROM, BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, PRIOR_ART_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkNoNewBoardManifest, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
+import { BOARD_MANIFEST_FROZEN_FROM, BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_STATES, PRIOR_ART_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkNoNewBoardManifest, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
 import { BRAND_PLACES } from '../src/design/brandPlaces.mts'
 import { makeTempDir } from './_test-temp.mjs'
 const base = () => ({
@@ -145,12 +145,11 @@ describe('R9 priorArt：2026-12-27 起是一行指路，对标资料只住设计
   })
   it('真跑：新日期目录里的板没写指路 → 门岗红；前一天的目录不红', async () => {
     const root = makeTempDir('bp-prior-')
-    const main = path.join(root, 'main-day'); fs.mkdirSync(main)
     for (const [dir, name] of [['2026-12-26', 'Old'], [day, 'Fresh']]) {
       fs.mkdirSync(path.join(root, dir))
       fs.writeFileSync(path.join(root, dir, `${name}.board.json`), JSON.stringify({ board: name, stage: 'built', elements: [], functionCensus: [] }))
     }
-    const errors = await runBoardParity({ dir: main, root, designRepo: '' })
+    const errors = await runBoardParity({ root, designRepo: '' })
     fs.rmSync(root, { recursive: true, force: true })
     assert.ok(errors.some((e) => /\[Fresh\].*priorArt/.test(e)), errors.join('\n'))
     assert.ok(!errors.some((e) => /\[Old\].*priorArt/.test(e)), errors.join('\n'))
@@ -192,12 +191,11 @@ describe('R10 boundarySheet：2026-11-13 起的板必须带边界表（更早的
   })
   it('真跑：日期目录 2026-11-13 的板缺边界表 → 门岗红；2026-11-12 目录不红', async () => {
     const root = makeTempDir('bp-bsheet-')
-    const main = path.join(root, 'main-day'); fs.mkdirSync(main)
     for (const [day, name] of [['2026-11-12', 'Old'], ['2026-11-13', 'Fresh']]) {
       fs.mkdirSync(path.join(root, day))
       fs.writeFileSync(path.join(root, day, `${name}.board.json`), JSON.stringify({ board: name, stage: 'built', elements: [], functionCensus: [] }))
     }
-    const errors = await runBoardParity({ dir: main, root })
+    const errors = await runBoardParity({ root })
     fs.rmSync(root, { recursive: true, force: true })
     assert.ok(errors.some((e) => /\[Fresh\].*boundarySheet/.test(e)), errors.join('\n'))
     assert.ok(!errors.some((e) => /\[Old\].*boundarySheet/.test(e)), errors.join('\n'))
@@ -343,12 +341,11 @@ describe('R12–R15：2026-11-15 起的板要带设计流程输入（2026-11-14 
 
   it('真跑：日期目录 2026-11-15 的板缺新栏 → 门岗红；2026-11-14 目录同一张不红', async () => {
     const root = makeTempDir('bp-inputs-')
-    const main = path.join(root, 'main-day'); fs.mkdirSync(main)
     for (const [day, name] of [['2026-11-14', 'Old'], ['2026-11-15', 'Fresh']]) {
       fs.mkdirSync(path.join(root, day))
       fs.writeFileSync(path.join(root, day, `${name}.board.json`), JSON.stringify({ board: name, stage: 'built', boundarySheet: { none: '只有固定按钮' }, elements: [], functionCensus: [] }))
     }
-    const errors = await runBoardParity({ dir: main, root })
+    const errors = await runBoardParity({ root })
     fs.rmSync(root, { recursive: true, force: true })
     for (const pattern of [/缺 appearsIn/, /缺 priorDecisions/]) {
       assert.ok(errors.some((e) => e.startsWith('[Fresh]') && pattern.test(e)), `${pattern}\n${errors.join('\n')}`)
@@ -502,12 +499,11 @@ describe('其它日期目录的板（2026-10-16：新板对门岗和合并前扫
   })
   it('正例：只有清单的新板被找到，且 `## 拍板图` 能认领到它', async () => {
     const root = tmpRoot()
-    const main = path.join(root, 'main-day'); fs.mkdirSync(main)
     writeBoard(root, 'later-day', 'TextOnly', textOnly())
     writeBoard(root, 'later-day', 'Drawn', { board: 'Drawn', stage: 'built', elements: [], functionCensus: [] })
-    const found = findDatedBoards(root, main)
+    const found = findDatedBoards(root)
     assert.deepEqual(found.map((entry) => entry.board).sort(), ['Drawn', 'TextOnly'])
-    const manifests = loadManifests(main, root)
+    const manifests = loadManifests(root)
     assert.deepEqual(checkPrBoardClaims('## 拍板图\n- TextOnly: tier.popover', manifests), [])
     fs.rmSync(root, { recursive: true, force: true })
   })
@@ -519,37 +515,36 @@ describe('V-1203 复验 R1：跨日期同名板——校验按「日期目录 + 
   const bad = { board: 'ReviewProbe', stage: 'built', elements: [{ id: 'probe', anchor: '未定', status: 'implemented', assertions: ['NEVER_EXISTS_V1203_R1'], states: [] }], functionCensus: [{ function: 'old', after: 'missing' }] }
   const setup = () => {
     const root = tmpRoot()
-    const main = path.join(root, 'main-day'); fs.mkdirSync(main)
     for (const [day, manifest] of [['2099-01-01', good], ['2099-01-02', bad]]) {
       const dir = path.join(root, day); fs.mkdirSync(dir)
       fs.writeFileSync(path.join(dir, 'ReviewProbe.board.json'), JSON.stringify(manifest))
     }
-    return { root, main }
+    return { root }
   }
   it('第二份坏清单报它自己的状态与去处错误，且同名本身也红', async () => {
-    const { root, main } = setup()
-    const errors = (await runBoardParity({ dir: main, root })).filter((e) => e.includes('ReviewProbe'))
+    const { root } = setup()
+    const errors = (await runBoardParity({ root })).filter((e) => e.includes('ReviewProbe'))
     fs.rmSync(root, { recursive: true, force: true })
     for (const pattern of [/缺 states/, /没有去处/, /同名/]) assert.ok(errors.some((e) => pattern.test(e)), errors.join('\n'))
   })
   it('反例：PR 按板名认领一张重名板 → 红（认领有歧义，不能挑第一份当真）', () => {
-    const { root, main } = setup()
-    const errors = checkPrBoardClaims('## 拍板图\n- ReviewProbe: probe', loadManifests(main, root))
+    const { root } = setup()
+    const errors = checkPrBoardClaims('## 拍板图\n- ReviewProbe: probe', loadManifests(root))
     fs.rmSync(root, { recursive: true, force: true })
     assert.ok(errors.some((e) => /重名|歧义/.test(e)), errors.join('\n'))
   })
   it('发现器把日期目录带进身份：两张同名板都被找到', () => {
-    const { root, main } = setup()
-    const found = findDatedBoards(root, main).map((entry) => `${path.basename(entry.dir)}/${entry.board}`).sort()
+    const { root } = setup()
+    const found = findDatedBoards(root).map((entry) => `${path.basename(entry.dir)}/${entry.board}`).sort()
     fs.rmSync(root, { recursive: true, force: true })
     assert.deepEqual(found, ['2099-01-01/ReviewProbe', '2099-01-02/ReviewProbe'])
   })
 })
 
-describe('板名：磁盘上每一张板都能被 ## 拍板图 认领（2026-10-24：IconsF1 / ComposerB3 / Director3dbox 带数字认不出）', () => {
-  const onDisk = [...BOARD_NAMES, ...findDatedBoards().map((b) => b.board)]
+describe('板名：磁盘上每一张板名都能被 ## 拍板图 解析（2026-10-24：IconsF1 / ComposerB3 / Director3dbox 带数字认不出）', () => {
+  const onDisk = findDatedBoards().map((b) => b.board)
   it('每张板的名字都符合板名规则，且认领行解析得出来', () => {
-    assert.ok(onDisk.length > BOARD_NAMES.length, '应读到日期目录里的板')
+    assert.ok(onDisk.length > 0, '应读到日期目录里的板')
     for (const board of onDisk) {
       assert.match(board, BOARD_NAME, `${board}.board.json 的名字不符合板名规则，认领行认不出它`)
       assert.deepEqual(parsePrBoardClaims(`## 拍板图\n- ${board}: x`), [{ board, ids: ['x'] }], `${board} 认领不出来`)
@@ -621,20 +616,19 @@ describe('R17 元素 component 必填（非 dropped 且非 change=remove 必须�
   it('端到端 runBoardParity：新板（哪怕目录日期 2026-11-15）缺 component 必红，补齐后转绿', async () => {
     const root = makeTempDir('bp-r17-')
     try {
-      const main = path.join(root, 'main-day'); fs.mkdirSync(main)
       const dir = path.join(root, '2026-11-15-spend-ask-split'); fs.mkdirSync(dir)
       const manifest = fullManifest([
         validElement({ id: 'ask.title', status: 'missing', change: 'remove', owner: 'T-1' }),
         validElement({ id: 'ask.cost', status: 'missing', change: 'new', owner: 'T-1' }),
       ])
       fs.writeFileSync(path.join(dir, 'SpendAskSplit.board.json'), JSON.stringify(manifest))
-      const redErrors = (await runBoardParity({ dir: main, root })).filter((e) => e.includes('SpendAskSplit'))
+      const redErrors = (await runBoardParity({ root })).filter((e) => e.includes('SpendAskSplit'))
       assert.ok(redErrors.some((e) => /ask\.cost.*component/.test(e)), redErrors.join('\n'))
       assert.ok(!redErrors.some((e) => /ask\.title.*component/.test(e)), 'change=remove 不红')
 
       manifest.elements[1].component = 'src/workbench/ai/v4/SpendConfirmBar.tsx'
       fs.writeFileSync(path.join(dir, 'SpendAskSplit.board.json'), JSON.stringify(manifest))
-      const greenErrors = (await runBoardParity({ dir: main, root })).filter((e) => e.includes('SpendAskSplit'))
+      const greenErrors = (await runBoardParity({ root })).filter((e) => e.includes('SpendAskSplit'))
       assert.deepEqual(greenErrors, [])
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
@@ -720,7 +714,7 @@ describe('拍板图欠账汇总与标红（summarizeBoardDebt / formatBoardDebtR
 
   it('listBoardManifests 作为唯一板读取器，能读出仓库全部已批板', () => {
     const records = listBoardManifests()
-    assert.ok(records.length >= BOARD_NAMES.length)
+    assert.ok(records.length === findDatedBoards().length)
     assert.ok(records.some((r) => r.board === 'Onboarding' && r.approvedOn === '2026-11-07'))
   })
 })
@@ -733,7 +727,7 @@ describe('用户拍板来源只查相对共同祖先新增或修改的板', () =
     const git = (...args) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.org', ...args], { cwd: sandbox })
     const write = (board, approval) => fs.writeFileSync(path.join(dir, board + '.board.json'), JSON.stringify({ ...base(), board, approval }))
     git('init', '-q')
-    for (const board of BOARD_NAMES) write(board, { approver: '用户' })
+    write('Chrome', { approver: '用户' })
     write('PromptAssistInline', { approver: '用户' })
     write('PromptSlashMenu', { approver: '用户' })
     git('add', '.')
@@ -745,7 +739,7 @@ describe('用户拍板来源只查相对共同祖先新增或修改的板', () =
     write('Chrome', { approver: 'Mac 协调' })
     git('add', '.')
     git('commit', '-qm', 'dispatch')
-    const check = () => runBoardParity({ dir, repoRoot: sandbox, baseRef: 'baseline' })
+    const check = () => runBoardParity({ repoRoot: sandbox, baseRef: 'baseline' })
     const errors = await check()
     assert.equal(errors.length, 2, errors.join('\n'))
     for (const board of ['PromptSlashMenu', 'PromptAssistInline']) {
@@ -845,14 +839,13 @@ describe('R18 品牌规则（一题三问，2026-12-27 起的板必填 brand）'
   it('真跑 runBoardParity：2026-12-27 新板缺 brand 必红（含一题三问），2026-12-26 旧板不红', async () => {
     const root = makeTempDir('bp-r18-')
     try {
-      const main = path.join(root, 'main-day'); fs.mkdirSync(main)
       for (const [day, name] of [['2026-12-26', 'Old'], ['2026-12-27', 'Fresh']]) {
         fs.mkdirSync(path.join(root, day))
         fs.writeFileSync(path.join(root, day, `${name}.board.json`), JSON.stringify({
           board: name, stage: 'built', boundarySheet: { none: '固定按钮' }, appearsIn: { none: '一处' }, priorDecisions: { notFound: '首次' }, elements: [], functionCensus: [],
         }))
       }
-      const errors = await runBoardParity({ dir: main, root })
+      const errors = await runBoardParity({ root })
       assert.ok(errors.some((e) => /^\[Fresh\].*必须写 brand/.test(e)), errors.join('\n'))
       assert.ok(errors.some((e) => /^\[Fresh\][\s\S]*1\. 创作者这一刻在担心吗/.test(e)), errors.join('\n'))
       assert.ok(!errors.some((e) => e.startsWith('[Old]')), errors.join('\n'))
@@ -897,11 +890,42 @@ describe('R19 停掉手填清单（2026-12-31 起不许新增 board.json，批�
     const errors = checkChangedBoardApprovals({
       repoRoot: process.cwd(),
       baseRef: 'HEAD',
-      dir: 'docs/design/boards/2026-10-08',
       records: [],
-      boardNames: [],
       addedFiles: new Set(['docs/design/boards/2026-12-26-editing/FakeNew.board.json']),
     })
     assert.match(errors.join('\n'), /FakeNew\.board\.json.*手填清单（board\.json）已停掉，不许新增/)
+  })
+})
+
+describe('整板 supersededBy', () => {
+  const target = 'docs/design/boards/2026-10-09/New.board.json'
+  const old = { ...base(), supersededBy: target }
+  it('目标必须是实存清单，不能指回自己', async () => {
+    const root = makeTempDir('bp-retired-')
+    try {
+      const dir = path.join(root, '2026-10-09')
+      fs.mkdirSync(dir)
+      for (const supersededBy of [target, target.replace('New.', 'Main.'), '', null]) {
+        fs.writeFileSync(path.join(dir, 'Main.board.json'), JSON.stringify({ ...old, supersededBy }))
+        assert.match((await runBoardParity({ root })).join('\n'), /supersededBy/)
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+  it('只排除整板退役的欠账，接替板的欠账照计', () => {
+    const records = [old, { ...base(), board: 'New' }].map(manifest => ({
+      board: manifest.board, boardKey: '2026-10-09/' + manifest.board, dirName: '2026-10-09', manifest,
+    }))
+    const summary = summarizeBoardDebt(records, { now: '2026-11-01' })
+    assert.equal(summary.overdueBoards, 1)
+    assert.equal(summary.totalMissing, 1)
+    assert.equal(summary.boards[0].board, 'New')
+  })
+  it('推送和合并都拒绝认领退役板上已实现的元素', () => {
+    for (const options of [{}, { pending: [] }]) {
+      const errors = checkPrBoardClaims('## 拍板图\n- Main: topbar.title', { Main: old }, options)
+      assert.match(errors.join('\n'), /New\.board\.json/)
+    }
   })
 })

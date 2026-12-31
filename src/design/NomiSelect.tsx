@@ -242,6 +242,7 @@ export function NomiSelect({
   // keepMounted 在收起态会保持 display:none（scrollHeight === 0），若此时写入 maxHeight=0px 会骗过下次打开时的 flip 测量；
   // 仅在真正打开且选项区已测量到高度时写 maxHeight，关闭时立即清空。
   const showWhole = visibleOptions.length <= NOMI_SELECT_WHOLE_ROWS
+  const dropdownMaxWidth = hasRichRows ? DROPDOWN_MAX_WIDTH_WITH_RICH_ROWS : hasChips ? DROPDOWN_MAX_WIDTH_WITH_CHIPS : options.some((option) => option.description) ? DROPDOWN_MAX_WIDTH_WITH_DESCRIPTION : DROPDOWN_MAX_WIDTH
   const maxDropdownOptionsHeight = showWhole ? undefined : hasRichRows ? 380 : 240
   const fitActionRows = !showWhole && !hasRichRows && !hasChips && !searchable
     && visibleOptions.some(option => option.glyph)
@@ -425,7 +426,7 @@ export function NomiSelect({
       styles={{
         dropdown: {
           padding: 4,
-          maxWidth: hasRichRows ? DROPDOWN_MAX_WIDTH_WITH_RICH_ROWS : hasChips ? DROPDOWN_MAX_WIDTH_WITH_CHIPS : options.some((option) => option.description) ? DROPDOWN_MAX_WIDTH_WITH_DESCRIPTION : DROPDOWN_MAX_WIDTH,
+          maxWidth: `min(${dropdownMaxWidth}px, calc(100vw - 16px))`,
           border: '1px solid var(--nomi-line)',
           borderRadius: 'var(--nomi-radius-lg)',
           background: 'var(--nomi-paper)',

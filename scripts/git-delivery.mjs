@@ -483,7 +483,7 @@ export async function inspectBoardDebt({
 } = {}) {
   const boardsRoot = path.join(cwd, 'docs/design/boards')
   const records = fs.existsSync(boardsRoot)
-    ? listBoardManifests({ dir: path.join(boardsRoot, '2026-10-08'), root: boardsRoot })
+    ? listBoardManifests({ root: boardsRoot })
     : []
   if (records.length === 0) {
     return summarizeBoardDebt([], { now, overdueDays })

@@ -1,5 +1,6 @@
 {
   "board": "Creation",
+  "supersededBy": "docs/design/boards/2026-12-02-ux-u3-cross-page/UxU3CrossPage.board.json",
   "approvedOn": "2026-10-08",
   "stage": "explored",
   "source": "preview/Creation.html",

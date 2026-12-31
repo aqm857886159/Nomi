@@ -97,8 +97,6 @@ export function AssistantStatusBox(props: AssistantStatusBoxProps): JSX.Element 
       const when = formatUsageAgo(at, now, locale, t('onboardingProviders.assistant.box.justNow'))
       if (!usage?.lastCall) return t('onboardingProviders.assistant.box.recentContact', { when })
       const lastUsed = t('onboardingProviders.assistant.box.recentBody', { when })
-      // Unknown tool labels can come from a caller-supplied header.
-      if (tool === usage.lastCall.tool) return lastUsed
       return t('onboardingProviders.assistant.box.recentAttempt', { lastUsed, tool })
     }
     if (box === 'written') return t('onboardingProviders.assistant.restartClient', { client })

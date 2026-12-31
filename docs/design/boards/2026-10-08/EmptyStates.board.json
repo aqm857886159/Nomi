@@ -1,5 +1,6 @@
 {
   "board": "EmptyStates",
+  "supersededBy": "docs/design/boards/2026-10-11/ContextualEmptyNodes.board.json",
   "approvedOn": "2026-10-08",
   "stage": "explored",
   "source": "preview/EmptyStates.html",

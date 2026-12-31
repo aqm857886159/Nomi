@@ -152,9 +152,23 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
     [featured, more],
   )
   const deriveActionItems = quickActionItems(deriveActions, t, quickActionBlocked, onQuickAction, quickActionGuides)
-  const moreItems = quickActionItems(more, t, quickActionBlocked, onQuickAction, quickActionGuides)
-  const featuredBlocked = featured ? quickActionBlocked?.[featured.id] : undefined
-  const featuredGuide = featured ? quickActionGuides?.[featured.id] : undefined
+  // 记住展开时的宽度，收起后用同一个阈值恢复，避免两个布局来回切换。
+  const [expandedWidth, setExpandedWidth] = React.useState(0)
+  const compact = expandedWidth > 0
+  const measureActions = (available: number, required: number): void => {
+    if (!compact && required > Math.ceil(available)) setExpandedWidth(required)
+    else if (compact && available >= expandedWidth) setExpandedWidth(0)
+  }
+  const removeLabel = t(removeBackgroundBusy ? 'generationCommon.imageToolbar.removingBackground' : 'generationCommon.imageToolbar.removeBackground')
+  const derivedGridItems: WorkbenchMenuNode[] = derivedGrid
+    ? [{
+        id: 'split-derived-grid',
+        label: t('generationCommon.quickActions.splitInto', { count: derivedGrid.rows * derivedGrid.cols }),
+        icon: menuIcon(IconLayoutGrid),
+        disabled: busy || !imageUrl,
+        onSelect: () => onGridSplit(derivedGrid),
+      }]
+    : []
 
   const transformItems: WorkbenchMenuNode[] = ([
     { op: 'rotate-left' as const, icon: IconRotate2, key: 'generationCommon.imageToolbar.rotateLeft' as const },
@@ -200,7 +214,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
             }]
           : []),
         { id: 'crop', label: t('generationCommon.imageToolbar.crop'), icon: menuIcon(IconCrop), onSelect: onCrop },
-        ...(openGridPicker ? [{ id: 'split-grid', label: t('generationList.detail.splitGrid'), icon: menuIcon(IconLayoutGrid), onSelect: openGridPicker }] : []),
+        ...(openGridPicker ? [{ id: 'split-grid', label: t('generationList.detail.splitGrid'), icon: menuIcon(IconLayoutGrid), onSelect: openGridPicker }, ...derivedGridItems] : []),
         ...transformItems,
       ],
     },
@@ -212,18 +226,13 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
         node={node}
         busy={busy}
         imageUrl={imageUrl}
-        derivedGrid={derivedGrid}
         featured={featured}
-        featuredBlocked={featuredBlocked}
-        featuredGuide={featuredGuide}
         deriveItems={deriveActionItems}
-        moreItems={moreItems}
-        makeRefineItems={(openGridPicker) => makeRefineItems(openGridPicker, false)}
+        makeRefineItems={makeRefineItems}
         removeBackgroundBusy={removeBackgroundBusy}
         onRemoveBackground={onRemoveBackground}
         onCreateVideo={props.onCreateVideo}
         onGridSplit={onGridSplit}
-        onQuickAction={onQuickAction}
       />
     )
   }
@@ -267,15 +276,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
       dataAttributes: { 'data-toolbar-grid-entry': 'true' },
       onSelect: () => setGridPickerOpen(true),
     },
-    ...(derivedGrid
-      ? [{
-          id: 'split-derived-grid',
-          label: t('generationCommon.quickActions.splitInto', { count: derivedGrid.rows * derivedGrid.cols }),
-          icon: menuIcon(IconLayoutGrid),
-          disabled: busy || !imageUrl,
-          onSelect: () => onGridSplit(derivedGrid),
-        }]
-      : []),
+    ...derivedGridItems,
   ]
 
   const moreMenuItems: WorkbenchMenuNode[] = [
@@ -299,6 +300,13 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
       icon: menuIcon(IconCopy),
       onSelect: () => { duplicateAsVariant(node.id) },
     },
+    ...(compact && onRemoveBackground ? [{
+      id: 'remove-background',
+      label: removeLabel,
+      icon: menuIcon(IconScissors),
+      disabled: busy,
+      onSelect: onRemoveBackground,
+    }] : []),
     { kind: 'separator', id: 'more-info-sep' },
     {
       id: 'provenance',
@@ -322,6 +330,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
       <FloatingToolbarShell
         ariaLabel={t('generationCommon.imageToolbar.aria')}
         nodeId={node.id}
+        onWidthMeasured={onRemoveBackground ? measureActions : undefined}
         dataBoard="u2.image-toolbar.shell"
       >
         {imageUrl && node.kind === 'image' ? (
@@ -332,10 +341,10 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
             onClick={() => props.onCreateVideo?.()}
           />
         ) : null}
-        {onRemoveBackground ? (
+        {onRemoveBackground && !compact ? (
           <ToolbarButton
             icon={removeBackgroundBusy ? <NomiLoadingMark size={I.size} /> : <IconScissors size={I.size} stroke={I.stroke} />}
-            label={removeBackgroundBusy ? t('generationCommon.imageToolbar.removingBackground') : t('generationCommon.imageToolbar.removeBackground')}
+            label={removeLabel}
             title={t('generationCommon.imageToolbar.removeBackgroundHint')}
             disabled={busy}
             ariaBusy={removeBackgroundBusy}

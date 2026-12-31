@@ -1,5 +1,6 @@
 {
   "board": "CreationDoc",
+  "supersededBy": "docs/design/boards/2026-10-19/CreationAiRewrite.board.json",
   "approvedOn": "2026-10-08",
   "stage": "explored",
   "source": "preview/CreationDoc.html",

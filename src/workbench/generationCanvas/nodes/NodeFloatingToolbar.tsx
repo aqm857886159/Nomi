@@ -33,7 +33,7 @@ const ICON = ICON_TIERS.tool
  * 写成可选，下一条浮条忘了传就是静默少一颗按钮——让编译器拦，别留给走查。
  * `null` 是合法的一档：手艺产物浮条挂的不是生成节点，没有时间轴按钮。
  */
-type FloatingToolbarShellProps = { ariaLabel: string; nodeId: string | null; dataBoard?: string; children: React.ReactNode; side?: 'above' | 'below'; centerOnNode?: boolean; avoidBottomDocks?: boolean; avoidBounds?: (shell: HTMLElement) => DOMRect | undefined; toolbarRef?: React.RefObject<HTMLDivElement | null> }
+type FloatingToolbarShellProps = { ariaLabel: string; nodeId: string | null; dataBoard?: string; children: React.ReactNode; side?: 'above' | 'below'; centerOnNode?: boolean; avoidBottomDocks?: boolean; avoidBounds?: (shell: HTMLElement) => DOMRect | undefined; onWidthMeasured?: (available: number, required: number) => void; toolbarRef?: React.RefObject<HTMLDivElement | null> }
 
 export function FloatingToolbarShell(props: FloatingToolbarShellProps): JSX.Element {
   const host = useNodeStageHost()
@@ -52,7 +52,7 @@ function InlineStageToolbarFrame({ ariaLabel, dataBoard, children, toolbarRef }:
   return (
     <div
       ref={(element) => { if (toolbarRef) toolbarRef.current = element }}
-      className="inline-flex max-w-full flex-wrap items-center justify-end gap-0.5"
+      className="inline-flex min-w-0 max-w-full flex-nowrap items-center [justify-content:safe_end] gap-0.5 overflow-x-auto nowheel [&>*]:shrink-0"
       data-node-floating-toolbar="true"
       data-board={dataBoard}
       data-node-stage-inline-toolbar="true"
@@ -92,7 +92,7 @@ class FloatingToolbarBoundary extends React.Component<{ label: string; children:
   }
 }
 
-function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = 'above', centerOnNode, avoidBottomDocks = false, avoidBounds, toolbarRef }: FloatingToolbarShellProps): JSX.Element {
+function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = 'above', centerOnNode, avoidBottomDocks = false, avoidBounds, toolbarRef, onWidthMeasured }: FloatingToolbarShellProps): JSX.Element {
   // 反向缩放用的必须是**此刻贴在 DOM 上的那个缩放**——React Flow 的 transform（唯一真相，见 canvasViewportScale）。
   // 不许读 workbenchStore 里「记住的视角」：那份只在手势 / 动画结束时才写，打开项目摆全貌那一刻还停在 1，
   // 和屏幕上的 2.1 倍差出一倍多，下面的测量环就是被它带进无限更新的（React #185，整块画布崩）。
@@ -103,7 +103,7 @@ function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = '
   const shellRef = React.useRef<HTMLDivElement>(null)
   const stageRef = React.useRef<HTMLElement | null>(null)
   const docks = useCanvasBottomDockRects(stageRef, avoidBottomDocks)
-  // 浮条整条留在可见画布里（上下左右夹住，让开右侧面板 / 顶栏）；舞台太窄就限宽折行。
+  // 浮条整条留在可见画布里（上下左右夹住，让开右侧面板 / 顶栏）；舞台太窄时收起次要动作，仍放不下可横向滚动。
   // 位移与宽度只由测量环决定，规则与收敛性归 nextFloatingToolbarPlacement（一次测量就是不动点）。
   const [placement, setPlacement] = React.useState<FloatingToolbarPlacement>({ shiftX: 0, shiftY: 0, maxWidth: undefined })
   // 窗口 / 面板拖宽拖窄时舞台尺寸变了，但 React 不一定重渲：舞台一变就推一次渲染，让下面那次测量重新跑。
@@ -140,6 +140,9 @@ function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = '
       avoid: avoidBounds?.(shell),
     })
     if (next) setPlacement(next)
+    else if (onWidthMeasured && placement.maxWidth !== undefined && shell.clientWidth > 0) {
+      onWidthMeasured(placement.maxWidth, shell.scrollWidth + shell.offsetWidth - shell.clientWidth)
+    }
   })
   const zoom = canvasZoom || 1
   return (
@@ -149,7 +152,7 @@ function FloatingToolbarFrame({ ariaLabel, nodeId, dataBoard, children, side = '
         'nodrag generation-canvas-react-flow__no-pan',
         'absolute left-1/2 z-[12]',
         side === 'below' ? 'top-[calc(100%+8px)]' : 'bottom-[calc(100%+40px)] group-has-[[data-node-inline-status]_[data-generation-status]]/node:bottom-[calc(100%+72px)]',
-        'inline-flex w-max flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1',
+        'inline-flex w-max flex-nowrap items-center [justify-content:safe_center] overflow-x-auto nowheel [&>*]:shrink-0 gap-1 min-h-9 px-1.5 py-1',
         'border border-nomi-line rounded-nomi',
         'bg-nomi-paper shadow-nomi-md',
         // 画布上**任何**节点被拖动时隐身（用户 2026-08-08 提、08-09 扩到全画布）：工具条跟着飞、

@@ -14,7 +14,8 @@ describe('MCP tool display titles on the assistant card', () => {
     }
   })
 
-  it('falls back to the internal tool name for a tool nobody has titled yet', () => {
-    expect(mcpToolDisplayTitle('nomi_future_tool', 'en')).toBe('nomi_future_tool')
+  it('never echoes an unregistered tool name', () => {
+    expect(mcpToolDisplayTitle('nomi_future_tool', 'en')).toBe('Nomi tool')
+    expect(mcpToolDisplayTitle('nomi_future_tool', 'zh-CN')).toBe('Nomi 工具')
   })
 })

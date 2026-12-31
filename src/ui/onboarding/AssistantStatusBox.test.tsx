@@ -27,8 +27,24 @@ describe('AI 助手连接 · 状态框', () => {
     await i18n.changeLanguage('zh-CN')
   })
 
-  it('没登记展示名的新工具：回退成内部名，不空着', () => {
-    expect(text(html({ usage: { reportedName: null, lastSeenAt: NOW, lastCall: { tool: 'nomi_future_tool', at: NOW }, callCount: 1, inFlight: 0 } }))).toContain('nomi_future_tool')
+  it.each([
+    ['zh-CN', '读取项目与制作状态', 'Nomi 工具', '正在调用', '刚刚调用了', '尝试调用'],
+    ['en', 'Read project and production status', 'Nomi tool', 'Calling', 'Just called', 'Attempted'],
+  ])('%s resolves registered and unknown calls consistently', async (language, known, generic, running, just, recent) => {
+    await i18n.changeLanguage(language)
+    try {
+      for (const [box, inFlight, action] of [['using', 1, running], ['using', 0, just], ['recent', 0, recent]] as const) {
+        for (const [tool, title] of [['nomi_read', known], ['nomi_future_tool', generic]] as const) {
+          const usage = { reportedName: null, lastSeenAt: NOW, lastCall: { tool, at: NOW }, callCount: 1, inFlight }
+          const markup = html({ box, usage })
+          expect(markup).not.toContain(tool)
+          expect(text(markup)).toContain(action)
+          expect(text(markup)).toContain(title)
+        }
+      }
+    } finally {
+      await i18n.changeLanguage('zh-CN')
+    }
   })
 
   it('最近连过：最近一次使用：3小时前', () => {

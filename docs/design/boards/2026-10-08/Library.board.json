@@ -1,5 +1,7 @@
 {
   "board": "Library",
+  "supersededBy": "docs/design/boards/2026-11-07-window-narrow/WindowNarrow.board.json",
+  "retirementNote": "项目库布局见 WindowNarrow 的项目卡片网格。删除进回收站的 D1 决定与文案断言继续有效。",
   "approvedOn": "2026-10-08",
   "stage": "explored",
   "source": "preview/Library.html",

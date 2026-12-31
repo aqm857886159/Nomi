@@ -1,16 +1,15 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconAdjustmentsHorizontal, IconBrush, IconLayoutGrid, IconScissors, IconVideo } from '@tabler/icons-react'
+import { IconAdjustmentsHorizontal, IconBrush, IconScissors, IconVideo } from '@tabler/icons-react'
 import type { WorkbenchMenuNode } from '../../../design/menu'
 import { NomiLoadingMark } from '../../../design'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { TOOLBAR_ICON as I, ToolbarButton, ToolbarDivider, ToolbarIconButton } from '../nodes/NodeFloatingToolbar'
+import { TOOLBAR_ICON as I, FloatingToolbarShell, ToolbarButton, ToolbarIconButton } from '../nodes/NodeFloatingToolbar'
 import { GridSplitPanel, type GridSplitSpec } from '../nodes/GridSplitPicker'
 import { ToolbarActionMenu, ToolbarActionPanel } from '../nodes/ToolbarActionMenu'
 import { openWhiteboard } from '../nodes/whiteboard/whiteboardSession'
 import { readLayerSplitMark } from '../nodes/whiteboard/whiteboardState'
-import type { QuickActionDefinition, QuickActionId } from './quickActionCatalog'
-import type { QuickActionGuide } from './capabilityGuide'
+import type { QuickActionDefinition } from './quickActionCatalog'
 
 /**
  * 列表大详情里图片镜的「一行轻按钮」（A1 拍板：画面下方一行、无外框）：
@@ -22,38 +21,25 @@ export type ImageStageActionRowProps = {
   node: GenerationCanvasNode
   busy: boolean
   imageUrl: string
-  derivedGrid?: GridSplitSpec
   featured?: QuickActionDefinition
-  featuredBlocked?: string
-  featuredGuide?: QuickActionGuide
   deriveItems: WorkbenchMenuNode[]
-  moreItems: WorkbenchMenuNode[]
   /** 改图菜单；`openGridPicker` 给了就在「本机处理」段补一项「切宫格」（打开现役 GridSplitPicker 面板）。 */
   makeRefineItems: (openGridPicker: (() => void) | undefined) => WorkbenchMenuNode[]
+  onGridSplit: (spec: GridSplitSpec) => void
   removeBackgroundBusy: boolean
   onRemoveBackground?: () => void
   onCreateVideo?: () => void
-  onGridSplit: (spec: GridSplitSpec) => void
-  onQuickAction: (id: QuickActionId) => void
 }
 
 export function ImageStageActionRow(props: ImageStageActionRowProps): JSX.Element {
-  const { node, busy, imageUrl, derivedGrid, featured, deriveItems, makeRefineItems } = props
+  const { node, busy, imageUrl, featured, deriveItems, makeRefineItems } = props
   const { t } = useTranslation()
   const [gridOpen, setGridOpen] = React.useState(false)
   const refineZoneRef = React.useRef<HTMLSpanElement>(null)
   const refineItems = React.useMemo(() => makeRefineItems(() => setGridOpen(true)), [makeRefineItems])
 
   return (
-    <div
-      className="inline-flex max-w-full flex-wrap items-center justify-end gap-0.5"
-      data-node-floating-toolbar="true"
-      data-node-stage-inline-toolbar="true"
-      role="toolbar"
-      aria-label={t('generationCommon.imageToolbar.aria')}
-      onPointerDown={(event) => event.stopPropagation()}
-      onClick={(event) => event.stopPropagation()}
-    >
+    <FloatingToolbarShell nodeId={null} ariaLabel={t('generationCommon.imageToolbar.aria')}>
       {props.onRemoveBackground ? (
         <ToolbarButton
           icon={props.removeBackgroundBusy ? <NomiLoadingMark size={I.size} /> : <IconScissors size={I.size} stroke={I.stroke} />}
@@ -94,16 +80,6 @@ export function ImageStageActionRow(props: ImageStageActionRowProps): JSX.Elemen
           <GridSplitPanel onPick={(spec) => { setGridOpen(false); props.onGridSplit(spec) }} />
         </ToolbarActionPanel>
       ) : null}
-      {derivedGrid ? (
-        <ToolbarButton
-          icon={<IconLayoutGrid size={I.size} stroke={I.stroke} />}
-          label={t('generationCommon.quickActions.splitInto', { count: derivedGrid.rows * derivedGrid.cols })}
-          title={t('generationCommon.quickActions.splitIntoHint', derivedGrid)}
-          disabled={busy || !imageUrl}
-          onClick={() => props.onGridSplit(derivedGrid)}
-        />
-      ) : null}
-      <ToolbarDivider />
       {imageUrl && node.kind === 'image' ? (
         <ToolbarButton
           icon={<IconVideo size={I.size} stroke={I.stroke} />}
@@ -120,6 +96,6 @@ export function ImageStageActionRow(props: ImageStageActionRowProps): JSX.Elemen
         items={deriveItems}
         disabled={!imageUrl}
       />
-    </div>
+    </FloatingToolbarShell>
   )
 }

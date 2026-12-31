@@ -6,6 +6,7 @@ import { ReactFlowProvider } from '@xyflow/react'
 import { describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { NodeStageHostContext } from '../nodes/nodeStageHostContext'
 import { CanvasNavigationStack } from '../components/CanvasNavigationStack'
 import { NodeDetailMoreMenu } from '../nodes/NodeDetailActionsMenu'
 import * as NodeFloatingToolbarModule from '../nodes/NodeFloatingToolbar'
@@ -69,6 +70,78 @@ const IMAGE_NODE: GenerationCanvasNode = {
 }
 
 describe('Batch U-2 canvas toolbar, menu & view nav invariants', () => {
+  it.each(['zh-CN', 'en'])('%s keeps image actions on one line in both hosts', async language => {
+    await i18n.changeLanguage(language)
+    for (const host of ['canvas', 'list-detail'] as const) {
+      const remove = vi.fn()
+      const video = vi.fn()
+      const { container, cleanup } = await renderDom(
+        <ReactFlowProvider>
+          <NodeStageHostContext.Provider value={host}>
+            <ImageQuickActionsToolbar
+              reportFeedback={vi.fn()} node={IMAGE_NODE} editGrid={null} imageOpBusy={false}
+              onGridSplit={vi.fn()} onCrop={vi.fn()} onTransform={vi.fn()} onRemoveBackground={remove}
+              onPreview={vi.fn()} onOpenProvenance={vi.fn()} onCreateVideo={video}
+              regionEdit={{ onSelect: vi.fn() }} onQuickAction={vi.fn()}
+            />
+          </NodeStageHostContext.Provider>
+        </ReactFlowProvider>,
+      )
+      try {
+        const row = container.querySelector('[role="toolbar"]')!
+        expect(row.classList.contains('flex-nowrap')).toBe(true)
+        expect(row.classList.contains('flex-wrap')).toBe(false)
+        expect(row.querySelector('.w-px.bg-nomi-line')).toBeNull()
+        const buttons = [...row.querySelectorAll('button')]
+        const button = (name: string) => buttons.find(b => b.getAttribute('aria-label') === name)!
+        button(i18n.t('creationAi.selection.video')).click()
+        button(i18n.t('generationCommon.imageToolbar.removeBackground')).click()
+        expect(video).toHaveBeenCalledOnce()
+        expect(remove).toHaveBeenCalledOnce()
+        expect(button(i18n.t('generationCommon.quickActions.refine')).disabled).toBe(false)
+        expect(button(host === 'canvas' ? i18n.t('generationCommon.quickActions.multiAngleAndGrid') : i18n.t('generationList.detail.multiAngle')).disabled).toBe(false)
+        expect(button(host === 'canvas' ? i18n.t('generationCommon.imageToolbar.more') : i18n.t('generationCommon.imageToolbar.whiteboard')).disabled).toBe(false)
+      } finally {
+        await cleanup()
+      }
+    }
+  })
+
+  it('moves removal into More on overflow and restores it when the stage expands', async () => {
+    await i18n.changeLanguage('en')
+    const remove = vi.fn()
+    const { container, cleanup } = await renderDom(
+      <ReactFlowProvider>
+        <ImageQuickActionsToolbar
+          reportFeedback={vi.fn()} node={IMAGE_NODE} editGrid={null} imageOpBusy={false}
+          onGridSplit={vi.fn()} onCrop={vi.fn()} onTransform={vi.fn()} onRemoveBackground={remove}
+          onPreview={vi.fn()} onOpenProvenance={vi.fn()} onCreateVideo={vi.fn()}
+          regionEdit={{ onSelect: vi.fn() }} onQuickAction={vi.fn()}
+        />
+      </ReactFlowProvider>,
+    )
+    try {
+      const row = container.querySelector<HTMLElement>('[role="toolbar"]')!
+      container.classList.add('generation-canvas-v2__stage')
+      let width = 400
+      container.getBoundingClientRect = () => new DOMRect(0, 0, width, 600)
+      row.getBoundingClientRect = () => new DOMRect(20, 100, 360, 38)
+      row.style.width = '360px'
+      Object.defineProperties(row, { clientWidth: { value: 360 }, offsetWidth: { value: 360 }, scrollWidth: { value: 520 } })
+      const direct = () => row.querySelector(`button[aria-label="${i18n.t('generationCommon.imageToolbar.removeBackground')}"]`)
+      await act(async () => { await i18n.changeLanguage('zh-CN') })
+      expect(direct()).toBeNull()
+      await act(async () => { row.querySelector<HTMLButtonElement>('[data-toolbar-action-menu="more-actions"]')!.click() })
+      await act(async () => { document.querySelector<HTMLElement>('[data-menu-item="remove-background"]')!.click() })
+      expect(remove).toHaveBeenCalledOnce()
+      width = 700
+      await act(async () => { await i18n.changeLanguage('en') })
+      expect(direct()).not.toBeNull()
+    } finally {
+      await cleanup()
+    }
+  })
+
   it('anchor cards do not render a prominent direct "定妆" button; finalize lives in the more menu (#277)', async () => {
     await i18n.changeLanguage('zh-CN')
     const { container, cleanup } = await renderDom(

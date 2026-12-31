@@ -27,16 +27,15 @@ describe('floatingToolbarShift', () => {
  *
  * 假 DOM 只做外壳真实会发生的那件事：浮条的屏幕矩形 = 自然位置 + 已施加位移 × 净缩放 `k`
  * （外壳写 `translate(shift / zoom) … scale(1 / zoom)`，挂在被 React Flow 缩放 Z 的视口里，屏幕上 = shift × Z / zoom），
- * 限宽后按行折。`k ≠ 1` 就是「反向缩放用的 zoom ≠ 贴在 DOM 上的 zoom」——
+ * 限宽后保持单排。`k ≠ 1` 就是「反向缩放用的 zoom ≠ 贴在 DOM 上的 zoom」——
  * 打开项目摆全貌那一刻 store 还是 1、React Flow 已是 2.1（2026-10-06 L-qa2 真机撞到的 #185）。
  */
 // roundLayout：外壳量到的布局宽是取整过的（offsetWidth），屏幕宽却带小数——Linux CI 上字体排版出小数宽是常态。
 function screenBox(k: number, natural: { left: number; top: number }, layout: { width: number; height: number }, p: FloatingToolbarPlacement, roundLayout = false) {
   const width = Math.min(layout.width, p.maxWidth ?? Infinity)
-  const rows = Math.ceil(layout.width / width - 1e-9)
   const left = natural.left + p.shiftX * k
   const top = natural.top + p.shiftY * k
-  return { left, right: left + width * k, top, bottom: top + layout.height * rows * k, width: width * k, layoutWidth: roundLayout ? Math.round(width) : width }
+  return { left, right: left + width * k, top, bottom: top + layout.height * k, width: width * k, layoutWidth: roundLayout ? Math.round(width) : width }
 }
 
 function simulate({ k, natural, layout, stageRect, roundLayout = false }: {
@@ -119,12 +118,12 @@ describe('nextFloatingToolbarPlacement：一次测量就是不动点（React #18
     }
   }
 
-  // 2026-10-07 CI 画布验收（canvas-card-stack 窄窗口那一格）：浮条折行时宽度 = 限宽（带小数），布局宽取整后
+  // 2026-10-07 CI 画布验收（canvas-card-stack 窄窗口那一格）：浮条限宽时宽度 = 限宽（带小数），布局宽取整后
   // 净缩放带 ±0.5/宽 的噪声，限宽每量一次抖近 1 像素；旧容差 0.5（本地单位）盖不住，宽度一变取整一变，转到 #185，
   // 浮条被错误兜底藏掉。矩阵：小数宽清单 × 舞台宽清单，布局宽一律取整。
   const fractionalWidths = Array.from({ length: 160 }, (_, i) => 600 + i * 5.37)
   const stageWidths = [700.5, 731.25, 812.7, 884, 899.3]
-  it('布局宽取整（offsetWidth）× 小数屏幕宽 × 折行：全部三次提交内收敛，右缘不出舞台', () => {
+  it('布局宽取整（offsetWidth）× 小数屏幕宽 × 限宽：全部三次提交内收敛，右缘不出舞台', () => {
     const failures: string[] = []
     for (const width of fractionalWidths) {
       for (const stageWidth of stageWidths) {

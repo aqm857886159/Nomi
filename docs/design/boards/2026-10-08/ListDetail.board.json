@@ -1,5 +1,6 @@
 {
   "board": "ListDetail",
+  "supersededBy": "docs/design/boards/2026-11-29-list-detail/ListDetailA1.board.json",
   "approvedOn": "2026-10-08",
   "stage": "explored",
   "source": "preview/ListDetail.html",

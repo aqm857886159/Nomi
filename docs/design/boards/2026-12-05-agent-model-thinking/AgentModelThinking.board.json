@@ -1,6 +1,7 @@
 {
   "$comment": "Agent 常驻输入栏 · 推理档位并进模型钮（方案 A）。探索稿在 Claude Design 画布（第 13 版，手写 exploration，不是实现合同）；推导与量具在协调仓外 Nomi-coord/tmp/design-reasoning/（derivation.md §1–§5、measure/、real3/）。实现合同 = 本清单 + 设计实验室 agent-panel-v4 屏 v4-composer-model-* 七格（生产组件 AgentPanelV4Composer / V4ModelPopover 本体）。",
   "board": "AgentModelThinking",
+  "supersededBy": "docs/design/boards/2026-12-13-agent-model-m1/AgentModelM1.board.json",
   "stage": "built",
   "manifestOnly": true,
   "exploration": {
