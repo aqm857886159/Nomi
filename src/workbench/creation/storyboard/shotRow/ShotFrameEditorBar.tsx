@@ -80,6 +80,8 @@ type Props = {
   onDeleteFrame: () => void
   onGenerateImage?: (() => void) | undefined
   generating?: boolean
+  /** 这张画面还在排队：钮上写「排队中」。 */
+  queued?: boolean
   failed?: boolean
 }
 
@@ -242,6 +244,7 @@ export default function ShotFrameEditorBar({
   onDeleteFrame,
   onGenerateImage,
   generating = false,
+  queued = false,
   failed = false,
 }: Props): JSX.Element {
   const { t } = useTranslation()
@@ -357,7 +360,7 @@ export default function ShotFrameEditorBar({
     leadingLabel: leadingModelOption?.label,
     fallbackLabel: t('generationCommon.parameters.selectModel'),
   })
-  const generateLabel = plan && onGenerateImage
+  const generateLabel = queued ? t('generationCommon.observability.progress.queued') : plan && onGenerateImage
     ? (failed ? t('storyboardEditor.frames.retry') : t('storyboardEditor.frames.generateImage'))
     : null
   const switchLabel = !plan ? t('storyboardEditor.frames.switchToGenerate') : null

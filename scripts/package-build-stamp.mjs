@@ -156,7 +156,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       console.log('PASS package build stamp', verifyBuild(root))
     } else if (command === 'invalidate') invalidateBuild(root)
     else if (command === 'build') stampedBuild(root, () => {
-      for (const script of ['check:electron-install', 'build:renderer', 'build:electron']) {
+      for (const script of ['verify:electron-install', 'build:renderer', 'build:electron']) {
         const result = spawnSync(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', ['run', script], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' })
         if (result.error || result.status !== 0) throw new Error(`Build failed: ${script}; ${hint}`)
       }
