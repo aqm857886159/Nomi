@@ -122,7 +122,7 @@ beforeEach(() => {
   fs.mkdirSync(path.dirname(filePath()), { recursive: true })
   fs.writeFileSync(filePath(), bytes)
   io.persistNow.mockImplementation(async () => saveProject())
-  registerWorkspaceFileDeleteIpc({ readProject: () => ({ lastKnownRootPath: io.root }), childWindowProject: () => undefined } as never)
+  registerWorkspaceFileDeleteIpc({ resolveProjectDir: () => io.root, childWindowProject: () => undefined } as never)
 })
 afterEach(() => {
   vi.unstubAllEnvs()
