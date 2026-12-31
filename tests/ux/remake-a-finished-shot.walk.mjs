@@ -73,9 +73,10 @@ async function redoOne(win, locale, label) {
   await canvasZoomInAboveDetailLine(win) // 缩得太小时卡上不画角标
   await clickOrFail(win.locator(`[data-node-id="${nodeOf(4)}"] [data-version-badge]`).first(), `${label}：点开第 4 镜的各版`)
   const versions = win.locator(`[data-version-grid="${nodeOf(4)}"] [data-version-identity]`)
-  await expect(versions, `${label}：两版都在，原来那张翻得回去`).toHaveCount(2)
+  await expect(versions, `${label}：卡上是新的，展开的是原来那张，翻得回去`).toHaveCount(1)
   const kept = await win.evaluate((id) => window.__nomiCanvasStore.getState().nodes.find((node) => node.id === id).history.map((result) => result.id), nodeOf(4))
-  expect(kept, `${label}：其中一版就是原来那张`).toContain('take-4')
+  expect(kept, `${label}：两版都存着，其中一版就是原来那张`).toEqual(expect.arrayContaining(['take-4']))
+  expect(kept, `${label}：没有多出第三版`).toHaveLength(2)
   await rest(win)
   await walk.snap(`${label}-2-both-takes`)
   await win.keyboard.press('Escape')
@@ -137,26 +138,26 @@ try {
   expect(pictures(await filmNow(win)), '有图的五镜一张没动').toEqual(pictures(now))
   await walk.snap('zh-5-the-rest-are-made')
 
-  // ⑤ 「直接生成」没有报价卡，点错一张当场扣钱。
-  await freshTalk(win)
-  await switchToDirectTier(win.locator(CANVAS_PANEL))
-  now = await filmNow(win)
-  sent = walk.fixture.images.length
-  const direct = await ask(win, 'zh-direct-forgot', [{ card: 5 }, ' 这张不行重来'], { shotIds: [nodeOf(5)] }, '第 5 镜已经有图了。')
-  expect(await direct.result(), '没写「再出一版」，一张不发').toContain('anotherTake: true')
-  expect(walk.fixture.images, '一次都没发给供应商').toHaveLength(sent)
-  await freshTalk(win)
-  const again = await ask(win, 'zh-direct', [{ card: 5 }, ' 再来一张'], { shotIds: [nodeOf(5)], anotherTake: true }, '第 5 镜在重做了。')
-  await expect.poll(async () => (await filmNow(win)).cards[nodeOf(5)] !== now.cards[nodeOf(5)], { message: '新的一张出来了', timeout: LONG }).toBe(true)
-  await again.done
-  expect(sentPrompts(sent), '只发了第 5 镜一张').toEqual([expect.stringContaining('还是热的')])
-  await walk.snap('zh-6-direct-tier')
-
   await backToLibrary(win)
   await setAppLanguage(win, 'en')
   await openFilm(win, films.en)
   await win.locator(`${CANVAS_PANEL} [data-v4-control="permission"]`).first().waitFor()
   await redoOne(win, 'en', 'en')
+
+  // ⑤ 「直接生成」没有报价卡，点错一张当场扣钱。
+  await freshTalk(win)
+  await switchToDirectTier(win.locator(CANVAS_PANEL))
+  now = await filmNow(win)
+  sent = walk.fixture.images.length
+  const direct = await ask(win, 'en-direct-forgot', [{ card: 5 }, ' not this one, start over'], { shotIds: [nodeOf(5)] }, 'Shot 5 already has a picture.')
+  expect(await direct.result(), '没写「再出一版」，一张不发').toContain('anotherTake: true')
+  expect(walk.fixture.images, '一次都没发给供应商').toHaveLength(sent)
+  await freshTalk(win)
+  const again = await ask(win, 'en-direct', [{ card: 5 }, ' one more take'], { shotIds: [nodeOf(5)], anotherTake: true }, 'Shot 5 is being redone.')
+  await expect.poll(async () => (await filmNow(win)).cards[nodeOf(5)] !== now.cards[nodeOf(5)], { message: '新的一张出来了', timeout: LONG }).toBe(true)
+  await again.done
+  expect(sentPrompts(sent), '只发了第 5 镜一张').toEqual([expect.stringContaining('Still hot')])
+  await walk.snap('en-3-direct-tier')
   walk.report.sentPrompts = sentPrompts()
   walk.report.verified = ['a-finished-shot-can-be-redone-after-his-nod', 'the-old-take-stays', 'shots-with-pictures-stay-out-unless-named-for-a-redo', 'the-rest-means-only-the-ones-without-pictures', 'no-quote-tier-never-redoes-by-mistake']
 } catch (error) {
