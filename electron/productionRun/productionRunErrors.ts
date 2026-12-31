@@ -12,3 +12,13 @@ export class GenerationOperationNotFoundError extends Error {
 export function productionTaskAbsenceCode(error: unknown): string | undefined {
   return error instanceof ProductionRunNotFoundError || error instanceof GenerationOperationNotFoundError ? error.code : undefined;
 }
+
+/** Only a missing entry can be treated as absent at paid admission. */
+export function readOptionalRunData<T>(read: () => T): T | null {
+  try { return read(); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    // Never turn permissions, I/O failure or an inaccessible path into trusted absence.
+    throw Object.assign(new Error("Production run storage read failed"), { cause: error });
+  }
+}

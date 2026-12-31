@@ -28,6 +28,8 @@ export function runChecker(fixture, ...args) {
   const environment = { ...process.env }
   delete environment.VOCAB_BASE_REF
   Object.assign(environment, options.env)
+  // 不建 git 历史的用例只测当前这份：拿它自己当比对的那份。
+  if (!args.includes('--reference-baseline') && !fs.existsSync(path.join(fixture.root, '.git'))) args.push('--reference-baseline', fixture.baselinePath)
 
   return spawnSync(
     process.execPath,

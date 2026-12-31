@@ -78,7 +78,7 @@ it('信任兜底列出原报价，只让本人改设置，不提供生成或试�
       expect(dialog?.textContent).toContain(labels.trustGateMessage)
       expect(dialog?.textContent).not.toMatch(/生成|试拍|generat|trial/i)
       expect(dialog?.querySelector('[data-production-action="trial-first"]')).toBeNull()
-      for (const value of [3, 6, 9]) expect(dialog?.textContent).toContain(`CNY ${value}`)
+      for (const value of [3, 6, 9]) expect(dialog?.textContent).toContain(`${value} ${locale === 'en' ? 'credits' : '点'}`)
       const confirm = dialog?.querySelector<HTMLButtonElement>('[data-spend-confirm-action="confirm"]')
       expect(confirm?.textContent).toBe(labels.trustGateConfirm)
       await act(() => confirm!.click())
@@ -333,7 +333,7 @@ it('新按下的一下单独的回车 = 确认这一张', () => withTwoQueuedCar
   expect(await answers()).toEqual([true, 'waiting'])
 }))
 
-it.each(['zh-CN', 'en'] as const)('#81 (%s): MCP multi-shot card shows batch total (with anchor), batch max spend, and never ¥0 on all-unknown', async (locale) => {
+it.each(['zh-CN', 'en'] as const)('#81 (%s): MCP multi-shot card shows batch total (with anchor), batch max spend, every amount in points, and never 0 on all-unknown', async (locale) => {
   const previous = i18n.language
   await i18n.changeLanguage(locale)
   const server = useSpendConfirmStore.getInitialState(), saved = server.pending
@@ -363,9 +363,11 @@ it.each(['zh-CN', 'en'] as const)('#81 (%s): MCP multi-shot card shows batch tot
         ],
       },
     })
-    // 整批合计含主角参考 ¥2 + 两镜 ¥4 + ¥6 = ¥12；不再写「单镜处理上限 / Per-shot processing limit」。
-    expect(partial).toContain('¥12')
-    expect(partial).toContain('≤¥30')
+    // 定妆照 2、两镜 4 和 6、合计 12、上限 30 都是目录里填的点数，同一个单位，不冒充人民币；
+    // 不再写「单镜处理上限 / Per-shot processing limit」。
+    const unit = locale === 'en' ? 'credits' : '点'
+    for (const points of [2, 4, 6, 12, 30]) expect(partial).toContain(`${points} ${unit}`)
+    expect(partial).not.toMatch(/[¥$]|CNY/)
     expect(partial).not.toContain('单镜处理上限')
     expect(partial).not.toMatch(/Per-shot processing limit/i)
 
@@ -380,7 +382,7 @@ it.each(['zh-CN', 'en'] as const)('#81 (%s): MCP multi-shot card shows batch tot
         ],
       },
     })
-    expect(allUnknown).not.toContain('¥0')
+    expect(allUnknown).not.toMatch(/[¥$]|CNY|(?<!\d)0 (点|credits)/)
     expect(allUnknown).not.toContain('单镜处理上限')
     expect(allUnknown).not.toMatch(/Per-shot processing limit/i)
   } finally {

@@ -165,6 +165,10 @@ describe('aspect 回执', () => {
     expect(receipt.notes?.[0]).toContain('Aspect ratio changed to 9:16.')
     expect(receipt.notes?.[0]).toContain('2 clips show top/bottom black bars')
     expect(receipt.notes?.[0]).toContain('clip-a, clip-c')
+    // b 没量到，不能和已量到且没有黑边的 b 都从回执里消失。
+    expect(receipt.notes?.join(' ')).toContain('Source dimensions unavailable for: clip-b')
+    const measured = timelineReceipt(base, changed.timeline, ops, changed, [], new Map(ratios).set('clip-b', 9 / 16))
+    expect(measured.notes?.join(' ')).not.toContain('clip-b')
 
     const noop = editTimeline(changed.timeline, ops)
     expect(noop.timeline).toBe(changed.timeline)

@@ -187,7 +187,12 @@ export async function generateRelayVideo({ win, prepared, capture, kind = 'video
   await expect(card).toBeVisible()
   await expect(card).toHaveAttribute('aria-label', /\S/)
   const caption = await card.getAttribute('aria-label')
-  await expect(card.getByTitle(caption, { exact: true })).toBeVisible()
+  // 一张素材卡的镜名和版本分开显示，整行与内层都可能有同一 title。
+  const line = card.locator('[data-media-caption="true"]')
+  await expect(line).toHaveAttribute('title', caption)
+  await expect(line.locator('bdi')).toBeVisible()
+  const parts = line.locator('bdi, bdi + span').filter({ visible: true })
+  await expect.poll(async () => (await parts.allInnerTexts()).join(' · ')).toBe(caption)
   if (kind === 'video') await expect(card.locator('[data-asset-play]')).toBeVisible()
   if (stored.data.thumbnailUrl) await expect(card.locator('img')).toHaveAttribute('src', stored.data.thumbnailUrl)
   await capture('asset-library')

@@ -30,15 +30,18 @@ import { requireLiveWin } from './_liveWindow.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { walkScenes } from './_walkScenes.mjs'
 import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
-import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, openProcess, recorded } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, INTERVENTION_CONFIRM, PREVIEW_PANEL, chooseAssistantModel, expectPreviewExportFailure, finalizeRuntimeWalk, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { startPreviewExport } from './_previewExport.mjs'
 
 const { desktopT } = load('../../electron/desktopStrings.ts', import.meta.url)
+const { timelineTimecodePrecise } = load('../../src/workbench/timeline/timelineTimecode.ts', import.meta.url)
+const scenes = walkScenes()
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 const outDir = walkEvidenceDir()
 const root = makeTempDir('nomi-export-outcomes-')
@@ -50,7 +53,6 @@ execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', video, '-vn', '-c:a', 'copy', s
 
 const FPS = 30, ID = 'export-outcomes'
 const WINDOW = { width: 1440, height: 900 }
-const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null
 /** 一段视频放多长（帧）。LONG：渲染要跑好几秒，来得及在途中刷新、关窗、强行结束。 */
 const SHORT = 60, LONG = 450, LONG_CLIPS = 4
 
@@ -88,7 +90,7 @@ function timelineOf(clips, textClips) {
 }
 
 async function scene(name, { locale = 'zh-CN', clips = [], textClips = [], nodes = [], files = {}, projectsDir, agent = false }, steps) {
-  if (only && only !== name) return
+  if (!scenes.includes(name)) return
   console.log(`\n${name}`)
   const world = buildWorld({ rootDir: path.join(root, name), projectsDir, builtinSeeds: false, projects: [{ id: ID, name: '导出结局', payload: {
     timeline: timelineOf(clips, textClips), generationCanvas: { nodes, edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } },
@@ -198,6 +200,7 @@ async function scene(name, { locale = 'zh-CN', clips = [], textClips = [], nodes
     await fixture?.close()
     if (!failure) fixture?.assertClean()
   }
+  scenes.complete(name)
 }
 
 /** 画面和时间轴一样长（差不到一帧），整条解得开。 */
@@ -238,6 +241,7 @@ function detachVolume() {
 }
 process.once('exit', detachVolume)
 
+let walkError
 try {
   for (const locale of ['zh-CN', 'en']) {
     await scene(`named-${locale}`, {
@@ -387,13 +391,38 @@ try {
     check(true, '上次记成失败，这次记成成功')
   })
 
-  await scene('deleted', { clips: longFilm }, async ({ imported, startExport, rendering, filmEnds, said, films, left, shot }) => {
-    await startExport()
-    await rendering()
-    fs.rmSync(path.join(imported, 'video.mp4'))
+  await scene('deleted', { clips: longFilm }, async ({ imported, home, jobs, startExport, rendering, filmEnds, said, films, left, shot }) => {
+    const source = path.join(imported, 'video.mp4')
+    if (process.platform === 'win32') {
+      // Windows 上 FFmpeg 打开输入后不允许删除。滤镜图是素材预检通过、任务进入 encoding 后才创建的。
+      const stop = new AbortController()
+      const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(stationTimeout({ operations: 12 }))])
+      const removeWhenEncoding = async () => {
+        for await (const { filename } of fs.promises.watch(path.join(home, '.nomi'), { recursive: true, signal })) {
+          if (!filename?.endsWith(path.join('work', 'filtergraph.txt'))) continue
+          const [job] = jobs()
+          check(job?.status === 'encoding', '删除前任务已进入渲染', job?.status)
+          fs.rmSync(source)
+          return
+        }
+        throw new Error('WALK FAIL: 未观察到本次渲染的滤镜图')
+      }
+      try { await Promise.all([removeWhenEncoding(), startExport()]) } finally { stop.abort() }
+    } else {
+      await startExport()
+      await rendering()
+      fs.rmSync(source)
+    }
+    check(!fs.existsSync(source), '渲染中素材文件确实已删除')
     const ended = await Promise.race([filmEnds(1), said()])
     if (Array.isArray(ended)) {
-      check(ended.join() === desktopT('export.assetGone', { clips: at('0:00', 'video') }, 'zh-CN'), '渲染中素材被删：点名是哪一段', ended)
+      // 时间轴给每段安排了不同的来源节点，即便指向同一文件也需按起点逐个点名。
+      const missing = timelineOf(longFilm, []).tracks.find((track) => track.type === 'video').clips
+      const clips = missing.map((clip) => at(timelineTimecodePrecise(clip.startFrame, FPS, true), clip.label))
+        .join(desktopT('export.clipSeparator', {}, 'zh-CN'))
+      check(ended.length === 1 && ended[0] === desktopT('export.assetGone', { clips }, 'zh-CN'), '渲染中素材被删：按时间点名每一处来源', ended)
+      const [job] = jobs()
+      check(job?.status === 'failed' && job.error?.code === 'missing_file', '渲染中素材被删：任务记为缺文件', job?.error?.code)
       check(left().length === 0, '渲染中素材被删：不留半个文件', left())
     } else {
       checkFilm(ended, '渲染中素材被删，FFmpeg 已经开着文件：照样导出完整的', LONG_SECONDS)
@@ -402,7 +431,7 @@ try {
     await shot('ended')
   })
 
-  if (process.platform === 'darwin' && (!only || only === 'disk-full')) {
+  if (process.platform === 'darwin' && scenes.includes('disk-full')) {
     const image = path.join(root, 'small-disk'), mount = `/Volumes/NomiExportWalk-${process.pid}`
     execFileSync('hdiutil', ['create', '-size', '60m', '-fs', 'HFS+', '-volname', path.basename(mount), '-type', 'SPARSE', image], { stdio: 'pipe' })
     execFileSync('hdiutil', ['attach', '-nobrowse', '-owners', 'on', '-mountpoint', mount, `${image}.sparseimage`], { stdio: 'pipe' })
@@ -455,19 +484,16 @@ try {
         return outcome
       })
       await panel.getByText(`WALK_${turn}_DONE`).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
-      // 创作者不用等模型转述：对话里导出那一步自己是什么样。
-      const step = panel.locator(TOOL_RECEIPT).filter({ hasText: uiText(locale, 'agentResident.toolExport') }).last()
-      return { outcome, step: await step.getAttribute('data-status'), reasons: panel.locator(TOOL_ERROR), row: panel.locator(PROCESS).last() }
+      return outcome
     }
-    /** 做不出来：收起的那一行就写着导出没成；点开那一步，写的就是模型拿到的那整句。 */
-    const refusedWith = async ({ outcome, step, reasons, row }, sentence) => {
+    const expectRefusal = (sentence) => expectPreviewExportFailure(panel, {
+      label: uiText(locale, 'agentResident.toolExport'), sentence, retry: uiText(locale, 'agentPanelV4.retry'),
+    })
+    const refusedWith = async (outcome, sentence) => {
       check(outcome.startsWith(sentence) && !outcome.includes('The export is running'), '做不出来：Agent 拿到的是同一句原因，不是「正在导出」', outcome)
-      check((await row.locator(PROCESS_FAILED).innerText()).includes(uiText(locale, 'agentResident.toolExport')), '做不出来：不用点开，行上就写着导出没成', await row.innerText())
-      await openProcess(row)
-      check(step === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), '做不出来：对话里那一步是没做成，不是「完成」', step)
-      check(await reasons.innerText() === sentence, '做不出来：点开一次就是整句，哪一段、为什么、怎么办', await reasons.innerText())
+      await expectRefusal(sentence)
     }
-    return { ask, refusedWith }
+    return { ask, refusedWith, expectRefusal }
   }
 
   await scene('agent-empty', { agent: true, locale: 'en' }, async ({ jobs, left, shot, ...host }) => {
@@ -478,14 +504,16 @@ try {
   })
 
   await scene('agent', { agent: true, clips: [['video', 'video.mp4', LONG], ['image', '定妆照.png', SHORT]], files: { '定妆照.png': notAnImage } }, async ({ win, imported, fixture, jobs, left, rendering, filmEnds, shot, rebuildDuringExport }) => {
-    const { ask, refusedWith } = await nomi({ win, fixture }, 'zh-CN')
-    await refusedWith(await ask('one', '把片子导出来'), unreadable(at('0:15', '定妆照')))
+    const { ask, refusedWith, expectRefusal } = await nomi({ win, fixture }, 'zh-CN')
+    const sentence = unreadable(at('0:15', '定妆照'))
+    await refusedWith(await ask('one', '把片子导出来'), sentence)
     check(jobs().length === 0 && left().length === 0, '做不出来：没建任务，没有成片', { jobs: jobs(), left: left() })
     await shot('refused')
     fs.copyFileSync(picture, path.join(imported, '定妆照.png'))
-    const { outcome, step, reasons } = await ask('two', '图换好了，再导一次')
+    const outcome = await ask('two', '图换好了，再导一次')
     check(outcome.includes('The export is running'), '换好以后：Agent 说正在导出', outcome)
-    check(step === 'output-available' && await reasons.count() === 1, '换好以后：对话里那一步是做成了，红条只有上一次那一条', step)
+    // 成功时剪辑页不再显示过程。按本轮工具返回、单个任务和实片判成功，再核原失败行没有被覆盖或重复。
+    await expectRefusal(sentence)
     await shot('started')
     await rendering()
     await rebuildDuringExport(0)
@@ -493,9 +521,12 @@ try {
     await until('任务有结局', () => jobs().every((job) => job.status === 'succeeded'), 2)
     check(jobs().length === 1, '一个任务，导出成功')
   })
-
-  console.log(`\n${passed} 项都过；截图在 ${outDir}`)
+  scenes.checkedCount(passed)
+} catch (error) {
+  walkError = error
 } finally {
-  detachVolume()
-  cleanupTestTemp(root)
+  const report = await finalizeRuntimeWalk({ name: ID, outputDir: outDir, only: scenes.only, passed }, {
+    error: walkError, cleanup: [detachVolume, () => cleanupTestTemp(root)],
+  })
+  if (report.result === 'passed') console.log(`\n${passed} 项都过；截图在 ${outDir}`)
 }

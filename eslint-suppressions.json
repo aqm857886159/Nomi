@@ -335,7 +335,7 @@
   },
   "electron/productionRun/canvasShotRunIndex.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 7
+      "count": 5
     }
   },
   "electron/productionRun/productionGenerationAuthorizationState.ts": {
@@ -370,7 +370,7 @@
   },
   "electron/productionRun/productionRunRepository.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 13
+      "count": 12
     }
   },
   "electron/productionRun/productionRunRuntimeEnvelope.ts": {
@@ -1080,11 +1080,6 @@
     }
   },
   "src/workbench/capability/multiShotCanvasLanding.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/workbench/creation/storyboard/exec/storyboardRowActions.ts": {
     "complexity": {
       "count": 1
     }
@@ -1856,11 +1851,6 @@
   },
   "tests/ux/pr720-ux-geometry.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/production-flow-fixes.walk.mjs": {
-    "no-control-regex": {
       "count": 1
     }
   },

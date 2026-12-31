@@ -18,6 +18,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
 
+import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 import { SUPPRESSIONS_FILE, describeSuppressionGrowth, suppressionApprovalSubject } from './lib/governanceRatchets.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -194,22 +195,15 @@ async function lintDiff(base, complexityOnly) {
 }
 
 export async function main({ complexityOnly = false } = {}) {
-  let base = complexityOnly && process.env.LINT_BASE_REF
-  if (!base) {
-    try { base = git(['merge-base', 'HEAD', 'origin/main']).trim() } catch {
-      console.error('✖ lint：拿不到 merge-base(HEAD, origin/main)，算不出改动范围——不拿算不出来当通过')
-      return 1
-    }
-  }
+  const base = baseRevision(repoRoot, complexityOnly ? process.env.LINT_BASE_REF : '')
   const { entries, replacements } = await lintDiff(base, complexityOnly)
   if (complexityOnly) {
     if (replacements.length) console.error(replacements.join('\n'))
     return replacements.length ? 1 : 0
   }
   // 冻结数按提交里的版本算（推送的是提交，不是工作树）；冻结上涨在推送前给出提醒，由云端 PR Body 要求非作者「通过 + 提交号」阻断合并
-  const suppressionsAt = (rev) => { try { return JSON.parse(git(['show', `${rev}:${SUPPRESSIONS_FILE}`])) } catch { return {} } }
-  const headSuppressions = suppressionsAt('HEAD')
-  const suppressionVerdict = evaluateSuppressionGrowth(suppressionsAt(base), headSuppressions)
+  const headSuppressions = jsonAtRevision(repoRoot, 'HEAD', SUPPRESSIONS_FILE) ?? {}
+  const suppressionVerdict = evaluateSuppressionGrowth(jsonAtRevision(repoRoot, base, SUPPRESSIONS_FILE) ?? {}, headSuppressions)
   const suppressionNotices = suppressionVerdict.ok ? [] : suppressionVerdict.lines.map((line) => line.replace(/^✖/, '⚠'))
   const problems = [
     ...judgeLint(entries, headSuppressions),

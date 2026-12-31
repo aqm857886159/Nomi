@@ -290,8 +290,11 @@ export function createLaneClient(
       const now = conversation()
       if (!now || address.workspaceId !== now.workspaceId || address.laneName !== now.laneName || address.sessionId !== now.sessionId) return stale()
     }
-    return bridge.send({ ...command, ...submission, ...(current ? { workspaceId: current.subscriptionId } : {}),
+    const posted = bridge.send({ ...command, ...submission, ...(current ? { workspaceId: current.subscriptionId } : {}),
       ...(address ? { expectedLane: address.laneName, expectedSessionId: address.sessionId } : {}) })
+    if (command.kind !== 'lane-create' && command.kind !== 'lane-select') return posted
+    const result = await posted
+    return result.restoredInput?.length && (startedEpoch !== epoch || startedBridge !== bridge) ? stale() : result
   }
 
   const approval = (toolCallId: string, action: LaneApprovalAction, reason?: string, expected?: LaneConversationAddress) =>

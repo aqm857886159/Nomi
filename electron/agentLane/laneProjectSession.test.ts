@@ -6,6 +6,9 @@ import { createCanvasReadSurfaceRegistry, createSurfaceOwnerAuthority } from '..
 import { ensureWorkspaceProjectIdentity } from '../workspace/workspaceProjectIdentity'
 import { workspaceProjectFile, workspaceProjectBackupFile } from '../workspace/workspacePaths'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import type { LaneDesktopResult } from '../shared/agentLane/laneDesktopContracts'
+import { openLane } from './laneHost.mjs'
 import { openLaneWorkspace } from './laneWorkspace.mjs'
 import { bindLaneProjectSession } from './laneProjectSession'
 import type { LaneWorkspaceHandle, LaneWorkspaceProjection } from '../shared/agentLane/laneContracts'
@@ -66,6 +69,46 @@ it('failed real workspace replacement retires the bound session and finishes cle
     await second?.close()
     await fs.rm(root, { recursive: true, force: true })
   }
+})
+
+it('切聊失败仍只把未消费原话交给发起命令，诊断和终态投影不带正文', async ({ onTestFinished }) => {
+  const projectDir = makeTempDir('lane-switch-failed-')
+  let finish!: () => void
+  const held = new Promise<void>(resolve => { finish = resolve })
+  const http = await createHttpFixture([{ type: 'text', text: '还在回答', beforeFinish: () => held }])
+  onTestFinished(async () => { finish(); await http.close(); cleanupTestTemp(projectDir) })
+  const model = { kind: 'openai-compatible' as const, providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'none' as const }
+  const workspace = await openLaneWorkspace({ projectDir, model, fetch: globalThis.fetch, systemPrompt: 'Fixture.', tools: [] }, async options => {
+    if (options.laneName === 'other') throw new Error('replacement open failure')
+    return openLane({ ...options, model })
+  })
+  const sender = { id: 1, send: vi.fn(), isDestroyed: () => false, once: vi.fn(), removeListener: vi.fn() }
+  const registration = registerAgentLaneIpc({ openWorkspace: async () => workspace, validate: vi.fn(), configure: vi.fn(),
+    receipt: vi.fn(), singleShot: vi.fn(), updatePolicy: vi.fn(), updateTidyAt: vi.fn(), restoreInput: (_, entries) => entries })
+  onTestFinished(() => registration.dispose())
+  const send = async (command: object) => await ipc.handlers.get(LANE_IPC_CHANNELS.command)!({ sender }, command) as LaneDesktopResult
+  const opened = await send({ kind: 'workspace-open' })
+  if (!opened.ok) throw new Error(opened.code)
+  const { workspaceId } = opened
+  const owner = workspace.projection().lanes[0]
+  const address = { workspaceId, expectedLane: owner.laneName, expectedSessionId: owner.sessionId }
+  expect(await send({ ...address, kind: 'prompt', text: '开始' })).toMatchObject({ ok: true })
+  await vi.waitFor(() => expect(workspace.projection().active.parts.some(part => part.kind === 'assistant-text' && part.streaming)).toBe(true))
+  const text = '仅原对话可见的排队原文'
+  const queued = await send({ ...address, kind: 'follow-up', text })
+  if (!queued.ok) throw new Error(queued.code)
+  expect(queued.queuedEntryId).toBeTruthy()
+  sender.send.mockClear()
+  const failed = await send({ kind: 'lane-create', laneName: 'other', workspaceId, switchFrom: {
+    laneName: owner.laneName, sessionId: owner.sessionId, operationId: workspace.projection().active.operationId,
+  } })
+  expect(failed.ok).toBe(false)
+  expect(workspace.projection().closed).toBe(true)
+  expect(sender.send.mock.calls.some(([, item]) => item.closed)).toBe(true)
+  expect(JSON.stringify(sender.send.mock.calls)).not.toContain(text)
+  expect(failed.ok || failed.diagnostic).not.toContain(text)
+  expect(failed).toMatchObject({ restoredInput: [{ entryId: queued.queuedEntryId, kind: 'follow-up', text }] })
+  expect(http.requests).toHaveLength(1)
 })
 
 it('reopens a real workspace with fresh verified authority after manifest IO recovers, retaining history without reviving old actions', async () => {

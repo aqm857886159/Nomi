@@ -218,7 +218,7 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
         if (!change.asked && !change.was) along.transitionsAdded += 1
         return seamLines(change)
       case 'aspect': {
-        const formatGroup = (key: 'aspectBarsTopBottom' | 'aspectBarsLeftRight' | 'aspectBarsBoth' | 'aspectCropped', clips: readonly TimelineClip[]) =>
+        const formatGroup = (key: 'aspectBarsTopBottom' | 'aspectBarsLeftRight' | 'aspectBarsBoth' | 'aspectCropped' | 'aspectUnmeasured', clips: readonly TimelineClip[]) =>
           clips.length > 0 ? [say(key, { count: clips.length, clips: clips.map(nameOf).join(say('aspectClipSeparator')) })] : []
         const topBottom = change.impacted.filter(({ impact }) => impact.kind === 'bars' && impact.edges === 'top-bottom').map(({ clip }) => clip)
         const leftRight = change.impacted.filter(({ impact }) => impact.kind === 'bars' && impact.edges === 'left-right').map(({ clip }) => clip)
@@ -229,6 +229,7 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
           ...formatGroup('aspectBarsLeftRight', leftRight),
           ...formatGroup('aspectBarsBoth', both),
           ...formatGroup('aspectCropped', cropped),
+          ...formatGroup('aspectUnmeasured', change.unmeasured),
         ]
         return [impacts.length > 0
           ? say('aspectWithImpact', { aspect: change.toAspect, impacts: impacts.join(say('aspectImpactSeparator')) })

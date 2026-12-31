@@ -18,6 +18,7 @@ import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.
 import { LANE_CODING_TOOL_NAMES } from './laneCodingTools.mjs';
 import { LANE_LEGACY_NOTE, LANE_LEGACY_TOOLS_NOTE, laneLegacyFacts } from '../shared/agentLane/laneLegacyNote.js';
 import { findLaneReceiptAuthority } from './laneReceiptAuthority.mjs';
+import { LANE_RECEIPT_AUTHORITY_NOTE } from '../shared/agentLane/laneReceiptAuthority.js';
 import { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
 import { createLaneTurnBudget } from './laneTurnBudget.mjs';
 import { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
@@ -34,6 +35,8 @@ import type {
 } from '../shared/agentLane/laneSnapshotTypes.js';
 import {
   LANE_APPROVAL_NOTE_TYPE,
+  isLaneApprovalNote,
+  laneApprovalWasGranted,
   LANE_UI_NOTE_PREFIX,
   laneTidyAtOf,
   laneNoteEntersModelContext,
@@ -50,7 +53,7 @@ import { composeLaneSystemPrompt } from './lanePromptSections.js';
 import { loadPiSkillFormatter, renderLaneSkillSection, laneSkillUnlockReason } from './laneSkillCatalog.mjs';
 import { openLaneSession } from './laneSession.mjs';
 import { createLaneTools, type LaneExecutableTool } from './laneTools.mjs';
-import { projectLaneSnapshot, type LaneModelFacts } from '../shared/agentLane/laneProjection.js';
+import { projectLaneSnapshot, projectQueuedMessage, type LaneModelFacts } from '../shared/agentLane/laneProjection.js';
 import { LANE_DEFERRED_TOOL_GROUPS } from './laneToolCatalog.js';
 import { laneContinuationText } from './laneContinuation.mjs';
 import {
@@ -240,6 +243,8 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     };
 
     const deferredCustomNotes: Array<{ entryId: string; customType: string; data?: JsonValue }> = [];
+    // 依据先写进这条会话。界面仍等工具边界，历史页要按真实序号入列，不能等结果之后再补旧行。
+    const hiddenUntilTurnEnd = new Set<string>();
     let closed = false;
     let drive: ReturnType<typeof createLaneHostDrive> | undefined;
 
@@ -282,7 +287,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           thinkingLevel,
           activeToolNames: [...activeToolNames],
         },
-        stats: session.getStats(),
+        stats: session.getStats(!liveOp),
         operation,
         queues,
         faulted: false,
@@ -315,7 +320,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           snapshot,
           { ...modelFacts, context: meter.usage() },
           gate?.pending(),
-          history.entries(),
+          hiddenUntilTurnEnd.size ? history.entries().filter(entry => !hiddenUntilTurnEnd.has(entry.id)) : history.entries(),
           history.previousInputId(),
           options.attachments,
         ),
@@ -333,18 +338,31 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     };
 
     const appendCustomDuringOrAfterRun = async (customType: string, data?: JsonValue): Promise<void> => {
-      if (drive?.getLiveOperation()) {
+      const operation = drive?.getLiveOperation();
+      const beforeExecution = customType === LANE_RECEIPT_AUTHORITY_NOTE
+        || (customType === LANE_APPROVAL_NOTE_TYPE && isLaneApprovalNote(data) && laneApprovalWasGranted(data)
+          && tools.find(tool => tool.name === data.toolName)?.executionPolicy.kind !== 'pure_read');
+      if (operation && !beforeExecution) {
         deferredCustomNotes.push({ entryId: randomUUID(), customType, ...(data === undefined ? {} : { data }) });
         publish();
         return;
       }
+      if (beforeExecution && (closed || operation?.abortRequested)) throw new Error('capability_cancelled');
       const id = await session.appendCustomEntry(customType, data);
       const entry = session.getEntry(id);
+      if (beforeExecution && (entry?.type !== 'custom' || entry.customType !== customType)) {
+        throw new Error('capability_authority_invalid');
+      }
       if (entry) history.append(entry);
+      if (operation) hiddenUntilTurnEnd.add(id);
       publish();
+      if (beforeExecution && (closed || operation?.abortRequested || operation !== drive?.getLiveOperation())) {
+        throw new Error('capability_cancelled');
+      }
     };
 
     const flushDeferredNotes = async (): Promise<void> => {
+      hiddenUntilTurnEnd.clear();
       for (const note of deferredCustomNotes.splice(0)) {
         const id = await session.appendCustomEntry(note.customType, note.data);
         const entry = session.getEntry(id);
@@ -555,11 +573,15 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         const restoredInput = unsaid.map((item) => draftInputFromMessage(item.message));
         return restoredInput.length > 0 ? { restoredInput } : {};
       },
-      close: () => closing ??= (async () => {
+      close: (onUnconsumed) => closing ??= (async () => {
         closed = true;
         inputs.cancel();
         try {
-          if (gate?.pending() || lane.isBusy()) await lane.stop('window-closed');
+          if (gate?.pending() || lane.isBusy() || lane.queued().length) {
+            const unsaid = await lane.stop('window-closed');
+            // pi 按用途分两队。退回草稿按原入队次序，同文的两句也保留各自的编号。
+            if (unsaid.length) onUnconsumed?.(unsaid.sort((a, b) => a.order - b.order).map(projectQueuedMessage));
+          }
         } finally {
           lane.dispose();
           listeners.clear();

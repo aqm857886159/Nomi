@@ -13,6 +13,7 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { elementIds, internalReferences, isFile, listHtmlFiles, readRelative, rootFromArgs, splitReference } from './marketing/html-scan.mjs'
+import { downloadUrls } from './marketing/downloads.mjs'
 import fs from 'node:fs'
 import { TRAILING_SLASH_ROUTES, fileCandidatesForPath } from './marketing/routes.mjs'
 
@@ -31,6 +32,8 @@ function listClipIds(clipsDir) {
       .flatMap((name) => (JSON.parse(fs.readFileSync(path.join(clipsDir, name), 'utf8')).clips ?? []).map((clip) => clip.id)),
   )
 }
+
+const downloadPaths = new Set(Object.values(downloadUrls).map((url) => new URL(url).pathname))
 
 export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
   const problems = []
@@ -55,6 +58,8 @@ export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
         if (!clipIds.has(clip[1])) problems.push(`${where} 清单里没有这条片段（marketing/content/clips）`)
         continue
       }
+      // 安装包也由 worker 现答，只认登记过的那几个
+      if (downloadPaths.has(pathname)) continue
 
       const target = fileCandidatesForPath(pathname).find((candidate) => fileExists(candidate))
       if (!target) {

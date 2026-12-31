@@ -2,9 +2,9 @@
 // Semantic vocabulary ownership gate. See CLAUDE.md R14.1.
 import fs from 'node:fs'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { normalizeMembers, scanRepository } from './check-vocabularies-scan.mjs'
+import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 
 export { scanRepository }
 const MIN_REASON_LENGTH = 12
@@ -24,131 +24,16 @@ function loadBaseline(baselinePath) {
   return JSON.parse(fs.readFileSync(baselinePath, 'utf8'))
 }
 
-function git(repoRoot, args) {
-  return spawnSync('git', args, { cwd: repoRoot, encoding: 'utf8' })
-}
-
-function normalizedRelativePath(repoRoot, target) {
-  const realRoot = fs.realpathSync(repoRoot)
-  const realTarget = fs.realpathSync(target)
-  const relative = path.relative(realRoot, realTarget).split(path.sep).join('/')
-  return relative === '..' || relative.startsWith('../') ? null : relative
-}
-
-function resolveCommit(repoRoot, ref) {
-  const result = git(repoRoot, ['rev-parse', '--verify', `${ref}^{commit}`])
-  return result.status === 0 ? result.stdout.trim() : null
-}
-
-function readBaselineAtCommit(repoRoot, relativeBaselinePath, commit) {
-  const result = git(repoRoot, ['show', `${commit}:${relativeBaselinePath}`])
-  if (result.status !== 0) return null
-  try {
-    return JSON.parse(result.stdout)
-  } catch (error) {
-    return { parseError: error instanceof Error ? error.message : String(error) }
-  }
-}
-
-function referenceFromFile(referenceBaselinePath) {
-  if (!fs.existsSync(referenceBaselinePath)) {
-    return { error: `explicit reference baseline does not exist：${referenceBaselinePath}` }
-  }
-  try {
-    return {
-      reference: {
-        baseline: JSON.parse(fs.readFileSync(referenceBaselinePath, 'utf8')),
-        label: `file:${referenceBaselinePath}`,
-      },
-    }
-  } catch (error) {
-    return {
-      error: `explicit reference baseline is invalid JSON：${referenceBaselinePath}（${error instanceof Error ? error.message : String(error)}）`,
-    }
-  }
-}
-
-export function resolveReferenceBaselines({ repoRoot, baselinePath, referenceBaselinePath, environment }) {
-  const references = []
-  const errors = []
-  const seenCommits = new Set()
-
+/** 棘轮拿哪一份比：点名给的那份（测试用），没给就是分叉点上的同一份。 */
+function referenceBaseline({ repoRoot, baselinePath, referenceBaselinePath, environment }) {
   if (referenceBaselinePath) {
-    const explicit = referenceFromFile(referenceBaselinePath)
-    if (explicit.error) errors.push(explicit.error)
-    else references.push(explicit.reference)
+    return { baseline: JSON.parse(fs.readFileSync(referenceBaselinePath, 'utf8')), label: `file:${referenceBaselinePath}` }
   }
-
-  const workTree = git(repoRoot, ['rev-parse', '--show-toplevel'])
-  if (workTree.status !== 0) {
-    return {
-      errors,
-      references,
-      seed: errors.length === 0 && references.length === 0,
-      seedReason: 'repository has no readable Git history',
-    }
-  }
-
-  const gitRoot = workTree.stdout.trim()
-  const relativeBaselinePath = normalizedRelativePath(gitRoot, baselinePath)
-  if (!relativeBaselinePath) {
-    errors.push(`baseline path is outside the Git worktree：${baselinePath}`)
-    return { errors, references, seed: false }
-  }
-
-  const envRef = environment.VOCAB_BASE_REF?.trim()
-  const hasExplicitCommit = Boolean(envRef && !/^0+$/.test(envRef))
-  const shallow = git(gitRoot, ['rev-parse', '--is-shallow-repository'])
-  if (shallow.status === 0 && shallow.stdout.trim() === 'true' && !referenceBaselinePath && !hasExplicitCommit) {
-    errors.push('shallow Git history cannot prove the historical debt ratchet; provide VOCAB_BASE_REF')
-  }
-
-  const addCommit = (ref, label, { required = false } = {}) => {
-    const commit = resolveCommit(gitRoot, ref)
-    if (!commit) {
-      if (required) errors.push(`reference commit is unavailable：${label}（${ref}）`)
-      return
-    }
-    if (seenCommits.has(commit)) return
-    seenCommits.add(commit)
-    const baseline = readBaselineAtCommit(gitRoot, relativeBaselinePath, commit)
-    if (baseline?.parseError) {
-      errors.push(`reference baseline is invalid JSON：${label}:${relativeBaselinePath}（${baseline.parseError}）`)
-      return
-    }
-    if (baseline) references.push({ baseline, label: `${label}:${relativeBaselinePath}`, commit })
-  }
-
-  if (hasExplicitCommit) addCommit(envRef, `VOCAB_BASE_REF=${envRef}`, { required: true })
-
-  const status = git(gitRoot, ['status', '--porcelain', '--', relativeBaselinePath])
-  if (status.status === 0 && status.stdout.trim()) addCommit('HEAD', 'HEAD')
-
-  addCommit('HEAD^1', 'HEAD^1')
-
-  const mainIsAncestor = git(gitRoot, ['merge-base', '--is-ancestor', 'origin/main', 'HEAD'])
-  if (mainIsAncestor.status === 0) addCommit('origin/main', 'origin/main')
-
-  const mergeBase = git(gitRoot, ['merge-base', 'HEAD', 'origin/main'])
-  if (mergeBase.status === 0 && mergeBase.stdout.trim()) {
-    addCommit(mergeBase.stdout.trim(), `merge-base(${mergeBase.stdout.trim()})`)
-  }
-
-  const baselineHistory = git(gitRoot, ['log', '--format=%H', '--', relativeBaselinePath])
-  const historyCommits =
-    baselineHistory.status === 0 ? baselineHistory.stdout.trim().split(/\r?\n/).filter(Boolean) : []
-  const onlyHistoricalBaseline =
-    historyCommits.length === 1 ? readBaselineAtCommit(gitRoot, relativeBaselinePath, historyCommits[0]) : null
-  const firstCommittedSnapshot = Boolean(onlyHistoricalBaseline && !onlyHistoricalBaseline.parseError)
-  const firstUncommittedSnapshot = historyCommits.length === 0
-  const seed = errors.length === 0 && references.length === 0 && (firstCommittedSnapshot || firstUncommittedSnapshot)
-
-  return {
-    errors,
-    references,
-    seed,
-    seedReason: !seed ? 'no trusted historical baseline is available' : 'this is the first readable baseline snapshot',
-  }
+  const file = path.relative(fs.realpathSync(repoRoot), fs.realpathSync(baselinePath)).split(path.sep).join('/')
+  const commit = baseRevision(repoRoot, environment.VOCAB_BASE_REF)
+  const baseline = jsonAtRevision(repoRoot, commit, file)
+  if (!baseline) throw new Error(`${commit.slice(0, 10)} 上没有 ${file}，没有东西可比`)
+  return { baseline, label: `${commit.slice(0, 10)}:${file}` }
 }
 
 function writePendingEntries(baselinePath, baseline, vocabularies) {
@@ -640,9 +525,6 @@ function renderFailures(failures) {
     } else if (failure.kind === 'historical-cap-not-tight') {
       console.error(`  historical debt reduction must tighten cap：${failure.debtCap} != ${failure.debtCount}`)
       console.error(`    reference：${failure.referenceLabel}\n`)
-    } else if (failure.kind === 'reference-unavailable') {
-      console.error(`  historical reference unavailable：${failure.message}`)
-      console.error('    → 无法证明 debt 棘轮时 fail closed；补齐 Git 历史或显式 reference。\n')
     }
   }
 }
@@ -697,36 +579,16 @@ export function run({
     console.log(`已更新 ${path.relative(repoRoot, baselinePath)}；新增 owner 保持 TODO，解释清楚前门岗仍会失败。`)
   }
   if (autoShrink && !updateBaseline) baseline = autoShrinkBaseline(baselinePath, baseline, vocabularies)
-  const resolution = resolveReferenceBaselines({
-    repoRoot,
-    baselinePath,
-    referenceBaselinePath,
-    environment,
-  })
-  const failures = evaluate(vocabularies, baseline)
-  for (const message of resolution.errors) {
-    failures.push({ kind: 'reference-unavailable', message })
-  }
-  if (resolution.references.length === 0 && !resolution.seed && resolution.errors.length === 0) {
-    failures.push({
-      kind: 'reference-unavailable',
-      message: resolution.seedReason ?? 'no historical baseline could be resolved',
-    })
-  }
-  for (const reference of resolution.references) {
-    failures.push(...evaluateHistoricalRatchet(vocabularies, baseline, reference.baseline, reference.label))
-  }
+  const reference = referenceBaseline({ repoRoot, baselinePath, referenceBaselinePath, environment })
+  const failures = [
+    ...evaluate(vocabularies, baseline),
+    ...evaluateHistoricalRatchet(vocabularies, baseline, reference.baseline, reference.label),
+  ]
   if (failures.length > 0) {
     renderFailures(failures)
     return 1
   }
-  if (resolution.references.length > 0) {
-    console.log(
-      `✓ historical debt ratchet checked against ${resolution.references.map(({ label }) => label).join(', ')}.`,
-    )
-  } else {
-    console.log(`⚠ historical debt ratchet seed：${resolution.seedReason}；本次只校验当前快照。`)
-  }
+  console.log(`✓ historical debt ratchet checked against ${reference.label}.`)
   console.log(`✓ 语义词表门岗通过：${vocabularies.length} 个 owner 全部已登记。`)
   return 0
 }

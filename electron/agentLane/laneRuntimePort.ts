@@ -10,7 +10,7 @@
 // 「先说什么后做什么」在数据里就不存在了；这道门送出去的是 `LaneProjection`，
 // 一串**有序的段**，顺序是记下来的不是推出来的。
 import type {
-  LaneApprovalDecision, LaneAttachmentResolver, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneWorkspaceHandle,
+  LaneApprovalDecision, LaneAttachmentResolver, LaneConversationRef, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneWorkspaceHandle,
 } from '../shared/agentLane/laneContracts'
 import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shared/agentLane/laneToolContract'
 import type { LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract';
@@ -225,11 +225,13 @@ export interface OpenLaneOptions {
   tools: readonly LaneToolDescriptor[]
   /** Domain ports prepare before confirmation, then persist the accepted authority in the lane. */
   toolLifecycle?: {
+    conversationClosed?(owner: LaneConversationRef, reason: 'switch' | 'delete'): void
     /** The conversation and actual provider-bound tool responses, after compaction and clipping. */
     modelInput?(
       sessionId: string,
       messages: readonly { role: string; toolCallId?: string; content?: unknown }[],
       captureSelection?: boolean,
+      laneName?: string,
     ): void | Promise<{ text: string; attached(): (() => void) | undefined } | void>
     prepare(call: RuntimeToolCall, signal: AbortSignal): Promise<void>
     /**

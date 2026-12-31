@@ -20,8 +20,7 @@ const EN = locale === 'en'
 const t = (zh, en) => (EN ? en : zh)
 const copy = (key) => uiText(locale, key)
 const FAILED = copy('shotTable.status.failed')
-const SWITCH_MODEL = copy('generationCommon.observability.action.switchModel.main')
-const RETRY_ANYWAY = copy('generationCommon.observability.action.retry.alt')
+const SWITCH_MODEL = copy('generationCommon.observability.action.switchModel.alt')
 const HEADER_REASON = copy('generationCommon.observability.error.requestHeaderInvalid.reason')
 const CHECK_MODEL = copy('generationCommon.observability.action.modelAccess.main')
 const RETRY = copy('generationCommon.observability.action.retry.main')
@@ -147,19 +146,22 @@ try {
   const faceHint = await hero().locator('[data-anchor-failure-reason]').getAttribute('title').catch(() => null)
   O.firstFailure = { faceText, faceHint, nodeError: String(heroNode()?.error ?? '').slice(0, 400) }
   check('face-says-why-not-generic', faceText && faceText !== FAILED, faceText)
-  check('face-offers-retry', await hero().locator('[data-anchor-face="failed"] button').first().waitFor({ state: 'visible' }).then(() => true, () => false))
+  const retryPair = hero().locator('[data-anchor-face="failed"] [data-storyboard-failure-primary="retry"]')
+  const retry = retryPair.locator('[data-storyboard-retry-state="idle"]')
+  await retry.waitFor({ state: 'visible' })
+  check('face-offers-retry', await retry.isEnabled())
   check('no-reconcile-in-error', !/needs_reconcile|submission-unknown/.test(O.firstFailure.nodeError), O.firstFailure.nodeError)
 
-  // ② 没发出去：主按钮「换个模型」就地打开这一行的模型菜单 → 换成回环图片模型 → 点「仍要重试」：认领放行，真的出图。
+  // ② 没发出去：先点次动作换成回环模型，再点主动作重试。分镜的 DecisionBar 次在前、主在后。
   const heroButtons = (await hero().locator('[data-anchor-face="failed"] button').allInnerTexts()).map((text) => text.trim())
   O.firstFailure.buttons = heroButtons
-  check('unsent-primary-switch-model', heroButtons[0] === RETRY_ANYWAY && heroButtons[1] === SWITCH_MODEL, heroButtons)
-  await hero().locator('[data-storyboard-failure-primary="switch-model"] [data-decision-group] > :last-child button').click()
-  await settle(400)
+  check('unsent-primary-retry', heroButtons.length === 2 && heroButtons[0] === SWITCH_MODEL && heroButtons[1] === RETRY, heroButtons)
+  await retryPair.locator('[data-storyboard-failure-secondary="switch-model"]').click()
   await win().getByRole('option', { name: /Fixture/ }).first().click()
   await settle(600)
+  check('switch-only-does-not-submit', fixture.images.length === 0, fixture.images.length)
   mark('hero:retry(fixture)')
-  await hero().locator('[data-anchor-face="failed"] [data-storyboard-retry-state]').click()
+  await retry.click()
   const done = await waitFace('done')
   await settle(800)
   await snap('02-model-changed-retry-succeeds')
@@ -184,6 +186,7 @@ try {
   const localHint = await alley.locator('[data-anchor-failure-reason]').getAttribute('title').catch(() => null)
   O.localRefusal = { faceText: localText, faceHint: localHint, nodeError: String(anchorNode('alley')?.error ?? '').slice(0, 400), fixtureImagesBefore: fixture.images.length }
   check('local-refusal-fails', localFailed)
+  check('local-refusal-adds-no-image-request', fixture.images.length === 1, fixture.images.length)
   check('local-refusal-says-why', localText === HEADER_REASON, localText)
   check('local-refusal-hover-has-technical-details', /技术详情：|Technical details: /.test(String(localHint)), localHint)
   check('local-refusal-is-released', /submission_not_sent/.test(Buffer.from(String(O.localRefusal.nodeError.match(/NOMI_VENDOR_ERR_B64::([^:]+)::/)?.[1] ?? ''), 'base64').toString('utf8')), O.localRefusal.nodeError)

@@ -39,7 +39,7 @@ export async function offscreenBatchFailure(input) {
   await openLockExitList(input)
   const shots = (await readProject(page, projectId)).payload.generationCanvas.nodes.filter(node => node.meta?.shotId)
   // Selection placement looks for canvas nodes. In list view the failed batch needs a toast.
-  proxy.setLimit(0)
+  proxy.rateLimitNextImages(shots.length)
   assert.equal(await page.evaluate(ids => window.__nomiRunGroupGenerate(ids), shots.map(node => node.id)), 'started')
   const report = { checks: {}, screenshots: [] }
   await confirmLockExitSpend(page, report)
@@ -110,6 +110,7 @@ export async function listEntryLockExitJourney(input) {
     await expect(dialog).toBeVisible()
     assert.equal(await dialog.locator('input[type="checkbox"]:checked').count(), 3)
     await shot('list-entry-confirm')
+    proxy.rateLimitNextImages(1, { after: 2 })
     await confirmLockExitSpend(page, report, { shot })
     await expect.poll(() => proxy.records.length).toBe(3)
     await expect.poll(async () => (await nodes()).filter(n => n.status === 'error').length).toBe(1)

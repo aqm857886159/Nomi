@@ -46,6 +46,7 @@ async function open(version = "0.25.1") {
     whenReady: async () => undefined, quit: vi.fn(), relaunch: vi.fn(), onQuit: vi.fn(),
   });
   updater.setFeedURL({ provider: "custom", updateProvider: class { setRequestHeaders() {} async getLatestVersion() { return latest; } } } as never);
+  vi.spyOn(updater, "setFeedURL").mockReturnValue(); // 更新服务器是假的，不让软件换成真来源；真来源见 updateSources.test.ts
   let finishDownload = () => {};
   vi.spyOn(updater, "downloadUpdate").mockImplementation(() => new Promise((resolve) => {
     finishDownload = () => { updater.emit("update-downloaded", { ...latest, downloadedFile: installer() } as never); resolve([]); };
@@ -157,6 +158,20 @@ it("下到一半停住：下完也不装、不报错；解除后重新点一次�
   expect(await app.phase()).toBe("downloaded");
   await app.quit();
   expect(app.install).toHaveBeenCalledOnce();
+});
+
+it("下到一半停住，我们的域名又正好断了：不再换 GitHub 接着下，也不报错", async () => {
+  const app = await open();
+  await app.check();
+  let cutOff = () => {};
+  vi.mocked(app.updater.downloadUpdate).mockImplementationOnce(() => new Promise((_resolve, reject) => { cutOff = () => reject(new Error("net::ERR_CONNECTION_RESET")); }));
+  const downloading = app.call("nomi:update:download");
+  await vi.waitFor(() => expect(app.updater.downloadUpdate).toHaveBeenCalled());
+  app.hold(HERE);
+  cutOff();
+  await downloading;
+  expect(app.updater.downloadUpdate).toHaveBeenCalledTimes(1);
+  expect(await app.phase()).toBe("up-to-date");
 });
 
 it("下好了等着退出时装，这时停住：退出时不装；没停就照装", async () => {
