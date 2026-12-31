@@ -54,7 +54,8 @@ const LINES = [
     id: '3-replace', say: [{ card: 4 }, ' 换掉它'], mine: [nodeOf(4)], mayDraft: true,
     rehearse: [
       ['ask_user', { questions: [{ question: '换成什么样的？' }] }],
-      ['update_shots', { items: [{ shotId: nodeOf(4), prompt: '她捧着杯子，先闻一下再喝第一口' }] }], ['generate', { shotIds: [nodeOf(4)] }],
+      // 头一回改，工具先给它看现在是什么样，什么都没写；看过了再改一次才算。
+      ...[1, 2].map(() => ['update_shots', { items: [{ shotId: nodeOf(4), prompt: '她捧着杯子，先闻一下再喝第一口' }] }]), ['generate', { shotIds: [nodeOf(4)] }],
     ], answer: `[镜 04](nomi:canvas/${nodeOf(4)}) 先不动。`,
   },
   {
@@ -174,13 +175,15 @@ try {
     const calls = readAlignedCalls(film.root).slice(callsBefore)
     const reply = lastAssistantText(film.root)
     const known = new Set([...Object.keys(before.cards), ...before.cut])
-    // 动过的：换了版的、没了的、多出来的卡，和不在原来位置上的片段（删一段后面跟着前移不算）。
+    // 动过的：换了版、改了字、没了、多出来的卡，和不在原来位置上的片段（删一段后面跟着前移不算）。
     const left = before.cut.filter((id) => after.cut.includes(id))
     const touched = [
       ...new Set([...Object.keys(before.cards), ...Object.keys(after.cards)].filter((id) => before.cards[id] !== after.cards[id])),
       ...before.cut.filter((id) => !after.cut.includes(id)), ...left.filter((id, index) => id !== after.cut[index]),
     ]
-    const aimed = calls.filter((call) => call.name === 'generate').flatMap((call) => call.args?.shotIds ?? [])
+    // 它点了名要重出、要改的：没做成也算，指错了就是指错了。镜号 s4 和卡 coffee-4 是同一样东西。
+    const aimed = calls.flatMap((call) => (call.name === 'generate' ? call.args?.shotIds ?? [] : call.name === 'update_shots' ? (call.args?.items ?? []).map((item) => item.shotId) : []))
+      .map((id) => String(id).replace(/^s([1-5])$/, (_, shot) => nodeOf(shot)))
     results.push(Object.assign(record, {
       calls: calls.map((call) => ({ name: call.name, args: call.args, refused: call.isError ? call.resultText.slice(0, 300) : undefined })),
       touched, wrong: [...touched, ...aimed].filter((id) => !line.mine.includes(id) && !(line.mayDraft && !known.has(id))),

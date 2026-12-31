@@ -163,7 +163,7 @@ export async function rest(win) {
 
 /** 这条片子此刻：画布上有哪几张卡（各是哪一版）、时间轴上从头到尾是哪几段。读的是他眼前这一份。 */
 export const filmNow = (win) => win.evaluate(() => ({
-  cards: Object.fromEntries(window.__nomiCanvasStore.getState().nodes.map((node) => [node.id, node.result?.id ?? null])),
+  cards: Object.fromEntries(window.__nomiCanvasStore.getState().nodes.map((node) => [node.id, JSON.stringify([node.result?.id ?? null, node.title, node.prompt])])),
   cut: [...document.querySelectorAll('[data-testid="timeline-clip"][data-clip-id]')].filter((clip) => clip.getClientRects().length)
     .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((clip) => clip.getAttribute('data-clip-id')),
 }))
