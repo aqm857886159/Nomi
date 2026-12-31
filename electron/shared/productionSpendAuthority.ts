@@ -11,6 +11,7 @@
 // 都经这里按 job 上记的授权摘要找到「批它的那道门」，不再问计划要一份。
 import type { ProductionGenerationAuthorizationEnvelopeV1 } from "../productionRun/productionGenerationAuthorization";
 import type { ProductionGate, ProductionJob, ProductionRun } from "../productionRun/productionRunTypes";
+import type { RecordedCost, ShownPrice } from "./contracts/vendorCharge";
 
 export type SpendAuthorizationGate = ProductionGate & Readonly<{
   authorizationDigest: string;
@@ -72,6 +73,19 @@ export function authorizationGateForJob(
 ): SpendAuthorizationGate | undefined {
   if (!job.authorizationDigest) return undefined;
   return spendAuthorizationGates(run).find((gate) => gate.authorizationDigest === job.authorizationDigest);
+}
+
+/**
+ * 这一笔点头时说的是多少钱：画布的键上印的那个数；外部宿主替他点头的那条路没有键，认信封里冻住的那一镜的价。
+ * 当时就说不出价的（和老记录）没有，界面说「至少」。
+ */
+export function agreedCostOf(run: Pick<ProductionRun, "gates">, job: Pick<ProductionJob, "jobId" | "authorizationDigest">): { cost: RecordedCost; priceAtLeast?: true } | undefined {
+  const gate = authorizationGateForJob(run, job);
+  const frozen = gate?.authorizationEnvelope.jobs.find((candidate) => candidate.jobId === job.jobId)?.price.maximum;
+  const shown: ShownPrice | undefined = gate?.shownPrice ?? (typeof frozen === "number" ? { amount: frozen, currency: "credits" } : undefined);
+  if (!shown) return undefined;
+  const { atLeast, ...price } = shown;
+  return { cost: { ...price, unit: "estimate" }, ...(atLeast ? { priceAtLeast: atLeast } : {}) };
 }
 
 /** 还在等人决定的付费门。可能不止一道：卡上这一次点的、重做那一镜的、外部宿主那一整份，各自一道。 */

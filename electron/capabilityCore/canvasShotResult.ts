@@ -9,8 +9,7 @@ import { envelopeRefFor } from "../productionRun/productionGenerationBinding";
 import { createProductionRunRuntimeEnvelope } from "../productionRun/productionRunRuntimeEnvelope";
 import { localAssetUrl } from "../assets/assetPaths";
 import type { ProductionArtifact, ProductionJob, ProductionRun } from "../productionRun/productionRunTypes";
-import { authorizationGateForJob } from "../shared/productionSpendAuthority";
-import type { RecordedCost } from "../shared/contracts/vendorCharge";
+import { agreedCostOf } from "../shared/productionSpendAuthority";
 import { canvasResult, type CanvasTaskResult, type CanvasWireRequest } from "./canvasTransportProvider";
 
 /** 这笔作业账上的全部产物（一次出几张就几张，按落账顺序 = 上游交回的顺序）。 */
@@ -49,14 +48,13 @@ function resultFromArtifacts(
  * 那时键上没印过价（或老记录没存）就空着，界面说「至少」。
  */
 function withAgreedPrice(run: ProductionRun, job: ProductionJob, result: CanvasTaskResult): CanvasTaskResult {
-  const shown = authorizationGateForJob(run, job)?.shownPrice;
+  const agreed = agreedCostOf(run, job);
   const known = result.provenance as { cost?: unknown } | undefined;
-  if (!shown || result.status !== "succeeded" || result.settledCredits !== undefined || result.settledUsd !== undefined || known?.cost) return result;
+  if (!agreed || result.status !== "succeeded" || result.settledCredits !== undefined || result.settledUsd !== undefined || known?.cost) return result;
   const { vendor, request } = (run.generationPlan?.contract?.parameters ?? {}) as Partial<CanvasWireRequest>;
-  const { atLeast, ...price } = shown;
-  const cost: RecordedCost = { ...price, unit: "estimate" };
   // 模型行后来删掉的那种，运行时不带来历：钱要记在出片的那一家头上，这几样照冻住的那份请求写。
-  return { ...result, ...(atLeast ? { priceAtLeast: atLeast } : {}), provenance: { provider: vendor, modelKey: request?.extras?.modelKey, prompt: request?.prompt, timestamp: Date.parse(run.updatedAt), ...known, cost } };
+  const { cost, ...atLeast } = agreed;
+  return { ...result, ...atLeast, provenance: { provider: vendor, modelKey: request?.extras?.modelKey, prompt: request?.prompt, timestamp: Date.parse(run.updatedAt), ...known, cost } };
 }
 
 /** Online completion, observed completion and replay all read the same job. */
