@@ -5,7 +5,7 @@ import { BoundedCache } from "../shared/boundedCache";
 import { ignoreExpectedError } from "../shared/expectedError";
 import type { NomiRenderAsset, NomiRenderClip, NomiRenderManifestV1 } from "./exportManifest";
 import type { ClipFacts } from "./filmFindings";
-import { SOURCE_LEAD_SECONDS } from "./ffmpegGraphPrimitives";
+import { SOURCE_LEAD_SECONDS, videoSlot } from "./ffmpegGraphPrimitives";
 import { resolveFfmpegPath } from "./ffmpegRunner";
 import { MISSING_PICTURE_SECONDS, NO_PICTURE, probeExportAsset, probeUnavailable } from "./exportAssetProbe";
 import { MEDIA_DECODER_PROTOCOL_WHITELIST, MediaProbeError, runBoundedProcess, type MediaProbeMetadata } from "./mediaProbe";
@@ -153,16 +153,23 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
   const decode = async (clip: NomiRenderClip, sound: boolean, seen: FrameRange, source: Opened, size: { width?: number; height?: number }) => {
     const { probe } = source;
     // 时间轴第 n 帧放「不晚于那一刻的最近一张」，和 `placeOnTimeline` 同一条规则，所以往上取整。
-    const second = (frame: number) => ((clip.sourceStartFrame ?? 0) + frame - clip.startFrame) / fps;
-    const frameAt = (at: number) => clip.startFrame - (clip.sourceStartFrame ?? 0) + Math.ceil((at - HAIR) * fps - 0.02);
+    const { playbackRate, holdFrames } = sound ? { playbackRate: 1, holdFrames: 0 } : videoSlot(clip);
+    const movingEnd = clip.endFrame - holdFrames;
+    const second = (frame: number) => ((clip.sourceStartFrame ?? 0) + (frame - clip.startFrame) * playbackRate) / fps;
+    // 只看定格区间也得量到那一张。它如果是黑的，黑到片段结束；主动停住本身不算坏。
+    const begin = second(Math.min(seen.startFrame, movingEnd - 1)), end = second(Math.min(seen.endFrame, movingEnd));
+    const frameAt = (at: number) => {
+      const frame = clip.startFrame + Math.ceil(((at - HAIR) * fps - (clip.sourceStartFrame ?? 0) - 0.02) / playbackRate);
+      return frame === movingEnd ? clip.endFrame : frame;
+    };
     const runs: Chunk[] = [], unmeasured: FrameRange[] = [];
-    for (let from = second(seen.startFrame); from < second(seen.endFrame) - HAIR;) {
-      const to = Math.min(second(seen.endFrame), (Math.floor(from / CHUNK_SECONDS + 0.0001) + 1) * CHUNK_SECONDS);
+    for (let from = begin; from < end - HAIR;) {
+      const to = Math.min(end, (Math.floor(from / CHUNK_SECONDS + 0.0001) + 1) * CHUNK_SECONDS);
       const chunk = await measured(source, sound ? "sound" : "video", { from, to });
       if (chunk) runs.push(chunk); else unmeasured.push({ startFrame: frameAt(from), endFrame: frameAt(to) });
       from = to;
     }
-    const total = second(seen.endFrame) - second(seen.startFrame);
+    const total = end - begin;
     const rest = unmeasured.length ? { unmeasured } : {};
     if (sound) return void facts.set(clip.id, { ...rest, ...(!unmeasured.length && runs.reduce((sum, run) => sum + run.silence, 0) >= total * MOSTLY ? { silent: true as const } : {}) });
 
@@ -174,7 +181,7 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
     const stopped = runs.find((run) => run.stopsAt !== undefined);
     // 画面自己到哪停，不看整个文件多长：声音常常比画面长。没标的，最晚也就到文件末尾。
     const heldFrom = Math.max(clip.startFrame, frameAt(probe.pictureSeconds ?? probe.durationSeconds ?? Infinity));
-    const heldTooLong = clip.endFrame - heldFrom >= Math.min(MISSING_PICTURE_SECONDS * fps, (clip.endFrame - clip.startFrame) * MOSTLY);
+    const heldTooLong = movingEnd - heldFrom >= Math.min(MISSING_PICTURE_SECONDS * fps, (movingEnd - clip.startFrame) * MOSTLY);
     facts.set(clip.id, {
       ...rest,
       // 手机竖拍常是横着存、带一个旋转标记：画面比例按转正以后的算。

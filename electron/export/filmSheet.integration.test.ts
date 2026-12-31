@@ -296,6 +296,18 @@ describe("坏在哪里", () => {
     ]);
   }, 60_000);
 
+  it("主动定格不报素材损坏，慢放时黑画面起止按成片帧号报", async () => {
+    const manifest = inARow([
+      ["held", source("held", { frames: 60 }), 120],
+      ["stretched", source("stretched", { frames: 108, lum: `if(between(N,27,53),0,${numbered})` }), 120],
+    ]);
+    const [held, stretched] = manifest.timeline.tracks[0].clips;
+    held.sourceEndFrame = 60;
+    stretched.sourceEndFrame = 108;
+    const sheet = await look({ manifest });
+    expect(broken(sheet).map(span)).toEqual([["stretched", 150, 180]]);
+  });
+
   it("画面 4 秒、声音 8 秒：后 4 秒停在最后一张，报坏；声音只长几帧的好视频不报", async () => {
     const withSound = (name: string, frames: number, seconds: number) => {
       const out = path.join(root, `${name}.mp4`);

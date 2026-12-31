@@ -22,6 +22,7 @@ import {
   placeOnTimeline,
   secondsFromFrames,
   SOURCE_LEAD_SECONDS,
+  videoSlot,
   type FfmpegFiltergraphPlanInput,
 } from "./ffmpegGraphPrimitives";
 import { buildTextOverlayGraph, type FfmpegTextOverlayInput } from "./ffmpegTextOverlayGraph";
@@ -54,6 +55,7 @@ type ResolvedClip = {
   clip: NomiRenderClip;
   asset: NomiRenderAsset;
   inputIndex: number;
+  slot?: ReturnType<typeof videoSlot>;
 };
 
 type VisualTransitionGroup = {
@@ -111,7 +113,7 @@ function placeClearClip(options: {
   const fittedLabel = labelForClip(key, "fitted");
   const bgLabel = labelForClip(key, "bg");
   const readyLabel = labelForClip(key, "ready");
-  filters.push(placeOnTimeline(range, sourceLabel, fps, segmentLabel, 0));
+  filters.push(placeOnTimeline(range, sourceLabel, fps, segmentLabel, 0, resolved.slot));
   const scaleFilter = buildColorNormalizeScaleFilter({
     asset: resolved.asset,
     width: Math.round(profile.width * framing.scale),
@@ -136,10 +138,6 @@ function placeClearClip(options: {
     `[${bgLabel}][${fittedLabel}]overlay=x='${x}':y='${y}':eof_action=pass:format=rgb,format=rgba,settb=${tb},setpts=N[${readyLabel}]`,
   );
   return readyLabel;
-}
-
-function isAudioTrack(track: NomiRenderTrack): boolean {
-  return track.kind === "audio" || track.type === "audio";
 }
 
 function isVisualTrack(track: NomiRenderTrack): boolean {
@@ -167,7 +165,7 @@ function collectReferencedClips(manifest: NomiRenderManifestV1): ResolvedClip[] 
         inputIndexByAssetId.set(asset.id, inputIndex);
       }
 
-      resolved.push({ track, trackIndex, clip, asset, inputIndex });
+      resolved.push({ track, trackIndex, clip, asset, inputIndex, slot: asset.kind === "video" ? videoSlot(clip) : undefined });
     });
   });
 
@@ -307,7 +305,7 @@ function buildAudioGraph(
 
   const timelineSamples = samplesFromSeconds(timelineDurationSeconds);
   const sourceLabels: string[] = [];
-  audioSources.forEach(({ clip, inputIndex }, index) => {
+  audioSources.forEach(({ clip, inputIndex, slot }, index) => {
     const outLabel = audioSources.length === 1 ? "aout" : labelForClip(clip.id, `audio${index}`);
     const sourceCount = sourceUseCount.get(inputIndex) ?? 1;
     const sourceLabel = sourceCount > 1
@@ -317,6 +315,14 @@ function buildAudioGraph(
     const clipDurationFrames = clip.endFrame - clip.startFrame;
     const sourceStart = secondsFromFrames(clip.sourceStartFrame ?? 0, fps);
     const sourceEnd = secondsFromFrames(clip.sourceEndFrame ?? (clip.sourceStartFrame ?? 0) + clipDurationFrames, fps);
+    // atempo 保持音高，输出样本数会有舍入。先收在片段内（定格的尾巴补静音），再按成片时间淡入淡出。
+    const tempo = slot && slot.playbackRate < 1 ? `,atempo=${slot.playbackRate}` : "";
+    const fill = tempo || slot?.holdFrames
+      ? `${tempo},apad,atrim=end_sample=${samplesFromSeconds(secondsFromFrames(clip.endFrame, fps)) - delaySamples}`
+      : "";
+    // FFmpeg 6.1.1 的 adelay 接在 atempo 后时，开头补的静音没有时间戳，会把整条混音推迟一个 AAC 包。
+    // 延迟已经落实到样本里，按 48 kHz 样本序号给它们从零排时戳。
+    const clock = tempo ? ",asetpts=N" : "";
     const clipAudioFilters = clipAudioProcessingFilters(clip, fps);
     const equalizeDuration = audioSources.length > 1
       ? `,apad,atrim=end_sample=${timelineSamples}`
@@ -324,7 +330,7 @@ function buildAudioGraph(
     filters.push(
       `${sourceLabel}aresample=${TARGET_AUDIO_SAMPLE_RATE}:first_pts=0,pan=stereo|FL=FL+FC+0.707*BL+0.707*SL|FR=FR+FC+0.707*BR+0.707*SR,` +
         `atrim=start=${formatSeconds(sourceStart)}:end=${formatSeconds(sourceEnd)},` +
-        `asetpts=PTS-STARTPTS${clipAudioFilters},adelay=${delaySamples}S:all=1${equalizeDuration}[${outLabel}]`,
+        `asetpts=PTS-STARTPTS${fill}${clipAudioFilters},adelay=${delaySamples}S:all=1${clock}${equalizeDuration}[${outLabel}]`,
     );
     sourceLabels.push(`[${outLabel}]`);
   });
@@ -349,7 +355,7 @@ function placeAndFrameClip(options: {
 }): string {
   const { resolved, sourceLabel, range, fps, profile, key, filters } = options;
   const segmentLabel = labelForClip(key, "segment");
-  filters.push(placeOnTimeline(range, sourceLabel, fps, segmentLabel, 0));
+  filters.push(placeOnTimeline(range, sourceLabel, fps, segmentLabel, 0, resolved.slot));
   return emitFramedSegment({
     segmentLabel,
     clip: resolved.clip,
@@ -378,7 +384,7 @@ function buildOverlayClipLayer(options: {
   const segmentLabel = labelForClip(key, "segment");
   const fittedLabel = labelForClip(key, "fitted");
 
-  filters.push(placeOnTimeline(range, sourceLabel, fps, segmentLabel, firstFrame));
+  filters.push(placeOnTimeline(range, sourceLabel, fps, segmentLabel, firstFrame, resolved.slot));
   const scaleFilter = buildColorNormalizeScaleFilter({
     asset: resolved.asset,
     width: Math.round(profile.width * framing.scale),
@@ -440,8 +446,10 @@ function buildPartialVisualGraph(options: {
     return { filters, videoLabel: "base", inputs };
   }
 
-  const addInput = (asset: NomiRenderAsset, sourceStartFrame: number): string => {
+  const addInput = ({ asset, slot }: ResolvedClip, start: number): string => {
     const idx = inputs.length;
+    // 取样窗口是变速后的帧号，跳读要回到源文件时间，尤其不能跳到定格画面的后面。
+    const sourceStartFrame = slot ? Math.min(slot.to - 1, slot.from + (start - slot.from) * slot.playbackRate) : start;
     inputs.push(buildPartialInput(asset, sourceStartFrame, fps));
     return `[${idx}:v]`;
   };
@@ -459,7 +467,7 @@ function buildPartialVisualGraph(options: {
     windows,
     placePartialClip: (entry, range, key) => placeAndFrameClip({
       resolved: entry,
-      sourceLabel: addInput(entry.asset, range.sourceStartFrame),
+      sourceLabel: addInput(entry, range.sourceStartFrame),
       range,
       fps,
       profile,
@@ -495,7 +503,7 @@ function buildPartialVisualGraph(options: {
           const at = window.at + (begin - window.startFrame);
           const layer = buildOverlayClipLayer({
             resolved: entry,
-            sourceLabel: addInput(entry.asset, sourceStart),
+            sourceLabel: addInput(entry, sourceStart),
             range: { startFrame: at, endFrame: at + (end - begin), sourceStartFrame: sourceStart },
             firstFrame: at,
             fps,
@@ -664,7 +672,7 @@ export function compileFfmpegFiltergraph(input: FfmpegFiltergraphInput): FfmpegF
   const durationSeconds = secondsFromFrames(manifest.timeline.durationFrames, fps);
 
   const audioSources = manifest.profile.audioCodec === "none" || input.frames ? [] : resolvedClips.filter(
-    ({ track, asset }) => isAudioTrack(track) || asset.kind === "audio" || (asset.kind === "video" && asset.hasAudio === true),
+    ({ asset }) => asset.kind === "audio" || (asset.kind === "video" && asset.hasAudio === true),
   );
   const audioFilters = buildAudioGraph(audioSources, fps, durationSeconds);
   const transitionResolution = collectVisualTransitionGroups(manifest.timeline.transitions, visualClips, fps);

@@ -2,6 +2,7 @@ import { previewRatioOf } from '../../preview/previewAspectRatios'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { resolveClipAudio, type ResolvedClipAudio } from '../clipAudio'
 import { resolveClipFraming, type ClipFraming } from '../clipFraming'
+import { clipPlayback } from '../clipPlayback'
 import { clipSource, type ClipSource } from '../clipSource'
 import { selectCompositionResolution, type CompositionResolution } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
@@ -50,8 +51,8 @@ export type ReadClip = {
   /** 用的是素材里的哪一截：[sourceStartFrame, sourceEndFrame)。 */
   sourceStartFrame: number
   sourceEndFrame: number
-  /** 时间轴没有变速，恒为 1。 */
-  speed: 1
+  /** 素材播放速度。停格时速度指停格前的那一段。 */
+  speed: number
   framing: ClipFraming
   audio: ResolvedClipAudio
 }
@@ -83,6 +84,7 @@ function assetIdOf(ids: Map<string, Map<string, string>>, clip: TimelineClip): s
 }
 
 function readClip(clip: TimelineClip, assetId: string, aspectRatio: PreviewAspectRatio): ReadClip {
+  const { sourceFrames, playbackRate } = clipPlayback(clip)
   return {
     id: clip.id,
     type: clip.type,
@@ -91,8 +93,8 @@ function readClip(clip: TimelineClip, assetId: string, aspectRatio: PreviewAspec
     endFrame: clip.endFrame,
     // offset* 是从两端裁掉的帧数，不是素材里的位置。
     sourceStartFrame: clip.offsetStartFrame,
-    sourceEndFrame: Math.max(clip.offsetStartFrame + 1, clip.frameCount - clip.offsetEndFrame),
-    speed: 1,
+    sourceEndFrame: clip.offsetStartFrame + sourceFrames,
+    speed: playbackRate,
     framing: resolveClipFraming(clip, aspectRatio),
     audio: resolveClipAudio(clip.audio, clip.endFrame - clip.startFrame),
   }

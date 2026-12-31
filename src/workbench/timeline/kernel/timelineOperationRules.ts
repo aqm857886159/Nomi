@@ -367,7 +367,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
   /**
    * 只动这一段（起点和长短不变），多留素材、不够拒绝，取景与音量保留。
-   * 重新生成的结果一定换上：不够长从前放或缩短，即使原来放到素材末尾也不拉长剪好的镜头。
+   * 重拍先往前借素材，仍不够时只缩素材窗口。原剪点、字幕和其他轨原样保留。
    */
   replace(timeline, operation) {
     const { clipId } = operation, at = requireClip(timeline, clipId), { clip: current } = at
@@ -380,15 +380,17 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const from = image ? 0 : regenerated ? Math.min(next.offsetStartFrame, Math.max(0, next.frameCount - length)) : next.offsetStartFrame
     const left = image ? length : next.frameCount - from
     if (left < length && !regenerated) refuse('replace_too_short', 'operation.sourceId', `The source has ${Math.max(0, left)} frames from its frame ${from} on, and ${clipId} is ${length} long: ${length - Math.max(0, left)} short`, clipId, { length, total: next.frameCount, from })
-    const shown = Math.min(left, length)
+    const duration = next.type === 'audio' ? Math.min(length, left) : length
     const { audio: _audio, framings: _framings, ...source } = next
     const swapped: Kept<TimelineClip> = {
-      ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown, frameCount: image ? shown : next.frameCount,
-      offsetStartFrame: from, offsetEndFrame: image ? 0 : left - shown, ...(current.framings ? { framings: current.framings } : {}), ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
+      ...source, unseen: current.unseen, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + duration, frameCount: image ? duration : next.frameCount,
+      offsetStartFrame: from, offsetEndFrame: Math.max(0, left - duration), ...(current.framings ? { framings: current.framings } : {}), ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, duration) } : {}),
     }
+    const after = withClip(timeline, at, swapped)
+    if (regenerated && next.type === 'video') return after
     const relinkedClipId = 'relink' in operation && operation.relink && !regenerated
       && current.type === next.type && from === current.offsetStartFrame ? clipId : undefined
-    return { after: withClip(timeline, at, swapped), wordsOnly: true, resized: true, relinkedClipId }
+    return { after, wordsOnly: true, resized: true, relinkedClipId }
   },
 }
 

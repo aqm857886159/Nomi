@@ -1,4 +1,5 @@
 import { refusalText, type RefusalCode, type RefusalFacts } from '../../../../electron/shared/timeline/timelineOperations'
+import { clipPlayback } from '../clipPlayback'
 import { resolveClipAudio } from '../clipAudio'
 import { BACKDROP_TRACK_ID, pictureRows, soundRows, underRows, UNDER_TRACK_ID, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
 import type { ShotsChanged } from './timelineFollow'
@@ -129,8 +130,18 @@ export const without = <T>(items: T[], drop: (item: T, index: number) => boolean
 /** 改一段露出来的范围。素材总长不变，藏起来的头尾跟着记账；淡入淡出收进新长度里。 */
 export function withVisibleRange<C extends TimelineClip>(clip: C, startFrame: number, endFrame: number): C {
   const range = { startFrame, endFrame, ...(clip.audio ? { audio: resolveClipAudio(clip.audio, endFrame - startFrame) } : {}) }
-  return clip.type === 'image' ? { ...clip, ...range, frameCount: endFrame - startFrame }
-    : { ...clip, ...range, offsetStartFrame: Math.max(0, clip.offsetStartFrame + startFrame - clip.startFrame), offsetEndFrame: Math.max(0, clip.offsetEndFrame + clip.endFrame - endFrame) }
+  if (clip.type === 'image') return { ...clip, ...range, frameCount: endFrame - startFrame }
+  // 裁掉停格不裁素材。在停格中切开时，右半段仍须有最后一格可放。
+  const { playbackRate, holdFrames, sourceFrames } = clipPlayback(clip)
+  const cutHead = Math.min(sourceFrames - 1, Math.round((startFrame - clip.startFrame) * playbackRate))
+  // 用同一个切点取整，避免慢放时切口两侧各四舍五入、共同漏掉一格。
+  const cutTail = holdFrames ? Math.max(0, clip.endFrame - endFrame - holdFrames)
+    : -Math.round((endFrame - clip.endFrame) * playbackRate)
+  return {
+    ...clip, ...range,
+    offsetStartFrame: Math.max(0, clip.offsetStartFrame + cutHead),
+    offsetEndFrame: Math.max(0, clip.offsetEndFrame + Math.min(sourceFrames - cutHead - 1, cutTail)),
+  }
 }
 
 /** 这一下拖空、删空的行收掉。主行和第一行声音一直在；本来就空着的不管。 */

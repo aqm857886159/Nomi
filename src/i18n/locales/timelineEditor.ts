@@ -84,6 +84,8 @@ export const zhTimelineEditor = {
   clip: {
     resizeStart: '调整片段起点',
     resizeEnd: '调整片段终点', sourceStart: '到素材开头了', sourceEnd: '到素材结尾了',
+    hold: '新的短 {{seconds}} 秒，最后一格停着', heldTime: '停格 {{seconds}} 秒',
+    shortenRipple: '缩短并合拢', shorten: '缩短',
     generating: '生成中 {{percent}}%', absent: '{{clip}} 还没有', lost: '{{clip}} 的素材找不到', lostHelp: '文件被移走或删掉了，放回原处就会恢复',
   },
   gap: {
@@ -322,6 +324,8 @@ export const enTimelineEditor = {
   clip: {
     resizeStart: 'Adjust clip start',
     resizeEnd: 'Adjust clip end', sourceStart: 'Start of the source', sourceEnd: 'End of the source',
+    hold: 'New clip is {{seconds}}s shorter · holding last frame', heldTime: 'Hold {{seconds}}s',
+    shortenRipple: 'Shorten & ripple', shorten: 'Shorten',
     generating: 'Generating {{percent}}%', absent: '{{clip}} not ready', lost: '{{clip}} file missing', lostHelp: 'It was moved or deleted. Put it back and it returns.',
   },
   gap: {

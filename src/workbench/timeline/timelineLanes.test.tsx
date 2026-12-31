@@ -122,3 +122,24 @@ describe('时间轴有几行', () => {
     expect(useWorkbenchStore.getState().timelineLanding).toBeNull()
   })
 })
+
+it('只有定格才显示缩短动作，点一次合拢后一镜，撤销恢复停格', () => {
+  const store = useWorkbenchStore.getState
+  const action = () => host.querySelector<HTMLButtonElement>('[data-shorten-hold]')
+  const video = () => store().timeline.tracks.find(track => track.id === 'videoTrack')!.clips
+  const take = (durationSeconds: number) => act(() => store().setTimelineClipTake('shot', {
+    id: 'take', type: 'video', url: 'nomi-local://new', durationSeconds, createdAt: 1,
+  }))
+  const next = { ...video()[0], id: 'next', sourceNodeId: 'other' }
+  act(() => { store().commitTimelineBatch([{ kind: 'place', clips: [{ clip: next, startFrame: 90 }] }]) })
+  take(2.7)
+  expect(action()).toBeNull()
+  take(1)
+  expect(action()).not.toBeNull()
+  act(() => action()!.click())
+  expect(video()).toMatchObject([{ frameCount: 30, endFrame: 30, offsetEndFrame: 0 }, { startFrame: 30, endFrame: 120 }])
+  expect(action()).toBeNull()
+  act(() => store().undoTimeline())
+  expect(video()).toMatchObject([{ frameCount: 30, endFrame: 90 }, { startFrame: 90, endFrame: 180 }])
+  expect(action()).not.toBeNull()
+})

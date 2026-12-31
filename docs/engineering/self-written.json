@@ -10399,9 +10399,11 @@
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
+        "electron/shared/timeline/slotPlayback.ts",
         "electron/shared/timeline/timelineOperations.ts",
         "electron/shared/timeline/timelineTools.ts",
         "electron/shared/timeline/transitionTypes.ts",
+        "src/workbench/timeline/clipPlayback.ts",
         "src/workbench/timeline/composition.ts",
         "src/workbench/timeline/kernel/timelineCaptions.ts",
         "src/workbench/timeline/kernel/timelineClips.ts",

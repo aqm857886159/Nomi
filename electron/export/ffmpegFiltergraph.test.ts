@@ -354,6 +354,33 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.filterComplex).toContain("atrim=start=1:end=3,asetpts=PTS-STARTPTS,adelay=0S:all=1[aout]");
   });
 
+  it("短视频只对探测到的原声变速，定格补静音，伴音仍按原样混入", () => {
+    const video = { id: "take", kind: "video" as const, absolutePath: "/media/take.mp4", hasAudio: true };
+    const clip = { id: "take", assetId: video.id, startFrame: 30, endFrame: 90, sourceStartFrame: 6, sourceEndFrame: 60 };
+    const plan = compileFfmpegFiltergraph({ manifest: manifest({
+      profile: { ...profile, audioCodec: "aac", audioMode: "mixdown" },
+      assets: {
+        take: video, silent: { ...video, id: "silent", hasAudio: false },
+        music: { id: "music", kind: "audio", absolutePath: "/media/music.wav" },
+      },
+      timeline: {
+        fps: 30, durationFrames: 210, range: { startFrame: 0, endFrame: 210 },
+        tracks: [
+          { id: "v", kind: "visual", clips: [clip,
+            { ...clip, id: "hold", startFrame: 90, endFrame: 150, sourceEndFrame: 36 },
+            { ...clip, id: "silent", assetId: "silent", startFrame: 150, endFrame: 210 },
+          ] },
+          { id: "a", kind: "audio", clips: [{ id: "music", assetId: "music", startFrame: 0, endFrame: 210 }] },
+        ],
+      },
+    }) });
+    expect(plan.filterComplex).toContain("atrim=start=0.2:end=2,asetpts=PTS-STARTPTS,atempo=0.9,apad,atrim=end_sample=96000,adelay=48000S:all=1");
+    expect(plan.filterComplex).toContain("atrim=start=0.2:end=1.2,asetpts=PTS-STARTPTS,apad,atrim=end_sample=96000,adelay=144000S:all=1");
+    expect(plan.filterComplex).not.toContain("[1:a]");
+    expect(plan.filterComplex.match(/atempo=/g)).toHaveLength(1);
+    expect(plan.filterComplex).toContain("amix=inputs=3:");
+  });
+
   it("asplits repeated video audio inputs before mixing", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({

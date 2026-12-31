@@ -43,6 +43,13 @@ describe("evaluateBodyStreamCopyEligibility", () => {
     })).toEqual({ eligible: true, reasons: [] });
   });
 
+  it.each([239, 120])("a %i-frame source filling a 240-frame slot needs re-encoding", (sourceEndFrame) => {
+    const clip: NomiRenderClip = { id: "c1", assetId: "v1", startFrame: 0, endFrame: 240, sourceEndFrame };
+    expect(evaluateBodyStreamCopyEligibility({
+      clip, asset: bt709Asset("v1"), clipOffsetFrames: 0, startFrame: 0, endFrame: 240, profile, textOverlays: [], hasMultipleVisualTracks: false,
+    })).toEqual({ eligible: false, reasons: ["retimed_video"] });
+  });
+
   it("reports exact reencode reasons when color, codec, framing, overlay, or source offset mismatch", () => {
     const untagged = bt709Asset("v2", { colorSpace: undefined, colorRange: "pc", width: 1280, height: 720, videoCodec: "hevc" });
     const clip: NomiRenderClip = { id: "c2", assetId: "v2", startFrame: 0, endFrame: 120, sourceStartFrame: 24, transform: { fit: "cover", scale: 1.2 } };

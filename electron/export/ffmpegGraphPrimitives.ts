@@ -1,6 +1,8 @@
 // 导出滤镜图的地基：错误类型、输入描述、时间格式化，以及「一段画面落在哪几帧」的唯一写法。
 // 独立成文件是为了让文字叠加链（ffmpegTextOverlayGraph.ts）与主图（ffmpegFiltergraph.ts）
 // 共用同一份地基而不互相 import（运行期循环依赖会把 FfmpegFiltergraphError 变成 undefined）。
+import { slotPlayback } from "../shared/timeline/slotPlayback";
+import type { NomiRenderClip } from "./exportManifest";
 
 export type FfmpegFiltergraphPlanInput = {
   assetId: string;
@@ -49,6 +51,14 @@ export function formatNumber(value: number): string {
   return Number(value.toFixed(6)).toString();
 }
 
+/** 清单里的裁点是素材帧，片段的起止是成片帧。抽一格时也按整段的长度算。 */
+export function videoSlot(clip: NomiRenderClip) {
+  const duration = clip.endFrame - clip.startFrame;
+  const from = clip.sourceStartFrame ?? 0;
+  const to = clip.sourceEndFrame ?? from + duration;
+  return { from, to, ...slotPlayback(duration, to - from) };
+}
+
 /**
  * 一段画面在滤镜图里的唯一写法：恰好「结束帧 − 起始帧」张，第一张落在 `firstFrame`
  * （默认就是起始帧；转场两侧先从 0 排起）。片段、转场两侧、字幕都走这里。
@@ -70,10 +80,16 @@ export function placeOnTimeline(
   fps: number,
   outLabel: string,
   firstFrame = range.startFrame,
+  slot?: ReturnType<typeof videoSlot>,
 ): string {
   const sourceStart = range.sourceStartFrame ?? 0;
   const sourceEnd = sourceStart + range.endFrame - range.startFrame;
-  return `${sourceLabel}settb=AVTB,setpts=PTS-501,fps=${fps}:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,` +
+  // 先围绕素材入点拉开时间戳，再采样到成片帧率。慢放时相邻采样可能只差几十微秒，只补换时基的 1 微秒。
+  const anchor = slot ? `${slot.from}*1000000/${fps}` : "";
+  const pts = slot && slot.playbackRate < 1 ? `(PTS-${anchor})/${slot.playbackRate}+${anchor}-1` : "PTS-501";
+  // 定格停在素材窗口的最后一格，文件后面即使还有别的画面也不能越过裁点。
+  const cut = slot?.holdFrames ? `trim=end_frame=${slot.to},` : "";
+  return `${sourceLabel}settb=AVTB,setpts=${pts},fps=${fps}:start_time=0:round=up,${cut}tpad=stop_mode=clone:stop=-1,` +
     `trim=start_frame=${sourceStart}:end_frame=${sourceEnd},setpts=N+${firstFrame}[${outLabel}]`;
 }
 

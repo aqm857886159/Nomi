@@ -160,7 +160,8 @@ export async function findUnfinishedVideo({ manifest, clipNames }: NamedFilm, si
       const { absolutePath } = assets[assetId];
       const { pictureSeconds } = await probeMediaMetadata(absolutePath, { signal });
       if (pictureSeconds === undefined) continue;
-      const pictureEnd = ({ sourceStartFrame = 0, startFrame, endFrame }: NomiRenderClip) => Math.min(pictureSeconds, (sourceStartFrame + endFrame - startFrame) / fps);
+      const pictureEnd = ({ sourceStartFrame = 0, sourceEndFrame = Infinity, startFrame, endFrame }: NomiRenderClip) =>
+        Math.min(pictureSeconds, sourceEndFrame / fps, (sourceStartFrame + endFrame - startFrame) / fps);
       const clips = uses.filter((clip) => clip.assetId === assetId);
       const reached = await decodedPictureSeconds(absolutePath, Math.max(...clips.map(pictureEnd)), fps, signal);
       const cut = reached === null ? undefined : clips.find((clip) => pictureEnd(clip) - reached >= MISSING_PICTURE_SECONDS);
