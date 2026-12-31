@@ -100,6 +100,8 @@ h1, .t-big { font: var(--type-big); letter-spacing: var(--tracking-title); }
 h2:where(:not(.t-big)), .t-title { font: var(--type-title); letter-spacing: var(--tracking-title); }
 .t-display { font: var(--type-display); }
 b, strong { font-weight: 600; }
+/* 标题里不再分粗细：每页的字按标题那一档切，另要一档就没有字。 */
+:is(h1, h2, .t-big, .t-title) :is(b, strong) { font-weight: inherit; }
 /* 字标和软件里同一个（src/design/identity.tsx 的 NomiWordmark）。它是一个标，不算一档字。 */
 .wordmark { font: 400 26px / 1 var(--font-title); letter-spacing: -0.02em; color: var(--fg-primary); }
 .wordmark i { font-style: normal; color: var(--accent); }

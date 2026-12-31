@@ -18,12 +18,23 @@ export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } 
       const target = frame.closest('section, article') || frame
       target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
     }
+    // 换看下一段，前一段收回封面，再点从头播。只暂停不够：没下完的片子占着下载通道，连开三段，第四段要等十几秒。
+    const closeFilm = (frame, player) => {
+      frame.dataset.filmSrc = player.getAttribute('src')
+      frame.setAttribute('role', 'button')
+      frame.setAttribute('tabindex', '0')
+      frame.setAttribute('aria-label', player.getAttribute('aria-label'))
+      player.removeAttribute('src')
+      player.load()
+      player.remove()
+    }
     const openFilm = (frame, focusPlayer, { scroll = false } = {}) => {
       const src = frame?.dataset.filmSrc || frame?.querySelector('video.film-video')?.getAttribute('src')
       if (!frame || !src) return
       if (scroll) scrollToFrame(frame)
       for (const other of document.querySelectorAll('video.film-video')) {
-        if (other.closest('[data-film-frame]') !== frame) other.pause()
+        const its = other.closest('[data-film-frame]')
+        if (its !== frame) closeFilm(its, other)
       }
       const existing = frame.querySelector('video.film-video')
       if (existing) {
