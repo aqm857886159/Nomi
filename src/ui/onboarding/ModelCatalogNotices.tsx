@@ -1,3 +1,4 @@
+import { userFailureText } from '../../workbench/observability/userText'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconDownload, IconUpload } from '../../vendor/tablerIcons'
@@ -110,7 +111,7 @@ export function CatalogStatusNotices({
         <CatalogNoticeBanner
           marker="load-error"
           title={t('onboardingProviders.drawer.loadErrorTitle')}
-          body={t('onboardingProviders.drawer.loadErrorBody', { detail: loadError })}
+          body={loadError}
           action={{ label: t('common.reload'), onClick: onRetry }}
         />
       ) : null}
@@ -157,7 +158,7 @@ export function CatalogPackageActions({ onImported }: { onImported: () => void }
     } catch (error) {
       await alertDialog({
         title: t('onboardingProviders.drawer.exportFailedTitle'),
-        message: error instanceof Error ? error.message : String(error),
+        message: userFailureText(null, error, 'onboardingProviders.drawer.exportCheck'),
       })
     } finally {
       setBusy(false)
@@ -166,49 +167,60 @@ export function CatalogPackageActions({ onImported }: { onImported: () => void }
 
   const handleFile = React.useCallback(async (file: File) => {
     setBusy(true)
+    let refresh = false
+    let replacing = false
     try {
       const payload = JSON.parse(await file.text()) as ModelCatalogImportPackageDto
-      // 先按「保留本机已有」试一次：这一趟同时回答了「有没有冲突」和「冲突是哪几条」，
-      // 不用再造一条只为预览的通道（预览与真正写入两条路，迟早会答出两个不同的答案）。
+      // keep 会提交所有新项。之后即使放弃替换或第二次写入失败，也要读回第一步。
+      refresh = true
       const kept = await importModelCatalogPackage(payload, { conflictPolicy: 'keep' })
-      const conflicts = kept.conflicts ?? []
-      if (kept.errors.length > 0) {
+      refresh = Object.values(kept.imported).some((n) => n > 0)
+      if (kept.errors.length) {
         await alertDialog({
           title: t('onboardingProviders.drawer.importFailedTitle'),
-          message: kept.errors.slice(0, 5).join('\n'),
+          message: t('onboardingProviders.drawer.importCheckFile'),
         })
         return
       }
-      if (conflicts.length === 0) {
-        onImported()
+      if (!kept.conflicts.length) {
         await alertDialog({
           title: t('onboardingProviders.drawer.importDoneTitle'),
-          message: t('onboardingProviders.drawer.importDoneBody', {
-            vendors: kept.imported.vendors, models: kept.imported.models, mappings: kept.imported.mappings,
-          }),
+          message: t('onboardingProviders.drawer.importDoneBody', { vendors: kept.imported.vendors, models: kept.imported.models, mappings: kept.imported.mappings }),
         })
         return
       }
       const answer = await confirmDialogWithToggle({
-        title: t('onboardingProviders.drawer.importConflictTitle', { count: conflicts.length }),
-        message: `${t('onboardingProviders.drawer.importConflictKept')}\n\n${conflictSummary(kept)}`,
+        title: t('onboardingProviders.drawer.importConflictTitle', { count: kept.conflicts.length }),
+        message: `${t('onboardingProviders.drawer.importDoneBody', { vendors: kept.imported.vendors, models: kept.imported.models, mappings: kept.imported.mappings })}\n${t('onboardingProviders.drawer.importConflictKept')}\n\n${conflictSummary(kept)}`,
         toggleLabel: t('onboardingProviders.drawer.importConflictReplaceToggle'),
         confirmLabel: t('onboardingProviders.drawer.importConflictConfirm'),
       })
       if (!answer.confirmed) return
-      if (answer.toggled) await importModelCatalogPackage(payload, { conflictPolicy: 'replace' })
-      onImported()
+      if (answer.toggled) {
+        replacing = true
+        refresh = true
+        const next = await importModelCatalogPackage(payload, { conflictPolicy: 'replace' })
+        if (next.errors.length || Object.values(next.kept).some((n) => n > 0)) {
+          await alertDialog({
+            title: t('onboardingProviders.drawer.replaceFailedTitle'),
+            message: t('onboardingProviders.drawer.replaceCheckResult'),
+          })
+          return
+        }
+      }
       await alertDialog({
         title: t('onboardingProviders.drawer.importDoneTitle'),
         message: t('onboardingProviders.drawer.importNeedsKey'),
       })
     } catch (error) {
       await alertDialog({
-        title: t('onboardingProviders.drawer.importFailedTitle'),
-        message: error instanceof Error ? error.message : String(error),
+        title: t(replacing ? 'onboardingProviders.drawer.replaceFailedTitle' : 'onboardingProviders.drawer.importFailedTitle'),
+        message: replacing ? t('onboardingProviders.drawer.replaceCheckResult')
+          : userFailureText(null, error, 'onboardingProviders.drawer.importCheckFile'),
       })
     } finally {
       setBusy(false)
+      if (refresh) onImported()
     }
   }, [onImported, t])
 

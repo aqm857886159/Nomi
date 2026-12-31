@@ -1,3 +1,4 @@
+import { userFailureText } from '../../workbench/observability/userText'
 import React, { type JSX } from 'react'
 import { IconChevronRight, IconDeviceFloppy, IconPlus, IconRefresh } from '@tabler/icons-react'
 import { tabbable } from 'tabbable'
@@ -109,7 +110,7 @@ export function ModelCapabilityEditor({
     }
     try {
       const latest = await currentModelMeta(model)
-      if (!latest.found) throw new Error(t('onboardingProviders.workspace.modelMissing'))
+      if (!latest.found) return setSaveError(t('onboardingProviders.workspace.modelMissing'))
       const meta = replaceCustomCapabilityContractMeta(latest.meta, {
         customCapabilityContract: validation.contract,
       })
@@ -122,9 +123,7 @@ export function ModelCapabilityEditor({
       onSaved()
       onBack()
     } catch (error) {
-      setSaveError(t('onboardingProviders.workspace.capability.editor.saveFailed', {
-        message: error instanceof Error ? error.message : String(error),
-      }))
+      setSaveError(userFailureText('modelSetup.saveFailed', error))
     }
   }, [draft, enableAfterSave, focusFirstError, model, onBack, onSaved, t])
 
@@ -166,7 +165,7 @@ export function ModelCapabilityEditor({
     }
     try {
       const latest = await currentModelMeta(model)
-      if (!latest.found) throw new Error(t('onboardingProviders.workspace.modelMissing'))
+      if (!latest.found) return setSaveError(t('onboardingProviders.workspace.modelMissing'))
       bridge.modelCatalog.upsertModel({
         vendorKey: model.vendorKey,
         modelKey: model.modelKey,
@@ -175,9 +174,7 @@ export function ModelCapabilityEditor({
       onSaved()
       onBack()
     } catch (error) {
-      setSaveError(t('onboardingProviders.workspace.capability.editor.saveFailed', {
-        message: error instanceof Error ? error.message : String(error),
-      }))
+      setSaveError(userFailureText('onboardingProviders.workspace.capability.editor.restoreFailed', error))
     }
   }, [customContract, model, onBack, onSaved, t])
 

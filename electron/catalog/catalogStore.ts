@@ -343,6 +343,10 @@ export const getModelCatalogHealth = () => {
   const { projected, readOnly } = readProjectedEntry();
   return renderer.projectRendererCatalogHealth(catalogHealth(projected, readOnly));
 };
+export function normalizeCatalogVendorKey(value: unknown): string {
+  return sanitizeName(value, "").toLowerCase().replace(/\s+/g, "-");
+}
+
 /**
  * 把一次 vendor upsert 应用到内存 state，不读盘不写盘。
  * 事务化导入与单条公开 upsert 共用它，避免两份合并逻辑漂移。
@@ -353,7 +357,7 @@ function applyVendorUpsert(
   internalNetworkOp?: networkConfig.ExplicitNetworkCredentialOp,
 ): Vendor {
   const raw = payload as JsonRecord;
-  const key = sanitizeName(raw.key, "").toLowerCase().replace(/\s+/g, "-");
+  const key = normalizeCatalogVendorKey(raw.key);
   if (!key) throw new Error("vendor key is required");
   const existing = state.vendors.find((vendor) => vendor.key === key);
   assertNoCredentialBindingRewrite(raw.credentialBinding, existing?.credentialBinding);
@@ -641,13 +645,13 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
   const bundles = packages.parseCatalogPackageVendors(payload);
   if (!Array.isArray(bundles)) return bundles;
   // **合并，不是覆盖**（09-21 拍板）：本机已经有同一条时默认保留本机那份，并把冲突列给用户看。
-  const keepExisting = (options?.conflictPolicy ?? "keep") === "keep";
+  const keepExisting = options?.conflictPolicy !== "replace";
   let state: PersistedCatalogState;
   const result = packages.emptyImportResult([]);
   try {
     state = readPersistedCatalog();
     for (const bundle of bundles) {
-      const incomingKey = sanitizeName(bundle.vendor.key, "").toLowerCase().replace(/\s+/g, "-");
+      const incomingKey = normalizeCatalogVendorKey(bundle.vendor.key);
       const existingVendor = state.vendors.find((candidate) => candidate.key === incomingKey);
       let vendorKey = incomingKey;
       if (existingVendor && keepExisting) {
@@ -660,8 +664,7 @@ export function importModelCatalogPackage(payload: unknown, options?: { conflict
         result.imported.vendors += 1;
       }
       const apiKey = bundle.apiKey;
-      // 凭据只在本机还没有一份时写入：导入绝不覆盖用户已经存好的 key（那是最难重建、也最不该被
-      // 一次导入换掉的东西）。导入侧仍然**收** key——那是「让 AI 直接写一份配置」那条接入路径。
+      // 默认合并只补缺失的凭据。内部显式替换可写凭据；设置里的替换只交回配置结构。
       const hasCredential = Boolean(state.apiKeysByVendor[vendorKey]);
       if (apiKey?.apiKey && (!hasCredential || !keepExisting)) applyApiKeyUpsert(state, vendorKey, apiKey);
       if (isJsonRecord(apiKey?.customConfig) && (!hasCredential || !keepExisting)) {

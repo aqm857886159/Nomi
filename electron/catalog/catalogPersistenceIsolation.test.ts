@@ -333,6 +333,48 @@ describe("PersistedCatalogState vs ProjectedCatalogState isolation", () => {
     expect(selectTaskMapping(state.mappings, "vendor-b", "text_to_image", "img-1")?.create.path).toBe("/v1/images");
   });
 
+  it("replaces only when settings requested it, preserves local credentials and never publishes imported models", () => {
+    store.upsertModelCatalogVendor({
+      ...baseVendor("relay"),
+      network: { proxyEnabled: true, proxyUrl: PROXY_SECRET },
+      meta: { extraHeaders: { Authorization: HEADER_SECRET } },
+    });
+    store.upsertModelCatalogVendorApiKey("relay", { apiKey: "DEMO_LOCAL" });
+    store.upsertModelCatalogModel({ vendorKey: "relay", modelKey: "image", labelZh: "A", kind: "image", enabled: true });
+    const before = readDiskJson().apiKeysByVendor.relay;
+    const pkg = {
+      version: "desktop-local-v1",
+      vendors: [{
+        vendor: { key: "Relay", name: "Relay B", authType: "bearer", enabled: true,
+          network: { proxyUrl: "" }, meta: { extraHeaders: {}, customConfig: { field: "DEMO_FILE" } } },
+        apiKey: { apiKey: "DEMO_FILE", customConfig: { mode: "Demo" } },
+        models: [{ vendorKey: "relay", modelKey: "image", labelZh: "B", kind: "image", enabled: true }],
+        mappings: [],
+      }],
+    };
+    const entry = () => store.readCatalog().models.find((model) => model.vendorKey === "relay" && model.modelKey === "image");
+    for (const option of [undefined, { conflictPolicy: "keep" }, { conflictPolicy: true }, { conflictPolicy: "Replace" }]) {
+      expect(importRendererCatalogPackage(pkg, option).kept).toMatchObject({ vendors: 1, models: 1 });
+      expect(entry()?.labelZh).toBe("A");
+    }
+    const result = importRendererCatalogPackage(pkg, { conflictPolicy: "replace" });
+    expect(result.errors).toEqual([]);
+    expect(result.kept).toEqual({ vendors: 0, models: 0, mappings: 0 });
+    expect(entry()).toMatchObject({ labelZh: "B", enabled: false });
+    expect(store.readCatalog().vendors.find((vendor) => vendor.key === "relay")?.name).toBe("Relay B");
+    expect(readDiskJson().apiKeysByVendor.relay).toEqual(before);
+    expect(readRawDisk()).not.toContain("DEMO_FILE");
+  });
+
+  it("does not let the settings replace action change a certified connection's auth scope", () => {
+    store.upsertModelCatalogVendor(baseVendor("relay", { meta: { adapter: { activeRevision: "r1" } } }));
+    const before = readRawDisk();
+    expect(() => importRendererCatalogPackage({
+      vendors: [{ vendor: { key: "Relay", authType: "none" }, models: [], mappings: [] }],
+    }, { conflictPolicy: "replace" })).toThrow();
+    expect(readRawDisk()).toBe(before);
+  });
+
   it("blocks untrusted copy_from_vendor / networkCredentials injection across renderer, public upsert, and package import boundaries", () => {
     store.upsertModelCatalogVendor({
       ...baseVendor("vendor-a"),

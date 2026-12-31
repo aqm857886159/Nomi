@@ -1,3 +1,4 @@
+import { userFailureText } from '../../workbench/observability/userText'
 import React from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
@@ -155,7 +156,7 @@ export function useOnboardingDrawerCatalog(): {
         return {
           ...projectDrawerSnapshot(catalogState.stale),
           loaded: true,
-          loadError: bridgeMissing ? null : catalogState.error.message,
+          loadError: bridgeMissing ? null : userFailureText(null, catalogState.error, 'onboardingProviders.drawer.loadErrorBody'),
         }
       case 'loading':
         return {
@@ -224,9 +225,10 @@ export function useOnboardingCatalogActions(
       reportError('delete', '')
       try {
         bridge.modelCatalog.deleteModels(rows.map((r) => ({ vendorKey: r.vendorKey, modelKey: r.modelKey })))
-        refresh()
       } catch (e) {
-        reportError('delete', e instanceof Error ? e.message : String(e))
+        reportError('delete', userFailureText('onboardingProviders.drawer.modelDeleteFailed', e))
+      } finally {
+        refresh()
       }
     },
     [refresh, reportError, t],
@@ -241,9 +243,10 @@ export function useOnboardingCatalogActions(
         for (const row of rows) {
           bridge.modelCatalog.upsertModel({ vendorKey: row.vendorKey, modelKey: row.modelKey, enabled })
         }
-        refresh()
       } catch (e) {
-        reportError('operation', e instanceof Error ? e.message : String(e))
+        reportError('operation', userFailureText('onboardingProviders.drawer.modelToggleFailed', e))
+      } finally {
+        refresh()
       }
     },
     [refresh, reportError],
@@ -257,9 +260,10 @@ export function useOnboardingCatalogActions(
       reportError('operation', '')
       try {
         retype({ vendorKey: row.vendorKey, modelKey: row.modelKey, kind })
-        refresh()
       } catch (e) {
-        reportError('operation', e instanceof Error ? e.message : String(e))
+        reportError('operation', userFailureText('onboardingProviders.drawer.modelRetypeFailed', e))
+      } finally {
+        refresh()
       }
     },
     [refresh, reportError],

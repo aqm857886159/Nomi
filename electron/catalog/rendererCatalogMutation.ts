@@ -1,7 +1,8 @@
 import { isApimartKeyCandidate } from '../shared/contracts/vendorAccountBalance'
 import { builtinVendorKeyOfKey } from '../shared/builtinVendorIdentity'
 import { checkVendorAccountBalance } from '../ai/onboarding/vendorAccountBalance'
-import { importModelCatalogPackage, mutateCatalog, readCatalog, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from './catalogStore'
+import { importModelCatalogPackage, mutateCatalog, normalizeCatalogVendorKey, readCatalog, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from './catalogStore'
+import { publicVendor } from './customConfigStore'
 import type { CatalogState, Model } from './types'
 import { modelHasPublishedExecution } from '../shared/modelPublication'
 
@@ -77,14 +78,20 @@ export function sanitizeRendererModelMutation(payload: unknown, state: CatalogSt
   }
 }
 
-export function sanitizeRendererCatalogImport(payload: unknown): Json {
+export function sanitizeRendererCatalogImport(payload: unknown, replacing?: CatalogState): Json {
   const raw = record(payload)
   const vendors = Array.isArray(raw.vendors) ? raw.vendors.map((value) => {
     const bundle = record(value)
     const { networkCredentials: _stripInternal, ...vendor } = record(bundle.vendor)
+    const key = normalizeCatalogVendorKey(vendor.key)
+    const current = replacing?.vendors.find((item) => item.key === key)
+    if (replacing && current) assertMutableConnectionScope(vendor, current, replacing)
+    // 设置的第二次提交只替换结构。沿用导出的脱敏投影，不接管本机的密钥、变量、代理或请求头。
+    const incoming = current ? publicVendor({ ...current, ...vendor }) : vendor
     return {
       ...bundle,
-      vendor: { ...vendor, enabled: false, meta: preserveCertificationMeta(vendor.meta, undefined) },
+      ...(current ? { apiKey: undefined } : {}),
+      vendor: { ...incoming, enabled: false, meta: preserveCertificationMeta(incoming.meta, current?.meta) },
       models: Array.isArray(bundle.models) ? bundle.models.map((value) => {
         const model = record(value)
         return {
@@ -155,6 +162,8 @@ export function upsertRendererCatalogModel(payload: unknown) {
   return saved
 }
 
-export function importRendererCatalogPackage(payload: unknown) {
-  return importModelCatalogPackage(sanitizeRendererCatalogImport(payload))
+export function importRendererCatalogPackage(payload: unknown, options?: unknown) {
+  const replace = record(options).conflictPolicy === 'replace'
+  const clean = sanitizeRendererCatalogImport(payload, replace ? readCatalog() : undefined)
+  return importModelCatalogPackage(clean, { conflictPolicy: replace ? 'replace' : 'keep' })
 }
