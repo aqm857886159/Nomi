@@ -237,7 +237,11 @@ async function runBatch(plan: StoryboardPlan, designId?: string, meanwhile: Mean
     return "started";
   });
   const base = context(plan, designId);
-  const actionGuard = createStoryboardActionGuard({ plan, designId: base.designId, shotIds: plan.shots.map((shot) => shot.shotId!), readPlan: async () => current, editPlan: (edit) => (current = applyPlanEdit(current, edit)) });
+  const actionGuard = createStoryboardActionGuard({ plan, designId: base.designId, shotIds: plan.shots.map((shot) => shot.shotId!), readPlan: async () => current, editPlan: (edit) => {
+    current = applyPlanEdit(current, edit);
+    projectStoryboardDesign({ id: base.designId, plan: current }, canvas()); // 和软件里一样：方案一改，画布上那几张跟着改
+    return current;
+  } });
   await runStoryboardBatch(meanwhile.edit ? { ...base, actionGuard } : base, await rowsOf(plan, designId));
   return {
     card, asked,
@@ -411,6 +415,18 @@ describe("分镜表报价 = 真要发的那一份", () => {
       expect(asked, "没人改过东西，后面几波还是卡上那几份：不许再弹一张").not.toContain(true);
     }, 60_000);
   }
+
+  it("参考一出好，方案写回画布时把没存名字的卡写成型号：要发的还是那一份，不许再弹一张", async () => {
+    const image = (index: number, prompt: string): PlanShot => ({ index, shotId: `shot-${index}`, shotKind: "image", durationSec: 3, anchorIds: [], prompt });
+    const card = (id: string, prompt: string, meta: object) => ({ id, kind: "image" as const, title: prompt, prompt, position: { x: 0, y: 0 }, references: [], runs: [], status: "idle" as const,
+      meta: { modelKey: "gpt-image-2", modelVendor: VENDOR, storyboardDesignId: "design", ...meta } });
+    canvas().restoreSnapshot({ nodes: [card("one", "合上电脑", { shotId: "shot-1" }), card("two", "阿泽走进街口", { shotId: "shot-2" }), card("hero-card", "短发", { anchorId: "hero", referenceSheet: true })], edges: [], groups: [], selectedNodeIds: [] });
+    const { quoted, sent, asked } = await runBatch(planOf([image(1, "合上电脑"), image(2, "阿泽走进街口")], { anchors: [HERO] }), undefined, { edit: (now) => now });
+    expect(sent.map((candidate) => summary(candidate.request))).toEqual(["gpt-image-2 · t2i · 1K · auto", "gpt-image-2 · t2i · 1K · auto", "gpt-image-2 · i2i · 1K · auto · 1 张图"]);
+    expect(canvas().nodes.find((node) => node.id === "one")?.meta?.modelLabel, "名字确实被写成了型号").toBe("gpt-image-2");
+    expect(quoted).toHaveLength(3);
+    expect(asked).toEqual([false, false]);
+  }, 60_000);
 
   const VEO = "veo3.1-fast-official";
   it("一镜用的模型在设置里停用了：卡上灰着、写明停用了哪个，不算钱、点了确认也不发；另一镜照常", async () => {
