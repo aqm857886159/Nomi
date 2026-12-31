@@ -72,7 +72,7 @@ export function useQueuedSend(send: InlineSendConfig | undefined): InlineSendCon
   const label = send.queue?.shot ? t('generationCommon.queueJump.shot') : t('generationCommon.queueJump.card')
   const hint = t('generationCommon.queueJump.hint')
   return {
-    ...plain, label, busy: false, busyLabel: undefined, disabled: false, title: hint, ariaLabel: `${label}。${hint}`,
+    ...plain, label, busy: false, busyLabel: undefined, disabled: false, title: hint, ariaLabel: t('generationCommon.queueJump.aria', { label, hint }),
     onClick: (event) => { event.stopPropagation(); jumpQueuedNode(nodeId) },
   }
 }

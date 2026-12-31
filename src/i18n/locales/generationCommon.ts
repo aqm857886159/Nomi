@@ -369,6 +369,7 @@ export const zhGenerationCommon = {
     shot: '先生成这镜',
     card: '先生成这张',
     hint: '排队中，点一下排到最前，不会多发一次',
+    aria: '{{label}}。{{hint}}',
   },
   observability: {
     // 错误卡的动作按钮。main = 当主按钮时的说法，alt = 降为次要小字时的说法。
@@ -2636,6 +2637,7 @@ export const enGenerationCommon = {
     shot: 'Generate this shot first',
     card: 'Generate this one first',
     hint: 'Queued. Click to move it to the front. It will not be sent twice',
+    aria: '{{label}}. {{hint}}',
   },
   observability: {
     action: {

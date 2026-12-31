@@ -356,7 +356,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
               data-bar-segment="generate"
               data-text-composer="send"
               className={cn(GENERATE_BUTTON_CLASS, 'h-7 w-7')}
-              aria-label={jump ? `${t('generationCommon.queueJump.card')}。${t('generationCommon.queueJump.hint')}` : t('generationCommon.textProcess.send')}
+              aria-label={jump ? t('generationCommon.queueJump.aria', { label: t('generationCommon.queueJump.card'), hint: t('generationCommon.queueJump.hint') }) : t('generationCommon.textProcess.send')}
               title={jump ? t('generationCommon.queueJump.hint') : pausedReason}
               disabled={!canSend && !jump}
               onClick={(event) => { event.stopPropagation(); if (jump) jumpQueuedNode(nodeId); else runInstruction() }}
