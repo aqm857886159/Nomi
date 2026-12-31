@@ -72,7 +72,7 @@ export type ActiveBuiltinCatalog = {
     readonly "video": "gemini_omni_flash" | "gen4_turbo" | "gen4.5" | "grok_imagine_1_5" | "hailuo3" | "happyhorse_1_0" | "seedance2" | "seedance2_5" | "seedance2_fast" | "seedance2_mini" | "veo3.1" | "veo3.1_fast" | "wan3"
   }
   readonly "volcengine": {
-    readonly "image": "doubao-seedream-4-5-251128" | "doubao-seedream-5-0-260128" | "doubao-seedream-5-0-pro-260628"
+    readonly "image": "doubao-seedream-5-0-pro-260628"
     readonly "video": "doubao-seedance-2-0-260128" | "doubao-seedance-2-5-260628"
   }
   readonly "volcengine-speech": {

@@ -92,14 +92,14 @@ describe("内置种子 mapping 的最终 URL", () => {
   it("火山种子的图片/视频端点精确落位（这条是上面那个 404 的直接回归）", () => {
     const baseUrl = baseUrlByVendor.get("volcengine")!;
     const byId = new Map(state.mappings.filter((m) => m.vendorKey === "volcengine").map((m) => [m.id, m]));
-    expect(resolveUrl(baseUrl, byId.get("seed-volcengine-seedream-5-image_edit")!.create)).toBe(
+    expect(resolveUrl(baseUrl, byId.get("seed-volcengine-seedream-5-pro-image_edit")!.create)).toBe(
       "https://ark.cn-beijing.volces.com/api/v3/images/generations",
     );
     expect(resolveUrl(baseUrl, byId.get("seed-volcengine-seedance-2-5-text_to_video")!.create)).toBe(
       "https://ark.cn-beijing.volces.com/api/v3/contents/generations/tasks",
     );
     // 老装机的 vendor 行仍是裸 host（seedVendor 存在即跳过）→ 同一批 op 也必须在裸 host 下正确。
-    expect(resolveUrl("https://ark.cn-beijing.volces.com", byId.get("seed-volcengine-seedream-5-image_edit")!.create)).toBe(
+    expect(resolveUrl("https://ark.cn-beijing.volces.com", byId.get("seed-volcengine-seedream-5-pro-image_edit")!.create)).toBe(
       "https://ark.cn-beijing.volces.com/api/v3/images/generations",
     );
   });

@@ -135,7 +135,6 @@ function readPersistedEntry(): PersistedReadEntry {
   catalogReadCache = null;
   catalogReadStats.parses += 1;
   const loaded = file.loadPersistedCatalogFromBytes(bytes, {
-    writeCatalog,
     migrate: migrateCatalogForward,
     reconcile: (migrated) => networkConfig.reconcilePersistedCatalogNetworkConfig(migrated, (secret) => {
       const cached = credentials.network.get(secret.value);
@@ -175,16 +174,17 @@ function readCatalogShared(): Readonly<ProjectedCatalogState> {
   return readProjectedEntry().projected;
 }
 
+export function recoverCatalogForStartup() {
+  return file.recoverCatalogForStartup({ reconcile: networkConfig.reconcilePersistedCatalogNetworkConfig, migrate: migrateCatalogForward, writeCatalog });
+}
+
 /**
  * 应用内置模型种子（内置档案：Seedance 等主流模型）。**app 启动时调一次**——
  * 不放进 readCatalog（那会在每次读取/测试里都触发，污染测试且多余）。幂等、存在即跳过，
  * 写盘只在新建或种子有变化时发生。
  */
 export function ensureBuiltinModelSeeds(): void {
-  file.runCatalogStartupSeed({
-    reconcile: networkConfig.reconcilePersistedCatalogNetworkConfig,
-    migrate: migrateCatalogForward,
-    writeCatalog,
+  file.runCatalogStartupSeed(recoverCatalogForStartup(), {
     applySeeds: applyBuiltinSeeds,
     commit: commitCatalogChange,
     onFreshInstall: writeFreshInstallGenerationModelDefaults,

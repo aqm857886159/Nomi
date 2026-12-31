@@ -417,10 +417,10 @@ describe("canonicalModelId（跨供应商去重键，2026-07-17）", () => {
 
   it("跨家同一逻辑模型 seed 后带同一个版本级 canonicalModelId", () => {
     const { state } = applyBuiltinSeeds(emptyCatalog(), NOW);
-    // Seedream 4.5：kie / apimart / 火山 / RunningHub 四家同键。
+    // Seedream 4.5：kie / apimart / RunningHub 三家同键，火山已停服。
     expect(canonicalOf(state, "kie", "seedream")).toBe("seedream 4.5");
     expect(canonicalOf(state, "apimart", "doubao-seedream-4.5")).toBe("seedream 4.5");
-    expect(canonicalOf(state, "volcengine", "doubao-seedream-4-5-251128")).toBe("seedream 4.5");
+    expect(canonicalOf(state, "volcengine", "doubao-seedream-4-5-251128")).toBeUndefined();
     expect(canonicalOf(state, "runninghub", "seedream-v4.5")).toBe("seedream 4.5");
     // Seedance 2.0 四家同键。
     expect(canonicalOf(state, "kie", "bytedance/seedance-2")).toBe("seedance 2.0");
@@ -440,10 +440,10 @@ describe("canonicalModelId（跨供应商去重键，2026-07-17）", () => {
     expect((seedream?.meta as Record<string, unknown>)?.canonicalModelId).toBe(norm);
   });
 
-  it("版本级不合并：Seedream 5.0 Lite（火山）不带 4.5 的 canonical；4.0 已退役不在种子目录里", () => {
+  it("Seedream 5.0 Lite 保留 Runway 的身份，火山 Lite 与 4.0 已退役", () => {
     const { state } = applyBuiltinSeeds(emptyCatalog(), NOW);
-    // 5.0 Lite 自 2026-09-28 起与 kie / Runway 的 Lite 同组（组里有渠道行就每行显式填），仍是版本级、不是 4.5。
-    expect(canonicalOf(state, "volcengine", "doubao-seedream-5-0-260128")).toBe("seedream 5.0 lite");
+    expect(canonicalOf(state, "runway", "seedream5_lite")).toBe("seedream 5.0 lite");
+    expect(canonicalOf(state, "volcengine", "doubao-seedream-5-0-260128")).toBeUndefined();
     expect(state.models.find((m) => m.vendorKey === "volcengine" && m.modelKey === "doubao-seedream-4-0-250828")).toBeUndefined();
   });
 

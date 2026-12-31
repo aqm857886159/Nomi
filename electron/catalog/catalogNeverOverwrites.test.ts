@@ -38,7 +38,9 @@ describe("a catalog that cannot be read is never overwritten", () => {
 
     expect(store.readCatalog().vendors).toEqual([]); // 本次以空态运行
 
-    expect(fs.existsSync(catalogFile())).toBe(false); // 旧代码在这里写了 defaultCatalog()
+    expect(fs.readFileSync(catalogFile(), "utf8")).toBe(original);
+    store.ensureBuiltinModelSeeds();
+    expect(fs.existsSync(catalogFile())).toBe(false);
     const kept = siblings(/^model-catalog\.broken-.*\.json$/);
     expect(kept).toHaveLength(1);
     expect(fs.readFileSync(path.join(root, kept[0]), "utf8")).toBe(original);
@@ -106,6 +108,8 @@ describe("a forward migration leaves the pre-migration file behind", () => {
     const store = await import("./catalogStore");
 
     store.readCatalog();
+    expect(fs.readFileSync(catalogFile(), "utf8")).toBe(bytes);
+    store.ensureBuiltinModelSeeds();
 
     const snapshot = path.join(root, `model-catalog.v${CURRENT_CATALOG_VERSION - 1}.bak.json`);
     expect(fs.existsSync(snapshot)).toBe(true);
@@ -201,6 +205,7 @@ describe("invalid catalog schemas fail closed in place without quarantine or ove
     fs.writeFileSync(catalogFile(), original, "utf8");
     const store = await import("./catalogStore");
 
+    store.ensureBuiltinModelSeeds();
     expect(store.readCatalog().vendors).toEqual([]);
     expect(store.readCatalog().vendors).toEqual([]);
     expect(fs.existsSync(catalogFile())).toBe(false);

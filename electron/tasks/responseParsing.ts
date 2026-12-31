@@ -102,15 +102,27 @@ export type TaskStatusResolution = {
   unrecognizedStatus: string;
 };
 
-/** 归一状态的**唯一实现**（`taskStatusFromResponse` 只是它的取值投影，不是第二套）。 */
-export function resolveTaskStatus(response: unknown, responseMapping: JsonRecord | null, statusMapping: Record<string, string[]> | undefined, assetUrls: string[]): TaskStatusResolution {
+function rawTaskStatus(response: unknown, responseMapping: JsonRecord | null): string {
   const mappedStatus = firstMappedString(response, responseMapping, "status");
-  const rawStatus = firstString(
+  return firstString(
     mappedStatus,
     isJsonRecord(response) ? response.status : "",
     isJsonRecord(response) ? readNestedRecord(response, ["data", "status"]) : "",
     isJsonRecord(response) ? readNestedRecord(response, ["choices", "0", "finish_reason"]) : "",
   );
+}
+
+/** 账本保留与判定一致的原词，包括四态任务归入 failed 的取消确认。渠道明确覆盖的词按渠道判定。 */
+export function providerStatusWord(response: unknown, responseMapping: JsonRecord | null, resolved: TaskStatusResolution): string {
+  const raw = rawTaskStatus(response, responseMapping);
+  const vocabulary = classifyUpstreamTaskStatus(raw);
+  if (vocabulary === resolved.status || (vocabulary === "cancelled" && resolved.status === "failed")) return raw;
+  return resolved.unrecognizedStatus || resolved.status;
+}
+
+/** 归一状态的**唯一实现**（`taskStatusFromResponse` 只是它的取值投影，不是第二套）。 */
+export function resolveTaskStatus(response: unknown, responseMapping: JsonRecord | null, statusMapping: Record<string, string[]> | undefined, assetUrls: string[]): TaskStatusResolution {
+  const rawStatus = rawTaskStatus(response, responseMapping);
   const fallbackStatus = rawStatus.toLowerCase();
   const recognized = (status: TaskStatus): TaskStatusResolution => ({ status, unrecognizedStatus: "" });
   const sm = statusMapping || {};

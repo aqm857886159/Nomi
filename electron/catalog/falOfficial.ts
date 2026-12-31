@@ -76,12 +76,14 @@ function withCreateOptions(entry: FalMapping, options: Pick<HttpOperation, "para
 
 const p = (key: string) => `{{request.params.${key}}}`;
 
+const nanoBananaParams = { num_images: p("num_images"), seed: p("seed"), aspect_ratio: p("aspect_ratio"), resolution: p("resolution"), output_format: p("output_format") };
+
 export const FAL_OFFICIAL_MODELS: FalModel[] = [
   {
     modelKey: "fal-ai/nano-banana-2", labelZh: "Nano Banana 2 · fal", kind: "image", archetypeId: "nano-banana-2",
     mappings: [
-      mapping("fal-ai/nano-banana-2", "text_to_image", "t2i", "Nano Banana 2 · 文生图", "fal-ai/nano-banana-2", { prompt: "{{request.prompt}}", num_images: p("num_images"), seed: p("seed"), aspect_ratio: p("aspect_ratio"), resolution: p("resolution"), output_format: p("output_format") }, "images[*]"),
-      mapping("fal-ai/nano-banana-2", "image_edit", "edit", "Nano Banana 2 · 改图", "fal-ai/nano-banana-2/edit", { prompt: "{{request.prompt}}", image_urls: p("image_urls"), num_images: p("num_images"), seed: p("seed"), aspect_ratio: p("aspect_ratio"), resolution: p("resolution"), output_format: p("output_format") }, "images[*]"),
+      mapping("fal-ai/nano-banana-2", "text_to_image", "t2i", "Nano Banana 2 · 文生图", "fal-ai/nano-banana-2", { prompt: "{{request.prompt}}", ...nanoBananaParams }, "images[*]"),
+      mapping("fal-ai/nano-banana-2", "image_edit", "edit", "Nano Banana 2 · 改图", "fal-ai/nano-banana-2/edit", { prompt: "{{request.prompt}}", image_urls: p("image_urls"), ...nanoBananaParams }, "images[*]"),
     ],
   },
   {

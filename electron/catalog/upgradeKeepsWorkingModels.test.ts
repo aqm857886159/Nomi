@@ -223,6 +223,7 @@ async function sendMode(directory: Opened, vendorKey: string, projectId: string,
 
 async function observe(cell: Cell, wanted?: Expected): Promise<Observed> {
   const directory = await openDirectory(cell);
+  directory.catalog.recoverCatalogForStartup();
   const state = directory.catalog.readCatalog();
   const vendor = state.vendors.find((row) => String(row.baseUrlHint).includes("127.0.0.1"));
   if (!vendor) throw new Error(`fixture ${cell.directory} has no loopback connection`);

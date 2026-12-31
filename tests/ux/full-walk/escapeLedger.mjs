@@ -21,6 +21,7 @@ function candidateEntry(entry) {
     source: entry.source,
     category: entry.category,
     problem: entry.problem,
+    context: entry.context,
     existingInvariants: entry.existingInvariants ?? [],
     ironLaws: entry.ironLaws ?? [],
     useCases: entry.useCases ?? [],

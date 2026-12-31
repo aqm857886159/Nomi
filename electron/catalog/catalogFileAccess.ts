@@ -322,19 +322,13 @@ export function migrateReconciledCatalogNonFatal(
   };
 }
 
-/**
- * Run startup seed application on the catalog file without crashing when an on-disk network
- * credential conflict blocks persisting either forward migration or seed updates.
- */
-export function runCatalogStartupSeed(deps: {
-  reconcile: (state: CatalogState) => { state: PersistedCatalogState; hadLockedCheck: boolean };
-  migrate: (state: CatalogState, write: (next: CatalogState) => CatalogState) => CatalogState;
-  writeCatalog: (state: PersistedCatalogState, options?: { skipPreMigrationSnapshot?: boolean }) => PersistedCatalogState;
-  applySeeds: (base: CatalogState, now: string, opts: { isFreshCatalog: boolean }) => { state: CatalogState; changed: boolean };
-  commit: (state: PersistedCatalogState) => void;
-  onFreshInstall?: () => void;
-}): void {
+/** 先恢复存盘数据，再播种。只读通道不持有这个写入口。 */
+export function recoverCatalogForStartup(deps: Parameters<typeof migrateReconciledCatalogNonFatal>[1]) {
   const outcome = readCatalogFile();
+  if (outcome.kind === "corrupt_json") {
+    quarantineUnreadableConfigFile(catalogPath());
+    return;
+  }
   if (outcome.kind !== "missing" && outcome.kind !== "ok") return;
   if (outcome.kind === "missing" && configQuarantineNotice(catalogPath())) return;
   // 启动时在写入种子前认定。只有正本缺失且连备份、改名留底都没有，才可能是新装。
@@ -342,10 +336,18 @@ export function runCatalogStartupSeed(deps: {
   const current = outcome.kind === "ok" ? outcome.raw : null;
   const migrated = current ? migrateReconciledCatalogNonFatal(current, deps) : null;
   if (migrated?.writeRefused) return;
-  const { state, changed } = deps.applySeeds(migrated ? migrated.state : defaultCatalogState(), new Date().toISOString(), {
-    isFreshCatalog: current === null,
-  });
-  if (!current || changed) {
+  return { base: migrated?.state ?? defaultCatalogState(), firstInstall, fresh: current === null };
+}
+
+export function runCatalogStartupSeed(prepared: ReturnType<typeof recoverCatalogForStartup>, deps: {
+  applySeeds: (base: CatalogState, now: string, opts: { isFreshCatalog: boolean }) => { state: CatalogState; changed: boolean };
+  commit: (state: PersistedCatalogState) => void;
+  onFreshInstall?: () => void;
+}): void {
+  if (!prepared) return;
+  const { base, fresh, firstInstall } = prepared;
+  const { state, changed } = deps.applySeeds(base, new Date().toISOString(), { isFreshCatalog: fresh });
+  if (fresh || changed) {
     try {
       deps.commit(state as PersistedCatalogState);
     } catch (error) {
@@ -363,24 +365,13 @@ export function runCatalogStartupSeed(deps: {
 export function loadPersistedCatalogFromBytes(
   bytes: string | null,
   deps: {
-    writeCatalog: (state: PersistedCatalogState, options?: { skipPreMigrationSnapshot?: boolean }) => PersistedCatalogState;
     migrate: (state: CatalogState, write: (next: CatalogState) => CatalogState) => CatalogState;
     reconcile: (state: CatalogState) => { state: PersistedCatalogState; hadLockedCheck: boolean };
   },
 ): { persisted: PersistedCatalogState; readOnly: ModelCatalogReadOnlyStatus | null; cacheable: boolean } {
-  const filePath = catalogPath();
   const outcome = readCatalogFromBytes(bytes);
-  if (outcome.kind === "missing") {
-    if (configQuarantineNotice(filePath)) {
-      return { persisted: defaultCatalogState(), readOnly: readOnlyStatusForOutcome(outcome), cacheable: false };
-    }
-    return { persisted: deps.writeCatalog(defaultCatalogState()), readOnly: null, cacheable: false };
-  }
-  if (outcome.kind === "corrupt_json" || outcome.kind === "unreadable" || outcome.kind === "invalid_schema") {
-    const finalOutcome = outcome.kind === "corrupt_json"
-      ? { ...outcome, quarantinedPath: quarantineUnreadableConfigFile(filePath) }
-      : outcome;
-    return { persisted: defaultCatalogState(), readOnly: readOnlyStatusForOutcome(finalOutcome), cacheable: false };
+  if (outcome.kind !== "ok" && outcome.kind !== "newer") {
+    return { persisted: defaultCatalogState(), readOnly: readOnlyStatusForOutcome(outcome), cacheable: false };
   }
   if (outcome.kind === "newer") {
     const base = outcome.compatibility === "compatible_projection" && outcome.raw
@@ -388,12 +379,10 @@ export function loadPersistedCatalogFromBytes(
       : ({ ...defaultCatalogState(), version: outcome.version as CatalogVersion } as PersistedCatalogState);
     return { persisted: base, readOnly: readOnlyStatusForOutcome(outcome), cacheable: bytes !== null };
   }
-  const migrated = migrateReconciledCatalogNonFatal(outcome.raw, deps);
-  return {
-    persisted: migrated.state,
-    readOnly: null,
-    cacheable: bytes !== null && !migrated.wroteOrRefused && !migrated.hadLockedCheck,
-  };
+  // 读通道只在内存中投影旧版本，快照和迁移落盘由启动对账负责。
+  const { state, hadLockedCheck } = deps.reconcile(outcome.raw);
+  const persisted = deps.migrate(state, (next) => next) as PersistedCatalogState;
+  return { persisted, readOnly: null, cacheable: bytes !== null && !hadLockedCheck };
 }
 
 /**
@@ -401,7 +390,7 @@ export function loadPersistedCatalogFromBytes(
  *
  * 这是「装了新版、又装回旧版」唯一的解药：新版把文件升到 v13 之后旧版读不懂它，但旧版能认领
  * v9 那一份。日常写轮转出来的 `.bak` 救不了这个场景——它会被升级之后的每一次写覆盖掉。
- * 幂等（同版本留过就跳过），所以它挂在每次读上也只在真要迁移的那一次做一次拷贝。
+ * 幂等（同版本留过就跳过），只在迁移落盘前拷贝。
  */
 export function snapshotBeforeMigration(parsed: CatalogState): CatalogState {
   const version = typeof parsed.version === "number" ? parsed.version : null;
@@ -435,7 +424,7 @@ export function assertCatalogWritable(): CatalogState | null {
       `[catalog] refusing to write: on-disk version ${outcome.version} > app version ${CURRENT_CATALOG_VERSION} (read-only to avoid silent downgrade). Update the app to edit this catalog.`,
     );
   }
-  const failure = configReadFailure(catalogPath());
+  const failure = configReadFailure(catalogPath()) ?? (outcome.kind === "missing" ? configQuarantineNotice(catalogPath()) : null);
   if (failure) {
     throw new Error(
       `[catalog] refusing to write: the catalog file could not be read (${failure.reason}: ${failure.message}). `

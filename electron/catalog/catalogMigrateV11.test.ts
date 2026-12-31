@@ -44,7 +44,8 @@ describe("catalog v10 -> v11 wiring", () => {
       }],
     }), "utf8");
 
-    const { readCatalog } = await import("./catalogStore");
+    const { recoverCatalogForStartup, readCatalog } = await import("./catalogStore");
+    recoverCatalogForStartup();
     const { CURRENT_CATALOG_VERSION } = await import("./types");
     const state = readCatalog();
 

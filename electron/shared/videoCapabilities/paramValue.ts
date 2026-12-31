@@ -44,7 +44,7 @@ export function admitNumber(raw: unknown): number | undefined {
 }
 
 /** 声明（档案控件或准入字段）里看「要不要数字」所需的那几项。 */
-type NumericDeclaration = Readonly<{ type: string; options?: readonly { value: unknown }[] }>;
+type NumericDeclaration = Readonly<{ type: string; valueAliases?: Readonly<Record<string, string>>; options?: readonly { value: unknown }[] }>;
 
 /** 这个声明要的是数字：数字控件 / 准入的 number、integer 字段，或选项全是数字的下拉。 */
 export function expectsNumber(declaration: NumericDeclaration): boolean {
@@ -68,6 +68,7 @@ function expectsNumericString(declaration: NumericDeclaration): boolean {
  * 其余一律原样返回（文字档、布尔、认不出的值都交给调用方现有的政策）。可以重复跑。
  */
 export function admitParamValue(declaration: NumericDeclaration, raw: unknown): unknown {
+  if (typeof raw === "string" && declaration.valueAliases && Object.prototype.hasOwnProperty.call(declaration.valueAliases, raw)) return declaration.valueAliases[raw];
   if (expectsNumber(declaration)) return admitNumber(raw) ?? raw;
   if (expectsNumericString(declaration) && isFiniteNumber(raw)) return String(raw);
   const wanted = declaration.type === "select" ? admitNumber(raw) : undefined;

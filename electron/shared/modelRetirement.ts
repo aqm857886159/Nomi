@@ -32,6 +32,8 @@ export type RetiredModelOfKind<K extends RetiredModelKind> = Readonly<{
   since: string;
   /** 老装机启动对账处置方式：`"prune"` 摘行与种子路由；`"keep_unlisted"` 留行并落 `unlisted: true` + legacy 旁注。 */
   disposition: RetiredModelDisposition;
+  /** 只清理历史种子，不向创作者发布下架提示。 */
+  silent?: true;
   /** 换成谁：必须在编译期指向现役同类内置行，或显式写 `null`（没有后继，例如上游整条关停）。 */
   successor: ActiveBuiltinModelRefForKind<K> | null;
   /** 早年没带 modelKey 的种子路由 id，按 id 精确摘。新下架的行不需要。 */
@@ -187,8 +189,20 @@ export const RETIRED_MODELS: readonly RetiredModel[] = [
   },
   {
     vendorKey: "volcengine", modelKey: "doubao-seedream-4-0-250828", label: "Seedream 4.0", kind: "image", since: "2026-12-27", disposition: "prune",
-    // 为什么：落后两代（older）；同家 Seedream 5.0 lite 共用同一档案（volcengine-seedream，4K + 14 参考图）且火山官方定价 ¥0.22 vs ¥0.20（+10% ≤ 20%）
-    successor: { vendorKey: "volcengine", modelKey: "doubao-seedream-5-0-260128" },
+    successor: null,
+  },
+  {
+    vendorKey: "volcengine", modelKey: "doubao-seedream-5-0-260128", label: "Seedream 5.0 lite", kind: "image", since: "2026-11-24", disposition: "prune", successor: null,
+  },
+  {
+    vendorKey: "volcengine", modelKey: "doubao-seedream-4-5-251128", label: "Seedream 4.5", kind: "image", since: "2026-11-24", disposition: "prune", successor: null,
+  },
+  // Kie 已停用 V5_5，旧目录只摘种子。
+  {
+    vendorKey: "kie", modelKey: "suno-v5.5", label: "Suno V5.5", kind: "audio", since: "2026-12-25", disposition: "prune", silent: true, successor: null,
+  },
+  {
+    vendorKey: "kie", modelKey: "suno-sounds-v5-5", label: "Suno Sounds V5.5", kind: "audio", since: "2026-12-25", disposition: "prune", silent: true, successor: null,
   },
   // ── 自带的配音「声音」（一行两种用法：配音 gpt-4o-mini-tts、转写 whisper-1）。
   {
@@ -228,7 +242,7 @@ export const SCHEDULED_RETIREMENTS: readonly ScheduledRetirement[] = [
 /** 这一行下架了没有、换成谁。没下架返回 undefined。 */
 export function retiredModelFor(vendorKey: string | null | undefined, modelKey: string | null | undefined): RetiredModel | undefined {
   if (!vendorKey || !modelKey) return undefined;
-  return RETIRED_MODELS.find((row) => row.vendorKey === vendorKey && row.modelKey === modelKey);
+  return RETIRED_MODELS.find((row) => !row.silent && row.vendorKey === vendorKey && row.modelKey === modelKey);
 }
 
 /** 卡上存的地址现在是谁：存着的那种用法搬了家就给新家，其余原样。只读，不写回卡上。 */

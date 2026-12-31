@@ -56,6 +56,14 @@ const APIMART_PARAMS: ModelParameterControl[] = [
   { key: "resolution", label: "清晰度", type: "select", options: opt(["1K", "2K", "4K"]), defaultValue: "1K" },
 ];
 
+const FAL_PARAMS: ModelParameterControl[] = [
+  PARAMS[0]!,
+  { key: "resolution", label: "清晰度", type: "select", options: opt(["0.5K", "1K", "2K", "4K"]), defaultValue: "1K" },
+  { key: "output_format", label: "格式", type: "select", options: opt(["jpeg", "png", "webp"]), defaultValue: "png", valueAliases: { jpg: "jpeg" } },
+  { key: "seed", label: "随机种子", type: "number", options: [], step: 1, placeholder: "随机" },
+  { key: "num_images", label: "张数", type: "number", options: [], min: 1, max: 4, step: 1, defaultValue: 1 },
+];
+
 export const NANO_BANANA_2_ARCHETYPE: ModelArchetype = {
   id: "nano-banana-2",
   // APIMart 同一档案的官方通道不限这四档。Ext 只接受 1K，文生和改图都按两个方向收窄。
@@ -82,6 +90,12 @@ export const NANO_BANANA_2_ARCHETYPE: ModelArchetype = {
   ],
   sources: [
     {
+      url: "https://fal.ai/models/fal-ai/nano-banana-2/api",
+      vendorKey: "fal",
+      checkedAt: "2026-12-31",
+      covers: "文生图及 /edit 均支持 0.5K/1K/2K/4K、jpeg/png/webp、可选整数 seed 与 num_images 1–4。",
+    },
+    {
       url: "https://docs.kie.ai/market/google/nanobanana2.md",
       checkedAt: "2026-08-26",
       vendorKey: "kie",
@@ -100,7 +114,7 @@ export const NANO_BANANA_2_ARCHETYPE: ModelArchetype = {
       checkedAt: "2026-12-28",
       vendorKey: "apimart",
       covers:
-        "POST /v1/images/generations（扁平 body）；model 取 \"gemini-3.1-flash-image-preview\"（别名 nano-banana-2-ext）或 \"gemini-3.1-flash-image-preview-official\"（别名 nano-banana-2）；size 枚举与 kie 的 aspect_ratio 同 15 档、默认 auto；resolution 0.5K|1K(默认)|2K|4K；Ext 的 1:4|4:1|1:8|8:1 只收 1K——本档案不暴露 0.5K（低于预览价值且 kie 无此档，取两 vendor 交集）；image_urls **上限 14 张**（URL 或 base64 DataURI，单张 ≤10MB）触发改图；n 默认 1；响应 data[0].task_id 异步轮询",
+        "POST /v1/images/generations（扁平 body）；model 取 \"gemini-3.1-flash-image-preview\"（别名 nano-banana-2-ext）或 \"gemini-3.1-flash-image-preview-official\"（别名 nano-banana-2）；size 枚举与 kie 的 aspect_ratio 同 15 档、默认 auto；resolution 0.5K|1K(默认)|2K|4K；Ext 的 1:4|4:1|1:8|8:1 只收 1K——APIMart 档不暴露 0.5K（低于预览价值且 kie 无此档，取两 vendor 交集）；image_urls **上限 14 张**（URL 或 base64 DataURI，单张 ≤10MB）触发改图；n 默认 1；响应 data[0].task_id 异步轮询",
     },
   ],
   modes: [
@@ -113,7 +127,7 @@ export const NANO_BANANA_2_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "text_to_image",
       slots: [],
       params: PARAMS,
-      vendorParams: { apimart: APIMART_PARAMS },
+      vendorParams: { apimart: APIMART_PARAMS, fal: FAL_PARAMS },
     },
     {
       // 参考图上限 14 = 全市场最多，本代对 Nomi 的核心价值：一次把主角脸 / 服装 / 场景 / 道具
@@ -127,7 +141,7 @@ export const NANO_BANANA_2_ARCHETYPE: ModelArchetype = {
       transportTaskKind: "image_edit",
       slots: [{ kind: "image_ref", label: "输入图", min: 1, max: 14, inputKey: "image_urls" }],
       params: PARAMS,
-      vendorParams: { apimart: APIMART_PARAMS },
+      vendorParams: { apimart: APIMART_PARAMS, fal: FAL_PARAMS },
     },
   ],
 };

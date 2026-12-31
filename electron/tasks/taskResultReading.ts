@@ -16,9 +16,7 @@
 // 下载那一步还会按 content-type / 字节再核一次（assets/generatedMediaDecode），这里只做便宜的第一道。
 import type { JsonRecord } from "../jsonUtils";
 import { isJsonRecord } from "../jsonUtils";
-import { collectAssetUrls, firstMappedString, mappingCandidates, maybeParseJsonString, pathValues, resolveTaskStatus, type TaskStatus } from "./responseParsing";
-import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
-import { firstString } from "../jsonUtils";
+import { collectAssetUrls, providerStatusWord, mappingCandidates, maybeParseJsonString, pathValues, resolveTaskStatus, type TaskStatus } from "./responseParsing";
 import { extractAssetUrls } from "./assetUrlExtract";
 import { logInfo } from "../logging/logger";
 import { comparableReferenceUrl } from "../catalog/outboundReferenceUrl";
@@ -283,32 +281,18 @@ export function readTaskResponse(input: {
     CONTRACT_ASSET_KEYS.flatMap((key) => mappingCandidates(input.responseMapping, key))
       .flatMap((expression) => contractOutputValues(input.response, expression)).flatMap(collectAssetUrls),
   )).filter((url) => admissible(url, input.wantedKind, echoUrls));
-  if (contractUrls.length > 0) {
-    const resolved = resolveTaskStatus(input.response, input.responseMapping, input.statusMapping, contractUrls);
-    return { ...telemetry, ...resolved, assetUrls: contractUrls, rule: "contract" };
-  }
-  const generic = findResultUrlByGenericRule(input.response, input.wantedKind, echoUrls);
-  const assetUrls = generic ? generic.urls : [];
+  const generic = contractUrls.length ? null : findResultUrlByGenericRule(input.response, input.wantedKind, echoUrls);
+  const assetUrls = generic?.urls ?? contractUrls;
   const resolved = resolveTaskStatus(input.response, input.responseMapping, input.statusMapping, assetUrls);
-  // 通用规则找到的地址只在上游说成功（或动词认不出、靠这份产物作证据）时才算数：
-  // 「进行中」的响应里出现的地址多半是占位 / 预览，不能拿去落盘。
-  if (generic && resolved.status === "succeeded") {
-    if (input.trace) logInfo("tasks", "result-read-generic-rule", { vendor: input.trace.vendor || "?", model: input.trace.model || "?", rule: `generic:${generic.path}` });
-    return { ...telemetry, ...resolved, assetUrls, rule: `generic:${generic.path}` };
-  }
-  return { ...telemetry, ...resolved, assetUrls: [], rule: "none" };
+  if (resolved.status !== "succeeded" || !assetUrls.length) return { ...telemetry, ...resolved, assetUrls: [], rule: "none" };
+  if (!generic) return { ...telemetry, ...resolved, assetUrls, rule: "contract" };
+  if (input.trace) logInfo("tasks", "result-read-generic-rule", { vendor: input.trace.vendor || "?", model: input.trace.model || "?", rule: `generic:${generic.path}` });
+  return { ...telemetry, ...resolved, assetUrls, rule: `generic:${generic.path}` };
 }
 
-/**
- * 引擎 B（制作 Run）账本要记的状态词：上游原话在共享词表里认得、或谁都认不得 → 记原话（账本记真话）；
- * 只有通道自己的 statusMapping 认得的方言词（共享词表里没有）才交归一后的判词——否则下游那张唯一词表会把它当「认不出」。
- */
 export function readProviderStatusWord(response: unknown, responseMapping: JsonRecord | null, statusMapping: Record<string, string[]> | undefined): string {
-  const record = isJsonRecord(response) ? response : {};
-  const raw = firstString(firstMappedString(response, responseMapping, "status"), isJsonRecord(record.data) ? record.data.status : "", record.status);
   const resolved = readTaskResponse({ response, responseMapping, statusMapping, wantedKind: null });
-  const keepRaw = Boolean(raw) && (classifyUpstreamTaskStatus(raw) !== "unknown" || Boolean(resolved.unrecognizedStatus));
-  return keepRaw ? raw : resolved.status;
+  return providerStatusWord(response, responseMapping, resolved);
 }
 
 /** 这一单有没有要尾帧：请求参数里开着，且这条通道的发送体真的带了它（换过模型留下的旧参数不算）。 */

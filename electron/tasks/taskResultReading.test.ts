@@ -1,7 +1,7 @@
 // 唯一读法（#1213）：先合同、再通用规则；通用规则核媒体类型、排除回显的参考地址、排除缩略图 / 尾帧（尾帧是附带的那张，另有 readTaskLastFrame 单独读，见 taskLastFrame.test），
 // 说出用的是哪条规则；状态问共享词表，认不出不当失败。
 import { describe, expect, it } from "vitest";
-import { findResultUrlByGenericRule, readTaskResponse, requestEchoUrls } from "./taskResultReading";
+import { readProviderStatusWord, findResultUrlByGenericRule, readTaskResponse, requestEchoUrls } from "./taskResultReading";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 
 const MP4 = "https://cdn.example.test/out.mp4";
@@ -82,4 +82,17 @@ describe("通用规则的三道筛", () => {
     expect(found?.path).toBe("known-shape");
     expect(found?.urls[0]).toMatch(/^data:image\/png;base64,/);
   });
+});
+
+it.each(["running", "queued", "failed", "cancelled"])("隐藏 %s 的临时产物，两种读法与批量一致", (status) => {
+  const response = { status, data: { status: "completed" }, video_url: MP4 };
+  for (const responseMapping of [null, { video_url: "video_url" }]) {
+    expect(readTaskResponse({ response, responseMapping, statusMapping: undefined, wantedKind: "video" })).toMatchObject({ status: status === "cancelled" ? "failed" : status, assetUrls: [], rule: "none" });
+    expect(readProviderStatusWord(response, responseMapping, undefined)).toBe(status);
+  }
+  expect(readProviderStatusWord(response, { status: "data.status" }, undefined)).toBe("completed");
+});
+
+it("通道覆盖通用词时批量读法服从通道", () => {
+  expect(readProviderStatusWord({ status: "done" }, null, { running: ["done"] })).toBe("running");
 });

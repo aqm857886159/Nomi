@@ -110,7 +110,7 @@ describe.each(DIRECTORIES)("saved by %s, read by this release", (directory) => {
 
   it("every text model row carries the declaration the old name table implied, and nothing else", async () => {
     const dir = await open(directory);
-    dir.catalog.readCatalog();
+    dir.catalog.recoverCatalogForStartup();
     const written = dir.disk();
     const seen = Object.fromEntries(written.models.filter((model) => model.kind === "text")
       .map((model) => [`${model.vendorKey}/${model.modelKey}`, declarationOf(model)]));
@@ -121,7 +121,7 @@ describe.each(DIRECTORIES)("saved by %s, read by this release", (directory) => {
 
   it("the repair writes its receipt, keeps format 13, leaves every other cell as it was and backs up the original bytes", async () => {
     const dir = await open(directory);
-    dir.catalog.readCatalog();
+    dir.catalog.recoverCatalogForStartup();
     const written = dir.disk();
     expect(written.version).toBe(13);
     expect(written.modelDeclarationDefaultsApplied).toBe(true);
@@ -132,7 +132,7 @@ describe.each(DIRECTORIES)("saved by %s, read by this release", (directory) => {
 
   it("the repair runs once: with the receipt on disk a later read leaves the rows alone", async () => {
     const dir = await open(directory);
-    dir.catalog.readCatalog();
+    dir.catalog.recoverCatalogForStartup();
     const written = dir.disk();
     const target = written.models.find((model) => model.meta && "inputModalities" in model.meta);
     expect(target, "the fixture has a row the repair declared").toBeDefined();

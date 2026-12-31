@@ -29,6 +29,16 @@
       "symbol": "RETIRED_APIMART_TEXT_MODEL_KEYS",
       "kind": "definition",
       "why": "Arch Wave W0-B 将 seedBuiltins.ts 的历史 APIMart 文本退役表并入唯一 RETIRED_MODELS（disposition: keep_unlisted），禁止在主进程目录维护第二张退役表。"
+    },
+    {
+      "symbol": "DISCONTINUED_BUILTIN_ROWS",
+      "kind": "definition",
+      "why": "静默清理也由 RETIRED_MODELS 声明，启动只经 pruneRetiredBuiltins 摘除内置行和种子路由。"
+    },
+    {
+      "symbol": "purgeDiscontinuedBuiltins",
+      "kind": "definition",
+      "why": "静默清理也由 RETIRED_MODELS 声明，启动只经 pruneRetiredBuiltins 摘除内置行和种子路由。"
     }
   ],
   "parity_test": "electron/catalog/modelRetirement.test.ts",

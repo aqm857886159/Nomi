@@ -11,6 +11,7 @@ import {
   NOT_PARAMETER_ENTRIES,
   REACHABILITY_ENTRIES,
   buildReachabilityMatrix,
+  channelModeIds,
   classifyGaps,
   gapClassKey,
   gapsOf,
@@ -100,4 +101,10 @@ describe('铁律 ⑪ 能选到', () => {
     fs.writeFileSync(out, table)
     expect(table).toContain('铁律 ⑪')
   })
+})
+
+it('Veo 渠道菜单只露出有本模式路由的选项', () => {
+  const ids = (vendor, key) => channelModeIds(rows.find((row) => row.vendorKey === vendor && row.modelKey === key))
+  expect(ids('runway', 'veo3.1')).toEqual(['t2v', 'frame'])
+  expect(ids('apimart', 'veo3.1-fast')).toEqual(['t2v', 'reference', 'frame'])
 })

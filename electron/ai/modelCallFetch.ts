@@ -20,6 +20,7 @@
 //     日志只记主机、模型、状态码（或 error）、耗时。错误对象里的上游原话是迁移前三协议就有的（既有），这里照旧尽力抹。
 //   · **2xx 之后流断了也是事实**：读响应体读到一半出错（对端掐了 TCP）记进这次尝试（`bodyBroken`），错误分类据此给
 //     「中途断了」的人话与 network 类别，而不是 SDK 冒出来的裸 `terminated`（独立验收 N1）。
+import { askedWaitMs } from "../shared/retryAfter";
 import { appFetch } from "../appFetch";
 import { isJsonRecord } from "../jsonUtils";
 import { logVendorCall, logWarn } from "../logging/logger";
@@ -122,14 +123,6 @@ function jsonEchoVariants(secret: string): string[] {
 }
 
 const MAX_SSE_FRAME_CHARS = MAX_BODY_CHARS * 4;
-
-/** 服务商说过多久再来（毫秒，两种头、两种写法都认）；没说、看不懂就是 undefined。 */
-function askedWaitMs(headers: Headers): number | undefined {
-  const milliseconds = headers.get("retry-after-ms");
-  const after = headers.get("retry-after");
-  const wait = milliseconds ? Number(milliseconds) : !after ? NaN : Number.isNaN(Number(after)) ? Date.parse(after) - Date.now() : Number(after) * 1_000;
-  return Number.isFinite(wait) ? Math.max(0, wait) : undefined;
-}
 
 function isEventStream(headers: Headers): boolean {
   return (headers.get("content-type") ?? "").toLowerCase().includes("text/event-stream");

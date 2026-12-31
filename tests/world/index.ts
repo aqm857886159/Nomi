@@ -210,7 +210,7 @@ export function seedOldUserData(id: string, options: { rootDir?: string } = {}):
   return makeWorld(rootDir, [], { ...dirs, settingsDir, projectsDir: fs.existsSync(library) ? library : dirs.projectsDir });
 }
 
-export const DAMAGE_KINDS = ["truncate", "invalid-json", "drop-field", "wrong-type", "empty", "bom"] as const;
+export const DAMAGE_KINDS = ["truncate", "invalid-json", "drop-field", "wrong-type", "empty", "bom", "future-version", "missing"] as const;
 export type DamageKind = (typeof DAMAGE_KINDS)[number];
 
 /** 弄坏世界里主人已产出的一份存盘文件。坏法只能从 DAMAGE_KINDS 里挑，不收内容。 */
@@ -221,6 +221,10 @@ export function damageWorldFile(world: World, file: string, kind: DamageKind): s
   }
   if (!DAMAGE_KINDS.includes(kind)) throw new Error(`damage_kind_unknown: ${String(kind)}。可选：${DAMAGE_KINDS.join(" / ")}`);
   const target = path.join(world.settingsDir, file);
+  if (kind === "missing") {
+    fs.unlinkSync(target);
+    return target;
+  }
   const text = fs.readFileSync(target, "utf8");
   let next: string;
   if (kind === "truncate") next = text.slice(0, Math.max(1, Math.floor(text.length / 2)));
@@ -231,7 +235,8 @@ export function damageWorldFile(world: World, file: string, kind: DamageKind): s
     const parsed = JSON.parse(text) as Record<string, unknown>;
     const first = Object.keys(parsed)[0];
     if (first === undefined) throw new Error(`damage_file_not_object: ${file} 顶层不是带字段的对象，${kind} 无从下手。`);
-    if (kind === "drop-field") delete parsed[first];
+    if (kind === "future-version") parsed.version = Number(parsed.version) + 1;
+    else if (kind === "drop-field") delete parsed[first];
     else parsed[first] = typeof parsed[first] === "string" ? 0 : "damaged";
     next = JSON.stringify(parsed);
   }

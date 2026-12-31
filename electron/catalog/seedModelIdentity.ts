@@ -147,7 +147,6 @@ const FLAGSHIP_MODEL_KEYS = new Set([
 const VALUE_MODEL_KEYS = new Set([
   "nano-banana-2-lite",
   "seedream/5-lite-text-to-image",
-  "doubao-seedream-5-0-260128",
   "seedream5_lite",
   "z-image-turbo",
   "Tongyi-MAI/Z-Image-Turbo",

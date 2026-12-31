@@ -191,11 +191,12 @@ describe('stored ComfyUI output correction', () => {
     expect(migrateComfyWorkflowOutputs(state)).toEqual(state)
   })
 
-  it('corrects model, binding and mapping on read and persists without rebuilding user parameters', async () => {
+  it('corrects model, binding and mapping at startup and persists without rebuilding user parameters', async () => {
     const before = legacyCatalog()
     const file = path.join(root, 'model-catalog.json')
     fs.writeFileSync(file, JSON.stringify(before))
-    const { readCatalog } = await import('./catalogStore')
+    const { recoverCatalogForStartup, readCatalog } = await import('./catalogStore')
+    recoverCatalogForStartup()
     const after = readCatalog()
     expect(after.version).toBe(CURRENT_CATALOG_VERSION)
     expect(after.models[0]).toMatchObject({ modelKey: 'comfy-existing', kind: 'video', enabled: false, meta: { userSetting: 'keep', comfyWorkflowImport: { binding: { outputNodeId: '3', outputKind: 'video' } } } })

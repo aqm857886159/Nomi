@@ -1,9 +1,9 @@
 // v0.25.1 老项目与自定义中转回归套件（nomi-collab#469）：
-// 逐一覆盖本次（2026-12-27）退役的全部 10 个内置模型：
-//   1. v0.25.1 老目录升级：摘掉 10 条内置退役行与 seed- 路由，幂等；绝不碰用户自建路由、自定义中转与规则保留模型；
+// 逐一覆盖本次（2026-12-27）退役且仍有后继的 9 个内置模型：
+//   1. v0.25.1 老目录升级：摘掉 9 条内置退役行与 seed- 路由，幂等；绝不碰用户自建路由、自定义中转与规则保留模型；
 //   2. v0.25.1 老项目打开：每条退役模型节点无错打开、保留历史产物原模型名、芯片与后继解析给出新模型名与真实报价；
 //   3. 读时档案 legacyIds 迁移（entry.ts）：5 个删除档案仍无缝迁到后继（含 Agnes 2.0 像素尺寸迁档位+比例）；
-//   4. 全部 9 个媒体后继走真生产请求装配（dry-run）：产出无占位符、字段合法的出站请求；
+//   4. 全部 8 个媒体后继走真生产请求装配（dry-run）：产出无占位符、字段合法的出站请求；
 //   5. 自定义中转：配着旧 modelKey 照样被档案识别，且 dry-run 原样发出旧 modelKey。
 import { describe, expect, it } from "vitest";
 import { applyBuiltinSeeds } from "./seedBuiltins";
@@ -175,20 +175,6 @@ const RETIRED_469: readonly RetiredExpectation[] = [
       expect(body.model).toBe("gemini_image3.1_flash");
     },
   },
-  {
-    vendorKey: "volcengine",
-    modelKey: "doubao-seedream-4-0-250828",
-    label: "Seedream 4.0",
-    kind: "image",
-    oldArchetypeId: "volcengine-seedream",
-    expectedArchetypeId: "volcengine-seedream",
-    successorKey: "doubao-seedream-5-0-260128",
-    successorLabel: "Seedream 5.0 lite",
-    primaryTaskKind: "text_to_image",
-    expectedWireCheck: (body) => {
-      expect(body.model).toBe("doubao-seedream-5-0-260128");
-    },
-  },
 ];
 
 const CUSTOM_VENDOR: Vendor = {
@@ -206,7 +192,7 @@ describe("nomi-collab#469：v0.25.1 老项目与自定义中转回归", () => {
   it("本次退役批次完整登记在 RETIRED_MODELS，且显式保留项全部健在", () => {
     const batch = RETIRED_MODELS.filter((row) => row.since === "2026-12-27");
     expect(batch.map((row) => `${row.vendorKey}:${row.modelKey}`).sort()).toEqual(
-      [...RETIRED_469.map((row) => `${row.vendorKey}:${row.modelKey}`), "apimart:nomi-audio"].sort(),
+      [...RETIRED_469.map((row) => `${row.vendorKey}:${row.modelKey}`), "apimart:nomi-audio", "volcengine:doubao-seedream-4-0-250828"].sort(),
     );
     expect(retiredModelFor("apimart", "nomi-audio")).toMatchObject({
       disposition: "prune",
@@ -244,7 +230,7 @@ describe("nomi-collab#469：v0.25.1 老项目与自定义中转回归", () => {
     }
   });
 
-  it("v0.25.1 老目录升级：摘掉 10 条内置退役行与 seed- 路由、幂等，绝不碰用户自建路由与自定义中转", () => {
+  it("v0.25.1 老目录升级：摘掉 9 条内置退役行与 seed- 路由、幂等，绝不碰用户自建路由与自定义中转", () => {
     const v0251 = structuredClone(fresh);
     v0251.vendors.push(structuredClone(CUSTOM_VENDOR));
 
@@ -339,7 +325,7 @@ describe("nomi-collab#469：v0.25.1 老项目与自定义中转回归", () => {
     expect(applyBuiltinSeeds(upgraded.state, NOW).changed).toBe(false);
   });
 
-  it("v0.25.1 老项目打开：全部 10 个退役模型节点正常加载，保留历史生成模型名，并解析后继显示名与真实价目", () => {
+  it("v0.25.1 老项目打开：仍有后继的 9 个退役模型节点正常加载，保留历史生成模型名，并解析后继显示名与真实价目", () => {
     const nodes: GenerationCanvasNode[] = RETIRED_469.map((row, idx) => ({
       id: `v0251-node-${idx}`,
       kind: row.kind === "text" ? "text" : row.kind === "audio" ? "audio" : "image",
@@ -558,7 +544,7 @@ describe("nomi-collab#469：v0.25.1 老项目与自定义中转回归", () => {
     expect(resolveModelArchetype({ vendorKey: "custom", modelKey: "unknown-xyz", meta: { archetypeId: "nonexistent-archetype-xyz" } }, { variant: EVERY_VARIANT })).toBeNull();
   });
 
-  it("全部 9 个媒体后继的 dry-run 请求按生产管线完整渲染，零未解析占位符且字段合法", () => {
+  it("全部 8 个媒体后继的 dry-run 请求按生产管线完整渲染，零未解析占位符且字段合法", () => {
     for (const row of RETIRED_469.filter((item) => item.kind !== "text")) {
       const vendor = fresh.vendors.find((candidate) => candidate.key === row.vendorKey)!;
       const successor = fresh.models.find(

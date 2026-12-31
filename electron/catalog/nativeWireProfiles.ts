@@ -1,5 +1,5 @@
 import { VOLCENGINE_SEEDANCE_QUERY_OP, VOLCENGINE_SEEDANCE_STATUS_MAPPING, VOLCENGINE_VIDEO_MODELS } from "./volcengineVideos";
-import { VOLCENGINE_IMAGE_MODELS } from "./volcengineImages";
+import { seedreamCreateOp, VOLCENGINE_IMAGE_MODELS } from "./volcengineImages";
 import type { HttpOperation, ProfileKind } from "./types";
 import { withoutArchetypeWireModel } from "../shared/modelArchetypes/wireModelIdentity";
 import { RELAY_VIDEO_RESULT_URL_PATHS } from "./newapiTransport";
@@ -96,7 +96,19 @@ function volcengineSeedreamProfiles(): NativeWireProfile[] {
   }));
 }
 
-const PROFILES: NativeWireProfile[] = [...volcengineSeedanceProfiles(), ...volcengineSeedreamProfiles()];
+const PROFILES: NativeWireProfile[] = [
+  ...volcengineSeedanceProfiles(),
+  ...volcengineSeedreamProfiles(),
+  // 自建中转仍可声明标准版 Seedream 协议，与官方在售型号无关。
+  {
+    archetypeId: "volcengine-seedream",
+    wireName: "火山方舟原生",
+    create: hostRootCreateOps([
+      { taskKind: "text_to_image", create: seedreamCreateOp(false, "standard") },
+      { taskKind: "image_edit", create: seedreamCreateOp(true, "standard") },
+    ]),
+  },
+];
 
 /** 按档案 id 查原生 wire 配方；没有就返回 null（该模型没有可复用的原生形状）。 */
 export function nativeWireProfileForArchetype(archetypeId: string | null | undefined): NativeWireProfile | null {

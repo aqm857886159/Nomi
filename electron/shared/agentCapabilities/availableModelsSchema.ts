@@ -30,6 +30,7 @@ const agentParamShape = {
   autoValue: z.number().optional(),
   // 报文写法只由声明门写（paramValue.ts），渲染层投影的控件原样带过来。
   wireEncoding: z.literal('numeric-string').optional(),
+  valueAliases: z.record(text, text).optional(),
 } satisfies Record<keyof ModelParameterControl, z.ZodType>
 
 // Validate the serializable capability facts at the IPC boundary, never executable authority.

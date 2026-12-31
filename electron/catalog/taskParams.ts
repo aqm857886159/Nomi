@@ -211,12 +211,13 @@ function encodeHeadlessExtras(
   if (mode && isLayerSplitMode(mode) && !layerSplitWireReady(bodyReferencedParamKeys(createBody))) {
     throw new ModeRouteMissingError(desktopT("modeInput.layerSplitWireMissing"));
   }
-  const encoded = encodeParamsForWire(mode ? mode.params : wireArchetype?.modes.flatMap((candidate) => candidate.params) ?? [], owned);
-  // Older callers can supply scalar overrides alongside their placed references.
-  // Preserve the existing wire encoding of every field except the declared image count.
+  const declarations = mode ? mode.params : wireArchetype?.modes.flatMap((candidate) => candidate.params) ?? [];
+  const encoded = encodeParamsForWire(declarations, owned);
+  // 模板最后铺旧项目里的嵌套值，张数和声明过历史别名的控件必须用同一编码，不能覆盖回旧拼法。
   const nested = encoded?.archetypeInput;
-  const countControl = wireArchetype?.kind === "image" ? mode?.params.find((control) => control.key === "n") : undefined;
-  const encodedNested = countControl && isJsonRecord(nested) ? encodeParamsForWire([countControl], nested) : nested;
+  const encodedNested = isJsonRecord(nested)
+    ? encodeParamsForWire(declarations.filter((control) => control.valueAliases || (mode && wireArchetype?.kind === "image" && control.key === "n")), nested)
+    : nested;
   const withDefaults = applyWireDefaults(encodedNested === nested ? encoded : { ...encoded, archetypeInput: encodedNested }, mappingDefaults);
   return { withDefaults, encodedNested };
 }

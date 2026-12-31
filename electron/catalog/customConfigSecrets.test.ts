@@ -194,6 +194,9 @@ describe("custom-call custom config secure persistence", () => {
   it("advances a v8 catalog with no legacy customConfig to the current version without probing safeStorage", async () => {
     writeCatalog({ version: 8, vendors: [vendor({ label: "public-only" })], models: [], mappings: [], apiKeysByVendor: {} });
     const store = await import("./catalogStore");
+    store.readCatalog();
+    expect(JSON.parse(fs.readFileSync(catalogFile(), "utf8")).version).toBe(8);
+    store.recoverCatalogForStartup();
 
     expect(store.readCatalog().version).toBe(CURRENT_CATALOG_VERSION);
     expect(JSON.parse(fs.readFileSync(catalogFile(), "utf8")).version).toBe(CURRENT_CATALOG_VERSION);
@@ -218,6 +221,9 @@ describe("custom-call custom config secure persistence", () => {
       },
     });
     const store = await import("./catalogStore");
+    store.readCatalog();
+    expect(JSON.parse(fs.readFileSync(catalogFile(), "utf8")).version).toBe(1);
+    store.recoverCatalogForStartup();
     const secrets = await import("./secrets");
 
     const state = store.readCatalog();
@@ -240,6 +246,9 @@ describe("custom-call custom config secure persistence", () => {
       apiKeysByVendor: {},
     });
     const store = await import("./catalogStore");
+    store.readCatalog();
+    expect(JSON.parse(fs.readFileSync(catalogFile(), "utf8")).version).toBe(7);
+    store.recoverCatalogForStartup();
 
     expect(store.readCatalog().version).toBe(8);
     const disk = fs.readFileSync(catalogFile(), "utf8");

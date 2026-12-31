@@ -41,12 +41,10 @@ describe("火山 Seedream 接入（真实 API 形状锁·同步）", () => {
     expect(deriveVendorKeyFromBaseUrl("https://relay.example.com/v1")).toBe("relay-example-com");
   });
 
-  it("Seedream 现役 family（5.0 pro/5.0 lite/4.5）：同步 create（无 query），结果在 data.0.url", () => {
-    expect(VOLCENGINE_IMAGE_MODELS).toHaveLength(3);
+  it("Seedream 现役 family（5.0 pro）：同步 create（无 query），结果在 data.0.url", () => {
+    expect(VOLCENGINE_IMAGE_MODELS).toHaveLength(1);
     expect(VOLCENGINE_IMAGE_MODELS.map((m) => m.modelKey)).toEqual([
       "doubao-seedream-5-0-pro-260628",
-      "doubao-seedream-5-0-260128",
-      "doubao-seedream-4-5-251128",
     ]);
     // pro 与 lite/4.x 必须分档：像素域几乎不重叠（[921600,4624220] vs [3686400,16777216]），
     // 共用一份 size 清单必然有一边 400。见 seedreamVolcengine5Pro.ts。
@@ -56,12 +54,6 @@ describe("火山 Seedream 接入（真实 API 形状锁·同步）", () => {
     expect(proEdit.background).toBe("{{request.params.background}}");
     expect(proEdit.image).toBe("{{request.params.image_urls}}");
     expect(proEdit.sequential_image_generation).toBeUndefined();
-    // 档案分工：pro 一档、lite/4.5 共一档（像素域不同，见上）。
-    expect(VOLCENGINE_IMAGE_MODELS.map((m) => m.archetypeId)).toEqual([
-      "volcengine-seedream-5-pro",
-      "volcengine-seedream",
-      "volcengine-seedream",
-    ]);
     // 端点/响应/同步族形状全 family 一致（这才是「共用一条已验证 wire」的真正含义）。
     for (const model of VOLCENGINE_IMAGE_MODELS) {
       const create = model.mappings[0].create;

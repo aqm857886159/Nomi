@@ -1,7 +1,13 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { zhGenerationCommon } from "../../src/i18n/locales/generationCommon";
 import { postWithUploadRetry } from "./localAssetFile";
 import { VendorRequestError } from "../vendor/vendorHttp";
+
+vi.mock("node:timers/promises", async (original) => {
+  const timers = await original<typeof import("node:timers/promises")>();
+  return { ...timers, setTimeout: vi.fn(timers.setTimeout) };
+});
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -124,4 +130,44 @@ describe("postWithUploadRetry — 资产上传瞬态有界重试", () => {
     await expect(postWithUploadRetry(doFetch, NO_DELAY)).rejects.toThrow(/HTTP 503/);
     expect(doFetch).toHaveBeenCalledTimes(3);
   });
+});
+
+it("429 冷却超出预算就保留原错误，不提前重发", async () => {
+  const send = vi.fn(async () => new Response("busy", { status: 429, headers: { "Retry-After": "60" } }));
+  await expect(postWithUploadRetry(send, NO_DELAY)).rejects.toThrow(/429/);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ["retry-after-ms", "850", 850],
+  ["Retry-After", "2", 2000],
+  ["Retry-After", "Wed, 21 Oct 2015 07:28:00 GMT", 3000],
+] as const)("429 遵守 %s %s", async (header, value, delay) => {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("Wed, 21 Oct 2015 07:27:57 GMT"));
+  try {
+    vi.mocked(sleep).mockResolvedValueOnce(undefined);
+    const send = vi.fn().mockResolvedValueOnce(new Response("busy", { status: 429, headers: { [header]: value } }))
+      .mockResolvedValueOnce(jsonResponse(200, { ok: true }));
+    await expect(postWithUploadRetry(send)).resolves.toEqual({ ok: true });
+    expect(sleep).toHaveBeenLastCalledWith(delay, undefined, { signal: undefined });
+  } finally {
+    clock.mockRestore();
+  }
+});
+
+it("无冷却提示按指数加抖动，等待中可取消", async () => {
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+  const controller = new AbortController();
+  const send = vi.fn(async () => jsonResponse(429, {}));
+  try {
+    vi.mocked(sleep).mockResolvedValueOnce(undefined).mockImplementationOnce(async (_, __, options) => {
+      controller.abort();
+      options?.signal?.throwIfAborted();
+    });
+    await expect(postWithUploadRetry(send, { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
+    expect(vi.mocked(sleep).mock.calls.slice(-2).map(([ms]) => ms)).toEqual([300, 600]);
+    expect(send).toHaveBeenCalledTimes(2);
+  } finally {
+    random.mockRestore();
+  }
 });

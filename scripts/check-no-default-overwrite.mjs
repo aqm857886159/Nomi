@@ -23,8 +23,8 @@
  * 合法的写默认只有一种——「文件确实不存在」，它在语法上长得不一样
  * （`if (outcome.status === "missing")`：对一个**显式区分过**缺失与失败的结果做等值比较）。
  *
- * 机制：棘轮。存量违规按身份（文件::函数::写盘门）冻结在 scripts/no-default-overwrite-baseline.json，
- * 新增当场红；baseline 里已经消失的也红，逼着同 commit 删掉那一行——否则就成了永久豁免。
+ * 机制：棘轮。存量违规按身份（文件::所属函数::目标 + 形态 + 写盘门）冻结在 scripts/no-default-overwrite-baseline.json，
+ * 新增当场红，消失的登记由 noteShrunk 提示清理。
  *
  * 用法：
  *   node ./scripts/check-no-default-overwrite.mjs
@@ -37,7 +37,7 @@ import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 import { noteShrunk } from './lib/baselineCompare.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const repoRoot = process.argv.find((arg) => arg.startsWith('--root='))?.slice(7) ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE = path.join(repoRoot, 'scripts', 'no-default-overwrite-baseline.json')
 const rel = (file) => path.relative(repoRoot, file).split(path.sep).join('/')
 
@@ -77,7 +77,24 @@ function walk(root, out = []) {
   return out
 }
 
+function unwrap(node) {
+  while (ts.isAwaitExpression(node) || ts.isParenthesizedExpression(node) || ts.isAsExpression(node)
+    || ts.isTypeAssertionExpression(node) || ts.isNonNullExpression(node) || ts.isSatisfiesExpression(node)) node = node.expression
+  return node
+}
+
+function ownerOf(node) {
+  const names = []
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (ts.isFunctionLike(parent) || ts.isClassLike(parent)) {
+      names.unshift(parent.name?.getText() ?? parent.parent.name?.getText() ?? '<anonymous>')
+    }
+  }
+  return names.join('.') || '<module>'
+}
+
 function calleeName(node) {
+  node = unwrap(node)
   if (!ts.isCallExpression(node)) return null
   if (ts.isIdentifier(node.expression)) return node.expression.text
   if (ts.isPropertyAccessExpression(node.expression)) return node.expression.name.text
@@ -86,35 +103,42 @@ function calleeName(node) {
 
 /** 这个子树里直接出现的写盘门（不跨函数——跨了就不是「语法上看得出来」了）。 */
 function writeDoorsIn(node) {
-  const hit = new Set()
+  const hit = []
   const visit = (current) => {
-    const name = calleeName(current)
-    if (name && WRITE_DOORS.has(name)) hit.add(name)
+    if (current !== node && ts.isFunctionLike(current)) return
+    if (ts.isCallExpression(current)) {
+      const door = calleeName(current)
+      if (WRITE_DOORS.has(door)) {
+        const target = current.arguments[0]
+        hit.push({ door, target: target ? unwrap(target).getText().replace(/\s+/g, ' ') : '<implicit>' })
+      }
+    }
     ts.forEachChild(current, visit)
   }
   visit(node)
-  return [...hit]
+  return hit
 }
 
-/** `if (!x)` / `if (x == null)` / `if (!x || …)` 里被测真假的那些标识符。 */
-function falsinessSubjects(expression) {
-  const names = []
-  const visit = (node) => {
-    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken && ts.isIdentifier(node.operand)) {
-      names.push(node.operand.text)
-    }
-    if (ts.isBinaryExpression(node)) {
-      const nullish = node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsToken
-        || node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken
-      const isNullLiteral = (side) => side.kind === ts.SyntaxKind.NullKeyword
-        || (ts.isIdentifier(side) && side.text === 'undefined')
-      if (nullish && ts.isIdentifier(node.left) && isNullLiteral(node.right)) names.push(node.left.text)
-      if (nullish && ts.isIdentifier(node.right) && isNullLiteral(node.left)) names.push(node.right.text)
-    }
-    ts.forEachChild(node, visit)
+function testsReadResult(expression, checker) {
+  const fromRead = (operand) => {
+    const id = unwrap(operand)
+    if (!ts.isIdentifier(id)) return false
+    const declaration = checker.getSymbolAtLocation(id)?.valueDeclaration
+    return declaration && ts.isVariableDeclaration(declaration) && declaration.initializer
+      && isReadPrimitive(calleeName(declaration.initializer) ?? '')
   }
-  visit(expression)
-  return names
+  const nullish = (side) => side.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(side) && side.text === 'undefined')
+  const visit = (node) => {
+    if (ts.isFunctionLike(node)) return false
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken && fromRead(node.operand)) return true
+    if (ts.isBinaryExpression(node) && [ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken].includes(node.operatorToken.kind)) {
+      const left = unwrap(node.left)
+      const right = unwrap(node.right)
+      if ((nullish(left) && fromRead(right)) || (nullish(right) && fromRead(left))) return true
+    }
+    return ts.forEachChild(node, visit)
+  }
+  return visit(expression)
 }
 
 const found = []
@@ -125,23 +149,13 @@ for (const root of ['src', 'electron', 'workers']) {
   for (const file of walk(dir)) {
     const name = rel(file)
     const source = fs.readFileSync(file, 'utf8')
-    const sf = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true,
-      file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS)
-
-    /** 本文件里由读原语赋值出来的变量名。 */
-    const readResults = new Set()
-    const collectReads = (node) => {
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-        const callee = calleeName(node.initializer)
-        if (callee && isReadPrimitive(callee)) readResults.add(node.name.text)
-      }
-      ts.forEachChild(node, collectReads)
-    }
-    collectReads(sf)
-
-    const report = (node, shape, door) => {
-      const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1
-      found.push({ site: `${name}:${line}`, shape, door })
+    if (![...WRITE_DOORS].some((door) => source.includes(door))) continue
+    // 只绑定本文件。声明、参数、块作用域和闭包的归属都由 TypeScript 解析。
+    const program = ts.createProgram([file], { noLib: true, noResolve: true, types: [], target: ts.ScriptTarget.Latest })
+    const sf = program.getSourceFile(file)
+    const checker = program.getTypeChecker()
+    const report = (node, shape, { door, target }) => {
+      found.push({ site: `${name}::${ownerOf(node)}::${target}`, shape, door })
     }
 
     const visit = (node) => {
@@ -155,8 +169,7 @@ for (const root of ['src', 'electron', 'workers']) {
       }
       // ② `if (!读回来的东西) { 写默认值 }`。
       if (ts.isIfStatement(node)) {
-        const subjects = falsinessSubjects(node.expression)
-        if (subjects.some((subject) => readResults.has(subject))) {
+        if (testsReadResult(node.expression, checker)) {
           for (const door of writeDoorsIn(node.thenStatement)) report(node, 'falsy-read-result', door)
         }
       }
@@ -187,6 +200,7 @@ const failures = []
 
 for (const entry of found) {
   const row = registered.get(identity(entry))
+  registered.delete(identity(entry))
   if (row && !String(row.reason || '').trim()) {
     failures.push(`${identity(entry)}：登记了但没写理由——写清它凭什么不是「读失败写默认」。`)
     continue
@@ -197,7 +211,7 @@ for (const entry of found) {
       + `见 electron/configFileStore.ts。`)
   }
 }
-noteShrunk('no-default-overwrite-baseline.json', [...registered.keys()].filter((site) => !found.some((entry) => identity(entry) === site)))
+noteShrunk('no-default-overwrite-baseline.json', [...registered.keys()])
 
 if (failures.length) {
   console.error('check:no-default-overwrite 失败：\n')

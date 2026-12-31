@@ -18,7 +18,7 @@ type Case = Readonly<{ round: string; written: string; right: string; first?: bo
 /** `first`：对的那个必须排第一（模型 id 一字不差、只是家写错了的那种）。 */
 const CASES: readonly Case[] = [
   // 11-07：写下的（家, id）
-  { round: "11-07", written: "doubao-seedream-4-5-251128@apimart", right: "doubao-seedream-4-5-251128@volcengine", first: true },
+  { round: "11-07", written: "doubao-seedream-4-5-251128@apimart", right: "doubao-seedream-4.5@apimart", first: true },
   { round: "11-07", written: "doubao-seedream-5-0-pro@volcengine", right: "doubao-seedream-5-0-pro@apimart", first: true },
   { round: "11-07", written: "doubao-seedance-2-5-260628@volcengine", right: "doubao-seedance-2-5-260628@volcengine" },
   { round: "11-07", written: "MAILAND/majicflus_v1@MAILAND", right: "MAILAND/majicflus_v1@modelscope", first: true },
@@ -31,12 +31,19 @@ const CASES: readonly Case[] = [
   { round: "11-15", written: "bytedance/seedance-2@apimart", right: "bytedance/seedance-2@kie", first: true },
   { round: "11-15", written: "doubao-seedance-2-5@apimart", right: "doubao-seedance-2.5@apimart", first: true },
   { round: "11-15", written: "doubao-seedance-2-5-260628@apimart", right: "doubao-seedance-2-5-260628@volcengine", first: true },
-  { round: "11-15", written: "doubao-seedream-4-5-251128@apimart", right: "doubao-seedream-4-5-251128@volcengine", first: true },
+  { round: "11-15", written: "doubao-seedream-4-5-251128@apimart", right: "doubao-seedream-4.5@apimart", first: true },
   { round: "11-15", written: "bytedance/seedance-2-5@bytedance", right: "bytedance/seedance-2-5@kie", first: true },
-  { round: "11-15", written: "doubao-seedream-4-5@volcengine", right: "doubao-seedream-4-5-251128@volcengine" },
 ];
 
 describe("写错身份的旧写法，换成完整名字后的回放", () => {
+  it("11-15 省略日期的旧型号不能再引向已停服的火山 4.5，现役 Pro 可补全日期", () => {
+    const old = resolveModelHandle(rows, "doubao-seedream-4-5@volcengine");
+    expect(old).toMatchObject({ ok: false, reason: "unknown" });
+    if (!old.ok && old.reason === "unknown") expect(old.nearest).not.toContain("doubao-seedream-4-5-251128@volcengine");
+    const current = resolveModelHandle(rows, "doubao-seedream-5-0-pro@volcengine");
+    expect(current).toMatchObject({ ok: false, reason: "unknown", nearest: expect.arrayContaining(["doubao-seedream-5-0-pro-260628@volcengine"]) });
+  });
+
   it("目录里真有这些「对的那个」（前提没了这组断言就是空的）", () => {
     for (const item of CASES) expect(resolveModelHandle(rows, item.right), item.right).toMatchObject({ ok: true, handle: item.right });
   });

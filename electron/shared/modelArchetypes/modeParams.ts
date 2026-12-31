@@ -7,6 +7,7 @@
 // 为什么只剥「档案管辖的键」而不是剥光所有未知键：请求的 extras 是混装袋（路由、参考、幂等键、archetypeInput…都在里面），
 // 整袋剥会剥坏；管辖范围 = 这个档案所有方式声明过的控件键 ∪ 所有方式的固定参数键（都按供应商、变体特化后）。
 import { constrainParameterControls } from '../videoCapabilities/crossFieldConstraints'
+import { admitParamValue } from '../videoCapabilities/paramValue'
 import { modeTransportFor } from '../videoCapabilities/modeTransport'
 import type { ModelParameterControl } from '../videoCapabilities/types'
 import { findArchetypeMode } from '../videoCapabilities/sampleMode'
@@ -66,7 +67,7 @@ function governedKeys(archetype: ModelArchetype): Set<string> {
  *   2. 管辖内、这个方式没声明的键不进结果（记进 dropped，不写回节点）。
  *   3. 这个方式声明了、存值缺的：填它自己控件上的默认值；控件没有默认值就不填（键不存在）。
  *   4. 最后铺这个方式的固定参数（archetypeInput 子袋同样覆盖）。
- * 只定键、补缺省，已给的值一个字节不动：「不在选项里的下拉值修成默认」不归这里（渲染层发送前的 fixDropdownsBeforeSend，
+ * 只定键、补缺省，除声明的历史别名外不更改已给的值：「不在选项里的下拉值修成默认」不归这里（渲染层发送前的 fixDropdownsBeforeSend，
  * 主进程不调——无界面请求的值照旧原样发，Agent 的值在准入处按枚举校验）。
  * 纯函数、同步、不写回、幂等（过两遍 = 过一遍）。方式认不出 → 原样返回。
  */
@@ -87,6 +88,7 @@ export function effectiveModeParams(input: ModeParamsSelection & { stored: Reado
     else kept[key] = value
   }
   for (const control of constrainParameterControls(mode.params, kept)) {
+    if (control.valueAliases && kept[control.key] !== undefined) kept[control.key] = admitParamValue(control, kept[control.key])
     if (kept[control.key] === undefined && control.defaultValue !== undefined) kept[control.key] = control.defaultValue
   }
   const fixed = mode.fixedParams

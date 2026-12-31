@@ -17,6 +17,8 @@ export type ModelParameterControlOption = {
 };
 
 export type ModelParameterControl = {
+  /** 老项目保存的下拉值 → 本渠道现行选项，不扩充菜单。 */
+  valueAliases?: Readonly<Record<string, string>>;
   key: string;
   label: string;
   type: ModelParameterControlType;

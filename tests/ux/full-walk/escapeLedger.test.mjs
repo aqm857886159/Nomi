@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { ESCAPE_LEDGER_DIR, loadEscapeLedger } from '../../../scripts/escape-ledger-lib.mjs'
+import { ESCAPE_LEDGER_DIR, validateEscapeLedger, loadEscapeLedger } from '../../../scripts/escape-ledger-lib.mjs'
 import { appendEscapeCandidates } from './escapeLedger.mjs'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..')
@@ -19,7 +19,7 @@ function copyLedger() {
 
 const snapshot = (root) => Object.fromEntries(fs.readdirSync(path.join(root, ESCAPE_LEDGER_DIR)).map((name) => [name, fs.readFileSync(path.join(root, ESCAPE_LEDGER_DIR, name), 'utf8')]))
 
-const candidate = (id) => ({ id, source: 'test', category: 'interaction-semantics', problem: '点了不是以为的', ironLaws: ['⑫'], useCases: ['S6'], evidence: ['shot.png'] })
+const candidate = (id) => ({ id, context: { kind: 'not-context-related' }, source: 'test', category: 'interaction-semantics', problem: '点了取消后画布仍留下生成节点', ironLaws: ['⑫'], useCases: ['S6'], evidence: ['shot.png'] })
 
 describe('appendEscapeCandidates', () => {
   it('只追加新的 id；同一个 id 第二次不动，证据不被覆盖；已有条目的文件一个字节都不动', () => {
@@ -33,6 +33,8 @@ describe('appendEscapeCandidates', () => {
     const ledger = loadEscapeLedger(root)
     const added = ledger.entries.find((entry) => entry.id === 'LAW12-test-a')
     expect(added).toMatchObject({ id: 'LAW12-test-a', status: 'candidate', manualReview: 'pending', evidence: ['shot.png'], completionCommits: [] })
+    expect(added.context).toEqual(candidate(added.id).context)
+    expect(validateEscapeLedger({ ...ledger, entries: [added] }, { today: added.since }).errors).toEqual([])
     expect(added.since).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 

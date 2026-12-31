@@ -76,14 +76,15 @@ describe("只有从没装过的人才写下那一档", () => {
     const file = damageWorldFile(world, "model-catalog.json", "invalid-json");
     const damaged = fs.readFileSync(file);
 
-    // 启动跳过损坏的目录，拒绝写入的错误由写入口抛出。
-    expect(boot).not.toThrow();
+    // 普通读保留原文件，启动时才执行隔离。两阶段都不能写回。
+    readCatalog();
     expect(configReadFailure(file)?.reason).toBe("corrupt");
     expect(assertCatalogWritable).toThrow(/CATALOG_UNREADABLE_READ_ONLY/);
     expect(fs.readFileSync(file)).toEqual(damaged);
     expect(defaults()).toBe(before);
 
-    readCatalog();
+    expect(boot).not.toThrow();
+    expect(assertCatalogWritable).toThrow(/CATALOG_UNREADABLE_READ_ONLY/);
     const kept = configQuarantineNotice(file)?.quarantinedPath;
     expect(kept).toBeTruthy();
     expect(boot).not.toThrow();

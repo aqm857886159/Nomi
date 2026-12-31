@@ -317,11 +317,13 @@ describe("credential-bearing network config secure persistence", () => {
     expect(fs.readFileSync(catalogFile(), "utf8")).toBe(before);
   });
 
-  it("advances a clean v11 catalog to the current version on read without probing safeStorage", async () => {
+  it("advances a clean v11 catalog at startup without probing safeStorage", async () => {
     writeCatalog({ version: 11, vendors: [vendor()], models: [], mappings: [], apiKeysByVendor: {} });
     const store = await import("./catalogStore");
 
     expect(store.readCatalog().version).toBe(CURRENT_CATALOG_VERSION);
+    expect(JSON.parse(fs.readFileSync(catalogFile(), "utf8")).version).toBe(11);
+    store.recoverCatalogForStartup();
     expect(JSON.parse(fs.readFileSync(catalogFile(), "utf8")).version).toBe(CURRENT_CATALOG_VERSION);
     expect(safeStorageState.isEncryptionAvailable).not.toHaveBeenCalled();
   });
@@ -648,6 +650,9 @@ describe("credential-bearing network config secure persistence", () => {
     const store = await import("./catalogStore");
 
     safeStorageState.encryptString.mockClear();
+    expect(store.readCatalog().version).toBe(CURRENT_CATALOG_VERSION);
+    expect(fs.readFileSync(catalogFile(), "utf8")).toBe(v12Raw);
+    store.recoverCatalogForStartup();
     const migrated = store.readCatalog();
     expect(migrated.version).toBe(CURRENT_CATALOG_VERSION);
     expect(safeStorageState.encryptString).not.toHaveBeenCalled();

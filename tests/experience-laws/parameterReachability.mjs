@@ -24,6 +24,8 @@ import { EVERY_VARIANT, resolveModelArchetype, rescopeArchetypeVariant } from '.
 import { modeTransportFor } from '../../electron/shared/videoCapabilities'
 import { toCatalogModelOptions } from '../../src/config/modelOptionMappers'
 import { resolveRenderedControls } from '../../src/workbench/generationCanvas/nodes/nodeModelArchetype'
+import { readModeChannelBody, vendorMappingsReader } from '../../src/workbench/generationCanvas/nodes/controls/useChannelCreateBody'
+import { selectTaskMapping } from '../../electron/catalog/types'
 import { archetypeModeChoices } from '../../src/workbench/generationCanvas/nodes/controls/channelModeReach'
 import { archetypeVariantChoices } from '../../src/workbench/generationCanvas/nodes/controls/archetypeMeta'
 import { isParameterReferenceControl } from '../../src/workbench/generationCanvas/model/parameterReferenceSlots'
@@ -83,6 +85,7 @@ function emptyCatalog() {
  */
 export function publishedModelRows() {
   const state = applyBuiltinSeeds(emptyCatalog(), SEED_NOW).state
+  const readMappings = vendorMappingsReader(state.mappings)
   const rows = []
   for (const model of state.models) {
     const execution = derivePublishedExecution(model, { mappings: state.mappings })
@@ -91,7 +94,7 @@ export function publishedModelRows() {
     if (!option) continue
     const archetype = resolveModelArchetype({ modelKey: model.modelKey, modelAlias: model.modelAlias ?? null, vendorKey: model.vendorKey, meta: model.meta }, { variant: EVERY_VARIANT })
     if (!archetype) continue
-    rows.push({ vendorKey: model.vendorKey, modelKey: model.modelKey, kind: model.kind, option, archetype, publishedModes: execution.publishedModes })
+    rows.push({ readMappings, vendorKey: model.vendorKey, modelKey: model.modelKey, kind: model.kind, option, archetype, publishedModes: execution.publishedModes })
   }
   return rows.sort((a, b) => `${a.vendorKey}/${a.modelKey}`.localeCompare(`${b.vendorKey}/${b.modelKey}`))
 }
@@ -99,7 +102,17 @@ export function publishedModelRows() {
 /** 这家真发得出的模式（档案模式的传输类型在已发布执行里）。 */
 function sendableModes(row) {
   const specialized = rescopeArchetypeVariant(row.archetype, { variantId: row.archetype.defaultVariantId, modelId: undefined })
-  return specialized.modes.filter((mode) => row.publishedModes.includes(modeTransportFor(mode, specialized, row.vendorKey)))
+  return specialized.modes.filter((mode) => {
+    const task = modeTransportFor(mode, specialized, row.vendorKey)
+    return row.publishedModes.includes(task) && selectTaskMapping(row.readMappings(row.vendorKey), row.vendorKey, task, row.modelKey, mode.id)
+  })
+}
+
+export function channelModeIds(row) {
+  const spec = rescopeArchetypeVariant(row.archetype, { variantId: row.archetype.defaultVariantId, modelId: undefined })
+  return archetypeModeChoices(spec, (mode) => readModeChannelBody(
+    row.vendorKey, row.modelKey, modeTransportFor(mode, spec, row.vendorKey), mode.id, row.readMappings,
+  )).map((choice) => choice.id)
 }
 
 /**
@@ -164,7 +177,6 @@ function nodeBarReach(row, mode) {
   const controls = resolveRenderedControls(row.option, meta, row.kind === 'image', row.kind === 'video', { node, graph })
   return {
     params: controlsReach(controls),
-    modes: archetypeModeChoices(row.archetype).map((choice) => choice.id),
     variants: archetypeVariantChoices(row.archetype).map((choice) => choice.id),
   }
 }
@@ -179,7 +191,6 @@ function storyboardComposerReach(row, mode, kind) {
   const controls = storyboardComposerControls(row.option, meta, kind)
   return {
     params: controlsReach(controls),
-    modes: row.archetype.modes.length > 1 ? row.archetype.modes.map((candidate) => candidate.id) : [],
     variants: archetypeVariantChoices(row.archetype).map((choice) => choice.id),
   }
 }
@@ -204,15 +215,16 @@ export function buildReachabilityMatrix(rows = publishedModelRows()) {
   for (const row of rows) {
     const modes = sendableModes(row)
     const modeIds = modes.map((mode) => mode.id)
+    const reachableModes = new Set(channelModeIds(row))
     const variants = (row.archetype.variants ?? []).map((variant) => variant.id)
     for (const entry of REACHABILITY_ENTRIES) {
       if (!entry.kinds.includes(row.kind)) continue
       const reachOf = REACH_BY_ENTRY[entry.id]
       const base = { entry: entry.id, vendorKey: row.vendorKey, modelKey: row.modelKey, archetypeId: row.archetype.id, kind: row.kind }
-      // 模式轴：只有一种模式时没有「选」这件事。
-      if (modeIds.length > 1) {
-        const reachable = new Set(reachOf(row, modes[0]).modes)
-        const missing = modeIds.filter((id) => !reachable.has(id))
+      // 即使渠道只剩一种模式，也要抓住菜单误露的其它模式。
+      if (row.archetype.modes.length > 1) {
+        const missing = modeIds.filter((id) => !reachableModes.has(id))
+        for (const id of reachableModes) if (!modeIds.includes(id)) missing.push(`unsupported:${id}`)
         cells.push({ ...base, modeId: '*', param: MODE_AXIS, type: 'axis', reached: missing.length === 0, missingOptions: missing })
       }
       if (variants.length > 1) {

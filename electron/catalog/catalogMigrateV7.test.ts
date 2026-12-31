@@ -5,7 +5,7 @@
  * 真机(2026-07-21)抓到的真 bug：v5→v6 迁移跑在「gpt-image 还没接 multipart edits」之前 → 存量
  * gpt-image-2 被留在 chat/completions。之后智能默认改了(gpt-image→multipart)，但迁移**版本门控**、
  * 不会在已是 v6 的 catalog 上重跑 → 存量用户图生图仍撞 chat 端点。根治=bump 到 v7 强制重跑幂等迁移。
- * 这条测的是**迁移的接线**(readCatalog→migrateCatalogForward 真的在 v6 catalog 上重跑)，不是迁移函数本身。
+ * 这条测的是**迁移的接线**(recoverCatalogForStartup→migrateCatalogForward 真的在 v6 catalog 上重跑)，不是迁移函数本身。
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -61,9 +61,10 @@ afterEach(() => {
 });
 
 describe("v6 → v7：存量 gpt-image 图生图重迁移到 multipart", () => {
-  it("readCatalog 把 v6 catalog 升到 v7，并给 gpt-image-2 加 multipart /v1/images/edits 精确 mapping", async () => {
+  it("启动迁移把 v6 catalog 升到 v7，并给 gpt-image-2 加 multipart /v1/images/edits 精确 mapping", async () => {
     fs.writeFileSync(catalogFile(), JSON.stringify(v6CatalogWithChatGptImage()), "utf8");
-    const { readCatalog } = await import("./catalogStore");
+    const { recoverCatalogForStartup, readCatalog } = await import("./catalogStore");
+    recoverCatalogForStartup();
     const state = readCatalog();
 
     // 迁移链一路跑到当前版（v7 之后又加了 v8=存量中转视频补图生视频通道），所以断当前版而不是钉死 7。
@@ -81,10 +82,10 @@ describe("v6 → v7：存量 gpt-image 图生图重迁移到 multipart", () => {
 
   it("幂等：v7 catalog 再读不再改动（迁移只在版本门触发一次）", async () => {
     fs.writeFileSync(catalogFile(), JSON.stringify(v6CatalogWithChatGptImage()), "utf8");
-    const { readCatalog } = await import("./catalogStore");
-    readCatalog(); // v6→v7 一次
+    const { recoverCatalogForStartup } = await import("./catalogStore");
+    recoverCatalogForStartup(); // v6→v7 一次
     const before = fs.readFileSync(catalogFile(), "utf8");
-    readCatalog(); // 已 v7，不应再迁
+    recoverCatalogForStartup(); // 已 v7，不应再迁
     expect(fs.readFileSync(catalogFile(), "utf8")).toBe(before);
   });
 });

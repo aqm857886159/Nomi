@@ -58,8 +58,16 @@ describe("nativeWireProfileForArchetype", () => {
     }
   });
 
-  it("火山 Seedream（图像）也有原生报文配方：同步族只有 create/edit、无轮询", () => {
-    const p = nativeWireProfileForArchetype("volcengine-seedream");
+  it.each(["volcengine-seedream", "volcengine-seedream-5-pro"])("%s 的中转原生配方保留同步生图和改图", (id) => {
+    const p = nativeWireProfileForArchetype(id);
+    const body = p?.create.image_edit?.body;
+    if (id === "volcengine-seedream") {
+      expect(body).toMatchObject({ sequential_image_generation: "disabled" });
+      expect(body).not.toHaveProperty("background");
+    } else {
+      expect(body).toHaveProperty("background");
+      expect(body).not.toHaveProperty("sequential_image_generation");
+    }
     expect(p?.create.text_to_image?.path).toBe("/api/v3/images/generations");
     expect(p?.create.text_to_image?.pathFrom).toBe("host-root");
     expect(p?.create.image_edit?.pathFrom).toBe("host-root");

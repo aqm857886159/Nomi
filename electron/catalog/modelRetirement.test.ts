@@ -16,6 +16,22 @@ const emptyCatalog = (): CatalogState => ({ version: 1, vendors: [], models: [],
 const fresh = applyBuiltinSeeds(emptyCatalog(), NOW).state;
 
 describe("下架表门岗", () => {
+  it.each(["doubao-seedream-4-0-250828", "doubao-seedream-4-5-251128", "doubao-seedream-5-0-260128"])("清理火山 %s，不替用户换型号", (modelKey) => {
+    expect(retiredModelFor("volcengine", modelKey)).toMatchObject({ disposition: "prune", successor: null });
+    const pro = fresh.models.find((model) => model.modelKey === "doubao-seedream-5-0-pro-260628")!;
+    const old = { ...pro, modelKey };
+    const mapping = fresh.mappings.find((row) => row.modelKey === pro.modelKey)!;
+    const replay = applyBuiltinSeeds({ ...fresh, models: [...fresh.models, old], mappings: [...fresh.mappings, { ...mapping, modelKey, id: "seed-old" }, { ...mapping, modelKey, id: "custom" }] }, NOW);
+    expect(replay.state.models.some((model) => model.modelKey === modelKey)).toBe(false);
+    expect(replay.state.mappings.filter((row) => row.modelKey === modelKey).map((row) => row.id)).toEqual(["custom"]);
+    expect(applyBuiltinSeeds(replay.state, NOW).changed).toBe(false);
+  });
+
+  it.each(["suno-v5.5", "suno-sounds-v5-5"])("Kie %s 只清理，不发下架提示", (key) => {
+    expect(RETIRED_MODELS.find((row) => row.vendorKey === "kie" && row.modelKey === key)?.disposition).toBe("prune");
+    expect(retiredModelFor("kie", key)).toBeUndefined();
+  });
+
   it.each(RETIRED_MODELS.map((row) => [`${row.vendorKey}:${row.modelKey}`, row] as const))("%s 不在 curated 清单里", (_id, row) => {
     expect(builtinCatalogModelKeys(row.vendorKey).has(row.modelKey)).toBe(false);
     expect(fresh.models.find((m) => m.vendorKey === row.vendorKey && m.modelKey === row.modelKey)).toBeUndefined();

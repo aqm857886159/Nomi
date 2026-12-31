@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 218,
-  "archetypes": 39,
+  "samples": 214,
+  "archetypes": 38,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -509,11 +509,7 @@
   "volcengine-seedance-2|volcengine|doubao-seedance-2-0-260128|t2v->firstlast",
   "volcengine-seedance-2|volcengine|doubao-seedance-2-0-260128|t2v->omni",
   "volcengine-seedream-5-pro|volcengine|doubao-seedream-5-0-pro-260628|edit->t2i",
-  "volcengine-seedream-5-pro|volcengine|doubao-seedream-5-0-pro-260628|t2i->edit",
-  "volcengine-seedream|volcengine|doubao-seedream-4-5-251128|edit->t2i",
-  "volcengine-seedream|volcengine|doubao-seedream-4-5-251128|t2i->edit",
-  "volcengine-seedream|volcengine|doubao-seedream-5-0-260128|edit->t2i",
-  "volcengine-seedream|volcengine|doubao-seedream-5-0-260128|t2i->edit"
+  "volcengine-seedream-5-pro|volcengine|doubao-seedream-5-0-pro-260628|t2i->edit"
  ],
  "samples": [
   {

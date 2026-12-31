@@ -1,10 +1,14 @@
 // 「读目录的 IPC 不许写盘」这条不变量的机器化持有者（2026-09-21 反转，见文末「为什么反过来了」）。
 //
-// 判据是对**注册点集合**的断言，不是对某一条频道的行为断言：要证的是「**每一条**读频道都是纯读」，
+// 静态扫描 IPC 注册点，再用真实设置目录核对读操作前后的字节与修改时间：要证的是「**每一条**读频道都是纯读」，
 // 而漏掉的那一条恰恰是没人想起来去写测试的那一条。所以用源码静态扫描。
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import os from 'node:os'
+import { describe, expect, it, vi } from 'vitest'
+import { buildWorld, damageWorldFile } from '../tests/world/index'
+import * as store from './catalog/catalogStore'
+import * as access from './catalog/catalogFileAccess'
 
 const mainSource = fs.readFileSync(path.join(process.cwd(), 'electron/main.ts'), 'utf8')
 
@@ -94,3 +98,32 @@ describe('model catalog read channels do not write', () => {
 // 用户看到一个空白的、零报错的模型设置页，也就是那句「所有模型配置都没了」。
 //
 // 同一条集合式判据留着，只是方向换了：开发者的便利换用户的配置，这笔账不能这么算。
+
+vi.mock('electron', () => ({
+  app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() },
+  safeStorage: { isEncryptionAvailable: () => false },
+}))
+
+it.each(['missing', 'invalid-json', 'future-version'] as const)('read handlers leave %s catalog files untouched', (kind) => {
+  const world = buildWorld({ projects: [] })
+  const restore = world.activate()
+  try {
+    const root = world.settingsDir
+    const file = damageWorldFile(world, 'model-catalog.json', kind)
+    expect(access.catalogPath()).toBe(file)
+    expect(access.readCatalogFile().kind).toBe(({ missing: 'missing', 'invalid-json': 'corrupt_json', 'future-version': 'newer' })[kind])
+    const snapshot = () => fs.readdirSync(root).map((name) => {
+      const target = path.join(root, name)
+      const stat = fs.statSync(target, { bigint: true })
+      return [name, stat.mtimeNs, stat.isFile() ? fs.readFileSync(target, 'utf8') : null]
+    })
+    const before = snapshot()
+    for (const read of [store.getModelCatalogSnapshot, store.listModelCatalogVendors, store.listModelCatalogModels, store.listModelCatalogMappings]) {
+      expect(read()).toBeDefined()
+      expect(snapshot()).toEqual(before)
+    }
+  } finally {
+    restore()
+    world.cleanup()
+  }
+})

@@ -2,6 +2,8 @@
 // R1 用:把本地素材(nomi-local://)读成字节,或 POST 到 vendor 上传端点。
 import fs from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+import { exponentialBackoffMs, retryWithBackoff } from "../shared/retryPolicy";
+import { askedWaitMs } from "../shared/retryAfter";
 import { appFetch } from "../appFetch";
 import { logWarn } from "../logging/logger";
 import { projectDirById, resolveProjectRelativePath } from "../projects/repository";
@@ -156,15 +158,7 @@ export function readNomiLocalAsset(url: string, options: { maxBytes?: number } =
 const ASSET_UPLOAD_MAX_ATTEMPTS = 3;
 const ASSET_UPLOAD_RETRY_BASE_MS = 400;
 
-const delay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-// 终态错误（4xx 鉴权/请求问题、余额不足）包一层标记 → 立即冒泡不重试，区别于连接级瞬态错误。
-class NonRetryableUploadError extends Error {
-  constructor(readonly original: Error) {
-    super(original.message);
-    this.name = "NonRetryableUploadError";
-  }
-}
+const MAX_UPLOAD_WAIT_MS = 30_000;
 
 function uploadErrorDetail(json: unknown): string {
   if (typeof json === "string") {
@@ -204,43 +198,57 @@ function uploadHttpError(response: Response, json: unknown, method: string): Ven
  */
 export async function postWithUploadRetry(
   doFetch: () => Promise<Response>,
-  opts: { maxAttempts?: number; delayMs?: number; method?: string; onNetworkError?: (error: unknown) => Promise<void> } = {},
+  opts: { maxAttempts?: number; delayMs?: number; signal?: AbortSignal; method?: string; onNetworkError?: (error: unknown) => Promise<void> } = {},
 ): Promise<unknown> {
   const maxAttempts = opts.maxAttempts ?? ASSET_UPLOAD_MAX_ATTEMPTS;
   const baseDelay = opts.delayMs ?? ASSET_UPLOAD_RETRY_BASE_MS;
-  let lastError: Error = new Error("素材上传失败：未知错误");
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+  let remainingWait = MAX_UPLOAD_WAIT_MS;
+  let cooldown: number | undefined;
+  return retryWithBackoff(async () => {
+    cooldown = undefined;
+    let response: Response;
+    let text: string;
     try {
-      const response = await doFetch();
-      const text = await response.text();
-      let json: unknown = null;
-      try { json = text ? JSON.parse(text) : null; } catch { json = text; }
-      if (response.ok) return json;
-      const httpError = uploadHttpError(response, json, opts.method ?? "POST");
-      if (!httpError.structured.retryable) throw new NonRetryableUploadError(httpError); // 4xx 鉴权/请求、余额不足 → 不重试
-      lastError = httpError; // 5xx / 429 → 可重试
+      response = await doFetch();
+      text = await response.text();
     } catch (error) {
-      if (error instanceof NonRetryableUploadError) throw error.original;
-      // 连接级错误（fetch 抛、无 HTTP 响应）= 代理瞬态（127.0.0.1 reset/timeout 等）→ 可重试；
-      // 给调用方一个自愈钩子（vendor 主域被墙 → 探测官方备用域），下次 attempt 的 thunk 即换线。
+      opts.signal?.throwIfAborted();
+      if (error instanceof Error && error.name === "AbortError") throw error;
+      // 连接失败时探测官方备用域，下一次请求会重新取路由。
       if (opts.onNetworkError) await opts.onNetworkError(error).catch((hookError) => logWarn("assets", "asset-upload-network-hook-failed", undefined, hookError));
-      lastError = error instanceof Error ? error : new Error(String(error));
+      throw error;
     }
-    if (attempt < maxAttempts) await delay(baseDelay * attempt); // 线性退避
-  }
-  throw lastError;
+    let json: unknown;
+    try { json = text ? JSON.parse(text) : null; } catch { json = text; }
+    if (response.ok) return json;
+    if (response.status === 429) cooldown = askedWaitMs(response.headers);
+    throw uploadHttpError(response, json, opts.method ?? "POST");
+  }, {
+    retries: Math.max(0, maxAttempts - 1),
+    initialDelayMs: baseDelay,
+    signal: opts.signal,
+    sleep: (ms) => sleep(ms, undefined, { signal: opts.signal }),
+    shouldRetry: (error) => !(error instanceof VendorRequestError) || error.structured.retryable,
+    delayAfterFailure: (_, attempt) => {
+      const wait = Math.ceil(cooldown ?? exponentialBackoffMs(baseDelay, attempt - 1) * (0.5 + Math.random() * 0.5));
+      // 冷却超过剩余预算时保留上游原错，不截短后提前撞限。
+      if (wait > remainingWait) return null;
+      remainingWait -= wait;
+      return wait;
+    },
+  });
 }
 
 /** R1 上传通道(JSON body):固定可信端点(vendor 声明里),用普通 fetch(与 requestJson 一致)。瞬态失败有界重试。 */
-export async function postJsonForAssetUpload(url: string, headers: Record<string, string>, body: unknown): Promise<unknown> {
+export async function postJsonForAssetUpload(url: string, headers: Record<string, string>, body: unknown, signal?: AbortSignal): Promise<unknown> {
   const serialized = JSON.stringify(body);
   let wireUrl = url;
   return postWithUploadRetry(
     () => {
       wireUrl = rewriteVendorUrl(url); // 每次 attempt 重取——自愈换线后下一跳即生效
-      return appFetch(wireUrl, { method: "POST", headers, body: serialized });
+      return appFetch(wireUrl, { signal, method: "POST", headers, body: serialized });
     },
-    { onNetworkError: async (error) => { await maybeResolveVendorBase(wireUrl, error); } },
+    { signal, onNetworkError: async (error) => { await maybeResolveVendorBase(wireUrl, error); } },
   );
 }
 
@@ -254,6 +262,7 @@ export async function postMultipartForAssetUpload(
   contentType: string,
   extraFields?: Record<string, string>,
   fileField = "file",
+  signal?: AbortSignal,
 ): Promise<unknown> {
   // 不手动设 Content-Type，fetch 会自动加 boundary。
   const { "Content-Type": _drop, ...restHeaders } = headers;
@@ -273,9 +282,9 @@ export async function postMultipartForAssetUpload(
       form.append(fileField, new Blob([arrayBuffer], { type: contentType }), fileName);
       // 公共图床叫它转去别的域名时不跟：他点头的是名单上那几个域名，跟过去就是把文件发给没同意过的第三方。
       const redirect = PUBLIC_HOST_DOMAINS.includes(new URL(wireUrl).hostname) ? { redirect: "error" as const } : {};
-      return appFetch(wireUrl, { method: "POST", headers: restHeaders, body: form, ...redirect });
+      return appFetch(wireUrl, { signal, method: "POST", headers: restHeaders, body: form, ...redirect });
     },
-    { onNetworkError: async (error) => { await maybeResolveVendorBase(wireUrl, error); } },
+    { signal, onNetworkError: async (error) => { await maybeResolveVendorBase(wireUrl, error); } },
   );
 }
 

@@ -87,7 +87,7 @@ describe("v0.24.1 data after upgrade", () => {
 
   it("the repair runs once: the format stays 13 for 0.24.1, and switching the model off again is not undone", async () => {
     const dir = await open("failed-disabled");
-    dir.catalog.readCatalog();
+    dir.catalog.recoverCatalogForStartup();
     const written = dir.disk();
     expect(written.version).toBe(13);
     expect(written.unverifiedUsableRecovered).toBe(true);
