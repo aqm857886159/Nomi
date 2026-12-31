@@ -23,7 +23,6 @@
     ]
   },
   "triggers": { "crons": ["*/5 * * * *"] },
-  "observability": { "logs": { "enabled": true, "invocation_logs": false } },
   "r2_buckets": [{ "binding": "CLIPS", "bucket_name": "nomi-site-clips" }],
   "durable_objects": {
     "bindings": [
