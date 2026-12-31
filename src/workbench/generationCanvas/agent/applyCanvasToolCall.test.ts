@@ -377,7 +377,7 @@ describe('applyCanvasToolCall propose_storyboard_plan', () => {
   it('合法方案 → 创作 owner,画布上不放任何节点（不建分镜表、不生成镜头）,回执含计数', async () => {
     const ack = await applyCanvasToolCall('propose_storyboard_plan', PLAN)
     const ws = useWorkbenchStore.getState()
-    expect(ws.storyboardDesignsByDocumentId['doc-1']?.[0]?.plan).toEqual({ ...PLAN, aspectRatio: '16:9' })
+    expect(ws.storyboardDesignsByDocumentId['doc-1']?.[0]?.plan).toEqual({ ...PLAN, profileKey: 'genre.free-form' })
     // 他在创作页、纸是空的：左边没有东西会被打断，写好就摆在他面前。
     expect(ws.workspaceMode).toBe('storyboard')
     expect(ws.activeStoryboardId).toBe(ws.storyboardDesignsByDocumentId['doc-1'][0].id)
@@ -405,7 +405,7 @@ describe('applyCanvasToolCall propose_storyboard_plan', () => {
     await applyCanvasToolCall('propose_storyboard_plan', PLAN, undefined, undefined, 'doc-1')
     const ws = useWorkbenchStore.getState()
     expect(ws.workspaceMode).toBe('generation')
-    expect(ws.storyboardDesignsByDocumentId['doc-1'][0].plan).toEqual({ ...PLAN, aspectRatio: '16:9' })
+    expect(ws.storyboardDesignsByDocumentId['doc-1'][0].plan).toEqual({ ...PLAN, profileKey: 'genre.free-form' })
   })
 
   it('全新拆镜不会覆盖当前已确认的分镜设计', async () => {

@@ -13,7 +13,7 @@ import { toast } from '../../../ui/toast'
 import { logRendererCrash } from '../../../desktop/rendererLog'
 import { IconCoin, IconFileText, IconRobot, IconMovie, IconPhoto, IconUser } from '@tabler/icons-react'
 import { DecisionBar, DesignModal, type DesignModalProps, NOMI_OVERLAY_Z_INDEX, WorkbenchButton } from '../../../design'
-import { planRowTicked, selectTickedSpendPriceItems, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
+import { planRowTicked, selectTickedSpendPriceItems, useSpendConfirmStore, type SpendConfirmState, type SpendConfirmRequest } from './spendConfirm'
 import { ProductionContractSummary } from './ProductionContractSummary'
 import { MultiShotContractSummary } from './MultiShotContractSummary'
 import { AnchorCheckpointCard } from './AnchorCheckpointCard'
@@ -344,7 +344,7 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
       ) : null}
     </>,
     <DecisionBar
-      leading={pending.price ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} />
+      leading={pending.price ? <SpendConfirmEstimate price={pending.price} quoted={pending.quoted} planRows={pending.planRows} />
         : pending.quoted ? <PriceTotalsEstimate totals={priceTotalsForDisplay(pending.quoted)} board="cost.batch-card" /> : undefined}
       cancelLabel={pending.cancelLabel || cancelLabel}
       onCancel={decline}
@@ -375,8 +375,9 @@ function SpendConfirmCard({ pending }: { pending: NonNullable<SpendConfirmState[
  * 勾掉 / 勾上一项不重问，合计当场变。勾着却没有任何问价单的行计一项「价未知」（不丢、不当 0）。
  * 怎么印、估不出怎么说归共用费用块（和批量条同一个）。
  */
-function SpendConfirmEstimate({ price, planRows }: { price: readonly PriceCandidate[]; planRows: readonly PlanRow[] | undefined }): JSX.Element | null {
-  const items = usePriceCandidates(price)
+function SpendConfirmEstimate({ price, planRows, quoted }: { quoted: SpendConfirmRequest['quoted']; price: readonly PriceCandidate[]; planRows: readonly PlanRow[] | undefined }): JSX.Element | null {
+  const preview = usePriceCandidates(quoted ? [] : price)
+  const items = quoted ?? preview
   const totals = React.useMemo(() => {
     if (!items) return null
     const ofRow = items.map((item, index) => ({ ...item, rowId: price[index]?.rowId }))

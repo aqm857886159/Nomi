@@ -196,20 +196,22 @@ export function useBrowserAssetImportEffects({
   const { t } = useTranslation()
   const handleImport = React.useCallback((assets: readonly BrowserAssetCanvasImportItem[]) => {
     if (readOnly) return
-    const result = importBrowserAssetsToGenerationCanvas(assets, {
+    void importBrowserAssetsToGenerationCanvas(assets, {
       basePosition: getInsertionPosition(),
       categoryId: activeCategoryId,
+    }).then((result) => {
+      if (!result) return
+      if (result.createdCount === 0) {
+        toast(t('generationCommon.canvas.noImportableAssets'), 'info')
+        return
+      }
+      toast(
+        result.createdCount === 1
+          ? t('generationCommon.canvas.importedOne')
+          : t('generationCommon.canvas.importedMany', { count: result.createdCount }),
+        'success',
+      )
     })
-    if (result.createdCount === 0) {
-      toast(t('generationCommon.canvas.noImportableAssets'), 'info')
-      return
-    }
-    toast(
-      result.createdCount === 1
-        ? t('generationCommon.canvas.importedOne')
-        : t('generationCommon.canvas.importedMany', { count: result.createdCount }),
-      'success',
-    )
   }, [activeCategoryId, getInsertionPosition, readOnly, t])
 
   React.useEffect(() => subscribeBrowserAssetsImportToCanvas(handleImport), [handleImport])

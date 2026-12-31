@@ -13,6 +13,7 @@ import type { AutomationPolicy, ProductionArtifact, ProductionRun } from "../pro
 import type { GenerationAuthorizationProjectIdentity } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 import { generationPresentationOutcome, planShotIds, presentationIsOpen, queuedHandOversOfClosedPresentations, shotEverSent, undecidedShotIds } from "../shared/productionGenerationPresentation";
+import { latestJobForShot, queuedForProvider } from "../shared/productionShotJobs";
 import type { CanvasConsentShot, CanvasShotRuns, CanvasShotSubmitInput, CanvasShotRequest } from "./appIntegrationCanvasShot";
 import { installResendDecisions, type CanvasResendDecideInput } from "./canvasResendDecision";
 import type { CanvasReleasePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
@@ -68,7 +69,12 @@ export function listRecoverableCanvasRuns(projectDir: string, projectId: string)
   return openCanvasRunsForRecovery(projectDir, (error) => logWarn("production-run", "canvas-shot-open-index-unreadable", { projectId }, error));
 }
 
-/** 排队的那几镜被去掉 / 整批 ×：收回还没交的同意。 */
+/** 他让助手停：交给画布的这几笔里，确定没交到供应商手里的都停住。停完读账本才知道停住了几个。 */
+export function stopCanvasRuns(input: { projectId: string; canvasRunIds: readonly string[] }): Promise<void> {
+  return activeRuns().stopRuns(input);
+}
+
+/** 任务列表里停掉这几镜 / 整批，或一批跑完收回剩下的同意。 */
 export function withdrawCanvasShots(input: {
   projectId: string;
   runRecordIds: readonly string[];
@@ -114,7 +120,7 @@ export function consentedDraft(run: ProductionRun | null): run is ProductionRun 
 
 /**
  * 停这份生成是不是一样都收不回了（`cancel_job` 要不要弹确认卡只读它）：交过画布、至少一镜已经发给供应商，
- * 没有还排着队的画布同意（`consentedDraft`，和 `withdrawConsent` 收回时用的同一条判据）、没有还没绑上画布的交接，
+ * 没有还排着队的画布同意（`consentedDraft`，和 `withdrawConsent` 收回时用的同一条判据）、没有供应商忙着在排的、没有还没绑上画布的交接，
  * 开着的卡上也没有还能决定的镜。排队中和已在供应商门口在 Agent 那份账本上长得一样，只有画布那份单镜 Run 分得出。
  */
 export function stopHasNothingToRecall(run: ProductionRun, readCanvasRun: (canvasRunId: string) => ProductionRun | null | undefined): boolean {
@@ -127,7 +133,7 @@ export function stopHasNothingToRecall(run: ProductionRun, readCanvasRun: (canva
   return handOvers.every((entry) => {
     if (entry.settled) return true;
     const canvasRun = entry.canvasRunId === undefined ? undefined : readCanvasRun(entry.canvasRunId);
-    return canvasRun?.generationPlan !== undefined && !consentedDraft(canvasRun);
+    return canvasRun?.generationPlan !== undefined && !consentedDraft(canvasRun) && !queuedForProvider(latestJobForShot(canvasRun));
   });
 }
 

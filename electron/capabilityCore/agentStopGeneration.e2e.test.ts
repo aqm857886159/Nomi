@@ -4,6 +4,7 @@ import { createLaneApprovalGate } from "../agentLane/laneApprovalGate";
 import { createLaneExtendedDesktopPorts } from "../agentLane/laneExtendedDesktopPorts";
 import { extendedLaneInputs } from "../../tests/setup/extendedLanePorts";
 import type { PreparedExportWrite } from "./phase4SurfaceTransportAdapters";
+import { sentWithin, vendorRefusal } from "./canvasShotTestUtils";
 import { GENERATION_METHODS } from "../shared/agentCapabilities/generation";
 import { OPERATION_ID, PROJECT_ID, callTool, resetSpendFixture, settleMicrotasks, shotsDraft, spendWorld } from "./agentPanelSpendConfirmTestUtils";
 
@@ -12,7 +13,8 @@ import { OPERATION_ID, PROJECT_ID, callTool, resetSpendFixture, settleMicrotasks
 
 afterEach(resetSpendFixture);
 
-type Stopped = { ok: boolean; result: { operation: { state: string; stop?: { alreadySent: Array<{ number: number }>; notSent: Array<{ number: number }> } } } };
+type Shots = Array<{ number: number }>;
+type Stopped = { ok: boolean; result: { operation: { state: string; stop?: { alreadySent: Shots; notSent: Shots; unclear?: Shots } } } };
 
 const numbers = (entries: ReadonlyArray<{ number: number }> | undefined) => (entries ?? []).map((entry) => entry.number);
 
@@ -72,6 +74,30 @@ describe("Agent 停生成：交给画布之后", () => {
     world.renderer.releaseDispatch();
     await world.renderer.drain();
     expect(world.vendor.executes).toEqual([]);
+  });
+
+  it("第 2 镜供应商说忙、排着再试：照旧先问他；停了一次都不再发", async () => {
+    const world = spendWorld();
+    await shotsDraft(world, [{}, {}]);
+    const original = world.vendor.answer;
+    world.vendor.answer = async (call) => { if (call > 1) throw vendorRefusal(429); return original(call); };
+    await world.generate();
+    await world.renderer.drain();
+    expect(await asksFirst(world)).toBe(true);
+    const operation = await stop(world);
+    expect([numbers(operation.stop?.alreadySent), numbers(operation.stop?.notSent)]).toEqual([[1], [2]]);
+    expect(await sentWithin(() => world.sentShots().length, 1_600)).toBe(0);
+  });
+
+  it("供应商没有回音的那一镜：单列说不清，不算停了", async () => {
+    const world = spendWorld();
+    await shotsDraft(world, [{}]);
+    world.vendor.answer = async () => { throw vendorRefusal(504); };
+    await world.generate();
+    await world.renderer.drain();
+    const operation = await stop(world);
+    expect(operation.state).not.toBe("cancelled");
+    expect(operation.stop).toMatchObject({ alreadySent: [], notSent: [], unclear: [{ number: 1 }] });
   });
 
   it("没交给过画布的草稿：照旧取消，不带逐镜清单", async () => {

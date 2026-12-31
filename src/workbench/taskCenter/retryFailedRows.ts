@@ -10,7 +10,7 @@ import { regionEditExecutionNode } from '../generationCanvas/regionEdit/regionEd
 import { unsendableNow } from '../generationCanvas/runner/approvedCanvasRequest'
 import { confirmAndRunNode } from '../generationCanvas/runner/generationRunController'
 import { planCanvasGenerationScope } from '../generationCanvas/runner/generationScopeFacts'
-import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, spendCostKindForNodes, withGenerationEtaStats } from '../generationCanvas/spend/spendConfirm'
+import { type CardPrices, confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, spendCostKindForNodes, withGenerationEtaStats } from '../generationCanvas/spend/spendConfirm'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { planQuotes } from '../generationCanvas/spend/shownQuote'
 import { priceCandidateOf } from '../generationCanvas/spend/useNodePricePreview'
@@ -79,7 +79,9 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
     ...regenerateQuotes,
     ...oneOffs.map(({ nodeId, run }) => { const node = nodesById.get(nodeId); return node ? priceCandidateOf(node, graph, run) : { rowId: nodeId, request: null } }),
   ]
+  const held: { card?: CardPrices } = {}
   const ok = await confirmGenerationSpend(spendNodes, {
+    onPriceConfirmed: card => { held.card = card },
     project,
     initiator: 'user',
     price,
@@ -90,11 +92,17 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
     ].filter(Boolean).join('\n'),
     confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
   })
-  if (!ok || !isProjectExecutionContextCurrent(project)) return []
-  const sends = [
-    ...(regenerate.length ? [{ nodeIds: regenerate, send: confirmAndRunPlan(plan, { placement, initiator: 'user', shown: new Map(regenerateQuotes.map((quote) => [quote.rowId, quote])), unsendable }) }] : []),
-    ...oneOffs.map(({ nodeId, run }) => ({ nodeIds: [nodeId], send: confirmAndRunNode(nodeId, { initiator: 'user', ...run }) })),
-  ]
-  const settled = await Promise.allSettled(sends.map(({ send }) => send))
-  return settled.flatMap((result, index) => (result.status === 'rejected' ? sends[index].nodeIds.map((nodeId) => ({ nodeId, error: result.reason })) : []))
+  try {
+    if (!ok || !isProjectExecutionContextCurrent(project)) return []
+    const shown = new Map(regenerateQuotes.map(quote => [quote.rowId, held.card?.shown.get(quote) ?? quote]))
+    const sends = [
+      ...(regenerate.length ? [{ nodeIds: regenerate, send: confirmAndRunPlan(plan, { placement, initiator: 'user', shown, unsendable }) }] : []),
+      ...oneOffs.map(({ nodeId, run }, index) => {
+        const quoted = held.card?.shown.get(price[regenerateQuotes.length + index])
+        return { nodeIds: [nodeId], send: confirmAndRunNode(nodeId, { initiator: 'user', ...run, ...(quoted ? { shown: quoted } : {}) }) }
+      }),
+    ]
+    const settled = await Promise.allSettled(sends.map(({ send }) => send))
+    return settled.flatMap((result, index) => (result.status === 'rejected' ? sends[index].nodeIds.map((nodeId) => ({ nodeId, error: result.reason })) : []))
+  } finally { held.card?.release() }
 }

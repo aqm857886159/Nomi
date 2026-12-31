@@ -1,4 +1,5 @@
 import React from 'react'
+import i18n from '../../i18n'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProductionStatus } from './useProductionStatus'
@@ -51,7 +52,9 @@ describe('production command feedback', () => {
     expect(mocks.notify).toHaveBeenCalledTimes(2)
     for (const [input] of mocks.notify.mock.calls) {
       expect(input).toMatchObject({ identity: 'production-run:project-1:run-1', level: 'inline', type: 'error' })
-      expect(input.message).toContain('Revision changed; retry')
+      expect(input.message).toContain(i18n.t('generationCommon.production.control.failed'))
+      expect(input.message).toContain(i18n.t('generationCommon.production.description.submissionUnknown'))
+      expect(input.message).not.toContain('Revision changed; retry')
       expect(input.present).toBeTypeOf('function')
     }
     expect(mocks.confirm).not.toHaveBeenCalled()

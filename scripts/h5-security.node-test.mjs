@@ -99,13 +99,14 @@ test('task IPC keeps submissions and canvas consent but exposes no renderer gran
   const { registerTaskIpcHandlers } = load('electron/tasks/taskIpcHandlers.ts', {
     electron: { ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) } },
     '../quitTeardown': { registerQuitDrain() {} },
+    '../capabilityCore/canvasResendDecision': { createCanvasCardQuotes: () => ({}) },
   })
   registerTaskIpcHandlers()
   const { runtimeBridge } = load('electron/preload/runtimeBridge.ts', {
     electron: { ipcRenderer: { invoke: (channel) => channel } },
     './ipcCall': { taskEventSubscription: () => () => {} },
   })
-  for (const method of ['run', 'canvasConsent', 'canvasSubmit']) {
+  for (const method of ['run', 'canvasQuote', 'canvasConsent', 'canvasSubmit']) {
     assert.equal(typeof handlers.get(runtimeBridge.tasks[method]({})), 'function')
   }
   assert.deepEqual([...handlers.keys()].filter((name) => /grant|mint/i.test(name)), [])

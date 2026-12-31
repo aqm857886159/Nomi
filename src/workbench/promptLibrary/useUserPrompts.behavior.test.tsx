@@ -7,6 +7,7 @@
  * 直调 API 写口、根本不经 hook。所以这里的写都是**直调 API**，不走 hook 的 add / update / remove / restore。
  */
 import React from 'react'
+import i18n from '../../i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createReactTestRenderer } from '../ai/v4/testReactRenderer'
 
@@ -304,10 +305,13 @@ describe('useUserPrompts · 什么时候读盘', () => {
     await settle(view.renderer)
     expect(view.items()).toEqual(['A'])
 
-    disk.readFailure.message = 'offline'
+    disk.readFailure.message = 'EIO C:/fixture/private-prompts.txt'
     view.probe.current!.reload()
     await settle(view.renderer)
-    expect(view.probe.current).toMatchObject({ loading: false, error: 'offline' })
+    expect(view.probe.current?.loading).toBe(false)
+    expect(view.probe.current?.error).toContain(i18n.t('runtime.promptLibrary.ownLoadFailed'))
+    expect(view.probe.current?.error).toContain(i18n.t('runtime.promptLibrary.readAgain'))
+    expect(view.probe.current?.error).not.toContain('private-prompts.txt')
     expect(view.items()).toEqual(['A'])
 
     disk.readFailure.message = null

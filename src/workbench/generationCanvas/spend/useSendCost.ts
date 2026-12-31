@@ -81,9 +81,9 @@ export function resolveQuoteVendorDisplayName(vendorKey: string | undefined, pay
 }
 
 /** 第二次出高清确认框主按钮上的价（一次性读，单位同发送键）：估不出 / 不走公开价 → undefined（按钮只写字，不印数、不写 0）。 */
-export async function sampleFinalCredits(sample: SampleFacts, resolution: string, locale: string): Promise<string | undefined> {
+export async function sampleFinalCredits(sample: SampleFacts, resolution: string, locale: string, shown?: VendorPricePreview | null): Promise<string | undefined> {
   const input = sampleFinalPriceRequest(sample, resolution)
-  const quote = await readPricePreviewOnce(input)
+  const quote = shown === undefined ? await readPricePreviewOnce(input) : shown
   const state = sendCostState({ vendorKey: input?.vendorKey, quote, pending: false }, { idle: true })
   if (state.kind !== 'quote') return undefined
   return sendCostPrinted(state.quote, locale, getSendCostUnit(), i18next.t.bind(i18next)).text

@@ -1,9 +1,9 @@
-# 长等待交给 shell 哨兵，别交给子 agent
+# 长等待别交给子 agent
 
 > 📎 教训 · 首次记录 2026-09-03 · 状态：现行
 > **触发场景**：要派活但前置条件还没就绪（机器负载高、CI 在跑、别的班占着资源），你正想在任务书里写「等窗口开了再跑」。
 
-**结论**：**「等一个条件成立」这件事本身不要交给子 agent**——不管哪个模型，它都会发明一种错误的等法然后交卷。把等待写成 `nohup` 后台 shell 循环，条件满足时自己执行，结果落哨兵文件；编排者只读哨兵。
+**结论**：**「等一个条件成立」这件事本身不要交给子 agent**——不管哪个模型，它都会发明一种错误的等法然后交卷。派活的人自己等，条件满足了再派。
 
 ## 三种实测过的死法（同一天，同一个战役）
 
@@ -15,30 +15,11 @@
 
 三种都写在任务书里明令禁止过，还是复发——**说明这不是纪律问题，是模型的心智模型问题**：子 agent 的世界里「最终文本 = 报告 = 终局」，它没有"挂起再唤醒"的能力，所以一遇到长等待就会即兴发明。
 
-## 正确写法
+## 怎么用
 
-编排者自己挂后台哨兵，agent 只负责「条件已就绪之后的那段活」：
-
-```bash
-rm -f /tmp/<name>-<worktree>.exit /tmp/<name>-<worktree>.log
-nohup bash -c '
-for i in $(seq 1 90); do
-  BENCH=$(pgrep -f canvas-performance-benchmark | wc -l | tr -d " ")
-  LOAD=$(uptime | sed "s/.*load averages*: *//" | awk "{print \$1}")
-  if [ "$BENCH" = "0" ] && awk -v l="$LOAD" "BEGIN{exit !(l < 15)}"; then
-    cd <worktree> && node tests/ux/<walkthrough>.walk.mjs > /tmp/<name>.log 2>&1
-    echo $? > /tmp/<name>.exit; exit 0
-  fi
-  sleep 60
-done
-echo 99 > /tmp/<name>.exit   # 99 = 窗口始终没开，别把它当成功
-' > /dev/null 2>&1 &
-```
-
-要点：
-- **超时哨兵值要能和成功/失败区分开**（这里用 99），否则「没等到」会被读成「跑过了」。
-- 哨兵/日志文件名**带 worktree 后缀**——并行会话会串写同名 `/tmp` 文件（见 [`tmp-log-paths-collide-across-parallel-sessions.md`](tmp-log-paths-collide-across-parallel-sessions.md)）。
-- 若非要让 agent 自己等：任务书必须写死「**每完成一个单元立即 commit**，等窗口期间不许空转不 commit」——Codex 那次就是零 commit 死在等待里。Claude 子线每次等待还要压在 4 分钟以内，超过缓存寿命整段上下文要重写，见 [`read-official-cache-rules-before-designing-lines.md`](read-official-cache-rules-before-designing-lines.md)。
+- 派活的人用工具自带的后台运行（`run_in_background`）等，每圈都有 `sleep`，交回前按 pid 停掉；不用 `nohup … &` 甩到后台（[漏过 64GB 内存](leftover-dev-server-eats-all-memory.md)）。
+- 等不到要有自己的退出码，别让「没等到」读成「跑过了」。
+- 非要让干活的人自己等：任务书写死「每完成一个单元立即提交」。Claude 每次等待压在 4 分钟以内，超过缓存寿命整段上下文要重写，见 [`read-official-cache-rules-before-designing-lines.md`](read-official-cache-rules-before-designing-lines.md)。
 
 ## 配套事实：CI 不会替你跑新入库的走查
 

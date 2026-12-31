@@ -202,7 +202,7 @@ try {
 
       const unitBtn = composer.locator('[data-send-cost="credits"]')
       // 积分也是估价：写「约」（用户 12-20 拍板），单位写成字（12-27）。
-      const expectedCredits = sendCostText(locale, '1.95')
+      const expectedCredits = sendCostText(locale, '1.95', 'about', { bar: true })
       const cnyPure = `¥${(0.195 * FX_RATE).toFixed(2)}`
       const ratePair = `$1 ≈ ¥${FX_RATE}`
       await expect(unitBtn, 'board:ModelSurfaces/cost.send-pill').toHaveText(expectedCredits, { timeout: stationTimeout() })
@@ -278,7 +278,7 @@ try {
 
       // 3) 切到人民币（紧凑 约 ¥1.31）+ 悬停核对（含参考汇率出处日期、3 短行、宽度 <= 460px、G7 按句换行）
       await clickOrFail(cnyOption, 'switch to CNY')
-      const expectedCny = sendCostText(locale, cnyPure)
+      const expectedCny = sendCostText(locale, cnyPure, 'about', { bar: true })
       await expect(unitBtn).toHaveText(expectedCny, { timeout: stationTimeout() })
       await expect(unitBtn).toHaveAttribute('data-send-cost-unit', 'cny')
       await win.mouse.move(20, 20, { steps: 2 })
@@ -314,7 +314,7 @@ try {
       // 4) 切到美元（紧凑 约 $0.195）
       await clickOrFail(unitBtn, 'reopen unit menu for USD')
       await clickOrFail(win.locator('[data-menu-item="send-cost-unit-usd"]').first(), 'switch to USD')
-      const expectedUsd = sendCostText(locale, '$0.195')
+      const expectedUsd = sendCostText(locale, '$0.195', 'about', { bar: true })
       await expect(unitBtn).toHaveText(expectedUsd, { timeout: stationTimeout() })
       await expect(unitBtn).toHaveAttribute('data-send-cost-unit', 'usd')
       await screenshotSettled(win, { path: shotPath('usd') })
@@ -329,7 +329,7 @@ try {
       await pickModel(/^Seedance 2\.0$/, 'Seedance 2.0')
       await setParam('resolution', '1080p')
       await setParam('duration', 15)
-      const fullCost = sendCostText(locale, '53.16')
+      const fullCost = sendCostText(locale, '53.16', 'about', { bar: true })
       await expect(unitBtn).toHaveText(fullCost, { timeout: stationTimeout() })
       if (locale === 'zh-CN') {
         // 位置不够时方式格收成图标，名字在悬停和读屏里：格子还在、读得出是哪种方式就行。

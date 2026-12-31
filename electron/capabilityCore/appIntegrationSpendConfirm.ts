@@ -190,7 +190,8 @@ export function createPendingSpendActions(deps: PendingSpendActionDeps) {
     if (requested.some((shotId) => onCard.get(shotId)!.offer !== "undecided" && onCard.get(shotId)!.offer !== "not_sent")) return quoteChanged();
     try {
       await deps.handOver({ projectId: input.projectId, runId: input.operationId, shotIds: requested, by: "gesture",
-        ...(input.inputStamps ? { inputStamps: input.inputStamps } : {}) });
+        ...(input.inputStamps ? { inputStamps: input.inputStamps } : {}),
+        ...(input.priceQuoteIds ? { priceQuoteIds: input.priceQuoteIds } : {}) });
       return { ok: true, code: "handed_over" };
     } catch (error) {
       return failed(error);

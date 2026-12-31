@@ -1,3 +1,4 @@
+import { userFailureText } from '../../../workbench/observability/userText'
 import { requestProjectAssetDeletion } from '../../../workbench/assets/assetFileDeletion'
 // Tray deletion uses the same domain command and feedback as the asset library.
 import React from 'react'
@@ -218,7 +219,7 @@ export function useBrowserAssetActions({
         if (relativePaths.length > 0) await refreshPersistedAssets()
       } catch (error) {
         logRendererError('browser-asset-delete-failed', error)
-        report(error instanceof Error ? error.message : t('browserAssets.deleteFailedPermission'))
+        report(userFailureText('browserAssets.deleteFailed', error))
       } finally {
         deleteInFlightRef.current = false
       }

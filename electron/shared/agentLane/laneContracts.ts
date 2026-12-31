@@ -193,6 +193,7 @@ export type LaneMetric =
   | { readonly state: 'not-applicable'; readonly reason: LaneMetricNotApplicableReason }
 
 export type LaneMetricUnknownReason =
+  | 'incomplete-cost-history'
   /** 一条结算过的助手回复都还没有（首轮）。此时任何数都还没产生，估算又不含系统提示词与工具 schema。 */
   | 'no-settled-turn'
   /** 目录里这个模型没有 per-token 价目（`Model.tokenPricing` 缺席）。 */
@@ -201,6 +202,8 @@ export type LaneMetricUnknownReason =
   | 'provider-omits-reasoning'
 
 export type LaneMetricNotApplicableReason =
+  /** 本地助手的费用不在这里结算。 */
+  | 'local-assistant'
   /** 目录明说这个模型不按 token 计费。 */
   | 'model-is-free'
   /** `getSupportedThinkingLevels(model)` 只返回 `["off"]` —— 这个模型没有推理这回事。 */
@@ -255,6 +258,11 @@ export interface LaneUsage {
    * 判据改为目录声明的 `NomiPricingBasis`（`electron/shared/agentLane/laneModelConfig.ts`）。
    */
   readonly cost: LaneMetric
+  /** 当前分支最近一次创作者输入及其请求估值。以下金额同为美元，不代表实扣。 */
+  readonly turnId?: string
+  readonly turnCost?: LaneMetric
+  /** 项目内保留的所有助手对话，含整理。不含生图、视频或预留。 */
+  readonly projectCost?: LaneMetric
   /** 这段对话现在占了多少、能装多少、到多少自动整理。 */
   readonly context: LaneContextUsage
   /**

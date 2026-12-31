@@ -22,6 +22,7 @@ import { createPiGenerationTransportAdapterForTest as createPiGenerationTranspor
 import { residentRunFacts } from "./residentGenerationAdapterFactory";
 import { installCanvasShotRuns, withdrawQueuedHandOvers, type CanvasConsentShot, type CanvasShotRequest } from "./appIntegrationCanvasShot";
 import { createCanvasHandOver } from "./canvasHandOver";
+import { stopCanvasRuns } from "./canvasShotRunApi";
 import { HAND_OVER_SHOTS_OP } from "../shared/contracts/canvasHandOver";
 import { setupCanvasShots } from "./canvasShotTestUtils";
 import type { CanvasTransport } from "./canvasTransportProvider";
@@ -328,6 +329,7 @@ export function spendWorld(options: SpendWorldOptions = {}) {
   });
   const operations = createProductionGenerationOperationStore(owner, {
     listRuns: repository.listRuns,
+    stopCanvasRuns: (projectId, canvasRunIds) => stopCanvasRuns({ projectId, canvasRunIds }),
     onPlanChanged: (projectId, operationId) => canvasLanding.landDraftOnCanvas(projectId, operationId),
   }) as GenerationOperationStore;
   // 与 appIntegration 同一条订阅：Agent 那一次出价从哪条路关的，排队的交接都当场收回。
