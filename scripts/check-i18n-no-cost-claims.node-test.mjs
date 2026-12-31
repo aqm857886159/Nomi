@@ -65,15 +65,17 @@ test('结果不明的「可能扣费」只放行登记键的精确原句：改�
   assert.deepEqual(otherKey.hits.map((h) => `${h.locale}:${h.key}`), ['zh-CN:other', 'en:other'])
 })
 
-test('试跑停止那句：登记的整句绿；「可能」换成「会」、挪到别的键都红', () => {
-  const key = 'onboardingProviders.customCall.testCancelled'
-  const { 'zh-CN': zh, en } = CHARGE_RISK_DISCLOSURE_EXACT[key]
-  const scan = (zhValue, enValue, leaf = 'testCancelled') => scanDictionaries(dict(
-    { onboardingProviders: { customCall: { [leaf]: zhValue } } }, { onboardingProviders: { customCall: { [leaf]: enValue } } })).hits.map((h) => h.locale)
-  assert.deepEqual(scan(zh, en), [])
-  assert.deepEqual(scan(zh.replace('可能', '会'), en.replace('may still', 'will')), ['zh-CN', 'en'])
-  assert.deepEqual(scan(zh, en, 'testFailed'), ['zh-CN', 'en'])
-})
+for (const state of ['testCancelled', 'testMissingResult']) {
+  test(`试跑 ${state} 的收费风险只接受登记原句，不允许改成一定会收或挪去别处`, () => {
+    const key = `onboardingProviders.customCall.${state}`
+    const { 'zh-CN': zh, en } = CHARGE_RISK_DISCLOSURE_EXACT[key]
+    const scan = (zhValue, enValue, leaf = state) => scanDictionaries(dict(
+      { onboardingProviders: { customCall: { [leaf]: zhValue } } }, { onboardingProviders: { customCall: { [leaf]: enValue } } })).hits.map((h) => h.locale)
+    assert.deepEqual(scan(zh, en), [])
+    assert.deepEqual(scan(zh.replace('可能', '会'), en.replace('may still', 'will')), ['zh-CN', 'en'])
+    assert.deepEqual(scan(zh, en, 'testFailed'), ['zh-CN', 'en'])
+  })
+}
 
 test('只在本机做的事可以说「不花钱」：只放行登记键的精确原句，改字、换键都红', () => {
   const { 'zh-CN': zh, en } = LOCAL_ONLY_NO_COST_EXACT['firstFilm.screen.noAccount']

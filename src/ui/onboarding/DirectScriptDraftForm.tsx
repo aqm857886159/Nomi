@@ -1,3 +1,4 @@
+import { userFailureText } from '../../workbench/observability/userText'
 import React, { type JSX } from 'react'
 import { PasswordInput } from '@mantine/core'
 import { useTranslation } from 'react-i18next'
@@ -64,12 +65,10 @@ export function DirectScriptDraftForm({
         modelKey: modelKey.trim(),
         kind,
       })
-      if (!result.ok) throw new Error(result.error)
+      if (!result.ok) return setError(userFailureText('onboardingProviders.customCall.directDraft.createFailed', result.error))
       onCreated(result.identity)
     } catch (cause) {
-      setError(t('onboardingProviders.customCall.directDraft.createFailed', {
-        message: cause instanceof Error ? cause.message : String(cause),
-      }))
+      setError(userFailureText('onboardingProviders.customCall.directDraft.createFailed', cause))
     } finally {
       setSaving(false)
     }

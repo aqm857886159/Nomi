@@ -192,6 +192,10 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
     'zh-CN': '上一次还没结束。\n再发一次可能会再扣一次钱。',
     en: 'The last request has not finished.\nSending it again may charge you again.',
   }),
+  'onboardingProviders.customCall.testMissingResult': Object.freeze({
+    'zh-CN': '试跑结果还未确认。再次试跑前，请先查看服务商的请求记录。请求如果已经发出，服务商可能照常计费。',
+    en: 'The test outcome is unconfirmed. Check the provider’s request history before testing again. If the request was already sent, the provider may still charge for it.',
+  }),
   'onboardingProviders.customCall.testCancelled': Object.freeze({
     'zh-CN': '试跑已停止，脚本草稿仍保留。请求如果已经发出，服务商可能照常计费。',
     en: 'Test run stopped. Your script draft is still here. If the request was already sent, the provider may still charge for it.',

@@ -1,4 +1,5 @@
 /** 自定义调用编辑器：材料辅助生成，脚本与供应商配置才是持久化内容。 */
+import { userFailureText } from '../../workbench/observability/userText'
 import React, { type JSX } from 'react'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
@@ -17,7 +18,7 @@ import {
 } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { getTextBrain } from '../../workbench/api/promptLibraryApi'
-import { runWorkbenchTextTaskStream, textTaskFailureText } from '../../workbench/api/taskApi'
+import { runWorkbenchTextTaskStream } from '../../workbench/api/taskApi'
 import { stripCodeFences } from './customCallIntent'
 import { configPatchFromRows, configRowsFromMaskedEntries, hasCustomConfig, type CustomConfigRow } from './customCallConfig'
 import {
@@ -193,7 +194,7 @@ export function CustomCallEditor({
         else setAiError(t('onboardingProviders.customCall.aiEmpty'))
       } catch (e) {
         if (ctrl.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return
-        setAiError(textTaskFailureText(e) || String(e))
+        setAiError(userFailureText('onboardingProviders.customCall.aiFailed', e))
       } finally {
         setAiRunning(false)
         abortRef.current = null
@@ -204,12 +205,14 @@ export function CustomCallEditor({
 
   const persistVendorConfig = React.useCallback(() => {
     if (!target || !bridge?.modelCatalog.customCallConfigSave) {
-      throw new Error(t('onboardingProviders.customCall.directDraft.unavailable'))
+      setSaveError(t('onboardingProviders.customCall.directDraft.unavailable'))
+      return false
     }
     const masked = bridge.modelCatalog.customCallConfigSave(target.vendorKey, {
       entries: configPatchFromRows(configRows),
     })
     setConfigRows(configRowsFromMaskedEntries(masked))
+    return true
   }, [target, bridge, configRows, t])
 
   const saveTestedScript = React.useCallback(() => {
@@ -217,16 +220,16 @@ export function CustomCallEditor({
     setSaveError('')
     try {
       const trimmed = script.trim()
-      if (!trimmed) throw new Error(t('onboardingProviders.customCall.directDraft.scriptRequired'))
-      persistVendorConfig()
+      if (!trimmed) return setSaveError(t('onboardingProviders.customCall.directDraft.scriptRequired'))
+      if (!persistVendorConfig()) return
       if (target.draft) {
         const result = bridge.modelCatalog.customCallDraftFinalize?.({
           vendorKey: target.vendorKey,
           modelKey: target.modelKey,
           script: trimmed,
         })
-        if (!result) throw new Error(t('onboardingProviders.customCall.directDraft.unavailable'))
-        if (!result.ok) throw new Error(result.error)
+        if (!result) return setSaveError(t('onboardingProviders.customCall.directDraft.unavailable'))
+        if (!result.ok) return setSaveError(userFailureText('modelSetup.saveFailed', result.error))
       } else {
         bridge.modelCatalog.upsertModel({
           vendorKey: target.vendorKey,
@@ -239,9 +242,7 @@ export function CustomCallEditor({
       if (requiresCapabilitySetup && onContinueCapability) onContinueCapability()
       else onClose()
     } catch (e) {
-      setSaveError(
-        t('onboardingProviders.customCall.saveFailed', { message: e instanceof Error ? e.message : String(e) }),
-      )
+      setSaveError(userFailureText('modelSetup.saveFailed', e))
     }
   }, [target, bridge, testPassed, script, persistVendorConfig, requiresCapabilitySetup, selectedModeId, onSaved, onContinueCapability, onClose, t])
 
@@ -250,8 +251,8 @@ export function CustomCallEditor({
     setSaveError('')
     try {
       const trimmed = script.trim()
-      if (!trimmed) throw new Error(t('onboardingProviders.customCall.directDraft.scriptRequired'))
-      persistVendorConfig()
+      if (!trimmed) return setSaveError(t('onboardingProviders.customCall.directDraft.scriptRequired'))
+      if (!persistVendorConfig()) return
       bridge.modelCatalog.upsertModel({
         vendorKey: target.vendorKey,
         modelKey: target.modelKey,
@@ -261,9 +262,7 @@ export function CustomCallEditor({
       onSaved()
       onClose()
     } catch (e) {
-      setSaveError(t('onboardingProviders.customCall.saveFailed', {
-        message: e instanceof Error ? e.message : String(e),
-      }))
+      setSaveError(userFailureText('modelSetup.saveFailed', e))
     }
   }, [target, bridge, script, persistVendorConfig, selectedModeId, onSaved, onClose, t])
 
@@ -288,9 +287,7 @@ export function CustomCallEditor({
       onSaved()
       onClose()
     } catch (e) {
-      setSaveError(
-        t('onboardingProviders.customCall.saveFailed', { message: e instanceof Error ? e.message : String(e) }),
-      )
+      setSaveError(userFailureText('onboardingProviders.customCall.removeFailed', e))
     }
   }, [target, bridge, selectedModeId, selectedScopeLabel, onSaved, onClose, t])
 
@@ -314,7 +311,7 @@ export function CustomCallEditor({
       await navigator.clipboard.writeText(String(instruction))
       setBriefCopied(true)
     } catch {
-      setSaveError(t('onboardingProviders.customCall.saveFailed', { message: 'clipboard' }))
+      setSaveError(t('onboardingProviders.assistedOnboarding.task.copyFailed'))
     }
   }, [target, bridge, material, script, selectedMode, lastError, t])
 
@@ -341,14 +338,12 @@ export function CustomCallEditor({
       return
     }
     try {
-      persistVendorConfig()
+      if (!persistVendorConfig()) return
       await runTest()
     } catch (error) {
-      setSaveError(t('onboardingProviders.customCall.saveFailed', {
-        message: error instanceof Error ? error.message : String(error),
-      }))
+      setSaveError(userFailureText('modelSetup.saveFailed', error))
     }
-  }, [testBusy, cancelTest, persistVendorConfig, runTest, t])
+  }, [testBusy, cancelTest, persistVendorConfig, runTest])
   React.useEffect(() => {
     if (test.phase !== 'done') return
     window.requestAnimationFrame(() => testResultRef.current?.scrollIntoView({ block: 'nearest' }))
@@ -503,7 +498,9 @@ export function CustomCallEditor({
           <div className="flex flex-col gap-2">
             {testBusy ? (
               <span role="status" className="text-micro leading-relaxed text-nomi-ink-40">
-                {t('onboardingProviders.customCall.testRunningHint')}
+                {test.phase === 'cancelling'
+                  ? t(test.unconfirmed ? 'onboardingProviders.customCall.testMissingResult' : 'onboardingProviders.customCall.testStopping')
+                  : t('onboardingProviders.customCall.testRunningHint')}
               </span>
             ) : null}
             {test.phase === 'done' ? (
@@ -537,9 +534,9 @@ export function CustomCallEditor({
                     {test.text}
                   </div>
                 ) : null}
-                {!test.ok && test.errorMessage ? (
+                {!test.ok && test.notice ? (
                   <div className="select-text break-words rounded-nomi-sm bg-nomi-ink-05 p-2 font-nomi-mono text-micro text-nomi-ink-80">
-                    {test.errorMessage}
+                    {test.notice}
                   </div>
                 ) : null}
                 {test.ok && test.assets.length > 0 ? (
@@ -592,7 +589,7 @@ export function CustomCallEditor({
                         {entry.errorMessage ? (
                           <div className="select-text break-all rounded-nomi-sm bg-nomi-ink-05 p-1.5 font-nomi-mono text-micro text-workbench-danger">
                             <span className="text-nomi-ink-40">{t('onboardingProviders.customCall.transcriptError')}：</span>
-                            {entry.errorMessage}
+                            {userFailureText(null, entry.errorMessage, 'onboardingProviders.customCall.testCheckScript')}
                           </div>
                         ) : null}
                       </div>

@@ -1,6 +1,7 @@
+import { userFailureText } from '../../workbench/observability/userText'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CustomCallTestResult } from '../../desktop/modelCatalogBridgeTypes'
+import type { CustomCallBridge, CustomCallTestResult } from '../../desktop/modelCatalogBridgeTypes'
 import i18n from '../../i18n'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { notify } from '../notificationPolicy'
@@ -36,18 +37,31 @@ export function useCustomCallCatalogModel(
   return catalogModel
 }
 
+type TestReply = Awaited<ReturnType<NonNullable<CustomCallBridge['customCallTestRun']>>>
+
+// 桥接调用本身也可能同步抛错。无论何种通道失败，都无法据此断言请求是否发出。
+async function readReply(request: () => Promise<TestReply> | undefined): Promise<TestReply> {
+  try {
+    return (await request()) ?? null
+  } catch {
+    return null
+  }
+}
+
 export type CustomCallTestRunState =
   | { phase: 'idle' }
-  | { phase: 'running' | 'cancelling'; runId: string }
+  | { phase: 'running'; runId: string }
+  | { phase: 'cancelling'; runId: string; unconfirmed?: boolean }
   // transcript 为 null = 不知道发没发（停止、IPC 出错、没拿到结果）；主进程交回的空数组才是「没发」。
-  | ({ phase: 'done' } & Omit<CustomCallTestResult, 'transcript'> & { transcript: CustomCallTestResult['transcript'] | null })
+  | ({ phase: 'done'; notice?: string } & Omit<CustomCallTestResult, 'transcript'> & { transcript: CustomCallTestResult['transcript'] | null })
 
-const failedResult = (message: string): CustomCallTestRunState => ({
+const failedResult = (message: string, transcript?: CustomCallTestResult['transcript']): CustomCallTestRunState => ({
   phase: 'done',
   ok: false,
   assets: [],
   errorMessage: message,
-  transcript: null,
+  notice: message,
+  transcript: transcript?.length ? transcript : null,
   durationMs: 0,
 })
 
@@ -67,76 +81,73 @@ export function useCustomCallTestRun({
   const { t } = useTranslation()
   const bridge = getDesktopBridge()
   const [test, setTest] = React.useState<CustomCallTestRunState>({ phase: 'idle' })
-  const generationRef = React.useRef(0)
-  const activeRunIdRef = React.useRef<string | null>(null)
+  const active = React.useRef<{ id: string; stopping: boolean } | null>(null)
   const identityKey = `${target?.vendorKey ?? ''}\0${target?.modelKey ?? ''}\0${selectedMode?.id ?? ''}\0${script}`
 
   React.useEffect(() => {
     setTest({ phase: 'idle' })
     return () => {
-      const activeRunId = activeRunIdRef.current
-      activeRunIdRef.current = null
-      generationRef.current += 1
-      if (!activeRunId) return
-      void bridge?.modelCatalog.customCallTestCancel?.({ runId: activeRunId })
-      // 编辑器关掉了，停下来的那句话没地方写，只能送到外面说：这一单可能已经扣了钱。
+      const run = active.current
+      active.current = null
+      if (!run) return
+      // 离开编辑器后不再等待回执，即使通道断开也要让人知道可能已发出。
+      if (!run.stopping) void readReply(() => bridge?.modelCatalog.customCallTestCancel?.({ runId: run.id }))
       notify({
-        identity: `custom-call-test:${activeRunId}`,
+        identity: `custom-call-test:${run.id}`,
         reason: 'cancelled',
         level: 'background',
         type: 'warning',
-        message: i18n.t('onboardingProviders.customCall.testCancelled'),
+        message: i18n.t('onboardingProviders.customCall.testMissingResult'),
         actionLabel: i18n.t('appBar.openModelAccess'),
         onAction: () => window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'models' } })),
       })
     }
   }, [bridge, identityKey])
 
-  const runTest = React.useCallback(async () => {
-    if (!target || !bridge?.modelCatalog.customCallTestRun || !script.trim()) return
-    if (test.phase === 'running' || test.phase === 'cancelling') return
-    const generation = generationRef.current + 1
-    const testRunId = `custom-call-test-${globalThis.crypto.randomUUID()}`
-    generationRef.current = generation
-    activeRunIdRef.current = testRunId
-    setTest({ phase: 'running', runId: testRunId })
-    try {
-      const snapshot = await bridge.modelCatalog.customCallTestRun({
-        runId: testRunId,
-        vendorKey: target.vendorKey,
-        modelKey: target.modelKey,
-        script,
-        ...(selectedMode ? { taskKind: selectedMode.taskKind, modeId: selectedMode.id } : {}),
-      })
-      if (generation !== generationRef.current) return
-      const result = snapshot?.result
-      setTest(result ? { phase: 'done', ...result } : failedResult(t('onboardingProviders.customCall.testMissingResult')))
-    } catch (error) {
-      if (generation !== generationRef.current) return
-      setTest(failedResult(error instanceof Error ? error.message : String(error)))
-    } finally {
-      if (activeRunIdRef.current === testRunId) activeRunIdRef.current = null
+  // 两条 IPC 可能以任何顺序到达。只有当前试跑的终态能落结果。
+  const finish = React.useCallback((runId: string, snapshot: TestReply) => {
+    if (active.current?.id !== runId) return
+    active.current = null
+    const result = snapshot?.result
+    if (snapshot?.state === 'cancelled') {
+      setTest(failedResult(t('onboardingProviders.customCall.testCancelled'), result?.transcript))
+    } else if (!result) {
+      setTest(failedResult(t('onboardingProviders.customCall.testMissingResult')))
+    } else {
+      const notice = result.ok ? undefined : userFailureText(null, result.errorMessage, 'onboardingProviders.customCall.testCheckScript')
+      setTest({ phase: 'done', ...result, notice })
     }
-  }, [target, bridge, script, selectedMode, test.phase, t])
+  }, [t])
+
+  const runTest = React.useCallback(async () => {
+    if (active.current || !target || !bridge?.modelCatalog.customCallTestRun || !script.trim()) return
+    const runId = `custom-call-test-${globalThis.crypto.randomUUID()}`
+    active.current = { id: runId, stopping: false }
+    setTest({ phase: 'running', runId })
+    const reply = await readReply(() => bridge.modelCatalog.customCallTestRun?.({
+      runId,
+      vendorKey: target.vendorKey,
+      modelKey: target.modelKey,
+      script,
+      ...(selectedMode ? { taskKind: selectedMode.taskKind, modeId: selectedMode.id } : {}),
+    }))
+    finish(runId, reply)
+  }, [target, bridge, script, selectedMode, finish])
 
   const cancelTest = React.useCallback(async () => {
-    const testRunId = activeRunIdRef.current
-    if (!testRunId || !bridge?.modelCatalog.customCallTestCancel) return
-    generationRef.current += 1
-    setTest({ phase: 'cancelling', runId: testRunId })
-    try {
-      await bridge.modelCatalog.customCallTestCancel({ runId: testRunId })
-      if (activeRunIdRef.current === testRunId) {
-        setTest(failedResult(t('onboardingProviders.customCall.testCancelled')))
-      }
-    } catch (error) {
-      if (activeRunIdRef.current === testRunId) {
-        setTest(failedResult(error instanceof Error ? error.message : String(error)))
-      }
-    } finally {
-      if (activeRunIdRef.current === testRunId) activeRunIdRef.current = null
+    const run = active.current
+    if (!run || run.stopping) return
+    run.stopping = true
+    const runId = run.id
+    setTest({ phase: 'cancelling', runId })
+    const reply = await readReply(() => bridge?.modelCatalog.customCallTestCancel?.({ runId }))
+    if (active.current !== run) return
+    if (!reply || reply.state === 'running') {
+      setTest({ phase: 'cancelling', runId, unconfirmed: true })
+    } else if (reply.state !== 'cancelling') {
+      finish(runId, reply)
     }
-  }, [bridge, t])
+  }, [bridge, finish])
 
   return { test, runTest, cancelTest }
 }

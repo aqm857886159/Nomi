@@ -1247,6 +1247,10 @@
       "reason": "本机生成任务的任务号格式：主进程 LocalTaskJobs 按它发号、取消通道按它验号、渲染层拿到回执时按它认出「这次运行能按任务号停」——生成任务的跨进程领域契约，和 electron/tasks/ 同一块（2026-12-18 进度按来源分栏）"
     },
     {
+      "path": "electron/shared/contracts/comfyWorkflowInput.ts",
+      "reason": "Nomi 导入 ComfyUI 工作流时的五个输入原因、固定双语引导与图分析回执类型。主进程、桌面桥和界面共享同一个字段集合，节点名和转换器原话不进短提示。仅声明产品数据和类型，解析仍由已有工作流导入器负责。"
+    },
+    {
       "path": "electron/shared/contracts/comfyuiCancelResult*",
       "reason": "本地 ComfyUI 按 prompt 取消的结局（新服定向 / 没什么可取消 / 旧服兜底 / 失败）：主进程 comfyuiProgressSocket 产出、preload 与桌面桥转交、渲染层按它决定给创作者说哪句——和 electron/comfyui/ 同一块的跨进程契约，单列只为让三层共用一个类型（2026-12-18 #2056 验收）"
     },
