@@ -25,7 +25,7 @@
     "build:site-demo": "node scripts/build-tailwind.mjs && vite build --config vite.siteDemo.config.ts",
     "site:go": "bash scripts/site/go-live.sh",
     "site:clips": "node scripts/site/clips.mjs",
-    "site:refresh-releases": "node scripts/site/refresh-releases.mjs",
+    "site:refresh-releases": "node scripts/site/refresh-releases.mjs && node --import tsx scripts/site/export-site-data.mts",
     "build:docs": "node scripts/build-marketing-docs.mjs",
     "build:sitemap": "node scripts/build-marketing-sitemap.mjs",
     "deps:audit": "node scripts/dependency-audit.mjs",
