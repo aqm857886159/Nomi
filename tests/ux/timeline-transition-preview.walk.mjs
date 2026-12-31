@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { PNG } from 'pngjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_assert.mjs'
 
@@ -197,9 +198,7 @@ async function openTransitionProject(projectName, transitionType, expectedOpacit
     timeout: DEFAULT_TIMEOUT_MS,
   })
 
-  const layer = win
-    .locator(`.workbench-preview-player__stage .workbench-preview-transition[data-transition-type="${transitionType}"]`)
-    .first()
+  const layer = win.locator(`.workbench-preview-player__stage [data-stage-row="main"][data-transition-type="${transitionType}"]`)
   await expect(layer, `${transitionType} preview layer did not render`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(layer, `${transitionType} did not resolve the midpoint frame`).toHaveAttribute(
     'data-transition-progress',
@@ -213,7 +212,11 @@ async function openTransitionProject(projectName, transitionType, expectedOpacit
   )
   const visualState = await layer.evaluate((element) => ({
     backdrop: getComputedStyle(element).backgroundColor,
-    opacities: [...element.children].slice(0, 2).map((child) => Number(getComputedStyle(child).opacity)),
+    // 主行把出片盖在不透明的入片上。按实际画面找对应的槽，不能拿预载的元素凑数。
+    opacities: ['outgoing', 'incoming'].map((name) => {
+      const slot = element.querySelector(`img[src$="/${name}.png"]`).parentElement
+      return Number(getComputedStyle(slot).opacity)
+    }),
     box: (() => {
       const rect = element.getBoundingClientRect()
       return { width: Math.round(rect.width), height: Math.round(rect.height) }
@@ -225,7 +228,14 @@ async function openTransitionProject(projectName, transitionType, expectedOpacit
   if (transitionType === 'fade') {
     expect(visualState.backdrop, 'Fade midpoint must be black').toBe('rgb(0, 0, 0)')
   }
-  await screenshotSettled(win, { path: path.join(shotsDir, screenshotName) })
+  // 中心在两个色块之间。复用整窗截图验合成结果，过黑漏了黑幕时光查底色和槽透明度抓不到。
+  const png = PNG.sync.read(await screenshotSettled(win, { path: path.join(shotsDir, screenshotName), scale: 'css' }))
+  const box = await layer.boundingBox()
+  const offset = (Math.floor(box.y + box.height / 2) * png.width + Math.floor(box.x + box.width / 2)) * 4
+  const rgb = [...png.data.subarray(offset, offset + 3)]
+  const expected = transitionType === 'fade' ? [0, 0, 0] : [112, 89, 92] // 0xC84630 与 0x176B87 各半
+  const delta = Math.max(...expected.map((value, index) => Math.abs(value - rgb[index])))
+  expect(delta, `${transitionType} midpoint RGB ${rgb}`).toBeLessThanOrEqual(transitionType === 'fade' ? 0 : 8)
 }
 
 try {
@@ -240,11 +250,11 @@ try {
   await close()
 
   await launch('timeline-transition-preview-dissolve')
-  await openTransitionProject('Transition dissolve proof', 'dissolve', [1, 0.5], '01-dissolve-midpoint.png')
+  await openTransitionProject('Transition dissolve proof', 'dissolve', [0.5, 1], '01-dissolve-midpoint.png')
   await close()
 
   await launch('timeline-transition-preview-fade')
-  await openTransitionProject('Transition fade proof', 'fade', [0, 0], '02-fade-midpoint.png')
+  await openTransitionProject('Transition fade proof', 'fade', [0, 1], '02-fade-midpoint.png')
   expect(pageErrors, `Renderer page errors: ${pageErrors.join('\n')}`).toEqual([])
   console.log(`Timeline transition preview walkthrough passed. Screenshots: ${shotsDir}`)
 } catch (error) {

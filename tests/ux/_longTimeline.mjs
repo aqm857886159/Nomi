@@ -47,10 +47,18 @@ const DESIGN_ID = 'long-design'
 const DOCUMENT_ID = 'long-document'
 
 export const LONG_SHOT_COUNT = SHOT_SECONDS.length
+/** 同一份长片的冷开准备上限，沿用拖动和缩放量具的 120 次、每次 250 毫秒。 */
+export const LONG_MEDIA_SETTLE = Object.freeze({ attempts: 120, intervalMs: 250 })
 export const EMPTY_CAPTION = 'line-15'
 /** 太长、不会把声音整个解开的那种素材（界限是 20 分钟）。 */
 export const ENDLESS_SECONDS = 21 * 60
 export const shotClipId = (number) => `shot-${String(number).padStart(2, '0')}`
+
+// 这两份长片都有与视频重叠的旧图，打开后从上往下看。新放的静帧和视频共用主行。
+export function longRowOrderIssues(rows) {
+  const order = rows.map((row) => row.kind).join(' ')
+  return order === 'text video image audio' ? [] : [order || '没有画出任何一行']
+}
 
 function run(args) {
   const result = spawnSync(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { encoding: 'utf8' })

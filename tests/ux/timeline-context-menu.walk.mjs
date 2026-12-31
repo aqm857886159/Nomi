@@ -17,6 +17,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 用法：pnpm run build && node tests/ux/timeline-context-menu.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { generatedClipMenu } from './_timelineOrder.mjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -34,9 +35,6 @@ const projectsDir = path.join(root, 'projects')
 const capabilityDir = path.join(root, 'capability')
 for (const dir of [userDataDir, settingsDir, projectsDir, capabilityDir]) fs.mkdirSync(dir, { recursive: true })
 
-// macOS 的键帽直接相连，Windows 和 Linux 用加号连接。
-const mac = process.platform === 'darwin'
-const MOD = mac ? '⌘' : 'Ctrl+'
 const projectId = 'timeline-context-menu-walk'
 const projectRoot = path.join(projectsDir, projectId)
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
@@ -59,7 +57,10 @@ const timeline = {
   transitions: [],
 }
 const workbenchDocument = { version: 1, title: '时间轴右键菜单走查片', updatedAt: 1, contentJson: { type: 'doc', content: [] } }
-const generationCanvas = { nodes: [], edges: [], selectedNodeIds: [], groups: [] }
+// 右键第二镜必须真有可重新生成的画布来源。没有成片，空轨菜单仍须说明为什么不能按顺序排好。
+const source = timeline.tracks[1].clips[1]
+const nodes = [{ id: source.sourceNodeId, kind: 'video', title: source.label, prompt: source.label, position: { x: 0, y: 0 } }]
+const generationCanvas = { nodes, edges: [], selectedNodeIds: [], groups: [] }
 const payload = { workbenchDocument, timeline, generationCanvas, storyboardPlan: null, storyboardPlanCommitted: false }
 const project = {
   id: projectId, name: '时间轴右键菜单走查片', version: 2,
@@ -97,7 +98,7 @@ const readMenu = () => menu().evaluate((node) => ({
   items: [...node.querySelectorAll('[role="menuitem"]')].map((item) => ({
     label: item.querySelector('[data-menu-label-text]')?.textContent?.trim() ?? '',
     shortcut: item.querySelector('[data-menu-shortcut]')?.textContent?.trim() ?? '',
-    danger: item.className.includes('text-workbench-danger'),
+    danger: item.dataset.danger === 'true' && item.className.includes('text-workbench-danger'),
     // 点不了的时候为什么点不了；点得了就没有。
     blocked: item.getAttribute('aria-disabled') === 'true' ? item.title : '',
   })),
@@ -145,23 +146,7 @@ try {
   await expectAbsent(win.getByRole('tooltip'), { provenBy: hintProbe, message: '右键菜单开着的时候，不再弹名字提示' })
   passed += 1
   console.log('  ✓ 右键菜单开着的时候，不再弹名字提示')
-  const EXPECTED_CLIP = [
-    { label: '在播放头处分割', shortcut: 'S', danger: false },
-    { label: '向左裁剪', shortcut: 'Q', danger: false },
-    { label: '向右裁剪', shortcut: 'W', danger: false },
-    // 2026-09-08 用户裁决 C1：这一项做的是 ⌘D duplicate，而画布上同名的「复制」是 ⌘C 剪贴板，
-    // 同字不同义会让人点错 —— 改叫「创建副本」。
-    { label: '复制', shortcut: `${MOD}C`, danger: false },
-    { label: '剪切', shortcut: `${MOD}X`, danger: false },
-    { label: '粘贴', shortcut: `${MOD}V`, danger: false },
-    { label: '创建副本', shortcut: `${MOD}D`, danger: false },
-    { label: uiText('zh-CN', 'timelineEditor.context.rowUp'), shortcut: mac ? '⌥↑' : 'Alt+↑', danger: false },
-    { label: uiText('zh-CN', 'timelineEditor.context.rowDown'), shortcut: mac ? '⌥↓' : 'Alt+↓', danger: false },
-    { label: '重新生成这个镜头', shortcut: '', danger: false },
-    { label: '静音', shortcut: '', danger: false },
-    { label: '删除', shortcut: '⌫', danger: true },
-    { label: '删除，留空当', shortcut: mac ? '⇧⌫' : 'Shift+⌫', danger: true },
-  ]
+  const EXPECTED_CLIP = generatedClipMenu(uiText)
   assert(seen.items.length === EXPECTED_CLIP.length, 'clip 菜单项数与迁移前一致', `${seen.items.length}`)
   for (const [index, expected] of EXPECTED_CLIP.entries()) {
     const actual = seen.items[index]

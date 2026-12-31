@@ -17,11 +17,13 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
+import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import {
   APPROVAL_CARD, COLLAPSED_DOCK, COMPOSER, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL, TOOL_RECEIPT, USER_BUBBLE,
   ASSISTANT_MESSAGE, PROCESS, chooseAssistantModel, hasToolResult, openProcess, recorded, expectComposerText, expectComposerFocused } from './agent-runtime-walk-support.mjs'
 import { collapseAgentPanel } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
 process.env.EVIDENCE_DIR = shotsDir
@@ -77,13 +79,28 @@ let failure
 const snap = (name) => screenshotSettled(win, { path: path.join(shotsDir, `${name}.png`) })
 
 /** 断言这一刻面板里该在的都在（每切一次形态读一遍）。 */
-async function expectPanelStateKept(where) {
+async function expectPanelStateKept(where, readProof, form = 'dock') {
   const panel = win.locator(PREVIEW_PANEL)
   await expect(panel, `${where}：面板不在`).toBeVisible({ timeout: stationTimeout() })
   await expectComposerText(panel.locator(COMPOSER_INPUT), DRAFT, `${where}：草稿丢了`)
   await expect(panel.locator(USER_BUBBLE).filter({ hasText: GREETING }), `${where}：已有对话丢了`).toHaveCount(1)
   await expect(panel.locator(ASSISTANT_MESSAGE).filter({ hasText: 'WALK_HELLO' }), `${where}：助手回复丢了`).toHaveCount(1)
-  await expect(panel.locator(TOOL_RECEIPT).first(), `${where}：工具回执丢了`).toBeVisible()
+  await expect(panel.locator(USER_BUBBLE).filter({ hasText: PROMPT }), `${where}：本次请求丢了`).toHaveCount(1)
+  await expect.poll(() => readLaneTranscripts(projectRoot).flatMap(laneMessages)
+    .filter(message => message.role === 'toolResult' && message.toolCallId === 'walk-read'),
+  { message: `${where}：原读取回执须成功且只有一份` }).toEqual([expect.objectContaining({ toolName: 'read_timeline', isError: false })])
+  // 同一轮对话：剪辑停靠卡只列改动，浮窗用完整对话流（useEditingCard）。
+  const processRow = panel.locator(PROCESS)
+  if (form === 'float') {
+    await expect(processRow, '浮窗应保留本轮的完整过程').toHaveCount(1)
+    await openProcess(processRow, '在浮窗展开本轮过程')
+    const read = processRow.locator(`${TOOL_RECEIPT}[data-status="output-available"]`)
+      .filter({ hasText: uiText('zh-CN', 'agentResident.toolTimelineRead') })
+    await expect(read, '浮窗原读取回执应只有一份').toHaveCount(1)
+    await expect(read, '浮窗展开后应能看见原读取回执').toBeVisible()
+  } else {
+    await expectAbsent(processRow, { provenBy: readProof, message: `${where}：剪辑停靠卡不重复展示已完成的读取过程` })
+  }
   const card = panel.locator(APPROVAL_CARD).first()
   await expect(card, `${where}：待确认卡不在`).toBeVisible()
   await expect(card.locator('[data-v4-control="slot-dismiss"]'), `${where}：待确认卡的拒绝钮不在`).toBeVisible()
@@ -112,18 +129,24 @@ try {
 
   // ② 待确认卡：先 read_timeline（留下一条工具回执），再提删节点，卡停在待确认。
   const readCall = fixture.expectText({ label: 'read', match: (body) => flattenRequestText(body).includes(PROMPT) && !hasToolResult(body, 'walk-read'), reply: { type: 'tool', id: 'walk-read', name: 'read_timeline', args: {} } })
-  const deleteCall = fixture.expectText({ label: 'delete', match: (body) => hasToolResult(body, 'walk-read') && !hasToolResult(body, 'walk-delete'), reply: { type: 'tool', id: 'walk-delete', name: 'delete_from_canvas', args: { nodeIds: ['node-keep'], reason: '开场不要了' } } })
+  const deleteCall = fixture.expectText({ label: 'delete', match: (body) => hasToolResult(body, 'walk-read') && !hasToolResult(body, 'walk-delete'), reply: { type: 'hold' } })
   await panel.locator(COMPOSER_INPUT).fill(PROMPT)
   await clickOrFail(panel.locator(COMPOSER_SEND), '发送删节点指令')
   await recorded(readCall.received, 'read_timeline request')
   await recorded(deleteCall.received, 'delete request')
+  // 剪辑页只在处理时展开成功的读取。等模型实际收到结果，再放行下一步待确认操作。
+  const reading = panel.locator(PROCESS)
+  await openProcess(reading, '展开读取时间轴的过程回执')
+  await expect(reading.locator(TOOL_RECEIPT)).toHaveAttribute('data-status', 'output-available')
+  await expect(reading.locator(TOOL_RECEIPT)).toBeVisible()
+  const readProof = await proveProbe(reading, '剪辑页能展开本轮真实读取过程')
+  deleteCall.release({ type: 'tool', id: 'walk-delete', name: 'delete_from_canvas', args: { nodeIds: ['node-keep'], reason: '开场不要了' } })
   const card = panel.locator(APPROVAL_CARD).first()
   await expect(card, '确认卡没出来').toBeVisible({ timeout: stationTimeout({ turns: 1 }) })
   // 输入框留草稿、待确认卡保持待决态；再给面板根打一个只活在这棵 DOM 上的挂载标记（重挂就没了）。
-  await openProcess(panel.locator(PROCESS).filter({ has: win.locator(TOOL_RECEIPT) }), '展开读取时间轴的过程回执')
   await panel.locator(COMPOSER_INPUT).fill(DRAFT)
   await win.evaluate(() => document.querySelector('#project-agent-resident')?.setAttribute('data-agent-session-marker', 'kept'))
-  await expectPanelStateKept('切形态前')
+  await expectPanelStateKept('切形态前', readProof)
   await snap('01-dock-before')
 
   // ③ 停靠 → 收起 → 点顶栏入口回到停靠 → 浮窗 → 停靠（旧小球的右键菜单随小球删掉，换摆法在面板头三选一里换，设计卡 ★1c）。
@@ -143,12 +166,12 @@ try {
   await expect(win.locator('[data-agent-float="preview"]'), '没变成浮窗').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   // 选「浮窗」也是打开 Agent 的一扇门：打开后光标就在输入框里（#1359）。
   await expectComposerFocused(win, PREVIEW_PANEL, '停靠 → 浮窗后焦点不在 Agent 输入框', stationTimeout())
-  await expectPanelStateKept('浮窗')
+  await expectPanelStateKept('浮窗', readProof, 'float')
   await snap('03-float')
   await clickOrFail(win.locator('[data-agent-float="preview"] [data-agent-form-to="dock"]'), '浮窗 → 停靠')
   await expect(win.locator('[data-shell-agent-layer][data-agent-form="dock"]'), '没回到停靠').toBeAttached({ timeout: DEFAULT_TIMEOUT_MS })
   await expectComposerFocused(win, PREVIEW_PANEL, '浮窗 → 停靠后焦点不在 Agent 输入框', stationTimeout())
-  await expectPanelStateKept('回到停靠')
+  await expectPanelStateKept('回到停靠', readProof)
 
   await snap('04-dock-after-cycle')
   console.log('✅ 停靠 → 收起 → 停靠 → 浮窗 → 停靠：待确认卡、草稿、对话、回执、面板挂载都在。')
@@ -157,7 +180,8 @@ try {
   const rejected = fixture.expectText({ label: 'rejected', match: (body) => hasToolResult(body, 'walk-delete') && !flattenRequestText(body).includes(REASON), reply: { type: 'text', text: 'WALK_REJECTED：好，开场保留。' } })
   const rejectFollowUp = fixture.expectText({ label: 'reject-follow-up', match: (body) => hasToolResult(body, 'walk-delete') && flattenRequestText(body).includes(REASON), reply: { type: 'text', text: 'WALK_FOLLOWUP：收到原因，开场继续保留。' } })
   await clickOrFail(card.locator('[data-v4-control="slot-dismiss"]'), '#58 一击即拒')
-  await recorded(rejected.received, 'rejected result')
+  const rejectedWire = await recorded(rejected.received, 'rejected result')
+  expect(hasToolResult(rejectedWire.body, 'walk-read'), '切换形态后，同一次读取仍要随拒绝结果回到模型').toBe(true)
   await expect(panel.locator(ASSISTANT_MESSAGE).filter({ hasText: 'WALK_REJECTED' }), '#58 拒绝后没有回到模型').toBeVisible({ timeout: stationTimeout({ turns: 1 }) })
   // 点完「取消」光标就在下面的输入框里：想说为什么，接着打字发送。没有第二个只收一句话的小输入框。
   await expect(panel.locator(COMPOSER_INPUT), '取消以后光标没回到输入框').toBeFocused({ timeout: DEFAULT_TIMEOUT_MS })
@@ -190,6 +214,7 @@ try {
   const quietBall = await proveProbe(ball.locator('[data-nomi-entry-toggle]'), '收起后顶栏入口的开关在（判未读点之前先证探针活着）')
   await expectAbsent(ball.locator('[data-nomi-entry-dot="unread"]'), { provenBy: quietBall, message: '面板开着时刚做完，收起后却挂上了未读点 · board:AgentPersona/variant.unread' })
   await snap('06-collapsed-after-reply-no-unread')
+  fixture.assertClean()
 } catch (error) {
   failure = error
   try { await win.screenshot({ path: path.join(shotsDir, 'FAIL.png') }) } catch { /* window gone */ }
