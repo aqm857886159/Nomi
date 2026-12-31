@@ -1,3 +1,4 @@
+import { userFailureText } from '../../observability/userText'
 import type { GenerationCanvasNode, TextWriting } from '../model/generationCanvasTypes'
 import { confirmAndRunNode } from '../runner/generationRunController'
 import { dismissRecoverableNode, recoverNodeResult } from '../runner/recoverTaskActions'
@@ -464,7 +465,7 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
     pending.current = null
     if (!file || !target || target.original !== node) return
     void retryLocalAssetImport(node.id, { file, context: target.context, reportFeedback: onFeedback })
-      .catch((error) => onFeedback(error instanceof Error ? error.message : String(error)))
+      .catch((error) => onFeedback(userFailureText('generationCommon.node.assetDrop.uploadFailed', error)))
   }, false)
   const localRetry = localStepRedoOf(node, onFeedback, () => {
     withProjectAction((context) => {
@@ -500,7 +501,7 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
     onReleaseRegenerate={() => {
       requestNodePromptFocus(node.id, 'caret')
       void confirmAndRunNode(node.id, { initiator: 'user', resend: true }).catch((error) => {
-        onFeedback(error instanceof Error ? error.message : String(error))
+        onFeedback(userFailureText('generationCommon.batchPlan.runFailed', error))
       })
     }}
     onDismiss={() => dismissRecoverableNode(node.id)} />

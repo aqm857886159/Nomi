@@ -3,7 +3,8 @@
 // 这里只做一件事：把那份决定里的词条键翻成界面当前语言。生成域（节点/批跑）与对话域（两个 agent）都从这里取，
 // 出口不得在这之外读 message 再自己匹配类别 / 覆盖动作（concept-owners：diagnostics.generation-failure-decision）。
 import { narrateFailureText, narrateGenerationError, type GenerationErrorAction, type GenerationReason } from './narrate'
-import { decideProblem, type NomiProblemDetails, type NomiProblemIdentity } from '../../../electron/shared/observability/errorTaxonomy'
+import { decideProblem, isDomainWireCode, type NomiProblemDetails, type NomiProblemIdentity } from '../../../electron/shared/observability/errorTaxonomy'
+import { matchNomiErrorCode, tagNomiError } from '../../../electron/shared/nomiErrorCodes'
 import { isOpenGenerationRefusal, readGenerationFailureEvidence } from '../../../electron/shared/generationFailureDetect'
 import { type FailureLocale } from '../../../electron/shared/generationFailureCopy'
 import i18n from '../../i18n'
@@ -81,10 +82,16 @@ export function projectGenerationFailure(decision: NomiProblemDetails): Generati
   }
 }
 
+/** 入口只交事实。仅有机器码的失败与跨 IPC 的标记使用同一份分类。 */
+export function decideSurfaceProblem(message: string, facts: { transient?: boolean; code?: string } = {}): NomiProblemDetails {
+  const { code, transient } = facts
+  const marked = isDomainWireCode('nomi', code) && !matchNomiErrorCode(message) ? tagNomiError(code, message) : message
+  return decideProblem(readGenerationFailureEvidence({ message: marked, code, locale: uiFailureLocale(), transient }))
+}
+
 /** 画布 / 分镜 / 任务中心 / 内置助手共用的入口：原文 → 界面语言的报告。`transient` 是 pi 判过的瞬时事实（只有内置助手有）。 */
 export function classifyGenerationError(message: string, facts: { transient?: boolean } = {}): GenerationErrorReport {
-  const evidence = readGenerationFailureEvidence({ message, locale: uiFailureLocale(), transient: facts.transient })
-  return projectGenerationFailure(decideProblem(evidence))
+  return projectGenerationFailure(decideSurfaceProblem(message, facts))
 }
 
 /**
@@ -93,7 +100,7 @@ export function classifyGenerationError(message: string, facts: { transient?: bo
  * 没有技术详情的界面（toast、悬停）用 `classifyGenerationError`，拿不提界面元素的那句。
  */
 export function describeSurfaceFailure(message: string, transient?: boolean) {
-  const problem = decideProblem(readGenerationFailureEvidence({ message, locale: uiFailureLocale(), transient }))
+  const problem = decideSurfaceProblem(message, { transient })
   const defaults = narrateGenerationError(problem.kind)
   const reason = 'key' in problem.reason && !problem.reason.params?.detail ? narrateFailureText(problem.reason) : defaults.reason
   const hintText = problem.detailsHint ?? problem.hint

@@ -3,6 +3,7 @@
 // must-fix（对抗评审）：① 桌面文件走上传管线拿 hosted URL，别塞 data:（发送 resolver 会丢）；
 // ② stopPropagation + preventDefault，否则冒泡到 stage.handleStageDrop 会新建独立 asset 卡；
 // ③ 统一经 addAssetUrlToNode 单源写入（含去重/上限）。
+import { userFailureText } from '../../observability/userText'
 import React from 'react'
 import { useNodeWriteAccess, type NodeWriteAccess } from './nodeWriteAccess'
 import i18n from '../../../i18n'
@@ -52,9 +53,7 @@ export async function importNodeReferenceFile(file: File, nodeId: string, contex
     projectBinding: context.binding, assertCurrent: context.assertCurrent, ownerNodeId: nodeId, taskKind: 'image_edit',
   })
   context.assertCurrent()
-  const url = assetUrl(uploaded)
-  if (!url) throw new Error(i18n.t('generationCommon.node.assetDrop.missingUrl'))
-  return url
+  return assetUrl(uploaded)
 }
 
 export function useNodeAssetDrop(node: GenerationCanvasNode, reportFeedback: (message: string) => void, writeAccess?: NodeWriteAccess): NodeAssetDrop {
@@ -123,15 +122,16 @@ export function useNodeAssetDrop(node: GenerationCanvasNode, reportFeedback: (me
             try {
               const url = await importNodeReferenceFile(file, node.id, context)
               if (access.canWrite?.() === false) return
+              if (!url) { reportFeedback(i18n.t('generationCommon.node.assetDrop.missingUrl')); continue }
               reportOutcome(addAssetUrlToNode(node.id, kind, url, access, canvasGraph()), reportFeedback)
             } catch (error) {
               if (!isProjectExecutionContextCurrent(context) || isProjectImportCancellation(error)) return
-              reportFeedback(error instanceof Error ? error.message : i18n.t('generationCommon.node.assetDrop.uploadFailed'))
+              reportFeedback(userFailureText('generationCommon.node.assetDrop.uploadFailed', error))
             }
           }
         } catch (error) {
           if (isProjectExecutionContextCurrent(context) && !isProjectImportCancellation(error)) {
-            reportFeedback(error instanceof Error ? error.message : i18n.t('generationCommon.node.assetDrop.uploadFailed'))
+            reportFeedback(userFailureText('generationCommon.node.assetDrop.uploadFailed', error))
           }
         } finally {
           if (isProjectExecutionContextCurrent(context)) setUploading(false)

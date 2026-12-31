@@ -11,6 +11,7 @@
  *   · 续写 / 改写 / 重写三种原有写法收进最后那个下拉，功能一个不少；
  *   · 模型默认「跟随 Agent 的模型」（节点上没选文本模型 = 运行时用 Agent 的文本大脑，见 textActions），也可以手动换。
  */
+import { userFailureText } from '../../observability/userText'
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import { getCatalogStoreState, isCatalogRowPaused, subscribeCatalogStore } from '../../../config/modelCatalogCache'
 import { isConfirmedEmptyCatalogStatus } from '../../../config/modelCatalogStatus'
@@ -154,7 +155,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
       await writeFromPress(nodeId)
     } catch (error) {
       // 失败都有节点上的错误卡接着说（含「没有可用的文本模型 → 去设置」）；这里只兜没人接住的异常。
-      onFeedback(error instanceof Error ? error.message : String(error))
+      onFeedback(userFailureText('generationCommon.batchPlan.runFailed', error))
     }
   }, [nodeId, onFeedback])
 

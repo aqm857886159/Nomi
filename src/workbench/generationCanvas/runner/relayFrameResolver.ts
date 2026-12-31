@@ -1,3 +1,5 @@
+import { localProcessingError } from '../../observability/localProcessingError'
+import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
 import i18n from '../../../i18n'
 import { getDesktopBridge } from '../../../desktop/bridge'
@@ -36,12 +38,13 @@ export async function applyRelayFirstFrame(
   const extractFrame = getDesktopBridge()?.video?.extractFrame
   if (!extractFrame) throw new Error(i18n.t('generationCommon.runner.relayNoExtractor'))
 
-  let url = ''
+  let url: string
   try {
     const result = await extractFrame({ videoUrl: relayVideoUrl, which: 'last', projectId })
     url = result?.url || ''
   } catch (error) {
-    throw new Error(i18n.t('generationCommon.runner.relayFrameFailed', { reason: error instanceof Error ? error.message : String(error) }))
+    const title = i18n.t('generationCommon.runner.relayFrameFailed')
+    throw new Error(localProcessingError([title, describeOpaqueFailure(error)].join('\n')), { cause: error })
   }
   // ② 拿不到 → 抛错，不冒充。
   if (!url) throw new Error(i18n.t('generationCommon.runner.relayNoLastFrame'))
