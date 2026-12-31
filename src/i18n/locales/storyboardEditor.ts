@@ -220,7 +220,8 @@ export const zhStoryboardEditor = {
     progressShots: '镜头 {{done}}/{{total}}',
     needsReference: '要先出参考卡「{{name}}」',
     stoppedByAnchor: '参考卡没生成成功，镜头还没有发出',
-    allDone: '全部已生成',
+    allDone: '都生成了',
+    allBusy: '都在生成',
   },
   agentHandoff: {
     selection: '交给 Agent',
@@ -616,6 +617,7 @@ export const enStoryboardEditor = {
     needsReference: 'Needs reference card “{{name}}” first',
     stoppedByAnchor: 'A reference card failed — the shots have not been sent',
     allDone: 'All generated',
+    allBusy: 'All generating',
   },
   agentHandoff: {
     selection: 'Ask Agent',

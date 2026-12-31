@@ -24,7 +24,7 @@ it.each([false, true])('matches six-shot work to the exact missing frames (S02 m
   const rows = deriveStoryboardRowRuntimes({
     plan, designId, nodes, imageModelOptions: FRAMES_IMAGE_MODELS, videoModelOptions: FRAMES_VIDEO_MODELS,
   })
-  const { runnable } = deriveStoryboardBatch(rows)
+  const { runnable, excluded } = deriveStoryboardBatch(rows)
   const jobs = runnable.flatMap(({ shot, mode, exec }) => {
     const existingFrameNodeIds = Object.fromEntries(Object.entries(exec.frameStates ?? {})
       .flatMap(([id, frame]) => frame.nodeId ? [[id, frame.nodeId] as const] : []))
@@ -39,7 +39,7 @@ it.each([false, true])('matches six-shot work to the exact missing frames (S02 m
   expect(videos.map(node => node.metadata?.shotId)).toEqual(plan.shots.map(shot => shot.shotId))
   expect(runnable.map(row => row.exec.pendingFrameCount ?? 0)).toEqual([0, Number(missingOpening), 1, 2, 0, 1])
   // S01 is text only. This ordinary batch never reads the first-frames-only canvas branch.
-  const mode = resolveStoryboardBatchPlanMode(plan, designId, runnable, key => key)
+  const mode = resolveStoryboardBatchPlanMode(plan, designId, runnable, excluded, key => key)
   expect(mode.firstFramesOnly).toBe(false)
   expect(mode.summary).toEqual({ images: images.length, videos: videos.length })
 })

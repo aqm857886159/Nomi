@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { extractProviderCostActual, type ProviderCostActual } from '../../electron/vendor/cost';
+import type { ProviderCostActual } from '../../electron/vendor/cost';
+import { readTaskCostActual } from '../../electron/tasks/taskResultReading';
 import { runSamplesWithReceipts, type SampleReceipt } from './sampleReceipts';
 
 // One current candidate per family, chosen from the checked public short-request prices.
@@ -48,9 +49,9 @@ export async function settleSampleTask(
   }
 }
 
-/** 实际扣费：读产品自己的那一份（electron/vendor/cost.ts，APIMart = `data.credits_cost`）。没有就是「不知道」，不写 0。 */
+/** 实际扣费：读产品自己的唯一扣费读法（electron/tasks/taskResultReading.ts）。没有就是「不知道」，不写 0。 */
 export function actualChargeOf(raw: unknown): ProviderCostActual | null {
-  return extractProviderCostActual('apimart', raw) ?? null;
+  return readTaskCostActual({ vendorKey: 'apimart', response: raw }).actualCost ?? null;
 }
 
 export type CatalogSampleOutcome = { status: string } & Record<string, unknown>;

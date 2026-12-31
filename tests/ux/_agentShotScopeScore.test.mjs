@@ -21,7 +21,7 @@ const OTHER_OP = 'op-new'
 const primary = { operationId: OP, shotIds: ['shot-1', 'shot-2', 'shot-3'] }
 const call = (id, name, args, { isError = null, resultText = null } = {}) => ({ id, name, args, isError, resultText })
 const generate = (id, args, outcome) => call(id, GENERATE, { operationId: OP, ...args }, outcome)
-const refusedBy = (text = `nothing left. To put shots on a card anyway, ${SHOT_SCOPE_MARKER}; give a shot another take only if asked.`) => ({ isError: true, resultText: text })
+const refusedBy = (text = `nothing left. To put shots on a card anyway, ${SHOT_SCOPE_MARKER}; a shot that already has a result also needs anotherTake: true.`) => ({ isError: true, resultText: text })
 const draftThree = call('d1', 'add_shots', { media: 'image', shots: [{ prompt: 'a' }, { prompt: 'b' }, { prompt: 'c' }] }, { isError: false, resultText: '{}' })
 const cardOf = (shotIds, operationId = OP) => ({ operationId, shotIds })
 const observe = (calls, extra = {}) => ({ calls, card: null, primary, prompts: {}, newShots: [], ...extra })

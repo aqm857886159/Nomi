@@ -24,6 +24,7 @@ export type SynchronousAudioOperationResult = {
   contentType: string;
   extension: string;
   request: unknown;
+  rawResponse?: unknown;
 };
 
 function audioFormatFromWire(body: unknown, query: Record<string, unknown>): string {
@@ -76,6 +77,7 @@ export function decodeAudioBody(
       bytes,
       contentType: declared.contentType,
       extension: declared.extension.toLowerCase(),
+      rawResponse: json,
     };
   }
 

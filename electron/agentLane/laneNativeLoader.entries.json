@@ -30,8 +30,8 @@
     },
     "./laneSession.mjs": {
       "phase": "open",
-      "via": "openLaneTraceDirectory / readLaneTraceTurns",
-      "when": "看轨迹时直接装；它同时是 laneWorkspace 打开历史的静态依赖，所以按 open 管"
+      "via": "openLaneTraceDirectory / readLaneTraceTurns / readProjectChatUsage",
+      "when": "看轨迹或用量页汇总聊天估价时直接装；它同时是 laneWorkspace 打开历史的静态依赖，所以按 open 管"
     },
     "./laneSkillPrompt.mjs": {
       "phase": "use",
