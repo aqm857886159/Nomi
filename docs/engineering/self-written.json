@@ -8104,8 +8104,8 @@
           "source": "https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights"
         },
         {
-          "name": "pi 1.7.0 的 SessionManager v3 / buildSessionProjection / appendContextEdit（在用）",
-          "source": "electron/agentLane/laneSession.mts:13"
+          "name": "pi 1.10.0 的 SessionManager v3 / parseSessionEntries / buildSessionProjection（在用）",
+          "source": "electron/agentLane/laneSession.mts:100"
         },
         {
           "name": "pi 会话文件不指定 mode（世界可读）且不包含 0.85.1 实验 harness v4 分支迁回 v3",
