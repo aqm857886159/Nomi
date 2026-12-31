@@ -433,7 +433,6 @@ async function auditReducedMotion(browser) {
 
 async function auditBlockedMedia(browser) {
   const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1440, height: 1000 } })
-  await context.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort())
   await context.route(/\/(?:assets\/video|clips)\//, (route) => route.abort())
   const page = await context.newPage()
   await page.goto(`${baseUrl}/en/`, { waitUntil: 'networkidle' })

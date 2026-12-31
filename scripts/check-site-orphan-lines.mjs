@@ -7,14 +7,16 @@
 // 换行规则救不了；别的标签写进去门岗直接红（「全部写进白名单」这条路走不通）。条目必须带理由，指不到当前违例的也判红；
 // 条数只减不增（比 merge-base 上那份多就红）：有人在 td 上覆盖掉 text-wrap 再把整片表格写进来，也过不去。
 //
-// 外部请求（Google 字体等）一律拦掉：页面用本机后备字，后备字已按网页字的字宽缩放（styles.mjs 的 size-adjust），
-// 这样网络好坏不会影响测量，本机字体差异仍可能改变断行。
+// 同一遍里再量两件事：标题和表格里，两个字的词不许拆在两行上（probeSplitWords）；手机上表格右边不许被切（probeCutTables）。
+// 修法都在 scripts/marketing/typeset.mjs。
+//
+// 外部请求一律拦掉；网页字体在自己网站上（fonts.mjs），量的就是读者看到的断行。中文正文用本机黑体，换一台机器仍可能改变断行。
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
-import { isListedOnly, probeOrphanLines, UNBALANCED_TEXT_SELECTOR } from './lib/orphanLineProbe.mjs'
+import { isListedOnly, probeCutTables, probeOrphanLines, probeSplitWords, UNBALANCED_TEXT_SELECTOR } from './lib/orphanLineProbe.mjs'
 import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 import { noteShrunk } from './lib/baselineCompare.mjs'
 
@@ -55,7 +57,7 @@ export const orphanKey = (hit) => `${hit.page}|${hit.width}|${hit.tag}.${hit.cla
 
 /**
  * 量一组页面。`css` 可以注入额外样式（反例测试用它把 text-wrap 关掉）。
- * 返回 { found: 短末行命中, overflows: 页面横向溢出 }。溢出这一项让「全部拦下」（根上改成 nowrap，一行字撑出屏幕）
+ * 返回 { found: 短末行命中, overflows: 页面横向溢出, splits: 拆成两行的两字词, cuts: 手机上被切的表格 }。溢出这一项让「全部拦下」（根上改成 nowrap，一行字撑出屏幕）
  * 也过不了门岗：短末行量具只认多行文字，nowrap 时它量到 0 条。
  */
 export async function measureSite({ siteDir, pages, widths = SITE_ORPHAN_WIDTHS, css = '', concurrency = 4 }) {
@@ -63,6 +65,8 @@ export async function measureSite({ siteDir, pages, widths = SITE_ORPHAN_WIDTHS,
   const browser = await chromium.launch()
   const found = []
   const overflows = []
+  const splits = []
+  const cuts = []
   try {
     const jobs = pages.flatMap((page) => widths.map((width) => ({ page, width })))
     const worker = async () => {
@@ -75,6 +79,8 @@ export async function measureSite({ siteDir, pages, widths = SITE_ORPHAN_WIDTHS,
         if (css) await tab.addStyleTag({ content: css })
         await tab.evaluate(() => document.fonts.ready)
         for (const hit of await tab.evaluate(probeOrphanLines, UNBALANCED_TEXT_SELECTOR)) found.push({ page: job.page, ...hit })
+        for (const hit of await tab.evaluate(probeSplitWords)) splits.push({ page: job.page, ...hit })
+        for (const hit of await tab.evaluate(probeCutTables)) cuts.push({ page: job.page, ...hit })
         const overflow = await tab.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
         if (overflow > 1) overflows.push({ page: job.page, width: job.width, overflow })
       }
@@ -87,6 +93,8 @@ export async function measureSite({ siteDir, pages, widths = SITE_ORPHAN_WIDTHS,
   }
   return {
     found: found.sort((a, b) => orphanKey(a).localeCompare(orphanKey(b)) || String(a.lastLine).localeCompare(String(b.lastLine))),
+    cuts: cuts.sort((a, b) => a.page.localeCompare(b.page)),
+    splits: splits.sort((a, b) => `${a.page}|${a.width}`.localeCompare(`${b.page}|${b.width}`)),
     overflows: overflows.sort((a, b) => `${a.page}|${a.width}`.localeCompare(`${b.page}|${b.width}`)),
   }
 }
@@ -138,7 +146,7 @@ export function applyAllowlist(found, entries) {
 async function main() {
   const siteDir = path.join(repoRoot, 'marketing')
   const pages = listSitePages(siteDir)
-  const { found, overflows } = await measureSite({ siteDir, pages })
+  const { found, overflows, splits, cuts } = await measureSite({ siteDir, pages })
   const listedOnly = found.filter(isListedOnly)
   const entries = loadAllowlist()
   const { violations, stale } = applyAllowlist(found.filter((hit) => !isListedOnly(hit)), entries)
@@ -148,11 +156,13 @@ async function main() {
   noteShrunk('官网短末行白名单', stale)
   for (const line of growth) console.error(`  ✗ ${line}`)
   for (const hit of overflows) console.error(`  ✗ ${hit.page} @${hit.width}px 页面横向溢出 ${hit.overflow}px（一行字或定宽块撑出了屏幕）`)
-  if (violations.length || growth.length || overflows.length) {
-    console.error(`\n❌ 官网短末行：${violations.length} 处违例、${overflows.length} 处页面横向溢出。修法在 scripts/marketing/styles.mjs 的基础样式（text-wrap），不逐处手调。`)
+  for (const hit of splits) console.error(`  ✗ ${hit.page} @${hit.width}px <${hit.tag}> 「${hit.word}」拆成了两行：${hit.text}`)
+  for (const hit of cuts) console.error(`  ✗ ${hit.page} @${hit.width}px 表格右边切掉 ${hit.cut}px：${hit.text}`)
+  if (violations.length || growth.length || overflows.length || splits.length || cuts.length) {
+    console.error(`\n❌ 官网短末行：${violations.length} 处违例、${overflows.length} 处页面横向溢出、${splits.length} 个词拆成两行、${cuts.length} 张表在手机上被切。前两样的修法在 scripts/marketing/styles.mjs 的基础样式（text-wrap），后两样在 scripts/marketing/typeset.mjs，都不逐处手调。`)
     return 1
   }
-  console.log(`✅ 官网短末行：${pages.length} 页 × ${SITE_ORPHAN_WIDTHS.join(' / ')}px，没有末行只剩 1–2 个真字的文字，也没有页面横向溢出`)
+  console.log(`✅ 官网短末行：${pages.length} 页 × ${SITE_ORPHAN_WIDTHS.join(' / ')}px，没有末行只剩 1–2 个真字的文字，标题和表格里没有拆成两行的词，手机上没有被切的表格，也没有页面横向溢出`)
   return 0
 }
 

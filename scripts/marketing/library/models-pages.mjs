@@ -312,7 +312,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   const tocHtml = `<div class="jump-bar" data-board="model.sticky-toc"><div class="wrap">${renderJump(tocItems, isZh ? '本页目录' : 'On this page')}</div></div>`
 
   const statsHtml = heroStats.length > 0
-    ? `<div class="mp-stats" data-board="model.hero-stats">${heroStats.map((s) => `<div class="mp-stat"${s.isPrice ? ' data-hero-price-stat' : ''}><span class="mp-stat-val">${escapeText(s.value)}</span><span class="mp-stat-lbl">${escapeText(s.label)}</span></div>`).join('')}</div>`
+    ? `<div class="mp-stats" data-board="model.hero-stats">${heroStats.map((s) => `<div class="mp-stat"${s.isPrice ? ' data-hero-price-stat' : ''}><span class="mp-stat-val t-title">${escapeText(s.value)}</span><span class="mp-stat-lbl">${escapeText(s.label)}</span></div>`).join('')}</div>`
     : ''
 
   const makerParts = [editorial.maker, editorial.released].filter(Boolean)

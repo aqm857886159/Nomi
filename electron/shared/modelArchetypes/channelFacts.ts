@@ -63,7 +63,7 @@ export function projectChannelFacts(archetype: ModelArchetype, vendorKey?: strin
   const fixedSeconds = fixedOutput?.durationSeconds
   let durationSeconds: ChannelDuration | null = fixedSeconds === undefined ? null : { options: [String(fixedSeconds)] }
   let hasAudio = Boolean(fixedOutput?.audioTrack)
-  const resolutions = new Set<string>()
+  const resolutions = new Set<string>(fixedOutput?.resolution ? [fixedOutput.resolution] : [])
   const aspectRatios = new Set<string>()
   const maxReferencesBySlotKind: Record<string, number | null> = {}
   for (const mode of specialized.modes) {

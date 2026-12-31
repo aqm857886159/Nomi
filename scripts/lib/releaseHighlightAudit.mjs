@@ -292,6 +292,12 @@ function dictionaryWords({ locales, readFile }) {
         const parts = value(node.expression.expression)
         if (Array.isArray(parts)) return parts.join(node.arguments.length ? value(node.arguments[0]) : undefined)
       }
+      // 冻起来的和没冻的是同一份字（uiActionLabels.ts）。
+      if (ts.isCallExpression(node) && node.arguments.length === 1 && node.expression.getText(source) === 'Object.freeze') return value(node.arguments[0])
+      if (ts.isCallExpression(node) && node.arguments.length === 2 && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'replace') {
+        const [text, from, to] = [node.expression.expression, ...node.arguments].map(value)
+        if ([text, from, to].every((part) => typeof part === 'string')) return text.replace(from, () => to)
+      }
       const projected = projectedEntries(node, value)
       if (projected) return projected
       throw new Error(`Unsupported dictionary expression in ${file}: ${node.getText(source).slice(0, 100)}`)

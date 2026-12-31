@@ -17,16 +17,16 @@ const DEFAULT_VIDEO_PREVIEW_SECONDS = 5
 /** 工作台里决定排哪几个的那几样。 */
 export const arrangeScope = (state: ReturnType<typeof useWorkbenchStore.getState>) => ({
   storyboardId: storyboardIdToScope(state.activeStoryboardId, state.storyboardDesignsByDocumentId),
+  storyboards: storyboardLabelSource(state.storyboardDesignsByDocumentId),
   categoryId: state.activeCategoryId,
   timeline: state.timeline,
 })
 type ArrangeScope = ReturnType<typeof arrangeScope>
 
-const planFor = (canvas: Canvas, { storyboardId, categoryId }: ArrangeScope) => planActiveStoryboardTimeline(canvas.nodes, canvas.edges, storyboardId, categoryId)
+const planFor = (canvas: Canvas, { storyboards, storyboardId, categoryId }: ArrangeScope) => planActiveStoryboardTimeline(canvas.nodes, canvas.edges, storyboards, storyboardId, categoryId)
 
 export type ArrangeableShotPreview = {
   nodeId: string
-  shotNumber: number | null
   label: string
   mediaType: 'image' | 'video'
   url: string
@@ -43,7 +43,7 @@ export type ArrangeableShots = {
   blocked?: 'timelineEditor.storyboardScopeRequired' | 'timelineEditor.noShots' | 'timelineEditor.toolbar.allArranged'
 }
 
-function previewOfNode(node: GenerationCanvasNode | undefined, shotIndex: number): ArrangeableShotPreview | null {
+function previewOfNode(node: GenerationCanvasNode | undefined): ArrangeableShotPreview | null {
   if (!node) return null
   const result = node.result
   const mediaType = result?.type === 'image' ? 'image' : result?.type === 'video' ? 'video' : null
@@ -61,7 +61,6 @@ function previewOfNode(node: GenerationCanvasNode | undefined, shotIndex: number
     : DEFAULT_IMAGE_SECONDS
   return {
     nodeId: node.id,
-    shotNumber: Number.isFinite(shotIndex) && shotIndex < Number.MAX_SAFE_INTEGER ? shotIndex : null,
     label: node.title?.trim() || '',
     mediaType,
     url,
@@ -79,7 +78,7 @@ export function listArrangeableShots(canvas: Canvas, scope: ArrangeScope): Arran
   const { kept } = partitionUnitsByTimelinePresence(units, placed)
   if (kept.length === 0) return { count: 0, shots: [], blocked: 'timelineEditor.toolbar.allArranged' }
   const byId = new Map(canvas.nodes.map((node) => [node.id, node]))
-  const shots = kept.map((unit) => previewOfNode(byId.get(unit.nodeId), unit.shotIndex)).filter((item): item is ArrangeableShotPreview => item !== null)
+  const shots = kept.map((unit) => previewOfNode(byId.get(unit.nodeId))).filter((item): item is ArrangeableShotPreview => item !== null)
   return { count: kept.length, shots }
 }
 

@@ -60,12 +60,20 @@ type Pending = { call: RuntimeToolCall; prepared: Prepared; approved?: (CanvasWr
   models: readonly AgentModelEntry[]
   /** 预检时用户给每一种任务设的默认（同名多家时名字主人只多看它，U1）；执行期用同一份，不重新取。 */
   defaults: DraftShotModelDefaults
+  /** 停生成：预检时问好的「是不是一样都收不回了」。是 → 不让他再点一次确认。导出和别的任务不问，照旧弹卡。 */
+  nothingToRevoke: boolean
   /** `generate` 在预检期就已经有了结局（见 `preflightGenerate`）：execute 只把它交出去，不再碰领域、不再等任何人。 */
   decided?: RuntimeToolDecision }
 
 /** 「这份结果说的是：报价卡已经摆到用户面前，在等他点头」（`mcpGenerationTools` present 分支的 `nextAction`）。 */
 function awaitsUserOnSpendCard(result: unknown): boolean {
   return Boolean(result && typeof result === 'object' && (result as { nextAction?: unknown }).nextAction === 'await_user')
+}
+
+/** 这一次有没有摆出来过、或已经开跑：账本说不准「一笔都没发」的失败也算。 */
+function mayHaveStarted(presented: RuntimeToolDecision): boolean {
+  return presented.ok ? (presented.result as { status?: unknown } | null)?.status !== 'nothing_to_generate'
+    : presented.code === 'generation_execution_failed' && presented.submissionStarted !== false
 }
 
 export interface LaneExtendedDesktopPortsInput {
@@ -237,6 +245,11 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
   const pending = new Map<string, Pending>()
   /** `check_job` 带 `untilDone` 时等到的那一次读：等在预检期，执行只把它交出去。 */
   const waited = new Map<string, RuntimeToolDecision>()
+  /**
+   * 已经替他问过、或直接开跑过「再出一版」的镜，按「他说的哪一句 + 哪份方案 + 哪一镜」记。
+   * 同一句话助手会办两遍；全自动档里助手自己排的镜头没有报价卡，第二遍就是第二笔钱。只活在这条对话里：重开后续跑的那一轮花钱一律重新点头。
+   */
+  const retaken = new Set<string>()
   let disposed = false
 
   /** 模型在索引与 list_models 里看到的那份清单：显式随消息传入的优先，缺席走主进程目录源；都没有才退回空清单。 */
@@ -357,8 +370,10 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
         // Draft creation, generation planning and the model-setup panel have their own durable domain owner.
         prepared = { kind: 'direct', value: { call } }
       }
+      const nothingToRevoke = call.toolName === 'cancel_job' && prepared.kind === 'direct'
+        && (await input.generation()?.stopHasNothingToRecall?.(String((call.args as { jobId?: unknown }).jobId ?? ''), signal) ?? false)
       if (disposed || signal.aborted) rejectPreparation('capability_cancelled')
-      pending.set(call.toolCallId, { call, prepared, models, defaults, generationContext: captureGenerationContext(input.context?.(), models) })
+      pending.set(call.toolCallId, { call, prepared, models, defaults, nothingToRevoke, generationContext: captureGenerationContext(input.context?.(), models) })
     },
     async approved(call, record, host) {
       if (host && call.toolName === 'check_job' && (call.args as { untilDone?: unknown } | null)?.untilDone === true) {
@@ -387,12 +402,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       entry.approved = entry.prepared.kind === 'timeline' && host?.turnId ? { ...approval, turnId: host.turnId } : approval
     },
     settled(call) { pending.delete(call.toolCallId); waited.delete(call.toolCallId) },
-    nothingToRevoke(toolCallId) {
-      const entry = pending.get(toolCallId)
-      // 只有停「生成」问得出这一句；导出和别的任务照旧弹卡。
-      if (entry?.call.toolName !== 'cancel_job' || entry.prepared.kind !== 'direct') return false
-      return input.generation()?.stopHasNothingToRecall?.(String((entry.call.args as { jobId?: unknown }).jobId ?? '')) ?? false
-    },
+    nothingToRevoke: (toolCallId) => pending.get(toolCallId)?.nothingToRevoke ?? false,
     displayArgs(toolCallId) {
       const entry = pending.get(toolCallId)
       if (!entry || entry.prepared.kind !== 'canvas') return undefined
@@ -415,7 +425,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     if (area) return decideAreaEdit(area, host, input.areaEdit, (said) => recordTurnGenerationHold(input.context?.(), said))
     const generation = input.generation()
     if (!generation) return generationSurfaceUnavailable()
-    const args = entry.call.args as { operationId?: unknown; shotIds?: unknown }
+    const args = entry.call.args as { operationId?: unknown; shotIds?: unknown; anotherTake?: unknown }
     const names = Array.isArray(args.shotIds) ? args.shotIds.filter((value): value is string => typeof value === 'string') : undefined
     let operationId = String(args.operationId ?? '').trim()
     const preview = async (id: string, shotIds: readonly string[] | undefined): Promise<Extract<RuntimeToolDecision, { ok: false }> | undefined> => {
@@ -439,7 +449,18 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       if (blocked) return blocked
     }
     // Resolve canvas ids before checking previews and waiting for the real offer.
-    const checkPresentation: NonNullable<GenerationInvocationContext['checkPresentation']> = async (id, shotIds) => {
+    // 核对的时候就占上，没问成再放开：先问后记的话，同一批里的两次调用都会过这道检查。
+    let takes: string[] = []
+    let offered = false
+    const checkPresentation: NonNullable<GenerationInvocationContext['checkPresentation']> = async (id, shotIds, called = shotIds) => {
+      if (args.anotherTake === true) {
+        const words = host.wordsId()
+        const claimed = shotIds.map((shotId) => JSON.stringify([words, id, shotId]))
+        const again = called.filter((_, index) => retaken.has(claimed[index]!))
+        if (again.length) return { ok: false, code: 'generation_not_started', message: `Another take of ${again.join(', ')} was already offered or started for what he last said. Nothing new was sent and nothing more was spent. Do not call generate again for ${again.length === 1 ? 'it' : 'them'}: tell him where it stands. One more take needs him to ask for it in a new message.` }
+        takes = claimed
+        for (const take of takes) retaken.add(take)
+      }
       if (operationId === id && (!names || (names.length === shotIds.length && names.every((name, i) => name === shotIds[i])))) return
       operationId = id
       return preview(id, shotIds)
@@ -448,7 +469,10 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
     let card: ReturnType<typeof input.spendCard.whenCardCloses> | undefined
     try {
       const presented = await generation.tryExecute(transport, host.signal, { ...entry.generationContext, checkPresentation }) ?? generationSurfaceUnavailable()
-      if (!presented.ok || !awaitsUserOnSpendCard(presented.result)) return presented
+      if (!presented.ok || !awaitsUserOnSpendCard(presented.result)) {
+        offered = mayHaveStarted(presented)
+        return presented
+      }
       const decided = (userDecision: GenerateUserDecision): RuntimeToolDecision =>
         ({ ok: true, result: { ...(presented.result as Record<string, unknown>), [GENERATE_USER_DECISION_KEY]: userDecision } })
       if (!host.canAskUser) {
@@ -462,6 +486,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       const outcome = await wait.outcome
       // 卡关了（每一镜都决定了 / × / 计划被取消——关它的那条路已经把账本写好了）：每一镜的结局只问宿主，这里不替它说。
       if (outcome.kind === 'card-closed') {
+        offered = true
         await card.settled
         if (host.signal.aborted) return { ok: false, code: 'generation_cancelled', message: 'generation_cancelled', denied: true }
         const shots = await generation.readPresentationOutcome(operationId)
@@ -471,10 +496,11 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       }
       // 另外两种结局（用户打了字 / 回合被停下）同样不是「不要这份草稿」：收回的只是这一次出价（没决定的镜不生成），计划留着。
       if (outcome.kind === 'redirected') {
+        offered = true
         recordTurnGenerationHold(input.context?.(), outcome.text)
         await generation.withdrawPresentation(operationId, 'user_wrote')
         const shots = await generation.readPresentationOutcome(operationId)
-        return decided({ outcome: 'redirected', userSaid: outcome.text, ...(shots ? { shots } : {}) })
+        return decided({ outcome: 'redirected', ...(shots ? { shots } : {}) })
       }
       // 回合被停下 / 窗口关了：**不等**收回落盘就把钩子还给 pi。这一支多半跑在退出路上，等它就是让 pi 的
       // abort 收不了尾——进程带着一个 `cancel_requested` 的半截回合退出，重开后这条对话永远停在「在跑」，
@@ -483,6 +509,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       void generation.withdrawPresentation(operationId, 'stopped').catch(() => undefined)
       return { ok: false, code: 'generation_cancelled', message: 'generation_cancelled', denied: true }
     } finally {
+      if (!offered) for (const take of takes) retaken.delete(take)
       card?.dispose()
     }
   }

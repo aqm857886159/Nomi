@@ -3,7 +3,7 @@ import path from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 
-type Concept = { subject: string; lifecycle: string; write_api: { symbol: string }[] }
+type Concept = { subject: string; lifecycle: string; write_api: { path: string; symbol: string }[] }
 type CleanupCall = { file: string; line: number; symbol: string }
 const root = path.resolve(__dirname, '../..')
 const registryDir = path.join(root, 'docs/engineering/concept-owners')
@@ -119,6 +119,13 @@ describe('组件卸载的会话写接口普查', () => {
       .toEqual(['closeWhiteboard', 'finishWhiteboard', 'openWhiteboard', 'registerWhiteboardFinish'])
     expect(files.length).toBeGreaterThan(0)
     expect(calls.length).toBeGreaterThan(0)
+  })
+
+  it('登记的写口还在它写的那份文件里：改了名就改登记，不然这里查的是空名字', () => {
+    const stale = registry.flatMap(concept => concept.write_api
+      .filter(api => !fs.readFileSync(path.join(root, api.path), 'utf8').includes(api.symbol))
+      .map(api => `${concept.subject}: ${api.path} 里没有 ${api.symbol}`))
+    expect(stale).toEqual([])
   })
 
   it('资源释放豁免必须仍在登记内并写明理由', () => {

@@ -131,3 +131,6 @@ const body = Object.entries(file.vendors).map(([key, v]) => {
 }).join(',\n')
 writeFileSync(out, `{\n  "schema": 1,\n  "vendors": {\n${body}\n  }\n}\n`)
 console.log(`写入 ${Object.entries(file.vendors).map(([key, v]) => `${key} ${Object.keys(v.models).length} 个模型`).join('，')}，日期 ${asOf}`)
+// README 里护手霜那条的价钱从这份快照算出来，写完快照再读，跟着一起换。
+const { writeReadmes } = await import('./readme/build.mjs')
+writeReadmes()

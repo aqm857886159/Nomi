@@ -383,7 +383,7 @@ function renderReleaseCard(entry, locale, page, repositoryUrl) {
       : `<li>${escapeText(point.body)}</li>`))
     .join('')
   const meta = [
-    `<span class="cl-ver">${escapeText(entry.version)}</span>`,
+    `<h2>${escapeText(entry.version)}</h2>`,
     entry.date && `<time datetime="${escapeAttr(entry.date)}">${escapeText(entry.date)}</time>`,
     entry.latest && `<span class="chip" data-board="changelog.latest-badge">${escapeText(page.latestBadge)}</span>`,
   ].filter(Boolean).join('\n    ')
@@ -395,9 +395,9 @@ function renderReleaseCard(entry, locale, page, repositoryUrl) {
   ].filter(Boolean).join('\n    ')
   return `<article class="block cl-release" id="${escapeAttr(entry.anchorId)}"${entry.latest ? ' data-board="changelog.latest-card"' : ''}>
   <div class="wrap reading">
-    <h2 class="cl-meta">
+    <div class="cl-meta">
     ${meta}
-    </h2>
+    </div>
     <div class="stack">
     ${content}
       <div class="actions" data-board="changelog.card-links">
@@ -504,16 +504,15 @@ const changelogScript = `(() => {
 const changelogCss = `
 .cl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .cl-meta time { flex-basis: 100%; }
-.cl-ver, .cl-meta time, .cl-archive time { font-variant-numeric: tabular-nums; }
-.cl-meta :is(time, .chip), .cl-archive { font-size: var(--text-caption); font-weight: 400; line-height: var(--leading-caption); letter-spacing: 0; color: var(--fg-secondary); }
+.cl-meta :is(time, .chip), .cl-archive { font: var(--type-caption); color: var(--fg-secondary); }
 .cl-meta .chip { color: var(--accent); }
 .cl-shot { width: 100%; height: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
 .cl-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
-.cl-release .bullets strong { font-weight: 600; color: var(--fg-primary); }
+.cl-release .bullets strong { color: var(--fg-primary); }
 .cl-archive { list-style: none; padding: 0; }
 .cl-archive li { display: grid; grid-template-columns: calc(var(--space-7) * 0.75) var(--space-7) minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-1) var(--space-3); padding-block: var(--space-3); border-bottom: 1px solid var(--border-subtle); }
 .cl-archive li:first-child { padding-top: 0; }
-.cl-archive .cl-ver { color: var(--fg-primary); font-weight: 600; }
+.cl-archive .cl-ver { color: var(--fg-primary); font: var(--type-caption-strong); }
 @media (max-width: 760px) {
   .cl-archive li { grid-template-columns: calc(var(--space-7) * 0.75) minmax(0, 1fr); }
   .cl-archive li > :nth-child(n + 3) { grid-column: 1 / -1; }

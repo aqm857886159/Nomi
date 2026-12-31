@@ -131,6 +131,11 @@ function probes(mapping: Mapping): Probes | undefined {
         ["first", ["image_with_roles"], { firstFrameUrl: RAW }],
         [mapping.modelKey.includes("seedance") ? "omni" : "ref", refs, { ...images, ...videos, referenceAudioUrls: [RAW] }],
       ] };
+    case "magi-2.5":
+      return { refused: "video_urls", groups: [
+        ["i2v", ["image_urls"], frames],
+        ["ref", refs, { ...images, ...videos, referenceAudioUrls: [RAW] }],
+      ] };
     case "magi-2":
     case "kling-v4":
       return { refused: "image_urls", groups: [["i2v", both], [mapping.modelKey === "magi-2" ? "ref" : "reference", refs]] };
@@ -160,7 +165,7 @@ function checkReferences({ keys, mapping }: Cell, nested: boolean) {
     return;
   }
   expect(original).toThrow(desktopT("modelConstraints.parameterCombination", { parameter: plan.refused }));
-  expect(plan.groups.flatMap(([, group]) => group).sort()).toEqual(keys);
+  expect([...new Set(plan.groups.flatMap(([, group]) => group))].sort()).toEqual(keys);
   for (const [modeId, group] of plan.groups) {
     // 一次只给被测位带空格的文件名，其他必需位用不同链接，避免漏掉一个字段也能过。
     for (const target of group) {

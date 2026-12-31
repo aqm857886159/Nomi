@@ -54,7 +54,9 @@ export function probePairs() {
         return
       }
       if (node.nodeType !== 1 || !visible(node)) return
-      if (node.matches(MEDIA)) { take(node.getBoundingClientRect()); return }
+      // 有底色或边框的（按钮、标签）按看得见的框算，不按里面那行字算。
+      const { backgroundColor, borderTopWidth } = getComputedStyle(node)
+      if (node.matches(MEDIA) || (node !== block && (backgroundColor !== 'rgba(0, 0, 0, 0)' || Number.parseFloat(borderTopWidth)))) { take(node.getBoundingClientRect()); return }
       for (const child of node.childNodes) walk(child)
     }
     walk(block)

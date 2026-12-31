@@ -113,9 +113,8 @@ vi.mock('../capabilityCore/rendererBridge', () => ({
     return h.hold('quote', h.state.holdQuote, { confirmed: true })
   }),
 }))
-vi.mock('./deconstructVisionLeg', () => ({ resolveVisionLeg: () => ({ ok: true, vendor: 'vision-vendor', modelKey: 'vision-model' }) }))
+vi.mock('./deconstructVisionLeg', () => ({ resolveVisionLeg: () => ({ vendorKey: 'vision-vendor', modelKey: 'vision-model' }) }))
 vi.mock('../catalog/executableModel', () => ({
-  findExecutableModel: () => ({ vendor: { key: 'vision-vendor' }, model: { modelKey: 'vision-model' } }),
   findExecutableModelForMode: () => ({ vendor: { key: 'stt-vendor' }, model: { modelKey: 'stt-model' } }),
   findExecutableModelInMode: () => ({ vendor: { key: 'stt-vendor' }, model: { modelKey: 'stt-model' } }),
 }))

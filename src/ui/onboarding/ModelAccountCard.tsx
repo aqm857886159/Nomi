@@ -74,7 +74,9 @@ export function ModelAccountCard({ vendor, status, name, logo, onReplaceKey, onA
   const weekCreditsText = total
     ? total.credits === null
       ? t('settings.modelsHome.pending')
-      : credits(total.credits)
+      : total.unknownRuns > 0
+        ? `${credits(total.credits)} · ${t('settings.modelsHome.unknownRuns', { count: total.unknownRuns })}`
+        : credits(total.credits)
     : periods === undefined
       ? '…'
       : t('settings.modelsHome.unavailable')

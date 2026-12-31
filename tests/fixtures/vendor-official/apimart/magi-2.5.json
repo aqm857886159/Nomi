@@ -1,0 +1,127 @@
+{
+  "modelKey": "magi-2.5",
+  "fetchedAt": "2026-12-31",
+  "modes": {
+    "t2v": {
+      "why": "文生视频不带参考",
+      "referenceKeys": {},
+      "noReference": {
+        "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+        "fetchedAt": "2026-12-31",
+        "quote": "Provide a prompt and omit all media fields.",
+        "evidenceLevel": "mode-definition",
+        "interpretation": "Pure text intent only; image inputs select image-to-video on the same endpoint."
+      }
+    },
+    "i2v": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 2,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+          "fetchedAt": "2026-12-31",
+          "quote": "For image-to-video, provide the start frame followed by an optional end frame, up to 2 images."
+        }
+      }
+    },
+    "ref": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 50,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+          "fetchedAt": "2026-12-31",
+          "quote": "Reference generation supports up to 50 reference images."
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+          "fetchedAt": "2026-12-31",
+          "quote": "Array of reference video URLs in MP4 or MOV. Up to 10 clips, each 2–30 seconds, with a combined duration of up to 30 seconds."
+        },
+        "audio_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+          "fetchedAt": "2026-12-31",
+          "quote": "Array of reference audio URLs in MP3 or WAV. Up to 10 clips, each 2–30 seconds, with a combined duration of up to 30 seconds."
+        }
+      }
+    }
+  },
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "MAGI-2.5 text-to-video",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "prompt",
+      "quote": "15,000 characters",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "duration",
+      "quote": "4 to 30 seconds",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "resolution",
+      "quote": "Only 1080p",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "16:9, 9:16, 1:1, 4:3, 3:4, 21:9",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "default: false",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "omni_reference_task_type",
+      "quote": "reference",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "generate_audio",
+      "quote": "default: true",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "seed",
+      "quote": "0–2147483647",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "image_urls",
+      "quote": "up to 2 images",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "video_urls",
+      "quote": "up to 10 reference videos",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "audio_urls",
+      "quote": "up to 10 reference audio clips",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation.md",
+      "fetchedAt": "2026-12-31"
+    }
+  ]
+}

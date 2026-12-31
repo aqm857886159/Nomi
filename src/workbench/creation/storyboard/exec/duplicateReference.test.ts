@@ -43,7 +43,7 @@ afterEach(() => {
   useWorkbenchStore.setState(previous, true)
 })
 
-it('复制取本方案当前原图，副本没有可写节点，不新增 @、改模式或加入参考卡报价', () => {
+it('复制取本方案当前原图，副本没有可写节点，不新增 @、改模式或加入参考卡报价', async () => {
   const nodes = [
     { ...actor, id: 'elsewhere', meta: { anchorId: 'a', storyboardDesignId: 'other' }, result: actor.history![0] },
     { ...actor, id: 'variant', regeneratedFrom: actor.id, result: actor.history![0] }, actor,
@@ -59,7 +59,7 @@ it('复制取本方案当前原图，副本没有可写节点，不新增 @、�
   const ctx = { projectId: 'p', designId: copy.id, documentId: 'doc', plan: copy.plan, nodes }
   expect(deriveAnchorCardRuntimes(ctx)[0]).toMatchObject({ resultUrl: url, node: null })
   expect(autoReferenceFromCanvas(copy.plan, copy.id, nodes, [])).toEqual(copy.plan)
-  expect(afterReferenceWave(ctx).cardsFor(copy.plan.shots)).toEqual([])
+  expect((await afterReferenceWave(ctx)).cardsFor(copy.plan.shots)).toEqual([])
   state().deleteStoryboardDesign(copy.id, 'doc')
   expect(source()).toEqual(before)
   expect(canvas().nodes).toEqual(nodes)

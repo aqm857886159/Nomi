@@ -344,6 +344,21 @@ describe('生成队列外化', () => {
       expect(result.skipped).toEqual([{ nodeId: a, because: 'stopped' }, { nodeId: b, because: 'upstream' }])
     })
 
+    it('给排队中的一镜单点「生成」：它换到自己那一批先跑，原来那批收尾不算它停了', async () => {
+      const [first, second] = addImageNodes(2)
+      const sent: string[] = []
+      const executor = async (node: GenerationCanvasNode) => {
+        sent.push(node.id)
+        return [fakeResult(node.id)] as const
+      }
+      const result = await runGenerationNodesByPlan(planFor([first, second]), { target: projectTarget, concurrency: 1, executor: async (node) => {
+        await runGenerationNode(second, { executor, target: projectTarget })
+        return executor(node)
+      } })
+      expect(sent).toEqual([second, first])
+      expect(result.skipped).toEqual([{ nodeId: second, because: 'promoted' }])
+    })
+
     it('文字写完了、原文这段时间改过没替换：不算失败，也不说成停了', async () => {
       const store = useGenerationCanvasStore.getState()
       const text = store.addNode({ kind: 'text', prompt: '' }).id

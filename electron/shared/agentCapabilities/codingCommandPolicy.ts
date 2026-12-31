@@ -162,10 +162,8 @@ const HARD_RULES: readonly HardRule[] = [
   {
     id: "data-exfiltration",
     decision: "deny",
-    // curl/wget/nc/scp/rsync 带上行载荷。**只认上行**：`curl -O url` 是下载，走 ② 档联网；
-    // `curl -d @file url` 是把本地内容发出去，那是另一件事。
-    pattern:
-      /\b(curl|http|https|wget)\b[^\n]*(\s(-d|--data(-binary|-raw|-urlencode)?|-F|--form|-T|--upload-file)\b|\s--data\b)|(\bnc\b[^\n]*<\s*\S)|(\b(scp|rsync)\b[^\n]*\s\S+@\S+:)/i,
+    // HTTP clients need tool-specific, case-sensitive flags. See uploadsData.
+    pattern: /(\bnc\b[^\n]*<\s*\S)|(\b(scp|rsync)\b[^\n]*\s\S+@\S+:)/i,
     modelReason:
       "This command uploads local file content to a remote host. Nomi never runs commands that send project or "
       + "machine data outbound, in any permission mode. Read the file with the read tool and put what you need in "
@@ -284,6 +282,8 @@ function readCommand(command: string, projectDir: string): { sentence: string; o
       if (word === "popd") cwd = UNKNOWN_DIR;
       if (word === "-C") dirBeforeFlag ??= cwd;
       changingDir = word === "-C" || /^(cd|chdir|pushd|set-location|push-location)$/i.test(word);
+      // A URL authority is not an absolute file path. Still inspect substitutions.
+      if (/^https?:\/\/\S*$/i.test(word) && !word.includes("$(")) continue;
       visit(word);
       // 词里嵌着的路径：`--out=/x`、`a:/x`、`['/x','/y']`（引号已经拆掉了）。
       if (!/\s/.test(word)) for (const part of word.split(/["'=(:,[{]/).slice(1)) visit(part);
@@ -303,9 +303,105 @@ function readBash(command: string, projectDir: string): ReturnType<typeof readCo
 }
 
 /** 反斜杠在 bash 里是转义，在 Windows 上是路径分隔符。光看命令分不出是哪种，两种都读，哪种碰到都算。 */
-function readBothWays(command: string, projectDir: string): string[] {
+function readBothWays(command: string, projectDir: string, bash: ReturnType<typeof readBash>): string[] {
   const windows = readCommand(toSlashes(command.replace(/[`^]/g, "")), projectDir);
-  return [readBash(command, projectDir), windows].flatMap(({ sentence, outside }) => [sentence, ...outside.map((target) => `${target}/`)]);
+  return [bash, windows].flatMap(({ sentence, outside }) => [sentence, ...outside.map((target) => `${target}/`)]);
+}
+
+// Inspect the entire command, including nested interpreter strings and assignments.
+// Keep client evidence across separators: CURL=curl; $CURL -d ... is still an upload.
+function uploadsData(text: string): boolean {
+  const httpie = text.search(/\bhttps?\b(?!:\/\/)/i);
+  if (httpie >= 0 && /\b(?:POST|PUT|PATCH)\b/i.test(text.slice(httpie))) return true;
+
+  const wget = text.search(/\bwget\b/i);
+  if (wget >= 0 && /\s--(?:(?:post|body)-(?:data|file)|method=(?:POST|PUT|PATCH))\b/i.test(text.slice(wget))) return true;
+
+  const client = text.search(/\b(?:curl|https?(?!:\/\/))\b/i);
+  if (client < 0) return false;
+  const args = text.slice(client);
+  // Only short options are case-sensitive. -f and -D do not send a payload.
+  return /\s-[a-zA-Z0-9]*[dFT]/.test(args) || /\s--(?:data[\w-]*|form|upload-file)\b/i.test(args);
+}
+
+// 进名单的条件：自己不能执行外部命令、也不能写文件的纯文本过滤命令
+const SAFE_LOCAL_TEXT_FOLLOWUPS = new Set(["cut", "head", "tail", "uniq", "tr", "wc", "grep", "sort"]);
+
+const firstWord = (segment: string): string => segment.match(/^\S+/)?.[0] ?? "";
+
+function sortHasSideEffect(arg: string): boolean {
+  // -o can be bundled or have an attached filename. Long options accept unique prefixes.
+  if (!arg.startsWith("--")) return /^-[a-zA-Z0-9]*o/.test(arg);
+  const option = arg.split("=", 1)[0]!;
+  return option !== "--" && ("--output".startsWith(option) || "--compress-program".startsWith(option));
+}
+
+function isLocalTextFilter(segment: string): boolean {
+  const name = firstWord(segment);
+  if (!SAFE_LOCAL_TEXT_FOLLOWUPS.has(name)) return false;
+  if (name !== "sort" && name !== "uniq") return true;
+  // Expansion or line continuation can change which arguments the shell passes.
+  if (/[${]|\\\r?\n/.test(segment)) return false;
+  const args = parse(segment).slice(1);
+  if (!args.every(arg => typeof arg === "string")) return false;
+  if (name === "sort") return !args.some(sortHasSideEffect);
+  // uniq [INPUT [OUTPUT]] writes to its second operand, including after an explicit stdin "-".
+  const end = args.indexOf("--");
+  return args.filter((arg, i) => (end >= 0 && i > end) || !/^-.+/.test(arg)).length < 2;
+}
+
+function splitUnquotedSegments(command: string): string[] | null {
+  const segments: string[] = [];
+  let current = "";
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote) {
+      current += ch;
+      if (ch === "\\" && quote === '"' && i + 1 < command.length) {
+        current += command[++i]!;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < command.length) {
+      current += ch + command[++i]!;
+      continue;
+    }
+    if (ch === "|" || ch === "&" || ch === ";" || ch === "\n") {
+      if (ch === "&" && command[i + 1] !== "&") return null;
+      if ((ch === "|" && command[i + 1] === "|") || (ch === "&" && command[i + 1] === "&")) i += 1;
+      const trimmed = current.trim();
+      if (!trimmed) return null;
+      segments.push(trimmed);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (quote) return null;
+  const tail = current.trim();
+  if (!tail) return null;
+  segments.push(tail);
+  return segments;
+}
+
+// Exempt a literal URL argument only when the entire command from start to finish
+// is pure local text processing (echo/grep followed exclusively by safe text filters,
+// with no command substitution, file redirection, browser opener, or interpreter).
+function networkView(command: string): string {
+  if (/\$\(|`|[<>]/.test(command)) return command;
+  const segments = splitUnquotedSegments(command);
+  if (!segments || segments.length === 0) return command;
+  if (!/^(?:echo|grep)$/.test(firstWord(segments[0]!))) return command;
+  if (!segments.slice(1).every(isLocalTextFilter)) return command;
+  return command.replace(/^(\s*(?:echo|grep)(?:[ \t]+-[a-zA-Z]+)*[ \t]+)(["']?)https?:\/\/([^\s"'$`\\]*)\2(?=\s|$)/i, "$1$3");
 }
 
 // ── 越界检测 ──────────────────────────────────────────────────────────────
@@ -394,9 +490,11 @@ export function classifyCommand(input: CommandPolicyInput): CommandVerdict {
 
   // ① 硬清单先判。它与沙箱、与档位、与任何「记住」全部正交。原串与归一后的拼法各比一次（`hardListView`）。
   const views = [command, hardListView(command)];
+  const bash = readBash(command, input.projectDir);
   for (const rule of HARD_RULES) {
-    const seen = rule.id === "secret-store" ? [...views, ...readBothWays(command, input.projectDir)] : views;
-    if (seen.some((text) => rule.pattern.test(text))) {
+    const seen = rule.id === "secret-store" ? [...views, ...readBothWays(command, input.projectDir, bash)] : views;
+    if (seen.some((text) => rule.pattern.test(text))
+      || (rule.id === "data-exfiltration" && [...views, bash.sentence].some(uploadsData))) {
       return { tier: "hard-list", decision: rule.decision, rule: rule.id, rememberablePattern: null, modelReason: rule.modelReason };
     }
   }
@@ -433,7 +531,7 @@ export function classifyCommand(input: CommandPolicyInput): CommandVerdict {
   }
 
   // ④ 越界：联网。
-  if (NETWORK_COMMANDS.test(command)) {
+  if (NETWORK_COMMANDS.test(networkView(command))) {
     return {
       tier: "escape", decision: "ask", reason: "network-access",
       rememberablePattern: suggestCommandPattern(command),
@@ -444,7 +542,7 @@ export function classifyCommand(input: CommandPolicyInput): CommandVerdict {
   }
 
   // ⑤ 越界：碰项目外的路径。
-  const outside = readBash(command, input.projectDir).outside.find((target) => !isUnder(target, [UNKNOWN_DIR, ...SYSTEM_READ_ONLY_PREFIXES]));
+  const outside = bash.outside.find((target) => !isUnder(target, [UNKNOWN_DIR, ...SYSTEM_READ_ONLY_PREFIXES]));
   if (outside !== undefined) {
     return {
       tier: "escape", decision: "ask", reason: "outside-project-path",

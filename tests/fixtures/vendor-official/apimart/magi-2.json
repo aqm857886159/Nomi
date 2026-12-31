@@ -56,5 +56,115 @@
         }
       }
     }
-  }
+  },
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "MAGI-2 text-to-video",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "prompt",
+      "quote": "15,000 characters",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "duration",
+      "quote": "4 to 30 seconds",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "resolution",
+      "quote": "Only 1080p",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "16:9, 9:16, 1:1, 4:3, 3:4, 21:9",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "default: false",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "omni_reference_task_type",
+      "quote": "reference",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "generate_audio",
+      "quote": "default: true",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "seed",
+      "quote": "0–2147483647",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "enhance_prompt",
+      "quote": "SandBase channel",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "audio",
+      "quote": "Alias for generate_audio",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "seconds",
+      "quote": "Alias for duration",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "image_with_roles",
+      "quote": "first_frame, last_frame or reference_image",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "first_frame_image",
+      "quote": "first-frame image",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "last_frame_image",
+      "quote": "last-frame image",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "image_urls",
+      "quote": "up to 10 reference images",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "video_urls",
+      "quote": "up to 5 reference videos",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    },
+    {
+      "name": "audio_urls",
+      "quote": "up to 5 reference audio clips",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "fetchedAt": "2026-12-31"
+    }
+  ]
 }

@@ -64,6 +64,7 @@ export const APIMART_VIDEO_LAB_ROWS: readonly Row[] = [
   ["MiniMax-Hailuo-2.3","Hailuo 2.3","hailuo-2.3",["text_to_video","image_to_video"]],
   ["Omni-Flash-Ext","Omni-Flash-Ext","omni-flash-ext",["text_to_video","image_to_video"]],
   ["kling-v4","可灵 4.0","kling-v4",["text_to_video","image_to_video"]],
+  ["magi-2.5","MAGI-2.5","magi-2.5",["text_to_video","image_to_video"]],
   ["magi-2","MAGI-2","magi-2",["text_to_video","image_to_video"]],
   ["kling-v4-flash","可灵 4.0 Flash","kling-v4-flash",["text_to_video","image_to_video"]],
   ["kling-v4.5-preview","可灵 4.5 Preview","kling-v4.5-preview",["text_to_video","image_to_video"]],

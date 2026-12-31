@@ -3,7 +3,7 @@
 > 什么时候写、谁来写、先看什么、选哪条路谁来定：照规则 RW「反复修先停下看类根因」。`node scripts/fix-churn.mjs <路径>` 命中就写。写完一页。
 > 同一概念可复用复盘；距上次修订满 30 天而热点还在被修，就重开更新。
 
-`fix-churn.mjs` 能算的是几天几次和 revert，其余人工判。自写登记命中时，写出该登记的 id。来源是逃逸账本（`tests/ux/full-walk/escapeLedger/`）的，写明「结账挂的是哪条类检查」（铁律 ⑩ ⑪ ⑫ / inv:N，或矩阵 / 普查测试路径），`check:escape-ledger` 按这条卡结账。
+`fix-churn.mjs` 能算的是几天几次和 revert，其余人工判。自写登记命中时，写出该登记的 id。来源是逃逸账本（`tests/ux/full-walk/escapeLedger/`）的，写明「结账挂的是哪条类检查」（铁律 ⑩ ⑪ ⑫ / inv:N，或矩阵 / 普查测试路径），账本自测按这条卡结账。
 
 ## 模板
 

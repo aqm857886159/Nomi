@@ -13,17 +13,17 @@
     },
     {
       "file": "docs/engineering/concept-owners/delivery.renderer-sync-ipc-freeze.json",
-      "gate": "check:concept-owners",
+      "gate": "速查目录，不拦",
       "kind": "registry"
     },
     {
       "file": "docs/engineering/concept-owners/site.orphan-line-allowlist.json",
-      "gate": "check:concept-owners",
+      "gate": "速查目录，不拦",
       "kind": "registry"
     },
     {
       "file": "docs/engineering/generated-allowlist.json",
-      "gate": "check:pr-judgement",
+      "gate": "scripts/check-pr-judgement.mjs",
       "kind": "registry"
     },
     {
@@ -72,11 +72,6 @@
       "kind": "registry"
     },
     {
-      "file": "scripts/concept-owners-baseline.json",
-      "gate": "check:concept-owners",
-      "kind": "debt"
-    },
-    {
       "file": "scripts/design-bypass-baseline.json",
       "gate": "check:controls",
       "kind": "debt"
@@ -90,11 +85,6 @@
       "file": "scripts/error-surface-baseline.json",
       "gate": "check:error-surface",
       "kind": "debt"
-    },
-    {
-      "file": "scripts/framework-boundary-advisory-exemptions.json",
-      "gate": "check:framework-boundary",
-      "kind": "registry"
     },
     {
       "file": "scripts/framework-boundary-baseline.json",
@@ -228,7 +218,7 @@
     },
     {
       "file": "tests/ux/full-walk/escapeLedger/USER-20261016-main-process-decode-freeze.json",
-      "gate": "check:escape-ledger",
+      "gate": "scripts/check-escape-ledger.node-test.mjs",
       "kind": "registry"
     },
     {

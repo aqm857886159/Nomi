@@ -256,7 +256,6 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
     <div class="wrap">
       <h2 id="alt-table-title">${escapeText(page.tableTitle)}</h2>
       ${renderCompareTable({
-        locale,
         tableClass: 'alt-table',
         headHtml: `<th scope="col"><span class="visually-hidden">${escapeText(zh ? '项目' : 'Item')}</span></th><th scope="col">Nomi</th><th scope="col">LibTV</th>`,
         cols: ['', 'Nomi', 'LibTV'],
@@ -318,12 +317,12 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
 const altCss = `
 .alt-table thead th { width: 41%; }
 .alt-table thead th:first-child { width: 18%; }
-.alt-table td > strong { display: block; color: var(--fg-primary); font-weight: 600; }
+.alt-table td > div > strong { display: block; color: var(--fg-primary); }
 .alt-table td > a { color: var(--accent); }
 .alt-table td > :is(span, a) { display: block; }
 .alt-table details { margin-top: var(--space-1); }
 .alt-table details p { margin-top: var(--space-1); }
-.alt-sources { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--fg-secondary); }
+.alt-sources { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
 .alt-sources a { overflow-wrap: anywhere; }
 `
 

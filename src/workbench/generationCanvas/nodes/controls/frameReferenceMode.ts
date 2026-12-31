@@ -6,7 +6,8 @@ import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { nextEdgeOrderForTarget, sortEdgesByOrder } from '../../model/graphOps'
 import { resolveReferencePlacement } from '../../runner/referenceSlots'
 import type { ComposerGraph } from '../composerGraphSnapshot'
-import { collectModeInputs, referenceSlotStorage } from './archetypeMeta'
+import { collectModeInputs } from './archetypeMeta'
+import { referenceSlotStorage } from '../../runner/referencePlacementCore'
 
 // Like the outgoing prompt, only array slots can number an @. A frame can coexist with a referenced video.
 function keepsMentions(node: GenerationCanvasNode, mode: ArchetypeMode, graph: ComposerGraph) {

@@ -10,6 +10,11 @@ export const siteMediaExists = (publicPath) =>
 
 export const PLAY_TRIANGLE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>'
 
+/** 自己动起来的画面，得有个地方让人停下（WCAG 2.2.2）：循环真播起来以后，画面右下角出一个暂停钮。 */
+const LOOP_LABELS = { 'zh-CN': ['暂停画面', '继续播放'], en: ['Pause', 'Play'], ja: ['一時停止', '再生'] }
+const PAUSE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>'
+const loopToggle = ([pause, play]) => `<button type="button" class="button loop-toggle" data-loop-toggle data-play="${escapeAttr(play)}" data-pause="${escapeAttr(pause)}" aria-label="${escapeAttr(pause)}" hidden>${PAUSE_SVG}${PLAY_TRIANGLE_SVG}</button>`
+
 export const FILMS = Object.freeze({
   polar: {
     slug: 'polar',
@@ -90,7 +95,7 @@ export const FILMS = Object.freeze({
     },
   },
   roast: {
-    slug: 'roast',
+    slug: 'roast-2',
     duration: 90,
     soundOn: false,
     syntheticVoice: true,
@@ -116,7 +121,7 @@ export const FILMS = Object.freeze({
     },
   },
   ember: {
-    slug: 'ember',
+    slug: 'ember-2',
     duration: 90,
     soundOn: false,
     syntheticVoice: false,
@@ -194,7 +199,7 @@ export const FILMS = Object.freeze({
     },
   },
   apex: {
-    slug: 'apex',
+    slug: 'apex-2',
     duration: 90,
     soundOn: false,
     syntheticVoice: true,
@@ -266,7 +271,7 @@ export function filmAssets(filmKey, locale) {
 
 /**
  * 共享画面壳（首页与各功能/价格/技能/提示词页同一套写法）：
- * 封面永远在，画面上不压按钮、不压字；滚进视口且非手机/非减少动态时才加载并播无声循环；点击画面或画面外入口就地播有声整片。
+ * 封面永远在，画面上不压播放键、不压字；滚进视口且非手机/非减少动态时才加载并播无声循环；点击画面或画面外入口就地播有声整片。
  */
 export function renderFilmFrame({
   id = '',
@@ -275,6 +280,7 @@ export function renderFilmFrame({
   loopSrc,
   filmSrc,
   ariaLabel,
+  locale,
   eager = false,
   fileExists = siteMediaExists,
 }) {
@@ -287,7 +293,8 @@ export function renderFilmFrame({
   const interactive = hasFilm
     ? ` data-film-src="${escapeAttr(filmSrc)}" role="button" tabindex="0" aria-label="${escapeAttr(ariaLabel)}"`
     : ''
-  return `<div class="film-frame"${idAttr} data-film-frame${interactive}>${img}${loop}</div>`
+  const frame = `<div class="film-frame"${idAttr} data-film-frame${interactive}>${img}${loop}</div>`
+  return loop ? `<div class="film-holder">${frame}${loopToggle(LOOP_LABELS[locale])}</div>` : frame
 }
 
 /** 画面外「看整片」小入口（不开脚本时是指向 MP4 的普通链接，开了脚本点它就地播有声整片）。 */
@@ -321,6 +328,7 @@ export function renderFilmShowcase({
     loopSrc: assets.loop,
     filmSrc: assets.full,
     ariaLabel: copy.watch,
+    locale,
     eager,
     fileExists,
   })

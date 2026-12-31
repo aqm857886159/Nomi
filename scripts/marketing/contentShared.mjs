@@ -23,7 +23,6 @@ export const shared = Object.freeze({
   siteUrl: 'https://nomiaqm.com',
   repositoryUrl: 'https://github.com/aqm857886159/Nomi',
   atomgitUrl: 'https://atomgit.com/aqm857886159/Nomi',
-  releaseUrl: 'https://github.com/aqm857886159/Nomi/releases/latest',
   businessUrl: 'https://github.com/aqm857886159/Nomi/issues/new?template=business_inquiry.yml',
   discussionUrl: 'https://github.com/aqm857886159/Nomi/discussions',
   issuesUrl: 'https://github.com/aqm857886159/Nomi/issues',
@@ -40,7 +39,7 @@ export const shared = Object.freeze({
   // 首屏宣传片位：视频托管在 R2（nomi-site-clips，走 /clips/*，登记在 marketing/content/site-films.json），
   // 登记存在才出看片入口 / 循环底片，没登记时只放海报，页面不缺东西、不报 404。
   promoFilm: { 'zh-CN': siteFilmSrc('nomi-promo-zh'), en: siteFilmSrc('nomi-promo-en'), ja: siteFilmSrc('nomi-promo-en') },
-  promoLoop: { 'zh-CN': siteFilmSrc('nomi-promo-loop-2'), en: siteFilmSrc('nomi-promo-loop-2-en'), ja: siteFilmSrc('nomi-promo-loop-2-en') },
+  promoLoop: { 'zh-CN': siteFilmSrc('nomi-promo-loop-3'), en: siteFilmSrc('nomi-promo-loop-3-en'), ja: siteFilmSrc('nomi-promo-loop-3-en') },
 })
 
 

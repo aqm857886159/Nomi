@@ -35,8 +35,6 @@ const TEST_STYLE_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$|^vitest(?:\.\w+)?\.confi
  * 测试自己和它的相对 import 闭包被改，也会选中它（pre-push-contracts.mjs 的 touchesImplementation，不用在这里写）。
  */
 export const SCAN_GUARDS = Object.freeze([
-  // 付费放行只在一个家判（spend.approval-decision）；遍历 src、electron（<1s，node:test）
-  { file: 'scripts/concept-owners-approval.node-test.mjs', roots: ['src', 'electron'], files: ['scripts/concept-owners-approval.mjs', 'scripts/concept-owners-scan.mjs'] },
   // 新增工作流必须先恢复外部二进制缓存（<1s，node:test）
   { file: 'scripts/ci-external-download-cache.node-test.mjs', roots: ['.github/workflows', '.github/actions/cache-external-downloads'], exts: '*', files: ['package.json', 'pnpm-lock.yaml'] },
   // electron 出网与付费四道核心底线（单进程批量 <3s）
@@ -57,15 +55,33 @@ export const SCAN_GUARDS = Object.freeze([
  */
 export const SCAN_GUARD_CI_ONLY = Object.freeze([
   {
-    reason: '扫描全部工作流以防文档修补器恢复自动提交。quality-gate.yml 的 Autosync publication regression 单独直跑，不重复占用推送前的底线守卫。',
-    files: ['docs/fixes/docs-autosync.node-test.mjs'],
+    reason: '云端整套 node 测试每次都跑，不重复占用推送前的底线守卫。',
+    files: [
+      'docs/fixes/docs-autosync.node-test.mjs',
+      'scripts/build-capability-index.node-test.mjs',
+      'scripts/check-full-walk-catalog.node-test.mjs',
+      'scripts/check-quality-gate-workflow.node-test.mjs',
+      'scripts/check-workflow-script-refs.node-test.mjs',
+      'scripts/claude-hooks-anti-drift.node-test.mjs',
+      'scripts/claude-hooks/commit-bypass-check.node-test.mjs',
+      'scripts/fix-churn.node-test.mjs',
+      'scripts/nightly-walk-selection.node-test.mjs',
+      'scripts/nightly-walk-summary.node-test.mjs',
+      'scripts/pr-body-criteria.node-test.mjs',
+      'scripts/pre-push-contracts.node-test.mjs',
+      'scripts/validation-policy.node-test.mjs',
+      'tests/asset-relay/worker.node-test.mjs',
+    ],
   },
   {
     reason: 'Bucket-3 全仓扫描型守卫：由 Cloud CI Unit/Contracts 完整执行；本地 pre-push 仅保留 <=8 条快速底线守卫（<4s）以守住 <=25s 推送预算',
     files: [
       'scripts/model-status-one-home.test.mjs',
-      'scripts/check-concept-owners.node-test.mjs',
       'scripts/asset-file-owner.node-test.mjs',
+      'scripts/check-dispatch-brief.node-test.mjs',
+      'electron/catalog/promotionCallerMatrix.test.ts',
+      'electron/spendTokenDoors.census.test.ts',
+      'src/workbench/generationCanvas/store/canvasRunActions.idle.test.ts',
       'tests/world/world.locks.test.mjs',
       'tests/ux/launcherDirs.test.mjs',
       'electron/shared/modelArchetypes/capabilityTables.contract.test.ts',
@@ -200,22 +216,18 @@ export const NOT_SOURCE_SCANS = Object.freeze({
   'tests/ux/design-lab/pairedRuntime.test.mjs': '测样张运行包的打包工具：readdirSync 只走测试自建临时目录里的 pnpm 链接，不遍历仓库源码做全集断言',
   'tests/ux/design-lab/localRelative.test.mjs': '测同机比较工具：导入闭包的 readdirSync 只枚举工作树外快照缓存，不遍历仓库源码做全集断言',
   'scripts/eng-metrics.node-test.mjs': '测指标脚本：readContracts 喂的是测试自建的临时 docs/fixes 夹具（运行时实测没有遍历仓库目录）',
-  'scripts/build-marketing-site.node-test.mjs': '同 check-site-attribution：validateRetiredPageRedirects 纯函数单测（基线比对的测试在 scripts/site/check-retired-page-redirects.node-test.mjs），不对仓库源码做全集断言；站点整体检查是 CI_ONLY 的 check:site',
+  'scripts/build-marketing-site.node-test.mjs': 'validateRetiredPageRedirects 纯函数单测（基线比对的测试在 scripts/site/check-retired-page-redirects.node-test.mjs），不对仓库源码做全集断言；站点整体检查是 CI_ONLY 的 check:site',
   'scripts/site/check-retired-page-redirects.node-test.mjs': '测基线比对的纯判定与基线引用解析：喂测试自建的 sitemap / _redirects 文本与产物集合（导入闭包里的 readdirSync 只在构建主流程运行，测试不遍历仓库源码）；基线比对本身是 CI 里单独跑的 check-retired-page-redirects.mjs',
-  'scripts/check-site-attribution.node-test.mjs': '测站点扫描函数：喂测试自建的夹具目录（运行时实测没有遍历仓库目录）；站点整体检查是 CI_ONLY 的 check:site',
-  'scripts/check-site-descriptions.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-editorial.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-external-links.node-test.mjs': '同 check-site-attribution：资料卡外链死链检查的本地环回服务器单测，不遍历仓库源码',
-  'scripts/check-site-links.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-locales.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-pricing.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-schema.node-test.mjs': '同 check-site-attribution：站点扫描函数的夹具单测',
-  'scripts/check-site-no-lang-redirect.node-test.mjs': '同 check-site-schema：站点扫描函数的夹具单测',
+  'scripts/check-site-editorial.node-test.mjs': '站点扫描函数的夹具单测',
   'scripts/site/scaffold-model-seo.node-test.mjs': '测新模型 SEO 脚手架与 --list-missing CLI：生成与校验均只在 makeTempDir 临时夹具目录运行，不对仓库源码做全集断言',
   'tests/ux/feel-policy.test.mjs': '测 feel-nightly 的收集函数：喂 makeTempDir 建的夹具目录',
   'tests/ux/uiDriverOptions.test.mjs': '测常驻驱动启动参数：readdirSync 只拷一份点名的旧项目库夹具进 makeTempDir 建的临时根；electron-build-artifacts 是经 _launchApp 间接 import 进来的，测试里不调用',
   'evals/t-text/t-text.node-test.mjs': '测 T-text Tier 1 消融夹具：arms.mjs 的 globSync 只收集沙箱夹具共用的 A0 指令与 hooks 列表，check-board-parity.mjs 经 scorers -> pr-body-criteria 间接引入且 checkDesignCard 不调用其 readdirSync，不对仓库源码做全集断言',
   'evals/t-text/tier2.node-test.mjs': '测 T-text Tier 2 演练与双熔断：同 t-text.node-test 经 arms.mjs 与 scorers.mjs 间接命中，只在临时沙箱夹具上判分，不对仓库源码做全集断言（单跑约 47s）',
+  'scripts/build-delivery-ledger.node-test.mjs': '测交付账本生成器：readdirSync 是 doc-status-lib 列计划文档，不对仓库源码做全集断言',
+  'scripts/repair-doc-gates.node-test.mjs': '测文档修复脚本：只在 makeTempDir 建的夹具目录里列文件',
+  'scripts/gate-slimming.node-test.mjs': '测 ESLint 规则正反例：readdirSync 是 eslint.config.mjs 列走查和性能场景文件，源码由 lint:ci 扫',
+  'scripts/vitest-timeout-floor.test.mjs': '同 gate-slimming：经 eslint.config.mjs 间接命中，只喂现写的片段',
   'evals/lib/causal-chain.node-test.mjs': '测剧本因果链离线评分与格式校验纯函数：仅用 evals/datasets/causal-chain.mjs 内联夹具单测，经 evals/lib/judge.mjs 间接引入 readdirSync，不对仓库源码做全集断言',
 })
 
@@ -229,6 +241,8 @@ export const NOT_SOURCE_SCANS = Object.freeze({
  *   · 按文件的名单里的测试若已被模块覆盖，也红（多余，删掉那一条）。
  */
 export const SCAN_MODULES = Object.freeze({
+  'scripts/marketing/html-scan.mjs': { roots: ['scripts/marketing', 'marketing/content', 'marketing/data'], exts: '*', reason: '官网成品页清单：只列 marketing/ 下生成出来的 HTML；成品不进仓，改到生成它的脚本和内容才会变' },
+  'scripts/marketing/fonts.mjs': { roots: ['scripts/marketing', 'marketing/content', 'marketing/data'], exts: '*', reason: '官网每页自带的字：只列生成出来的字体目录，核对缺哪份、多哪份；成品不进仓，改到生成它的脚本和内容才会变' },
   'scripts/marketing/library/skill-references.mjs': { roots: ['skills'], exts: '*', reason: '技能附属资料收集器：只遍历 skills/<skill>/references 与 assets 下的参考文档，不遍历仓库源码' },
   'tests/fixtures/skills/repoSkillTruth.ts': { roots: ['skills'], exts: '*', reason: '内置技能数量真源：只数 skills/ 下带 SKILL.md 的目录并读 frontmatter 的 kind，不遍历仓库源码' },
   'tests/world/oldUserData.mjs': { roots: ['tests/fixtures/old-user-data'], exts: '*', reason: '旧用户数据名册：只列旧数据夹具目录（tests/fixtures/old-user-data），不遍历仓库源码' },

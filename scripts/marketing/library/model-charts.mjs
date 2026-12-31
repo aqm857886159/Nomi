@@ -10,8 +10,8 @@ import { findBenchmarkRow, formatRoundedScore, getBenchmark, getBenchmarkSnapsho
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { resolveFactOwner } from './works.mjs'
 
-/** 图里的字按说明档排版（tokens.css 的 --text-caption）。这里只用来估字宽、摆标签，不写进 SVG。 */
-export const CHART_TEXT_PX = Number(/--text-caption:\s*(\d+)px/.exec(siteTokensCss)[1])
+/** 图里的字按说明档排版（tokens.css 的 --size-caption）。这里只用来估字宽、摆标签，不写进 SVG。 */
+export const CHART_TEXT_PX = Number(/--size-caption:\s*(\d+)px/.exec(siteTokensCss)[1])
 
 function shortRowLabel(row, includeRankPrefix = false, maxLen = 18) {
   let label = String(row.model ?? '')
@@ -640,7 +640,7 @@ export function renderScoresSection({
   }
 
   const resList = comparedModels.map((m) => {
-    const top = resolutionsOfFn(m).at(-1) ?? (m.slug === 'magi-2' ? '1080p' : null)
+    const top = resolutionsOfFn(m).at(-1)
     return top ? top.toUpperCase() : null
   })
   if (resList.some(Boolean)) {

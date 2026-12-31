@@ -5,11 +5,12 @@ import { libtv } from './alternatives/libtv.mjs'
 import { shared } from './content.mjs'
 import { loadSiteData, publicModels } from './library/data.mjs'
 import { totalSiteSkills } from './library/skill-stages.mjs'
+import { withoutBreakMarks } from './html-scan.mjs'
 import { escapeText } from './shell.mjs'
 
 const runtimeFacts = Object.freeze({ ...shared, version: '0.25.0' })
 const siteData = loadSiteData()
-const render = (locale, routes) => renderAlternativesPage(siteData, locale, runtimeFacts, { routes })
+const render = (locale, routes) => withoutBreakMarks(renderAlternativesPage(siteData, locale, runtimeFacts, { routes }))
 const LOCALES = ['zh-CN', 'en']
 
 test('对方事实：每一行都有双语文案、至少一个 https 出处网址和 YYYY-MM-DD 核对日期', () => {

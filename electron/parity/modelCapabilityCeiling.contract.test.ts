@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { assert, describe, expect, it } from 'vitest'
+import { countsAtFloor } from '../catalog/modeInputFloor.testkit'
 import { applyBuiltinSeeds } from '../catalog/seedBuiltins'
 import { getArchetypeById, MODEL_ARCHETYPES } from '../shared/modelArchetypes/builtInCatalog'
 import { EVERY_VARIANT, rescopeArchetypeVariant, resolveModelArchetype } from '../shared/modelArchetypes/entry'
@@ -46,24 +47,6 @@ function findReferenceCeilingDowngrades(
     }
   }
   return violations
-}
-
-function minimalRequiredCounts(mode: ArchetypeMode): ReferenceCounts {
-  const counts: ReferenceCounts = {}
-  for (const slot of mode.slots) {
-    if (slot.min > 0) counts[slot.kind] = Math.max(counts[slot.kind] ?? 0, slot.min)
-  }
-  // 单个槽均可选时，整组仍可能要求至少一份参考。按槽的容量补足，不能跳过校验。
-  let remaining = (mode.attachmentLimits?.minCount ?? 0) - Object.values(counts).reduce((n, value) => n + value, 0)
-  for (const slot of mode.slots) {
-    if (remaining <= 0) break
-    const current = counts[slot.kind] ?? 0
-    const add = Math.min(remaining, (slot.max ?? Infinity) - current)
-    if (add <= 0) continue
-    counts[slot.kind] = current + add
-    remaining -= add
-  }
-  return counts
 }
 
 function defaultParamsOf(mode: ArchetypeMode): Record<string, unknown> {
@@ -112,9 +95,9 @@ describe('model capability ceilings and generation constraints', () => {
     const reduced = { ...mode, slots: mode.slots.map((slot) => slot.kind === 'image_ref' ? { ...slot, max: 17 } : slot) }
     expect(findReferenceCeilingDowngrades({ ...muse, modes: [reduced] }, limits, 'muse')).toHaveLength(1)
     const reference = muse.modes.find((item) => item.id === 'reference')!
-    expect(validateModeConstraints(reference, defaultParamsOf(reference), {})).toEqual({ kind: 'parameter', key: 'references' })
-    expect(minimalRequiredCounts(reference)).toEqual({ image_ref: 1 })
-    expect(minimalRequiredCounts(muse.modes.find((item) => item.id === 'auto')!)).toEqual({})
+    expect(validateModeConstraints(reference, defaultParamsOf(reference), {})).toEqual({ kind: 'referenceMissing' })
+    expect(countsAtFloor(reference)).toEqual({ image_ref: 1 })
+    expect(countsAtFloor(muse.modes.find((item) => item.id === 'auto')!)).toEqual({})
   })
 
   it('checks the recorded reference limits against the resolved vendor model', () => {
@@ -188,7 +171,7 @@ describe('model capability ceilings and generation constraints', () => {
               }
             }
           }
-          const violation = validateModeConstraints(mode, defaultParamsOf(mode), minimalRequiredCounts(mode))
+          const violation = validateModeConstraints(mode, defaultParamsOf(mode), countsAtFloor(mode))
           if (violation) problems.push(`${label}/${mode.id}: default params violated ${JSON.stringify(violation)}`)
         }
       }

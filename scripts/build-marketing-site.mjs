@@ -6,6 +6,7 @@ import { changelogMediaFiles } from './marketing/changelog-page.mjs'
 import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.mjs'
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
+import { fontProblems, neededFonts, writeFonts } from './marketing/fonts.mjs'
 import { isSkillReferenceSubpage, listHtmlFiles, listIndexableHtmlFiles, NOT_FOUND_PAGE } from './marketing/html-scan.mjs'
 import { INDEXNOW_KEY, INDEXNOW_KEY_FILE } from './marketing/indexnow.mjs'
 import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
@@ -160,6 +161,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       contents: `${JSON.stringify({ expires: shared.groupQr.expires, expiresAt: expiryInstant(shared.groupQr.expires), group: shared.groupQr.src, author: shared.authorQr }, null, 2)}\n`,
     },
   ]
+  // 每一页标题要哪些字体：生成的页看内容，教程页（Astro 已落盘）看盘上。
+  const fonts = () => neededFonts([...generatedOutputs.filter(({ relativePath }) => relativePath.endsWith('.html')).map(({ contents }) => contents), ...prebuiltPages.map(({ contents }) => contents)])
   const trackedOutputs = [
     { relativePath: mediaSizesPath, contents: renderMediaSizesModule() },
   ]
@@ -187,6 +190,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       .map(({ relativePath }) => relativePath)
       .concat(staleReleaseMedia.map(({ relativePath }) => relativePath))
       .concat(missingPrebuilt)
+      .concat(missingPrebuilt.length ? [] : fontProblems(fonts()))
     const allOrphans = [...orphans, ...staleSkillRefs]
     if (stale.length) console.error(`Marketing site output is stale:\n${stale.map((item) => `- ${item}`).join('\n')}`)
     if (allOrphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${allOrphans.map((item) => `- ${item}`).join('\n')}`)
@@ -223,7 +227,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       for (const relativePath of orphans) {
         fs.rmSync(path.join(root, relativePath))
       }
-      console.log(`Built ${generatedOutputs.length} generated marketing files (tracked outputs verified unchanged)`)
+      const cut = await writeFonts(fonts())
+      console.log(`Built ${generatedOutputs.length} generated marketing files, cut ${cut} fonts (tracked outputs verified unchanged)`)
     }
   } else if (redirectProblems.length) {
     console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
@@ -238,5 +243,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       fs.rmSync(path.join(root, relativePath))
       console.log(`Removed ${relativePath} (no longer generated)`)
     }
+    console.log(`Cut ${await writeFonts(fonts())} fonts`)
   }
 }

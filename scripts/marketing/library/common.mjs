@@ -1,6 +1,7 @@
 // 各页拼页面用的零件：页头、面包屑、分组跳转、卡片、出处与许可证、下载条、提示词块。样式都在 styles.mjs。
 import { contentByLocale } from '../content.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath } from '../shell.mjs'
+import { labelledCell } from '../typeset.mjs'
 import { libraryCopyByLocale } from './copy.mjs'
 
 export const copyFor = (locale) => libraryCopyByLocale[locale]
@@ -233,17 +234,16 @@ export function renderPromptBlock(text, id, locale) {
   return `<div class="prompt-block">${renderPromptText(text, id)}${renderCopyButton(id, locale)}</div>`
 }
 
-/** 对比表（全站所有对比页同一份写法）：宽屏是表格；窄屏一项一块，上面写比什么，下面每行「列名：内容」，不横滑。 */
-export function renderCompareTable({ locale, tableClass = '', headHtml, cols, rows }) {
-  const colon = locale === 'en' ? ': ' : '：'
+/** 对比表（全站所有对比页同一份写法）：宽屏是表格；窄屏一项一块（typeset.css 的 row-cards）。 */
+export function renderCompareTable({ tableClass = '', headHtml, cols, rows }) {
   const body = rows.map((row) => {
     const cells = row.cells.map((cell, index) => {
       const extra = cell.className ? ` class="${cell.className}"` : ''
-      return `<td${extra} data-label="${escapeAttr(`${cols[index + 1]}${colon}`)}">${cell.html}</td>`
+      return labelledCell({ label: cols[index + 1], html: cell.html, attrs: extra })
     }).join('')
     return `<tr><th scope="row">${row.headHtml}</th>${cells}</tr>`
   }).join('\n')
-  return `<div class="table-wrap cmp-wrap"><table class="cmp-table${tableClass ? ` ${tableClass}` : ''}">
+  return `<div class="table-wrap"><table class="cmp-table row-cards${tableClass ? ` ${tableClass}` : ''}">
         <thead><tr>${headHtml ?? cols.map((col) => `<th scope="col">${escapeText(col)}</th>`).join('')}</tr></thead>
         <tbody>
 ${body}

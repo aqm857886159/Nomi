@@ -30,18 +30,18 @@ test('底子·正例：各类页一张，样式里没有直接写的数，字号
   assert.deepEqual((await measureLayout({ siteDir, pages: FOUNDATION_PAGES })).foundation, [])
 })
 
-test('底子·反例：换底子之前线上的技能页，两把尺子都要红（字号 14 种、左右边线各 3 条）', async () => {
+test('底子·反例：换底子之前线上的技能页，两把尺子都要红（字号 13 种、左右边线各 3 条）', async () => {
   const kinds = new Set(rawPageStyles(fs.readFileSync(path.join(OLD_DIR, OLD_PAGE), 'utf8')).map((item) => item.kind))
   for (const kind of ['没用底子', '颜色', '圆角', '字号', '行高', '间距', '宽度']) assert.ok(kinds.has(kind), `应当扫出「${kind}」，实际：${[...kinds].join('、')}`)
   const { foundation } = await measureLayout({ siteDir: OLD_DIR, pages: [OLD_PAGE] })
-  for (const word of ['字号 14 种', '左边线 3 条', '右边线 3 条']) assert.ok(foundation.some((line) => line.includes(word)), `应当报「${word}」，实际：${foundation.join(' | ')}`)
+  for (const word of ['字号 13 种', '左边线 3 条', '右边线 3 条']) assert.ok(foundation.some((line) => line.includes(word)), `应当报「${word}」，实际：${foundation.join(' | ')}`)
 })
 
 test('底子·种坏样子 1：在好页面的样式里直接写字号、颜色、圆角、宽度的数，各红一条；写名字、一像素的线不红', () => {
   const bad = rawPageStyles(read('/skills.html').replace('</style>', '.x { font-size: 15px; color: #fff; border-radius: 10px; max-width: 640px; }</style>'))
   assert.deepEqual(bad.map((item) => item.kind), ['字号', '颜色', '圆角', '宽度'])
   assert.deepEqual(rawPageStyles(read('/skills.html').replace('<main', '<main style="padding:12px"')).map((item) => item.kind), ['间距'])
-  assert.deepEqual(rawStyleValues('.x { font-size: var(--text-body); border: 1px solid var(--border-subtle); padding: 0 var(--space-3); border-radius: 50%; }'), [])
+  assert.deepEqual(rawStyleValues('.x { font: var(--type-body); border: 1px solid var(--border-subtle); padding: 0 var(--space-3); border-radius: 50%; }'), [])
 })
 
 test('底子·种坏样子 2：同一行里有一张卡的标题被顶低，红；一节自己缩进去，多出一条左边线，红', async () => {
@@ -101,6 +101,19 @@ test('底子·种坏样子 8：手机上叠成一列，同一页里有的段居�
   for (const page of ['/index.html', '/en/index.html', '/ja/index.html', '/features.html', '/quickstart.html']) assert.deepEqual(await mixed(page, ''), [])
   // 去掉断点里跟着居中的那两行，就是改之前的样子：剧本、画面、交片、最后的「免费」四段靠左。
   assert.equal((await mixed('/index.html', '.reading > .words, .pair > .words { --words: start !important; }')).length, 4)
+})
+
+test('字·种坏样子 9：页面自己写字距、粗细、行距、字体，或者写一个没有的名字、把标题那款字拿去别处，各红一条；用名字、照抄上一层的不红', () => {
+  const bad = rawPageStyles(read('/skills.html').replace('</style>', '.a { letter-spacing: -0.02em; } .b { font-weight: 500; } .c { line-height: 1.3; } .d { font-family: Georgia, serif; } .e { font: var(--type-loud); } .f { font: var(--type-title); }</style>'))
+  assert.deepEqual(bad.map((item) => item.kind), ['字距', '粗细', '行高', '字体', '字没用名字', '标题那款字用错地方'])
+  assert.deepEqual(rawStyleValues('.x { font: var(--type-caption-strong); } .y { font: inherit; }'), [])
+})
+
+test('字·种坏样子 10：标题换成正文那款字，红；正文换成标题那款字，红', async () => {
+  const plain = await foundationOf('/pricing.html', '.block h2 { font: var(--type-lead); }')
+  assert.ok(plain.some((line) => line.includes('是标题，却没用标题那款字')), plain.join(' | '))
+  const loud = await foundationOf('/pricing.html', 'main td { font-family: var(--font-title); }')
+  assert.ok(loud.some((line) => line.includes('用了标题那款字，它不是标题')), loud.join(' | '))
 })
 
 test('正例：首页、功能页、快速上手中英在 1440 和 1024 宽下，每个两栏内容块中线都对齐', async () => {

@@ -430,7 +430,7 @@ export function renderPriceExamples(locale) {
   if (!copy) throw new Error(`Unknown price-example locale: ${locale}`)
   const model = VERIFIED_PRICING_ROWS.find((row) => row.id === PRICING_PAGE_EXAMPLE_STATE.video).label[locale]
   return `<section class="price-examples" data-price-examples data-checked="${PRICE_CHECKED}" data-board="pricing.examples">
-  <ul class="card-grid">${PRICE_EXAMPLES.map((item) => `<li class="card"><h3>${escapeHtml(item.label[locale])}</h3><strong class="price-total">${escapeHtml(item.total)}</strong><span class="card-text">${escapeHtml(copy.shots(item.shots))}</span></li>`).join('')}</ul>
+  <ul class="card-grid">${PRICE_EXAMPLES.map((item) => `<li class="card"><h3>${escapeHtml(item.label[locale])}</h3><strong class="price-total t-big">${escapeHtml(item.total)}</strong><span class="card-text">${escapeHtml(copy.shots(item.shots))}</span></li>`).join('')}</ul>
   <p class="price-basis">${escapeHtml(copy.note(model, PRICING_PAGE_EXAMPLE_STATE.takes))}</p>
 </section>`
 }
@@ -606,7 +606,7 @@ export function renderPriceCalculator(locale, { catalog = CALCULATOR_CATALOG, st
     </div>
     <div class="card calc-summary" aria-live="polite" data-board="calculator.summary">
       <p class="calc-label">${escapeHtml(copy.resultLabel)}</p>
-      <p class="calc-total" data-calc-total>${escapeHtml(estimate.formatted.total)}</p>
+      <p class="calc-total t-big" data-calc-total>${escapeHtml(estimate.formatted.total)}</p>
       <p class="calc-sub">${escapeHtml(copy.runtimePrefix)}<span data-calc-length>${escapeHtml(durationLabel)}</span>${escapeHtml(copy.perSecondPrefix)}<span class="calc-mono" data-calc-per-second>${escapeHtml(estimate.formatted.perSecond)}</span>${perSecondSuffix}</p>
       <div class="calc-lines" data-calc-lines>${linesHtml}</div>
       ${note(escapeHtml(copy.disclaimer), 'data-board="calculator.disclaimer"')}

@@ -29,6 +29,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "14d7166553b433dec4b81c36af3de9a69b9f5374ba5b50ac781dd0dd709bafb4",
+        "names": []
       }
     },
     {
@@ -59,6 +63,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "6cb43045df2cd93591a07d5b8e3185a45bcffb45abebb99872264af025372d77",
+        "names": []
       }
     },
     {
@@ -89,6 +97,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "7b04d7f4c6339fa795ff5280954f7104e75056c34c20383aef48f3ca0b307f27",
+        "names": []
       }
     },
     {
@@ -119,6 +131,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "665f733f2e1d26b9604024bfc5d23a750be996788cc0428b5763e8235173ced7",
+        "names": []
       }
     }
   ]

@@ -333,15 +333,15 @@ const lessonCss = `
 .pair > .lesson-reel { justify-content: flex-start; align-items: center; }
 .pair > .lesson-reel video { width: auto; max-width: 100%; }
 .lesson-reader { margin-top: var(--space-3); }
-.lesson-reader summary { color: var(--accent); font-size: var(--text-caption); }
-.lesson-reader p { min-height: calc(var(--space-7) + var(--space-3)); margin-top: var(--space-2); text-align: center; font-size: var(--text-lead); font-weight: 600; }
+.lesson-reader summary { color: var(--accent); font: var(--type-caption); }
+.lesson-reader p { min-height: calc(var(--space-7) + var(--space-3)); margin-top: var(--space-2); text-align: center; font: var(--type-subtitle); }
 .lesson-reader p span { display: block; }
-.lesson-reader .lesson-reader-start:empty::before { content: attr(data-empty); font-size: var(--text-body); font-weight: 400; color: var(--fg-secondary); }
-.lesson time { font-family: var(--font-mono); color: var(--accent); }
+.lesson-reader .lesson-reader-start:empty::before { content: attr(data-empty); font: var(--type-body); color: var(--fg-secondary); }
+.lesson time { color: var(--accent); font-variant-numeric: tabular-nums; }
 .lesson .jump a[aria-current] { border-color: var(--accent); background: var(--accent-tint); color: var(--fg-primary); }
 .lesson-transcript { list-style: none; padding: 0; }
 .lesson-transcript li { display: grid; grid-template-columns: var(--space-6) minmax(0, 1fr); align-items: baseline; gap: var(--space-2); padding: var(--space-1) 0; color: var(--fg-secondary); overflow-wrap: anywhere; }
 .lesson-transcript li:has([aria-current]) { background: var(--accent-tint); color: var(--fg-primary); }
-.lesson-transcript a { display: inline-block; padding-block: var(--space-1); font-family: var(--font-mono); font-size: var(--text-caption); color: var(--accent); font-variant-numeric: tabular-nums; }
+.lesson-transcript a { display: inline-block; padding-block: var(--space-1); font: var(--type-caption); color: var(--accent); font-variant-numeric: tabular-nums; }
 .lesson-transcript a:hover { text-decoration: underline; }
 `

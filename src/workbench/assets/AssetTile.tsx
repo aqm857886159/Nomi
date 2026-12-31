@@ -135,16 +135,20 @@ type AssetTileProps = {
   /** 淡显：这张图此刻用不上（模型不收 / 当前方式没用到），仍留在这里，切回去还在。 */
   dimmed?: boolean
   className?: string
+  /** 画面不是这张素材本身时（接上一镜的尾帧格）由调用方给；不传 = 按素材类型画。 */
+  face?: React.ReactNode
+  /** 角签横贯整格（镜号可能到三位数，靠左带边距会压出格）。 */
+  tagWide?: boolean
 }
 
 // 音频波形:固定高度图案(我们不分析音频,波形是纯形态符号)。
 const WAVE_HEIGHTS = [8, 16, 22, 12, 18, 9]
 
-function TagBadge({ tag }: { tag: string }): JSX.Element {
+function TagBadge({ tag, wide }: { tag: string; wide?: boolean }): JSX.Element {
   return (
     <span
       data-asset-tile-tag="firstFrame"
-      className="absolute bottom-[3px] left-[3px] z-[2] flex h-4 items-center justify-center rounded-nomi-sm bg-[oklch(0.18_0.01_80/0.64)] px-1 text-micro leading-none text-white"
+      className={cn('absolute bottom-[3px] z-[2] flex h-4 items-center justify-center rounded-nomi-sm bg-[oklch(0.18_0.01_80/0.64)] text-micro leading-none text-white', wide ? 'inset-x-0 whitespace-nowrap' : 'left-[3px] px-1')}
     >
       {tag}
     </span>
@@ -214,7 +218,7 @@ export function AssetThumb({ asset, face = false, fit = 'cover' }: { asset: Asse
   )
 }
 
-export default function AssetTile({ asset, tag, sourceLabel, tipText, removeLabel, onRemove, onClick, dragProps, dimmed, className }: AssetTileProps): JSX.Element {
+export default function AssetTile({ asset, tag, sourceLabel, tipText, removeLabel, onRemove, onClick, dragProps, dimmed, className, face, tagWide }: AssetTileProps): JSX.Element {
   const { t } = useTranslation()
   const clickable = Boolean(onClick)
   // 图用原图、视频用首帧缩略图放大；音频无缩略图不弹（只有小提示）。
@@ -246,8 +250,8 @@ export default function AssetTile({ asset, tag, sourceLabel, tipText, removeLabe
         onMouseLeave={hover.onMouseLeave}
       >
         <span className={cn('relative flex size-full items-center justify-center overflow-hidden rounded-nomi-sm bg-nomi-ink-05', clickable && 'group-hover/tile:ring-2 group-hover/tile:ring-nomi-ink-30 group-hover/tile:ring-offset-1')}>
-          <AssetThumb asset={asset} face />
-          {tag ? <TagBadge tag={tag} /> : null}
+          {face ?? <AssetThumb asset={asset} face />}
+          {tag ? <TagBadge tag={tag} wide={tagWide} /> : null}
         </span>
         {onRemove ? <RemoveButton label={removeLabel ?? t('assetLibrary.removeNamed', { name: asset.name })} onRemove={onRemove} /> : null}
       </div>

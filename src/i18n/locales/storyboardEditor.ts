@@ -65,6 +65,7 @@ export const zhStoryboardEditor = {
     reasonMissing_one: '{{count}} 缺参考',
     reasonMissing_other: '{{count}} 缺参考',
     reasonGenerating: '{{count}} 生成中',
+    reasonQueued: '{{count}} 排队中',
     reasonRecoverable: '{{count}} 已提交待找回',
     reasonFrozen: '{{count}} 已定稿',
     reasonSeparator: '，',
@@ -164,6 +165,7 @@ export const zhStoryboardEditor = {
   aspectScope: {
     film: '整片画幅',
     modelDefault: '按模型默认',
+    modelDefaultWith: '按模型默认（{{aspect}}）',
     bulkHint_one: '已覆盖画幅的 {{count}} 镜不跟着变',
     bulkHint_other: '已覆盖画幅的 {{count}} 镜不跟着变',
     sentOther: '这个模型没有 {{said}}，会出 {{sent}}',
@@ -218,7 +220,8 @@ export const zhStoryboardEditor = {
     progressShots: '镜头 {{done}}/{{total}}',
     needsReference: '要先出参考卡「{{name}}」',
     stoppedByAnchor: '参考卡没生成成功，镜头还没有发出',
-    allDone: '全部已生成',
+    allDone: '都生成了',
+    allBusy: '都在生成',
   },
   agentHandoff: {
     selection: '交给 Agent',
@@ -322,6 +325,7 @@ export const zhStoryboardEditor = {
     collapseAll: '全部收起',
     headReady: '{{count}} 张就绪',
     headGenerating: '{{count}} 张生成中',
+    headQueued: '{{count}} 张排队中',
     headPending: '{{count}} 张待生成',
     stat: {
       textOnly: '不会发送',
@@ -459,6 +463,7 @@ export const enStoryboardEditor = {
     reasonMissing_one: '1 missing required ref',
     reasonMissing_other: '{{count}} missing required refs',
     reasonGenerating: '{{count}} generating',
+    reasonQueued: '{{count}} queued',
     reasonRecoverable: '{{count}} submitted, awaiting re-fetch',
     reasonFrozen: '{{count}} finalized',
     reasonSeparator: ', ',
@@ -556,6 +561,7 @@ export const enStoryboardEditor = {
   aspectScope: {
     film: 'Film aspect',
     modelDefault: 'Model default',
+    modelDefaultWith: 'Model default ({{aspect}})',
     bulkHint_one: '1 shot has a custom aspect ratio and will keep it',
     bulkHint_other: '{{count}} shots with an overridden aspect stay as they are',
     sentOther: 'This model has no {{said}}, so it comes out {{sent}}',
@@ -611,6 +617,7 @@ export const enStoryboardEditor = {
     needsReference: 'Needs reference card “{{name}}” first',
     stoppedByAnchor: 'A reference card failed — the shots have not been sent',
     allDone: 'All generated',
+    allBusy: 'All generating',
   },
   agentHandoff: {
     selection: 'Ask Agent',
@@ -717,6 +724,7 @@ export const enStoryboardEditor = {
     collapseAll: 'Collapse all',
     headReady: '{{count}} ready',
     headGenerating: '{{count}} generating',
+    headQueued: '{{count}} queued',
     headPending: '{{count}} pending',
     stat: {
       textOnly: 'Not sent',

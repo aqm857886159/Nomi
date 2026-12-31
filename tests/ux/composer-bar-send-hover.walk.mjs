@@ -188,7 +188,7 @@ try {
       await setParam('duration', 5)
       await setParam('resolution', '720p')
       const pill = composer.locator('[data-send-cost="credits"]')
-      await expect(pill, 'price shown on the send key').toHaveText(sendCostText(locale, credits(FIVE_SECONDS_USD)), { timeout: stationTimeout() })
+      await expect(pill, 'price shown on the send key').toHaveText(sendCostText(locale, credits(FIVE_SECONDS_USD), 'about', { bar: true }), { timeout: stationTimeout() })
       await win.mouse.move(20, 20, { steps: 4 })
       await win.waitForTimeout(500)
 

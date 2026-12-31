@@ -9,6 +9,7 @@ import { isPaintedReference } from '../../generationCanvas/spend/filmCost'
 import { priceInWords } from '../../generationCanvas/spend/sendCostFormat'
 import type { SendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import type { SpendCardNotice } from './agentPanelSpendCard'
+import { sentResolutionOfNode } from '../../generationCanvas/nodes/nodeModelRecord'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
@@ -37,7 +38,7 @@ const record = (value: unknown): Record<string, unknown> => (value && typeof val
 function switchedModel(node: GenerationCanvasNode): boolean {
   const made = record(node.result?.provenance?.params?.extras)
   const [was, now] = [record(made.archetype), record(node.meta?.archetype)]
-  return !was.id || was.id !== now.id || was.variantId !== now.variantId || made.resolution !== node.meta?.resolution
+  return !was.id || was.id !== now.id || was.variantId !== now.variantId || made.resolution !== (sentResolutionOfNode(node) ?? node.meta?.resolution)
 }
 
 export function selectFilmOffer(ids: readonly string[], nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[]): FilmOffer | null {
