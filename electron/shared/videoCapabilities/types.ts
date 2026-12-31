@@ -128,7 +128,6 @@ export type ArchetypeMode = {
   /** Limits shared by the planner and the request builder. A task can supply a source instead of an uploaded clip. */
   attachmentLimits?: {
     maxBytes: number;
-    minCount?: number;
     maxImages?: number;
     files: readonly { slot: ArchetypeReferenceSlotKind; key: string; maxBytes: number }[];
     documents?: { key: string; max: number; maxBytes: number };
@@ -141,8 +140,11 @@ export type ArchetypeMode = {
   maxPromptCharacters?: number;
   /** Enforce declared control ranges and choices for direct calls as well as the composer. */
   validateParameters?: boolean;
-  /** At least one of the optional reference slots must be filled. */
-  requireReference?: boolean;
+  /**
+   * 这个方式至少要几份参考（各槽合计；供应商任务当来源、PDF 也各算一份）。
+   * 0 = 明说了只给提示词也能发（「自动」方式，空手时可退回它或文生）；不写 = 没有这条要求。
+   */
+  minReferences?: number;
   modelEnum?: string;
   transportTaskKind?: ArchetypeTransportTaskKind;
   /**

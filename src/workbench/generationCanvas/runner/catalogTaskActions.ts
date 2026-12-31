@@ -145,14 +145,14 @@ function buildReferenceExtras(
       referenceVideos: references.referenceVideos || [],
       referenceAudios: references.referenceAudios || [],
     }
-    // 在写槽截取之前检查手填方式和必选参考组，避免悄悄少发素材。
+    // 档案写槽时会截到上限。上传列表里放不下的图界面会标「不会发」，不算超限；连线的图和视频、声音超了界面标不出来，严格校验的方式在截取前拒发。
     const placement = uploadPlacementForMode(meta, mode, edgeReferences)
     const custom = sendMode.archetype.family === 'custom-capability'
-    if (custom || mode.requireReference) {
+    if (custom || mode.validateParameters) {
       const uploads = placement.bySlot[mode.slots.findIndex((slot) => slot.kind === 'image_ref')] ?? []
       const overflow = placement.unused.filter((url) => !placement.parked.includes(url))
       const refs = {
-        image: [...edgeReferences.referenceImages, ...uploads, ...overflow],
+        image: [...edgeReferences.referenceImages, ...uploads, ...(custom ? overflow : [])],
         video: [...edgeReferences.referenceVideos, ...readStringArray(meta.referenceVideoUrls)],
         audio: [...edgeReferences.referenceAudios, ...readStringArray(meta.referenceAudioUrls)],
       }

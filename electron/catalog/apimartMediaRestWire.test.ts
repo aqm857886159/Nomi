@@ -382,6 +382,7 @@ describe("Muse Video 2.0 — existing model binding, new media contract", () => 
       {}, { image_urls: refs(21, REF) }, { video_urls: refs(6, clip) }, { audio_urls: refs(6, sound) },
       { document_urls: refs(11, pdf) }, { document_urls: ["/local/file.pdf"] }, { document_urls: ["data:text/plain;base64,AAAA"] },
     ]) expect(() => render("reference", invalid)).toThrow();
+    expect(() => render("reference", {})).toThrow("还差一份参考：放一张图、一段视频或一段声音。");
   });
 
   it("checks encoded bytes without creating large fixtures and keeps attachment payloads out of refusals", () => {

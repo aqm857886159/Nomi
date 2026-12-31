@@ -270,9 +270,6 @@ function attachmentEvidence(
   if (limits.maxImages !== undefined && images > limits.maxImages) {
     return { kind: 'references', max: limits.maxImages, count: images };
   }
-  if (limits.minCount && extra + mode.slots.reduce((n, slot) => n + (counts[slot.kind] ?? 0), 0) < limits.minCount) {
-    return invalid('references');
-  }
   return { extra, source };
 }
 
@@ -320,7 +317,7 @@ export function validateModeConstraints(
   let extra = 0;
   if (evidence.route === 'seen') {
     // A caller can provide counts, explicit wire fields, or both. Never double-count a projected URL.
-    if (mode.requireReference || hasVideoOperation(mode) || taskSourceFor(mode)) {
+    if (mode.minReferences || hasVideoOperation(mode) || taskSourceFor(mode)) {
       for (const slot of mode.slots) {
         const raw = slot.inputKey ? values[slot.inputKey] : undefined;
         const count = Math.max(counts[slot.kind] ?? 0, referenceValueCount(raw));
@@ -328,10 +325,12 @@ export function validateModeConstraints(
         if (count) counts[slot.kind] = count;
       }
     }
-    if (mode.requireReference && !mode.slots.some(slot => filled(slot.kind))) return { kind: 'referenceMissing' };
     const attachments = attachmentEvidence(mode, values, counts, evidence.unrouted);
     if ('kind' in attachments) return attachments;
     extra = attachments.extra;
+    if (mode.minReferences && extra + mode.slots.reduce((n, slot) => n + (counts[slot.kind] ?? 0), 0) < mode.minReferences) {
+      return { kind: 'referenceMissing' };
+    }
     for (const slot of mode.slots) {
       if ((counts[slot.kind] ?? 0) + Number(slot.kind === attachments.source) >= slot.min) continue;
       return (evidence.unrouted[slot.kind] ?? 0) >= 1 ? { kind: 'slotUnrouted', slot: slot.kind } : { kind: 'slotMissing', slot: slot.kind };

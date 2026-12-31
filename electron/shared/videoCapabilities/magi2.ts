@@ -63,7 +63,7 @@ function magi(version: "2" | "2.5"): ModelArchetype {
         params: [I2V_ASPECT, ...params],
       },
       {
-        id: "ref", requireReference: true, intent: "character", vendorTerm: "全能参考",
+        id: "ref", minReferences: 1, intent: "character", vendorTerm: "全能参考",
         hint: newer ? "参考图（最多 50 张）+ 参考视频（最多 10 段）+ 参考音频（最多 10 段）；提示词必填"
           : "参考图（最多 10 张）+ 参考视频（最多 5 段）+ 参考音频（最多 5 段）；提示词必填",
         ...requirements, transportTaskKind: "image_to_video",
