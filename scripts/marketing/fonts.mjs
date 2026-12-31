@@ -10,9 +10,9 @@
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 import { decodeEntities, withoutBreakMarks } from './html-scan.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -31,9 +31,13 @@ const FACES = {
   'serif-jp-700': { family: 'Noto Serif JP', weight: '700', from: fromSite, pkg: '@fontsource/noto-serif-jp', file: 'noto-serif-jp-japanese-700-normal' },
 }
 const packageDir = ({ from, pkg }) => path.dirname(from.resolve(`${pkg}/package.json`))
+const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
+const installed = (face) => readJson(path.join(packageDir(face), 'package.json')).version
+/** 渲染页面只要版本号（给字体文件起名）：思源宋的在 marketing-docs/package.json 里写死，没装包的机器也能渲染；切字时才要包。 */
+const pinned = readJson(path.join(root, 'marketing-docs/package.json')).dependencies
 const versions = new Map()
 const versionOf = (face) => {
-  if (!versions.has(face.pkg)) versions.set(face.pkg, JSON.parse(fs.readFileSync(path.join(packageDir(face), 'package.json'), 'utf8')).version)
+  if (!versions.has(face.pkg)) versions.set(face.pkg, pinned[face.pkg] ?? installed(face))
   return versions.get(face.pkg)
 }
 
@@ -98,12 +102,12 @@ ${faceRules(fonts, url)}`
 
 /** 离开网站的画（分享图）：字直接写进页面里。 */
 export async function inlineFonts(html) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-card-fonts-'))
+  const dir = makeTempDir('nomi-card-fonts-')
   try {
     await writeFonts(new Map(pageFonts(html).map((font) => [font.file, font])), dir)
     return html.replace('</head>', () => `${faceRules(pageFonts(html), ({ file }) => `data:font/woff2;base64,${fs.readFileSync(path.join(dir, file)).toString('base64')}`)}\n</head>`)
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
+    cleanupTestTemp(dir)
   }
 }
 
@@ -133,6 +137,7 @@ export async function writeFonts(needed, dir = path.join(root, FONT_DIR)) {
   const missing = [...needed.values()].filter(({ file }) => !fs.existsSync(path.join(dir, file)))
   for (const name of new Set(missing.map((font) => font.name))) {
     const face = FACES[name]
+    if (installed(face) !== versionOf(face)) throw new Error(`${face.pkg} 装的是 ${installed(face)}，marketing-docs/package.json 写的是 ${versionOf(face)}；重装 marketing-docs 的依赖，版本号要写死，不带 ^`)
     const mine = missing.filter((font) => font.name === name)
     const source = fs.readFileSync(path.join(packageDir(face), 'files', `${face.file}.woff2`))
     if (mine[0].text === null) {

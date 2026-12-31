@@ -256,7 +256,6 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
     <div class="wrap">
       <h2 id="alt-table-title">${escapeText(page.tableTitle)}</h2>
       ${renderCompareTable({
-        locale,
         tableClass: 'alt-table',
         headHtml: `<th scope="col"><span class="visually-hidden">${escapeText(zh ? '项目' : 'Item')}</span></th><th scope="col">Nomi</th><th scope="col">LibTV</th>`,
         cols: ['', 'Nomi', 'LibTV'],
