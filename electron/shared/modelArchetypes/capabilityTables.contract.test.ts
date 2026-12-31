@@ -5,7 +5,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
 import { missingIntakeProofs } from '../../../scripts/lib/modelIntake.mjs'
-import { readTreeTexts, resolveMergeBase } from '../../../scripts/lib/walkthroughBaselineGuard.mjs'
+import { baseRevision } from '../../../scripts/lib/baseRevision.mjs'
+import { readTreeTexts } from '../../../scripts/lib/walkthroughBaselineGuard.mjs'
 import { describe, expect, it } from 'vitest'
 import { specializeArchetypeForVendor } from './entry'
 import { getArchetypeById, MODEL_ARCHETYPES } from './builtInCatalog'
@@ -323,8 +324,7 @@ describe('capability tables (docs/models/capabilities) vs archetypes', () => {
   it('requires a capability table for each newly seeded vendor, kind and model key', () => {
     // 名单由 check:model-facts 保证与种子一致。只读可信基准的生成类型，不执行旧版本代码。
     const root = fileURLToPath(new URL('../../../', import.meta.url))
-    const base = process.env.EVIDENCE_BASE_REF || process.env.NOMI_CHANGED_BASE || resolveMergeBase(root)
-    if (!base) throw new Error('Step 0 需要主线基准，先取回 origin/main 及其历史')
+    const base = baseRevision(root, process.env.EVIDENCE_BASE_REF, process.env.NOMI_CHANGED_BASE)
     const catalog = 'electron/shared/activeBuiltinCatalog.generated.ts'
     const [before] = readTreeTexts(root, base, [catalog], /activeBuiltinCatalog\.generated\.ts$/)
     const { models } = applyBuiltinSeeds(

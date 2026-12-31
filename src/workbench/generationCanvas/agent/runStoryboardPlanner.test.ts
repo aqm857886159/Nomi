@@ -7,6 +7,7 @@ vi.mock('./availableModels', async importOriginal => ({ ...await importOriginal<
 vi.mock('../../../../electron/shared/agentCapabilities/availableModels', async importOriginal => ({ ...await importOriginal<typeof import('../../../../electron/shared/agentCapabilities/availableModels')>(), formatAvailableModelsForPrompt: () => 'available-models' }))
 import { buildAgentModelEntries } from './availableModels'
 import { runStoryboardPlanner } from './runStoryboardPlanner'
+import { autoReferencedMode } from '../../creation/storyboard/exec/storyboardAutoReference'
 
 const plan = { title: 'this operation', anchors: [], shots: [{ index: 1, durationSec: 3, anchorIds: [], prompt: 'rain' }] }
 const base = () => ({ storyText: 'story', projectId: 'A', target: 'production' as const, canWrite: () => true,
@@ -57,7 +58,9 @@ describe('storyboard planning is a pure isolated proposal', () => {
       shots: [{ index: 1, shotKind: 'video', durationSec: 8, prompt: 'walk', anchorIds: ['hero'], modelKey: 'MiniMax-H3', modelVendor: 'apimart', modeId: 't2v' }],
     }) })
     const result = await runStoryboardPlanner(base())
-    expect(result.plan?.shots[0].modeId).toBe('ref')
+    // 点的文生收不了这张真人图：不采用、也不替他存一个，行上照放着的参考现算。
+    expect(result.plan?.shots[0].modeId).toBeUndefined()
+    expect(autoReferencedMode(result.plan!.shots[0])?.id).toBe('ref')
     expect(result.plan?.shots[0].referenceBindings?.image_ref?.[0]).toMatchObject({ anchorId: 'hero', url: 'https://example.com/hero.png' })
     expect(JSON.parse(result.text).shots[0].modeId).toBe('t2v')
   })

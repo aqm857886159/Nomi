@@ -41,7 +41,7 @@ window.nomiDesktop = {
     list: async () => [run], read: async () => run, events: async () => [],
     command: async () => {
       controls.commandCalls += 1
-      if (controls.failProduction) throw new Error('制作记录暂时无法写入，请检查目录权限后重试')
+      if (controls.failProduction) throw new Error('EIO C:/fixture/private-run.json')
       run = { ...run, revision: run.revision + 1, status: 'running' }
       return { run, events: [] }
     },

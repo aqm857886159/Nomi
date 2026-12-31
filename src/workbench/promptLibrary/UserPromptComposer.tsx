@@ -1,3 +1,4 @@
+import { userFailureText } from '../observability/userText'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
@@ -82,7 +83,7 @@ export function UserPromptComposer({ initial, onSubmit, onCancel }: Props): JSX.
       finalizedRef.current = true
       clearUnsavedPromptComposerSession(submittedRevision)
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('libraries.prompt.composer.saveFailed'))
+      setError(userFailureText('libraries.prompt.composer.saveFailed', e))
       setSaving(false)
     }
   }

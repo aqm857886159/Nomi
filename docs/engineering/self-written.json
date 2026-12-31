@@ -1083,6 +1083,10 @@
       "reason": "一镜几张画面里这次发哪几张、按哪种方式发，界面、价钱和请求都从这里取，是分镜自己的规矩"
     },
     {
+      "path": "electron/shared/storyboard/shotInputPlacement.ts",
+      "reason": "一镜这次带哪几张画面、哪几张参考、各进哪一格、哪几张用不上，只算这一次；画面先占位、参考再填，是分镜自己的规矩"
+    },
+    {
       "path": "electron/shared/storyboard/shotFrames.ts",
       "reason": "一镜有几张画面、顺序、加减和撤销，是分镜自己的内容规则"
     },
@@ -5994,6 +5998,10 @@
       "reason": "失败话术：错误归类、叙述与按镜头认领文案"
     },
     {
+      "path": "src/workbench/observability/userText.ts",
+      "reason": "Nomi 操作失败短提示只读分类决定与产品词条，保留提交状态，隔离原始诊断"
+    },
+    {
       "path": "src/workbench/sidebar/CategoryItem.tsx",
       "reason": "素材 / 分组侧栏"
     },
@@ -7714,6 +7722,30 @@
   ],
   "entries": [
     {
+      "id": "adapter-publication-mode-retry",
+      "capability": "在已有供应商连接上只补没通过的用途，原有型号、已验证的请求和用户编辑保持有效",
+      "status": "justified",
+      "paths": [
+        "electron/providerAdapter/serviceRetry.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "p-retry 和 retryWithBackoff",
+          "source": "electron/shared/retryPolicy.ts:49"
+        },
+        {
+          "name": "certificationModeIdentity",
+          "source": "electron/integrationCertification/modeIdentity.ts:12"
+        },
+        {
+          "name": "projectDeclaredModel 和 capabilityFactDigest",
+          "source": "electron/providerAdapter/promotionMeta.ts:155"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：重试由用户选择要补的模型用途。复用现有用途标识、发布投影与摘要复核原合同。p-retry 只决定同一个动作何时再做一次，无法判断哪些用途已经发布或新默认值会不会改变原请求。这里不做自动重发或退避。",
+      "revisitWhen": "供应商发布层能按连接和修订原子地合并用途、保留旧参数并拒绝冲突时迁回发布层"
+    },
+    {
       "id": "provider-submission-queue",
       "capability": "供应商明确拒绝并发提交后，按原授权排队并恢复单镜头提交",
       "status": "justified",
@@ -8060,6 +8092,7 @@
       "status": "justified",
       "paths": [
         "electron/agentLane/laneSession.mts",
+        "electron/agentLane/laneSessionEntries.mts",
         "electron/agentLane/laneOpeningWords.mts",
         "electron/agentLane/laneSessionV4Migration.mts",
         "electron/agentLane/laneFileSystem.mts",
@@ -8079,8 +8112,8 @@
           "source": "https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights"
         },
         {
-          "name": "pi 1.7.0 的 SessionManager v3 / buildSessionProjection / appendContextEdit（在用）",
-          "source": "electron/agentLane/laneSession.mts:13"
+          "name": "pi 1.10.0 的 SessionManager v3 / parseSessionEntries / buildSessionProjection（在用）",
+          "source": "electron/agentLane/laneSession.mts:100"
         },
         {
           "name": "pi 会话文件不指定 mode（世界可读）且不包含 0.85.1 实验 harness v4 分支迁回 v3",
@@ -8174,10 +8207,11 @@
     },
     {
       "id": "lane-trace",
-      "capability": "pi 条目的可重建视图：耗时记录、位置脱敏、回执权威关联",
+      "capability": "pi 条目的可重建视图：耗时记录、位置脱敏、回执权威关联和保留对话的费用估算",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneTrace.mts",
+        "electron/agentLane/laneChatCosts.mts",
         "electron/agentLane/laneTraceRecorder.mts",
         "electron/agentLane/lanePhaseTiming.mts",
         "electron/capabilityCore/rendererRequestObservation.ts",
@@ -10959,6 +10993,31 @@
       ],
       "whyNotIntegrated": "领域约束：提示说哪一句要从这条片子此刻的画面、字幕、导出任务和播放位置算出来，跳着做、倒着做、撤销之后都得对；这几样只有本仓的时间轴和导出任务知道。这个 hook 只把它们接到一起，没有新的计时器、队列或步骤机。",
       "revisitWhen": "时间轴或导出任务自己就能回答「存过没有、看完的是哪一版」时，把对应的那条订阅删掉。"
+    },
+    {
+      "id": "reference-project-search-inputs",
+      "capability": "找参考按项目记筛选，只有创作者尚未手填时才为当前中文查询预填本机译词",
+      "status": "justified",
+      "paths": [
+        "src/workbench/assets/referenceFilters.ts",
+        "src/workbench/assets/useReferenceTranslation.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Mantine useLocalStorage 已接入，负责保存和同步项目偏好",
+          "source": "https://mantine.dev/hooks/use-local-storage/"
+        },
+        {
+          "name": "Mantine useDebouncedValue 已接入，负责等输入停下",
+          "source": "https://mantine.dev/hooks/use-debounced-value/"
+        },
+        {
+          "name": "浏览器 Translator 已接入，仅在本机语言包就绪时翻译",
+          "source": "https://developer.chrome.com/docs/ai/translator-api"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：找参考的项目只记平台、地区、目标和周期，无项目时不落盘。查询词与译词不能跟着偏好保存，不能替换手填词或触发新的计费搜索。存储、防抖和翻译均由前述接口负责。",
+      "revisitWhen": "项目偏好或工作台翻译入口能直接接受找参考的筛选约束和手填优先规则时，合并这两个接入点。"
     },
     {
       "id": "sentences-awaiting-model",

@@ -269,14 +269,15 @@ export type DesktopBridge = DesktopMediaBridge &
     run: (payload: unknown) => Promise<unknown>
     result: (payload: unknown) => Promise<unknown>
     /** 画布单节点 ↑ 的唯一付费口（单镜 Run）：交 / 查 / 不再等。旧 preload 没有 → 可选。 */
-    canvasSubmit?: (payload: { projectId: string; nodeId: string; runRecordId: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp } & ({ vendor: string; request: unknown; resendDecisionId?: string } | { fill: ApprovedRequestFill })) => Promise<unknown>
+    canvasSubmit?: (payload: { projectId: string; nodeId: string; runRecordId: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp } & ({ vendor: string; request: unknown; quoteId?: string; resendDecisionId?: string } | { fill: ApprovedRequestFill })) => Promise<unknown>
     canvasPoll?: (payload: { projectId: string; runRecordId: string; transient?: boolean }) => Promise<unknown>
     canvasOpenRuns?: (payload: { projectId: string; nodeId?: string }) => Promise<CanvasAdmission[]>
     /** 「我想再发一次」：要不要问、放行哪几笔由主进程定；渲染层只报意图和身份。 */
     canvasResendDecide?: (payload: CanvasResendDecidePayload) => Promise<CanvasResendDecision>
     canvasRelease?: (payload: CanvasReleasePayload) => Promise<void>
-    canvasConsent?: (payload: { projectId: string; shots: Array<{ nodeId: string; runRecordId: string; vendor: string; approved: ApprovedRequest; production?: { runId: string; shotId: string } }> }) => Promise<{ runIds: string[] }>
-    canvasWithdraw?: (payload: { projectId: string; runRecordIds: string[]; by: 'removed' | 'user_closed' | 'stopped' }) => Promise<void>
+    canvasQuote?: (payload: { projectId: string; rows: import('../../electron/shared/contracts/spendQuote').CanvasQuoteRow[] }) => Promise<import('../../electron/shared/contracts/spendQuote').CanvasQuoteLine[]>
+    canvasConsent?: (payload: { projectId: string; shots: Array<{ nodeId: string; runRecordId: string; vendor: string; approved: ApprovedRequest; quoteId?: string; production?: { runId: string; shotId: string } }> }) => Promise<{ runIds: string[] }>
+    canvasWithdraw?: (payload: { projectId: string; runRecordIds: string[]; quoteIds?: string[]; by: 'removed' | 'user_closed' | 'stopped' }) => Promise<void>
     runTextStream: (payload: unknown) => Promise<{ streamId: string }>
     cancelTextStream: (streamId: string) => Promise<unknown>
     prewarmTextModel?: () => Promise<{ ok: boolean }>

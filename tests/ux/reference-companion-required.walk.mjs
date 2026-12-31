@@ -21,6 +21,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
+import { buildPng } from './_mcpL2Fixture.mjs'
 import { DEFAULT_TIMEOUT_MS, expect, expectVisible, proveProbe, clickOrFail, screenshotSettled } from './_assert.mjs'
 import { uploadThroughPlus } from './_composerPlus.mjs'
 import { canvasAddBar, newProjectEntry } from './_shell.mjs'
@@ -181,10 +182,7 @@ try {
   // ── ④ 补一张图 → 依赖满足，立刻可生成 ─────────────────────────────────
   // 这一条是"约束是否修得太狠"的反向保险：拦的是**缺伴随**，不是"有音频就不许生成"。
   const tmpPng = path.join(tempRoot, 'char1.png')
-  fs.writeFileSync(
-    tmpPng,
-    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'),
-  )
+  fs.writeFileSync(tmpPng, buildPng(1, 1, [20, 120, 200, 255]))
   await addReferenceFile(tmpPng, '图片')
   await expect(tileRemovers, '上传后参考行应多出图那一格（音频 + 图 = 两格）').toHaveCount(2)
   await win.keyboard.press('Escape')

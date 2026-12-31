@@ -33,6 +33,7 @@ const base: DesktopHttpCertificationRun = {
 const writeText = vi.fn(async (_text: string) => undefined)
 const manual = vi.fn()
 const fix = vi.fn()
+const retry = vi.fn()
 let root: Root
 let host: HTMLDivElement
 let pendingUsage: Promise<void> | undefined
@@ -59,7 +60,7 @@ function Task({ run, address, removed }: { run: DesktopHttpCertificationRun; add
     run={run} savedBaseUrlFor={key => key === removed ? undefined : address}
     assistantFocus={assistantFocus}
     assistedModelKey={selected} onAssistedConnect={select}
-    onBack={() => select(undefined)} onCancel={vi.fn()} onDone={vi.fn()} onRetry={vi.fn()}
+    onBack={() => select(undefined)} onCancel={vi.fn()} onDone={vi.fn()} onRetry={retry}
     onSelfConnect={manual} onRecoverConnection={fix}
   />
 }
@@ -395,6 +396,32 @@ describe('assisted recovery', () => {
     expect(host.textContent).toContain('atlas-v1')
     expect(host.textContent).not.toMatch(/nomi_try_model|nomi_model_setup|submit_declaration|vendorKey|text_to_image|manual call script|JSON/)
     expect(writeText).not.toHaveBeenCalled()
+  })
+
+  it('retries only the model with a local self-check timeout and keeps uncertain submissions blocked', async () => {
+    const model = base.models[1]
+    const partial: DesktopHttpCertificationRun = {
+      ...base, stage: 'partial', selectedModelKeys: [model.modelKey],
+      models: [{ ...model, modes: [
+        { taskKind: 'text_to_image', state: 'verified', attempts: 1 },
+        { taskKind: 'image_edit', state: 'failed', attempts: 1, stage: 'contract', errorCategory: 'timeout', selfCheckReason: 'step_timeout' },
+      ] }],
+    }
+    const retryLabel = i18n.t('onboardingProviders.adapterVerification.retryOne')
+    await render(partial)
+    expect(host.textContent).toContain(i18n.t('onboardingProviders.adapterVerification.why.selfCheckTimeout'))
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.fixUrl'))).toHaveLength(0)
+    expect(buttons(retryLabel)).toHaveLength(1)
+    await click(buttons(retryLabel)[0])
+    expect(retry).toHaveBeenCalledExactlyOnceWith(model.modelKey)
+    await render({ ...partial, recovery: { reasonCode: 'submission_unknown', userAction: 'reconcile_or_contact_provider' } })
+    expect(buttons(retryLabel)).toHaveLength(0)
+    await render({ ...partial, models: [{ ...model, modes: [{
+      taskKind: 'image_edit', state: 'failed', attempts: 1, errorCategory: 'network', selfCheckReason: 'endpoint_unreachable',
+    }] }] })
+    expect(buttons(retryLabel)).toHaveLength(0)
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.fixUrl'))[0])
+    expect(fix).toHaveBeenCalledWith('baseUrl')
   })
 
   it('keeps credential recovery and refuses to hand off a cancelled run', async () => {

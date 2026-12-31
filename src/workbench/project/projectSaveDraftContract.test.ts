@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createEmptyStoryboardPlan, type StoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { addAnchor, updateAnchor, validatePlan } from '../generationCanvas/agent/storyboardPlanEdits'
-import { setPlanDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
+import { planDefaultAspect, setPlanDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
 import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSchema'
 import { readCurrentWorkbenchProjectPayload } from './workbenchProjectSession'
 import { normalizePayload, normalizePayloadWithQuarantine, normalizeRecord } from './projectNormalize'
@@ -71,8 +71,10 @@ describe('editor drafts use the real store and persistence boundary', () => {
   })
   it('fresh starter defaults to 16:9, accepts switching to 9:16 or model-default, and preserves legacy unset plans', () => {
     const starter = createEmptyStoryboardPlan()
-    expect(starter.aspectRatio).toBe('16:9')
+    expect(starter.aspectRatio).toBeUndefined()
+    expect(planDefaultAspect(starter)).toBe('16:9')
     persist(starter)
+    persist(setPlanDefaultAspect(starter, '16:9'))
     persist(setPlanDefaultAspect(starter, '9:16'))
     persist(setPlanDefaultAspect(starter, ''))
     const legacyUnset: StoryboardPlan = { title: '', anchors: [], shots: starter.shots }

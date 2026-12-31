@@ -506,8 +506,10 @@ export function projectAnchorEdges(input: {
       // 这一对已经有边（出图桥先连的、用户手拖的）：认它，不再连第二条；也不记进「Agent 连的」，之后拆锚时不动它。
       if (state.edges.some((edge) => edge.source === sourceId && edge.target === input.nodeId)) continue
       const route = resolveMentionReference(target, state.nodes, state.edges, 'image')
-      if (!route.ok) continue
-      const outcome = generationCanvasTools.connect_nodes([{ source: sourceId, target: input.nodeId, mode: route.edgeMode }])
+      // 静帧就是这一镜的首帧：模型没有参考图格，按首帧接。参考卡不顶首帧，照旧不连。
+      const edgeMode = route.ok ? route.edgeMode : isShotStillNode(source) && route.reason === 'unsupported' ? 'first_frame' : undefined
+      if (!edgeMode) continue
+      const outcome = generationCanvasTools.connect_nodes([{ source: sourceId, target: input.nodeId, mode: edgeMode }])
       if (outcome.connected > 0) {
         recorded.add(shotId)
         result.connected.push({ source: sourceId, target: input.nodeId })

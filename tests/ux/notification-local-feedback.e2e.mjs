@@ -21,7 +21,12 @@ import { MIN_WINDOW } from './_minWindow.mjs'
 const root = path.resolve(import.meta.dirname, '../..')
 const output = path.join(root, '.tmp/toast-policy-evidence')
 fs.mkdirSync(output, { recursive: true })
-const server = await createServer({ root, configFile: false, logLevel: 'error', server: { host: '127.0.0.1', port: 5298, strictPort: true } })
+const entry = 'tests/ux/fixtures/notification-local-feedback/index.html'
+const server = await createServer({
+  root, configFile: false, logLevel: 'error',
+  optimizeDeps: { entries: [entry] },
+  server: { host: '127.0.0.1', port: 0, hmr: false, watch: null },
+})
 let browser
 try {
   await server.listen()
@@ -31,7 +36,7 @@ try {
   page.on('pageerror', error => pageErrors.push(error.message))
   await page.addInitScript(() => { localStorage.setItem('nomi-color-scheme', 'light'); localStorage.setItem('nomi:locale:v1', 'zh-CN') })
   const open = async scenario => {
-    await page.goto(`http://127.0.0.1:5298/tests/ux/fixtures/notification-local-feedback/index.html?scenario=${scenario}`)
+    await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/${entry}?scenario=${scenario}`)
     await expect(page.locator('[data-local-feedback-stage]')).toBeVisible()
   }
   const notification = page.locator('.mantine-Notification-root')
@@ -63,7 +68,10 @@ try {
   // 制作：失败写在操作旁、不弹模态；重试成功清旧错。
   await open('production')
   await page.locator('[data-production-primary-action]').click()
-  await expect(page.locator('[data-production-action-error]')).toContainText('制作记录暂时无法写入')
+  const productionError = page.locator('[data-production-action-error]')
+  await expect(productionError).toContainText(uiText('zh-CN', 'generationCommon.production.control.failed'))
+  await expect(productionError).toContainText(uiText('zh-CN', 'generationCommon.production.description.submissionUnknown'))
+  await expect(productionError).not.toContainText(/EIO|fixture|private-run\.json/)
   await expectAbsent(page.getByRole('dialog'), { provenBy: dialogProof, message: '制作失败原地说明不弹模态' })
   await screenshotSettled(page, { path: path.join(output, 'after-production-inline.png') })
   const failureProof = await proveProbe(page.locator('[data-production-action-error]'), '制作失败显示在操作旁')

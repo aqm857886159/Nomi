@@ -55,6 +55,7 @@ type Prepared =
   | { kind: 'seenFirst'; now: string }
 
 type Pending = { call: RuntimeToolCall; prepared: Prepared; approved?: (CanvasWriteApprovalAuthority & { turnId?: string }) | true; generationContext?: GenerationInvocationContext
+  receiptClaimed?: boolean
   /** 预检时这条消息带上来的可用模型清单：写镜头工具 的完整名字在它里面查表，执行期用同一份，不重新取。 */
   models: readonly AgentModelEntry[]
   /** 预检时用户给每一种任务设的默认（同名多家时名字主人只多看它，U1）；执行期用同一份，不重新取。 */
@@ -315,6 +316,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
   }
 
   const toolLifecycle: Required<NonNullable<OpenLaneOptions['toolLifecycle']>> = {
+    conversationClosed: input.memory.conversationClosed,
     modelInput: input.memory.modelInput,
     async prepare(wire, signal) {
       const spec = byName.get(wire.toolName)
@@ -365,7 +367,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       }
       const entry = pending.get(call.toolCallId)
       if (!entry) return
-      if (entry.approved || disposed || entry.call.toolName !== call.toolName) rejectPreparation('capability_authority_invalid')
+      if (entry.approved || entry.receiptClaimed || disposed || entry.call.toolName !== call.toolName) rejectPreparation('capability_authority_invalid')
       if (entry.prepared.kind === 'direct' || entry.prepared.kind === 'seenFirst') {
         // The lane's approval note is already durable before this callback; no G5 journal is fabricated.
         entry.approved = true
@@ -377,9 +379,10 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       }
       const approval: CanvasWriteApprovalAuthority = { approvalId: `approval-${randomUUID()}`,
         receiptProposalId: `receipt-${randomUUID()}`, actionHash: entry.prepared.value.invocation.actionHash }
+      entry.receiptClaimed = true
       await record(LANE_RECEIPT_AUTHORITY_NOTE, { ...approval, toolCallId: call.toolCallId })
       // Abort/settlement may have run while persistence was in flight.
-      if (disposed || pending.get(call.toolCallId) !== entry) rejectPreparation('capability_cancelled')
+      if (disposed || host?.signal?.aborted || pending.get(call.toolCallId) !== entry) rejectPreparation('capability_cancelled')
       // 时间轴写入的轮次编号不进审批日志。
       entry.approved = entry.prepared.kind === 'timeline' && host?.turnId ? { ...approval, turnId: host.turnId } : approval
     },

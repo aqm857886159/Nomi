@@ -4,7 +4,7 @@
 // 每周由 .github/workflows/unit-durations.yml 跑一次，有变化就开合并请求；本机要有登录过的 gh。
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
-import { execGhReadSync } from './lib/transientRetry.mjs'
+import { execGhReadSync, readGhJobLog } from './lib/transientRetry.mjs'
 import { UNIT_FILE_LINE } from './vitest-headroom-reporter.mjs'
 
 const TABLE = new URL('./unit-durations.json', import.meta.url)
@@ -49,15 +49,15 @@ export function buildTable({ run, date, jobs, logs }) {
 }
 
 function main(argv = process.argv.slice(2)) {
-  const gh = (...args) => execGhReadSync(args, { maxBuffer: 1 << 28 })
+  const gh = (args) => execGhReadSync(args, { maxBuffer: 1 << 28 })
   const at = argv.indexOf('--run')
   const run = at >= 0 ? Number(argv[at + 1])
-    : JSON.parse(gh('run', 'list', '--workflow', 'quality-gate.yml', '--branch', 'main', '--event', 'push', '--status', 'success', '--limit', '1', '--json', 'databaseId'))[0]?.databaseId
+    : JSON.parse(gh(['run', 'list', '--workflow', 'quality-gate.yml', '--branch', 'main', '--event', 'push', '--status', 'success', '--limit', '1', '--json', 'databaseId']))[0]?.databaseId
   if (!Number.isInteger(run)) throw new Error('没有可用的运行号')
-  const jobs = JSON.parse(gh('api', `repos/{owner}/{repo}/actions/runs/${run}/jobs?per_page=100`)).jobs
+  const jobs = JSON.parse(gh(['api', `repos/{owner}/{repo}/actions/runs/${run}/jobs?per_page=100`])).jobs
     .filter((job) => /^Unit \(\d+\)$/u.test(job.name)).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
   if (jobs.length < 2) throw new Error(`运行 ${run} 没有分片跑单测，换一次全量的`)
-  const logs = jobs.map((job) => gh('api', `repos/{owner}/{repo}/actions/jobs/${job.id}/logs`))
+  const logs = jobs.map((job) => readGhJobLog(gh, '{owner}/{repo}', job.id))
   const table = buildTable({ run, date: jobs[0].completed_at.slice(0, 10), jobs, logs })
   fs.writeFileSync(TABLE, `${JSON.stringify(table, null, 2)}\n`)
   console.log(`已写 scripts/unit-durations.json：${Object.keys(table.files).length} 份慢的逐份记，其余按 ${table.otherFileSeconds} 秒算（取自运行 ${run}）`)

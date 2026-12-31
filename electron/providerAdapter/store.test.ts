@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { planAdapterPromotionFinal } from "./serviceRunLifecycle";
 import type { CertificationMediaEvidence } from "./certificationMedia";
 import type { ProviderAdapterRun } from "./types";
 import {
@@ -40,7 +41,71 @@ function run(overrides: Partial<ProviderAdapterRun> = {}): ProviderAdapterRun {
   };
 }
 
+function publication(vendorKey: string, edit: "verified" | "failed" = "verified") {
+  const modelKey = "paint-v2";
+  const url = "https://docs.example.com/api";
+  return planAdapterPromotionFinal({
+    current: run({ vendorKey }),
+    completedAt: "2026-08-07T00:00:01.000Z",
+    deadlineReached: false,
+    draft: {
+      provider: { baseUrl: "https://api.example.com/v1", authType: "bearer" },
+      sources: [{ url, evidence: "Image generation and editing." }],
+      models: [{ modelKey, labelZh: "Paint V2", kind: "image", modes: [
+        { taskKind: "text_to_image", create: { method: "POST", path: "/images", body: { prompt: "{{request.prompt}}" } }, sourceUrls: [url] },
+        { taskKind: "image_edit", create: { method: "POST", path: "/edits", body: { image: "{{request.params.referenceImages}}" } },
+          referenceParam: "referenceImages", referenceShape: "array", sourceUrls: [url] },
+      ] }],
+    },
+    results: [
+      { modelKey, taskKind: "text_to_image", state: "verified", attempts: 1 },
+      { modelKey, taskKind: "image_edit", state: edit, attempts: 1 },
+    ],
+  });
+}
+
 describe("ProviderAdapterStore", () => {
+  it("isolates publications of the same draft across connections and verified modes", () => {
+    const { store, filePath } = createStore();
+    const first = publication("first");
+    const other = publication("second").revision;
+    const partial = publication("first", "failed").revision;
+    const legacy = { ...first.revision, id: "adapter-revision-" + first.revision.digest.slice(0, 20) };
+    store.upsertRevision(legacy);
+    expect(other.digest).toBe(first.revision.digest);
+    expect(partial.digest).toBe(first.revision.digest);
+    expect(new Set([first.revision.id, other.id, partial.id]).size).toBe(3);
+    store.upsertRevision(first.revision);
+    store.upsertRun(first.completedRun);
+    store.upsertRevision(other);
+    store.deleteRevision(other.id);
+    const reopened = new ProviderAdapterStore(filePath);
+    expect(reopened.getRevision(first.revision.id)).toEqual(first.revision);
+    expect(reopened.getRevision(other.id)).toBeUndefined();
+    expect(reopened.getRevision(legacy.id)).toEqual(legacy);
+  });
+
+  it("preserves the original publication when a duplicate attempt is rolled back", () => {
+    const { store, filePath } = createStore();
+    const retry = new ProviderAdapterStore(filePath);
+    const first = publication("first");
+    expect(store.upsertRevision(first.revision)).toBe(true);
+    store.upsertRun(first.completedRun);
+    const duplicate = planAdapterPromotionFinal({
+      current: run({ id: "run-2", vendorKey: "first" }),
+      draft: first.revision.draft,
+      results: [...first.verifiedModes].reverse().map((mode) => ({ ...mode, state: "verified", attempts: 1 })),
+      completedAt: "2026-08-08T00:00:00.000Z",
+      deadlineReached: false,
+    }).revision;
+    expect(duplicate.id).toBe(first.revision.id);
+    expect(retry.upsertRevision(duplicate)).toBe(false);
+    expect(store.getRevision(duplicate.id)).toEqual(first.revision);
+    retry.deleteRevision(duplicate.id);
+    expect(new ProviderAdapterStore(filePath).getRevision(first.revision.id)).toEqual(first.revision);
+    expect(JSON.parse(fs.readFileSync(filePath, "utf8")).revisions).toEqual([first.revision]);
+  });
+
   it("persists an updated run atomically and reloads it", () => {
     const { store, filePath } = createStore();
     store.upsertRun(run());
