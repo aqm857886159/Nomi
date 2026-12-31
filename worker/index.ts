@@ -3,6 +3,9 @@ import { type ClipsBucket, clipsFetcher } from "./clipsBucket";
 import { COMMUNITY_QR_PATH, serveCommunityQr } from "./communityQr";
 import { type Counters, downloadRedirect } from "./downloadRedirect";
 import { ACK_PATH } from "./kieSunoAck";
+import { copyLatestRelease } from "./releaseCopy";
+import { isReleaseFeedPath, serveReleaseFeed } from "./releaseFeed";
+import type { ReleaseBucket } from "./releaseStore";
 
 export { DownloadCounter } from "./downloadRedirect";
 
@@ -10,7 +13,7 @@ const ACK_BODY = JSON.stringify({ status: "received" });
 
 export type WorkerEnv = {
   ASSETS: AssetsFetcher;
-  CLIPS?: ClipsBucket;
+  CLIPS?: ClipsBucket & ReleaseBucket;
   DOWNLOAD_COUNTER?: Counters;
 };
 
@@ -32,10 +35,12 @@ export default {
       return downloadRedirect(
         request.method,
         url.pathname.slice("/download/".length),
+        env.CLIPS,
         env.DOWNLOAD_COUNTER,
         (work) => ctx?.waitUntil(work),
       );
     }
+    if (isReleaseFeedPath(url.pathname)) return serveReleaseFeed(request, env.CLIPS);
     if (url.pathname === ACK_PATH) {
       if (request.method !== "POST") {
         return new Response("Method Not Allowed", { status: 405, headers: { Allow: "POST" } });
@@ -48,5 +53,10 @@ export default {
     if (url.pathname === COMMUNITY_QR_PATH) return serveCommunityQr(request, env.ASSETS, Date.now());
     const assets = url.pathname.startsWith("/clips/") ? clipsFetcher(env.CLIPS) : env.ASSETS;
     return serveAssetWithRanges(request, assets, (length) => new FixedLengthStream(length), ctx);
+  },
+
+  /** 每隔几分钟看一眼 GitHub 最新是哪一版，抄进自己的存储（wrangler.json 的 triggers.crons）。 */
+  async scheduled(_event: unknown, env: WorkerEnv): Promise<void> {
+    if (env.CLIPS) await copyLatestRelease(env.CLIPS);
   },
 };
