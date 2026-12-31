@@ -14,8 +14,8 @@ import { V4_PANEL_WIDTH } from './agentPanelV4LabKit'
 const CLOCK = Date.parse('2026-09-06T09:00:00.000Z')
 const identity = { sequence: 0, entrySeq: 0, contentIndex: 0 }
 
-export function labUserItem(_id: string, text: string): readonly LanePart[] {
-  return [{ ...identity, kind: 'user', text }]
+export function labUserItem(_id: string, text: string, pointedNames?: Readonly<Record<string, string>>): readonly LanePart[] {
+  return [{ ...identity, kind: 'user', text, ...(pointedNames ? { pointedNames } : {}) }]
 }
 export function labAssistantItem(_id: string, text: string): readonly LanePart[] {
   return [{ ...identity, kind: 'assistant-text', text, streaming: false }]

@@ -1,6 +1,7 @@
 // 屏「指到的东西」· 助手的回话：说到哪一镜、哪一处、哪一秒，就是输入框里那一种标签。
 // 这一问一答是预先放好的（照这五张图写的，杯子确实换了三只），没有模型在答，也没有改任何东西。
 import React from 'react'
+import { encodeMention } from '../../../../../electron/shared/storyboard/promptMentions'
 import type { LabState } from '../../labScreen'
 import { labAssistantItem, labUserItem } from '../../v4/agentPanelV4LabHost'
 import { PointedThingsStage, type LabTalk } from '../pointedThingsLabKit'
@@ -30,6 +31,18 @@ const en: LabTalk = (clipOf) => [
   ].join('\n')),
 ]
 
+// 他圈过镜 06、点过镜 05，发出去以后镜 06 删了：那句话里认得出圈的是哪一镜。
+const GONE = 'nomi:canvas/lab-coffee-6?v=lab-coffee-6-v1&box=0.4,0.3,0.2,0.3&n=1'
+const HERE = 'nomi:canvas/lab-coffee-5?n=2'
+const zhDeleted: LabTalk = () => [
+  labUserItem('ask', `${encodeMention(GONE)} 这只杯子换成 ${encodeMention(HERE)} 那只`, { [GONE]: '镜 06 · 杯子收进托盘', [HERE]: '镜 05' }),
+  labAssistantItem('answer', '[镜 06](nomi:canvas/lab-coffee-6) 这一镜我没动：现在找不到它。要换的话，先告诉我换到哪一镜上。'),
+]
+const enDeleted: LabTalk = () => [
+  labUserItem('ask', `Swap ${encodeMention(GONE)} this cup for the one in ${encodeMention(HERE)}`, { [GONE]: 'Shot 06 · Cup back on the tray', [HERE]: 'Shot 05' }),
+  labAssistantItem('answer', 'I left [Shot 06](nomi:canvas/lab-coffee-6) alone because I can’t find it. Tell me which shot the cup should go into.'),
+]
+
 export const REPLY_STATES: readonly LabState[] = [
   {
     id: 'pt-02-reply',
@@ -46,5 +59,21 @@ export const REPLY_STATES: readonly LabState[] = [
     coverage: 'shell',
     capture: 'viewport',
     render: () => <PointedThingsStage locale="en" talk={en} />,
+  },
+  {
+    id: 'pt-02-deleted',
+    name: '他圈过的那一镜后来删了（这一问一答是预先放好的）',
+    source: SOURCE,
+    coverage: 'shell',
+    capture: 'viewport',
+    render: () => <PointedThingsStage talk={zhDeleted} />,
+  },
+  {
+    id: 'pt-02-deleted-en',
+    name: '他圈过的那一镜后来删了（这一问一答是预先放好的）· 英文',
+    source: SOURCE,
+    coverage: 'shell',
+    capture: 'viewport',
+    render: () => <PointedThingsStage locale="en" talk={enDeleted} />,
   },
 ]

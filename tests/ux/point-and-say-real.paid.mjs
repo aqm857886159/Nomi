@@ -5,8 +5,8 @@
 //   NOMI_PAID_REHEARSAL=no-key node tests/ux/point-and-say-real.paid.mjs    免费演练：替身照五句各答一遍，整条走完
 //   NOMI_SPEND_OK=1 node tests/ux/point-and-say-real.paid.mjs               真模型（大约 6 分钟）
 //
-// 只花聊天的钱：要出图的停在报价卡，关掉，从不点生成；别的供应商请求转发层一律不放。整场最多 0.1 美元，写死在下面：
-// 每个请求发出去之前先按最贵的情形占住额度，占不下就不发、当场停（evals/agent-editing 那个转发层和账本）。
+// 只花聊天的钱：要出图的停在报价卡，关掉，从不点生成；别的供应商请求转发层一律不放。整场最多 0.15 美元，写死在下面：
+// 每个请求发出去之前先按最贵的情形占住额度，占不下就不发、当场停（evals/agent-editing 那个转发层和账本）。停在上限上算没跑完：报错、退出码 1。
 //
 // 每句一个新对话，同一条五镜咖啡广告接着往下说。产物在终端最后一行写的目录里：每句两张截图（发之前、答完）、
 // five-lines.json（每句：调了什么、动了哪几样、回话、花了多少）、agent-sessions/（和真模型来回的原文）。
@@ -32,7 +32,7 @@ import {
 } from './agent-runtime-walk-support.mjs'
 import { readAlignedCalls } from './askback-trajectory.mjs'
 
-const TOTAL_USD = '0.1'
+const TOTAL_USD = '0.15'
 /** 看得了图里最便宜的那一个。两个图片模型从不点生成：一个让报价卡出得来，一个能只改一块（没有它，「这块调亮」只会答「没连能改的模型」）。 */
 const BRAIN = { vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' }
 const IMAGE = { vendorKey: 'apimart', modelKey: 'gpt-image-2' }

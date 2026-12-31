@@ -291,7 +291,8 @@ export type V4PagerState = Readonly<{ index: number; total: number }>
  */
 export type V4FlowItem = { readonly identity?: string } & (
   // `aboutClipId` = 说这句话时在片子里选着的那一段，气泡最前面写它叫什么。
-  | { kind: 'user'; text: string; chips?: readonly V4Chip[]; aboutClipId?: string }
+  // `pointedNames`：这句话里指着的几样，发的时候叫什么（链接 → 名字）。东西后来删了，标签照它写。
+  | { kind: 'user'; text: string; chips?: readonly V4Chip[]; aboutClipId?: string; pointedNames?: Readonly<Record<string, string>> }
   // 一回合**一个**气泡：模型一轮回复在传输上是「一条消息里的若干块」（text / tool-call / text…），
   // 一块一个气泡等于把一个人说的一段话切成三句话（`laneViewModel.mergeAssistantTextPerTurn` 是唯一产地）。
   // `skill` = 这一轮挂着的技能名，印在气泡头上当凭据；缺席 = 这一轮没挂技能，不是「不知道」。

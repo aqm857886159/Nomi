@@ -4,7 +4,9 @@
 //   · 先靠小图认，字只写最短的那个名字；用户指的带号（①②③），和画布、时间轴上的号同一个样子。
 //   · 停上去：那边那样东西一起亮，画布和时间轴都不动；再停一会儿出大图。
 //   · 点它：带你过去，那边闪一下。
-//   · 用户指过的东西没了：写「已删除」。助手说到、眼下不在的：只写「不在画布上」，不断言被删了（板 D4）。两种都点不动。
+//   · 用户指过的东西没了：照指的时候叫什么写「镜 03（已删）」，连名字都没留下才只写「已删除」。
+//     时间轴上那一段没了只写「不在时间轴上」：那一镜多半还在画布上。助手说到、眼下不在的也只写「不在画布上」，不断言被删了（板 D4）。都点不动。
+import type { TFunction } from 'i18next'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
@@ -38,7 +40,7 @@ const SMALL: PictureSize = { height: 20 }
 const BIG: PictureSize = { height: 160, widest: 216 }
 const BIG_PICTURE_AFTER_MS = 280
 
-type TagProps = Readonly<{ url: string; thing: Thing; n?: number; words?: string }>
+type TagProps = Readonly<{ url: string; thing: Thing; n?: number; words?: string; was?: string }>
 type FaceProps = TagProps & Readonly<{
   /** 最短的名字；空 = 说不出名字。 */
   name: string
@@ -50,7 +52,7 @@ type FaceProps = TagProps & Readonly<{
   picture: (size: PictureSize) => JSX.Element | null
 }>
 
-function TagFace({ url, thing, n, words, name, note, full, gone = false, picture }: FaceProps): JSX.Element {
+function TagFace({ url, thing, n, words, was = '', name, note, full, gone = false, picture }: FaceProps): JSX.Element {
   const { t } = useTranslation()
   const remove = React.useContext(ThingTagRemoval)
   const ref = React.useRef<HTMLSpanElement>(null)
@@ -75,10 +77,14 @@ function TagFace({ url, thing, n, words, name, note, full, gone = false, picture
   const leaveRef = React.useRef(leave)
   React.useEffect(() => { leaveRef.current = leave })
   React.useEffect(() => () => leaveRef.current(), [])
+  // 正写着的这句还没发出去，就记住它在的时候叫什么。
+  const [seen, setSeen] = React.useState('')
+  if (!gone && name && name !== seen) setSeen(name)
   // 带号的是用户自己指的，指的时候它在；没号的是助手说到的，编号可能从来就没上过画布。
-  const where = n ? t('nodePointer.deleted') : t(thing.kind === 'clip' ? 'agentPanelV4.pointing.notOnTimeline' : 'agentPanelV4.pointing.notOnCanvas')
-  const spoken = gone ? words || where : name || t('nodePointer.untitled')
-  const aside = gone ? (words ? where : undefined) : note
+  const called = words || (n ? shortOf(was, t) || seen : '')
+  const where = t(thing.kind === 'clip' ? 'agentPanelV4.pointing.notOnTimeline' : !n ? 'agentPanelV4.pointing.notOnCanvas' : called ? 'agentPanelV4.pointing.deleted' : 'nodePointer.deleted')
+  const spoken = gone ? called || where : name || t('nodePointer.untitled')
+  const aside = gone ? (called ? where : undefined) : note
   return (
     <span ref={ref} contentEditable={false} data-thing-tag={thing.kind} data-thing-url={url} data-hot={hot || undefined} data-flash={flash || undefined}
       className="group/thing relative -top-px mx-0.5 my-0.5 inline-flex align-middle" onPointerEnter={enter} onPointerLeave={leave}>
@@ -93,7 +99,7 @@ function TagFace({ url, thing, n, words, name, note, full, gone = false, picture
               : hot ? '[box-shadow:0_0_0_1.5px_var(--nomi-ink)]' : '[box-shadow:0_0_0_1px_var(--nomi-line)]')}>
         {n ? <PointedNumber n={n} className={cn('ml-0.5', gone && 'bg-nomi-ink-30')} /> : null}
         {gone ? null : picture(SMALL)}
-        <span className={cn('truncate', n || !gone ? 'pl-0.5' : 'pl-1.5', !aside && 'pr-1', gone && n && words && 'line-through')}>{spoken}</span>
+        <span className={cn('truncate', n || !gone ? 'pl-0.5' : 'pl-1.5', !aside && 'pr-1')}>{spoken}</span>
         {aside ? <span className={cn('shrink-0 pr-1 font-normal tabular-nums', !gone && 'text-nomi-ink-60')}>{aside}</span> : null}
       </WorkbenchButton>
       {remove ? (
@@ -114,6 +120,12 @@ function TagFace({ url, thing, n, words, name, note, full, gone = false, picture
 }
 
 const shortName = (name: TimelineClipName): string => fullClipName({ ...name, title: '' }) || name.title
+/** 发的时候记下的是全名（「镜 03 · 桌上那一杯」）；标签照旧写最短的：有镜号就到镜号为止。 */
+function shortOf(full: string, t: TFunction): string {
+  const parts = full.split(' · ')
+  const shot = parts.findIndex((part) => part === t('generationList.shot', { index: /\d+/.exec(part)?.[0] ?? '' }))
+  return shot < 0 ? full : parts.slice(0, shot + 1).join(' · ')
+}
 
 function pictureUrl(result: GenerationNodeResult | undefined): string {
   return (result?.type === 'video' ? canvasVideoPosterOf(result) : canvasImageSourceOf(result)) ?? ''
@@ -175,12 +187,12 @@ function TimeTag({ thing, ...tag }: TagProps & { thing: Extract<Thing, { kind: '
   return <TagFace {...tag} thing={thing} name={at} full={[at]} picture={(size) => (clip ? <ClipPicture clip={clip} size={size} /> : null)} />
 }
 
-/** 一条链接画成一枚标签。`words` = 回话里写的那几个字（东西还在就照它叫）。 */
-export function ThingTag({ url, words }: { url: string; words?: string }): JSX.Element | null {
+/** 一条链接画成一枚标签。`words` = 回话里写的那几个字（东西还在就照它叫）；`was` = 他指的时候它叫什么（没了才用得上）。 */
+export function ThingTag({ url, words, was }: { url: string; words?: string; was?: string }): JSX.Element | null {
   const link = React.useMemo(() => parseThingUrl(url), [url])
   if (!link) return null
   const { thing, n } = link
-  if (thing.kind === 'clip') return <ClipTag url={url} thing={thing} n={n} words={words} />
+  if (thing.kind === 'clip') return <ClipTag url={url} thing={thing} n={n} words={words} was={was} />
   if (thing.kind === 'time') return <TimeTag url={url} thing={thing} n={n} words={words} />
-  return <CanvasTag url={url} thing={thing} n={n} words={words} />
+  return <CanvasTag url={url} thing={thing} n={n} words={words} was={was} />
 }

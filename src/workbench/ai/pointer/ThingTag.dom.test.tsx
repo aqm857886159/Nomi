@@ -5,8 +5,20 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
-import { V4AssistantMessage } from '../v4/AgentPanelV4Message'
+import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
+import type { TimelineClip } from '../../timeline/timelineTypes'
+import { useWorkbenchStore } from '../../workbenchStore'
+import { laneViewModel } from '../lane/laneViewModel'
+import { pointedReferenceContext } from '../resident/pointedReferenceContext'
+import { V4AssistantMessage, V4UserBubble } from '../v4/AgentPanelV4Message'
 import { V4Tidied } from '../v4/AgentPanelV4Context'
+import { AGENT_CONTEXT_SNAPSHOT_VERSION } from '../../../../electron/shared/agentContextSnapshot'
+import { laneInputMessage } from '../../../../electron/shared/agentLane/laneInputMessage'
+import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneProjection'
+import { encodeMention } from '../../../../electron/shared/storyboard/promptMentions'
+import { thingUrl } from '../../../../electron/shared/thingLink'
+import { laneViewTestLabels } from '../../../../tests/fixtures/laneViewTestLabels'
 
 const SAID = '[镜 03](nomi:canvas/gen-3) 的杯子和 [镜 05](nomi:clip/clip-5) 接不上，在 [0:09](nomi:time/9) 看得出来。'
 const PLAIN = '镜 03 的杯子和 镜 05 接不上，在 0:09 看得出来。'
@@ -58,14 +70,70 @@ it('还在写、链接只写出一半，停在哪个字都看不到地址', asyn
   }
 })
 
-it('助手说到、画布上没有的：只说不在画布上，不断言被删了；用户指过的没了才写已删除', async () => {
+it('助手说到、画布上没有的：只说不在画布上，不断言被删了', async () => {
   await show(<V4AssistantMessage text="[镜 03](nomi:canvas/shot-3)" status="complete" labels={labels} />)
   const tag = () => host.querySelector<HTMLElement>('[data-thing-tag]')!
   expect(tag().textContent).toBe('镜 03不在画布上')
   expect(tag().querySelector('.line-through')).toBeNull()
   expect(tag().querySelector('button')!.disabled).toBe(true)
-  await show(<V4AssistantMessage text="[镜 03](nomi:canvas/gen-3?n=1)" status="complete" labels={labels} />)
-  expect(tag().textContent).toContain('已删除')
+})
+
+describe('他指过的东西后来没了', () => {
+  const card = (title: string): GenerationCanvasNode => ({ id: 'gen-3', kind: 'image', title, categoryId: 'shots', shotIndex: 3, prompt: '', position: { x: 0, y: 0 }, status: 'success', result: { id: 'v1', type: 'image', url: 'nomi-local://asset/p/v1.png', createdAt: 1 } })
+  const clip: TimelineClip = { id: 'cut-5', type: 'image', sourceNodeId: 'gen-3', label: '', startFrame: 0, endFrame: 90, frameCount: 90, offsetStartFrame: 0, offsetEndFrame: 0, url: 'nomi-local://asset/p/v1.png' }
+  const cup = encodeMention(thingUrl({ thing: { kind: 'area', nodeId: 'gen-3', take: 'v1', box: { x: 0.5, y: 0.1, width: 0.2, height: 0.2 } }, n: 1 }))
+  const cut = encodeMention(thingUrl({ thing: { kind: 'clip', clipId: 'cut-5' }, n: 2 }))
+  const put = (nodes: GenerationCanvasNode[], clips: TimelineClip[]) => act(async () => {
+    useGenerationCanvasStore.setState({ nodes, isReady: true })
+    useWorkbenchStore.setState({ timeline: loadTimeline({ version: 1, fps: 30, textClips: [], tracks: [{ id: 'main', type: 'visual', label: '', clips }] }).timeline })
+  })
+  const read = () => [...host.querySelectorAll('[data-thing-tag] button:first-child')].map((button) => button.getAttribute('aria-label'))
+  /** 发出去、存进对话、再读回来画出来的那一句：走的就是软件里那一整条。 */
+  function said(text: string): React.ReactNode {
+    const { nodes, edges, persistRevision } = useGenerationCanvasStore.getState()
+    const handles = pointedReferenceContext(text, { canvas: { nodes, edges, persistRevision }, designs: {}, timeline: useWorkbenchStore.getState().timeline, timelineRevision: () => 'r1' })
+    const message = laneInputMessage(text, { approvalPolicy: { mode: 'request' }, contextSnapshot: { version: AGENT_CONTEXT_SNAPSHOT_VERSION, handles } })
+    const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
+    const projection = projectLaneSnapshot({
+      lane: 'main', tipId: 'said', operation: null, queues: [], faulted: false, stats: { messageCount: 1, usage },
+      configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
+      transcript: JSON.parse(JSON.stringify([{ id: 'said', parentId: null, seq: 1, timestamp: 1, type: 'message', message }])),
+    }, { contextWindow: 200_000, supportedThinkingLevels: ['off'], canTurnOff: true } as never)
+    const item = laneViewModel(projection, laneViewTestLabels).items.find((entry) => entry.kind === 'user')!
+    return <V4UserBubble {...item as Extract<typeof item, { kind: 'user' }>} />
+  }
+
+  it('那句话里照当时的叫法写「镜 03（已删）」，点不动；时间轴上那一段只说不在时间轴上', async () => {
+    await put([card('桌上那一杯 · 近景')], [clip])
+    const bubble = said(`${cup} 调亮，再看 ${cut}`)
+    await show(bubble)
+    expect(read()).toEqual(['1 镜 03', '2 镜 03 0:00'])
+    await put([], [])
+    expect(read()).toEqual(['1 镜 03 （已删）', '2 镜 03 不在时间轴上'])
+    expect([...host.querySelectorAll<HTMLButtonElement>('[data-thing-tag] button')].every((button) => button.disabled)).toBe(true)
+    // 重开软件：没有「刚才还在」可记，名字从存下来的那句里来。
+    act(() => root.unmount())
+    root = createRoot(host)
+    await show(bubble)
+    expect(read()).toEqual(['1 镜 03 （已删）', '2 镜 03 不在时间轴上'])
+  })
+
+  it('没镜号的写它的标题；连名字都没留下的旧对话还是「已删除」', async () => {
+    await put([{ ...card('杯子 · 参考'), categoryId: 'assets', shotIndex: undefined }], [])
+    const bubble = said(cup)
+    await put([], [])
+    await show(bubble)
+    expect(read()).toEqual(['1 杯子 · 参考 （已删）'])
+    await show(<V4UserBubble text={cup} />)
+    expect(read()).toEqual(['1 已删除'])
+  })
+
+  it('还没发的那句：指着的时候删掉，也认得出是哪一镜', async () => {
+    await put([card('桌上那一杯')], [])
+    await show(<V4UserBubble text={cup} />)
+    await put([], [])
+    expect(read()).toEqual(['1 镜 03 （已删）'])
+  })
 })
 
 it.each([['竖的', 900, 1600], ['很宽的', 2100, 900]])('停上去的大图是整张、一点不裁，框才落在他圈的地方：%s', async (_name, naturalWidth, naturalHeight) => {

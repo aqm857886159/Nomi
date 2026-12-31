@@ -411,7 +411,7 @@ export function laneViewModel(
         }
       })
       const chips = [...fileChips, ...(skillChip ? [skillChip] : []), ...canvasChips]
-      push({ kind: 'user', text: part.text, ...(part.aboutClipId ? { aboutClipId: part.aboutClipId } : {}), ...(chips.length ? { chips } : {}) })
+      push({ kind: 'user', text: part.text, ...(part.aboutClipId ? { aboutClipId: part.aboutClipId } : {}), ...(part.pointedNames ? { pointedNames: part.pointedNames } : {}), ...(chips.length ? { chips } : {}) })
       continue
     }
     if (part.kind === 'assistant-text') {

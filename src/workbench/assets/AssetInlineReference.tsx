@@ -14,10 +14,10 @@ import { parseThingUrl } from '../../../electron/shared/thingLink'
 // 单独成文件,让 AssetMentionNode 只导出 Tiptap Node(非组件)——避免 react-refresh/only-export-components 警告。
 export default function AssetInlineReference(props: ReferenceProps): JSX.Element {
   // 指到的东西（画布的卡、圈的一处、时间轴一段）有自己的标签；别的照旧是素材。
-  return parseThingUrl(props.url) ? <ThingTag url={props.url} /> : <MediaReference {...props} />
+  return parseThingUrl(props.url) ? <ThingTag url={props.url} was={props.was} /> : <MediaReference {...props} />
 }
 
-type ReferenceProps = { url: string; index?: number; kind?: 'image' | 'video' | 'audio'; children?: React.ReactNode }
+type ReferenceProps = { url: string; was?: string; index?: number; kind?: 'image' | 'video' | 'audio'; children?: React.ReactNode }
 
 function MediaReference({ url, index: suppliedIndex, kind: suppliedKind = 'image', children }: ReferenceProps): JSX.Element {
   const { t } = useTranslation()

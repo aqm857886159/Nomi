@@ -7,6 +7,7 @@
 //   ② 报价卡开着的时候又圈一块说了一句 → 卡收回、一分钱没花；工具结果只写事实，他那句话是他自己的一条消息，画面跟着，只出现一次。
 //   ③ 提问卡开着的时候打字回答 → 同上。
 //   ④ 选的模型看不了图 → 发之前就说，旁边「换一个」点了就能换。
+//   ⑤ 他圈过的那一镜后来删了 → 那句话里写「① 镜 03（已删）」、点不动：还没发的那句是，发过的那句是，重开这条片子再看也是。
 // ①④ 在 1142×853 的小窗口里再走一遍，① 在英文界面里再走一遍。
 //
 // 产物（NOMI_WALK_OUT 点名的目录，不点名在系统临时区）：截图；requests/ 里是三条真请求（画面换成大小和指纹）和发出去的那几块画面。
@@ -16,15 +17,15 @@ import path from 'node:path'
 
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { clipOf, coffeeFilms, CUP, filmNow, freshTalk, likeness, nodeOf, openFilm, picturesIn, readable, rest, say, send, tagsInDraft } from './_pointAndSayScene.mjs'
-import { backToLibrary, setAppLanguage } from './_shell.mjs'
+import { backToLibrary, canvasFitView, setAppLanguage } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, FIXTURE_VENDOR } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, MODEL_POPOVER, USER_BUBBLE,
+  APPROVAL_CARD, ASSISTANT_MESSAGE, CANVAS_PANEL, COMPOSER_INPUT, MODEL_POPOVER, USER_BUBBLE,
   chooseAssistantModel, createRuntimeWalk, hasToolResult, recorded, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { operationIdOf, toolResultText } from './full-walk/brain.mjs'
-import { uiText } from './full-walk/invariants.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const LONG = stationTimeout({ operations: 6 })
 /** 第 1 镜玻璃壶那一块。 */
@@ -171,6 +172,22 @@ async function cannotSee(win, label) {
   expect(await tagsInDraft(win), `${label}：换模型不丢他写的那句`).toHaveLength(1)
 }
 
+/** ⑤ 选中他圈过的第 3 镜，按删除键；`tags` 是圈过它的那句话里的标签。 */
+async function deleteWhatHeCircled(win, tags, locale, label) {
+  await canvasFitView(win)
+  await clickOrFail(win.locator(`.react-flow__node[data-id="${nodeOf(3)}"]`), `${label}：选中第 3 镜`)
+  await win.keyboard.press('Delete')
+  await expect.poll(async () => nodeOf(3) in (await filmNow(win)).cards, { message: `${label}：第 3 镜删掉了` }).toBe(false)
+  await stillNamed(tags, locale, label)
+  await rest(win)
+  await walk.snap(`${label}-deleted`)
+}
+async function stillNamed(tags, locale, label) {
+  await expect(tags.first(), `${label}：认得出圈的是哪一镜`).toContainText(uiTextWith(locale, 'generationList.shot', { index: '03' }))
+  await expect(tags.first(), `${label}：说它删了`).toContainText(uiText(locale, 'agentPanelV4.pointing.deleted'))
+  await expect(tags.first().getByRole('button').first(), `${label}：点不动`).toBeDisabled()
+}
+
 let failure
 try {
   const { win } = await walk.start({ first: true })
@@ -198,13 +215,19 @@ try {
   await cannotSee(win, 'zh-1142x853')
   // 多出来的只有助手起的那张草稿。
   expect(await filmNow(win), '说了这么多，原来的五张和时间轴一样没动').toMatchObject(before)
+  await deleteWhatHeCircled(win, win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT} [data-thing-tag]`), 'zh-CN', 'zh-1142x853-not-sent-yet')
 
   await walk.resizeWindow(1440, 900)
   await backToLibrary(win)
   await setAppLanguage(win, 'en')
   await openFilm(win, films.en)
   await pointAndReply(win, 'en', 'en')
-  walk.report.verified = ['the-area-he-circled-is-what-the-assistant-sees', 'replies-name-things-you-can-click', 'typing-while-a-card-waits-is-his-own-message', 'a-model-that-cannot-see-says-so-first']
+  const said = win.locator(`${CANVAS_PANEL} ${USER_BUBBLE}`).last().locator('[data-thing-tag]')
+  await deleteWhatHeCircled(win, said, 'en', 'en')
+  await backToLibrary(win)
+  await openFilm(win, films.en)
+  await stillNamed(said, 'en', '重开这条片子')
+  walk.report.verified = ['the-area-he-circled-is-what-the-assistant-sees', 'replies-name-things-you-can-click', 'typing-while-a-card-waits-is-his-own-message', 'a-model-that-cannot-see-says-so-first', 'a-deleted-shot-is-still-named-where-he-circled-it']
 } catch (error) {
   failure = error
   process.exitCode = 1
