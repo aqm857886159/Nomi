@@ -297,7 +297,6 @@ const COPY = {
       `两步合计视频 ${SNAPSHOT_COST_SUMMARY.twoStepVideoTotal}，加上 12 张 2K 关键帧 ${SNAPSHOT_COST_SUMMARY.keyframeTotal}，共 ${SNAPSHOT_COST_SUMMARY.twoStepWithKeyframes}；光视频一项比全程 1080p 少花 ${SNAPSHOT_COST_SUMMARY.twoStepSavings}。`,
     ],
     sampleHonest: `这里先说一句实话：普通模型换清晰度重跑一次，画面不会和 480p 试拍那条一模一样——低清试的是动作、节奏和提示词写法。当前只有带「样片模式」的 Seedance 2.5（样片模式）能直接照着那条 480p 样片出 1080p 成片（72 小时内用样片号点「出高清」，不重发提示词和参考）：样片阶段按 Seedance 2.5 的 480p 算（${SNAPSHOT_COST_SUMMARY.sampleDraftRate} / 秒，30 秒试 2 轮约 ${SNAPSHOT_COST_SUMMARY.sampleDraftTwoTakes}）；出高清这一步 APIMart 按 token 单价结算，不按固定每秒标价（同日普通 Seedance 2.5 的 1080p 公开价为 ${SNAPSHOT_COST_SUMMARY.sampleFinalRefRate} / 秒，供参考）。`,
-    sourceLine: `以上数字均为预估，${SNAPSHOT_COST_DISCLAIMER['zh-CN']}`,
   },
   en: {
     heading: 'What does a 30-second AI ad cost by shots and resolution?',
@@ -318,7 +317,6 @@ const COPY = {
       `Combined video is ${SNAPSHOT_COST_SUMMARY.twoStepVideoTotal}, plus 12 keyframes at ${SNAPSHOT_COST_SUMMARY.keyframeTotal} = ${SNAPSHOT_COST_SUMMARY.twoStepWithKeyframes} total — saving ${SNAPSHOT_COST_SUMMARY.twoStepSavings} on video renders alone.`,
     ],
     sampleHonest: `One honest caveat: on standard models, re-running a shot at 1080p generates a new take rather than an exact frame-for-frame copy of the 480p clip — the draft pass validates motion, pacing, and prompt wording. Right now, only Seedance 2.5 (Draft mode) upgrades a completed 480p draft directly into a matching 1080p final (via Make HD within 72 hours using the draft task ID, without resending prompts or references): drafts bill at Seedance 2.5's 480p rate (${SNAPSHOT_COST_SUMMARY.sampleDraftRate}/s, or ~${SNAPSHOT_COST_SUMMARY.sampleDraftTwoTakes} for 2 passes of 30s), while Make HD settles on APIMart by token unit price rather than a fixed per-second table (standard Seedance 2.5 at 1080p is ${SNAPSHOT_COST_SUMMARY.sampleFinalRefRate}/s for reference).`,
-    sourceLine: `All figures above are estimates. ${SNAPSHOT_COST_DISCLAIMER.en}`,
   },
 }
 
@@ -327,21 +325,24 @@ export function renderAdCostBreakdown(locale) {
   if (!copy) throw new Error(`Unknown ad-cost-breakdown locale: ${locale}`)
   const rowsHtml = TIER_ROWS.map((row) => `<tr><th scope="row">${escapeHtml(row.label[locale])}</th><td>${escapeHtml(row.rateText)}</td><td>${escapeHtml(row.onceText)}</td><td>${escapeHtml(row.twiceText)}</td><td>${escapeHtml(row.thriceText)}</td></tr>`).join('')
   const stepsHtml = copy.twoStepRows.map((line) => `<li>${escapeHtml(line)}</li>`).join('')
-  return `<section class="ad-cost-breakdown" data-price-snapshot-breakdown data-checked="${SNAPSHOT_COST_AS_OF}">
-  <h2>${escapeHtml(copy.heading)}</h2>
-  <p class="ad-cost-body">${escapeHtml(copy.intro)}</p>
-  <div class="ad-cost-table-wrap">
-    <table>
-      <thead><tr><th scope="col">${escapeHtml(copy.colModel)}</th><th scope="col">${escapeHtml(copy.colRate)}</th><th scope="col">${escapeHtml(copy.col1x)}</th><th scope="col">${escapeHtml(copy.col2x)}</th><th scope="col">${escapeHtml(copy.col3x)}</th></tr></thead>
-      <tbody>${rowsHtml}</tbody>
-    </table>
+  return `<section class="block" data-price-snapshot-breakdown data-checked="${SNAPSHOT_COST_AS_OF}">
+  <div class="wrap reading">
+    <h2>${escapeHtml(copy.heading)}</h2>
+    <div class="stack">
+      <p>${escapeHtml(copy.intro)}</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">${escapeHtml(copy.colModel)}</th><th scope="col">${escapeHtml(copy.colRate)}</th><th scope="col">${escapeHtml(copy.col1x)}</th><th scope="col">${escapeHtml(copy.col2x)}</th><th scope="col">${escapeHtml(copy.col3x)}</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      <h3>${escapeHtml(copy.retakeHeading)}</h3>
+      <p>${escapeHtml(copy.retakeBody)}</p>
+      <h3>${escapeHtml(copy.twoStepHeading)}</h3>
+      <p>${escapeHtml(copy.twoStepIntro)}</p>
+      <ul class="bullets">${stepsHtml}</ul>
+      <p>${escapeHtml(copy.sampleHonest)}</p>
+    </div>
   </div>
-  <h3>${escapeHtml(copy.retakeHeading)}</h3>
-  <p class="ad-cost-body">${escapeHtml(copy.retakeBody)}</p>
-  <h3>${escapeHtml(copy.twoStepHeading)}</h3>
-  <p class="ad-cost-body">${escapeHtml(copy.twoStepIntro)}</p>
-  <ul class="ad-cost-list">${stepsHtml}</ul>
-  <p class="ad-cost-body">${escapeHtml(copy.sampleHonest)}</p>
-  <p class="ad-cost-source">${escapeHtml(copy.sourceLine)}</p>
 </section>`
 }

@@ -83,6 +83,8 @@ export const BRAIN_ONLY = Object.freeze({
   'agent-spend-per-shot-real.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
   'agent-spend-real-image.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
   'production-shot-claim.paid.mjs': 'Agent 开口的第一条是 chat/completions，替身答不了对话，走不到媒体创建',
+  // 2026-12-27 新加这份时漏登记，每晚都红。它的演练只走到第一次问大脑，整段走通只有付费那次；替身能答完整段时删。
+  'agent-remake-from-film-real.paid.mjs': 'Agent 开口的第一条是 streamGenerateContent，替身答不了对话，走不到媒体创建',
 })
 
 /**

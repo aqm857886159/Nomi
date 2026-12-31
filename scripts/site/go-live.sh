@@ -20,12 +20,12 @@ git merge-base --is-ancestor HEAD origin/main || echo "提醒：这一版还不�
   fail "查站没过，详见 $L/查"
 clean
 
-# 只对尚未启用下载计数的站点走现有预览路径，不移除未来增设的绑定或迁移。
+# 生成带预览地址的临时配置；定时字段在后文按需改写。
 C=$(python3 -I -c '
 import json, tempfile
 d=json.load(open("wrangler.json"))
-if d["name"]!="nomi" or d.pop("durable_objects")!={"bindings":[{"name":"DOWNLOAD_COUNTER","class_name":"DownloadCounter"}]} or d.pop("migrations")!=[{"tag":"v1-download-counter","new_sqlite_classes":["DownloadCounter"]}]:
-    raise SystemExit("计数器配置变化，先核对预览和迁移方式")
+if d["name"]!="nomi":
+    raise SystemExit("wrangler.json 站点名不是 nomi")
 d["preview_urls"]=True
 d.setdefault("triggers",{}).setdefault("crons",[])
 with tempfile.NamedTemporaryFile(mode="w", dir=".", suffix=".json", delete=False) as f:
@@ -66,9 +66,6 @@ if kind=="status":
     v,=d["versions"]
     check(v["percentage"]==100 and re.fullmatch("[a-zA-Z0-9_-]+",d["id"]))
     print(d["id"],version(v["version_id"]))
-elif kind=="bindings":
-    d=json.load(sys.stdin)
-    check(d["id"]==sys.argv[2] and not any(b.get("name")=="DOWNLOAD_COUNTER" or b["type"]=="durable_object_namespace" for b in d["resources"]["bindings"]))
 else:
     d,=(r for r in map(json.loads,sys.stdin) if r.get("type")=="version-"+kind)
     check(d["worker_name"]=="nomi" and d["version"]==1)
@@ -88,7 +85,6 @@ echo "定时：线上现在 $crons_before，这一版 $crons"
 if [ "$#" = 0 ]; then
   before=$(current) || fail "旧版不是可确认的单版本全量部署，未上线"
   read -r previous OLD <<< "$before"
-  worker versions view "$OLD" --json | receipt bindings "$OLD" || fail "无法确认当前未启用下载计数，未上线"
 fi
 WRANGLER_OUTPUT_FILE_PATH="$L/传.json" worker versions upload > "$L/传" 2>&1 || fail "上传失败，详见 $L/传"
 upload=$(receipt upload < "$L/传.json") || fail "预览地址和版本无法对应，未切换"

@@ -16,7 +16,7 @@ import { projectsToProfile, toSemanticInput } from "../shared/agentCapabilities/
 import { projectCanvasForAgent, type AgentPricedOverview } from "../shared/agentCapabilities/canvasReadCompact";
 import { bindLaneTool, type LaneToolDescriptor, type LaneToolExecutionContext } from "./laneRuntimePort";
 import { DIRECTOR_WRITE_CAPABILITY, type DirectorWriteInput, type DirectorWriteResult } from "../shared/agentCapabilities/directorWrite";
-import { LaneDomainFailure } from "../shared/agentLane/laneToolContract";
+import { LaneDomainFailure, type LaneToolNextAction } from "../shared/agentLane/laneToolContract";
 
 import { sentCanvasSelection } from './laneModelContext'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
@@ -89,15 +89,16 @@ export function createCanvasLaneTools(
   });
 }
 
-export function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResult): { kind: "none"; userSees: string; changeId?: string } {
-  if (seenFirstText(receipt)) return { kind: "none", userSees: "Nothing changed on the canvas." };
-  if ("cancelled" in receipt) return { kind: "none", userSees: "Nothing changed: the user declined the proposal." };
+export function canvasWriteNextAction(input: CanvasWriteInput, receipt: CanvasWriteResult): LaneToolNextAction {
+  if (seenFirstText(receipt)) return { kind: "none", outcome: "unchanged", userSees: "Nothing changed on the canvas." };
+  if ("cancelled" in receipt) return { kind: "none", outcome: "unchanged", userSees: "Nothing changed: the user declined the proposal." };
+  if (receipt.operation === "connect_canvas_edges" && receipt.connectedCount === 0) return { kind: "none", outcome: "unchanged", userSees: "Nothing changed on the canvas: no reference link was added." };
   const what = input.operation === "connect_canvas_edges" ? "the new reference links"
     : input.operation === "tidy_canvas" ? "the tidied layout"
       : input.operation === "set_node_text" ? "the new text in the node (the node is marked as edited by you in the change card)"
         : input.operation === "create_canvas_nodes" ? "the new artifact node"
           : "the new director reference node next to the shot";
-  return { kind: "none", userSees: `The canvas shows ${what}; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.`, ...(receipt.changeId ? { changeId: receipt.changeId } : {}) };
+  return { kind: "none", outcome: "done", userSees: `The canvas shows ${what}; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.`, ...(receipt.changeId ? { changeId: receipt.changeId } : {}) };
 }
 
 /**
@@ -123,9 +124,10 @@ export function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasW
 type DirectorRejected = Extract<DirectorWriteResult, { applied: false }>;
 type DirectorApplied = Extract<DirectorWriteResult, { applied: true }>;
 
-export function directorNextAction(result: DirectorApplied): { kind: "none"; userSees: string; changeId: string } {
+export function directorNextAction(result: DirectorApplied): LaneToolNextAction {
   return {
     kind: "none",
+    outcome: result.unchanged ? "unchanged" : "done",
     userSees: result.unchanged
       ? "Nothing changed: the plan already says this."
       : "The 3D-BOX preview on the canvas is updating; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.",

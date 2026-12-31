@@ -1,4 +1,5 @@
 import type { GeneratePresentationOutcome } from "../productionGenerationPresentation";
+import type { LeftOutShot } from "../agentCapabilities/generationShotScope";
 import type { ResolveBlocker } from "../videoCapabilities/planResolver";
 
 export type GenerationRunOutcome = "started" | "declined" | "nothing-to-run" | "unavailable";
@@ -7,7 +8,8 @@ export type GenerationRunOutcome = "started" | "declined" | "nothing-to-run" | "
 export type StoryboardUnavailableShot = Readonly<{ shotId: string; field: string; reason: string; allowedValues: readonly string[] }>;
 
 export type StoryboardPresentResult =
-  | { status: "presented"; designId: string; shotIds: readonly string[]; decision: GenerationRunOutcome; operations?: string[]; unavailableShots?: readonly StoryboardUnavailableShot[] }
+  | { status: "presented"; designId: string; shotIds: readonly string[]; decision: GenerationRunOutcome; operations?: string[]; unavailableShots?: readonly StoryboardUnavailableShot[];
+    /** 点了名、这一次没摆上的镜和原因；`shotIds` 里不含它们。 */ leftOut?: readonly LeftOutShot[] }
   | { status: "blocked"; designId: string; shotIds: readonly string[]; blocker: ResolveBlocker };
 
 export function generateUserDecisionOfRunOutcome(outcome: GenerationRunOutcome): GenerateUserDecision | undefined {

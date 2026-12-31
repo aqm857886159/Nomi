@@ -123,14 +123,12 @@ async function defaultFileSystem(): Promise<LaneCodingFileSystem> {
 export async function createLaneCodingTools(
   input: LaneCodingToolsInput,
 ): Promise<LaneExecutableTool[]> {
-  const projectDir = path.resolve(input.projectDir);
   const fileSystem = input.fileSystem ?? (await defaultFileSystem());
-  const paths = await createLaneCodingPaths(projectDir, input.trustedSkillRoots, input.trustedSkillLocations);
+  const paths = await createLaneCodingPaths(input.projectDir, input.trustedSkillRoots, input.trustedSkillLocations);
+  const { projectDir } = paths;
   const { factories } = input;
   const platform = input.platform ?? process.platform;
-  const readPath = async (target: string) => input.canReadProject && !(await input.canReadProject())
-    ? paths.readSkill(target)
-    : paths.read(target);
+  const readPath = async (target: string) => paths.read(target, input.canReadProject ? await input.canReadProject() : true);
 
   const tools: PiAgentTool[] = [
     factories.createReadTool(projectDir, {

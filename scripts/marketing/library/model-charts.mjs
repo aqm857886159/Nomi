@@ -1,13 +1,17 @@
-// 模型页「分数和价钱」/「分数」板块：双尺寸 SVG（桌面 600px .c-wide + 手机 360px .c-narrow，字号 >= 13px）+ 收起的对比表 <details>。
+// 模型页「分数和价钱」/「分数」板块：双尺寸 SVG（桌面 670px .c-wide + 手机 316px .c-narrow，都按卡片内宽 1:1 画，图里的字就是页面的说明档；颜色和字号由 styles.mjs 的 .mp-svg 给，这里不写数）+ 收起的对比表 <details>。
 // 所有名次、分数、区间、票数全部读自 marketing/content/benchmarks/<id>.json 快照；
 // 所有价格全部读自 scripts/marketing/prices.mjs（estimateVideo10s1080p），绝不手写或回退 0。
 import { note } from '../note.mjs'
 import { MODEL_SCORES_PRICE_NOTES, PRICE_CHECKED, estimateVideo10s1080p } from '../prices.mjs'
 import { escapeAttr, escapeText, localizedPath } from '../shell.mjs'
+import { siteTokensCss } from '../styles.mjs'
 import { formatDurationMaxText, primaryDurationOf } from './common.mjs'
 import { findBenchmarkRow, formatRoundedScore, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { resolveFactOwner } from './works.mjs'
+
+/** 图里的字按说明档排版（tokens.css 的 --size-caption）。这里只用来估字宽、摆标签，不写进 SVG。 */
+export const CHART_TEXT_PX = Number(/--size-caption:\s*(\d+)px/.exec(siteTokensCss)[1])
 
 function shortRowLabel(row, includeRankPrefix = false, maxLen = 18) {
   let label = String(row.model ?? '')
@@ -54,7 +58,7 @@ function niceStep(span) {
   return 200
 }
 
-function renderSingleRankSvg(rows, targetRowSlug, { width, labelX, plotLeft, plotRight, tickFont, rowFont, maxLabelChars = 18, titleId, titleText, borrowed = false }) {
+function renderSingleRankSvg(rows, targetRowSlug, { width, labelX, plotLeft, plotRight, maxLabelChars = 18, titleId, titleText, borrowed = false }) {
   const lows = rows.map((r) => r.ciLow ?? (r.ci != null ? r.elo - r.ci : r.elo))
   const highs = rows.map((r) => r.ciHigh ?? (r.ci != null ? r.elo + r.ci : r.elo))
   const minVal = Math.min(...lows)
@@ -71,12 +75,14 @@ function renderSingleRankSvg(rows, targetRowSlug, { width, labelX, plotLeft, plo
   const height = Math.round(gridBottom + 32)
 
   const gridLines = []
-  for (let tick = domainMin; tick <= domainMax; tick += step) {
+  // 窄图上刻度挨得太近时隔一个写一个，数字不叠在一起。
+  const labelEvery = (step / span) * (plotRight - plotLeft) < CHART_TEXT_PX * 2.6 ? 2 : 1
+  for (let tick = domainMin, n = 0; tick <= domainMax; tick += step, n += 1) {
     const tx = xOf(tick)
     if (tx < plotLeft - 4 || tx > plotRight + 4) continue
     gridLines.push(
-      `<line x1="${tx.toFixed(1)}" y1="12" x2="${tx.toFixed(1)}" y2="${gridBottom.toFixed(1)}" stroke="#24231f" stroke-width="1"/>` +
-      `<text x="${tx.toFixed(1)}" y="${(gridBottom + 20).toFixed(1)}" fill="#8e897f" font-size="${tickFont}" text-anchor="middle" font-family="Inter, sans-serif">${tick}</text>`,
+      `<line x1="${tx.toFixed(1)}" y1="12" x2="${tx.toFixed(1)}" y2="${gridBottom.toFixed(1)}" class="grid"/>` +
+      (n % labelEvery ? '' : `<text x="${tx.toFixed(1)}" y="${(gridBottom + 20).toFixed(1)}" text-anchor="middle">${tick}</text>`),
     )
   }
 
@@ -88,9 +94,6 @@ function renderSingleRankSvg(rows, targetRowSlug, { width, labelX, plotLeft, plo
     const cx = xOf(r.elo)
     const x1 = xOf(low)
     const x2 = xOf(high)
-    const dotFill = isHighlighted ? '#7db4ff' : '#6b675f'
-    const textFill = isHighlighted ? '#f2efe8' : '#b9b4aa'
-    const weight = isHighlighted ? '600' : '400'
     const radius = isHighlighted ? 6 : 5
     const scoreStr = formatRoundedScore(r.elo)
     const lowStr = formatRoundedScore(low)
@@ -102,11 +105,11 @@ function renderSingleRankSvg(rows, targetRowSlug, { width, labelX, plotLeft, plo
     const highlightAttr = isHighlighted
       ? (borrowed ? ` data-borrowed-model="${escapeAttr(targetRowSlug)}"` : ' data-current-model="true"')
       : ''
-    return `<g data-rank="${r.rank}" data-elo="${r.elo}"${highlightAttr}>` +
-      `<text x="${labelX}" y="${(cy + 4).toFixed(1)}" fill="${textFill}" font-size="${rowFont}" font-weight="${weight}" text-anchor="end" font-family="Inter, sans-serif">${escapeText(label)}</text>` +
-      `<line x1="${x1.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${cy.toFixed(1)}" stroke="${dotFill}" stroke-width="2" stroke-linecap="round"/>` +
-      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius}" fill="${dotFill}" stroke="#0b0b0c" stroke-width="2"><title>${escapeText(`${r.model} ${scoreStr} (${lowStr}–${highStr})`)}</title></circle>` +
-      `<text x="${adjustedScoreX.toFixed(1)}" y="${(cy + 4).toFixed(1)}" fill="${textFill}" font-size="${rowFont}" font-weight="${weight}" text-anchor="${anchor}" font-family="Inter, sans-serif">${escapeText(scoreStr)}</text>` +
+    return `<g${isHighlighted ? ' class="is-cur"' : ''} data-rank="${r.rank}" data-elo="${r.elo}"${highlightAttr}>` +
+      `<text x="${labelX}" y="${(cy + 4).toFixed(1)}" text-anchor="end">${escapeText(label)}</text>` +
+      `<line x1="${x1.toFixed(1)}" y1="${cy.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${cy.toFixed(1)}"/>` +
+      `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius}"><title>${escapeText(`${r.model} ${scoreStr} (${lowStr}–${highStr})`)}</title></circle>` +
+      `<text x="${adjustedScoreX.toFixed(1)}" y="${(cy + 4).toFixed(1)}" text-anchor="${anchor}">${escapeText(scoreStr)}</text>` +
       `</g>`
   })
 
@@ -160,32 +163,28 @@ export function renderRankChartFigure(evalOrBenchmarkId, currentSlug, locale, op
     : `${boardTitle} Elo scores and 95% confidence intervals`
 
   const wideSvg = renderSingleRankSvg(rows, targetRowSlug, {
-    width: 600,
-    labelX: 150,
-    plotLeft: 162,
-    plotRight: 546,
-    tickFont: 13,
-    rowFont: 13,
+    width: 670,
+    labelX: 160,
+    plotLeft: 172,
+    plotRight: 616,
     maxLabelChars: 18,
-    titleId: `rk-${benchmarkId}-600`,
+    titleId: `rk-${benchmarkId}-wide`,
     titleText,
     borrowed: isBorrowed,
   })
   const narrowSvg = renderSingleRankSvg(rows, targetRowSlug, {
-    width: 360,
-    labelX: 132,
-    plotLeft: 142,
-    plotRight: 312,
-    tickFont: 13,
-    rowFont: 13,
-    maxLabelChars: 15,
-    titleId: `rk-${benchmarkId}-360`,
+    width: 316,
+    labelX: 116,
+    plotLeft: 126,
+    plotRight: 270,
+    maxLabelChars: 14,
+    titleId: `rk-${benchmarkId}-narrow`,
     titleText,
     borrowed: isBorrowed,
   })
 
-  return `<figure class="mp-chart-card" data-benchmark-chart="${escapeAttr(benchmarkId)}">
-  <figcaption class="mp-chart-cap">
+  return `<figure class="card mp-chart-card" data-benchmark-chart="${escapeAttr(benchmarkId)}">
+  <figcaption>
     <span class="mp-chart-title">${escapeText(headText)}</span>
     ${subText ? `<span class="mp-chart-sub">${escapeText(subText)}</span>` : ''}
   </figcaption>
@@ -233,8 +232,8 @@ function renderSingleScatterSvg(points, currentSlug, locale, { width, height, pl
   for (let yTick = yMin; yTick <= yMax; yTick += step) {
     const py = yOf(yTick)
     yGrid.push(
-      `<line x1="${plotLeft}" y1="${py.toFixed(1)}" x2="${plotRight}" y2="${py.toFixed(1)}" stroke="#24231f" stroke-width="1"/>` +
-      `<text x="${plotLeft - 8}" y="${(py + 4).toFixed(1)}" fill="#8e897f" font-size="${fontSize}" text-anchor="end" font-family="Inter, sans-serif">${yTick}</text>`,
+      `<line x1="${plotLeft}" y1="${py.toFixed(1)}" x2="${plotRight}" y2="${py.toFixed(1)}" class="grid"/>` +
+      `<text x="${plotLeft - 8}" y="${(py + 4).toFixed(1)}" text-anchor="end">${yTick}</text>`,
     )
   }
 
@@ -243,7 +242,7 @@ function renderSingleScatterSvg(points, currentSlug, locale, { width, height, pl
   for (let c = 0; c <= tickCeil; c += xStep) {
     const px = xOf(c)
     xTicks.push(
-      `<text x="${px.toFixed(1)}" y="${plotBottom + 20}" fill="#8e897f" font-size="${fontSize}" text-anchor="middle" font-family="Inter, sans-serif">$${c}</text>`,
+      `<text x="${px.toFixed(1)}" y="${plotBottom + 20}" text-anchor="middle">$${c}</text>`,
     )
   }
 
@@ -336,16 +335,13 @@ function renderSingleScatterSvg(points, currentSlug, locale, { width, height, pl
 
   const paintOrder = [...enriched].sort((a, b) => Number(a.isCurrent) - Number(b.isCurrent))
   const pointEls = paintOrder.map((p) => {
-    const fill = p.isCurrent ? '#7db4ff' : '#6b675f'
-    const textFill = p.isCurrent ? '#f2efe8' : '#b9b4aa'
-    const weight = p.isCurrent ? '600' : '400'
     const pos = placedBySlug.get(p.slug)
     const scorePart = p.borrowedOwnerName
       ? `${p.borrowedOwnerName} ${formatRoundedScore(p.elo)}`
       : formatRoundedScore(p.elo)
-    return `<g data-scatter-slug="${escapeAttr(p.slug)}">` +
-      `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="${p.r}" fill="${fill}" stroke="#0b0b0c" stroke-width="2"><title>${escapeText(`${p.label} ${p.formattedPrice} · ${scorePart}`)}</title></circle>` +
-      `<text x="${pos.lx.toFixed(1)}" y="${pos.ly.toFixed(1)}" fill="${textFill}" font-size="${fontSize}" font-weight="${weight}" text-anchor="${pos.anchor}" font-family="Inter, sans-serif">${escapeText(p.labelText)}</text>` +
+    return `<g${p.isCurrent ? ' class="is-cur"' : ''} data-scatter-slug="${escapeAttr(p.slug)}">` +
+      `<circle cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="${p.r}"><title>${escapeText(`${p.label} ${p.formattedPrice} · ${scorePart}`)}</title></circle>` +
+      `<text x="${pos.lx.toFixed(1)}" y="${pos.ly.toFixed(1)}" text-anchor="${pos.anchor}">${escapeText(p.labelText)}</text>` +
       `</g>`
   })
 
@@ -353,7 +349,7 @@ function renderSingleScatterSvg(points, currentSlug, locale, { width, height, pl
     ? '10 秒 1080P 预估价钱和盲测分数散点图'
     : '10 s 1080p estimated price vs blind arena score'
 
-  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${escapeAttr(titleId)}" class="mp-svg"><title id="${escapeAttr(titleId)}">${escapeText(titleText)}</title>${yGrid.join('')}${xTicks.join('')}<text x="${plotLeft + 10}" y="23" fill="#8e897f" font-size="${fontSize}" font-family="Inter, sans-serif">${escapeText(hint)}</text>${pointEls.join('')}</svg>`
+  return `<svg viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="${escapeAttr(titleId)}" class="mp-svg"><title id="${escapeAttr(titleId)}">${escapeText(titleText)}</title>${yGrid.join('')}${xTicks.join('')}<text x="${plotLeft + 10}" y="23">${escapeText(hint)}</text>${pointEls.join('')}</svg>`
 }
 
 export function renderPriceScoreScatterFigure(evalOrBenchmarkId, currentSlug, locale, data, modelNameFn, pricingMap, options = {}) {
@@ -407,24 +403,24 @@ export function renderPriceScoreScatterFigure(evalOrBenchmarkId, currentSlug, lo
   const isZh = locale === 'zh-CN'
   const boardShort = bench.displayTitle[locale] ?? bench.shortName
   const wideSvg = renderSingleScatterSvg(displayPoints, currentSlug, locale, {
-    width: 600,
-    height: 300,
+    width: 670,
+    height: 320,
     plotLeft: 52,
-    plotRight: 576,
+    plotRight: 646,
     plotTop: 38,
-    plotBottom: 260,
-    fontSize: 13,
-    titleId: `sc-${benchmarkId}-600`,
+    plotBottom: 280,
+    fontSize: CHART_TEXT_PX,
+    titleId: `sc-${benchmarkId}-wide`,
   })
   const narrowSvg = renderSingleScatterSvg(displayPoints, currentSlug, locale, {
-    width: 360,
+    width: 316,
     height: 280,
-    plotLeft: 52,
-    plotRight: 336,
+    plotLeft: 48,
+    plotRight: 300,
     plotTop: 38,
     plotBottom: 240,
-    fontSize: 14,
-    titleId: `sc-${benchmarkId}-360`,
+    fontSize: CHART_TEXT_PX,
+    titleId: `sc-${benchmarkId}-narrow`,
   })
 
   const scatterSubText = isBorrowed
@@ -433,8 +429,8 @@ export function renderPriceScoreScatterFigure(evalOrBenchmarkId, currentSlug, lo
         : `10 s · 1080p est. · ${currentEval.ownerName} score (${boardShort})`)
     : (isZh ? `10 秒 1080P 预估价 · ${boardShort}` : `10 s · 1080p est. · ${boardShort}`)
 
-  return `<figure class="mp-chart-card" data-price-scatter="${escapeAttr(benchmarkId)}">
-  <figcaption class="mp-chart-cap">
+  return `<figure class="card mp-chart-card" data-price-scatter="${escapeAttr(benchmarkId)}">
+  <figcaption>
     <span class="mp-chart-title">${isZh ? '价钱和分数' : 'Price vs score'}</span>
     <span class="mp-chart-sub">${escapeText(scatterSubText)}</span>
   </figcaption>
@@ -644,7 +640,7 @@ export function renderScoresSection({
   }
 
   const resList = comparedModels.map((m) => {
-    const top = resolutionsOfFn(m).at(-1) ?? (m.slug === 'magi-2' ? '1080p' : null)
+    const top = resolutionsOfFn(m).at(-1)
     return top ? top.toUpperCase() : null
   })
   if (resList.some(Boolean)) {
@@ -693,27 +689,29 @@ export function renderScoresSection({
     : (isZh ? '分数' : 'Scores')
   const priceAttrs = hasAnyPrice ? ` data-model-scores-price data-checked="${PRICE_CHECKED}"` : ''
 
-  return `<section class="mp-sec" aria-labelledby="scores"${priceAttrs} data-board="model.scores">
-  <span id="evaluation" class="mp-anchor-alias" aria-hidden="true"></span>
-  <div class="mp-sec-head">
-    <h2 id="scores">${escapeText(sectionTitle)}</h2>
-    <a class="mp-sec-more" href="${escapeAttr(compareHref)}">${escapeText(compareLinkLabel)}</a>
-  </div>
-  <div class="mp-charts-grid">
-    ${rankFig1}
-    ${secondFig}
-  </div>
-  <details class="mp-details-box" data-board="model.compare-details">
-    <summary>${escapeText(summaryLabel)}</summary>
-    <div class="mp-details-body">
-      <div class="mp-table-wrap">
-        <table class="mp-table mp-compare-table">
-          <thead><tr><td></td>${headCells}</tr></thead>
-          <tbody>${tableRows.join('')}</tbody>
-        </table>
-      </div>
-      ${extraPriceNote}
+  return `<section class="block" aria-labelledby="scores"${priceAttrs} data-board="model.scores">
+  <div class="wrap reading">
+    <div class="stack">
+      <span id="evaluation" class="anchor-alias" aria-hidden="true"></span>
+      <h2 id="scores">${escapeText(sectionTitle)}</h2>
+      <a class="text-link" href="${escapeAttr(compareHref)}">${escapeText(compareLinkLabel)}</a>
     </div>
-  </details>
+    <div class="stack">
+      ${rankFig1}
+      ${secondFig}
+      <details class="fold" data-board="model.compare-details">
+        <summary>${escapeText(summaryLabel)}</summary>
+        <div class="fold-body">
+          <div class="table-wrap">
+            <table class="mp-table">
+              <thead><tr><td></td>${headCells}</tr></thead>
+              <tbody>${tableRows.join('')}</tbody>
+            </table>
+          </div>
+          ${extraPriceNote}
+        </div>
+      </details>
+    </div>
+  </div>
 </section>`
 }

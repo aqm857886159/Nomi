@@ -5,6 +5,8 @@ import { LaneDomainFailure, renderLaneToolFailure } from '../shared/agentLane/la
 import { resolveSkillLogicalTarget } from '../shared/skillKey.js';
 import { workspaceNomiDir } from '../workspace/workspacePaths.js';
 
+export const CODING_ACCESS_REQUIRED = 'Request coding before accessing project files. Call nomi_request_tools({ group: "coding" }), then retry.';
+
 /**
  * 越界拒绝。**不带本机绝对路径**（2026-09-17）。
  *
@@ -78,6 +80,9 @@ export type LaneTrustedSkillRoots = readonly string[] | (() => readonly string[]
 export type LaneTrustedSkillLocations = Readonly<Record<string, string>> | (() => Readonly<Record<string, string>>)
 
 export async function createLaneCodingPaths(projectDir: string, trustedSkillRoots: LaneTrustedSkillRoots = [], trustedSkillLocations: LaneTrustedSkillLocations = {}) {
+  if (!path.isAbsolute(projectDir)) throw new Error('Coding roots must be trusted absolute paths.');
+  // Only the user-configured project may be a link. Never re-resolve it to grant new authority.
+  const project = { lexical: path.resolve(projectDir), canonical: await realpath(projectDir) };
   const pin = async (root: string) => {
     if (!path.isAbsolute(root)) throw new Error('Coding roots must be trusted absolute paths.');
     // 一个根本身就是软链，等于把它指向的任何地方变成可读区。索引层已经拒过一次
@@ -85,7 +90,6 @@ export async function createLaneCodingPaths(projectDir: string, trustedSkillRoot
     if ((await lstat(root)).isSymbolicLink()) throw new Error('Coding roots must not be symbolic links.');
     return { lexical: path.resolve(root), canonical: await realpath(root) };
   };
-  const project = await pin(projectDir);
   const listRoots = () => [...new Set(typeof trustedSkillRoots === 'function' ? trustedSkillRoots() : trustedSkillRoots)].sort();
   /**
    * **每个根只 canonicalize 一次，就在它第一次出现的那一刻。**
@@ -114,7 +118,7 @@ export async function createLaneCodingPaths(projectDir: string, trustedSkillRoot
     for (const root of roots) if (!pinned.has(root)) await pinRoot(root);
     return roots.flatMap((root) => { const entry = pinned.get(root); return entry ? [entry] : []; });
   };
-  const check = async (targetPath: string, writing: boolean, missing = false, skillsOnly = false): Promise<string> => {
+  const check = async (targetPath: string, writing: boolean, missing = false, access: 'project' | 'skill' | 'locked' = 'project'): Promise<string> => {
     const locations = typeof trustedSkillLocations === 'function' ? trustedSkillLocations() : trustedSkillLocations;
     const logical = resolveSkillLogicalTarget(targetPath, locations, writing);
     if (logical === 'deny') throw new LaneCodingPathError();
@@ -122,23 +126,37 @@ export async function createLaneCodingPaths(projectDir: string, trustedSkillRoot
     const requiredRoot = logical ? path.resolve(path.dirname(logical.filePath)) : undefined;
     const target = path.resolve(resolved);
     const skills = await skillRoots();
-    const allowed = writing ? [project] : (skillsOnly || logical) ? skills : [project, ...skills];
+    const allowed = writing ? [project] : (access === 'skill' || logical) ? skills : [project, ...skills];
     // Canonical aliases (e.g. /var -> /private/var) remain usable after pi resolves a previous path.
     const roots = allowed.filter((root) => (within(target, root.lexical) || within(target, root.canonical))
       && (!requiredRoot || root.lexical === requiredRoot || root.canonical === requiredRoot));
     if (!roots.length) throw new LaneCodingPathError();
-    const canonical = await canonicalTarget(target, missing).catch((cause: NodeJS.ErrnoException) => {
+    // A Skill installed inside the project still owns its own boundary. A link out
+    // of that package must not inherit authority from the enclosing project.
+    const packageRoots = roots.filter(root => root !== project);
+    const lockedProject = access === 'locked' && !packageRoots.length;
+    const boundary = access === 'locked' && packageRoots.length ? packageRoots : roots;
+    const internal = within(target, workspaceNomiDir(project.lexical)) || within(target, workspaceNomiDir(project.canonical));
+    if (access === 'locked' && internal) throw new LaneCodingPathError();
+    if (writing && internal) throw new LaneProjectDataWriteError();
+    const canonical = await canonicalTarget(target, missing || lockedProject).catch((cause: NodeJS.ErrnoException) => {
       if (logical && cause.code === 'ENOENT') throw Object.assign(new Error(`ENOENT: no such file or directory, open '${targetPath}'`), { code: 'ENOENT' });
-      throw logical ? new LaneCodingPathError() : cause;
+      throw logical || lockedProject ? new LaneCodingPathError() : cause;
     });
     if (writing && skills.some((root) => within(canonical, root.canonical))) throw new LaneCodingPathError();
-    if (!roots.some((root) => within(canonical, root.canonical))) throw new LaneCodingPathError();
+    if (!boundary.some((root) => within(canonical, root.canonical))) throw new LaneCodingPathError();
+    if (access === 'locked' && within(canonical, workspaceNomiDir(project.canonical))) throw new LaneCodingPathError();
+    if (lockedProject) {
+      throw new LaneDomainFailure({ code: 'coding_access_denied', message: CODING_ACCESS_REQUIRED,
+        nextAction: 'Keep using project-relative paths after unlocking.' });
+    }
     if (writing && within(canonical, workspaceNomiDir(project.canonical))) throw new LaneProjectDataWriteError();
     return canonical;
   };
   return {
-    read: (target: string) => check(target, false),
-    readSkill: (target: string) => check(target, false, false, true),
+    projectDir: project.canonical,
+    read: (target: string, unlocked = true) => check(target, false, false, unlocked ? 'project' : 'locked'),
+    readSkill: (target: string) => check(target, false, false, 'skill'),
     write: (target: string) => check(target, true, true),
     readExists: async (target: string) => {
       try { await check(target, false); return true; } catch (cause) {

@@ -20,7 +20,10 @@ import type { RoughEstimateSpec, SnapshotCategory, SnapshotModelRow, SnapshotUni
  *   「480P / 720P & uploaded videos」四行，写「Without a reference video, the estimate is based on output duration」——
  *   带参考**视频**才换那一档，参考图一句未提，同 2.5 只给下限。
  */
-const VERIFIED_PER_SECOND: Readonly<Record<string, { imageRefKeepsTier: boolean; tokenSettledTiers: readonly string[]; unquotableFlags?: readonly string[] }>> = {
+const VERIFIED_PER_SECOND: Readonly<Record<string, { imageRefKeepsTier: boolean; inputVideoRate?: number; tokenSettledTiers: readonly string[]; unquotableFlags?: readonly string[] }>> = {
+  // https://apimart.ai/model/magi-2-5 (2026-12-31): a separate rate per rounded source second.
+  "magi-2": { imageRefKeepsTier: true, tokenSettledTiers: [], inputVideoRate: 0 },
+  "magi-2.5": { imageRefKeepsTier: true, tokenSettledTiers: [], inputVideoRate: 0.05 },
   "seedance-2.5": { imageRefKeepsTier: true, tokenSettledTiers: ["4k"] },
   "seedance-2.0-mini": { imageRefKeepsTier: true, tokenSettledTiers: [] },
   "seedance-2-6": { imageRefKeepsTier: true, tokenSettledTiers: [], unquotableFlags: ["web_search"] },
@@ -187,7 +190,7 @@ function layerSplitOf(d: Record<string, unknown>): SnapshotUnitRow["layerSplit"]
   return Object.keys(rateByTier).length ? { maxImages: max, rateByTier, inputFirstFree: d.input_image_first_free === true } : undefined;
 }
 
-const FREE_INPUT_IMAGE_MODELS = new Set(["viduq4-preview", "flux-3-image", "flux-3-image-klein", "kling-v4", "kling-v4.5-preview"]);
+const FREE_INPUT_IMAGE_MODELS = new Set(["magi-2", "magi-2.5", "viduq4-preview", "flux-3-image", "flux-3-image-klein", "kling-v4", "kling-v4.5-preview"]);
 const FIRST_FREE_IMAGE_MODELS = new Set(["seedream-5-5", "seedream-5-0-pro"]);
 
 function resolveInputImagePricing(
@@ -241,6 +244,7 @@ function normalizePerUnitRow(
     tokenSettledTiers: verified?.tokenSettledTiers.filter((tier) => tier in rates.table) ?? [],
     ...(defaultResolution ? { defaultResolution } : {}),
     ...(rules?.defaultDurationSec ? { defaultDurationSec: rules.defaultDurationSec } : {}),
+    ...(verified?.inputVideoRate !== undefined ? { inputVideoRate: verified.inputVideoRate } : {}),
     ...(inputImagePricing ? { inputImagePricing } : {}),
     ...(inputImageRate !== undefined ? { inputImageRate } : {}),
     ...(editVerified?.editWithoutSizeUsesMinTier ? { editWithoutSizeUsesMinTier: true } : {}),

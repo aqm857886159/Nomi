@@ -1,9 +1,9 @@
 {
   "pages": {
-    "/alternatives/libtv.html": 3,
-    "/en/alternatives/libtv.html": 3,
+    "/alternatives/libtv.html": 2,
+    "/en/alternatives/libtv.html": 2,
     "/en/faq.html": 1,
-    "/en/index.html": 2,
+    "/en/index.html": 1,
     "/en/models/agnes-video-2-5.html": 1,
     "/en/models/compare.html": 2,
     "/en/models/dop.html": 1,
@@ -56,7 +56,7 @@
     "/en/quickstart.html": 1,
     "/en/tools/ai-video-cost-calculator.html": 1,
     "/faq.html": 1,
-    "/index.html": 2,
+    "/index.html": 1,
     "/models/agnes-video-2-5.html": 1,
     "/models/compare.html": 2,
     "/models/dop.html": 1,

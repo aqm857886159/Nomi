@@ -3,12 +3,14 @@ import test from 'node:test'
 import { libtvLines, libtvSources, lineProblems, nomiFacts, renderAlternativesPage } from './alternatives-page.mjs'
 import { libtv } from './alternatives/libtv.mjs'
 import { shared } from './content.mjs'
-import { libraryGroups, loadSiteData, publicModels } from './library/data.mjs'
+import { loadSiteData, publicModels } from './library/data.mjs'
+import { totalSiteSkills } from './library/skill-stages.mjs'
+import { withoutBreakMarks } from './html-scan.mjs'
 import { escapeText } from './shell.mjs'
 
 const runtimeFacts = Object.freeze({ ...shared, version: '0.25.0' })
 const siteData = loadSiteData()
-const render = (locale, routes) => renderAlternativesPage(siteData, locale, runtimeFacts, { routes })
+const render = (locale, routes) => withoutBreakMarks(renderAlternativesPage(siteData, locale, runtimeFacts, { routes }))
 const LOCALES = ['zh-CN', 'en']
 
 test('对方事实：每一行都有双语文案、至少一个 https 出处网址和 YYYY-MM-DD 核对日期', () => {
@@ -52,8 +54,8 @@ test('路由表里没有 /try：页面没有指向 /try 的链接，只有免费
 test('Nomi 侧数字和 site-data.json 一致，许可证来自 package.json，导出分辨率来自导出类型', () => {
   const facts = nomiFacts(siteData)
   assert.equal(facts.modelCount, publicModels(siteData).length)
-  assert.equal(facts.skillCount, siteData.library.filter((item) => item.kind === 'skill').length)
-  assert.equal(facts.skillCount, libraryGroups(siteData, 'skill').reduce((sum, group) => sum + group.items.length, 0))
+  assert.equal(facts.skillCount, siteData.library.length)
+  assert.equal(facts.skillCount, totalSiteSkills(siteData))
   assert.equal(facts.license, 'AGPL-3.0-only')
   assert.equal(facts.maxExportP, 1080)
   const zh = render('zh-CN', new Set())

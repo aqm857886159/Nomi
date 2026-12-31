@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import http from 'node:http'
+import path from 'node:path'
 import { spawn } from 'node:child_process'
+import { homepageClientJs } from '../marketing/client.mjs'
+import { downloadUrls } from '../marketing/downloads.mjs'
+import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 
 // 同一种毛病的五个样子：每种都得报出来。以前的检查只认 / 开头的，相对地址全漏。
 const pages = {
@@ -16,6 +21,7 @@ const run = async (site, type = 'text/html', { installer = goodInstaller, live =
     if (q.url.startsWith('/download/') || q.url.startsWith('/files/')) return installer(q, r)
     if (q.url === '/sitemap.xml') { r.writeHead(live ? 200 : 503); return r.end(live) }
     const body = site[q.url.replace(/^\/(en|ja)\/$/, '/')]
+    if (body?.drop) return q.socket.destroy()
     if (body?.to) { r.writeHead(301, { location: body.to }); return r.end() }
     r.writeHead(body ? 200 : 404, { 'content-type': type }); r.end(q.method === 'HEAD' ? '' : body)
   }).listen(0, '127.0.0.1')
@@ -23,7 +29,7 @@ const run = async (site, type = 'text/html', { installer = goodInstaller, live =
   server.on('request', (q) => requests.push(q.url))
   await new Promise((done) => server.once('listening', done))
   const url = `http://127.0.0.1:${server.address().port}`
-  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, '--links-only', `--live=${url}`])
+  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, '--links-only', `--live=${url}`, '--again=0.1,0.1'])
   let out = ''; child.stdout.on('data', (d) => { out += d }); const code = await new Promise((done) => child.once('exit', done)); server.close()
   return { code, out, requests }
 }
@@ -35,6 +41,61 @@ test('相对地址、绝对地址、锚点、图片、视频，哪种打不开�
 })
 
 test('全都打得开就放行', async () => assert.equal((await run({ '/': '<a href="../a">相对</a>', '/a': '<a href="/">回</a>' })).code, 0))
+
+test('断线一秒多再好，不算打不开；一直断，写出断线的原因', async () => {
+  let first = 0
+  const flaky = (until) => ({ get '/font.woff2'() { first ||= Date.now(); return Date.now() - first < until ? { drop: true } : 'ok' }, '/': '<img src="/font.woff2">' })
+  assert.equal((await run(flaky(1500))).code, 0)
+  first = 0
+  assert.match((await run(flaky(Infinity))).out, /断线，隔开三轮都没连上：(ECONNRESET|UND_ERR_SOCKET|other side closed) \/font\.woff2/)
+})
+
+test('一断断好几秒，三次全落在里面：点完以后只重开断的那几个', async () => {
+  let n = 0
+  const site = { get '/font.woff2'() { return n++ < 5 ? { drop: true } : 'ok' }, '/': '<img src="/font.woff2"><img src="/b.png">', '/b.png': 'ok' }
+  const { code, out, requests } = await run(site)
+  assert.equal(code, 0, out)
+  const times = (path) => requests.filter((one) => one === path).length
+  assert.deepEqual(['/font.woff2', '/', '/en/', '/ja/', '/b.png', '/download/mac-arm64'].map(times), [6, 1, 1, 1, 1, 1])
+})
+
+// 真浏览器开页面也一样。先用取文件那一遍把地址点完，断的只是浏览器来开页面那几下。
+const openPages = async (answer) => {
+  const tries = [], opened = []
+  const server = http.createServer((q, r) => {
+    const { pathname } = new URL(q.url, 'http://127.0.0.1'), browser = /Mozilla/.test(q.headers['user-agent'] ?? '')
+    if (pathname.startsWith('/download/')) return goodInstaller(q, r)
+    if (pathname === '/sitemap.xml') return r.end(sitemap('/'))
+    if (browser) opened.push(pathname)
+    if (browser && pathname === '/a') { tries.push(Date.now()); if (answer(tries.length, q, r)) return }
+    if (pathname === '/go/site-check') { r.writeHead(302, { location: '/features?from=site-check' }); return r.end() }
+    r.writeHead(['/', '/en/', '/ja/', '/a', '/features'].includes(pathname) ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' })
+    r.end(buildMinimalPage(homepageClientJs(downloadUrls, { home: false })).replace('<main>', '<main><a href="/a">去</a>'))
+  }).listen(0, '127.0.0.1')
+  await new Promise((done) => server.once('listening', done))
+  const url = `http://127.0.0.1:${server.address().port}`
+  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, `--live=${url}`, '--again=0.1,0.1'])
+  let out = ''; child.stdout.on('data', (d) => { out += d }); child.stderr.on('data', (d) => { out += d })
+  const code = await new Promise((done) => child.once('exit', done)); server.close()
+  return { code, out, tries, opened }
+}
+
+test('开页面：连断五次再好也过，只重开断的那一页；一直断报断线，不说成打不开；真回 404、500 当场算错，不重试', async () => {
+  const back = await openPages((n, q) => n < 6 && q.socket.destroy())
+  assert.equal(back.code, 0, back.out)
+  assert.equal(back.opened.filter((one) => one === '/en/').length, 2, '电脑宽、手机宽各一次，没断的不重开')
+  const never = await openPages((n, q) => q.socket.destroy())
+  assert.equal(never.code, 1)
+  assert.match(never.out, /断线，隔开三轮都没连上：ERR_\w+ 在 \/a（宽 1440）/)
+  assert.doesNotMatch(never.out, /打不开/)
+  for (const [status, body] of [[404, '没有'], [500, '']]) {
+    const wrong = await openPages((n, q, r) => { r.writeHead(status, { 'content-type': 'text/html' }); r.end(body); return true })
+    assert.equal(wrong.code, 1)
+    assert.match(wrong.out, new RegExp(`${status} /a 在 /a（宽 1440）`))
+    assert.doesNotMatch(wrong.out, /断线/)
+    assert.equal(wrong.tries.length, 2, '电脑宽、手机宽各开一次，没有重试')
+  }
+})
 
 const home = { '/': '<a href="https://nomiaqm.com/download/mac-arm64">下载</a>' }
 test('三个平台的安装包都真取一个字节，跟着跳转走到底', async () => {
@@ -137,4 +198,86 @@ test('单独跑也读代理设置：要走代理才连得上预览地址的电�
   const code = await new Promise((done) => child.once('exit', done)); proxy.close()
   assert.equal(code, 1)
   assert.ok(asked > 0, '请求没有经过代理')
+})
+
+function buildMinimalPage(clientJs) {
+  return `<!doctype html><html><body>
+    <main>
+      <button type="button">ok</button>
+      <a data-download-nomi href="#download-options">下载</a>
+      <div id="download-options"></div>
+    </main>
+    <dialog id="download-dialog">
+      <strong id="download-title" tabindex="-1">下载</strong>
+      <details class="download-switch" open>
+        <summary>换版本</summary>
+        <div>
+          <a data-direct-download href="${downloadUrls.windowsX64}">Win</a>
+          <a data-direct-download href="${downloadUrls.macArm64}">Mac ARM</a>
+          <a data-direct-download href="${downloadUrls.macX64}">Mac Intel</a>
+        </div>
+      </details>
+    </dialog>
+    <script>${clientJs}</script>
+  </body></html>`
+}
+
+test('来路完整链路：/go/site-check → 登记页 → 地址栏干净 → 点下载带标记 → 重开首页不带标记；标记留在地址栏或表指外站必红', async () => {
+  const startServer = (clientJs) => new Promise((resolve) => {
+    const html = buildMinimalPage(clientJs)
+    const server = http.createServer((q, r) => {
+      const u = new URL(q.url, 'http://127.0.0.1')
+      if (u.pathname === '/go/site-check') {
+        r.writeHead(302, { location: '/features?from=site-check', 'cache-control': 'no-store' })
+        return r.end()
+      }
+      if (u.pathname.startsWith('/download/')) return goodInstaller(q, r)
+      if (u.pathname === '/sitemap.xml') { r.writeHead(200); return r.end(sitemap('/', '/features')) }
+      if (['/', '/en/', '/ja/', '/features'].includes(u.pathname)) {
+        r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        return r.end(q.method === 'HEAD' ? '' : html)
+      }
+      r.writeHead(404); r.end()
+    }).listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}` }))
+  })
+
+  // 1. 正常完整链路（真实 Chromium 走完）
+  const good = await startServer(homepageClientJs(downloadUrls, { home: false }))
+  try {
+    const child = spawn(process.execPath, ['scripts/site/click-site.mjs', good.url, `--live=${good.url}`])
+    let out = ''
+    child.stdout.on('data', (d) => { out += d })
+    child.stderr.on('data', (d) => { out += d })
+    const code = await new Promise((done) => child.once('exit', done))
+    assert.equal(code, 0, out)
+  } finally { good.server.close() }
+
+  // 2. 坏样：标记留在地址栏（去掉 replaceState）→ 必红
+  const leakyJs = homepageClientJs(downloadUrls, { home: false }).replace(/history\.replaceState\([^)]*\)/g, '')
+  const leaky = await startServer(leakyJs)
+  try {
+    const child = spawn(process.execPath, ['scripts/site/click-site.mjs', leaky.url, `--live=${leaky.url}`])
+    let out = ''
+    child.stdout.on('data', (d) => { out += d })
+    child.stderr.on('data', (d) => { out += d })
+    const code = await new Promise((done) => child.once('exit', done))
+    assert.equal(code, 1, out)
+    assert.match(out, /来路标记留在地址栏/)
+  } finally { leaky.server.close() }
+
+  // 3. 坏样：登记表指向外站 → 必红
+  const dir = makeTempDir('nomi-bad-sources-')
+  try {
+    const badSources = path.join(dir, 'sources.json')
+    fs.writeFileSync(badSources, JSON.stringify([{ slug: 'evil-1', to: 'https://evil.example/phish', channel: 'x', date: '2026-12-31' }]))
+    const s = await startServer(homepageClientJs(downloadUrls, { home: false }))
+    try {
+      const child = spawn(process.execPath, ['scripts/site/click-site.mjs', s.url, '--links-only', `--live=${s.url}`, `--sources=${badSources}`])
+      let out = ''
+      child.stdout.on('data', (d) => { out += d })
+      const code = await new Promise((done) => child.once('exit', done))
+      assert.equal(code, 1, out)
+      assert.match(out, /跳去外站或非法路径/)
+    } finally { s.server.close() }
+  } finally { cleanupTestTemp(dir) }
 })

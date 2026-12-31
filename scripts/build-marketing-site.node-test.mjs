@@ -43,3 +43,12 @@ test('validateRetiredPageRedirects: 已下线页配齐 301 且目标页存在 �
   })
   assert.deepEqual(problems, [])
 })
+
+test('validateRetiredPageRedirects: 搬去 R2 的片子只认登记过的，没登记的照旧报错', () => {
+  const problems = validateRetiredPageRedirects({
+    expectedOutputs: new Set(),
+    publishedRoutes: [],
+    redirectsText: '/old.mp4 /clips/nomi-promo-zh.mp4 301\n/gone.mp4 /clips/never-registered.mp4 301\n',
+  })
+  assert.deepEqual(problems, ['/gone.mp4 -> /clips/never-registered.mp4: 301 目标页在本次构建产物中不存在'])
+})
