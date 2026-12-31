@@ -49,7 +49,7 @@ function firstScreen(lang) {
   const film = (slug) => `  <a href="${clip(`film-${slug}-${lang}`)}"><img src="${pictures}/film-${slug}.webp" alt="${words.films[slug]}" width="416"></a>`
   return `<p align="center"><a href="${promo}"><picture>
   <source media="(max-width: 600px)" srcset="${pictures}/cover-phone.webp">
-  <img src="${pictures}/cover.webp" alt="${words.coverAlt}" width="100%">
+  <img src="${pictures}/cover.webp" alt="${words.coverAlt}" width="838">
 </picture></a></p>
 
 <p align="center">
