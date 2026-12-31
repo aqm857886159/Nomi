@@ -61,7 +61,7 @@ async function inspectProjectSync(
   // 只在首次登记时绑定检查前的目录。写入口会复核实例，不能给旧表用当前副本追补授权。
   const nativeInstance = baseline === null && intent !== "open" ? await nativeDirectoryInstanceAsync(rootPath) : undefined;
   const inspection = await inspect(rootPath, id, baseline ?? undefined);
-  if (intent === "open" && !inspection.manifestExists && !inspection.backupExists) {
+  if (intent === "open" && inspection.status === "corrupt-manifest" && !inspection.manifestExists && !inspection.backupExists) {
     throw new Error("Project folder is unavailable");
   }
   if (inspection.observedRevision === null || !inspection.contentHash) return inspection;

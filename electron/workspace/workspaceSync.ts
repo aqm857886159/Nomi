@@ -4,6 +4,7 @@ import { normalizeWorkspaceProjectRecord, workspaceProjectRecordSchema } from ".
 import fsp from "node:fs/promises";
 import pLimit from "p-limit";
 import path from "node:path";
+import { readLegacyProjectSnapshot } from "./legacyProjectSnapshot";
 import type { WorkspaceSyncBaseline } from "./workspaceSyncBaseline";
 import { createAssetProbe, resolveWorkspaceReadFile, workspaceProjectOriginalFile } from "./workspacePaths";
 import type { WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
@@ -55,8 +56,8 @@ export async function inspectWorkspaceSync(
   const [manifestPath, backupPath] = await Promise.all([resolveOrNull("manifest"), resolveOrNull("backup")]);
   const manifestExists = manifestPath !== null;
   const backupExists = backupPath !== null;
-  const corrupt = (): WorkspaceSyncInspection => ({
-    status: "corrupt-manifest",
+  const withoutManifest = (status: "ready" | "corrupt-manifest"): WorkspaceSyncInspection => ({
+    status,
     manifestExists,
     backupExists,
     referencedAssetCount: 0,
@@ -64,7 +65,10 @@ export async function inspectWorkspaceSync(
     observedRevision: null,
     contentHash: null,
   });
-  if (manifestPath === null) return corrupt();
+  if (manifestPath === null) {
+    const legacy = !backupExists && !registration && await readLegacyProjectSnapshot(rootPath, projectId);
+    return withoutManifest(legacy ? "ready" : "corrupt-manifest");
+  }
 
   let bytes: Buffer;
   let manifest: string;
@@ -76,7 +80,7 @@ export async function inspectWorkspaceSync(
     raw = JSON.parse(manifest);
     observedRevision = typeof raw.revision === "number" ? raw.revision : 0;
   } catch {
-    return corrupt();
+    return withoutManifest("corrupt-manifest");
   }
 
   // 复读按刚拿到的字节核对。等素材时下一次保存可能已经确认，不能拿它判这份清单。
