@@ -64,51 +64,23 @@ jobs:
       - name: Build
         run: pnpm run build
 
-      # 与 quality-gate.yml 的 ubuntu job 同两步，去掉 xvfb（Windows runner 自带桌面会话）。
-      - name: Electron smoke journeys
-        run: pnpm run test:e2e
+      # 只在这条测试分支上：发布流程第 4 节的 Windows 卡顿巡检，正常一遍、模拟占用文件一遍。
+      - name: Freeze sweep
+        run: node tests/ux/windows-freeze-sweep.walk.mjs --label rc-0.26.0
+        env:
+          NOMI_WALK_FOREGROUND_OK: '1'
 
-      - name: Real user journey suite
-        run: pnpm run test:journeys
+      - name: Freeze sweep with held files
+        if: always()
+        run: node tests/ux/windows-freeze-sweep.walk.mjs --label rc-0.26.0 --held
+        env:
+          NOMI_WALK_FOREGROUND_OK: '1'
 
-      # 走查截图是人眼判断用的证据（R13），失败时尤其要能拿回来看。
-      - name: Upload walkthrough screenshots
+      - name: Upload reports and screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: win-walkthrough-screenshots
-          path: |
-            evals/runs/**/screenshots/**
-            evals/runs/**/output.jsonl
-          if-no-files-found: warn
-          retention-days: 7
-
-  win-package:
-    name: Windows NSIS Package
-    runs-on: windows-2025
-    timeout-minutes: 60
-    steps:
-      - name: Enable Git long paths on Windows
-        run: git config --global core.longpaths true
-
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref }}
-      - uses: ./.github/actions/setup-env
-        with:
-          cache: pnpm
-      - uses: ./.github/actions/cache-external-downloads
-        with:
-          builder: 'true'
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Build
-        run: pnpm run build
-      - name: Package NSIS x64
-        run: pnpm exec electron-builder --win nsis --x64 --publish never
-      - uses: actions/upload-artifact@v4
-        with:
-          name: nomi-win-x64-nsis
-          path: release/*.exe
+          name: win-freeze-sweep
+          path: tests/ux/shots/windows-freeze-sweep/**
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
