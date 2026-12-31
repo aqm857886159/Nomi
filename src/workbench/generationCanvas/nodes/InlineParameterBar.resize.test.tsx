@@ -10,7 +10,7 @@ function setupBar(withMode = false) {
   const observers: Observer[] = []
   class Observer {
     targets = new Set<Element>()
-    constructor(readonly notify: () => void) { observers.push(this) }
+    constructor(readonly notify: (entries?: unknown[]) => void) { observers.push(this) }
     observe(el: Element) { this.targets.add(el) }
     unobserve(el: Element) { this.targets.delete(el) }
     disconnect = vi.fn(() => this.targets.clear())
@@ -76,9 +76,13 @@ it('keeps the model wrap trigger, measures once per frame and cancels on teardow
     frames.delete(lastId())
     await act(async () => tick(16))
     expect(measure).toHaveBeenCalledTimes(1)
+    // 行宽变了：不等下一帧，当场量（否则钮按旧宽度画一拍）。
+    await act(async () => observer.notify([{ target: row, contentRect: { width: 342 } }]))
+    expect(measure).toHaveBeenCalledTimes(2)
+    expect(frames.size).toBe(0)
     await render()
     expect(observer.disconnect).not.toHaveBeenCalled()
-    expect(measure).toHaveBeenCalledTimes(1)
+    expect(measure).toHaveBeenCalledTimes(2)
     await render(<span data-quantity>2</span>)
     expect(observer.targets.has(row.querySelector('[data-quantity]')!)).toBe(true)
     expect(observer.disconnect).not.toHaveBeenCalled()

@@ -1,9 +1,9 @@
 import { localProcessingError } from '../../observability/localProcessingError'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
-import type { ResolvedGenerationReferences } from './generationReferenceResolver'
+import { holdRelayFirstFrame, type ResolvedGenerationReferences } from './generationReferenceResolver'
 import i18n from '../../../i18n'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { awaitedFrameOf, awaitedFrameToken } from '../../../../electron/shared/canvas/approvedRequest'
+import { awaitedFrameOf } from '../../../../electron/shared/canvas/approvedRequest'
 
 /**
  * **接力帧解析器（唯一真相源）**：把「first_frame 边的源是视频」这件事，统一收口成
@@ -27,12 +27,8 @@ export async function applyRelayFirstFrame(
   const relayVideoUrl = references.relayFromVideoUrl
 
   // 这段视频在同一批里还没出（点头那一刻造请求）→ 尾帧也先占位，轮到这一镜时才真抽。
-  const awaited = awaitedFrameOf(relayVideoUrl) ?? (lookOnly ? awaitedFrameToken('look') : null)
-  if (awaited) {
-    references.firstFrameUrl = awaited
-    delete references.relayFromVideoUrl
-    return
-  }
+  const awaited = awaitedFrameOf(relayVideoUrl)
+  if (awaited || lookOnly) return holdRelayFirstFrame(references, awaited ?? undefined)
 
   // ① 抽帧，素材落进运行所属项目的目录。
   const extractFrame = getDesktopBridge()?.video?.extractFrame
