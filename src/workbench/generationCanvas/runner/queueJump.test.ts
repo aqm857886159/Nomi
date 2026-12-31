@@ -84,6 +84,19 @@ describe('先生成这镜', () => {
     expect(vendor.sent).toEqual(ids)
   })
 
+  it.each([[6, 7], [7, 6]])('第 %s 个给第 %s 个当首帧（从 0 数），挪一下别的排队镜头：谁都不报「接在后面没生成」', async (source, after) => {
+    const { ids, vendor, drain } = batch(9, (all) => [{ id: 'e', source: all[source]!, target: all[after]!, mode: 'first_frame' } as GenerationCanvasEdge])
+    await settle()
+    expect(readQueuedSendState(ids[after]!)).toBe('wait')
+    expect(readQueuedSendState(ids[8]!)).toBe('jump')
+    jumpQueuedNode(ids[8]!)
+    const result = await drain()
+    expect(result.skipped).toEqual([])
+    expect(vendor.sent.indexOf(ids[8]!)).toBe(6)
+    expect(vendor.sent.indexOf(ids[source]!)).toBeLessThan(vendor.sent.indexOf(ids[after]!))
+    expect(vendor.sent).toHaveLength(9)
+  })
+
   it('挪完马上停掉：没发出的两镜一镜都不发，停了 2 个', async () => {
     const { ids, vendor, drain } = batch(8)
     await settle()
