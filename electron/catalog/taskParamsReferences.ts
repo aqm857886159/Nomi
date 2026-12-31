@@ -10,6 +10,7 @@ import { referenceKeyDeclarationFor, type ReferenceFamily } from "../shared/mode
 import { readSelectedComfyReferenceContract, type ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 import type { TaskParamsInput } from "./taskParams";
 
+// 键属于哪个参考族只认共享声明；未声明的键（包括名字像参考的控制键）回 null。
 const classifyReferenceKey = (key: string): ReferenceFamily | null => referenceKeyDeclarationFor(key)?.family ?? null;
 
 const REFERENCE_KEYS_BY_FAMILY: Record<ReferenceFamily, readonly string[]> = {

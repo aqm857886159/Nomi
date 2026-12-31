@@ -2,7 +2,8 @@
 // 夹具一律用**真实 body**（NEWAPI_VIDEO_CREATE_OP / apimart / 火山），不自造——本轮栽过「编错 fixture
 // 把自己骗过去」（ComfyUI 视频通道整条不存在却测试全绿）。
 import { describe, expect, it } from "vitest";
-import { modeSlotReach, bodyReferenceSupport, classifyReferenceKey, DEFAULT_SLOT_INPUT_KEY, referenceUrlCount, type ReachSlot } from "./referenceReachability";
+import { modeSlotReach, bodyReferenceSupport, DEFAULT_SLOT_INPUT_KEY, referenceUrlCount, type ReachSlot } from "./referenceReachability";
+import { referenceKeyDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
 import { NEWAPI_VIDEO_CREATE_OP } from "./newapiTransport";
 import { VOLCENGINE_VIDEO_MODELS } from "./volcengineVideos";
 import { APIMART_VIDEO_MODELS } from "./apimartVideos";
@@ -141,6 +142,7 @@ describe("bodyReferenceSupport · list_models 逐 mapping 汇报参考能力（�
 
 describe("声明驱动分类", () => {
   it("只认显式媒体声明，不把名字像参考的控制键当成载体", () => {
+    const classifyReferenceKey = (key: string) => referenceKeyDeclarationFor(key)?.family ?? null;
     expect(classifyReferenceKey("audio_urls")).toBe("audio");
     expect(classifyReferenceKey("video_list")).toBe("video");
     expect(classifyReferenceKey("character_ids")).toBe("image");

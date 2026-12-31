@@ -11,7 +11,6 @@ import { assertReferenceCapacity as checkCapacity } from "../shared/generationDe
 import { bodyReferencedParamKeys } from "./paramTranslate";
 import { desktopT } from "../desktopStrings";
 import {
-  referenceKeyDeclarationFor,
   referenceKeyCapacityDeclarationFor,
   type ReferenceFamily as DeclaredReferenceFamily,
   type ReferenceModelContext,
@@ -116,16 +115,6 @@ export type BodyReferenceSupport = {
 
 export type ReferenceFamily = DeclaredReferenceFamily;
 export type ModelModeBody = { taskKind: string; body: unknown; selection?: ReferenceModelContext };
-
-/** 一个参考载体键的族 + 是否多值（数组/多角色键）。null = 不是参考载体。 */
-/**
- * 一个 param 键（或参考输入键）属于哪个参考族——image / video / audio / null（不是参考载体）。
- * **单一分类真相源**：body 承载力（bodyReferenceSupport）与「本次携带了哪些族」（拒发建议用）都用它，不各写一份。
- * 未声明的键（包括名字像参考的控制键）直接返回 null。
- */
-export function classifyReferenceKey(key: string): ReferenceFamily | null {
-  return referenceKeyDeclarationFor(key)?.family ?? null;
-}
 
 /**
  * 一条 create body 能承载哪些参考类别（纯函数）。**判据 derive 自 body 引用的 `{{request.params.X}}`**，
