@@ -294,3 +294,9 @@ test('新上架：手填状态、没有价、进了目录还留着抄来的参�
   const problems = validateLaunches({ launches: [launch], data: { models: [model('alpha')] }, pricingMap: {}, hasEditorial: () => false })
   assert.equal(problems.length, 3, problems.join('\n'))
 })
+
+test('新上架：没成片的记录不许有页面，页面在就红', () => {
+  const pagePaths = ['marketing/models/alpha.html', 'marketing/en/models/alpha.html', 'marketing/models/beta.html']
+  const problems = problemsOf(goodFiles(), { pagePaths, launches: [{ slug: 'beta', specs: {}, sample: { clip: null, asked: [] } }], pricingMap: { beta: { rows: [{}] } } })
+  assert.ok(problems.some((line) => line.startsWith('marketing/models/beta.html: 页面还在')), problems.join('\n'))
+})

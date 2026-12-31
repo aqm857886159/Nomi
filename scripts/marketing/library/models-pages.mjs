@@ -16,7 +16,7 @@ import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, render
 import { renderModelComparePage } from './compare-page.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { launchCard, renderLaunchPage } from './launch-page.mjs'
-import { launchStatus, listLaunches, loadModelSince } from './launches.mjs'
+import { launchStatus, loadModelSince, publishedLaunches } from './launches.mjs'
 import { renderMarkdown } from './markdown.mjs'
 import { renderScoresSection } from './model-charts.mjs'
 import {
@@ -175,7 +175,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const path = localizedPath(locale, libraryPaths.models)
   const crumbs = [{ name: copy.crumbHome, path: '/' }, { name: copy.models.name, path: libraryPaths.models }]
   const modelSince = loadModelSince()
-  const launches = listLaunches()
+  const launches = publishedLaunches()
   const launchSection = launches.length ? `<section class="block" id="new" aria-labelledby="new-title">
   <div class="wrap">
     <div class="section-head"><h2 id="new-title">${{ 'zh-CN': '刚上架', en: 'Just launched', ja: '新着' }[locale]}</h2></div>
@@ -404,7 +404,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 export function modelPages(data) {
   const withEditorial = publicModels(data).filter((model) => modelEditorial(model.slug, 'zh-CN') && modelEditorial(model.slug, 'en'))
   return [
-    ...listLaunches().map((launch) => ({
+    ...publishedLaunches().map((launch) => ({
       render: (locale, facts) => renderLaunchPage(locale, facts, data, launch),
       output: { 'zh-CN': `marketing/models/${launch.slug}.html`, en: `marketing/en/models/${launch.slug}.html` },
     })),

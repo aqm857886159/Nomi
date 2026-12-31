@@ -22,6 +22,11 @@ export function listLaunches(dir = LAUNCHES_DIR) {
     .map((name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')))
 }
 
+/** 有成片才出页：卡片、页面、门岗都问这一个。没片子的记录只是待拍，官网上看不见。 */
+export const hasClip = (launch) => Boolean(launch.sample?.clip?.src && launch.sample.clip.poster)
+
+export const publishedLaunches = (dir) => listLaunches(dir).filter(hasClip)
+
 export function loadModelSince(file = RELEASES_FILE) {
   return JSON.parse(fs.readFileSync(file, 'utf8')).modelSince ?? {}
 }

@@ -75,19 +75,14 @@ const table = (head, rows, kind = '') => `<div class="table-wrap launch-table${k
   .map(([first, ...rest]) => `<tr><th scope="row">${escapeText(first)}</th>${rest.map((cell) => `<td>${escapeText(cell)}</td>`).join('')}</tr>`)
   .join('')}</tbody></table></div>`
 
-function sampleSection(launch, locale) {
+/** 第一屏右边（手机上在下面）的成片；出页的前提就是它在（launches.mjs hasClip）。 */
+function sampleFigure({ sample }, locale) {
+  return `<figure class="launch-clip"><video class="launch-video" controls playsinline preload="metadata" src="${escapeAttr(sample.clip.src)}" poster="${escapeAttr(sample.clip.poster)}"></video><figcaption>${escapeText(sample.title[locale])}</figcaption></figure>`
+}
+
+function resultSection({ sample }, locale) {
   const isZh = locale === 'zh-CN'
-  const { sample } = launch
-  if (!sample) return ''
-  const media = sample.clip
-    ? `<video class="launch-video" controls playsinline preload="metadata" src="${escapeAttr(sample.clip.src)}" poster="${escapeAttr(sample.clip.poster)}"></video>`
-    : `<div class="card" data-sample-pending><p>${isZh ? '我们拍的样片：排在下一步' : 'Our own sample clip: next up'}</p></div>`
-  const pending = isZh ? '等片子' : 'Not shot yet'
-  const rows = sample.asked.map((item) => [item[locale], item.result?.[locale] ?? pending])
-  return section('sample', sample.clip ? (isZh ? '我们拿它拍的' : 'What we shot with it') : isZh ? '我们拿它拍什么' : 'What we will shoot with it', `<p class="lede">${escapeText(sample.title[locale])}</p>
-    ${media}
-    <h3>${isZh ? '哪里没照做' : 'What it did not follow'}</h3>
-    ${table(isZh ? ['要它做的', '结果'] : ['Asked', 'Result'], rows, sample.clip ? '' : ' is-pending')}`)
+  return section('sample', isZh ? '哪里没照做' : 'What it did not follow', table(isZh ? ['要它做的', '结果'] : ['Asked', 'Result'], sample.asked.map((item) => [item[locale], item.result[locale]])))
 }
 
 function compareSection(launch, data, facts, price, pricingMap, locale) {
@@ -95,15 +90,19 @@ function compareSection(launch, data, facts, price, pricingMap, locale) {
   const previous = data.models.find((model) => model.slug === launch.previous)
   if (!previous) return ''
   const before = specRows(previous.facts, isZh)
-  const rows = specRows(facts, isZh)
+  const both = specRows(facts, isZh)
     .map(([label, value], index) => [label, value, before[index][1]])
     .filter(([, value, old]) => value && old)
   if (pricingMap[previous.slug]?.rows?.length) {
     const old = priceOf(previous.slug, pricingMap)
-    const verdict = old.rate === price.rate ? (isZh ? '同价' : 'Same') : price.rate > old.rate ? (isZh ? '更贵' : 'Higher') : (isZh ? '更便宜' : 'Lower')
-    rows.push([isZh ? '每秒单价' : 'Price per second', verdict, old.rate === price.rate ? verdict : '—'])
+    both.push([isZh ? '每秒单价' : 'Price per second', money(price.rate), money(old.rate)])
   }
-  return section('compare', isZh ? `和上一代 ${previous.label} 差在哪` : `How it differs from ${previous.label}`, table([isZh ? '项目' : 'Spec', launch.name, previous.label], rows))
+  // 只列不一样的；一样的合成一句话。
+  const differs = both.filter(([, value, old]) => value !== old)
+  const same = both.filter(([, value, old]) => value === old).map(([label]) => (isZh ? label : label.toLowerCase()))
+  const sameLine = same.length ? `<p>${escapeText(isZh ? `${same.join('、')}和上一代一样。` : `Unchanged from ${previous.label}: ${same.join(', ')}.`)}</p>` : ''
+  const changed = differs.length ? table([isZh ? '项目' : 'Spec', launch.name, previous.label], differs) : ''
+  return section('compare', isZh ? `和上一代 ${previous.label} 差在哪` : `How it differs from ${previous.label}`, `${changed}${sameLine}`)
 }
 
 function howSection(launch, status, locale, keyUrl) {
@@ -148,7 +147,7 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
   const status = launchStatus(slug, data, modelSince)
   const path = localizedPath(locale, libraryPaths.model(slug))
   const previous = data.models.find((model) => model.slug === launch.previous)
-  const previousHref = previous && modelEditorial(previous.slug, isZh ? 'zh-CN' : 'en') ? localizedPath(locale, libraryPaths.model(previous.slug)) : null
+  const previousHref = previous && launchStatus(previous.slug, data, modelSince).state === 'available' && modelEditorial(previous.slug, isZh ? 'zh-CN' : 'en') ? localizedPath(locale, libraryPaths.model(previous.slug)) : null
   const copy = copyFor(locale)
   const crumbs = [
     { name: copy.crumbHome, path: '/' },
@@ -175,25 +174,28 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
   const hero = `<section class="page-hero launch-hero" data-price-launch data-price-model="${slug}" data-checked="${price.checkedAt}" data-launch-state="${status.state}">
   <div class="wrap">
     ${renderBreadcrumbs(crumbs, locale)}
+    <div class="pair">
+    <div>
     <h1>${titleParts.map((part) => `<span>${escapeText(part)}</span>`).join(' ')}</h1>
     <dl class="spec-rows">${answers.map(([label, value]) => `<div><dt>${escapeText(label)}</dt><dd>${escapeText(value)}</dd></div>`).join('')}</dl>
     <div class="actions">${actions.join('')}</div>
+    </div>
+    ${sampleFigure(launch, locale)}
+    </div>
   </div>
 </section>`
   const entryLinks = `<span class="launch-links">${[lessonEntry(locale), compareEntry(locale)]
     .filter(Boolean)
     .map((link) => `<a class="text-link" href="${escapeAttr(localizedPath(locale, link.path))}">${escapeText(link.label)} →</a>`)
     .join('')}</span>`
-  const sources = [...launch.sources, ...launch.timeline.filter((item) => item.url).map((item) => ({ url: item.url, title: { [locale]: new URL(item.url).hostname } }))]
-    .filter((source, index, all) => all.findIndex((other) => other.url === source.url) === index)
+  const sources = launch.sources
     .map((source) => `<a href="${escapeAttr(source.url)}" ${externalAttrs}>${escapeText(source.title[locale])}</a>`)
   const main = [
     hero,
-    sampleSection(launch, locale),
+    resultSection(launch, locale),
     section('specs', isZh ? '参数' : 'Specs', table(isZh ? ['项目', name] : ['Spec', name], [...specRows(facts, isZh).filter(([, value]) => value), [isZh ? '查于' : 'Checked', launch.checkedAt]]), '', entryLinks),
     compareSection(launch, data, facts, price, pricingMap, locale),
     howSection(launch, status, locale, price.page),
-    section('timeline', isZh ? '时间线' : 'Timeline', table(isZh ? ['日期', '发生了什么'] : ['Date', 'What happened'], launch.timeline.map((item) => [item.date, item[locale]]), ' is-dated')),
     section('faq', isZh ? '常见问题' : 'FAQ', renderFaqList(faqs), ` data-price-launch data-price-model="${slug}" data-checked="${price.checkedAt}"`),
     `<section class="block fine-print" id="sources"><div class="wrap"><p class="attribution">${isZh ? '出处：' : 'Sources: '}${sources.join(' · ')}</p></div></section>`,
     status.state === 'available' ? renderDownloadBand(locale) : '',

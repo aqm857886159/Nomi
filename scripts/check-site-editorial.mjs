@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { listHtmlFiles, rootFromArgs } from './marketing/html-scan.mjs'
 import { findBenchmarkRow, getBenchmark } from './marketing/library/benchmarks.mjs'
 import { catalogEligibleModels } from './marketing/library/data.mjs'
-import { listLaunches, validateLaunches } from './marketing/library/launches.mjs'
+import { hasClip, listLaunches, validateLaunches } from './marketing/library/launches.mjs'
 import { MODEL_PRICING_BY_SLUG } from './marketing/prices.mjs'
 import {
   EDITORIAL_LOCALES,
@@ -122,16 +122,16 @@ export function findEditorialProblems({
       const match = MODEL_PAGE.exec(pagePath)
       if (match && !NON_MODEL_ROUTES.has(match[2])) pages.set(`${match[2]}|${match[1] ? 'en' : 'zh-CN'}`, pagePath)
     }
-    const launched = new Set(launches.map((launch) => launch.slug))
+    const launched = new Set(launches.filter(hasClip).map((launch) => launch.slug))
     for (const slug of launched) {
       for (const locale of EDITORIAL_LOCALES) {
-        if (!pages.has(`${slug}|${locale}`)) problems.push(`${slug}: 有新上架记录，但官网没有 ${locale} 的页面（跑 pnpm run build:site）`)
+        if (!pages.has(`${slug}|${locale}`)) problems.push(`${slug}: 有带成片的新上架记录，但官网没有 ${locale} 的页面（跑 pnpm run build:site）`)
       }
     }
     for (const [key, pagePath] of pages) {
       const [slug, locale] = key.split('|')
       if (launched.has(slug)) continue
-      if (!localesBySlug.get(slug)?.has(locale)) problems.push(`${pagePath}: 页面还在，但没有对应的 ${locale} 介绍——多余页面（pnpm run build:site 会删掉它）`)
+      if (!localesBySlug.get(slug)?.has(locale)) problems.push(`${pagePath}: 页面还在，但没有对应的 ${locale} 介绍，也没有带成片的新上架记录——多余页面（pnpm run build:site 会删掉它）`)
     }
     for (const [slug, locales] of localesBySlug) {
       if (!eligible.has(slug) || !EDITORIAL_LOCALES.every((locale) => locales.has(locale))) continue
