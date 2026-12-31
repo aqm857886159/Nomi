@@ -129,12 +129,14 @@ try {
   let cardSeen
   const nod = async (label, button) => {
     await expect(card, `${label}：付费卡在对话里等他`).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-    await expect(card.locator(INTERVENTION_CONFIRM), `${label}：按钮写清按下去拍的是哪几镜`).toHaveAccessibleName(button, { timeout: stationTimeout({ operations: 2 }) })
+    await expect(card.locator(INTERVENTION_CONFIRM), `${label}：按钮写清按下去拍的是哪几镜、大概多少钱`).toHaveAccessibleName(new RegExp(`^${button.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · .*\\d`), { timeout: stationTimeout({ operations: 2 }) })
     cardSeen = await proveProbe(card, label)
     await waitForVisualQuiescence(win)
     await walk.snap(label)
+    const said = { prices: await printedPrices(card.locator(INTERVENTION_CONFIRM)), text: await card.innerText() }
     await clickOrFail(card.locator(INTERVENTION_CONFIRM), label, { noWaitAfter: true })
     nods += 1
+    return said
   }
 
   await made.arrivals[7]
@@ -145,15 +147,15 @@ try {
   expect((await hints()).filter((text) => !tableOnly.includes(text)), '新写的几张卡没算进那颗提示里').toEqual([])
   const planned = await lookAtTable(win, seen.tableNodeId)
   await hints()
-  // ⑧ 一笔一笔加得起来；四镜那一笔按每秒价算得出来。
+  // ⑧ 一笔一笔加得起来；四镜那一笔按每秒价算得出来。带着参考图出人物图，官方价目没公开参考图怎么计费，所以写「至少」。
   const cost = planned.locator('[data-testid="remade-cost"]')
   const remadeWords = (key, values) => uiTextWith(locale, `shotTable.remade.${key}`, values)
-  for (const words of [remadeWords('whole', { price: '' }), remadeWords('costReading'), remadeWords('costReferences'), remadeWords('costShots', { count: SHOTS.length }), `${remadeWords('costVoices')} ${remadeWords('costVoicesIncluded')}`, `${remadeWords('costCaptions')} ${remadeWords('costCaptionsLocal')}`]) {
+  for (const words of [remadeWords('wholeAtLeast', { price: '' }), remadeWords('costReading'), remadeWords('costReferences'), remadeWords('costShots', { count: SHOTS.length }), `${remadeWords('costVoices')} ${remadeWords('costVoicesIncluded')}`, `${remadeWords('costCaptions')} ${remadeWords('costCaptionsLocal')}`]) {
     await expect(cost, '表底写着拍完一共约多少，是哪几笔').toContainText(words, { timeout: stationTimeout({ operations: 2 }) })
   }
   await expect(cost, '不用往下滚就看得见').toBeInViewport({ ratio: 1 })
   walk.report.cost = (await cost.innerText()).replace(/\s+/g, ' ')
-  expect(walk.report.cost, '数字和前面的字之间有空格').toContain(remadeWords('whole', { price: '' }))
+  expect(walk.report.cost, '数字和前面的字之间有空格').toContain(remadeWords('wholeAtLeast', { price: '' }))
   const [whole, ...parts] = (await printedPrices(cost)).map((price) => price.amount)
   expect(parts, `拆片、参考图、${SHOTS.length} 镜各一笔`).toHaveLength(3)
   expect(Math.abs(parts.reduce((sum, part) => sum + part, 0) - whole), '几笔加起来就是总数').toBeLessThan(0.03)
@@ -300,16 +302,21 @@ try {
   const other = win.getByRole('menuitemradio', { name: /Fast/ }).first()
   await expect(other).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   walk.report.reshootMenu = await win.getByRole('menuitemradio').allInnerTexts()
+  expect(await printedPrices(win.getByRole('menuitemradio')), '每一档都写着大约多少钱').toHaveLength(walk.report.reshootMenu.length)
+  const picked = await printedPrices(other)
   await waitForVisualQuiescence(win)
   await walk.snap('reshoot-menu')
   const clearer = scriptTurn(walk.fixture, { label: 'clearer', marker: remadeWords('reshootShot', { shot: 1 }), steps: [
-    { name: 'update_shots', args: () => ({ operationId: seen.operationId, items: [{ shotId: seen.shots[0], variantId: 'fast' }] }) },
+    { name: 'update_shots', args: () => ({ operationId: seen.operationId, items: [{ shotId: seen.shots[0], variantId: 'fast', options: [{ name: 'resolution', value: '720p' }] }] }) },
     { name: 'generate', args: () => ({ operationId: seen.operationId, shotIds: [seen.shots[0]] }) },
     { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
     { text: '第 1 镜的新一条好了。原来那条还在，你点了才换。' },
   ] })
   await clickOrFail(other, '换一档重拍')
-  await nod('nod-again-first-shot', remadeWords('reshootShot', { shot: 1 }))
+  const asked = await nod('nod-again-first-shot', remadeWords('reshootShot', { shot: 1 }))
+  expect(asked.prices, '条上按钮写的就是菜单里那一档的价').toEqual(picked)
+  // 供应商最短拍 4 秒，这一镜就要 4 秒；节点上旧的那条片子是 5 秒，条上不能写它。
+  expect(asked.text, '写的是这次要拍几秒').toMatch(/(?<!\d)4s/)
   await clearer.done
   expect(walk.fixture.videos.slice(SHOTS.length + 1).map(promptOf), '只重拍第一镜，提示词没动').toEqual([expect.stringContaining(SHOTS[0].prompt)])
   expect(walk.fixture.videos.at(-1).body.model, '用的是他挑的那一档').not.toBe(walk.fixture.videos[0].body.model)

@@ -206,18 +206,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     if (redirectProblems.length) {
       console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
     }
-    if (staleTracked.length || missingPrebuilt.length || redirectProblems.length) {
-      process.exitCode = 1
-    } else {
-      for (const { relativePath, contents } of generatedOutputs) {
-        const target = path.join(root, relativePath)
-        writeFileAtomicSync(target, contents, { fsync: false })
-      }
-      for (const relativePath of orphans) {
-        fs.rmSync(path.join(root, relativePath))
-      }
-      console.log(`Built ${generatedOutputs.length} generated marketing files (tracked outputs verified unchanged)`)
+    const failed = Boolean(staleTracked.length || missingPrebuilt.length || redirectProblems.length)
+    if (failed) process.exitCode = 1
+    // 红了也把页面写出来：check:site 后面二十多项读的就是这些页面，不写的话一处落后会连带几百条「找不到页面」。
+    for (const { relativePath, contents } of generatedOutputs) {
+      const target = path.join(root, relativePath)
+      writeFileAtomicSync(target, contents, { fsync: false })
     }
+    // 没配 301 的旧页留着，下一次跑还能报出来。
+    if (!redirectProblems.length) for (const relativePath of orphans) fs.rmSync(path.join(root, relativePath))
+    console.log(`Built ${generatedOutputs.length} generated marketing files${failed ? '' : ' (tracked outputs verified unchanged)'}`)
   } else if (redirectProblems.length) {
     console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
     process.exitCode = 1

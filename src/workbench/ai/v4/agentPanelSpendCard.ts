@@ -13,10 +13,10 @@
 //   · 其余 → 等人决定：「生成」/「生成 N 段」/「生成剩下 N 段」。
 // 钱：这一下一共多少写在主按钮上（`spendCardConfirm`：「生成 3 段 · 约 9 积分」），只写这一处；逐镜价不同、或混有算不出的，再由折叠明细逐镜说。
 // 带两格的卡（没定过默认视频模型的新装的人，`starter`）没有折叠明细：两格各写整批多少钱给他比，按钮左边写从谁的账户扣、还剩多少。
-// 折叠明细统一一条规则（已知镜价不同、或混有算不出价的镜时出现；已知印「约」，未知印 —，底行经 `sumPricesByUnit` + `priceTotalsText` 印仅含已知项的小计，混有未知项时仍写「约」（只有已知项本身是下限口径才写「至少」）并接「另有 N 项没有价格」，不写成总价；全未知整块不出）。
+// 折叠明细统一一条规则（已知镜价不同、或混有算不出价的镜时出现；已知印「约」，未知印 —，底行经 `priceTotalsForDisplay` + `priceTotalsText` 印仅含已知项的小计，混有未知项时仍写「约」（只有已知项本身是下限口径才写「至少」）并接「另有 N 项没有价格」，不写成总价；全未知整块不出）。
 import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationHandOverFailure, PendingSpendConfirm, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
-import { priceTotalsText, printableQuote, sendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import { priceTotalsText, printableCost, sendCostText } from '../../generationCanvas/spend/sendCostFormat'
 import type { InterventionData } from './agentPanelV4Types'
 import {
   spendCardAccount, spendCardConfirm, spendCardTierChoice, spendCardTierNote, spendCardTierSummary, spendCardTotals,
@@ -34,7 +34,7 @@ export type SpendCardShotFacts = SpendCardMoneyShot & Readonly<{
   present: boolean
   /** 卡上怎么称呼这一镜：和指向元素标题行同一个名字（分镜号「镜 02」；没有分镜号就是「镜头 N」）。 */
   shotRef: string
-  /** 摘要那几样（`nodePointerSummaryFacts`：模型显示名、比例、时长秒、清晰度）。 */
+  /** 摘要那几样（`requestedSummaryFacts`：模型显示名、比例、时长秒、清晰度）。 */
   model: string
   aspect: string | null
   durationSec: number | null
@@ -301,7 +301,7 @@ export function projectSpendCard(
   view: SpendCardView,
   t: Translate,
   /**
-   * 逐镜价怎么印：和发送键同一个出口（`sendCostPrinted`），跟着界面语言与用户在发送键上选的单位走。
+   * 逐镜价怎么印：和发送键同一个出口（`sendCostText`），跟着界面语言与用户在发送键上选的单位走。
    * 必填：漏传不会报错，只会悄悄按某个默认语言 / 单位印，和键上那一格对不上。
    */
   options: SpendCardMoneyOptions,
@@ -432,13 +432,13 @@ export function projectSpendCard(
     ?? confirmAction({ count, single, remaining, video: saysVideo, tiered: Boolean(tier) }, t)
   const { account, topUp } = funding(asking)
   const confirm = spendCardConfirm(action, asking, Boolean(tier), money, t)
-  // 钱（统一部分报价规则，与批量条 / 确认卡共用 `sumPricesByUnit` + `priceTotalsText`）：
+  // 钱（统一部分报价规则，与批量条 / 确认卡共用 `priceTotalsForDisplay` + `priceTotalsText`）：
   // 已知镜价不同、或混有算不出价的镜时折叠明细印每镜价 + 仅含已知项的小计（不写成总价）；全未知（无已知价）整块不印。
-  // 每镜已知那一格就是这一镜发送键上印的那一格（同一个出口 `sendCostPrinted`，逐字相同）；「同价」按印出来的字比。
-  // 本机跑（`kind: 'local'`）已知不要钱，原样交给 `sumPricesByUnit` 跳过（不计入 `unknownCount` 也不算成 0）。
+  // 每镜已知那一格就是这一镜发送键上印的那一格（同一个出口 `sendCostText`，逐字相同）；「同价」按印出来的字比。
+  // 本机跑（`kind: 'local'`）已知不要钱，原样交给合计跳过（不计入 `unknownCount` 也不算成 0）。
   const printed = sendable.map((entry) => {
-    const quote = printableQuote(entry.facts.price)
-    return quote ? sendCostPrinted(quote, options.locale, options.unit, t) : null
+    const price = printableCost(entry.facts.price)
+    return price ? sendCostText(price, options.locale, options.unit, t) : null
   })
   const known = printed.filter((item): item is NonNullable<typeof item> => item !== null)
   const totals = spendCardTotals(asking)

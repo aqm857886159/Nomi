@@ -217,9 +217,9 @@ export type InterventionData = Readonly<{
   estimate?: Readonly<{ text: string; unit: SendCostAmountUnit }>
   /**
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：已知镜价不同、或混有算不出价的镜时出现，展开每镜一行
-   * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）+ 仅含已知项的小计（复用 `sumPricesByUnit` + `priceTotalsText`，不标成总价 / Total）。
+   * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）+ 仅含已知项的小计（复用 `priceTotalsForDisplay` + `priceTotalsText`，不标成总价 / Total）。
    * 全部算不出或仅本机跑（无已知价）时整块不出。
-   * 已知镜的字就是发送键上那一格（`sendCostPrinted`）；算不出镜印 `—`（`unit: 'none'`，绝不写 0）。
+   * 已知镜的字就是发送键上那一格（`sendCostText`）；算不出镜印 `—`（`unit: 'none'`，绝不写 0）。
    */
   price?: Readonly<{
     perItem: readonly Readonly<{ label: string; amount: string; unit: SendCostAmountUnit }>[]
