@@ -246,8 +246,8 @@ describe('P5 E1 adoption bridge', () => {
       restoreTimeline: (old: KernelTimeline) => { live = old; return true },
     }
     const units = [
-      { nodeId: 'batch-node-0', shotIndex: 1, role: 'still' as const },
-      { nodeId: 'batch-node-1', shotIndex: 2, role: 'still' as const },
+      { nodeId: 'batch-node-0', role: 'still' as const },
+      { nodeId: 'batch-node-1', role: 'still' as const },
     ]
     const first = await adoptStoryboardBatch({ units, readNodes: () => nodes, ports })
     expect(first).toMatchObject({ status: 'applied', replayed: false })
@@ -267,7 +267,7 @@ describe('P5 E1 adoption bridge', () => {
       meta: { subtitle: `第 ${shot} 句` }, result: { id: `shot-${shot}`, type: 'image', url: `data:image/svg+xml,${shot}`, createdAt: shot },
     })) as never
     const result = await adoptStoryboardBatch({
-      units: shots.map((shot) => ({ nodeId: `board-${shot}`, shotIndex: shot, role: 'still' as const })), readNodes: () => nodes,
+      units: shots.map((shot) => ({ nodeId: `board-${shot}`, role: 'still' as const })), readNodes: () => nodes,
       ports: { readTimeline: () => live, commitTimeline: (next) => { live = next }, restoreTimeline: (old) => { live = old; return true } },
     })
     expect(result).toMatchObject({ status: 'applied', replayed: false })
@@ -328,7 +328,7 @@ describe('P5 E1 adoption bridge', () => {
       position: { x: 0, y: 0 }, result: { id: 'drift-art', type: 'image', url: 'data:image/svg+xml,ok', createdAt: 1 },
     }] as never
     const result = await adoptStoryboardBatch({
-      units: [{ nodeId: 'drift-node', shotIndex: 1, role: 'still' }],
+      units: [{ nodeId: 'drift-node', role: 'still' }],
       readNodes: () => nodes,
       ports: {
         readTimeline: () => (++reads >= 2 ? drifted : initial),
@@ -353,7 +353,7 @@ describe('P5 E1 adoption bridge', () => {
       position: { x: 0, y: 0 }, result: { id: 'ver-art', type: 'image', url: 'data:image/svg+xml,v2', createdAt: 2 },
     }] as never
     const result = await adoptStoryboardBatch({
-      units: [{ nodeId: 'ver-node', shotIndex: 1, role: 'still' }],
+      units: [{ nodeId: 'ver-node', role: 'still' }],
       readNodes: () => (++nodeReads >= 2 ? nodesV2 : nodesV1),
       ports: {
         readTimeline: () => live,
