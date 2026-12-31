@@ -74,20 +74,27 @@ const wall = () => [portrait('p1', 0, 0), portrait('p2', 420, 0), portrait('p3',
 beforeEach(() => { open([]); imported = 0 })
 
 describe('旁边有竖图时新摆的卡不压它', () => {
-  it('模板落下：三张竖图做竖屏片，三张成一列、谁也不压', async () => {
-    // 画布在屏上时，新卡会被挪进看得见的那一块：模板自己排好的一列不许被它拆散。
-    const unregister = registerCanvasViewMeasure(() => ({ stage: { width: 1280, height: 933 }, free: { left: 0, top: 0, width: 1280, height: 840 } }))
-    onTestFinished(unregister)
+  // 画布在屏上、缩小看着、已经有卡时，普通新卡会被挪进看得见的那一块；模板排好的位置不许因此变样。
+  it.each(['starter-three-pics-vertical-film', 'starter-product-three-scenes', 'starter-person-every-shot'])('模板落下 %s：画布在屏上也照模板排的放、谁也不压', async (starter) => {
     const project = { binding: { projectId: 'project-a', immutableProjectUuid: 'uuid-a', projectGeneration: 1 }, signal: new AbortController().signal, assertCurrent: () => undefined } as unknown as ProjectExecutionContext
-    expect(await applyStarterFlowToCanvas('starter-three-pics-vertical-film', project, { x: 100, y: 100 }, ((key: string) => key) as never)).toBe(true)
-    // 画出来以后卡片会按图的真实比例长高：没记尺寸的补上再量。
-    const shown = canvas().nodes.map((node) => node.kind === 'asset'
-      ? { ...node, meta: computeMediaMetaPatch({ resultType: 'image', meta: node.meta ?? {}, width: 288, height: 504 })?.meta ?? node.meta }
-      : node)
-    const pictures = shown.filter((node) => node.kind === 'asset')
-    expect(pictures).toHaveLength(3)
-    expect(new Set(pictures.map((node) => node.position.x)).size).toBe(1)
-    expect(pressed(shown, () => true)).toEqual([])
+    const drop = async () => {
+      open(wall())
+      const right = Math.max(...canvas().nodes.map((node) => node.position.x + resolveNodeVisualSize(node).width))
+      expect(await applyStarterFlowToCanvas(starter, project, { x: right + 80, y: 80 }, ((key: string) => key) as never)).toBe(true)
+      // 画出来以后素材卡会按图的真实比例长高：没记尺寸的补上再量。
+      return canvas().nodes.map((node) => node.kind === 'asset'
+        ? { ...node, meta: computeMediaMetaPatch({ resultType: 'image', meta: node.meta ?? {}, width: 288, height: 504 })?.meta ?? node.meta }
+        : node)
+    }
+    const positions = (nodes: readonly Box[]) => nodes.map((node) => [node.kind, node.position.x, node.position.y])
+    const offScreen = positions(await drop())
+    onTestFinished(registerCanvasViewMeasure(() => ({
+      stage: { width: 1280, height: 933 }, free: { left: 0, top: 0, width: 1280, height: 840 },
+      viewport: { categoryId: 'shots', zoom: 0.2, offset: { x: 0, y: 300 } },
+    })))
+    const shown = await drop()
+    expect(positions(shown)).toEqual(offScreen)
+    expect(pressed(shown, fresh('p1', 'p2', 'p3', 'p4'))).toEqual([])
   })
 
   it('助手摆卡', async () => {

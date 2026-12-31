@@ -233,6 +233,13 @@ export async function applyStarterFlowToCanvas(
     import('../workbenchStore'),
   ])
   const canvas = () => useGenerationCanvasStore.getState()
+  // 模板往画布上放卡只走这里：位置是模板自己排好的（起点在已有内容右边），照用。
+  // 不这么放的话，画布在屏上时新卡会被挪进看得见的那一块，排好的一列就散了。
+  const asArranged = {
+    asset: (asset: AssetRef, at: { x: number; y: number }) => addAssetLibraryNode(asset, at, 'shots', true),
+    cards: (inputs: Parameters<ReturnType<typeof canvas>['addNodes']>[0]) =>
+      canvas().addNodes(inputs.map((input) => ({ ...input, categoryId: 'shots', exactPosition: true }))),
+  }
   const focusGeneration = () => {
     const workbench = useWorkbenchStore.getState()
     if (workbench.workspaceMode !== 'generation') workbench.setWorkspaceMode('generation')
@@ -255,14 +262,13 @@ export async function applyStarterFlowToCanvas(
         t('libraries.workflow.starters.productScenes.prompt3'),
       ]
     runAsSingleUndoStep(`starter-flow-${starterId}-${Date.now()}`, () => {
-      const sourceId = addAssetLibraryNode(sourceAsset, position, 'shots')
+      const sourceId = asArranged.asset(sourceAsset, position)
       const source = canvas().nodes.find((node) => node.id === sourceId)
       if (!source) return
       const origin = resolveRingMenuPlacement(source, 'right', 'image')
       const pitch = occupiedSize({ kind: 'image' }).height + NODE_RENDER_SAFETY
-      const targets = canvas().addNodes(prompts.map((prompt, index) => ({
+      const targets = asArranged.cards(prompts.map((prompt, index) => ({
         kind: 'image' as const,
-        categoryId: 'shots',
         prompt,
         select: false,
         position: { x: origin.x, y: origin.y + (index - (prompts.length - 1) / 2) * pitch },
@@ -291,8 +297,7 @@ export async function applyStarterFlowToCanvas(
       let nextY = position.y
       const sourceIds = imported.map((asset) => {
         rows.push(nextY)
-        // position 在已有内容右边，这一列是模板自己排的：照用，不让「挪进看得见的地方」把它拆散。
-        const id = addAssetLibraryNode(asset, { x: position.x, y: nextY }, 'shots', true)
+        const id = asArranged.asset(asset, { x: position.x, y: nextY })
         nextY += occupiedSize(canvas().nodes.find((node) => node.id === id)!).height + NODE_RENDER_SAFETY
         return id
       })
@@ -311,17 +316,16 @@ export async function applyStarterFlowToCanvas(
       const clipOrigin = firstSource
         ? resolveRingMenuPlacement(firstSource, 'right', 'clip')
         : { x: position.x + 360, y: position.y }
-      const clipNode = canvas().addNode({
+      const [clipNode] = asArranged.cards([{
         kind: 'clip',
-        categoryId: 'shots',
         title: t('libraries.workflow.starters.verticalFilm.clipTitle'),
         position: { x: clipOrigin.x, y: rows[1]! },
         meta: { clip },
         select: true,
-      })
+      }])
       for (const sourceId of sourceIds) {
         canvas().startConnection(sourceId, 'right')
-        completeNodeConnection(clipNode.id)
+        completeNodeConnection(clipNode!.id)
       }
     })
     focusGeneration()
