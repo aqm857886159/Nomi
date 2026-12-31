@@ -119,6 +119,31 @@ describe('照一条片子拍自己的：同一单先出人物图、再拍一镜'
     }
   })
 
+  it.each(['zh-CN', 'en'])('交接结果未知后关卡，同一节点上的旧片不替这一回报成功（%s）', async locale => {
+    await i18n.changeLanguage(locale)
+    const at = '2026-12-27T00:00:00Z'
+    const shot: GenerationCanvasNode = {
+      ...video('shot'), status: 'success', shotIndex: 1, result: { id: 'take', type: 'video', url: 'nomi-local://take.mp4', createdAt: 1 },
+      runs: [{ id: 'older', status: 'success', startedAt: 0, updatedAt: 1 }], meta: { learnedFrom: { tableNodeId: 'table', rowIds: ['r1'] } },
+    }
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [shot], groups: [], edges: [] }, 'project-receipt')
+    useProductionCanvasLandingStore.getState().setRuns('project-receipt', { film: { runId: 'film', gates: [], jobs: [], generationPlan: {
+      operationId: 'op-1', shots: [{ shotId: 'shot', nodeId: 'shot' }], presentations: [{
+        presentationId: 'r1', shotIds: ['shot'], fromGate: 0, openedAt: at, closed: { at, by: 'user_closed' },
+        handOvers: [{ shotId: 'shot', by: 'gesture', at, canvasRunId: 'canvas-this', settled: { at, outcome: 'unknown' } }],
+      }],
+    } } } as never)
+    await mount('op-1', null, false, 'r1')
+    expect(all('[data-v4-block]').map(el => el.dataset.v4Block)).not.toContain('remake-take')
+    expect(receipt()?.dataset.receiptPhase).toBe('unknown')
+    expect(rows()[0]?.querySelector('[data-line-state]')?.textContent).toBe(i18n.t('agentPanelV4.spendCard.pointerUnclear'))
+    await act(async () => useGenerationCanvasStore.setState({ nodes: [{
+      ...shot, result: { ...shot.result!, id: 'actual', url: 'nomi-local://actual.mp4' },
+      runs: [{ id: 'this', resultId: 'actual', status: 'success', startedAt: 2, updatedAt: 3 }, ...shot.runs!],
+    }] }))
+    expect(all('[data-v4-block]').map(el => el.dataset.v4Block)).toEqual(['remake-take'])
+  })
+
   it('停下之前已经发出去、后来拍成了的那一镜照样摆成片；只有旧片时不冒充', async () => {
     const at = '2026-12-27T00:00:00Z'
     const shot = (runId: string): GenerationCanvasNode => ({

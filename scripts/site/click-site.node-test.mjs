@@ -1,0 +1,140 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import { spawn } from 'node:child_process'
+
+// 同一种毛病的五个样子：每种都得报出来。以前的检查只认 / 开头的，相对地址全漏。
+const pages = {
+  '/': '<a href="/a">好的</a><a href="guide/x.md">相对</a><a href="/no">绝对</a><a href="/a#nope">锚点</a><img src="gone.webp"><video src="/clips/none.mp4"></video>',
+  '/a': '<h2 id="ok">在</h2><a href="./">回去</a><a href="#ok">锚点</a>',
+}
+// 页面之外的两样默认是好的：安装包给得出第一个字节，线上站点地图里只有首页。每条测试只弄坏自己那一样。
+const goodInstaller = (q, r) => { r.writeHead(206, { 'content-type': 'application/octet-stream', 'content-range': 'bytes 0-0/277063189' }); r.end('N') }
+const sitemap = (...paths) => paths.map((p) => `<url><loc>https://nomiaqm.com${p}</loc></url>`).join('')
+const run = async (site, type = 'text/html', { installer = goodInstaller, live = sitemap('/') } = {}) => {
+  const server = http.createServer((q, r) => {
+    if (q.url.startsWith('/download/') || q.url.startsWith('/files/')) return installer(q, r)
+    if (q.url === '/sitemap.xml') { r.writeHead(live ? 200 : 503); return r.end(live) }
+    const body = site[q.url.replace(/^\/(en|ja)\/$/, '/')]
+    if (body?.to) { r.writeHead(301, { location: body.to }); return r.end() }
+    r.writeHead(body ? 200 : 404, { 'content-type': type }); r.end(q.method === 'HEAD' ? '' : body)
+  }).listen(0, '127.0.0.1')
+  const requests = []
+  server.on('request', (q) => requests.push(q.url))
+  await new Promise((done) => server.once('listening', done))
+  const url = `http://127.0.0.1:${server.address().port}`
+  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, '--links-only', `--live=${url}`])
+  let out = ''; child.stdout.on('data', (d) => { out += d }); const code = await new Promise((done) => child.once('exit', done)); server.close()
+  return { code, out, requests }
+}
+
+test('相对地址、绝对地址、锚点、图片、视频，哪种打不开都报红', async () => {
+  const { code, out } = await run(pages)
+  assert.equal(code, 1)
+  for (const bad of ['/guide/x.md', '/no', '#nope', '/gone.webp', '/clips/none.mp4']) assert.match(out, new RegExp(bad))
+})
+
+test('全都打得开就放行', async () => assert.equal((await run({ '/': '<a href="../a">相对</a>', '/a': '<a href="/">回</a>' })).code, 0))
+
+const home = { '/': '<a href="https://nomiaqm.com/download/mac-arm64">下载</a>' }
+test('三个平台的安装包都真取一个字节，跟着跳转走到底', async () => {
+  const { code, out, requests } = await run(home, 'text/html', { installer: (q, r) => {
+    if (q.url.startsWith('/files/')) { assert.equal(q.headers.range, 'bytes=0-0'); return goodInstaller(q, r) }
+    r.writeHead(302, { location: q.url.replace('/download/', '/files/') }); r.end()
+  } })
+  assert.equal(code, 0, out)
+  for (const target of ['windows-x64', 'mac-arm64', 'mac-x64']) assert.ok(requests.includes('/files/' + target), target)
+})
+
+for (const [name, says, broken] of [
+  ['跳回自己的域名打转', /redirect count exceeded/, (q, r) => { r.writeHead(302, { location: q.url }); r.end() }],
+  ['给的是网页', /给的是网页/, (q, r) => { r.writeHead(200, { 'content-type': 'text/html', 'content-length': 60e6 }); r.write('<') }],
+  ['小得不像安装包', /只有 900 字节/, (q, r) => { r.writeHead(206, { 'content-range': 'bytes 0-0/900' }); r.end('N') }],
+  ['头是对的，一个字节都不来', /一个字节都没有/, (q, r) => { r.writeHead(206, { 'content-range': 'bytes 0-0/277063189' }); r.end() }],
+  ['取不到', /404/, (q, r) => { r.writeHead(404); r.end() }],
+]) test(`一个平台的安装包${name}，就不放行`, async () => {
+  const { code, out } = await run(home, 'text/html', { installer: (q, r) => (q.url.endsWith('mac-x64') ? broken(q, r) : goodInstaller(q, r)) })
+  assert.equal(code, 1, out)
+  assert.match(out, /1 处不对/)
+  assert.match(out, says)
+  assert.match(out, /\/download\/mac-x64/)
+})
+
+test('线上现在有的页，这一版少一页就不放行；搬了家有跳转算对', async () => {
+  const live = sitemap('/', '/moved', '/skills/gone')
+  const site = { '/': 'ok', '/moved': { to: '/new' }, '/new': 'ok' }
+  const missing = await run(site, 'text/html', { live })
+  assert.equal(missing.code, 1)
+  assert.match(missing.out, /1 处不对/)
+  assert.match(missing.out, /404 \/skills\/gone/)
+  assert.equal((await run({ ...site, '/skills/gone': 'ok' }, 'text/html', { live })).code, 0)
+})
+
+test('读不到线上现在的站点地图，不能当作一页没少', async () => {
+  const { code, out } = await run({ '/': 'ok' }, 'text/html', { live: '' })
+  assert.equal(code, 1)
+  assert.match(out, /读不到线上现在的站点地图/)
+})
+
+test('三个首页只返回 200 文本时，不能把空巡检当作通过', async () => {
+  const { code, out } = await run({ '/': 'ok' }, 'text/plain')
+  assert.equal(code, 1)
+  assert.match(out, /首页未读到 HTML/)
+})
+
+test('封面和视频分开查，外部脚本只查一次，不访问行内示例和注释', async () => {
+  const { code, out, requests } = await run({
+    '/': [
+      '<video poster="/ok.jpg" src="/gone.mp4" preload="none"></video>',
+      '<video src="/ok.mp4" poster="/gone.jpg"></video>',
+      '<script src="/gone.js"></script>',
+      '<script>const sample = `<img src="/inline.png">`</script>',
+      '<!-- <img src="/comment.png"> -->',
+      '<a href="#missing">jump</a>',
+    ].join(''),
+    '/ok.jpg': 'poster',
+    '/ok.mp4': 'video',
+  })
+  assert.equal(code, 1)
+  assert.match(out, /#missing/)
+  for (const url of ['/gone.mp4', '/gone.jpg', '/gone.js']) {
+    assert.ok(out.includes('404 ' + url + ' '), out)
+    assert.equal(requests.filter((v) => v === url).length, 1)
+  }
+  assert.ok(!requests.includes('/inline.png') && !requests.includes('/comment.png'))
+})
+
+// 首页的在线演示就这么在线上缺过：框写在 data- 属性里，等人滚到那儿才由脚本去取，取不到页面照样好看，没人发现。
+test('页面引用了没打包的文件就报红：演示框、按钮记着的片子、字幕、分享图，还有演示自己的脚本', async () => {
+  const site = { '/': [
+    '<figure data-live-demo="/assets/demo/site-demo.html?demo=list-view&amp;lang=en"></figure>',
+    '<button data-src="/clips/one.mp4">播</button>',
+    '<video><track src="/one.vtt"></video>',
+    '<meta property="og:image" content="https://nomiaqm.com/share.jpg">',
+    '<p data-note="看 /这里 不是地址" data-file="shot.png"></p>',
+  ].join('') }
+  const files = { '/clips/one.mp4': 'v', '/one.vtt': 'v', '/share.jpg': 'v' }
+  const demo = { '/assets/demo/site-demo.html?demo=list-view&lang=en': '<script src="./app.js"></script>' }
+  const none = await run(site)
+  assert.equal(none.code, 1)
+  assert.match(none.out, /4 处不对/)
+  for (const k of ['/assets/demo/site-demo.html', '/clips/one.mp4', '/one.vtt', '/share.jpg']) assert.ok(none.out.includes('404 ' + k), none.out)
+  const half = await run({ ...site, ...files, ...demo })
+  assert.match(half.out, /1 处不对/)
+  assert.match(half.out, /404 \/assets\/demo\/app\.js/)
+  assert.equal((await run({ ...site, ...files, ...demo, '/assets/demo/app.js': 'v' })).code, 0)
+})
+
+test('单独跑也读代理设置：要走代理才连得上预览地址的电脑不会误报打不开', async () => {
+  let asked = 0
+  const refuse = (q, r) => { asked++; r.writeHead(502); r.end() }
+  const proxy = http.createServer(refuse).on('connect', (q, socket) => { asked++; socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n') }).listen(0, '127.0.0.1')
+  await new Promise((done) => proxy.once('listening', done))
+  const url = `http://127.0.0.1:${proxy.address().port}`
+  const env = { ...process.env, HTTP_PROXY: url, http_proxy: url }
+  for (const name of ['NODE_USE_ENV_PROXY', 'NO_PROXY', 'no_proxy']) delete env[name]
+  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', 'http://preview.invalid', '--links-only'], { env })
+  const code = await new Promise((done) => child.once('exit', done)); proxy.close()
+  assert.equal(code, 1)
+  assert.ok(asked > 0, '请求没有经过代理')
+})

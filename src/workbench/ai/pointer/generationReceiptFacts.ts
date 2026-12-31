@@ -52,8 +52,8 @@ export function receiptShots(
     if (!singleStop && !wentOut.has(shot.shotId)) return []
     const nodeId = productionNodeIdForShot(run, shot.shotId)
     const detached = shotDetached(plan, shot.shotId)
-    // 停下的那一回，每一镜都带着自己的停法和这一回的运行号去认画面：节点上摆着的可能是上一回的旧片。
-    if (!detached && (singleStop || (offerStopped && nodeId))) {
+    // 点停止，或在「待核对」时关掉确认卡，都得拿这一回的运行号认画面。节点上摆着的可能是上一回的旧片。
+    if (!detached && (singleStop || (nodeId && (offerStopped || shot.state === 'unknown')))) {
       const stop = shot.state === 'sent' ? 'sent'
         : shot.state === 'unknown' ? 'unknown'
           : shot.state === 'undecided' || shot.state === 'not_sent' ? 'unsent' : 'pending'
@@ -108,7 +108,7 @@ export function receiptNodeForLine(
 ): ReceiptNode | undefined {
   if (shot.detached || !shot.nodeId || !node) return undefined
   if (shot.stop) {
-    // 停下的这一回只认自己的运行号。没发出去、认不出的，都不拿节点上现成的旧结果顶。
+    // 停下或待核对时只认自己的运行号。没发出去、认不出的，都不拿节点上现成的旧结果顶。
     const nothingYet = { kind: node.kind, status: shot.failedBeforeSending ? 'error' : 'idle' } as const
     const recordId = shot.stop === 'unsent' || shot.canvasRunId === undefined ? undefined : canvasRunRecordIdOf(shot.canvasRunId)
     const run = recordId && node.runs?.find(candidate => candidate.id === recordId)

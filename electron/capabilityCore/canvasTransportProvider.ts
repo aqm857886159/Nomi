@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
 import { bindIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { RETRIEVAL_UNAVAILABLE_MESSAGE } from "../shared/nomiErrorCodes";
 import { isTerminalTaskStatus, type TaskStatus } from "../shared/taskStatus";
@@ -50,19 +51,22 @@ export type CanvasTaskResult = {
 
 export type CanvasWireRequest = { vendor: string; request: CanvasTaskRequest };
 
+/** 运行时付费闸同步核实执行行，参考上传结束后再核画布范围。 */
+type CanvasBeforeSend = (charge?: SpendQuoteInput) => void;
+
 type CanvasTransportExecuteOptions = {
   /** 批的那一刻冻进信封的报文指纹（`providerRequestHash`）：运行时拿它和手里这份对，对不上一个字节都不发。 */
   approvedRequestHash: string;
   /** Upload localization finished; verify the canvas/Run scope before dispatching the paid provider call. */
-  beforeSend?: () => void | Promise<void>;
+  beforeSend?: CanvasBeforeSend;
   /** Bound idempotency key forwarded out-of-band so request.extras cache fingerprints never drift. */
   idempotencyKey?: BoundIdempotencyKey;
 };
 
-const beforeSendStorage = new AsyncLocalStorage<() => void | Promise<void>>();
+const beforeSendStorage = new AsyncLocalStorage<CanvasBeforeSend>();
 
 /** Bind a pre-dispatch scope guard for any canvas submission triggered inside `work`. */
-export function withCanvasBeforeSend<T>(guard: () => void | Promise<void>, work: () => Promise<T>): Promise<T> {
+export function withCanvasBeforeSend<T>(guard: CanvasBeforeSend, work: () => Promise<T>): Promise<T> {
   return beforeSendStorage.run(guard, work);
 }
 
@@ -175,7 +179,8 @@ export function lazyCanvasTransport(): CanvasTransport {
     execute: async (payload, options) => {
       const [{ runTask }, { admitApprovedRequest }] = await Promise.all([import("../runtime"), import("../productionRun/runApprovedAdmission")]);
       const { approvedRequestHash, ...rest } = options;
-      return runTask(payload, admitApprovedRequest(approvedRequestHash), rest) as Promise<CanvasTaskResult>;
+      const admission = admitApprovedRequest(approvedRequestHash, (charge) => { rest.beforeSend?.(charge); return true; });
+      return runTask(payload, admission, rest) as Promise<CanvasTaskResult>;
     },
     recover: async (receipt, request) => (await import("../tasks/acceptedTaskResult")).recoverAcceptedTask(receipt, request as import("../runtime").TaskRequest),
     fetchResult: async (payload) => (await import("../runtime")).fetchTaskResult(payload) as Promise<{ result: CanvasTaskResult }>,
