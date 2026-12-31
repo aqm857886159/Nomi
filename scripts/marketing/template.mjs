@@ -5,7 +5,7 @@ import { contentByLocale, homeShot, homeStill } from './content.mjs'
 import { homeQuestions } from './faq-page.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { note } from './note.mjs'
-import { renderPriceExamples, renderPriceTable } from './prices.mjs'
+import { renderPriceTable } from './prices.mjs'
 import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions, renderFaqList, renderTurns, titleTurns } from './shell.mjs'
 import { baseCss, homeCss } from './styles.mjs'
@@ -144,11 +144,9 @@ function videoGraph(content, shared, locale, poster, pageUrl) {
 // 接单广告片指南目前只有中英两版（同分镜课、对比总表，日文页不接）。
 const HOME_GUIDE_LINKS = {
   'zh-CN': {
-    priceCalc: { path: '/tools/ai-video-cost-calculator', label: '算一条 30 秒 AI 广告片要花多少钱' },
     flowSteps: { path: '/docs/start/first-project', label: '从接活到交片，八步怎么走' },
   },
   en: {
-    priceCalc: { path: '/tools/ai-video-cost-calculator', label: 'Estimate a 30-second AI ad cost' },
     flowSteps: { path: '/docs/start/first-project', label: 'From client brief to final cut in 8 steps' },
   },
 }
@@ -156,35 +154,36 @@ const HOME_GUIDE_LINKS = {
 const QUICKSTART_GUIDE_ENTRIES = {
   'zh-CN': [
     { path: '/docs/start/first-project', label: '从接活到交片，八步怎么走' },
-    { path: '/tools/ai-video-cost-calculator', label: '30 秒广告片成本计算器' },
+    { path: '/pricing', label: '每个模型的单价' },
     { path: '/docs/guides/send-to-jianying', label: '送进剪映接着剪' },
   ],
   en: [
     { path: '/docs/start/first-project', label: '8-step AI ad workflow' },
-    { path: '/tools/ai-video-cost-calculator', label: '30s AI ad cost calculator' },
+    { path: '/pricing', label: 'Price of each model' },
     { path: '/docs/guides/send-to-jianying', label: 'Send shots to Jianying' },
   ],
 }
 
 function renderCost(content, locale) {
   const { yours, price } = content
-  const calculator = HOME_GUIDE_LINKS[locale]?.priceCalc
-  const links = [{ path: '/pricing', label: price.more }, calculator].filter(Boolean)
-    .map((item) => `<a class="text-link" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)} →</a>`).join('')
-  return `<section class="block centered" id="price" aria-labelledby="price-title">
-  <div class="wrap">
-    <h2 id="price-title">${lines(yours.titleLines)}</h2>
-    <p class="section-intro">${escapeText(yours.body)}</p>
-    ${renderPriceExamples(locale)}
+  return `<section class="block" id="price" aria-labelledby="price-title">
+  <div class="wrap pair">
+    <div class="words">
+      <h2 id="price-title">${lines(yours.titleLines)}</h2>
+      <p class="body">${escapeText(yours.body)}</p>
+      <p class="body">${escapeText(yours.beforeYouPay)}</p>
+    </div>
+    <figure class="shot">${shotImg(homeShot('send-price', locale), yours.shotAlt)}</figure>
   </div>
 </section>
 <section class="block" aria-labelledby="same-models-title">
   <div class="wrap reading">
-    <div class="stack">
+    <div class="words">
       <h2 id="same-models-title">${lines(price.titleLines)}</h2>
       <p class="body">${escapeText(price.body)}</p>
+      <div class="actions"><a class="text-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(price.more)} →</a></div>
     </div>
-    <div class="stack">${renderPriceTable(locale)}<div class="actions">${links}</div></div>
+    ${renderPriceTable(locale)}
   </div>
 </section>`
 }

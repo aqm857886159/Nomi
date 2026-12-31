@@ -172,7 +172,7 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
       'scripts/marketing/serving-contract.test.mjs',
       'scripts/marketing/docs-site.node-test.mjs',
       'scripts/marketing/home-features-quickstart-resources.node-test.mjs',
-      'scripts/marketing/calculator-changelog.node-test.mjs',
+      'scripts/marketing/changelog.node-test.mjs',
       'scripts/marketing/page-dates.node-test.mjs',
       'scripts/site/released-version.node-test.mjs',
       'scripts/check-site-live-demos.node-test.mjs',

@@ -191,6 +191,36 @@ test('5xx 重试后成功；403 不重试（权限问题不能被重试掩盖）
   assert.equal(forbiddenCalls, 1)
 })
 
+test('接口限流：等到重置时刻再取，取到照常判；时限内等不到写「没查成」且不放行', async () => {
+  const now = Date.parse('2026-12-31T16:55:04Z')
+  const limited = (resetAt) => ({
+    ok: false,
+    status: 403,
+    headers: new Headers({ 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(resetAt / 1000) }),
+    json: async () => ({ message: 'API rate limit exceeded for installation.' }),
+  })
+  const audit = async (resetAt) => {
+    let clock = now
+    const waits = []
+    const report = await auditCiAnnotations({
+      repository: 'owner/repo',
+      runId: '123',
+      token: 'test-token',
+      allowlist: { schemaVersion: 1, entries: [] },
+      fetchImpl: async () => (clock < resetAt ? limited(resetAt) : response({ jobs: [] })),
+      retryOptions: { waitForRateLimitUntil: now + 62 * 60_000, now: () => clock, sleep: async (ms) => { waits.push(ms); clock += ms } },
+    })
+    return { report, waits }
+  }
+  const waited = await audit(now + 20 * 60_000)
+  assert.equal(waited.report.passed, true)
+  assert.deepEqual(waited.waits, [20 * 60_000 + 1_000])
+  const tooLong = await audit(now + 90 * 60_000)
+  assert.equal(tooLong.report.passed, false)
+  assert.match(tooLong.report.error.message, /^没查成，GitHub 限流/)
+  assert.deepEqual(tooLong.waits, [])
+})
+
 test('rejects malformed allowlist expiry instead of creating a permanent warning bypass', () => {
   assert.throws(
     () =>

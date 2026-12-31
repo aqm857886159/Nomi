@@ -53,7 +53,7 @@ for (let lead = 0x81; lead < 0xf0; lead += 1) for (let trail = 0x40; trail < 0xf
 const isJapanese = (char) => char <= '\u30ff' || JIS.has(char)
 const isWide = (char) => char.codePointAt(0) > 0x2e7f || /[\u2190-\u2bff]/.test(char)
 
-/** 一页标题里的字，大字和小一号的标题分开。总价会随手一拨就变，数字给全。 */
+/** 一页标题里的字，大字和小一号的标题分开。 */
 export function titleLetters(html) {
   const big = new Set()
   const title = new Set()
@@ -61,7 +61,6 @@ export function titleLetters(html) {
   for (const [, tag, attributes, inner] of body.matchAll(/<(h1|h2|[a-z]+(?=[^>]*\sclass="[^"]*\bt-(?:big|title)\b))\b([^>]*)>([\s\S]*?)<\/\1>/g)) {
     const isBig = tag === 'h1' || /\bt-big\b/.test(attributes)
     for (const char of letters(inner)) (isBig ? big : title).add(char)
-    if (!/^h[12]$/.test(tag)) for (const char of '0123456789$.,') big.add(char)
   }
   return { big, title }
 }

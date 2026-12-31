@@ -112,13 +112,13 @@ So viel haben die Bilder im Handcreme-Spot gekostet, einmal von Anfang bis Ende 
 
 Wiederholungen kommen dazu, Gespräche mit dem Assistenten auch: Die fünf Nachrichten, mit Gemini 4 Neon, kosteten nach Listenpreis rund $1.50.
 
-In 720p würden dieselben Bilder rund $0.64 kosten. Der Videopreis ist der öffentliche Preis von APIMart vom 25. Dezember 2026; das Foto ist der Betrag, der uns wirklich berechnet wurde. Preise ändern sich, richte dich also nach der Schätzung&nbsp;in&nbsp;der&nbsp;App.
+Der Videopreis ist der öffentliche Preis von APIMart vom 25. Dezember 2026; das Foto ist der Betrag, der uns wirklich berechnet wurde. Preise ändern sich, richte dich also nach der Schätzung&nbsp;in&nbsp;der&nbsp;App.
 
 Beim eingebauten APIMart steht die Schätzung neben dem Senden-Knopf. Standardmäßig wird nichts ausgegeben, bevor du zustimmst, und gesendet wird genau das, was du freigibst.
 
 > **Hinweis:** Du nutzt immer deinen eigenen Schlüssel und bezahlst den Anbieter direkt. Nomi schaltet sich nicht dazwischen und verkauft nichts weiter, und du kannst jeden Anbieter gegen deinen eigenen tauschen. Der APIMart-Link auf dieser Seite enthält einen Empfehlungscode.
 
-Auf Englisch: [Preisliste](https://nomiaqm.com/en/pricing) · [Kostenrechner](https://nomiaqm.com/en/tools/ai-video-cost-calculator)
+Auf Englisch: [Preisliste](https://nomiaqm.com/en/pricing)
 
 ## Herunterladen und installieren
 

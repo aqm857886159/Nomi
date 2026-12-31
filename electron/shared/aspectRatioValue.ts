@@ -154,7 +154,7 @@ function widthHeightOf(value: unknown): WidthHeight | null {
   return readAspectRatioGeometry(normalizeAspectRatioToWH(value));
 }
 
-const isPixelSize = (size: WidthHeight): boolean => Math.min(size.width, size.height) >= PIXEL_MIN_SIDE;
+export const isPixelSize = (size: WidthHeight): boolean => Math.min(size.width, size.height) >= PIXEL_MIN_SIDE;
 
 /**
  * 「自动 + 分辨率档」的选项（`auto_720p` / `auto_2k`，Runway 的 Wan 3.0、Seedream 5 Pro、Grok Imagine）。

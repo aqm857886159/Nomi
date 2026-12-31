@@ -13,6 +13,10 @@
     { "path": "src/workbench/generationCanvas/model/pushDownGrownCard.ts", "reason": "结果回来卡长高后谁该往下让：同一列、分组框整块、用户自己叠的不动、不进撤销栈，是 Nomi 画布摆放的领域规则；占地与间距用现有算法。" },
     { "path": "src/workbench/generationCanvas/store/makeRoomForGrownResult.ts", "reason": "结果回来卡长高后谁该往下让：同一列、分组框整块、用户自己叠的不动、不进撤销栈，是 Nomi 画布摆放的领域规则；占地与间距用现有算法。" },
     {
+      "path": "src/workbench/timeline/replaceClipWithTake.ts",
+      "reason": "镜头换一版时时间轴和剪辑节点上那一段怎么跟着换（位置和长度不动、比例和总长跟新版走）：Nomi 镜头与制作流程的领域语义。量素材复用现有 measureClip，落改动复用时间轴内核。"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/referencePlacementCore.ts",
       "reason": "连着的图落到模型哪一格、卡上和发出去各排第几：首尾帧、参考图、源视频的落槽语义是 Nomi 画布独有的领域规则，从原有两处收成一份，没有可接的通用库。"
     },
@@ -10551,7 +10555,8 @@
         "src/workbench/timeline/TimelineTransitionPicker.tsx",
         "src/workbench/timeline/openTransitionPicker.ts",
         "src/workbench/timeline/timelineTransition.ts",
-        "src/workbench/timeline/timelineVisualFeedback.ts"
+        "src/workbench/timeline/timelineVisualFeedback.ts",
+        "electron/shared/timeline/transitionRules.ts"
       ],
       "alternativesChecked": [
         {
@@ -10650,7 +10655,8 @@
       "paths": [
         "src/workbench/preview/previewAudioOutput.ts",
         "src/workbench/preview/usePreviewBgmPlayback.ts",
-        "src/workbench/timeline/clipAudio.ts"
+        "src/workbench/timeline/clipAudio.ts",
+        "electron/shared/timeline/clipAudio.ts"
       ],
       "alternativesChecked": [
         {
@@ -10684,7 +10690,10 @@
         "src/workbench/timeline/clipFraming.ts",
         "src/workbench/timeline/framingTarget.ts",
         "src/workbench/timeline/overlayTransform.ts",
-        "src/workbench/timeline/timelineClipPreview.ts"
+        "src/workbench/timeline/timelineClipPreview.ts",
+        "electron/shared/timeline/clipFraming.ts",
+        "electron/shared/timeline/mediaFrames.ts",
+        "src/workbench/preview/PreviewScreeningStage.tsx"
       ],
       "alternativesChecked": [
         {

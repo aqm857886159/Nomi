@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { buildClipFromGenerationNode, applyRegeneratedResultToClip, generationTimelineIncoming } from './buildClipFromGenerationNode'
+import {
+  applyRegeneratedResultToClip,
+  buildClipFromGenerationNode,
+  generationTimelineIncoming,
+  resolveTakeReplacementMedia,
+} from './buildClipFromGenerationNode'
 import type { GenerationCanvasNode, GenerationNodeResult } from './generationCanvasTypes'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 
@@ -153,38 +158,47 @@ function result(over: Partial<GenerationNodeResult>): GenerationNodeResult {
 }
 
 describe('applyRegeneratedResultToClip 备好新产物（位置和露出多长归内核）', () => {
-  it('image clip 只换 URL，时长/位置/offset 不动', () => {
-    const clip = videoClip({ type: 'image', frameCount: 90, endFrame: 100, startFrame: 10 })
-    const next = applyRegeneratedResultToClip(clip, result({ type: 'image', providerUrl: 'https://cdn/x.png' }), 30)
+  const apply = (clip: TimelineClip, nextResult: GenerationNodeResult, fps = 30) =>
+    applyRegeneratedResultToClip(clip, nextResult, fps, resolveTakeReplacementMedia(nextResult))
+
+  it('image clip 只换 URL，时长/位置/offset 不动，同步剥离旧比例并按新版比例更新', () => {
+    const clip = videoClip({ type: 'image', frameCount: 90, endFrame: 100, startFrame: 10, sourceAspectRatio: 16 / 9 })
+    const next = apply(clip, result({ type: 'image', providerUrl: 'https://cdn/x.png' }), 30)
     expect(next.url).toBe('https://cdn/x.png')
     expect(next.frameCount).toBe(90)
     expect(next.startFrame).toBe(10)
     expect(next.endFrame).toBe(100)
+    expect(next.sourceAspectRatio).toBeUndefined()
+    const withRatio = applyRegeneratedResultToClip(clip, result({ type: 'image', providerUrl: 'https://cdn/y.png' }), 30, {
+      sourceAspectRatio: 9 / 16,
+      durationSeconds: undefined,
+    })
+    expect(withRatio.sourceAspectRatio).toBe(9 / 16)
   })
 
   it.each([['变短', 3, 90], ['变长', 8, 240]])('video %s：素材总长按新产物算，位置和入点不碰', (_name, durationSeconds, frameCount) => {
     const clip = videoClip({ offsetStartFrame: 30 })
-    expect(applyRegeneratedResultToClip(clip, result({ providerUrl: 'https://cdn/v.mp4', durationSeconds }), 30)).toEqual({ ...clip, url: 'https://cdn/v.mp4', frameCount })
+    expect(apply(clip, result({ providerUrl: 'https://cdn/v.mp4', durationSeconds }), 30)).toEqual({ ...clip, url: 'https://cdn/v.mp4', frameCount })
   })
 
   it('配乐重新生成成 9 秒 → 素材总长 9 秒，不是默认的 5 秒（轴上露出多长见 timelineFollow.test.ts）', () => {
     const song = videoClip({ type: 'audio', frameCount: 450, endFrame: 460 })
-    expect(applyRegeneratedResultToClip(song, result({ type: 'audio', url: 'nomi-local://b.mp3', durationSeconds: 9 }), 30))
+    expect(apply(song, result({ type: 'audio', url: 'nomi-local://b.mp3', durationSeconds: 9 }), 30))
       .toEqual({ ...song, url: 'nomi-local://b.mp3', frameCount: 270 })
   })
 
   it('无可用产物 → 原样返回', () => {
     const clip = videoClip()
-    expect(applyRegeneratedResultToClip(clip, result({}), 30)).toBe(clip)
+    expect(apply(clip, result({}), 30)).toBe(clip)
   })
 
   it('图片段（拿图占位的那一镜）后来出了视频 → 留着原来那张图', () => {
     const clip = videoClip({ type: 'image', url: 'nomi-local://still.jpg', thumbnailUrl: 'nomi-local://still.jpg' })
-    expect(applyRegeneratedResultToClip(clip, result({ type: 'video', url: 'nomi-local://new.mp4', durationSeconds: 8 }), 30)).toBe(clip)
+    expect(apply(clip, result({ type: 'video', url: 'nomi-local://new.mp4', durationSeconds: 8 }), 30)).toBe(clip)
   })
 
   it('视频段来了一张图 → 留着原来的视频，长短也不变', () => {
     const clip = videoClip({ url: 'nomi-local://old.mp4' })
-    expect(applyRegeneratedResultToClip(clip, result({ type: 'image', url: 'nomi-local://new.jpg' }), 30)).toBe(clip)
+    expect(apply(clip, result({ type: 'image', url: 'nomi-local://new.jpg' }), 30)).toBe(clip)
   })
 })

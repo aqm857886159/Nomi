@@ -119,6 +119,7 @@ export const REHEARSAL_ENDPOINTS = Object.freeze({
   'ad-structure-skills-real-model.walk.mjs': { endsAt: 'brain', why: '几份广告结构技能换个产品走一遍：停在报价卡，只花大脑模型的文字费' },
   'agent-param-eval-real-model.walk.mjs': { endsAt: 'brain', why: '写参数评测：生成一律停在付费确认卡，只花大脑模型的文字费' },
   'agent-editing-eval.paid.mjs': { endsAt: 'brain', why: '剪辑评测的 3 次小样：Agent 读时间轴、改时间轴、说话，只花文字模型的钱，不生成媒体' },
+  'chat-thinking-levels.paid.mjs': { endsAt: 'brain', why: '一个聊天模型的思考档实测：低、高两档各一次请求，只花文字模型的钱' },
   'agent-gpt6-responses-real.paid.mjs': { endsAt: 'brain', why: 'GPT-6.1 Sol 走 Responses 的一轮 Agent 任务（3 次大脑请求、2 次工具调用）：只花文字模型的钱，不生成媒体' },
   'agent-long-chat-real.paid.mjs': { endsAt: 'brain', why: '长对话的 token / 时长数字：只花文字模型的钱，不生成媒体' },
   'agent-prompt-language.paid.mjs': { endsAt: 'brain', why: '三条用例都停在草稿（起草提示词语言 + search_library）：只花文字模型的钱，不生成媒体' },
@@ -207,7 +208,7 @@ export function assertPaidRunAllowed(script, env = process.env, isNomiRunning = 
   // 不要 Key 的演练走假钥匙的 env-key 路：不读真实资料目录，所以也不问「用户的 Nomi 开着没有」。
   const envKeyRoute = rehearsal === 'no-key' || paidCredentialSource(env) === 'env-key'
   const wouldCopyProfile = !env.CI && (rehearsal ? rehearsal === 'real-key' && env[SPEND_OPT_IN_ENV] !== '1' : env[SPEND_OPT_IN_ENV] === '1')
-  const refusal = paidRunRefusal(script, { env, nomiRunning: !envKeyRoute && wouldCopyProfile && isNomiRunning() })
+  const refusal = paidRunRefusal(script, { env, nomiRunning: !envKeyRoute && wouldCopyProfile && isNomiRunning(profile) })
   if (refusal) throw new Error(refusal)
   // env-key 路从头到尾不读真实资料目录：没有指纹可记，也就没有「跑后比对」。
   if (envKeyRoute) return { realProfileBefore: null, assertRealProfileUntouched: () => null }

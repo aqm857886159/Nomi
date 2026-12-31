@@ -5,7 +5,7 @@
  * 静帧自己一行之后，它的提示词就只住那一行，镜头上不再留第二份；改稿也改那一行。
  * 文稿方案不走这里：分镜表自己给一镜建首帧（`storyboardPlan.buildShotRowNodes`）。
  */
-import { ASPECT_RATIO_SEMANTIC_KEY } from "../shared/aspectRatioValue";
+import { ASPECT_RATIO_SEMANTIC_KEY, aspectRatioParameter, normalizeAspectRatioToWH } from "../shared/aspectRatioValue";
 import type { StoryboardAuthorFields } from "../shared/agentCapabilities/generationPlanSchemas";
 import { SHOT_STILL_KIND, shotStillId } from "../shared/visualAnchorKind";
 import type { PlanCandidate } from "./executionContract";
@@ -28,10 +28,9 @@ const pictures = (references: unknown, kindOf: AssetKind): unknown[] =>
     return kind === undefined || kind === "image";
   });
 
-const SHAPE_KEYS = [ASPECT_RATIO_SEMANTIC_KEY, "aspect_ratio", "size", "ratio"];
 /** 静帧和它那一镜同一个画幅。 */
 function sameShape(parameters: Record<string, unknown> | undefined) {
-  const shape = SHAPE_KEYS.map((key) => parameters?.[key]).find((value) => typeof value === "string" && /^\d+:\d+$/.test(value));
+  const shape = normalizeAspectRatioToWH(aspectRatioParameter(parameters ?? {}, "display"));
   return shape ? { [ASPECT_RATIO_SEMANTIC_KEY]: shape } : {};
 }
 
@@ -88,7 +87,8 @@ export function withStillEdits(plan: readonly PlanRow[], params: Record<string, 
     const cards = story.anchorIds;
     if (!existing) {
       if (!written(still)) refuseArgument(`${edit.shotId} has no still yet. Next: send firstFramePrompt with the model.`, { field: "firstFramePrompt" });
-      const like = { references: patch.references ?? row.candidate.references, cards: cards ?? row.anchorIds ?? [], parameters: { ...row.candidate.parameters, ...patch.parameters } };
+      // 画幅名字不止一个：原来的和这次写的各自问完再合，这次写的盖过原来的。
+      const like = { references: patch.references ?? row.candidate.references, cards: cards ?? row.anchorIds ?? [], parameters: { ...sameShape(row.candidate.parameters), ...sameShape(patch.parameters) } };
       added.push(stillRow(edit.shotId, still, like, kindOf));
       return [{ shotId: edit.shotId, patch: { ...patch, storyboard: { ...story, anchorIds: [stillId, ...like.cards] } } }];
     }

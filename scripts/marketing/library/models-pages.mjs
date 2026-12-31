@@ -6,7 +6,7 @@ import { buildMetadata } from '../metadata.mjs'
 import {
   MODEL_PRICING_BY_SLUG,
   METASO_PRICING_BY_SLUG,
-  PRICE_CHECKED,
+  MODEL_PRICE_CHECKED,
 } from '../prices.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
 import { escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
@@ -306,7 +306,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     : ''
 
   const makerParts = [editorial.maker, editorial.released].filter(Boolean)
-  const heroPriceAttrs = hasHeroPrice ? ` data-model-hero-price data-checked="${PRICE_CHECKED}"` : ''
+  const heroPriceAttrs = hasHeroPrice ? ` data-model-hero-price data-checked="${MODEL_PRICE_CHECKED}"` : ''
   const heroLede = formatHeroLede(editorial, resolvedEvaluations, locale)
 
   // 首屏：左边模型名、一句话、按钮、三个数；只有一条作品时放右半边，两条及以上在下面铺成整宽的墙。

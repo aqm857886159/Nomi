@@ -112,13 +112,13 @@ Isto é o que custaram as imagens do anúncio de creme para as mãos, feitas uma
 
 Refazer cenas é à parte, e conversar com o assistente também: aquelas cinco mensagens, no Gemini 4 Neon, saíram por cerca de $1.50 a preço de tabela.
 
-Em 720p, as mesmas imagens custariam cerca de $0.64. A tarifa de vídeo é o preço público da APIMart em 25 de dezembro de 2026; a foto é o valor que realmente nos foi cobrado. Os preços mudam, então siga a estimativa&nbsp;do&nbsp;app.
+A tarifa de vídeo é o preço público da APIMart em 25 de dezembro de 2026; a foto é o valor que realmente nos foi cobrado. Os preços mudam, então siga a estimativa&nbsp;do&nbsp;app.
 
 Com a APIMart integrada, a estimativa aparece ao lado do botão de enviar. Por padrão, nada é gasto até você aprovar, e o que é enviado é exatamente o que você aprovou.
 
 > **Transparência:** você sempre usa sua própria chave e paga direto ao provedor. O Nomi não fica no meio nem revende nada, e você pode trocar qualquer provedor pelo seu. O link da APIMart nesta página contém um código de indicação.
 
-Em inglês: [tabela de preços](https://nomiaqm.com/en/pricing) · [calculadora de custo](https://nomiaqm.com/en/tools/ai-video-cost-calculator)
+Em inglês: [tabela de preços](https://nomiaqm.com/en/pricing)
 
 ## Baixar e instalar
 

@@ -3,21 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { renderCalculatorPage } from './calculator-page.mjs'
 import { loadReleaseEntries, parseReleaseNote, renderChangelogPage } from './changelog-page.mjs'
 import { shared } from './content.mjs'
-import {
-  CALCULATOR_CATALOG,
-  CALCULATOR_CHECKED,
-  CALCULATOR_DEFAULT_STATE,
-  PRICE_CHECKED,
-  SNAPSHOT_CALCULATOR_ROWS,
-  buildCalculatorCatalog,
-  computeCalculatorEstimate,
-  parseUsdRate,
-  renderPriceCalculator,
-} from './prices.mjs'
-import { renderPricingPage } from './pricing-page.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const officialReleaseVersions = fs.readdirSync(path.join(repoRoot, 'docs/release-notes'))
@@ -33,94 +20,6 @@ const officialReleaseVersions = fs.readdirSync(path.join(repoRoot, 'docs/release
   })
 const latestVersion = officialReleaseVersions[0]
 const runtimeFacts = shared
-const rateOf = (id) => {
-  const row = SNAPSHOT_CALCULATOR_ROWS.find((item) => item.id === id)
-  assert.ok(row, `pricing row ${id} exists in SNAPSHOT_CALCULATOR_ROWS`)
-  return parseUsdRate(row.apimart)
-}
-
-test('calculator video options dynamically mirror every unit===second row in SNAPSHOT_CALCULATOR_ROWS', () => {
-  const expectedIds = SNAPSHOT_CALCULATOR_ROWS.filter((row) => row.unit === 'second').map((row) => row.id)
-  assert.deepEqual(
-    CALCULATOR_CATALOG.videos.map((v) => v.id),
-    expectedIds,
-  )
-  assert.equal(CALCULATOR_CATALOG.videos.length, 13)
-})
-
-test('calculator arithmetic case 1: default 30s ad matches formula from priceSnapshot.json with a single date on the page', () => {
-  const est = computeCalculatorEstimate(CALCULATOR_DEFAULT_STATE)
-  const expectedVideo = 6 * 5 * 2 * rateOf('kling-3-720p')
-  const expectedImage = 6 * 2 * rateOf('seedream-5-5-2k')
-  const expectedTotal = expectedVideo + expectedImage
-  const expectedPerSecond = expectedTotal / (6 * 5)
-
-  assert.equal(est.formatted.videoCost, `$${expectedVideo.toFixed(2)}`)
-  assert.equal(est.formatted.imageCost, `$${expectedImage.toFixed(2)}`)
-  assert.equal(est.formatted.total, `$${expectedTotal.toFixed(2)}`)
-  assert.equal(est.formatted.perSecond, `$${expectedPerSecond.toFixed(2)}`)
-
-  for (const locale of ['zh-CN', 'en']) {
-    const html = renderCalculatorPage(locale, runtimeFacts)
-    assert.ok(html.includes(est.formatted.total), `${locale} static HTML renders default total`)
-    assert.ok(html.includes(est.formatted.perSecond), `${locale} static HTML renders per-second rate`)
-    assert.ok(html.includes(CALCULATOR_CHECKED), `${locale} static HTML includes CALCULATOR_CHECKED`)
-    assert.ok(!html.includes(PRICE_CHECKED), `${locale} calculator page carries only one date (no stale ${PRICE_CHECKED})`)
-    assert.ok(!html.includes('priceSnapshot.json'), `${locale} calculator page hides internal filename`)
-    assert.ok(html.includes('<nav class="crumbs"'), `${locale} calculator keeps breadcrumbs`)
-    assert.ok(!html.includes('class="eyebrow"'), `${locale} calculator omits duplicate eyebrow`)
-    const footerHtml = /<footer class="footer"[\s\S]*?<\/footer>/.exec(html)?.[0] ?? ''
-    assert.ok(!footerHtml.includes('Nomi/releases"'), `${locale} footer omits duplicate GitHub Releases link`)
-  }
-})
-
-test('calculator arithmetic case 2: Seedance 2.5 at 10s per shot matches priceSnapshot.json', () => {
-  const est = computeCalculatorEstimate({
-    ...CALCULATOR_DEFAULT_STATE,
-    preset: 'custom',
-    shots: 12,
-    secs: 10,
-    video: 'seedance-2-5-720p',
-    image: 'nano-banana-pro-2k',
-  })
-  const expectedVideo = 12 * 10 * 2 * rateOf('seedance-2-5-720p')
-  const expectedImage = 12 * 2 * rateOf('nano-banana-pro-2k')
-  const expectedTotal = expectedVideo + expectedImage
-
-  assert.equal(est.seconds, 120)
-  assert.equal(est.formatted.videoCost, `$${expectedVideo.toFixed(2)}`)
-  assert.equal(est.formatted.total, `$${expectedTotal.toFixed(2)}`)
-  assert.equal(est.formatted.perSecond, `$${(expectedTotal / 120).toFixed(2)}`)
-})
-
-test('calculator arithmetic case 3: no keyframes computes video-only cost', () => {
-  const est = computeCalculatorEstimate({
-    ...CALCULATOR_DEFAULT_STATE,
-    image: 'none',
-    music: false,
-  })
-  const expectedVideo = 6 * 5 * 2 * rateOf('kling-3-720p')
-  assert.equal(est.image, null)
-  assert.equal(est.music, null)
-  assert.equal(est.imageCost, 0)
-  assert.equal(est.musicCost, 0)
-  assert.equal(est.formatted.total, `$${expectedVideo.toFixed(2)}`)
-  assert.equal(est.formatted.perSecond, `$${(expectedVideo / 30).toFixed(2)}`)
-})
-
-test('counterexample: removing a model from SNAPSHOT_CALCULATOR_ROWS removes it from the calculator instead of showing 0', () => {
-  const removedId = 'seedance-2-5-720p'
-  const reducedRows = SNAPSHOT_CALCULATOR_ROWS.filter((row) => row.id !== removedId)
-  const reducedCatalog = buildCalculatorCatalog(reducedRows)
-  assert.ok(!reducedCatalog.videos.some((v) => v.id === removedId), 'deleted model disappears from catalog')
-  const html = renderPriceCalculator('zh-CN', { catalog: reducedCatalog })
-  assert.ok(!html.includes(`data-calc-video="${removedId}"`), 'deleted model disappears from rendered HTML')
-  assert.throws(
-    () => computeCalculatorEstimate({ ...CALCULATOR_DEFAULT_STATE, video: removedId }, reducedCatalog),
-    /Unknown calculator video model/,
-    'deleted model never silently computes 0',
-  )
-})
 
 test('changelog loads official releases only, computes counts dynamically, and separates zh/en properly', () => {
   const entries = loadReleaseEntries()
@@ -186,9 +85,3 @@ test('changelog omits date when neither body nor git tag has one (never fabricat
   assert.equal(parsed.date, '')
 })
 
-test('pricing page links to the cost calculator in both locales without hardcoded prices', () => {
-  const zhPricing = renderPricingPage('zh-CN', runtimeFacts)
-  const enPricing = renderPricingPage('en', runtimeFacts)
-  assert.ok(zhPricing.includes('href="/tools/ai-video-cost-calculator"'))
-  assert.ok(enPricing.includes('href="/en/tools/ai-video-cost-calculator"'))
-})

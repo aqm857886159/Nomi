@@ -29,12 +29,14 @@ export const japanese = {
   stepLabels: { script: '脚本', storyboard: '絵コンテ', reference: '画づくり', layer: '修正', sound: '音', formats: '納品' },
   price: {
     titleLines: ['同じモデルでも、', '料金に差が出ます'],
-    body: 'APIMartのキーがひとつあれば、動画・画像・音楽の主要モデルを使えます。生成する前に、カットごとに費用の目安がわかります。',
+    body: 'APIMartのキーがひとつあれば、動画・画像・音楽の主要モデルを使えます。',
     more: '料金表と出典を見る',
   },
   yours: {
     titleLines: ['月額料金は不要、', '接続先も自由です'],
     body: 'APIキーを使うか、中継サービスを通すか、手元でComfyUIを動かすか。作品に合わせて選べます。プロジェクトも完成映像も自分のパソコンに残ります。',
+    beforeYouPay: 'モデルと解像度を選ぶと、今回かかる費用の目安が生成ボタンに表示されます。押す前に確認できます。見積もれないときは「No estimate」と表示され、公開料金のない中継サービスでは金額が出ません。',
+    shotAlt: '最初と最後のフレームとプロンプトを入れた画面。生成ボタンに「about 7.1 credits」と表示されている',
   },
   flow: {
     titleLines: ['カットを重ねて、', 'ひとつの物語に'],
@@ -55,7 +57,7 @@ export const japanese = {
     submit: 'プロジェクトについて相談する',
   },
   footer: {
-    sitemapLabel: 'サイト内のリンク', pricing: '料金', calculator: '費用計算（英語）', changelog: '更新履歴（英語）',
+    sitemapLabel: 'サイト内のリンク', pricing: '料金', changelog: '更新履歴（英語）',
     faq: 'よくある質問', alternatives: 'LibTVとの比較（英語）', docs: 'ガイド', community: 'コミュニティ',
     openSource: 'GitHubでソースを見る', license: 'オープンソース · AGPL-3.0', locale: '简体中文',
   },
