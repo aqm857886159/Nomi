@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import { applyStarterFlowToCanvas } from '../../library/libraryStarterFlows'
 import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { applyCanvasToolCall } from '../agent/applyCanvasToolCall'
@@ -7,6 +7,7 @@ import { computeMediaMetaPatch, resolveNodeVisualSize } from '../nodes/nodeSizin
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 
 // 摆卡时一张卡占多大只有一处说了算：旁边是竖图时，助手摆卡、复制、粘贴、模板落下都不压它；打开老项目一张都不挪。
+import { registerCanvasViewMeasure } from '../store/canvasVisibleArea'
 vi.mock('../agent/availableModels', async (importOriginal) => ({
   ...await importOriginal<typeof import('../agent/availableModels')>(),
   listAvailableModelsForAgent: vi.fn(async () => []),
@@ -74,6 +75,9 @@ beforeEach(() => { open([]); imported = 0 })
 
 describe('旁边有竖图时新摆的卡不压它', () => {
   it('模板落下：三张竖图做竖屏片，三张成一列、谁也不压', async () => {
+    // 画布在屏上时，新卡会被挪进看得见的那一块：模板自己排好的一列不许被它拆散。
+    const unregister = registerCanvasViewMeasure(() => ({ stage: { width: 1280, height: 933 }, free: { left: 0, top: 0, width: 1280, height: 840 } }))
+    onTestFinished(unregister)
     const project = { binding: { projectId: 'project-a', immutableProjectUuid: 'uuid-a', projectGeneration: 1 }, signal: new AbortController().signal, assertCurrent: () => undefined } as unknown as ProjectExecutionContext
     expect(await applyStarterFlowToCanvas('starter-three-pics-vertical-film', project, { x: 100, y: 100 }, ((key: string) => key) as never)).toBe(true)
     // 画出来以后卡片会按图的真实比例长高：没记尺寸的补上再量。

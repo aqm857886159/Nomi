@@ -291,7 +291,8 @@ export async function applyStarterFlowToCanvas(
       let nextY = position.y
       const sourceIds = imported.map((asset) => {
         rows.push(nextY)
-        const id = addAssetLibraryNode(asset, { x: position.x, y: nextY }, 'shots')
+        // position 在已有内容右边，这一列是模板自己排的：照用，不让「挪进看得见的地方」把它拆散。
+        const id = addAssetLibraryNode(asset, { x: position.x, y: nextY }, 'shots', true)
         nextY += occupiedSize(canvas().nodes.find((node) => node.id === id)!).height + NODE_RENDER_SAFETY
         return id
       })
