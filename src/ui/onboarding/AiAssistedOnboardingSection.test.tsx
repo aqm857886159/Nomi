@@ -17,7 +17,7 @@ import i18n from '../../i18n'
 import { AiAssistedOnboardingSection } from './AiAssistedOnboardingSection'
 import type { ModelSettingsHomeConnection } from './ModelSettingsHome'
 import { OnboardingDrawer } from './OnboardingDrawer'
-import { useIntegrationHandoffs } from './useOnboardingDrawerCatalog'
+import * as catalogHooks from './useOnboardingDrawerCatalog'
 
 const createdAt = '2026-12-20T09:00:00Z'
 const run: DesktopHttpCertificationRun = {
@@ -77,7 +77,7 @@ function Section(props: {
   runs: DesktopHttpCertificationRun[]
   connections: ModelSettingsHomeConnection[]
 }) {
-  const { assistedSession } = useIntegrationHandoffs(true, refresh, vi.fn())
+  const { assistedSession } = catalogHooks.useIntegrationHandoffs(true, refresh, vi.fn())
   return <AiAssistedOnboardingSection session={assistedSession} {...props} />
 }
 
@@ -303,6 +303,39 @@ it('keeps B’s progress on home when an unrelated verification list resolves af
   expect(progress()?.dataset.assistedOnboardingProgress).toBe('running')
   expect(progress()?.textContent).toContain('Relay B')
   expect(progress()?.querySelector('[data-connection-save-notice]')?.textContent).toContain(i18n.t('modelSetup.credentialSavedNoModels'))
+})
+
+it('keeps A pending after B completes until the user explicitly reopens model settings', async () => {
+  const navigation = vi.spyOn(catalogHooks, 'useIntegrationHandoffNavigation')
+  const a = { ...first, ownerClientId: 'nomi', target: 'verification' as const }
+  const b = { ...a, requestId: 'two', sessionId: 'second' }
+  handoffs = [a, b]
+  const ready = (id: string) => ({
+    id, kind: 'comfyui-workflow', ownerClientId: 'nomi', stage: 'ready_to_certify', revision: 2, config: { name: id },
+  })
+  const start = vi.fn(async () => ({ ...ready(b.sessionId), stage: 'completed', revision: 3 }))
+  vi.stubGlobal('nomiDesktop', {
+    modelCatalog: { snapshot: async () => ({ revision: 1, vendors: [], models: [], mappings: [] }) },
+    onboarding: {
+      integrationHandoffList: async () => [...handoffs],
+      integrationSessionGet: async (id: string) => ready(id),
+      integrationSessionStartSelfCheck: start,
+      integrationHandoffAck: async (requestId: string) => {
+        handoffs = handoffs.filter(item => item.requestId !== requestId)
+        return { ok: true }
+      },
+    },
+  })
+  await drawer()
+  await act(async () => navigation.mock.results.at(-1)!.value.openVerificationHandoff({ vendorKey: 'comfyui-local', handoff: b }))
+  const action = () => document.querySelector<HTMLButtonElement>('[data-self-check-start]')
+  await act(async () => action()!.click())
+  expect(start).toHaveBeenCalledExactlyOnceWith({ sessionId: b.sessionId, expectedRevision: b.revision })
+  expect(handoffs).toEqual([a])
+  expect(action()).toBeNull()
+  await act(async () => root.render(<MantineProvider env="test"><OnboardingDrawer homeRequest={1} /></MantineProvider>))
+  expect(action()?.disabled).toBe(false)
+  expect(document.body.textContent).toContain(a.sessionId)
 })
 
 it.each([false, true])('shows B’s progress and empty discovery on home over an unrelated pending self-check (early retirement=%s)', async early => {

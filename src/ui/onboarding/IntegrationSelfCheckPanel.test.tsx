@@ -78,6 +78,18 @@ const back = 'data-self-check-back'
 const startButton = 'data-self-check-start'
 
 describe('integration self-check exit', () => {
+  it('carries the saved connection and only an acknowledged ready revision when returning to edit', async () => {
+    const saved = { ...workflow, config: { ...workflow.config, workflowVendorKey: 'comfyui-2' } }
+    const { onBack, ack, click } = await mount(async () => saved)
+    await click(back)
+    expect(onBack).toHaveBeenCalledWith(expect.objectContaining({
+      workflowVendorKey: 'comfyui-2', resume: { sessionId: handoff.sessionId, revision: handoff.revision },
+    }))
+    ack.mockResolvedValueOnce({ ok: false })
+    await click(header)
+    expect(onBack.mock.calls.at(-1)?.[0].resume).toBeUndefined()
+  })
+
   it.each(['zh-CN', 'en'])('acknowledges real generation and possible cost before the ComfyUI action (%s)', async (language) => {
     const previous = i18n.language
     try {

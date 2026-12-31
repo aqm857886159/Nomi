@@ -6,8 +6,16 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { ModelSettingsPageSurface } from './ModelSettingsPageSurface'
 import { integrationSelfCheckOutcome } from './integrationSelfCheckOutcome'
 import { comfyVerificationUnavailable, matchesComfyProjection, matchesVerification, type IntegrationVerificationHandoff } from './comfyuiVerification'
+import type { WorkflowResume } from './modelSettingsNavigation'
 
-export type SelfCheckBackPayload = { modelKey?: string; baseUrl?: string; requestId: string }
+export type SelfCheckBackPayload = {
+  modelKey?: string
+  baseUrl?: string
+  requestId: string
+  isWorkflow?: boolean
+  workflowVendorKey?: string
+  resume?: WorkflowResume
+}
 
 type Props = {
   handoff: IntegrationVerificationHandoff
@@ -120,10 +128,15 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
     setError('')
     try {
       // An already-removed request is safe to leave. A rejected ack can still return on the next poll.
-      await bridge?.onboarding?.integrationHandoffAck?.(handoff.requestId)
+      const ack = await bridge?.onboarding?.integrationHandoffAck?.(handoff.requestId)
       const modelKey = String(config.modelKey || '').trim() || undefined
       const baseUrl = origin.trim() || undefined
-      onBack({ modelKey, baseUrl, requestId: handoff.requestId })
+      const resume = isWorkflow && ack?.ok && matchesComfyProjection(session, handoff, 'ready')
+        ? { sessionId: handoff.sessionId, revision: handoff.revision } : undefined
+      onBack({
+        modelKey, baseUrl, requestId: handoff.requestId,
+        ...(isWorkflow ? { isWorkflow, workflowVendorKey: String(config.workflowVendorKey || '').trim() || undefined, resume } : {}),
+      })
     } catch {
       setError(t('modelSetup.integrationSelfCheckBackFailed'))
     } finally {
