@@ -86,7 +86,7 @@ const isValidationInfrastructure = (path, pullRequest) =>
 // 后两个此前不在名单里，于是「只改一份 Agent 说明」的 PR 被判成 isolated_change 而不是 docs_only，
 // 两格核心冒烟在纯文档 diff 上照跑（2026-09-22 #843 实测）。**只认根目录**：src/**/CLAUDE.md
 // 那二十来份贴着代码住，继续走 fail-safe 的常规判定，不在本条放宽范围内。
-// 根目录其余 .md（CHANGELOG / CLA / Design / CODEX-REPORT / MARKET-RESEARCH）性质相同但
+// 根目录其余 .md（CHANGELOG / CLA / Design）性质相同但
 // 本次不放宽——漏判只是多跑一遍冒烟（安全方向），加进来才需要逐个论证没有门岗挂着它们。
 const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUDE\.md$)/
 
@@ -113,8 +113,8 @@ const STATIC_CHECK_FILES = new Set([
 // 默认值反过来：**认不出的路径一律跑全量**，再按事故顺序逐个加性质测试；认得出 = 下面这几类里的某一类。
 // 往这里加一类之前先问「这类路径的改动真的只会影响同目录 sibling 测试吗」，不确定就别加。
 const RECOGNIZED_ROOT_PATTERNS = [
-  /^(?:src|electron|scripts|tests|evals|skills|agent-skills|public|assets|infra|worker|workers|experiments|artifacts|\.claude|\.agents|\.codex|\.superpowers|\.design-sync)\//,
-  /^(?:index|design-lab|director-lab)\.html$/,
+  /^(?:src|electron|scripts|tests|evals|skills|agent-skills|public|assets|infra|worker|workers|experiments|artifacts|\.claude|\.agents|\.codex|\.design-sync)\//,
+  /^(?:index|design-lab)\.html$/,
   /^[^/]+\.md$/,
   /^(?:LICENSE|\.gitignore|\.gitattributes|\.prettierignore|\.prettierrc\.json|\.mcp\.json)$/,
 ]
@@ -122,7 +122,7 @@ const RECOGNIZED_ROOT_PATTERNS = [
 // 只有静态检查读的清单：Contracts 每轮都跑，它就是判它们的那道门。以前没登记，合并请求一碰就按「不认识」开全套
 // （30 天 60 轮只因为 eslint-suppressions.json）。主干不收窄，照旧全开。
 const STATIC_ONLY_ROOT_PATTERNS = [
-  /^(?:eslint-suppressions\.json|dependency-exceptions\.json|\.dependency-cruiser\.mjs|knip\.jsonc|\.rgignore|release-please-config\.json|\.release-please-manifest\.json|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
+  /^(?:eslint-suppressions\.json|\.dependency-cruiser\.mjs|\.rgignore|release-please-config\.json|\.release-please-manifest\.json|\.github\/(?:pull_request_template\.md|dependabot\.yml))$/,
   // 官网的，进不了桌面应用；官网重建由 shouldRunSiteDeployRebuild 开。
   /^(?:marketing-docs\/|(?:wrangler\.json|site-demo\.html|vite\.siteDemo\.config\.ts)$)/,
   ...CONTRACTS_ONLY_INFRASTRUCTURE_PATTERNS,
@@ -131,8 +131,8 @@ const STATIC_ONLY_ROOT_PATTERNS = [
 ]
 
 const PACKAGE_PATTERNS = [
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmrc)$/,
-  /^electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/,
+  /^(?:build\/)?electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
   /^vite\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,
   /^tsconfig[^/]*\.json$/,
   /^electron\/(?:main|preload|runtimePaths|mainProcessLifecycle)\.(?:ts|tsx|js|mjs|cjs)$/,
@@ -153,8 +153,8 @@ const PACKAGE_PATTERNS = [
 // 认不出的新路径照旧开全套，只是不带这台：打包只收 package.json 里写明的那几个目录。
 // 来由：30 天里合并请求上这台真红 6 次，都落在依赖和 MCP 起动链上，入口代码一次都没有；托管的 Mac 常常分不到，一格等着整份都合不了。
 const PULL_REQUEST_PACKAGE_PATTERNS = [
-  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.pnpmrc|\.npmrc)$/,
-  /^electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
+  /^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc)$/,
+  /^(?:build\/)?electron-builder(?:\.[^/]+)?\.(?:cjs|js|json|ya?ml)$/,
   /^(?:build|patches)\//,
   // 界面构建在那台 Mac 上内存撑爆过（12-14），Linux 没红。
   /^vite\.config\.(?:ts|mts|cts|js|mjs|cjs)$/,

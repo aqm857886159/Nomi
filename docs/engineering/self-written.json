@@ -83,6 +83,10 @@
       "reason": "画布节点自己存下的模型显示名：节点上的模型身份，Nomi 独有"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/nodeModelRecord.ts",
+      "reason": "画布卡上记的模型事实：落卡、换模型、付费前比对读同一份记录，记什么由花钱确认语义决定，Nomi 独有"
+    },
+    {
       "path": "electron/productionRun/anchorCheckpoint.ts",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
