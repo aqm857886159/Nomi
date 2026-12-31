@@ -3,6 +3,7 @@
 import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openModalInputLayer } from '../../../design/modalInputLayer'
 import i18n from '../../../i18n'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
@@ -10,6 +11,8 @@ import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { laneViewModel } from '../lane/laneViewModel'
+import { PointButton } from './PointButton'
+import { startPointing, usePointing } from './pointedThings'
 import { pointedReferenceContext } from '../resident/pointedReferenceContext'
 import { V4Queue } from '../v4/AgentPanelV4Cards'
 import { V4AssistantMessage, V4UserBubble } from '../v4/AgentPanelV4Message'
@@ -205,4 +208,16 @@ it.each([['竖的', 900, 1600], ['很宽的', 2100, 900]])('停上去的大图�
     vi.useRealTimers()
     vi.restoreAllMocks()
   }
+})
+
+it('正在「指一处」时按 Esc：上面开着弹层就先关弹层，再按一次才停下', async () => {
+  await show(<PointButton onClick={() => undefined} />)
+  act(startPointing)
+  const press = () => act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+  const closed = vi.fn()
+  const layer = openModalInputLayer(null, { onEscape: () => { closed(); layer.close() } })
+  press()
+  expect([closed.mock.calls.length, usePointing.getState().pointing]).toEqual([1, true])
+  press()
+  expect([closed.mock.calls.length, usePointing.getState().pointing]).toEqual([1, false])
 })

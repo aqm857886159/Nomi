@@ -1,6 +1,7 @@
-import React, { type JSX } from 'react'
+import { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchIconButton } from '../../../design'
+import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import { IconPointer } from '../../../vendor/tablerIcons'
 import { cn } from '../../../utils/cn'
 import { stopPointing, usePointing } from './pointedThings'
@@ -9,17 +10,7 @@ import { stopPointing, usePointing } from './pointedThings'
 export function PointButton({ onClick }: { onClick: () => void }): JSX.Element {
   const { t } = useTranslation()
   const pointing = usePointing((state) => state.pointing)
-  React.useEffect(() => {
-    if (!pointing) return
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return
-      event.preventDefault()
-      event.stopPropagation()
-      stopPointing()
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [pointing])
+  useModalEscapeHandler(pointing, { onEscape: stopPointing })
   return (
     <TooltipProvider delayDuration={250} disableHoverableContent>
       <Tooltip>
