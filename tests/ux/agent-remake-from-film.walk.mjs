@@ -129,7 +129,7 @@ try {
   let cardSeen
   const nod = async (label, button) => {
     await expect(card, `${label}：付费卡在对话里等他`).toBeVisible({ timeout: stationTimeout({ operations: 2 }) })
-    await expect(card.locator(INTERVENTION_CONFIRM), `${label}：按钮写清按下去拍的是哪几镜`).toHaveAccessibleName(button, { timeout: stationTimeout({ operations: 2 }) })
+    await expect(card.locator(INTERVENTION_CONFIRM), `${label}：按钮写清按下去拍的是哪几镜、大概多少钱`).toHaveAccessibleName(new RegExp(`^${button.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · .*\\d`), { timeout: stationTimeout({ operations: 2 }) })
     cardSeen = await proveProbe(card, label)
     await waitForVisualQuiescence(win)
     await walk.snap(label)
@@ -145,15 +145,15 @@ try {
   expect((await hints()).filter((text) => !tableOnly.includes(text)), '新写的几张卡没算进那颗提示里').toEqual([])
   const planned = await lookAtTable(win, seen.tableNodeId)
   await hints()
-  // ⑧ 一笔一笔加得起来；四镜那一笔按每秒价算得出来。
+  // ⑧ 一笔一笔加得起来；四镜那一笔按每秒价算得出来。带着参考图出人物图，官方价目没公开参考图怎么计费，所以写「至少」。
   const cost = planned.locator('[data-testid="remade-cost"]')
   const remadeWords = (key, values) => uiTextWith(locale, `shotTable.remade.${key}`, values)
-  for (const words of [remadeWords('whole', { price: '' }), remadeWords('costReading'), remadeWords('costReferences'), remadeWords('costShots', { count: SHOTS.length }), `${remadeWords('costVoices')} ${remadeWords('costVoicesIncluded')}`, `${remadeWords('costCaptions')} ${remadeWords('costCaptionsLocal')}`]) {
+  for (const words of [remadeWords('wholeAtLeast', { price: '' }), remadeWords('costReading'), remadeWords('costReferences'), remadeWords('costShots', { count: SHOTS.length }), `${remadeWords('costVoices')} ${remadeWords('costVoicesIncluded')}`, `${remadeWords('costCaptions')} ${remadeWords('costCaptionsLocal')}`]) {
     await expect(cost, '表底写着拍完一共约多少，是哪几笔').toContainText(words, { timeout: stationTimeout({ operations: 2 }) })
   }
   await expect(cost, '不用往下滚就看得见').toBeInViewport({ ratio: 1 })
   walk.report.cost = (await cost.innerText()).replace(/\s+/g, ' ')
-  expect(walk.report.cost, '数字和前面的字之间有空格').toContain(remadeWords('whole', { price: '' }))
+  expect(walk.report.cost, '数字和前面的字之间有空格').toContain(remadeWords('wholeAtLeast', { price: '' }))
   const [whole, ...parts] = (await printedPrices(cost)).map((price) => price.amount)
   expect(parts, `拆片、参考图、${SHOTS.length} 镜各一笔`).toHaveLength(3)
   expect(Math.abs(parts.reduce((sum, part) => sum + part, 0) - whole), '几笔加起来就是总数').toBeLessThan(0.03)
