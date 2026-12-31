@@ -16,7 +16,7 @@ export function productionRunIdOf(node: Pick<GenerationCanvasNode, 'meta'>): str
 
 /**
  * 这个节点的镜头此刻是否归制作流程生成（报价卡等确认 / 排队 / 生成中）。判据只读 `decideShotClaim`
- * （唯一 owner，见 docs/engineering/concept-owners/「制作镜头的生成归属」），这里只负责从节点找到它的 Run。
+ * （唯一 owner，见 docs/engineering/concept-owners.json「制作镜头的生成归属」），这里只负责从节点找到它的 Run。
  */
 export function isNodeGenerationOwnedByProduction(
   node: Pick<GenerationCanvasNode, 'id' | 'meta'>,
