@@ -1,4 +1,4 @@
-// `check:verb-host-conformance` 这道门自己的完整性测试（R17「加门岗必须先验它会红」的常驻版）。
+// scripts/check-verb-host-conformance.mjs 自己的完整性测试（R17「加门岗必须先验它会红」的常驻版）。
 //
 // 一道只会说「✅」的门是最危险的东西：它让人相信有防线。所以这里不测被测对象，测**尺子**——
 // 把生产代码逐条变异回 2026-09-18 之前的写法，门必须每一条都红；变异撤掉，门必须回绿。
@@ -6,10 +6,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { assertGateIsOnContracts, createGateMutationHarness } from './gate-mutation-harness.mjs'
+import { createGateMutationHarness } from './gate-mutation-harness.mjs'
 
 // 跑门岗 / 在隔离副本上改生产文件 / 还原副本——这几件事的**唯一**一份实现，真实工作区一个字节都不碰
-// （和 `check:model-face-frozen` 共用）。
+// （和 check-model-face-frozen 的自测共用）。
 // 门岗只当数据读这些目录，不执行也不变异它们：junction 过去，省掉 20 多秒复制。
 const SHARED_DATA_DIRS = ['docs', 'src', 'tests', 'evals', '.design-sync', 'outputs', 'worker', 'workers', 'infra']
 
@@ -21,10 +21,6 @@ const { runGate, withMutation } = createGateMutationHarness({
 test('门岗在今天的代码上是绿的', () => {
   const outcome = runGate()
   assert.equal(outcome.red, false, `门岗本该绿：\n${outcome.output}`)
-})
-
-test('这道门岗进了 contracts 档，不是一个没人跑的脚本', () => {
-  assertGateIsOnContracts('check:verb-host-conformance')
 })
 
 const MUTATIONS = [

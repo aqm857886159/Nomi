@@ -4,7 +4,7 @@
 >
 > **hook 的三条不变量**（`scripts/daily-radar-session.mjs`）：
 > 1. **一台机器一天成功一次，结果放仓库外**（intake 缓存目录下的 `daily-radar-latest.json`，`NOMI_INTAKE_CACHE` 可改）；所有会话读同一份（带抓的时间）。因为用户反馈雷达的增量状态（seenKeys）是整台机器共享的——结果若放在各自的 worktree 里，先开的会话会把「新反馈」吃掉，后开的协调会话就只看到「新增 0」。失败的不记成功，下次会话重试。
-> 2. **hook 不动工作树里任何文件**：模型雷达的运行结果（`latest.json`、`liveness.json`）也在仓库外（intake 缓存目录下的 `model-radar/`，唯一输出位置）；供应商基线快照（如 `docs/research/model-radar/{apimart,kie}.json`） 照旧进仓库，只由 `-- --update-baseline` 写。
+> 2. **hook 不动工作树里任何文件**：模型雷达的运行结果（`latest.json`、`liveness.json`）也在仓库外（intake 缓存目录下的 `model-radar/`，唯一输出位置）；供应商基线快照（如 `docs/research/model-radar/apimart.json`） 照旧进仓库，只由 `-- --update-baseline` 写。
 > 3. **hook 路径里没有扣费请求**。钩子和手动运行 `pnpm run radar:models` 都只取公开文档索引，不读本机模型资料、不探活。环境中有密钥也一样。
 >
 > 用户反馈、供应商模型和模型文档漂移并行检查。**查出新东西由定时任务自动开「排队」单，同一件事只一张；领到单的机器分诊，开会话看到不另开单、不写待办。**
@@ -21,7 +21,7 @@
 
 - **发现与覆盖**。SessionStart 运行默认的 `pnpm run radar:models`。
   由确定性脚本抓取供应商索引、剥离语言镜像去重、与基线做差并判断覆盖。
-  apimart / kie 的文档索引关注生图、生视频和音频（含 TTS），排除聊天与 3D。
+  apimart 的文档索引关注生图、生视频和音频（含 TTS），排除聊天与 3D。KIE 自 2026-12-31 起只保留存量旧连接兼容老用户，不再接入任何新模型，模型雷达亦不再抓取 `docs.kie.ai`。
   文档路径与实际模型 ID 可能不同。双方归一为小写并去除非字母数字字符，按供应商比对目录 `modelKey`、档案（archetype）的
   `identifierPatterns`、变体 `variants.modelKey` 和模式实际 ID `modes.modelEnum`，勿只数目录行。
 - **额外查鉴权目录**。运行 `pnpm run radar:models -- --with-authenticated-catalogs`，仅从环境变量

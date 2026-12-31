@@ -10,7 +10,7 @@ import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSur
 import type { CanvasReadSurfaceBridge } from '../../../../electron/shared/surfacePortBinding'
 import * as capacitySnapshot from '../../assets/storageCapacitySnapshot'
 import { diskFootprintMultiplier, IMPORT_DISK_RESERVE_BYTES } from '../../../../electron/shared/contracts/mediaImportPolicy'
-import { getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
+import { NODE_RENDER_SAFETY } from '../../../../electron/shared/canvas/canvasNodeLayout'
 import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 
 function currentProject(): ProjectExecutionContext {
@@ -190,7 +190,7 @@ describe('importLocalMediaFilesToGenerationCanvas', () => {
     expect(result.succeededNodeIds).toEqual(nodes.map((node) => node.id))
     const [first, , below] = nodes
     expect(below!.position.x).toBe(first!.position.x)
-    expect(below!.position.y - first!.position.y).toBeGreaterThan(getGenerationNodeFootprintSize('asset', { width: 340, height: 453 }).height)
+    expect(below!.position.y - first!.position.y).toBeGreaterThan(453 + NODE_RENDER_SAFETY)
   })
 
   it.each(['recovery', 'data-url'])('does not publish %s completion after project replacement', async (stage) => {

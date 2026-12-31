@@ -6,13 +6,13 @@ import {
   type NodeFactoryDeps,
 } from '../shared/canvas/canvasNodeFactory'
 import {
-  layoutBatchWith,
+  layoutBatchWith, NODE_RENDER_SAFETY,
   type NodeBox,
 } from '../shared/canvas/canvasNodeLayout'
 import {
   nodeKindDefaultCategory,
   nodeKindDefaultSize,
-  nodeKindFootprint,
+  nodeKindCardSize,
   nodeKindIsShotNumbered,
   nodeKindNextShotIndex,
 } from './nodeKindDomain'
@@ -121,16 +121,20 @@ describe('canvasNodeFactory · 批量镜号累进', () => {
 })
 
 describe('canvasNodeLayout · 批量布局（MCP 真布局，非单列竖排）', () => {
-  const footprint = nodeKindFootprint
+  const footprint = (kind: string) => {
+    const size = nodeKindCardSize({ kind })
+    return { width: size.width + NODE_RENDER_SAFETY, height: size.height + NODE_RENDER_SAFETY }
+  }
+  const cards = (list: readonly string[]) => list.map((kind) => ({ kind }))
 
   it('2 锚 + 12 镜：无重叠 AABB，且不止一列 x（不再单列竖排），确定性', () => {
     // 分镜方案落画布用 storyboard 布局（锚行 + 镜头折行网格）；这里验通用 layoutPlannedNodes 分层。
     // 2 个 image 锚不足以形成「参考+关键帧+视频」多层，故用「character 锚 + image 镜头」触发分层。
     const kinds = ['character', 'character', ...Array.from({ length: 12 }, () => 'image')]
-    const positions = layoutBatchWith(footprint, kinds, [])
+    const positions = layoutBatchWith(nodeKindCardSize, cards(kinds), [])
 
     // 确定性：同输入同输出。
-    const positions2 = layoutBatchWith(footprint, kinds, [])
+    const positions2 = layoutBatchWith(nodeKindCardSize, cards(kinds), [])
     expect(positions2).toEqual(positions)
 
     // 不止一列 x（分层：参考列 vs 关键帧列）。
@@ -155,9 +159,9 @@ describe('canvasNodeLayout · 批量布局（MCP 真布局，非单列竖排）'
 
   it('单节点：对已有节点默认落点做碰撞避让（不压在既有卡上）', () => {
     // 已有一张 image 卡占住 trajectoryOrigin 附近；新单节点必须避让开。
-    const origin = layoutBatchWith(footprint, ['image'], [])[0]
+    const origin = layoutBatchWith(nodeKindCardSize, cards(['image']), [])[0]
     const existing: NodeBox[] = [{ kind: 'image', position: { x: origin.x, y: origin.y }, size: { width: 340, height: 280 } }]
-    const placed = layoutBatchWith(footprint, ['image'], existing)[0]
+    const placed = layoutBatchWith(nodeKindCardSize, cards(['image']), existing)[0]
     const fp = footprint('image')
     const overlap =
       placed.x < existing[0].position.x + fp.width &&

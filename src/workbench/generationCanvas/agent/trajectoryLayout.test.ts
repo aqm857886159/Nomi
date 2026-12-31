@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { layoutPlannedNodes, layoutStoryboardNodes, trajectoryOrigin } from './trajectoryLayout'
-import { DEFAULT_NODE_SIZE, NODE_RENDER_SAFETY } from '../model/generationNodeKinds'
+import { DEFAULT_NODE_SIZE } from '../model/generationNodeKinds'
+import { NODE_RENDER_SAFETY } from '../../../../electron/shared/canvas/canvasNodeLayout'
 import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 
-const kinds = (list: string[]): GenerationNodeKind[] => list as GenerationNodeKind[]
+const kinds = (list: string[]) => list.map((kind) => ({ kind: kind as GenerationNodeKind }))
 
 describe('trajectoryLayout（T4：分层布局 + 避让已有节点）', () => {
   it('三层轨迹按列分层：参考列 < 关键帧列 < 视频列，层内竖排', () => {
@@ -101,10 +102,10 @@ describe('trajectoryLayout（T4：分层布局 + 避让已有节点）', () => {
 
   // —— 审计 A3 根治断言：步距由节点尺寸 derive，任意两节点 AABB 零重叠 ——
 
-  function assertNoOverlap(planned: GenerationNodeKind[], positions: Array<{ x: number; y: number }>) {
+  function assertNoOverlap(planned: { kind: GenerationNodeKind }[], positions: Array<{ x: number; y: number }>) {
     const rects = positions.map((p, i) => {
-      const size = DEFAULT_NODE_SIZE[planned[i]]
-      return { x: p.x, y: p.y, w: size.width, h: size.height, kind: planned[i] }
+      const size = DEFAULT_NODE_SIZE[planned[i].kind]
+      return { x: p.x, y: p.y, w: size.width, h: size.height, kind: planned[i].kind }
     })
     for (let i = 0; i < rects.length; i++) {
       for (let j = i + 1; j < rects.length; j++) {

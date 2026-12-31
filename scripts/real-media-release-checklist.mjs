@@ -15,7 +15,7 @@ const root = path.resolve(import.meta.dirname, '..')
 const script = 'scripts/real-media-release-checklist.mjs'
 const release = 'release:real-media-checklist'
 const lane = OTHER_LANES.find(rule => rule.script === 'test:real-media')
-const unitConfig = 'vitest.realMedia.config.ts'
+const unitConfig = 'tests/vitest.realMedia.config.ts'
 const comparison = 'tests/ux/release-core-compare.rehearsal.walk.mjs'
 const comparisonDriver = 'tests/ux/_releaseCoreCompare.mjs'
 const comparisonInput = 'tests/ux/release-core-compare.input.json'

@@ -11,7 +11,7 @@ import { uiText } from './invariants.mjs'
 //     { target, userExpectation, actualObservation, useCases, ironLaws }。
 //     userExpectation 是用户点之前合理以为会发生什么；actualObservation 只填真实走查 / 回执看到的结果，不能用实现推测代替。
 //
-// 目录自检（scripts/check-full-walk-catalog.mjs，接在 gates:contracts）：owner 指向的符号真实存在、每条旅程至少一条剧本、
+// 目录自检（scripts/check-full-walk-catalog.mjs，自测和整趟走查开跑前各核一遍）：owner 指向的符号真实存在、每条旅程至少一条剧本、
 // 每个非终态都有 deadline（登记处引用 / 等用户 / 明写的 gap 三选一）、visibleText 的 key 在中英两份词典里都在。
 //
 // 加新功能或改了哪块：同一个 PR 里更新对应旅程的状态行和剧本（docs/engineering/full-walk.md）。
