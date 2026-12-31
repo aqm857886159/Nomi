@@ -18,6 +18,7 @@
 // 命中 → 打印详情 + exit 1（拦住）。干净 → exit 0。
 // ============================================================================
 import { execFileSync } from "node:child_process";
+import { baseRevision } from "./lib/baseRevision.mjs";
 import { gitPaths } from "./lib/gitPaths.mjs";
 import fs from "node:fs";
 
@@ -235,8 +236,7 @@ const isAllowed = (f) => ALLOWLIST.some((re) => re.test(normalizeScanPath(f)));
  */
 function listOrFail(args, label) {
   try {
-    // `-z`（gitPaths 自带）：默认 quotePath 把非 ASCII 路径转义成 `"docs/\\344..."`，按该串读文件必然失败，
-    // 而 readContent 的读失败会被吞掉 —— 敏感数据扫描会**静默跳过**中文名的文件。
+    // `-z`（gitPaths 自带）：默认 quotePath 把非 ASCII 路径转义成 `"docs/\\344..."`，按该串去读就是「没有这个文件」，中文名的文件会被跳过。
     return gitPaths(args);
   } catch (error) {
     console.error(`  🔴 安全门岗没有扫描：${label}列不出来（${error.message}）。这不算通过。`);
@@ -254,16 +254,10 @@ function listAllTracked() {
   }
   return files;
 }
-/** 读内容：staged 模式读 index 里的版本（git show :path），否则读工作区。跳过二进制。 */
-function readContent(f, staged) {
-  let raw;
-  if (staged) {
-    // execFileSync 而非拼 shell 串：路径里的引号/空格/中文都不该由 shell 再解析一次。
-    try { raw = execFileSync("git", ["show", `:${f}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }); }
-    catch { raw = ""; }
-  } else {
-    try { raw = fs.readFileSync(f, "utf8"); } catch { raw = ""; }
-  }
+/** 读工作区里的内容，跳过二进制。文件已经删了或是个目录算空；别的读不出来就抛。 */
+function readContent(f) {
+  let raw = "";
+  try { raw = fs.readFileSync(f, "utf8"); } catch (error) { if (!["ENOENT", "EISDIR"].includes(error.code)) throw error; }
   return raw.includes("\u0000") ? "" : raw; // 含 NUL = 二进制，跳过内容扫描（路径黑名单仍生效）
 }
 
@@ -271,25 +265,20 @@ function readContent(f, staged) {
  * 一次读完 index 里这批文件的内容：一个 `git cat-file --batch` 进程。
  * 以前每个文件起一个 `git show :path` 子进程，Windows 上 1000+ 文件的合并提交要 3 分钟以上，撞上 pre-commit 120 秒上限，
  * 合并提交根本提交不了（2026-10-10 #1128 合 main 实遇）。读到的内容与 `git show :path` 逐字节一致。
+ * 有一份读不出来就抛：当成空的，就等于没查过还放行。
  */
 function readStagedBatch(files) {
   const out = new Map();
   if (files.length === 0) return out;
-  let buffer;
-  try {
-    buffer = execFileSync("git", ["cat-file", "--batch"], { input: files.map((f) => `:${f}`).join("\n") + "\n", maxBuffer: 1024 * 1024 * 1024 });
-  } catch {
-    return out;
-  }
+  const buffer = execFileSync("git", ["cat-file", "--batch"], { input: files.map((f) => `:${f}`).join("\n") + "\n", maxBuffer: 1024 * 1024 * 1024 });
   let pos = 0;
   for (const f of files) {
     const eol = buffer.indexOf(10, pos);
-    if (eol < 0) break;
+    if (eol < 0) throw new Error(`暂存内容没读全：读到 ${f} 就断了`);
     const header = buffer.toString("utf8", pos, eol);
     pos = eol + 1;
-    if (header.endsWith(" missing")) continue;
     const size = Number(header.split(" ")[2]);
-    if (!Number.isFinite(size)) break;
+    if (!Number.isFinite(size)) throw new Error(`暂存内容读不懂：${f} 给的是「${header}」`);
     const raw = buffer.toString("utf8", pos, pos + size);
     pos += size + 1;
     out.set(f, raw);
@@ -341,7 +330,7 @@ function scan(files, staged) {
   const hits = [];
   let inlineAllows = 0;
   for (const f of files) {
-    const content = stagedContents ? (stagedContents.get(f)?.includes("\u0000") ? "" : stagedContents.get(f) ?? "") : readContent(f, staged);
+    const content = stagedContents ? (stagedContents.get(f)?.includes("\u0000") ? "" : stagedContents.get(f) ?? "") : readContent(f);
     const found = forbiddenContent(f, content.split("\n").map((text, i) => ({ no: i + 1, text })));
     hits.push(...found.hits);
     inlineAllows += found.inlineAllows;
@@ -425,26 +414,12 @@ function readFromCommit(sha, file) {
   try { return execFileSync("git", ["-c", "core.quotePath=false", "show", `${sha}:${file}`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] }); } catch { return ""; }
 }
 
-function gitDiffAdded(args) {
-  try {
-    return parseAddedLines(execFileSync("git", ["-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }));
-  } catch {
-    return null;
-  }
-}
-
-/** CI / --all 的「PR 差异」：显式 base 优先，否则 merge-base(origin/main, HEAD)；拿不到 = null（说明白，不假装通过）。 */
-function prDiffBase() {
-  const explicit = (process.env.SECRET_SCAN_BASE_REF || process.env.ROOT_CAUSE_BASE_REF || "").trim();
-  if (explicit && !/^0+$/.test(explicit)) {
-    try { execFileSync("git", ["rev-parse", "--verify", `${explicit}^{commit}`], { stdio: "ignore" }); return explicit; } catch { /* 往下找 */ }
-  }
-  try { return execFileSync("git", ["merge-base", "HEAD", "origin/main"], { encoding: "utf8" }).trim(); } catch { return null; }
-}
+const gitDiffAdded = (args) =>
+  parseAddedLines(execFileSync("git", ["-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 }));
 
 function privateTodoHits(mode, files) {
   if (mode === "staged") {
-    const added = gitDiffAdded(["--cached", "--diff-filter=AM"]) ?? new Map();
+    const added = gitDiffAdded(["--cached", "--diff-filter=AM"]);
     const other = mergeHeadSha();
     // 只有新增行里真有「私有待办编号」的文件才需要去读另一个父提交（一个 git show 子进程）：1000+ 文件的合并提交原来逐个读，
     // 在 Windows 上 3 分钟、撞 pre-commit 120 秒上限（2026-10-10）。没命中的行本来就不会产生结果，先筛掉不改判据。
@@ -456,14 +431,13 @@ function privateTodoHits(mode, files) {
     return scanPrivateTodoIds(other ? dropLinesInOtherParent(hot, (file) => readFromCommit(other, file)) : hot);
   }
   if (mode === "all") {
-    const base = prDiffBase();
-    if (!base) { console.error("  ⚠️ 私有待办编号：拿不到可信 base，本次不判 PR 差异（不拿算不出来当通过）"); return []; }
-    return scanPrivateTodoIds(gitDiffAdded([base, "HEAD", "--diff-filter=AM"]) ?? new Map());
+    const base = baseRevision(process.cwd(), process.env.SECRET_SCAN_BASE_REF, process.env.ROOT_CAUSE_BASE_REF);
+    return scanPrivateTodoIds(gitDiffAdded([base, "HEAD", "--diff-filter=AM"]));
   }
   // 显式文件：整份算新增
   const whole = new Map();
   for (const f of files) {
-    const text = readContent(f, false);
+    const text = readContent(f);
     if (text) whole.set(normalizeScanPath(f), text.split("\n").map((line, i) => ({ no: i + 1, text: line })));
   }
   return scanPrivateTodoIds(whole);

@@ -10,7 +10,7 @@ import {
 import type { CertificationChildRunRef, CertificationContractBinding, RemoteIdempotencyCapability } from "./types";
 
 type CertificationEntryPoint = "manual-ui" | "programmatic-session";
-export type CanonicalHttpCertificationRun = Omit<ProviderAdapterRun, "connectionFingerprint"> & {
+export type CanonicalHttpCertificationRun = Omit<ProviderAdapterRun, "connectionFingerprint" | "modeRetry"> & {
   sourceVendorKey?: string;
   schemaVersion: 1;
   kind: "http-api-provider";
@@ -79,14 +79,15 @@ function canonicalHttpContract(vendorKey: string, models: Array<{ modelKey: stri
 }
 
 function publicRun(
-  run: Omit<ProviderAdapterRun, "connectionFingerprint"> | ProviderAdapterRun,
+  run: Omit<ProviderAdapterRun, "connectionFingerprint" | "modeRetry"> | ProviderAdapterRun,
   childRunRef: CertificationChildRunRef,
   sourceVendorKey?: string,
 ): CanonicalHttpCertificationRun {
   const projected = structuredClone(run) as Partial<ProviderAdapterRun>;
   delete projected.connectionFingerprint;
+  delete projected.modeRetry;
   return {
-    ...(projected as Omit<ProviderAdapterRun, "connectionFingerprint">),
+    ...(projected as Omit<ProviderAdapterRun, "connectionFingerprint" | "modeRetry">),
     ...(sourceVendorKey ? { sourceVendorKey } : {}),
     schemaVersion: 1,
     kind: "http-api-provider",

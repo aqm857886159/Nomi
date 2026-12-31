@@ -2,14 +2,22 @@ import { z } from 'zod'
 import type { StoryboardAuthorFields } from '../agentCapabilities/generationPlanSchemas'
 import { generationShotEnvelopeOf } from '../generationShotEnvelope'
 import { modelKindForTaskKind } from '../capabilityModeManifest'
+import { resolveModelArchetype } from '../modelArchetypes'
 import type { PlanCandidate } from '../../capabilityCore/executionContract'
 import { filmAndClipSeconds, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
 import { planAnchorSchema, planShotSchema, savedShotSchema } from './storyboardPlanSchema'
 import { applyLegacyKeyframePatch, migrateLegacyShotKeyframeInput, openingFramePlanOrDraft } from './shotFrames'
+import { resolveShotModeFromInputs } from './shotFrameResolver'
 import { effectiveShotAspect, foldRatioIntoSlot } from './storyboardShotScope'
 import { mergeNamedParameters } from '../generationParameterPatch'
 import { StoryboardSubjectNotFoundError, storyboardSubjectAt } from './storyboardSubjectIdentity'
 import { paramSeconds } from '../videoCapabilities/paramValue'
+
+function automaticModeId(shot: PlanShot): string | undefined {
+  if (!shot.modelKey) return undefined
+  const archetype = resolveModelArchetype({ modelKey: shot.modelKey, vendorKey: shot.modelVendor }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } })
+  return resolveShotModeFromInputs(archetype, shot).mode?.id
+}
 
 /** 编辑前后都读编辑器实际写入的行。引用只计数，原图链接和完整提示词不进回执。 */
 function storyboardRow(plan: StoryboardPlan, shotId: string) {
@@ -24,6 +32,8 @@ function storyboardRow(plan: StoryboardPlan, shotId: string) {
     ...(found.kind === 'shot' ? {
       index: found.shot.index, aspect: effectiveShotAspect(plan, found.shot), anchors: found.shot.anchorIds.length,
       ...(found.shot.shotKind !== 'image' && found.shot.durationSec > 0 ? { durationSec: found.shot.durationSec } : {}),
+      // 行里没记方式 = 自动。这次会按哪种方式发只说给助手听，不存。
+      ...(found.shot.modeId ? {} : { autoModeId: automaticModeId(found.shot) }),
     } : {}),
   }
   return { ...found, saved }
@@ -52,7 +62,10 @@ export type SavedStoryboardRows = (ReturnType<typeof storyboardRows>[number]['sa
 export function storyboardPatchBasis(plan: StoryboardPlan, shotId: string) {
   const row = storyboardRow(plan, shotId)
   if (row.kind === 'missing') return row
-  return { ...row.saved, kind: row.kind, prompt: row.kind === 'anchor' ? row.anchor.description : row.shot.prompt }
+  if (row.kind === 'anchor') return { ...row.saved, kind: row.kind, prompt: row.anchor.description }
+  const { prompt, shotKind, frames, inactiveFirstFrameDraft, endpointChoice, referenceBindings } = row.shot
+  // `inputs` = 这一行放着的东西：改稿要照它现算方式。只走进程内部，不进回执。
+  return { ...row.saved, kind: row.kind, prompt, inputs: { shotKind, frames, inactiveFirstFrameDraft, endpointChoice, referenceBindings } }
 }
 export type StoryboardPatchBasis = ReturnType<typeof storyboardPatchBasis>
 export type StoryboardPatchRead = { status: 'inspected'; updatedAt: number; rows: StoryboardPatchBasis[] }
@@ -69,13 +82,9 @@ function shotKindOf(candidate: PlanCandidate): Pick<PlanShot, 'shotKind'> {
   return kind === 'image' || kind === 'video' ? { shotKind: kind } : {}
 }
 
-function candidateFields(candidate: PlanCandidate) {
-  const model = planModelChoiceOf({ modelKey: candidate.modelId, modelVendor: candidate.providerId, modeId: candidate.modeId, variantId: candidate.variantId })
-  return {
-    ...model,
-    // 比例收进分镜的比例槽（宿主起草时已翻成这个模型的真实键，分镜方案里比例只住 `aspect_ratio` 一个家）。
-    ...(Object.keys(candidate.parameters).length ? { params: foldRatioIntoSlot(structuredClone(candidate.parameters), model) } : {}),
-  }
+/** 比例收进分镜的比例槽（宿主起草时已翻成这个模型的真实键，分镜方案里比例只住 `aspect_ratio` 一个家）。真实键照这一行现算的方式认。 */
+function rowParams(candidate: PlanCandidate, row: Parameters<typeof foldRatioIntoSlot>[1]) {
+  return Object.keys(candidate.parameters).length ? { params: foldRatioIntoSlot(structuredClone(candidate.parameters), row) } : {}
 }
 
 /**
@@ -88,7 +97,7 @@ export function storyboardSubjectFromCandidate(input: {shotId: string; role?: 'a
   const candidate = input.candidate
   // Editor rows own their own numbering, card links and editorial fields.
   const { shotId, title } = generationShotEnvelopeOf(input)
-  const fields = candidateFields(candidate)
+  const model = planModelChoiceOf({ modelKey: candidate.modelId, modelVendor: candidate.providerId, modeId: candidate.modeId, variantId: candidate.variantId })
   const referenceBindings: Record<string, Array<{url:string}>> = {}
   for (const reference of candidate.references) {
     const url = referenceUrls[reference.assetId]
@@ -96,15 +105,15 @@ export function storyboardSubjectFromCandidate(input: {shotId: string; role?: 'a
     ;(referenceBindings[storyboardReferenceSlot(reference)] ??= []).push({url})
   }
   if (authored?.referenceBindings && candidate.references.length) throw new Error('storyboard_author_reference_fields_conflict')
-  const common = {...fields,...(candidate.references.length ? {referenceBindings} : {})}
+  const common = {...model,...(candidate.references.length ? {referenceBindings} : {})}
   if (input.role === 'anchor') {
     if (!authored?.kind) throw new Error('storyboard_anchor_editorial_required: provide storyboard.kind')
-    return planAnchorSchema.parse({...authored,...common,id:shotId,kind:authored.kind,name:title ?? candidate.prompt,description:candidate.prompt})
+    return planAnchorSchema.parse({...authored,...common,...rowParams(candidate, common),id:shotId,kind:authored.kind,name:title ?? candidate.prompt,description:candidate.prompt})
   }
   if (authored?.kind) throw new Error('storyboard_subject_role_mismatch')
   // 时长经值门读（`paramSeconds`）：字符串时长档案上的 "12" 以前在这里落成 0。
-  return planShotSchema.parse(migrateLegacyShotKeyframeInput({durationSec:paramSeconds(candidate.parameters) ?? 0,anchorIds:[],prompt:candidate.prompt,...shotKindOf(candidate),...authored,...common,shotId,index:0}))
-
+  const shot = migrateLegacyShotKeyframeInput({durationSec:paramSeconds(candidate.parameters) ?? 0,anchorIds:[],prompt:candidate.prompt,...shotKindOf(candidate),...authored,...common,shotId,index:0}) as PlanShot
+  return planShotSchema.parse({...shot,...rowParams(candidate, shot)})
 }
 
 /** 分镜表的一行没有自己的标题，显示的就是提示词。起草、补镜头、改稿三处回执说同一句。 */
@@ -122,7 +131,9 @@ const storyboardRowPatchSchema = z.strictObject({
   /** 参考卡 → 名字；镜头没有标题。 */
   title: z.string().optional(),
   prompt: z.string().optional(),
-  modelId: text.optional(), providerId: text.optional(), modeId: text.optional(), variantId: text.optional(),
+  modelId: text.optional(), providerId: text.optional(), variantId: text.optional(),
+  /** null = 不留方式，回到自动。 */
+  modeId: text.nullable().optional(),
   /** 图还是视频。 */
   taskKind: text.optional(),
   parameters: z.record(z.string(), z.unknown()).optional(),
@@ -136,7 +147,7 @@ function refuseRowField(path: string[], message: string): never {
 }
 
 /** 换了模型：旧模型的方式和档位对新模型没有意义，没另点一个就清掉（回到新模型的默认）。首帧图那一份选择同一条规则。 */
-function patchedModelChoice(row: PlanModelChoice, named: PlanModelChoice, at: string[] = []): PlanModelChoice {
+function patchedModelChoice(row: PlanModelChoice, named: Omit<PlanModelChoice, 'modeId'> & { modeId?: string | null }, at: string[] = []): PlanModelChoice {
   const modelKey = named.modelKey ?? row.modelKey
   const modelVendor = named.modelVendor ?? row.modelVendor
   if (!modelKey && (named.modelVendor || named.variantId)) {
@@ -144,7 +155,7 @@ function patchedModelChoice(row: PlanModelChoice, named: PlanModelChoice, at: st
   }
   const sameModel = modelKey === row.modelKey && modelVendor === row.modelVendor
   const kept = sameModel ? row : {}
-  return { modelKey, modelVendor, modeId: named.modeId ?? kept.modeId, variantId: named.variantId ?? kept.variantId }
+  return { modelKey, modelVendor, modeId: named.modeId === null ? undefined : named.modeId ?? kept.modeId, variantId: named.variantId ?? kept.variantId }
 }
 
 export function patchStoryboardSubject(plan: StoryboardPlan, shotId: string, rawPatch: Record<string, unknown>, references?: Record<string, Array<{url: string}>>): PlanAnchor | PlanShot {

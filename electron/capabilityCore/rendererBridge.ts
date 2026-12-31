@@ -49,6 +49,13 @@ class RendererApplyError extends Error {
 /** 窗口说：要改的那个项目此刻不在我这儿。它没有执行（见 shared/capabilityApplyReply）。 */
 export class ProjectNotOpenInWindowError extends RendererApplyError {}
 
+/** 送到了，时限里没答。 */
+class RendererNoReplyError extends RendererApplyError {}
+
+/** 窗口这一刻没答上来（没就绪 / 正在重载 / 忙得没回）：过会儿再问会好。它答了、说不行的不算。 */
+export const rendererDidNotAnswer = (error: unknown): boolean =>
+  error instanceof RendererUnavailableError || error instanceof RendererNoReplyError
+
 let target: WebContents | null = null
 let seq = 0
 
@@ -292,7 +299,7 @@ function dispatch(op: string, payload: unknown, deadline: Deadline): Promise<unk
       timer = setTimeout(() => {
         entry.settle()
         reject(entry.delivered
-          ? new RendererApplyError(`渲染层无响应（${seconds}s 超时）`)
+          ? new RendererNoReplyError(`渲染层无响应（${seconds}s 超时）`)
           : new RendererUnavailableError(`Nomi 界面 ${seconds}s 内没有就绪，这一步没有送到`))
       }, deadline.ms)
     }

@@ -57,7 +57,7 @@ export function UpdatePillView({ phase, version, headline, percent = 0, failedSt
       data-update-badge={phase}
       aria-label={description}
       title={description}
-      className={cn(HOST_CLASS[host], phase === 'error' ? 'text-nomi-danger' : 'text-nomi-accent', 'relative hover:text-nomi-ink')}
+      className={cn(HOST_CLASS[host], compact && 'w-8 justify-center px-0', phase === 'error' ? 'text-nomi-danger' : 'text-nomi-accent', 'relative hover:text-nomi-ink')}
       onClick={onClick}
     >
       {compact || phase !== 'available' ? <Icon aria-hidden="true" /> : null}

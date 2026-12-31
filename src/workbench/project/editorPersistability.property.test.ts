@@ -57,7 +57,7 @@ function assertPersistable() {
   expect(reopened.payload.storyboardDesignsByDocumentId).toEqual(payload.storyboardDesignsByDocumentId)
   return reopened.payload.storyboardDesignsByDocumentId
 }
-const args = fc.record({ text: fc.oneof(fc.constant(''), fc.string()), pick: fc.nat(99), aspect: fc.constantFrom(...storyboardBulkAspectOptions(['16:9', '9:16'], '').map(o => o.value)), kind: fc.constantFrom(...edits.ANCHOR_KINDS), shotKind: fc.constantFrom<edits.ShotTypeValue>('image', 'video', 'image-video'), sec: fc.double({ min: 0.01, max: 60, noNaN: true }) })
+const args = fc.record({ text: fc.oneof(fc.constant(''), fc.string()), pick: fc.nat(99), aspect: fc.constantFrom(...storyboardBulkAspectOptions(['16:9', '9:16'], '', 'Auto').map(o => o.value)), kind: fc.constantFrom(...edits.ANCHOR_KINDS), shotKind: fc.constantFrom<edits.ShotTypeValue>('image', 'video', 'image-video'), sec: fc.double({ min: 0.01, max: 60, noNaN: true }) })
 const op = fc.tuple(fc.constantFrom(...Object.keys(registry), ...STORE_REGISTRY), args)
 describe('editor persistability matrix and export coverage ratchet', () => {
   it('every exported editor function is classified, so an unregistered transformation fails', () => {

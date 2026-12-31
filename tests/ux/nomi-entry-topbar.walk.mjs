@@ -20,7 +20,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { launchNomiApp } from './_launchApp.mjs'
+import { launchNomiApp, resizeWalkContent } from './_launchApp.mjs'
 import { buildWorld } from './_world.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { AGENT_PANEL, COLLAPSED_SHELL, backToLibrary, switchWorkspace } from './_shell.mjs'
@@ -41,6 +41,7 @@ const rounds = [
 ].filter((round) => !process.env.NOMI_WALK_ROUNDS || process.env.NOMI_WALK_ROUNDS.split(',').includes(round.tag))
 
 const HEIGHT = 800
+const nativeWindow = process.platform === 'win32'
 const WIDTHS = [700, 900, 1100, 1440]
 const PAGES = ['creation', 'generation', 'preview']
 const GAP = 12
@@ -69,7 +70,7 @@ const BOARD = {
   uncovered: 'board:NomiEntryTopbar/shell.content-uncovered',
 }
 
-// 「最挤」那几行该走到第几步（对照表 E1–E10；E5 / E6 是 Windows，这台机器量不到，记 unverified）。
+// 「最挤」那几行应走到第几步（对照表 E1–E10，Windows 英文 700 的 E6 只记录实测）。
 // 中文 700 写全 12:13.33 后，Mac（E1/E2）和 Windows（E5）要到 ③。Linux 没有这两处窗口钮让位，按实测空间核最早能放下的一步。
 const CROWDED_STEPS = {
   'zh-CN': { 700: 3, 900: 2, '900-installFailed': 2 },
@@ -189,7 +190,9 @@ function measureBar(win) {
     const capsuleFace = capsule?.querySelector('[data-nomi-agent-face]') ?? null
     const exportButton = header?.querySelector('[data-shell-export]')
     const update = header?.querySelector('[data-update-badge]')
-    const updateLabel = update ? [...update.querySelectorAll('span')].find((span) => span.textContent.trim().length > 1) : null
+    const updateLabel = update?.querySelector('[data-update-label]')
+    const labelRect = rect(updateLabel)
+    const updateRect = rect(update)
     const settings = header?.querySelector('[data-shell-settings]')
     const meta = [...(header?.querySelectorAll('[data-stepper-meta]') ?? [])]
     const steps = [...(header?.querySelectorAll('.nomi-stepper__step') ?? [])]
@@ -198,6 +201,8 @@ function measureBar(win) {
     const segRight = Math.max(segRect?.right ?? 0, switcherRect?.right ?? 0)
     const toolbarRect = rect(toolbar)
     const headerRect = rect(header)
+    const overlay = navigator.windowControlsOverlay
+    const titlebarRight = overlay?.visible ? overlay.getTitlebarAreaRect().right : null
     const children = toolbar ? [...toolbar.children].filter((child) => shown(child) || [...child.querySelectorAll('*')].some(shown)) : []
     const childKey = (child) => {
       if (child.matches(entrySelector) || child.querySelector(entrySelector)) return 'entry'
@@ -215,6 +220,7 @@ function measureBar(win) {
     return {
       vw: window.innerWidth,
       header: headerRect,
+      titlebarRight,
       step: header?.getAttribute('data-shell-yield-step'),
       segment: segRect,
       segRight,
@@ -227,6 +233,7 @@ function measureBar(win) {
       leftInset: left ? parseFloat(getComputedStyle(left).paddingLeft) : null,
       menuMinRight: menu ? rect(menu).right - (shown(name) ? rect(name).width + parseFloat(getComputedStyle(menu).columnGap) : 0) : null,
       metaText: meta.map((el) => el.textContent),
+      visibleMetaWidth: meta.filter(shown).reduce((sum, el) => sum + rect(el).width + parseFloat(getComputedStyle(el.parentElement).columnGap), 0),
       toolbar: toolbarRect,
       actionsGroup: actionsGroup ? {
         rect: rect(actionsGroup),
@@ -273,12 +280,25 @@ function measureBar(win) {
       settings: settings ? { rect: rect(settings), bg: getComputedStyle(settings).backgroundColor } : null,
       exportCompact: exportButton ? exportButton.getAttribute('data-shell-export-compact') === 'true' : null,
       exportRect: rect(exportButton),
-      update: update ? { phase: update.getAttribute('data-update-badge'), labelShown: shown(updateLabel), title: update.getAttribute('title'), rect: rect(update) } : null,
+      exportLabel: exportButton?.getAttribute('aria-label'),
+      update: update ? {
+        phase: update.getAttribute('data-update-badge'), title: update.getAttribute('title'), aria: update.getAttribute('aria-label'),
+        label: updateLabel?.textContent, labelShown: shown(updateLabel), rect: updateRect,
+        labelFits: shown(updateLabel) && updateLabel.scrollWidth <= updateLabel.clientWidth + 1
+          && labelRect.left >= updateRect.left - 0.5 && labelRect.right <= updateRect.right + 0.5,
+      } : null,
       metaShown: meta.filter(shown).length,
       metaTotal: meta.length,
       stepTitles: steps.map((step) => step.getAttribute('title')).filter(Boolean),
     }
   }, [ENTRY, AGENT_PANEL])
+}
+
+// 设计 D1 的 8px 从 Windows 原生按钮的可用区域右沿算，不能拿被测 CSS 的 padding 反推。
+const entryRightGap = (bar) => {
+  if (!bar.entry || !bar.header) return null
+  if (nativeWindow && !(bar.platform === 'win' && bar.titlebarRight > 0 && bar.titlebarRight < bar.vw)) return null
+  return (nativeWindow ? bar.titlebarRight : bar.header.right) - bar.entry.rect.right
 }
 
 const gaps = (bar) => ({
@@ -314,7 +334,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
     const launched = await launchNomiApp({
       name: `nomi-entry-topbar-${tag}`, world, settleMs: 0, timeout: 300_000,
       ...(executablePath ? { executablePath } : {}),
-      viewportSize: { width: 1440, height: HEIGHT },
+      viewportSize: { width: 1440, height: HEIGHT }, nativeWindow,
       mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
       env: { NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_ALLOW_ORIGINS: '', NOMI_DISABLE_AUTO_UPDATE: '1' },
       initialLocalStorage: {
@@ -325,11 +345,18 @@ async function runRound({ locale, scheme, tag, projectName }) {
     app = launched.app
     let win = launched.win
     win.on('pageerror', (error) => console.log(`[renderer:pageerror] ${error.message}`))
+    const measuredSizes = new Set()
     const resize = async (width, height = HEIGHT) => {
       const browserWindow = await app.browserWindow(win)
-      await browserWindow.evaluate((windowRef, size) => windowRef.setContentSize(size.width, size.height), { width, height })
-      await win.setViewportSize({ width, height })
+      const content = await resizeWalkContent(browserWindow, win, { width, height }, nativeWindow)
       await win.waitForTimeout(120)
+      if (nativeWindow && WIDTHS.includes(width) && !measuredSizes.has(width)) {
+        measuredSizes.add(width)
+        const diagnostic = `Windows 请求 ${width}×${height}，实际内容 ${content.width}×${content.height}`
+        note(diagnostic)
+        if (width !== content.width || height !== content.height) unverified.push(`${diagnostic}，未覆盖同尺寸 CSS 视口`)
+      }
+      return content
     }
     const sendUpdate = (events) => app.evaluate(({ BrowserWindow }, list) => {
       for (const event of list) for (const windowRef of BrowserWindow.getAllWindows()) windowRef.webContents.send('nomi:update:event', event)
@@ -458,7 +485,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
     {
       const bar = await measureBar(win)
       check(`${BOARD.entry} 入口在顶栏里、只有一个`, bar.entryInHeader && bar.entryCount === 1 && !bar.entryOutsideHeader, `顶栏里 ${bar.entryInHeader} / 共 ${bar.entryCount}`)
-      const rightGap = bar.entry && bar.header ? bar.header.right - bar.entry.rect.right : null
+      const rightGap = entryRightGap(bar)
       check(`${BOARD.bar} 顶栏高 44、右簇框组高 36（任务/浏览器/设置）、入口 36×36、右沿留 8px`, bar.header?.height === 44 && bar.actionsGroup?.rect.height === 36 && bar.actionsGroup?.hasTasks && bar.actionsGroup?.hasBrowser && bar.actionsGroup?.hasSettings && bar.entry?.rect.width === 36 && bar.entry?.rect.height === 36 && rightGap !== null && Math.abs(rightGap - 8) <= 0.5, `高 ${bar.header?.height} / 框组 ${bar.actionsGroup?.rect.height} / 入口 ${bar.entry?.rect.width}×${bar.entry?.rect.height} / 右留 ${rightGap}`)
       check(`${BOARD.right} 右簇顺序：…动作框组之后是开关（开关在最右）`, bar.order.at(-1) === 'entry' && bar.order.at(-2) === 'actions', bar.order.join(' > '))
       check(`${BOARD.entry} D1 静止底色 = 动作框组纸面底色`, Boolean(bar.entry) && bar.entry.bg === bar.actionsGroup?.bg, `${bar.entry?.bg} vs ${bar.actionsGroup?.bg}`)
@@ -537,7 +564,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
     }
     // 最长提示（D5）：新消息 120，一行不折。
     {
-      await resize(1440)
+      const viewport = await resize(1440)
       await setAgent({ unread: 120 })
       const tip = await hoverTooltip({ stay: true })
       const expected = [lead, status('dockIdle'), t('appShell.agent.entryUnread', { count: 120 })].join(' · ')
@@ -547,7 +574,9 @@ async function runRound({ locale, scheme, tag, projectName }) {
         check(`${BOARD.tooltip} G1 / D5 英文轨：入口提示和名字里没有中文字`, Boolean(tip?.text) && Boolean(label) && englishOnly(tip?.text) && englishOnly(label), `${tip?.text ?? '没出提示'} | ${label}`)
       }
       await waitForVisualQuiescence(win).catch(() => undefined)
-      const onScreen = (box) => Boolean(box) && box.y >= 0 && box.x >= 0 && box.x + box.width <= 1440 && box.y + box.height <= HEIGHT
+      // 原生窗口的内容区可能不同于请求的外框尺寸。用 resizeWalkContent 已与 innerWidth / innerHeight 核对过的 CSS 尺寸。
+      const onScreen = (box) => Boolean(box) && box.width > 0 && box.height > 0 && box.y >= 0 && box.x >= 0
+        && box.x + box.width <= viewport.width && box.y + box.height <= viewport.height
       const attempts = []
       let captured = null
       for (let attempt = 1; attempt <= 3 && !captured; attempt += 1) {
@@ -569,20 +598,20 @@ async function runRound({ locale, scheme, tag, projectName }) {
         const tipNode = win.locator('[data-radix-popper-content-wrapper] > *').last()
         const tipBefore = await tipNode.isVisible().catch(() => false)
         const tipBox = await tipNode.boundingBox().catch(() => null)
-        await win.screenshot({ path: path.join(shotsDir, `${tag}-tooltip-longest.png`) }).catch(() => undefined)
+        await win.screenshot({ path: path.join(shotsDir, `${tag}-tooltip-longest.png`) })
         const tipAfter = await tipNode.isVisible().catch(() => false)
         const events = await win.evaluate(() => [...(window.__nomiTipCapture ?? [])]).catch(() => [])
-        const record = { attempt, again: again?.text ?? null, tipBefore, tipAfter, tipBox, events }
+        const record = { attempt, again: again?.text ?? null, tipBefore, tipAfter, tipBox, viewport, events }
         attempts.push(record)
-        if (again && tipBefore && tipAfter && onScreen(tipBox)) captured = record
+        if (again?.text === expected && tipBefore && tipAfter && onScreen(tipBox)) captured = record
         else {
           console.log(`[tooltip-capture] ${tag} 第 ${attempt} 次拍丢：${JSON.stringify(record)}`)
           await leaveEntry()
         }
       }
-      const lost = attempts.filter((item) => item !== captured).map(({ attempt, tipBefore, tipAfter, events }) => ({ attempt, tipBefore, tipAfter, events }))
-      check(`${BOARD.tooltip} D5 整窗截图那一刻最长提示开着、在窗口里（拍前、拍后都在，最多拍三次）`, Boolean(captured), JSON.stringify({ tries: attempts.length, tipBox: captured?.tipBox ?? null, lost }))
-      if (lost.length) unverified.push(`D5 最长提示整窗截图：拍了 ${attempts.length} 次，${lost.length} 次拍完提示已关（关前事件见 [tooltip-capture] 行），原因没查清`)
+      const lost = attempts.filter((item) => item !== captured)
+      check(`${BOARD.tooltip} D5 整窗截图那一刻最长提示开着、在窗口里（拍前、拍后都在，最多拍三次）`, Boolean(captured), JSON.stringify({ tries: attempts.length, viewport, tipBox: captured?.tipBox ?? null, lost }))
+      if (lost.length) unverified.push(`D5 最长提示整窗截图：拍了 ${attempts.length} 次，${lost.length} 次没有同时满足全文、拍前拍后可见、整框在实际窗口内（见 [tooltip-capture] 行）`)
       await leaveEntry()
       if (process.platform !== 'win32') unverified.push(`D5 / G1 Windows「Ctrl+J」：本次平台 ${process.platform}，Windows 真窗口未验证`)
     }
@@ -691,6 +720,29 @@ async function runRound({ locale, scheme, tag, projectName }) {
     const checkCrowded = ({ width, key, pending, bar }, full) => {
       const g = gaps(bar)
       let want = CROWDED_STEPS[locale][key]
+      if (nativeWindow) {
+        const titles = [t('workspace.generationTab') + ' · 38/120', t('workspace.previewTab') + ' · 12:13.33']
+        check(BOARD.meta + ' ' + key + ' 进度与悬停保留两项全文', bar.metaText.join('|') === '38/120|12:13.33'
+          && titles.every((title) => bar.stepTitles.includes(title)), bar.stepTitles.join(' | '))
+        if (locale === 'en' && key === 900) want = 3 // E8 仍需在 F1 用完整分段宽验证
+        if (key === 700 || (locale === 'zh-CN' && key === '900-installFailed')) {
+          // 同一轮的 900 窗口提供完整的数字和更新文字。700 已收紧留白，不能照搬 900 的整组宽度。
+          const narrow = key === 700
+          const free = bar.titlebarRight - bar.menuMinRight - 2 * GAP - bar.toolbar?.width
+          const updateCost = narrow ? full.update?.rect.width - bar.update?.rect.width : 0
+          const room = free - updateCost
+          const needIcon = narrow && bar.segment?.width > room + 0.5
+          const required = narrow ? bar.segment?.width + (needIcon ? 0 : full.visibleMetaWidth) : full.segment?.width
+          check(BOARD.yield + (needIcon ? ' E6 收更新文字' : narrow ? ' E5 保留更新全文' : ' E9 收进度') + ' 恰好满足两侧间距',
+            full.update?.phase === 'available' && full.update.labelFits && full.exportCompact && full.metaShown === (locale === 'en' ? 0 : 2)
+              && (!narrow || (bar.update?.phase === 'available' && bar.update.label === full.update.label
+                && bar.update.title === full.update.title && bar.update.aria === full.update.aria))
+              && bar.menuMinRight > 0 && bar.metaShown === 0 && Math.abs(bar.titlebarRight - bar.toolbar?.right) <= 0.5
+              && required > room + 0.5 && room > 0 && bar.segment?.width <= free + 0.5,
+            '上一步需 ' + required + ' / 可用 ' + room + ' / WCO 右沿 ' + bar.titlebarRight)
+          want = needIcon ? 4 : 3
+        }
+      }
       if (width === 700 && locale === 'zh-CN' && process.platform === 'linux') {
         // 取同轮 900 的完整分段宽，不能拿 700 已经藏过数字的宽度反推它该不该藏。
         const titles = [`${t('workspace.generationTab')} · 38/120`, `${t('workspace.previewTab')} · 12:13.33`]
@@ -709,13 +761,18 @@ async function runRound({ locale, scheme, tag, projectName }) {
             `实际宽 ${bar.segment?.width} / 左移 ${g.shift} / 右距 ${g.right}`)
         }
       }
+      if (nativeWindow && locale === 'en' && width === 700) {
+        // E6 的步数和间距分别核实。
+        note(`E6 Windows 英文：${JSON.stringify({ width, css: bar.vw, titlebarRight: bar.titlebarRight, step: bar.step, ...g })}`)
+      }
       check(`${BOARD.yield} ${key} 最挤（新版本 + 3 个任务 + 等你确认 ${pending} + 进度数字）：走到第 ${want} 步`, bar.step === String(want), `data-shell-yield-step=${bar.step}`)
       check(`${BOARD.segment} ${key} 分段离左簇 ≥12、离右簇 ≥12`, g.left !== null && g.left >= GAP - 0.5 && g.right !== null && g.right >= GAP - 0.5, `离左 ${g.left?.toFixed(1)} / 离右 ${g.right?.toFixed(1)} / 左移 ${g.shift?.toFixed(1)}`)
       check(`${BOARD.export} ${key}：第 ① 步导出收成图标`, bar.exportCompact === (want >= 1), `compact ${bar.exportCompact}`)
       check(`${BOARD.left} ${key}：项目名放不下两个字就藏（左簇内容宽 ${bar.leftContent?.toFixed(1)}）`, bar.nameShown === ((bar.leftContent ?? 0) > 89), `名字 ${bar.nameShown ? '露' : '藏'}`)
       check(`${BOARD.meta} ${key}：${want >= 3 ? '第 ③ 步藏起进度数字，悬停分段照样带数字' : '进度数字还在'}`, want >= 3 ? bar.metaShown === 0 && bar.metaTotal >= 0 && bar.stepTitles.length >= 2 : bar.metaShown >= 2, `露 ${bar.metaShown} / 悬停 ${bar.stepTitles.join(' | ')}`)
-      check(`${BOARD.update} ${key}：${width < 900 || want >= 4 ? '「新版本」只留点，悬停出全句' : '「新版本」带字'}`, Boolean(bar.update) && bar.update.labelShown === !(width < 900 || want >= 4) && Boolean(bar.update.title), JSON.stringify(bar.update))
-      check(`${BOARD.right} ${key}：入口还在最右、右留 8`, bar.order.at(-1) === 'entry' && bar.entry && Math.abs(bar.header.right - bar.entry.rect.right - 8) <= 0.5, bar.order.join(' > '))
+      check(`${BOARD.update} ${key}：${want >= 4 ? '「新版本」只留点，悬停出全句' : '「新版本」带字'}`, Boolean(bar.update) && bar.update.labelShown === (want < 4) && Boolean(bar.update.title), JSON.stringify(bar.update))
+      const rightGap = entryRightGap(bar)
+      check(`${BOARD.right} ${key}：入口还在最右、右留 8`, bar.order.at(-1) === 'entry' && rightGap !== null && Math.abs(rightGap - 8) <= 0.5, `${bar.order.join(' > ')} / 右留 ${rightGap}`)
       check(`${BOARD.entry} ${key}：窄宽下顶栏入口保持 36×36 安静开关（不塞小人脸/胶囊）`, bar.entry?.shape === 'toggle' && Math.round(bar.entry?.rect.width ?? 0) === 36 && bar.entry?.badge === null && bar.entry?.hasFace === false, JSON.stringify(bar.entry && { shape: bar.entry.shape, badge: bar.entry.badge, width: bar.entry.rect.width, hasFace: bar.entry.hasFace }))
       return bar
     }
@@ -725,20 +782,39 @@ async function runRound({ locale, scheme, tag, projectName }) {
     checkCrowded(fullPreview)
     await sendUpdate([UPDATE_AVAILABLE, { type: 'error', message: '', stage: 'install', reason: 'other' }])
     await win.waitForTimeout(300)
-    const failedBar = checkCrowded(await crowded(900, '900-installFailed', 120))
+    const failedBar = checkCrowded(await crowded(900, '900-installFailed', 120), fullPreview.bar)
     {
       const overlap = failedBar.update?.rect && failedBar.segment ? Math.max(0, failedBar.segRight - failedBar.toolbar.left) : null
       check(`${BOARD.update} F3 900 装失败：右簇压上分段 = 0px（今天 88）`, overlap === 0, `压上 ${overlap}`)
       check(`${BOARD.update} F3 900 装失败：data-update-badge=error`, failedBar.update?.phase === 'error', JSON.stringify(failedBar.update))
-      if (locale === 'zh-CN') check(`${BOARD.update} F3 900 中文「上次没装上 · 点一下重试」带字 184±4px`, Boolean(failedBar.update?.labelShown) && Math.abs((failedBar.update?.rect.width ?? 0) - 184) <= 4, `宽 ${failedBar.update?.rect.width}`)
+      const failure = t('updateReminder.badge.installFailed')
+      const badge = failedBar.update
+      check(BOARD.update + ' F3 安装失败：文案、无障碍名称、悬停全文一致，带字时完整可见',
+        badge?.label === failure && badge.aria === failure && badge.title === failure
+          && (badge.labelShown ? badge.labelFits : locale === 'en'), JSON.stringify(badge))
+      if (nativeWindow) {
+        // 真点击只打开失败详情。沿用 Playwright 试点击验证可操作性，绝不触发安装。
+        const dialog = win.getByRole('dialog', { name: t('updateReminder.dialog.installFailedTitle'), exact: true })
+        await clickOrFail(win.locator('[data-shell-topbar] [data-update-badge="error"]'), failure)
+        const retry = dialog.getByRole('button', { name: t('common.retry'), exact: true })
+        await clickOrFail(retry, '安装失败弹窗可重试', { trial: true })
+        await clickOrFail(dialog.getByRole('button', { name: t('common.later'), exact: true }), '关闭失败详情')
+        await dialog.waitFor({ state: 'hidden', timeout: stationTimeout() })
+      }
     }
-    // F2：下载中（只补截图，同 F1 宽度规则）。
+    // F2：下载中同样遵循顶栏让位次序。
     await sendUpdate([UPDATE_AVAILABLE, { type: 'progress', percent: 100 }])
     await win.waitForTimeout(300)
     for (const width of [700, 1440]) {
       await resize(width)
       const bar = await measureBar(win)
-      check(`${BOARD.update} F2 ${width} 下载中：${width < 900 ? '只留点' : '带字'}`, Boolean(bar.update) && bar.update.labelShown === (width >= 900), JSON.stringify(bar.update))
+      const { left, right } = gaps(bar)
+      // 同一宽度下，语言和下载文案不同。只在前三步让位仍放不下时才收起更新文字。
+      const compact = bar.step === '4'
+      check(`${BOARD.update} F2 ${width} 下载中：${compact ? '第 ④ 步只留点' : '带字'}，悬停出全句`,
+        bar.update?.phase === 'downloading' && Boolean(bar.update.title) && bar.update.labelShown === !compact
+          && left >= GAP - 0.5 && right >= GAP - 0.5 && (!compact || (bar.exportCompact && bar.metaShown === 0)),
+        JSON.stringify({ update: bar.update, step: bar.step, left, right }))
       await shot(win, `update-downloading-${width}`, true)
     }
     await sendUpdate([UPDATE_AVAILABLE])
@@ -748,9 +824,20 @@ async function runRound({ locale, scheme, tag, projectName }) {
       await resize(1440)
       const bar = await measureBar(win)
       check(`${BOARD.update} F1 1440 有新版本带字`, Boolean(bar.update?.labelShown), JSON.stringify(bar.update))
+      if (nativeWindow && locale === 'en') {
+        // E8 用同一轮 F1 的真实分段全宽，不能拿 900 已经藏过数字的宽证明自己应该藏。
+        const sample = fullPreview.bar
+        const room = sample.titlebarRight - sample.menuMinRight - sample.toolbar?.width - 2 * GAP
+        check(BOARD.yield + ' E8 Windows 英文 900 保留完整进度时无法同时留 12px',
+          bar.metaShown === 2 && bar.metaText.join('|') === '38/120|12:13.33'
+            && sample.update?.labelFits && sample.menuMinRight > 0 && room > 0 && bar.segment?.width > room + 0.5,
+          '完整宽 ' + bar.segment?.width + ' / 可用 ' + room)
+      }
       await shot(win, 'crowded-1440', true)
     }
     // E12：1440 → 700 → 1440 每 4px 一步，同一宽度两个方向一样，每个阈值只翻一次。
+    const nativeExportBars = []
+    const iconLimit = locale === 'zh-CN' ? 1258 : 1332
     // 900 是另一条已有的线（≥900「新版本」带字、等你确认是胶囊；窄于 900 只留点、出角标）：过这条线右簇一下窄 / 宽一大截，
     // 步数跟着回落是内容变了，不是抖。所以按 900 两边各算：每边里窗口越窄步数只增不减，每个阈值只翻一次。
     {
@@ -759,7 +846,9 @@ async function runRound({ locale, scheme, tag, projectName }) {
       const up = new Map()
       for (let width = 1440; width >= 700; width -= 4) {
         await resize(width)
-        down.set(width, (await measureBar(win)).step)
+        const sample = await measureBar(win)
+        down.set(width, sample.step)
+        if (nativeWindow && sample.vw >= iconLimit) nativeExportBars.push(sample)
       }
       for (let width = 700; width <= 1440; width += 4) {
         await resize(width)
@@ -781,9 +870,10 @@ async function runRound({ locale, scheme, tag, projectName }) {
       check(`${BOARD.yield} E12 来回拖窗：同一宽度两个方向结果一致`, mismatched.length === 0 && down.get(700) != null, `不一致 ${mismatched.slice(0, 6).join(',')}`)
       check(`${BOARD.yield} E12 来回拖窗：900 两边各自窗口越窄步数只增不减、每个阈值只翻一次`, sides.every((side) => side.monotonic && side.flips === side.distinct - 1) && new Set(down.values()).size > 1, `往窄拖 ${transitions(down)} / 往宽拖 ${transitions(up)}`)
       // 加「去剪映」之前量到的 1224，随 HelpMenu 板在右簇框组新增 32px「？」钮（+34px）后顺延至 1258（实测 1232）。
-      const iconFrom = Math.max(...[...down].filter(([, step]) => Number(step) >= 1).map(([width]) => width))
-      const iconLimit = locale === 'zh-CN' ? 1258 : 1332
-      check(`${BOARD.export} E12 导出收成图标的窗口宽不晚于 ${iconLimit}`, iconFrom <= iconLimit, `实际从 ${iconFrom} 收成图标`)
+      if (!nativeWindow) {
+        const iconFrom = Math.max(...[...down].filter(([, step]) => Number(step) >= 1).map(([width]) => width))
+        check(`${BOARD.export} E12 导出收成图标的窗口宽不晚于 ${iconLimit}`, iconFrom <= iconLimit, `实际从 ${iconFrom} 收成图标`)
+      }
     }
     if (seededNodes != null) await win.evaluate((keep) => {
       const store = window.__nomiCanvasStore
@@ -798,12 +888,56 @@ async function runRound({ locale, scheme, tag, projectName }) {
     for (const page of ['preview', 'generation']) {
       await goPage(page)
       await collapseAll()
-      for (const width of [1100, 1440]) {
+      const compareExport = nativeWindow && page === 'preview'
+      let wideExportWidth
+      for (const width of compareExport ? [1440, 1100] : [1100, 1440]) {
         await resize(width)
         await win.waitForTimeout(150)
         const bar = await measureBar(win)
         const g = gaps(bar)
-        check(`${BOARD.yield} E11 ${page} ${width}：没有「新版本」时 data-shell-yield-step=0，分段整窗居中（差 ≤1px）`, !bar.update && bar.step === '0' && g.shift !== null && Math.abs(g.shift) <= 1, `新版本 ${bar.update ? '还在' : '没有'} / step ${bar.step} / 差 ${g.shift?.toFixed(1)}`)
+        if (compareExport && width === 1440) {
+          wideExportWidth = bar.exportRect?.width
+          // 只借同轮、同一空闲导出按钮的全宽。E11 无更新，不能借右簇总宽。
+          const idle = t('timelinePreview.exportMp4')
+          const budget = (sample) => sample.segment?.width + 2 * (
+            sample.toolbar?.width - sample.exportRect?.width + wideExportWidth + GAP
+          )
+          const mismatches = nativeExportBars.filter((sample) => {
+            // 分段按整窗居中。两边等宽的可用区由浏览器的原生按钮左沿决定，不能用已被左移的分段位置。
+            const room = 2 * sample.titlebarRight - sample.header?.left - sample.header?.right
+            return !(sample.platform === 'win' && sample.titlebarRight < sample.vw && room > 0
+              && Math.abs(sample.toolbar?.right - sample.titlebarRight) <= 0.5 && sample.exportLabel === idle
+              && sample.metaShown === 2 && sample.metaText.join('|') === '38/120|12:13.33'
+              && sample.update?.phase === 'available' && sample.update.labelFits && !sample.switcher
+              && Number.isFinite(budget(sample)) && (sample.vw > 1440 || budget(sample) <= iconLimit)
+              && sample.exportCompact === (budget(sample) > room + 1) // 单侧 0.5px 测量容差乘二
+              && sample.exportCompact === (Number(sample.step) >= 1))
+          })
+          // 布局文字按可用内容宽展开。旧门槛所在档仍要在无文字的预算内。
+          const reference = nativeExportBars.at(-1)
+          const required = reference && budget(reference)
+          check(BOARD.export + ' E12 Windows：仅当展开后分段右侧不足 12px 才收，保留原宽度预算 ' + iconLimit,
+            !bar.exportCompact && bar.exportLabel === idle && wideExportWidth > 32 && mismatches.length === 0
+              && nativeExportBars[0]?.vw >= 1440 && reference?.vw < iconLimit + 4 && reference.vw <= 1440 && required <= iconLimit,
+            JSON.stringify({ referenceCSS: reference?.vw, required, iconLimit, inconsistentCSS: mismatches.map((sample) => sample.vw) }))
+          if (nativeExportBars[0]?.exportCompact) unverified.push('E12 Windows 最宽样本已收为图标，未覆盖最挤状态下的展开到收起切点')
+        }
+        if (compareExport && width === 1100) {
+          // 直接用系统窗口钮左沿和同轮导出全宽反推每一步，独立于分段当前实际的偏移。
+          const centerRight = (bar.header.left + bar.header.right + bar.segment.width) / 2
+          const compactGap = bar.titlebarRight - (bar.toolbar.width - bar.exportRect.width + 32) - centerRight
+          const expandedGap = compactGap - (wideExportWidth - 32)
+          const mustCompact = expandedGap < GAP - 0.5
+          const shift = compactGap < GAP - 0.5 ? GAP - compactGap : 0
+          check(BOARD.yield + ' E11 Windows 预览 1100 无更新，先收导出，仍不足 12px 才左移',
+            !bar.update && !bar.switcher && bar.metaShown === 2 && g.shift !== null && Math.abs(g.shift - shift) <= 0.5
+              && g.left >= GAP - 0.5 && g.right >= GAP - 0.5 && Math.abs(bar.titlebarRight - bar.toolbar?.right) <= 0.5
+              && wideExportWidth > 32 && bar.exportRect?.width >= 32 && bar.exportCompact === mustCompact
+              && bar.step === (shift ? '2' : mustCompact ? '1' : '0'),
+            '展开右距 ' + expandedGap + ' / 需左移 ' + shift + ' / 实际 ' + g.shift + ' / step ' + bar.step)
+        } else {
+          check(`${BOARD.yield} E11 ${page} ${width}：没有「新版本」时 data-shell-yield-step=0，分段整窗居中（差 ≤1px）`, !bar.update && bar.step === '0' && g.shift !== null && Math.abs(g.shift) <= 1, `新版本 ${bar.update ? '还在' : '没有'} / step ${bar.step} / 差 ${g.shift?.toFixed(1)}`)
+        }
         if (page === 'generation') {
           check(`${BOARD.switcher} ${width} 生成页「画布 / 列表」跟在分段右边、离右簇 ≥12`, Boolean(bar.switcher) && bar.switcher.left >= (bar.segment?.right ?? 0) && g.right >= GAP - 0.5, `${JSON.stringify(bar.switcher)} / 离右 ${g.right}`)
         }

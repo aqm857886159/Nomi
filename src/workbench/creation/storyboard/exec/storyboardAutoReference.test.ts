@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { encodeMention, mentionUrlsInOrder } from '../../../assets/promptMentions'
 import type { PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { autoReferenceFromCanvas, autoReferencePlan, autoReferenceShot } from './storyboardAutoReference'
+import { autoReferencedMode, autoReferenceFromCanvas, autoReferencePlan, autoReferenceShot } from './storyboardAutoReference'
 import { EVERY_VARIANT, resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import { MODEL_ARCHETYPES } from '../../../../../electron/shared/modelArchetypes/builtInCatalog'
 
@@ -56,16 +56,18 @@ describe('autoReferenceShot', () => {
     expect(mentionUrlsInOrder(twice.prompt)).toEqual([LINWEI.url])
   })
 
-  it('方案 A：文生视频（无参考槽）且还没出过结果 → 切到同模型能收参考图的模式再补', () => {
+  it('方案 A：选着文生视频（无参考槽）且还没出过结果 → 放开回自动，按同模型能收参考图的模式发；算出来的不写进行里', () => {
     const next = autoReferenceShot(shot({ modeId: 't2v' }), [LINWEI])
-    expect(next.modeId).toBe('omni')
+    expect(next.modeId).toBeUndefined()
+    expect(autoReferencedMode(next)?.id).toBe('omni')
     expect(next.referenceBindings?.image_ref?.[0]?.url).toBe(LINWEI.url)
   })
 
-  it('当前是首尾帧模式：人像不塞进首帧槽，切到同模型的「参考图」模式再补', () => {
+  it('当前是首尾帧模式：人像不塞进首帧槽，放开回自动，按同模型的「参考图」模式发', () => {
     const before = shot({ modelKey: 'veo-3.1', modeId: 'frame' })
     const next = autoReferenceShot(before, [LINWEI])
-    expect(next.modeId).toBe('reference')
+    expect(next.modeId).toBeUndefined()
+    expect(autoReferencedMode(next)?.id).toBe('reference')
     expect(next.referenceBindings?.first_frame).toBeUndefined()
   })
 
@@ -93,7 +95,8 @@ describe('autoReferencePlan', () => {
     const inheritedFrame = inherited.shots[0].frames?.[0]?.source as Extract<NonNullable<PlanShot['frames']>[number]['source'], { kind: 'generate' }>
     expect(inheritedFrame.referenceBindings).toEqual(nextFrame.referenceBindings)
     expect(inheritedFrame.prompt).toBe(inheritedPlan.shots[0].prompt)
-    expect(next.shots[0].modeId).toBe('omni')
+    expect(next.shots[0].modeId).toBeUndefined()
+    expect(autoReferencedMode(next.shots[0])?.id).toBe('omni')
     expect(next.shots[0].prompt).toBe(`林薇${encodeMention(LINWEI.url)}冲进后巷`)
     expect(next.shots[0].referenceBindings).toEqual(nextFrame.referenceBindings)
     expect(next.shots[0].autoReferenced).toEqual([LINWEI.anchorId])
@@ -163,7 +166,7 @@ describe('普查：所有档案 × 所有起步模式，@ 与绑定一起成、�
         if (resolvedHere?.id !== archetype.id) return // 识别串命中了别的档案：这一格不归它
         const next = autoReferenceShot(before, [LINWEI])
         const mentioned = mentionUrlsInOrder(next.prompt).includes(LINWEI.url)
-        const finalMode = resolvedHere.modes.find((candidate) => candidate.id === (next.modeId ?? resolvedHere.defaultModeId))
+        const finalMode = autoReferencedMode(next)
         const bound = Object.entries(next.referenceBindings ?? {}).some(([slot, bindings]) => imageSlotKinds.has(slot) && bindings.some((binding) => binding.url === LINWEI.url))
         expect(mentioned, '@ 与绑定必须一起出现或一起不出现').toBe(bound)
         if (bound) expect(finalMode?.slots.some((slot) => slot.kind === 'image_ref'), '绑上了却落在收不了参考图的模式里（发不出去）').toBe(true)

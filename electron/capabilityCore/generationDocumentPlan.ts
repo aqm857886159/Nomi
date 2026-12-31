@@ -18,6 +18,7 @@ import { visualAnchorKindOfPlan } from '../shared/visualAnchorKind';
 import { PLAN_ISSUE_CODES, type ResolveBlocker } from '../shared/videoCapabilities/planResolver';
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../shared/storyboard/storyboardPlan';
 import { storyboardDraftPlanSchema } from '../shared/storyboard/storyboardPlanSchema';
+import { resolveShotModeFromInputs } from '../shared/storyboard/shotFrameResolver';
 import { appendStoryboardSubjects, stableShotId, type AppendedStoryboardSubject } from '../shared/storyboard/storyboardSubjectIdentity';
 import { storyboardSubjectFromCandidate } from '../shared/storyboard/storyboardSubjectAdapter';
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
@@ -122,9 +123,11 @@ function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unkn
     const row = providerId && modelId ? catalogRowFor(providerId, modelId) : undefined;
     const archetype = resolveModelArchetype({ modelKey: modelId, modelAlias: row?.modelAlias ?? null, vendorKey: providerId, meta: row?.meta }, { variant });
     const variantId = archetype ? resolveArchetypeVariant(archetype, variant)?.id : undefined;
+    // 行里没记方式 = 自动：任务种类照这一次会用的那个方式说，`modeId` 仍然空着。
+    const effective = modeId ?? ('description' in subject ? undefined : resolveShotModeFromInputs(archetype, subject).mode?.id);
     return {
       modelId, providerId, modeId, variantId,
-      mode: modeId ? taskKindForModeId(modeId, { modelId, vendor: providerId, variantId }) : undefined,
+      mode: effective ? taskKindForModeId(effective, { modelId, vendor: providerId, variantId }) : undefined,
       prompt: 'description' in subject ? subject.description : subject.prompt,
       parameters: 'description' in subject ? subject.params ?? {} : {
         ...resolveShotParams(plan, subject),

@@ -16,13 +16,7 @@ pnpm dev
 
 `pnpm dev` 默认把设置、密钥、缓存和项目放进当前 worktree 的 `.tmp/electron-user-data/dev-<port>`，不会读取正式版的 `~/Documents/Nomi Projects`。
 
-开发完成后运行：
-
-```bash
-pnpm run gates
-pnpm run test:e2e
-pnpm run test:journeys
-```
+开发完成后只跑改到的测试和 `pnpm run lint:changed`；推送时钩子自动过快检，整套检查在云端跑（规则 R11）。
 
 推送任务分支并创建 PR。禁止直接推送 `main`。
 
@@ -85,10 +79,10 @@ macOS 上密钥的钥匙串条目名随 app 名走，所以密钥要在 Preview 
 
 发布 PR 仍通过 `pnpm run merge:pr` 进入 `main`。为保持 RC commit 可追溯，release PR 必须使用 merge commit（`--merge`），不能 squash。
 
-### 发版节奏与授权（用户 2026-09-28 / 10-01 / 10-04 拍板）
+### 发版节奏与授权
 
-- **攒一大批再发**，版本号跟着升一档（0.23.0，不是 0.22.5）。原因：安装包大（几百 MB），每次发版用户都要重新下载安装一遍，发得越勤越烦，小修补不值得让用户跑一趟；「包大、更新麻烦」本身也要治（增量更新、包体瘦身），不能只靠少发版躲。
-- **只有「花钱出错 / 丢数据 / 用不了」才可能单独发热修版**，而且默认仍按「攒进下一个大版本」排：下一个大版本已在路上、触发概率低、离下一版只有几天时，用户宁可并版发。只有正在持续造成损失（数据 / 反馈有证据）、且大版本还远时才力推热修；不要为同一批东西反复推热修。
+- **主线好着就发小版本**（0.25.x），不攒着；大版本等它的挡版清单收齐（用户 2026-12-20、2026-12-27「那就是可以去发一些小版本」，取代 9 月的「攒一大批再发」）。丢东西、多扣钱、打不开，有一条就不发。
+- 安装包大、更新一次要重下，靠增量更新和瘦身治，不靠少发版。
 - **发版要用户点头**（用户 2026-12-25，见 `CLAUDE.md` AUTO；推翻 10-04 的「过完检查就直接发」）：先过完发版前检查（候选版 + 全功能走查 + 审计报告），带着版本号、改了什么、走查结果去问；检查没过就不发，这条优先。公开 issue 回复同样先问。`production-release` 环境的发布审批由协调会话批：先 `gh api repos/<o>/<r>/actions/runs/<run>/pending_deployments` 看清待批环境，再 POST `state=approved`，comment 写明 RC run 和验收结论；批之前候选版验收截图已亲眼看过、合回 main 的收据已到手；子 agent 不自己批。
 - **全功能走查是仓库里的 Playwright 脚本**（`tests/ux/` 下，一功能一条场景、自动截图出报告），加了新功能或改了哪块，同一个 PR 里更新对应场景，缺场景的新功能算没做完；每次发版前在候选版上跑一遍。
 - 候选版 RC 必须从发布 PR 分支（`release-please--branches--main`）触发（命令行同时带 `--ref` 与 `-f ref=`），否则发布时报 commit 不一致（见教训 [RC 必须在发布分支上触发](lessons/rc-must-be-dispatched-on-the-release-branch.md)）。
@@ -190,7 +184,7 @@ RC 验收通过后：
    - `https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg`
    - `https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg`
    - `https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe`
-3. 在 `https://nomiaqm.com/` 和 `https://nomiaqm.com/en/` 实测下载按钮：已知平台应直接请求对应的 `releases/latest/download/...` 安装包；无法判断 Mac 芯片时应在站内提供三个直链选项，不能把用户送到 Releases 列表。
+3. 在 `https://nomiaqm.com/` 和 `https://nomiaqm.com/en/` 实测下载按钮：已知平台应直接请求 `https://nomiaqm.com/download/<平台>`，由我们自己的存储给这一版的安装包（发布后几分钟内抄好；没抄好时跳到 GitHub 上的原文件，也算对）；无法判断 Mac 芯片时应在站内提供三个直链选项，不能把用户送到 Releases 列表。
 4. 实测应用更新入口 `https://nomiaqm.com/?download=1&source=app-update&platform=darwin&arch=arm64`，确认只触发一次对应 DMG 下载，并清除一次性查询参数。
 5. 检查 `latest-mac.yml`、`latest.yml` 和三个稳定安装包别名都属于本次版本，文件大小非零，下载响应不是 `text/html`。
 
@@ -259,6 +253,6 @@ node scripts/release-rollout.mjs pause --tag v0.24.0
 node scripts/release-rollout.mjs pause --tag v0.24.0 --yes
 ```
 
-只坏了一块、或只对某类电脑有毛病，先看[怎么先停住](engineering/pause-a-broken-feature.md)，不必停整版。暂停不改yml比例。打开「抢先体验」的人不参加分批，新版一发布就收到；它不是另一条发布通道。已升级的不降级、在途/已缓存下载无法撤回，tag直链仍可下载；官网latest入口也回到上一稳定版。公开资产替换不是原子事务：脚本失败立即停止后续放量，由协调读回两份元数据与SHA256SUMS处理，不把部分成功当完成。仓库以后若开启不可变发布，资产重写会拒绝；协调另定独立可变feed或发更高版本，不能临时改设置绕过。
+只坏了一块、或只对某类电脑有毛病，先看[怎么先停住](engineering/pause-a-broken-feature.md)，不必停整版。暂停不改yml比例。打开「抢先体验」的人不参加分批，新版一发布就收到；它不是另一条发布通道。已升级的不降级、在途/已缓存下载无法撤回，tag直链仍可下载；官网latest入口也回到上一稳定版（官网自己存的安装包最多晚五分钟跟着退）。官网还存着一份「最新是哪一版」和更新说明，只在它问不到 GitHub 的那一刻给软件用，每五分钟重存一次；全量和暂停带 `--yes` 做完会叫它立刻重存并核对，一分钟内没换成就报红：这时 GitHub 那头已经改好，照报错里那条命令再叫一次就行，不用重跑全量或暂停。公开资产替换不是原子事务：脚本失败立即停止后续放量，由协调读回两份元数据与SHA256SUMS处理，不把部分成功当完成。仓库以后若开启不可变发布，资产重写会拒绝；协调另定独立可变feed或发更高版本，不能临时改设置绕过。
 
 **放坏了用更高版本换版**：暂停当前版 → 修复并验证 → 版本号高于坏版（如0.24.0坏了发0.24.1）→ 按RC和两道硬门完整走 → 新版本首批20%。不能复用坏版版本号或覆盖安装包，让已升级用户滞留。重新发布已暂停版本或自动恢复不在本批范围。

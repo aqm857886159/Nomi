@@ -42,7 +42,8 @@ await new Promise((resolve, reject) => {
     '-f', 'lavfi', '-i', 'testsrc=size=640x360:rate=12:duration=2',
     '-f', 'lavfi', '-i', 'color=c=red:size=640x360:rate=12:duration=2',
     '-f', 'lavfi', '-i', 'smptebars=size=640x360:rate=12:duration=2',
-    '-f', 'lavfi', '-i', 'color=c=blue:size=640x360:rate=12:duration=2',
+    // 前两刀夹着独立的红色镜头。第三刀只互换部分色条，默认可见，拉到最高时应被过滤。
+    '-f', 'lavfi', '-i', 'smptebars=size=640x360:rate=12:duration=2,swaprect=w=176:h=360:x1=0:y1=0:x2=464:y2=0',
     '-filter_complex', '[0:v][1:v][2:v][3:v]concat=n=4:v=1:a=0[out]',
     '-map', '[out]', '-pix_fmt', 'yuv420p', FIXTURE,
   ])
@@ -163,13 +164,16 @@ check('确认按钮不是「静默退回的灰」（Portal token 坑）',
 const slider = win.locator('#shot-cut-sensitivity').first()
 await slider.fill('0.7')
 await win.waitForTimeout(500)
-const afterHigh = await win.evaluate(() => document.querySelectorAll('[data-shot-cut]').length)
+const visibleCutIndices = () => win.locator('[data-shot-cut]').evaluateAll(
+  (tiles) => tiles.map((tile) => tile.getAttribute('data-shot-cut')).join(','),
+)
+const afterHigh = await visibleCutIndices()
 await snap(win, 'panel-high-sensitivity')
-check('灵敏度拉到最高 → 镜头数变少（滑杆真在过滤）', afterHigh < 3, `${afterHigh} 个`)
+check('灵敏度拉到最高 → 只剩前两个强切点', counts.tiles === 3 && afterHigh === '0,1', `${counts.tiles} 个 → [${afterHigh}]`)
 await slider.fill('0.1')
 await win.waitForTimeout(500)
-const afterLow = await win.evaluate(() => document.querySelectorAll('[data-shot-cut]').length)
-check('拉回最低 → 恢复全集（不重跑 ffmpeg 也能回来）', afterLow === 3, `${afterLow} 个`)
+const afterLow = await visibleCutIndices()
+check('拉回最低 → 按原序恢复全集（不重跑 ffmpeg 也能回来）', afterLow === '0,1,2', `[${afterLow}]`)
 
 // 取消勾选一个 → 按钮数字应当跟着变
 await win.locator('[data-shot-cut]').first().click({ timeout: 4000 })

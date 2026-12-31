@@ -1,8 +1,9 @@
-import type { PlanModelChoice, PlanShot, StoryboardPlan } from './storyboardPlan'
+import type { PlanShot, StoryboardPlan } from './storyboardPlan'
 import { frameImagePlanFromSource, openingGeneratedFramePlan, shotFrameById } from './shotFrames'
 import { DEFAULT_STORYBOARD_PROFILE_KEY, storyboardProfileForKey } from './storyboardProfiles'
 import { ASPECT_RATIO_SEMANTIC_KEY, aspectRatioControlsOf, aspectRatioParameter, authoredRatioOf, shapeControlKey } from '../aspectRatioValue'
 import { resolveModelArchetype, variantRecordedInMeta } from '../modelArchetypes'
+import { resolveShotModeFromInputs, type ShotModeResolutionInput } from './shotFrameResolver'
 import { clampToRange, isParamValueAllowed, numericRangeOf } from '../videoCapabilities/paramConstraints'
 import type { ModelParameterControl } from '../videoCapabilities/types'
 
@@ -66,7 +67,7 @@ type FilmDefaultSpec = {
 }
 
 /** 自己带画幅的一行：镜头或参考卡。 */
-type AspectRow = PlanModelChoice & { params?: Record<string, unknown> }
+type AspectRow = ShotModeResolutionInput & { params?: Record<string, unknown> }
 
 /**
  * 这一行**自己写着的**画幅（没写 → null）。注意「写着」不等于「覆盖」：和整片默认一样的不算，见 overriddenAspectCount。
@@ -166,9 +167,9 @@ function withFilmDefaults(
   plan: StoryboardPlan,
   shot: PlanShot,
   base: Record<string, unknown> | undefined,
-  model: PlanModelChoice,
+  owner: ShotModeResolutionInput,
 ): Record<string, unknown> {
-  const params = foldRatioIntoSlot(base ?? {}, model)
+  const params = foldRatioIntoSlot(base ?? {}, owner)
   for (const spec of FILM_DEFAULTS) {
     // 这一份自己写了就用它自己的；没写跟这一行，行也没写才跟整片。
     if (params[spec.paramKey]) continue
@@ -179,15 +180,14 @@ function withFilmDefaults(
 }
 
 /**
- * 一镜的模型 + 档位 + 生成方式在档案里的参数控件（认不出档案 → null）。分镜这一层只靠档案判比例落在哪个键，
- * 不读目录（主进程与渲染层都能调）。
+ * 一行这一次按哪种方式发、那种方式有哪些参数控件（认不出档案 → null）。没点名方式的行照它放着的画面和参考现算，
+ * 问的是行的主人（`resolveShotModeFromInputs`），不退回模型的默认方式。不读目录（主进程与渲染层都能调）。
  */
-export function shotModeControls(model: PlanModelChoice & Readonly<{ meta?: unknown }>): ModelParameterControl[] | null {
-  if (!model.modelKey) return null
-  const archetype = resolveModelArchetype({ modelKey: model.modelKey, vendorKey: model.modelVendor ?? null, meta: model.meta as never },
-    { variant: model.variantId ? { variantId: model.variantId, modelId: model.modelKey } : variantRecordedInMeta(model.meta, model.modelKey) })
-  const mode = archetype?.modes.find((candidate) => candidate.id === model.modeId)
-    ?? archetype?.modes.find((candidate) => candidate.id === archetype.defaultModeId)
+export function shotModeControls(row: ShotModeResolutionInput & Readonly<{ meta?: unknown }>): ModelParameterControl[] | null {
+  if (!row.modelKey) return null
+  const archetype = resolveModelArchetype({ modelKey: row.modelKey, vendorKey: row.modelVendor ?? null, meta: row.meta as never },
+    { variant: row.variantId ? { variantId: row.variantId, modelId: row.modelKey } : variantRecordedInMeta(row.meta, row.modelKey) })
+  const { mode } = resolveShotModeFromInputs(archetype, row)
   return mode ? [...mode.params] : null
 }
 
@@ -210,10 +210,10 @@ export function landedSeconds(controls: readonly ModelParameterControl[] | null 
  */
 export function foldRatioIntoSlot(
   params: Readonly<Record<string, unknown>>,
-  model: PlanModelChoice,
+  row: ShotModeResolutionInput,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { ...params }
-  const controls = aspectRatioControlsOf(shotModeControls(model) ?? [])
+  const controls = aspectRatioControlsOf(shotModeControls(row) ?? [])
   const realKey = shapeControlKey(controls)
   const semantic = out[ASPECT_RATIO_SEMANTIC_KEY]
   if (semantic !== undefined) {

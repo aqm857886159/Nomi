@@ -17,11 +17,6 @@
       "kind": "registry"
     },
     {
-      "file": "docs/engineering/concept-owners/delivery.vocabulary-gate-baseline.json",
-      "gate": "check:concept-owners",
-      "kind": "registry"
-    },
-    {
       "file": "docs/engineering/concept-owners/site.orphan-line-allowlist.json",
       "gate": "check:concept-owners",
       "kind": "registry"

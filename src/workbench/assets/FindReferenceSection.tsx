@@ -13,27 +13,27 @@ import { useTranslation } from 'react-i18next'
 import { IconChevronLeft } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { FindReferencePanel } from './FindReferencePanel'
-import type { ReferencePlatform } from '../../../electron/shared/contracts/referenceSearch'
+import type { ReferenceFilters } from './referenceFilters'
 
 export function FindReferenceSection({
   projectId,
-  platform,
+  filters,
   assetCount,
   importedCount,
-  onPlatformChange,
+  onFiltersChange,
   onShareLink,
   onImported,
   onNeedKey,
   onBack,
 }: {
   projectId: string | null
-  platform: ReferencePlatform
+  filters: ReferenceFilters
   /** 返回条上的计数——让用户知道「回去」会回到多少东西那儿。 */
   assetCount: number
   /** 这一趟拿了几条。>0 时返回条改口，因为回去落的是「只看参考」而不是整片素材库。 */
   importedCount: number
-  onPlatformChange: (platform: ReferencePlatform) => void
-  onShareLink: (text: string) => void
+  onFiltersChange: (filters: ReferenceFilters) => void
+  onShareLink: (text: string) => void | Promise<void>
   onImported: () => void
   onNeedKey: () => void
   onBack: () => void
@@ -58,8 +58,9 @@ export function FindReferenceSection({
       <div className="min-h-0 flex-1 overflow-y-auto">
         <FindReferencePanel
           projectId={projectId}
-          platform={platform}
-          onPlatformChange={onPlatformChange}
+          key={projectId}
+          filters={filters}
+          onFiltersChange={onFiltersChange}
           onShareLink={onShareLink}
           onImported={onImported}
           onNeedKey={onNeedKey}

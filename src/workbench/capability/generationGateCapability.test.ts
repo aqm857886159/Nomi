@@ -24,7 +24,7 @@ describe('renderer generation gate confirmation', () => {
       model: 'model-x',
       referenceCount: 2,
       maximumCost: 5,
-      currency: '¥',
+      currency: 'CNY',
       expiresAt: '2026-08-23T01:00:00.000Z',
     })
 
@@ -38,7 +38,7 @@ describe('renderer generation gate confirmation', () => {
         { label: expect.any(String), value: '短片 A' },
         { label: expect.any(String), value: 'model-x' },
         { label: expect.any(String), value: '2' },
-        { label: expect.any(String), value: '¥5' },
+        { label: expect.any(String), value: '5 点' },
       ]),
     }))
   })
@@ -104,7 +104,7 @@ describe('renderer generation gate card copy', () => {
   })
 })
 
-// 结构解的渲染端一半：费用那一行只由收到的 maximumCost 决定——数字 → 币种 + 该数字；缺席 / null / 非有限数 → 「未知」，
+// 结构解的渲染端一半：费用那一行只由收到的 maximumCost 决定——数字 → 该数字 + 点；缺席 / null / 非有限数 → 「未知」，
 // 任何情况下都不会凭空出现别的数字（金额来源只有主进程的 reservationMaximumForDisplay，见 reservationAmountSingleExit.structure.test.ts）。
 describe('renderer generation gate: cost row only comes from maximumCost', () => {
   const base = { challengeId: 'c', projectName: 'P', model: 'm', currency: 'CNY', unknownShotCount: 1 }
@@ -113,8 +113,8 @@ describe('renderer generation gate: cost row only comes from maximumCost', () =>
     { maximumCost: undefined, shown: 'unknown' },
     { maximumCost: Number.NaN, shown: 'unknown' },
     { maximumCost: Number.POSITIVE_INFINITY, shown: 'unknown' },
-    { maximumCost: 12, shown: 'CNY12' },
-    { maximumCost: 0, shown: 'CNY0' },
+    { maximumCost: 12, shown: '12 点' },
+    { maximumCost: 0, shown: '0 点' },
   ])('maximumCost=$maximumCost → $shown', async ({ maximumCost, shown }) => {
     await i18n.changeLanguage('zh-CN')
     requestConfirm.mockReset().mockResolvedValue(false)

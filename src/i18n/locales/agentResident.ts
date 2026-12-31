@@ -1,6 +1,9 @@
 export const zhAgentResident = {
   aria: 'Nomi Agent 工作区',
   newThread: '新对话',
+  interruptReply: '切换对话会中断这次回复',
+  switchThread: '切换对话',
+  startThread: '新建对话',
   threads: '对话',
   viewTrace: '查看记录',
   untitledThread: '未命名对话',
@@ -208,6 +211,9 @@ export const zhAgentResident = {
 export const enAgentResident = {
   aria: 'Nomi Agent workspace',
   newThread: 'New conversation',
+  interruptReply: 'Switching chats will stop the current reply',
+  switchThread: 'Switch chats',
+  startThread: 'Start new chat',
   threads: 'Conversations',
   viewTrace: 'View log',
   untitledThread: 'Untitled conversation',

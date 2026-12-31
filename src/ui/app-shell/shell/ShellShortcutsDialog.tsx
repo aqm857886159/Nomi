@@ -33,7 +33,7 @@ function CanvasShortcuts(): JSX.Element {
   return (
     <section className="space-y-2.5" data-shortcuts-section="canvas">
       <h3 className="m-0 text-caption font-semibold text-nomi-ink-60">{t('appShell.help.shortcutsSectionCanvas')}</h3>
-      <div className="columns-1 gap-4 sm:columns-2" data-canvas-controls-help="true">
+      <div className="columns-1 gap-4 [@container_(min-width:32rem)]:columns-2" data-canvas-controls-help="true">
         {canvasSections.map((section) => (
           <div key={section.id} className="mb-3 grid break-inside-avoid content-start gap-1.5">
             <h4 className="m-0 text-micro font-semibold text-nomi-ink-40">
@@ -62,7 +62,7 @@ function EditingShortcuts(): JSX.Element {
   return (
     <section className="space-y-2.5" data-shortcuts-section="editing">
       <h3 className="m-0 text-caption font-semibold text-nomi-ink-60">{t('appShell.help.shortcutsSectionEditing')}</h3>
-      <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 sm:grid-cols-2" data-editing-shortcuts-help="true">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 [@container_(min-width:32rem)]:grid-cols-2" data-editing-shortcuts-help="true">
         {TIMELINE_SHORTCUT_ROWS.map((row) => (
           <ShortcutRow key={row} data-editing-shortcut-row={row} label={t(`timelineEditor.shortcuts.rows.${row}`)}>
             {timelineKeyLabel(row)}
@@ -79,7 +79,7 @@ function DirectorShortcuts(): JSX.Element {
     <section className="space-y-2.5" data-shortcuts-section="director" data-testid="director-help-dialog">
       <h3 className="m-0 text-caption font-semibold text-nomi-ink-60">{t('director.node.title')}</h3>
       <p className="text-caption text-nomi-ink-60">{t('director.help.scopeHint')}</p>
-      <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-4 [@container_(min-width:32rem)]:grid-cols-2">
         {DIRECTOR_HELP_SECTIONS.map((section) => (
           <div key={section.title} className="grid min-w-0 content-start gap-1.5">
             <h4 className="m-0 text-micro font-semibold text-nomi-ink-40">{t(section.title)}</h4>
@@ -126,7 +126,7 @@ export function ShellShortcutsDialog({ opened, workspaceMode, withinPortal = tru
       }}
       closeButtonProps={{ 'aria-label': t('common.close') }}
     >
-      <div className="space-y-5" data-shell-shortcuts-dialog="true">
+      <div className="[container-type:inline-size] space-y-5" data-shell-shortcuts-dialog="true">
         {sections.map((Section, index) => (
           <React.Fragment key={index}>
             {index > 0 ? <div className="border-t border-nomi-line-soft" /> : null}
