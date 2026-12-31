@@ -5,7 +5,7 @@ import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { createLaneCodingTools, loadPiCodingToolFactories } from '../../electron/agentLane/laneCodingTools.mjs';
 
-async function fixture(t: TestContext) {
+async function fixture(t: TestContext, linked = false) {
   const root = await mkdtemp(path.join(tmpdir(), 'nomi-native-paths-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const project = path.join(root, 'project');
@@ -14,8 +14,10 @@ async function fixture(t: TestContext) {
   for (const dir of [project, skill, outside]) await mkdir(dir, { recursive: true });
   await writeFile(path.join(skill, 'SKILL.md'), 'trusted package fixture');
   await writeFile(path.join(outside, 'secret.txt'), 'outside canary');
+  const projectDir = linked ? path.join(root, 'external') : project;
+  if (linked) await symlink(project, projectDir, 'junction');
   const tools = await createLaneCodingTools(Object.assign({
-    projectDir: project,
+    projectDir,
     sandbox: { active: true, operations: { exec: async () => { throw new Error('bash not used'); } }, close: async () => undefined },
     bashTimeoutMs: 5_000, factories: await loadPiCodingToolFactories(),
   }, {
@@ -26,8 +28,21 @@ async function fixture(t: TestContext) {
     const tool = tools.find((candidate) => candidate.name === name)!;
     return tool.execute('fixture', args as never, new AbortController().signal);
   };
-  return { root, project, skill, outside, run };
+  return { root, project, projectDir, skill, outside, run };
 }
+
+test('a linked project pins its target while internal data and escaping children stay protected', async t => {
+  const { project, projectDir, outside, run } = await fixture(t, true);
+  await run('write', { path: 'note.txt', content: 'pinned' });
+  assert.match(JSON.stringify(await run('read', { path: 'note.txt' })), /pinned/);
+  await assert.rejects(run('write', { path: '.nomi/state', content: 'bad' }), /saved by Nomi/);
+  await symlink(outside, path.join(project, 'escape'), 'junction');
+  await assert.rejects(run('write', { path: 'escape/secret.txt', content: 'bad' }), /outside this project/);
+  await rename(projectDir, projectDir + '-old');
+  await symlink(outside, projectDir, 'junction');
+  await assert.rejects(run('read', { path: 'secret.txt' }));
+  assert.equal(await readFile(path.join(outside, 'secret.txt'), 'utf8'), 'outside canary');
+});
 
 test('installed Skill is readable, while write and edit remain project-only', async (t) => {
   const { project, skill, run } = await fixture(t);
