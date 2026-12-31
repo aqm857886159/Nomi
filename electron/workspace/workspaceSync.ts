@@ -56,7 +56,7 @@ export async function inspectWorkspaceSync(
   const [manifestPath, backupPath] = await Promise.all([resolveOrNull("manifest"), resolveOrNull("backup")]);
   const manifestExists = manifestPath !== null;
   const backupExists = backupPath !== null;
-  const withoutManifest = (status: "ready" | "corrupt-manifest"): WorkspaceSyncInspection => ({
+  const withoutManifest = (status: WorkspaceSyncInspection["status"]): WorkspaceSyncInspection => ({
     status,
     manifestExists,
     backupExists,
