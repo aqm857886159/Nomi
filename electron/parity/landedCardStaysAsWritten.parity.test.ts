@@ -128,7 +128,7 @@ async function settle(renderer: ReturnType<typeof createReactTestRenderer>): Pro
 }
 
 /** 把这一镜放上画布：和分镜页点「生成」走同一个函数。 */
-async function land(row: (typeof rows)[number]): Promise<{ nodeId: string; option: ModelOption }> {
+async function land(row: (typeof rows)[number], aspectRatio?: string): Promise<{ nodeId: string; option: ModelOption }> {
   const image = await preloadModelOptions("image", "any-published");
   const video = await preloadModelOptions("video", "any-published");
   // 画布那张卡认不出的模型什么都不补，绿了也不算数。
@@ -136,7 +136,7 @@ async function land(row: (typeof rows)[number]): Promise<{ nodeId: string; optio
   expect(option, "这个模型在画布的模型框里").toBeDefined();
   const shot: PlanShot = { index: 1, shotId: "shot-1", shotKind: row.kind, prompt: "雨夜的街口", durationSec: row.kind === "video" ? 5 : 0,
     anchorIds: [], modelKey: row.modelKey, modelVendor: row.vendorKey };
-  const plan: StoryboardPlan = { title: "落卡", anchors: [], shots: [shot] };
+  const plan: StoryboardPlan = { title: "落卡", anchors: [], shots: [shot], ...(aspectRatio ? { aspectRatio } : {}) };
   const context: RowActionContext = { documentId: "doc", designId: "design", plan, initiator: "user" };
   const [runtime] = deriveStoryboardRowRuntimes({ plan, designId: "design", nodes: [], imageModelOptions: image, videoModelOptions: video });
   // 落卡那一步自己把目录读进来，不靠别处先读过。
@@ -301,14 +301,20 @@ describe("换了模型的卡和直接用新模型落的一张一样", () => {
   const SLOTTED = { modelKey: "my-slot-video", vendorKey: "my-relay" };
   const OLD_PICTURE = "https://old-slot.test/first.png";
 
-  const planWith = (model: Model): StoryboardPlan => ({ title: "换模型", anchors: [], shots: [{ index: 1, shotId: "shot-1", shotKind: "video",
+  /** 他在分镜上点过的画幅；空 = 没点。 */
+  let aspectRatio: string | undefined;
+  const planWith = (model: Model): StoryboardPlan => ({ title: "换模型", anchors: [], ...(aspectRatio ? { aspectRatio } : {}), shots: [{ index: 1, shotId: "shot-1", shotKind: "video",
     prompt: "雨夜的街口", durationSec: 5, anchorIds: [], modelKey: model.modelKey, modelVendor: model.vendorKey }] });
 
   /** 分镜这一门：第一次点「生成」落卡；换模型 = 改方案，方案写回节点。 */
   const storyboard = {
-    land: async (model: Model) => (await land({ ...model, kind: "video" })).nodeId,
+    land: async (model: Model) => (await land({ ...model, kind: "video" }, aspectRatio)).nodeId,
     change: async (_nodeId: string, model: Model) => {
-      projectStoryboardDesign({ id: "design", plan: planWith(model) }, canvas());
+      const plan = planWith(model);
+      projectStoryboardDesign({ id: "design", plan }, canvas());
+      const [runtime] = deriveStoryboardRowRuntimes({ plan, designId: "design", nodes: canvas().nodes,
+        imageModelOptions: peekCatalogModelOptions("image", "any-published")!, videoModelOptions: peekCatalogModelOptions("video", "any-published")! });
+      await materializeShotRow({ documentId: "doc", designId: "design", plan, initiator: "user" }, runtime.shot, runtime.mode);
     },
   };
 
@@ -332,36 +338,49 @@ describe("换了模型的卡和直接用新模型落的一张一样", () => {
     change: async (_nodeId: string, model: Model) => { await materialize(model, 2); },
   };
 
-  // 改稿戳（第几版、要了什么、哪几格和分镜分叉了）落第一版和改到第二版本来就不同；空的参考列表等于没有。别的一字不差。
+  // 改稿戳（第几版、要了什么、哪几格和分镜分叉了）落第一版和改到第二版本来就不同。别的一字不差。
   const HISTORY = ["productionCandidateRevision", "overriddenFields"];
-  const facts = (meta: Record<string, unknown>) => Object.fromEntries(Object.entries(meta).filter(([key, value]) =>
-    !key.startsWith("agentIntent") && !HISTORY.includes(key) && !(Array.isArray(value) && value.length === 0)));
+  const facts = (meta: Record<string, unknown>) => Object.fromEntries(Object.entries(meta).filter(([key]) =>
+    !key.startsWith("agentIntent") && !HISTORY.includes(key)));
 
   const pairs = [["本机 ComfyUI → Seedance", COMFY, SEEDANCE], ["自己接的 → Seedance", MINE, SEEDANCE], ["自己接的带图片槽 → Seedance", SLOTTED, SEEDANCE], ["Seedance → 本机 ComfyUI", SEEDANCE, COMFY]] as const;
   const doors = [["分镜改模型", storyboard], ["助手改模型", agent]] as const;
 
-  it.each(doors.flatMap(([door, entry]) => pairs.map(([pair, from, to]) => [door, pair, entry, from, to] as const)))(
-    "%s · %s", async (_door, _pair, entry, from, to) => {
-      const freshId = await entry.land(to);
-      const fresh = structuredClone(nodeOf(freshId).meta!);
+  const cases = doors.flatMap(([door, entry]) => pairs.map(([pair, from, to]) => [door, pair, entry, from, to, undefined as string | undefined] as const));
+  // 点过画幅的只有分镜这一门能在方案上表达。
+  const withAspect = pairs.map(([pair, from, to]) => ["分镜改模型 · 点过 9:16", pair, storyboard, from, to, "9:16" as string | undefined] as const);
 
-      canvas().restoreSnapshot({ nodes: [], edges: [], groups: [] });
-      resetClientIdRegistry();
-      const nodeId = await entry.land(from);
-      await show(nodeId);
-      // 旧模型有图片槽的，他在画布上填过一张。
-      const slotted = from === COMFY || from === SLOTTED;
-      expect(Boolean(nodeOf(nodeId).meta?.parameterReferenceSlots)).toBe(slotted);
-      if (slotted) canvas().updateNode(nodeId, { meta: { ...nodeOf(nodeId).meta, input_image: OLD_PICTURE } });
+  it.each([...cases, ...withAspect])("%s · %s", async (_door, _pair, entry, from, to, chosen) => {
+    aspectRatio = chosen;
+    const freshId = await entry.land(to);
+    const fresh = structuredClone(nodeOf(freshId).meta!);
 
-      await entry.change(nodeId, to);
-      const switched = structuredClone(nodeOf(nodeId).meta!);
-      expect(facts(switched)).toEqual(facts(fresh));
-      const option = peekCatalogModelOptions("video", "any-published")!.find((item) => (item.modelKey ?? item.value) === to.modelKey && item.vendor === to.vendorKey)!;
-      const unshown = await seen(nodeId, option, "video");
-      expect(JSON.stringify([unshown.request, unshown.sent])).not.toContain(OLD_PICTURE);
+    canvas().restoreSnapshot({ nodes: [], edges: [], groups: [] });
+    resetClientIdRegistry();
+    const nodeId = await entry.land(from);
+    await show(nodeId);
+    // 旧模型有图片槽的，他在画布上填过一张。
+    const slotted = from === COMFY || from === SLOTTED;
+    expect(Boolean(nodeOf(nodeId).meta?.parameterReferenceSlots)).toBe(slotted);
+    if (slotted) canvas().updateNode(nodeId, { meta: { ...nodeOf(nodeId).meta, input_image: OLD_PICTURE } });
 
-      await show(nodeId);
-      expect(nodeOf(nodeId).meta).toEqual(switched);
-    }, 60_000);
+    await entry.change(nodeId, to);
+    const switched = structuredClone(nodeOf(nodeId).meta!);
+    // 从认画幅的模型换到不认的那一家，他点过的画幅原样留在卡上，换回来还认。
+    const kept = chosen && to === COMFY ? { size: chosen, aspect_ratio_user_set: true } : {};
+    expect.soft(facts(switched), "记的和直接落一张一样").toEqual({ ...facts(fresh), ...kept });
+
+    const option = peekCatalogModelOptions("video", "any-published")!.find((item) => (item.modelKey ?? item.value) === to.modelKey && item.vendor === to.vendorKey)!;
+    const unshown = await seen(nodeId, option, "video");
+    // 真拼出了请求、付费的真报得出价，下面那句「没有旧图」才算数。
+    expect(unshown.request, String(unshown.sent)).toBeTruthy();
+    if (to === SEEDANCE) {
+      expect((unshown.sent as { body: Record<string, unknown> }).body.model).toBe("seedance-2.0-fast");
+      expect(unshown.price).toBeTruthy();
+    }
+    expect.soft(JSON.stringify([unshown.request, unshown.sent]), "请求里没有旧槽位的图").not.toContain(OLD_PICTURE);
+
+    await show(nodeId);
+    expect.soft(nodeOf(nodeId).meta, "露面后不变").toEqual(switched);
+  }, 60_000);
 });
