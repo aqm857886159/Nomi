@@ -11,6 +11,7 @@ import { launchFacts, launchStatus, loadModelSince } from './launches.mjs'
 import { renderFilmFrame, renderReelControls } from '../films.mjs'
 import { siteFilmSrc } from '../site-films-manifest.mjs'
 import { modelCss } from './styles.mjs'
+import { modelName } from './models-pages.mjs'
 
 const money = (value) => `$${value.toFixed(2)}`
 
@@ -248,7 +249,7 @@ function moreSection(launch, data, locale) {
     .filter((model) => model.kind === launch.kind && model.slug !== launch.slug)
     .sort((a, b) => Number(b.slug === launch.previous) - Number(a.slug === launch.previous))
     .slice(0, 6)
-  const chips = others.map((model) => `<li><a href="${escapeAttr(localizedPath(locale, libraryPaths.model(model.slug)))}">${escapeText(model.label)}</a></li>`).join('')
+  const chips = others.map((model) => `<li><a href="${escapeAttr(localizedPath(locale, libraryPaths.model(model.slug)))}">${escapeText(modelName(model, locale))}</a></li>`).join('')
   return section(14, 'more', isZh ? '更多视频模型' : 'More video models', `<ul class="chips launch-links">${chips}</ul>`)
 }
 

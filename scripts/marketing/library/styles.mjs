@@ -59,7 +59,7 @@ const libraryOnlyCss = `
 .launch-ratio .words .actions { margin-top: var(--space-4); }
 .launch-test .words { text-align: start; }
 .launch-source { display: grid; grid-template-columns: 1fr 3fr; gap: var(--space-4); align-items: start; margin-top: var(--space-4); text-align: start; }
-@media (max-width: 760px) { .launch-source { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 760px) { .launch-source { grid-template-columns: minmax(0, 1fr); } .launch-source > figure { max-width: 45%; } }
 .launch-slot p { max-width: var(--track-prose); }
 .launch-slot { display: flex; align-items: center; justify-content: center; padding: var(--space-4); text-align: center; font: var(--type-caption); color: var(--fg-secondary); }
 /* 首屏：片子在上、名字两句话按钮在下，第一眼要同时看得见，所以按屏高收片子的宽。 */
