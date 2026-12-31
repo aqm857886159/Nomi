@@ -154,6 +154,8 @@ function decodePngRgb(png: Buffer): { rgb: Buffer; width: number; height: number
 function measureColorBox(
   decoded: { rgb: Buffer; width: number; height: number },
   pred: (r: number, g: number, b: number, x: number, y: number, w: number, h: number) => boolean,
+  /** 截图的像素密度：边沿换回 CSS 像素（密度越高，量得越细）。 */
+  perCss = 1,
 ): MeasuredBox {
   const { rgb, width: w, height: h } = decoded;
   let minX = w, maxX = -1, minY = h, maxY = -1, count = 0;
@@ -178,7 +180,7 @@ function measureColorBox(
     topPct: Number(((minY / h) * 100).toFixed(2)),
     widthPct: Number(((bw / w) * 100).toFixed(2)),
     heightPct: Number(((bh / h) * 100).toFixed(2)),
-    px: { minX, minY, maxX, maxY, bw, bh },
+    px: { minX: minX / perCss, minY: minY / perCss, maxX: (maxX + 1) / perCss - 1, maxY: (maxY + 1) / perCss - 1, bw: bw / perCss, bh: bh / perCss },
   };
 }
 
@@ -244,6 +246,7 @@ const isSubtitleWhite = (r: number, g: number, b: number, x: number, y: number, 
 describe("剪 3：单一放映组件、小窗与剪辑节点同帧同听、统一换版与默认时长（真浏览器 + 真 FFmpeg）", () => {
   let browser: Browser;
   let page: Page;
+  let openParityPage: (deviceScaleFactor: number) => Promise<Page>;
   let files: Record<string, string>;
 
   beforeAll(async () => {
@@ -861,44 +864,48 @@ describe("剪 3：单一放映组件、小窗与剪辑节点同帧同听、统�
     `);
 
     browser = await chromium.launch();
-    page = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor: 1 });
-    page.on("pageerror", (err) => console.error("[PAGEERROR]", err));
-    page.on("console", (msg) => { if (msg.type() === "error") console.error("[CONSOLE.ERROR]", msg.text()); });
-    await page.route("http://localhost/assets/*", (route) => {
-      const name = path.basename(route.request().url());
-      const file = files[name];
-      if (!file) return route.fulfill({ status: 404, body: "not found" });
-      const data = fs.readFileSync(file);
-      const contentType = name.endsWith(".mp4") ? "video/mp4" : "image/png";
-      const range = route.request().headers()["range"];
-      if (range && contentType === "video/mp4") {
-        const match = /bytes=(\d+)-(\d*)/.exec(range);
-        if (match) {
-          const start = Number(match[1]);
-          const end = match[2] ? Math.min(Number(match[2]), data.length - 1) : data.length - 1;
-          return route.fulfill({
-            status: 206,
-            headers: {
-              "Content-Type": contentType,
-              "Accept-Ranges": "bytes",
-              "Content-Range": `bytes ${start}-${end}/${data.length}`,
-              "Content-Length": String(end - start + 1),
-            },
-            body: data.subarray(start, end + 1),
-          });
+    openParityPage = async (deviceScaleFactor) => {
+      const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, deviceScaleFactor });
+      page.on("pageerror", (err) => console.error("[PAGEERROR]", err));
+      page.on("console", (msg) => { if (msg.type() === "error") console.error("[CONSOLE.ERROR]", msg.text()); });
+      await page.route("http://localhost/assets/*", (route) => {
+        const name = path.basename(route.request().url());
+        const file = files[name];
+        if (!file) return route.fulfill({ status: 404, body: "not found" });
+        const data = fs.readFileSync(file);
+        const contentType = name.endsWith(".mp4") ? "video/mp4" : "image/png";
+        const range = route.request().headers()["range"];
+        if (range && contentType === "video/mp4") {
+          const match = /bytes=(\d+)-(\d*)/.exec(range);
+          if (match) {
+            const start = Number(match[1]);
+            const end = match[2] ? Math.min(Number(match[2]), data.length - 1) : data.length - 1;
+            return route.fulfill({
+              status: 206,
+              headers: {
+                "Content-Type": contentType,
+                "Accept-Ranges": "bytes",
+                "Content-Range": `bytes ${start}-${end}/${data.length}`,
+                "Content-Length": String(end - start + 1),
+              },
+              body: data.subarray(start, end + 1),
+            });
+          }
         }
-      }
-      return route.fulfill({
-        status: 200,
-        headers: {
-          "Content-Type": contentType,
-          "Accept-Ranges": "bytes",
-          "Content-Length": String(data.length),
-        },
-        body: data,
+        return route.fulfill({
+          status: 200,
+          headers: {
+            "Content-Type": contentType,
+            "Accept-Ranges": "bytes",
+            "Content-Length": String(data.length),
+          },
+          body: data,
+        });
       });
-    });
-    await openProductPage(page, { styles: [css.css], scripts: [script] });
+      await openProductPage(page, { styles: [css.css], scripts: [script] });
+      return page;
+    };
+    page = await openParityPage(1);
   }, 60_000);
 
   afterAll(async () => {
@@ -907,22 +914,41 @@ describe("剪 3：单一放映组件、小窗与剪辑节点同帧同听、统�
   });
 
   it("错 4：生成页底部小窗与大预览、成片同帧同位（含字幕、平移、铺满缩小 0.8），误差 ≤ 1 像素", async () => {
+    // 小窗只有 245 宽，一个 CSS 像素吃掉成片画布 5 个像素，字尖过不过亮度门槛就能差出一整个像素；
+    // 所以这一条用 4 倍像素密度截图量边（换回 CSS 像素后判），判据仍是 1。
+    const DENSITY = 4;
+    const page = await openParityPage(DENSITY);
     const tl = await page.evaluate(() => (window as unknown as ParityWindow).mountBug4());
+    // 舞台落在半个像素上时，浏览器会把画面吸到整像素，凭空多出半像素的差；先把小窗舞台挪到整像素上。
+    await page.evaluate(() => {
+      const stage = document.querySelector<HTMLElement>('#mini-host .workbench-timeline-minipreview [style*="aspect-ratio"]')!;
+      const { left, top } = stage.getBoundingClientRect();
+      const host = document.querySelector<HTMLElement>("#mini-host")!;
+      Object.assign(host.style, { position: "relative", left: `${Math.round(left) - left}px`, top: `${Math.round(top) - top}px` });
+    });
     const dom15 = await page.evaluate(() => (window as unknown as ParityWindow).inspectBug4Dom());
     expect(dom15.bigTextCanvases).toBe(1);
     expect(dom15.miniTextCanvases).toBe(1);
 
     const big15 = decodePngRgb(await page.locator("#big-host .workbench-preview-player__stage").screenshot({ type: "png" }));
     const mini15 = decodePngRgb(await page.locator('#mini-host .workbench-timeline-minipreview [style*="aspect-ratio"]').screenshot({ type: "png" }));
-    const bigRed15 = measureColorBox(big15, isRed);
-    const miniRed15 = measureColorBox(mini15, isRed);
-    const bigSub15 = measureColorBox(big15, isSubtitleWhite);
-    const miniSub15 = measureColorBox(mini15, isSubtitleWhite);
+    const bigRed15 = measureColorBox(big15, isRed, DENSITY);
+    const miniRed15 = measureColorBox(mini15, isRed, DENSITY);
+    const bigSub15 = measureColorBox(big15, isSubtitleWhite, DENSITY);
+    const miniSub15 = measureColorBox(mini15, isSubtitleWhite, DENSITY);
 
     const bigStageSize15 = dom15.bigRect!;
     const miniStageSize15 = dom15.miniRect!;
     expectBoxMatchWithinOnePixel(miniRed15, bigRed15, "mini vs big panned red (f15)", miniStageSize15, bigStageSize15);
     expectBoxMatchWithinOnePixel(miniSub15, bigSub15, "mini vs big subtitle (f15)", miniStageSize15, bigStageSize15);
+
+    // 反例：小窗的字真的偏 1.5 像素（左右各一次），这把尺子要红。
+    for (const offset of [1.5, -1.5]) {
+      const nudge = await page.addStyleTag({ content: `#mini-host .workbench-preview-player__text-layer { transform: translateX(${offset}px); }` });
+      const shifted = decodePngRgb(await page.locator('#mini-host .workbench-timeline-minipreview [style*="aspect-ratio"]').screenshot({ type: "png" }));
+      expect(() => expectBoxMatchWithinOnePixel(measureColorBox(shifted, isSubtitleWhite, DENSITY), bigSub15, "nudged", miniStageSize15, bigStageSize15)).toThrow(/nudged/);
+      await nudge.evaluate((node) => (node as Element).remove());
+    }
 
     // 对照真实 FFmpeg 导出成片（与预览同一 720p = 1280×720 分辨率 drawTextBox 字幕 PNG）
     const subDataUrl = await page.evaluate(([t]) => (window as unknown as ParityWindow).renderTextPngDataUrl(t, 1280, 720), [tl] as const);
@@ -948,12 +974,13 @@ describe("剪 3：单一放映组件、小窗与剪辑节点同帧同听、统�
     await page.evaluate(() => (window as unknown as ParityWindow).seekStore(75));
     const big75 = decodePngRgb(await page.locator("#big-host .workbench-preview-player__stage").screenshot({ type: "png" }));
     const mini75 = decodePngRgb(await page.locator('#mini-host .workbench-timeline-minipreview [style*="aspect-ratio"]').screenshot({ type: "png" }));
-    const bigBlue75 = measureColorBox(big75, isBlue);
-    const miniBlue75 = measureColorBox(mini75, isBlue);
+    const bigBlue75 = measureColorBox(big75, isBlue, DENSITY);
+    const miniBlue75 = measureColorBox(mini75, isBlue, DENSITY);
     expectBoxMatchWithinOnePixel(miniBlue75, bigBlue75, "mini vs big cover-0.8 blue (f75)", miniStageSize15, bigStageSize15);
 
     const exp75 = exportFrameRgb(manifest, "bug4-film-75", 75);
     expectBoxMatchWithinOnePixel(miniBlue75, measureColorBox(exp75, isBlue), "mini vs export cover-0.8 blue (f75)", miniStageSize15);
+    await page.close();
   }, 60_000);
 
   it("错 5① + 空档规则：剪辑节点末帧与片尾停住不黑屏；两段之间空档照大预览显示空隙提示、不冻住", async () => {
