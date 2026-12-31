@@ -1,4 +1,5 @@
 import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
+import { isReferenceImageSlot, takesFramesOnly } from '../../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 
 /**
@@ -33,7 +34,10 @@ export function referenceCapableSibling(
   mode: ArchetypeMode,
   archetype: ModelArchetype | null | undefined,
 ): { modeLabel: string; slotLabel: string } | undefined {
-  const candidates = (archetype?.modes ?? []).filter((entry) => entry.id !== mode.id && entry.slots.length > 0)
+  // 现在的方式有画面格：放不下的参考要靠带真参考图格的方式，换到另一种首帧 / 首尾帧还是放不下。
+  const framed = takesFramesOnly(mode.slots) || mode.slots.some((slot) => slot.kind === 'first_frame' || slot.kind === 'last_frame')
+  const candidates = (archetype?.modes ?? []).filter((entry) => entry.id !== mode.id && entry.slots.length > 0
+    && (!framed || entry.slots.some(isReferenceImageSlot)))
   const preferred = candidates.find((entry) => entry.slots.some((slot) => slot.kind === 'first_frame')) ?? candidates[0]
   if (!preferred) return undefined
   const slot = preferred.slots.find((entry) => entry.kind === 'first_frame') ?? preferred.slots[0]

@@ -17,6 +17,7 @@ import { canvasRunIdFor, markCanvasRunOpen } from "../productionRun/canvasShotRu
 import type { ProductionRunService } from "../productionRun/productionRunService";
 import { markInterruptedSingleShotUnknown } from "../productionRun/singleShotRunLifecycle";
 import type { ShotPrice } from "../shared/contracts/shotPricingRule";
+import type { AgreedPrice } from "../shared/contracts/vendorCharge";
 import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
 import { productionJobPhase } from "../shared/productionShotPhase";
 
@@ -441,7 +442,7 @@ export function createCanvasConsentLifecycle(deps: {
   resolveProjectRoot: (projectId: string) => string | null;
   repository: () => ProductionRunRepository;
   service: Pick<ProductionRunService, "createGenerationDraft">;
-  quote: (input: SpendQuoteInput) => ShotPrice;
+  quote: (input: SpendQuoteInput) => AgreedPrice;
   executeOn: ExecuteOn;
   onConsentFailed: (projectId: string, runId: string) => void;
   now: () => string;
