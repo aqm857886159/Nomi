@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse(Agent)：派工词里引用的任务书先过派工检查；没引用任务书的，派工词本身查「照谁做 / 为什么不给 Gemini」。缺项阻断。
+# PreToolUse(Agent)：派工词里引用的任务书先过派工检查；每份派工还要答「为什么不给 Gemini」「照谁做」两行。缺项阻断。
 # 哪些路径算任务书、怎么查，都在 scripts/check-dispatch-brief.mjs（dispatchBriefFiles / checkPrompt），这里只接线。
 INPUT="$(cat)"
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
