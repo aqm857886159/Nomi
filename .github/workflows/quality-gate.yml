@@ -63,7 +63,6 @@ jobs:
       package: ${{ steps.profile.outputs.package }}
       popup: ${{ steps.profile.outputs.popup }}
       orphan: ${{ steps.profile.outputs.orphan }}
-      evals: ${{ steps.profile.outputs.evals }}
       release: ${{ steps.profile.outputs.release }}
       fail_closed: ${{ steps.profile.outputs.fail_closed }}
       reason: ${{ steps.profile.outputs.reason }}
@@ -212,16 +211,14 @@ jobs:
             eslint-cache-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.*', 'scripts/eslint-rules/**', 'scripts/lib/motionTokenScan.mjs', 'scripts/model-status-one-home.mjs', 'scripts/canvas-store-subscriptions.mjs', 'scripts/ui-money-format.mjs', 'scripts/focus-by-tag-lookup.mjs', 'scripts/param-value-door-rule.mjs', 'scripts/resident-selection-owner.mjs', 'scripts/t8-structural-guards.mjs', 'docs/engineering/test-cold-import-baseline.json', 'tests/perf/scenarios/**') }}-
       - name: Verify bundled FFmpeg binary and scene-cut behavior
         run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
-      - name: External download cache contract
-        run: node --test scripts/ci-external-download-cache.node-test.mjs
       # 官网短末行门岗（check:site 的 check-site-orphan-lines）要真浏览器排版。
       - name: Install Chromium for site orphan-line gate
         id: chromium
         run: bash scripts/ci-install-chromium.sh
         timeout-minutes: 15
-      # 2026-12-25（#307）：四项检查互不依赖，靠 !cancelled() + 前置成功条件让前一项红了后三项照跑；
+      # 2026-12-25（#307）：这几项检查互不依赖，靠 !cancelled() + 前置成功条件让前一项红了后面照跑；
       # 不设 continue-on-error，任一步红直接让 job 红，也不用汇总步补判。
-      # 前置（FFmpeg 校验、缓存契约、装 Chromium）仍 fail-fast。
+      # 前置（FFmpeg 校验、装 Chromium）仍 fail-fast。
       - name: Static contracts, lint, and types
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         env:
@@ -231,9 +228,6 @@ jobs:
       - name: Dev server opens the home page and the design lab
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node scripts/ci/devServerOpens.mjs
-      - name: Autosync publication regression
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node --test docs/fixes/docs-autosync.node-test.mjs
       - name: Retired page 301 baseline check
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node scripts/site/check-retired-page-redirects.mjs
@@ -277,16 +271,15 @@ jobs:
       - name: Unit tests (full lane, vitest shard)
         if: needs.scope.outputs.unit == 'full'
         run: pnpm run test:unit:shard --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-      # 2026-11-14：vitest 第 1 片最慢（中位 12.8 分），node:test 套件（约 3 分）改跟最短的第 3 片；仍然恰好跑一次。
+      # 2026-11-14：vitest 第 1 片最慢（中位 12.8 分），node:test 套件（约 3 分）跟最短的那一片，也就是最后一片。
+      # 整套 node 测试两档都跑、恰好一次：它们守的是工作流、钩子、登记表，改一行文档也可能带坏。
       # 2026-12-25（#307）：拆成三步并靠 !cancelled() + install 成功条件让前一步红了后一步照跑，
       # 避免一轮只暴露一批红；不设 continue-on-error，任一步红直接让 job 红，也不用汇总步补判。
       - name: Agent runtime tests (full lane, shard 3)
         if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}
         run: pnpm run test:agent-runtime
-      - name: Node test suites (full lane, shard 3)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}
-        env:
-          NOMI_EVAL_REHEARSAL: ${{ needs.scope.outputs.evals }}
+      - name: Node test suites (every request, last shard)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == strategy.job-total }}
         run: node ./scripts/run-node-test-suites.mjs
       - name: Changed and related tests (fast lane)
         if: needs.scope.outputs.unit == 'focused'

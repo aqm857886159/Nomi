@@ -98,7 +98,6 @@ test('scope exposes every independent validation surface from the shared classif
     package: '${{ steps.profile.outputs.package }}',
     popup: '${{ steps.profile.outputs.popup }}',
     orphan: '${{ steps.profile.outputs.orphan }}',
-    evals: '${{ steps.profile.outputs.evals }}',
     release: '${{ steps.profile.outputs.release }}',
     fail_closed: '${{ steps.profile.outputs.fail_closed }}',
     reason: '${{ steps.profile.outputs.reason }}',
@@ -474,7 +473,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   // 2026-12-27：正文只在 pr-body.yml 判。这里连取正文要用的东西都没有，想加回来得先过这一条。
   for (const key of ['PRIOR_ART_PR_BODY', 'DOOR_MAP_PR_BODY', 'GH_TOKEN', 'GH_REPO', 'NOMI_PR_NUMBER']) assert.equal(contracts.env[key], undefined, key)
   assert.equal(contracts.env.GITHUB_EVENT_NAME, '${{ github.event_name }}')
-  // 2026-12-25（#307）：Contracts 里四项互不依赖的检查只靠 !cancelled() + 前置成功条件让后步照跑，
+  // 2026-12-25（#307）：Contracts 里互不依赖的几项检查只靠 !cancelled() + 前置成功条件让后步照跑，
   // 不许出现 continue-on-error，也不用汇总步补判——任一步红直接让 job 红。
   const chromium = contracts.steps.find((step) => step.name === 'Install Chromium for site orphan-line gate')
   assert.equal(chromium?.id, 'chromium')
@@ -482,7 +481,6 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   const contractChecks = [
     'Static contracts, lint, and types',
     'Dev server opens the home page and the design lab',
-    'Autosync publication regression',
     'Retired page 301 baseline check',
   ]
   for (const name of contractChecks) {
@@ -543,7 +541,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(focused.run, 'pnpm run test:system:focused')
   assert.equal(unit.strategy['fail-fast'], false)
   assert.match(unit.strategy.matrix.shard, /unit == 'full' && '\[1,2,3\]' \|\| '\[1\]'/)
-  // vitest 之外的 agent-runtime 与 node:test 套件不归 vitest 分片管，必须恰好跑一次：固定在第 3 片，
+  // vitest 之外的两套不归 vitest 分片管，必须恰好跑一次：agent-runtime 在 full 档第 3 片；整套 node 测试两档都跑，在最后一片。
   // 拆成三步只靠 !cancelled() + install 成功条件让后步照跑（#307）；不许出现 continue-on-error，也不用汇总步补判。
   const install = unit.steps.find((step) => step.id === 'install')
   assert.equal(install?.run, 'pnpm install --frozen-lockfile')
@@ -551,8 +549,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   const agentRuntime = unit.steps.find((step) => step.run === 'pnpm run test:agent-runtime')
   const nodeSuites = unit.steps.find((step) => step.run === 'node ./scripts/run-node-test-suites.mjs')
   assert.equal(agentRuntime?.if, shard3If)
-  assert.equal(nodeSuites?.if, shard3If)
-  assert.deepEqual(nodeSuites?.env, { NOMI_EVAL_REHEARSAL: '${{ needs.scope.outputs.evals }}' })
+  assert.equal(nodeSuites?.if, "${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == strategy.job-total }}")
   assert.equal(Object.hasOwn(unit, 'continue-on-error'), false, 'Unit job 不许出现 continue-on-error')
   for (const step of unit.steps) {
     assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Unit 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
@@ -968,7 +965,7 @@ test('package scripts expose canonical separated profiles and classifier contrac
   assert.match(scripts['test:real-user-journeys'], /real-user-test-gates\.mjs --provider loopback/)
   assert.equal(
     scripts['test:mcp-elicitation'],
-    'python3 scripts/with-gates-lock.py --command "pnpm run check:electron-install && node tests/ux/mcp-generation-elicitation-first.e2e.mjs"',
+    'python3 scripts/with-gates-lock.py --command "pnpm run verify:electron-install && node tests/ux/mcp-generation-elicitation-first.e2e.mjs"',
   )
   // A 件（2026-09-18）：本地一条命令按 CI 同序跑完七步。必须**只持一次 gates 锁**——
   // 七个 test:* 各自套锁，不在最外层套一次就会逐个重新排队（本机常有 20+ worktree）。
@@ -984,8 +981,6 @@ test('package scripts expose canonical separated profiles and classifier contrac
   // 收紧由 lint:changed 在推送前管，只管自己改到的文件；超限函数换人由 --complexity-only 拦，不靠冻结数。
   // --cache（按内容判，检出会改 mtime）：本机重跑走缓存；CI 上没有恢复缓存时每次冷跑、结果不变。警告上限不受缓存影响。
   assert.equal(scripts['lint:ci'], 'node scripts/lint-changed.mjs --complexity-only && eslint . --max-warnings=95 --pass-on-unpruned-suppressions --cache --cache-location .tmp/eslintcache --cache-strategy content')
-  assert.match(scripts['check:quality-gate-workflow'], /validation-policy\.node-test\.mjs/)
-  assert.match(scripts['check:quality-gate-workflow'], /real-user-test-gates\.node-test\.mjs/)
 })
 
 test('Quality Gate requires mandatory jobs and every risk-selected optional surface', () => {
@@ -1432,16 +1427,13 @@ test('PR Body runs without node_modules: the body criteria import only node buil
 })
 
 test('Quality Gate never judges the PR body: that lives in PR Body and the push hook', () => {
-  // 判据自己的测试留在 Contracts；判这一份 PR 的正文不在——改几个字不该重跑整个静态作业。
-  assert.doesNotMatch(packageJson.scripts['check:pr-judgement'], /check-pr-judgement\.mjs/)
+  // 判据自己的测试在整套 node 测试里；判这一份 PR 的正文不在——改几个字不该重跑整个静态作业。
   assert.doesNotMatch(fs.readFileSync(path.join(repoRoot, '.github/workflows/quality-gate.yml'), 'utf8'), /check-pr-judgement/)
   // 哪个作业都拿不到正文，写回判据也跑不起来。
   const readers = [workflow, ...Object.values(workflow.jobs)].map((scope) => (scope === workflow ? workflow.permissions : scope))
     .filter((scope) => /NOMI_PR_NUMBER|pull-requests/.test(JSON.stringify(scope)))
   assert.deepEqual(readers, [])
   assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/pre-push-contracts.mjs'), 'utf8'), /scripts\/check-pr-judgement\.mjs/)
-  assert.match(packageJson.scripts['check:pr-judgement'], /pr-body-check\.node-test\.mjs/)
-  assert.match(packageJson.scripts['gates:contracts'], / check:pr-judgement /)
   // statusCheckRollup 认的检查名与工作流里的同一份。
   assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/lib/statusCheckRollup.mjs'), 'utf8'), /prBodyCheckVerdict/)
   // PR Body 不进 Quality Gate 的汇总：它红不该把代码检查拖进重跑。

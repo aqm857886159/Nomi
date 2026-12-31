@@ -1,4 +1,4 @@
-// check:perf-scenarios 的必红 / 必绿测试 + 登记表库（统计、判定、PR 证据行）的单测。
+// 性能场景登记表（tests/perf/scenarios/）：真登记表合格、坏登记逐样点名，加统计、判定、PR 证据行的单测。
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -36,57 +36,51 @@ function fixtureRoot(scenarios, { withScript = true } = {}) {
   for (const [name, data] of Object.entries(scenarios)) fs.writeFileSync(path.join(root, 'tests/perf/scenarios', name), typeof data === 'string' ? data : JSON.stringify(data))
   return root
 }
-const runGate = (root) => spawnSync(process.execPath, [path.join(here, 'check-perf-scenarios.mjs')], { encoding: 'utf8', env: { ...process.env, PERF_SCENARIOS_REPO_ROOT: root } })
+const problemsIn = (root) => validateScenarios(loadScenarios(root), { exists: (rel) => fs.existsSync(path.join(root, rel)) }).join('\n')
 
 test('门岗必红：缺 baseline 的场景', () => {
   const { baseline, ...noBaseline } = goodScenario()
-  const run = runGate(fixtureRoot({ 'sample-drag.json': noBaseline }))
-  assert.equal(run.status, 1)
-  assert.match(run.stderr, /缺 baseline/)
+  const run = problemsIn(fixtureRoot({ 'sample-drag.json': noBaseline }))
+  assert.match(run, /缺 baseline/)
 })
 
 test('门岗必红：budget / baseline 不是数字、runs 不足 5', () => {
-  const run = runGate(fixtureRoot({ 'sample-drag.json': goodScenario({ budget: '33ms', baseline: { median: '20', p95: 24, runs: 3, machine: 'm', date: 'd', commit: 'c' } }) }))
-  assert.equal(run.status, 1)
-  assert.match(run.stderr, /budget 必须是正数/)
-  assert.match(run.stderr, /baseline\.median 必须是数字/)
-  assert.match(run.stderr, /baseline\.runs 必须是数字且 ≥ 5/)
+  const run = problemsIn(fixtureRoot({ 'sample-drag.json': goodScenario({ budget: '33ms', baseline: { median: '20', p95: 24, runs: 3, machine: 'm', date: 'd', commit: 'c' } }) }))
+  assert.match(run, /budget 必须是正数/)
+  assert.match(run, /baseline\.median 必须是数字/)
+  assert.match(run, /baseline\.runs 必须是数字且 ≥ 5/)
 })
 
 test('门岗必红：script 不存在、script 没有适配、id 与文件名不一致、id 重复', () => {
-  const missing = runGate(fixtureRoot({ 'sample-drag.json': goodScenario() }, { withScript: false }))
-  assert.equal(missing.status, 1)
-  assert.match(missing.stderr, /script 不存在/)
+  const missing = problemsIn(fixtureRoot({ 'sample-drag.json': goodScenario() }, { withScript: false }))
+  assert.match(missing, /script 不存在/)
   const root = fixtureRoot({
     'sample-drag.json': goodScenario(),
     'other.json': goodScenario({ id: 'sample-drag' }),
     'unadapted.json': goodScenario({ id: 'unadapted', script: 'tests/perf/handmade-profiler.mjs' }),
   })
   fs.writeFileSync(path.join(root, 'tests/perf/handmade-profiler.mjs'), '')
-  const run = runGate(root)
-  assert.equal(run.status, 1)
-  assert.match(run.stderr, /文件名要和 id 一致/)
-  assert.match(run.stderr, /重复/)
-  assert.match(run.stderr, /还没有适配/)
+  const run = problemsIn(root)
+  assert.match(run, /文件名要和 id 一致/)
+  assert.match(run, /重复/)
+  assert.match(run, /还没有适配/)
 })
 
 test('门岗必红：metrics 量具量不出、args 自带 --runs', () => {
-  const run = runGate(fixtureRoot({ 'sample-drag.json': goodScenario({ metrics: ['openToInteractive'], args: ['--runs', '3'] }) }))
-  assert.equal(run.status, 1)
-  assert.match(run.stderr, /量不出/)
-  assert.match(run.stderr, /不要写 --runs/)
+  const run = problemsIn(fixtureRoot({ 'sample-drag.json': goodScenario({ metrics: ['openToInteractive'], args: ['--runs', '3'] }) }))
+  assert.match(run, /量不出/)
+  assert.match(run, /不要写 --runs/)
 })
 
 test('门岗必红：预算状态不认识、提议的预算没写依据', () => {
-  const run = runGate(fixtureRoot({
+  const run = problemsIn(fixtureRoot({
     'sample-drag.json': goodScenario({ budgetStatus: 'maybe' }),
     'no-basis.json': goodScenario({ id: 'no-basis', budgetStatus: 'proposed' }),
   }))
-  assert.equal(run.status, 1)
-  assert.match(run.stderr, /budgetStatus 只能是/)
-  assert.match(run.stderr, /budgetBasis 写依据/)
-  const ok = runGate(fixtureRoot({ 'sample-drag.json': goodScenario({ budgetStatus: 'proposed', budgetBasis: '60Hz 下 p95 不超过两帧（33ms）' }) }))
-  assert.equal(ok.status, 0, ok.stderr)
+  assert.match(run, /budgetStatus 只能是/)
+  assert.match(run, /budgetBasis 写依据/)
+  const ok = problemsIn(fixtureRoot({ 'sample-drag.json': goodScenario({ budgetStatus: 'proposed', budgetBasis: '60Hz 下 p95 不超过两帧（33ms）' }) }))
+  assert.equal(ok, '')
 })
 
 test('画布规模基准的读结果：工作台场景的响应与主进程往返按样本读出，缺的数不凑 0', () => {
@@ -107,9 +101,8 @@ test('画布规模基准的读结果：工作台场景的响应与主进程往�
 })
 
 test('门岗必绿：字段齐全的场景', () => {
-  const run = runGate(fixtureRoot({ 'sample-drag.json': goodScenario() }))
-  assert.equal(run.status, 0, run.stderr)
-  assert.match(run.stdout, /1 个场景/)
+  const run = problemsIn(fixtureRoot({ 'sample-drag.json': goodScenario() }))
+  assert.equal(run, '')
 })
 
 test('仓库真实登记表通过门岗，且每个场景的量具都有适配', () => {
@@ -287,31 +280,27 @@ const debt = { owner: 'P-sample', state: 'assigned', note: '每帧全局查询�
 const overBudget = (overrides = {}) => goodScenario({ baseline: { median: 40, p95: 44, runs: 5, machine: 'test', date: '2026-10-16', commit: 'abc1234' }, ...overrides })
 
 test('门岗：超预算的基线必须登记欠账，达标了必须删掉欠账', () => {
-  const missing = runGate(fixtureRoot({ 'sample-drag.json': overBudget() }))
-  assert.equal(missing.status, 1)
-  assert.match(missing.stderr, /超预算 33：不许偷偷放着/)
-  const cleared = runGate(fixtureRoot({ 'sample-drag.json': goodScenario({ budgetDebt: debt }) }))
-  assert.equal(cleared.status, 1)
-  assert.match(cleared.stderr, /欠账还清了，删掉 budgetDebt/)
-  const bad = runGate(fixtureRoot({ 'sample-drag.json': overBudget({ budgetDebt: { owner: '', state: 'later', note: '慢', since: '昨天' } }) }))
-  assert.equal(bad.status, 1)
-  for (const pattern of [/budgetDebt.owner/, /budgetDebt.state 只能是/, /budgetDebt.note/, /budgetDebt.since/]) assert.match(bad.stderr, pattern)
-  const ok = runGate(fixtureRoot({ 'sample-drag.json': overBudget({ budgetDebt: debt }) }))
-  assert.equal(ok.status, 0, ok.stderr)
+  const missing = problemsIn(fixtureRoot({ 'sample-drag.json': overBudget() }))
+  assert.match(missing, /超预算 33：不许偷偷放着/)
+  const cleared = problemsIn(fixtureRoot({ 'sample-drag.json': goodScenario({ budgetDebt: debt }) }))
+  assert.match(cleared, /欠账还清了，删掉 budgetDebt/)
+  const bad = problemsIn(fixtureRoot({ 'sample-drag.json': overBudget({ budgetDebt: { owner: '', state: 'later', note: '慢', since: '昨天' } }) }))
+  for (const pattern of [/budgetDebt.owner/, /budgetDebt.state 只能是/, /budgetDebt.note/, /budgetDebt.since/]) assert.match(bad, pattern)
+  const ok = problemsIn(fixtureRoot({ 'sample-drag.json': overBudget({ budgetDebt: debt }) }))
+  assert.equal(ok, '')
 })
 
 test('门岗：待测场景只许 proposed、不许有基线和欠账；量过的不许再挂待测', () => {
   const { baseline, ...noBaseline } = goodScenario()
   const pending = { ...noBaseline, budgetStatus: 'proposed', budgetBasis: '一次性迁移，Nielsen 1s/10s', measurement: { state: 'pending', reason: '夹具还差一档旧项目' } }
-  const ok = runGate(fixtureRoot({ 'sample-drag.json': pending }))
-  assert.equal(ok.status, 0, ok.stderr)
-  const run = runGate(fixtureRoot({
+  const ok = problemsIn(fixtureRoot({ 'sample-drag.json': pending }))
+  assert.equal(ok, '')
+  const run = problemsIn(fixtureRoot({
     'sample-drag.json': { ...pending, budgetStatus: 'approved' },
     'measured.json': { ...goodScenario({ id: 'measured', budgetStatus: 'proposed', budgetBasis: '一次性迁移，Nielsen 1s/10s' }), measurement: { state: 'pending', reason: '夹具还差一档旧项目' } },
   }))
-  assert.equal(run.status, 1)
-  assert.match(run.stderr, /待测场景的预算只能是 proposed/)
-  assert.match(run.stderr, /已经有基线了：去掉 measurement/)
+  assert.match(run, /待测场景的预算只能是 proposed/)
+  assert.match(run, /已经有基线了：去掉 measurement/)
 })
 
 test('判定：欠账场景超预算是 known-debt（不算失败），比欠账基线又差 >20% 是 regression（棘轮）', () => {

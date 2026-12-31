@@ -16,6 +16,8 @@ import { packagingManifest } from '../../../scripts/validation-policy.mjs'
 import { collectDiffImages, formatLabFailure, triageLabRun } from './failureTriage.mjs'
 import { pairTolerance } from './pairTolerance.mjs'
 
+const LAB_DIR = 'tests/ux/design-lab'
+
 export function cacheKey(inputs) {
   return crypto.createHash('sha256').update(JSON.stringify(inputs)).digest('hex')
 }
@@ -50,6 +52,17 @@ function browserVersionOf(root) {
   return result.stdout
 }
 
+// 拍照脚本，加上它一路引用到的本目录文件：两棵被测树都用这次的。现算，脚本新引用了什么不用再来这里登记一次。
+// 有哪些样张、每张叫什么由 labStates.mjs 从那一版自己的源码里读，这份留在原地不换。
+export function captureScripts(repoRoot) {
+  const found = new Set(['design-lab.visual.spec.mjs'])
+  for (const name of found) {
+    const source = fs.readFileSync(path.join(repoRoot, LAB_DIR, name), 'utf8')
+    for (const [, target] of source.matchAll(/\b(?:from|import)\s*\(?\s*['"]\.\/([^'"]+)['"]/g)) if (target !== 'labStates.mjs') found.add(target)
+  }
+  return [...found]
+}
+
 export async function withBaselineSource({ repoRoot, commit, tempRoot, git = gitCommand, paired = false, preparing, buildRoot }, render) {
   const container = fs.mkdtempSync(path.join(tempRoot, 'source-'))
   const source = path.join(container, 'repo')
@@ -72,11 +85,11 @@ export async function withBaselineSource({ repoRoot, commit, tempRoot, git = git
       if (installed.code !== 0) throw new Error('基准依赖安装失败')
       preparing?.saveDependencies(source)
     }
-    // Use this dispatch's spec and tolerance in every detached tree. Their app,
+    // Use this dispatch's capture scripts in every detached tree. Their app,
     // registry, build and server stay at their own revision.
     if (paired) paired.prepared?.restoreBundle(source, commit)
-    for (const name of ['design-lab.visual.spec.mjs', 'pairTolerance.mjs']) {
-      const file = path.join('tests/ux/design-lab', name)
+    for (const name of captureScripts(repoRoot)) {
+      const file = path.join(LAB_DIR, name)
       fs.copyFileSync(path.join(repoRoot, file), path.join(source, file))
     }
     return await render(source)

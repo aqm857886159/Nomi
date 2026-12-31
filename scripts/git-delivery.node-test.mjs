@@ -651,8 +651,6 @@ test('canonical delivery source has no REST object reconstruction escape path', 
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
   assert.equal(pkg.scripts['delivery:preflight'], 'node scripts/git-delivery.mjs preflight')
   assert.equal(pkg.scripts['delivery:verify-merged'], 'node scripts/git-delivery.mjs verify-merged')
-  assert.match(pkg.scripts['check:git-delivery'], /git-delivery\.node-test\.mjs/)
-  assert.match(pkg.scripts['gates:contracts'], /check:git-delivery/)
 })
 
 test('preflight reports approved board debt, flags >3d unclaimed missing boards as overdue, and ignores fully implemented/dropped boards', async (t) => {
