@@ -115,9 +115,13 @@ describe("workspace file index", () => {
     // 2026-10-24：项目素材把视频海报（.preview.jpg）当成一张图列出来，「全部素材」那份清单却不列。
     const root = makeTempDir();
     write(root, "assets/imported/shot.mp4", "mp4");
-    write(root, "assets/imported/shot.preview.jpg", "jpg");
+    write(root, "assets/imported/shot.mp4.preview.jpg", "jpg");
+    write(root, "assets/imported/legacy.mp4", "mp4");
+    write(root, "assets/imported/legacy.mp4.meta", JSON.stringify({ thumbnailRelativePath: "assets/imported/legacy.preview.jpg" }));
+    write(root, "assets/imported/legacy.preview.jpg", "jpg");
+    write(root, "assets/imported/client.preview.jpg", "jpg");
     write(root, "assets/generated/big.png", "png");
-    write(root, "assets/generated/big.preview.png", "png");
+    write(root, "assets/generated/big.png.preview.png", "png");
 
     const paths: string[] = [];
     const walk = (nodes: ReturnType<typeof listWorkspaceFiles>["items"]): void => {
@@ -129,9 +133,12 @@ describe("workspace file index", () => {
     walk(listWorkspaceFiles({ rootPath: root }).items);
 
     expect(paths).toContain("assets/imported/shot.mp4");
+    expect(paths).toContain("assets/imported/legacy.mp4");
+    expect(paths).toContain("assets/imported/client.preview.jpg");
     expect(paths).toContain("assets/generated/big.png");
-    expect(paths).not.toContain("assets/imported/shot.preview.jpg");
-    expect(paths).not.toContain("assets/generated/big.preview.png");
+    expect(paths).not.toContain("assets/imported/shot.mp4.preview.jpg");
+    expect(paths).not.toContain("assets/imported/legacy.preview.jpg");
+    expect(paths).not.toContain("assets/generated/big.png.preview.png");
   });
 
   (canCreateDirSymlink ? it : it.skip)("does not follow symlinks outside workspace by default", () => {

@@ -39,7 +39,7 @@ const FFMPEG_PREVIEW_TIMEOUT_MS = 60_000;
 const VIDEO_POSTER_SEEK_SECONDS = 0;
 
 export function isStoredAssetPreviewPath(absolutePath: string): boolean {
-  const match = /^(.*)\.preview\.(?:png|jpg)$/u.exec(path.basename(absolutePath));
+  const match = /^(.*)\.preview(?:\.pending-[^./]+)?\.(?:png|jpg)$/u.exec(path.basename(absolutePath));
   if (!match || !path.isAbsolute(absolutePath) || fs.existsSync(absolutePath + ".meta")) return false;
   const dir = path.dirname(absolutePath);
   const owner = path.join(dir, match[1]);
