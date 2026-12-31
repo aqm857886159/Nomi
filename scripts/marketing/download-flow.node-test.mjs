@@ -26,7 +26,7 @@ function element(attributes = {}) {
   }
 }
 
-async function visit({ platform, userAgent, architecture, search = '' }) {
+async function visit({ platform, userAgent, architecture, search = '', hash = '', sessionStorage = undefined }) {
   const button = element({ href: '#download-options' })
   const options = Object.values(downloadUrls).map((href) => element({ href }))
   const dialog = element()
@@ -44,11 +44,12 @@ async function visit({ platform, userAgent, architecture, search = '' }) {
     return href ? options.find((option) => option.href === href) : null
   }
   const requested = []
+  const replaced = []
   const location = {
     search,
-    hash: '',
+    hash,
     set href(url) { requested.push(url) },
-    get href() { return `https://nomiaqm.com/${search}` },
+    get href() { return `https://nomiaqm.com/features${search}${hash}` },
   }
   const document = {
     body: { classList: { add() {}, remove() {} } },
@@ -61,9 +62,10 @@ async function visit({ platform, userAgent, architecture, search = '' }) {
     userAgent,
     ...(architecture && { userAgentData: { getHighEntropyValues: async () => ({ architecture }) } }),
   }
-  vm.runInNewContext(homepageClientJs(downloadUrls, { home: false }), { document, navigator, location, history: { replaceState() {} }, URL, URLSearchParams })
+  const history = { replaceState(_state, _title, url) { replaced.push(url) } }
+  vm.runInNewContext(homepageClientJs(downloadUrls, { home: false }), { document, navigator, location, history, URL, URLSearchParams, ...(sessionStorage ? { sessionStorage } : {}) })
   await flush()
-  return { button, dialog, options, requested, versions, title, order: () => list.order.map((option) => option.href), stepsFor: () => (dialog.open ? dialog.attributes['data-started'] : undefined) }
+  return { button, dialog, options, requested, replaced, versions, title, order: () => list.order.map((option) => option.href), stepsFor: () => (dialog.open ? dialog.attributes['data-started'] : undefined) }
 }
 
 const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/126.0 Safari/537.36'
@@ -123,4 +125,52 @@ test('Mac 上两个 Mac 版排前面、Windows 放最后；Windows 上顺序不�
   const { macArm64, macX64, windowsX64 } = downloadUrls
   assert.deepEqual((await visit(mac('arm'))).order(), [macArm64, macX64, windowsX64])
   assert.deepEqual((await visit(windows)).order(), Object.values(downloadUrls))
+})
+
+function memoryStorage() {
+  const data = new Map()
+  return {
+    getItem: (key) => (data.has(key) ? data.get(key) : null),
+    setItem: (key, value) => { data.set(key, String(value)) },
+  }
+}
+
+test('带 ?from=<标记> 进页：写入 sessionStorage、清掉地址栏尾巴、下载按钮与弹窗链接均带标记', async () => {
+  const storage = memoryStorage()
+  const page = await visit({ ...mac('arm'), search: '?from=site-check', hash: '#top', sessionStorage: storage })
+  assert.equal(storage.getItem('nomi_source'), 'site-check')
+  assert.deepEqual(page.replaced, ['/features#top'])
+  assert.equal(page.button.href, `${downloadUrls.macArm64}/site-check`)
+  assert.deepEqual(page.order(), [
+    `${downloadUrls.macArm64}/site-check`,
+    `${downloadUrls.macX64}/site-check`,
+    `${downloadUrls.windowsX64}/site-check`,
+  ])
+  await page.button.emit('click')
+  assert.deepEqual(page.requested, [`${downloadUrls.macArm64}/site-check`])
+  assert.equal(page.stepsFor(), 'mac')
+
+  // Windows 带标记时也正确识别为 Windows 放行指引
+  const winPage = await visit({ ...windows, sessionStorage: storage })
+  await winPage.button.emit('click')
+  assert.deepEqual(winPage.requested, [`${downloadUrls.windowsX64}/site-check`])
+  assert.equal(winPage.stepsFor(), 'windows')
+})
+
+test('sessionStorage 不可用或标记非法时：不报错，地址栏仍清干净，下载地址保持原样', async () => {
+  const brokenStorage = {
+    getItem() { throw new Error('blocked') },
+    setItem() { throw new Error('blocked') },
+  }
+  const blocked = await visit({ ...mac('arm'), search: '?from=site-check', sessionStorage: brokenStorage })
+  assert.deepEqual(blocked.replaced, ['/features'])
+  assert.equal(blocked.button.href, downloadUrls.macArm64)
+  await blocked.button.emit('click')
+  assert.deepEqual(blocked.requested, [downloadUrls.macArm64])
+
+  const storage = memoryStorage()
+  const invalid = await visit({ ...mac('arm'), search: '?from=%E4%B8%AD%E6%96%87', sessionStorage: storage })
+  assert.equal(storage.getItem('nomi_source'), null)
+  assert.deepEqual(invalid.replaced, ['/features'])
+  assert.equal(invalid.button.href, downloadUrls.macArm64)
 })

@@ -1,7 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import http from 'node:http'
+import path from 'node:path'
 import { spawn } from 'node:child_process'
+import { homepageClientJs } from '../marketing/client.mjs'
+import { downloadUrls } from '../marketing/downloads.mjs'
+import { cleanupTestTemp, makeTempDir } from '../_test-temp.mjs'
 
 // 同一种毛病的五个样子：每种都得报出来。以前的检查只认 / 开头的，相对地址全漏。
 const pages = {
@@ -137,4 +142,86 @@ test('单独跑也读代理设置：要走代理才连得上预览地址的电�
   const code = await new Promise((done) => child.once('exit', done)); proxy.close()
   assert.equal(code, 1)
   assert.ok(asked > 0, '请求没有经过代理')
+})
+
+function buildMinimalPage(clientJs) {
+  return `<!doctype html><html><body>
+    <main>
+      <button type="button">ok</button>
+      <a data-download-nomi href="#download-options">下载</a>
+      <div id="download-options"></div>
+    </main>
+    <dialog id="download-dialog">
+      <strong id="download-title" tabindex="-1">下载</strong>
+      <details class="download-switch" open>
+        <summary>换版本</summary>
+        <div>
+          <a data-direct-download href="${downloadUrls.windowsX64}">Win</a>
+          <a data-direct-download href="${downloadUrls.macArm64}">Mac ARM</a>
+          <a data-direct-download href="${downloadUrls.macX64}">Mac Intel</a>
+        </div>
+      </details>
+    </dialog>
+    <script>${clientJs}</script>
+  </body></html>`
+}
+
+test('来路完整链路：/go/site-check → 登记页 → 地址栏干净 → 点下载带标记 → 重开首页不带标记；标记留在地址栏或表指外站必红', async () => {
+  const startServer = (clientJs) => new Promise((resolve) => {
+    const html = buildMinimalPage(clientJs)
+    const server = http.createServer((q, r) => {
+      const u = new URL(q.url, 'http://127.0.0.1')
+      if (u.pathname === '/go/site-check') {
+        r.writeHead(302, { location: '/features?from=site-check', 'cache-control': 'no-store' })
+        return r.end()
+      }
+      if (u.pathname.startsWith('/download/')) return goodInstaller(q, r)
+      if (u.pathname === '/sitemap.xml') { r.writeHead(200); return r.end(sitemap('/', '/features')) }
+      if (['/', '/en/', '/ja/', '/features'].includes(u.pathname)) {
+        r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        return r.end(q.method === 'HEAD' ? '' : html)
+      }
+      r.writeHead(404); r.end()
+    }).listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}` }))
+  })
+
+  // 1. 正常完整链路（真实 Chromium 走完）
+  const good = await startServer(homepageClientJs(downloadUrls, { home: false }))
+  try {
+    const child = spawn(process.execPath, ['scripts/site/click-site.mjs', good.url, `--live=${good.url}`])
+    let out = ''
+    child.stdout.on('data', (d) => { out += d })
+    child.stderr.on('data', (d) => { out += d })
+    const code = await new Promise((done) => child.once('exit', done))
+    assert.equal(code, 0, out)
+  } finally { good.server.close() }
+
+  // 2. 坏样：标记留在地址栏（去掉 replaceState）→ 必红
+  const leakyJs = homepageClientJs(downloadUrls, { home: false }).replace(/history\.replaceState\([^)]*\)/g, '')
+  const leaky = await startServer(leakyJs)
+  try {
+    const child = spawn(process.execPath, ['scripts/site/click-site.mjs', leaky.url, `--live=${leaky.url}`])
+    let out = ''
+    child.stdout.on('data', (d) => { out += d })
+    child.stderr.on('data', (d) => { out += d })
+    const code = await new Promise((done) => child.once('exit', done))
+    assert.equal(code, 1, out)
+    assert.match(out, /来路标记留在地址栏/)
+  } finally { leaky.server.close() }
+
+  // 3. 坏样：登记表指向外站 → 必红
+  const dir = makeTempDir('nomi-bad-sources-')
+  try {
+    const badSources = path.join(dir, 'sources.json')
+    fs.writeFileSync(badSources, JSON.stringify([{ slug: 'evil-1', to: 'https://evil.example/phish', channel: 'x', date: '2026-12-31' }]))
+    const s = await startServer(homepageClientJs(downloadUrls, { home: false }))
+    try {
+      const child = spawn(process.execPath, ['scripts/site/click-site.mjs', s.url, '--links-only', `--live=${s.url}`, `--sources=${badSources}`])
+      let out = ''
+      child.stdout.on('data', (d) => { out += d })
+      const code = await new Promise((done) => child.once('exit', done))
+      assert.equal(code, 1, out)
+      assert.match(out, /跳去外站或非法路径/)
+    } finally { s.server.close() }
+  } finally { cleanupTestTemp(dir) }
 })

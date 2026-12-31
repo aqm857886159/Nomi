@@ -4,6 +4,7 @@
 // 只从页面出发找地址，不从源码猜；相对地址、锚点、站内绝对地址全按浏览器的规则算。
 // 另外两样页面上看不出来，单独查：三个平台的安装包真取一个字节；线上现在有的页，这一版一页不能少。
 import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import { downloadUrls } from '../marketing/downloads.mjs'
 import { refs } from './settled.mjs'
@@ -11,6 +12,32 @@ import { refs } from './settled.mjs'
 if (!process.env.NODE_USE_ENV_PROXY) process.exit(spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } }).status ?? 1)
 const a = process.argv.slice(2), base = new URL(a.find((x) => /^https?:/.test(x)) ?? 'https://nomiaqm.com')
 const live = a.find((x) => x.startsWith('--live='))?.slice(7) ?? 'https://nomiaqm.com' // 测试用，换掉「线上」
+const sourcesFile = a.find((x) => x.startsWith('--sources='))?.slice(10) ?? new URL('../../marketing/content/sources.json', import.meta.url)
+const SOURCE_TAG_RE = /^[A-Za-z0-9-]{1,40}$/
+const isInternalSourceTarget = (to) => {
+  if (typeof to !== 'string' || !to.startsWith('/') || to.startsWith('//') || /[\\\r\n\0]/.test(to)) return false
+  if (to.split(/[?#]/)[0].split('/').includes('..')) return false
+  try { return new URL(to, 'https://nomiaqm.com').origin === 'https://nomiaqm.com' } catch { return false }
+}
+const loadSources = () => {
+  try {
+    const rows = JSON.parse(fs.readFileSync(sourcesFile, 'utf8'))
+    if (!Array.isArray(rows)) return { valid: [], errors: ['sources.json 必须是数组'] }
+    const valid = [], errors = [], slugs = new Set()
+    for (const [i, row] of rows.entries()) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) { errors.push(`sources.json 第 ${i + 1} 行不是对象`); continue }
+      const { slug, to, channel, date } = row
+      if (typeof slug !== 'string' || !SOURCE_TAG_RE.test(slug)) errors.push(`sources.json 第 ${i + 1} 行标记不合法：${slug}`)
+      else if (slugs.has(slug)) errors.push(`sources.json 第 ${i + 1} 行标记重复：${slug}`)
+      else slugs.add(slug)
+      if (!isInternalSourceTarget(to)) errors.push(`sources.json 第 ${i + 1} 行跳去外站或非法路径：${to}`)
+      if (typeof channel !== 'string' || !channel.trim()) errors.push(`sources.json 第 ${i + 1} 行缺少 channel`)
+      if (typeof date !== 'string' || !date.trim()) errors.push(`sources.json 第 ${i + 1} 行缺少 date`)
+      if (typeof slug === 'string' && SOURCE_TAG_RE.test(slug) && isInternalSourceTarget(to)) valid.push(row)
+    }
+    return { valid, errors }
+  } catch (e) { return { valid: [], errors: [`读不到 sources.json：${e.message}`] } }
+}
 const installers = new Set(Object.values(downloadUrls).map((url) => new URL(url).pathname)), headers = { 'user-agent': 'nomi-site-click' }
 const seen = new Map(), from = new Map(), ids = new Map(), hashes = [], queue = [], long = new Map()
 const push = (u, page) => { const k = u.pathname + u.search; if (!from.has(k)) { from.set(k, page); queue.push(k) } }
@@ -76,6 +103,8 @@ for (const p of had) push(new URL(p, base), '线上现在的站点地图，这�
 await crawl()
 await Promise.all([...installers].map((k) => { from.set(k, '下载按钮'); return installer(k) }))
 const bad = [...seen].filter(([, s]) => s !== 200).map(([k, s]) => `${s} ${k} 在 ${from.get(k)}`)
+const sources = loadSources()
+for (const e of sources.errors) bad.push(e)
 for (const p of homes) if (!ids.has(p)) bad.push('首页未读到 HTML ' + p)
 if (!had.length) bad.push('读不到线上现在的站点地图，没法确认有没有少页')
 for (const [p, h, k] of hashes) if (ids.has(p) && !ids.get(p).has(h) && !/^(:~:|资料-)/.test(h)) bad.push(`锚点没有 ${p}#${h} 在 ${k}`)
@@ -95,7 +124,66 @@ if (!a.includes('--links-only')) {
       const lap = await p.evaluate(textOnText); if (lap) err.push(`滚动时字压着字：${lap}`)
     } catch (e) { err.push(`打不开 ${e.message.slice(0, 60)}`) }
     for (const e of new Set(err)) bad.push(`${e} 在 ${k}（宽 ${width}）`); await p.close()
-  } })); await b.close()
+  } }))
+  // 来路整条路：/go/<标记> → 落在登记页 → 地址栏干净 → 点下载带标记 → 关标签页重开首页不带标记。
+  const sampleSource = sources.valid[0]
+  if (sampleSource) {
+    const expected = new URL(sampleSource.to, base)
+    const normPath = (pathname) => pathname.replace(/\/+$/, '') || '/'
+    const ctx1 = await b.newContext({ viewport: { width: 1440, height: 900 } })
+    const p1 = await ctx1.newPage()
+    let clickedDownload = ''
+    await p1.route('**/download/**', (route) => {
+      clickedDownload = route.request().url()
+      return route.abort()
+    })
+    try {
+      await p1.goto(new URL(`/go/${sampleSource.slug}`, base).href, { waitUntil: 'load', timeout: 30000 })
+      const landed = new URL(p1.url())
+      if (landed.origin !== base.origin || normPath(landed.pathname) !== normPath(expected.pathname)) {
+        bad.push(`来路 /go/${sampleSource.slug} 没落到登记页 ${expected.pathname}（实际 ${landed.pathname}）`)
+      }
+      if (landed.searchParams.has('from') || landed.search !== expected.search) {
+        bad.push(`来路标记留在地址栏：${landed.pathname}${landed.search}`)
+      }
+      await p1.waitForTimeout(100)
+      const btn = p1.locator('[data-download-nomi]').first()
+      await btn.click({ timeout: 3000 })
+      await p1.waitForTimeout(150)
+      if (!clickedDownload) {
+        const direct = p1.locator('#download-dialog a[data-direct-download]').first()
+        if (await direct.isVisible().catch(() => false)) {
+          await direct.click({ timeout: 3000 })
+          await p1.waitForTimeout(150)
+        }
+      }
+      const suffix = `/${sampleSource.slug}`
+      if (!clickedDownload || !new URL(clickedDownload).pathname.endsWith(suffix)) {
+        bad.push(`来路 /go/${sampleSource.slug} 点下载没带标记（实际 ${clickedDownload || '未触发'}）`)
+      }
+    } catch (e) {
+      bad.push(`来路完整链路失败：${e.message.slice(0, 80)}`)
+    } finally {
+      await ctx1.close()
+    }
+    const ctx2 = await b.newContext({ viewport: { width: 1440, height: 900 } })
+    const p2 = await ctx2.newPage()
+    try {
+      await p2.goto(new URL('/', base).href, { waitUntil: 'load', timeout: 30000 })
+      await p2.waitForTimeout(100)
+      const hrefs = await p2.evaluate(() => [
+        ...document.querySelectorAll('[data-download-nomi], [data-direct-download]'),
+      ].map((el) => el.getAttribute('href') || el.href || ''))
+      if (hrefs.some((h) => h.includes(`/${sampleSource.slug}`))) {
+        bad.push(`关标签页重开首页后下载地址仍带着标记 ${sampleSource.slug}`)
+      }
+    } catch (e) {
+      bad.push(`重开首页检查失败：${e.message.slice(0, 80)}`)
+    } finally {
+      await ctx2.close()
+    }
+  }
+  await b.close()
   if (!clicked) bad.push('未实际点通任何按钮')
 }
 console.log(`点了 ${seen.size} 个地址、${clicked} 个按钮，${bad.length ? `✖ ${bad.length} 处不对` : '全部能打开'}`); for (const x of bad.slice(0, 25)) console.log('  ' + x)

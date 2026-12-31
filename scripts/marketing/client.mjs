@@ -185,7 +185,35 @@ export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } 
 
 ` : ''
   return `(() => {
+  // 来路标记：最先执行，赶在其它脚本和 defer 统计脚本读地址栏之前收进 sessionStorage 并立刻抹掉 ?from=。
+  // 不放 Cookie、不写 localStorage、不打日志；sessionStorage 不可用或标记不合法时保持原始下载地址。
+  const sourceKey = 'nomi_source'
+  const sourcePattern = /^[A-Za-z0-9-]{1,40}$/
+  const readSource = () => {
+    try {
+      const value = sessionStorage.getItem(sourceKey)
+      return value && sourcePattern.test(value) ? value : null
+    } catch { return null }
+  }
+  const writeSource = (value) => {
+    try { sessionStorage.setItem(sourceKey, value) } catch {}
+  }
+  {
+    const currentUrl = new URL(location.href)
+    if (currentUrl.searchParams.has('from')) {
+      const incoming = currentUrl.searchParams.get('from') || ''
+      if (sourcePattern.test(incoming)) writeSource(incoming)
+      currentUrl.searchParams.delete('from')
+      try { history.replaceState(null, '', currentUrl.pathname + currentUrl.search + currentUrl.hash) } catch {}
+    }
+  }
   const downloadUrls = ${JSON.stringify(downloadUrls)}
+  const baseDownloadUrls = new Set(Object.values(downloadUrls))
+  const withSource = (url) => {
+    if (!url || !baseDownloadUrls.has(url)) return url
+    const tag = readSource()
+    return tag ? url + '/' + tag : url
+  }
   const selectDownload = ${selectDownload.toString()}
   const resolveDownloadRequest = ${resolveDownloadRequest.toString()}
   const localeKey = 'nomi_locale'
@@ -246,7 +274,7 @@ ${filmJs}${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
   // 下载只走这一条路。两种安装包都没签名，第一次打开都会被系统拦一下，
   // 所以开下的同时一定把那台电脑的放行办法留在眼前（data-started=mac / windows）；认不出芯片时先让人选。
   const downloadDialog = document.querySelector('#download-dialog')
-  const systemOf = (url) => (url === downloadUrls.windowsX64 ? 'windows' : 'mac')
+  const systemOf = (url) => (url === downloadUrls.windowsX64 || (typeof url === 'string' && url.startsWith(downloadUrls.windowsX64 + '/')) ? 'windows' : 'mac')
   const showDownloadDialog = (started) => {
     if (!downloadDialog || typeof downloadDialog.showModal !== 'function') return
     if (started) downloadDialog.setAttribute('data-started', started)
@@ -266,11 +294,19 @@ ${filmJs}${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
   }
   const startDownload = (url) => {
     if (!url) return showDownloadDialog()
-    showDownloadDialog(systemOf(url))
-    location.href = url
+    const tagged = withSource(url)
+    showDownloadDialog(systemOf(tagged))
+    location.href = tagged
   }
   downloadDialog?.addEventListener('close', () => downloadDialog.removeAttribute('data-started'))
-  downloadDialog?.querySelectorAll('[data-direct-download]').forEach((link) => link.addEventListener('click', () => showDownloadDialog(systemOf(link.getAttribute('href')))))
+  downloadDialog?.querySelectorAll('[data-direct-download]').forEach((link) => {
+    const tagged = withSource(link.getAttribute('href'))
+    if (tagged && tagged !== link.getAttribute('href')) {
+      link.href = tagged
+      link.setAttribute('href', tagged)
+    }
+    link.addEventListener('click', () => showDownloadDialog(systemOf(link.getAttribute('href'))))
+  })
 
   const resolvePlatformDownload = async () => {
     const platform = navigator.platform || ''
@@ -283,8 +319,9 @@ ${filmJs}${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
   }
   const applyPlatformDownload = (url) => {
     if (!url) return
+    const tagged = withSource(url)
     document.querySelectorAll('[data-download-nomi]').forEach((link) => {
-      link.href = url
+      link.href = tagged
     })
   }
   document.querySelectorAll('[data-download-nomi]').forEach((link) => link.addEventListener('click', async (event) => {

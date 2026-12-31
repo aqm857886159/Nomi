@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "site-check",
+    "to": "/features",
+    "channel": "self-check",
+    "date": "2026-12-31"
+  },
+  {
+    "slug": "exam-1-article",
+    "to": "/",
+    "channel": "待定",
+    "date": "待定"
+  },
+  {
+    "slug": "exam-1-pictures",
+    "to": "/",
+    "channel": "待定",
+    "date": "待定"
+  },
+  {
+    "slug": "exam-1-video",
+    "to": "/",
+    "channel": "待定",
+    "date": "待定"
+  }
+]

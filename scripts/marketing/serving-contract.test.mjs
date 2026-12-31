@@ -112,7 +112,7 @@ describe('marketing site serving contract', () => {
     const mediaExtensions = [...new Set(mediaPaths.map((pathname) => path.extname(pathname).toLowerCase()))]
     expect(mediaExtensions).toContain('.mp4')
     // `/clips/*` 是转存短片（R2 桶，不在 marketing/ 里）：同样走 worker 才有 Range，见 worker/clipsBucket.ts。
-    const releaseRoutes = ['/download/*', '/aqm857886159/Nomi/releases*', LATEST_API_PATH]
+    const releaseRoutes = ['/go/*', '/download/*', '/aqm857886159/Nomi/releases*', LATEST_API_PATH]
     expect([...config.assets.run_worker_first].sort()).toEqual([...mediaExtensions.map((extension) => `/*${extension}`), '/clips/*', '/community/qr.png', ...releaseRoutes].sort())
   })
 
