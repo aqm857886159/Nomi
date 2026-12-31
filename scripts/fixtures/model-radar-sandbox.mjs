@@ -55,7 +55,6 @@ globalThis.fetch = async (url, init = {}) => {
   new Headers(init.headers)
   if (body) return Response.json({ choices: [{ message: { content: 'Hi' } }] })
   const data = {
-    'docs.kie.ai': '- Image Models [Fixture](https://docs.kie.ai/market/fixture.md)',
     'docs.apimart.ai': '- [Fixture](https://docs.apimart.ai/en/api-reference/images/fixture/generation.md)',
     'api.apimart.ai': JSON.stringify({ data: [{ id: 'fixture' }], description: 'x'.repeat(200) }),
     'api.higgsfield.ai': process.env.HIGGSFIELD_CATALOG ?? JSON.stringify({ items: [{ slug: 'fixture' }], description: 'x'.repeat(200) }),
