@@ -104,7 +104,6 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
       return createModelSettingsNavigation()
     })
   }, [homeRequest])
-  useModelPageRequest(pageRequest, openPage, dataSourceRequested)
   const goBack = React.useCallback(() => {
     // A late save can only pop the page that started it.
     setNavigation(current => currentModelSettingsPage(current) === page ? backModelSettingsPage(current) : current)
@@ -260,6 +259,9 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
       codex: t('onboardingProviders.codexImage.name'),
       antigravity: t('antigravity.name'),
     },
+  })
+  useModelPageRequest(pageRequest, openPage, dataSourceRequested, {
+    page, groups, moreBuiltinPlatforms, vendorMeta, loaded, unavailable: bridgeMissing || !!loadError,
   })
   const openModelPage = (model: ChipModel) => openPage({ type: 'model', vendorKey: model.vendorKey, modelKey: model.modelKey })
   const handleCertificationStarted = React.useCallback(

@@ -3,13 +3,14 @@ import type { SettingsInitialSection, SettingsTab } from './SettingsDialog'
 import { openApimartConnect } from '../../ui/onboarding/apimartConnectRoute'
 import { hasPendingCustomCallIntent } from '../../ui/onboarding/customCallIntent'
 import { useOnboardingModelAvailability } from '../../ui/onboarding/onboardingModelAvailability'
-import type { ModelPageRequest } from '../../ui/onboarding/useModelPageRequest'
+import type { ModelPageRequest, ModelSetupRequest } from '../../ui/onboarding/useModelPageRequest'
 
 type SettingsOpenDetail = {
   tab?: string
   section?: string
   /** 模型 tab 直接落到这一家的接入页（画布「高清 → 去接入」这类一步可走的路）。 */
   vendorKey?: string
+  setup?: ModelSetupRequest
 }
 
 export function normalizeSettingsInitialTab(tab: string | undefined): SettingsTab {
@@ -39,6 +40,7 @@ export function useSettingsDialogController() {
   const [initialSection, setInitialSection] = React.useState<SettingsInitialSection>(null)
   const [modelPageRequest, setModelPageRequest] = React.useState<ModelPageRequest>(null)
   const requestToken = React.useRef(0)
+  const pendingSetup = React.useRef<ModelSetupRequest | undefined>(undefined)
   const { loading, hasUsableModelConnection } = useOnboardingModelAvailability()
   const needsFirstConnection = React.useRef(false)
   needsFirstConnection.current = !loading && !hasUsableModelConnection
@@ -48,20 +50,26 @@ export function useSettingsDialogController() {
     setInitialTab(normalizeSettingsInitialTab(detail?.tab))
     setInitialSection(section)
     const vendorKey = typeof detail?.vendorKey === 'string' ? detail.vendorKey.trim() : ''
-    setModelPageRequest(detail?.tab === 'models' && vendorKey
-      ? { vendorKey, token: ++requestToken.current }
-      : null)
+    pendingSetup.current?.finish({ opened: false, reason: 'request_replaced' })
+    const setup = detail?.tab === 'models' ? detail.setup : undefined
+    pendingSetup.current = setup
+    if (setup) setModelPageRequest({ setup, token: ++requestToken.current })
+    else setModelPageRequest(detail?.tab === 'models' && vendorKey ? { vendorKey, token: ++requestToken.current } : null)
     setOpened(true)
   }, [])
 
   const openDefaultSettings = React.useCallback(() => openSettings(), [openSettings])
   const openModelSettings = React.useCallback(() => openSettings({ tab: 'models' }), [openSettings])
 
-  const closeSettings = React.useCallback(() => setOpened(false), [])
+  const closeSettings = React.useCallback(() => {
+    pendingSetup.current?.finish({ opened: false, reason: 'window_hidden' })
+    setOpened(false)
+  }, [])
 
   React.useEffect(() => {
     const handleOpenSettings = (event: Event) => {
       const detail = (event as CustomEvent<SettingsOpenDetail>).detail
+      if (detail?.setup) event.preventDefault()
       openSettings(detail)
     }
     // E0：确认无可用连接且非报错卡脚本跳转时，全仓连接入口统一进整窗「连接 APIMart」大页；
@@ -76,6 +84,7 @@ export function useSettingsDialogController() {
     window.addEventListener('nomi-open-settings', handleOpenSettings)
     window.addEventListener('nomi-open-model-catalog', handleOpenModelCatalog)
     return () => {
+      pendingSetup.current?.finish({ opened: false, reason: 'window_hidden' })
       window.removeEventListener('nomi-open-settings', handleOpenSettings)
       window.removeEventListener('nomi-open-model-catalog', handleOpenModelCatalog)
     }

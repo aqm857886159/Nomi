@@ -27,14 +27,20 @@ describe('MCP desktop effects', () => {
     expect(event.detail).toEqual({ tab: 'models' })
   })
 
-  it('accepts the desktop lane model-setup operation and preserves the provider hint', async () => {
+  it('does not claim the provider was selected if no settings controller handled the event', async () => {
+    dispatchEventMock.mockReturnValueOnce(true)
     await expect(handleCapabilityApply('settings.open-model-provider', { provider: 'kie' }))
-      .resolves.toEqual({ opened: true, provider: 'kie' })
-    expect(dispatchEventMock).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'nomi-open-settings',
-    }))
-    const event = dispatchEventMock.mock.calls[0][0] as CustomEvent<{ tab: string }>
-    expect(event.detail).toEqual({ tab: 'models' })
+      .resolves.toEqual({ opened: false, reason: 'window_hidden' })
+  })
+
+  it('expires a handled request when its destination never mounts', async () => {
+    vi.useFakeTimers()
+    try {
+      dispatchEventMock.mockReturnValueOnce(false)
+      const reply = handleCapabilityApply('settings.open-model-provider', { provider: 'kie' })
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(await reply).toEqual({ opened: false, reason: 'timeout' })
+    } finally { vi.useRealTimers() }
   })
 
   it('does not expose the retired automatic repair toast operation', () => {

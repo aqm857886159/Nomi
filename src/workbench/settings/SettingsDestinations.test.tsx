@@ -9,8 +9,17 @@ import { NomiColorSchemeProvider } from '../../theme/NomiColorSchemeProvider'
 import { SettingsDialog } from './SettingsDialog'
 import { useSettingsDialogController } from './useSettingsDialogController'
 import { NOMI_OPEN_APIMART_CONNECT_EVENT } from '../../ui/onboarding/apimartConnectRoute'
+import { handleCapabilityApply } from '../capability/capabilityApplyHandler'
+import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator } from '../project/projectCanvasReadSurface'
+import type { CanvasReadSurfaceBridge } from '../../../electron/shared/surfacePortBinding'
+import { MODEL_SETUP_OPEN_CAPABILITY } from '../../../electron/shared/agentCapabilities/modelSetup'
 
 const availability = vi.hoisted(() => ({ loading: false, hasUsableModelConnection: false }))
+const catalog = vi.hoisted(() => {
+  const demo = { name: 'Demo', hasApiKey: false, enabled: false, authType: 'bearer', baseUrl: '', customCallOnly: false }
+  const rows = new Map([['kie', demo]])
+  return { rows, demo, read: vi.fn(() => rows) }
+})
 vi.mock('../../ui/onboarding/onboardingModelAvailability', async original => ({
   ...await original<typeof import('../../ui/onboarding/onboardingModelAvailability')>(),
   useOnboardingModelAvailability: () => availability,
@@ -20,9 +29,7 @@ vi.mock('../../ui/onboarding/useOnboardingDrawerCatalog', async original => ({
   ...await original<typeof import('../../ui/onboarding/useOnboardingDrawerCatalog')>(),
   useOnboardingDrawerCatalog: () => ({
     models: [], mappings: [], customCallScripts: new Map(),
-    vendorMeta: new Map([['kie', {
-      name: 'Demo', hasApiKey: false, enabled: false, authType: 'bearer', baseUrl: '', customCallOnly: false,
-    }]]),
+    vendorMeta: catalog.read(),
     dreaminaStatus: null, loaded: true, bridgeMissing: false, loadError: null, readOnly: null,
     reloadFromError: vi.fn(), refresh: vi.fn(),
   }),
@@ -54,6 +61,7 @@ describe('settings destinations', () => {
   const ways = '[data-model-home-action="other-ways"]'
 
   beforeEach(async () => {
+    catalog.read.mockReset().mockReturnValue(catalog.rows)
     availability.loading = false
     availability.hasUsableModelConnection = false
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -74,6 +82,63 @@ describe('settings destinations', () => {
     if (!scrollIntoView) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  const setup = async (provider?: string) => {
+    let reply!: Promise<unknown>
+    await act(async () => { reply = handleCapabilityApply('settings.open-model-provider', { provider }) })
+    return MODEL_SETUP_OPEN_CAPABILITY.outputSchema.parse(await reply)
+  }
+
+  it('opens the matching platform by its catalog name before a project is open', async () => {
+    expect(await setup('Demo')).toEqual({ opened: true, focusedVendorKey: 'kie' })
+    expect(select('[data-model-settings-page="platformConnect"] [data-model-connection-field="apiKey"]')).toBeTruthy()
+  })
+
+  it('lands on an existing custom connection with a project open', async () => {
+    const coordinator = createProjectCanvasReadSurfaceCoordinator({
+      createSurfaceInstanceId: () => 'settings-fixture',
+      getSurfaceBridge: () => ({
+        suspend: async () => ({ suspension: {} }),
+        commitCanvasRead: async ({ projectId }: { projectId: string }) => ({ binding: { binding: {
+          projectId, immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1,
+        } } }),
+      } as unknown as CanvasReadSurfaceBridge),
+    })
+    const unregister = registerProjectCanvasReadSurfaceCoordinator(coordinator)
+    try {
+      await coordinator.beginHydration().commitCanvasRead('project-fixture')
+      catalog.read.mockReturnValue(new Map([['custom-demo', catalog.demo]]))
+      expect(await setup('custom-demo')).toEqual({ opened: true, focusedVendorKey: 'custom-demo' })
+      expect(select('[data-model-settings-page="connection"][data-model-settings-vendor="custom-demo"]')).toBeTruthy()
+    } finally { unregister() }
+  })
+
+  it('does not turn unknown or ambiguous names into a connection', async () => {
+    catalog.read.mockReturnValue(new Map([...catalog.rows, ['other', catalog.demo]]))
+    for (const hint of ['not-a-vendor', 'Demo']) {
+      expect(await setup(hint)).toEqual({ opened: true, reason: 'vendor_not_found' })
+      expect(select(home)).toBeTruthy()
+    }
+    expect(await setup()).toEqual({ opened: true })
+  })
+
+  it('does not certify a replacement between route selection and display, even under the same key', async () => {
+    catalog.read.mockReturnValueOnce(catalog.rows)
+      .mockReturnValue(new Map([['kie', { ...catalog.demo, baseUrl: 'https://changed.invalid' }]]))
+    expect(await setup('kie')).toEqual({ opened: true, reason: 'vendor_changed' })
+  })
+
+  it('only acknowledges the request that survived a second open', async () => {
+    let first!: Promise<unknown>
+    let second!: Promise<unknown>
+    await act(async () => {
+      first = handleCapabilityApply('settings.open-model-provider', { provider: 'kie' })
+      second = handleCapabilityApply('settings.open-model-provider', { provider: 'missing' })
+    })
+    expect(await first).toEqual({ opened: false, reason: 'request_replaced' })
+    expect(await second).toEqual({ opened: true, reason: 'vendor_not_found' })
+    expect(select(home)).toBeTruthy()
   })
 
   it('opens the requested AI subpage once and returns to the parent on reselect', async () => {
@@ -110,6 +175,7 @@ describe('settings destinations', () => {
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await click(ai)
+    expect(await setup('Demo')).toEqual({ opened: false, reason: 'request_replaced' })
     await click(models)
     expect(select(field)).toBe(input)
     expect(input.value).toBe('unsaved')
