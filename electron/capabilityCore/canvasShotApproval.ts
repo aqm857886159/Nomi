@@ -2,7 +2,7 @@ import { localAssetUrl } from "../assets/assetPaths";
 import { attachedCanvasRunId } from "../productionRun/canvasShotRunIndex";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { approvedRequestProblem, type ApprovedRequest, type ApprovedRequestAwait } from "../shared/canvas/approvedRequest";
-import type { ShotPrice } from "../shared/contracts/shotPricingRule";
+import type { AgreedPrice } from "../shared/contracts/vendorCharge";
 import type { TaskRequest } from "../taskTypes";
 import type { CanvasConsentShot, CanvasShotDeps, CanvasShotRequest } from "./appIntegrationCanvasShot";
 import { latestJob, readSettledCanvasResult } from "./canvasShotResult";
@@ -33,7 +33,7 @@ export function consentTerms(input: {
   shot: CanvasConsentShot;
   batch: ReadonlyMap<string, string>;
   quote: CanvasShotDeps["quote"];
-}): { modelKey: string; prices: readonly ShotPrice[] } {
+}): { modelKey: string; prices: readonly AgreedPrice[] } {
   const { nodeId, vendor, approved, production } = input.shot;
   const refuse = (why: string): never => { throw invalid(nodeId, why); };
   const problem = approvedRequestProblem(approved);

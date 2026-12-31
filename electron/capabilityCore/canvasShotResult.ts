@@ -9,7 +9,9 @@ import { envelopeRefFor } from "../productionRun/productionGenerationBinding";
 import { createProductionRunRuntimeEnvelope } from "../productionRun/productionRunRuntimeEnvelope";
 import { localAssetUrl } from "../assets/assetPaths";
 import type { ProductionArtifact, ProductionJob, ProductionRun } from "../productionRun/productionRunTypes";
-import { canvasResult, type CanvasTaskResult } from "./canvasTransportProvider";
+import { authorizationGateForJob } from "../shared/productionSpendAuthority";
+import type { RecordedCost } from "../shared/contracts/vendorCharge";
+import { canvasResult, type CanvasTaskResult, type CanvasWireRequest } from "./canvasTransportProvider";
 
 /** 这笔作业账上的全部产物（一次出几张就几张，按落账顺序 = 上游交回的顺序）。 */
 export function readyArtifacts(run: ProductionRun, job: ProductionJob): ProductionArtifact[] {
@@ -42,8 +44,28 @@ function resultFromArtifacts(
   };
 }
 
+/**
+ * 供应商没回真扣多少的那一笔，带上他点头那一刻键上印的价：从批它的那道门上抄。不按现在的价重算，也不盖真扣费；
+ * 那时键上没印过价（或老记录没存）就空着，界面说「至少」。
+ */
+function withAgreedPrice(run: ProductionRun, job: ProductionJob, result: CanvasTaskResult): CanvasTaskResult {
+  const shown = authorizationGateForJob(run, job)?.shownPrice;
+  const known = result.provenance as { cost?: unknown } | undefined;
+  if (!shown || result.status !== "succeeded" || result.settledCredits !== undefined || result.settledUsd !== undefined || known?.cost) return result;
+  const { vendor, request } = (run.generationPlan?.contract?.parameters ?? {}) as Partial<CanvasWireRequest>;
+  const { atLeast, ...price } = shown;
+  const cost: RecordedCost = { ...price, unit: "estimate" };
+  // 模型行后来删掉的那种，运行时不带来历：钱要记在出片的那一家头上，这几样照冻住的那份请求写。
+  return { ...result, ...(atLeast ? { priceAtLeast: atLeast } : {}), provenance: { provider: vendor, modelKey: request?.extras?.modelKey, prompt: request?.prompt, timestamp: Date.parse(run.updatedAt), ...known, cost } };
+}
+
 /** Online completion, observed completion and replay all read the same job. */
 export function readSettledCanvasResult(projectRoot: string, run: ProductionRun, job: ProductionJob, kind: string, allowInterrupted = false): CanvasTaskResult | undefined {
+  const result = settledResultOf(projectRoot, run, job, kind, allowInterrupted);
+  return result && withAgreedPrice(run, job, result);
+}
+
+function settledResultOf(projectRoot: string, run: ProductionRun, job: ProductionJob, kind: string, allowInterrupted: boolean): CanvasTaskResult | undefined {
   if (!allowInterrupted && job.status !== "ready" && job.status !== "adopted") return undefined;
   const receipt = createProductionRunRuntimeEnvelope({ filePath: path.join(projectRoot, envelopeRefFor(run.runId, job.jobId)) }).read();
   if (receipt?.settledResult) return receipt.settledResult;
