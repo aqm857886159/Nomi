@@ -166,12 +166,13 @@ export function isPortraitAspect(aspect: string | null): boolean {
 /**
  * 摘要要的四样事实，从节点现读（指向元素自己的摘要行、组下方那一行、付费卡的合计摘要都读这一份）：
  * 模型显示名由调用方给（`useModelLabels`，目录异步），其余三样读节点 meta。不存、不缓存。
+ * 几秒说的是哪一条，由调用方定：缺省是节点上那条片子；付费卡说的是这次要拍的，传 `requestedDurationSeconds`。
  */
-export function nodePointerSummaryFacts(node: GenerationCanvasNode | undefined, modelLabel: string): NodePointerSummaryInput & Readonly<{ durationSec: number | null }> {
+export function nodePointerSummaryFacts(node: GenerationCanvasNode | undefined, modelLabel: string, secondsOf: (node: GenerationCanvasNode) => number | null = readDurationSeconds): NodePointerSummaryInput & Readonly<{ durationSec: number | null }> {
   const geometry = ASPECT_RATIO_META_KEYS.map(key => readAspectRatioGeometry(node?.meta?.[key])).find(size => size !== null)
   const aspect = geometry ? `${geometry.width}:${geometry.height}` : null
   const execution = node ? getGenerationNodeExecutionKind(node.kind) : undefined
-  const durationSec = node && (execution === 'video' || execution === 'audio') ? readDurationSeconds(node) : null
+  const durationSec = node && (execution === 'video' || execution === 'audio') ? secondsOf(node) : null
   const resolution = typeof node?.meta?.resolution === 'string' ? node.meta.resolution : null
   return { model: modelLabel, aspect, duration: durationSec ? formatSeconds(durationSec) : null, resolution, durationSec: durationSec || null }
 }
