@@ -2,7 +2,13 @@ import { clipSource } from '../clipSource'
 import { shotsOf, shotUnder, type Item } from '../kernel/timelineFollow'
 import type { Span } from '../kernel/timelineGeometry'
 import { timelineSeconds } from '../timelineTimecode'
-import type { TimelineState } from '../timelineTypes'
+import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
+import type { PreviewAspectRatio } from '../../workbenchTypes'
+import { isDefaultFraming, resolveClipFraming } from '../clipFraming'
+import { isFramableClip } from '../framingTarget'
+import { DEFAULT_TEXT_POSITION, resolveOverlayTransform } from '../textLayout'
+import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
+import { isDefaultClipAudio, resolveClipAudio } from '../clipAudio'
 
 export type ShotName = (sourceNodeId: string) => string | undefined
 
@@ -39,5 +45,46 @@ export function timelineReading(timeline: TimelineState, name: ShotName) {
       ? name(source.nodeId) : undefined
     const time = clock.range(item)
     return { ...(time ? { time } : {}), ...(shot ? { shot } : {}) }
+  }
+}
+
+export function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio, layer: number | undefined): Record<string, unknown> {
+  const durationFrames = clip.endFrame - clip.startFrame
+  const framing = isFramableClip(clip) ? resolveClipFraming(clip, aspect) : undefined
+  const audio = clip.audio ? resolveClipAudio(clip.audio, durationFrames) : undefined
+  return {
+    id: clip.id,
+    type: clip.type,
+    sourceNodeId: clip.sourceNodeId,
+    label: clip.label,
+    startFrame: clip.startFrame,
+    endFrame: clip.endFrame,
+    durationFrames,
+    ...(clip.type === 'image'
+      ? { sourceWindow: null }
+      : { sourceWindow: { startFrame: clip.offsetStartFrame, endFrame: clip.frameCount - clip.offsetEndFrame } }),
+    ...(clip.text ? { text: clip.text } : {}),
+    ...(layer ? { layer } : {}),
+    ...(framing && !isDefaultFraming(framing) ? { framing } : {}),
+    ...(audio && !isDefaultClipAudio(audio) ? { audio } : {}),
+    sourceAvailable: Boolean(clip.url),
+  }
+}
+
+export function compactTextClip(clip: TimelineTextClip, portrait: boolean): Record<string, unknown> {
+  const { position, scale } = resolveOverlayTransform(clip, portrait)
+  const defaultPosition = DEFAULT_TEXT_POSITION[clip.style]
+  const fontFamily = normalizeTextFontId(clip.fontFamily) ?? DEFAULT_TEXT_FONT_ID
+  return {
+    id: clip.id,
+    sourceNodeId: clip.sourceNodeId,
+    text: clip.text,
+    style: clip.style,
+    ...(clip.look ? { look: clip.look } : {}),
+    ...(position.x !== defaultPosition.x || position.y !== defaultPosition.y ? { position: { ...position } } : {}),
+    ...(scale !== 1 ? { scale } : {}),
+    ...(fontFamily !== DEFAULT_TEXT_FONT_ID ? { fontFamily } : {}),
+    startFrame: clip.startFrame,
+    endFrame: clip.endFrame,
   }
 }

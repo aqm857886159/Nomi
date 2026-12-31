@@ -24,17 +24,11 @@ import {
 } from '../kernel/timelineKernel'
 import { viewedAspect } from '../composition'
 import { computeTimelineDuration } from '../timelineMath'
-import type { TimelineClip, TimelineState, TimelineTextClip } from '../timelineTypes'
-import type { PreviewAspectRatio } from '../../workbenchTypes'
+import type { TimelineState } from '../timelineTypes'
 import { layerOf } from '../kernel/timelineClips'
 import { byStart, type Span } from '../kernel/timelineGeometry'
 import { LANE_MODEL_OUTPUT_MAX_BYTES } from '../../../../electron/shared/agentLane/laneContracts'
-import { isDefaultFraming, resolveClipFraming } from '../clipFraming'
-import { isFramableClip } from '../framingTarget'
 import { isPortrait } from '../kernel/timelineReading'
-import { DEFAULT_TEXT_POSITION, resolveOverlayTransform } from '../textLayout'
-import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
-import { isDefaultClipAudio, resolveClipAudio } from '../clipAudio'
 import { liveTimelineAgentStep, rememberTimelineAgentEdit } from './timelineAgentEdits'
 import { goBackToCut } from '../versions/goBackToCut'
 import { openVersionKeeper } from '../versions/timelineVersionKeeper'
@@ -52,7 +46,7 @@ import i18n from '../../../i18n'
 import { formatStoryboardShotLabel, resolveDisplayShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { selectFrameOwner } from '../../generation/list/useDisplayShotLabel'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
-import { readingTime, timelineReading, type ShotName } from './timelineReading'
+import { compactClip, compactTextClip, readingTime, timelineReading, type ShotName } from './timelineReading'
 import { timelineNotes, timelineReceipt } from './timelineReceipt'
 
 type JsonRecord = Record<string, unknown>
@@ -166,47 +160,6 @@ type PagedItem = {
   startFrame: number
   id: string
   item: JsonRecord
-}
-
-function compactClip(clip: TimelineClip, aspect: PreviewAspectRatio, layer: number | undefined): JsonRecord {
-  const durationFrames = clip.endFrame - clip.startFrame
-  const framing = isFramableClip(clip) ? resolveClipFraming(clip, aspect) : undefined
-  const audio = clip.audio ? resolveClipAudio(clip.audio, durationFrames) : undefined
-  return {
-    id: clip.id,
-    type: clip.type,
-    sourceNodeId: clip.sourceNodeId,
-    label: clip.label,
-    startFrame: clip.startFrame,
-    endFrame: clip.endFrame,
-    durationFrames,
-    ...(clip.type === 'image'
-      ? { sourceWindow: null }
-      : { sourceWindow: { startFrame: clip.offsetStartFrame, endFrame: clip.frameCount - clip.offsetEndFrame } }),
-    ...(clip.text ? { text: clip.text } : {}),
-    ...(layer ? { layer } : {}),
-    ...(framing && !isDefaultFraming(framing) ? { framing } : {}),
-    ...(audio && !isDefaultClipAudio(audio) ? { audio } : {}),
-    sourceAvailable: Boolean(clip.url),
-  }
-}
-
-function compactTextClip(clip: TimelineTextClip, portrait: boolean): JsonRecord {
-  const { position, scale } = resolveOverlayTransform(clip, portrait)
-  const defaultPosition = DEFAULT_TEXT_POSITION[clip.style]
-  const fontFamily = normalizeTextFontId(clip.fontFamily) ?? DEFAULT_TEXT_FONT_ID
-  return {
-    id: clip.id,
-    sourceNodeId: clip.sourceNodeId,
-    text: clip.text,
-    style: clip.style,
-    ...(clip.look ? { look: clip.look } : {}),
-    ...(position.x !== defaultPosition.x || position.y !== defaultPosition.y ? { position: { ...position } } : {}),
-    ...(scale !== 1 ? { scale } : {}),
-    ...(fontFamily !== DEFAULT_TEXT_FONT_ID ? { fontFamily } : {}),
-    startFrame: clip.startFrame,
-    endFrame: clip.endFrame,
-  }
 }
 
 /** 只认同一次读取的分镜表和画布连线。来源删了、换了或不唯一时，不按排列位置猜镜号。 */
