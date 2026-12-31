@@ -1,6 +1,6 @@
 ---
 name: effect-camera-19
-description: 用明确的画面结构组织视觉重点。 用户要求后景虚化时使用。
+description: "大光圈柔和虚化杂乱背景，让人物或产品从环境里清晰跳出来。 用户要求后景虚化时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 后景虚化
         en: Background bokeh
       summary:
-        zh-CN: 用明确的画面结构组织视觉重点。
-        en: 'Background bokeh: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "大光圈柔和虚化杂乱背景，让人物或产品从环境里清晰跳出来。"
+        en: "Soften a busy background so the person or product stands out."
       appliesTo:
       - image
       group:

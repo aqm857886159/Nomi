@@ -11,9 +11,9 @@ export const crumbsFor = (locale, tail = []) => [
   ...tail,
 ]
 
-export function metadataFor(locale, runtimeFacts, { path, title, description, imageAlt, crumbs, pageType, graph = [], image }) {
+export function metadataFor(locale, runtimeFacts, { path, title, description, imageAlt, crumbs, pageType, graph = [], image, unlisted }) {
   const content = contentByLocale[locale]
-  return buildMetadata(locale, {
+  return { unlisted, ...buildMetadata(locale, {
     path: localizedPath(locale, path),
     htmlLang: content.htmlLang,
     ogLocale: content.ogLocale,
@@ -23,5 +23,5 @@ export function metadataFor(locale, runtimeFacts, { path, title, description, im
     alternates: { 'zh-CN': path, en: localizedPath('en', path) },
     breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
     graph,
-  }, runtimeFacts)
+  }, runtimeFacts) }
 }

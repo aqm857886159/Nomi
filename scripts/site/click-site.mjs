@@ -2,7 +2,7 @@
 // 像用户一样把官网点一遍：每一页的每个链接、图片、视频，还有写在别的属性里的站内文件，都真的打开；每种页面挑一张，把能点的按钮逐个点一下。
 // node scripts/site/click-site.mjs [网址，默认线上] [--links-only]   有一处打不开就退出码 1。上线走 go-live.sh，它会来叫这里。
 // 只从页面出发找地址，不从源码猜；相对地址、锚点、站内绝对地址全按浏览器的规则算。
-// 另外两样页面上看不出来，单独查：三个平台的安装包真取一个字节；线上现在有的页，这一版一页不能少。
+// 另外三样页面上看不出来，单独查：三个平台的安装包真取一个字节；线上现在有的页，这一版一页不能少；搬过家的旧地址，逐个打开，得落在登记的那一页。
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,6 +13,8 @@ if (!process.env.NODE_USE_ENV_PROXY) process.exit(spawnSync(process.execPath, pr
 const a = process.argv.slice(2), base = new URL(a.find((x) => /^https?:/.test(x)) ?? 'https://nomiaqm.com')
 const live = a.find((x) => x.startsWith('--live='))?.slice(7) ?? 'https://nomiaqm.com' // 测试用，换掉「线上」
 const sourcesFile = a.find((x) => x.startsWith('--sources='))?.slice(10) ?? new URL('../../marketing/content/sources.json', import.meta.url)
+const redirectsFile = a.find((x) => x.startsWith('--redirects='))?.slice(12) ?? new URL('../../marketing/_redirects', import.meta.url) // 测试用，换掉搬家表
+const moved = fs.readFileSync(redirectsFile, 'utf8').split('\n').filter((line) => line.startsWith('/')).map((line) => line.split(/\s+/)), landed = new Map()
 const SOURCE_TAG_RE = /^[A-Za-z0-9-]{1,40}$/
 const isInternalSourceTarget = (to) => {
   if (typeof to !== 'string' || !to.startsWith('/') || to.startsWith('//') || /[\\\r\n\0]/.test(to)) return false
@@ -74,7 +76,7 @@ const visit = (k) => online(async () => {
   const page = /^(|\.html|\.md)$/.test(path.extname(k.split('?')[0]))
   const r = await fetch(new URL(k, base), { method: page ? 'GET' : 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(20000), headers })
   if (page && new URL(r.url).origin !== base.origin) return void seen.set(k, '页面跳到站外')
-  seen.set(k, r.status)
+  seen.set(k, r.status); landed.set(k, new URL(r.url).pathname)
   if (!page || !r.ok || !/html/.test(r.headers.get('content-type') ?? '')) return
   const html = await r.text(), here = new URL(r.url); long.set(k, html.length); ids.set(here.pathname, new Set([...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])))
   for (const [tag, v] of refs(html)) {
@@ -120,6 +122,7 @@ async function textOnText() {
 }
 const homes = ['/', '/en/', '/ja/']
 for (const p of homes) push(new URL(p, base), '首页')
+for (const [was] of moved) push(new URL(was, base), '搬家表 marketing/_redirects')
 let busy = 0; const crawl = () => new Promise((done) => { const pump = () => { while (busy < 20 && queue.length) { busy++; const k = queue.shift(); attempt(() => visit(k), (why) => seen.set(k, why)).finally(() => { busy--; pump() }) } if (!busy && !queue.length) done() }; pump() })
 await crawl()
 await attempt(livePages, (why) => { noMap = `（${why}）` })
@@ -127,6 +130,7 @@ await crawl()
 await Promise.all([...installers].map((k) => { from.set(k, '下载按钮'); return attempt(() => installer(k), (why) => seen.set(k, why)) }))
 await again()
 const bad = [...seen].filter(([, s]) => s !== 200).map(([k, s]) => `${s} ${k} 在 ${from.get(k)}`)
+for (const [was, to] of moved) if (seen.get(was) === 200 && landed.get(was) !== to) bad.push(`旧地址 ${was} 落到了 ${landed.get(was)}，登记的是 ${to}`)
 const sources = loadSources()
 const missed = []
 for (const e of sources.errors) bad.push(e)
@@ -213,6 +217,6 @@ if (!a.includes('--links-only')) {
   await b.close()
   if (!clicked) bad.push('未实际点通任何按钮')
 }
-console.log(`点了 ${seen.size} 个地址、${clicked} 个按钮，${bad.length ? `✖ ${bad.length} 处不对` : '全部能打开'}`); for (const x of bad.slice(0, 25)) console.log('  ' + x)
+console.log(`点了 ${seen.size} 个地址（${moved.length} 个是搬过家的旧地址）、${clicked} 个按钮，${bad.length ? `✖ ${bad.length} 处不对` : '全部能打开'}`); for (const x of bad.slice(0, 25)) console.log('  ' + x)
 if (missed.length) console.log(`另有 ${missed.length} 个按钮没点到：`); for (const x of missed) console.log('  ' + x)
 process.exitCode = bad.length ? 1 : 0

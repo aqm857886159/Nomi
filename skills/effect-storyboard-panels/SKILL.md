@@ -1,6 +1,6 @@
 ---
 name: effect-storyboard-panels
-description: 宽屏分镜：使用连接的参考，保留主体一致性。 用户要求宽屏分镜时使用。
+description: "把一段场景排成电影宽屏比例的多格分镜稿，直接拿去核对景别和节奏。 用户要求宽屏分镜时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 宽屏分镜
         en: Widescreen storyboard
       summary:
-        zh-CN: 宽屏分镜：使用连接的参考，保留主体一致性。
-        en: 'Widescreen storyboard: Apply the effect to connected references while preserving the subject.'
+        zh-CN: "把一段场景排成电影宽屏比例的多格分镜稿，直接拿去核对景别和节奏。"
+        en: "Lay a scene out as widescreen panels, to check shot sizes and pacing."
       appliesTo:
       - image
       group:

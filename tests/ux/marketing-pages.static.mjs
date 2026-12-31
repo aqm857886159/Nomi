@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { contentByLocale, shared } from '../../scripts/marketing/content.mjs'
-import { h1TextOf, jsonLdBlocks, listIndexableHtmlFiles, readRelative, repoRoot, tagAttributes, visibleText } from '../../scripts/marketing/html-scan.mjs'
+import { h1TextOf, isUnlistedPage, jsonLdBlocks, listIndexableHtmlFiles, readRelative, repoRoot, tagAttributes, visibleText } from '../../scripts/marketing/html-scan.mjs'
 import { INDEXNOW_KEY, INDEXNOW_KEY_FILE } from '../../scripts/marketing/indexnow.mjs'
 import { libraryPaths, loadSiteData, publicModels } from '../../scripts/marketing/library/data.mjs'
 import { sitePages } from '../../scripts/marketing/pages.mjs'
-import { localizedPath, routeFromOutputPath } from '../../scripts/marketing/routes.mjs'
+import { localizedPath, outputPathFromRoute, routeFromOutputPath } from '../../scripts/marketing/routes.mjs'
 import { lessons } from '../../scripts/marketing/watch-lessons.mjs'
 import { renderRobotsTxt } from '../../scripts/build-marketing-sitemap.mjs'
 import { auditHtml, loadMarketingPages } from '../../scripts/seo/seo-audit.mjs'
@@ -17,9 +17,12 @@ const files = pages.flatMap((page) => Object.values(page.output))
 const routeHtml = new Map(files.map((file) => [routeFromOutputPath(file), readRelative(repoRoot, file)]))
 
 test('each published route has exactly one built HTML page, and no extra page ships', () => {
-  assert.deepEqual(listIndexableHtmlFiles(), [...files].sort())
+  const listed = files.filter((file) => !isUnlistedPage(file)).sort()
+  assert.deepEqual(listIndexableHtmlFiles(), listed)
   assert.equal(routeHtml.size, files.length)
-  assert.deepEqual(loadMarketingPages().map((page) => page.path).sort(), [...routeHtml.keys()].sort())
+  assert.deepEqual(loadMarketingPages().map((page) => page.path).sort(), listed.map(routeFromOutputPath).sort())
+  // 进不进搜索，页面自己写的和站点地图说的是同一个答案。
+  for (const [route, html] of routeHtml) assert.equal(/<meta name="robots" content="noindex/.test(html), isUnlistedPage(outputPathFromRoute(route)), route)
   assert.equal(readRelative(repoRoot, 'marketing/robots.txt'), renderRobotsTxt(shared.siteUrl))
 })
 
@@ -101,23 +104,22 @@ test('the model list keeps all published models, one comparison link and the dow
 })
 
 test('collection names ending in a model number are separated from the entry count', () => {
-  const collection = routeHtml.get('/prompts/collections/evolink-gpt-image-2')
-  const heading = collection.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)[1].replace(/<[^>]+>/g, '')
-  assert.match(heading, /GPT Image 2\s+·\s+\d+ 条/)
+  assert.match(h1TextOf(routeHtml.get('/prompts/collections/evolink-gpt-image-2')), /^\d+ 条 GPT\sImage\s2 提示词$/)
 })
 
 test('library titles count the available entries and keep the guide in navigation', () => {
   for (const prefix of prefixes) {
     const skills = routeHtml.get(prefix + '/skills')
     const expressions = routeHtml.get(prefix + '/prompts/expressions')
-    const cards = tagAttributes(skills, 'a').filter((item) => /^(?:media-)?card\b/.test(item.class ?? ''))
+    const cards = tagAttributes(skills, 'a').filter((item) => /^(?:media-)?card\b/.test(item.class ?? '') && item.href.startsWith(prefix + '/skills/'))
     assert.ok(cards.length && h1TextOf(skills).includes(String(cards.length)))
     assert.ok(h1TextOf(expressions).includes(String(siteData.expressions.length)))
     for (const route of ['/skills', '/skills/director-cinematography', '/prompts', '/prompts/camera', '/prompts/expressions']) {
       const html = routeHtml.get(prefix + route)
       const hero = html.match(/<section class="page-hero[^"]*">([\s\S]*?)<\/section>/)[1]
       assert.ok(tagAttributes(html, 'a').some(({ href }) => href === prefix + '/quickstart'), route)
-      assert.match(hero, /data-download-nomi href="#download-options"/)
+      // 提示词的类目页开头是来找词的：一个搜索框、几个分类，下载放在页尾。
+      assert.match(route.startsWith('/prompts/') ? html : hero, /data-download-nomi href="#download-options"/)
       assert.doesNotMatch(hero, /class="eyebrow"|href="(?:\/en)?\/quickstart"/)
     }
   }

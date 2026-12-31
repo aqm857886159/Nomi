@@ -93,7 +93,9 @@ export function sourcePathsForRoute(route, repoRoot = root) {
     ]
   }
   if (base === '/prompts' || base.startsWith('/prompts/')) {
-    return ['scripts/marketing/library/prompts-pages.mjs', 'electron/promptLibrary', 'skills']
+    const recipe = `skills/curated-${base.slice('/prompts/'.length)}`
+    if (fs.existsSync(path.join(repoRoot, recipe))) return [recipe, 'scripts/marketing/library/prompt-detail.mjs']
+    return ['scripts/marketing/library/prompts-pages.mjs', 'scripts/marketing/library/prompt-detail.mjs', 'marketing/content/prompts', 'electron/promptLibrary', 'skills']
   }
   if (base === '/skills') return ['scripts/marketing/library/skills-pages.mjs', 'skills']
   if (base.startsWith('/skills/')) {

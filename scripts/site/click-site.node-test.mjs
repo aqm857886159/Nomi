@@ -15,8 +15,10 @@ const pages = {
 }
 // 页面之外的两样默认是好的：安装包给得出第一个字节，线上站点地图里只有首页。每条测试只弄坏自己那一样。
 const goodInstaller = (q, r) => { r.writeHead(206, { 'content-type': 'application/octet-stream', 'content-range': 'bytes 0-0/277063189' }); r.end('N') }
+const noMoves = path.join(makeTempDir('click-moved-'), '_redirects'); fs.writeFileSync(noMoves, '') // 搬家表也默认是空的
 const sitemap = (...paths) => paths.map((p) => `<url><loc>https://nomiaqm.com${p}</loc></url>`).join('')
-const run = async (site, type = 'text/html', { installer = goodInstaller, live = sitemap('/') } = {}) => {
+const run = async (site, type = 'text/html', { installer = goodInstaller, live = sitemap('/'), moved = '' } = {}) => {
+  const redirects = moved ? path.join(makeTempDir('click-moved-'), '_redirects') : noMoves; fs.writeFileSync(redirects, moved)
   const server = http.createServer((q, r) => {
     if (q.url.startsWith('/download/') || q.url.startsWith('/files/')) return installer(q, r)
     if (q.url === '/sitemap.xml') { r.writeHead(live ? 200 : 503); return r.end(live) }
@@ -29,7 +31,7 @@ const run = async (site, type = 'text/html', { installer = goodInstaller, live =
   server.on('request', (q) => requests.push(q.url))
   await new Promise((done) => server.once('listening', done))
   const url = `http://127.0.0.1:${server.address().port}`
-  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, '--links-only', `--live=${url}`, '--again=0.1,0.1'])
+  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, '--links-only', `--live=${url}`, `--redirects=${redirects}`, '--again=0.1,0.1'])
   let out = ''; child.stdout.on('data', (d) => { out += d }); const code = await new Promise((done) => child.once('exit', done)); server.close()
   return { code, out, requests }
 }
@@ -74,7 +76,7 @@ const openPages = async (answer) => {
   }).listen(0, '127.0.0.1')
   await new Promise((done) => server.once('listening', done))
   const url = `http://127.0.0.1:${server.address().port}`
-  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, `--live=${url}`, '--again=0.1,0.1'])
+  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, `--live=${url}`, `--redirects=${noMoves}`, '--again=0.1,0.1'])
   let out = ''; child.stdout.on('data', (d) => { out += d }); child.stderr.on('data', (d) => { out += d })
   const code = await new Promise((done) => child.once('exit', done)); server.close()
   return { code, out, tries, opened }
@@ -129,6 +131,15 @@ test('线上现在有的页，这一版少一页就不放行；搬了家有跳�
   assert.match(missing.out, /1 处不对/)
   assert.match(missing.out, /404 \/skills\/gone/)
   assert.equal((await run({ ...site, '/skills/gone': 'ok' }, 'text/html', { live })).code, 0)
+})
+
+test('搬过家的旧地址逐个打开：打不开、落到别的页都不放行，落在登记的那一页才算对', async () => {
+  const site = { '/': 'ok', '/new': 'ok', '/other': 'ok', '/old': { to: '/new' }, '/astray': { to: '/other' } }
+  assert.equal((await run(site, 'text/html', { moved: '# 说明\n/old   /new  301\n' })).code, 0)
+  const { code, out } = await run(site, 'text/html', { moved: '/old /new 301\n/astray /new 301\n/lost /new 301\n' })
+  assert.equal(code, 1)
+  assert.match(out, /旧地址 \/astray 落到了 \/other，登记的是 \/new/)
+  assert.match(out, /404 \/lost/)
 })
 
 test('读不到线上现在的站点地图，不能当作一页没少', async () => {
@@ -194,7 +205,7 @@ test('单独跑也读代理设置：要走代理才连得上预览地址的电�
   const url = `http://127.0.0.1:${proxy.address().port}`
   const env = { ...process.env, HTTP_PROXY: url, http_proxy: url }
   for (const name of ['NODE_USE_ENV_PROXY', 'NO_PROXY', 'no_proxy']) delete env[name]
-  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', 'http://preview.invalid', '--links-only'], { env })
+  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', 'http://preview.invalid', '--links-only', `--redirects=${noMoves}`], { env })
   const code = await new Promise((done) => child.once('exit', done)); proxy.close()
   assert.equal(code, 1)
   assert.ok(asked > 0, '请求没有经过代理')
@@ -244,7 +255,7 @@ test('来路完整链路：/go/site-check → 登记页 → 地址栏干净 → 
   // 1. 正常完整链路（真实 Chromium 走完）
   const good = await startServer(homepageClientJs(downloadUrls, { home: false }))
   try {
-    const child = spawn(process.execPath, ['scripts/site/click-site.mjs', good.url, `--live=${good.url}`])
+    const child = spawn(process.execPath, ['scripts/site/click-site.mjs', good.url, `--live=${good.url}`, `--redirects=${noMoves}`])
     let out = ''
     child.stdout.on('data', (d) => { out += d })
     child.stderr.on('data', (d) => { out += d })
@@ -256,7 +267,7 @@ test('来路完整链路：/go/site-check → 登记页 → 地址栏干净 → 
   const leakyJs = homepageClientJs(downloadUrls, { home: false }).replace(/history\.replaceState\([^)]*\)/g, '')
   const leaky = await startServer(leakyJs)
   try {
-    const child = spawn(process.execPath, ['scripts/site/click-site.mjs', leaky.url, `--live=${leaky.url}`])
+    const child = spawn(process.execPath, ['scripts/site/click-site.mjs', leaky.url, `--live=${leaky.url}`, `--redirects=${noMoves}`])
     let out = ''
     child.stdout.on('data', (d) => { out += d })
     child.stderr.on('data', (d) => { out += d })
@@ -272,7 +283,7 @@ test('来路完整链路：/go/site-check → 登记页 → 地址栏干净 → 
     fs.writeFileSync(badSources, JSON.stringify([{ slug: 'evil-1', to: 'https://evil.example/phish', channel: 'x', date: '2026-12-31' }]))
     const s = await startServer(homepageClientJs(downloadUrls, { home: false }))
     try {
-      const child = spawn(process.execPath, ['scripts/site/click-site.mjs', s.url, '--links-only', `--live=${s.url}`, `--sources=${badSources}`])
+      const child = spawn(process.execPath, ['scripts/site/click-site.mjs', s.url, '--links-only', `--live=${s.url}`, `--redirects=${noMoves}`, `--sources=${badSources}`])
       let out = ''
       child.stdout.on('data', (d) => { out += d })
       const code = await new Promise((done) => child.once('exit', done))

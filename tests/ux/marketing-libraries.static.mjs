@@ -31,6 +31,7 @@ const SAMPLE = {
   model: { path: 'models/kling-3-0', key: 'models', section: 'video' },
   promptIndex: { path: 'prompts', key: 'prompts' },
   effect: { path: 'prompts/camera', key: 'prompts' },
+  shot: { path: 'prompts/dolly-follow', key: 'prompts' }, // MIT
   expressions: { path: 'prompts/expressions', key: 'prompts' },
   skillIndex: { path: 'skills', key: 'skills' },
   method: { path: 'skills/director-cinematography', key: 'skills' }, // AGPL-3.0-only：Nomi 自己的技能
@@ -64,7 +65,7 @@ for (const locale of ['zh-CN', 'en']) {
   }
 
   // ---- 面包屑：库首页以外的页面都有，最后一项是本页且不带链接，结构化数据里是同一份 ----
-  for (const [name, sample, depth] of [['model', SAMPLE.model, 4], ['effect', SAMPLE.effect, 3], ['expressions', SAMPLE.expressions, 3], ['method', SAMPLE.method, 4], ['recipe', SAMPLE.recipe, 4], ['modelIndex', SAMPLE.modelIndex, 2], ['skillIndex', SAMPLE.skillIndex, 2]]) {
+  for (const [name, sample, depth] of [['model', SAMPLE.model, 4], ['effect', SAMPLE.effect, 3], ['shot', SAMPLE.shot, 4], ['expressions', SAMPLE.expressions, 3], ['method', SAMPLE.method, 4], ['recipe', SAMPLE.recipe, 4], ['modelIndex', SAMPLE.modelIndex, 2], ['skillIndex', SAMPLE.skillIndex, 2]]) {
     const html = pageOf(locale, sample)
     const crumbs = /<nav class="crumbs" aria-label="breadcrumb"><ol>([\s\S]*?)<\/ol><\/nav>/.exec(html)?.[1]
     expect(crumbs, `${tag} ${name}: breadcrumb exists`)
@@ -112,28 +113,29 @@ for (const locale of ['zh-CN', 'en']) {
   const h3 = read(`${prefix}/models/minimax-h3.html`)
   expect(h3.includes('data-board="model.works-wall"') && /<video muted loop playsinline preload="none"/.test(h3) && !h3.includes('<iframe'), `${tag} minimax-h3 renders the self-hosted works wall and no third-party player`)
 
-  // ---- 效果页：每条都有复制按钮，复制的目标在页面上真有；MIT 来源带署名、许可证和全文 ----
+  // ---- 提示词类目页：每条一张卡，抄得到原文、点得进它自己那页；单条页带署名、许可证全文，要换的词标色 ----
   const effect = pageOf(locale, SAMPLE.effect)
-  const entries = count(effect, /<article class="(?:media-)?card" id="[^"]+">/g)
-  // 只数正文里的：下载弹窗在每一页都带一个终端命令的复制按钮。
-  const effectMain = /<main[\s\S]*<\/main>/.exec(effect)?.[0] ?? ''
-  const buttons = [...effectMain.matchAll(/<button class="button copy-button" type="button" data-copy="([^"]+)">/g)].map((match) => match[1])
-  expect(entries > 0 && buttons.length === entries, `${tag} effect page has one copy button per entry (${buttons.length} buttons, ${entries} entries)`)
-  for (const target of buttons) expect(effect.includes(`<pre class="prompt-text" id="${target}">`), `${tag} copy button targets an existing prompt block: ${target}`)
+  const entries = [...effect.matchAll(/<article class="media-card prompt-card" id="[^"]+"[\s\S]*?<\/article>/g)].map((match) => match[0])
+  expect(entries.length > 1 && entries.every((entry) => /data-copy-text="[^"]{20,}"/.test(entry)), `${tag} every prompt card copies its full text (${entries.length} cards)`)
+  for (const entry of entries) {
+    const href = /<a class="prompt-card-link"[^>]* href="([^"]+)"/.exec(entry)?.[1] ?? ''
+    expect(href.startsWith(routeOf(locale, '/prompts/')) && fs.existsSync(path.join(root, `marketing${href}.html`)), `${tag} prompt card leads to its own page: ${href}`)
+  }
   expect(effect.includes(`<span class="copy-idle">${copy.copy}</span><span class="copy-done">${copy.copied}</span>`), `${tag} copy button has its idle and done labels`)
-  expect(effect.includes('<mark class="slot">'), `${tag} effect page highlights the {slots} to fill in`)
-  const attribution = /<aside class="attribution"[\s\S]*?<\/aside>/.exec(effect)?.[0] ?? ''
-  expect(attribution.includes('<dd>MIT</dd>'), `${tag} MIT effect page names its license`)
-  expect(attribution.includes('https://github.com/jnMetaCode/ai-shortfilm-prompts/'), `${tag} MIT effect page links the upstream repository`)
-  expect(attribution.includes('jnMetaCode'), `${tag} MIT effect page credits the author`)
-  expect(attribution.includes('<details class="license-text">') && attribution.includes('MIT License'), `${tag} MIT effect page carries the full license text`)
+  const shot = pageOf(locale, SAMPLE.shot)
+  expect(shot.includes('<mark class="slot">'), `${tag} prompt page highlights the {slots} to fill in`)
+  const attribution = /<aside class="attribution"[\s\S]*?<\/aside>/.exec(shot)?.[0] ?? ''
+  expect(attribution.includes('<dd>MIT</dd>'), `${tag} MIT prompt page names its license`)
+  expect(attribution.includes('https://github.com/jnMetaCode/ai-shortfilm-prompts/'), `${tag} MIT prompt page links the upstream repository`)
+  expect(attribution.includes('jnMetaCode'), `${tag} MIT prompt page credits the author`)
+  expect(attribution.includes('<details class="license-text">') && attribution.includes('MIT License'), `${tag} MIT prompt page carries the full license text`)
 
   // ---- 开源广告配方（CC-BY-4.0，一条一页，类目页的卡片直接指它）：署名、许可证、全文、可复制的配方块；Nomi 自己的技能（AGPL）不重复许可证全文 ----
   const recipe = pageOf(locale, SAMPLE.recipe)
   const recipeAttribution = /<aside class="attribution"[\s\S]*?<\/aside>/.exec(recipe)?.[0] ?? ''
   expect(recipeAttribution.includes('<dd>CC-BY-4.0</dd>') && recipeAttribution.includes('LichAmnesia'), `${tag} CC-BY recipe credits its author and license`)
   expect(recipeAttribution.includes('<details class="license-text">') && recipeAttribution.includes('Creative Commons Attribution 4.0'), `${tag} CC-BY recipe carries the full license text`)
-  expect(recipe.includes('data-copy="prompt" data-copy-text="') && recipe.includes('<pre class="prompt-text" id="prompt">'), `${tag} recipe entry is a copyable prompt block`)
+  expect(recipe.includes('data-copy="prompt-en" data-copy-text="') && recipe.includes('<pre class="prompt-text" id="prompt-en"'), `${tag} recipe entry is a copyable prompt block`)
   const method = pageOf(locale, SAMPLE.method)
   const methodAttribution = /<aside class="attribution"[\s\S]*?<\/aside>/.exec(method)?.[0] ?? ''
   expect(methodAttribution.includes('<dd>AGPL-3.0-only</dd>') && !methodAttribution.includes('license-text'), `${tag} Nomi's own skill names AGPL-3.0-only without repeating the license text`)
@@ -146,9 +148,9 @@ for (const locale of ['zh-CN', 'en']) {
   const collectionCards = count(promptIndex.slice(promptIndex.indexOf('id="collections"')), /<(?:a|article) class="card"/g)
   const expectedCollections = JSON.parse(read('marketing/data/site-data.json')).collections.length
   expect(collectionCards === expectedCollections, `${tag} prompt library lists all open-source collections (expected ${expectedCollections}, found ${collectionCards})`)
-  expect(count(pageOf(locale, SAMPLE.skillIndex), /<a class="(?:media-)?card(?: is-extra)?" href="[^"]+"/g) === countFiles(`${prefix}/skills`), `${tag} skill library has one linked card per skill page`)
+  expect(count(pageOf(locale, SAMPLE.skillIndex), /<a class="(?:media-)?card(?: is-extra)?" href="[^"]*\/skills\/[^"]+"/g) === countFiles(`${prefix}/skills`), `${tag} skill library has one linked card per skill page`)
   const expressions = /<main[\s\S]*<\/main>/.exec(pageOf(locale, SAMPLE.expressions))?.[0] ?? ''
-  const presets = count(expressions, /<article class="(?:media-)?card" id="[^"]+"/g)
+  const presets = count(expressions, /<article class="media-card prompt-card" id="[^"]+"/g)
   expect(presets > 0 && count(expressions, /<button class="button copy-button"/g) === presets, `${tag} every expression preset can be copied`)
 
   // ---- 窄屏版式（真截图里看出来的三个坑）：英文导航最宽、约 820px 才放得下，菜单按钮得在 860px 以下才出现，

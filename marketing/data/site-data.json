@@ -10257,8 +10257,8 @@
         "en": "Empty-frame bridge"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Empty-frame bridge: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "用无人空镜缓慢平移并停顿，借同色调自然过渡到下一场戏。",
+        "en": "Drift across an empty set, hold, and let a matching color carry you into the next scene."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10301,8 +10301,8 @@
         "en": "OTS dialogue"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "OTS dialogue: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "越过前景人物肩膀拍对方反应，保持站位与光影一致的经典对话镜。",
+        "en": "Shoot over one person's shoulder at the other's reaction, with positions and light kept consistent."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10340,8 +10340,8 @@
         "en": "Emotion close-up"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Emotion close-up: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "紧贴面部捕捉眼神与微表情波动，用浅景深放大人物情绪。",
+        "en": "Stay close on the face with a shallow focus, so a small change in the eyes reads as emotion."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10384,8 +10384,8 @@
         "en": "Dolly follow"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Dolly follow: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "架滑轨匀速贴身跟拍行进中的主体，背景自然退后并保持人像稳定。",
+        "en": "Track alongside a moving subject on rails, steady, while the background slides away."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10428,8 +10428,8 @@
         "en": "Low-angle hero"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Low-angle hero: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "低机位仰视拍出人物高大与压迫感，适合英雄出场或气势拉满的瞬间。",
+        "en": "Shoot from low down so the subject towers over the frame. Made for entrances."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10472,8 +10472,8 @@
         "en": "High-angle crowd"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "High-angle crowd: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "高机位俯瞰整片人群或环境，一镜交代空间格局与渺小感。",
+        "en": "Look down on a crowd or a whole place and show the layout in one shot."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10516,8 +10516,8 @@
         "en": "Pan-scan vista"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Pan-scan vista: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "固定轴心水平慢摇扫过广阔场景，从左到右展开环境信息。",
+        "en": "Turn slowly on the spot, left to right, and open up a wide view."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10560,8 +10560,8 @@
         "en": "Tilt-shift miniature"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Tilt-shift miniature: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "上下压虚、只留中间窄带清晰，把大场景拍成精致微缩模型感。",
+        "en": "Blur the top and bottom, keep a narrow band sharp, and a real place looks like a model."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10599,8 +10599,8 @@
         "en": "Backlit silhouette"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Backlit silhouette: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "强背光只勾勒边缘轮廓，把人物与物体压成高反差剪影。",
+        "en": "Put a strong light behind the subject, so only the outline is left."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10643,8 +10643,8 @@
         "en": "Handheld chase"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Handheld chase: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "带自然呼吸晃动的手持紧跟镜头，拉出追逐或纪实临场紧张感。",
+        "en": "Follow close with a natural handheld sway, for a chase or a documentary feel."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10687,8 +10687,8 @@
         "en": "Slow-mo overcrank"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Slow-mo overcrank: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "高帧率慢动作拉长关键动作瞬间，放大水花、衣摆与表情细节。",
+        "en": "Stretch the key moment: water, cloth and faces in slow motion."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10731,8 +10731,8 @@
         "en": "Time-lapse undercrank"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Time-lapse undercrank: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "降格延时加速时间流逝，适合云层奔涌、人流穿梭与光影变迁。",
+        "en": "Speed time up: clouds racing, crowds streaming, light moving across a place."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10770,8 +10770,8 @@
         "en": "Rack focus reveal"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Rack focus reveal: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "画面不切镜，焦点从前景平滑移到后景（或反向），引导观众转移视线。",
+        "en": "Slide focus from foreground to background without cutting, and move the viewer's eye."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10814,8 +10814,8 @@
         "en": "Frame-within-frame"
       },
       "summary": {
-        "zh-CN": "用明确的画面结构组织视觉重点。",
-        "en": "Frame-within-frame: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "借门框、窗框或拱门把主体圈在画面中央，增加纵深层次与窥视感。",
+        "en": "Let a doorway, window or arch frame the subject, for depth and a sense of looking in."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10858,8 +10858,8 @@
         "en": "Diagonal dynamic"
       },
       "summary": {
-        "zh-CN": "用明确的画面结构组织视觉重点。",
-        "en": "Diagonal dynamic: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "把主体与景物沿对角线排布，给静态构图注入不稳定感与运动张力。",
+        "en": "Lay the subject along a diagonal, and a still frame gains tension and movement."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10902,8 +10902,8 @@
         "en": "Absolute symmetry"
       },
       "summary": {
-        "zh-CN": "用明确的画面结构组织视觉重点。",
-        "en": "Absolute symmetry: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "左右严格对称、主体居中，拍出庄重、仪式感或冷静克制的视觉秩序。",
+        "en": "Center the subject and mirror both sides, for a formal, calm order."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10946,8 +10946,8 @@
         "en": "Rule-of-thirds"
       },
       "summary": {
-        "zh-CN": "用明确的画面结构组织视觉重点。",
-        "en": "Rule-of-thirds: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "把视觉重心落在三分线交叉点，留出呼吸空间，画面自然舒服。",
+        "en": "Place the subject where the thirds cross and leave it room to breathe."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -10990,8 +10990,8 @@
         "en": "Foreground occlusion"
       },
       "summary": {
-        "zh-CN": "用明确的画面结构组织视觉重点。",
-        "en": "Foreground occlusion: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "在镜头最前方放一层半虚前景遮挡，拉开空间纵深与真实偷拍感。",
+        "en": "Put something half-blurred right in front of the lens, for depth and a candid feel."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11034,8 +11034,8 @@
         "en": "Background bokeh"
       },
       "summary": {
-        "zh-CN": "用明确的画面结构组织视觉重点。",
-        "en": "Background bokeh: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "大光圈柔和虚化杂乱背景，让人物或产品从环境里清晰跳出来。",
+        "en": "Soften a busy background so the person or product stands out."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11078,8 +11078,8 @@
         "en": "Foreground bokeh"
       },
       "summary": {
-        "zh-CN": "用明确的画面结构组织视觉重点。",
-        "en": "Foreground bokeh: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "让前景物体自然虚化形成柔和框边，把视线牢牢锁在清晰的中后景主体上。",
+        "en": "Blur what is close to the lens into a soft border, and hold the eye on the subject behind it."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11122,8 +11122,8 @@
         "en": "Oner / long take"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Oner / long take: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "不切镜一镜到底连续跟随行动，保留真实时间流逝与空间连贯感。",
+        "en": "Follow the action in one unbroken take, in real time and real space."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11166,8 +11166,8 @@
         "en": "Montage intercut"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Montage intercut: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "用短促快切串联多个相关动作片段，几秒内浓缩时间跨度或情绪升级。",
+        "en": "String short cuts together to squeeze time or build up a feeling in seconds."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11205,8 +11205,8 @@
         "en": "Dissolve"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Dissolve: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "前一镜淡出、后一镜同步淡入叠加过渡，柔化时间流逝或记忆切换。",
+        "en": "Fade one shot out as the next fades in, for time passing or a memory."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11244,8 +11244,8 @@
         "en": "Flash-white"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Flash-white: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "画面瞬间爆白后切入下一镜，适合闪回、灵感闪现或强光冲击转场。",
+        "en": "Blow the frame out to white and cut to the next shot. Good for flashbacks and sudden ideas."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11283,8 +11283,8 @@
         "en": "Cut-to-black"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Cut-to-black: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "画面切入短暂黑场停顿再起下一镜，给段落画上干净休止符。",
+        "en": "Drop to black for a beat before the next shot, like a full stop."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11322,8 +11322,8 @@
         "en": "Match cut"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Match cut: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "用相似形状、颜色或动作轨迹把两场戏无缝接在一起的匹配转场。",
+        "en": "Join two scenes on a matching shape, color or movement."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11366,8 +11366,8 @@
         "en": "Sound bridge"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Sound bridge: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "让下一场的声音提前几拍进场铺垫，带动画面顺滑切换到新场景。",
+        "en": "Let the next scene's sound start a few beats early and pull the picture along."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11405,8 +11405,8 @@
         "en": "Subjective POV"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Subjective POV: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "模拟角色双眼的第一人称主观视角，让观众亲历走路、开门或互动。",
+        "en": "See through the character's eyes: walking, opening a door, reaching out."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11449,8 +11449,8 @@
         "en": "Objective POV"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "Objective POV: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "保持旁观者距离的中立客观视角，冷静记录人物关系与现场全貌。",
+        "en": "Keep an observer's distance and simply record who is where."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11493,8 +11493,8 @@
         "en": "God's-eye top-down"
       },
       "summary": {
-        "zh-CN": "用具体的机位与运动描述控制镜头节奏。",
-        "en": "God's-eye top-down: Add a precise camera or composition instruction to the scene."
+        "zh-CN": "垂直 90 度正俯拍的上帝视角，清晰展示地面走位、格局与几何对称。",
+        "en": "Look straight down at 90 degrees to show movement, layout and symmetry."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11537,8 +11537,8 @@
         "en": "Character turnaround"
       },
       "summary": {
-        "zh-CN": "人物三视图：使用连接的参考，保留主体一致性。",
-        "en": "Character turnaround: Apply the effect to connected references while preserving the subject."
+        "zh-CN": "基于参考图在白底上生成角色正面、侧面、背面等高三视图，用于跨镜锁定人物外貌。",
+        "en": "Front, side and back views on white, at one height, to keep a character the same across shots."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11581,8 +11581,8 @@
         "en": "Expression grid"
       },
       "summary": {
-        "zh-CN": "表情九宫格：使用连接的参考，保留主体一致性。",
-        "en": "Expression grid: Apply the effect to connected references while preserving the subject."
+        "zh-CN": "保持同一角色长相、发型和服装不变，一次生成 3×3 九种不同面部表情参考图。",
+        "en": "One character, same hair and clothes, nine expressions in one 3 × 3 sheet."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11625,8 +11625,8 @@
         "en": "Natural outpainting"
       },
       "summary": {
-        "zh-CN": "自然扩图：使用连接的参考，保留主体一致性。",
-        "en": "Natural outpainting: Apply the effect to connected references while preserving the subject."
+        "zh-CN": "不改动原有主体，自然向外延展画幅并无缝补全周边环境与光线。",
+        "en": "Extend the picture beyond its edges and fill in the surroundings, with the subject untouched."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11669,8 +11669,8 @@
         "en": "Multi-angle grid"
       },
       "summary": {
-        "zh-CN": "多机位九宫格：使用连接的参考，保留主体一致性。",
-        "en": "Multi-angle 3x3 sheet: same moment, nine camera positions, everything else held."
+        "zh-CN": "用同一场景和角色生成 3×3 多机位九宫格，一次挑出最合适的景别与角度。",
+        "en": "One scene and cast from nine camera positions in a 3 × 3 sheet, so you can pick the best angle."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11708,8 +11708,8 @@
         "en": "Natural texture"
       },
       "summary": {
-        "zh-CN": "去 AI 感：使用连接的参考，保留主体一致性。",
-        "en": "Natural texture: Apply the effect to connected references while preserving the subject."
+        "zh-CN": "去掉 AI 塑料感与过度磨皮，还原真实皮肤纹理、材质细节与自然光线。",
+        "en": "Take off the plastic AI sheen and bring back real skin, materials and light."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11752,8 +11752,8 @@
         "en": "Next moment"
       },
       "summary": {
-        "zh-CN": "下一刻：使用连接的参考，保留主体一致性。",
-        "en": "Render the most plausible moment a few seconds after the reference."
+        "zh-CN": "承接当前画面的人物与场景，顺势推演并生成紧接着发生的下一刻定格。",
+        "en": "Carry on from the current frame and generate the moment right after it."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11791,8 +11791,8 @@
         "en": "Object views"
       },
       "summary": {
-        "zh-CN": "物件六视图：使用连接的参考，保留主体一致性。",
-        "en": "Object views: Apply the effect to connected references while preserving the subject."
+        "zh-CN": "为同一道具或产品生成六个角度的标准设定图，确保多镜头里结构不走样。",
+        "en": "Six views of one prop or product, so its shape holds from shot to shot."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11835,8 +11835,8 @@
         "en": "Overhead composition"
       },
       "summary": {
-        "zh-CN": "俯视构图：使用连接的参考，保留主体一致性。",
-        "en": "Overhead composition: Apply the effect to connected references while preserving the subject."
+        "zh-CN": "把参考画面改拍成俯视构图，清晰交代主体与地面环境的位置关系。",
+        "en": "Reshoot the reference picture from above, to show where the subject stands in its surroundings."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11879,8 +11879,8 @@
         "en": "Previous moment"
       },
       "summary": {
-        "zh-CN": "前一刻：使用连接的参考，保留主体一致性。",
-        "en": "Render the most plausible moment a few seconds before the reference."
+        "zh-CN": "保持人物、服装与环境一致，倒推出当前画面发生之前的前一刻瞬间。",
+        "en": "Work back from the current frame to the moment just before it, with cast and set unchanged."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11918,8 +11918,8 @@
         "en": "Restore drawing"
       },
       "summary": {
-        "zh-CN": "旧图重绘：使用连接的参考，保留主体一致性。",
-        "en": "Restore drawing: Apply the effect to connected references while preserving the subject."
+        "zh-CN": "保留原图构图与主体身份，修复模糊、破损或老旧画质并重绘干净细节。",
+        "en": "Repair a blurred, damaged or old picture and redraw clean detail, keeping its composition."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -11962,8 +11962,8 @@
         "en": "Scene views"
       },
       "summary": {
-        "zh-CN": "场景三视图：使用连接的参考，保留主体一致性。",
-        "en": "Scene views: Apply the effect to connected references while preserving the subject."
+        "zh-CN": "生成同一场景的三个不同视角参考图，方便后续镜头切换时不穿帮。",
+        "en": "Three views of one place, so the background still matches when the camera moves."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -12006,8 +12006,8 @@
         "en": "Four-beat story"
       },
       "summary": {
-        "zh-CN": "剧情四宫格：使用连接的参考，保留主体一致性。",
-        "en": "Four-beat story sheet: setup, escalation, climax, aftermath on one 2x2 sheet."
+        "zh-CN": "围绕同一角色和场景生成四格连贯剧情分镜，一张图看清起承转合。",
+        "en": "Four linked frames with one cast and one place: setup, build-up, climax, aftermath."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -12045,8 +12045,8 @@
         "en": "Widescreen storyboard"
       },
       "summary": {
-        "zh-CN": "宽屏分镜：使用连接的参考，保留主体一致性。",
-        "en": "Widescreen storyboard: Apply the effect to connected references while preserving the subject."
+        "zh-CN": "把一段场景排成电影宽屏比例的多格分镜稿，直接拿去核对景别和节奏。",
+        "en": "Lay a scene out as widescreen panels, to check shot sizes and pacing."
       },
       "creatorSummary": null,
       "appliesTo": [
@@ -12089,8 +12089,8 @@
         "en": "Reference expression"
       },
       "summary": {
-        "zh-CN": "参考表情：使用连接的参考，保留主体一致性。",
-        "en": "Reference expression: Apply the effect to connected references while preserving the subject."
+        "zh-CN": "保留目标角色的五官身份与画风，只把参考图里的神态表情自然迁移过去。",
+        "en": "Keep the character's face and style, and take only the expression from a reference picture."
       },
       "creatorSummary": null,
       "appliesTo": [

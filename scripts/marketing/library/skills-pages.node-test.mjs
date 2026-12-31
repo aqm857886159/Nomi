@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { shared } from '../content.mjs'
-import { withoutBreakMarks } from '../html-scan.mjs'
 import { loadSiteData } from './data.mjs'
-import { renderCollection, renderEffectGroup } from './prompts-pages.mjs'
 import { loadSkillReferences, renderReferenceSubpage, renderSkillMarkdown } from './skill-references.mjs'
 import { CREATOR_STAGES, classifySkillStage, skillStages, totalSiteSkills } from './skill-stages.mjs'
 import { renderSkillDetail, renderSkillIndex } from './skills-pages.mjs'
@@ -14,12 +12,12 @@ const h1TextOf = (html) => (/<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1] ?? ''
 const runtimeFacts = Object.freeze({ ...shared, groupQrExpired: false })
 const siteData = loadSiteData()
 
-test('技能库按 8 道创作者工序分组，广告排最前，且从 site-data 全部导出不漏掉 effect 技能', () => {
+test('技能库按 8 道创作者工序分组，广告排最前，每一道都有东西；只收给助手用的技能，单条提示词在提示词库', () => {
   const stages = skillStages(siteData)
   assert.equal(stages[0].id, 'ad-brief', '广告 / 接活必须排在最前')
   assert.deepEqual(stages.map((s) => s.id), CREATOR_STAGES.map((s) => s.id))
-  assert.equal(totalSiteSkills(siteData), siteData.library.length, '所有已发布技能（含 skill 与 effect）全部上站，不按 kind 截断')
-  assert.ok(totalSiteSkills(siteData) >= 140, `期望全部已发布技能上站，实际仅 ${totalSiteSkills(siteData)} 个`)
+  assert.ok(stages.every((stage) => stage.items.length), '没有空的工序')
+  assert.deepEqual(stages.flatMap((stage) => stage.items.map((item) => item.name)).sort(), siteData.library.filter((item) => item.kind === 'skill').map((item) => item.name).sort())
 })
 
 test('无手写名单：往数据里新增一个未知分组的新技能，会自动归入对应工序并让总数加一', () => {
@@ -50,7 +48,7 @@ test('无手写名单：往数据里新增一个未知分组的新技能，会�
   assert.ok(html.includes('/skills/custom-night-ad-spot'))
 })
 
-test('中、英、日三语技能列表与详情页都按真实总数渲染，且中文页已译完大段英文并保留英文提示词原文与中文说明', () => {
+test('中、英、日三语技能列表与详情页都按真实总数渲染，且中文页已译完大段英文', () => {
   const total = totalSiteSkills(siteData)
   for (const locale of ['zh-CN', 'en', 'ja']) {
     const indexHtml = renderSkillIndex(locale, runtimeFacts, siteData)
@@ -75,31 +73,6 @@ test('中、英、日三语技能列表与详情页都按真实总数渲染，�
   const previsJa = renderSkillDetail('ja', runtimeFacts, siteData, previs.group, previs.item)
   assert.match(previsJa, /[\p{Script=Hiragana}\p{Script=Katakana}]/u)
   assert.match(previsJa, /MIT/)
-
-  // 英文提示词配方：保留英文原文，上方带中文说明，并可复制
-  const ad = findSkill('curated-3pm-crash-lit-desk')
-  const adZh = renderSkillDetail('zh-CN', runtimeFacts, siteData, ad.group, ad.item)
-  assert.match(adZh, /中文说明：/)
-  assert.match(adZh, /Vertical top-down transformation ad\./)
-  assert.match(adZh, /data-copy="recipe-text"/)
-  assert.match(adZh, /CC-BY-4\.0/)
-  assert.match(adZh, /LichAmnesia/)
-
-  // 中文提示词页（运镜 + 开源合集）：每条英文提示词上方都有中文说明且保留英文原文
-  const cameraGroup = {
-    id: 'camera',
-    label: { 'zh-CN': '运镜', en: 'Camera' },
-    items: siteData.library.filter((entry) => entry.kind === 'effect' && entry.groupId === 'camera'),
-  }
-  const cameraZh = renderEffectGroup('zh-CN', runtimeFacts, siteData, cameraGroup)
-  assert.match(cameraZh, /class="card-text">用无人空镜缓慢平移并停顿/)
-  assert.match(cameraZh, /Slow drift across an empty/)
-
-  const evolink = siteData.collections.find((c) => c.id === 'evolink-gpt-image-2')
-  const collectionZh = withoutBreakMarks(renderCollection('zh-CN', runtimeFacts, evolink))
-  assert.match(collectionZh, /电商主图：微缩景观护肤品广告/)
-  assert.equal([...collectionZh.matchAll(/<h3>[^<]*<\/h3><p class="card-text">[^<]+<\/p>/g)].length, evolink.prompts.length, '每条都有中文说明')
-  assert.match(collectionZh, /hyper-realistic miniature diorama/)
 })
 
 test('技能附属资料在页内阅读、共用 noindex 小页、正文互引改写、去掉 GitHub 源码跳链、列表 6 卡折叠', () => {
@@ -114,7 +87,8 @@ test('技能附属资料在页内阅读、共用 noindex 小页、正文互引�
 
   // 1) 列表页：大组有「看全部 N 个」按钮，且无脚本时卡片默认全部露出来（不带 data-folded="true"）
   const zhIndex = renderSkillIndex('zh-CN', runtimeFacts, siteData)
-  assert.match(zhIndex, /data-stage-more[^>]*>看全部 53 个<\/button>/)
+  const biggest = Math.max(...stages.map((stage) => stage.items.length))
+  assert.match(zhIndex, new RegExp(`data-stage-more[^>]*>看全部 ${biggest} 个</button>`))
   assert.doesNotMatch(zhIndex, /<div class="card-grid"[^>]*data-folded="true"/, '静态 HTML 不折叠，无脚本时全露出来')
 
   // 2) 多份资料：有「里面的资料」、分组目录、手机下拉、#资料-1 锚点、中文页对英文资料标「英文原文」

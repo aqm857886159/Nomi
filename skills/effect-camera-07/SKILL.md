@@ -1,6 +1,6 @@
 ---
 name: effect-camera-07
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求摇镜扫景时使用。
+description: "固定轴心水平慢摇扫过广阔场景，从左到右展开环境信息。 用户要求摇镜扫景时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 摇镜扫景
         en: Pan-scan vista
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Pan-scan vista: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "固定轴心水平慢摇扫过广阔场景，从左到右展开环境信息。"
+        en: "Turn slowly on the spot, left to right, and open up a wide view."
       appliesTo:
       - video
       group:
