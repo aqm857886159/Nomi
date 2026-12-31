@@ -21,12 +21,11 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 15
     env:
-      GIT_CONFIG_COUNT: '1'
-      GIT_CONFIG_KEY_0: core.longpaths
-      GIT_CONFIG_VALUE_0: 'true'
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       npm_config_manage_package_manager_versions: 'false'
     steps:
+      - name: Enable Git long paths on Windows
+        run: git config --global core.longpaths true
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -38,6 +37,7 @@ jobs:
           ref: ${{ inputs.ref }}
           path: .tmp/current
           persist-credentials: false
+      - uses: ./.github/actions/cache-external-downloads
       - name: Install locked dependencies and verify the pinned media tools
         working-directory: .tmp/current
         shell: pwsh
