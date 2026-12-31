@@ -474,7 +474,14 @@ function ReferenceTranslationRow({ englishId, input, onEnter, focusEnglish }: {
       )}
       {translation.reason && (
         <div role="status" className="px-3 pb-2 text-caption text-nomi-ink-60">
-          {t(`assetLibrary.findReference.translateReason.${translation.reason}`)}
+          {t(({
+            project: 'assetLibrary.findReference.translateReason.project',
+            model: 'assetLibrary.findReference.translateReason.model',
+            price: 'assetLibrary.findReference.translateReason.price',
+            changed: 'assetLibrary.findReference.translateReason.changed',
+            failed: 'assetLibrary.findReference.translateReason.failed',
+            uncertain: 'assetLibrary.findReference.translateReason.uncertain',
+          } as const)[translation.reason])}
         </div>
       )}
     </>
