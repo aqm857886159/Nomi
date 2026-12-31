@@ -54,7 +54,17 @@ export async function openLaneWorkspace(
   }
   const initialLane = explicit?.laneName ?? selected?.laneName ?? diskLanes[0]?.laneName ?? options.laneName ?? DEFAULT_LANE;
   const openedAt = Date.now();
-  let active: LaneHandle = await openOne({ ...options, laneName: initialLane });
+  // Preserve the selected identity, never route a pending prompt to a different conversation.
+  async function openSelected(next: LaneWorkspaceOptions): Promise<LaneHandle> {
+    try {
+      return await openOne(next);
+    } catch (error) {
+      const saved = diskLanes.find((lane) => lane.laneName === next.laneName);
+      if (!saved || !(error instanceof Error) || error.message !== 'agent_lane_conversation_damaged') throw error;
+      return openLaneHistory({ ...next, damagedSessionId: saved.sessionId });
+    }
+  }
+  let active: LaneHandle = await openSelected({ ...options, laneName: initialLane });
   let ephemeralSummary: LaneSummary | undefined;
   try {
     if (options.model || options.persistSession) rememberSelection();
@@ -207,7 +217,7 @@ export async function openLaneWorkspace(
         ...(createSessionId ? { createSessionId } : {}),
         ...(persistOptions?.createLane ? { persistSession: true } : {}),
       };
-      const opened = await openOne(openInput);
+      const opened = await openSelected(openInput);
       if (closed) { await opened.close(); assertOpen(); }
       if (priorEphemeral && priorEphemeral.laneName !== laneName && (nextOptions.model || persistOptions?.createLane)) {
         const seeded = await openLaneSession({
@@ -277,7 +287,9 @@ export async function openLaneWorkspace(
   return {
     captureInputSignal: () => { assertOpen(); return inputs.capture(); },
     configureModel: (model) => changeStructure(async () => {
-      if (active.projection().running) throw new Error('agent_lane_busy_running');
+      const { running, readError } = active.projection();
+      if (readError) throw new Error(readError);
+      if (running) throw new Error('agent_lane_busy_running');
       await switchTo(active.laneName, { ...options, model, modelPreview: model });
     }),
     previewModel: (modelPreview) => {

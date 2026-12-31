@@ -360,6 +360,8 @@ export interface LaneTracePublish {
 }
 
 export interface LaneProjection {
+  /** A selected conversation can be unavailable while its workspace and history menu remain usable. */
+  readonly readError?: 'agent_lane_conversation_damaged'
   readonly tracePublish?: LaneTracePublish
   readonly legacy?: LaneLegacyFacts
   readonly lane: string
