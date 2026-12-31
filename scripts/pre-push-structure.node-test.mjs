@@ -221,15 +221,6 @@ test('具名豁免：只对「已在 origin/main 的 tag」；其余非零更新
   assert.match(decide(`refs/tags/v1 ${old} refs/heads/x ${zero}`).blocked, /先 checkout/, '远端 ref 不是 tag 就不豁免（看远端 ref，不看本地写法）')
 })
 
-test('推送汇总保留通过门岗的逐笔到期警告', () => {
-  const output = '普通日志\n⚠️ [已过期] pi 已于 2026-09-14 到期\n⚠️ [14 天内到期] xyflow'
-  const { text, failed } = formatSummary([{ name: 'check:framework-boundary', status: 0, output, ms: 50 }])
-  assert.deepEqual(failed, [])
-  assert.match(text, /⚠️ \[已过期\] pi 已于 2026-09-14 到期/)
-  assert.match(text, /⚠️ \[14 天内到期\] xyflow/)
-  assert.doesNotMatch(text, /普通日志/)
-})
-
 test('推送汇总回放 check:pr-judgement 推送档的 ⚠ 提醒与紧跟的 → 提示，不吞掉自写净增和新依赖警告', () => {
   const bodyOutput = [
     'PR 正文判据（推送档，正文取自 gh pr view）：底线命中 = 放行权限',

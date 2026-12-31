@@ -92,11 +92,6 @@
       "kind": "debt"
     },
     {
-      "file": "scripts/framework-boundary-advisory-exemptions.json",
-      "gate": "check:framework-boundary",
-      "kind": "registry"
-    },
-    {
       "file": "scripts/framework-boundary-baseline.json",
       "gate": "scripts/framework-boundary-lib.mjs",
       "kind": "debt"

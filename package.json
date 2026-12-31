@@ -179,7 +179,7 @@
     "check:mcp-scope-reachable": "pnpm exec tsx scripts/check-mcp-scope-reachable.mjs",
     "check:supply-chain-pins": "node --test ./scripts/check-supply-chain-pins.node-test.mjs && node ./scripts/check-supply-chain-pins.mjs",
     "check:packaged-deps": "node --test ./scripts/check-packaged-deps.node-test.mjs ./scripts/packaging/platform-binaries.test.cjs && node ./scripts/check-packaged-deps.mjs",
-    "check:framework-boundary": "node --test ./scripts/check-framework-boundary.node-test.mjs ./scripts/framework-registry-scopes.node-test.mjs ./scripts/lib/datedDebts.node-test.mjs && node ./scripts/check-framework-boundary.mjs",
+    "check:framework-boundary": "node --test ./scripts/check-framework-boundary.node-test.mjs ./scripts/framework-registry-scopes.node-test.mjs && node ./scripts/check-framework-boundary.mjs",
     "audit:self-written": "node ./scripts/self-written-review.mjs",
     "test:experience-laws": "vitest run tests/experience-laws",
     "test:experience:full": "node ./scripts/experience-full-run.mjs",

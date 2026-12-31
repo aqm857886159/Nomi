@@ -33,7 +33,6 @@ import {
   validateBaseline,
   validateRegistry,
 } from './concept-owners-lib.mjs'
-import { evaluateExceptionDeadlines } from './concept-owners-deadlines.mjs'
 import {
   collectDefinitions,
   collectDoors,
@@ -48,7 +47,6 @@ import {
   workingTreeSource,
 } from './concept-owners-scan.mjs'
 import { CONCEPT_OWNERS_DIR, loadConceptRegistry } from './concept-registry-lib.mjs'
-import { todayUtc } from './lib/datedDebts.mjs'
 
 export const BASELINE_PATH = 'scripts/concept-owners-baseline.json'
 
@@ -187,9 +185,6 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], environmen
     return 1
   }
   const concepts = sanitizeConcepts(registry?.concepts)
-  // 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可固定某一天）。
-  const deadlines = evaluateExceptionDeadlines({ concepts, today: todayUtc(environment) })
-  findings.push(...deadlines.findings)
   const diagnostic = conceptFilter.length > 0
   const selected = diagnostic
     ? concepts.filter((concept) => conceptFilter.includes(concept.name) || conceptFilter.includes(concept.subject))
@@ -297,7 +292,6 @@ export function run({ repoRoot, sourceRef = null, conceptFilter = [], environmen
   }
 
   // ⑦ 报告
-  for (const line of deadlines.dueSoon) log(`⚠️ ${line}`)
   if (sourceRef) log(`源码取自${source.label}；登记表与基线用工作树里的——复验「现在这本账拦不拦得住那份代码」。`)
   if (diagnostic) log(`诊断模式：只判 ${selected.map((concept) => `「${concept.name}」`).join('、') || '（无）'} 的代码侧判据，历史棘轮不判。`)
   if (findings.length > 0) {

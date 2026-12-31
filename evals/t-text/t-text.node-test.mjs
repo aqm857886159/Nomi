@@ -2,16 +2,15 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { execFileSync } from 'node:child_process'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { armOverlay, hookEnvironment, measureArms, root } from './arms.mjs'
-import { gateSupport, linkDependencies, put, runFixtures } from './fixtures/cases.mjs'
+import { gateSupport, runFixtures } from './fixtures/cases.mjs'
 import { collectLocalScriptClosure, collectRelativeDeps } from './scriptClosure.mjs'
 import './stats.node-test.mjs'
 
-// Both assertions compare the same measured checkout. The dated radar fixtures below still run independently.
+// Both assertions compare the same measured checkout.
 let measurement
 const h0 = () => (measurement ??= measureArms())
 test('H0 totals include one shared, executed SessionStart and UTF-8 prompt stdout', () => {
@@ -25,41 +24,13 @@ test('H0 totals include one shared, executed SessionStart and UTF-8 prompt stdou
   }
 })
 
-test('H0 keeps the cached radar identical even with debt overdue before the cache date', () => {
-  const radar = env => execFileSync('bash', ['scripts/claude-hooks/daily-radar.sh'], {
-    cwd: root, encoding: 'utf8', env: { ...process.env, ...env },
-  })
+test('H0 counts the cached radar, read at one fixed time', () => {
   const hooks = hookEnvironment(makeTempDir('t-text-calendar-'), root)
   assert.equal(hooks.NOMI_RADAR_NOW, '2026-12-16T09:00:00Z')
   assert.equal(hooks.TZ, 'UTC')
-  const baseline = radar(hooks)
-  assert.match(baseline, /intake fixture status line 1:/)
-  assert.doesNotMatch(baseline, /【已过期欠账】/)
-
-  const tempRepo = makeTempDir('t-text-overdue-')
-  put(tempRepo, 'docs/engineering/framework-boundaries.json', JSON.stringify({
-    frameworks: [{ id: 'demo' }],
-    referenceConformanceDebt: [{ id: 'fixture-ref', due: '2026-12-15', doc: 'demo.md' }],
-  }))
-  put(tempRepo, 'scripts/framework-boundary-baseline.json', JSON.stringify({ debt: [] }))
-  put(tempRepo, 'docs/engineering/concept-owners/_meta.json', '{}')
-  put(tempRepo, 'docs/engineering/concept-owners/demo.owner.json', JSON.stringify({ subject: 'demo.owner' }))
-  // The hook resolves its entry under CLAUDE_PROJECT_DIR. A symlink would fail its import.meta.url check.
-  const entry = 'scripts/daily-radar-session.mjs'
-  fs.copyFileSync(path.join(root, entry), path.join(tempRepo, entry))
-  for (const dir of ['scripts/lib', 'agent-skills']) linkDependencies(tempRepo, dir)
-  // Keep the QR module's relative imports rooted in the real checkout without needing a file symlink.
-  const qr = 'scripts/marketing/community-qr.mjs'
-  put(tempRepo, qr, 'export * from ' + JSON.stringify(pathToFileURL(path.join(root, qr)).href))
-  const fixtureHooks = hookEnvironment(makeTempDir('t-text-calendar-'), tempRepo)
-  assert.match(radar({ ...fixtureHooks, DATED_DEBT_TODAY: '2026-12-16' }), /【已过期欠账】.*fixture-ref.*2026-12-15/)
-  for (const env of [hooks, fixtureHooks]) {
-    for (const today of ['2026-12-31', '2099-01-01']) {
-      assert.equal(radar({ DATED_DEBT_TODAY: today, ...env }), baseline)
-    }
-  }
-  assert.equal(hooks.DATED_DEBT_TODAY, '1970-01-01')
-  assert.equal(h0().sessionBytes['daily-radar.sh'], Buffer.byteLength(baseline))
+  const radar = execFileSync('bash', ['scripts/claude-hooks/daily-radar.sh'], { cwd: root, encoding: 'utf8', env: { ...process.env, ...hooks } })
+  assert.match(radar, /intake fixture status line 1:/)
+  assert.equal(h0().sessionBytes['daily-radar.sh'], Buffer.byteLength(radar))
 })
 
 test('each rubric has a passing fixture and a failing empty submission', async t => {

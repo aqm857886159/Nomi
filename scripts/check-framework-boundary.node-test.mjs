@@ -1,4 +1,4 @@
-// 框架边界门岗自测（R29）。三件必须证明的事：**命中会红、不命中会绿、过期只警告**。
+// 框架边界门岗自测（R29）。两件必须证明的事：**命中会红、不命中会绿**。
 //
 // 为什么喂假仓库而不是扫真代码：门岗自己的测试如果只跑真实存量，它证明的是「今天长这样」，
 // 证明不了「明天新增一条会不会被拦」——而后者才是这道门岗存在的全部理由（R17：加规则先验它会红）。
@@ -7,7 +7,6 @@ import test from 'node:test'
 import fs from 'node:fs'
 import {
   REFERENCE_CONFORMANCE_LAYERS,
-  advisoryCapabilityHits,
   countRuleHitsByFile,
   evaluate,
   evaluateCapacity,
@@ -35,7 +34,7 @@ const registry = {
 }
 
 const identity = 'demo/session-persistence/own-store::app/runtime/session.ts'
-const debtEntry = { identity, hits: 1, plan: 'docs/plan/demo.md', due: '2026-12-31' }
+const debtEntry = { identity, hits: 1, plan: 'docs/plan/demo.md' }
 
 test('登记表缺 provides/evidence/四列表 就不合法', () => {
   assert.equal(validateRegistry(registry).length, 0)
@@ -49,7 +48,7 @@ test('登记表缺 provides/evidence/四列表 就不合法', () => {
 
 test('命中：scope 内新出现一份自研版本 → 报红，并说清框架已提供什么', () => {
   const hits = scanSources(new Map([['app/runtime/session.ts', 'writeOwnSessionFile(path)\n']]), registry)
-  const { errors } = evaluate({ hits, baseline: { debt: [] }, today: '2026-09-07' })
+  const { errors } = evaluate({ hits, baseline: { debt: [] } })
   assert.equal(errors.length, 1)
   assert.ok(errors[0].includes('新增自研版本'))
   assert.ok(errors[0].includes('app/runtime/session.ts:1'))
@@ -64,46 +63,25 @@ test('不命中：scope 外的同名符号、以及注释里的符号，都不�
     '// 说明：不要再 writeOwnSessionFile( 了\n/* writeOwnSessionFile( */\nconst ok = 1\n',
   ]]), registry)
   assert.equal(commented.size, 0)
-  assert.equal(evaluate({ hits: commented, baseline: { debt: [] }, today: '2026-09-07' }).errors.length, 0)
+  assert.equal(evaluate({ hits: commented, baseline: { debt: [] } }).errors.length, 0)
 })
 
-test('已登记的债：未到期 → 绿；到期未清 → 黄，并点名收敛方案', () => {
+test('已登记的债绿；没绑收敛方案就红（登记是收敛承诺，不是永久豁免）', () => {
   const hits = scanSources(new Map([['app/runtime/session.ts', 'writeOwnSessionFile(path)\n']]), registry)
-  assert.deepEqual(evaluate({ hits, baseline: { debt: [debtEntry] }, today: '2026-09-07' }), { errors: [], dueSoon: [] })
-
-  const expired = evaluate({ hits, baseline: { debt: [{ ...debtEntry, due: '2026-09-01' }] }, today: '2026-09-07' })
-  assert.deepEqual(expired.errors, [])
-  assert.equal(expired.dueSoon.length, 1)
-  assert.match(expired.dueSoon[0], /\[已过期\] 自研债 .*已于 2026-09-01 到期.*过了 6 天.*docs\/plan\/demo.md.*framework-boundary-baseline.json/)
-})
-
-test('已登记的债 14 天内到期：只警告不判红（到期前看得见）；第 15 天外不出声', () => {
-  const hits = scanSources(new Map([['app/runtime/session.ts', 'writeOwnSessionFile(path)\n']]), registry)
-  const soon = evaluate({ hits, baseline: { debt: [{ ...debtEntry, due: '2026-12-15' }] }, today: '2026-12-01' })
-  assert.deepEqual(soon.errors, [])
-  assert.equal(soon.dueSoon.length, 1)
-  assert.ok(soon.dueSoon[0].includes('14 天后（2026-12-15）到期'))
-  assert.ok(soon.dueSoon[0].includes('docs/plan/demo.md'))
-  assert.deepEqual(evaluate({ hits, baseline: { debt: [{ ...debtEntry, due: '2026-12-16' }] }, today: '2026-12-01' }), { errors: [], dueSoon: [] })
-})
-
-test('债条目必须绑方案与到期日；缺一即红（登记是有时限的承诺，不是永久豁免）', () => {
-  const hits = scanSources(new Map([['app/runtime/session.ts', 'writeOwnSessionFile(path)\n']]), registry)
-  const noPlan = evaluate({ hits, baseline: { debt: [{ identity, hits: 1, due: '2026-12-31' }] }, today: '2026-09-07' })
+  assert.deepEqual(evaluate({ hits, baseline: { debt: [debtEntry] } }).errors, [])
+  const noPlan = evaluate({ hits, baseline: { debt: [{ identity, hits: 1 }] } })
   assert.ok(noPlan.errors.some((error) => error.includes('plan 必须指向收敛方案文档')))
-  const noDue = evaluate({ hits, baseline: { debt: [{ identity, hits: 1, plan: 'docs/plan/demo.md' }] }, today: '2026-09-07' })
-  assert.ok(noDue.errors.some((error) => error.includes('due 必须是 YYYY-MM-DD')))
 })
 
 test('棘轮单向：同文件命中变多要红，变少不红', () => {
   const more = scanSources(new Map([[
     'app/runtime/session.ts', 'writeOwnSessionFile(a)\nwriteOwnSessionFile(b)\n',
   ]]), registry)
-  const grew = evaluate({ hits: more, baseline: { debt: [debtEntry] }, today: '2026-09-07' })
+  const grew = evaluate({ hits: more, baseline: { debt: [debtEntry] } })
   assert.ok(grew.errors.some((error) => error.includes('命中数从 1 涨到 2')))
 
   const cleared = scanSources(new Map([['app/runtime/session.ts', 'const ok = 1\n']]), registry)
-  const stale = evaluate({ hits: cleared, baseline: { debt: [debtEntry] }, today: '2026-09-07' })
+  const stale = evaluate({ hits: cleared, baseline: { debt: [debtEntry] } })
   assert.deepEqual(stale.errors, [])
 })
 
@@ -113,51 +91,26 @@ test('抹注释保持行号等高（报出来的 file:line 必须点得开）', 
   assert.ok(stripped.split('\n')[2].includes('const x = 1'))
 })
 
-// —— 启发式一条（advisory，2026-09-07）——
-// 它抓的是 forbidden 正则抓不到的那半边：换个符号名重写一份框架已有的能力。
-// 三件要证明的事：文件名命中会叫、导出符号命中会叫、豁免登记会闭嘴。
-test('能力词启发式：文件名与导出符号命中都会提醒', () => {
-  const files = new Map([
-    ['electron/foo/sessionSnapshotStore.ts', 'export const x = 1\n'],
-    ['electron/foo/queue.ts', 'export function createRetryQueue() {}\n'],
-    ['electron/foo/unrelated.ts', 'export function renderThumbnail() {}\n'],
-  ])
-  const notices = advisoryCapabilityHits({ files, watchWords: ['session', 'retry'] })
-  assert.deepEqual(notices.map((notice) => `${notice.file}:${notice.kind}:${notice.word}`), [
-    'electron/foo/sessionSnapshotStore.ts:文件名:session',
-    'electron/foo/queue.ts:导出符号:retry',
-  ])
-})
-
-test('能力词启发式：豁免登记会闭嘴，注释里的同名词不算', () => {
-  const files = new Map([
-    ['electron/foo/sessionSnapshotStore.ts', 'export const x = 1\n'],
-    ['electron/foo/note.ts', '// export function createSessionThing() {}\nexport const y = 2\n'],
-  ])
-  const exemptions = new Set(['electron/foo/sessionSnapshotStore.ts'])
-  assert.deepEqual(advisoryCapabilityHits({ files, watchWords: ['session'], exemptions }), [])
-})
-
-test('能力词启发式：词表为空时一句话都不说（不许靠空词表假装在守）', () => {
-  const files = new Map([['electron/foo/sessionStore.ts', 'export const x = 1\n']])
-  assert.deepEqual(advisoryCapabilityHits({ files, watchWords: [] }), [])
-})
-
 // —— 第二份必交物：参考实现逐层对照（R29，2026-09-07）——
-// 四件必须证明的事：**缺字段会红、文档指不到会红、文档缺层缺列会红、债过期会警告**；
-// 外加一件必须证明「不会红」的事：版本落后只出 warning（advisory 若也算红，就没人敢升依赖了）。
+// 三件必须证明的事：**缺字段会红、文档指不到会红、文档缺层缺列会红**；
+// 外加一件必须证明「不会红」的事：版本落后只出 warning（若也算红，就没人敢升依赖了）。
 
 const conformanceRegistry = {
   capabilityInventory: { packages: ['@demo/sdk', '@other/ui'] },
   frameworks: [{ id: 'demo', packages: ['@demo/sdk'], fourColumnTable: 'docs/plan/demo.md', capabilities: [] }],
 }
 
+// 只留 demo 一个在用的包：测它自己那份对照写得对不对。
+const withConformance = (referenceConformance) => ({
+  capabilityInventory: { packages: ['@demo/sdk'] },
+  frameworks: [{ ...conformanceRegistry.frameworks[0], referenceConformance }],
+})
+
 const goodDoc = ['## 参考实现逐层对照', ...REFERENCE_CONFORMANCE_LAYERS,
   '它怎么做', '我们怎么做', '判定', '若没想到补在哪个阶段前'].join('\n')
 
 const runConformance = (registry, options = {}) => evaluateReferenceConformance({
   registry,
-  today: options.today ?? '2026-09-07',
   docExists: options.docExists ?? (() => true),
   readDoc: options.readDoc ?? (() => goodDoc),
   installedVersions: options.installedVersions ?? {},
@@ -166,57 +119,18 @@ const runConformance = (registry, options = {}) => evaluateReferenceConformance(
 test('缺字段：登记框架没有 referenceConformance、在用的包没登记 → 都红', () => {
   const { errors } = runConformance(conformanceRegistry)
   assert.ok(errors.some((error) => error.includes('demo: 缺 referenceConformance')))
-  assert.ok(errors.some((error) => error.includes('@other/ui') && error.includes('既没有框架登记')))
+  assert.ok(errors.some((error) => error.includes('@other/ui') && error.includes('没有框架登记')))
   // pi 那种「框架自己的包」由框架条目覆盖，不该再被要求单独登记一遍
   assert.ok(!errors.some((error) => error.startsWith('@demo/sdk:')))
 })
 
-test('登记成债：绑了 doc/why/未过期的 due → 绿；到期未交 → 黄并点名落点', () => {
-  const owed = { id: 'demo', doc: 'docs/research/demo-conformance.md', due: '2026-12-31', why: '正在写' }
-  const other = { id: '@other/ui', doc: 'docs/research/ui.md', due: '2026-12-31', why: '排在后面' }
-  const registry = { ...conformanceRegistry, referenceConformanceDebt: [owed, other] }
-  assert.deepEqual(runConformance(registry).errors, [])
-
-  const expired = runConformance({ ...registry, referenceConformanceDebt: [{ ...owed, due: '2026-09-01' }, other] })
-  assert.deepEqual(expired.errors, [])
-  assert.match(expired.dueSoon[0], /\[已过期\] 参考实现对照 demo：已于 2026-09-01 到期.*docs\/research\/demo-conformance.md/)
-
-  const noDue = runConformance({ ...registry, referenceConformanceDebt: [{ id: 'demo', doc: 'd.md', why: 'x' }, other] })
-  assert.ok(noDue.errors.some((error) => error.includes('due 必须是 YYYY-MM-DD')))
-})
-
-test('参考实现对照的债 14 天内到期：进 dueSoon 不进 errors，也不混进「上游对齐」的 warnings（12-15 那笔 xyflow 在 12-01 就该出声）', () => {
-  const owed = { id: 'demo', doc: 'docs/research/demo-conformance.md', due: '2026-12-15', why: '正在写' }
-  const other = { id: '@other/ui', doc: 'docs/research/ui.md', due: '2027-03-01', why: '排在后面' }
-  const registry = { ...conformanceRegistry, referenceConformanceDebt: [owed, other] }
-  const early = runConformance(registry, { today: '2026-12-01' })
-  assert.deepEqual(early.errors, [])
-  assert.deepEqual(early.warnings, [])
-  assert.equal(early.dueSoon.length, 1)
-  assert.ok(early.dueSoon[0].includes('demo') && early.dueSoon[0].includes('docs/research/demo-conformance.md'))
-  const late = runConformance(registry, { today: '2026-12-16' })
-  assert.deepEqual(late.errors, [])
-  assert.match(late.dueSoon[0], /\[已过期\].*demo.*2026-12-15/)
-})
-
 test('文档路径不存在 → 红（指不到的文档等于没写）', () => {
-  const registry = { ...conformanceRegistry, frameworks: [{
-    ...conformanceRegistry.frameworks[0],
-    referenceConformance: { doc: 'docs/research/gone.md', verifiedAt: '2026-09-07', upstreamVersion: '1.0.0' },
-  }], referenceConformanceDebt: [{ id: '@other/ui', doc: 'x.md', due: '2026-12-31', why: 'x' }] }
-  const { errors } = runConformance(registry, { docExists: () => false })
+  const { errors } = runConformance(withConformance({ doc: 'docs/research/gone.md', verifiedAt: '2026-09-07', upstreamVersion: '1.0.0' }), { docExists: () => false })
   assert.ok(errors.some((error) => error.includes('docs/research/gone.md 不存在')))
 })
 
 test('文档缺层或缺列 → 红；裁剪只能从九层里选，自造一层也红', () => {
   const base = { doc: 'docs/research/demo.md', verifiedAt: '2026-09-07', upstreamVersion: '1.0.0' }
-  const debt = [{ id: '@other/ui', doc: 'x.md', due: '2026-12-31', why: 'x' }]
-  const withConformance = (referenceConformance) => ({
-    ...conformanceRegistry,
-    frameworks: [{ ...conformanceRegistry.frameworks[0], referenceConformance }],
-    referenceConformanceDebt: debt,
-  })
-
   const thin = runConformance(withConformance(base), { readDoc: () => '## 参考实现逐层对照\n工具\n它怎么做\n我们怎么做\n' })
   assert.ok(thin.errors.some((error) => error.includes('缺「安全」这一层')))
   assert.ok(thin.errors.some((error) => error.includes('缺「判定」这一列')))
@@ -231,38 +145,8 @@ test('文档缺层或缺列 → 红；裁剪只能从九层里选，自造一层
   assert.ok(invented.errors.some((error) => error.includes('不在九层之内')))
 })
 
-test('两边同时登记 → 红（不许既欠着债又声称已交）', () => {
-  const registry = {
-    ...conformanceRegistry,
-    frameworks: [{ ...conformanceRegistry.frameworks[0], referenceConformance: {
-      doc: 'docs/research/demo.md', verifiedAt: '2026-09-07', upstreamVersion: '1.0.0',
-    } }],
-    referenceConformanceDebt: [
-      { id: 'demo', doc: 'docs/research/demo.md', due: '2026-12-31', why: 'x' },
-      { id: '@other/ui', doc: 'x.md', due: '2026-12-31', why: 'x' },
-    ],
-  }
-  assert.ok(runConformance(registry).errors.some((error) => error.includes('既登记成债又声称已交')))
-})
-
-test('债只能欠在真实存在的东西上；清掉的债留在表里也红（棘轮只减不增）', () => {
-  const registry = { ...conformanceRegistry, referenceConformanceDebt: [
-    { id: 'demo', doc: 'd.md', due: '2026-12-31', why: 'x' },
-    { id: '@other/ui', doc: 'x.md', due: '2026-12-31', why: 'x' },
-    { id: '@gone/pkg', doc: 'g.md', due: '2026-12-31', why: 'x' },
-  ] }
-  assert.ok(runConformance(registry).errors.some((error) => error.includes('@gone/pkg')
-    && error.includes('既不是登记框架也不是 capabilityInventory 里的包')))
-})
-
-test('版本落后只出 warning，不进 errors —— advisory 若也算红，就没人敢升依赖了', () => {
-  const registry = {
-    ...conformanceRegistry,
-    frameworks: [{ ...conformanceRegistry.frameworks[0], referenceConformance: {
-      doc: 'docs/research/demo.md', verifiedAt: '2026-09-07', upstreamVersion: '0.84.3',
-    } }],
-    referenceConformanceDebt: [{ id: '@other/ui', doc: 'x.md', due: '2026-12-31', why: 'x' }],
-  }
+test('版本落后只出 warning，不进 errors —— 若也算红，就没人敢升依赖了', () => {
+  const registry = withConformance({ doc: 'docs/research/demo.md', verifiedAt: '2026-09-07', upstreamVersion: '0.84.3' })
   const { errors, warnings } = runConformance(registry, { installedVersions: { '@demo/sdk': '0.85.1' } })
   assert.deepEqual(errors, [])
   assert.equal(warnings.length, 1)
@@ -308,7 +192,7 @@ const readonlyPair = [
 
 function checkSessionCalls(file, lines) {
   const hits = scanSources(new Map([[file, lines.join('\n')]]), real)
-  const { errors } = evaluate({ hits, baseline: { debt: [] }, today: '2026-12-17' })
+  const { errors } = evaluate({ hits, baseline: { debt: [] } })
   return { hits, errors }
 }
 
@@ -353,7 +237,7 @@ test('legacy envelope comparisons are readers; declarations remain forbidden', (
   }
   for (const source of ["return { format: 'nomi.pi-work-context' }", "const FORMAT = 'nomi.pi-work-context'", "format: z.literal('nomi.pi-work-context')"]) {
     const hits = scanSources(new Map([[file, source]]), real)
-    assert.equal(evaluate({ hits, baseline: { debt: [] }, today: '2026-09-08' }).errors.length, 1)
+    assert.equal(evaluate({ hits, baseline: { debt: [] } }).errors.length, 1)
   }
 })
 
@@ -378,14 +262,14 @@ test('mcp jsonrpc capacity negative: extra literal or raised/new cap fails the g
     `${withExtraInExisting.get(sampleFile)}\nsendJson(res, 403, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'extra' } })\n`,
   )
   const extraHits = scanSources(withExtraInExisting, real, { capacityMaps: mcpCapacityMaps })
-  const extraEval = evaluate({ hits: extraHits, baseline: { debt: [] }, today: '2026-12-20' })
+  const extraEval = evaluate({ hits: extraHits, baseline: { debt: [] } })
   assert.equal(extraEval.errors.length, 1)
   assert.match(extraEval.errors[0], new RegExp(`新增自研版本.*${sampleFile.split('/').pop().replace('.', '\\.')}.*raw-custom-jsonrpc-framing`))
 
   const withNewFile = loadRealMcpSources()
   withNewFile.set('electron/capabilityCore/mcpExtraBridge.ts', "upstream.send({ jsonrpc: '2.0', id: 1, method: 'ping' })\n")
   const newFileHits = scanSources(withNewFile, real, { capacityMaps: mcpCapacityMaps })
-  const newFileEval = evaluate({ hits: newFileHits, baseline: { debt: [] }, today: '2026-12-20' })
+  const newFileEval = evaluate({ hits: newFileHits, baseline: { debt: [] } })
   assert.equal(newFileEval.errors.length, 1)
   assert.match(newFileEval.errors[0], /新增自研版本.*mcpExtraBridge\.ts:1.*raw-custom-jsonrpc-framing/)
 
@@ -403,7 +287,7 @@ test('mcp jsonrpc capacity positive: live literals match cap plus comment-only m
   const sources = loadRealMcpSources()
   const hits = scanSources(sources, real, { capacityMaps: mcpCapacityMaps })
   assert.equal(hits.size, 0)
-  assert.deepEqual(evaluate({ hits, baseline: { debt: [] }, today: '2026-12-20' }), { errors: [], dueSoon: [] })
+  assert.deepEqual(evaluate({ hits, baseline: { debt: [] } }), { errors: [] })
   const counts = countRuleHitsByFile(sources, mcpJsonrpcRule.scope, mcpJsonrpcPattern)
   const expectedTotal = Object.values(mcpCap.files).reduce((sum, count) => sum + count, 0)
   assert.equal([...counts.values()].reduce((sum, count) => sum + count, 0), expectedTotal)

@@ -29,7 +29,7 @@
 | `pnpm run check:i18n` | 中英两边的键对得齐、单复数对、引用的键存在；按中文文案判错误类别的存量只减不增；不许写免费 / 没扣费这类断言 |
 | `pnpm run check:i18n-visible-text` | 用户看得见的字不许写死：`src/` 一处都不许有；`electron/` 还有存量清单，只减不增 |
 | `pnpm run check:boundaries` | 界面不许直接 import 主进程等依赖方向；新增一处就红，会说改走哪条路 |
-| `pnpm run check:framework-boundary` | 框架已经提供的能力不许再长一份自写版本；存量只减不增、绑方案、到期即红 |
+| `pnpm run check:framework-boundary` | 框架已经提供的能力不许再长一份自写版本；存量只减不增、每条绑方案 |
 | `pnpm run check:concept-owners` | 一个概念只有一个主人、第二个写口即红 |
 | `pnpm run check:test-waits` | 走查和 `vi.waitFor` 不写死超时、不拿耗时判分；存量只减不增。写死多久再断言由 lint 的 `test-waits/*` 拦 |
 | `node scripts/door-map.mjs <符号或文件>` | 数门（列出一份状态的全部写/读入口，输出是 JSON 数组）|

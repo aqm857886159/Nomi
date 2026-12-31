@@ -8,7 +8,6 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { FRAMEWORK_BASELINE_FILE, FRAMEWORK_REGISTRY_FILE } from './lib/datedDebts.mjs'
 import { isScannedSourceFile } from './lib/fileSizeInputs.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { hasCopyReference, isCopySource } from './lib/i18nCopyReference.mjs'
@@ -64,7 +63,7 @@ export const GATE_INPUTS = Object.freeze({
   },
   'check:framework-boundary': {
     roots: [], exts: [],
-    files: [FRAMEWORK_REGISTRY_FILE, FRAMEWORK_BASELINE_FILE, 'scripts/framework-boundary-advisory-exemptions.json', 'scripts/mcp-jsonrpc-literal-cap.json', 'package.json', 'pnpm-lock.yaml'],
+    files: ['docs/engineering/framework-boundaries.json', 'scripts/framework-boundary-baseline.json', 'scripts/mcp-jsonrpc-literal-cap.json', 'package.json', 'pnpm-lock.yaml'],
     entries: ['scripts/check-framework-boundary.mjs'],
     match: /^(?:src|electron)\/(?!.*\.(?:test|spec|node-test)\.).*\.(?:tsx?|[mc]ts)$/,
   },

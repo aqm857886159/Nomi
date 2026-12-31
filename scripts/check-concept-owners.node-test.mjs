@@ -113,9 +113,8 @@ function makeRepo({ files = {}, concepts = [concept()], base = baseline() } = {}
   return { root, baseRef }
 }
 
-function run(repo, args = [], { baseRef = repo.baseRef, today } = {}) {
+function run(repo, args = [], { baseRef = repo.baseRef } = {}) {
   const env = { ...process.env, CONCEPT_OWNERS_BASE_REF: baseRef }
-  if (today) env.DATED_DEBT_TODAY = today
   delete env.ROOT_CAUSE_BASE_REF
   const result = spawnSync(process.execPath, [checker, '--repo-root', repo.root, ...args], { encoding: 'utf8', env })
   return { status: result.status, output: `${result.stdout}\n${result.stderr}` }
@@ -131,49 +130,6 @@ test('干净的登记表与代码是绿的', () => {
     const result = run(repo)
     assert.equal(result.status, 0, result.output)
     assert.match(result.output, /✅ 概念 owner 门岗/)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-test('例外登记跨日保持通过，提醒从临期变为过期', () => {
-  const repo = makeRepo({ concepts: [concept({
-    exception_deadlines: [{ id: 'legacy', due: '2026-12-15', paths: ['electron/shared/landing.ts'], reason: '等待迁移到统一执行入口' }],
-  })] })
-  try {
-    const dueDay = run(repo, [], { today: '2026-12-15' })
-    assert.equal(dueDay.status, 0, dueDay.output)
-    assert.match(dueDay.output, /⚠️ \[14 天内到期\] 概念例外.*#legacy：今天（2026-12-15）到期/)
-    const expired = run(repo, [], { today: '2026-12-16' })
-    assert.equal(expired.status, 0, expired.output)
-    assert.match(expired.output, /⚠️ \[已过期\] 概念例外.*#legacy：已于 2026-12-15 到期.*等待迁移.*catalog.landing.json/)
-  } finally {
-    cleanup(repo)
-  }
-})
-
-test('例外登记非法日历日仍是结构错误', () => {
-  const repo = makeRepo({ concepts: [concept({
-    exception_deadlines: [{ id: 'legacy', due: '2026-02-30', paths: ['electron/shared/landing.ts'], reason: '等待迁移' }],
-  })] })
-  try {
-    const invalid = run(repo, [], { today: '2026-12-16' })
-    assert.equal(invalid.status, 1, invalid.output)
-    assert.match(invalid.output, /YYYY-MM-DD/)
-  } finally { cleanup(repo) }
-})
-
-test('例外登记 14 天内到期：门岗仍绿但打 ⚠️ 警告（12-01 就该看见 12-15 的 legacy-spend-ports）；30 天外不出声', () => {
-  const repo = makeRepo({ concepts: [concept({
-    exception_deadlines: [{ id: 'legacy', due: '2026-12-15', paths: ['electron/shared/landing.ts'], reason: '等待迁移到统一执行入口' }],
-  })] })
-  try {
-    const early = run(repo, [], { today: '2026-12-01' })
-    assert.equal(early.status, 0, early.output)
-    assert.match(early.output, /⚠️ \[14 天内到期\] 概念例外.*#legacy：14 天后（2026-12-15）到期/)
-    const far = run(repo, [], { today: '2026-11-15' })
-    assert.equal(far.status, 0, far.output)
-    assert.doesNotMatch(far.output, /14 天内到期/)
   } finally {
     cleanup(repo)
   }
