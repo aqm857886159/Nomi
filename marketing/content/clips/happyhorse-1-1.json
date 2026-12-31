@@ -2,27 +2,19 @@
   "slug": "happyhorse-1-1",
   "clips": [
     {
-      "id": "bili-bv1r67a6sel5-53",
+      "id": "bili-bv1r67a6sel5-54",
       "workUrl": "https://www.bilibili.com/video/BV1r67A6sEL5",
-      "start": 53,
-      "end": 61,
+      "start": 54,
+      "end": 59.3,
       "crop": {
         "x": 0,
         "y": 0,
         "w": 852,
         "h": 478
       },
-      "width": 852,
-      "height": 478,
-      "bytes": 985026,
-      "sha256": "6d1d1fb7de79f429909ec38c9b81cdc6e232c6c6bd67c3b638f8a8d4c4c91adf",
-      "posterSha256": "02024dcb3710e3fd975cf490b60539f8bf6a0479c458e5ceef00a4a85a8a358a",
-      "previewBytes": 235240,
-      "previewSha256": "7b0a1463c2ac41f3d950e53d7c8559d7b25b99b2b0c49101284f10cdf5f91538",
-      "durationSec": 8,
       "curation": {
-        "reviewer": "L-1935-curation",
-        "date": "2026-12-14",
+        "reviewer": "site-line",
+        "date": "2026-12-31",
         "ip": "none",
         "music": "none",
         "sexual": "none",
@@ -30,11 +22,19 @@
         "celeb": "none",
         "weak": "none"
       },
+      "width": 852,
+      "height": 478,
+      "bytes": 696563,
+      "sha256": "252e64fce462e6116f1c7a4352edf988285e236415042f4978e73ce3bab3c104",
+      "posterSha256": "91ab35823ab0414cf17c4c4ec91f4c4b8497e8e8089f9d5432e0f78397500b3c",
+      "previewBytes": 151411,
+      "previewSha256": "69edde7d9d813aebdbea90752f67cf74aa4ffc1dba93aa5d2042945ff6c094be",
+      "durationSec": 5.3,
       "screen": {
-        "sha256": "6d1d1fb7de79f429909ec38c9b81cdc6e232c6c6bd67c3b638f8a8d4c4c91adf",
+        "sha256": "252e64fce462e6116f1c7a4352edf988285e236415042f4978e73ce3bab3c104",
         "names": [
           [
-            3,
+            2,
             "Happy Horse"
           ]
         ]

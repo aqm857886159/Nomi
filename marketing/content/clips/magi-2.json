@@ -2,49 +2,6 @@
   "slug": "magi-2",
   "clips": [
     {
-      "id": "bili-bv1fgyyzje49-231",
-      "workUrl": "https://www.bilibili.com/video/BV1fgyyzJE49",
-      "start": 231.5,
-      "end": 239.5,
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 852,
-        "h": 478
-      },
-      "width": 852,
-      "height": 478,
-      "bytes": 1166996,
-      "sha256": "66413077c1d7678cbf2aceb05e7bf0c527ed754b268ddeab142a660ef6ff1fd8",
-      "posterSha256": "f4c304fd3995bc89295e8f35186b2720b2b997e431babe4f98a7a0fa47919112",
-      "previewBytes": 197656,
-      "previewSha256": "92f5a8d10e16f7de14c910536436beba73490b4687ecbe7b6d08dd9993f8dcb4",
-      "durationSec": 8,
-      "curation": {
-        "reviewer": "L-1935-curation",
-        "date": "2026-12-14",
-        "ip": "none",
-        "music": "none",
-        "sexual": "none",
-        "ui": "none",
-        "celeb": "none",
-        "weak": "none"
-      },
-      "screen": {
-        "sha256": "66413077c1d7678cbf2aceb05e7bf0c527ed754b268ddeab142a660ef6ff1fd8",
-        "names": [
-          [
-            1,
-            "MAGI-2"
-          ],
-          [
-            7,
-            "MAGI=2"
-          ]
-        ]
-      }
-    },
-    {
       "id": "yt-in5brvid5bm-17",
       "workUrl": "https://www.youtube.com/watch?v=in5bRvId5BM",
       "start": 17.5,
@@ -144,6 +101,45 @@
       "screen": {
         "sha256": "772f413250eff9b03c00f481371e24539a73a2eaffdc845106a120776f4f12a5",
         "names": []
+      }
+    },
+    {
+      "id": "bili-bv1fgyyzje49-232",
+      "workUrl": "https://www.bilibili.com/video/BV1fgyyzJE49",
+      "start": 232,
+      "end": 238.6,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "curation": {
+        "reviewer": "site-line",
+        "date": "2026-12-31",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 920287,
+      "sha256": "58c1a052d625f6d14cbdcdcb200408c43fbf169ecb585ccb1a29ecd614a01030",
+      "posterSha256": "e8cdcce540b418d5290ac77f21b3f6cdc896d58127e33d124b2b4be9473ab2ae",
+      "previewBytes": 162869,
+      "previewSha256": "811becc439db2de827d5781e9dc951914126e3f32f25fbed8bd3a6881306b0d1",
+      "durationSec": 6.6,
+      "screen": {
+        "sha256": "58c1a052d625f6d14cbdcdcb200408c43fbf169ecb585ccb1a29ecd614a01030",
+        "names": [
+          [
+            0.3,
+            "MAGI-2"
+          ]
+        ]
       }
     }
   ]
