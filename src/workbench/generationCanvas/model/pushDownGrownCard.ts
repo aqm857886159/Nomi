@@ -4,8 +4,8 @@
  * - 只让这次长高新压出来的：长高前就叠在一起的是他自己摆的，不动。
  * - 只往下、只让同一列（左右有交叠）的；一张让开后又压到的接着让。
  * - 分组框是一整块：框里的卡在框里让，框跟着长；框长大压到别人、或框整个被压到，整框一起走。
- * - 「一张卡占多大」问 occupiedSize，间距问画布避让用的同一个数。
- * - 结果先后回来不影响最后的位置：位置只从上面那张的底边推出来。
+ * - 「一张卡占多大」问 occupiedSize；让开后保持原来的间距，最多到画布避让用的那个数。
+ * - 同一列里结果先后回来不影响最后的位置。跨两列挤在一起时先后可以差一点，但都不压住。
  */
 import type { GenerationCanvasNode, NodeGroup } from './generationCanvasTypes'
 import { resolveGroupFrameRect } from './canvasGroupFrameRect'
@@ -43,7 +43,9 @@ function settle(items: readonly Item[], grown: { id: string; before: Rect; after
       if (item.id === id || item.id === grown.id) continue
       const rect = rects.get(item.id)!
       if (rect.y <= before.y || !sideBySide(rect, after) || stacked(rect, before)) continue
-      const top = Math.ceil(bottom(after) + NODE_RENDER_SAFETY)
+      // 让开以后留的间距 = 长高前本来的间距，最多一个画布避让间距：手排得紧的只挪长出来的那几个像素。
+      const gap = Math.min(NODE_RENDER_SAFETY, Math.max(0, rect.y - bottom(before)))
+      const top = Math.ceil(bottom(after) + gap)
       if (rect.y >= top) continue
       const next = { ...rect, y: top }
       rects.set(item.id, next)

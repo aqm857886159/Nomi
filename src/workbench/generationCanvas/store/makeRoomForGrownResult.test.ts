@@ -103,4 +103,11 @@ describe('结果长高后下面的卡让开', () => {
     expect(store().nodes.find((n) => n.id === 'c0r0')!.meta?.imageHeight).toBe(1600)
     expect(store().nodes.find((n) => n.id === 'c0r1')!.position.y).toBe(pushedY)
   })
+
+  it('他手排得紧（隔 20）的一列，一张只长高 3：下面各只挪 3', () => {
+    clearHistory()
+    store().restoreSnapshot({ nodes: [card('a', 0, 0), card('b', 0, 212), card('c', 0, 424)], edges: [], groups: [] })
+    store().addNodeResult('a', { id: 'r', type: 'image', url: 'nomi://a.png', createdAt: 1 }, { width: 340, height: 195 })
+    expect(store().nodes.map((n) => n.position.y)).toEqual([0, 215, 427])
+  })
 })
