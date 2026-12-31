@@ -29,7 +29,7 @@ import { taskDomainSchema } from '../taskReference';
 //
 // 两种可能，两道不同的红：
 //   · 它落在 `.omit()` 名单里（＝我们有意藏它）→ `HOST_FILL` 的类型立刻要求补它，没补就是 **tsc 红**。
-//   · 它没被藏 → 顺着投影流进模型面 → 模型面变了 → `check:model-face-frozen` **门岗红**
+//   · 它没被藏 → 顺着投影流进模型面 → 模型面变了 → `check-model-face-frozen.mjs` **门岗红**
 //     （`scripts/check-model-face-frozen.mjs`，基线 `scripts/model-face-baseline.json`）。
 // 原型那次变异（给 cancel 分支加一个必填 `requestedBy`）走的是第二条：它当时全绿，是因为当时还没有
 // 冻结模型面的那道门。现在两条路都有红，投影的那个默认（「宿主新加的字段都是模型该填的」）不再是静默假设。
@@ -45,7 +45,7 @@ import { taskDomainSchema } from '../taskReference';
 //   · **模型面是构造出来的**：`write_script` 的 `where`→`operation` 是**值**重映射；
 //     `read_timeline` / `search_media` / `inspect_media` 构造宿主的对应分支；
 //     `link_canvas_nodes` / `tidy_canvas` / `make_artifact` / 导演的 `stage_scene`、`stage_cast`、`stage_camera` 组装写入参数。投影没有「改值」「选分支」
-//     「拼结构」这三个动作 → 它们仍住 `verbSemanticInput.ts`，由 `check:verb-host-conformance` 看着。
+//     「拼结构」这三个动作 → 它们仍住 `verbSemanticInput.ts`，由 `check-verb-host-conformance.mjs` 看着。
 //   · **宿主没有形状**（`look_at_canvas` / `list_models`：契约 `inputSchema` 是 `z.unknown()`）→ 没有可投影的
 //     东西。下一刀先把那两个契约的输入形状收出来，它们才谈得上投影。
 import { z } from "zod";
@@ -191,7 +191,7 @@ export const DELETE_FROM_CANVAS_HOST_FILL:
 /**
  * 宿主一个字段都不补：模型面 = 宿主面 + 一句描述覆写。没有 `*_HOST_FILL`，因为差集是空的——
  * 空的 fill 写出来只是噪音，而「宿主新长出一个必填字段」在这条路上照样有红：它会流进模型面，
- * `check:model-face-frozen` 当场拦住。
+ * `check-model-face-frozen.mjs` 当场拦住。
  */
 export const startModelSetupModelSchema = modelSetupOpenInputSchema.extend({
   provider: modelSetupOpenInputSchema.shape.provider.describe("Provider name."),

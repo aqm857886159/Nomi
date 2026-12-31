@@ -110,11 +110,11 @@ describe('等他点头的时候', () => {
     expect(offer.onExclude).not.toHaveBeenCalled()
   })
 
-  it('点哪一行去哪一张；不点画布不动', async () => {
+  it('还没交的点哪一行去哪一张，生成框打开好改；不点画布不动', async () => {
     await mount()
     expect(revealNodeFromChat).not.toHaveBeenCalled()
     await act(async () => lines()[1]!.click())
-    expect(revealNodeFromChat).toHaveBeenCalledWith(expect.objectContaining({ nodeId: 'n1' }))
+    expect(revealNodeFromChat).toHaveBeenCalledWith(expect.objectContaining({ nodeId: 'n1', select: true }))
   })
 
   it('他在提示词里改了那句话，这一行跟着变；把引号里的话删掉就写画面', async () => {
@@ -196,6 +196,12 @@ describe('点了「生成」以后', () => {
     await act(async () => { handedOver(['s0', 's1']); store.setState({ offer: null }) })
     expect(host.querySelector('[data-v4-block="generation-sent-line"]')).toBeNull()
     expect(host.textContent).not.toContain('积分')
+  })
+
+  it('交出去的点哪一行只去看一眼，不打开生成框', async () => {
+    await sent(() => ({ status: 'running' }))
+    await act(async () => lines()[1]!.click())
+    expect(revealNodeFromChat).toHaveBeenCalledWith(expect.objectContaining({ nodeId: 'n1', select: false }))
   })
 
   it('出好了是那条的小图，没出成的红字写原因', async () => {

@@ -11,7 +11,7 @@
 //
 // 所以本文件**不新造选测逻辑**，它只是把本机入口接到两份既有实现上（R29：已有的不许再长一份）：
 //   · 档位判据 = `classifyValidationPolicy(...).unit`（与 CI 同一份，漂移不可能发生）；
-//   · focused 的选测 = `scripts/test-focused.mjs`（changed / sibling / related）。
+//   · focused 的选测 = `scripts/test-focused.mjs`（changed / sibling / related），node 测试不挑、整套跑。
 //
 // 失败方向固定为**升档**：判不出来就跑全量。空 diff、删除/重命名、验证基础设施、electron/、
 // journey/canvas/performance/package 风险面全部由那份 policy 判成 `unit: 'full'`，本文件原样继承并打印原因。
@@ -25,8 +25,8 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 /** 两档各自跑什么。**这是本文件唯一的映射表**，别在 package.json 里再写一份。 */
 export const TIER_COMMANDS = Object.freeze({
-  focused: ['run', 'test:system:focused'],
-  full: ['run', 'test'],
+  focused: [['run', 'test:system:focused'], ['exec', 'node', './scripts/run-node-test-suites.mjs']],
+  full: [['run', 'test']],
 })
 
 function git(args, cwd = repoRoot) {
@@ -102,15 +102,14 @@ export function resolveGatesTier(entries, { requestedTier = '' } = {}) {
 }
 
 function runTier(tier, cwd = repoRoot) {
-  const args = TIER_COMMANDS[tier]
-  if (!args) throw new Error(`未知档位：${tier}`)
+  const commands = TIER_COMMANDS[tier]
+  if (!commands) throw new Error(`未知档位：${tier}`)
   const command = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm'
-  const result = spawnSync(command, args, {
-    cwd,
-    stdio: 'inherit',
-    shell: process.platform === 'win32',
-  })
-  return result.status ?? 1
+  for (const args of commands) {
+    const { status } = spawnSync(command, args, { cwd, stdio: 'inherit', shell: process.platform === 'win32' })
+    if (status !== 0) return status ?? 1
+  }
+  return 0
 }
 
 export function main(argv = process.argv.slice(2), cwd = repoRoot) {
@@ -124,7 +123,7 @@ export function main(argv = process.argv.slice(2), cwd = repoRoot) {
   if (tier === 'full') {
     console.log('  → 全量：pnpm run test（Vitest 全量 + agent-runtime 原生套件 + stats）')
   } else {
-    console.log('  → 改动相关：pnpm run test:system:focused；全量由 GitHub CI 的 Unit job 承担（R22）')
+    console.log('  → 改动相关的 Vitest + 整套 node 测试；Vitest 全量由 GitHub CI 的 Unit job 承担（R22）')
     console.log('  → 想在本机自己兜底跑全量：pnpm run gates:full')
   }
   if (dryRun) return 0

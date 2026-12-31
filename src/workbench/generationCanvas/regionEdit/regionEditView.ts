@@ -1,7 +1,7 @@
 // 「改一块」开着时，这张卡此刻处在哪一步。纯函数，全部从节点上的版本和运行记录现算。
 import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunRecord } from '../model/generationCanvasTypes'
 import { listNodeResultVersions, resultIdentity } from '../model/nodeResultLifecycle'
-import type { RegionRect } from './regionEdit'
+import type { RegionRect } from '../../../../electron/shared/imageRegion'
 import { regionEditRunOf } from './regionEditRuns'
 
 export type RegionEditView =

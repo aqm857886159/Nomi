@@ -6,11 +6,11 @@
 
 推送前把关的是 git 的 pre-push 钩子（`scripts/pre-push-contracts.mjs`）：按改动选门并行快检，列出全部失败项，不设缩减开关。草稿或未开请求时只查不可逆项（密钥和隐私、大文件和证据图）与真冲突（查不到 GitHub 状态按正式查；提前全查手动跑 `node scripts/pre-push-contracts.mjs`）；落后主干只拦真冲突。合并只认 CI 全绿（含 `PR Body`，2026-10-24 用户拍板，见 `docs/plan/2026-10-24-push-gate-ci.md`）。跳过 git 钩子的推送写法（`--no-verify` / `core.hooksPath`）照常放行，但记进被推那棵树的 `.claude/push-bypass.log`，没确认的绕口由 `check:push-bypass` 拦下一次推送。每轮一次推送，开改 PR 用 `pnpm run pr:open`，正文放 `--body-file`；改正文用 `pnpm run pr:open -- edit <号> --body-file <文件>`。草稿只跑 scope 和 PR Body，改到 50 个文件的再跑 Contracts 和单测；转待审触发完整分档。
 
-CI 按风险面分层，选哪几档只看 `scripts/validation-policy.mjs`，本机 `pnpm run gates` 用同一份：contracts 始终跑（全跑完再汇总，`check:concept-owners` 挡合并；文档状态由作者核实，账本按需跑 `pnpm run gen:ledger` 和 `pnpm run check:ledger`）；unit 选 focused / full；Electron、真实旅程、画布、性能和 macOS package 按路径触发，`main` 按上次绿点差异分类。删除、重命名、空 diff、认不出的路径、测试和 CI 分类器自身、手动发布跑全量。
+CI 按风险面分层，选哪几档只看 `scripts/validation-policy.mjs`，本机 `pnpm run gates` 用同一份：contracts 始终跑（`package.json` 里每个 `check:` 都跑完再汇总；文档状态由作者核实，账本按需跑 `pnpm run gen:ledger`）；unit 选 focused / full；Electron、真实旅程、画布、性能和 macOS package 按路径触发，`main` 按上次绿点差异分类。删除、重命名、空 diff、认不出的路径、测试和 CI 分类器自身、手动发布跑全量。
 
 **推不上去时**：同分支上一轮还在跑时，钩子印出已红和未完项，多数照推；只有改到 50 个文件以上、已有红、单测或静态检查未出完才等（有真冲突不等，见 `scripts/lib/pushRound.mjs` 的 `WORTH_WAITING`，无跳过开关）。一份请求连红三轮就换做法（同上脚本计数）：回一条「换做法：和前三轮哪里不一样」即可再推。CI 耗时和浪费跑 `pnpm run ci:waste -- --since 24h`。
 
-**Quality Gate 里 job 被调度器以「排不上托管机」取消，由 `.github/workflows/capacity-requeue.yml` 自动重排，不用再手动 `gh run rerun`**（判定 `scripts/ci/capacityRequeue.mjs`：注解含 `not acquired by Runner of type hosted`、没跑过 step、同 run 无 failure / timed_out、head 仍是当前头、离这轮第一次开跑不到 18 小时；步骤失败、像素差异、孤字、超时、被新推送顶掉的取消一律不重排）。合并扫描与收据按最新 attempt 判；看到 Quality Gate 红先看该 workflow 的 summary 有没有「已自动重排」。
+**Quality Gate 里 job 被调度器以「排不上托管机」取消，由 `.github/workflows/capacity-requeue.yml` 在整轮跑完后自动补一次；仍没分到就自己跑 `gh run rerun <run> --failed`**（判定 `scripts/ci/capacityRequeue.mjs`：注解含 `not acquired by Runner of type hosted`、没跑过 step、同 run 无 failure / timed_out、head 仍是当前头、是第 1 次跑；步骤失败、像素差异、孤字、超时、被新推送顶掉的取消一律不重排）。合并扫描与收据按最新 attempt 判；看到 Quality Gate 红先看该 workflow 的 summary 有没有「已自动重排」。
 
 ## 交付身份只走统一命令（R11）
 

@@ -329,7 +329,7 @@ describe('deriveStoryboardBatch（批量分桶 = footer 同一份）', () => {
       rowOf('generating'), rowOf('locked'), rowOf('done'),
     ])
     expect(view.runnable).toHaveLength(2)
-    expect(view.excluded).toEqual({ missingRequired: 1, locked: 1, generating: 1, recoverable: 0 })
+    expect(view.excluded).toEqual({ missingRequired: 1, locked: 1, generating: 1, queued: 0, recoverable: 0 })
     expect(view.doneCount).toBe(1)
     expect(view.countByStatus.ready).toBe(1)
   })

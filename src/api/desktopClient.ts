@@ -90,6 +90,8 @@ export type WorkbenchCatalogModelDto = ModelCatalogModelDto & {
    * （electron/catalog/modelNameSource.ts，唯一计算处）。渲染层的档案解析据它收窄档案，自己不再判断。
    */
   modelNameSource?: ModelNameSource
+  /** 发给它的图会被丢掉（主进程按发图那扇门的判据算好）。没有 = 能看，或者不知道、照发。 */
+  cannotSeePictures?: true
   /**
    * 这个模型的上下文窗口（token）。目录里它住在 `meta.contextWindow`，`meta` 是
    * `unknown`——渲染层要么各自解析各自校验，要么拿不到。Agent 面板的上下文环需要它当

@@ -6,7 +6,7 @@
  * 让逃逸账本转 fixed 的条目 id。不存任何期望——没有档位、没有严档数、没有必须严名单；期望由
  * scripts/process-tier.node-test.mjs 当场用 inferRoutes 现算。
  *
- * 取数口径和 CI 的 check:pr-judgement 一致，不另起一套：
+ * 取数口径和 PR 正文检查一致，不另起一套：
  *   · PR 窗口：从 WINDOW_HEAD 出发的首父链上 `Merge pull request #N` 的合并提交，N 在 [FIRST_PR, LAST_PR] 内（没合并的号不在首父链上，自然跳过）；
  *   · 每个合并提交 M：base = merge-base(M^1, M^2)，head = M^2；文件表和逐文件新增行用 scripts/lib/prChanges.mjs 的
  *     prChanges（git diff --no-renames，输出格式钉死）；

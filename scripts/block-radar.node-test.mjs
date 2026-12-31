@@ -17,7 +17,6 @@ async function realSummary(results) {
   let text = ''
   await runGateSuite({
     gates: Object.keys(results),
-    advisory: new Set(['check:docs-index']),
     runGate: async (name) => results[name],
     write: (chunk) => { text += chunk },
     env: {},
@@ -29,7 +28,6 @@ test('the real gates:contracts summary parses back to exactly the blocking gates
   const text = await realSummary({
     'check:a': { code: 0, output: '' },
     [BODY_GATE]: { code: 1, output: '✖ 独立验收没有带报告链接\n  · 正文缩进行（退出码 9）不是门岗\n' },
-    'check:docs-index': { code: 1, output: 'advisory 不算阻断\n' },
     'lint:ci': { code: 'signal:SIGTERM', output: 'killed\n' },
   })
   assert.deepEqual(parseContractsSummary(asActionsLog(text)), { declared: 2, gates: [BODY_GATE, 'lint:ci'] })

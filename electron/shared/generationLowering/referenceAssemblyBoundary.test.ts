@@ -3,7 +3,7 @@
  *   · 参考装配入口（`withLoweredReferences`）只认解析器产出的不透明产物；
  *   · 发送入口（`sendProfileJson`）只认装配主人（`profileHttpRequest.ts`）封存的请求体；
  *   · 两边对外都只给独立快照，改快照、展开克隆、断言、反序列化、assign 都拿不到资格。
- * 类型负例用 `@ts-expect-error`（`pnpm run check:test-types` 看）；运行时负例必须在入口被拒、带原因、不吞错；
+ * 类型负例用 `@ts-expect-error`（`pnpm run typecheck` 看）；运行时负例必须在入口被拒、带原因、不吞错；
  * 正例：普通 metadata、合法固定参数优先、旧节点 / 自写目录恢复成标准意图后照样能发。
  * 谁能 import 底层写接口（模块边界）在同目录 `referenceAssemblyBoundary.lint.test.ts`。
  * 方向：`docs/engineering/direction-checks/2026-11-09-reference-assembly-boundary.md`。

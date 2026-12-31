@@ -6,24 +6,18 @@ import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.
 import { laneOriginalText } from './laneOriginalInput.mjs';
 import { holdsTurnGeneration } from './turnGenerationHold.js';
 import { ASK_USER_VERB_NAME } from '../shared/agentCapabilities/askUser.js';
-import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision.js';
 
 const MAX_INTENT_CHARACTERS = 16_000;
 const MAX_RECENT_INPUTS = 8;
 const isInput = (entry: LaneEntry): boolean => entry.type === 'message'
   && (entry.message.role === 'user' || isLaneInputMessage(entry.message));
 
-function userReplyToCard(entry: LaneEntry): string {
+/** 他在问话卡里写的回答。在输入框里打的字本来就是一条消息，不从工具结果里找。 */
+function answerOnCard(entry: LaneEntry): string {
   if (entry.type !== 'message' || entry.message.role !== 'toolResult' || entry.message.isError) return '';
   const result = entry.message;
-  if (result.toolName === 'generate') {
-    const decision = generateUserDecisionOf(result.details);
-    if (decision?.outcome === 'redirected') return decision.userSaid;
-  }
-  if (result.toolName === ASK_USER_VERB_NAME) {
-    return result.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
-  }
-  return '';
+  if (result.toolName !== ASK_USER_VERB_NAME) return '';
+  return result.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
 }
 
 export interface LaneActiveRunMeta {
@@ -95,7 +89,7 @@ export function laneInputIntent(
   const held = consumed && (
     holdsTurnGeneration(consumed.message.content)
     || (original && holdsTurnGeneration(laneOriginalText(original) ?? ''))
-    || recent.some((entry) => entry.seq > consumed.seq && holdsTurnGeneration(userReplyToCard(entry)))
+    || recent.some((entry) => entry.seq > consumed.seq && holdsTurnGeneration(answerOnCard(entry)))
   );
   const input = current && { ...current, details: { ...current.details, ...(held ? { generationHeld: true as const } : {}) } };
   return { quote, input, catalogInput: prepared[0]?.message };

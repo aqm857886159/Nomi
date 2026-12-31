@@ -115,6 +115,10 @@
     {
       "file": "src/workbench/ai/firstFilm/useSentencesAwaitingModel.tsx",
       "reason": "只取用户气泡 V4UserBubble，显示还没发出去、先留着的那句话；助手失败或停下的尾行不在这里出现"
+    },
+    {
+      "file": "src/workbench/ai/v4/AgentPanelV4Cards.tsx",
+      "reason": "只取 SpokenWords，把排着队的那句话里的标签画出来；助手失败或停下的尾行不在这里出现"
     }
   ],
   "priorDecisions": [

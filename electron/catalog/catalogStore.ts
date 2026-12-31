@@ -35,6 +35,7 @@ import { deriveModelCatalogHealth } from "./catalogHealth";
 import { depublishVendorForDisabledCredential } from "./credentialPublication";
 import { deleteVendorLineageAndRestore, removeVendorLineage, vendorLineageClosure } from "./vendorLineageLifecycle";
 import * as guard from "./antigravityWriteGuard";
+import { dropsPictures } from "../ai/agentUserContent";
 import { antigravityConnection } from "../ai/antigravityConnection";
 import { extractLegacyStages } from "./legacyMappingMigration";
 import * as custom from "./customConfigStore";
@@ -263,6 +264,8 @@ function projectModels(state: CatalogState, params?: unknown) {
     formatInProgress: modelFormatInProgress(model.meta),
     // 型号名由档案提供还是就是这一行的 key（唯一计算处 ./modelNameSource）；渲染层的档案解析据它收窄档案。
     modelNameSource: nameSources.get(modelNameSourceKey(model.vendorKey, model.modelKey)) ?? "row",
+    // 发图的那扇门会把图丢掉的（同一个判据）：输入框要在发之前就说。
+    cannotSeePictures: dropsPictures(model),
   }));
 }
 

@@ -5,11 +5,8 @@ import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import type { AssetKind } from '../../../assets/assetTypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanReferenceBinding, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import {
-  referenceSlotAccept,
-  referenceSlotStorage,
-  slotAsArray,
-} from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { referenceSlotAccept, slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { referenceSlotStorage } from '../../../generationCanvas/runner/referencePlacementCore'
 import { isImageUploadSlot, referenceListPatch } from '../../../generationCanvas/nodes/controls/referenceList'
 import { removeMention } from '../../../assets/promptMentions'
 import { dropKindFromFile } from '../../../generationCanvas/model/nodeAssetDrop'

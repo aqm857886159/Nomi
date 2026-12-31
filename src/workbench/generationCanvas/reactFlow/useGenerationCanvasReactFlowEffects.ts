@@ -15,9 +15,9 @@ import { FOCUS_GENERATION_NODE_EVENT, resolveNodeVisualSize, safeNodePosition } 
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { readCanvasView, registerCanvasViewMeasure } from '../store/canvasVisibleArea'
 import type { GenerationFlowEdge, GenerationFlowNode } from './generationCanvasReactFlowAdapter'
-import { resolveCanvasFocusViewport, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
-import { editingView, measureEditingView, selectedEditor } from './selectionComposerViewport'
-import { EXTERNAL_FLASH_MS } from '../store/nodeExternalHighlightStore'
+import { resolveCanvasBatchViewport, resolveCanvasFocusViewport, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
+import { editingView, measureEditingView, overviewBounds, selectedEditor } from './selectionComposerViewport'
+import { EXTERNAL_FLASH_MS, useNodeExternalHighlightStore } from '../store/nodeExternalHighlightStore'
 
 type HostEffectsArgs = {
   animateViewportTo: (zoom: number, offset: { x: number; y: number }, duration?: number) => void
@@ -57,8 +57,9 @@ export function useGenerationCanvasReactFlowHostEffects({
 
   React.useEffect(() => {
     const handleFocusNode = (event: Event) => {
-      const detail = (event as CustomEvent<{ nodeId?: unknown; select?: unknown }>).detail
-      const nodeId = detail?.nodeId
+      const detail = (event as CustomEvent<{ nodeId?: unknown; nodeIds?: readonly string[]; select?: unknown }>).detail
+      const batch = detail?.nodeIds
+      const nodeId = batch ? batch[0] : detail?.nodeId
       // 「跳到这个节点」和「选中它」是两件事。默认两件一起做（「跳到源节点」「刚建好的那一个」
       // 都要接着就编辑），但**带我去看一批东西**的入口必须能只跳不选——选中会浮出那张
       // composer，把旁边的镜头盖住（golden 走查量到「第 2 镜没有可点中的位置」就是这么来的）。
@@ -72,6 +73,7 @@ export function useGenerationCanvasReactFlowHostEffects({
       const viewport = flow.getViewport()
       const focus: PendingCanvasFocus = {
         nodeId,
+        ...(batch ? { batch } : {}),
         categoryId: target.categoryId || 'shots',
         viewport: { x: viewport.x, y: viewport.y, zoom: viewport.zoom },
       }
@@ -104,6 +106,19 @@ export function useGenerationCanvasReactFlowHostEffects({
       void flow.setViewport(decision.viewport, { duration: 0 })
       return
     }
+    if (pending?.batch) {
+      const inBatch = new Set(pending.batch)
+      const cards = nodes.filter((node) => inBatch.has(node.id)).sort((a, b) => Number(b.id === decision.node.id) - Number(a.id === decision.node.id))
+      useNodeExternalHighlightStore.getState().flashNodes(cards.map((node) => node.id))
+      const next = hostRef.current && resolveCanvasBatchViewport(cards.map((node) => {
+        const box = { ...safeNodePosition(node), ...resolveNodeVisualSize(node) }
+        return overviewBounds(box, box)
+      }), editingView(hostRef.current))
+      if (!next) return
+      cancelViewportAnimation()
+      animateViewportTo(next.zoom, { x: next.x, y: next.y }, 220)
+      return
+    }
     const size = resolveNodeVisualSize(decision.node)
     setFocusFlashNodeId(decision.node.id)
     if (focusFlashTimerRef.current !== null) window.clearTimeout(focusFlashTimerRef.current)
@@ -116,12 +131,16 @@ export function useGenerationCanvasReactFlowHostEffects({
     const host = hostRef.current
     if (host) {
       // 对焦框住的是「节点 + 选中后出现的生成框」，可见区要扣掉浮层（浮动 Agent 窗、迷你画面窗、缩放条、工具条）。
-      const view = editingView(host, selectedEditor(host, decision.node, flow.getViewport().zoom))
+      // 生成框只在选中时出现：只去看、没选中的，不给它留位置。
+      const selected = useGenerationCanvasStore.getState().selectedNodeIds
+      const editing = selected.length === 1 && selected[0] === decision.node.id
+      const view = editingView(host, editing ? selectedEditor(host, decision.node, flow.getViewport().zoom) : null)
       const position = safeNodePosition(decision.node)
       const next = resolveCanvasFocusViewport({
         node: { x: position.x, y: position.y, width: size.width, height: size.height },
         composer: composerFocusFootprint(decision.node.kind),
         view,
+        editing,
       })
       cancelViewportAnimation()
       animateViewportTo(next.zoom, { x: next.x, y: next.y }, 220)

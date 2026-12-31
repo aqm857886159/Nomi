@@ -29,7 +29,7 @@ const LOG_DIR = path.join(repoRoot, 'outputs', 'ci-e2e-chain')
 
 /**
  * 顺序照抄 .github/workflows/quality-gate.yml 的 desktop-linux job。
- * 改那边的顺序/命令时，check:quality-gate-workflow 的回归测试会逼这份表跟上——
+ * 改那边的顺序/命令时，check-quality-gate-workflow.node-test.mjs会逼这份表跟上——
  * 两份清单各写各的，就是下一个「本地跑的和 CI 跑的不是同一套」。
  */
 export const CI_E2E_CHAIN = Object.freeze([

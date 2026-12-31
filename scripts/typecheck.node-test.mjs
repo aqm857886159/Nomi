@@ -79,13 +79,10 @@ test('只有草稿的 IPC 调用选相应工程，手动和正式推送仍并发
   assert.equal(typecheckJobs(scan.argv, true), TYPECHECK_JOBS)
 })
 
-test('package.json：typecheck 走编排器；gates:contracts 里 typecheck 在、check:test-types 不再单列（由 typecheck 带起）', () => {
+test('package.json：typecheck 走编排器，测试的类型由它带起，不单列一道重跑', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
   assert.equal(pkg.scripts.typecheck, 'node ./scripts/typecheck.mjs')
-  assert.match(pkg.scripts['check:test-types'], /check-test-types\.mjs/)
-  const gates = pkg.scripts['gates:contracts'].split(/\s+/)
-  assert.ok(gates.includes('typecheck'))
-  assert.ok(!gates.includes('check:test-types'), 'check:test-types 已并入 typecheck，不许同时再跑一遍')
+  assert.equal(pkg.scripts['check:test-types'], undefined)
 })
 
 test('跨树只准一份整库类型检查，同时进来得等，失败或进程异常退出都不留锁', async () => {

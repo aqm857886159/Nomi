@@ -5,6 +5,7 @@
     "no-accent-outline": "noAccentOutline",
     "empty-node-ratios": "emptyNodeRatios",
     "node-pointer": "nodePointer",
+    "pointed-things": "pointedThings",
     "spend-card": "spendCard",
     "find-reference": "findReference",
     "creation-columns": "creationColumns",

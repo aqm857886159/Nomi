@@ -1,4 +1,5 @@
-// 供应商模型雷达（apimart / kie）—— **发现层**：确定性脚本，不含判断。
+// 供应商模型雷达（apimart / higgsfield）—— **发现层**：确定性脚本，不含判断。
+// 2026-12-31 用户拍板「KIE 不再接入增量新模型，存量旧连接保留兼容老用户」：雷达不再盯 docs.kie.ai。
 // 分诊与快照更新见 docs/engineering/daily-radars.md。
 //
 // 为什么是脚本不是 agent：「这家文档有没有多出一个模型」是**可判定的集合差**，不是判断题。
@@ -13,7 +14,7 @@
 //                                                文件名 = offlineFileName(url)，一家可有多份）
 //
 // 车道有两种（都是确定性集合差，都**不打生成调用**、不烧生成额度）：
-//   ① 文档车道（kie / apimart）：抓公开 llms.txt 索引，比对「文档里有几个模型页」。
+//   ① 文档车道（apimart）：抓公开 llms.txt 索引，比对「文档里有几个模型页」。
 //   ② LLM 车道（apimart-llm）：打 authenticated `GET /v1/models`，比对「供应商今天列了哪些 chat id」。
 //      为什么必须有它：文档索引的 texts 分区不盯（用户拍板只盯生图/生视频/音频），于是
 //      **退役的文本模型能在我们的 catalog 里躺着没人发现**——2026-09-06 实测 `deepseek-v3.2-think`
@@ -36,7 +37,7 @@ import { buildApimartHealthInventory, type ApimartHealthEntry } from "../electro
 import { billingKindForTaskKind, type CatalogState, type Mapping } from "../electron/catalog/types.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-/** 基线快照（apimart.json / kie.json）：进仓库，只由 --update-baseline 写。 */
+/** 基线快照（apimart.json）：进仓库，只由 --update-baseline 写。 */
 const SNAPSHOT_DIR = path.join(ROOT, "docs/research/model-radar");
 /**
  * 运行结果（latest.json / liveness.json）：**不进仓库**，和用户反馈雷达一样落在 intake 缓存目录（NOMI_INTAKE_CACHE 可改）。
@@ -123,37 +124,6 @@ export function stripLocale(pathname: string): string {
 const LINE_RE = /^-\s*(.*?)\[([^\]]+)\]\((https?:\/\/[^)]+)\)/;
 
 /**
- * kie：`- Image    Models > Seedream [标题](url): 描述`
- * - 分类来自行首面包屑（注意官方就是不规则空格 "Image    Models"，必须先塌空白）。
- * - **只收 `/market/` 下的页面**：那是模型市场；其余是端点文档。
- *   实测 `Suno API` 有 94 条，全是 `suno-api/generate-music`、`*-callbacks` 这类端点页，
- *   一条模型都没有——按分类收就是 94 条纯噪音。真正的 TTS 模型在 `market/elevenlabs/*`。
- */
-export function parseKie(text: string): RadarEntry[] {
-  const out: RadarEntry[] = [];
-  for (const line of text.split("\n")) {
-    const m = LINE_RE.exec(line.trim());
-    if (!m) continue;
-    const crumb = m[1].replace(/\s+/g, " ").trim().split(">")[0].trim().toLowerCase();
-    const url = m[3];
-    const pathname = stripLocale(new URL(url).pathname);
-    if (!pathname.startsWith("/market/")) continue; // 端点文档不是模型
-    const slug = pathname.replace(/^\/market\//, "").replace(/\.md$/i, "");
-    if (!slug || slug === "quickstart") continue;
-    const category = crumb.startsWith("image")
-      ? "image"
-      : crumb.startsWith("video")
-        ? "video"
-        : crumb.startsWith("music") || crumb.startsWith("audio")
-          ? "audio"
-          : null;
-    if (!category) continue; // chat 等不盯的类别
-    out.push({ vendor: "kie", category, slug, title: m[2].trim(), url });
-  }
-  return dedupe(out);
-}
-
-/**
  * apimart：`- [标题](url): 描述`，分类由 URL 路径段派生（`/api-reference/{images,videos,audios}/`）。
  * 每个模型一页 `.../<model>/generation.md`，故 slug 取模型段。
  */
@@ -221,7 +191,6 @@ function dedupe(entries: RadarEntry[]): RadarEntry[] {
 
 export type FetchText = (url: string) => Promise<string>;
 
-const KIE_INDEX_URL = "https://docs.kie.ai/llms.txt";
 const APIMART_INDEX_URL = "https://docs.apimart.ai/llms.txt";
 
 /** 索引跟进上限：现网只需 2 次（根 + en/api-manual）。超界 = 结构又大改，红着报，不无界爬。 */
@@ -363,7 +332,6 @@ export function parseHiggsfield(text: string): RadarEntry[] {
 }
 
 const PUBLIC_INDEXES: Record<string, VendorAdapter> = {
-  kie: { collect: async (fetchText) => parseKie(await fetchText(KIE_INDEX_URL)) },
   apimart: { collect: collectApimart },
 };
 

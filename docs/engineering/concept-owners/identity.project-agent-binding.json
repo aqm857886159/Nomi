@@ -17,11 +17,6 @@
     }
   ],
   "forbidden_derivations": [],
-  "identity_fields": [
-    "projectId",
-    "immutableProjectUuid",
-    "projectGeneration"
-  ],
   "allowed_consumers": [
     "electron/assets/assetWriteContext.ts",
     "electron/assets/projectInteractionCapture.ts",

@@ -1,7 +1,7 @@
 import { type JSX, cloneElement, isValidElement, memo, useId, useMemo, type ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPhoto } from '@tabler/icons-react'
-import { Streamdown, type Components, type PluginConfig } from 'streamdown'
+import { defaultRehypePlugins, Streamdown, type Components, type PluginConfig, type StreamdownProps } from 'streamdown'
 import { createCodePlugin } from '@streamdown/code'
 import { cjk } from '@streamdown/cjk'
 import { codeFenceTypeface } from './codeFenceTypeface'
@@ -97,7 +97,21 @@ function fenceOf(pre: FenceNode | undefined): { language: string; source: string
   return { language, source: text(code) }
 }
 
-function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, imageLabel: string): Components {
+/** 自己认得的链接由用的人画（助手回话里的「指到的东西」）；不认得就返回 null，照普通链接走。 */
+export type MarkdownLinkRenderer = (href: string, words: string) => JSX.Element | null
+
+/** 库自带的清洗只留网页协议，`nomi:` 会被整条抹掉：在它那份名单里添上这一种，其余照旧。 */
+const rehypePlugins: StreamdownProps['rehypePlugins'] = Object.entries(defaultRehypePlugins).map(([name, plugin]) => {
+  if (name !== 'sanitize' || !Array.isArray(plugin)) return plugin
+  const [sanitize, schema] = plugin as [never, { protocols?: { href?: string[] } }]
+  return [sanitize, { ...schema, protocols: { ...schema.protocols, href: [...(schema.protocols?.href ?? []), 'nomi'] } }]
+})
+
+const wordsOf = (node: unknown): string => typeof node === 'string' ? node
+  : Array.isArray(node) ? node.map(wordsOf).join('')
+    : isValidElement<{ children?: unknown }>(node) ? wordsOf(node.props.children) : ''
+
+function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, imageLabel: string, renderLink?: MarkdownLinkRenderer): Components {
   const pMy = compact ? 'my-1' : 'my-2'
   const hMt = compact ? 'mt-2.5' : 'mt-4'
   const hMb = compact ? 'mb-1' : 'mb-2'
@@ -123,6 +137,8 @@ function makeComponents(compact: boolean, profile: MarkdownProfile | undefined, 
     ol: ({ node: _n, ...p }) => <ol className={`list-decimal pl-5 ${pMy} ${bodyText}`} {...p} />,
     li: ({ node: _n, className, ...p }) => <li className={`${answer ? 'my-1' : 'my-0.5'} ${/task-list-item/.test(className || '') ? 'list-none' : ''}`.trim()} {...p} />,
     a: ({ node: _n, children, href = '', ...p }) => {
+      const own = renderLink?.(href, wordsOf(children))
+      if (own) return own
       const external = /^https?:\/\//i.test(href)
       const anchor = href.startsWith('#')
       if (!external && !anchor) return <span>{children}</span>
@@ -186,7 +202,7 @@ const plugins: PluginConfig = { code: createCodePlugin({ themes: [theme, theme] 
 const controls = { code: { copy: true, download: false }, table: false, image: false }
 
 export const NomiMarkdown = memo(function NomiMarkdown({
-  children, compact = false, profile, status = 'complete', copyLabel, imageLabel,
+  children, compact = false, profile, status = 'complete', copyLabel, imageLabel, renderLink,
 }: {
   children: string
   compact?: boolean
@@ -195,10 +211,12 @@ export const NomiMarkdown = memo(function NomiMarkdown({
   status?: V4AssistantStatus
   copyLabel?: string
   imageLabel?: string
+  /** 给一个模块里的常量函数：每次换新的会让整段重排。 */
+  renderLink?: MarkdownLinkRenderer
 }): JSX.Element {
   const { t } = useTranslation()
   const id = useId()
-  const components = useMemo(() => makeComponents(compact, profile, imageLabel ?? t('agentPanelV4.image')), [compact, profile, imageLabel, t])
+  const components = useMemo(() => makeComponents(compact, profile, imageLabel ?? t('agentPanelV4.image'), renderLink), [compact, profile, imageLabel, renderLink, t])
   const remarkRehypeOptions = useMemo(() => ({ clobberPrefix: `nomi-${id}-` }), [id])
   const normalizedChildren = useMemo(() => normalizeMarkdownHeadings(children), [children])
   // Code-block skin: Streamdown ships a card (border + header + bordered action pill) around a second bordered
@@ -207,7 +225,7 @@ export const NomiMarkdown = memo(function NomiMarkdown({
   // `data-nomi-code` (set by the `pre` adapter above) switches pasteable prose fences to the body typeface.
   return (
     <div className="min-w-0 [overflow-wrap:anywhere]">
-      <Streamdown components={components} plugins={plugins} controls={controls}
+      <Streamdown components={components} plugins={plugins} rehypePlugins={rehypePlugins} controls={controls}
         mode="streaming" isAnimating={status === 'streaming'} caret="block" parseIncompleteMarkdown={status !== 'complete'}
         skipHtml remarkRehypeOptions={remarkRehypeOptions} lineNumbers={false}
         codeBlockMaxHeight={0} tableMaxHeight={0}

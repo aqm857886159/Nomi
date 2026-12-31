@@ -7,7 +7,8 @@ import { compact, type CompactionResult, type SessionBeforeCompactEvent } from '
 import { isLaneFilmStateMessage, isLaneInputMessage, isLaneResumeMessage } from '../shared/agentLane/laneInputMessage.js';
 import type { LaneInputMessage } from '../shared/agentLane/laneDesktopContracts.js';
 import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
-import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/promptMentions.js';
+import { mentionInWords, pointedAsSent } from '../shared/pointedContext.js';
+import { projectPromptForSend } from '../shared/storyboard/promptMentions.js';
 import { toSemanticInput, verbMutates, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
@@ -238,8 +239,9 @@ export function formatCreatorWordsForCompaction(
     const edit = editsByTarget.get(entry.id);
     if (edit?.replacement === null) continue;
     const rawText = edit ? textFromMessageContent(edit.replacement.content) : textFromMessageContent(entry.message.content);
-    // 摘要里只有字、没有附件，@ 一律写成文件名：内部地址进了摘要，之后每次请求都会带着它发出去。
-    const text = projectPromptForSend(rawText.replace(/\r\n/g, '\n').trim(), [], mentionAsFileName);
+    // 摘要里只有字、没有附件，@ 一律写成文件名、指的东西写成号和名字：内部地址进了摘要，之后每次请求都会带着它发出去。
+    const asSent = pointedAsSent(isLaneInputMessage(entry.message) ? entry.message.details?.contextSnapshot : undefined);
+    const text = projectPromptForSend(rawText.replace(/\r\n/g, '\n').trim(), [], (url) => mentionInWords(url) + (asSent[url]?.name ? `「${asSent[url].name}」` : ''));
     if (!text) continue;
     turn += 1;
     const fullLine = `- 第 ${turn} 句：${text}`;
