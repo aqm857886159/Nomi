@@ -1,3 +1,4 @@
+import { userFailureText } from '../../observability/userText'
 import React from 'react'
 import i18n from '../../../i18n'
 import { notify } from '../../../ui/notificationPolicy'
@@ -97,5 +98,5 @@ export function runTextPreset(nodeId: string, id: TextProcessPresetId, present: 
   const blocked = presetBlockReason(node, state, id)
   if (blocked) return say(i18n.t(blocked === 'needImage' ? 'generationCommon.textProcess.needImage' : 'generationCommon.textProcess.needText'))
   state.updateNode(nodeId, { meta: { ...(node.meta || {}), textGenPreset: id } })
-  void writeFromPress(nodeId).catch((error: unknown) => say(error instanceof Error ? error.message : String(error)))
+  void writeFromPress(nodeId).catch((error: unknown) => say(userFailureText('generationCommon.batchPlan.runFailed', error)))
 }

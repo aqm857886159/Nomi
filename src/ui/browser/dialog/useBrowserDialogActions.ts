@@ -1,3 +1,4 @@
+import { userFailureText } from '../../../workbench/observability/userText'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { withProjectAction } from '../../../workbench/project/projectCanvasReadSurface'
@@ -144,7 +145,7 @@ export function useBrowserDialogActions({
           }
           setLastError(null)
         } catch (error) {
-          setLastError(error instanceof Error ? error.message : t('browserAssets.viewCreateFailed'))
+          setLastError(userFailureText('browserAssets.viewCreateFailed', error))
         }
       }
       const tab: BrowserTab = {
@@ -185,7 +186,7 @@ export function useBrowserDialogActions({
         }
         setLastError(null)
       } catch (error) {
-        setLastError(error instanceof Error ? error.message : '浏览器视图创建失败')
+        setLastError(userFailureText('browserAssets.viewCreateFailed', error))
       }
       setTabs((current) =>
         current.map((item) =>
@@ -403,7 +404,7 @@ export function useBrowserDialogActions({
         tags: ['网页选中文字'],
       })
         .then(() => showFeedback(event.tabId, translate('browserAssets.savedToPromptLibraryToast')))
-        .catch((error) => showFeedback(event.tabId, translate('browserAssets.saveToPromptLibraryFailed', { error: error instanceof Error ? error.message : String(error) })))
+        .catch((error) => showFeedback(event.tabId, userFailureText('generationCommon.savePrompt.saveFailed', error)))
     })
   }, [activeTabIdRef, browserBridge])
 

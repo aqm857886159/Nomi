@@ -5994,6 +5994,10 @@
       "reason": "失败话术：错误归类、叙述与按镜头认领文案"
     },
     {
+      "path": "src/workbench/observability/userText.ts",
+      "reason": "Nomi 操作失败短提示只读分类决定与产品词条，保留提交状态，隔离原始诊断"
+    },
+    {
       "path": "src/workbench/sidebar/CategoryItem.tsx",
       "reason": "素材 / 分组侧栏"
     },

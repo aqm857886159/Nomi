@@ -6,7 +6,6 @@ const CASES: Array<{ key: string; options: Record<string, unknown>; zh: string; 
   { key: 'generationCommon.clipboard.importFailed', options: { count: 2 }, zh: '2 个媒体导入失败' },
   { key: 'generationCommon.runner.unsupportedNodeKind', options: { kind: 'x' }, zh: '暂不支持「x」类型节点的生成' },
   { key: 'generationCommon.runner.upstreamFailed', options: { title: 'A' }, zh: '上游「A」本批生成失败,本节点未执行' },
-  { key: 'generationCommon.runner.relayFrameFailed', options: { reason: 'r' }, zh: '视频接力抽帧失败：r' },
   { key: 'generationCommon.runner.videoNodeNeedsUpstream', options: {}, zh: '视频节点缺少上游真实图片或视频资产 URL。', whole: '请先生成或选择首帧/参考图后再生成视频。' },
   { key: 'generationCommon.runner.noProviderForModel', options: { brand: 'B' }, zh: '当前没有已连接的供应商提供「B」模型。请重新连接原供应商，或在该节点上改选一个已连接供应商的模型。' },
   { key: 'generationCommon.runner.relayNoExtractor', options: {}, zh: '视频接力失败：当前环境不支持', whole: '抽帧（需桌面端）' },
@@ -26,6 +25,16 @@ const CASES: Array<{ key: string; options: Record<string, unknown>; zh: string; 
 ]
 
 describe('模板串迁进词典：中文逐字不变，英文无汉字', () => {
+  it.each(['zh-CN', 'en'] as const)('抽帧标题不再把旧的诊断参数插入 %s', locale => {
+    const t = i18n.getFixedT(locale)
+    const key = 'generationCommon.runner.relayFrameFailed'
+    const detail = 'PRIVATE.mp4'
+    const title = t(key, { reason: detail, message: detail, error: detail })
+    expect(title).toBe(t(key))
+    expect(title).not.toMatch(/PRIVATE|\{\{|^generationCommon\./)
+    if (locale === 'en') expect(title).not.toMatch(/[㐀-鿿]/)
+    else expect(title).toContain('抽帧')
+  })
   for (const { key, options, zh, whole } of CASES) {
     it(key, () => {
       // 无插值的整句不在测试里抄第二份（check:test-copy-literals）：拆成两段拼回去逐字比。

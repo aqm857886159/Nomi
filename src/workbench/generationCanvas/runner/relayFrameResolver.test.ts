@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '../../../i18n'
+import { classifyGenerationError } from '../../observability/classifyError'
 import { applyRelayFirstFrame } from './relayFrameResolver'
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
 import { getDesktopBridge } from '../../../desktop/bridge'
@@ -77,10 +79,17 @@ describe('applyRelayFirstFrame — 视频接力帧（唯一消费 relayFromVideo
   })
 
   it('③ 抽帧抛错 → 透传人话错误，绝不冒充（firstFrameUrl 仍空）', async () => {
-    const extractFrame = vi.fn().mockRejectedValue(new Error('ffmpeg 抽帧失败'))
+    const detail = 'ffmpeg: EIO C:/fixture/protected-path.mp4'
+    const extractFrame = vi.fn().mockRejectedValue(new Error(detail))
     mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
     const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4' })
-    await expect(applyRelayFirstFrame(r, 'p')).rejects.toThrow(/视频接力抽帧失败/)
+    const caught: unknown = await applyRelayFirstFrame(r, 'p').catch(error => error)
+    if (!(caught instanceof Error)) throw new Error('expected a frame extraction error')
+    const report = classifyGenerationError(caught.message)
+    expect(report.kind).toBe('local-processing')
+    expect(report.reason).toContain(i18n.t('generationCommon.runner.relayFrameFailed'))
+    expect(report.reason).not.toContain('protected-path')
+    expect(report.raw).toContain(detail)
     expect(r.firstFrameUrl).toBeUndefined()
   })
 
