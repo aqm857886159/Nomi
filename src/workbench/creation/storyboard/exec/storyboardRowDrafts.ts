@@ -32,6 +32,7 @@ import {
 } from '../../../generationCanvas/agent/availableModels'
 import { validateReferenceEdge } from '../../../generationCanvas/agent/referenceEdgeCapability'
 import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../../electron/shared/canvas/plannedNodeMeta'
+import { completeNodeModelRecord, preloadNodeModelRecords } from '../../../generationCanvas/nodes/nodeModelRecord'
 import { resolveCanvasReferenceConnection } from '../../../generationCanvas/model/canvasReferenceConnection'
 import { connectNodes } from '../../../generationCanvas/model/graphOps'
 import { normalizeParameterEdges, readParameterReferenceSlots } from '../../../generationCanvas/model/parameterReferenceSlots'
@@ -323,7 +324,8 @@ export async function anchorCardArgs(ctx: StoryboardRowDraftContext, anchor: Pla
  * 只记了模型名的旧镜头落哪家 = 模型框回显的那家：同一个判定口 + 同一份用户供应商顺序。
  */
 export async function liveModelEntryIndex(): Promise<ModelEntries> {
-  return buildModelEntryIndex(await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
+  const [entries, preference] = await Promise.all([listAvailableModelsForAgent(), getVendorPreference(), preloadNodeModelRecords()])
+  return buildModelEntryIndex(entries, preference.orderedVendorKeys)
 }
 
 /** 整批共用一份模型索引，真用到才读。 */
@@ -341,7 +343,7 @@ function plannedNode(node: PlanCreatedNode, entries: ModelEntries): GenerationCa
     title: node.title,
     prompt: node.prompt,
     position: { x: 0, y: 0 },
-    meta: plannedNodeMetaOf(node, entries),
+    meta: completeNodeModelRecord(plannedNodeMetaOf(node, entries) ?? {}, node.kind as GenerationCanvasNode['kind']),
   }
 }
 

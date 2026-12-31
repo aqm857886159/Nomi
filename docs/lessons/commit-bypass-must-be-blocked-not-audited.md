@@ -9,9 +9,9 @@
 
 |  | commit 阶段 | push 阶段 |
 |---|---|---|
-| 拦错了，代价多大 | **零**——去掉那几个字符重跑一次，工作树原封不动 | 大——远落后分支要追平 main，本地 push 的 15-88MB diff 会撞 ponytail `ENOBUFS`（见 [stale-branch-merge-use-update-branch](stale-branch-merge-use-update-branch.md)），此时绕口是**合法**动作 |
+| 拦错了，代价多大 | **零**——去掉那几个字符重跑一次，工作树原封不动 | 当时大：落后很多的分支推上去会撞体积上限，只能绕。2026-09-15 起那个上限没有了 |
 | 放过了，代价多大 | **不可逆**——`scripts/check-no-secrets.mjs` 扫的是微信聊天记录 / `db_key` / 私有配置，一旦进 git 历史就是永久的，push 到公开 GitHub 后洗不掉 | 可补救——远端分支还能改；而且有 `.claude/push-bypass.log` 一条条记着谁绕的、哪棵树、哪个 SHA |
-| 有没有合法场景 | **没有**。没有任何理由需要「先偷偷提交，事后解释」 | 有（上面那条并线） |
+| 有没有合法场景 | **没有**。没有任何理由需要「先偷偷提交，事后解释」 | 当时有（上面那条）；现在没有，推送也不许 `--no-verify` |
 | 于是 | **拒绝** | **留痕 + 审计** |
 
 一句话：**有合法场景的地方才配用审计；没有合法场景的地方，审计只是把拦截的责任推给未来的自己**。
@@ -57,4 +57,4 @@
 
 **出处**：`scripts/claude-hooks/commit-bypass-check.sh`、`scripts/claude-hooks/commit-bypass-check.node-test.mjs`、`scripts/claude-hooks/_bash-command-analysis.sh`（第 4、5 列 = 全局 `-c` 配置与前置环境赋值）；对照 `docs/fixes/2026-09-03-push-bypass-audit-trail.root-cause.json`。
 
-**相关**：[gate-stamps-must-be-keyed-to-tree-and-head](gate-stamps-must-be-keyed-to-tree-and-head.md)、[stale-branch-merge-use-update-branch](stale-branch-merge-use-update-branch.md)、[dead-selector-lies-both-ways](dead-selector-lies-both-ways.md)
+**相关**：[gate-stamps-must-be-keyed-to-tree-and-head](gate-stamps-must-be-keyed-to-tree-and-head.md)、[dead-selector-lies-both-ways](dead-selector-lies-both-ways.md)

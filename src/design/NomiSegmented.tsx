@@ -33,8 +33,8 @@ export type NomiSegmentedProps = {
   className?: string
   /** 每个分段项的附加类（如比例组统一双行高，保证图形/文字跨项对齐）。 */
   itemClassName?: string
-  /** compact = 28px item height for dense canvas controls; default = 32px. */
-  density?: 'compact' | 'default'
+  /** compact = 28px item height for dense canvas controls; default = 32px; row = 整个控件 28px（项 24 + 外圈 2），和 28 高的按钮排一行时用。 */
+  density?: 'row' | 'compact' | 'default'
   /**
    * fill（默认）= 撑满父容器宽、超宽换行——参数面板用；
    * content = 按内容收缩成一行、各项仍等宽——放在 flex 工具条 / 绝对定位的浮层里用。
@@ -75,7 +75,7 @@ export function NomiSegmented({
     // content: 单行 auto-flow column + auto-columns 1fr——宽度由最宽一项决定、各列等宽，不依赖父容器宽度。
     // 尺寸走 inline style 不用任意值类：dev 的 tailwind 生成缓存可能缺新类 → 布局静默塌（栽过两次）。
     <div
-      className={cn('grid rounded-nomi bg-nomi-ink-05 p-1 gap-1', className)}
+      className={cn('grid rounded-nomi bg-nomi-ink-05', density === 'row' ? 'p-0.5 gap-0.5' : 'p-1 gap-1', className)}
       style={fit === 'content' ? CONTENT_STYLE : fit === 'column' ? COLUMN_STYLE : fit === 'pairs' ? PAIRS_STYLE : FILL_STYLE}
       role={isToggle ? 'group' : 'radiogroup'}
       aria-label={ariaLabel}
@@ -94,9 +94,10 @@ export function NomiSegmented({
             onClick={() => { if (!on || allowReselect) onChange(option.value) }}
             // 换行点走 inline style 不用任意值类（与上面尺寸同理：dev 的 tailwind 缓存可能缺新类）。
             // 长模型文件名没有空格可断，不给 anywhere 就会横着溢出格子。
-            style={{ minHeight: density === 'compact' ? 28 : 32, ...(fit === 'column' ? { overflowWrap: 'anywhere' } : {}) }}
+            style={{ minHeight: density === 'row' ? 24 : density === 'compact' ? 28 : 32, ...(fit === 'column' ? { overflowWrap: 'anywhere' } : {}) }}
             className={cn(
-              'px-2 py-1 rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0',
+              density === 'row' ? 'px-2 py-0.5' : 'px-2 py-1',
+              'rounded-nomi-sm border-0 text-caption cursor-pointer min-w-0',
               'inline-flex flex-col items-center justify-center gap-1 font-[inherit]',
               // 一列时每项是一整行：文字左对齐、读不完就换行（居中的长文件名是另一种乱）。
               fit === 'column' && 'flex-row items-center justify-start gap-2 text-left',
