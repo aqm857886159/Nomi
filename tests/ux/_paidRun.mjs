@@ -475,6 +475,8 @@ export async function openPaidWalk(script, name, models, deps = {}) {
   // env-key 路：被测 App 的环境里把 key 这一项清成空串——key 只留在本进程的闭包里，子进程（含它的崩溃转储、诊断包）拿不到。
   const childEnv = {
     NOMI_WALK_ALLOW_ORIGINS: allow.join(','), NOMI_WALK_NET_LOG: netLog,
+    // 装好的包里烤着用量统计的地址，开发形态没有：不关掉，它一往外报就被闸挡下、App 当场关，走查的用量也不该混进真统计里。
+    NOMI_INTAKE_ENDPOINT: '', NOMI_INTAKE_TOKEN: '',
     ...(recordAllowedBodies ? { NOMI_WALK_NET_BODIES: '1' } : {}),
     ...Object.fromEntries(ENV_KEY_VENDORS.map(({ variable }) => [variable, ''])),
     ...standIn?.env,

@@ -666,6 +666,7 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     const paid = await openAndLock(deps, noKeyEnv(root))
     expect(paid.rehearsal).toBe('no-key')
     expect(seen.options.env.NOMI_WALK_ALLOW_ORIGINS).toBe('')
+    expect(seen.options.env.NOMI_INTAKE_ENDPOINT, '装好的包不往外报用量').toBe('')
     expect(seen.options.env.APIMART_API_KEY).toBe('')
     expect(paid.walk.report.networkAllowlist).toEqual([])
     expect(paid.walk.report.rehearsal.judgedAgainst).toContain('https://api.apimart.ai')
