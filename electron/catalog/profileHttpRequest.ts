@@ -16,13 +16,19 @@ import { requestJson } from "../vendor/vendorHttp";
 import { vendorAuthSpec } from "./vendorAuthSpec";
 import { endpoint } from "../vendorEndpoint";
 import { extractVendorExtraHeaders } from "./catalogStore";
-import { prepareHeadlessTaskParams, sendRouteFor, taskTemplateParams, type SendRoute } from "./taskParams";
+import { prepareHeadlessTaskParams, sendRouteFor, taskTemplateParams, variantFromRequestExtras, type SendRoute } from "./taskParams";
 import { projectOutboundPrompt } from "./taskParamsReferences";
 import { resolveCustomCallExecution, type ResolvedCustomCallExecution } from "./customCallMode";
 import { modelReferenceSelection } from "./modelCatalogListing";
 import type { ParameterReferenceSelection } from "./parameterReferenceContract";
-import { applyParamMap, assertTranslatedImageSize, needsImageSizePreflight } from "./paramTranslate";
+import { applyParamMap, assertTranslatedImageSize, needsImageSizePreflight, ratioResToOpenAiSize } from "./paramTranslate";
 import { connectionWireModel, noMappingWireModel } from "../shared/modelArchetypes/wireModelIdentity";
+import { ASPECT_RATIO_META_KEYS, isAutoOptionValue } from "../shared/aspectRatioValue";
+import { OUTPUT_COUNT_KEYS, taskRequestOutputCount } from "../shared/contracts/vendorPricePreview";
+import { resolveModelArchetype, type ModelArchetype } from "../shared/modelArchetypes";
+import { modeWhenUnrecorded } from "../shared/modelArchetypes/modeParams";
+import { GENERIC_REFERENCE_KEYS } from "../shared/modelArchetypes/referenceKeys";
+import { findArchetypeMode } from "../shared/videoCapabilities/sampleMode";
 import { isComfyuiVendor, type HttpOperation, type Mapping, type Model, type Vendor } from "./types";
 import { normalizeComfyuiBaseUrl } from "../comfyui/endpointResolver";
 import { firstString, isJsonRecord, trim } from "../jsonUtils";
@@ -154,9 +160,146 @@ export async function sendProfileJson(
   return requestJson(vendor, apiKey, transport.method, transport.url, transport.headers, transport.query, payload, signal, options);
 }
 
+const NO_MAPPING_FALLBACK_TOP_LEVEL_KEYS: ReadonlySet<string> = new Set([
+  "model",
+  "prompt",
+  "size",
+  "seed",
+  "n",
+  "response_format",
+  "width",
+  "height",
+  ...OUTPUT_COUNT_KEYS,
+  ...ASPECT_RATIO_META_KEYS,
+]);
+
+const PIXEL_SIZE_RE = /^(\d+)\s*[x×*]\s*(\d+)$/i;
+const RATIO_TEXT_RE = /^\d+\s*[:：]\s*\d+$/;
+
 /**
- * 没有 mapping 时的图片兜底提交（旧路，键形状由 taskParams.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死，两处必须同构）。
- * 请求体在这里按固定形状组装、直接出网，不经调用方的手。
+ * 这个无 mapping 出图模型在卡上声明了哪些参数键（与渲染层 resolveRenderedControls / parseParameterControl 同口径）：
+ * 命中档案取该方式的 mode.params[].key；否则取 meta.parameterControls/parameters 里每项的
+ * `key ?? name ?? binding ?? field`（卡上 parameterControlChangePatch 存值与发出去都用这同一个键名）。
+ */
+function declaredFallbackControlKeys(model: Model, request: TaskRequest): string[] {
+  const variant = (every: ModelArchetype) => variantFromRequestExtras(every, request.extras, model.modelKey);
+  const archetype = resolveModelArchetype(
+    { modelKey: model.modelKey, modelAlias: model.modelAlias, vendorKey: model.vendorKey, meta: model.meta },
+    { variant },
+  );
+  if (archetype) {
+    const modeId = extractRequestModeId(request.extras);
+    const mode = findArchetypeMode(archetype, modeId) ?? modeWhenUnrecorded(archetype, request.kind, model.vendorKey);
+    return mode ? mode.params.map((param) => param.key) : [];
+  }
+  if (!isJsonRecord(model.meta)) return [];
+  const raw = Array.isArray(model.meta.parameterControls)
+    ? model.meta.parameterControls
+    : Array.isArray(model.meta.parameters)
+      ? model.meta.parameters
+      : [];
+  const keys = raw
+    .map((entry) => (isJsonRecord(entry) ? firstString(entry.key, entry.name, entry.binding, entry.field) : ""))
+    .filter(Boolean);
+  if (isJsonRecord(model.meta.imageOptions)) {
+    const opts = model.meta.imageOptions;
+    if (Array.isArray(opts.resolutionOptions) && opts.resolutionOptions.length > 0 && !keys.includes("resolution")) {
+      keys.push("resolution");
+    }
+  }
+  return [...new Set(keys)];
+}
+
+function hasLegacyImageSizeMeta(meta: unknown): boolean {
+  if (!isJsonRecord(meta)) return false;
+  return Boolean(meta.imageOptions || (Array.isArray(meta.sizes) && meta.sizes.length > 0));
+}
+
+function resolveNoMappingFallbackCount(declared: readonly string[], request: TaskRequest): number {
+  const key = declared.find((candidate) => (OUTPUT_COUNT_KEYS as readonly string[]).includes(candidate));
+  return key ? taskRequestOutputCount(request, { declaredControlKey: key }) : 1;
+}
+
+function resolveNoMappingFallbackSize(
+  declared: readonly string[],
+  model: Model,
+  request: TaskRequest,
+): { size: string | undefined; consumedResolution: boolean } {
+  if (request.width && request.height) return { size: `${request.width}x${request.height}`, consumedResolution: false };
+  const aspectKeySet: ReadonlySet<string> = new Set(ASPECT_RATIO_META_KEYS);
+  if (!hasLegacyImageSizeMeta(model.meta) && !declared.some((key) => aspectKeySet.has(key))) {
+    return { size: undefined, consumedResolution: false };
+  }
+  const extras = request.extras || {};
+  const rawSize = firstString(extras.size);
+  const pixelMatch = rawSize.match(PIXEL_SIZE_RE);
+  if (pixelMatch) return { size: `${pixelMatch[1]}x${pixelMatch[2]}`, consumedResolution: false };
+  const ratioCandidate = firstString(extras.aspect_ratio, extras.aspectRatio, rawSize);
+  if (RATIO_TEXT_RE.test(ratioCandidate)) {
+    const resolution = firstString(extras.resolution) || undefined;
+    const translated = ratioResToOpenAiSize([ratioCandidate.replace("：", ":"), resolution], request.kind);
+    return { size: translated, consumedResolution: Boolean(translated && resolution) };
+  }
+  if (rawSize && !isAutoOptionValue(rawSize)) return { size: rawSize, consumedResolution: false };
+  return { size: undefined, consumedResolution: false };
+}
+
+function resolveNoMappingFallbackSeed(declared: readonly string[], request: TaskRequest): number | undefined {
+  if (typeof request.seed === "number" && Number.isFinite(request.seed)) return request.seed;
+  if (!declared.includes("seed")) return undefined;
+  const raw = request.extras?.seed;
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw === "string" && raw.trim()) {
+    const parsed = Number(raw.trim());
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
+/**
+ * 无 mapping 出图兜底的白名单筛选：只取该模型声明过的参数里用户真填了值的项，
+ * 排除已升至顶层的字段、参考载体键，以及已随比例折进 size 的 resolution。
+ */
+function declaredNoMappingFallbackParams(
+  declared: readonly string[],
+  extras: Record<string, unknown> | undefined,
+  options: { consumedResolution: boolean },
+): Record<string, unknown> {
+  const outbound: Record<string, unknown> = {};
+  if (!extras || declared.length === 0) return outbound;
+  for (const key of declared) {
+    if (NO_MAPPING_FALLBACK_TOP_LEVEL_KEYS.has(key)) continue;
+    if (GENERIC_REFERENCE_KEYS.has(key)) continue;
+    if (options.consumedResolution && key === "resolution") continue;
+    const value = extras[key];
+    // 声明了但空着（`quality: ""`）不发：严格的中转会拒。
+    if (value !== undefined && value !== "") outbound[key] = value;
+  }
+  return outbound;
+}
+
+/** 构造无 mapping 时的图片兜底请求体（与 NO_MAPPING_FALLBACK_BODY 同源，白名单放行声明参数）。 */
+export function buildNoMappingImageFallbackBody(input: { model: Model; request: TaskRequest }): Record<string, unknown> {
+  const { model, request } = input;
+  const declared = declaredFallbackControlKeys(model, request);
+  const { size, consumedResolution } = resolveNoMappingFallbackSize(declared, model, request);
+  const seed = resolveNoMappingFallbackSeed(declared, request);
+  const n = resolveNoMappingFallbackCount(declared, request);
+  const outbound = declaredNoMappingFallbackParams(declared, request.extras, { consumedResolution });
+  return {
+    ...outbound,
+    model: noMappingWireModel(model, request), // 线上模型名只问 owner（wireModelIdentity）
+    prompt: request.prompt,
+    ...(size !== undefined ? { size } : {}),
+    ...(seed !== undefined ? { seed } : {}),
+    n,
+    response_format: "url",
+  };
+}
+
+/**
+ * 没有 mapping 时的图片兜底提交（旧路，核心键形状由 taskParamsGuard.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死）。
+ * 请求体只按白名单带该模型声明过的参数（选定的张数、尺寸与其余声明项），未声明的内部字段结构上绝不外发。
  */
 export async function sendNoMappingImageFallback(input: { vendor: Vendor; model: Model; apiKey: string; request: TaskRequest }): Promise<unknown> {
   const { vendor, model, apiKey, request } = input;
@@ -167,15 +310,7 @@ export async function sendNoMappingImageFallback(input: { vendor: Vendor; model:
     ...(fallbackExtraHeaders || {}),
   };
   return requestJson(vendor, apiKey, "POST", endpoint(vendor, "/v1/images/generations"), fallbackHeaders, {},
-    {
-      model: noMappingWireModel(model, request), // 线上模型名只问 owner（wireModelIdentity）
-      prompt: request.prompt,
-      size: request.width && request.height ? `${request.width}x${request.height}` : undefined,
-      seed: request.seed,
-      n: 1,
-      response_format: "url",
-      extras: request.extras,
-    },
+    buildNoMappingImageFallbackBody({ model, request }),
     undefined,
     { paidSubmit: true },
   );
