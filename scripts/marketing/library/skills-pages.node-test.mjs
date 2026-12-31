@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { shared } from '../content.mjs'
 import { loadSiteData } from './data.mjs'
+import { renderMarkdown } from './markdown.mjs'
 import { loadSkillReferences, renderReferenceSubpage, renderSkillMarkdown } from './skill-references.mjs'
 import { CREATOR_STAGES, classifySkillStage, skillStages, totalSiteSkills } from './skill-stages.mjs'
 import { renderSkillDetail, renderSkillIndex } from './skills-pages.mjs'
@@ -135,4 +136,10 @@ test('技能附属资料在页内阅读、共用 noindex 小页、正文互引�
   assert.match(rendered.html, /不存在/)
   assert.equal(missing.length, 1)
   assert.equal(missing[0].target, 'references/does-not-exist.md')
+})
+
+// 随 0.26 露面的「全资产大师」原文拿 80 个等号画线，手机上把页面撑出 530px，上线会被拦下。
+test('原文里拿一排等号画的线不当成字写出来；句子里的等号照旧', () => {
+  assert.equal(renderMarkdown(`正文\n\n${'='.repeat(80)}\n`).html, '<p>正文</p>\n')
+  assert.equal(renderMarkdown('## 一\n\n1 = 1').html, '<h2 id="一">一</h2>\n<p>1 = 1</p>\n')
 })

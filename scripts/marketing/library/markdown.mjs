@@ -21,6 +21,8 @@ export function renderMarkdown(markdown, { idPrefix = '', resolveLink = null, re
       html({ text }) {
         return escapeText(text)
       },
+      // 原文里拿一排等号画的线，Markdown 不认，会当成一段字；页面自己有分隔线，不画第二道。
+      paragraph: ({ text }) => /^=+$/.test(text.trim()) ? '' : false,
       heading({ tokens, depth }) {
         const inner = this.parser.parseInline(tokens)
         const plain = inner.replace(/<[^>]+>/g, '')
