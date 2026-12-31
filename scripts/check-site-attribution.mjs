@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { listHtmlFiles, parseAttributes, readRelative, rootFromArgs, visibleText } from './marketing/html-scan.mjs'
 import { authorCredit } from './marketing/library/common.mjs'
 import { collectionsWithPages, libraryPaths } from './marketing/library/data.mjs'
+import { promptGroups } from './marketing/library/prompt-entries.mjs'
 import { outputPathFromRoute } from './marketing/routes.mjs'
 import { localizedPath } from './marketing/shell.mjs'
 
@@ -64,7 +65,7 @@ function checkPage({ pages, pagePath, label, sourceUrl, author, license, license
   }
 }
 
-export function findAttributionProblems({ data, pages }) {
+export function findAttributionProblems({ data, pages, groups = promptGroups(data, 'zh-CN') }) {
   const problems = []
   for (const item of data.library) {
     if (!VETTED_LICENSES.has(item.license)) problems.push(`${item.name}: 许可证 ${JSON.stringify(item.license)} 没有读过条款，不能转载全文（只放标题和出处链接，或读过条款后加进 VETTED_LICENSES）`)
@@ -73,36 +74,36 @@ export function findAttributionProblems({ data, pages }) {
     if (!VETTED_LICENSES.has(collection.license)) problems.push(`合集 ${collection.id}: 许可证 ${JSON.stringify(collection.license)} 没有读过条款，不能转载全文`)
   }
 
+  const promptPath = new Map(groups.flatMap((group) => group.entries.map((entry) => [entry.name, entry.path])))
   for (const item of data.library) {
     if (item.license === 'AGPL-3.0-only' || !VETTED_LICENSES.has(item.license)) continue
-    const routes = item.kind === 'skill'
-      ? [libraryPaths.skill(item.name)]
-      : [libraryPaths.effectGroup(item.groupId), libraryPaths.skill(item.name)]
-    for (const route of routes) {
-      for (const locale of LOCALES) {
-        checkPage({
-          pages,
-          pagePath: outputPathFromRoute(localizedPath(locale, route)),
-          label: `${item.kind === 'skill' ? '技能' : '效果'} ${item.name}（${locale}）`,
-          sourceUrl: item.source.url,
-          author: item.source.author,
-          license: item.license,
-          licenseText: item.licenseText,
-          problems,
-        })
-      }
+    const route = item.kind === 'skill' ? libraryPaths.skill(item.name) : promptPath.get(item.name)
+    for (const locale of LOCALES) {
+      checkPage({
+        pages,
+        pagePath: outputPathFromRoute(localizedPath(locale, route)),
+        label: `${item.kind === 'skill' ? '技能' : '提示词'} ${item.name}（${locale}）`,
+        sourceUrl: item.source.url,
+        author: item.source.author,
+        license: item.license,
+        licenseText: item.licenseText,
+        problems,
+      })
     }
   }
 
-  for (const collection of collectionsWithPages(data)) {
+  // 合集的类目页和里面每一条自己的页，都要写明原仓库和许可证。
+  for (const { collection, path: route, entries } of groups.filter((group) => group.collection)) {
     if (!VETTED_LICENSES.has(collection.license)) continue
     for (const locale of LOCALES) {
-      const pagePath = outputPathFromRoute(localizedPath(locale, libraryPaths.collection(collection.id)))
-      const html = pages.get(pagePath)
-      const label = `合集 ${collection.id}（${locale}）`
-      if (html === undefined) problems.push(`${label}: 页面 ${pagePath} 不存在`)
-      else if (!attributionBlocks(html).some((block) => block.links.includes(collection.sourceUrl) && block.licenses.includes(collection.license))) {
-        problems.push(`${label}: ${pagePath} 上没有出处块同时带着原仓库链接 ${collection.sourceUrl} 和许可证 ${collection.license}`)
+      for (const target of [route, ...entries.map((entry) => entry.path)]) {
+        const pagePath = outputPathFromRoute(localizedPath(locale, target))
+        const html = pages.get(pagePath)
+        const label = `合集 ${collection.id}（${locale}）`
+        if (html === undefined) problems.push(`${label}: 页面 ${pagePath} 不存在`)
+        else if (!attributionBlocks(html).some((block) => block.links.includes(collection.sourceUrl) && block.licenses.includes(collection.license))) {
+          problems.push(`${label}: ${pagePath} 上没有出处块同时带着原仓库链接 ${collection.sourceUrl} 和许可证 ${collection.license}`)
+        }
       }
     }
   }

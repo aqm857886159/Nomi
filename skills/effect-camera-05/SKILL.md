@@ -1,6 +1,6 @@
 ---
 name: effect-camera-05
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求仰拍起势时使用。
+description: "低机位仰视拍出人物高大与压迫感，适合英雄出场或气势拉满的瞬间。 用户要求仰拍起势时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 仰拍起势
         en: Low-angle hero
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Low-angle hero: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "低机位仰视拍出人物高大与压迫感，适合英雄出场或气势拉满的瞬间。"
+        en: "Shoot from low down so the subject towers over the frame. Made for entrances."
       appliesTo:
       - video
       group:

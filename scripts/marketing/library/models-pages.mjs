@@ -27,7 +27,8 @@ import {
   renderPriceAndCautionsSection,
   renderPromptsSection,
 } from './model-detail-sections.mjs'
-import { phonebarObserverJs, renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
+import { renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
+import { phonebarJs } from './phonebar.mjs'
 import { libraryCss, modelCss } from './styles.mjs'
 import { selectWorksForLocale } from './works.mjs'
 
@@ -341,7 +342,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 
   const main = [topHtml, tocHtml, scoresHtml, promptsHtml, priceSectionHtml, faqHtml, detailsHtml, bottomBandHtml].filter(Boolean).join('\n')
 
-  const extraScripts = [phonebarObserverJs(), ...(works.mode === 'none' ? [] : [worksWallClientJs()])]
+  const extraScripts = [phonebarJs(), ...(works.mode === 'none' ? [] : [worksWallClientJs()])]
 
   const canonical = `${runtimeFacts.siteUrl}${path}`
   const article = {

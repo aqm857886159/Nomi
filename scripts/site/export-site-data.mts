@@ -273,8 +273,20 @@ async function exportLibrary(media: MediaEntry[], releasedVersion: string | null
 
 // ---------- 公开合集与表情预设 ----------
 
+/** 软件自带、官网不放的两条：一条拿在世的政客开玩笑，一条拿影视里女角色洗澡当场景。软件里删掉时会在这里报错，连这份名单一起删。 */
+const NOT_ON_SITE = [
+  { sourceId: "imgedify-gpt4o", title: "讽刺漫画" },
+  { sourceId: "imgedify-gpt4o", title: "微型立体场景呈现" },
+];
+
 function exportCollections() {
-  const seed = JSON.parse(fs.readFileSync(path.join(root, "electron/promptLibrary/promptLibrarySeed.json"), "utf8")) as Array<{ title: string; prompt: string; sourceId: string }>;
+  const bundled = JSON.parse(fs.readFileSync(path.join(root, "electron/promptLibrary/promptLibrarySeed.json"), "utf8")) as Array<{ title: string; prompt: string; sourceId: string }>;
+  const withheld = new Set(NOT_ON_SITE.map(({ sourceId, title }) => {
+    const found = bundled.filter((item) => item.sourceId === sourceId && item.title.trim() === title);
+    if (found.length !== 1) throw new Error(`官网不放的「${title}」在 ${sourceId} 里应该正好一条，现在有 ${found.length} 条：改 NOT_ON_SITE`);
+    return found[0];
+  }));
+  const seed = bundled.filter((item) => !withheld.has(item));
   return PROMPT_SOURCES.map((source) => ({
     id: source.id,
     label: source.label,

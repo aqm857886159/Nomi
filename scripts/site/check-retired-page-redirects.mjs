@@ -39,35 +39,22 @@ export function readBaselineText(repoRoot, ref, relativePath) {
   return result.stdout
 }
 
-const BASELINE_ROUTE_ARCHIVE_PATHS = Object.freeze([
-  'package.json',
-  'scripts',
-  'marketing/content',
-  'marketing/data',
-  'marketing-docs/package.json', // 页面用到的字体包版本号
-  'marketing-docs/src/content/docs',
-  'src/i18n/locales/agentPanelV4.ts',
-  'electron/catalog/priceSnapshot.json',
-  'electron/shared/releaseShowcase.ts',
-  'electron/export/exportTypes.ts',
-])
+// 算地址用不到的大文件夹。只写跳过哪些：写「要哪些」的名单漏过两次（字体版本号、产品事实），页面多引一个文件就红。
+const BASELINE_SKIPPED_FOLDERS = Object.freeze(['docs', 'tests', 'skills'])
 
 /**
  * 当基线提交已经不再把 marketing/sitemap.xml 入库（#434 起）时，
- * 把基线源码（仅代码与内容输入，跳过大体积静态媒体）解包到隔离临时目录，直接调基线自己的 sitePages(loadSiteData()) 算出当时的已上线路由。
+ * 把基线源码（跳过几个大文件夹）解包到隔离临时目录，直接调基线自己的 sitePages(loadSiteData()) 算出当时的已上线路由。
  */
 export function deriveBaselineRoutesFromSource(repoRoot, ref) {
   const hasSiteData = spawnSync('git', ['cat-file', '-e', `${ref}:marketing/data/site-data.json`], { cwd: repoRoot, encoding: 'utf8' })
   if (hasSiteData.status !== 0) return []
-  const presentPaths = BASELINE_ROUTE_ARCHIVE_PATHS.filter((rel) =>
-    spawnSync('git', ['cat-file', '-e', `${ref}:${rel}`], { cwd: repoRoot, encoding: 'utf8' }).status === 0,
-  )
   const tempParent = makeTempDir('retired-baseline-')
   const tarPath = path.join(tempParent, 'baseline.tar')
   const tempDir = path.join(tempParent, 'src')
   fs.mkdirSync(tempDir, { recursive: true })
   try {
-    const archive = spawnSync('git', ['archive', '--format=tar', `--output=${tarPath}`, ref, '--', ...presentPaths], {
+    const archive = spawnSync('git', ['archive', '--format=tar', `--output=${tarPath}`, ref, '--', '.', ...BASELINE_SKIPPED_FOLDERS.map((folder) => `:(exclude)${folder}`)], {
       cwd: repoRoot,
       encoding: 'utf8',
     })

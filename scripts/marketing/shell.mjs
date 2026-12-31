@@ -62,7 +62,7 @@ function renderMetadata(metadata) {
   const jsonLd = JSON.stringify(metadata.jsonLd).replaceAll('<', '\\u003c')
   return `<title>${escapeText(metadata.title)}</title>
 <meta name="description" content="${escapeAttr(metadata.description)}" />
-<meta name="robots" content="index,follow,max-image-preview:large" />
+<meta name="robots" content="${metadata.unlisted ? 'noindex,follow' : 'index,follow,max-image-preview:large'}" />
 <meta name="theme-color" content="#0b0b0c" />
 <link rel="canonical" href="${escapeAttr(metadata.canonical)}" />
 ${alternates}

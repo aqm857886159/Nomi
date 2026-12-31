@@ -1,6 +1,6 @@
 ---
 name: effect-fill-outpaint
-description: 自然扩图：使用连接的参考，保留主体一致性。 用户要求自然扩图时使用。
+description: "不改动原有主体，自然向外延展画幅并无缝补全周边环境与光线。 用户要求自然扩图时使用。"
 license: Apache-2.0
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 自然扩图
         en: Natural outpainting
       summary:
-        zh-CN: 自然扩图：使用连接的参考，保留主体一致性。
-        en: 'Natural outpainting: Apply the effect to connected references while preserving the subject.'
+        zh-CN: "不改动原有主体，自然向外延展画幅并无缝补全周边环境与光线。"
+        en: "Extend the picture beyond its edges and fill in the surroundings, with the subject untouched."
       appliesTo:
       - image
       group:

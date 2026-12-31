@@ -1,5 +1,5 @@
 // 技能库：库首页（按创作者 8 道工序分组，广告排最前）与单个技能页（中 / 英 / 日三份）。
-// 所有仓库 skills/ 里的公开技能（含方法类与单镜配方类）都从 site-data.json 动态算出，不维护手写名单。
+// 有哪些技能从 site-data.json 算出，不维护手写名单；单条提示词在提示词库，不在这儿。
 import { contentByLocale } from '../content.mjs'
 import { filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from '../films.mjs'
 import { buildMetadata } from '../metadata.mjs'
@@ -8,7 +8,7 @@ import { fitDescription } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { authorCredit, copyFor, localized, renderAttribution, renderCardGrid, renderLibraryBand, renderLibraryHero, renderPromptBlock } from './common.mjs'
 import { libraryPaths } from './data.mjs'
-import { isEnglishText, localizedChanges, skillChineseBody, skillSummary, skillTitle } from './skill-i18n.mjs'
+import { localizedChanges, skillChineseBody, skillSummary, skillTitle } from './skill-i18n.mjs'
 import { loadSkillReferences, renderReferencesSection, renderSkillMarkdown, SKILL_REF_READER_JS } from './skill-references.mjs'
 import { skillStages } from './skill-stages.mjs'
 import { skillMedia, skillStrips } from './skill-stills.mjs'
@@ -36,30 +36,18 @@ function renderSkillBody(item, group, locale, refs) {
   const copy = copyFor(locale)
   if (locale === 'ja') {
     const summary = skillSummary(item, 'ja')
-    const kindText = item.kind === 'effect' ? copy.skill.jaKindEffect : copy.skill.jaKindSkill
     const stageText = localized('ja', group.label)
     const enHref = localizedPath('en', libraryPaths.skill(item.name))
     const zhHref = localizedPath('zh-CN', libraryPaths.skill(item.name))
     const html = [
       `<h2 id="overview">${escapeText(copy.skill.jaOverviewHeading)}</h2>`,
       `<p>${escapeText(summary)}</p>`,
-      `<p>${escapeText(`${kindText}（${stageText} · ${appliesToLabel(item, 'ja')}）`)}</p>`,
+      `<p>${escapeText(`${copy.skill.jaKindSkill}（${stageText} · ${appliesToLabel(item, 'ja')}）`)}</p>`,
       `<h2 id="original-spec">${escapeText(copy.skill.jaFullSpecHeading)}</h2>`,
       `<p>${escapeText(copy.skill.jaFullSpecBody)}</p>`,
       `<p><a href="${escapeAttr(enHref)}">${escapeText(copy.skill.jaOpenEn)}</a> · <a href="${escapeAttr(zhHref)}">${escapeText(copy.skill.jaOpenZh)}</a></p>`,
     ].join('\n')
     return { html, toc: [], bodyLang: 'ja' }
-  }
-
-  if (item.kind === 'effect') {
-    const summary = skillSummary(item, locale)
-    const isEnPrompt = isEnglishText(item.body)
-    const explain = locale === 'zh-CN' && isEnPrompt
-      ? `<p>${escapeText(copy.skill.recipeExplainLead)}${escapeText(summary)}</p>\n<p>${escapeText(copy.skill.recipeSlotTip)}</p>`
-      : `<p>${escapeText(summary)}</p>${locale === 'en' ? `\n<p>${escapeText(copy.skill.recipeSlotTip)}</p>` : ''}`
-    const recipeId = 'recipe'
-    const html = `${explain}\n${renderPromptBlock(item.body, `${recipeId}-text`, locale)}\n`
-    return { html, toc: [], bodyLang: locale, label: { id: recipeId, text: copy.skill.recipeHeading } }
   }
 
   const bodyText = locale === 'zh-CN' ? skillChineseBody(item.name, item.body) : item.body
@@ -170,6 +158,9 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
     locale,
   })
   const stageBar = `<div class="jump-bar"><div class="wrap"><nav class="jump" data-stage-jump aria-label="${escapeAttr(copy.skills.name)}">${stageAnchors}</nav></div></div>`
+  // 来接广告活的人多半要的是现成的词：这一组后面跟一张卡，去广告提示词那一页（日文没有提示词库，去英文）。
+  const adPrompts = data.library.filter((item) => item.kind === 'effect' && item.groupId === 'advertising').length
+  const extraCards = { 'ad-brief': [{ ...copy.skills.adPrompts(adPrompts), href: libraryPaths.effectGroup('advertising'), locale: locale === 'ja' ? 'en' : locale }] }
   const sections = groups.map((group) => {
     const foldable = group.items.length > STAGE_FOLD_LIMIT
     const moreBtn = foldable
@@ -179,15 +170,15 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
   <div class="wrap">
     <div class="section-head"><h2 id="${escapeAttr(group.id)}-title">${escapeText(localized(locale, group.label))}</h2><span class="count">${group.items.length}</span></div>
     <p class="section-intro">${escapeText(localized(locale, group.intro))}</p>
-    <div${foldable ? ' data-fold-grid' : ''}>${renderCardGrid(group.items.map((item) => skillCard(item, locale)), { foldAfter: foldable ? STAGE_FOLD_LIMIT : 0 })}</div>${moreBtn}
+    <div${foldable ? ' data-fold-grid' : ''}>${renderCardGrid([...group.items.map((item) => skillCard(item, locale)), ...(extraCards[group.id] ?? [])], { foldAfter: foldable ? STAGE_FOLD_LIMIT : 0 })}</div>${moreBtn}
   </div>
 </section>`
   }).join('\n')
   const main = [
     hero,
-    renderFilmShowcase({ filmKey: 'relay', locale, id: 'same-beat', eager: true }),
     stageBar,
     sections,
+    renderFilmShowcase({ filmKey: 'relay', locale, id: 'same-beat' }),
     renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: false }),
     renderLibraryBand(locale),
   ].join('\n')

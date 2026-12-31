@@ -256,15 +256,17 @@ export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } 
     }
   })
 
-  // 库页面的「复制」：复制按钮指向的那块提示词原文；剪贴板被拒时退回「选中它」，让人自己按复制。
+  // 「复制」：带着整条原文的按这份抄（data-copy-text），没带的抄它指向的那块字。
+  // 剪贴板被拒时退回「选中它」，让人自己按复制；指向的是一个链接（卡片）就带人去那一页。
   document.querySelectorAll('[data-copy]').forEach((button) => button.addEventListener('click', async () => {
     const source = document.getElementById(button.dataset.copy)
     if (!source) return
     try {
-      await navigator.clipboard.writeText(source.innerText.trim())
+      await navigator.clipboard.writeText(button.dataset.copyText ?? source.innerText.trim())
       button.dataset.copied = 'true'
       setTimeout(() => { delete button.dataset.copied }, 1600)
     } catch {
+      if (source.matches('a[href]')) { location.href = source.href; return }
       const range = document.createRange()
       range.selectNodeContents(source)
       const selection = window.getSelection()

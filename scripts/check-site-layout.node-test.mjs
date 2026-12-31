@@ -59,9 +59,9 @@ test('底子·种坏样子 3：页面自己多用一档字号、手机上目录�
 })
 
 test('底子·种坏样子 4：竖图不设上限（换底子那天的样子），手机上开头一张图超过半屏，红；设了上限不红', async () => {
-  const page = '/skills/curated-boardwalk-eyewear-heat-haze.html'
+  const page = '/prompts/bathroom-mirror-skincare-truth.html'
   assert.deepEqual(await foundationOf(page, ''), [])
-  const tall = await foundationOf(page, '.page-hero .shot img { max-height: none !important; }')
+  const tall = await foundationOf(page, '.prompt-cover .film-frame { width: 100% !important; } .prompt-cover .film-frame > img { max-height: none !important; width: 100% !important; }')
   assert.ok(tall.some((line) => line.includes('超过半屏')), tall.join(' | '))
 })
 

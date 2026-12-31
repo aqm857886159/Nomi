@@ -173,20 +173,3 @@ export function worksWallClientJs() {
   watch()
 })()`
 }
-
-export function phonebarObserverJs() {
-  return `(() => {
-  const bar = document.querySelector('.mp-phonebar')
-  const heroActions = document.querySelector('[data-board="model.hero-actions"]')
-  const band = document.getElementById('in-nomi')
-  if (!bar || !heroActions) return
-  const sync = () => {
-    const pastHero = heroActions.getBoundingClientRect().bottom < 0
-    const atBand = band ? band.getBoundingClientRect().top < window.innerHeight - 24 : false
-    bar.classList.toggle('is-stuck', pastHero && !atBand)
-  }
-  sync()
-  window.addEventListener('scroll', sync, { passive: true })
-  window.addEventListener('resize', sync, { passive: true })
-})()`
-}
