@@ -1,25 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneUsage } from '../../../../electron/shared/agentLane/laneContracts'
-import { laneInterventionSource, laneViewModel, type LaneViewModelLabels } from './laneViewModel'
+import { laneInterventionSource, laneViewModel } from './laneViewModel'
 import { projectV4Intervention, type V4InterventionLabels } from '../v4/agentPanelV4Intervention'
 import { formatV4Tokens } from '../v4/agentPanelV4UsageFormat'
-
-const labels: LaneViewModelLabels = {
-  toolLabel: (name) => `[${name}]`,
-  toolSummary: () => undefined,
-  toolFailure: () => undefined,
-  toolFailureDetail: (failure) => failure.code,
-  assistantFailure: (text) => text,
-  assistantRecovered: 'recovered',
-  thinkingLabel: '[thinking]',
-  formatTokens: (value) => `${value}t`,
-  formatCost: (usd) => `$${usd.toFixed(4)}`,
-  attachmentUnavailable: '[attachment-unavailable]',
-  answered: '[answered]',
-  interrupted: '[interrupted]',
-  rereadAfterHandEdit: '[reread-after-hand-edit]',
-  skillLabel: (key) => `[skill:${key}]`,
-}
+import { laneViewTestLabels as labels } from '../../../../tests/fixtures/laneViewTestLabels'
 
 /** 三态的常用取值。写成构件是因为下面几乎每条都要摆一次。 */
 const UNKNOWN = (reason: LaneMetricUnknownReason): LaneMetric => ({ state: 'unknown', reason })
@@ -66,7 +50,10 @@ describe('lane panel mechanics migrated from the retired V4 projection', () => {
   it('整理沿用预估小额原值，免费、无报价和无旧消息分别显示', () => {
     const amount = (tidyCost: LaneUsage['context']['tidyCost']) =>
       laneViewModel(projection([], { usage: usageOf({ context: { tokens: KNOWN(40_000), tidyAt: 80, tidyCost } }) }), labels).usage.tidyCost
+    expect(amount(KNOWN(0))).toEqual({ amount: '$0.0000' })
+    expect(amount(KNOWN(0.0004))).toEqual({ amount: '$0.0004' })
     expect(amount(KNOWN(0.00195))).toEqual({ amount: labels.formatCost(0.00195) })
+    expect(amount(KNOWN(0.42))).toEqual({ amount: '$0.4200' })
     expect(amount({ state: 'not-applicable', reason: 'model-is-free' })).toBe('free')
     expect(amount(UNKNOWN('model-has-no-pricing'))).toBe('unknown')
     expect(amount('nothing')).toBe('nothing')
