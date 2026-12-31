@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { formatLaneModelIndex } from "../agentLane/laneModelContext";
 import { generationView } from "../capabilityCore/mcpOperationResult";
-import { withShotStills } from "../capabilityCore/shotStills";
+import { withShotStills, withStillEdits } from "../capabilityCore/shotStills";
 import { buildProductionRunDraftSummary } from "../productionRun/productionRunDraftSummary";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 
@@ -25,6 +25,17 @@ describe("画幅和时长名单只剩主人那一份", () => {
   it.each([{ image_size: "portrait_16_9" }, { imageSize: "9:16" }])("首帧静帧跟镜头同一个画幅：%o", (parameters) => {
     const out = withShotStills({ shots: [{ prompt: "雨夜", parameters, storyboard: { keyframe: { prompt: "首帧" } } }] }, [], () => undefined);
     expect((out.shots as Array<{ parameters?: unknown }>)[1]!.parameters).toEqual({ aspectRatio: "9:16" });
+  });
+
+  it.each([
+    ["同一次换画幅又补首帧，跟新画幅", { aspect_ratio: "16:9" }, { aspectRatio: "9:16" }, "9:16"],
+    ["只补首帧，跟镜头原来的画幅", { aspect_ratio: "16:9" }, undefined, "16:9"],
+    ["原来是像素档名字，这次改画幅", { image_size: "portrait_16_9" }, { aspectRatio: "16:9" }, "16:9"],
+  ])("改稿补首帧：%s", (_name, stored, written, shape) => {
+    const plan = [{ shotId: "shot-1", candidate: { references: [], parameters: stored } }];
+    const patch = { ...(written && { parameters: written }), storyboard: { keyframe: { prompt: "首帧" } } };
+    const { added } = withStillEdits(plan, { shotId: "shot-1", patch }, () => undefined);
+    expect(added[0]!.parameters).toEqual({ aspectRatio: shape });
   });
 
   it("任务那行：清晰度不当画幅写", () => {

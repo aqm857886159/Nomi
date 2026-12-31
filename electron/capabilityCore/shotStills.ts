@@ -87,7 +87,8 @@ export function withStillEdits(plan: readonly PlanRow[], params: Record<string, 
     const cards = story.anchorIds;
     if (!existing) {
       if (!written(still)) refuseArgument(`${edit.shotId} has no still yet. Next: send firstFramePrompt with the model.`, { field: "firstFramePrompt" });
-      const like = { references: patch.references ?? row.candidate.references, cards: cards ?? row.anchorIds ?? [], parameters: { ...row.candidate.parameters, ...patch.parameters } };
+      // 画幅名字不止一个：原来的和这次写的各自问完再合，这次写的盖过原来的。
+      const like = { references: patch.references ?? row.candidate.references, cards: cards ?? row.anchorIds ?? [], parameters: { ...sameShape(row.candidate.parameters), ...sameShape(patch.parameters) } };
       added.push(stillRow(edit.shotId, still, like, kindOf));
       return [{ shotId: edit.shotId, patch: { ...patch, storyboard: { ...story, anchorIds: [stillId, ...like.cards] } } }];
     }
