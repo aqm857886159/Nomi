@@ -135,7 +135,7 @@ test('pr:open --print-template outputs the 5-line PR template', () => {
   }
 })
 
-test('pr:open create --draft & edit invoke gh once without enabling auto-merge; create failure propagates exit status', () => {
+test('pr:open create --draft & edit invoke gh once; create failure propagates exit status', () => {
   const run = fixture()
   for (const args of [['create', '--draft', '--title', '更新说明'], ['edit', '2134']]) {
     const result = run(FIVE_LINE_BODY, args)
@@ -149,69 +149,19 @@ test('pr:open create --draft & edit invoke gh once without enabling auto-merge; 
   assert.deepEqual(run(FIVE_LINE_BODY, ['edit', '2134', '--body', 'other']).calls, [])
 })
 
-test('pr:open Ready PR（正例：纯 UI 文案改动 + 5 行正文 + 零人工评论）自动挂载 --auto --merge --delete-branch --match-head-commit', () => {
-  const run = fixture('src/i18n/locales/en.json', '{"hello": "world"}\n')
-  const created = run(FIVE_LINE_BODY, ['create', '--title', 'copy: polish welcome text'])
-  assert.equal(created.status, 0, created.output)
-  assert.deepEqual(created.calls, [
-    ['pr', 'create', '--title', 'copy: polish welcome text', '--body-file', 'draft file.md'],
-    ['pr', 'view', '2431', '--json', 'number,headRefOid,baseRefName,isCrossRepository,isDraft,state'],
-    ['api', 'repos/{owner}/{repo}/branches/main', '--jq', '.protection.required_status_checks.contexts'],
-    ['pr', 'merge', '2431', '--auto', '--merge', '--delete-branch', '--match-head-commit', created.headSha],
-  ])
-
-  // 仓库尚未开启 Auto-Merge → 打印明确警告，不令 pr:open 失败
-  const repoDisabled = run(FIVE_LINE_BODY, ['create', '--title', 'copy: repo setting pending'], { mergeMode: 'repo-disabled' })
-  assert.equal(repoDisabled.status, 0, repoDisabled.output)
-  assert.match(repoDisabled.output, /Pull request Auto merge is not allowed for this repository/)
-
-  // 远端 headRefOid 与本地提交 SHA 不一致 → 必拦失败，绝不调用 gh pr merge
-  const mismatch = run(FIVE_LINE_BODY, ['create', '--title', 'copy: sha mismatch'], { viewHead: '0'.repeat(40) })
-  assert.equal(mismatch.status, 1, mismatch.output)
-  assert.match(mismatch.output, /不一致/)
-  assert.equal(mismatch.calls.some((call) => call[1] === 'merge'), false)
-
-  // 其他真实错误 → 必拦失败
-  const realErr = run(FIVE_LINE_BODY, ['create', '--title', 'copy: real error'], { mergeMode: 'error' })
-  assert.equal(realErr.status, 1, realErr.output)
-  assert.match(realErr.output, /开启自动合并失败/)
-})
-
-test('pr:open 给全仓上新锁的请求照开，但不挂自动合并，说清接下来怎么做', () => {
-  const run = fixture('package.json', '{"scripts":{"check:new-lock":"node x.mjs"}}\n')
-  const created = run(FIVE_LINE_BODY, ['create', '--title', 'chore: new lock'])
-  assert.equal(created.status, 0, created.output)
-  assert.deepEqual(created.calls.map((call) => call[1]), ['create', 'view'])
-  assert.match(created.output, /没开自动合并：它给全仓上了新锁（新检查 check:new-lock）[\s\S]*merge:pr -- 2431/)
-})
-
-test('pr:open 开到没有必过检查的分支（发版分支）时照开，但不挂自动合并：那里挂上就当场合掉', () => {
-  const base = 'release/0.26.0'
-  const created = fixture()(FIVE_LINE_BODY, ['create', '--base', base], { base })
-  assert.equal(created.status, 0, created.output)
-  assert.deepEqual(created.calls.map((call) => call[1]), ['create', 'view', `repos/{owner}/{repo}/branches/${encodeURIComponent(base)}`])
-  assert.match(created.output, /没开自动合并：release\/0\.26\.0 没有定必过的检查[\s\S]*merge:pr -- 2431/)
-})
-
-test('pr:open --head 只指定远端分支，判据和同仓自动合并锁定当前工作树的提交', () => {
+test('pr:open Ready PR 只开请求、不挂自动合并，告诉接下来用 merge:pr', () => {
   const run = fixture('electron/generation/spendLedger.ts', 'export const cost = 1\n')
   const branch = 'fix/keep-original-version-size'
   const old = run.git('rev-parse', 'origin/main').trim()
-  // 从当前工作树推 HEAD:refs/heads/... 后，同名本地分支仍在旧提交。
+  // 从当前工作树推 HEAD:refs/heads/... 后，同名本地分支仍在旧提交；判据认当前工作树的提交。
   run.git('update-ref', `refs/heads/${branch}`, old)
   run.git('update-ref', `refs/remotes/origin/${branch}`, 'HEAD')
   const args = ['create', '--head', branch]
   const created = run(FIVE_LINE_BODY, args, { judgementHead: old })
   assert.equal(created.status, 0, created.output)
   assert.match(created.output, /底线命中 = [^\n]*扣钱/)
-  assert.deepEqual(created.calls[0], ['pr', ...args, '--body-file', 'draft file.md'])
-  assert.deepEqual(created.calls[3], ['pr', 'merge', '2431', '--auto', '--merge', '--delete-branch', '--match-head-commit', created.headSha])
-
-  for (const options of [{ viewHead: old }, { isFork: true }]) {
-    const refused = run(FIVE_LINE_BODY, args, options)
-    assert.equal(refused.status, 1, refused.output)
-    assert.deepEqual(refused.calls.map((call) => call[1]), ['create', 'view'])
-  }
+  assert.deepEqual(created.calls, [['pr', ...args, '--body-file', 'draft file.md']])
+  assert.match(created.output, /merge:pr -- 2431/)
 })
 
 test('pr:open blocks leaked secrets or local paths before calling gh', () => {
@@ -229,9 +179,7 @@ test('pr:open lets a bottom-line body without 通过 be created or edited, and e
   const run = fixture('electron/generation/spendLedger.ts', 'export const cost = 1\n')
   const created = run(FIVE_LINE_BODY, ['create'])
   assert.equal(created.status, 0, created.output)
-  assert.equal(created.calls[0][1], 'create')
-  assert.equal(created.calls.at(-1)[1], 'merge')
-  assert.ok(created.calls.at(-1).includes('--auto'))
+  assert.deepEqual(created.calls.map((call) => call[1]), ['create'])
 
   const edited = run(FIVE_LINE_BODY, ['edit', '2134'])
   assert.equal(edited.status, 0, edited.output)
@@ -245,8 +193,6 @@ test('pr:open create says who else is changing the same files and still opens th
   const created = run(FIVE_LINE_BODY, ['create'])
   assert.equal(created.status, 0, created.output)
   assert.match(created.output, /还有人在改同样的文件（只是告诉你，不拦）[\s\S]*- `fix\/rules` .*撞 1 个文件：`CLAUDE\.md`/)
-  assert.equal(created.calls.length, 4)
-  assert.deepEqual(created.calls[0].slice(0, 2), ['pr', 'create'])
-  assert.deepEqual(created.calls.at(-1).slice(0, 3), ['pr', 'merge', '2431'])
+  assert.deepEqual(created.calls.map((call) => call[1]), ['create'])
   assert.doesNotMatch(run(FIVE_LINE_BODY, ['edit', '2134']).output, /还有人在改/)
 })

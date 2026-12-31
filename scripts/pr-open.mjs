@@ -7,14 +7,10 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { PR_BODY_TEMPLATE } from './lib/prBodyBlockers.mjs'
-import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
-import { enableAutoMerge } from './merge-pr.mjs'
+import { execGhWriteSync } from './lib/transientRetry.mjs'
 import { openWorkRoot, openWorkText, ownPlaces } from './open-work.mjs'
-import { changesBetween } from './stale-green.mjs'
 
 export { PR_BODY_TEMPLATE }
-
-const SHA_RE = /^[0-9a-f]{40,64}$/i
 
 export function buildPrBody({
   what = '',
@@ -71,11 +67,10 @@ async function open(argv) {
   const file = values['body-file']
   if (!file || file === '-' || tokens.filter((t) => t.name === 'body-file').length !== 1) throw new Error('需要一份 --body-file <路径>')
   const body = readFileSync(file, 'utf8')
-  // --head 只传给 gh。正文判据和自动合并必须认同一个本地提交。
+  // --head 只传给 gh。正文判据认本地这个提交。
   const localHeadSha = operation === 'create' && !values.draft
     ? execFileSync('git', ['rev-parse', '--verify', 'HEAD^{commit}'], { encoding: 'utf8' }).trim()
     : null
-  if (localHeadSha !== null && !SHA_RE.test(localHeadSha)) throw new Error('无法确认当前提交，未创建 PR')
   const env = {
     ...process.env,
     ...(localHeadSha && { PR_JUDGEMENT_REPO_ROOT: process.cwd(), PR_JUDGEMENT_HEAD_REF: localHeadSha }),
@@ -109,53 +104,9 @@ async function open(argv) {
 
   const createdStdout = String(execGhWriteSync(args, { stdio: ['ignore', 'pipe', 'inherit'] }) ?? '')
   if (createdStdout) process.stdout.write(createdStdout)
-
-  const prNumber = /\/pull\/([1-9]\d*)\b/.exec(createdStdout)?.[1]
-  if (!prNumber) throw new Error('PR 已创建，但无法解析 PR 编号以开启自动合并')
-  const viewArgs = ['pr', 'view', prNumber, '--json', 'number,headRefOid,baseRefName,isCrossRepository,isDraft,state']
-  let prView
-  try {
-    prView = JSON.parse(String(execGhReadSync(viewArgs) ?? ''))
-  } catch (error) {
-    throw new Error(`PR 已创建，但读取 PR 元数据以开启自动合并失败：${String(error?.message ?? error).split('\n')[0]}`, { cause: error })
-  }
-  const remoteHeadSha = String(prView?.headRefOid ?? '')
-  if (String(prView?.number) !== prNumber || prView?.isCrossRepository !== false) {
-    throw new Error(`无法确认新建的 PR #${prNumber} 来自同一仓库，拒绝开启自动合并`)
-  }
-  if (!SHA_RE.test(remoteHeadSha)) {
-    throw new Error(`PR #${prNumber} 的 headRefOid 无效（${remoteHeadSha || '空'}），拒绝开启自动合并`)
-  }
-  if (remoteHeadSha.toLowerCase() !== localHeadSha.toLowerCase()) {
-    throw new Error(`PR #${prNumber} 远端 head（${remoteHeadSha}）与本地提交（${localHeadSha}）不一致，拒绝开启自动合并`)
-  }
-  if (prView?.isDraft === true) return
-
-  // 给全仓上新锁的不自动合：绿灯一亮就进主线，等不到有人看它对着的是哪一版主线（stale-green.mjs）。
-  const forkPoint = execFileSync('git', ['merge-base', localHeadSha, 'origin/main'], { encoding: 'utf8' }).trim()
-  const { locks } = changesBetween(process.cwd(), forkPoint, localHeadSha)
-  if (locks.length) {
-    console.log(`[pr:open] PR #${prNumber} 没开自动合并：它给全仓上了新锁（${locks.join('、')}）。绿了以后 pnpm run merge:pr -- ${prNumber}，它会先看绿灯是不是对着此刻的主线。`)
-    return
-  }
-
-  // GitHub 的自动合并等的是必过检查。目标分支一条都没定（发版分支就是），挂上去等于当场合掉。
-  const required = JSON.parse(String(execGhReadSync(['api', `repos/{owner}/{repo}/branches/${encodeURIComponent(prView.baseRefName)}`, '--jq', '.protection.required_status_checks.contexts']) || 'null'))
-  if (!required?.length) {
-    console.log(`[pr:open] PR #${prNumber} 没开自动合并：${prView.baseRefName} 没有定必过的检查，挂上去会当场合掉。检查绿了、该看的人看过，再 pnpm run merge:pr -- ${prNumber}。`)
-    return
-  }
-
-  const outcome = enableAutoMerge({
-    pr: prNumber,
-    headSha: localHeadSha,
-    root: process.cwd(),
-    execWrite: execGhWriteSync,
-    allowRepoDisabled: true,
-  })
-  if (!outcome.ok) {
-    throw outcome.error instanceof Error ? outcome.error : new Error(`PR #${prNumber} 开启自动合并失败`)
-  }
+  // 这里不挂 GitHub 自动合并：它绿了就合，不看主线走到了哪。合并只走 merge:pr。
+  const prNumber = /\/pull\/([1-9]\d*)\b/.exec(createdStdout)?.[1] ?? '<请求号>'
+  console.log(`[pr:open] 绿了以后合：pnpm run merge:pr -- ${prNumber}`)
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
