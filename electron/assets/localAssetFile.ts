@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { exponentialBackoffMs, retryWithBackoff } from "../shared/retryPolicy";
-import { askedWaitMs } from "../shared/retryAfter";
+import { askedWaitMs } from "../shared/vendorFailure";
 import { appFetch } from "../appFetch";
 import { logWarn } from "../logging/logger";
 import { projectDirById, resolveProjectRelativePath } from "../projects/repository";

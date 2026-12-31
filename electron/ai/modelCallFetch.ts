@@ -20,7 +20,7 @@
 //     日志只记主机、模型、状态码（或 error）、耗时。错误对象里的上游原话是迁移前三协议就有的（既有），这里照旧尽力抹。
 //   · **2xx 之后流断了也是事实**：读响应体读到一半出错（对端掐了 TCP）记进这次尝试（`bodyBroken`），错误分类据此给
 //     「中途断了」的人话与 network 类别，而不是 SDK 冒出来的裸 `terminated`（独立验收 N1）。
-import { askedWaitMs } from "../shared/retryAfter";
+import { askedWaitMs } from "../shared/vendorFailure";
 import { appFetch } from "../appFetch";
 import { isJsonRecord } from "../jsonUtils";
 import { logVendorCall, logWarn } from "../logging/logger";
