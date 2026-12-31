@@ -134,6 +134,7 @@ export const REHEARSAL_ENDPOINTS = Object.freeze({
   'remake-on-request-real.paid.mjs': { endsAt: 'brain', why: '「重做一张」的几种说法：停在报价卡、一律关掉，只花文字模型的钱' },
   'storyboard-agent-bulk-real.paid.mjs': { endsAt: 'brain', why: '只让 Agent 编辑当前分镜，不提交媒体生成' },
   'text-tasks-pi-ai-real.paid.mjs': { endsAt: 'brain', why: '文本任务单次调用：只花文字模型的钱' },
+  'default-assistant-real.paid.mjs': { endsAt: 'brain', why: '新装没挑过助手，用默认那个先看画布再改一镜的字：只花文字模型的钱，不生成媒体' },
   'tool-schema-real.paid.mjs': { endsAt: 'brain', why: '一回合文字模型的工具调用，不生成媒体' },
 })
 export function rehearsalEndpointOf(script, table = REHEARSAL_ENDPOINTS) {

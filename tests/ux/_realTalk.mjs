@@ -1,4 +1,5 @@
-// 真模型 · 指着东西一句一句说：指着说那五句（point-and-say-real.paid.mjs）和说重做那几句（remake-on-request-real.paid.mjs）共用。
+// 真模型 · 一句一句说：指着说那五句（point-and-say-real.paid.mjs）、说重做那几句（remake-on-request-real.paid.mjs）、
+// 新装没挑过助手的人说的那句（default-assistant-real.paid.mjs）共用。
 //
 // 只花聊天的钱：报价卡一律关掉，从不点生成；别的供应商请求转发层一律不放。上限写死在各自的脚本里，这里在每个请求发出去之前
 // 先按最贵的情形占住额度，占不下就不发、当场停（evals/agent-editing 那个转发层和账本）。停在上限上算没跑完：报错、退出码 1。
@@ -16,7 +17,7 @@ import { draftTags, freshTalk, openFilm, rest, say, send, sentTags } from './_po
 import { stationTimeout } from './_station-budget.mjs'
 import { lastAssistantText } from './agent-param-eval-collect.mjs'
 import { answerRehearsalChat } from './agent-runtime-fixture.mjs'
-import { APPROVAL_CARD, CANVAS_PANEL, COMPOSER, INTERVENTION_CONFIRM, chooseAssistantModel, closeSpendCard, createRuntimeWalk } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_MODEL, INTERVENTION_CONFIRM, chooseAssistantModel, closeSpendCard, createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { readAlignedCalls } from './askback-trajectory.mjs'
 
 /** 看得了图里最便宜的那一个。 */
@@ -47,40 +48,70 @@ export const rehearsed = (lines) => (body) => {
   return call ? { type: 'tool', id: `${line.id}-${step}`, name: call[0], args: call[1] } : { type: 'text', text: line.answer }
 }
 
+/** 新装：走查放的那份目录拿掉，让软件在空资料上自己打开一次、把内置模型和默认助手建好，关掉。钥匙这时还没有。 */
+async function letTheAppBuildItsCatalog(walk) {
+  const file = path.join(walk.settingsDir, 'model-catalog.json')
+  fs.rmSync(file, { force: true })
+  await walk.start({ first: true })
+  await expect.poll(() => fs.existsSync(file) && JSON.parse(fs.readFileSync(file, 'utf8')).models?.length > 0, { message: '软件自己建好了模型目录' }).toBe(true)
+  await walk.stopApp()
+}
+
+/** 没人挑过：输入框上印的就是默认那个，选过的记录是空的。不点开、不选。 */
+async function untouchedAssistant(win, label) {
+  await expect(win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`).first(), '没挑过助手，输入框上印的是默认那个').toContainText(label)
+  const picked = await win.evaluate(() => localStorage.getItem('nomi.assistantModel'))
+  expect(picked, '没挑过，选过的记录该是空的').toBeNull()
+  return { shown: label, picked }
+}
+
 /**
  * `lines[]`：`say` 他说的（边写边指），`whenAsked` 助手反问时他打的字，`rehearse` + `answer` 演练时替身照着答的。
  * `eachLine(talk)` 说一句并判它：`talk.speak()` 说出去、等助手说完；`talk.calls()` 是这一句里调过的工具；
  * 往 `talk.record` 上写判出来的东西，返回打到终端的那几个字。`afterAll(records)` 是最后的断言。
  * `open(options)` 由各自的脚本调 `openPaidWalk`：花哪几个模型的钱写在那份脚本里。
+ * `untouched` = 新装、没挑过助手的人：模型目录由软件自己第一次打开时建，助手一下都不点，输入框上印的就得是 `brain`。
  */
-export async function realTalk({ open, title, lines, capUsd, profileDir, film, eachLine, afterAll }) {
-  const pricing = tsxRequire('../../electron/catalog/apimartTexts.ts', import.meta.url).APIMART_TEXT_MODELS.find((row) => row.modelKey === BRAIN.modelKey).tokenPricing
-  const rates = { date: new Date().toISOString().slice(0, 10), [`${BRAIN.vendorKey}/${BRAIN.modelKey}`]: { input: pricing.inputPerMTokUsd, output: pricing.outputPerMTokUsd, cacheRead: pricing.cacheReadPerMTokUsd } }
+export async function realTalk({ open, title, lines, capUsd, profileDir, film, eachLine, afterAll, brain = BRAIN, untouched = false }) {
+  const pricing = tsxRequire('../../electron/catalog/apimartTexts.ts', import.meta.url).APIMART_TEXT_MODELS.find((row) => row.modelKey === brain.modelKey).tokenPricing
+  const rates = { date: new Date().toISOString().slice(0, 10), [`${brain.vendorKey}/${brain.modelKey}`]: { input: pricing.inputPerMTokUsd, output: pricing.outputPerMTokUsd, cacheRead: pricing.cacheReadPerMTokUsd } }
   const ledger = budget('smoke', capUsd, capUsd)
   const trial = { spent: 0, usage: [], finishReasons: [] }
   let launchEnv
   const paid = await open({
-    createWalk: (walkName, options) => { launchEnv = options.env; return createRuntimeWalk(walkName, { env: launchEnv, profileDir }) },
-    startStandIn: (options) => startRehearsalStandIn({ ...options, answerChat: answerRehearsalChat('real-talk', BRAIN.modelKey, rehearsed(lines)) }),
+    createWalk: async (walkName, options) => {
+      launchEnv = options.env
+      const walk = await createRuntimeWalk(walkName, { env: launchEnv, profileDir })
+      if (untouched) await letTheAppBuildItsCatalog(walk)
+      return walk
+    },
+    startStandIn: (options) => startRehearsalStandIn({ ...options, answerChat: answerRehearsalChat('real-talk', brain.modelKey, rehearsed(lines)) }),
     recordAllowedBodies: true, judgesBodyInRehearsal: true, rehearsalShots: lines.length, standInWithRealKey: true,
   })
   const { walk } = paid
   walk.report.projectRoot = film.root
   let relay
   let failure
+  let held = 0 // 占过的额度最高到多少：请求发出去之前先按最贵的情形占住
   try {
     const upstream = paid.vendorUpstream()
     relay = await chatRelay({
-      upstream, model: { provider: BRAIN.vendorKey, modelKey: BRAIN.modelKey, inlineImages: true, maxOutputTokens: 8192, replyTimeoutMs: 180_000 }, rates, ledger, trial,
-      persist: () => fs.writeFileSync(path.join(walk.outputDir, 'ledger.json'), JSON.stringify({ capUsd, spentUsd: ledger.spent / 1e6, usage: trial.usage }, null, 2)),
+      upstream, model: { provider: brain.vendorKey, modelKey: brain.modelKey, inlineImages: true, maxOutputTokens: 8192, replyTimeoutMs: 180_000 }, rates, ledger, trial,
+      persist: () => {
+        held = Math.max(held, ledger.spent)
+        fs.writeFileSync(path.join(walk.outputDir, 'ledger.json'), JSON.stringify({ capUsd, spentUsd: ledger.spent / 1e6, heldUsd: held / 1e6, usage: trial.usage }, null, 2))
+      },
     })
+    // 从真资料里拷凭据会连他那几行模型一起盖过来，就不是新装的样子了；新装的人自己在接入页里填。
+    if (untouched && paid.walk.report.credentialSource === 'real-profile') throw new Error('新装这一趟要从接入页填钥匙：环境变量 APIMART_API_KEY 里得有值')
     // 转发层是唯一出口，没有请求能绕过账本。
     Object.assign(launchEnv, upstream.launchEnvVia(relay.origin), { NOMI_WALK_ALLOW_ORIGINS: '' })
     const { win } = await walk.start({ first: true })
     await paid.lockToAuthorizedModels(win)
     await walk.resizeWindow(1440, 900)
     await openFilm(win, film)
-    await chooseAssistantModel(win, paid.label(BRAIN.vendorKey, BRAIN.modelKey), CANVAS_PANEL)
+    if (untouched) walk.report.assistant = await untouchedAssistant(win, paid.label(brain.vendorKey, brain.modelKey))
+    else await chooseAssistantModel(win, paid.label(brain.vendorKey, brain.modelKey), CANVAS_PANEL)
 
     const card = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}`).first()
     /** 文稿里的分镜报价走这张确认框，助手起的草稿走面板里的报价卡：两种都只关掉。 */
@@ -128,6 +159,7 @@ export async function realTalk({ open, title, lines, capUsd, profileDir, film, e
       const record = { id: line.id, said: line.say.map((part) => (typeof part === 'string' ? part : `<${Object.keys(part)[0]} ${Object.values(part)[0]}>`)).join(''), cards: [], quotes: [] }
       const callsBefore = readAlignedCalls(film.root).length
       const spentBefore = ledger.spent
+      const askedBefore = trial.usage.length
       const calls = () => readAlignedCalls(film.root).slice(callsBefore)
       if (records.length) await freshTalk(win)
       const told = await eachLine({
@@ -147,13 +179,13 @@ export async function realTalk({ open, title, lines, capUsd, profileDir, film, e
       })
       records.push(Object.assign(record, {
         calls: calls().map((call) => ({ name: call.name, args: call.args, refused: call.isError ? call.resultText.slice(0, 300) : undefined })),
-        reply: lastAssistantText(film.root), usd: (ledger.spent - spentBefore) / 1e6,
+        reply: lastAssistantText(film.root), usd: (ledger.spent - spentBefore) / 1e6, asked: trial.usage.length - askedBefore,
       }))
       fs.writeFileSync(path.join(walk.outputDir, 'lines.json'), JSON.stringify(records, null, 2))
       console.log(`[${title}] ${record.said} → ${record.calls.map((call) => call.name).join('、') || '没调工具'}；${told}；约 ${record.usd.toFixed(4)} 美元`)
     }
     relay.stop()
-    console.log(`[${title}] 合计约 ${(ledger.spent / 1e6).toFixed(4)} 美元（上限 ${capUsd}），问了大脑 ${trial.usage.length} 次`)
+    console.log(`[${title}] 合计约 ${(ledger.spent / 1e6).toFixed(4)} 美元（上限 ${capUsd}，最多占过 ${(held / 1e6).toFixed(4)}），问了大脑 ${trial.usage.length} 次`)
     walk.report.lines = records
     await afterAll(records)
   } catch (error) {
