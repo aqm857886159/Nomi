@@ -350,9 +350,14 @@ export function isUnsettledQueueEntry(entry: Pick<GenerationQueueEntry, 'state'>
   return entry.state === 'queued' || entry.state === 'running'
 }
 
-/** 这一批接下来发哪一个：调用方手里还没发的这几个里，按队列现在的先后挑第一个在排队的。 */
-export function nextQueuedNodeId(batchId: string | undefined, nodeIds: readonly string[]): string | undefined {
-  return useGenerationQueueStore.getState().entries.find((entry) => entry.batchId === batchId && entry.state === 'queued' && nodeIds.includes(entry.nodeId))?.nodeId
+/**
+ * 「取下一个」只看队列的先后（他点过「先生成这镜」就排在前面）：把手里还没发的那几个（`queue` 从 `cursor` 起）
+ * 里队列最靠前的挪到 `cursor`。队列里没有排队项的（已取消的）按原顺序走到。
+ */
+export function bringNextQueuedForward(batchId: string | undefined, queue: string[], cursor: number): void {
+  const rest = queue.slice(cursor)
+  const next = useGenerationQueueStore.getState().entries.find((entry) => entry.batchId === batchId && entry.state === 'queued' && rest.includes(entry.nodeId))
+  if (next) queue.splice(cursor, 0, ...queue.splice(queue.indexOf(next.nodeId, cursor), 1))
 }
 
 /** 该节点当前是否「已排队但还没开跑」——画布节点据此显示「排队中」。 */

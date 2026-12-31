@@ -2,6 +2,8 @@
  * 「先生成这镜」：排队中的一镜只在它原来那一批里挪到前面，不另发一次。
  * 钮是什么样、点了做什么、发送口认不认，都从这里读。
  */
+import { useTranslation } from 'react-i18next'
+import type { InlineSendConfig } from '../nodes/InlineParameterBar'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { isUnsettledQueueEntry, useGenerationQueueStore, type GenerationQueueState } from './generationQueueStore'
 import type { RunGraph } from './runProjectDelivery'
@@ -40,7 +42,37 @@ export function useQueuedSendState(nodeId: string | null | undefined): QueuedSen
   return useGenerationQueueStore((queue) => (nodeId ? queuedSendState(queue, useGenerationCanvasStore.getState(), nodeId) : null))
 }
 
+/**
+ * 发送口认不认：这一镜还在排队、同意也还在，发它的就是原来那一批——键盘、别的入口走到发送口也不另发一次。
+ * 出高清、改一块、另起变体是另一笔东西，照常。
+ */
+export function isHeldByItsBatch(nodeId: string, options: { rerun?: boolean; sampleFinal?: unknown; regionEdit?: unknown; deferredMaterialization?: unknown }): boolean {
+  if (options.rerun || options.sampleFinal || options.regionEdit || options.deferredMaterialization) return false
+  const state = readQueuedSendState(nodeId)
+  return state === 'jump' || state === 'wait'
+}
+
 /** 点下去那一刻重新认一次：已经开跑、或挪不了了，就什么都不做。 */
 export function jumpQueuedNode(nodeId: string): void {
   if (readQueuedSendState(nodeId) === 'jump') useGenerationQueueStore.getState().moveToFront(nodeId)
+}
+
+/** 发送钮遇上排队中的那张卡时换成什么样。画布、分镜表都经 InlineParameterBar 走到这里。 */
+export function useQueuedSend(send: InlineSendConfig | undefined): InlineSendConfig | undefined {
+  const { t } = useTranslation()
+  const nodeId = send?.queue?.nodeId
+  const state = useQueuedSendState(nodeId)
+  if (!send || !nodeId || !state) return send
+  if (state === 'send') return { ...send, busy: false, busyLabel: undefined }
+  const plain = { ...send, cost: undefined, labelCost: undefined, lowBalance: undefined, attrs: { ...send.attrs, 'data-queue-jump': state } }
+  if (state === 'wait') {
+    const queued = t('generationCommon.observability.progress.queued')
+    return { ...plain, label: send.label ?? queued, busy: true, busyLabel: queued, disabled: false }
+  }
+  const label = send.queue?.shot ? t('generationCommon.queueJump.shot') : t('generationCommon.queueJump.card')
+  const hint = t('generationCommon.queueJump.hint')
+  return {
+    ...plain, label, busy: false, busyLabel: undefined, disabled: false, title: hint, ariaLabel: `${label}。${hint}`,
+    onClick: (event) => { event.stopPropagation(); jumpQueuedNode(nodeId) },
+  }
 }

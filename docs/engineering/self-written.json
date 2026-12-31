@@ -4414,6 +4414,10 @@
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
+      "path": "src/workbench/generationCanvas/runner/queueJump.ts",
+      "reason": "排队中的一镜能不能挪到它那一批最前面：只挪不另发，不多花一笔——花钱语义"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/generationEditEffects.ts",
       "reason": "画布改镜后按实际派发与审批快照区分排队、已派发和未提交，决定本次改稿回执"
     },
