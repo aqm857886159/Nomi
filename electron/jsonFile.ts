@@ -81,6 +81,13 @@ function serializeJsonBytes(value: unknown): Buffer {
   return Buffer.from(`${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
+const ATOMIC_TEMP_FILE_NAME_RE = /^\..+\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/i;
+
+/** 这个路径或文件名是不是本模块原子写盘留下的临时文件（`.<原名>.<uuid>.tmp`）。 */
+export function isAtomicTempFilePath(filePath: string): boolean {
+  return ATOMIC_TEMP_FILE_NAME_RE.test(path.basename(filePath));
+}
+
 function createTempPathTracker(stagedPaths: string[]): (targetPath: string) => string {
   return (targetPath: string): string => {
     const tempPath = path.join(

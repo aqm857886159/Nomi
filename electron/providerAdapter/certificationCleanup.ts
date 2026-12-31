@@ -1,6 +1,6 @@
 import path from "node:path";
-import { lstat, readFile, rm, unlink, writeFile } from "node:fs/promises";
-import { renameWithRetry } from "../jsonFile";
+import { lstat, readFile, rm, unlink } from "node:fs/promises";
+import { writeJsonFileAtomicAsync } from "../jsonFile";
 
 const MANIFEST = ".cleanup-manifest.json";
 const DEFAULT_ACTIVE_LEASE_STALE_MS = 5 * 60_000;
@@ -44,11 +44,7 @@ async function writeManifest(root: string, manifest: CleanupManifest): Promise<v
     await unlink(manifestPath(root)).catch(() => undefined);
     return;
   }
-  const temporary = path.join(root, `.cleanup-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}.tmp`);
-  try {
-    await writeFile(temporary, JSON.stringify(manifest), { flag: "wx", mode: 0o600 });
-    await renameWithRetry(temporary, manifestPath(root));
-  } finally { await unlink(temporary).catch(() => undefined); }
+  await writeJsonFileAtomicAsync(manifestPath(root), manifest, { mode: 0o600 });
 }
 
 async function withRootMutation<T>(root: string, operation: () => Promise<T>): Promise<T> {

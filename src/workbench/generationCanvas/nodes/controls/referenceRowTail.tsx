@@ -1,17 +1,76 @@
 import React from 'react'
 import type { ModelOption } from '../../../../config/models'
 import { modelOptionDisplayLabel } from '../../../common/useDedupedModelSelect'
+import { referenceCapacity, type ReferenceSendTally } from './referenceRowModel'
+import { modeRowName, type ModeMenuRow } from './modeMenuModel'
+import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes'
 
 /** 方式刚被输入自动改掉（放多了、原来那种放不下）：行尾说一句「放了 N 张，已改成 X」。 */
 export type ModeSwitchNotice = { count: number; allImages: boolean; modeName: string }
 
-/** 模型自己放不下的几张（任何方式都收不下全部）：行尾报数「可灵 4.0 最多用 2 张，第 3 张不会发 / 其余 28 张不会发」。 */
-export type ModelLimitNotice = { model: string; max: number; total: number }
+/** 眼下这个生成方式的名字（底栏方式钮那一份），和别的方式每一样最多收几件。 */
+export type ReferenceModeContext = { name: string; elsewhere: ReferenceKindCounts }
 
-/** 这次的方式收下了一部分（不是全部）才报数；模型名问底栏模型钮那一份，两种语言都和底栏逐字相同。 */
-export function modelLimitNotice(modelOptions: readonly ModelOption[], option: ModelOption | null, resolution: { status: string; taken: number } | null, total: number): ModelLimitNotice | null {
-  const taken = resolution?.taken ?? 0
-  return resolution?.status === 'ok' && taken > 0 && taken < total ? { model: modelOptionDisplayLabel(modelOptions, option), max: taken, total } : null
+/** 这次有放进来却发不出的东西：模型名问底栏模型钮那一份，两种语言都和底栏逐字相同。 */
+export type ModelLimitNotice = ReferenceSendTally & { model: string; mode?: ReferenceModeContext | undefined }
+
+/** 方式刚被输入换掉时行尾那一句要的三样；方式钮里没有这一行就不说。 */
+export function modeSwitchNotice(
+  t: Parameters<typeof modeRowName>[0],
+  notice: { count: number } | null,
+  modeInputs: { inputs: ReadonlyArray<{ asset: string }> } | null | undefined,
+  row: ModeMenuRow | undefined,
+): ModeSwitchNotice | null {
+  if (!notice || !row) return null
+  return { count: notice.count, allImages: Boolean(modeInputs?.inputs.every((input) => input.asset === 'image')), modeName: modeRowName(t, row) }
+}
+
+/** 眼下这个方式叫什么、换得到的别的方式（方式钮里列的那几行）各能收几件。没有方式钮就没有「换个方式」可说。 */
+export function referenceModeContext(
+  t: Parameters<typeof modeRowName>[0],
+  menu: { rows: ReadonlyArray<ModeMenuRow> } | null | undefined,
+  archetype: { modes: ReadonlyArray<ArchetypeMode> } | null | undefined,
+  current: { id: string } | null | undefined,
+): ReferenceModeContext | undefined {
+  const row = menu?.rows.find((item) => item.id === current?.id)
+  if (!row || !menu || !archetype) return undefined
+  const others = archetype.modes.filter((mode) => mode.id !== row.id && menu.rows.some((item) => item.id === mode.id))
+  return { name: modeRowName(t, row), elsewhere: referenceCapacity(others) }
+}
+
+export function modelLimitNotice(modelOptions: readonly ModelOption[], option: ModelOption | null, tally: ReferenceSendTally, skipImages = false, mode?: ReferenceModeContext): ModelLimitNotice | null {
+  // skipImages：图层分离放多了图那一半归底栏上方那句；放进来的视频 / 音频照样在这里说。
+  const notSent = skipImages ? { ...tally.notSent, image: 0 } : tally.notSent
+  return Object.values(notSent).some((count) => count > 0) ? { model: modelOptionDisplayLabel(modelOptions, option), mode, sent: tally.sent, notSent } : null
+}
+
+/** 三类各自的几句话；键写全，不拼。 */
+const NOT_SENT_KEYS = {
+  image: { unused: 'assetLibrary.refRow.notUsedOne.image', unusedMany: 'assetLibrary.refRow.notUsed.image', one: 'assetLibrary.refRow.limitOne.image', rest: 'assetLibrary.refRow.limitRest.image' },
+  video: { unused: 'assetLibrary.refRow.notUsedOne.video', unusedMany: 'assetLibrary.refRow.notUsed.video', one: 'assetLibrary.refRow.limitOne.video', rest: 'assetLibrary.refRow.limitRest.video' },
+  audio: { unused: 'assetLibrary.refRow.notUsedOne.audio', unusedMany: 'assetLibrary.refRow.notUsed.audio', one: 'assetLibrary.refRow.limitOne.audio', rest: 'assetLibrary.refRow.limitRest.audio' },
+} as const
+
+/**
+ * 「哪样不会发」这一句，图、视频、音频各一小句：这一样发了几件 =「最多用 M，第 K 不会发」，一件都没发 =「用不上」。
+ * 两个数都来自落槽结果（referenceSendTally）。
+ * 主语：换个生成方式就能多收这一样 → 写方式名（用不上的是这个方式，不是这个模型）；哪种方式都不行 → 写模型名。
+ */
+export function notSentText(t: (key: string, values?: Record<string, unknown>) => string, { model, mode, sent, notSent }: ModelLimitNotice, skipImages = false): string {
+  return (['image', 'video', 'audio'] as const)
+    .filter((kind) => notSent[kind] > 0 && !(skipImages && kind === 'image'))
+    .map((kind) => {
+      const keys = NOT_SENT_KEYS[kind]
+      const max = sent[kind]
+      const rest = notSent[kind]
+      const subject = mode && mode.elsewhere[kind] > max ? mode.name : model
+      if (!max) return t(rest === 1 ? keys.unused : keys.unusedMany, { subject, count: rest })
+      // count = 收几件：句子里的名词跟着它分单复数。
+      return rest === 1 ? t(keys.one, { subject, max, count: max, from: max + 1 }) : t(keys.rest, { subject, max, count: max, rest })
+    })
+    .join(t('assetLibrary.refRow.sentenceJoin'))
+    // 主语是中文方式名时，模板里给型号名留的那个空格去掉（「首尾帧用不上视频」）。
+    .replace(/(\p{Script=Han}) (?=\p{Script=Han})/gu, '$1')
 }
 
 /**
@@ -58,21 +117,16 @@ export default function referenceRowTail(t: (key: string, values?: Record<string
 }): React.JSX.Element | undefined {
   const count = (n: number) => t('assetLibrary.refRow.count', { count: n })
   const unusedNote = unusedListReason && unusedCount > 0 ? <span>{count(unusedCount)} · {t(UNUSED_LIST_NOTE[unusedListReason])}</span> : null
-  if (unusedListReason === 'model' || unusedNote) return unusedNote ?? undefined
+  // 整个模型不收参考图时图那半句已经说了（unusedNote），视频 / 音频照样要说。
+  const notSent = modelLimit ? notSentText(t, modelLimit, Boolean(unusedNote)) : ''
+  const notSentNode = notSent ? <span data-reference-tail-kind="model-limit">{notSent}</span> : null
+  if (unusedListReason === 'model' || unusedNote) return unusedNote || notSentNode ? <>{unusedNote}{notSentNode}</> : undefined
   const counted = marked && Object.values(counts).filter(Boolean).length <= 1
   const countLabel = counted ? '' : referenceCountText(t, counts, full)
   const countNode = countLabel ? <span>{countLabel}</span> : null
-  if (guidanceNote) return <>{countNode}{guidanceNote}</>
-  if (modelLimit && modelLimit.total > modelLimit.max) {
-    const from = modelLimit.max + 1
-    return (
-      <span data-reference-tail-kind="model-limit">
-        {from === modelLimit.total
-          ? t('assetLibrary.refRow.modelLimitOne', { model: modelLimit.model, max: modelLimit.max, from })
-          : t('assetLibrary.refRow.modelLimitRange', { model: modelLimit.model, max: modelLimit.max, rest: modelLimit.total - modelLimit.max })}
-      </span>
-    )
-  }
+  // 有东西发不出时先说它（会花钱的后果），指路提示跟在后面。
+  if (guidanceNote) return <>{notSentNode ?? countNode}{guidanceNote}</>
+  if (notSentNode) return notSentNode
   if (switchNotice) {
     return (
       <span data-reference-tail-kind="mode-switched">

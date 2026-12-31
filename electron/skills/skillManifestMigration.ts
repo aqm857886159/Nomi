@@ -3,7 +3,7 @@ import path from "node:path";
 
 import yaml from "js-yaml";
 
-import { renameSyncWithRetry } from "../jsonFile";
+import { renameSyncWithRetry, writeJsonBytesAtomic } from "../jsonFile";
 import { parseSkillFrontmatter } from "./skillFrontmatter";
 
 /**
@@ -110,10 +110,8 @@ export function migrateLegacySkillManifest(skillDir: string, now: () => number =
     }
     const markdown = fs.readFileSync(markdownPath, "utf8");
     const rewritten = rewriteSkillMarkdown(markdown, path.basename(skillDir), manifest);
-    // 先写临时文件再原子改名：中途崩溃只会留下一个 .tmp，用户的 SKILL.md 不会变成半截。
-    const tempPath = path.join(skillDir, `SKILL.md.migrating-${now()}.tmp`);
-    fs.writeFileSync(tempPath, rewritten, "utf8");
-    renameSyncWithRetry(tempPath, markdownPath);
+    const existingMode = process.platform === "win32" ? undefined : fs.statSync(markdownPath).mode & 0o777;
+    writeJsonBytesAtomic(markdownPath, Buffer.from(rewritten, "utf8"), existingMode ? { mode: existingMode } : {});
     renameSyncWithRetry(manifestPath, path.join(skillDir, `skill.json.migrated-${now()}.bak`));
     return {
       migrated: true,

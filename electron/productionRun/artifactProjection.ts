@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { renameSyncOnce } from '../jsonFile'
+import { writeJsonBytesAtomic } from '../jsonFile'
 import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import type { ProductionArtifact, ProductionRun } from './productionRunTypes'
 
@@ -54,16 +54,31 @@ export function loadOrCreateArtifactPreviewSecret(filePath: string): string {
     // First use creates the file below.
   }
   const secret = crypto.randomBytes(32).toString('hex')
-  const temporary = `${target}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`
-  fs.writeFileSync(temporary, `${secret}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' })
+  let racedSecret: string | null = null
   try {
-    renameSyncOnce(temporary, target)
-    try { fs.chmodSync(target, 0o600) } catch { /* POSIX mode is best effort on Windows. */ }
+    writeJsonBytesAtomic(target, Buffer.from(`${secret}\n`, 'utf8'), {
+      mode: 0o600,
+      beforeReplace: () => {
+        try {
+          const existing = fs.readFileSync(target, 'utf8').trim()
+          if (/^[a-f0-9]{64}$/i.test(existing)) {
+            racedSecret = existing
+            throw new Error('Artifact preview secret already exists')
+          }
+        } catch (readError) {
+          if (racedSecret) throw readError
+        }
+      },
+    })
     return secret
   } catch (error) {
-    try { fs.unlinkSync(temporary) } catch { /* Another process may have won the create race. */ }
-    const existing = fs.readFileSync(target, 'utf8').trim()
-    if (/^[a-f0-9]{64}$/i.test(existing)) return existing
+    if (racedSecret) return racedSecret
+    try {
+      const existing = fs.readFileSync(target, 'utf8').trim()
+      if (/^[a-f0-9]{64}$/i.test(existing)) return existing
+    } catch {
+      // Preserve the original write/rename failure below.
+    }
     throw error
   }
 }
