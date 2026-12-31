@@ -8,13 +8,14 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   D（已退役）选了「素材规划」专职模式 → 不再被拆分镜劫持——拆分镜浮现卡（StoryboardNudge）在 Agent 宿主迁移时就没人挂了，没有现役对应物
 //   E Agent 面板 → 档位弹层 → 系统提示词：全文可见、可改、可恢复默认（不再是 64px 小框）
 import { launchNomiApp } from './_launchApp.mjs'
-import { expect, expectVisible, expectCount, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
+import { expect, expectVisible, expectCount, expectAbsent, proveProbe, screenshotSettled, clickOrFail } from './_assert.mjs'
 import { openSystemPromptEditor } from './_systemPromptEditor.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { leaveProjectIfOpen, switchWorkspace } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const tempRoot = makeTempDir('nomi-creation-flow-')
@@ -174,21 +175,15 @@ async function verifySystemPromptSettings() {
   record('E 提示词框够大', roomy && scoped,
     `提示词编辑框高 ${Math.round(height)}px（原来的只读小框 64px）${scoped ? '' : ' · 找不到 data-settings-field="system-prompt"'}`)
 
-  // 默认选中的是「通用」，它的提示词本来就只有 ~48 字 —— 拿它验「不截断」等于没验。
-  // 换成「素材」：那份是用户 2026-08-12 提供的全资产大师规范，上万字，旧小框硬截在 360 字。
+  // 换成「参考」那一档再量（它的内置正文比「通用」长，切过去能认出来换没换）。
   // 限定在编辑器弹窗里找：页面左栏也有一个叫「素材」的按钮，排在弹窗前面，不限定会点到它。
-  await win.locator('[data-system-prompt-editor]').getByRole('button', { name: '素材', exact: true }).first().click().catch(() => {})
-  // 切档后编辑框内容是异步换的：轮询等它换成长文，别拿固定 sleep 赌（切太慢会读到「通用」那 48 字，假红）。
-  await expect
-    .poll(async () => ((await box.inputValue().catch(() => '')) || '').length, {
-      message: '切到「素材」档后，编辑框应当载入那份长提示词',
-      timeout: 8000,
-    })
-    .toBeGreaterThan(360)
-    .catch(() => {})
-  const full = ((await box.inputValue().catch(() => '')) || '').length
-  record('E 提示词不截断', full > 360,
-    `素材规划的提示词在编辑框里有 ${full} 字，完整可读（旧的只读小框硬截断在 360 字）`)
+  // 认档位的标识、不认按钮上的字（这一档的字改过一次）；点不到就直接红。
+  const general = await box.inputValue()
+  await clickOrFail(win.locator('[data-system-prompt-editor] [data-settings-prompt-mode="assets"]'), '系统提示词里管素材的那一档')
+  // 切档后编辑框内容是异步换的：轮询等它换掉，别拿固定 sleep 赌。
+  await expect.poll(() => box.inputValue(), { message: '切到「参考」档后，编辑框应当换成那一档的正文', timeout: stationTimeout() }).not.toBe(general)
+  const builtin = await box.inputValue()
+  const full = builtin.length
   await shot('E-settings-system-prompt-assets')
 
   // 「可改 + 可恢复」是这次拍板的核心诉求，光有个大框不算数。
@@ -199,9 +194,9 @@ async function verifySystemPromptSettings() {
   record('E 未改动时「恢复默认」置灰', disabledBefore === true,
     disabledBefore === true ? '没有覆盖时按钮是 disabled（§1.6 C1 可点即有效）' : `按钮 disabled=${disabledBefore}`)
 
-  await box.click()
-  await box.press('End')
-  await box.type('\n【走查追加的一行】')
+  // 内置正文现在只有几百字（62 KB 那份迁成了可选技能），「不截断」要自己写进一段超过 360 字的再读回来。
+  const longText = `${builtin}\n${'【走查追加的一行】'.repeat(60)}`
+  await box.fill(longText)
   // 「已自定义」徽标是 debounce 落盘后才出现的：等徽标本身，不猜落盘要多久。
   // 用 toHaveCount(1) 而不是 toBeVisible()：这一节的 footer 常被滚出设置面板的可视区，
   // 「渲染了但被裁掉」不等于「没渲染」——我们要验的是前者（第一版用 isVisible 在这误报过）。
@@ -214,6 +209,15 @@ async function verifySystemPromptSettings() {
   await shot('E-settings-prompt-customized')
   record('E 改完标「已自定义」且可恢复', badgeShown && enabledAfter,
     `已自定义徽标 ${badgeShown ? '出现' : '没出现'}，恢复默认按钮 disabled=${disabledAfter}`)
+
+  // 切走再切回来：读回的是落盘那一份，一个字不少（旧的只读小框硬截断在 360 字）。
+  await clickOrFail(win.locator('[data-system-prompt-editor] [data-settings-prompt-mode]').first(), '切回第一档')
+  await expect.poll(() => box.inputValue(), { message: '切回「通用」', timeout: stationTimeout() }).toBe(general)
+  await clickOrFail(win.locator('[data-system-prompt-editor] [data-settings-prompt-mode="assets"]'), '再切到素材那一档')
+  await expect.poll(() => box.inputValue(), { timeout: stationTimeout() }).not.toBe(general).catch(() => {})
+  const reread = await box.inputValue()
+  record('E 提示词不截断', longText.length > 360 && reread === longText,
+    `写进 ${longText.length} 字，切走再切回读到 ${reread.length} 字`)
 
   await resetBtn.click().catch(() => {})
   // 恢复默认是把内容写回内置默认：等「已自定义」徽标从 DOM 里摘掉 = 覆盖真的被清掉了。
