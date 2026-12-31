@@ -3,7 +3,7 @@ import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
 import '../../i18n'
-import { TestAssets } from './CustomCallEditor'
+import { TestAssets } from './CustomCallTestLabel'
 import { TemplateDetailBlock } from './ComfyuiTemplateLibrary'
 
 it('reveals every cached asset and collapses to four', () => {
