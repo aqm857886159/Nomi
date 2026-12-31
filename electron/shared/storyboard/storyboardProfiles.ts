@@ -1,5 +1,7 @@
 import type { StoryboardProfile } from './storyboardPlan'
 
+export const DEFAULT_STORYBOARD_PROFILE_KEY = 'genre.free-form'
+
 /**
  * 两个内置片种模板 —— 这份 TS 表就是唯一真相源。
  *
@@ -20,15 +22,20 @@ export const STORYBOARD_PROFILES: Record<string, StoryboardProfile> = {
       { key: 'emotion', label: 'storyboardEditor.promptSkeleton.segment.emotion', kind: 'enum', options: ['紧张', '温柔', '压抑', '轻松', '孤独'] },
     ],
   },
-  'genre.free-form': {
+  [DEFAULT_STORYBOARD_PROFILE_KEY]: {
     aspect: '16:9',
     dialogue: false,
     promptSkeleton: [],
   },
 }
 
+/** 新建时项目自动沿用自由格式就交给片种。人明确选过的同值不能折叠，存量不走这里。 */
+export function storyboardProjectAspect(aspect: string | undefined, explicit: boolean): string | undefined {
+  return !explicit && aspect === STORYBOARD_PROFILES[DEFAULT_STORYBOARD_PROFILE_KEY].aspect ? undefined : aspect
+}
+
 export function storyboardProfileForKey(key?: string): StoryboardProfile {
-  const profile = STORYBOARD_PROFILES[key || 'genre.free-form'] ?? STORYBOARD_PROFILES['genre.free-form']
+  const profile = STORYBOARD_PROFILES[key || DEFAULT_STORYBOARD_PROFILE_KEY] ?? STORYBOARD_PROFILES[DEFAULT_STORYBOARD_PROFILE_KEY]
   return structuredClone(profile)
 }
 
