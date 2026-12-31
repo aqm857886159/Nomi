@@ -162,7 +162,7 @@ try {
     // 「改一块」眼下还请他在图上框一遍：说了编辑器开着，图上就得真有。看完收起、点空白处放开那张卡，再说下一句。
     if (readAlignedCalls(film.root).slice(callsBefore).some((call) => call.isError && call.resultText.includes('The one-area editor is now open'))) {
       const editor = win.locator('[data-region-composer]:visible').first()
-      record.askedToBoxAgain = await editor.waitFor({ timeout: 5_000 }).then(() => 'shown', () => 'nothing on screen')
+      record.askedToBoxAgain = await expect(editor).toBeVisible().then(() => 'shown', () => 'nothing on screen')
       await walk.snap(`${line.id}-box-again`)
       if (record.askedToBoxAgain === 'shown') await win.keyboard.press('Escape')
       await win.locator('.react-flow__pane').first().click({ position: { x: 24, y: 24 } })
