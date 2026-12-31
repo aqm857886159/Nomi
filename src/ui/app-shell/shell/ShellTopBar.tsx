@@ -64,7 +64,7 @@ function useTopbarYield(
 ): TopbarYieldState {
   const [state, setState] = React.useState<TopbarYieldState>(YIELD_START)
   const stepRef = React.useRef<TopbarYieldStep>(0)
-  const savings = React.useRef({ meta: 0, export: 0, update: 0 })
+  const savings = React.useRef({ meta: 0, export: 0, updateFull: 0 })
   // 回调里读的「此刻在用第几步」= DOM 上已经按它收过的那一步（每次提交后同步）。
   React.useLayoutEffect(() => {
     stepRef.current = state.step
@@ -73,7 +73,7 @@ function useTopbarYield(
     const header = refs.header.current
     if (!header || typeof ResizeObserver === 'undefined') return undefined
     // 内容换了（语言 / 页 / 左栏 / 更新状态）：记住的宽作废。全记 0 只会让下一次先放开、量到真宽再收，不会收过头。
-    savings.current = { meta: 0, export: 0, update: 0 }
+    savings.current = { meta: 0, export: 0, updateFull: 0 }
     const measure = () => {
       const bar = header.getBoundingClientRect()
       const segment = refs.segment.current
@@ -82,13 +82,14 @@ function useTopbarYield(
         setState((current) => (current.barWidth === bar.width && current.step === 0 && current.shift === 0 ? current : { ...TOPBAR_YIELD_NONE, barWidth: bar.width, segmentWidth: 0 }))
         return
       }
-      // 能收的三样：此刻放开着就量一次省多少（进度数字与阶段名之间 gap-1.5；导出收成 28 圆；新版本字与图标之间 gap-1.5）。
+      // 进度数字和导出分别收掉间距与文字。更新按钮收起时还会把圆点换成图标，直接量整颗按钮的宽差。
       const metas = [...segment.querySelectorAll('[data-stepper-meta]')].map(visibleWidth)
       if (metas.length > 0 && metas.every((width) => width > 0)) savings.current.meta = metas.reduce((sum, width) => sum + width + 6, 0)
       const exportButton = header.querySelector('[data-shell-export]')
       if (exportButton && exportButton.getAttribute('data-shell-export-compact') !== 'true') savings.current.export = Math.max(0, visibleWidth(exportButton) - 32)
-      const updateLabel = header.querySelector('[data-update-badge] [data-update-label]')
-      if (updateLabel && visibleWidth(updateLabel) > 0) savings.current.update = visibleWidth(updateLabel) + 6
+      const badge = header.querySelector('[data-update-badge]')
+      const badgeWidth = visibleWidth(badge)
+      if (badge && visibleWidth(badge.querySelector('[data-update-label]')) > 0) savings.current.updateFull = badgeWidth
       // 左簇项目名全藏起时的右沿：项目菜单的箭头（名字和箭头之间 gap-1）；改名输入框时就是输入框本身。
       const menu = header.querySelector('[data-shell-project-menu]')
       const name = header.querySelector('[data-shell-project-name]')
@@ -109,7 +110,7 @@ function useTopbarYield(
         toolbarWidth: toolbar.width,
         metaSaving: savings.current.meta,
         exportSaving: savings.current.export,
-        updateSaving: savings.current.update,
+        updateSaving: badge ? Math.max(0, savings.current.updateFull - badgeWidth) : 0,
       }, stepRef.current)
       setState((current) => (
         current.step === next.step && current.shift === next.shift && current.barWidth === bar.width && current.segmentWidth === segmentWidth
@@ -189,7 +190,7 @@ function ProjectMenu({
         ref={triggerRef}
         type="button"
         className={cn(
-          'app-no-drag inline-flex h-8 min-w-0 max-w-[260px] items-center gap-1 rounded-nomi-sm border-0 bg-transparent pl-2 pr-1.5',
+          'app-no-drag inline-flex h-8 min-w-[26px] max-w-[260px] items-center gap-1 rounded-nomi-sm border-0 bg-transparent pl-2 pr-1.5',
           'text-body-sm font-medium text-nomi-ink transition-colors hover:bg-nomi-ink-05',
           'focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
           open && 'bg-nomi-ink-10',
@@ -294,7 +295,8 @@ export function ShellTopBar({
   return (
     <header
       ref={headerRef}
-      className="app-drag relative grid w-full select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 bg-nomi-chrome text-nomi-ink"
+      // 容器内容宽已扣除系统窗口钮。最窄处先均匀收内边距，随可用空间连续恢复，避免在临界宽度反复换档。
+      className="app-drag relative grid w-full select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 bg-nomi-chrome text-nomi-ink [container-type:inline-size] [--bar-air:clamp(0px,(100cqi_-_580px)/18,8px)]"
       style={{
         height: SHELL_TOPBAR_HEIGHT,
         // Windows：原生窗口按钮（titleBarOverlay）盖在右端，按 env(titlebar-area-*) 让位；不支持时让位 0。
@@ -312,7 +314,7 @@ export function ShellTopBar({
           style={{ paddingLeft: platform === 'mac' ? SHELL_MAC_TRAFFIC_WIDTH : 12, maxWidth: leftMaxWidth }}
           data-shell-left-cluster
         >
-          <span className="app-no-drag inline-flex shrink-0 items-center" data-shell-brand aria-hidden="true">
+          <span className={cn('app-no-drag inline-flex shrink-0 items-center', railCollapsed && onExpandRail && '[@container_(max-width:720px)]:hidden')} data-shell-brand aria-hidden="true">
             <NomiLogoMark size={20} />
           </span>
           {railCollapsed && onExpandRail ? (
@@ -364,21 +366,21 @@ export function ShellTopBar({
             同样绝对定位、不占位、不参与居中（槽在分段的右沿之外），跟着分段一起挪。 */}
         {workspaceMode && onWorkspaceModeChange ? (
           <div ref={segmentRef} className="absolute left-1/2 top-0 flex h-full -translate-x-1/2 items-center" style={shift > 0 ? { left: `calc(50% - ${shift}px)` } : undefined} data-shell-stage-center>
-            <span className="app-no-drag [&_nav]:h-8 [&_[data-mode]]:h-7"><NomiStepper value={workspaceMode} onChange={onWorkspaceModeChange} meta={stepperMeta} hideMeta={step >= 3} /></span>
+            <span className="app-no-drag [&_nav]:h-8 [&_[data-mode]]:h-7 [&_[data-mode]]:px-[calc(4px_+_var(--bar-air))]"><NomiStepper value={workspaceMode} onChange={onWorkspaceModeChange} meta={stepperMeta} hideMeta={step >= 3} /></span>
             {workspaceMode === 'generation' ? (
               <span className="app-no-drag absolute left-full top-1/2 ml-2 -translate-y-1/2" data-shell-view-switcher-slot>{viewSwitcher}</span>
             ) : null}
           </div>
         ) : null}
 
-        <div ref={toolbarRef} className="flex h-full shrink-0 items-center justify-end gap-1.5 justify-self-end pr-2" role="toolbar" aria-label={t('appBar.globalActions')} data-board="topbar.right-actions-32">
+        <div ref={toolbarRef} className="flex h-full shrink-0 items-center justify-end justify-self-end gap-[calc(2px_+_var(--bar-air)/2)] pr-2" role="toolbar" aria-label={t('appBar.globalActions')} data-board="topbar.right-actions-32">
           {workspaceMode === 'preview' ? (
             <>
-              <span className="app-no-drag"><EditingLayoutMenu /></span>
+              <span className="app-no-drag [&_button]:px-[calc(2px_+_var(--bar-air)/2)]"><EditingLayoutMenu /></span>
               <ShellExportButton compact={exportCompact} projectName={projectName || t('appBar.untitledProject')} />
             </>
           ) : null}
-          {/* 更新胶囊（#1135）：只由主进程更新状态决定出不出；窄于 900 或挤到第 ④ 步收成带点图标，点开的弹窗由 NomiStudioApp 全局挂一份。 */}
+          {/* 更新胶囊（#1135）：只由主进程更新状态决定出不出；仅在需要第 ④ 步时收成带点图标，点开的弹窗由 NomiStudioApp 全局挂一份。 */}
           <UpdatePill host="appbar" compact={topbarUpdateCompact(yieldState.barWidth, step)} />
           <div className={BAR_ACTIONS_GROUP} data-shell-actions-group="">
             {workspaceMode ? (
