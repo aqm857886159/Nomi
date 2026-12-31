@@ -19,6 +19,7 @@ import type { AgentOptions } from '@earendil-works/pi-agent-core';
 import { createAssistantMessageEventStream, type Api, type AssistantMessage,
   type AssistantMessageEventStream, type JsonObject, type Model, type Models, type ProviderStreams } from '@earendil-works/pi-ai';
 import { observeNativeStream, type NativeClock } from './laneStreamObserver.mjs';
+import { signedBy } from './laneThoughtSignatures.mjs';
 import { LANE_VENDOR_FAILURE_DIAGNOSTIC, laneAssistantFaultOf } from '../shared/agentLane/laneAssistantFault.js';
 import { logInfo } from '../logging/logger.js';
 import type { RuntimeFinishReason } from '../shared/agentCapabilities/transportContracts.js';
@@ -207,8 +208,8 @@ function guardedStream(
   const sentAt = Date.now();
   const fields = { provider: model.provider, model: model.id };
   logInfo('agent', 'lane-model-request-sent', fields);
-  const settled = (outcome: string) => logInfo('agent', 'lane-model-request-settled',
-    { ...fields, outcome, ms: Date.now() - sentAt });
+  const settled = (outcome: string, signed?: string) => logInfo('agent', 'lane-model-request-settled',
+    { ...fields, outcome, ms: Date.now() - sentAt, ...(signed ? { signed } : {}) });
   const observed = observeNativeStream(delegate, {
     ...(signal ? { signal } : {}),
     firstTokenMs: guard.firstTokenMs,
@@ -227,7 +228,7 @@ function guardedStream(
         output.push(event.type === 'error' ? { ...event, error: normalizeMessage(event.error) } : event);
       }
       const result = await observed.result();
-      settled(result.stopReason);
+      settled(result.stopReason, signedBy(result));
       output.end(normalizeMessage(result));
     } catch (error) {
       settled(isAbort(error, signal) ? 'aborted' : error instanceof Error ? error.message : 'error');
