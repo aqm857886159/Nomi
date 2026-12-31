@@ -216,8 +216,8 @@ it('选段建图片和视频草稿时留在正文，画布原来选中的卡不�
   const nodes = [{ kind: 'image', prompt: 'Existing' }]
   for (const [index, kind, prompt] of [[0, 'image', 'A one.'], [1, 'video', 'A two.']] as const) {
     await page.locator(EDITOR + ' p').nth(index).click()
-    await press('Home')
-    await press('Shift+End')
+    await press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
+    await press(process.platform === 'darwin' ? 'Meta+Shift+ArrowRight' : 'Shift+End')
     // 原生 Shift+End 会先返回，再由 ProseMirror 处理 selectionchange。选段工具出现后才读端点。
     const action = page.locator('[data-selection-action="' + kind + '"]')
     await action.waitFor()
@@ -295,6 +295,7 @@ it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动
   expect(await selection()).toEqual(selected)
   await bar.locator('[data-rich-text-action="bold"]').click()
   expect(await call('window.liveEditor().isActive("bold")')).toBe(true)
+  await expect.poll(() => call('document.activeElement === window.liveEditor()?.view.dom')).toBe(true)
   await press(UNDO)
   expect(await docNow()).toEqual(original)
   await bar.locator('[data-selection-action="storyboard"]').click()
