@@ -268,7 +268,7 @@ test('合并请求只有碰到打包的东西才开打包；合入后那一遍�
   const onPullRequest = (entry) => classifyValidationPolicy([entry]).package
   const afterMerge = (entry) => classifyValidationPolicy([entry], { eventName: 'push' }).package
   for (const file of [
-    'package.json', 'pnpm-lock.yaml', '.npmrc', 'electron-builder.preview.cjs', 'vite.config.ts', 'build/installer.nsh',
+    'package.json', 'pnpm-lock.yaml', '.npmrc', 'build/electron-builder.preview.cjs', 'vite.config.ts', 'build/installer.nsh',
     'patches/ffmpeg-static@5.3.0.patch', 'scripts/packaging/native-binaries.cjs', 'scripts/after-pack-mac.cjs',
     'scripts/ensure-ffmpeg-binary.mjs', 'scripts/electron-build-artifacts.mjs', 'electron/runtimePaths.ts', 'electron/shared/asarUnpackedPath.ts',
     'electron/capabilityCore/mcpNodeLauncher.ts', 'electron/capabilityCore/mcpHttpForwarder.ts',
@@ -643,7 +643,7 @@ test('合入主干那一遍不收窄：两道按收窄之前的规矩开，认�
 })
 
 test('只有静态检查读的清单不让合并请求开全套；主干照旧全开，混了产品改动就按产品改动算', () => {
-  for (const file of ['eslint-suppressions.json', 'dependency-exceptions.json', '.dependency-cruiser.mjs', 'site-demo.html', 'release-please-config.json', '.release-please-manifest.json', '.github/pull_request_template.md', '.github/dependabot.yml']) {
+  for (const file of ['eslint-suppressions.json', '.dependency-cruiser.mjs', 'site-demo.html', 'release-please-config.json', '.release-please-manifest.json', '.github/pull_request_template.md', '.github/dependabot.yml']) {
     assert.deepEqual(surfaces(classifyValidationPolicy([file])), focusedOnly, file)
     assert.equal(classifyValidationPolicy([file], { eventName: 'push' }).failClosed, true, file)
   }

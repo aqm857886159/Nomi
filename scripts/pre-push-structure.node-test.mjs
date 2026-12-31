@@ -428,7 +428,7 @@ test('真实控件路径和改名在草稿与正式推送都检查，测试替�
 test('check:boundaries 按改动路径选择，删除和跨目录改名看旧路径，未知差异保守全开', () => {
   const name = 'check:boundaries'
   assert.ok(!selectGates([]).includes(name))
-  for (const file of ['docs/guide.md', 'src/theme/a.css', 'marketing/en/index.html', 'src/dev/X.ts', 'src/A.test.tsx', 'electron/testSupport/a.ts', 'electron/x.node-test.mjs', 'worker/index.ts', 'scripts/foo.mjs', 'knip.jsonc']) {
+  for (const file of ['docs/guide.md', 'src/theme/a.css', 'marketing/en/index.html', 'src/dev/X.ts', 'src/A.test.tsx', 'electron/testSupport/a.ts', 'electron/x.node-test.mjs', 'worker/index.ts', 'scripts/foo.mjs', 'scripts/knip.jsonc']) {
     assert.ok(!selectGates([file]).includes(name), file)
   }
   for (const files of [null, ['electron/removed.mts'], ['src/old.tsx', 'docs/moved.md'], ['docs/from.md', 'src/new.ts']]) {

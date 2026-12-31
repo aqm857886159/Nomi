@@ -14,7 +14,9 @@ import { surfacePortFailure } from '../../../../electron/shared/surfacePortBindi
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { dropKindFromFile } from '../model/nodeAssetDrop'
 import { readImagePixelSize, readVideoDurationSeconds, readVideoMetadata, type VideoMetadata } from '../../../media/videoDurationProbe'
-import { getGenerationNodeDefaultSize, getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
+import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
+import { occupiedSize, type CardBox } from '../store/resolveInsertionPosition'
+import { NODE_RENDER_SAFETY } from '../../../../electron/shared/canvas/canvasNodeLayout'
 import { placementOrigin, type CanvasPlacementAnchor } from '../model/canvasPlacement'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { StorageCapacity } from '../../../../electron/shared/contracts/mediaImportPolicy'
@@ -128,13 +130,14 @@ function layoutColumns(count: number): number {
 /** 一批卡怎么排开的唯一一份：拖电脑文件、素材库、内置浏览器都问它。 */
 export function layoutImportPositions(
   basePosition: { x: number; y: number },
-  sizes: Array<{ width: number; height: number } | undefined>,
+  cards: readonly CardBox[],
 ): Array<{ x: number; y: number }> {
-  const columns = layoutColumns(sizes.length)
-  const footprints = sizes.map((size) => getGenerationNodeFootprintSize('asset', size))
-  const cellWidth = Math.max(...footprints.map((size) => size.width)) + 36
-  const cellHeight = Math.max(...footprints.map((size) => size.height)) + 36
-  return sizes.map((_, index) => ({
+  const columns = layoutColumns(cards.length)
+  const sizes = cards.map(occupiedSize)
+  // 批量放进来的卡在通用间距之外再松 36，拖出来一眼分得开。
+  const cellWidth = Math.max(...sizes.map((size) => size.width)) + NODE_RENDER_SAFETY + 36
+  const cellHeight = Math.max(...sizes.map((size) => size.height)) + NODE_RENDER_SAFETY + 36
+  return cards.map((_, index) => ({
     x: Math.round(basePosition.x + (index % columns) * cellWidth),
     y: Math.round(basePosition.y + Math.floor(index / columns) * cellHeight),
   }))
@@ -495,7 +498,11 @@ async function importFilesInProject(
       ? placementOrigin({ point: options.basePosition, anchor: options.anchor }, prepared[0]!.visible)
       : options.basePosition,
     // iPhone 照片进来之前量不出多大：按竖拍的位置留，几张一起放进来不叠。
-    prepared.map(({ kind, size }) => size ?? (kind === 'image' ? initialMediaLayout('image', { width: 3, height: 4 }).size : undefined)),
+    prepared.map(({ kind, size, meta }) => ({
+      kind: 'asset' as const,
+      size: size ?? (kind === 'image' ? initialMediaLayout('image', { width: 3, height: 4 }).size : undefined),
+      meta,
+    })),
   )
 
   // 一个撤销点：建第一张卡之前打一个屏障，之后这次导入的每一笔写都压住自己的屏障。

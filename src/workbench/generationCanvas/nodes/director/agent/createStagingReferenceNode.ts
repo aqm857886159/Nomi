@@ -96,7 +96,7 @@ export function createStagingReferenceNode(args: CreateStagingReferenceNodeArgs)
   const title = i18n.t('director.agent.stagingReference')
   const { project } = migrateScene3DState(state, { sceneName: title })
   const existing = readGenerationCanvasSnapshot().nodes
-  const position = layoutPlannedNodes(['image'], existing)[0]
+  const position = layoutPlannedNodes([{ kind: DIRECTOR_NODE_KIND }], existing)[0]
   const created = inCtx(() =>
     generationCanvasTools.create_nodes([
       {
