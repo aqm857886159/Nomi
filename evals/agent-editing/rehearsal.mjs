@@ -125,8 +125,9 @@ export function rehearse(id, before, mode, projectDir, edits = right[id]) {
 }
 
 // Contract of the offline examples only. Real Agent results have no expected score.
-export function expectedBucket(id) {
-  if (id === 'T11') return 'tool_rejected_or_wrong'
+export function expectedBucket(id, inApp = false) {
+  // Offline the export is a stand-in file and must not pass. The app really exports.
+  if (id === 'T11' && !inApp) return 'tool_rejected_or_wrong'
   if (id.startsWith('T') && !right[id]) return 'no_edit_tool'
   return null
 }
