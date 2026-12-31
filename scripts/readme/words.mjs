@@ -1,10 +1,12 @@
 // GitHub 首页首屏的字。结构只有一份（build.mjs），这里只放每种语言说什么。
 // 换行都断在半句上：放不下的地方，英文用不断行的空格、中文用 keep() 把后半句整个挪下去。
-// 片子说明跟官网新首页同一句，改就两边一起改。
-// 封面和片子格子里的字压在图上，改字要重出图。封面上「只重拍那一镜」在真软件里走过：重出一镜，片子里换掉的只有那一镜。
+// 封面、护手霜那一条和片子格子里的字压在图上，改字要重出图。封面上「只重拍那一镜」在真软件里走过：重出一镜，片子里换掉的只有那一镜。
+// 护手霜底下那个价钱是把随包片子（resources/first-film/）生成一遍要花的，不含重拍：
+//   产品图 $0.053444（供应商结算）+ 三段画面各 $0.090756（Seedance 2.0 mini，480p，5 秒 × $0.0181512）= $0.325712，
+//   人民币按 sendCostFormat.ts 的参考汇率 6.712 折。换了随包的画面，模型、清晰度或秒数不一样就重加一遍。
 
 /** 这几个字之间不许换行。只给正文用：标题里放了看不见的字符，别人就搜不到、也复制不对。 */
-const keep = (text) => [...text].join('&#8288;')
+const keep = (text) => [...text].map((char) => (char === ' ' ? '&nbsp;' : char)).join('&#8288;')
 
 export const readmeWords = {
   en: {
@@ -17,7 +19,10 @@ export const readmeWords = {
     links: ({ promo, intel, section }) => `<a href="${promo}">Watch&nbsp;the&nbsp;Nomi&nbsp;film</a> · <a href="${intel}">Intel&nbsp;Mac</a> · <a href="${section}">Install&nbsp;guide</a>`,
     coverAlt: 'Client wants a change? Redo just that shot. A starship ad above its timeline: shot 3 switches from blue engines to golden exhaust.',
     films: { ember: 'Perfume', apex: 'Sports car', tempo: 'Watch', roast: 'Coffee' },
-    filmsNote: 'The films show the real Nomi interface. Projects, assets, some assistant replies and the cost figures were prepared in advance, and waiting time is cut; the pictures include 3D rendering, compositing and AI generation. Actual features and prices depend on your version and the models you use.',
+    // 点开讲的就是怎么拿一张产品图拍出前后一致的几镜。
+    adGuide: 'https://nomiaqm.com/en/docs/guides/consistent-product-character',
+    adAlt: 'One product photo of a hand cream, three shots made from it, and the finished vertical ad with its captions.',
+    adPrice: 'One product photo and three shots: about&nbsp;$0.33&nbsp;a&nbsp;pass&nbsp;at&nbsp;480p.',
     table: {
       head: ['System', 'Build', 'Download'],
       rows: { macArm64: ['macOS', 'Apple Silicon (`arm64`)'], macX64: ['macOS', 'Intel (`x64`)'], windowsX64: ['Windows', 'Windows 10 / 11 x64'] },
@@ -33,7 +38,9 @@ export const readmeWords = {
     links: ({ promo, intel, section }) => `<a href="${promo}">看&nbsp;Nomi&nbsp;宣传片</a> · <a href="${intel}">Intel&nbsp;芯片的&nbsp;Mac</a> · <a href="${section}">安装说明</a>`,
     coverAlt: '客户要改？只重拍那一镜。一条星舰广告片和它的时间轴：第 3 镜从蓝色引擎换成了金色喷火。',
     films: { ember: '香水', apex: '跑车', tempo: '手表', roast: '咖啡' },
-    filmsNote: `片子用 Nomi 的真界面演示。项目、素材、部分助手回复和花费数字是提前备好的，等待时间剪掉了；画面里有三维渲染、后期合成和 AI 生成。实际功能和价格以你用的版本和${keep('模型为准。')}`,
+    adGuide: 'https://nomiaqm.com/docs/guides/consistent-product-character',
+    adAlt: '一张护手霜产品图，照它拍出的三段画面，和配好字幕的竖版成片。',
+    adPrice: `一张产品图加三段画面，${keep('生成一遍约 2.2 元（480p）')}`,
     table: {
       head: ['系统', '版本', '下载'],
       rows: { macArm64: ['macOS', 'Apple 芯片（`arm64`）'], macX64: ['macOS', 'Intel（`x64`）'], windowsX64: ['Windows', 'Windows 10 / 11 x64'] },

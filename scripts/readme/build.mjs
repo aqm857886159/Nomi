@@ -4,7 +4,7 @@
 //   node scripts/readme/build.mjs           写回 README.md / README.zh-CN.md 和下载按钮的图
 //
 // 手改生成的那两段会被 tests/ux/marketing-home.static.mjs 拦下：它拿这里的 buildReadme() 再算一遍来比。
-// 首屏从上到下：封面 → 会动的片子 → 一句话说它是什么 → 下载。哪一块说不出自己答的是哪件，就删掉。
+// 首屏从上到下：封面 → 一句话说它是什么 → 下载 → 一张产品图怎么变成一条片子、花多少 → 几条片子。哪一块说不出自己答的是哪件，就删掉。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -52,12 +52,6 @@ function firstScreen(lang) {
   <img src="${pictures}/cover.webp" alt="${words.coverAlt}" width="838">
 </picture></a></p>
 
-<p align="center">
-${FILMS.map(film).join('\n')}
-</p>
-
-<p align="center"><sub>${words.filmsNote}</sub></p>
-
 <h1 align="center">${words.title}</h1>
 
 <p align="center">${words.lede}</p>
@@ -69,7 +63,18 @@ ${FILMS.map(film).join('\n')}
 
 <p align="center"><sub>${words.links({ promo, intel: downloadUrls.macX64, section })}</sub></p>
 
-<p align="center"><sub>${languages.join(' · ')}</sub></p>`
+<p align="center"><sub>${languages.join(' · ')}</sub></p>
+
+<p align="center"><a href="${words.adGuide}"><picture>
+  <source media="(max-width: 600px)" srcset="${pictures}/ad-phone.webp">
+  <img src="${pictures}/ad.webp" alt="${words.adAlt}" width="838">
+</picture></a></p>
+
+<p align="center">${words.adPrice}</p>
+
+<p align="center">
+${FILMS.map(film).join('\n')}
+</p>`
 }
 
 function downloadTable(lang) {

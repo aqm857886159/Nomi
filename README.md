@@ -4,15 +4,6 @@
   <img src="docs/assets/readme/en/cover.webp" alt="Client wants a change? Redo just that shot. A starship ad above its timeline: shot 3 switches from blue engines to golden exhaust." width="838">
 </picture></a></p>
 
-<p align="center">
-  <a href="https://nomiaqm.com/clips/film-ember-en.mp4"><img src="docs/assets/readme/en/film-ember.webp" alt="Perfume" width="416"></a>
-  <a href="https://nomiaqm.com/clips/film-apex-en.mp4"><img src="docs/assets/readme/en/film-apex.webp" alt="Sports car" width="416"></a>
-  <a href="https://nomiaqm.com/clips/film-tempo-en.mp4"><img src="docs/assets/readme/en/film-tempo.webp" alt="Watch" width="416"></a>
-  <a href="https://nomiaqm.com/clips/film-roast-en.mp4"><img src="docs/assets/readme/en/film-roast.webp" alt="Coffee" width="416"></a>
-</p>
-
-<p align="center"><sub>The films show the real Nomi interface. Projects, assets, some assistant replies and the cost figures were prepared in advance, and waiting time is cut; the pictures include 3D rendering, compositing and AI generation. Actual features and prices depend on your version and the models you use.</sub></p>
-
 <h1 align="center">One&nbsp;product&nbsp;photo. One&nbsp;finished&nbsp;ad.</h1>
 
 <p align="center">Make the shots on a canvas and cut them on a timeline, in&nbsp;one&nbsp;app.<br>No subscription. Pay&nbsp;only&nbsp;for&nbsp;the&nbsp;models&nbsp;you&nbsp;use.<br>Free and open source. Your films are saved on&nbsp;your&nbsp;own&nbsp;computer.</p>
@@ -25,6 +16,20 @@
 <p align="center"><sub><a href="https://nomiaqm.com/clips/nomi-promo-en.mp4">Watch&nbsp;the&nbsp;Nomi&nbsp;film</a> · <a href="https://nomiaqm.com/download/mac-x64">Intel&nbsp;Mac</a> · <a href="#install-guide">Install&nbsp;guide</a></sub></p>
 
 <p align="center"><sub><a href="README.zh-CN.md">简体中文</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.pt-BR.md">Português</a> · <a href="docs/readme/README.tr.md">Türkçe</a></sub></p>
+
+<p align="center"><a href="https://nomiaqm.com/en/docs/guides/consistent-product-character"><picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/readme/en/ad-phone.webp">
+  <img src="docs/assets/readme/en/ad.webp" alt="One product photo of a hand cream, three shots made from it, and the finished vertical ad with its captions." width="838">
+</picture></a></p>
+
+<p align="center">One product photo and three shots: about&nbsp;$0.33&nbsp;a&nbsp;pass&nbsp;at&nbsp;480p.</p>
+
+<p align="center">
+  <a href="https://nomiaqm.com/clips/film-ember-en.mp4"><img src="docs/assets/readme/en/film-ember.webp" alt="Perfume" width="416"></a>
+  <a href="https://nomiaqm.com/clips/film-apex-en.mp4"><img src="docs/assets/readme/en/film-apex.webp" alt="Sports car" width="416"></a>
+  <a href="https://nomiaqm.com/clips/film-tempo-en.mp4"><img src="docs/assets/readme/en/film-tempo.webp" alt="Watch" width="416"></a>
+  <a href="https://nomiaqm.com/clips/film-roast-en.mp4"><img src="docs/assets/readme/en/film-roast.webp" alt="Coffee" width="416"></a>
+</p>
 <!-- /generated: first-screen -->
 
 ## Download
@@ -218,6 +223,12 @@ Amounts below are estimates, read from [APIMart's pricing page](https://apimart.
 | Nano Banana Pro · 1K / 2K | $0.1072 / image | $0.134 / image |
 | Nano Banana Pro · 4K | $0.192 / image | $0.24 / image |
 | GPT Image 2 (official channel) · image output | $24 / million tokens | $30 / million tokens |
+
+The price under the hand cream ad at the top covers making the product photo and the three shots once each. The shots use Seedance 2.0 mini at 480p, 5 seconds each. Retakes and assistant chat are extra.
+
+## How these films were made
+
+The films show the real Nomi interface. Projects, assets, some assistant replies and the cost figures were prepared in advance, and waiting time is cut; the pictures include 3D rendering, compositing and AI generation. Actual features and prices depend on your version and the models&nbsp;you&nbsp;use.
 
 ## Community
 

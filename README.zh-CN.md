@@ -4,15 +4,6 @@
   <img src="docs/assets/readme/zh/cover.webp" alt="客户要改？只重拍那一镜。一条星舰广告片和它的时间轴：第 3 镜从蓝色引擎换成了金色喷火。" width="838">
 </picture></a></p>
 
-<p align="center">
-  <a href="https://nomiaqm.com/clips/film-ember-zh.mp4"><img src="docs/assets/readme/zh/film-ember.webp" alt="香水" width="416"></a>
-  <a href="https://nomiaqm.com/clips/film-apex-zh.mp4"><img src="docs/assets/readme/zh/film-apex.webp" alt="跑车" width="416"></a>
-  <a href="https://nomiaqm.com/clips/film-tempo-zh.mp4"><img src="docs/assets/readme/zh/film-tempo.webp" alt="手表" width="416"></a>
-  <a href="https://nomiaqm.com/clips/film-roast-zh.mp4"><img src="docs/assets/readme/zh/film-roast.webp" alt="咖啡" width="416"></a>
-</p>
-
-<p align="center"><sub>片子用 Nomi 的真界面演示。项目、素材、部分助手回复和花费数字是提前备好的，等待时间剪掉了；画面里有三维渲染、后期合成和 AI 生成。实际功能和价格以你用的版本和模&#8288;型&#8288;为&#8288;准&#8288;。</sub></p>
-
 <h1 align="center">一张产品图，<br>出一条广告片。</h1>
 
 <p align="center">画布上出画面，时间轴上剪成片，在&#8288;同&#8288;一&#8288;个&#8288;软&#8288;件&#8288;里&#8288;。<br>不用订阅，模型用多少付多少。<br>免费、开源，片子存在你自己的电脑上。</p>
@@ -25,6 +16,20 @@
 <p align="center"><sub><a href="https://nomiaqm.com/clips/nomi-promo-zh.mp4">看&nbsp;Nomi&nbsp;宣传片</a> · <a href="https://nomiaqm.com/download/mac-x64">Intel&nbsp;芯片的&nbsp;Mac</a> · <a href="#安装说明">安装说明</a></sub></p>
 
 <p align="center"><sub><a href="README.md">English</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.de.md">Deutsch</a> · <a href="docs/readme/README.pt-BR.md">Português</a> · <a href="docs/readme/README.tr.md">Türkçe</a></sub></p>
+
+<p align="center"><a href="https://nomiaqm.com/docs/guides/consistent-product-character"><picture>
+  <source media="(max-width: 600px)" srcset="docs/assets/readme/zh/ad-phone.webp">
+  <img src="docs/assets/readme/zh/ad.webp" alt="一张护手霜产品图，照它拍出的三段画面，和配好字幕的竖版成片。" width="838">
+</picture></a></p>
+
+<p align="center">一张产品图加三段画面，生&#8288;成&#8288;一&#8288;遍&#8288;约&#8288;&nbsp;&#8288;2&#8288;.&#8288;2&#8288;&nbsp;&#8288;元&#8288;（&#8288;4&#8288;8&#8288;0&#8288;p&#8288;）</p>
+
+<p align="center">
+  <a href="https://nomiaqm.com/clips/film-ember-zh.mp4"><img src="docs/assets/readme/zh/film-ember.webp" alt="香水" width="416"></a>
+  <a href="https://nomiaqm.com/clips/film-apex-zh.mp4"><img src="docs/assets/readme/zh/film-apex.webp" alt="跑车" width="416"></a>
+  <a href="https://nomiaqm.com/clips/film-tempo-zh.mp4"><img src="docs/assets/readme/zh/film-tempo.webp" alt="手表" width="416"></a>
+  <a href="https://nomiaqm.com/clips/film-roast-zh.mp4"><img src="docs/assets/readme/zh/film-roast.webp" alt="咖啡" width="416"></a>
+</p>
 <!-- /generated: first-screen -->
 
 ## 下载
@@ -218,6 +223,12 @@ node scripts/nomi.mjs canvas read <projectId>
 | Nano Banana Pro · 1K / 2K | $0.1072 / 张 | $0.134 / 张 |
 | Nano Banana Pro · 4K | $0.192 / 张 | $0.24 / 张 |
 | GPT Image 2（官方渠道）· 图片输出 | $24 / 百万 token | $30 / 百万 token |
+
+页首护手霜那条的价钱，只算产品图和三段画面各生成一遍。三段画面用的是 Seedance 2.0 mini，480p，每段 5 秒。重拍和跟助手聊天另算。
+
+## 这些片子怎么做的
+
+片子用 Nomi 的真界面演示。项目、素材、部分助手回复和花费数字是提前备好的，等待时间剪掉了；画面里有三维渲染、后期合成和 AI 生成。实际功能和价格以你用的版本和模&#8288;型&#8288;为&#8288;准&#8288;。
 
 ## 社区
 
