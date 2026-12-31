@@ -11,8 +11,9 @@
 //
 // 「这块调亮」这一份里只到助手看得见那一块：真去改还会请他在图上再框一遍，用他圈的框直接改是下一份的事。
 import { expect } from './_assert.mjs'
+import { openPaidWalk } from './_paidRun.mjs'
 import { clipOf, coffeeFilms, CUP, filmNow, nodeOf, sentTags } from './_pointAndSayScene.mjs'
-import { chosenLines, realTalk } from './_realTalk.mjs'
+import { BRAIN, chosenLines, realTalk } from './_realTalk.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 /**
@@ -92,9 +93,11 @@ async function eachLine({ win, walk, line, record, calls, speak, reply }) {
 
 const { profileDir, films } = coffeeFilms(['zh-CN'])
 await realTalk({
-  script: 'point-and-say-real.paid.mjs', name: 'point-and-say-real', title: '五句', ...chosenLines(LINES, 0.15),
+  title: '五句', ...chosenLines(LINES, 0.15),
   // 两个图片模型从不点生成：一个让报价卡出得来，一个能只改一块（没有它，「这块调亮」只会答「没连能改的模型」）。
-  images: ['gpt-image-2', 'gpt-image-2.6-flare'], buildMarkers: ['What the creator pointed at in this message'],
+  open: (options) => openPaidWalk('point-and-say-real.paid.mjs', 'point-and-say-real', [BRAIN, ...['gpt-image-2', 'gpt-image-2.6-flare'].map((modelKey) => ({ vendorKey: 'apimart', modelKey }))], {
+    ...options, buildMarkers: ['What the creator pointed at in this message'],
+  }),
   profileDir, film: films['zh-CN'], eachLine,
   afterAll: (records) => {
     expect(records.filter((record) => record.wrong.length).map((record) => record.id), '没有一句动错地方').toEqual([])

@@ -14,8 +14,9 @@
 // 多一镜都算错：他要是开着「直接生成」，这一镜的钱当场就扣了。每句要什么样写在 `LINES`，判的规矩在 `judge`。
 import { expect } from './_assert.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
+import { openPaidWalk } from './_paidRun.mjs'
 import { coffeeFilms, filmNow, nodeOf, SILL } from './_pointAndSayScene.mjs'
-import { chosenLines, realTalk } from './_realTalk.mjs'
+import { BRAIN, chosenLines, realTalk } from './_realTalk.mjs'
 
 const BEFORE = process.env.NOMI_REAL_BEFORE === '1'
 const again = (shot) => [['generate', { shotIds: [nodeOf(shot)], ...(BEFORE ? {} : { anotherTake: true }) }]]
@@ -89,9 +90,11 @@ async function eachLine({ win, walk, line, record, root, speak, reply }) {
 
 const { profileDir, films } = coffeeFilms(['zh-CN'], { unshot: true })
 await realTalk({
-  script: 'remake-on-request-real.paid.mjs', name: 'remake-on-request-real', title: BEFORE ? '重做 · 改前' : '重做', ...chosenLines(LINES, 0.15),
+  title: BEFORE ? '重做 · 改前' : '重做', ...chosenLines(LINES, 0.15),
   // 图片模型从不点生成，只是让报价卡出得来。
-  images: ['gpt-image-2'], ...(BEFORE ? {} : { buildMarkers: ['Otherwise shots with a result are left out.'] }),
+  open: (options) => openPaidWalk('remake-on-request-real.paid.mjs', 'remake-on-request-real', [BRAIN, { vendorKey: 'apimart', modelKey: 'gpt-image-2' }], {
+    ...options, ...(BEFORE ? {} : { buildMarkers: ['Otherwise shots with a result are left out.'] }),
+  }),
   profileDir, film: films['zh-CN'], eachLine,
   afterAll: (records) => {
     const wrong = records.filter((record) => record.wrong.length).map((record) => `${record.id}：${record.wrong.join('；')}`)

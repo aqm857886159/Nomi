@@ -12,7 +12,6 @@ import { chatRelay } from '../../evals/agent-editing/chat.mjs'
 import { clickOrFail, expect } from './_assert.mjs'
 import { assertNoSecretOnDisk } from './_paidEnvKey.mjs'
 import { startRehearsalStandIn } from './_paidNetwork.mjs'
-import { openPaidWalk } from './_paidRun.mjs'
 import { draftTags, freshTalk, openFilm, rest, say, send, sentTags } from './_pointAndSayScene.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { lastAssistantText } from './agent-param-eval-collect.mjs'
@@ -21,7 +20,7 @@ import { APPROVAL_CARD, CANVAS_PANEL, COMPOSER, INTERVENTION_CONFIRM, chooseAssi
 import { readAlignedCalls } from './askback-trajectory.mjs'
 
 /** 看得了图里最便宜的那一个。 */
-const BRAIN = { vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' }
+export const BRAIN = { vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' }
 
 /** `NOMI_REAL_ONLY=1,4` 只说这几句；`NOMI_REAL_CAP_USD=0.05` 把上限往下压（只能更低）。 */
 export function chosenLines(lines, maxUsd) {
@@ -52,17 +51,17 @@ export const rehearsed = (lines) => (body) => {
  * `lines[]`：`say` 他说的（边写边指），`whenAsked` 助手反问时他打的字，`rehearse` + `answer` 演练时替身照着答的。
  * `eachLine(talk)` 说一句并判它：`talk.speak()` 说出去、等助手说完；`talk.calls()` 是这一句里调过的工具；
  * 往 `talk.record` 上写判出来的东西，返回打到终端的那几个字。`afterAll(records)` 是最后的断言。
+ * `open(options)` 由各自的脚本调 `openPaidWalk`：花哪几个模型的钱写在那份脚本里。
  */
-export async function realTalk({ script, name, title, lines, capUsd, images, buildMarkers, profileDir, film, eachLine, afterAll }) {
+export async function realTalk({ open, title, lines, capUsd, profileDir, film, eachLine, afterAll }) {
   const pricing = tsxRequire('../../electron/catalog/apimartTexts.ts', import.meta.url).APIMART_TEXT_MODELS.find((row) => row.modelKey === BRAIN.modelKey).tokenPricing
   const rates = { date: new Date().toISOString().slice(0, 10), [`${BRAIN.vendorKey}/${BRAIN.modelKey}`]: { input: pricing.inputPerMTokUsd, output: pricing.outputPerMTokUsd, cacheRead: pricing.cacheReadPerMTokUsd } }
   const ledger = budget('smoke', capUsd, capUsd)
   const trial = { spent: 0, usage: [], finishReasons: [] }
   let launchEnv
-  const paid = await openPaidWalk(script, name, [BRAIN, ...images.map((modelKey) => ({ vendorKey: BRAIN.vendorKey, modelKey }))], {
-    buildMarkers,
+  const paid = await open({
     createWalk: (walkName, options) => { launchEnv = options.env; return createRuntimeWalk(walkName, { env: launchEnv, profileDir }) },
-    startStandIn: (options) => startRehearsalStandIn({ ...options, answerChat: answerRehearsalChat(name, BRAIN.modelKey, rehearsed(lines)) }),
+    startStandIn: (options) => startRehearsalStandIn({ ...options, answerChat: answerRehearsalChat('real-talk', BRAIN.modelKey, rehearsed(lines)) }),
     recordAllowedBodies: true, judgesBodyInRehearsal: true, rehearsalShots: lines.length, standInWithRealKey: true,
   })
   const { walk } = paid
