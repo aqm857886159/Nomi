@@ -326,7 +326,7 @@ describe('desktop lane verified writes and durable receipts', () => {
     let finish!: () => void
     const pending = new Promise<void>(resolve => { finish = resolve })
     const host = {
-      signal: abort.signal, canAskUser: false, userWrote: () => false,
+      signal: abort.signal, canAskUser: false, wordsId: () => 'said-1', userWrote: () => false,
       waitForUser: () => { throw new Error('unexpected wait') }, onProgress: () => {},
     }
     const approval = toolLifecycle.approved(call, () => pending, host)

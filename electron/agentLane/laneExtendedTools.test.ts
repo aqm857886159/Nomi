@@ -256,6 +256,20 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.nextAction?.userSees).toMatch(/generation has started/)
   })
 
+  it('点了名却已经有图的镜没摆上：三种结局都说得出，也说得出怎么才算重做', async () => {
+    const leftOut = [{ shotId: 's3', reason: 'done' }]
+    const said = async (result: unknown) => (await runVerb('generate', result, 'auto-granted', { shotIds: ['s2', 's3'] })).nextAction
+    const none = await said({ status: 'nothing_to_generate', shots: [], leftOut })
+    const some = await said({ operation: { operationId: 'op-7' }, userDecision: { outcome: 'approved' }, leftOut })
+    const auto = await said({ drafted: { operation: { operationId: 'op-7' }, leftOut }, spendDecision: { decidedBy: 'policy:full_auto' }, started: { ok: true } })
+    for (const action of [none, some, auto]) {
+      expect(action?.userSees).toContain('1 of the shots you named was left out')
+      expect(action?.userSees).toContain('Only if the user asked to redo it, call generate with its id in shotIds and anotherTake: true')
+    }
+    expect(none).toMatchObject({ kind: 'none', userSees: expect.stringContaining('No card was offered: nothing started and nothing was spent.') })
+    expect(none?.userSees).not.toContain('nothing to generate')
+  })
+
   const allShots = {
     closedBy: 'resolved', generating: ['s1', 's2'], failedBeforeSending: [], removed: [], takenByCanvas: [], undecided: [],
   }

@@ -14,6 +14,7 @@ import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } fro
 import { laneToolFailureOf } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import { unchangedRead } from './laneContextBudget.mjs';
+import { latestWordsId } from './laneInputIntent.mjs';
 import { fallbackToolFailure, settleLaneToolResult, toolCallArgsInTranscript, trackRunningTool, type LiveLaneOperation } from './laneHostRecovery.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
@@ -132,6 +133,7 @@ export function createLaneToolHooks(deps: {
       {
         signal: preflightSignal,
         ...(op?.turnId ? { turnId: op.turnId } : {}),
+        wordsId: () => latestWordsId(session) ?? op?.turnId ?? toolCallId,
         canAskUser: Boolean(gate) && options.approval?.hasUserInterface === true,
         waitForUser: () => {
           if (!gate) {

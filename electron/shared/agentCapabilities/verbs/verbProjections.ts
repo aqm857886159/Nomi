@@ -56,7 +56,7 @@ import { CANVAS_DELETE_ALIAS, canvasDeletePiInputSchema, canvasDeleteSemanticInp
 import {
   EXPORT_READ_ALIASES, EXPORT_WRITE_ALIASES, exportReadSemanticInputSchema, exportWriteSemanticInputSchema,
 } from "../exportCapabilities";
-import { hasPresentationAddress, lanePresentationFields as generateHostSchema } from "../generationPlanSchemas";
+import { hasPresentationAddress, lanePresentationFields as generateHostSchema, PRESENTATION_ADDRESS_RULE } from "../generationPlanSchemas";
 import { modelSetupOpenInputSchema } from "../modelSetup";
 import { LIBRARY_SEARCH_ALIASES, librarySearchSemanticInputSchema } from "../librarySearch";
 import { SKILL_WRITE_ALIASES, skillWriteSemanticInputSchema } from "../skillWrite";
@@ -215,12 +215,10 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 
 export const generateModelSchema = generateHostSchema.omit({ operation: true }).extend({
   operationId: generateHostSchema.shape.operationId.describe("Plan id for shot ids or remaining shots. Omit for canvas node ids or change."),
-  shotIds: generateHostSchema.shape.shotIds.describe("Canvas node ids from look_at_canvas, or shot ids with operationId. Pass one picture node id with change."),
-  change: generateHostSchema.shape.change.describe("Edit only his boxedArea on picture shotIds[0] (omit operationId)."),
-}).refine(
-  hasPresentationAddress,
-  "Supply either change with one card id in shotIds (edit one area he boxed) or operationId / shotIds (generate drafted shots or canvas cards), never both.",
-);
+  shotIds: generateHostSchema.shape.shotIds.describe("Canvas node ids from look_at_canvas, or shot ids with operationId."),
+  change: generateHostSchema.shape.change.describe("Edit only his boxedArea on the one picture in shotIds."),
+  anotherTake: generateHostSchema.shape.anotherTake.describe("true = he asked to redo these shotIds; the old result stays as an earlier version. Otherwise shots with a result are left out."),
+}).refine(hasPresentationAddress, PRESENTATION_ADDRESS_RULE);
 
 /** @internal 只给测试用 */
 export const GENERATE_HOST_FILL: HostFill<typeof generateHostSchema, typeof generateModelSchema> = {
