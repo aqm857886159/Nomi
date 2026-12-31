@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import i18n from '../../../../i18n'
-import { modelLimitNotice, referenceCountText } from './referenceRowTail'
+import { modelLimitNotice, notSentText, referenceCountText } from './referenceRowTail'
 import type { ModelOption } from '../../../../config/models'
 
 // 行尾报数（边界样张 K1，用户 2026-11-12「按推荐做」）：只有图 →「参考图 N 张」；两种以上 →「图 30 · 视频 10 · 音频 10」。
@@ -43,15 +43,22 @@ describe('referenceCountText', () => {
   })
 })
 
-describe('modelLimitNotice — 方式只收下一部分才报数', () => {
+describe('「哪样不会发」那一句', () => {
   const kling = { value: 'apimart:kling-4.0', label: '可灵 4.0', vendor: 'apimart', kind: 'video', meta: { canonicalModelId: 'kling-4.0' } } as unknown as ModelOption
-  it('收下 2 / 共 3 → 报数，模型名是底栏那一份', () => {
-    expect(modelLimitNotice([kling], kling, { status: 'ok', taken: 2 }, 3)).toMatchObject({ max: 2, total: 3 })
+  const tally = (sent: [number, number], notSent: [number, number]) => ({ sent: { image: sent[0], video: sent[1], audio: 0 }, notSent: { image: notSent[0], video: notSent[1], audio: 0 } })
+
+  it('全发得出 → 不说', () => {
+    expect(modelLimitNotice([kling], kling, tally([2, 0], [0, 0]))).toBeNull()
   })
-  it('全收下、一件没收、或方式状态不是 ok → 不报', () => {
-    expect(modelLimitNotice([kling], kling, { status: 'ok', taken: 3 }, 3)).toBeNull()
-    expect(modelLimitNotice([kling], kling, { status: 'ok', taken: 0 }, 3)).toBeNull()
-    expect(modelLimitNotice([kling], kling, { status: 'blocked', taken: 2 }, 3)).toBeNull()
-    expect(modelLimitNotice([kling], kling, null, 3)).toBeNull()
+
+  it('图多了一张 → 最多用几张；视频一段都用不上 → 用不上；两样一起说', () => {
+    const notice = modelLimitNotice([kling], kling, tally([2, 0], [1, 1]))!
+    const model = notice.model
+    for (const t of [zh, en]) {
+      expect(notSentText(t, notice)).toBe([
+        t('assetLibrary.refRow.limitOne.image', { model, max: 2, from: 3 }),
+        t('assetLibrary.refRow.notUsedOne.video', { model }),
+      ].join(t('assetLibrary.refRow.sentenceJoin')))
+    }
   })
 })

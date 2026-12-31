@@ -1,17 +1,42 @@
 import React from 'react'
 import type { ModelOption } from '../../../../config/models'
 import { modelOptionDisplayLabel } from '../../../common/useDedupedModelSelect'
+import type { ReferenceSendTally } from './referenceRowModel'
 
 /** 方式刚被输入自动改掉（放多了、原来那种放不下）：行尾说一句「放了 N 张，已改成 X」。 */
 export type ModeSwitchNotice = { count: number; allImages: boolean; modeName: string }
 
-/** 模型自己放不下的几张（任何方式都收不下全部）：行尾报数「可灵 4.0 最多用 2 张，第 3 张不会发 / 其余 28 张不会发」。 */
-export type ModelLimitNotice = { model: string; max: number; total: number }
+/** 这次有放进来却发不出的东西：模型名问底栏模型钮那一份，两种语言都和底栏逐字相同。 */
+export type ModelLimitNotice = ReferenceSendTally & { model: string }
 
-/** 这次的方式收下了一部分（不是全部）才报数；模型名问底栏模型钮那一份，两种语言都和底栏逐字相同。 */
-export function modelLimitNotice(modelOptions: readonly ModelOption[], option: ModelOption | null, resolution: { status: string; taken: number } | null, total: number): ModelLimitNotice | null {
-  const taken = resolution?.taken ?? 0
-  return resolution?.status === 'ok' && taken > 0 && taken < total ? { model: modelOptionDisplayLabel(modelOptions, option), max: taken, total } : null
+export function modelLimitNotice(modelOptions: readonly ModelOption[], option: ModelOption | null, tally: ReferenceSendTally, skipImages = false): ModelLimitNotice | null {
+  // skipImages：图层分离放多了图那一半归底栏上方那句；放进来的视频 / 音频照样在这里说。
+  const notSent = skipImages ? { ...tally.notSent, image: 0 } : tally.notSent
+  return Object.values(notSent).some((count) => count > 0) ? { model: modelOptionDisplayLabel(modelOptions, option), sent: tally.sent, notSent } : null
+}
+
+/** 三类各自的几句话；键写全，不拼。 */
+const NOT_SENT_KEYS = {
+  image: { unused: 'assetLibrary.refRow.notUsedOne.image', unusedMany: 'assetLibrary.refRow.notUsed.image', one: 'assetLibrary.refRow.limitOne.image', rest: 'assetLibrary.refRow.limitRest.image' },
+  video: { unused: 'assetLibrary.refRow.notUsedOne.video', unusedMany: 'assetLibrary.refRow.notUsed.video', one: 'assetLibrary.refRow.limitOne.video', rest: 'assetLibrary.refRow.limitRest.video' },
+  audio: { unused: 'assetLibrary.refRow.notUsedOne.audio', unusedMany: 'assetLibrary.refRow.notUsed.audio', one: 'assetLibrary.refRow.limitOne.audio', rest: 'assetLibrary.refRow.limitRest.audio' },
+} as const
+
+/**
+ * 「哪样不会发」这一句，图、视频、音频各一小句：这一样发了几件 =「最多用 M，第 K 不会发」，一件都没发 =「用不上」。
+ * 两个数都来自落槽结果（referenceSendTally）。
+ */
+export function notSentText(t: (key: string, values?: Record<string, unknown>) => string, { model, sent, notSent }: ModelLimitNotice, skipImages = false): string {
+  return (['image', 'video', 'audio'] as const)
+    .filter((kind) => notSent[kind] > 0 && !(skipImages && kind === 'image'))
+    .map((kind) => {
+      const keys = NOT_SENT_KEYS[kind]
+      const max = sent[kind]
+      const rest = notSent[kind]
+      if (!max) return t(rest === 1 ? keys.unused : keys.unusedMany, { model, count: rest })
+      return rest === 1 ? t(keys.one, { model, max, from: max + 1 }) : t(keys.rest, { model, max, rest })
+    })
+    .join(t('assetLibrary.refRow.sentenceJoin'))
 }
 
 /**
@@ -58,21 +83,16 @@ export default function referenceRowTail(t: (key: string, values?: Record<string
 }): React.JSX.Element | undefined {
   const count = (n: number) => t('assetLibrary.refRow.count', { count: n })
   const unusedNote = unusedListReason && unusedCount > 0 ? <span>{count(unusedCount)} · {t(UNUSED_LIST_NOTE[unusedListReason])}</span> : null
-  if (unusedListReason === 'model' || unusedNote) return unusedNote ?? undefined
+  // 整个模型不收参考图时图那半句已经说了（unusedNote），视频 / 音频照样要说。
+  const notSent = modelLimit ? notSentText(t, modelLimit, Boolean(unusedNote)) : ''
+  const notSentNode = notSent ? <span data-reference-tail-kind="model-limit">{notSent}</span> : null
+  if (unusedListReason === 'model' || unusedNote) return unusedNote || notSentNode ? <>{unusedNote}{notSentNode}</> : undefined
   const counted = marked && Object.values(counts).filter(Boolean).length <= 1
   const countLabel = counted ? '' : referenceCountText(t, counts, full)
   const countNode = countLabel ? <span>{countLabel}</span> : null
-  if (guidanceNote) return <>{countNode}{guidanceNote}</>
-  if (modelLimit && modelLimit.total > modelLimit.max) {
-    const from = modelLimit.max + 1
-    return (
-      <span data-reference-tail-kind="model-limit">
-        {from === modelLimit.total
-          ? t('assetLibrary.refRow.modelLimitOne', { model: modelLimit.model, max: modelLimit.max, from })
-          : t('assetLibrary.refRow.modelLimitRange', { model: modelLimit.model, max: modelLimit.max, rest: modelLimit.total - modelLimit.max })}
-      </span>
-    )
-  }
+  // 有东西发不出时先说它（会花钱的后果），指路提示跟在后面。
+  if (guidanceNote) return <>{notSentNode ?? countNode}{guidanceNote}</>
+  if (notSentNode) return notSentNode
   if (switchNotice) {
     return (
       <span data-reference-tail-kind="mode-switched">

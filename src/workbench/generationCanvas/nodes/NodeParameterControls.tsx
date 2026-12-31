@@ -561,10 +561,10 @@ export default function NodeParameterControls({
     ? <NodeInputReferenceEntry nodeId={node.id} accept={potentialReferenceKinds} onOpenMentions={onOpenMentions} /> : null
 
   const remainingCapacity = referenceMode ? nodeReferenceCapacity(referenceMode, node, nodes, edges) : undefined
-  const { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull, fullMark } = computeReferenceRowModel({
+  const { unusedUrls, parkedUrls, referenceInfos, arrayCount, arrayCounts, arrayFull, fullMark, sendTally } = computeReferenceRowModel({
     node, nodes, edges, meta, assetSlots, assetValuesByKey, arraySlots, showReferences,
     occupiedByKey: arrayOccupiedByKey, totalLimit: remainingCapacity === 0 ? referenceMode?.maxTotalReferences : undefined,
-    unusedUploads: referencePlacement.unused, parkedUploads: referencePlacement.parked,
+    placement: referencePlacement,
     fallbackName: (kind) => t(kind === 'video' ? 'assetLibrary.referenceVideo' : kind === 'audio' ? 'assetLibrary.referenceAudio' : 'assetLibrary.referenceImage'),
   })
 
@@ -585,7 +585,8 @@ export default function NodeParameterControls({
   const inputCount = modeInputs?.inputs.length ?? 0
   // 图层分离放多了只拆第 1 张：那一句在底栏上方（layers.two-images-hint），行尾不再重复报「最多用 1 张」，也不写「按图改」。
   const splitting = Boolean(archMode && isLayerSplitMode(archMode))
-  const modelLimit = modeInputs && !splitting ? modelLimitNotice(modelOptions, selectedModelOption, modeResolution, inputCount) : null
+  const modelLimit = modeInputs ? modelLimitNotice(modelOptions, selectedModelOption, sendTally, splitting) : null
+  const hasUnsentNotice = unusedUrls.length > 0 || modelLimit !== null
   const switchedRow = modeMenu && archMode ? modeMenu.rows.find((row) => row.id === archMode.id) : undefined
   const switchNoticeMeta = modeInputs && archMode ? liveModeSwitchNotice(meta, inputCount, archMode.id) : null
   const tail = referenceRowTail(t, {
@@ -602,7 +603,7 @@ export default function NodeParameterControls({
     section === 'references' &&
     !refsUnsupported &&
     !videoAddRow &&
-    unusedUrls.length === 0 &&
+    !hasUnsentNotice &&
     referencesSectionIsEmpty({
       hasImageUrlSlots: imageUrlSlots.length > 0,
       hasArraySlots: arraySlots.length > 0,
@@ -615,7 +616,7 @@ export default function NodeParameterControls({
     return inputReferenceEntry
 
   const rootClassName = cn('generation-canvas-v2-node__ref-section', 'flex flex-col gap-1')
-  const hasReferenceRow = showReferences && (assetSlots.length > 0 || refsUnsupported || unusedUrls.length > 0 || videoAddRow)
+  const hasReferenceRow = showReferences && (assetSlots.length > 0 || refsUnsupported || hasUnsentNotice || videoAddRow)
 
   return (
     <div className={rootClassName} aria-label={t('generationCommon.parameters.referencesAria')}>
