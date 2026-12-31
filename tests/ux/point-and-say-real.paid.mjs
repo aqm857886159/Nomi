@@ -33,9 +33,10 @@ import {
 import { readAlignedCalls } from './askback-trajectory.mjs'
 
 const TOTAL_USD = '0.1'
-/** 看得了图里最便宜的那一个；图片模型只为了报价卡出得来，从不点生成。 */
+/** 看得了图里最便宜的那一个。两个图片模型从不点生成：一个让报价卡出得来，一个能只改一块（没有它，「这块调亮」只会答「没连能改的模型」）。 */
 const BRAIN = { vendorKey: 'apimart', modelKey: 'deepseek-v4.1-flash' }
 const IMAGE = { vendorKey: 'apimart', modelKey: 'gpt-image-2' }
+const AREA_IMAGE = { vendorKey: 'apimart', modelKey: 'gpt-image-2.6-flare' }
 
 const swapped = [4, 2, 3, 1, 5].map(clipOf)
 /** `mine` = 他指的那几样，动别的就是动错；`cut` = 说完以后时间轴该是哪几段。`rehearse` = 演练时替身照着答的。 */
@@ -85,7 +86,7 @@ const trial = { spent: 0, usage: [], finishReasons: [] }
 const { profileDir, films } = coffeeFilms(['zh-CN'])
 const film = films['zh-CN']
 let launchEnv
-const paid = await openPaidWalk('point-and-say-real.paid.mjs', 'point-and-say-real', [BRAIN, IMAGE], {
+const paid = await openPaidWalk('point-and-say-real.paid.mjs', 'point-and-say-real', [BRAIN, IMAGE, AREA_IMAGE], {
   buildMarkers: ['What the creator pointed at in this message'],
   createWalk: (name, options) => { launchEnv = options.env; return createRuntimeWalk(name, { env: launchEnv, profileDir }) },
   startStandIn: (options) => startRehearsalStandIn({ ...options, answerChat: answerRehearsalChat('point-and-say', BRAIN.modelKey, rehearsed) }),

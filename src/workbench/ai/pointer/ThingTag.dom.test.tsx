@@ -67,3 +67,25 @@ it('助手说到、画布上没有的：只说不在画布上，不断言被删�
   await show(<V4AssistantMessage text="[镜 03](nomi:canvas/gen-3?n=1)" status="complete" labels={labels} />)
   expect(tag().textContent).toContain('已删除')
 })
+
+it.each([['竖的', 900, 1600], ['很宽的', 2100, 900]])('停上去的大图是整张、一点不裁，框才落在他圈的地方：%s', async (_name, naturalWidth, naturalHeight) => {
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(naturalWidth)
+  vi.spyOn(HTMLImageElement.prototype, 'naturalHeight', 'get').mockReturnValue(naturalHeight)
+  vi.useFakeTimers()
+  try {
+    useGenerationCanvasStore.setState({
+      nodes: [{ id: 'gen-3', kind: 'image', title: '镜 03', prompt: '', position: { x: 0, y: 0 }, status: 'success', result: { id: 'v1', type: 'image', url: 'nomi-local://asset/p/v1.png', createdAt: 1 } }] as never,
+    })
+    await show(<V4AssistantMessage text="看 [镜 03](nomi:canvas/gen-3?v=v1&box=0.5,0.1,0.2,0.2)" status="complete" labels={labels} />)
+    await act(async () => { host.querySelector('[data-thing-tag]')!.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })) })
+    await act(async () => { vi.advanceTimersByTime(400) })
+    const picture = document.querySelector<HTMLImageElement>('[data-thing-big] img')!
+    const frame = picture.parentElement!
+    expect([picture.style.left, picture.style.top].map(parseFloat)).toEqual([0, 0])
+    expect(parseFloat(picture.style.width)).toBeCloseTo(parseFloat(frame.style.width))
+    expect(parseFloat(picture.style.height)).toBeCloseTo(parseFloat(frame.style.height))
+  } finally {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  }
+})
