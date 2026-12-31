@@ -258,6 +258,9 @@ function inactive(localOperations: LaneBashOperations, code: LaneSandboxInactive
 function sandboxedOperations(manager: SandboxManagerLike): LaneBashOperations {
   return {
     async exec(command, cwd, { onData, signal, timeout, env }) {
+      // 0.0.83: initialize's ask callback is shared. Proxy command IDs are client-presented,
+      // not an isolation boundary. pi exec carries neither an approval receipt nor approved
+      // domains/paths, so never derive per-command grants from shell text or shared state.
       const wrapped = await manager.wrapWithSandbox(command);
       return await new Promise((resolve, reject) => {
         const child = spawn('bash', ['-c', wrapped], {

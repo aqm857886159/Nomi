@@ -34,7 +34,7 @@ function buildCatalog(): readonly LaneToolSpec[] {
   if (specs.length > LANE_TOOL_BUDGET) {
     throw new Error(
       `Lane tool budget exceeded: ${specs.length} > ${LANE_TOOL_BUDGET}. `
-      + "合并语义相近的工具，或按 G-09 用 addedToolNames 做动态装载——不要直接抬高上限。",
+      + "合并语义相近的工具，并核对完整常驻菜单的 token 预算。",
     );
   }
   return Object.freeze(specs);
@@ -43,7 +43,7 @@ function buildCatalog(): readonly LaneToolSpec[] {
 export const LANE_MODEL_TOOL_CATALOG: readonly LaneToolSpec[] = buildCatalog();
 
 /**
- * 延迟目录：按 `internalGroup` 延迟披露、经领域端口（`laneExtendedTools.ts`）执行的那些。
+ * B1c 后首轮常驻的领域目录：按 `internalGroup` 分组、经领域端口（`laneExtendedTools.ts`）执行的那些。
  * 原生装配层自己绑定执行的组（`LANE_NATIVE_TOOL_GROUPS`：coding / models）不在这里——
  * 同一个工具在两处装配就是重复注册（pi 当场抛 duplicate）。
  */

@@ -11,6 +11,7 @@ import { mentionAsFileName, projectPromptForSend } from '../shared/storyboard/pr
 import { toSemanticInput, verbMutates, type ModelFacingToolSpec } from '../shared/agentCapabilities/modelFacingTools.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
+import { getDesktopLocale, type DesktopLocale } from '../desktopLocale.js';
 import { CREATOR_WORDS_HEADING, splitLaneSummary } from '../shared/agentLane/laneProjection.js';
 import { applyCreatorSummaryEdits, creatorSummaryEdits, creatorSummaryEditsForModel, joinLaneSummary } from './laneSummaryEdits.mjs';
 
@@ -199,7 +200,15 @@ export function unchangedRead(
 
 const CREATOR_UTTERANCE_MAX_CHARS = 600;
 const CREATOR_WORDS_TOTAL_MAX_CHARS = 6_000;
-const CREATOR_UTTERANCE_OMITTED_NOTE = '这一句太长没带，原文在文稿里或可重读';
+
+function creatorExcerpt(text: string, limit: number, gap: string): string {
+  if (text.length <= limit) return text;
+  const head = Math.floor((limit - gap.length) / 2);
+  if (head < 2) return '';
+  const tail = limit - gap.length - head;
+  return text.slice(0, head).replace(/[\uD800-\uDBFF]$/, '') + gap
+    + text.slice(-tail).replace(/^[\uDC00-\uDFFF]/, '');
+}
 
 function textFromMessageContent(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -217,20 +226,22 @@ function textFromMessageContent(content: unknown): string {
 
 /**
  * Collect creator utterances from the active session branch (up to `firstKeptEntryId` exclusive)
- * in chronological order with 1-indexed turn numbers. Oversized utterances are skipped whole
- * with an explicit omission note so no half-sentence is ever emitted.
+ * in chronological order with 1-indexed turn numbers. Keep both ends of long turns within the shared budget.
  */
 export function formatCreatorWordsForCompaction(
   branch: readonly LaneEntry[],
   firstKeptEntryId: string,
+  locale: DesktopLocale = getDesktopLocale(),
 ): string {
+  const gap = locale === 'en' ? ' … [middle omitted] … ' : '…【中间省略】…';
   const editsByTarget = new Map<string, Extract<LaneEntry, { type: 'context_edit' }>>();
   for (const entry of branch) {
     if (entry.type === 'context_edit') editsByTarget.set(entry.targetId, entry);
   }
   const lines: string[] = [];
   let turn = 0;
-  let usedChars = 0;
+  // This heading is also the persisted delimiter recognized by splitLaneSummary.
+  let usedChars = CREATOR_WORDS_HEADING.length;
   for (const entry of branch) {
     if (entry.id === firstKeptEntryId) break;
     if (entry.type !== 'message') continue;
@@ -242,15 +253,12 @@ export function formatCreatorWordsForCompaction(
     const text = projectPromptForSend(rawText.replace(/\r\n/g, '\n').trim(), [], mentionAsFileName);
     if (!text) continue;
     turn += 1;
-    const fullLine = `- 第 ${turn} 句：${text}`;
-    const omittedLine = `- 第 ${turn} 句：${CREATOR_UTTERANCE_OMITTED_NOTE}`;
-    if (text.length > CREATOR_UTTERANCE_MAX_CHARS || usedChars + fullLine.length > CREATOR_WORDS_TOTAL_MAX_CHARS) {
-      lines.push(omittedLine);
-      usedChars += omittedLine.length;
-    } else {
-      lines.push(fullLine);
-      usedChars += fullLine.length;
-    }
+    const prefix = locale === 'en' ? `- Turn ${turn}: ` : `- 第 ${turn} 句：`;
+    const remaining = CREATOR_WORDS_TOTAL_MAX_CHARS - usedChars - prefix.length - 1;
+    const excerpt = creatorExcerpt(text, Math.min(remaining, CREATOR_UTTERANCE_MAX_CHARS), gap);
+    if (!excerpt) break;
+    lines.push(prefix + excerpt);
+    usedChars += prefix.length + excerpt.length + 1;
   }
   return lines.length > 0 ? [CREATOR_WORDS_HEADING, ...lines].join('\n') : '';
 }

@@ -63,7 +63,8 @@ async function main() {
     reservedCny += upperCny;
     const nextPrefix = JSON.stringify({ tools: body.tools, system: body.messages.filter((message: { role: string }) => message.role === 'system') });
     const previousMessage = body.messages.at(-1);
-    const afterSwitch = previousMessage?.role === 'tool' && String(previousMessage.content).includes('Selected timeline');
+    const afterSwitch = previousMessage?.role === 'tool' && body.messages.at(-2)?.tool_calls?.some(
+      (call: { id: string; function: { name: string } }) => call.id === previousMessage.tool_call_id && call.function.name === 'read_timeline');
     const record: Record<string, unknown> = { inputBytes, maxOutputTokens: body.max_tokens, upperCny,
       prefixStable: prefix === undefined || prefix === nextPrefix, afterSwitch };
     prefix ??= nextPrefix;
@@ -101,7 +102,7 @@ async function main() {
   const turns: Array<{ text: string; result: unknown; requestStart: number; requestEnd: number; parts: readonly LanePart[] }> = [];
   try {
     for (const text of ['调用 read_script 读文稿，告诉我地点。',
-      '先调用 nomi_request_tools，group=timeline；收到结果后调用 read_timeline，告诉我有没有片段。',
+      '调用 read_timeline，告诉我有没有片段。',
       '再次调用 read_script，告诉我人物要去哪里。']) {
       const start = lane.projection().parts.length;
       const requestStart = requests.length;
@@ -110,7 +111,7 @@ async function main() {
       turns.push({ text, result, requestStart, requestEnd: requests.length, parts: lane.projection().parts.slice(start) });
     }
     const toolCalls = turns.flatMap(turn => turn.parts.filter(part => part.kind === 'tool'));
-    const expectedTools = [['read_script'], ['nomi_request_tools', 'read_timeline'], ['read_script']];
+    const expectedTools = [['read_script'], ['read_timeline'], ['read_script']];
     const answers = [/海边/, /没有|无|空/, /灯塔/];
     const successfulTurns = turns.filter((turn, index) => {
       const calls = turn.parts.filter(part => part.kind === 'tool').map(part => part.toolCall.name ?? part.toolCall.title);

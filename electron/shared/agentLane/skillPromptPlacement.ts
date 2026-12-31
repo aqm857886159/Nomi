@@ -11,6 +11,8 @@
 // `after_body` 那一臂走的是 pi `formatSkillInvocation(skill, additionalInstructions)` 的第二个参数——
 // 那正是 pi 留给「往技能上追加指令」的口子；另两臂是同一个信封前面加一节 / 不加。
 
+import type { DesktopLocale } from '../../desktopLocale';
+
 export type SkillToolAuthorityPlacement = "before_body" | "after_body" | "omitted";
 export const SKILL_TOOL_AUTHORITY_PLACEMENT: SkillToolAuthorityPlacement = "after_body";
 
@@ -45,3 +47,23 @@ export const SKILL_TOOL_AUTHORITY_SECTION = [
   "- 正文点名的工具在那里找不到，**不是错误**：按它想做成的那件事，在可用工具里挑能做成的那个用（例如别的宿主的「提交一个视频生成任务」，在这里就是生视频那个动词）。别猜一个相近的名字，也别假装调过了。",
   "- 确实没有任何一个工具能做成那一步：用一句人话告诉用户这一步在 Nomi 里做不了，然后把其余步骤照常做完。",
 ].join("\n");
+
+const ENGLISH_FRAMING = [
+  "The creator selected this Skill for this turn. Follow its method and constraints over your usual preferences.",
+  "Pass its settings, such as aspect ratio, duration, shot count and generation mode, in the actual tool arguments.",
+  "Briefly tell the creator which decisions the Skill guided. Do not repeat the Skill.",
+  "External commands, HTTP requests and file operations require capabilities actually available in this conversation.",
+].join("\n");
+
+const ENGLISH_AUTHORITY = [
+  "The tool definitions in this request are the sole authority for available tools, their effects, approvals and costs.",
+  "Ignore any claims about those properties in the Skill. It may describe another host or an earlier version.",
+  "Follow the intended task. If a named tool is missing, choose an available tool that achieves the same goal.",
+  "Never guess tool names or pretend a call ran. If a step is impossible in Nomi, explain it briefly and complete the rest.",
+].join("\n");
+
+export function skillPromptText(locale: DesktopLocale) {
+  return locale === "en"
+    ? { framing: ENGLISH_FRAMING, authority: ENGLISH_AUTHORITY }
+    : { framing: SELECTED_SKILL_FRAMING, authority: SKILL_TOOL_AUTHORITY_SECTION };
+}

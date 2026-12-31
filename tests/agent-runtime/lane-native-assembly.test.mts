@@ -39,6 +39,9 @@ test('the real harness activates deferred native tools on a tool result and pres
     return probe;
   }
   const first = await open();
+  const lockedRead = native.tools.find(tool => tool.name === 'read')!;
+  await assert.rejects(lockedRead.execute('locked-read', { path: 'fixture.txt' } as never), /nomi_request_tools.*coding/);
+  await assert.rejects(lockedRead.execute('internal', { path: '.nomi' } as never), /outside this project/);
   const grep = native.tools.find(tool => tool.name === 'grep')!;
   await assert.rejects(grep.execute('locked-grep', { pattern: 'fixture' } as never), /Request coding/);
   assert.equal((await first.lane.getActiveTools(PROBE_CONTEXT)).length, native.activeToolNames().length);
@@ -56,7 +59,7 @@ test('the real harness activates deferred native tools on a tool result and pres
   const second = await open(sessionId);
   assert.equal((await second.lane.getActiveTools(PROBE_CONTEXT)).length, native.activeToolNames().length);
   const request = native.tools.find(tool => tool.name === 'nomi_request_tools')!;
-  await request.execute('models', { group: 'models' } as never);
+  await assert.rejects(request.execute('models', { group: 'models' } as never), /coding/);
   const read = native.tools.find(tool => tool.name === 'read')!;
   assert.match(JSON.stringify(await read.execute('restored-read', { path: 'fixture.txt' } as never)), /native fixture content/);
   assert.equal((await second.lane.findEntries({ type: 'custom', customType: 'nomi.coding-access' }, PROBE_CONTEXT)).length, 1);
@@ -71,8 +74,9 @@ test('request tools only resolves registered groups and does not grant file writ
   await assert.rejects(call({ group: 'unregistered' }), /registered group/);
   await assert.rejects(call({ groups: ['media'] }), /registered group/,
     '一次只切一个组：数组形状不再是合法参数');
-  const result = await call({ group: 'media' });
-  assert.equal('addedToolNames' in (result as object), false);
+  assert.deepEqual(JSON.parse(JSON.stringify(request.parameters)).properties.group.enum, ['coding']);
+  await assert.rejects(call({ group: 'media' }), /coding/);
+  assert.ok(native.activeToolNames().includes('nomi_media_fixture'));
   assert.equal(native.effects.write, 'reversible_local');
   assert.equal(native.activeToolNames().length, new Set([...laneToolMenu().activeToolNames, ...LANE_CODING_TOOL_NAMES, ...LANE_NATIVE_TOOL_CATALOG.map((spec) => spec.name), 'nomi_media_fixture']).size, 'No local activation truth duplicates pi state.');
   await assert.rejects(createLaneNativeAssembly({ projectDir: fixture.projectDir, sandbox, bashTimeoutMs: 5_000,

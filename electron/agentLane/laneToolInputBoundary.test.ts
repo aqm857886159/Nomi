@@ -620,6 +620,14 @@ describe('正对照：做成的工作不被停', () => {
     expect(events).toMatchObject([{ toolName: 'add_shots', code: 'generation_input_invalid', reason: 'unknown_model', issues: ['model'] }])
   }, 60_000)
 
+  it('preserves the JSON breakpoint while masking credentials in tool results', async () => {
+    const { results } = await runLane([[{ shots: '[{"token":"long-credential-value-past-the-context-window-sensitive-canary","kind":"clip" "bad":1}]' }]])
+    expect(results[0]!.text).toContain('It breaks near')
+    expect(results[0]!.text).toContain('clip')
+    expect(results[0]!.text).not.toContain('sensitive-canary')
+    expect(results[0]!.text).toContain('<redacted>')
+  }, 60_000)
+
   it('malformed JSON string in prepareArguments attaches structured failure envelope and trips repeated-failure breaker', async () => {
     const { results, events } = await runLane([
       [

@@ -162,10 +162,8 @@ const HARD_RULES: readonly HardRule[] = [
   {
     id: "data-exfiltration",
     decision: "deny",
-    // curl/wget/nc/scp/rsync 带上行载荷。**只认上行**：`curl -O url` 是下载，走 ② 档联网；
-    // `curl -d @file url` 是把本地内容发出去，那是另一件事。
-    pattern:
-      /\b(curl|http|https|wget)\b[^\n]*(\s(-d|--data(-binary|-raw|-urlencode)?|-F|--form|-T|--upload-file)\b|\s--data\b)|(\bnc\b[^\n]*<\s*\S)|(\b(scp|rsync)\b[^\n]*\s\S+@\S+:)/i,
+    // HTTP uploads are matched against parsed command segments below.
+    pattern: /(\bnc\b[^\n]*<\s*\S)|(\b(scp|rsync)\b[^\n]*\s\S+@\S+:)/i,
     modelReason:
       "This command uploads local file content to a remote host. Nomi never runs commands that send project or "
       + "machine data outbound, in any permission mode. Read the file with the read tool and put what you need in "
@@ -228,7 +226,7 @@ const ROOT_MARK = "\u0001";
  *
  * 通配符、`{a,b}`、`$(…)` 的结果、命令里临时赋的变量，要跑了才知道是哪个文件。这一层认不了，靠沙箱的 `denyRead` 和确认卡。
  */
-function readCommand(command: string, projectDir: string): { sentence: string; outside: string[] } {
+function readCommand(command: string, projectDir: string) {
   const root = path.posix.normalize(toSlashes(projectDir)).replace(/(?<=.)\/$/, "");
   const home = toSlashes(process.env.HOME ?? process.env.USERPROFILE ?? "/~");
   const variable = (name: string): string | undefined => {
@@ -237,6 +235,7 @@ function readCommand(command: string, projectDir: string): { sentence: string; o
     const value = process.env[name];
     return value === undefined ? `$${name}` : toSlashes(value);
   };
+  const segments: string[][] = [];
   const words: string[] = [];
   const outside: string[] = [];
   const outerDirs: string[] = [];
@@ -249,7 +248,9 @@ function readCommand(command: string, projectDir: string): { sentence: string; o
     return target;
   };
 
-  const read = (text: string, depth: number): void => {
+  const read = (text: string, depth: number, executable: boolean): void => {
+    let segment: string[] = [];
+    const parents: string[][] = [];
     // shell-quote 有三处和 shell 不一样，先换掉：换行不当命令分隔；词中间的 `#` 也当注释，后面整段丢掉；`${名字…}` 认不全就抛错。
     const source = text
       .replace(/\n/g, " ; ")
@@ -263,6 +264,10 @@ function readCommand(command: string, projectDir: string): { sentence: string; o
     let dirBeforeFlag: string | undefined;
     for (const entry of parse(source, variable)) {
       if (typeof entry !== "string" && "op" in entry && entry.op !== "glob") {
+        // Keep outer arguments together around $(...), including flags after the substitution.
+        if (entry.op.endsWith("(")) { parents.push(segment); segment = []; }
+        else if (entry.op === ")") segment = parents.pop() ?? [];
+        else if (/^[;&|]/.test(entry.op) && !entry.op.startsWith("&>")) segment = [];
         if (changingDir) cwd = home; // 光一个 `cd` 是回家目录
         changingDir = false;
         cwd = dirBeforeFlag ?? cwd; // `git -C 目录` 只管它自己那一条
@@ -273,6 +278,8 @@ function readCommand(command: string, projectDir: string): { sentence: string; o
       }
       const word = typeof entry === "string" ? entry : "comment" in entry ? entry.comment : entry.pattern;
       words.push(plain(word));
+      if (!segment.length && executable) segments.push(segment);
+      segment.push(word);
       if (changingDir) {
         if (/^-./.test(word)) continue;
         changingDir = false;
@@ -284,18 +291,28 @@ function readCommand(command: string, projectDir: string): { sentence: string; o
       if (word === "popd") cwd = UNKNOWN_DIR;
       if (word === "-C") dirBeforeFlag ??= cwd;
       changingDir = word === "-C" || /^(cd|chdir|pushd|set-location|push-location)$/i.test(word);
+      // A URL is one argument. Splitting at its colon would turn the authority into an absolute path.
+      if (/^(?:[\w-]+=)?https?:\/\/\S*$/i.test(word) && !word.includes("$(")) continue;
+      // Only skip a plain arithmetic print or substitution program, never file arguments or I/O directives.
+      if (segment.length === 2 && (
+        (segment[0] === "awk" && /^\{\s*print\s+\$\d+\s*\/\s*\d+\s*\}$/.test(word))
+        || (segment[0] === "sed" && /^s\/[^/]*\/[^/]*\/[gi0-9]*$/.test(word))
+      )) continue;
       visit(word);
       // 词里嵌着的路径：`--out=/x`、`a:/x`、`['/x','/y']`（引号已经拆掉了）。
       if (!/\s/.test(word)) for (const part of word.split(/["'=(:,[{]/).slice(1)) visit(part);
       // 引号里可能是另一条命令：`bash -c "…"`。里面换过的目录不还原，`eval "cd ~"` 是算数的。
-      if (depth > 0 && /\s/.test(word)) read(word, depth - 1);
+      if (depth > 0 && (/\s/.test(word) || word.includes("$("))) {
+        const shell = /^(?:(?:.*\/)?(?:ba|z|da|k)?sh|eval)$/i.test(segment[0] ?? "");
+        read(word, depth - 1, executable && (shell || word.includes("$(")));
+      }
     }
     if (changingDir) cwd = home;
   };
   // 根后面要到头：`<根>-evil/x` 是另一个文件夹。根里的空格可能写成 `\ `。
   const anySpelling = root.replace(/[^\w/]/g, "\\\\?\\$&");
-  read(command.replace(new RegExp(`${anySpelling}(?=[/\\s"'\`;|&)]|$)`, "g"), ROOT_MARK), 5);
-  return { sentence: words.join(" "), outside };
+  read(command.replace(new RegExp(`${anySpelling}(?=[/\\s"'\`;|&)]|$)`, "g"), ROOT_MARK), 5, true);
+  return { sentence: words.join(" "), outside, segments };
 }
 
 function readBash(command: string, projectDir: string): ReturnType<typeof readCommand> {
@@ -303,9 +320,32 @@ function readBash(command: string, projectDir: string): ReturnType<typeof readCo
 }
 
 /** 反斜杠在 bash 里是转义，在 Windows 上是路径分隔符。光看命令分不出是哪种，两种都读，哪种碰到都算。 */
-function readBothWays(command: string, projectDir: string): string[] {
+function readBothWays(command: string, projectDir: string, bash: ReturnType<typeof readBash>): string[] {
   const windows = readCommand(toSlashes(command.replace(/[`^]/g, "")), projectDir);
-  return [readBash(command, projectDir), windows].flatMap(({ sentence, outside }) => [sentence, ...outside.map((target) => `${target}/`)]);
+  return [bash, windows].flatMap(({ sentence, outside }) => [sentence, ...outside.map((target) => `${target}/`)]);
+}
+
+// shell-quote has already joined quoted words and separated pipelines and command lists.
+function isHttpie(segment: string[]): boolean {
+  let wrapper = false;
+  for (const word of segment) {
+    if (/^https?:\/\//i.test(word)) return false;
+    if (/^\w+=/.test(word) || (wrapper && word.startsWith("-"))) continue;
+    const name = path.posix.basename(word).toLowerCase();
+    if (name === "env" || name === "command") { wrapper = true; continue; }
+    return name === "http" || name === "https";
+  }
+  return false;
+}
+
+function uploadsData(segment: string[]): boolean {
+  const httpie = isHttpie(segment);
+  // Keep curl/wget coverage even when invoked through other wrappers.
+  const start = httpie ? 0 : segment.findIndex(word => /^(?:.*[\\/])?(?:curl|wget)(?:\.exe)?$/i.test(word) && !/^https?:/i.test(word));
+  if (start < 0) return false;
+  return segment.slice(start + 1).some(word =>
+    /^(-[dFT]|--data[\w-]*\b|--(?:form|upload-file|post-data|post-file|body-data|body-file)\b)/i.test(word)
+    || (httpie && /^(POST|PUT|PATCH)$/i.test(word)));
 }
 
 // ── 越界检测 ──────────────────────────────────────────────────────────────
@@ -318,7 +358,7 @@ function readBothWays(command: string, projectDir: string): string[] {
  * 一次沙箱层的失败，不会漏出去。
  */
 const NETWORK_COMMANDS =
-  /\b(curl|wget|http|https|nc|telnet|ssh|scp|rsync|ping|dig|nslookup)\b|\bgit\s+(clone|fetch|pull|remote\s+add|ls-remote)\b|\b(npm|pnpm|yarn|npx|pnpx|bunx)\s+(i|install|add|create|dlx|exec)\b|\bpip3?\s+install\b|\b(brew|apt-get|apt|dnf|pacman)\s+(install|update|upgrade)\b|\bcargo\s+(add|install|fetch)\b|\bgo\s+(get|install)\b/i;
+  /\b(curl|wget|nc|telnet|ssh|scp|rsync|ping|dig|nslookup)\b|\bgit\s+(clone|fetch|pull|remote\s+add|ls-remote)\b|\b(npm|pnpm|yarn|npx|pnpx|bunx)\s+(i|install|add|create|dlx|exec)\b|\bpip3?\s+install\b|\b(brew|apt-get|apt|dnf|pacman)\s+(install|update|upgrade)\b|\bcargo\s+(add|install|fetch)\b|\bgo\s+(get|install)\b/i;
 
 /**
  * 沙箱允许的项目外读路径（系统只读区）。命中它们**不算越界**——否则 `ls /usr/bin`、
@@ -394,9 +434,10 @@ export function classifyCommand(input: CommandPolicyInput): CommandVerdict {
 
   // ① 硬清单先判。它与沙箱、与档位、与任何「记住」全部正交。原串与归一后的拼法各比一次（`hardListView`）。
   const views = [command, hardListView(command)];
+  const bash = readBash(command, input.projectDir);
   for (const rule of HARD_RULES) {
-    const seen = rule.id === "secret-store" ? [...views, ...readBothWays(command, input.projectDir)] : views;
-    if (seen.some((text) => rule.pattern.test(text))) {
+    const seen = rule.id === "secret-store" ? [...views, ...readBothWays(command, input.projectDir, bash)] : views;
+    if (seen.some((text) => rule.pattern.test(text)) || (rule.id === "data-exfiltration" && bash.segments.some(uploadsData))) {
       return { tier: "hard-list", decision: rule.decision, rule: rule.id, rememberablePattern: null, modelReason: rule.modelReason };
     }
   }
@@ -433,7 +474,7 @@ export function classifyCommand(input: CommandPolicyInput): CommandVerdict {
   }
 
   // ④ 越界：联网。
-  if (NETWORK_COMMANDS.test(command)) {
+  if (NETWORK_COMMANDS.test(command) || bash.segments.some(isHttpie)) {
     return {
       tier: "escape", decision: "ask", reason: "network-access",
       rememberablePattern: suggestCommandPattern(command),
@@ -444,7 +485,7 @@ export function classifyCommand(input: CommandPolicyInput): CommandVerdict {
   }
 
   // ⑤ 越界：碰项目外的路径。
-  const outside = readBash(command, input.projectDir).outside.find((target) => !isUnder(target, [UNKNOWN_DIR, ...SYSTEM_READ_ONLY_PREFIXES]));
+  const outside = bash.outside.find((target) => !isUnder(target, [UNKNOWN_DIR, ...SYSTEM_READ_ONLY_PREFIXES]));
   if (outside !== undefined) {
     return {
       tier: "escape", decision: "ask", reason: "outside-project-path",

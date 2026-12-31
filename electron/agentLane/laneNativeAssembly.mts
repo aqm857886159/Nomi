@@ -1,4 +1,5 @@
 // Assemble upstream tools; SessionManager custom entries own durable coding-access state.
+import { CODING_ACCESS_REQUIRED, createLaneCodingPaths } from './laneCodingPaths.mjs';
 import { createLaneModelRead, laneModelReadSpec } from './laneModelRead.mjs';
 import { NO_CATALOG_MODEL_AVAILABILITY } from './laneRuntimePort.js';
 import type { AgentModelEntry } from '../shared/agentCapabilities/availableModels.js';
@@ -49,15 +50,16 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
   };
   const toolAccessDenial = async (toolName: string): Promise<string | undefined> => {
     if (toolName !== 'read' && codingNames.some((name) => name === toolName) && !(await canReadProject())) {
-      return 'Request coding before accessing project files.';
+      return CODING_ACCESS_REQUIRED;
     }
     return undefined;
   };
+  const paths = await createLaneCodingPaths(input.projectDir, input.trustedSkillRoots, input.trustedSkillLocations);
   const coding = (await createLaneCodingTools({
     ...input,
     factories: input.factories ?? await loadPiCodingToolFactories(),
     canReadProject,
-  })).map((tool) => ({
+  }, paths)).map((tool) => ({
     ...tool,
     execute: async (...args: Parameters<typeof tool.execute>) => {
       const denial = await toolAccessDenial(tool.name);
@@ -71,7 +73,7 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
 
   const modelReadSpec = laneModelReadSpec();
   const groups: readonly LaneDeferredGroup[] = [
-    { name: 'coding', toolNames: codingNames.filter((name) => name !== 'read') },
+    { name: LANE_CODING_TOOL_GROUP, toolNames: codingNames.filter((name) => name !== 'read') },
     ...(input.deferredGroups ?? []),
     { name: modelReadSpec.internalGroup!, toolNames: [modelReadSpec.name] },
   ];
@@ -99,10 +101,10 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
     ...laneRequestToolDefinition(groups),
     execute: async (_id, args, signal) => {
       const requested = args && typeof args === 'object' && 'group' in args ? args.group : undefined;
-      if (typeof requested !== 'string' || !byGroup.has(requested)) {
-        throw new Error(`Request exactly one registered group: ${[...byGroup].join(', ')}.`);
+      if (requested !== LANE_CODING_TOOL_GROUP) {
+        throw new Error(`Request exactly one registered group: ${LANE_CODING_TOOL_GROUP}.`);
       }
-      if (requested === LANE_CODING_TOOL_GROUP) await unlockCoding(signal);
+      await unlockCoding(signal);
       return {
         content: [{ type: 'text', text: `Selected ${requested}. All tool groups remain available; existing approval and file permissions still apply.` }],
         details: { groups: [requested] },
@@ -129,7 +131,7 @@ export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput,
     toolAccessDenial,
     bindActiveTools: (controller: LaneActiveToolsController) => { activeTools = controller; },
     resolveApprovalSubject: createLaneNativeApprovalResolver({
-      projectDir: input.projectDir,
+      projectDir: paths.projectDir,
       sandboxActive: input.sandbox.active,
       effects,
     }),

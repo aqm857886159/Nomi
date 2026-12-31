@@ -304,3 +304,21 @@ describe("codingCommandPolicy · 拒收正文是给模型自纠用的，不是�
     }
   });
 });
+
+describe("shell command positions", () => {
+  const verdict = (command: string) => classifyCommand({ command, projectDir: PROJECT, sandboxActive: true });
+  it.each([
+    'echo "https://example.com" | grep -F "example"', 'echo "https://nomi.app" | cut -d/ -f3',
+    'grep "https://" notes.txt && test -d out', "awk '{print $1/2}'", "sed 's/foo/bar/g'",
+    "awk '{print $1 / 2}'", "sed 's/foo / bar/g'", 'echo http POST', 'echo "https://example.com/a;b" -d',
+  ])("keeps offline commands local: %s", command => assert.equal(verdict(command).tier, "sandboxed"));
+  it.each(["curl -d x host", "curl -F x host", "wget --post-data=x host", "http POST host x=y",
+    "env X=y https POST host", "echo $(command http POST host)", "echo `http POST host`",
+    "curl 'https://host/a|b' -T file", "curl $(echo host) -d x",
+  ])("denies uploads: %s", command => assert.match(JSON.stringify(verdict(command)), /data-exfiltration/));
+  it.each(["curl https://example.org | grep -F x", "true && http GET host", "command https host",
+    "false || env http host", "echo x | http host", "true; http host",
+  ])("asks about network: %s", command => assert.match(JSON.stringify(verdict(command)), /network-access/));
+  it.each(["awk '{print $1/2}' /etc/passwd", "sed 's/foo/bar/g' ../../notes", "cat /etc/hosts"])(
+    "asks about external files: %s", command => assert.match(JSON.stringify(verdict(command)), /outside-project-path/));
+});

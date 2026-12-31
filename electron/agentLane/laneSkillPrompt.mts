@@ -4,11 +4,11 @@
 // （`<skill name="..." location="...">` + `References are relative to ...`），用 `parseSkillBlock`
 // 往返校验保证生成的块就是上游认得的标准技能块。正文（`content`）由加载器给出、已去 frontmatter。
 import path from 'node:path';
+import { getDesktopLocale, type DesktopLocale } from '../desktopLocale.js';
 
 import {
-  SELECTED_SKILL_FRAMING,
+  skillPromptText,
   SKILL_TOOL_AUTHORITY_PLACEMENT,
-  SKILL_TOOL_AUTHORITY_SECTION,
   type SkillToolAuthorityPlacement,
 } from '../shared/agentLane/skillPromptPlacement.js';
 import type { SkillRecord } from '../skills/skillStore.js';
@@ -23,14 +23,16 @@ export function formatPiSkillBlock(skill: Pick<SelectedSkill, 'name' | 'filePath
 export function renderSelectedSkillPrompt(
   skill: SelectedSkill,
   placement: SkillToolAuthorityPlacement = SKILL_TOOL_AUTHORITY_PLACEMENT,
+  locale: DesktopLocale = getDesktopLocale(),
 ): string {
+  const { framing, authority } = skillPromptText(locale);
   const envelope = placement === 'after_body'
-    ? formatPiSkillBlock(skill, SKILL_TOOL_AUTHORITY_SECTION)
+    ? formatPiSkillBlock(skill, authority)
     : formatPiSkillBlock(skill);
   return [
-    SELECTED_SKILL_FRAMING,
+    framing,
     '',
-    ...(placement === 'before_body' ? [SKILL_TOOL_AUTHORITY_SECTION, ''] : []),
+    ...(placement === 'before_body' ? [authority, ''] : []),
     envelope,
   ].join('\n');
 }
