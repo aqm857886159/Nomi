@@ -1,6 +1,5 @@
 import { makeTempDir } from './_test-temp.mjs'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
@@ -558,7 +557,6 @@ test('GitHub output exposes every policy dimension with stable snake-case names'
     package: 'false',
     popup: 'false',
     orphan: 'false',
-    evals: 'false',
     release: 'false',
     fail_closed: 'false',
     reason: 'electron:electron/preload.ts',
@@ -601,29 +599,6 @@ test('合并请求：普通产品改动两道都不开，碰到被看的东西�
     ['.github/workflows/quality-gate.yml', { popup: true, orphan: true }],
     ['scripts/validation-policy.mjs', { popup: true, orphan: true }],
   ]) assert.deepEqual(narrowed([file]), { ...off, ...on }, file)
-})
-
-test('规矩文字评测的演练：碰到它或它判分用的脚本才跑，合入主干那一遍带着；不跑时名单里真的没有它', () => {
-  const evals = (file, eventName) => classifyValidationPolicy([file], { eventName }).evals
-  for (const file of ['evals/t-text/arms.mjs', 'evals/t-text/tier2.node-test.mjs', 'scripts/pr-body-criteria.mjs', 'scripts/run-node-test-suites.mjs']) {
-    assert.equal(evals(file, 'pull_request'), true, file)
-    assert.equal(classifyValidationPolicy([file], { eventName: 'pull_request' }).unit, 'full', file)
-  }
-  for (const file of ['electron/preload.ts', 'src/workbench/timeline/TimelinePanel.tsx', 'docs/plan/x.md', 'scripts/validation-policy.mjs']) {
-    assert.equal(evals(file, 'pull_request'), false, file)
-    assert.equal(evals(file, 'push'), true, file)
-  }
-  // 判分脚本的 import 现读，不手抄：evals 多引用一份仓库脚本而没登记，这里红。
-  const repoRoot = path.resolve(import.meta.dirname, '..')
-  const dir = path.join(repoRoot, 'evals/t-text')
-  const imported = fs.readdirSync(dir).filter((name) => name.endsWith('.mjs')).flatMap((name) =>
-    [...fs.readFileSync(path.join(dir, name), 'utf8').matchAll(/^import .* from '\.\.\/\.\.\/(scripts\/[^']+)'/gm)].map((match) => match[1]))
-  assert.ok(imported.length >= 3, '一份都没读到：写法变了')
-  for (const file of new Set(imported)) if (file !== 'scripts/_test-temp.mjs') assert.equal(evals(file, 'pull_request'), true, file)
-  const list = (value) => execFileSync(process.execPath, ['scripts/run-node-test-suites.mjs', '--list'], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, NOMI_EVAL_REHEARSAL: value } }).trim().split('\n')
-  const all = list('true')
-  assert.ok(all.some((file) => file.startsWith('evals/t-text/')))
-  assert.deepEqual(list('false'), all.filter((file) => !file.startsWith('evals/t-text/')))
 })
 
 test('合入主干那一遍不收窄：两道按收窄之前的规矩开，认不出的改动全开', () => {

@@ -153,7 +153,7 @@ const done = migrate()
 for (const line of done) console.log(`[claude-hooks] ${line}`)
 const problems = validate()
 if (problems.length > 0) {
-  console.warn('[claude-hooks] 注册有问题（跑 `pnpm run check:claude-hooks` 看详情）:')
+  console.warn('[claude-hooks] 注册有问题（跑 `node scripts/install-claude-hooks.cjs --check` 看详情）:')
   for (const line of problems) console.warn(`  - ${line}`)
 } else if (done.length === 0) {
   console.log('Claude hooks 已随 checkout 生效（.claude/settings.json 直指 scripts/claude-hooks/），无需安装')

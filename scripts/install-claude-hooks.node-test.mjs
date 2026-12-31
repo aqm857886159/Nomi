@@ -3,6 +3,7 @@
 // 为什么这道判据必须有测试：install-claude-hooks.cjs 在 root-cause-contracts.mjs 的高风险名单里，
 // 收的是同一个风险形状——**静默失效**。闸门没挂上和闸门放行长得一模一样，只有断言能把两者分开。
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import test from 'node:test'
 import registry from './claude-hooks-registry.cjs'
 
@@ -140,12 +141,14 @@ test('分型只看可执行行：注释里的 exit 2 不算，脚本自己 exit 
   assert.equal(hookKind('#!/usr/bin/env bash\nnode -e "process.exit(blocked ? 2 : 0)"\n'), BLOCKING)
 })
 
-// Keep the optional attention path inside check:claude-hooks, including native-player absence.
-import './attention-cue/attention-cue.node-test.mjs'
-
 test('hook 本身存在也必须检查它交给 node 和 bash 的脚本', () => {
   const source = BLOCKING_SRC + 'node "$ROOT/scripts/foo.mjs"\nbash scripts/sub/bar.sh\n# scripts/old.sh'
   const input = { ...GOOD, scriptSources: { [BYPASS]: source } }
   assert.equal(validateRegistration(input).length, 2)
   assert.deepEqual(validateRegistration({ ...input, existingScripts: [BYPASS, 'scripts/foo.mjs', 'scripts/sub/bar.sh'] }), [])
+})
+
+test('真仓库的钩子全都挂对', () => {
+  const run = spawnSync(process.execPath, ['scripts/install-claude-hooks.cjs', '--check'], { cwd: new URL('..', import.meta.url), encoding: 'utf8' })
+  assert.equal(run.status, 0, run.stderr)
 })
