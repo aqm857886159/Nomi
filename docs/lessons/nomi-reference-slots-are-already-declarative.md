@@ -19,11 +19,9 @@
 
 所以「第 2 张参考图 = 风格参考」这种按下标推语义的写法**必错**。需要语义时读边模式（记录时在 `src/workbench/generationCanvas/agent/referenceEdgeCapability.ts`），不要数数组下标。
 
-## 坑三：Agent 能建、不能改
+## 坑三：助手能改什么，分镜里的镜和手搭的卡不一样
 
-Agent 的画布写入面是白名单 schema（记录时在 `electron/shared/agentCapabilities/canvasWrite.ts`，权限链在 `electron/harness/agentChatPolicy.ts`）。建节点时能设 `modelKey` / `modeId` / `params`；**建完之后，唯一能改节点自身的操作是 `set_node_prompt`**——没有 `set_node_model` / `set_node_mode` / `set_node_params` / `set_node_reference`。其余写操作（连边、整理、分镜、落轴、运镜、参考锚）都是**新建**，不是回头改已建节点的模型或参数。
-
-要让 Agent 改已有节点的模型 / 模式 / 参数，**必须新增工具并同步权限链**——别假设它已经能改。这条随版本变动：**动手前先列一遍现有 operation**（`grep -n 'operation: z.literal(' electron/shared/agentCapabilities/canvasWrite.ts`），别照抄本文。
+分镜里的镜，`patch_shots` 能改模型、参数、时长、参考（字段见 `electron/shared/agentCapabilities/canvasWrite.ts` 的 `shotPatchShape`）；手搭的卡只能改提示词和文字（`set_node_prompt`、`set_node_text`）。做「让助手调整已有的卡」之前先列一遍现有操作（`grep -n 'operation: z.literal(' electron/shared/agentCapabilities/canvasWrite.ts`），别照抄本文。
 
 ## 怎么用
 
@@ -31,4 +29,4 @@ Agent 的画布写入面是白名单 schema（记录时在 `electron/shared/agen
 - 需要「这张图是角色还是风格」时读边模式，不要数下标。
 - 规划任何「让 Agent 调整已有节点」的功能前，先实扫 canvas-write 的 operation 列表，确认要的工具存不存在。
 
-**出处**：2026-09-01 查实；2026-09-02 逐条复核后把架构事实搬进 `ARCHITECTURE-NOW.md`（`ArchetypeMode.slots` 行号由 93 修正为 92；canvas-write operation 面已扩到 8 个，但「建完只能改 prompt」仍成立）。相关：[`shot-table-is-a-projection-of-canvas-nodes.md`](shot-table-is-a-projection-of-canvas-nodes.md)。
+**出处**：2026-09-01 查实；2026-12-31 复核，`patch_shots` 是后来加的。相关：[`shot-table-is-a-projection-of-canvas-nodes.md`](shot-table-is-a-projection-of-canvas-nodes.md)。

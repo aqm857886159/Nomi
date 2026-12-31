@@ -70,10 +70,9 @@ test('-z 的 name-status 流：重命名取新路径并保留 R 状态', () => {
 })
 
 test('两档各自指向真实存在的 package 脚本，且两个入口都接在本调度点上', () => {
-  for (const [tier, args] of Object.entries(TIER_COMMANDS)) {
-    assert.equal(args[0], 'run', tier)
-    assert.ok(pkg.scripts[args[1]], `${tier} 指向了不存在的脚本 ${args[1]}`)
-  }
+  for (const [verb, name] of Object.values(TIER_COMMANDS).flat()) assert.ok(verb === 'exec' || pkg.scripts[name], `指向了不存在的脚本 ${name}`)
+  // 与云端 Unit 一致：两档都带整套 node 测试（full 经 pnpm run test）。
+  assert.ok(TIER_COMMANDS.focused.some((args) => args.includes('./scripts/run-node-test-suites.mjs')))
   assert.match(pkg.scripts.gates, /node \.\/scripts\/run-gates-tests\.mjs(?! --tier)/)
   assert.match(pkg.scripts['gates:full'], /node \.\/scripts\/run-gates-tests\.mjs --tier=full/)
   // 默认档不许再直接写死全量，否则分档就被旁路了。

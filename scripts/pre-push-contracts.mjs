@@ -4,7 +4,7 @@
 // 为什么要它（10-08 晚一小时实据）：#1129 / #1131 / #1114 / #1094 在 CI 的 Contracts 上白耗了好几轮（每轮约 40 分钟），
 // 撞的全是本机几秒就能跑完的门岗——filesize、prior-art、self-written、test-waits、mjs-parse、
 // ipc-sender-binding、pr-judgement、lint。子 agent 的自述是「任务书没写要跑哪些」。靠任务书写是最弱的补法，
-// 所以改成推送时自动跑：门岗清单与命令来自 package.json 的 gates:contracts（只此一份，不另抄命令），本文件只存「哪些快、
+// 所以改成推送时自动跑：门岗清单与命令来自 package.json 的 `check:` 命令（只此一份，不另抄命令），本文件只存「哪些快、
 // 在哪些改动下才需要跑」。
 //
 // 三条边界（写死，别靠猜）：
@@ -55,7 +55,7 @@ export const FAILURE_TAIL_LINES = 25
 const CODE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
 
 /**
- * 放进推送前的门岗。name 必须是 package.json gates:contracts 里的 check，命令取它的 package.json 脚本（见 gateCommands）。
+ * 放进推送前的门岗。name 必须是每次都跑的检查（contractGates），命令取它的 package.json 脚本（见 gateCommands）。
  * when: 什么改动才需要跑（null = 总跑）。选的依据是「这道门看哪片地」：
  *   filesize / self-written 看的是登记表与全仓体积，改什么都可能碰到 → 总跑；
  *   test-waits / ipc-sender-binding 只看代码，且各自只看一片地 → 该片地没动就不跑。
@@ -82,22 +82,13 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:storyboard-owner', when: (files) => touchesGateInputs('check:storyboard-owner', files) },
   { name: 'check:walkthroughs', when: (files) => touchesGateInputs('check:walkthroughs', files) },
   // 全仓登记一致性类的小门岗（本机 Windows 实测每项 1–5 秒、main 上是绿的）：它们看的是登记表 / 文档 / 工作流 / 清单，几乎任何改动都可能碰到 → 总跑（和 filesize / self-written 同一口径）
-  { name: 'check:gates-chain', when: null },
-  { name: 'check:desktop-rc-workflow', when: null },
-  { name: 'check:workflow-script-refs', when: null },
-  { name: 'check:icons', when: null },
   { name: 'check:supply-chain-pins', when: null },
-  { name: 'check:escape-ledger', when: null },
-  // 2026-10-11：性能场景登记表结构（纯 node，亚秒级）
-  { name: 'check:perf-scenarios', when: null },
   { name: 'check:skills-format', when: null },
   { name: 'check:model-facts', when: null },
   { name: 'check:rule-aliases', when: null },
   { name: 'check:push-bypass', when: null },
-  { name: 'check:full-walk-catalog', when: null },
   { name: 'check:real-media-fixture', when: null },
   { name: 'check:framework-boundary', when: null, draftWhen: (files) => touchesGateInputs('check:framework-boundary', files) },
-  { name: 'check:tikhub-search', when: null },
   { name: 'check:nul-bytes', when: null },
   { name: 'check:git-path-quoting', when: null },
   { name: 'check:boundaries', when: (files) => touchesGateInputs('check:boundaries', files) },
@@ -175,7 +166,7 @@ export const SCAN_TESTS = Object.freeze([
   ...SCAN_GUARD_BATCHES,
 ])
 
-/** 正文类（需要 PR 正文）：正文取不到时只说「今天没查成」（CI 的「PR Body」仍然 fail-closed）。 */
+/** 正文类（需要 PR 正文）：正文取不到时只说「今天没查成」（CI 的「PR Body」仍然 fail-closed）。名字沿用被拦记录里的老名字，不是 package.json 里的命令。 */
 export const BODY_GATES = Object.freeze(['check:pr-judgement'])
 
 /** 改动文件的 eslint 子集（警告数不得比 base 多、错误一律拦、批量抑制只减不增）；脚本是 scripts/lint-changed.mjs，不在 package.json 里。 */
@@ -383,7 +374,6 @@ const tail = (text, lines) => String(text).trimEnd().split('\n').slice(-lines).j
 export const rerunCommand = (name) => {
   if (name === LINT_GATE.name) return `node ${LINT_GATE.script}`
   if (name === RELATED_TESTS_GATE.name) return '用上面输出里点名的测试文件单独重跑：node node_modules/vitest/vitest.mjs run <文件> 或 node --test <文件>'
-  // package.json 里同名的脚本只跑判据自己的测试；要判正文就直接跑判据。
   if (BODY_GATES.includes(name)) return 'node scripts/check-pr-judgement.mjs --pr --stage=push'
   const scan = SCAN_TESTS.find((item) => item.name === name)
   return scan ? scan.rerun : `pnpm run ${name}`

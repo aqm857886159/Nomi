@@ -1,5 +1,4 @@
-#!/usr/bin/env node
-// 门岗：`.github/workflows/` 里每一处 `pnpm run <script>` 都必须在 package.json 里解析得到（硬零）。
+// `.github/workflows/` 里每一处 `pnpm run <script>` 都必须在 package.json 里解析得到（硬零）。真仓库由 check-workflow-script-refs.node-test.mjs 在每份请求上核。
 //
 // 抓的是一类**在 PR 上看不见、只在特定流水线跑起来才炸**的失效：把一个 npm script 改名或退役时，
 // 引用它的 workflow 没跟着改。PR 的 Quality Gate 不跑 RC / release 那些 workflow，所以一片绿照样合进 main，
@@ -244,13 +243,4 @@ export function main({ root = repoRoot, log = console.log } = {}) {
   if (missing.length > 0 || floating.length > 0 || unexercised.length > 0 || missingLongpaths.length > 0) return 1
   log(`✅ workflow 脚本引用门岗通过：${files.length} 份 workflow、${refCount} 处 \`pnpm run\` 全部解析得到，机器标签全部写死版本且日常有 workflow 在用，Windows 检出均已先启用 core.longpaths（硬零）`)
   return 0
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
-  try {
-    process.exitCode = main()
-  } catch (error) {
-    console.error(`✖ workflow 脚本引用门岗自身出错（fail-closed）：${error.message}`)
-    process.exitCode = 1
-  }
 }
