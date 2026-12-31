@@ -61,6 +61,7 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
     files: [
       'docs/fixes/docs-autosync.node-test.mjs',
       'scripts/check-full-walk-catalog.node-test.mjs',
+      'scripts/check-workflow-script-refs.node-test.mjs',
     ],
   },
   {

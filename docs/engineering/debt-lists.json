@@ -228,7 +228,7 @@
     },
     {
       "file": "tests/ux/full-walk/escapeLedger/USER-20261016-main-process-decode-freeze.json",
-      "gate": "check:escape-ledger",
+      "gate": "scripts/check-escape-ledger.node-test.mjs",
       "kind": "registry"
     },
     {

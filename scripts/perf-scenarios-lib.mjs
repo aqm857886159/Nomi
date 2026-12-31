@@ -1,6 +1,6 @@
 // 性能场景登记表（单一 owner，2026-10-11 用户拍板「每个新功能都要做性能分析，并自带以后能重跑的性能测试脚本」）。
 // 一条一个文件：tests/perf/scenarios/<id>.json。本模块是登记表的唯一读写口：
-//   · check:perf-scenarios（结构门岗）调 loadScenarios + validateScenarios；
+//   · scripts/check-perf-scenarios.node-test.mjs（登记表结构，每份请求都跑）调 loadScenarios + validateScenarios；
 //   · pnpm run perf:scenarios（scripts/perf-scenarios.mjs，统一跑法）调 DRIVERS + 统计函数；
 //   · check:pr-judgement 的 `perf-scenario` 证据行（scripts/pr-judgement-lib.mjs）调 parsePerfEvidence + scenarioIds。
 // 不自写剖析器：量具是现有的 Playwright + CDP + PerformanceObserver 脚本（DRIVERS 里列的那几个），本模块只管登记、跑、读、比。
@@ -105,7 +105,7 @@ export function scenarioEntriesFromReader(names, readText) {
  * 分工（判据政策 vs 可扩充数据）：
  *   · 判据代码与政策表（路由表 test-routing.json 等）一律取 main，PR 不能放宽自己的要求；
  *   · PR 可以扩充的数据（逃逸账本、性能场景登记）从 PR 头读；
- *   · 场景文件的结构合格以 CI 的 check:perf-scenarios（合并引用上，带 PR 自己的 DRIVERS）为准，这里不再用 main 的 DRIVERS 校验 PR 文件。
+ *   · 场景文件的结构合格以云端整套 node 测试里那份自测（合并引用上，带 PR 自己的 DRIVERS）为准，这里不再用 main 的 DRIVERS 校验 PR 文件。
  *
  *   baseEntries：基线登记表（scenarioEntriesFromReader / loadScenarios 的结果）；
  *   prFiles：本 PR 新增 / 改动的场景文件 [{ file, content }]，content 是 PR 头上的文本，取不到传 null；

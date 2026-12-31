@@ -37,7 +37,7 @@ const entries = loadScenarios(repoRoot)
 const baselineMode = ['--smoke', '--update-baseline', '--measure-only', '--list'].some(has) ? 'skip' : 'if-present'
 const problems = validateScenarios(entries, { exists: (rel) => fs.existsSync(path.join(repoRoot, rel)), baselineMode })
 if (problems.length) {
-  console.error(`✖ 登记表不合格，先修（pnpm run check:perf-scenarios）：\n${problems.map((line) => `  · ${line}`).join('\n')}`)
+  console.error(`✖ 登记表不合格，先修（字段说明见 docs/engineering/perf-scenarios.md）：\n${problems.map((line) => `  · ${line}`).join('\n')}`)
   process.exit(1)
 }
 const scenarios = entries.map((entry) => entry.data)

@@ -447,7 +447,7 @@ test('契约：选择器只用 GATE_INPUTS，pre-push-contracts.mjs 里没有手
 })
 
 test('结构：gates:contracts 的完整门列表（不按名字前缀过滤）里，每道门恰好声明一次——推送前跑 / 别名 / 只在 CI + 理由', () => {
-  assert.ok(CI_GATES.length >= 60, `解析出的门数量不对：${CI_GATES.length}`)
+  assert.ok(CI_GATES.length >= 40, `解析出的门数量不对：${CI_GATES.length}`)
   assert.deepEqual(declarationProblems(CI_GATES, PRE_PUSH_NAMES), [])
 })
 

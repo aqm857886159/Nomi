@@ -84,11 +84,7 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:walkthroughs', when: (files) => touchesGateInputs('check:walkthroughs', files) },
   // 全仓登记一致性类的小门岗（本机 Windows 实测每项 1–5 秒、main 上是绿的）：它们看的是登记表 / 文档 / 工作流 / 清单，几乎任何改动都可能碰到 → 总跑（和 filesize / self-written 同一口径）
   { name: 'check:desktop-rc-workflow', when: null },
-  { name: 'check:workflow-script-refs', when: null },
   { name: 'check:supply-chain-pins', when: null },
-  { name: 'check:escape-ledger', when: null },
-  // 2026-10-11：性能场景登记表结构（纯 node，亚秒级）
-  { name: 'check:perf-scenarios', when: null },
   { name: 'check:skills-format', when: null },
   { name: 'check:model-facts', when: null },
   { name: 'check:rule-aliases', when: null },

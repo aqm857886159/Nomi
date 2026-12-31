@@ -98,10 +98,9 @@
         "template:docs/engineering/design-card.md(目标与性能预算)",
         "template:docs/engineering/design-pipeline.md",
         "gate:check:pr-judgement(样张合同或性能场景政策变动须非作者通过)",
-        "gate:check:perf-scenarios",
+        "gate:scripts/check-perf-scenarios.node-test.mjs",
         "gate:lint:ci(渲染进程同步 IPC 存量只减不增；store 选择器禁 JSON.stringify)",
         "gate:check:board-parity",
-        "gate:.github/workflows/pr-body.yml(云端同一份判据)",
         "coordinator-tool:scripts/check-dispatch-brief.mjs(模型可见工具必读)",
         "template:tests/ux/full-walk/catalog.mjs(⑫ click target 对照)"
       ],

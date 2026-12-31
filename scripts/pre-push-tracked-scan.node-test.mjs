@@ -25,7 +25,6 @@ export const REPO_SCAN_BASELINE = Object.freeze([
   'scripts/check-storyboard-owner.mjs',
   'scripts/check-supply-chain-pins.mjs',
   'scripts/check-walkthroughs.mjs',
-  'scripts/check-workflow-script-refs.mjs',
 ])
 
 /** 从门表的 argv / package.json 命令推导推送前实际执行的脚本，不写死扫描器清单。 */
