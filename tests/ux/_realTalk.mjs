@@ -103,7 +103,7 @@ export async function realTalk({ open, title, lines, capUsd, profileDir, film, e
       },
     })
     // 从真资料里拷凭据会连他那几行模型一起盖过来，就不是新装的样子了；新装的人自己在接入页里填。
-    if (untouched && paid.walk.report.credentialSource === 'real-profile') throw new Error('新装这一趟要从接入页填钥匙：环境变量 APIMART_API_KEY 里得有值')
+    if (untouched && walk.report.credentialSource === 'real-profile') throw new Error('新装这一趟要从接入页填钥匙：环境变量 APIMART_API_KEY 里得有值')
     // 转发层是唯一出口，没有请求能绕过账本。
     Object.assign(launchEnv, upstream.launchEnvVia(relay.origin), { NOMI_WALK_ALLOW_ORIGINS: '' })
     const { win } = await walk.start({ first: true })
