@@ -178,15 +178,6 @@ export function detectBalance(message: string): boolean {
   return ACCOUNT_EXHAUSTED.test(text) || PAYMENT_REQUIRED.test(text);
 }
 
-/**
- * 供应商不认我们带回去的思考签名（谷歌原生口）。真回包：HTTP 200，流里一条
- * `{"error":{"code":400,"message":"Invalid thought signature.","status":"INVALID_ARGUMENT"}}`；谷歌另一种说法是 corrupted。
- * 发请求的那一处（laneModelProvider）按它决定换替代值再发，错误分类按它给人话，两边只认这一份。
- */
-export function isThoughtSignatureRefusal(message: string): boolean {
-  return /\b(?:invalid|corrupted)[\s_-]+thought[\s_-]*signature/i.test(message);
-}
-
 /** Only positive evidence of capacity rejection can authorize another paid dispatch. */
 export function providerConcurrencyBusy(status: number, fields: { message: string; code?: string; type?: string }): boolean {
   if (status !== 429 || matchesIdentifiers(fields, BALANCE_IDENTIFIERS) || matchesIdentifiers(fields, AUTH_IDENTIFIERS)) return false;

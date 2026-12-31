@@ -286,14 +286,6 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       hint: { key: 'generationCommon.observability.error.contextLengthExceeded.hint' },
     }
   }
-  // 换过替代值再发一次还被退才会走到这里（laneThoughtSignatures）。原话是给开发者看的英文，只留在技术详情里。
-  if (facts.cannotContinue) {
-    return {
-      ...local('request-rejected'),
-      reason: { key: 'generationCommon.observability.error.cannotContinue.reason' },
-      hint: { key: 'generationCommon.observability.error.cannotContinue.hint' },
-    }
-  }
   if (facts.assetTooLarge) return assetFailure('asset-too-large', facts)
   if (facts.assetUploadFailed) return assetFailure('asset-upload-failed', facts)
   if (facts.referenceUnfetchable) {
