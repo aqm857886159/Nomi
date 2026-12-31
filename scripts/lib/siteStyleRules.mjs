@@ -1,7 +1,7 @@
 // 官网底子的两把尺子（check-site-layout.mjs 用）：
 //   1. 样式里只许写名字：字号、行高、颜色、圆角、间距、宽度的数只活在 scripts/marketing/tokens.css。
 //      扫的是构建产物里真正发给浏览器的 <style> 和 style=、svg 属性，不扫生成器源码（CSS 散在十来个模块里，`#add` 这种锚点会误报）。
-//   2. 整页量一遍：1440 宽时字号 ≤6 种、主内容左边线 ≤2 条、右边线 1 条、居中的字落在页面正中、整宽画面上面那段字居中、同一行卡片标题齐平；390 宽没有吸住不放的目录、开头的图不超过半屏、一问一答的短说明不从一截中间折。
+//   2. 整页量一遍：1440 宽时字号 ≤6 种、主内容左边线 ≤2 条、右边线 1 条、居中的字落在页面正中、整宽画面上面那段字居中、同一行卡片标题齐平、大标题不带句号；390 宽没有吸住不放的目录、开头的图不超过半屏、一问一答的短说明不从一截中间折、整宽画面上面的字不是有的居中有的靠左。
 //      左右摇（390 横向溢出）由 check-site-orphan-lines.mjs 逐页量，不在这里写第二遍。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -85,7 +85,7 @@ export function rawPageStyles(html, { tokens = siteTokensCss() } = {}) {
 }
 
 /** 浏览器里跑：整页量字号、左右边线、同行卡片标题、手机上吸住不放的目录。自带全部依赖，直接传给 page.evaluate。 */
-export function probeFoundation({ edges = true } = {}) {
+export function probeFoundation({ edges = true, phone = false } = {}) {
   const vw = document.documentElement.clientWidth
   const shown = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true })
   const distinctTops = (rects) => rects.filter((rect, i) => !rects.slice(0, i).some((other) => Math.abs(other.top - rect.top) < rect.height / 2)).length
@@ -154,9 +154,10 @@ export function probeFoundation({ edges = true } = {}) {
   const main = document.querySelector('main')
   if (edges && main) for (const kid of main.children) walk(kid)
 
-  // 字下面直接是整宽的画面，字就要居中（用户 12-31 看首屏：「为什么不居中 感觉怪怪的」）。字在画面旁边、画面在字上面的不管。
-  const offCentre = []
-  if (edges && main) for (const wrap of main.querySelectorAll('.wrap')) {
+  // 字下面直接是整宽的画面：量这些字居没居中（用户 12-31 看首屏：「为什么不居中 感觉怪怪的」）。
+  // 字在画面旁边、画面在字上面的不管；自己带标题的是卡片，不是画面；自己带画面的是上一张卡，不是说明。
+  const overPicture = []
+  if (main && (edges || phone)) for (const wrap of main.querySelectorAll('.wrap')) {
     const wrapStyle = getComputedStyle(wrap)
     const room = wrap.clientWidth - Number.parseFloat(wrapStyle.paddingLeft) - Number.parseFloat(wrapStyle.paddingRight)
     const kids = [...wrap.children].filter(shown)
@@ -164,10 +165,18 @@ export function probeFoundation({ edges = true } = {}) {
       const words = kids[index - 1]
       const picture = kid.matches('img,video') ? kid : kid.querySelector('img,video')
       if (!words || !picture || !shown(picture) || picture.getBoundingClientRect().width < room * 0.85) return
+      if (kid.querySelector('h2,h3,h4') || words.querySelector('img,video')) return
       const text = words.matches('h1,h2,h3,p') ? words : words.querySelector(':scope > :is(h1, h2, h3)')
-      if (text && getComputedStyle(text).textAlign !== 'center') offCentre.push({ el: label(text), text: text.textContent.trim().slice(0, 20) })
+      if (text && kid.getBoundingClientRect().top >= text.getBoundingClientRect().bottom) overPicture.push({ el: label(text), text: text.textContent.trim().slice(0, 20), centred: getComputedStyle(text).textAlign === 'center' })
     })
   }
+
+  // 大标题（h1、h2）不带句号：句尾、一行的行尾、中日文句中都不许有。技能页正文是别人的原文，照抄不改，不算；U.S. 这种缩写不算。
+  const quoted = /^(?:\/(?:en|ja))?\/skills\//.test(location.pathname) ? '.prose' : 'template'
+  const stops = [...document.querySelectorAll('h1,h2')].filter((el) => !el.closest(quoted)).filter((el) => {
+    const parts = [el, ...el.children].map((part) => part.textContent.trim())
+    return /[。．]/.test(parts[0]) || parts.some((part) => part.endsWith('.') && !/(?:[A-Za-z]\.){2,}$/.test(part))
+  }).map((el) => ({ el: label(el), text: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) }))
 
   // 同一行的卡片：同样写法的兄弟块上沿齐时，各自第一个标题也要齐。
   const titles = []
@@ -219,7 +228,7 @@ export function probeFoundation({ edges = true } = {}) {
     }
   }
 
-  return { sizes: [...sizes].map(([size, where]) => ({ size, where })).sort((a, b) => a.size - b.size), left, right, center, middle: vw / 2, offCentre, titles, stuck, tallHero, splitTurns }
+  return { sizes: [...sizes].map(([size, where]) => ({ size, where })).sort((a, b) => a.size - b.size), left, right, center, middle: vw / 2, overPicture, stops, titles, stuck, tallHero, splitTurns }
 }
 
 /** 把相差不超过容差的边归成一条线：返回 [{ at, el, count }]。 */
@@ -239,6 +248,8 @@ export function foundationProblems(page, probe, { phone = false } = {}) {
   if (phone) {
     for (const { el, height } of probe.tallHero) problems.push(`${page} @390px：开头那张图 ${el} 高 ${height}px，超过半屏，打开页面只看得见一张图`)
     for (const { el, text, lines } of probe.splitTurns) problems.push(`${page} @390px：${el} 里「${text}」一行放得下却折成 ${lines} 行（用 shell.mjs 的 renderTurns，只在两截之间断）`)
+    const left = probe.overPicture.filter(({ centred }) => !centred)
+    if (left.length < probe.overPicture.length) for (const { el, text } of left) problems.push(`${page} @390px：${el}「${text}」靠左，同一页别的段落在整宽画面上面是居中的（字那一块加 words，叠成一列就跟着居中）`)
     for (const el of probe.stuck) problems.push(`${page} @390px：${el} 还吸在屏幕上，会压住正文（手机上要跟着正文走）`)
     return problems
   }
@@ -249,7 +260,8 @@ export function foundationProblems(page, probe, { phone = false } = {}) {
   if (lefts.length > MAX_LEFT_EDGES) problems.push(`${page}：主内容左边线 ${lefts.length} 条（最多 ${MAX_LEFT_EDGES}）：${list(lefts)}`)
   if (rights.length > MAX_RIGHT_EDGES) problems.push(`${page}：主内容右边线 ${rights.length} 条（最多 ${MAX_RIGHT_EDGES}）：${list(rights)}`)
   for (const { at, el } of distinctEdges(probe.center)) if (Math.abs(at - probe.middle) > EDGE_TOLERANCE_PX) problems.push(`${page}：${el} 居中却落在 ${at}px，页面正中是 ${probe.middle}px`)
-  for (const { el, text } of probe.offCentre) problems.push(`${page}：${el}「${text}」下面是整宽的画面，字要居中（那一段加 centered）`)
+  for (const { el, text } of probe.overPicture.filter(({ centred }) => !centred)) problems.push(`${page}：${el}「${text}」下面是整宽的画面，字要居中（那一段加 centered）`)
+  for (const { el, text } of probe.stops) problems.push(`${page}：大标题 ${el}「${text}」带句号（展示大字不带句号：句尾去掉，句中改逗号或换行）`)
   for (const { el, delta } of probe.titles) if (delta > CARD_TITLE_TOLERANCE_PX) problems.push(`${page}：${el} 同一行的标题高低差 ${delta.toFixed(1)}px（最多 ${CARD_TITLE_TOLERANCE_PX}px）`)
   return problems
 }

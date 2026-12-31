@@ -13,7 +13,7 @@ export const zhCN = {
   viewOnGithub: '在 GitHub 看原文件',
   download: '下载 Nomi',
   downloadNomi: '下载 Nomi',
-  downloadBand: { title: '免费。就在你电脑里。', body: '开源，项目和成片都在你自己的硬盘上。' },
+  downloadBand: { title: '免费，就在你电脑里', body: '开源，项目和成片都在你自己的硬盘上。' },
   libraryBand: { title: '装上 Nomi，这些都在里面', body: '免费，开源，项目都在你自己电脑上。' },
   pictures: '配图',
   ownFilmPictures: 'Nomi 自己拍的片子里的画面',

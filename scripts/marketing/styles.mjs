@@ -83,9 +83,12 @@ summary { cursor: pointer; }
 .eyebrow { margin-bottom: var(--space-3); font-family: var(--font-mono); font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--fg-secondary); }
 .lede { margin-top: var(--space-3); max-width: var(--track-prose); font-size: var(--text-lead); color: var(--fg-secondary); }
 .page-hero .actions, .page-hero .chips { margin-top: var(--space-4); }
-/* 全站一条规矩：字下面是整宽的画面，字就居中，那一段加 centered；字在画面旁边，才靠左（用户 12-31：「为什么不居中 感觉怪怪的」）。 */
-.centered > .wrap > :is(h1, h2, .lede, .section-intro, .platforms, .words), .centered .words > .body { text-align: center; margin-inline: auto; }
-.centered :is(.lede, .words > .body) + .actions { justify-content: center; }
+/* 全站一条规矩：字下面是整宽的画面，字就居中，那一段加 centered；字在画面旁边，才靠左（用户 12-31：「为什么不居中 感觉怪怪的」）。
+   .words = 配着画面的那一块字：平时在画面旁边，窄到叠成一列、画面落到它下面，就跟着居中（断点里只换这两个值）。 */
+.centered { --words: center; --words-side: auto; }
+.centered > .wrap > :is(h1, h2, .lede, .section-intro, .platforms), .words { text-align: var(--words, start); }
+.centered > .wrap > :is(h1, h2, .lede, .section-intro, .platforms), .words > :is(h1, h2, .lede, .body) { margin-inline: var(--words-side, 0); }
+.centered .lede + .actions, .words > .actions { justify-content: var(--words, start); }
 .title-line { display: block; }
 .body { margin-top: var(--space-3); max-width: var(--track-prose); color: var(--fg-secondary); }
 .turn { display: inline-block; } /* 说明、标题里的一截（shell.mjs 的 renderTurns、titleTurns）：放得下就不拆 */
@@ -226,6 +229,7 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
   .nav-links a { padding-block: var(--space-2); }
   .card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .reading { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+  .reading > .words { --words: center; --words-side: auto; }
   .download-band-inner { flex-wrap: wrap; }
   .download-band-inner > :last-child { flex: 0 1 auto; }
   .toc { position: static; max-height: none; }
@@ -236,8 +240,10 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
   .page-hero { padding-block: var(--space-5) var(--space-4); }
   .card-grid, .card-grid.two, .pair { grid-template-columns: minmax(0, 1fr); }
   .pair { gap: var(--space-4); }
+  .pair > .words { --words: center; --words-side: auto; }
   .fold { padding-inline: var(--space-3); }
   .pair.flip > :first-child { order: 0; }
+  .pair > .feature-copy + .shot { order: -1; } /* 功能页每段都是画面在上、字在下，这几段也一样 */
   .jump { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .jump::-webkit-scrollbar { display: none; }
 }

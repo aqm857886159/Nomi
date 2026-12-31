@@ -277,7 +277,7 @@ function renderWatch(item, locale, runtimeFacts) {
     ? `${intro}
       ${reel}
       ${chapterList}`
-    : `<div class="pair"><div>${intro}${chapterList}</div>${reel}</div>`
+    : `<div class="pair"><div class="words">${intro}${chapterList}</div>${reel}</div>`
   const main = `<article class="lesson">
   <header class="page-hero${wide ? ' centered' : ''}">
     <div class="wrap">

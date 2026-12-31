@@ -119,7 +119,7 @@ function renderSteps(content, locale) {
 </section>`
     return `<section ${attrs}>
   <div class="wrap reading">
-    <div>${text}</div>
+    <div class="words">${text}</div>
     ${figure}
   </div>
 </section>`
@@ -206,7 +206,7 @@ function renderClosing(content) {
   const { closing, hero } = content
   return `<section class="block closing" id="download" aria-labelledby="download-title-home">
   <div class="wrap pair">
-    <div>
+    <div class="words">
       <h2 id="download-title-home">${lines(closing.titleLines)}</h2>
       <div class="actions">
         <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>

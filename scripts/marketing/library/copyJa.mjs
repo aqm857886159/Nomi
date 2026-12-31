@@ -13,7 +13,7 @@ export const japanese = {
   viewOnGithub: 'GitHubで原ファイルを見る',
   download: 'Nomiをダウンロード',
   downloadNomi: 'Nomiをダウンロード',
-  downloadBand: { title: '無料。あなたのパソコンで。', body: 'オープンソース。プロジェクトも完成した動画も、手元のディスクに残ります。' },
+  downloadBand: { title: '無料、あなたのパソコンで', body: 'オープンソース。プロジェクトも完成した動画も、手元のディスクに残ります。' },
   libraryBand: { title: 'Nomiを入れれば、全部そろっています', body: '無料、オープンソース。プロジェクトは手元のパソコンに保存されます。' },
   pictures: '画像',
   ownFilmPictures: 'Nomiが制作した映像の一場面',

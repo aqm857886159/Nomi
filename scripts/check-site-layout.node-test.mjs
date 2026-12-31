@@ -88,6 +88,21 @@ test('底子·种坏样子 6：整宽画面上面的字靠左（12-31 用户指�
   assert.ok(off.some((line) => line.includes('居中却落在')), off.join(' | '))
 })
 
+test('底子·种坏样子 7：大标题带句号，中英日都红；问号、缩写、版本号不红，技能原文照抄的不红', async () => {
+  const stops = async (options) => (await measureLayout(options)).foundation.filter((line) => line.includes('带句号'))
+  const plain = (html) => stops({ siteDir: fixtureSite(`<main>${html}</main>`), pages: ['/index.html'] })
+  for (const bad of ['<h2>先看片子。</h2>', '<h2>まずは映像で。</h2>', '<h1>What changed in every release.</h1>', '<h2>免费。就在你电脑里</h2>', '<h2><span>Free.</span><span>On your own computer</span></h2>']) assert.equal((await plain(bad)).length, 1, bad)
+  assert.deepEqual(await plain('<h1>What does it cost?</h1><h2>免费，就在你电脑里</h2><h2>Made in the U.S.</h2><h2>v0.25.2</h2><h2>1. Shot design</h2><h3>正文小标题。</h3>'), [])
+  assert.deepEqual(await stops({ siteDir, pages: ['/skills/manju-laoli-suite/files/engines/sd-asset-engine/prop-template.html'] }), [])
+})
+
+test('底子·种坏样子 8：手机上叠成一列，同一页里有的段居中、有的段靠左（12-31 首页手机版），红；整页都靠左的不红', async () => {
+  const mixed = async (page, css) => (await foundationOf(page, css)).filter((line) => line.includes('靠左，同一页'))
+  for (const page of ['/index.html', '/en/index.html', '/ja/index.html', '/features.html', '/quickstart.html']) assert.deepEqual(await mixed(page, ''), [])
+  // 去掉断点里跟着居中的那两行，就是改之前的样子：剧本、画面、交片、最后的「免费」四段靠左。
+  assert.equal((await mixed('/index.html', '.reading > .words, .pair > .words { --words: start !important; }')).length, 4)
+})
+
 test('正例：首页、功能页、快速上手中英在 1440 和 1024 宽下，每个两栏内容块中线都对齐', async () => {
   const rows = await measurePairs({ siteDir, pages: PAGES })
   assert.ok(rows.length >= 30, `应量到不少两栏，实际 ${rows.length}`)

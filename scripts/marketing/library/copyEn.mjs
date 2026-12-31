@@ -13,7 +13,7 @@ export const english = {
   viewOnGithub: 'View the file on GitHub',
   download: 'Download Nomi',
   downloadNomi: 'Download Nomi',
-  downloadBand: { title: 'Free. On your own computer.', body: 'Open source. Projects and finished films stay on your own drive.' },
+  downloadBand: { title: 'Free, on your own computer', body: 'Open source. Projects and finished films stay on your own drive.' },
   libraryBand: { title: 'It all comes with Nomi', body: 'Free, open source, and your projects stay on your own computer.' },
   pictures: 'Pictures',
   ownFilmPictures: 'Frames from Nomi’s own films',

@@ -3,7 +3,7 @@
 //
 // 一、底子（2026-12-31，规则和量法在 lib/siteStyleRules.mjs）：很多人先后往同一个站添东西，怎么让它始终像一个人做的。
 //   写不出来 = 页面样式里直接写一个字号、颜色、圆角、间距、宽度的数就红，数只活在 marketing/tokens.css；
-//   整页量   = 1440 宽时字号 ≤6 种、主内容左边线 ≤2 条、右边线 1 条、居中的字落在页面正中、整宽画面上面那段字居中、同一行卡片标题齐平；390 宽没有吸住压正文的目录、开头的图不超过半屏、一问一答的短说明不从一截中间折。
+//   整页量   = 1440 宽时字号 ≤6 种、主内容左边线 ≤2 条、右边线 1 条、居中的字落在页面正中、整宽画面上面那段字居中、同一行卡片标题齐平、大标题不带句号；390 宽没有吸住压正文的目录、开头的图不超过半屏、一问一答的短说明不从一截中间折、整宽画面上面的字不是有的居中有的靠左。
 //   390 左右晃由 check-site-orphan-lines 逐页量，不写第二遍。
 //
 // 二、图文两栏（2026-12-20）。毛病：左边的图和右边的文字排不齐（用户 12-20）。老首页价格区左栏比右栏长 107px，格子等高也看不出来。
@@ -122,7 +122,7 @@ export async function measureLayout({ siteDir, pages, widths = PAIR_WIDTHS, css 
         for (const row of await tab.evaluate(probePairs)) rows.push({ page, width, ...row })
       }
       await tab.setViewportSize({ width: PHONE_WIDTH, height: 844 })
-      foundation.push(...foundationProblems(page, await tab.evaluate(probeFoundation, { edges: false }), { phone: true }))
+      foundation.push(...foundationProblems(page, await tab.evaluate(probeFoundation, { edges: false, phone: true }), { phone: true }))
     }
     await context.close()
   }
