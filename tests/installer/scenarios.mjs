@@ -41,6 +41,7 @@ export const REQUIRED_COVERAGE = Object.freeze({
   'in-app-update-while-generating': '镜头还在生成时点更新：写明有任务在跑，不重启',
   'in-app-update-unsaved-edit': '刚改的字还没存就点了重启：重开以后字和生成的图都在',
   'in-app-update-default-place': '只给自己装、装在默认位置的，在软件里更新',
+  'in-app-update-impatient': '更新装到一半，他等不及自己又双击了图标',
   'in-app-update-changed-place': '换过安装位置的，在软件里更新',
   'in-app-update-all-users': '给所有人装的，在软件里更新',
 })
@@ -147,8 +148,8 @@ export const SCENARIOS = Object.freeze([
   },
   {
     id: 'in-app-update-with-work-in-progress', card: 'A18',
-    covers: ['in-app-update', 'in-app-update-while-generating', 'in-app-update-unsaved-edit', 'in-app-update-default-place'],
-    title: '装在默认位置、手上有活时在软件里更新：镜头在生成就不重启；出完了、刚改的字还没存就点重启，重开以后图和字都在',
+    covers: ['in-app-update', 'in-app-update-while-generating', 'in-app-update-unsaved-edit', 'in-app-update-default-place', 'in-app-update-impatient'],
+    title: '装在默认位置、手上有活时在软件里更新：镜头在生成就不重启；出完了、刚改的字还没存就点重启，装的时候又去双击图标；最后只开着一份新版，图和字都在',
   },
   {
     id: 'in-app-update-for-all-users', card: 'A19',

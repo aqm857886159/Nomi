@@ -287,5 +287,6 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
     expect(pill).toContain('aria-label="新版本 0.25 · 一句标题"')
     expect(pill).toContain('title="新版本 0.25 · 一句标题"')
     expect(renderToStaticMarkup(<UpdatePillView phase="downloading" version="0.25.0" host="appbar" percent={56} compact />)).toContain('56%')
+    expect(renderToStaticMarkup(<UpdatePillView phase="error" failedStage="install" version="0.25.0" host="appbar" />)).toContain('>上次没装上 · 点一下重试<')
   })
 })

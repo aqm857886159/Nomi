@@ -157,7 +157,7 @@ New-ItemProperty -LiteralPath $key -Name ${psq(name)} -Value ${psq(value)} -Prop
 function processesUnder(dir) {
   const json = powershell(`
 $dir = ${psq(dir)}
-$found = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{ pid = $_.ProcessId; path = $_.ExecutablePath } })
+$found = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [System.StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { [pscustomobject]@{ pid = $_.ProcessId; path = $_.ExecutablePath; main = $_.CommandLine -notlike '*--type=*' } })
 ConvertTo-Json -InputObject $found -Compress
 `)
   return JSON.parse(json || '[]')
@@ -235,6 +235,19 @@ if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force
   fs.rmSync(path.join(process.env.LOCALAPPDATA, 'Programs', state.manifest.productFilename), { recursive: true, force: true })
   fs.rmSync(path.join(state.work, 's'), { recursive: true, force: true })
   if (!state.profileExisted) forgetApp(state)
+}
+
+/** 软件到现在真正开起来过的那几次，按先后给出版本号；开起来又因为已经开着一份而退掉的不算。 */
+export function appStarts(logs) {
+  const starts = []
+  for (const name of fs.existsSync(logs) ? fs.readdirSync(logs).filter((file) => /^nomi-\d{4}-\d{2}-\d{2}\.log$/.test(file)).sort() : []) {
+    for (const line of fs.readFileSync(path.join(logs, name), 'utf8').split('\n')) {
+      const version = / session-start .*?version=(\S+)/.exec(line)?.[1]
+      if (version) starts.push(version)
+      else if (line.includes(' single-instance-exit')) starts.pop()
+    }
+  }
+  return starts
 }
 
 /** 开着对话框记录器做一件事；返回那件事的结果和这期间弹过的框。 */
@@ -559,6 +572,39 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
       if (aliveChecks < 6) throw new Error(`setup: ${dir}\\${appExe} did not stay running`)
       return seenAt
     },
+    /**
+     * 开着的只有一份，而且是 version 那一版。版本看软件自己的日志：每次起来记一行带版本号的开头；
+     * 起来发现已经开着一份、自己退掉的，也记一行，那一次不算。
+     */
+    expectOnlyRunning(dir, version) {
+      const running = processesUnder(dir).filter((proc) => proc.main)
+      const starts = appStarts(path.join(state.profile, 'logs'))
+      if (running.length !== 1 || starts.at(-1) !== version) throw new Error(`expected only Nomi ${version} to be open: ${JSON.stringify({ running, starts })}`)
+    },
+    /**
+     * 他等不及，自己双击图标。点三下，一下一个时候：软件刚不见（旧的还在）、旧的已经拆掉、新的刚拷进来还没拷全。
+     * 回来时安装程序多半还在跑。
+     */
+    async clickIconWhileInstalling(dir) {
+      const exe = path.join(dir, appExe)
+      const click = () => new Promise((resolve) => {
+        const child = spawn(exe, [], { cwd: dir, detached: true, stdio: 'ignore' })
+        child.once('spawn', () => { child.unref(); resolve('started') })
+        child.once('error', (error) => resolve(error.code))
+      })
+      const until = async (what, reached) => {
+        for (const deadline = performance.now() + 3 * 60_000; !(await reached());) {
+          if (performance.now() > deadline) throw new Error(`after double-clicking the icon during the install: ${what}`)
+          await sleep(50)
+        }
+      }
+      const clicks = [`old one still there: ${await click()}`]
+      await until('the old Nomi was never taken away', () => !fs.existsSync(exe))
+      clicks.push(`old one gone: ${await click()}`)
+      let started
+      await until('the new Nomi never came', async () => fs.existsSync(exe) && (started = await click()) === 'started')
+      return [...clicks, `new one just arrived: ${started}`]
+    },
     async stopApp(dir) {
       for (const proc of processesUnder(dir)) killTree(proc.pid)
       for (let i = 0; i < 40 && processesUnder(dir).length > 0; i += 1) await sleep(250)
@@ -627,6 +673,20 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
       fs.mkdirSync(dialogDir, { recursive: true })
       await state.window.screenshot({ path: path.join(dialogDir, `${state.current.card}-${name}.png`), animations: 'disabled', timeout: 15_000 })
     },
+    /** 存一张整个屏幕的样子。重开的那份不归测试管，只能这样给人看；截不到只提醒一句。 */
+    shotScreen(name) {
+      try {
+        powershell(`
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$area = [System.Windows.Forms.SystemInformation]::VirtualScreen
+$image = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+[System.Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+$image.Save(${psq(path.join(state.work, 'dialogs', `${state.current.card}-${name}.png`))})
+`)
+      } catch (error) {
+        console.log(`::warning::no picture of the screen for ${state.current.card}-${name}: ${String(error).split('\n')[0]}`)
+      }
+    },
     /** 在软件里查到最新一版并下完，核安装包是从该走的那边拿到的；回来时软件还开着。 */
     async downloadInApp({ win, ownDomain, askedSoFar }) {
       const started = performance.now()
@@ -644,16 +704,20 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
     },
     /**
      * 按 leave 关掉软件（点「重启以更新」或正常退出），等下好的那一份自己装完：一个窗口都不许弹。
-     * reopens = 装完该不该自己重开；重开的，记下屏幕上有多久没有 Nomi。
+     * reopens = 装完该不该自己重开；重开的，记下屏幕上有多久没有 Nomi，再核开着的只有一份、是新版。
+     * impatient = 装的时候他自己又去双击图标。
      */
-    async closeIntoUpdate({ app, dir }, label, leave, { reopens }) {
+    async closeIntoUpdate({ app, dir }, label, leave, { reopens, impatient = false }) {
       const started = performance.now()
-      const { result: awayMs, dialogs } = await watchDialogs(state, async () => {
+      const { result, dialogs } = await watchDialogs(state, async () => {
         await leave()
         const exit = await exitOf(app.process(), 60_000)
         if (exit.timedOut) throw new Error(`${label}: the app did not close`)
         const closedAt = performance.now()
-        for (let seen = false; ;) {
+        const clicks = impatient ? await t.clickIconWhileInstalling(dir) : null
+        if (clicks) console.log(`    ${label}: double-clicked the icon while it was installing; ${clicks.join('; ')}`)
+        // 点完图标回来，新文件已经在拷了：安装程序肯定起来过。
+        for (let seen = impatient; ;) {
           const running = processesUnder(state.updaterCache).length > 0
           if (seen && !running) break
           seen ||= running
@@ -662,19 +726,24 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
           if (waited > 8 * 60_000) throw new Error(`${label}: the installer never finished`)
           await sleep(500)
         }
-        if (reopens) return Math.round(await t.expectAppRunning(dir) - closedAt)
+        if (reopens) {
+          const awayMs = Math.round(await t.expectAppRunning(dir) - closedAt)
+          t.shotScreen('reopened')
+          t.expectOnlyRunning(dir, t.latestVersion)
+          return clicks ? { clicks } : { awayMs }
+        }
         await sleep(5000)
         t.expectNoAppProcesses(dir)
-        return null
+        return {}
       })
       const run = {
         label,
         durationMs: Math.round(performance.now() - started),
-        ...(reopens ? { awayMs } : {}),
+        ...result,
         dialogs: dialogs.filter((dialog) => dialog.process === manifest.productFilename || INSTALLER_PROCESS.test(dialog.process)),
       }
       state.current.runs.push(run)
-      console.log(`    ${label}: ${reopens ? `reopened by itself, no Nomi on screen for ${awayMs}ms` : 'installed quietly, stayed closed'}, ${run.dialogs.length} dialog(s)`)
+      console.log(`    ${label}: ${reopens ? 'reopened by itself' : 'installed quietly, stayed closed'}${result.awayMs === undefined ? '' : `, no Nomi on screen for ${result.awayMs}ms`}, ${run.dialogs.length} dialog(s)`)
       t.expectNoDialogs(run)
     },
     /** 坏样：此刻这份检查必须红，而且红在 match 那一句。 */
@@ -1092,7 +1161,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
     t.expectNoRegistration()
   },
 
-  // 手上有活时点「重启以更新」：镜头还在生成就不走；出完了、刚改的字还没存就点，重开以后图和字一样不少。
+  // 手上有活时点「重启以更新」：镜头还在生成就不走；出完了、刚改的字还没存就点，装的时候又等不及去双击图标，重开以后图和字一样不少。
   async 'in-app-update-with-work-in-progress'(t) {
     const dir = t.defaultInstallDir
     const { expectUpdated, backToBuildUnderTest } = await installForInAppUpdate(t, dir)
@@ -1105,7 +1174,8 @@ export const SCENARIO_RUNNERS = Object.freeze({
     await expectRestartWaits(running.win, t.shot)
     await work.finishGenerating(running.win)
     t.expectRed(() => work.expectSaved('before restarting to update'), 'the last edit is not in the project')
-    await t.closeIntoUpdate(running, 'restart to update right after an edit', () => work.editThenRestart(running.win, t.shot), { reopens: true })
+    t.expectRed(() => t.expectOnlyRunning(dir, t.latestVersion), 'to be open')
+    await t.closeIntoUpdate(running, 'restart to update right after an edit', () => work.editThenRestart(running.win, t.shot), { reopens: true, impatient: true })
     expectUpdated()
     work.expectSaved('after updating inside the app')
     await t.stopApp(dir)
@@ -1267,6 +1337,7 @@ function writeSummary(report) {
     lines.push('', `In-app download with our own domain ${item.ownDomain}: installer came from **${item.from}** in ${Math.round(item.durationMs / 1000)}s.${item.note ? ` ${item.note}` : ''}`)
   }
   for (const run of report.scenarios.flatMap((scenario) => scenario.runs).filter((item) => item.awayMs !== undefined)) lines.push('', `${run.label}: no Nomi on screen for ${Math.round(run.awayMs / 1000)}s.`)
+  for (const run of report.scenarios.flatMap((scenario) => scenario.runs).filter((item) => item.clicks)) lines.push('', `${run.label}: double-clicked the icon while it was installing; ${run.clicks.join('; ')}.`)
   if (report.counterexamples.length > 0) {
     lines.push('', '| counterexample | expected red | went red |', '|---|---|---|')
     for (const item of report.counterexamples) lines.push(`| ${item.card} ${item.id} | ${item.expectRed} | ${item.wentRed ? 'yes' : `**no**: ${String(item.error).replaceAll('|', '\\|').slice(0, 300)}`} |`)

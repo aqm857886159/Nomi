@@ -248,7 +248,7 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
     });
   });
 
-  describe("装包程序异步起不来：进程退出后「同意 + 已下载」不丢，下个进程退出时再试", () => {
+  describe("没装成：进程退出后「同意 + 已下载」不丢，下个进程退出时再试", () => {
     const AFTER_START = 30_000;
 
     /** 第一个进程：同意并下载好，退出时装；装包程序 spawn 之后才异步报错（真实 NsisUpdater 就是这样：doInstall 先返回 true）。 */
@@ -274,6 +274,24 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
       fs.writeFileSync(file, "installer");
       return file;
     }
+
+    it("安装程序起来了、Nomi 也关了，却没装成（系统问管理员，他点了「否」）：再打开还是旧版 → 界面显示「上次没装上」", async () => {
+      const first = await load();
+      await first.reportBusy(0);
+      await first.announceAvailable();
+      const file = cacheFile();
+      first.updater.downloadUpdate.mockImplementation(async () => { first.updater.emit("update-downloaded", { version: "0.24.0", downloadedFile: file }); });
+      await first.call("nomi:update:download");
+      expect(await first.call("nomi:update:install")).toEqual({ ok: true });
+      await first.settled();
+      expect(first.updater.install).toHaveBeenCalledExactlyOnceWith(true, true); // 起来了，没报错
+      expect(first.electronApp.exit).toHaveBeenCalledWith(0);
+      expect(first.electronApp.relaunch).not.toHaveBeenCalled(); // 交给安装程序重开，所以这时没人再开它
+
+      const second = await load();
+      second.mod.startAutoUpdateCheck();
+      expect((await second.call("nomi:update:snapshot") as { state: Record<string, unknown> }).state).toMatchObject({ phase: "error", errorStage: "install", latestVersion: "0.24.0" });
+    });
 
     it("新进程：版本仍低于目标、缓存包还在 → 界面显示「上次没装上」，核对缓存后退出时再次尝试安装", async () => {
       await firstProcessThatFailsToInstall(cacheFile());
