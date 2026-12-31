@@ -38,7 +38,7 @@ export default function StoryboardAnchorStrip({ cards, filterAnchorId, onFilterB
         const stat = !card.visual
           ? t('storyboardEditor.anchor.stat.textOnly')
           : card.generating
-            ? t('storyboardEditor.frame.generating')
+            ? card.queued ? t('generationCommon.observability.progress.queued') : t('storyboardEditor.frame.generating')
             : card.failed
               ? t('storyboardEditor.frame.failed')
               // 可找回是中性态：不进红、也不写「失败」——钱已经花了，只是还没拉回来。

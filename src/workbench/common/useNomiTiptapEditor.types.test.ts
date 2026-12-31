@@ -8,7 +8,7 @@ import type { NomiEditorCodec, NomiEditorOwner, useNomiTiptapEditor } from './us
  * 每个实例出生时自己调 getSnapshot() 读真值。
  *
  * 守法：下面每一行 `@ts-expect-error` 都是一次「往入口里塞旧值」的写法。入口哪天重新接受它，
- * 这一行就不再报错，`@ts-expect-error` 变成未使用的指令（TS2578），`pnpm run check:test-types` 变红。
+ * 这一行就不再报错，`@ts-expect-error` 变成未使用的指令（TS2578），`pnpm run typecheck` 变红。
  * 只看类型，不运行：函数体永远不被调用。
  */
 declare const entry: typeof useNomiTiptapEditor

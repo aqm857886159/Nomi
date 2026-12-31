@@ -48,13 +48,12 @@ for (const scenario of ['no credentials', 'new cache', 'fresh receipts', 'expire
     assert.equal(result.status, 0, result.output)
     assert.equal(result.requests.filter(r => r.method === 'POST').length, 0)
     assert.deepEqual(result.requests, [
-      { method: 'GET', url: 'https://docs.kie.ai/llms.txt', auth: false },
       { method: 'GET', url: 'https://docs.apimart.ai/llms.txt', auth: false },
     ])
     assert.doesNotMatch(result.output, /RECEIPTS read/)
     assert.equal(fs.existsSync(receipts), scenario.endsWith('receipts'))
     const latest = JSON.parse(fs.readFileSync(path.join(result.dir, 'latest.json'), 'utf8'))
-    assert.deepEqual(latest.diffs.map(d => [d.vendor, d.total]), [['kie', 1], ['apimart', 1]])
+    assert.deepEqual(latest.diffs.map(d => [d.vendor, d.total]), [['apimart', 1]])
   })
 }
 
@@ -64,7 +63,7 @@ test('authenticated inventory stays GET-only and missing environment keys never 
   assert.equal(missing.status, 0, missing.output)
   assert.match(missing.output, /APIMART_API_KEY/)
   assert.match(missing.output, /HIGGSFIELD_API_KEY/)
-  assert.equal(missing.requests.length, 2)
+  assert.equal(missing.requests.length, 1)
   const result = run('radar:models', { args: ['--with-authenticated-catalogs'] })
   assert.equal(result.status, 0, result.output)
   assert.ok(result.requests.every(r => r.method === 'GET'))
@@ -96,7 +95,7 @@ for (const [scenario, echo, apimartKey = 'other-key'] of [
     assert.ok(!(result.output + latest).includes(apimartKey))
     const { failures, diffs } = JSON.parse(latest)
     assert.deepEqual(failures, [{ vendor: 'higgsfield', error: '目录回显凭据，已丢弃响应。' }])
-    assert.deepEqual(diffs.map(d => d.vendor), ['kie', 'apimart', 'apimart-llm'])
+    assert.deepEqual(diffs.map(d => d.vendor), ['apimart', 'apimart-llm'])
   })
 }
 
@@ -214,7 +213,7 @@ for (const [scenario, env] of [
     assert.deepEqual(JSON.parse(latest).failures.map(f => f.vendor), ['apimart-llm', 'higgsfield'])
     const receipts = JSON.parse(liveness).receipts
     assert.equal(receipts.length, models.length)
-    assert.equal(catalog.requests.length, env.THROW_HEADER_ERROR ? 4 : 2)
+    assert.equal(catalog.requests.length, env.THROW_HEADER_ERROR ? 3 : 1)
     assert.equal(probe.requests.length, env.THROW_HEADER_ERROR ? models.length : 0)
     assert.ok(receipts.every(row => !row.ok && (env.THROW_HEADER_ERROR ? row.reason === 'network' : !row.checkedAt)))
   })

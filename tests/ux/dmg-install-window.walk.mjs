@@ -2,7 +2,7 @@
 // 两段，都只读：
 //   ① 背景源：用出图脚本同一个入口（scripts/packaging/dmg-background-page.mjs）打开 build/dmg/background.html，
 //      查弧线、三张媒体卡（顺序、媒体轨颜色、画布节点同款图标）、中英提示，以及它们不压 Finder 画的图标和文件名、
-//      不落进 macOS 26 看不见的底部。入库的 PNG 是不是这一页出的，由 check:icons 的戳管。
+//      不落进 macOS 26 看不见的底部。入库的 PNG 是不是这一页出的，由 verify:icons 的戳管。
 //   ② 真 DMG（--dmg <路径>，只在 macOS 上）：像用户一样双击打开，问 Finder 窗口多大、图标多大、两个条目在哪，
 //      再查卷名、卷图标、背景图两档；--shot 截下窗口。只弹出这次自己打开的卷；这个 DMG 已经挂着就不跑（那不是第一次打开的样子）。
 //   没给 --dmg 时第②段每项记 SKIP，不算通过。

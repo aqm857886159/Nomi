@@ -449,7 +449,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           shotIndex={shot.index}
           display={frameDisplay}
           frameBox={frameBox}
-          activeTarget={activeFrame ? { kind: 'frame', frameId: activeFrame.id } : { kind: 'video' }}
+          activeFrameId={activeFrame?.id ?? null}
           frameImageUrls={frameEditing.mergedFrameImageUrls}
           frameStates={exec?.frameStates}
           hasInactiveDraft={Boolean(shot.inactiveFirstFrameDraft)}
@@ -600,6 +600,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               onUpdate={onUpdate}
               onGenerate={statusTag ? undefined : onGenerate}
               generating={props.actionBusy || exec?.status === 'generating'}
+              queued={Boolean(exec?.queued)}
               generateDisabled={missingRequired}
               generateDisabledReason={missingRequiredTitle}
               statusTag={statusTag}

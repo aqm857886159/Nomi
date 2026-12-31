@@ -1,4 +1,4 @@
-// `check:model-face-frozen` 这道门自己的完整性测试（R17「加规则必须先验它会红」的常驻版）。
+// scripts/check-model-face-frozen.mjs 自己的完整性测试（R17「加规则必须先验它会红」的常驻版）。
 //
 // 这道门的全部价值就是「变了会说话」，所以它坏掉的样子恰好是一句「✅ 逐字节相同」。这里不测被测对象，
 // 测尺子：把宿主 schema 与投影各变异一次，门必须红在**具名的那个工具**上；变异撤掉，门必须回绿。
@@ -11,7 +11,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 
-import { assertGateIsOnContracts, createGateMutationHarness } from './gate-mutation-harness.mjs'
+import { createGateMutationHarness } from './gate-mutation-harness.mjs'
 
 // 门岗只当数据读这些目录，不执行也不变异它们：junction 过去，省掉 20 多秒复制。
 const SHARED_DATA_DIRS = ['docs', 'src', 'tests', 'evals', '.design-sync', 'outputs', 'worker', 'workers', 'infra']
@@ -30,10 +30,6 @@ const baselineFiles = () => {
 test('门岗在今天的代码上是绿的', () => {
   const outcome = runGate()
   assert.equal(outcome.red, false, `门岗本该绿：\n${outcome.output}`)
-})
-
-test('这道门岗进了 contracts 档，不是一个没人跑的脚本', () => {
-  assertGateIsOnContracts('check:model-face-frozen')
 })
 
 const MUTATIONS = [

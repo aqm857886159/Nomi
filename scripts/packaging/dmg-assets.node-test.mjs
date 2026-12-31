@@ -1,4 +1,4 @@
-// DMG 窗口资源门岗（check:icons 里的 auditDmgAssets）的反例：每一种「源头改了、图没重出」都要拦住，
+// DMG 窗口资源门岗（verify:icons 里的 auditDmgAssets）的反例：每一种「源头改了、图没重出」都要拦住，
 // 没牵连的改动（别的 token、深色 token）要放行。夹具是临时目录里的迷你仓库，不碰真实仓库。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

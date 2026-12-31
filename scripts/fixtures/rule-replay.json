@@ -38,7 +38,7 @@
       "says": [
         "删前先答老用户怎么过"
       ],
-      "caughtBy": "gate:check:pr-judgement",
+      "caughtBy": "gate:scripts/check-pr-judgement.mjs",
       "level": "always",
       "why": "存盘：强退后重开，图和提示词都坏了还存回项目。改动路径判成数据格式，要交老项目升级证据"
     },
@@ -122,7 +122,7 @@
       "says": [
         "★7 性能"
       ],
-      "caughtBy": "gate:check:perf-scenarios",
+      "caughtBy": "gate:scripts/check-perf-scenarios.node-test.mjs",
       "level": "always",
       "why": "性能：大项目自动保存反复整份读写。改动路径判成性能，要交场景数字"
     },

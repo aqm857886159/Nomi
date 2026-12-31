@@ -57,7 +57,7 @@ export function createCameraMoveReferenceNode(args: CreateCameraMoveReferenceNod
   const fps = CAMERA_MOVE_CAPTURE_FPS
   const frameCount = cameraMoveFrameCount(spec, fps)
   const existing = readGenerationCanvasSnapshot().nodes
-  const position = layoutPlannedNodes(['image'], existing)[0]
+  const position = layoutPlannedNodes([{ kind: 'image' }], existing)[0]
   const created = inCtx(() =>
     generationCanvasTools.create_nodes([
       {

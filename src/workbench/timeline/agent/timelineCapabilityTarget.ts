@@ -42,6 +42,7 @@ import { useTimelineVersionStore } from '../versions/timelineVersionStore'
 import { landingFrame } from './timelinePlanPreview'
 import { changesOf, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
+import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { TimelineDiagnostic } from '../kernel/timelineInspect'
@@ -556,14 +557,14 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
   const revision = timelineRevision(next)
 
   const { nodes, edges } = useGenerationCanvasStore.getState()
-  const { activeCategoryId } = useWorkbenchStore.getState()
+  const { activeCategoryId, storyboardDesignsByDocumentId } = useWorkbenchStore.getState()
   const { operations } = resolved
   const receipt = timelineReceipt(
     base,
     next,
     operations,
     result,
-    planStoryboardTimeline(nodes, edges, { categoryId: activeCategoryId }).units.map((unit) => unit.nodeId),
+    planStoryboardTimeline(nodes, edges, storyboardLabelSource(storyboardDesignsByDocumentId), { categoryId: activeCategoryId }).units.map((unit) => unit.nodeId),
     sourceRatios,
   )
   const remember = () => {
