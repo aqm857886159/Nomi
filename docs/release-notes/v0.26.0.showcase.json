@@ -5,8 +5,8 @@
     "media": {
       "aspectRatio": "16/9",
       "alt": {
-        "zh": "左边是参考片拆出的镜头，右边是照着写出的产品新镜头，一镜对一镜。",
-        "en": "Shots from the reference film on the left, matched one by one with new product shots on the right."
+        "zh": "参考片和三张产品图在画布上，打一句话，拆成一镜一镜的表，最后放出照着拍好的片子。",
+        "en": "A reference film and three product photos on the canvas, one line typed to the assistant, the shot table, then the finished film playing."
       },
       "kind": "video",
       "src": "v0.26.0/{locale}/hero.mp4",
@@ -20,7 +20,7 @@
     "en": {
       "badge": "What’s new",
       "headline": "Drop in a film and shoot your own version",
-      "summary": "Drop in a reference film and your product photos, then say “Make one like this for my product.”"
+      "summary": "Drop in a reference film and your product photos, then say “Shoot one like this for my product.”"
     }
   },
   "highlights": [
@@ -28,8 +28,8 @@
       "media": {
         "aspectRatio": "16/10",
         "alt": {
-          "zh": "拆解表里，每一镜左边是原片画面，右边是新的这一镜，表底写着已花多少、还要约多少。",
-          "en": "In the shot table, each row pairs the original frame with the new shot. The last line shows what you’ve spent and roughly what’s left."
+          "zh": "拆解表里，左边是原片的一镜，右边是照着拍好的这一镜，表底写着拍完整条至少多少积分。",
+          "en": "In the shot table, the original shot sits beside its new version. The last line shows the minimum credits for the whole film."
         },
         "kind": "image",
         "src": "v0.26.0/{locale}/remake.webp"
