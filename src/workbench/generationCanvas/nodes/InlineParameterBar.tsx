@@ -363,7 +363,8 @@ export default function InlineParameterBar({
     // 其余尺寸通知仍合并到下一帧只量一次。
     const observer = new ResizeObserver((entries) => {
       const rowEntry = entries?.find((entry) => entry.target === row)
-      if (!rowEntry || rowEntry.contentRect.width === fittedWidth) return schedule()
+      // 两个数来源不同（观察器的浮点数 / 计算样式的字串），半像素以内算没变。
+      if (!rowEntry || Math.abs(rowEntry.contentRect.width - fittedWidth) < .5) return schedule()
       if (frame !== null) cancelAnimationFrame(frame)
       frame = null
       flushSync(fit)
