@@ -135,6 +135,7 @@ export const REHEARSAL_ENDPOINTS = Object.freeze({
   'remake-on-request-real.paid.mjs': { endsAt: 'brain', why: '「重做一张」的几种说法：停在报价卡、一律关掉，只花文字模型的钱' },
   'storyboard-agent-bulk-real.paid.mjs': { endsAt: 'brain', why: '只让 Agent 编辑当前分镜，不提交媒体生成' },
   'text-tasks-pi-ai-real.paid.mjs': { endsAt: 'brain', why: '文本任务单次调用：只花文字模型的钱' },
+  'default-assistant-real.paid.mjs': { endsAt: 'brain', why: '新装没挑过助手，用默认那个先看画布再改一镜的字：只花文字模型的钱，不生成媒体' },
   'tool-schema-real.paid.mjs': { endsAt: 'brain', why: '一回合文字模型的工具调用，不生成媒体' },
 })
 export function rehearsalEndpointOf(script, table = REHEARSAL_ENDPOINTS) {
@@ -474,6 +475,8 @@ export async function openPaidWalk(script, name, models, deps = {}) {
   // env-key 路：被测 App 的环境里把 key 这一项清成空串——key 只留在本进程的闭包里，子进程（含它的崩溃转储、诊断包）拿不到。
   const childEnv = {
     NOMI_WALK_ALLOW_ORIGINS: allow.join(','), NOMI_WALK_NET_LOG: netLog,
+    // 装好的包里烤着用量统计的地址，开发形态没有：不关掉，它一往外报就被闸挡下、App 当场关，走查的用量也不该混进真统计里。
+    NOMI_INTAKE_ENDPOINT: '', NOMI_INTAKE_TOKEN: '',
     ...(recordAllowedBodies ? { NOMI_WALK_NET_BODIES: '1' } : {}),
     ...Object.fromEntries(ENV_KEY_VENDORS.map(({ variable }) => [variable, ''])),
     ...standIn?.env,
