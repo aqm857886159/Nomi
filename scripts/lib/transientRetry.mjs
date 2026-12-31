@@ -8,6 +8,7 @@
 //
 // 有限次数 + 退避；最后一次失败的错误信息写明「重试 N 次后仍失败」。
 import { execFileSync } from 'node:child_process'
+import { stripVTControlCharacters } from 'node:util'
 
 export const DEFAULT_ATTEMPTS = 3
 export const DEFAULT_BASE_DELAY_MS = 1000
@@ -184,6 +185,18 @@ export function execGhReadSync(args, { bin = 'gh', ...execOptions } = {}, retryO
     () => execFileSync(bin, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...execOptions }),
     { retryTimeouts: true, timeoutMs: execOptions.timeout, ...retryOptions },
   )
+}
+
+/** Actions 的带色日志只读进管道，在解析和缓存前用 Node 去掉终端控制序列。普通 API 不放开此选项。 */
+export function readGhJobLog(read, repo, jobId) {
+  const args = ['api', `repos/${repo}/actions/jobs/${jobId}/logs`]
+  try {
+    return stripVTControlCharacters(read([...args, '--allow-escape-sequences']))
+  } catch (error) {
+    // 旧版 gh 尚无此参数，解析参数时已经退出，尚未发出 GET。
+    if (!text(error?.stderr).includes('unknown flag: --allow-escape-sequences')) throw error
+    return stripVTControlCharacters(read(args))
+  }
 }
 
 /**

@@ -1,7 +1,7 @@
 # 新版里有一块坏了，怎么先停住
 
 1. **改哪里**：`marketing/paused-features.json`，上线后就是 https://nomiaqm.com/paused-features.json 。
-2. **怎么上线**　在仓库根目录先跑 `pnpm run build:site`，确认整站生成和检查通过，再跑 `npx wrangler deploy`。
+2. **怎么上线**　在仓库根目录跑 `pnpm run site:go`。
 3. **多久生效**：文件上线后十分钟内，开着的软件自己照办，不用重启。
 
 谁按：发布协调。这份名单只写得出「停」，写不出「打开」。
@@ -10,7 +10,7 @@
 
 1. 从最新主线开一棵干净的树，照下面两张表把要停的写进去。
 2. 查一遍：`node --import tsx scripts/check-site-paused-features.mts`。它说「停不住」就是名字打错了。
-3. 先跑 `pnpm run build:site`。网页、搜索索引和演示由这一步生成，干净检出时没有成品。任何一步失败都要停止。全部通过后，在同一目录跑 `npx wrangler deploy`。上传前 Wrangler 会检查本次目录中的首页、404、站点地图和搜索入口等必备产物。缺失或为空时上传会停止。旧文件也可能非空，每次发布仍要先构建。
+3. 在仓库根目录运行 `pnpm run site:go`。它先构建网页、搜索索引与演示，再核对预览站。构建、检查或预览失败时都会停止，线上版本保持不变。
 4. 看上线没有：`curl -s https://nomiaqm.com/paused-features.json`。看到你写的那行才算，从这一刻起数十分钟。
 5. **马上把同一行开请求合进主线**，不然下一次发官网会把它盖回去。
 
