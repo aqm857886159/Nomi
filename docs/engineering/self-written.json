@@ -2273,6 +2273,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/workspaceFolderIpc.ts",
+      "reason": "项目工作区：只按项目编号找到项目文件夹（项目文件坏了、老项目没登记也找得到），打开目录、列文件、定位文件共用这一处；位置来自本机项目位置表这一盘上形态。"
+    },
+    {
       "path": "electron/workspace/workspaceProjectIdentity.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
@@ -9329,7 +9333,7 @@
     },
     {
       "id": "update-reminder-state",
-      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出时安装的排空项与「有没有活」判忙、跨重启记忆（横幅 ✕、首次版本亮点、上次没装上）、版本亮点清单和旧发版说明摘要、显示用小钩子",
+      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出最后一步装更新与「有没有活」判忙、跨重启记忆（横幅 ✕、首次版本亮点、上次没装上）、版本亮点清单和旧发版说明摘要、显示用小钩子",
       "status": "justified",
       "paths": [
         "electron/shared/updateReminder.ts",
@@ -9339,7 +9343,6 @@
         "electron/update/installOnQuit.ts",
         "electron/update/updateBusyGate.ts",
         "electron/update/updateReminderStore.ts",
-        "electron/update/installGate.ts",
         "src/ui/app-shell/useRunningTaskCount.ts",
         "src/ui/app-shell/useUpdateLocale.ts"
       ],
@@ -9353,7 +9356,7 @@
           "source": "node_modules/electron-updater/out/DownloadedUpdateHelper.d.ts"
         },
         {
-          "name": "electron-updater 自带的退出即装（autoInstallOnAppQuit）在库内部订阅 quit 事件，绕开 Nomi 的退出唯一 owner，也无法按在途工作拦截，所以关掉、改走 owner 排空项",
+          "name": "electron-updater 自带的退出即装（autoInstallOnAppQuit）在库内部订阅 quit 事件，绕开 Nomi 的退出唯一 owner，也无法按在途工作拦截，所以关掉、改成 owner 的最后一步",
           "source": "node_modules/electron-updater/out/BaseUpdater.js:69-90"
         },
         {

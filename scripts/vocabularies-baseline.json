@@ -1521,15 +1521,6 @@
     },
     {
       "members": [
-        "busy",
-        "failed",
-        "started"
-      ],
-      "reason": "唯一安装入口 installIfIdleNow 的三种结果（装了 / 因有任务在跑拒绝 / 装包程序没起来）；它是更新安装这一个动作的返回值，不是任务中心按钮色调那套词表。",
-      "site": "electron/update/installGate.ts::type:InstallOutcome/type-union"
-    },
-    {
-      "members": [
         "failed",
         "none",
         "settled",

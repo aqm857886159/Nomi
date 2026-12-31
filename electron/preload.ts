@@ -43,8 +43,8 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
       ipcRenderer.send("nomi:window:close-response", { requestId, confirmed: true }),
     cancelClose: (requestId: string) =>
       ipcRenderer.send("nomi:window:close-response", { requestId, confirmed: false }),
-    onCloseRequest: (cb: (payload: { requestId: string }) => void) => {
-      const listener = (_: unknown, payload: { requestId: string }) => {
+    onCloseRequest: (cb: (payload: { requestId: string; confirmed: boolean }) => void) => {
+      const listener = (_: unknown, payload: { requestId: string; confirmed: boolean }) => {
         ipcRenderer.send("nomi:window:close-response", { requestId: payload.requestId, ack: true });
         cb(payload);
       };

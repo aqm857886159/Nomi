@@ -6,7 +6,7 @@ import { deleteLaneWithUndo, flushLaneDeletes } from '../ai/lane/pendingLaneDele
 import { writePermission } from '../ai/lane/pendingLanePermissions'
 import { EMPTY_LANE_PROJECTION } from '../ai/lane/laneClient'
 const deps = vi.hoisted(() => ({
-  closeRequest: null as null | ((payload: { requestId: string }) => void),
+  closeRequest: null as null | ((payload: { requestId: string; confirmed?: boolean }) => void),
   confirm: vi.fn(), save: vi.fn(), closed: vi.fn(), cancelled: vi.fn(), reload: vi.fn(), toast: vi.fn(), logReport: vi.fn(),
   t: (key: string) => key,
   cleanups: [] as Array<() => void>,
@@ -202,6 +202,17 @@ describe('project window save receipts', () => {
     expect(deps.closed).not.toHaveBeenCalled()
     finish()
     await vi.waitFor(() => expect(deps.closed).toHaveBeenCalledWith('close-1'))
+  })
+  it('does not ask again when the user already chose to restart, and still waits for the save', async () => {
+    let finish!: () => void
+    deps.save.mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve }))
+    useProjectWindowLifecycle()
+    deps.closeRequest?.({ requestId: 'restart', confirmed: true })
+    await vi.waitFor(() => expect(deps.save).toHaveBeenCalledOnce())
+    expect(deps.confirm).not.toHaveBeenCalled()
+    expect(deps.closed).not.toHaveBeenCalled()
+    finish()
+    await vi.waitFor(() => expect(deps.closed).toHaveBeenCalledWith('restart'))
   })
   it('keeps the window and current project open when saving fails', async () => {
     deps.save.mockRejectedValueOnce(new Error('disk denied'))

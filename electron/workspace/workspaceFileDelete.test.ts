@@ -27,7 +27,7 @@ vi.mock("../capabilityCore/rendererBridge", () => ({ requestRenderer: mocks.rela
 vi.mock("../assets/assetEvents", () => ({ broadcastAssetsUpdated: mocks.broadcast }));
 
 import { registerWorkspaceFileDeleteIpc } from "./workspaceFileDelete";
-import { readProjectAsync } from "../projects/repository";
+import { projectDirById, readProjectAsync } from "../projects/repository";
 import { createWorkspaceProjectAsync } from "./workspaceRepository";
 import { restoreProjectBackup } from "../../tests/world/replicateProject";
 
@@ -44,7 +44,7 @@ function projectRoot(files: string[]): string {
 }
 
 function deleteFiles(root: string, relativePaths: string[]): Promise<unknown> {
-  registerWorkspaceFileDeleteIpc({ readProject: () => ({ lastKnownRootPath: root }), childWindowProject: () => undefined });
+  registerWorkspaceFileDeleteIpc({ resolveProjectDir: () => root, childWindowProject: () => undefined });
   const handler = mocks.handlers.get("nomi:workspace:delete-files");
   if (!handler) throw new Error("delete-files handler was not registered");
   return handler({ sender: {} }, { projectId: "p1", relativePaths });
@@ -91,7 +91,7 @@ async function nativePicture() {
     restoreProjectBackup(moved, rootPath);
     write("restored");
   };
-  registerWorkspaceFileDeleteIpc({ readProject: readProjectAsync, childWindowProject: () => undefined });
+  registerWorkspaceFileDeleteIpc({ resolveProjectDir: projectDirById, childWindowProject: () => undefined });
   const remove = () => mocks.handlers.get("nomi:workspace:delete-files")!({ sender: {} }, { projectId: id, relativePaths: [relative] });
   const contents = () => [image, sidecar].map(file => fs.readFileSync(file, "utf8"));
   return { id, rootPath, image, sidecar, restore, remove, contents };
@@ -163,7 +163,7 @@ describe('child UI deletion command', () => {
     const assertCurrent = vi.fn()
     const kept = [{ removedResultCount: 0, deletedFileCount: 0, failedFileCount: 0, deferredFileCount: 0, keptInUseCount: 1 }]
     mocks.relay.mockResolvedValue(kept)
-    registerWorkspaceFileDeleteIpc({ readProject: () => null, childWindowProject: () => ({ binding, assertCurrent, surfaceBinding: {} as never }) })
+    registerWorkspaceFileDeleteIpc({ resolveProjectDir: () => null, childWindowProject: () => ({ binding, assertCurrent, surfaceBinding: {} as never }) })
     const command = mocks.handlers.get('nomi:workspace:delete-assets')!
     await expect(command({ sender: {} }, { projectId: 'p1', relativePaths: ['assets/a.jpg'] })).resolves.toEqual(kept)
     expect(assertCurrent).toHaveBeenCalledOnce()
@@ -171,12 +171,12 @@ describe('child UI deletion command', () => {
     expect(mocks.trashed).toEqual([])
   })
   it('refuses a child naming a different project before any relay or disk action', async () => {
-    registerWorkspaceFileDeleteIpc({ readProject: () => null, childWindowProject: () => ({ binding, assertCurrent: vi.fn(), surfaceBinding: {} as never }) })
+    registerWorkspaceFileDeleteIpc({ resolveProjectDir: () => null, childWindowProject: () => ({ binding, assertCurrent: vi.fn(), surfaceBinding: {} as never }) })
     await expect(mocks.handlers.get('nomi:workspace:delete-assets')!({ sender: {} }, { projectId: 'other', relativePaths: ['assets/a.jpg'] })).rejects.toThrow('project_binding_stale')
     expect(mocks.relay).not.toHaveBeenCalled()
   })
   it('refuses a child whose parent project epoch has expired', async () => {
-    registerWorkspaceFileDeleteIpc({ readProject: () => null, childWindowProject: () => ({ binding, assertCurrent: () => { throw new Error('project_binding_stale') }, surfaceBinding: {} as never }) })
+    registerWorkspaceFileDeleteIpc({ resolveProjectDir: () => null, childWindowProject: () => ({ binding, assertCurrent: () => { throw new Error('project_binding_stale') }, surfaceBinding: {} as never }) })
     await expect(mocks.handlers.get('nomi:workspace:delete-assets')!({ sender: {} }, { projectId: 'p1', relativePaths: ['assets/a.jpg'] })).rejects.toThrow('project_binding_stale')
     expect(mocks.relay).not.toHaveBeenCalled()
   })

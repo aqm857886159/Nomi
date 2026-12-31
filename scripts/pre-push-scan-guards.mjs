@@ -121,7 +121,6 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
       'electron/productionRun/productionRunLockRenewal.test.ts',
       'electron/settings/sideBySideInstallSeed.test.ts',
       'electron/shared/agentCapabilities/modelHandle.structure.test.ts',
-      'electron/update/installGate.structure.test.ts',
       'electron/durability.test.ts',
       'electron/providerAdapter/architecture.test.ts',
       'electron/export/exportAssetProbe.test.ts',
