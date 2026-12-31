@@ -34,7 +34,7 @@ import type { ApprovalReceiptAuthority } from "./approvalReceipt";
 import { canvasProviderId, canvasResult } from "./canvasTransportProvider";
 import type { CanvasTaskResult, CanvasWireRequest } from "./canvasTransportProvider";
 import { blockingReason, failedResult, latestJob, readyArtifacts, queuedProviderResult, readImmediatePollResult, readSettledCanvasResult, stoppedInQueueResult, unretrievedJob } from "./canvasShotResult";
-import { createCanvasStop } from "./canvasQueueStop";
+import { createCanvasStop } from "./canvasStop";
 import { createCanvasShotRelease, createCanvasShotSettledBell, type CanvasShotSettledBellDeps } from "./canvasShotSettledBell";
 import type { ApprovedRequest, ApprovedRequestFill } from "../shared/canvas/approvedRequest";
 import { assertCanvasPrice, createApprovedSubmit, type CanvasConsent } from "./canvasApprovedSubmit";

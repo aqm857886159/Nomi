@@ -4506,6 +4506,22 @@
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
+      "path": "src/workbench/generationCanvas/runner/stopRemovedCards.ts",
+      "reason": "卡或整份分镜删了，把其中还没发给供应商的那几笔停下，已经发出去的照旧等结果——画布生成的花钱语义"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/withdrawnShots.ts",
+      "reason": "主进程说哪几笔从没发出去，就把那几张卡放回能点生成的样子，付过钱的旧记录不动——画布生成的花钱语义"
+    },
+    {
+      "path": "electron/capabilityCore/storyboardRuns.ts",
+      "reason": "助手手里的号指的是哪份分镜、有哪几笔在跑、停下以后哪几笔撤不回：分镜和花钱语义，每次从账本和画布现算，不另记一本"
+    },
+    {
+      "path": "electron/shared/storyboardRunFacts.ts",
+      "reason": "停一份生成之后哪几镜撤不回、哪几镜没发、哪几镜说不清，以及怎么说：分镜和花钱语义"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
