@@ -8,7 +8,6 @@ import { confirmAndRunNode, regenerateNodeInPlace, type GenerationConfirmationGu
 import type { GenerationRunOutcome } from '../../../generationCanvas/runner/generationRunOutcome'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
-import { resolveStoryboardImageDefault } from '../../../generationCanvas/agent/availableModels'
 import { findShotFrameNode, requireLandedFrameId } from './storyboardNodeBinding'
 import { projectFrameForGeneration } from './storyboardProjection'
 import {
@@ -21,6 +20,7 @@ import {
   shotFrameArgs,
   shotFrameDraft,
   shotRowId,
+  storyboardModelDefaults,
   type RowDraft,
 } from './storyboardRowDrafts'
 import { storyboardBatchNeeds, type StoryboardBatchSelection } from './storyboardBatchSelection'
@@ -60,14 +60,13 @@ async function syncFrameNodeWithPlan(
   frameId: string,
   node: GenerationCanvasNode,
 ): Promise<void> {
-  const frame = shotFrameById(shot, frameId)
-  const imageDefaults = frame?.source.kind === 'generate' && !frame.source.modelKey ? await resolveStoryboardImageDefault() : {}
+  const { image } = await storyboardModelDefaults()
   const entries = await liveModelEntryIndex()
   if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard frame update')
   await ctx.assertCurrent?.()
   const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
   if (!current || isFrameNodeActive(current)) return
-  const patch = projectFrameForGeneration(ctx.plan, shot, current, { kind: 'frame', frameId }, entries, imageDefaults)
+  const patch = projectFrameForGeneration(ctx.plan, shot, current, { kind: 'frame', frameId }, entries, image)
   const write = () => {
     useGenerationCanvasStore.getState().updateNode(node.id, patch, { origin: 'storyboard-projection' })
   }
@@ -204,7 +203,7 @@ export async function buildStoryboardBatchPlanRows(
   project: ProjectExecutionContext | null,
   firstFramesOnly = false,
 ): Promise<PlanRow[]> {
-  const { first, needsOf } = storyboardBatchNeeds(ctx, selection, firstFramesOnly)
+  const { first, needsOf } = await storyboardBatchNeeds(ctx, selection, firstFramesOnly)
   const row = async (id: string, label: string, group: string, cards: readonly { rowId: string; name: string }[]): Promise<PlanRow> => {
     const own = drafts.get(id) ?? []
     const unsendable = project ? await rowUnsendable(own, project.binding) : undefined
@@ -215,11 +214,11 @@ export async function buildStoryboardBatchPlanRows(
   }
   return settlePlanRows(await Promise.all([
     ...first.map((card) => row(card.rowId, card.name, i18n.t('storyboardEditor.batch.groupAnchors', { count: first.length }), card.needs)),
-    ...selection.rows.map((runtime) => row(
+    ...selection.rows.map(async (runtime) => row(
       shotRowId(runtime.shot),
       i18n.t('storyboardEditor.batch.shotLabel', { index: runtime.shot.index, text: runtime.shot.prompt.trim() || runtime.shot.shotKind }),
       i18n.t('storyboardEditor.batch.groupShots', { count: selection.rows.length }),
-      needsOf(runtime),
+      await needsOf(runtime),
     )),
   ]))
 }

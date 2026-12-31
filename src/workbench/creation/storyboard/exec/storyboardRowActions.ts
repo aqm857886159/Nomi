@@ -1,4 +1,3 @@
-import { resolveStoryboardImageDefault } from '../../../generationCanvas/agent/availableModels'
 import { canvasOpenRuns } from '../../../api/taskApi'
 import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { reportCanvasFeedback } from '../../../generationCanvas/components/canvasFeedback'
@@ -15,7 +14,7 @@ import type { IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAn
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { hasOpeningGeneratedFrame, openingGeneratedFrame, openingGeneratedFramePlan } from '../../../../../electron/shared/storyboard/shotFrames'
+import { hasOpeningGeneratedFrame, openingGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { anchorCarriesOwnMaterial, isVisualAnchor, type CompileShotOutboundPart } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { shotFrameClientId, stableShotId, type PlanCreateNodesArgs } from '../../../generationCanvas/agent/storyboardPlan'
 import { buildStoryboardBatchPlanRows, collectPendingFrameRuns, materializeOpeningFrameOnly, rowsNeedingOpeningFrame } from './storyboardFrameActions'
@@ -45,6 +44,7 @@ import {
   shownNow,
   storyboardBatchDrafts,
   storyboardBatchPrice,
+  storyboardModelDefaults,
   switchedOffKeyframeEdges,
   type PreparedShotRow,
   type RowDraft,
@@ -222,7 +222,7 @@ export async function generateShotRow(
     ctx.plan = await ctx.actionGuard.refreshReferences()
     const current = ctx.plan.shots.find(candidate => stableShotId(candidate) === stableShotId(shot))
     if (!current) throw new Error('storyboard_content_conflict')
-    if (current !== shot) mode = autoReferencedMode(current) ?? mode
+    if (current !== shot) mode = autoReferencedMode(current, await storyboardModelDefaults()) ?? mode
     shot = current
   }
   if (missingRequiredSlots(mode, shot, ctx.plan.anchors).length > 0) return
@@ -315,9 +315,9 @@ export async function rerunShotRowWithFreshRefs(
     await regenerateShotRow(ctx, shot, exec.node, mode, { title: rerunLabel, confirmLabel: rerunLabel })
     return
   }
-  const imageDefaults = openingGeneratedFramePlan(shot)?.modelKey ? {} : await resolveStoryboardImageDefault()
+  const { image } = await storyboardModelDefaults()
   await writeBackToNode(ctx, exec.keyframeNode.id, (current, entries) =>
-    projectFrameForGeneration(ctx.plan, shot, current, 'keyframe', entries, imageDefaults))
+    projectFrameForGeneration(ctx.plan, shot, current, 'keyframe', entries, image))
   await syncShotNodeWithRow(ctx, shot, exec.node, 'shot', mode)
   const { nodes, edges } = canvasState()
   await ctx.assertCurrent?.()
@@ -390,7 +390,7 @@ async function confirmStoryboardBatch(
   let confirmations = 0
   let skipped = 0
   if (projectId && occupied.size) {
-    const before = cardsBeforeShots(ctx, rows, options?.firstFramesOnly)
+    const before = await cardsBeforeShots(ctx, rows, options?.firstFramesOnly)
     const targets = new Set([...rows.flatMap(row => [row.exec.node?.id, row.exec.keyframeNode?.id]), ...before.anchors.map(anchor => anchorNodeFor(ctx, canvasState().nodes, anchor)?.id), ...before.linked.map(node => node.id)])
     confirmations = countUnretrieved(admissions, targets)
     skipped = [...occupied].filter(id => targets.has(id)).length
@@ -398,7 +398,7 @@ async function confirmStoryboardBatch(
   rows = rows.filter(row => [row.exec.node, row.exec.keyframeNode].every(node => !node || hasSelectableCanvasScope('shot-row', [node.id], [node], { occupied })))
   const nothing = { rows: [], anchors: [], linked: [], skipped, confirmations, drafts: new Map() }
   if (!rows.length) return nothing
-  const selection = storyboardBatchSelection(ctx, rows, { occupied }, options?.firstFramesOnly)
+  const selection = await storyboardBatchSelection(ctx, rows, { occupied }, options?.firstFramesOnly)
   const drafts = new Map([...linkedCardDrafts(selection.linked), ...await storyboardBatchDrafts(ctx, selection, options)])
   const planRows = await buildStoryboardBatchPlanRows(ctx, selection, drafts, project, options?.firstFramesOnly)
   const checked = new Set(planRows.filter((row) => row.checked).map((row) => row.id))
@@ -553,7 +553,7 @@ export async function runStoryboardBatch(
     }
     if (confirmed.skipped && projectId) reportOpenRunSkips(projectId, confirmed.skipped, confirmed.confirmations)
     // 卡上勾得到的镜头都带着它要的参考卡；到这里还缺图的只剩「点了确认以后图又没了」：停下、说一声，不让镜头缺着参考发出去。
-    const missing = placementOnly ? null : cardsBeforeShots(ctx, confirmed.rows, firstFramesOnly)
+    const missing = placementOnly ? null : await cardsBeforeShots(ctx, confirmed.rows, firstFramesOnly)
     if (missing && (missing.anchors.length > 0 || missing.linked.some(node => !confirmed.linked.some(card => card.id === node.id)))) return stoppedByReference()
     return await runConfirmedShots(ctx, confirmed, cards, confirmedShotRuns, existingNodeIds, landing, onConsented)
   } finally {
@@ -579,7 +579,7 @@ async function runConfirmedShots(
       ctx.designId,
       canvasState().nodes,
       useGenerationQueueStore.getState().entries,
-      ctx.plan.shots.some(shot => { const plan = openingGeneratedFramePlan(shot); return Boolean(plan && !plan.modelKey) }) ? await resolveStoryboardImageDefault() : undefined,
+      await storyboardModelDefaults(),
     )
   const currentRows = await currentShotRows(ctx, confirmed.rows.map(row => row.shot))
   const stillOwned = (row: StoryboardRowRuntime) =>

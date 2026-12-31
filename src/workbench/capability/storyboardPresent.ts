@@ -44,7 +44,7 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     if (!Array.isArray(moved) || !moved.every(id => typeof id === 'string')) throw new Error('storyboard_content_conflict')
     const excluded = new Set<string>(moved)
     if (plan.anchors.some(anchor => excluded.has(anchor.id))) {
-      const wave = afterReferenceWave({ documentId: sourceDocumentId, designId, plan })
+      const wave = await afterReferenceWave({ documentId: sourceDocumentId, designId, plan })
       for (const id of wave.shotsNeeding(excluded)) excluded.add(id)
     }
     if (data.shotIds !== undefined && requested.some(id => excluded.has(id))) throw new Error('storyboard_content_conflict')
@@ -55,6 +55,7 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     if (anotherTake && !named) throw new Error('storyboard_content_conflict')
     const intent = agentOfferIntent(anotherTake)
     const leftOut: LeftOutShot[] = []
+    const unused = new Set<string>()
     const presentation = storyboardPresentation(data, plan, designId, scope)
     const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
     const defaultModels = await loadStoryboardDefaultModels(imageModelOptions, videoModelOptions)
@@ -63,7 +64,7 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     const outcomes: GenerationRunOutcome[] = []
     const presented = (extra: Partial<Extract<StoryboardPresentResult, { status: 'presented' }>> = {}): StoryboardPresentResult => {
       const skipped = new Set(leftOut.map(entry => entry.shotId))
-      return { status: 'presented', designId, shotIds: scope.filter(id => !skipped.has(id)), decision: mergeRunOutcomes(outcomes),
+      return { status: 'presented', designId, shotIds: scope.filter(id => !skipped.has(id) && !unused.has(id)), decision: mergeRunOutcomes(outcomes),
         ...(leftOut.length ? { leftOut } : {}), ...extra }
     }
     const actionGuard = createStoryboardActionGuard({ plan, designId, shotIds: scope,
@@ -107,9 +108,9 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
       if (reason && named) leftOut.push({ shotId, reason })
       return !reason
     }
-    // 镜头要用的参考卡跟着镜头报：同一张报价、他点一次头、参考先出。单独问的只剩没有镜头用的。
-    const withShots = new Set(cardsBeforeShots(context, runtimes().filter(row => scope.includes(row.shot.shotId!) && !rowUnofferedBecause(row)))
-      .anchors.map(anchor => anchor.id))
+    // 镜头要用的参考卡跟着镜头报：同一张报价、他点一次头、参考先出。没有镜头带得上的，他点了名、或这次没有镜头要出才单独问。
+    const shotsToSend = runtimes().filter(row => scope.includes(row.shot.shotId!) && !rowUnofferedBecause(row))
+    const withShots = new Set((await cardsBeforeShots(context, shotsToSend)).anchors.map(anchor => anchor.id))
     for (const { anchor, node, visual, resultUrl } of anchors) {
       if (!scope.includes(anchor.id) || !visual) continue
       // 他自己放进来的设定图没有卡，谈不上重出一版。
@@ -122,9 +123,10 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
       const redo = node && hasUsableResult(node) ? node : undefined
       if (redo && !presentation.hold(anchor.id, redo)) throw new Error('storyboard_content_conflict')
       await anchorContext.assertCurrent()
-      if (withShots.has(anchor.id)) {
+      if (withShots.has(anchor.id) || (!named && shotsToSend.length)) {
         // 出好以后它就换了版；确认前后是不是还空着，整批自己另有一道在看。
         presentation.targets.delete(anchor.id)
+        if (!withShots.has(anchor.id)) unused.add(anchor.id)
         continue
       }
       outcomes.push(await (redo ? regenerateAnchorCard(anchorContext, anchor, redo) : generateAnchorCard(anchorContext, anchor)))

@@ -40,7 +40,7 @@ vi.mock('../generationCanvas/components/batchPlanPreview', () => ({ confirmAndRu
 vi.mock('../generationCanvas/runner/generationRunController', () => ({ confirmAndRunNode: calls.single, regenerateNodeInPlace: vi.fn() }))
 vi.mock('../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => { calls.defaults(); return {} }, resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => catalog.agentModels(),
+  resolveStoryboardImageDefault: async () => calls.defaults() ?? {}, resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => catalog.agentModels(),
 }))
 vi.mock('../generationCanvas/agent/applyCanvasToolCall', () => ({
   applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; kind?: string; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
@@ -528,6 +528,7 @@ it('文稿重做 · 补余整份已迁走时没有卡，也不退回全部镜头
 })
 
 it('文稿重做 · 参考卡迁走后跳过真缺该卡的镜，不把它自动补回来', async () => {
+  calls.defaults.mockReturnValue({ modelKey: 'gpt-image-2', modelVendor: 'apimart' })
   editPlan(next => {
     next.anchors = [{ id: 'actor', kind: 'character', carrier: 'visual', name: 'Actor', description: 'Actor' }]
     next.shots[0]!.prompt = 'Actor walks'
@@ -560,10 +561,10 @@ it('must not include a locked completed shot in the Agent batch', async () => {
   expect(calls.confirm.mock.calls.flatMap(call => call[0].waves.flat())).not.toContain(node.id)
 })
 it('must stop when the plan changes during original materializer awaits', async () => {
-  // 卡上的估价也读一次默认模型（在他点确认之前、不写画布）；这里改的是他点了确认之后、落画布那一次等待里的方案。
+  // 他点了确认以后，每读一次默认模型方案就又变一次：落画布前最后那次等待里的改动也要拦下。
   let consented = false
   calls.spend.mockImplementation(async () => { consented = true; return true })
-  calls.defaults.mockImplementation(() => { if (consented) { calls.defaults.mockImplementation(() => undefined); editPlan(next => { next.title = 'Changed after last read' }) } })
+  calls.defaults.mockImplementation(() => { if (consented) editPlan(next => { next.title += ' again' }) })
   await expect(presentStoryboard(input())).rejects.toThrow()
   expect(calls.confirm).not.toHaveBeenCalled()
 })
@@ -648,16 +649,20 @@ it('A5: 两张参考出来的时候编辑器正开着、自己也接了一遍参
   expect(design().plan.shots.every(s => mentionUrlsInOrder(s.prompt).length === 2)).toBe(true)
 })
 
-it('没有镜头用的参考卡不搭别人的报价，仍自己问一次', async () => {
+it.each([
+  ['没有哪一镜提到它', { modelKey: 'seedance-2-5', modelVendor: 'kie' }, {}, 'Spare', ['actor']],
+  ['镜头提到了、默认模型只收文字', {}, { modelKey: 'z-image-turbo', modelVendor: 'apimart' }, 'Actor', []],
+])('没有镜头带得上的参考卡：%s，跟镜头一起要的时候不列、不出、也不说摆出来了；点了名才单独问', async (_name, picked, fallback, extra, wanted) => {
+  calls.defaults.mockReturnValue(fallback)
   editPlan(next => {
-    next.anchors = [
-      { id: 'actor', kind: 'character', carrier: 'visual', name: 'Actor', description: 'Actor' },
-      { id: 'spare', kind: 'scene', carrier: 'visual', name: 'Spare', description: 'Spare' },
-    ]
-    next.shots = next.shots.map(s => ({ ...s, anchorIds: ['actor'], prompt: 'Actor walks' }))
+    next.anchors = ['actor', ...(extra === 'Spare' ? ['spare'] : [])].map(id => ({ id, kind: 'character', carrier: 'visual', name: id[0].toUpperCase() + id.slice(1), description: id }))
+    next.shots = next.shots.map(s => ({ ...s, prompt: 'Actor walks', ...picked }))
   })
   drawAnchorsWhenSent()
-  await presentStoryboard({ projectId: 'p', designId: 'run', sourceDocumentId: 'doc' })
+  const result = await presentStoryboard({ projectId: 'p', designId: 'run', sourceDocumentId: 'doc' })
+  expect(calls.single).not.toHaveBeenCalled()
+  expect(calls.spend.mock.calls[0][0].planRows.map((row: { id: string }) => row.id)).toEqual([...wanted.map(id => `anchor:${id}`), 'shot:shot-1', 'shot:shot-2'])
+  expect(result).toMatchObject({ shotIds: [...wanted, 'shot-1', 'shot-2'] })
+  await presentStoryboard(input([extra.toLowerCase()]))
   expect(calls.single).toHaveBeenCalledOnce()
-  expect(calls.spend.mock.calls[0][0].planRows.map((row: { id: string }) => row.id)).toEqual(['anchor:actor', 'shot:shot-1', 'shot:shot-2'])
 })

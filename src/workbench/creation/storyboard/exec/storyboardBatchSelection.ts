@@ -14,7 +14,7 @@ import {
 import type { StoryboardRowRuntime } from './storyboardRowStatus'
 
 /**
- * 整批卡上列哪几行：镜头，和镜头之前要先出的。要先出的有两种：方案里提到名字的参考卡，和画布上真连进来、此刻还没图的卡。
+ * 整批卡上列哪几行：镜头，和镜头之前要先出的。要先出的有两种：方案里这几镜真会带上的参考卡，和画布上真连进来、此刻还没图的卡。
  * 没有它们镜头发不出去，所以报价之前就一起列出来、先出，镜头按「它们出好了」算——画布单张和整组早就这样（#277）。
  * 分镜这头以前只认提到名字的那种：连线接进来的那张没人先出，卡上写「价未知」，点了确认又一镜都发不出去。
  */
@@ -46,10 +46,11 @@ export function cardsLinkedAbove(ctx: StoryboardRowDraftContext, row: ShotRow, f
 }
 
 /** 这几镜之前要先有的，不管此刻能不能出。参考卡自己上面还缺的也算。 */
-export function cardsBeforeShots(ctx: StoryboardRowDraftContext, rows: readonly ShotRow[], firstFramesOnly = false): Pick<StoryboardBatchSelection, 'anchors' | 'linked'> {
+export async function cardsBeforeShots(ctx: StoryboardRowDraftContext, rows: readonly ShotRow[], firstFramesOnly = false, wave = afterReferenceWave(ctx)): Promise<Pick<StoryboardBatchSelection, 'anchors' | 'linked'>> {
+  const { cardsFor } = await wave
   const graph = canvasState()
   const nodeOf = new Map(ctx.plan.anchors.map((anchor) => [anchor.id, anchorNodeFor(ctx, graph.nodes, anchor)?.id]))
-  const mentioned = new Set(afterReferenceWave(ctx).cardsFor(rows.map((row) => row.shot)).map((anchor) => anchor.id))
+  const mentioned = new Set(cardsFor(rows.map((row) => row.shot)).map((anchor) => anchor.id))
   const above = new Set([
     ...rows.flatMap((row) => cardsLinkedAbove(ctx, row, firstFramesOnly)),
     ...[...mentioned].flatMap((id) => collectUngeneratedReferenceAncestors(nodeOf.get(id) ?? '', graph)),
@@ -62,9 +63,9 @@ export function cardsBeforeShots(ctx: StoryboardRowDraftContext, rows: readonly 
 }
 
 /** 其中此刻真能先出的才上卡（在出的、被别处占着的、待取回的都不进——待取回的已经付过钱）。 */
-export function storyboardBatchSelection(ctx: StoryboardRowDraftContext, rows: readonly StoryboardRowRuntime[], reading: ScopeBusyReading, firstFramesOnly = false): StoryboardBatchSelection {
+export async function storyboardBatchSelection(ctx: StoryboardRowDraftContext, rows: readonly StoryboardRowRuntime[], reading: ScopeBusyReading, firstFramesOnly = false): Promise<StoryboardBatchSelection> {
+  const { anchors, linked } = await cardsBeforeShots(ctx, rows, firstFramesOnly)
   const { nodes } = canvasState()
-  const { anchors, linked } = cardsBeforeShots(ctx, rows, firstFramesOnly)
   const ready = new Set(classifyGenerationScope('anchor-wave', [
     ...anchors.map((anchor) => storyboardAnchorScopeItem(anchorRowId(anchor), anchorNodeFor(ctx, nodes, anchor), reading)),
     ...scopeFactsOf({ nodes: linked, edges: [] }, reading).items,
@@ -82,8 +83,10 @@ export function linkedCardDrafts(linked: readonly GenerationCanvasNode[]): Map<s
 }
 
 /** 卡上每一行叫什么、要先有哪几行（那一行没勾、或根本不在卡上 → 这一行灰着，写明缺哪张）。镜头的名字由卡自己写。 */
-export function storyboardBatchNeeds(ctx: StoryboardRowDraftContext, selection: StoryboardBatchSelection, firstFramesOnly = false) {
+export async function storyboardBatchNeeds(ctx: StoryboardRowDraftContext, selection: StoryboardBatchSelection, firstFramesOnly = false) {
   type Card = Readonly<{ rowId: string; name: string }>
+  const wave = afterReferenceWave(ctx)
+  await wave
   const graph = canvasState()
   const names = nodeNamesInOrder(graph.nodes)
   const cards = new Map<string, Card>(graph.nodes.map((node, index) => [node.id, { rowId: linkedRowId(node.id), name: names[index] ?? node.id }]))
@@ -98,8 +101,8 @@ export function storyboardBatchNeeds(ctx: StoryboardRowDraftContext, selection: 
       ...selection.anchors.map((anchor) => ({ ...anchorCard(anchor), needs: above(nodeOf(anchor)) })),
       ...selection.linked.map((node) => ({ ...cards.get(node.id)!, needs: above(node.id) })),
     ],
-    needsOf: (row: ShotRow): Card[] => [
-      ...cardsBeforeShots(ctx, [row], firstFramesOnly).anchors.map(anchorCard),
+    needsOf: async (row: ShotRow): Promise<Card[]> => [
+      ...(await cardsBeforeShots(ctx, [row], firstFramesOnly, wave)).anchors.map(anchorCard),
       ...cardsOf(cardsLinkedAbove(ctx, row, firstFramesOnly)),
     ],
   }

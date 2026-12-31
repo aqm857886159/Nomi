@@ -57,7 +57,7 @@ const cards: Array<{ planRows?: readonly PlanRow[]; price?: readonly PriceCandid
 beforeEach(async () => {
   vi.clearAllMocks()
   cards.length = 0
-  calls.imageDefault = {}
+  calls.imageDefault = { modelKey: 'gpt-image-2', modelVendor: 'apimart' }
   calls.price.mockReset().mockResolvedValue(null)
   calls.open.mockReset().mockResolvedValue([])
   calls.consent.mockReset().mockImplementation(async (input: { shots: Array<{ runRecordId: string }> }) => input.shots.map(shot => `canvas-${shot.runRecordId}`))
@@ -156,13 +156,14 @@ it('没取回结果的参考卡：用得上的说一次要先确认，用不上�
 
 // 分镜方案「生成未生成的 N 镜」卡上的预估（0.26 体检 M2）：卡上每一行都带着它要问的价（参考卡、镜头都按随后真发的草稿问），
 // 由卡上的共用费用块按勾选合计——旧代码这张卡不带任何问价单，卡上没有价。
-it('一个能用的模型都没有：每一行灰着、不勾、写明为什么，也不算进卡上的价', async () => {
+it('一个能用的模型都没有：那一行灰着、不勾、写明为什么，也不算进卡上的价；不知道收不收参考，就不把参考卡列出来', async () => {
+  calls.imageDefault = {}
   const current = twoAnchors('Hero walks into the Castle')
   seed(current)
   // 收起一张什么都发不出去的卡，不算他拒绝：助手听到的是「没有能跑的」。
   await expect(runStoryboardBatch(context(current), rowsOf(current))).resolves.toBe('nothing-to-run')
   const rows = cards[0]?.planRows ?? []
-  expect(rows.map(row => row.id)).toEqual(['anchor:hero', 'anchor:castle', 'shot:shot-1'])
+  expect(rows.map(row => row.id)).toEqual(['shot:shot-1'])
   for (const row of rows) expect(row, row.id).toMatchObject({ checked: false, disabled: true, detail: expect.stringMatching(/\S/) })
   expect(cards[0]?.price).toEqual([])
 })
@@ -170,7 +171,6 @@ it('一个能用的模型都没有：每一行灰着、不勾、写明为什么�
 // 草稿那条路真问得出价：选了默认模型时，每一行的问价单都是那家、那个模型（不是全变成「价未知」——
 // 草稿图拼坏时问价会吞错回 null，卡上只剩「价未知」而别的断言照绿，这条专门钉住它）。
 it('分镜批量卡每一行都带着要问的价：参考卡按草稿问、镜头按随后真发的那几个问（问价单是那家那个模型，不是空的）', async () => {
-  calls.imageDefault = { modelKey: 'gpt-image-2', modelVendor: 'apimart' }
   const current = twoAnchors('Hero walks into the Castle')
   seed(current)
   await runStoryboardBatch(context(current), rowsOf(current))
