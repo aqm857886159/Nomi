@@ -324,3 +324,8 @@
 /skills/effect-transfer-expression                                 /prompts/reference-expression  301
 /en/skills/effect-transfer-expression                              /en/prompts/reference-expression  301
 /ja/skills/effect-transfer-expression                              /en/prompts/reference-expression  301
+
+# 2026-12-31 算账页撤了：官网只写单价，不替人把一条片子加成总价。
+/tools/ai-video-cost-calculator                                    /pricing  301
+/en/tools/ai-video-cost-calculator                                 /en/pricing  301
+/ja/tools/ai-video-cost-calculator                                 /ja/pricing  301

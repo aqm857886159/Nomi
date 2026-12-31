@@ -125,7 +125,7 @@ async function runAdoptGenerationNode(
   // 贴尾：那儿刚好被占就不放。指着地方放的：和拖时间轴上已有的一样，画面插进次序里，别的行放不下就另开一行。
   const applied = applyAdoption(ports, placement.kind === 'append'
     ? { kind: 'place', clips: [{ clip, startFrame }], whenOccupied: 'refuse' }
-    : { kind: 'place', sequence: [{ clip }], startFrame, layer: placement.layer, insert: placement.insert })
+    : { kind: 'place', sequence: [{ clip }], startFrame, layer: placement.layer, insert: placement.insert, rowKind: placement.rowKind })
   if (applied.ok) {
     const proposal = registerAdoptionProposal(key, 'applied', {
       placementKind: placement.kind,

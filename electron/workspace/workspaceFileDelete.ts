@@ -9,9 +9,9 @@ import { readWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { broadcastAssetsUpdated } from "../assets/assetEvents";
 import type { ChildWindowProjectIssuer } from "../assets/projectInteractionCapture";
 
-type ProjectReader = (projectId: string) => unknown | Promise<unknown>;
+type ProjectDirResolver = (projectId: string) => string | null | Promise<string | null>;
 
-export function registerWorkspaceFileDeleteIpc({ readProject, childWindowProject }: { readProject: ProjectReader; childWindowProject: ChildWindowProjectIssuer }): void {
+export function registerWorkspaceFileDeleteIpc({ resolveProjectDir, childWindowProject }: { resolveProjectDir: ProjectDirResolver; childWindowProject: ChildWindowProjectIssuer }): void {
   // Child UI expresses deletion intent; the main renderer owns reference planning and undo.
   ipcMain.handle("nomi:workspace:delete-assets", async (event, payload) => {
     assertTrustedUiSender(event);
@@ -38,8 +38,8 @@ export function registerWorkspaceFileDeleteIpc({ readProject, childWindowProject
     if (child && child.binding.projectId !== projectId) throw Object.assign(new Error("project_binding_stale"), { code: "project_binding_stale" });
     if (!relativePaths.length) return { ok: true, deletedCount: 0, failedCount: 0 };
 
-    const project = (await readProject(projectId)) as { lastKnownRootPath?: unknown } | null;
-    const rootPath = typeof project?.lastKnownRootPath === "string" ? path.resolve(project.lastKnownRootPath) : "";
+    const projectDir = await resolveProjectDir(projectId);
+    const rootPath = projectDir ? path.resolve(projectDir) : "";
     if (!rootPath) throw new Error("Project folder is unavailable");
 
     // 原址还原的清单可以预览，不能让旧窗口删新目录里的同名文件。每次异步回收后都重新核对。

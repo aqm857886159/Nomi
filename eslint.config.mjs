@@ -410,7 +410,7 @@ const directQuitSelectors = [
   { selector: `MemberExpression[object.property.name="app"][property.name=${appExitMember}]`, message: directQuitMessage },
   {
     selector: 'CallExpression[callee.type="MemberExpression"][callee.object.name="autoUpdater"][callee.property.name="quitAndInstall"]',
-    message: 'Call autoUpdater.quitAndInstall only from electron/quitTeardown.ts or a documented updater exemption.',
+    message: 'Never call autoUpdater.quitAndInstall: it quits past the save and teardown. Use requestQuit({ reopen: true }) from electron/quitTeardown.ts; the update installs as its last step.',
   },
 ]
 
@@ -799,10 +799,6 @@ const directQuitExemptionFiles = [
   // Separate one-shot headless Electron entry (spawned as "electron host.js"); the GUI owner is
   // never installed in that process and its finally block is the whole lifecycle.
   'electron/capabilityCore/host.ts',
-  // (the single install entry, see electron/update/installGate.ts)
-  // electron-updater quitAndInstall closes windows and then calls app.quit(), so it re-enters the
-  // owner's before-quit / will-quit; the restart itself is the updater's platform primitive.
-  'electron/update/installGate.ts',
 ]
 
 export default tseslint.config(

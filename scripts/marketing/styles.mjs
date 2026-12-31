@@ -160,7 +160,7 @@ ${typesetCss}
 /* 竖着排的一叠、点列表、点开再看的折叠块 */
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-3); min-width: 0; }
 .bullets { padding-left: var(--space-4); display: grid; gap: var(--space-2); color: var(--fg-secondary); }
-.body + .bullets, .bullets + .actions { margin-top: var(--space-3); }
+.body + .bullets, .bullets + .actions, .pair > * > h2 + .bullets { margin-top: var(--space-3); }
 .fold { border: 1px solid var(--border-subtle); border-radius: var(--radius-card); padding-inline: var(--space-4); }
 .fold > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-3); font: var(--type-body-strong); list-style: none; }
 .fold > summary::-webkit-details-marker { display: none; }
@@ -271,11 +271,8 @@ export const filmFrameCss = `
 .loop-toggle.is-held > svg + svg { display: block; }
 `
 
-/** 价钱：三个例子的大数字、单价表（首页和价格页共用；金额只由 prices.mjs 渲染）。 */
+/** 单价表（首页、常见问题和价格页共用；金额只由 prices.mjs 渲染）。 */
 export const priceCss = `
-.price-examples > ul { list-style: none; padding: 0; }
-.price-examples .card { gap: var(--space-3); }
-.price-basis { margin-top: var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
 .price-table > .note { margin-top: var(--space-3); }
 .price-table table { table-layout: fixed; }
 .price-table thead th:first-child { width: 50%; }

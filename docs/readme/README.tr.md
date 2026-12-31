@@ -112,13 +112,13 @@ El kremi reklamındaki görüntülerin baştan sona bir kez yapılması şu kada
 
 Yeniden çekimler ayrıca ücretlidir, asistanla sohbet de öyle: o beş mesaj Gemini 4 Neon ile liste fiyatından yaklaşık $1.50 tuttu.
 
-Aynı görüntüler 720p ile yaklaşık $0.64 tutardı. Video birim fiyatı APIMart’ın 25 Aralık 2026 tarihli açık fiyatıdır; fotoğraf için yazan, bizden gerçekten kesilen tutardır. Fiyatlar değişir, uygulamadaki tahmini&nbsp;esas&nbsp;alın.
+Video birim fiyatı APIMart’ın 25 Aralık 2026 tarihli açık fiyatıdır; fotoğraf için yazan, bizden gerçekten kesilen tutardır. Fiyatlar değişir, uygulamadaki tahmini&nbsp;esas&nbsp;alın.
 
 Yerleşik APIMart’ta tahmini tutar gönder düğmesinin yanında yazar. Varsayılan olarak siz onaylamadan hiçbir şey harcanmaz ve tam olarak onayladığınız şey gönderilir.
 
 > **Bilgilendirme:** Her zaman kendi anahtarınızı kullanır ve sağlayıcıya doğrudan ödersiniz. Nomi araya girmez, hiçbir şeyi yeniden satmaz; istediğiniz sağlayıcıyı kendinizinkiyle değiştirebilirsiniz. Bu sayfadaki APIMart bağlantısı referans kodu içerir.
 
-İngilizce: [fiyat listesi](https://nomiaqm.com/en/pricing) · [maliyet hesaplayıcı](https://nomiaqm.com/en/tools/ai-video-cost-calculator)
+İngilizce: [fiyat listesi](https://nomiaqm.com/en/pricing)
 
 ## Bilgisayarınıza kurun
 

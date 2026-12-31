@@ -104,18 +104,16 @@ test('scope exposes every independent validation surface from the shared classif
     changed_count: '${{ steps.profile.outputs.changed_count }}',
     large: '${{ steps.profile.outputs.large }}',
     orphan_shards: '${{ steps.orphan.outputs.shards }}',
-    hygiene_artifact: '${{ steps.hygiene.outputs.artifact-id }}',
   })
   assert.match(runCommands(workflow.jobs.scope).join('\n'), /select-quality-gate-profile\.mjs/)
 })
 
 test('scope bootstraps before classification with the shared Git failure policy and a step-local token', () => {
-  const [checkout, batch, profile, orphan, hygiene] = workflow.jobs.scope.steps
-  assert.equal(workflow.jobs.scope.steps.length, 5)
+  const [checkout, batch, profile, orphan] = workflow.jobs.scope.steps
+  assert.equal(workflow.jobs.scope.steps.length, 4)
   assert.equal(orphan.id, 'orphan')
   assert.equal(orphan.if, undefined, 'the matrix input must never be empty')
   assert.equal(orphan['continue-on-error'], undefined)
-  assert.equal(hygiene.id, 'hygiene')
   assert.equal(checkout.id, 'checkout')
   assert.equal(checkout.uses, undefined)
   assert.equal(checkout.if, undefined)
@@ -404,7 +402,7 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
-  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 9)
+  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 10)
   assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 9)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
@@ -451,10 +449,6 @@ test('only Contracts, Unit and the red list read repository history beyond the c
     if (id === 'scope') continue // Separate depth-1 fetch of both validation SHAs.
     if (job.uses) continue // 复用的工作流，步骤在那个文件里。
     const checkouts = job.steps.filter(step => step.uses === 'actions/checkout@v7')
-    if (id === 'quality') {
-      assert.equal(checkouts.length, 0, id) // Downloads the hygiene artifact from scope instead.
-      continue
-    }
     assert.equal(checkouts.length, 1, id)
     // 合并请求上不写 ref = 检出和主干合好的那棵树。推送前「合得出来就不拦」（check-fresh-base.mjs）靠的就是它。
     assert.equal(checkouts[0].with?.ref, undefined, id)
@@ -1288,25 +1282,17 @@ test('workflows delegate Chromium installation to the shared script', () => {
   assert.deepEqual(offenders, [], `workflow 中禁止直接出现 playwright install：${offenders.join('、')}`)
 })
 
-test('quality imports the complete same-run audit from scope after all upstream jobs', async () => {
-  const bundle = workflow.jobs.scope.steps.at(-1)
-  assert.equal(bundle.uses, 'actions/upload-artifact@v7')
-  assert.equal(bundle.if, `\${{ !cancelled() && steps.checkout.outcome == 'success' && ${ready} }}`)
-  assert.equal(bundle.with['if-no-files-found'], 'error')
-  assert.equal(bundle.id, 'hygiene')
-  assert.equal(bundle.with.name, 'ci-hygiene-inputs-${{ github.run_attempt }}')
-  const [draftGate, download, audit] = workflow.jobs.quality.steps
+test('quality gets the audit by git checkout, not by an API download, and the listed files are enough to run it', async () => {
+  const [draftGate, checkout, audit] = workflow.jobs.quality.steps
   assert.equal(draftGate.id, 'draft-gate')
   assert.equal(audit.id, 'ci-hygiene')
-  assert.equal(download.if, "needs.scope.outputs.hygiene_artifact != ''")
-  assert.deepEqual(download.with, {
-    'artifact-ids': '${{ needs.scope.outputs.hygiene_artifact }}',
-    'merge-multiple': true,
-    'github-token': '${{ github.token }}',
-  })
-  assert.equal(download.uses, 'actions/download-artifact@v7')
+  assert.equal(checkout.uses, 'actions/checkout@v7')
+  assert.equal(checkout.with.ref, undefined)
+  assert.equal(checkout.with['sparse-checkout-cone-mode'], false)
+  assert.ok(workflow.jobs.quality.steps.every((step) => !String(step.uses).startsWith('actions/download-artifact')), '接口额度用完时下载会被拒')
+  assert.ok(workflow.jobs.quality['timeout-minutes'] >= 70, '要等得到额度重置')
   const root = makeTempDir('hygiene-inputs-')
-  for (const file of bundle.with.path.trim().split('\n')) {
+  for (const file of checkout.with['sparse-checkout'].trim().split('\n')) {
     fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
     fs.copyFileSync(path.resolve(repoRoot, file), path.join(root, file))
   }
@@ -1317,7 +1303,6 @@ test('quality imports the complete same-run audit from scope after all upstream 
 
 test('every workflow job that runs a repository script checks out the repository first', () => {
   const workflowDir = path.join(repoRoot, '.github/workflows')
-  const auditBundle = workflow.jobs.scope.steps.find((step) => step.id === 'hygiene').with.path.trim().split('\n')
   const offenders = []
   for (const file of fs.readdirSync(workflowDir).filter((name) => /\.ya?ml$/.test(name))) {
     const definition = load(fs.readFileSync(path.join(workflowDir, file), 'utf8'))
@@ -1331,14 +1316,7 @@ test('every workflow job that runs a repository script checks out the repository
         // The scope-only bootstrap runs from an empty worktree in the checkout regression above.
         const hasScopeBootstrap = file === 'quality-gate.yml' && jobName === 'scope'
           && steps[0].id === 'checkout' && ((step.id === 'batch' && index === 1) || (step.id === 'profile' && index === 2))
-        // 汇总没有检出：它跑的每个脚本都要在 scope 传下来的那份产物里。
-        const hasAuditBundle = file === 'quality-gate.yml' && jobName === 'quality'
-          && steps.slice(0, index).some(
-            (prior) => prior.uses === 'actions/download-artifact@v7'
-              && prior.with?.['artifact-ids'] === '${{ needs.scope.outputs.hygiene_artifact }}',
-          )
-          && step.run.match(/\bscripts\/[\w./-]+/g).every((script) => auditBundle.includes(script))
-        if (!hasCheckout && !hasScopeBootstrap && !hasAuditBundle) offenders.push(`${file}:${jobName}:${index}`)
+        if (!hasCheckout && !hasScopeBootstrap) offenders.push(`${file}:${jobName}:${index}`)
       }
     }
   }

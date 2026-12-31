@@ -23,6 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { modelRadarResultDir } from "./model-radar.ts";
+import { APIMART_PRICE_FIELDS, declaredApimartPrice, type ApimartPriceField } from "../electron/catalog/apimartTextPriceRule.ts";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const FINGERPRINT_TABLE_PATH = path.join(ROOT, "docs/research/model-radar/doc-fingerprints.json");
@@ -88,7 +89,30 @@ export type DriftResult = {
   notComparable: number;
   newUnsourced: UnsourcedModel[];
   acknowledgedUnsourcedCount: number;
+  /** 目录里登记的 token 价和公开价目接口今天的返回对不上的（改了价才会消失，--accept 消不掉）。 */
+  priceMismatches: PriceMismatch[];
 };
+
+export type TokenPriced = { modelKey: string; declared: Partial<Record<ApimartPriceField, number>> };
+export type PriceMismatch = { modelKey: string; fields: { field: ApimartPriceField; declared?: number; current?: number }[] };
+
+/** 抓不到 / 读不懂的不在这里报：同一个地址会按「没查成」报。 */
+export function findPriceMismatches(priced: readonly TokenPriced[], fetched: ReadonlyMap<string, FetchedDoc>): PriceMismatch[] {
+  return priced.flatMap(({ modelKey, declared }) => {
+    const got = fetched.get(apimartPriceUrl(modelKey));
+    if (!got?.ok) return [];
+    let current: Record<ApimartPriceField, number | undefined>;
+    try {
+      current = declaredApimartPrice(JSON.parse(got.text).data.pricing);
+    } catch {
+      return [];
+    }
+    const fields = (Object.keys(APIMART_PRICE_FIELDS) as ApimartPriceField[])
+      .filter((field) => (current[field] === undefined) !== (declared[field] === undefined) || Math.abs((current[field] ?? 0) - (declared[field] ?? 0)) > 1e-5)
+      .map((field) => ({ field, declared: declared[field], current: current[field] === undefined ? undefined : Number(current[field]!.toFixed(6)) }));
+    return fields.length ? [{ modelKey, fields }] : [];
+  });
+}
 
 // ---------------------------------------------------------------------------
 // 归一与指纹
@@ -245,7 +269,7 @@ export function buildDocSources(input: {
 export const apimartPriceUrl = (modelKey: string): string => `https://api.apimart.ai/api/pricing/model?model=${encodeURIComponent(modelKey)}`;
 
 /** 真实目录的来源（生产入口）；重依赖放这里面懒加载，单测不用拉。 */
-export async function collectDocSources(): Promise<{ sources: DocSource[]; unsourced: UnsourcedModel[]; modelCount: number }> {
+export async function collectDocSources(): Promise<{ sources: DocSource[]; unsourced: UnsourcedModel[]; modelCount: number; priced: TokenPriced[] }> {
   const [{ applyBuiltinSeeds }, entry, { BUILTIN_VENDOR_SEEDS, isLocalSeed }] = await Promise.all([
     import("../electron/catalog/seedBuiltins.ts"),
     import("../electron/shared/modelArchetypes/entry.ts"),
@@ -260,7 +284,12 @@ export async function collectDocSources(): Promise<{ sources: DocSource[]; unsou
     isLocalVendor: (key) => localKeys.has(key),
     priceUrlFor: (m) => (m.vendorKey === "apimart" ? apimartPriceUrl(m.modelKey) : null),
   });
-  return { ...built, modelCount: state.models.length };
+  const priced = (state.models as unknown as SeedModelLike[]).flatMap((m) => {
+    if (m.vendorKey !== "apimart" || !m.tokenPricing) return [];
+    const { source: _source, ...declared } = m.tokenPricing as TokenPriced["declared"] & { source?: unknown };
+    return [{ modelKey: m.modelKey, declared }];
+  });
+  return { ...built, modelCount: state.models.length, priced };
 }
 
 // ---------------------------------------------------------------------------
@@ -276,6 +305,7 @@ export function compareDocs(input: {
   unsourced: readonly UnsourcedModel[];
   table: FingerprintTable;
   fetched: ReadonlyMap<string, FetchedDoc>;
+  priced?: readonly TokenPriced[];
 }): DriftResult {
   const items: DriftItem[] = [];
   const pendingFix: DriftResult["pendingFix"] = [];
@@ -334,6 +364,7 @@ export function compareDocs(input: {
     notComparable,
     newUnsourced,
     acknowledgedUnsourcedCount: input.unsourced.length - newUnsourced.length,
+    priceMismatches: findPriceMismatches(input.priced ?? [], input.fetched),
   };
 }
 
@@ -351,6 +382,7 @@ export function formatFullReport(result: DriftResult): string {
   const unreachable = result.items.filter((i) => i.status === "unreachable");
   const noBaseline = result.items.filter((i) => i.status === "no-baseline");
   lines.push(`来源地址 ${result.total} 个：没变 ${result.unchanged}（其中未逐项对账 ${result.unaudited}）· 无法比对 ${result.notComparable} · 变了 ${changed.length} · 今天没查成 ${unreachable.length} · 还没有基线 ${noBaseline.length}`);
+  for (const m of result.priceMismatches) lines.push(`价不一致 · apimart/${m.modelKey} · ${m.fields.map((f) => `${f.field} 登记 ${f.declared ?? "无"} → 现价 ${f.current ?? "无"}`).join("；")}`);
   for (const i of changed) {
     lines.push(`变了 · ${modelList(i.models)} · ${i.url} · 上次核对 ${i.lastCheckedAt || "未知"}`);
     for (const l of i.removed.slice(0, 6)) lines.push(`    - ${clip(l, 160)}`);
@@ -366,6 +398,10 @@ export function formatFullReport(result: DriftResult): string {
 }
 
 const SUMMARY_MAX_ITEMS = 8;
+
+/** 排在摘要最末：开工提示只留尾部，这一条不能被挤掉。 */
+const priceLine = (mismatches: readonly PriceMismatch[]): string[] =>
+  mismatches.length ? [`  ⚠️ 价不一致 ${mismatches.length} 个（登记价对不上公开价目接口；先跑 refresh-price-snapshot.mjs --text-only，再改 apimartTexts.ts）：${mismatches.map((m) => m.modelKey).join("、")}`] : [];
 
 /** 进开工提示的短版：一行总数 + 至多 8 条逐项 + 指向完整报告。变了 / 没查成 / 新缺口排前面。 */
 export function formatSummary(result: DriftResult, reportPath: string): string {
@@ -385,7 +421,7 @@ export function formatSummary(result: DriftResult, reportPath: string): string {
   for (const i of noBaseline) rows.push(`  没基线 ${modelList(i.models)} ${i.url}`);
   const shown = rows.slice(0, SUMMARY_MAX_ITEMS);
   const rest = rows.length - shown.length;
-  return [head, ...shown, ...(rest > 0 ? [`  …另有 ${rest} 项`] : []), `  完整报告：${reportPath}（有人核对后：pnpm run radar:docs -- --accept <verdicts.json>；表里更新前每天都会再报）`].join("\n");
+  return [head, ...shown, ...(rest > 0 ? [`  …另有 ${rest} 项`] : []), `  完整报告：${reportPath}（有人核对后：pnpm run radar:docs -- --accept <verdicts.json>；表里更新前每天都会再报）`, ...priceLine(result.priceMismatches)].join("\n");
 }
 
 // ---------------------------------------------------------------------------
@@ -599,7 +635,7 @@ async function main(): Promise<void> {
   const acceptFile = acceptIdx >= 0 ? args[acceptIdx + 1] : "";
   const fetchDoc: FetchDoc = offlineDir ? async (url) => fs.readFileSync(path.join(offlineDir, offlineSampleName(url)), "utf8") : fetchPublicDoc;
 
-  const { sources, unsourced } = await collectDocSources();
+  const { sources, unsourced, priced } = await collectDocSources();
   const fetched = await fetchAll(sources.map((s) => s.url), fetchDoc, offlineDir ? 0 : HOST_GAP_MS);
   const table = readFingerprintTable();
   if (!acceptFile) await confirmChanged({ sources, table, fetched, fetchDoc, gapMs: offlineDir ? 0 : HOST_GAP_MS });
@@ -612,7 +648,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const result = compareDocs({ sources, unsourced, table, fetched });
+  const result = compareDocs({ sources, unsourced, table, fetched, priced });
   const dir = modelRadarResultDir();
   fs.mkdirSync(dir, { recursive: true });
   const reportPath = path.join(dir, "doc-drift-latest.txt");

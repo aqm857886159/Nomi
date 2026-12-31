@@ -68,6 +68,15 @@ describe('clip audio semantics', () => {
     expect(resolvePreviewMediaVolume(clip({ muted: true }), 20, 0.8, false)).toBe(0)
   })
 
+  it('treats 0% (-60 dB) as true silence while keeping 1%, 50%, 100% unchanged', () => {
+    expect(gainFromDecibels(-60)).toBe(0)
+    expect(clipAudioGainAtFrame(clip({ gainDb: -60 }), 20)).toBe(0)
+    expect(resolvePreviewMediaVolume(clip({ gainDb: -60 }), 20, 1, false)).toBe(0)
+    expect(gainFromDecibels(-40)).toBeCloseTo(0.01, 6)
+    expect(gainFromDecibels(-6.02)).toBeCloseTo(0.5, 3)
+    expect(gainFromDecibels(0)).toBe(1)
+  })
+
   it('clamps clip gain dB and picks the loudest clip across a group', () => {
     expect(clampClipGainDb(-100)).toBe(-60)
     expect(clampClipGainDb(12)).toBe(0)

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { exitWithoutConfirmation, installQuitTeardown, registerQuitDrain, requestQuit, resetQuitRequest, resetQuitTeardownForTests, setRelaunchAfterExit } from "./quitTeardown";
+import { exitWithoutConfirmation, installQuitTeardown, registerQuitDrain, requestQuit, resetQuitRequest, resetQuitTeardownForTests, reopenAfterExit } from "./quitTeardown";
 import { openProjectAgentLane } from "../src/workbench/project/projectAgentLaneOpen";
 
 type Listener = (event: { preventDefault: () => void }) => void;
@@ -539,7 +539,7 @@ describe("quit teardown lifecycle", () => {
       installQuitTeardown(app, deps);
       registerQuitDrain("workspace-persistence", pending.drain);
       registerQuitDrain("workspace-persistence-critical", pending.drain, { critical: true, timeoutMs: 400 });
-      setRelaunchAfterExit(true);
+      reopenAfterExit();
       requestQuit({ exitCode: 1 });
       emit("will-quit");
       await vi.advanceTimersByTimeAsync(2900);
@@ -671,9 +671,7 @@ describe("quit teardown lifecycle", () => {
     expect(emit("will-quit")).not.toHaveBeenCalled();
   });
 
-  it("an updater-style quit (windows closed before before-quit) still drains and exits once", async () => {
-    // electron-updater quitAndInstall / Squirrel close windows first, then app.quit():
-    // before-quit arrives with no window left, then will-quit; the owner path is the same.
+  it("a quit whose windows closed before before-quit still drains and exits once", async () => {
     const { app, emit } = fakeApp();
     const calls: string[] = [];
     installQuitTeardown(app, recordingDeps(calls));
@@ -700,7 +698,7 @@ describe("quit teardown lifecycle", () => {
     expect(app.quit).toHaveBeenCalledOnce();
   });
 
-  it("relaunches once after exit only when the main-window owner asked for it, and an update install can withdraw it", async () => {
+  it("relaunches once after exit only when the main-window owner asked for it", async () => {
     const quiet = fakeApp();
     installQuitTeardown(quiet.app, recordingDeps([]));
     quiet.emit("before-quit");
@@ -711,22 +709,13 @@ describe("quit teardown lifecycle", () => {
     resetQuitTeardownForTests();
     const asked = fakeApp();
     installQuitTeardown(asked.app, recordingDeps([]));
-    setRelaunchAfterExit(true);
-    setRelaunchAfterExit(true);
+    reopenAfterExit();
+    reopenAfterExit();
     asked.emit("before-quit");
     asked.emit("will-quit");
     await vi.waitFor(() => expect(asked.app.exit).toHaveBeenCalledWith(0));
     expect(asked.app.relaunch).toHaveBeenCalledOnce();
     expect(asked.app.relaunch.mock.invocationCallOrder[0]).toBeLessThan(asked.app.exit.mock.invocationCallOrder[0]!);
-
-    resetQuitTeardownForTests();
-    const withdrawn = fakeApp();
-    installQuitTeardown(withdrawn.app, recordingDeps([]));
-    setRelaunchAfterExit(true);
-    setRelaunchAfterExit(false);
-    exitWithoutConfirmation("update-install");
-    await vi.waitFor(() => expect(withdrawn.app.exit).toHaveBeenCalledWith(0));
-    expect(withdrawn.app.relaunch).not.toHaveBeenCalled();
   });
 
   it.each([

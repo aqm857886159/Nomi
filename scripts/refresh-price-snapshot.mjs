@@ -3,7 +3,7 @@
 // 只做免费、不带密钥的 GET：读法复用 electron/catalog/apimartVendor.ts 的 publicPricing.listPath / modelPath，不另写抓取逻辑；
 // 响应经 electron/catalog/priceSnapshotNormalize.ts 归一成我们自己的行再入仓，不存供应商原始响应。
 // 加一家 = 在 ADAPTERS 里加一项（vendorKey → 价目地址 + 归一函数），不加第二套脚本。
-// 用法：node --import=tsx scripts/refresh-price-snapshot.mjs [--date YYYY-MM-DD]
+// 用法：node --import=tsx scripts/refresh-price-snapshot.mjs [--date YYYY-MM-DD] [--text-only]
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
@@ -107,6 +107,28 @@ async function apimart() {
     models,
   }
 }
+
+// 对话模型按 token 的价：原始返回只留算价要用的字段，`apimartLatestContracts.test.ts` 从它重算并对 apimartTexts.ts。
+// `--text-only` 只刷这一份，不碰图片 / 视频的价目快照。
+const textOut = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tests', 'fixtures', 'apimart', 'text-pricing-api.json')
+const TEXT_FIELDS = ['billing_type', 'source', 'price_factor', 'time_rate', 'time_pricing', 'rates', 'effective_rates', 'tier_count', 'tiers', 'limits']
+
+async function textPrices() {
+  const snapshot = JSON.parse(readFileSync(textOut, 'utf8'))
+  const models = {}
+  for (const id of snapshot.priced) {
+    const url = `${new URL(APIMART_VENDOR_SEED.publicPricing.modelPath, APIMART_VENDOR_SEED.baseUrl).href}?model=${encodeURIComponent(id)}`
+    const pricing = (await getJson(url))?.data?.pricing
+    if (!pricing?.rates) throw new Error(`${id} 没有按 token 的价`)
+    models[id] = Object.fromEntries(TEXT_FIELDS.flatMap((field) => (pricing[field] == null ? [] : [[field, pricing[field]]])))
+    await new Promise((resolve) => setTimeout(resolve, 1100))
+  }
+  writeFileSync(textOut, `${JSON.stringify({ ...snapshot, fetchedAt: asOf, models }, null, 2)}\n`)
+  console.log(`写入对话模型价目 ${snapshot.priced.length} 个，日期 ${asOf}；再跑 apimartLatestContracts.test.ts 看哪几行要改价`)
+}
+
+await textPrices()
+if (process.argv.includes('--text-only')) process.exit(0)
 
 const ADAPTERS = { apimart }
 // 只有适配器负责的供应商会刷新，其余保留原快照及核对日。

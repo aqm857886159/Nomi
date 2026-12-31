@@ -1,5 +1,6 @@
 // 看片结果：片段编号、从第几帧到第几帧、能用 / 坏 / 没看过、为什么。只写量得出来的。
 import type { NomiRenderClip, NomiRenderManifestV1 } from "./exportManifest";
+import { cleanFraming, framedVisibleFraction } from "../shared/timeline/clipFraming";
 import { filmGaps, isSoundTrack, shownClips, type FilmFinding, type FilmTextBox, type FrameRange } from "../shared/agentCapabilities/filmSheet";
 
 /** 一段素材量出来的事实，帧号都是时间轴上的。没量到的截写在 `unmeasured`。 */
@@ -40,10 +41,7 @@ function rowsFor(span: FrameRange & { clipId?: string }, notes: Note[]): FilmFin
 /** 画幅不符留出来的边。横竖混着放很常见，所以算能用，只把数字说出来。 */
 function framingNote(clip: NomiRenderClip, facts: ClipFacts, frame: { width: number; height: number }): Note[] {
   if (!facts.width || !facts.height) return [];
-  const { fit = "contain", scale = 1 } = (clip.transform ?? {}) as { fit?: string; scale?: number };
-  const pick = fit === "cover" ? Math.max : Math.min;
-  const factor = pick(frame.width / facts.width, frame.height / facts.height) * scale;
-  const filled = Math.min(1, (facts.width * factor) / frame.width) * Math.min(1, (facts.height * factor) / frame.height);
+  const filled = framedVisibleFraction(cleanFraming(clip.transform), frame.width, frame.height, facts.width, facts.height);
   if (1 - filled < BAR_AREA_LIMIT) return [];
   return [{ startFrame: clip.startFrame, endFrame: clip.endFrame, verdict: "usable", why: `${facts.width}x${facts.height} picture fills ${Math.round(filled * 100)}% of the ${frame.width}x${frame.height} frame, the rest is empty border` }];
 }

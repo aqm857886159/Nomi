@@ -13,6 +13,10 @@
     { "path": "src/workbench/generationCanvas/model/pushDownGrownCard.ts", "reason": "结果回来卡长高后谁该往下让：同一列、分组框整块、用户自己叠的不动、不进撤销栈，是 Nomi 画布摆放的领域规则；占地与间距用现有算法。" },
     { "path": "src/workbench/generationCanvas/store/makeRoomForGrownResult.ts", "reason": "结果回来卡长高后谁该往下让：同一列、分组框整块、用户自己叠的不动、不进撤销栈，是 Nomi 画布摆放的领域规则；占地与间距用现有算法。" },
     {
+      "path": "src/workbench/timeline/replaceClipWithTake.ts",
+      "reason": "镜头换一版时时间轴和剪辑节点上那一段怎么跟着换（位置和长度不动、比例和总长跟新版走）：Nomi 镜头与制作流程的领域语义。量素材复用现有 measureClip，落改动复用时间轴内核。"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/referencePlacementCore.ts",
       "reason": "连着的图落到模型哪一格、卡上和发出去各排第几：首尾帧、参考图、源视频的落槽语义是 Nomi 画布独有的领域规则，从原有两处收成一份，没有可接的通用库。"
     },
@@ -2271,6 +2275,10 @@
     {
       "path": "electron/workspace/workspacePaths.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
+    },
+    {
+      "path": "electron/workspace/workspaceFolderIpc.ts",
+      "reason": "项目工作区：只按项目编号找到项目文件夹（项目文件坏了、老项目没登记也找得到），打开目录、列文件、定位文件共用这一处；位置来自本机项目位置表这一盘上形态。"
     },
     {
       "path": "electron/workspace/workspaceProjectIdentity.ts",
@@ -9329,7 +9337,7 @@
     },
     {
       "id": "update-reminder-state",
-      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出时安装的排空项与「有没有活」判忙、跨重启记忆（横幅 ✕、首次版本亮点、上次没装上）、版本亮点清单和旧发版说明摘要、显示用小钩子",
+      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出最后一步装更新与「有没有活」判忙、跨重启记忆（横幅 ✕、首次版本亮点、上次没装上）、版本亮点清单和旧发版说明摘要、显示用小钩子",
       "status": "justified",
       "paths": [
         "electron/shared/updateReminder.ts",
@@ -9339,7 +9347,6 @@
         "electron/update/installOnQuit.ts",
         "electron/update/updateBusyGate.ts",
         "electron/update/updateReminderStore.ts",
-        "electron/update/installGate.ts",
         "src/ui/app-shell/useRunningTaskCount.ts",
         "src/ui/app-shell/useUpdateLocale.ts"
       ],
@@ -9353,7 +9360,7 @@
           "source": "node_modules/electron-updater/out/DownloadedUpdateHelper.d.ts"
         },
         {
-          "name": "electron-updater 自带的退出即装（autoInstallOnAppQuit）在库内部订阅 quit 事件，绕开 Nomi 的退出唯一 owner，也无法按在途工作拦截，所以关掉、改走 owner 排空项",
+          "name": "electron-updater 自带的退出即装（autoInstallOnAppQuit）在库内部订阅 quit 事件，绕开 Nomi 的退出唯一 owner，也无法按在途工作拦截，所以关掉、改成 owner 的最后一步",
           "source": "node_modules/electron-updater/out/BaseUpdater.js:69-90"
         },
         {
@@ -10548,7 +10555,8 @@
         "src/workbench/timeline/TimelineTransitionPicker.tsx",
         "src/workbench/timeline/openTransitionPicker.ts",
         "src/workbench/timeline/timelineTransition.ts",
-        "src/workbench/timeline/timelineVisualFeedback.ts"
+        "src/workbench/timeline/timelineVisualFeedback.ts",
+        "electron/shared/timeline/transitionRules.ts"
       ],
       "alternativesChecked": [
         {
@@ -10647,7 +10655,8 @@
       "paths": [
         "src/workbench/preview/previewAudioOutput.ts",
         "src/workbench/preview/usePreviewBgmPlayback.ts",
-        "src/workbench/timeline/clipAudio.ts"
+        "src/workbench/timeline/clipAudio.ts",
+        "electron/shared/timeline/clipAudio.ts"
       ],
       "alternativesChecked": [
         {
@@ -10681,7 +10690,10 @@
         "src/workbench/timeline/clipFraming.ts",
         "src/workbench/timeline/framingTarget.ts",
         "src/workbench/timeline/overlayTransform.ts",
-        "src/workbench/timeline/timelineClipPreview.ts"
+        "src/workbench/timeline/timelineClipPreview.ts",
+        "electron/shared/timeline/clipFraming.ts",
+        "electron/shared/timeline/mediaFrames.ts",
+        "src/workbench/preview/PreviewScreeningStage.tsx"
       ],
       "alternativesChecked": [
         {
