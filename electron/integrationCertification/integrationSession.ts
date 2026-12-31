@@ -26,7 +26,7 @@ import {
 } from "./integrationSessionTerminal";
 import type { TerminalReaper } from "../providerAdapter/terminalGuarantee";
 import { adapterDraftFromProposal, compileRequestFor } from "./integrationAdapterContract";
-import type { IntegrationHandoff } from "./handoffQueue";
+import type { HandoffRequest, IntegrationHandoff } from "./handoffQueue";
 import { enqueueIntegrationHandoff, retireIntegrationHandoffs } from "./handoffQueue";
 import { mutateCatalog, readCatalog, normalizeProviderKind } from "../catalog/catalogStore";
 import { decryptStoredApiKeyRecord } from "../catalog/secrets";
@@ -54,12 +54,8 @@ import {
   readIntegrationSessionState,
   safeCertificationFailureCode,
 } from "./integrationSessionRecord";
-import {
-  assertRecord,
-  rejectWorkflowKeys,
-  sanitizeWorkflowBinding,
-  sanitizeWorkflowEnumOptions,
-} from "./integrationWorkflowBinding";
+import { assertRecord, rejectWorkflowKeys } from "./integrationWorkflowBinding";
+import { id, MAX_WORKFLOW, submittedWorkflow, text, type ComfyWorkflowSubmission } from "./integrationSessionInput";
 import { certificationModeOperationKey } from "./modeIdentity";
 import { discoverAndPersistHttpCandidates } from "./httpModelDiscovery";
 import { comfyHistoryOf, comfyOrigin } from "./integrationSessionComfyHistory";
@@ -161,7 +157,7 @@ type Dependencies = {
   /** 「Nomi 自己有没有文本模型可以拿来读文档」。默认问真实 catalog；测试注入布尔。 */
   compilerAvailable?: () => boolean;
   /** Durable UI handoff sink. The session service never emits an event-only handoff. */
-  enqueueHandoff?: (input: Omit<IntegrationHandoff, "requestId" | "createdAt">) => unknown;
+  enqueueHandoff?: (input: HandoffRequest) => unknown;
   retireHandoff?: (sessionId: string, target: IntegrationHandoff["target"]) => unknown;
   now?: () => string;
   /** Durable reservation for native ComfyUI certification submissions. */
@@ -395,8 +391,6 @@ export function installRuntimeIntegrationSessionService(service: IntegrationSess
   singleton = service;
   return service;
 }
-const MAX_TEXT = 64 * 1024;
-const MAX_WORKFLOW = 2 * 1024 * 1024;
 const WRITE_STAGES = new Set<IntegrationStage>([
   ...INTEGRATION_STAGES.filter(
     (stage) => !["certifying", "committing", "completed", "partial", "failed", "cancelled"].includes(stage),
@@ -408,15 +402,6 @@ function digest(value: unknown): string {
 }
 function clone<T>(value: T): T {
   return structuredClone(value);
-}
-function text(value: unknown, name: string, max = MAX_TEXT): string {
-  if (typeof value !== "string" || value.trim().length === 0 || value.length > max) throw new Error(`Invalid ${name}`);
-  return value.trim();
-}
-function id(value: unknown, name: string): string {
-  const normalized = text(value, name, 160);
-  if (!/^[A-Za-z0-9._-]+$/.test(normalized)) throw new Error(`Invalid ${name}`);
-  return normalized;
 }
 
 function integrationContractDigest(session: IntegrationSession, idempotencyKey: string): string {
@@ -487,8 +472,9 @@ export class IntegrationSessionService {
   private read(): PersistedState {
     return readIntegrationSessionState(this.filePath, (state) => this.save(this.filePath, state));
   }
-  private persist(): void {
-    persistIntegrationSessionState(this.state, (state) => this.save(this.filePath, state));
+  private persist(next = this.state): void {
+    persistIntegrationSessionState(next, (state) => this.save(this.filePath, state));
+    this.state = next;
   }
   /**
    * A submitted ComfyUI prompt is never safe to create again. When a durable
@@ -614,13 +600,13 @@ export class IntegrationSessionService {
    * 并给他一个亲手开跑的地方。只对 Nomi 自己拥有的会话发——外部宿主的会话由驱动 Agent
    * 直接调 start，给它发交接单等于在 Nomi 里放一个按下去必然 owner_mismatch 的按钮。
    *
-   * 放在 `mutate` 这一层而不是各条转场里：进这一档的路有三条（HTTP 提方案 / 补答案 /
-   * ComfyUI 提工作流），分头发迟早漏一条（P2 修在最早的共享边界）。
+   * 完整工作流在 begin 直接就绪，分步接入在 mutate 转为就绪。两者在持久化成功后从这里递单。
    */
   private announceReadyToCertify(session: IntegrationSession): void {
     if (session.ownerClientId !== "nomi") return;
     this.deps.enqueueHandoff?.({
       target: "verification",
+      ...(session.kind === "comfyui-workflow" ? { reusePending: true } : {}),
       sessionId: session.id,
       revision: session.revision,
       ownerClientId: session.ownerClientId,
@@ -687,18 +673,6 @@ export class IntegrationSessionService {
     return { sessions: ranked.slice(0, limit).map((entry) => this.get(entry.id, owner)) };
   }
 
-  /** 同一个接入目标的未完成会话（同 owner + 同 kind + 同 baseUrl）。 */
-  private resumableFor(owner: CapabilityOriginHost, kind: IntegrationKind, baseUrl?: string): IntegrationSession | undefined {
-    if (!baseUrl) return undefined;
-    return this.state.sessions.find(
-      (entry) =>
-        entry.ownerClientId === owner &&
-        entry.kind === kind &&
-        !isTerminalIntegrationStage(entry.stage) &&
-        String(entry.config.baseUrl || "").replace(/\/+$/, "") === baseUrl,
-    );
-  }
-
   begin(
     input: {
       kind: IntegrationKind;
@@ -711,6 +685,7 @@ export class IntegrationSessionService {
       authHeader?: string;
       authQueryParam?: string;
       providerKind?: string;
+      comfyWorkflow?: ComfyWorkflowSubmission & { vendorKey: string };
     },
     owner: CapabilityOriginHost,
   ): IntegrationSessionProjection {
@@ -734,10 +709,15 @@ export class IntegrationSessionService {
       if (!AUTH_FIELD_NAME.test(normalized)) throw new Error(`Invalid ${field}`);
       return normalized;
     };
-    const resumable = this.resumableFor(owner, input.kind, baseUrl);
-    if (resumable) return this.get(resumable.id, owner);
+    const open = this.state.sessions.filter((entry) =>
+      entry.ownerClientId === owner && entry.kind === input.kind && !isTerminalIntegrationStage(entry.stage));
+    if (input.kind === "http-api-provider" && baseUrl) {
+      const found = open.find((entry) => String(entry.config.baseUrl || "").replace(/\/+$/, "") === baseUrl);
+      if (found) return this.get(found.id, owner);
+    }
+    const submission = input.kind === "comfyui-workflow" && input.comfyWorkflow;
     const timestamp = (this.deps.now || (() => new Date().toISOString()))();
-    const config = {
+    const config: IntegrationSession["config"] = {
       name,
       ...(baseUrl ? { baseUrl } : {}),
       ...(input.authType ? { authType: input.authType } : {}),
@@ -748,7 +728,18 @@ export class IntegrationSessionService {
       ...(input.providerKind ? { providerKind: text(input.providerKind, "providerKind", 80) } : {}),
       ...(input.docs ? { docs: text(input.docs, "docs") } : {}),
       ...(input.clientRequestId ? { clientRequestId: text(input.clientRequestId, "clientRequestId", 200) } : {}),
+      ...(submission ? submittedWorkflow(submission) : {}),
     };
+    // HTTP 可按连接续接。工作流的地址只能说明发到哪里，不能代表用户提交的是同一份稿。
+    if (submission) config.clientRequestId = `comfy:${digest([submission.vendorKey, config])}`;
+    const configDigest = digest(config);
+    if (submission) {
+      const existing = open.find((entry) => entry.configDigest === configDigest && digest(entry.config) === configDigest);
+      if (existing) {
+        if (existing.stage === "ready_to_certify") this.announceReadyToCertify(existing);
+        return this.get(existing.id, owner);
+      }
+    }
     const session: IntegrationSession = {
       schemaVersion: 1,
       id: `integration-${crypto.randomUUID()}`,
@@ -756,8 +747,8 @@ export class IntegrationSessionService {
       ownerClientId: owner,
       capabilityDigest: digest({ owner, kind: input.kind }),
       kind: input.kind,
-      stage: "draft",
-      configDigest: digest(config),
+      stage: submission ? "ready_to_certify" : "draft",
+      configDigest,
       credentialStatus: "missing",
       unresolvedFields: [],
       createdAt: timestamp,
@@ -776,9 +767,8 @@ export class IntegrationSessionService {
     }
     // 容量闸：persist 会挤掉最旧的终态会话，但**挤不动非终态**；全是没做完的活时只能当场拒绝。
     assertIntegrationSessionCapacity(this.state.sessions, session);
-    this.state.sessions.push(session);
-    this.state.revision += 1;
-    this.persist();
+    this.persist({ ...this.state, revision: this.state.revision + 1, sessions: [...this.state.sessions, session] });
+    if (submission) this.announceReadyToCertify(session);
     return this.projection(session);
   }
   openCredentials(
@@ -942,13 +932,7 @@ export class IntegrationSessionService {
     options: { enumOptions?: unknown; modelKey?: unknown; uiWorkflow?: unknown } = {},
   ): IntegrationSessionProjection {
     return this.mutate(sessionId, expectedRevision, owner, (session) => {
-      const value = text(workflow, "workflow", MAX_WORKFLOW);
-      session.config.workflow = value;
-      session.config.workflowBinding = sanitizeWorkflowBinding(binding);
-      session.config.workflowEnumOptions = sanitizeWorkflowEnumOptions(options.enumOptions);
-      if (options.modelKey !== undefined) session.config.modelKey = id(options.modelKey, "modelKey");
-      if (options.uiWorkflow !== undefined)
-        session.config.uiWorkflow = text(options.uiWorkflow, "uiWorkflow", MAX_WORKFLOW);
+      Object.assign(session.config, submittedWorkflow({ ...options, workflow, binding }));
       session.configDigest = digest(session.config);
       session.stage = "needs_input";
     });

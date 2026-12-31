@@ -33,29 +33,17 @@ export function registerIntegrationSessionIpc(service: IntegrationSessionService
       const owned = readCatalog().models.some((model) => model.vendorKey === vendorKey && model.modelKey === modelKey);
       if (!owned) throw new Error("ComfyUI workflow does not belong to the selected connection");
     }
-    const created = service.begin({
+    // 这是一次完整提交。会话收到所有字段才判断是否重试，不能先按地址借用另一份稿。
+    return service.begin({
       kind: "comfyui-workflow",
       name: String(payload.name || "ComfyUI workflow"),
       baseUrl: String(vendor.baseUrlHint || ""),
-    }, "nomi");
-    const submitted = service.submitWorkflow(
-      created.id,
-      created.revision,
-      "nomi",
-      String(payload.workflow || ""),
-      payload.binding,
-      {
-        ...(payload.enumOptions !== undefined ? { enumOptions: payload.enumOptions } : {}),
-        ...(modelKey ? { modelKey } : {}),
-        ...(typeof payload.uiWorkflow === "string" && payload.uiWorkflow
-          ? { uiWorkflow: payload.uiWorkflow }
-          : {}),
+      comfyWorkflow: {
+        vendorKey, modelKey, workflow: String(payload.workflow || ""), binding: payload.binding,
+        enumOptions: payload.enumOptions,
+        uiWorkflow: typeof payload.uiWorkflow === "string" && payload.uiWorkflow ? payload.uiWorkflow : undefined,
       },
-    );
-    // resolveInput 把会话推到 `ready_to_certify`，会话服务在那一刻自己递交接单（见
-    // integrationSession.announceReadyToCertify）。这里不再签发花费挑战：自检不花钱。
-    const ready = service.resolveInput(submitted.id, submitted.revision, "nomi", {});
-    return service.get(ready.id);
+    }, "nomi");
   });
   ipcMain.handle("nomi:integration-session:credential", async (event, raw: unknown) => {
     assertTrustedSender(event);
