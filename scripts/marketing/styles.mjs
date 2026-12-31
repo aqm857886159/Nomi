@@ -271,10 +271,13 @@ export const filmFrameCss = `
 .loop-toggle.is-held > svg + svg { display: block; }
 `
 
-/** 价钱：三个例子的大数字、单价表（首页和价格页共用；金额只由 prices.mjs 渲染）。 */
+/** 价钱：几个例子的大数字、单价表（首页和价格页共用；金额只由 prices.mjs 渲染）。 */
 export const priceCss = `
-.price-examples > ul { list-style: none; padding: 0; }
-.price-examples .card { gap: var(--space-3); }
+.price-examples > ul { grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; padding: 0; }
+@media (max-width: 960px) { .price-examples > ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.price-examples .card { gap: var(--space-3); padding: var(--space-4) var(--space-3); }
+@media (max-width: 760px) { .price-examples > ul { gap: var(--space-3); } }
+@media (max-width: 360px) { .price-examples > ul { grid-template-columns: minmax(0, 1fr); } }
 .price-basis { margin-top: var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
 .price-table > .note { margin-top: var(--space-3); }
 .price-table table { table-layout: fixed; }

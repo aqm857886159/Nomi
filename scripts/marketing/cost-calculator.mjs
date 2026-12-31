@@ -4,7 +4,7 @@ import { renderPhonebar } from './library/phonebar.mjs'
 import { note } from './note.mjs'
 import {
   CALCULATOR_CATALOG,
-  CALCULATOR_CHECKED,
+  PRICE_CHECKED,
   CALCULATOR_DEFAULT_STATE,
   CALCULATOR_PRESETS,
   calculatorInput,
@@ -127,7 +127,7 @@ export function renderPriceCalculator(locale, { catalog = CALCULATOR_CATALOG, st
     return [total, (total % 60 ? copy.words.seconds : total === 60 ? copy.words.seconds : copy.words.minutes).replace('{n}', total % 60 || total === 60 ? total : total / 60)]
   })
 
-  return `<section class="calc" aria-label="${escapeAttr(copy.region)}" data-price-calculator data-checked="${CALCULATOR_CHECKED}" data-board="calculator.panel">
+  return `<section class="calc" aria-label="${escapeAttr(copy.region)}" data-price-calculator data-checked="${PRICE_CHECKED}" data-board="calculator.panel">
   <div class="card calc-form">
     <div class="cols">
       <div class="calc-row">

@@ -9,8 +9,8 @@ import { shared } from './content.mjs'
 import { renderPriceCalculator } from './cost-calculator.mjs'
 import {
   CALCULATOR_CATALOG,
-  CALCULATOR_CHECKED,
   CALCULATOR_DEFAULT_STATE,
+  OFFICIAL_PRICE_CHECKED,
   PRICE_CHECKED,
   buildCalculatorCatalog,
   calculatorInput,
@@ -47,8 +47,8 @@ test('一打开就算好一条 30 秒的：低清试两次、1080p 出一次、�
     const html = renderCalculatorPage(locale, runtimeFacts)
     const shown = [...html.matchAll(/data-calc-total(?: aria-live="polite")?>([^<]+)</g)].map((match) => match[1])
     assert.deepEqual(shown, Array(2).fill(`$${total.toFixed(2)}`), `${locale}: 结果卡和手机底条各写一次总价`)
-    assert.ok(html.includes(`data-checked="${CALCULATOR_CHECKED}"`), locale)
-    assert.ok(!html.includes(PRICE_CHECKED), `${locale}: 不混进另一个日期 ${PRICE_CHECKED}`)
+    assert.ok(html.includes(`data-checked="${PRICE_CHECKED}"`), locale)
+    assert.ok(!html.includes(OFFICIAL_PRICE_CHECKED), `${locale}: 不混进另一个日期 ${OFFICIAL_PRICE_CHECKED}`)
     assert.ok(!html.includes('priceSnapshot.json'), `${locale}: 不露内部文件名`)
   }
 })

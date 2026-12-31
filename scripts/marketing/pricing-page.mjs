@@ -27,7 +27,7 @@ const zhCN = {
   path: '/pricing',
   meta: {
     title: '价格透明与参考价表：零订阅费与 APIMart 公开价对照｜Nomi',
-    description: `Nomi 不收订阅费、不抽成、不卖点数。核对 APIMart 公开价与厂商官方价对照表（${PRICE_CHECKED}），查看每镜预估规则、免费路由与公开出处。`,
+    description: `Nomi 不收订阅费、不抽成、不卖点数。APIMart 公开价（${PRICE_CHECKED} 核对）与厂商官方价对照，查看每镜预估规则、免费路由与公开出处。`,
     imageAlt: 'Nomi 价格透明与参考价表',
   },
   crumbs: ['首页', '价格'],
@@ -44,7 +44,7 @@ const english = {
   path: '/en/pricing',
   meta: {
     title: 'Transparent Pricing & Public Reference Rates | Nomi',
-    description: `Nomi charges zero subscription and zero platform fee. Verified APIMart rates vs official vendor pricing (${PRICE_CHECKED}), pre-run estimates, and free local routes.`,
+    description: `Nomi charges zero subscription and zero platform fee. APIMart rates checked ${PRICE_CHECKED} vs official vendor pricing, pre-run estimates, and free local routes.`,
     imageAlt: 'Nomi transparent pricing reference',
   },
   crumbs: ['Home', 'Pricing'],
@@ -61,7 +61,7 @@ const japanese = {
   path: '/ja/pricing',
   meta: {
     title: 'Nomiの料金 | AI動画・画像生成の費用とモデル別の参考価格',
-    description: `Nomiの月額料金と手数料は無料です。各社の公式料金とAPIMartの公開料金を比較し、生成前に費用を見積もる方法と無料で試す方法を紹介します（${PRICE_CHECKED}確認）。`,
+    description: `Nomiの月額料金と手数料は無料です。各社の公式料金とAPIMartの公開料金を比較し、生成前に費用を見積もる方法と無料で試す方法を紹介します（APIMartは${PRICE_CHECKED}確認）。`,
     imageAlt: 'モデル別の生成料金と見積もり',
   },
   crumbs: ['ホーム', '料金'],
@@ -102,7 +102,7 @@ ${renderFilmShowcase({ filmKey: 'ember', locale, id: 'look-test' })}
     <h2>${escapeText(page.tableTitle)}</h2>
     ${renderAllPricesTable(locale, (slug) => localizedPath(locale, `/models/${slug}`))}
     <details class="attribution">
-      <summary>${escapeText(page.sources)} · ${PRICE_CHECKED}</summary>
+      <summary>${escapeText(page.sources)}</summary>
       <ul class="bullets">${sources}</ul>
     </details>
   </div>

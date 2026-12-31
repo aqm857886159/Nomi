@@ -4,7 +4,7 @@ import { Marked } from 'marked'
 import { downloadUrls } from '../downloads.mjs'
 import {
   METASO_PRICING_BY_SLUG,
-  PRICE_CHECKED,
+  MODEL_PRICE_CHECKED,
   apimartMaxDuration,
   estimateVideo10s1080p,
   getMetasoPricing,
@@ -469,7 +469,7 @@ export function renderBottomBandAndSources({
   const dates = [
     editorial.checkedAt,
     worksSelection.checkedAt,
-    priceEntry ? PRICE_CHECKED : null,
+    priceEntry ? MODEL_PRICE_CHECKED : null,
     metasoEntry?.checkedAt,
     ...resolvedEvaluations.map((e) => e.date).filter(Boolean),
   ].filter(Boolean).sort()

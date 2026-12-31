@@ -23,12 +23,12 @@ import { fileURLToPath } from 'node:url'
 import { listIndexableHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
 import {
   CALCULATOR_ALLOWED_AMOUNTS,
-  CALCULATOR_CHECKED,
   CALCULATOR_ESTIMATE_NOTES,
   buildMetasoPageAllowedAmounts,
   getMetasoPricing,
   METASO_TABLE_PRICE_NOTES,
   MODEL_PAGE_ALLOWED_AMOUNTS,
+  MODEL_PRICE_CHECKED,
   MODEL_PRICE_ESTIMATE_PATTERN,
   MODEL_TABLE_PRICE_NOTES,
   PRICE_AMOUNTS,
@@ -109,7 +109,7 @@ function checkAmountDecimals(rawAmount, label, problems, { allowIntegerAxisTicks
 function checkModelBlocks(html, regex, label, requiredNotes, problems, { allowIntegerAxisTicks = false } = {}) {
   for (const [block] of html.matchAll(regex)) {
     const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
-    if (checked !== PRICE_CHECKED) problems.push(`${label}核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
+    if (checked !== MODEL_PRICE_CHECKED) problems.push(`${label}核对日期是 ${checked ?? '（没写）'}，应为 ${MODEL_PRICE_CHECKED}`)
     const text = visibleText(block)
     if (requiredNotes === MODEL_PRICE_ESTIMATE_PATTERN ? !requiredNotes.test(text) : !Object.values(requiredNotes).some((note) => text.includes(note))) {
       problems.push(`${label}缺「预估」标注${requiredNotes === MODEL_PRICE_ESTIMATE_PATTERN ? '' : '（或核对日期）'}`)
@@ -141,7 +141,7 @@ export function priceBlockProblems(html) {
   }
   for (const [block] of [...html.matchAll(CALCULATOR_BLOCK), ...html.matchAll(SNAPSHOT_BREAKDOWN_BLOCK)]) {
     const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
-    if (checked !== CALCULATOR_CHECKED) problems.push(`计算器核对日期是 ${checked ?? '（没写）'}，应为 ${CALCULATOR_CHECKED}`)
+    if (checked !== PRICE_CHECKED) problems.push(`计算器核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)
     const text = visibleText(block)
     if (!Object.values(CALCULATOR_ESTIMATE_NOTES).some((note) => text.includes(note))) problems.push('计算器缺「核对日期 + 实际以扣费为准」声明')
     for (const [amount] of text.matchAll(AMOUNT)) {
