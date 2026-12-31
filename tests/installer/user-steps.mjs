@@ -147,8 +147,11 @@ export async function seedWork({ settingsDir, projectsDir } = {}) {
       await shot('ready')
       await win.evaluate(({ id, prompt, actions }) => {
         const restart = [...globalThis.document.querySelectorAll(actions)].at(-1)
-        globalThis.__nomiCanvasStore.getState().updateNode(id, { prompt })
-        restart.click()
+        // 先让这次问话回去再动手：一点下去软件就关，问话会断在半路。
+        globalThis.setTimeout(() => {
+          globalThis.__nomiCanvasStore.getState().updateNode(id, { prompt })
+          restart.click()
+        }, 0)
       }, { id: SHOT, prompt: EDITED_PROMPT, actions: UPDATE_ACTIONS })
     },
     /** 盘上那份项目：最后改的那句在，生成的图也在、一个字节不差。 */
