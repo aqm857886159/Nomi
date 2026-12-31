@@ -10,6 +10,8 @@
   ],
   "enforceFrom": "2026-10-08",
   "domainRoots": [
+    { "path": "src/workbench/generationCanvas/model/pushDownGrownCard.ts", "reason": "结果回来卡长高后谁该往下让：同一列、分组框整块、用户自己叠的不动、不进撤销栈，是 Nomi 画布摆放的领域规则；占地与间距用现有算法。" },
+    { "path": "src/workbench/generationCanvas/store/makeRoomForGrownResult.ts", "reason": "结果回来卡长高后谁该往下让：同一列、分组框整块、用户自己叠的不动、不进撤销栈，是 Nomi 画布摆放的领域规则；占地与间距用现有算法。" },
     {
       "path": "src/workbench/generationCanvas/runner/referencePlacementCore.ts",
       "reason": "连着的图落到模型哪一格、卡上和发出去各排第几：首尾帧、参考图、源视频的落槽语义是 Nomi 画布独有的领域规则，从原有两处收成一份，没有可接的通用库。"
