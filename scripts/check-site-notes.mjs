@@ -13,7 +13,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { listHtmlFiles, readRelative, repoRoot as defaultRoot, rootFromArgs } from './marketing/html-scan.mjs'
-import { readJsonAtRevision, resolveMergeBase } from './lib/walkthroughBaselineGuard.mjs'
+import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 import { startStaticServer } from './check-site-orphan-lines.mjs'
 import { isGeneratedPage } from './check-site-layout.mjs'
 import { noteShrunk } from './lib/baselineCompare.mjs'
@@ -84,10 +84,9 @@ export function sourceProblems(root = defaultRoot) {
   return problems
 }
 
-/** 基线只减不增：已有页面不得高于 merge-base；新登记页面只能是 0。before 为 undefined = 首发；null = 拿不到 merge-base。 */
+/** 基线只减不增：已有页面不得高于 merge-base；新登记页面只能是 0。before 为 undefined = 首发。 */
 export function growthProblems(now, before) {
   if (before === undefined) return []
-  if (before === null) return Object.values(now).some((n) => n > 0) ? ['拿不到 merge-base，核对不了说明小字基线只减不增：先 git fetch origin main 再跑'] : []
   const problems = []
   for (const [page, count] of Object.entries(now)) {
     if (page in before) { if (count > before[page]) problems.push(`${page}：基线从 ${before[page]} 上调到 ${count}（只减不增）`) }
@@ -137,8 +136,7 @@ export { measureSmallText }
 export function main({ root = rootFromArgs(), log = console.log, error = console.error } = {}) {
   const baseline = loadBaseline(root)
   const pages = Object.fromEntries(listHtmlFiles(root).map((file) => [file.replace(/^marketing/, ''), readRelative(root, file)]).filter(([page]) => isGeneratedPage(page)))
-  const base = resolveMergeBase(root)
-  const before = base ? (readJsonAtRevision(root, base, NOTE_BASELINE_FILE)?.pages ?? undefined) : null
+  const before = jsonAtRevision(root, baseRevision(root), NOTE_BASELINE_FILE)?.pages
   const problems = [...pageProblems(pages, baseline), ...sourceProblems(root), ...growthProblems(baseline, before)]
   return { baseline, pages: Object.keys(pages), problems, log, error, root }
 }

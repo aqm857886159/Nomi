@@ -569,9 +569,10 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
     ])
     expect(users(/from '\.\/sendCostFormat'|from '\.\.\/spend\/sendCostFormat'/)).toEqual([
       button,
+      'src/workbench/generationCanvas/spend/MultiShotContractSummary.tsx',
       // 一批的按单位合计（A2.1）：批量条和「开始生成」确认卡共用这一格，印字同样只经格式化出口。
       'src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx',
-      // 确认卡的展示合计（priceTotalsForDisplay）与多镜整批金额（formatBatchMoneyAmount，#81）都走唯一格式出口，不自己格式化数字。
+      // 开拍前几张确认卡上的数（approvalPointsText）和展示合计都走这一个出口，不自己格式化数字。
       'src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx',
       'src/workbench/generationCanvas/spend/sendCostLowBalance.ts',
       // 拆解表底那一行（一条片子一共多少）：几段的数和总数都由 priceLinesText 印。

@@ -23,7 +23,7 @@
 //
 // 用法：pnpm run build && node tests/ux/deconstruction-interrupted-recovery.walk.mjs
 // 产出：系统临时目录下的 shots/*.png
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { buildShotTableVisionWorld } from './_shotTableVisionWorld.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,12 +35,7 @@ import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const root = makeTempDir('nomi-deconstruction-interrupted-recovery-')
-const settingsDir = path.join(root, 'settings')
-const projectsDir = path.join(root, 'projects')
-const userDataDir = path.join(root, 'user')
 const shotsDir = walkEvidenceDir()
-for (const dir of [settingsDir, projectsDir, userDataDir]) fs.mkdirSync(dir, { recursive: true })
 process.env.EVIDENCE_DIR = shotsDir
 
 const FIXTURE = path.join(repoRoot, 'tests/ux/fixtures/fixture-video.mp4')
@@ -76,7 +71,9 @@ async function reopenProjectCanvas(win) {
   await win.waitForFunction(() => Boolean(window.__nomiCanvasStore), undefined, { timeout: DEFAULT_TIMEOUT_MS })
 }
 
-let { app, win } = await launchNomiApp({ name: 'deconstruction-interrupted-recovery', userDataDir, settingsDir, projectsDir, settleMs: 0 })
+// 两次启动用同一份隔离目录和读图模型，冷重启不能重建项目或补写配置。
+const world = buildShotTableVisionWorld()
+let { app, win } = await launchNomiApp({ name: 'deconstruction-interrupted-recovery', world, settleMs: 0 })
 const snap = (name) => screenshotSettled(win, { path: path.join(shotsDir, `${name}.png`) })
 
 try {
@@ -130,7 +127,7 @@ try {
   try { await app.close() } catch {}
 
   // ── 冷重启：真 hydrate（真 project.json + 真事件尾巴重放）。──
-  ;({ app, win } = await launchNomiApp({ name: 'deconstruction-interrupted-recovery-restart', userDataDir, settingsDir, projectsDir, settleMs: 0 }))
+  ;({ app, win } = await launchNomiApp({ name: 'deconstruction-interrupted-recovery-restart', world, settleMs: 0 }))
   const restartedWindow = await app.browserWindow(win)
   await restartedWindow.evaluate((window) => window.setBounds({ x: 0, y: 0, width: 1680, height: 1020 }))
   await reopenProjectCanvas(win)
@@ -148,6 +145,11 @@ try {
 
   const restarted = win.locator(`[data-testid="shot-table-node"][data-node-id="${seeded.tableId}"]`)
   await proveProbe(restarted, '重启后分镜表节点还在（证据没丢）')
+  const source = await win.evaluate(id => window.__nomiCanvasStore.getState().nodes
+    .find(node => node.id === id)?.meta?.shotTable?.source, seeded.tableId)
+  expect(source, '保留原视频引用，冷启动后才收敛为中断').toMatchObject({
+    sourceNodeId: seeded.videoId, status: 'interrupted',
+  })
 
   // ① 进行中那句话不许再出现。
   await expectAbsent(restarted.getByText(RUNNING_PHRASE, { exact: false }), {
@@ -183,6 +185,7 @@ try {
   await expectVisible(enNotice, 'English 下中断说明不见了')
   await expect(enNotice).toContainText(INTERRUPTED_PHRASE_EN)
   await expect(restart).toHaveText(uiText('en', 'shotTable.node.deconstruct'))
+  await expect(restart).toBeEnabled()
   check(true, 'R15：English 下中断说明与找回入口都是英文')
   await snap('03-after-restart-interrupted-en')
   // 拍完切回中文，不把用户的界面留在英文。
@@ -193,6 +196,7 @@ try {
   await expect(win.locator('[data-settings-dialog]')).toBeHidden()
 } finally {
   try { await app.close() } catch {}
+  world.cleanup()
 }
 
 console.log(`\n截图：${shotsDir}`)

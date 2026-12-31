@@ -304,8 +304,10 @@ export async function renderLabTileToText(screenId: string, state: LabState): Pr
         await nextMacrotask()
       })
       const pendingResize = ((globalThis as Record<string, unknown>).__nomiLabPendingResize as (() => number) | undefined)?.() ?? 0
-      const ready = pendingResize === 0 && designLabHoldCount() === 0 && pendingSuspenseBoundaryCount(host) === 0
-      if (!ready) {
+      const suspense = pendingSuspenseBoundaryCount(host)
+      if (pendingResize !== 0 || designLabHoldCount() !== 0 || suspense !== 0) {
+        // 冷加载的节点模块可能慢于整轮 setImmediate。只在 Suspense 显示占位时等真实导入。
+        if (suspense) await act(async () => { await vi.dynamicImportSettled() })
         if (turn === 5 || turn === 15) {
           await act(async () => { vi.advanceTimersByTime(600) })
         }
@@ -323,6 +325,9 @@ export async function renderLabTileToText(screenId: string, state: LabState): Pr
     }
 
     if (renderError) throw renderError
+    if (pendingSuspenseBoundaryCount(host) !== 0) {
+      throw new Error(`样张格 ${screenId}/${state.id} 尚未加载完成，不能把占位内容锁进快照`)
+    }
     const bodyText = serializeTileDom(shot, document.body)
     if (!bodyText.trim()) {
       throw new Error(`样张格 ${screenId}/${state.id} 在 jsdom 里未渲染出可见内容`)

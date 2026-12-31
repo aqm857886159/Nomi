@@ -104,7 +104,7 @@
   },
   "electron/assets/uploadContentStore.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 11
+      "count": 10
     }
   },
   "electron/capabilityCore/apimartGenerationProvider.ts": {
@@ -1856,11 +1856,6 @@
   },
   "tests/ux/pr720-ux-geometry.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/production-flow-fixes.walk.mjs": {
-    "no-control-regex": {
       "count": 1
     }
   },

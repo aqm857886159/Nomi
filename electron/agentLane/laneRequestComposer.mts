@@ -53,7 +53,7 @@ export function createLaneRequestComposer(deps: {
     const source = expanded[index];
     const first = !!current && !op.abortRequested && source?.role === 'user'
       && index === expanded.length - 1 && current.text === undefined;
-    const selected = await options.toolLifecycle?.modelInput?.(session.metadata.id, expanded, first);
+    const selected = await options.toolLifecycle?.modelInput?.(session.metadata.id, expanded, first, options.laneName);
     if (!current || selection !== current || source?.role !== 'user' || op.abortRequested) return;
     current.text ??= selected ? selected.text : '';
     if (!current.text) return;

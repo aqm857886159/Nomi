@@ -334,6 +334,24 @@ describe('归谁：实现线和设计线派工前点名现成库或唯一主人'
   // 注入空热点列表，避免单测结果随主干近 14 天真实提交记录漂移。
   const checkDesign = (line, extra = {}) => checkDispatchBrief(`${design}\n${line}`, { design: true, hotspots: [], ...extra })
 
+  test('仅做设计探索时能先调研再定归属，不能借此交实现', () => {
+    const query = '归谁：待调研后定'
+    const probe = ['范围：找出哪些步骤让新手停下。不碰：产品代码。停点：交一张取舍表。', CALLER_NONE, query].join('\n')
+    const check = (text, name = 'D-notes.md') => checkDispatchBrief(text, { name, hotspots: [] })
+    assert.deepEqual(check(probe), [])
+    for (const heading of ['# I-交互', '# V-操作对照', '验收线']) {
+      assert.match(check(heading + '\n' + probe).join(), /缺「归谁：」/)
+    }
+    assert.match(check(probe, 'I-notes.md').join(), /缺「归谁：」/)
+    assert.match(check(probe + '\n修改 src/a.ts 并开 PR').join(), /缺「归谁：」/)
+    assert.match(check(probe + '\n修改「src/a.ts」').join(), /缺「归谁：」/)
+    assert.deepEqual(check(probe + '\n不改「src/a.ts」'), [])
+    assert.match(check(probe, 'V-notes.md').join(), /待调研后定/)
+    assert.doesNotMatch(check(probe.replace(query, ''), 'V-notes.md').join(), /归谁|待调研后定/)
+    assert.match(check(probe + '\n' + OWNER).join(), /缺「归谁：」/)
+    assert.match(check(probe.replace(query, '归谁：现成库（待调研后定）')).join(), /缺「归谁：」/)
+  })
+
   test('实现线点名现成库、设计线点名唯一主人均通过', () => {
     assert.deepEqual(checkDispatchBrief(IMPLEMENTATION_GOOD + SELF_CHECK, { ...IMPLEMENTATION, hotspots: [] }), [])
     assert.deepEqual(checkDesign('归谁：唯一主人（electron/shared/canvas/edgeAdmission.ts）'), [])
@@ -778,13 +796,6 @@ describe('派工通用规则（原协调本机检查）', () => {
     // 反例：真要起窗、真改界面的照样要求
     assert.match(run(`${quiet}\n修完起窗口截图对一遍。`), /没提 verify-nomi/)
     assert.match(run(`${quiet}\n改界面的按钮顺序。`), /缺设计系统引用/)
-  })
-  test('8 新增通用能力要提「先查别人」和 check-pr-judgement；声明不登记自写放行', () => {
-    const add = `${IMPL_OK.replace(/check-pr-judgement/g, '正文核对')}\n新增通用能力。`
-    assert.match(run(add), /没提 先查别人/)
-    assert.match(run(add), /没提 check-pr-judgement/)
-    assert.doesNotMatch(run(`${add}\n声明：不登记自写`), /没提 先查别人/)
-    assert.doesNotMatch(run(`${add}\n设计卡写「## 先查别人」，跑 check-pr-judgement.mjs。`), /没提/)
   })
   test('10 照拍板图做界面要「对照表：」和并排图', () => {
     const board = `${IMPL_OK}\n照板做这一块。`

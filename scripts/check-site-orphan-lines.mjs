@@ -15,7 +15,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { isListedOnly, probeOrphanLines, UNBALANCED_TEXT_SELECTOR } from './lib/orphanLineProbe.mjs'
-import { readJsonAtRevision, resolveMergeBase } from './lib/walkthroughBaselineGuard.mjs'
+import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -90,20 +90,16 @@ export async function measureSite({ siteDir, pages, widths = SITE_ORPHAN_WIDTHS,
 const ALLOWLIST_FILE = 'scripts/marketing/orphan-lines-allowlist.json'
 
 /**
- * 只减不增（同 #1136 的基线棘轮，git 读法复用 walkthroughBaselineGuard）：条目数不许多于 merge-base 上那份。
- * `before` 为 undefined = merge-base 上还没有这份清单（首发），只受「只收表格单元格」约束；为 null = 拿不到 merge-base，
- * 清单非空就红（fail-closed，同 judgeBaseUnavailable）。
+ * 只减不增（同 #1136 的基线棘轮）：条目数不许多于 merge-base 上那份。
+ * `before` 为 undefined = merge-base 上还没有这份清单（首发），只受「只收表格单元格」约束。
  */
 export function judgeAllowlistGrowth(now, before) {
   if (before === undefined) return []
-  if (before === null) return now > 0 ? [`拿不到 merge-base，核对不了短末行白名单只减不增（现有 ${now} 条）：先 git fetch origin main 再跑`] : []
   return now > before ? [`短末行白名单从 ${before} 条加到 ${now} 条（只减不增）：先修根因，别往清单里加`] : []
 }
 
 function allowlistCountAtMergeBase() {
-  const base = resolveMergeBase(repoRoot)
-  if (!base) return null
-  const atBase = readJsonAtRevision(repoRoot, base, ALLOWLIST_FILE)
+  const atBase = jsonAtRevision(repoRoot, baseRevision(repoRoot), ALLOWLIST_FILE)
   return atBase ? Object.keys(atBase.entries ?? {}).length : undefined
 }
 

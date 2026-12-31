@@ -2,6 +2,7 @@
   "name": "nomi",
   "compatibility_date": "2026-05-04",
   "main": "./worker/index.ts",
+  "workers_dev": true,
   "build": {
     "command": "node scripts/site/check-shallow-site-build.mjs --wrangler",
     "watch_dir": "./worker"
@@ -11,8 +12,17 @@
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page",
-    "run_worker_first": ["/*.mp4", "/*.webm", "/clips/*", "/community/qr.png"]
+    "run_worker_first": [
+      "/*.mp4",
+      "/*.webm",
+      "/clips/*",
+      "/community/qr.png",
+      "/download/*",
+      "/aqm857886159/Nomi/releases*",
+      "/api/v3/repos/aqm857886159/Nomi/releases/latest"
+    ]
   },
+  "triggers": { "crons": ["*/5 * * * *"] },
   "r2_buckets": [{ "binding": "CLIPS", "bucket_name": "nomi-site-clips" }],
   "durable_objects": {
     "bindings": [

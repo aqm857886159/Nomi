@@ -33,7 +33,8 @@ import { createPiLibrarySearchTransportAdapter } from '../capabilityCore/skillSe
 import { createPiSkillWriteTransportAdapter } from '../capabilityCore/skillWriteTransportAdapters'
 import { AREA_EDIT_OP, AREA_EDIT_WITHDRAW_OP, type AreaEditReply } from '../shared/agentCapabilities/areaEdit'
 import { requestRenderer, requestRendererDecision } from '../capabilityCore/rendererBridge'
-import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
+import type { PiGenerationTransportAdapter } from '../capabilityCore/generationTransportAdapters'
+import type { ShotCandidateFacts } from '../capabilityCore/generationShotCandidateFacts'
 import { createLaneEditMemory } from './laneEditMemory'
 import { createLaneExtendedDesktopPorts, type LaneExtendedDesktopPortsInput } from './laneExtendedDesktopPorts'
 import { toSemanticInput } from '../shared/agentCapabilities/modelFacingTools'
@@ -104,6 +105,8 @@ export function createDesktopLaneTools(input: {
   const preparedDocuments = new Map<string, PreparedDocumentWrite>()
   const preparedCanvases = new Map<string, PreparedCanvasWrite>()
   const approvals = new Map<string, CanvasWriteApprovalAuthority>()
+  // 准备对象只申请一次依据。撤销后同名调用重新准备，不继承前一个对象的状态。
+  const claimedReceipts = new WeakSet<PreparedDocumentWrite | PreparedCanvasWrite>()
   const approvedCalls = new Set<string>()
   const documentReceipts = new Map<string, { proposal: ReturnType<typeof documentProposalReceiptFor>; prepared: ReturnType<typeof prepareDocumentProposalReceipt>; approvalId: string }>()
 
@@ -237,14 +240,19 @@ export function createDesktopLaneTools(input: {
       approvedCalls.delete(call.toolCallId)
       documentReceipts.delete(call.toolCallId)
     },
-    approved: async (call, record) => {
+    approved: async (call, record, host) => {
       const document = preparedDocuments.get(call.toolCallId)
       const prepared = preparedCanvases.get(call.toolCallId) ?? document
       if (prepared) {
+        if (claimedReceipts.has(prepared)) throw new Error('capability_authority_invalid')
+        claimedReceipts.add(prepared)
         const authority: CanvasWriteApprovalAuthority = { approvalId: `approval-${randomUUID()}`,
           receiptProposalId: `receipt-${randomUUID()}`, actionHash: prepared.invocation.actionHash }
         // Await durable confirmation before exposing authority to the executor or renderer receipt writer.
         await record(LANE_RECEIPT_AUTHORITY_NOTE, { ...authority, toolCallId: call.toolCallId })
+        if (host?.signal?.aborted || (preparedCanvases.get(call.toolCallId) ?? preparedDocuments.get(call.toolCallId)) !== prepared) {
+          throw new Error('capability_cancelled')
+        }
         approvals.set(call.toolCallId, authority)
         if (document) {
           const proposal = documentProposalReceiptFor(call, authority, document)
@@ -252,7 +260,7 @@ export function createDesktopLaneTools(input: {
             prepared: prepareDocumentProposalReceipt(input.receipts, proposal, authority.approvalId) })
         }
       }
-      if (prepared || preparedDocuments.has(call.toolCallId)) approvedCalls.add(call.toolCallId)
+      if (prepared) approvedCalls.add(call.toolCallId)
     },
     displayArgs: (toolCallId) => {
       const prepared = preparedCanvases.get(toolCallId)
@@ -287,15 +295,16 @@ export function createDesktopLaneTools(input: {
   return {
     tools: [...tools, ...extended.tools].map(memory.watch),
     toolLifecycle: {
-      async modelInput(id, messages, captureSelection) {
-        memory.modelInput(id, messages)
+      conversationClosed: memory.conversationClosed,
+      async modelInput(id, messages, captureSelection, laneName) {
+        memory.modelInput(id, messages, captureSelection, laneName)
         if (!captureSelection) return
         const ids = sentCanvasSelection(input.context())?.ids
         if (!ids?.size) return
         const read = await readCanvas(randomUUID(), new AbortController().signal)
         if (!read?.ok) return
         const selected = selectedBodiesForAgent(canvasReadResultSchema.parse(read.result), ids)
-        if (selected.text) return { text: selected.text, attached: () => memory.forInput(selected, id) }
+        if (selected.text) return { text: selected.text, attached: () => memory.forInput(selected, id, laneName) }
       },
       prepare: async (call, signal) => { await toolLifecycle.prepare(call, signal); await extended.toolLifecycle.prepare(call, signal) },
       approved: async (call, record, host) => { await toolLifecycle.approved(call, record, host); await extended.toolLifecycle.approved(call, record, host) },

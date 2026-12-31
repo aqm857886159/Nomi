@@ -19,7 +19,8 @@ import { findBareComposerWidths, readComposerWidth } from './lib/bareComposerWid
 import { findPositionalProjectOpens } from './lib/positionalProjectOpen.mjs'
 import { newWalkAbsences, scanWalkAbsences } from './lib/absenceWithoutBaseline.mjs'
 import { collectRenderText, countDeadDataAttributesAtRevision, findDeadDataAttributes } from './lib/deadDataAttributes.mjs'
-import { judgeBaselineGrowth, judgeBaseUnavailable, readJsonAtRevision, readTreeTexts, resolveMergeBase } from './lib/walkthroughBaselineGuard.mjs'
+import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
+import { judgeBaselineGrowth, readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASELINE_FILE = path.join(repoRoot, 'scripts/walkthrough-baseline.json')
@@ -365,37 +366,28 @@ let failed = false
 
 // 基线本身只减不增（#1136 评审阻断 2）：和 merge-base 上的基线逐条比；新规则的首发基线只认 merge-base 实测。
 {
-  const base = resolveMergeBase(repoRoot)
-  const baseBaseline = base ? readJsonAtRevision(repoRoot, base, 'scripts/walkthrough-baseline.json') : null
-  if (!baseBaseline) {
-    // fail-closed：拿不到就不能当作没事。只放行「没有任何带 merge-base 实测规则的基线是非零」的情形（见 judgeBaseUnavailable）。
-    for (const message of judgeBaseUnavailable({ rules: RULES.map((rule) => ({ id: rule.id, measurable: Boolean(rule.measureAtRevision || rule.scanAtRevision) })), baseline })) {
-      failed = true
-      console.error(`
-✖ 走查基线无法核对：${message}`)
-    }
-  } else {
-    const measured = {}
-    for (const rule of RULES) {
-      if (rule.scanAtRevision && (baseline[rule.id] ?? 0) > 0) {
-        const previous = rule.scanAtRevision(base)
-        if (!Object.hasOwn(baseBaseline, rule.id)) measured[rule.id] = previous.length
-        for (const hit of rule.newHits(previous, found[rule.id])) {
-          failed = true
-          console.error(`✖ 新增无基线断言：${repoRelative(hit.file)}:${hit.line}  ${hit.text} —— 请用 expectAbsent(locator, { provenBy })`)
-        }
-      }
-      if (rule.measureAtRevision && !Object.prototype.hasOwnProperty.call(baseBaseline, rule.id) && (baseline[rule.id] ?? 0) > 0) {
-        measured[rule.id] = await rule.measureAtRevision(base)
+  const base = baseRevision(repoRoot)
+  const baseBaseline = jsonAtRevision(repoRoot, base, 'scripts/walkthrough-baseline.json')
+  const measured = {}
+  for (const rule of RULES) {
+    if (rule.scanAtRevision && (baseline[rule.id] ?? 0) > 0) {
+      const previous = rule.scanAtRevision(base)
+      if (!Object.hasOwn(baseBaseline, rule.id)) measured[rule.id] = previous.length
+      for (const hit of rule.newHits(previous, found[rule.id])) {
+        failed = true
+        console.error(`✖ 新增无基线断言：${repoRelative(hit.file)}:${hit.line}  ${hit.text} —— 请用 expectAbsent(locator, { provenBy })`)
       }
     }
-    const growth = judgeBaselineGrowth({ ruleIds: RULES.map((rule) => rule.id), baseline, baseBaseline, measureOnBase: (id) => measured[id] })
-    for (const message of growth) {
-      failed = true
-      console.error(`\n✖ 走查基线被上调：${message}`)
+    if (rule.measureAtRevision && !Object.prototype.hasOwnProperty.call(baseBaseline, rule.id) && (baseline[rule.id] ?? 0) > 0) {
+      measured[rule.id] = await rule.measureAtRevision(base)
     }
-    for (const [id, count] of Object.entries(measured)) console.log(`  （新规则 ${id}：merge-base ${base.slice(0, 9)} 上实测 ${count}）`)
   }
+  const growth = judgeBaselineGrowth({ ruleIds: RULES.map((rule) => rule.id), baseline, baseBaseline, measureOnBase: (id) => measured[id] })
+  for (const message of growth) {
+    failed = true
+    console.error(`\n✖ 走查基线被上调：${message}`)
+  }
+  for (const [id, count] of Object.entries(measured)) console.log(`  （新规则 ${id}：merge-base ${base.slice(0, 9)} 上实测 ${count}）`)
 }
 const improved = []
 for (const rule of RULES) {

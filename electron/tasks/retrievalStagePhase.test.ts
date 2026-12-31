@@ -30,8 +30,8 @@ vi.mock("../runtime", async () => {
   };
 });
 // 落地门（assets/localizeTaskAsset）用真的：只把它下面的落盘换成按剧本抛错。
-vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../assets/projectAssetStore")>()),
+vi.mock("../assets/projectAssetRemoteImport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../assets/projectAssetRemoteImport")>()),
   importRemoteAsset: (...args: unknown[]) => importRemoteAsset(...args),
 }));
 

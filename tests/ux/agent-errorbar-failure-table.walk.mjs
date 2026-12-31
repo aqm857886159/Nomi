@@ -1,7 +1,7 @@
 // Agent 面板这一轮的错误条读同一张失败动作表（2026-12-16，板 FailureActionsOneTable · 对照表 #22–#29）：
 // 守卫拦下（这一家的请求头写了中文）——标题「这一轮没跑完：这次请求没有发出去，停在了这台电脑上」、说明 = 定稿那句、
-// 主「换个模型」当场打开输入框旁的模型选择器、次「仍要重试」，对话请求一笔都没出本机；
-// 400（秘塔真实回包）主「换个模型」次「仍要重试」；429 主「重来」次「换个模型」；余额不足（402）主「检查模型」次「仍要重试」。
+// 主「重试」、次「换个模型」当场打开输入框旁的模型选择器，对话请求一笔都没出本机；
+// 400（秘塔真实回包）主「换个模型」次「仍要重试」；429 主「重来」次「换个模型」；余额不足（402）主「去充值」次「仍要重试」。
 // 免费：本机回环假服务商只回对话接口（假 key，产品自带的测试网闸只放行本机）；零外网、零额度。
 // node tests/ux/agent-errorbar-failure-table.walk.mjs [--out /仓库外目录] [--locale zh|en] [--theme light|dark] [--size 1440x960] [--modes guard,rejected]
 import assert from 'node:assert/strict'
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { encryptFixtureKey, launchNomiApp } from './_launchApp.mjs'
 import { buildWorld } from './_world.mjs'
-import { clickOrFail, expectVisible, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectVisible, screenshotSettled } from './_assert.mjs'
 import { AGENT_PANEL, newProjectEntry, switchWorkspace, ensureAgentPanelOpen } from './_shell.mjs'
 import { COMPOSER_INPUT, COMPOSER_SEND } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -40,12 +40,12 @@ const G = (key) => uiText(locale, `generationCommon.observability.${key}`)
 const A = (key) => uiText(locale, `agentPanelV4.${key}`)
 const TURN_FAILED = (reason) => A('errorTurnFailed').replace('{{reason}}', reason)
 const TAIL = ['copyDetails', 'feedback', 'technicalDetails'].map((key) => uiText(locale, `generationCommon.error.${key}`))
-/** 每种失败该读回的：标题、主 / 次按钮的字（与节点卡同一张表；Agent 的「重试」读作「重来」）。 */
+/** 每种失败该读回的标题和主次按钮。没发出去用「重试」，限流仍用 Agent 的「重来」。 */
 const EXPECT = Object.freeze({
-  guard: { title: TURN_FAILED(G('error.submissionNotSent.reason')), hint: G('error.submissionNotSent.hint'), primary: G('action.switchModel.main'), secondary: G('action.retry.alt') },
+  guard: { title: TURN_FAILED(G('error.submissionNotSent.reason')), hint: G('error.submissionNotSent.hint'), primary: G('action.retry.main'), secondary: G('action.switchModel.alt') },
   rejected: { title: TURN_FAILED(G('error.requestRejected.reason')), primary: G('action.switchModel.main'), secondary: G('action.retry.alt') },
   ratelimit: { title: TURN_FAILED(G('error.quota.reason')), primary: A('retry'), secondary: G('action.switchModel.alt') },
-  'insufficient-balance': { title: TURN_FAILED(G('error.balance.reason')), primary: G('action.modelAccess.main'), secondary: G('action.retry.alt') },
+  'insufficient-balance': { title: TURN_FAILED(G('error.balance.reason')), primary: G('action.topUp.main'), secondary: G('action.retry.alt') },
 })
 
 const V = 'loopback-errorbar'
@@ -148,10 +148,11 @@ for (const mode of modes) {
       assert.equal(record.hint, want.hint, '守卫：说明是定稿那一句')
       assert.ok(record.hintLines <= (locale === 'en' ? 3 : 2), `守卫：说明 zh ≤ 2 行 / en ≤ 3 行（量得 ${record.hintLines} 行）`)
       assert.ok(!/生成失败|这次生成没有发出去|Generation failed|generation was never sent/.test(record.text), '守卫：不说「生成失败」')
-      // 主「换个模型」= 输入框旁的模型选择器当场打开（不是设置页）。
-      await clickOrFail(bar.locator('[data-v4-failure-primary]'), '点「换个模型」')
-      await win.waitForTimeout(500)
-      record.modelPickerExpanded = await panel.locator('[data-v4-control="model"]').first().getAttribute('aria-expanded')
+      await expect(bar.locator('[data-v4-failure-primary="retry"]')).toBeEnabled()
+      const modelPicker = panel.locator('[data-v4-control="model"]').first()
+      await clickOrFail(bar.locator('[data-v4-failure-secondary="switch-model"]'), '点次动作「换个模型」')
+      await expect(modelPicker).toHaveAttribute('aria-expanded', 'true')
+      record.modelPickerExpanded = await modelPicker.getAttribute('aria-expanded')
       await screenshotSettled(win, { path: path.join(runOut, `${mode}-switch-model.png`) })
       assert.equal(record.modelPickerExpanded, 'true', '守卫：「换个模型」打开输入框旁的模型选择器')
       await win.keyboard.press('Escape')

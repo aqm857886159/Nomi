@@ -264,7 +264,7 @@ i18n `parameters.workflowParams`）**在 04:30 的纠正里全部恢复**——�
 | # | 问题 | 答 | 证据 |
 |---|---|---|---|
 | ① | 他怎么知道 B 簇在那？ | 三颗 icon **常驻**在底栏中段（不是 hover 才出），就在他按生成前必然扫过的那一行；hover 出名字。风险是纯 icon 的可读性——§6「盲测」那条：✨（Nomi 标记）与 🎥 现役已在用同一语义，✦ `IconSparkles` 是新配的，**这一颗是拍板时要盯的**；v1.1 把它挪到带文字的模型芯片旁边，对比之下更需要 hover 才认得出。 | `composer-bar-v1-cluster-hover.png`；`nodeComposerBarLabKit.tsx` 的 `PromptToolCluster` |
-| ② | 动手前知不知道要付出什么？ | 知道：底栏那一行就是「什么模型 · 什么规格 · 出几张」，`16:9 · 5s` 和 `×1` 是价格的两个主要乘数。真正的钱闸仍是提交时的报价确认（2026-09-09 拍板），底栏只负责让他**提交前**就看见。 | `composer-bar-v1-video.png` 底栏 |
+| ② | 动手前知不知道要付出什么？ | 知道：底栏那一行就是「什么模型 · 什么规格 · 出几张」，`16:9 · 5s` 和 `×1` 是价格的两个主要乘数。价钱写在生成键上，后面不再弹确认框（2026-12-27，设计系统「花钱那一下」）。 | `composer-bar-v1-video.png` 底栏 |
 | ③ | 参数没配 / 配错了看到什么？ | 目录没有可跑的模型时，参数 chip 整颗退化成「配置模型 →」按钮（现役 `InlineParameterBar` 第一段就是这条，v1 不动它）；缺参考等不可生成的原因仍写在生成钮的 title 上。 | `InlineParameterBar.tsx:272-299`；`NodeGenerationComposer.tsx:437-455` |
 | ④ | 生成后怎么回头？ | 节点浮条上的「生成记录」是唯一入口（v1 把锁放回它旁边，正是让这一族聚在一起）；重新生成仍是同一颗 ↑。 | `NodeFloatingToolbar.tsx` `ToolbarProvenanceButton` |
 

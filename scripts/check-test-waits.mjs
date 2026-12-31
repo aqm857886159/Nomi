@@ -6,9 +6,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { isWaitTestPath } from './lib/testWaitInputs.mjs'
+import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 import { gitPaths, trackedFiles } from './lib/gitPaths.mjs'
 import { extrasOverBaseline } from './lib/baselineCompare.mjs'
 
@@ -408,20 +408,16 @@ export function main() {
   for (const { id, count, allowed } of extrasOverBaseline(viBaselinePath, viCounts, inScope(viBaseline))) {
     viErrors.push(`${id}: ${count} 处 vi.waitFor 字面量 timeout > 基线 ${allowed}（行 ${viActual[id].join(', ')}）`)
   }
-  try {
-    const viBase = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: repoRoot, encoding: 'utf8' }).trim()
-    let previous = null
-    try { previous = JSON.parse(execFileSync('git', ['show', `${viBase}:${viBaselinePath}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) } catch { /* merge-base 上还没有这份基线：首次引入 */ }
-    if (previous) for (const [relative, count] of Object.entries(viBaseline)) if (count > (previous[relative] ?? 0)) viErrors.push(`vi.waitFor 基线不许增长：${relative}`)
-  } catch { /* 无 origin/main 时只核当前基线 */ }
+  const base = baseRevision(repoRoot)
+  const viBefore = jsonAtRevision(repoRoot, base, viBaselinePath)
+  if (viBefore) for (const [relative, count] of Object.entries(viBaseline)) if (count > (viBefore[relative] ?? 0)) viErrors.push(`vi.waitFor 基线不许增长：${relative}`)
   for (const error of viErrors) console.log(`[vi-waitfor-literal-timeout] ${error}`)
   if (viErrors.length > 0) console.log(`  → ${VI_WAITFOR_FIX_HINT}`)
   console.log(`vi.waitFor literal-timeout baseline: ${Object.values(viBaseline).reduce((a, b) => a + b, 0)} occurrences; new: ${viErrors.length}`)
   // A future PR cannot add or enlarge debt entries, even while deleting other debt.
-  const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: repoRoot, encoding: 'utf8' }).trim()
-  const baseFiles = execFileSync('git', ['ls-tree', '-z', '--name-only', base, 'scripts/station-waits-baseline.json'], { cwd: repoRoot, encoding: 'utf8' }).trim()
-  if (baseFiles) {
-    const previous = flattenStationBaseline(JSON.parse(execFileSync('git', ['show', `${base}:scripts/station-waits-baseline.json`], { cwd: repoRoot, encoding: 'utf8' })))
+  const stationBefore = jsonAtRevision(repoRoot, base, 'scripts/station-waits-baseline.json')
+  if (stationBefore) {
+    const previous = flattenStationBaseline(stationBefore)
     for (const [key, count] of Object.entries(baseline)) if (count > (previous[key] ?? 0)) stationErrors.push(`station baseline growth: ${key}`)
   }
   const allowedStations = changed ? flattenStationBaseline(inScope(stationBaseline)) : baseline

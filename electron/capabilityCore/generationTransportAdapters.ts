@@ -28,7 +28,7 @@ import { spendDecisionByPolicy, type SpendDecisionByPolicy } from "../shared/age
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { POLICY_SETTLEMENT_TIMEOUT_MS, type CanvasHandOver } from "./canvasHandOver";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
-import { shotDurationSeconds } from "./mcpGenerationVideoResolve";
+import { shotCandidateFactsOf, type ShotCandidateFacts } from "./generationShotCandidateFacts";
 
 /**
  * Main-process transport for the semantic generation vocabulary.
@@ -53,20 +53,13 @@ export type PiGenerationTransportAdapter = Readonly<{
   /**
    * 宿主内部、只读：这份草稿每一镜的**候选**带了哪些参考素材（shotId → assetId[]）、要生成多长（shotId → 秒，
    * 按候选参数的唯一 owner shotDurationSeconds 读；没声明就不出现）。同一次 read 读出，两样事实不会来自两版草稿。
-   * 3D-BOX 出卡前预检用它核对「就绪的预演进没进真正付费的那份载荷、和它是不是一样长」。读不到 → 抛，调用方 fail-closed（不出卡）。
+   * 3D-BOX 出卡前预检用它核对「就绪的预演进没进真正付费的那份载荷、和它是不是一样长」。没有草稿（分镜只在文稿里）→ 空；
+   * 别的读失败 → 抛，调用方 fail-closed（不出卡）。
    */
   readShotCandidateFacts?(operationId: string): Promise<ShotCandidateFacts>;
   /** 宿主内部、只读：停它是不是一样都收不回了（`stopHasNothingToRecall`）。读不到 → false，照旧弹确认卡。 */
   stopHasNothingToRecall?(operationId: string): boolean;
   dispose(): void;
-}>;
-
-type ReadCandidate = { references?: ReadonlyArray<{ assetId?: unknown }>; parameters?: Record<string, unknown> };
-
-/** 出卡前预检读的每一镜候选事实（键 "" = 单镜草稿那一镜）。 */
-export type ShotCandidateFacts = Readonly<{
-  references: Readonly<Record<string, readonly string[]>>;
-  durationSeconds: Readonly<Record<string, number>>;
 }>;
 
 type GenerationLeaseFactory = (binding: ProjectBinding) => ProjectLeaseV2 | Promise<ProjectLeaseV2>;
@@ -639,26 +632,7 @@ export function createPiGenerationTransportAdapter(
     async readShotCandidateFacts(operationIdToRead) {
       if (disposed) throw new Error("surface_port_unavailable");
       const signal = new AbortController().signal;
-      const read = await plan("read", { operationId: operationIdToRead }, await lease(signal), signal) as {
-        operation?: {
-          candidate?: ReadCandidate;
-          shots?: ReadonlyArray<{ shotId?: unknown; candidate?: ReadCandidate }>;
-        };
-      };
-      const operation = read?.operation;
-      if (!operation) throw new Error("generation_operation_not_found");
-      const assetIdsOf = (references: ReadonlyArray<{ assetId?: unknown } | undefined> | undefined) =>
-        (references ?? []).flatMap((reference) => typeof reference?.assetId === "string" ? [reference.assetId] : []);
-      // 单镜草稿没有 shots 数组，参考在 operation.candidate 上：按「一镜」处理，键 "" = 没有镜头 id 的那一镜。
-      const entries: Array<[string, ReadCandidate | undefined]> = Array.isArray(operation.shots)
-        ? operation.shots.flatMap((shot) => typeof shot.shotId === "string" ? [[shot.shotId, shot.candidate] as [string, ReadCandidate | undefined]] : [])
-        : [["", operation.candidate]];
-      const durationSeconds: Record<string, number> = {};
-      for (const [shotId, shotCandidate] of entries) {
-        const seconds = shotCandidate ? shotDurationSeconds({ parameters: shotCandidate.parameters ?? {} } as never) : undefined;
-        if (typeof seconds === "number" && seconds > 0) durationSeconds[shotId] = seconds;
-      }
-      return { references: Object.fromEntries(entries.map(([shotId, shotCandidate]) => [shotId, assetIdsOf(shotCandidate?.references)])), durationSeconds };
+      return shotCandidateFactsOf(async () => plan("read", { operationId: operationIdToRead }, await lease(signal), signal));
     },
     stopHasNothingToRecall(operationIdToStop) {
       if (disposed || !deps.readRun) return false;

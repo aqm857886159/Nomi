@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import type { ShotDegradation, ShotPrice } from '../../../../electron/productionRun/shotPricing'
 import type { MultiShotContractProjection, ProductionContractView } from './productionContractView'
+import { approvalPointsText } from './sendCostFormat'
 
 // P4 S3a — 多镜确认卡的「可滚动内容区」：规格条 4 格 + 主角形象 chips + 汇总行 + 逐镜清单（随弹窗中间区滚动）。
 // 固定 footer（费用块 / 冻结项 / 按钮）不在这里——由 SpendConfirmDialog 的 contract 分支渲染，
@@ -12,9 +13,9 @@ import type { MultiShotContractProjection, ProductionContractView } from './prod
 // 逐镜行**只读**：改内容走「返回修改」（一功能一个家，卡内不加编辑控件）。
 // 术语零内部词（「锚/封存/物化/合同」不上卡）；降级从 S2 结构化 code 经 t() 翻人话。
 
-function formatShotPrice(price: ShotPrice, t: (key: string, opts?: Record<string, unknown>) => string): string {
+function formatShotPrice(price: ShotPrice, locale: string, t: (key: string, opts?: Record<string, unknown>) => string): string {
   return price.known
-    ? t('generationCommon.production.batch.shotPrice', { amount: price.amount })
+    ? approvalPointsText(price.amount, locale, t)
     : t('generationCommon.production.batch.shotPriceUnknown')
 }
 
@@ -79,7 +80,7 @@ function SpecStrip({ view, list }: { view: ProductionContractView; list: MultiSh
 }
 
 export function MultiShotContractSummary({ view }: { view: ProductionContractView }): JSX.Element {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const list = view.shotList
   if (!list) return <></>
 
@@ -109,7 +110,7 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
                 )}
               >
                 <span className={cn('truncate')}>{chip.label}</span>
-                <span className={cn('text-micro text-nomi-ink-60 tabular-nums')}>{formatShotPrice(chip.price, t)}</span>
+                <span className={cn('text-micro text-nomi-ink-60 tabular-nums')}>{formatShotPrice(chip.price, i18n.language, t)}</span>
               </span>
             ))}
           </div>
@@ -173,7 +174,7 @@ export function MultiShotContractSummary({ view }: { view: ProductionContractVie
                     shot.price.known ? 'text-nomi-ink' : 'text-nomi-warning',
                   )}
                 >
-                  {formatShotPrice(shot.price, t)}
+                  {formatShotPrice(shot.price, i18n.language, t)}
                 </span>
               </div>
             </div>

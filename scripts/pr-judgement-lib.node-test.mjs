@@ -21,6 +21,7 @@ import {
   loadRoutingTable,
   paidSampleVerdict,
   parsePaidSampleLine,
+  referencedPlans,
   requiredEvidence,
   routingEnforced,
   processTieringEnforced,
@@ -48,15 +49,15 @@ const judgeExitCard = (line, options = {}) => evaluatePrJudgement({
   table,
   ...options,
 })
-const validExitLine = '出口：scripts/prior-art-lib.mjs:162 · 修正输入后重新运行 · 确认重新发起入口'
+const validExitLine = '出口：scripts/pr-judgement-lib.mjs:162 · 修正输入后重新运行 · 确认重新发起入口'
 
 for (const [name, line] of [
   ['缺行', ''],
   ['只有出口两字', '出口'],
-  ['只有两段', '出口：scripts/prior-art-lib.mjs:162 · 重新运行'],
+  ['只有两段', '出口：scripts/pr-judgement-lib.mjs:162 · 重新运行'],
   ['第一段无出处', '出口：查过了 · 重新运行 · 确认入口'],
-  ['第二段为空', '出口：scripts/prior-art-lib.mjs:162 ·  · 确认入口'],
-  ['第三段为空', '出口：scripts/prior-art-lib.mjs:162 · 重新运行 · '],
+  ['第二段为空', '出口：scripts/pr-judgement-lib.mjs:162 ·  · 确认入口'],
+  ['第三段为空', '出口：scripts/pr-judgement-lib.mjs:162 · 重新运行 · '],
   ['不涉及理由为空', '出口：不涉及：  '],
   ['四段', `${validExitLine} · 多一段`],
 ]) {
@@ -720,15 +721,12 @@ test('when / paid：每项证据 when 只有 pr | manual-full；manual-full 不�
   assert.ok(requiredEvidence(['spend'], table).some((item) => item.id === 'spend-paid-sample' && item.paid))
 })
 
-test('不设定时触发：路由表与文档里没有「每晚 / nightly」，全量跑 workflow 只有 workflow_dispatch、没有 schedule', () => {
+test('含真实规模性能的体验全量只手动触发（走查每晚自动跑是另一条 workflow）', () => {
   const read = (rel) => fs.readFileSync(path.join(here, '..', rel), 'utf8')
   const workflow = read('.github/workflows/full-experience-run.yml')
   assert.match(workflow, /^on:\s*\n\s+workflow_dispatch:/m)
   assert.doesNotMatch(workflow.replace(/^\s*#.*$/gm, ''), /schedule\s*:|cron\s*:/)
   assert.equal(table.fullRun.trigger, 'workflow_dispatch')
-  for (const rel of ['docs/engineering/test-routing.json', 'docs/engineering/experience-system.md', 'docs/plan/2026-10-06-test-routing.md']) {
-    assert.doesNotMatch(read(rel), /每晚|nightly/i, rel)
-  }
 })
 
 test('全量跑：路由表 fullRun.commands 里的每一层都是真实存在的 package.json 脚本，id 唯一，一层红了后面照跑，报告列出没覆盖的', async () => {
@@ -957,4 +955,9 @@ test('端到端：新引进的库要写各有多少人用（12-22 时间轴库�
   assert.match(smaller.stdout, /不是这几家里用的人最多的/)
   const told = run(`${line}；不用人多的：只有它不带样式又专做时间轴`)
   assert.equal(told.status, 0, told.stdout + told.stderr)
+})
+
+test('正文里的方案路径去重保序', () => {
+  const refs = referencedPlans('a docs/plan/b.md, docs/plan/a.md 再提一次 docs/plan/b.md')
+  assert.deepEqual(refs, ['docs/plan/b.md', 'docs/plan/a.md'])
 })

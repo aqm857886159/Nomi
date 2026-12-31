@@ -19,6 +19,7 @@
 // 中文走完主路径；要看文案的那几步同时切到英文再拍一张（英文界面里不许出现中文、不许出现主进程英文原话以外的拼接）。
 import fs from 'node:fs'
 import path from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 import { require as tsxRequire } from 'tsx/cjs/api'
 
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
@@ -27,7 +28,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { FIXTURE_APIMART_API_KEY, FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
 import {
   APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, PERMISSION_POPOVER, permissionTier,
-  chooseAssistantModel, createRuntimeWalk, openCanvas, recorded,
+  chooseAssistantModel, createRuntimeWalk, openCanvas, recorded, switchToDirectTier,
 } from './agent-runtime-walk-support.mjs'
 import { armCanvasBridges, canvasRunsOf, createPresenter, offerFacts, shotNodes } from './_spendCardWalk.mjs'
 import { packagedMcpRuntime, parseToolResult, spawnMcpStdioClient } from './_mcpJourney.mjs'
@@ -88,7 +89,7 @@ async function row(id, title, check) {
     rows[id] = { title, ok: true, detail: detail ?? '', shots: rows[id]?.shots ?? [] }
   } catch (error) {
     // 断言库的报错第一行只有「toBe 失败」，真正有用的是后面的 Expected / Received：一起留下。
-    const detail = String(error?.message ?? error).replace(/\u001b\[[0-9;]*m/g, '').split('\n').map((line) => line.trim()).filter(Boolean).join(' ')
+    const detail = stripVTControlCharacters(String(error?.message ?? error)).split('\n').map((line) => line.trim()).filter(Boolean).join(' ')
     rows[id] = { title, ok: false, detail: detail.slice(0, 400), shots: rows[id]?.shots ?? [] }
     process.exitCode = 1
   }
@@ -307,12 +308,7 @@ async function assertNoBudgetCopy(win, nodeIds, where, canvasGroup) {
 
 /** #1336: direct generation hands each shot to its canvas Run. */
 async function verifyDirectHandover(win, projectId) {
-  await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '权限档选择器')
-  await expect(win.locator(`${CANVAS_PANEL} ${PERMISSION_POPOVER}`)).toBeVisible()
-  await clickOrFail(win.locator(`${CANVAS_PANEL} ${permissionTier('direct')}`), '切到「直接生成」')
-  const switchCard = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="approval-reversible"]`)
-  await expect(switchCard).toBeVisible()
-  await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), '确认切到直接生成')
+  await switchToDirectTier(win.locator(CANVAS_PANEL))
   const baseline = walk.fixture.images.length
   const present = createPresenter('PFF_DIRECT')
   const direct = await present(walk, win, {
@@ -882,6 +878,8 @@ try {
   }
   const summary = Object.entries(rows).map(([id, entry]) => `${id} ${entry.ok ? 'PASS' : 'FAIL'}`).join(' · ')
   log('rows', summary)
+  const failed = Object.entries(rows).filter(([, entry]) => !entry.ok)
+  if (failed.length) throw new Error(failed.map(([id, entry]) => `${id} ${entry.detail}`).join('\n'))
 } catch (error) {
   failure = error
   process.exitCode = 1

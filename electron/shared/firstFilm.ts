@@ -65,7 +65,7 @@ export const FIRST_FILM_PRODUCT_NODE = {
 export const FIRST_FILM_SHOTS: readonly FirstFilmShot[] = [
   {
     media: "shot1", nodeId: "first-film-shot-1", frames: 152,
-    title: { "zh-CN": "镜1·冬日手干痛点钩子", en: "Shot 1 · Dry winter hands" },
+    title: { "zh-CN": "冬日手干", en: "Dry winter hands" },
     prompt: {
       "zh-CN": "冬天的窗边，窗外下着雪，一双干燥起皮的手轻轻搓在一起，近景，冷白的自然光，竖屏。",
       en: "By a snowy winter window, a pair of dry, flaking hands rub together, close-up, cool natural light, vertical frame.",
@@ -73,7 +73,7 @@ export const FIRST_FILM_SHOTS: readonly FirstFilmShot[] = [
   },
   {
     media: "shot2", nodeId: "first-film-shot-2", frames: 122,
-    title: { "zh-CN": "镜2·挤霜抹开润而不黏", en: "Shot 2 · Squeeze and smooth in" },
+    title: { "zh-CN": "挤霜抹开", en: "Squeeze and smooth in" },
     prompt: {
       "zh-CN": "照着产品图里的护手霜，从铝管里挤出一段乳白的霜落在手背上，指尖慢慢抹开，暖色的窗边光，特写，竖屏。",
       en: "Using the hand cream in the product photo, squeeze a line of white cream from the tube onto the back of a hand and smooth it in slowly, warm window light, extreme close-up, vertical frame.",
@@ -81,10 +81,10 @@ export const FIRST_FILM_SHOTS: readonly FirstFilmShot[] = [
   },
   {
     media: "shot3", nodeId: "first-film-shot-3", frames: 152,
-    title: { "zh-CN": "镜3·产品定格与金句收尾", en: "Shot 3 · Product and closing line" },
+    title: { "zh-CN": "产品定格", en: "Closing shot" },
     prompt: {
-      "zh-CN": "产品图里的护手霜立在木窗台上，盖子放在旁边，身后是针织围巾和带红果的冬青，米色窗帘，暖光，镜头缓慢推近后停住，上方留白，竖屏。",
-      en: "The hand cream from the product photo stands on a wooden window sill with its cap beside it, a knitted scarf and holly with red berries behind, cream curtain, warm light, slow push-in that settles, empty space above, vertical frame.",
+      "zh-CN": "产品图里的护手霜盖着盖子、盖子朝下稳稳立在木窗台上，整个画面只有这一支护手霜和它自己这一个盖子，没有任何多余的盖子；白色铝管，正中墨绿色「冬禾」二字清晰工整。身后是米色针织围巾，右后方一枝冬青（深绿色带尖刺的叶子和成簇红果）自始至终留在画面里，米色窗帘，窗外是雪景，暖光。镜头只极轻微地缓慢推近，两秒后完全停住不动；护手霜在画面中下部、高度不到画面一半，上方三分之一始终留白，竖屏。",
+      en: "The hand cream from the product photo stands firmly on a wooden window sill with its cap on, cap down; the whole frame holds only this one tube and its own one cap, with no spare cap; white aluminium tube with the dark green brand name, clean and sharp, at the centre. A cream knitted scarf behind it, a sprig of holly (dark green spiky leaves and clusters of red berries) at the back right that stays in frame throughout, cream curtain, snow outside the window, warm light. A very slight slow push-in that comes to a full stop after two seconds; the hand cream sits in the lower middle of the frame, less than half its height, with the top third always empty, vertical frame.",
     },
   },
 ];
@@ -157,7 +157,7 @@ export const FIRST_FILM_CONVERSATION: readonly FirstFilmTurn[] = [
   {
     role: "assistant",
     text: {
-      "zh-CN": "第二段已从末尾剪短 1 秒，全片收紧到 **14.2 秒**（9:16 满屏无黑边）：\n\n- **节奏与画面**：镜2·挤霜抹开润而不黏 由 5.07 秒压到 4.07 秒（保留了挤霜、抹开和轻触手机的画面），镜3·产品定格与金句收尾 自动前移 1 秒无缝接上（0:09.13–0:14.20）。\n- **字幕同步**：「一抹化水 润进纹里还不黏手」已收齐到镜 2 切点（0:09.13）；镜 3 的「冬禾护手霜」和顶部宋体大字「这个冬天 把嫩手留住」也同步前移 1 秒对齐口播。\n\n预览检查全部通过，不过由于裁掉了镜 2 结尾 1 秒，最后一句口播的尾音如果试听觉得收得略急，可以告诉我再微调；满意的话直接说一声，我按 9:16 帮你导出 MP4。",
+      "zh-CN": `第二段已从末尾剪短 1 秒，全片收紧到 **14.2 秒**（9:16 满屏无黑边）：\n\n- **节奏与画面**：${FIRST_FILM_SHOTS[1].title["zh-CN"]} 由 5.07 秒压到 4.07 秒（保留了挤霜、抹开和轻触手机的画面），${FIRST_FILM_SHOTS[2].title["zh-CN"]} 自动前移 1 秒无缝接上（0:09.13–0:14.20）。\n- **字幕同步**：「一抹化水 润进纹里还不黏手」已收齐到镜 2 切点（0:09.13）；镜 3 的「冬禾护手霜」和顶部宋体大字「这个冬天 把嫩手留住」也同步前移 1 秒对齐口播。\n\n预览检查全部通过，不过由于裁掉了镜 2 结尾 1 秒，最后一句口播的尾音如果试听觉得收得略急，可以告诉我再微调；满意的话直接说一声，我按 9:16 帮你导出 MP4。`,
       en: "Shot 2 is one second shorter, trimmed from the end, and the film is now **14.2 seconds** (9:16, full frame, no black bars):\n\n- **Pace and picture**: Shot 2 went from 5.07 to 4.07 seconds and still shows the squeeze, the smoothing in and the tap on the phone. Shot 3 moved up one second and follows straight on (0:09.13–0:14.20).\n- **Captions**: “It sinks right in. Never sticky.” now ends on the cut (0:09.13). “Donghe Hand Cream” and the large closing line “Keep your hands soft this winter” moved up one second with the voiceover.\n\nThe preview check passed. Because the last second of Shot 2 is gone, the voiceover may end a little abruptly there; tell me if you want it eased. If you're happy with it, say so and I'll export the 9:16 MP4.",
     },
   },

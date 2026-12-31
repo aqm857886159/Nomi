@@ -89,7 +89,8 @@ function cardOk(text, fourClass) {
 }
 
 async function secretGate(dir, target) {
-  const result = await node(dir, [path.join(root, 'scripts/check-no-secrets.mjs'), '--all'])
+  // 快照里没有主线，比对的起点就是它自己：这里只看整份内容里有没有密钥。
+  const result = await node(dir, [path.join(root, 'scripts/check-no-secrets.mjs'), '--all'], { SECRET_SCAN_BASE_REF: 'HEAD' })
   return { green: result.status === 0, triggered: result.status === 1 &&
     result.stderr.includes('安全门岗拦截') && result.stderr.includes('✗ ' + target + '\n') }
 }

@@ -58,9 +58,39 @@ export const V4_FLOW = '[data-v4-flow="true"]'
 export const USER_BUBBLE = '[data-v4-block="user"]'
 export const ASSISTANT_MESSAGE = '[data-v4-block="assistant"]'
 export const THINKING_LINE = '[data-v4-block="thinking"]'
+/** 需要独立主目录的走查同时隔离 Windows 和 XDG 路径。启动器仍逐个检查真实宿主。 */
+export function isolatedRuntimeHome() {
+  const home = makeTempDir('nomi-pi-runtime-home-')
+  return { HOME: home, USERPROFILE: home, APPDATA: path.join(home, 'AppData', 'Roaming'), XDG_CONFIG_HOME: path.join(home, '.config') }
+}
+
 export const TOOL_RECEIPT = '[data-v4-block="tool"]'
+export const TOOL_GROUP = '[data-v4-block="tool-group"]'
+/** 已落定、仍未解决且有原因的失败独占一行。已纠正的尝试仍可留在普通工具组里。 */
+export const FAILED_TOOL = `${TOOL_RECEIPT}[data-v4-tool-failed="true"][data-status="output-error"]`
 /** 没做成的那一步自己那一行上写的原因：写全、只写一次。 */
 export const TOOL_ERROR = '[data-v4-tool-reason]'
+
+/** 剪辑页收起成功过程；真实失败、已派发但待核对的写入各自保留原句。 */
+export async function expectPreviewExportFailure(panel, { label, sentence, retry, pending = [] }) {
+  const flow = panel.locator(V4_FLOW)
+  const rows = flow.locator(TOOL_RECEIPT).filter({ has: panel.page().locator(TOOL_ERROR) })
+  const expected = [sentence, ...pending]
+  await expect(flow.locator(TOOL_ERROR), '原失败及逐次待核对的写入各留一条原因').toHaveCount(expected.length)
+  await expect(rows).toHaveCount(expected.length)
+  for (const [index, text] of expected.entries()) {
+    const row = rows.nth(index)
+    await expect(row).toHaveAttribute('data-status', 'output-error')
+    await expect(row.getByText(label, { exact: true })).toBeVisible()
+    const reason = row.locator(TOOL_ERROR)
+    await expect(reason).toBeVisible()
+    await expect.poll(() => reason.innerText(), { message: index ? '停止后明确提示核对结果' : '保留本次导出给模型的完整原因' }).toBe(text)
+    const action = row.getByRole('button', { name: retry, exact: true })
+    await expect(action).toBeVisible()
+    await expect(action).toBeEnabled()
+  }
+}
+
 /**
  * 过程行：一段工作（工具调用 + 思考）折成的那一块 `<details>`，**默认收起**
  * （33b30b851，2026-09-09「One process per work stretch」——单个工具调用也折）。

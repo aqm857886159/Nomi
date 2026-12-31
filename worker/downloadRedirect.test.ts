@@ -74,11 +74,11 @@ afterEach(() => {
 
 describe("download redirect", () => {
   it.each(destinations)(
-    "redirects %s to the corresponding latest release asset",
+    "without our own copy, redirects %s to the corresponding latest release asset",
     async (target, filename) => {
       const f = fixture();
       try {
-        const response = downloadRedirect("GET", target, f.counters, f.later);
+        const response = await downloadRedirect("GET", target, undefined, f.counters, f.later);
         await f.settled();
         expect(response.status).toBe(302);
         expect(response.headers.get("Location")).toBe(`${release}/${filename}`);
@@ -98,10 +98,10 @@ describe("download redirect", () => {
     vi.setSystemTime(new Date("2026-06-01T23:59:59Z"));
     const f = fixture();
     try {
-      for (let i = 0; i < 20; i++) downloadRedirect("GET", "mac-arm64", f.counters, f.later);
-      downloadRedirect("GET", "mac-x64", f.counters, f.later);
+      for (let i = 0; i < 20; i++) void downloadRedirect("GET", "mac-arm64", undefined, f.counters, f.later);
+      void downloadRedirect("GET", "mac-x64", undefined, f.counters, f.later);
       vi.setSystemTime(new Date("2026-06-02T00:00:00Z"));
-      downloadRedirect("GET", "mac-arm64", f.counters, f.later);
+      void downloadRedirect("GET", "mac-arm64", undefined, f.counters, f.later);
       await f.settled();
 
       expect(f.rows("mac-arm64")).toEqual([
@@ -126,7 +126,7 @@ describe("download redirect", () => {
     "MAC-ARM64",
   ])("rejects unknown target %s without counting", async (target) => {
     const getByName = vi.fn();
-    const response = downloadRedirect("GET", target, { getByName });
+    const response = await downloadRedirect("GET", target, undefined, { getByName });
     expect(response.status).toBe(404);
     expect(response.headers.has("Location")).toBe(false);
     expect(getByName).not.toHaveBeenCalled();
@@ -136,7 +136,7 @@ describe("download redirect", () => {
     "does not count %s requests",
     async (method) => {
       const getByName = vi.fn();
-      const response = downloadRedirect(method, "mac-arm64", { getByName });
+      const response = await downloadRedirect(method, "mac-arm64", undefined, { getByName });
       expect(response.status).toBe(405);
       expect(response.headers.get("Allow")).toBe("GET, HEAD");
       expect(getByName).not.toHaveBeenCalled();
@@ -217,9 +217,9 @@ describe("download redirect", () => {
     log.mockRestore();
   });
 
-  it("探路的 HEAD 给地址，不算一次下载", () => {
+  it("探路的 HEAD 给地址，不算一次下载", async () => {
     const getByName = vi.fn();
-    const response = downloadRedirect("HEAD", "windows-x64", { getByName });
+    const response = await downloadRedirect("HEAD", "windows-x64", undefined, { getByName });
     expect(response.status).toBe(302);
     expect(getByName).not.toHaveBeenCalled();
   });

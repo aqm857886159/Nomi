@@ -20,6 +20,7 @@ import type {
   CertificationModeOperation,
   CertificationOperationRecord,
   CertificationSettledResult,
+  PromotionJournalEntry,
 } from "./types";
 
 export class AdapterReconciliationRequiredError extends Error {
@@ -239,6 +240,7 @@ export class ProviderAdapterCertificationCoordinator {
     connection: ProviderAdapterCertificationInput;
     operation: CertificationOperationRecord;
     sourceVendorKey: string;
+    modeRetry?: ProviderAdapterRun["modeRetry"];
     connectionFingerprint: string;
     deadlineAt: string;
     checkpoint?: (checkpoint: CertificationStartCheckpoint) => void | Promise<void>;
@@ -254,6 +256,7 @@ export class ProviderAdapterCertificationCoordinator {
         lineageRootVendorKey: input.sourceVendorKey,
         vendorName: input.connection.vendorName || input.sourceVendorKey,
         connectionFingerprint: input.connectionFingerprint,
+        ...(input.modeRetry ? { modeRetry: input.modeRetry } : {}),
         selectedModelKeys: input.connection.models.map((model) => model.modelKey),
         stage: "queued",
         completedCount: 0,
@@ -279,7 +282,12 @@ export class ProviderAdapterCertificationCoordinator {
       operation = this.checkpointStart(operation.runId, { state: "run_persisted" });
     }
     if (input.checkpoint) await input.checkpoint("after_run_checkpoint");
-    const staged = this.catalog.stage({ ...input.connection, vendorKey: input.sourceVendorKey, runId: operation.runId });
+    const source = run.modeRetry && this.store.getRun(run.modeRetry.runId);
+    if (run.modeRetry && !source?.vendorKey) throw new Error("The original provider connection is no longer available");
+    const staged = this.catalog.stage({
+      ...input.connection, vendorKey: input.sourceVendorKey, runId: operation.runId,
+      ...(source ? { retrySourceKey: run.modeRetry?.modelKeys.length ? source.vendorKey : input.sourceVendorKey } : {}),
+    });
     if (input.checkpoint) await input.checkpoint("after_catalog_stage");
     run = this.store.upsertRun({
       ...run,
@@ -480,7 +488,7 @@ export class ProviderAdapterCertificationCoordinator {
     if (input.completedRun.error) {
       this.store.updateRun(input.current.id, (run) => ({ ...run, error: redactAdapterSecrets(input.completedRun.error || "") }));
     }
-    this.store.upsertRevision(input.revision);
+    const inserted = this.store.upsertRevision(input.revision);
     this.journal.prepare({
       journalId: `promotion-${input.current.id}`,
       runId: input.current.id,
@@ -510,12 +518,23 @@ export class ProviderAdapterCertificationCoordinator {
       };
       this.catalog.fail(staleRun);
       this.store.upsertRun(staleRun);
-      this.store.deleteRevision(input.revision.id);
+      if (inserted) this.store.deleteRevision(input.revision.id);
       const latest = this.ledger.getByRunId(input.current.id);
       if (latest && latest.checkpoint !== "superseded") {
         this.ledger.markCheckpoint(input.current.id, { checkpoint: "superseded", expectedRevision: latest.revision, now: this.now() });
       }
     }
+  }
+
+  private readPromotion(entry: PromotionJournalEntry) {
+    const run = this.store.getRun(entry.runId);
+    const revision = this.store.getRevision(entry.proposedRevisionId);
+    if (!run || !revision) throw new Error("Promotion references missing durable run state");
+    // Old journals use a draft-only ID. Resolve it as stored, then verify the owner and content binding.
+    if (revision.vendorKey !== run.vendorKey || revision.digest !== entry.childRunRef.revisionDigest) {
+      throw new Error("Provider adapter promotion references a different publication");
+    }
+    return { run, revision };
   }
 
   replayPromotions(): void {
@@ -526,10 +545,11 @@ export class ProviderAdapterCertificationCoordinator {
     try {
       this.journal.replay({
         commitCatalog: (entry): ProviderAdapterPromotionResult => {
-        const run = this.store.getRun(entry.runId);
-        const revision = this.store.getRevision(entry.proposedRevisionId);
-        if (!run || !revision) throw new Error("Prepared promotion references missing durable run state");
+        const { run, revision } = this.readPromotion(entry);
+        const source = run.modeRetry && this.store.getRun(run.modeRetry.runId);
+        const active = source?.activeRevision && this.store.getRevision(source.activeRevision);
         const result = this.catalog.promote({
+          ...(source && active ? { retrySource: { run: source, revision: active } } : {}),
           run: { ...run, stage: entry.terminalStage || "completed", currentModelKey: undefined, activeRevision: entry.proposedRevisionId },
           draft: revision.draft,
           revision,
@@ -539,9 +559,7 @@ export class ProviderAdapterCertificationCoordinator {
         return result;
       },
       finalizeRun: (entry) => {
-        const run = this.store.getRun(entry.runId);
-        const revision = this.store.getRevision(entry.proposedRevisionId);
-        if (!run || !revision) throw new Error("Committed promotion references missing durable run state");
+        const { revision } = this.readPromotion(entry);
         const finalizedAt = this.now();
         this.store.finalizePromotion({
           runId: entry.runId,

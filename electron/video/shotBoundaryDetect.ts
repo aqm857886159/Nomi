@@ -24,6 +24,8 @@ import {
   stdOf,
 } from "./shotFrameOps";
 import {
+  FADE_BLACK_LIMIT,
+  FADE_WHITE_LIMIT,
   findGradual,
   resolveTransitions,
   type BoundaryInput,
@@ -356,11 +358,11 @@ function detectHardCuts(
 
 function detectFades(track: FrameTrack, radius: number, boundaries: BoundaryInput): void {
   const n = track.n;
-  const loLuma = Math.min(10.0, percentileOf(track.luma, 50) * 0.35);
+  const loLuma = Math.min(FADE_BLACK_LIMIT, percentileOf(track.luma, 50) * 0.35);
   for (let i = 0; i < n;) {
-    if (track.luma[i] >= loLuma && track.luma[i] <= 248) { i += 1; continue; }
+    if (track.luma[i] >= loLuma && track.luma[i] <= FADE_WHITE_LIMIT) { i += 1; continue; }
     let j = i;
-    while (j < n && (track.luma[j] < loLuma || track.luma[j] > 248)) j += 1;
+    while (j < n && (track.luma[j] < loLuma || track.luma[j] > FADE_WHITE_LIMIT)) j += 1;
     let minStd = Infinity;
     for (let k = i; k < j; k += 1) minStd = Math.min(minStd, stdOf(track.thumbs[k]));
     if (i > 0 && j < n && j - i <= track.fps * 2.5 && minStd < 4.0) {
