@@ -106,8 +106,8 @@ Uniquement si macOS indique que Nomi est « endommagé », vérifiez d'abord que
 - Bugs et demandes de fonctionnalités : [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Notes de version et courtes démos : [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-Nous avons aussi un groupe d’utilisateurs sur WeChat. Scannez le code pour le rejoindre ; s’il a expiré, ajoutez **TZ857886159** sur WeChat et nous vous inviterons.`,
-    qrAlt: `QR code WeChat du groupe d'utilisateurs Nomi`,
+Nous avons aussi un groupe d’utilisateurs sur WeChat. Scannez le code pour nous ajouter (**TZ857886159**) et nous vous inviterons.`,
+    qrAlt: `QR code WeChat : ajoutez-nous pour rejoindre le groupe d’utilisateurs Nomi`,
     after: `Si vous utilisez Claude Code ou Codex, donnez-lui l’erreur avec [ce prompt (anglais)](docs/guide/codex-issue-fix-prompt-en.md) : il peut souvent régler le problème pour vous. Si d’autres risquent de le rencontrer, dites-le-nous et nous le corrigerons dans Nomi.`,
   },
   teams: `Pour les équipes qui veulent utiliser Nomi dans leur production réelle : fonctions sur mesure, raccordement à vos systèmes, déploiement et suivi dans la durée, le tout sous AGPL. [Parlez-nous de votre projet](https://github.com/aqm857886159/Nomi/issues/new?template=business_inquiry.yml). Le formulaire est public : tenez-vous-en à un court résumé, sans mots de passe ni clés, coordonnées privées, budget ni information couverte par un NDA.`,

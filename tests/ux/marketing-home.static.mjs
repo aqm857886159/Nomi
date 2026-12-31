@@ -35,17 +35,18 @@ const expectBefore = (document, token, boundary, message) => {
 // 群码每 7 天过期，所以右边一直挂维护者码兜底；到期后官网自动只剩维护者码卡（构建时和页面脚本两层）。
 const siteGroupQr = `marketing${shared.groupQr.src}`
 const siteAuthorQr = `marketing${shared.authorQr}`
+const readmeQr = `https://nomiaqm.com${shared.authorQr}`
 expect(/^\d{4}-\d{2}-\d{2}$/.test(shared.groupQr.expires), `shared.groupQr.expires is a YYYY-MM-DD date: ${shared.groupQr.expires}`)
 
-/** README 的社区转化块：住在「社区」一节里，用户群码大图在前，维护者码在后兜底，不用会缩小的 Markdown 表格。 */
+/** README 的社区转化块：住在「社区」一节里，只放维护者那张码，旁边写着微信号，不用会缩小的 Markdown 表格。 */
 const expectCommunityConversion = (document, heading, nextHeading, language) => {
   const startIndex = document.indexOf(heading)
   const boundaryIndex = document.indexOf(nextHeading, startIndex + heading.length)
   expect(startIndex >= 0 && boundaryIndex > startIndex, `${language} community block is bounded`)
   const conversion = document.slice(startIndex, boundaryIndex)
-  // README 不再直接引用仓库里的码图（静态文件不会自动换）：只放官网上永远有效的地址，由 worker 按到期日回群码或维护者码。
-  const qrImage = conversion.match(/<img src="https:\/\/nomiaqm\.com\/community\/qr\.png"[^>]*>/)?.[0]
-  expect(qrImage && /width="2\d{2}"/.test(qrImage), `${language} shows the always-valid community QR URL at a scannable size`)
+  // 首页放维护者那张不会过期的码，从官网引用；群码一周就失效，不放。
+  const qrImage = conversion.match(/<img src="([^"]+)"[^>]*>/)
+  expect(qrImage?.[1] === readmeQr && /width="2\d{2}"/.test(qrImage[0]), `${language} shows the maintainer QR, which never expires, at a scannable size`)
   expect(!/marketing\/assets\/community|docs\/media\/[^\s"')]*wechat/i.test(conversion), `${language} never links a repo QR image directly`)
   expect(!conversion.includes('|:---'), `${language} conversion avoids a shrinking Markdown table`)
   expect(conversion.includes(shared.wechatId), `${language} community block keeps the textual WeChat fallback`)
@@ -256,7 +257,7 @@ for (const dir of ['marketing/assets', 'docs/media']) {
 }
 for (const { words: { file: name }, content: readme } of readmes) {
   expect(!/docs\/media\/[^\s"')]*wechat/i.test(readme), `${name} does not reference docs/media/*wechat* (the QRs live in marketing/assets/community/)`)
-  expect(readme.includes('https://nomiaqm.com/community/qr.png') && !/marketing\/assets\/community/.test(readme), `${name} uses the always-valid QR URL, not repo images`)
+  expect(!/community\/(?:qr|group-qr)\.png|marketing\/assets\/community/.test(readme), `${name} never shows the group QR, which expires every week, or a repo copy`)
 }
 
 // 反例：过期日在昨天 → 构建出的首页只剩维护者码卡；在明天 → 两张码卡都在。日期通过参数注入，不改仓库数据。
@@ -291,10 +292,9 @@ expect(headers.includes('/ja/index.html'), 'Japanese HTML cache rule')
 expect(headers.includes('/assets/video/*') && headers.includes('max-age=3600, must-revalidate'), 'stable media filenames revalidate')
 
 // README：中文保留转化入口；英文保留社区与团队服务；两边都如实披露签名状态。
-for (const label of ['加入用户群', '团队合作', 'TZ857886159']) {
+for (const label of ['拉你进用户群', '团队合作', 'TZ857886159']) {
   expect(readmeZh.includes(label), `Chinese README conversion survives: ${label}`)
 }
-expect(readmeZh.includes('https://nomiaqm.com/community/qr.png'), 'Chinese README keeps the community QR URL')
 expect(readmeZh.includes('business_inquiry.yml'), 'Chinese README keeps business inquiry')
 for (const label of ['Community', 'For Teams']) {
   expect(readmeEn.includes(label), `English README conversion survives: ${label}`)
@@ -348,8 +348,7 @@ for (const { words: { file, headings }, content } of readmes) {
   expect(content.includes('xattr -dr com.apple.quarantine "/Applications/Nomi.app"'), `${label} damaged-app recovery uses the scoped quarantine command`)
   expect(!content.includes('spctl --master-disable'), `${label} never disables Gatekeeper globally`)
   // 指向官网的每一条链接，和官网自己的站内链接过同一道检查：页面在不在、片子和安装包叫不叫这个名字。
-  // 群码那一个地址由 worker 现答，上面单独断言过。
-  const siteLinks = [...content.matchAll(/https:\/\/nomiaqm\.com(\/[^\s")<>]*)/g)].map((match) => match[1]).filter((link) => link !== '/community/qr.png')
+  const siteLinks = [...content.matchAll(/https:\/\/nomiaqm\.com(\/[^\s")<>]*)/g)].map((match) => match[1])
   const deadSiteLinks = findLinkProblems({ pages: new Map([[file, siteLinks.map((link) => `<a href="${link}">`).join('')]]), fileExists: (relativePath) => isFile(root, relativePath), clipIds: new Set(filmIds) })
   expect(deadSiteLinks.length === 0, `${label} links only live nomiaqm.com pages, films and installers:\n${deadSiteLinks.join('\n')}`)
   expect(!content.includes('nomi-0.22-film') && !content.includes('promo-0.22'), `${label} drops retired 0.22 promo assets and links`)

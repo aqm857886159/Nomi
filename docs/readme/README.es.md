@@ -185,10 +185,10 @@ Los patrocinadores ayudan a que Nomi siga siendo gratuito y de código abierto. 
 - Errores y solicitudes de funciones: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Notas de versión y demos breves: [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-También tenemos un grupo de usuarios en WeChat. Escanea el código para entrar; si ha caducado, añade a **TZ857886159** en WeChat y te invitamos.
+También tenemos un grupo de usuarios en WeChat. Escanea el código para añadirnos (**TZ857886159**) y te invitamos.
 
 <p align="center">
-  <img src="https://nomiaqm.com/community/qr.png" alt="Código QR de WeChat del grupo de usuarios de Nomi" width="200" />
+  <img src="https://nomiaqm.com/assets/community/maintainer-qr.png" alt="Código QR de WeChat: añádenos para entrar en el grupo de usuarios de Nomi" width="200" />
 </p>
 
 Si usas Claude Code o Codex, dale el error junto con [este prompt (inglés)](../guide/codex-issue-fix-prompt-en.md) y muchas veces podrá arreglarlo por ti. Si es probable que les pase a otros, cuéntanoslo y lo arreglamos en Nomi.

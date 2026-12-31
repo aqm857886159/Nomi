@@ -10,7 +10,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { downloadUrls, installers } from '../marketing/downloads.mjs'
+import { shared } from '../marketing/contentShared.mjs'
+import { downloadUrls, installers, SITE } from '../marketing/downloads.mjs'
 import { facts, root } from './facts.mjs'
 import { readmeWords } from './words/index.mjs'
 
@@ -184,10 +185,11 @@ ${SPONSORS.map(({ url, logo: [light, dark], width }, index) => {
 }).join('\n')}
 </table>`
 
+// 放维护者那张码，不放群码：群码一周就失效，放了就得每周换。
 const community = ({ community: { before, qrAlt, after } }) => `${before}
 
 <p align="center">
-  <img src="https://nomiaqm.com/community/qr.png" alt="${qrAlt}" width="200" />
+  <img src="${SITE}${shared.authorQr}" alt="${qrAlt}" width="200" />
 </p>
 
 ${after}`

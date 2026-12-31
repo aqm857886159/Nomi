@@ -108,8 +108,8 @@ macOS가 Nomi가 “손상됨”이라고 표시하는 경우에 한해, 먼저 
 - 버그 및 기능 요청: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - 릴리스 노트 및 짧은 데모: [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat 사용자 그룹도 있습니다. QR 코드를 스캔해 들어오세요. 코드가 만료되었으면 WeChat에서 **TZ857886159**를 추가해 주세요. 초대해 ${keep('드립니다.')}`,
-    qrAlt: `Nomi 사용자 그룹 WeChat QR 코드`,
+WeChat 사용자 그룹도 있습니다. QR 코드를 스캔해 친구로 추가(**TZ857886159**)해 주시면 그룹에 초대해 ${keep('드립니다.')}`,
+    qrAlt: `WeChat QR 코드. 친구로 추가하면 Nomi 사용자 그룹에 초대합니다`,
     after: `Claude Code나 Codex를 쓴다면 오류와 [이 프롬프트(영어)](docs/guide/codex-issue-fix-prompt-en.md)를 함께 주세요. 바로 고쳐 주는 경우가 많습니다. 다른 사람도 겪을 만한 문제라면 알려 주세요. Nomi에서 고치겠습니다.`,
   },
   teams: `실제 제작에 Nomi를 쓰려는 팀을 위해 맞춤 기능 개발, 사내 시스템 연동, 배포, 지속적인 지원을 모두 AGPL에 따라 제공합니다. [프로젝트 알려 주기](https://github.com/aqm857886159/Nomi/issues/new?template=business_inquiry.yml). 양식은 공개되므로 짧은 요약만 적어 주세요. 비밀번호나 키, 개인 연락처, 예산, NDA에 해당하는 내용은 적지 마세요.`,

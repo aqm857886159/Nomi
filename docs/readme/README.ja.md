@@ -185,10 +185,10 @@ Gatekeeper をシステム全体で無効にしないでください。更新す
 - バグ報告と機能リクエスト：[GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - リリースノートと短いデモ：[Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat のユーザーグループもあります。QR コードを読み取って参加してください。期限が切れていたら、WeChat で **TZ857886159** を追加すれば招待します。
+WeChat のユーザーグループもあります。QR コードを読み取って友だちに追加（**TZ857886159**）していただければ、グループに招待します。
 
 <p align="center">
-  <img src="https://nomiaqm.com/community/qr.png" alt="Nomi ユーザーグループの WeChat QR コード" width="200" />
+  <img src="https://nomiaqm.com/assets/community/maintainer-qr.png" alt="WeChat の QR コード。友だちに追加すると Nomi ユーザーグループに招待します" width="200" />
 </p>
 
 Claude Code か Codex を使っているなら、エラーと[このプロンプト（英語）](../guide/codex-issue-fix-prompt-en.md)を一緒に渡すと、直してくれることがよくあります。ほかの人も困りそうな問題は教えてください。Nomi 本体で直します。

@@ -101,8 +101,8 @@ export default {
     ],
   },
   community: {
-    before: `扫码加入用户群，提问题、看别人怎么做。码过期了就加微信 **TZ857886159**，拉你进群。`,
-    qrAlt: `Nomi 用户群微信二维码`,
+    before: `扫码加微信 **TZ857886159**，拉你进用户群。`,
+    qrAlt: `微信二维码，加上以后拉你进 Nomi 用户群`,
     after: `- 提问、分享工作流、看接下来做什么：[GitHub Discussions](https://github.com/aqm857886159/Nomi/discussions)
 - 报 bug、提需求：[GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - 更新和短演示：[Release Notes](https://github.com/aqm857886159/Nomi/releases) · [B 站](https://www.bilibili.com/video/BV1Lf8b6nEjf/) · [X / Twitter](https://x.com/sdf297417627618)

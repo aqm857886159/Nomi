@@ -185,10 +185,10 @@ Gatekeeper를 전역으로 비활성화하지 마세요. 업데이트할 때는 
 - 버그 및 기능 요청: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - 릴리스 노트 및 짧은 데모: [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat 사용자 그룹도 있습니다. QR 코드를 스캔해 들어오세요. 코드가 만료되었으면 WeChat에서 **TZ857886159**를 추가해 주세요. 초대해 드&#8288;립&#8288;니&#8288;다&#8288;.
+WeChat 사용자 그룹도 있습니다. QR 코드를 스캔해 친구로 추가(**TZ857886159**)해 주시면 그룹에 초대해 드&#8288;립&#8288;니&#8288;다&#8288;.
 
 <p align="center">
-  <img src="https://nomiaqm.com/community/qr.png" alt="Nomi 사용자 그룹 WeChat QR 코드" width="200" />
+  <img src="https://nomiaqm.com/assets/community/maintainer-qr.png" alt="WeChat QR 코드. 친구로 추가하면 Nomi 사용자 그룹에 초대합니다" width="200" />
 </p>
 
 Claude Code나 Codex를 쓴다면 오류와 [이 프롬프트(영어)](../guide/codex-issue-fix-prompt-en.md)를 함께 주세요. 바로 고쳐 주는 경우가 많습니다. 다른 사람도 겪을 만한 문제라면 알려 주세요. Nomi에서 고치겠습니다.

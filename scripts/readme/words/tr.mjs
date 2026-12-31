@@ -107,8 +107,8 @@ Yalnızca macOS Nomi'nin “hasarlı” olduğunu söylerse, önce yükleyicinin
 - Hatalar ve özellik istekleri: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Sürüm notları ve kısa demolar: [Sürüm Notları](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat’te bir kullanıcı grubumuz da var. Katılmak için kodu tarayın; süresi dolmuşsa WeChat’te **TZ857886159** kimliğini ekleyin, sizi davet edelim.`,
-    qrAlt: `Nomi kullanıcı grubu WeChat QR`,
+WeChat’te bir kullanıcı grubumuz da var. Bizi eklemek için kodu tarayın (**TZ857886159**), sizi gruba davet edelim.`,
+    qrAlt: `WeChat QR kodu: Nomi kullanıcı grubuna katılmak için bizi ekleyin`,
     after: `Claude Code ya da Codex kullanıyorsanız hatayı [bu istemle (İngilizce)](docs/guide/codex-issue-fix-prompt-en.md) birlikte verin; çoğu zaman sorunu sizin için çözer. Başkalarının da yaşayabileceği bir sorunsa bize yazın, Nomi’nin kendisinde düzeltelim.`,
   },
   teams: `Nomi’yi gerçek üretimlerinde kullanmak isteyen ekipler için: özel işlevler, sistemlerinize bağlama, kurulum ve sürekli destek, hepsi AGPL kapsamında. [Projenizi anlatın](https://github.com/aqm857886159/Nomi/issues/new?template=business_inquiry.yml). Form herkese açıktır; yalnızca kısa bir özet yazın, parola veya anahtar, özel iletişim bilgisi, bütçe ya da gizlilik sözleşmesi kapsamındaki hiçbir şeyi eklemeyin.`,

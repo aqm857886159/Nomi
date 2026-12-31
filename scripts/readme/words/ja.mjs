@@ -111,8 +111,8 @@ macOS が Nomi を「壊れている」と表示した場合に限り、まず�
 - バグ報告と機能リクエスト：[GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - リリースノートと短いデモ：[Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat のユーザーグループもあります。QR コードを読み取って参加してください。期限が切れていたら、WeChat で **TZ857886159** を追加すれば招待します。`,
-    qrAlt: `Nomi ユーザーグループの WeChat QR コード`,
+WeChat のユーザーグループもあります。QR コードを読み取って友だちに追加（**TZ857886159**）していただければ、グループに招待します。`,
+    qrAlt: `WeChat の QR コード。友だちに追加すると Nomi ユーザーグループに招待します`,
     after: `Claude Code か Codex を使っているなら、エラーと[このプロンプト（英語）](docs/guide/codex-issue-fix-prompt-en.md)を一緒に渡すと、直してくれることがよくあります。ほかの人も困りそうな問題は教えてください。Nomi 本体で直します。`,
   },
   teams: `実際の制作に Nomi を取り入れたいチームへ。機能の追加開発、社内システムとの連携、導入、継続的なサポートを、すべて AGPL のもとで引き受けます。[プロジェクトについて相談する](https://github.com/aqm857886159/Nomi/issues/new?template=business_inquiry.yml)。フォームは公開されるので、短い概要だけを書いてください。パスワードやキー、個人の連絡先、予算、NDA の対象になる内容は書かないでください。`,

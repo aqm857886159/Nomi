@@ -185,10 +185,10 @@ Sponsorlar Nomi’nin ücretsiz ve açık kaynak kalmasına yardım eder. Sponso
 - Hatalar ve özellik istekleri: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Sürüm notları ve kısa demolar: [Sürüm Notları](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat’te bir kullanıcı grubumuz da var. Katılmak için kodu tarayın; süresi dolmuşsa WeChat’te **TZ857886159** kimliğini ekleyin, sizi davet edelim.
+WeChat’te bir kullanıcı grubumuz da var. Bizi eklemek için kodu tarayın (**TZ857886159**), sizi gruba davet edelim.
 
 <p align="center">
-  <img src="https://nomiaqm.com/community/qr.png" alt="Nomi kullanıcı grubu WeChat QR" width="200" />
+  <img src="https://nomiaqm.com/assets/community/maintainer-qr.png" alt="WeChat QR kodu: Nomi kullanıcı grubuna katılmak için bizi ekleyin" width="200" />
 </p>
 
 Claude Code ya da Codex kullanıyorsanız hatayı [bu istemle (İngilizce)](../guide/codex-issue-fix-prompt-en.md) birlikte verin; çoğu zaman sorunu sizin için çözer. Başkalarının da yaşayabileceği bir sorunsa bize yazın, Nomi’nin kendisinde düzeltelim.

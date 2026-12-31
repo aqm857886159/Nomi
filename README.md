@@ -185,10 +185,10 @@ Sponsors help keep Nomi free and open source. Sponsoring does not make anyone th
 - Bugs and feature requests: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Release notes and short demos: [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-We also have a user group on WeChat. Scan the code to join; if it has expired, add **TZ857886159** on WeChat and we will&nbsp;invite&nbsp;you.
+We also have a user group on WeChat. Scan the code to add us (**TZ857886159**) and we will&nbsp;invite&nbsp;you.
 
 <p align="center">
-  <img src="https://nomiaqm.com/community/qr.png" alt="Nomi user group WeChat QR" width="200" />
+  <img src="https://nomiaqm.com/assets/community/maintainer-qr.png" alt="WeChat QR code: add us to join the Nomi user group" width="200" />
 </p>
 
 If you use Claude Code or Codex, give it the error together with [this prompt](docs/guide/codex-issue-fix-prompt-en.md) and it can often fix the problem for you. If others are likely to hit it too, tell us and we will fix it in Nomi itself.

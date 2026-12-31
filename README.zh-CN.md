@@ -181,10 +181,10 @@ xattr -dr com.apple.quarantine "/Applications/Nomi.app"
 
 ## 社区
 
-扫码加入用户群，提问题、看别人怎么做。码过期了就加微信 **TZ857886159**，拉你进群。
+扫码加微信 **TZ857886159**，拉你进用户群。
 
 <p align="center">
-  <img src="https://nomiaqm.com/community/qr.png" alt="Nomi 用户群微信二维码" width="200" />
+  <img src="https://nomiaqm.com/assets/community/maintainer-qr.png" alt="微信二维码，加上以后拉你进 Nomi 用户群" width="200" />
 </p>
 
 - 提问、分享工作流、看接下来做什么：[GitHub Discussions](https://github.com/aqm857886159/Nomi/discussions)
