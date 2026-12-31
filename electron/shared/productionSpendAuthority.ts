@@ -76,8 +76,8 @@ export function authorizationGateForJob(
 }
 
 /**
- * 这一笔点头时说的是多少钱：画布的键上印的那个数；外部宿主替他点头的那条路没有键，认信封里冻住的那一镜的价。
- * 当时就说不出价的（和老记录）没有，界面说「至少」。
+ * 这一笔点头时说的是多少钱：先认画布的键上印的那个数；没有就认信封里冻住的那一镜的价——外部宿主替他点头的那条路没有键，
+ * 画布的老记录没存键上的数，都走这一支。两处都没有（当时就说不出价）才是 undefined，界面说「至少」。
  */
 export function agreedCostOf(run: Pick<ProductionRun, "gates">, job: Pick<ProductionJob, "jobId" | "authorizationDigest">): { cost: RecordedCost; priceAtLeast?: true } | undefined {
   const gate = authorizationGateForJob(run, job);
