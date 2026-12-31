@@ -135,7 +135,7 @@ describe("buildAgentUserContent", () => {
       supportsPdfInput: false,
     });
     expect(typeof content).toBe("string");
-    expect(content as string).toContain("不支持 PDF");
+    expect(content as string).toContain("未声明支持 PDF");
   });
 
   it("drops images + notes when the model cannot read images", async () => {
@@ -266,4 +266,21 @@ describe('Agent inline reference projection', () => {
     expect(()=>projectAgentPromptForSend(encodeMention('nomi-local://p/missing.png'),attachments)).toThrow('project_agent_attachment_invalid')
     expect(()=>projectAgentPromptForSend(encodeMention(attachments[0].url),[{...attachments[0],assetId:undefined}])).toThrow('project_agent_attachment_invalid')
   })
+})
+
+it('localizes attachment diagnostics and document headers without modifying the document', async () => {
+  const content = await buildAgentUserContent({
+    locale: 'en', prompt: 'Read', missing: { gone: 1, unread: 2 }, imageInput: 'unsupported',
+    supportsPdfInput: false, resolveBytes: () => null, extractText: async a => a.url === 'ok' ? 'Body' : null,
+    attachments: [
+      { url: 'ok', kind: 'file', contentType: 'text/plain', fileName: 'note.txt' },
+      { url: 'bad', kind: 'file', contentType: 'text/plain', fileName: 'missing.txt' },
+      { url: 'pdf', kind: 'file', contentType: 'application/pdf', fileName: 'file.pdf' },
+      { url: 'img', kind: 'image', contentType: 'image/png', fileName: 'img.png' },
+    ],
+  })
+  expect(content).toContain('[Attached documents]')
+  expect(content).toContain('note.txt\nBody')
+  expect(content).toContain('not declared PDF support')
+  expect(content).not.toMatch(/[一-鿿]|Claude|GPT-4o|Gemini/)
 })

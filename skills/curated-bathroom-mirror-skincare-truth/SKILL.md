@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{brand}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/bathroom-mirror-skincare-truth.png
 ---
 
-Handheld phone selfie shot into a slightly steamed bathroom mirror, woman early-30s in an oversized tee, dewy bare skin, no makeup. 0-2s: she leans toward the glass and taps the [brand] serum bottle against the camera, half-laughing mid-sentence. 2-4s: micro-zoom in as she presses two drops onto her cheekbone, fingertips spreading in small circles, window light catching the sheen. 4-6s: she turns her face slowly side to side, raising one eyebrow at her own reflection, caught genuinely off guard. Warm morning window light, soft skin texture with visible pores, faint water droplets streaking the mirror. Face shape and skin finish stay consistent across beats, no deformation, drift, or artifacts. Implied sound: muffled running tap, a quiet 'okay... wow.'
+Handheld phone selfie shot into a slightly steamed bathroom mirror, woman early-30s in an oversized tee, dewy bare skin, no makeup. 0-2s: she leans toward the glass and taps the {brand} serum bottle against the camera, half-laughing mid-sentence. 2-4s: micro-zoom in as she presses two drops onto her cheekbone, fingertips spreading in small circles, window light catching the sheen. 4-6s: she turns her face slowly side to side, raising one eyebrow at her own reflection, caught genuinely off guard. Warm morning window light, soft skin texture with visible pores, faint water droplets streaking the mirror. Face shape and skin finish stay consistent across beats, no deformation, drift, or artifacts. Implied sound: muffled running tap, a quiet 'okay... wow.'

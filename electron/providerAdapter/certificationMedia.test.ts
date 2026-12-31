@@ -582,3 +582,32 @@ describe("certifyMediaArtifact", () => {
     expect(`${error.message}${JSON.stringify(error.params)}`).not.toMatch(/secret|<html>|\/tmp|cdn\.example/);
   });
 });
+
+it.each([["image/png", "valid.png"], ["image/jpeg", "valid.jpg"]])("preserves percent encoded %s bytes", async (mime, name) => {
+  const bytes = fixture(name);
+  const source = "data:" + mime + "," + bytes.toString("hex").replace(/../g, "%$&");
+  expect(await certifyMediaArtifact({ source, expectedKind: "image" }, deps()))
+    .toEqual(await certifyMediaArtifact({ source: dataUrl(mime, bytes), expectedKind: "image" }, deps()));
+});
+it.each(["%", "%A", "%4z"])("rejects invalid escape %s", async suffix => {
+  await expect(certifyMediaArtifact({ source: "data:image/png,%89PNG" + suffix, expectedKind: "image" }, deps()))
+    .rejects.toMatchObject({ reasonCode: "media_invalid_source" });
+});
+it("accepts Ogg Opus but rejects non-Opus under an Opus declaration", async () => {
+  const bytes = transcodeFixture("valid.wav", ["-c:a", "libopus", "-f", "opus"]);
+  await expect(certifyMediaArtifact({ source: dataUrl("audio/ogg", bytes), expectedKind: "audio" }, deps()))
+    .resolves.toMatchObject({ metadata: { audioCodec: "opus" } });
+  bytes.fill(0, bytes.indexOf("OpusHead"), bytes.indexOf("OpusHead") + 8);
+  await expect(certifyMediaArtifact({ source: dataUrl("audio/opus", bytes), expectedKind: "audio" }, deps()))
+    .rejects.toMatchObject({ reasonCode: "media_mime_mismatch" });
+});
+it("classifies generic WebM by bounded stream inspection", async () => {
+  const certify = (bytes: Buffer) => certifyMediaArtifact({
+    source: { bytes, contentType: "application/octet-stream" }, expectedKind: "audio",
+  }, deps());
+  const audio = transcodeFixture("valid.wav", ["-c:a", "libopus", "-f", "webm"]);
+  await expect(certify(audio)).resolves.toMatchObject({ contentType: "audio/webm", metadata: { audioCodec: "opus" } });
+  await expect(certify(transcodeFixture("valid.mp4", ["-c:v", "libvpx", "-c:a", "libopus", "-f", "webm"])))
+    .rejects.toMatchObject({ reasonCode: "media_kind_mismatch" });
+  await expect(certify(audio.subarray(0, 32))).rejects.toMatchObject({ reasonCode: "media_corrupt" });
+})

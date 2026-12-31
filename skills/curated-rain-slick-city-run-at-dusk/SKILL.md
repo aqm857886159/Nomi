@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{brand}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/rain-slick-city-run-at-dusk.png
 ---
 
-A lone athlete chasing the last blue light through a wet, emptied downtown. 0-2s: a low tracking shot skims six inches above black asphalt, smeared orange streetlamp reflections streaking under [brand] running shoes as they strike shallow puddles in a steady cadence, droplets kicking up in slow arcs. 2-3s: a hard whip-pan to a side profile — breath pluming in cold air, a windbreaker rippling at the shoulders, glass towers glowing cobalt behind. 3-5s: a drone lifts and arcs overhead, the runner shrinking to a single figure casting a long shadow down the center line of an avenue. 5-6s: cut back to a confident chest-up close-up, jaw set, a faint half-smile, sweat catching the streetlight. Shoes keep a consistent silhouette, lacing, and colorway across every shot; no warping, ghosting, melting, or artifacts. Audio: pulsing low synth, rhythmic footfalls on wet ground, distant traffic hum. Mood: determined, free, kinetic. Palette: cinematic teal shadows, amber highlights, deep contrast.
+A lone athlete chasing the last blue light through a wet, emptied downtown. 0-2s: a low tracking shot skims six inches above black asphalt, smeared orange streetlamp reflections streaking under {brand} running shoes as they strike shallow puddles in a steady cadence, droplets kicking up in slow arcs. 2-3s: a hard whip-pan to a side profile — breath pluming in cold air, a windbreaker rippling at the shoulders, glass towers glowing cobalt behind. 3-5s: a drone lifts and arcs overhead, the runner shrinking to a single figure casting a long shadow down the center line of an avenue. 5-6s: cut back to a confident chest-up close-up, jaw set, a faint half-smile, sweat catching the streetlight. Shoes keep a consistent silhouette, lacing, and colorway across every shot; no warping, ghosting, melting, or artifacts. Audio: pulsing low synth, rhythmic footfalls on wet ground, distant traffic hum. Mood: determined, free, kinetic. Palette: cinematic teal shadows, amber highlights, deep contrast.

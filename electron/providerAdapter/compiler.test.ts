@@ -12,36 +12,6 @@ import {
   type StructuredGenerator,
 } from "./compiler";
 
-const draft = (): ProviderAdapterDraft => ({
-  provider: { baseUrl: "https://api.example.com/v1", authType: "bearer" },
-  sources: [
-    {
-      url: "https://docs.example.com/api",
-      evidence: "POST /v1/images/generations accepts model and prompt",
-    },
-  ],
-  models: [
-    {
-      modelKey: "paint-v2",
-      labelZh: "Paint V2",
-      kind: "image",
-      modes: [
-        {
-          taskKind: "text_to_image",
-          create: {
-            method: "POST",
-            path: "/images/generations",
-            body: { model: "{{model.modelKey}}", prompt: "{{request.prompt}}" },
-            response_mapping: { image_url: "data.0.url" },
-          },
-          testParams: {},
-          sourceUrls: ["https://docs.example.com/api"],
-        },
-      ],
-    },
-  ],
-});
-
 function modelContract(modelKey: string): { modes: ProviderAdapterDraft["models"][number]["modes"] } {
   return {
     modes: [
@@ -395,3 +365,35 @@ describe("compileProviderAdapter", () => {
   });
 });
 
+
+it("retains a late target operation and its local schema within the UTF-8 evidence budget", async () => {
+  let prompt = "";
+  const text = JSON.stringify({
+    openapi: "3.0.0", paths: {
+      "/other": { get: { description: "首页".repeat(20000) } },
+      "/paint-v2/create": { post: { requestBody: { $ref: "#/components/schemas/Paint" } } },
+    },
+    components: { schemas: { Paint: { required: ["brush_size"] } } },
+  });
+  await compileProviderAdapter({
+    orders: compileOrders(randomUUID()), languageModel: compilerModel(),
+    providerBaseUrl: "https://api.example.com/v1", authType: "bearer",
+    selectedModels: [{ modelKey: "paint-v2", label: "Paint V2", kind: "image" }],
+    docs: [{ url: "https://docs.example.com/api", text }],
+  }, { generate: async input => { prompt = input.prompt; return reply(modelContract("paint-v2")); } });
+  expect(prompt).toContain("/paint-v2/create");
+  expect(prompt).toContain("brush_size");
+  expect(Buffer.byteLength(prompt.slice(prompt.indexOf("--- SOURCE")))).toBeLessThanOrEqual(32000);
+});
+
+it("prefers the model endpoint over a mention in the homepage navigation", async () => {
+  let prompt = "";
+  const text = "paint-v2 navigation " + "前言".repeat(16000) + "POST /v2/paint-v2/render with brush_size";
+  await compileProviderAdapter({
+    orders: compileOrders(randomUUID()), languageModel: compilerModel(),
+    providerBaseUrl: "https://api.example.com/v1", authType: "bearer",
+    selectedModels: [{ modelKey: "paint-v2", label: "Paint V2", kind: "image" }],
+    docs: [{ url: "https://docs.example.com/api", text }],
+  }, { generate: async input => { prompt = input.prompt; return reply(modelContract("paint-v2")); } });
+  expect(prompt).toContain("POST /v2/paint-v2/render with brush_size");
+});

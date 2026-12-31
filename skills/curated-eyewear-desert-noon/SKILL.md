@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{brand}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/eyewear-desert-noon.png
 ---
 
-Editorial eyewear campaign for [brand] acetate sunglasses against pale rippled desert dunes at high noon. 0-2s: extreme macro across the lens surface, a thin gradient tint and a single reflected sun-flare crawling along the curve. 2-4s: rack focus pulls back to reveal the full frame resting on warm-toned sand, then a slow crane lifts to a clean top-down hero, hard overhead light carving sharp-edged shadows. 4-6s: the camera drifts into a low 30-degree orbit, the temple arm catching a bright glint, faint heat shimmer warping the horizon behind. The frame shape, hinge detail, lens tint, and brand etch stay consistent throughout — no warping, doubling, melted edges, or artifacts. High-contrast bleached lighting, polished-acetate and grainy-sand texture, dry wind whisper and a lone insect drone.
+Editorial eyewear campaign for {brand} acetate sunglasses against pale rippled desert dunes at high noon. 0-2s: extreme macro across the lens surface, a thin gradient tint and a single reflected sun-flare crawling along the curve. 2-4s: rack focus pulls back to reveal the full frame resting on warm-toned sand, then a slow crane lifts to a clean top-down hero, hard overhead light carving sharp-edged shadows. 4-6s: the camera drifts into a low 30-degree orbit, the temple arm catching a bright glint, faint heat shimmer warping the horizon behind. The frame shape, hinge detail, lens tint, and brand etch stay consistent throughout — no warping, doubling, melted edges, or artifacts. High-contrast bleached lighting, polished-acetate and grainy-sand texture, dry wind whisper and a lone insect drone.

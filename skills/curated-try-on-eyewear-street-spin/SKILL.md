@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{brand}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/try-on-eyewear-street-spin.png
 ---
 
-Outdoor handheld selfie, stylish woman on a busy sunlit sidewalk holding a small [brand] eyewear case, casual try-on review energy. 0-2s: she snaps the case open to camera and lifts the sunglasses out, mouthing 'okay, let's see.' 2-4s: she slides them on in one smooth motion, lifts her chin, and checks her reflection in the shop window beside her. 4-6s: a quick 180 spin showing the frames in profile, hair lifting in the breeze, then back to a confident smirk at the lens. 6-8s: she lowers the glasses an inch and peeks over the top, both eyebrows raised. Bright midday sun with crisp shadows, real street bokeh behind her, a streak of lens flare across the frames. Frames hold consistent shape and tint, no deformation, drift, or artifacts. Implied sound: street chatter, a small approving 'oh yeah.'
+Outdoor handheld selfie, stylish woman on a busy sunlit sidewalk holding a small {brand} eyewear case, casual try-on review energy. 0-2s: she snaps the case open to camera and lifts the sunglasses out, mouthing 'okay, let's see.' 2-4s: she slides them on in one smooth motion, lifts her chin, and checks her reflection in the shop window beside her. 4-6s: a quick 180 spin showing the frames in profile, hair lifting in the breeze, then back to a confident smirk at the lens. 6-8s: she lowers the glasses an inch and peeks over the top, both eyebrows raised. Bright midday sun with crisp shadows, real street bokeh behind her, a streak of lens flare across the frames. Frames hold consistent shape and tint, no deformation, drift, or artifacts. Implied sound: street chatter, a small approving 'oh yeah.'

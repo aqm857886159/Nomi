@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{product}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/expectation-vs-reality-candle.png
 ---
 
-Two-beat trend format, hard snap-zoom cut between halves. 0-3s labeled EXPECTATION: a dim cluttered apartment, a hand lights a cheap generic candle that sputters a weak guttering flame and barely glows; muted desaturated grade, flat ambient hum. A hard whip-pan and snap-zoom drive straight into the smoking wick. 3-8s labeled REALITY: the same room reborn warm and golden — a [product] soy candle in a ribbed amber jar burns a tall steady flame, a soft bokeh wall of fairy lights behind it, a glassy melted wax pool and faint heat-shimmer rising; a hand drifts close to feel the warmth. Cinematic firelight flicker dancing on the face and walls, cozy wood crackle and a contented sigh. The jar holds the same shape, ribbed glass pattern, and label across both beats — no deformation, drift, double flame, or artifacts.
+Two-beat trend format, hard snap-zoom cut between halves. 0-3s labeled EXPECTATION: a dim cluttered apartment, a hand lights a cheap generic candle that sputters a weak guttering flame and barely glows; muted desaturated grade, flat ambient hum. A hard whip-pan and snap-zoom drive straight into the smoking wick. 3-8s labeled REALITY: the same room reborn warm and golden — a {product} soy candle in a ribbed amber jar burns a tall steady flame, a soft bokeh wall of fairy lights behind it, a glassy melted wax pool and faint heat-shimmer rising; a hand drifts close to feel the warmth. Cinematic firelight flicker dancing on the face and walls, cozy wood crackle and a contented sigh. The jar holds the same shape, ribbed glass pattern, and label across both beats — no deformation, drift, double flame, or artifacts.

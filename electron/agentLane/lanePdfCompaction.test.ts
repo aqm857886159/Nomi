@@ -1,3 +1,4 @@
+import { getDesktopLocale, setDesktopLocale } from '../desktopLocale'
 import { expect, it, vi } from 'vitest'
 import { fauxAssistantMessage, fauxProvider } from '@earendil-works/pi-ai'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -36,18 +37,22 @@ vi.mock('../assets/localAssetFile', () => ({ readNomiLocalAsset: (url: string) =
 
 const message = (assetId: string): LaneInputMessage =>
   laneInputMessage('read this', { approvalPolicy: { mode: 'request' }, attachments: [{ assetId, version: 1 }] })
-function desktop() {
+function desktop(kind = 'openai-responses') {
   return createDesktopLaneInput({
     projectId: 'p', capture: () => message('A').details, activate: vi.fn(), prepare: async c => c,
-    model: () => ({ kind: 'openai-responses', model: { modelKey: 'pdf', vendorKey: 'fixture', meta: { inputModalities: ['pdf'] } } as never }),
+    model: () => ({ kind, model: { modelKey: 'pdf', vendorKey: 'fixture', meta: { inputModalities: ['pdf'] } } as never }),
   })
 }
+
+it('identifies the transport even when the model declares PDF support', async () => {
+  expect(await desktop('openai-compatible').providerContent(message('A'))).toContain('协议')
+})
 
 it('drops binary PDF parts during compaction without registering live request markers', async () => {
   const input = desktop()
   const first = await input.providerContent(message('A'))
   const summary = await input.providerContent(message('B'), undefined, { mode: 'compaction' })
-  expect(JSON.stringify(summary)).toContain('PDF 未发送')
+  expect(JSON.stringify(summary)).toContain('上下文压缩')
   expect(JSON.stringify(summary)).not.toContain('nomi-pdf')
   const rewrite = (...contents: unknown[]) => input.rewritePayload({
     input: contents.map(content => ({ role: 'user', content })),
@@ -82,4 +87,16 @@ it('passes extracted text through native pi compaction without rewriting its ser
     expect(requests.join('')).not.toContain('nomi-pdf')
     expect(rewrite).not.toHaveBeenCalled()
   } finally { await opened.release() }
+})
+
+it('uses the active desktop language for both PDF omission paths', async () => {
+  const locale = getDesktopLocale()
+  try {
+    setDesktopLocale('en')
+    const input = desktop('openai-compatible')
+    expect(await input.providerContent(message('A'))).toContain('current protocol')
+    expect(await input.providerContent(message('A'), undefined, { mode: 'compaction' })).toContain('context compaction')
+  } finally {
+    setDesktopLocale(locale)
+  }
 })

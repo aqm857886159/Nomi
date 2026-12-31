@@ -268,3 +268,13 @@ export function acceptAttrForKinds(kinds: MediaKind[]): string {
   const exts = MEDIA_TYPES.filter((e) => kinds.includes(e.kind)).map((e) => e.ext)
   return [...wildcards, ...exts].join(',')
 }
+
+/** Only the Ogg magic reader with OpusHead evidence reports audio/opus. */
+export function compatibleMediaType(declared: string, detected: string, expected: string): string | null {
+  if (expected === 'audio' && declared === 'audio/ogg' && detected === 'audio/opus') return detected
+  if (expected === 'audio' && detected === 'video/webm'
+    && (declared === 'audio/webm' || declared === 'application/octet-stream')) return 'audio/webm'
+  if (expected === 'audio' && declared === 'audio/mp4' && detected === 'video/mp4') return declared
+  if (expected === 'video' && declared === 'video/ogg' && detected === 'audio/ogg') return declared
+  return null
+}

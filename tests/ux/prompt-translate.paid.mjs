@@ -225,13 +225,13 @@ try {
   await clickOrFail(composer.getByRole('button', { name: '改图', exact: true }), '改图 模式')
   await clickOrFail(composer.locator('button[aria-label="加参考"]'), '加参考')
   await win.locator('input[type="file"][aria-label="上传本地文件"]').first().setInputFiles(REFERENCE_IMAGE)
-  await expectVisible(composer.locator('[aria-label="输入图1"]'), '上传后出现参考 tile「输入图1」')
+  await expectVisible(composer.locator('[data-asset-tile="image"]'), '上传后出现图片参考 tile')
 
   // 打字 + 点 tile 插 chip + 继续打字。
   await clickOrFail(win.locator(EDITOR), '提示词框')
   // 中文走 insertText = 输入法上屏那一下（逐键 type 会丢字，那是仪器问题不是产品问题）。
   await win.keyboard.insertText('一只橘猫坐在窗台上，参考')
-  await clickOrFail(composer.locator('[aria-label="输入图1"]'), '参考 tile（插入引用 chip）')
+  await clickOrFail(composer.locator('[data-asset-tile="image"]'), '参考 tile（插入引用 chip）')
   await expect(win.locator(`${EDITOR} [data-asset-mention]`), '提示词里插入了 1 个引用 chip').toHaveCount(1)
   await win.keyboard.insertText('的毛色，窗外是黄昏的城市天际线，暖色逆光')
   const original = await readPrompt(win)

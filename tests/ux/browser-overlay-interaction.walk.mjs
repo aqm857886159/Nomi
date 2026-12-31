@@ -282,8 +282,6 @@ try {
     await overlay.locator('[data-browser-asset-tile]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
 
   // ⑨ 布局、排序、筛选、素材右键；每个 icon 真点一遍。
-  const more = overlay.locator('button[aria-label="更多素材工具"]').first()
-  if (await more.count()) await more.click({ timeout: 2000 }).catch(() => {})
   const layout = overlay.locator('button[aria-label="切换素材布局"]').first()
   if (await layout.count()) {
     const before = await layout.getAttribute('aria-pressed')
@@ -305,7 +303,6 @@ try {
     if (await imageOption.count()) await imageOption.click({ timeout: 2000 }).catch(() => {})
     await overlay.waitForTimeout(250)
     results.filterSelects = await overlay.getByText('walk-upload.png', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
-    if (await more.count()) await more.click({ timeout: 2000 }).catch(() => {})
     await overlay.locator('button[aria-label="筛选分类"]').first().click({ timeout: 2000 }).catch(() => {})
     const showAll = overlay.getByText('显示全部', { exact: true }).first()
     if (await showAll.count()) await showAll.click({ timeout: 2000 }).catch(() => {})

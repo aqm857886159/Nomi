@@ -85,12 +85,12 @@ try {
   // ── 卡点①：空态 CTA 在不在、点不点得动 ────────────────────────────────────
   const cta = win.locator('[data-find-reference-cta]')
   const ctaCount = await cta.count()
-  note(`空态「找参考素材」CTA 数量 = ${ctaCount}`)
+  note(`空态「找参考」CTA 数量 = ${ctaCount}`)
   if (ctaCount > 0) {
-    await clickOrFail(cta.first(), '空态「找参考素材」CTA')
+    await clickOrFail(cta.first(), '空态「找参考」CTA')
   } else {
-    failures.push('空态没有「找参考素材」CTA——卡点①「他怎么知道有这功能」在空态失守')
-    await clickOrFail(win.locator('button[aria-label="找参考素材"]').first(), '工具栏「找参考素材」')
+    failures.push('空态没有「找参考」CTA——卡点①「他怎么知道有这功能」在空态失守')
+    await clickOrFail(win.locator('button[aria-label="找参考"]').first(), '工具栏「找参考」')
   }
   await win.waitForTimeout(800)
   await shot(win, 'find-panel-open', '找参考面板展开——平台 chip / 输入框 / 计费提示')

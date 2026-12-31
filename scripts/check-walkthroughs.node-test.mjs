@@ -780,3 +780,11 @@ describe('bare-composer-width：走查里裸写生成框宽度（#1525 验收条
     assert.deepEqual(findBareComposerWidths("await expect.poll(() => panel.evaluate(el => el.getBoundingClientRect().width)).toBe(600)", 600), [])
   })
 })
+
+it('only seeded data can justify an otherwise dead label', () => {
+  const selector = `win.locator('[aria-label="old label"]')`
+  assert.deepEqual(deadIn(selector + ' // old label'), ['old label'])
+  assert.deepEqual(deadIn(selector + '; throw new Error("old label")'), ['old label'])
+  assert.deepEqual(deadIn(selector + '; console.error({ title: "old label" })'), ['old label'])
+  assert.deepEqual(deadIn('seed({ title: "old label" }); ' + selector), [])
+})

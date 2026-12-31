@@ -176,7 +176,12 @@ for (const file of FILES) {
       for (const property of argument.properties) {
         const key = ts.isPropertyAssignment(property) || ts.isMethodDeclaration(property) ? property.name?.getText(sf) : null
         if (key === 'store' && ts.isPropertyAssignment(property)) storeName = property.initializer.getText(sf).replace(/['"]/g, '')
-        if (key === 'releaseProject') hasRelease = true
+        if (key === 'releaseProject') {
+          hasRelease = ts.isMethodDeclaration(property) || (ts.isPropertyAssignment(property)
+            && (ts.isArrowFunction(property.initializer) || ts.isFunctionExpression(property.initializer)
+              || (ts.isIdentifier(property.initializer) && sf.statements.some(statement =>
+                ts.isFunctionDeclaration(statement) && statement.body && statement.name?.text === property.initializer.text))))
+        }
         if (key === 'fields' && ts.isPropertyAssignment(property)) {
           let value = property.initializer
           while (ts.isAsExpression(value) || ts.isSatisfiesExpression(value) || ts.isParenthesizedExpression(value)) value = value.expression
@@ -227,13 +232,41 @@ for (const store of stores) {
   }
 }
 
+// Only a direct iteration inside the exported release function counts. The
+// callback must be invoked on the binding supplied by that very iteration.
+function dispatchesProjectCleanup(sf) {
+  const imported = sf.statements.some(node => ts.isImportDeclaration(node)
+    && node.moduleSpecifier.text === './storeLifetime'
+    && node.importClause?.namedBindings?.elements?.some(item => item.name.text === 'storeLifetimeRegistry'))
+  if (!imported) return false
+  const release = sf.statements.find(node => ts.isFunctionDeclaration(node)
+    && node.name?.text === 'releaseWorkbenchProjectRuntimeState'
+    && node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword))
+  for (const statement of release?.body?.statements ?? []) {
+    if (ts.isReturnStatement(statement) || ts.isThrowStatement(statement)) break
+    if (!ts.isForOfStatement(statement) || !ts.isVariableDeclarationList(statement.initializer)) continue
+    const registry = statement.expression
+    if (!ts.isCallExpression(registry) || !ts.isIdentifier(registry.expression)
+      || registry.expression.text !== 'storeLifetimeRegistry') continue
+    const binding = statement.initializer.declarations[0]?.name
+    if (!binding || !ts.isIdentifier(binding)) continue
+    const body = statement.statement
+    const dispatch = ts.isBlock(body) ? body.statements[0] : body
+    if (!dispatch || !ts.isExpressionStatement(dispatch) || !ts.isCallExpression(dispatch.expression)) continue
+    const method = dispatch.expression.expression
+    if (ts.isPropertyAccessExpression(method) && method.name.text === 'releaseProject'
+      && ts.isIdentifier(method.expression) && method.expression.text === binding.text) return true
+  }
+  return false
+}
+
 // 释放点必须**从注册表派生**，不许再手写清单：它不许直接 setState 到这些 store 上。
 {
   const releasePath = path.join(repoRoot, RELEASE_FILE)
   const source = fs.existsSync(releasePath) ? fs.readFileSync(releasePath, 'utf8') : ''
   if (!source) failures.push(`${RELEASE_FILE}: 找不到项目释放点`)
   else {
-    if (!/storeLifetimeRegistry\(\)/.test(source)) {
+    if (!dispatchesProjectCleanup(sourceOf(releasePath))) {
       failures.push(`${RELEASE_FILE}: 释放点没有遍历 storeLifetimeRegistry()——`
         + `它又变回一份手写清单了，而手写清单正是这条门岗要治的东西`)
     }

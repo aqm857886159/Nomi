@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{brand}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/3pm-crash-lit-desk.png
 ---
 
-Vertical top-down transformation ad. SUBJECT: a worker at a desk and a [brand] focus-gummy bottle. 0–2s (locked overhead, sickly green monitor glow flattening everything): a person slumped head-on-forearm beside toppled energy cans, fingers twitching toward a fourth, a low electrical buzz. 2–3s (interrupt — a hand enters and sweeps the can aside, placing the [brand] bottle, a warm highlight blooming on the cap): a single clean chime. 3–8s (slow crane-up, time-lapse cadence in two quick beats): the person straightens, the desk clears, the light shifts from green to clean daylight white, eyes alert, a steady pen now moving across paper. FIDELITY: the bottle keeps one consistent label, color, and shape; hands stay correctly numbered — no warping, text drift, duplicate hands, or label garble. SOUND: anxious buzz, the single chime, then a calm pen scratch.
+Vertical top-down transformation ad. SUBJECT: a worker at a desk and a {brand} focus-gummy bottle. 0–2s (locked overhead, sickly green monitor glow flattening everything): a person slumped head-on-forearm beside toppled energy cans, fingers twitching toward a fourth, a low electrical buzz. 2–3s (interrupt — a hand enters and sweeps the can aside, placing the {brand} bottle, a warm highlight blooming on the cap): a single clean chime. 3–8s (slow crane-up, time-lapse cadence in two quick beats): the person straightens, the desk clears, the light shifts from green to clean daylight white, eyes alert, a steady pen now moving across paper. FIDELITY: the bottle keeps one consistent label, color, and shape; hands stay correctly numbered — no warping, text drift, duplicate hands, or label garble. SOUND: anxious buzz, the single chime, then a calm pen scratch.

@@ -1,3 +1,4 @@
+import type { DesktopLocale } from '../desktopLocale'
 import { mediaKindFromContentType } from '../assets/mediaTypes'
 import { builtinCatalogModelKeys } from '../catalog/seedBuiltins'
 import type { Model } from '../catalog/types'
@@ -76,13 +77,16 @@ export async function buildAgentUserContent(params: {
   missing?: Readonly<{ gone: number; unread: number }>
   /** 由 `modelImageInputSupport` 给出；只有「不能」才不发图。 */
   imageInput: ImageInputSupport
+  locale?: DesktopLocale
   supportsPdfInput: boolean
+  pdfOmission?: 'compaction' | 'protocol'
   resolveBytes: (url: string) => Uint8Array | null
   /** 文档（docx/xlsx/csv/txt/md）抽文本，注入 prompt（任何文本模型可用）。 */
   extractText: (attachment: AgentUserAttachment) => Promise<string | null>
 }): Promise<AgentUserContent> {
   const { prompt, attachments = [], missing = { gone: 0, unread: 0 }, imageInput, supportsPdfInput, resolveBytes, extractText } = params
 
+  const en = params.locale === 'en'
   const mediaAttachments = mediaReferences(attachments)
   const ordered = numberPromptReferences(mediaAttachments)
   const references = mediaAttachments.map(({attachment:att},index) => ({ reference:`@${ordered[index].kind}${ordered[index].index}`, assetId: att.assetId, name: att.fileName, contentType: att.contentType }))
@@ -109,42 +113,44 @@ export async function buildAgentUserContent(params: {
       if (!bytes) { unreadImages += 1; continue }
       mediaParts.push({ type: 'image', image: bytes, mimeType: att.contentType })
     } else if (isPdf(att)) {
-      if (!supportsPdfInput) { droppedPdfs += 1; continue }
+      if (params.pdfOmission || !supportsPdfInput) { droppedPdfs += 1; continue }
       const bytes = resolveBytes(att.url)
       if (!bytes) { unreadPdfs += 1; continue }
       mediaParts.push({ type: 'file', data: bytes, mimeType: 'application/pdf', fileName: att.fileName })
     } else {
       const text = await extractText(att)
-      if (text && text.trim()) docBlocks.push(`〈${att.fileName}〉\n${text.trim()}`)
+      if (text && text.trim()) docBlocks.push(en ? `${att.fileName}\n${text.trim()}` : `〈${att.fileName}〉\n${text.trim()}`)
       else failedDocs += 1
     }
   }
 
   // 每一种「没发出去」各说各的原因：混成一句，模型就会叫用户去换模型，而图其实是没了。
   const notes: string[] = []
-  if (missing.gone > 0) {
-    notes.push(`（注：这条消息里有 ${missing.gone} 个附件已经不在项目里，没有发给你；要用就请用户重新添加。）`)
-  }
-  if (missing.unread > 0) {
-    notes.push(`（注：这条消息里有 ${missing.unread} 个附件这次没读到，没有发给你。）`)
-  }
-  if (droppedImages > 0) {
-    notes.push(`（注：${droppedImages} 张图片未发送——当前模型不支持图片输入。可在助手里换一个支持图片的模型。）`)
-  }
-  if (unreadImages > 0) {
-    notes.push(`（注：${unreadImages} 张图片未发送——读取失败。）`)
-  }
+  if (missing.gone > 0) notes.push(en
+    ? `Attachments no longer in this project: ${missing.gone}. Ask the user to add them again if needed.`
+    : `（注：这条消息里有 ${missing.gone} 个附件已经不在项目里，没有发给你；要用就请用户重新添加。）`)
+  if (missing.unread > 0) notes.push(en
+    ? `Attachments that could not be read this time: ${missing.unread}.`
+    : `（注：这条消息里有 ${missing.unread} 个附件这次没读到，没有发给你。）`)
+  if (droppedImages > 0) notes.push(en
+    ? `Images omitted: ${droppedImages}. The current model does not support image input.`
+    : `（注：${droppedImages} 张图片未发送——当前模型不支持图片输入。可在助手里换一个支持图片的模型。）`)
+  if (unreadImages > 0) notes.push(en
+    ? `Images that could not be read: ${unreadImages}.` : `（注：${unreadImages} 张图片未发送——读取失败。）`)
   if (droppedPdfs > 0) {
-    notes.push(`（注：${droppedPdfs} 个 PDF 未发送——当前模型不支持 PDF 输入。可换 Claude / GPT-4o / Gemini 等模型。）`)
+    const reason = {
+      compaction: en ? 'Binary attachments are omitted during context compaction.' : '上下文压缩时省略了二进制附件。',
+      protocol: en ? 'The current protocol cannot send PDFs.' : '当前协议通道无法发送 PDF。',
+      model: en ? 'The current model has not declared PDF support.' : '当前模型未声明支持 PDF 输入。',
+    }[params.pdfOmission ?? 'model']
+    notes.push(en ? `PDFs omitted: ${droppedPdfs}. ${reason}` : `（注：${droppedPdfs} 个 PDF 未发送——${reason}）`)
   }
-  if (unreadPdfs > 0) {
-    notes.push(`（注：${unreadPdfs} 个 PDF 未发送——读取失败。）`)
-  }
-  if (failedDocs > 0) {
-    notes.push(`（注：${failedDocs} 个文档未能读取内容。）`)
-  }
+  if (unreadPdfs > 0) notes.push(en
+    ? `PDFs that could not be read: ${unreadPdfs}.` : `（注：${unreadPdfs} 个 PDF 未发送——读取失败。）`)
+  if (failedDocs > 0) notes.push(en
+    ? `Documents that could not be read: ${failedDocs}.` : `（注：${failedDocs} 个文档未能读取内容。）`)
 
-  const docSection = docBlocks.length > 0 ? `\n\n[附件文档内容]\n${docBlocks.join('\n\n')}` : ''
+  const docSection = docBlocks.length > 0 ? `\n\n[${en ? 'Attached documents' : '附件文档内容'}]\n${docBlocks.join('\n\n')}` : ''
   const text = `${[prompt, ...notes].filter(Boolean).join('\n\n')}${docSection}${referenceBlock}`
   if (!mediaParts.length) return text
   return [{ type: 'text', text }, ...mediaParts]

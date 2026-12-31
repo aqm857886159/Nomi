@@ -14,6 +14,9 @@ export type EffectSlot = Readonly<{ token: string; reference: "character" | "sce
 
 const GENERIC_ZH = { character: "角色", scene: "场景", subject: "主体" } as const;
 const GENERIC_EN = { character: "character", scene: "scene", subject: "subject" } as const;
+const ENGLISH_TEXT: Readonly<Record<string, string>> = {
+  "{品牌名}": "brand", "{产品名}": "product", "{brand}": "branded", "{product}": "signature",
+};
 const CJK = /[㐀-鿿]/;
 
 export function resolveEffectSlots(
@@ -25,7 +28,8 @@ export function resolveEffectSlots(
   const generic = CJK.test(outsideTokens) ? GENERIC_ZH : GENERIC_EN;
   return slots.reduce((text, slot) => {
     const value = values[slot.token]?.trim();
-    const fallback = slot.reference === "text" ? slot.token.slice(1, -1) : generic[slot.reference];
+    const label = generic === GENERIC_EN ? ENGLISH_TEXT[slot.token] : undefined;
+    const fallback = slot.reference === "text" ? label ?? slot.token.slice(1, -1) : generic[slot.reference];
     return text.split(slot.token).join(value || fallback);
   }, prompt);
 }

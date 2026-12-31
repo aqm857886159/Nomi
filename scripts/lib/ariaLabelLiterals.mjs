@@ -1,3 +1,5 @@
+import ts from 'typescript'
+
 // 走查里 `[aria-label="…"]` 字面量的存活判定 —— check-walkthroughs 的 dead-aria-label 规则用它，
 // 单独成模块只为**可单测**（check-walkthroughs.mjs 是 import 即执行的门岗脚本，测不了）。
 //
@@ -7,17 +9,39 @@
 // i18n，改文案/换语言就失效。见 docs/lessons/dead-selector-lies-both-ways.md。
 
 /** `aria-label=` / `aria-label*=` / `^=` / `$=` 里的字面量（含转义引号写法）。 */
-const ARIA_LABEL_RE = /aria-label(?:[*^$])?=\s*\\?["']([^"'\]\\]+)\\?["']/g
+const ARIA_LABEL_RE = /\[\s*aria-label(?:[*^$])?=\s*\\?["']([^"'\]\\]+)\\?["']/g
 
 /** 源码里带插值占位的字符串值（i18n 模板 `添加{{kind}}节点`）。用来判「拼出来的 label」是否活着。 */
 const INTERPOLATED_VALUE_RE = /['"`]([^'"`\n]*\{\{[a-zA-Z0-9_.]+\}\}[^'"`\n]*)['"`]/g
 
+function fixtureLabels(code) {
+  const labels = new Set()
+  const sf = ts.createSourceFile('walk.mjs', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
+  function visit(node) {
+    if (ts.isPropertyAssignment(node) && ['title', 'name', 'fileName', 'label'].includes(node.name.text)
+      && ts.isStringLiteralLike(node.initializer)) {
+      // An error payload or an assertion can have a title too. Require an
+      // actual fixture binding or setup call, not merely another literal.
+      for (let owner = node.parent; owner; owner = owner.parent) {
+        if (ts.isVariableDeclaration(owner) || ts.isCallExpression(owner)) {
+          const name = ts.isVariableDeclaration(owner) ? owner.name : owner.expression
+          if (/^(?:seed|fixture|mock|create|insert|add|node|asset|project|shot|media|demo|testData)/i.test(name.getText(sf).split('.').at(-1))) {
+            labels.add(node.initializer.text)
+          }
+          break
+        }
+        if (!ts.isArrayLiteralExpression(owner) && !ts.isObjectLiteralExpression(owner) && !ts.isPropertyAssignment(owner)) break
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sf)
+  return labels
+}
+
 export function collectAriaLabelLiterals(code) {
-  // 走查自己造的数据也会变成 aria-label（种一个 title='雨夜入场' 的节点，再按这个名字找它）。
-  // 这类 label 在 src/ 里当然搜不到，却完全活着——把它们报成死锚点纯属噪音。
-  // 判据：把全文里的 aria-label 选择器抠掉后，这个串**在本文件别处还出现**（种数据/URL/断言文案）
-  // ⇒ 是走查自己造的数据，跳过。只当选择器用过的串才进入存活判定。
-  const withoutSelectors = code.replace(ARIA_LABEL_RE, '')
+  if (!code.includes('aria-label')) return []
+  const fixtures = fixtureLabels(code)
   const out = []
   const seen = new Set()
   let match
@@ -28,7 +52,7 @@ export function collectAriaLabelLiterals(code) {
     if (literal.includes('${')) continue
     if (seen.has(literal)) continue
     seen.add(literal)
-    if (withoutSelectors.includes(literal)) continue
+    if (fixtures.has(literal)) continue
     out.push({ literal, line: code.slice(0, match.index).split('\n').length })
   }
   return out

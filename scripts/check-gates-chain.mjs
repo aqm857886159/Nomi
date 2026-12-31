@@ -125,11 +125,38 @@ export function resolveReachable(scripts, entry) {
  * 「慢测试整份只在 CI 跑」的名单（SLOW_TEST_FILES）里每个文件，必须被 gates 链里某个脚本的命令点名。
  * 否则把它从一条命令里挪走又没接到别处，就是一份测试再也没人跑——同样无声、同样 CI 一片绿。
  */
+function* positiveTestFiles(command) {
+  for (const invocation of gateInvocations(command)) {
+    const argv = invocation[0] === 'pnpm' && invocation[1] === 'exec' ? invocation.slice(2) : invocation
+    const [runner, action, ...args] = argv
+    if (!(runner === 'vitest' && action === 'run') && !(['node', 'tsx'].includes(runner) && action === '--test')) continue
+    const files = []
+    const exclusions = []
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i]
+      if (typeof arg !== 'string') break
+      if (arg === '--exclude' || arg.startsWith('--exclude=')) {
+        const pattern = arg === '--exclude' ? args[++i] : arg.slice('--exclude='.length)
+        if (typeof pattern !== 'string') break
+        exclusions.push(pattern.replace(/^\.\//, ''))
+      } else if (['--config', '-c', '--reporter', '--test-reporter'].includes(arg)) {
+        i++
+      } else if (arg.startsWith('-')) {
+        // Unknown flags might consume a filename. Never count their operands.
+        break
+      } else files.push(arg.replace(/^\.\//, ''))
+    }
+    for (const file of files) {
+      if (!exclusions.some(pattern => path.posix.matchesGlob(file, pattern))) yield file
+    }
+  }
+}
+
 export function slowTestFileProblems(scripts, reachable, slowFiles = SLOW_TEST_FILES, { fullLaneCoveredFiles = new Set() } = {}) {
-  const commands = [...reachable].map((name) => scripts[name] ?? '')
+  const covered = new Set([...reachable].flatMap(name => [...positiveTestFiles(scripts[name] ?? '')]))
   return Object.keys(slowFiles)
     .filter((file) => !(
-      commands.some((command) => command.includes(file) || command.includes(`./${file}`)) ||
+      covered.has(file) ||
       (reachable.has('test:node-suites') && fullLaneCoveredFiles.has(file))
     ))
     .map((file) => `${file}：在 SLOW_TEST_FILES 里（只在 CI 跑），但既未被 gates 链可达命令点名，也未被 full 车道 Node 测试覆盖——这份测试没人跑`)

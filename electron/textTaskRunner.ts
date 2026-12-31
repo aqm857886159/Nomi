@@ -15,7 +15,6 @@ import { modelCallFailure } from "./ai/runtimeVendorError";
 import { nomiModelConfigFor } from "./ai/vendorModelConnection";
 import { exponentialBackoffMs, retryWithBackoff } from "./shared/retryPolicy";
 import { VendorRequestError } from "./shared/vendorFailure";
-import { sanitizeForBroadCompat } from "./ai/promptSanitize";
 import { runAntigravityTask } from "./ai/antigravityTask";
 import { ANTIGRAVITY_VENDOR_KEY } from "./shared/antigravity";
 import { allReferenceImages } from "./catalog/taskParamsReferences";
@@ -105,8 +104,7 @@ export async function executeTextTask(input: {
     return { ...succeeded(result.text, "stop"), raw: { choices: [{ message: { role: "assistant", content: result.text } }], usage: result.usage } };
   }
 
-  // 收口 sanitize（P0-6）：prompt 统一 ASCII 可移植化（迁移前同语义）。
-  const prompt = sanitizeForBroadCompat(input.request.prompt);
+  const prompt = input.request.prompt;
   const images = await imageContent(imageUrls, signal);
   const config = nomiModelConfigFor(input.vendor, input.model, input.apiKey);
   const transport = modelCallTransport({ modelId: config.modelId, knownSecrets: [input.apiKey] });

@@ -3,7 +3,7 @@
   "whole-page-text": 14,
   "sleep-as-done-signal": 31,
   "dead-selector": 0,
-  "dead-aria-label": 1,
+  "dead-aria-label": 0,
   "dead-data-attr": 11,
   "source-scan-without-strip": 5,
   "positional-project-open": 0,

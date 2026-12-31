@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   MEDIA_TYPES,
   acceptAttrForKinds,
+  compatibleMediaType,
   contentTypeFromExtension,
   contentTypeFromMagicBytes,
   extensionFromContentType,
@@ -228,4 +229,11 @@ describe("markup masquerade boundary", () => {
     expect(isMarkupMasquerade(Buffer.from("  <?xml version=\"1.0\"?>"))).toBe(true);
     expect(isMarkupMasquerade(Buffer.from("<!doctype html><html>"))).toBe(true);
   });
+});
+
+it("only accepts an Ogg declaration as Opus with both signatures", () => {
+  const detected = (data: string) => contentTypeFromMagicBytes(Buffer.from(data)) ?? "";
+  expect(compatibleMediaType("audio/ogg", detected("OggS....OpusHead"), "audio")).toBe("audio/opus");
+  expect(compatibleMediaType("audio/ogg", detected("xxxx....OpusHead"), "audio")).toBeNull();
+  expect(compatibleMediaType("audio/opus", detected("OggS....vorbis"), "audio")).toBeNull();
 });

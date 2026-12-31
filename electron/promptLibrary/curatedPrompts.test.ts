@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
@@ -49,4 +50,18 @@ describe("resolveEffectSlots", () => {
   it("replaces every occurrence and leaves undeclared braces alone", () => {
     expect(resolveEffectSlots("{角色名}和{角色名}，保留 {other}", slots)).toBe("角色和角色，保留 {other}");
   });
+});
+
+it("checks every curated skill on disk for undeclared tokens and untranslated defaults", async () => {
+  const records = await builtin();
+  const prompts = new Map(getCuratedPrompts(records).map(item => [item.id, item.prompt]));
+  for (const directory of readdirSync(path.join(root, "skills")).filter(name => name.startsWith("curated-"))) {
+    const record = records.find(item => item.directoryName === directory);
+    expect(record?.curation, directory).toBeDefined();
+    const tokens = record!.content.match(/\{[^{}\n]+\}|\[[a-z][a-z ]*\]/gi) ?? [];
+    expect(new Set(tokens), directory).toEqual(new Set(record!.curation!.slots.map(slot => slot.token)));
+    const prompt = prompts.get(directory);
+    expect(prompt, directory).toBeTruthy();
+    expect(prompt, directory).not.toMatch(/[一-鿿]|\{[^{}\n]+\}|\[(brand|product)\]/i);
+  }
 });

@@ -163,8 +163,25 @@ export function enqueueIntegrationHandoff(
   const state = readState();
   const existing = state.entries.find((item) => item.requestId === entry.requestId);
   if (existing) return structuredClone(existing);
-  state.entries.push(entry);
-  if (state.entries.length > MAX_ENTRIES) state.entries.splice(0, state.entries.length - MAX_ENTRIES);
+  // Preserve independent request IDs until capacity requires coalescing. Never
+  // collapse distinct challenges, runs or client owners into one action.
+  if (state.entries.length === MAX_ENTRIES) {
+    const pending = new Map<string, IntegrationHandoff>();
+    for (const item of [...state.entries, entry]) {
+      const key = JSON.stringify([item.ownerClientId, item.sessionId, item.target, item.display?.runId, item.display?.challengeId]);
+      const previous = pending.get(key);
+      if (!previous || item.revision > previous.revision) {
+        pending.delete(key);
+        pending.set(key, item);
+      } else if (item === entry) return structuredClone(previous);
+    }
+    if (pending.size > MAX_ENTRIES) {
+      throw Object.assign(new Error("Integration handoff queue full. Complete a pending request and retry."), {
+        code: "handoff_queue_full", retryable: true,
+      });
+    }
+    state.entries = [...pending.values()];
+  } else state.entries.push(entry);
   persist(state);
   notifyHandoffSubscribers(entry);
   return structuredClone(entry);

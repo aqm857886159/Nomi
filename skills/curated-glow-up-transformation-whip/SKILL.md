@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{product}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/glow-up-transformation-whip.png
 ---
 
-Single continuous-feel selfie shot, vertical, that snaps from drab to radiant on a whip-pan. 0-3s — BEFORE: a tired woman slumps at a cluttered desk under flat fluorescent light, dull grey-green color grade, flyaway hair, no makeup, low ambient room hum. She lifts a [product] compact toward the lens and the camera whip-pans hard left with motion blur. 3-7s — AFTER: the blur resolves on the same woman, now backlit by warm golden-hour window light, glowing skin, soft volumized hair, a styled outfit, rich saturated grade; she snaps the compact shut with a confident smirk. 7-8s: she leans in and gives a quick wink to camera. Beat-synced energy, a satisfying compact-click and a rising swoosh on the transition. The compact keeps the same shape, lid art, and color before and after — no morphing of the face into a different person, no deformation, drift, or artifacts.
+Single continuous-feel selfie shot, vertical, that snaps from drab to radiant on a whip-pan. 0-3s — BEFORE: a tired woman slumps at a cluttered desk under flat fluorescent light, dull grey-green color grade, flyaway hair, no makeup, low ambient room hum. She lifts a {product} compact toward the lens and the camera whip-pans hard left with motion blur. 3-7s — AFTER: the blur resolves on the same woman, now backlit by warm golden-hour window light, glowing skin, soft volumized hair, a styled outfit, rich saturated grade; she snaps the compact shut with a confident smirk. 7-8s: she leans in and gives a quick wink to camera. Beat-synced energy, a satisfying compact-click and a rising swoosh on the transition. The compact keeps the same shape, lid art, and color before and after — no morphing of the face into a different person, no deformation, drift, or artifacts.

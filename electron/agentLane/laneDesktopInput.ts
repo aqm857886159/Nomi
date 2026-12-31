@@ -1,3 +1,4 @@
+import { getDesktopLocale } from '../desktopLocale'
 import { formatLaneAmbientFocus, formatLaneModelDelta } from "./laneModelContext"
 import { formatStoryboardRequestTarget } from '../shared/agentCapabilities/generationInvocationContext'
 import { agentModelEntrySchema } from "../shared/agentCapabilities/availableModelsSchema"
@@ -222,7 +223,9 @@ export function createDesktopLaneInput(input: {
         missing: { gone: missing('gone'), unread: missing('unread') },
         imageInput: modelImageInputSupport(model, selected.kind),
         // Compaction summary turns serialize as prose; keep PDFs out of live native marker registration.
-        supportsPdfInput: !compacting && selected.kind !== 'openai-compatible' && readModelDeclaration(model.meta).inputModalities?.includes('pdf') === true,
+        locale: getDesktopLocale(),
+        pdfOmission: compacting ? 'compaction' : selected.kind === 'openai-compatible' ? 'protocol' : undefined,
+        supportsPdfInput: readModelDeclaration(model.meta).inputModalities?.includes('pdf') === true,
         resolveBytes: (url) => readNomiLocalAsset(url)?.bytes ?? null,
         extractText: (attachment) => extractTextFromLocalAsset(attachment.url, attachment.contentType, attachment.fileName),
       })

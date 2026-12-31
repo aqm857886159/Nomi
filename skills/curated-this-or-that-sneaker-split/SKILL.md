@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{product}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -41,4 +43,4 @@ metadata:
         provenance: local-output
 ---
 
-Hard vertical split-screen with a fixed center divider; left half cool-grey concrete, right half warm-toned hardwood. 0-2s: identical low-angle shots of two feet — left in a generic scuffed canvas trainer, right in crisp [product] performance runners — both planted at the start line, still. 2-4s: synchronized push-off; left foot lands flat with a dull heavy thud and a puff of dust, right foot rolls heel-to-toe as the foam midsole visibly compresses then rebounds in crisp slow motion. 4-6s: the divider slides left and the right side floods the frame for a hero tracking shot of the runner mid-stride, knit upper flexing and laces snapping taut in directional rim light. Punchy high-contrast lighting, gym-floor squeak and a springy impact thump. Both shoes hold consistent silhouette, tread pattern, and colorway across every cut — no deformation, drift, swapped sides, or artifacts.
+Hard vertical split-screen with a fixed center divider; left half cool-grey concrete, right half warm-toned hardwood. 0-2s: identical low-angle shots of two feet — left in a generic scuffed canvas trainer, right in crisp {product} performance runners — both planted at the start line, still. 2-4s: synchronized push-off; left foot lands flat with a dull heavy thud and a puff of dust, right foot rolls heel-to-toe as the foam midsole visibly compresses then rebounds in crisp slow motion. 4-6s: the divider slides left and the right side floods the frame for a hero tracking shot of the runner mid-stride, knit upper flexing and laces snapping taut in directional rim light. Punchy high-contrast lighting, gym-floor squeak and a springy impact thump. Both shoes hold consistent silhouette, tread pattern, and colorway across every cut — no deformation, drift, swapped sides, or artifacts.

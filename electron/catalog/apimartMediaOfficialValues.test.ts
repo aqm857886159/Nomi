@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { rescopeArchetypeVariant } from "../shared/modelArchetypes";
 import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
 import { MODEL_ARCHETYPES, getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
-import type { ModelParameterControl } from "../shared/videoCapabilities/types";
 import { APIMART_IMAGE_MODELS } from "./apimartImages";
 import { APIMART_VIDEO_MODELS } from "./apimartVideos";
 
@@ -201,19 +200,62 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
 
 const declared = [...APIMART_IMAGE_MODELS, ...APIMART_VIDEO_MODELS];
 
-/** 一个档案在 APIMart 上能出现的全部控件：每个变体 × APIMart 供应商分层 × 每个模式。 */
-function apimartControls(archetypeId: string): Array<{ where: string; control: ModelParameterControl }> {
-  const base = getArchetypeById(archetypeId);
-  if (!base) throw new Error(`archetype ${archetypeId} missing`);
-  const variants: Array<string | undefined> = base.variants?.length ? base.variants.map((variant) => variant.id) : [undefined];
-  const rows: Array<{ where: string; control: ModelParameterControl }> = [];
-  for (const variantId of variants) {
-    const archetype = variantId ? rescopeArchetypeVariant(base, { variantId: variantId, modelId: undefined }) : base;
-    for (const mode of specializeArchetypeForVendor(archetype, "apimart").modes) {
-      for (const control of mode.params ?? []) rows.push({ where: `${archetypeId}${variantId ? `@${variantId}` : ""}/${mode.id}/${control.key}`, control });
+/** Controls inherited from input media are absent in those modes. */
+function officialForMode(id: string, variant: string | undefined, mode: string): Official {
+  const values = { ...OFFICIAL_VALUES[id] };
+  if (id === "pixverse-v6" && mode === "firstlast") values.duration = [5, 8];
+  if (id.startsWith("gemini-omni-1.2-")) {
+    if (mode === "firstlast" || mode === "extend") values.duration = { min: 3, max: 10 };
+    if (mode === "edit") delete values.duration;
+    if (mode === "extend" && id.endsWith("-ext")) delete values.aspect_ratio;
+  }
+  if (id === "seedance-2-apimart" && variant !== "standard") values.resolution = ["480p", "720p"];
+  if (id.startsWith("gemini-nano-banana-3")) {
+    if (mode === "upscale") return { resolution: values.resolution, output_format: values.output_format };
+    if (mode === "t2i") delete values.media_resolution;
+  }
+  if (id.startsWith("seedream-5")) {
+    if (mode === "layers") return id === "seedream-5-pro" ? {} : { layer_count: values.layer_count, layer_size: values.layer_size };
+    delete values.layer_count;
+    delete values.layer_size;
+    if (id === "seedream-5-pro" && mode === "t2i") delete values.background;
+  }
+  if (mode === "i2i") {
+    if (id.startsWith("wan2.7-image")) delete values.size;
+    if (id === "grok-imagine-image-2") delete values.n;
+    if (id === "grok-imagine-image-2.0-official") delete values.quality;
+  }
+  if (id.startsWith("happywan") || (id.startsWith("seedance-2") && id !== "seedance-2-apimart")) {
+    if (mode === "edit") delete values.duration;
+    if (!["t2v", "ref", "omni"].includes(mode)) {
+      delete values.size;
+      delete values.aspect_ratio;
     }
   }
-  return rows;
+  if (id === "kling-v4" || id === "kling-v4-flash") {
+    if (mode === "extend") delete values.aspect_ratio;
+    if (id === "kling-v4-flash" && mode === "edit") delete values.duration;
+    if (!["ref", "reference"].includes(mode) && !(id === "kling-v4" && mode === "edit")) delete values.audio_setting;
+  }
+  if (mode === "i2v" && ["grok-imagine-1.5-video", "pixverse-v6"].includes(id)) delete values.size;
+  if (id === "pixverse-v6" && mode === "firstlast") delete values.size;
+  if (id.startsWith("wan-3.0") && ["first", "firstlast"].includes(mode)) delete values.size;
+  if (id === "minimax-h3-apimart" && ["first", "firstlast"].includes(mode)) delete values.aspect_ratio;
+  if (mode === "i2v" && /^(kling-|viduq|minimax-h3-max|grok-imagine-video|pixverse-v6-max)/.test(id)) delete values.aspect_ratio;
+  return values;
+}
+
+function apimartModes(archetypeId: string) {
+  const base = getArchetypeById(archetypeId);
+  if (!base) throw new Error(`archetype ${archetypeId} missing`);
+  const variants = base.variants?.length ? base.variants.map(variant => variant.id) : [undefined];
+  return variants.flatMap(variantId => {
+    const archetype = variantId ? rescopeArchetypeVariant(base, { variantId, modelId: undefined }) : base;
+    return specializeArchetypeForVendor(archetype, "apimart").modes.map(mode => ({
+      where: `${archetypeId}${variantId ? `@${variantId}` : ""}/${mode.id}`,
+      variantId, mode: mode.id, controls: mode.params ?? [],
+    }));
+  });
 }
 
 const norm = (value: unknown) => String(value).trim().toLowerCase();
@@ -223,7 +265,7 @@ describe("APIMart 图片 / 视频型号：控件默认值在选项里，选项�
 
   it("类级：每个已声明型号的每个选项控件，默认值都在声明的选项里（没有悬空默认）", () => {
     for (const id of archetypeIds) {
-      for (const { where, control } of apimartControls(id)) {
+      for (const { where, controls } of apimartModes(id)) for (const control of controls) {
         if (control.defaultValue === undefined || control.options.length === 0) continue;
         const values = control.options.map((option) => norm(option.value));
         expect(values, `${where} 默认值 ${String(control.defaultValue)} 不在选项里`).toContain(norm(control.defaultValue));
@@ -231,32 +273,46 @@ describe("APIMart 图片 / 视频型号：控件默认值在选项里，选项�
     }
   });
 
-  for (const [archetypeId, official] of Object.entries(OFFICIAL_VALUES)) {
+  for (const archetypeId of Object.keys(OFFICIAL_VALUES)) {
     it(`${archetypeId}：选项与默认值是手抄官方取值的子集`, () => {
       expect(archetypeIds, `${archetypeId} 必须是已声明的 APIMart 档案`).toContain(archetypeId);
-      const seenKeys = new Set<string>();
-      for (const { where, control } of apimartControls(archetypeId)) {
-        if (control.type === "boolean" || control.type === "text" || control.type === "image-url") continue;
-        // 没有选项、也没有数值范围的自由输入（种子之类）没有「取值范围」可越界。
-        if (control.options.length === 0 && typeof control.min !== "number" && typeof control.max !== "number") continue;
-        const allowed = official[control.key];
-        expect(allowed, `${where}：期望表里没有这个控件的官方取值，请照官方页补（并写出处）`).toBeTruthy();
-        seenKeys.add(control.key);
-        const inRange = (value: unknown): boolean => {
-          if (Array.isArray(allowed)) return (allowed as readonly (string | number)[]).map(norm).includes(norm(value));
-          const range = allowed as { min: number; max: number };
-          return Number(value) >= range.min && Number(value) <= range.max;
-        };
-        for (const option of control.options) expect(inRange(option.value), `${where} 选项 ${String(option.value)} 不在官方取值里`).toBe(true);
-        if (control.defaultValue !== undefined) expect(inRange(control.defaultValue), `${where} 默认值 ${String(control.defaultValue)} 不在官方取值里`).toBe(true);
-        if (control.options.length === 0 && typeof control.min === "number" && typeof control.max === "number" && !Array.isArray(allowed)) {
-          const range = allowed as { min: number; max: number };
-          expect(control.min, `${where} 下限`).toBeGreaterThanOrEqual(range.min);
-          expect(control.max, `${where} 上限`).toBeLessThanOrEqual(range.max);
-        }
+      const modes = apimartModes(archetypeId);
+      expect(modes.length).toBeGreaterThan(0);
+      if (archetypeId === "pixverse-v6" || archetypeId.startsWith("gemini-omni-1.2-")) {
+        expect(modes.map(row => row.mode)).toContain("firstlast");
       }
-      // 期望表里写了的控件，档案里必须真有（防止表里留着过期条目、或档案把这个控件删了没人发现）。
-      for (const key of Object.keys(official)) expect(seenKeys.has(key), `${archetypeId} 期望表里的 ${key} 在档案里找不到`).toBe(true);
+      for (const { where: scope, variantId, mode, controls } of modes) {
+        const official = officialForMode(archetypeId, variantId, mode);
+        if (mode === "firstlast" && (archetypeId === "pixverse-v6" || archetypeId.startsWith("gemini-omni-1.2-"))) {
+          const duration = controls.find(control => control.key === "duration");
+          if (archetypeId === "pixverse-v6") expect(duration?.options.map(option => Number(option.value)).sort()).toEqual([5, 8]);
+          else expect(duration).toMatchObject({ min: 3, max: 10 });
+        }
+        const seenKeys = new Set<string>();
+        for (const control of controls) {
+          const where = `${scope}/${control.key}`;
+          if (control.type === "boolean" || control.type === "text" || control.type === "image-url") continue;
+          // 没有选项、也没有数值范围的自由输入（种子之类）没有「取值范围」可越界。
+          if (control.options.length === 0 && typeof control.min !== "number" && typeof control.max !== "number") continue;
+          const allowed = official[control.key];
+          expect(allowed, `${where}：期望表里没有这个控件的官方取值，请照官方页补（并写出处）`).toBeTruthy();
+          seenKeys.add(control.key);
+          const inRange = (value: unknown): boolean => {
+            if (Array.isArray(allowed)) return (allowed as readonly (string | number)[]).map(norm).includes(norm(value));
+            const range = allowed as { min: number; max: number };
+            return Number(value) >= range.min && Number(value) <= range.max;
+          };
+          for (const option of control.options) expect(inRange(option.value), `${where} 选项 ${String(option.value)} 不在官方取值里`).toBe(true);
+          if (control.defaultValue !== undefined) expect(inRange(control.defaultValue), `${where} 默认值 ${String(control.defaultValue)} 不在官方取值里`).toBe(true);
+          if (control.options.length === 0 && typeof control.min === "number" && typeof control.max === "number" && !Array.isArray(allowed)) {
+            const range = allowed as { min: number; max: number };
+            expect(control.min, `${where} 下限`).toBeGreaterThanOrEqual(range.min);
+            expect(control.max, `${where} 上限`).toBeLessThanOrEqual(range.max);
+          }
+        }
+        // 期望表里写了的控件，档案里必须真有（防止表里留着过期条目、或档案把这个控件删了没人发现）。
+        for (const key of Object.keys(official)) expect(seenKeys.has(key), `${scope} 期望表里的 ${key} 在档案里找不到`).toBe(true);
+      }
     });
   }
 

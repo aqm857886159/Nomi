@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{product}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -41,4 +43,4 @@ metadata:
         provenance: local-output
 ---
 
-Horizontal cinematic before-after ad. SUBJECT: footwear — battered old sneakers replaced by [product] water-repellent runners. 0–2s (low side-tracking macro beside the foot, dull overcast light, gritty texture): a worn sneaker on wet pavement, sole peeling, gray water seeping through a split seam as it flexes mid-step. 2–3s (hard whip-pan interrupt, a gust of displaced air): motion blur smears across the frame. 3–7s (same tracking stride, now in [product], one droplet in slow motion): a water bead strikes the toecap and rolls off, catching a low golden sun, the foot landing clean and sure on the same wet street. 7–10s (dolly pulls wide): a confident full-stride silhouette against the glistening road. FIDELITY: the sneaker holds one consistent shape, colorway, eyelet count, and stitching pattern across beats — no deformation, sole morphing, extra eyelets, or logo drift. SOUND: wet squelch, the whip-pan whoosh, a crisp confident footfall.
+Horizontal cinematic before-after ad. SUBJECT: footwear — battered old sneakers replaced by {product} water-repellent runners. 0–2s (low side-tracking macro beside the foot, dull overcast light, gritty texture): a worn sneaker on wet pavement, sole peeling, gray water seeping through a split seam as it flexes mid-step. 2–3s (hard whip-pan interrupt, a gust of displaced air): motion blur smears across the frame. 3–7s (same tracking stride, now in {product} shoes, one droplet in slow motion): a water bead strikes the toecap and rolls off, catching a low golden sun, the foot landing clean and sure on the same wet street. 7–10s (dolly pulls wide): a confident full-stride silhouette against the glistening road. FIDELITY: the sneaker holds one consistent shape, colorway, eyelet count, and stitching pattern across beats — no deformation, sole morphing, extra eyelets, or logo drift. SOUND: wet squelch, the whip-pan whoosh, a crisp confident footfall.

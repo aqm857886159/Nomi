@@ -71,6 +71,13 @@ describe("text image selection identity", () => {
     mocks.findExecutableModelForTask.mockReset();
   });
 
+  it("sends the exact creator text to the selected model", async () => {
+    const prompt = "左← 👩‍🎨 →右… ‘é’　—";
+    await executeTextTask({ admission: oneAdmission(), ...modelSelection("openai-compatible", "m"),
+      kind: "chat", taskId: "unicode", request: { kind: "chat", prompt, extras: { modelKey: "m" } } });
+    expect(mocks.callModelOnce.mock.calls[0][0].content).toBe(prompt);
+  });
+
   it("direct execution ignores a stale Comfy contract for the selected non-Comfy model", async () => {
     const selected = modelSelection("openai-compatible", "vision-model");
     await executeTextTask({ admission: oneAdmission(), ...selected, kind: "image_to_prompt", request: imagePromptRequest("vision-model"), taskId: "direct" });

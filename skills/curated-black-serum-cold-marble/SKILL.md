@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{brand}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/black-serum-cold-marble.png
 ---
 
-Editorial beauty commercial for a [brand] retinol serum staged on a slab of honed black marble. 0-2s: extreme macro on the glass dropper tip, a single amber droplet swelling, trembling, then releasing in true slow motion to ripple across a glossy pool, studio light refracting through the bead. 2-3s: snap to the frosted-glass bottle gliding in on a motorized dolly, hard key light raking low across the engraved cap, soft falloff dissolving the base into shadow. 3-5s: a smooth 180-degree orbit around the bottle, the label resolving crisp and legible, a thin column of specular light tracing down the glass edge. 5-6s: lock-off hero, the droplet's last ring settling on the marble. The bottle holds consistent shape, frosted finish, cap engraving, and label text across every frame — no deformation, drift, warping, doubling, or artifacts. Cool clinical lighting, deep saturated blacks, liquid-glass texture, faint hush of a single droplet meeting cold stone.
+Editorial beauty commercial for a {brand} retinol serum staged on a slab of honed black marble. 0-2s: extreme macro on the glass dropper tip, a single amber droplet swelling, trembling, then releasing in true slow motion to ripple across a glossy pool, studio light refracting through the bead. 2-3s: snap to the frosted-glass bottle gliding in on a motorized dolly, hard key light raking low across the engraved cap, soft falloff dissolving the base into shadow. 3-5s: a smooth 180-degree orbit around the bottle, the label resolving crisp and legible, a thin column of specular light tracing down the glass edge. 5-6s: lock-off hero, the droplet's last ring settling on the marble. The bottle holds consistent shape, frosted finish, cap engraving, and label text across every frame — no deformation, drift, warping, doubling, or artifacts. Cool clinical lighting, deep saturated blacks, liquid-glass texture, faint hush of a single droplet meeting cold stone.

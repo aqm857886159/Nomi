@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{brand}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/honey-drizzle-on-toast.png
 ---
 
-Studio shot easing from flat overhead to three-quarter, artisan sourdough toast on cracked glazed ceramic. 0-2s: a wooden honey dipper lifts from a jar of [brand] raw honey, an unbroken golden thread stretching taut between dipper and jar; 2-4s: the drizzle lands and pools across melting butter, slow-motion concentric ripples spreading, toasted crumbs catching light while a pinch of flaky sea salt falls like sparks; 4-6s: a hand tilts the slice, honey creeps to the crust edge and gathers into one trembling drop that hangs without falling. Camera arcs 30 degrees on a subtle handheld breath, shallow depth. Soft north-window daylight, honey-gold bounce card, low matte contrast. The honey reads as a single continuous viscous strand, crumb count and bread texture stay fixed across frames, no warping, melt-glitch, drift, or artifacts. Implied sound: dry crunch, the slow stretch of honey, a quiet kitchen.
+Studio shot easing from flat overhead to three-quarter, artisan sourdough toast on cracked glazed ceramic. 0-2s: a wooden honey dipper lifts from a jar of {brand} raw honey, an unbroken golden thread stretching taut between dipper and jar; 2-4s: the drizzle lands and pools across melting butter, slow-motion concentric ripples spreading, toasted crumbs catching light while a pinch of flaky sea salt falls like sparks; 4-6s: a hand tilts the slice, honey creeps to the crust edge and gathers into one trembling drop that hangs without falling. Camera arcs 30 degrees on a subtle handheld breath, shallow depth. Soft north-window daylight, honey-gold bounce card, low matte contrast. The honey reads as a single continuous viscous strand, crumb count and bread texture stay fixed across frames, no warping, melt-glitch, drift, or artifacts. Implied sound: dry crunch, the slow stretch of honey, a quiet kitchen.

@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{brand}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/desk-coffee-morning-ritual.png
 ---
 
-Arm's-length selfie at a cluttered home desk in first light, freelancer with her hood up, a bag of [brand] single-origin beans propped against the monitor. 0-2s: she yawns into the camera, points lazily at the bag, mouths 'this one.' 2-4s: cut to a tighter shot of beans tumbling into a grinder, then steam curling off a fresh pour-over into a chipped ceramic mug. 4-6s: she cups the mug in both hands, takes a sip, eyes widening into a slow, honest nod. 6-8s: she leans back with the mug pressed to her chest, exhaling a soft satisfied breath toward the lens. Cool dawn-blue window light warming to amber, visible rising steam, grain of wood and glazed ceramic. Mug and bean bag keep consistent shape, label, and finish, no deformation, drift, or artifacts. Implied sound: grinder whir, the trickle of a pour, a sleepy half-laugh.
+Arm's-length selfie at a cluttered home desk in first light, freelancer with her hood up, a bag of {brand} single-origin beans propped against the monitor. 0-2s: she yawns into the camera, points lazily at the bag, mouths 'this one.' 2-4s: cut to a tighter shot of beans tumbling into a grinder, then steam curling off a fresh pour-over into a chipped ceramic mug. 4-6s: she cups the mug in both hands, takes a sip, eyes widening into a slow, honest nod. 6-8s: she leans back with the mug pressed to her chest, exhaling a soft satisfied breath toward the lens. Cool dawn-blue window light warming to amber, visible rising steam, grain of wood and glazed ceramic. Mug and bean bag keep consistent shape, label, and finish, no deformation, drift, or artifacts. Implied sound: grinder whir, the trickle of a pour, a sleepy half-laugh.

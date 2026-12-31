@@ -5,7 +5,7 @@ import { chmod, lstat, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 
 import { validateAntigravityImage } from "../ai/antigravityArtifacts";
 import { Model3DValidationError, validateGlbStructure } from "../shared/contracts/model3dValidation";
-import { contentTypeFromMagicBytes, extensionFromContentType, isCertifiableMediaContentType, isMarkupMasquerade, MEDIA_TYPES } from "../assets/mediaTypes";
+import { compatibleMediaType, contentTypeFromMagicBytes, extensionFromContentType, isCertifiableMediaContentType, isMarkupMasquerade, MEDIA_TYPES } from "../assets/mediaTypes";
 import { decodeMediaBytes, decodeMediaFile, probeMediaBytes, probeMediaMetadata, type MediaProbeMetadata } from "../export/mediaProbe";
 import { hardenedFetch, type HardenedFetchResult } from "../hardenedFetch";
 import { isCanonicalBase64Body } from "./base64";
@@ -189,12 +189,6 @@ function kindForContentType(contentType: string): CertificationMediaKind | null 
   return null;
 }
 
-function isAmbiguousContainerMatch(declaredType: string, detectedType: string, expectedKind: CertificationMediaKind): boolean {
-  return (expectedKind === "audio" && declaredType === "audio/mp4" && detectedType === "video/mp4")
-    || (expectedKind === "audio" && declaredType === "audio/webm" && detectedType === "video/webm")
-    || (expectedKind === "video" && declaredType === "video/ogg" && detectedType === "audio/ogg");
-}
-
 function assertDeclaredAndDetectedTypes(
   bytes: Buffer,
   declaredTypeRaw: string,
@@ -215,22 +209,22 @@ function assertDeclaredAndDetectedTypes(
     throw new CertificationMediaError("media_unsupported_format", { detectedType });
   }
   const detectedKind = kindForContentType(detectedType);
-  const ambiguousContainer = isAmbiguousContainerMatch(declaredType, detectedType, expectedKind);
-  if (!detectedKind || (detectedKind !== expectedKind && !ambiguousContainer)) {
+  const compatibleType = compatibleMediaType(declaredType, detectedType, expectedKind);
+  if (!detectedKind || (detectedKind !== expectedKind && !compatibleType)) {
     throw new CertificationMediaError("media_kind_mismatch", {
       expectedKind,
       detectedKind: detectedKind || "unknown",
     });
   }
-  if (declaredType !== "application/octet-stream" && declaredType !== detectedType && !ambiguousContainer) {
+  if (declaredType !== "application/octet-stream" && declaredType !== detectedType && !compatibleType) {
     throw new CertificationMediaError("media_mime_mismatch", { declaredType: safeDeclaredTypeParam(declaredType), detectedType });
   }
-  if (declaredKind && declaredKind !== expectedKind && !ambiguousContainer) {
+  if (declaredKind && declaredKind !== expectedKind && !compatibleType) {
     throw new CertificationMediaError("media_kind_mismatch", { expectedKind, declaredKind });
   }
   return {
     detectedType,
-    contentType: ambiguousContainer ? declaredType : detectedType,
+    contentType: compatibleType ?? detectedType,
   };
 }
 
@@ -253,11 +247,18 @@ function strictDataUrl(source: string, maxBytes: number): { bytes: Buffer; conte
     bytes = Buffer.from(encoded, "base64");
   } else {
     if (encoded.length > maxBytes * 3) throw new CertificationMediaError("media_too_large", { limitBytes: maxBytes });
-    try {
-      bytes = Buffer.from(decodeURIComponent(encoded), "utf8");
-    } catch {
-      throw new CertificationMediaError("media_invalid_source");
+    // Percent escapes encode octets, including bytes that are invalid as UTF-8.
+    if (/%(?![0-9a-f]{2})/i.test(encoded)) throw new CertificationMediaError("media_invalid_source");
+    const raw = Buffer.from(encoded, "utf8");
+    let written = 0;
+    for (let i = 0; i < raw.length; i++) {
+      if (written >= maxBytes) throw new CertificationMediaError("media_too_large", { limitBytes: maxBytes });
+      if (raw[i] === 37) {
+        raw[written++] = Number.parseInt(raw.toString("ascii", i + 1, i + 3), 16);
+        i += 2;
+      } else raw[written++] = raw[i];
     }
+    bytes = raw.subarray(0, written);
   }
   if (!bytes.byteLength) throw new CertificationMediaError("media_invalid_source");
   if (bytes.byteLength > maxBytes) throw new CertificationMediaError("media_too_large", { limitBytes: maxBytes });
@@ -495,10 +496,14 @@ export async function certifyMediaArtifact(
         const durationSeconds = wavDurationSeconds(managedBytes);
         if (durationSeconds !== undefined) probed = { ...probed, durationSeconds };
       }
-      if (probed.kind !== input.expectedKind) {
+      if (typed.contentType === "audio/opus" && probed.audioCodec !== "opus") {
+        throw new CertificationMediaError("media_mime_mismatch", { detectedType: typed.detectedType });
+      }
+      const streamKind = probed.videoCodec ? "video" : probed.kind;
+      if (probed.kind !== input.expectedKind || streamKind !== input.expectedKind) {
         throw new CertificationMediaError("media_kind_mismatch", {
           expectedKind: input.expectedKind,
-          detectedKind: probed.kind,
+          detectedKind: streamKind,
         });
       }
       // Non-seekable stdin deliberately prevents TOCTOU. Some valid audio containers

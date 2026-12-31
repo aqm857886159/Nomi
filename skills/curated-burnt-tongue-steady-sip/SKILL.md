@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{brand}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/burnt-tongue-steady-sip.png
 ---
 
-Vertical product ad with a hard pattern-interrupt. SUBJECT: a coffee vessel — first a scalding office mug, then [brand] temperature-smart tumbler. 0–2s (handheld micro-shake, cold fluorescent flicker): a plain mug on a gray desk erupts with violent steam, lips graze the rim and recoil, a sharp inhaled hiss. 2–3s (hard cut to pure black): one clean ceramic clink, silence. 3–6s (slow 30mm push-in, shallow depth, warm window bokeh): the [brand] tumbler lands in golden afternoon light, the lid twisting open to reveal a calm matte-still coffee surface at drinkable temperature, only a gentle thread of vapor rising. FIDELITY: the tumbler keeps one consistent silhouette, logo placement, and brushed-metal finish across the cut — no deformation, label drift, doubling, or texture flicker. SOUND: flinch breath, the black-frame clink, then a soft pour and a satisfied exhale.
+Vertical product ad with a hard pattern-interrupt. SUBJECT: a coffee vessel — first a scalding office mug, then {brand} temperature-smart tumbler. 0–2s (handheld micro-shake, cold fluorescent flicker): a plain mug on a gray desk erupts with violent steam, lips graze the rim and recoil, a sharp inhaled hiss. 2–3s (hard cut to pure black): one clean ceramic clink, silence. 3–6s (slow 30mm push-in, shallow depth, warm window bokeh): the {brand} tumbler lands in golden afternoon light, the lid twisting open to reveal a calm matte-still coffee surface at drinkable temperature, only a gentle thread of vapor rising. FIDELITY: the tumbler keeps one consistent silhouette, logo placement, and brushed-metal finish across the cut — no deformation, label drift, doubling, or texture flicker. SOUND: flinch breath, the black-frame clink, then a soft pour and a satisfied exhale.

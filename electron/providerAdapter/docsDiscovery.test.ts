@@ -113,3 +113,14 @@ describe("discoverProviderDocs", () => {
     expect(fetchSignal?.aborted).toBe(true);
   });
 });
+
+it("reaches OpenAPI before seven models exhaust discovery", async () => {
+  const visited: string[] = [];
+  const result = await discoverProviderDocs({
+    baseUrl: "https://api.example.com/v1",
+    modelKeys: Array.from({ length: 7 }, (_, i) => "paint-2." + i),
+    fetchText: fixtureFetch({ "https://api.example.com/openapi.json": "POST /v1/paint" }, visited),
+  });
+  expect(result.corpus).toContain("POST /v1/paint");
+  expect(visited.length).toBeLessThanOrEqual(64);
+});

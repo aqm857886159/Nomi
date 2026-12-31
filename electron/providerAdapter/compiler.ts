@@ -175,8 +175,71 @@ function modelTokens(model: SelectedModel): string[] {
   return [...new Set(model.modelKey.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length >= 2))];
 }
 
+// Keep local references as data. Never fetch a URL supplied by a specification.
+function modelExcerpt(text: string, names: string[], keywords: string[], budget: number): string {
+  if (Buffer.byteLength(text) <= budget) return text;
+  const relevance = (value: string) => {
+    const lower = value.toLowerCase();
+    return (names.some(name => lower.includes(name)) ? 100 : 0)
+      + keywords.filter(word => lower.includes(word)).length;
+  };
+  if (text.trimStart().startsWith("{")) {
+    let spec;
+    try {
+      spec = JSON.parse(text);
+    } catch {
+      // Truncated JSON can still supply endpoint evidence as prose.
+    }
+    if (spec?.paths && typeof spec.paths === "object" && !Array.isArray(spec.paths)) {
+      const paths = Object.entries(spec.paths).map(([path, operation]) => ({
+        path, operation, score: relevance(path) + relevance(JSON.stringify(operation)),
+      })).sort((a, b) => b.score - a.score);
+      const fragments: string[] = [];
+      const seen = new Set<string>();
+      let remaining = budget;
+      for (const { path, operation, score } of paths) {
+        if (remaining <= 0 || !score) break;
+        const queue: Array<[string, unknown]> = [[path, operation]];
+        for (const [key, value] of queue) {
+          if (remaining <= 0) break;
+          const line = JSON.stringify({ [key]: value });
+          fragments.push(line);
+          remaining -= Buffer.byteLength(line) + 1;
+          for (const match of line.matchAll(/"\$ref":"(#\/[^"\\]+)"/g)) {
+            const pointer = match[1];
+            if (seen.has(pointer)) continue;
+            seen.add(pointer);
+            let target = spec;
+            for (const part of pointer.slice(2).split("/")) {
+              const field = part.replace(/~1/g, "/").replace(/~0/g, "~");
+              target = target && Object.hasOwn(target, field) ? target[field] : undefined;
+            }
+            if (target !== undefined) queue.push([pointer, target]);
+          }
+        }
+      }
+      if (fragments.length) return boundedText(fragments.join("\n"), budget);
+    }
+  }
+  const lower = text.toLowerCase();
+  const hits = names.map(name => lower.indexOf(name)).filter(index => index >= 0);
+  let center = hits.length ? Math.min(...hits) : 0;
+  let best = -1;
+  for (const match of lower.matchAll(/\b(?:post|put|get|patch)\s+\/[^\s]+/g)) {
+    const context = lower.slice(Math.max(0, match.index - 160), match.index + 512);
+    if (hits.length && !names.some(name => context.includes(name))) continue;
+    const score = relevance(match[0]) + relevance(context);
+    if (score > best) {
+      center = match.index;
+      best = score;
+    }
+  }
+  return boundedText(text.slice(Math.max(0, center - Math.floor(budget / 12))), budget);
+}
+
 function docsForModel(docs: readonly DocPage[], model: SelectedModel): DocPage[] {
   const tokens = modelTokens(model);
+  const names = [model.modelKey, model.label].map(name => name.trim().toLowerCase()).filter(Boolean);
   const kindWords: Record<SelectedModel["kind"], string[]> = {
     text: ["chat", "completion", "text"],
     image: ["image", "edit", "generation"],
@@ -190,17 +253,20 @@ function docsForModel(docs: readonly DocPage[], model: SelectedModel): DocPage[]
     const kindScore = kindWords[model.kind].reduce((score, word) => score + (haystack.includes(word) ? 4 : 0), 0);
     const apiScore = /openapi|swagger|api.reference|\/docs?\/|developer/.test(haystack) ? 5 : 0;
     const noisePenalty = /privacy.policy|terms.of.service|cookie.policy/.test(haystack) ? 20 : 0;
-    return { doc, index, score: tokenScore + kindScore + apiScore - noisePenalty };
+    return { doc, index, score: (names.some(name => haystack.includes(name)) ? 100 : 0) + tokenScore + kindScore + apiScore - noisePenalty };
   });
   scored.sort((left, right) => right.score - left.score || left.index - right.index);
   const selected: DocPage[] = [];
   let remaining = 32_000;
-  for (const item of scored.slice(0, 8)) {
-    if (remaining <= 0) break;
-    const text = boundedText(item.doc.text, remaining);
+  const candidates = scored.slice(0, 8);
+  for (const [index, item] of candidates.entries()) {
+    const overhead = Buffer.byteLength(`--- SOURCE ${item.doc.url} ---\n`) + (selected.length ? 2 : 0);
+    const budget = Math.floor(remaining / (candidates.length - index)) - overhead;
+    if (budget <= 0) continue;
+    const text = modelExcerpt(item.doc.text, names, [...tokens, ...kindWords[model.kind]], budget);
     if (!text.trim()) continue;
     selected.push({ ...item.doc, text });
-    remaining -= Buffer.byteLength(text);
+    remaining -= overhead + Buffer.byteLength(text);
   }
   return selected;
 }

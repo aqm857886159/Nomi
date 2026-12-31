@@ -24,7 +24,9 @@ metadata:
       group:
         zh-CN: 广告
         en: Advertising
-      slots: []
+      slots:
+        - token: '{brand}'
+          reference: text
       source:
         url: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/README.md
         revision: ac5b61177a81343e958f63212c4df7f25dc4c265
@@ -43,4 +45,4 @@ metadata:
         sourceUrl: https://github.com/LichAmnesia/awesome-ad-video-prompts/blob/ac5b61177a81343e958f63212c4df7f25dc4c265/images/ramen-steam-ritual.png
 ---
 
-Moody izakaya tabletop, a black lacquer bowl of tonkotsu ramen beneath a hanging paper lantern. 0-2s: steam climbs in slow curling columns, the broth surface glistening with golden fat pearls, a halved soft egg glowing orange; 2-3.5s: chopsticks raise a noodle nest, broth falling in fine strands while nori and scallion quiver; 3.5-5.5s: a ladle drags a stroke of chili oil that blooms red across the surface; 5.5-8s: the camera glides forward through the rising steam and settles on a [brand] sachet resting beside the bowl, rack-focusing onto its logo. Slow cinematic dolly-in, 50mm, deliberate focus pull. Warm tungsten key, amber practicals, rich near-black surround. Egg, noodles, and bowl keep consistent geometry, steam advects naturally with no flicker, looping, deformation, or artifacts. Implied sound: gentle bubbling, a single slurp, lantern hum.
+Moody izakaya tabletop, a black lacquer bowl of tonkotsu ramen beneath a hanging paper lantern. 0-2s: steam climbs in slow curling columns, the broth surface glistening with golden fat pearls, a halved soft egg glowing orange; 2-3.5s: chopsticks raise a noodle nest, broth falling in fine strands while nori and scallion quiver; 3.5-5.5s: a ladle drags a stroke of chili oil that blooms red across the surface; 5.5-8s: the camera glides forward through the rising steam and settles on a {brand} sachet resting beside the bowl, rack-focusing onto its logo. Slow cinematic dolly-in, 50mm, deliberate focus pull. Warm tungsten key, amber practicals, rich near-black surround. Egg, noodles, and bowl keep consistent geometry, steam advects naturally with no flicker, looping, deformation, or artifacts. Implied sound: gentle bubbling, a single slurp, lantern hum.

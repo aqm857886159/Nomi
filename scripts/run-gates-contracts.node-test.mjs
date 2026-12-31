@@ -323,3 +323,14 @@ test('同一实现文件或散落在其他命令的参数不能替代显式执�
   scripts.gates = 'pnpm run check:example'
   assert.deepEqual(checkCoverage(scripts).missing, [])
 })
+
+test('only positive test runner arguments cover a slow file', async () => {
+  const { slowTestFileProblems } = await import('./check-gates-chain.mjs')
+  const file = 'tests/heavy.test.ts'
+  const missing = run => slowTestFileProblems({ run }, new Set(['run']), { [file]: 'slow' }).length
+  assert.equal(missing('echo ' + file), 1)
+  assert.equal(missing('vitest run --exclude ' + file), 1)
+  assert.equal(missing('vitest run ' + file + ' --exclude ' + file), 1)
+  assert.equal(missing('pnpm exec vitest run --config custom.ts --exclude other.ts ' + file), 0)
+  assert.equal(missing('vitest run "./' + file + '"'), 0)
+})

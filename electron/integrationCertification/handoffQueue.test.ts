@@ -92,3 +92,18 @@ describe('integration handoff queue', () => {
     ])
   })
 })
+
+it('keeps all 100 actionable handoffs until one is superseded or acknowledged', () => {
+  vi.stubEnv('NOMI_CAPABILITY_DIR', fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-full-')))
+  const add = (n: number, revision = 1) => enqueueIntegrationHandoff({
+    sessionId: 'full-' + n, revision, ownerClientId: 'nomi', target: 'credential',
+  })
+  const pending = Array.from({ length: 100 }, (_, i) => add(i))
+  expect(() => add(100)).toThrow(/queue full/i)
+  expect(listIntegrationHandoffs()).toEqual(pending)
+  expect(add(0)).toEqual(pending[0])
+  const updated = add(0, 2)
+  expect(listIntegrationHandoffs()).toEqual([...pending.slice(1), updated])
+  acknowledgeIntegrationHandoff(updated.requestId)
+  expect(add(100).sessionId).toBe('full-100')
+})

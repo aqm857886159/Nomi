@@ -63,15 +63,15 @@ function seedUrls(baseUrl: URL, domain: string, modelKeys: readonly string[]): s
   const apex = `${baseUrl.protocol}//${domain}`;
   const docs = `${baseUrl.protocol}//docs.${domain}`;
   const wiki = `${baseUrl.protocol}//wiki.${domain}`;
-  const modelIds = [...new Set(modelKeys.flatMap((key) => [key.toLowerCase(), key.toLowerCase().replace(/\./g, "")]))];
-  const modelPaths = modelIds.flatMap((id) => [`/doc/${id}`, `/docs/${id}`, `/en/docs/${id}`]);
-  const commonPaths = ["/llms.txt", "/openapi.json", "/swagger.json", "/sitemap.xml", "/docs", "/doc", "/doc/overview"];
+  const hosts = [origin, apex, docs, wiki];
+  const modelIds = [...new Set(modelKeys.map(key => key.toLowerCase()))];
+  const guesses = [...new Set([...modelIds, ...modelIds.map(id => id.replace(/\./g, ""))])];
   return [...new Set([
-    origin,
-    apex,
-    docs,
-    ...[apex, docs, origin].flatMap((host) => modelPaths.map((part) => normalizedUrl(`${host}${part}`))),
-    ...[origin, apex, docs, wiki].flatMap((host) => commonPaths.map((part) => normalizedUrl(`${host}${part}`))),
+    ...["/openapi.json", "/swagger.json", "/llms.txt"].flatMap(part => hosts.map(host => host + part)),
+    origin, apex, docs,
+    ...["/doc/", "/docs/", "/en/docs/"].flatMap(prefix =>
+      [apex, docs, origin].flatMap(host => guesses.map(id => host + prefix + id))),
+    ...["/sitemap.xml", "/docs", "/doc", "/doc/overview"].flatMap(part => hosts.map(host => host + part)),
   ].map(normalizedUrl))];
 }
 
@@ -159,6 +159,7 @@ export async function discoverProviderDocs(options: {
   const maxPages = options.maxPages ?? 16;
   const maxCorpusBytes = options.maxCorpusBytes ?? 160_000;
   const queue = seedUrls(baseUrl, domain, options.modelKeys);
+  const priorityCount = queue.findIndex(url => new URL(url).pathname === "/");
   const seen = new Set<string>();
   const seenFinal = new Set<string>();
   const sources: DiscoveredDocs["sources"] = [];
@@ -202,7 +203,7 @@ export async function discoverProviderDocs(options: {
       }
       const links = discoveredLinks(result.text, finalUrl, options.modelKeys)
         .filter((link) => !seen.has(link) && isProviderSite(new URL(link), domain));
-      queue.unshift(...links);
+      queue.splice(Math.max(0, priorityCount - attempts), 0, ...links);
     } catch (error) {
       if (options.signal?.aborted) {
         throw options.signal.reason instanceof Error ? options.signal.reason : error;
