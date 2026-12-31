@@ -564,10 +564,9 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
         }
         current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'ready' }, `reconcile-${jobId}-ready-${current.revision}`).run
         for (const [index, { asset, relativePath }] of landed.entries()) {
-          const media = reconciledMediaFields(asset, relativePath!, (rawUrl) => localAssetPath(projectId, rawUrl))
-          const artifactId = artifactIdentifierForOutput(jobId, index)
+          const now = new Date().toISOString()
           current = executeInternal(projectId, runId, current, 'artifact.add', {
-            artifact: { artifactId, stageId: job.stageId, jobId, status: 'adopted', ...media, createdAt: new Date().toISOString(), adoptedAt: new Date().toISOString() },
+            artifact: { artifactId: artifactIdentifierForOutput(jobId, index), stageId: job.stageId, jobId, status: 'adopted', ...reconciledMediaFields(asset, relativePath!, (rawUrl) => localAssetPath(projectId, rawUrl)), createdAt: now, adoptedAt: now },
           }, `reconcile-${jobId}-artifact-${current.revision}`).run
         }
         current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'adopted' }, `reconcile-${jobId}-adopted-${current.revision}`).run
