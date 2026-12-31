@@ -33,6 +33,7 @@ import {
 } from './laneFileSystem.mjs';
 import {
   convertV4SessionContentToV3,
+  decodeLaneSession,
   LANE_TRACE_CUSTOM_TYPES,
   parseAnyLaneSessionHeader,
   upgradeV4SessionFileIfNeeded,
@@ -584,9 +585,7 @@ export async function deleteLaneSession(projectDir: string, laneName: string): P
 
 async function readPreviewEntries(metadata: LaneSessionMetadata, laneName: string, loader: PiSessionModule) {
   // SessionManager.open can repair a missing final newline or migrate earlier versions on disk.
-  const raw = await readFile(metadata.path, 'utf8');
-  const end = raw.indexOf('\n');
-  const header = parseAnyLaneSessionHeader(raw.slice(0, end < 0 ? raw.length : end).replace(/\r$/, ''));
+  const { raw, header } = decodeLaneSession(await readFile(metadata.path));
   if (!header || header.id !== metadata.id || header.cwd !== metadata.cwd) throw new Error('agent_lane_execute_failed');
   const converted = header.format === 'v4' ? convertV4SessionContentToV3(raw, laneName) : undefined;
   if (converted && !converted.migrated) throw new Error('agent_lane_execute_failed');
@@ -695,7 +694,7 @@ async function createNewSession(projectDir: string, laneName: string, explicitId
   }
 }
 
-async function openEmptyPreview(laneName: string, explicitId?: string): Promise<LaneSessionOpen> {
+export async function openEmptyPreview(laneName: string, explicitId?: string): Promise<LaneSessionOpen> {
   const module = await loadSessionManagerModule();
   const manager = await createInMemorySession(laneName, module, explicitId);
   const header = manager.getHeader();
