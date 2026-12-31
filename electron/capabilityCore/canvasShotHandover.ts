@@ -122,7 +122,7 @@ export function handOverFailureOf(error: unknown, job?: ProductionJob): Generati
   return { kind: code === "director_preview_blocked" ? "parameter_rejected" : "not_sent", code };
 }
 
-type ExecuteOn = (
+export type ExecuteOn = (
   projectId: string,
   runId: string,
   build: (current: ProductionRun) => Omit<RunCommand, "expectedRevision"> | null,

@@ -24,6 +24,15 @@ export type ProgressView = Readonly<{
   updatedAt: number
 }>
 
+/**
+ * 供应商忙、还没收下这一次，主进程排着再试：带任务号的「排队中」。
+ * 没带任务号的「排队中」是刚点下去那一帧，还没问过供应商，不算。
+ */
+export function waitsForProvider(carrier: ProgressCarrier, runId?: string): boolean {
+  const progress = carrier?.progress
+  return progress?.heartbeat?.phase === 'queued' && Boolean(progress.taskId) && (!runId || progress.runId === runId)
+}
+
 type ProgressCarrier = { progress?: GenerationNodeProgress | null } | null | undefined
 
 export function progressView(progress: GenerationNodeProgress | null | undefined): ProgressView | undefined {

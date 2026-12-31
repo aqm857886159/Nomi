@@ -23,6 +23,14 @@ vi.mock('react-i18next', async (importOriginal) => ({
     i18n: { language: 'zh-CN' },
   }),
 }))
+// 悬停说明挂在浮层里，静态渲染出不来：这里原地铺开，才量得到它写了什么。
+vi.mock('../../../../design/tooltip', () => {
+  const Pass = ({ children }: { children: React.ReactNode }) => <>{children}</>
+  return {
+    TooltipProvider: Pass, Tooltip: Pass, TooltipTrigger: Pass,
+    TooltipContent: ({ children, ...attrs }: { children: React.ReactNode }) => <aside {...attrs}>{children}</aside>,
+  }
+})
 vi.mock('../useSameCapabilityAlternative', () => ({ useRetiredSuccessor: () => env.retiredSuccessor }))
 vi.mock('../../../observability/useGenerationFeedback', () => ({ useGenerationFeedbackClockValue: (read: (now: number) => unknown) => read(env.now) }))
 vi.mock('../../spend/useSendCost', () => ({ useSampleFinalCost: () => env.cost, useSendCost: () => env.cost }))
@@ -55,6 +63,9 @@ const render = (subject: GenerationCanvasNode, props: { readOnly?: boolean } = {
 /** 一颗按钮键面上的字（去标签）。 */
 const buttonText = (html: string): string => (html.match(/<button[^>]*data-sample-make-final[\s\S]*?<\/button>/)?.[0] ?? '').replace(/<[^>]*>/g, '')
 
+const HOVER = /<aside data-sample-button-hover[\s\S]*?<\/aside>/g
+const hoverText = (html: string): string => (html.match(HOVER)?.join('') ?? '').replace(/<[^>]*>/g, '')
+
 beforeEach(() => {
   env.now = T0 + HOUR
   env.cost = { credits: '21.6', description: '这次约 21.6 积分（$2.16）。' }
@@ -83,6 +94,9 @@ describe('样片还在（★9-1 / ★9-2）', () => {
     expect(html).toContain('aria-label="generationCommon.sample.makeFinalAria{&quot;resolution&quot;:&quot;1080p&quot;}"')
     expect(html).toContain('data-sample-resolution="1080p"')
     expect(html).toContain('data-sample-resolution="4k"')
+    // 「成片按全价另算」只在按钮的悬停说明里，行上不印。
+    expect(hoverText(html)).toContain('generationCommon.sample.fullPrice')
+    expect(html.replace(HOVER, '')).not.toContain('generationCommon.sample.fullPrice')
     expect(html).not.toContain('2160p')
     expect(buttonText(html)).toBe('generationCommon.sample.makeFinal21.6')
     expect(html).not.toContain('data-sample-expiry-warning')
@@ -149,7 +163,7 @@ it('FLUX 重开保留失败的 hd 档、显示两档与全价提示，不套样�
   expect(html).toContain('data-sample-resolution="fhd"')
   expect(html).toContain('data-sample-resolution="hd"')
   expect(html).toContain('data-sample-expiry="none"')
-  expect(html).toContain('generationCommon.sample.fullPrice')
+  expect(hoverText(html)).toContain('generationCommon.sample.fullPrice')
   expect(html).toContain('generationCommon.sample.makeFinalAria{&quot;resolution&quot;:&quot;hd&quot;}')
 })
 

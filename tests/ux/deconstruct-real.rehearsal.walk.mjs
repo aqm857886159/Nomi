@@ -15,7 +15,7 @@ import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
 import { REHEARSAL_FAKE_KEY, openPaidWalk } from './_paidRun.mjs'
 import { flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
-import { FASTCUT_PIECES, describeVerdict } from './_deconstructRealScore.mjs'
+import { describeVerdict } from './_deconstructRealScore.mjs'
 import { deconstructEvidence, runDeconstructJourney } from './_deconstructRealSteps.mjs'
 
 const SCRIPT = 'deconstruct-real.rehearsal.walk.mjs'
@@ -26,22 +26,37 @@ const VISION_MODEL = { vendorKey: 'apimart', modelKey: 'gemini-3.8-flash' }
 const READ_JSON = JSON.stringify({ shotSize: '中景', mood: '紧张', visual: '店员站在货架前低头看着手里的东西', onScreenText: '', imagePrompt: 'a clerk in a convenience store', motionPrompt: 'slow push in' })
 const READ_REPLY = { type: 'text', text: READ_JSON }
 
-/** 夹具的应答节奏（见文件头）：返回给步骤的四个钩子。 */
+/**
+ * 夹具的应答节奏（见文件头）：返回给步骤的四个钩子。
+ * 压住读图只能走常驻应答回一个还没落定的 promise：原生 Gemini 读图口只认常驻应答，排队的 `expectText` 压不住它
+ * （2026-12-27 起如此；之前这里用 expectText，读图一路立刻回话，「点取消时还有在途」那一步永远等不到）。
+ */
 function installReads(fixture) {
   const isRead = (body) => flattenRequestText(body).includes('shotSize')
   const held = []
-  fixture.respond({ label: 'deconstruct read · answers at once', match: isRead, reply: READ_REPLY })
-  return {
-    beforeCancelRun() {
-      for (let n = 1; n <= FASTCUT_PIECES.length; n += 1) held.push(fixture.expectText({ label: `deconstruct read #${n} · held`, match: isRead, reply: { type: 'hold' } }))
+  const firstHeld = Promise.withResolvers()
+  let holding = false
+  fixture.respond({
+    label: 'deconstruct read',
+    match: isRead,
+    reply: () => {
+      if (!holding) return READ_REPLY
+      const answer = Promise.withResolvers()
+      held.push(answer)
+      firstHeld.resolve()
+      return answer.promise
     },
+  })
+  return {
+    beforeCancelRun() { holding = true },
     async firstReadMayComplete() {
-      await held[0].received
-      held[0].release(READ_REPLY)
+      await firstHeld.promise
+      held[0].resolve(READ_REPLY)
     },
     afterCancel() {
-      // 包括还没到的：场景 2 起头的读图撞上它们时立刻有回话，不会被压住。
-      for (const entry of held.slice(1)) entry.release(READ_REPLY)
+      // 包括还没到的：场景 2 起头的读图立刻有回话，不会被压住。
+      holding = false
+      for (const answer of held.slice(1)) answer.resolve(READ_REPLY)
     },
   }
 }

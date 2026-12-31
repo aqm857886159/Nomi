@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { selectIsNodeQueued, settleWithdrawnShots, useGenerationQueueStore } from './generationQueueStore'
+import { selectIsNodeQueued, useGenerationQueueStore } from './generationQueueStore'
+import { settleWithdrawnShots } from './withdrawnShots'
 
 // Agent 停了生成、主进程收回了排队那几镜的同意：画布与生成列表当场不再写「排队中」。
 describe('settleWithdrawnShots', () => {

@@ -66,6 +66,12 @@ describe('往空处拖，多出一行', () => {
     expect(seen(below.after, 20)).toEqual(['b', 'd', 'a', 'c'])
   })
 
+  it('从外面拖进主行、过了片尾：接在最后，亮着的和放下的是同一帧，主行不留尾部空档', () => {
+    const operation: TimelineOperation = { kind: 'place', sequence: [{ clip: clip('incoming', 0, 30) }], startFrame: 400, layer: 0 }
+    expect(landingOf(start(), operation, 'incoming')!.landed.clip.startFrame).toBe(180)
+    expect(drawn(edit(start(), operation))).toEqual([[0, 'a@0', 'b@60', 'c@120', 'incoming@180'], [0, 'song@0']])
+  })
+
   it('拖空的那一行跟着没，主行留着', () => {
     const over = carry(start(), 'c', 30, -10).after, under = carry(start(), 'c', 30, 29).after
     for (const timeline of [over, under]) {
