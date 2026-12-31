@@ -13,6 +13,7 @@ import { showUndoToast } from '../../utils/showUndoToast'
 import { cn } from '../../utils/cn'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
+import { stopUnsentShotsOf } from '../generationCanvas/runner/stopRemovedCards'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { StoryboardDesign, WorkbenchDocument } from '../workbenchTypes'
 import {
@@ -187,7 +188,10 @@ export default function DocumentListSidebar(): JSX.Element {
       confirmLabel: t('creationAi.documentList.deleteConfirm'),
       danger: true,
     })
-    if (confirmed) deleteWorkbenchDocument(id)
+    if (!confirmed) return
+    const designs = useWorkbenchStore.getState().storyboardDesignsByDocumentId[id] ?? []
+    deleteWorkbenchDocument(id)
+    stopUnsentShotsOf(designs.map((design) => design.id))
   }, [deleteWorkbenchDocument, t])
 
   const onDeleteStoryboard = React.useCallback((id: string, documentId: string) => {
@@ -196,6 +200,7 @@ export default function DocumentListSidebar(): JSX.Element {
     const removed = designs[index]
     if (!removed) return
     deleteStoryboardDesign(id, documentId)
+    stopUnsentShotsOf([id])
     showUndoToast({
       message: t('creationAi.documentList.storyboardDeleted', { title: removed.title || t('storyboardEditor.planCard.defaultTitle') }),
       onUndo: () => restoreStoryboardDesign(removed, documentId, index),
