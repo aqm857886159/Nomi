@@ -588,9 +588,14 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
     async clickIconWhileInstalling(dir) {
       const exe = path.join(dir, appExe)
       const click = () => new Promise((resolve) => {
-        const child = spawn(exe, [], { cwd: dir, detached: true, stdio: 'ignore' })
-        child.once('spawn', () => { child.unref(); resolve('started') })
-        child.once('error', (error) => resolve(error.code))
+        try {
+          const child = spawn(exe, [], { cwd: dir, detached: true, stdio: 'ignore' })
+          child.once('spawn', () => { child.unref(); resolve('started') })
+          child.once('error', (error) => resolve(error.code))
+        } catch (error) {
+          // 新文件正写到一半，Windows 不让开（EBUSY）：Node 对这一类当场抛，不走 error 事件。
+          resolve(error.code)
+        }
       })
       const until = async (what, reached) => {
         for (const deadline = performance.now() + 3 * 60_000; !(await reached());) {
