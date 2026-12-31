@@ -12,6 +12,9 @@ import { projectOnboardingConnections } from './onboardingDrawerConnections'
 import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
 import { projectModelSettingsCatalog } from './modelSettingsCatalogProjection'
 import { ModelUsagePage } from './ModelSettingsWorkspacePages'
+import { ModelAccountCard } from './ModelAccountCard'
+import { usageTotal } from './useModelUsage'
+import { formatCreditValue, publicEstimateUsd } from '../../workbench/generationCanvas/spend/sendCostFormat'
 import { MoreBuiltinPlatformsPage } from './ModelSettingsSecondaryPages'
 import { ModelSettingsHome } from './ModelSettingsHome'
 
@@ -245,5 +248,130 @@ describe('ModelSurfaces connection ownership', () => {
       expect(sentence).not.toMatch(/[\u200B-\u200D\u2060\uFEFF]/)
     }
     expect(i18n.t('settings.ai.defaultModels.hint')).not.toMatch(/[\u200B-\u200D\u2060\uFEFF]/)
+  })
+
+  it('shows billed failures and pending receipts without wiping known totals in both zh-CN and en', async () => {
+    const previousLanguage = i18n.language
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    const rows = [
+      { modelKey: 'gpt-image-2', runs: 4, credits: 4.5, unknownRuns: 1, failedChargedRuns: 1 },
+      { modelKey: 'whisper-1', runs: 1, credits: null, unknownRuns: 1 },
+    ]
+    expect(usageTotal(rows)).toEqual({ runs: 5, credits: 4.5, unknownRuns: 2, failedChargedRuns: 1 })
+    vi.stubGlobal('nomiDesktop', { onboarding: {
+      modelUsage: () => ({ today: rows, 7: rows, 30: rows }),
+      modelUnitPrices: () => [{ modelKey: 'gpt-image-2', label: 'GPT Image 2', kind: 'image', preview: null }],
+    } })
+    try {
+      await i18n.changeLanguage('zh-CN')
+      await act(async () => { root.render(<MantineProvider><ModelUsagePage vendor="apimart" name="APIMart" onBack={() => {}} /></MantineProvider>); await Promise.resolve() })
+      expect(container.textContent).toContain('4.5 积分')
+      expect(container.textContent).toContain('含 1 笔扣了钱、没出来')
+      expect(container.textContent).toContain('另有 1 笔供应商没回扣费')
+      expect(container.textContent).toContain('另有 2 笔供应商没回扣费')
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.pending'))
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.receipt'))
+
+      await i18n.changeLanguage('en')
+      await act(async () => { root.render(<MantineProvider><ModelUsagePage vendor="apimart" name="APIMart" onBack={() => {}} /></MantineProvider>); await Promise.resolve() })
+      expect(container.textContent).toContain('4.5 credits')
+      expect(container.textContent).toContain('incl. 1 charged, no output')
+      expect(container.textContent).toContain('plus 1 with no charge reported')
+      expect(container.textContent).toContain('plus 2 with no charge reported')
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.pending'))
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.receipt'))
+    } finally {
+      await act(async () => root.unmount())
+      vi.unstubAllGlobals()
+      await i18n.changeLanguage(previousLanguage)
+    }
+  })
+
+  it('renders chat estimate row asynchronously with calculating placeholder, credits/USD/unpriced/at-least/empty states, while keeping home card actual-only', async () => {
+    const previousLanguage = i18n.language
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    const genRows = [{ modelKey: 'gpt-image-2', runs: 2, credits: 3.3 }]
+    let resolveChat: ((value: Record<string, unknown> | null) => void) | undefined
+    let currentPeriods: Record<string, unknown> = { today: genRows, 7: genRows, 30: genRows }
+    let chatPromise: Promise<Record<string, unknown> | null> = new Promise(resolve => { resolveChat = resolve })
+    vi.stubGlobal('nomiDesktop', { onboarding: {
+      modelAccount: () => ({ keySuffix: 'f3a9', accountCredits: 52.3, unlimited: true }),
+      modelUsage: () => currentPeriods,
+      modelChatUsage: () => chatPromise,
+      modelUnitPrices: () => [{ modelKey: 'gpt-image-2', label: 'GPT Image 2', kind: 'image', preview: null }],
+    } })
+    try {
+      for (const lang of ['zh-CN', 'en'] as const) {
+        await i18n.changeLanguage(lang)
+        // 1. Two-stage load: generation rows appear immediately while chat row holds its slot with "calculating"
+        chatPromise = new Promise(resolve => { resolveChat = resolve })
+        await act(async () => { root.render(<MantineProvider><ModelUsagePage key={`c-${lang}`} vendor="apimart" name="APIMart" onBack={noop} /></MantineProvider>); await Promise.resolve() })
+        expect(container.textContent).toContain(i18n.t('settings.modelsHome.credits', { amount: formatCreditValue(3.3, lang) }))
+        expect(container.querySelector('[data-usage-chat]')!.textContent).toContain(i18n.t('settings.modelsHome.chatCalculating'))
+
+        // Resolve with priced credits + 1 unknown message
+        await act(async () => {
+          resolveChat!({ 7: { messages: 37, estimatedUsd: 1.48, estimatedCredits: 14.8, unit: 'credits', unknownMessages: 1 } })
+          await Promise.resolve()
+        })
+        const chatRow = container.querySelector('[data-usage-chat]')
+        expect(chatRow).toBeTruthy()
+        const knownCredits = i18n.t('settings.modelsHome.chatAboutCredits', { amount: formatCreditValue(14.8, lang) })
+        expect(chatRow!.textContent).toContain(i18n.t('settings.modelsHome.chatRow'))
+        expect(chatRow!.textContent).toContain(i18n.t('settings.modelsHome.chatWithUnknown', { amount: knownCredits, count: 1 }))
+        expect(chatRow!.textContent).toContain(i18n.t('settings.modelsHome.chatMessages', { count: 37 }))
+        expect(container.textContent).toContain(i18n.t('settings.modelsHome.receipt'))
+
+        // 2. Incomplete read shows "at least N credits" (never silently dropped)
+        chatPromise = Promise.resolve({ 7: { messages: 5, estimatedUsd: 1.505, estimatedCredits: 15.05, unit: 'credits', incomplete: true } })
+        await act(async () => { root.render(<MantineProvider><ModelUsagePage key={`inc-${lang}`} vendor="apimart" name="APIMart" onBack={noop} /></MantineProvider>); await Promise.resolve() })
+        expect(container.querySelector('[data-usage-chat]')!.textContent).toContain(
+          i18n.t('settings.modelsHome.chatAtLeastCredits', { amount: formatCreditValue(15.05, lang) }),
+        )
+
+        // 3. All-unpriced chat shows price unknown (never 0)
+        currentPeriods = { today: [], 7: [], 30: [] }
+        chatPromise = Promise.resolve({ 7: { messages: 2, estimatedUsd: null, estimatedCredits: null, unit: 'credits', unknownMessages: 2 } })
+        await act(async () => { root.render(<MantineProvider><ModelUsagePage key={`u-${lang}`} vendor="apimart" name="APIMart" onBack={noop} /></MantineProvider>); await Promise.resolve() })
+        expect(container.querySelector('[data-usage-chat]')!.textContent).toContain(i18n.t('settings.modelsHome.chatPriceUnknown'))
+
+        // 4. Vendor without snapshot exchange rate prints USD via publicEstimateUsd
+        chatPromise = Promise.resolve({ 7: { messages: 4, estimatedUsd: 1.505, estimatedCredits: null, unit: 'usd' } })
+        await act(async () => { root.render(<MantineProvider><ModelUsagePage key={`d-${lang}`} vendor="openai" name="OpenAI" onBack={noop} /></MantineProvider>); await Promise.resolve() })
+        expect(container.querySelector('[data-usage-chat]')!.textContent).toContain(
+          i18n.t('settings.modelsHome.chatAboutAmount', { amount: publicEstimateUsd({ unit: 'usd', usd: 1.505 }, lang) }),
+        )
+
+        // 5. Zero chat messages hides the chat row completely
+        currentPeriods = { today: genRows, 7: genRows, 30: genRows }
+        chatPromise = Promise.resolve({})
+        await act(async () => { root.render(<MantineProvider><ModelUsagePage key={`e-${lang}`} vendor="apimart" name="APIMart" onBack={noop} /></MantineProvider>); await Promise.resolve() })
+        expect(container.querySelector('[data-usage-chat]')).toBeNull()
+      }
+
+      // Settings home account card weekly total stays actual generation only
+      await i18n.changeLanguage('zh-CN')
+      chatPromise = Promise.resolve({ 7: { messages: 37, estimatedUsd: 1.48, estimatedCredits: 14.8, unit: 'credits' } })
+      await act(async () => {
+        root.render(<MantineProvider><ModelAccountCard vendor="apimart" name="APIMart" status={{ state: 'ready', tone: 'success', labelKey: 'onboardingProviders.modelStatus.ready' }}
+          onReplaceKey={noop} onAddress={noop} onManage={noop} onDisconnect={noop} onUsage={noop} readOnly={false} /></MantineProvider>)
+        await Promise.resolve()
+      })
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.credits', { amount: formatCreditValue(3.3, 'zh-CN') }))
+      expect(container.textContent).not.toContain(formatCreditValue(14.8, 'zh-CN'))
+      expect(container.textContent).not.toContain(formatCreditValue(18.1, 'zh-CN'))
+    } finally {
+      await act(async () => root.unmount())
+      vi.unstubAllGlobals()
+      await i18n.changeLanguage(previousLanguage)
+    }
   })
 })
