@@ -20,6 +20,17 @@ function answerOnCard(entry: LaneEntry): string {
   return result.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
 }
 
+/**
+ * 他最近说的是哪一句：发出去的一条，或在问话卡上给的回答。
+ * 点「继续」没有新话，不算一句；点「重发」是他自己又要了一遍，算新的一句。
+ * 一轮中途他又打的字也算新的一句，一轮的编号认不出这个。
+ */
+export function latestWordsId(session: Pick<LaneSession, 'findBranchEntries'>): string | undefined {
+  const continued = (entry: LaneEntry) => entry.type === 'message' && isLaneInputMessage(entry.message) && entry.message.details.continueFromEntryId;
+  return session.findBranchEntries({ type: 'message', order: 'newestFirst' })
+    .find((entry) => answerOnCard(entry) || (isInput(entry) && !continued(entry)))?.id;
+}
+
 export interface LaneActiveRunMeta {
   readonly sourceTipId: string | null;
   readonly promptEntryIds: readonly string[];

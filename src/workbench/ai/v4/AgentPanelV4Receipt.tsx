@@ -27,10 +27,12 @@ import { projectToolOutput } from './agentPanelV4ToolOutput'
 import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import { useReceiptUndo } from './useReceiptUndo'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { ActionIcon, IconCheck, IconChevronRight, IconX, ToolStatusIcon } from './AgentPanelV4Icons'
-import type { ToolReceipt, V4FlowItem } from './agentPanelV4Types'
+import type { LaneActionOutcome } from '../../../../electron/shared/agentLane/laneToolNextAction'
+import type { ToolReceipt, V4FlowItem, V4ToolStatus } from './agentPanelV4Types'
 
 // The base :root :focus-visible selector is more specific than a utility class.
 // Only these summaries use the requested full accent; keyboard focus stays native.
@@ -41,6 +43,15 @@ const STATUS_TONE: Record<string, string> = {
   'output-error': 'text-nomi-danger',
   'output-denied': 'text-nomi-danger',
 }
+
+/** 跑完的那一行：做成了写「完成」，别的结果写自己的词，不知道就不写。 */
+function outcomeWord(t: TFunction, status: V4ToolStatus, outcome: LaneActionOutcome | undefined, statusLabel: string): string {
+  if (status !== 'output-available' || outcome === 'done') return statusLabel
+  return outcome ? t(`agentPanelV4.toolOutcome.${outcome}`) : ''
+}
+
+const toneOf = (status: V4ToolStatus, outcome: LaneActionOutcome | undefined): string =>
+  status === 'output-available' && outcome !== 'done' ? 'text-nomi-ink-40' : STATUS_TONE[status] ?? 'text-nomi-accent'
 
 // 回执行尾的文字钮。`<details>` 的 summary 里点它会连带把展开体折起来（浏览器默认行为）；
 // 用户按的是「查看 / 撤销」不是「收起」，所以两件事分开。
@@ -120,7 +131,7 @@ export function V4ToolReceipt({
   // 任何东西——他回答了一个问题。红色在这条面板上只说一件事「这里出问题了」，
   // 给一次正常的作答打上它，等于每答一个问题就在历史里留一条假警报。
   const tone = receipt.answered || receipt.undone || quietStop ? 'text-nomi-ink-40'
-    : check ? 'text-nomi-danger-ink' : STATUS_TONE[receipt.status] ?? 'text-nomi-accent'
+    : check ? 'text-nomi-danger-ink' : toneOf(receipt.status, receipt.outcome)
   const row = (
     <>
       <span className="shrink-0 text-nomi-ink-40">
@@ -137,8 +148,8 @@ export function V4ToolReceipt({
         </div>
       ) : null}
       <span className={cn('flex shrink-0 items-center gap-1 text-micro', tone)}>
-        {receipt.undone || quietStop ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} />}
-        {stopped ? t('agentPanelV4.stoppedNotice') : check ? t('agentPanelV4.spendCard.pointerUnclear') : receipt.trailing ?? statusLabel}
+        {receipt.undone || quietStop ? null : receipt.answered ? <IconCheck size={12} aria-hidden="true" /> : <ToolStatusIcon status={receipt.status} outcome={receipt.outcome} />}
+        {stopped ? t('agentPanelV4.stoppedNotice') : check ? t('agentPanelV4.spendCard.pointerUnclear') : receipt.trailing ?? outcomeWord(t, receipt.status, receipt.outcome, statusLabel)}
         {receipt.jumpable && viewLabel ? <ReceiptAction label={viewLabel} onPress={() => onView?.()} view /> : null}
         {receipt.undoable && undoLabel ? <ReceiptAction label={undoLabel} quiet={Boolean(receipt.undoHint)} onPress={undo} /> : null}
         {/* › 只在有展开体时出现：没有内容可看的行不该给用户一个空按钮。 */}
@@ -232,7 +243,7 @@ export function V4ToolGroup({
   onView?: (toolCallId: string) => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const tone = STATUS_TONE[group.status] ?? 'text-nomi-accent'
+  const tone = toneOf(group.status, group.outcome)
   return (
     <details className="group/tool-group" data-v4-block="tool-group" data-status={group.status} data-count={group.count}>
       <V4Row as="summary"
@@ -254,8 +265,8 @@ export function V4ToolGroup({
           </div>
         ) : null}
         <span className={cn('flex shrink-0 items-center gap-1 text-micro', tone)}>
-          <ToolStatusIcon status={group.status} />
-          {group.trailing || statusLabel}
+          <ToolStatusIcon status={group.status} outcome={group.outcome} />
+          {group.trailing || outcomeWord(t, group.status, group.outcome, statusLabel)}
           <IconChevronRight size={12} className="text-nomi-ink-40 transition-transform group-open/tool-group:rotate-90" />
         </span>
       </V4Row>

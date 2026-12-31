@@ -162,7 +162,7 @@ describe("canvas retake follows the card all the way to consent", () => {
     expect(world.pending()).toBeUndefined();
     expect(world.run().generationPlan!.presentations).toEqual([v1.offer]);
 
-    expect(await call("generate", named, turn)).toMatchObject({ ok: true, result: { shots: [shotId] } });
+    expect(await call("generate", { ...named, anotherTake: true }, turn)).toMatchObject({ ok: true, result: { shots: [shotId] } });
     const fresh = world.pending()!;
     expect(fresh.shots).toMatchObject([{ nodeId, shotId, offer: "undecided" }]);
     expect(fresh.quoteId).not.toBe(first.quoteId);
@@ -200,7 +200,7 @@ describe("canvas retake follows the card all the way to consent", () => {
 
   it("quotes and sends the revised card exactly once, and the simulated return appends a switchable version", async () => {
     const { world, present, edited, current } = await fixture();
-    expect(await present({ shotIds: [edited.nodeId] })).toMatchObject({ ok: true, result: { shots: ["shot-1"] } });
+    expect(await present({ shotIds: [edited.nodeId], anotherTake: true })).toMatchObject({ ok: true, result: { shots: ["shot-1"] } });
     const quote = world.pending()!;
     expect(quote.shots.map(s => [s.shotId, s.nodeId])).toEqual([["shot-1", edited.nodeId]]);
     expect(world.vendor.executes).toHaveLength(0);
@@ -221,13 +221,49 @@ describe("canvas retake follows the card all the way to consent", () => {
     expect(setNodeMainResultPatch(current(), "shot-1-old")?.result?.id).toBe("shot-1-old");
   });
 
+  it("点了有图的镜、没写「再出一版」：一张不报价，说得出哪一镜已有图；写了才报价，没改过字也算", async () => {
+    const { world, present } = await fixture();
+    const [first, second, third] = ["shot-1", "shot-2", "shot-3"].map(shotId => world.renderer.nodeOf(shotId)!.nodeId);
+    expect(await present({ shotIds: [first] })).toMatchObject({ ok: true, result: { status: "nothing_to_generate", shots: [], leftOut: [{ shotId: first, reason: "done" }] } });
+    expect(world.pending()).toBeUndefined();
+
+    expect(await present({ shotIds: [first, third] })).toMatchObject({ ok: true, result: { shots: ["shot-3"], leftOut: [{ shotId: first, reason: "done" }] } });
+    expect(world.pending()?.shots.map(s => s.shotId)).toEqual(["shot-3"]);
+
+    const again = await present({ shotIds: [second], anotherTake: true });
+    expect(again).toMatchObject({ ok: true, result: { shots: ["shot-2"] } });
+    expect(again).not.toHaveProperty("result.leftOut");
+    expect(world.pending()?.shots.map(s => s.shotId)).toEqual(["shot-2"]);
+    expect(world.vendor.executes, "他还没点头").toHaveLength(0);
+  });
+
+  it("同一镜他复制成两张卡：不替他挑，写了「再出一版」也不报价", async () => {
+    const { world, present, edited } = await fixture();
+    useGenerationCanvasStore.setState(({ nodes }) => ({ nodes: [...nodes, { ...nodes.find(n => n.id === edited.nodeId)!, id: "copy-1" }] }));
+    const refused = await present({ shotIds: [edited.nodeId], anotherTake: true });
+    expect(refused).toMatchObject({ ok: false, code: "generation_input_invalid" });
+    expect(JSON.stringify(refused)).toContain(`nomi:canvas/${edited.nodeId}, nomi:canvas/copy-1`);
+    // 只点着复制出来的（或他自己放的）那一张：说清在哪儿点，带一个点得过去的链接。
+    const his = await present({ shotIds: ["copy-1"], anotherTake: true });
+    expect(his).toMatchObject({ ok: false, code: "generation_input_invalid" });
+    expect(JSON.stringify(his)).toContain("Generate below that card makes another version, with a link he can click: nomi:canvas/copy-1");
+    expect(world.pending()).toBeUndefined();
+  });
+
+  it("他定了稿的那张：写了「再出一版」也不动，说得出是因为定稿", async () => {
+    const { world, present, edited } = await fixture();
+    useGenerationCanvasStore.setState(({ nodes }) => ({ nodes: nodes.map(n => n.id === edited.nodeId ? { ...n, meta: { ...n.meta, frozen: { at: 1 } } } : n) }));
+    expect(await present({ shotIds: [edited.nodeId], anotherTake: true })).toMatchObject({ ok: true, result: { status: "nothing_to_generate", leftOut: [{ shotId: edited.nodeId, reason: "frozen" }] } });
+    expect(world.pending()).toBeUndefined();
+  });
+
   it("does not reinterpret a retained hand edit as a successful prompt change, even with the new revision", async () => {
     const { world, present, edited, current } = await fixture();
     const prompt = "手写镜头，不要替换";
     world.renderer.editNode(edited.nodeId, { prompt });
     useGenerationCanvasStore.setState(({ nodes }) => ({ nodes: nodes.map(n => n.id === edited.nodeId ? { ...n, prompt } : n) }));
     const before = world.run();
-    expect(await present({ shotIds: [edited.nodeId] })).toMatchObject({ ok: false, code: "generation_input_invalid" });
+    expect(await present({ shotIds: [edited.nodeId], anotherTake: true })).toMatchObject({ ok: false, code: "generation_input_invalid" });
     expect(current().prompt).toBe(prompt);
     expect(world.pending()).toBeUndefined();
     expect(world.run()).toEqual(before);
