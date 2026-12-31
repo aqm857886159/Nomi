@@ -51,10 +51,9 @@ test('script closure follows real transitive helpers and multi-layer relative im
     'scripts/check-concept-owners.mjs',
     'scripts/check-i18n-key-parity.ts',
     'scripts/check-i18n-count-plural-lib.mjs',
-    'scripts/concept-owners-lib.mjs',
-    'scripts/door-map.mjs',
+    'scripts/concept-owners-scan.mjs',
+    'scripts/concept-owners-source.mjs',
     'scripts/lib/gitPaths.mjs',
-    'scripts/lib/entryDirectory.mjs',
   ]) {
     assert.ok(realClosure.includes(dep), `missing transitive dependency: ${dep}`)
   }

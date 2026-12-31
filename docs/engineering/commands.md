@@ -30,7 +30,7 @@
 | `pnpm run check:i18n-visible-text` | 用户看得见的字不许写死：`src/` 一处都不许有；`electron/` 还有存量清单，只减不增 |
 | `pnpm run check:boundaries` | 界面不许直接 import 主进程等依赖方向；新增一处就红，会说改走哪条路 |
 | `pnpm run check:framework-boundary` | 框架已经提供的能力不许再长一份自写版本；存量只减不增、每条绑方案 |
-| `pnpm run check:concept-owners` | 一个概念只有一个主人、第二个写口即红 |
+| `pnpm run check:concept-owners` | 选生成任务、失败后再发、花钱批准、认项目身份、判失败原因：写出第二份就红 |
 | `pnpm run check:test-waits` | 走查和 `vi.waitFor` 不写死超时、不拿耗时判分；存量只减不增。写死多久再断言由 lint 的 `test-waits/*` 拦 |
 | `node scripts/door-map.mjs <符号或文件>` | 数门（列出一份状态的全部写/读入口，输出是 JSON 数组）|
 | `node scripts/goal-red-on-base.mjs -- <目标测试文件…>` / `--changed` | 目标测试在修前代码上红不红：生产文件退回合并基点、测试留分支版本，在临时副本里跑，逐条归「断言红 / 崩溃红 / 加载红 / 绿」；有加载红或全绿判不合格。实现线交回前跑，输出贴进交回报告 |

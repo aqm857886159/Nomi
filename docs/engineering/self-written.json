@@ -8820,7 +8820,7 @@
           "source": "https://github.com/sverweij/dependency-cruiser"
         },
         {
-          "name": "已有的 check:boundaries / check:concept-owners（管边界与概念写口，不管通用能力登记）",
+          "name": "已有的 check:boundaries / check:concept-owners（管依赖方向和五件不许写第二份的事，不管通用能力登记）",
           "source": "scripts/check-boundaries.mjs:1"
         }
       ],

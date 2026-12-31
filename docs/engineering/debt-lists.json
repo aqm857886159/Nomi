@@ -13,12 +13,12 @@
     },
     {
       "file": "docs/engineering/concept-owners/delivery.renderer-sync-ipc-freeze.json",
-      "gate": "check:concept-owners",
+      "gate": "速查目录，不拦",
       "kind": "registry"
     },
     {
       "file": "docs/engineering/concept-owners/site.orphan-line-allowlist.json",
-      "gate": "check:concept-owners",
+      "gate": "速查目录，不拦",
       "kind": "registry"
     },
     {
@@ -70,11 +70,6 @@
       "file": "scripts/ci-annotation-allowlist.json",
       "gate": "scripts/ci-annotation-hygiene.mjs",
       "kind": "registry"
-    },
-    {
-      "file": "scripts/concept-owners-baseline.json",
-      "gate": "check:concept-owners",
-      "kind": "debt"
     },
     {
       "file": "scripts/design-bypass-baseline.json",

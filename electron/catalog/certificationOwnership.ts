@@ -15,7 +15,7 @@
  *
  * 「只管它自己」那一半由模型级的发布判据接着管（`shared/modelPublication` 按那一行自己的 adapter
  * 决定它发布哪些模式），不在这里。任何需要回答「这条连接归不归认证管」的地方只许 import 这里；
- * 登记在 docs/engineering/concept-owners.json（`catalog.connection.certification-ownership`）。
+ * 登记在 docs/engineering/concept-owners/（`catalog.connection.certification-ownership`）。
  */
 import type { CatalogState } from "./types";
 import { builtinVendorSeed } from "./builtinVendorSeeds";

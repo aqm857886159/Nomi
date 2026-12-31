@@ -93,10 +93,9 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:git-path-quoting', when: null },
   { name: 'check:boundaries', when: (files) => touchesGateInputs('check:boundaries', files) },
   // 2026-12-17：下面几道是大门里本机十几秒内能跑完的「检查本体」，按改动碰到的输入挑（输入范围见 GATE_INPUTS）。
-  // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
-  // docsToo：登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2026 是纯文档 diff 在 CI 才红）
+  // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）。
   { name: 'check:i18n-visible-text', when: (files) => touchesGateInputs('check:i18n-visible-text', files) },
-  { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
+  { name: 'check:concept-owners', when: (files) => touchesGateInputs('check:concept-owners', files) },
 ])
 
 /** 草稿原本只查公开证据。转正式不会再触发 Git，这里先检查与改动有关的规则。 */

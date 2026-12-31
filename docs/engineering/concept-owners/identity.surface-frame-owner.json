@@ -17,14 +17,6 @@
     }
   ],
   "forbidden_derivations": [],
-  "identity_fields": [
-    "contents",
-    "frame",
-    "webContentsId",
-    "processId",
-    "frameRoutingId",
-    "origin"
-  ],
   "allowed_consumers": [
     "electron/capabilityCore/canvasReadSurfaceRegistry.ts"
   ],

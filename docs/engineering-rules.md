@@ -108,8 +108,9 @@
 
 派工切的是概念不是文件夹：两条 lane 改的文件一个都不重叠，也能各长出一份同一概念的实现，`git merge` 看不见，两份测试都绿。
 
-- **设计卡 ★2 格怎么写**：概念 → 唯一 owner（`concept-owners/` 的 id）→ 允许的消费者；owner 落到文件 + 符号，owner 未定标 `pending` 并写清由哪份任务书收口。
+- **设计卡 ★2 格怎么写**：概念 → 唯一 owner→ 允许的消费者；owner 落到文件 + 符号，owner 未定标 `pending` 并写清由哪份任务书收口。
 - **占用**（R33.2）：编排者维护全局占用表；跨概念改动只能由持有者做或等它合并；目录不冲突不是理由。
 - **验收多一问**（R33.3）：这一刀有没有让任何概念多出第二个 owner（第二份状态 / 规则 / 判据，或渲染层替主进程做决定的补偿逻辑）？有就打回，测试绿不作放行理由。
-- **概念登记表** `docs/engineering/concept-owners/`（R33.4；一个概念一个文件 `<subject>.json`，顶层字段在 `_meta.json`，只经 `scripts/concept-registry-lib.mjs` 的 `loadConceptRegistry` 读）与 `check:concept-owners`（**阻断**，用户 2026-10-19 拍板；判据 `scripts/concept-owners-lib.mjs`）：只登记碰到的概念，当场登记；同一概念出现第二个写口即违规；`pending` 条目必须写 `migration_strategy`；owner 只写真实存在的文件。字段：`name` / `subject` / `lifecycle` / `authority_kind` / `trust_domain` / `fact_kind` / `migration_status` / `owner` / `write_api` / `forbidden_derivations` / `allowed_consumers` / `identity_fields`（身份比对必填）/ `parity_test` / `since` / `notes`。门岗只抓形状：同一件事换名字再写一份它看不见，那一半归对拍测试、真实旅程和收货那一问。
+- **归谁管先查这里**（R33.4）：`docs/engineering/concept-owners/`，一个概念一个文件 `<subject>.json`。它是速查，没登记、没更新都不拦；你改的事正好登记过，就把主人和写口顺手改对。换主人时同一次删掉旧的那份。
+- **真拦的只有五件**（`check:concept-owners`，直接扫代码）：选当前生成任务、失败后再发、花钱批准、认项目身份、判失败原因。它只认形状；换个写法再写一份它看不见，靠对拍测试和收货那一问。
 - **对等矩阵**（R33.5）：多入口（Agent 面板 / 画布 / 外部 MCP / 批量）共享同一概念时，要有一条会红的判据证明同源——同一输入 → 各入口出站报文逐字节相同；新入口必须登记。

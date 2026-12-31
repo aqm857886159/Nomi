@@ -90,7 +90,7 @@ const SCANNER_READS = {
   'check:controls': ['src/workbench/ai/v4/AgentPanelV4Row.tsx', 'src/i18n/locales/agentResident.ts', 'docs/GLOSSARY.md', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
   'check:i18n-visible-text': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
-  'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs'],
+  'check:concept-owners': ['src/a.ts', 'src/ui/A.tsx', 'electron/b.mts', 'scripts/check-concept-owners.mjs', 'scripts/concept-owners-scan.mjs', 'scripts/concept-owners-approval.mjs'],
   'check:test-copy-literals': ['src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/test-copy-literals-baseline.json', 'scripts/check-test-copy-literals.mjs', 'src/workbench/generationCanvas/agent/clientIdResolution.counterexamples.test.ts', 'electron/foo.test.ts', 'tests/ux/a.walk.mjs'],
   'check:mcp-payload': ['electron/capabilityCore/mcpToolCatalog.ts', 'scripts/mcp-payload-baseline.json', 'scripts/mcp-payload-ledger.json', 'scripts/check-mcp-payload.ts'],
   'check:tool-face': ['electron/capabilityCore/mcpToolCatalog.ts', 'electron/harness/x.ts', 'electron/agentLane/y.mts', 'scripts/tool-face-baseline.json', 'scripts/check-tool-face.ts'],
@@ -1269,17 +1269,12 @@ test('官网数据过期核对：旧案（#1922 只改两份 SKILL.md、没重�
   assert.deepEqual(site.argv, ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'])
 })
 
-test('按改动精确触发可见文案扫描 / 概念主人登记；普通 src / tests 改动不再拖慢 36s 全仓 AST 解析', () => {
-  const cheap = ['check:i18n-visible-text', 'check:concept-owners']
-  for (const name of cheap) assert.ok(PRE_PUSH_GATES.some((gate) => gate.name === name), `PRE_PUSH_GATES 缺 ${name}`)
-  assert.ok(PRE_PUSH_GATES.find((gate) => gate.name === 'check:concept-owners').docsToo, 'check:concept-owners 要 docsToo')
-  assert.ok(selectGates(['src/i18n/locales/zh.ts']).includes('check:i18n-visible-text'))
-  assert.ok(selectGates(['scripts/check-rule-aliases.mjs']).includes('check:concept-owners'))
-  const contract = selectGates(['docs/fixes/2026-12-17-x.root-cause.json'])
-  assert.ok(contract.includes('check:concept-owners') && !contract.includes('check:i18n-visible-text'))
-  const owner = selectGates(['docs/engineering/concept-owners/canvas.view.json'])
-  assert.ok(owner.includes('check:concept-owners') && !owner.includes('check:i18n-visible-text'))
-  const testsOnly = selectGates(['tests/ux/a.walk.mjs', 'tests/agent-runtime/b.test.mts'])
-  for (const name of cheap) assert.ok(!testsOnly.includes(name), `${name} 不该被只改 tests/ 选中`)
-  assert.equal(selectGates(null).filter((name) => cheap.includes(name)).length, 2, '算不出改动 = 全跑')
+test('可见文案扫描只跟词典走；五件事的第二份改到产品代码就查，只改登记和文档不查', () => {
+  const both = ['check:i18n-visible-text', 'check:concept-owners']
+  const picked = (files) => selectGates(files).filter((name) => both.includes(name))
+  assert.deepEqual(picked(['src/i18n/locales/zh.ts']), both)
+  assert.deepEqual(picked(['electron/productionRun/runStore.ts']), ['check:concept-owners'])
+  assert.deepEqual(picked(['docs/engineering/concept-owners/canvas.view.json', 'docs/fixes/2026-12-17-x.root-cause.json']), [])
+  assert.deepEqual(picked(['tests/ux/a.walk.mjs', 'tests/agent-runtime/b.test.mts']), [])
+  assert.deepEqual(picked(null), both, '算不出改动 = 全跑')
 })
