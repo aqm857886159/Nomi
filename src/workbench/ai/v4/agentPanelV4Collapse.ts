@@ -183,6 +183,37 @@ function resolveProcessLabel(params: {
   return streamingThoughtLabel || t('agentPanelV4.thinkingLabel')
 }
 
+function resolveProcessOutcome(params: {
+  running: boolean
+  receipts: readonly V4ToolReceipt[]
+  stretch: readonly V4FlowItem[]
+  unresolved: readonly V4ToolReceipt[]
+  checks: readonly V4ToolReceipt[]
+  retried: readonly V4ToolReceipt[]
+  last: V4ToolReceipt
+  t: Translate
+}): { failed: string; stopped: boolean; summaryLabel: string } {
+  const { running, receipts, stretch, unresolved, checks, retried, last, t } = params
+  // 选择连接没完成时，设置页可能已经打开。收起后也保留窗口给出的具体原因。
+  const first = unresolved[0]
+  const selection = first?.failure?.code === 'model_connection_not_found' || first?.failure?.code === 'model_selection_interrupted'
+    ? first.summary : undefined
+  const failed = [
+    unresolved.length > 1
+      ? t('agentPanelV4.processFailedMore', { count: unresolved.length, name: selection || first!.label })
+      : first && (selection || t('agentPanelV4.processFailed', { name: first.label })),
+    checks.length > 0 && t('agentPanelV4.spendCard.pointerUnclear'),
+  ].filter(Boolean).join(' · ')
+  // 拆片的中断句带着镜号，比通用的停止提示更具体。真正的失败和待核对仍优先。
+  const progress = last.failure?.code === 'capability_cancelled' && stoppedByUser(last) ? last.summary : undefined
+  const stopped = Boolean(!running && !failed && (progress || (!retried.length && receipts.some(stoppedByUser)
+    && !stretch.some(item => item.kind === 'assistant' && item.status === 'interrupted'))))
+  const summaryLabel = stopped ? progress ?? t('agentPanelV4.stoppedNotice')
+    : retried.length ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
+    : t('agentPanelV4.processSummary', { count: receipts.length })
+  return { failed, stopped, summaryLabel }
+}
+
 /** One process per work stretch. Assistant text remains visible even before a call. */
 export function collapseV4Flow(
   flow: readonly V4FlowItem[],
@@ -248,23 +279,16 @@ export function collapseV4Flow(
     const activeProgress = activeReceipts.filter(receipt => receipt.progress).at(-1)?.progress
     const streamingThought = [...thoughts].reverse().find(item => item.streaming === true)
     const streamingAssistant = stretch.some(item => item.kind === 'assistant' && item.status === 'streaming')
-    // 选择连接没完成时，设置页可能已经打开。收起后也保留窗口给出的具体原因。
-    const first = unresolved[0]
-    const selection = first?.failure?.code === 'model_connection_not_found' || first?.failure?.code === 'model_selection_interrupted'
-      ? first.summary : undefined
-    const failed = [
-      unresolved.length > 1
-        ? t('agentPanelV4.processFailedMore', { count: unresolved.length, name: selection || first!.label })
-        : first && (selection || t('agentPanelV4.processFailed', { name: first.label })),
-      checks.length > 0 && t('agentPanelV4.spendCard.pointerUnclear'),
-    ].filter(Boolean).join(' · ')
-    // 拆片的中断句带着镜号，比通用的停止提示更具体。真正的失败和待核对仍优先。
-    const progress = last.failure?.code === 'capability_cancelled' && stoppedByUser(last) ? last.summary : undefined
-    const stopped = !running && !failed && (progress || (!retried.length && receipts.some(stoppedByUser)
-      && !stretch.some(item => item.kind === 'assistant' && item.status === 'interrupted')))
-    const summaryLabel = stopped ? progress ?? t('agentPanelV4.stoppedNotice')
-      : retried.length ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
-      : t('agentPanelV4.processSummary', { count: receipts.length })
+    const { failed, stopped, summaryLabel } = resolveProcessOutcome({
+      running,
+      receipts,
+      stretch,
+      unresolved,
+      checks,
+      retried,
+      last,
+      t,
+    })
     out.push({
       identity: stretch[0]?.identity ? `${stretch[0].identity}:process` : undefined, kind: 'process', running, toolCount: receipts.length, retries: retried.length,
       ...(failed ? { failed } : {}),
