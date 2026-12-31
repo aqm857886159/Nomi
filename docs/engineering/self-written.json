@@ -9177,6 +9177,30 @@
       "revisitWhen": "Electron 提供跟随页面 CSS 变量的 titleBarOverlay 配色，或外壳不再用合一顶栏时。"
     },
     {
+      "id": "update-two-sources",
+      "capability": "软件更新先从 nomiaqm.com 拿，它不通、答得不对或没了动静，再从 GitHub 拿同一版",
+      "status": "justified",
+      "paths": [
+        "electron/update/updateSources.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "electron-updater 的 GitHubProvider：两边都直接用它查、解析和给出文件地址，没有自写解析",
+          "source": "node_modules/electron-updater/out/providers/GitHubProvider.js"
+        },
+        {
+          "name": "electron-updater 的来源设置：一次只认一个来源，没有「这处不通换那处」；自定来源是它给的官方口子，已接入",
+          "source": "node_modules/electron-updater/out/AppUpdater.d.ts:164"
+        },
+        {
+          "name": "electron-updater 自带的 60 秒超时：等的是请求的 socket 事件，Electron 的联网模块不发这个事件，所以在软件里从没生效过，只能自己限时",
+          "source": "https://github.com/electron-userland/electron-builder/blob/master/packages/builder-util-runtime/src/httpExecutor.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：国内不开代理的创作者从 GitHub 一个字节都下不来，海外和我们自己域名出事时又得有 GitHub 兜着，先问谁、等多久、收回了的那一版不再换地方下，只有我们知道。推不推、放量轮没轮到、校验和对不对，全是库自己判。",
+      "revisitWhen": "electron-updater 自己能写多个来源、依次退回，或修好 Electron 里的超时时，删掉对应的那一段。"
+    },
+    {
       "id": "update-reminder-state",
       "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出时安装的排空项与「有没有活」判忙、跨重启记忆（横幅 ✕、首次版本亮点、上次没装上）、版本亮点清单和旧发版说明摘要、显示用小钩子",
       "status": "justified",
