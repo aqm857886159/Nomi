@@ -156,6 +156,8 @@ const FAKE_REWRITE_MODEL = {
 const EDITOR = '.workbench-editor .ProseMirror'
 const UNDO = 'ControlOrMeta+z'
 const REDO = 'ControlOrMeta+Shift+z'
+/** 到行首、选到行尾。Mac 上 Home / End 是整篇的头和尾，行内要用 Command 加方向键。 */
+const [LINE_START, SELECT_TO_LINE_END] = process.platform === 'darwin' ? ['Meta+ArrowLeft', 'Meta+Shift+ArrowRight'] : ['Home', 'Shift+End']
 const A = 'A one.\nA two.'
 const B = 'B one.\nB two.'
 const NOTICE = '.mantine-Notification-root'
@@ -216,9 +218,9 @@ it('选段建图片和视频草稿时留在正文，画布原来选中的卡不�
   const nodes = [{ kind: 'image', prompt: 'Existing' }]
   for (const [index, kind, prompt] of [[0, 'image', 'A one.'], [1, 'video', 'A two.']] as const) {
     await page.locator(EDITOR + ' p').nth(index).click()
-    await press('Home')
-    await press('Shift+End')
-    // 原生 Shift+End 会先返回，再由 ProseMirror 处理 selectionchange。选段工具出现后才读端点。
+    await press(LINE_START)
+    await press(SELECT_TO_LINE_END)
+    // 原生选到行尾会先返回，再由 ProseMirror 处理 selectionchange。选段工具出现后才读端点。
     const action = page.locator('[data-selection-action="' + kind + '"]')
     await action.waitFor()
     const selected = await call('window.liveEditor().state.selection.toJSON()')
@@ -295,6 +297,8 @@ it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动
   expect(await selection()).toEqual(selected)
   await bar.locator('[data-rich-text-action="bold"]').click()
   expect(await call('window.liveEditor().isActive("bold")')).toBe(true)
+  // 点完按钮，焦点下一帧才回到正文；没回来之前按撤销没人接。
+  await page.waitForFunction('window.liveEditor().view.hasFocus()')
   await press(UNDO)
   expect(await docNow()).toEqual(original)
   await bar.locator('[data-selection-action="storyboard"]').click()
@@ -512,8 +516,9 @@ describe('写作页：两篇文稿各是各的', () => {
     await page.locator(EDITOR + ' p').first().click({ position: { x: 1, y: 8 } })
     await press('ControlOrMeta+Home')
     await press('Shift+ArrowRight', 'A one.'.length)
-    await page.waitForFunction("window.getSelection()?.toString() === 'A one.'")
-    const range = await call('window.liveEditor().state.selection.toJSON()')
+    // 网页上选满了，编辑器要再过一拍才认全；等它自己认到整句。
+    const range = { type: 'text', anchor: 1, head: 7 }
+    await expect.poll(() => call('window.liveEditor().state.selection.toJSON()')).toEqual(range)
     await row.click()
     await page.waitForFunction('window.drawerFocused()')
     expect(await call('window.liveEditor().state.selection.toJSON()')).toEqual(range)
