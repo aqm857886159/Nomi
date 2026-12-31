@@ -115,7 +115,8 @@ function gallerySection(launch, locale) {
     html: `${sampleFigure(launch, locale)}<div class="pair launch-recipe"><figure class="launch-clip"><img src="${escapeAttr(frame.src)}" alt="${escapeAttr(frame.caption[locale])}" width="${frame.width}" height="${frame.height}" loading="lazy"><figcaption>${escapeText(frame.caption[locale])}</figcaption></figure>${renderPromptBlock(sample.prompt, 'launch-prompt', locale)}</div>`,
   }
   const rest = (launch.gallery ?? []).map((key) => shotOf(launch, key)).map((shot) => {
-    const refs = shot.refs.length ? `<p class="body">${escapeText(`${isZh ? '参考图' : 'References'}：${shot.refs.join('；')}`)}</p>` : ''
+    // 参考图要什么只在中文页列（给拍片的人看的中文清单）；英文页占位框里已经写了张数。
+    const refs = isZh && shot.refs.length ? `<p class="body">${escapeText(`参考图：${shot.refs.join('；')}`)}</p>` : ''
     return { label: shot.label[locale], html: `${shotFigure(shot, locale)}<div class="launch-recipe">${refs}${renderPromptBlock(shot.prompt, `launch-prompt-${shot.key}`, locale)}</div>` }
   })
   return section(5, 'recipe', isZh ? '做出来的片和整段提示词' : 'Clips and their full prompts', switcher('made', [ours, ...rest], ' launch-gallery'), '', '', true)
