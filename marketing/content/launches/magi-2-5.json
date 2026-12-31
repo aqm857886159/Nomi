@@ -6,20 +6,523 @@
   "checkedAt": "2026-12-31",
   "previous": "magi-2",
   "sample": {
-    "title": { "zh-CN": "同一张首帧拍一条 4 秒：视频通话挂断以后。一共拍了两次，这是第 2 次。第 1 次画面左边冒出过两道黑印，约两秒半后自己没了", "en": "A 4-second shot from one first frame: after the video call ends. We ran it twice; this is take 2. In take 1, two black marks appeared on the left of the frame and went away on their own after about two and a half seconds" },
-    "clip": { "src": "/clips/film-magi-2-5-4s.mp4", "poster": "/assets/video/film-magi-2-5-poster.webp" },
-    "frame": {"src": "/assets/video/film-magi-2-5-first-frame.webp", "width": 1280, "height": 720, "caption": {"zh-CN": "首帧。AI 生成，人是虚构的", "en": "First frame, AI-generated; the person is fictional. The prompt is the Chinese original we sent"}},
+    "title": {
+      "zh-CN": "同一张首帧拍一条 4 秒：视频通话挂断以后。一共拍了两次，这是第 2 次。第 1 次画面左边冒出过两道黑印，约两秒半后自己没了",
+      "en": "A 4-second shot from one first frame: after the video call ends. We ran it twice; this is take 2. In take 1, two black marks appeared on the left of the frame and went away on their own after about two and a half seconds"
+    },
+    "clip": {
+      "src": "/clips/film-magi-2-5-4s.mp4",
+      "poster": "/assets/video/film-magi-2-5-poster.webp"
+    },
+    "frame": {
+      "src": "/assets/video/film-magi-2-5-first-frame.webp",
+      "width": 1280,
+      "height": 720,
+      "caption": {
+        "zh-CN": "首帧。AI 生成，人是虚构的",
+        "en": "First frame, AI-generated; the person is fictional. The prompt is the Chinese original we sent"
+      }
+    },
     "prompt": "固定机位，一镜到底，不切镜头，不推拉。图中这位女生正在和客户视频通话。她保持礼貌的笑容，看着镜头，用普通话轻快地说：「好的，没问题。」说完通话结束，她的笑容一点一点掉下来，眼神放空，看着镜头不说话。只有她的说话声和安静的房间声。不加音乐，不加字幕，画面里不出现文字。",
     "asked": [
-      { "zh-CN": "固定机位，一镜到底，不推拉", "en": "Locked-off camera, one unbroken shot, no push or pull", "result": { "verdict": "yes" } },
-      { "zh-CN": "保持礼貌的笑，看着镜头说「好的，没问题。」", "en": "Keeps a polite smile and says, in Chinese, \"sure, no problem\"", "result": { "verdict": "yes" } },
-      { "zh-CN": "通话一结束，笑容一点点掉下来，眼神放空", "en": "When the call ends the smile slowly drops and the eyes go blank", "result": { "verdict": "yes", "note": { "zh-CN": "笑是一点点收平的；眼神算不算放空，看片自己判", "en": "The smile does fade bit by bit. Whether her eyes go blank is for you to judge" } } },
-      { "zh-CN": "只有说话声和安静的房间声，不加音乐", "en": "Only her voice and quiet room tone, no music", "result": { "verdict": "yes" } },
-      { "zh-CN": "不加字幕，画面里不出现文字", "en": "No subtitles and no text in the frame", "result": { "verdict": "yes" } }
+      {
+        "zh-CN": "固定机位，一镜到底，不推拉",
+        "en": "Locked-off camera, one unbroken shot, no push or pull",
+        "result": {
+          "verdict": "yes"
+        }
+      },
+      {
+        "zh-CN": "保持礼貌的笑，看着镜头说「好的，没问题。」",
+        "en": "Keeps a polite smile and says, in Chinese, \"sure, no problem\"",
+        "result": {
+          "verdict": "yes"
+        }
+      },
+      {
+        "zh-CN": "通话一结束，笑容一点点掉下来，眼神放空",
+        "en": "When the call ends the smile slowly drops and the eyes go blank",
+        "result": {
+          "verdict": "yes",
+          "note": {
+            "zh-CN": "笑是一点点收平的；眼神算不算放空，看片自己判",
+            "en": "The smile does fade bit by bit. Whether her eyes go blank is for you to judge"
+          }
+        }
+      },
+      {
+        "zh-CN": "只有说话声和安静的房间声，不加音乐",
+        "en": "Only her voice and quiet room tone, no music",
+        "result": {
+          "verdict": "yes"
+        }
+      },
+      {
+        "zh-CN": "不加字幕，画面里不出现文字",
+        "en": "No subtitles and no text in the frame",
+        "result": {
+          "verdict": "yes"
+        }
+      }
     ]
   },
   "sources": [
-    { "title": { "zh-CN": "APIMart 接口文档（MAGI-2.5）", "en": "APIMart API reference (MAGI-2.5)" }, "url": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation" },
-    { "title": { "zh-CN": "APIMart 模型价格页", "en": "APIMart model price page" }, "url": "https://apimart.ai/zh/model/magi-2-5" }
-  ]
+    {
+      "title": {
+        "zh-CN": "APIMart 接口文档（MAGI-2.5）",
+        "en": "APIMart API reference (MAGI-2.5)"
+      },
+      "url": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation"
+    },
+    {
+      "title": {
+        "zh-CN": "APIMart 模型价格页",
+        "en": "APIMart model price page"
+      },
+      "url": "https://apimart.ai/zh/model/magi-2-5"
+    }
+  ],
+  "intro": [
+    {
+      "zh-CN": "Sand AI 说它照要求拍得准，复杂构图和长片也稳。",
+      "en": "Sand AI says it follows detailed direction closely and stays steady through complex, long shots."
+    },
+    {
+      "zh-CN": "最长 30 秒，1080P 画面和声音一次出完。",
+      "en": "Up to 30 seconds of 1080p picture and sound in one pass."
+    }
+  ],
+  "hero": "hero",
+  "showcase": [
+    "scifi",
+    "horror",
+    "anime",
+    "fantasy",
+    "ad"
+  ],
+  "features": [
+    {
+      "title": {
+        "zh-CN": "两种画幅：标准和超宽",
+        "en": "Standard or ultra-wide"
+      },
+      "text": {
+        "zh-CN": "文生视频和参考模式可以选 16:9，也可以选 21:9 超宽；图生视频没有 21:9。",
+        "en": "Text and reference modes offer 16:9 or ultra-wide 21:9; image-to-video has no 21:9."
+      },
+      "shot": "format"
+    },
+    {
+      "title": {
+        "zh-CN": "一次给 50 张参考图",
+        "en": "Up to 50 reference images at once"
+      },
+      "text": {
+        "zh-CN": "还能再带 10 段视频、10 段声音。视频和声音每段 2–30 秒，各自加起来不超过 30 秒。",
+        "en": "Plus 10 reference videos and 10 reference audios. Each runs 2–30 s, and each kind totals at most 30 s."
+      },
+      "shot": "refs"
+    },
+    {
+      "title": {
+        "zh-CN": "特写经得住看",
+        "en": "Holds up in close-up"
+      },
+      "text": {
+        "zh-CN": "电影感的光和质感，拍到脸跟前也不散。",
+        "en": "Film-like light and texture that stay intact right up to a face."
+      },
+      "shot": "closeup"
+    },
+    {
+      "title": {
+        "zh-CN": "不进棚的产品广告",
+        "en": "Product ads without a studio"
+      },
+      "text": {
+        "zh-CN": "打光干净，产品的质感像真的。",
+        "en": "Clean light, and products that feel real."
+      },
+      "shot": "ad"
+    },
+    {
+      "title": {
+        "zh-CN": "人物会演戏",
+        "en": "Characters that act"
+      },
+      "text": {
+        "zh-CN": "细小的表情和自然的身体动作。",
+        "en": "Small facial expressions and natural body language."
+      },
+      "shot": "acting"
+    }
+  ],
+  "missing": {
+    "zh-CN": "改一段现成的片子、接着往下拍：Nomi 里还没有。",
+    "en": "Editing an existing clip or extending it: not in Nomi yet."
+  },
+  "weights": {
+    "previous": {
+      "zh-CN": "能下载，非商用许可",
+      "en": "Downloadable, non-commercial licence"
+    },
+    "current": {
+      "zh-CN": "没有放出来",
+      "en": "Not released"
+    },
+    "source": {
+      "title": {
+        "zh-CN": "Sand AI 在 Hugging Face 上的 MAGI-2 权重和许可",
+        "en": "MAGI-2 weights and licence from Sand AI on Hugging Face"
+      },
+      "url": "https://huggingface.co/sand-ai/MAGI-2"
+    }
+  },
+  "connect": {
+    "src": {
+      "zh-CN": "/docs-media/zh-CN/mcp-card.png",
+      "en": "/docs-media/en/mcp-card.png"
+    },
+    "width": 784,
+    "height": 584
+  },
+  "steps": [
+    {
+      "text": {
+        "zh-CN": "填上你的 APIMart Key。",
+        "en": "Paste your APIMart key."
+      },
+      "src": {
+        "zh-CN": "/assets/home/step-connect-zh.webp",
+        "en": "/assets/home/step-connect-en.webp"
+      },
+      "width": 1280,
+      "height": 724,
+      "title": {
+        "zh-CN": "填 Key",
+        "en": "Add your key"
+      }
+    },
+    {
+      "text": {
+        "zh-CN": "选 MAGI-2.5，放首帧、写提示词，看预估价再生成。",
+        "en": "Pick MAGI-2.5 on a video node, add a first frame and prompt, check the estimate, generate."
+      },
+      "src": {
+        "zh-CN": "/assets/launch/magi-2-5-composer-zh.png",
+        "en": "/assets/launch/magi-2-5-composer-zh.png"
+      },
+      "width": 600,
+      "height": 236,
+      "note": {
+        "zh-CN": "",
+        "en": "Screenshot shows the Chinese UI."
+      },
+      "title": {
+        "zh-CN": "写提示词",
+        "en": "Write the prompt"
+      }
+    },
+    {
+      "text": {
+        "zh-CN": "排进时间轴，导出 MP4 成片。",
+        "en": "Arrange it on the timeline and export the MP4 file."
+      },
+      "src": {
+        "zh-CN": "/assets/home/step-formats-zh.webp",
+        "en": "/assets/home/step-formats-en.webp"
+      },
+      "width": 1156,
+      "height": 584,
+      "title": {
+        "zh-CN": "生成和导出",
+        "en": "Generate and export"
+      }
+    }
+  ],
+  "faq": [
+    {
+      "q": {
+        "zh-CN": "MAGI-2.5 是什么？",
+        "en": "What is MAGI-2.5?"
+      },
+      "a": {
+        "zh-CN": "Sand AI 的视频模型。单条 {seconds}，{resolution}，画面和声音一次生成。",
+        "en": "A video model from Sand AI: {seconds} per clip at {resolution}, picture and sound generated together."
+      }
+    },
+    {
+      "q": {
+        "zh-CN": "MAGI-2.5 免费吗？",
+        "en": "Is MAGI-2.5 free?"
+      },
+      "a": {
+        "zh-CN": "生成不免费，按输出秒数计费，钱付给 APIMart。Nomi 本身免费下载，填你自己的 Key。",
+        "en": "Generation is not free: you pay APIMart per second of output. Nomi itself is a free download that uses your own key."
+      }
+    },
+    {
+      "q": {
+        "zh-CN": "和 MAGI-2 差在哪？",
+        "en": "How is it different from MAGI-2?"
+      },
+      "a": {
+        "zh-CN": "能给的参考素材多了：图从 10 张到 50 张，视频和声音各从 5 段到 10 段。上一代的权重能下载（非商用），这一代没有放出来。",
+        "en": "It takes more references: 50 images instead of 10, and 10 videos and 10 audios instead of 5. MAGI-2 weights can be downloaded for non-commercial use; 2.5 weights are not released."
+      }
+    },
+    {
+      "q": {
+        "zh-CN": "能拍多长、多清楚？",
+        "en": "How long and how sharp?"
+      },
+      "a": {
+        "zh-CN": "单条 {seconds}，{resolution}。画幅有 {ratios}。",
+        "en": "{seconds} per clip at {resolution}. Aspect ratios: {ratios}."
+      }
+    },
+    {
+      "q": {
+        "zh-CN": "图、视频、声音能一起当参考吗？",
+        "en": "Can I combine images, video and audio as references?"
+      },
+      "a": {
+        "zh-CN": "能。参考模式一次最多 50 张图、10 段视频、10 段声音，至少给一样。视频和声音每段 2–30 秒，各自加起来不超过 30 秒。",
+        "en": "Yes. Reference mode takes up to 50 images, 10 videos and 10 audios, at least one of them. Videos and audios run 2–30 s each, and each kind totals at most 30 s."
+      }
+    },
+    {
+      "q": {
+        "zh-CN": "怎么把一张图变成视频？",
+        "en": "How do I turn an image into a video?"
+      },
+      "a": {
+        "zh-CN": "图生视频里放首帧，也可以再给一张尾帧，写清要发生什么。画幅自动跟首帧走，不支持 21:9。",
+        "en": "In image-to-video, add a first frame and optionally a last frame, then describe what happens. The aspect ratio follows the first frame; 21:9 is not available."
+      }
+    },
+    {
+      "q": {
+        "zh-CN": "能改一段现成的视频吗？",
+        "en": "Can it edit an existing video?"
+      },
+      "a": {
+        "zh-CN": "Nomi 里还没有。APIMart 的接口文档里没有改片这一项。",
+        "en": "Not in Nomi yet. The APIMart API reference has no editing option."
+      }
+    },
+    {
+      "q": {
+        "zh-CN": "能把一段视频接着往下拍吗？",
+        "en": "Can it extend a video?"
+      },
+      "a": {
+        "zh-CN": "Nomi 里还没有。APIMart 的接口文档里没有续拍这一项。",
+        "en": "Not in Nomi yet. The APIMart API reference has no extension option."
+      }
+    },
+    {
+      "q": {
+        "zh-CN": "出来的片子带声音吗？",
+        "en": "Does it generate sound?"
+      },
+      "a": {
+        "zh-CN": "带。对白、音效和环境声和画面一起生成，也可以关掉。",
+        "en": "Yes. Dialogue, effects and ambience are generated with the picture, and you can turn sound off."
+      }
+    },
+    {
+      "q": {
+        "zh-CN": "用一次要花多少钱？",
+        "en": "What does it cost to use?"
+      },
+      "a": {
+        "zh-CN": "APIMart 公开价每秒 {rate}（{checkedAt} 查）。带参考视频时，参考视频另按每秒 {refRate} 计。Nomi 里点生成前先给你看预估价。",
+        "en": "APIMart's public price is {rate} per second (checked {checkedAt}). Reference video is billed separately at {refRate} per second. Nomi shows an estimate before you generate."
+      }
+    }
+  ],
+  "pendingSwaps": [
+    "第 9 段英文版现在用中文界面截图；带 MAGI-2.5 的新版发出后换英文真界面图",
+    "10 条片还是占位框（shots 里没有 clip 的）；拍齐并上传后填 clip，填齐前不上线"
+  ],
+  "shots": [
+    {
+      "key": "hero",
+      "label": {
+        "zh-CN": "开场",
+        "en": "Opener"
+      },
+      "seconds": 8,
+      "ratio": "16:9",
+      "what": {
+        "zh-CN": "沙漠上空翻涌的沙尘云海，大远景",
+        "en": "A wide landscape of rolling dust clouds over a desert"
+      },
+      "refs": [],
+      "prompt": "大远景，镜头缓慢向前飞。黄昏的荒漠上空，粉灰色的沙尘云像海浪一样翻涌，一道光从云缝里斜照下来，远处的山脊时隐时现。一个很小的旅人身影站在沙丘顶上，披风被风扬起。只有风声和低沉的环境声。不加字幕，画面里不出现文字和商标。"
+    },
+    {
+      "key": "scifi",
+      "label": {
+        "zh-CN": "科幻动作",
+        "en": "Sci-fi action"
+      },
+      "seconds": 8,
+      "ratio": "16:9",
+      "what": {
+        "zh-CN": "从轨道看见陨石，切到盯着它的那只眼睛",
+        "en": "A meteor seen from orbit, then the eye watching it"
+      },
+      "refs": [],
+      "prompt": "两个镜头。第一镜：从近地轨道俯看，一颗拖着火尾的陨石划向地球大气层。第二镜：硬切到一位宇航员的眼睛大特写，瞳孔里映出那团火光，他眨了一下眼，呼吸加重。冷色调，电影质感。声音是低频轰鸣和头盔里的呼吸声。不加字幕，画面里不出现文字和商标。"
+    },
+    {
+      "key": "horror",
+      "label": {
+        "zh-CN": "恐怖",
+        "en": "Horror"
+      },
+      "seconds": 6,
+      "ratio": "16:9",
+      "what": {
+        "zh-CN": "走廊尽头的灯一盏盏熄灭",
+        "en": "Lights in a corridor go out one by one"
+      },
+      "refs": [],
+      "prompt": "固定机位。深夜老旅馆的长走廊，尽头的顶灯一盏接一盏熄灭，黑暗朝镜头逼近；最后一盏灯闪两下，黑暗里隐约站着一个看不清脸的人影。只有电流声、灯灭的咔哒声和远处的滴水声。不加字幕，画面里不出现文字和商标。"
+    },
+    {
+      "key": "anime",
+      "label": {
+        "zh-CN": "动画",
+        "en": "Animation"
+      },
+      "seconds": 6,
+      "ratio": "16:9",
+      "what": {
+        "zh-CN": "手绘风的少女乘着纸风筝飞过屋顶",
+        "en": "A hand-drawn girl rides a kite over rooftops"
+      },
+      "refs": [],
+      "prompt": "二维手绘动画风格。扎短辫的少女抓着一只巨大的纸风筝，从屋顶上掠过，惊起一群鸽子，她回头大笑。镜头跟着她横移，云和影子一起流动。发型和衣服前后一致。声音是风声和鸽子扑翅声，配轻快的弦乐。不加字幕，画面里不出现文字和商标。"
+    },
+    {
+      "key": "fantasy",
+      "label": {
+        "zh-CN": "奇幻",
+        "en": "Fantasy"
+      },
+      "seconds": 6,
+      "ratio": "16:9",
+      "what": {
+        "zh-CN": "沉睡的石头巨人在山谷里睁眼",
+        "en": "A stone giant opens its eyes in a valley"
+      },
+      "refs": [],
+      "prompt": "清晨的山谷，镜头缓慢上摇。长满青苔的山体忽然震动，碎石滚落，露出一张石头巨人的脸，它缓缓睁开发着暖光的眼睛；山脚下的小鹿抬头看着它。声音是岩石摩擦的低响和鸟群惊飞。不加字幕，画面里不出现文字和商标。"
+    },
+    {
+      "key": "ad",
+      "label": {
+        "zh-CN": "产品广告",
+        "en": "Product ad"
+      },
+      "seconds": 6,
+      "ratio": "16:9",
+      "what": {
+        "zh-CN": "一段提示词三个镜头：水花微距、环绕、戴在手腕上",
+        "en": "Three shots from one prompt: splash macro, slow orbit, on the wrist"
+      },
+      "refs": [
+        "虚构的无字腕表，白底正面"
+      ],
+      "prompt": "三个镜头的腕表广告，表盘上没有任何文字，外形和表带前后保持不变。0 到 2 秒：微距，一道水花打在参考图中的腕表上；2 到 4 秒：腕表立在深色石台上，镜头慢慢环绕；4 到 6 秒：阳光里一只手腕戴着它抬起来。声音是水声和很轻的金属声。不加字幕，画面里不出现文字和商标。"
+    },
+    {
+      "key": "format",
+      "label": {
+        "zh-CN": "超宽画幅",
+        "en": "Ultra-wide"
+      },
+      "seconds": 6,
+      "ratio": "21:9",
+      "what": {
+        "zh-CN": "21:9 超宽画幅下，骑手穿过盐湖",
+        "en": "A rider crosses a salt flat in 21:9"
+      },
+      "refs": [],
+      "prompt": "超宽画幅大远景。一个骑手骑马穿过积着浅水的盐湖，倒影清晰，远处雪山连成一线，镜头从侧面跟随。只有马蹄踏水声和风声。不加字幕，画面里不出现文字和商标。"
+    },
+    {
+      "key": "refs",
+      "label": {
+        "zh-CN": "多张参考图",
+        "en": "Many references"
+      },
+      "seconds": 8,
+      "ratio": "16:9",
+      "what": {
+        "zh-CN": "十个人和两条狗拍一张大合影，每张脸都对得上参考图",
+        "en": "Ten people and two dogs in one group shot, every face matching its reference"
+      },
+      "refs": [
+        "虚构人物正面照 1",
+        "虚构人物正面照 2",
+        "虚构人物正面照 3",
+        "虚构人物正面照 4",
+        "虚构人物正面照 5",
+        "虚构人物正面照 6",
+        "虚构人物正面照 7",
+        "虚构人物正面照 8",
+        "虚构人物正面照 9",
+        "虚构人物正面照 10",
+        "小狗照片 1",
+        "小狗照片 2"
+      ],
+      "prompt": "傍晚的院子里，参考图中的十个人和两条狗聚在长桌旁准备合影。有人招呼大家靠拢，两条狗从桌下钻到最前面，众人笑起来，一起看向镜头。每个人的长相和每条狗的毛色都和参考图一致，全程人数不变。镜头缓慢向后拉开。只有说笑声和狗叫声，不加音乐。不加字幕，画面里不出现文字和商标。"
+    },
+    {
+      "key": "closeup",
+      "label": {
+        "zh-CN": "特写",
+        "en": "Close-up"
+      },
+      "seconds": 8,
+      "ratio": "16:9",
+      "what": {
+        "zh-CN": "两个人脸部特写对话，口型跟得上",
+        "en": "Two faces in close-up trading two lines, lips in sync"
+      },
+      "refs": [],
+      "prompt": "脸部大特写。第一镜：一位老陶艺师看着手里的碗，低声用普通话说：「火候差了一点。」第 3 秒硬切到他年轻徒弟的大特写，她抿了抿嘴，说：「那我再烧一次。」皮肤纹理和眼神清晰，窗边侧光。只有两个人的说话声和安静的房间声。不加字幕，画面里不出现文字和商标。"
+    },
+    {
+      "key": "acting",
+      "label": {
+        "zh-CN": "表演",
+        "en": "Performance"
+      },
+      "seconds": 8,
+      "ratio": "16:9",
+      "what": {
+        "zh-CN": "候车椅上的人看完一条消息，情绪慢慢变化，一镜到底",
+        "en": "One locked take: a face changes after reading a message"
+      },
+      "refs": [
+        "首帧：夜里公交站长椅上，女生低头看手机，正面中近景"
+      ],
+      "prompt": "固定机位，一镜到底，不切镜头。图中的女生看着手机，先愣住，眼眶一点点发红，抬头望向远处，深吸一口气，最后很轻地笑了一下，把手机扣在腿上。右手一直拿着手机，发型和衣服前后一致。只有车流声和她的呼吸声，不加音乐。不加字幕，画面里不出现文字和商标。"
+    }
+  ],
+  "gallery": [
+    "scifi",
+    "horror",
+    "anime",
+    "fantasy",
+    "ad",
+    "closeup",
+    "acting"
+  ],
+  "demo": "https://sand.ai/"
 }

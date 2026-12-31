@@ -1,5 +1,5 @@
 // 各类页面多出来的几种零件（共用的都在 ../styles.mjs 的 baseCss）。一样只写名字、不写数。
-import { baseCss } from '../styles.mjs'
+import { baseCss, filmFrameCss } from '../styles.mjs'
 
 /** 长正文：技能正文、资料小页、模型的详细介绍。 */
 export const proseCss = `
@@ -32,11 +32,29 @@ export const proseCss = `
 
 const libraryOnlyCss = `
 .page-hero .jump { margin-top: var(--space-4); }
-.launch-hero .spec-rows { margin-top: var(--space-4); }
-.launch-hero h1 > span { display: inline-block; }
 .launch-video { display: block; max-width: 100%; max-height: 70svh; margin-inline: auto; border-radius: var(--radius-card); }
 .launch-clip { margin: 0; }
+.launch-film { position: relative; margin: 0; min-width: 0; }
+.launch-gallery { display: flex; flex-direction: column; }
+.launch-gallery .launch-tabs { order: 1; margin: var(--space-4) 0 0; }
+.launch-slot p { max-width: var(--track-prose); }
+.launch-slot { display: flex; align-items: center; justify-content: center; padding: var(--space-4); text-align: center; font: var(--type-caption); color: var(--fg-secondary); }
+/* 首屏：片子在上、名字两句话按钮在下，第一眼要同时看得见，所以按屏高收片子的宽。 */
+.launch-hero .launch-film { width: 100%; margin-bottom: var(--space-4); }
+.launch-hero .film-frame { max-height: calc(100svh - var(--space-7) * 5); width: 100%; }
+.launch-show > .launch-panel { display: none; }
+.launch-show:has(> .launch-tabs > input:nth-of-type(1):checked) > .launch-panel:nth-of-type(2), .launch-show:has(> .launch-tabs > input:nth-of-type(2):checked) > .launch-panel:nth-of-type(3), .launch-show:has(> .launch-tabs > input:nth-of-type(3):checked) > .launch-panel:nth-of-type(4), .launch-show:has(> .launch-tabs > input:nth-of-type(4):checked) > .launch-panel:nth-of-type(5), .launch-show:has(> .launch-tabs > input:nth-of-type(5):checked) > .launch-panel:nth-of-type(6), .launch-show:has(> .launch-tabs > input:nth-of-type(6):checked) > .launch-panel:nth-of-type(7), .launch-show:has(> .launch-tabs > input:nth-of-type(7):checked) > .launch-panel:nth-of-type(8), .launch-show:has(> .launch-tabs > input:nth-of-type(8):checked) > .launch-panel:nth-of-type(9) { display: block; }
+.launch-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+.launch-tabs input { position: absolute; opacity: 0; }
+.launch-tabs label { cursor: pointer; }
+.launch-tabs input:not(:checked) + label { background: var(--bg-surface); color: var(--fg-secondary); }
+.launch-tabs input:focus-visible + label { outline: 2px solid var(--accent); }
+.launch-shot img, .launch-step img { display: block; width: 100%; height: auto; border-radius: var(--radius-control); }
+.launch-wide img { max-height: calc(var(--space-7) * 6); object-fit: contain; }
+.launch-step { margin: 0; text-wrap: pretty; display: flex; flex-direction: column; gap: var(--space-3); }
+.launch-step img { aspect-ratio: 16 / 9; object-fit: contain; background: var(--bg-canvas); }
 .launch-clip figcaption { margin-top: var(--space-2); text-align: center; font: var(--type-caption); color: var(--fg-secondary); }
+.launch-recipe { margin-top: var(--space-5); }
 .launch-recipe img { display: block; width: 100%; height: auto; border-radius: var(--radius-card); }
 .launch-recipe .prompt-block { margin: 0; align-self: center; }
 .launch-recipe .prompt-text { padding: var(--space-6) var(--space-3) var(--space-3); margin: 0; }
@@ -182,4 +200,4 @@ export const libraryCss = () => baseCss + libraryOnlyCss
 
 export const skillPageCss = () => baseCss + libraryOnlyCss + proseCss + skillRefsCss
 
-export const modelCss = () => baseCss + libraryOnlyCss + proseCss + modelPageCss
+export const modelCss = () => baseCss + filmFrameCss + libraryOnlyCss + proseCss + modelPageCss
