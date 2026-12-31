@@ -1,7 +1,7 @@
 {
   "description": "Draft, not a pass. No layer has run on the final 0.26 commit yet, so every layer is blocked and says what is missing. Set the baseline to the final cut before use.",
   "issue": "https://github.com/aqm857886159/Nomi/pull/2643",
-  "baseline": "c1c3b93cf2e193e2154d5e05c35abf0b862ab9df",
+  "baseline": "9303d05081ded7244f89ca8003198ef07d63c6ab",
   "layers": [
     { "name": "full-walk-playbooks", "status": "blocked", "reason": "Not run for 0.26. Build the final cut, then run every free playbook in tests/ux/full-walk." },
     { "name": "ux-audit-sweep-strict", "status": "blocked", "reason": "Not run on the final cut. It is part of the Nightly run." },
