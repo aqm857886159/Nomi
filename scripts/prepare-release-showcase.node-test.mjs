@@ -206,8 +206,8 @@ test('highlight audit finds bundled and closed PRs by their own commits and comp
   const prevTag = commit()
   fs.unlinkSync(path.join(tempRepo, 'src/i18n/locales/before.ts'))
   write('src/i18n/locales/after.ts', "import { copy } from '../../../electron/shared/copy'\n" +
-    "export const zh = { renamed: '保留', nested: { word: `新${copy.zh}` }, duplicate: '新增' } as const")
-  write('electron/shared/copy.ts', "export const copy = { zh: '增' }")
+    "export const zh = { renamed: '保留', nested: { word: `新${copy.zh.replace('加', '增')}` }, duplicate: '新增' } as const")
+  write('electron/shared/copy.ts', "export const copy = Object.freeze({ zh: '加' } as const)")
   write('src/i18n/locales/fake.test.ts', "export const zh = { test: '测试文案' }")
   write('electron/shared/voices.ts', "export const voices = { a: { name: '甲', label: '旧值' }, b: { name: '甲', label: '新名' }, c: { name: '乙', label: 'Other' } }")
   const dictionary = (pair) => "import { voices as presets } from '../../../electron/shared/voices'\n" +

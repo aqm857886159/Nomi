@@ -18,6 +18,7 @@ import { planModelNameResolver, resolvePlanModelNames, settlePlanModes, shotSett
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../electron/shared/canvas/plannedNodeMeta'
+import { completeNodeModelRecord, preloadNodeModelRecords } from '../nodes/nodeModelRecord'
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../events/canvasGestureContext'
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
@@ -384,6 +385,7 @@ export async function applyCanvasToolCall(
     const needsModels = nodes.some(node => typeof node?.modelKey === 'string')
     const models = needsModels ? await listAvailableModelsForAgent() : []
     const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
+    if (needsModels) await preloadNodeModelRecords()
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()
     // 幂等（判据的唯一 owner 在这条写边界，不在调用方）：带物化章的节点，章已经在画布上就**不再建
@@ -464,7 +466,8 @@ export async function applyCanvasToolCall(
     const inputs: CreateGenerationNodeToolInput[] = incoming.map((raw, index) => {
       const node = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
       const kind = plannedKinds[index]
-      const meta = plannedNodeMetaOf(node, entryByKey)
+      const planned = plannedNodeMetaOf(node, entryByKey)
+      const meta = planned && completeNodeModelRecord(planned, kind as Parameters<typeof completeNodeModelRecord>[1])
       // agent-artifact：不走模型/生成 meta，meta.artifact = 落盘资产引用（内容已在上面 deliver 阶段落盘）。
       // 标题由 agent 给（手艺产物的名字就是用户在画布上看到的）；无 prompt（不调模型）。
       if (kind === 'agent-artifact') {
