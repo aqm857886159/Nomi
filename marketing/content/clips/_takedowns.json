@@ -390,6 +390,26 @@
     "reason": "UI：测评幻灯片边框加口播字幕，展示的不是作品本身"
   },
   {
+    "id": "bili-bv1fgyyzje49-373",
+    "date": "2026-12-31",
+    "reason": "WEAK：画面第 2.5 秒起换成 Seedance2.5（原作者在做对比）"
+  },
+  {
+    "id": "bili-bv1aej96qedz-48",
+    "date": "2026-12-31",
+    "reason": "WEAK：画面第 6.4 秒起换成 Seedance 2.0"
+  },
+  {
+    "id": "bili-bv1k8j96geey-126",
+    "date": "2026-12-31",
+    "reason": "WEAK：前 2.5 秒是 Seedance 2.0"
+  },
+  {
+    "id": "bili-bv1hqdhbpezi-356",
+    "date": "2026-12-31",
+    "reason": "WEAK：画面第 4.1 秒起换成与 Banana 2、「其他模型」的对比"
+  },
+  {
     "id": "yt-fxs4p6ihkxs-244",
     "date": "2026-12-31",
     "reason": "WEAK：画面左上压着别家平台 Pollo.ai 的标"
@@ -398,20 +418,5 @@
     "id": "bili-bv1kmkx6ce6e-9",
     "date": "2026-12-31",
     "reason": "WEAK：画面左上压着别家平台 rhTV.ai 的标"
-  },
-  {
-    "id": "yt-n7xsjn7xpz4-0",
-    "date": "2026-12-31",
-    "reason": "WEAK：画面右下压着别家平台 Runway 的标，Muse Image 是 Meta 的模型"
-  },
-  {
-    "id": "yt-n7xsjn7xpz4-12",
-    "date": "2026-12-31",
-    "reason": "WEAK：画面右下压着别家平台 Runway 的标，Muse Image 是 Meta 的模型"
-  },
-  {
-    "id": "bili-bv1fgyyzje49-373",
-    "date": "2026-12-31",
-    "reason": "WEAK：后半段和封面标着 Seedance2.5，不是 MAGI-2 的作品"
   }
 ]
