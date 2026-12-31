@@ -24,8 +24,9 @@ const RP_CHANGELOG_HEADER_RE = /\n###? v?[0-9[]/s
 test('release-please workflow pins action by 40-char SHA, uses built-in GITHUB_TOKEN, and never creates tags or releases', () => {
   const raw = readText('.github/workflows/release-please.yml')
   const workflow = load(raw)
-  assert.deepEqual(Object.keys(workflow.on).sort(), ['push', 'workflow_dispatch'])
-  assert.deepEqual(workflow.on.push.branches, ['main'])
+  // 不许挂回 push：每跑一次几十到几百次接口，跟着每次合入跑会用光整仓额度。
+  assert.deepEqual(Object.keys(workflow.on).sort(), ['schedule', 'workflow_dispatch'])
+  assert.deepEqual(workflow.on.schedule, [{ cron: '23 */6 * * *' }])
   assert.deepEqual(workflow.concurrency, { group: 'release-please', 'cancel-in-progress': false })
   // 最小写权限：只推发布 PR 分支与同步标签；不给 actions / packages / deployments / id-token。
   assert.deepEqual(workflow.permissions, {
@@ -137,6 +138,7 @@ test('release-process docs remove the old manual package.json version-bump step'
   assert.doesNotMatch(processDoc, /把\s*`package\.json`\s*版本改为/, 'old manual version-bump step must be deleted')
   assert.match(processDoc, /release-please--branches--main/)
   assert.match(processDoc, /gh pr ready/)
+  assert.match(processDoc, /gh workflow run release-please\.yml/)
 })
 
 test('releasePleaseSyncLabels transitions only merged release PRs whose tag already exists on GitHub', () => {
