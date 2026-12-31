@@ -101,22 +101,24 @@ test('both local entries record at their blocking exit (structural)', () => {
 })
 
 test('a deliberately red gate in the full suite appends one schema-valid line (real run-gates-contracts process)', (t) => {
-  const dir = makeTempDir('block-events-e2e-')
-  t.after(() => cleanupTestTemp(dir))
-  const file = path.join(dir, 'events.jsonl')
-  // 预载脚本让 check:rule-aliases 的判定脚本以 1 退出；门岗、汇总出口都是真的
-  const preload = path.join(dir, 'make-red.cjs')
-  fs.writeFileSync(preload, "if (process.argv[1]?.endsWith('check-rule-aliases.mjs')) process.exit(1)\n")
-  const result = spawnSync(process.execPath, [path.join(repoRoot, 'scripts/run-gates-contracts.mjs'), 'check:rule-aliases'], {
-    cwd: repoRoot,
+  // 真脚本搬进一个小仓库跑：名单从那里的 package.json 现算，一道红、两道绿；入口、汇总出口都是真的
+  const { dir } = tempRepo(t)
+  for (const file of ['scripts/run-gates-contracts.mjs', 'scripts/lib/blockEvents.mjs']) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+    fs.copyFileSync(path.join(repoRoot, file), path.join(dir, file))
+  }
+  const scripts = { 'check:red': 'node -e "process.exit(1)"', 'lint:ci': 'node -e 0', typecheck: 'node -e 0', 'verify:red': 'node -e "process.exit(1)"' }
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ private: true, scripts }))
+  const result = spawnSync(process.execPath, [path.join(dir, 'scripts/run-gates-contracts.mjs')], {
+    cwd: dir,
     encoding: 'utf8',
-    env: { ...process.env, CI: '', GITHUB_ACTIONS: '', NODE_OPTIONS: `--require=${JSON.stringify(preload)}`, NOMI_BLOCK_EVENTS_FILE: file },
-    timeout: 240_000,
+    env: { ...process.env, CI: '', GITHUB_ACTIONS: '' },
+    timeout: 60_000,
   })
   assert.equal(result.status, 1, `${result.stdout}\n${result.stderr}`)
-  const { records } = readBlockEvents(file)
+  const { records } = readBlockEvents(blockEventsPath({ cwd: dir }))
   assert.equal(records.length, 1)
   assertValid(records[0])
   assert.equal(records[0].stage, 'gates')
-  assert.deepEqual(records[0].gates, ['check:rule-aliases'])
+  assert.deepEqual(records[0].gates, ['check:red'])
 })

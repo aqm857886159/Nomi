@@ -20,7 +20,6 @@ import {
   fixDropdownsBeforeSend,
   ensureArchetypeNodeMeta,
   hasAnyArchetypeReference,
-  mergeOrderedReferenceImageUrls,
   normalizeArchetypeVariantMeta,
   orderedSentMediaReferenceUrls,
 } from './archetypeMeta'
@@ -333,14 +332,6 @@ describe('D1 — 切变体夹取越界参数值（4k→fast 不再漏发被供�
 })
 
 describe('option 2 单源 — 「有序参考图」连线在前、上传在后（面板/@/发送共用）', () => {
-  it('mergeOrderedReferenceImageUrls：边在前、上传在后、去重、截到 maxCap', () => {
-    expect(mergeOrderedReferenceImageUrls(['e1', 'e2'], ['u1', 'u2'], 9)).toEqual(['e1', 'e2', 'u1', 'u2'])
-    expect(mergeOrderedReferenceImageUrls(['e1', 'u1'], ['u1', 'u2'], 9)).toEqual(['e1', 'u1', 'u2']) // u1 去重
-    expect(mergeOrderedReferenceImageUrls(['e1', 'e2', 'e3'], ['u1', 'u2'], 4)).toEqual(['e1', 'e2', 'e3', 'u1']) // 截到 4，连线优先
-    expect(mergeOrderedReferenceImageUrls([], ['u1'], 0)).toEqual(['u1']) // maxCap≤0 不截
-    expect(mergeOrderedReferenceImageUrls([' ', 'e1', ''], ['u1'], 9)).toEqual(['e1', 'u1']) // 空白过滤
-  })
-
   it('omni 的图/视频/音频分别按各自槽顺序编号，顺序与发送输入一致', () => {
     const meta = {
       archetype: { id: 'seedance-2', modeId: 'omni' },
@@ -349,9 +340,9 @@ describe('option 2 单源 — 「有序参考图」连线在前、上传在后�
       referenceAudioUrls: ['u-audio.mp3'],
     }
     expect(orderedSentMediaReferenceUrls(meta, modeWrittenInMeta(meta, SEEDANCE), {
-      image: ['e-image.png'],
-      video: ['e-video.mp4'],
-      audio: ['e-audio.mp3'],
+      referenceImages: ['e-image.png'],
+      referenceVideos: ['e-video.mp4'],
+      referenceAudios: ['e-audio.mp3'],
     })).toEqual([
       { url: 'e-image.png', kind: 'image', index: 1 },
       { url: 'u-image.png', kind: 'image', index: 2 },
@@ -654,7 +645,7 @@ describe('变体轴 — 旧项目迁移 normalizeArchetypeVariantMeta（最大�
     expect(patch?.modelKey).toBe('doubao-seedance-2.0') // 基础串，能在折叠后的 picker 命中
     expect(patch?.archetype).toEqual({ id: 'seedance-2-apimart', modeId: 'i2v', variantId: expectedVariant })
   })
-  it('modelKey 已是 catalog 基础行 → 不改写 modelKey（缺 variantId 由默认 Fast 补齐）', () => {
+  it('modelKey 已是 catalog 基础行 → 不改写 modelKey（缺 variantId 就空着）', () => {
     const meta = { modelKey: 'doubao-seedance-2.0', archetype: { id: 'seedance-2-apimart', modeId: 't2v' } }
     expect(normalizeArchetypeVariantMeta(meta, SEEDANCE_APIMART)).toBeNull()
   })
@@ -719,11 +710,8 @@ describe('变体轴 — ensureArchetypeNodeMeta 初始化变体', () => {
     const patch = ensureArchetypeNodeMeta({}, SEEDANCE_APIMART)
     expect((patch!.archetype as { id: string; modeId: string; variantId: string })).toEqual({ id: 'seedance-2-apimart', modeId: 't2v', variantId: 'fast' })
   })
-  it('旧 meta 有档案但缺 variantId → 补默认变体（升级）', () => {
-    const patch = ensureArchetypeNodeMeta({ archetype: { id: 'seedance-2-apimart', modeId: 'i2v' }, resolution: '4k' }, SEEDANCE_APIMART)
-    expect((patch!.archetype as { variantId: string }).variantId).toBe('fast')
-    expect((patch!.archetype as { modeId: string }).modeId).toBe('i2v')
-    expect(patch!.resolution).toBe('720p')
+  it('已是该档案、没人点过档 → 不替他写默认档（空着 = 用默认，用到时问唯一主人）', () => {
+    expect(ensureArchetypeNodeMeta({ archetype: { id: 'seedance-2-apimart', modeId: 'i2v' }, resolution: '720p' }, SEEDANCE_APIMART)).toBeNull()
   })
   it('已有有效 variantId → 幂等 null', () => {
     expect(ensureArchetypeNodeMeta({ archetype: { id: 'seedance-2-apimart', modeId: 'i2v', variantId: 'fast' } }, SEEDANCE_APIMART)).toBeNull()

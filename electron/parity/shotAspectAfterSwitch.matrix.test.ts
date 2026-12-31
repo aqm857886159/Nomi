@@ -32,7 +32,7 @@ import { createGenerationNode } from "../../src/workbench/generationCanvas/model
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
-import { referenceSlotStorage } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { referenceSlotStorage } from "../../src/workbench/generationCanvas/runner/referencePlacementCore";
 import { storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import { editShot, shotKindPatch } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import { previewStoryboardPatchShots } from "../../src/workbench/generationCanvas/agent/storyboardPatchShots";

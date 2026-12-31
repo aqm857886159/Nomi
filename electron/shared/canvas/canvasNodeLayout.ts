@@ -4,14 +4,24 @@
 // store/resolveInsertionPosition.ts 与 agent/trajectoryLayout.ts **改成薄封装**委托到这里
 // （注入 registry 足迹），函数名/签名/行为不变——「渲染层继续用同名函数」成立，且两路零分叉。
 //
-// 铁律：本文件零 import（不碰 registry / React / node builtins）。per-kind「渲染足迹」（名义尺寸 +
-// 安全余量，吸收「渲染 > 名义」的增量）由调用方**注入** `footprint(kind)`——它自带余量即是间距，
-// 单插避让与批量布局共用同一足迹，绝不各搞一套（那正是「有的路径会重叠」的病根）。
+// 铁律：本文件零 import（不碰 registry / React / node builtins）。一张卡占多大由调用方**注入** `measure(整张卡)`，
+// 卡与卡的间距只在这里加一次（`NODE_RENDER_SAFETY`）——单插避让与批量布局共用同一把尺，绝不各搞一套
+// （那正是「有的路径会重叠」的病根）。
 
 export type Size = { width: number; height: number }
 export type Point = { x: number; y: number }
-/** 注入的足迹解析器：kind（+可选显式 size）→ 含安全余量的包围盒尺寸。 */
-export type FootprintResolver = (kind: string, size?: Size) => Size
+/** 一张卡交给量尺时的样子：整张卡（渲染层还带 meta / result，由量尺自己读）。 */
+export type MeasuredCard = { kind: string; size?: Size }
+/** 注入的量尺：整张卡 → 它占多大（不含间距）。不收单独的种类名，调用方没法只按默认大小问。 */
+export type CardMeasure<C extends MeasuredCard = MeasuredCard> = (card: C) => Size
+
+/** 卡与卡之间留的空（也吸收「画出来比记的高一点」的那几十像素）。只在本文件加。 */
+export const NODE_RENDER_SAFETY = 64
+
+function spaced<C extends MeasuredCard>(measure: CardMeasure<C>, card: C): Size {
+  const size = measure(card)
+  return { width: size.width + NODE_RENDER_SAFETY, height: size.height + NODE_RENDER_SAFETY }
+}
 
 export type NodeBox = {
   kind: string
@@ -34,8 +44,15 @@ export function overlaps(aPos: Point, aSize: Size, bPos: Point, bSize: Size): bo
   )
 }
 
-function collidesAny(pos: Point, size: Size, existing: readonly NodeBox[], footprint: FootprintResolver): boolean {
-  return existing.some((node) => overlaps(pos, size, node.position, footprint(node.kind, node.size)))
+type Box = { position: Point; size: Size }
+
+/** 已有的卡每张只量一次，后面的螺旋 / 可见区扫描反复比现成的盒子。 */
+function spacedBoxes<C extends NodeBox>(measure: CardMeasure<C>, cards: readonly C[]): Box[] {
+  return cards.map((card) => ({ position: card.position, size: spaced(measure, card) }))
+}
+
+function collidesAny(pos: Point, size: Size, occupied: readonly Box[]): boolean {
+  return occupied.some((box) => overlaps(pos, size, box.position, box.size))
 }
 
 /**
@@ -47,29 +64,29 @@ function collidesAny(pos: Point, size: Size, existing: readonly NodeBox[], footp
  * 当前可见区域」，所以落点本来就在可见区里时，先在可见区里按小步距找空位。
  *
  * 两把尺子各管一件事：「整张卡在不在区域里」按新节点**自己的最终大小**（`newSize`，调用方从造好的节点量出来，必给）；
- * 「压不压别人」按足迹（自带的安全余量就是卡与卡的间距）。足迹的余量不是卡的一部分，拿它判装不装得下，
+ * 「压不压别人」按带间距的大小。间距不是卡的一部分，拿它判装不装得下，
  * 一张本来放得下的卡会被判成放不下、挪到离 base 远的地方——2026-11-27 真窗口：1280×800 下图层分离的新节点
  * 本该贴在原图右边（右侧空地比卡宽 7px），被多算的 64px 判成放不下，落到了原图左边（同类：2026-11-15 新建落点借足迹）。
  */
-export function resolveInsertionPositionInAreaWith(
-  footprint: FootprintResolver,
-  newKind: string,
+export function resolveInsertionPositionInAreaWith<C extends NodeBox>(
+  measure: CardMeasure<C>,
+  card: MeasuredCard,
   base: Point,
-  existing: readonly NodeBox[],
+  existing: readonly C[],
   area: { x: number; y: number; width: number; height: number },
-  newSize: Size,
   /**
-   * 判「整块能不能放进可见区」时使用的总边界（默认 = `newSize`）。
+   * 判「整块能不能放进可见区」时使用的总边界（默认 = 新卡自己的大小）。
    * 新建且自带生成框的节点在可见区避让时需额外带上刚建出的生成框高度与留边，
    * 否则第 2 / 3 张卡会落到可见区下沿、把生成框吊进底部工具条 / 时间轴后面；
-   * 邻接避让间距仍只用节点自身的 `spacing = footprint(newKind, newSize)`。
+   * 邻接避让间距仍只用节点自身的带间距大小。
    */
-  areaSize: Size = newSize,
+  areaSize: Size = measure(card as C),
 ): Point | null {
-  const spacing = footprint(newKind, newSize)
+  const spacing = spaced(measure, card as C)
+  const occupied = spacedBoxes(measure, existing)
   if (areaSize.width > area.width || areaSize.height > area.height) return null
   const inArea = (pos: Point) => pos.x >= area.x && pos.y >= area.y && pos.x + areaSize.width <= area.x + area.width && pos.y + areaSize.height <= area.y + area.height
-  if (inArea(base) && !collidesAny(base, spacing, existing, footprint)) return base
+  if (inArea(base) && !collidesAny(base, spacing, occupied)) return base
   // 步距取足迹的 1/4：够细能钻进卡与卡之间的空当，又不至于在大可见区里算上万个点。
   const step = Math.max(16, Math.round(Math.min(spacing.width, spacing.height) / 4))
   let best: Point | null = null
@@ -79,7 +96,7 @@ export function resolveInsertionPositionInAreaWith(
       const distance = (x - base.x) ** 2 + (y - base.y) ** 2
       if (distance >= bestDistance) continue
       const candidate = { x: Math.round(x), y: Math.round(y) }
-      if (collidesAny(candidate, spacing, existing, footprint)) continue
+      if (collidesAny(candidate, spacing, occupied)) continue
       best = candidate
       bestDistance = distance
     }
@@ -103,29 +120,28 @@ const SPIRAL_DIRS: readonly Point[] = [
  * 螺旋用尽也没找到空位（极端密集）时的**保底落点**：整张画布所有节点的下方——新盒子顶边在所有已有盒子底边之下，
  * 按构造就不可能相交。旧做法是返回「最后一个候选」，那一格没验过碰撞，密集时就是压在别人身上（派生节点「不压邻居」的最后一道缝）。
  */
-function belowEverything(footprint: FootprintResolver, base: Point, existing: readonly NodeBox[]): Point {
+function belowEverything(base: Point, occupied: readonly Box[]): Point {
   let bottom = base.y
-  for (const node of existing) bottom = Math.max(bottom, node.position.y + footprint(node.kind, node.size).height)
+  for (const box of occupied) bottom = Math.max(bottom, box.position.y + box.size.height)
   return { x: base.x, y: Math.round(bottom + GAP) }
 }
 
 /**
  * 从 base 起按螺旋顺序找第一个不与任何已有节点重叠的落点（真 AABB 判重叠，非整数点等值）。
- * 步距 = 新节点足迹 + GAP（一步跨过一张卡）。螺旋用尽（极端密集）→ 落到所有节点下方（`belowEverything`，保证不相交）。
+ * 步距 = 新节点带间距的大小 + GAP（一步跨过一张卡）。螺旋用尽（极端密集）→ 落到所有节点下方（`belowEverything`，保证不相交）。
  * `existing` 只应传**同分类**（同屏可见）节点——跨分类不同屏不遮挡，拿它们避让只会无谓推远。
- * `newSize`：新节点的真实占位（不给 = registry 名义尺寸）；调用方知道新节点会渲染得比名义大时必须给。
  */
-export function resolveInsertionPositionWith(
-  footprint: FootprintResolver,
-  newKind: string,
+export function resolveInsertionPositionWith<C extends NodeBox>(
+  measure: CardMeasure<C>,
+  card: MeasuredCard,
   base: Point,
-  existing: readonly NodeBox[],
+  existing: readonly C[],
   maxRings = 6,
-  newSize?: Size,
   reject?: (pos: Point) => boolean,
 ): Point {
-  const size = footprint(newKind, newSize)
-  if (!collidesAny(base, size, existing, footprint) && !reject?.(base)) return base
+  const size = spaced(measure, card as C)
+  const occupied = spacedBoxes(measure, existing)
+  if (!collidesAny(base, size, occupied) && !reject?.(base)) return base
 
   const stepX = Math.round(size.width + GAP)
   const stepY = Math.round(size.height + GAP)
@@ -135,10 +151,10 @@ export function resolveInsertionPositionWith(
         x: Math.round(base.x + dir.x * stepX * ring),
         y: Math.round(base.y + dir.y * stepY * ring),
       }
-      if (!collidesAny(candidate, size, existing, footprint) && !reject?.(candidate)) return candidate
+      if (!collidesAny(candidate, size, occupied) && !reject?.(candidate)) return candidate
     }
   }
-  return belowEverything(footprint, base, existing)
+  return belowEverything(base, occupied)
 }
 
 type Rect = Point & Size
@@ -264,17 +280,17 @@ function nearestInRegion(region: Region, forbidden: readonly Region[]): Point | 
   return best
 }
 
-export function resolveExactGroupPlacement(
-  footprint: FootprintResolver,
-  boxes: readonly NodeBox[],
-  existing: readonly NodeBox[],
+export function resolveExactGroupPlacement<C extends NodeBox>(
+  measure: CardMeasure<C>,
+  boxes: readonly C[],
+  existing: readonly C[],
   view?: GroupPlacementView,
 ): Point {
   if (!boxes.length) return { x: 0, y: 0 }
-  const occupied = existing.map((node) => ({ ...node, size: footprint(node.kind, node.size) }))
+  const occupied = existing.map((node) => ({ position: node.position, categoryId: node.categoryId, size: spaced(measure, node) }))
   const forbidden: Region[] = []
   for (const box of boxes) {
-    const size = footprint(box.kind, box.size)
+    const size = spaced(measure, box)
     for (const e of occupied) {
       if (box.categoryId !== e.categoryId) continue
       const [left, right] = contactRange(box.position.x, size.width, e.position.x, e.size.width)
@@ -288,7 +304,7 @@ export function resolveExactGroupPlacement(
     if (delta) return delta
   }
   const minY = Math.min(...boxes.map((b) => b.position.y))
-  const below = belowEverything(footprint, { x: 0, y: minY }, existing)
+  const below = belowEverything({ x: 0, y: minY }, occupied)
   return { x: view ? Math.ceil(view.area.x - view.visualBounds.x) : 0, y: Math.ceil(below.y - minY) }
 }
 
@@ -303,7 +319,7 @@ const STORYBOARD_SHOTS_PER_ROW = 4
 /** 参考卡排一行；每镜一张静帧时会有几十张，一行放不下才折。 */
 const STORYBOARD_ANCHORS_PER_ROW = 10
 
-export type ExistingNodeLite = { kind: string; size?: Size; position?: { x: number; y: number } }
+export type ExistingNodeLite = MeasuredCard & { position?: { x: number; y: number } }
 
 function layerForKind(kind: string): number | null {
   if (kind === 'character' || kind === 'scene') return 0
@@ -313,23 +329,19 @@ function layerForKind(kind: string): number | null {
 }
 
 /** 原点：无已有节点用固定原点；有则落到全体包围盒下方（含足迹高 + 间距）。 */
-export function trajectoryOriginWith(footprint: FootprintResolver, existing: readonly ExistingNodeLite[]): Point {
+export function trajectoryOriginWith<C extends ExistingNodeLite>(measure: CardMeasure<C>, existing: readonly C[]): Point {
   let maxBottom = -Infinity
   for (const node of existing) {
     if (!node.position) continue
-    const height = footprint(node.kind, node.size).height
+    const height = spaced(measure, node).height
     maxBottom = Math.max(maxBottom, node.position.y + height)
   }
   if (!Number.isFinite(maxBottom)) return { x: ORIGIN_X, y: ORIGIN_Y }
   return { x: ORIGIN_X, y: Math.max(ORIGIN_Y, maxBottom + CLEARANCE_Y) }
 }
 
-// Carry a measured card and its kind together. Headless plans can still supply just the kind.
-type PlannedNode = string | Pick<NodeBox, 'kind' | 'size'>
-
-function plannedFootprint(footprint: FootprintResolver, node: PlannedNode) {
-  const card = typeof node === 'string' ? { kind: node } : node
-  return { kind: card.kind, size: footprint(card.kind, card.size) }
+function plannedCard<C extends MeasuredCard>(measure: CardMeasure<C>, card: C) {
+  return { kind: card.kind, size: spaced(measure, card) }
 }
 
 /**
@@ -338,13 +350,13 @@ function plannedFootprint(footprint: FootprintResolver, node: PlannedNode) {
  * 网格形态：列数 = ceil(sqrt(n))，格子尺寸由批内最大节点足迹 derive。
  * 凑不齐 ≥2 个不同层或混入不可推导 kind → 整批退网格。两形态原点都取已有节点包围盒下方空区。
  */
-export function layoutPlannedNodesWith(
-  footprint: FootprintResolver,
-  planned: readonly PlannedNode[],
-  existing: readonly ExistingNodeLite[],
+export function layoutPlannedNodesWith<C extends ExistingNodeLite>(
+  measure: CardMeasure<C>,
+  planned: readonly C[],
+  existing: readonly C[],
 ): Point[] {
-  const origin = trajectoryOriginWith(footprint, existing)
-  const cards = planned.map(node => plannedFootprint(footprint, node))
+  const origin = trajectoryOriginWith(measure, existing)
+  const cards = planned.map(node => plannedCard(measure, node))
   const layers = cards.map(card => layerForKind(card.kind))
   const distinctLayers = new Set(layers.filter((layer) => layer !== null))
   const layered = !layers.includes(null) && distinctLayers.size >= 2
@@ -392,14 +404,14 @@ export function layoutPlannedNodesWith(
  * 按阅读序每排 STORYBOARD_SHOTS_PER_ROW 个折行成网格。角色判定靠 anchorCount（道具锚 kind 也是
  * image，无法靠 kind 区分）。原点走 trajectoryOrigin 避让已有内容。间距一律用足迹。
  */
-export function layoutStoryboardNodesWith(
-  footprint: FootprintResolver,
-  planned: readonly PlannedNode[],
+export function layoutStoryboardNodesWith<C extends ExistingNodeLite>(
+  measure: CardMeasure<C>,
+  planned: readonly C[],
   anchorCount: number,
-  existing: readonly ExistingNodeLite[],
+  existing: readonly C[],
 ): Point[] {
-  const origin = trajectoryOriginWith(footprint, existing)
-  const cards = planned.map(node => plannedFootprint(footprint, node))
+  const origin = trajectoryOriginWith(measure, existing)
+  const cards = planned.map(node => plannedCard(measure, node))
   const anchors = Math.max(0, Math.min(anchorCount, cards.length))
   const positions: Point[] = []
 
@@ -444,14 +456,14 @@ export function layoutStoryboardNodesWith(
  * base 默认落点：单节点用已有内容下方（trajectoryOrigin），与批量同口径、不压旧内容。
  */
 export function layoutBatchWith(
-  footprint: FootprintResolver,
-  plannedKinds: readonly string[],
+  measure: CardMeasure,
+  planned: readonly MeasuredCard[],
   existing: readonly NodeBox[],
 ): Point[] {
-  if (plannedKinds.length === 0) return []
-  if (plannedKinds.length === 1) {
-    const base = trajectoryOriginWith(footprint, existing)
-    return [resolveInsertionPositionWith(footprint, plannedKinds[0], base, existing)]
+  if (planned.length === 0) return []
+  if (planned.length === 1) {
+    const base = trajectoryOriginWith(measure, existing)
+    return [resolveInsertionPositionWith(measure, planned[0], base, existing)]
   }
-  return layoutPlannedNodesWith(footprint, plannedKinds, existing)
+  return layoutPlannedNodesWith<MeasuredCard>(measure, planned, existing)
 }

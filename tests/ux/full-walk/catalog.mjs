@@ -11,7 +11,7 @@ import { uiText } from './invariants.mjs'
 //     { target, userExpectation, actualObservation, useCases, ironLaws }。
 //     userExpectation 是用户点之前合理以为会发生什么；actualObservation 只填真实走查 / 回执看到的结果，不能用实现推测代替。
 //
-// 目录自检（scripts/check-full-walk-catalog.mjs，接在 gates:contracts）：owner 指向的符号真实存在、每条旅程至少一条剧本、
+// 目录自检（scripts/check-full-walk-catalog.mjs，自测和整趟走查开跑前各核一遍）：owner 指向的符号真实存在、每条旅程至少一条剧本、
 // 每个非终态都有 deadline（登记处引用 / 等用户 / 明写的 gap 三选一）、visibleText 的 key 在中英两份词典里都在。
 //
 // 加新功能或改了哪块：同一个 PR 里更新对应旅程的状态行和剧本（docs/engineering/full-walk.md）。
@@ -290,7 +290,7 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     id: 'J03-reference-generation',
     title: Object.freeze({ 'zh-CN': '连参考图生成', en: 'Generate with a reference image' }),
     states: Object.freeze([
-      { id: 'reference-connected', kind: 'user', visibleText: ['generationCommon.parameters.referencesAria'], actions: ['拖线连参考', '@ 引用素材', '断开'], owner: 'src/workbench/generationCanvas/runner/referenceSlots.ts#assignEdgeToSlot', deadline: USER },
+      { id: 'reference-connected', kind: 'user', visibleText: ['generationCommon.parameters.referencesAria'], actions: ['拖线连参考', '@ 引用素材', '断开'], owner: 'src/workbench/generationCanvas/runner/referencePlacementCore.ts#assignEdgeToSlot', deadline: USER },
       { id: 'uploading-reference', kind: 'system', visibleText: ['generationCommon.observability.progress.submitting'], actions: [], owner: 'electron/catalog/assetLocalization.ts#resolveAssetIngestionWithFallback', deadline: { ref: PHASE, key: 'requesting' } },
       { id: 'agent-card-waiting', kind: 'user', visibleText: ['agentPanelV4.spendCard.generate'], actions: ['点对话里那一行到节点上看参考 / 改参数', '生成', '取消'], owner: 'src/workbench/ai/v4/agentPanelSpendCard.ts#projectSpendCard', deadline: USER },
       { id: 'generating', kind: 'system', visibleText: ['generationCommon.observability.progress.generating'], actions: ['停止（这次运行声明了停的路才有：ComfyUI、本机任务；只能轮询的云端没有）'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'generating' } },

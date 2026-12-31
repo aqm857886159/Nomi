@@ -1,6 +1,7 @@
 import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { planDefaultAspect } from './storyboardShotScope'
 import { storyboardIdToScope } from '../../creation/storyboard/activeStoryboardDesign'
+import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
@@ -18,7 +19,7 @@ import type { BatchAdoptionResult } from '../../adoption/adoptStoryboardBatch'
  * 已删除，改由采纳桥 `adoption/adoptStoryboardBatch` 整批一次落定：
  *  · 第 N 个算失败不再留「半落的轴」（全算完才写）；
  *  · 12 个镜头 = **一层**撤销栈（原来 12 层，用户要按 12 次 Cmd+Z）。
- * 排序仍来自纯规划器 `planStoryboardTimeline`（shotIndex 镜序），本文件只管
+ * 排序仍来自纯规划器 `planStoryboardTimeline`（分镜里现在的先后），本文件只管
  * 「排哪些」这层意图，落轴机制归桥，片尾在哪归内核。
  */
 
@@ -75,7 +76,7 @@ export async function arrangeStoryboardToTimeline(
   const canvasState = useGenerationCanvasStore.getState()
   const workbench = useWorkbenchStore.getState()
   const activeCategoryId = options.categoryId ?? workbench.activeCategoryId
-  const { units, skipped, storyboardDesignId, scopeError } = planStoryboardTimeline(canvasState.nodes, canvasState.edges, {
+  const { units, skipped, storyboardDesignId, scopeError } = planStoryboardTimeline(canvasState.nodes, canvasState.edges, storyboardLabelSource(workbench.storyboardDesignsByDocumentId), {
     nodeIds: options.nodeIds,
     storyboardDesignId: storyboardIdToScope(options.storyboardDesignId, workbench.storyboardDesignsByDocumentId) ?? undefined,
     categoryId: activeCategoryId,

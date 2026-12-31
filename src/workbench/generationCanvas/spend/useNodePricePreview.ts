@@ -7,7 +7,7 @@ import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/g
 import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
-import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
+import { holdRelayFirstFrame, resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { layerSplitComposerState } from '../nodes/layerSplitComposerState'
 import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
 import { sampleByTaskId, type SampleFacts, type SampleFinalRequest } from '../model/sampleFacts'
@@ -48,6 +48,7 @@ function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGra
       ? { ...prompted, meta: { ...(prompted.meta ?? {}), referenceImageUrls: [LAYER_SPLIT_PRICE_PLACEHOLDER] } }
       : prompted
     const references = resolveGenerationReferences(draft, { nodes: graph.nodes, edges: graph.edges })
+    holdRelayFirstFrame(references)
     // 改一块的比例按源图定（建请求时从这张图里读源图尺寸），问价和真发给的是同一张图，约价才不会按方图报。
     const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references, ...(regionEdit ? { regionEdit, referenceContext: graph } : {}) })
     const spokenSeconds = node.prompt?.trim() && request.extras?.preset_voice ? spokenLineSeconds(request.prompt, request.extras.speech_rate) : null

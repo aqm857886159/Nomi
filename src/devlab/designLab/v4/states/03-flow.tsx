@@ -345,7 +345,7 @@ function EditingComposerPanel({ focused = false, typing = false }: { focused?: b
         focused: focused || typing,
         draft,
         onAddFile: () => undefined,
-        onAddReference: () => undefined,
+        onPoint: () => undefined,
       }}
       card={{
         title: t('timelinePreview.rightCard.wholeFilm'),

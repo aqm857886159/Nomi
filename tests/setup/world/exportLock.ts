@@ -31,7 +31,7 @@ if (!mocker.__nomiWorldWrapped) {
         testFallback: repoRelative(String(importer)) ?? String(importer),
         detail: { module: rel, importer: repoRelative(String(importer)) ?? String(importer) },
         message:
-          `owner_module_mock_refused: ${rel} 是主人模块，不许 mock。造世界用 buildWorld，桥用 desktopBridgeForTest，故障用 faultAt。\n` +
+          `owner_module_mock_refused: ${rel} 是主人模块，不许 mock。造世界用 buildWorld，要桌面接口就 vi.stubGlobal('window', { nomiDesktop: { … } })。\n` +
           `见 docs/plan/2026-11-22-test-world-owner-only.md「新测试入口」。`,
       });
     }

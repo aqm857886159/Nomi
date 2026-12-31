@@ -68,7 +68,7 @@ describe('the preview build never shares the stable config', () => {
 describe('the packaged preview really gets its own userData', () => {
   it('overrides the asar package.json name, which is what app.getName() reads', () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const preview = require('../../electron-builder.preview.cjs') as { appId: string; extraMetadata?: { name?: string } }
+    const preview = require('../../build/electron-builder.preview.cjs') as { appId: string; extraMetadata?: { name?: string } }
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const stable = require('../../package.json') as { name: string }
 

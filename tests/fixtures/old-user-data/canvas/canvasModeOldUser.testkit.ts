@@ -59,7 +59,7 @@ export function readNode(nodes: GenerationCanvasNode[], edges: GenerationCanvasE
   const references = resolveGenerationReferences(node, { nodes, edges })
   const mode = archetype ? sendArchetypeMode(archetype, node, references) : null
   const sent = mode
-    ? orderedSentMediaReferenceUrls(meta, mode, { image: references.referenceImages, video: references.referenceVideos, audio: references.referenceAudios })
+    ? orderedSentMediaReferenceUrls(meta, mode, references)
     : []
   return {
     storedModeId: (meta.archetype as { modeId?: string } | undefined)?.modeId ?? null,

@@ -71,7 +71,7 @@ async function rig(replies: FixtureReply[], options: {
   })
   const descriptors = CATALOG.map((spec) => bindLaneTool(spec, async (_args, context) => {
     ran.push(context.toolCallId)
-    return { ok: true, text: context.approvalAnswer ?? `${spec.name} finished` }
+    return { ok: true, text: context.approvalAnswer?.words ?? `${spec.name} finished` }
   }))
   const session = await openLanePiSession({
     manager: file.manager, provider, credentials, model, thinkingLevel: 'off', systemPrompt: 'You are Nomi.',

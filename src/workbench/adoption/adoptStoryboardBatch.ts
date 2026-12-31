@@ -21,7 +21,7 @@ import type { AdoptionApplyPorts, AdoptionOutcome } from './adoptionTypes'
  *  ② 每个 clip 压一层撤销栈，12 个镜头要按 12 次 Cmd+Z。
  * 这里改成「全算完 → 一次写 → 一层栈」，两个问题一起消失。
  *
- * 排序仍由既有纯规划器 `planStoryboardTimeline` 负责（shotIndex 镜序），本模块不重排——
+ * 排序仍由既有纯规划器 `planStoryboardTimeline` 负责（分镜里现在的先后），本模块不重排——
  * 采纳桥管的是「怎么落」，不是「谁先谁后」。
  */
 

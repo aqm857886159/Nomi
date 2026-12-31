@@ -9,7 +9,6 @@ import { useTranslation } from 'react-i18next'
 import { resolveAutoGenerationModel } from '../../../config/autoGenerationModel'
 import type { ModelOption } from '../../../config/models'
 import {
-  parseCustomCapabilityContract,
   replaceCustomCapabilityContractMeta,
   resolveModelArchetype,
   variantRecordedInMeta,
@@ -19,6 +18,7 @@ import { needsLongClip } from '../../../../electron/shared/generationAutoPolicy'
 import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
+import { bindModelOptionToNodeMeta } from './nodeModelRecord'
 import { buildModelControls, defaultPatchForControls, isAspectRatioControl, readMeta } from './controls/parameterControlModel'
 import {
   carryHumanModePreference,
@@ -275,32 +275,11 @@ export function useNodeModelAutoSelect({
     writeDerivedMeta(node.id, { meta: defaultMeta })
   }, [defaultsReady, getLatestNode, isGenerationNode, isImageLike, isVideoLike, longClip, modelOptions, node.id, orderedVendorKeys, selectedModelOption, selectedModelValue, t, writeDerivedMeta])
 
+  // ② 老项目的卡补目录事实。新落的卡落下时已经问过同一个函数（nodeModelRecord），这里什么都不写。
   React.useEffect(() => {
     if (!isGenerationNode || !selectedModelOption) return
-    const optionVendor = typeof selectedModelOption.vendor === 'string' ? selectedModelOption.vendor.trim() : ''
-    const latestMeta = getLatestMeta()
-    const currentVendor =
-      readMeta(latestMeta, 'modelVendor') ||
-      readMeta(latestMeta, 'vendor') ||
-      readMeta(latestMeta, isVideoLike ? 'videoModelVendor' : 'imageModelVendor')
-    if (!optionVendor || (currentVendor && currentVendor !== optionVendor)) return
-    const contractChanged = JSON.stringify(parseCustomCapabilityContract(latestMeta))
-      !== JSON.stringify(parseCustomCapabilityContract(selectedModelOption.meta))
-    const modelMeta = replaceCustomCapabilityContractMeta(latestMeta, selectedModelOption.meta)
-    const nextMeta = projectParameterReferenceSlots({
-      ...modelMeta,
-      modelKey: selectedModelOption.modelKey || selectedModelOption.value,
-      modelAlias: selectedModelOption.modelAlias || selectedModelOption.value,
-      modelVendor: optionVendor,
-      vendor: optionVendor,
-      modelLabel: selectedModelOption.label,
-      ...(isVideoLike
-        ? { videoModel: selectedModelOption.value, videoModelVendor: optionVendor }
-        : { imageModel: selectedModelOption.value, imageModelVendor: optionVendor }),
-    }, selectedModelOption.meta)
-    const declarationsChanged = JSON.stringify(latestMeta.parameterReferenceSlots) !== JSON.stringify(nextMeta.parameterReferenceSlots)
-    if (currentVendor === optionVendor && !contractChanged && !declarationsChanged) return
-    writeDerivedMeta(node.id, { meta: nextMeta })
+    const nextMeta = bindModelOptionToNodeMeta(getLatestMeta(), selectedModelOption, isVideoLike)
+    if (nextMeta) writeDerivedMeta(node.id, { meta: nextMeta })
   }, [getLatestMeta, isGenerationNode, isVideoLike, node.id, selectedModelOption, writeDerivedMeta])
 
   React.useEffect(() => {

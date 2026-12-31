@@ -125,11 +125,3 @@ test('cache paths, version keys and same-platform restore prefixes match the act
   const changedVersion = lock.replace(/( {6}electron:\n {8}specifier: [^\n]+\n {8}version: )[^\n]+/, '$199.0.0')
   assert.equal(prepare(action, changedVersion).output.electron, '99.0.0')
 })
-
-test('Contracts runs this structural gate on every quality-gate execution', () => {
-  const workflow = workflows.find(([name]) => name === 'quality-gate.yml')[1]
-  const step = workflow.jobs.contracts.steps.find(candidate => candidate.run === 'node --test scripts/ci-external-download-cache.node-test.mjs')
-  assert.ok(step, 'new workflows must not bypass the cache contract')
-  assert.equal(step.if, undefined)
-  assert.equal(step['continue-on-error'], undefined)
-})

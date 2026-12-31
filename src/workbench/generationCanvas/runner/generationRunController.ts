@@ -37,11 +37,13 @@ import { describeOpaqueFailure } from '../../observability/opaqueFailure'
 import { recordNodeModelFailure, recordNodeModelSuccess } from './nodeModelHealth'
 import {
   beginSingletonBatch,
+  droppedBecause,
   isEntryCancelled,
   readQueueGate,
-  useGenerationQueueStore,
+  bringNextQueuedForward, useGenerationQueueStore,
   waitForQueueGate,
 } from './generationQueueStore'
+import { isHeldByItsBatch } from './queueJump'
 // 错误分类(classifyGenerationError)已抽到 observability/classifyError(人话叶子层,生成域+对话域共用);
 // 这里 re-export 保持 NodeErrorReport / classifyGenerationError.test 等既有 import 不破。
 export { classifyGenerationError } from '../../observability/classifyError'
@@ -166,7 +168,7 @@ export async function runGenerationNode(
   }
   for (const entry of queue.entries) {
     if (entry.nodeId === id && entry.batchId !== batchId && entry.state === 'queued'
-      && queue.batches[entry.batchId]?.projectId === target.projectId) queue.cancelEntry(entry.batchId, id)
+      && queue.batches[entry.batchId]?.projectId === target.projectId) queue.cancelEntry(entry.batchId, id, { promoted: true })
   }
   const now = nextRunStartedAt()
   // 运行记录随原项目持久化（含 projectId）：找回/重启都只认它，不认「当时打开的是哪个」。
@@ -391,7 +393,10 @@ export async function runGenerationNodesBatch(
   let cursor = 0
 
   const skipRemaining = () => {
-    while (cursor < queue.length) skipped.push({ nodeId: queue[cursor++]!, because: 'stopped' })
+    while (cursor < queue.length) {
+      const nodeId = queue[cursor++]!
+      skipped.push({ nodeId, because: droppedBecause(options.batchId, nodeId) })
+    }
   }
 
   async function worker(): Promise<void> {
@@ -401,9 +406,10 @@ export async function runGenerationNodesBatch(
       if ((await waitForQueueGate(options.batchId)) === 'stop') { skipRemaining(); break }
       if (readQueueGate(options.batchId) !== 'go') continue
       if (cursor >= queue.length) break
+      bringNextQueuedForward(options.batchId, queue, cursor)
       const nodeId = queue[cursor++]!
       // 闸二：这一个被单独取消了 → 直接跳过。**零 vendor 调用零扣费**，这就是「取消不产生费用」的兑现处。
-      if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); continue }
+      if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: droppedBecause(options.batchId, nodeId) }); continue }
       try {
         let ready = false
         let stopped = false
@@ -414,10 +420,10 @@ export async function runGenerationNodesBatch(
           if (gate === 'stop') { skipped.push({ nodeId, because: 'stopped' }); skipRemaining(); stopped = true; break }
           if (gate === 'pause') {
             if ((await waitForQueueGate(options.batchId)) === 'stop') { skipped.push({ nodeId, because: 'stopped' }); skipRemaining(); stopped = true; break }
-            if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); break }
+            if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: droppedBecause(options.batchId, nodeId) }); break }
             continue
           }
-          if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: 'stopped' }); break }
+          if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: droppedBecause(options.batchId, nodeId) }); break }
           if (openRuns.length) {
             skipped.push({ nodeId, because: openRuns.some(run => run.reason === 'unretrieved') ? 'confirmation-required' : 'already-running' })
             if (options.batchId) useGenerationQueueStore.getState().markSettled(options.batchId, nodeId, 'cancelled', { countsTowardBrake: false })
@@ -497,6 +503,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
   if (!project) return 'unavailable'
   const preparingKey = `${project.binding.projectId}\u0000${nodeId}`
   if (preparingSingleGeneration.has(preparingKey)) return 'nothing-to-run'
+  if (isHeldByItsBatch(nodeId, opts)) return 'nothing-to-run'
   const intent = Symbol()
   preparingSingleGeneration.set(preparingKey, intent)
   const ready = (preparing = false) => {
