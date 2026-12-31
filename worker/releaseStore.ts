@@ -7,8 +7,8 @@
  */
 import { parseByteRange } from "./byteRange";
 
-export type StoredObject = { size: number; checksums: { sha256?: ArrayBuffer } };
-export type StoredBody = StoredObject & { body: ReadableStream<Uint8Array>; etag: string; text(): Promise<string> };
+export type StoredObject = { size: number; etag: string; checksums: { sha256?: ArrayBuffer } };
+export type StoredBody = StoredObject & { body: ReadableStream<Uint8Array>; text(): Promise<string> };
 export interface ReleaseBucket {
   head(key: string): Promise<StoredObject | null>;
   get(key: string, options?: { range?: { offset: number; length: number } }): Promise<StoredBody | null>;
