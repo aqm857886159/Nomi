@@ -31,7 +31,7 @@ import { settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
 import i18n from '../../../../i18n'
 import type { RowActionContext } from './storyboardRowActions'
-import type { StoryboardRowRuntime } from './storyboardRowStatus'
+import type { deriveStoryboardBatch, StoryboardRowRuntime } from './storyboardRowStatus'
 
 type CreateNodesResult = { createdNodeIds?: string[]; clientIdToNodeId?: Record<string, string> }
 
@@ -157,6 +157,7 @@ export function resolveStoryboardBatchPlanMode(
   plan: StoryboardPlan,
   designId: string,
   runnable: readonly StoryboardRowRuntime[],
+  excluded: ReturnType<typeof deriveStoryboardBatch>['excluded'],
   t: (key: string, params?: Record<string, unknown>) => string,
 ): { firstFramesOnly: boolean; generateLabel: string; summary?: { images: number; videos: number } } {
   const videoShots = plan.shots.filter((shot) => shot.shotKind !== 'image')
@@ -164,6 +165,15 @@ export function resolveStoryboardBatchPlanMode(
   const pendingFirstFrameCount = filmFirstFrameOn ? rowsNeedingOpeningFrame({ designId }, runnable).length : 0
   if (filmFirstFrameOn && pendingFirstFrameCount > 0) {
     return { firstFramesOnly: true, generateLabel: t('storyboardEditor.batch.generateFirstFrames', { count: pendingFirstFrameCount }) }
+  }
+  // 没有可发的就不写数（钮同时是灰的）。缺参考、可找回的还欠着，不能说「在生成」或「已生成」。
+  if (runnable.length === 0) {
+    const owed = excluded.missingRequired + excluded.recoverable
+    const busy = excluded.generating + excluded.queued
+    return {
+      firstFramesOnly: false,
+      generateLabel: t(owed > 0 ? 'storyboardEditor.footer.generateRemaining' : busy > 0 ? 'storyboardEditor.batch.allBusy' : 'storyboardEditor.batch.allDone'),
+    }
   }
   // pendingFrameCount 已按发送范围排除了有结果的图和换模型后「这次不发」的图。单图镜也可能需要补图。
   const pending = runnable.reduce((sum, row) => sum + (row.exec.pendingFrameCount ?? 0), 0)

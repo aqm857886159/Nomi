@@ -190,7 +190,7 @@ export function BatchFooter({ phase, width }: { phase: FooterPhase; width: numbe
         <StoryboardBatchButton
           onGenerate={NOOP}
           disabled={phase !== 'idle' && phase !== 'stopped'}
-          label={t('storyboardEditor.batch.generateRemaining', { shots: t('storyboardEditor.shotCount', { count: phase === 'done' ? 0 : phase === 'stopped' ? 4 : 6 }) })}
+          label={phase === 'done' ? t('storyboardEditor.batch.allDone') : t('storyboardEditor.batch.generateRemaining', { shots: t('storyboardEditor.shotCount', { count: phase === 'stopped' ? 4 : 6 }) })}
         />
       </div>
       <StoryboardPlanEditorFooter
