@@ -640,7 +640,7 @@ export function renderScoresSection({
   }
 
   const resList = comparedModels.map((m) => {
-    const top = resolutionsOfFn(m).at(-1) ?? (m.slug === 'magi-2' ? '1080p' : null)
+    const top = resolutionsOfFn(m).at(-1)
     return top ? top.toUpperCase() : null
   })
   if (resList.some(Boolean)) {

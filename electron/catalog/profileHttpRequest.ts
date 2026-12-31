@@ -10,6 +10,7 @@
 // raw-vendor-send 名单（方向检查 `docs/engineering/direction-checks/2026-11-09-reference-assembly-boundary.md`）。
 
 import { authHeaders, buildTemplateContext, buildHttpRequest, type AuthType, type JsonRecord } from "../ai/requestPipeline";
+import { desktopT } from "../desktopStrings";
 import { getDesktopTwoLetterLanguage } from "../desktopLocale";
 import { requestJson } from "../vendor/vendorHttp";
 import { vendorAuthSpec } from "./vendorAuthSpec";
@@ -274,7 +275,7 @@ export function prepareGenerationRequest(input: {
     modeId || customCall?.declared?.id,
   );
   const label = input.residueLabel ?? `${model.modelKey}/${modeId || "-"}`;
-  const { extras, checkedVideoMode } = prepareHeadlessTaskParams(
+  const { extras, checkedVideoMode, maxPromptCharacters } = prepareHeadlessTaskParams(
     assertNoReferenceResidueBeforeSend(input.request.extras, label, input.request.kind),
     referenceSelection,
     mapping?.create?.defaultParams,
@@ -284,6 +285,9 @@ export function prepareGenerationRequest(input: {
   const prompt = typeof input.request.prompt === "string"
     ? projectOutboundPrompt(input.request.prompt, extras)
     : input.request.prompt;
+  if (maxPromptCharacters && typeof prompt === "string" && Array.from(prompt).length > maxPromptCharacters) {
+    throw new Error(desktopT("modeInput.promptLimit", { max: maxPromptCharacters }));
+  }
   return {
     vendor,
     model,

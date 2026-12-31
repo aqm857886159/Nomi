@@ -33,10 +33,11 @@ describe('every priced image and video template key is classified for price quot
       expect(classifyPriceKey('any', key), key).toBe('query')
     }
   })
-  it('ignores only the four verified mode options across the image-to-video templates', () => {
+  it('ignores only the verified mode options across the image-to-video templates', () => {
     const ignored = new Set([
       'wan3.0-video/generation_type',
       'wan3.0-video-prime/generation_type',
+      'magi-2.5/omni_reference_task_type',
       'magi-2/omni_reference_task_type',
       'seedance-2-6/omni_reference_task_type',
     ])

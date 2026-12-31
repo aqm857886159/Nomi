@@ -14,6 +14,7 @@ export type VendorPriceQuery = {
   durationSec?: number; count: number; referenceCount: number; hasAudio?: boolean; hasVideoInput?: boolean;
   /** 仅当请求体真带视频参考（非纯音频参考）时为真；省略时回落到 hasVideoInput。 */
   hasVideoReference?: boolean;
+  referenceVideoDurations?: number[];
   flags?: Readonly<Record<string, boolean>>;
   /** 已知有未计价的输出选项，只允许显示基础档。 */
   assumedOptions?: true;

@@ -5044,6 +5044,63 @@
       }
     },
     {
+      "slug": "magi-2-5",
+      "canonicalId": "magi-2.5",
+      "label": "MAGI-2.5",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "magi-2.5"
+      ],
+      "family": "magi",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "firstlast",
+          "character"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "图生视频",
+          "全能参考"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 50,
+          "video_ref": 10,
+          "audio_ref": 10
+        },
+        "resolutions": [
+          "1080p"
+        ],
+        "aspectRatios": [
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4",
+          "21:9",
+          "auto"
+        ],
+        "durationSeconds": {
+          "min": 4,
+          "max": 30
+        },
+        "audio": true,
+        "variants": []
+      }
+    },
+    {
       "slug": "magi-2",
       "canonicalId": "magi-2",
       "label": "MAGI-2",
@@ -5080,7 +5137,9 @@
           "video_ref": 5,
           "audio_ref": 5
         },
-        "resolutions": [],
+        "resolutions": [
+          "1080p"
+        ],
         "aspectRatios": [
           "16:9",
           "9:16",

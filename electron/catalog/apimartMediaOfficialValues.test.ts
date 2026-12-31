@@ -135,6 +135,7 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "grok-imagine-1.5-video": { size: ["16:9", "9:16", "1:1", "3:2", "2:3"], quality: ["480p", "720p"], duration: { min: 6, max: 30 } },
   "kling-v4": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], resolution: ["720p", "1080p"], duration: { min: 3, max: 30 }, audio_setting: ["auto", "origin"] },
   // MAGI-2（videos/magi-2/generation，2026-12-10）：文生/参考六档、图生五档加 auto（不收 21:9）；时长 4–30；enhance_prompt auto(省略)|true|false；seed 0..2147483647。
+  "magi-2.5": { aspect_ratio: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"], duration: { min: 4, max: 30 }, seed: { min: 0, max: 2147483647 } },
   "magi-2": { aspect_ratio: ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9", "auto"], duration: { min: 4, max: 30 }, enhance_prompt: ["auto", "true", "false"], seed: { min: 0, max: 2147483647 } },
   // HappyWan / Prime（videos/happywan/generation，2026-12-10）：两档同一组取值。比例含 adaptive 与 21:9；清晰度大写 P；时长 2–45。
   "happywan": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p"], duration: { min: 2, max: 45 } },

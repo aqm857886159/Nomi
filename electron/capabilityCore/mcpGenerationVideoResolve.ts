@@ -232,7 +232,7 @@ export function normalizeVideoCandidate(
   if (!selected) return candidate;
   let mode = videoModeForCandidate(selected.candidate, selected.videoCandidate);
   // 仅明确声明零素材的自动方式可按画布同一路径落文生。带素材、待交锚点或已封合同不重选。
-  if (mode.attachmentLimits?.minCount === 0 && !candidate.references.length && !extraReferences.length && !candidate.sealedContractHash) {
+  if (mode.minReferences === 0 && !candidate.references.length && !extraReferences.length && !candidate.sealedContractHash) {
     // 只写图生任务的空占位不能因本次推断被写成明选，下一次归一仍要等素材。
     if (!candidate.modeId?.trim() && !statedMode({ modes: [mode] }, candidate.mode)) return selected.candidate;
     const archetype = { ...selected.videoCandidate.archetype, modes: effectiveVideoModes(selected.videoCandidate) };
