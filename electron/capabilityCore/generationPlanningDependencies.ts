@@ -1,3 +1,4 @@
+import type { CanvasLedger } from "./canvasLedger";
 import type { PlanCandidate, ExecutionContractV1, compileExecutionContract } from "./executionContract";
 import type { GenerationAuthorizationPreparation, GenerationOperation, GenerationOperationStore } from "./generationOperationTypes";
 import type { GenerationCallCatalog, LiveGenerationRegistry } from "./liveGenerationRuntime";
@@ -90,6 +91,8 @@ export type GenerationPlanningCoreDependencies = {
   ) => Pick<import("../productionRun/productionRunTypes").ProductionRun, "status" | "origin" | "budget" | "gates" | "artifacts"> | null | undefined;
   /** 已经排在时间轴上的画布镜头：它们不用再「排上去」。 */
   nodesOnTimeline?: (projectId: string) => ReadonlySet<string>;
+  /** 画布上每一笔生成现在怎样、把没发的停下。文稿分镜的查和停只从这里读（`storyboardRuns`）。 */
+  canvasLedger?: CanvasLedger;
 };
 
 /** 目录给的那几样：宿主不许自己递，只能经 `catalog.openCall()` 一起来，保证同一版。 */

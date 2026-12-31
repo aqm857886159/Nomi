@@ -11,8 +11,9 @@ import type {
 } from '../generationCanvas/model/generationCanvasTypes'
 import { finalsMadeFrom, sampleExpiry, sampleFactsOf, sampleFinalRetryOf, type SampleExpiry, type SampleFinalRequest } from '../generationCanvas/model/sampleFacts'
 import { regionEditLandedSince } from '../generationCanvas/regionEdit/regionEditRuns'
+import { waitsForProvider } from '../generationCanvas/model/progressView'
 import { taskCancelRoute } from '../generationCanvas/model/taskCancelRoute'
-import type { GenerationQueueBatch, GenerationQueueEntry, OneOffRun } from '../generationCanvas/runner/generationQueueStore'
+import { queueRunRecordId, type GenerationQueueBatch, type GenerationQueueEntry, type OneOffRun } from '../generationCanvas/runner/generationQueueStore'
 import {
   TASK_CENTER_GROUPS,
   type GenerationTaskCenterProjection,
@@ -77,11 +78,12 @@ function isSameLocalDay(timestamp: number | undefined, now: number): boolean {
 
 export function generationRowState(
   entry: GenerationQueueEntry,
-  node: Pick<GenerationCanvasNode, 'status' | 'result' | 'history' | 'runs'> | undefined,
+  node: Pick<GenerationCanvasNode, 'status' | 'result' | 'history' | 'runs' | 'progress'> | undefined,
   isLatestForNode: boolean,
 ): { group: TaskCenterGroup; outcome?: TaskCenterOutcome; recoverable: boolean } {
   const nodeStatus: GenerationNodeStatus | undefined = node?.status
-  if (entry.state === 'running') return { group: 'running', recoverable: false }
+  // 轮到了、供应商却忙着没收：创作者看它还是在排队，能取消。
+  if (entry.state === 'running') return { group: waitsForProvider(node, entry.runRecordId) ? 'queued' : 'running', recoverable: false }
   if (entry.state === 'queued') return { group: 'queued', recoverable: false }
   if (entry.state === 'error' && isLatestForNode) {
     if (nodeStatus === 'recoverable') return { group: 'attention', outcome: 'error', recoverable: true }
@@ -277,13 +279,12 @@ export function matchRunForEntry(
   isLatestEntryForNode: boolean,
 ): GenerationNodeRunRecord | undefined {
   if (!node?.runs?.length || entry.state === 'queued') return undefined
-  const explicitId = batches[entry.batchId]?.canvasRunRecordIds?.[entry.nodeId]
+  // 有自己的号就只认自己那条：没被收下就停掉的不留记录，不能拿上一条「可找回」顶替。
+  const explicitId = queueRunRecordId(batches[entry.batchId], entry)
   if (explicitId) {
     const exact = node.runs.find((run) => run.id === explicitId && !matchedRunIds.has(run.id) && !isProductionRunRecord(run))
-    if (exact) {
-      matchedRunIds.add(exact.id)
-      return exact
-    }
+    if (exact) matchedRunIds.add(exact.id)
+    return exact
   }
   const entryDraft = entry.draftTaskId ?? ''
   const entryEditedFrom = entry.regionEdit?.source.resultId ?? ''

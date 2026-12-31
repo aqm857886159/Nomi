@@ -33,6 +33,7 @@ const SCANNED = [
   'electron/capabilityCore/semanticGenerationCandidate.ts',
   'electron/capabilityCore/generationTransportAdapters.ts',
   'electron/capabilityCore/generationShotCandidateFacts.ts',
+  'electron/capabilityCore/storyboardRuns.ts',
 ]
 
 /**
