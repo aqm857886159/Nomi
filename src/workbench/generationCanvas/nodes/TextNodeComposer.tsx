@@ -12,6 +12,7 @@
  *   · 模型默认「跟随 Agent 的模型」（节点上没选文本模型 = 运行时用 Agent 的文本大脑，见 textActions），也可以手动换。
  */
 import { useGenerationNodeActivity } from '../components/canvasProductionScope'
+import { jumpQueuedNode, useQueuedSendState } from '../runner/queueJump'
 import { userFailureText } from '../../observability/userText'
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import { getCatalogStoreState, isCatalogRowPaused, subscribeCatalogStore } from '../../../config/modelCatalogCache'
@@ -140,7 +141,10 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   const status = node.status || 'idle'
   // 改字、换模型、挂参考只看卡上的状态（排队时改了字，那一镜的同意会收回）；能不能再发一次连排队也算。
   const running = status === 'queued' || status === 'running'
-  const { busy: sendBusy } = useGenerationNodeActivity(node)
+  const { busy, queued } = useGenerationNodeActivity(node)
+  const queuedSend = useQueuedSendState(queued ? node.id : undefined)
+  const sendBusy = busy && queuedSend !== 'send'
+  const jump = queuedSend === 'jump'
   const explicitMode = chosenTextGenMode(node)
   const activePreset = readTextProcessPreset(meta)?.id
 
@@ -352,12 +356,12 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
               data-bar-segment="generate"
               data-text-composer="send"
               className={cn(GENERATE_BUTTON_CLASS, 'h-7 w-7')}
-              aria-label={t('generationCommon.textProcess.send')}
-              title={pausedReason}
-              disabled={!canSend}
-              onClick={(event) => { event.stopPropagation(); runInstruction() }}
+              aria-label={jump ? `${t('generationCommon.queueJump.card')}。${t('generationCommon.queueJump.hint')}` : t('generationCommon.textProcess.send')}
+              title={jump ? t('generationCommon.queueJump.hint') : pausedReason}
+              disabled={!canSend && !jump}
+              onClick={(event) => { event.stopPropagation(); if (jump) jumpQueuedNode(nodeId); else runInstruction() }}
             >
-              {sendBusy ? '···' : <IconArrowUp size={14} stroke={1.5} aria-hidden="true" />}
+              {sendBusy && !jump ? '···' : <IconArrowUp size={14} stroke={1.5} aria-hidden="true" />}
             </button>
           )}
         </div>

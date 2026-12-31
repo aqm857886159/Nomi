@@ -3,7 +3,8 @@ import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvas
 import { shotFrameClientId, type PlanCreateNodesArgs, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
-import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
+import { isUnsettledQueueEntry, useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
+import { readQueuedSendState } from '../../../generationCanvas/runner/queueJump'
 import { confirmAndRunNode, regenerateNodeInPlace, type GenerationConfirmationGuards } from '../../../generationCanvas/runner/generationRunController'
 import type { GenerationRunOutcome } from '../../../generationCanvas/runner/generationRunOutcome'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
@@ -51,8 +52,10 @@ function frameConfirmationGuards(ctx: RowActionContext): GenerationConfirmationG
 }
 
 function isFrameNodeActive(node: GenerationCanvasNode): boolean {
+  // 排队时他改过内容（同意已收回）的不算忙：分镜行的「生成」要照常发得出去。
+  const queuedState = readQueuedSendState(node.id)
   return node.status === 'queued' || node.status === 'running'
-    || useGenerationQueueStore.getState().entries.some((entry) => entry.nodeId === node.id && (entry.state === 'queued' || entry.state === 'running'))
+    || useGenerationQueueStore.getState().entries.some((entry) => entry.nodeId === node.id && isUnsettledQueueEntry(entry) && !(queuedState === 'send' && entry.state === 'queued'))
 }
 
 async function syncFrameNodeWithPlan(

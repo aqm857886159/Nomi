@@ -365,6 +365,11 @@ export const zhGenerationCommon = {
     },
     minimapAria: '画布缩略导航',
   },
+  queueJump: {
+    shot: '先生成这镜',
+    card: '先生成这张',
+    hint: '排队中，点一下排到最前，不会多扣一次',
+  },
   observability: {
     // 错误卡的动作按钮。main = 当主按钮时的说法，alt = 降为次要小字时的说法。
     action: {
@@ -2626,6 +2631,11 @@ export const enGenerationCommon = {
       toolbarDownloadSaved_other: 'Downloaded {{count}} results',
     },
     minimapAria: 'Canvas minimap navigation',
+  },
+  queueJump: {
+    shot: 'Generate this shot first',
+    card: 'Generate this one first',
+    hint: 'Queued. Click to move it to the front. You won’t be charged twice',
   },
   observability: {
     action: {

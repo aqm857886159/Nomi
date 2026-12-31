@@ -40,9 +40,10 @@ import {
   droppedBecause,
   isEntryCancelled,
   readQueueGate,
-  useGenerationQueueStore,
+  nextQueuedNodeId, useGenerationQueueStore,
   waitForQueueGate,
 } from './generationQueueStore'
+import { readQueuedSendState } from './queueJump'
 // 错误分类(classifyGenerationError)已抽到 observability/classifyError(人话叶子层,生成域+对话域共用);
 // 这里 re-export 保持 NodeErrorReport / classifyGenerationError.test 等既有 import 不破。
 export { classifyGenerationError } from '../../observability/classifyError'
@@ -405,6 +406,9 @@ export async function runGenerationNodesBatch(
       if ((await waitForQueueGate(options.batchId)) === 'stop') { skipRemaining(); break }
       if (readQueueGate(options.batchId) !== 'go') continue
       if (cursor >= queue.length) break
+      // 「取下一个」只看队列的先后（他点过「先生成这镜」就排在前面）；队列里没有的（已取消的）按原顺序走到。
+      const next = nextQueuedNodeId(options.batchId, queue.slice(cursor))
+      if (next) queue.splice(cursor, 0, ...queue.splice(queue.indexOf(next, cursor), 1))
       const nodeId = queue[cursor++]!
       // 闸二：这一个被单独取消了 → 直接跳过。**零 vendor 调用零扣费**，这就是「取消不产生费用」的兑现处。
       if (isEntryCancelled(options.batchId, nodeId)) { skipped.push({ nodeId, because: droppedBecause(options.batchId, nodeId) }); continue }
@@ -501,6 +505,9 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
   if (!project) return 'unavailable'
   const preparingKey = `${project.binding.projectId}\u0000${nodeId}`
   if (preparingSingleGeneration.has(preparingKey)) return 'nothing-to-run'
+  // 这一镜还在排队、同意也还在：发它的是原来那一批。键盘、别的入口走到这里也不另发一次。
+  const held = readQueuedSendState(nodeId)
+  if (!opts.rerun && !opts.sampleFinal && !opts.regionEdit && !opts.deferredMaterialization && (held === 'jump' || held === 'wait')) return 'nothing-to-run'
   const intent = Symbol()
   preparingSingleGeneration.set(preparingKey, intent)
   const ready = (preparing = false) => {

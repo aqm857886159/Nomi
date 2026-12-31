@@ -107,7 +107,7 @@ function createBatchId(): string {
   return `batch-${Date.now().toString(36)}-${batchSeq}`
 }
 
-type GenerationQueueState = {
+export type GenerationQueueState = {
   entries: GenerationQueueEntry[]
   batches: Record<string, GenerationQueueBatch>
   /** 登记整个计划（含后续波次）→ 这就是「排队可见」的全部秘密。返回 batchId。 */
@@ -132,6 +132,8 @@ type GenerationQueueState = {
   cancelBatchRemaining: (batchId: string) => number
   resumeBatch: (batchId: string) => void
   finishBatch: (batchId: string) => void
+  /** 排队中的这一镜挪到它那一批、那一波还没发的最前面。派发和「前面 N 个」都按这个先后。 */
+  moveToFront: (nodeId: string) => void
 }
 
 export const useGenerationQueueStore = create<GenerationQueueState>()((set, get) => ({
@@ -232,6 +234,17 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
     const batch = get().batches[batchId]
     const runRecordId = target && !isSettledState(target.state) ? queueRunRecordId(batch, target) : undefined
     if (batch && runRecordId) withdrawCanvasShots({ projectId: batch.projectId, runRecordIds: [runRecordId], by: 'removed' })
+  },
+
+  moveToFront: (nodeId) => {
+    set((state) => {
+      const entry = state.entries.find((each) => each.nodeId === nodeId && each.state === 'queued')
+      if (!entry) return state
+      const rest = state.entries.filter((each) => each !== entry)
+      const first = rest.findIndex((each) => each.batchId === entry.batchId && each.waveIndex === entry.waveIndex && each.state === 'queued')
+      if (first < 0) return state
+      return { entries: [...rest.slice(0, first), entry, ...rest.slice(first)] }
+    })
   },
 
   cancelBatchRemaining: (batchId) => {
@@ -335,6 +348,11 @@ export function beginSingletonBatch(nodeId: string, projectId: string, run?: One
 /** 这一条还没了结：在排队，或正在跑。 */
 export function isUnsettledQueueEntry(entry: Pick<GenerationQueueEntry, 'state'>): boolean {
   return entry.state === 'queued' || entry.state === 'running'
+}
+
+/** 这一批接下来发哪一个：调用方手里还没发的这几个里，按队列现在的先后挑第一个在排队的。 */
+export function nextQueuedNodeId(batchId: string | undefined, nodeIds: readonly string[]): string | undefined {
+  return useGenerationQueueStore.getState().entries.find((entry) => entry.batchId === batchId && entry.state === 'queued' && nodeIds.includes(entry.nodeId))?.nodeId
 }
 
 /** 该节点当前是否「已排队但还没开跑」——画布节点据此显示「排队中」。 */

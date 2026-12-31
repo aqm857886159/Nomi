@@ -13,6 +13,7 @@ import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { compactHeadlineParts, fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
+import { useQueuedSend } from './useQueuedSend'
 import { COMPOSER_HUD_SINGLE_LINE_MIN_WIDTH, COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
 import { useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import ModelPicker, { type ModelPickerLeadingOption } from '../../common/ModelPicker'
@@ -22,11 +23,14 @@ import { revealInScrollParent, useParameterPanelPlacement } from './parameterPan
 import type { ParameterNotice } from './controls/ParameterControlBody'
 import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl, InlineParameterPanelSurface } from './InlineParameterBarParts'
 
+export type InlineSendConfig = NonNullable<ComposerFooterSlots['send']>
+
 function stripSendDisabledTarget(
   send: NonNullable<ComposerFooterSlots['send']>,
 ): React.ComponentProps<typeof ComposerSendButton> {
-  const { disabledTarget, ...rest } = send
+  const { disabledTarget, queue, ...rest } = send
   void disabledTarget
+  void queue
   return rest
 }
 
@@ -126,6 +130,8 @@ export type ComposerFooterSlots = {
   send?: React.ComponentProps<typeof ComposerSendButton> & {
     /** 禁用原因为模型不可用时指到左侧模型钮：悬停高亮、点击聚焦模型钮，模型钮本身也挂上这句原因。 */
     disabledTarget?: 'model'
+    /** 这颗钮发的是哪张卡：它在排队时，钮换成「先生成这镜」/「排队中」（`useQueuedSend`）。`shot` = 是分镜里的一镜。 */
+    queue?: { nodeId: string; shot: boolean }
   }
   /** 未连模型时最右「连接模型」主按钮的悬停说明（O1a-canvas entry.composer-connect）。 */
   connectTooltip?: string
@@ -161,9 +167,11 @@ export default function InlineParameterBar({
   summaryOverride, wrap = false, summaryParts, summaryIcon, summaryStatic = false, summaryBoardAnchor,
   controlNotices, modeMenu, modeChoices, activeModeId = '', modeLabel, onModeSelect,
   leadingModelOption, forceLeadingModelSelected = false, savedModel, modelMenuHeading, modelChipBoardAnchor, modelGroupLabels,
-  panelFooter, footer,
+  panelFooter, footer: hostFooter,
 }: InlineParameterBarProps): JSX.Element {
   const { t } = useTranslation()
+  const send = useQueuedSend(hostFooter?.send)
+  const footer = hostFooter && { ...hostFooter, send }
   // 去重选择 view-model（hook 必须在任何早返回前调用）。
   const modelSelect = useDedupedModelSelect(
     modelOptions, selectedModelOption?.value || '', onModelChange, selectedModelOption?.vendor, modelGroupLabels, variantMenu,
