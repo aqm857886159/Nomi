@@ -16,7 +16,7 @@ import { app } from 'electron'
 import { mainWindowPhase, revealMainWindow } from '../mainWindowPresence'
 import type { RpcServerHandle } from './rpcServer'
 import { setImmediate as yieldToMain } from 'node:timers/promises'
-import { ensureToken } from './security'
+import { ensureCapabilitySigningKey, ensureToken } from './security'
 import { clearInstanceAdvertisement, writeInstanceAdvertisement } from './lockfile'
 import { HEARTBEAT_INTERVAL_MS, type InstanceAdvertisement } from './instanceAdvert'
 import { getProjectLocationState, getWorkspaceRepositoryDeps } from '../runtimePaths'
@@ -62,7 +62,7 @@ import { canvasProviderId, canvasTransportProviders, lazyCanvasTransport } from 
 import { quoteSpendLine } from '../ai/onboarding/vendorPricePreview'
 import { readCatalog } from '../catalog/catalogStore'
 import { ledgerShotPriceOf } from '../productionRun/shotPricing'
-export { canvasOpenRuns, decideCanvasResend, consentCanvasShots, submitCanvasShot, pollCanvasShot, releaseCanvasShot, withdrawCanvasShots, releaseCanvasShotSender } from './appIntegrationCanvasShot'
+export { canvasOpenRuns, canvasGenerationQueue, decideCanvasResend, consentCanvasShots, submitCanvasShot, pollCanvasShot, releaseCanvasShot, withdrawCanvasShots, releaseCanvasShotSender } from './appIntegrationCanvasShot'
 // 付费卡的四个动作住在它自己的模块里（这里只装配）。main.ts 的 IPC 经能力核门面转调，所以门面要露出这四个名字。
 export { handOverPendingSpendShots, discardPendingSpendConfirmation, removePendingSpendShot, restorePendingSpendShot } from './appIntegrationSpendConfirm'
 import { repairStaleMcpConfigs } from './mcpConfig'
@@ -368,10 +368,14 @@ export async function startCapabilityCore(
       resolveProjectRoot: (projectId) => resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps()),
       receipts: defaults.approvalReceiptAuthority!,
       providers: canvasProviders,
+      canvasApprovalKey: () => ensureCapabilitySigningKey("canvas-batch-approval"),
       buildSubmission,
       // 回包只经唯一解析认：认不得的挡住原因按挡处理（fail-closed），不再白名单过滤成「放行」
       previewBlock: async (projectId, nodeId) => parseDirectorPreviewBlockReply(await requestRenderer('director.preview-blocks', { projectId, nodeIds: [nodeId] }, 10_000)),
-      quote: (input) => ledgerShotPriceOf(quoteSpendLine(input, readCatalog("shared")).price),
+      quote: (input) => {
+        const line = quoteSpendLine(input, readCatalog("shared"))
+        return { ...ledgerShotPriceOf(line.price), line }
+      },
       observe: observeSingleShotRun,
       notifySettled: (notice) => requestRenderer(CANVAS_SHOT_SETTLED_OP, notice, 60_000),
       notifyWithdrawn: (notice) => requestRenderer(CANVAS_SHOTS_WITHDRAWN_OP, notice, 10_000),

@@ -21,6 +21,7 @@ it("uses one dispatch identity and one provider set from approval through paid s
   const execute = vi.fn(async () => ({ id: "task-1", kind: "text_to_image", status: "queued" as const, assets: [] }));
   const providers = vi.fn(() => [createCanvasTransportProvider("acme", { execute, fetchResult: async () => { throw Error("no poll"); } })]);
   const runs = createCanvasShotRuns({
+    canvasApprovalKey: () => Buffer.from("test-canvas-key"),
     service, receipts, providers, readProject,
     resolveProjectRoot: () => root,
     previewBlock: async () => null,

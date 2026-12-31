@@ -105,6 +105,7 @@ export function setupCanvasShots(options: {
   const settled: CanvasShotSettledNotice[] = [];
   const withdrawnNotices: CanvasShotsWithdrawnNotice[] = [];
   const runs = createCanvasShotRuns({
+    canvasApprovalKey: () => Buffer.from("test-canvas-key"),
     service,
     readProject: options.readProject ?? (() => ({ id: CANVAS_TEST_PROJECT, immutableProjectUuid: "uuid-1", projectGeneration: 1, revision: 3 }) as unknown as WorkspaceProjectRecordV2),
     resolveProjectRoot: () => root,

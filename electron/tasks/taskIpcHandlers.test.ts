@@ -6,7 +6,7 @@ import { canvasOpenRuns as readCoreRuns } from "../capabilityCore/canvasShotRunA
 import { LocalTaskJobs, withTaskOwner } from "./localTaskJobs";
 
 type Sender = EventEmitter & { id: number };
-type Handler = (event: { sender: Sender }, payload?: unknown) => unknown;
+type Handler = (event: { sender: Sender; senderFrame?: { routingId: number; origin: string } }, payload?: unknown) => unknown;
 type QuitEvent = { preventDefault: () => void };
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, Handler>(), quitHandler: undefined as undefined | ((event: QuitEvent) => void),
@@ -177,9 +177,26 @@ describe("canvas batch consent and withdrawal", () => {
     const { consentCanvasShots } = core();
     const approved = { requests: [{ kind: "text_to_image", prompt: "雨夜", extras: { modelKey: "m", projectId: "project-a", nodeId: "node-1" } }], awaits: [] };
     const shot = { nodeId: "node-1", runRecordId: "r1", vendor: "acme", approved, senderId: 999 };
-    await expect(call("canvas-consent", sender(51), { projectId: "project-a", shots: [shot], senderId: 999 })).resolves.toEqual({ runIds: ["canvas-r1"] });
-    expect(consentCanvasShots).toHaveBeenCalledWith({ projectId: "project-a", senderId: 51, shots: [{ nodeId: "node-1", runRecordId: "r1", vendor: "acme", approved }] });
+    const event = { sender: sender(51), senderFrame: { routingId: 22, origin: "app://nomi" } };
+    const payload = { projectId: "project-a", shots: [shot], senderId: 999, gesture: { webContentsId: 999, frameId: 3, origin: "other" } };
+    await expect(mocks.handlers.get("nomi:tasks:canvas-consent")!(event, payload)).resolves.toEqual({ runIds: ["canvas-r1"] });
+    expect(consentCanvasShots).toHaveBeenCalledWith({
+      projectId: "project-a", senderId: 51, gesture: { webContentsId: 51, frameId: 22, origin: "app://nomi" },
+      shots: [{ nodeId: "node-1", runRecordId: "r1", vendor: "acme", approved }],
+    });
     expect(mocks.guard).toHaveBeenCalled();
+  });
+
+  it("reads only the trusted project's queue without forwarding mutations", async () => {
+    const snapshot = { batches: [], entries: [] };
+    const canvasGenerationQueue = vi.fn(() => snapshot);
+    registerTaskIpcHandlers(async () => ({}) as Runtime, async () => ({ canvasGenerationQueue }) as never);
+    await expect(call("canvas-queue", sender(54), { projectId: "p", cancel: true })).resolves.toEqual(snapshot);
+    expect(canvasGenerationQueue).toHaveBeenCalledWith({ projectId: "p" });
+    await expect(call("canvas-queue", sender(54), { projectId: " " })).rejects.toThrow("invalid");
+    mocks.guard.mockImplementationOnce(() => { throw new Error("untrusted"); });
+    await expect(call("canvas-queue", sender(54), { projectId: "p" })).rejects.toThrow("untrusted");
+    expect(canvasGenerationQueue).toHaveBeenCalledOnce();
   });
 
   it("consent refuses an empty card or a shot without its identity: nothing is opened", async () => {

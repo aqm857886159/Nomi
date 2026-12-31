@@ -43,6 +43,8 @@ describe.skipIf(!enabled)("canvas shot repository work (NOMI_PERF=1)", () => {
       const worker = async () => {
         for (let shot = queue.shift(); shot; shot = queue.shift()) {
           await setup.take(shot.nodeId, shot.runRecordId);
+          // Accepted tasks retain their batch slot until the normal worker polls the result.
+          await setup.runs.poll({ projectId: CANVAS_TEST_PROJECT, runRecordId: shot.runRecordId, senderId: setup.senderId });
         }
       };
       await Promise.all(Array.from({ length: 6 }, worker));

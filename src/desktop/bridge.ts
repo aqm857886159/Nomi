@@ -22,6 +22,7 @@ import type { DesktopProductionRunBridge } from './productionRunBridgeTypes'
 import type { CanvasReadSurfaceBridge } from '../../electron/shared/surfacePortBinding'
 import type { CapabilityApplyOutcome } from '../../electron/shared/capabilityApplyReply'
 import type { CanvasAdmission } from '../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasGenerationQueueSnapshot } from '../../electron/shared/canvas/canvasGenerationQueue'
 import type { LegacyUploadReceipt } from '../../electron/shared/canvas/canvasLegacyUpload'
 import type { CanvasRecoveryEvent } from '../../electron/shared/canvas/canvasRecoveryEvent'
 import type { CanvasScopeStamp } from '../../electron/shared/canvas/canvasNodeScopeSnapshot'
@@ -271,6 +272,7 @@ export type DesktopBridge = DesktopMediaBridge &
     canvasSubmit?: (payload: { projectId: string; nodeId: string; runRecordId: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp } & ({ vendor: string; request: unknown; quoteId?: string; resendDecisionId?: string } | { fill: ApprovedRequestFill })) => Promise<unknown>
     canvasPoll?: (payload: { projectId: string; runRecordId: string; transient?: boolean }) => Promise<unknown>
     canvasOpenRuns?: (payload: { projectId: string; nodeId?: string }) => Promise<CanvasAdmission[]>
+    canvasGenerationQueue?: (payload: { projectId: string }) => Promise<CanvasGenerationQueueSnapshot>
     /** 「我想再发一次」：要不要问、放行哪几笔由主进程定；渲染层只报意图和身份。 */
     canvasResendDecide?: (payload: CanvasResendDecidePayload) => Promise<CanvasResendDecision>
     canvasRelease?: (payload: CanvasReleasePayload) => Promise<void>

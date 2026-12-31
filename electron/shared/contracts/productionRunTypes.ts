@@ -516,6 +516,8 @@ export type ProductionRunOrigin = {
   nodeId?: string;
   sourceDocument?: { documentId: string; revision: number; contentHash: string };
   handOverOf?: { runId: string; shotId: string };
+  /** First canvas Run on the card. Its signed sidecar binds all sibling approvals atomically. */
+  canvasBatchId?: string;
 };
 
 export type ProductionRun = {

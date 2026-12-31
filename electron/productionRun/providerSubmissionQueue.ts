@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import pLimit from "p-limit";
+import PQueue from "p-queue";
 import { retryWithBackoff } from "../shared/retryPolicy";
 import type { ProductionRun } from "./productionRunTypes";
 import type { ProductionRunRepository } from "./productionRunRepository";
@@ -26,8 +26,8 @@ export function persistLocalProviderWaiter(input: {
   }
   const latest = input.repository.read(input.projectId, input.operationId);
   const job = latest?.jobs.find((candidate) => candidate.jobId === input.jobId);
-  if (!latest || job?.status !== "authorized" || job.providerTaskId || job.providerBusyCount !== undefined) return;
-  input.patchWaiter(latest, input.jobId);
+  if (!latest || job?.status !== "authorized" || job.providerTaskId) return;
+  if (job.providerBusyCount === undefined) input.patchWaiter(latest, input.jobId);
   input.onQueued?.();
 }
 
@@ -49,15 +49,15 @@ export async function resumeProviderQueue(
   return submission.start({ projectId, operationId: runId, attempt: job.attempt, admission });
 }
 
-type ProviderLane = {
-  users: number;
-  admit: ReturnType<typeof pLimit>;
-  active: number;
-  wake?: () => void;
-  capacity: number;
-};
+type ProviderQueueControl = { beforeAttempt: () => Promise<void>; paused: () => boolean };
+const queueControl = new AsyncLocalStorage<ProviderQueueControl>();
 
-const lanes = new Map<string, ProviderLane>();
+/** The batch owns pause and withdrawal. The transport must consult it again after waiting. */
+export function withProviderQueueControl<T>(control: ProviderQueueControl, work: () => Promise<T>): Promise<T> {
+  return queueControl.run(control, work);
+}
+
+const lanes = new Map<string, { users: number; queue: PQueue }>();
 
 const providerQueuePermit = Symbol("providerQueuePermit");
 const activeQueuePermits = new WeakSet<ProviderQueuePermit>();
@@ -74,44 +74,43 @@ export async function submitWhenAvailable<T>(
   onQueued?: () => void,
   beforeWait?: () => void,
 ): Promise<T> {
-  const lane: ProviderLane = lanes.get(provider) ?? {
-    users: 0,
-    admit: pLimit(1),
-    active: 0,
-    capacity: Infinity,
-  };
+  const lane = lanes.get(provider) ?? { users: 0, queue: new PQueue() };
   lanes.set(provider, lane);
   lane.users++;
-  // p-limit v3 dequeues from the previous caller's context. Keep this shot's before-send guard.
-  const dispatch = AsyncLocalStorage.bind(submit);
+  const { queue } = lane;
+  const control = queueControl.getStore();
+  // A different shot can release the slot. Restore this shot's batch and before-send guards.
+  const dispatch = AsyncLocalStorage.bind(async () => {
+    if (control?.paused()) return;
+    const permit: ProviderQueuePermit = Object.freeze({ [providerQueuePermit]: true });
+    activeQueuePermits.add(permit);
+    try {
+      return { value: await submit(permit) };
+    } catch (error) {
+      if (error instanceof ProviderBusyError) {
+        // The rejected request still counts as pending. Keep one probe for external load.
+        queue.concurrency = Math.min(queue.concurrency, Math.max(1, queue.pending - 1));
+        onQueued?.();
+      }
+      throw error;
+    } finally {
+      activeQueuePermits.delete(permit);
+    }
+  });
   try {
-    if (lane.active + lane.admit.pendingCount >= lane.capacity) beforeWait?.();
-    return await retryWithBackoff(async () => {
-      // p-limit v3 has fixed concurrency. Serialize slot reservations only, so a
-      // smaller capacity still counts every submission already in flight.
-      await lane.admit(async () => {
-        while (lane.active >= lane.capacity) {
-          await new Promise<void>(resolve => { lane.wake = resolve; });
+    const willWait = () => queue.pending >= queue.concurrency || control?.paused();
+    let marked = willWait();
+    if (marked) beforeWait?.();
+    return await retryWithBackoff(async (attempt) => {
+      for (;;) {
+        if (control) await control.beforeAttempt();
+        if (attempt === 1 && !marked && willWait()) {
+          beforeWait?.();
+          marked = true;
         }
-        lane.active++;
-      });
-      const permit: ProviderQueuePermit = Object.freeze({ [providerQueuePermit]: true });
-      activeQueuePermits.add(permit);
-      try {
-        return await dispatch(permit);
-      } catch (error) {
-        if (error instanceof ProviderBusyError) {
-          // The rejected request did not fit. Keep one probe when all slots are external.
-          const capacity = Math.max(1, lane.active - 1);
-          lane.capacity = Math.min(lane.capacity, capacity);
-          onQueued?.();
-        }
-        throw error;
-      } finally {
-        activeQueuePermits.delete(permit);
-        lane.active--;
-        lane.wake?.();
-        lane.wake = undefined;
+        const result = await queue.add(dispatch);
+        // Paused while waiting for capacity. Give the slot back before waiting on the batch.
+        if (result) return result.value;
       }
     }, {
       retries: Infinity,

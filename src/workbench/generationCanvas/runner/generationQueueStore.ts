@@ -1,3 +1,4 @@
+import { QUEUE_BRAKE_THRESHOLD } from '../../../../electron/shared/canvas/canvasGenerationQueue'
 import type { ReadApproval } from './runProjectDelivery'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 // 生成任务队列（调度真相源）。方案：docs/plan/2026-08-02-task-center-queue.md
@@ -80,7 +81,7 @@ function clearBrakeNotification(batch: GenerationQueueBatch | undefined): void {
 }
 
 /** 连续失败几个就刹车。用户 2026-08-02 拍板：3 个。 */
-export const QUEUE_BRAKE_THRESHOLD = 3
+export { QUEUE_BRAKE_THRESHOLD }
 
 /** 已结算条目的保留上限（内存有界；进行中/排队中的永不丢）。 */
 const SETTLED_KEEP = 60

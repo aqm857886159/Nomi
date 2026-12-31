@@ -14,7 +14,8 @@ import type { GenerationAuthorizationProjectIdentity } from "../productionRun/pr
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 import { generationPresentationOutcome, planShotIds, presentationIsOpen, queuedHandOversOfClosedPresentations, shotEverSent, undecidedShotIds } from "../shared/productionGenerationPresentation";
 import { latestJobForShot, queuedForProvider } from "../shared/productionShotJobs";
-import type { CanvasConsentShot, CanvasShotRuns, CanvasShotSubmitInput, CanvasShotRequest } from "./appIntegrationCanvasShot";
+import type { CanvasConsentShot, CanvasShotGesture, CanvasShotRuns, CanvasShotSubmitInput, CanvasShotRequest } from "./appIntegrationCanvasShot";
+import type { CanvasGenerationQueueSnapshot } from "../shared/canvas/canvasGenerationQueue";
 import { installResendDecisions, type CanvasResendDecideInput } from "./canvasResendDecision";
 import type { CanvasReleasePayload, CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
 
@@ -37,6 +38,7 @@ export function consentCanvasShots(input: {
   projectId: string;
   shots: readonly CanvasConsentShot[];
   senderId: number;
+  gesture?: CanvasShotGesture;
 }): { runIds: string[] } {
   return activeRuns().consent(input);
 }
@@ -102,6 +104,11 @@ export function releaseCanvasShotSender(senderId: number): void {
 
 export function canvasOpenRuns(input: { projectId: string; nodeId?: string }): ReturnType<CanvasShotRuns["canvasOpenRuns"]> {
   return activeRuns().canvasOpenRuns(input);
+}
+
+/** A waiting approval is visible here without occupying its own node at admission. */
+export function canvasGenerationQueue(input: { projectId: string }): CanvasGenerationQueueSnapshot {
+  return activeRuns().queueSnapshot(input.projectId);
 }
 
 /** 「我想再发一次」：要不要问、放行哪几笔由主进程定（受信 IPC 进来）。 */

@@ -7856,16 +7856,16 @@
       ],
       "alternativesChecked": [
         {
-          "name": "p-limit 3.1.0",
-          "source": "https://github.com/sindresorhus/p-limit/blob/v3.1.0/index.js"
+          "name": "p-queue 10.0.0",
+          "source": "https://github.com/sindresorhus/p-queue/tree/v10.0.0"
         },
         {
           "name": "retryWithBackoff",
           "source": "electron/shared/retryPolicy.ts"
         }
       ],
-      "whyNotIntegrated": "领域约束：已复用 p-limit 排队和 retryWithBackoff 退避。只有制作流程能判断镜头仍有原授权、供应商未返回任务 ID 且镜头落点仍在，恢复提交时还须保留该镜头的发送前检查。",
-      "revisitWhen": "制作流程调度器统一支持按供应商动态限流并从原授权恢复镜头提交时合并"
+      "whyNotIntegrated": "领域约束：并发、暂停和优先级已交给 p-queue，退避复用 retryWithBackoff。只有制作流程能判断镜头仍有原授权、供应商未返回任务 ID 且镜头落点仍在，恢复提交时还须保留该镜头的发送前检查。",
+      "revisitWhen": "提交出口原生支持按供应商动态限流、撤回时中断和从原授权恢复镜头提交时合并"
     },
     {
       "id": "rename-open-project",
