@@ -19,7 +19,7 @@ import { isLocalProcessingProgressPhase } from '../../generationCanvas/model/loc
 import type { ProductionShotState } from '../../../../electron/shared/productionShotPhase'
 import { hasProductionShotCorner } from '../../generationCanvas/nodes/productionShotCorner'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
-import { formatSeconds, readDurationSeconds } from '../../generation/list/generationListMediaFacts'
+import { formatSeconds, readDurationSeconds, requestedDurationSeconds } from '../../generation/list/generationListMediaFacts'
 import { ASPECT_RATIO_META_KEYS, readAspectRatioGeometry } from '../../../../electron/shared/aspectRatioValue'
 import { progressViewOf } from '../../generationCanvas/model/progressView'
 
@@ -166,15 +166,21 @@ export function isPortraitAspect(aspect: string | null): boolean {
 /**
  * 摘要要的四样事实，从节点现读（指向元素自己的摘要行、组下方那一行、付费卡的合计摘要都读这一份）：
  * 模型显示名由调用方给（`useModelLabels`，目录异步），其余三样读节点 meta。不存、不缓存。
- * 几秒说的是哪一条，由调用方定：缺省是节点上那条片子；付费卡说的是这次要拍的，传 `requestedDurationSeconds`。
  */
-export function nodePointerSummaryFacts(node: GenerationCanvasNode | undefined, modelLabel: string, secondsOf: (node: GenerationCanvasNode) => number | null = readDurationSeconds): NodePointerSummaryInput & Readonly<{ durationSec: number | null }> {
+export function nodePointerSummaryFacts(node: GenerationCanvasNode | undefined, modelLabel: string): NodePointerSummaryInput & Readonly<{ durationSec: number | null }> {
   const geometry = ASPECT_RATIO_META_KEYS.map(key => readAspectRatioGeometry(node?.meta?.[key])).find(size => size !== null)
   const aspect = geometry ? `${geometry.width}:${geometry.height}` : null
   const execution = node ? getGenerationNodeExecutionKind(node.kind) : undefined
-  const durationSec = node && (execution === 'video' || execution === 'audio') ? secondsOf(node) : null
+  const durationSec = node && (execution === 'video' || execution === 'audio') ? readDurationSeconds(node) : null
   const resolution = typeof node?.meta?.resolution === 'string' ? node.meta.resolution : null
   return { model: modelLabel, aspect, duration: durationSec ? formatSeconds(durationSec) : null, resolution, durationSec: durationSec || null }
+}
+
+/** 花钱前那几处读的摘要：几秒是这次要拍的，不是节点上那条旧片的（重拍时两个数常常不一样）。其余同上。 */
+export function requestedSummaryFacts(node: GenerationCanvasNode | undefined, modelLabel: string): ReturnType<typeof nodePointerSummaryFacts> {
+  const facts = nodePointerSummaryFacts(node, modelLabel)
+  const durationSec = node && facts.durationSec ? requestedDurationSeconds(node) : null
+  return { ...facts, duration: durationSec ? formatSeconds(durationSec) : null, durationSec }
 }
 
 export type NodePointerSummaryInput = Readonly<{

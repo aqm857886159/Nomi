@@ -34,7 +34,7 @@ export type SpendCardShotFacts = SpendCardMoneyShot & Readonly<{
   present: boolean
   /** 卡上怎么称呼这一镜：和指向元素标题行同一个名字（分镜号「镜 02」；没有分镜号就是「镜头 N」）。 */
   shotRef: string
-  /** 摘要那几样（`nodePointerSummaryFacts`：模型显示名、比例、时长秒、清晰度）。 */
+  /** 摘要那几样（`requestedSummaryFacts`：模型显示名、比例、时长秒、清晰度）。 */
   model: string
   aspect: string | null
   durationSec: number | null
