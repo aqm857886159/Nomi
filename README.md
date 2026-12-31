@@ -4,7 +4,7 @@
   <img src="docs/assets/readme/en/cover.webp" alt="Client wants a change? Redo just that shot. A perfume ad above its timeline: in shot 3 the same bottle moves from a glacier to a volcano." width="838">
 </picture></a></p>
 
-<h1 align="center">One&nbsp;product&nbsp;photo. One&nbsp;finished&nbsp;ad.</h1>
+<h1 align="center">One&nbsp;product&nbsp;photo, one&nbsp;finished&nbsp;ad</h1>
 
 <p align="center">Make the shots on a canvas and cut them on a timeline, in&nbsp;one&nbsp;app.<br>No subscription. Pay&nbsp;only&nbsp;for&nbsp;the&nbsp;models&nbsp;you&nbsp;use.<br>Free and open source. Your films are saved on&nbsp;your&nbsp;own&nbsp;computer.</p>
 
