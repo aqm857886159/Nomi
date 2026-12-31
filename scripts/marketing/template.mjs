@@ -166,13 +166,14 @@ const QUICKSTART_GUIDE_ENTRIES = {
 
 function renderCost(content, locale) {
   const { yours, price } = content
-  const shot = homeShot('send-price', locale)
-  return `<section class="block centered" id="price" aria-labelledby="price-title">
-  <div class="wrap">
-    <h2 id="price-title">${lines(yours.titleLines)}</h2>
-    <p class="section-intro">${escapeText(yours.body)}</p>
-    <p class="section-intro">${escapeText(yours.beforeYouPay)}</p>
-    <figure class="shot send-price"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(yours.shotAlt)}" width="${shot.width}" height="${shot.height}" loading="lazy" decoding="async" /></figure>
+  return `<section class="block" id="price" aria-labelledby="price-title">
+  <div class="wrap pair">
+    <div class="words">
+      <h2 id="price-title">${lines(yours.titleLines)}</h2>
+      <p class="body">${escapeText(yours.body)}</p>
+      <p class="body">${escapeText(yours.beforeYouPay)}</p>
+    </div>
+    <figure class="shot">${shotImg(homeShot('send-price', locale), yours.shotAlt)}</figure>
   </div>
 </section>
 <section class="block" aria-labelledby="same-models-title">

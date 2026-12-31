@@ -35,7 +35,7 @@ const zhCN = {
   titleEmphasis: '生成费直接付给模型平台',
   lede: '我们不加价，也不经手。APIMart、Kie、火山方舟、魔搭，或你电脑上的 ComfyUI，接哪家都行。',
   tableTitle: '模型单价，以 APIMart 为例',
-  tableIntro: '一条片子花多少，看你选什么模型、多清、重做几次。能估价的模型，点生成之前按钮上会写这次大约花多少。',
+  tableIntro: '一条片子花多少，看你选的模型、清晰度和重做几次。能估价的模型，点生成之前按钮上就写着这次大约花多少。',
   sources: '价格出处',
 }
 

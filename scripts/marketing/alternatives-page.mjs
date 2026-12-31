@@ -157,7 +157,7 @@ function nomiCopy(locale, facts, hasTry) {
   const faq = zh
     ? [
         { q: 'LibTV 的项目能搬进 Nomi 吗？', a: 'Nomi 没有导入 LibTV 项目文件的功能。已经下载到电脑上的图片和视频，可以拖进 Nomi 的素材里接着用。' },
-        { q: '用 Nomi 一条片要花多少钱？', a: '软件本身不收费，钱花在模型上，看你选什么模型、多清、重做几次。能估价的模型，点生成之前按钮上会写这次大约花多少。', link: { href: '/pricing', label: '看模型单价' } },
+        { q: '用 Nomi 一条片要花多少钱？', a: '软件本身不收费，钱花在模型上，看你选的模型、清晰度和重做几次。能估价的模型，点生成之前按钮上就写着这次大约花多少。', link: { href: '/pricing', label: '看模型单价' } },
         { q: 'LibTV 要花多少钱？', a: libtv.priceFaq.text[locale], lineRef: libtv.priceFaq },
         { q: 'Nomi 有手机版吗？', a: '没有。Nomi 只有 macOS 和 Windows 桌面版。' },
       ]

@@ -1,5 +1,5 @@
 // 官网唯一能写价格的地方：首页、常见问题、价格页和全部模型详情页都从这里取数。
-// 只写单价。官网不替人把一条片子加成一个总价：用哪个模型、多清、重做几次，写的人猜不到（用户 2026-12-31 定）。
+// 只写单价。官网不替人把一条片子加成一个总价：用哪个模型、什么清晰度、重做几次，写的人猜不到（用户 2026-12-31 定）。
 //   · APIMart 的价只读 electron/catalog/priceSnapshot.json（和软件里同一份），这里不另抄；
 //   · 官方价，和快照里没有的两行（GPT Image 2、Suno），是 OFFICIAL_PRICE_CHECKED 那天对着公开页核的，写在本文件里；
 //   · 模型详情页的单价另有一份清单（model-pricing.mjs）。
@@ -199,7 +199,7 @@ export const PRICE_AMOUNTS = Object.freeze([
 
 const COPY = {
   'zh-CN': { caption: '同样的模型，官方价与 APIMart 价对照', model: '模型', official: '官方价', apimart: 'APIMart 价（预估）' },
-  ja: { caption: 'モデル別の公式料金とAPIMart料金の比較', model: 'モデル', official: `公式料金（${OFFICIAL_PRICE_CHECKED}）`, apimart: `APIMart概算（${PRICE_CHECKED}）` },
+  ja: { caption: 'モデル別の公式料金とAPIMart料金の比較', model: 'モデル', official: '公式料金', apimart: 'APIMart料金（概算）' },
   en: { caption: 'The same models: official price vs APIMart price', model: 'Model', official: 'Official', apimart: 'APIMart price (est.)' },
 }
 
@@ -225,12 +225,13 @@ export function renderPriceTable(locale) {
   if (!copy) throw new Error(`Unknown price-table locale: ${locale}`)
   // 日文页没有表下小字（说明小字只许减），日期写在列名上；不在快照里的那行自己带日期。
   const datesInTable = locale === 'ja'
+  const dated = (name, date) => `${escapeHtml(name)}${datesInTable ? `<span class="price-unit">${date}</span>` : ''}`
   const tr = PRICE_ROWS.map((row) => {
     const own = datesInTable && row.checked !== PRICE_CHECKED ? `（${row.checked}確認）` : ''
     return `<tr><th scope="row">${escapeHtml(row.label[locale])}<span class="price-unit">${escapeHtml(UNITS[row.unit][locale] + own)}</span></th><td class="price-official"><s>${escapeHtml(row.official)}</s></td><td class="price-apimart">${escapeHtml(row.apimart)}</td></tr>`
   }).join('')
   return `<div class="price-table" data-price-table data-checked="${PRICE_CHECKED}">
-  <div class="table-wrap"><table><caption class="visually-hidden">${escapeHtml(copy.caption)}</caption><thead><tr><th scope="col">${escapeHtml(copy.model)}</th><th scope="col">${escapeHtml(copy.official)}</th><th scope="col">${escapeHtml(copy.apimart)}</th></tr></thead><tbody>${tr}</tbody></table></div>
+  <div class="table-wrap"><table><caption class="visually-hidden">${escapeHtml(copy.caption)}</caption><thead><tr><th scope="col">${escapeHtml(copy.model)}</th><th scope="col">${dated(copy.official, OFFICIAL_PRICE_CHECKED)}</th><th scope="col">${dated(copy.apimart, PRICE_CHECKED)}</th></tr></thead><tbody>${tr}</tbody></table></div>
   ${datesInTable ? '' : note(escapeHtml(priceCheckedLine(PRICE_ROWS, locale)))}
 </div>`
 }
