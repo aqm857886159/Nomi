@@ -114,7 +114,7 @@ try {
   const dialog = win.locator('[data-spend-confirm-dialog]').first()
   const running = win.locator(`${CANVAS_PANEL} ${COMPOSER}[data-mode="running"]`).first()
   /** 助手说完了，或者停下来问他：报价卡关掉，时间轴的改动点头，反问的打字回一句「你来定」。 */
-  async function landed(record) {
+  async function landed(record, callsBefore) {
     const nodded = new Set()
     let started = false
     await expect.poll(async () => {
@@ -141,14 +141,15 @@ try {
         return false
       }
       if (await running.isVisible()) { started = true; return false }
-      return started || readAlignedCalls(film.root).length > record.seen
+      return started || readAlignedCalls(film.root).length > callsBefore
     }, { timeout: stationTimeout({ turns: 3 }), message: `${record.id}：助手迟迟没答完` }).toBe(true)
   }
 
   relay.start()
   const results = []
   for (const line of LINES) {
-    const record = { id: line.id, said: line.say.map((part) => (typeof part === 'string' ? part : `<${Object.keys(part)[0]} ${Object.values(part)[0]}>`)).join(''), cards: [], seen: readAlignedCalls(film.root).length }
+    const record = { id: line.id, said: line.say.map((part) => (typeof part === 'string' ? part : `<${Object.keys(part)[0]} ${Object.values(part)[0]}>`)).join(''), cards: [] }
+    const callsBefore = readAlignedCalls(film.root).length
     const spentBefore = ledger.spent
     if (results.length) await freshTalk(win)
     const before = await filmNow(win)
@@ -156,14 +157,14 @@ try {
     await rest(win)
     await walk.snap(`${line.id}-said`)
     await send(win)
-    await landed(record)
+    await landed(record, callsBefore)
     // 「改一块」眼下会在图上打开框选，收起它再说下一句。
     if (await win.locator('[data-region-composer]:visible').first().isVisible().catch(() => false)) { await walk.snap(`${line.id}-box-again`); await win.keyboard.press('Escape'); record.askedToBoxAgain = true }
     if (line.cut) await expect.poll(async () => (await filmNow(win)).cut, { message: `${line.id}：时间轴` }).toEqual(line.cut).catch(() => undefined)
     const after = await filmNow(win)
     await walk.snap(`${line.id}-answered`)
 
-    const calls = readAlignedCalls(film.root).slice(record.seen)
+    const calls = readAlignedCalls(film.root).slice(callsBefore)
     const reply = lastAssistantText(film.root)
     const known = new Set([...Object.keys(before.cards), ...before.cut])
     // 动过的：换了版的、没了的、多出来的卡，和不在原来位置上的片段（删一段后面跟着前移不算）。
