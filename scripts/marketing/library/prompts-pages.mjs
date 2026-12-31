@@ -1,46 +1,28 @@
-// 提示词库：库首页、效果分类页（一类一页，每条带锚点）、表情预设、开源合集。
+// 提示词库：库首页、效果分类页（一类一页，每条带锚点）、表情预设、开源合集。广告这一类一条一页，见 ad-prompt-pages.mjs。
 // 一条只有一句话的效果不单独成页（方案 §4：薄页），合集也不拆成一条一页（原文早已公开，是重复内容）。
-import { contentByLocale } from '../content.mjs'
 import { filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from '../films.mjs'
 import { note } from '../note.mjs'
-import { buildMetadata } from '../metadata.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
+import { adPromptPages, renderAdPrompts } from './ad-prompt-pages.mjs'
+import { AD_GROUP, adPrompts } from './ad-prompts.mjs'
 import { authorCredit, copyFor, localized, renderAttribution, renderCardGrid, renderJump, renderLibraryBand, renderLibraryHero, renderPromptBlock } from './common.mjs'
 import { collectionsWithPages, libraryGroups, libraryPaths } from './data.mjs'
+import { crumbsFor, metadataFor } from './prompt-page-meta.mjs'
 import { isEnglishText, localizedChanges, skillSummary, zhCollectionEntry } from './skill-i18n.mjs'
 import { groupMedia, skillMedia } from './skill-stills.mjs'
 import { libraryCss } from './styles.mjs'
-
-const crumbsFor = (locale, tail = []) => [
-  { name: copyFor(locale).crumbHome, path: '/' },
-  { name: copyFor(locale).prompts.name, path: libraryPaths.prompts },
-  ...tail,
-]
-
-function metadataFor(locale, runtimeFacts, { path, title, description, imageAlt, crumbs, pageType, graph = [], image }) {
-  const content = contentByLocale[locale]
-  return buildMetadata(locale, {
-    path: localizedPath(locale, path),
-    htmlLang: content.htmlLang,
-    ogLocale: content.ogLocale,
-    pageType,
-    image,
-    meta: { title, description, imageAlt },
-    alternates: { 'zh-CN': path, en: localizedPath('en', path) },
-    breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
-    graph,
-  }, runtimeFacts)
-}
 
 const groupKindWord = (group, locale) => copyFor(locale).kindWord[group.items[0].appliesTo[0]] ?? ''
 
 /** 合集在这种语言的页面上叫什么：copy 里登记了就用登记的，没有就用 App 提示词来源里的名字。 */
 const collectionName = (collection, locale) => copyFor(locale).collectionLabels[collection.id] ?? collection.label
 
+/** 来的人是找提示词的：第一屏就是各类的封面，怎么存一条放在最后。 */
 export function renderPromptIndex(locale, runtimeFacts, data) {
   const copy = copyFor(locale)
   const groups = libraryGroups(data, 'effect')
-  const effectCount = groups.reduce((sum, group) => sum + group.items.length, 0)
+  const countOf = (group) => (group.id === AD_GROUP ? adPrompts(data, locale).length : group.items.length)
+  const effectCount = groups.reduce((sum, group) => sum + countOf(group), 0)
   const total = effectCount + data.expressions.length + data.collections.reduce((sum, collection) => sum + collection.prompts.length, 0)
   const crumbs = crumbsFor(locale)
   const expressionCover = data.expressions.find((item) => item.media)?.media
@@ -48,7 +30,7 @@ export function renderPromptIndex(locale, runtimeFacts, data) {
     ...groups.map((group) => ({
       title: localized(locale, group.label),
       body: copy.groupIntro[group.id],
-      meta: copy.prompts.count(group.items.length),
+      meta: copy.prompts.count(countOf(group)),
       media: groupMedia(group, locale, localized(locale, group.label)),
       href: libraryPaths.effectGroup(group.id),
       locale,
@@ -85,9 +67,9 @@ export function renderPromptIndex(locale, runtimeFacts, data) {
       crumbs,
       locale,
     }),
-    renderFilmShowcase({ filmKey: 'roast', locale, id: 'recall-preset', eager: true }),
     `<section class="block" id="effects"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.effects)}</h2></div>${renderCardGrid(effectCards)}</div></section>`,
     `<section class="block" id="collections"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.collections)}</h2></div>${renderCardGrid(collectionCards)}</div></section>`,
+    renderFilmShowcase({ filmKey: 'roast', locale, id: 'recall-preset' }),
     renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: false }),
     renderLibraryBand(locale),
   ].join('\n')
@@ -271,9 +253,10 @@ export function promptPages(data) {
   return [
     { render: (locale, facts) => renderPromptIndex(locale, facts, data), output: { 'zh-CN': 'marketing/prompts.html', en: 'marketing/en/prompts.html' } },
     ...libraryGroups(data, 'effect').map((group) => ({
-      render: (locale, facts) => renderEffectGroup(locale, facts, data, group),
+      render: (locale, facts) => (group.id === AD_GROUP ? renderAdPrompts(locale, facts, data) : renderEffectGroup(locale, facts, data, group)),
       output: { 'zh-CN': `marketing/prompts/${group.id}.html`, en: `marketing/en/prompts/${group.id}.html` },
     })),
+    ...adPromptPages(data),
     { render: (locale, facts) => renderExpressions(locale, facts, data), output: { 'zh-CN': 'marketing/prompts/expressions.html', en: 'marketing/en/prompts/expressions.html' } },
     ...collectionsWithPages(data).map((collection) => ({
       render: (locale, facts) => renderCollection(locale, facts, collection),

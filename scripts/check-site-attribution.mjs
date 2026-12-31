@@ -14,6 +14,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { listHtmlFiles, parseAttributes, readRelative, rootFromArgs, visibleText } from './marketing/html-scan.mjs'
+import { AD_GROUP, adPromptPath, adSlug } from './marketing/library/ad-prompts.mjs'
 import { authorCredit } from './marketing/library/common.mjs'
 import { collectionsWithPages, libraryPaths } from './marketing/library/data.mjs'
 import { outputPathFromRoute } from './marketing/routes.mjs'
@@ -77,7 +78,7 @@ export function findAttributionProblems({ data, pages }) {
     if (item.license === 'AGPL-3.0-only' || !VETTED_LICENSES.has(item.license)) continue
     const routes = item.kind === 'skill'
       ? [libraryPaths.skill(item.name)]
-      : [libraryPaths.effectGroup(item.groupId), libraryPaths.skill(item.name)]
+      : [item.groupId === AD_GROUP ? adPromptPath(adSlug(item)) : libraryPaths.effectGroup(item.groupId), libraryPaths.skill(item.name)]
     for (const route of routes) {
       for (const locale of LOCALES) {
         checkPage({

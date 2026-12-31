@@ -15,6 +15,7 @@ import {
 import { escapeAttr, escapeText, externalAttrs, localizedPath, renderFaqList } from '../shell.mjs'
 import { getBenchmark } from './benchmarks.mjs'
 import { durationMaxOf, formatDurationMaxText, primaryDurationOf, renderDownloadBand, renderPromptBlock } from './common.mjs'
+import { renderPhonebar } from './phonebar.mjs'
 
 export function extractMarkdownSections(body) {
   const tokens = new Marked({ gfm: true }).lexer(body)
@@ -483,8 +484,6 @@ export function renderBottomBandAndSources({
       <a class="button" href="${escapeAttr(downloadUrls.windowsX64)}">${isZh ? '下载 Windows 版' : 'Download for Windows'}</a>`
   return `<section class="block fine-print" id="sources" data-board="model.sources"><div class="wrap"><p class="attribution">${escapeText(sourcesPrefix)}${sourceLinks.join(' · ')}${escapeText(worksTail)}。</p></div></section>
 ${renderDownloadBand(locale, { title: bandTitle, body: bandSub, id: 'in-nomi', actions })}
-<div class="mp-phonebar" data-board="model.phonebar">
-  <a class="button primary" data-download-nomi href="#download-options">${isZh ? '免费下载' : 'Free download'}</a>
-  <a class="button" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>
-</div>`
+${renderPhonebar({ after: 'model.hero-actions', board: 'model.phonebar', html: `<a class="button primary" data-download-nomi href="#download-options">${isZh ? '免费下载' : 'Free download'}</a>
+  <a class="button" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>` })}`
 }
