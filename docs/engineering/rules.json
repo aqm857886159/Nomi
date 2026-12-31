@@ -78,7 +78,7 @@
         "hook:completion-check",
         "skill:verify-nomi",
         "gate:test:core-smoke",
-        "gate:check:full-walk-catalog",
+        "gate:scripts/check-full-walk-catalog.mjs",
         "gate:tests/ux/_paidRun.mjs(付费走查开跑前核构建戳与产物标记，不满足拒跑)",
         "gate:check:pr-judgement(声明付费实跑须附具体运行号)",
         "template:tests/ux/full-walk/escapeLedger/"

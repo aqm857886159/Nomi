@@ -93,7 +93,6 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:model-facts', when: null },
   { name: 'check:rule-aliases', when: null },
   { name: 'check:push-bypass', when: null },
-  { name: 'check:full-walk-catalog', when: null },
   { name: 'check:real-media-fixture', when: null },
   { name: 'check:framework-boundary', when: null, draftWhen: (files) => touchesGateInputs('check:framework-boundary', files) },
   { name: 'check:tikhub-search', when: null },

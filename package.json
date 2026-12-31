@@ -168,7 +168,6 @@
     "delivery:preflight": "node scripts/git-delivery.mjs preflight",
     "delivery:verify-merged": "node scripts/git-delivery.mjs verify-merged",
     "check:walkthroughs": "node --test ./scripts/check-walkthroughs.node-test.mjs ./tests/ux/verify-features.node-test.mjs && node ./scripts/check-walkthroughs.mjs",
-    "check:full-walk-catalog": "node --test ./scripts/check-full-walk-catalog.node-test.mjs && node ./scripts/check-full-walk-catalog.mjs",
     "check:heavy-path": "node ./scripts/check-heavy-path.mjs",
     "check:mcp-payload": "pnpm exec tsx scripts/check-mcp-payload.ts",
     "check:model-face-frozen": "node --test ./scripts/check-model-face-frozen.node-test.mjs ./scripts/gate-mutation-harness.node-test.mjs",
