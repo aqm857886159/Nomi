@@ -74,6 +74,7 @@
             "resultEntrySeq": 10,
             "nextAction": {
               "kind": "none",
+              "outcome": "done",
               "userSees": "The document now contains the new text (append); the user can undo it with Cmd+Z."
             }
           }

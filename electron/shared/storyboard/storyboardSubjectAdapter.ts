@@ -8,6 +8,7 @@ import { filmAndClipSeconds, planModelChoiceOf, type PlanAnchor, type PlanModelC
 import { planAnchorSchema, planShotSchema, savedShotSchema } from './storyboardPlanSchema'
 import { applyLegacyKeyframePatch, migrateLegacyShotKeyframeInput, openingFramePlanOrDraft } from './shotFrames'
 import { resolveShotModeFromInputs } from './shotFrameResolver'
+import { projectPromptForDisplay } from './promptMentions'
 import { effectiveShotAspect, foldRatioIntoSlot } from './storyboardShotScope'
 import { mergeNamedParameters } from '../generationParameterPatch'
 import { StoryboardSubjectNotFoundError, storyboardSubjectAt } from './storyboardSubjectIdentity'
@@ -24,7 +25,7 @@ function storyboardRow(plan: StoryboardPlan, shotId: string) {
   const found = storyboardSubjectAt(plan, shotId)
   if (found.kind === 'missing') return found
   const row = found.kind === 'anchor' ? found.anchor : found.shot
-  const title = found.kind === 'anchor' ? found.anchor.name : found.shot.prompt
+  const title = found.kind === 'anchor' ? found.anchor.name : projectPromptForDisplay(found.shot.prompt, [])
   const saved = {
     shotId, role: found.kind, title: title.replace(/\s+/g, ' ').trim().slice(0, 36),
     providerId: row.modelVendor, modelId: row.modelKey, modeId: row.modeId, variantId: row.variantId, parameters: row.params ?? {},
@@ -108,7 +109,7 @@ export function storyboardSubjectFromCandidate(input: {shotId: string; role?: 'a
   const common = {...model,...(candidate.references.length ? {referenceBindings} : {})}
   if (input.role === 'anchor') {
     if (!authored?.kind) throw new Error('storyboard_anchor_editorial_required: provide storyboard.kind')
-    return planAnchorSchema.parse({...authored,...common,...rowParams(candidate, common),id:shotId,kind:authored.kind,name:title ?? candidate.prompt,description:candidate.prompt})
+    return planAnchorSchema.parse({...authored,...common,...rowParams(candidate, common),id:shotId,kind:authored.kind,name:title ?? projectPromptForDisplay(candidate.prompt, []),description:candidate.prompt})
   }
   if (authored?.kind) throw new Error('storyboard_subject_role_mismatch')
   // 时长经值门读（`paramSeconds`）：字符串时长档案上的 "12" 以前在这里落成 0。

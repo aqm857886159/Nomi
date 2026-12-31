@@ -1,6 +1,6 @@
 ---
 name: effect-camera-01
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求空镜转场时使用。
+description: "用无人空镜缓慢平移并停顿，借同色调自然过渡到下一场戏。 用户要求空镜转场时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 空镜转场
         en: Empty-frame bridge
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Empty-frame bridge: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "用无人空镜缓慢平移并停顿，借同色调自然过渡到下一场戏。"
+        en: "Drift across an empty set, hold, and let a matching color carry you into the next scene."
       appliesTo:
       - video
       group:

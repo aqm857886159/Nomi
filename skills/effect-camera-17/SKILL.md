@@ -1,6 +1,6 @@
 ---
 name: effect-camera-17
-description: 用明确的画面结构组织视觉重点。 用户要求三分法构图时使用。
+description: "把视觉重心落在三分线交叉点，留出呼吸空间，画面自然舒服。 用户要求三分法构图时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 三分法构图
         en: Rule-of-thirds
       summary:
-        zh-CN: 用明确的画面结构组织视觉重点。
-        en: 'Rule-of-thirds: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "把视觉重心落在三分线交叉点，留出呼吸空间，画面自然舒服。"
+        en: "Place the subject where the thirds cross and leave it room to breathe."
       appliesTo:
       - image
       group:

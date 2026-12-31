@@ -1,15 +1,21 @@
 #!/usr/bin/env node
 // 模型页转存短片流水线（本机跑，不进 CI）：
 //   add <slug> <原帖地址> <起秒> <止秒> [x,y,w,h] --curation '<JSON>'   在清单里登记一条（还没转码）；--curation 必填：{reviewer,date,ip,music,sexual,ui,celeb,weak}，后六项各 none/hit
-//   build [id ...]                                    下载 → 截取 → 转码，写回清单（缺 sha256 的，或指定 id）
+//   build [id ...]                                    下载 → 截取 → 转码 → 认画面上的字，写回清单（缺 sha256 的，或指定 id）；认出别的模型名就报错
+//   read-screen [id ...]                              只认画面上的字（本机没有成片就从官网取，核对指纹）。一条短片必须从头到尾是同一个模型
 //   upload [id ...]                                   传到 R2（内容一样就跳过）
+//   upload-films <本机目录> [id ...] [--dry-run]      按 marketing/content/site-films.json 上传官网影片到 R2（内容一样就跳过、传完核校验和；写了 id 就只传那几条）
 //   takedown <id> [原因]                              下架：删 R2 对象 + 删所有清单里的条目，并记进 _takedowns.json（之后不许再登记）
 // 中间文件放 $NOMI_CLIPS_WORKDIR（仓库之外）。怎么用、下架流程见 docs/engineering/site-clips.md。
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { validateClipScreen } from '../marketing/library/clip-screen.mjs'
 import { CLIPS_DIR, validateCuration, clipKey, clipPosterKey, clipPreviewKey } from '../marketing/library/clips.mjs'
-import { cutClip } from './clips-media.mjs'
+import { readSiteFilmsManifest, siteFilmKey, validateSiteFilmEntry } from '../marketing/site-films-manifest.mjs'
+import { readClipScreen } from './clips-screen.mjs'
+import { cutClip, sha256File } from './clips-media.mjs'
 import { deleteObject, uploadObject } from './clips-r2.mjs'
 import { fetchSource, sourceRef, workdirOf } from './clips-source.mjs'
 
@@ -39,9 +45,33 @@ async function build(ids, workdir) {
     const fields = { ...out }
     delete fields.files
     Object.assign(clip, fields, { durationSec: Number((clip.end - clip.start).toFixed(2)) })
+    clip.screen = readClipScreen(out.files.mp4, workdir)
     writeManifest(doc)
     console.log(`  ${out.width}x${out.height} ${(out.bytes / 1e6).toFixed(2)}MB`)
   }
+  assertOneModel(todo)
+}
+
+function assertOneModel(todo) {
+  const errors = todo.flatMap(({ doc, clip }) => validateClipScreen(clip, doc.slug, `${doc.slug}.json`))
+  if (errors.length) throw new Error(`画面上的字没过（选片标准：从头到尾是同一个模型）：\n${errors.join('\n')}`)
+}
+
+async function readScreens(ids, workdir) {
+  const todo = selected(ids).filter(({ clip }) => ids.length || clip.screen?.sha256 !== clip.sha256)
+  const dir = path.join(workdir, 'out')
+  mkdirSync(dir, { recursive: true })
+  for (const { doc, clip } of todo) {
+    const file = path.join(dir, `${clip.id}.mp4`)
+    if (!existsSync(file) || sha256File(file) !== clip.sha256) {
+      execFileSync('curl', ['-fsS', '--retry', '3', '-o', file, `https://nomiaqm.com/${clipKey(clip.id)}`])
+    }
+    if (sha256File(file) !== clip.sha256) throw new Error(`${clip.id}: 本机成片和清单指纹不一样`)
+    clip.screen = readClipScreen(file, workdir)
+    writeManifest(doc)
+    console.log(`read-screen ${clip.id}: ${clip.screen.names.map(([, line]) => line).join(' | ') || '没有模型名'}`)
+  }
+  assertOneModel(todo)
 }
 
 function upload(ids, workdir) {
@@ -91,12 +121,48 @@ function add(args) {
   console.log(`added ${id}`)
 }
 
-const [cmd, ...rest] = process.argv.slice(2)
+function uploadFilms(args) {
+  const dryRun = args.includes('--dry-run')
+  const [dir, ...ids] = args.filter((arg) => !arg.startsWith('--'))
+  if (!dir) throw new Error('用法：pnpm run site:clips -- upload-films <本机视频目录> [id ...] [--dry-run]')
+  const all = readSiteFilmsManifest().items ?? []
+  const unknown = ids.filter((id) => !all.some((item) => item.id === id))
+  if (unknown.length) throw new Error(`清单里没有：${unknown.join('、')}`)
+  const items = ids.length ? all.filter((item) => ids.includes(item.id)) : all
+  if (!items.length) throw new Error('marketing/content/site-films.json 清单为空')
+  let uploaded = 0
+  let skipped = 0
+  for (const [index, item] of items.entries()) {
+    const errors = validateSiteFilmEntry(item, item?.id ?? `#${index}`)
+    if (errors.length) throw new Error(`清单格式有误：\n${errors.join('\n')}`)
+    const file = path.join(dir, `${item.id}.mp4`)
+    if (!existsSync(file)) throw new Error(`缺少本地文件：${file}`)
+    const size = statSync(file).size
+    if (size !== item.bytes) throw new Error(`${item.id}.mp4 体积不符：本地 ${size}，清单 ${item.bytes}`)
+    const actualSha = sha256File(file)
+    if (actualSha !== item.sha256) throw new Error(`${item.id}.mp4 sha256 不符：本地 ${actualSha}，清单 ${item.sha256}`)
+    const key = siteFilmKey(item.id)
+    if (dryRun) {
+      console.log(`[${index + 1}/${items.length}] ${key}: verified local sha256 (${(size / 1e6).toFixed(2)} MB)`)
+      continue
+    }
+    const status = uploadObject({ key, file, contentType: 'video/mp4', sha256: item.sha256 })
+    if (status === 'uploaded') uploaded += 1
+    else skipped += 1
+    console.log(`[${index + 1}/${items.length}] ${key}: ${status}`)
+  }
+  if (dryRun) console.log(`dry-run 完成：${items.length} 个文件全部通过本地大小与 sha256 校验`)
+  else console.log(`upload-films 完成：上传 ${uploaded} 个，跳过 ${skipped} 个，共 ${items.length} 个（全部已核对远端 sha256）`)
+}
+
+const [cmd, ...rest] = process.argv.slice(2).filter((arg, index) => !(index === 0 && arg === '--'))
 if (cmd === 'add') add(rest)
 else if (cmd === 'build') await build(rest, workdirOf())
+else if (cmd === 'read-screen') await readScreens(rest, workdirOf())
 else if (cmd === 'upload') upload(rest, workdirOf())
+else if (cmd === 'upload-films') uploadFilms(rest)
 else if (cmd === 'takedown') takedown(rest[0], rest.slice(1).join(' '))
 else {
-  console.error('用法：pnpm run site:clips <add|build|upload|takedown> …（见 docs/engineering/site-clips.md）')
+  console.error('用法：pnpm run site:clips <add|build|read-screen|upload|upload-films|takedown> …（见 docs/engineering/site-clips.md）')
   process.exit(2)
 }

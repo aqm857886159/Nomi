@@ -50,6 +50,7 @@ import {
   IconX,
   type Icon,
 } from '@tabler/icons-react'
+import type { LaneActionOutcome } from '../../../../electron/shared/agentLane/laneToolNextAction'
 import type { PermissionTier, V4ActionFamily, V4ToolStatus } from './agentPanelV4Types'
 
 /** 家族 → Tabler 组件。逐项对着定稿样张 `_tabler.json` 的 path 反查得到，不是凭名字猜的。 */
@@ -91,9 +92,9 @@ export function StatusSpinner({ size = 12 }: { size?: number }): JSX.Element {
   return <IconLoader2 size={size} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
 }
 
-/** 行尾状态：只有 spinner / ✓ / ⚠ 三个。output-denied 是用户点的「不要」，用 ×。 */
-export function ToolStatusIcon({ status, size = 12 }: { status: V4ToolStatus; size?: number }): JSX.Element | null {
-  if (status === 'approval-requested') return null
+/** 行尾状态：只有 spinner / ✓ / ⚠ 三个。output-denied 是用户点的「不要」，用 ×。✓ 只给真做成的。 */
+export function ToolStatusIcon({ status, outcome, size = 12 }: { status: V4ToolStatus; outcome?: LaneActionOutcome; size?: number }): JSX.Element | null {
+  if (status === 'approval-requested' || (status === 'output-available' && outcome !== 'done')) return null
   if (status === 'output-error') return <IconAlertTriangle size={size} aria-hidden="true" />
   if (status === 'output-denied') return <IconX size={size} aria-hidden="true" />
   if (status === 'output-available') return <IconCheck size={size} aria-hidden="true" />

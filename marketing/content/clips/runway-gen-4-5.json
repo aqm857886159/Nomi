@@ -29,6 +29,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "e06e12d545e6fd9ae0b52537d5e05835fab2b5b987ff70821fe2861c0fe1b076",
+        "names": []
       }
     },
     {
@@ -59,6 +63,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "f0c88091c13b3ccd23058f869b686a604e27fcd579a878cc4717049223f524cf",
+        "names": []
       }
     },
     {
@@ -89,6 +97,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "775864c9d4ce9efa65d81ab54e0a2c4acc6ac8f48265de59eae6fc2104694391",
+        "names": []
       }
     },
     {
@@ -119,6 +131,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "aa05499f5ad248107c9fb0d5636d7d3d3576c1be4cd7617dfaedd0f57033f839",
+        "names": []
       }
     },
     {
@@ -149,6 +165,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "8a47002fbe1abe4cdafb916c900c3bcdfc3ac4558433983a9aad61e5d4020e37",
+        "names": []
       }
     },
     {
@@ -179,6 +199,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "1bf314718b0af868b0adfa3f3cfab585048e0503bdf90f475206190e83e2c3b1",
+        "names": []
       }
     },
     {
@@ -209,6 +233,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "04ddaca801ae990ee0f1a13966624bef56bd7f4a60d26fe2a85b29001e892318",
+        "names": []
       }
     },
     {
@@ -239,6 +267,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "ea4b19d799ffcc54ad8b71cd2527648e688b7a51e6f9abea28713912c6c23c06",
+        "names": []
       }
     }
   ]

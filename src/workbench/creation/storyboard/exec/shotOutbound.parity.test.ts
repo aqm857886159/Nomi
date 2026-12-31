@@ -245,7 +245,7 @@ describe('一镜发出去的只有行上的提示词和行上看得见的参考�
     const url = plan.anchors[0].referenceUrl!
     const heroNode = { id: 'anchor-hero', kind: 'image' as const, title: '林薇', position: { x: 0, y: 0 }, meta: { anchorId: 'hero', storyboardDesignId: 'design' }, status: 'success' as const, result: { id: 'r-hero', type: 'image' as const, url, createdAt: 1 } }
     const defaults = { modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 't2i' }
-    const refreshed = autoReferenceFromCanvas(legacy, 'design', [heroNode], [], defaults)
+    const refreshed = autoReferenceFromCanvas(legacy, 'design', [heroNode], [], { image: defaults })
     const [visible] = deriveStoryboardRowRuntimes({ plan: refreshed, designId: 'design', nodes: [heroNode], imageModelOptions: [], videoModelOptions: [] })
     const outbound = compileShotOutbound(visible.shot, 'keyframe')
     expect(outbound).toEqual({ prompt: `林薇${encodeMention(url)}回头`, referenceBindings: { image_ref: [{ url, name: '林薇', anchorId: 'hero' }] } })

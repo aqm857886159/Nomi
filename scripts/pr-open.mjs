@@ -112,7 +112,7 @@ async function open(argv) {
 
   const prNumber = /\/pull\/([1-9]\d*)\b/.exec(createdStdout)?.[1]
   if (!prNumber) throw new Error('PR 已创建，但无法解析 PR 编号以开启自动合并')
-  const viewArgs = ['pr', 'view', prNumber, '--json', 'number,headRefOid,isCrossRepository,isDraft,state']
+  const viewArgs = ['pr', 'view', prNumber, '--json', 'number,headRefOid,baseRefName,isCrossRepository,isDraft,state']
   let prView
   try {
     prView = JSON.parse(String(execGhReadSync(viewArgs) ?? ''))
@@ -136,6 +136,13 @@ async function open(argv) {
   const { locks } = changesBetween(process.cwd(), forkPoint, localHeadSha)
   if (locks.length) {
     console.log(`[pr:open] PR #${prNumber} 没开自动合并：它给全仓上了新锁（${locks.join('、')}）。绿了以后 pnpm run merge:pr -- ${prNumber}，它会先看绿灯是不是对着此刻的主线。`)
+    return
+  }
+
+  // GitHub 的自动合并等的是必过检查。目标分支一条都没定（发版分支就是），挂上去等于当场合掉。
+  const required = JSON.parse(String(execGhReadSync(['api', `repos/{owner}/{repo}/branches/${encodeURIComponent(prView.baseRefName)}`, '--jq', '.protection.required_status_checks.contexts']) || 'null'))
+  if (!required?.length) {
+    console.log(`[pr:open] PR #${prNumber} 没开自动合并：${prView.baseRefName} 没有定必过的检查，挂上去会当场合掉。检查绿了、该看的人看过，再 pnpm run merge:pr -- ${prNumber}。`)
     return
   }
 

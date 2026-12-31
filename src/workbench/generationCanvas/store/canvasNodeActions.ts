@@ -2,6 +2,7 @@ import { markStoryboardOverrides, overriddenShotFields } from '../model/storyboa
 import { createEdgeId, createGenerationNode, removeNodes, upsertNode } from '../model/graphOps'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
 import { occupiedSize, resolveAspectUpdates, resolveInsertionPosition } from './resolveInsertionPosition'
+import { makeRoomForGrownResult } from './makeRoomForGrownResult'
 import { readCanvasView, stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoints } from './canvasVisibleArea'
 import { createCanvasTidyActions } from './canvasTidyActions'
 import { applyBatchNodeMovesWithWholeGroups } from './canvasGroupMoveActions'
@@ -219,6 +220,8 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
         emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch } }])
       }
     }
+    // 量到媒体尺寸（不是他的编辑）：卡可能这会儿才长高。
+    if (options?.history === false && 'meta' in patch) makeRoomForGrownResult(set, get, existing)
   },
   updateNodes: (updates) => {
     const currentState = get()

@@ -28,6 +28,19 @@ test('正例 1：同一页带着换行规则，没有短末行（不误红）', 
   assert.deepEqual(overflows, [], '带着换行规则的正常页面没有横向溢出')
 })
 
+test('反例 5：教程那张表，把按词断行关掉，「创作」这类两字词就拆成两行，判红；带着就不红', async () => {
+  const pages = ['/docs/start/what-is-nomi.html', '/docs/start/first-project.html']
+  const broken = await measureSite({ siteDir, pages, css: 'th, td { word-break: normal !important; }' })
+  assert.ok(broken.splits.some((hit) => hit.tag === 'td'), '关掉以后表格里应当有词被拆开')
+  const whole = await measureSite({ siteDir, pages })
+  assert.deepEqual([whole.splits, whole.cuts], [[], []])
+})
+
+test('反例 6：手机上不变小卡，教程那张四列表的右边就被切掉，判红', async () => {
+  const css = '.row-cards tbody, .row-cards tr { display: table-row-group !important; } .row-cards tr { display: table-row !important; } .row-cards :is(th, td) { display: table-cell !important; min-width: 200px !important; }'
+  assert.ok((await measureSite({ siteDir, pages: ['/docs/start/first-project.html'], css })).cuts.length)
+})
+
 const SENTENCE = '记下故事、脚本或镜头想法。选中一段可拆成镜头，或创建图片、视频节点。要拆整篇，点右上「拆成镜头」。'
 async function probeSentence(textWrap, width, html = SENTENCE) {
   const browser = await chromium.launch()
@@ -119,10 +132,8 @@ test('正例 3：表格单元格带理由可以进白名单', () => {
   assert.doesNotThrow(() => validateAllowlist({ '/skills/a.html|1440|td.': WHY, '/docs/b.html|390|th.x': WHY }))
 })
 
-test('官网真实白名单：只剩手机宽度（390px）那三条，都是三段键', () => {
-  const keys = Object.keys(loadAllowlist())
-  assert.equal(keys.length, 3)
-  for (const key of keys) assert.match(key, /^[^|]+\|390\|[^|]+$/, '电脑宽度的格子折不折行跟着字体变，写进来就会有一边永远红；先在基础样式里把那一列放宽')
+test('官网真实白名单是空的：表格窄栏在基础样式里放宽了，不再靠豁免', () => {
+  assert.deepEqual(loadAllowlist(), {})
 })
 
 test('白名单只减不增：比 merge-base 多一条就红；持平、减少、首发不红', () => {

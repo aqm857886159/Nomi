@@ -147,6 +147,13 @@ describe('文稿方案 generate：确认框的三种结局都走到模型面', (
     expect(receipt.nextAction?.userSees).toMatch(/generation has started/)
   })
 
+  it('没摆上的镜照助手叫它的那个编号写回去', async () => {
+    const result = await presentStoryboardAuthoring('doc-1', 'project-1', DESIGN_ID, ['shot-1', 'shot-2'],
+      async () => ({ status: 'presented', designId: DESIGN_ID, shotIds: ['shot-1'], decision: 'started', leftOut: [{ shotId: 'shot-2', reason: 'done' }] }),
+      { names: ['card-1', 'card-2'], shotIds: ['shot-1', 'shot-2'] })
+    expect(result).toMatchObject({ shots: ['shot-1'], leftOut: [{ shotId: 'card-2', reason: 'done' }] })
+  })
+
   it('他点了取消 / 关掉 / 点遮罩 → declined，成功形状的「他没同意这次」，草稿留着', async () => {
     const result = await present('declined')
     expect(result).toMatchObject({ [GENERATE_USER_DECISION_KEY]: { outcome: 'declined' } })

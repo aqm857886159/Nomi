@@ -237,7 +237,7 @@ it('花钱那张卡：卡没关之前工具不跑，关了只跑一次', async (
         const outcome = await lane.gate.preflight(request, signal)
         if (!outcome.allow) return { block: true, reason: outcome.reason }
         await ports.toolLifecycle.approved(request, async () => undefined, {
-          signal: live, canAskUser: true, userWrote: () => false, onProgress: () => undefined,
+          signal: live, canAskUser: true, wordsId: () => 'said-1', userWrote: () => false, onProgress: () => undefined,
           waitForUser: () => ({
             outcome: lane.gate.hold(request, live), settle: (result) => lane.gate.settleHold(request.toolCallId, result),
           }),

@@ -1,3 +1,4 @@
+import type { LaneQueueListener } from '../shared/agentLane/laneUnsentContracts'
 // Agent lane · 主进程侧的接缝（CJS 这一半）
 //
 // 与旧运行核那道端口同一个形状、同一条理由：pi 的包是
@@ -144,6 +145,8 @@ type LaneToolPreflightHost = Readonly<{
   signal: AbortSignal
   /** 这次调用属于 Agent 的哪一轮。时间轴按它把同一轮的几次改动收成一步撤销。 */
   turnId?: string
+  /** 他最近说的那一句的编号（`latestWordsId`）。同一句话不许替他办两遍的事按它记。 */
+  wordsId(): string
   /** 这条 lane 此刻有没有一个能问的人（没装闸 / MCP stdio / 后台批 = false）。 */
   canAskUser: boolean
   /** 开始替一张画在别处的卡等用户。`settle` 把那张卡上的结论递进来（只认第一次）。 */
@@ -182,6 +185,8 @@ export interface OpenLaneOptions {
    * 不注入 = 这三样不出现，**绝不编一个 usable:true 冒充**。
    */
   modelAvailability?: (entry: AgentModelEntry) => ModelAvailabilityFacts | undefined
+  /** 这条对话排着的话变了（入队、取回、送出去）。关宿主时为了收尾而清队不算。 */
+  onQueue?: LaneQueueListener
   /** 项目目录。会话落在 `<project>/.nomi/agent-sessions/` 下。 */
   projectDir: string
   /** 一条 lane = 一条独立的对话轨。默认 `main`。 */
