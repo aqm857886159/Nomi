@@ -138,7 +138,9 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   const nodeId = node.id
   const meta = (node.meta || {}) as Record<string, unknown>
   const status = node.status || 'idle'
-  const { busy: running, queued } = useGenerationNodeActivity(node)
+  // 改字、换模型、挂参考只看卡上的状态（排队时改了字，那一镜的同意会收回）；能不能再发一次连排队也算。
+  const running = status === 'queued' || status === 'running'
+  const { busy: sendBusy } = useGenerationNodeActivity(node)
   const explicitMode = chosenTextGenMode(node)
   const activePreset = readTextProcessPreset(meta)?.id
 
@@ -166,16 +168,16 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   const pausedReason = modelPaused ? t('common.modelPaused') : undefined
 
   const runPreset = React.useCallback((id: TextProcessPresetId) => {
-    if (readOnly || running || modelPaused) return
+    if (readOnly || sendBusy || modelPaused) return
     runTextPreset(nodeId, id, onFeedback)
-  }, [readOnly, nodeId, onFeedback, running, modelPaused])
+  }, [readOnly, nodeId, onFeedback, sendBusy, modelPaused])
 
   const runInstruction = React.useCallback(() => {
-    if (readOnly || running || modelPaused) return
+    if (readOnly || sendBusy || modelPaused) return
     // 写了要求再发，就按这句话来，不再是上次点的预设。怎么写由 textGenerationDocument 定，和整组生成同一处。
     setMeta({}, ['textGenPreset'])
     void start()
-  }, [readOnly, running, modelPaused, setMeta, start])
+  }, [readOnly, sendBusy, modelPaused, setMeta, start])
 
   // A controlled input must see its own write before the next keystroke, even between canvas frames.
   const instruction = useGenerationCanvasStore(state => selectCanvasNodeById(state, nodeId)?.prompt ?? '')
@@ -202,7 +204,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
     || modelOptionsState.status === 'incomplete'
   )
   const noTextModelConnected = modelOptions.length === 0 && isConfirmedEmptyCatalogStatus(modelOptionsState.status)
-  const canSend = !readOnly && !running && !catalogBlocked && !modelPaused && canSendText({ meta: node.meta, prompt: instruction })
+  const canSend = !readOnly && !sendBusy && !catalogBlocked && !modelPaused && canSendText({ meta: node.meta, prompt: instruction })
   const selected = address.modelKey ? findModelOptionByIdentifier(modelOptions, address.modelKey, address.vendorKey) : null
   const modelLabel = noTextModelConnected
     ? t('onboardingProviders.entries.modelChipEmpty')
@@ -269,8 +271,8 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
                   type="button"
                   className={TEXT_ACTION_CLASS}
                   data-preset={id}
-                  data-active={activePreset === id && running ? 'true' : 'false'}
-                  disabled={readOnly || running || modelPaused || Boolean(block)}
+                  data-active={activePreset === id && sendBusy ? 'true' : 'false'}
+                  disabled={readOnly || sendBusy || modelPaused || Boolean(block)}
                   title={pausedReason ?? (block ? presetBlockHint(block) : undefined)}
                   onClick={(event) => { event.stopPropagation(); runPreset(id) }}
                 >
@@ -355,7 +357,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
               disabled={!canSend}
               onClick={(event) => { event.stopPropagation(); runInstruction() }}
             >
-              {running ? '···' : <IconArrowUp size={14} stroke={1.5} aria-hidden="true" />}
+              {sendBusy ? '···' : <IconArrowUp size={14} stroke={1.5} aria-hidden="true" />}
             </button>
           )}
         </div>

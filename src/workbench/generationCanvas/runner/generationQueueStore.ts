@@ -332,6 +332,11 @@ export function beginSingletonBatch(nodeId: string, projectId: string, run?: One
   return useGenerationQueueStore.getState().enqueueBatch([[nodeId]], projectId, run)
 }
 
+/** 这一条还没了结：在排队，或正在跑。 */
+export function isUnsettledQueueEntry(entry: Pick<GenerationQueueEntry, 'state'>): boolean {
+  return entry.state === 'queued' || entry.state === 'running'
+}
+
 /** 该节点当前是否「已排队但还没开跑」——画布节点据此显示「排队中」。 */
 export function selectIsNodeQueued(state: GenerationQueueState, nodeId: string): boolean {
   return state.entries.some((entry) => entry.nodeId === nodeId && entry.state === 'queued')

@@ -1,4 +1,4 @@
-import { isGenerationNodeBusy } from '../../components/canvasProductionScope'
+import { isGenerationNodeBusy, useGenerationQueueKey } from '../../components/canvasProductionScope'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useModelOptionsState } from '../../../../config/useModelOptions'
@@ -105,7 +105,8 @@ export function RemadeTable({ source, shots, remade, summary, film, onDrop, onRe
 }): JSX.Element {
   const { t } = useTranslation()
   const scroller = React.useRef<HTMLDivElement>(null)
-  const worthOpening = React.useMemo(() => shotWorthOpening(remade), [remade])
+  const queueKey = useGenerationQueueKey()
+  const worthOpening = React.useMemo(() => (void queueKey, shotWorthOpening(remade)), [remade, queueKey])
   // 他自己点过，就听他的；直到又有别的一镜值得摊开。
   const [picked, setPicked] = React.useState<{ over?: string; open: string | null } | null>(null)
   const open = picked && picked.over === worthOpening ? picked.open : worthOpening ?? null

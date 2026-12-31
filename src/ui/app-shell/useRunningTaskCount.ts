@@ -1,4 +1,4 @@
-import { useGenerationQueueStore } from '../../workbench/generationCanvas/runner/generationQueueStore'
+import { isUnsettledQueueEntry, useGenerationQueueStore } from '../../workbench/generationCanvas/runner/generationQueueStore'
 import { useGenerationCanvasStore } from '../../workbench/generationCanvas/store/generationCanvasStore'
 import { useProductionRunStore } from '../../workbench/production/productionRunStore'
 
@@ -9,7 +9,7 @@ import { useProductionRunStore } from '../../workbench/production/productionRunS
 export function useRunningTaskCount(): number {
   const cardIds = useGenerationCanvasStore((state) => state.nodes.filter((node) => node.status === 'running' || node.status === 'queued').map((node) => node.id).join('\n'))
   // 排队和整批暂停着等「继续」的镜头只记在队列里（别的项目的也在），同一张卡只数一次。
-  const queueIds = useGenerationQueueStore((state) => state.entries.filter((entry) => entry.state === 'queued' || entry.state === 'running').map((entry) => entry.nodeId).join('\n'))
+  const queueIds = useGenerationQueueStore((state) => state.entries.filter(isUnsettledQueueEntry).map((entry) => entry.nodeId).join('\n'))
   const productionActive = useProductionRunStore((state) => {
     const status = state.run?.status
     return status === 'running' || status === 'pausing' || status === 'exporting'
