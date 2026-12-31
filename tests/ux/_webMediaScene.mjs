@@ -15,12 +15,14 @@ import { screenshotSettled } from './_assert.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { walkScenes } from './_walkScenes.mjs'
 import { buildWorld } from './_world.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
 import { startPreviewExport } from './_previewExport.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
 
+const scenes = walkScenes({ list: true })
 const ffmpeg = createRequire(import.meta.url)('ffmpeg-static')
 export const outDir = walkEvidenceDir()
 export const root = makeTempDir('nomi-export-web-media-')
@@ -40,10 +42,9 @@ fs.writeFileSync(certFile, pems.cert)
 export const FPS = 24, CLIP_FRAMES = 96, SECONDS = CLIP_FRAMES / FPS
 export const ID = 'export-web-media'
 export const local = (name) => `nomi-local://asset/${ID}/assets/imported/${name}`
-const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null
 
 let passed = 0
-export const passedChecks = () => passed
+export const passedChecks = () => scenes.checkedCount(passed)
 export const finish = () => cleanupTestTemp(root)
 
 export function check(ok, label, detail) {
@@ -122,10 +123,10 @@ export async function until(label, read, operations = 4) {
  * change：再改一改种进去的项目内容；prepare：往项目文件夹里再放东西；
  * deaf：页面上的播放器读完文件时一声不响——谁还靠那一下拿时长，这里就露馅；
  * serve：网页那头多放几个视频，() => ({ 地址: { file, slow } })；slow 是页面来要时先晾它几毫秒；
- * probeCanWait：读素材信息那一步（ffprobe）能用 holdProbe 停住，好在开任务之前的空当里点停。
+ * probeCanWait：让 holdProbe 在真实导出请求到达、任务未创建时停住，不替换媒体探测程序。
  */
 export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent = false, into = 'preview', deaf = false, probeCanWait = false, serve = () => ({}), change, prepare }, steps) {
-  if (only && !only.split(',').includes(name)) return
+  if (!scenes.includes(name)) return
   console.log(`\n${name}`)
   // 状态码，或者 'half'（给一半就断）、'hold'（存到本机的那一遍给一半停住，等 release；页面照样放得出），或者按地址分别答。
   let status = whileOpening
@@ -165,11 +166,11 @@ export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent
   const exports = path.join(home, 'exports')
   const onCanvas = [...new Set(seeded.filter(([, , , url, node]) => node && url.startsWith(origin)).map(([, , , url]) => url.slice(origin.length)))]
   const fixture = agent ? await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: world.settingsDir }) : null
-  const probeStops = path.join(root, name, 'probe-stops'), probeStopped = path.join(root, name, 'probe-stopped'), slowProbe = path.join(root, name, 'ffprobe.sh')
-  if (probeCanWait) fs.writeFileSync(slowProbe, `#!/bin/sh\nwhile [ -e "${probeStops}" ]; do touch "${probeStopped}"; sleep 0.2; done\nexec "${ffprobe.path}" "$@"\n`, { mode: 0o755 })
+  const probeStops = path.join(root, name, 'probe-stops'), probeStopped = `${probeStops}.seen`
   let app, win, failed = true
   const open = async () => {
     ({ app, win } = await launchNomiApp({
+      mainRequire: probeCanWait ? [path.join(repoRoot, 'tests/ux/_exportStartGate.cjs')] : [],
       name: `web-media-${name}`, world, viewportSize: { width: 1440, height: 900 }, settleMs: 1500,
       initialLocalStorage: {
         'nomi:locale:v1': locale, 'nomi-color-scheme': 'light',
@@ -178,7 +179,7 @@ export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent
       args: ['--no-proxy-server', '--ignore-certificate-errors'],
       env: {
         NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: origin, NODE_EXTRA_CA_CERTS: certFile,
-        ...(probeCanWait ? { NOMI_FFPROBE_PATH: slowProbe } : {}),
+        ...(probeCanWait ? { NOMI_WALK_EXPORT_GATE: probeStops, NOMI_FFPROBE_PATH: ffprobe.path } : {}),
         HTTP_PROXY: '', HTTPS_PROXY: '', http_proxy: '', https_proxy: '', NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1',
       },
     }))
@@ -232,7 +233,7 @@ export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent
       webDown: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections() }),
       webUp: () => listen(port),
       release: () => release(),
-      /** 从现在起读素材信息那一步停住，直到 letGo。 */
+      /** 在主进程收到导出请求后、建任务前停住，直到 letGo。 */
       holdProbe: () => { fs.writeFileSync(probeStops, ''); return { stopped: () => fs.existsSync(probeStopped), letGo: () => { fs.rmSync(probeStops); fs.rmSync(probeStopped, { force: true }) } } },
       reopen: async () => { await app.close(); await open() },
       films: () => list(exports).filter((file) => file.endsWith('.mp4')),
@@ -259,6 +260,7 @@ export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent
     server.close()
     if (!failed) fixture?.assertClean()
   }
+  scenes.complete(name)
 }
 
 /** 时间轴、画面流、声音流三个数对齐（差不到一帧），而且配乐真的有声响。 */

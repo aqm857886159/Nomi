@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { readOptionalRunData } from "./productionRunErrors";
 import { writeJsonFileAtomic } from "../jsonFile";
 import path from "node:path";
 import { CANVAS_RUN_PREFIX } from "../shared/canvas/canvasRunIdentity";
@@ -76,7 +77,7 @@ export function markCanvasRunSettled(projectDir: string, runId: string): void {
   const suffix = `${SEPARATOR}${canvasRunIdGuard(runId)}.json`;
   try {
     const dir = canvasOpenDir(projectDir);
-    for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    for (const name of fs.readdirSync(dir)) {
       if (name.endsWith(suffix)) fs.rmSync(path.join(dir, name), { force: true });
     }
   } catch {
@@ -87,10 +88,10 @@ export function markCanvasRunSettled(projectDir: string, runId: string): void {
 /** 还挂着「没收尾」标记的画布 Run（可选只要某个节点的）。只列目录，不打开文件。 */
 export function openCanvasRuns(projectDir: string, nodeId?: string): OpenCanvasRun[] {
   const dir = canvasOpenDir(projectDir);
-  if (!fs.existsSync(dir)) return [];
   const prefix = nodeId === undefined ? "" : `${nodeKey(nodeId)}${SEPARATOR}`;
   const runs: OpenCanvasRun[] = [];
-  for (const name of fs.readdirSync(dir)) {
+  const names = readOptionalRunData(() => fs.readdirSync(dir));
+  for (const name of names ?? []) {
     if (!name.endsWith(".json") || !name.startsWith(prefix)) continue;
     const separator = name.indexOf(SEPARATOR);
     const runId = separator < 0 ? "" : name.slice(separator + 1, -".json".length);

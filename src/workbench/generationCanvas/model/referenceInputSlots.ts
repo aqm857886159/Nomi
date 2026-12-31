@@ -6,7 +6,7 @@
 //   · `planReferenceProjection`：宿主候选 → 画布节点要补的东西（画布上已有的图补一条真边，其余补进参考槽）。
 // 槽位解析一律走 `resolveReferenceSlots`（显示 / 生成 / 校验共用的那一个），不另写第二份。
 // （付费卡以前也在这里摆它自己那张框的参考槽；D2 之后卡不再有参数框，只读节点本身。）
-import { inputPlacementKinds } from '../../../../electron/shared/modelArchetypes/modeForInputs'
+import { inputPlacementKinds, slotCapacity } from '../../../../electron/shared/modelArchetypes/modeForInputs'
 import type { GenerationReference } from '../../../../electron/shared/agentCapabilities/generationPlanSchemas'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from './generationCanvasTypes'
 import { resolveReferencePlacement, resolveReferenceSlots } from '../runner/referenceSlots'
@@ -30,7 +30,8 @@ function referenceRoleOfSlot(kind: string, numbered: boolean): ReferenceRole {
 }
 
 /**
- * 一组参考 → 摆进节点的参考槽（按 layout 这个摆法；先清空这些槽，再按序摆）。摆不下的（这个摆法没有对口的槽）不摆。
+ * 一组参考 → 摆进节点的参考槽（按 layout 这个摆法；先清空这些槽，再按序摆）。
+ * 摆不下的图留在节点那份参考列表的末尾：参考行照样看得见它、淡显「不会发」，不悄悄少一张。
  * 配槽顺序与 `modeForInputs.fitInputs` 共用同一份 `EDGE_MODE_SLOTS` 偏好表，按槽剩余容量落格：
  * 先落显式角色（如 `first_frame` / `last_frame`），再把无角色图片依次落入 `first_frame` / `last_frame` / `image_ref` 等空闲槽。
  * 和 `resolveReferenceSlots` 互为逆向：摆完再解析，读回来的就是这一组。
@@ -44,10 +45,8 @@ function placeReferenceInputs(node: GenerationCanvasNode, inputs: readonly Candi
   // placeUploadedImages 会按同一顺序落回这些槽；当前方式本来就用不上的那些（未用到）接在后面，不丢。
   const imagesBySlot: string[][] = slots.map(() => [])
   const filledCount: number[] = slots.map(() => 0)
-  const slotCapacity = (slot: (typeof slots)[number]): number =>
-    slot.max ?? (slot.slotKind === 'image_ref' || slot.slotKind === 'video_ref' || slot.slotKind === 'audio_ref'
-      ? Number.POSITIVE_INFINITY
-      : 1)
+  const hasRoom = (index: number): boolean => filledCount[index]! < slotCapacity({ kind: slots[index]!.slotKind, max: slots[index]!.max })
+  const leftOut: string[] = []
   for (const slot of slots) {
     if (isImageUploadSlot(slot.slotKind)) continue
     const storage = referenceSlotStorage({ kind: slot.slotKind })
@@ -70,14 +69,14 @@ function placeReferenceInputs(node: GenerationCanvasNode, inputs: readonly Candi
       const exactRole = slots.findIndex((slot, idx) =>
         slot.slotKind === targetKind
           && slot.accept.includes(kind)
-          && filledCount[idx]! < slotCapacity(slot)
+          && hasRoom(idx)
           && referenceRoleOfSlot(slot.slotKind, slot.numbered) === role,
       )
       if (exactRole >= 0) { slotIndex = exactRole; break }
       const compatible = slots.findIndex((slot, idx) =>
         slot.slotKind === targetKind
           && slot.accept.includes(kind)
-          && filledCount[idx]! < slotCapacity(slot),
+          && hasRoom(idx),
       )
       if (compatible >= 0) { slotIndex = compatible; break }
     }
@@ -95,16 +94,17 @@ function placeReferenceInputs(node: GenerationCanvasNode, inputs: readonly Candi
     } else {
       const parameter = parameters.find(slot => (slot.mediaKind ?? 'image') === kind && slot.group === (role === 'first_frame' || role === 'last_frame' ? role : 'reference') && !meta[slot.key])
       if (parameter) Object.assign(meta, parameterReferenceMetaPatch(parameter, parameters, input.url))
+      else if (kind === 'image' && layout) leftOut.push(input.url)
     }
   }
-  if (!slots.some((slot) => isImageUploadSlot(slot.slotKind))) return { ...node, meta }
+  if (!leftOut.length && !slots.some((slot) => isImageUploadSlot(slot.slotKind))) return { ...node, meta }
   const placed = imagesBySlot.flat()
   const kinds = slots.map((slot) => slot.slotKind)
   const firstIndex = kinds.indexOf('first_frame')
   const lastIndex = kinds.indexOf('last_frame')
   const firstFrameEmpty = firstIndex >= 0 && lastIndex >= 0 && imagesBySlot[firstIndex]!.length === 0 && imagesBySlot[lastIndex]!.length > 0
-  const keptUnused = placement.unused.filter((url) => !placed.includes(url))
-  return { ...node, meta: withReferenceList(meta, [...placed, ...keptUnused], { firstFrameEmpty }) }
+  const notSent = [...placement.unused, ...leftOut].filter((url) => !placed.includes(url))
+  return { ...node, meta: withReferenceList(meta, [...placed, ...notSent], { firstFrameEmpty }) }
 }
 
 /** 节点自己参考槽里此刻摆着的值（当前生成方式的槽 + 参数图槽），不含连线带来的。 */

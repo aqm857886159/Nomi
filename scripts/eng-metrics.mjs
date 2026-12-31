@@ -211,10 +211,10 @@ export function buildContextReport({ repo = repoRoot, from = null, to = null, js
   return json ? JSON.stringify(metrics, null, 2) : formatContextReport(metrics)
 }
 
-/** 版本钉到期前 14 天（含已过期）在开工那一行里露面：一行写名字和到期日；没有就空串。登记表读不到也不阻断。 */
+/** 版本钉到期前 14 天（含已过期）在开工那一行里露面：一行写名字和到期日；没有就空串；登记表读不到就说读不到。 */
 export function formatExpiringPins(repo, today) {
   let registry
-  try { registry = JSON.parse(fs.readFileSync(path.join(repo, REGISTRY_FILE), 'utf8')) } catch { return '' }
+  try { registry = JSON.parse(fs.readFileSync(path.join(repo, REGISTRY_FILE), 'utf8')) } catch (error) { return ` · 版本钉没查成（${error.message}）` }
   const todayMs = Date.parse(`${today}T00:00:00Z`)
   const expiring = computeExpiringPins(registry, todayMs)
   if (expiring.length === 0) return ''

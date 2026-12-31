@@ -66,7 +66,7 @@ type InlineParameterBarProps = {
    * 整值地退（比例 → 有声 → 清晰度 → 时长，边界样张 K4），一个值不截半截；它排在让法顺序的第 ③ 步（composerBarYield.ts）。
    * 不传 = 面板里各参数的当前值，从后往前整值地退。
    */
-  summaryParts?: readonly { key?: string; text: string; dropRank: number }[]
+  summaryParts?: readonly { key?: string; text: string; dropRank: number; aspect?: boolean }[]
   /**
    * 摘要格最前面的图标（图层分离那一格的叠层图标，板 2026-11-26-layer-split · layers.composer-cell）。
    * 有它，让法在摘要整值退完之后再多一档「只剩图标」（裁定 C-E5），悬停 / 读屏给全文。不传 = 原样。

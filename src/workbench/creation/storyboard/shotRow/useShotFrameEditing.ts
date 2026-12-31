@@ -105,11 +105,10 @@ export function useShotFrameEditing(input: {
   const addFrame = (): void => {
     if (frameDisplay.isAtCapacity) return
     let createdId: string | null = null
-    const clearTextOnlyMode = Boolean(mode && mode.slots.length === 0 && (shot.frames?.length ?? 0) === 0 && shot.modeId)
     onUpdate((latest) => {
       const appended = appendEmptyGeneratedFrame(latest, input.reservedFrameIds)
       createdId = appended.frameId
-      return clearTextOnlyMode ? { ...appended.patch, modeId: undefined } : appended.patch
+      return appended.patch
     })
     if (createdId) {
       setPickingPair(null)

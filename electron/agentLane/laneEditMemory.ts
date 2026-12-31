@@ -4,13 +4,14 @@ import { createSeenWriteMemory, key, stamp, seenFirstText, type EditReader, type
 import { draftChangeIdOf, writtenDraftFields } from '../shared/agentLane/draftCanvasLanding'
 import { isShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import { parseChangeId } from '../shared/agentCapabilities/changeId'
+import type { LaneConversationRef } from '../shared/agentLane/laneContracts'
 import type { RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import { timelineObservation, projectTimelineReadResult, TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
 import { TIMELINE_WRITE_ALIASES, type TimelineWriteInput } from '../shared/agentCapabilities/timelineWrite'
 import { LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
 
 /** 一处还没撤的改动。没有 changeId 的是 undo 撤不了的：记着它，免得越过它去撤更早的。revision = 时间轴这一步做完是哪一版。 */
-type Change = Readonly<{ tool: string; changeId?: string; turnId?: string; revision?: string }>
+type Change = Readonly<{ tool: string; changeId?: string; turnId?: string; revision?: string; explicitVersion?: true }>
 
 export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid' | 'projectGeneration'>) {
   let session: string | undefined
@@ -23,6 +24,10 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
   let sources = new Map<string, Source>()
   const writtenCalls = new Map<string, symbol>()
   let executing: string | undefined
+  // 仅保留本工作区各对话尚未撤销的步骤。已读版本和执行许可仍随切换失效。
+  const parked = new Map<string, Change[]>()
+  const keyOf = (id: string, laneName: string) => JSON.stringify([laneName, id])
+  let conversation: string | undefined
   let changes: Change[] = []
   let seen: string | undefined
   let turnId: string | undefined
@@ -73,19 +78,35 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
     else if (tool === 'write_script' || isShotWrite(tool)) changes.push({ tool })
   }
 
+  function switchConversation(owner?: LaneConversationRef) {
+    const key = owner && keyOf(owner.sessionId, owner.laneName)
+    if (conversation === key) return
+    if (conversation && changes.length) {
+      // 换整版不查撤销栈。切走后只能明确点名，留作一道不能越过的步骤。
+      parked.set(conversation, changes.map(change =>
+        change.changeId && parseChangeId(change.changeId)?.kind === 'version' ? { ...change, explicitVersion: true } : change))
+    }
+    conversation = key
+    changes = key ? parked.get(key) ?? [] : []
+    if (key) parked.delete(key)
+    session = owner?.sessionId
+    sources.clear()
+    ledger = create()
+    pending.clear()
+    writtenCalls.clear()
+    executing = undefined
+    seen = undefined
+    turnId = undefined
+  }
+
   return {
-    modelInput(id: string, messages: readonly { role: string; toolCallId?: string; content?: unknown; timestamp?: number }[]) {
-      if (session !== id) {
-        session = id
-        sources.clear()
-        ledger = create()
-        pending.clear()
-        writtenCalls.clear()
-        executing = undefined
-        changes = []
-        seen = undefined
-        turnId = undefined
-      }
+    conversationClosed(owner: LaneConversationRef, reason: 'switch' | 'delete') {
+      const key = keyOf(owner.sessionId, owner.laneName)
+      if (key === conversation) switchConversation()
+      if (reason === 'delete') parked.delete(key)
+    },
+    modelInput(id: string, messages: readonly { role: string; toolCallId?: string; content?: unknown; timestamp?: number }[], _captureSelection?: boolean, laneName = 'main') {
+      switchConversation({ sessionId: id, laneName })
       const visible = new Map<string, Source>()
       const batch = writtenCalls.size ? messages.filter(message => message.role === 'assistant').at(-1) : undefined
       for (const message of messages) {
@@ -127,8 +148,8 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
     },
     written,
     delivered,
-    forInput({ fields }: Observation, thread: string) {
-      if (thread === session) return ledger.forInput(fields)
+    forInput({ fields }: Observation, thread: string, laneName = 'main') {
+      if (keyOf(thread, laneName) === conversation) return ledger.forInput(fields)
     },
     /** Agent 看到的是哪一版；这条对话还没看过就没有。 */
     seen: () => seen,
@@ -147,13 +168,17 @@ export function createLaneEditMemory(binding?: Pick<Scope, 'immutableProjectUuid
     /** 没点名时撤哪一处。最近那处撤不了就照实说，不越过它去撤更早的。 */
     lastChange(): string {
       const last = changes.at(-1)
+      if (last?.explicitVersion) throw new LaneDomainFailure({
+        code: 'undo_token_invalid', message: 'Nothing was changed. A saved version cannot be restored implicitly after switching conversations.',
+        nextAction: 'Ask the user which saved version they want. Do not retry undo or fall back to an earlier edit.',
+      })
       if (last?.changeId) return last.changeId
-      const earlier = changes.filter(({ changeId }) => changeId).at(-1)
+      const earlier = changes.filter(({ changeId, explicitVersion }) => changeId && !explicitVersion).at(-1)
       throw new LaneDomainFailure({ code: 'undo_token_invalid', ...(last
         ? { message: `Nothing was changed. Your last change was ${last.tool}, and undo does not take that back.`,
           nextAction: `Tell the user so.${earlier ? ` Only if they mean the ${earlier.tool} change before it, call undo with changeId ${earlier.changeId}.` : ''}` }
         : { message: 'There is no change of yours left to undo in this conversation.',
-          nextAction: 'Do not call undo again. Tell the user that Cmd+Z / Ctrl+Z takes back earlier steps.' }) })
+          nextAction: 'Ask the user which change they mean. Do not call undo again. Only the user can choose Cmd+Z / Ctrl+Z for earlier steps.' }) })
     },
     /** 画布和时间轴的结果都从这里过一次，记在这一处。 */
     watch: (tool: LaneToolDescriptor): LaneToolDescriptor => ({ ...tool, async execute(args, context) {

@@ -1,9 +1,9 @@
+import { userFailureText } from '../../../observability/userText'
 import React from 'react'
 import { hostedAssetUrl, importWorkbenchLocalAssetFile } from '../../../api/assetUploadApi'
 import { dropKindFromFile, dropKindFromMime, type AssetDropKind } from '../../../generationCanvas/model/nodeAssetDrop'
 import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { useTranslation } from 'react-i18next'
-import { stripNomiErrorCode } from '../../../../../electron/shared/nomiErrorCodes'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { notify } from '../../../../ui/notificationPolicy'
 import { clipReferenceName, dedupeChipNames } from '../../../assets/referenceNames'
@@ -63,7 +63,7 @@ export function useShotReferenceUpload(projectId: string | null | undefined, not
         place({ url, kind: actual ?? kind, name: asset.name || file.name })
       } catch (error) {
         if (!isProjectExecutionContextCurrent(context) || isProjectImportCancellation(error)) return
-        notice.show(error instanceof Error ? error.message : String(error))
+        notice.show(userFailureText('generationCommon.node.assetDrop.uploadFailed', error))
       } finally {
         if (isProjectExecutionContextCurrent(context)) setUploading(false)
       }
@@ -168,7 +168,7 @@ export function useKeyframeReferenceHandlers(input: {
       catch (cause) {
         const existing = new Set(orderedReferenceUrls(latestKeyframe.referenceBindings))
         const errorUrls = orderedReferenceUrls(outcome.patch.referenceBindings).filter(url => !existing.has(url))
-        return { patch: {}, refused: outcome.refused, errorUrls, errorMessage: stripNomiErrorCode(cause instanceof Error ? cause.message : String(cause)) }
+        return { patch: {}, refused: outcome.refused, errorUrls, errorMessage: userFailureText('generationCommon.parameters.referenceFailed', cause) }
       }
     }
     return { ...outcome, errorUrls: [] as string[], errorMessage: '' }

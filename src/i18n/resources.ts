@@ -109,6 +109,7 @@ export const zhCN = {
     freeToCancel: '可随时取消',
     cancelQueued: '取消排队的 {{count}} 个',
     retryFailed: '重试失败的 {{count}} 个',
+    actionFailedTitle: '这个操作没执行成',
     actionFailed: '这个操作没执行成，请再试一次',
     // 任务分组的唯一一套名字：区段标题和制作卡的状态签都用它（数量另起一格，不拼进文案）。
     groups: {
@@ -643,6 +644,7 @@ export const en = {
     freeToCancel: 'cancel anytime',
     cancelQueued: 'Cancel {{count}} queued',
     retryFailed: 'Retry {{count}} failed',
+    actionFailedTitle: 'That action did not go through.',
     actionFailed: 'That action did not go through. Try again.',
     groups: {
       running: 'Running',

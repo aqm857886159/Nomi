@@ -103,6 +103,11 @@
       "state": "unknown",
       "reason": "model-has-no-pricing"
     },
+    "turnCost": {
+      "state": "unknown",
+      "reason": "model-has-no-pricing"
+    },
+    "turnId": "native-entry-6",
     "context": {
       "tokens": {
         "state": "known",

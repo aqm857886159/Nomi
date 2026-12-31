@@ -1,3 +1,4 @@
+import { userFailureText } from '../../../observability/userText'
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
 import { useShallow } from 'zustand/react/shallow'
@@ -95,7 +96,7 @@ export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): 
     dismissVideoSplitFirstDemo(node.id)
     withProjectAction((project) => {
       void deconstructToShotTable(node.id, project).catch((cause: unknown) => {
-        reportFeedback(cause instanceof Error ? cause.message : String(cause))
+        reportFeedback(userFailureText('generationCommon.error.surface.shotTable.reason', cause, 'generationCommon.error.surface.shotTable.hint'))
       })
     })
   }

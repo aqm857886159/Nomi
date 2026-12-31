@@ -3,7 +3,8 @@ import type { useGenerationCanvasStore } from '../../../generationCanvas/store/g
 import { findShotFrameNode, findShotNode, findShotKeyframeNode } from './storyboardNodeBinding'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import { buildModelEntryIndex, buildPlannedNodeMeta, replacePlannedModel } from '../../../../../electron/shared/canvas/plannedNodeMeta'
-import { archetypeChoiceInMeta, resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
+import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
+import { archetypeForMeta } from '../../../../../electron/shared/canvas/edgeAdmission'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { overriddenShotFields, nodeShotField } from '../../../generationCanvas/model/storyboardOverrides'
 import { effectiveShotValue, keyframeNodeModel, modelChoiceOnNode, resolveFrameModel, resolveKeyframeModel, shotModelChoice } from '../shotRow/shotRowModel'
@@ -174,14 +175,21 @@ export function projectShotOntoNodeByPlanMode(
     }] : []))
     return projectShotNode(plan, shot, node, part, entries, resolved.mode)
   }
-  // 参考图就绪可能切换模式。这里没有实时目录，别用模型号覆盖同款节点上已经报过价的显示名。
-  const entries = buildModelEntryIndex(buildAgentModelEntries(shot.modelKey ? [{
-    value: shot.modelKey, label: storedModelName([node], shot.modelVendor, shot.modelKey) ?? shot.modelKey,
-    vendor: shot.modelVendor, kind: shot.shotKind ?? 'video',
+  // 用的就是节点上这个模型时，认节点上记着的档案（有的模型只有目录行上才记着是哪个档案，光凭名字认不出）。
+  const choice = shotModelChoice(shot, node)
+  const { modelKey, modelVendor, variantId } = choice
+  const onNode = modelKey === node.meta?.modelKey && modelVendor === node.meta?.modelVendor
+  const archetype = archetypeForMeta({
+    ...(onNode ? node.meta : { modelKey, modelVendor }),
+    archetype: { ...(onNode ? node.meta?.archetype as object : {}), ...(variantId ? { variantId } : {}) },
+  })
+  // 参考图就绪可能切换模式。这里没有实时目录：别用模型号覆盖同款节点上已经报过价的显示名，也别把节点上认好的档案丢了。
+  const entries = buildModelEntryIndex(buildAgentModelEntries(modelKey ? [{
+    value: modelKey, label: storedModelName([node], modelVendor, modelKey) ?? modelKey,
+    vendor: modelVendor, kind: shot.shotKind ?? 'video', ...(archetype ? { meta: { archetypeId: archetype.id } } : {}),
   }] : []))
-  const profile = resolveModelArchetype({ modelKey: shot.modelKey ?? '', vendorKey: shot.modelVendor }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } })
-  const mode = resolveShotModeFromInputs(profile, shot).mode
-  return projectShotNode(plan, shot, node, 'shot', entries, mode, { archetype: profile, ...outboundOptions })
+  const { mode } = resolveShotModeFromInputs(archetype, { ...shot, ...choice })
+  return projectShotNode(plan, shot, node, 'shot', entries, mode, outboundOptions)
 }
 
 /** 整方案落画布之后：把每一镜按当前模型 / 模式投影进它落出来的节点（nodeIdOf：clientId → 真实节点 id）。 */

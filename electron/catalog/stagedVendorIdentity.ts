@@ -13,7 +13,10 @@ import {
   resolvedVendorLineageRoot,
   type CandidateModelPredecessors,
 } from "../shared/vendorLineage";
-import type { CatalogState, Vendor } from "./types";
+import { isDeepStrictEqual } from "node:util";
+import { deriveCredentialBinding } from "./credentialBinding";
+import { extractVendorExtraHeaders } from "./vendorExtraHeaders";
+import type { CatalogState, Model, Vendor } from "./types";
 import { vendorLineageClosure } from "./vendorLineageLifecycle";
 
 export { ADAPTER_CANDIDATE_MODEL_PREDECESSORS, candidateModelPredecessors, candidateRevisionId, candidateSourceVendorKey, isCandidateVendor, type CandidateModelPredecessors } from "../shared/vendorLineage";
@@ -91,6 +94,38 @@ function activeModelPredecessors(
     }
   }
   return predecessors;
+}
+
+/** A disabled or replaced predecessor must not turn into a first-time model on retry. */
+export function retryModelSources(state: CatalogState, sourceKey: string, keys: readonly string[]): CandidateModelPredecessors {
+  return activeModelPredecessors(state, lineageVendors(state, resolvedVendorLineageRoot(state.vendors, sourceKey)), keys);
+}
+
+// 新生成的映射不含手写脚本、别名或用户价目，不能用它接替这样的行。
+export function canMoveRetryRow(row: Model): boolean {
+  return !row.customCall && (!row.modelAlias || row.modelAlias === row.modelKey) &&
+    !row.pricing && !row.tokenPricing && !row.free;
+}
+
+function sameRetrySettings(left: Vendor, right: Vendor): boolean {
+  return isDeepStrictEqual(deriveCredentialBinding(left, ""), deriveCredentialBinding(right, "")) &&
+    isDeepStrictEqual(left.assetIngestion, right.assetIngestion) &&
+    isDeepStrictEqual(left.network, right.network) &&
+    isDeepStrictEqual(extractVendorExtraHeaders(left), extractVendorExtraHeaders(right));
+}
+
+export function canSwitchRetryModel(
+  state: CatalogState,
+  modelKey: string,
+  expected: CandidateModelPredecessors[string],
+  destination: Vendor,
+): boolean {
+  const owner = state.vendors.find((vendor) => vendor.key === expected.vendorKey);
+  const row = state.models.find((model) => model.vendorKey === expected.vendorKey && model.modelKey === modelKey);
+  if (!owner?.enabled || !row?.enabled || !canMoveRetryRow(row) || !sameRetrySettings(owner, destination)) return false;
+  const live = derivePublishedExecution(row, { mappings: state.mappings, legacyWithoutAdapter: "text-only" });
+  return live.published && live.publishedModes.length === expected.publishedModes.length &&
+    live.publishedModes.every((mode) => expected.publishedModes.includes(mode));
 }
 
 export type StagedVendorIdentity = {

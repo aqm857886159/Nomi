@@ -1,7 +1,7 @@
 // 长片时间轴：48 镜、三分钟、整条配乐（夹具 tests/ux/_longTimeline.mjs）。拖播放头和缩放各一条。
 import fs from 'node:fs'
 import path from 'node:path'
-import { LONG_SHOT_COUNT, longTimeline } from '../../ux/_longTimeline.mjs'
+import { LONG_MEDIA_SETTLE, LONG_SHOT_COUNT, longTimeline } from '../../ux/_longTimeline.mjs'
 
 export const TIMELINE_LONG_SCENARIOS = Object.freeze(['timeline-long-scrub', 'timeline-long-zoom'])
 const PREVIEW = '.workbench-preview'
@@ -24,8 +24,8 @@ async function settle(page) {
   await page.locator(PREVIEW).getByRole('button', { name: /重置缩放|看全片|Reset zoom|Fit timeline/ }).first().click()
   await page.mouse.move(5, 5)
   let previous = ''
-  for (let stable = 0, attempt = 0; attempt < 120 && stable < 8; attempt += 1) {
-    await page.waitForTimeout(250)
+  for (let stable = 0, attempt = 0; attempt < LONG_MEDIA_SETTLE.attempts && stable < 8; attempt += 1) {
+    await page.waitForTimeout(LONG_MEDIA_SETTLE.intervalMs)
     const now = await page.evaluate((root) => {
       const panel = document.querySelector(root)
       return [panel.querySelectorAll('[data-testid="timeline-clip"]').length, panel.querySelectorAll('[data-wave="drawn"]').length, panel.querySelector('.workbench-timeline__tracks').scrollWidth].join(':')

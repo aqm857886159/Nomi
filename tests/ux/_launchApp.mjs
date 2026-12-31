@@ -29,6 +29,7 @@ import { ensureElectronSignature } from '../../scripts/ensure-electron-signature
 import { installFeelObserver } from './_feel-observer.mjs'
 import { boundRawInput } from './_rawInputBound.mjs'
 import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 import { REAL_CREDENTIAL_MARKER } from './_realProfile.mjs'
 import { assertElectronBuildArtifacts } from '../../scripts/electron-build-artifacts.mjs'
 import { assertFreshBuild } from '../../scripts/package-build-stamp.mjs'
@@ -95,6 +96,27 @@ const DEFAULT_WINDOW_TIMEOUT_MS = 60_000
 /** Content pixels, not native-window bounds: Canvas Acceptance's measured Linux baseline. */
 export const ACCEPTANCE_VIEWPORT = Object.freeze({ width: 1280, height: 933 })
 export const ACCEPTANCE_WIDE_VIEWPORT = Object.freeze({ width: 1680, height: 1050 })
+
+export async function resizeWalkContent(browserWindow, win, viewportSize, nativeWindow = false) {
+  await browserWindow.evaluate((window, size) => window.setContentSize(size.width, size.height), viewportSize)
+  // Native resize may be clamped on CI. Keep the original acceptance viewport for ordinary walks.
+  if (!nativeWindow) {
+    await win.setViewportSize(viewportSize)
+    return viewportSize
+  }
+  // A device metrics override can freeze Windows' title-bar geometry while innerWidth keeps changing.
+  const { bounds, content } = await browserWindow.evaluate((window) => ({
+    bounds: window.getBounds(), content: window.getContentSize(),
+  }))
+  const [width, height] = content
+  const matches = (size) => size.width === viewportSize.width && size.height === viewportSize.height
+  if (!matches({ width, height }) && !matches(bounds)) {
+    throw new Error(`Native window clamped: requested ${JSON.stringify(viewportSize)}, bounds ${JSON.stringify(bounds)}, content ${content}`)
+  }
+  if (win.viewportSize() !== null) throw new Error('Native walk requires an unemulated Electron page')
+  await win.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, content, { timeout: stationTimeout() })
+  return { width, height }
+}
 
 
 /** Seed ordinary persisted preferences before the renderer's first script.
@@ -675,6 +697,7 @@ export function withPackagedPlaywrightOrigin(args, isPackaged) {
  * @param {string} [options.hostConfigDir]  宿主配置（CLAUDE_CONFIG_DIR / CODEX_HOME …）的隔离目录；默认 <tempRoot>/host-config
  * @param {number} [options.testedCatalogVersion]  被测构建的 catalog 版本；默认读取仓库 canonical manifest
  * @param {{width: number, height: number}} [options.viewportSize] Content viewport; defaults to ACCEPTANCE_VIEWPORT.
+ * @param {boolean} [options.nativeWindow] Keep Electron's native client area for checks involving OS window buttons.
  * @param {number} [options.timeout]        等窗口上限（ms）
  * @param {number} [options.settleMs=1500]  domcontentloaded 后再等一会儿（渲染层挂载）
  * @param {Record<string,string>} [options.initialLocalStorage] Existing product preferences for an isolated fixture (dev or packaged); omitted for first-run tests.
@@ -966,14 +989,17 @@ export async function launchNomiApp(rawOptions = {}) {
     // （"Promise was collected" 被改写成导航报错），已在共享边界修掉：patches/playwright-core@1.66.0.patch，
     // 回归见 tests/ux/playwright-main-evaluate.e2e.mjs。等路由只是挪了时机，按 P1 同批删掉。
     const viewportSize = options.viewportSize ?? ACCEPTANCE_VIEWPORT
-    // Native resize alone may be clamped by CI's display; bind Chromium content geometry too.
     const browserWindow = await app.browserWindow(win)
-    await browserWindow.evaluate((window, size) => window.setContentSize(size.width, size.height), viewportSize)
-    await win.setViewportSize(viewportSize)
-    const actualViewport = await win.evaluate(() => ({ width: innerWidth, height: innerHeight }))
-    if (actualViewport.width !== viewportSize.width || actualViewport.height !== viewportSize.height) {
+    let actualViewport
+    try {
+      const expected = await resizeWalkContent(browserWindow, win, viewportSize, options.nativeWindow)
+      actualViewport = await win.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+      if (actualViewport.width !== expected.width || actualViewport.height !== expected.height) {
+        throw new Error(`Acceptance viewport mismatch: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actualViewport)}`)
+      }
+    } catch (error) {
       await close()
-      throw new Error(`Acceptance viewport mismatch: expected ${JSON.stringify(viewportSize)}, got ${JSON.stringify(actualViewport)}`)
+      throw error
     }
     console.log('[walkthrough] content viewport', JSON.stringify(actualViewport))
     // Optional test observer owns measurement; installed before caller setup/actions.

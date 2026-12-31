@@ -4,10 +4,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import yaml from 'js-yaml'
 import { releaseManifest } from './prepare-release-showcase.mjs'
+import { GITHUB_RELEASES, LATEST_API_PATH, RELEASES_PATH, SITE } from './marketing/downloads.mjs'
 import { makeTempDir } from './_test-temp.mjs'
 import { execGhReadSync, execGhWriteSync, retryTransientSync } from './lib/transientRetry.mjs'
 
@@ -118,11 +120,42 @@ export function runRollout(argv, { gh = ghCommand, log = console.log } = {}) {
       gh(args)
       for (const name of names) if (fs.readFileSync(path.join(verify, name), 'utf8') !== plan.files[name]) throw new Error(`${name} 上传读回不符：停止放量，交协调处理`)
     }
-    return plan
+    return { ...plan, applied: { action, tag, repo } }
   } finally {
     fs.rmSync(temp, { recursive: true, force: true })
   }
 }
+
+const SAVE_NOW = `${SITE}${LATEST_API_PATH}`
+/**
+ * 官网存着一份「最新是哪一版」和更新说明，问不到 GitHub 时给软件用（worker/releaseFeed.ts）。
+ * 停发、放到全量以后叫它立刻重存，拿回来的那份对得上才算完；对不上就红，不许当没事。
+ */
+export async function saveOnSite({ applied: { action, tag }, previous, files }, { ask = fetch, wait = sleep, log = console.log } = {}) {
+  const latest = action === 'pause' ? previous : tag
+  let problem
+  // GitHub 自己也要几秒才全换过来，所以隔一会儿再叫，最多等一分钟。
+  for (let turn = 0; turn < 7; turn += 1) {
+    if (turn > 0) await wait(10_000)
+    try {
+      const response = await ask(SAVE_NOW, { method: 'POST', signal: AbortSignal.timeout(60_000) })
+      const text = await response.text()
+      if (!response.ok) throw new Error(`官网回了 ${response.status}：${text.slice(0, 200)}`)
+      const { answers } = JSON.parse(text)
+      const saved = JSON.parse(answers[LATEST_API_PATH]).tag_name
+      if (saved !== latest) throw new Error(`官网存的最新一版是 ${saved}，该是 ${latest}`)
+      if (action === 'full') for (const name of METADATA) if (answers[`${RELEASES_PATH}/download/${tag}/${name}`] !== files[name]) throw new Error(`官网存的 ${name} 还是旧的`)
+      log(`官网存的那份也换好了：最新一版 ${latest}`)
+      return
+    } catch (error) { problem = error }
+  }
+  throw new Error(`GitHub 那头已经改好，官网存的那份没换成：${problem.message}。换成以前，官网问不到 GitHub 的那一刻可能还把旧的给软件，最长一小时。再叫一次：curl -X POST ${SAVE_NOW}`)
+}
+export async function rollout(argv, { gh, log, ask, wait } = {}) {
+  const plan = runRollout(argv, { gh, log })
+  // 官网只存我们自己的发布页，--repo 指着别处演练时不叫它。
+  if (plan.applied && GITHUB_RELEASES === `https://github.com/${plan.applied.repo}/releases`) await saveOnSite(plan, { ask, wait, log })
+}
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  try { runRollout(process.argv.slice(2)) } catch (error) { console.error(error.message); process.exitCode = 1 }
+  rollout(process.argv.slice(2)).catch((error) => { console.error(error.message); process.exitCode = 1 })
 }

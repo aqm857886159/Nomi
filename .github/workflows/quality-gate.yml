@@ -336,13 +336,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # H4：3 片复用原来的走查单元与普查格，按实际矩阵长度分配。
-    # 普查占这个作业七成的时间；没选中普查（popup）时只排走查，两片就够。
+    # 无普查时只跑浏览器手感和桌面冒烟的用一片，其他情况保留两片。
     # scripts/lib/e2eShardPlan.mjs 按历史耗时装箱，这里不写死；每个步骤只靠 `Plan shard` 的输出决定跑不跑。
     # 每片各自 build（~65 秒，与 Canvas Acceptance 同写法）：共享 artifact 要多一个串行上游 job，墙钟更长。
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.scope.outputs.popup == 'true' && '[1,2,3]' || '[1,2]') }}
+        shard: >-
+          ${{ fromJSON(needs.scope.outputs.popup == 'true' && '[1,2,3]' ||
+          needs.scope.outputs.popup == 'false' && needs.scope.outputs.desktop == 'true' &&
+          needs.scope.outputs.journeys == 'false' && needs.scope.outputs.canvas == 'none' &&
+          needs.scope.outputs.spend_walks == 'false' && needs.scope.outputs.disclosure_walks == 'false' &&
+          '[1]' || '[1,2]') }}
     steps:
       - uses: actions/checkout@v7
         with:

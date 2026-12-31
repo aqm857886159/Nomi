@@ -21,11 +21,11 @@ const CAPABILITIES = { submitIdempotency: true, query: true, reconcile: true, ca
 const IMAGE_SCHEMA = { size: { type: 'string', enum: ['1024x1024', '1536x1024'] }, steps: { type: 'number' } } as const
 const registry = createModuleRegistry([{
   moduleId: 'generation.single-shot', version: '1.0.0', inputKinds: ['text', 'image'], outputKinds: ['image', 'video'],
-  modes: ['text_to_image', 'text_to_video'], parameterSchema: {}, assetInputSchema: { references: { kind: 'image', max: 4 } },
+  modes: ['text_to_image', 'text_to_video', 'image_to_video'], parameterSchema: {}, assetInputSchema: { references: { kind: 'image', max: 4 } },
   providers: [{ providerId: 'acme', models: [
     { modelId: 'doc-img', modes: ['text_to_image'], parameterSchema: IMAGE_SCHEMA, capabilities: CAPABILITIES },
     { modelId: 'doc-video', modes: ['text_to_video'], parameterSchema: { duration: { type: 'number', enum: [5, 10] } }, capabilities: CAPABILITIES },
-  ] }, { providerId: 'apimart', models: [{ modelId: 'doubao-seedance-2.0', modes: ['text_to_video'], capabilities: CAPABILITIES,
+  ] }, { providerId: 'apimart', models: [{ modelId: 'doubao-seedance-2.0', modes: ['text_to_video', 'image_to_video'], capabilities: CAPABILITIES,
     parameterSchema: { duration: { type: 'number', enum: [4, 5, 6] }, resolution: { type: 'string', enum: ['480p', '720p'] }, size: { type: 'string', enum: ['16:9', '9:16'] } } }] }],
 }])
 
@@ -265,7 +265,7 @@ describe('助手填的每一格：要么存住，要么当场说没改', () => {
     media: { value: 'image', cardValue: 'video', shot: [], card: [] },
     model: { value: 'doc-video@acme', shot: ['modelKey', 'modelVendor', 'params'], card: [] },
     variantId: { value: 'mini', shot: ['variantId'], card: [] },
-    modeId: { value: 'omni', shot: [], card: ['modeId'] },
+    modeId: { value: 'omni', shot: ['modeId'], card: ['modeId'] },
     aspectRatio: { value: '16:9', shot: ['params'], card: ['params'] },
     options: { value: [{ name: 'resolution', value: '720p' }], shot: ['params'], card: ['params'] },
     reset: { value: ['resolution'], shot: ['params'], card: ['params'] },

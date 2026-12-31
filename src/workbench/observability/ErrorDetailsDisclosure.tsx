@@ -140,6 +140,7 @@ function Disclosure({ raw, quote, primary, children, copyText }: DisclosureProps
 }
 
 const UNKNOWN_SURFACE_COPY = {
+  export: { reason: 'timelinePreview.exportFailed', hint: 'generationCommon.production.description.submissionUnknown' },
   playback: { reason: 'generationCommon.error.surface.playback.reason', hint: 'generationCommon.error.surface.playback.hint' },
   shotTable: { reason: 'generationCommon.error.surface.shotTable.reason', hint: 'generationCommon.error.surface.shotTable.hint' },
   rewrite: { reason: 'generationCommon.error.surface.rewrite.reason', hint: 'generationCommon.error.surface.rewrite.hint' },

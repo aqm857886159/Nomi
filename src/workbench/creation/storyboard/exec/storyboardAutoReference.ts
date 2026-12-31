@@ -4,6 +4,7 @@ import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes } from './storybo
 import { insertAutoMentions, mentionUrlsInOrder, removeMention, type AutoMentionCandidate } from '../../../assets/promptMentions'
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
+import { resolveShotModeFromInputs } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import type { PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { openingGeneratedFramePlan, patchOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { stableShotId } from '../../../../../electron/shared/storyboard/storyboardSubjectIdentity'
@@ -24,14 +25,16 @@ import { appendBinding, bindingsOf } from '../shotRow/shotReferenceSlots'
  * 只改**还没出结果、也不在跑**的镜（与画布侧只改未出图节点同一条线，2026-10-06 独立验收 V-1042）：
  * 已经有结果的镜改了提示词，图和词就对不上了。
  *
- * 这一镜当前模式收不了参考图时（如 Agent 默认的「文生视频」）：**同一个模型**里有能收参考图的模式就切过去
- * （设计卡 §B 方案 A，协调会话认可：只切一次、只在同一模型内、切之前「生成」上的报价照常显示）；否则这一镜不补。
- * 切过的模式写进账本同一条，用户切回去不会被再切一次。
+ * 没选过模式的镜：补上这张参考以后按哪种模式发，由行的主人现算，放着的画面照样算在里面；那种模式没有参考格就不补，有格但放满了行上照样写「这次不发」。
+ * 选着的模式收不了参考图时：**同一个模型**里有能收的就放开这个选择、回到自动（设计卡 §B 方案 A，协调会话认可：
+ * 只放开一次、只在同一模型内、之前「生成」上的报价照常显示）；否则这一镜不补。算出来的模式不写进行里。
+ * 补过的记在账本里，用户选回去不会被再改一次。
  *
  * 判断「名字包含」时用方案里**全部**参考卡的名字（不只出了图的那几张），见 `insertAutoMentions` 的 `knownNames`。
  */
 
 type ReferenceTarget = Pick<PlanShot, 'prompt' | 'modelKey' | 'modelVendor' | 'modeId' | 'variantId' | 'referenceBindings' | 'autoReferenced'>
+  & Partial<Pick<PlanShot, 'shotKind' | 'frames' | 'endpointChoice'>>
 export type ReadyAnchorImage = { anchorId: string; name: string; url: string }
 
 function shotArchetype(shot: ReferenceTarget): ModelArchetype | null {
@@ -39,33 +42,28 @@ function shotArchetype(shot: ReferenceTarget): ModelArchetype | null {
   return resolveModelArchetype({ modelKey: shot.modelKey, vendorKey: shot.modelVendor ?? null }, { variant: { variantId: shot.variantId, modelId: shot.modelKey } })
 }
 
-function currentMode(archetype: ModelArchetype, shot: ReferenceTarget): ArchetypeMode | undefined {
-  return archetype.modes.find((mode) => mode.id === (shot.modeId ?? archetype.defaultModeId)) ?? archetype.modes[0]
-}
-
-/** The mode selected by the same archetype resolution used during auto-reference. */
+/** 补过参考以后这一镜按哪种模式发。 */
 export function autoReferencedMode(shot: PlanShot): ArchetypeMode | null {
-  const archetype = shotArchetype(shot)
-  return archetype ? currentMode(archetype, shot) ?? null : null
+  return resolveShotModeFromInputs(shotArchetype(shot), shot).mode
 }
 
-function takesImageReference(mode: ArchetypeMode | undefined): boolean {
+function takesImageReference(mode: ArchetypeMode | null | undefined): boolean {
   return Boolean(mode?.slots.some((slot) => slot.kind === 'image_ref'))
 }
 
-/**
- * 这一镜放参考图的模式：当前模式收得了就是它；收不了 → 同模型里第一个收参考图、
- * 且除参考图之外没有别的必填槽的模式（切过去就能跑，不会把镜头切成「缺首帧」）。
- */
-function referenceMode(archetype: ModelArchetype, shot: ReferenceTarget): ArchetypeMode | null {
-  const mode = currentMode(archetype, shot)
-  if (takesImageReference(mode)) return mode ?? null
-  return imageReferenceMode(archetype)
+/** 补上这张参考以后这一镜按哪种模式发：选着的收得了就是它，否则照「多了这张」现算；算出来的那种没有参考格就没有。 */
+function referenceMode(archetype: ModelArchetype, shot: ReferenceTarget, image: ReadyAnchorImage): ArchetypeMode | null {
+  const chosen = archetype.modes.find((mode) => mode.id === shot.modeId)
+  if (takesImageReference(chosen)) return chosen!
+  const { mode } = resolveShotModeFromInputs(archetype, {
+    ...shot, modeId: undefined, referenceBindings: { ...shot.referenceBindings, image_ref: [...bindingsOf(shot.referenceBindings, 'image_ref'), { url: image.url }] },
+  })
+  return takesImageReference(mode) ? mode : null
 }
 
 /**
  * 同一个模型里「能收参考图、切过去就能跑」的模式（除参考图外没有别的必填槽）。
- * 自动引用切模式、行上那枚「+」切模式，问的都是它——同一条规则，不各写一份。
+ * 行上那枚「+」切模式问的是它。
  */
 export function imageReferenceMode(archetype: ModelArchetype | null | undefined): ArchetypeMode | null {
   return archetype?.modes.find((candidate) => takesImageReference(candidate)
@@ -103,7 +101,7 @@ function autoReferenceTarget<T extends ReferenceTarget>(shot: T, ready: readonly
   if (!ready.length) return shot
   const archetype = shotArchetype(shot)
   if (!archetype) return shot
-  const mode = referenceMode(archetype, shot)
+  const mode = referenceMode(archetype, shot, ready[0]!)
   if (!mode) return shot
   const slot = mode.slots.find((candidate) => candidate.kind === 'image_ref')!
   const candidates: AutoMentionCandidate[] = ready.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
@@ -140,13 +138,13 @@ function autoReferenceTarget<T extends ReferenceTarget>(shot: T, ready: readonly
   const nextApplied = [...applied]
   const changedApplied = nextApplied.length !== (shot.autoReferenced ?? []).length
   if (prompt === shot.prompt && bindings === shot.referenceBindings && !changedApplied) return shot
-  const switched = bindings !== shot.referenceBindings && mode.id !== currentMode(archetype, shot)?.id
+  const released = shot.modeId !== undefined && bindings !== shot.referenceBindings && mode.id !== shot.modeId
   return {
     ...shot,
     prompt,
     ...(bindings ? { referenceBindings: bindings } : {}),
     autoReferenced: nextApplied,
-    ...(switched ? { modeId: mode.id } : {}),
+    ...(released ? { modeId: undefined } : {}),
   }
 }
 
@@ -177,7 +175,8 @@ export function autoReferencePlan<P extends StoryboardPlan>(
         ...framePlan,
         modelKey: resolved.modelKey,
         modelVendor: resolved.modelVendor,
-        modeId: resolved.modeId,
+        modeId: framePlan.modeId,
+        shotKind: 'image' as const,
         ...(resolved.variantId ? { variantId: resolved.variantId } : {}),
         prompt: framePlan.prompt?.trim() ? framePlan.prompt : shot.prompt,
       }

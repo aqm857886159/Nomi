@@ -92,7 +92,7 @@ async function dismiss() {
   }
 }
 // Chromium 的合成拖拽不自动带素材库 MIME，由同一个生产入口写入，然后拿真实 DataTransfer 拖到对应的轨道。
-async function dropAsset(win, projectId, { kind, name, relativePath }) {
+async function dropAsset(win, projectId, { kind, name, relativePath }, rowKind) {
   const renderUrl = `nomi-local://asset/${encodeURIComponent(projectId)}/${relativePath.split('/').map(encodeURIComponent).join('/')}`
   const asset = { kind, name, renderUrl, origin: { source: 'project', projectId, relativePath } }
   const entries = []
@@ -105,16 +105,18 @@ async function dropAsset(win, projectId, { kind, name, relativePath }) {
   try {
     const timeline = win.locator('.workbench-timeline:visible').first()
     await timeline.locator('.workbench-timeline__tracks').dispatchEvent('dragenter', { dataTransfer })
-    const track = timeline.locator(`[data-track-type="${kind}"]`)
-    const clips = track.locator('.workbench-timeline-track__clips')
+    // 配乐和画面各有第一行。新静帧落在主画面行，只有旧项目的底图行才标 image。
+    const track = timeline.locator(`[data-row-kind="${rowKind}"][data-row-layer="0"]`)
+    const clips = track.locator('[data-drop-valid="true"]')
     await expectVisible(clips, `拖入 ${name} 后亮起对应轨道`)
     await clips.evaluate((el, data) => {
       const rect = el.getBoundingClientRect()
       const opts = { bubbles: true, cancelable: true, clientX: rect.left + 1, clientY: rect.top + 20, dataTransfer: data }
       for (const type of ['dragenter', 'dragover', 'drop']) el.dispatchEvent(new DragEvent(type, opts))
     }, dataTransfer)
-    const landed = track.locator('.workbench-timeline-clip')
+    const landed = track.getByTestId('timeline-clip')
     await expectCount(landed, 1, `${name} 只落一段`)
+    await expect(landed, `落下的片段类型与 ${name} 一致`).toHaveAttribute('data-clip-type', kind)
     return landed
   } finally {
     await dataTransfer.dispose()
@@ -158,7 +160,7 @@ try {
   const picture = files.find(file => file.kind === 'image' && file.name === path.basename(PICTURE))
   expect(audio, '项目文件源认出 MP3').toBeDefined()
   expect(picture, '项目文件源认出静帧').toBeDefined()
-  const music = await dropAsset(getWin(), projectId, audio)
+  const music = await dropAsset(getWin(), projectId, audio, 'sound')
   check('音频在项目文件源 + 投放到音频轨', (await music.count()) === 1, audio.name)
   const lost = OTHER_FORMATS.filter(sample => !files.some(file => file.kind === 'audio' && file.name === path.basename(sample)))
   check('flac、m4a 传进来也留得住', lost.length === 0, lost.length ? `不见了：${lost.join(' ')}` : '')
@@ -182,7 +184,7 @@ try {
   await getWin().locator('[aria-label="暂停"]:visible, [aria-label="播放"]:visible').first().click({ timeout: 1500 }).catch(() => {})
   await snap('preview-playing')
 
-  await dropAsset(getWin(), projectId, picture)
+  await dropAsset(getWin(), projectId, picture, 'picture')
   await expectCount(music, 1, '加画面后原配乐仍在')
   await snap('picture-and-audio')
   // 真实导出 mp4 → ffprobe 验有 aac 音轨

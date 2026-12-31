@@ -87,6 +87,7 @@ export const runtimeBridge = {
     canvasOpenRuns: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-open-runs", payload),
     canvasResendDecide: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-resend-decide", payload),
     canvasRelease: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-release", payload),
+    canvasQuote: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-quote", payload),
     canvasConsent: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-consent", payload) as Promise<{ runIds: string[] }>,
     canvasWithdraw: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-withdraw", payload),
     // 文本任务流式（逐 token）：start 返回 streamId，onTextEvent 收 delta/done/error。

@@ -5,6 +5,7 @@ export const zhStoryboardEditor = {
   anchorPolicy: {
     ignoredReason: '模式 {{mode}} 没有对应的参考槽，这张参考图不会被使用',
     switchMode: '第 {{index}} 镜按 {{mode}} 生成，行上的参考图「{{anchors}}」不会被使用；要使用它们，请换同模型的 {{alternative}} 模式，或去掉这些参考图。',
+    modeTakesNoPicture: '第 {{index}} 镜放着画面，{{mode}} 模式一张都收不了，没有采用；这一镜按 {{applied}} 发，画面会带上。',
     removeAnchors: '第 {{index}} 镜的 {{mode}} 模式不会使用行上的参考图「{{anchors}}」；请去掉它们，或选择支持图片参考的模型。',
     rowIgnored: '「{{names}}」不会发出去：{{mode}}用不上参考图，换成「{{other}}」才会带上',
     rowIgnoredNoAlt: '「{{names}}」不会发出去：{{mode}}用不上参考图',
@@ -402,6 +403,7 @@ export const enStoryboardEditor = {
     capacityExceeded: 'Shot {{index}} cannot fit the character references or is missing required inputs. Adjust the references or model and retry.',
     ignoredReason: 'Mode {{mode}} has no matching reference slot; this reference will not be used',
     switchMode: 'Shot {{index}} uses {{mode}} and will not send the reference images on its row: {{anchors}}. Switch to {{alternative}} on the same model, or remove them.',
+    modeTakesNoPicture: 'Shot {{index}} has a picture and mode {{mode}} takes none, so it was not applied; the shot goes out as {{applied}} with the picture.',
     removeAnchors: 'Shot {{index}} mode {{mode}} will not send the reference images on its row: {{anchors}}. Remove them or select a model that accepts images.',
     rowIgnored: '“{{names}}” will not be sent: {{mode}} does not use reference images — switch to “{{other}}” to include it',
     rowIgnoredNoAlt: '“{{names}}” will not be sent: {{mode}} does not use reference images',

@@ -34,9 +34,13 @@ function repo() {
   }
   const land = (head) => { git('merge', '-q', '--no-ff', '-m', 'land', head); return git('rev-parse', 'HEAD') }
   // 检查日志说这一轮合在 base 上
-  const judge = (head, base, conclusion = 'success') => judgeGreen({ head, cwd, read: ([, url]) => {
+  const judge = (head, base, conclusion = 'success') => judgeGreen({ head, cwd, read: ([, url, ...flags]) => {
     if (url.includes('/runs?')) return JSON.stringify({ workflow_runs: [{ id: 7, conclusion, created_at: '2026-12-30T17:38:06Z' }] })
-    if (url.endsWith('/logs')) return `NOMI_HEAD_SHA: ${'a'.repeat(40)}\n`
+    if (url.endsWith('/logs')) {
+      assert.deepEqual(flags, ['--allow-escape-sequences'])
+      return `\x1b[36mNOMI_HEAD_SHA: ${'a'.repeat(40)}\x1b[0m\n`
+    }
+    assert.deepEqual(flags, [])
     if (url.includes('/jobs')) return JSON.stringify({ jobs: [{ id: 9, name: 'Validation Scope', status: 'completed' }] })
     return JSON.stringify({ parents: [{ sha: base }] })
   } })

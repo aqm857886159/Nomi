@@ -21,20 +21,13 @@ import {
   optionLabel,
   optionValue,
   parameterAffectsPrice,
+  parameterControlRole,
   type DynamicModelControl,
 } from './controls/parameterControlModel'
 import { localizeAutoOption } from './parameterOptionPresentation'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
+import { ASPECT_RATIO_META_KEYS, aspectRatioControlsOf, shapeControlKey } from '../../../../electron/shared/aspectRatioValue'
 import { LAYER_COUNT_KEY, LAYER_SIZE_KEY } from '../../../../electron/shared/modelArchetypes/modeForInputs'
-
-/**
- * 各执行类的「头两个值」按**控件 key** 挑，不按下标。
- * 比例在不同档案里叫 aspect_ratio / size / ratio，都收在这里；命中顺序 = 显示顺序。
- */
-const HEADLINE_KEYS = {
-  video: ['aspect_ratio', 'size', 'ratio', 'resolution', 'duration'],
-  image: ['aspect_ratio', 'size', 'ratio', 'resolution'],
-} as const
 
 /**
  * 一个控件当前值的显示文字。「自动」档（`auto` / `adaptive`）一律换成调用方给的本地化字样——
@@ -54,13 +47,26 @@ export function controlDisplayValue(control: DynamicModelControl, meta: Record<s
 }
 
 /**
- * 底栏挤的时候摘要按整值往回退，先退谁（边界样张 K4，用户 2026-11-12「按推荐做」）：比例 → 有声 → 清晰度 → 时长。
- * 数小的先退；时长最后（它直接决定价格）。不在表里的值不进摘要。
+ * 底栏挤的时候摘要按整值往回退，先退谁（边界样张 K4，用户 2026-11-12「按推荐做」）：比例 → 清晰度 → 时长。
+ * 数小的先退；时长最后（它直接决定价格）。摘要里也按这个顺序排。
  */
-const HEADLINE_DROP_RANK: Record<string, number> = { aspect_ratio: 0, size: 0, ratio: 0, generate_audio: 1, audio: 1, resolution: 2, duration: 3 }
-const RATIO_KEYS = new Set(['aspect_ratio', 'size', 'ratio'])
+const HEADLINE_SLOT_RANK = { aspect: 0, resolution: 2, duration: 3 } as const
+type HeadlineSlot = keyof typeof HEADLINE_SLOT_RANK
 
-export type HeadlinePart = { key: string; text: string; dropRank: number }
+/**
+ * 这个控件在摘要里占哪一格；不进摘要 → null。谁是画幅只问主人，不认键名（各家叫 `aspect_ratio` / `aspectRatio` /
+ * `ratio` / `size`）：界面角色是比例的，或者是定画面形状的那个控件（`1024x1024` 这种像素串也算，选它就定了横竖）。
+ * 叫着比例类名字、选的却是清晰度的（`size` = 1K / 2K）照旧写在清晰度那一格。
+ */
+function headlineSlot(control: DynamicModelControl, shapeKey: string | undefined, isVideoLike: boolean): HeadlineSlot | null {
+  const role = parameterControlRole(control)
+  if (role === 'aspect' || control.key === shapeKey) return 'aspect'
+  if (control.key === 'resolution' || (role === 'resolution' && (ASPECT_RATIO_META_KEYS as readonly string[]).includes(control.key))) return 'resolution'
+  return isVideoLike && control.key === 'duration' ? 'duration' : null
+}
+
+/** `aspect` = 这一格是画幅（自动档在窄浮框里可以不画，见 `compactHeadlineParts`）。 */
+export type HeadlinePart = { key: string; text: string; dropRank: number; aspect?: boolean }
 
 type HeadlineInput = {
   isImageLike: boolean
@@ -84,27 +90,30 @@ export function composerHeadlineSummary(input: HeadlineInput): string | undefine
 export function composerHeadlineParts({ isImageLike, isVideoLike, controls, meta, formatSeconds, autoLabel, autoDurationLabel }: HeadlineInput): HeadlinePart[] {
   // 只有图和视频有拍板过的「那两个值」。声音 / 文本 / 3D 没定过，就别替它们挑——
   // 挑错两个比不挑更糟（用户会以为那就是全部）。
-  const wanted = isVideoLike ? HEADLINE_KEYS.video : isImageLike ? HEADLINE_KEYS.image : null
-  if (!wanted) return []
+  if (!isVideoLike && !isImageLike) return []
+  const shapeKey = shapeControlKey(aspectRatioControlsOf(controls.filter(isParameterControl)))
   const parts = controls
-    .filter((control) => (wanted as readonly string[]).includes(control.key))
-    .sort((a, b) => (wanted as readonly string[]).indexOf(a.key) - (wanted as readonly string[]).indexOf(b.key))
-    .map((control) => {
+    .flatMap((control) => {
+      const slot = headlineSlot(control, shapeKey, isVideoLike)
+      return slot ? [{ control, slot }] : []
+    })
+    .sort((a, b) => HEADLINE_SLOT_RANK[a.slot] - HEADLINE_SLOT_RANK[b.slot])
+    .map(({ control, slot }) => {
       const raw = controlDisplayValue(control, meta, control.key === 'duration' ? autoDurationLabel : autoLabel)
       // 时长补单位只在**纯数字**时做：档案里 duration 的选项标签有的是「5」、有的已经写成
       // 「5s」/「5 秒」。无条件套单位会渲出「5ss」——一条只在某些模型上才现形的假文案。
       const value = raw && control.key === 'duration' && /^\d+(\.\d+)?$/.test(raw) ? formatSeconds(raw) : raw
       const fallback = isParameterControl(control) ? dropdownFallbackChange(control, meta) : undefined
       const text = fallback ? `${fallback.from} → ${value}` : value
-      return { key: control.key, text, dropRank: HEADLINE_DROP_RANK[control.key] ?? 0 }
+      return { key: control.key, text, dropRank: HEADLINE_SLOT_RANK[slot], ...(slot === 'aspect' ? { aspect: true } : {}) }
     })
     .filter((part) => part.text)
   return parts
 }
 
 /** 只改变浮框量宽与绘制的候选，悬停、分镜和成品详情仍能看到完整的自动比例。 */
-export function compactHeadlineParts<T extends { key?: string; text: string }>(parts: readonly T[], autoLabel: string): readonly T[] {
-  const compact = parts.filter(({ key, text }) => !key || !RATIO_KEYS.has(key) || text !== autoLabel)
+export function compactHeadlineParts<T extends { aspect?: boolean; text: string }>(parts: readonly T[], autoLabel: string): readonly T[] {
+  const compact = parts.filter(({ aspect, text }) => !aspect || text !== autoLabel)
   return compact.length ? compact : parts
 }
 

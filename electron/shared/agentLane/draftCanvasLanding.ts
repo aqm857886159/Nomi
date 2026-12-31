@@ -389,7 +389,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     const archetype = row.modelId ? resolveModelArchetype({ modelKey: row.modelId, vendorKey: row.providerId }, { variant: picked }) : null;
     const variant = archetype && resolveArchetypeVariant(archetype, picked)?.id;
     const facts = [
-      `model=${model}`, variant && `variant=${variant}${row.variantId ? "" : " (model default)"}`, row.modeId && `mode=${row.modeId}`, row.aspect && `aspect=${row.aspect}`,
+      `model=${model}`, variant && `variant=${variant}${row.variantId ? "" : " (model default)"}`, row.modeId ? `mode=${row.modeId}` : row.autoModeId && `mode=${row.autoModeId} (auto)`, row.aspect && `aspect=${row.aspect}`,
       row.durationSec && `durationSec: ${row.durationSec}`, `references=${row.references}`, row.anchors && `linkedCards=${row.anchors}`, row.cost && `cost=${row.cost}`,
       // 画幅前面已经说过；行里存的就是那一个时不再说第二遍。
       `savedParams={${formatParamPairs(Object.entries(row.parameters).filter(([key, value]) => key !== "aspect_ratio" || value !== row.aspect))}}`,

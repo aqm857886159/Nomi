@@ -21,13 +21,16 @@ import { Buffer } from 'node:buffer'
 import { spawn, spawnSync } from 'node:child_process'
 import console from 'node:console'
 import crypto from 'node:crypto'
+import dns from 'node:dns/promises'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import process from 'node:process'
 import { clearTimeout, setTimeout } from 'node:timers'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL, URL } from 'node:url'
+import { readPackagedIntakeConfig } from '../../scripts/check-packaged-intake.mjs'
+import { CUT_OWN_DOMAIN, downloadUpdate, installerRoute, recordRequests, restartToUpdate } from './in-app-update.mjs'
 import { encodedPowerShell, powershell, powerShellFailure, spawnPowerShell } from './powershell.mjs'
 import { COUNTEREXAMPLES, DEFAULT_PROJECTS_FOLDER, MARKER_VALUE_NAME, SCENARIOS } from './scenarios.mjs'
 
@@ -182,7 +185,12 @@ ConvertTo-Json -InputObject @($out) -Compress
   return JSON.parse(json || '[]')
 }
 
-/** 把机器恢复到「从没装过 Nomi」：只动 Nomi 的注册表项、待恢复记录、快捷方式、默认安装目录、本次工作目录，和本次种在「文档」里的测试项目文件夹。 */
+/** 软件自己的设置和下好的更新包都清掉，像刚装上那样再来。 */
+function forgetApp(state) {
+  for (const dir of [state.profile, path.join(state.updaterCache, 'pending')]) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+}
+
+/** 把机器恢复到「从没装过 Nomi」：只动 Nomi 的注册表项、待恢复记录、快捷方式、默认安装目录、本次工作目录、软件自己的设置（开跑前就有的不动），和本次种在「文档」里的测试项目文件夹。 */
 const IFEO_KEYS = [
   'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\old-uninstaller.exe',
   'HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\old-uninstaller.exe',
@@ -205,7 +213,7 @@ function resetMachine(state) {
   clearIfeo()
   for (const dir of state.outsideSeeds.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
   powershell(`
-$roots = @(${psq(state.work)}, (Join-Path $env:LOCALAPPDATA 'Programs\\${state.manifest.productFilename}'))
+$roots = @(${psq(state.work)}, ${psq(state.updaterCache)}, (Join-Path $env:LOCALAPPDATA 'Programs\\${state.manifest.productFilename}'))
 Get-CimInstance Win32_Process | Where-Object { $p = $_.ExecutablePath; $p -and @($roots | Where-Object { $p.StartsWith($_, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0 } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 foreach ($hive in @('HKCU:', 'HKLM:')) {
   $uninstallRoot = $hive + '\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'
@@ -226,11 +234,11 @@ if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force
   for (const shortcut of shortcutPaths(state.manifest.productFilename)) fs.rmSync(shortcut, { recursive: true, force: true })
   fs.rmSync(path.join(process.env.LOCALAPPDATA, 'Programs', state.manifest.productFilename), { recursive: true, force: true })
   fs.rmSync(path.join(state.work, 's'), { recursive: true, force: true })
+  if (!state.profileExisted) forgetApp(state)
 }
 
-/** 跑一次安装 / 卸载程序，同时记录它弹出的对话框。 */
-async function runInstaller(state, exe, args, label, onSpawn) {
-  if (/\s/.test(exe)) throw new Error(`installer path must not contain spaces (the NSIS command line is passed verbatim): ${exe}`)
+/** 开着对话框记录器做一件事；返回那件事的结果和这期间弹过的框。watcherArgs 见 dialog-watcher.ps1。 */
+async function watchDialogs(state, watcherArgs, work) {
   state.runCounter += 1
   const tag = `${String(state.runCounter).padStart(3, '0')}`
   const dialogDir = path.join(state.work, 'dialogs')
@@ -238,7 +246,7 @@ async function runInstaller(state, exe, args, label, onSpawn) {
   const outFile = path.join(dialogDir, `${tag}.jsonl`)
   const readyFile = path.join(dialogDir, `${tag}.ready`)
   const stopFile = path.join(dialogDir, `${tag}.stop`)
-  const watcherProcess = spawnPowerShell(['-File', WATCHER, '-OutFile', outFile, '-ReadyFile', readyFile, '-StopFile', stopFile])
+  const watcherProcess = spawnPowerShell(['-File', WATCHER, '-OutFile', outFile, '-ReadyFile', readyFile, '-StopFile', stopFile, ...watcherArgs])
   const watcher = watcherProcess.child
   const watcherExit = exitOf(watcher, INSTALLER_TIMEOUT_MS + 5 * 60_000)
   for (let i = 0; i < 600 && !fs.existsSync(readyFile) && !watcherProcess.result.closed; i += 1) await sleep(100)
@@ -247,12 +255,14 @@ async function runInstaller(state, exe, args, label, onSpawn) {
     await watcherProcess.done
     throw new Error(`setup: dialog watcher did not start: ${powerShellFailure(watcherProcess.result, 'dialog watcher')}`)
   }
-  const started = performance.now()
-  const child = spawn(exe, args, { windowsVerbatimArguments: true, stdio: 'ignore', cwd: state.work })
-  const pendingExit = exitOf(child, INSTALLER_TIMEOUT_MS)
-  if (onSpawn) onSpawn(child)
-  const result = await pendingExit
-  const durationMs = Math.round(performance.now() - started)
+  const recorded = () => (fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [])
+  let result
+  try {
+    result = await work()
+  } catch (error) {
+    killTree(watcher.pid)
+    throw new Error(`${error.message}; windows seen so far: ${JSON.stringify(recorded())}`, { cause: error })
+  }
   await sleep(1500)
   fs.writeFileSync(stopFile, 'stop')
   const stopped = await Promise.race([watcherExit, sleep(30_000).then(() => null)])
@@ -261,9 +271,22 @@ async function runInstaller(state, exe, args, label, onSpawn) {
   if (!stopped || stopped.timedOut || watcherResult.status !== 0 || watcherResult.error) {
     throw new Error(`harness: ${!stopped || stopped.timedOut ? 'dialog watcher timed out; ' : ''}${powerShellFailure(watcherResult, 'dialog watcher')}`)
   }
-  const dialogs = fs.existsSync(outFile)
-    ? fs.readFileSync(outFile, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line))
-    : []
+  return { result, dialogs: recorded() }
+}
+
+/** 跑一次安装 / 卸载程序，同时记录它弹出的对话框。 */
+async function runInstaller(state, exe, args, label, onSpawn) {
+  if (/\s/.test(exe)) throw new Error(`installer path must not contain spaces (the NSIS command line is passed verbatim): ${exe}`)
+  let durationMs
+  const { result, dialogs } = await watchDialogs(state, [], async () => {
+    const started = performance.now()
+    const child = spawn(exe, args, { windowsVerbatimArguments: true, stdio: 'ignore', cwd: state.work })
+    const pendingExit = exitOf(child, INSTALLER_TIMEOUT_MS)
+    if (onSpawn) onSpawn(child)
+    const exit = await pendingExit
+    durationMs = Math.round(performance.now() - started)
+    return exit
+  })
   const run = {
     label,
     args: args.join(' '),
@@ -510,6 +533,9 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
     async startApp(dir, cwd) {
       const child = spawn(path.join(dir, appExe), [], { cwd, detached: true, stdio: 'ignore' })
       child.unref()
+      await t.expectAppRunning(dir)
+    },
+    async expectAppRunning(dir) {
       let aliveChecks = 0
       for (let i = 0; i < 120 && aliveChecks < 6; i += 1) {
         await sleep(500)
@@ -517,9 +543,100 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
       }
       if (aliveChecks < 6) throw new Error(`setup: ${dir}\\${appExe} did not stay running`)
     },
+    async stopApp(dir) {
+      for (const proc of processesUnder(dir)) killTree(proc.pid)
+      for (let i = 0; i < 40 && processesUnder(dir).length > 0; i += 1) await sleep(250)
+      t.expectNoAppProcesses(dir)
+    },
     expectNoAppProcesses(dir) {
       const left = processesUnder(dir)
       if (left.length > 0) throw new Error(`processes still running from ${dir}: ${JSON.stringify(left)}`)
+    },
+    forgetApp() {
+      if (state.profileExisted) throw new Error(`setup: ${state.profile} was already here before this run; the in-app update steps would wipe real settings`)
+      forgetApp(state)
+    },
+    /**
+     * 数据上报的地址在这台机器上指回本机，跑完还原：装好后重开的那份是正式版，不带测试标记，不断开就会多算一个新用户。
+     * 断我们域名用的启动参数到不了它（它是安装程序打开的），所以改系统的 hosts。
+     */
+    async muteReports(dir) {
+      const host = new URL(readPackagedIntakeConfig(dir).endpoint).hostname
+      const hosts = path.join(process.env.SystemRoot, 'System32', 'drivers', 'etc', 'hosts')
+      const before = fs.readFileSync(hosts)
+      state.cleanups.push(() => fs.writeFileSync(hosts, before))
+      fs.appendFileSync(hosts, `\r\n127.0.0.1 ${host}\r\n::1 ${host}\r\n`)
+      const deadline = performance.now() + 30_000
+      for (;;) {
+        const found = (await dns.lookup(host, { all: true })).map((item) => item.address)
+        if (found.every((address) => address === '127.0.0.1' || address === '::1')) return
+        if (performance.now() >= deadline) throw new Error(`setup: usage reports would still leave this machine: ${host} is ${found.join(', ')}`)
+        await sleep(1000)
+      }
+    },
+    /** 在软件里查到最新一版并下完，核安装包是从该走的那边拿到的；回来时软件还开着。 */
+    async downloadInApp(dir, ownDomain) {
+      const started = performance.now()
+      // 用到才载入：普查测试在 Mac 上也读这个文件，不该为它带上整个走查启动器。
+      const { launchNomiApp } = await import('../ux/_launchApp.mjs')
+      const launched = await launchNomiApp({
+        name: 'installer-in-app-update',
+        isolate: false,
+        foreground: '更新装的就是这台机器上登记的那一份，要用它自己的默认目录起',
+        executablePath: path.join(dir, appExe),
+        args: ownDomain === 'cut' ? [CUT_OWN_DOMAIN] : [],
+      })
+      state.cleanups.push(async () => {
+        await t.stopApp(dir)
+        await launched.close()
+      })
+      const askedSoFar = await recordRequests(launched.app)
+      try {
+        await downloadUpdate(launched.win, t.latestVersion)
+      } catch (error) {
+        throw new Error(`${error.message}; asked so far: ${JSON.stringify(await askedSoFar())}`, { cause: error })
+      }
+      const requests = await askedSoFar()
+      const route = installerRoute(requests, { installerName: state.latestInstallerName, ownDomain })
+      state.current.updates = [...(state.current.updates ?? []), { ownDomain, ...route, durationMs: Math.round(performance.now() - started), requests }]
+      console.log(`    in-app download, own domain ${ownDomain}: installer came from ${route.from}`)
+      if (route.note) console.log(`::warning::${route.note}`)
+      if (route.problem) throw new Error(`in-app download, own domain ${ownDomain}: ${route.problem}`)
+      return launched
+    },
+    /** 点「重启以更新」，在弹出的安装向导里一路按到「完成」，等软件自己重开。 */
+    async restartIntoUpdate(launched, dir) {
+      const label = 'restart to update'
+      const started = performance.now()
+      const { dialogs } = await watchDialogs(state, ['-PressThrough'], async () => {
+        await restartToUpdate(launched.win)
+        let seen = false
+        for (;;) {
+          const running = processesUnder(state.updaterCache).length > 0
+          if (seen && !running) break
+          seen ||= running
+          const waited = performance.now() - started
+          if (!seen && waited > 90_000) throw new Error(`${label}: the downloaded installer never started`)
+          if (waited > 8 * 60_000) throw new Error(`${label}: the installer never finished`)
+          await sleep(500)
+        }
+        await t.expectAppRunning(dir)
+      })
+      const presses = dialogs.filter((dialog) => dialog.pressed)
+      const run = { label, durationMs: Math.round(performance.now() - started), presses, dialogs: dialogs.filter((dialog) => !dialog.pressed && INSTALLER_PROCESS.test(dialog.process)) }
+      state.current.runs.push(run)
+      console.log(`    ${label}: pressed ${presses.map((press) => `"${press.pressed}" on "${press.text}"`).join(', ')}, app reopened, ${run.durationMs}ms`)
+      t.expectNoDialogs(run)
+    },
+    /** 坏样：此刻这份检查必须红，而且红在 match 那一句。 */
+    expectRed(check, match) {
+      try {
+        check()
+      } catch (error) {
+        if (String(error).includes(match)) return
+        throw error
+      }
+      throw new Error(`a check stayed green when it had to go red on "${match}"`)
     },
     requireElevation() {
       if (!isElevated()) throw new Error('setup: the per-machine scenario needs an elevated runner (GitHub-hosted Windows runners are)')
@@ -891,7 +1008,11 @@ export const SCENARIO_RUNNERS = Object.freeze({
 
   async 'latest-release-to-new-update'(t) {
     const dir = path.join(t.root, 'Nomi_latest')
+    const appCode = path.join(dir, 'resources', 'app.asar')
+    t.forgetApp()
     await t.installLatest(dir)
+    await t.muteReports(dir)
+    const latestAppCode = sha256File(appCode)
     const places = t.seedPlaces(dir, [...INCIDENT_FILES, ...NESTED_FILES])
     const run = await t.upgrade(`upgrade from latest ${t.latestVersion} --updated /S`)
     t.expectExit(run, 0)
@@ -902,11 +1023,31 @@ export const SCENARIO_RUNNERS = Object.freeze({
     t.expectTopLevel(dir, INCIDENT_TOP_LEVEL)
     t.expectAppInstalled(dir)
     t.expectRegistration('HKCU', dir)
-    // Verify the upgraded build launches and stays alive cleanly, then close only its processes before silent uninstall.
-    await t.startApp(dir, dir)
-    for (const proc of processesUnder(dir)) killTree(proc.pid)
-    for (let i = 0; i < 40 && processesUnder(dir).length > 0; i += 1) await sleep(250)
-    t.expectNoAppProcesses(dir)
+
+    // 被测版在软件里把自己更新到最近发布版。同一份检查装之前先问一次、挪走一个项目再问一次：两次都必须红。
+    const expectUpdated = () => {
+      t.expectRegistration('HKCU', dir, { version: t.latestVersion, marker: t.latestVersion })
+      if (sha256File(appCode) !== latestAppCode) throw new Error(`the app in ${dir} is not the released ${t.latestVersion}`)
+      t.expectPlaces(places, 'after updating inside the app')
+    }
+    const running = await t.downloadInApp(dir, 'up')
+    t.expectRed(expectUpdated, `DisplayVersion is ${t.newVersion}, expected ${t.latestVersion}`)
+    await t.restartIntoUpdate(running, dir)
+    expectUpdated()
+    await t.stopApp(dir)
+    fs.renameSync(places[0].dir, `${places[0].dir}.away`)
+    t.expectRed(expectUpdated, 'user file missing')
+    fs.renameSync(`${places[0].dir}.away`, places[0].dir)
+
+    // 换回被测版，断开我们的域名再来：自己换 GitHub 下完。到「下好了」为止，直接结束进程（正常退出会顺手装上）。
+    // 先清一次：不清的话会直接用头一遍下好的包，量不到从哪边下。
+    t.forgetApp()
+    const back = await t.upgrade('put the build under test back')
+    t.expectExit(back, 0)
+    t.expectNoDialogs(back)
+    await t.downloadInApp(dir, 'cut')
+    await t.stopApp(dir)
+
     const removal = await t.uninstall(dir)
     t.expectExit(removal, 0)
     t.expectNoDialogs(removal)
@@ -931,7 +1072,8 @@ async function runScenario(state, scenario, newExe) {
   } catch (error) {
     record.error = error instanceof Error ? error.message : String(error)
   } finally {
-    for (const cleanup of state.cleanups.splice(0)) {
+    // 倒着收：后开的先关，软件先停、它用的地址再还原。
+    for (const cleanup of state.cleanups.splice(0).reverse()) {
       try {
         await cleanup()
       } catch (error) {
@@ -1012,6 +1154,9 @@ function writeSummary(report) {
   const latestLabel = report.latestVersion ? `; latest installer: v${report.latestVersion}` : ''
   const lines = ['## Windows installer scenarios', '', `build under test: ${report.version}; old installer: v${report.oldVersion}${latestLabel}`, '', '| card | scenario | result | duration |', '|---|---|---|---|']
   for (const item of report.scenarios) lines.push(`| ${item.card} | ${item.id} | ${item.ok ? 'pass' : `**fail**: ${String(item.error).replaceAll('|', '\\|').slice(0, 300)}`} | ${Math.round(item.durationMs / 1000)}s |`)
+  for (const item of report.scenarios.flatMap((scenario) => scenario.updates ?? [])) {
+    lines.push('', `In-app download with our own domain ${item.ownDomain}: installer came from **${item.from}** in ${Math.round(item.durationMs / 1000)}s.${item.note ? ` ${item.note}` : ''}`)
+  }
   if (report.counterexamples.length > 0) {
     lines.push('', '| counterexample | expected red | went red |', '|---|---|---|')
     for (const item of report.counterexamples) lines.push(`| ${item.card} ${item.id} | ${item.expectRed} | ${item.wentRed ? 'yes' : `**no**: ${String(item.error).replaceAll('|', '\\|').slice(0, 300)}`} |`)
@@ -1062,13 +1207,16 @@ async function main() {
   const manifest = JSON.parse(fs.readFileSync(path.resolve(args.manifest), 'utf8'))
   // 被测包必须和旧版不同号：A7 要的是「标记不是当前登记的那一版写的」，同号时这个场景量不到任何东西（工作流会先改一个测试版本号）。
   if (manifest.version === oldVersion) throw new Error(`the build under test is version ${oldVersion}, the same as the old installer; give it its own version first (see .github/workflows/win-installer.yml)`)
-  if (latestVersion && manifest.version === latestVersion) throw new Error(`the build under test is version ${latestVersion}, the same as the latest installer; give it its own version first (see .github/workflows/win-installer.yml)`)
+  // 还要比最近发布版小、不带后缀：A17 要它在软件里查到最近发布版并装上；带后缀的版本，更新器走的是另一条查法。
+  if (latestVersion && !(OLD_VERSION_PATTERN.test(manifest.version) && manifest.version.localeCompare(latestVersion, 'en', { numeric: true }) < 0)) throw new Error(`the build under test is version ${manifest.version}; it must be a plain x.y.z below the latest release ${latestVersion} (see .github/workflows/win-installer.yml)`)
   // 「默认位置」= Electron app.getPath('documents') 那个目录（同一个系统已知文件夹）。
   const documents = powershell("[Environment]::GetFolderPath('MyDocuments')")
   if (!documents || !path.isAbsolute(documents)) throw new Error(`cannot resolve the Documents folder: "${documents}"`)
   const projectsRoot = path.join(documents, DEFAULT_PROJECTS_FOLDER)
   const projectsRootExisted = fs.existsSync(projectsRoot)
-  const state = { oldVersion, latestVersion, work, manifest, unpacked: path.resolve(args.unpacked), installerName: path.basename(args.new), oldExe, latestExe, newExe, documents, outsideSeeds: [], runCounter: 0, uninstallCounter: 0, guid: null, current: null, cleanups: [] }
+  const profile = path.join(process.env.APPDATA, manifest.productFilename)
+  const updaterCache = path.join(process.env.LOCALAPPDATA, 'nomi-updater')
+  const state = { profile, profileExisted: fs.existsSync(profile), updaterCache, latestInstallerName: args.latest && path.basename(args.latest), oldVersion, latestVersion, work, manifest, unpacked: path.resolve(args.unpacked), installerName: path.basename(args.new), oldExe, latestExe, newExe, documents, outsideSeeds: [], runCounter: 0, uninstallCounter: 0, guid: null, current: null, cleanups: [] }
   state.current = { runs: [] }
   resetMachine(state)
   const probe = path.join(state.work, 's', 'probe')

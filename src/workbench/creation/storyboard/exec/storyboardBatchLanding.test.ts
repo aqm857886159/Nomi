@@ -10,6 +10,7 @@ import type { PlanRow } from '../../../shared/PlanRows'
 import i18n from '../../../../i18n'
 import { getActiveCanvasGestureContext, withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
+import { autoReferencedMode } from './storyboardAutoReference'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { applyPlanEdit, type StoryboardPlanEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
@@ -372,7 +373,7 @@ it('A4 phase boundary writes refreshed references, rebases and derives current s
   await runStoryboardBatch({ initiator: 'user', documentId: 'doc', designId: 'design', plan: current, actionGuard,
     assertCurrent: actionGuard.assertCurrent, assertAuthorCurrent: actionGuard.assertAuthorCurrent }, runtimeRows(current.shots))
   expect(editPlan).toHaveBeenCalledOnce()
-  expect(current.shots[0].modeId).toBe('omni')
+  expect(autoReferencedMode(current.shots[0])?.id).toBe('omni')
   expect(current.shots[0].prompt).toContain('@[asset:')
   expect(calls.confirm).toHaveBeenCalledTimes(2)
   const ids = calls.confirm.mock.calls[1][0].waves.flat()

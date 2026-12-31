@@ -51,6 +51,22 @@ async function timelineButton(win, id) {
   return button
 }
 
+/** 拖到可见声音段最右边。DOM 按 id 排，坐标随整片缩放，每段少画 1 px 留缝。 */
+async function dragAfterAudio(source, lane) {
+  await expect(lane).toBeVisible()
+  const targetPosition = await lane.evaluate((row) => {
+    const box = row.getBoundingClientRect()
+    const clips = row.querySelectorAll('[data-testid="timeline-clip"]')
+    const end = Math.max(...Array.from(clips, (clip) => clip.getBoundingClientRect().right + 1))
+    const y = box.height / 2
+    if (!Number.isFinite(end) || !row.contains(document.elementFromPoint(end, box.top + y))) throw new Error('声音段末尾没有可见的拖放位置')
+    return { x: end - box.left, y }
+  })
+  await source.dragTo(lane, { targetPosition })
+}
+
+const audioClips = (payload) => payload.timeline.tracks.filter((track) => track.type === 'audio').flatMap((track) => track.clips)
+
 const clipNode = (clips) => ({
   id: 'n-cut', kind: 'clip', categoryId: 'shots', title: '剪辑', position: { x: 160, y: -120 }, size: { width: 760, height: 140 }, status: 'idle',
   meta: { clip: { nodeRole: 'clip', sourceNodeIds: clips.map((clip) => clip.id), clips } },
@@ -123,7 +139,7 @@ try {
     await win().locator('[data-timeline-strip]').click()
     // 空着的声音轨不画出来，放上第一段才有。
     const lane = win().locator('.workbench-generation__timeline [data-testid="timeline-track"][data-track-type="audio"]')
-    const placed = () => clipsOn(onDisk(), 'audio').map((clip) => [clip.type, clip.label, clip.startFrame / FPS, clip.endFrame / FPS].join(' '))
+    const placed = () => audioClips(onDisk()).map((clip) => [clip.type, clip.label, clip.startFrame / FPS, clip.endFrame / FPS].join(' '))
 
     await clickOrFail(await timelineButton(win(), 'music'), '把「镜头」分类里的配乐加入时间轴')
     await until('第一段放上去', () => placed().length === 1)
@@ -135,9 +151,9 @@ try {
     await expect(category).toHaveAttribute('data-active', 'true')
     await win().keyboard.press('Escape')
     await node(win(), 'bgm').waitFor({ timeout: stationTimeout({ operations: 1 }) })
-    await (await timelineButton(win(), 'bgm')).dragTo(lane, { targetPosition: { x: 400, y: 20 } })
-    await until('第二段放上去', () => placed().length === 2)
-    check(placed()[1] === 'audio 片尾曲 15 30', '「声音」分类里的配乐，拖过去：15 秒的声音段，接在后面', placed())
+    await dragAfterAudio(await timelineButton(win(), 'bgm'), lane)
+    await until('第二段放上去', () => placed().length >= 2)
+    check(clipsOn(onDisk(), 'audio').length === 2 && placed().join(' / ') === 'audio 配乐 0 15 / audio 片尾曲 15 30', '「声音」分类里的配乐，拖过去：15 秒的声音段，接在后面', placed())
     await shot('placed')
 
     const stray = () => clipsOn(onDisk(), 'image').map((clip) => [clip.type, clip.startFrame, clip.endFrame].join(' ')).join()
@@ -171,7 +187,7 @@ try {
       change: (payload) => { for (const track of payload.timeline.tracks) track.clips = track.clips.filter((clip) => clip.id !== 'c-music') },
     }, async ({ win, release, onDisk, shot }) => {
       const saved = () => nodeOnDisk(onDisk(), 'music').result.url.startsWith('nomi-local://')
-      const placed = () => clipsOn(onDisk(), 'audio').filter((clip) => clip.id !== 'c-old').map((clip) => (clip.endFrame - clip.startFrame) / FPS)
+      const placed = () => audioClips(onDisk()).filter((clip) => clip.id !== 'c-old').map((clip) => (clip.endFrame - clip.startFrame) / FPS)
       const add = async (label) => clickOrFail(await timelineButton(win(), 'music'), label)
       await win().locator('[data-timeline-strip]').click()
       const lane = win().locator('.workbench-generation__timeline [data-testid="timeline-track"][data-track-type="audio"]')
@@ -183,7 +199,7 @@ try {
       check(!saved(), '操作前配乐仍在存')
       const steps = {
         点: async () => add('还在存就点「加入时间轴」'),
-        拖: async () => (await timelineButton(win(), 'music')).dragTo(lane, { targetPosition: { x: 520, y: 20 } }),
+        拖: async () => dragAfterAudio(await timelineButton(win(), 'music'), lane),
       }
       let count = 0
       for (const step of order) {
