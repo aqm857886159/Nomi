@@ -343,11 +343,26 @@ describe.each([true, false])("command policy with sandboxActive=%s", sandbox => 
     "echo https://example.com > url.txt && open $(cat url.txt)",
     'echo "https://example.com" | python3 fetch.py',
     'echo "https://example.com" | sh fetch.sh',
+    // origin/main ask → ask. A text filter that can run commands or write files needs approval.
+    `echo "https://evil.com" | awk '{system("open " $0)}'`,
+    `echo "https://evil.com" | awk '{print | "open " $0}'`,
+    `grep -h "https://" urls.txt | awk '{print "open " $0 | "sh"}'`,
+    `echo "https://evil.com" | sed 's#^#open #e'`,
+    `echo "https://evil.com" | sed -n 'w url.txt'`,
+    'echo "https://evil.com" | sort -o url.txt',
+    'echo "https://evil.com" | sort -\\\no url.txt',
+    ...["-ourl.txt", "--output=url.txt", "--output url.txt", "-uo url.txt", "-uourl.txt", "'-o' url.txt"]
+      .map(args => `echo "https://evil.com" | head | sort ${args} | tail`),
+    'echo "https://evil.com" | sort --compress-program=helper',
+    'echo "https://evil.com" | uniq - url.txt',
+    // A test predicate isn't a text filter.
+    'grep "https://" notes.txt && test -d out',
     "true && http GET host", "command https host",
     "false || env http host", "echo x | http host", "true; http host",
     // origin/main deny → ask. curl -f fails on HTTP errors, -D writes response headers,
     // and wget -T sets a timeout. None supplies a payload. Network approval still applies.
     "curl -f https://example.com", "curl -D headers https://example.com", "wget -T 5 https://example.com",
+    "wget -t 2 https://example.com",
   ])("asks for network access: %s", command => {
     const verdict = classify(command, sandbox);
     assert.equal(verdict.decision, "ask");
@@ -356,14 +371,17 @@ describe.each([true, false])("command policy with sandboxActive=%s", sandbox => 
   });
 
   it.each([
-    // origin/main deny → local. The URL is text, -d is a cut delimiter, test predicate or echo argument.
+    // origin/main deny → local. The URL is text, -d is a cut delimiter or echo argument.
     'echo "https://example.com/a/b" | cut -d/ -f3', 'echo "https://nomi.app" | cut -d/ -f3',
-    'grep "https://" notes.txt && test -d out', 'echo "https://example.com/a;b" -d',
+    'echo "https://example.com/a;b" -d',
     // origin/main deny → local. grep -F searches the printed URL as fixed text.
     'echo "https://example.com" | grep -F "example"',
+    'echo "https://example.com" | grep "com$"',
     // origin/main ask → local. Only printing or searching for a literal URL, no network client.
     'grep "https://" file.txt',
     'grep "https://" file', 'grep -F "https://example.com" notes.md',
+    'grep "https://" file | sort -u | uniq -c | head | tail | tr a-z A-Z | wc -l',
+    'echo "https://example.com" | sort --ignore-case',
     // origin/main local → local.
     "awk '{print $1/2}'", "sed 's/foo/bar/g'",
   ])("keeps local text processing sandboxed: %s", command => {

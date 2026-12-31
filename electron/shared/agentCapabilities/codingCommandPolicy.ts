@@ -324,9 +324,31 @@ function uploadsData(text: string): boolean {
   return /\s-[a-zA-Z0-9]*[dFT]/.test(args) || /\s--(?:data[\w-]*|form|upload-file)\b/i.test(args);
 }
 
-const SAFE_LOCAL_TEXT_FOLLOWUPS = new Set([
-  "cut", "sed", "awk", "grep", "head", "tail", "sort", "uniq", "tr", "wc", "test",
-]);
+// 进名单的条件：自己不能执行外部命令、也不能写文件的纯文本过滤命令
+const SAFE_LOCAL_TEXT_FOLLOWUPS = new Set(["cut", "head", "tail", "uniq", "tr", "wc", "grep", "sort"]);
+
+const firstWord = (segment: string): string => segment.match(/^\S+/)?.[0] ?? "";
+
+function sortHasSideEffect(arg: string): boolean {
+  // -o can be bundled or have an attached filename. Long options accept unique prefixes.
+  if (!arg.startsWith("--")) return /^-[a-zA-Z0-9]*o/.test(arg);
+  const option = arg.split("=", 1)[0]!;
+  return option !== "--" && ("--output".startsWith(option) || "--compress-program".startsWith(option));
+}
+
+function isLocalTextFilter(segment: string): boolean {
+  const name = firstWord(segment);
+  if (!SAFE_LOCAL_TEXT_FOLLOWUPS.has(name)) return false;
+  if (name !== "sort" && name !== "uniq") return true;
+  // Expansion or line continuation can change which arguments the shell passes.
+  if (/[${]|\\\r?\n/.test(segment)) return false;
+  const args = parse(segment).slice(1);
+  if (!args.every(arg => typeof arg === "string")) return false;
+  if (name === "sort") return !args.some(sortHasSideEffect);
+  // uniq [INPUT [OUTPUT]] writes to its second operand, including after an explicit stdin "-".
+  const end = args.indexOf("--");
+  return args.filter((arg, i) => (end >= 0 && i > end) || !/^-.+/.test(arg)).length < 2;
+}
 
 function splitUnquotedSegments(command: string): string[] | null {
   const segments: string[] = [];
@@ -377,9 +399,8 @@ function networkView(command: string): string {
   if (/\$\(|`|[<>]/.test(command)) return command;
   const segments = splitUnquotedSegments(command);
   if (!segments || segments.length === 0) return command;
-  const firstWord = (seg: string): string => seg.match(/^([^\s"'`]+)/)?.[1] ?? "";
   if (!/^(?:echo|grep)$/.test(firstWord(segments[0]!))) return command;
-  if (segments.slice(1).some((seg) => !SAFE_LOCAL_TEXT_FOLLOWUPS.has(firstWord(seg)))) return command;
+  if (!segments.slice(1).every(isLocalTextFilter)) return command;
   return command.replace(/^(\s*(?:echo|grep)(?:[ \t]+-[a-zA-Z]+)*[ \t]+)(["']?)https?:\/\/([^\s"'$`\\]*)\2(?=\s|$)/i, "$1$3");
 }
 
