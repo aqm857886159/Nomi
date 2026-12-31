@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compareShortFilmReports, createShortFilmCap, readBalancePair } from './short-film-cap.mjs'
-import { defaultModel, digest, prompts, summarizeRuns } from './short-film-metrics.mjs'
+import { meteredModel, digest, prompts, summarizeRuns } from './short-film-metrics.mjs'
 import { meterRehearsal } from './short-film-wire.mjs'
 
 const identity = { provider: 'apimart', model: 'fixture-chat', protocol: 'gemini', via: 'rehearsal-vendor' }
@@ -146,7 +146,7 @@ function project(n) {
       const body = { contents: summary ? [{ role: 'user', parts: [{ text: 'summary' }] }] : structuredClone(contents) }
       requests.push({ startedAt, endedAt: startedAt + 10, body, protocol: 'gemini', cacheReported: true,
         ...(summary ? { summary: { type: summary, usage } }
-          : { assistant: { role: 'assistant', model: defaultModel, provider: 'apimart', timestamp: startedAt, usage } }) })
+          : { assistant: { role: 'assistant', model: meteredModel, provider: 'apimart', timestamp: startedAt, usage } }) })
     }
     if (i === 2 && n !== 1) add(n ? 'branch_summary' : 'compaction')
     add()
@@ -242,7 +242,7 @@ test('comparison rejects missing receipts and contradictory individual measureme
   reject('photo-control', (_, s) => { s.posts[0].imageBytes = 2 })
   const old = [report(7, 'short-film'), report(8, 'short-film')]
   for (const r of old) r.model = r.budget.model = 'old'
-  assert.deepEqual(compareShortFilmReports(...old), { comparable: false, label: '不可比', reason: 'default_model_changed' })
+  assert.deepEqual(compareShortFilmReports(...old), { comparable: false, label: '不可比', reason: 'metered_model_changed' })
   assert.deepEqual(accepted, [])
 })
 

@@ -2,7 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { getTextBrain } from '../../api/promptLibraryApi'
 import { rewriteTaskRequest } from '../../creation/aiRewrite/rewritePrompt'
-import { sendCostPrinted, sendCostRoughPrinted } from './sendCostFormat'
+import { sendCostText } from './sendCostFormat'
 import { useSendCostUnit } from './sendCostUnitStore'
 import { usePricePreview } from './useNodePricePreview'
 import { sendCostState } from './useSendCost'
@@ -30,7 +30,6 @@ export function useRewriteCost(prompt: string | null): string | undefined {
   const last = React.useRef(preview.quote)
   if (preview.vendorKey && !preview.pending) last.current = preview.quote
   const state = sendCostState(preview.pending ? { ...preview, quote: last.current } : preview, { idle: true })
-  if (state.kind === 'rough') return sendCostRoughPrinted(state.rough, i18n.language, unit, t).text
-  if (state.kind === 'quote') return sendCostPrinted(state.quote, i18n.language, unit, t).text
-  return undefined
+  const price = state.kind === 'rough' ? state.rough : state.kind === 'quote' ? state.quote : null
+  return price ? sendCostText(price, i18n.language, unit, t).text : undefined
 }

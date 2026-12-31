@@ -114,9 +114,12 @@ test('dry-run simulation: CHANGELOG.md header regex and package.json/manifest ve
   assert.ok(insertAt > 0, 'CHANGELOG.md must contain a version heading matching release-please')
   assert.match(originalChangelog.slice(insertAt, insertAt + 20), /^\n## v\d+\.\d+\.\d+/)
 
-  const nextVersion = '0.26.0'
-  assert.notEqual(originalManifest['.'], nextVersion)
-  const entry = `## [${nextVersion}](https://github.com/aqm857886159/Nomi/compare/v0.25.1...v${nextVersion}) (2026-12-27)\n\n\n### Features\n\n* **canvas:** sample feature ([abcdef0](https://github.com/aqm857886159/Nomi/commit/abcdef0))\n`
+  // 下一版从当前版本算：写死一个号，真发到那一版的那天就红。
+  const currentVersion = originalManifest['.']
+  const [major, minor] = currentVersion.split('.').map(Number)
+  const nextVersion = `${major}.${minor + 1}.0`
+  const newestHeading = /^## v\d+\.\d+\.\d+/m.exec(originalChangelog)[0]
+  const entry = `## [${nextVersion}](https://github.com/aqm857886159/Nomi/compare/v${currentVersion}...v${nextVersion}) (2026-12-27)\n\n\n### Features\n\n* **canvas:** sample feature ([abcdef0](https://github.com/aqm857886159/Nomi/commit/abcdef0))\n`
   const updatedChangelog = `${originalChangelog.slice(0, insertAt)}\n${entry}\n${originalChangelog.slice(insertAt)}`.trim() + '\n'
   const updatedPkg = originalPkg.replace(/"version": "[^"]+"/, `"version": "${nextVersion}"`)
   const updatedManifest = `${JSON.stringify({ '.': nextVersion }, null, 2)}\n`
@@ -130,7 +133,7 @@ test('dry-run simulation: CHANGELOG.md header regex and package.json/manifest ve
   const writtenLog = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8')
   assert.ok(writtenLog.startsWith('# 更新日志\n'), 'preserves Chinese changelog header')
   assert.ok(writtenLog.includes('## 未发布'), 'preserves unreleased section')
-  assert.ok(writtenLog.indexOf(`## [${nextVersion}]`) < writtenLog.indexOf('## v0.25.1'), 'inserts new release right above v0.25.1')
+  assert.ok(writtenLog.indexOf(`## [${nextVersion}]`) < writtenLog.indexOf(newestHeading), `inserts new release right above ${newestHeading}`)
 })
 
 test('release-process docs remove the old manual package.json version-bump step', () => {

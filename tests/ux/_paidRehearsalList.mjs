@@ -50,6 +50,8 @@ export const REHEARSAL_SKIPS = Object.freeze({
 export const REHEARSAL_TIMEOUTS = Object.freeze({
   // 三道题各起一次 App，还没在夜跑机上量过：先按每题 60 秒给，量到实数再改。
   'agent-editing-eval.paid.mjs': Object.freeze({ samples: 3, fixedSeconds: 30, perSampleSeconds: 60 }),
+  // 中英各一遍。2026-12-31 本机忙的时候演练两遍共 84 秒；夜跑机还没量过，按每遍 90 秒给。
+  'agent-stop-real-brain.paid.mjs': Object.freeze({ samples: 2, fixedSeconds: 60, perSampleSeconds: 90 }),
   'archetype-batch1-samples.paid.mjs': Object.freeze({ samples: 4, fixedSeconds: 60, perSampleSeconds: 30 }),
 })
 

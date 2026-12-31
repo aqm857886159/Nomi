@@ -7,7 +7,7 @@ import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { useModelLabels } from '../../../generation/list/generationListModelLabels'
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
-import { priceInWords } from '../../spend/sendCostFormat'
+import { priceTotalsForDisplay, priceTotalsText } from '../../spend/sendCostFormat'
 import { useSendCostUnit } from '../../spend/sendCostUnitStore'
 import { priceCandidateOf, usePriceCandidates, type PriceCandidate } from '../../spend/useNodePricePreview'
 import { offeredReshoots, reshootCandidates, type ReshootChoice } from './reshootChoices'
@@ -54,9 +54,10 @@ export function ReshootMenu({ node, number, bare, onMoreModels }: {
           if (picked) ask?.(reshootLaunchMessage({ nodeId: node.id, number, name: nameWith(picked), ...(picked.variantId ? { variantId: picked.variantId } : {}), ...(picked.resolution ? { resolution: picked.resolution } : {}) }, t))
         },
         options: offered.choices.map((choice) => {
-          const price = choice.price && priceInWords([choice.price], i18n.language, unit, t)
+          // 和他点头那张条上的按钮同一句（「约 / 至少 N」），选完对得上。
+          const price = choice.price && priceTotalsText(priceTotalsForDisplay([choice.price]), i18n.language, unit, t).amount
           return { id: `reshoot-${choice.id}`, value: choice.id, label: nameWith(choice), disabled: !ask,
-            ...(price ? { trailing: t('shotTable.remade.about', { price }) } : {}) }
+            ...(price ? { trailing: price } : {}) }
         }) },
       { kind: 'separator', id: 'reshoot-more' },
       { id: 'reshoot-other-models', label: t('shotTable.remade.moreModels'), trailing: '›', onSelect: onMoreModels },
