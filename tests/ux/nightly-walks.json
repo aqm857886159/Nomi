@@ -9,6 +9,7 @@
     "接着聊的时候，付费卡只摆还没定的镜头": "agent-shot-scope-real.rehearsal.walk.mjs",
     "按文稿方案生成前，先出确认": "agent-storyboard-generate-confirm.walk.mjs",
     "自己新建的分镜，让助手生成也出得来卡": "agent-generate-his-own-storyboard.walk.mjs",
+    "自己新建的分镜，说停掉就真停，已发的照实说": "agent-stop-his-own-storyboard.walk.mjs",
     "分镜确认时去掉两镜，只算剩下的": "storyboard-confirm-selection.walk.mjs",
     "两家同名模型，钱花在选中的那家": "storyboard-model-same-name.walk.mjs",
     "生成键按一次只出一版": "version-one-per-click.walk.mjs",

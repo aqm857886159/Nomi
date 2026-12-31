@@ -33,7 +33,8 @@ import { logWarn } from "../logging/logger";
 import type { ApprovalReceiptAuthority } from "./approvalReceipt";
 import { canvasProviderId, canvasResult } from "./canvasTransportProvider";
 import type { CanvasTaskResult, CanvasWireRequest } from "./canvasTransportProvider";
-import { blockingReason, failedResult, latestJob, readyArtifacts, queuedProviderResult, readImmediatePollResult, readSettledCanvasResult, unretrievedJob } from "./canvasShotResult";
+import { blockingReason, failedResult, latestJob, readyArtifacts, queuedProviderResult, readImmediatePollResult, readSettledCanvasResult, stoppedInQueueResult, unretrievedJob } from "./canvasShotResult";
+import { createCanvasStop } from "./canvasStop";
 import { createCanvasShotRelease, createCanvasShotSettledBell, type CanvasShotSettledBellDeps } from "./canvasShotSettledBell";
 import type { ApprovedRequest, ApprovedRequestFill } from "../shared/canvas/approvedRequest";
 import { assertCanvasPrice, createApprovedSubmit, type CanvasConsent } from "./canvasApprovedSubmit";
@@ -464,7 +465,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     const settled = readSettledCanvasResult(projectRoot, run, job, kind);
     if (settled) return settled;
     if (job.status === "needs_attention") return failedResult(job, kind, projectRoot, run);
-    if (cancelledProviderQueue(run, job)) return { ...failedResult(job, kind), error: "cancelled" };
+    if (cancelledProviderQueue(run, job)) return stoppedInQueueResult(job, kind);
     if (queuedForProvider(job)) return queuedProviderResult(run.runId, kind);
     if (job.providerTaskId) return { id: job.providerTaskId, kind, status: "queued", assets: [], raw: {} };
     throw coded(`node_generation_in_flight: ${run.runId}`, "node_generation_in_flight", "in_flight");
@@ -594,6 +595,14 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
   });
 
   const read = (projectId: string, runId: string) => repository().read(projectId, runId);
+  const queueStop = createCanvasStop({
+    read, executeOn, withdrawConsent, withdrawn: bell.withdrawn, now,
+    released: ({ projectId, runId, origin }) => {
+      nodesInFlight.get(`${projectId}\u0000${origin.nodeId}`)?.delete(runId);
+      leases.delete(runId);
+      bell.reclaimed(projectId, runId);
+    },
+  });
   const projectRoot = (id: string) => {
     const root = deps.resolveProjectRoot(id);
     if (!root) throw coded(`Project is unavailable: ${id}`, "project_unavailable", "project_unavailable");
@@ -603,6 +612,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     consents, quote: deps.quote, read, projectRoot,
     waiting: (projectId, runId) => consentedDraft(read(projectId, runId)) && !submitting.has(`${projectId}\u0000${runId}`),
     withdraw: withdrawConsent,
+    stopped: queueStop.stoppedBeforeArrival,
     send: createCanvasShotSubmitter({
       projectRoot, submitting, read, consented: consentedDraft, replay,
       dispatch: (input, runId, consent, approve, approvedPrice) => new Promise((resolve, reject) => {
@@ -616,23 +626,28 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
 
   return {
     consent,
-    /** 任务列表里把排队的这一镜去掉 / 整批 ×：还没交的收回出价，再也交不出去；已经交了的照常跑完。 */
+    /** 任务列表里停掉这一镜 / 整批（`removed`、`user_closed`）：确定没交到供应商手里的都停住；`stopped` 是一批跑完的收尾，只收回剩下的同意。 */
     withdraw(input: {
       projectId: string;
       runRecordIds: readonly string[];
       by: "removed" | "user_closed" | "stopped";
     }): void {
-      for (const runRecordId of input.runRecordIds)
-        withdrawConsent(input.projectId, canvasRunIdFor(runRecordId), { outcome: "withdrawn", by: input.by });
+      const runIds = input.runRecordIds.map(canvasRunIdFor);
+      if (input.by !== "stopped") return queueStop.stop(input.projectId, runIds, input.by);
+      for (const runId of runIds) withdrawConsent(input.projectId, runId, { outcome: "withdrawn", by: input.by });
     },
-    /** 主进程按画布 Run 号收回（Agent 那一次出价被收回了：交给画布、还没轮到的那几镜）。 */
+    /** 主进程按画布 Run 号收回（Agent 那一次出价关了：交给画布、还没轮到的那几镜）。他亲手关的，排着再试的也停；重启清扫、被下一次出价顶掉的不算他说停。 */
     withdrawRuns(input: {
       projectId: string;
       canvasRunIds: readonly string[];
       by: "user_closed" | "user_wrote" | "stopped";
     }): void {
+      if (input.by === "user_closed") return queueStop.stop(input.projectId, input.canvasRunIds, input.by);
       bell.withdrawn(input.projectId, input.canvasRunIds.filter((runId) => withdrawConsent(input.projectId, runId, { outcome: "withdrawn", by: input.by })));
     },
+    /** 他让助手停：确定没交出去的都停住。停完读账本才知道停住了几个。 */
+    stopRuns: (input: { projectId: string; canvasRunIds: readonly string[] }): Promise<void> =>
+      queueStop.stopAndHear(input.projectId, input.canvasRunIds, "stopped"),
     /** 渲染层「交」：同一次意图（同一个运行记录号）只交一次，之后照 Run 账本回话。 */
     submit,
     /** 渲染层「查」：每一次都经 Run（poll → 出片就 materialize）；没有这个 Run 回 null（旧项目的旧运行记录，照旧路查）。 */
@@ -665,8 +680,11 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     canvasOpenRuns: admissions.canvasOpenRuns,
     /** 「我想再发一次」的判定（`decideResend`）和放行结果未知那一笔前的核对（`covers`）。 */
     resend,
-    /** 仓库每一次耐久变化（appIntegration 的事件旁路）：交给观察者的那一笔收尾了就摇渲染层。 */
-    followRunChange: bell.followRunChange,
+    /** 仓库每一次耐久变化（appIntegration 的事件旁路）：交给观察者的那一笔收尾了就摇渲染层；停的时候还在路上的那一笔有了回音。 */
+    followRunChange(run: ProductionRun): void {
+      queueStop.followRunChange(run);
+      bell.followRunChange(run);
+    },
     recoverOrphans(projectId: string): void {
       const projectRoot = deps.resolveProjectRoot(projectId);
       if (!projectRoot) return;

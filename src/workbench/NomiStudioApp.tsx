@@ -55,6 +55,7 @@ import { initReviewEventBridge } from './generationCanvas/reviewEventBridge'
 import { initComfyuiProgressBridge } from './generationCanvas/comfyuiProgressBridge'
 import { initResultMediaBackfillBridge } from './generationCanvas/resultMediaBackfillBridge'
 import { initLastFrameCardBridge } from './generationCanvas/lastFrameCardBridge'
+import { initStopRemovedCards } from './generationCanvas/runner/stopRemovedCards'
 import { setCanvasEventProjectIdProvider } from './generationCanvas/events/canvasEventEmitter'
 import { handleCapabilityApply, registerCapabilityApplyHandler } from './capability/capabilityApplyHandler'
 import { cn } from '../utils/cn'
@@ -248,6 +249,7 @@ export default function NomiStudioApp(): JSX.Element {
   React.useEffect(() => initComfyuiProgressBridge(), [])
   React.useEffect(() => initResultMediaBackfillBridge(), [])
   React.useEffect(() => initLastFrameCardBridge(), [])
+  React.useEffect(() => initStopRemovedCards(), [])
   React.useEffect(() => setCanvasEventProjectIdProvider(() => activeProjectIdRef.current ?? null), [])
   React.useEffect(() => registerCapabilityApplyHandler(), [])
   // B4 只读 Surface 端口复用同一 coordinator binding，不复制项目真相。
