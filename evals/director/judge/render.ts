@@ -93,7 +93,7 @@ export async function renderProject(
   const server = startVite(process.cwd())
   let browser: Browser | undefined
   try {
-    await waitForServer('http://127.0.0.1:5187/director-render.html')
+    await waitForServer('http://127.0.0.1:5187/src/devlab/director-render.html')
     // Metal keeps readPixels on the native GPU path on macOS; SwiftShader makes a
     // 30 fps judge run several times slower and is retained only as Chromium's fallback.
     browser = await chromium.launch({ headless: true, args: ['--use-angle=metal', '--enable-gpu'] })
@@ -105,7 +105,7 @@ export async function renderProject(
       if (message.type() === 'error') console.error(`[director-render browser] ${message.text()}`)
     })
     page.on('pageerror', (error) => console.error(`[director-render pageerror] ${error.message}`))
-    await page.goto('http://127.0.0.1:5187/director-render.html', { waitUntil: 'commit' })
+    await page.goto('http://127.0.0.1:5187/src/devlab/director-render.html', { waitUntil: 'commit' })
     await page.waitForFunction(() =>
       Boolean((window as Window & { __nomiDirectorRenderReady?: boolean }).__nomiDirectorRenderReady),
     )
