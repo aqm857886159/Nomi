@@ -16,7 +16,8 @@
 import { resolveProjectAssetReferenceIdentity } from "../assets/projectAssetStore";
 import { ensureCapabilitySigningKey } from "./security";
 import { desktopNoticeLocale, landBatchBeforeKick } from "./appIntegrationLandFirst";
-import { canvasAwareOutputMaterializer } from "./canvasShotRunApi";
+import { createCanvasLedger } from "./canvasLedger";
+import { canvasAwareOutputMaterializer, stopCanvasRuns } from "./canvasShotRunApi";
 import { hasGenerationOperationProviderReadiness } from "./generationOperationProviderReadiness";
 import { createGenerationOutputMaterializer } from "./generationOutputMaterializer";
 import { createGenerationProviderBootstrap } from "./generationProviderBootstrap";
@@ -122,9 +123,12 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
   });
   // The fetch policy (timeout / size / provider route) is the shared owner's (fetchProviderMedia).
   const outputMaterializer = createGenerationOutputMaterializer();
+  // 独立进程够不着正在跑的那台：没有窗口的宿主停不了画布上的生成。
+  const stopRuns = host.renderer ? (projectId: string, canvasRunIds: readonly string[]) => stopCanvasRuns({ projectId, canvasRunIds }) : undefined;
   const operations = createProductionGenerationOperationStore(runs, {
     onPlanChanged: host.onPlanChanged,
     listRuns: (projectId) => runs.repository.listRuns(projectId),
+    ...(stopRuns ? { stopCanvasRuns: stopRuns } : {}),
   });
 
   const readProject = (projectId: string) => readWorkspaceProject(projectId, getWorkspaceRepositoryDeps());
@@ -244,6 +248,11 @@ export function createGenerationDomain(host: GenerationHostPorts): GenerationDom
       try { return runs.repository.read(lease.projectId, canvasRunId); } catch { return undefined; }
     },
     nodesOnTimeline,
+    canvasLedger: createCanvasLedger({
+      rootOf: projectRootOf,
+      readRun: (projectId, runId) => runs.repository.read(projectId, runId),
+      ...(stopRuns ? { stop: stopRuns } : {}),
+    }),
     reconcile: async (operation, outcome, lease, call) => {
       if (outcome === "not_found") return { operationId: operation.operationId, outcome, nextAction: "manual_review" };
       const { providers } = call.bootstrap;

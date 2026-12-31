@@ -9,12 +9,13 @@ import { taskCancelRoute, type TaskCancelRoute } from '../model/taskCancelRoute'
 import { notify } from '../../../ui/notificationPolicy'
 import i18n from '../../../i18n'
 
-const cancelRequested = new Set<string>()
+/** 叫停了的卡。值 = 主进程说「从没发出去」的那一次的运行记录号；别的停法没有这个事实，记 undefined。 */
+const cancelRequested = new Map<string, string | undefined>()
 /** 正在等主进程回音的 await（查结果、提交、落地）：停止请求一到就通知它们，不等下一轮轮询。 */
 const cancelListeners = new Map<string, Set<() => void>>()
 
-function markTaskCancelRequested(nodeId: string): void {
-  cancelRequested.add(nodeId)
+function markTaskCancelRequested(nodeId: string, neverSentRunId?: string): void {
+  cancelRequested.set(nodeId, neverSentRunId)
   for (const listener of [...(cancelListeners.get(nodeId) ?? [])]) listener()
 }
 
@@ -43,9 +44,22 @@ export function onTaskCancelRequested(nodeId: string, listener: () => void): () 
   }
 }
 
+/** 主进程停住了供应商从没收下的那一次：叫醒正在等它的那一头，由运行控制器收尾（卡回到点之前的样子）。 */
+export function stopUnsentTask(nodeId: string, runRecordId: string): void {
+  markTaskCancelRequested(nodeId, runRecordId)
+}
+
+/** 这一次是不是主进程亲口说过「从没发出去」。 */
+export function isTaskNeverSent(nodeId: string, runRecordId: string): boolean {
+  return cancelRequested.get(nodeId) === runRecordId
+}
+
 export class LocalTaskCancelledError extends Error {
-  /** textKept = 不是谁喊停的：字写完了，但原文这段时间改过，没有替换。 */
-  constructor(readonly textKept = false) {
+  /**
+   * textKept = 不是谁喊停的：字写完了，但原文这段时间改过，没有替换。
+   * neverSent = 主进程说这一次供应商从没收下（停在同意、停在排队），所以它从来不是一次运行。
+   */
+  constructor(readonly textKept = false, readonly neverSent = false) {
     super('已取消')
     this.name = 'LocalTaskCancelledError'
   }

@@ -1,4 +1,5 @@
 import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
+import { storyboardDocumentOf } from "./storyboardRuns";
 import { refuseArgument } from "./transportFailure";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
 import type { PresentationTarget, ShotAddress } from "../shared/agentCapabilities/generationPlanSchemas";
@@ -13,8 +14,7 @@ export type AddressedPresentation = {
 async function wholePlanInDocument(
   projectId: string, operationId: string, requestRenderer: GenerationPlanningCoreDependencies["requestRenderer"],
 ): Promise<AddressedPresentation | undefined> {
-  const reply = await requestRenderer?.("storyboard.has-design", { projectId, inspectTargets: true, forPresentation: true, canvasTargets: [] }, 15_000);
-  const sourceDocumentId = Array.isArray(reply) ? (reply as ShotAddress[]).find(row => row.operationId === operationId)?.sourceDocumentId : undefined;
+  const sourceDocumentId = await storyboardDocumentOf({ requestRenderer }, projectId, operationId);
   return sourceDocumentId ? { operationId, sourceDocumentId } : undefined;
 }
 
