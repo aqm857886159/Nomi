@@ -39,5 +39,8 @@ describe('整条片子花了多少', () => {
 
   it('老项目没记下的那几条留空（界面说「至少」），不拿卡上现在的价去猜', () => {
     expect(costs({ node: shot(take('b'), take('a')), card: card(1) })).toEqual([[[null], [null]]])
+    // 外部宿主点头拍的，以前落到卡上只有编号，没写哪一家、哪个任务；他自己传进来的那条还是不算。
+    const landed = (id: string): GenerationNodeResult => ({ id, type: 'video', url: `nomi-local://${id}.mp4`, createdAt: 1 })
+    expect(costs({ node: shot(landed('production-job-2'), landed('production-job-1'), landed('upload-1')), card: card(1) })).toEqual([[[null], [null]]])
   })
 })

@@ -1,6 +1,7 @@
 // 照一条片子拍一条新的，一共要花多少：读原片 + 出参考图 + 拍几镜 + 重拍。
 // 还没拍的看现在要发的那份报价；拍过的只认它自己那一笔（`spentOf`），卡上后来换了什么都不跟着变。
 import { spentOf } from '../../../../electron/shared/contracts/vendorCharge'
+import { isProductionRunRecord } from '../../../../electron/shared/productionShotPhase'
 import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/generationNodeKinds'
@@ -18,9 +19,9 @@ export function takeCost(take: GenerationNodeResult, cardVendor: string): Priced
   return { vendorKey, price: spent?.price ?? null, charged: spent?.actual ?? false }
 }
 
-/** 花钱出的一条。他自己传进来的没有任务号，也没有出处。 */
+/** 花钱出的一条。他自己传进来的没有任务号，也没有出处；制作流程以前落下的那几条也没写这两样，认它的编号。 */
 const bought = (take: GenerationNodeResult): boolean =>
-  Boolean(take.taskId || take.provenance) || take.settledUsd !== undefined || take.settledCredits !== undefined
+  Boolean(take.taskId || take.provenance) || isProductionRunRecord(take) || take.settledUsd !== undefined || take.settledCredits !== undefined
 
 /**
  * 整条片子的几个节点，每一个现在这一版花了多少，和它从前拍的那几版。
