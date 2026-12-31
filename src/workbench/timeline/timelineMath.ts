@@ -1,4 +1,5 @@
 import { pictureStack, type TimelineClip, type TimelineState, type TimelineTextClip } from './timelineTypes'
+export { availableSourceFrames } from '../../../electron/shared/timeline/mediaFrames'
 
 export function toFiniteNonNegativeInteger(value: unknown, fallback: number): number {
   const next = typeof value === 'number' ? value : Number(value)

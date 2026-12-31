@@ -301,8 +301,8 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       Object.assign(state, getHistoryFlags())
     })
     emitCanvasGesture([{ type: 'canvas.node.updated', payload: { nodeId, patch } }])
-    sealUndoStep(selected)
     if (lifecycle.result) reconcilePrimaryChange(nodeId, lifecycle.result, { selected, ...(dimensions ? { media: { dimensions } } : {}) })
+    sealUndoStep(selected)
   },
   ...createBodyActions(set, get, store),
   setNodeText: (nodeId, text, mode = 'replace') => {

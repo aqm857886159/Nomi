@@ -7,7 +7,7 @@ import i18n from '../i18n'
 import { clampAssistantWidth } from './assistantWidthBounds'
 import { commitTimelineEdit, inPresentView, isLookingBack, liveTimeline, selectAdded, shownTimeline, stillThere, type TimelineHost } from './timeline/timelineCommit'
 import { clipsOfNodes, stashDetachedClips, takeDetachedClips, type DetachedClips } from './timeline/timelineDetachedClips'
-import { replaceClipsWithTake, type TakeMediaOverride } from './timeline/replaceClipWithTake'
+import { replaceClipNodeClipsWithTake, replaceClipsWithTake, type TakeMediaOverride } from './timeline/replaceClipWithTake'
 import type { GenerationNodeResult } from './generationCanvas/model/generationCanvasTypes'
 import { clampCenter, clampScale, type Vec2 } from './timeline/overlayTransform'
 import type { CaptionEdit } from './timeline/kernel/timelineOperationRules'
@@ -511,6 +511,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       byHand: false,
       media,
     })
+    replaceClipNodeClipsWithTake({ nodeId: id, result, media })
   },
   splitTimelineClip: (clipId, frame) => {
     set(state => commitTimelineEdit(state, [{ kind: 'split', clipId, atFrame: clampInteger(frame, 0) }]) ?? state)

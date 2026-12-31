@@ -5,6 +5,7 @@ import { clipVisibleFrames, lastEndOf, type Span } from '../kernel/timelineGeome
 import { trimAsked } from '../kernel/timelineOperationRules'
 import type { TimelineEditResult, TimelineOperation } from '../kernel/timelineKernel'
 import { pictureRows, soundRows, underRows, type TimelineClip, type TimelineState } from '../timelineTypes'
+import { computeTimelineDuration } from '../timelineMath'
 import { isClip, timelineChanges, type TimelineChange } from './timelineChanges'
 
 // 给模型的回执。改了什么从 timelineChanges.ts 那份名单来，不看模型说了什么：回执里的起止帧和重新读到的一定一样。
@@ -296,7 +297,7 @@ export function timelineReceipt(
   const column = <K extends string, T>(key: K, list: T[]) => list.length > 0 ? { [key]: list.slice(0, TIMELINE_RECEIPT_LIMIT) } as { [P in K]: T[] } : {}
   return {
     timelineId: 'main',
-    totalFrames: lastEndOf(itemsOf(after)),
+    totalFrames: computeTimelineDuration(after),
     ...(aspectChange ? { aspectRatio: aspectChange.toAspect } : {}),
     ...column('changed', changed), ...column('pushed', pushed), ...column('captionsMoved', captionsMoved), ...column('captionsRemoved', captionsRemoved),
     ...(notes.length > 0 ? { notes } : {}),
