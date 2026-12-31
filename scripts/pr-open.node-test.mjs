@@ -58,12 +58,15 @@ if (args[0] === 'pr' && args[1] === 'create') {
   const view = {
     number: 2431,
     headRefOid: process.env.GH_VIEW_HEAD || '',
+    baseRefName: process.env.GH_BASE,
     isCrossRepository: process.env.GH_IS_FORK === '1',
     isDraft: false,
     state: 'OPEN',
   }
   process.stdout.write(JSON.stringify(view))
   process.exitCode = 0
+} else if (args[0] === 'api') {
+  process.stdout.write(args[1].endsWith('/main') ? '["Quality Gate","PR Body"]' : '[]')
 } else if (args[0] === 'pr' && args[1] === 'merge') {
   const mode = process.env.GH_MERGE_MODE || 'ok'
   if (mode === 'repo-disabled' && args.includes('--auto')) {
@@ -82,7 +85,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
   process.exitCode = Number(process.env.GH_EXIT || 0)
 }
 `)
-  const run = (body, args, { exit = 0, viewHead = headSha, mergeMode = 'ok', isFork = false, judgementHead } = {}) => {
+  const run = (body, args, { exit = 0, viewHead = headSha, mergeMode = 'ok', isFork = false, base = 'main', judgementHead } = {}) => {
     fs.writeFileSync(path.join(cwd, 'draft file.md'), body)
     fs.writeFileSync(calls, '')
     const result = spawnSync(process.execPath, ['--require', preload, path.join(import.meta.dirname, 'pr-open.mjs'), '--', ...args, '--body-file', 'draft file.md'], {
@@ -97,6 +100,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
         GH_VIEW_HEAD: viewHead,
         GH_MERGE_MODE: mergeMode,
         GH_IS_FORK: isFork ? '1' : '0',
+        GH_BASE: base,
         PR_JUDGEMENT_REPO_ROOT: cwd,
         PR_JUDGEMENT_HEAD_REF: judgementHead,
         PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z',
@@ -151,7 +155,8 @@ test('pr:open Ready PR（正例：纯 UI 文案改动 + 5 行正文 + 零人工�
   assert.equal(created.status, 0, created.output)
   assert.deepEqual(created.calls, [
     ['pr', 'create', '--title', 'copy: polish welcome text', '--body-file', 'draft file.md'],
-    ['pr', 'view', '2431', '--json', 'number,headRefOid,isCrossRepository,isDraft,state'],
+    ['pr', 'view', '2431', '--json', 'number,headRefOid,baseRefName,isCrossRepository,isDraft,state'],
+    ['api', 'repos/{owner}/{repo}/branches/main', '--jq', '.protection.required_status_checks.contexts'],
     ['pr', 'merge', '2431', '--auto', '--merge', '--delete-branch', '--match-head-commit', created.headSha],
   ])
 
@@ -180,6 +185,14 @@ test('pr:open 给全仓上新锁的请求照开，但不挂自动合并，说清
   assert.match(created.output, /没开自动合并：它给全仓上了新锁（新检查 check:new-lock）[\s\S]*merge:pr -- 2431/)
 })
 
+test('pr:open 开到没有必过检查的分支（发版分支）时照开，但不挂自动合并：那里挂上就当场合掉', () => {
+  const base = 'release/0.26.0'
+  const created = fixture()(FIVE_LINE_BODY, ['create', '--base', base], { base })
+  assert.equal(created.status, 0, created.output)
+  assert.deepEqual(created.calls.map((call) => call[1]), ['create', 'view', `repos/{owner}/{repo}/branches/${encodeURIComponent(base)}`])
+  assert.match(created.output, /没开自动合并：release\/0\.26\.0 没有定必过的检查[\s\S]*merge:pr -- 2431/)
+})
+
 test('pr:open --head 只指定远端分支，判据和同仓自动合并锁定当前工作树的提交', () => {
   const run = fixture('electron/generation/spendLedger.ts', 'export const cost = 1\n')
   const branch = 'fix/keep-original-version-size'
@@ -192,7 +205,7 @@ test('pr:open --head 只指定远端分支，判据和同仓自动合并锁定�
   assert.equal(created.status, 0, created.output)
   assert.match(created.output, /底线命中 = [^\n]*扣钱/)
   assert.deepEqual(created.calls[0], ['pr', ...args, '--body-file', 'draft file.md'])
-  assert.deepEqual(created.calls[2], ['pr', 'merge', '2431', '--auto', '--merge', '--delete-branch', '--match-head-commit', created.headSha])
+  assert.deepEqual(created.calls[3], ['pr', 'merge', '2431', '--auto', '--merge', '--delete-branch', '--match-head-commit', created.headSha])
 
   for (const options of [{ viewHead: old }, { isFork: true }]) {
     const refused = run(FIVE_LINE_BODY, args, options)
@@ -217,8 +230,8 @@ test('pr:open lets a bottom-line body without 通过 be created or edited, and e
   const created = run(FIVE_LINE_BODY, ['create'])
   assert.equal(created.status, 0, created.output)
   assert.equal(created.calls[0][1], 'create')
-  assert.equal(created.calls[2][1], 'merge')
-  assert.ok(created.calls[2].includes('--auto'))
+  assert.equal(created.calls.at(-1)[1], 'merge')
+  assert.ok(created.calls.at(-1).includes('--auto'))
 
   const edited = run(FIVE_LINE_BODY, ['edit', '2134'])
   assert.equal(edited.status, 0, edited.output)
@@ -232,8 +245,8 @@ test('pr:open create says who else is changing the same files and still opens th
   const created = run(FIVE_LINE_BODY, ['create'])
   assert.equal(created.status, 0, created.output)
   assert.match(created.output, /还有人在改同样的文件（只是告诉你，不拦）[\s\S]*- `fix\/rules` .*撞 1 个文件：`CLAUDE\.md`/)
-  assert.equal(created.calls.length, 3)
+  assert.equal(created.calls.length, 4)
   assert.deepEqual(created.calls[0].slice(0, 2), ['pr', 'create'])
-  assert.deepEqual(created.calls[2].slice(0, 3), ['pr', 'merge', '2431'])
+  assert.deepEqual(created.calls.at(-1).slice(0, 3), ['pr', 'merge', '2431'])
   assert.doesNotMatch(run(FIVE_LINE_BODY, ['edit', '2134']).output, /还有人在改/)
 })

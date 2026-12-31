@@ -50,6 +50,19 @@ export const GROK_IMAGINE_1_5 = videoModel({
   t2vBody: { size: SIZE, quality: QUALITY, duration: DURATION },
   i2vBody: { quality: QUALITY, duration: DURATION, image_urls: IMAGE_URLS },
 });
+const magi25Fields = {
+  aspect_ratio: ASPECT_OPTIONAL, duration: DURATION, generate_audio: GEN_AUDIO,
+  seed: SEED, nsfw_check: "{{request.params.nsfw_check}}",
+};
+export const MAGI_25 = videoModel({
+  modelKey: "magi-2.5", labelZh: "MAGI-2.5", archetypeId: "magi-2.5",
+  t2vBody: magi25Fields,
+  i2vBody: {
+    ...magi25Fields, omni_reference_task_type: "{{request.params.omni_reference_task_type}}",
+    image_urls: IMAGE_URLS, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS,
+  },
+  paramMap: OPTIONAL_ASPECT_PARAM_MAP,
+});
 // MAGI-2（2026-12-10 照 docs.apimart.ai videos/magi-2/generation.md 对齐 R5.1）：文生 + 首尾帧 + 全能参考。
 // 清晰度只有 1080p，不发；enhance_prompt 默认省略（auto）以防意外强切 SandBase；已接 seed / nsfw_check。
 export const MAGI_2 = videoModel({

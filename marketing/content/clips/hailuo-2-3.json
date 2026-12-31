@@ -29,6 +29,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "fbd924f06899405a44793cc73027ece812ca4d31f38ced81eb80baf10acd3a90",
+        "names": []
       }
     }
   ]

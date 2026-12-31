@@ -1,75 +1,65 @@
-// 功能介绍页（/features）：按真实创作工作流展示 10 项核心能力（#8 清单）。每项配一张真实中文/英文界面图、三条具体能力与一条站内入口。
-// 只写已合入并可验证的能力；不支持的功能（精确对口型）与平台限制（Mac 未苹果签名）照实说明。截图集中在 FEATURE_SHOTS。
+// 功能介绍页（/features）：按真实创作工作流展示核心能力；其中剧本、画布改图、版本回溯、导演台、样片试拍、提示词预设、多画幅、音画剪辑八处以单片短循环呈现。
+// 只写已合入并可验证的能力；不支持的功能（精确对口型）与平台限制（Mac 未苹果签名）照实说明。保留截图集中在 FEATURE_SHOT_DIMS。
 import { localizedRoutes } from './routes.mjs'
 import { agentPermissions } from './agent-permissions.mjs'
-import { contentByLocale } from './content.mjs'
+import { contentByLocale, homeShot } from './content.mjs'
+import { FILMS, filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from './films.mjs'
 import { libraryPaths } from './library/data.mjs'
 import { lessonLink } from './watch-pages.mjs'
-import { renderDownloadBand, renderLibraryHero } from './library/common.mjs'
+import { renderDownloadBand, renderJump, renderLibraryHero } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
-import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from './shell.mjs'
+import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument, titleTurns } from './shell.mjs'
 
 const { 'zh-CN': zhPermissions, en: enPermissions } = agentPermissions
 
-/** 10 项核心能力对应的界面截图（2026-12-07 实采，中英分版本裁切，避开浮动角标）。 */
-const FEATURE_SHOT_DIMS = {
-  'storyboard-table': { width: 1200, height: 750 },
-  'storyboard-anchors': { width: 1200, height: 750 },
-  'canvas-versions': { width: 1200, height: 496 },
-  'canvas-list-view': { width: 1200, height: 496 },
-  'canvas-sample-mode': { width: 1200, height: 496 },
-  'agent-ask-cards': { width: 1200, height: 850 },
-  'agent-permission': { width: 1200, height: 850 },
-  'agent-connect-assistant': { width: 1200, height: 919 },
-  'assets-mention-reference': { width: 1200, height: 708 },
-  'timeline-send-to': { width: 1200, height: 687 },
+/** 没有单片讲的能力配一张真画面（图和尺寸都在 contentShared.mjs 的 homeShot）。 */
+const FEATURE_SHOTS = {
+  'canvas-list-view': 'live-demo',
+  'agent-ask-cards': 'agent-reply',
+  'agent-permission': 'agent-permission',
+  'agent-connect-assistant': 'agent-connect',
 }
 
-function featureShotFor(id, locale) {
-  const dims = FEATURE_SHOT_DIMS[id]
-  if (!dims) return null
-  const suffix = locale === 'zh-CN' ? 'zh' : 'en'
-  return { src: `/assets/features-2026-12-07/${id}-${suffix}.webp`, ...dims }
-}
+const featureShotFor = (id, locale) => (FEATURE_SHOTS[id] ? homeShot(FEATURE_SHOTS[id], locale) : null)
 
 const zhCN = {
   path: '/features',
   meta: {
-    title: 'Nomi 功能：从分镜表、多版本画布到时间轴的 10 项核心能力',
-    description: 'Nomi 10 项核心能力：分镜表直编、定妆参考、画布多版本、列表视图、样片与按 APIMart 公开价预估、Agent 提问确认与权限控制、接外部助手与 ComfyUI、@ 引用素材、时间轴导出 MP4。',
+    title: 'Nomi 功能：从剧本、分镜表、多版本画布到时间轴导出',
+    description: 'Nomi 能做什么：分镜表直编、定妆参考、画布多版本、列表视图、样片与按 APIMart 公开价预估、Agent 提问确认与权限控制、接外部助手与 ComfyUI、@ 引用素材、时间轴导出 MP4。',
     imageAlt: 'Nomi 功能介绍',
   },
-  eyebrow: '功能 · 10 项核心能力',
+  crumbs: ['首页', '功能'],
   titleLead: '一个暗房工作台，',
-  titleEmphasis: '把一条片子做完。',
+  titleEmphasis: '把一条片子做完',
   lede: '从文稿、分镜表、画布多版本到时间轴导出 MP4，都在本地项目文件夹里完成。接入你自己的 APIMart、Kie.ai、火山方舟、魔搭社区、即梦会员或本地 ComfyUI，代码开源（AGPL-3.0）。',
-  flowLabel: 'Nomi 的 10 项核心能力索引',
+  flowLabel: 'Nomi 的核心能力索引',
   more: '详细了解',
   items: [
     {
+      id: 'script-rewrite',
+      kicker: '剧本改写',
+      film: 'river',
+      link: { label: '看快速上手步骤', path: '/quickstart' },
+    },
+    {
       id: 'storyboard-table',
-      kicker: '分镜表',
-      title: '一镜一行，直接改提示词、模型和时长',
-      body: '把故事拆成结构化分镜表：每镜一行列出画面提示词、首帧缩略图、模型渠道、画幅和时长，不用在十几个节点间来回点开。',
-      points: ['同一张表里逐镜微调提示词与参数', '按镜头切换文生、首帧、首尾帧等生成方式', '选中几行直接交给 Agent 或批量发起生成'],
+      kicker: '画布改图与分层',
+      film: 'kite',
       link: { label: '看分镜与导演方法', path: libraryPaths.skills },
     },
     {
-      id: 'storyboard-anchors',
-      kicker: '角色与场景定妆',
-      title: '跨镜头锁定角色外貌、服装与场景氛围',
-      body: '开拍前先在分镜表顶部把主角、道具和主要场景定好参考卡；后续镜头引用同一张定妆卡，减少跨镜头的风格和造型跑偏。',
-      points: ['人物、场景、道具参考集中放在「跨镜头要一致的」区域', '锁定参考图后可随时展开对比或重拍定妆', '与画布上的参考节点共用同一套项目文件'],
-      link: { label: '产品和人物怎么做到每一镜都一样', path: '/docs/guides/consistent-product-character' },
+      id: 'canvas-versions',
+      kicker: '角色参考与版本回溯',
+      film: 'pelagic',
+      link: { label: '客户只说「这一镜不行」，怎么只改这一镜', path: '/docs/guides/redo-one-shot' },
     },
     {
-      id: 'canvas-versions',
-      kicker: '画布多版本',
-      title: '每次重做都留档，同框挑最满意的一版',
-      body: '画布上的每个镜头节点都会保留历次生成结果；不满意再跑一版，不用覆盖旧图，最后选定主版本再往后接视频或进时间轴。',
-      points: ['同一节点并排翻看与切换历史版本', '支持在画布上截帧、拆解与单张下载导出', '派生新节点继续做图生视频或首尾帧过渡'],
-      link: { label: '客户只说「这一镜不行」，怎么只改这一镜', path: '/docs/guides/redo-one-shot' },
+      id: 'director-stage',
+      kicker: '导演台三维预演',
+      film: 'apex',
+      link: null,
     },
     {
       id: 'canvas-list-view',
@@ -81,10 +71,8 @@ const zhCN = {
     },
     {
       id: 'canvas-sample-mode',
-      kicker: '样片试跑与花费预估',
-      title: '先跑样片看构图，再升正片，出图前心里有数',
-      body: '画布输入框支持先选样片模式快速验证构图与运镜，确认合适再切回高清模型出正片；提交前悬浮计费胶囊可按 APIMart 公开价估出单次用量，出完按实际扣费记账。',
-      points: ['按 APIMart 公开价在生成前做单次预估，实际以渠道扣费为准', '样片先试构图与节奏，确认后再换高分辨率规格', '画布悬停栏可直接截帧、剪辑或拆解画面'],
+      kicker: '样片试拍',
+      film: 'ember',
       link: { label: '算一条 30 秒 AI 广告片要花多少钱', path: '/tools/ai-video-cost-calculator' },
     },
     {
@@ -113,19 +101,21 @@ const zhCN = {
     },
     {
       id: 'assets-mention-reference',
-      kicker: '素材目录与 @ 引用',
-      title: '项目资料放进本地文件夹，框里打 @ 就能引用',
-      body: '文稿、目录、素材、流程都在左侧栏对应的项目文件夹里管理；写提示词或跟 Nomi 对话时直接输入 @ 引用参考图、角色卡或已有片段。',
-      points: ['不用上传到 Nomi 服务器，素材始终留在本地项目目录', '文稿支持一键拆成分镜或由 Agent 协助修改台词', '跨文稿、分镜表与画布直接调用同一份素材索引'],
-      link: { label: '看快速上手步骤', path: '/quickstart' },
+      kicker: '提示词预设与 / 复用',
+      film: 'roast',
+      link: { label: '浏览提示词与预设', path: libraryPaths.prompts },
     },
     {
       id: 'timeline-send-to',
-      kicker: '时间轴与成片导出',
-      title: '把满意的镜头送进时间轴，预览后直接导出 MP4',
-      body: '选好的图片和视频节点一键排入底部多轨时间轴，补上配乐音量和字幕文字，在预览窗口通看整条片子后直接导出本地 MP4。',
-      points: ['支持图片轨、视频轨、配乐音量调节与文字轨', '支持 1080p 等常见画幅与导出分辨率设置', '成片直接输出到项目下的 exports/ 文件夹'],
+      kicker: '多画幅与时间轴导出',
+      film: 'polar',
       link: { label: 'AI 出的镜头怎么送进剪映接着剪', path: '/docs/guides/send-to-jianying' },
+    },
+    {
+      id: 'timeline-audio',
+      kicker: '音画同步剪辑',
+      film: 'tempo',
+      link: null,
     },
   ],
   limitsTitle: '现在还做不到的',
@@ -140,40 +130,40 @@ const zhCN = {
 const english = {
   path: '/en/features',
   meta: {
-    title: 'Nomi Features: 10 Core Capabilities from Storyboard to MP4 Export',
-    description: '10 core Nomi capabilities: storyboard table, look-dev anchors, multi-version canvas, sample pre-runs, agent approvals, ComfyUI & MP4 export.',
+    title: 'Nomi Features: From Script and Storyboard to MP4 Export',
+    description: 'What Nomi does: storyboard table, look-dev anchors, multi-version canvas, sample pre-runs, agent approvals, ComfyUI & MP4 export.',
     imageAlt: 'Nomi features overview',
   },
-  eyebrow: 'Features · 10 Core Capabilities',
+  crumbs: ['Home', 'Features'],
   titleLead: 'One darkroom studio',
-  titleEmphasis: 'to finish a whole film.',
+  titleEmphasis: 'to finish a whole film',
   lede: 'From script and storyboard to multi-version canvas and local MP4 export, every file stays in a project folder on your disk. Plug in APIMart, Kie.ai, Volcano Engine Ark, ModelScope, Jimeng membership, or local ComfyUI. Open source under AGPL-3.0.',
-  flowLabel: 'Index of Nomi’s 10 core capabilities',
+  flowLabel: 'Index of Nomi’s core capabilities',
   more: 'Learn more',
   items: [
     {
+      id: 'script-rewrite',
+      kicker: 'Script rewrite',
+      film: 'river',
+      link: { label: 'Walk through quickstart', path: '/quickstart' },
+    },
+    {
       id: 'storyboard-table',
-      kicker: 'Storyboard table',
-      title: 'One row per shot — edit prompts, models, and duration in place',
-      body: 'Break a story into a structured table where every shot shows its prompt, first frame, model channel, aspect ratio, and clip length side by side.',
-      points: ['Fine-tune prompts and parameters row by row without modal hunting', 'Switch text-to-video, first-frame, or reference modes per shot', 'Select rows to send straight to the agent or run in batches'],
+      kicker: 'Canvas layer editing',
+      film: 'kite',
       link: { label: 'Browse directing skills', path: libraryPaths.skills },
     },
     {
-      id: 'storyboard-anchors',
-      kicker: 'Character & scene anchors',
-      title: 'Keep outfits, props, and visual atmosphere aligned across shots',
-      body: 'Set character, prop, and location reference cards at the top of the storyboard before generating shots, keeping style and wardrobe consistent as the story progresses.',
-      points: ['Pin character and environment sheets in the consistency strip', 'Expand anytime to inspect descriptions or regenerate look-dev frames', 'Shared directly with canvas reference nodes in the same project folder'],
-      link: { label: 'Keep product & talent consistent across shots', path: '/docs/guides/consistent-product-character' },
+      id: 'canvas-versions',
+      kicker: 'References & versions',
+      film: 'pelagic',
+      link: { label: 'Redo only one shot without breaking the edit', path: '/docs/guides/redo-one-shot' },
     },
     {
-      id: 'canvas-versions',
-      kicker: 'Multi-version canvas',
-      title: 'Keep every take on the node and promote your best cut',
-      body: 'Every shot node stores its generation history so you never overwrite a promising image while iterating on motion or composition.',
-      points: ['Compare takes side by side and switch active output per node', 'Capture frames, trim clips, or download individual assets on the canvas', 'Branch new downstream nodes for image-to-video or keyframe transitions'],
-      link: { label: 'Redo only one shot without breaking the edit', path: '/docs/guides/redo-one-shot' },
+      id: 'director-stage',
+      kicker: '3D Director Stage',
+      film: 'apex',
+      link: null,
     },
     {
       id: 'canvas-list-view',
@@ -185,10 +175,8 @@ const english = {
     },
     {
       id: 'canvas-sample-mode',
-      kicker: 'Sample mode & cost estimate',
-      title: 'Preview drafts fast and inspect APIMart public estimates before running',
-      body: 'Use low-cost sample mode to verify framing and pacing before committing to final renders; hover the billing capsule to see a pre-run estimate based on public APIMart rates.',
-      points: ['Shows pre-run estimates at public APIMart rates; billed at actual channel charge', 'Validate camera motion cheaply before switching to high-res output', 'Built-in hover toolbar for frame capture, trim, and shot breakdown'],
+      kicker: 'Look-test stills',
+      film: 'ember',
       link: { label: 'Estimate a 30-second AI ad cost', path: '/tools/ai-video-cost-calculator' },
     },
     {
@@ -217,19 +205,21 @@ const english = {
     },
     {
       id: 'assets-mention-reference',
-      kicker: 'Project folder & @ mentions',
-      title: 'Manage local assets in folders and cite them inline with @',
-      body: 'Scripts, folders, media assets, and workflows live in the left project sidebar; type @ inside prompts or chat to bind reference images or clips directly.',
-      points: ['Media stays inside your own folder on disk — no Nomi cloud lock-in', 'Split written scripts directly into editable storyboard rows', 'Consistent asset index across docs, storyboard, and canvas'],
-      link: { label: 'Walk through quickstart', path: '/quickstart' },
+      kicker: 'Prompt presets & / recall',
+      film: 'roast',
+      link: { label: 'Explore prompts & presets', path: libraryPaths.prompts },
     },
     {
       id: 'timeline-send-to',
-      kicker: 'Timeline & MP4 export',
-      title: 'Push approved shots to the timeline and export local MP4',
-      body: 'Send finished frames and clips straight into multi-track image, video, music, and caption lanes, preview end-to-end, and export an MP4 to your project folder.',
-      points: ['Image, video, music volume, and text/caption tracks in one view', 'Configurable aspect ratio and 1080p export presets', 'Exports directly into your project’s local exports/ directory'],
+      kicker: 'Aspect ratios & timeline',
+      film: 'polar',
       link: { label: 'Send AI shots to Jianying for final polish', path: '/docs/guides/send-to-jianying' },
+    },
+    {
+      id: 'timeline-audio',
+      kicker: 'Audio timing edit',
+      film: 'tempo',
+      link: null,
     },
   ],
   limitsTitle: 'What Nomi doesn’t support yet',
@@ -244,31 +234,29 @@ const english = {
 const japanese = {
   path: '/ja/features',
   meta: {
-    title: 'Nomiの10の機能 | 絵コンテからMP4の書き出しまで',
-    description: '絵コンテでのカット割り、人物の参照設定、テイクの比較、試し撮り、生成前の料金確認、ComfyUIとの連携、MP4への書き出しまで、Nomiの10の機能を画面付きで紹介します。',
+    title: 'Nomiの機能 | 絵コンテからMP4の書き出しまで',
+    description: '絵コンテでのカット割り、人物の参照設定、テイクの比較、試し撮り、生成前の料金確認、ComfyUIとの連携、MP4への書き出しまで、Nomiの機能を画面付きで紹介します。',
     imageAlt: 'Nomiの主な機能',
   },
-  eyebrow: '主な機能 · 10選', titleLead: '絵コンテから', titleEmphasis: '一本の映像へ。',
+  crumbs: ['ホーム', '主な機能'], titleLead: '絵コンテから', titleEmphasis: '一本の映像へ',
   lede: '脚本をカットに分け、キャンバスでテイクを比べて、MP4に書き出すまで。すべての素材は手元のプロジェクトフォルダーで管理できます。画面例は英語版です。',
-  flowLabel: '10の機能から選ぶ', more: '詳しく見る',
+  flowLabel: '主な機能から選ぶ', more: '詳しく見る',
   items: [
     {
-      id: 'storyboard-table', kicker: '絵コンテ', title: 'カットごとにプロンプト、モデル、尺を編集',
-      body: '1行に1カット。冒頭のフレームや構図、縦横比を見比べながら、シーン全体の流れを組み立てます。',
-      points: ['表の中で指示や設定を直接修正', '文章、開始フレーム、参照素材から生成方法を選択', '複数行を選んで一括生成したり、エージェントに指示したりできる'],
-      link: { label: '演出スキル集（英語）', path: libraryPaths.skills },
+      id: 'script-rewrite', kicker: '脚本の書き換え', film: 'river',
+      link: { label: '使い方を見る', path: '/quickstart' },
     },
     {
-      id: 'storyboard-anchors', kicker: '人物と背景の設定', title: 'カットが変わっても衣装や小道具をそろえる',
-      body: '生成前に絵コンテの上部で人物、小道具、ロケーションの参照カードを設定すると、同じ素材を何度でも使えます。',
-      points: ['人物や背景の設定画を固定', 'カードを開いて説明を確認し、必要なら設定画を再生成', 'キャンバスの参照ノードと同じ素材を共有'],
-      link: { label: '人物のプロンプト（英語）', path: libraryPaths.effectGroup('character') },
+      id: 'storyboard-table', kicker: 'ポスターの部分修正', film: 'kite',
+      link: { label: '演出スキル集', path: libraryPaths.skills },
     },
     {
-      id: 'canvas-versions', kicker: 'テイク管理', title: '撮り直しても、前のテイクが残る',
-      body: 'カットごとに生成履歴を保存。構図や動きを変えて何度試しても、気に入ったテイクに戻れます。',
-      points: ['複数の候補を並べて採用するテイクを選択', 'フレームの切り出し、トリミング、素材の保存に対応', '選んだ画像から別の動画やキーフレーム間の動きを生成'],
+      id: 'canvas-versions', kicker: '参照とテイク管理', film: 'pelagic',
       link: { label: '演出プロンプト集（英語）', path: libraryPaths.prompts },
+    },
+    {
+      id: 'director-stage', kicker: '3D演出台プレビュー', film: 'apex',
+      link: null,
     },
     {
       id: 'canvas-list-view', kicker: 'リスト表示', title: '自由に並べて、一覧で見直す',
@@ -277,16 +265,14 @@ const japanese = {
       link: { label: '使い方を見る', path: '/quickstart' },
     },
     {
-      id: 'canvas-sample-mode', kicker: '試し撮りと概算料金', title: '本番の前に構図とテンポを確かめる',
-      body: 'サンプルモードでカメラの動きを試せます。料金表示にポインターを重ねると、APIMartの公開料金に基づく概算がわかります。',
-      points: ['実際の料金は接続先の請求額で確定', '動きを確認してから高解像度に切り替え', 'ツールバーからフレームの切り出しやトリミング、カット分解が可能'],
+      id: 'canvas-sample-mode', kicker: '静止画の試し撮り', film: 'ember',
       link: { label: 'モデルを選ぶ', path: libraryPaths.models },
     },
     {
       id: 'agent-ask-cards', kicker: 'エージェントとの対話', title: 'まとめて生成する前に方針を確認',
       body: 'エージェントが脚本や絵コンテ、選択中のノードを読み取り、判断が必要なところで右側のパネルに質問を表示します。',
       points: ['既存のカットを生かして続きを作成', '推論モデルや制作スキルを自分で選択', '接続が切れた場合も完了済みの結果を再取得'],
-      link: { label: 'スキル一覧（英語）', path: libraryPaths.skills },
+      link: { label: 'スキル一覧', path: libraryPaths.skills },
     },
     {
       id: 'agent-permission', kicker: '実行権限', title: '生成の前に確認するかを選べる',
@@ -301,16 +287,16 @@ const japanese = {
       link: { label: 'MCPの接続手順（英語）', path: '/docs/mcp/connect-clients' },
     },
     {
-      id: 'assets-mention-reference', kicker: '素材管理', title: '使いたい素材を「@」で指定',
-      body: '左のサイドバーで脚本や素材、ワークフローを整理。プロンプトやチャットに「@」と入力して、参照する画像や動画を選べます。',
-      points: ['素材は手元のフォルダーに保存', '脚本から編集可能な絵コンテを作成', '文書、絵コンテ、キャンバスで同じ素材を参照'],
-      link: { label: '使い方を見る', path: '/quickstart' },
+      id: 'assets-mention-reference', kicker: 'プリセットと / 呼び出し', film: 'roast',
+      link: { label: 'プロンプト集を見る（英語）', path: libraryPaths.prompts },
     },
     {
-      id: 'timeline-send-to', kicker: '編集と書き出し', title: '選んだカットをつないでMP4に',
-      body: '採用した画像や動画をタイムラインに送り、音楽と字幕を重ねます。通しで再生してからプロジェクト内に書き出せます。',
-      points: ['映像、音量、字幕を同じ画面で調整', '縦横比の設定と1080pの書き出しに対応', '完成映像はプロジェクト内のexports/に保存'],
+      id: 'timeline-send-to', kicker: '縦横比の再構成と書き出し', film: 'polar',
       link: { label: '最初の作品をつくる（英語）', path: '/docs/start/first-project' },
+    },
+    {
+      id: 'timeline-audio', kicker: '音のタイミング調整', film: 'tempo',
+      link: null,
     },
   ],
   limitsTitle: '現在の制限',
@@ -322,11 +308,15 @@ const japanese = {
 const featuresByLocale = { 'zh-CN': zhCN, en: english, ja: japanese }
 
 export function assertFeaturesParity() {
-  const ids = (locale) => featuresByLocale[locale].items.map((item) => item.id).join(',')
-  if (ids('zh-CN') !== ids('en') || ids('en') !== ids('ja')) throw new Error('Locale parity error in features items')
-  for (const id of zhCN.items.map((item) => item.id)) {
+  const sig = (locale) => featuresByLocale[locale].items.map((item) => `${item.id}:${item.film ?? 'shot'}`).join(',')
+  if (sig('zh-CN') !== sig('en') || sig('en') !== sig('ja')) throw new Error('Locale parity error in features items')
+  for (const item of zhCN.items) {
+    if (item.film) {
+      if (!FILMS[item.film]) throw new Error(`Feature ${item.id} references unknown film: ${item.film}`)
+      continue
+    }
     for (const locale of Object.keys(featuresByLocale)) {
-      if (!featureShotFor(id, locale)) throw new Error(`Feature ${id} (${locale}) has no screenshot`)
+      if (!featureShotFor(item.id, locale)) throw new Error(`Feature ${item.id} (${locale}) has no screenshot`)
     }
   }
 }
@@ -334,33 +324,46 @@ export function assertFeaturesParity() {
 export function renderFeatures(locale, runtimeFacts) {
   const content = contentByLocale[locale]
   const page = featuresByLocale[locale]
-  const flow = `<nav class="flow" aria-label="${escapeAttr(page.flowLabel)}"><ol>${page.items.map((item) => `<li><a href="#${escapeAttr(item.id)}">${escapeText(item.kicker)}</a></li>`).join('')}</ol></nav>`
+  const flow = renderJump(page.items.map((item) => ({ id: item.id, label: item.kicker })), page.flowLabel)
+  let shotIndex = 0
   const sections = page.items.map((item, index) => {
+    if (item.film) {
+      return renderFilmShowcase({
+        filmKey: item.film,
+        locale,
+        id: item.id,
+        link: item.link,
+        extraHtml: lessonLink(item.id, locale),
+        eager: index === 0,
+      })
+    }
     const shot = featureShotFor(item.id, locale)
-    const num = String(index + 1).padStart(2, '0')
-    const link = item.link ? `<a class="feature-link" href="${escapeAttr(localizedPath(locale, item.link.path))}">${escapeText(item.link.label)} →</a>` : ''
-    return `<article class="pair feature-row${index % 2 ? ' flip' : ''}" id="${escapeAttr(item.id)}">
-  <div class="feature-copy">
-    <p class="feature-kicker"><span class="kicker-num">${num}</span> / ${escapeText(item.kicker)}</p>
-    <h2>${escapeText(item.title)}</h2>
-    <p class="body">${escapeText(item.body)}</p>
-    <ul class="feature-points">${item.points.map((point) => `<li>${escapeText(point)}</li>`).join('')}</ul>
-    ${link}${lessonLink(item.id, locale)}
-  </div>
-  <figure class="feature-shot"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async" /></figure>
-</article>`
-  }).join('\n')
-  const main = `${renderLibraryHero({ eyebrow: page.eyebrow, titleLead: page.titleLead, titleEmphasis: page.titleEmphasis, lede: page.lede, locale })}
-<section class="block features-body">
-  <div class="wrap">
-    ${flow}
-    ${sections}
-    <div class="feature-limits">
-      <div><h2>${escapeText(page.limitsTitle)}</h2><ul>${page.limits.map((limit) => `<li>${escapeText(limit)}</li>`).join('')}</ul></div>
-      <div><h2>${escapeText(page.localTitle)}</h2><p>${escapeText(page.localBody)}</p></div>
+    const flip = shotIndex++ % 2 ? ' flip' : ''
+    const link = item.link ? `<a class="text-link" href="${escapeAttr(localizedPath(locale, item.link.path))}">${escapeText(item.link.label)} →</a>` : ''
+    const links = link + lessonLink(item.id, locale)
+    return `<section class="block" id="${escapeAttr(item.id)}">
+  <div class="wrap pair${flip}">
+    <div class="feature-copy">
+      <h2>${titleTurns(item.title)}</h2>
+      <p class="body">${escapeText(item.body)}</p>
+      <ul class="bullets">${item.points.map((point) => `<li>${escapeText(point)}</li>`).join('')}</ul>
+      ${links ? `<div class="actions">${links}</div>` : ''}
     </div>
+    <figure class="shot"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="lazy" decoding="async" /></figure>
+  </div>
+</section>`
+  }).join('\n')
+  const crumbs = [{ name: page.crumbs[0], path: '/' }, { name: page.crumbs[1], path: '/features' }]
+  const main = `${renderLibraryHero({ crumbs, titleLead: page.titleLead, titleEmphasis: page.titleEmphasis, lede: page.lede, locale })}
+<div class="jump-bar"><div class="wrap">${flow}</div></div>
+${sections}
+<section class="block">
+  <div class="wrap card-grid two">
+    <div class="card"><h3>${escapeText(page.limitsTitle)}</h3><ul class="bullets">${page.limits.map((limit) => `<li>${escapeText(limit)}</li>`).join('')}</ul></div>
+    <div class="card"><h3>${escapeText(page.localTitle)}</h3><p>${escapeText(page.localBody)}</p></div>
   </div>
 </section>
+${renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: true })}
 ${renderDownloadBand(locale)}`
   const metadata = buildMetadata(locale, {
     path: page.path,
@@ -368,63 +371,10 @@ ${renderDownloadBand(locale)}`
     ogLocale: content.ogLocale,
     meta: page.meta,
     alternates: localizedRoutes(page.path),
-    breadcrumbs: [{ name: locale === 'ja' ? 'ホーム' : locale === 'zh-CN' ? '首页' : 'Home', path: localizedPath(locale, '/') }, { name: page.eyebrow, path: page.path }],
+    breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
   }, runtimeFacts)
-  return renderDocument({ locale, pageKey: 'features', runtimeFacts, metadata, css: libraryCss() + featuresCss, main, alternateHref: featuresByLocale[otherLocale(locale)].path })
+  return renderDocument({ locale, pageKey: 'features', runtimeFacts, metadata, css: libraryCss() + filmShowcaseCss, main, alternateHref: featuresByLocale[otherLocale(locale)].path })
 }
-
-const featuresCss = `
-.features-body { padding-block: 24px 56px; }
-.flow ol { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; counter-reset: flow; }
-.flow li { counter-increment: flow; display: flex; align-items: center; gap: 6px; }
-.flow a {
-  display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px;
-  border: 1px solid var(--line); border-radius: 999px; background: var(--paper);
-  font-family: var(--font-ui); font-size: 13px; text-decoration: none; color: var(--ink-2);
-  transition: border-color .16s ease, color .16s ease, background .16s ease;
-}
-.flow a::before {
-  content: counter(flow, decimal-leading-zero);
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px; color: var(--accent); letter-spacing: 0.04em;
-}
-.flow a:hover { border-color: var(--accent); color: var(--ink); background: var(--bg-soft, #1A1A1D); }
-.feature-row { padding-block: 56px; border-bottom: 1px solid var(--line-soft); }
-@media (max-width: 768px) { .feature-row { padding-block: 36px; } }
-.feature-kicker {
-  margin: 0; font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--ink-3);
-}
-.feature-kicker .kicker-num { color: var(--accent); font-weight: 500; }
-.feature-row h2 { margin-top: 10px; font-size: clamp(24px, 2.6vw, 32px); line-height: 1.2; }
-.feature-row .body { margin-top: 12px; color: var(--ink-2); }
-.feature-points { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 9px; }
-.feature-points li { position: relative; padding-left: 22px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
-.feature-points li::before {
-  content: ""; position: absolute; left: 2px; top: 0.56em;
-  width: 10px; height: 5px; border-left: 1.8px solid var(--accent); border-bottom: 1.8px solid var(--accent);
-  transform: rotate(-45deg);
-}
-.feature-link {
-  display: inline-flex; align-items: center; gap: 6px; margin-top: 20px;
-  font-family: var(--font-ui); font-size: 14px; font-weight: 500; color: var(--accent); text-decoration: none;
-}
-.feature-link:hover { text-decoration: underline; }
-.feature-link + .feature-link { display: flex; width: fit-content; margin-top: 12px; }
-.feature-shot {
-  margin: 0; border-radius: var(--radius-lg); overflow: hidden;
-  border: 1px solid var(--line); background: var(--paper);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52), 0 0 80px rgba(125, 180, 255, 0.08);
-}
-.feature-shot img { width: 100%; height: auto; display: block; }
-.feature-limits { margin-top: 52px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-@media (max-width: 760px) { .feature-limits { grid-template-columns: 1fr; } }
-.feature-limits > div { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 24px 26px; }
-.feature-limits h2 { margin: 0; font-size: 20px; }
-.feature-limits ul, .feature-limits p { margin: 12px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.65; }
-.feature-limits ul { padding-left: 1.2em; display: grid; gap: 6px; }
-`
 
 export function featurePages() {
   return [{ render: renderFeatures, output: { 'zh-CN': 'marketing/features.html', en: 'marketing/en/features.html' } }]

@@ -35,6 +35,14 @@ function slotName(mode: ArchetypeMode, kind: ArchetypeReferenceSlotKind): string
   return desktopT("modeInput.slotName", { label, kind: desktopT(`modeInput.slotKind.${spoken}`) });
 }
 
+/** 这个方式收的几种参考，说成「一张图、一段视频或一段声音」；种类只从槽声明取。 */
+function referenceChoices(mode: ArchetypeMode): string {
+  const media = (kind: ArchetypeReferenceSlotKind) => kind.startsWith("video") || kind === "source_video" ? "video" : kind.startsWith("audio") ? "audio" : "image";
+  const names = [...new Set(mode.slots.map((slot) => media(slot.kind)))].map((name) => desktopT(`modeInput.oneOf.${name}`));
+  const last = names.pop() ?? "";
+  return names.length ? `${names.join(desktopT("modeInput.comma"))}${desktopT("modeInput.or")}${last}` : last;
+}
+
 /** 违例 → 拒收错误（缺输入类是确定拒收，带 code；参数组合 / 参考合计沿用原来的普通错误）。 */
 export function modeInputRefusal(archetype: ModelArchetype, mode: ArchetypeMode, counts: ReferenceCounts, violation: ModeConstraintViolation): Error {
   const fits = modeThatFitsInputs(archetype, mode, counts);
@@ -43,6 +51,8 @@ export function modeInputRefusal(archetype: ModelArchetype, mode: ArchetypeMode,
   switch (violation.kind) {
     case "slotUnrouted":
       return new ModeRouteMissingError(`${desktopT("modeInput.routeMissing", { mode: mode.vendorTerm, slot: slotName(mode, violation.slot) })}${hint}`, fits?.id);
+    case "referenceMissing":
+      return refuse(desktopT("modeInput.referenceMissing", { choices: referenceChoices(mode) }));
     case "slotMissing":
       return refuse(desktopT("modeInput.slotMissing", { slot: slotName(mode, violation.slot) }));
     case "companionMissing":

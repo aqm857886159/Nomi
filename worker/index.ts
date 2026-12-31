@@ -1,20 +1,18 @@
 import { type AssetsFetcher, type ExecutionContextLike, serveAssetWithRanges } from "./byteRange";
 import { type ClipsBucket, clipsFetcher } from "./clipsBucket";
 import { COMMUNITY_QR_PATH, serveCommunityQr } from "./communityQr";
-import { type Counters, downloadRedirect } from "./downloadRedirect";
+import { downloadRedirect } from "./downloadRedirect";
 import { ACK_PATH } from "./kieSunoAck";
 import { copyLatestRelease } from "./releaseCopy";
 import { isReleaseFeedPath, saveAnswers, serveReleaseFeed } from "./releaseFeed";
 import type { ReleaseBucket } from "./releaseStore";
-
-export { DownloadCounter } from "./downloadRedirect";
+import { sourceRedirect } from "./sourceRedirect";
 
 const ACK_BODY = JSON.stringify({ status: "received" });
 
 export type WorkerEnv = {
   ASSETS: AssetsFetcher;
   CLIPS?: ClipsBucket & ReleaseBucket;
-  DOWNLOAD_COUNTER?: Counters;
 };
 
 // Workers runtime global (not in the DOM/Node libs this repo type-checks against).
@@ -31,14 +29,11 @@ declare const FixedLengthStream: new (length: number) => TransformStream<Uint8Ar
 export default {
   async fetch(request: Request, env: WorkerEnv, ctx?: ExecutionContextLike): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === "/go" || url.pathname.startsWith("/go/")) {
+      return sourceRedirect(request.method, url.pathname.startsWith("/go/") ? url.pathname.slice("/go/".length) : "");
+    }
     if (url.pathname.startsWith("/download/")) {
-      return downloadRedirect(
-        request.method,
-        url.pathname.slice("/download/".length),
-        env.CLIPS,
-        env.DOWNLOAD_COUNTER,
-        (work) => ctx?.waitUntil(work),
-      );
+      return downloadRedirect(request.method, url.pathname.slice("/download/".length), env.CLIPS);
     }
     if (isReleaseFeedPath(url.pathname)) return serveReleaseFeed(request, env.CLIPS);
     if (url.pathname === ACK_PATH) {

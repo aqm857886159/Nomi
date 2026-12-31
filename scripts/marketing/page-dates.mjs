@@ -1,8 +1,7 @@
 // 只按一页自己的内容（pages.mjs 的 ownContentOf）记哈希；共用样式、页头与页脚不决定单页更新时间。
 // 生成产物与 page-dates.json 不再入库（#434）：
 //   · 完整 git 仓库：按页面所属源码路径推导每页最后修改提交日（未改到的页面保持历史提交日）；
-//   · Workers 的浅克隆在部署前补到上一次已发布的记录。本地离线预览缺少历史时，
-//     优雅回落到已入库源码自带的核对/发布日期（模型资料卡 checkedAt、分镜课 publishedAt、价格核对日、更新日志最新发版日等），
+//   · 缺历史的浅克隆只用来预览和检查，回落到已入库源码自带的核对/发布日期（模型资料卡 checkedAt、分镜课 publishedAt、价格核对日、更新日志最新发版日等），
 //     其余页取 HEAD 提交日（同提交确定性输出，不依赖墙上时间、不调用 git tag）。
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -170,10 +169,7 @@ export function parseGitDateLog(raw) {
   return pathDates
 }
 
-// 只在部署准备这一步允许补历史。2026-12-26 是迁出前的检索下界，包含旧表 0870e161c0。
-// 页面日期只取文件中的实际值和源码提交日，永远不拿检索下界给页面定日。
 const LEGACY_DATES = 'marketing/data/page-dates.json'
-const HISTORY_SINCE = '2026-12-26T00:00:00Z'
 
 function gitReader(repoRoot) {
   return (args) => execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
@@ -189,26 +185,7 @@ function gitReader(repoRoot) {
 // 首父线才是发布顺序；同一批合并的其他分支可能还留着更老的日期表。
 const lastPublished = (git) => git(['log', '--first-parent', '-1', '--format=%H', '--diff-filter=AM', '--', LEGACY_DATES])
 
-export function prepareSiteHistory(repoRoot = root, env = process.env) {
-  if (env.WORKERS_CI !== '1') return
-  const git = gitReader(repoRoot)
-  if (git(['rev-parse', '--is-shallow-repository']) !== 'true' || lastPublished(git)) return
-
-  // 模拟部署可能在浅克隆上另有本地 overlay，只补实际检出的祖先，不跟随可能已经推进的远端分支。
-  const boundary = git(['rev-list', '--first-parent', '--max-parents=0', 'HEAD'])
-  try {
-    git(['fetch', '--no-tags', '--no-write-fetch-head', '--no-recurse-submodules', '--filter=blob:none',
-      '--shallow-since=' + HISTORY_SINCE, '--refmap=', 'origin', boundary])
-    if (lastPublished(git)) return
-  } catch {
-    // 不把原始 git 错误或带鉴权信息的远端地址写进构建日志。
-  }
-  throw new Error('部署缺少官网迁移前的页面日期，请让构建机读取当前版本的 Git 历史后重试。')
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) prepareSiteHistory()
-
-/** 读取已检出的源码提交日。普通工作树与本机预览不补取历史，也不读上轮构建留下的页面日期。 */
+/** 读取已检出的源码提交日。不补取历史，也不读上轮构建留下的页面日期。 */
 export function readGitSourceDates(repoRoot = root) {
   const runGit = gitReader(repoRoot)
   let headDate = null

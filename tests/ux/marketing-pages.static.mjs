@@ -64,11 +64,11 @@ test('readers can jump to a billing question before the reference prices in ever
     const html = routeHtml.get(prefix + '/faq')
     const billing = html.match(/<section [^>]*id="billing"[^>]*>([\s\S]*?)<\/section>/)[1]
     const questions = billing.indexOf('<summary>')
-    const rates = billing.indexOf('class="faq-price-box"')
+    const rates = billing.indexOf('data-price-table')
     assert.ok(questions >= 0 && questions < rates, prefix + '/faq')
     const graph = jsonLdBlocks(html).flatMap((text) => JSON.parse(text)['@graph'])
     const answers = graph.find((item) => item['@type'] === 'FAQPage').mainEntity
-    assert.equal(answers.length, tagAttributes(html, 'details').filter((item) => item.class === 'faq-item').length)
+    assert.equal(answers.length, [...html.matchAll(/<div class="faq">([\s\S]*?)<\/div>/g)].reduce((sum, [, list]) => sum + tagAttributes(list, 'summary').length, 0))
   }
 })
 
@@ -110,12 +110,12 @@ test('library titles count the available entries and keep the guide in navigatio
   for (const prefix of prefixes) {
     const skills = routeHtml.get(prefix + '/skills')
     const expressions = routeHtml.get(prefix + '/prompts/expressions')
-    const cards = tagAttributes(skills, 'a').filter((item) => item.class === 'card-frame')
+    const cards = tagAttributes(skills, 'a').filter((item) => /^(?:media-)?card\b/.test(item.class ?? ''))
     assert.ok(cards.length && h1TextOf(skills).includes(String(cards.length)))
     assert.ok(h1TextOf(expressions).includes(String(siteData.expressions.length)))
     for (const route of ['/skills', '/skills/director-cinematography', '/prompts', '/prompts/camera', '/prompts/expressions']) {
       const html = routeHtml.get(prefix + route)
-      const hero = html.match(/<section class="lib-hero[^"]*">([\s\S]*?)<\/section>/)[1]
+      const hero = html.match(/<section class="page-hero[^"]*">([\s\S]*?)<\/section>/)[1]
       assert.ok(tagAttributes(html, 'a').some(({ href }) => href === prefix + '/quickstart'), route)
       assert.match(hero, /data-download-nomi href="#download-options"/)
       assert.doesNotMatch(hero, /class="eyebrow"|href="(?:\/en)?\/quickstart"/)

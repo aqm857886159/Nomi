@@ -9,6 +9,7 @@
 // 可选参数：
 //   --locale=zh-CN | en | all     默认 all（中英各拍一套）
 //   --only=01-assets-four-angles,05-canvas-refs-and-cost   只重拍指定几张
+//   NOMI_AD_GUIDES_FILM=<目录>   示例片从别处取：界面要拍已发布的那一版、示例片却是后来重拍的，就用它
 //
 // 约束与安全边界：
 //   · 全程假供应商（本地 loopback + 断网闸），不花钱、不发真实外网请求；
@@ -74,7 +75,7 @@ if (!LOCALES.every((locale) => locale === 'zh-CN' || locale === 'en')) {
 
 // 图先写到仓外：写进仓里会让第二次开软件时误判「构建比源码旧」。
 const OUT_DIR = process.env.NOMI_AD_GUIDES_OUT ?? path.join(repoRoot, 'marketing', 'assets', 'ad-guides-2026-12-29')
-const FIRST_FILM_DIR = path.join(repoRoot, 'resources', 'first-film')
+const FIRST_FILM_DIR = process.env.NOMI_AD_GUIDES_FILM ?? path.join(repoRoot, 'resources', 'first-film')
 const VIEWPORT = Object.freeze({ width: 1280, height: 800 })
 const MAX_WEBP_BYTES = 300 * 1024
 const PROJECT_ID = 'ad-hand-cream-30s'
@@ -331,7 +332,7 @@ function buildLocaleCopy(locale) {
       t('10–15 秒｜镜 03 冬青光影：冬禾护手霜立在暖光窗台，身后冬青红果微晃，镜头轻推。旁白：「细润不黏，留一点淡淡木香。」', '10–15s | Shot 3 Holly light: Hand cream tube standing on a warm sill beside holly berries, gentle push-in. VO: "Smooth without stickiness, with a light woody scent."'),
       t('15–20 秒｜镜 04 伸手拿起：阳光斜照木桌上的护手霜，一只手自然伸过来稳稳拿起。旁白：「顺手放包里，随时拿起来用。」', '15–20s | Shot 4 Reaching for tube: Sunlight slants across the wooden table as a hand reaches in to pick up the tube. VO: "Easy to keep in your bag and reach for anytime."'),
       t('20–25 秒｜镜 05 轻轻抹开：指腹顺着皮肤纹理把手背上的乳霜轻轻抹匀，清爽不油。旁白：「几秒就推开，摸手机也不留印。」', '20–25s | Shot 5 Smoothing in: Fingertips gently smooth the cream across the hand until light and even. VO: "Blends in quickly, leaving a clean dry touch."'),
-      t('25–30 秒｜镜 06 结尾定版：冬禾护手霜居中静立窗台暖光中，瓶盖放一旁，留出字卡空间。旁白：「冬禾护手霜，陪你过这一季。」', '25–30s | Shot 6 Hero end: Hand cream tube centered on the sunlit sill beside its cap with clean space for copy. VO: "Donghe Hand Cream, made for the season."'),
+      t('25–30 秒｜镜 06 结尾定版：冬禾护手霜立在窗台暖光里，盖子朝下拧着，留出字卡空间。旁白：「冬禾护手霜，陪你过这一季。」', '25–30s | Shot 6 Hero end: Hand cream tube standing on its cap on the sunlit sill with clean space for copy. VO: "Donghe Hand Cream, made for the season."'),
     ],
     userAsk: t(
       '帮我看看这版 30 秒逐秒脚本，前 10 秒进产品够不够快？',
@@ -363,7 +364,7 @@ function buildLocaleCopy(locale) {
       { id: 'shot-3', title: t('冬青光影', 'Holly light'), prompt: t('冬禾护手霜立在暖光木窗台，背景垂着冬青红果与针织毯，镜头轻缓靠近。', 'Matte hand cream tube standing on a sunlit wooden sill beside holly berries and a knit throw, slow push-in.') },
       { id: 'shot-4', title: t('伸手拿起', 'Reaching for tube'), prompt: t('阳光斜照木桌上的冬禾护手霜，一只手自然伸过来稳稳拿起管身，光影清晰。', 'Sunlight slanting across the hand cream tube on a wooden table as a hand reaches in and picks it up.') },
       { id: 'shot-5', title: t('轻轻抹开', 'Smoothing in'), prompt: t('手背特写，指腹顺着皮肤纹理将乳霜轻轻抹匀，自然柔光下显出清爽光泽。', 'Close-up of fingertips gently smoothing the cream across the back of the hand in soft morning light.') },
-      { id: 'shot-6', title: t('结尾定版', 'Hero end'), prompt: t('冬禾护手霜居中静立窗台暖光中，瓶盖放一旁，镜头缓缓推至近景定格留白。', 'Hand cream tube centered on the sunlit sill beside its dark green cap, gentle push-in with clean space for copy.') },
+      { id: 'shot-6', title: t('结尾定版', 'Hero end'), prompt: t('冬禾护手霜立在窗台暖光里，盖子朝下拧着，镜头缓缓推至近景定格留白。', 'Hand cream tube standing on its dark green cap on the sunlit sill, gentle push-in with clean space for copy.') },
     ],
     refNodeTitle: t('产品参考', 'Product ref'),
     firstFrameTitle: t('首帧', 'First frame'),
