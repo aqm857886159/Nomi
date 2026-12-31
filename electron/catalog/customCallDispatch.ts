@@ -217,12 +217,11 @@ export async function runCustomCallTask(input: CustomCallDispatchInput, catalog?
       saveFile: (bytes, ext, contentType) => saveCustomCallMedia({ projectId, nodeId, model, vendor, taskId, type }, bytes, ext, contentType),
     });
   } catch (error) {
-    traceVendorCompleted(projectId, { runId: taskId, nodeId, status: "failed", assetCount: 0, ...(lastActualCost ? { cost: lastActualCost } : {}) });
     // 只把本次提交自身的拒绝交给鉴权与余额分类。查询失败不能覆盖前一笔提交。
-    if (error instanceof CustomCallScriptError && !error.unconfirmedSubmission && error.causeError instanceof VendorRequestError) {
-      throw error.causeError;
-    }
-    throw error;
+    const thrown = error instanceof CustomCallScriptError && !error.unconfirmedSubmission && error.causeError instanceof VendorRequestError
+      ? error.causeError : error;
+    traceVendorCompleted(projectId, { runId: taskId, nodeId, status: "failed", assetCount: 0, thrown, ...(lastActualCost ? { cost: lastActualCost } : {}) });
+    throw thrown;
   }
   // 转写的正文与音频执行器一致，同时保留脚本的 choices 回执。
   if (executed.text !== undefined) {

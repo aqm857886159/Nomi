@@ -25,6 +25,7 @@ export const LAB_SCREENS = {
   'creation-ai-rewrite': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/creationAiRewrite/states') },
   'no-accent-outline': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/noAccentOutline/states') },
   'empty-node-ratios': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/emptyNodeRatios/states') },
+  'pointed-things': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/pointedThings/states') },
   'node-pointer': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/nodePointer/states') },
   'spend-card': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/spendCard/states') },
   'find-reference': { registryDir: path.join(REPO_ROOT, 'src/devlab/designLab/findReference/states') },

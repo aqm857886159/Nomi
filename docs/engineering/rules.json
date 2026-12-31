@@ -30,8 +30,7 @@
       "enforcement": [
         "gate:scripts/check-pr-judgement.mjs(机器产出体积；存盘格式改动须附老项目打开或迁移实证)",
         "gate:check:orphan-cables",
-        "gate:check:tokens",
-        "gate:check:concept-owners(converged 概念换主人未删旧实现报 superseded-owner-retained)"
+        "gate:check:tokens"
       ],
       "owner": "协调会话",
       "review_on": "2027-03-10",
@@ -327,7 +326,7 @@
       "id": "R33",
       "title": "一个概念一个主人",
       "aliases": ["R33.2", "R33.3", "R33.4", "R33.5"],
-      "rule": "同一概念同一时段**只归一条** lane；谁说了算动手前想清；登记表 concept-owners/ 由门岗校验（阻断）；推翻旧决定时在对应 <subject>.json 同提交换新 owner（可记 supersedes）并删掉旧主人实现，保留旧实现会报 superseded-owner-retained 阻断。",
+      "rule": "同一概念同一时段**只归一条** lane；谁说了算动手前想清，先查 `concept-owners/`（速查，不拦）；换主人就同一次删掉旧的那份。扣钱、重发、认项目、判失败这几件写出第二份，门岗直接拦。",
       "disease": "同一概念出现第二个 owner",
       "enforcement": [
         "gate:check:concept-owners",

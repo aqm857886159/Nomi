@@ -280,8 +280,8 @@ describe('ModelSurfaces connection ownership', () => {
       await act(async () => { root.render(<MantineProvider><ModelUsagePage vendor="apimart" name="APIMart" onBack={() => {}} /></MantineProvider>); await Promise.resolve() })
       expect(container.textContent).toContain('4.5 credits')
       expect(container.textContent).toContain('incl. 1 charged, no output')
-      expect(container.textContent).toContain('plus 1 with no charge reported')
-      expect(container.textContent).toContain('plus 2 with no charge reported')
+      expect(container.textContent).toContain('plus 1 with charge not reported')
+      expect(container.textContent).toContain('plus 2 with charge not reported')
       expect(container.textContent).toContain(i18n.t('settings.modelsHome.pending'))
       expect(container.textContent).toContain(i18n.t('settings.modelsHome.receipt'))
     } finally {

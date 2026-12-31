@@ -1,7 +1,9 @@
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { LaneComposerContext, LaneInputMessage } from './laneDesktopContracts'
 import type { LaneDraftInput } from './laneContracts'
+import { pointedAsSent, type PointedAsSent } from '../pointedContext'
 import { parsePromptSegments } from '../storyboard/promptMentions'
+import { parseThingUrl, thingMark } from '../thingLink'
 
 declare module '@earendil-works/pi-agent-core' {
   interface CustomAgentMessages {
@@ -54,17 +56,18 @@ export function draftInputFromMessage(message: AgentMessage): LaneDraftInput {
 /** 列表一行只露得出二十来个字；多带只是让投影变胖。 */
 const TITLE_CHARS = 80
 
-/** 他说的一句话拿来当对话的名字：去掉引用的地址，留他写的字。只贴了东西没写字 = 空串，列表照「图片」写。 */
-export function conversationTitle(text: string, hasAttachments: boolean): string | undefined {
+/** 他说的一句话拿来当对话的名字：去掉引用的地址，留他写的字；指的东西写它的名字，没名字才留号。只贴了东西没写字 = 空串，列表照「图片」写。 */
+export function conversationTitle(text: string, hasAttachments: boolean, asSent: PointedAsSent = {}): string | undefined {
   const segments = parsePromptSegments(text)
-  const words = segments.flatMap((segment) => segment.type === 'text' ? [segment.value] : []).join(' ').replace(/\s+/g, ' ').trim()
+  const pointed = (url: string): string => { const n = parseThingUrl(url)?.n; return asSent[url]?.name || (n ? thingMark(n) : '') }
+  const words = segments.map((segment) => segment.type === 'text' ? segment.value : pointed(segment.url)).join(' ').replace(/\s+/g, ' ').trim()
   if (words) return [...words].slice(0, TITLE_CHARS).join('')
   return hasAttachments || segments.length > 0 ? '' : undefined
 }
 
 /** 会话文件里的一条消息 → 名字；不是他说的话就没有。 */
 export function titleOfMessage(message: AgentMessage): string | undefined {
-  if (isLaneInputMessage(message)) return conversationTitle(message.details?.displayText ?? message.content, Boolean(message.details?.attachments?.length))
+  if (isLaneInputMessage(message)) return conversationTitle(message.details?.displayText ?? message.content, Boolean(message.details?.attachments?.length), pointedAsSent(message.details?.contextSnapshot))
   if (message.role !== 'user') return undefined
   const { content } = message
   if (typeof content === 'string') return conversationTitle(content, false)

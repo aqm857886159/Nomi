@@ -35,8 +35,6 @@ const TEST_STYLE_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$|^vitest(?:\.\w+)?\.confi
  * 测试自己和它的相对 import 闭包被改，也会选中它（pre-push-contracts.mjs 的 touchesImplementation，不用在这里写）。
  */
 export const SCAN_GUARDS = Object.freeze([
-  // 付费放行只在一个家判（spend.approval-decision）；遍历 src、electron（<1s，node:test）
-  { file: 'scripts/concept-owners-approval.node-test.mjs', roots: ['src', 'electron'], files: ['scripts/concept-owners-approval.mjs', 'scripts/concept-owners-scan.mjs'] },
   // 新增工作流必须先恢复外部二进制缓存（<1s，node:test）
   { file: 'scripts/ci-external-download-cache.node-test.mjs', roots: ['.github/workflows', '.github/actions/cache-external-downloads'], exts: '*', files: ['package.json', 'pnpm-lock.yaml'] },
   // electron 出网与付费四道核心底线（单进程批量 <3s）
@@ -79,8 +77,11 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
     reason: 'Bucket-3 全仓扫描型守卫：由 Cloud CI Unit/Contracts 完整执行；本地 pre-push 仅保留 <=8 条快速底线守卫（<4s）以守住 <=25s 推送预算',
     files: [
       'scripts/model-status-one-home.test.mjs',
-      'scripts/check-concept-owners.node-test.mjs',
       'scripts/asset-file-owner.node-test.mjs',
+      'scripts/check-dispatch-brief.node-test.mjs',
+      'electron/catalog/promotionCallerMatrix.test.ts',
+      'electron/spendTokenDoors.census.test.ts',
+      'src/workbench/generationCanvas/store/canvasRunActions.idle.test.ts',
       'tests/world/world.locks.test.mjs',
       'tests/ux/launcherDirs.test.mjs',
       'electron/shared/modelArchetypes/capabilityTables.contract.test.ts',

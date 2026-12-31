@@ -2,10 +2,9 @@ import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/genera
 import type { MeasuredReference } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { sortEdgesByOrder } from '../model/graphOps'
 import { archetypeForNode, referenceAssetKindForNode } from '../agent/referenceEdgeCapability'
-import { validateEdgeKinds } from '../../../../electron/shared/canvas/edgeAdmission'
-import { isDerivedOutputPair } from '../model/derivedOutput'
 import { effectiveArchetypeMode, type ArchetypeModeResolution } from '../nodes/controls/archetypeMeta'
-import { resolveReferencePlacement } from './referenceSlots'
+import { isAdmittedEdge, referenceConnections, resolveReferencePlacement } from './referenceSlots'
+import type { ReferenceConnection } from './referencePlacementCore'
 import { asUrl, findNodeResultUrl, resolveReferenceUrl } from './referenceUrl'
 import { resolveIndexedParameterReferenceAssignments } from '../model/parameterReferenceSlots'
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
@@ -17,15 +16,13 @@ export type ResolvedGenerationReferences = {
   /** Live parameter-specific inputs. null reserves a pending edge without reviving stale uploaded values. */
   parameterReferenceUrls?: Record<string, string | null>
   referenceImages: string[]
-  /** 来自当前画布上真实落槽的时间关键帧（可多次采用同一素材）。 */
-  orderedKeyframes?: string[]
+  /** 认得档案的节点：画布上连进来的东西。发送拿它和节点上传走卡上同一个落槽函数，不另排顺序。 */
+  connections?: ReferenceConnection[]
   /** 连线进来的视频/音频参考（按源节点类型分流，不混进 referenceImages）。喂 omni 的 video_ref/audio_ref
    *  槽——B4 修：此前视频源 URL 漏进 referenceImages 当图片/首帧发，且 video_ref 槽只收 meta 上传。 */
   referenceVideos: string[]
   referenceAudios: string[]
   referenceDurations?: ReadonlyMap<string, MeasuredReference | null>
-  /** 手填方式同时有源视频和参考视频时，直接带走参考行的源格结果。null 表示源格空。 */
-  sourceVideoUrl?: string | null
   firstFrameUrl?: string
   lastFrameUrl?: string
   styleReferenceImages: string[]
@@ -158,7 +155,7 @@ export function getAssetKindByUrl(nodes: GenerationCanvasNode[]): Map<string, 'i
 
 /**
  * 目标当前模式是否把「通用 reference 的视频源」当**首帧接力**消费（而非参考视频）。
- * 与显示侧 assignEdgeToSlot 的视频落槽序 ['video_ref','source_video','first_frame'] 同口径：
+ * 与显示侧 assignEdgeToSlot（referencePlacementCore）的视频落槽序 ['video_ref','source_video','first_frame'] 同口径：
  * 有专门视频槽（video_ref/source_video）→ 当参考视频（false）；只有 first_frame 槽 → 走首帧接力（true）。
  * 无档案 → false（不知道 i2v 语义，保持「视频进 referenceVideos」现行为）。
  * 存在意义：封死「显示侧落 first_frame 槽显示待抽帧，发送侧却把视频当参考视频丢掉」的分裂
@@ -175,7 +172,7 @@ function targetRelaysVideoToFirstFrame(archetypeMode: ArchetypeModeResolution | 
 function admittedIncomingEdges(node: GenerationCanvasNode, nodesById: Map<string, GenerationCanvasNode>, incoming: GenerationCanvasEdge[]) {
   return incoming.filter((edge) => {
     const source = nodesById.get(edge.source)
-    return !source || validateEdgeKinds(source, node, edge.mode).ok || isDerivedOutputPair(source, node.kind)
+    return !source || isAdmittedEdge(source, node, edge)
   })
 }
 
@@ -193,7 +190,7 @@ export function waitingForFrameSource(nodeId: string, nodes: GenerationCanvasNod
     return resolveIndexedParameterReferenceAssignments(target, contract.slots, byId, admitted)
       .some(({ edge }) => edge && missing(edge.source))
   }
-  const slots = resolveReferencePlacement(target, nodes, admitted.filter(edge => !edge.targetParamKey)).slots
+  const slots = resolveReferencePlacement(target, nodes, edges).slots
   return slots.some(slot => slot.fills.some(fill => fill.origin.type === 'edge' && missing(fill.origin.sourceNodeId)))
 }
 
@@ -360,7 +357,7 @@ function resolveReferencesWithFrames(
 
   const meta = node.meta || {}
   // 认得档案的节点：参考只有两个来源——画布边（上面）和节点那一份有序参考列表（referenceList，由
-  // buildArchetypeInputParams / uploadPlacementForMode 按当前方式落槽，和参考行同一个推导）。旧的「别处抬上来」
+  // 发送时 arrangeReferences 按当前方式落槽，和参考行同一个推导）。旧的「别处抬上来」
   // 的来源（node.references、meta.referenceImages / upstreamResultUrls、firstFrameUrl / first_frame_url / *Ref 这些按槽存的键）
   // 参考行从来不显示，这里也不再抬成首帧 / 参考——URL 型的旧键已在 readReferenceList 里归一进列表，看得见、才发得出。
   // 哪一臂问参考区的唯一主人（与参考行同一个判据；ComfyUI 先判，与 catalogTaskResolve.resolveTaskArchetype 同口径：工作流不吃档案）。
@@ -426,15 +423,14 @@ function resolveReferencesWithFrames(
       const slotOf = (kind: string) => placement.slots.find((slot) => slot.slotKind === kind)
       const urlIn = (kind: string) => slotOf(kind)?.fills.find((fill) => fill.url)?.url ?? ''
       // 两类槽同时存在时，一条线只属于实际落入的格子。保留未落格的超量输入，交由发送口按声明拒发。
-      const manual = nodeArchetype?.family === 'custom-capability'
-      const separateSource = manual && slotOf('source_video') && slotOf('video_ref')
-      const sourceVideoUrl = separateSource ? urlIn('source_video') || null : undefined
+      const separateSource = nodeArchetype?.family === 'custom-capability' && slotOf('source_video') && slotOf('video_ref')
+      const sourceVideoUrl = separateSource ? urlIn('source_video') : ''
       const inArray = (kind: string, url: string) => slotOf(kind)?.fills.some((fill) => fill.url === url)
       const first = urlIn('first_frame')
       const last = urlIn('last_frame')
       return {
-        orderedKeyframes: placement.orderedKeyframes,
-        hasFirst: Boolean(slotOf('first_frame')), hasLast: Boolean(slotOf('last_frame')), first, last, sourceVideoUrl,
+        connections: referenceConnections(node, nodes, edges),
+        hasFirst: Boolean(slotOf('first_frame')), hasLast: Boolean(slotOf('last_frame')), first, last,
         images: slotOf('image_ref') && (first || last)
           ? imageReferenceImages.filter((url) => (url !== first && url !== last) || inArray('image_ref', url))
           : imageReferenceImages,
@@ -463,9 +459,8 @@ function resolveReferencesWithFrames(
   return { genericFrames, references: {
     ...(parameterSlots.length ? { parameterReferenceUrls } : {}),
     referenceImages: frames?.images ?? imageReferenceImages,
-    ...(frames?.orderedKeyframes ? { orderedKeyframes: frames.orderedKeyframes } : {}),
+    ...(frames ? { connections: frames.connections } : {}),
     referenceVideos: frames?.videos ?? referenceVideos,
-    ...(frames?.sourceVideoUrl === undefined ? {} : { sourceVideoUrl: frames.sourceVideoUrl }),
     referenceAudios,
     ...(referenceDurations?.size ? { referenceDurations } : {}),
     firstFrameUrl,

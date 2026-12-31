@@ -2172,12 +2172,21 @@
     },
     {
       "members": [
+        "jump",
+        "send",
+        "wait"
+      ],
+      "reason": "QueuedSendState 是发送钮对一张排队中的卡只有的三种做法：挪到本批最前（jump）、挪不了只显示排队（wait）、同意已收回回到带价生成（send）；队列条目自己的 state 不分这三种，钮和发送口都只读它。",
+      "site": "src/workbench/generationCanvas/runner/queueJump.ts::type:QueuedSendState/type-union"
+    },
+    {
+      "members": [
         "pending-extraction",
         "pending-generation",
         "resolved"
       ],
       "reason": "ReferenceFillStatus 是画布参考槽中单个输入的可用性合同：pending-generation 等源节点产物，pending-extraction 等视频抽帧，resolved 已有 URL；显示、生成、校验和对账共同消费该状态。",
-      "site": "src/workbench/generationCanvas/runner/referenceSlots.ts::type:ReferenceFillStatus/type-union"
+      "site": "src/workbench/generationCanvas/runner/referencePlacementCore.ts::type:ReferenceFillStatus/type-union"
     },
     {
       "members": [

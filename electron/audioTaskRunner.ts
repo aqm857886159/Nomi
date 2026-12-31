@@ -30,16 +30,10 @@ import { firstMappedString } from "./tasks/responseParsing";
 import type { HttpOperation, Mapping, Model, ProfileKind, Vendor } from "./catalog/types";
 import { executeSynchronousAudioOperation } from "./audio/synchronousAudioResponse";
 import { withTimedSegments } from "./catalog/transcriptSegments";
-import { requestBinary, requestMultipart, VendorRequestError, type VendorErrorStructured } from "./vendor/vendorHttp";
+import { requestBinary, requestMultipart, VendorRequestError } from "./vendor/vendorHttp";
 import { buildNormalizedRecipe } from "./vendor/provenance";
 import { readTaskCostActual } from "./tasks/taskResultReading";
 import { traceVendorCompleted, traceVendorRequested } from "./events/vendorCallTrace";
-
-function structuredVendorErrorOf(error: unknown): VendorErrorStructured | undefined {
-  if (error instanceof VendorRequestError) return error.structured;
-  const cause = error && typeof error === "object" && "cause" in error ? (error as { cause?: unknown }).cause : undefined;
-  return cause instanceof VendorRequestError ? cause.structured : undefined;
-}
 
 const TTS_PATH = "/v1/audio/speech";
 const TRANSCRIBE_PATH = "/v1/audio/transcriptions";
@@ -96,11 +90,7 @@ async function runTextToSpeech(input: AudioTaskInput): Promise<TaskResult> {
       raw: { audio_url: saved.url, response_format: decoded.extension, byte_length: decoded.bytes.byteLength },
     };
   } catch (error) {
-    const structuredError = structuredVendorErrorOf(error);
-    traceVendorCompleted(input.projectId, {
-      runId: taskId, nodeId: input.nodeId, status: "failed", assetCount: 0,
-      ...(structuredError ? { error: structuredError } : {}),
-    });
+    traceVendorCompleted(input.projectId, { runId: taskId, nodeId: input.nodeId, status: "failed", assetCount: 0, thrown: error });
     throw error;
   }
 }
@@ -173,11 +163,7 @@ async function runDoubaoUnidirectionalTts(input: AudioTaskInput, op: HttpOperati
       raw: { audio_url: saved.url, response_format: "mp3" },
     };
   } catch (error) {
-    const structuredError = structuredVendorErrorOf(error);
-    traceVendorCompleted(input.projectId, {
-      runId: taskId, nodeId: input.nodeId, status: "failed", assetCount: 0,
-      ...(structuredError ? { error: structuredError } : {}),
-    });
+    traceVendorCompleted(input.projectId, { runId: taskId, nodeId: input.nodeId, status: "failed", assetCount: 0, thrown: error });
     throw error;
   }
 }
@@ -291,10 +277,8 @@ async function runTranscribe(input: AudioTaskInput): Promise<TaskResult> {
     return { id: taskId, kind, status: "succeeded", assets: [], raw };
   } catch (error) {
     if (traced) {
-      const structuredError = structuredVendorErrorOf(error);
       traceVendorCompleted(input.projectId, {
-        runId: taskId, nodeId: input.nodeId, status: "failed", assetCount: 0,
-        ...(structuredError ? { error: structuredError } : {}),
+        runId: taskId, nodeId: input.nodeId, status: "failed", assetCount: 0, thrown: error,
         ...(actualCost ? { cost: actualCost } : {}),
       });
     }

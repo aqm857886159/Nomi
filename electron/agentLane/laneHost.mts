@@ -502,34 +502,19 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           return {};
         }
         if (command.kind === 'steer' || command.kind === 'follow-up' || command.kind === 'prompt') {
-          const question = gate?.pending();
-          if (
-            gate
-            && question?.toolName === ASK_USER_VERB_NAME
-            && command.text.trim()
-            && gate.answer(question.toolCallId, 'answer', command.text)
-          ) {
-            failures.reset();
-            executionOptions?.onAccepted?.();
-            return {};
-          }
-          const held = gate?.holding();
-          if (
-            gate
-            && held
-            && command.text.trim()
-            && gate.settleHold(held.toolCallId, { kind: 'redirected', text: command.text.trim() })
-          ) {
-            failures.reset();
-            executionOptions?.onAccepted?.();
-            return {};
-          }
-          const steering = command.kind !== 'follow-up' || Boolean(gate?.pending());
           const message = await awaitWithAbortSignal(inputMessage(command.text), admission);
           admission.throwIfAborted();
           if (closed) throw new Error('Closed');
+          // 拼这句话的工夫里他可能已经点了卡，所以到这里才看哪张卡还开着。
+          const card = gate?.pending();
+          const question = card?.toolName === ASK_USER_VERB_NAME ? card : undefined;
+          const held = gate?.holding();
+          const steering = command.kind !== 'follow-up' || Boolean(card || held);
+          // 先排进队再收卡：pi 跑完这批工具就来取插话，和工具结果进同一次请求，不多跑一轮。
           const entryId = lane.enqueue(steering ? 'steer' : 'followUp', { message, submittedAt: command.submittedAt });
-          if (steering) {
+          if (question) gate?.answerInNextMessage(question.toolCallId, command.text);
+          else if (held) gate?.settleHold(held.toolCallId, { kind: 'redirected', text: command.text });
+          else {
             while (gate?.pending()) {
               gate.answer(
                 gate.pending()!.toolCallId,
@@ -538,6 +523,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
               );
             }
           }
+          if (question || held) failures.reset();
           lane.runQueued();
           executionOptions?.onAccepted?.();
           return { queuedEntryId: entryId };
