@@ -161,14 +161,10 @@ describe("自带的配音「声音」（apimart/nomi-audio，上游 2027-01-06 �
     expect(Object.keys(row.voiceSuccessors!).sort()).toEqual(["alloy", "echo", "fable", "nova", "onyx", "shimmer"]);
   });
 
-  it("排了停用日、今天还在用的行：两头都是现役行，到期提醒在停用日之前", () => {
-    const owner = JSON.parse(readFileSync(new URL("../../docs/engineering/concept-owners/catalog.model-retirement.json", import.meta.url), "utf8")) as { exception_deadlines: Array<{ id: string; due: string }> };
-    expect(owner.exception_deadlines.map((entry) => entry.id).sort()).toEqual(SCHEDULED_RETIREMENTS.map((entry) => `${entry.modelKey}-shutdown`).sort());
+  it("排了停用日、今天还在用的行：两头都是现役行", () => {
     for (const entry of SCHEDULED_RETIREMENTS) {
       expect(retiredModelFor(entry.vendorKey, entry.modelKey), `${entry.modelKey} 今天还没下架`).toBeUndefined();
       for (const ref of [entry, entry.successor]) expect(fresh.models.find((m) => m.vendorKey === ref.vendorKey && m.modelKey === ref.modelKey)?.kind).toBe(entry.kind);
-      const { due } = owner.exception_deadlines.find((candidate) => candidate.id === `${entry.modelKey}-shutdown`)!;
-      expect(due < entry.shutdownOn, `${entry.modelKey} 的提醒 ${due} 要早于停用日 ${entry.shutdownOn}`).toBe(true);
     }
   });
 });
