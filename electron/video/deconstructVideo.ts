@@ -72,7 +72,7 @@ export type DeconstructVideoPayload = {
    */
   transcribe?: { vendorKey: string; modelKey: string } | "cloud";
   /**
-   * 这次**读图**用哪个模型（与 `transcribe` 同形，2026-10-11）。显式给定 = 用户在分镜表底栏选的：
+   * 这次**读图**用哪个模型（与 `transcribe` 同形，2026-10-11）。显式给定 = 用户在拆解栏选的：
    * 解不出（停用 / 被删）就整次拒绝，不悄悄换别家。缺省 = 先看 `visionPreferred`，再自动挑。
    */
   vision?: VisionLegIdentity;
