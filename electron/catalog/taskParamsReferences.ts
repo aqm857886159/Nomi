@@ -6,9 +6,11 @@ import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind } from "../shared/modelArchetypes/types";
 import { referenceInputParams } from "./archetypeInput";
 import { hasMentions, numberPromptReferences, projectPromptForSend } from "../shared/storyboard/promptMentions";
-import { classifyReferenceKey, type ReferenceFamily } from "./referenceReachability";
+import { referenceKeyDeclarationFor, type ReferenceFamily } from "../shared/modelArchetypes/referenceKeys";
 import { readSelectedComfyReferenceContract, type ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 import type { TaskParamsInput } from "./taskParams";
+
+const classifyReferenceKey = (key: string): ReferenceFamily | null => referenceKeyDeclarationFor(key)?.family ?? null;
 
 const REFERENCE_KEYS_BY_FAMILY: Record<ReferenceFamily, readonly string[]> = {
   image: ["referenceImages", "referenceImageUrls", "firstFrameUrl", "lastFrameUrl", "image_url", "image_urls", "first_frame_url", "last_frame_url", "reference_images", "reference_image_urls"],
@@ -84,12 +86,17 @@ export function allReferenceImages(request: TaskParamsInput, selected?: Paramete
   return single ? [single] : [];
 }
 
-// 参考值的 URL 形状（http/nomi-local/data/blob/绝对路径）。护栏判定只认它——archetypeInput 里还混着
-// model enum（如 "gpt-image-2-image-to-image"）和 fixedParams 常量，按「有任意值」判会误报有参考。
+// 参考值的 URL 形状（mm_file/http/nomi-local/data/blob/绝对路径）的唯一真相源。护栏、上限计数与 multipart
+// 上传共用本判定——archetypeInput 里还混着 model enum（如 "gpt-image-2-image-to-image"）和 fixedParams 常量，
+// 按「有任意值」判会误报有参考。
 const REF_URL_RE = /^(mm_file:\/\/[a-z0-9_-]+$|https?:\/\/|nomi-local:\/\/|data:|blob:|\/)/i;
 
+export function isReferenceUrl(value: unknown): value is string {
+  return typeof value === "string" && REF_URL_RE.test(value.trim());
+}
+
 function containsRefUrl(value: unknown): boolean {
-  if (typeof value === "string") return REF_URL_RE.test(value.trim());
+  if (typeof value === "string") return isReferenceUrl(value);
   if (Array.isArray(value)) return value.some(containsRefUrl);
   if (value && typeof value === "object") return Object.values(value).some(containsRefUrl);
   return false;

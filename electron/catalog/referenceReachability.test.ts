@@ -2,7 +2,7 @@
 // 夹具一律用**真实 body**（NEWAPI_VIDEO_CREATE_OP / apimart / 火山），不自造——本轮栽过「编错 fixture
 // 把自己骗过去」（ComfyUI 视频通道整条不存在却测试全绿）。
 import { describe, expect, it } from "vitest";
-import { modeSlotReach, bodyReferenceSupport, classifyReferenceKey, DEFAULT_SLOT_INPUT_KEY, type ReachSlot } from "./referenceReachability";
+import { modeSlotReach, bodyReferenceSupport, classifyReferenceKey, DEFAULT_SLOT_INPUT_KEY, referenceUrlCount, type ReachSlot } from "./referenceReachability";
 import { NEWAPI_VIDEO_CREATE_OP } from "./newapiTransport";
 import { VOLCENGINE_VIDEO_MODELS } from "./volcengineVideos";
 import { APIMART_VIDEO_MODELS } from "./apimartVideos";
@@ -164,5 +164,12 @@ describe("合并槽（mode.combineSlotsInto）", () => {
   it("Veo 首尾帧走 flat 的 image_urls：同样认得出", () => {
     const body = { image_urls: "{{request.params.image_urls}}" };
     expect(modeSlotReach([slot("first_frame"), slot("last_frame")], body, "image_urls")).toEqual(["full", "full"]);
+  });
+});
+
+describe("referenceUrlCount · 与 taskParamsReferences 共用唯一参考地址判定", () => {
+  it("计入 mm_file:// 参考地址，防止 MiniMax 参考数量上限被绕过", () => {
+    expect(referenceUrlCount("mm_file://audio_123")).toBe(1);
+    expect(referenceUrlCount(["mm_file://file-a", "https://cdn.example.com/b.png", "not-a-url"])).toBe(2);
   });
 });
