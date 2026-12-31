@@ -9,10 +9,20 @@ import {
   replaceCustomCapabilityContractMeta,
   variantRecordedInMeta,
 } from '../../../../electron/shared/modelArchetypes'
+import { replacePlannedModel } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
-import { dropdownFallbackChange, isParameterControl, nodeSelectedModelAddress, readMeta } from './controls/parameterControlModel'
+import {
+  buildModelControls,
+  controlStoredKeys,
+  dropdownFallbackChange,
+  isAspectRatioControl,
+  isParameterControl,
+  nodeSelectedModelAddress,
+  readMeta,
+} from './controls/parameterControlModel'
 import { isImageLikeGenerationNodeKind, isVideoLikeGenerationNodeKind } from '../model/generationNodeKinds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import { ensureArchetypeNodeMeta } from './controls/archetypeMeta'
 import { resolveArchetypeForOption, resolveRenderedControls } from './nodeModelArchetype'
 
@@ -59,6 +69,53 @@ export function completeNodeModelRecord(meta: Record<string, unknown>, kind: Gen
   const bound = bindModelOptionToNodeMeta(meta, option, isVideoLike) ?? meta
   const archetype = resolveArchetypeForOption(option, variantRecordedInMeta(bound, bound.modelKey))
   return (archetype ? ensureArchetypeNodeMeta(bound, archetype) : null) ?? bound
+}
+
+/**
+ * 换模型以后卡上该记的整份，调用方整份换掉（只添不删，旧模型的能力说明、参考图槽和槽里的图就留在卡上）。
+ * 换了型号时旧模型名下的东西先拿掉：型号、能力说明、参考图槽声明和槽里的图、它的参数；
+ * 提示词、连线和他点过的画幅照旧。只换方式 / 档位的不拿。
+ */
+export function switchNodeModelRecord(
+  meta: Record<string, unknown>,
+  planned: Record<string, unknown>,
+  kind: GenerationCanvasNode['kind'],
+): Record<string, unknown> {
+  const from = nodeSelectedModelAddress(meta)
+  const to = nodeSelectedModelAddress(planned)
+  let next = { ...meta }
+  const changed = from.modelKey !== to.modelKey || Boolean(to.vendorKey && from.vendorKey !== to.vendorKey)
+  if (changed) {
+    for (const key of ownParameterKeys(meta, kind)) if (!(key in planned)) delete next[key]
+    replacePlannedModel(next, {})
+    next = projectParameterReferenceSlots(replaceCustomCapabilityContractMeta(next, undefined), undefined)
+  }
+  replacePlannedModel(next, planned)
+  const record = completeNodeModelRecord(next, kind)
+  // 写回方案时手上没有模型清单，名字会落成型号；换了型号就用目录里的名字，和直接落一张一样。
+  const label = changed ? catalogOptionOf(record, kind)?.label : undefined
+  return label ? { ...record, modelLabel: label } : record
+}
+
+function catalogOptionOf(meta: Record<string, unknown>, kind: GenerationCanvasNode['kind']): ModelOption | undefined {
+  const { modelKey, vendorKey } = nodeSelectedModelAddress(meta)
+  const options = peekCatalogModelOptions(isVideoLikeGenerationNodeKind(kind) ? 'video' : 'image', 'any-published') ?? []
+  return (modelKey && findModelOptionByIdentifier(options, modelKey, vendorKey)) || undefined
+}
+
+/** 卡上现在这个模型名下的参数键（各方式的都算，藏起来的也在）。他点过的画幅不算。 */
+function ownParameterKeys(meta: Record<string, unknown>, kind: GenerationCanvasNode['kind']): string[] {
+  const { modelKey } = nodeSelectedModelAddress(meta)
+  const isVideoLike = isVideoLikeGenerationNodeKind(kind)
+  const option = catalogOptionOf(meta, kind)
+  if (!option) return []
+  const archetype = resolveArchetypeForOption(option, variantRecordedInMeta(meta, modelKey))
+  const controls = [
+    ...buildModelControls(option.meta, !isVideoLike, isVideoLike),
+    ...(archetype?.modes.flatMap((mode) => mode.params.map((control) => ({ ...control, binding: 'parameter' as const }))) ?? []),
+  ]
+  const chosenAspect = meta[ASPECT_EXPLICIT_META_KEY] === true
+  return controls.filter((control) => !(chosenAspect && isAspectRatioControl(control))).flatMap(controlStoredKeys)
 }
 
 /**

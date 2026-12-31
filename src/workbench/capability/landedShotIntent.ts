@@ -6,8 +6,8 @@ import type { CanvasLandingEdit } from '../../../electron/shared/agentLane/draft
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { buildPlannedNodeMeta, resolvePlannedParams, MODEL_IDENTITY_META_KEYS, nodeModelSelection, replacePlannedModel } from '../../../electron/shared/canvas/plannedNodeMeta'
-import { completeNodeModelRecord } from '../generationCanvas/nodes/nodeModelRecord'
+import { buildPlannedNodeMeta, resolvePlannedParams, MODEL_IDENTITY_META_KEYS, nodeModelSelection } from '../../../electron/shared/canvas/plannedNodeMeta'
+import { switchNodeModelRecord } from '../generationCanvas/nodes/nodeModelRecord'
 import { archetypeForNode, edgeModeForReferenceRole } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
 import { plannedInputFromCandidate, type LandedShotCandidate } from '../../../electron/shared/canvas/materializeShotCandidate'
@@ -287,7 +287,7 @@ type RevisionModel = ReturnType<typeof revisionModel>
 
 function reviseControls(revision: RevisionModel) {
   const { currentMeta, next, changed, full, input, oldModes } = revision
-  const meta: Record<string, unknown> = { ...currentMeta }
+  let meta: Record<string, unknown> = { ...currentMeta }
   if (changed.has('modelAuto') && !next.fields.modelAuto) delete meta.modelAuto
   if (full && changed.has('model')) {
     const oldAspectKeys = new Set<string>([ASPECT_EXPLICIT_META_KEY])
@@ -300,8 +300,7 @@ function reviseControls(revision: RevisionModel) {
       }
     }
     for (const key of oldAspectKeys) if (!(key in full)) delete meta[key]
-    replacePlannedModel(meta, full)
-    Object.assign(meta, completeNodeModelRecord(meta, revision.kind))
+    meta = switchNodeModelRecord(meta, full, revision.kind)
   } else if (full) {
     const derivedKey = input?.derivedVideoAspectKey
     const preserveExplicitAspect = derivedKey && currentMeta[ASPECT_EXPLICIT_META_KEY] === true

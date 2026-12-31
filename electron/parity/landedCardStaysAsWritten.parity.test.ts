@@ -54,7 +54,7 @@ import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels
 import { BUILTIN_VENDOR_SEEDS } from "../catalog/builtinVendorSeeds";
 import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
-import { notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
+import { notifyModelOptionsRefresh, peekCatalogModelOptions, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { createReactTestRenderer } from "../../src/workbench/ai/v4/testReactRenderer";
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from "../../src/workbench/project/projectSessionTestHarness";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
@@ -63,6 +63,8 @@ import { composerWindow } from "../../src/workbench/generationCanvas/nodes/compo
 import NodeGenerationComposer from "../../src/workbench/generationCanvas/nodes/NodeGenerationComposer";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { selectCanvasNodeById } from "../../src/workbench/generationCanvas/store/canvasNodeGenerationIndex";
+import { projectStoryboardDesign } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
+import { materializeShots, type MaterializeShotInput } from "../../src/workbench/capability/multiShotCanvasLanding";
 import { materializeShotRow, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { driveEngineA, installFetchCapture } from "./generationParityTestUtils";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
@@ -81,6 +83,7 @@ import { selectFilmOffer } from "../../src/workbench/ai/v4/remakeSpendCard";
 
 const NOW = "2026-12-31T00:00:00.000Z";
 const text = { id: "text", intent: "text", vendorTerm: "Text to video", hint: "", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: [] };
+const slot = { key: "input_image", label: "首帧图", type: "image-url" };
 const world = buildWorld({
   rootDir,
   projects: [],
@@ -92,6 +95,10 @@ const world = buildWorld({
     models: [
       { vendorKey: "my-relay", modelKey: "my-video-v1", labelZh: "自己接的视频", kind: "video", enabled: true, selectable: true,
         meta: { customCapabilityContract: { version: 1, kind: "video", defaultModeId: "text", transportTaskKind: "text_to_video", modes: [text] } } },
+      { vendorKey: "my-relay", modelKey: "my-slot-video", labelZh: "自己接的带图片槽", kind: "video", enabled: true, selectable: true,
+        meta: { parameters: [slot] } },
+      { vendorKey: "comfyui-local", modelKey: "my-comfy-video", labelZh: "自己导的工作流", kind: "video", enabled: true, selectable: true,
+        meta: { comfyWorkflowImport: {}, parameters: [slot] } },
     ],
   },
   encryptedApiKeys: Object.fromEntries([...BUILTIN_VENDOR_SEEDS.map(({ key }) => key), "my-relay"].map((key) =>
@@ -138,6 +145,7 @@ async function land(row: (typeof rows)[number]): Promise<{ nodeId: string; optio
 }
 
 const capture = installFetchCapture();
+afterAll(() => { capture.restore(); leaveWorld(); world.cleanup(); });
 
 /** 他看得见、会发出去、会被报价的四样。请求里那一格档位记录本身除外，它就是被比的那个差别。 */
 async function seen(nodeId: string, option: ModelOption, kind: "video" | "image") {
@@ -159,7 +167,8 @@ async function seen(nodeId: string, option: ModelOption, kind: "video" | "image"
   return JSON.parse(JSON.stringify({
     request,
     sent,
-    price: quoteFinalRequest(priceRequest(node, graph)!, readCatalog()),
+    // 本机 ComfyUI 不花钱，没有可报价的请求。
+    price: ((priced) => priced && quoteFinalRequest(priced, readCatalog()))(priceRequest(node, graph)),
     bar: { controls, headline: composerHeadlineSummary({ isImageLike, isVideoLike: !isImageLike, controls, meta: node.meta ?? {}, formatSeconds: (value) => `${value}s`, autoLabel: "auto", autoDurationLabel: "auto-duration" }) },
     confirm: await nodeMadeWith(node, graph),
   }).split(nodeId).join("NODE"));
@@ -189,7 +198,6 @@ describe("落卡一次写全：画布露面不再改记下的东西", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
   });
   afterEach(() => { vi.unstubAllGlobals(); session.dispose(); });
-  afterAll(() => { capture.restore(); leaveWorld(); world.cleanup(); });
 
   it.each(rows)("$vendorKey · $modelKey", async (row) => {
     const { nodeId: shotNodeId } = await land(row);
@@ -271,4 +279,89 @@ describe("落卡一次写全：画布露面不再改记下的东西", () => {
     expect(withVariants).toBeGreaterThanOrEqual(11);
     expect(rows.map((row) => row.vendorKey)).toEqual(expect.arrayContaining(["comfyui-local", "my-relay"]));
   });
+});
+
+describe("换了模型的卡和直接用新模型落的一张一样", () => {
+  let session: ProjectSessionTestHarness;
+  beforeEach(async () => {
+    notifyModelOptionsRefresh("all");
+    resetClientIdRegistry();
+    canvas().restoreSnapshot({ nodes: [], edges: [], groups: [] });
+    session = createProjectSessionTestHarness();
+    await session.open("project-landed");
+    vi.stubGlobal("window", composerWindow({}));
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); session.dispose(); });
+
+  const SEEDANCE = { modelKey: "doubao-seedance-2.0", vendorKey: "apimart" };
+  const COMFY = { modelKey: "my-comfy-video", vendorKey: "comfyui-local" };
+  const MINE = { modelKey: "my-video-v1", vendorKey: "my-relay" };
+  type Model = typeof SEEDANCE;
+  const SLOTTED = { modelKey: "my-slot-video", vendorKey: "my-relay" };
+  const OLD_PICTURE = "https://old-slot.test/first.png";
+
+  const planWith = (model: Model): StoryboardPlan => ({ title: "换模型", anchors: [], shots: [{ index: 1, shotId: "shot-1", shotKind: "video",
+    prompt: "雨夜的街口", durationSec: 5, anchorIds: [], modelKey: model.modelKey, modelVendor: model.vendorKey }] });
+
+  /** 分镜这一门：第一次点「生成」落卡；换模型 = 改方案，方案写回节点。 */
+  const storyboard = {
+    land: async (model: Model) => (await land({ ...model, kind: "video" })).nodeId,
+    change: async (_nodeId: string, model: Model) => {
+      projectStoryboardDesign({ id: "design", plan: planWith(model) }, canvas());
+    },
+  };
+
+  /** 助手这一门：同一份草稿出新版本，走落地线改稿。 */
+  const shotInput = (model: Model, revision: number): MaterializeShotInput => {
+    const option = peekCatalogModelOptions("video", "any-published")!.find((item) => (item.modelKey ?? item.value) === model.modelKey && item.vendor === model.vendorKey)!;
+    // 认不出档案的（自己导的工作流）没有「方式」可点。
+    const modeId = resolveArchetypeForOption(option, EVERY_VARIANT)?.defaultModeId ?? "text";
+    return { shotId: "shot-1", role: "shot", kind: "video", title: "镜头 1", prompt: "雨夜的街口",
+      candidate: { candidateId: "candidate-1", revision, vendor: model.vendorKey, modelKey: model.modelKey, modeId, mode: "text_to_video" } };
+  };
+  const materialize = (model: Model, revision: number) =>
+    materializeShots({ materializationOperationId: "canvas-landing:switch", runId: "run-switch", shots: [shotInput(model, revision)] });
+  const agent = {
+    land: async (model: Model) => {
+      await preloadModelOptions("image", "any-published");
+      await preloadModelOptions("video", "any-published");
+      await materialize(model, 1);
+      return canvas().nodes[0]!.id;
+    },
+    change: async (_nodeId: string, model: Model) => { await materialize(model, 2); },
+  };
+
+  // 改稿戳（第几版、要了什么、哪几格和分镜分叉了）落第一版和改到第二版本来就不同；空的参考列表等于没有。别的一字不差。
+  const HISTORY = ["productionCandidateRevision", "overriddenFields"];
+  const facts = (meta: Record<string, unknown>) => Object.fromEntries(Object.entries(meta).filter(([key, value]) =>
+    !key.startsWith("agentIntent") && !HISTORY.includes(key) && !(Array.isArray(value) && value.length === 0)));
+
+  const pairs = [["本机 ComfyUI → Seedance", COMFY, SEEDANCE], ["自己接的 → Seedance", MINE, SEEDANCE], ["自己接的带图片槽 → Seedance", SLOTTED, SEEDANCE], ["Seedance → 本机 ComfyUI", SEEDANCE, COMFY]] as const;
+  const doors = [["分镜改模型", storyboard], ["助手改模型", agent]] as const;
+
+  it.each(doors.flatMap(([door, entry]) => pairs.map(([pair, from, to]) => [door, pair, entry, from, to] as const)))(
+    "%s · %s", async (_door, _pair, entry, from, to) => {
+      const freshId = await entry.land(to);
+      const fresh = structuredClone(nodeOf(freshId).meta!);
+
+      canvas().restoreSnapshot({ nodes: [], edges: [], groups: [] });
+      resetClientIdRegistry();
+      const nodeId = await entry.land(from);
+      await show(nodeId);
+      // 旧模型有图片槽的，他在画布上填过一张。
+      const slotted = from === COMFY || from === SLOTTED;
+      expect(Boolean(nodeOf(nodeId).meta?.parameterReferenceSlots)).toBe(slotted);
+      if (slotted) canvas().updateNode(nodeId, { meta: { ...nodeOf(nodeId).meta, input_image: OLD_PICTURE } });
+
+      await entry.change(nodeId, to);
+      const switched = structuredClone(nodeOf(nodeId).meta!);
+      expect(facts(switched)).toEqual(facts(fresh));
+      const option = peekCatalogModelOptions("video", "any-published")!.find((item) => (item.modelKey ?? item.value) === to.modelKey && item.vendor === to.vendorKey)!;
+      const unshown = await seen(nodeId, option, "video");
+      expect(JSON.stringify([unshown.request, unshown.sent])).not.toContain(OLD_PICTURE);
+
+      await show(nodeId);
+      expect(nodeOf(nodeId).meta).toEqual(switched);
+    }, 60_000);
 });
