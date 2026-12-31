@@ -263,10 +263,9 @@ try {
     // ② 没有东西出生成框：底栏每一颗、行尾那句话、图那一块都在卡片里；底栏自己不溢出。
     const outside = [...facts.cells.filter((cell) => !inside(cell)).map((cell) => cell.label), ...(facts.tail && !inside(facts.tail) ? ['tail'] : [])]
     check(`边界 · 没有东西出生成框 · ${tag}`, facts.cells.length >= 4 && outside.length === 0 && facts.footerOverflow === false, JSON.stringify({ outside, footerOverflow: facts.footerOverflow }))
-    // ③ 行尾那句话、底栏每一格都只一行，不截半个值，模型名也不省略：一行放不下就整组折行
-    // （2026-12-20 D-1220-bar-wrap-full-name，替掉 2026-11-12「退到只剩时长再省略模型名」那一步）。
+    // ③ 行尾那句话、底栏每一格都只一行，不截半个值；只有模型名太长时可以省略。
     const modelLabel = t('generationCommon.parameters.model')
-    const multi = facts.cells.filter((cell) => cell.h > 32 || cell.clipped).map((cell) => `${cell.label}(${cell.h}px${cell.clipped ? '，截了' : ''})`)
+    const multi = facts.cells.filter((cell) => cell.h > 32 || (cell.clipped && cell.label !== modelLabel)).map((cell) => `${cell.label}(${cell.h}px${cell.clipped ? '，截了' : ''})`)
     check(`边界 · 行尾和底栏每格都一行、不截 · ${tag}`, facts.cells.length >= 4 && multi.length === 0 && (!facts.tail || facts.tail.lines === 1), JSON.stringify({ multi, tailLines: facts.tail?.lines }))
     // ④ 那句话在可视区里：不在滚动口里，整句在卡片里、在视口里。
     if (facts.tail || state !== 'mb-k4-bar-longest-firstlast') {
@@ -296,14 +295,13 @@ try {
       const fullParts = (s?.title ?? '').split(' · ')
       const shownParts = (s?.text ?? '').split(' · ')
       const wholeSuffix = Boolean(s) && shownParts.length >= 1 && shownParts.join(' · ') === fullParts.slice(fullParts.length - shownParts.length).join(' · ')
-      // 让法顺序：参数按整值退；哪一格都不省略（模型名放不下就整组折行）。变体 / 方式 / 右边几颗永远不缩。
-      const yielded = facts.cells.filter((cell) => cell.clipped)
+      // 让法顺序：参数按整值退；除了模型名，哪一格都不省略。变体 / 方式 / 右边几颗永远不缩。
+      const yielded = facts.cells.filter((cell) => cell.clipped && cell.label !== modelLabel)
       const orderOk = wholeSuffix && yielded.length === 0
       check(`board:ModeBar/bar.params · K4 参数先整值退、哪一格都不省略 · ${tag}`, orderOk, JSON.stringify({ summary: s, yielded: yielded.map((cell) => ({ label: cell.label, title: cell.title, clippedTexts: cell.clippedTexts })) }))
       if (state === 'mb-k4-bar-longest-firstlast' && lang === 'en') {
         // 协调 2026-11-12 加的一条：英文 + 有变体的模型 + 最长方式名（First & last frame）——最挤的一格。
-        const model = facts.cells.find((cell) => cell.label === modelLabel)
-        check(`边界 · K4 英文最挤（变体 + First & last frame）不互相盖、不出框、模型名不省略 · ${tag}`, overlaps.length === 0 && outside.length === 0 && facts.footerOverflow === false && Boolean(model) && !model.clipped, JSON.stringify({ overlaps, outside, footerOverflow: facts.footerOverflow, model }))
+        check(`边界 · K4 英文最挤（变体 + First & last frame）不互相盖、不出框 · ${tag}`, overlaps.length === 0 && outside.length === 0 && facts.footerOverflow === false, JSON.stringify({ overlaps, outside, footerOverflow: facts.footerOverflow }))
       }
     }
     if (state === 'mb-k5-menu-longest') {

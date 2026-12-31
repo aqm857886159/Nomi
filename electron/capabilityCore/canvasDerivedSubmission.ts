@@ -4,6 +4,7 @@ import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { createSubmissionIntent } from "../productionRun/submissionIntent";
 import { jobAwaitsRetrieval, productionJobOpenAs } from "../shared/productionShotPhase";
 import { jobEndedBeforeAcceptance } from "../shared/productionShotJobs";
+import type { ShotPrice } from "../shared/contracts/shotPricingRule";
 import type { CanvasShotDispatchInput } from "./appIntegrationCanvasShot";
 import { latestJob } from "./canvasShotResult";
 import type { CanvasTaskResult } from "./canvasTransportProvider";
@@ -18,7 +19,7 @@ function derivedIntent(projectRoot: string, { request, vendor }: CanvasShotDispa
 
 type TaskReply = Promise<CanvasTaskResult>;
 type CommitApproval = (approve: () => void) => TaskReply | undefined;
-export type CanvasShotDispatch = (input: CanvasShotDispatchInput, runId: string, consent: ProductionRun | null, commit: CommitApproval) => TaskReply;
+export type CanvasShotDispatch = (input: CanvasShotDispatchInput, runId: string, consent: ProductionRun | null, commit: CommitApproval, approvedPrice?: ShotPrice) => TaskReply;
 
 /** Same-click replay, cross-click attachment and paid admission use the original Run as the polling address. */
 export function createCanvasShotSubmitter(deps: {
@@ -33,7 +34,7 @@ export function createCanvasShotSubmitter(deps: {
 }) {
   // Two clicks can arrive during preview, before the approved Run and intent are written.
   const preparing = new Map<string, string>();
-  return async (input: CanvasShotDispatchInput): TaskReply => {
+  return async (input: CanvasShotDispatchInput, approvedPrice?: ShotPrice): TaskReply => {
     const { projectId, request } = input;
     const root = deps.projectRoot(projectId);
     const click = canvasRunIdFor(input.runRecordId);
@@ -91,7 +92,7 @@ export function createCanvasShotSubmitter(deps: {
         if (!intent) { approve(); return; }
         const owner = intent.claimProjectRun(click, mayReplace, approve);
         if (owner !== click) return attach(owner);
-      });
+      }, approvedPrice);
       deps.submitting.set(key(click), work);
       return await work;
     } finally {

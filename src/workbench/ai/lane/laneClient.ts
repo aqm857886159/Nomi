@@ -15,7 +15,7 @@
 import {
   laneCommandForConversation, laneTidyAtOf,
   type LaneApprovalAction, type LaneProjection, type LaneSummary, type LaneThinkingLevel, type LaneTidyAt,
-  type LaneWorkspaceProjection,
+  type LaneSwitchFrom, type LaneWorkspaceProjection,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 import type { StarterVideoResolution } from '../../generationCanvas/model/generationModelDefaults'
@@ -113,8 +113,8 @@ export interface LaneClient {
   /** 撤回一条排队的插话。结果三态，见 `LaneCancelQueuedResult`。 */
   cancelQueued(entryId: string, expected?: LaneConversationAddress): Promise<LaneCommandResult>
   /** 对话列表的三件事。切换/新建会把当前那条关掉——等待中的卡随之以「关窗」收尾。 */
-  selectLane(laneName: string): Promise<LaneCommandResult>
-  createLane(laneName: string): Promise<LaneCommandResult>
+  selectLane(laneName: string, switchFrom?: LaneSwitchFrom): Promise<LaneCommandResult>
+  createLane(laneName: string, switchFrom?: LaneSwitchFrom): Promise<LaneCommandResult>
   deleteLane(laneName: string): Promise<LaneCommandResult>
   /**
    * 审批卡上的三个动作。第四个是 `abort()`——「停」停的是整轮，不是这一次，
@@ -388,8 +388,8 @@ export function createLaneClient(
     steer: (text: string) => send({ kind: 'steer', text }),
     followUp: (text: string) => send({ kind: 'follow-up', text }),
     cancelQueued: (entryId: string, expected) => send({ kind: 'cancel-queued', entryId }, expected),
-    selectLane: (laneName: string) => send({ kind: 'lane-select', laneName }),
-    createLane: (laneName: string) => send({ kind: 'lane-create', laneName }),
+    selectLane: (laneName, switchFrom) => send({ kind: 'lane-select', laneName, ...(switchFrom ? { switchFrom } : {}) }),
+    createLane: (laneName, switchFrom) => send({ kind: 'lane-create', laneName, ...(switchFrom ? { switchFrom } : {}) }),
     deleteLane: (laneName: string) => send({ kind: 'lane-delete', laneName }),
     approve: (toolCallId: string, expected) => approval(toolCallId, 'allow-once', undefined, expected),
     approveForSession: (toolCallId: string, expected) => approval(toolCallId, 'allow-session', undefined, expected),

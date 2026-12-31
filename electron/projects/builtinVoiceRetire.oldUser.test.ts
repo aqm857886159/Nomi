@@ -119,6 +119,7 @@ describe.each(['v0.24.1', 'v0.25.1'])('%s 的老项目：卡上用着自带的�
   it('打开：项目文件一个字不多写；出过的声音还在卡上、文件读得到，转出来的字也在', async () => {
     const { bytes } = await openOldProject(release)
     await new Promise((resolve) => setTimeout(resolve, 50))
+    // eslint-disable-next-line test-waits/wall-clock -- 要证的是打开以后没有写盘
     expect(fs.readFileSync(projectFile(), 'utf8')).toBe(bytes)
     for (const id of [cards.dubDefault, cards.dubOnyx]) {
       expect(card(id).meta).toMatchObject({ modelKey: 'nomi-audio', modelVendor: 'apimart' })

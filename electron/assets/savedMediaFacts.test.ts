@@ -12,7 +12,7 @@ import { resolveVideoLocalPath } from '../video/extractVideoFrame'
 import { resolveTargetMediaAsset } from '../video/transcriptCache'
 import { ensureLocalAssetPreview, importLocalFile } from './localFileImport'
 import { localizeTaskAsset } from './localizeTaskAsset'
-import { importRemoteAsset } from './projectAssetStore'
+import { importRemoteAsset } from './projectAssetRemoteImport'
 
 const mock = vi.hoisted(() => ({ fetch: vi.fn() }))
 vi.mock('../hardenedFetch', async (importOriginal) => ({ ...await importOriginal<typeof import('../hardenedFetch')>(), hardenedFetch: mock.fetch }))
