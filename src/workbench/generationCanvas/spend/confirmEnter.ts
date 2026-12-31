@@ -12,3 +12,9 @@ export function isConfirmEnter(event: KeyboardEvent): boolean {
     && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
     && !isPromptCompositionKey(event.nativeEvent)
 }
+
+/** 确认按钮也会被空格原生触发。连按和输入法选字都不算新的操作。 */
+export function guardConfirmButtonKey(event: KeyboardEvent): void {
+  if (event.key === 'Enter' && !isConfirmEnter(event)) event.preventDefault()
+  if (event.key === ' ' && (event.repeat || isPromptCompositionKey(event.nativeEvent))) event.preventDefault()
+}

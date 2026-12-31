@@ -379,9 +379,11 @@ it('翻译询价、取消和停止都回到英文，下一次 Tab 先到取消�
   expect(order[next + 1]).toBe(translationButton())
   await act(async () => { enter(english, true); enter(english) })
   const confirm = translationButton()
-  for (const extra of [{ repeat: true }, { isComposing: true }, { keyCode: 229 }]) {
-    const key = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...extra })
-    expect(confirm.dispatchEvent(key)).toBe(false)
+  for (const key of ['Enter', ' ']) {
+    for (const extra of [{ repeat: true }, { isComposing: true }, { keyCode: 229 }]) {
+      expect(confirm.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra }))).toBe(false)
+    }
+    expect(confirm.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))).toBe(true)
   }
   await click(cancel())
   expect(document.activeElement).toBe(english)

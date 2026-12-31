@@ -24,13 +24,13 @@ const plainTerm = (text: string) => !/[\r\n]|:\/\//.test(text) && !detectSharePl
 const usableWord = (word: string) => /[a-z]/i.test(word) && !containsHan(word) && plainTerm(word)
 
 type Input = { source: string; projectId: string | null }
-type Draft = {
-  input: Input
-  word: string
-  phase: 'idle' | 'quoting' | 'ready' | 'running' | 'unavailable' | 'failed'
-  reason?: TranslationReason
-  offer?: TranslationOffer
-}
+type Draft = { input: Input } & (
+  | { phase: 'idle'; word: string }
+  | { phase: 'quoting' }
+  | { phase: 'ready'; offer: TranslationOffer }
+  | { phase: 'running'; offer: Pick<TranslationOffer, 'model' | 'price'> }
+  | { phase: 'error'; reason: TranslationReason }
+)
 type Attempt = { controller: AbortController; offer?: TranslationOffer; dispatched: boolean }
 
 /** Only an already available local translator may prefill. The two explicit model actions never search. */
@@ -39,6 +39,8 @@ export function useReferenceTranslation(source: string, projectId: string | null
   const [settled] = useDebouncedValue(source, 250)
   const [draft, setDraft] = useState<Draft | null>(null)
   const current = draft?.input === input ? draft : null
+  const english = current?.phase === 'idle' ? current.word : ''
+  const quote = current && 'offer' in current ? current.offer : undefined
   const active = useRef<Attempt | null>(null)
 
   useLayoutEffect(() => () => {
@@ -72,13 +74,12 @@ export function useReferenceTranslation(source: string, projectId: string | null
   const finish = (word: string, reason?: TranslationReason) => {
     active.current?.controller.abort()
     active.current = null
-    const failed = reason === 'failed' || reason === 'uncertain'
-    setDraft({ input, word, phase: !reason ? 'idle' : failed ? 'failed' : 'unavailable', reason })
+    setDraft(reason ? { input, phase: 'error', reason } : { input, phase: 'idle', word })
   }
   const cancel = () => finish('', active.current?.dispatched ? 'uncertain' : undefined)
 
   const prepare = async () => {
-    if (active.current || current?.word.trim() || !containsHan(source)) return
+    if (active.current || english.trim() || !containsHan(source)) return
     if (!plainTerm(source)) return finish('', 'failed')
     const project = withProjectAction((issued) => issued)
     if (!project || project.binding.projectId !== projectId || project.signal.aborted) return finish('', 'project')
@@ -87,7 +88,7 @@ export function useReferenceTranslation(source: string, projectId: string | null
 
     const op: Attempt = { controller: new AbortController(), dispatched: false }
     active.current = op
-    setDraft({ input, word: '', phase: 'quoting' })
+    setDraft({ input, phase: 'quoting' })
     const { signal } = op.controller
     project.signal.addEventListener('abort', () => finish('', op.dispatched ? 'uncertain' : 'project'), { signal })
     window.addEventListener('nomi:assistant-model-changed', () => {
@@ -104,7 +105,7 @@ export function useReferenceTranslation(source: string, projectId: string | null
       if (signal.aborted) return
       if ('reason' in offer) return finish('', offer.reason)
       op.offer = offer
-      setDraft({ input, word: '', phase: 'ready', offer })
+      setDraft({ input, phase: 'ready', offer })
     } catch {
       if (!signal.aborted) finish('', 'model')
     }
@@ -116,7 +117,7 @@ export function useReferenceTranslation(source: string, projectId: string | null
     const offer = op.offer
     // Consume synchronously, even if a second click is delivered in the same React render.
     delete op.offer
-    setDraft({ ...current, phase: 'running' })
+    setDraft({ input, phase: 'running', offer: { model: offer.model, price: offer.price } })
     try {
       const result = await offer.confirm(() => { op.dispatched = true })
       if (op.controller.signal.aborted) return
@@ -128,8 +129,10 @@ export function useReferenceTranslation(source: string, projectId: string | null
     }
   }
 
-  return [current?.word ?? '', (word: string) => finish(word), {
-    phase: current?.phase ?? 'idle', reason: current?.reason, model: current?.offer?.model, price: current?.offer?.price(),
+  return [english, (word: string) => finish(word), {
+    phase: current?.phase ?? 'idle',
+    reason: current?.phase === 'error' ? current.reason : undefined,
+    model: quote?.model, price: quote?.price(),
     prepare, translate, cancel,
   }] as const
 }

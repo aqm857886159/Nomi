@@ -15,8 +15,7 @@ import { useTranslation } from 'react-i18next'
 import { IconPhoto, IconTrendingUp, IconExternalLink, IconPlus } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { DecisionBar, DesignEmptyState, DesignSearchInput, DesignTextInput, NomiSelect, WorkbenchButton } from '../../design'
-import { isConfirmEnter } from '../generationCanvas/spend/confirmEnter'
-import { isPromptCompositionKey } from './promptSuggestionMenu'
+import { guardConfirmButtonKey, isConfirmEnter } from '../generationCanvas/spend/confirmEnter'
 import { publicEstimateUsd } from '../generationCanvas/spend/sendCostFormat'
 import { containsHan, useReferenceTranslation } from './useReferenceTranslation'
 import { AD_OBJECTIVES, AD_PERIODS, regionName, type ReferenceFilters } from './referenceFilters'
@@ -433,10 +432,6 @@ function ReferenceTranslationRow({ englishId, input, onEnter, focusEnglish }: {
     focusEnglish()
     action()
   }
-  const guardActivation = (event: React.KeyboardEvent) => {
-    if (event.key === 'Enter' && !isConfirmEnter(event)) event.preventDefault()
-    if (event.key === ' ' && (event.repeat || isPromptCompositionKey(event.nativeEvent))) event.preventDefault()
-  }
   return (
     <>
       <div className="flex items-center gap-2 px-3 pb-2">
@@ -448,13 +443,13 @@ function ReferenceTranslationRow({ englishId, input, onEnter, focusEnglish }: {
           value={english} onChange={(event) => changeEnglish(event.currentTarget.value)} onKeyDown={onEnter} />
         {!deciding && !english.trim() && (
           <WorkbenchButton size="sm" variant="text" className="min-h-7 shrink-0 px-3" data-reference-translate
-            onKeyDown={guardActivation} onClick={() => actOnWord(translation.prepare)}>
+            onKeyDown={guardConfirmButtonKey} onClick={() => actOnWord(translation.prepare)}>
             {t('assetLibrary.findReference.translatePreview')}
           </WorkbenchButton>
         )}
       </div>
       {deciding && (
-        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2 text-caption text-nomi-ink-60" onKeyDownCapture={guardActivation}>
+        <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2 text-caption text-nomi-ink-60" onKeyDownCapture={guardConfirmButtonKey}>
           {!quoting && (
             <span className="min-w-40 flex-1 basis-40 break-words" aria-live="polite" data-reference-translation-price>
               {t('assetLibrary.findReference.translateQuote', { model: translation.model, price: translation.price })}
