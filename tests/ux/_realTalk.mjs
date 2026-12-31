@@ -11,7 +11,7 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 import { budget } from '../../evals/agent-editing/budget.mjs'
 import { chatRelay } from '../../evals/agent-editing/chat.mjs'
 import { clickOrFail, expect } from './_assert.mjs'
-import { assertNoSecretOnDisk } from './_paidEnvKey.mjs'
+import { assertNoSecretOnDisk, paidCredentialSource } from './_paidEnvKey.mjs'
 import { startRehearsalStandIn } from './_paidNetwork.mjs'
 import { draftTags, freshTalk, openFilm, rest, say, send, sentTags } from './_pointAndSayScene.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -73,6 +73,10 @@ async function untouchedAssistant(win, label) {
  * `untouched` = 新装、没挑过助手的人：模型目录由软件自己第一次打开时建，助手一下都不点，输入框上印的就得是 `brain`。
  */
 export async function realTalk({ open, title, lines, capUsd, profileDir, film, eachLine, afterAll, brain = BRAIN, untouched = false }) {
+  // 从真资料里拷凭据会连他那几行模型一起盖过来，就不是新装的样子了；新装的人自己在接入页里填。什么都没打开之前就停。
+  if (untouched && process.env.NOMI_PAID_REHEARSAL !== 'no-key' && paidCredentialSource(process.env) === 'real-profile') {
+    throw new Error('新装这一趟要从接入页填钥匙：环境变量 APIMART_API_KEY 里得有值（一分钱没花，也没碰真实资料）')
+  }
   const pricing = tsxRequire('../../electron/catalog/apimartTexts.ts', import.meta.url).APIMART_TEXT_MODELS.find((row) => row.modelKey === brain.modelKey).tokenPricing
   const rates = { date: new Date().toISOString().slice(0, 10), [`${brain.vendorKey}/${brain.modelKey}`]: { input: pricing.inputPerMTokUsd, output: pricing.outputPerMTokUsd, cacheRead: pricing.cacheReadPerMTokUsd } }
   const ledger = budget('smoke', capUsd, capUsd)
@@ -102,8 +106,6 @@ export async function realTalk({ open, title, lines, capUsd, profileDir, film, e
         fs.writeFileSync(path.join(walk.outputDir, 'ledger.json'), JSON.stringify({ capUsd, spentUsd: ledger.spent / 1e6, heldUsd: held / 1e6, usage: trial.usage }, null, 2))
       },
     })
-    // 从真资料里拷凭据会连他那几行模型一起盖过来，就不是新装的样子了；新装的人自己在接入页里填。
-    if (untouched && walk.report.credentialSource === 'real-profile') throw new Error('新装这一趟要从接入页填钥匙：环境变量 APIMART_API_KEY 里得有值')
     // 转发层是唯一出口，没有请求能绕过账本。
     Object.assign(launchEnv, upstream.launchEnvVia(relay.origin), { NOMI_WALK_ALLOW_ORIGINS: '' })
     const { win } = await walk.start({ first: true })
