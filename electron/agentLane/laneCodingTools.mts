@@ -122,10 +122,9 @@ async function defaultFileSystem(): Promise<LaneCodingFileSystem> {
 
 export async function createLaneCodingTools(
   input: LaneCodingToolsInput,
-  pinned?: Awaited<ReturnType<typeof createLaneCodingPaths>>,
 ): Promise<LaneExecutableTool[]> {
   const fileSystem = input.fileSystem ?? (await defaultFileSystem());
-  const paths = pinned ?? await createLaneCodingPaths(input.projectDir, input.trustedSkillRoots, input.trustedSkillLocations);
+  const paths = await createLaneCodingPaths(input.projectDir, input.trustedSkillRoots, input.trustedSkillLocations);
   const { projectDir } = paths;
   const { factories } = input;
   const platform = input.platform ?? process.platform;

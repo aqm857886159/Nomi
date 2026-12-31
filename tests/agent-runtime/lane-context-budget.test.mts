@@ -150,8 +150,7 @@ test('C58 real loopback loads the installed Skill before any coding request and 
   const last = JSON.stringify(fixture.http.requests.at(-1)?.body);
   assert.match(last, /Skill loaded from its canonical package/);
   assert.doesNotMatch(last, /MUST_NOT_REACH_MODEL/);
-  assert.match(last, /Request coding before accessing project files.*nomi_request_tools/);
-  assert.doesNotMatch(last, /outside this project/);
+  assert.match(last, /outside this project or its permitted read-only Skill packages/);
   const results = lane.projection().parts.filter(part => part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed'));
   assert.ok(JSON.stringify(results).includes('storyboard'));
 });
@@ -207,7 +206,7 @@ test('C58 skill-only reads reject symlink escapes and allow project reads only a
   const call = (name: string, args: unknown) => native.tools.find(tool => tool.name === name)!
     .execute('fixture', args as never);
   await assert.rejects(call('read', { path: path.join(root, 'SKILL.md') }), /outside/);
-  await assert.rejects(call('read', { path: 'private.txt' }), /nomi_request_tools.*coding/);
+  await assert.rejects(call('read', { path: 'private.txt' }), /outside/);
   await call('nomi_request_tools', { group: 'coding' });
   assert.match(JSON.stringify(await call('read', { path: 'private.txt' })), /project contents/);
 });

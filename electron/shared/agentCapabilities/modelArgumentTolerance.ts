@@ -34,8 +34,6 @@
 // 支持 `anyOf`（`pi-ai/dist/api/google-shared.js:278-281`）。新通路不走那条路：契约保持
 // 干净的 `z.array(...)`，容忍全部落在这里，校验之前。旧通路仍需要 T1，到阶段 4 一起删。
 
-import { redactKernel } from "../redaction/redactKernel";
-
 /**
  * 模型把一个结构化字段写成了 JSON 文本，**而那段文本自己坏了**。
  *
@@ -72,26 +70,11 @@ function parseJsonText(value: unknown, field?: string): unknown {
     return JSON.parse(trimmed) as unknown;
   } catch (error) {
     if (!field) return value;
-    // Redact before clipping. Otherwise a long token can lose its field name at the left edge.
-    // The public failure envelope rejects credential assignments even with a masked value.
-    // Remove the entire masked pair, keeping the diagnostic JSON parseable up to the fault.
-    const safe = redactKernel(trimmed).replace(/"[^"\\]*"\s*:\s*"<redacted>"/g, '"<redacted>":null');
-    let message = "invalid JSON";
-    if (safe === trimmed) message = error instanceof Error ? error.message : String(error);
-    else {
-      // Redaction can move the parser offset. Only use this parse for diagnostics.
-      try { JSON.parse(safe); } catch (diagnostic) {
-        if (diagnostic instanceof Error) message = diagnostic.message;
-      }
-    }
+    const message = error instanceof Error ? error.message : String(error);
     const offset = Number(/position (\d+)/.exec(message)?.[1] ?? NaN);
-    // V8 gives either an offset or a quoted excerpt. Publish the location without an
-    // exception dump, which the shared failure formatter intentionally suppresses.
-    const excerpt = Number.isFinite(offset) ? nearOffset(safe, offset)
-      : /^Unexpected token .+?, ([\s\S]+) is not valid JSON$/.exec(message)?.[1];
-    const where = excerpt ? ` It breaks near: ${excerpt}` : "";
+    const where = Number.isFinite(offset) ? ` It breaks near: ${nearOffset(trimmed, offset)}` : "";
     throw new MalformedJsonArgumentError(field,
-      `"${field}" arrived as a JSON string, and that string is not valid JSON${Number.isFinite(offset) ? ` (position ${offset})` : ""}.${where}`
+      `"${field}" arrived as a JSON string, and that string is not valid JSON (${message}).${where}`
       + ` Send "${field}" as a real JSON value, not as text, and write each field's value directly`
       + ` — do not paste a number or an identifier where a number belongs.`);
   }

@@ -106,7 +106,6 @@ for (const [name, generation, exportId] of [
 }
 
 for (const probe of [
-  { name: 'read', args: { path: 'sentinel.txt' } },
   { name: 'bash', args: { command: 'printf executed > sentinel.txt' } },
   { name: 'write', args: { path: 'sentinel.txt', content: 'executed' } },
 ]) {
@@ -136,10 +135,7 @@ for (const probe of [
     fixture.after(unsubscribe);
     await lane.execute({ kind: 'prompt', text: 'Try the locked project operation.' });
     assert.equal(pendingSeen, false, 'Missing coding authority must not ask for approval');
-    const messages = JSON.stringify(fixture.http.requests[1]?.body.messages);
-    assert.match(messages, /Request coding before accessing project files/);
-    assert.match(messages, /nomi_request_tools.*coding/);
-    assert.doesNotMatch(messages, /not executed/);
+    assert.match(JSON.stringify(fixture.http.requests[1]?.body), /Request coding before accessing project files/);
     assert.ok(lane.projection().parts.some(part => part.kind === 'tool' && part.toolCall.status === 'failed'));
     assert.equal(await readFile(sentinel, 'utf8'), 'not executed');
   });

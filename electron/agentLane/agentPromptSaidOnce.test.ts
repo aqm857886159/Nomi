@@ -6,7 +6,7 @@ import { buildStaticAgentSystemPrompt } from '../../src/workbench/generationCanv
 import { setDesktopLocale } from '../desktopLocale';
 import { buildAgentSystemPrompt } from '../harness/context/agentContext';
 import { laneToolModelDescription } from '../shared/agentLane/laneToolContract';
-import { skillPromptText } from '../shared/agentLane/skillPromptPlacement';
+import { SELECTED_SKILL_FRAMING, SKILL_TOOL_AUTHORITY_SECTION } from '../shared/agentLane/skillPromptPlacement';
 import { createLaneApprovalGate } from './laneApprovalGate';
 import { renderLaneAuthoritySection } from './laneHostRecovery.mts';
 import { createLaneNativeAssembly } from './laneNativeAssembly.mts';
@@ -85,7 +85,7 @@ describe('每次请求都带着的字，一件事只说一次', () => {
       for (const settings of settingsSections(tools)) {
         const system = [
           composeLaneSystemPrompt(buildAgentSystemPrompt(), ''), buildStaticAgentSystemPrompt('agent', surface),
-          ...Object.values(skillPromptText(locale)), settings,
+          SELECTED_SKILL_FRAMING, SKILL_TOOL_AUTHORITY_SECTION, settings,
         ];
         expect(saidTwice(system, tools), surface).toEqual([]);
         // 阳性对照：旧做法（把工具说明抄成菜单、把身份里的话在页面段再说一遍）这把尺子认得出来。

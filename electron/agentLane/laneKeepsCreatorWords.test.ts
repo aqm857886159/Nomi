@@ -1,6 +1,3 @@
-import { formatCreatorWordsForCompaction } from './laneContextBudget.mjs'
-import { renderSelectedSkillPrompt } from './laneSkillPrompt.mjs'
-import { getDesktopLocale, setDesktopLocale } from '../desktopLocale'
 import fs from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, type JsonObject } from '@earendil-works/pi-ai'
@@ -15,26 +12,6 @@ import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolC
 import { bindLaneTool, type OpenLaneOptions } from './laneRuntimePort'
 import { openLaneSession } from './laneSession.mjs'
 import { openTidyingTalk } from '../../tests/agent-runtime/laneTidyFixture.mjs'
-
-it('uses English skill instructions and bounded creator excerpts in an English session', () => {
-  const previous = getDesktopLocale()
-  try {
-    setDesktopLocale('en')
-    const skill = { name: 'demo', description: 'demo', content: 'Make a shot.', filePath: 'demo/SKILL.md' }
-    for (const placement of ['before_body', 'after_body'] as const) {
-      const prompt = renderSelectedSkillPrompt(skill, placement)
-      expect(prompt).toContain('sole authority')
-      expect(prompt).not.toMatch(/\p{Script=Han}/u)
-    }
-    const words = formatCreatorWordsForCompaction(Array.from({ length: 50 }, (_, seq) => ({
-      id: String(seq), type: 'message', parentId: null, timestamp: seq, seq,
-      message: { role: 'user', content: `Start ${'🎬'.repeat(800)} end`, timestamp: seq },
-    })), 'later')
-    expect(words).toMatch(/Turn 1: Start .*middle omitted.* end/)
-    expect(words.length).toBeLessThanOrEqual(6000)
-    expect(words).not.toMatch(/[\uD800-\uDFFF]/u)
-  } finally { setDesktopLocale(previous) }
-})
 
 const tempDirs: string[] = []
 
@@ -90,6 +67,7 @@ const M = {
 
 const OVERSIZED_MARKER = 'UNIQUE_PASTED_FULL_SCRIPT_BODY_NEVER_HALF_CUT'
 const OVERSIZED_UTTERANCE = `整本剧本如下：${'清晨的旧城街口阿川和外婆在早餐铺前告别，蒸汽升起，侧逆光。'.repeat(120)}${OVERSIZED_MARKER}`
+const OMITTED_NOTE = '这一句太长没带，原文在文稿里或可重读'
 
 const SHOT_PROMPT = (n: number) =>
   `清晨的旧城街口，${n % 2 ? '少年阿川' : '外婆'}站在早餐铺前，蒸汽从笼屉里升起，侧逆光勾出发丝，35mm 镜头，中景，缓慢推近。背景有骑车经过的邻居，色调偏暖，胶片颗粒。镜号备注 ${n}，衣服是洗旧的蓝布衫，鞋上有泥，手里攥着一张折过的车票，眼神看向画外右侧。`
@@ -400,16 +378,15 @@ describe('I-agent-keeps-creator-words: preserve creator utterances verbatim acro
     }
   })
 
-  it('keeps both ends of oversized turns with a marked gap', async () => {
+  it('skips oversized utterances whole with the exact note without truncating mid-sentence', async () => {
     const result = await runFortyShotLongChat({ withOversizedTurn5: true })
     expect(result.compactions.length).toBeGreaterThanOrEqual(1)
     const first = result.compactions[0]!
     expect(first.tokensAfter).toBeLessThan(LINE * 0.7)
     expect((result.compactions[1]?.turn ?? Infinity) - first.turn).toBeGreaterThan(5)
-    expect(first.requestText).toContain('第 5 句：整本剧本如下：')
-    expect(first.requestText).toContain('中间省略')
-    expect(first.requestText).toContain(OVERSIZED_MARKER)
-    expect(first.requestText).not.toContain(OVERSIZED_UTTERANCE)
+    expect(first.requestText).toContain(`第 5 句：${OMITTED_NOTE}`)
+    expect(first.requestText).not.toContain(OVERSIZED_MARKER)
+    expect(first.requestText).not.toContain('整本剧本如下：')
     for (const [label, phrase] of Object.entries(M)) {
       expect(first.requestText, `missing ${label}: ${phrase}`).toContain(phrase)
     }

@@ -7,7 +7,6 @@
 //   ② 跑工具自己的 `prepareArguments`（容忍畸形输入与 `LaneDomainFailure`）；
 //   ③ 用 `pi-schema` 的 `parse(structuredClone(args))` 跑同一把强转+校验尺子（并用 `validateToolArguments` 复核）；
 //   ④ 失败 → `issuesFromPiSchema` 直接消费结构化 `ValidationError[]` → `toolArgumentsRejected`，记进熔断。
-import { redactKernel } from '../shared/redaction/redactKernel.js';
 import { BoundedCache } from '../shared/boundedCache.js';
 import { validateToolArguments } from '@earendil-works/pi-ai';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
@@ -21,7 +20,6 @@ import {
   laneFailureOfThrown,
   laneToolPublicFailure,
   renderLaneToolFailure,
-  safeLaneFailure,
   toolArgumentsRejected,
   type LaneToolFailureShape,
 } from '../shared/agentLane/laneToolContract.js';
@@ -169,7 +167,7 @@ export function createLaneToolInputBoundary(options: Readonly<{
           [{ path: error.field || '(root)', kind: 'invalid', expected: 'valid JSON' }],
           exampleOf(tool.name),
         );
-        return { ok: false, failure: safeLaneFailure({ ...base, message: `${base.message} ${redactKernel(error.detail)}` }) };
+        return { ok: false, failure: { ...base, message: `${base.message} This field is not valid JSON. Send a JSON value directly.` } };
       }
       return { ok: false, failure: laneFailureOfThrown(tool.name, error, {
         args, schema: tool.parameters, example: exampleOf(tool.name),

@@ -1,5 +1,5 @@
 // B1c: all registered schemas stay resident within the measured token budget.
-// Only coding has an access transition.
+// Groups describe task intent; requesting them never retires another group.
 // Execution approval and coding file access remain separate from schema visibility.
 import type { LaneExecutableTool } from './laneTools.mjs';
 import { laneExecutionFields } from '../shared/agentLane/laneToolContract.js';
@@ -7,7 +7,7 @@ import { LANE_MODEL_TOOL_CATALOG, LANE_TOOL_BUDGET } from './laneToolCatalog.js'
 import { LANE_CODING_TOOL_NAMES } from './laneCodingTools.mjs';
 import { LANE_CODING_TOOL_GROUP } from '../shared/agentLane/laneToolGroupNames.js';
 
-/** 常驻工具分组。`coding` 由装配层注册，其余来自 `LANE_DEFERRED_TOOL_GROUPS`。 */
+/** 一个可按需点亮的领域组。`coding` 由装配层注册，其余来自 `LANE_DEFERRED_TOOL_GROUPS`。 */
 interface LaneToolGroupDefinition {
   readonly name: string;
   readonly toolNames: readonly string[];
@@ -22,19 +22,19 @@ export const LANE_TOOL_REQUEST_TOOL_NAME = 'nomi_request_tools';
 /**
  * The assembly and budget gate consume the exact same model-visible definition.
  *
- * Only expose the registered group that actually changes access.
+ * One group selection records task intent; schemas remain resident.
  */
 export function laneRequestToolDefinition(groups: readonly { name: string }[]) {
   return {
     name: LANE_TOOL_REQUEST_TOOL_NAME,
     label: 'Tools',
-    description: 'Unlock coding without removing other tools or approving actions. Request coding before accessing project files; installed Skills remain readable.',
+    description: 'Select a tool group for this task without removing other tools or approving actions. Request coding before accessing project files; installed Skills remain readable.',
     parameters: {
       type: 'object' as const,
       properties: {
         group: {
           type: 'string' as const,
-          enum: groups.filter(group => group.name === LANE_CODING_TOOL_GROUP).map(group => group.name),
+          enum: groups.map((group) => group.name),
         },
       },
       required: ['group'] as const,

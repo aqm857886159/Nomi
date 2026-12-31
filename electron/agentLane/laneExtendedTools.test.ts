@@ -31,14 +31,14 @@ describe('lane extended domain menu', () => {
   it('retains editing, production and media intents in the shared internal profile', () => {
     expect(modelFacingToolSpecs('internal').map(tool => tool.name)).toEqual(expect.arrayContaining(preserved))
   })
-  it('keeps the core catalog inside its count budget', () => {
+  it('keeps the initial menu inside the unchanged budget', () => {
     expect(LANE_TOOL_BUDGET).toBe(12)
     expect(LANE_MODEL_TOOL_CATALOG.length).toBeLessThan(LANE_TOOL_BUDGET)
   })
 })
 
 
-it('each domain tool belongs to one resident group', () => {
+it('every retained tool belongs to exactly one unlockable group', () => {
   const names = LANE_DEFERRED_TOOL_GROUPS.flatMap(group => group.toolNames)
   expect(new Set(names).size).toBe(names.length)
   expect(names.sort()).toEqual(LANE_DEFERRED_TOOL_CATALOG.map(tool => tool.name).sort())
