@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { shared } from '../content.mjs'
+import { withoutBreakMarks } from '../html-scan.mjs'
 import { loadSiteData } from './data.mjs'
 import { renderCollection, renderEffectGroup } from './prompts-pages.mjs'
 import { loadSkillReferences, renderReferenceSubpage, renderSkillMarkdown } from './skill-references.mjs'
@@ -95,7 +96,7 @@ test('中、英、日三语技能列表与详情页都按真实总数渲染，�
   assert.match(cameraZh, /Slow drift across an empty/)
 
   const evolink = siteData.collections.find((c) => c.id === 'evolink-gpt-image-2')
-  const collectionZh = renderCollection('zh-CN', runtimeFacts, evolink)
+  const collectionZh = withoutBreakMarks(renderCollection('zh-CN', runtimeFacts, evolink))
   assert.match(collectionZh, /电商主图：微缩景观护肤品广告/)
   assert.equal([...collectionZh.matchAll(/<h3>[^<]*<\/h3><p class="card-text">[^<]+<\/p>/g)].length, evolink.prompts.length, '每条都有中文说明')
   assert.match(collectionZh, /hyper-realistic miniature diorama/)

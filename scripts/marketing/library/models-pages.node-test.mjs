@@ -10,7 +10,8 @@ import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchm
 import { frontProblems, loadFront, splitEditorial } from './editorial.mjs'
 import { CHART_TEXT_PX } from './model-charts.mjs'
 import { renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
-import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
+import { modelMetaDescription, modelPages, renderModelDetail as renderDetail, specRows } from './models-pages.mjs'
+import { withoutBreakMarks } from '../html-scan.mjs'
 import { shared } from '../content.mjs'
 import { loadSiteData } from './data.mjs'
 import { rankWorksForLocale, resolveFactOwner, selectWorksForLocale } from './works.mjs'
@@ -22,6 +23,9 @@ const model = (facts = {}) => ({
   facts: { intents: ['text', 'single'], references: { image_ref: 2 }, resolutions: ['1080P', '4k'], aspectRatios: ['16:9'], durationSeconds: { min: 4, max: 12 }, audio: true, variants: [], ...facts },
 })
 const row = (rows, label) => rows.find(([name]) => name === label)?.[1]
+
+// 只管断行的记号不算字：比的是读者念到的那句话
+const renderModelDetail = (...args) => withoutBreakMarks(renderDetail(...args))
 
 test('meta description: an explicit description wins over the headline', () => {
   const editorial = { headline: '一句话定位，五十个字以内就够了。'.repeat(1), description: '这是专门写给搜索结果的描述，比一句话定位更完整，长度正好落在五十到一百六十个字符之间，说明这个模型是什么、适合谁。' }

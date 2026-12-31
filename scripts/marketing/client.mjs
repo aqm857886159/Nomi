@@ -13,6 +13,7 @@ export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } 
   if (filmFrames.length) {
     const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const allowLoops = !reduceMotion && !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches
+    const toggleOf = (frame) => frame.parentElement.querySelector(':scope > [data-loop-toggle]')
     const scrollToFrame = (frame) => {
       const target = frame.closest('section, article') || frame
       target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' })
@@ -40,6 +41,7 @@ export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } 
       if (posterSrc) player.poster = posterSrc
       player.setAttribute('aria-label', frame.getAttribute('aria-label') || '')
       frame.querySelector('video[data-film-loop]')?.remove()
+      toggleOf(frame)?.remove()
       delete frame.dataset.filmSrc
       frame.removeAttribute('role')
       frame.removeAttribute('tabindex')
@@ -85,10 +87,18 @@ export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } 
     if (allowLoops) {
       const loops = filmFrames.map((frame) => frame.querySelector('video[data-film-loop]')).filter(Boolean)
       const activateLoop = (loop) => {
-        if (!loop.isConnected) return
+        if (!loop.isConnected || loop.dataset.held) return
         if (loop.preload !== 'auto') {
           loop.preload = 'auto'
-          loop.addEventListener('playing', () => loop.classList.add('playing'), { once: true })
+          const toggle = toggleOf(loop.parentElement)
+          loop.addEventListener('playing', () => { loop.classList.add('playing'); toggle.hidden = false }, { once: true })
+          // 人按了暂停就一直停着，滚走再回来也不自己播
+          toggle.addEventListener('click', () => {
+            const held = !loop.dataset.held
+            if (held) { loop.dataset.held = '1'; loop.pause() } else { delete loop.dataset.held; loop.play().catch(() => {}) }
+            toggle.classList.toggle('is-held', held)
+            toggle.setAttribute('aria-label', held ? toggle.dataset.play : toggle.dataset.pause)
+          })
         }
         loop.play().catch(() => {})
       }

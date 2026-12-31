@@ -265,6 +265,10 @@ export const filmFrameCss = `
 .film-frame video.film-video { object-fit: contain; background: var(--bg-canvas); }
 .film-loop { opacity: 0; transition: opacity 400ms; }
 .film-loop.playing { opacity: 1; }
+.film-holder { position: relative; }
+.loop-toggle { position: absolute; right: var(--space-2); bottom: var(--space-2); padding: var(--space-3); }
+.loop-toggle[hidden], .loop-toggle > svg + svg, .loop-toggle.is-held > svg:first-child { display: none; }
+.loop-toggle.is-held > svg + svg { display: block; }
 `
 
 /** 价钱：三个例子的大数字、单价表（首页和价格页共用；金额只由 prices.mjs 渲染）。 */

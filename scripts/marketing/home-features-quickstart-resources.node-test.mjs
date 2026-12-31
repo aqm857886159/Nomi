@@ -89,6 +89,7 @@ test('the film slot only offers the promo film and loop once those files exist',
     assert.equal(loop?.src, shared.promoLoop[locale], `${locale}: the localized muted loop appears once it exists`)
     assert.equal(loop?.preload, 'none', `${locale}: the loop waits for the page to finish loading`)
     assert.match(present.match(/<video class="film-loop"[^>]*>/)[0], /\smuted\s+loop\s+playsinline\s/, `${locale}: the loop is muted, loops and plays inline`)
+    assert.equal(present.match(/<video class="film-loop"/g).length, present.match(/<button[^>]*data-loop-toggle/g)?.length, `${locale}: every looping picture has its own pause button`)
     const film = shared.promoFilm[locale]
     const watch = tagAttributes(present, 'a').find((link) => link.href === film)
     assert.equal(watch?.class, 'button', `${locale}: only the download button is filled`)

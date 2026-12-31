@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { contentByLocale } from '../../scripts/marketing/content.mjs'
-import { rootFromArgs } from '../../scripts/marketing/html-scan.mjs'
+import { readRelative, rootFromArgs } from '../../scripts/marketing/html-scan.mjs'
 import { libraryCopyByLocale } from '../../scripts/marketing/library/copy.mjs'
 
 // 官网三个库（模型库、提示词库、技能库）的静态合同：对样本页断言读者要看到的关键零件都在，中英两种语言各查一遍。
@@ -14,7 +14,7 @@ const root = rootFromArgs()
 const read = (relativePath) => {
   const file = path.join(root, relativePath)
   if (!fs.existsSync(file)) throw new Error(`MARKETING LIBRARIES FAIL: sample page is missing: ${relativePath}`)
-  return fs.readFileSync(file, 'utf8')
+  return readRelative(root, relativePath)
 }
 const expect = (value, message) => {
   if (!value) throw new Error(`MARKETING LIBRARIES FAIL: ${message}`)

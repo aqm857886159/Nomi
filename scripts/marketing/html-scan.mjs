@@ -28,7 +28,14 @@ export const NOT_FOUND_PAGE = 'marketing/404.html'
 export const isSkillReferenceSubpage = (file) => /^marketing\/skills\/[^/]+\/files\//.test(file)
 export const listIndexableHtmlFiles = (root = repoRoot) => listHtmlFiles(root).filter((file) => file !== NOT_FOUND_PAGE && !isSkillReferenceSubpage(file))
 
-export const readRelative = (root, relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8')
+/** 只管在哪儿断行的记号（typeset.mjs 写的 <wbr>、不断行空格、连字符，和一小截不断开的 span.turn）去掉，还原成读者念到的字。
+ *  找「页面上有没有这句话」之前都先过这一步：不然一句禁用的话夹个 <wbr> 就查不出来。 */
+export const withoutBreakMarks = (html) => html.replace(/<wbr>|\u2060/g, '').replaceAll('\u00a0', ' ').replace(/<span class="turn">([^<]*)<\/span>/g, '$1')
+
+export const readRelative = (root, relativePath) => {
+  const text = fs.readFileSync(path.join(root, relativePath), 'utf8')
+  return relativePath.endsWith('.html') ? withoutBreakMarks(text) : text
+}
 
 /** 是不是一个真实存在的文件（目录不算：`marketing/models` 是目录，`/models` 要落到 models.html）。 */
 export function isFile(root, relativePath) {
@@ -73,7 +80,7 @@ export const titleOf = (html) => {
 /** 第一个 <h1> 里读者看得见的字。 */
 export function h1TextOf(html) {
   const match = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(html)
-  return match ? decodeEntities(match[1].replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() : null
+  return match ? decodeEntities(withoutBreakMarks(match[1]).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim() : null
 }
 
 /** 每页 <script type="application/ld+json"> 里的原文（还没解析）。 */
@@ -83,7 +90,7 @@ export function jsonLdBlocks(html) {
 
 /** 页面上读者看得见的文字：去掉脚本、样式和标签，解开转义。 */
 export function visibleText(html) {
-  const bodyOnly = html.replace(/<head>[\s\S]*?<\/head>/i, ' ')
+  const bodyOnly = withoutBreakMarks(html).replace(/<head>[\s\S]*?<\/head>/i, ' ')
   return decodeEntities(
     bodyOnly
       .replace(/<script\b[\s\S]*?<\/script>/gi, ' ')

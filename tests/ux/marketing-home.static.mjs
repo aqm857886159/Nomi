@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 
 import { PRICE_ESTIMATE_LABELS, PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
 import { findPriceMentions, pageText, priceBlockProblems } from '../../scripts/check-site-pricing.mjs'
-import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
+import { readRelative, tagAttributes } from '../../scripts/marketing/html-scan.mjs'
 import { formatExpiry, groupQrExpiredForBuild } from '../../scripts/marketing/community-qr.mjs'
 import { homeShot, macFloorForElectron, shared } from '../../scripts/marketing/content.mjs'
 import { downloadUrls } from '../../scripts/marketing/downloads.mjs'
@@ -17,7 +17,7 @@ import { renderHomepage } from '../../scripts/marketing/template.mjs'
 // 下载直链、macOS 安全放行、无 JS 兜底、语言偏好、SEO、二维码与 README 同图这些功能/安全断言沿用旧版，不许放松。
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), 'utf8')
+const read = (relativePath) => readRelative(root, relativePath)
 const expect = (value, message) => {
   if (!value) throw new Error(`MARKETING HOME FAIL: ${message}`)
 }

@@ -105,5 +105,5 @@ export function typeset(html) {
   const lang = /<html\b[^>]*\blang="([a-z]+)/.exec(html)?.[1] ?? 'zh'
   return html
     .replace(/<table\b[\s\S]*?<\/table>/g, (table) => finishTable(table, lang))
-    .replace(/(<h([1-4])\b[^>]*>)([\s\S]*?)(<\/h\2>)/g, (_, open, level, inner, close) => `${open}${eachText(inner, (text, last) => breakAtWords(text, lang, last))}${close}`)
+    .replace(/(<h([1-4])\b[^>]*>)([\s\S]*?)(<\/h\2>)/g, (whole, open, level, inner, close) => (/\bvisually-hidden\b/.test(open) ? whole : `${open}${eachText(inner, (text, last) => breakAtWords(text, lang, last))}${close}`))
 }

@@ -49,7 +49,7 @@ function liveDemoAttrs(demo, locale, title) {
 function renderHero(content, shared, locale, poster, filmSrc, fileExists) {
   const hero = content.hero
   const loopSrc = typeof shared.promoLoop === 'string' ? shared.promoLoop : shared.promoLoop?.[locale]
-  const frame = renderFilmFrame({ poster, alt: hero.posterAlt, loopSrc, filmSrc: shared.promoFilm[locale], ariaLabel: hero.play, eager: true, fileExists })
+  const frame = renderFilmFrame({ poster, alt: hero.posterAlt, loopSrc, filmSrc: shared.promoFilm[locale], ariaLabel: hero.play, locale, eager: true, fileExists })
   return `<section class="page-hero home-hero centered" id="top">
   <div class="wrap">
     <h1 class="t-display">${lines(hero.titleLines)}</h1>
