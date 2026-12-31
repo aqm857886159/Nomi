@@ -13,11 +13,12 @@ const probeLocal = visibleMediaQueue(3)
  * 用途：拖入/上传的视频没有「生成参数时长」，clip 不能再钉死 5 秒——这里给出文件真实时长，
  * 写进 node.meta.videoDuration（buildClipFromGenerationNode 的时长真相键）。
  */
-export type VideoMetadata = { durationSeconds: number | null; aspectRatio: number | undefined }
+export type VideoMetadata = { durationSeconds: number | null; aspectRatio: number | undefined; dimensions?: { width: number; height: number } }
 
 export const readVideoMetadata = (url: string): Promise<VideoMetadata | null> => probeVideo(url, (video) => ({
   durationSeconds: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : null,
   aspectRatio: video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : undefined,
+  ...(video.videoWidth > 0 && video.videoHeight > 0 ? { dimensions: { width: video.videoWidth, height: video.videoHeight } } : {}),
 }))
 
 /** 这个视频播起来有没有声音。波形读不出来时用它分清「没有声轨」和「有声音但画不出来」；问不出来是 null。 */
@@ -66,22 +67,30 @@ export async function readVideoDurationSeconds(url: string): Promise<number | nu
   return (await readVideoMetadata(url))?.durationSeconds ?? null
 }
 
-/** Read the decoded image ratio without mounting a view or holding an insertion indefinitely. */
-export function readImageAspectRatio(url: string): Promise<number | undefined> {
-  if (typeof Image === 'undefined' || !url.trim()) return Promise.resolve(undefined)
+/** Read the decoded image size without mounting a view or holding an insertion indefinitely. */
+export function readImagePixelSize(url: string): Promise<{ width: number; height: number } | null> {
+  if (typeof Image === 'undefined' || !url.trim()) return Promise.resolve(null)
   return new Promise((resolve) => {
     const image = new Image()
-    const finish = (ratio?: number) => {
+    const finish = (size: { width: number; height: number } | null) => {
       clearTimeout(timer)
       image.onload = null
       image.onerror = null
       image.removeAttribute('src')
-      resolve(ratio)
+      resolve(size)
     }
-    const timer = setTimeout(() => finish(), 8000)
-    image.onload = () =>
-      finish(image.naturalWidth && image.naturalHeight ? image.naturalWidth / image.naturalHeight : undefined)
-    image.onerror = () => finish()
+    const timer = setTimeout(() => finish(null), 8000)
+    image.onload = () => {
+      const width = image.naturalWidth || image.width
+      const height = image.naturalHeight || image.height
+      finish(width && height ? { width, height } : null)
+    }
+    image.onerror = () => finish(null)
     image.src = url
   })
+}
+
+export async function readImageAspectRatio(url: string): Promise<number | undefined> {
+  const size = await readImagePixelSize(url)
+  return size ? size.width / size.height : undefined
 }
