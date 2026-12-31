@@ -1,3 +1,4 @@
+import { filmDurationHints } from "./generationPlanningParameters";
 import { resolveShotTaskKind, statedShotTaskKind, taskKindForModeId, type ShotTaskKindRefusal } from "../shared/generationShotKind";
 import { modelKindForTaskKind } from "../shared/capabilityModeManifest";
 import { resolveModelArchetype } from "../shared/modelArchetypes";
@@ -87,25 +88,38 @@ const LONG_FORM_TERMS = /(长视频|长片|完整视频|成片|多镜|分镜|剧
 // Keep the label as a boundary so a number on the preceding line cannot absorb the next line's prose.
 const NUMBERED_SCENE_HEADER = /^[^\S\r\n]*(scene|shot|场景|場景|镜头|鏡頭|分镜|分鏡)[^\S\r\n]*(?:#[^\S\r\n]*)?\d+[^\S\r\n]*$/gimu;
 // Ordinary amounts and units may wrap across lines.
-const DURATION_TOKEN = /(\d+(?:\.\d+)?)\s*(小时|小時|分钟|分(?![镜鏡])|秒|(?:h(?:ours?)?|min(?:ute)?s?|s(?:ec(?:ond)?s?)?)(?![a-z]))/iu;
+const DURATION_TOKEN = /(\d+(?:\.\d+)?)\s*(小时|小時|分钟|分(?![镜鏡])|秒|(?:h(?:ours?)?|min(?:ute)?s?|s(?:ec(?:ond)?s?)?)(?![a-z]))/giu;
 
 /** Parse a total video duration stated in a natural-language goal. */
 export function requestedVideoDurationSeconds(params: SemanticGenerationCandidateParams): number | undefined {
-  const explicit = [params.totalDurationSeconds, params.targetDurationSeconds].find((value) =>
-    typeof value === "number" && Number.isFinite(value) && value > 0,
-  );
-  if (typeof explicit === "number") return explicit;
+  return videoDurationIntent(params).total;
+}
+
+export function videoDurationIntent(params: SemanticGenerationCandidateParams) {
+  const totals = filmDurationHints(params);
+  if (new Set(totals).size > 1) refuseArgument("Conflicting totalDurationSeconds and targetDurationSeconds");
+  let total: number | undefined = totals[0];
+  let perShot: number | undefined;
   const prompt = [params.prompt, params.scriptText, params.goal]
     .map(text)
     .find((value) => value.length > 0) ?? "";
-  const match = prompt.replace(NUMBERED_SCENE_HEADER, "$1").match(DURATION_TOKEN);
-  if (!match) return undefined;
-  const amount = Number(match[1]);
-  if (!Number.isFinite(amount) || amount <= 0) return undefined;
-  const unit = match[2].toLowerCase();
-  if (unit === "小时" || unit === "小時" || unit.startsWith("h")) return amount * 3_600;
-  if (unit === "分钟" || unit === "分" || unit.startsWith("min")) return amount * 60;
-  return amount;
+  const source = prompt.replace(NUMBERED_SCENE_HEADER, "$1");
+  let fallback: number | undefined;
+  for (const match of source.matchAll(DURATION_TOKEN)) {
+    const before = source.slice(0, match.index);
+    const unit = match[2].toLowerCase();
+    const minutes = unit === "分钟" || unit === "分" || unit.startsWith("min");
+    const suffix = minutes ? source.slice(match.index! + match[0].length).match(/^\s*(\d+(?:\.\d+)?)\s*秒/u) : null;
+    const seconds = Number(match[1]) * (minutes ? 60 : /^(?:小|h)/u.test(unit) ? 3600 : 1) + Number(suffix?.[1] ?? 0);
+    if (!Number.isFinite(seconds) || seconds <= 0 || /\d\s*分(?:钟)?\s*$/u.test(before)) continue;
+    if (/(?:每(?:个)?(?:镜头?|段)|单镜头?|每个片段|(?:each|per) shot)\s*(?:时长)?\s*$/iu.test(before)) {
+      perShot ??= seconds;
+      continue;
+    }
+    if (/(?:共计?|总(?:计|时长)?|全片|total)\s*[:：]?\s*$/iu.test(before)) total ??= seconds;
+    fallback ??= seconds;
+  }
+  return { total: total ?? fallback, perShot };
 }
 
 /**

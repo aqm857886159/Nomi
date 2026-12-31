@@ -1,4 +1,4 @@
-import { iterateProjectAssets } from '../assets/assetReferenceIdentity';
+import { checkedAssetIdentity, iterateProjectAssets } from '../assets/assetReferenceIdentity';
 import type { GenerationReference } from '../shared/agentCapabilities/generationPlanSchemas';
 import { listProjectAssets, resolveProjectAssetReferenceIdentity } from '../assets/projectAssetStore';
 
@@ -8,12 +8,19 @@ import { listProjectAssets, resolveProjectAssetReferenceIdentity } from '../asse
 
 type IndexedAsset = { id: string; data: Record<string, unknown> };
 export type SpendReferenceAssets = Readonly<{
+  prepare?: typeof prepareReferenceIdentities;
   list: (projectId: string) => readonly IndexedAsset[];
   identity: (projectId: string, assetId: string) => Readonly<{ contentHash: string; version: number }> | undefined;
 }>;
 export const projectSpendReferenceAssets: SpendReferenceAssets = {
+  prepare: prepareReferenceIdentities,
   list: projectId => [...iterateProjectAssets(cursor => listProjectAssets({ projectId, limit: 500, cursor }))],
-  identity: resolveProjectAssetReferenceIdentity,
+  identity: (projectId, id) => {
+    for (const asset of iterateProjectAssets(cursor => listProjectAssets({ projectId, limit: 500, cursor }))) {
+      if (asset.id === id) return checkedAssetIdentity(asset);
+    }
+    return undefined;
+  },
 };
 
 /** Read-only URL projection; validates the pinned version against the existing asset index. */
@@ -22,4 +29,9 @@ export function resolveIndexedReferencePreview(projectId: string, reference: Gen
   const asset = assets.list(projectId).find(value => value.id === reference.assetId);
   if (!identity || identity.contentHash !== reference.contentHash || identity.version !== reference.version || typeof asset?.data.url !== 'string') throw new Error('storyboard_reference_asset_unavailable');
   return asset.data.url;
+}
+
+/** Resolve before synchronous canvas projection, including after reopening a project. */
+export async function prepareReferenceIdentities(projectId: string, references: readonly GenerationReference[]) {
+  for (const id of new Set(references.map(ref => ref.assetId))) await resolveProjectAssetReferenceIdentity(projectId, id);
 }

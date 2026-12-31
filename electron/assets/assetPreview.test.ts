@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { probeMediaMetadata } from "../export/mediaProbe";
 import type { AssetRequestProgress } from "../shared/assets/assetLocalizationEvent";
-import { attachStoredAssetPreview, createStoredAssetPreview, pixelFormatHasAlpha, PREVIEW_LONG_EDGE_PX } from "./assetPreview";
+import { readMemoryPreview, isStoredAssetPreviewPath, attachStoredAssetPreview, createStoredAssetPreview, pixelFormatHasAlpha, PREVIEW_LONG_EDGE_PX } from "./assetPreview";
 import { readAssetSidecarMeta } from "./assetSidecar";
 
 vi.mock("./assetEvents", () => ({ broadcastAssetsUpdated: vi.fn(), broadcastAssetLocalizationStarted: vi.fn(), broadcastAssetImportProgress: vi.fn() }));
@@ -95,7 +95,7 @@ describe("createStoredAssetPreview", () => {
     const source = path.join(dir, "big.jpg");
     fs.writeFileSync(source, BIG_JPEG);
     const preview = await createStoredAssetPreview(source, "image/jpeg");
-    expect(preview.previewPath).toBe(path.join(dir, "big.preview.jpg"));
+    expect(preview.previewPath).toBe(path.join(dir, "big.jpg.preview.jpg"));
     expect(preview).toMatchObject({ width: 1600, height: 900 });
     expect(fs.readFileSync(source)).toEqual(BIG_JPEG);
     expect((await probeMediaMetadata(preview.previewPath!)).width).toBe(PREVIEW_LONG_EDGE_PX);
@@ -106,7 +106,7 @@ describe("createStoredAssetPreview", () => {
     const source = path.join(dir, "cutout.png");
     fs.writeFileSync(source, BIG_RGBA_PNG);
     const preview = await createStoredAssetPreview(source, "image/png");
-    expect(preview.previewPath).toBe(path.join(dir, "cutout.preview.png"));
+    expect(preview.previewPath).toBe(path.join(dir, "cutout.png.preview.png"));
     expect(pixelFormatHasAlpha((await probeMediaMetadata(preview.previewPath!)).pixelFormat)).toBe(true);
   });
 
@@ -125,7 +125,7 @@ describe("createStoredAssetPreview", () => {
     const source = path.join(dir, "clip.mp4");
     fs.writeFileSync(source, CLIP_MP4);
     const preview = await createStoredAssetPreview(source, "video/mp4");
-    expect(preview.previewPath).toBe(path.join(dir, "clip.preview.jpg"));
+    expect(preview.previewPath).toBe(path.join(dir, "clip.mp4.preview.jpg"));
     expect(preview).toMatchObject({ width: 1280, height: 720 });
     expect(preview.durationSeconds).toBeGreaterThan(0.5);
     expect((await probeMediaMetadata(preview.previewPath!)).width).toBe(PREVIEW_LONG_EDGE_PX);
@@ -157,18 +157,18 @@ describe("attachStoredAssetPreview", () => {
     const record = storedRecord(makeTempDir(), "render.jpg", BIG_JPEG, "image/jpeg");
     const attached = await attachStoredAssetPreview(record);
     expect(attached.data).toMatchObject({
-      thumbnailRelativePath: "assets/generated/render.preview.jpg",
-      thumbnailUrl: "nomi-local://asset/project-1/assets/generated/render.preview.jpg",
+      thumbnailRelativePath: "assets/generated/render.jpg.preview.jpg",
+      thumbnailUrl: "nomi-local://asset/project-1/assets/generated/render.jpg.preview.jpg",
       width: 1600,
       height: 900,
     });
-    expect(readAssetSidecarMeta(record.data.absolutePath)).toMatchObject({ thumbnailRelativePath: "assets/generated/render.preview.jpg", width: 1600, height: 900 });
+    expect(readAssetSidecarMeta(record.data.absolutePath)).toMatchObject({ thumbnailRelativePath: "assets/generated/render.jpg.preview.jpg", width: 1600, height: 900 });
   });
 
   it("reuses the sidecar registration on the second call instead of re-encoding", async () => {
     const record = storedRecord(makeTempDir(), "render.jpg", BIG_JPEG, "image/jpeg");
     const first = await attachStoredAssetPreview(record);
-    const previewPath = path.join(path.dirname(record.data.absolutePath), "render.preview.jpg");
+    const previewPath = path.join(path.dirname(record.data.absolutePath), "render.jpg.preview.jpg");
     const mtime = fs.statSync(previewPath).mtimeMs;
     const second = await attachStoredAssetPreview(record);
     expect(second.data.thumbnailRelativePath).toBe(first.data.thumbnailRelativePath);
@@ -487,17 +487,37 @@ describe("import boundaries derive the same preview", () => {
     const record = (await importLocalFile({ projectId: project.id, bytes: BIG_RGBA_PNG, fileName: "photo.png", contentType: "image/png" })) as {
       data: { url: string; thumbnailUrl?: string; width?: number; height?: number };
     };
-    expect(record.data.thumbnailUrl).toMatch(/photo\.preview\.png$/);
+    expect(record.data.thumbnailUrl).toMatch(/photo\.png\.preview\.png$/);
     expect(record.data.thumbnailUrl).not.toBe(record.data.url);
     expect(record.data).toMatchObject({ width: 1600, height: 900 });
     const video = (await importLocalFile({ projectId: project.id, bytes: CLIP_MP4, fileName: "clip.mp4", contentType: "video/mp4" })) as {
       data: { url: string; thumbnailUrl?: string; durationSeconds?: number };
     };
-    expect(video.data.thumbnailUrl).toMatch(/clip\.preview\.jpg$/);
+    expect(video.data.thumbnailUrl).toMatch(/clip\.mp4\.preview\.jpg$/);
     expect(video.data.durationSeconds).toBeGreaterThan(0.5);
     // 预览是派生物，不进素材库列表；源两份都在。
     const listed = listProjectAssets({ projectId: project.id }).items.map((item) => item.name);
     expect(listed.some((name) => name.includes(".preview."))).toBe(false);
     expect(listed).toEqual(expect.arrayContaining(["photo.png", "clip.mp4"]));
   });
+});
+
+it("keeps preview-named originals visible and gives each video its own poster", async () => {
+  const dir = makeTempDir();
+  expect(isStoredAssetPreviewPath(path.join(dir, "campaign.preview.final.mp4"))).toBe(false);
+  const files = ["shot.mp4", "shot.mov"].map(name => path.join(dir, name));
+  for (const file of files) fs.writeFileSync(file, CLIP_MP4);
+  const posters = await Promise.all(files.map(file => createStoredAssetPreview(file, "video/mp4")));
+  expect(posters.map(p => p.previewPath)).toEqual(files.map(file => file + ".preview.jpg"));
+  for (const poster of posters) expect(isStoredAssetPreviewPath(poster.previewPath!)).toBe(true);
+});
+
+it("retries an unchanged file after a transient probe failure", async () => {
+  const file = path.join(makeTempDir(), "try.jpg");
+  fs.writeFileSync(file, BIG_JPEG);
+  const probe = vi.spyOn(await import("../export/mediaProbe"), "probeMediaMetadata").mockRejectedValueOnce(new Error("busy"));
+  try {
+    expect((await readMemoryPreview(file, "image/jpeg")).previewState).toBe("missing");
+    expect((await readMemoryPreview(file, "image/jpeg")).previewState).toBe("ready");
+  } finally { probe.mockRestore(); }
 });

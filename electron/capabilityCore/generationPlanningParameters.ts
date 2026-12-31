@@ -66,3 +66,10 @@ export function generationPlanningHintType(key: string): ParameterField["type"] 
     ? (GENERATION_PLANNING_HINTS as Record<string, ParameterField["type"]>)[key]
     : undefined;
 }
+
+export function filmDurationHints(params: Record<string, unknown>) {
+  const nested = params.parameters;
+  return [params, ...(nested && typeof nested === "object" ? [nested as Record<string, unknown>] : [])]
+    .flatMap(fields => [fields.totalDurationSeconds, fields.targetDurationSeconds])
+    .filter((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0);
+}

@@ -25,5 +25,6 @@ export type ProjectAgentAttachmentRef = Readonly<{
  * `gone` = 索引读通了、里面没有它；`unread` = 索引或文件没读成，不知道它还在不在。
  */
 export type ProjectAgentAttachmentResolution =
-  | (ProjectAgentAttachmentRef & Readonly<{ missing?: undefined }>)
+  // 历史与消息组装只读展示字段。需要内容身份的调用另做流式校验，完整 Ref 仍必须带哈希。
+  | (Omit<ProjectAgentAttachmentRef, "contentHash"> & Readonly<{ contentHash?: string; missing?: undefined }>)
   | Readonly<ProjectAgentAttachmentClaim & { missing: "gone" | "unread" }>;

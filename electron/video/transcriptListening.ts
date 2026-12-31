@@ -25,7 +25,7 @@ const LONGEST_NAME = 12;
 /** 「约多久」的下载网速假设（字节/秒），只用来给创作者一个量级。 */
 const ASSUMED_DOWNLOAD_BYTES_PER_SECOND = 5_000_000;
 
-type Job = { name: string; done: Promise<TranscribeVideoOutcome>; startedAt: number; expectedSeconds: number; /** 正在下载识别文件：下到哪了。 */ download?: string; settled?: TranscribeVideoOutcome | Error; stop: AbortController; /** 助手也要这份稿：剪辑页按「停」不许把它停掉。 */ forAssistant: boolean };
+type Job = { name: string; done: Promise<TranscribeVideoOutcome>; startedAt: number; expectedSeconds: number; /** 正在下载识别文件：下到哪了。 */ download?: string; settled?: TranscribeVideoOutcome | Error; stop: AbortController; /** 助手也要这份稿：剪辑页按「停」不许把它停掉。 */ forAssistant: boolean; consumers: Set<symbol> };
 
 const jobs = new Map<string, Job>();
 const inflight = new Set<Job>();
@@ -60,7 +60,7 @@ function start(projectId: string, asset: ProjectMediaAsset, key: string, seconds
   // 面板上只有一行宽：名字太长会把「还要多久」挤出去。
   const title = [...asset.title];
   const name = title.length > LONGEST_NAME ? `${title.slice(0, LONGEST_NAME).join("")}…` : asset.title;
-  const job = { name, startedAt: Date.now(), expectedSeconds: seconds, stop: new AbortController(), forAssistant: false } as Job;
+  const job = { name, startedAt: Date.now(), expectedSeconds: seconds, stop: new AbortController(), forAssistant: false, consumers: new Set<symbol>() } as Job;
   job.done = transcribeVideo({
     projectId,
     videoUrl: urlOf(asset),
@@ -132,6 +132,8 @@ export async function listenToProjectAsset(input: {
   // 估的时间过了就不再报数：停在「约还要 5 秒」几分钟是在骗人。
   const secondsLeft = (current: Job) => Math.max(0, Math.round(current.expectedSeconds - (Date.now() - current.startedAt) / 1000));
   const running = job;
+  const consumer = Symbol();
+  running.consumers.add(consumer);
   const line = () => {
     const seconds = secondsLeft(running);
     return seconds > 0 ? desktopT("localSpeech.listening", { name: running.name, seconds }) : desktopT("localSpeech.listeningLonger", { name: running.name });
@@ -148,13 +150,19 @@ export async function listenToProjectAsset(input: {
         // 从进函数算起：量时长在忙机器上也要花几秒，不能叠在工具自己的时限上。
         if (!input.clipUrl) timer = setTimeout(resolve, Math.max(0, (input.waitMs ?? LISTEN_WAIT_MS) - (Date.now() - enteredAt)));
         onAbort = () => {
-          if (input.clipUrl && !running.forAssistant) { running.stop.abort(); jobs.delete(key); }
+          running.consumers.delete(consumer);
+          if (!running.consumers.size && !running.forAssistant && jobs.get(key) === running) {
+            jobs.delete(key);
+            running.stop.abort();
+          }
           resolve();
         };
-        input.signal?.addEventListener("abort", onAbort, { once: true });
+        if (input.signal?.aborted) onAbort();
+        else input.signal?.addEventListener("abort", onAbort, { once: true });
       }),
     ]);
   } finally {
+    running.consumers.delete(consumer);
     clearInterval(ticker);
     if (timer) clearTimeout(timer);
     if (onAbort) input.signal?.removeEventListener("abort", onAbort);

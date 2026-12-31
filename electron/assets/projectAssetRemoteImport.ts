@@ -99,7 +99,8 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
       context.assertCurrent();
     }
     if (existing) {
-      const identity = assetIdentityOf(existing);
+      const identity = await assetIdentityOf(existing);
+      context.assertCurrent();
       if (!identity) throw new Error("project_agent_attachment_invalid");
       return { ...existing, data: { ...existing.data, ...identity } };
     }

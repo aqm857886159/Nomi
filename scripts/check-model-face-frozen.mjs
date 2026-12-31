@@ -29,7 +29,7 @@ import path from 'node:path'
 
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { importLocal, repoRoot } from './lib/repoPaths.mjs'
-import { assemblyProblems, captureModelFace, entryProblems, MODEL_FACE_DIR, readModelFaceBaseline, rosterProblems, writeModelFaceEntries } from './model-face-snapshot.mjs'
+import { captureMcpFace, writeMcpFace, assemblyProblems, captureModelFace, entryProblems, MODEL_FACE_DIR, readModelFaceBaseline, rosterProblems, writeModelFaceEntries } from './model-face-snapshot.mjs'
 
 const VERBS_DIR = 'electron/shared/agentCapabilities/verbs'
 const UPDATE = 'pnpm exec tsx scripts/check-model-face-frozen.mjs --update-baseline'
@@ -82,13 +82,16 @@ if (roster.length > 0) {
   ])
 }
 
+const mcp = await captureMcpFace()
 if (process.argv.includes('--update-baseline')) {
+  writeMcpFace(repoRoot, baseline.order, mcp)
   writeModelFaceEntries(repoRoot, tools)
   console.log(`✅ 已重算模型面基线（${tools.length} 个动词）。PR 正文里逐条写清模型看到的什么变了、为什么。`)
   process.exit(0)
 }
 
 const changed = entryProblems(baseline.entries, tools)
+if (JSON.stringify(baseline.mcp) !== JSON.stringify(mcp)) changed.push('MCP tools/list 名称、顺序、描述或 inputSchema 变化')
 if (changed.length > 0) {
   fail(`模型看到的工具面变了（${changed.length} 处）：`, changed, [
     '这不是自动就该放行的事：模型面上多一个必填字段，就是多一个模型可能根本填不出来的值。',

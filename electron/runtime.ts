@@ -144,7 +144,7 @@ export type TaskResult = import("./tasks/taskResultReading").TaskTelemetryFields
 /** 受理一个异步任务：写工作缓存 + 记账本（单一入口，所有 admit 点同源，防漏记）。 */
 export function admitTask(id: string, entry: CachedTask): void {
   taskCache.set(id, entry);
-  markTaskAdmitted(id);
+  markTaskAdmitted(id, entry);
 }
 
 // 可执行模型解析下沉到 catalog/executableModel（R12 净减）；re-export 保住 textTaskRunner/taskResultQuery 既有 import 面。

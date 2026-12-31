@@ -37,7 +37,8 @@ import { landingThatBinds } from "./landFirstTestUtils";
 
 const PROJECT = "project-1";
 const RUN = "op-pause";
-const now = () => "2026-10-07T00:00:00.000Z";
+let clock = Date.parse("2026-10-07T00:00:00.000Z");
+const now = () => new Date(clock).toISOString();
 const roots: string[] = [];
 
 type Repository = ReturnType<typeof createProductionRunRepository>;
@@ -118,7 +119,7 @@ function schedulerFor(root: string, repository: Repository, provider: Generation
     now,
   });
   // 观察窗压到 10ms、等待不真睡：慢供应商「一趟驱动歇下、过会儿再踢」的那条路，一格一格地走。
-  return createMultiShotBatchScheduler({ repository, landShots: landingThatBinds(repository), submission, projectId: PROJECT, runId: RUN, now, sleep: async () => {}, options: { pollHorizonMs: 10 } });
+  return createMultiShotBatchScheduler({ repository, landShots: landingThatBinds(repository), submission, projectId: PROJECT, runId: RUN, now, sleep: async ms => { clock += ms; }, options: { pollHorizonMs: 3000 } });
 }
 
 function pressPause(repository: Pick<Repository, "read" | "execute">): ProductionRun {

@@ -9,16 +9,7 @@ import { createAssetProbe, resolveWorkspaceReadFile, workspaceProjectOriginalFil
 import type { WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 export type { WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 
-// 第 1 组 = URL 自带的项目 id（素材归谁由 URL 说了算，见 src/media/nomiLocalAssetUrl.ts），第 2 组 = 项目内相对路径。
-const LOCAL_ASSET_RE = /nomi-local:\/\/asset\/([^/"'\s]+)\/([^"'\s]+)/g;
-
-function decodeSegment(value: string): string {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
-  }
-}
+import { readLocalAssetAddress } from "../assets/assetPaths";
 
 /**
  * 这个文件夹**自己的**素材引用（相对路径）。
@@ -28,11 +19,17 @@ function decodeSegment(value: string): string {
  * 同步本文件夹既不搬它们、也不该为它们报「缺素材」——2026-09-24 用户反馈：把别的项目的素材拖进来后，
  * 这些引用被拿去本文件夹下找，全数判成缺失，项目库随即拦住「继续创作」，项目再也进不去。
  */
-export function workspaceAssetReferences(manifestText: string, projectId: string): Map<string, string> {
+export function workspaceAssetReferences(manifestText: unknown, projectId: string): Map<string, string> {
   const paths = new Map<string, string>();
-  for (const match of manifestText.matchAll(LOCAL_ASSET_RE)) {
-    if (decodeSegment(match[1]) !== projectId) continue;
-    paths.set(match[0], match[2].split("/").map(decodeSegment).join("/"));
+  const pending: unknown[] = [typeof manifestText === "string" ? JSON.parse(manifestText) : manifestText];
+  while (pending.length) {
+    const value = pending.pop();
+    if (value && typeof value === "object") {
+      for (const child of Object.values(value)) pending.push(child);
+    } else if (typeof value === "string") {
+      const address = readLocalAssetAddress(value);
+      if (address?.projectId === projectId) paths.set(value, address.relativePath);
+    }
   }
   return paths;
 }
@@ -87,7 +84,7 @@ export async function inspectWorkspaceSync(
     || expected.revision !== observedRevision || expected.contentHash !== hash));
   const own = changed && raw.id === projectId && expected?.pending?.contentHash === hash
     && expected.pending.revision === observedRevision;
-  const references = [...new Set(workspaceAssetReferences(manifest, projectId).values())];
+  const references = [...new Set(workspaceAssetReferences(raw, projectId).values())];
   const probe = await createAssetProbe(rootPath);
   const presence = await Promise.all(references.map((relativePath) => ASSET_PROBE_LIMIT(() => probe(relativePath))));
   const missingAssetCount = presence.filter(({ state }) => state !== "present").length;

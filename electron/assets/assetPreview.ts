@@ -39,7 +39,17 @@ const FFMPEG_PREVIEW_TIMEOUT_MS = 60_000;
 const VIDEO_POSTER_SEEK_SECONDS = 0;
 
 export function isStoredAssetPreviewPath(absolutePath: string): boolean {
-  return path.basename(absolutePath).includes(PREVIEW_MARKER);
+  const match = /^(.*)\.preview\.(?:png|jpg)$/u.exec(path.basename(absolutePath));
+  if (!match || !path.isAbsolute(absolutePath) || fs.existsSync(absolutePath + ".meta")) return false;
+  const dir = path.dirname(absolutePath);
+  const owner = path.join(dir, match[1]);
+  if (fs.statSync(owner, { throwIfNoEntry: false })?.isFile()) return true;
+  // Legacy names dropped the extension. Only an owner's sidecar can identify those.
+  return fs.readdirSync(dir).some(name => {
+    if (!name.endsWith(".meta") || path.parse(name.slice(0, -5)).name !== match[1]) return false;
+    const thumbnail = readAssetSidecarMeta(path.join(dir, name.slice(0, -5))).thumbnailRelativePath;
+    return typeof thumbnail === "string" && path.basename(thumbnail) === path.basename(absolutePath);
+  });
 }
 
 /** ffprobe pix_fmt 里带 alpha 通道的一族：rgba/bgra/argb/abgr、ya8/ya16、yuva*、gbrap*、pal8（调色板可带透明）。 */
@@ -62,13 +72,9 @@ function previewScaleFilter(): string {
   return `scale='if(gt(iw,ih),min(iw,${edge}),-2)':'if(gt(iw,ih),-2,min(ih,${edge}))'`;
 }
 
-function ensureDirFor(filePath: string): void {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-}
-
 function previewPathFor(absolutePath: string, extension: "png" | "jpg"): string {
   const parsed = path.parse(absolutePath);
-  return path.join(parsed.dir, `${parsed.name}${PREVIEW_MARKER}${extension}`);
+  return path.join(parsed.dir, `${parsed.base}${PREVIEW_MARKER}${extension}`);
 }
 
 let pendingPreviewSeq = 0;
@@ -206,9 +212,11 @@ export async function createStoredAssetPreview(
   if (kind === "image" && (!probe.width || !probe.height || Math.max(probe.width, probe.height) <= PREVIEW_LONG_EDGE_PX)) {
     return { ...dimensions };
   }
-  if (options.previewOwnerPath) ensureDirFor(options.previewOwnerPath);
+  if (options.previewOwnerPath) await fs.promises.mkdir(path.dirname(options.previewOwnerPath), { recursive: true });
   const previewPath = previewPathFor(options.previewOwnerPath || absolutePath, previewExtensionFor(kind, probe));
-  if (fs.existsSync(previewPath)) return { previewPath, ...dimensions, ...duration };
+  if (await fs.promises.lstat(previewPath).catch(() => null)) {
+    return isStoredAssetPreviewPath(previewPath) ? { previewPath, ...dimensions, ...duration } : { ...dimensions, ...duration };
+  }
   // ffmpeg 只写这一次自己的临时文件；成功后才发布成正式预览名（见 pendingPreviewPathFor）。
   const pendingPath = pendingPreviewPathFor(previewPath);
   const args = kind === "video"
@@ -225,7 +233,7 @@ export async function createStoredAssetPreview(
     if (!signal?.aborted) logWarn("assets", "asset-preview-failed", { absolutePath }, error);
   }
   // 失败或被取消：只删这一次自己的临时文件，绝不碰正式预览（它可能是别的请求刚发布的）。
-  try { fs.rmSync(pendingPath, { force: true }); } catch { /* non-fatal */ }
+  await fs.promises.rm(pendingPath, { force: true }).catch(() => undefined);
   throwIfCancelled(signal);
   return { ...dimensions, ...duration };
 }
@@ -260,7 +268,7 @@ export async function readMemoryPreview(absolutePath: string, contentType: strin
       };
     });
     throwIfCancelled(signal);
-    memoryPreviews.set(key, preview);
+    if (preview.previewState !== "missing") memoryPreviews.set(key, preview);
     return preview;
   });
 }
@@ -317,7 +325,9 @@ export async function attachStoredAssetPreview<T>(record: T, prepared?: StoredAs
   const cachedHeight = typeof sidecar.height === "number" ? sidecar.height : undefined;
   const durationSeconds = typeof sidecar.durationSeconds === "number" ? sidecar.durationSeconds : undefined;
   // 预览永远与源同目录：只认「源旁边那份」，不信 sidecar 里可能过期的目录。
-  if (cachedThumbnail && fs.existsSync(path.join(path.dirname(absolutePath), path.basename(cachedThumbnail)))) {
+  const cachedPath = path.join(path.dirname(absolutePath), path.basename(cachedThumbnail));
+  if (cachedThumbnail && cachedPath.startsWith(absolutePath + PREVIEW_MARKER) && isStoredAssetPreviewPath(cachedPath)
+    && (await fs.promises.lstat(cachedPath).catch(() => null))?.isFile()) {
     return withPreviewFields(record, projectId, { thumbnailRelativePath: cachedThumbnail, width: cachedWidth, height: cachedHeight, durationSeconds, ...(visual ? { previewState: "ready" as const } : {}) });
   }
   if (mediaKind === "audio" && durationSeconds) return withPreviewFields(record, projectId, { durationSeconds });
@@ -379,6 +389,7 @@ function adoptPreparedPreview(absolutePath: string, prepared?: StoredAssetPrevie
   const extension = path.extname(scratchPath).slice(1).toLowerCase() === "png" ? "png" : "jpg";
   const previewPath = previewPathFor(absolutePath, extension);
   try {
+    if (fs.existsSync(previewPath) && !isStoredAssetPreviewPath(previewPath)) return null;
     renameSyncWithRetry(scratchPath, previewPath);
     return { ...prepared, previewPath };
   } catch (error) {

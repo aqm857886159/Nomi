@@ -169,10 +169,12 @@ describe('exportTimelineToMp4', () => {
     const pending = outcome(run({ signal: controller.signal }))
     await vi.waitFor(() => expect(exports.startJob).toHaveBeenCalled())
     controller.abort()
-    opened({ jobId: 'job-early' })
+    const { preparationId } = exports.startJob.mock.calls[0][0]
+    expect(exports.cancel).toHaveBeenCalledExactlyOnceWith(preparationId)
+    opened({ jobId: preparationId })
 
     expect(isExportCancelledError(await pending)).toBe(true)
-    expect(exports.cancel).toHaveBeenCalledExactlyOnceWith('job-early')
+    expect(exports.cancel).toHaveBeenCalledExactlyOnceWith(preparationId)
     expect(exports.waitForResult).not.toHaveBeenCalled()
   })
 

@@ -8,7 +8,7 @@ import { createProject } from "../projects/repository";
 import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
 import { ExportCancelledError, ExportFailedError } from "../shared/contracts/exportTypes";
 import type { ExportJobProjectIdentity } from "./exportJobManager";
-import { abortAllActiveExports, executeProductionRunExport, getExportJobStatus, listExportJobs, startExportJob, waitForExportJob } from "./exportJobs";
+import { cancelExportJob, abortAllActiveExports, executeProductionRunExport, getExportJobStatus, listExportJobs, startExportJob, waitForExportJob } from "./exportJobs";
 import { MediaProbeError, probeMediaMetadata, type MediaProbeMetadata } from "./mediaProbe";
 import { renderFilm, type RenderFilmOptions } from "./renderFilm";
 
@@ -222,16 +222,19 @@ describe("successful probes export exactly as before", () => {
 });
 
 describe("cancel while probing", () => {
-  it("ends as a cancel — not as an unreadable file — when the app aborts exports mid-probe", async () => {
+  it.each(["app", "user"])("stops probing on %s cancellation", async (by) => {
     vi.mocked(probeMediaMetadata).mockImplementation((_path, options) => new Promise((_resolve, reject) => {
       // 与真实链路同形：runBoundedProcess 被中止 → MediaProbeError("probe_failed", "ffprobe process cancelled")。
       options?.signal?.addEventListener("abort", () => reject(new MediaProbeError("probe_failed", "ffprobe process cancelled")), { once: true });
     }));
 
-    const pending = startExportJob({ projectId: PROJECT_ID, manifest: manifestWith("video", "long-take.mp4"), outputName: "out" })
+    const preparationId = crypto.randomUUID();
+    const binding = await identity();
+    const pending = startExportJob({ preparationId, projectId: PROJECT_ID, manifest: manifestWith("video", "long-take.mp4"), outputName: "out" }, binding)
       .then((result) => result, (error: unknown) => error);
     await vi.waitFor(() => expect(probeMediaMetadata).toHaveBeenCalledTimes(1));
-    expect(abortAllActiveExports()).toBe(1);
+    if (by === "app") expect(abortAllActiveExports()).toBe(1);
+    else await cancelExportJob(binding, preparationId);
     const outcome = await pending;
 
     expect(outcome).toBeInstanceOf(ExportCancelledError);

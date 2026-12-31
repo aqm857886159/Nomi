@@ -37,6 +37,10 @@ test('这道门岗进了 contracts 档，不是一个没人跑的脚本', () => 
 })
 
 const MUTATIONS = [
+  ['仅改变 MCP 聚合描述', [
+    ['electron/shared/agentCapabilities/modelFacingTools.ts',
+      'description: mcpToolDescription(contract, specs),', 'description: "changed",'],
+  ], /MCP/],
   ['宿主分支新长出一个必填字段，顺着投影流到模型脸上（原型那次全绿的那条）', [
     ['electron/shared/agentCapabilities/exportCapabilities.ts',
       "const exportJobPiInputSchema = z.strictObject({ jobId: exportJobIdSchema, domain: z.literal('export').optional() });",

@@ -21,7 +21,7 @@ export interface LaneIpcDependencies {
   updateModel?(event: IpcMainInvokeEvent, model: unknown, workspace: LaneWorkspaceHandle): Promise<void>
   configure(event: IpcMainInvokeEvent, request: unknown, workspace: LaneWorkspaceHandle): Promise<void>
   receipt(event: IpcMainInvokeEvent, request: unknown, workspace: LaneWorkspaceHandle): Omit<Extract<LaneDesktopResult, { ok: true }>, 'ok'>
-  restoreInput(workspace: LaneWorkspaceHandle, input: readonly import('../shared/agentLane/laneContracts').LaneDraftInput[]): readonly LaneRestoredDesktopInput[]
+  restoreInput(workspace: LaneWorkspaceHandle, input: readonly import('../shared/agentLane/laneContracts').LaneDraftInput[]): readonly LaneRestoredDesktopInput[] | Promise<readonly LaneRestoredDesktopInput[]>
   singleShot(event: IpcMainInvokeEvent, request: unknown, signal: AbortSignal): Promise<LaneWorkspaceProjection['active']>
 }
 
@@ -89,9 +89,9 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
     }
   }
 
-  function desktopOutcome(workspace: LaneWorkspaceHandle, outcome: LaneCommandOutcome): LaneDesktopResult {
+  async function desktopOutcome(workspace: LaneWorkspaceHandle, outcome: LaneCommandOutcome): Promise<LaneDesktopResult> {
     return { ok: true, ...outcome,
-      ...(outcome.restoredInput ? { restoredInput: dependencies.restoreInput(workspace, outcome.restoredInput) } : {}),
+      ...(outcome.restoredInput ? { restoredInput: await dependencies.restoreInput(workspace, outcome.restoredInput) } : {}),
     }
   }
 

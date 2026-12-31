@@ -553,7 +553,7 @@ describe("P4 S6 J2 — single-shot rework over a real loopback vendor", () => {
 describe("P4 slow provider — the batch waits (not spins) and still materializes", () => {
   /** Server-side state the provider keeps across scheduler "restarts" (like the real vendor does). */
   function slowVendorState() {
-    return { submittedAt: new Map<string, number>(), queries: { count: 0 } };
+    return { times: new Map<string, number[]>(), submittedAt: new Map<string, number>(), queries: { count: 0 } };
   }
 
   /** Loopback vendor variant whose query stays "processing" until `processingMs` of VIRTUAL time pass. */
@@ -570,6 +570,7 @@ describe("P4 slow provider — the batch waits (not spins) and still materialize
         return { providerTaskId: json.data[0].task_id, raw: json };
       },
       query: async (providerTaskId) => {
+        state.times.set(providerTaskId, [...state.times.get(providerTaskId) ?? [], clock]);
         state.queries.count += 1;
         const startedAt = state.submittedAt.get(providerTaskId) ?? clock;
         const done = clock - startedAt >= processingMs;
@@ -616,6 +617,9 @@ describe("P4 slow provider — the batch waits (not spins) and still materialize
       // …at a bounded backoff cadence (3s→15s cap ⇒ ~11 rounds × 2 units + 2 dispatch polls ≈ 24),
       // nowhere near a spin (the old loop burned 32 queries/unit instantly and still failed).
       expect(state.queries.count).toBeLessThan(30);
+      for (const times of state.times.values()) {
+        for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(3000);
+      }
       const run = repository.read("project-1", "op-batch")!;
       expect(run.artifacts.filter((a) => a.status === "ready")).toHaveLength(2);
       expect(run.jobs.filter((j) => j.status === "ready")).toHaveLength(2);

@@ -43,11 +43,11 @@ describe("desktop storyboard planner", () => {
     expect(result.scriptBatch.durationSeconds).toBe(expected.reduce((sum, value) => sum + value, 0));
   });
 
-  it("keeps source prompts first when a single batch needs additional phases", () => {
+  it("keeps each source with its extensions when a single batch needs additional phases", () => {
     const result = planStoryboardFromScript({
       projectId: "project-1", scriptText: "日出。日落。", targetDurationSeconds: 60,
     });
-    expect(result.shots.map(shot => shot.prompt)).toEqual(["日出。", "日落。", "发展：日出。", "收束：日落。"]);
+    expect(result.shots.map(shot => shot.prompt)).toEqual(["日出。", "发展：日出。", "日落。", "收束：日落。"]);
     expect(result.scriptBatch).toMatchObject({ startSegment: 1, endSegment: 2, totalSegments: 2, hasMore: false });
   });
 

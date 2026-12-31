@@ -1,6 +1,6 @@
 import { resolveProjectAgentAttachmentClaims } from '../assets/projectAssetStore'
 import type { LaneAttachmentResolver, LaneUserAttachment } from '../shared/agentLane/laneContracts'
-import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentRef, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
+import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
 
 /**
  * 历史里那条用户消息上的附件 → 面板要画的那颗签（文件名 / 类型 / 大小）。
@@ -36,7 +36,7 @@ export class LaneAttachmentError extends Error {
 }
 
 /** **这次要发的**附件必须全在，缺一个就在请求之前停下。以前发过的消息不走这里：那条已经收下了，缺了照实说。 */
-export function requireLaneAttachments(projectId: string, claims: readonly ProjectAgentAttachmentClaim[]): readonly ProjectAgentAttachmentRef[] {
+export function requireLaneAttachments(projectId: string, claims: readonly ProjectAgentAttachmentClaim[]): readonly ProjectAgentAttachmentResolution[] {
   const refs = resolveProjectAgentAttachmentClaims(projectId, claims)
   // 先说没了的：那几个非换不可；没读到的再发一次可能就好了。
   for (const why of ['gone', 'unread'] as const satisfies readonly AttachmentMissing[]) {

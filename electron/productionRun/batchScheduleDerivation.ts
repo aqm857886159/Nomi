@@ -234,7 +234,11 @@ function deriveCheckpoint(input: BatchDerivationInput, anchors: ProductionGenera
 
   const gate = input.anchorGate;
   if (!gate || gate.jobIds.length !== readyAnchorJobIds.length
-    || gate.jobIds.some((jobId, index) => jobId !== readyAnchorJobIds[index])) return { status: "should_open", readyAnchorJobIds };
+    || gate.jobIds.some((jobId, index) => jobId !== readyAnchorJobIds[index])) {
+    return isStoppedRunStatus(input.runStatus)
+      ? { status: "pending_anchors", readyAnchorJobIds, detachedAnchorIds }
+      : { status: "should_open", readyAnchorJobIds };
+  }
   if (gate.status === "approved") return { status: "approved", readyAnchorJobIds };
   if (gate.status === "rejected") return { status: "rejected", readyAnchorJobIds };
   // waiting (or expired/revoked treated as still-blocking). No timeout branch exists on purpose:

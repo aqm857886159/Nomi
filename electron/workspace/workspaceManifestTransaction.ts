@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { WorkspaceImageWrite, createImageChecks, prepareEmbeddedImages, type ImageChecks } from "./workspaceEmbeddedImages";
-import { assetIdentityOf } from "../assets/assetReferenceIdentity";
+import { embeddedImageDigest } from "../assets/assetReferenceIdentity";
 import { sameFileIdentity } from "../fileIdentity";
 import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomic, writeJsonBytesAtomicAsync } from "../jsonFile";
 import { type WorkspacePublicationKind, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
@@ -134,7 +134,7 @@ function persistFile(lease: WorkspaceManifestLockLease, target: string, data: Ui
     // 仅同步入口遭遇外部抢写时才会走到这里；常规窗口保存走下面的异步提交。
     const stat = fs.statSync(existing);
     if (!stat.isFile() || stat.size !== data.byteLength ||
-        assetIdentityOf({ data: { absolutePath: existing } })?.contentHash !== crypto.createHash("sha256").update(data).digest("hex")) throw error;
+        embeddedImageDigest(existing) !== crypto.createHash("sha256").update(data).digest("hex")) throw error;
   }
   if (flag === "wx") checks.rememberSync(path.relative(lease.canonicalRootPath, target), data);
   assertWorkspaceManifestLockOwned(lease);

@@ -404,14 +404,23 @@ describe("the one submit boundary re-checks the stop, and a Run has one drive at
     const provider = mockProvider(vi.fn(async () => ({ providerTaskId: "task-a" })));
     provider.query = async (providerTaskId) => {
       queries += 1;
-      // 交的那一下问一次、第一轮观察再问一次都还在生成；之后这一趟去睡。
+      // 交付后每隔至少三秒才能再次观察。
       return queries <= 2 ? { status: "processing", raw: { id: providerTaskId, status: "processing" } } : { status: "succeeded", raw: { id: providerTaskId, status: "succeeded" } };
     };
+    let clock = Date.parse(NOW);
     let slept: (() => void) | undefined;
     const make = () => createMultiShotBatchScheduler({
-      repository, projectId: PROJECT, runId: RUN, now: () => NOW, landShots: landingThatBinds(repository, []),
+      repository, projectId: PROJECT, runId: RUN, now: () => new Date(clock).toISOString(), landShots: landingThatBinds(repository, []),
       // 这一觉自己永远不醒：只有来踢的那一下能叫醒它。
-      sleep: () => new Promise<void>(() => { slept?.(); }),
+      sleep: async (ms) => {
+        if (queries === 1 && clock === Date.parse(NOW)) {
+          clock += 1000;
+          await new Promise<void>(() => { slept?.(); });
+        } else {
+          if (clock === Date.parse(NOW) + 1000) expect(queries).toBe(1);
+          clock += ms;
+        }
+      },
       submission: createProductionGenerationSubmission({
         repository, projectRoot: root, immutableProjectUuid: "project-uuid-1", projectGeneration: 1, intentMacKey: "test-intent-key", provider, now: () => NOW,
         materializeOutput: async ({ providerTaskId }) => ({ artifactId: `artifact-${providerTaskId}`, kind: "video", contentHash: `hash-${providerTaskId}`, projectRelativePath: `.nomi/out/${providerTaskId}.mp4` }),

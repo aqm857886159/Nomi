@@ -22,7 +22,7 @@ vi.mock("../projects/repository", async (importOriginal) => ({
   resolveProjectRelativePath: (_projectId: string, relativePath: string) => path.join(projectRoot, relativePath),
 }));
 
-const { resolveProjectAssetReferenceIdentity, resolveProjectAgentAttachmentClaims, copyAssetFile, listProjectAssets, moveAssetFile, writeAsset, writeGeneratedAsset, writeGeneratedDeterministicAsset } = await import("./projectAssetStore");
+const { resolveProjectAssetReferenceIdentity, resolveProjectAgentAttachmentIdentities, resolveProjectAgentAttachmentClaims, copyAssetFile, listProjectAssets, moveAssetFile, writeAsset, writeGeneratedAsset, writeGeneratedDeterministicAsset } = await import("./projectAssetStore");
 const { importRemoteAsset } = await import("./projectAssetRemoteImport");
 type Stored = { id?: string; data?: { relativePath?: string; contentType?: string } };
 /** 生成产物的私有暂存（.nomi-upload-*）在成功、失败后都要被收掉。 */
@@ -306,8 +306,8 @@ describe("writeAsset canonical media filename", () => {
   it("reference identity carries the asset's own media kind (the 3D-BOX preview mp4 is video, a png is image)", async () => {
     const video = await writeAsset("project-1", Buffer.concat([Buffer.from([0, 0, 0, 0x10]), Buffer.from("ftypisom", "ascii"), Buffer.alloc(4)]), "pre.mp4", "video/mp4", { kind: "imported" }) as { id: string };
     const image = await writeAsset("project-1", Buffer.from("stable-image"), "pic.png", "image/png", { kind: "imported", width: 720, height: 1280 }) as { id: string };
-    expect(resolveProjectAssetReferenceIdentity("project-1", video.id)).toMatchObject({ kind: "video", version: 1 });
-    expect(resolveProjectAssetReferenceIdentity("project-1", image.id)).toMatchObject({ kind: "image", version: 1, width: 720, height: 1280 });
+    expect(await resolveProjectAssetReferenceIdentity("project-1", video.id)).toMatchObject({ kind: "video", version: 1 });
+    expect(await resolveProjectAssetReferenceIdentity("project-1", image.id)).toMatchObject({ kind: "image", version: 1, width: 720, height: 1280 });
   });
 
   it("sniffs an octet-stream video before selecting its stored extension", async () => {
@@ -542,7 +542,7 @@ describe('existing project media attachment receipts', () => {
     expect(receipt.id).toBe(stored.id)
     expect(receipt.data.size).toBe(8)
     expect(receipt.data.contentHash).toMatch(/^[a-f0-9]{64}$/)
-    expect(resolveProjectAgentAttachmentClaims('project-1', [{ assetId: receipt.id, version: 1 }])).toHaveLength(1)
+    expect(await resolveProjectAgentAttachmentClaims('project-1', [{ assetId: receipt.id, version: 1 }])).toHaveLength(1)
   })
   it('resolves a claimed original outside the first 500 project assets', () => {
     const assets = path.join(projectRoot, 'assets', 'upload'); fs.mkdirSync(assets, { recursive: true })
@@ -567,3 +567,17 @@ describe('existing project media attachment receipts', () => {
     } finally { readdir.mockRestore() }
   })
 })
+
+it("streams attachment and generation identities for preview-named originals", async () => {
+  const bytes = Buffer.alloc(1024 * 1024, 9);
+  const record = await writeAsset("project-1", bytes, "campaign.preview.final.mp4", "video/mp4", { kind: "video" }) as { id: string; data: { absolutePath: string } };
+  const read = vi.spyOn(fs, "readFileSync");
+  try {
+    const [claim] = await resolveProjectAgentAttachmentIdentities("project-1", [{ assetId: record.id, version: 1 }]);
+    const identity = await resolveProjectAssetReferenceIdentity("project-1", record.id);
+    const contentHash = createHash("sha256").update(bytes).digest("hex");
+    expect(claim).toMatchObject({ contentHash, display: { fileName: "campaign.preview.final.mp4" } });
+    expect(identity).toMatchObject({ contentHash });
+    expect(read.mock.calls.some(([file]) => file === record.data.absolutePath)).toBe(false);
+  } finally { read.mockRestore(); }
+});

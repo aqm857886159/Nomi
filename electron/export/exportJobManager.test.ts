@@ -464,3 +464,23 @@ describe("ExportJobManager", () => {
     expect(manager.verifyJobOutputForProject(projectIdentity, job.id)).toMatchObject({ verified: false, code: "missing_output" });
   });
 });
+
+it("commits or cancels exclusively even with a synchronous status listener", async () => {
+  const manager = new ExportJobManager();
+  const projectDir = makeTempDir();
+  const manifest = makeManifest();
+  const input = { projectIdentity: identityFor(), projectDir, manifest };
+  const first = manager.createJob(input);
+  await manager.cancelJob(first.id);
+  const result = successfulResult(projectDir, manifest);
+  expect(() => manager.completeJob(first.id, result)).toThrow();
+  expect(manager.getJob(first.id)).toMatchObject({ status: "cancelled", cancelled: true });
+  const second = manager.createJob(input);
+  let cancel;
+  manager.onEvent(event => {
+    if (event.snapshot.status === "finalizing") cancel = manager.cancelJob(second.id);
+  });
+  manager.updateJob(second.id, { status: "finalizing" });
+  await expect(cancel).rejects.toThrow(/not cancellable/);
+  expect(manager.completeJob(second.id, result)).toMatchObject({ status: "succeeded", cancelled: false });
+});

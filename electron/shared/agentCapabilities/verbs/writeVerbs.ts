@@ -1,3 +1,4 @@
+import { MAX_PLAN_REFERENCES } from "../generationPlanSchemas";
 import { cancellationVerbs } from "./cancellationVerbs";
 // 写动词（设计正本 §5.2）：一个动词一种状态一种效果。执行那一半住 `electron/agentLane/`：常驻的
 // （write_script / 三个画布写 / start_model_setup）在 `laneDocumentTools.ts` / `laneCanvasTools.ts` /
@@ -45,7 +46,7 @@ export const shotModelSettings = {
   aspectRatio: text.optional().describe("e.g. 16:9 or auto"),
   options: z.array(option).optional().describe("Via list_models (e.g. resolution)"),
 };
-const references = names.max(30).optional().describe("Asset ids from search_media");
+const references = names.max(MAX_PLAN_REFERENCES).optional().describe("Asset ids from search_media");
 const shotFields = {
   title: title.optional().describe("Short title"),
   prompt: prompt.describe("Visual, motion, camera; speaker's quoted speech (user lang)"),

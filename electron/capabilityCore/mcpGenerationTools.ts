@@ -34,12 +34,15 @@ export type GenerationPlanningCallDependencies = GenerationPlanningCallDependenc
  * 没有「不带这一版也能调」的写法，所以不存在调用里悄悄读到另一版目录的路。
  */
 export type GenerationPlanningHandlerDependencies<Call extends GenerationCallCatalog = GenerationCallCatalog> =
-  Omit<GenerationPlanningCoreDependencies, CatalogOwned> & {
+  Omit<GenerationPlanningCoreDependencies, CatalogOwned | "resolveAssetReferenceIdentity"> & {
+    resolveAssetReferenceIdentity?: (projectId: string, assetId: string) => ResolvedIdentity | Promise<ResolvedIdentity>;
     catalog: GenerationCatalogSource<Call>;
     prepareAuthorization?: (input: GenerationPlanningAuthorizationInput, catalog: Call) => GenerationAuthorizationPreparation | Promise<GenerationAuthorizationPreparation>;
     start?: (operation: GenerationOperation, lease: ProjectLeaseV2, catalog: Call) => unknown | Promise<unknown>;
     reconcile?: (operation: GenerationOperation, outcome: "found" | "not_found", lease: ProjectLeaseV2, catalog: Call) => unknown | Promise<unknown>;
   };
+
+type ResolvedIdentity = ReturnType<NonNullable<GenerationPlanningCoreDependencies["resolveAssetReferenceIdentity"]>>;
 
 const CANVAS_ID_CAPABILITIES = new Set(["create", "extend", "plan"]);
 const CANVAS_RESOLVE_ASSET_IDS_OP = "canvas.resolve-asset-ids";
@@ -129,12 +132,11 @@ async function resolveCanvasReferencesInParams(
         continue;
       }
       if (subjects.some(({ targetId }) => key.startsWith(targetId + ":"))) unavailableCanvasSubject();
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
-      if (!resolveIdentity?.(projectId, id)) unresolved.push(id);
+      seen.add(key);
     }
     return list;
   });
+  for (const id of seen) if (!(await resolveIdentity?.(projectId, id))) unresolved.push(id);
   if (!bound.size && !unresolved.length) return params;
   if (!resolveIdentity || !requestRenderer) {
     if (bound.size) unavailableCanvasSubject();
@@ -159,7 +161,7 @@ async function resolveCanvasReferencesInParams(
   const verified = new Map<string, string>();
   for (const [alias, subject] of bound) {
     const asset = resolvedRaw[subject.targetId];
-    if (typeof asset !== "string" || !asset || resolveIdentity(projectId, asset)?.kind !== "image") unavailableCanvasSubject();
+    if (typeof asset !== "string" || !asset || (await resolveIdentity(projectId, asset))?.kind !== "image") unavailableCanvasSubject();
     verified.set(alias, asset);
   }
   const unresolvedSet = new Set(unresolved);
@@ -181,7 +183,7 @@ async function resolveCanvasReferencesInParams(
     if (subjects.length && (typeof owner !== "string" || !owner || subjects.some(subject => subject.targetId === owner))) {
       unavailableCanvasSubject();
     }
-    if (resolveIdentity(projectId, mapped)) verified.set(id, mapped);
+    if (await resolveIdentity(projectId, mapped)) verified.set(id, mapped);
     else unhosted.add(id);
   }
   for (const id of unhosted) {
@@ -192,7 +194,7 @@ async function resolveCanvasReferencesInParams(
 }
 
 export function createGenerationPlanningHandler<Call extends GenerationCallCatalog>(deps: GenerationPlanningHandlerDependencies<Call>) {
-  const { catalog, prepareAuthorization, start, reconcile, ...shared } = deps;
+  const { catalog, prepareAuthorization, start, reconcile, resolveAssetReferenceIdentity: resolve, ...shared } = deps;
   // 跨调用要记住的只有这一样（同一请求先后两次起草，补在同一份方案上）。
   const documentPlans = createDocumentPlanAuthoring({
     ...(shared.requestRenderer ? { requestRenderer: shared.requestRenderer } : {}),
@@ -206,18 +208,23 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
     if (start) inCall.start = (operation, lease) => start(operation, lease, call);
     if (reconcile) inCall.reconcile = (operation, outcome, lease) => reconcile(operation, outcome, lease, call);
     // Pinning and frame selection read the same asset snapshot within this call. Hash each file once.
-    const resolve = shared.resolveAssetReferenceIdentity;
-    const assets = new Map<string, ReturnType<NonNullable<typeof resolve>>>();
-    const cachedResolve = resolve ? (projectId: string, assetId: string) => {
+    const assets = new Map<string, ResolvedIdentity>();
+    const loadIdentity = resolve ? async (projectId: string, assetId: string) => {
       const key = JSON.stringify([projectId, assetId]);
-      if (!assets.has(key)) assets.set(key, resolve(projectId, assetId));
+      if (!assets.has(key)) assets.set(key, await resolve(projectId, assetId));
       return assets.get(key);
     } : undefined;
+    const cachedResolve = resolve ? (projectId: string, assetId: string) => assets.get(JSON.stringify([projectId, assetId])) : undefined;
     const subjects = input.origin?.host === "nomi" && input.origin.actorId === "project-agent-host" ? input.canvasSubjects : undefined;
-    const params = input.lease?.projectId && CANVAS_ID_CAPABILITIES.has(input.capability) && (subjects?.length || (cachedResolve && shared.requestRenderer))
-      ? await resolveCanvasReferencesInParams(input.lease.projectId, input.params, shared.requestRenderer, cachedResolve, subjects ?? [])
+    const params = input.lease?.projectId && CANVAS_ID_CAPABILITIES.has(input.capability) && (subjects?.length || loadIdentity)
+      ? await resolveCanvasReferencesInParams(input.lease.projectId, input.params, shared.requestRenderer, loadIdentity, subjects ?? [])
       : input.params;
     return planningForCall({
+      ...(loadIdentity ? {
+        prepareStoredReferences: async (projectId, references) => {
+          for (const ref of references) await loadIdentity(projectId, ref.assetId);
+        },
+      } : {}),
       ...shared,
       ...(cachedResolve ? { resolveAssetReferenceIdentity: cachedResolve } : {}),
       registry: call.registry,

@@ -2,6 +2,7 @@
 // 覆盖三条人工核对路径：user_checked_abandon（兼容 submission_unknown 与 reconciling，原子释放 unsettled/reserved 预留）、
 // not_found（仅 submission_unknown）与 found（仅 submission_unknown，切 reconciling 并触发后台查单）。
 
+import { dispatchConsentOpen, dispatchConsentRenewalGateIds } from '../shared/productionDispatchConsent'
 import { desktopT } from '../desktopStrings'
 import { productionJobOpenAs } from '../shared/productionJobOpenAs'
 import type { ProductionRunRepository } from './productionRunRepository'
@@ -69,4 +70,14 @@ export function applyJobReconcile(
   })
   void onDriveReconciliation(projectId, runId, jobId)
   return result
+}
+
+export function canResumeAfterReconcile(run: ProductionRun, job: ProductionRun['jobs'][number], now: string): boolean {
+  if (job.status !== 'reconciling' || run.status !== 'needs_attention' || run.stageId !== job.stageId
+    || run.stop?.reason !== 'restart_recovery' || run.stop.detail) return false
+  if (run.jobs.some(other => other.jobId !== job.jobId &&
+    ['submission_unknown', 'reconciling', 'needs_attention'].includes(other.status))) return false
+  if (run.stages.some(stage => stage.status === 'needs_attention') || run.gates.some(gate => gate.status === 'waiting')) return false
+  const pending = new Set(dispatchConsentRenewalGateIds(run))
+  return run.gates.every(gate => !pending.has(gate.gateId) || dispatchConsentOpen(gate, now))
 }

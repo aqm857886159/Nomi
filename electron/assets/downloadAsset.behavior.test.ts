@@ -126,3 +126,9 @@ describe("downloadAssetToDisk — 下载改名闪退根因修复的逻辑分支"
     expect(mocks.writeFile).not.toHaveBeenCalled();
   });
 });
+
+it("claims the dialog before the first fetch yields", async () => {
+  mocks.showSaveDialog.mockResolvedValue({ canceled: true });
+  await Promise.all(["a", "b"].map(name => downloadAssetToDisk({ url: "https://x.com/" + name + ".png" })));
+  expect(mocks.showSaveDialog).toHaveBeenCalledOnce();
+});

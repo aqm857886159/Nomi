@@ -54,5 +54,510 @@
     "stage_cast",
     "stage_camera",
     "take_apart_video"
+  ],
+  "mcp": [
+    {
+      "description": "Without assetId: Search project library media by text or kind to get asset ids.\nWith assetId: Inspect asset metadata and sound frames.\nRead before you write: use only IDs read in this conversation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "assetId": {
+            "description": "Asset id (never a path/filename).\nmaxLength=512.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "endFrame": {
+            "description": "Exclusive end frame.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "kinds": {
+            "description": "Kind filter.",
+            "items": {
+              "enum": [
+                "image",
+                "video",
+                "audio"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "leaseHandle": {
+            "description": "From nomi_session_open.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max results.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "projectId": {
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "query": {
+            "description": "Search text.\nmaxLength=200.",
+            "type": "string"
+          },
+          "startFrame": {
+            "description": "Start frame.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "leaseHandle"
+        ],
+        "type": "object"
+      },
+      "name": "nomi_media_query"
+    },
+    {
+      "description": "Read canvas nodes, shots, links, groups, selection and prices.\nRead before you write: use only IDs read in this conversation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "leaseHandle": {
+            "description": "From nomi_session_open.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "nodeIds": {
+            "description": "Only these cards, prompts in full.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "projectId": {
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaseHandle"
+        ],
+        "type": "object"
+      },
+      "name": "nomi_canvas_read"
+    },
+    {
+      "description": "Read the script or current selection as plain text.\nRead before you write: use only IDs read in this conversation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "documentId": {
+            "description": "Defaults to the active creation document.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "leaseHandle": {
+            "description": "From nomi_session_open.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "projectId": {
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "scope": {
+            "description": "full (default) or selection.",
+            "enum": [
+              "full",
+              "selection"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaseHandle"
+        ],
+        "type": "object"
+      },
+      "name": "nomi_document_read"
+    },
+    {
+      "description": "Write prose at cursor, over selection, or at document end.\nWrite finished prose. Never send a diff, summary or plan.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "content": {
+            "description": "Prose/Markdown (no diffs/summaries).",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "documentId": {
+            "description": "Defaults to the active creation document.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "leaseHandle": {
+            "description": "From nomi_session_open.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "projectId": {
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "where": {
+            "description": "cursor inserts, selection replaces, end appends.",
+            "enum": [
+              "cursor",
+              "selection",
+              "end"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaseHandle",
+          "content",
+          "where"
+        ],
+        "type": "object"
+      },
+      "name": "nomi_document_edit"
+    },
+    {
+      "description": "Timeline and revision, or startFrame + endFrame range.\nFor target=timeline_picture: Render a 6-12 frame contact sheet and measured clip/gap findings.\nRead before you write: use only IDs read in this conversation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "endFrame": {
+            "description": "Exclusive.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "leaseHandle": {
+            "description": "From nomi_session_open.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "offset": {
+            "description": "Next page offset.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "projectId": {
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "startFrame": {
+            "description": "Inclusive.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "leaseHandle"
+        ],
+        "type": "object"
+      },
+      "name": "nomi_read"
+    },
+    {
+      "description": "operation=read_transcript: Timestamped dialogue of a media asset on project frames; listens if needed.\noperation=find_transcript: Search cached transcripts for spoken phrases and frame ranges.\nRead before you write: use only IDs read in this conversation.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "allowDownload": {
+            "description": "User agreed to download.",
+            "type": "boolean"
+          },
+          "fromFrame": {
+            "description": "First frame.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "leaseHandle": {
+            "description": "From nomi_session_open.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "maxMatches": {
+            "description": "Max matches (default 20).",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxSegments": {
+            "description": "Default 200 per page.",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "operation": {
+            "description": "Action; other fields depend on operation.",
+            "enum": [
+              "find_transcript",
+              "read_transcript"
+            ],
+            "type": "string"
+          },
+          "projectId": {
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "query": {
+            "description": "Spoken phrase/keyword.\nmaxLength=200.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "sourceAssetId": {
+            "description": "Asset id (search_media; omit for primary).\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "toFrame": {
+            "description": "End frame, exclusive.",
+            "exclusiveMinimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "leaseHandle",
+          "operation"
+        ],
+        "type": "object"
+      },
+      "name": "nomi_transcript_read"
+    },
+    {
+      "description": "action=connect_provider: Open provider key setup.\naction=submit_declaration: Register provider and models from a full card.\naction=set_key: Save a user-provided key.\naction=show_models: Set picker visibility.\naction=cancel: Cancel pending setup.\nStart with {\"action\":\"connect_provider\",\"name\":\"Example\",\"docs\":\"https://example.com/api\",\"suggestedBaseUrl\":\"https://example.com\"}. Use submit_declaration with declaration as JSON text.\nFree. Only the user confirms the key destination in Nomi.\nCheck provider docs, then nomi_read target=onboarding_kit for schema, rules and examples.\nCorrect rejected fields per source docs and resend the whole card.\nKeys are never returned. Check presence via nomi_read target=models.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "Action; other fields depend on action.",
+            "enum": [
+              "cancel",
+              "connect_provider",
+              "set_key",
+              "show_models",
+              "submit_declaration"
+            ],
+            "type": "string"
+          },
+          "apiKey": {
+            "description": "Only the exact key offered by the user for this purpose. Never ask for it, echo it or save it to a file.\nmaxLength=4096.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "declaration": {
+            "description": "Full JSON text including provider. See contractSchema and examples in nomi_read target=onboarding_kit.\nminLength=2.\nmaxLength=524288.",
+            "type": "string"
+          },
+          "docs": {
+            "description": "API docs text or one HTTP(S) URL per line.\nmaxLength=65536.",
+            "type": "string"
+          },
+          "modelKeys": {
+            "description": "Exact model ids from nomi_read target=models.",
+            "items": {
+              "description": "maxLength=160.",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          },
+          "name": {
+            "description": "Required for new providers. Names the declared connection.\nmaxLength=240.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "proxyEnabled": {
+            "description": "Toggle saved proxy. Never supply its URL.",
+            "type": "boolean"
+          },
+          "reissueKey": {
+            "description": "Reopen the existing connection's key page.",
+            "type": "boolean"
+          },
+          "setupId": {
+            "description": "From connect_provider. Check via nomi_read target=setup.\nmaxLength=200.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "suggestedBaseUrl": {
+            "description": "Prefill only. The user binds the key to this URL by saving in Nomi.\nmaxLength=2000.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "vendorKey": {
+            "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "visible": {
+            "description": "Show or hide in pickers.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "name": "nomi_model_setup"
+    },
+    {
+      "description": "Run or observe a trial and get its durable ID and provider reply.\nUse the redacted provider reply to identify invalid card fields.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "modelKey": {
+            "description": "Exact ID from nomi_read target=models or your card.\nmaxLength=256.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "newAttemptOf": {
+            "description": "For an explicit NEW order request only, copy current attemptId from the original receipt. Nomi always confirms, even in full-auto. Omit to observe/retry. Changed parameters never reorder.\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            },
+            "description": "Declared keys only, with string, number or boolean values.",
+            "type": "object"
+          },
+          "prompt": {
+            "description": "Trial prompt. Defaults to a short neutral prompt.\nmaxLength=4000.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "taskKind": {
+            "description": "Declared mode, e.g. text_to_image. Defaults to the first.\nmaxLength=64.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "vendorKey": {
+            "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelKey",
+          "vendorKey"
+        ],
+        "type": "object"
+      },
+      "name": "nomi_try_model"
+    },
+    {
+      "description": "Propose deletion in Nomi.\nUse nomi_read target=models. target=models needs nonempty modelKeys. target=connection deletes all models and key.\nNomi asks in-app. No deletion if closed, cancelled or declined.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "ifUnchanged": {
+            "description": "[for models, connection] Required. fingerprint.\nmaxLength=200.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "modelKeys": {
+            "description": "[for models] Required. modelId[]",
+            "items": {
+              "description": "maxLength=160.",
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "maxItems": 200,
+            "minItems": 1,
+            "type": "array"
+          },
+          "target": {
+            "description": "Scope.",
+            "enum": [
+              "models",
+              "connection"
+            ],
+            "type": "string"
+          },
+          "vendorKey": {
+            "description": "[for models, connection] Required. vendor.\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ifUnchanged",
+          "target",
+          "vendorKey"
+        ],
+        "type": "object"
+      },
+      "name": "nomi_remove_provider"
+    },
+    {
+      "description": "Cancel one generation draft.\nPass operationId from the draft. For an uncertain submission use nomi_operation_control with action=reconcile.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "leaseHandle": {
+            "description": "From nomi_session_open.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "operationId": {
+            "description": "Draft ID.\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "projectId": {
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaseHandle",
+          "operationId"
+        ],
+        "type": "object"
+      },
+      "name": "nomi_operation_cancel"
+    },
+    {
+      "description": "Cancel a production run.\nPass projectId and runId. Finished artifacts stay in the project. For a temporary stop use nomi_run_control with action=pause.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "leaseHandle": {
+            "description": "From nomi_session_open.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "projectId": {
+            "description": "Project containing this run.",
+            "pattern": "[\\s\\S]",
+            "type": "string"
+          },
+          "runId": {
+            "description": "Run ID.\nmaxLength=160.",
+            "pattern": "\\S",
+            "type": "string"
+          }
+        },
+        "required": [
+          "leaseHandle",
+          "projectId",
+          "runId"
+        ],
+        "type": "object"
+      },
+      "name": "nomi_run_cancel"
+    }
   ]
 }

@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildWorld, type World } from "../../tests/world";
+import { findSavedLink } from "./projectAssetSavedLinks";
+import { projectDirById } from "../projects/repository";
 import { projectCacheFile } from "./projectCacheFile";
 
 let world: World;
@@ -46,4 +48,34 @@ describe("projectCacheFile", () => {
     expect(await make("https://cdn.example/a.mp4", ["2"], null)).toBeNull();
     expect(fs.readdirSync(path.dirname(old.absolutePath))).toEqual([path.basename(old.absolutePath)]);
   });
+});
+
+it("versions a saved HTTP source using the actual local file", async () => {
+  const url = "https://cdn.example/remote.mp4";
+  const file = path.join(projectDirById(projectId)!, "assets", "generated", "local.mp4");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "first");
+  fs.writeFileSync(file + ".meta", JSON.stringify({ kind: "generated", originalUrl: url }));
+  const first = await make(url, ["poster"]);
+  fs.appendFileSync(file, "changed");
+  expect((await make(url, ["poster"]))?.url).not.toBe(first?.url);
+});
+
+it("shares a scan within a project without blocking unrelated projects", async () => {
+  const scan = (root: string) => findSavedLink(root, "url", "video", { root } as Parameters<typeof findSavedLink>[3]);
+  let release!: () => void;
+  const blocked = new Promise<never[]>(resolve => { release = () => resolve([]); });
+  const read = vi.spyOn(fs.promises, "readdir").mockImplementationOnce(() => blocked).mockResolvedValue([]);
+  const first = scan("slow");
+  try {
+    await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+    const same = scan("slow");
+    const queued = scan("slow");
+    const other = scan("fast");
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(read.mock.calls[1][0]).toContain("fast");
+    release();
+    await Promise.all([first, same, queued, other]);
+    expect(read).toHaveBeenCalledTimes(3);
+  } finally { release(); read.mockRestore(); }
 });

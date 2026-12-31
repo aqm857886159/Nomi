@@ -8,7 +8,7 @@ import type { Model, ProfileKind } from "../catalog/types";
 import { readCatalog, type CatalogView } from "../catalog/catalogStore";
 import { catalogWithSameConnection } from "../catalog/executableModel";
 import { desktopT } from "../i18n";
-import { classifyTaskCacheMiss, wasTaskAdmitted } from "./taskAdmission";
+import { assertTaskScope, classifyTaskCacheMiss, wasTaskAdmitted } from "./taskAdmission";
 import { taskFailureMessageFromResponse } from "./responseParsing";
 import { localizeTaskAssets } from "../assets/localizeTaskAsset";
 import { traceVendorCompleted } from "../events/vendorCallTrace";
@@ -310,7 +310,7 @@ export async function executeTaskQuery(
         ...(normalized.actualCost ? { cost: normalized.actualCost } : {}),
       });
       rememberTaskResult(cached.projectId || "", cached.fingerprint, result);
-      taskCache.delete(taskId);
+      taskCache.delete(taskId, cached);
     } else {
       keepWaiting();
     }
@@ -325,7 +325,7 @@ export async function executeTaskQuery(
     const vendorHint = currentCatalog().vendors.find((item) => item.key === cached.vendor);
     // 落地失败由落地门自己挂取回阶段码（同一个 retrievalStageError），这里不再包一层。一笔给几份就落几份。
     const assets: TaskResult["assets"] = await localizeTaskAssets(cached.projectId, assetUrls, type, cached.nodeId, vendorHint);
-    taskCache.delete(taskId);
+    taskCache.delete(taskId, cached);
     const lateResult: TaskResult = { id: taskId, kind: cached.request.kind, status: "succeeded", assets, raw: cached.raw };
     rememberTaskResult(cached.projectId || "", cached.fingerprint, lateResult);
     return { vendor: cached.vendor, result: lateResult };
@@ -367,7 +367,7 @@ export async function executeTaskQuery(
   });
   // 与其它终态一致地清缓存；额外好处：用户之后「重新拉取」会走无状态重建，那条路**重读 catalog**，
   // 模型若后来补上了 query op 就真能查出来（留着旧快照反而钉死在「永远查不了」）。
-  taskCache.delete(taskId);
+  taskCache.delete(taskId, cached);
   return { vendor: cached.vendor, result: unpollable };
 }
 
@@ -393,7 +393,9 @@ async function queryTaskResult(payload: unknown, signal?: AbortSignal): Promise<
   let catalog: CatalogView | undefined;
   const currentCatalog = () => (catalog ??= readCatalog("shared"));
   const query = (task: CachedTask) => executeTaskQuery(taskId, task, signal, undefined, currentCatalog).catch((error: unknown) => { throw retrievalStageError("retrieval-query", error); });
-  const cached = taskCache.get(taskId);
+  const scope = { projectId: trim(raw.projectId), vendor: trim(raw.vendor) };
+  assertTaskScope(taskId, scope);
+  const cached = taskCache.get(taskId, scope);
   if (cached) return query(assertPollProjectMatchesTask(cached, trim(raw.projectId)));
 
   // 缓存 miss：先试无状态重建（重启/驱逐后仍能续查的治本点）。重建得了就走同一段 query。
@@ -409,7 +411,7 @@ async function queryTaskResult(payload: unknown, signal?: AbortSignal): Promise<
   }
 
   // 区分两种 miss：曾受理但被驱逐/过期(可能 vendor 侧已完成) vs 真·未知 id（修 P1）。
-  const miss = classifyTaskCacheMiss(taskId, wasTaskAdmitted(taskId));
+  const miss = classifyTaskCacheMiss(taskId, wasTaskAdmitted(taskId, scope));
   return {
     vendor: trim(raw.vendor),
     result: {

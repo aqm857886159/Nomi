@@ -28,6 +28,7 @@ import { logError } from '../logging/logger'
 import { PAID_SUBMIT_OUTER_TIMEOUT_MS } from '../shared/vendorSubmitTimeout'
 import { ExportFailedError } from '../shared/contracts/exportTypes'
 import { artifactIdentifierForOutput } from './productionArtifactIdentity'
+import { canResumeAfterReconcile } from './productionRunReconcile'
 import { reconciledMediaFields, type ReconciledAsset } from './productionRunArtifactHelpers'
 
 export type DriverOpsDeps = {
@@ -534,7 +535,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
             current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'provider_accepted' }, `reconcile-${jobId}-accepted-${current.revision}`).run
             current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'polling' }, `reconcile-${jobId}-polling-${current.revision}`).run
           }
-          if (current.status === 'needs_attention') {
+          if (canResumeAfterReconcile(current, job, new Date().toISOString())) {
             current = executeInternal(projectId, runId, current, 'run.status', { status: 'running' }, `reconcile-${runId}-running-${current.revision}`).run
           }
           await sleep(2_000)
@@ -570,7 +571,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
           }, `reconcile-${jobId}-artifact-${current.revision}`).run
         }
         current = executeInternal(projectId, runId, current, 'job.status', { jobId, status: 'adopted' }, `reconcile-${jobId}-adopted-${current.revision}`).run
-        if (current.status === 'needs_attention') {
+        if (canResumeAfterReconcile(current, job, new Date().toISOString())) {
           current = executeInternal(projectId, runId, current, 'run.status', { status: 'running' }, `reconcile-${runId}-resume-${current.revision}`).run
         }
         void driveGeneration(current)

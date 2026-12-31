@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { assertInsideWorkspace } from '../workspace/workspacePaths'
 import { isJsonRecord, type JsonRecord } from '../jsonUtils'
-import { boundedPngBytes, isStoredAssetPreviewPath, readBoundedPngSize } from './assetPreview'
+import { boundedPngBytes, readBoundedPngSize } from './assetPreview'
 import { contentHashForFile, hashSnapshot, needsPngFrameCheck, readAssetHeader } from './assetBytes'
 import { MediaImportRejectedError } from '../shared/contracts/mediaImportPolicy'
 import { projectDirById } from '../projects/repository'
@@ -68,9 +68,7 @@ function uploadPath(context: AssetWriteContext, { fileName, contentType, hash, m
   }
   const { directory } = uploadFolders(context, hash)
   fs.mkdirSync(directory, { recursive: true })
-  const { stem, ext } = storedAssetFileParts(fileName, contentType)
-  // 原件不能占用预览的保留名称，否则素材库和重开恢复都会过滤掉它。
-  const base = isStoredAssetPreviewPath(stem + ext) ? stem.replace(/\./g, '_') : stem
+  const { stem: base, ext } = storedAssetFileParts(fileName, contentType)
   let target = path.join(directory, base + ext)
   for (let index = 2; fs.existsSync(target) || fs.existsSync(`${target}.meta`); index += 1) {
     target = path.join(directory, `${base}-${index}${ext}`)

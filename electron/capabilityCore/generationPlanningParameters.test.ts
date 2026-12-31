@@ -52,3 +52,13 @@ describe("generation planning parameters", () => {
     }
   });
 });
+
+it("separates clip hints, compound durations and nested film totals", () => {
+  for (const key of ["totalDurationSeconds", "targetDurationSeconds"]) {
+    expect(requestedVideoDurationSeconds({ parameters: { [key]: 120 }, prompt: "5秒" })).toBe(120);
+  }
+  expect(requestedVideoDurationSeconds({ prompt: "1分30秒" })).toBe(90);
+  expect(requestedVideoDurationSeconds({ prompt: "每镜5秒，共60秒" })).toBe(60);
+  expect(requestedVideoDurationSeconds({ prompt: "每镜5秒" })).toBeUndefined();
+  expect(requestedVideoDurationSeconds({ parameters: { duration: 5 } })).toBeUndefined();
+});

@@ -1,15 +1,38 @@
 import fs from "node:fs";
 import crypto from "node:crypto";
+import { hashSnapshot, withAssetSource } from "./assetBytes";
+import { BoundedCache } from "../shared/boundedCache";
 
-export function assetIdentityOf(asset: { data: { absolutePath?: unknown } }): Readonly<{ contentHash: string; version: 1 }> | undefined {
-  const absolutePath = asset.data.absolutePath;
-  if (typeof absolutePath !== "string" || !fs.existsSync(absolutePath)) return undefined;
-  return Object.freeze({
-    contentHash: crypto.createHash("sha256").update(fs.readFileSync(absolutePath)).digest("hex"),
-    version: 1 as const,
-  });
+type AssetFile = { data: { absolutePath?: unknown } };
+const hashes = new BoundedCache<string, string>({ maxEntries: 512 });
+function versionKey(file: string, stat: fs.BigIntStats) {
+  return JSON.stringify([file, ...[stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].map(String)]);
 }
 
+export async function assetIdentityOf(asset: AssetFile) {
+  const path = asset.data.absolutePath;
+  if (typeof path !== "string") return undefined;
+  return withAssetSource(path, undefined, undefined, async (file, stat) => {
+    const key = versionKey(path, stat);
+    const contentHash = hashes.get(key) ?? (await hashSnapshot(file)).hash;
+    hashes.set(key, contentHash);
+    return Object.freeze({ contentHash, version: 1 as const });
+  }).catch(() => undefined);
+}
+
+/** Pure projections can consume only an identity established for this exact file version. */
+export function checkedAssetIdentity(asset: AssetFile) {
+  const path = asset.data.absolutePath;
+  if (typeof path !== "string") return undefined;
+  const stat = fs.lstatSync(path, { bigint: true, throwIfNoEntry: false });
+  const contentHash = stat?.isFile() && hashes.get(versionKey(path, stat));
+  return contentHash ? { contentHash, version: 1 as const } : undefined;
+}
+
+/** Legacy synchronous manifest transactions verify their own embedded image bytes in the commit stack. */
+export function embeddedImageDigest(path: string) {
+  return crypto.createHash("sha256").update(fs.readFileSync(path)).digest("hex");
+}
 
 /** Traverse existing pages without materializing another index. A broken cursor fails closed. */
 export function* iterateProjectAssets<T>(readPage: (cursor: string | null) => { items: T[]; cursor: string | null }): Generator<T> {

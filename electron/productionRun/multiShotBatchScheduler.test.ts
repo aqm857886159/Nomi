@@ -137,12 +137,14 @@ function scheduler(root: string, repository: ReturnType<typeof createProductionR
     materializeOutput: async ({ providerTaskId }) => ({ artifactId: `artifact-${providerTaskId}`, kind: "video", contentHash: `hash-${providerTaskId}`, projectRelativePath: `.nomi/out/${providerTaskId}.png` }),
     now: () => NOW,
   });
+  let clock = Date.parse(NOW);
   return createMultiShotBatchScheduler({
     repository, landShots: landingThatBinds(repository),
     submission,
     projectId: "project-1",
     runId: "op-batch",
-    now: () => NOW,
+    now: () => new Date(clock).toISOString(),
+    sleep: async ms => { clock += ms; },
     options,
   });
 }
@@ -420,6 +422,7 @@ describe("P4 S4 batch scheduler — anchor checkpoint", () => {
       },
     };
 
+    let clock = Date.parse(NOW);
     const sched = createMultiShotBatchScheduler({
       repository,
       landShots: landingThatBinds(repository),
@@ -441,8 +444,8 @@ describe("P4 S4 batch scheduler — anchor checkpoint", () => {
       }),
       projectId: "project-1",
       runId: "op-batch",
-      now: () => NOW,
-      sleep: async () => undefined,
+      now: () => new Date(clock).toISOString(),
+      sleep: async ms => { clock += ms; },
     });
 
     const outcome = await sched.runToQuiescence();

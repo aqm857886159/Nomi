@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import { LRUCache } from "lru-cache";
 
 import { contentHashForFile, parseDataUrl } from "../assets/assetBytes";
-import { assetIdentityOf } from "../assets/assetReferenceIdentity";
+import { embeddedImageDigest } from "../assets/assetReferenceIdentity";
 import { contentTypeFromPath, extensionFromMime, localAssetUrl, readLocalAssetAddress, stableAssetId } from "../assets/assetPaths";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { createAssetProbe, resolveWorkspaceRelativePath, workspaceFileStamp } from "./workspacePaths";
@@ -98,7 +98,7 @@ export function createImageChecks(root: string) {
     confirmSync() {
       for (const [relative, hash] of syncWrites) {
         const absolutePath = resolveWorkspaceRelativePath(root, relative);
-        if (assetIdentityOf({ data: { absolutePath } })?.contentHash !== hash) throw changed();
+        if (embeddedImageDigest(absolutePath) !== hash) throw changed();
       }
     },
     async confirmAsync() {

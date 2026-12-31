@@ -2,7 +2,7 @@ import { modelImageInputSupport } from '../ai/agentUserContent'
 import { appFetch } from '../appFetch'
 import { prepareLaneSkillContext } from './laneInputPreparation'
 import { restoreLaneDraftInputs } from './laneRestoredInput'
-import { resolveProjectAgentAttachmentClaims } from '../assets/projectAssetStore'
+import { resolveProjectAgentAttachmentIdentities } from '../assets/projectAssetStore'
 import { logWarn } from '../logging/logger'
 import type { IpcMainInvokeEvent } from 'electron'
 import { createRequire } from 'node:module'
@@ -132,11 +132,12 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
 
   return {
     validate,
-    restoreInput: (workspace, entries) => {
+    restoreInput: async (workspace, entries) => {
       // pi already cancelled these inputs. Never borrow another project's asset resolver,
       // and never turn that completed cancellation into a failure that loses the input.
       if (!current || current.workspace !== workspace) return structuredClone(entries)
-      return restoreLaneDraftInputs(entries, claims => resolveProjectAgentAttachmentClaims(current!.binding.projectId, claims))
+      const refs = await resolveProjectAgentAttachmentIdentities(current.binding.projectId, entries.flatMap(entry => entry.attachments ?? []))
+      return restoreLaneDraftInputs(entries, claims => refs.filter(ref => claims.some(claim => claim.assetId === ref.assetId && claim.version === ref.version)))
     },
     singleShot: async (event, wire, signal) => {
       const request = wire as { prompt?: unknown; projectId?: unknown; context?: unknown }

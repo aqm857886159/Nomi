@@ -67,12 +67,13 @@ export function planStoryboardFromScript(input: StoryboardPlanInput): Storyboard
   while (endSegment < totalSegments && shotsThrough(endSegment + 1) - firstShot <= MAX_SHOTS) {
     endSegment++;
   }
-  const prompts = segments.slice(startSegment - 1, endSegment);
+  const prompts: string[] = [];
   const phases = ["开场", "发展", "收束", "余韵"];
   for (let i = startSegment; i <= endSegment; i++) {
+    prompts.push(segments[i - 1]);
     const count = shotsThrough(i) - shotsThrough(i - 1);
     for (let part = 1; part < count; part++) {
-      const phase = phases[(prompts.length - 1) % phases.length];
+      const phase = phases[(prompts.length - i + startSegment) % phases.length];
       const label = part > phases.length ? `${phase} ${Math.ceil(part / phases.length)}` : phase;
       prompts.push(`${label}：${segments[i - 1]}`);
     }

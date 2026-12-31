@@ -538,3 +538,9 @@ describe("failedUnits — only the current attempt counts", () => {
     expect(deriveBatchPlan(baseInput({ runStatus: "needs_attention", plan: sealedPlan(shots), jobs })).failedUnits).toEqual(["shot-a"]);
   });
 });
+
+it.each(["paused", "pausing", "cancelled", "needs_attention"] as const)("defers a new checkpoint while %s", runStatus => {
+  const input = baseInput({ runStatus, plan: planWithAnchor(), jobs: [anchorJobReady("anchor-1")] });
+  expect(deriveBatchPlan(input).checkpoint.status).not.toBe("should_open");
+  expect(deriveBatchPlan({ ...input, runStatus: "running" }).checkpoint.status).toBe("should_open");
+});

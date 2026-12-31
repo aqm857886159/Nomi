@@ -1,3 +1,4 @@
+import { computeSourceFingerprint } from './transcriptCache'
 import type { SpawnOptions } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
@@ -122,4 +123,35 @@ it('spawns nothing for a deconstruction that is already stopped', async () => {
   await expect(extractVideoFrameToAsset({ videoUrl: video, which: 'first', projectId: project.id }, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
   expect(mock.ffmpegStarted).not.toHaveBeenCalled()
   expect(assets()).toEqual([])
+})
+
+it('reuses only a present output from the same video version and project generation', async () => {
+  const { project, video, assets, bumpGeneration, extractVideoFrameToAsset } = await setup()
+  const cut = () => extractVideoFrameToAsset({ videoUrl: video, which: 'first', projectId: project.id })
+  async function fresh() {
+    mock.ffmpegStarted.mockClear()
+    const pending = cut()
+    await whileFfmpegRuns(() => undefined)
+    return pending
+  }
+  const first = await fresh()
+  expect(await cut()).toEqual(first)
+  fs.unlinkSync(String(assets()[0].data.absolutePath))
+  await fresh()
+  fs.appendFileSync(video, 'new')
+  await fresh()
+  bumpGeneration()
+  await fresh()
+})
+
+it('rejects a stale sidecar hash even when the byte length stays unchanged', async () => {
+  const { video, project } = await setup()
+  const stat = fs.statSync(video)
+  const data = { absolutePath: video, contentHash: 'old', contentHashSize: stat.size,
+    contentHashMtime: stat.mtimeMs, contentHashCtime: stat.ctimeMs }
+  const fingerprint = () => computeSourceFingerprint(project.id, video, data)
+  const before = fingerprint()
+  fs.writeFileSync(video, 'other bytes')
+  fs.utimesSync(video, new Date(), new Date(1))
+  expect(fingerprint()).not.toBe(before)
 })

@@ -40,6 +40,7 @@ export type CanvasLandingHostDeps = {
   openProjectForLanding?: LandingProjectAccess;
   /** 候选参考 → 本项目素材地址（参考落到节点上，D2 第③步）。不给 = 参考不过线。 */
   resolveReferenceUrl?: ResolveLandingReferenceUrl;
+  prepareReferences?: (run: ProductionRun) => Promise<void>;
   /** 可选画布节点种类解析口（供缺 taskKind 的旧作业按真实画布节点识别图/视频）。 */
   resolveNodeKind?: (projectId: string, nodeId: string) => GenerationShotKind | undefined;
 };
@@ -242,6 +243,7 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
     if (run.origin.sourceDocument && !runHasBeenOnCanvas(run)) return false;
     const resolveNodeKind = existingResolveNodeKind ?? lazyNodeKindResolver(projectId, deps.resolveNodeKind);
     const signature = signatureOf(run, projectId, resolveNodeKind);
+    if (deps.prepareReferences) await deps.prepareReferences(run);
     const landed = await landCanvasForRun(run, {
       ...landingDeps(projectId, run, resolveNodeKind),
       ...(existingOnly ? { existingOnly: true } : { edits: chainByRun.get(runKey(projectId, runId))?.edits }),
@@ -294,6 +296,7 @@ export function createCanvasLandingHost(deps: CanvasLandingHostDeps): CanvasLand
       const signature = signatureOf(run, projectId, resolveNodeKind);
       // isCurrent 在发 materialize 之前、写回绑定之前各核一次（landCanvasForRunOrThrow）；渲染层自己再按报文里的
       // projectId 核一次它认下的项目（materializeShots 的 binding 栅栏）。
+      if (deps.prepareReferences) await deps.prepareReferences(run);
       const landed = await landCanvasForRunOrThrow(run, { ...landingDeps(projectId, run, resolveNodeKind), placeDocumentPlan: true, isCurrent: lease.isCurrent });
       // 写回绑定之后再核一次（第二轮复审遗漏 1）：bind 的 await 期间窗口被叫出来 / 项目换了，这一趟就不算落好——
       // 抛出去，准入点把这几镜记成没落下（这一趟 0 派发、landing_failed）；节点已经在画布上，「继续」时直接认它再派。

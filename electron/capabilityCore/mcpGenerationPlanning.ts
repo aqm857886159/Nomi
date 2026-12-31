@@ -479,6 +479,10 @@ export function planningForCall(deps: GenerationPlanningCallDependencies, docume
     const prepared = addressed?.shotIds ? { ...input, params: { ...input.params, operationId, shotIds: addressed.shotIds } } : input;
     if (input.capability === "create") return handleCreateOperation(ctx, input, input.lease, operationId);
     const stored = await readOperationAllowMissing(deps.operations.read, input.lease.projectId, operationId);
+    if (stored && deps.prepareStoredReferences && ["preview", "plan", "gate_request"].includes(input.capability)) {
+      const refs = stored.shots?.flatMap(shot => shot.candidate.references) ?? stored.candidate.references;
+      if (refs.length) await deps.prepareStoredReferences(input.lease.projectId, refs);
+    }
     if (addressed && (stored ? stored.sourceDocumentId !== addressed.sourceDocumentId : !addressed.sourceDocumentId))
       refuseArgument("The card no longer belongs to this plan. Check the canvas again.", { field: "shotIds" });
     if (addressed?.shotIds && input.checkPresentation) {

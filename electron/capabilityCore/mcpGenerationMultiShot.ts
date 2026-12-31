@@ -20,7 +20,7 @@ import { isShotStill, SHOT_STILL_KIND, takesPlanCards } from "../shared/visualAn
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import {
   isLongFormGenerationRequest,
-  requestedVideoDurationSeconds,
+  videoDurationIntent,
   semanticCandidateFromParams,
   type AssetReferenceIdentity,
   type SemanticGenerationCandidateDeps,
@@ -376,9 +376,56 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
       }
       return result;
     }
+    if (!Array.isArray(params.shots) && !planScript) return undefined;
+    const { total: targetDurationSeconds, perShot } = videoDurationIntent(params);
+    const explicit = {
+      ...(typeof params.taskKind === "string" ? { taskKind: params.taskKind } : {}),
+      ...(typeof params.moduleId === "string" && params.moduleId.trim() ? { moduleId: params.moduleId.trim() } : {}),
+      ...(typeof params.providerId === "string" && params.providerId.trim() ? { providerId: params.providerId.trim() } : {}),
+      ...(typeof params.modelId === "string" && params.modelId.trim() ? { modelId: params.modelId.trim() } : {}),
+      ...(typeof params.mode === "string" && params.mode.trim() ? { mode: params.mode.trim() } : {}),
+      ...(typeof params.modeId === "string" && params.modeId.trim() ? { modeId: params.modeId.trim() } : {}),
+      ...(typeof params.variantId === "string" && params.variantId.trim() ? { variantId: params.variantId.trim() } : {}),
+    };
+    const sharedParameters = params.parameters === undefined
+      ? {}
+      : deps.parsers.record(params.parameters, "generation parameters");
+    const sharedReferences = params.references === undefined
+      ? undefined
+      : (() => {
+        if (!Array.isArray(params.references)) refuseArgument("references must be an array");
+        return params.references;
+      })();
+    const inheritedParameters = { ...sharedParameters };
+    delete inheritedParameters.totalDurationSeconds;
+    delete inheritedParameters.targetDurationSeconds;
+    if (!Array.isArray(params.shots) && targetDurationSeconds !== undefined) {
+      delete inheritedParameters.duration;
+      delete inheritedParameters.durationSeconds;
+    }
+    function inherit(shot: Record<string, unknown>) {
+      if (shot.candidate !== undefined) {
+        if (Object.keys(explicit).some(key => key !== "taskKind") || sharedReferences || Object.keys(inheritedParameters).length) {
+          refuseArgument("A complete candidate cannot be combined with shared model, parameters or references");
+        }
+        return shot;
+      }
+      const local = shot.parameters === undefined ? {} : deps.parsers.record(shot.parameters, "shot parameters");
+      const defaults: Record<string, unknown> = { ...explicit };
+      if (shot.role === "anchor" && shot.taskKind === undefined) delete defaults.taskKind;
+      if (shot.mode !== undefined) delete defaults.taskKind;
+      if (shot.taskKind !== undefined) delete defaults.mode;
+      if (shot.modelId !== undefined && shot.modelId !== explicit.modelId) {
+        delete defaults.modeId;
+        delete defaults.variantId;
+      }
+      const fields: Record<string, unknown> = { ...defaults, references: sharedReferences, ...shot, parameters: { ...inheritedParameters, ...local } };
+      if (fields.mode && fields.taskKind && String(fields.mode).replaceAll("-", "_") !== fields.taskKind) refuseArgument("Conflicting mode and taskKind");
+      return fields;
+    }
     if (Array.isArray(params.shots)) {
       if (params.shots.length === 0) refuseArgument("多镜生成需要至少一个镜头");
-      return compose(params.shots, (item, index, id) => draftShotFromPlan(item, index, id, deps.parsers, semantic));
+      return compose(params.shots, (item, index, id) => draftShotFromPlan(inherit(deps.parsers.record(item, "shot")), index, id, deps.parsers, semantic));
     } else if (planScript) {
       // A minute-scale natural-language request must not silently collapse to
       // one provider clip. Promote it to the same storyboard seam as an
@@ -389,7 +436,7 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
         : typeof params.prompt === "string" ? params.prompt.trim() : "";
       if (!scriptText) refuseArgument("剧本文本为空，无法拟镜");
       if (!deps.planStoryboard) refuseArgument("当前未启用「剧本自动拟镜」，请改为直接提供逐镜计划（shots）");
-      const targetDurationSeconds = requestedVideoDurationSeconds(params);
+
       // A natural-language multi-shot request can still carry the same model,
       // mode, references, and parameter choices as an explicit candidate. Keep
       // those user choices when expanding the request into shot drafts; the
@@ -398,26 +445,6 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
       // fields are deliberately omitted from per-shot parameters once a target
       // was parsed: `duration: 5` in "5 minutes" is a clip hint, not permission
       // to shrink every planned shot back to five seconds.
-      const explicit = {
-        ...(typeof params.moduleId === "string" && params.moduleId.trim() ? { moduleId: params.moduleId.trim() } : {}),
-        ...(typeof params.providerId === "string" && params.providerId.trim() ? { providerId: params.providerId.trim() } : {}),
-        ...(typeof params.modelId === "string" && params.modelId.trim() ? { modelId: params.modelId.trim() } : {}),
-        ...(typeof params.mode === "string" && params.mode.trim() ? { mode: params.mode.trim() } : {}),
-        ...(typeof params.modeId === "string" && params.modeId.trim() ? { modeId: params.modeId.trim() } : {}),
-        ...(typeof params.variantId === "string" && params.variantId.trim() ? { variantId: params.variantId.trim() } : {}),
-      };
-      const sharedParameters = params.parameters === undefined
-        ? {}
-        : deps.parsers.record(params.parameters, "generation parameters");
-      const sharedReferences = params.references === undefined
-        ? undefined
-        : (() => {
-          if (!Array.isArray(params.references)) refuseArgument("references must be an array");
-          return params.references;
-        })();
-      const inheritedParameters = targetDurationSeconds === undefined
-        ? sharedParameters
-        : Object.fromEntries(Object.entries(sharedParameters).filter(([key]) => key !== "duration" && key !== "durationSeconds"));
       const buildShot = (shot: StoryboardShotDraft, index: number, id: string, source: StoryboardSemanticDeps) => {
         const hasReferences = ((shot.references ?? sharedReferences)?.length ?? 0) > 0;
         const requestedTaskKind = typeof params.taskKind === "string" ? params.taskKind.trim() : "";
@@ -426,14 +453,7 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
           : (requestedTaskKind === "image_to_video" || requestedTaskKind === "text_to_video"
             ? requestedTaskKind
             : (hasReferences ? "image_to_video" : "text_to_video"));
-        const inherited = {
-          ...shot,
-          ...Object.fromEntries(Object.entries(explicit).filter(([key]) => shot[key as keyof StoryboardShotDraft] === undefined)),
-          ...(shot.parameters || Object.keys(inheritedParameters).length > 0
-            ? { parameters: { ...inheritedParameters, ...(shot.parameters ?? {}) } }
-            : {}),
-          ...(shot.references === undefined && sharedReferences !== undefined ? { references: sharedReferences } : {}),
-        } as StoryboardShotDraft;
+        const inherited = inherit(shot) as StoryboardShotDraft;
         return draftShotFromStoryboard(inherited, index, id, taskKind, deps.parsers, source);
       };
       // Resolve the inherited model with the actual task, references and variant.
@@ -445,7 +465,9 @@ export function createMultiShotCreateHelpers(deps: MultiShotHelperDeps) {
         projectId,
         scriptText,
         ...(startSegment !== undefined ? { startSegment } : {}),
-        ...(longForm ? { minimumShots: 2 } : {}),
+        ...(perShot && targetDurationSeconds
+          ? { minimumShots: Math.max(longForm ? 2 : 1, Math.ceil(targetDurationSeconds / perShot)) }
+          : longForm ? { minimumShots: 2 } : {}),
         ...(targetDurationSeconds !== undefined ? { targetDurationSeconds, durationRangeFor } : {}),
       });
       if (!board || !Array.isArray(board.shots) || board.shots.length === 0) refuseArgument("拟镜没有产出任何镜头，请检查剧本内容");

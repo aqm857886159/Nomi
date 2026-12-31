@@ -26,7 +26,7 @@ import type { ApprovalReceiptAuthority } from './approvalReceipt'
 import { readWorkspaceProject, resolveWorkspaceProjectDir } from '../workspace/workspaceRepository'
 import type { DispatchContext } from './dispatcher'
 import { requestRenderer, requestRendererDecision } from './rendererBridge'
-import { resolveIndexedReferencePreview } from './pendingSpendReferences'
+import { prepareReferenceIdentities, resolveIndexedReferencePreview } from './pendingSpendReferences'
 import { installGuiResolveNarrowIpc } from './generationResolveIpc'
 import { withdrawStalePresentations } from '../productionRun/stalePresentationSweep'
 import { createMultiShotBatchScheduler } from '../productionRun/multiShotBatchScheduler'
@@ -288,6 +288,10 @@ export async function startCapabilityCore(
       isProjectOpen,
       openProjectForLanding: createGuiLandingProjectAccess(() => canvasReadSurfaceRuntime.getCommittedProjectSelection()?.projectId ?? null),
       // 参考落到节点上（D2 第③步）：与卡预览同一个解析口，钉住的版本对不上就不过线（节点上没有的不会发出去）。
+      prepareReferences: async run => {
+        const plan = run.generationPlan
+        if (plan) await prepareReferenceIdentities(run.projectId, plan.shots?.flatMap(shot => shot.candidate.references) ?? plan.candidate.references)
+      },
       resolveReferenceUrl: (projectId, reference) => resolveIndexedReferencePreview(projectId, reference),
       resolveNodeKind: resolveCanvasLandingNodeKind,
     })

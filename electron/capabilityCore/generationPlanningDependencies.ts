@@ -77,6 +77,7 @@ export type GenerationPlanningCoreDependencies = {
    * 模型只知道 assetId（`search_media` 返回的就是它），身份归项目素材库管——这条 seam 就是
    * 2026-09-18「宿主要求动词给不出的字段」那一类的解法，与多镜候选合成同一条纪律。
    */
+  prepareStoredReferences?: (projectId: string, references: PlanCandidate["references"]) => Promise<void>;
   resolveAssetReferenceIdentity?: (projectId: string, assetId: string) => AssetReferenceIdentity | undefined;
   /** 这份操作对应的制作里，提交结果未知的镜（读任务状态时逐镜告诉 Agent 别再 generate）。缺省 = 读不到制作，不加这段。 */
   unknownShotsOf?: (operation: GenerationOperation, lease: ProjectLeaseV2) => readonly string[];

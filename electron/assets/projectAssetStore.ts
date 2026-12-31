@@ -1,4 +1,4 @@
-import { assetIdentityOf, findProjectAssetById } from "./assetReferenceIdentity";
+import { checkedAssetIdentity, assetIdentityOf, findProjectAssetById } from "./assetReferenceIdentity";
 import { contentHashForFile, isContentAddressedUpload, persistPlaybackCopy, persistUploadBytes, persistUploadFile, storedAssetRecord, type VideoImportOptions, type WritePairedOriginal } from './uploadContentStore';
 import { captureAssetWriteContext, type AssetWriteContext } from './assetWriteContext';
 import type { ProjectAgentAttachmentClaim, ProjectAgentAttachmentResolution } from '../shared/workbenchInput'
@@ -108,10 +108,10 @@ export async function writeGeneratedDeterministicAsset(
 }
 
 /**
- * 生成产物落盘的第二步，**同步**：复验项目身份 → 选路径 → renameSync 原子发布（暂存与正式路径同卷）→ sidecar → 广播。
- * 只收 VerifiedStagedAsset；整段不 await，所以并发发布同一资产不会交错。
+ * 生成产物落盘的第二步：复验项目身份 → 选路径 → renameSync 原子发布（暂存与正式路径同卷）→ sidecar → 广播。
+ * 只收 VerifiedStagedAsset；复用已有产物先异步核对内容，复核文件版本与项目身份后再同步发布。
  */
-function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { materializationKey?: string } = {}): ReturnType<typeof storedAssetRecord> {
+async function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { materializationKey?: string } = {}): Promise<ReturnType<typeof storedAssetRecord>> {
   try {
     const { context, meta, fileName } = staged;
     const { projectId } = context;
@@ -131,8 +131,10 @@ function publishVerifiedGeneratedAsset(staged: VerifiedStagedAsset, options: { m
     const absolutePath = path.join(context.root, relativePath);
     ensureDir(path.dirname(absolutePath));
     if (fs.existsSync(absolutePath)) {
-      const existingHash = crypto.createHash("sha256").update(fs.readFileSync(absolutePath)).digest("hex");
-      if (existingHash !== staged.contentHash) throw new Error("Deterministic materialization key maps to different bytes");
+      const existing = { data: { absolutePath } };
+      await assetIdentityOf(existing);
+      context.assertCurrent();
+      if (checkedAssetIdentity(existing)?.contentHash !== staged.contentHash) throw new Error("Deterministic materialization key maps to different bytes");
     } else {
       renameSyncWithRetry(staged.stagedPath, absolutePath);
     }
@@ -238,7 +240,7 @@ async function copyAssetFileByMeta(
   if (isGeneratedAssetMeta(meta)) {
     // 生成产物：拷进本项目私有暂存、在暂存件上校验、同步原子发布——校验的就是发布的那一份。
     const staged = await prepareVerifiedGeneratedAsset({ projectId, source: { path: sourcePath, onCopyProgress: options.onCopyProgress }, fileName, contentType, rawMeta: meta, expectedKind: generatedExpectation(expectedKind), context });
-    return attachStoredAssetPreview(publishVerifiedGeneratedAsset(staged), await options.preparedPreview, { signal });
+    return attachStoredAssetPreview(await publishVerifiedGeneratedAsset(staged), await options.preparedPreview, { signal });
   }
   if (actualContentType === "model/gltf-binary") {
     const bytes = await withAssetSource(sourcePath, signal, nativeSource?.stat, file => file.readFile({ signal }));
@@ -418,15 +420,15 @@ export function listProjectAssets(payload: unknown): { items: LocalAssetRecord[]
  * （2026-09-18 根因，与「多镜不再要求模型发明 candidate」同一条纪律）。
  * 素材不属于本项目、或文件已经不在盘上 → `undefined`，由调用方给出人话拒绝。
  */
-export function resolveProjectAssetReferenceIdentity(
+export async function resolveProjectAssetReferenceIdentity(
   projectId: string,
   assetId: string,
-): Readonly<{ contentHash: string; version: 1; kind?: "image" | "video" | "audio"; width?: number; height?: number }> | undefined {
+): Promise<Readonly<{ contentHash: string; version: 1; kind?: "image" | "video" | "audio"; width?: number; height?: number }> | undefined> {
   const wanted = assetId.trim();
   if (!wanted) return undefined;
   const asset = findProjectAssetById(wanted, cursor => listProjectAssets({ projectId, limit: 500, cursor }));
   if (!asset || asset.projectId !== projectId) return undefined;
-  const identity = assetIdentityOf(asset);
+  const identity = await assetIdentityOf(asset);
   if (!identity) return undefined;
   // 参考的种类归素材本身（媒体类型），不归调用方——传输层按它选图片 / 视频通道。
   const contentType = asset.data.contentType;
@@ -446,22 +448,23 @@ export function resolveProjectAgentAttachmentClaims(
   projectId: string,
   claims: readonly ProjectAgentAttachmentClaim[],
 ): readonly ProjectAgentAttachmentResolution[] {
+  return attachmentRows(projectId, claims).map(row => row.ref);
+}
+
+function attachmentRows(projectId: string, claims: readonly ProjectAgentAttachmentClaim[]) {
   if (!claims.length) return [];
   const index = projectAssetPathsById(projectId);
-  return claims.map(({ assetId, version }): ProjectAgentAttachmentResolution => {
-    if (!index) return { assetId, version, missing: "unread" };
+  return claims.map(({ assetId, version }): { ref: ProjectAgentAttachmentResolution; asset?: LocalAssetRecord } => {
+    if (!index) return { ref: { assetId, version, missing: "unread" } };
     const absolutePath = index.paths.get(assetId);
     // 只有「索引读通了、里面没有它」才叫没了；素材按内容落盘，版本恒 1，别的版本同样不存在。
-    if (!absolutePath || version !== 1) return { assetId, version, missing: "gone" };
+    if (!absolutePath || version !== 1) return { ref: { assetId, version, missing: "gone" } };
     try {
       const asset = projectAssetRecord(projectId, index.projectDir, absolutePath);
-      const identity = assetIdentityOf(asset);
-      if (!identity) return { assetId, version, missing: "unread" };
       const contentType = String(asset.data.contentType);
-      return Object.freeze({
+      return { asset, ref: Object.freeze({
         assetId,
-        contentHash: identity.contentHash,
-        version: identity.version,
+        version,
         display: Object.freeze({
           url: localAssetUrl(projectId, projectAssetPath(index.projectDir, absolutePath)),
           fileName: path.basename(absolutePath),
@@ -469,11 +472,25 @@ export function resolveProjectAgentAttachmentClaims(
           sizeBytes: Number(asset.data.size),
           kind: contentType.startsWith("image/") ? "image" as const : "file" as const,
         }),
-      });
+      }) };
     } catch {
-      return { assetId, version, missing: "unread" };
+      return { ref: { assetId, version, missing: "unread" } };
     }
   });
+}
+
+/** Full attachment identity is required when restoring a withdrawn message for editing. */
+export async function resolveProjectAgentAttachmentIdentities(projectId: string, claims: readonly ProjectAgentAttachmentClaim[]) {
+  const results: ProjectAgentAttachmentResolution[] = [];
+  for (const { asset, ref } of attachmentRows(projectId, claims)) {
+    if (!asset || ref.missing) {
+      results.push(ref);
+      continue;
+    }
+    const identity = await assetIdentityOf(asset);
+    results.push(identity ? { ...ref, ...identity } : { assetId: ref.assetId, version: ref.version ?? 1, missing: "unread" });
+  }
+  return results;
 }
 
 /** 素材 id → 文件路径。项目目录找不到、目录读不动 → `null`（不知道），不是空表（没有）。 */

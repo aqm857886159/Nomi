@@ -30,6 +30,7 @@ type ShowExportInFolderRequest = {
 };
 
 type ExportJobStartRequest = {
+  preparationId?: string;
   projectId?: string;
   manifest?: unknown;
   outputName?: string;
@@ -63,8 +64,7 @@ const preparingExportAbortControllers = new Set<AbortController>();
  * 渲染层的清单 → 随时能渲染的片子。做不出来就在这里说清楚（ExportFailedError），不建任务：
  * 空时间轴、素材拿不到或读不出（点名）、清单不合法、滤镜图编不出来。界面、Agent、制作流程导出共用这一份判断。
  */
-async function prepareFilm(rawManifest: unknown, projectId: string): Promise<PreparedFilm & { audit: NewExportAuditManifest }> {
-  const preparing = new AbortController();
+async function prepareFilm(rawManifest: unknown, projectId: string, preparing = new AbortController()): Promise<PreparedFilm & { audit: NewExportAuditManifest }> {
   preparingExportAbortControllers.add(preparing);
   try {
     const { manifest, textImages } = await readRenderManifest(rawManifest, projectId);
@@ -74,7 +74,9 @@ async function prepareFilm(rawManifest: unknown, projectId: string): Promise<Pre
     if (Object.keys(manifest.assets).length === 0 && textImages.length === 0) {
       throw new ExportFailedError("empty_timeline", desktopT("export.emptyTimeline"));
     }
+    if (preparing.signal.aborted) throw new ExportCancelledError();
     const probed = await probeExportAssets({ manifest, clipNames }, { signal: preparing.signal });
+    if (preparing.signal.aborted) throw new ExportCancelledError();
     manifest.assets = probed.assets;
     manifest.profile = profileWithAudio(manifest.profile, probed.anyHasAudio);
     assertValidManifest(manifest);
@@ -139,6 +141,8 @@ function exportProjectIdentity(value: ExportJobProjectIdentity): ExportJobProjec
 // C2：四维比对的 owner 在 `shared/projectBinding.ts`，这里不再列字段。
 const sameExportProjectIdentity = sameCommittedProjectSelection;
 
+const preparations = new Map<string, { identity: ExportJobProjectIdentity; controller: AbortController }>();
+
 export async function startExportJob(
   payload: unknown,
   authorizedIdentity?: ExportJobProjectIdentity,
@@ -149,21 +153,39 @@ export async function startExportJob(
   const projectDir = projectDirById(projectId);
   if (!projectDir) throw new Error("Project not found");
   ensureProjectFolders(projectDir);
+  const { preparationId } = raw;
+  const controller = new AbortController();
+  if (preparationId !== undefined) {
+    if (!authorizedIdentity || authorizedIdentity.projectId !== projectId || typeof preparationId !== "string"
+      || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(preparationId)
+      || preparations.has(preparationId) || exportJobManager.getJob(preparationId)) throw new Error("Invalid export preparation id");
+    preparations.set(preparationId, { identity: exportProjectIdentity(authorizedIdentity), controller });
+  }
+  try {
+    return await startPreparedJob(raw, projectId, projectDir, controller, authorizedIdentity);
+  } finally {
+    if (preparationId) preparations.delete(preparationId);
+  }
+}
+
+async function startPreparedJob(raw: ExportJobStartRequest, projectId: string, projectDir: string, controller: AbortController, authorizedIdentity?: ExportJobProjectIdentity) {
   const diskIdentity = exportProjectIdentity(await ensureWorkspaceProjectIdentity(projectDir));
   if (diskIdentity.projectId !== projectId) throw new Error("Export project identity is unavailable");
   const projectIdentity = authorizedIdentity ? exportProjectIdentity(authorizedIdentity) : diskIdentity;
   if (!sameExportProjectIdentity(projectIdentity, diskIdentity)) {
     throw new Error("Export project identity changed before job creation");
   }
-  const { audit, ...film } = await prepareFilm(raw.manifest, projectId);
+  const { audit, ...film } = await prepareFilm(raw.manifest, projectId, controller);
+  if (controller.signal.aborted) throw new ExportCancelledError();
   let job: ExportJobSnapshot;
   try {
-    job = exportJobManager.createJob({ projectIdentity, projectDir, manifest: audit, outputName: raw.outputName });
+    job = exportJobManager.createJob({ preparationId: raw.preparationId, projectIdentity, projectDir, manifest: audit, outputName: raw.outputName });
   } catch (error) {
     throw await asExportFailure(error, film);
   }
   // 建任务和开始渲染是同一步：没有「建了没人渲染」这种任务。窗口关了、没人等，也会渲染到有结局。
-  const rendering = renderExportJob(job, film);
+  preparations.delete(job.id);
+  const rendering = renderExportJob(job, film, controller);
   rendering.catch(() => undefined);
   filmRenders.set(job.id, rendering);
   return { jobId: job.id };
@@ -192,8 +214,14 @@ export async function cancelExportJob(projectIdentity: ExportJobProjectIdentity,
   const id = String(jobId || "").trim();
   if (!id) throw new Error("jobId is required");
   const identity = exportProjectIdentity(projectIdentity);
+  const preparing = preparations.get(id);
+  if (preparing) {
+    if (!sameExportProjectIdentity(preparing.identity, identity)) throw new Error("Export preparation project identity mismatch");
+    preparing.controller.abort();
+    return { ok: true };
+  }
   const job = exportJobManager.getJobForProject(identity, id);
-  activeExportAbortControllers.get(id)?.abort();
+  if (job.status !== "finalizing") activeExportAbortControllers.get(id)?.abort();
   if (job.status !== "cancelled") {
     await exportJobManager.cancelJobForProject(identity, id);
   }
@@ -237,14 +265,14 @@ export async function waitForExportJob(projectIdentity: ExportJobProjectIdentity
   return rendering;
 }
 
-async function renderExportJob(job: ExportJobSnapshot, film: PreparedFilm): Promise<DesktopMp4ExportResult> {
-  const controller = new AbortController();
+async function renderExportJob(job: ExportJobSnapshot, film: PreparedFilm, controller: AbortController): Promise<DesktopMp4ExportResult> {
   activeExportAbortControllers.set(job.id, controller);
   const reportProgress = (ratio: number) => {
     if (!controller.signal.aborted) exportJobManager.updateJob(job.id, { status: "encoding", progress: { ratio, stage: "encoding", message: "Encoding MP4" } });
   };
   let checkedVideo: Awaited<ReturnType<typeof runTechnicalCheck>>["video"];
   try {
+    controller.signal.throwIfAborted();
     reportProgress(0.12);
     // 可取消的收尾验收留在 renderFilm 私有暂存文件（beforeCommit）上执行，发布到 exports/ 后绝不按路径回删，
     // 彻底杜绝同名替换件在取消时被误删。
@@ -259,12 +287,16 @@ async function renderExportJob(job: ExportJobSnapshot, film: PreparedFilm): Prom
       beforeCommit: async (stagedPath) => {
         controller.signal.throwIfAborted();
         exportJobManager.updateJob(job.id, {
-          status: "finalizing",
+          status: "encoding",
           progress: { ratio: 0.98, stage: "finalizing", message: "Finalizing MP4" },
         });
         const checked = await runTechnicalCheck(stagedPath, "video", controller.signal);
         controller.signal.throwIfAborted();
         checkedVideo = checked.video;
+      },
+      commit: () => {
+        activeExportAbortControllers.delete(job.id);
+        exportJobManager.updateJob(job.id, { status: "finalizing" });
       },
     });
     const selfCheck: ExportSelfCheck = checkedVideo

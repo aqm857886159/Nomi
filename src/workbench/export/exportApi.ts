@@ -150,8 +150,12 @@ export async function exportTimelineToMp4(options: ExportTimelineToMp4Options): 
 
   try {
     const { projectId, manifest } = await prepareTimelineExport(options)
-    jobId = (await desktop.exports.startJob({ projectId, outputName: options.outputName, manifest })).jobId
+    options.signal?.throwIfAborted()
+    jobId = crypto.randomUUID()
     options.signal?.addEventListener('abort', cancelRemoteJob, { once: true })
+    options.signal?.throwIfAborted()
+    const request = { projectId, preparationId: jobId, outputName: options.outputName, manifest }
+    jobId = (await desktop.exports.startJob(request)).jobId
     options.signal?.throwIfAborted()
     options.onJobStarted?.({ jobId })
     unsubscribe = desktop.exports.onEvent?.((event) => {

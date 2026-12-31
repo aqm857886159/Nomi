@@ -70,7 +70,8 @@ describe("a production result survives its node being deleted and the project be
         fs.writeFileSync(path.join(root, relative), "mp4-bytes");
         return { artifactId: `artifact-${providerTaskId}`, kind: "video", contentHash: `hash-${providerTaskId}`, projectRelativePath: relative };
       } });
-    const drive = () => createMultiShotBatchScheduler({ repository, submission, landShots: landingThatBinds(repository), projectId: PROJECT, runId: RUN, now: () => NOW,
+    let clock = Date.parse(NOW);
+    const drive = () => createMultiShotBatchScheduler({ repository, submission, landShots: landingThatBinds(repository), projectId: PROJECT, runId: RUN, now: () => new Date(clock).toISOString(),
       options: { pollHorizonMs: 0 } }).runToQuiescence();
 
     await drive();
@@ -80,6 +81,7 @@ describe("a production result survives its node being deleted and the project be
     repository.execute(PROJECT, RUN, { commandId: "user-deleted-node", expectedRevision: bound.revision, type: "plan.detach-shot-nodes",
       payload: { nodeIds: [bound.generationPlan!.shots![0].nodeId!] }, issuedAt: NOW });
     finished = true;
+    clock += 3000;
     await drive();
 
     // 「重新装载」：另起一个仓库实例，只读盘上的那一份。

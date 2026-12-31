@@ -103,13 +103,13 @@ it.each([
   const { jobId } = await startExportJob({ projectId, manifest }, identity);
   // Damage only the job-private staged MP4 before commit, keeping its size unchanged so a byte receipt would still pass.
   const stop = subscribeExportJobEvents((event) => {
-    if (!corrupt || event.jobId !== jobId || event.type !== "status" || event.snapshot.status !== "finalizing") return;
+    if (!corrupt || event.jobId !== jobId || event.type !== "progress" || event.snapshot.progress.stage !== "finalizing") return;
     const staged = path.join(event.snapshot.jobDir, FILM_WORK_DIR, "film.mp4");
     fs.writeFileSync(staged, Buffer.alloc(fs.statSync(staged).size));
   });
   const result = await waitForExportJob(identity, jobId).finally(stop);
   const snapshot = getExportJobStatus(identity, jobId);
-  expect(snapshot.status).toBe("succeeded");
+  expect(snapshot).toMatchObject({ status: "succeeded", cancelled: false });
   expect(snapshot.result?.selfCheck).toEqual(result.selfCheck);
   if (corrupt) {
     expect(result.selfCheck).toEqual({ contentDecoded: false });
@@ -159,7 +159,7 @@ it("两张坏图：开始前就一次点名，不建任务，也不卡住；换�
   expect((await waitForExportJob(identity, jobId)).selfCheck).toMatchObject({ contentDecoded: true, durationSeconds: 3 });
 });
 
-it("cancelling during finalizing cleans the newly created output and keeps any pre-existing MP4 untouched", async () => {
+it("cancelling during staged verification cleans the newly created output and keeps any pre-existing MP4 untouched", async () => {
   const projectId = "cancel-finalizing";
   buildWorld({ rootDir: root, projectsDir: root, settingsDir: path.join(root, ".settings"), builtinSeeds: false,
     projects: [{ id: projectId, rootPath: root, name: "CancelSafe", version: 1 }] });
@@ -184,7 +184,7 @@ it("cancelling during finalizing cleans the newly created output and keeps any p
   };
   const { jobId } = await startExportJob({ projectId, manifest, outputName: "new-cut" }, identity);
   const stop = subscribeExportJobEvents((event) => {
-    if (event.jobId === jobId && event.type === "status" && event.snapshot.status === "finalizing") {
+    if (event.jobId === jobId && event.type === "progress" && event.snapshot.progress.stage === "finalizing") {
       void cancelExportJob(identity, jobId);
     }
   });
@@ -193,7 +193,7 @@ it("cancelling during finalizing cleans the newly created output and keeps any p
   expect(fs.readFileSync(oldExport).equals(oldBytes)).toBe(true);
 });
 
-it("cancelling during finalizing never deletes a same-name replacement MP4 in exports/", async () => {
+it("cancelling during staged verification never deletes a same-name replacement MP4 in exports/", async () => {
   const projectId = "cancel-same-name-replacement";
   buildWorld({ rootDir: root, projectsDir: root, settingsDir: path.join(root, ".settings"), builtinSeeds: false,
     projects: [{ id: projectId, rootPath: root, name: "SameNameSafe", version: 1 }] });
@@ -219,7 +219,7 @@ it("cancelling during finalizing never deletes a same-name replacement MP4 in ex
   let replacementIno: number | null = null;
   let stagedWorkDir = "";
   const stop = subscribeExportJobEvents((event) => {
-    if (event.jobId !== jobId || event.type !== "status" || event.snapshot.status !== "finalizing") return;
+    if (event.jobId !== jobId || event.type !== "progress" || event.snapshot.progress.stage !== "finalizing") return;
     stagedWorkDir = path.join(event.snapshot.jobDir, FILM_WORK_DIR);
     // 验收仍在任务私有暂存目录里进行，exports/ 下尚无本次产物；放入另一条同名替换片再取消。
     expect(fs.existsSync(targetPath)).toBe(false);

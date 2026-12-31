@@ -66,6 +66,7 @@ type ExportJobError = {
 };
 
 export type CreateExportJobInput = {
+  preparationId?: string;
   projectIdentity: ExportJobProjectIdentity;
   projectDir: string;
   manifest: NewExportAuditManifest;
@@ -287,7 +288,8 @@ export class ExportJobManager {
       throw new ExportFailedError("export_running", desktopT("export.alreadyRunning"));
     }
 
-    const id = this.idGenerator();
+    const id = input.preparationId ?? this.idGenerator();
+    if (this.jobs.has(id)) throw new Error("Duplicate export id");
     const now = this.clock();
     const snapshot: ExportJobSnapshot = {
       id,
@@ -333,6 +335,7 @@ export class ExportJobManager {
 
   updateJob(jobId: string, patch: ExportJobPatch): ExportJobSnapshot {
     const current = this.requireJob(jobId);
+    if (current.cancelled || current.status === "finalizing") return current;
     const status = patch.status ?? current.status;
     const progress = patch.progress === undefined ? current.progress : { ...current.progress, ...patch.progress };
     const updated: ExportJobSnapshot = {
@@ -351,6 +354,7 @@ export class ExportJobManager {
 
   failJob(jobId: string, error: unknown): ExportJobSnapshot {
     const current = this.requireJob(jobId);
+    if (current.cancelled) return current;
     const failed: ExportJobSnapshot = {
       ...current,
       status: "failed",
@@ -362,6 +366,7 @@ export class ExportJobManager {
 
   completeJob(jobId: string, result: ExportJobResult & { selfCheck: ExportSelfCheck }): ExportJobSnapshot {
     const current = this.requireJob(jobId);
+    if (current.cancelled || current.status === "cancelled") throw new Error("Export job cannot complete");
     const completedAt = this.clock();
     const completed: ExportJobSnapshot = {
       ...current,
@@ -382,7 +387,7 @@ export class ExportJobManager {
 
   async cancelJob(jobId: string): Promise<ExportJobSnapshot> {
     const current = this.requireJob(jobId);
-    if (!isActive(current.status)) {
+    if (!isActive(current.status) || current.status === "finalizing") {
       throw new Error(`Export job ${jobId} is ${current.status} and is not cancellable`);
     }
     const cancelled: ExportJobSnapshot = {

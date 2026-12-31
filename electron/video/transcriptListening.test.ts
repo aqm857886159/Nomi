@@ -231,6 +231,20 @@ describe("reading an unlistened asset listens to it", () => {
       await expect(listenToProjectAsset({ projectId })).resolves.toMatchObject({ state: "heard" });
       expect(state).toMatchObject({ asr: 1, stopped: 0 });
     });
+    it("两个窗口共享听写时只取消第一个", async () => {
+      const { projectId, url } = setup();
+      let release!: () => void;
+      state.gate = new Promise<void>((resolve) => { release = resolve; });
+      const stop = new AbortController();
+      const asked = listenToProjectAsset({ projectId, clipUrl: url, signal: stop.signal });
+      await vi.waitFor(() => expect(state.asr).toBe(1));
+      const second = listenToProjectAsset({ projectId, clipUrl: url });
+      stop.abort();
+      await asked;
+      release();
+      await expect(second).resolves.toMatchObject({ state: "heard" });
+      expect(state).toMatchObject({ asr: 1, stopped: 0 });
+    });
   });
 
   it("passes the spend gate without an approval only because the local engine is priced as local", async () => {

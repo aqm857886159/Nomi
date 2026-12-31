@@ -142,6 +142,7 @@ export type RenderFilmOptions = {
   /** 可选覆盖编码器选择（默认自动探测硬编并安全回落 libx264）。 */
   encoder?: VideoEncoderSelection;
   /** 原子落盘前的最后核验钩子（收到 workDir 里的暂存成片路径；抛错或中止时绝不碰 exports/）。 */
+  commit?: () => void;
   beforeCommit?: (stagedPath: string) => Promise<void>;
 };
 
@@ -223,6 +224,7 @@ export async function renderFilm(options: RenderFilmOptions): Promise<{ absolute
     }
     const { finalPath, relativeFinalPath } = createSafeOutputPaths({ projectDir: options.projectDir, outputName: options.outputName });
     // Windows：旧导出 MP4 被播放器/资源管理器预览持有会 EPERM，共享重试收口（P2）。
+    options.commit?.();
     await renameWithRetry(unfinished, finalPath, { delayMs: delaysFromTable(SHARING_RETRY_LONG_DELAYS_MS) });
     return { absolutePath: finalPath, relativePath: relativeFinalPath, size: (await fs.stat(finalPath)).size };
   } catch (error) {

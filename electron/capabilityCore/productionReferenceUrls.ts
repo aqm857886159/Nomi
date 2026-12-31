@@ -69,6 +69,10 @@ export async function resolveProductionReferenceUrls(input: Readonly<{
 }> = { assets: projectSpendReferenceAssets, localize: localizeProductionReferenceUrls }): Promise<Readonly<Record<string, string>>> {
   input.assertCurrent();
   if (input.references.length === 0) return {};
+  if (deps.assets.prepare) {
+    await deps.assets.prepare(input.projectId, input.references);
+    input.assertCurrent();
+  }
   const indexed = deps.assets.list(input.projectId);
   const verify = (reference: GenerationReference): void => {
     const identity = deps.assets.identity(input.projectId, reference.assetId);

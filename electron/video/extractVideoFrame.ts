@@ -17,8 +17,9 @@ import { savedLinkUrl } from "../assets/projectAssetSavedLinks";
 import { hardenedFetch } from "../hardenedFetch";
 import { writeGeneratedAsset } from "../runtime";
 import { captureAssetWriteContext } from "../assets/assetWriteContext";
+import { BoundedCache } from "../shared/boundedCache";
 import type { ProjectBinding } from "../shared/projectBinding";
-import { projectCacheFile } from "../assets/projectCacheFile";
+import { fileVersionFingerprint, projectCacheFile } from "../assets/projectCacheFile";
 
 type VideoFrameWhich = "first" | "last" | number;
 
@@ -49,7 +50,7 @@ class VideoFrameError extends Error {
 }
 
 /** (projectId, videoUrl, which) → nomi-local URL。会话内内存缓存，避免同源同帧重复抽。 */
-const frameCache = new Map<string, string>();
+const frameCache = new BoundedCache<string, string>({ maxEntries: 512 });
 const cacheKey = (p: ExtractVideoFramePayload) => `${p.projectId}::${p.videoUrl}::${String(p.which)}`;
 
 /**
@@ -191,13 +192,19 @@ export async function extractVideoFrameToAsset(
   // 动作起点固定项目身份（根目录 + 完整绑定 + 交互断言），ffmpeg 之后的发布只认这一份，不再按 projectId 现查目录。
   const context = await captureAssetWriteContext(projectId, payload.projectBinding, options.assertCurrent);
 
-  const key = cacheKey(payload);
-  if (!payload.forceRerun) {
+  const videoUrl = await savedLinkUrl(projectId, payload.videoUrl, "video");
+  const source = absolutePathFromLocalAssetUrl(videoUrl, projectId) ?? videoUrl;
+  const stat = await fs.promises.stat(source, { bigint: true }).catch(() => null);
+  const key = JSON.stringify([context.root, context.binding, cacheKey(payload), stat ? fileVersionFingerprint(stat, source) : videoUrl]);
+  context.assertCurrent();
+  signal?.throwIfAborted();
+  if (!payload.forceRerun && (stat?.isFile() || /^https?:\/\//i.test(videoUrl))) {
     const cached = frameCache.get(key);
-    if (cached) return { url: cached };
+    const output = cached && absolutePathFromLocalAssetUrl(cached, projectId);
+    if (cached && output && fs.statSync(output, { throwIfNoEntry: false })?.isFile()) return { url: cached };
   }
 
-  const bytes = await cutFrame(payload, "png", signal);
+  const bytes = await cutFrame({ ...payload, videoUrl }, "png", signal);
   const label = which === "first" ? "first" : which === "last" ? "last" : `at-${which}s`;
   const record = await writeGeneratedAsset(projectId, bytes, `frame-${label}-${crypto.randomUUID().slice(0, 8)}.png`, "image/png", {
     kind: "generated",

@@ -78,12 +78,12 @@ describe("补预览在途请求的取消", () => {
     await untilFfmpegStarted();
     // ffmpeg 写的是这一次自己的临时文件，正式预览名在成功前根本不存在。
     expect(fs.existsSync(processControl.outputs[0]!)).toBe(true);
-    expect(fs.existsSync(record.data.absolutePath.replace(/\.jpg$/, ".preview.jpg"))).toBe(false);
+    expect(fs.existsSync(record.data.absolutePath.concat(".preview.jpg"))).toBe(false);
     sender.destroy();
     await expect(pending).resolves.toBeNull();
     expect(processControl.signals[0]!.aborted).toBe(true);
     expect(fs.existsSync(processControl.outputs[0]!)).toBe(false);
-    expect(fs.existsSync(record.data.absolutePath.replace(/\.jpg$/, ".preview.jpg"))).toBe(false);
+    expect(fs.existsSync(record.data.absolutePath.concat(".preview.jpg"))).toBe(false);
     expect(readAssetSidecarMeta(record.data.absolutePath)).not.toHaveProperty("thumbnailRelativePath");
     expect(registry.inflightCount()).toBe(0);
   });
@@ -98,7 +98,7 @@ describe("补预览在途请求的取消", () => {
     projectOpen = false;
     await expect(pending).resolves.toBeNull();
     expect(fs.existsSync(processControl.outputs[0]!)).toBe(false);
-    expect(fs.existsSync(record.data.absolutePath.replace(/\.jpg$/, ".preview.jpg"))).toBe(false);
+    expect(fs.existsSync(record.data.absolutePath.concat(".preview.jpg"))).toBe(false);
   });
 
   it("渲染层显式撤回只认同一个窗口的请求号；别的窗口撤不动", async () => {
@@ -133,23 +133,23 @@ describe("同一素材并发补预览：取消只清自己的产物", () => {
   it("A 在途、B 先完成并登记 sidecar，再撤 A：B 的预览文件还在，sidecar 指的文件存在", async () => {
     const registry = createIpcRequestRegistry();
     const record = storedRecord();
-    const finalPreview = record.data.absolutePath.replace(/\.jpg$/, ".preview.jpg");
+    const finalPreview = record.data.absolutePath.concat(".preview.jpg");
     processControl.completeImmediately = new Set([1]);
     const senderA = new FakeSender(10);
     const pendingA = registry.run(senderA, "a", undefined, (signal) => attachStoredAssetPreview(record, undefined, { signal }));
     await untilFfmpegStarted();
     const resultB = await registry.run(new FakeSender(11), "b", undefined, (signal) => attachStoredAssetPreview(record, undefined, { signal }));
-    expect(resultB?.data).toMatchObject({ previewState: "ready", thumbnailRelativePath: "big.preview.jpg" });
+    expect(resultB?.data).toMatchObject({ previewState: "ready", thumbnailRelativePath: "big.jpg.preview.jpg" });
     expect(fs.readFileSync(finalPreview, "utf8")).toBe("complete jpeg");
     senderA.destroy();
     await expect(pendingA).resolves.toBeNull();
     expect(fs.existsSync(finalPreview)).toBe(true);
     expect(fs.readFileSync(finalPreview, "utf8")).toBe("complete jpeg");
-    expect(readAssetSidecarMeta(record.data.absolutePath)).toMatchObject({ thumbnailRelativePath: "big.preview.jpg" });
+    expect(readAssetSidecarMeta(record.data.absolutePath)).toMatchObject({ thumbnailRelativePath: "big.jpg.preview.jpg" });
     // 每个请求写自己的临时文件，正式预览名只由成功的那一个原子发布；被撤的那一个只删自己的临时文件。
     expect(processControl.outputs[0]).not.toBe(processControl.outputs[1]);
     expect(fs.existsSync(processControl.outputs[0]!)).toBe(false);
-    expect(fs.readdirSync(path.dirname(finalPreview)).filter((name) => name.includes(".preview.")).sort()).toEqual(["big.preview.jpg"]);
+    expect(fs.readdirSync(path.dirname(finalPreview)).filter((name) => name.includes(".preview.")).sort()).toEqual(["big.jpg.preview.jpg"]);
   });
 
   it("B 先完成，A 后完成：A 不覆盖已发布的预览，丢掉自己的临时文件，回执指向同一份正式预览", async () => {
@@ -159,10 +159,10 @@ describe("同一素材并发补预览：取消只清自己的产物", () => {
       attachStoredAssetPreview(record, undefined, {}),
       attachStoredAssetPreview(record, undefined, {}),
     ]);
-    expect(first.data.thumbnailRelativePath).toBe("big.preview.jpg");
-    expect(second.data.thumbnailRelativePath).toBe("big.preview.jpg");
+    expect(first.data.thumbnailRelativePath).toBe("big.jpg.preview.jpg");
+    expect(second.data.thumbnailRelativePath).toBe("big.jpg.preview.jpg");
     const dir = path.dirname(record.data.absolutePath);
-    expect(fs.readdirSync(dir).filter((name) => name.includes(".preview.")).sort()).toEqual(["big.preview.jpg"]);
+    expect(fs.readdirSync(dir).filter((name) => name.includes(".preview.")).sort()).toEqual(["big.jpg.preview.jpg"]);
   });
 });
 

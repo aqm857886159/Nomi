@@ -8,6 +8,7 @@
 // 这里钉住三件事：语义镜能编译、点名的模型算数、没点名也没默认时照旧诚实拒绝。
 import { describe, expect, it } from "vitest";
 
+import { planStoryboardFromScript } from "./mcpStoryboardPlanner";
 import { createModuleRegistry } from "./moduleRegistry";
 import { createMultiShotCreateHelpers } from "./mcpGenerationMultiShot";
 import { refuseIfStoryboardRejected } from "./generationDocumentPlanPatch";
@@ -118,4 +119,33 @@ describe("renderer refusal of an unsavable plan reaches the model as field paths
     catch (error) { expect(String((error as Error).message).length).toBeLessThan(2500); return; }
     throw new Error("expected refusal");
   });
+});
+
+it("explicit shots inherit request fields with local overrides", async () => {
+  const result = await helpers().resolveCreateShots("project-1", {
+    modelId: "video-model", providerId: "apimart", mode: "image_to_video",
+    parameters: { resolution: "720p", duration: 5 },
+    references: [{ assetId: "asset", contentHash: "a".repeat(64), version: 1 }],
+    shots: [{ prompt: "日出", parameters: { duration: 6 } }],
+  });
+  expect(result?.shots[0]?.candidate).toMatchObject({
+    modelId: "video-model", mode: "image_to_video", parameters: { resolution: "720p", duration: 6 },
+    references: [{ assetId: "asset" }],
+  });
+});
+
+it("refuses contradictory per-shot mode and task kind", async () => {
+  await expect(helpers().resolveCreateShots("project-1", {
+    modelId: "video-model", providerId: "apimart",
+    shots: [{ prompt: "日出", mode: "image_to_video", taskKind: "text_to_video" }],
+  })).resolves.toMatchObject({ shots: [], failures: [{ index: 0, error: expect.objectContaining({ message: expect.stringContaining("Conflicting") }) }] });
+});
+
+it("allocates the whole film using the per-shot duration without forwarding planning hints", async () => {
+  const result = await helpers({ planStoryboard: async input => planStoryboardFromScript(input) }).resolveCreateShots("project-1", {
+    modelId: "video-model", providerId: "apimart", taskKind: "text_to_video",
+    scriptText: "日出，每镜5秒，共60秒", parameters: { totalDurationSeconds: 60 },
+  });
+  expect(result?.shots).toHaveLength(12);
+  for (const shot of result!.shots) expect(shot.candidate.parameters).toEqual({ duration: 5 });
 });

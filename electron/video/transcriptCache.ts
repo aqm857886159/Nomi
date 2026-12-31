@@ -233,7 +233,7 @@ export function matchAssetIdentityForUrl(
     const assets = listProjectMediaAssets(projectId);
     return explicitSourceAssetId
       ? assets.find((asset) => asset.id === explicitSourceAssetId) ?? null
-      : assets.find((asset) => asset.url === videoUrl) ?? null;
+      : assetsByUrl(assets).get(videoUrl) ?? null;
   } catch {
     return null;
   }
@@ -249,7 +249,6 @@ export function computeSourceFingerprint(
   assetData?: Record<string, unknown>,
 ): string {
   const recordedHash = firstString(assetData?.sha256, assetData?.contentHash);
-  if (recordedHash) return `hash:${recordedHash}`;
 
   const directPath = firstString(assetData?.absolutePath);
   const candidates: string[] = [];
@@ -271,7 +270,11 @@ export function computeSourceFingerprint(
   }
   for (const localPath of candidates) {
     try {
-      return fileVersionFingerprint(fs.statSync(localPath, { bigint: true }), localPath);
+      const stat = fs.statSync(localPath, { bigint: true });
+      const matches = recordedHash && assetData?.contentHashSize === Number(stat.size)
+        && assetData.contentHashMtime === Number(stat.mtimeNs) / 1e6
+        && assetData.contentHashCtime === Number(stat.ctimeNs) / 1e6;
+      return matches ? "hash:" + recordedHash : fileVersionFingerprint(stat, localPath);
     } catch {
       // Try next candidate or fall back to URL identity.
     }

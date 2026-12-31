@@ -1,4 +1,4 @@
-import { BoundedCache } from "../shared/boundedCache";
+import { TaskIndex, type TaskScope } from "./taskCache";
 import type { JsonRecord } from "../jsonUtils";
 import { desktopT } from "../i18n";
 
@@ -6,16 +6,16 @@ import { desktopT } from "../i18n";
 // 存活更久：高并发(>200)把仍在轮询的条目从工作缓存 LRU 驱逐后，这里仍记得它「曾被受理」，
 // 让 fetchTaskResult 的 miss 能区分「未知 id」与「本地追踪丢失（vendor 侧可能已成功）」。
 // 从 runtime.ts 拆出（巨壳门岗·只减不增）：账本与诊断是独立关注点，runtime 只调本模块。
-const admittedTaskIds = new BoundedCache<string, true>({ maxEntries: 5000, ttlMs: 24 * 60 * 60 * 1000 });
+const admittedTaskIds = new TaskIndex<true>(5000, 24 * 60 * 60 * 1000);
 
 /** 记一笔「该异步任务已受理」。runtime.admitTask 在写工作缓存的同时调它（单一入口防漏记）。 */
-export function markTaskAdmitted(id: string): void {
-  if (id) admittedTaskIds.set(id, true);
+export function markTaskAdmitted(id: string, scope: TaskScope = {}): void {
+  if (id) admittedTaskIds.set(id, true, scope);
 }
 
 /** 该 taskId 是否曾被受理（即便其工作缓存条目已被驱逐/过期）。 */
-export function wasTaskAdmitted(id: string): boolean {
-  return admittedTaskIds.get(id) != null;
+export function wasTaskAdmitted(id: string, scope: TaskScope = {}): boolean {
+  return admittedTaskIds.get(id, scope) != null;
 }
 
 /**
@@ -47,4 +47,12 @@ export function classifyTaskCacheMiss(
 export function isLocalQueryBlockedRaw(raw: unknown): raw is { code: "task_unknown" | "task_tracking_lost" | "model_unresolvable"; taskId: string } {
   const { code, taskId } = (raw ?? {}) as { code?: unknown; taskId?: unknown };
   return typeof taskId === "string" && (code === "task_unknown" || code === "task_tracking_lost" || code === "model_unresolvable");
+}
+
+export function assertTaskScope(id: string, scope: TaskScope) {
+  const matches = admittedTaskIds.matching(id, scope);
+  if (matches.length > 1) throw new Error("TASK_ID_AMBIGUOUS");
+  if (!matches.length && scope.projectId && admittedTaskIds.matching(id, { vendor: scope.vendor }).length) {
+    throw new Error("TASK_PROJECT_MISMATCH");
+  }
 }

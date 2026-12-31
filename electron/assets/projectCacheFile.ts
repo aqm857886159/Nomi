@@ -16,6 +16,7 @@ import { writeJsonBytesAtomicAsync } from "../jsonFile";
 import { logInfo } from "../logging/logger";
 import { projectDirById } from "../projects/repository";
 import { localAssetUrl, readLocalAssetAddress } from "./assetPaths";
+import { savedLinkUrl } from "./projectAssetSavedLinks";
 import { absolutePathFromLocalAssetUrl } from "./localAssetFile";
 
 const EXTENSIONS = { filmstrip: "jpg", "shot-cuts": "jpg", "audio-track": "mp3", "film-frames": "jpg" } as const;
@@ -24,8 +25,8 @@ export type ProjectCacheBucket = keyof typeof EXTENSIONS;
 export type ProjectCacheFile = { url: string; absolutePath: string };
 
 /** 「盘上这份文件是哪一版」的唯一写法：大小 + 修改时间，不读内容。转写缓存与这里共用。 */
-export function fileVersionFingerprint(stat: { size: bigint; mtimeNs: bigint }, locator: string): string {
-  return `file:${stat.size}:${stat.mtimeNs}:${locator}`;
+export function fileVersionFingerprint(stat: { size: bigint; mtimeNs: bigint; ctimeNs: bigint }, locator: string): string {
+  return `file:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}:${locator}`;
 }
 
 /** 这个地址指的是不是项目里的缓存文件。 */
@@ -47,7 +48,8 @@ export async function projectCacheFile(request: {
   /** 只在盘上没有时调用；返回 null = 这次做不出来，什么都不写。 */
   produce: () => Promise<Buffer | null>;
 }): Promise<ProjectCacheFile | null> {
-  const { projectId, bucket, sourceUrl } = request;
+  const { projectId, bucket } = request;
+  const sourceUrl = await savedLinkUrl(projectId, request.sourceUrl, "video");
   const projectDir = projectDirById(String(projectId || "").trim());
   if (!projectDir) throw new Error("Project not found");
   const directory = path.join(projectDir, ".nomi", "cache", bucket);

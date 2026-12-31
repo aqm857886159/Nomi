@@ -87,7 +87,7 @@ export function readModelFaceBaseline(repoRoot) {
   if (!Array.isArray(order) || order.length === 0 || new Set(order).size !== order.length || !order.every((name) => typeof name === 'string' && name)) {
     throw new Error(`${MODEL_FACE_DIR}/_meta.json 的 order 必须是不重复的工具名单`)
   }
-  return { order, entries: directory.entries }
+  return { order, mcp: directory.meta.mcp, entries: directory.entries }
 }
 
 /**
@@ -132,4 +132,13 @@ export function writeModelFaceEntries(repoRoot, tools) {
   const keep = new Set(tools.map((tool) => `${tool.name}.json`))
   for (const { name } of readModelFaceBaseline(repoRoot).entries) if (!keep.has(name)) fs.unlinkSync(path.join(dir, name))
   for (const tool of tools) fs.writeFileSync(path.join(dir, `${tool.name}.json`), formatEntryJson(tool))
+}
+
+export async function captureMcpFace() {
+  const { mcpProfileTools } = await import('../electron/shared/agentCapabilities/modelFacingToolRegistry.ts')
+  return mcpProfileTools().map(({ name, description, inputSchema }) => stableSort({ name, description, inputSchema }))
+}
+
+export function writeMcpFace(repoRoot, order, mcp) {
+  fs.writeFileSync(path.join(repoRoot, MODEL_FACE_DIR, '_meta.json'), formatEntryJson({ order, mcp }))
 }

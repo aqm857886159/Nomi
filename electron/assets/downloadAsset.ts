@@ -59,6 +59,15 @@ export async function downloadAssetToDisk(
   const rawUrl = String(payload?.url || "").trim();
   if (!rawUrl) throw new Error("url is required");
   if (saveDialogInFlight) return { ok: false, canceled: true };
+  saveDialogInFlight = true;
+  try {
+    return await saveDownload(rawUrl, payload);
+  } finally {
+    saveDialogInFlight = false;
+  }
+}
+
+async function saveDownload(rawUrl: string, payload: { suggestedName?: unknown } | null) {
   const bytes = await fetchAssetBytes(rawUrl);
   const fallbackExt = (() => {
     try {
@@ -92,7 +101,6 @@ export async function downloadAssetToDisk(
   // try/catch 只能兜 JS 异常：原生 access violation 不走 JS，进程会直接消失。所以前后各打一条同步
   // 面包屑——万一还崩，日志最后一行停在 open 就能锤死"崩在原生对话框里"，配 Crashpad minidump 看模块名。
   const dialogOptions = { defaultPath: path.join(baseDir, suggested) };
-  saveDialogInFlight = true;
   logBreadcrumb("assets:download", `save-dialog:open name=${suggested}`);
   try {
     const result = await dialog.showSaveDialog(dialogOptions);
@@ -105,7 +113,5 @@ export async function downloadAssetToDisk(
   } catch (error) {
     logCrash("assets:download", error);
     return { ok: false };
-  } finally {
-    saveDialogInFlight = false;
   }
 }

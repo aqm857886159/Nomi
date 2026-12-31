@@ -10,6 +10,7 @@ export const GENERATION_RECONCILE_OUTCOMES = ["found", "not_found"] as const;
  * 一条**已钉住**的参考：内容哈希与版本都在，执行契约按它签名（`contractHash` 覆盖 references）。
  * 它是候选里存的形状，不是模型填的形状。
  */
+export const MAX_PLAN_REFERENCES = 100;
 const reference = z.lazy(() => z.strictObject({
   assetId: z.string().trim().min(1),
   contentHash: z.string().trim().min(1),
@@ -98,7 +99,7 @@ export const generationCandidateSchema = z.object({
   moduleId: z.string().trim(), providerId: z.string().trim(), modelId: z.string().trim(),
   mode: z.string().trim(), modeId: z.string().trim().min(1).optional(),
   variantId: z.string().trim().min(1).optional(), prompt: z.string(),
-  parameters: parameters.default({}), references: z.array(reference).default([]),
+  parameters: parameters.default({}), references: z.array(reference).max(MAX_PLAN_REFERENCES).default([]),
 });
 
 // Single and multi-shot drafts must name the same provider, model and settings.
@@ -113,7 +114,7 @@ const draftFields = (text: z.ZodString) => ({
   modeId: text.optional(),
   variantId: text.optional(),
   parameters: parameters.optional(),
-  references: z.array(planReferenceInput).optional(),
+  references: z.array(planReferenceInput).max(MAX_PLAN_REFERENCES).optional(),
 });
 const candidatePatch = z.strictObject({
   storyboard: storyboardAuthorFieldsSchema.optional(),
@@ -142,6 +143,7 @@ const createFields = {
   })).optional(),
   scriptText: z.string().trim().min(1).optional(),
   startSegment: z.int().min(1).optional().describe("From scriptBatch.nextStartSegment."),
+  totalDurationSeconds: z.number().positive().optional(),
   targetDurationSeconds: z.number().positive().optional().describe("Total seconds for the whole script."),
   /**
    * 建草稿时先不把报价卡摆到用户面前（写镜头 动词：草稿落画布、带单价角标、不出卡、不花钱）；

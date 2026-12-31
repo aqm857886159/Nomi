@@ -66,3 +66,16 @@ describe("task polling repeats the submission project identity", () => {
     expect(executeProfileOperation).toHaveBeenCalledTimes(2);
   });
 });
+
+it("isolates concurrent receipts with the same remote id", async () => {
+  const { admitTask, taskCache } = await import("../runtime");
+  const { fetchTaskResult } = await import("./taskResultQuery");
+  const taskId = "shared-upstream-id";
+  for (const vendor of ["one", "two"]) admitTask(taskId, {
+    vendor, projectId: "p", raw: {}, request: { kind: "text_to_video", prompt: "cat", extras: {} },
+  });
+  expect(taskCache.get(taskId)).toBeUndefined();
+  const results = await Promise.all(["one", "two"].map(vendor => fetchTaskResult({ taskId, projectId: "p", vendor })));
+  expect(results.map(row => row.vendor)).toEqual(["one", "two"]);
+  expect(taskCache.get(taskId)).toBeUndefined();
+});

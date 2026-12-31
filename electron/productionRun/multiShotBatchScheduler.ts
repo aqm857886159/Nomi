@@ -128,6 +128,7 @@ type DriveInFlight = {
   /** 叫醒正在两轮之间等着的这一趟；它没在等，就记下「下一次别睡」（只抵一次）。 */
   wake: () => void;
 };
+const nextPollByRepository = new WeakMap<object, Map<string, number>>();
 const drivesInFlight = new Map<string, DriveInFlight>();
 
 /** Same env override as the single-shot legacy chain (core.ts) so slow vendors tune ONE knob. */
@@ -138,6 +139,8 @@ function defaultPollHorizonMs(): number {
 
 export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) {
   const now = deps.now ?? (() => new Date().toISOString());
+  const nextPoll = nextPollByRepository.get(deps.repository) ?? new Map<string, number>();
+  nextPollByRepository.set(deps.repository, nextPoll);
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   const options = deps.options ?? {};
   const maxTicks = options.maxShotsPerRun !== undefined ? Math.max(options.maxShotsPerRun + 4, 8) : (options.maxTicks ?? 64);
@@ -166,9 +169,15 @@ export function createMultiShotBatchScheduler(deps: BatchSchedulerDependencies) 
    */
   async function observeUnitOnce(task: DispatchTask): Promise<"settled" | "pending"> {
     try {
+      const key = JSON.stringify([deps.projectId, deps.runId, task.shotId, task.attempt]);
+      const at = Date.parse(now());
+      if ((nextPoll.get(key) ?? 0) > at) return "pending";
+      nextPoll.set(key, at + POLL_DELAY_START_MS);
       const polled = await deps.submission.poll({ projectId: deps.projectId, operationId: deps.runId, shotId: task.shotId, attempt: task.attempt });
+      if (polled.nextAction === "attention") nextPoll.delete(key);
       if (polled.nextAction === "materialize") {
         await deps.submission.materialize({ projectId: deps.projectId, operationId: deps.runId, shotId: task.shotId, attempt: task.attempt });
+        nextPoll.delete(key);
         // P4 S5：这一镜落地了 → 通知上层把 result 推给渲染层回填占位（逐个冒）。best-effort，不阻断批次。
         if (deps.onShotMaterialized) {
           try {

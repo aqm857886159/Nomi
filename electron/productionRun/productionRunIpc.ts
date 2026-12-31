@@ -4,7 +4,7 @@ import { isTimelineTransitionType } from "../shared/timeline/transitionTypes";
 import { originOfUrl } from "../appWindowRegistry";
 import { HumanApprovalRequiredError, type ApprovalReceiptAuthority } from "../capabilityCore/approvalReceipt";
 import { resendDecisionCovers } from "../capabilityCore/canvasResendDecision";
-import { resolveIndexedReferencePreview } from "../capabilityCore/pendingSpendReferences";
+import { prepareReferenceIdentities, resolveIndexedReferencePreview } from "../capabilityCore/pendingSpendReferences";
 import { mainProcessGateApproval } from "../capabilityCore/runOwnedGenerationGateAuthority";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { isProductionRunIdentifier } from "../shared/productionRunCommandId";
@@ -322,6 +322,7 @@ export function registerProductionRunIpc(
     if (run && run.projectId !== projectId) throw new Error("Production run project mismatch");
     if (!run?.generationPlan) return run;
     const references=run.generationPlan.shots?.length ? run.generationPlan.shots.flatMap(shot=>shot.candidate.references) : run.generationPlan.candidate.references;
+    if (references.length) await prepareReferenceIdentities(projectId, references);
     return references.length ? {...run,storyboardReferenceUrls:Object.fromEntries(references.map(reference=>[reference.assetId,resolveIndexedReferencePreview(projectId,reference)]))} : run;
   });
   ipcMain.handle("nomi:production-runs:create-draft", async (event, payload: unknown) => {

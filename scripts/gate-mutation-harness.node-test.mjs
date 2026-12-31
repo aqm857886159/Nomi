@@ -16,15 +16,15 @@ const OPTIONS = { gate: 'scripts/check-model-face-frozen.mjs', shareDirs: ['docs
 const targetPath = path.join(repoRoot, TARGET)
 
 function snapshot() {
-  return { bytes: fs.readFileSync(targetPath), mtimeMs: fs.statSync(targetPath).mtimeMs }
+  const status = execFileSync('git', ['status', '--porcelain', '--', TARGET], { cwd: repoRoot, encoding: 'utf8' })
+  return { status, bytes: fs.readFileSync(targetPath), mtimeMs: fs.statSync(targetPath).mtimeMs }
 }
 
 function assertRealUntouched(before) {
   const after = snapshot()
   assert.ok(before.bytes.equals(after.bytes), '真实文件内容变了')
   assert.equal(after.mtimeMs, before.mtimeMs, '真实文件 mtime 变了（被写过）')
-  const status = execFileSync('git', ['status', '--porcelain', '--', TARGET], { cwd: repoRoot, encoding: 'utf8' })
-  assert.equal(status.trim(), '', `真实工作区不干净：${status}`)
+  assert.equal(after.status, before.status, '真实文件的 git status 变了')
 }
 
 /** 删掉被硬杀的子进程留下的副本：先拆 junction，再删目录（docs/lessons/windows-worktree-remove-follows-junctions.md）。 */
