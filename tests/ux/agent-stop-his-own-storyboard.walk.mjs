@@ -24,14 +24,14 @@ const LANGUAGES = [{
   shots: ['雨夜的窗边，一杯咖啡冒着热气', '杯子慢慢转过来，露出杯底的字', '店门推开，风铃响了一声'],
   make: '这三镜都帮我生成', made: '好，开始生成了。',
   stop: '停掉', where: '出到哪了', stopRest: '剩下的也别出了',
-  stopped: ({ sent, held }) => `第 ${sent.join('、')} 镜已经交给供应商，撤不回，会照常出片、照常扣费。第 ${held.join('、')} 镜还没发出去，已经停住，没花钱，也不会再发。`,
+  stopped: ({ sent, held }) => `第 ${sent.join('、')} 镜已经交给供应商，撤不回，会照常出片、照常扣费。${held.length ? `第 ${held.join('、')} 镜还没发出去，已经停住，没花钱，也不会再发。` : ''}`,
   progress: ({ running, left }) => `还有 ${running} 镜在出，另外 ${left} 镜没有生成。`,
 }, {
   locale: 'en', tag: 'en',
   shots: ['A rainy window at night, a cup of coffee steaming', 'The cup slowly turns to show the words under it', 'The shop door opens and the bell rings once'],
   make: 'Generate all three shots', made: 'Generation has started.',
   stop: 'Stop it', where: 'How far along is it', stopRest: 'Cancel the rest too',
-  stopped: ({ sent, held }) => `Shots ${sent.join(' and ')} are already with the provider. They can't be recalled, so they will finish and be billed. Shot ${held.join(', ')} was never sent. It is stopped, cost nothing and won't be sent.`,
+  stopped: ({ sent, held }) => `Shots ${sent.join(' and ')} are already with the provider. They can't be recalled, so they will finish and be billed.${held.length ? ` Shot ${held.join(', ')} was never sent. It is stopped, cost nothing and won't be sent.` : ''}`,
   progress: ({ running, left }) => `${running} shots are still generating. The other ${left} hasn't been generated.`,
 }]
 const factsOf = text => JSON.parse(text.split('\n')[0])
@@ -104,13 +104,14 @@ async function stopMidway(win, words) {
   await answered(words.progress({ running: 2, left: 1 }), '和停的时候说的对得上')
   await walk.snap(`${tag}-4-asked-again`)
 
-  // ── 剩下两镜都撤不回，再说停：不弹确认卡（弹了没人点，这一轮就说不完），说法和刚才一样 ──
+  // ── 剩下两镜都撤不回，再说停：不弹确认卡（弹了没人点，这一轮就说不完），只说这两镜；早停住的第 3 镜不再报一遍 ──
   const again = scriptTurn(walk.fixture, { label: `${tag}-stop-rest`, marker: words.stopRest, steps: [
     { name: 'cancel_job', args: task }, { text: ({ previous }) => words.stopped(readStop(previous)) },
   ] })
   await sendCanvas(win, words.stopRest)
-  await again.done
-  await answered(words.stopped({ sent: [1, 2], held: [3] }), '没有停得住的，直接照实说')
+  const { previous: saidAgain } = await again.done
+  expect(readStop(saidAgain), `${tag}：第二次停，只剩撤不回的两镜`).toEqual({ sent: [1, 2], held: [] })
+  await answered(words.stopped({ sent: [1, 2], held: [] }), '没有停得住的，直接照实说')
 
   // ── 撤不回的两镜照常出，落回自己那张卡；停住的那镜一次都没再发 ──
   for (const index of [0, 1]) walk.fixture.releaseVideo(receivedFor(index)[0].taskId)
