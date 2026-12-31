@@ -617,11 +617,11 @@ export function ensureArchetypeNodeMeta(
     const chosenBy = storedArchetypeRecord(meta).modeChosenBy
     return rewriteArchetypeRecord(preserveLegacyPixelRatio(meta, mode), archetype, mode.id, 'reconcile', chosenBy === undefined ? {} : { modeChosenBy: chosenBy })
   }
-  // 已是该档案：若有变体但 variantId 缺/失效 → 补默认变体（旧 meta 升级）；否则幂等 null。
+  // 已是该档案：没人点过档就空着（用到时问 resolveArchetypeVariant），不替他写默认档，否则以后默认档一换，这张卡被钉在旧档上。
+  // 只有记着的档名已经改名或下线，才写成现在认的那个。
   if (stored?.id === archetype.id) {
-    if (!(archetype.variants?.length ?? 0)) return null
-    const canonicalStoredId = canonicalArchetypeVariantId(archetype, stored.variantId)
-    if (stored.variantId && canonicalStoredId === stored.variantId) return null
+    if (!stored.variantId || !(archetype.variants?.length ?? 0)) return null
+    if (canonicalArchetypeVariantId(archetype, stored.variantId) === stored.variantId) return null
     return applyArchetypeVariantSwitch(meta, archetype, currentArchetypeVariant(archetype, meta)?.id ?? '')
   }
   return rewriteArchetypeRecord(meta, archetype, archetype.defaultModeId, stored || reason === 'selection' ? 'reconcile' : 'preserve')

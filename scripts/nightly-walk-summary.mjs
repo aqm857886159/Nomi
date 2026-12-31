@@ -202,6 +202,8 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     '- ' + (error ? '✖ ' : '⚠️ ') + '`' + (error ?? warning).replace(/[`\r\n]/g, ' ') + '`')
   const debtBlocked = deadlines.some((item) => item.error)
   if (debtBlocked) { wake.red = true; wake.reasons.push('欠账门岗未过') }
+  // 演练的红不在「N/M passed」里：两条从 12-30 起每晚都红，报数里看不出来，没人领。条数写进第一行，名字在下面逐条列。
+  if (rehearsalReds.length) { wake.red = true; wake.reasons.push(`付费走查演练红 ${rehearsalReds.length} 条`) }
   const markdown = [
     ...(wake.red ? [`## 【夜跑整体红】：${wake.reasons.join('；')}`, ''] : []),
     `本夜：[run ${receipt.run}](${receipt.url})；SHA ${receipt.sha}；${receipt.time}`,
