@@ -20,8 +20,8 @@ const FEATURE_SHOTS = {
   'agent-connect-assistant': 'agent-connect',
 }
 
-/** 截图不是 16:9 的，露哪一段：权限那张露两档，接入那张露「本机与自定义」。 */
-const SHOT_FOCUS = { 'agent-permission': '50% 17%', 'agent-connect-assistant': '50% 100%' }
+/** 截图不是 16:9 的，露上半（权限那两档）还是下半（「本机与自定义」）。 */
+const SHOT_CROP = { 'agent-permission': 'crop-top', 'agent-connect-assistant': 'crop-bottom' }
 
 const featureShotFor = (id, locale) => (FEATURE_SHOTS[id] ? homeShot(FEATURE_SHOTS[id], locale) : null)
 
@@ -260,7 +260,7 @@ function renderItem(item, locale, { lead = false, eager = false } = {}) {
   const shot = featureShotFor(item.id, locale)
   const links = [item.link && `<a class="text-link" href="${escapeAttr(localizedPath(locale, item.link.path))}">${escapeText(item.link.label)} →</a>`, lessonLink(item.id, locale)].filter(Boolean).join('')
   return `<article class="film-showcase" id="${escapeAttr(item.id)}">
-  <figure class="film-frame"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="lazy" decoding="async"${SHOT_FOCUS[item.id] ? ` style="object-position: ${SHOT_FOCUS[item.id]}"` : ''} /></figure>
+  <figure class="film-frame${SHOT_CROP[item.id] ? ` ${SHOT_CROP[item.id]}` : ''}"><img src="${escapeAttr(shot.src)}" alt="${escapeAttr(item.title)}" width="${shot.width}" height="${shot.height}" loading="lazy" decoding="async" /></figure>
   <div class="film-showcase-copy"${item.alias ? ` id="${escapeAttr(item.alias)}"` : ''}>
     <h3>${titleTurns(item.title)}</h3>
     ${renderTurns(item.body)}
@@ -315,6 +315,8 @@ const chapterCss = `
 .block.chapter > .wrap > .card-grid { gap: var(--space-6) var(--space-5); margin-top: var(--space-6); }
 .chapter .film-showcase-copy { margin-top: var(--space-3); }
 .chapter .fold { margin-top: var(--space-3); }
+.film-frame.crop-top > img { object-position: top; }
+.film-frame.crop-bottom > img { object-position: bottom; }
 `
 
 export function featurePages() {
