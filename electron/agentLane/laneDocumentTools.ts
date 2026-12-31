@@ -35,7 +35,7 @@ export function createDocumentLaneTools(port: DocumentLanePort): LaneToolDescrip
         ok: true,
         text: `Applied ${input.operation} to the document. New revision ${receipt.revision}.`,
         details: receipt,
-        nextAction: { kind: "none", userSees: `The document now contains the new text (${input.operation}); the user can undo it with Cmd+Z.` },
+        nextAction: { kind: "none", outcome: "done", userSees: `The document now contains the new text (${input.operation}); the user can undo it with Cmd+Z.` },
       };
     });
   });

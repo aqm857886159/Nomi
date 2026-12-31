@@ -136,7 +136,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
     {/* 拆解失败/半成的原因**只在顶上说一次**（B10：不要每格一句「没读出」）。
         rows 为空时下面的空状态也会显示它，这里保证「表里已有行」时同样看得到。 */}
     {density !== 'card' && facts?.source.errorMessage && rows.length > 0 && !noticeKey
-      && <div role="alert" data-testid="shot-table-failure-reason" className="shrink-0 border-b border-nomi-line-soft px-3 py-1 text-micro text-nomi-danger"><SurfaceFailure surface="shotTable" raw={facts.source.errorMessage} /></div>}
+      && <div role="alert" data-testid="shot-table-failure-reason" className="shrink-0 border-b border-nomi-line-soft px-3 py-1 text-micro text-nomi-danger"><SurfaceFailure surface={facts.source.status === 'ready' ? 'shotTableDialogue' : 'shotTable'} raw={facts.source.errorMessage} /></div>}
     {/* 读图没成的镜：原话在顶上说一次（哪怕只有几镜），不让用户对着空格子猜（2026-10-11 走查 §1）。 */}
     {density !== 'card' && !noticeKey && visionFailureSummary
       && <div role="status" data-testid="shot-table-vision-failure-summary" className="shrink-0 border-b border-nomi-line-soft px-3 py-1 text-micro text-nomi-danger"><SurfaceFailure raw={visionFailureSummary.reason} title={(reason, recognized) => recognized ? t('shotTable.visionFailedSummary', { count: visionFailureSummary.count, reason }) : t('shotTable.visionUnread', { count: visionFailureSummary.count })} /></div>}

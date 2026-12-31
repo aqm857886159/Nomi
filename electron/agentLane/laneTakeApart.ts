@@ -86,9 +86,11 @@ function outcomeOf(state: TakeApartVideoState) {
   switch (state.status) {
     case 'ready':
       return { ok: true as const, details: state,
+        nextAction: { kind: 'none' as const, outcome: 'done' as const, userSees: 'The shot table on the canvas is filled in.' },
         text: `The film is taken apart: ${state.shots} shots in ${table}.${state.unreadShots ? ` ${state.unreadShots} of them could not be read; their rows say why.` : ''} Read the table with look_at_canvas before you write anything from it. The film is only for study: never put it or its frames in a shot's references.` }
     case 'running':
       return { ok: true as const, details: state,
+        nextAction: { kind: 'job_running' as const, outcome: 'started' as const, userSees: 'The shot table on the canvas is filling in as shots are read.' },
         text: `Still reading the film into ${table}${state.detail ? ` (${state.detail})` : ''}. Nothing went wrong. Call take_apart_video again with the same nodeId to keep waiting; do not write shots from it yet.` }
     case 'idle':
     case 'cancelled':

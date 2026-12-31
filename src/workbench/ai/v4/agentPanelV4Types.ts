@@ -13,6 +13,7 @@ import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/age
 import type { PlanRow } from '../../shared/PlanRows'
 import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
 import type { TimelineClip } from '../../timeline/timelineTypes'
+import type { LaneActionOutcome } from '../../../../electron/shared/agentLane/laneToolNextAction'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { LaneTidyAt } from '../../../../electron/shared/agentLane/laneContracts'
@@ -112,6 +113,8 @@ export type ToolReceipt = Readonly<{
   /** 剪辑工具写入，不含读取或通用撤销。图标按具体动作分组，不能用于识别这类回执。 */
   timelineEdit?: true
   status: V4ToolStatus
+  /** 跑完了、做成了什么。只有 `done` 写「完成」；旧对话和没给结果的动作缺席，那一行就不写词。 */
+  outcome?: LaneActionOutcome
   stopOutcome?: import('../../../../electron/shared/agentLane/laneContracts').LaneStopOutcome
   /** 行中摘要（「3 段 · 9.0s」）。 */
   summary?: string
@@ -310,6 +313,8 @@ export type V4FlowItem = { readonly identity?: string } & (
       label: string
       action: V4ActionFamily
       status: V4ToolStatus
+      /** 每一条都是同一个结果时才有。 */
+      outcome?: LaneActionOutcome
       count: number
       /** 行尾那句「全部失败 / 3 次失败 / 全部完成」。 */
       trailing: string
@@ -322,7 +327,7 @@ export type V4FlowItem = { readonly identity?: string } & (
   // 反复试的过程里，模型说给自己听的那几段。收起态就是助手文本的一个状态。
   | {
       kind: 'process'; label: string; segments: readonly string[]; running?: boolean; toolCount?: number; retries?: number; elapsed?: string
-      /** 哪一步没成（「准备生成没成」）：只算**还没解决**的失败，回合落定后才有。写在收起的那一行上，过程行不自己展开。 */
+      /** 哪一步没成（「生成没成」）：只算**还没解决**的失败，回合落定后才有。写在收起的那一行上，过程行不自己展开。 */
       failed?: string
       /** 他叫停或关了软件，停在这儿：`label` 就是停在哪、怎么接着来那一句。不是失败。 */
       stopped?: true

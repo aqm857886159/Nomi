@@ -204,7 +204,7 @@ export function createDesktopLaneTools(input: {
       const provider = typeof (args as { provider?: unknown }).provider === 'string' ? (args as { provider: string }).provider : undefined
       await requestRenderer('settings.open-model-provider', { ...(provider ? { provider } : {}) }, 30_000)
       return { ok: true, text: 'Nomi opened the model settings panel.' + (provider ? ` The ${provider} provider is preselected.` : ''), details: { opened: true, ...(provider ? { provider } : {}) },
-        nextAction: { kind: 'user_sees_panel', userSees: `The model settings panel is open${provider ? ` on ${provider}` : ''}; the user pastes the API key there. This call stored nothing.` } }
+        nextAction: { kind: 'user_sees_panel', outcome: 'done', userSees: `The model settings panel is open${provider ? ` on ${provider}` : ''}; the user pastes the API key there. This call stored nothing.` } }
     })),
   ]
   const byName = new Map(tools.map((tool) => [tool.name, tool]))
