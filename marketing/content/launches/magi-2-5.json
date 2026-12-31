@@ -6,25 +6,73 @@
   "checkedAt": "2026-12-31",
   "previous": "magi-2",
   "specs": {
-    "resolutions": ["1080p"],
-    "durationSeconds": { "min": 4, "max": 30 },
-    "aspectRatios": ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
-    "references": { "first_frame": 1, "last_frame": 1, "image_ref": 50, "video_ref": 10, "audio_ref": 10 },
+    "resolutions": [
+      "1080p"
+    ],
+    "durationSeconds": {
+      "min": 4,
+      "max": 30
+    },
+    "aspectRatios": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:3",
+      "3:4",
+      "21:9"
+    ],
+    "references": {
+      "first_frame": 1,
+      "last_frame": 1,
+      "image_ref": 50,
+      "video_ref": 10,
+      "audio_ref": 10
+    },
     "audio": true
   },
   "sample": {
-    "title": { "zh-CN": "给虚构护手霜「岚芽」拍一条 8 秒竖屏广告", "en": "An 8-second vertical ad for Lanya, a made-up hand cream" },
+    "title": {
+      "zh-CN": "同一张首帧拍一条 4 秒：视频通话挂断以后",
+      "en": "A 4-second shot from one first frame: after the video call ends"
+    },
     "clip": null,
     "asked": [
-      { "zh-CN": "出镜人挤一点、抹开、接着敲键盘", "en": "The presenter squeezes some out, rubs it in, then types" },
-      { "zh-CN": "对镜头说「擦完打字，一点都不黏。」", "en": "Says to camera, in Chinese, that typing right after feels not sticky at all" },
-      { "zh-CN": "管身上的「岚芽」「乳木果护手霜 30g」照原样读得清", "en": "The Chinese lettering on the tube stays exact and readable" },
-      { "zh-CN": "结尾一行大字「试一支」，停至少两秒", "en": "Ends on large Chinese text, \"try a tube\", held for two seconds or more" },
-      { "zh-CN": "画面米白和浅绿为主，不说疗效，不出现别的品牌", "en": "Off-white and pale green, no health claims, no other brands" }
+      {
+        "zh-CN": "固定机位，一镜到底，不推拉",
+        "en": "Locked-off camera, one unbroken shot, no push or pull"
+      },
+      {
+        "zh-CN": "保持礼貌的笑，看着镜头说「好的，没问题。」",
+        "en": "Keeps a polite smile and says, in Chinese, \"sure, no problem\""
+      },
+      {
+        "zh-CN": "通话一结束，笑容一点点掉下来，眼神放空",
+        "en": "When the call ends the smile slowly drops and the eyes go blank"
+      },
+      {
+        "zh-CN": "只有说话声和安静的房间声，不加音乐",
+        "en": "Only her voice and quiet room tone, no music"
+      },
+      {
+        "zh-CN": "不加字幕，画面里不出现文字",
+        "en": "No subtitles and no text in the frame"
+      }
     ]
   },
   "sources": [
-    { "title": { "zh-CN": "APIMart 接口文档（MAGI-2.5）", "en": "APIMart API reference (MAGI-2.5)" }, "url": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation" },
-    { "title": { "zh-CN": "APIMart 模型价格页", "en": "APIMart model price page" }, "url": "https://apimart.ai/zh/model/magi-2-5" }
+    {
+      "title": {
+        "zh-CN": "APIMart 接口文档（MAGI-2.5）",
+        "en": "APIMart API reference (MAGI-2.5)"
+      },
+      "url": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation"
+    },
+    {
+      "title": {
+        "zh-CN": "APIMart 模型价格页",
+        "en": "APIMart model price page"
+      },
+      "url": "https://apimart.ai/zh/model/magi-2-5"
+    }
   ]
 }
