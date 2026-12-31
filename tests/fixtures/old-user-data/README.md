@@ -16,6 +16,7 @@
 | `unverified-usable/v0.24.1/{saved-pending,failed-disabled,manual-disabled}`（不放在 `catalogs/` 下：那里每份都要逐模型录请求的 `expected.json`，这三份只证一次性修正） | 0.24.1（目录格式 13） | 已发的 0.24.1 真窗口（隔离资料 + 本机回环假中转）各走一遍：保存密钥时假服务不在线；验证时假服务回 401；验证通过后在设置里手动停用一个模型。只留下这一个连接的 `model-catalog.json`，别的连接裁掉，密钥换成假的 | 分别是「密钥待验证、连接被停用」「两个模型因自检失败被停用（一个有请求方式、一个没有）」「验证过、被手动停用」；`electron/catalog/unverifiedUsableOldUser.test.ts` 读它们 |
 | `catalogs/v0.24.1-wizard` | 0.24.1（目录格式 13） | 在 0.24.1 的导出里跑 `zzRelGen`（`V_MODELS` 给的模型表与 v0.24.0-wizard 一致） | 图片 2 已接通，一个图片模型的图生图是 multipart 上传；视频 3 没接通——0.24.1 起连接向导不再替没声明协议的视频模型猜路由，这就是 0.24.1 用户这样接出来的真实样子，原样保留禁用与失败状态；带认证日志和备份，原样保留 |
 | `catalogs/v0.25.2-wizard` | 0.25.2（目录格式 13） | 在发版冻结提交 `b0708de03c` 的导出里跑 `zzRelGen`，用向导连接默认 6 个模型 | 2 个图片模型各有文生图、图生图。图生图分别走 multipart 上传和对话接口。4 个视频模型未声明通用协议，保留原有禁用与失败状态。附认证日志和备份。 |
+| `catalogs/v0.26.0-wizard` | 0.26.0（目录格式 13） | 在发版冻结提交 `CUTCOMMIT0` 的导出里跑 `zzRelGen`，用向导连接默认 6 个模型 | 2 个图片模型各有文生图、图生图。图生图分别走 multipart 上传和对话接口。4 个视频模型未声明通用协议，保留原有禁用与失败状态。附认证日志和备份。 |
 
 每份目录的 `expected.json` 是**从主线录的**，不是手写的：里面写着它录自哪个主线提交（`recordedFrom`）、读完目录后盘上的目录版本和留下的备份文件（`diskVersionAfterRead`、`backupFiles`），以及每个模型的 `listed`、`published`，和每个已发布模式发出的那一个请求（`modes.<taskKind>.request`，地址换成 `{{origin}}`，multipart 的边界去掉）。`v0.24.0-wizard/expected.hand-written-half-contract.json` 是同一份目录加「手写了半份能力合同」（只写文生，路由还有图生）那一格。
 

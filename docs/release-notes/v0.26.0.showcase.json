@@ -122,6 +122,7 @@
           "Mac 上装完，比上一版少占约 50 MB。",
           "项目放在移动硬盘上，也能拖图片和视频进来。",
           "接着上一镜又放了尾帧，开头和结尾都对得上。",
+          "接着上一镜拍，点之前也看得到大概多少钱。",
           "哪个功能坏了会先停住，修好自己恢复。"
         ]
       },
@@ -146,6 +147,7 @@
           "On a Mac, Nomi takes about 50 MB less space than before.",
           "Drag images and videos into projects stored on an external drive.",
           "Continue from the previous shot and set an end frame, and both ends now match.",
+          "Shots that continue from the previous one now show an estimate before you generate.",
           "If a feature breaks, it pauses and comes back on its own once it’s fixed."
         ]
       },
