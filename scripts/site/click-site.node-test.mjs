@@ -115,10 +115,13 @@ test('按钮点了会去别的页：等那一页开完、回原页接着点，�
   assert.match(broken.out, /404 \/gone 在 \/jump（宽 1440）/)
 })
 
-test('按钮点不到就不放行：一直在动、点不下去的报红；前面点过才收起来、重开就点得到的不算', async () => {
+test('按钮点不到就不放行：一直在动、点不下去的报红；前面点过才收起来、重开就点得到的不算；被前面的筛选收走的也重开点到，不悄悄跳过', async () => {
   const page = (script) => `<main><button onclick="document.querySelector('#bar').classList.add('gone')">往下翻</button><button id="bar" style="position:fixed;bottom:0">复制</button></main><style>.gone { bottom: -99px !important }</style><script>${script}</script>`
   const tucked = await openPages(() => false, { '/bar': page('') })
   assert.equal(tucked.code, 0, tucked.out)
+  const filtered = await openPages(() => false, { '/list': '<main><button onclick="history.replaceState({ one: true }, \'\'); show()">只看一类</button><button id="other" onclick="fetch(\'/hit/other\')">复制</button></main><script>const show = () => { document.querySelector("#other").hidden = !!history.state?.one }; show()</script>', '/hit/other': 'ok' })
+  assert.equal(filtered.code, 0, filtered.out)
+  assert.equal(filtered.opened.filter((one) => one === '/hit/other').length, 2, '电脑宽、手机宽各点一次')
   const never = await openPages(() => false, { '/bar': page("document.querySelector('#bar').classList.add('gone')") })
   assert.equal(never.code, 1)
   assert.match(never.out, /按钮点不到：第 2 个（.*outside of the viewport.*） 在 \/bar（宽 1440）/)
