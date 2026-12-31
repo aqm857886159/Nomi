@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { SelectionToolbarFrame } from './SelectionToolbarFrame'
 import { ToolbarAskNomiButton, ToolbarButton, ToolbarIconButton } from '../nodes/NodeFloatingToolbar'
+import { useWorkbenchStore } from '../../workbenchStore'
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
 
 type CanvasSelectionToolbarProps = {
@@ -28,6 +29,7 @@ export function CanvasSelectionToolbar({
   onSaveWorkflow,
   onClearSelection,
 }: CanvasSelectionToolbarProps): JSX.Element {
+  const assistantCollapsed = useWorkbenchStore((state) => state.projectAgentDockCollapsed)
   const { t } = useTranslation()
   return (
     <SelectionToolbarFrame
@@ -42,7 +44,7 @@ export function CanvasSelectionToolbar({
         {t('generationCommon.selection.count', { count: selectedCount })}
       </span>
       <span className={cn('w-px h-4 bg-nomi-line')} />
-      <ToolbarAskNomiButton />
+      {assistantCollapsed && <ToolbarAskNomiButton />}
       <ToolbarButton
         label={t('generationCommon.selection.shortGroup')}
         title={t('generationCommon.selection.group')}

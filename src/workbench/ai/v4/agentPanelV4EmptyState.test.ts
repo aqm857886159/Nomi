@@ -60,6 +60,17 @@ describe('这个项目拍到哪了', () => {
     title, anchors: [], shots: shotIds.map((shotId, position) => ({ shotId, index: position + 1, durationSec: 5, anchorIds: [], prompt: shotId })),
   })
 
+  it('只统计写过提示词或已有结果的图片，不把空白卡算成镜头', () => {
+    const nodes = Array.from({ length: 14 }, (_, i) => video(String(i), i + 1, { kind: 'image', title: '图片' }))
+    const shots = () => projectGlance({ nodes, edges: [] }, {}, null, empty).shots
+    expect(shots()).toEqual([])
+    expect(projectGlance({ nodes: [...nodes, video('v', 15, { title: '视频' })], edges: [] }, {}, null, empty).shots).toEqual([])
+    nodes[0] = { ...nodes[0]!, prompt: '夜雨' }
+    expect(shots()).toHaveLength(1)
+    nodes[1] = { ...nodes[1]!, result: { id: 'still', type: 'image', url: 'nomi-local://a.png', createdAt: 1 } }
+    expect(shots()).toHaveLength(2)
+  })
+
   it('按镜号排；只有首帧图的还不算拍好；段数只数画面', () => {
     const timeline = { ...empty, tracks: empty.tracks.map((track) => ({ ...track,
       clips: track.id === 'videoTrack' ? [{ id: 'c1', type: 'video', sourceNodeId: 'b', label: 'b', startFrame: 0, endFrame: empty.fps * 4, frameCount: empty.fps * 4, offsetStartFrame: 0, offsetEndFrame: 0 } as (typeof track.clips)[number]] : [] })) }

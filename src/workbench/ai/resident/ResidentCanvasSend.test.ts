@@ -1,6 +1,10 @@
 import { focusCanvasVersion } from '../../generationCanvas/agent/canvasVersionFocus'
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createCanvasLaneTools } from '../../../../electron/agentLane/laneCanvasTools'
+import { formatLaneAmbientFocus } from '../../../../electron/agentLane/laneModelContext'
+import { projectCanvasRead } from '../../../../electron/shared/agentCapabilities/canvasRead'
+import i18n from '../../../i18n'
 import type { LaneComposerContext } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -29,7 +33,7 @@ vi.mock('../../generationCanvas/store/generationCanvasStore', async () => {
 vi.mock('../../workbenchStore', async () => {
   const { create } = await import('zustand')
   return { useWorkbenchStore: create(() => ({
-    activeDocumentId: 'doc', persistRevision: 1, selectedTimelineClipIds: [], projectAgentRecoveredDrafts: [],
+    activeDocumentId: 'doc', storyboardDesignsByDocumentId: {}, persistRevision: 1, selectedTimelineClipIds: [], projectAgentRecoveredDrafts: [],
     workbenchDocuments: [{ id: 'doc', title: 'Script', updatedAt: 1, contentJson: { type: 'doc', content: [] } }],
     projectAgentApprovalPolicy: { mode: 'request' }, creationActiveSkill: null, selectedLibraryPrompt: null,
     projectAgentReferences: [], projectAgentDraftIntent: null, projectAgentDraftDisplayText: null,
@@ -186,18 +190,56 @@ describe('the visible canvas subject reaches the lane', () => {
     expect(sent().target).toEqual({ kind: 'canvas', nodeIds: [] })
   })
 
-  it('blocks 13 before taking the draft, then sends all 12 only after explicit removal', async () => {
-    const nodes = Array.from({ length: 13 }, (_, n) => fixture(`n${n}`))
+  it.each([15, 40])('sends all %i image cards to the resident snapshot and look_at_canvas', async count => {
+    const nodes = Array.from({ length: count }, (_, n) => ({
+      ...fixture(`img-${n + 1}`), title: `镜 ${String(n + 1).padStart(2, '0')}`,
+    }))
     const ids = nodes.map(node => node.id)
     canvas.setState({ nodes, selectedNodeIds: ids })
-    const visible = draw()
-    expect(await send()).toBe(false)
-    expect(lane.say).not.toHaveBeenCalled()
-    expect(useWorkbenchStore.getState().projectAgentDraft).toBe('Brighten this')
-    visible.slice(12).forEach(chip => chip.onRemove())
+    expect(draw().map(chip => chip.label)).toEqual(nodes.map(node => node.title))
     expect(await send()).toBe(true)
-    expect(sent().target).toEqual({ kind: 'canvas', nodeIds: ids.slice(0, 12) })
-    expect(subjects()?.map(handle => handle.targetId)).toEqual(ids.slice(0, 12))
+    expect(sent().target).toEqual({ kind: 'canvas', nodeIds: ids })
+    expect(subjects()?.map(handle => [handle.targetId, handle.display])).toEqual(
+      nodes.map(node => [node.id, { title: node.title, subtitle: node.kind }]),
+    )
+
+    // A later canvas click cannot fill in any subjects the composer failed to send.
+    const tool = createCanvasLaneTools({
+      context: () => sent(),
+      read: async () => projectCanvasRead({ nodes, selectedNodeIds: [], edges: [], groups: [] }),
+      write: async () => { throw new Error('read only') },
+    }).find(item => item.name === 'look_at_canvas')!
+    const result = await tool.execute({}, { toolCallId: 'look', signal: new AbortController().signal })
+    expect(result).toMatchObject({ ok: true, details: { selection: { total: count } } })
+    if (count === 15) {
+      expect(formatLaneAmbientFocus(sent())).toContain('"listed":16') // document + 15 subjects
+      expect(result).toMatchObject({ details: { selection: { listed: count, omitted: 0 } } })
+      expect(result.ok && Array.from(result.text.matchAll(/^- (\S+) .*选中/gm), match => match[1])).toEqual(ids)
+    } else {
+      expect(formatLaneAmbientFocus(sent())).toContain(`selectedNodes=[${ids.join(',')}]`)
+    }
+  })
+
+  it('uses the canvas shot identity, hides default titles only on numbered shots and tracks renumbering', async () => {
+    const node = { ...fixture('shot'), title: '图片', shotIndex: 3 }
+    canvas.setState({ nodes: [node], selectedNodeIds: [node.id] })
+    expect(draw()).toMatchObject([{ canvasNodeId: node.id, label: i18n.t('generationList.shot', { index: '03' }) }])
+    canvas.setState({ nodes: [{ ...node, shotIndex: 7 }] })
+    const shot = i18n.t('generationList.shot', { index: '07' })
+    expect(draw()[0].label).toBe(shot)
+    canvas.setState({ nodes: [{ ...node, shotIndex: 7, title: '海边' }] })
+    expect(draw()[0].label).toBe(`${shot} · 海边`)
+    expect(await send()).toBe(true)
+    expect(subjects()?.[0].display.title).toBe(`${shot} · 海边`)
+  })
+
+  it('clears just this draft in one action, preserving the canvas selection', async () => {
+    const ids = ['first', 'second']
+    canvas.setState({ selectedNodeIds: ids })
+    draw()[0].onClearAll?.()
+    expect(draw()).toHaveLength(0)
     expect(canvas.getState().selectedNodeIds).toEqual(ids)
+    expect(await send()).toBe(true)
+    expect(sent().target).toEqual({ kind: 'canvas', nodeIds: [] })
   })
 })
