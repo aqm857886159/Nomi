@@ -8,6 +8,11 @@ import { canFitReferenceEdge, resolveReferencePlacement, resolveReferenceSlots, 
 import { resolveCanvasReferenceConnection, resolveMentionReference } from '../model/canvasReferenceConnection'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { autoReferenceShot } from '../../creation/storyboard/exec/storyboardAutoReference'
+import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
+import { compileShotOutbound } from '../../../../electron/shared/storyboard/storyboardPromptCompiler'
+import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
+import type { PlanShot } from '../agent/storyboardPlan'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 function node(
@@ -426,5 +431,49 @@ describe('首帧不反：明说的帧排在普通参考前；首帧格里有上�
     useGenerationCanvasStore.setState({ nodes: [...sources, omni], edges: [] })
     useGenerationCanvasStore.getState().connectNodes('a', 'tgt')
     expect(useGenerationCanvasStore.getState().edges.map((item) => item.mode)).toEqual(['reference'])
+  })
+})
+
+describe('参考类的图不自动当尾帧：角色 / 场景卡只在没有别的画面时补首帧', () => {
+  const sent = (tgt: GenerationCanvasNode, nodes: GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[] = []) =>
+    resolveReferencePlacement(tgt, nodes, [...edges]).slots.flatMap((slot) => slot.fills.map((fill) => `${slot.slotKind}:${fill.url}`))
+
+  it.each([['kling-3.0', 'i2v'], ['muse-video-ext', 'first_last']])('分镜表自动绑的角色图、场景图 + 接上一镜（%s %s）：只发上一镜', (archetypeId, modeId) => {
+    const archetype = MODEL_ARCHETYPES.find((item) => item.id === archetypeId)!
+    const shot = { id: 's2', index: 2, shotKind: 'video', durationSec: 5, prompt: '林薇走进后巷', anchorIds: ['c', 's'], modelKey: archetype.identifierPatterns[0], modeId,
+      frames: [{ id: 'f', source: { kind: 'previous-tail', sourceShotId: 's1', sourceNodeId: 'n', sourceResultId: 'r', binding: { url: 'https://x/prev.png' } } }] } as unknown as PlanShot
+    const bound = autoReferenceShot(shot, [{ anchorId: 'c', name: '林薇', url: 'https://x/linwei.png' }, { anchorId: 's', name: '后巷', url: 'https://x/alley.png' }])
+    const mode = archetype.modes.find((item) => item.id === modeId)!
+    const tgt = target('video', archetypeId, modeId, shotReferenceMetaPatch(mode, compileShotOutbound(bound, 'shot', { mode }).referenceBindings))
+    // 只有一张画面时发出去的样子，和不带角色卡的同一镜相同（muse 首尾帧缺尾帧会按图生视频发，这一点改前就是这样）。
+    expect(sent(tgt, [tgt])).toEqual(['image_ref:https://x/prev.png'])
+  })
+
+  it.each(['拖线', '直接建线'])('手工%s：先角色卡、再上一镜，发上一镜；只有角色卡时它补首帧', (way) => {
+    const card = node('card', 'character', { url: 'https://x/linwei.png' })
+    const prev = node('prev', 'image', { url: 'https://x/prev.png' })
+    const tgt = target('video', 'kling-3.0', 'i2v')
+    useGenerationCanvasStore.setState({ nodes: [card, prev, tgt], edges: [] })
+    const connect = (id: string) => {
+      if (way === '直接建线') return useGenerationCanvasStore.getState().connectNodes(id, 'tgt')
+      useGenerationCanvasStore.setState({ pendingConnectionSourceId: id })
+      useGenerationCanvasStore.getState().connectToNode('tgt')
+    }
+    const now = () => sent(tgt, [card, prev, tgt], useGenerationCanvasStore.getState().edges)
+    connect('card')
+    expect(now()).toEqual(['image_ref:https://x/linwei.png'])
+    connect('prev')
+    expect(now()).toEqual(['image_ref:https://x/prev.png'])
+  })
+
+  it('明说了尾帧的角色卡照发尾帧', () => {
+    const card = node('card', 'character', { url: 'https://x/linwei.png' })
+    const prev = node('prev', 'image', { url: 'https://x/prev.png' })
+    const tgt = target('video', 'seedance-2.5-apimart', 'firstlast')
+    useGenerationCanvasStore.setState({ nodes: [card, prev, tgt], edges: [] })
+    useGenerationCanvasStore.getState().connectNodes('prev', 'tgt')
+    useGenerationCanvasStore.getState().connectNodes('card', 'tgt', 'last_frame')
+    expect(sent(tgt, [card, prev, tgt], useGenerationCanvasStore.getState().edges))
+      .toEqual(['first_frame:https://x/prev.png', 'last_frame:https://x/linwei.png'])
   })
 })

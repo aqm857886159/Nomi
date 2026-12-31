@@ -4,6 +4,8 @@
 import type { GenerationCanvasEdgeMode } from '../model/generationCanvasTypes'
 import type { ArchetypeReferenceSlot, ArchetypeReferenceSlotKind } from '../../../../electron/shared/modelArchetypes'
 import { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
+import { staysOffTail } from '../../../../electron/shared/visualAnchorKind'
+import { takesFramesOnly } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { EDGE_MODE_SLOTS } from '../../../../electron/shared/canvas/edgeAdmission'
 import { isOrderedKeyframeSlot } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { isImageUploadSlot, listPlacementInputs, placeUploadedImages } from '../nodes/controls/referenceList'
@@ -42,6 +44,8 @@ export type ReferenceConnection = {
   /** 源此刻的产物地址；还没出图为空串。 */
   url: string
   sourceNodeId: string
+  /** 源是角色 / 场景 / 道具卡（`staysOffTail`）。 */
+  card?: true
   /** 源是故事板哪一套、哪一镜、哪一帧的画面（排画面顺序用）。只带身份，不带整份节点数据（点头比对会读这一项）。 */
   frame?: { designId: unknown; shotId: unknown; frameId: string | null }
 }
@@ -53,7 +57,13 @@ export type ReferencePlacementOptions = {
   layout?: ReferenceLayout
 }
 
-export type ReferenceArrangement = { slots: ResolvedReferenceSlot[]; unused: string[]; parked: string[] }
+export type ReferenceArrangement = {
+  slots: ResolvedReferenceSlot[]
+  unused: string[]
+  parked: string[]
+  /** 因为不能自动当尾帧而没发的参考类图（源节点 id），卡上点名说怎么才收得下。 */
+  heldCards: string[]
+}
 
 /** 按用途给出的参考 → 槽偏好：住在共享层（主进程归一候选也用它）。 */
 function preferredSlotKinds(mode: GenerationCanvasEdgeMode | undefined, asset: ReferenceAssetKind): ArchetypeReferenceSlotKind[] {
@@ -163,6 +173,11 @@ function framesFirst(connections: readonly ReferenceConnection[], slots: readonl
   return [...connections.filter(claims), ...connections.filter((connection) => !claims(connection))]
 }
 
+/** 这条线是不是参考类图（不自动当尾帧）。 */
+const isCardConnection = (connection: ReferenceConnection): boolean =>
+  connection.edgeMode !== 'first_frame' && connection.edgeMode !== 'last_frame'
+  && (Boolean(connection.card) || staysOffTail(undefined, connection.edgeMode))
+
 /** 把连接项和节点自己的上传落进这个摆法的每一格。卡上画的、发出去的、@ 编号读的都是这一份结果。 */
 export function arrangeReferences(
   meta: Record<string, unknown>,
@@ -192,11 +207,14 @@ export function arrangeReferences(
   }
 
   // 1) 连线：一对一落槽，按传进来的先后（画布上 = edge.order 升序 → 数组参考 character1..N 顺序稳定，audit §1d）。
-  for (const connection of framesFirst(connections, slots)) {
+  const placeConnection = (connection: ReferenceConnection): boolean => {
     const { asset } = connection
-    // 候选槽依次试：第一格满了落下一格（首尾帧方式下第二条参考连线落尾帧）。
+    const card = isCardConnection(connection)
+    // 候选槽依次试：第一格满了落下一格（首尾帧方式下第二条参考连线落尾帧；参考类的图不落）。
     for (const assignment of edgeSlotCandidates(connection.edgeMode, asset, slots)) {
       const slot = slots[assignment.slotIndex]
+      const row = positionsBySlot[assignment.slotIndex]
+      if (card && (slot.kind === 'last_frame' || (slot.framesByPosition && row[0] && !row[1]))) continue
       // 待抽帧接力判据按**媒体类型**（asset），不按源节点种类：导入的视频素材 kind='asset'（图/视频同种类），
       // 按种类判会漏判 → 视频 URL 落首帧图槽渲染成 <img src=video.mp4>。
       const isRelay = slot.kind === 'first_frame' && asset === 'video'
@@ -207,9 +225,15 @@ export function arrangeReferences(
         status,
         origin: { type: 'edge', sourceNodeId: connection.sourceNodeId, ...(connection.edgeMode ? { semantic: connection.edgeMode } : {}) },
       }, assignment.preferredPosition)
-      if (placed) break
+      if (placed) return true
     }
+    return false
   }
+  // 只有画面格的方式里，参考类的图等别的画面（线和上传）落完再补空着的首帧。
+  const framesOnly = takesFramesOnly(slots)
+  const ordered = framesFirst(connections, slots)
+  const late = framesOnly ? ordered.filter(isCardConnection) : []
+  for (const connection of ordered) if (!late.includes(connection)) placeConnection(connection)
 
   // 2a) 视频 / 音频 / 源视频的上传：各住各的键，填剩余空位。
   slots.forEach((slot, slotIndex) => {
@@ -244,11 +268,14 @@ export function arrangeReferences(
     for (const url of urls) placeAt(slotIndex, { url, status: 'resolved', origin: { type: 'upload' } })
   })
 
+  const heldCards = late.filter((connection) => !placeConnection(connection)).map((connection) => connection.sourceNodeId)
+
   storyboardSequence(meta, positionsBySlot, connections, inputs.list, mode, options)
   const fills = positionsBySlot.map(row => row.filter((cell): cell is ReferenceFill => cell !== null))
   return {
     unused: placement.unused,
     parked: placement.parked,
+    heldCards,
     slots: slots.map((slot, slotIndex) => ({
       slotKind: slot.kind,
       label: slot.label,
