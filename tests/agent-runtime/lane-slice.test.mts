@@ -187,12 +187,13 @@ test('the live projection matches the checked-in fixture the renderer layer is t
     assert.equal(part.entryId, native.id, 'projection retains the exact native entry id');
   }
   const normalize = (key: string, value: unknown) => {
-    if (['entryId', 'resultEntryId', 'retryInputEntryId', 'continuationEntryId', 'before'].includes(key) && typeof value === 'string') {
+    if (['entryId', 'resultEntryId', 'retryInputEntryId', 'continuationEntryId', 'turnId', 'before'].includes(key) && typeof value === 'string') {
       assert.ok(ids.has(value), `${key} must refer to an actual native entry`);
       return ids.get(value);
     }
     return value;
   };
+  assert.equal(projection.usage.turnId, projection.parts.find(part => part.kind === 'user')?.entryId);
   const actual = JSON.parse(JSON.stringify(projection, normalize));
   const fixturePath = join(process.cwd(), 'tests/agent-runtime/__fixtures__/lane-projection.json');
   if (process.env.NOMI_UPDATE_LANE_PROJECTION_FIXTURE === '1') {

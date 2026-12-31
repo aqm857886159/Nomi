@@ -1,6 +1,6 @@
 import type { PlanShot, StoryboardPlan } from './storyboardPlan'
 import { frameImagePlanFromSource, openingGeneratedFramePlan, shotFrameById } from './shotFrames'
-import { storyboardProfileForKey } from './storyboardProfiles'
+import { DEFAULT_STORYBOARD_PROFILE_KEY, storyboardProfileForKey } from './storyboardProfiles'
 import { ASPECT_RATIO_SEMANTIC_KEY, aspectRatioControlsOf, aspectRatioParameter, authoredRatioOf, shapeControlKey } from '../aspectRatioValue'
 import { resolveModelArchetype, variantRecordedInMeta } from '../modelArchetypes'
 import { resolveShotModeFromInputs, type ShotModeResolutionInput } from './shotFrameResolver'
@@ -81,8 +81,8 @@ export function shotAspectOverride(row: AspectRow): string | null {
   return typeof raw === 'string' && raw ? raw : null
 }
 
-/** 全镜共同的画幅（不一致或空 → ''）——只作为旧 plan 缺省 `plan.aspectRatio` 时的读时回退。 */
-function commonShotAspect(plan: StoryboardPlan): string {
+/** 全镜共同的画幅。不一致或空时不补。追加镜头前只保留原有共同值，不锁死片种默认。 */
+export function commonShotAspect(plan: StoryboardPlan): string {
   if (plan.shots.length === 0) return ''
   const first = shotAspectOverride(plan.shots[0]) ?? ''
   return plan.shots.every((shot) => (shotAspectOverride(shot) ?? '') === first) ? first : ''
@@ -265,17 +265,12 @@ export function setPlanDefaultAspect<P extends StoryboardPlan>(plan: P, aspect: 
   }
 }
 
-/** 新写成的方案还说不出整片画幅时，补上调用方给的那个（时间轴上人选的）。`''` = 明说交给模型默认，不补；存着的旧方案不许走这里。 */
-export function withDefaultStoryboardAspect(plan: StoryboardPlan, defaultAspectRatio: string): StoryboardPlan {
+/** 仅用于新写的方案。项目沿用自由格式时，保留片种的默认画幅，后续镜头一致时仍能跟随。 */
+export function withDefaultStoryboardAspect(plan: StoryboardPlan, defaultAspectRatio: string | undefined): StoryboardPlan {
+  if (plan.aspectRatio !== undefined || planDefaultAspect(plan)) return plan
+  if (defaultAspectRatio === undefined) return { ...plan, profileKey: DEFAULT_STORYBOARD_PROFILE_KEY }
   const aspectRatio = defaultAspectRatio.trim()
-  if (!aspectRatio || plan.aspectRatio !== undefined || planDefaultAspect(plan)) return plan
-  return { ...plan, aspectRatio }
-}
-
-/** 先落参考卡时整片画幅只是补上的默认值；第一批镜头说的是同一个画幅，整片就是它。各说各的就不动。 */
-export function adoptSharedShotAspect<P extends StoryboardPlan>(plan: P): P {
-  const said = commonShotAspect(plan)
-  return said ? setPlanDefaultAspect(plan, said) : plan
+  return aspectRatio ? { ...plan, aspectRatio } : plan
 }
 
 /** 行级覆盖：传画幅 = 覆盖；传 null = 收回覆盖（跟随整片默认，底栏那枚胶囊随之消失）。 */

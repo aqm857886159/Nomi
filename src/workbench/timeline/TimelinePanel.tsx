@@ -1,3 +1,4 @@
+import { assetPlacementFailureText } from './addAssetToTimeline'
 import React, { type JSX } from 'react'
 import { usePointerSession, useTimelineGestureActive } from './timelineGesture'
 import { useTranslation } from 'react-i18next'
@@ -137,7 +138,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
           successMessage: result.sent.length > 0 ? arrangedMessage(result.sent.length) : undefined,
         })
       })
-    }).catch((error: unknown) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
+    }).catch((error: unknown) => presentFeedback(assetPlacementFailureText(error)))
   }, [presentFeedback, t])
 
   /** 配乐和别的素材都从最左边那一列的「素材」里点进来；在生成页点，就先去剪辑页。 */
@@ -362,7 +363,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     if (files) {
       dropOnTimeline(files.drop(data, project => createEditingFileLanding(project, drop)))
     } else {
-      dropDataOnTimeline(data, drop, setFeedback, (error) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
+      dropDataOnTimeline(data, drop, setFeedback, (error) => presentFeedback(assetPlacementFailureText(error)))
     }
   }
   React.useEffect(() => {

@@ -7,7 +7,8 @@ import {
   ProductionRunRevisionConflictError,
   createProductionRunRepository,
 } from "./productionRunRepository";
-import { productionRunPaths } from "./productionRunPaths";
+import { withUnreadableRunDirectory } from "../../tests/fixtures/unreadableRunDirectory";
+import { productionRunPaths, productionRunsRoot } from "./productionRunPaths";
 import { createProductionRunLock } from "./productionRunLock";
 import { markCanvasRunOpen, openCanvasRuns } from "./canvasShotRunIndex";
 
@@ -740,6 +741,15 @@ describe('K3 trusted absence boundary', () => {
     try {
       expect(() => repository().read('project-1', 'run-unreadable')).toThrow('Production run storage read failed');
     } finally { spy.mockRestore(); }
+  });
+
+  it('listRuns refuses an unreadable directory and still lists the same run after recovery', async () => {
+    expect(repository().listRuns('project-1')).toEqual([]);
+    const created = createRun();
+    await withUnreadableRunDirectory(productionRunsRoot(root), 'EIO', () => {
+      expect(() => repository().listRuns('project-1')).toThrow('Production run storage read failed');
+    });
+    expect(repository().listRuns('project-1').map(run => run.runId)).toEqual([created.runId]);
   });
 
   it('listRuns stays fail-closed on a corrupt canvas open index while listRunsForRecovery isolates it', () => {

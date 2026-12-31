@@ -10,7 +10,7 @@ import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecut
 import { captureApprovedGenerationInputs, type RunGraph, type RunProjectTarget } from '../runner/runProjectDelivery'
 import { type GenerationConfirmationGuards } from '../runner/generationRunController'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
-import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, planRowTicked, spendCostKindForNodes, withGenerationEtaStats } from '../spend/spendConfirm'
+import { type CardPrices, confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, planRowTicked, spendCostKindForNodes, withGenerationEtaStats } from '../spend/spendConfirm'
 import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots } from '../../api/taskApi'
 import { approveCanvasRequests, consentRecordIds, consentsOf, unsendableNow, type CanvasConsent, type CanvasConsents } from '../runner/approvedCanvasRequest'
 import { narrowGenerationScope, type GenerationScopePlan, type ScopeFacts } from '../../../../electron/shared/agentCapabilities/generationShotScope'
@@ -49,7 +49,7 @@ export type DeferredStoryboardPlan = {
   price: readonly PriceCandidate[]
   /** 这几份草稿读参考的那张图：卡上写画幅、时长要对着它看。 */
   graph: ComposerGraph
-  materialize: () => Promise<GenerationScopePlan>
+  materialize: (landed?: (draftId: string, nodeId: string) => void) => Promise<GenerationScopePlan>
 }
 
 type BatchPlanPreviewState = {
@@ -108,9 +108,13 @@ export function describeBlockedNotice(plan: Pick<GenerationScopePlan, 'blocked'>
  * 卡上点了确认之后，这一批里每一个要花钱的节点：先把要发的那一份请求造好，再交主进程各开一份出价并封住它
  * （一镜一个单镜 Run，出价开着 = 这一镜这一份请求他同意了）。文本节点不在里面。
  */
-async function consentMediaNodes(plan: GenerationScopePlan, projectTarget: RunProjectTarget, known: ReadonlyMap<string, Error>): Promise<{ consents: Map<string, CanvasConsent>; runIds: string[]; unsendable: Map<string, Error> }> {
+async function consentMediaNodes(plan: GenerationScopePlan, projectTarget: RunProjectTarget, known: ReadonlyMap<string, Error>, shown?: ShownQuotes): Promise<{ consents: Map<string, CanvasConsent>; runIds: string[]; unsendable: Map<string, Error> }> {
   const { nodes, edges } = useGenerationCanvasStore.getState()
   const { shots, unsendable } = await approveCanvasRequests({ plan, graph: { nodes, edges }, projectTarget, known })
+  for (const shot of shots) {
+    const quoteId = shown?.get(shot.nodeId)?.quoteId
+    if (quoteId) shot.quoteId = quoteId
+  }
   const runIds = shots.length ? await consentCanvasShots({ projectId: projectTarget.projectId, shots }) : []
   return { consents: new Map(consentsOf(shots)), runIds, unsendable }
 }
@@ -154,7 +158,7 @@ function previewItemizedScope(
 }
 
 /** 出这一批的确认卡：张数、约价只算发得出去的，发不出去的写明为什么；给了清单就逐项勾。回他点没点同意。 */
-async function askOnCard({ project, options, stuck, waves, nodes, price, rows, onToggle }: {
+async function askOnCard({ project, options, stuck, waves, nodes, price, rows, onToggle, onPriceConfirmed }: {
   project: ProjectExecutionContext
   options: BatchPlanOptions
   stuck: ReadonlyMap<string, Error>
@@ -164,8 +168,9 @@ async function askOnCard({ project, options, stuck, waves, nodes, price, rows, o
   price: readonly PriceCandidate[]
   rows: readonly PlanRow[] | undefined
   onToggle: (id: string, checked: boolean) => void
+  onPriceConfirmed: (card: CardPrices) => void
 }): Promise<boolean> {
-  const card = { project, initiator: options.initiator, changedSinceShown: Boolean(options.shown), title: i18n.t('generationCommon.batchPlan.startTitle'), confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'), price, graph: options.deferredMaterialization?.graph }
+  const card = { project, onPriceConfirmed, drafts: Boolean(options.deferredMaterialization), initiator: options.initiator, changedSinceShown: Boolean(options.shown), title: i18n.t('generationCommon.batchPlan.startTitle'), confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'), price, graph: options.deferredMaterialization?.graph }
   if (rows) return confirmGenerationSpend(nodes, {
     ...card,
     message: '',
@@ -205,6 +210,15 @@ function keepAndWithdrawRest(plan: GenerationScopePlan, kept: ReadonlySet<string
 export async function confirmAndRunPlan(
   plan: GenerationScopePlan,
   options: BatchPlanOptions & { placement: BatchPlacement },
+): Promise<GenerationRunOutcome> {
+  const held: { card?: CardPrices } = {}
+  try { return await runWithPrices(plan, options, held) } finally { held.card?.release() }
+}
+
+async function runWithPrices(
+  plan: GenerationScopePlan,
+  options: BatchPlanOptions & { placement: BatchPlacement },
+  held: { card?: CardPrices },
 ): Promise<GenerationRunOutcome> {
   // 点「生成」即动作起点：签发此刻打开的项目。提交前换了项目 = 取消（没花钱）；提交后整批归原项目。
   const project = withProjectAction((issued) => issued)
@@ -260,7 +274,9 @@ export async function confirmAndRunPlan(
     ? await unsendableNow({ plan: itemized ? narrowGenerationScope(plan, ids, facts) : executionPlan, graph: useGenerationCanvasStore.getState(), projectTarget: project.binding, unticked: new Set(selectableIds.filter((id) => !checkedIds.has(id))) })
     : new Map<string, Error>())
   const payable = ids.filter((id) => !stuck.has(id))
+  let priceCardShown = Boolean(shown)
   const ok = !asks || !payable.length || await askOnCard({
+    onPriceConfirmed: card => { priceCardShown = true; held.card = card },
     project, options, stuck, waves: executionPlan.waves,
     ...(deferred ? { nodes: deferred.draftNodes, price: deferred.price } : { nodes: payable.map((id) => nodesById.get(id)), price: quotesOf(payable) }),
     rows: itemized?.rows.filter(row => !row.id || row.disabled || quotedIds.has(row.id)),
@@ -297,12 +313,18 @@ export async function confirmAndRunPlan(
       return 'nothing-to-run'
     }
   }
+  const confirmed = held.card ? new Map([...held.card.shown.values()].map(row => [row.rowId, row])) : new Map(shown)
   if (deferred) {
-    executionPlan = await deferred.materialize()
+    const landed = (draftId: string, nodeId: string) => {
+      const row = confirmed.get(draftId)
+      if (row) confirmed.set(nodeId, row)
+    }
+    executionPlan = await deferred.materialize(landed)
     ids = executionPlan.waves.flat()
     assertApprovedInputs = captureApprovedGenerationInputs(ids)
   }
-  const { consents, runIds: consentedRunIds, unsendable } = await consentMediaNodes(executionPlan, project.binding, stuck)
+  const { consents, runIds: consentedRunIds, unsendable } = await consentMediaNodes(executionPlan, project.binding, stuck, confirmed)
+  held.card?.release()
   const consentNodeIds = [...consents.keys()]
   // 开出价那一下（一次 IPC）里换了项目：还没交任何东西，收回刚开的出价，这一批算没开始（与提交前换项目 = 取消同一条）。
   if (!isProjectExecutionContextCurrent(project)) {
@@ -325,6 +347,7 @@ export async function confirmAndRunPlan(
     assertAuthorCurrent: options.assertAuthorCurrent,
     assertApprovedInputs,
     canvasConsents: consents,
+    priceCardShown,
     unsendable,
     concurrency: options.concurrency,
   })
@@ -355,6 +378,7 @@ export async function runPlanWithToasts(
     assertAuthorCurrent?: (graph: RunGraph, executingNodeId: string) => Promise<void>
     assertApprovedInputs?: (graph: RunGraph, executingNodeId: string) => void
     canvasConsents?: CanvasConsents
+    priceCardShown?: boolean
     unsendable?: ReadonlyMap<string, Error>
     concurrency?: number
     project: ProjectExecutionContext
@@ -379,6 +403,7 @@ export async function runPlanWithToasts(
       assertApprovedInputs: options.assertApprovedInputs,
       target,
       ...(options.canvasConsents?.size ? { canvasConsents: options.canvasConsents } : {}),
+      priceCardShown: options.priceCardShown,
       ...(options.unsendable?.size ? { unsendable: options.unsendable } : {}),
       ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
     })

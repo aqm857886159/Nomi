@@ -172,6 +172,7 @@ export const LANE_ERROR_CODES = [
   /** 面板点进了一条盘上已经没有的对话（列表过期）。 */
   'agent_lane_conversation_missing',
   'agent_lane_conversation_private_access',
+  'agent_lane_conversation_damaged',
   /** 「新建对话」撞上同名的一条——静默打开旧的会让他以为自己在白纸上开始。 */
   'agent_lane_conversation_exists',
   /** 要删的正是当前这条。 */
@@ -215,6 +216,8 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   "generation_cancelled",
   "generation_not_started",
   "generation_provider_unavailable",
+  // 查或停的时候读不到「有没有在跑的」：不是没有，也不是停了。
+  "generation_state_unreadable",
   // 准入层（模型档案）拒收入参的粗码。它不是 lane 自己铸的，但它是 Agent 起草时**最常见**的失败
   // （11-07 用户反馈「经常参数不合法」）；不在这张表里时面板只能落到兜底那一句。
   "generation_input_invalid",

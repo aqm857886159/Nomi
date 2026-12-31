@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '../../../i18n'
+import { classifyGenerationError } from '../../observability/classifyError'
 import { applyRelayFirstFrame } from './relayFrameResolver'
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { awaitedFrameToken } from '../../../../electron/shared/canvas/approvedRequest'
+import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { createGenerationNode } from '../model/graphOps'
+import { priceRequest } from '../spend/useNodePricePreview'
+import { prepareCatalogTaskRequest } from './catalogTaskActions'
 
 vi.mock('../../../desktop/bridge', () => ({ getDesktopBridge: vi.fn() }))
 
@@ -46,13 +53,13 @@ describe('applyRelayFirstFrame — 视频接力帧（唯一消费 relayFromVideo
     expect(r.firstFrameUrl).toBe('keep.png')
   })
 
-  it('① 已有 lastFrameUrl（return_last_frame 链）→ 直接复用当首帧，省抽帧', async () => {
-    const extractFrame = vi.fn()
+  it('这一镜自己放了尾帧：首帧仍是上一镜取出来的那帧，尾帧还是自己那张', async () => {
+    const extractFrame = vi.fn().mockResolvedValue({ url: 'nomi-local://asset/p/frame-last.png' })
     mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
     const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4', lastFrameUrl: 'tail.png' })
     await applyRelayFirstFrame(r, 'p')
-    expect(extractFrame).not.toHaveBeenCalled()
-    expect(r.firstFrameUrl).toBe('tail.png')
+    expect(extractFrame).toHaveBeenCalledExactlyOnceWith({ videoUrl: 'nomi-local://asset/p/v.mp4', which: 'last', projectId: 'p' })
+    expect(r).toMatchObject({ firstFrameUrl: 'nomi-local://asset/p/frame-last.png', lastFrameUrl: 'tail.png' })
     expect(r.relayFromVideoUrl).toBeUndefined()
   })
 
@@ -66,7 +73,7 @@ describe('applyRelayFirstFrame — 视频接力帧（唯一消费 relayFromVideo
     expect(r.relayFromVideoUrl).toBeUndefined()
   })
 
-  it('② 无现成尾帧 → 抽源视频尾帧填首帧，清掉 relay 标记', async () => {
+  it('① 抽源视频尾帧填首帧，清掉 relay 标记', async () => {
     const extractFrame = vi.fn().mockResolvedValue({ url: 'nomi-local://asset/p/frame-last.png' })
     mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
     const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4' })
@@ -76,15 +83,27 @@ describe('applyRelayFirstFrame — 视频接力帧（唯一消费 relayFromVideo
     expect(r.relayFromVideoUrl).toBeUndefined()
   })
 
-  it('③ 抽帧抛错 → 透传人话错误，绝不冒充（firstFrameUrl 仍空）', async () => {
-    const extractFrame = vi.fn().mockRejectedValue(new Error('ffmpeg 抽帧失败'))
+  it.each([undefined, 'tail.png'])('② 抽帧失败时首帧仍空，保留本镜尾帧 %s，路径只进诊断', async lastFrameUrl => {
+    const diagnostic = 'ffmpeg: EIO C:/fixture/protected-path.mp4'
+    const detail = lastFrameUrl ? `Error invoking remote method 'nomi:video:extract-frame': Error: ${diagnostic}` : diagnostic
+    const extractFrame = vi.fn().mockRejectedValue(new Error(detail))
     mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
-    const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4' })
-    await expect(applyRelayFirstFrame(r, 'p')).rejects.toThrow(/视频接力抽帧失败/)
+    const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4', lastFrameUrl })
+    const caught: unknown = await applyRelayFirstFrame(r, 'p').catch(error => error)
+    if (!(caught instanceof Error)) throw new Error('expected a frame extraction error')
+    expect(extractFrame).toHaveBeenCalledExactlyOnceWith({ videoUrl: 'nomi-local://asset/p/v.mp4', which: 'last', projectId: 'p' })
     expect(r.firstFrameUrl).toBeUndefined()
+    expect(r.lastFrameUrl).toBe(lastFrameUrl)
+    expect(caught.message).toContain(i18n.t('generationCommon.runner.relayFrameFailed'))
+    const report = classifyGenerationError(caught.message)
+    expect(report.kind).toBe('local-processing')
+    expect(report.reason).toContain(i18n.t('generationCommon.runner.relayFrameFailed'))
+    expect([report.reason, report.hint].join(' ')).not.toMatch(/protected-path|C:\/fixture|nomi:video:extract-frame/)
+    expect(report.bodyQuote).toBeUndefined()
+    expect(report.raw).toContain(detail)
   })
 
-  it('③ 抽帧返回空 url → 抛错，不冒充', async () => {
+  it('② 抽帧返回空 url → 抛错，不冒充', async () => {
     const extractFrame = vi.fn().mockResolvedValue({ url: '' })
     mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
     const r = refs({ relayFromVideoUrl: 'nomi-local://asset/p/v.mp4' })
@@ -99,4 +118,22 @@ describe('applyRelayFirstFrame — 视频接力帧（唯一消费 relayFromVideo
     await applyRelayFirstFrame(r, 'origin')
     expect(extractFrame).toHaveBeenCalledWith({ videoUrl: 'nomi-local://asset/origin/v.mp4', which: 'last', projectId: 'origin' })
   })
+})
+
+it('问价时的占位只活在问价那一步：先问过价再发，发出去的首帧还是上一镜的最后一帧', async () => {
+  const extractFrame = vi.fn().mockResolvedValue({ url: 'nomi-local://asset/p/prev-last.png' })
+  mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
+  const made = (id: string, type: 'image' | 'video', url: string) => ({ ...createGenerationNode({ id, kind: type, prompt: '' }), result: { id: `r-${id}`, type, url, createdAt: 1 } }) as GenerationCanvasNode
+  const card = { ...createGenerationNode({ id: 'n', kind: 'video', prompt: '接着走' }), meta: { modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart', vendor: 'apimart',
+    archetype: { id: 'seedance-2-apimart', modeId: 'firstlast', variantId: 'mini' }, resolution: '480p', duration: 4 } } as GenerationCanvasNode
+  const graph = { nodes: [card, made('prev', 'video', 'nomi-local://asset/p/prev.mp4'), made('tail', 'image', 'nomi-local://asset/p/tail.png')],
+    edges: [{ id: 'e1', source: 'prev', target: 'n', mode: 'first_frame', order: 0 }, { id: 'e2', source: 'tail', target: 'n', mode: 'last_frame', order: 1 }] as GenerationCanvasEdge[] }
+
+  expect(JSON.stringify(priceRequest(card, graph))).toContain(awaitedFrameToken('look'))
+  expect(extractFrame).not.toHaveBeenCalled()
+  const { request } = await prepareCatalogTaskRequest(card, { projectTarget: { projectId: 'p', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }, referenceContext: graph })
+  const sent = JSON.stringify(request)
+  expect(sent).toContain('nomi-local://asset/p/prev-last.png')
+  expect(sent).toContain('nomi-local://asset/p/tail.png')
+  expect(sent).not.toContain('nomi-local://asset/awaiting/')
 })

@@ -83,6 +83,10 @@
       "reason": "画布节点自己存下的模型显示名：节点上的模型身份，Nomi 独有"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/nodeModelRecord.ts",
+      "reason": "画布卡上记的模型事实：落卡、换模型、付费前比对读同一份记录，记什么由花钱确认语义决定，Nomi 独有"
+    },
+    {
       "path": "electron/productionRun/anchorCheckpoint.ts",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
@@ -4510,6 +4514,22 @@
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
+      "path": "src/workbench/generationCanvas/runner/stopRemovedCards.ts",
+      "reason": "卡或整份分镜删了，把其中还没发给供应商的那几笔停下，已经发出去的照旧等结果——画布生成的花钱语义"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/withdrawnShots.ts",
+      "reason": "主进程说哪几笔从没发出去，就把那几张卡放回能点生成的样子，付过钱的旧记录不动——画布生成的花钱语义"
+    },
+    {
+      "path": "electron/capabilityCore/storyboardRuns.ts",
+      "reason": "助手手里的号指的是哪份分镜、有哪几笔在跑、停下以后哪几笔撤不回：分镜和花钱语义，每次从账本和画布现算，不另记一本"
+    },
+    {
+      "path": "electron/shared/storyboardRunFacts.ts",
+      "reason": "停一份生成之后哪几镜撤不回、哪几镜没发、哪几镜说不清，以及怎么说：分镜和花钱语义"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
@@ -5996,6 +6016,10 @@
     {
       "path": "src/workbench/observability/perfScene.ts",
       "reason": "失败话术：错误归类、叙述与按镜头认领文案"
+    },
+    {
+      "path": "src/workbench/observability/userText.ts",
+      "reason": "Nomi 操作失败短提示只读分类决定与产品词条，保留提交状态，隔离原始诊断"
     },
     {
       "path": "src/workbench/sidebar/CategoryItem.tsx",
@@ -8088,6 +8112,7 @@
       "status": "justified",
       "paths": [
         "electron/agentLane/laneSession.mts",
+        "electron/agentLane/laneSessionEntries.mts",
         "electron/agentLane/laneOpeningWords.mts",
         "electron/agentLane/laneSessionV4Migration.mts",
         "electron/agentLane/laneFileSystem.mts",
@@ -8107,8 +8132,8 @@
           "source": "https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights"
         },
         {
-          "name": "pi 1.7.0 的 SessionManager v3 / buildSessionProjection / appendContextEdit（在用）",
-          "source": "electron/agentLane/laneSession.mts:13"
+          "name": "pi 1.10.0 的 SessionManager v3 / parseSessionEntries / buildSessionProjection（在用）",
+          "source": "electron/agentLane/laneSession.mts:100"
         },
         {
           "name": "pi 会话文件不指定 mode（世界可读）且不包含 0.85.1 实验 harness v4 分支迁回 v3",
@@ -8202,10 +8227,11 @@
     },
     {
       "id": "lane-trace",
-      "capability": "pi 条目的可重建视图：耗时记录、位置脱敏、回执权威关联",
+      "capability": "pi 条目的可重建视图：耗时记录、位置脱敏、回执权威关联和保留对话的费用估算",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneTrace.mts",
+        "electron/agentLane/laneChatCosts.mts",
         "electron/agentLane/laneTraceRecorder.mts",
         "electron/agentLane/lanePhaseTiming.mts",
         "electron/capabilityCore/rendererRequestObservation.ts",
@@ -9175,6 +9201,30 @@
       ],
       "whyNotIntegrated": "不是自写能力：窗口按钮全部是 Electron 原生的。这个文件只做 Nomi 外壳拍板稿（10-08 Chrome 板）要求的两件领域决定——40px 合一顶栏的高度 / 红绿灯位，以及按钮底色跟 Nomi 自己的光暗主题 token（渲染层算出 hex 经受信 IPC 交给主进程）；Electron 不知道 Nomi 的主题。",
       "revisitWhen": "Electron 提供跟随页面 CSS 变量的 titleBarOverlay 配色，或外壳不再用合一顶栏时。"
+    },
+    {
+      "id": "update-two-sources",
+      "capability": "软件更新先从 nomiaqm.com 拿，它不通、答得不对或没了动静，再从 GitHub 拿同一版",
+      "status": "justified",
+      "paths": [
+        "electron/update/updateSources.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "electron-updater 的 GitHubProvider：两边都直接用它查、解析和给出文件地址，没有自写解析",
+          "source": "node_modules/electron-updater/out/providers/GitHubProvider.js"
+        },
+        {
+          "name": "electron-updater 的来源设置：一次只认一个来源，没有「这处不通换那处」；自定来源是它给的官方口子，已接入",
+          "source": "node_modules/electron-updater/out/AppUpdater.d.ts:164"
+        },
+        {
+          "name": "electron-updater 自带的 60 秒超时：等的是请求的 socket 事件，Electron 的联网模块不发这个事件，所以在软件里从没生效过，只能自己限时",
+          "source": "https://github.com/electron-userland/electron-builder/blob/master/packages/builder-util-runtime/src/httpExecutor.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：国内不开代理的创作者从 GitHub 一个字节都下不来，海外和我们自己域名出事时又得有 GitHub 兜着，先问谁、等多久、收回了的那一版不再换地方下，只有我们知道。推不推、放量轮没轮到、校验和对不对，全是库自己判。",
+      "revisitWhen": "electron-updater 自己能写多个来源、依次退回，或修好 Electron 里的超时时，删掉对应的那一段。"
     },
     {
       "id": "update-reminder-state",

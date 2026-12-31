@@ -39,6 +39,7 @@ import { applyHeadlessParamDefaults, taskTemplateParams } from '../../../../elec
 import { modelReferenceSelection } from '../../../../electron/catalog/modelCatalogListing'
 import { firstString, isJsonRecord } from '../../../../electron/jsonUtils'
 import { findReferenceResidue } from '../../../../electron/catalog/archetypeInput'
+import { imageEditGuardError } from '../../../../electron/catalog/taskParamsGuard'
 import { assertNoReferenceResidueBeforeSend } from '../../../../electron/tasks/referenceResidueGuard'
 import { matchNomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
 import { definiteSendRefusalOf } from '../../../../electron/shared/generationDefiniteSendRefusal'
@@ -67,6 +68,12 @@ import { metaWithParkedRestored } from '../nodes/controls/referenceWrites'
 import { buildCatalogTaskRequest } from './catalogTaskActions'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { resolveReferencePlacement, resolveReferenceSlots } from './referenceSlots'
+import { applyRelayFirstFrame } from './relayFrameResolver'
+import { priceRequest } from '../spend/useNodePricePreview'
+import { planQuotes } from '../spend/shownQuote'
+import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { quoteFinalRequest } from '../../../../electron/ai/onboarding/vendorPricePreview'
+import { awaitedFrameToken, awaitedMediaToken } from '../../../../electron/shared/canvas/approvedRequest'
 
 // 使用项目素材的正式地址形状，保留同一个前缀逐项追踪模板和最终请求。
 const REF = 'nomi-local://asset/project-ref/assets/'
@@ -704,6 +711,88 @@ describe('场景 4：Seedance 5 张换到 Veo 3.1 / Kling 3.0 / Wan 2.7，按参
     const { request, relay } = bodies(graph, toModelKey)
     expect(sentUrls(relay).filter((url) => !shown.has(url))).toEqual([])
     expect(sentUrls(taskTemplateParams(request)).filter((url) => !shown.has(url))).toEqual([])
+  })
+})
+
+describe('场景 5：首帧接上一镜的视频，自己再放一张尾帧（内置目录的全部视频型号）', () => {
+  // 上一镜还没出也走得到：它的视频先占位，最后一帧跟着占位，不用真取帧。
+  const FRAME = awaitedFrameToken('prev')
+  const TAIL = img('tail')
+  const step = (id: string, type: 'image' | 'video', url: string) =>
+    ({ ...createGenerationNode({ id, kind: type, prompt: '' }), result: { id: `r-${id}`, type, url, createdAt: 1 } }) as GenerationCanvasNode
+
+  it('首帧发的是上一镜那帧，尾帧格发的是自己那张；只有首帧格的不带尾帧', async () => {
+    const wrong: string[] = []
+    const refused: string[] = []
+    let pairs = 0
+    let firstOnly = 0
+    for (const model of SEEDED.models.filter((candidate) => candidate.kind === 'video')) {
+      const archetype = resolveModelArchetype({ modelKey: model.modelKey, vendorKey: model.vendorKey, meta: model.meta as Record<string, unknown> | undefined }, { variant: EVERY_VARIANT })
+      const has = (mode: ArchetypeMode, kind: string) => mode.slots.some((slot) => slot.kind === kind)
+      const mode = archetype?.modes.find((candidate) => has(candidate, 'first_frame') && has(candidate, 'last_frame')) ?? archetype?.modes.find((candidate) => has(candidate, 'first_frame'))
+      if (!archetype || !mode) continue
+      const { node } = graphOn(archetype, model.modelKey, model.vendorKey, mode.id, {})
+      const nodes = [node, step('prev', 'video', awaitedMediaToken('prev', 'video')), step('tail', 'image', TAIL)]
+      const edges = [{ id: 'e1', source: 'tail', target: 'n', mode: 'last_frame', order: 0 }, { id: 'e2', source: 'prev', target: 'n', mode: 'first_frame', order: 1 }] as GenerationCanvasEdge[]
+      const slots = resolveReferenceSlots(node, nodes, edges)
+      if (!slots.some((slot) => slot.slotKind === 'first_frame' && slot.fills.some((fill) => fill.status === 'pending-extraction'))) continue
+      const tailShown = slots.some((slot) => slot.slotKind === 'last_frame' && slot.fills.some((fill) => fill.url === TAIL))
+      const references = resolveGenerationReferences(node, { nodes, edges })
+      await applyRelayFirstFrame(references, 'project-ref')
+      const { request } = buildCatalogTaskRequest(node, { references })
+      const name = `${model.vendorKey}/${model.modelKey}`
+      const modeId = references.archetypeMode!.mode.id
+      const transport = seededTransport(model.modelKey, model.vendorKey, archetype.id, request.kind, modeId)
+      // 这家带不了这两张：主进程花钱之前就拒了，没有最终请求可看。
+      if (imageEditGuardError(request.kind, request as never, Boolean(transport.op), model.modelKey, transport.op?.body, undefined,
+        modelReferenceSelection(model.vendorKey, transport.model, request.kind, modeId))) { refused.push(name); continue }
+      if (tailShown) pairs += 1
+      else firstOnly += 1
+      const sent = JSON.stringify(transport.op!.process ? taskTemplateParams(request) : wire(transport, request as never)?.body) ?? ''
+      const [frameAt, tailAt] = [sent.indexOf(FRAME), sent.indexOf(TAIL)]
+      if (frameAt < 0 || (tailShown ? tailAt < frameAt : tailAt >= 0)) wrong.push(`${name}: ${sent.slice(0, 200)}`)
+    }
+    expect(wrong).toEqual([])
+    const seen = `首尾两格 ${pairs} 个，只有首帧格 ${firstOnly} 个；发之前就拒的 ${refused.length} 个：${refused.join('、')}`
+    expect(pairs >= 45 && firstOnly >= 5, seen).toBe(true)
+  })
+
+  it('键上的价和首帧放一张图时一样：不因为首帧要等生成时才取，就写成「价未知」', () => {
+    const wrong: string[] = []
+    let priced = 0
+    for (const model of SEEDED.models.filter((candidate) => candidate.kind === 'video')) {
+      const archetype = resolveModelArchetype({ modelKey: model.modelKey, vendorKey: model.vendorKey, meta: model.meta as Record<string, unknown> | undefined }, { variant: EVERY_VARIANT })
+      for (const mode of archetype?.modes.filter((candidate) => candidate.slots.some((slot) => slot.kind === 'first_frame')) ?? []) {
+        const { node } = graphOn(archetype!, model.modelKey, model.vendorKey, mode.id, {})
+        for (const tail of [false, true]) {
+          const quote = (first: GenerationCanvasNode) => {
+            const edges = [{ id: 'e1', source: 'prev', target: 'n', mode: 'first_frame', order: 0 }, ...(tail ? [{ id: 'e2', source: 'tail', target: 'n', mode: 'last_frame', order: 1 }] : [])] as GenerationCanvasEdge[]
+            const asked = priceRequest(node, { nodes: [node, first, step('tail', 'image', TAIL)], edges })
+            return asked && quoteFinalRequest(asked, SEEDED)
+          }
+          const picture = quote(step('prev', 'image', img('first')))
+          if (!picture || picture.kind === 'unknown') continue
+          priced += 1
+          const previousShot = quote(step('prev', 'video', `${REF}prev.mp4`))
+          if (JSON.stringify(previousShot) !== JSON.stringify(picture)) wrong.push(`${model.vendorKey}/${model.modelKey} ${mode.id}${tail ? ' 带尾帧' : ''}: ${JSON.stringify(previousShot)}`)
+        }
+      }
+    }
+    expect(wrong).toEqual([])
+    expect(priced).toBeGreaterThanOrEqual(60)
+  })
+
+  it('一镜接一镜的一批，合计里一镜不少：三镜都有价，和三镜都放图时同一个数', () => {
+    const shot = (id: string) => ({ ...createGenerationNode({ id, kind: 'video', prompt: 'x' }), meta: { modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart', vendor: 'apimart',
+      archetype: { id: 'seedance-2-apimart', modeId: 'firstlast', variantId: 'mini' }, size: '9:16', aspect_ratio: '9:16', resolution: '480p', duration: 4 } }) as GenerationCanvasNode
+    const total = (follows: boolean) => {
+      const nodes = [step('open', 'image', img('first')), shot('a'), shot('b'), shot('c')]
+      const edges = [['open', 'a'], [follows ? 'a' : 'open', 'b'], [follows ? 'b' : 'open', 'c']].map(([source, target]) => ({ id: `${source}-${target}`, source, target, mode: 'first_frame', order: 0 })) as GenerationCanvasEdge[]
+      const quotes = planQuotes({ waves: follows ? [['a'], ['b'], ['c']] : [['a', 'b', 'c']], edgesUsed: follows ? edges.slice(1).map(({ source, target }) => ({ source, target, gives: 'reference' as const })) : [] }, { nodes, edges })
+      return sumPricesByUnit(quotes.map(({ rowId, request }) => ({ rowId, vendorKey: 'apimart', price: request && quoteFinalRequest(request, SEEDED) })))
+    }
+    expect(total(true)).toEqual(total(false))
+    expect(total(true)).toMatchObject({ unknownCount: 0, itemCount: 3 })
   })
 })
 

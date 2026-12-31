@@ -41,9 +41,13 @@ export async function createPrivateLaneFile(path: string, contents: string): Pro
 }
 
 export async function readPrivateLaneFile(path: string): Promise<string | undefined> {
+  return (await readPrivateLaneBytes(path))?.toString('utf8');
+}
+
+export async function readPrivateLaneBytes(path: string): Promise<Buffer | undefined> {
   try {
     if (!(await lstat(path)).isFile()) throw new LaneSessionPermissionError();
-    return await readFile(path, 'utf8');
+    return await readFile(path);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     rethrowLaneAccessFailure(error);
@@ -53,11 +57,11 @@ export async function readPrivateLaneFile(path: string): Promise<string | undefi
 
 // Use the project writer (atomically, same-directory rename, sharing retries). A v4 upgrade must
 // not overwrite newer text received while staging. File numbers can change on the very first write.
-export async function replacePrivateLaneFile(path: string, contents: string, original?: string): Promise<void> {
+export async function replacePrivateLaneFile(path: string, contents: string, original?: Buffer): Promise<void> {
   await writeJsonBytesAtomicAsync(path, Buffer.from(contents), {
     mode: LANE_FILE_MODE,
     beforeReplace: original === undefined ? undefined : async () => {
-      if (await readPrivateLaneFile(path) !== original) throw new LaneSessionPermissionError();
+      if (!(await readPrivateLaneBytes(path))?.equals(original)) throw new LaneSessionPermissionError();
     },
   });
 }

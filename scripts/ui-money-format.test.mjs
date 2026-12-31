@@ -158,6 +158,11 @@ describe('接线：仓库 eslint 配置真的拦', () => {
     expect(await ruleIds(BEFORE_DETAILS, 'src/workbench/production/ProductionDetails.tsx')).toContain('ui-money/no-restricted-syntax')
   })
 
+  it('助手用量不能再从词典把对话预估固定为美元', async () => {
+    const before = "export const d = { costUsd: '${{amount}}' }"
+    expect(await ruleIds(before, 'src/i18n/locales/agentPanelV4.ts')).toContain('ui-money/no-restricted-syntax')
+  })
+
   it('出口文件原样不报（名单只记账，不在 lint 上红）', async () => {
     // 名单里可能留着已删文件的行（只提示不红），挑还在的那些核。
     const file = Object.keys(MONEY_FORMAT_EXITS).find((entry) => fs.existsSync(path.join(root, entry)))

@@ -35,6 +35,8 @@ export const REQUIRED_COVERAGE = Object.freeze({
   'unowned-sidecar': '没有待恢复记录的同名旁边目录属于用户',
   'nested-old-upgrade': '旧版升级那一次的安装器子目录内用户文件',
   'user-data-three-places': '用户数据放三处（默认位置、安装目录外的自选位置、安装目录里），升级后、卸载后各验一遍',
+  'in-app-update': '在软件里查 → 下 → 重启装上，安装包从我们的域名拿到，装好自己重开，用户数据还在',
+  'in-app-update-own-domain-down': '我们的域名断了，软件自己换 GitHub 下完',
 })
 
 /** 每个场景：id（执行器按它认领）、设计卡编号、认领的覆盖面、一句话。断言细节在执行器里，和设计卡 ★9 表逐行对应。 */
@@ -134,8 +136,8 @@ export const SCENARIOS = Object.freeze([
   },
   {
     id: 'latest-release-to-new-update', card: 'A17',
-    covers: ['latest-to-new', 'user-data-three-places', 'plain-uninstall'],
-    title: '最近发布版 → 新版：靠旧版清单卸载器清掉已退出顶层的旧文件（不留旧图形库），三处用户数据原样保留，再卸载清空',
+    covers: ['latest-to-new', 'user-data-three-places', 'plain-uninstall', 'in-app-update', 'in-app-update-own-domain-down'],
+    title: '最近发布版 → 新版：靠旧版清单卸载器清掉已退出顶层的旧文件（不留旧图形库）；新版在软件里把自己更新到最近发布版，再断开我们的域名下一遍；三处用户数据原样保留，再卸载清空',
   },
 ])
 

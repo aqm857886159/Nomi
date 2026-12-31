@@ -30,7 +30,8 @@ const PICTURE_INPUTS = [
   /^electron\/(?:assets\/mediaTypes|connectors\/(?:referenceSearch|__fixtures__\/[^/]+)|desktopLocale|desktopStrings|jsonUtils)\.(?:ts|json)$/,
   /^electron\/productionRun\/(?:budgetLedger|productionPolicyReadiness|productionRunTypes)\.ts$/,
   /^evals\/director\/(?:cardSchema\.ts|cards\/all\.json|s1OraclePlans\.ts)$/,
-  /^resources\/onboarding-demo\//,
+  // 随包带的图、片子和声音，样张页拿的就是这几份真文件。不逐个文件夹点名：点名的那次漏了示例片，每天那遍比图和主干全开连红两天。
+  /^resources\/(?!.*\.md$)/,
   // 界面直接把这几类文档的正文印出来。
   /^docs\/release-notes\/v[^/]+\.(?:md|showcase\.json)$/,
   /^agent-skills\/nomi-add-model\/SKILL\.md$/,

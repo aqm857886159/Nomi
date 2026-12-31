@@ -39,6 +39,7 @@ async function load(options: { version?: string } = {}) {
     downloadUpdate: vi.fn<() => Promise<unknown>>(async () => undefined),
     quitAndInstall: vi.fn(),
     install: vi.fn(() => true),
+    setFeedURL: vi.fn(),
   });
   vi.doMock("electron", () => ({
     app: electronApp,
@@ -145,14 +146,16 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
   });
 
   it("下载失败：错误带上「哪一步 + 是不是网络」，状态保留新版信息；重试一次点击就重下，成功后退出才装", async () => {
-    const { call, updater, announceAvailable, quit } = await load();
+    const { call, updater, sent, announceAvailable, quit } = await load();
     await announceAvailable();
-    updater.downloadUpdate.mockImplementationOnce(async () => {
+    const offline = async () => {
       const error = Object.assign(new Error("getaddrinfo ENOTFOUND github.com"), { code: "ENOTFOUND" });
       updater.emit("error", error);
       throw error;
-    });
+    };
+    updater.downloadUpdate.mockImplementationOnce(offline).mockImplementationOnce(offline); // 我们的域名和 GitHub 都下不动
     expect(await call("nomi:update:download")).toEqual({ ok: false });
+    expect(sent.filter(({ type }) => type === "error")).toHaveLength(1);
     const failed = (await call("nomi:update:snapshot") as { state: Record<string, unknown> }).state;
     expect(failed).toMatchObject({ phase: "error", errorStage: "download", errorReason: "offline", latestVersion: "0.24.0" });
     await quit();
@@ -162,7 +165,19 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
     updater.downloadUpdate.mockImplementation(async () => { updater.emit("update-downloaded", { version: "0.24.0" }); });
     expect(await call("nomi:update:download")).toEqual({ ok: true });
     expect(updater.checkForUpdates).toHaveBeenCalledTimes(1);
-    expect(updater.downloadUpdate).toHaveBeenCalledTimes(2);
+    expect(updater.downloadUpdate).toHaveBeenCalledTimes(3);
+  });
+
+  it("从我们的域名下不动、换 GitHub 下好了：界面全程没见过报错，退出时照样装", async () => {
+    const { call, updater, sent, announceAvailable, quit } = await load();
+    await announceAvailable();
+    updater.downloadUpdate
+      .mockImplementationOnce(async () => { updater.emit("error", new Error("net::ERR_CONNECTION_REFUSED")); throw new Error("net::ERR_CONNECTION_REFUSED"); })
+      .mockImplementationOnce(async () => { updater.emit("update-downloaded", { version: "0.24.0" }); });
+    expect(await call("nomi:update:download")).toEqual({ ok: true });
+    expect(sent.map(({ type }) => type)).not.toContain("error");
+    await quit();
+    expect(updater.install).toHaveBeenCalledTimes(1);
   });
 
   it("「重启以更新」：没下好不装；下好后只触发一次；随后的退出不再重复装", async () => {

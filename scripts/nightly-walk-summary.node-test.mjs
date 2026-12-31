@@ -642,5 +642,6 @@ test('paid rehearsal reds are listed by name (real 12-22 run 51033131598); a nig
   const rehearsalReds = ['agent-long-chat-real.paid.mjs 演练不过，不在「今天不过」名单里：round 4: no successful write_script']
   const red = summarizeRows(rows, () => null, { ...evidence(rows), rehearsalReds })
   assert.match(red.markdown, /### 付费走查演练红（1）\n- agent-long-chat-real\.paid\.mjs 演练不过/)
+  assert.match(red.markdown.split('\n')[0], /付费走查演练红 1 条/)
   assert.doesNotMatch(summarize(rows).markdown, /付费走查演练红/)
 })

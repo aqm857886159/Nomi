@@ -27,7 +27,8 @@ export type NodeRunOutcome = (
   | Readonly<{ kind: 'run-started'; run: GenerationNodeRunRecord }>
   /** 花钱的点击、主进程还没准入：只在节点显示上写「排队中」（进度带这次的号），不写运行记录。 */
   | Readonly<{ kind: 'attempt-started'; progress: NodeProgressInput }>
-  /** 主进程拒了这一下：它从来不是一次运行。不写记录；它占着显示的话，显示按记录重算。 */
+  /** 主进程拒了这一下，或在供应商收下之前停住了它：它从来不是一次运行，不留记录，显示按别的记录重算。
+   *  上一条「可找回」还是最新的那条，付过钱的那次照样取得回来。已经有结局的记录一个字不动。 */
   | Readonly<{ kind: 'attempt-refused'; runId: string }>
   /** 运行中的进度（含首次拿到的 taskId——找回靠它）；undefined = 清掉进度。 */
   | Readonly<{ kind: 'progress'; progress: NodeProgressInput | undefined }>
@@ -355,8 +356,12 @@ function attemptStartedPatch(node: GenerationCanvasNode, progress: NodeProgressI
 }
 
 function attemptRefusedPatch(node: GenerationCanvasNode, runId: string): NodeRunOutcomePatch {
-  if (node.progress?.runId !== runId) return {}
-  return projectNodeDisplay({ ...node, progress: undefined }, node.runs || [])
+  const runs = node.runs || []
+  const recorded = runs.find((run) => run.id === runId)
+  const shown = node.progress?.runId === runId
+  if (isEndedRun(recorded) || (!recorded && !shown)) return {}
+  const rest = recorded ? runs.filter((run) => run !== recorded) : runs
+  return { ...projectNodeDisplay(shown ? { ...node, progress: undefined } : node, rest), ...(recorded ? { runs: rest } : {}) }
 }
 
 /** 进度按号收账（D2）：只写在跑的那条记录；显示只在这次正占着显示时跟着动。不带号的进度（本机处理、取回）落在跑的那条。 */
