@@ -22,6 +22,7 @@ import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/gen
 import { formatSeconds, readDurationSeconds } from '../../generation/list/generationListMediaFacts'
 import { ASPECT_RATIO_META_KEYS, readAspectRatioGeometry } from '../../../../electron/shared/aspectRatioValue'
 import { progressViewOf } from '../../generationCanvas/model/progressView'
+import { sentResolutionOfNode } from '../../generationCanvas/nodes/nodeModelRecord'
 
 export type NodePointerFace =
   | Readonly<{ kind: 'removed' }>
@@ -172,7 +173,7 @@ export function nodePointerSummaryFacts(node: GenerationCanvasNode | undefined, 
   const aspect = geometry ? `${geometry.width}:${geometry.height}` : null
   const execution = node ? getGenerationNodeExecutionKind(node.kind) : undefined
   const durationSec = node && (execution === 'video' || execution === 'audio') ? readDurationSeconds(node) : null
-  const resolution = typeof node?.meta?.resolution === 'string' ? node.meta.resolution : null
+  const resolution = sentResolutionOfNode(node)
   return { model: modelLabel, aspect, duration: durationSec ? formatSeconds(durationSec) : null, resolution, durationSec: durationSec || null }
 }
 
@@ -183,7 +184,7 @@ export type NodePointerSummaryInput = Readonly<{
   aspect: string | null
   /** 已格式化的时长（`formatSeconds(readDurationSeconds)`；只有视频 / 音频有）。 */
   duration: string | null
-  /** 清晰度（节点 meta.resolution，例如 480p）。 */
+  /** 清晰度（发出去的那个，例如 480p）。 */
   resolution: string | null
 }>
 

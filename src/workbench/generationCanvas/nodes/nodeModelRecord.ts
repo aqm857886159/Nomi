@@ -10,11 +10,11 @@ import {
   variantRecordedInMeta,
 } from '../../../../electron/shared/modelArchetypes'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
-import { nodeSelectedModelAddress, readMeta } from './controls/parameterControlModel'
+import { dropdownFallbackChange, isParameterControl, nodeSelectedModelAddress, readMeta } from './controls/parameterControlModel'
 import { isImageLikeGenerationNodeKind, isVideoLikeGenerationNodeKind } from '../model/generationNodeKinds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { ensureArchetypeNodeMeta } from './controls/archetypeMeta'
-import { resolveArchetypeForOption } from './nodeModelArchetype'
+import { resolveArchetypeForOption, resolveRenderedControls } from './nodeModelArchetype'
 
 /** 按目录里选中的这一行写回记录；目录事实没变（同一家、能力说明和槽声明都一样）→ null，什么都不写。 */
 export function bindModelOptionToNodeMeta(
@@ -59,4 +59,23 @@ export function completeNodeModelRecord(meta: Record<string, unknown>, kind: Gen
   const bound = bindModelOptionToNodeMeta(meta, option, isVideoLike) ?? meta
   const archetype = resolveArchetypeForOption(option, variantRecordedInMeta(bound, bound.modelKey))
   return (archetype ? ensureArchetypeNodeMeta(bound, archetype) : null) ?? bound
+}
+
+/**
+ * 摘要里印的清晰度 = 真发出去的那个。老卡可能存着这一档出不了的值（1080p 配默认的快速档），
+ * 发送时按控件规则换掉；这里问同一条规则，只读，不改存的值。没存过的不替他填。
+ */
+export function sentResolutionOfNode(node: GenerationCanvasNode | undefined): string | null {
+  const meta = node?.meta
+  const stored = typeof meta?.resolution === 'string' ? meta.resolution : null
+  if (!node || !meta || !stored) return stored
+  const isVideoLike = isVideoLikeGenerationNodeKind(node.kind)
+  const { modelKey, vendorKey } = nodeSelectedModelAddress(meta)
+  const options = peekCatalogModelOptions(isVideoLike ? 'video' : 'image', 'any-published') ?? []
+  const option = findModelOptionByIdentifier(options, modelKey, vendorKey) ?? null
+  const control = resolveRenderedControls(option, meta, isImageLikeGenerationNodeKind(node.kind), isVideoLike)
+    .filter(isParameterControl)
+    .find((item) => item.key === 'resolution')
+  const fallback = control && dropdownFallbackChange(control, meta)
+  return fallback ? String(fallback.to) : stored
 }

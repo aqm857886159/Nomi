@@ -76,6 +76,7 @@ import { resolveGenerationReferences } from "../../src/workbench/generationCanva
 import { nodeMadeWith } from "../../src/workbench/generationCanvas/spend/nodeMadeWith";
 import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
+import { nodePointerSummaryFacts } from "../../src/workbench/ai/pointer/nodePointerFace";
 
 const NOW = "2026-12-31T00:00:00.000Z";
 const text = { id: "text", intent: "text", vendorTerm: "Text to video", hint: "", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: [] };
@@ -229,6 +230,8 @@ describe("落卡一次写全：画布露面不再改记下的东西", () => {
     // 「存的 → 真发的」：单印存的那个值会让他以为要出 1080p。
     expect(card.bar.headline).toContain("1080p → 720p");
     expect(card.confirm.params).toBe(card.bar.headline);
+    // 聊天里的花钱卡、指向元素的摘要、重拍卡读的是这一份。
+    expect(nodePointerSummaryFacts(nodeOf("old"), "").resolution).toBe("720p");
     expect(nodeOf("old").meta).toEqual(meta);
   }, 60_000);
 
