@@ -2,7 +2,8 @@
  * 参考行的派生数据：哪些图「不会发」（淡显）、每张图叫什么、参考数组里放了几张。
  * 全是读：输入是节点、图与槽的当前取值，输出只给参考行渲染（名字是投影，不落盘）。
  */
-import type { ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes'
+import type { ArchetypeMode, ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes'
+import { SLOT_ACCEPTS } from '../../../../../electron/shared/modelArchetypes/anchorPolicy'
 import type { GenerationCanvasNode, GenerationCanvasEdge } from '../../model/generationCanvasTypes'
 import { referenceAssetKindForNode } from '../../agent/referenceEdgeCapability'
 import { peekAllProjectAssets } from '../../../assets/useAllProjectAssets'
@@ -21,6 +22,18 @@ const slotAsset = (kind: ArchetypeReferenceSlotKind): 'image' | 'video' | 'audio
   kind === 'video_ref' || kind === 'source_video' ? 'video' : kind === 'audio_ref' ? 'audio' : 'image'
 
 export type ReferenceSendTally = { sent: ReferenceKindCounts; notSent: ReferenceKindCounts }
+
+/** 这几个生成方式里，每一样最多的那个收几件（问档案的槽声明；槽没写上限 = 不限）。 */
+export function referenceCapacity(modes: readonly Pick<ArchetypeMode, 'slots'>[]): ReferenceKindCounts {
+  const most = { image: 0, video: 0, audio: 0 }
+  for (const mode of modes) {
+    for (const kind of ['image', 'video', 'audio'] as const) {
+      const room = mode.slots.filter((slot) => SLOT_ACCEPTS[slot.kind].includes(kind)).reduce((sum, slot) => sum + (slot.max ?? Infinity), 0)
+      most[kind] = Math.max(most[kind], room)
+    }
+  }
+  return most
+}
 
 /**
  * 这次每样发几件、几件发不出：放进来的（连线 + 卡自己的上传）逐件问落槽结果（和发送同一份摆法）在不在里面。

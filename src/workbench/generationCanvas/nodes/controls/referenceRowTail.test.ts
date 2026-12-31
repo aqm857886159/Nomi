@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import i18n from '../../../../i18n'
 import { modelLimitNotice, notSentText, referenceCountText } from './referenceRowTail'
+import { referenceCapacity } from './referenceRowModel'
+import { MODEL_ARCHETYPES } from '../../../../../electron/shared/modelArchetypes/builtInCatalog'
 import type { ModelOption } from '../../../../config/models'
 
 // 行尾报数（边界样张 K1，用户 2026-11-12「按推荐做」）：只有图 →「参考图 N 张」；两种以上 →「图 30 · 视频 10 · 音频 10」。
@@ -56,9 +58,35 @@ describe('「哪样不会发」那一句', () => {
     const model = notice.model
     for (const t of [zh, en]) {
       expect(notSentText(t, notice)).toBe([
-        t('assetLibrary.refRow.limitOne.image', { model, max: 2, from: 3 }),
-        t('assetLibrary.refRow.notUsedOne.video', { model }),
+        t('assetLibrary.refRow.limitOne.image', { subject: model, max: 2, from: 3 }),
+        t('assetLibrary.refRow.notUsedOne.video', { subject: model }),
       ].join(t('assetLibrary.refRow.sentenceJoin')))
     }
+  })
+
+  // 2026-12-31：Seedance 2 在首尾帧下挂一段视频，行尾写「Seedance 2 用不上视频」——换成全能参考它就收。用不上的是这个方式。
+  it('同一个模型、同一段视频：换个方式能收 → 主语是方式名；哪种方式都收不下 → 主语是模型名', () => {
+    const seedance = { value: 'apimart:seedance-2', label: 'Seedance 2', vendor: 'apimart', kind: 'video', meta: { canonicalModelId: 'seedance-2' } } as unknown as ModelOption
+    const archetype = MODEL_ARCHETYPES.find((item) => item.id === 'seedance-2')!
+    const context = (currentId: string, name: string) => ({ name, elsewhere: referenceCapacity(archetype.modes.filter((mode) => mode.id !== currentId)) })
+    const video = (sent: number, notSent: number) => ({ sent: { image: 0, video: sent, audio: 0 }, notSent: { image: 0, video: notSent, audio: 0 } })
+
+    const framesName = zh('generationCommon.modeMenu.name.firstLast')
+    const referenceName = zh('generationCommon.modeMenu.name.reference')
+
+    // 首尾帧：全能参考收视频 → 这句以方式名开头（中文名后面不留给型号名的那个空格）。
+    const inFrames = modelLimitNotice([seedance], seedance, video(0, 1), false, context('firstlast', framesName))!
+    const framesSentence = notSentText(zh, inFrames)
+    expect(framesSentence.startsWith(framesName)).toBe(true)
+    expect(framesSentence).not.toContain(' ')
+    expect(framesSentence).not.toContain(seedance.label)
+
+    // 全能参考已经收满：别的方式收不下更多，说模型。
+    const inReference = modelLimitNotice([seedance], seedance, video(3, 1), false, context('omni', referenceName))!
+    expect(notSentText(zh, inReference)).toBe(zh('assetLibrary.refRow.limitOne.video', { subject: seedance.label, max: 3, count: 3, from: 4 }))
+
+    // 哪种方式都不收：没有别的方式能收时说模型。
+    const nowhere = modelLimitNotice([seedance], seedance, video(0, 1), false, { name: framesName, elsewhere: referenceCapacity([]) })!
+    expect(notSentText(zh, nowhere)).toBe(zh('assetLibrary.refRow.notUsedOne.video', { subject: seedance.label }))
   })
 })

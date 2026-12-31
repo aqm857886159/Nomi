@@ -193,7 +193,7 @@ try {
           check(`board:ModeBar/ref.tiles · 可灵 4.0 放 3 张：两张进首尾帧、一张淡 · ${tag}`, (await count(page, '[data-reference-row] [data-asset-tile], [data-reference-row] [data-asset-slot]')) >= 3)
           // 句里的模型名 = 底栏模型钮上写的那个（英文界面不许混进中文模型名，验收 C1）。
           const barModel = (await text(page, `${FOOTER} [data-bar-segment="model-params"] button`)) ?? ''
-          check(`board:ModeBar/ref.tail.model-limit · ${tag}`, Boolean(barModel) && tail === t('assetLibrary.refRow.limitOne.image', { model: barModel, max: 2, from: 3 }) && (lang !== 'en' || !CJK.test(tail)), JSON.stringify({ tail, barModel }))
+          check(`board:ModeBar/ref.tail.model-limit · ${tag}`, Boolean(barModel) && tail === t('assetLibrary.refRow.limitOne.image', { subject: barModel, max: 2, from: 3 }) && (lang !== 'en' || !CJK.test(tail)), JSON.stringify({ tail, barModel }))
           const send = await page.evaluate(() => { const b = document.querySelector('[data-bar-segment="generate"]'); return b ? { disabled: b.hasAttribute('disabled') || b.getAttribute('aria-disabled') === 'true' } : null })
           check(`board:ModeBar/bar.send · 放不下照样能发 · ${tag}`, Boolean(send) && !send.disabled, JSON.stringify(send))
           check(`board:ModeBar/bar.mode · 可灵 4.0 留在图生视频 · ${tag}`, modeText === name(locale, 'image'), String(modeText))
@@ -287,7 +287,7 @@ try {
     if (state === 'mb-k3-model-limit-max') {
       check(`board:ModeBar/ref.tile.not-sent · K3 28 张只变淡、不逐张写字 · ${tag}`, facts.unused.length === 28 && facts.unused.every((text) => text === ''), JSON.stringify(facts.unused.slice(0, 3)))
       const barModel = (await text(page, `${FOOTER} [data-bar-segment="model-params"] button`)) ?? ''
-      check(`board:ModeBar/ref.tail.model-limit · K3 其余 28 张不会发、模型名和底栏同一个 · ${tag}`, Boolean(barModel) && facts.tail?.text === t('assetLibrary.refRow.limitRest.image', { model: barModel, max: 2, rest: 28 }) && (lang !== 'en' || !CJK.test(facts.tail?.text ?? '')), JSON.stringify({ tail: facts.tail?.text, barModel }))
+      check(`board:ModeBar/ref.tail.model-limit · K3 其余 28 张不会发、模型名和底栏同一个 · ${tag}`, Boolean(barModel) && facts.tail?.text === t('assetLibrary.refRow.limitRest.image', { subject: barModel, max: 2, rest: 28 }) && (lang !== 'en' || !CJK.test(facts.tail?.text ?? '')), JSON.stringify({ tail: facts.tail?.text, barModel }))
     }
     if (state.startsWith('mb-k4-')) {
       const s = facts.summary
