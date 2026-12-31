@@ -244,7 +244,7 @@ export const projectClosed = { close: () => session.close(), open: () => session
 
 type Held = { kind: string; done: (result: CanvasTaskResult) => void }
 const held: Held[] = []
-const outcome = (id: string, kind: string, status: 'succeeded' | 'queued' | 'running') => ({ id, kind, status, raw: {},
+const outcome = (id: string, kind: string, status: CanvasTaskResult['status']) => ({ id, kind, status, raw: {},
   assets: status === 'succeeded' ? [{ type: kind.endsWith('video') ? 'video' as const : 'image' as const, url: PICTURE }] : [] })
 const kindOf = (call: number) => nomi.main.vendor.executes[call - 1].request.kind
 

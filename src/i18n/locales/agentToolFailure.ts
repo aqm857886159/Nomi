@@ -27,7 +27,7 @@ export const zhAgentToolFailure = {
   generation_cancelled: '已停下',
   generation_not_started: '这一步没成，Nomi 没有开始生成。',
   generation_provider_unavailable: '当前生成服务无法执行这一步。请检查服务设置，并先核对已有任务。',
-  generation_state_unreadable: '现在读不到这份分镜有没有在生成。已经发出去的会照常出片、照常扣费，可以在「任务」里看和停。',
+  generation_state_unreadable: '现在读不到这份分镜有没有在生成。已经发出去的会照常出片，可以在「任务」里看和停。',
   // ── 传输：端口身份那一族 ──
   surface_port_stale: '刚才那一步针对的位置已经变了，没有执行。回到那个页面再让它做一次。',
   surface_port_suspended: '那个页面现在不接受改动，先把它打开再让它做。',
@@ -113,7 +113,7 @@ export const enAgentToolFailure = {
   generation_cancelled: 'Stopped',
   generation_not_started: 'That did not go through. Nomi has not started generating.',
   generation_provider_unavailable: 'The generation service cannot perform this action. Check its settings and reconcile existing tasks first.',
-  generation_state_unreadable: 'Cannot tell right now whether this storyboard is generating. Shots already sent will finish and be charged. You can see and stop them in Tasks.',
+  generation_state_unreadable: 'Cannot tell right now whether this storyboard is generating. Shots already sent will finish. You can see and stop them in Tasks.',
   surface_port_stale: 'What that step targeted has changed, so nothing ran. Go back to that page and ask again.',
   surface_port_suspended: 'That page is not accepting changes right now. Open it, then ask again.',
   surface_port_unavailable: 'The page it needs to change is not open. Open it, then ask again.',

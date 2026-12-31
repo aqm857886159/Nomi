@@ -29,7 +29,9 @@ export class StoryboardRunsUnavailableError extends Error {
  * 一笔画布生成此刻的处境。`waiting` 排着（没发，停得住）；`running` 发出去了，或正要发；`unknown` 收没收下说不清；
  * `done` 出完；`refused` 没被收下，没花钱；`ended` 收下以后没出来；`unsent` 他自己停掉的，没发过。
  */
-type Standing = "waiting" | "running" | "unknown" | "done" | "refused" | "ended" | "unsent";
+// true = 还没了结。
+const STILL_OPEN = { waiting: true, running: true, unknown: true, done: false, refused: false, ended: false, unsent: false } as const;
+type Standing = keyof typeof STILL_OPEN;
 
 function canvasRunStanding(run: ProductionRun): Standing {
   const job = latestJobForShot(run);
@@ -43,8 +45,6 @@ function canvasRunStanding(run: ProductionRun): Standing {
   if (isUnsubmittedJobStatus(job.status)) return run.status === "cancelled" ? "unsent" : "running";
   return run.status === "completed" || job.status === "ready" || job.status === "adopted" ? "done" : "ended";
 }
-
-const OPEN: ReadonlySet<Standing> = new Set<Standing>(["waiting", "running", "unknown"]);
 
 type Generation = Readonly<{ runId?: string; run?: ProductionRun; nodeId: string; shot: StoppedShot; standing: Standing }>;
 type Storyboard = Readonly<{ documentId?: string; rows: NonNullable<StoryboardCardsReply["design"]>["rows"]; generations: readonly Generation[] }>;
@@ -160,7 +160,7 @@ function operationOf(projectId: string, operationId: string, stored: GenerationO
 function checked(deps: GenerationPlanningCallDependencies, lease: ProjectLeaseV2, operationId: string, operation: GenerationOperation, { generations }: Storyboard): unknown {
   // 出完的画面图不算这一镜出完了；同一镜几笔里，没收尾的说了算，其次是后来的那一笔。
   const counted = generations.filter(({ shot, standing }) => !(shot.frame && standing === "done"));
-  const handOvers = [...counted.filter(({ standing }) => !OPEN.has(standing)), ...counted.filter(({ standing }) => OPEN.has(standing))].map(handOverOf);
+  const handOvers = [...counted.filter(({ standing }) => !STILL_OPEN[standing]), ...counted.filter(({ standing }) => STILL_OPEN[standing])].map(handOverOf);
   const unknown = [...new Set(counted.filter(({ standing }) => standing === "unknown").map(({ shot }) => titled(shot) ?? shot.shotId))];
   const standingOf = new Map(counted.flatMap(({ run, standing }) => run ? [[run.runId, { ...run, status: RUN_STATUS[standing] ?? run.status }] as const] : []));
   const view = { ...operation, candidate: operation.candidate ?? { candidateId: operationId },
@@ -172,7 +172,7 @@ function checked(deps: GenerationPlanningCallDependencies, lease: ProjectLeaseV2
 
 async function stopped(deps: Deps, projectId: string, operationId: string, operation: GenerationOperation, { generations }: Storyboard): Promise<unknown> {
   const ledger = deps.canvasLedger!;
-  const before = generations.filter(({ standing }) => OPEN.has(standing));
+  const before = generations.filter(({ standing }) => STILL_OPEN[standing]);
   if (before.length) {
     if (!ledger.stop) throw new StoryboardRunsUnavailableError();
     await ledger.stop(projectId, before.flatMap(({ runId }) => runId ?? []));
