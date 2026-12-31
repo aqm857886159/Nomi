@@ -603,6 +603,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
               disabled: !canGenerateNow || productionClaimBlocked || directorPreviewBlock !== null,
               disabledTarget: modelUnavailable ? 'model' : undefined,
               onClick: handleGenerate,
+              queue: { nodeId: node.id, shot: Boolean(node.meta?.shotId) },
             },
             connectTooltip: nodeExecutionKind === 'image'
               ? t('onboardingProviders.entries.composerTooltipImage')
