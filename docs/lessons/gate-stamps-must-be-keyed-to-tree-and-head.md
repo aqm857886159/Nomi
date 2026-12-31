@@ -18,4 +18,4 @@
 - 门岗自身的失效是**静默**的（放行得和正常放行一模一样），所以门岗要有自己的行为测试：`scripts/pre-push-check.node-test.mjs` 在临时 git 仓的真实 worktree 上跑真实 hook，钉住「认树 / 认 HEAD / 认新鲜度」三项，三项缺一都能拦住。`install-claude-hooks.cjs --check` 拦的是「装的和仓里的不一致」，拦不住「仓里那份逻辑本身错了」——两层都要有。
 - 老 worktree 记得跑一次 `pnpm install`：hook 由 postinstall 从 `scripts/claude-hooks/` 装进 `.claude/`，没装新的那棵仍在认旧的固定路径戳。
 
-**出处**：`scripts/claude-hooks/pre-push-check.sh`（三项判定）、`scripts/stamp-gates-ok.mjs`（盖戳，`pnpm run gates` 末节）、`scripts/pre-push-check.node-test.mjs`（10 条阳性/阴性用例）。相关：[远落后分支合并走 `gh pr update-branch`](stale-branch-merge-use-update-branch.md)、[下否定式结论前先证明你在哪个 checkout](prove-which-checkout-before-negative-claims.md)。
+**出处**：`scripts/claude-hooks/pre-push-check.sh`（三项判定）、`scripts/stamp-gates-ok.mjs`（盖戳，`pnpm run gates` 末节）、`scripts/pre-push-check.node-test.mjs`（10 条阳性/阴性用例）。相关：[下否定式结论前先证明你在哪个 checkout](prove-which-checkout-before-negative-claims.md)。
