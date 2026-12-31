@@ -4,7 +4,7 @@
 // 解析出的直链原样进 importRemoteAsset（现有下载/校验/落盘链路，走 hardenedFetch）。
 import { readCatalog, upsertModelCatalogVendorApiKey, clearModelCatalogVendorApiKey } from "../catalog/catalogStore";
 import { apiKeyDecryptStatus, decryptApiKeyRecord, type ApiKeyDecryptStatus } from "../catalog/secrets";
-import { importRemoteAsset } from "../assets/projectAssetStore";
+import { importRemoteAsset } from "../assets/projectAssetRemoteImport";
 import { nowIso, trim, type JsonRecord } from "../jsonUtils";
 import type { AssetSourceFact } from "../assets/assetSourceEvidence";
 import {

@@ -15,6 +15,8 @@ export const TYPECHECK_PROJECTS = Object.freeze({
   nativeTest: 'tests/agent-runtime/tsconfig.json',
 })
 
+export const TEST_TYPES_JOB = Object.freeze({ name: 'check:test-types', kind: 'script', script: 'scripts/check-test-types.mjs', projects: Object.freeze([TYPECHECK_PROJECTS.test, TYPECHECK_PROJECTS.nativeTest]) })
+
 /**
  * 改动里的文件会不会影响类型检查结果。不看 import 图：任何代码 / JSON 文件（含 tsconfig、package.json、棘轮基线）和锁文件都算，
  * 算上就五份全跑（全套约十几秒）。少一套「这次挑哪几份」的判据，也就没有漏挑。推送前门岗和合并树核验共用这一条。

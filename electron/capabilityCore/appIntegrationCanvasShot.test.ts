@@ -27,8 +27,8 @@ import { SYNC_RESULT_URL, decodeFailed, download403, kindMismatch } from "./resu
 // 结果落地门（assets/localizeTaskAsset）用真的：同步供应商的结果只在它那里落地，「答过了」的正证据也只有它挂得上。
 // 只把它下面的落盘（projectAssetStore.importRemoteAsset）换成按剧本失败。
 const importRemoteAsset = vi.hoisted(() => vi.fn());
-vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../assets/projectAssetStore")>()),
+vi.mock("../assets/projectAssetRemoteImport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../assets/projectAssetRemoteImport")>()),
   importRemoteAsset: (...args: unknown[]) => importRemoteAsset(...args),
 }));
 const { localizeTaskAsset } = await import("../assets/localizeTaskAsset");

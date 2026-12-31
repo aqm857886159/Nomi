@@ -33,10 +33,10 @@ import { logWarn } from "../logging/logger";
 import type { ApprovalReceiptAuthority } from "./approvalReceipt";
 import { canvasProviderId, canvasResult } from "./canvasTransportProvider";
 import type { CanvasTaskResult, CanvasWireRequest } from "./canvasTransportProvider";
-import { blockingReason, failedResult, latestJob, readyArtifacts, readSettledCanvasResult, unretrievedJob } from "./canvasShotResult";
+import { blockingReason, failedResult, latestJob, readyArtifacts, queuedProviderResult, readImmediatePollResult, readSettledCanvasResult, unretrievedJob } from "./canvasShotResult";
 import { createCanvasShotRelease, createCanvasShotSettledBell, type CanvasShotSettledBellDeps } from "./canvasShotSettledBell";
 import type { ApprovedRequest, ApprovedRequestFill } from "../shared/canvas/approvedRequest";
-import { createApprovedSubmit, type CanvasConsent } from "./canvasApprovedSubmit";
+import { assertCanvasPrice, createApprovedSubmit, type CanvasConsent } from "./canvasApprovedSubmit";
 import { modelKeyOf } from "./canvasShotApproval";
 import { admitShotsForDispatch } from "../productionRun/shotLandingAdmission";
 import { freezeCanvasExecutionContract } from "./executionContract";
@@ -95,7 +95,7 @@ export type CanvasShotDispatchInput = CanvasShotSubmitOrigin & CanvasWireRequest
 export type CanvasShotSubmitInput = CanvasShotDispatchInput | (CanvasShotSubmitOrigin & { fill: ApprovedRequestFill });
 
 /** 交给画布的那一镜来自哪个制作 Run 的哪一镜（Agent 那一次出价：卡上点了「生成」/「直接生成」档的策略）。 */
-import { boundShotOf, claimBoundProductionShot, closeExpiredProviderQueue, createCanvasConsentLifecycle, createCanvasProviderQueueResumer, createCanvasRunHandoff, decisionFor, dispatchScopeHash, executeOnRun, handOverFailureOf, handOverLinkOf, queuedProviderResult, settleFromRun, withCanvasScopeGuard, writeBackHandOver, type CanvasHandOverLink } from "./canvasShotHandover";
+import { boundShotOf, claimBoundProductionShot, closeExpiredProviderQueue, createCanvasConsentLifecycle, createCanvasProviderQueueResumer, createCanvasRunHandoff, decisionFor, dispatchScopeHash, executeOnRun, handOverFailureOf, handOverLinkOf, settleFromRun, withCanvasScopeGuard, writeBackHandOver, type CanvasHandOverLink } from "./canvasShotHandover";
 import { canvasCandidate, canvasPolicy, consentedDraft, listRecoverableCanvasRuns, readCanvasProjectIdentity, withdrawQueuedHandOversImpl, withdrawnDraft } from "./canvasShotRunApi";
 
 export type { CanvasHandOverLink } from "./canvasShotHandover";
@@ -239,6 +239,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     consented: ProductionRun | null,
     commitApproval: Parameters<CanvasShotDispatch>[3],
     onQueued: () => void,
+    approvedPrice?: ShotPrice,
   ): Promise<CanvasTaskResult> {
     const { projectId, nodeId, vendor, request } = input;
     // 交给画布的那一镜：这个画布 Run 的来历里记着它替哪个制作 Run 的哪一镜交；节点请求里绑着的那一镜必须就是它。
@@ -316,7 +317,10 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       const contract = freezeCanvasExecutionContract(candidate);
       const sealed = { ...candidate, sealedContractHash: contract.contractHash };
       // 就是随后原样交给 runTask 的那一份请求（运行时认它的形状；种类价目主人认不得的，报价是 null = 估不出）。
-      const price = deps.quote({ vendorKey: vendor, modelKey, request: request as TaskRequest });
+      const current = deps.quote({ vendorKey: vendor, modelKey, request: request as TaskRequest });
+      // 预演等待过后，不能拿新价替那次点头。未知价仍按既有规则报价。
+      if (consented) assertCanvasPrice(approvedPrice, current);
+      const price = approvedPrice?.known ? approvedPrice : current;
       // 授权按「冻住之后」的那一份候选算；计划版本、已有的尝试、门数与草稿相同（改候选不动它们）。
       const authorization = prepareProductionGenerationAuthorization({
         lease,
@@ -370,7 +374,9 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
         .values()
         .next().value;
       if (!admission) throw coded(`shot_not_landed: ${runId}`, "shot_not_landed", "shot_not_landed");
-      const attached = commitApproval(() => repository().executeBatch(projectId, runId, run.revision, commands));
+      const attached = commitApproval(() => {
+        run = repository().executeBatch(projectId, runId, run.revision, commands).at(-1)!.run;
+      });
       if (attached) {
         leases.delete(runId);
         handOff(projectId, runId);
@@ -383,7 +389,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       try {
         started = await withCanvasScopeGuard(
           {
-            projectId, nodeId, initialRecord: record, link,
+            projectId, nodeId, initialRecord: record, link, run, quote: deps.quote,
             dispatchedNodeSnapshot: input.scopeSnapshot,
             dispatchedScopeStamp: input.scopeStamp,
             readProject: deps.readProject, readRun: repository().read,
@@ -454,42 +460,6 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     throw coded(`node_generation_in_flight: ${run.runId}`, "node_generation_in_flight", "in_flight");
   }
 
-  function readImmediatePollResult(input: {
-    projectId: string;
-    projectRoot: string;
-    runId: string;
-    run: ProductionRun;
-    job: ProductionJob;
-    kind: string;
-    transient: boolean;
-    awaitsRetrieval: boolean;
-    hasOpenMarker: () => boolean;
-    reopenRetrieval: () => void;
-    running: (id: string) => CanvasTaskResult;
-  }): CanvasTaskResult | null {
-    const { projectId, projectRoot, runId, run, job, kind, transient, awaitsRetrieval, hasOpenMarker, reopenRetrieval, running } = input;
-    const settled = readSettledCanvasResult(projectRoot, run, job, kind);
-    if (settled) {
-      if (awaitsRetrieval && transient && run.status !== "completed") reopenRetrieval();
-      if (!transient || run.status !== "completed" || hasOpenMarker()) settle(projectId, projectRoot, runId, job, true);
-      return settled;
-    }
-    if (job.status === "needs_attention" && !awaitsRetrieval) {
-      if (!transient || hasOpenMarker()) settle(projectId, projectRoot, runId, job);
-      return failedResult(job, kind, projectRoot, run);
-    }
-    if (job.status === "submission_unknown" && job.providerBusyCount !== undefined) {
-      throw new Error(tagNomiError("submission-unknown", job.errorMessage || "The previous request got no result"));
-    }
-    if (cancelledProviderQueue(run, job)) {
-      if (!transient || hasOpenMarker()) settle(projectId, projectRoot, runId, job);
-      return { ...failedResult(job, kind), error: "cancelled" };
-    }
-    if (queuedForProvider(job)) return queuedProviderResult(runId, kind);
-    if (!job.providerTaskId && submitting.has(`${projectId}\u0000${runId}`)) return running(runId);
-    return null;
-  }
-
   async function materializePolledRun(
     submission: ProductionGenerationSubmission,
     projectId: string,
@@ -543,7 +513,9 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       if (run.origin.nodeId) markCanvasRunOpen(projectRoot, runId, run.origin.nodeId);
     }
     const immediate = readImmediatePollResult({
-      projectId, projectRoot, runId, run, job, kind, transient, awaitsRetrieval, hasOpenMarker, reopenRetrieval, running,
+      projectRoot, runId, run, job, kind, transient, awaitsRetrieval, hasOpenMarker, reopenRetrieval, running,
+      isSubmitting: () => submitting.has(`${projectId}\u0000${runId}`),
+      settle: (polledJob, completed) => settle(projectId, projectRoot, runId, polledJob, completed),
     });
     if (immediate) return immediate;
     const submission = submissionFor(project);
@@ -606,7 +578,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     }
     return withdrawn;
   }
-  const resumeQueuedCanvas = createCanvasProviderQueueResumer({ repository, identity, submissionFor, readProject: deps.readProject, nodesInFlight, executeOn, settle, observe, now });
+  const resumeQueuedCanvas = createCanvasProviderQueueResumer({ repository, identity, submissionFor, quote: deps.quote, readProject: deps.readProject, nodesInFlight, executeOn, settle, observe, now });
   const handOff = createCanvasRunHandoff({
     resolveProjectRoot: deps.resolveProjectRoot, repository, identity, submissionFor, consents, submitting, withdrawConsent, resumeQueuedCanvas, settledOutside: bell.settledOutside, observe, now,
   });
@@ -623,9 +595,9 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     withdraw: withdrawConsent,
     send: createCanvasShotSubmitter({
       projectRoot, submitting, read, consented: consentedDraft, replay,
-      dispatch: (input, runId, consent, approve) => new Promise((resolve, reject) => {
+      dispatch: (input, runId, consent, approve, approvedPrice) => new Promise((resolve, reject) => {
         const onQueued = () => resolve(queuedProviderResult(runId, input.request.kind));
-        void dispatch(input, runId, consent, approve, onQueued).then(resolve, reject);
+        void dispatch(input, runId, consent, approve, onQueued, approvedPrice).then(resolve, reject);
       }),
       withdraw: (projectId, runId) => withdrawConsent(projectId, runId, { outcome: "not_sent" }),
       confirm: resend.confirmsCompleted,

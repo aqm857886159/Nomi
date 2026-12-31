@@ -6,8 +6,11 @@
 // 上，见 catalogTaskActions 的档案 taskKind 归一 + seedBuiltins）；kie 按 model enum 自己分流，
 // 不靠我们的 taskKind。这样也避开和 Seedance 的 (kie, image_to_video) 撞车。
 //
-// **尾随空格键（§2 坑1）逐字符照抄**：`image_urls ` / `reference_image ` 文档里带尾随空格。
-// 这是 kie 的表示 quirk，单源只此一处（M1）；档案侧只写逻辑键名（image_urls / reference_image）。
+// input 键名出处（2026-12-31 读官方现行页，三页的键都**没有**尾随空格，image-to-video 的 image_urls 必填）：
+//   https://docs.kie.ai/market/happyhorse/image-to-video.md      → image_urls
+//   https://docs.kie.ai/market/happyhorse/reference-to-video.md  → reference_image
+//   https://docs.kie.ai/market/happyhorse/video-edit.md          → video_url / reference_image
+// 2026-06-06 接入时按当时文档抄成带尾随空格的两个键，从没经真实生成核过。
 
 import type { HttpOperation, ProfileKind } from "./types";
 import { ARCHETYPE_WIRE_MODEL } from "../shared/modelArchetypes/wireModelIdentity";
@@ -34,8 +37,8 @@ export const HAPPYHORSE_CREATE_OP: HttpOperation = {
       prompt: "{{request.prompt}}",
       // 一条 body 覆盖 4 模式：renderer 只投影当前模式声明的键 → 别的模式的键渲染成 undefined 被丢弃（M2）。
       // image-to-video：image_urls[正好 1]；reference/edit：reference_image[N]；edit：video_url。
-      "image_urls ": "{{request.params.image_urls}}",
-      "reference_image ": "{{request.params.reference_image}}",
+      image_urls: "{{request.params.image_urls}}",
+      reference_image: "{{request.params.reference_image}}",
       video_url: "{{request.params.video_url}}",
       resolution: "{{request.params.resolution}}",
       aspect_ratio: "{{request.params.aspect_ratio}}",
