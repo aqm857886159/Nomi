@@ -101,7 +101,7 @@ export const GENERATION = {
   // 名单停住的模型：去模型接入没有可打开的东西，重试还会停在这里，能接着做的只有换一个。
   'model-paused': generation('ours', 'modelPaused', { primary: 'switch-model', secondary: null, unchangedResend: 'not-offered' }, false),
   'unfit-model': generation('user', 'unfitModel', { primary: 'switch-model', secondary: null, unchangedResend: 'not-offered' }, false),
-  'price-changed': generation('user', 'priceChanged', { primary: 'retry', secondary: 'switch-model', unchangedResend: 'not-offered' }, false),
+  'price-changed': generation('user', 'priceChanged', RETRY_FIRST, false),
   'request-header-invalid': generation('account', 'requestHeaderInvalid', fixElsewhere('open-model-access'), false),
   'connector-invalid': generation('user', 'connectorInvalid', fixElsewhere('open-model-access'), false),
   unknown: generation('unknown', 'unknown', RETRY_FIRST, false),
