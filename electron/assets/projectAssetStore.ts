@@ -12,7 +12,7 @@ import { broadcastAssetsUpdated } from "./assetEvents";
 import { readAssetSidecarMeta, writeAssetSidecarMeta } from "./assetSidecar";
 import { attachPublishedImportPreview, attachStoredAssetPreview, isStoredAssetPreviewPath, type StoredAssetPreview } from "./assetPreview";
 import { copyFileWithProgress, type AssetCopyProgress } from "./assetImportProgress";
-import { renameSyncWithRetry } from "../jsonFile";
+import { isAtomicTempFilePath, renameSyncWithRetry } from "../jsonFile";
 import { publishStagedFile } from "./publishStagedFile";
 import { createUploadStagingDirSync, reapAbandonedUploadStaging, removeScratchAfterUse, removeScratchAfterUseSync } from "./scratchCleanup";
 import { collectFilesRecursively, readAssetHeader, withAssetSource } from "./assetBytes";
@@ -365,7 +365,7 @@ export function moveAssetFile<K extends string = string>(
 /** 项目素材目录里算得上素材的文件。画布预览是源文件的派生物：留在源旁边便于本地解析，但不进素材库列表。 */
 function projectAssetFiles(projectDir: string): string[] {
   return collectFilesRecursively(path.join(projectDir, "assets"))
-    .filter((absolutePath) => !absolutePath.endsWith(".meta") && !isStoredAssetPreviewPath(absolutePath));
+    .filter((absolutePath) => !absolutePath.endsWith(".meta") && !isStoredAssetPreviewPath(absolutePath) && !isAtomicTempFilePath(absolutePath));
 }
 
 const projectAssetPath = (projectDir: string, absolutePath: string) => path.relative(projectDir, absolutePath).replace(/\\/g, "/");

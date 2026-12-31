@@ -2273,6 +2273,10 @@
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
     {
+      "path": "electron/workspace/workspaceFolderIpc.ts",
+      "reason": "项目工作区：只按项目编号找到项目文件夹（项目文件坏了、老项目没登记也找得到），打开目录、列文件、定位文件共用这一处；位置来自本机项目位置表这一盘上形态。"
+    },
+    {
       "path": "electron/workspace/workspaceProjectIdentity.ts",
       "reason": "项目工作区：项目身份、清单、迁移的盘上形态"
     },
