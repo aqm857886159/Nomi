@@ -145,14 +145,14 @@ function buildReferenceExtras(
       referenceVideos: references.referenceVideos || [],
       referenceAudios: references.referenceAudios || [],
     }
-    // 档案写槽时会截到上限。手填方式应在截取前说明哪种素材超了，不能让用户少发一份。
+    // 档案写槽时会截到上限。上传列表里放不下的图界面会标「不会发」，不算超限；连线的图和视频、声音超了界面标不出来，严格校验的方式在截取前拒发。
     const card = sentReferenceSlots(meta, mode, edgeReferences)
     const custom = sendMode.archetype.family === 'custom-capability'
-    if (custom) {
+    if (custom || mode.validateParameters) {
       const inImageSlot = card.slots[mode.slots.findIndex((slot) => slot.kind === 'image_ref')] ?? []
       const overflow = card.unused.filter((url) => !card.parked.includes(url))
       const refs = {
-        image: [...edgeReferences.referenceImages, ...inImageSlot, ...overflow],
+        image: [...edgeReferences.referenceImages, ...inImageSlot, ...(custom ? overflow : [])],
         video: [...edgeReferences.referenceVideos, ...readStringArray(meta.referenceVideoUrls)],
         audio: [...edgeReferences.referenceAudios, ...readStringArray(meta.referenceAudioUrls)],
       }
@@ -216,8 +216,14 @@ function buildReferenceExtras(
     const cleared = Object.fromEntries([...GENERIC_REFERENCE_KEYS, ...apiOnly]
       .filter((key) => !declaredParameterKeys.has(key))
       .map((key) => [key, undefined]))
+    // Retain measured playback time only for the final video inputs, outside the wire parameters.
+    const videoSeconds = sent.video.flatMap(url => {
+      const item = references.referenceDurations?.get(url)
+      return item?.kind === 'video_ref' ? [[url, item.seconds] as const] : []
+    })
     const derived = {
       ...cleared,
+      ...(videoSeconds.length ? { referenceVideoSeconds: Object.fromEntries(videoSeconds) } : {}),
       ...(sourceTask && taskId != null && taskId !== '' ? { [sourceTask.key]: taskId } : {}),
       // 上传白名单由 buildCatalogTaskRequest 按清过的 extras 重算；meta 里若躺着旧的一份，不许它顶替。
       activeAssetUrls: undefined,
