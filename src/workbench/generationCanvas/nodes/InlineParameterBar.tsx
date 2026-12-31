@@ -1,6 +1,6 @@
 import { useSavedModelChip } from './retiredModelChip'
 import React, { type JSX } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
@@ -300,11 +300,13 @@ export default function InlineParameterBar({
     const summarySlot = tail.querySelector<HTMLElement>(':scope > [data-parameter-summary-slot]')
     let send: HTMLElement | null = null
     let fixed: HTMLElement[] = []
+    let fittedWidth = Number.NaN
     const fit = (): void => {
       const style = getComputedStyle(row)
       const available = parseFloat(style.width)
       const scale = row.getBoundingClientRect().width / available
       if (!scale) return
+      fittedWidth = available
       const width = (el: Element | null | undefined): number => el ? el.getBoundingClientRect().width / scale : 0
       // 排版占的宽 = 画出来的宽 + 左右外边距（约价胶囊 `-mr-0.5` 往右探出 2px，不占行宽）。
       const occupied = (el: Element | null | undefined): number => {
@@ -357,7 +359,15 @@ export default function InlineParameterBar({
         fit()
       })
     }
-    const observer = new ResizeObserver(schedule)
+    // 行宽变了要在这一帧画出来之前重排：推到下一帧，钮会先按旧宽度画一拍（首挂载时只剩「↑」再长出字）。
+    // 其余尺寸通知仍合并到下一帧只量一次。
+    const observer = new ResizeObserver((entries) => {
+      const rowEntry = entries?.find((entry) => entry.target === row)
+      if (!rowEntry || rowEntry.contentRect.width === fittedWidth) return schedule()
+      if (frame !== null) cancelAnimationFrame(frame)
+      frame = null
+      flushSync(fit)
+    })
     for (const el of [row, identity, model, summary, ...rulerSpans]) if (el) observer.observe(el)
     // 数量、状态和约价可以独立挂卸。只更新尾部的观察目标，不因宿主重渲染重挂整条。
     const observeTail = () => {
