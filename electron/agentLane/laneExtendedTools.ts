@@ -2,7 +2,8 @@ import { getDesktopLocale } from '../desktopLocale'
 import { isCurrentShotWrite } from '../shared/agentCapabilities/isShotWrite'
 import { seenFirstText } from '../shared/agentCapabilities/seenWrite'
 import { describeDraftCanvasLanding, draftCanvasLandingOf, summarizeDraftedShotsForModel } from '../shared/agentLane/draftCanvasLanding'
-import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeReceipt'
+import { describeGenerateOutcome, describeLeftOut } from '../shared/agentLane/generateOutcomeReceipt'
+import type { LeftOutShot } from '../shared/agentCapabilities/generationShotScope'
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts'
 import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
@@ -46,6 +47,12 @@ const recordOf = (value: unknown): Record<string, unknown> => value && typeof va
  * 它**不是**一个用户决定，所以不走 `GenerateUserDecision`——不给模型编一个他没做过的选择。
  */
 const nothingNeededGenerating = (result: unknown): result is { status: 'nothing_to_generate'; shots?: unknown } => recordOf(result).status === 'nothing_to_generate'
+
+/** 点了名、这一次没摆上的镜（文稿的窗口判，画布草稿的主进程判，形状是同一个）。全自动代答把那份结果包在 `drafted` 里。 */
+function leftOutOf(result: unknown): readonly LeftOutShot[] {
+  const { leftOut } = recordOf(recordOf(result).drafted ?? result)
+  return Array.isArray(leftOut) ? leftOut as LeftOutShot[] : []
+}
 
 /**
  * 「全自动」档代答之后的那份结果（`generationTransportAdapters.decideByPolicyAfterDraft`）：
@@ -218,9 +225,12 @@ function generateReceipt(result: unknown): LaneToolNextAction {
   const receipt = decided.kind === 'job_running' ? { ...decided, userSees: `${decided.userSees} ${AFTER_GENERATION_STARTED}` } : decided
   // 有镜头发不出去时，「开始生成了」这句话不能单独说。
   const stopped = (result as { unavailableShots?: readonly unknown[] } | null)?.unavailableShots?.length
-  const action = stopped
-    ? { ...receipt, userSees: `${stopped} of these shots cannot be sent until their model is changed: unavailableShots in the result names each one, why, and what it can switch to. Tell the user. ${receipt.userSees}` }
-    : receipt
+  const leftOut = leftOutOf(result)
+  const action = { ...receipt, userSees: [
+    ...(stopped ? [`${stopped} of these shots cannot be sent until their model is changed: unavailableShots in the result names each one, why, and what it can switch to. Tell the user.`] : []),
+    ...(leftOut.length ? [describeLeftOut(leftOut)] : []),
+    receipt.userSees,
+  ].join(' ') }
   // 聊天里那一次生成下面挂哪几镜，渲染层只认这一次出价的身份（laneViewModel → GenerationReceiptPointers），只在这一处带：
   // 这一次出价有了「哪几镜交出去」的结论（逐镜结局，或已开跑）就带上。整份收回 / 不用生成的几支不带：没有镜头可挂。
   // 同一份草稿常分几回问（先拍一镜，再拍其余的），单号分不清是哪一回，所以连这一回的号一起带。以前逐支各写各的，整卡批准 / 全自动代答两支漏了，直接生成档的收据下面一镜都挂不上（pb05-b）。
@@ -256,6 +266,9 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   }
   if (policyStartedGeneration(result)) return startedGenerationAction(result)
   // 手改是否保留看逐镜编辑回执。点名失去绑定由查址端拒绝，不能从空范围推断。
+  if (nothingNeededGenerating(result) && leftOutOf(result).length) {
+    return { kind: 'none', userSees: 'No card was offered: nothing started and nothing was spent.' }
+  }
   if (nothingNeededGenerating(result)) {
     const scope = Array.isArray(result.shots) && result.shots.length === 0
       ? 'This generation scope is empty.'

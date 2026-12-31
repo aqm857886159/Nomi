@@ -3,11 +3,15 @@ import { storyboardDocumentOf } from "./storyboardRuns";
 import { refuseArgument } from "./transportFailure";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
 import type { PresentationTarget, ShotAddress } from "../shared/agentCapabilities/generationPlanSchemas";
-import { resolveNamedGenerationShots } from "../shared/agentCapabilities/generationShotScope";
+import { agentOfferIntent, classifyGenerationScope, resolveNamedGenerationShots, type LeftOutShot } from "../shared/agentCapabilities/generationShotScope";
 
 export type AddressedPresentation = {
   operationId: string; sourceDocumentId?: string; shotIds?: string[];
   presentationTargets?: PresentationTarget[]; excludedShotIds?: string[];
+  /** 助手点名时用的编号，和 `shotIds` 一一对应。 */
+  names?: string[];
+  /** 画布草稿里点了名、这一次不摆的（用助手的编号）。文稿里的由窗口自己判：它手里才是此刻的图。 */
+  leftOut?: LeftOutShot[];
 };
 
 /** 他自己新建 / 复制的分镜只在文稿里，账本里一镜都没有：说「整份都生成」时，它在哪份文稿也只有窗口知道。 */
@@ -61,6 +65,12 @@ export async function addressPresentation(
     return canvasTargets.some(saved => same(saved, row) && saved.nodeIds.includes(point.nodeId) &&
       typeof saved.prior === "number" && saved.prior === point.prior);
   });
+  /** 这一张此刻不出是为什么；要出就没有。`hasResult` 只有画布草稿的卡带，没带就是这里不知道，不当成没图。 */
+  const whyLeftOut = ({ shotId, presentation, frozen }: ShotAddress): LeftOutShot["reason"] | undefined => {
+    const [verdict] = classifyGenerationScope(agentOfferIntent(params.anotherTake), presentation?.hasResult === undefined ? [] : [{ id: shotId, generatable: true,
+      hasResult: presentation.hasResult, frozen: frozen === true, recoverable: false, busy: false, failed: false, settled: false, visualAnchor: false }]);
+    return verdict && verdict.state !== "checked" ? verdict.reason : undefined;
+  };
   const excludedShotIds = history.filter(row => row.operationId === planId && row.nodeIds.length &&
     !live.some(current => same(current, row) && row.nodeIds.includes(current.presentation!.nodeId))).map(row => row.shotId);
   if (!names) {
@@ -68,7 +78,7 @@ export async function addressPresentation(
     // pending set. Never turn this inspection into an explicit request for all other cards.
     const presentationTargets = live.flatMap(row => {
       if (row.operationId !== planId || row.sourceDocumentId || !row.presentation) return [];
-      if (row.presentation.hasResult) {
+      if (whyLeftOut(row)) {
         excludedShotIds.push(row.shotId);
         return [];
       }
@@ -82,6 +92,13 @@ export async function addressPresentation(
 
   const selected: ShotAddress[] = [];
   for (const name of names) {
+    const contested = (reply as ShotAddress[]).find(row => row.copies && allowed(row)
+      && (row.copies.includes(name) || (row.operationId === planId && row.shotId === name)));
+    if (contested) {
+      return reject(`This shot has ${contested.copies!.length} cards on the canvas, and Nomi does not choose which one a new version belongs to. `
+        + `Tell him so in one line, with a link to each card he can click: ${contested.copies!.map(id => `nomi:canvas/${id}`).join(", ")}. `
+        + "He generates another version from the card he wants; neither card has to be deleted first.");
+    }
     // A plan + stable shot id may also refer to a draft which has never been materialized.
     const byShot = planId && history.find(row => row.operationId === planId && row.shotId === name);
     const byNode = live.filter(row => row.presentation!.nodeId === name);
@@ -90,7 +107,11 @@ export async function addressPresentation(
       selected.push(byNode[0]);
       continue;
     }
-    if (!planId) return reject(name + " is not a unique current canvas card in this selection.");
+    if (!planId) {
+      // 他自己放的、复制出来的卡，助手报不了价：说清在哪儿点，别只说「认不出」。
+      return reject(`${name} was not drafted by you or in a storyboard, so you cannot offer it. If look_at_canvas still shows it, he placed or copied it himself: `
+        + `tell him in one line that Generate below that card makes another version, with a link he can click: nomi:canvas/${name}.`);
+    }
     const rows = (reply as ShotAddress[]).filter(row => row.operationId === planId && row.shotId === name && allowed(row));
     if (excludedShotIds.includes(name) || rows.length > 1 || rows.some(row => row.nodeIds.length && !live.includes(row))) {
       return reject(name + " is no longer bound to this plan.");
@@ -107,7 +128,12 @@ export async function addressPresentation(
   }
   const shotIds = selected.map(row => row.shotId);
   if (new Set(shotIds).size !== shotIds.length) return reject("Name each card only once.");
-  const presentationTargets = selected.flatMap(row => row.presentation ? [row.presentation] : []);
-  return { operationId: first.operationId, sourceDocumentId: first.sourceDocumentId, shotIds,
-    ...(presentationTargets.length ? { presentationTargets } : {}) };
+  const leftOut = selected.flatMap((row, i): LeftOutShot[] => {
+    const reason = whyLeftOut(row);
+    return reason ? [{ shotId: names[i]!, reason }] : [];
+  });
+  const offered = selected.flatMap((row, i) => leftOut.some(entry => entry.shotId === names[i]) ? [] : [{ row, name: names[i]! }]);
+  const presentationTargets = offered.flatMap(({ row }) => row.presentation ? [row.presentation] : []);
+  return { operationId: first.operationId, sourceDocumentId: first.sourceDocumentId, shotIds: offered.map(({ row }) => row.shotId), names: offered.map(({ name }) => name),
+    ...(leftOut.length ? { leftOut } : {}), ...(presentationTargets.length ? { presentationTargets } : {}) };
 }

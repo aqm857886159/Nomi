@@ -234,7 +234,7 @@ describe('deferred desktop domain authority', () => {
     const seen = [at('a'), at()]
     const read = vi.fn(async (_call: RuntimeToolCall) => ({ ok: true as const, result: { batchProgress: seen.shift() ?? at() } }))
     vi.mocked(f.input.generation).mockReturnValue({ tryExecute: read, withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => undefined), dispose: vi.fn() })
-    const host = { signal, canAskUser: true, userWrote: () => false, onProgress: () => undefined, waitForUser: vi.fn() }
+    const host = { signal, canAskUser: true, wordsId: () => 'said-1', userWrote: () => false, onProgress: () => undefined, waitForUser: vi.fn() }
     const waiting = call('check_job', { domain: 'generation', jobId: 'plan-1', untilDone: true })
     await f.assembly.toolLifecycle.prepare(waiting, signal)
     await f.assembly.toolLifecycle.approved(waiting, f.record, host as never)
@@ -386,7 +386,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
     vi.mocked(f.input.generation).mockReturnValue(generation as never)
     const gate = createLaneApprovalGate({ specs: [], hasUserInterface: true, spendPolicy: () => ({ mode: 'request' }) })
     const controller = new AbortController()
-    const host = { signal: controller.signal, canAskUser: true, userWrote: () => false, onProgress: () => undefined,
+    const host = { signal: controller.signal, canAskUser: true, wordsId: () => 'said-1', userWrote: () => false, onProgress: () => undefined,
       waitForUser: () => ({ outcome: gate.hold({ toolCallId: generateCall.toolCallId, toolName: 'generate' }, controller.signal),
         settle: (outcome: Parameters<typeof gate.settleHold>[1]) => gate.settleHold(generateCall.toolCallId, outcome) }) }
     return { gate, controller, host }
@@ -574,6 +574,58 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
     expect(generation.tryExecute).toHaveBeenCalledTimes(1)
   })
 
+  // 全自动档没有报价卡：同一句「重做一张」助手叫两遍，第二遍就是第二笔钱。
+  describe('同一句话只替他再出一次', () => {
+    const redo: RuntimeToolCall = { toolName: 'generate', args: { shotIds: ['node-1'], anotherTake: true }, toolCallId: 'redo-1' }
+    type Offer = Awaited<ReturnType<NonNullable<ReturnType<LaneExtendedDesktopPortsInput['generation']>>['tryExecute']>>
+    const started = { ok: true as const, result: { drafted: { operation: { operationId: 'op-1' } }, spendDecision: { decidedBy: 'policy:full_auto' }, started: {} } }
+    async function world(answer: () => Offer | Promise<Offer> = () => started) {
+      const f = setup()
+      let words = 'said-1'
+      const sent = vi.fn(answer)
+      const tryExecute = vi.fn(async (_call: unknown, _signal: unknown, context?: { checkPresentation?: (id: string, shotIds: string[], called?: string[]) => Promise<Offer> }) =>
+        await context?.checkPresentation?.('op-1', ['shot-1'], ['node-1']) ?? await sent())
+      const { host } = withGate(f, { tryExecute, withdrawPresentation: vi.fn(async () => undefined), dispose: vi.fn() })
+      const ask = async (toolCallId: string) => {
+        const one = { ...redo, toolCallId }
+        await f.assembly.toolLifecycle.prepare(one, signal)
+        await f.assembly.toolLifecycle.approved(one, f.record, { ...host, wordsId: () => words })
+        return await f.execute(one) as { ok: boolean; message?: string }
+      }
+      return { sent, ask, says: (id: string) => { words = id } }
+    }
+
+    it('叫两遍只出一次，说得出是哪一镜、要他再说一句；他又说了一句就放行', async () => {
+      const f = await world()
+      expect(await f.ask('a')).toMatchObject({ ok: true })
+      const again = await f.ask('b')
+      expect(again.ok).toBe(false)
+      expect(JSON.stringify(again)).toContain('Another take of node-1 was already offered or started')
+      expect(f.sent).toHaveBeenCalledTimes(1)
+      f.says('said-2')
+      expect(await f.ask('c')).toMatchObject({ ok: true })
+      expect(f.sent).toHaveBeenCalledTimes(2)
+    })
+
+    it('同一批里两次一起叫：前一次还没回来，后一次就已经被挡下', async () => {
+      const f = await world(() => new Promise(resolve => setTimeout(() => resolve(started), 5)))
+      const both = await Promise.all([f.ask('a'), f.ask('b')])
+      expect(both.map(one => one.ok).sort()).toEqual([false, true])
+      expect(f.sent).toHaveBeenCalledTimes(1)
+    })
+
+    it('没问成的不算数：什么都不用出、发出去之前就失败的，改好了还能再叫；说不准发没发的不许再叫', async () => {
+      const answers: Offer[] = [
+        { ok: true, result: { status: 'nothing_to_generate', nextAction: 'inspect_canvas' } },
+        { ok: false, code: 'generation_input_invalid', message: 'fix the model' },
+        { ok: false, code: 'generation_execution_failed', message: 'generation_execution_failed' },
+      ]
+      const f = await world(() => answers.shift()!)
+      for (const id of ['a', 'b', 'c', 'd']) await f.ask(id)
+      expect(f.sent).toHaveBeenCalledTimes(3)
+    })
+  })
+
   it('没有窗口能问人：出价收回，照实报错（这是真错误，error 形状是对的）', async () => {
     const f = setup()
     const generation = { tryExecute: vi.fn(async () => presentedCard), withdrawPresentation: vi.fn(async () => undefined), readPresentationOutcome: vi.fn(async () => undefined), dispose: vi.fn() }
@@ -588,7 +640,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
 // ── 3D-BOX 花钱闸：出卡之前问预演；挡着就不出卡、不花钱，原因交给模型 ──
 describe('generate × 3D-BOX 预演闸', () => {
   const generateCall: RuntimeToolCall = { toolName: 'generate', args: { operationId: 'op-1', shotIds: ['shot-1'] }, toolCallId: 'call-generate' }
-  const host = { signal, canAskUser: true, userWrote: () => false, onProgress: () => undefined, waitForUser: () => { throw new Error('must not wait: no card is shown') } }
+  const host = { signal, canAskUser: true, wordsId: () => 'said-1', userWrote: () => false, onProgress: () => undefined, waitForUser: () => { throw new Error('must not wait: no card is shown') } }
 
   it('uses the active desktop reader and host turn for a named generate call', async () => {
     const f = setup()

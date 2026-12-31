@@ -469,7 +469,7 @@ describe('creation request target enforcement', () => {
   const target = { projectId: binding.projectId, sourceDocumentId: 'doc-a', sourceDocumentRevision: 3,
     sourceDocumentContentHash: 'hash-a', targetKind: 'storyboard' as const, requestId: 'request-a',
     plans: [{ id: 'op-existing', title: 'Existing plan' }] };
-  it('carries the desktop edit through a named offer and never grants that turn to fill-in or client fields', async () => {
+  it('按现在的字报价只看「再出一版」：改没改过、哪一轮改的都不带过去；没点名的不带，模型塞的内部字段拒收', async () => {
     const memory = createSeenWriteMemory({ ...binding, sessionId: 'session-a' });
     const editReader = { origin: memory.origin, capture: memory.capture, show: vi.fn() };
     const context = { storyboardTarget: target, editReader, turnId: 'host-turn' };
@@ -497,23 +497,23 @@ describe('creation request target enforcement', () => {
     expect(await send({ operation: 'patch', operationId: 'op-existing', shotId: 'shot-3', patch: { prompt: 'new' } }))
       .toMatchObject({ ok: true });
     expect(requestRenderer).toHaveBeenCalledWith('storyboard.patch-design', expect.objectContaining({
-      turnId: 'host-turn', seen: expect.objectContaining({ origin: memory.origin }),
+      seen: expect.objectContaining({ origin: memory.origin }),
     }), expect.any(Number));
+    expect(requestRenderer.mock.calls.find(([op]) => op === 'storyboard.patch-design')?.[1]).not.toHaveProperty('turnId');
     expect(draftLanding).not.toHaveBeenCalled();
 
     const named = { operation: 'present', shotIds: ['card-3'] };
     const plan = { projectId: binding.projectId, designId: 'op-existing', sourceDocumentId: 'doc-a' };
     const scoped = { ...plan, shotIds: ['shot-3'], presentationTargets: [point] };
     expect(await send(named)).toMatchObject({ ok: true });
-    expect(decision).toHaveBeenLastCalledWith('storyboard.present', { ...scoped, origin: memory.origin, turnId: 'host-turn' });
+    expect(decision).toHaveBeenLastCalledWith('storyboard.present', scoped);
+    expect(await send({ ...named, anotherTake: true })).toMatchObject({ ok: true });
+    expect(decision).toHaveBeenLastCalledWith('storyboard.present', { ...scoped, anotherTake: true });
     expect(await send({ operation: 'present', operationId: 'op-existing' })).toMatchObject({ ok: true });
     expect(decision).toHaveBeenLastCalledWith('storyboard.present', plan);
 
-    const wrongGeneration = createSeenWriteMemory({ ...memory.origin.scope, projectGeneration: binding.projectGeneration + 1 });
-    expect(await send(named, { ...context, editReader: { ...editReader,
-      origin: wrongGeneration.origin, capture: wrongGeneration.capture,
-    } })).toMatchObject({ ok: true });
-    expect(decision).toHaveBeenLastCalledWith('storyboard.present', scoped);
+    // 没点名哪几镜 = 补齐：写了「再出一版」也不收，整份方案不会一口气重做。
+    expect(await send({ operation: 'present', operationId: 'op-existing', anotherTake: true })).toMatchObject({ ok: false, code: 'generation_input_invalid' });
     for (const [key, value] of Object.entries({ origin: memory.origin, turnId: 'host-turn', editReader: {},
       presentationTargets: [point], excludedShotIds: ['shot-2'], checkPresentation: true })) {
       expect(await send({ ...named, [key]: value })).toMatchObject({ ok: false, code: 'generation_input_invalid' });

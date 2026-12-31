@@ -245,6 +245,7 @@ export function writeVerbs(): VerbDeclaration[] {
     examples: [
       { when: "Generate the selected canvas card.", arguments: { shotIds: ["node-3"] } },
       { when: "Offer the remaining shots.", arguments: { operationId: "op-1" } },
+      { when: "He asks to redo a shot that already has a picture.", arguments: { shotIds: ["node-3"], anotherTake: true } },
       { when: "Change only the part of a picture he boxed:", arguments: { shotIds: ["node-7"], change: "杯子换成红的" } },
     ],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shotIds"] }),

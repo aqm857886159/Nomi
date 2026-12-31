@@ -86,4 +86,10 @@ describe('助手只改一块', () => {
     expect(() => requireOneGenerateTarget({ change: '杯子换成红的' })).toThrow()
     expect(() => requireOneGenerateTarget({ shotIds: ['card', 'card-2'], change: '杯子换成红的' })).toThrow()
   })
+
+  it('「再出一版」要说清哪几镜，也不和「只改一块」一起写', () => {
+    expect(() => requireOneGenerateTarget({ operationId: 'op', shotIds: ['shot-1'], anotherTake: true })).not.toThrow()
+    expect(() => requireOneGenerateTarget({ operationId: 'op', anotherTake: true })).toThrow()
+    expect(() => requireOneGenerateTarget({ shotIds: ['card'], change: '杯子换成红的', anotherTake: true })).toThrow()
+  })
 })

@@ -12,8 +12,6 @@ import { resolveStoryboardImageDefault } from '../../../generationCanvas/agent/a
 import { findShotFrameNode, requireLandedFrameId } from './storyboardNodeBinding'
 import { projectFrameForGeneration } from './storyboardProjection'
 import {
-  afterReferenceWave,
-  anchorRowId,
   canvasState,
   includedOpeningFrame,
   lazyModelEntryIndex,
@@ -25,6 +23,7 @@ import {
   shotRowId,
   type RowDraft,
 } from './storyboardRowDrafts'
+import { storyboardBatchNeeds, type StoryboardBatchSelection } from './storyboardBatchSelection'
 import type { ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { settlePlanRows } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
@@ -200,27 +199,27 @@ export function collectPendingFrameRuns(input: {
 /** 构造整批确认卡上的行清单（参考卡 + 镜头，按草稿读出模型/参数与不可发送理由）。 */
 export async function buildStoryboardBatchPlanRows(
   ctx: RowActionContext,
-  selection: { rows: readonly StoryboardRowRuntime[]; anchors: readonly import('../../../generationCanvas/agent/storyboardPlan').PlanAnchor[] },
+  selection: StoryboardBatchSelection,
   drafts: ReadonlyMap<string, readonly RowDraft[]>,
   project: ProjectExecutionContext | null,
+  firstFramesOnly = false,
 ): Promise<PlanRow[]> {
-  const { cardsFor } = afterReferenceWave(ctx)
-  const nameOf = (anchor: { id: string; name: string }) => anchor.name.trim() || anchor.id
-  const row = async (id: string, label: string, group: string, cards: readonly { id: string; name: string }[] = []): Promise<PlanRow> => {
+  const { first, needsOf } = storyboardBatchNeeds(ctx, selection, firstFramesOnly)
+  const row = async (id: string, label: string, group: string, cards: readonly { rowId: string; name: string }[]): Promise<PlanRow> => {
     const own = drafts.get(id) ?? []
     const unsendable = project ? await rowUnsendable(own, project.binding) : undefined
     if (unsendable) return { id, label, checked: false, disabled: true, group, detail: unsendable }
     const detail = await rowMadeWith(own)
-    const needs = cards.map((card) => ({ rowId: anchorRowId(card), missing: i18n.t('storyboardEditor.batch.needsReference', { name: nameOf(card) }) }))
+    const needs = cards.map(({ rowId, name }) => ({ rowId, missing: i18n.t('storyboardEditor.batch.needsReference', { name }) }))
     return { id, label, checked: true, group, ...(detail ? { detail } : {}), ...(needs.length ? { needs } : {}) }
   }
   return settlePlanRows(await Promise.all([
-    ...selection.anchors.map((anchor) => row(anchorRowId(anchor), nameOf(anchor), i18n.t('storyboardEditor.batch.groupAnchors', { count: selection.anchors.length }))),
-    ...selection.rows.map(({ shot }) => row(
-      shotRowId(shot),
-      i18n.t('storyboardEditor.batch.shotLabel', { index: shot.index, text: shot.prompt.trim() || shot.shotKind }),
+    ...first.map((card) => row(card.rowId, card.name, i18n.t('storyboardEditor.batch.groupAnchors', { count: first.length }), card.needs)),
+    ...selection.rows.map((runtime) => row(
+      shotRowId(runtime.shot),
+      i18n.t('storyboardEditor.batch.shotLabel', { index: runtime.shot.index, text: runtime.shot.prompt.trim() || runtime.shot.shotKind }),
       i18n.t('storyboardEditor.batch.groupShots', { count: selection.rows.length }),
-      cardsFor([shot]),
+      needsOf(runtime),
     )),
   ]))
 }

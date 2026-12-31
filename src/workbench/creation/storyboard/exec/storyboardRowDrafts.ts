@@ -39,12 +39,11 @@ import { normalizeParameterEdges, readParameterReferenceSlots } from '../../../g
 import { isAspectInputEdgeMode } from '../../../generationCanvas/nodes/aspectRatio'
 import type { ComposerGraph } from '../../../generationCanvas/nodes/composerGraphSnapshot'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
-import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
+import { collectUngeneratedReferenceAncestors, hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { asAwaited, unsendableNow } from '../../../generationCanvas/runner/approvedCanvasRequest'
 import { shownWith } from '../../../generationCanvas/spend/shownQuote'
 import { priceCandidateOf, type PriceCandidate } from '../../../generationCanvas/spend/useNodePricePreview'
 import { madeWithLine, nodeMadeWith } from '../../../generationCanvas/spend/nodeMadeWith'
-import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approvedRequest'
 import { connectedVideoAspectMeta } from '../../../generationCanvas/store/canvasConnectDerivations'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { preloadModelOptions } from '../../../../config/useModelOptions'
@@ -117,7 +116,7 @@ export function existingRowBindings(ctx: StoryboardRowDraftContext, shot: PlanSh
   }
 }
 
-function includedGeneratedFrameIds(shot: PlanShot, mode?: ArchetypeMode | null): string[] {
+export function includedGeneratedFrameIds(shot: PlanShot, mode?: ArchetypeMode | null): string[] {
   return resolveShotFramesForModel(shot, { mode }).items
     .filter((item) => item.included && item.frame.source.kind === 'generate')
     .map((item) => item.frame.id)
@@ -308,7 +307,7 @@ export async function shotFrameDraft(
       ),
     }
     : landed
-  const nextGraph = synced === landed ? graph : replaceNode(graph, synced)
+  const nextGraph = withLinkedDrawn(synced === landed ? graph : replaceNode(graph, synced), synced.id)
   return { node: synced, graph: nextGraph, price: quote(synced, nextGraph, rowId ? { rowId } : {}) }
 }
 
@@ -381,13 +380,19 @@ function landedGraph(args: PlanCreateNodesArgs, entries: ModelEntries): Composer
 /** 上游那张图还没出：按「出好了」算，用点头封请求时的同一个占位（`asAwaited`）。只在内存里，不上传、不发。 */
 const asDrawn = (node: GenerationCanvasNode): GenerationCanvasNode => ({ ...asAwaited(node), status: 'success' })
 
+/** 连进这张卡、还没图的那几张都按「出好了」算：它们和它一起报、排在它前面出，这张要发的是带着它们的那一份。 */
+export function withLinkedDrawn(graph: ComposerGraph, nodeId: string): ComposerGraph {
+  const waiting = new Set(collectUngeneratedReferenceAncestors(nodeId, graph))
+  return waiting.size ? { ...graph, nodes: graph.nodes.map((node) => (waiting.has(node.id) ? asDrawn(node) : node)) } : graph
+}
+
 /**
  * 卡上那一份，等着的图现在有了着落：`landed` = 当时的草稿 → 现在画布上的那张。出好了的填真图，这一批才出的填它现在的占位。
  * 拿它和现在要发的那一份比，就知道他点过头的还算不算数（`stillAsShown`）。
  */
 export function shownNow(draft: RowDraft, landed: ReadonlyArray<readonly [draft: RowDraft, node: GenerationCanvasNode]>): PriceCandidate {
   return shownWith(draft.price, Object.fromEntries(landed.map(([from, node]) =>
-    [awaitedMediaToken(from.node.id, 'image'), hasUsableResult(node) ? node.result!.url! : awaitedMediaToken(node.id, 'image')])))
+    [asDrawn(from.node).result!.url!, (hasUsableResult(node) ? node : asDrawn(node)).result!.url!])))
 }
 
 /** 模型清单读不出来：草稿照造（卡照开、点得出名字），价写未知，不当 0。 */
@@ -449,12 +454,9 @@ export async function shotRowDrafts(
     if (!hasUsableResult(frameNode)) pendingFrames.push(frameNode)
   }
   const draft = (node: GenerationCanvasNode, at: ComposerGraph): RowDraft => ({ node, graph: at, price: quote(node, at, rowId ? { rowId } : {}) })
-  let videoGraph = graph
-  for (const pendingFrame of pendingFrames) {
-    videoGraph = replaceNode(videoGraph, asDrawn(pendingFrame))
-  }
+  const videoGraph = pendingFrames.reduce((at, frame) => replaceNode(at, asDrawn(frame)), withLinkedDrawn(graph, shotId))
   return [
-    ...pendingFrames.map((pendingFrame) => draft(pendingFrame, graph)),
+    ...pendingFrames.map((pendingFrame) => draft(pendingFrame, withLinkedDrawn(graph, pendingFrame.id))),
     draft(nodeIn(videoGraph, shotId), videoGraph),
   ]
 }
@@ -468,10 +470,11 @@ export async function anchorCardDraft(
   rowId?: string,
 ): Promise<RowDraft | null> {
   const { entries, quote } = await entriesOrUnknown(readEntries)
-  const graph = args ? landedGraph(args, entries) : canvasState()
-  const landed = args ? graph.nodes.find((node) => node.id === anchor.id) : anchorNodeFor(ctx, graph.nodes, anchor)
+  const landedIn = args ? landedGraph(args, entries) : canvasState()
+  const landed = args ? landedIn.nodes.find((node) => node.id === anchor.id) : anchorNodeFor(ctx, landedIn.nodes, anchor)
   if (!landed) return null
   const node = args ? landed : { ...landed, ...projectAnchorNode(anchor, landed, entries) }
+  const graph = withLinkedDrawn(landedIn, node.id)
   return { node, graph, price: quote(node, graph, rowId ? { rowId } : {}) }
 }
 

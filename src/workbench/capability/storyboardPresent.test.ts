@@ -206,15 +206,25 @@ it('范围里一张卡都没弹过 → nothing-to-run，不编一个他没做过
   const node = useGenerationCanvasStore.getState().addNode({ kind: 'image', meta: { storyboardDesignId: 'run', shotId: 'shot-1' } })
   useGenerationCanvasStore.getState().updateNode(node.id, { result: { id: 'r', createdAt: 1, type: 'image', url: 'https://fixture.invalid/r.png' } })
   const result = await presentStoryboard(input())
-  expect(result).toMatchObject({ decision: 'nothing-to-run' })
+  expect(result).toEqual({ status: 'presented', designId: 'run', shotIds: [], decision: 'nothing-to-run', leftOut: [{ shotId: 'shot-1', reason: 'done' }] })
   expect(calls.confirm).not.toHaveBeenCalled()
+})
+
+it('点名两镜、其中一镜已有图 → 只给没图的那镜报价，另一镜说得出为什么没摆', async () => {
+  const graph = useGenerationCanvasStore.getState()
+  const { id } = graph.addNode({ kind: 'image', prompt: 'Prompt 1', meta: { storyboardDesignId: 'run', shotId: 'shot-1' } })
+  graph.addNodeResult(id, { id: 'v1', createdAt: 1, type: 'image', url: 'https://fixture.invalid/v1.png' })
+  expect(await presentStoryboard(input(['shot-1', 'shot-2']))).toMatchObject({
+    decision: 'started', shotIds: ['shot-2'], leftOut: [{ shotId: 'shot-1', reason: 'done' }],
+  })
+  expect(calls.spend.mock.calls[0][0].planRows.map((row: { id: string }) => row.id)).toEqual(['shot:shot-2'])
+  expect(calls.confirm.mock.calls[0][0].waves.flat()).not.toContain(id)
 })
 const desktopOrigin = { kind: 'desktop', scope: {
   immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1, sessionId: 'lane',
 } } as const
 
 function reviseCompletedShot(option?: 'unchanged' | 'override' | 'missing') {
-  const turnId = crypto.randomUUID()
   const video = option === 'missing'
   if (video) {
     calls.preload.mockResolvedValue([{ label: 'Seedance', value: 'seedance-2-5', vendor: 'kie', kind: 'video' }])
@@ -229,7 +239,7 @@ function reviseCompletedShot(option?: 'unchanged' | 'override' | 'missing') {
   if (option === 'override') graph.updateNode(id, { prompt: 'Keep my hand edit' })
   const prompt = option === 'unchanged' ? 'Prompt 1' : '留两三枝绿叶，光线再柔一点'
   const saved = patchAgentStoryboardDesign({
-    projectId: 'p', documentId: 'doc', designId: 'run', shotId: 'shot-1', patch: { prompt }, turnId,
+    projectId: 'p', documentId: 'doc', designId: 'run', shotId: 'shot-1', patch: { prompt },
     seen: {
       origin: desktopOrigin,
       fields: [{ target: ['shot', 'doc', 'run', 'shot-1'], field: 'prompt', coverage: 'full', stamp: stamp('Prompt 1') }],
@@ -238,8 +248,7 @@ function reviseCompletedShot(option?: 'unchanged' | 'override' | 'missing') {
   expect(saved).toMatchObject({ status: 'saved', shotId: 'shot-1' })
   expect(design().plan.shots[0]?.prompt).toBe(prompt)
   expect(shotNodes()).toMatchObject([{ id, result: { id: 'v1' } }])
-  const scope = { ...input(), origin: structuredClone(desktopOrigin), turnId }
-  return { id, scope }
+  return { id, scope: { ...input(), anotherTake: true } }
 }
 
 it('文稿重做 · 改过再点名同一镜，先开一张确认卡，只在原节点追加版本', async () => {
@@ -267,7 +276,6 @@ it('文稿重做 · 改过再点名同一镜，先开一张确认卡，只在原
 })
 
 it.each(['declined', 'started'] as const)('文稿重做 · 三图视频只改清晰度，确认前原卡、台词与旧版本不动 · %s', async decision => {
-  const turnId = crypto.randomUUID()
   const prompt = '林夏推门，低声说你终于来了。【招牌：沿江路七号】'
   const urls = ['person', 'shop', 'bag'].map(name => `https://fixture.invalid/${name}.png`)
   const modelKey = 'doubao-seedance-2.0'
@@ -285,7 +293,7 @@ it.each(['declined', 'started'] as const)('文稿重做 · 三图视频只改清
   })
   graph.addNodeResult(id, { id: 'v1', createdAt: 1, type: 'video', url: 'https://fixture.invalid/v1.mp4' })
   const saved = patchAgentStoryboardDesign({
-    projectId: 'p', documentId: 'doc', designId: 'run', shotId: 'shot-1', turnId,
+    projectId: 'p', documentId: 'doc', designId: 'run', shotId: 'shot-1',
     patch: { parameters: { resolution: '720p' } },
     seen: { origin: desktopOrigin, fields: [{
       target: ['shot', 'doc', 'run', 'shot-1'], field: 'params.resolution', coverage: 'full', stamp: stamp('480p'),
@@ -318,12 +326,8 @@ it.each(['declined', 'started'] as const)('文稿重做 · 三图视频只改清
     expect(runGenerationNodesByPlan).not.toHaveBeenCalled()
     return decision === 'started'
   })
-  const scope = { ...input(), origin: structuredClone(desktopOrigin), turnId }
-  const result = await presentStoryboard(scope)
+  const result = await presentStoryboard({ ...input(), anotherTake: true })
   expect(result).toMatchObject({ status: 'presented', decision, shotIds: ['shot-1'] })
-  if (decision === 'started') {
-    expect(await presentStoryboard(scope)).toMatchObject({ decision: 'nothing-to-run' })
-  }
   expect(calls.spend).toHaveBeenCalledOnce()
   const extras = { modelKey, archetype, resolution: '720p', aspect_ratio: '9:16', archetypeInput: { image_urls: urls } }
   expect(calls.spend.mock.calls[0][0]).toMatchObject({
@@ -357,11 +361,10 @@ it.each(['declined', 'started'] as const)('文稿重做 · 三图视频只改清
   expect(shotNodes()).toMatchObject([{ id, prompt, result: { id: 'v1' } }])
 })
 
-it('文稿重做 · 拒绝保留旧版和方案，重放本轮调用不再出卡', async () => {
+it('文稿重做 · 他点了取消，旧版和方案都不动', async () => {
   const { id, scope } = reviseCompletedShot()
   calls.spend.mockResolvedValue(false)
   expect(await presentStoryboard(scope)).toMatchObject({ decision: 'declined' })
-  expect(await presentStoryboard(scope)).toMatchObject({ decision: 'nothing-to-run' })
   expect(calls.spend).toHaveBeenCalledOnce()
   expect(calls.confirm).not.toHaveBeenCalled()
   expect(shotNodes()).toMatchObject([{ id, result: { id: 'v1' } }])
@@ -402,7 +405,7 @@ it.each(['declined', 'started'] as const)('文稿重做 · 补余遇到两张失
 
 it('文稿重做 · 同样改过，补余不点名仍只出第二镜', async () => {
   const { id, scope } = reviseCompletedShot()
-  await presentStoryboard({ ...scope, shotIds: undefined })
+  await presentStoryboard({ ...scope, shotIds: undefined, anotherTake: undefined })
   expect(calls.spend).toHaveBeenCalledOnce()
   expect(calls.spend.mock.calls[0][0]).toMatchObject({ planRows: [{ id: 'shot:shot-2', checked: true }] })
   const second = shotNodes().find(n => n.meta?.shotId === 'shot-2')
@@ -411,12 +414,18 @@ it('文稿重做 · 同样改过，补余不点名仍只出第二镜', async () 
   expect(shotNodes().find(n => n.id === id)?.result?.id).toBe('v1')
 })
 
-it.each(['unchanged', 'override', 'missing'] as const)('文稿重做 · 原值、保留了手改或缺必填都不出卡 %s', async option => {
-  const { scope } = reviseCompletedShot(option)
-  expect(await presentStoryboard(scope)).toMatchObject({ decision: 'nothing-to-run' })
-  if (option === 'override') expect(shotNodes()[0]?.prompt).toBe('Keep my hand edit')
+it.each([['unchanged', 'Prompt 1'], ['override', 'Keep my hand edit']] as const)('文稿重做 · 一个字没改、他在卡上手改过，都照卡上现在的字再出一版 %s', async (option, prompt) => {
+  const { id, scope } = reviseCompletedShot(option)
+  expect(await presentStoryboard(scope)).toMatchObject({ decision: 'started', shotIds: ['shot-1'] })
+  expect(calls.spend).toHaveBeenCalledOnce()
+  expect(calls.confirm.mock.calls[0][0].waves.flat()).toEqual([id])
+  expect(shotNodes()).toMatchObject([{ id, prompt, result: { id: 'v1' } }])
+})
+
+it('文稿重做 · 旧图还在、今天却缺必填参考，不出卡，说得出缺', async () => {
+  const { scope } = reviseCompletedShot('missing')
+  expect(await presentStoryboard(scope)).toMatchObject({ decision: 'nothing-to-run', leftOut: [{ shotId: 'shot-1', reason: 'missing-required' }] })
   expect(calls.spend).not.toHaveBeenCalled()
-  expect(calls.confirm).not.toHaveBeenCalled()
 })
 
 it.each(['frozen', 'occupied', 'recoverable'] as const)('文稿重做 · 改后仍受原来的可选范围限制 %s', async state => {
@@ -430,15 +439,13 @@ it.each(['frozen', 'occupied', 'recoverable'] as const)('文稿重做 · 改后�
   expect(calls.confirm).not.toHaveBeenCalled()
 })
 
-it('文稿重做 · 不接受改口令、换会话或换轮次，原会话仍能出卡', async () => {
+it('文稿重做 · 改过字也好、带别的口令也好，没写「再出一版」就一张不出', async () => {
   const { scope } = reviseCompletedShot()
-  const other = { ...desktopOrigin, scope: { ...desktopOrigin.scope, sessionId: 'other' } }
-  for (const foreign of [input(), { ...scope, turnId: 'another' }, { ...scope, origin: other }]) {
-    expect(await presentStoryboard({ ...foreign, force: true, written: ['shot-1'] })).toMatchObject({ decision: 'nothing-to-run' })
+  for (const anotherTake of [undefined, false, 'true', 1]) {
+    expect(await presentStoryboard({ ...scope, anotherTake, force: true, written: ['shot-1'] }))
+      .toMatchObject({ decision: 'nothing-to-run', leftOut: [{ shotId: 'shot-1', reason: 'done' }] })
   }
   expect(calls.spend).not.toHaveBeenCalled()
-  expect(await presentStoryboard(scope)).toMatchObject({ decision: 'started' })
-  expect(calls.spend).toHaveBeenCalledOnce()
 })
 
 it.each(['version', 'deleted', 'prompt'] as const)('文稿重做 · 开卡后目标变化，不能发到别的卡或版本 %s', async change => {
@@ -499,7 +506,7 @@ it('文稿重做 · 旧绑定已迁走，补余保留本稿其余镜且不重建
 
 it('文稿重做 · 补余排除后只剩改过的旧图，也不能当作点名', async () => {
   const { scope } = reviseCompletedShot()
-  expect(await presentStoryboard({ ...scope, shotIds: undefined, excludedShotIds: ['shot-2'] }))
+  expect(await presentStoryboard({ ...scope, shotIds: undefined, anotherTake: undefined, excludedShotIds: ['shot-2'] }))
     .toMatchObject({ decision: 'nothing-to-run', shotIds: ['shot-1'] })
   expect(calls.spend).not.toHaveBeenCalled()
   expect(calls.confirm).not.toHaveBeenCalled()
@@ -589,7 +596,7 @@ it('复制的成品图不进入助手的参考卡生成和询价', async () => {
       referenceKind: 'image', referenceUrl: 'nomi-local://asset/p/assets/generated/main.png' }]
   })
   const result = await presentStoryboard(input(['actor']))
-  expect(result).toMatchObject({ status: 'presented', shotIds: ['actor'], decision: 'nothing-to-run' })
+  expect(result).toMatchObject({ status: 'presented', decision: 'nothing-to-run', leftOut: [{ shotId: 'actor', reason: 'frozen' }] })
   expect(calls.single).not.toHaveBeenCalled()
   expect(calls.spend).not.toHaveBeenCalled()
   expect(calls.confirm).not.toHaveBeenCalled()

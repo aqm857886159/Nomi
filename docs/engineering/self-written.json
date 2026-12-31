@@ -9672,24 +9672,44 @@
       "revisitWhen": "画布引用接口能同时提供随选区失效的选版和按已发结果回查的封面时，收回这层接线。"
     },
     {
-      "id": "storyboard-present-edits",
-      "capability": "分镜改写后核对原镜头主卡，确定本轮哪些镜头可重新报价",
+      "id": "storyboard-present-targets",
+      "capability": "报价对着分镜里的哪几张主卡：点头之前换了版、改了内容、删了或复制出第二张，都不许发到别的卡或别的版本上",
       "status": "justified",
       "paths": [
-        "src/workbench/capability/storyboardPresentEdits.ts"
+        "src/workbench/capability/storyboardPresentTargets.ts"
       ],
       "alternativesChecked": [
         {
-          "name": "复用分镜编辑回执中实际写到主卡的字段",
-          "source": "src/workbench/creation/storyboard/agentStoryboardDesign.ts"
+          "name": "复用唯一镜头与参考卡查找、报价目标身份",
+          "source": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts"
         },
         {
-          "name": "复用唯一镜头节点查找与报价目标身份",
-          "source": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts"
+          "name": "复用助手写卡时核对「看过的还是不是这一份」的内容戳",
+          "source": "electron/shared/agentCapabilities/seenWrite.ts"
         }
       ],
-      "whyNotIntegrated": "文稿已保存不代表已有结果的主卡已同步。只有本项目、本会话、本轮点名且写入原卡的改动可供重新报价一次，报价时还要核对目标与输入。缓存复用 BoundedCache。",
-      "revisitWhen": "分镜写入回执能直接为同轮报价提供可复核、一次消费的原卡改动时，移除单独记录。"
+      "whyNotIntegrated": "一份报价管着好几镜，创作者点头只对这几张卡、这一版、这一份内容有效，这是花钱语义。找卡、目标身份和内容戳都复用现有的，这里只把它们按镜号记在一次报价里。",
+      "revisitWhen": "分镜整批的点头凭据自己带着每张卡的版本和内容时，收回这份对照。"
+    },
+    {
+      "id": "storyboard-batch-selection",
+      "capability": "分镜整批报价列哪几行、哪几张参考要先出",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/storyboard/exec/storyboardBatchSelection.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用出图范围的唯一判据",
+          "source": "electron/shared/agentCapabilities/generationShotScope.ts"
+        },
+        {
+          "name": "复用画布整组「先出哪几张上游」的查找",
+          "source": "src/workbench/generationCanvas/runner/generationScopeFacts.ts"
+        }
+      ],
+      "whyNotIntegrated": "分镜这一批里有的卡还没落到画布上，参考卡又有「方案里提到名字」和「画布上真连进来」两种来源，画布那份查找只认已有的卡。判能不能出、上游是谁都问现有的两处，这里只把两种来源合成一份清单。",
+      "revisitWhen": "分镜行一写出来就落成画布卡、只剩连线一种来源时，整批直接用画布那份查找。"
     },
     {
       "id": "agent-inline-reference-admission",

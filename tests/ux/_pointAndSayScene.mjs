@@ -24,23 +24,28 @@ const SHOTS = [
   { picture: 'burnt-tongue-steady-sip', width: 576, height: 1024, x: 1343, y: 0, w: 292, 'zh-CN': '第一口', en: 'First sip' },
   { picture: 'thermal-data-overlay-smart-mug', width: 1024, height: 576, x: 332, y: 290, w: 412, 'zh-CN': '还是热的', en: 'Still hot' },
 ]
+/** 接在后面、还没出图的两镜：只有字，片子里也还没有它们。要用就 `coffeeFilms(locales, { unshot: true })`。 */
+const UNSHOT = [
+  { width: 576, height: 1024, x: 1675, y: 0, w: 292, 'zh-CN': '合上电脑', en: 'Laptop closed' },
+  { width: 1024, height: 576, x: 2007, y: 0, w: 412, 'zh-CN': '杯子放回窗台', en: 'Cup back on the sill' },
+]
 /** 第 3 镜桌上那只杯子（占整张图的几分之几）。 */
 export const CUP = [0.55, 0.57, 0.72, 0.75]
 export const nodeOf = (shot) => `coffee-${shot}`
 export const clipOf = (shot) => `cut-${shot}`
 const pictureFile = (shot) => path.join(repoRoot, 'marketing/assets/library', `curated-${SHOTS[shot - 1].picture}-1280.webp`)
 
-function filmPayload(projectId, locale) {
+function filmPayload(projectId, locale, shots) {
   const title = locale === 'en' ? 'Slow morning · 15s ad' : '慢一点 · 咖啡广告 15 秒'
   const urlOf = (shot) => `nomi-local://asset/${projectId}/assets/generated/shot-${shot}.webp`
-  const nodes = SHOTS.map((shot, index) => {
+  const nodes = shots.map((shot, index) => {
     const url = urlOf(index + 1)
-    const result = { id: `take-${index + 1}`, type: 'image', url, thumbnailUrl: url, createdAt: index + 1 }
+    const result = shot.picture ? { id: `take-${index + 1}`, type: 'image', url, thumbnailUrl: url, createdAt: index + 1 } : undefined
     return {
-      id: nodeOf(index + 1), kind: 'image', categoryId: 'shots', title: shot[locale], prompt: shot[locale], references: [], runs: [], status: 'success',
+      id: nodeOf(index + 1), kind: 'image', categoryId: 'shots', title: shot[locale], prompt: shot[locale], references: [], runs: [], status: result ? 'success' : 'idle',
       position: { x: shot.x, y: shot.y }, exactPosition: true, size: { width: shot.w, height: Math.round(shot.w * shot.height / shot.width) },
-      result, history: [result],
-      meta: { modelKey: 'gpt-image-2', modelVendor: 'apimart', imageWidth: shot.width, imageHeight: shot.height, storyboardDesignId: DESIGN_ID, shotId: `s${index + 1}` },
+      ...(result ? { result, history: [result] } : {}),
+      meta: { modelKey: 'gpt-image-2', modelVendor: 'apimart', ...(result ? { imageWidth: shot.width, imageHeight: shot.height } : {}), storyboardDesignId: DESIGN_ID, shotId: `s${index + 1}` },
     }
   })
   const length = SECONDS * FPS
@@ -56,18 +61,18 @@ function filmPayload(projectId, locale) {
     activeDocumentId: DOCUMENT_ID,
     storyboardDesignsByDocumentId: { [DOCUMENT_ID]: [{
       id: DESIGN_ID, documentId: DOCUMENT_ID, title, committed: true, status: 'committed', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1,
-      plan: { title, anchors: [], shots: SHOTS.map((shot, index) => ({ shotId: `s${index + 1}`, index: index + 1, shotKind: 'image', durationSec: SECONDS, anchorIds: [], prompt: shot[locale] })) },
+      plan: { title, anchors: [], shots: shots.map((shot, index) => ({ shotId: `s${index + 1}`, index: index + 1, shotKind: 'image', durationSec: SECONDS, anchorIds: [], prompt: shot[locale] })) },
     }] },
   }
 }
 
 /** 一份隔离的资料，里面每种语言一条同样的片子。`profileDir` 交给 createRuntimeWalk。 */
-export function coffeeFilms(locales) {
+export function coffeeFilms(locales, { unshot = false } = {}) {
   const profileDir = makeTempDir('nomi-point-and-say-')
   const films = locales.map((locale) => ({ locale, id: `coffee-${locale === 'en' ? 'en' : 'zh'}` }))
   const world = buildWorld({
     rootDir: profileDir, builtinSeeds: false,
-    projects: films.map(({ id, locale }) => ({ id, name: locale === 'en' ? 'Slow morning' : '慢一点', payload: filmPayload(id, locale) })),
+    projects: films.map(({ id, locale }) => ({ id, name: locale === 'en' ? 'Slow morning' : '慢一点', payload: filmPayload(id, locale, unshot ? [...SHOTS, ...UNSHOT] : SHOTS) })),
   })
   return {
     profileDir,

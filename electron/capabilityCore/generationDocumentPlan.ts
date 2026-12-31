@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { BoundedCache } from '../shared/boundedCache';
 import { generationResolveInputSchema } from '../shared/agentCapabilities/generation';
 import { storyboardAskOf, type GenerationInvocationContext, type StoryboardAsk } from '../shared/agentCapabilities/generationInvocationContext';
+import type { AddressedPresentation } from './generationPresentationAddress';
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
 import { GENERATE_USER_DECISION_KEY, generateUserDecisionOfRunOutcome, type StoryboardPresentResult } from '../shared/agentLane/generateUserDecision';
 import type { GenerationProblemInput } from '../shared/generationProblem';
@@ -307,9 +308,7 @@ export async function presentStoryboardAuthoring(
   designId: string,
   requested: unknown,
   request?: (op: string, payload: unknown) => Promise<unknown>,
-  presentationTargets?: PresentationTarget[],
-  excludedShotIds?: string[],
-  editTurn?: { origin: EditReader['origin']; turnId: string },
+  { presentationTargets, excludedShotIds, names, shotIds, anotherTake }: Partial<AddressedPresentation> & { anotherTake?: unknown } = {},
 ) {
   if (!request) throw new Error('storyboard_renderer_required');
   const reply = await request('storyboard.present', {
@@ -319,8 +318,7 @@ export async function presentStoryboardAuthoring(
     ...(requested === undefined ? {} : { shotIds: requested }),
     ...(presentationTargets?.length ? { presentationTargets } : {}),
     ...(excludedShotIds?.length ? { excludedShotIds } : {}),
-    ...(Array.isArray(requested) && requested.length && editTurn
-      ? { origin: editTurn.origin, turnId: editTurn.turnId } : {}),
+    ...(anotherTake === true ? { anotherTake } : {}),
   });
   const receipt = reply as StoryboardPresentResult | null;
   if (!receipt || receipt.designId !== designId || !Array.isArray(receipt.shotIds) || !receipt.shotIds.every(id => typeof id === 'string')) {
@@ -338,7 +336,11 @@ export async function presentStoryboardAuthoring(
     ? receipt.operations.filter(value => typeof value === 'string')
     : [];
   // 渲染层按发送那一步的判定点了名；原样交给 Agent。
-  const unavailable = receipt.unavailableShots?.length ? { unavailableShots: receipt.unavailableShots } : {};
+  const unavailable = {
+    ...(receipt.unavailableShots?.length ? { unavailableShots: receipt.unavailableShots } : {}),
+    // 没摆上的镜照助手叫它的那个编号写回去。
+    ...(receipt.leftOut?.length ? { leftOut: receipt.leftOut.map(entry => ({ ...entry, shotId: names?.[shotIds?.indexOf(entry.shotId) ?? -1] ?? entry.shotId })) } : {}),
+  };
   if (!decision) {
     return {
       ...unavailable,

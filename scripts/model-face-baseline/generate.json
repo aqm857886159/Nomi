@@ -22,6 +22,15 @@
     },
     {
       "arguments": {
+        "anotherTake": true,
+        "shotIds": [
+          "node-3"
+        ]
+      },
+      "when": "He asks to redo a shot that already has a picture."
+    },
+    {
+      "arguments": {
         "change": "杯子换成红的",
         "shotIds": [
           "node-7"
@@ -45,6 +54,10 @@
   "publishedJsonSchema": {
     "additionalProperties": false,
     "properties": {
+      "anotherTake": {
+        "description": "true = he asked to redo these shotIds; the current result stays as an earlier version. Without it, shots that already have a result are left out.",
+        "type": "boolean"
+      },
       "change": {
         "description": "Edit only his boxedArea on picture shotIds[0] (omit operationId).\nmaxLength=2000.",
         "pattern": "\\S",
