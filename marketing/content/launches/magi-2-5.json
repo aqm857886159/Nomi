@@ -462,11 +462,11 @@
         "en": "Three shots from one prompt: splash macro, slow orbit, on the wrist"
       },
       "refs": [
-        "虚构的无字腕表，白底正面"
+        "首帧：虚构的无字腕表，水花打在表上"
       ],
       "prompt": {
-        "zh-CN": "三个镜头的腕表广告，表盘上没有任何文字，外形和表带前后保持不变。0 到 2 秒：微距，一道水花打在参考图中的腕表上；2 到 4 秒：腕表立在深色石台上，镜头慢慢环绕；4 到 6 秒：阳光里一只手腕戴着它抬起来。声音是水声和很轻的金属声。不加字幕，画面里不出现文字和商标。",
-        "en": "A three-shot wristwatch ad; no text anywhere on the dial, and the shape and strap stay the same throughout. 0 to 2 s: macro, a splash of water hits the watch from the reference image. 2 to 4 s: the watch stands on a dark stone plinth while the camera slowly orbits. 4 to 6 s: a wrist wearing it lifts into sunlight. Sound: water and a very soft metallic tick. No subtitles, no text or logos in the picture."
+        "zh-CN": "三个镜头的腕表广告，表盘上没有任何文字，外形和表带前后保持不变。0 到 2 秒：微距，一道水花打在图中的腕表上；2 到 4 秒：腕表立在深色石台上，镜头慢慢环绕；4 到 6 秒：阳光里一只手腕戴着它抬起来。声音是水声和很轻的金属声。不加字幕，画面里不出现文字和商标。",
+        "en": "A three-shot wristwatch ad; no text anywhere on the dial, and the shape and strap stay the same throughout. 0 to 2 s: macro, a splash of water hits the watch in the picture. 2 to 4 s: the watch stands on a dark stone plinth while the camera slowly orbits. 4 to 6 s: a wrist wearing it lifts into sunlight. Sound: water and a very soft metallic tick. No subtitles, no text or logos in the picture."
       },
       "still": "/assets/launch/magi-2-5-still-ad.webp"
     },
@@ -482,10 +482,12 @@
         "zh-CN": "超宽画幅下，执刀的长发剑客迎风抬头",
         "en": "A long-haired swordsman lifts a blade into the wind in 21:9"
       },
-      "refs": [],
+      "refs": [
+        "超宽画幅那张静帧"
+      ],
       "prompt": {
         "zh-CN": "超宽画幅，低机位近景。灰白天空下，一位银色长发的剑客缓缓举起长刀，刀身横过画面，发丝被风吹乱，脸上有一道旧伤，目光从刀背后抬起来。只有风声和刀身轻微的嗡鸣。不加字幕，画面里不出现文字和商标。",
-        "en": "Ultra-wide frame, low-angle close shot. Under a grey-white sky, a silver-haired swordswoman slowly raises a long blade across the frame; her hair whips in the wind, an old scar marks her face, and her eyes lift from behind the steel. Only wind and the faint hum of the blade. No subtitles, no text or logos in the picture."
+        "en": "Ultra-wide frame, low-angle close shot. Under a grey-white sky, a silver-haired swordsman slowly raises a long blade across the frame; his hair whips in the wind, an old scar marks his face, and his eyes lift from behind the steel. Only wind and the faint hum of the blade. No subtitles, no text or logos in the picture."
       },
       "still": "/assets/launch/magi-2-5-still-format.webp"
     },

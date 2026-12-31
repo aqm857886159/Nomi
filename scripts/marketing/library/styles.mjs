@@ -45,7 +45,7 @@ const libraryOnlyCss = `
 .launch-thumb { flex: 0 0 auto; width: var(--space-7); padding: var(--space-1); border: 2px solid transparent; border-radius: var(--radius-control); }
 .launch-thumb img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-control); }
 .launch-tabs input:checked + .launch-thumb { border-color: var(--accent); }
-.launch-reel { overflow: hidden; }
+.launch-reel { overflow: clip; }
 .reel-track { position: relative; }
 .reel-slide { display: none; position: absolute; top: 0; width: 66%; min-width: 0; text-align: center; }
 .reel-words { position: absolute; left: 0; bottom: var(--space-5); width: 100%; padding: var(--space-5) var(--space-3) var(--space-3); text-align: left; background: linear-gradient(to top, color-mix(in srgb, var(--bg-canvas) 80%, transparent), transparent); pointer-events: none; }
@@ -63,7 +63,7 @@ const libraryOnlyCss = `
 /* 首屏：片子在上、名字两句话按钮在下，第一眼要同时看得见，所以按屏高收片子的宽。 */
 .launch-show > .launch-panel { display: none; }
 .launch-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-bottom: var(--space-4); }
-.launch-tabs input { position: absolute; opacity: 0; }
+.launch-tabs input { position: absolute; opacity: 0; pointer-events: none; }
 .launch-tabs label { cursor: pointer; }
 .launch-tabs input:not(:checked) + label { background: var(--bg-surface); color: var(--fg-secondary); }
 .launch-tabs input:focus-visible + label { outline: 2px solid var(--accent); }

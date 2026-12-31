@@ -126,7 +126,7 @@ function gallerySection(launch, locale) {
   }
   const rest = (launch.gallery ?? []).map((key) => shotOf(launch, key)).map((shot) => {
     // 参考图要什么只在中文页列（给拍片的人看的中文清单）；英文页占位框里已经写了张数。
-    const refs = isZh && shot.refs.length ? `<p class="body">${escapeText(`参考图：${shot.refs.join('；')}`)}</p>` : ''
+    const refs = isZh && shot.refs.length ? `<p class="body">${escapeText(`${shot.refs[0]?.startsWith('首帧') ? '' : '参考图：'}${shot.refs.join('；')}`)}</p>` : ''
     return { label: shot.label[locale], thumb: thumbOf(shot), html: `${shotFigure(shot, locale)}<div class="launch-recipe">${refs}${renderPromptBlock(shot.prompt[locale], `launch-prompt-${shot.key}`, locale)}</div>` }
   })
   return section(5, 'recipe', isZh ? '做出来的片和整段提示词' : 'Clips and their full prompts', switcher('made', [ours, ...rest], ' launch-gallery'))
