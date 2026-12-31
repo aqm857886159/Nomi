@@ -303,6 +303,49 @@ function localFullRunProblems(text) {
 const CHANGES_DEFAULT = /改默认|(?:[改换设][成为]|作为|当)\S{0,8}默认|默认\S{0,14}[改换设][成为到]|默认(?:用|走|选)(?!的)/
 const OLD_ANSWER = /拍过?板|(?:早就?|已经?)定|定过|沿用|照旧|照现在/
 
+/** 照谁做：要做看得见的新东西（新页面、官网页、宣传片、短视频、图文、封面、样张），先写明照谁的。查过「看了谁」不等于照做了，照没照由那份文件对账。
+ * 只从题目、目标、范围里认（背景里提一句「页面」「封面」太平常）；修毛病的活没有「做 / 出 / 拍」这类动词，不会中。 */
+const NEW_VISIBLE = /新的?一?页面|(?:做|出|画|交|拍|写|剪|新[增建开])[^，。；：\n]{0,10}?(?:(?:官网|落地|介绍|对比|模型|案例|功能|首)页|宣传片|宣传视频|短视频|长?图文|封面|样张|板稿|探索图)/
+function whomToCopyProblems(text) {
+  const scope = briefSection(text, '范围').split(/^\s*(?:不在范围|范围外)[：:]/m, 1)[0]
+  const draws = /(出|画|交)(一版|几张)?(探索图|样张|探索稿|板稿)/
+  if (!NEW_VISIBLE.test(withoutNegatedMentions(`${saidWork(text)}\n${scope}`)) && !draws.test(withoutNegatedMentions(text))) return []
+  const value = /^照谁做[：:](.*)$/m.exec(text)?.[1].trim() ?? ''
+  if (/照谁做\.md/.test(value) || /^不适用[，,：:；;]\s*\S{2,}/.test(value)) return []
+  return ['缺「照谁做：<文件>」一行（要做看得见的新东西）：指到一份 照谁做.md（按数挑出做得最好的，逐段照、没照写理由）；确实没有可照的写「照谁做：不适用，<为什么>」']
+}
+
+/** 派给 Claude 子代理的活（写代码、拍图、剪片、调研）默认先给 Gemini，不给要写明是哪一种理由。只在派工钩子里查：任务书本身看不出派给谁。 */
+const GEMINI_TASK = /调研|(?:拍|出|画|剪)(?:一?[张版条组]|几[张版条组])?(?:图|片|视频|样张|短片)/
+const GEMINI_REASONS = [
+  (why) => /扣钱|权限放行|存盘|用户文件/.test(why) && /最后(?:一眼|看|把关)/.test(why),
+  (why) => /(?:Gemini|Codex|agy)[^。；]{0,20}(?:两轮|二轮|2 ?轮)[^。；]{0,10}(?:没过|不过|没通过)/i.test(why),
+  (why) => /本人[^。；]{0,6}录音|录音[^。；]{0,6}本人|他(?:自己)?的录音/.test(why),
+  (why) => /(?:做到|做了)一半[^。；]{0,30}(?:收尾|只差)|只差收尾/.test(why),
+]
+export function geminiWhyProblems(text, { name = '' } = {}) {
+  if (isAcceptanceBrief(text, name)) return []
+  const title = text.split('\n', 1)[0]
+  const needed = isImplementationBrief(text, name) || isDesignBrief(text, name)
+    || /调研/.test(title) || GEMINI_TASK.test(withoutNegatedMentions(saidWork(text)))
+  if (!needed) return []
+  const why = /^为什么不给 ?Gemini[：:](.*)$/m.exec(text)?.[1].trim() ?? ''
+  if (why && !/更快|更放心|习惯/.test(why) && GEMINI_REASONS.some((ok) => ok(why))) return []
+  return [`${why ? '「为什么不给 Gemini：」这条理由不算' : '缺「为什么不给 Gemini：」一行'}。能用的只有四种：碰扣钱、权限放行、存盘格式、用户文件的最后一眼；Gemini 或 Codex 做过两轮没过；要用本人的录音；手上这件做到一半、只差收尾。都不是就派给 Gemini`]
+}
+
+/** 给在做的人补话时加要求，要带来处。只提醒不拦：按行认，改稿意见和新要求在字面上分不开。
+ * 返回「给看得见的东西加要求、同一行没写来处」的那几行。 */
+const VISIBLE_THING = /首屏|第一屏|版式|题材|样张|成片|片子|样片|短片|宣传片|视频|图文|封面|官网|首页|页面|[这那每一]页|画面/
+const ADDS_ASK = /(?:加|补|添|放|拍)(?:上|进)?[一两几三](?:条|段|张|块|类|个|版|节|屏)|单开一段|题材[^。\n]{0,8}(?:照|按|换|出|改)|首屏[^。\n]{0,16}(?:放|加|换上|要写)|版式[^。\n]{0,8}(?:改|换|照|用)|拍什么/
+const CODE_TALK = /测试|坏样|走查|门岗|脚本|分支|提交号|请求|跑红|会红/
+const SOURCED = /照[^。\n]{0,30}(?:\.md|的(?:骨架|哪一|第|做法|版式)|批过)|照谁做[：:]|(?:他|用户)[^。「\n]{0,24}[说回定问看][^「\n]{0,10}「/
+export function unsourcedVisibleAsks(message) {
+  const text = String(message ?? '')
+  if (/^照谁做[：:]/m.test(text)) return []
+  return text.split('\n').filter((line) => ADDS_ASK.test(line) && VISIBLE_THING.test(line) && !CODE_TALK.test(line) && !SOURCED.test(line))
+}
+
 /** 5 难在哪（方向复盘线只读也查）：要去看别人怎么做的活，任务书点明难在哪，跟谁学由做的人去找（规则 P5「动手前想清楚怎么做到最好」）。
  * 12-26 从「同类产品：」换来：那一行让派工的人先替做的人锁死看哪家。整块归谁由「归谁：」和复盘模板第 5 节管，这里不再要一遍。
  * 改模型看得见的工具、改默认值的，任务书往往把旧答案当成起点（12-23 两次：照旧工具的写法设计、照两个月前的默认模型派），再要一行「凭什么是它：」。 */
@@ -369,6 +412,7 @@ export function orchestrationProblems(text, { name = '', hotspot = false } = {})
     const draws = /(出|画|交)(一版|几张)?(探索图|样张|探索稿|板稿)/.test(text) && !/^L-/.test(baseName) && !configOnly
     const ridesHotspot = hotspot || /docs\/engineering\/direction-checks\/[^\s`#)]+\.md/.test(text)
     problems.push(...hardPartProblems(text, { name, needed: draws || ridesHotspot }))
+    problems.push(...whomToCopyProblems(text))
   }
   // 6 界面验收任务书，必须要求每个控件真点一次并写下点完之后创作者看见什么。
   if (isAcceptance && /界面|真窗|拍板/.test(withoutNegatedMentions(text)) && !/各点一次|真点一次|每个控件.*点/.test(text)) {
@@ -527,9 +571,20 @@ function checkFile(file) {
 
 const report = (file, problems) => `派工书检查：${problems.length} 项缺失（${path.basename(file)}）\n${problems.map((p) => `  · ${p}`).join('\n')}`
 
+/** 补话（SendMessage）：只提醒。发给 main 的是回话、报进度，不看。 */
+function remindSource({ to, message } = {}) {
+  const lines = to === 'main' ? [] : unsourcedVisibleAsks(message)
+  if (!lines.length) return 0
+  const additionalContext = `这句在给看得见的东西加要求，没写来处：${lines[0].trim().slice(0, 60)}${lines.length > 1 ? ` 等 ${lines.length} 处` : ''}。每条后面写「照谁的哪一条」、他说过「…」或「照谁做：<文件>」；三样都没有就撤掉这条要求。`
+  console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext } }))
+  return 0
+}
+
 /** 派工钩子：stdin 是 Claude 给 PreToolUse 钩子的 JSON。缺项写 stderr、返回 2；通过不出声。读不出来就抛，钩子按没过算。 */
 async function checkPrompt() {
-  const prompt = JSON.parse(fs.readFileSync(0, 'utf8'))?.tool_input?.prompt
+  const input = JSON.parse(fs.readFileSync(0, 'utf8'))
+  if (input?.tool_name === 'SendMessage') return remindSource(input.tool_input)
+  const prompt = input?.tool_input?.prompt
   let blocked = false
   const block = (file, problems, warnings = []) => {
     if (!problems.length) return
@@ -539,7 +594,7 @@ async function checkPrompt() {
   const checked = dispatchBriefFiles(prompt).filter((candidate) => fs.existsSync(candidate))
   for (const file of checked) {
     const { warnings, problems } = checkFile(file)
-    block(file, problems, warnings)
+    block(file, [...problems, ...geminiWhyProblems(ownText(fs.readFileSync(file, 'utf8')), { name: path.basename(file) })], warnings)
   }
   // 不在 briefs/ 下的任务书只查 ⑯ 这一条。
   for (const file of briefsToTell(prompt).filter((candidate) => !checked.includes(candidate))) {

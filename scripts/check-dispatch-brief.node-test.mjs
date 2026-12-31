@@ -21,7 +21,7 @@ const GOOD = '范围：只改 src/a。不碰：%APPDATA%。停点：完成就停
 const OWNER = '归谁：现成库（@xyflow/react）'
 const IMPLEMENTATION = { implementation: true }
 const CALLER_NONE = '调用方：不改已有函数的行为'
-const IMPLEMENTATION_GOOD = `${GOOD}\n${OWNER}\n删掉：不选，保留必要能力。\n${CALLER_NONE}`
+const IMPLEMENTATION_GOOD = `${GOOD}\n${OWNER}\n删掉：不选，保留必要能力。\n${CALLER_NONE}\n为什么不给 Gemini：碰扣钱那一处的最后一眼。`
 
 describe('派工书检查', () => {
   test('只写范围、不碰清单、停点即可通过', () => assert.deepEqual(checkDispatchBrief(GOOD), []))
@@ -379,7 +379,7 @@ describe('归谁：实现线和设计线派工前点名现成库或唯一主人'
     const result = runHook(`读任务书 ${file}`)
     assert.equal(result.status, 2)
     assert.match(result.stderr, /归谁：现成库（.+）.*归谁：唯一主人（.+）/)
-    fs.writeFileSync(file, `${design}\n${OWNER}`)
+    fs.writeFileSync(file, `${design}\n${OWNER}\n为什么不给 Gemini：手上这件做到一半，只差收尾。`)
     assert.equal(runHook(`读任务书 ${file}`).status, 0)
   })
 
@@ -837,7 +837,7 @@ describe('现在谁在改同样的文件：派工时自动写进末尾，只摆�
     fs.writeFileSync(path.join(root, '.git', 'nomi-open-work.json'), JSON.stringify({ at: Date.now(), prs: [{ number: 80, headRefName: 'fix/quote', title: '报价按真发出去的算', isDraft: true, state: 'OPEN' }] }))
     return root
   }
-  const brief = (scope, not = '别的') => `# I-x：某事${GOAL}\n${OWNER}\n删掉：不选，保留必要能力。\n调用方：不改已有函数的行为\n范围：${scope}\n不碰：${not}\n停点：做完就停。\n${SELF_CHECK}${PRODUCT_LINES}`
+  const brief = (scope, not = '别的') => `# I-x：某事${GOAL}\n${OWNER}\n删掉：不选，保留必要能力。\n调用方：不改已有函数的行为\n范围：${scope}\n不碰：${not}\n停点：做完就停。\n${SELF_CHECK}${PRODUCT_LINES}\n为什么不给 Gemini：碰扣钱那一处的最后一眼。`
   const dispatch = (text, root, name) => {
     const file = writeBrief(text, name)
     const run = () => spawnSync('bash', [HOOK], { input: JSON.stringify({ tool_input: { prompt: `任务书：${file}` } }), encoding: 'utf8', env: { ...process.env, NOMI_OPEN_WORK_ROOT: root } })
@@ -987,5 +987,85 @@ describe('⑯ 不另派一个人判别人做过、发现的东西', () => {
     const blocked = run()
     assert.equal(blocked.status, 2)
     assert.match(blocked.stderr, /在主线上写一条会红的测试/)
+  })
+})
+
+describe('照谁做：看得见的新东西先写明照谁的', () => {
+  const brief = (title, extra = '') => `${title}\n\n目标：访客三秒看懂能做什么。\n\n## 范围\n只出图。\n\n不碰：产品代码。停点：出完就停。${extra}`
+  const said = (text, name = 'D-page.md') => checker.orchestrationProblems(text, { name }).filter((p) => p.includes('照谁做')).join()
+
+  test('做新页面不写、写了没指到文件、写不适用不给原因，三种都红', () => {
+    for (const bad of ['', '\n照谁做：看过几家', '\n照谁做：不适用']) {
+      assert.match(said(brief('# 设计线 · 做一个模型页', bad)), /照谁做/, bad)
+    }
+    assert.match(said(brief('# 出一版样张：案例怎么打开')), /照谁做/)
+    assert.match(said(brief('# 拍一条宣传片')), /照谁做/)
+  })
+
+  test('指到文件或写明为什么没有可照的就过', () => {
+    assert.equal(said(brief('# 做一个模型页', '\n照谁做：资料/某页/照谁做.md')), '')
+    assert.equal(said(brief('# 做一个模型页', '\n照谁做：不适用，只改已批版式里的一个错字')), '')
+  })
+
+  test('验收、修毛病、背景里提到页面、写明不出样张的不拦', () => {
+    assert.equal(said(brief('# 复验模型页样张'), 'V-page.md'), '')
+    assert.equal(said(brief('# 修好封面不显示')), '')
+    assert.equal(said(brief('# 时间轴删镜头', '\n背景：剪辑页面上现在删不掉。')), '')
+    assert.equal(said(brief('# 理一张清单，不出样张')), '')
+  })
+})
+
+describe('派给 Claude 子代理先答为什么不给 Gemini', () => {
+  const why = (text, name = 'I-a.md') => checker.geminiWhyProblems(text, { name }).join()
+
+  test('写代码、拍图剪片、调研缺这一行就红；查一个文件、验收不用写', () => {
+    assert.match(why('# 实现线 · 改一处'), /缺「为什么不给 Gemini：」/)
+    assert.match(why('# 调研线 · 别家怎么做', 'R-a.md'), /缺/)
+    assert.match(why('# 剪片子\n目标：剪一条片', 'a.md'), /缺/)
+    assert.equal(why('# 只读：查一个文件里这个函数有几处', 'R-b.md'), '')
+    assert.equal(why('# 复验改动', 'V-a.md'), '')
+  })
+
+  test('四种理由放行；图快、图放心、习惯、空话都红', () => {
+    for (const ok of ['碰扣钱的最后一眼', '存盘格式最后看一遍', 'Gemini 做过两轮没过', '要用本人的录音', '手上这件做到一半，只差收尾']) {
+      assert.equal(why(`# 实现线\n为什么不给 Gemini：${ok}`), '', ok)
+    }
+    for (const bad of ['更快', '碰扣钱的最后一眼，也更放心', '习惯了', '这件比较难', '碰扣钱']) {
+      assert.match(why(`# 实现线\n为什么不给 Gemini：${bad}`), /理由不算/, bad)
+    }
+  })
+
+  test('派工钩子拦得住', () => {
+    const file = writeBrief(`${GOOD}\n${OWNER}\n删掉：不选，保留必要能力。\n${CALLER_NONE}${SELF_CHECK}${PRODUCT_LINES}`)
+    const result = runHook(`读任务书 ${file}`)
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /为什么不给 Gemini/)
+  })
+})
+
+describe('补话里加要求要带来处（只提醒）', () => {
+  const ADDED = '官方没有演示的一样：人稳稳拿着带清楚包装字的产品。首屏或新功能那段放一条这个。'
+  const send = (message, to = 'a1b2') => spawnSync('bash', [HOOK], {
+    input: JSON.stringify({ tool_name: 'SendMessage', tool_input: { to, message } }), encoding: 'utf8', timeout: 20_000,
+  })
+
+  test('没来处的新要求：放行，但把那一行递回给发话的人', () => {
+    const result = send(ADDED)
+    assert.equal(result.status, 0)
+    const out = JSON.parse(result.stdout).hookSpecificOutput
+    assert.equal(out.hookEventName, 'PreToolUse')
+    assert.match(out.additionalContext, /没写来处/)
+    assert.equal(checker.unsourcedVisibleAsks(`加一段「这条怎么拍的」，放在首屏下面。`).length, 1)
+  })
+
+  test('带来处、回话、报进度、改报错、发给 main 的都不出声', () => {
+    for (const ok of [
+      '首屏放一条产品片，照某家模型页的做法。',
+      '首屏放一条产品片。他说过「先看到片子」。',
+      '照谁做：某页/照谁做.md\n首屏放一条产品片。',
+      '图我看过了，通过，推吧。',
+      '两条走查跑红了，补一条测试，首屏那张图一起拍。',
+    ]) assert.equal(send(ok).stdout, '', ok)
+    assert.equal(send(ADDED, 'main').stdout, '')
   })
 })
