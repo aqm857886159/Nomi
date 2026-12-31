@@ -2,7 +2,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import { handleShotRowKey } from './StoryboardShotRow'
+import { handleShotRowKey } from './shotRowModel'
 
 it.each(['MacIntel', 'Win32'])('respects editors, composition and button eligibility on %s', platform => {
   const host = document.createElement('div')

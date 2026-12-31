@@ -1,3 +1,6 @@
+import type React from 'react'
+import { isMacPlatform } from '../../../../design/platformShortcut'
+import { isShortcutTextTarget } from '../../../shortcutSurface'
 import { modeForInputs, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
 import { SLOT_ACCEPTS } from '../../../../../electron/shared/modelArchetypes/anchorPolicy'
 import type { ArchetypeReferenceSlotKind } from '../../../../../electron/shared/modelArchetypes/types'
@@ -177,4 +180,34 @@ export function shotModelOption(
 ): ModelOption | null {
   const { modelKey, modelVendor } = shotModelChoice(shot, node)
   return modelKey ? findModelOptionByIdentifier(options, modelKey, modelVendor, peekVendorPreferenceOrder()) : defaultModel ?? null
+}
+
+const ENTER_BELONGS_TO_CONTROL =
+  'input, textarea, select, button, a[href], [contenteditable="true"], [role="button"], [role="combobox"], [role="option"], [role="switch"]'
+
+export function handleShotRowKey(
+  event: React.KeyboardEvent<HTMLElement>,
+  platform: string,
+  actions: { onKeyboardMove?: (delta: -1 | 1) => void; onKeyboardFocus?: (delta: -1 | 1) => void },
+) {
+  if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || isShortcutTextTarget(event.target)) return
+  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    const action = event.altKey ? actions.onKeyboardMove : actions.onKeyboardFocus
+    if (action) {
+      event.preventDefault()
+      action(event.key === 'ArrowUp' ? -1 : 1)
+    }
+    return
+  }
+  if (event.key !== 'Enter') return
+  if (event.metaKey || event.ctrlKey) {
+    if (!(isMacPlatform(platform) ? event.metaKey : event.ctrlKey) || event.repeat) return
+    event.preventDefault()
+    event.currentTarget.querySelector<HTMLButtonElement>(
+      'button[data-storyboard-generate-state="idle"]:enabled:not([aria-disabled="true"]), button[data-shot-frame-generate]:enabled:not([aria-disabled="true"])',
+    )?.click()
+  } else if (!(event.target instanceof HTMLElement && event.target.closest(ENTER_BELONGS_TO_CONTROL))) {
+    event.preventDefault()
+    event.currentTarget.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')?.focus()
+  }
 }

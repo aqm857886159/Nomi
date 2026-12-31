@@ -1,5 +1,3 @@
-import { isMacPlatform } from '../../../../design/platformShortcut'
-import { isShortcutTextTarget } from '../../../shortcutSurface'
 import { NodeGenerationStatus } from '../../../generationCanvas/nodes/NodeGenerationStatus'
 import { StoryboardOverrideBadge } from '../../../generationCanvas/nodes/StoryboardOverrideBadge'
 import { resolveStoryboardOverride } from '../exec/storyboardOverrideActions'
@@ -29,7 +27,7 @@ import { findModelOptionByIdentifier } from '../../../../config/modelOptionResol
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
-import { modelChoiceOnNode, resolveKeyframeModel, resolveShotArchetypeMode, shotModelChoice, shotModelOption } from './shotRowModel'
+import { handleShotRowKey, modelChoiceOnNode, resolveKeyframeModel, resolveShotArchetypeMode, shotModelChoice, shotModelOption } from './shotRowModel'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import { videoVisualExec, type ShotRowExec } from '../exec/storyboardRowStatus'
@@ -158,34 +156,6 @@ type Props = {
  * 按钮、链接、combobox 的 Enter 都是它们自己的。行自己是个 `div`，不在这张名单里，
  * 所以焦点真落在行上时快捷键照旧。
  */
-const ENTER_BELONGS_TO_CONTROL =
-  'input, textarea, select, button, a[href], [contenteditable="true"], [role="button"], [role="combobox"], [role="option"], [role="switch"]'
-
-export function handleShotRowKey(event: React.KeyboardEvent<HTMLElement>, platform: string,
-  actions: Pick<Props, 'onKeyboardMove' | 'onKeyboardFocus'>) {
-  if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || isShortcutTextTarget(event.target)) return
-  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-    const action = event.altKey ? actions.onKeyboardMove : actions.onKeyboardFocus
-    if (action) {
-      event.preventDefault()
-      action(event.key === 'ArrowUp' ? -1 : 1)
-    }
-    return
-  }
-  if (event.key !== 'Enter') return
-  if (event.metaKey || event.ctrlKey) {
-    if (!(isMacPlatform(platform) ? event.metaKey : event.ctrlKey) || event.repeat) return
-    event.preventDefault()
-    // Activate the visible editor's own button so busy, unavailable and missing inputs stay authoritative.
-    event.currentTarget.querySelector<HTMLButtonElement>(
-      'button[data-storyboard-generate-state="idle"]:enabled:not([aria-disabled="true"]), button[data-shot-frame-generate]:enabled:not([aria-disabled="true"])',
-    )?.click()
-  } else if (!(event.target instanceof HTMLElement && event.target.closest(ENTER_BELONGS_TO_CONTROL))) {
-    event.preventDefault()
-    event.currentTarget.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')?.focus()
-  }
-}
-
 const NO_MODEL_OPTIONS: readonly ModelOption[] = []
 
 export default function StoryboardShotRow(props: Props): JSX.Element {
