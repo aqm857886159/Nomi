@@ -329,3 +329,26 @@ describe("重试那一颗钮走回原来那一台（useProductionNodeRetry → l
   });
 });
 
+
+// 分镜表上排队中的一镜：整批那笔已经确认、单行那笔又开了一份，两份画布同意同时在手。渲染层只撤得掉还没轮到的那份，
+// 撤不掉已经交出去的——两种先后都靠主进程同节点在途准入，供应商只收到一份。
+describe("整批那笔和单行那笔抢同一镜", () => {
+  it.each([["整批先交", ["batch", "row"]], ["单行先交", ["row", "batch"]]] as const)("%s：供应商只收到一份", async (_label, order) => {
+    const world = await twoShotCard();
+    const node = world.renderer.nodeOf("shot-1")!;
+    for (const who of order) {
+      const runRecordId = `rr-${who}-${node.nodeId}`;
+      world.canvas.runs.consent({
+        projectId: PROJECT_ID, senderId: world.canvas.senderId,
+        shots: [{ nodeId: node.nodeId, runRecordId, vendor: node.vendor, approved: { requests: [requestOfFakeNode(node, runRecordId)], awaits: [] } }],
+      });
+    }
+    const release = holdVendor(world);
+    const first = outcomeOf(world.canvas.take(node.nodeId, `rr-${order[0]}-${node.nodeId}`));
+    await waitForProduction(() => world.vendor.executes.length === 1);
+    expect(await outcomeOf(world.canvas.take(node.nodeId, `rr-${order[1]}-${node.nodeId}`))).toBe("node_generation_in_flight");
+    release();
+    expect(await first).toBe("sent");
+    expect(sendsFor(world, "shot-1")).toBe(1);
+  });
+});

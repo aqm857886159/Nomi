@@ -29,7 +29,7 @@ const run = async (site, type = 'text/html', { installer = goodInstaller, live =
   server.on('request', (q) => requests.push(q.url))
   await new Promise((done) => server.once('listening', done))
   const url = `http://127.0.0.1:${server.address().port}`
-  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, '--links-only', `--live=${url}`])
+  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, '--links-only', `--live=${url}`, '--again=0.1,0.1'])
   let out = ''; child.stdout.on('data', (d) => { out += d }); const code = await new Promise((done) => child.once('exit', done)); server.close()
   return { code, out, requests }
 }
@@ -47,16 +47,26 @@ test('断线一秒多再好，不算打不开；一直断，写出断线的原�
   const flaky = (until) => ({ get '/font.woff2'() { first ||= Date.now(); return Date.now() - first < until ? { drop: true } : 'ok' }, '/': '<img src="/font.woff2">' })
   assert.equal((await run(flaky(1500))).code, 0)
   first = 0
-  assert.match((await run(flaky(Infinity))).out, /断线，隔开试了三次：(ECONNRESET|UND_ERR_SOCKET|other side closed) \/font\.woff2/)
+  assert.match((await run(flaky(Infinity))).out, /断线，隔开三轮都没连上：(ECONNRESET|UND_ERR_SOCKET|other side closed) \/font\.woff2/)
+})
+
+test('一断断好几秒，三次全落在里面：点完以后只重开断的那几个', async () => {
+  let n = 0
+  const site = { get '/font.woff2'() { return n++ < 5 ? { drop: true } : 'ok' }, '/': '<img src="/font.woff2"><img src="/b.png">', '/b.png': 'ok' }
+  const { code, out, requests } = await run(site)
+  assert.equal(code, 0, out)
+  const times = (path) => requests.filter((one) => one === path).length
+  assert.deepEqual(['/font.woff2', '/', '/en/', '/ja/', '/b.png', '/download/mac-arm64'].map(times), [6, 1, 1, 1, 1, 1])
 })
 
 // 真浏览器开页面也一样。先用取文件那一遍把地址点完，断的只是浏览器来开页面那几下。
 const openPages = async (answer) => {
-  const tries = []
+  const tries = [], opened = []
   const server = http.createServer((q, r) => {
     const { pathname } = new URL(q.url, 'http://127.0.0.1'), browser = /Mozilla/.test(q.headers['user-agent'] ?? '')
     if (pathname.startsWith('/download/')) return goodInstaller(q, r)
     if (pathname === '/sitemap.xml') return r.end(sitemap('/'))
+    if (browser) opened.push(pathname)
     if (browser && pathname === '/a') { tries.push(Date.now()); if (answer(tries.length, q, r)) return }
     if (pathname === '/go/site-check') { r.writeHead(302, { location: '/features?from=site-check' }); return r.end() }
     r.writeHead(['/', '/en/', '/ja/', '/a', '/features'].includes(pathname) ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' })
@@ -64,18 +74,19 @@ const openPages = async (answer) => {
   }).listen(0, '127.0.0.1')
   await new Promise((done) => server.once('listening', done))
   const url = `http://127.0.0.1:${server.address().port}`
-  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, `--live=${url}`])
+  const child = spawn(process.execPath, ['scripts/site/click-site.mjs', url, `--live=${url}`, '--again=0.1,0.1'])
   let out = ''; child.stdout.on('data', (d) => { out += d }); child.stderr.on('data', (d) => { out += d })
   const code = await new Promise((done) => child.once('exit', done)); server.close()
-  return { code, out, tries }
+  return { code, out, tries, opened }
 }
 
-test('开页面：断一两次再好就过；一直断报断线，不说成打不开；真回 404、500 当场算错，不重试', async () => {
-  const back = await openPages((n, q) => n < 3 && q.socket.destroy())
+test('开页面：连断五次再好也过，只重开断的那一页；一直断报断线，不说成打不开；真回 404、500 当场算错，不重试', async () => {
+  const back = await openPages((n, q) => n < 6 && q.socket.destroy())
   assert.equal(back.code, 0, back.out)
+  assert.equal(back.opened.filter((one) => one === '/en/').length, 2, '电脑宽、手机宽各一次，没断的不重开')
   const never = await openPages((n, q) => q.socket.destroy())
   assert.equal(never.code, 1)
-  assert.match(never.out, /断线，隔开试了三次：ERR_\w+ 在 \/a（宽 1440）/)
+  assert.match(never.out, /断线，隔开三轮都没连上：ERR_\w+ 在 \/a（宽 1440）/)
   assert.doesNotMatch(never.out, /打不开/)
   for (const [status, body] of [[404, '没有'], [500, '']]) {
     const wrong = await openPages((n, q, r) => { r.writeHead(status, { 'content-type': 'text/html' }); r.end(body); return true })

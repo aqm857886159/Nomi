@@ -44,6 +44,7 @@ const BASELINE_ROUTE_ARCHIVE_PATHS = Object.freeze([
   'scripts',
   'marketing/content',
   'marketing/data',
+  'marketing-docs/package.json', // 页面用到的字体包版本号
   'marketing-docs/src/content/docs',
   'src/i18n/locales/agentPanelV4.ts',
   'electron/catalog/priceSnapshot.json',

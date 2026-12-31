@@ -731,3 +731,14 @@ test('时间轴的戳只有内核能盖：内核目录以外把别的东西断�
   for (const code of allowed) assert.equal(await hits(code, 'src/workbench/timeline/stampProbe.ts'), 0, `误伤：${code}`)
   assert.equal(await hits(blocked[0], 'src/workbench/timeline/kernel/stampProbe.ts'), 0, '内核自己要能盖戳')
 })
+
+test('助手删供应商和模型只有一条路：名单外直接拿目录的删除函数就红', async () => {
+  const eslint = new ESLint({ cwd: repoRoot })
+  const hits = async (code, filePath) => (await eslint.lintText(code, { filePath }))[0].messages
+    .filter((m) => m.ruleId === 'catalog-delete-owner/no-restricted-imports' && m.severity === 2).length
+  const direct = 'import { deleteModelCatalogVendor } from "../catalog/catalogStore"; deleteModelCatalogVendor("x")\n'
+  assert.equal(await hits(direct, 'electron/capabilityCore/probe.ts'), 1)
+  assert.equal(await hits('import { deleteModelCatalogModel } from "../runtime"; deleteModelCatalogModel("x", "y")\n', 'electron/agentLane/probe.mts'), 1)
+  assert.equal(await hits('import { readCatalog } from "../catalog/catalogStore"; readCatalog()\n', 'electron/capabilityCore/probe.ts'), 0)
+  assert.equal(await hits(direct, 'electron/main.ts'), 0)
+})

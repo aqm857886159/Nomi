@@ -1186,6 +1186,17 @@ export default tseslint.config(
     rules: { 'asset-command-owner/no-restricted-imports': ['error', { patterns: [{ group: ['**/assetFileDeletion'], importNames: ['trashProjectFiles'], message: 'UI must request the asset deletion command; physical trash is private to the deletion domain.' }] }] },
   },
   {
+    // 永久删供应商 / 模型：设置页由用户自己点；助手只能走 modelOnboarding/providerRemoval.ts，在 Nomi 里确认过才删。
+    files: ['electron/**/*.{ts,tsx,mts,cts}'],
+    ignores: [...GENERATION_BOUNDARY_TEST_FILES, 'electron/main.ts', 'electron/runtime.ts'],
+    plugins: { 'catalog-delete-owner': boundaryPlugin('no-restricted-imports') },
+    rules: { 'catalog-delete-owner/no-restricted-imports': ['error', { patterns: [{
+      group: ['catalogStore', 'runtime'].flatMap(moduleSources),
+      importNames: ['deleteModelCatalogVendor', 'deleteModelCatalogModel', 'deleteModelCatalogModels'],
+      message: '助手要删供应商或模型，走 modelOnboarding/providerRemoval.ts：先在 Nomi 里确认，再由主进程核过删。',
+    }] }] },
+  },
+  {
     files: ['src/workbench/generationCanvas/nodes/versionCards/**/*.{ts,tsx}', 'src/workbench/assets/removeAssetVersion.ts', 'src/workbench/assets/assetResultMutation.ts'],
     plugins: { 'asset-version-only': boundaryPlugin('no-restricted-syntax') },
     rules: { 'asset-version-only/no-restricted-syntax': ['error',

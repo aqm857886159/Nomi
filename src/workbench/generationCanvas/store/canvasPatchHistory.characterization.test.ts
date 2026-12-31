@@ -239,7 +239,8 @@ describe('reopening the disk event stream', () => {
       setCanvasEventProjectIdProvider(() => project)
       vi.stubGlobal('window', { nomiDesktop: { events: { recoveryTail, append } } })
       open(project)
-      const payload = { ...createDefaultWorkbenchProjectPayload(), generationCanvasLastSeq: seq }
+      // 画布上有卡的项目，盘上那份画布里一定有这张卡。
+      const payload = { ...createDefaultWorkbenchProjectPayload(), generationCanvas: canvas().readDocumentSnapshot(), generationCanvasLastSeq: seq }
       replayCanvasRecoveryTail(project, payload, await readCanvasRecoveryTail(project, payload))
       expect(recoveryTail).toHaveBeenCalledTimes(seq)
       expect(node('paid')?.prompt).toBe(seq ? tail : 'original')
