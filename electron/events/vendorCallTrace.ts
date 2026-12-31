@@ -4,6 +4,8 @@
 import crypto from "node:crypto";
 import { appendEvents } from "./eventLogRepository";
 import type { NormalizedRecipe } from "../vendor/provenance";
+import { VendorRequestError } from "../shared/vendorFailure";
+import { markFailureRecorded } from "./recordedFailures";
 import type { VendorErrorStructured } from "../vendor/vendorHttp";
 import { vendorFailureFacts } from "../logging/diskSafeFailure";
 import type { ProviderCostActual } from "../vendor/cost";
@@ -44,6 +46,12 @@ export function traceVendorCached(
   ]);
 }
 
+function structuredVendorErrorOf(error: unknown): VendorErrorStructured | undefined {
+  if (error instanceof VendorRequestError) return error.structured;
+  const cause = error && typeof error === "object" && "cause" in error ? (error as { cause?: unknown }).cause : undefined;
+  return cause instanceof VendorRequestError ? cause.structured : undefined;
+}
+
 /**
  * 终态入账。失败时收完整的 `VendorErrorStructured`（调用方不用自己挑字段），
  * 但**落盘的只有 `vendorFailureFacts` 那几项结构事实**：上游原话与 URL 不进项目事件（独立验收 V-textmigrate N3）。
@@ -56,12 +64,16 @@ export function traceVendorCompleted(
     status: TaskTerminalStatus;
     assetCount: number;
     error?: VendorErrorStructured;
+    /** 执行器记失败时给：接下来原样抛出去的那个对象。错误事实从它身上取，IPC 边界不再为它记第二条。 */
+    thrown?: unknown;
     cost?: ProviderCostActual;
   },
 ): void {
   const id = String(projectId || "").trim();
   if (!id) return;
-  const error = payload.error ? vendorFailureFacts(payload.error) : null;
+  const structured = payload.error ?? structuredVendorErrorOf(payload.thrown);
+  const error = structured ? vendorFailureFacts(structured) : null;
+  markFailureRecorded(payload.thrown);
   appendEvents(id, [
     {
       id: mintId(),

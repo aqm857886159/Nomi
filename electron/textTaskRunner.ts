@@ -117,10 +117,7 @@ export async function executeTextTask(input: {
       traceVendorCompleted(projectId, { runId: input.taskId, nodeId, status: "succeeded", assetCount: 0 });
       return { ...succeeded(result.text, "stop"), raw: { choices: [{ message: { role: "assistant", content: result.text } }], usage: result.usage } };
     } catch (error) {
-      traceVendorCompleted(projectId, {
-        runId: input.taskId, nodeId, status: "failed", assetCount: 0,
-        ...(error instanceof VendorRequestError ? { error: error.structured } : {}),
-      });
+      traceVendorCompleted(projectId, { runId: input.taskId, nodeId, status: "failed", assetCount: 0, thrown: error });
       throw error;
     }
   }
@@ -168,14 +165,10 @@ export async function executeTextTask(input: {
     traceVendorCompleted(projectId, { runId: input.taskId, nodeId, status: "succeeded", assetCount: 0 });
     return result;
   } catch (error) {
-    if (traced) {
-      traceVendorCompleted(projectId, {
-        runId: input.taskId, nodeId, status: "failed", assetCount: 0,
-        ...(error instanceof VendorRequestError ? { error: error.structured } : {}),
-      });
-    }
     // 用户点了停止 = 取消：不是成功（不把残文本当结果）也不是错误（调用方按 AbortError 收尾，IPC 层不发 error）。
-    throw signal?.aborted ? abortError() : error;
+    const thrown = signal?.aborted ? abortError() : error;
+    if (traced) traceVendorCompleted(projectId, { runId: input.taskId, nodeId, status: "failed", assetCount: 0, thrown });
+    throw thrown;
   }
 }
 

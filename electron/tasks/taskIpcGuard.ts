@@ -1,8 +1,9 @@
 import { ApimartGenerationProviderError } from "../capabilityCore/apimartGenerationErrors";
 import { SAMPLE_FINAL_MODE_ID } from "../shared/videoCapabilities/sampleMode";
 import { providerExplicitlyRejected } from "../outboundDispatchEvidence";
+import { failureAlreadyRecorded } from "../events/recordedFailures";
 // S4-2:VendorRequestError 的 structured 经 base64 标记穿 IPC(rejection 只剩 message 字符串);
-// 顺带补「创建即失败」的 vendor.call.completed(failed) 事件(成功/轮询终态在 runtime 内记)。
+// 顺带补「创建即失败」的 vendor.call.completed(failed) 事件(执行器记过的不重记;成功/轮询终态在执行器内记)。
 export async function runTaskIpcGuard<T>(payload: unknown, thunk: () => Promise<T>): Promise<T> {
   try {
     return await thunk();
@@ -14,13 +15,15 @@ export async function runTaskIpcGuard<T>(payload: unknown, thunk: () => Promise<
     if (vendorError instanceof VendorRequestError) {
       const { traceVendorCompleted } = await import("../events/vendorCallTrace");
       const extras = (payload as { request?: { extras?: Record<string, unknown> } })?.request?.extras || {};
-      traceVendorCompleted(String(extras.projectId || ""), {
-        runId: `failed-${Math.random().toString(36).slice(2, 10)}`,
-        ...(extras.nodeId ? { nodeId: String(extras.nodeId) } : {}),
-        status: "failed",
-        assetCount: 0,
-        error: vendorError.structured,
-      });
+      if (!failureAlreadyRecorded(vendorError)) {
+        traceVendorCompleted(String(extras.projectId || ""), {
+          runId: `failed-${Math.random().toString(36).slice(2, 10)}`,
+          ...(extras.nodeId ? { nodeId: String(extras.nodeId) } : {}),
+          status: "failed",
+          assetCount: 0,
+          error: vendorError.structured,
+        });
+      }
       // 仅将本次明确拒绝的成片档位交给诊断。无任务号必须有响应证据，不能从报错文案猜。
       const selection = extras.archetype as { id?: unknown; modeId?: unknown } | undefined;
       const answer = vendorError.providerAnswer;
