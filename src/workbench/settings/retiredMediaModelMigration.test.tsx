@@ -16,7 +16,7 @@ import { resolveUnavailableModelChip } from '../generationCanvas/nodes/retiredMo
 import { pickRetiredSuccessor } from '../generationCanvas/nodes/sameCapabilityAlternative'
 import { DefaultGenerationModelsSection } from './DefaultGenerationModelsSection'
 
-const RETIRED_MEDIA_MODELS = RETIRED_MODELS.filter((row) => row.kind !== 'text')
+const RETIRED_MEDIA_MODELS = RETIRED_MODELS.filter((row) => row.kind !== 'text' && !row.silent)
 const RETIRED_DEFAULT_MEDIA_MODELS = RETIRED_MEDIA_MODELS.filter(
   (row): row is RetiredModel & { kind: 'image' | 'video' } => row.kind === 'image' || row.kind === 'video',
 )
