@@ -77,6 +77,7 @@ function ProductionShotCornerLabel({ state, t, className, attributes }: {
 export function ProductionShotPlaceholder({ node, reportFeedback }: { reportFeedback: (message: string) => void; node: GenerationCanvasNode }): JSX.Element | null {
   const { t } = useTranslation()
   const { runId, projectId, state } = useProductionShotState(node)
+  const activity = useGenerationNodeActivity(node)
   const [busy, setBusy] = React.useState(false)
   // 这一下点击续哪几镜的同意、怎么接着拍，由主进程定——渲染层只说「继续」。
   const runResume = React.useCallback(() => {

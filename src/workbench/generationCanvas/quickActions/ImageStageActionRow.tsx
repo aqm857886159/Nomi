@@ -40,6 +40,7 @@ export type ImageStageActionRowProps = {
 
 export function ImageStageActionRow(props: ImageStageActionRowProps): JSX.Element {
   const { node, busy, imageUrl, derivedGrid, featured, deriveItems, makeRefineItems } = props
+  const { busy: nodeBusy } = useGenerationNodeActivity(node)
   const { t } = useTranslation()
   const [gridOpen, setGridOpen] = React.useState(false)
   const refineZoneRef = React.useRef<HTMLSpanElement>(null)

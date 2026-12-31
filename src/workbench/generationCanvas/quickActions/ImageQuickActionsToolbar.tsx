@@ -134,6 +134,7 @@ export default function ImageQuickActionsToolbar(props: ImageQuickActionsToolbar
     removeBackgroundBusy = false, onPreview, onOpenProvenance, canFreezeShot = false, frozen = false, onToggleFreeze,
     quickActionBlocked, quickActionGuides, onQuickAction, regionEdit,
   } = props
+  const { busy: nodeBusy } = useGenerationNodeActivity(node)
   const { t } = useTranslation()
   const host = useNodeStageHost()
   const duplicateAsVariant = useGenerationCanvasStore((state) => state.duplicateNodeForRegeneration)
