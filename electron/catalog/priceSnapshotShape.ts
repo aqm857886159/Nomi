@@ -17,7 +17,6 @@ export type SnapshotRequestShape = {
   /** 供应商已核实的线上名 → 价目行。是否能报价仍由行的计费方式和参数决定。 */
   pricingIds?: Readonly<Record<string, string>>;
   endpoints?: Readonly<Partial<Record<SnapshotCategory | "audio", readonly string[]>>>;
-  inputKey?: string;
   ignoredKeys?: readonly string[];
 };
 
@@ -137,7 +136,6 @@ function validRequestShape(value: unknown): value is SnapshotRequestShape {
   if (value.roughOnlyTransforms !== undefined && !nonEmptyStrings(value.roughOnlyTransforms)) return false;
   if (value.pricingIds !== undefined && (!isJsonRecord(value.pricingIds)
     || !Object.entries(value.pricingIds).every(([key, id]) => key.trim() && typeof id === "string" && id.trim()))) return false;
-  if (value.inputKey !== undefined && (typeof value.inputKey !== "string" || !value.inputKey.trim())) return false;
   if (value.ignoredKeys !== undefined && !nonEmptyStrings(value.ignoredKeys)) return false;
   if (value.endpoints !== undefined) {
     if (!isJsonRecord(value.endpoints)) return false;

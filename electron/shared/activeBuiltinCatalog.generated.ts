@@ -39,7 +39,7 @@ export type ActiveBuiltinCatalog = {
   }
   readonly "kie": {
     readonly "image": "flux-2/pro-text-to-image" | "google/imagen4-fast" | "google/imagen4-ultra" | "gpt-image-2-5-flare-text-to-image" | "gpt-image-2-5-sunburst-text-to-image" | "gpt-image-2-image-to-image" | "gpt-image-2-text-to-image" | "nano-banana-2" | "nano-banana-2-lite" | "recraft/crisp-upscale" | "seedream" | "seedream/5-lite-text-to-image" | "seedream/5-pro-text-to-image" | "topaz/image-upscale"
-    readonly "video": "bytedance/seedance-2" | "bytedance/seedance-2-5" | "google/gemini-omni-flash-1-1" | "happyhorse" | "kling-3.0" | "magi-2-5/text-to-video" | "magi-2/text-to-video" | "minimax-h3" | "wan/3-0-video"
+    readonly "video": "bytedance/seedance-2" | "bytedance/seedance-2-5" | "google/gemini-omni-flash-1-1" | "happyhorse" | "kling-3.0" | "minimax-h3" | "wan/3-0-video"
   }
   readonly "local-speech": {
     readonly "audio": "whisper-cpp-local"

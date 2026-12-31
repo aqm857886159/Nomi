@@ -457,16 +457,13 @@ type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'modelId' 
 export function priceQueryFromFinalRequest(
   final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null, spokenSeconds?: number,
 ): PriceQueryOutcome {
-  const { vendorKey, modelId, kind } = final
-  const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
-  const inputKey = resolvedSnapshot?.requestShape?.inputKey
-  const body = inputKey ? final.body[inputKey] : final.body
-  if (!isJsonRecord(body)) return { reason: 'not-listed' }
+  const { vendorKey, modelId, kind, body } = final
   const rendered = 'model' in final ? final : null
   if (kind === 'audio') {
     return rendered && !rendered.roughOnlyTransform && modelId === body.model
       ? seedAudioPriceOutcome(vendorKey, body, rendered.request.prompt, spokenSeconds) : { reason: 'not-listed' }
   }
+  const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 常规报价只允许「会进查询」或「核过不改价」的键。
   // FLUX 样片转正片按原模式、时长和目标清晰度全价结算，转正片请求本身缺少前两项。
   if (body.draft_from_task_id !== undefined) return { reason: 'not-listed' }
@@ -489,7 +486,7 @@ export function priceQueryFromFinalRequest(
   const row = resolvedSnapshot && resolvedSnapshot.models[snapshotModelId(resolvedSnapshot, modelId)]
   let referenceVideoDurations: number[] | undefined
   if (row?.billing === 'per-unit' && row.inputVideoRate && videoInput) {
-    const urls = body.video_urls ?? body.reference_video_urls
+    const urls = body.video_urls
     const measured = rendered?.request.extras?.referenceVideoSeconds
     if (!Array.isArray(urls) || !urls.length || !isJsonRecord(measured)) return { reason: 'input-media' }
     // Match the actual wire URL, including escaped spaces. Conflicting measurements cannot be priced.

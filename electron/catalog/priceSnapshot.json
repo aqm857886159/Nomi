@@ -150,18 +150,6 @@
         "z-image-turbo": {"billing":"per-unit","category":"image","unitRates":{"*":0.01},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]}
       }
     },
-    "kie": {
-      "asOf": "2026-12-31",
-      "unit": "credits",
-      "coverage": "listed-models",
-      "usdPerCredit": {"rate":0.005,"asOf":"2026-12-31"},
-      "requestShape": {"inputKey":"input","pricingIds":{"magi-2/text-to-video":"magi-2","magi-2/image-to-video":"magi-2","magi-2/reference-to-video":"magi-2","magi-2-5/text-to-video":"magi-2-5","magi-2-5/image-to-video":"magi-2-5","magi-2-5/reference-to-video":"magi-2-5"},"endpoints":{"video":["/api/v1/jobs/createTask"]},"ignoredKeys":["first_frame_url","last_frame_url","reference_image_urls","enhance_prompt"]},
-      "source": {"list":"https://kie.ai/pricing","model":"https://kie.ai/pricing"},
-      "models": {
-        "magi-2": {"billing":"per-unit","category":"video","unitRates":{"*":17.6},"hasInputTier":false,"imageRefKeepsTier":true,"tokenSettledTiers":[],"inputVideoRate":0,"inputImagePricing":{"freeCount":0,"ratePerExtra":0}},
-        "magi-2-5": {"billing":"per-unit","category":"video","unitRates":{"*":16},"hasInputTier":false,"imageRefKeepsTier":true,"tokenSettledTiers":[],"inputVideoRate":10,"inputImagePricing":{"freeCount":0,"ratePerExtra":0}}
-      }
-    },
     "metaso": {
       "asOf": "2026-12-15",
       "unit": "credits",

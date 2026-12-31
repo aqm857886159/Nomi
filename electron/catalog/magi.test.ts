@@ -19,9 +19,10 @@ import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/
 
 const capture = installFetchCapture();
 const now = "2026-12-31T00:00:00Z";
+const vendorKey = "apimart";
 const world = buildWorld({
   rootDir, projects: [],
-  encryptedApiKeys: Object.fromEntries(["apimart", "kie"].map(key => [key, makeApiKeyRecordFromPlain(`sk-parity-${key}`, key, true, now, now)])),
+  encryptedApiKeys: { apimart: makeApiKeyRecordFromPlain("sk-parity-apimart", vendorKey, true, now, now) },
 });
 const restore = world.activate();
 afterAll(() => { capture.restore(); restore(); world.cleanup(); });
@@ -42,18 +43,15 @@ const sound = asset("ambient", "audio", 25);
 const urls = (...assets: GenerationCanvasNode[]) => assets.map(n => n.result!.url);
 
 describe.each([
-  ["apimart", "magi-2", "magi-2", 0.4],
-  ["apimart", "magi-2.5", "magi-2.5", 0.75],
-  ["kie", "magi-2/text-to-video", "magi-2-kie", 0.44],
-  ["kie", "magi-2-5/text-to-video", "magi-2-5-kie", 0.75],
-] as const)("%s %s", (vendorKey, modelKey, id, total) => {
-  const kie = vendorKey === "kie";
-  const newer = id.includes("5");
-  const profile = getArchetypeById(id)!;
+  ["magi-2", 0.4],
+  ["magi-2.5", 0.75],
+] as const)("APIMart %s", (modelKey, total) => {
+  const newer = modelKey === "magi-2.5";
+  const profile = getArchetypeById(modelKey)!;
   function build(modeId: string, sources: GenerationCanvasNode[], params = {}) {
     const target: GenerationCanvasNode = {
       id: "target", kind: "video", title: "", position, prompt,
-      meta: { modelVendor: vendorKey, modelKey, archetype: { id, modeId, modeChosenBy: "human" }, ...params },
+      meta: { modelVendor: vendorKey, modelKey, archetype: { id: modelKey, modeId, modeChosenBy: "human" }, ...params },
     };
     const nodes = [...sources, target];
     const edges = sources.map(({ id: source }, order) => ({
@@ -71,39 +69,41 @@ describe.each([
     expect(price).toEqual(quoteFinalRequest({ vendorKey, request }, catalog));
     return { body: rendered.body, price, request };
   }
-  const common = { prompt, duration: 5, generate_audio: true, ...(kie ? newer ? { enhance_prompt: true, watermark: false } : {} : { nsfw_check: false }) };
-  const expected = (mode: string, fields: object) => kie
-    ? { model: modelKey.replace("text-to-video", mode + "-to-video"), input: { ...common, ...fields } }
-    : { model: modelKey, ...common, ...fields };
+  const expected = (fields: object) => ({
+    model: modelKey, prompt, duration: 5, generate_audio: true, nsfw_check: false, ...fields,
+  });
   it("omits fixed resolution and exposes the documented ranges", () => {
+    expect(profile.fixedOutputByVendor?.apimart?.resolution).toBe("1080p");
     for (const mode of profile.modes) {
+      const ratios = mode.params.find(p => p.key === "aspect_ratio")?.options.map(option => option.value);
+      expect(ratios).toEqual(mode.id === "i2v"
+        ? ["auto", "16:9", "9:16", "1:1", "4:3", "3:4"]
+        : ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"]);
       expect(mode.params.map(p => p.key)).not.toContain("resolution");
       expect(mode.params.find(p => p.key === "duration")).toMatchObject({ min: 4, max: 30, defaultValue: 5, step: 1 });
-      expect(mode.params.find(p => p.key === "seed")?.max).toBe(kie && newer ? 4294967295 : 2147483647);
+      expect(mode.params.find(p => p.key === "seed")?.max).toBe(2147483647);
     }
     expect(profile.modes[2]!.slots.map(s => s.max)).toEqual(newer ? [50, 10, 10] : [10, 5, 5]);
   });
   it("serializes text defaults", () => {
     const { body, price } = build("t2v", []);
-    expect(body).toEqual(expected("text", { aspect_ratio: "16:9" }));
-    expect(price).toMatchObject({ kind: "estimate", usd: kie && !newer ? 0.44 : 0.4 });
+    expect(body).toEqual(expected({ aspect_ratio: "16:9" }));
+    expect(price).toMatchObject({ kind: "estimate", usd: 0.4 });
   });
   it("serializes ordered frames without reference routing", () => {
     const { body } = build("i2v", [a, b]);
-    expect(body).toEqual(expected("image", kie ? { first_frame_url: a.result!.url, last_frame_url: b.result!.url }
-      : newer ? { image_urls: urls(a, b) } : { first_frame_image: a.result!.url, last_frame_image: b.result!.url, aspect_ratio: "auto" }));
+    expect(body).toEqual(expected(newer ? { image_urls: urls(a, b) } : { first_frame_image: a.result!.url, last_frame_image: b.result!.url, aspect_ratio: "auto" }));
   });
   it("keeps an image-only reference distinct from a frame", () => {
-    expect(build("ref", [a]).body).toEqual(expected("reference", { aspect_ratio: "16:9",
-      ...(kie ? { reference_image_urls: urls(a) } : { omni_reference_task_type: "reference", image_urls: urls(a) }) }));
+    expect(build("ref", [a]).body).toEqual(expected({ aspect_ratio: "16:9",
+      omni_reference_task_type: "reference", image_urls: urls(a) }));
   });
   it("charges only 2.5 for 5.4 + 2.4 → 5 + 2 seconds and excludes audio", () => {
     const { body, price } = build("ref", [a, clip, pan, sound]);
-    expect(body).toEqual(expected("reference", { aspect_ratio: "16:9", ...(kie
-      ? { reference_image_urls: urls(a), reference_video_urls: urls(clip, pan), reference_audio_urls: urls(sound) }
-      : { omni_reference_task_type: "reference", image_urls: urls(a), video_urls: urls(clip, pan), audio_urls: urls(sound) }) }));
+    expect(body).toEqual(expected({ aspect_ratio: "16:9",
+      omni_reference_task_type: "reference", image_urls: urls(a), video_urls: urls(clip, pan), audio_urls: urls(sound) }));
     expect(price).toMatchObject({ kind: "estimate", usd: total });
-    const credits = kie ? (newer ? 150 : 88) : (newer ? 7.5 : 4);
+    const credits = (newer ? 7.5 : 4);
     expect(price).toMatchObject({ credits });
     if (price?.kind === "estimate") {
       for (const locale of ["zh-CN", "en"]) {
@@ -119,26 +119,24 @@ describe.each([
   it("sends the chosen controls and never sends unsupported fields", () => {
     const params = {
       duration: 30, seed: 0, generate_audio: false, resolution: "720p",
-      aspect_ratio: kie && newer ? "adaptive" : "21:9",
-      ...(kie && newer ? { watermark: true, enhance_prompt: false } : {}),
-      ...(!kie ? { nsfw_check: true, ...(!newer ? { enhance_prompt: "false" } : {}) } : {}),
+      aspect_ratio: "21:9",
+      nsfw_check: true, ...(!newer ? { enhance_prompt: "false" } : {}),
     };
     const { body } = build("t2v", [], params);
-    expect(body).toEqual(expected("text", {
+    expect(body).toEqual(expected({
       duration: 30, seed: 0, generate_audio: false, aspect_ratio: params.aspect_ratio,
-      ...(kie && newer ? { watermark: true, enhance_prompt: false } : {}),
-      ...(!kie ? { nsfw_check: true, ...(!newer ? { enhance_prompt: false } : {}) } : {}),
+      nsfw_check: true, ...(!newer ? { enhance_prompt: false } : {}),
     }));
   });
   it("keeps reference audio independent of output sound and input video billing", () => {
     const { body, price } = build("ref", [sound], { generate_audio: false });
-    expect(body).toEqual(expected("reference", { generate_audio: false, aspect_ratio: "16:9",
-      ...(kie ? { reference_audio_urls: urls(sound) } : { omni_reference_task_type: "reference", audio_urls: urls(sound) }) }));
-    expect(price).toMatchObject({ kind: "estimate", usd: kie && !newer ? 0.44 : 0.4 });
+    expect(body).toEqual(expected({ generate_audio: false, aspect_ratio: "16:9",
+      omni_reference_task_type: "reference", audio_urls: urls(sound) }));
+    expect(price).toMatchObject({ kind: "estimate", usd: 0.4 });
   });
   it("checks exact clip lengths before billing", () => {
     expect(() => build("ref", [asset("short", "video", 1.99)])).toThrow(/2/);
-    if (kie || newer) expect(() => build("ref", [asset("long", "video", 28), pan])).toThrow(/30/);
+    if (newer) expect(() => build("ref", [asset("long", "video", 28), pan])).toThrow(/30/);
   });
   it("preserves the full reference capacity", () => {
     const images = Array.from({ length: newer ? 50 : 10 }, (_, i) => asset("picture" + i, "image"));
@@ -148,12 +146,9 @@ describe.each([
     expect(() => build("ref", [...images, a])).toThrow();
     expect(() => build("ref", [...videos, clip])).toThrow();
     expect(() => build("ref", [...audio, sound])).toThrow();
-    expect(body).toEqual(expected("reference", {
-      aspect_ratio: "16:9", ...(kie ? {
-        reference_image_urls: urls(...images), reference_video_urls: urls(...videos), reference_audio_urls: urls(...audio),
-      } : {
-        omni_reference_task_type: "reference", image_urls: urls(...images), video_urls: urls(...videos), audio_urls: urls(...audio),
-      }),
+    expect(body).toEqual(expected({
+      aspect_ratio: "16:9",
+      omni_reference_task_type: "reference", image_urls: urls(...images), video_urls: urls(...videos), audio_urls: urls(...audio),
     }));
   });
   it("uses measured playback time even when the serialized URL escapes spaces", () => {
@@ -169,7 +164,7 @@ describe.each([
   });
   it("applies the prompt limit after projection", () => {
     const { request } = build("t2v", []);
-    const max = kie && newer ? 20000 : 15000;
+    const max = 15000;
     const render = (length: number) => renderFinalPriceRequest({ vendorKey, request: { ...request, prompt: "a".repeat(length) } }, catalog);
     expect(render(max)).toHaveProperty("body");
     expect(render(max + 1)).toHaveProperty("reason");
@@ -180,7 +175,7 @@ describe.each([
       const record = await driveEngineA(capture, { vendorKey, kind: request.kind, prompt, extras: request.extras! });
       expect(record.failure).toBeUndefined();
       expect(record.request).toMatchObject({
-        method: "POST", path: kie ? "/api/v1/jobs/createTask" : "/v1/videos/generations",
+        method: "POST", path: "/v1/videos/generations",
       });
       expect(record.request?.body).toEqual(body);
     }
