@@ -41,6 +41,8 @@ const loadSources = () => {
 const installers = new Set(Object.values(downloadUrls).map((url) => new URL(url).pathname)), headers = { 'user-agent': 'nomi-site-click' }
 const seen = new Map(), from = new Map(), ids = new Map(), hashes = [], queue = [], long = new Map()
 const push = (u, page) => { const k = u.pathname + u.search; if (!from.has(k)) { from.set(k, page); queue.push(k) } }
+// 连试三次要隔开：断线常常断一两秒，挨着试三次会一起断，好好的文件被报成打不开。
+const pause = (n) => new Promise((done) => setTimeout(done, 1000 * 3 ** n)), reason = (e) => e.cause?.code ?? e.cause?.message ?? e.name
 async function visit(k) {
   for (let n = 0; ; n++) try {
     const page = /^(|\.html|\.md)$/.test(path.extname(k.split('?')[0]))
@@ -59,7 +61,7 @@ async function visit(k) {
       push(u, k)
     }
     return
-  } catch (e) { if (n > 1) return void seen.set(k, e.name) }
+  } catch (e) { if (n > 1) return void seen.set(k, reason(e)); await pause(n) }
 }
 // 安装包：跟着跳转走到底，真取第一个字节。跳到 GitHub 也算对；原地打转、给网页、小得不像安装包，都算坏。
 async function installer(k) {
@@ -69,14 +71,14 @@ async function installer(k) {
     const size = Number(r.status === 206 ? r.headers.get('content-range')?.split('/')[1] : r.headers.get('content-length'))
     const wrong = !r.ok ? r.status : /html/.test(r.headers.get('content-type') ?? '') ? '给的是网页' : !value?.length ? '一个字节都没有' : !(size > 50e6) ? `只有 ${size} 字节` : 200
     return void seen.set(k, wrong)
-  } catch (e) { if (n > 1) return void seen.set(k, e.cause?.message ?? e.name) }
+  } catch (e) { if (n > 1) return void seen.set(k, reason(e)); await pause(n) }
 }
 // 线上现在有哪些页。只从新页面出发找，少掉的页没有人指着它，看不见。
 async function livePages() {
   for (let n = 0; n < 3; n++) try {
     const r = await fetch(new URL('/sitemap.xml', live), { signal: AbortSignal.timeout(20000), headers })
     if (r.ok) return [...(await r.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname)
-  } catch { /* 再试一次 */ }
+  } catch { await pause(n) }
   return []
 }
 // 悬着不动、自己又没有底色的块，滚到哪儿底下还露着别人的字，就是字压字。在页面里跑。

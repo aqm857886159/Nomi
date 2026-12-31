@@ -21,6 +21,7 @@ const run = async (site, type = 'text/html', { installer = goodInstaller, live =
     if (q.url.startsWith('/download/') || q.url.startsWith('/files/')) return installer(q, r)
     if (q.url === '/sitemap.xml') { r.writeHead(live ? 200 : 503); return r.end(live) }
     const body = site[q.url.replace(/^\/(en|ja)\/$/, '/')]
+    if (body?.drop) return q.socket.destroy()
     if (body?.to) { r.writeHead(301, { location: body.to }); return r.end() }
     r.writeHead(body ? 200 : 404, { 'content-type': type }); r.end(q.method === 'HEAD' ? '' : body)
   }).listen(0, '127.0.0.1')
@@ -40,6 +41,14 @@ test('相对地址、绝对地址、锚点、图片、视频，哪种打不开�
 })
 
 test('全都打得开就放行', async () => assert.equal((await run({ '/': '<a href="../a">相对</a>', '/a': '<a href="/">回</a>' })).code, 0))
+
+test('断线一秒多再好，不算打不开；一直断，写出断线的原因', async () => {
+  let first = 0
+  const flaky = (until) => ({ get '/font.woff2'() { first ||= Date.now(); return Date.now() - first < until ? { drop: true } : 'ok' }, '/': '<img src="/font.woff2">' })
+  assert.equal((await run(flaky(1500))).code, 0)
+  first = 0
+  assert.match((await run(flaky(Infinity))).out, /(ECONNRESET|UND_ERR_SOCKET|other side closed) \/font\.woff2/)
+})
 
 const home = { '/': '<a href="https://nomiaqm.com/download/mac-arm64">下载</a>' }
 test('三个平台的安装包都真取一个字节，跟着跳转走到底', async () => {
