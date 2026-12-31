@@ -1,3 +1,5 @@
+import { isMacPlatform } from '../../../../design/platformShortcut'
+import { isShortcutTextTarget } from '../../../shortcutSurface'
 import { NodeGenerationStatus } from '../../../generationCanvas/nodes/NodeGenerationStatus'
 import { StoryboardOverrideBadge } from '../../../generationCanvas/nodes/StoryboardOverrideBadge'
 import { resolveStoryboardOverride } from '../exec/storyboardOverrideActions'
@@ -158,6 +160,31 @@ type Props = {
  */
 const ENTER_BELONGS_TO_CONTROL =
   'input, textarea, select, button, a[href], [contenteditable="true"], [role="button"], [role="combobox"], [role="option"], [role="switch"]'
+
+export function handleShotRowKey(event: React.KeyboardEvent<HTMLElement>, platform: string,
+  actions: Pick<Props, 'onKeyboardMove' | 'onKeyboardFocus'>) {
+  if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || isShortcutTextTarget(event.target)) return
+  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+    const action = event.altKey ? actions.onKeyboardMove : actions.onKeyboardFocus
+    if (action) {
+      event.preventDefault()
+      action(event.key === 'ArrowUp' ? -1 : 1)
+    }
+    return
+  }
+  if (event.key !== 'Enter') return
+  if (event.metaKey || event.ctrlKey) {
+    if (!(isMacPlatform(platform) ? event.metaKey : event.ctrlKey) || event.repeat) return
+    event.preventDefault()
+    // Activate the visible editor's own button so busy, unavailable and missing inputs stay authoritative.
+    event.currentTarget.querySelector<HTMLButtonElement>(
+      'button[data-storyboard-generate-state="idle"]:enabled:not([aria-disabled="true"]), button[data-shot-frame-generate]:enabled:not([aria-disabled="true"])',
+    )?.click()
+  } else if (!(event.target instanceof HTMLElement && event.target.closest(ENTER_BELONGS_TO_CONTROL))) {
+    event.preventDefault()
+    event.currentTarget.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')?.focus()
+  }
+}
 
 const NO_MODEL_OPTIONS: readonly ModelOption[] = []
 
@@ -650,21 +677,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         if (!isClickOnOwnSurface(event)) return
         props.onSelect?.(event)
       }}
-      onKeyDown={(event) => {
-        if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-          event.preventDefault()
-          props.onKeyboardMove?.(event.key === 'ArrowUp' ? -1 : 1)
-        } else if (event.metaKey && event.key === 'Enter') {
-          event.preventDefault()
-          if (!missingRequired) onGenerate?.()
-        } else if (event.key === 'Enter' && !(event.target instanceof HTMLElement && event.target.closest(ENTER_BELONGS_TO_CONTROL))) {
-          event.preventDefault()
-          const box = event.currentTarget.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')
-          box?.focus()
-        } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-          props.onKeyboardFocus?.(event.key === 'ArrowUp' ? -1 : 1)
-        }
-      }}
+      onKeyDown={(event) => handleShotRowKey(event, navigator.platform, props)}
       className={cn(props.selected && 'bg-nomi-accent-soft')}
       dataAttributes={{
         'data-storyboard-row': shot.index,

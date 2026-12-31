@@ -284,10 +284,15 @@ export const LAB_SCREENS: readonly LabScreen[] = [
 ]
 
 export function findLabScreen(id: string | null): LabScreen {
-  return LAB_SCREENS.find((screen) => screen.id === id) ?? LAB_SCREENS[0]
+  if (id === null) return LAB_SCREENS[0]
+  const screen = LAB_SCREENS.find(item => item.id === id)
+  if (!screen) throw new Error(`Unknown design lab screen "${id}"`)
+  return screen
 }
 
 export function findLabState(screen: LabScreen, id: string | null): LabState | null {
-  if (!id) return null
-  return screen.states.find((state) => state.id === id) ?? null
+  if (id === null) return null
+  const state = screen.states.find(item => item.id === id)
+  if (!state) throw new Error(`Unknown design lab state "${id}" for ${screen.id}`)
+  return state
 }

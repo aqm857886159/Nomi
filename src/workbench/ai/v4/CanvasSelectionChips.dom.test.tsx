@@ -94,7 +94,7 @@ describe('canvas references in the resident assistant', () => {
     expect(confirm).not.toHaveBeenCalled()
   })
 
-  it('board:AnnotateToAgent/agent.selection-chip.over-limit — folds only nodes, blocks both keys and click, trims on request', async () => {
+  it('board:AnnotateToAgent/agent.selection-chip.over-limit — folds only nodes, allows keys and click, trims on request', async () => {
     const nodes = Array.from({ length: 15 }, (_, i) => node(i + 1))
     const file: V4ComposerReference = { id: 'f', kind: 'file', label: 'sample.png', onRemove: vi.fn() }
     const submit = vi.fn()
@@ -107,12 +107,13 @@ describe('canvas references in the resident assistant', () => {
     await show(nodes)
     expect(chips().map(el => el.dataset.v4ChipId)).toEqual(nodes.slice(0, 3).map(item => item.id))
     expect(host.querySelector('[data-v4-chip="file"]')?.textContent).toContain(file.label)
-    expect(send().disabled).toBe(true)
-    expect(send().title).toContain('已选 15 个 · 一次最多改 12 个')
+    expect(send().disabled).toBe(false)
+    expect(host.textContent).toContain('已选 15 个 · 先发送前 12 个的摘要')
     await enter()
     await enter(true)
     await act(async () => send().click())
-    expect(submit).not.toHaveBeenCalled()
+    expect(submit).toHaveBeenCalledTimes(3)
+    submit.mockClear()
     expect(stop).not.toHaveBeenCalled()
     const more = Array.from(host.querySelectorAll('button')).find(btn => btn.textContent === '还有 12 个')!
     await act(async () => more.click())

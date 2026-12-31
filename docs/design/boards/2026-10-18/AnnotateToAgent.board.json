@@ -109,7 +109,7 @@
     },
     {
       "id": "Q-6",
-      "text": "选区批量上限暂定 12 个；超出时 chip 只露前几个 +「还有 N 个」，黄色提示行「已选 15 个 · 一次最多改 12 个」+「只留前 12 个」，发送置灰（2026-10-22 画布 Δ4）。这个数要用真实项目复核。静默截断（formatAgentContextSnapshot）由另一条修复线在独立分支修。",
+      "text": "选区超过 12 个仍可发送，提示总数与前 12 个摘要，其余按需读取，可主动缩减选区。",
       "appliesTo": [
         "agent.selection-chip.over-limit"
       ],
@@ -630,7 +630,7 @@
     },
     {
       "id": "agent.selection-chip.over-limit",
-      "label": "Δ4 选区超过 12 个：chip 只露前 3 个 +「还有 12 个」；黄色提示行「已选 15 个 · 一次最多改 12 个」+「只留前 12 个」；发送置灰（说得出原因）",
+      "label": "Δ4 选区超过 12 个仍可发送，显示总数、摘要范围及只留前 12 个入口",
       "cells": [
         "docs/design/boards/2026-10-21/select-to-iterate/source/D4-over-limit.dc.html"
       ],
@@ -638,7 +638,6 @@
       "status": "missing",
       "owner": "select-to-iterate 实现线（待派）",
       "states": [
-        "disabled",
         "long-text",
         "narrow",
         "zh-en",

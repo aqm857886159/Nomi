@@ -26,6 +26,23 @@ import { findCanvasBlankPoint, revealArrivals } from '../ux/_canvasHit.mjs'
 import { addCanvasNode } from '../ux/_shell.mjs'
 import { uiText } from '../ux/full-walk/invariants.mjs'
 
+function assertCardCount(ids, expected) {
+  if (ids.length !== expected || new Set(ids).size !== expected || expected < 1) {
+    throw new Error(`Expected ${expected} new nodes, got ${ids.length}`)
+  }
+}
+
+export function successfulCards(ids, expected, cards) {
+  assertCardCount(ids, expected)
+  return cards.length === expected && ids.every(id =>
+    cards.some(card => card.id === id && card.status === 'success'))
+}
+
+export function landedCards(ids, expected, cards) {
+  return successfulCards(ids, expected, cards) && cards.every(card => card.ready === true)
+}
+
+if (import.meta.main) {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const arg = (name, fallback) => { const index = process.argv.indexOf(name); return index < 0 ? fallback : process.argv[index + 1] }
 const runs = Number(arg('--runs', 3))
@@ -134,6 +151,7 @@ try {
     const submit = await app.evaluate(() => globalThis.__genLandingCounters.stop())
     const mine = jobs.slice(before).map((job) => job.id)
     const newNodeIds = await page.evaluate((previous) => (window.__nomiCanvasStore?.getState().nodes ?? []).map((node) => node.id).filter((id) => !previous.includes(id)), nodeIdsBefore)
+    assertCardCount(newNodeIds, conc)
     await page.keyboard.press('Escape').catch(() => {})
     await sleep(2000)
 
@@ -145,11 +163,13 @@ try {
     while (Date.now() < deadline) {
       const state = await page.evaluate((ids) => {
         const nodes = (window.__nomiCanvasStore?.getState().nodes ?? []).filter((node) => ids.includes(node.id))
-        const images = ids.map((id) => { const element = document.querySelector(`.react-flow__node[data-id="${id}"] img`); return element ? element.complete && element.naturalWidth > 0 : null })
-        return { success: nodes.filter((node) => node.status === 'success').length, failed: nodes.filter((node) => node.status === 'error' || node.status === 'failed').length, imagesReady: images.every((ready) => ready !== false) }
+        return nodes.map(({ id, status }) => {
+          const img = document.querySelector(`.react-flow__node[data-id="${CSS.escape(id)}"] img`)
+          return { id, status, ready: img && img.complete && img.naturalWidth > 0 }
+        })
       }, newNodeIds)
-      if (state.failed) throw new Error(`run ${run}: ${state.failed} cards failed to land`)
-      if (state.success >= newNodeIds.length && state.imagesReady) { landedMs = Date.now() - startedAt; break }
+      if (state.some(card => ['error', 'failed'].includes(card.status))) throw new Error(`run ${run}: cards failed to land`)
+      if (landedCards(newNodeIds, conc, state)) { landedMs = Date.now() - startedAt; break }
       await blankClick()
       await sleep(150)
     }
@@ -163,7 +183,12 @@ try {
     metrics.landingSyncWork.push(landing.dirManifestReads + syncIpcCalls + landing.receiptRereads)
     metrics.landingMainStallMaxMs.push(landing.mainStallMaxMs)
     // 项目文件多大（老项目会更大；落地段里每多读它一次就多一份这么大的同步解析）。
-    const projectFileBytes = fs.statSync(path.join(fixture.projectRoot, '.nomi', 'project.json')).size
+    const manifest = fs.readFileSync(path.join(fixture.projectRoot, '.nomi', 'project.json'))
+    const projectFileBytes = manifest.length
+    const persisted = JSON.parse(manifest).payload.generationCanvas.nodes.filter(node => !nodeIdsBefore.includes(node.id))
+    if (!successfulCards(newNodeIds, conc, persisted)) {
+      throw new Error(`run ${run}: expected ${conc} persisted successful cards`)
+    }
     samples.push({ machine, run, load1: load(), cards: newNodeIds.length, landedMs, projectFileBytes, submit, landing })
     loads.push(load())
     console.log(`[gen-landing] run ${run} load=${load()} landed=${landedMs}ms dirReads=${landing.dirManifestReads} (manifestReads ${landing.manifestReads}) syncIpc=${syncIpcCalls} ${JSON.stringify({ ...submit.syncIpc, ...landing.syncIpc })} receiptRereads=${landing.receiptRereads} projectFile=${projectFileBytes}B mainStallMax=${landing.mainStallMaxMs}ms submitStallMax=${submit.mainStallMaxMs}ms`)
@@ -194,3 +219,4 @@ fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true })
 fs.writeFileSync(output, JSON.stringify(report, null, 2))
 console.log(JSON.stringify({ ...metrics, loads }))
 if (failure) { console.error(failure.stack || failure.message); process.exit(1) }
+}

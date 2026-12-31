@@ -20,9 +20,18 @@ import { REPO_ROOT } from '../ux/design-lab/labStates.mjs'
 import { assertLabPortOwnership, labPortFor } from '../ux/design-lab/labServer.mjs'
 import { armResponse, takeResponse } from './canvas-scale/responseTimer.mjs'
 
+export function validateSamples(runs, samples) {
+  if (!Number.isSafeInteger(runs) || runs < 1 || samples.length !== runs || !samples.every(({ responseMs, longTasks }) =>
+    [responseMs, longTasks].every(value => Number.isFinite(value) && value >= 0))) {
+    throw new Error(`Expected ${runs} valid timing samples`)
+  }
+}
+
+if (import.meta.main) {
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback }
 const OP = arg('--op', 'open-params')
 const RUNS = Number(arg('--runs', '5'))
+if (!Number.isSafeInteger(RUNS) || RUNS <= 0) throw new Error('--runs must be a positive integer')
 const LABEL = arg('--label', OP)
 const MODEL_COUNT = Number(arg('--models', '0'))
 if (MODEL_COUNT !== 0 && (MODEL_COUNT !== 200 || OP !== 'open-model-menu')) throw new Error('200 models only applies to the model-menu scenario')
@@ -122,8 +131,10 @@ try {
   await browser.close()
   vite.kill('SIGTERM')
 }
+validateSamples(RUNS, samples)
 const out = path.join(REPO_ROOT, `tests/perf/results/composer-refs-${LABEL}.json`)
 fs.mkdirSync(path.dirname(out), { recursive: true })
 fs.writeFileSync(out, `${JSON.stringify({ machine, op: OP, refs: REF_COUNT, ...(LARGE_CANVAS ? { canvasNodes: 200, rows: LARGE_CANVAS.rows } : {}), ...(MODEL_COUNT ? { catalogModels: MODEL_COUNT } : {}), samples }, null, 2)}\n`)
 const sorted = samples.map((s) => s.responseMs).sort((a, b) => a - b)
 console.log(`${OP}（${REF_COUNT} 张参考）：中位 ${sorted[Math.floor(sorted.length / 2)]}ms / 最慢 ${sorted[sorted.length - 1]}ms / 长任务 ${samples.reduce((n, s) => n + s.longTasks, 0)} 个；结果 ${out}`)
+}

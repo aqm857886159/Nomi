@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { renderCalculatorPage } from './calculator-page.mjs'
+import { JSDOM } from 'jsdom'
+import { calculatorClientJs, renderCalculatorPage } from './calculator-page.mjs'
 import { loadReleaseEntries, parseReleaseNote, renderChangelogPage } from './changelog-page.mjs'
 import { shared } from './content.mjs'
 import {
@@ -190,4 +191,31 @@ test('pricing page links to the cost calculator in both locales without hardcode
   const enPricing = renderPricingPage('en', runtimeFacts)
   assert.ok(zhPricing.includes('href="/tools/ai-video-cost-calculator"'))
   assert.ok(enPricing.includes('href="/en/tools/ai-video-cost-calculator"'))
+})
+
+test('calculator uses the model durations across presets, model switches and large projects', () => {
+  const dom = new JSDOM(renderPriceCalculator('en'), { runScripts: 'outside-only' })
+  const doc = dom.window.document
+  dom.window.eval(calculatorClientJs('en'))
+  const click = selector => doc.querySelector(selector).click()
+  click('[data-calc-video="veo3-1-fast-silent"]')
+  assert.deepEqual([...doc.querySelectorAll('[data-calc-secs]')].map(b => b.dataset.calcSecs), ['4','6','8'])
+  click('[data-calc-secs="8"]')
+  assert.match(doc.querySelector('[data-calc-lines]').textContent, /8s/)
+  click('[data-calc-preset="p30"]')
+  assert.match(doc.querySelector('[data-calc-lines]').textContent, /4s/)
+  assert.equal(doc.querySelector('[data-calc-preset="custom"]').getAttribute('aria-pressed'), 'true')
+  for (let i = 6; i < 125; i++) click('[data-calc-plus]')
+  assert.equal(doc.querySelector('[data-calc-shots]').textContent, '125')
+  const estimate = computeCalculatorEstimate({ ...CALCULATOR_DEFAULT_STATE, shots: 125, video: 'veo3-1-fast-silent' })
+  assert.equal(estimate.shots, 125)
+  assert.equal(estimate.secs, 4)
+  assert.equal(doc.querySelector('[data-calc-total]').textContent, estimate.formatted.total)
+  dom.window.close()
+})
+
+test('calculator rejects invalid project counts instead of rounding or clamping', () => {
+  for (const shots of [0, -1, 1.2, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, true]) {
+    assert.throws(() => computeCalculatorEstimate({ ...CALCULATOR_DEFAULT_STATE, shots }), /Invalid calculator/)
+  }
 })

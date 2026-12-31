@@ -306,6 +306,7 @@ export function buildCalculatorCatalog(rows = SNAPSHOT_CALCULATOR_ROWS) {
       apimart: row.apimart,
       rate,
       unit: row.unit,
+      durations: row.durations,
     })
   }
   const videos = Object.freeze(rows.filter((row) => row.unit === 'second').map(toEntry).filter(Boolean))
@@ -337,22 +338,29 @@ export const CALCULATOR_DEFAULT_STATE = Object.freeze({
   musicTracks: CALCULATOR_MUSIC_TRACKS,
 })
 
+export function calculatorInteger(value) {
+  const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value
+  if (!Number.isSafeInteger(number) || number < 1) throw new Error('Invalid calculator numeric inputs')
+  return number
+}
+
+export function calculatorSeconds(seconds, durations) {
+  return durations?.reduce((best, n) => Math.abs(n - seconds) < Math.abs(best - seconds) ? n : best) ?? seconds
+}
+
 export function computeCalculatorEstimate(input, catalog = CALCULATOR_CATALOG) {
-  const shots = Math.max(1, Math.min(120, Math.round(Number(input.shots))))
-  const secs = Math.max(1, Math.round(Number(input.secs)))
-  const takes = Math.max(1, Math.round(Number(input.takes)))
-  if (!Number.isFinite(shots) || !Number.isFinite(secs) || !Number.isFinite(takes)) {
-    throw new Error('Invalid calculator numeric inputs')
-  }
+  const shots = calculatorInteger(input.shots)
+  const takes = calculatorInteger(input.takes)
   const video = catalog.videos.find((item) => item.id === input.video)
   if (!video) throw new Error(`Unknown calculator video model: ${input.video}`)
+  const secs = calculatorSeconds(calculatorInteger(input.secs), video.durations)
   let image = null
   if (input.image && input.image !== 'none') {
     image = catalog.images.find((item) => item.id === input.image)
     if (!image) throw new Error(`Unknown calculator image model: ${input.image}`)
   }
   const useMusic = Boolean(input.music && catalog.music)
-  const musicTracks = useMusic ? Math.max(1, Math.round(Number(input.musicTracks ?? CALCULATOR_MUSIC_TRACKS))) : 0
+  const musicTracks = useMusic ? calculatorInteger(input.musicTracks ?? CALCULATOR_MUSIC_TRACKS) : 0
   const videoCost = shots * secs * takes * video.rate
   const imageCost = image ? shots * takes * image.rate : 0
   const musicCost = useMusic ? musicTracks * catalog.music.rate : 0
@@ -513,7 +521,7 @@ export function calculatorClientData(locale, catalog = CALCULATOR_CATALOG) {
     locale,
     defaults: CALCULATOR_DEFAULT_STATE,
     presets: CALCULATOR_PRESETS.map((p) => ({ id: p.id, shots: p.shots, secs: p.secs })),
-    videos: catalog.videos.map((v) => ({ id: v.id, rate: v.rate })),
+    videos: catalog.videos.map(({ id, rate, durations }) => ({ id, rate, durations })),
     images: [
       ...catalog.images.map((v) => ({ id: v.id, rate: v.rate })),
       { id: 'none', rate: 0 },
@@ -535,11 +543,11 @@ export function renderPriceCalculator(locale, { catalog = CALCULATOR_CATALOG, st
   const estimate = computeCalculatorEstimate(resolvedState, catalog)
   const durationLabel = formatCalculatorDuration(estimate.seconds, locale)
   const presetButtons = CALCULATOR_PRESETS.map((p) => {
-    const active = resolvedState.preset === p.id
+    const active = (estimate.secs === resolvedState.secs ? resolvedState.preset : 'custom') === p.id
     return `<button class="calc-chip${active ? ' is-active' : ''}" type="button" data-calc-preset="${escapeHtml(p.id)}"${p.shots ? ` data-shots="${p.shots}" data-secs="${p.secs}"` : ''} aria-pressed="${active ? 'true' : 'false'}">${escapeHtml(p.label[locale])}</button>`
   }).join('')
-  const secButtons = [5, 10].map((n) => {
-    const active = resolvedState.secs === n
+  const secButtons = estimate.video.durations.map((n) => {
+    const active = estimate.secs === n
     return `<button class="calc-chip${active ? ' is-active' : ''}" type="button" data-calc-secs="${n}" aria-pressed="${active ? 'true' : 'false'}">${n}${escapeHtml(copy.secsSuffix)}</button>`
   }).join('')
   const takeButtons = [1, 2, 3].map((n) => {
@@ -587,7 +595,7 @@ export function renderPriceCalculator(locale, { catalog = CALCULATOR_CATALOG, st
         </div>
         <div class="calc-param">
           <span class="calc-label">${escapeHtml(copy.secsLabel)}</span>
-          <div class="calc-chips">${secButtons}</div>
+          <div class="calc-chips" data-calc-durations>${secButtons}</div>
         </div>
         <div class="calc-param">
           <span class="calc-label">${escapeHtml(copy.takesLabel)}</span>

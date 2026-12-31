@@ -56,7 +56,7 @@ export function pendingSuspenseBoundaryCount(container: Element): number | null 
  * 画布图加载失败、超时也算没画出来：露出来的是报错占位，不是这一格要给人看的样子。
  */
 export async function missingPictures(): Promise<string[]> {
-  const loading = [...document.images].filter((image) => !image.complete && image.loading !== 'lazy')
+  const loading = [...document.images].filter((image) => image.complete ? !(image.naturalWidth > 0) : image.loading !== 'lazy')
   const waiting = [...document.querySelectorAll('[data-node-media-state]:not([data-node-media-state="ready"])')]
   const visible = await Promise.all(waiting.map((anchor) => new Promise<boolean>((resolve) => {
     const stop = observeDeferredNodeMediaVisibility(anchor, (seen) => { resolve(seen); queueMicrotask(() => stop()) })
@@ -69,4 +69,17 @@ export async function missingPictures(): Promise<string[]> {
     }),
     ...loading.map((image) => image.src.slice(-80)),
   ]
+}
+
+export function contactSheetReady(states: readonly { id: string }[], frames: ReadonlyMap<string, HTMLIFrameElement>) {
+  let ready = true
+  for (const { id } of states) {
+    try {
+      const child = frames.get(id)?.contentWindow as (Window & { __designLabReady?: boolean }) | null
+      if (child?.__designLabReady !== true) ready = false
+    } catch (error) {
+      throw new Error(`Design lab frame ${id}: ${String(error)}`, { cause: error })
+    }
+  }
+  return ready
 }

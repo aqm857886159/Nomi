@@ -118,7 +118,7 @@ export function resolveTimelineShortcut(input: TimelineShortcutInput, context: S
 }
 
 const KEY_GLYPHS: Record<string, string> = {
-  arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', space: 'Space', home: 'Home', end: 'End', backspace: '⌫', escape: 'Esc', '-': '−', '=': '＋', 'shift+<': '<', 'shift+>': '>',
+  arrowleft: '←', arrowright: '→', arrowup: '↑', arrowdown: '↓', space: 'Space', home: 'Home', end: 'End', delete: 'Delete', escape: 'Esc', '-': '−', '=': '＋', 'shift+<': '<', 'shift+>': '>',
 }
 
 function chordLabel(chord: string, platform: string): string {
@@ -127,12 +127,14 @@ function chordLabel(chord: string, platform: string): string {
   const parts = chord.split('+')
   const name = parts.pop() as string
   const held = [parts.includes('alt') && platformAltGlyph(platform), parts.includes('shift') && platformShiftKey(platform), parts.includes('mod') && mod].filter(Boolean)
-  return [...held, KEY_GLYPHS[name] ?? name.toUpperCase()].join(mod === '⌘' ? '' : '+')
+  return [...held, name === 'backspace' ? (mod === '⌘' ? '⌫' : 'Backspace') : KEY_GLYPHS[name] ?? name.toUpperCase()].join(mod === '⌘' ? '' : '+')
 }
 
 /** 某一行的键名，如 `⇧Z / 0`。 */
 export function timelineKeyLabel(row: string, platform: string = navigator.platform): string {
-  return BINDINGS.filter((binding) => binding.row === row && binding.keys[0] !== 'escape').flatMap((binding) => binding.keys).map((chord) => chordLabel(chord, platform)).join(' / ')
+  return BINDING_LIST.filter((binding) => binding.row === row && binding.keys[0] !== 'escape').flatMap(({ keys, also }) =>
+    platformModifier(platform) !== '⌘' && keys[0].endsWith('backspace') ? [...(also ?? []), ...keys] : keys,
+  ).map((chord) => chordLabel(chord, platform)).join(' / ')
 }
 
 export const TIMELINE_SHORTCUT_ROWS: readonly string[] = [...new Set(BINDINGS.map((binding) => binding.row))]

@@ -174,6 +174,9 @@ describe('剪映 keys', () => {
   })
 
   it('writes every help row and hint from the same table', () => {
+    expect(timelineKeyLabel('delete', 'MacIntel')).toBe('⌫')
+    expect(timelineKeyLabel('delete', 'Win32').split(' / ')).toEqual(['Delete', 'Backspace'])
+    expect(timelineKeyLabel('deleteKeepGap', 'Win32').split(' / ')).toEqual(['Shift+Delete', 'Shift+Backspace'])
     expect(timelineKeyLabel('splitAtPlayhead', 'MacIntel')).toBe('⌘B')
     expect(timelineKeyLabel('splitAtPlayhead', 'Win32')).toBe('Ctrl+B')
     expect(timelineKeyLabel('fullscreen', 'MacIntel')).toBe('⇧⌘F')

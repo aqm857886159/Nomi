@@ -1,4 +1,5 @@
 export const zhAgentResident = {
+  canvasSummary: '已选 {{count}} 个 · 先发送前 {{limit}} 个的摘要，其余可按需读取',
   aria: 'Nomi Agent 工作区',
   newThread: '新对话',
   interruptReply: '切换对话会中断这次回复',
@@ -209,6 +210,7 @@ export const zhAgentResident = {
 } as const
 
 export const enAgentResident = {
+  canvasSummary: '{{count}} selected · Summaries of the first {{limit}} sent initially. More available on request.',
   aria: 'Nomi Agent workspace',
   newThread: 'New conversation',
   interruptReply: 'Switching chats will stop the current reply',

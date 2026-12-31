@@ -222,7 +222,7 @@ function CatChip({ active, label, onClick }: { active: boolean; label: string; o
  * 2026-08-11：缺件**不再死拦**（用户原话「comfyui 文件是否缺失不做强制检测」）。缺什么照列，
  * 但按钮走 resolvePrecheckGateAction 的 arm→confirm 二次确认——与 manual 接入、预置模板区同一份门槛（P1）。
  */
-function TemplateDetailBlock({
+export function TemplateDetailBlock({
   entry, detail, busy, onEnable,
 }: {
   entry: TemplateEntry
@@ -270,8 +270,14 @@ function TemplateDetailBlock({
           <code className="flex-1 min-w-0 truncate font-mono text-nomi-ink-60" title={m.value}>{m.value}</code>
         </div>
       ))}
-      {missingFiles.length > 5 ? (
-        <span className="text-micro text-nomi-ink-30">{t('onboardingProviders.comfyTemplates.moreMissing', { rest: missingFiles.length - 5 })}</span>
+      {missingFiles.length > 5 || missingNodes.length > 3 ? (
+        <details className="text-micro text-nomi-ink-60">
+          <summary className="cursor-pointer">{t('onboardingProviders.comfyTemplates.allMissing', { nodes: missingNodes.length, files: missingFiles.length })}</summary>
+          <ul className="max-h-44 overflow-y-auto break-all">
+            {missingNodes.map(node => <li key={node}>{node}</li>)}
+            {missingFiles.map((m, i) => <li key={i}><code>{m.classType} · {m.inputKey} · {m.value}</code></li>)}
+          </ul>
+        </details>
       ) : null}
       {ready ? (
         <div className="flex items-center gap-1.5 text-micro text-workbench-success">

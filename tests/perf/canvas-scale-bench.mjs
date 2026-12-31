@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from 'node:child_process'
 import { currentPerfMachine, quantile as crossRoundQuantile } from '../../scripts/perf-scenarios-lib.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 /**
@@ -158,6 +159,7 @@ const extraProjects = Math.max(0, Number(argValue('--extra-projects', '0')))
 const diagOut = argValue('--diag-out', '')
 const withProfile = hasArg('--profile')
 const label = argValue('--label', 'run')
+const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
 const outPath = path.resolve(argValue('--out', path.join(repoRoot, 'tests/perf/results', `canvas-scale-${label}.json`)))
 
 const sleep = (page, ms) => page.waitForTimeout(ms)
@@ -1448,7 +1450,7 @@ async function main() {
           error: completeness.reason,
         })
       }
-      fs.writeFileSync(outPath, JSON.stringify({ label, machine, machineDetails, ...zoomMeta, generatedAt: new Date().toISOString(), scales, scenarios, runs, results }, null, 2))
+      fs.writeFileSync(outPath, JSON.stringify({ label, commit, machine, machineDetails, ...zoomMeta, generatedAt: new Date().toISOString(), scales, scenarios, runs, results }, null, 2))
     }
   }
   console.log(`\n结果写入 ${outPath}`)

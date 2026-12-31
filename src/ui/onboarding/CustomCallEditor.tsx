@@ -543,25 +543,7 @@ export function CustomCallEditor({
                   </div>
                 ) : null}
                 {test.ok && test.assets.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {test.assets.slice(0, 4).map((asset, i) =>
-                      /^data:image|\.(png|jpe?g|webp)(\?|$)/i.test(asset) || asset.startsWith('data:image') ? (
-                        <img
-                          key={i}
-                          src={asset}
-                          alt=""
-                          className="h-16 w-16 rounded-nomi-sm border border-nomi-line object-cover"
-                        />
-                      ) : (
-                        <span
-                          key={i}
-                          className="max-w-full truncate rounded-nomi-sm bg-nomi-ink-05 px-2 py-1 font-nomi-mono text-micro text-nomi-ink-60"
-                        >
-                          {asset}
-                        </span>
-                      ),
-                    )}
-                  </div>
+                  <TestAssets assets={test.assets} />
                 ) : null}
                 {test.transcript?.length === 0 ? (
                   <div className="text-micro text-nomi-ink-40">{t('onboardingProviders.customCall.transcriptEmpty')}</div>
@@ -751,5 +733,39 @@ export function CustomCallEditor({
     >
       {content}
     </DesignModal>
+  )
+}
+
+export function TestAssets({ assets }: { assets: readonly string[] }) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = React.useState(false)
+  const preview = 4
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2 max-h-64 overflow-y-auto">
+        {(expanded ? assets : assets.slice(0, preview)).map((asset, i) =>
+          /^data:image|\.(png|jpe?g|webp)(\?|$)/i.test(asset) || asset.startsWith('data:image') ? (
+            <img
+              key={i}
+              src={asset}
+              alt=""
+              className="h-16 w-16 rounded-nomi-sm border border-nomi-line object-cover"
+            />
+          ) : (
+            <span
+              key={i}
+              className="max-w-full break-all rounded-nomi-sm bg-nomi-ink-05 px-2 py-1 font-nomi-mono text-micro text-nomi-ink-60"
+            >
+              {asset}
+            </span>
+          ),
+        )}
+      </div>
+      {assets.length > preview && (
+        <WorkbenchButton variant="text" size="sm" aria-expanded={expanded} className="self-start text-caption text-nomi-accent" onClick={() => setExpanded(!expanded)}>
+          {expanded ? t('onboardingProviders.customCall.collapseAssets') : t('onboardingProviders.customCall.moreAssets', { rest: assets.length - preview })}
+        </WorkbenchButton>
+      )}
+    </div>
   )
 }

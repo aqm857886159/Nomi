@@ -19,7 +19,7 @@ import { canvasImageSourceOf, canvasVideoPosterOf } from '../../generationCanvas
 import type { CanvasVersionChoice } from '../../generationCanvas/agent/canvasVersionFocus'
 import { createStore } from 'zustand/vanilla'
 
-export const MAX_RESIDENT_CANVAS_SELECTION = 12
+export const RESIDENT_CANVAS_SUMMARY_SIZE = 12
 
 export type ResidentCanvasOmissions = Readonly<{ selection: readonly string[]; ids: ReadonlySet<string> }>
 type CanvasOptions = Readonly<{
@@ -281,11 +281,15 @@ export function resolveResidentSelection(input: ResidentContextCaptureInput): Re
   }
 
   const canvasSelected = selectCanvas(input.canvas)
-  const canvasNodeIds = canvasSelected.filter(({ member }) => !member.deleted).map(({ id }) => id)
-  for (const { id: nodeId, node, member } of canvasSelected) {
-    if (member.deleted) continue
-    if (handles.length >= MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES) break
-    const nodeSubtitle = optionalHandleText(node.subtitle) ?? optionalHandleText(node.kind)
+  const available = canvasSelected.filter(({ member }) => !member.deleted)
+  // Admission requires an exact subject handle for every target. Keep all chips selected.
+  const subjects = available.slice(0, RESIDENT_CANVAS_SUMMARY_SIZE)
+  const canvasNodeIds = subjects.map(({ id }) => id)
+  const summarized = available.length > subjects.length
+  for (const { id: nodeId, node, member } of subjects) {
+    const nodeSubtitle = summarized && nodeId === canvasNodeIds[0]
+      ? `${available.length} selected; first ${subjects.length} shown. Use look_at_canvas for more details. Verify the selection before acting.`
+      : optionalHandleText(node.subtitle) ?? optionalHandleText(node.kind)
     handles.push({
       id: `canvas-node:${nodeId}`,
       kind: 'canvasNode',
@@ -295,7 +299,7 @@ export function resolveResidentSelection(input: ResidentContextCaptureInput): Re
       // Each handle names only its own nodeId (O(N) wire size, not O(N^2) copies of canvasNodeIds).
       locator: { type: 'canvasSelection', nodeIds: [nodeId] },
       display: {
-        title: member.title,
+        title: summarized ? member.title.slice(0, 64) : member.title,
         ...(nodeSubtitle ? { subtitle: nodeSubtitle } : {}),
         ...(nonEmpty(node.posterUrl) ? { posterUrl: node.posterUrl.trim() } : {}),
       },

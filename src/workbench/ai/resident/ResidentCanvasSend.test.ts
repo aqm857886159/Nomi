@@ -1,5 +1,6 @@
 import { focusCanvasVersion } from '../../generationCanvas/agent/canvasVersionFocus'
 import React from 'react'
+import { formatAgentContextSnapshot } from '../../../../electron/shared/agentContextSnapshot'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LaneComposerContext } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -186,16 +187,13 @@ describe('the visible canvas subject reaches the lane', () => {
     expect(sent().target).toEqual({ kind: 'canvas', nodeIds: [] })
   })
 
-  it('blocks 13 before taking the draft, then sends all 12 only after explicit removal', async () => {
-    const nodes = Array.from({ length: 13 }, (_, n) => fixture(`n${n}`))
+  it('admits a large selection without removing chips and tells the model how to read the rest', async () => {
+    const nodes = Array.from({ length: 15 }, (_, n) => fixture(`gen-v2-image-2345678901234567-${n}`))
     const ids = nodes.map(node => node.id)
     canvas.setState({ nodes, selectedNodeIds: ids })
-    const visible = draw()
-    expect(await send()).toBe(false)
-    expect(lane.say).not.toHaveBeenCalled()
-    expect(useWorkbenchStore.getState().projectAgentDraft).toBe('Brighten this')
-    visible.slice(12).forEach(chip => chip.onRemove())
+    expect(draw()).toHaveLength(15)
     expect(await send()).toBe(true)
+    expect(formatAgentContextSnapshot(sent().contextSnapshot)).toContain('15 selected; first 12 shown. Use look_at_canvas')
     expect(sent().target).toEqual({ kind: 'canvas', nodeIds: ids.slice(0, 12) })
     expect(subjects()?.map(handle => handle.targetId)).toEqual(ids.slice(0, 12))
     expect(canvas.getState().selectedNodeIds).toEqual(ids)

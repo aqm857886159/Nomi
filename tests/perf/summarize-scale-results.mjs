@@ -27,8 +27,26 @@ const SCENARIO_ORDER = [
 ]
 const SCALE_ORDER = ['I60', 'I150', 'I200', 'I200E400', 'I200STAR60', 'I300', 'I600', 'S', 'M', 'L', 'XL']
 
-const payloads = files.map((file) => JSON.parse(fs.readFileSync(file, 'utf8')))
-const { machine, rows, profiles } = mergeScaleResultPayloads(payloads)
+const groups = new Map()
+for (const file of files) {
+  const payload = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const batch = payload.batchId ?? payload.batch ?? payload.experiment ?? payload.label
+  const commit = payload.commit ?? payload.gitCommit ?? payload.sha
+  const { machine, machineDetails } = payload
+  // Legacy reports cannot prove a shared baseline without provenance.
+  const key = JSON.stringify({ batch, commit, machine, machineDetails,
+    source: batch && commit && (machine || machineDetails) ? undefined : file })
+  if (!groups.has(key)) groups.set(key, [])
+  groups.get(key).push({ ...payload, results: payload.results.map(row => ({ ...row, sourceFile: file })) })
+}
+for (const [key, payloads] of groups) {
+  console.log(`\n## ${key}`)
+  printGroup(payloads)
+}
+
+function printGroup(payloads) {
+const { machine, rows } = mergeScaleResultPayloads(payloads)
+const profiles = rows.filter(row => row.profileTop?.length)
 const variantRank = (variant) => (variant === 'default' ? '' : String(variant || ''))
 const compareRows = (a, b) => (SCENARIO_ORDER.indexOf(a.scenario) - SCENARIO_ORDER.indexOf(b.scenario))
   || (SCALE_ORDER.indexOf(a.scale) - SCALE_ORDER.indexOf(b.scale))
@@ -48,20 +66,20 @@ const perSecond = (value, elapsedMs) => fmt1((value || 0) / (elapsedMs / 1000))
 
 console.log(`机器：${machine?.cpuModel} · ${machine?.cpus} 核 · ${machine?.memoryGb} GB · ${machine?.platform} · ${machine?.build}\n`)
 
-console.log('| 场景 | 规模 | 节点 | 选中 | zoom | 挂载节点 | 可见边 | 边重渲 | 测量次数 | fps | p50 ms | 跨轮中位(p95) ms | 单轮 p95 ms | 最长帧 ms | JS/其它忙 ms | 长任务 次/最长ms | load |')
-console.log(`|${'---|'.repeat(17)}`)
+console.log('| 场景 | 规模 | 节点 | 选中 | zoom | 挂载节点 | 可见边 | 边重渲 | 测量次数 | fps | p50 ms | 跨轮中位(p95) ms | 单轮 p95 ms | 最长帧 ms | JS/其它忙 ms | 长任务 次/最长ms | load | 来源文件 |')
+console.log(`|${'---|'.repeat(18)}`)
 for (const row of rows) {
   const perRound = Array.isArray(row.perRoundFrameGapP95) ? row.perRoundFrameGapP95.join('/') : '—'
-  console.log(`| \`${row.scenario}\` | ${formatScaleLabel(row)} | ${row.nodes} | ${row.selected ?? '—'} | ${row.viewport?.zoom ?? '—'} | ${row.mountedNodes ?? row.viewport?.mountedNodes ?? '—'} | ${row.visibleEdges ?? '—'} | ${row.edgeRerenders ?? '—'} | ${row.measurementCount ?? '—'} | ${row.fps} | ${row.frameP50Ms} | ${row.crossRoundMedianFrameGapP95 ?? row.frameP95Ms} | ${perRound} | ${row.frameMaxMs} | ${row.jsMs ?? '—'}/${row.mainThreadOtherMs ?? '—'} | ${row.longTasks}/${row.longTaskMaxMs} | ${row.loadAvg1} |`)
+  console.log(`| \`${row.scenario}\` | ${formatScaleLabel(row)} | ${row.nodes} | ${row.selected ?? '—'} | ${row.viewport?.zoom ?? '—'} | ${row.mountedNodes ?? row.viewport?.mountedNodes ?? '—'} | ${row.visibleEdges ?? '—'} | ${row.edgeRerenders ?? '—'} | ${row.measurementCount ?? '—'} | ${row.fps} | ${row.frameP50Ms} | ${row.crossRoundMedianFrameGapP95 ?? row.frameP95Ms} | ${perRound} | ${row.frameMaxMs} | ${row.jsMs ?? '—'}/${row.mainThreadOtherMs ?? '—'} | ${row.longTasks}/${row.longTaskMaxMs} | ${row.loadAvg1} | ${row.sourceFile} |`)
 }
 
-console.log('\n| 场景 | 规模 | 窗口 s | 主线程忙 % | script ms/s | style ms/s | layout ms/s | 布局次/s | 每次 flush 触碰节点 | 每次 flush DOM 变更 | heap MB |')
-console.log(`|${'---|'.repeat(11)}`)
+console.log('\n| 场景 | 规模 | 窗口 s | 主线程忙 % | script ms/s | style ms/s | layout ms/s | 布局次/s | 每次 flush 触碰节点 | 每次 flush DOM 变更 | heap MB | 来源文件 |')
+console.log(`|${'---|'.repeat(12)}`)
 for (const row of rows) {
   const sample = representative(row)
   const elapsed = sample.elapsedMs
   const flushes = Math.max(1, sample.domFlushes)
-  console.log(`| \`${row.scenario}\` | ${formatScaleLabel(row)} | ${fmt1(elapsed / 1000)} | ${fmt1((sample.cdpTaskMs || 0) / elapsed * 100)}% | ${perSecond(sample.cdpScriptMs, elapsed)} | ${perSecond(sample.cdpStyleMs, elapsed)} | ${perSecond(sample.cdpLayoutMs, elapsed)} | ${perSecond(sample.cdpLayoutCount, elapsed)} | ${fmt1(sample.nodeStyleWrites / flushes)} | ${fmt1(sample.subtreeMutations / flushes)} | ${sample.jsHeapMb} |`)
+  console.log(`| \`${row.scenario}\` | ${formatScaleLabel(row)} | ${fmt1(elapsed / 1000)} | ${fmt1((sample.cdpTaskMs || 0) / elapsed * 100)}% | ${perSecond(sample.cdpScriptMs, elapsed)} | ${perSecond(sample.cdpStyleMs, elapsed)} | ${perSecond(sample.cdpLayoutMs, elapsed)} | ${perSecond(sample.cdpLayoutCount, elapsed)} | ${fmt1(sample.nodeStyleWrites / flushes)} | ${fmt1(sample.subtreeMutations / flushes)} | ${sample.jsHeapMb} | ${row.sourceFile} |`)
 }
 
 const control = new Map()
@@ -75,8 +93,8 @@ for (const row of rows) {
     perSecond(sample.cdpLayoutCount, sample.elapsedMs),
   ])
 }
-console.log('\n| 场景 | 规模 | p50 ×对照 | script/s ×对照 | style/s ×对照 | 布局次/s ×对照 |')
-console.log(`|${'---|'.repeat(6)}`)
+console.log('\n| 场景 | 规模 | p50 ×对照 | script/s ×对照 | style/s ×对照 | 布局次/s ×对照 | 来源文件 |')
+console.log(`|${'---|'.repeat(7)}`)
 for (const row of rows) {
   const base = control.get(`${row.scale}::${row.variant || 'default'}`) || control.get(`${row.scale}::default`)
   if (!base) continue
@@ -87,7 +105,7 @@ for (const row of rows) {
     perSecond(sample.cdpStyleMs, sample.elapsedMs),
     perSecond(sample.cdpLayoutCount, sample.elapsedMs),
   ]
-  console.log(`| \`${row.scenario}\` | ${formatScaleLabel(row)} | ${values.map((value, index) => Number(base[index]) ? `${fmt1(Number(value) / Number(base[index]))}×` : '—').join(' | ')} |`)
+  console.log(`| \`${row.scenario}\` | ${formatScaleLabel(row)} | ${values.map((value, index) => Number(base[index]) ? `${fmt1(Number(value) / Number(base[index]))}×` : '—').join(' | ')} | ${row.sourceFile} |`)
 }
 
 // ── 表 4：一帧的账本 ───────────────────────────────────────────────────────────
@@ -95,8 +113,8 @@ for (const row of rows) {
 // 「其它忙」= TaskDuration − script − style − layout：绘制、合成、事件派发、图片解码派发
 // 与浏览器内部工作都落在这一格，CDP 不再往下分，所以它**不能**被读成某一项的耗时。
 // 「空闲」= 帧预算(1000/fps) − 每帧忙：它是留给下一次输入的余量，塌到 0 就是手感上的「拖不动」。
-console.log('\n| 场景 | 规模 | fps | 帧预算 ms | script ms/帧 | style ms/帧 | layout ms/帧 | 其它忙 ms/帧 | 空闲 ms/帧 | DOM 刷新/帧 | 重渲染实例/刷 | DOM 变更/帧 | style 写/帧 |')
-console.log(`|${'---|'.repeat(13)}`)
+console.log('\n| 场景 | 规模 | fps | 帧预算 ms | script ms/帧 | style ms/帧 | layout ms/帧 | 其它忙 ms/帧 | 空闲 ms/帧 | DOM 刷新/帧 | 重渲染实例/刷 | DOM 变更/帧 | style 写/帧 | 来源文件 |')
+console.log(`|${'---|'.repeat(14)}`)
 for (const row of rows) {
   const sample = representative(row)
   const frames = Math.max(1, sample.frames)
@@ -105,7 +123,7 @@ for (const row of rows) {
   const style = (sample.cdpStyleMs || 0) / frames
   const layout = (sample.cdpLayoutMs || 0) / frames
   const budget = 1000 / row.fps
-  console.log(`| \`${row.scenario}\` | ${formatScaleLabel(row)} | ${row.fps} | ${fmt1(budget)} | ${fmt1(script)} | ${fmt1(style)} | ${fmt1(layout)} | ${fmt1(Math.max(0, busy - script - style - layout))} | ${fmt1(Math.max(0, budget - busy))} | ${fmt1(sample.domFlushes / frames)} | ${fmt1(sample.medianTouchedPerFlush)} | ${fmt1(sample.subtreeMutations / frames)} | ${fmt1(sample.nodeStyleWrites / frames)} |`)
+  console.log(`| \`${row.scenario}\` | ${formatScaleLabel(row)} | ${row.fps} | ${fmt1(budget)} | ${fmt1(script)} | ${fmt1(style)} | ${fmt1(layout)} | ${fmt1(Math.max(0, busy - script - style - layout))} | ${fmt1(Math.max(0, budget - busy))} | ${fmt1(sample.domFlushes / frames)} | ${fmt1(sample.medianTouchedPerFlush)} | ${fmt1(sample.subtreeMutations / frames)} | ${fmt1(sample.nodeStyleWrites / frames)} | ${row.sourceFile} |`)
 }
 
 // ── 表 5：script 那一格里是谁（只有带 --profile 的采样有） ─────────────────────
@@ -124,8 +142,8 @@ const BUCKETS = [
 ]
 const profiled = profiles.sort(compareRows)
 if (profiled.length) {
-  console.log('\n| 场景 | 规模 | (idle) | (program) | react-vendor | state-vendor | index 主块 | 画布块 | GC | DOM API/其它 | 点名合计（下界） |')
-  console.log(`|${'---|'.repeat(11)}`)
+  console.log('\n| 场景 | 规模 | (idle) | (program) | react-vendor | state-vendor | index 主块 | 画布块 | GC | DOM API/其它 | 点名合计（下界） | 来源文件 |')
+  console.log(`|${'---|'.repeat(12)}`)
   for (const row of profiled) {
     const totals = new Map(BUCKETS.map(([name]) => [name, 0]))
     let other = 0
@@ -136,6 +154,7 @@ if (profiled.length) {
     }
     const named = BUCKETS.filter(([name]) => name !== '(idle)' && name !== '(program)')
       .reduce((sum, [name]) => sum + totals.get(name), 0) + other
-    console.log(`| \`${row.scenario}\` | ${formatScaleLabel(row)} | ${BUCKETS.map(([name]) => `${fmt1(totals.get(name))}%`).join(' | ')} | ${fmt1(other)}% | ${fmt1(named)}% |`)
+    console.log(`| \`${row.scenario}\` | ${formatScaleLabel(row)} | ${BUCKETS.map(([name]) => `${fmt1(totals.get(name))}%`).join(' | ')} | ${fmt1(other)}% | ${fmt1(named)}% | ${row.sourceFile} |`)
   }
+}
 }

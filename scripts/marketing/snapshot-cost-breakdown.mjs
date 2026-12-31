@@ -2,6 +2,7 @@
 // 供 /tools/ai-video-cost-calculator 与 /en/tools/ai-video-cost-calculator 渲染，并向
 // scripts/marketing/prices.mjs 与 scripts/check-site-pricing.mjs 导出唯一单价集合与核对日期。
 // 当数据引入：文档站会把这个文件打包挪位置，按文件路径去读会找不着。
+import siteData from '../../marketing/data/site-data.json' with { type: 'json' }
 import rawSnapshot from '../../electron/catalog/priceSnapshot.json' with { type: 'json' }
 
 const apimart = rawSnapshot.vendors?.apimart
@@ -179,12 +180,26 @@ const EXTRA_CALCULATOR_SPECS = Object.freeze([
   },
 ])
 
+function videoDurations(slug) {
+  const facts = siteData.models.find(model => model.slug === slug)?.facts
+  const fixed = facts?.fixedDurationByVendor?.apimart
+  const range = facts?.durationByVendor?.apimart ?? facts?.durationSeconds
+  const seconds = fixed != null ? [fixed] : range?.options ??
+    Array.from({ length: range?.max - range?.min + 1 }, (_, i) => range.min + i)
+  const durations = [...new Set(seconds.map(Number))].sort((a, b) => a - b)
+  if (!durations.length || durations.some(n => !Number.isSafeInteger(n) || n <= 0)) {
+    throw new Error(`Missing APIMart duration capability for ${slug}`)
+  }
+  return Object.freeze(durations)
+}
+
 export const SNAPSHOT_CALCULATOR_ROWS = Object.freeze([
   ...TIER_SPECS.map((spec) => Object.freeze({
     id: spec.id,
     slug: spec.slug,
     label: spec.label,
     apimart: formatRateUsd(readRate(spec.modelId, spec.tier)),
+    durations: videoDurations(spec.slug),
     unit: 'second',
   })),
   ...EXTRA_CALCULATOR_SPECS.map((spec) => Object.freeze({
@@ -192,6 +207,7 @@ export const SNAPSHOT_CALCULATOR_ROWS = Object.freeze([
     slug: spec.slug,
     label: spec.label,
     apimart: formatRateUsd(readRate(spec.modelId, spec.tier)),
+    ...(spec.unit === 'second' ? { durations: videoDurations(spec.slug) } : {}),
     unit: spec.unit,
   })),
 ])

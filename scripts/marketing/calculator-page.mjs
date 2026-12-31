@@ -8,6 +8,8 @@ import { buildMetadata } from './metadata.mjs'
 import {
   CALCULATOR_CHECKED,
   calculatorClientData,
+  calculatorInteger,
+  calculatorSeconds,
   formatCalculatorDuration,
   renderAdCostBreakdown,
   renderPriceCalculator,
@@ -132,7 +134,10 @@ export function calculatorClientJs(locale) {
   const cfg = ${JSON.stringify(data)}
   const zh = cfg.locale === 'zh-CN'
   const formatDuration = ${formatCalculatorDuration.toString()}
-  const videoRates = new Map(cfg.videos.map((v) => [v.id, v.rate]))
+  const integer = ${calculatorInteger.toString()}
+  const secondsFor = ${calculatorSeconds.toString()}
+  const videos = new Map(cfg.videos.map(v => [v.id, v]))
+  const durationGroup = root.querySelector('[data-calc-durations]')
   const imageRates = new Map(cfg.images.map((v) => [v.id, v.rate]))
   const state = Object.assign({}, cfg.defaults)
   const shotsEl = root.querySelector('[data-calc-shots]')
@@ -149,7 +154,23 @@ export function calculatorClientJs(locale) {
     })
   }
   const render = () => {
-    const videoRate = videoRates.get(state.video)
+    const { rate: videoRate, durations } = videos.get(state.video)
+    const secs = secondsFor(state.secs, durations)
+    if (secs !== state.secs) state.preset = 'custom'
+    state.secs = secs
+    if (durationGroup.dataset.model !== state.video) {
+      durationGroup.dataset.model = state.video
+      durationGroup.replaceChildren(...durations.map(n => {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'calc-chip'
+        button.dataset.calcSecs = String(n)
+        button.textContent = n + (zh ? ' 秒' : 's')
+        return button
+      }))
+    }
+    root.querySelector('[data-calc-plus]').disabled = state.shots === Number.MAX_SAFE_INTEGER
+    root.querySelector('[data-calc-minus]').disabled = state.shots === 1
     const imageRate = imageRates.get(state.image) ?? 0
     if (!Number.isFinite(videoRate)) return
     const videoCost = state.shots * state.secs * state.takes * videoRate
@@ -199,25 +220,27 @@ export function calculatorClientJs(locale) {
     state.preset = id
     const shots = Number(btn.getAttribute('data-shots'))
     const secs = Number(btn.getAttribute('data-secs'))
-    if (Number.isFinite(shots) && shots > 0) state.shots = shots
+    if (shots) state.shots = integer(shots)
     if (Number.isFinite(secs) && secs > 0) state.secs = secs
     render()
   }))
   root.querySelector('[data-calc-minus]')?.addEventListener('click', () => {
-    state.shots = Math.max(1, state.shots - 1)
+    state.shots = integer(state.shots - 1)
     state.preset = 'custom'
     render()
   })
   root.querySelector('[data-calc-plus]')?.addEventListener('click', () => {
-    state.shots = Math.min(120, state.shots + 1)
+    state.shots = integer(state.shots + 1)
     state.preset = 'custom'
     render()
   })
-  root.querySelectorAll('[data-calc-secs]').forEach((btn) => btn.addEventListener('click', () => {
-    state.secs = Number(btn.getAttribute('data-calc-secs'))
+  durationGroup.addEventListener('click', event => {
+    const button = event.target.closest('[data-calc-secs]')
+    if (!button) return
+    state.secs = integer(button.dataset.calcSecs)
     state.preset = 'custom'
     render()
-  }))
+  })
   root.querySelectorAll('[data-calc-takes]').forEach((btn) => btn.addEventListener('click', () => {
     state.takes = Number(btn.getAttribute('data-calc-takes'))
     render()

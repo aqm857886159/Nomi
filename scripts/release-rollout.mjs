@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import yaml from 'js-yaml'
 import { releaseManifest } from './prepare-release-showcase.mjs'
-import { GITHUB_RELEASES, LATEST_API_PATH, RELEASES_PATH, SITE } from './marketing/downloads.mjs'
+import { installers, GITHUB_RELEASES, LATEST_API_PATH, RELEASES_PATH, SITE } from './marketing/downloads.mjs'
 import { makeTempDir } from './_test-temp.mjs'
 import { execGhReadSync, execGhWriteSync, retryTransientSync } from './lib/transientRetry.mjs'
 
@@ -53,14 +53,36 @@ export function planMetadata(files, value, version, showcase) {
 function readFiles(dir) {
   return Object.fromEntries([...METADATA, 'SHA256SUMS.txt'].map(name => [name, fs.readFileSync(path.join(dir, name), 'utf8')]))
 }
+const stable = release => Number.isSafeInteger(release?.id) && release.id > 0 &&
+  release.draft === false && release.prerelease === false && /^v(0|[1-9]\d*)(\.(0|[1-9]\d*)){2}$/.test(release.tag_name)
+const lower = (a, b) => a.tag_name.localeCompare(b.tag_name, 'en', { numeric: true }) < 0
+
+function previousStable(api, release) {
+  let best
+  for (let page = 1; ; page++) {
+    const rows = api(`releases?per_page=100&page=${page}`,
+      '[.[] | {id,tag_name,draft,prerelease,assets:[.assets[] | select(.name | endswith(".dmg") or endswith(".exe")) | {name,state,size}]}]')
+    for (const row of rows) {
+      if (stable(row) && row.id !== release.id && lower(row, release) && (!best || lower(best, row))) best = row
+    }
+    if (rows.length < 100) return best
+  }
+}
+
+function requireInstallers(release) {
+  for (const { file } of Object.values(installers)) {
+    if (!release.assets?.some(asset => asset.name === file && asset.state === 'uploaded' && asset.size > 0)) {
+      throw new Error(`${release.tag_name} 缺少安装包 ${file}`)
+    }
+  }
+}
+
 export function planPause(release, previous, files) {
-  if (release.draft || release.prerelease) throw new Error('暂停只接受公开稳定发布')
-  const ver = tag => tag.match(/^v(\d+)\.(\d+)\.(\d+)$/)?.slice(1).map(Number)
-  const a = ver(release.tag_name), b = ver(previous?.tag_name ?? '')
-  const lower = a && b && a.some((n, i) => n > b[i] && a.slice(0, i).every((v, j) => v === b[j]))
-  if (!previous || previous.draft || previous.prerelease || !lower) throw new Error('暂停前必须有更低版本的公开稳定发布')
+  if (!stable(release)) throw new Error('暂停只接受公开稳定发布')
+  if (!stable(previous) || previous.id === release.id || !lower(previous, release)) throw new Error('暂停前必须有更低版本的公开稳定发布')
+  requireInstallers(previous)
   for (const name of METADATA) document(files[name], release.tag_name.slice(1))
-  return { prerelease: true, previous: previous.tag_name, files, changes: [{ name: release.tag_name, before: 'stable', after: 'prerelease（官网 latest 也回到上一稳定版）' }] }
+  return { prerelease: true, previous: previous.tag_name, previousId: previous.id, files, changes: [{ name: release.tag_name, before: 'stable', after: 'prerelease（官网 latest 也回到上一稳定版）' }] }
 }
 
 function ghCommand(args) {
@@ -99,17 +121,20 @@ export function runRollout(argv, { gh = ghCommand, log = console.log } = {}) {
     for (const name of names) download.push('--pattern', name)
     gh(download)
     const files = Object.fromEntries(names.map(name => [name, fs.readFileSync(path.join(temp, name), 'utf8')]))
-    const releases = action === 'pause' ? api('releases?per_page=100', '[.[] | {id,tag_name,draft,prerelease}]') : []
-    const previous = releases.find(r => r.id !== release.id && !r.draft && !r.prerelease)
+    const previous = action === 'pause' ? previousStable(api, release) : undefined
     const plan = action === 'pause' ? planPause(release, previous, files) : planMetadata(files, 100, tag.slice(1))
-    log(JSON.stringify({ action, repo, tag, changes: plan.changes, previous: plan.previous, apply: values.yes }, null, 2))
+    log(JSON.stringify({ action, repo, tag, changes: plan.changes, previous: plan.previous, previousId: plan.previousId, apply: values.yes }, null, 2))
     if (!values.yes) return plan
     // 防止计划与写入之间已有其他人暂停或发布；资产逐个替换不是事务，失败必须红退。
     const current = api(`releases/tags/${tag}`)
-    if (current.updated_at !== release.updated_at || current.prerelease || current.immutable !== release.immutable || api('releases/latest').id !== release.id) throw new Error('Release 状态已变化，请重新计划')
+    if (current.id !== release.id || current.tag_name !== tag || current.draft || current.updated_at !== release.updated_at || current.prerelease || current.immutable !== release.immutable || api('releases/latest').id !== release.id) throw new Error('Release 状态已变化，请重新计划')
     if (action === 'pause') {
       gh(['release', 'edit', tag, '--repo', repo, '--prerelease', '--latest=false'])
-      if (api(`releases/tags/${tag}`).prerelease !== true || api('releases/latest').id === release.id) throw new Error('暂停读回失败')
+      const paused = api(`releases/tags/${tag}`)
+      const latest = api('releases/latest')
+      if (paused.id !== release.id || paused.prerelease !== true || !stable(latest) ||
+          latest.id !== plan.previousId || latest.tag_name !== plan.previous) throw new Error('暂停读回失败')
+      requireInstallers(latest)
     } else {
       for (const [name, text] of Object.entries(plan.files)) fs.writeFileSync(path.join(temp, name), text)
       gh(['release', 'upload', tag, ...Object.keys(plan.files).map(name => path.join(temp, name)), '--repo', repo, '--clobber'])

@@ -5,7 +5,7 @@ import crypto from 'node:crypto'
 import test from 'node:test'
 import yaml from 'js-yaml'
 import { makeTempDir } from './_test-temp.mjs'
-import { LATEST_API_PATH, RELEASES_PATH, SITE } from './marketing/downloads.mjs'
+import { installers, LATEST_API_PATH, RELEASES_PATH, SITE } from './marketing/downloads.mjs'
 import { METADATA, percentage, planMetadata, planPause, rollout, runRollout } from './release-rollout.mjs'
 const sha = t => crypto.createHash('sha256').update(t).digest('hex')
 const matrix = { percentages: [20, 100], invalidPercentages: [undefined, '', 0, 101, -1, 1.5, '20x', 'NaN', '1e1'] }
@@ -31,11 +31,13 @@ for (const mutation of [files => delete files['latest-mac.yml'], files => files[
     assert.equal(fs.readFileSync(path.join(dir,'latest.yml'),'utf8'), files['latest.yml'])
   } finally { fs.rmSync(dir,{recursive:true,force:true}) }
 })
+const prior = { id: 1, tag_name: 'v1.2.2', draft: false, prerelease: false,
+  assets: Object.values(installers).map(({ file }) => ({ name: file, state: 'uploaded', size: 1 })) }
 test('pause preserves YAML and requests prerelease; missing previous stable is rejected', () => {
-  const files = fixture(20), r = {tag_name:'v1.2.3'}
-  assert.deepEqual(planPause(r,{tag_name:'v1.2.2'},files).files, files)
-  assert.equal(planPause(r,{tag_name:'v1.2.2'},files).prerelease,true)
-  for(const prev of [undefined,{tag_name:'v1.2.4'},{tag_name:'v1.2.2',prerelease:true}]) assert.throws(()=>planPause(r,prev,files))
+  const files = fixture(20), r = {...prior,id:2,tag_name:'v1.2.3'}
+  assert.deepEqual(planPause(r,prior,files).files, files)
+  assert.equal(planPause(r,prior,files).prerelease,true)
+  for(const prev of [undefined,{...prior,tag_name:'v1.2.4'},{...prior,prerelease:true},{...prior,assets:[]}]) assert.throws(()=>planPause(r,prev,files))
 })
 function remote() {
   const files=fixture(20), calls=[], release={id:2,tag_name:'v1.2.3',draft:false,prerelease:false,immutable:false,updated_at:'fixed'}
@@ -46,12 +48,12 @@ function remote() {
       const endpoint=args[1]
       if(endpoint.endsWith('immutable-releases')) return JSON.stringify({enabled:false})
       if(endpoint.endsWith('releases/latest')) return JSON.stringify(latest)
-      if(endpoint.includes('releases?')) { assert.ok(args.includes('--jq'),'project release list before it enters bounded stdout');return JSON.stringify([release,{id:1,tag_name:'v1.2.2'}]) }
+      if(endpoint.includes('releases?')) { assert.ok(args.includes('--jq'),'project release list before it enters bounded stdout');return JSON.stringify([release,prior]) }
       return JSON.stringify(release)
     }
     if(args[1]==='download') { const dir=args[args.indexOf('--dir')+1];for(const [n,t] of Object.entries(files))fs.writeFileSync(path.join(dir,n),t) }
     if(args[1]==='upload') for(const n of args.slice(3,args.indexOf('--repo')))files[path.basename(n)]=fs.readFileSync(n,'utf8')
-    if(args[1]==='edit'){release.prerelease=true;latest={id:1,tag_name:'v1.2.2'}}
+    if(args[1]==='edit'){release.prerelease=true;latest=prior}
     return ''
   }
   return {gh,calls,files,release}
@@ -105,4 +107,28 @@ test('release workflow uses the single metadata writer after validation and befo
   assert.ok(steps.indexOf(writers[0])>steps.findIndex(s=>s.name==='Prepare and checksum public assets'))
   assert.ok(steps.indexOf(writers[0])<steps.findIndex(s=>s.name==='Upload and verify the exact RC artifacts'))
   for(const step of steps.filter(s=>s!==writers[0]))assert.doesNotMatch(step.run??'',/stagingPercentage|(?:sed|python|node\s+-[ep])[^\n]*(?:latest|publish|\.yml)/)
+})
+
+test('pause searches all pages for the highest lower stable version', () => {
+  const r = remote()
+  const gh = args => {
+    if (args[1].includes('releases?')) {
+      return JSON.stringify(args[1].endsWith('&page=1')
+        ? [...Array(99).fill({ ...prior, tag_name: 'v1.2.10' }), { ...prior, tag_name: 'v1.1.99', id: 7 }]
+        : [prior, { ...prior, tag_name: 'v1.2.1', id: 8 }])
+    }
+    return r.gh(args)
+  }
+  const plan = runRollout(['pause', '--tag', 'v1.2.3'], { gh, log() {} })
+  assert.equal(plan.previous, prior.tag_name)
+  assert.equal(plan.previousId, prior.id)
+})
+
+test('pause rejects any other latest identity or incomplete download set', () => {
+  for (const change of [{ id: 9 }, { tag_name: 'v1.1.0' }, { assets: prior.assets.slice(1) }]) {
+    const r = remote()
+    const gh = args => r.release.prerelease && args[1].endsWith('releases/latest')
+      ? JSON.stringify({ ...prior, ...change }) : r.gh(args)
+    assert.throws(() => runRollout(['pause', '--tag', 'v1.2.3', '--yes'], { gh, log() {} }), /暂停读回失败|缺少安装包/)
+  }
 })

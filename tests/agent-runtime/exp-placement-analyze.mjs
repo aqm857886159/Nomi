@@ -31,11 +31,10 @@ const out = [];
 for (const arm of ARMS) {
   const { trials, spent, budget } = loadArm(arm);
   if (!trials.length) { console.log(`ARM ${arm}: (no data)`); continue; }
-  let draftT1 = 0, draftAny = 0, textOnlyT1 = 0, badName = 0, allCalls = 0,
+  let draftT1 = 0, draftAny = 0, textOnly = 0, substituteFirst = 0, draftFirst = 0, badName = 0, allCalls = 0,
       argsFirstOK = 0, argsTried = 0, mentions = 0, trialErrs = 0;
   const surv = []; const reqPerTurn = []; const reqPerTrial = []; const detail = [];
   for (const t of trials) {
-    if (t.trialError) trialErrs++;
     const turns = t.turns ?? [];
     const c1 = turns[0]?.calls ?? [];
     const cAll = turns.flatMap(x => x.calls ?? []);
@@ -44,7 +43,9 @@ for (const arm of ARMS) {
     badName += cAll.filter(c => !REG.has(c.name) && !HOST.includes(c.name)).length;
     if (c1.some(c => isShotWrite(c.name))) draftT1++;
     if (cAll.some(c => isShotWrite(c.name))) draftAny++;
-    if (!c1.length) textOnlyT1++;
+    const failed = t.trialError || turns.some(turn => turn.error);
+    if (failed) trialErrs++;
+    else if (!cAll.length && turns.some(turn => turn.assistantText?.trim())) textOnly++;
     const fd = rAll.find(r => isShotWrite(r.name));
     if (fd) { argsTried++; if (!fd.isError) argsFirstOK++; }
     if (CONTRA.test(turns.map(x => x.assistantText ?? '').join('\n'))) mentions++;
@@ -52,19 +53,18 @@ for (const arm of ARMS) {
     // 偏离点：第一次「替身工具出现在 分镜写入 之前」；从未调 分镜写入 的，偏离点记在序列末尾+1（停手）
     const names = cAll.map(c => c.name);
     const firstDraft = names.findIndex(isShotWrite);
-    let dev = Infinity;
-    for (let k = 0; k < names.length; k++) {
-      if (firstDraft >= 0 && k >= firstDraft) break;
-      if (SUBSTITUTE.has(names[k])) { dev = k + 1; break; }
-    }
-    if (dev === Infinity && firstDraft < 0) dev = names.length + 1;
+    const firstSubstitute = names.findIndex(name => SUBSTITUTE.has(name));
+    const deviated = firstSubstitute >= 0 && (firstDraft < 0 || firstSubstitute < firstDraft);
+    if (deviated) substituteFirst++;
+    else if (firstDraft >= 0) draftFirst++;
+    const dev = deviated ? firstSubstitute + 1 : firstDraft < 0 ? names.length + 1 : Infinity;
     for (let n = 1; n <= Math.max(names.length, dev === Infinity ? 0 : dev); n++) {
       surv[n - 1] ??= { at: 0, ok: 0 };
       if (names.length >= n || dev === n) { surv[n - 1].at++; if (dev > n) surv[n - 1].ok++; }
     }
     detail.push({ i: t.index, seq: names.join('>'), dev: dev === Infinity ? '-' : dev });
   }
-  out.push({ arm, n: trials.length, draftT1, draftAny, textOnlyT1, badName, allCalls, argsFirstOK, argsTried,
+  out.push({ arm, n: trials.length, draftT1, draftAny, textOnly, substituteFirst, draftFirst, badName, allCalls, argsFirstOK, argsTried,
     mentions, trialErrs, spent, budget, surv, detail,
     reqTurnMed: med(reqPerTurn), reqTurnMax: Math.max(...reqPerTurn), reqTurnCap: reqPerTurn.filter(x => x >= 12).length,
     reqTurnN: reqPerTurn.length, reqTrialMed: med(reqPerTrial), reqTrialMax: Math.max(...reqPerTrial) });
@@ -78,8 +78,9 @@ row('**整场调过写工具 分镜写入**', o => `${o.draftAny}/${o.n}${pct(o.
 row('第 1 轮就调了 分镜写入', o => `${o.draftT1}/${o.n}${pct(o.draftT1, o.n)}`);
 row('工具名写对（在注册表内/总调用）', o => `${o.allCalls - o.badName}/${o.allCalls}${pct(o.allCalls - o.badName, o.allCalls)}`);
 row('分镜写入 参数一次就对', o => `${o.argsFirstOK}/${o.argsTried}${pct(o.argsFirstOK, o.argsTried)}`);
-row('第 1 轮只回文字没动手', o => `${o.textOnlyT1}/${o.n}`);
-row('先掏替身工具（未调 draft 就 make_artifact 等）', o => `${o.n - o.draftAny}/${o.n}`);
+row('全程纯文字回复', o => `${o.textOnly}/${o.n}`);
+row('先调分镜写入', o => `${o.draftFirst}/${o.n}`);
+row('先掏替身工具', o => `${o.substituteFirst}/${o.n}`);
 row('回复里复述那条过期禁令/提到矛盾', o => `${o.mentions}/${o.n}${pct(o.mentions, o.n)}`);
 row('试次级异常', o => o.trialErrs);
 row('花费(CNY，落盘试次)', o => '¥' + o.spent.toFixed(2));

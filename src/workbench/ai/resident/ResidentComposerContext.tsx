@@ -9,7 +9,7 @@ import { timelineRevision } from '../../timeline/kernel/timelineKernel'
 import { documentStateOnPage } from '../../project/documentSessionPort'
 import { agentReferenceContext } from './agentReferenceContext'
 import {
-  MAX_RESIDENT_CANVAS_SELECTION, mergeResidentContextHandles, omitResidentCanvasMember, residentCanvasSelector,
+  mergeResidentContextHandles, omitResidentCanvasMember, residentCanvasSelector,
   residentSelectionInput, resolveResidentSelection, resolveResidentSelectionMembers,
   type AgentContextSnapshot, type ResidentCanvasDraft, type ResidentCanvasOmissions,
 } from './residentContextSnapshot'
@@ -64,8 +64,7 @@ export function captureResidentSendContext(
     canvas,
     readTimelineRevision: () => timelineRevision(workbench.timeline),
   }, { omitted, focus: canvasVersionFocus.getState() }))
-  const canvasBlocked = selection.canvasMembers.length > MAX_RESIDENT_CANVAS_SELECTION
-    || selection.canvasMembers.some(member => member.deleted)
+  const canvasBlocked = selection.canvasMembers.some(member => member.deleted)
   // 3D-BOX：导演台里选中的计划镜头随这一句一起走（「正在改：镜头 N」的数据；模型按镜头名补丁）
   const directorShots = surface === 'generation'
     ? directorShotContextHandles(readDirectorShotFocus(), (index) => i18n.t('director.agent.focusShot', { index }), i18n.t('director.agent.boxPreview'))

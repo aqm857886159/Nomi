@@ -43,14 +43,19 @@ import { persistColorScheme, primeNomiColorScheme } from '../theme/colorScheme'
 import { findLabScreen, findLabState, LAB_SCREENS } from './designLab/labScreens'
 import type { LabScreen, LabState } from './designLab/labScreen'
 import { designLabHoldCount } from './designLab/labReadyHold'
-import { missingPictures, pendingSuspenseBoundaryCount } from './designLab/labSuspenseProbe'
+import { contactSheetReady, missingPictures, pendingSuspenseBoundaryCount } from './designLab/labSuspenseProbe'
 
 const params = new URL(window.location.href).searchParams
 const screen = findLabScreen(params.get('screen'))
-const stateId = params.get('state')
+const selectedState = findLabState(screen, params.get('state')) ?? screen.states[0]
 const contactMode = params.get('contact') === '1'
 const frameMode = params.get('frame') === '1'
 const forcedScheme = params.get('scheme')
+
+if (frameMode) {
+  window.addEventListener('error', event => failLab(event.error ?? new Error(event.message)))
+  window.addEventListener('unhandledrejection', event => failLab(event.reason))
+}
 
 const COVERAGE_TONE: Record<LabState['coverage'], string> = {
   shell: '#2f7d4f',
@@ -85,10 +90,12 @@ function Cell({ state }: { state: LabState }): JSX.Element {
 }
 
 function ContactSheet({ screen: sheetScreen }: { screen: LabScreen }): JSX.Element {
-  const [loaded, setLoaded] = React.useState(0)
+  const frames = React.useRef(new Map<string, HTMLIFrameElement>())
   React.useEffect(() => {
-    if (loaded >= sheetScreen.states.length) void markReady()
-  }, [loaded, sheetScreen])
+    const controller = new AbortController()
+    void markReady(() => contactSheetReady(sheetScreen.states, frames.current), controller.signal).catch(failLab)
+    return () => controller.abort()
+  }, [sheetScreen])
   return (
     <div style={{ padding: 16 }}>
       <h1 style={{ font: '600 15px/1.4 system-ui', margin: '0 0 4px' }}>
@@ -127,7 +134,10 @@ function ContactSheet({ screen: sheetScreen }: { screen: LabScreen }): JSX.Eleme
             <iframe
               title={state.name}
               src={labUrl({ state: state.id, contact: null, frame: '1' })}
-              onLoad={() => setLoaded((value) => value + 1)}
+              ref={frame => {
+                if (frame) frames.current.set(state.id, frame)
+                else frames.current.delete(state.id)
+              }}
               style={{ width: sheetScreen.cell.width + 4, height: sheetScreen.cell.height, border: '1px solid #ddd', background: '#fff' }}
             />
           </figure>
@@ -138,7 +148,11 @@ function ContactSheet({ screen: sheetScreen }: { screen: LabScreen }): JSX.Eleme
 }
 
 function SingleState({ state }: { state: LabState }): JSX.Element {
-  React.useEffect(() => { void markReady() }, [])
+  React.useEffect(() => {
+    const controller = new AbortController()
+    void markReady(undefined, controller.signal).catch(failLab)
+    return () => controller.abort()
+  }, [])
   if (frameMode) return <Cell state={state} />
   return (
     <div style={{ padding: 16 }}>
@@ -157,7 +171,7 @@ function SingleState({ state }: { state: LabState }): JSX.Element {
 }
 
 function DesignLabApp(): JSX.Element {
-  const state = findLabState(screen, stateId) ?? screen.states[0]
+  const state = selectedState
   if (frameMode) return <SingleState state={state} />
   return (
     <div style={{ minHeight: '100%' }}>
@@ -243,12 +257,20 @@ function nextFrame(): Promise<void> {
 /** 产品自己给一张图的加载时限也是 8 秒（deferredNodeMediaQueue.ts），再等不会等出来。 */
 const PICTURE_LIMIT_MS = 8_000
 
-async function markReady(): Promise<void> {
+function failLab(error: unknown) {
+  Object.defineProperty(window, '__designLabReady', { configurable: true, get() { throw error } })
+}
+
+async function markReady(childrenReady = () => true, signal?: AbortSignal): Promise<void> {
   // 走查会把页面的时钟换成假的，这里要的是真过去了多久：渲染时间轴不归假时钟管。
   const realNow = () => Number(document.timeline.currentTime)
   let pictureDeadline: number | null = null
   for (;;) {
-    while (!settledNow()) await nextFrame()
+    if (signal?.aborted) return
+    if (!settledNow() || !childrenReady()) {
+      await nextFrame()
+      continue
+    }
     await nextFrame()
     await document.fonts.ready
     const missing = await missingPictures()
@@ -256,14 +278,14 @@ async function markReady(): Promise<void> {
       pictureDeadline ??= realNow() + PICTURE_LIMIT_MS
       if (realNow() < pictureDeadline) continue
       const message = `等了 8 秒还有图没画出来，不能截图：${missing.join('、')}`
-      Object.defineProperty(window, '__designLabReady', { configurable: true, get() { throw new Error(message) } })
-      return
+      throw new Error(message)
     }
     if (!settledNow()) continue
     await nextFrame()
     await nextFrame()
-    if (settledNow() && (await missingPictures()).length === 0) break
+    if (settledNow() && (await missingPictures()).length === 0 && childrenReady()) break
   }
+  if (signal?.aborted || Object.getOwnPropertyDescriptor(window, '__designLabReady')?.get) return
   ;(window as unknown as { __designLabReady?: boolean }).__designLabReady = true
 }
 
@@ -290,7 +312,7 @@ function mountCell(container: HTMLElement) {
   // 画面要是跟着钟走，同一份代码上午、晚上拍出两张图。默认浅色，`?scheme=dark` 手动看暗色。
   // 状态自己也能钉（`LabState.scheme`）——暗色 token 只定义在 `:root[data-mantine-color-scheme]` 上，
   // 「暗色板」那一格必须由这里翻，组件内部翻不动（翻不动的后果是一张浅色的「暗色」基线）。
-  persistColorScheme(forcedScheme === 'dark' ? 'dark' : (findLabState(screen, stateId)?.scheme ?? 'light'))
+  persistColorScheme(forcedScheme === 'dark' ? 'dark' : (selectedState.scheme ?? 'light'))
   primeNomiColorScheme()
   const root = createRoot(container)
   root.render(

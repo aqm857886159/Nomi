@@ -7,7 +7,6 @@ import {
 } from './residentContextSnapshot'
 import {
   formatAgentContextSnapshot,
-  MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES,
 } from '../../../../electron/shared/agentContextSnapshot'
 import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 
@@ -176,27 +175,19 @@ describe('resident ContextSnapshot', () => {
   })
 
   // 生产构造器 → 生产投影：选区多大都不许静默少（事故：12 个只收到 7 个、16 个以上只收到 6 个，没有任何标记）。
-  it.each([1, 12, 16, 40, 256])('selecting %i canvas nodes: the model gets all of them or an explicit total and omitted count', (count) => {
+  it.each([1, 12, 16, 40, 256])('selecting %i canvas nodes: the model gets the first twelve with the actual total on overflow', (count) => {
     const nodes = Array.from({ length: count }, (_, index) => ({ id: `gen-v2-image-lw9x${index.toString(36)}-ab${index}z`, title: `镜头${index + 1}`, kind: 'image' }))
     const snapshot = snapshotOf({
       canvas: { revision: 8, nodes, selectedNodeIds: nodes.map((node) => node.id) },
     })
     const context = formatAgentContextSnapshot(snapshot)
     const payload = JSON.parse(context.slice(context.indexOf('\n') + 1)) as {
-      total: number
       listed: number
-      omitted?: number
-      omittedByKind?: Array<{ kind: string; count: number }>
       handles: Array<{ targetId: string }>
     }
-    expect(payload.total).toBe(count)
-    expect(payload.handles).toHaveLength(payload.listed)
-    expect(payload.listed + (payload.omitted ?? 0)).toBe(count)
-    if (count <= 24) expect(payload.listed).toBe(count)
-    if (count > 24) {
-      expect(payload.listed).toBe(0)
-      expect(payload.omittedByKind).toEqual([{ kind: 'canvasNode', count }])
-    }
+    expect(payload.listed).toBe(Math.min(count, 12))
+    expect(payload.handles.map(h => h.targetId)).toEqual(nodes.slice(0, 12).map(n => n.id))
+    if (count > 12) expect(context).toContain(`${count} selected; first 12 shown. Use look_at_canvas`)
     expect(context.length).toBeLessThanOrEqual(6000)
   })
 
@@ -232,8 +223,9 @@ describe('resident ContextSnapshot', () => {
     const selection = resolveResidentSelection({
       canvas: { revision: 12, nodes, selectedNodeIds: nodes.map((node) => node.id) },
     })
-    expect(selection.canvasNodeIds).toHaveLength(300)
-    expect(selection.snapshot.handles).toHaveLength(MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES)
+    expect(selection.canvasMembers).toHaveLength(300)
+    expect(selection.canvasNodeIds).toEqual(selection.snapshot.handles.map(handle => handle.targetId))
+    expect(selection.snapshot.handles).toHaveLength(12)
     for (const handle of selection.snapshot.handles) {
       expect(handle.locator).toEqual({ type: 'canvasSelection', nodeIds: [handle.targetId] })
       expect(handle.display.title.length).toBeLessThanOrEqual(500)
@@ -268,7 +260,7 @@ describe('resident ContextSnapshot', () => {
       intentRole: 'source' as const,
     }
     const merged = mergeResidentContextHandles(selection.snapshot, [manual])
-    expect(merged.handles).toHaveLength(MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES)
+    expect(merged.handles).toHaveLength(13)
     expect(merged.handles.some((handle) => handle.id === 'canvas-node:manual-ref')).toBe(true)
   })
 })

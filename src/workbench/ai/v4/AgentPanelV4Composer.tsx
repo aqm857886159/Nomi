@@ -1,6 +1,6 @@
 import { TEXT_ACTION_INTENT_PROPS } from '../../api/textActionIntent'
 import { V4Row } from './AgentPanelV4Row'
-import { MAX_RESIDENT_CANVAS_SELECTION } from '../resident/residentContextSnapshot'
+import { RESIDENT_CANVAS_SUMMARY_SIZE } from '../resident/residentContextSnapshot'
 import { CanvasSelectionChips, FoldedSelectionChips } from './CanvasSelectionChips'
 // Agent 面板 v4 · 积木 ⑧ composer（AI Elements PromptInput + MiniMax 底栏）
 //
@@ -206,11 +206,9 @@ export function AgentPanelV4Composer({
     chip.onRemove()
     editorRef.current?.view.focus()
   }
-  const limit = MAX_RESIDENT_CANVAS_SELECTION
+  const limit = RESIDENT_CANVAS_SUMMARY_SIZE
   const overLimit = nodes.length > limit
-  const blockedReason = overLimit
-    ? t('agentPanelV4.canvasLimit', { count: nodes.length, limit })
-    : nodes.some(node => node.deleted) ? t('agentPanelV4.canvasDeleted') : sendBlockedReason
+  const blockedReason = nodes.some(node => node.deleted) ? t('agentPanelV4.canvasDeleted') : sendBlockedReason
   const reasonId = React.useId()
   const chipRows = overLimit ? 2 : chips?.length || focusTag ? 1 : 0
   const height = useComposerHeight(panelHeight, dock ? 'dock' : mode, rows, chipRows)
@@ -345,7 +343,7 @@ export function AgentPanelV4Composer({
               data-board="agent.selection-chip.over-limit"
               className="min-h-7 shrink-0 flex-wrap gap-y-0 rounded-nomi-sm bg-nomi-warning-soft pl-2 pr-1 text-caption text-nomi-warning-ink"
             >
-              <span id={reasonId} role="status">{blockedReason}</span>
+              <span role="status">{t('agentResident.canvasSummary', { count: nodes.length, limit })}</span>
               <WorkbenchButton
                 variant="text"
                 size="sm"
@@ -358,7 +356,8 @@ export function AgentPanelV4Composer({
                 {t('agentPanelV4.canvasKeep', { limit })}
               </WorkbenchButton>
             </V4Row>
-          ) : blockedReason ? <span className="sr-only" role="status" id={reasonId}>{blockedReason}</span> : null}
+          ) : null}
+          {blockedReason ? <span className="sr-only" role="status" id={reasonId}>{blockedReason}</span> : null}
         </div>
       ) : null}
       <ReferenceNamesContext.Provider value={referenceNames}>
