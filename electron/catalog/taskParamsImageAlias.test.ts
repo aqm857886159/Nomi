@@ -8,7 +8,7 @@ const PICTURE = "https://assets.example.com/ref/only.png";
 const asReference = { referenceImages: [PICTURE], archetypeInput: { reference_image_urls: [PICTURE] } };
 const imageAlias = (body: unknown, extras: Record<string, unknown>) =>
   taskTemplateParams(
-    { kind: "image_to_video", prompt: "一个镜头", extras },
+    { kind: "image_to_video", extras },
     { vendorKey: "minimax", modelKey: "MiniMax-H3", operation: { body } as never },
   ).image_url;
 
