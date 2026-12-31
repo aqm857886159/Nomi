@@ -20,7 +20,6 @@ import {
   fixDropdownsBeforeSend,
   ensureArchetypeNodeMeta,
   hasAnyArchetypeReference,
-  mergeOrderedReferenceImageUrls,
   normalizeArchetypeVariantMeta,
   orderedSentMediaReferenceUrls,
 } from './archetypeMeta'
@@ -333,14 +332,6 @@ describe('D1 — 切变体夹取越界参数值（4k→fast 不再漏发被供�
 })
 
 describe('option 2 单源 — 「有序参考图」连线在前、上传在后（面板/@/发送共用）', () => {
-  it('mergeOrderedReferenceImageUrls：边在前、上传在后、去重、截到 maxCap', () => {
-    expect(mergeOrderedReferenceImageUrls(['e1', 'e2'], ['u1', 'u2'], 9)).toEqual(['e1', 'e2', 'u1', 'u2'])
-    expect(mergeOrderedReferenceImageUrls(['e1', 'u1'], ['u1', 'u2'], 9)).toEqual(['e1', 'u1', 'u2']) // u1 去重
-    expect(mergeOrderedReferenceImageUrls(['e1', 'e2', 'e3'], ['u1', 'u2'], 4)).toEqual(['e1', 'e2', 'e3', 'u1']) // 截到 4，连线优先
-    expect(mergeOrderedReferenceImageUrls([], ['u1'], 0)).toEqual(['u1']) // maxCap≤0 不截
-    expect(mergeOrderedReferenceImageUrls([' ', 'e1', ''], ['u1'], 9)).toEqual(['e1', 'u1']) // 空白过滤
-  })
-
   it('omni 的图/视频/音频分别按各自槽顺序编号，顺序与发送输入一致', () => {
     const meta = {
       archetype: { id: 'seedance-2', modeId: 'omni' },
@@ -349,9 +340,9 @@ describe('option 2 单源 — 「有序参考图」连线在前、上传在后�
       referenceAudioUrls: ['u-audio.mp3'],
     }
     expect(orderedSentMediaReferenceUrls(meta, modeWrittenInMeta(meta, SEEDANCE), {
-      image: ['e-image.png'],
-      video: ['e-video.mp4'],
-      audio: ['e-audio.mp3'],
+      referenceImages: ['e-image.png'],
+      referenceVideos: ['e-video.mp4'],
+      referenceAudios: ['e-audio.mp3'],
     })).toEqual([
       { url: 'e-image.png', kind: 'image', index: 1 },
       { url: 'u-image.png', kind: 'image', index: 2 },

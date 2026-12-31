@@ -2177,7 +2177,7 @@
         "resolved"
       ],
       "reason": "ReferenceFillStatus 是画布参考槽中单个输入的可用性合同：pending-generation 等源节点产物，pending-extraction 等视频抽帧，resolved 已有 URL；显示、生成、校验和对账共同消费该状态。",
-      "site": "src/workbench/generationCanvas/runner/referenceSlots.ts::type:ReferenceFillStatus/type-union"
+      "site": "src/workbench/generationCanvas/runner/referencePlacementCore.ts::type:ReferenceFillStatus/type-union"
     },
     {
       "members": [
