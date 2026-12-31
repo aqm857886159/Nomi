@@ -27,7 +27,7 @@ export const MAIN_PROCESS_RECORDS_NOT_LIVE: Readonly<Record<string, string>> = {
   agentConversationHistory: '助手已发出的对话历史：转录里只存素材身份 claim（assetId + version），记的是过去说过什么；文件不在时那条消息画「附件不可用」（electron/agentLane/laneDesktopAttachments.ts），不会从历史里消失',
   productionRunLedger: '制作运行的产物台账：记的是过去哪次运行产出了什么；文件不在时那次产物的预览打不开，台账本身还在',
   agentQueuedInputs: '助手运行中排队、还没发出的输入（主进程里）：同样按 claim 存；它在用户中止时才回到渲染层输入框，时刻由用户决定，清扫排不到它后面——已知限制：原结果被删、文件回收后，这条输入发出去时附件不可用',
-  agentUnsentInputs: '上次没发出去的话（项目里的 .nomi/agent-unsent.json）：清扫没打开过的项目时不读它——已知限制：它指着的文件在这期间被删，重开后话还在，那个附件用不了',
+  agentUnsentInputs: '上次没发出去的话（项目里的 .nomi/agent-unsent.json）：清扫没打开过的项目时不读它——已知限制：它指着的文件在这期间被删，重开后话和附件都还摆着，按发送时说那个文件不在项目里了、什么都不发出去',
 }
 
 /** versions = 留过的每一版用着的地址，单列一份，好说清「是历史版本还用着」；null = 没读到，判定当「有人用」。 */
