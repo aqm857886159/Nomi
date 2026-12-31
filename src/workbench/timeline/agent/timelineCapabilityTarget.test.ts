@@ -11,6 +11,7 @@ import { assetSourceId } from '../clipSource'
 import { readingTime } from './timelineReading'
 import { editTimeline, timelineRevision } from '../kernel/timelineKernel'
 import { loadTimeline } from '../kernel/timelineSavedForm'
+import { storyboardLabelSource, timelineClipName } from '../../generation/list/storyboardLabels'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardDesign } from '../../workbenchTypes'
@@ -163,15 +164,44 @@ describe('canonical Timeline capability target', () => {
     })
   })
 
+  const node = (id: string, shotIndex: number, meta: Record<string, unknown>): GenerationCanvasNode =>
+    ({ id, kind: 'video', title: 'Shot 99', categoryId: 'shots', position: { x: 0, y: 0 }, shotIndex, meta })
+  const plan = (id: string): StoryboardDesign => ({
+    id, documentId: 'doc', title: id, committed: true, status: 'draft', createdAt: 1, updatedAt: 1, sourceDocumentUpdatedAt: 1,
+    plan: { title: id, anchors: [], shots: [{ shotId: 's', index: 3, shotKind: 'image', durationSec: 3, anchorIds: [], prompt: 'Shot 99' }] },
+  })
+
+  it('跨分类副本沿用界面的分镜号，未绑定的人物、参考图和锚点不报号', () => {
+    const canvas = useGenerationCanvasStore.getState()
+    const previous = canvas.readDocumentSnapshot()
+    const designs = useWorkbenchStore.getState().storyboardDesignsByDocumentId
+    const tables = { doc: [plan('Rain'), plan('Sun')] }
+    const binding = { storyboardDesignId: 'Rain', shotId: 's' }
+    try {
+      canvas.restoreSnapshot({ nodes: [node('original', 17, binding)], edges: [], groups: [] })
+      const copy = canvas.copyNodeToCategory('original', 'cast')!
+      expect(copy).not.toHaveProperty('shotIndex')
+      const clip = { ...shot('copy', 0, 30), sourceNodeId: copy.id }
+      useWorkbenchStore.setState({ timeline: fixture([], [clip]), storyboardDesignsByDocumentId: tables })
+      const name = timelineClipName(clip, copy, storyboardLabelSource(tables), i18n.t.bind(i18n))
+      expect(name).toMatchObject({ storyboard: 'Rain', shot: '镜 03' })
+      const read = () => timelineReadResultSchema.parse(executeTimelineReadTarget({ operation: 'read_timeline' }))
+      expect(read()).toMatchObject({ pictures: [{ shot: `${name.storyboard} · ${name.shot}`, time: '0.00–1.00 s' }] })
+      for (const meta of [{}, { ...binding, referenceSheet: true }, { ...binding, productionShotRole: 'anchor' }]) {
+        useGenerationCanvasStore.setState({ nodes: [{ ...copy, shotIndex: 17, meta }] })
+        const result = read()
+        if (result.operation !== 'read_timeline') throw new Error('missing timeline')
+        expect(result.pictures[0]).not.toHaveProperty('shot')
+      }
+    } finally {
+      canvas.restoreSnapshot(previous)
+      useWorkbenchStore.setState({ storyboardDesignsByDocumentId: designs })
+    }
+  })
+
   it('同一版时间轴读写共用镜号和实际秒段，断链和跨镜不猜', async () => {
     const { nodes: previous, edges: previousEdges } = useGenerationCanvasStore.getState()
     const designs = useWorkbenchStore.getState().storyboardDesignsByDocumentId
-    const node = (id: string, shotIndex: number, meta: Record<string, unknown>): GenerationCanvasNode =>
-      ({ id, kind: 'video', title: 'Shot 99', categoryId: 'shots', position: { x: 0, y: 0 }, shotIndex, meta })
-    const plan = (id: string): StoryboardDesign => ({
-      id, documentId: 'doc', title: id, committed: true, status: 'draft', createdAt: 1, updatedAt: 1, sourceDocumentUpdatedAt: 1,
-      plan: { title: id, anchors: [], shots: [{ shotId: 's', index: 3, shotKind: 'image', durationSec: 3, anchorIds: [], prompt: 'Shot 99' }] },
-    })
     const caption = (id: string, startFrame: number, endFrame: number) => ({ id, style: 'caption', text: 'Shot 99', startFrame, endFrame })
     const timeline = fixture([caption('inside', 6, 12), caption('crosses', 18, 36)], undefined, 24)
     const a = node('node-a', 8, { productionShotId: 'direct' })

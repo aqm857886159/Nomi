@@ -47,7 +47,7 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import type { TimelineDiagnostic } from '../kernel/timelineInspect'
 import { readImageAspectRatio, readVideoMetadata } from '../../../media/videoDurationProbe'
 import { remapOrigin, resolveTimelinePlan, type ResolvedTimelinePlan } from './resolveTimelinePlan'
-import { isShotCategoryId, isValidShotIndex } from '../../../../electron/shared/canvas/shotNumbering'
+import { isValidShotIndex } from '../../../../electron/shared/canvas/shotNumbering'
 import i18n from '../../../i18n'
 import { formatStoryboardShotLabel, resolveDisplayShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { selectFrameOwner } from '../../generation/list/useDisplayShotLabel'
@@ -216,7 +216,7 @@ export function snapshotShotNames(): ShotName {
   const t = i18n.t.bind(i18n)
   return id => {
     const node = selectCanvasNodeById(canvas, id)
-    if (!node || !isShotCategoryId(node.categoryId) || node.meta?.productionShotRole === 'anchor') return undefined
+    if (!node || node.meta?.productionShotRole === 'anchor') return undefined
     const owner = selectFrameOwner(canvas, node)
     if (owner?.meta?.productionShotRole === 'anchor') return undefined
     const label = resolveDisplayShotLabel(node, source, owner)
