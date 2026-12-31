@@ -13,6 +13,7 @@ import {
   type VideoModelControlBinding,
 } from '../../../../config/modelCatalogMeta'
 import { parameterReferenceModelIdentity } from '../../../../../electron/shared/contracts/parameterReferenceContract'
+import { OUTPUT_COUNT_KEYS } from '../../../../../electron/shared/contracts/vendorPricePreview'
 import { normalizeOrientation, type Orientation } from '../../../../utils/orientation'
 import { resolveModelParams } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
 import { admitNumber, parseControlInput } from '../../../../../electron/shared/videoCapabilities/paramValue'
@@ -120,7 +121,6 @@ const RESOLUTION_ALIASES = ['resolution', 'videoResolution', 'video_resolution',
 // independently selectable catalog parameter. Keep it out of the
 // equivalence map so dedupe does not erase a model's resolution control.
 const RESOLUTION_ROLE_ALIASES = [...RESOLUTION_ALIASES, 'quality']
-const QUANTITY_ALIASES = ['output_count', 'batch_size', 'num_images', 'number_of_images', 'n']
 const FORMAT_ALIASES = ['output_format', 'outputFormat', 'format', 'image_format']
 
 function buildAliasMap(groups: string[][]): Record<string, string[]> {
@@ -156,7 +156,7 @@ const PARAMETER_ROLE_BY_KEY: Record<string, ParameterRole> = {
   ...Object.fromEntries(ASPECT_RATIO_META_KEYS.map((key) => [key, 'aspect' as const])),
   ...Object.fromEntries(DURATION_ALIASES.map((key) => [key, 'duration' as const])),
   ...Object.fromEntries(RESOLUTION_ROLE_ALIASES.map((key) => [key, 'resolution' as const])),
-  ...Object.fromEntries(QUANTITY_ALIASES.map((key) => [key, 'quantity' as const])),
+  ...Object.fromEntries(OUTPUT_COUNT_KEYS.map((key) => [key, 'quantity' as const])),
 }
 
 const PARAMETER_ROLE_BY_BINDING: Partial<Record<DynamicCatalogControl['binding'], ParameterRole>> = {

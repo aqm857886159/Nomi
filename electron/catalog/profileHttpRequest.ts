@@ -159,7 +159,6 @@ export async function sendProfileJson(
   return requestJson(vendor, apiKey, transport.method, transport.url, transport.headers, transport.query, payload, signal, options);
 }
 
-const NO_MAPPING_FALLBACK_QUANTITY_KEYS: readonly string[] = [...OUTPUT_COUNT_KEYS, "batch_size", "number_of_images"];
 const NO_MAPPING_FALLBACK_TOP_LEVEL_KEYS: ReadonlySet<string> = new Set([
   "model",
   "prompt",
@@ -169,7 +168,7 @@ const NO_MAPPING_FALLBACK_TOP_LEVEL_KEYS: ReadonlySet<string> = new Set([
   "response_format",
   "width",
   "height",
-  ...NO_MAPPING_FALLBACK_QUANTITY_KEYS,
+  ...OUTPUT_COUNT_KEYS,
   ...ASPECT_RATIO_META_KEYS,
 ]);
 
@@ -216,7 +215,7 @@ function hasLegacyImageSizeMeta(meta: unknown): boolean {
 }
 
 function resolveNoMappingFallbackCount(declared: readonly string[], request: TaskRequest): number {
-  const key = declared.find((candidate) => NO_MAPPING_FALLBACK_QUANTITY_KEYS.includes(candidate));
+  const key = declared.find((candidate) => (OUTPUT_COUNT_KEYS as readonly string[]).includes(candidate));
   return key ? taskRequestOutputCount(request, { declaredControlKey: key }) : 1;
 }
 
@@ -272,7 +271,8 @@ function declaredNoMappingFallbackParams(
     if (GENERIC_REFERENCE_KEYS.has(key)) continue;
     if (options.consumedResolution && key === "resolution") continue;
     const value = extras[key];
-    if (value !== undefined) outbound[key] = value;
+    // 声明了但空着（`quality: ""`）不发：严格的中转会拒。
+    if (value !== undefined && value !== "") outbound[key] = value;
   }
   return outbound;
 }

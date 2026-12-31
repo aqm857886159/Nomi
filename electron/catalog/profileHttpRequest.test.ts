@@ -60,6 +60,7 @@ describe("sendNoMappingImageFallback", () => {
           { key: "aspect_ratio", label: "比例", type: "select", options: ["1:1", "16:9"], defaultValue: "1:1" },
           { key: "quality", label: "质量", type: "select", options: ["standard", "hd"], defaultValue: "standard" },
           { name: "style", label: "风格", type: "select", options: ["vivid", "natural"], defaultValue: "vivid" },
+          { key: "background", label: "背景", type: "text", defaultValue: "" },
         ],
       },
     } as Model;
@@ -77,6 +78,7 @@ describe("sendNoMappingImageFallback", () => {
         aspect_ratio: "16:9",
         quality: "hd",
         style: "vivid",
+        background: "",
       },
     });
 
