@@ -56,14 +56,14 @@ type ApimartTextModel = {
 };
 
 
-const PRICING_CHECKED_AT = "2026-11-07";
+const PRICING_CHECKED_AT = "2027-01-01";
 const CHAT_PROTOCOL_DOC = "https://docs.apimart.ai/en/api-reference/texts/general/chat-completions";
 /** 走 Responses 的那几行发请求依据的协议页（同一个中转的 `POST /v1/responses`，Bearer，支持 function calling）。 */
 const RESPONSES_PROTOCOL_DOC = "https://docs.apimart.ai/en/api-reference/texts/openai/responses";
 const GEMINI_NATIVE_PROTOCOL_DOC = "https://docs.apimart.ai/en/api-reference/texts/gemini/quickstart";
 export const apimartTextPricingApi = (modelKey: string) =>
   `https://api.apimart.ai/api/pricing/model?model=${encodeURIComponent(modelKey)}`;
-const pricingSource = (modelKey: string, checkedAt = PRICING_CHECKED_AT) => ({ url: apimartTextPricingApi(modelKey), checkedAt });
+const pricingSource = (modelKey: string) => ({ url: apimartTextPricingApi(modelKey), checkedAt: PRICING_CHECKED_AT });
 /** 只有协议页 + 价目、还没真跑过的那一类（这次新加的都是）。 */
 const unrun = (modelKey: string, modelDoc?: string): ApimartTextEvidence => ({
   protocolDoc: CHAT_PROTOCOL_DOC,
@@ -167,38 +167,38 @@ const textModels: ApimartTextModel[] = [
   },
   {
     modelKey: "claude-opus-5-5", labelZh: "Claude Opus 5.5", meta: { supportsImageInput: true },
-    tokenPricing: { inputPerMTokUsd: 3.2, outputPerMTokUsd: 16, cacheReadPerMTokUsd: 0.16, cacheWritePerMTokUsd: 6.4, source: pricingSource("claude-opus-5-5") },
+    tokenPricing: { inputPerMTokUsd: 3.8, outputPerMTokUsd: 19, cacheReadPerMTokUsd: 0.19, cacheWritePerMTokUsd: 7.6, source: pricingSource("claude-opus-5-5") },
     evidence: asked("claude-opus-5-5", undefined, "sawImage"),
   },
   {
     modelKey: "claude-sonnet-5-5", labelZh: "Claude Sonnet 5.5", meta: { supportsImageInput: true },
-    tokenPricing: { inputPerMTokUsd: 1.6, outputPerMTokUsd: 8, cacheReadPerMTokUsd: 0.16, cacheWritePerMTokUsd: 3.2, source: pricingSource("claude-sonnet-5-5") },
+    tokenPricing: { inputPerMTokUsd: 1.9, outputPerMTokUsd: 9.5, cacheReadPerMTokUsd: 0.095, cacheWritePerMTokUsd: 3.8, source: pricingSource("claude-sonnet-5-5") },
     evidence: asked("claude-sonnet-5-5", undefined, "sawImage"),
   },
   {
     modelKey: "claude-haiku-5-5", labelZh: "Claude Haiku 5.5", meta: { supportsImageInput: true },
-    tokenPricing: { inputPerMTokUsd: 0.4, outputPerMTokUsd: 2.0, cacheReadPerMTokUsd: 0.04, cacheWritePerMTokUsd: 0.8, source: pricingSource("claude-haiku-5-5") },
+    tokenPricing: { inputPerMTokUsd: 0.475, outputPerMTokUsd: 2.375, cacheReadPerMTokUsd: 0.0475, cacheWritePerMTokUsd: 0.95, source: pricingSource("claude-haiku-5-5") },
     evidence: asked("claude-haiku-5-5", undefined, "sawImage"),
   },
   {
     modelKey: "claude-fable-5.1", labelZh: "Claude Fable 5.1",
-    tokenPricing: { inputPerMTokUsd: 8, outputPerMTokUsd: 40, cacheReadPerMTokUsd: 0.2, cacheWritePerMTokUsd: 16, source: pricingSource("claude-fable-5.1") },
+    tokenPricing: { inputPerMTokUsd: 9.5, outputPerMTokUsd: 47.5, cacheReadPerMTokUsd: 0.2375, cacheWritePerMTokUsd: 19, source: pricingSource("claude-fable-5.1") },
     evidence: unrun("claude-fable-5.1"),
   },
   {
     modelKey: "gemini-4-neon", labelZh: "Gemini 4 Neon", meta: { supportsImageInput: true, supportsToolCalls: true },
-    tokenPricing: { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12, source: pricingSource("gemini-4-neon", "2026-12-23") },
+    tokenPricing: { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12, source: pricingSource("gemini-4-neon") },
     evidence: geminiNative("gemini-4-neon", "sawImage"),
   },
   {
     modelKey: "gemini-4-carbon", labelZh: "Gemini 4 Carbon", meta: { supportsImageInput: true },
-    tokenPricing: { inputPerMTokUsd: 3.2, outputPerMTokUsd: 16, cacheReadPerMTokUsd: 0.16, source: pricingSource("gemini-4-carbon", "2026-12-23") },
+    tokenPricing: { inputPerMTokUsd: 3.2, outputPerMTokUsd: 16, cacheReadPerMTokUsd: 0.16, source: pricingSource("gemini-4-carbon") },
     evidence: geminiNative("gemini-4-carbon", "sawImage"),
   },
   {
     // 2026-12-23 实测：即使走原生 /v1beta，hydrogen 仍丢工具结果内联 PNG，不声明 supportsImageInput。
     modelKey: "gemini-4-hydrogen", labelZh: "Gemini 4 Hydrogen",
-    tokenPricing: { inputPerMTokUsd: 1.2, outputPerMTokUsd: 6, cacheReadPerMTokUsd: 0.06, source: pricingSource("gemini-4-hydrogen", "2026-12-23") },
+    tokenPricing: { inputPerMTokUsd: 1.2, outputPerMTokUsd: 6, cacheReadPerMTokUsd: 0.06, source: pricingSource("gemini-4-hydrogen") },
     evidence: geminiNative("gemini-4-hydrogen"),
   },
   {
@@ -222,7 +222,7 @@ const textModels: ApimartTextModel[] = [
   {
     // autoTextPriority 1 = 同家的低延迟后备（V4 Pro 是 2）。2026-12-05 从 V4 Flash 接过来（V4 Flash 下架，用户拍板）。
     modelKey: "deepseek-v4.1-flash", labelZh: "DeepSeek V4.1 Flash", meta: { supportsImageInput: true, autoTextPriority: 1 },
-    tokenPricing: { inputPerMTokUsd: 0.2285712, outputPerMTokUsd: 0.9142856, cacheReadPerMTokUsd: 0.0228568, source: pricingSource("deepseek-v4.1-flash") },
+    tokenPricing: { inputPerMTokUsd: 0.2285712, outputPerMTokUsd: 0.9142856, cacheReadPerMTokUsd: 0.004528, source: pricingSource("deepseek-v4.1-flash") },
     evidence: asked("deepseek-v4.1-flash", undefined, "sawImage"),
   },
   {
@@ -252,7 +252,7 @@ const textModels: ApimartTextModel[] = [
   },
   {
     modelKey: "glm-5.3-flash", labelZh: "GLM 5.3 Flash",
-    tokenPricing: { inputPerMTokUsd: 0.06, outputPerMTokUsd: 0.2, cacheReadPerMTokUsd: 0.012, source: pricingSource("glm-5.3-flash") },
+    tokenPricing: { inputPerMTokUsd: 0.12, outputPerMTokUsd: 0.4, cacheReadPerMTokUsd: 0.024, source: pricingSource("glm-5.3-flash") },
     evidence: asked("glm-5.3-flash"),
   },
   {
@@ -262,17 +262,17 @@ const textModels: ApimartTextModel[] = [
   },
   {
     modelKey: "grok-4.7", labelZh: "Grok 4.7",
-    tokenPricing: { inputPerMTokUsd: 3.2, outputPerMTokUsd: 9.6, cacheReadPerMTokUsd: 0.8, source: pricingSource("grok-4.7") },
+    tokenPricing: { inputPerMTokUsd: 3.8, outputPerMTokUsd: 11.4, cacheReadPerMTokUsd: 0.95, source: pricingSource("grok-4.7") },
     evidence: asked("grok-4.7"),
   },
   {
     modelKey: "minimax-m3", labelZh: "MiniMax M3",
-    tokenPricing: { inputPerMTokUsd: 0.24, outputPerMTokUsd: 0.96, source: pricingSource("minimax-m3") },
+    tokenPricing: { inputPerMTokUsd: 0.24, outputPerMTokUsd: 0.96, cacheReadPerMTokUsd: 0.048, source: pricingSource("minimax-m3") },
     evidence: asked("minimax-m3"),
   },
   {
     modelKey: "step-3.7-flash", labelZh: "Step 3.7 Flash",
-    tokenPricing: { inputPerMTokUsd: 0.15424, outputPerMTokUsd: 0.92544, source: pricingSource("step-3.7-flash") },
+    tokenPricing: { inputPerMTokUsd: 0.16, outputPerMTokUsd: 0.92, cacheReadPerMTokUsd: 0.032, source: pricingSource("step-3.7-flash") },
     evidence: asked("step-3.7-flash"),
   },
   // Context-IR 不是 chat 模型：它走 /v1/videos/generations 的异步任务，`textBrainResolver`
