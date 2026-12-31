@@ -87,15 +87,13 @@ test('both published tiers retain the panel’s explanations and the irreversibl
     }
     return renderedCache[`${locale}:${page}`]
   }
-  for (const [locale, panel, confirmation, readme, prefix] of [
-    ['zh-CN', zhAgentPanelV4, zhIrreversibleApproval, 'README.zh-CN.md', 'marketing/'],
-    ['en', enAgentPanelV4, enIrreversibleApproval, 'README.md', 'marketing/en/'],
+  for (const [locale, panel, confirmation, prefix] of [
+    ['zh-CN', zhAgentPanelV4, zhIrreversibleApproval, 'marketing/'],
+    ['en', enAgentPanelV4, enIrreversibleApproval, 'marketing/en/'],
   ]) {
     assert.ok(panel.permissionStillAsks.includes(confirmation))
     const requiredCopy = [panel.permission.request, panel.permission.direct, panel.permissionWhy.request, panel.permissionWhy.direct, confirmation]
-    const readmeText = fs.readFileSync(new URL('../' + readme, import.meta.url), 'utf8')
-    for (const copy of requiredCopy) assert.ok(readmeText.includes(copy), `${readme}: missing ${copy}`)
-    // 首页 2026-12-07 换成 A 稿（D-1207-site-style-a）后只讲价格 / 是你的 / 好用三件事，不再讲权限两档；讲权限的是功能页、上手页和教程。
+    // 首页 2026-12-07 换成 A 稿（D-1207-site-style-a）后只讲价格 / 是你的 / 好用三件事，不再讲权限两档；README 2026-12-31 重写后也只说「默认要你点头才花钱」。讲权限的是功能页、上手页和教程。
     const pages = ['features', 'quickstart', 'docs/start/what-is-nomi', 'docs/start/first-project']
     for (const page of pages) {
       const file = prefix + page + '.html'
