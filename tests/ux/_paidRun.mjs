@@ -208,7 +208,7 @@ export function assertPaidRunAllowed(script, env = process.env, isNomiRunning = 
   // 不要 Key 的演练走假钥匙的 env-key 路：不读真实资料目录，所以也不问「用户的 Nomi 开着没有」。
   const envKeyRoute = rehearsal === 'no-key' || paidCredentialSource(env) === 'env-key'
   const wouldCopyProfile = !env.CI && (rehearsal ? rehearsal === 'real-key' && env[SPEND_OPT_IN_ENV] !== '1' : env[SPEND_OPT_IN_ENV] === '1')
-  const refusal = paidRunRefusal(script, { env, nomiRunning: !envKeyRoute && wouldCopyProfile && isNomiRunning() })
+  const refusal = paidRunRefusal(script, { env, nomiRunning: !envKeyRoute && wouldCopyProfile && isNomiRunning(profile) })
   if (refusal) throw new Error(refusal)
   // env-key 路从头到尾不读真实资料目录：没有指纹可记，也就没有「跑后比对」。
   if (envKeyRoute) return { realProfileBefore: null, assertRealProfileUntouched: () => null }
