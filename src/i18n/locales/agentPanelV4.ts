@@ -870,7 +870,7 @@ export const enAgentPanelV4 = {
   },
   toolOutcome: {
     started: 'Started',
-    unchanged: 'Nothing changed',
+    unchanged: 'No change',
     not_started: 'Not started',
     nothing_running: 'Nothing was running',
     partly_stopped: 'Partly stopped',
