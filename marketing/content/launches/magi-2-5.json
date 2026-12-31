@@ -110,7 +110,14 @@
         "zh-CN": "文生视频和参考模式可以选 16:9，也可以选 21:9 超宽；图生视频没有 21:9。",
         "en": "Text and reference modes offer 16:9 or ultra-wide 21:9; image-to-video has no 21:9."
       },
-      "shot": "format"
+      "shot": "format",
+      "crop": {
+        "ratio": "16:9",
+        "note": {
+          "zh-CN": "两个画幅看的是同一条片子，16:9 取中间。",
+          "en": "Both views are the same film; 16:9 shows its centre."
+        }
+      }
     },
     {
       "title": {
@@ -344,7 +351,7 @@
   ],
   "pendingSwaps": [
     "第 9 段英文版现在用中文界面截图；带 MAGI-2.5 的新版发出后换英文真界面图",
-    "10 条片还是占位框（shots 里没有 clip 的）；拍齐并上传后填 clip，填齐前不上线"
+    "没拍的片子现在是静帧或空框（带 data-launch-pending），有一个就不许 site:go；拍齐上传后填 clip、删 still"
   ],
   "shots": [
     {
@@ -360,7 +367,11 @@
         "en": "A wide landscape of rolling dust clouds over a desert"
       },
       "refs": [],
-      "prompt": "大远景，镜头缓慢向前飞。黄昏的荒漠上空，粉灰色的沙尘云像海浪一样翻涌，一道光从云缝里斜照下来，远处的山脊时隐时现。一个很小的旅人身影站在沙丘顶上，披风被风扬起。只有风声和低沉的环境声。不加字幕，画面里不出现文字和商标。"
+      "prompt": {
+        "zh-CN": "大远景，镜头缓慢向前飞。黄昏的荒漠上空，粉灰色的沙尘云像海浪一样翻涌，一道光从云缝里斜照下来，远处的山脊时隐时现。一个很小的旅人身影站在沙丘顶上，披风被风扬起。只有风声和低沉的环境声。不加字幕，画面里不出现文字和商标。",
+        "en": "Extreme wide shot, camera slowly flying forward. Above a desert at dusk, pink-grey clouds of sand roll like ocean waves; a shaft of light falls diagonally through a break, and distant ridges appear and vanish. A tiny traveller stands on top of a dune, cloak lifted by the wind. Only wind and low ambient sound. No subtitles, no text or logos in the picture."
+      },
+      "still": "/assets/launch/magi-2-5-still-hero.webp"
     },
     {
       "key": "scifi",
@@ -375,7 +386,11 @@
         "en": "A meteor seen from orbit, then the eye watching it"
       },
       "refs": [],
-      "prompt": "两个镜头。第一镜：从近地轨道俯看，一颗拖着火尾的陨石划向地球大气层。第二镜：硬切到一位宇航员的眼睛大特写，瞳孔里映出那团火光，他眨了一下眼，呼吸加重。冷色调，电影质感。声音是低频轰鸣和头盔里的呼吸声。不加字幕，画面里不出现文字和商标。"
+      "prompt": {
+        "zh-CN": "两个镜头。第一镜：从近地轨道俯看，一颗拖着火尾的陨石划向地球大气层。第二镜：硬切到一位宇航员的眼睛大特写，瞳孔里映出那团火光，他眨了一下眼，呼吸加重。冷色调，电影质感。声音是低频轰鸣和头盔里的呼吸声。不加字幕，画面里不出现文字和商标。",
+        "en": "Two shots. Shot one: seen from low Earth orbit, a meteor trailing fire cuts toward the atmosphere. Shot two: hard cut to an extreme close-up of an astronaut's eye; the fire is reflected in the pupil, he blinks once and his breathing quickens. Cool tones, cinematic. Sound: a low-frequency rumble and breathing inside the helmet. No subtitles, no text or logos in the picture."
+      },
+      "still": "/assets/launch/magi-2-5-still-scifi.webp"
     },
     {
       "key": "horror",
@@ -390,7 +405,11 @@
         "en": "A red-eyed thing rises from black water behind a diver"
       },
       "refs": [],
-      "prompt": "地下泵房，一池黑色的水，冷青色的灯。穿橙色潜水服的检修员蹲在池边看仪表，身后的水面慢慢隆起，一副带尖刺的黑色甲壳淌着水升起来，睁开两只红眼。镜头缓慢推向面罩，再把焦点移到怪物身上。声音是低鸣、滴水和一声金属般的低吼。不加字幕，画面里不出现文字和商标。"
+      "prompt": {
+        "zh-CN": "地下泵房，一池黑色的水，冷青色的灯。穿橙色潜水服的检修员蹲在池边看仪表，身后的水面慢慢隆起，一副带尖刺的黑色甲壳淌着水升起来，睁开两只红眼。镜头缓慢推向面罩，再把焦点移到怪物身上。声音是低鸣、滴水和一声金属般的低吼。不加字幕，画面里不出现文字和商标。",
+        "en": "An underground pump room, a pool of black water, cold cyan lamps. A maintenance diver in an orange suit crouches by the pool reading a gauge while the water behind slowly swells; a spiked black carapace rises, streaming water, and opens two red eyes. The camera pushes slowly toward the diver's visor, then racks focus to the creature. Sound: a low hum, dripping water and one metallic growl. No subtitles, no text or logos in the picture."
+      },
+      "still": "/assets/launch/magi-2-5-still-horror.webp"
     },
     {
       "key": "anime",
@@ -405,7 +424,11 @@
         "en": "A pink-haired girl transforms beside a gentle troll"
       },
       "refs": [],
-      "prompt": "二维动画风格。石板小巷里，扎双马尾的粉发少女举起一把发光的钥匙，花瓣和光带绕着她旋转，校服变成轻甲；身边高大憨厚的巨怪抬手替她挡风，看得目瞪口呆。发型和脸前后一致。声音是清脆的铃声、风声和轻快的弦乐。不加字幕，画面里不出现文字和商标。"
+      "prompt": {
+        "zh-CN": "二维动画风格。石板小巷里，扎双马尾的粉发少女举起一把发光的钥匙，花瓣和光带绕着她旋转，校服变成轻甲；身边高大憨厚的巨怪抬手替她挡风，看得目瞪口呆。发型和脸前后一致。声音是清脆的铃声、风声和轻快的弦乐。不加字幕，画面里不出现文字和商标。",
+        "en": "2D animation style. In a cobbled alley, a pink-haired girl with twin tails raises a glowing key; petals and ribbons of light swirl around her and her school uniform turns into light armour. Beside her a tall, gentle troll lifts a hand to shield her from the wind, staring in awe. Hairstyle and face stay consistent. Sound: a clear chime, wind and light strings. No subtitles, no text or logos in the picture."
+      },
+      "still": "/assets/launch/magi-2-5-still-anime.webp"
     },
     {
       "key": "fantasy",
@@ -420,7 +443,11 @@
         "en": "Two airships duel above the clouds, a skeleton captain on deck"
       },
       "refs": [],
-      "prompt": "云海之上，两艘挂着风帆的飞船并排对轰。近景：戴红头巾的骷髅船长扳动船舷上的弩炮；远处敌船的帆被打穿，木屑飞散。镜头跟着船身横移。声音是风、缆绳吱呀和沉闷的炮响。不加字幕，画面里不出现文字和商标。"
+      "prompt": {
+        "zh-CN": "云海之上，两艘挂着风帆的飞船并排对轰。近景：戴红头巾的骷髅船长扳动船舷上的弩炮；远处敌船的帆被打穿，木屑飞散。镜头跟着船身横移。声音是风、缆绳吱呀和沉闷的炮响。不加字幕，画面里不出现文字和商标。",
+        "en": "Above a sea of clouds, two sail-rigged airships exchange fire side by side. Close shot: a skeleton captain in a red headscarf pulls the lever of a ballista on the rail; the far ship's sail is punched through and splinters fly. The camera tracks sideways along the hull. Sound: wind, creaking ropes and dull cannon fire. No subtitles, no text or logos in the picture."
+      },
+      "still": "/assets/launch/magi-2-5-still-fantasy.webp"
     },
     {
       "key": "ad",
@@ -437,7 +464,11 @@
       "refs": [
         "虚构的无字腕表，白底正面"
       ],
-      "prompt": "三个镜头的腕表广告，表盘上没有任何文字，外形和表带前后保持不变。0 到 2 秒：微距，一道水花打在参考图中的腕表上；2 到 4 秒：腕表立在深色石台上，镜头慢慢环绕；4 到 6 秒：阳光里一只手腕戴着它抬起来。声音是水声和很轻的金属声。不加字幕，画面里不出现文字和商标。"
+      "prompt": {
+        "zh-CN": "三个镜头的腕表广告，表盘上没有任何文字，外形和表带前后保持不变。0 到 2 秒：微距，一道水花打在参考图中的腕表上；2 到 4 秒：腕表立在深色石台上，镜头慢慢环绕；4 到 6 秒：阳光里一只手腕戴着它抬起来。声音是水声和很轻的金属声。不加字幕，画面里不出现文字和商标。",
+        "en": "A three-shot wristwatch ad; no text anywhere on the dial, and the shape and strap stay the same throughout. 0 to 2 s: macro, a splash of water hits the watch from the reference image. 2 to 4 s: the watch stands on a dark stone plinth while the camera slowly orbits. 4 to 6 s: a wrist wearing it lifts into sunlight. Sound: water and a very soft metallic tick. No subtitles, no text or logos in the picture."
+      },
+      "still": "/assets/launch/magi-2-5-still-ad.webp"
     },
     {
       "key": "format",
@@ -452,7 +483,11 @@
         "en": "A long-haired swordsman lifts a blade into the wind in 21:9"
       },
       "refs": [],
-      "prompt": "超宽画幅，低机位近景。灰白天空下，一位银色长发的剑客缓缓举起长刀，刀身横过画面，发丝被风吹乱，脸上有一道旧伤，目光从刀背后抬起来。只有风声和刀身轻微的嗡鸣。不加字幕，画面里不出现文字和商标。"
+      "prompt": {
+        "zh-CN": "超宽画幅，低机位近景。灰白天空下，一位银色长发的剑客缓缓举起长刀，刀身横过画面，发丝被风吹乱，脸上有一道旧伤，目光从刀背后抬起来。只有风声和刀身轻微的嗡鸣。不加字幕，画面里不出现文字和商标。",
+        "en": "Ultra-wide frame, low-angle close shot. Under a grey-white sky, a silver-haired swordswoman slowly raises a long blade across the frame; her hair whips in the wind, an old scar marks her face, and her eyes lift from behind the steel. Only wind and the faint hum of the blade. No subtitles, no text or logos in the picture."
+      },
+      "still": "/assets/launch/magi-2-5-still-format.webp"
     },
     {
       "key": "refs",
@@ -463,8 +498,8 @@
       "seconds": 8,
       "ratio": "16:9",
       "what": {
-        "zh-CN": "十个人和两条狗拍一张大合影，每张脸都对得上参考图",
-        "en": "Ten people and two dogs in one group shot, every face matching its reference"
+        "zh-CN": "十一个人和两条狗拍一张大合影",
+        "en": "Eleven people and two dogs in one group shot"
       },
       "refs": [
         "虚构人物正面照 1",
@@ -477,10 +512,15 @@
         "虚构人物正面照 8",
         "虚构人物正面照 9",
         "虚构人物正面照 10",
+        "虚构人物正面照 11",
         "小狗照片 1",
         "小狗照片 2"
       ],
-      "prompt": "傍晚的院子里，参考图中的十个人和两条狗聚在长桌旁准备合影。有人招呼大家靠拢，两条狗从桌下钻到最前面，众人笑起来，一起看向镜头。每个人的长相和每条狗的毛色都和参考图一致，全程人数不变。镜头缓慢向后拉开。只有说笑声和狗叫声，不加音乐。不加字幕，画面里不出现文字和商标。"
+      "prompt": {
+        "zh-CN": "傍晚的院子里，参考图中的十一个人和两条狗聚在长桌旁准备合影。有人招呼大家靠拢，两条狗从桌下钻到最前面，众人笑起来，一起看向镜头。每个人的长相和每条狗的毛色都和参考图一致，全程人数不变。镜头缓慢向后拉开。只有说笑声和狗叫声，不加音乐。不加字幕，画面里不出现文字和商标。",
+        "en": "A courtyard at dusk. The eleven people and two dogs from the reference images gather by a long table for a group photo. Someone calls everyone closer, the two dogs squeeze out from under the table to the front, everyone laughs and looks into the camera together. Each face and each dog's coat match the references, and the head count never changes. The camera slowly pulls back. Only chatter, laughter and barking, no music. No subtitles, no text or logos in the picture."
+      },
+      "still": "/assets/launch/magi-2-5-still-refs.webp"
     },
     {
       "key": "closeup",
@@ -495,7 +535,11 @@
         "en": "Backstage makeup, two close-up faces trading two lines"
       },
       "refs": [],
-      "prompt": "脸部大特写。第一镜：后台镜子前，一位正在画眼线的戏曲女演员停下笔，低声用普通话说：「还有几分钟？」第 3 秒硬切到帮她理头饰的师姐的大特写，师姐笑了笑，说：「够你喘口气。」油彩、皮肤纹理和眼神清晰，暖色灯泡侧光。只有两个人的说话声和后台远处的锣鼓声。不加字幕，画面里不出现文字和商标。"
+      "prompt": {
+        "zh-CN": "脸部大特写。第一镜：后台镜子前，一位正在画眼线的戏曲女演员停下笔，低声用普通话说：「还有几分钟？」第 3 秒硬切到帮她理头饰的师姐的大特写，师姐笑了笑，说：「够你喘口气。」油彩、皮肤纹理和眼神清晰，暖色灯泡侧光。只有两个人的说话声和后台远处的锣鼓声。不加字幕，画面里不出现文字和商标。",
+        "en": "Extreme close-up on faces. Shot one: at a backstage mirror, an opera actress stops drawing her eyeliner and asks quietly in Mandarin: \"还有几分钟？\" (How many minutes left?). At 3 s, hard cut to a close-up of her senior colleague fixing the headdress, who smiles and says: \"够你喘口气。\" (Enough to catch your breath.) Greasepaint, skin texture and eyes are crisp, warm bulbs light them from the side. Only the two voices and distant gongs and drums backstage. No subtitles, no text or logos in the picture."
+      },
+      "still": "/assets/launch/magi-2-5-still-closeup.webp"
     },
     {
       "key": "acting",
@@ -512,7 +556,11 @@
       "refs": [
         "首帧：夜里出租车后座，女生低头看手机，正面中近景"
       ],
-      "prompt": "固定机位，一镜到底，不切镜头。图中的女生坐在出租车后座看着手机，先愣住，眼眶一点点发红，转头望向车窗外，深吸一口气，最后很轻地笑了一下，把手机扣在腿上。右手一直拿着手机，发型和衣服前后一致，窗外的路灯一道道扫过。只有车里的行驶声和她的呼吸声，不加音乐。不加字幕，画面里不出现文字和商标。"
+      "prompt": {
+        "zh-CN": "固定机位，一镜到底，不切镜头。图中的女生坐在出租车后座看着手机，先愣住，眼眶一点点发红，转头望向车窗外，深吸一口气，最后很轻地笑了一下，把手机扣在腿上。右手一直拿着手机，发型和衣服前后一致，窗外的路灯一道道扫过。只有车里的行驶声和她的呼吸声，不加音乐。不加字幕，画面里不出现文字和商标。",
+        "en": "Locked-off camera, one continuous take, no cuts. The woman in the image sits in the back of a taxi looking at her phone. She freezes, her eyes slowly redden, she turns to the window, takes a deep breath, finally gives the faintest smile and lays the phone face down on her leg. The phone stays in her right hand until then, hair and clothes stay consistent, street lamps sweep past outside. Only the road noise and her breathing, no music. No subtitles, no text or logos in the picture."
+      },
+      "still": "/assets/launch/magi-2-5-still-acting.webp"
     }
   ],
   "gallery": [
