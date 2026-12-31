@@ -5,7 +5,7 @@
 //
 // 手改了生成出来的文件，tests/ux/marketing-home.static.mjs 会红：它拿这里再算一遍，逐字比。
 // 首屏从上到下：封面 → 一句话说它是什么 → 下载 → 一张产品图怎么变成一条片子、花多少 → 几条片子。
-// 往下每一节只答一个问题：怎么做的 → 还能做什么 → 花多少 → 怎么装 → 常被问到的 → 谁在赞助 → 去哪找人 → 团队 → 改代码 → 许可证。
+// 往下每一节只答一个问题：怎么做的 → 谁在赞助 → 还能做什么 → 花多少 → 怎么装 → 常被问到的 → 去哪找人 → 团队 → 改代码 → 许可证。
 // 哪一块说不出自己答的是哪个问题，就删掉。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -88,7 +88,8 @@ ${FILMS.map(film).join('\n')}
 }
 
 /** 长页中间的一行导航：点得到的就是下面这几节，名字和标题写在一起，漏不了。 */
-const navigation = ({ headings, nav }) => `<p align="center">${Object.entries(nav).map(([section, label]) => `<a href="${anchor(headings[section])}">${label}</a>`).join(' · ')}</p>`
+// 先后跟着正文走，字才看 words/。
+const navigation = ({ headings, nav }) => `<p align="center">${Object.keys(SECTIONS).filter((section) => nav[section]).map((section) => `<a href="${anchor(headings[section])}">${nav[section]}</a>`).join(' · ')}</p>`
 
 function made(words) {
   const { note, said, opening, canvas, canvasAlt, edit, editAlt, yours } = words.made
@@ -209,9 +210,9 @@ ${checks}
 ${mcp(site)}`
 
 const SECTIONS = {
-  made, can, cost, download: install,
+  made, sponsors, can, cost, download: install,
   questions: ({ questions }) => list(questions.map(([question, answer]) => `**${question}** ${answer}`)),
-  sponsors, community,
+  community,
   teams: ({ teams }) => teams,
   developers,
   license: ({ license }) => license,

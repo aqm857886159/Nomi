@@ -31,7 +31,7 @@
   <a href="https://nomiaqm.com/clips/film-ember-en.mp4"><img src="../assets/readme/en/film-ember.webp" alt="Parfüm" width="416"></a>
 </p>
 
-<p align="center"><a href="#bu-filmler-nasıl-yapıldı">Nasıl&nbsp;yapıldı</a> · <a href="#başka-neler-yapabilirsiniz">Başka&nbsp;neler</a> · <a href="#ne-kadar-tutar">Maliyet</a> · <a href="#bilgisayarınıza-kurun">Kurulum</a> · <a href="#sık-sorulan-sorular">Sorular</a> · <a href="#sponsorlar">Sponsorlar</a> · <a href="#topluluk">Topluluk</a></p>
+<p align="center"><a href="#bu-filmler-nasıl-yapıldı">Nasıl&nbsp;yapıldı</a> · <a href="#sponsorlar">Sponsorlar</a> · <a href="#başka-neler-yapabilirsiniz">Başka&nbsp;neler</a> · <a href="#ne-kadar-tutar">Maliyet</a> · <a href="#bilgisayarınıza-kurun">Kurulum</a> · <a href="#sık-sorulan-sorular">Sorular</a> · <a href="#topluluk">Topluluk</a></p>
 
 ## Bu filmler nasıl yapıldı
 
@@ -62,6 +62,25 @@ El kremi reklamını ortaya çıkaran beş mesajın ilk ikisi:
 </picture></p>
 
 Nomi’yi kurduktan sonra ilk gördüğünüz şey bu projedir. Bir altyazıyı değiştirmek ya da kendi fotoğraflarınızı koymak ücretsizdir. Bir sahneyi beğenmediniz mi? [Yalnızca onu yeniden yapın](https://nomiaqm.com/en/docs/guides/redo-one-shot).
+
+## Sponsorlar
+
+Sponsorlar Nomi’nin ücretsiz ve açık kaynak kalmasına yardım eder. Sponsor olmak kimseyi Nomi’de varsayılan yapmaz: kimi bağlayacağınızı siz seçer, kendi anahtarınızı kullanır ve doğrudan ödersiniz. Aşağıdaki fiyatları sponsorlar kendileri yazdı. [Burada yer almak ister misiniz?](#topluluk)
+
+<table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/runninghub-logo-dark.png" /><img src="../media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — tek bir API üzerinden 400'den fazla önde gelen yapay zekâ modeline (Seedance, Kling, MiniMax, Nano Banana, Veo ve daha fazlası dahil 8.000'den fazla sürüm) yüksek eşzamanlılık, kullandıkça öde esnek faturalandırma, uçtan uca şifreleme ve ücretsiz API testi ile erişin. Nomi, RunningHub'ı isteğe bağlı bir sağlayıcı olarak zaten içerir — kullanmak için kendi Enterprise-Shared API anahtarınızı yapıştırmanız yeterlidir. <b><a href="https://www.runninghub.ai/call-api?source=github">API'yi Ücretsiz Test Edin →</a></b> (indirimler ve ücretsiz test: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Nomi'ye sponsor olduğu için RunningHub'a teşekkürler!</td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/metaso-logo-dark.png" /><img src="../media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Video Üretim API’si｜Metaso</a></b><br />【MiniMax H3】 Metaso, 8.000 GPU ile saniyede 0,01 yuandan başlayan fiyatlarla video üretimi sunar. Fiyatlar 768p için ¥0.01/s, 1080p için ¥0.016/s düzeyinden başlar. OpenAI uyumlu API veya ComfyUI ile tek seferde 30 saniyelik videolar üretebilirsiniz. Maliyeti, modeli yerel olarak çalıştırmaktan daha düşüktür.<br />【HappyWan】 Sınırlı süreyle %42 indirim!<br />🎁 Bonus kredilerden ve özel indirimlerden yararlanmak için <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi’ye özel bağlantı</a></b> üzerinden kaydolun.<br /><i>Nomi’de henüz Metaso için yerleşik bir ön ayar yok. Metaso’yu OpenAI uyumlu bir uç nokta olarak ekleyin veya <b>Let AI connect it for me</b> düğmesine tıklayın. Düğmeye tıkladığınızda Claude Code veya Codex anahtarınızla bağlantıyı kurar. Nomi’ye sponsor olduğu için Metaso’ya teşekkürler!</i></td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="../media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
+<td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — yapay zekâ video ve çoklu görsel referanslı üretime odaklanan bir API platformu: Seedance 2.0 / 2.5, Wan 3, MiniMax ve diğer ana akım modeller, OpenAI uyumlu, kullandıkça öde. Nomi'de henüz bunun için yerleşik bir ön ayar yok; <b>Let AI connect it for me</b> düğmesine tıkladığınızda Claude Code veya Codex anahtarınızla bağlantıyı kurar. Nomi'ye sponsor olduğu için Gway'e teşekkürler! <i>(Gway bağlantıları referans kodu içerir.)</i></td>
+</tr>
+</table>
 
 ## Başka neler yapabilirsiniz
 
@@ -159,25 +178,6 @@ Yükleyicide Authenticode imzası yoktur. SmartScreen uyarısında **More info**
 - **Dosyalarım nerede?** Proje klasörleri, istemler ve şifrelenmiş API anahtarları kendi diskinizde kalır. Temel anonim çökme ve sağlık tanılamaları herhangi bir şey gönderilmeden önce uygulama içinde duyurulur (bölgenize bağlı olarak açık başlar veya tercihe bağlıdır) ve **Settings → General → Privacy & diagnostics** bölümünden istediğiniz zaman kapatılabilir. API anahtarları, dosyalarınız, görselleriniz ve videolarınız asla toplanmaz.
 - **Aylık abonelikli web araçlarından farkı ne?** Uygulama ücretsiz ve açık kaynak, projeleriniz diskinizdeki sıradan klasörler; modelleri siz seçer, her ay ödemek yerine kullandığınız kadar ödersiniz.
 - **Bu nomi.ai mi?** Hayır. O bir yapay zekâ sohbet arkadaşı; bu Nomi ise bir yapay zekâ video uygulaması.
-
-## Sponsorlar
-
-Sponsorlar Nomi’nin ücretsiz ve açık kaynak kalmasına yardım eder. Sponsor olmak kimseyi Nomi’de varsayılan yapmaz: kimi bağlayacağınızı siz seçer, kendi anahtarınızı kullanır ve doğrudan ödersiniz. Aşağıdaki fiyatları sponsorlar kendileri yazdı. [Burada yer almak ister misiniz?](#topluluk)
-
-<table>
-<tr>
-<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/runninghub-logo-dark.png" /><img src="../media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
-<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — tek bir API üzerinden 400'den fazla önde gelen yapay zekâ modeline (Seedance, Kling, MiniMax, Nano Banana, Veo ve daha fazlası dahil 8.000'den fazla sürüm) yüksek eşzamanlılık, kullandıkça öde esnek faturalandırma, uçtan uca şifreleme ve ücretsiz API testi ile erişin. Nomi, RunningHub'ı isteğe bağlı bir sağlayıcı olarak zaten içerir — kullanmak için kendi Enterprise-Shared API anahtarınızı yapıştırmanız yeterlidir. <b><a href="https://www.runninghub.ai/call-api?source=github">API'yi Ücretsiz Test Edin →</a></b> (indirimler ve ücretsiz test: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Nomi'ye sponsor olduğu için RunningHub'a teşekkürler!</td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/metaso-logo-dark.png" /><img src="../media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
-<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Video Üretim API’si｜Metaso</a></b><br />【MiniMax H3】 Metaso, 8.000 GPU ile saniyede 0,01 yuandan başlayan fiyatlarla video üretimi sunar. Fiyatlar 768p için ¥0.01/s, 1080p için ¥0.016/s düzeyinden başlar. OpenAI uyumlu API veya ComfyUI ile tek seferde 30 saniyelik videolar üretebilirsiniz. Maliyeti, modeli yerel olarak çalıştırmaktan daha düşüktür.<br />【HappyWan】 Sınırlı süreyle %42 indirim!<br />🎁 Bonus kredilerden ve özel indirimlerden yararlanmak için <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi’ye özel bağlantı</a></b> üzerinden kaydolun.<br /><i>Nomi’de henüz Metaso için yerleşik bir ön ayar yok. Metaso’yu OpenAI uyumlu bir uç nokta olarak ekleyin veya <b>Let AI connect it for me</b> düğmesine tıklayın. Düğmeye tıkladığınızda Claude Code veya Codex anahtarınızla bağlantıyı kurar. Nomi’ye sponsor olduğu için Metaso’ya teşekkürler!</i></td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="../media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
-<td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — yapay zekâ video ve çoklu görsel referanslı üretime odaklanan bir API platformu: Seedance 2.0 / 2.5, Wan 3, MiniMax ve diğer ana akım modeller, OpenAI uyumlu, kullandıkça öde. Nomi'de henüz bunun için yerleşik bir ön ayar yok; <b>Let AI connect it for me</b> düğmesine tıkladığınızda Claude Code veya Codex anahtarınızla bağlantıyı kurar. Nomi'ye sponsor olduğu için Gway'e teşekkürler! <i>(Gway bağlantıları referans kodu içerir.)</i></td>
-</tr>
-</table>
 
 ## Topluluk
 

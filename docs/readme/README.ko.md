@@ -31,7 +31,7 @@
   <a href="https://nomiaqm.com/clips/film-ember-en.mp4"><img src="../assets/readme/en/film-ember.webp" alt="향수" width="416"></a>
 </p>
 
-<p align="center"><a href="#이-영상들을-만든-방법">제작&nbsp;과정</a> · <a href="#더-할-수-있는-일">더&nbsp;할&nbsp;수&nbsp;있는&nbsp;일</a> · <a href="#드는-비용">비용</a> · <a href="#다운로드와-설치">다운로드</a> · <a href="#자주-묻는-질문">자주&nbsp;묻는&nbsp;질문</a> · <a href="#스폰서">스폰서</a> · <a href="#커뮤니티">커뮤니티</a></p>
+<p align="center"><a href="#이-영상들을-만든-방법">제작&nbsp;과정</a> · <a href="#스폰서">스폰서</a> · <a href="#더-할-수-있는-일">더&nbsp;할&nbsp;수&nbsp;있는&nbsp;일</a> · <a href="#드는-비용">비용</a> · <a href="#다운로드와-설치">다운로드</a> · <a href="#자주-묻는-질문">자주&nbsp;묻는&nbsp;질문</a> · <a href="#커뮤니티">커뮤니티</a></p>
 
 ## 이 영상들을 만든 방법
 
@@ -62,6 +62,25 @@
 </picture></p>
 
 Nomi를 설치하고 열면 가장 먼저 보이는 것이 이 프로젝트입니다. 자막을 바꾸거나 내 사진으로 바꾸는 데는 돈이 들지 않습니다. 마음에 안 드는 장면은 [그 장면만 다시 만들면 됩니다](https://nomiaqm.com/en/docs/guides/redo-one-shot).
+
+## 스폰서
+
+스폰서 덕분에 Nomi는 무료 오픈소스로 남을 수 있습니다. 후원한다고 Nomi의 기본값이 되지는 않습니다. 어디에 연결할지는 직접 고르고, 내 키로 직접 냅니다. 아래 가격은 스폰서가 직접 쓴 것입니다. [여기에 소개되고 싶으신가요?](#커뮤니티)
+
+<table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/runninghub-logo-dark.png" /><img src="../media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — 하나의 API로 400개 이상의 주요 AI 모델(Seedance, Kling, MiniMax, Nano Banana, Veo 등 8,000개 이상 버전)에 접근하며, 높은 동시성, 종량제 탄력 과금, 종단 간 암호화, 무료 API 테스트를 지원합니다. Nomi에는 이미 선택형 제공사로 내장되어 있어 본인의 Enterprise-Shared API 키를 붙여 넣기만 하면 바로 쓸 수 있습니다. <b><a href="https://www.runninghub.ai/call-api?source=github">무료 API 테스트 →</a></b> (할인 및 무료 테스트 문의: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Nomi를 후원해 준 RunningHub에 감사드립니다!</td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/metaso-logo-dark.png" /><img src="../media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">동영상 생성 API｜Metaso</a></b><br />【MiniMax H3】 GPU 8,000개로 초당 0.01위안부터 동영상을 생성할 수 있습니다. 768p는 ¥0.01/s부터, 1080p는 ¥0.016/s부터 시작합니다. OpenAI 호환 API와 ComfyUI를 지원하며, 30초 동영상을 한 번에 생성할 수 있습니다. 로컬에서 직접 운영하는 것보다 저렴합니다.<br />【HappyWan】 기간 한정 42% 할인!<br />🎁 <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi 전용 링크</a></b>로 가입하면 보너스 크레딧과 특별 할인 혜택을 받을 수 있습니다.<br /><i>Nomi에는 아직 Metaso용 내장 프리셋이 없습니다. OpenAI 호환 엔드포인트로 직접 추가하거나 <b>Let AI connect it for me</b>를 클릭하세요. 버튼을 클릭하면 Claude Code 또는 Codex가 사용자의 키로 연결을 설정합니다. Nomi를 후원해 주신 Metaso에 감사드립니다!</i></td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="../media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
+<td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — AI 비디오 및 멀티 이미지 레퍼런스 생성에 특화된 API 플랫폼입니다. Seedance 2.0 / 2.5, Wan 3, MiniMax 등 주요 모델을 OpenAI 호환 종량제 방식으로 제공합니다. Nomi에는 아직 내장 프리셋이 없지만, <b>Let AI connect it for me</b>를 클릭하면 Claude Code 또는 Codex가 내 키로 연결해 줍니다. Nomi를 후원해 준 Gway에 감사드립니다! <i>(Gway 링크에는 추천 코드가 포함되어 있습니다.)</i></td>
+</tr>
+</table>
 
 ## 더 할 수 있는 일
 
@@ -159,25 +178,6 @@ Gatekeeper를 전역으로 비활성화하지 마세요. 업데이트할 때는 
 - **내 파일은 어디에 있나요?** 프로젝트 폴더, 프롬프트, 암호화된 API 키는 내 디스크에 저장됩니다. 기본적인 익명 오류 및 상태 진단은 전송 전에 앱 내에서 먼저 안내되며(지역에 따라 기본 켜짐 또는 옵트인으로 시작), **Settings → General → Privacy & diagnostics**에서 언제든 끌 수 있습니다. API 키, 사용자 파일, 이미지, 동영상은 절대 수집하지 않습니다.
 - **월 구독 웹 도구와 무엇이 다른가요?** 앱은 무료 오픈소스이고, 프로젝트는 내 디스크에 있는 평범한 폴더입니다. 모델은 직접 고르고, 매달 내는 대신 쓴 만큼만 냅니다.
 - **nomi.ai와 같은 건가요?** 아니요. 그쪽은 AI 친구 채팅이고, 이 Nomi는 AI 비디오 앱입니다.
-
-## 스폰서
-
-스폰서 덕분에 Nomi는 무료 오픈소스로 남을 수 있습니다. 후원한다고 Nomi의 기본값이 되지는 않습니다. 어디에 연결할지는 직접 고르고, 내 키로 직접 냅니다. 아래 가격은 스폰서가 직접 쓴 것입니다. [여기에 소개되고 싶으신가요?](#커뮤니티)
-
-<table>
-<tr>
-<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/runninghub-logo-dark.png" /><img src="../media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
-<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — 하나의 API로 400개 이상의 주요 AI 모델(Seedance, Kling, MiniMax, Nano Banana, Veo 등 8,000개 이상 버전)에 접근하며, 높은 동시성, 종량제 탄력 과금, 종단 간 암호화, 무료 API 테스트를 지원합니다. Nomi에는 이미 선택형 제공사로 내장되어 있어 본인의 Enterprise-Shared API 키를 붙여 넣기만 하면 바로 쓸 수 있습니다. <b><a href="https://www.runninghub.ai/call-api?source=github">무료 API 테스트 →</a></b> (할인 및 무료 테스트 문의: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Nomi를 후원해 준 RunningHub에 감사드립니다!</td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/metaso-logo-dark.png" /><img src="../media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
-<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">동영상 생성 API｜Metaso</a></b><br />【MiniMax H3】 GPU 8,000개로 초당 0.01위안부터 동영상을 생성할 수 있습니다. 768p는 ¥0.01/s부터, 1080p는 ¥0.016/s부터 시작합니다. OpenAI 호환 API와 ComfyUI를 지원하며, 30초 동영상을 한 번에 생성할 수 있습니다. 로컬에서 직접 운영하는 것보다 저렴합니다.<br />【HappyWan】 기간 한정 42% 할인!<br />🎁 <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi 전용 링크</a></b>로 가입하면 보너스 크레딧과 특별 할인 혜택을 받을 수 있습니다.<br /><i>Nomi에는 아직 Metaso용 내장 프리셋이 없습니다. OpenAI 호환 엔드포인트로 직접 추가하거나 <b>Let AI connect it for me</b>를 클릭하세요. 버튼을 클릭하면 Claude Code 또는 Codex가 사용자의 키로 연결을 설정합니다. Nomi를 후원해 주신 Metaso에 감사드립니다!</i></td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="../media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
-<td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — AI 비디오 및 멀티 이미지 레퍼런스 생성에 특화된 API 플랫폼입니다. Seedance 2.0 / 2.5, Wan 3, MiniMax 등 주요 모델을 OpenAI 호환 종량제 방식으로 제공합니다. Nomi에는 아직 내장 프리셋이 없지만, <b>Let AI connect it for me</b>를 클릭하면 Claude Code 또는 Codex가 내 키로 연결해 줍니다. Nomi를 후원해 준 Gway에 감사드립니다! <i>(Gway 링크에는 추천 코드가 포함되어 있습니다.)</i></td>
-</tr>
-</table>
 
 ## 커뮤니티
 

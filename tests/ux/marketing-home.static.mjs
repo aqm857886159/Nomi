@@ -361,6 +361,7 @@ for (const { words: { file, headings }, content } of readmes) {
     expect(fs.existsSync(path.join(root, path.posix.dirname(file), target)), `${label} link ${target} exists`)
   }
   expectCommunityConversion(content, `## ${headings.community}`, '\n## ', label)
+  expectBefore(content, `## ${headings.sponsors}`, `## ${headings.can}`, `${label} keeps sponsors near the top, where they have always been`)
   expectBefore(content, `## ${headings.download}`, `## ${headings.community}`, `${label} puts downloads before the community section`)
   for (const { words: other } of readmes) {
     if (other.file === file) continue

@@ -31,7 +31,7 @@
   <a href="https://nomiaqm.com/clips/film-ember-en.mp4"><img src="../assets/readme/en/film-ember.webp" alt="Parfum" width="416"></a>
 </p>
 
-<p align="center"><a href="#comment-ces-films-ont-été-faits">Comment&nbsp;c’est&nbsp;fait</a> · <a href="#ce-que-vous-pouvez-faire-aussi">Et&nbsp;aussi</a> · <a href="#combien-ça-coûte">Prix</a> · <a href="#télécharger-et-installer">Télécharger</a> · <a href="#questions-fréquentes">Questions</a> · <a href="#sponsors">Sponsors</a> · <a href="#communauté">Communauté</a></p>
+<p align="center"><a href="#comment-ces-films-ont-été-faits">Comment&nbsp;c’est&nbsp;fait</a> · <a href="#sponsors">Sponsors</a> · <a href="#ce-que-vous-pouvez-faire-aussi">Et&nbsp;aussi</a> · <a href="#combien-ça-coûte">Prix</a> · <a href="#télécharger-et-installer">Télécharger</a> · <a href="#questions-fréquentes">Questions</a> · <a href="#communauté">Communauté</a></p>
 
 ## Comment ces films ont été faits
 
@@ -62,6 +62,25 @@ Voici les deux premiers des cinq messages qui ont donné la pub de crème pour l
 </picture></p>
 
 Une fois Nomi installé, ce projet est la première chose que vous voyez. Changer un sous-titre ou mettre vos propres photos ne coûte rien. Un plan ne vous plaît pas&nbsp;? [Ne refaites que celui-là](https://nomiaqm.com/en/docs/guides/redo-one-shot).
+
+## Sponsors
+
+Les sponsors aident Nomi à rester gratuit et open source. Sponsoriser Nomi ne fait de personne le choix par défaut : vous choisissez à qui vous connecter, avec votre propre clé, et vous payez directement. Les prix ci-dessous sont ceux annoncés par les sponsors. [Envie d’apparaître ici&nbsp;?](#communauté)
+
+<table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/runninghub-logo-dark.png" /><img src="../media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — accédez à plus de 400 modèles IA de premier plan (plus de 8 000 versions, dont Seedance, Kling, MiniMax, Nano Banana, Veo et bien d'autres) via une seule API, avec haute concurrence, facturation élastique à l'usage, chiffrement de bout en bout et test gratuit de l'API. Nomi inclut déjà RunningHub comme fournisseur optionnel : collez simplement votre clé API Enterprise-Shared pour l'utiliser. <b><a href="https://www.runninghub.ai/call-api?source=github">Tester l'API gratuitement →</a></b> (remises et tests gratuits : <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Merci à RunningHub de sponsoriser Nomi !</td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/metaso-logo-dark.png" /><img src="../media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">API de génération vidéo｜Metaso</a></b><br />【MiniMax H3】 Metaso s’appuie sur 8 000 GPU pour générer des vidéos dès ¥0.01/s (RMB). Les tarifs commencent à ¥0.01/s en 768p et à ¥0.016/s en 1080p. Avec l’API compatible avec OpenAI ou ComfyUI, générez des vidéos de 30 secondes en une seule passe. Cela coûte moins cher qu’un déploiement local.<br />【HappyWan】 Profitez de 42 % de réduction pendant une durée limitée !<br />🎁 Inscrivez-vous via le <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">lien exclusif de Nomi</a></b> pour obtenir des crédits bonus et des réductions exclusives.<br /><i>Nomi ne propose pas encore de préréglage intégré pour Metaso. Ajoutez Metaso comme point de terminaison compatible avec OpenAI ou cliquez sur <b>Let AI connect it for me</b>. Claude Code ou Codex configurera alors la connexion avec votre clé. Merci à Metaso de sponsoriser Nomi !</i></td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="../media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
+<td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — plateforme API dédiée à la vidéo IA et à la génération avec références multi-images : Seedance 2.0 / 2.5, Wan 3, MiniMax et autres modèles majeurs, compatible OpenAI et facturée à l'usage. Nomi n'a pas encore de préréglage intégré pour Gway ; cliquez sur <b>Let AI connect it for me</b> et Claude Code ou Codex le connectent avec votre clé. Merci à Gway de sponsoriser Nomi ! <i>(Les liens Gway contiennent un code de parrainage.)</i></td>
+</tr>
+</table>
 
 ## Ce que vous pouvez faire aussi
 
@@ -159,25 +178,6 @@ En anglais : [démarrage rapide](https://nomiaqm.com/en/quickstart) · [guides](
 - **Où sont mes fichiers&nbsp;?** Les dossiers de projet, les prompts et les clés API chiffrées restent sur votre propre disque. Les diagnostics anonymes de base (plantages et santé) sont annoncés dans l’application avant tout envoi (selon votre région, ils démarrent activés ou sur opt-in) et peuvent être désactivés à tout moment dans **Settings → General → Privacy & diagnostics**. Vos clés API, fichiers, images et vidéos ne sont jamais collectés.
 - **Quelle différence avec un outil web par abonnement&nbsp;?** L’application est gratuite et open source, vos projets sont de simples dossiers sur votre disque, et vous choisissez les modèles et payez ce que vous utilisez au lieu d’un forfait mensuel.
 - **Est-ce nomi.ai&nbsp;?** Non. Là-bas, c’est un chatbot de compagnie ; ce Nomi est une application vidéo IA.
-
-## Sponsors
-
-Les sponsors aident Nomi à rester gratuit et open source. Sponsoriser Nomi ne fait de personne le choix par défaut : vous choisissez à qui vous connecter, avec votre propre clé, et vous payez directement. Les prix ci-dessous sont ceux annoncés par les sponsors. [Envie d’apparaître ici&nbsp;?](#communauté)
-
-<table>
-<tr>
-<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/runninghub-logo-dark.png" /><img src="../media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
-<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — accédez à plus de 400 modèles IA de premier plan (plus de 8 000 versions, dont Seedance, Kling, MiniMax, Nano Banana, Veo et bien d'autres) via une seule API, avec haute concurrence, facturation élastique à l'usage, chiffrement de bout en bout et test gratuit de l'API. Nomi inclut déjà RunningHub comme fournisseur optionnel : collez simplement votre clé API Enterprise-Shared pour l'utiliser. <b><a href="https://www.runninghub.ai/call-api?source=github">Tester l'API gratuitement →</a></b> (remises et tests gratuits : <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Merci à RunningHub de sponsoriser Nomi !</td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/metaso-logo-dark.png" /><img src="../media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
-<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">API de génération vidéo｜Metaso</a></b><br />【MiniMax H3】 Metaso s’appuie sur 8 000 GPU pour générer des vidéos dès ¥0.01/s (RMB). Les tarifs commencent à ¥0.01/s en 768p et à ¥0.016/s en 1080p. Avec l’API compatible avec OpenAI ou ComfyUI, générez des vidéos de 30 secondes en une seule passe. Cela coûte moins cher qu’un déploiement local.<br />【HappyWan】 Profitez de 42 % de réduction pendant une durée limitée !<br />🎁 Inscrivez-vous via le <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">lien exclusif de Nomi</a></b> pour obtenir des crédits bonus et des réductions exclusives.<br /><i>Nomi ne propose pas encore de préréglage intégré pour Metaso. Ajoutez Metaso comme point de terminaison compatible avec OpenAI ou cliquez sur <b>Let AI connect it for me</b>. Claude Code ou Codex configurera alors la connexion avec votre clé. Merci à Metaso de sponsoriser Nomi !</i></td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="../media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
-<td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — plateforme API dédiée à la vidéo IA et à la génération avec références multi-images : Seedance 2.0 / 2.5, Wan 3, MiniMax et autres modèles majeurs, compatible OpenAI et facturée à l'usage. Nomi n'a pas encore de préréglage intégré pour Gway ; cliquez sur <b>Let AI connect it for me</b> et Claude Code ou Codex le connectent avec votre clé. Merci à Gway de sponsoriser Nomi ! <i>(Les liens Gway contiennent un code de parrainage.)</i></td>
-</tr>
-</table>
 
 ## Communauté
 

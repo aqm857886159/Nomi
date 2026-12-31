@@ -31,7 +31,7 @@
   <a href="https://nomiaqm.com/clips/film-ember-zh.mp4"><img src="docs/assets/readme/zh/film-ember.webp" alt="香水" width="416"></a>
 </p>
 
-<p align="center"><a href="#这些片子怎么做的">怎&#8288;么&#8288;做&#8288;的</a> · <a href="#还能做什么">还&#8288;能&#8288;做&#8288;什&#8288;么</a> · <a href="#花多少钱">花&#8288;多&#8288;少&#8288;钱</a> · <a href="#下载和安装">下&#8288;载&#8288;和&#8288;安&#8288;装</a> · <a href="#常被问到的">常&#8288;被&#8288;问&#8288;到&#8288;的</a> · <a href="#赞助商">赞&#8288;助&#8288;商</a> · <a href="#社区">社&#8288;区</a></p>
+<p align="center"><a href="#这些片子怎么做的">怎&#8288;么&#8288;做&#8288;的</a> · <a href="#赞助商">赞&#8288;助&#8288;商</a> · <a href="#还能做什么">还&#8288;能&#8288;做&#8288;什&#8288;么</a> · <a href="#花多少钱">花&#8288;多&#8288;少&#8288;钱</a> · <a href="#下载和安装">下&#8288;载&#8288;和&#8288;安&#8288;装</a> · <a href="#常被问到的">常&#8288;被&#8288;问&#8288;到&#8288;的</a> · <a href="#社区">社&#8288;区</a></p>
 
 ## 这些片子怎么做的
 
@@ -62,6 +62,25 @@
 </picture></p>
 
 装好 Nomi，打开第一眼就是这份项目。改字幕、换自己的照片都不花钱，哪一镜不满意就[只重做那一镜](https://nomiaqm.com/docs/guides/redo-one-shot)。
+
+## 赞助商
+
+赞助商帮 Nomi 保持免费和开源。赞助不会换来默认推荐：接哪家由你自己选，用你自己的 Key，钱直接付给它。下面的价是各家自己写的。[想出现在这里？](#社区)
+
+<table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> —— 单一接口接入 400+ 主流大模型（Seedance、可灵、MiniMax、Nano Banana、Veo 等，8000+ 版本），高并发、按需弹性计费、支持免费 API 测试。Nomi 已内置 RunningHub 接入选项，填入你自己的企业级-共享 API Key 即可选用。<b><a href="https://www.runninghub.ai/call-api?source=github">免费测试 API →</a></b>（折扣与测试联系：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。感谢 RunningHub 赞助 Nomi！</td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="秘塔科技" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">视频生成 API｜秘塔科技</a></b><br />【MiniMax H3】视频生成1分钱一秒，我们准备了8000张GPU支撑服务：768P 低至0.01元/秒，1080P 低至0.016元/秒。支持直出30秒视频、API 兼容 OpenAI 协议、ComfyUI，比本地部署还便宜。<br />【HappyWan】限时折扣：5.8折！<br />🎁 通过 <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi专属链接注册</a></b>，即可领取赠送额度及专属优惠。<br /><i>Nomi 暂无内置预设，可按 OpenAI 兼容接口接入，或点<b>用 AI 帮我接入</b>，Claude Code 或 Codex 会用你的 Key 把它接好。感谢秘塔科技赞助 Nomi！</i></td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="极途 Gway" width="96" /></a></td>
+<td><b><a href="https://gway.dev/sign-up?aff=8j8f">极途 Gway</a></b> —— 专注 AI 视频与多图参考生成的 API 平台：Seedance 2.0 / 2.5、Wan 3、MiniMax 等主流模型，OpenAI 兼容，按量计费。Nomi 里暂时还没有它的内置预设，点<b>用 AI 帮我接入</b>，Claude Code 或 Codex 会用你的 Key 把它接好。感谢极途 Gway 赞助 Nomi！<i>（极途 Gway 的链接带推荐码。）</i></td>
+</tr>
+</table>
 
 ## 还能做什么
 
@@ -159,25 +178,6 @@ xattr -dr com.apple.quarantine "/Applications/Nomi.app"
 - **我的文件在哪？** 项目文件夹、提示词和加密过的 API Key 都在你自己的硬盘上。基础匿名故障与健康诊断会先在软件里告诉你再发送（按所在地区默认开或默认关），随时能在 **设置 → 通用 → 隐私与诊断** 关掉；API Key、你的文件、图片和视频绝不采集。
 - **和按月订阅的网页工具差在哪？** 软件免费、开源，项目就是你硬盘上的普通文件夹；模型自己挑，用多少付多少，不&#8288;按&#8288;月&#8288;交&#8288;钱&#8288;。
 - **和 nomi.ai 是一家吗？** 不是。那是 AI 陪伴聊天产品，这里的 Nomi 是 AI 视&#8288;频&#8288;软&#8288;件&#8288;。
-
-## 赞助商
-
-赞助商帮 Nomi 保持免费和开源。赞助不会换来默认推荐：接哪家由你自己选，用你自己的 Key，钱直接付给它。下面的价是各家自己写的。[想出现在这里？](#社区)
-
-<table>
-<tr>
-<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/runninghub-logo-dark.png" /><img src="docs/media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
-<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> —— 单一接口接入 400+ 主流大模型（Seedance、可灵、MiniMax、Nano Banana、Veo 等，8000+ 版本），高并发、按需弹性计费、支持免费 API 测试。Nomi 已内置 RunningHub 接入选项，填入你自己的企业级-共享 API Key 即可选用。<b><a href="https://www.runninghub.ai/call-api?source=github">免费测试 API →</a></b>（折扣与测试联系：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。感谢 RunningHub 赞助 Nomi！</td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="秘塔科技" width="108" /></picture></a></td>
-<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">视频生成 API｜秘塔科技</a></b><br />【MiniMax H3】视频生成1分钱一秒，我们准备了8000张GPU支撑服务：768P 低至0.01元/秒，1080P 低至0.016元/秒。支持直出30秒视频、API 兼容 OpenAI 协议、ComfyUI，比本地部署还便宜。<br />【HappyWan】限时折扣：5.8折！<br />🎁 通过 <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi专属链接注册</a></b>，即可领取赠送额度及专属优惠。<br /><i>Nomi 暂无内置预设，可按 OpenAI 兼容接口接入，或点<b>用 AI 帮我接入</b>，Claude Code 或 Codex 会用你的 Key 把它接好。感谢秘塔科技赞助 Nomi！</i></td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="极途 Gway" width="96" /></a></td>
-<td><b><a href="https://gway.dev/sign-up?aff=8j8f">极途 Gway</a></b> —— 专注 AI 视频与多图参考生成的 API 平台：Seedance 2.0 / 2.5、Wan 3、MiniMax 等主流模型，OpenAI 兼容，按量计费。Nomi 里暂时还没有它的内置预设，点<b>用 AI 帮我接入</b>，Claude Code 或 Codex 会用你的 Key 把它接好。感谢极途 Gway 赞助 Nomi！<i>（极途 Gway 的链接带推荐码。）</i></td>
-</tr>
-</table>
 
 ## 社区
 

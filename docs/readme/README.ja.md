@@ -31,7 +31,7 @@
   <a href="https://nomiaqm.com/clips/film-ember-en.mp4"><img src="../assets/readme/en/film-ember.webp" alt="香水" width="416"></a>
 </p>
 
-<p align="center"><a href="#この動画の作り方">作&#8288;り&#8288;方</a> · <a href="#ほかにできること">で&#8288;き&#8288;る&#8288;こ&#8288;と</a> · <a href="#かかるお金">か&#8288;か&#8288;る&#8288;お&#8288;金</a> · <a href="#ダウンロードとインストール">ダ&#8288;ウ&#8288;ン&#8288;ロ&#8288;ー&#8288;ド</a> · <a href="#よくある質問">よ&#8288;く&#8288;あ&#8288;る&#8288;質&#8288;問</a> · <a href="#スポンサー">ス&#8288;ポ&#8288;ン&#8288;サ&#8288;ー</a> · <a href="#コミュニティ">コ&#8288;ミ&#8288;ュ&#8288;ニ&#8288;テ&#8288;ィ</a></p>
+<p align="center"><a href="#この動画の作り方">作&#8288;り&#8288;方</a> · <a href="#スポンサー">ス&#8288;ポ&#8288;ン&#8288;サ&#8288;ー</a> · <a href="#ほかにできること">で&#8288;き&#8288;る&#8288;こ&#8288;と</a> · <a href="#かかるお金">か&#8288;か&#8288;る&#8288;お&#8288;金</a> · <a href="#ダウンロードとインストール">ダ&#8288;ウ&#8288;ン&#8288;ロ&#8288;ー&#8288;ド</a> · <a href="#よくある質問">よ&#8288;く&#8288;あ&#8288;る&#8288;質&#8288;問</a> · <a href="#コミュニティ">コ&#8288;ミ&#8288;ュ&#8288;ニ&#8288;テ&#8288;ィ</a></p>
 
 ## この動画の作り方
 
@@ -62,6 +62,25 @@
 </picture></p>
 
 Nomi をインストールして開くと、最初に表示されるのがこのプロジェクトです。字幕を変えるのも、自分の写真に差し替えるのも無料です。気に入らないカットは、[そのカットだけ作り直せます](https://nomiaqm.com/en/docs/guides/redo-one-shot)。
+
+## スポンサー
+
+スポンサーのおかげで、Nomi は無料でオープンソースのままでいられます。スポンサーになっても、Nomi の初期設定に選ばれるわけではありません。どこにつなぐかは自分で選び、自分のキーで直接払います。下の価格は各社が自分で書いたものです。[ここに載せたい方へ](#コミュニティ)
+
+<table>
+<tr>
+<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/runninghub-logo-dark.png" /><img src="../media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
+<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — 単一の API で 400 以上の主要 AI モデル（Seedance、Kling、MiniMax、Nano Banana、Veo など 8,000 以上のバージョン）にアクセスでき、高同時実行・従量課金・エンドツーエンド暗号化・無料 API テストに対応しています。Nomi にはすでに任意のプロバイダーとして組み込まれており、自分の Enterprise-Shared API キーを貼り付けるだけで使えます。<b><a href="https://www.runninghub.ai/call-api?source=github">無料で API を試す →</a></b>（割引・無料テストのお問い合わせ：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。Nomi を支援してくれている RunningHub に感謝します！</td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/metaso-logo-dark.png" /><img src="../media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">動画生成 API｜Metaso</a></b><br />【MiniMax H3】 8,000 基の GPU で、1 秒あたり 0.01 人民元から動画を生成できます。料金は 768p で ¥0.01/s、1080p で ¥0.016/s から。OpenAI 互換 API と ComfyUI に対応し、30 秒の動画を一度に生成できます。ローカル環境での運用よりも低コストです。<br />【HappyWan】 期間限定で 42% オフ！<br />🎁 <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi 専用リンク</a></b>から登録すると、ボーナスクレジットと限定割引が受け取れます。<br /><i>Nomi にはまだ Metaso 用のプリセットがありません。OpenAI 互換のエンドポイントとして手動で追加できます。<b>Let AI connect it for me</b> をクリックすると、Claude Code または Codex があなたのキーを使って接続を設定します。Nomi にご協賛いただいた Metaso に感謝します！</i></td>
+</tr>
+<tr>
+<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="../media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
+<td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — AI 動画と複数画像リファレンス生成に特化した API プラットフォームです。Seedance 2.0 / 2.5、Wan 3、MiniMax などの主要モデルに対応し、OpenAI 互換で従量課金です。Nomi にはまだ組み込みのプリセットがありません。<b>Let AI connect it for me</b> をクリックすると、Claude Code または Codex があなたのキーで接続してくれます。Nomi を支援してくれている Gway に感謝します！ <i>（Gway のリンクには紹介コードが含まれています。）</i></td>
+</tr>
+</table>
 
 ## ほかにできること
 
@@ -159,25 +178,6 @@ Gatekeeper をシステム全体で無効にしないでください。更新す
 - **ファイルはどこにありますか？** プロジェクトのフォルダ、プロンプト、暗号化された API キーは、自分のディスクに保存されます。基本的な匿名のクラッシュ・ヘルス診断は送信前にアプリ内で通知され（お住まいの地域に応じて初期状態がオンまたはオプトインになります）、**Settings → General → Privacy & diagnostics** からいつでもオフにできます。API キー、あなたのファイル、画像、動画が収集されることはあ&#8288;り&#8288;ま&#8288;せ&#8288;ん&#8288;。
 - **月額制の Web ツールと何が違いますか？** アプリは無料でオープンソース、プロジェクトは自分のディスクにある普通のフォルダです。モデルは自分で選び、月額ではなく使った分だけ払います。
 - **nomi.ai と同じものですか？** いいえ。あちらは AI コンパニオンのチャットで、この Nomi は AI 動画アプリです。
-
-## スポンサー
-
-スポンサーのおかげで、Nomi は無料でオープンソースのままでいられます。スポンサーになっても、Nomi の初期設定に選ばれるわけではありません。どこにつなぐかは自分で選び、自分のキーで直接払います。下の価格は各社が自分で書いたものです。[ここに載せたい方へ](#コミュニティ)
-
-<table>
-<tr>
-<td width="128" align="center"><a href="https://www.runninghub.ai/call-api?source=github"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/runninghub-logo-dark.png" /><img src="../media/sponsors/runninghub-logo-light.png" alt="RunningHub API" width="96" /></picture></a></td>
-<td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — 単一の API で 400 以上の主要 AI モデル（Seedance、Kling、MiniMax、Nano Banana、Veo など 8,000 以上のバージョン）にアクセスでき、高同時実行・従量課金・エンドツーエンド暗号化・無料 API テストに対応しています。Nomi にはすでに任意のプロバイダーとして組み込まれており、自分の Enterprise-Shared API キーを貼り付けるだけで使えます。<b><a href="https://www.runninghub.ai/call-api?source=github">無料で API を試す →</a></b>（割引・無料テストのお問い合わせ：<a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>）。Nomi を支援してくれている RunningHub に感謝します！</td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="../media/sponsors/metaso-logo-dark.png" /><img src="../media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
-<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">動画生成 API｜Metaso</a></b><br />【MiniMax H3】 8,000 基の GPU で、1 秒あたり 0.01 人民元から動画を生成できます。料金は 768p で ¥0.01/s、1080p で ¥0.016/s から。OpenAI 互換 API と ComfyUI に対応し、30 秒の動画を一度に生成できます。ローカル環境での運用よりも低コストです。<br />【HappyWan】 期間限定で 42% オフ！<br />🎁 <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi 専用リンク</a></b>から登録すると、ボーナスクレジットと限定割引が受け取れます。<br /><i>Nomi にはまだ Metaso 用のプリセットがありません。OpenAI 互換のエンドポイントとして手動で追加できます。<b>Let AI connect it for me</b> をクリックすると、Claude Code または Codex があなたのキーを使って接続を設定します。Nomi にご協賛いただいた Metaso に感謝します！</i></td>
-</tr>
-<tr>
-<td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="../media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
-<td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — AI 動画と複数画像リファレンス生成に特化した API プラットフォームです。Seedance 2.0 / 2.5、Wan 3、MiniMax などの主要モデルに対応し、OpenAI 互換で従量課金です。Nomi にはまだ組み込みのプリセットがありません。<b>Let AI connect it for me</b> をクリックすると、Claude Code または Codex があなたのキーで接続してくれます。Nomi を支援してくれている Gway に感謝します！ <i>（Gway のリンクには紹介コードが含まれています。）</i></td>
-</tr>
-</table>
 
 ## コミュニティ
 
