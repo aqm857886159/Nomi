@@ -24,7 +24,7 @@ import { trackActiveCanvasRun } from './nodeSubmitInFlight'
 import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
 import { startWriting } from './textGenerationDocument'
-import { LocalTaskCancelledError, clearTaskCancel, isTaskCancelRequested, isLocalTaskCancelledError } from './localTaskControl'
+import { LocalTaskCancelledError, clearTaskCancel, isTaskCancelRequested, isLocalTaskCancelledError, isTaskNeverSent } from './localTaskControl'
 import { useNodeLivePreviewStore } from '../store/nodeLivePreviewStore'
 import { createRunId } from '../store/canvasIds'
 import { createRunOwnOutcomes, nextRunStartedAt, queuedRunProgress } from './runOwnOutcomes'
@@ -164,8 +164,6 @@ export async function runGenerationNode(
     if (entry.nodeId === id && entry.batchId !== batchId && entry.state === 'queued'
       && queue.batches[entry.batchId]?.projectId === target.projectId) queue.cancelEntry(entry.batchId, id)
   }
-  queue.markRunning(batchId, id)
-
   const now = nextRunStartedAt()
   // 运行记录随原项目持久化（含 projectId）：找回/重启都只认它，不认「当时打开的是哪个」。
   // attempt = 这次发给哪家的哪个模型（提交那一刻从被执行的节点读出）：失败提示点名的是它，
@@ -181,6 +179,7 @@ export async function runGenerationNode(
     // 文本运行写的字跟着这条记录走，落到哪在点下去这一刻定。
     ...(writesText ? { writing: startWriting(initialNode) } : {}),
   }
+  queue.markRunning(batchId, id, options.ledger === 'run' ? run.id : undefined)
   let runFailure: unknown
   // 这次自己的结局（准入前只占显示、准入后按号收账）都经它投：runOwnOutcomes.ts。
   const own = createRunOwnOutcomes(target, id, run, options.ledger === 'run')
@@ -279,7 +278,9 @@ export async function runGenerationNode(
     if (isLocalTaskCancelledError(error) || isTaskCancelRequested(id)) {
       // 单镜 Run 路：只是渲染层不等了——还在路上的交给主进程观察者收完，钱花了的结果照样进项目。
       if (options.ledger === 'run') void releaseCanvasShotRun({ projectId: target.projectId, runRecordId: run.id }).catch(() => undefined)
-      await deliverOwnOutcome({ kind: 'status', runId: run.id, status: 'idle' })
+      // 供应商从没收下的不留一条「已取消」：那会压住上一条「可找回」，付过钱的那次就取不回来了。
+      if (isTaskNeverSent(id, run.id) || (isLocalTaskCancelledError(error) && error.neverSent)) await own.neverSent()
+      else await deliverOwnOutcome({ kind: 'status', runId: run.id, status: 'idle' })
       // 用户主动停的：不进刹车计数（模型没挂，是人喊停的）。
       queue.markSettled(batchId, id, 'cancelled', { countsTowardBrake: false })
       throw isLocalTaskCancelledError(error) ? error : new LocalTaskCancelledError()

@@ -52,6 +52,8 @@ export type TaskResultDto = {
   kind: TaskKind
   status: TaskStatus
   providerQueued?: boolean
+  /** 主进程在供应商收下之前停住了这一笔：没发出去、没花钱。供应商自己回的取消不带它。 */
+  stoppedInQueue?: boolean
   assets: TaskAssetDto[]
   raw: unknown
   progressPercent?: number

@@ -68,7 +68,12 @@ export function listRecoverableCanvasRuns(projectDir: string, projectId: string)
   return openCanvasRunsForRecovery(projectDir, (error) => logWarn("production-run", "canvas-shot-open-index-unreadable", { projectId }, error));
 }
 
-/** 排队的那几镜被去掉 / 整批 ×：收回还没交的同意。 */
+/** 他让助手停：交给画布的这几笔里，确定没交到供应商手里的都停住。停完读账本才知道停住了几个。 */
+export function stopCanvasRuns(input: { projectId: string; canvasRunIds: readonly string[] }): Promise<void> {
+  return activeRuns().stopRuns(input);
+}
+
+/** 任务列表里停掉这几镜 / 整批，或一批跑完收回剩下的同意。 */
 export function withdrawCanvasShots(input: {
   projectId: string;
   runRecordIds: readonly string[];

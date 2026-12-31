@@ -49,6 +49,7 @@ export function setupCanvasShots(options: {
   submitIdempotency?: boolean;
   /** 摇渲染层（交给观察者的那一笔收尾了）。缺省 = 接住；抛错 = 没有窗口 / 渲染层没接住。 */
   notifySettled?: (notice: CanvasShotSettledNotice) => Promise<unknown>;
+  notifyWithdrawn?: (notice: CanvasShotsWithdrawnNotice) => Promise<unknown>;
   readProject?: () => WorkspaceProjectRecordV2 | null;
   /** 主进程给一份请求报的价（点头时记一次，轮到时再对一次）。缺省 = 估不出。 */
   quote?: CanvasShotDeps["quote"];
@@ -106,7 +107,7 @@ export function setupCanvasShots(options: {
     quote: options.quote ?? (() => ({ known: false })),
     observe: (submission, projectId, runId) => { observed.push([projectId, runId]); options.observe?.(submission, projectId, runId); },
     notifySettled: async (notice) => { settled.push(notice); await options.notifySettled?.(notice); },
-    notifyWithdrawn: async (notice) => { withdrawnNotices.push(notice); },
+    notifyWithdrawn: async (notice) => { withdrawnNotices.push(notice); await options.notifyWithdrawn?.(notice); },
     ...(options.now ? { now: options.now } : {}),
   });
   followRunChange = runs.followRunChange;
