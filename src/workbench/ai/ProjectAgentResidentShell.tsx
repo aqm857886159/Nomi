@@ -11,11 +11,8 @@ import { useAgentSlashMenu } from './resident/agentSlashMenu'
 // 「宿主真相怎么变成一行收据」这件事只能靠截图证明。拆开之后那部分是纯函数、有单测；
 // 这里剩下的都是**只有真实运行时才有的东西**（DOM 尺寸、事件桥、文件选择器）。
 import { useOpenProjectId } from '../project/useOpenProjectId'
-import { canvasNodeToAssetRefs } from '../assets/assetTypes'
-import { listNodeMediaResults } from '../generationCanvas/model/nodeResultLifecycle'
 import { machineHold } from '../../ui/app-shell/shell/agentFormStore'
-import { enterCanvasPickMode } from '../generationCanvas/store/canvasPickMode'
-import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { startPointing, stopPointing, thingsIn, usePointing } from './pointer/pointedThings'
 import React, { type JSX } from 'react'
 import type { NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { useTranslation } from 'react-i18next'
@@ -193,8 +190,6 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const conversationKey = JSON.stringify([data.snapshot.workspaceId ?? null, surface, data.activeThreadId ?? null])
   const historyIdentity = data.snapshot.workspaceId && conversation
     ? JSON.stringify([data.snapshot.workspaceId, conversation.laneName, conversation.sessionId, surface]) : undefined
-  const cancelReferencePick = React.useRef<(() => void) | undefined>(undefined)
-  const [pendingReferencePick, setPendingReferencePick] = React.useState<{ projectId:string | null; threadId:string | null } | null>(null)
   const [referenceError, setReferenceError] = React.useState('')
   // 3D-BOX：导演台里选中了计划镜头 → 输入框上「正在改：镜头 N」（画布面才有导演台）
   const shotFocusTag = useShotFocusTag()
@@ -255,35 +250,20 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
       handleSlashDraftWrite(next)
     },
   }), [conversationId, handleSlashDraftWrite, mentionsOnChange])
-  const addInlineReference = mentions.addReference
-  const pickReferenceOnCanvas = () => {
+  const togglePointing = () => {
+    if (usePointing.getState().pointing) { stopPointing(); return }
     setPopover(null)
-    setPendingReferencePick({ projectId:openProjectId, threadId:data.activeThreadId })
-    // 挑图要看得见对话（收着时挑图模式会被收起取消）：机器把生成页的 Nomi 临时摆出来，不改人存的收没收起。
-    machineHold('generation', 'open')
-    useWorkbenchStore.getState().setWorkspaceMode('generation')
+    // 要指的东西在画布和时间轴上：剪辑页有时间轴，留在原地；别的页去生成页，指的时候对话要看得见（机器临时摆出来，不改人存的收没收起）。
+    if (surface !== 'preview') {
+      machineHold('generation', 'open')
+      useWorkbenchStore.getState().setWorkspaceMode('generation')
+    }
+    startPointing()
   }
   React.useEffect(() => {
     setReferenceError('')
-    return () => { cancelReferencePick.current?.(); cancelReferencePick.current = undefined }
-  }, [openProjectId, data.activeThreadId, surface, collapsed])
-  React.useEffect(() => {
-    if (!pendingReferencePick) return
-    if (pendingReferencePick.projectId !== openProjectId || pendingReferencePick.threadId !== data.activeThreadId) {
-      setPendingReferencePick(null)
-      return
-    }
-    if (surface !== 'generation') return
-    setPendingReferencePick(null)
-    const candidate = (nodeId: string) => {
-      const node = useGenerationCanvasStore.getState().nodes.find(item => item.id === nodeId)
-      return node && canvasNodeToAssetRefs(node).slice(0, 1).find(asset => asset.kind !== 'model3d' && listNodeMediaResults(node).some(result=>result.url===asset.renderUrl))
-    }
-    cancelReferencePick.current = enterCanvasPickMode({ resident: true, eligible: nodeId => Boolean(candidate(nodeId)), onPick: nodeId => {
-      const asset = candidate(nodeId)
-      if (asset) addInlineReference(asset)
-    } })
-  }, [pendingReferencePick, surface, openProjectId, data.activeThreadId, addInlineReference])
+    return stopPointing
+  }, [openProjectId, data.activeThreadId])
   const timelineEditHighlight = useTimelineAgentEditHighlight(surface, t('agentResident.timelineEditHighlight'))
 
   useResidentLaunchers(surface, actions.send)
@@ -394,6 +374,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
     if (readError || !draft.trim()) return
     setReferenceError('')
+    stopPointing()
     submitSentence(choice)
   }, [draft, readError, submitSentence])
   const replaceEmptyWithAwaiting = Boolean(awaitingModel.tail)
@@ -436,7 +417,8 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
    * 这一格待用户拍板（PR 正文里单独标出）。
    */
   const setThinkingLevel = actions.setThinkingLevel
-  const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel), [data, t, setThinkingLevel])
+  const blindToPointed = data.selectedModel?.cannotSeePictures === true && thingsIn(draft).some(({ thing }) => thing.kind !== 'time')
+  const modelRows = React.useMemo(() => buildV4ModelRows(data, t, setThinkingLevel, blindToPointed), [data, t, setThinkingLevel, blindToPointed])
   // 查询中、失败或局部目录都不证明没有模型。图片或视频有得选时仍要能改默认。
   const connectOnly = data.catalogReady && !modelRows.some(row =>
     row.kind !== 'reasoning' && row.options?.some(option => option.value !== '' && !option.disabled))
@@ -545,7 +527,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
         quoteOutlet={!collapsed && !activeSlot ? showQuoteHere : undefined}
         {...(paidSlot?.body ? { slotBody: paidSlot.body } : {})}
         {...(panelErrorBanner ? { errorBanner: panelErrorBanner } : {})}
-        composerBanner={<V4ComposerBanner data={data} actions={actions} written={draft.trim() !== ''} contextOpen={popover === 'context'} />}
+        composerBanner={<V4ComposerBanner data={data} actions={actions} written={draft.trim() !== ''} contextOpen={popover === 'context'} onSwitchModel={blindToPointed ? () => slashMenu.togglePopover('model', true) : undefined} />}
         queue={queue}
         queueHint={t(recovered.length ? 'agentPanelV4.recoveredDraftHint' : 'agentPanelV4.queueHint')}
         persona={useProjectedOverride
@@ -602,7 +584,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
           ...awaitingModel.placeholder,
           onStop: actions.stop,
           ...attachmentApi.composerEntry,
-          onAddReference: pickReferenceOnCanvas,
+          onPoint: togglePointing,
           modelLabel: hasTextModel === false && !data.selectedModel
             ? t('onboardingProviders.entries.modelChipEmpty')
             : data.modelLabel,

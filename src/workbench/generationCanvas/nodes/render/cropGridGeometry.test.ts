@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { computeGridCells, computeSplitLayout, containedImageBox, defaultCropRect, CROP_ONLY } from './cropGridGeometry'
+import { computeGridCells, computeSplitLayout, containedImageBox, defaultCropRect, CROP_ONLY, draggedRect } from './cropGridGeometry'
 
 const FULL = { x: 0, y: 0, w: 1, h: 1 }
 
@@ -165,5 +165,29 @@ describe('containedImageBox：取景框按真实显示矩形算', () => {
   })
   it('自然尺寸未知 → 整个容器（加载前不抖）', () => {
     expect(containedImageBox({ width: 300, height: 200 }, null)).toEqual({ left: 0, top: 0, width: 300, height: 200 })
+  })
+})
+
+describe('draggedRect', () => {
+  const from = { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }
+
+  it('moving stops at the picture edge and keeps the size', () => {
+    expect(draggedRect(from, { kind: 'move' }, 9, -9, 0.05)).toEqual({ x: 0.8, y: 0, w: 0.2, h: 0.2 })
+  })
+
+  it('a corner never leaves the picture, never crosses over, and leaves the opposite corner where it was', () => {
+    for (const corner of ['nw', 'ne', 'sw', 'se'] as const) for (const [dx, dy] of [[9, 9], [-9, -9], [9, -9], [-9, 9]]) {
+      const next = draggedRect(from, { kind: 'corner', corner }, dx!, dy!, 0.05)
+      expect(next.w).toBeGreaterThanOrEqual(0.05 - 1e-9)
+      expect(next.h).toBeGreaterThanOrEqual(0.05 - 1e-9)
+      expect(next.x).toBeGreaterThanOrEqual(0)
+      expect(next.y).toBeGreaterThanOrEqual(0)
+      expect(next.x + next.w).toBeLessThanOrEqual(1 + 1e-9)
+      expect(next.y + next.h).toBeLessThanOrEqual(1 + 1e-9)
+      const west = corner === 'nw' || corner === 'sw'
+      const north = corner === 'nw' || corner === 'ne'
+      expect(west ? next.x + next.w : next.x).toBeCloseTo(west ? 0.6 : 0.4)
+      expect(north ? next.y + next.h : next.y).toBeCloseTo(north ? 0.6 : 0.4)
+    }
   })
 })

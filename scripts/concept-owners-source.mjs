@@ -1,13 +1,11 @@
 import ts from 'typescript'
 
-export const SOURCE_EXTENSION = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
-/** 定义扫描的根：第二个 owner 可能长在任何一处——产品代码、测试夹具之外的走查脚本、门岗脚本、官网 worker。 */
-export const DEFINITION_ROOTS = ['src', 'electron', 'tests', 'evals', 'scripts', 'worker', 'workers']
-/** 「生产入口」只数这两处（pending 冻结管的是生产写入口）；owner 住在别处的概念另加它自己的根。 */
+const SOURCE_EXTENSION = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
+/** 产品代码只有这两处：每种扫描都只看它们。 */
 export const PRODUCTION_ROOTS = ['src', 'electron']
-/** 目录遍历时整棵跳过的：依赖、构建产物、临时编译输出。 */
-export const SKIPPED_DIRECTORY = /(?:^|\/)(?:node_modules|dist|release|\.tmp)(?:\/|$)/
-/** 不是「生产或走查代码」的文件：单测、夹具、类型声明。它们里面的同名定义是替身，不是第二个 owner。 */
+/** 依赖、构建产物、临时编译输出。 */
+const SKIPPED_DIRECTORY = /(?:^|\/)(?:node_modules|dist|release|\.tmp)(?:\/|$)/
+/** 不是「生产或走查代码」的文件：单测、夹具、类型声明。它们里面的写法是替身。 */
 const NOT_A_SOURCE_OF_TRUTH = /(?:^|\/)(?:__tests__|fixtures)(?:\/|$)|\.(?:test|spec)\.[^./]+$|\.node-test\.[cm]?js$|\.d\.ts$/
 
 export function normalizePath(value) {
@@ -25,14 +23,6 @@ export function rootOf(file) {
   const slash = rel.indexOf('/')
   return slash === -1 ? '' : rel.slice(0, slash)
 }
-
-/** 一个文件落在给定根里吗（'' 表示仓库根目录下的文件，如 vite.config.ts）。 */
-export function underRoots(file, roots) {
-  const root = rootOf(file)
-  return roots.includes(root)
-}
-
-// ─── 定义 ─────────────────────────────────────────────────────────────────────
 
 function scriptKindOf(file) {
   if (file.endsWith('.tsx')) return ts.ScriptKind.TSX

@@ -733,11 +733,6 @@
       "count": 1
     }
   },
-  "scripts/concept-owners-scan.mjs": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "scripts/covers/generate-covers.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
