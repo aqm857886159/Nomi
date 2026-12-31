@@ -24,6 +24,18 @@
       "reason": "两处的价一样：助手的话里写「约 0.3 点」，发送键上用短写法「~0.3 点」，这个短写法是定过的。走查要求两处一字不差，差一个符号就判红。没有多扣钱，也没有少写价。下一版改走查。",
       "owner": "aqm857886159",
       "expires_on": "2027-01-08"
+    },
+    {
+      "walk": "tests/ux/composer-b3.walk.mjs",
+      "reason": "底栏的张数从「1 张」缩成「×1」，是 12-30 批过的底栏精简（Nomi#2656），为的是一行放得下。张数一样，点开照旧能改。走查还等着旧写法，下一版改走查。看过的图：composer-b3-quantity-zh.png（12-31 在 815b122a9a 上拍的 b3q-image-quantity 样张，中英都是「×1」）。",
+      "owner": "aqm857886159",
+      "expires_on": "2027-01-08"
+    },
+    {
+      "walk": "tests/ux/composer-params.walk.mjs",
+      "reason": "比例是默认的「自动」时，底栏只写清晰度和时长，是 12-30 批过的底栏精简（Nomi#2656）。鼠标停上去照旧写全三样，点开也看得到比例。走查还要求三样都在底栏上，下一版改走查。看过的图：cp-t-panel-flat-zh-light.png（第 52954954879 轮的 nightly-walk-failure-shots-7）。",
+      "owner": "aqm857886159",
+      "expires_on": "2027-01-08"
     }
   ]
 }
