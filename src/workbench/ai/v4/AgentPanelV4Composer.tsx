@@ -24,7 +24,9 @@ import type { Editor } from '@tiptap/react'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import { PromptSuggestionList } from '../../assets/PromptSuggestionPanel'
 import { AgentSuggestionContext, dismissSuggestion, insertSuggestionTrigger, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
-import AssetReferenceButton, { AssetFileButton } from '../../assets/AssetReferenceButton'
+import { AssetFileButton } from '../../assets/AssetReferenceButton'
+import { PointButton } from '../pointer/PointButton'
+import { dropThing, ThingTagRemoval } from '../pointer/pointedThings'
 import { ReferenceNamesContext } from '../../assets/referenceNames'
 import { referenceNameKey, referenceNamesFromKey } from '../../generationCanvas/nodes/canvasReferenceNames'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -84,7 +86,8 @@ export type AgentPanelV4ComposerProps = {
   onPasteCapture?: React.ClipboardEventHandler<HTMLElement>
   /** 有文件正拖在助手面板上：松手会放进这个框。 */
   dropping?: boolean
-  onAddReference?: () => void
+  /** 「指一处」：去画布、时间轴上指给它看。不给就没有这一颗。 */
+  onPoint?: () => void
   /** 模型钮上显示的文字。没选模型时由调用方给「去选模型」一类的实话，不写死型号。 */
   modelLabel?: string
   /** 当前对话模型的单色品牌标（16px，来自 modelFamilyIcons.ts 单一真源）。 */
@@ -146,7 +149,7 @@ export function AgentPanelV4Composer({
   onAddFile,
   onPasteCapture,
   dropping = false,
-  onAddReference,
+  onPoint,
   modelLabel,
   modelIcon,
   thinking,
@@ -375,6 +378,7 @@ export function AgentPanelV4Composer({
         } : undefined}
       >
       {showFace ? <span className="shrink-0" data-v4-composer-face="true">{card!.face}</span> : null}
+      <ThingTagRemoval.Provider value={editable ? dropThing : null}>
       <PromptEditor
         owner={draft} editable={editable}
         onReady={handleEditorReady} slashMenu={slashMenu}
@@ -402,6 +406,7 @@ export function AgentPanelV4Composer({
           card && 'min-w-0 self-stretch px-0 py-4 text-body-sm leading-6 [&_.ProseMirror]:min-h-6 [&_.is-editor-empty]:before:text-nomi-ink-60',
           editingClips && 'flex flex-col py-1 [&_.ProseMirror]:my-auto [&_.ProseMirror]:shrink-0')}
       />
+      </ThingTagRemoval.Provider>
       {card ? sendButton : null}
       </div>
       </ReferenceNamesContext.Provider>
@@ -423,7 +428,7 @@ export function AgentPanelV4Composer({
           card?.brief && !focused && !inputFocused && !value && !chips?.length && !openPopover && 'hidden group-focus-within/ask:block')}
       >
       <V4Row as="div" className="h-full [@container_(max-width:379px)]:gap-0.5" data-board="agent.composer.single-tier">
-        {onAddReference ? <AssetReferenceButton onClick={onAddReference} iconOnly /> : null}
+        {onPoint ? <PointButton onClick={onPoint} /> : null}
 
         <AssetFileButton attachment onFiles={onAddFile}>{(open) => (
           <button

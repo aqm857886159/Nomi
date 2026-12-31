@@ -155,7 +155,7 @@ export function readParkedReferences(meta: Record<string, unknown> | undefined, 
 }
 
 /**
- * 落槽要的那组输入（参考行 resolveReferencePlacement 与发送 uploadPlacementForMode 都只从这里取，两边分不了家）：
+ * 落槽要的那组输入（参考行与发送共用的 arrangeReferences 只从这里取）：
  * 有序列表、首帧是否特意空着、先放一边的图。
  */
 export function listPlacementInputs(meta: Record<string, unknown> | undefined, mode: ModeSlots | null | undefined): { list: string[]; firstFrameEmpty: boolean; parked: ReadonlySet<string> } {

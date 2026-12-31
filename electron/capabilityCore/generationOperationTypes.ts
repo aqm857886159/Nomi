@@ -1,4 +1,5 @@
 import type { GenerationOperationState, GenerationPresentation, GenerationPresentationCloser, ProductionGateStatus } from "../shared/contracts/productionRunTypes";
+import type { GenerationStop } from "../shared/storyboardRunFacts";
 import type { GeneratePresentationOutcome } from "../shared/productionGenerationPresentation";
 // 生成 operation 的**数据形状与存储接口**（从 `mcpGenerationTools.ts` 拆出：那个文件顶着 800 行门岗，
 // 而这一段是纯类型、零运行时）。两份 store（内存版 / Run 账本版）与规划 handler 都从这里取同一份。
@@ -61,11 +62,7 @@ export type GenerationOperation = Readonly<{
    * 只在 `cancel` 的回话上、且这份计划交给过画布时带：停这一下之后逐镜的实情。`number` = 计划里第几镜。
    * `alreadySent` 撤不回（这时计划**不**记成 cancelled），`notSent` 一下都没交、也不会再交。
    */
-  stop?: Readonly<{
-    alreadySent: ReadonlyArray<Readonly<{ shotId: string; number: number }>>;
-    notSent: ReadonlyArray<Readonly<{ shotId: string; number: number }>>;
-    note: string;
-  }>;
+  stop?: GenerationStop;
   updatedAt: string;
 }>;
 

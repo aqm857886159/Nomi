@@ -295,6 +295,8 @@ export default function ShotActiveFrameEditor({
         onDeleteFrame={onDeleteFrame}
         onGenerateImage={onGenerateImage}
         generating={generating || frameState?.status === 'generating'}
+        queued={Boolean(frameState?.queued)}
+        queuedNodeId={frameState?.queued ? frameState.nodeId ?? undefined : undefined}
         failed={frameState?.status === 'failed'}
       />
     </>

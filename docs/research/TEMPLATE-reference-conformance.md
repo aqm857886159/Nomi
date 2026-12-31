@@ -97,5 +97,4 @@
 - [ ] 全是 `一致`？说明抄了它，没在想我们的领域约束。全是 `有意不同`？说明根本没看。两种都退回。
 - [ ] 每条 `有意不同` 的理由都是领域约束，不是偏好。念一遍：这句话换个框架还成立吗？成立 = 它是偏好。
 - [ ] `没想到` 清单已清零，或每条都绑了具体阶段并写进了实施任务书。
-- [ ] 登记表 `docs/engineering/framework-boundaries.json` 已填 `referenceConformance: { doc, verifiedAt, upstreamVersion }`，
-      并从 `referenceConformanceDebt` 里删掉对应那条（棘轮只减不增）。
+- [ ] 登记表 `docs/engineering/framework-boundaries.json` 已填 `referenceConformance: { doc, verifiedAt, upstreamVersion }`。

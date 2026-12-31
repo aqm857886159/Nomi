@@ -124,7 +124,7 @@ describe('generate by current card', () => {
     bind(1)
     const checkPresentation = vi.fn(async () => ({ ok: false as const, code: 'director_preview_pending' }))
     expect(await generate({ shotIds: ['card-3'] }, { checkPresentation })).toMatchObject({ ok: false, code: 'director_preview_pending' })
-    expect(checkPresentation).toHaveBeenCalledWith('op-a4cb', ['shot-3'])
+    expect(checkPresentation).toHaveBeenCalledWith('op-a4cb', ['shot-3'], ['card-3'])
     expect(canvas).not.toHaveBeenCalled()
     expect(await generate({ shotIds: ['card-3'] })).toMatchObject({ ok: true, result: { shots: ['shot-3'] } })
     expect(canvas.mock.calls[0].slice(0, 4)).toEqual(['p', 'op-a4cb', expect.any(String), ['shot-3']])

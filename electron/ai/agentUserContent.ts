@@ -2,7 +2,9 @@ import { mediaKindFromContentType } from '../assets/mediaTypes'
 import { builtinCatalogModelKeys } from '../catalog/seedBuiltins'
 import type { Model } from '../catalog/types'
 import { declaredImageInputSupport } from '../shared/modelAvailability'
-import { mentionAsFileName, mentionUrlsInOrder, numberPromptReferences, projectPromptForSend } from '../shared/storyboard/promptMentions'
+import { describePointed, mentionInWords, type PointedPictureSource, type PointedThing } from '../shared/pointedContext'
+import { mentionUrlsInOrder, numberPromptReferences, projectPromptForSend } from '../shared/storyboard/promptMentions'
+import { parseThingUrl, thingMark } from '../shared/thingLink'
 // 把「文字 prompt + 待发附件」拼成 Vercel AI SDK 的 user message content。
 // 纯函数（字节读取由 resolveBytes 回调注入），便于单测。
 // 图片 → image part（只有「不能读图」才不发）；PDF → file part（按这一行的 `inputModalities` 声明门控）；其它文档 → 计数提示（S4 抽文本接手）。
@@ -42,6 +44,10 @@ export function modelImageInputSupport(
   return builtinCatalogModelKeys(model.vendorKey).has(model.modelKey) ? 'unsupported' : 'unknown'
 }
 
+/** 发给它的图会不会被这扇门丢掉（对话模型才问）：随目录下发给窗口，发之前就能说。 */
+export const dropsPictures = (model: Pick<Model, 'kind' | 'vendorKey' | 'modelKey' | 'meta'>): true | undefined =>
+  model.kind === 'text' && modelImageInputSupport(model) === 'unsupported' ? true : undefined
+
 function isPdf(attachment: AgentUserAttachment): boolean {
   return attachment.contentType.toLowerCase().includes('pdf') || attachment.fileName.toLowerCase().endsWith('.pdf')
 }
@@ -54,23 +60,49 @@ function mediaReferences(attachments: readonly AgentUserAttachment[]) {
   })
 }
 
-/** Canonical main-resolved URLs bind each inline instruction to its exact original. */
+/** Canonical main-resolved URLs bind each inline instruction to its exact original. 他指的卡、片段不是附件，另走一路。 */
 export function projectAgentPromptForSend(prompt: string, attachments: readonly AgentUserAttachment[]): string {
   const references = numberPromptReferences(mediaReferences(attachments))
-  if (mentionUrlsInOrder(prompt).some(url=>!references.some(reference=>reference.url===url))) throw new Error('project_agent_attachment_invalid')
-  return projectPromptForSend(prompt,references)
+  if (mentionUrlsInOrder(prompt).some(url=>!parseThingUrl(url) && !references.some(reference=>reference.url===url))) throw new Error('project_agent_attachment_invalid')
+  return projectPromptForSend(prompt,references,mentionInWords)
 }
 
 /**
  * **已经收下**的那条消息每次请求都要重新拼一遍：@ 过的素材后来没了，就写成它的文件名，不为它停下，
- * 也绝不把内部地址发出去。要不要发，在收下之前那道门（`projectAgentPromptForSend`）就问完了。
+ * 也绝不把内部地址发出去。他指的那几样写成 ①②③，各是什么另说（`describePointed`）。要不要发，在收下之前那道门（`projectAgentPromptForSend`）就问完了。
  */
 export function projectAcceptedPrompt(prompt: string, attachments: readonly AgentUserAttachment[]): string {
-  return projectPromptForSend(prompt, numberPromptReferences(mediaReferences(attachments)), mentionAsFileName)
+  return projectPromptForSend(prompt, numberPromptReferences(mediaReferences(attachments)), mentionInWords)
+}
+
+/** 一句话最多附这么多张指着的画面，多的写明没附。 */
+const MAX_POINTED_PICTURES = 8
+
+/** 他指的那几样：各是什么，画面按号附在后面。没附上的写明为什么，不拿整张图顶替。 */
+async function pointedContent(
+  things: readonly PointedThing[], imageInput: ImageInputSupport, picture: ((source: PointedPictureSource) => Promise<Uint8Array | null>) | undefined,
+): Promise<{ text: string; parts: Array<TextPart | ImagePart> }> {
+  const shown = picture && imageInput !== 'unsupported' ? things.filter(({ n, facts }) => n && facts?.picture).slice(0, MAX_POINTED_PICTURES) : []
+  const bytes = new Map(await Promise.all(shown.map(async (entry) =>
+    [entry.url, await picture!({ ...entry.facts!.picture!, ...(entry.thing.kind === 'area' ? { box: entry.thing.box } : {}) })] as const)))
+  const text = describePointed(things, ({ url, n, thing, facts }) => {
+    const mark = thingMark(n!)
+    if (bytes.get(url)) return thing.kind === 'area' ? `Picture ${mark} below shows that area and nothing else.` : `It is picture ${mark} below.`
+    if (!picture || !facts?.picture) return ''
+    if (imageInput === 'unsupported') return 'You cannot see pictures, so its picture was not sent: do not guess what it looks like, tell the creator that a model that can see pictures is needed.'
+    return bytes.has(url) ? 'Its picture could not be read, so it was not sent: do not guess what it looks like.' : `Its picture was not sent: only the first ${MAX_POINTED_PICTURES} are.`
+  })
+  return { text, parts: shown.flatMap((entry) => {
+    const image = bytes.get(entry.url)
+    return image ? [{ type: 'text' as const, text: `Picture ${thingMark(entry.n!)}:` }, { type: 'image' as const, image, mimeType: 'image/jpeg' }] : []
+  }) }
 }
 
 export async function buildAgentUserContent(params: {
   prompt: string
+  /** 这句话里指着的几样，和把它的画面裁出来的办法（整理对话时不给，只写字）。 */
+  pointed?: readonly PointedThing[]
+  pointedPicture?: (source: PointedPictureSource) => Promise<Uint8Array | null>
   attachments?: AgentUserAttachment[]
   /** 这条消息挂过、这次解不出来的附件有几个（`gone` 不在项目里了 / `unread` 没读到）。 */
   missing?: Readonly<{ gone: number; unread: number }>
@@ -145,7 +177,8 @@ export async function buildAgentUserContent(params: {
   }
 
   const docSection = docBlocks.length > 0 ? `\n\n[附件文档内容]\n${docBlocks.join('\n\n')}` : ''
-  const text = `${[prompt, ...notes].filter(Boolean).join('\n\n')}${docSection}${referenceBlock}`
-  if (!mediaParts.length) return text
-  return [{ type: 'text', text }, ...mediaParts]
+  const pointed = await pointedContent(params.pointed ?? [], imageInput, params.pointedPicture)
+  const text = `${[prompt, pointed.text, ...notes].filter(Boolean).join('\n\n')}${docSection}${referenceBlock}`
+  if (!mediaParts.length && !pointed.parts.length) return text
+  return [{ type: 'text', text }, ...mediaParts, ...pointed.parts]
 }

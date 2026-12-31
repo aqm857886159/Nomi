@@ -42,7 +42,7 @@ describe('planStoryboardTimeline', () => {
       node('v1', 'video', 1, { type: 'video' }),
       node('v2', 'video', 2, { type: 'video' }),
     ]
-    const { units, skipped } = planStoryboardTimeline(nodes, [])
+    const { units, skipped } = planStoryboardTimeline(nodes, [], [])
     expect(units.map((u) => u.nodeId)).toEqual(['v1', 'v2', 'v3'])
     expect(units.every((u) => u.role === 'video')).toBe(true)
     expect(skipped).toEqual([])
@@ -54,9 +54,9 @@ describe('planStoryboardTimeline', () => {
       node('v1', 'video', 2, undefined), // not generated
     ]
     const edges = [edge('kf1', 'v1', 'first_frame')]
-    const { units, skipped } = planStoryboardTimeline(nodes, edges)
+    const { units, skipped } = planStoryboardTimeline(nodes, edges, [])
     // placeholder takes the video's script slot; keyframe is not double-placed as a still
-    expect(units).toEqual([{ nodeId: 'kf1', shotIndex: 2, role: 'placeholder' }])
+    expect(units).toEqual([{ nodeId: 'kf1', role: 'placeholder' }])
     expect(skipped).toEqual([])
   })
 
@@ -65,8 +65,8 @@ describe('planStoryboardTimeline', () => {
       node('kf1', 'image', undefined, { type: 'image', url: 'file://kf1.png' }),
       node('v1', 'video', 2, { type: 'image', url: 'file://v1.png' }),
     ]
-    const { units, skipped } = planStoryboardTimeline(nodes, [edge('kf1', 'v1', 'first_frame')])
-    expect(units).toEqual([{ nodeId: 'v1', shotIndex: 2, role: 'placeholder' }])
+    const { units, skipped } = planStoryboardTimeline(nodes, [edge('kf1', 'v1', 'first_frame')], [])
+    expect(units).toEqual([{ nodeId: 'v1', role: 'placeholder' }])
     expect(skipped).toEqual([])
   })
 
@@ -76,8 +76,8 @@ describe('planStoryboardTimeline', () => {
       node('v1', 'video', 2, { type: 'video' }),
     ]
     const edges = [edge('kf1', 'v1', 'first_frame')]
-    const { units } = planStoryboardTimeline(nodes, edges)
-    expect(units).toEqual([{ nodeId: 'v1', shotIndex: 2, role: 'video' }])
+    const { units } = planStoryboardTimeline(nodes, edges, [])
+    expect(units).toEqual([{ nodeId: 'v1', role: 'video' }])
   })
 
   it('skips a shot whose video and keyframe are both ungenerated, reporting the video', () => {
@@ -86,7 +86,7 @@ describe('planStoryboardTimeline', () => {
       node('v1', 'video', 2, undefined),
     ]
     const edges = [edge('kf1', 'v1', 'first_frame')]
-    const { units, skipped } = planStoryboardTimeline(nodes, edges)
+    const { units, skipped } = planStoryboardTimeline(nodes, edges, [])
     expect(units).toEqual([])
     expect(skipped.map((s) => s.nodeId)).toEqual(['v1'])
   })
@@ -96,7 +96,7 @@ describe('planStoryboardTimeline', () => {
       node('img2', 'image', 2, { type: 'image', url: 'file://2.png' }),
       node('img1', 'image', 1, { type: 'image', url: 'file://1.png' }),
     ]
-    const { units } = planStoryboardTimeline(nodes, [])
+    const { units } = planStoryboardTimeline(nodes, [], [])
     expect(units.map((u) => u.nodeId)).toEqual(['img1', 'img2'])
     expect(units.every((u) => u.role === 'still')).toBe(true)
   })
@@ -107,7 +107,7 @@ describe('planStoryboardTimeline', () => {
       node('v2', 'video', 2, { type: 'video' }),
       { ...node('t1', 'text', undefined), categoryId: 'shots' } as GenerationCanvasNode,
     ]
-    const { units } = planStoryboardTimeline(nodes, [], { nodeIds: ['v2'] })
+    const { units } = planStoryboardTimeline(nodes, [], [], { nodeIds: ['v2'] })
     expect(units.map((u) => u.nodeId)).toEqual(['v2'])
   })
 
@@ -117,7 +117,7 @@ describe('planStoryboardTimeline', () => {
       fromDesign(node('b-1', 'video', 1, { type: 'video' }), 'design-b'),
     ]
 
-    expect(planStoryboardTimeline(nodes, [])).toEqual({
+    expect(planStoryboardTimeline(nodes, [], [])).toEqual({
       units: [],
       skipped: [],
       scopeError: 'ambiguous_storyboard_scope',
@@ -131,7 +131,7 @@ describe('planStoryboardTimeline', () => {
       fromDesign(node('a-1', 'video', 1, { type: 'video' }), 'design-a'),
     ]
 
-    const plan = planActiveStoryboardTimeline(nodes, [], 'design-a')
+    const plan = planActiveStoryboardTimeline(nodes, [], [], 'design-a')
     expect(plan.scopeError).toBeUndefined()
     expect(plan.units.map((unit) => unit.nodeId)).toEqual(['a-1', 'a-2'])
   })
@@ -142,7 +142,7 @@ describe('planStoryboardTimeline', () => {
       fromDesign(node('b-1', 'video', 1, { type: 'video' }), 'design-b'),
     ]
 
-    expect(planStoryboardTimeline(nodes, [], { nodeIds: ['a-1', 'b-1'] }).scopeError)
+    expect(planStoryboardTimeline(nodes, [], [], { nodeIds: ['a-1', 'b-1'] }).scopeError)
       .toBe('mixed_storyboard_scope')
   })
 
@@ -154,10 +154,10 @@ describe('planStoryboardTimeline', () => {
       node('v2', 'video', 4, undefined), // not generated -> kf2 placeholder
     ]
     const edges = [edge('kf1', 'v1', 'first_frame'), edge('kf2', 'v2', 'first_frame')]
-    const { units } = planStoryboardTimeline(nodes, edges)
+    const { units } = planStoryboardTimeline(nodes, edges, [])
     expect(units).toEqual([
-      { nodeId: 'v1', shotIndex: 2, role: 'video' },
-      { nodeId: 'kf2', shotIndex: 4, role: 'placeholder' },
+      { nodeId: 'v1', role: 'video' },
+      { nodeId: 'kf2', role: 'placeholder' },
     ])
   })
 
@@ -168,10 +168,10 @@ describe('planStoryboardTimeline', () => {
       node('s3', 'video', 3, { type: 'video' }),
       { ...node('s1-alt', 'video', 4, { type: 'video' }), categoryId: 'cat-6', derivedFrom: 's1' },
     ]
-    expect(planActiveStoryboardTimeline(nodes, [], null, 'shots').units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
-    expect(planStoryboardTimeline(nodes, []).units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
+    expect(planActiveStoryboardTimeline(nodes, [], [], null, 'shots').units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
+    expect(planStoryboardTimeline(nodes, [], []).units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
     for (const nonShotPage of ['cast', 'scene', 'prop', 'audio']) {
-      expect(planActiveStoryboardTimeline(nodes, [], null, nonShotPage).units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
+      expect(planActiveStoryboardTimeline(nodes, [], [], null, nonShotPage).units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
     }
   })
 
@@ -183,8 +183,8 @@ describe('planStoryboardTimeline', () => {
       { ...node('ep2-1', 'video', 4, { type: 'video' }), categoryId: 'cat-6' },
       { ...node('ep2-2', 'video', 5, { type: 'video' }), categoryId: 'cat-6' },
     ]
-    expect(planActiveStoryboardTimeline(nodes, [], null, 'cat-6').units.map((u) => u.nodeId)).toEqual(['ep2-1', 'ep2-2'])
-    expect(planStoryboardTimeline(nodes, [], { nodeIds: ['ep1-1', 'ep2-1'] }).units.map((u) => u.nodeId)).toEqual(['ep1-1', 'ep2-1'])
+    expect(planActiveStoryboardTimeline(nodes, [], [], null, 'cat-6').units.map((u) => u.nodeId)).toEqual(['ep2-1', 'ep2-2'])
+    expect(planStoryboardTimeline(nodes, [], [], { nodeIds: ['ep1-1', 'ep2-1'] }).units.map((u) => u.nodeId)).toEqual(['ep1-1', 'ep2-1'])
   })
 
   it('single-page legacy project unchanged (shots and omitted categoryId)', () => {
@@ -195,8 +195,8 @@ describe('planStoryboardTimeline', () => {
       node('s3', 'image', 3, { type: 'image', url: 'file://s3.png' }),
       { ...node('char-1', 'image', undefined, { type: 'image', url: 'file://char.png' }), categoryId: 'cast' },
     ]
-    expect(planStoryboardTimeline(nodes, []).units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
-    expect(planActiveStoryboardTimeline(nodes, [], null, 'shots').units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
-    expect(planActiveStoryboardTimeline(nodes, [], null, 'cast').units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
+    expect(planStoryboardTimeline(nodes, [], []).units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
+    expect(planActiveStoryboardTimeline(nodes, [], [], null, 'shots').units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
+    expect(planActiveStoryboardTimeline(nodes, [], [], null, 'cast').units.map((u) => u.nodeId)).toEqual(['s1', 's2', 's3'])
   })
 })

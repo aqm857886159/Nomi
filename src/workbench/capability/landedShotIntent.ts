@@ -6,7 +6,8 @@ import type { CanvasLandingEdit } from '../../../electron/shared/agentLane/draft
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { buildPlannedNodeMeta, resolvePlannedParams, MODEL_IDENTITY_META_KEYS, nodeModelSelection, replacePlannedModel } from '../../../electron/shared/canvas/plannedNodeMeta'
+import { buildPlannedNodeMeta, resolvePlannedParams, MODEL_IDENTITY_META_KEYS, nodeModelSelection } from '../../../electron/shared/canvas/plannedNodeMeta'
+import { switchNodeModelRecord } from '../generationCanvas/nodes/nodeModelRecord'
 import { archetypeForNode, edgeModeForReferenceRole } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
 import { plannedInputFromCandidate, type LandedShotCandidate } from '../../../electron/shared/canvas/materializeShotCandidate'
@@ -128,12 +129,15 @@ function referenceOwnership(previous: readonly string[], { local, connected }: R
   return { matches: matches && fieldStamp(uploads) === fieldStamp(local), owned, remaining }
 }
 
+/** 画布上都说自己是这一镜的主卡。正常只有一张；他复制过就不止一张。 */
+export const landedOriginals = (nodes: readonly GenerationCanvasNode[], operationId: string, shotId: string) =>
+  nodes.filter(item => item.meta?.productionRunId === operationId && item.meta.productionShotId === shotId
+    && !item.meta.storyboardDesignId && !item.meta.storyboardKeyframe && !item.regeneratedFrom && !item.derivedFrom)
+
 // A retake belongs to one current original. The candidate revision may advance even when the user kept their prompt.
 export function canvasOfferTarget(nodes: readonly GenerationCanvasNode[], operationId: string, shotId: string) {
-  const matches = nodes.filter(item => item.meta?.productionRunId === operationId && item.meta.productionShotId === shotId
-    && !item.meta.storyboardDesignId && !item.meta.storyboardKeyframe && !item.regeneratedFrom && !item.derivedFrom)
-  if (matches.length !== 1) return
-  const node = matches[0]!
+  const [node, ...copies] = landedOriginals(nodes, operationId, shotId)
+  if (!node || copies.length) return
   return { ...presentationTarget(shotId, node), hasResult: hasUsableResult(node), promptStamp: fieldStamp(node.prompt ?? '') ?? undefined }
 }
 
@@ -279,14 +283,14 @@ function revisionModel(
     ? archetypeForNode({ ...node, meta: full })?.modes.find(item => item.id === targetModeId) : undefined
   const oldModes = full && changed.has('model') ? archetypeForNode(node)?.modes : undefined
   const oldMode = oldModes?.find(item => item.id === model.modeId)
-  return { currentMeta, previous, next, changed, revised, kept, keepModel, full, input, oldModes, oldMode, targetMode }
+  return { kind: node.kind, currentMeta, previous, next, changed, revised, kept, keepModel, full, input, oldModes, oldMode, targetMode }
 }
 
 type RevisionModel = ReturnType<typeof revisionModel>
 
 function reviseControls(revision: RevisionModel) {
   const { currentMeta, next, changed, full, input, oldModes } = revision
-  const meta: Record<string, unknown> = { ...currentMeta }
+  let meta: Record<string, unknown> = { ...currentMeta }
   if (changed.has('modelAuto') && !next.fields.modelAuto) delete meta.modelAuto
   if (full && changed.has('model')) {
     const oldAspectKeys = new Set<string>([ASPECT_EXPLICIT_META_KEY])
@@ -299,7 +303,7 @@ function reviseControls(revision: RevisionModel) {
       }
     }
     for (const key of oldAspectKeys) if (!(key in full)) delete meta[key]
-    replacePlannedModel(meta, full)
+    meta = switchNodeModelRecord(meta, full, revision.kind)
   } else if (full) {
     const derivedKey = input?.derivedVideoAspectKey
     const preserveExplicitAspect = derivedKey && currentMeta[ASPECT_EXPLICIT_META_KEY] === true

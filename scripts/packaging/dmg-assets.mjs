@@ -3,7 +3,7 @@
 // 三张图由源头派生、入库（pnpm run render:dmg-assets 一次出齐），派生时把「源头指纹」盖进 PNG 的 tEXt 块：
 //   build/dmg/background.png + background@2x.png ← build/dmg/background.html（浏览器渲染，用设计系统 token）
 //   build/dmg/badge.png ← build/icon.png（缩进 macOS 图标网格，给卷图标做角标）
-// check:icons 拿戳和现在的源头比：改了坐标、背景源、背景用到的 token 或应用图标却没重出图，门岗就红，
+// verify:icons 拿戳和现在的源头比：改了坐标、背景源、背景用到的 token 或应用图标却没重出图，门岗就红，
 // 不会等到发版才在用户屏幕上错位。
 //
 // 布局只有一份：package.json 的 build.dmg。electron-builder 照它摆图标，渲染背景时把同一份注入页面
@@ -247,7 +247,7 @@ export function backgroundTargets(dmg) {
   return [{ file: dmg.background, scale: 1 }, { file: dmg.background.replace(/\.png$/, '@2x.png'), scale: 2 }]
 }
 
-/** check:icons 的 DMG 部分：背景两档和角标都在、尺寸对、戳和现在的源头一致，图标和文件名都在看得见的区域里。 */
+/** verify:icons 的 DMG 部分：背景两档和角标都在、尺寸对、戳和现在的源头一致，图标和文件名都在看得见的区域里。 */
 export function auditDmgAssets(repoRoot) {
   const dmg = readDmgConfig(repoRoot)
   const expectedBackground = backgroundStamp(repoRoot, dmg)

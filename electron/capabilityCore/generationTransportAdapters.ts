@@ -28,6 +28,7 @@ import { spendDecisionByPolicy, type SpendDecisionByPolicy } from "../shared/age
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { POLICY_SETTLEMENT_TIMEOUT_MS, type CanvasHandOver } from "./canvasHandOver";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
+import { StoryboardRunsUnavailableError } from "./storyboardRuns";
 import { shotCandidateFactsOf, type ShotCandidateFacts } from "./generationShotCandidateFacts";
 
 /**
@@ -57,8 +58,8 @@ export type PiGenerationTransportAdapter = Readonly<{
    * 别的读失败 → 抛，调用方 fail-closed（不出卡）。
    */
   readShotCandidateFacts?(operationId: string): Promise<ShotCandidateFacts>;
-  /** 宿主内部、只读：停它是不是一样都收不回了（`stopHasNothingToRecall`）。读不到 → false，照旧弹确认卡。 */
-  stopHasNothingToRecall?(operationId: string): boolean;
+  /** 宿主内部、只读：停它是不是一样都收不回了。画布草稿看它的账本（`stopHasNothingToRecall`），文稿分镜和画布单镜问 `storyboardRuns`。读不到 → false，照旧弹确认卡。 */
+  stopHasNothingToRecall?(operationId: string, signal: AbortSignal): Promise<boolean>;
   dispose(): void;
 }>;
 
@@ -141,6 +142,7 @@ function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }
     fallbackCode: 'generation_execution_failed',
     classify: (value) => productionTaskAbsenceCode(value)
       ? 'generation_operation_not_found'
+      : value instanceof StoryboardRunsUnavailableError ? 'generation_state_unreadable'
       : value instanceof GenerationProviderCapabilityError || value instanceof GenerationProviderObservationError
         ? 'generation_provider_unavailable'
         : value instanceof ProductionGenerationAuthorizationError || value instanceof GenerationRuntimeBindingError
@@ -326,9 +328,9 @@ export function createPiGenerationTransportAdapter(
       lease: currentLease,
       origin: { host: "nomi", actorId: "project-agent-host", ...(context?.sourceDocument ? { sourceDocument: context.sourceDocument } : {}) },
       ...(context?.turnId ? { turnId: context.turnId } : {}),
-      ...(capability === "present" && context?.checkPresentation ? { checkPresentation: async (id: string, ids: readonly string[]) => {
+      ...(capability === "present" && context?.checkPresentation ? { checkPresentation: async (id: string, ids: readonly string[], names?: readonly string[]) => {
         if (disposed || signal.aborted) throw abortError();
-        const blocked = await context.checkPresentation!(id, ids);
+        const blocked = await context.checkPresentation!(id, ids, names);
         if (disposed || signal.aborted) throw abortError();
         return blocked;
       } } : {}),
@@ -634,12 +636,16 @@ export function createPiGenerationTransportAdapter(
       const signal = new AbortController().signal;
       return shotCandidateFactsOf(async () => plan("read", { operationId: operationIdToRead }, await lease(signal), signal));
     },
-    stopHasNothingToRecall(operationIdToStop) {
-      if (disposed || !deps.readRun) return false;
-      const read = (runId: string) => deps.readRun!(binding.projectId, runId);
+    async stopHasNothingToRecall(operationIdToStop, signal) {
+      if (disposed) return false;
+      const read = (runId: string) => deps.readRun?.(binding.projectId, runId);
       try {
         const run = read(operationIdToStop);
-        return run !== undefined && stopHasNothingToRecall(run, read);
+        if (run && stopHasNothingToRecall(run, read)) return true;
+      } catch { /* 他自己写的分镜在草稿账本里没有，下面问它的主人 */ }
+      try {
+        const answer = await plan("recallable", { operationId: operationIdToStop }, await lease(signal), signal);
+        return (answer as { recallable?: boolean }).recallable === false;
       } catch {
         return false;
       }

@@ -82,7 +82,8 @@ import { resolveRenderedControls } from "../../src/workbench/generationCanvas/no
 import { parameterChipOptions, parameterChipValue } from "../../src/workbench/generationCanvas/nodes/primaryParameterChips";
 import { isParameterControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
 import { parseControlInput } from "../shared/videoCapabilities/paramValue";
-import { applyArchetypeVariantSwitch, currentArchetypeVariant, referenceSlotStorage } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { applyArchetypeVariantSwitch, currentArchetypeVariant } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { referenceSlotStorage } from "../../src/workbench/generationCanvas/runner/referencePlacementCore";
 import { modeWrittenInMeta } from "../../src/workbench/generationCanvas/nodes/controls/modeTestHelpers";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";

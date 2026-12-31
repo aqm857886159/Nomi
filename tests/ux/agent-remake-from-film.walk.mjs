@@ -266,7 +266,7 @@ try {
   const day = '特写，白天，窗光里牙膏挤在刷毛上，膏体是蓝色'
   const again = scriptTurn(walk.fixture, { label: 'again', marker: '第三镜换成白天', steps: [
     { name: 'update_shots', args: () => ({ operationId: seen.operationId, items: [{ shotId: seen.shots[2], prompt: day }] }) },
-    { name: 'generate', args: () => ({ operationId: seen.operationId, shotIds: [seen.shots[2]] }) },
+    { name: 'generate', args: () => ({ operationId: seen.operationId, shotIds: [seen.shots[2]], anotherTake: true }) },
     { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
     { text: '第 3 镜的新一条好了。原来那条还在，你点了才换。' },
   ] })
@@ -304,7 +304,7 @@ try {
   await walk.snap('reshoot-menu')
   const clearer = scriptTurn(walk.fixture, { label: 'clearer', marker: remadeWords('reshootShot', { shot: 1 }), steps: [
     { name: 'update_shots', args: () => ({ operationId: seen.operationId, items: [{ shotId: seen.shots[0], variantId: 'fast' }] }) },
-    { name: 'generate', args: () => ({ operationId: seen.operationId, shotIds: [seen.shots[0]] }) },
+    { name: 'generate', args: () => ({ operationId: seen.operationId, shotIds: [seen.shots[0]], anotherTake: true }) },
     { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
     { text: '第 1 镜的新一条好了。原来那条还在，你点了才换。' },
   ] })

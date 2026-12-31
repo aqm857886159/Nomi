@@ -1,4 +1,3 @@
-import { resolveStoryboardImageDefault } from '../../../generationCanvas/agent/availableModels'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { isRunTargetLoaded, readRunProjectRecord } from '../../../generationCanvas/runner/runProjectDelivery'
 import { useWorkbenchStore } from '../../../workbenchStore'
@@ -11,6 +10,7 @@ import { useGenerationCanvasStore } from '../../../generationCanvas/store/genera
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
 import { autoReferenceFromCanvas } from './storyboardAutoReference'
+import { storyboardModelDefaults } from './storyboardRowDrafts'
 import type { EditStoryboardPlan } from '../../../generationCanvas/agent/storyboardPlanEdits'
 
 /** Compare the same JSON shape that project persistence retains, including Agent optional fields. */
@@ -18,7 +18,7 @@ function storyboardComparableContent(value: unknown): string {
   return stableProjectAgentJson(JSON.parse(JSON.stringify(value)))
 }
 
-/** Shared editor + guard helper: apply canvas auto-references (resolving default image model only for keyframes that omit one). */
+/** Shared editor + guard helper: apply canvas auto-references (default models resolved only when a shot or its keyframe omits one). */
 export async function syncCanvasAutoReferences(
   designId: string,
   current: StoryboardPlan | null | undefined,
@@ -26,8 +26,8 @@ export async function syncCanvasAutoReferences(
   isCurrent: () => boolean = () => true,
 ): Promise<void> {
   if (!current) return
-  const defaults = current.shots.some(shot => { const plan = openingGeneratedFramePlan(shot); return Boolean(plan && !plan.modelKey) })
-    ? await resolveStoryboardImageDefault()
+  const defaults = current.shots.some(shot => { const plan = openingGeneratedFramePlan(shot); return !shot.modelKey || Boolean(plan && !plan.modelKey) })
+    ? await storyboardModelDefaults()
     : undefined
   if (!isCurrent()) return
   const referenced = <P extends StoryboardPlan>(plan: P): P =>

@@ -22,7 +22,7 @@ import { registerInstallerCompileTests } from '../../scripts/packaging/installer
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { installerRoute } from './in-app-update.mjs'
 import { COUNTEREXAMPLES, DEFAULT_PROJECTS_FOLDER, MARKER_VALUE_NAME, REQUIRED_COVERAGE, SCENARIOS } from './scenarios.mjs'
-import { DEFAULT_OLD_VERSION, SCENARIO_RUNNERS, appStarts, applyMutation, expectedTopLevelNames, parseOldVersion } from './windows-installer-scenarios.mjs'
+import { DEFAULT_OLD_VERSION, SCENARIO_RUNNERS, appStarts, applyMutation, counterexamplesFor, expectedTopLevelNames, installerTrusts, parseOldVersion } from './windows-installer-scenarios.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const require = createRequire(import.meta.url)
@@ -447,6 +447,15 @@ describe('build/installer.nsh', () => {
     const runner = read('tests/installer/windows-installer-scenarios.mjs')
     expect(runner).toContain('for (const check of checks)')
     expect(runner).toContain('production installer bytes changed during mutation checks')
+  })
+
+  it('judges by the uninstaller the old version really registered, and only runs the counterexamples that can go red on it', () => {
+    expect(installerTrusts({ displayVersion: '0.24.0', marker: '' })).toBe(false)
+    expect(installerTrusts({ displayVersion: '0.25.2', marker: '0.25.2' })).toBe(true)
+    expect(installerTrusts({ displayVersion: '0.24.0', marker: '0.25.2' })).toBe(false)
+    const cards = (trusted) => counterexamplesFor(trusted).map((item) => item.card)
+    expect(cards(false)).toEqual(['CX1', 'CX2', 'CX11', 'CX3', 'CX10'])
+    expect(cards(true)).toEqual(['CX1', 'CX12', 'CX10'])
   })
 
   it('every counterexample changes exactly one place, and CX1 really reintroduces a recursive removal', () => {

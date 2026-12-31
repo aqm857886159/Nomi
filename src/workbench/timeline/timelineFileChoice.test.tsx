@@ -415,7 +415,7 @@ it('keeps a canvas video warning on the matching drawer file only, until the pro
   const { importNativeFile } = desktopFiles()
   await act(async () => {
     const result = await withProjectAction(projectContext => importLocalMediaFilesToGenerationCanvas(canvasFiles, {
-      projectContext, basePosition: { x: 120, y: 90 }, readVideoDuration: async () => 7.25,
+      projectContext, basePosition: { x: 120, y: 90 }, readVideoMetadata: async () => ({ durationSeconds: 7.25 }),
     }))
     expect(result?.succeededNodeIds).toHaveLength(1)
   })

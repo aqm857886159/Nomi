@@ -5,6 +5,7 @@ import { useV4Labels } from '../../../workbench/ai/v4/agentPanelV4Labels'
 import type { InterventionData, PlanRow } from '../../../workbench/ai/v4/agentPanelV4Types'
 import { StoryboardBatchButton, StoryboardPlanEditorFooter } from '../../../workbench/creation/storyboard/StoryboardPlanEditorFooter'
 import StoryboardSelectionToolbar from '../../../workbench/creation/storyboard/StoryboardSelectionToolbar'
+import { deriveStoryboardRowRuntimes } from '../../../workbench/creation/storyboard/exec/storyboardRowStatus'
 import StoryboardFilmAspect from '../../../workbench/creation/storyboard/StoryboardFilmAspect'
 import type { PlanShot, StoryboardPlan } from '../../../workbench/generationCanvas/agent/storyboardPlan'
 import { labExec, NOOP, STILL_NEON } from '../storyboard/storyboardFixtures'
@@ -87,7 +88,7 @@ export function SelectionStage({ pick, width, withRows = true }: { pick: readonl
 export function FilmAspectStage({ plan, width }: { plan: StoryboardPlan; width: number }): JSX.Element {
   return (
     <ReuseStage width={width}>
-      <StoryboardFilmAspect plan={plan} imageModelOptions={BATCH_IMAGE_MODELS} videoModelOptions={BATCH_VIDEO_MODELS} onChange={NOOP} />
+      <StoryboardFilmAspect plan={plan} rows={deriveStoryboardRowRuntimes({ plan, designId: 'lab', nodes: [], imageModelOptions: BATCH_IMAGE_MODELS, videoModelOptions: BATCH_VIDEO_MODELS })} imageModelOptions={BATCH_IMAGE_MODELS} videoModelOptions={BATCH_VIDEO_MODELS} onChange={NOOP} />
     </ReuseStage>
   )
 }
@@ -190,7 +191,7 @@ export function BatchFooter({ phase, width }: { phase: FooterPhase; width: numbe
         <StoryboardBatchButton
           onGenerate={NOOP}
           disabled={phase !== 'idle' && phase !== 'stopped'}
-          label={t('storyboardEditor.batch.generateRemaining', { shots: t('storyboardEditor.shotCount', { count: phase === 'done' ? 0 : phase === 'stopped' ? 4 : 6 }) })}
+          label={phase === 'done' ? t('storyboardEditor.batch.allDone') : t('storyboardEditor.batch.generateRemaining', { shots: t('storyboardEditor.shotCount', { count: phase === 'stopped' ? 4 : 6 }) })}
         />
       </div>
       <StoryboardPlanEditorFooter

@@ -15,6 +15,8 @@ test('desktop RC gives gates and journeys independent budgets and requires both 
   assert.equal(validate.needs, undefined)
   assert.equal(journeys.needs, undefined)
   assert.ok(validate.steps.some(step => step.run === 'pnpm run gates'))
+  // `verify:` 不在每次请求都跑的那一串里，发版这里不点名就没人跑了
+  assert.ok(validate.steps.some(step => step.run === 'pnpm run verify:icons && pnpm run verify:release-notes'))
   assert.ok(!validate.steps.some(step => step.run?.includes('xvfb-run')))
   assert.ok(!journeys.steps.some(step => step.run === 'pnpm run gates'))
   const install = journeys.steps.findIndex(step => step.run === 'pnpm install --frozen-lockfile')

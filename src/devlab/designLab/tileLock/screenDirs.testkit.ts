@@ -22,6 +22,7 @@ const DESIGN_LAB_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)
  * 3D 导演台三屏（共 61 格）依赖 Three.js / WebGL 上下文 + GLB 人偶异步加载与 labReadyHold，jsdom 无 WebGL。
  */
 export const UNRENDERABLE_SCREENS: Record<string, string> = {
+  'pointed-things': '整页挂载 WorkbenchShell + 完整 React Flow <GenerationCanvas />，依赖真实浏览器非零容器几何尺寸（jsdom 视口为 0×0）',
   'director-3dbox': '依赖 Three.js / @react-three/fiber WebGL 上下文与 GLB 3D 场景异步加载（jsdom 无 WebGL）',
   'director-refine': '依赖 Three.js / @react-three/fiber WebGL 上下文与 GLB 3D 场景异步加载（jsdom 无 WebGL）',
   'director-crowd': '依赖 Three.js / @react-three/fiber WebGL 上下文与 GLB 3D 场景异步加载（jsdom 无 WebGL）',

@@ -1,6 +1,7 @@
 import { setGenerationPageLayerTenantOpen } from '../../generation/pageLayerContext'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
+import { occupiedSize } from '../store/resolveInsertionPosition'
+import { NODE_RENDER_SAFETY } from '../../../../electron/shared/canvas/canvasNodeLayout'
 import { completeNodeConnection } from '../nodes/completeNodeConnection'
 import { requestNodePromptFocus, requestNodeToolbarFocus } from '../nodes/nodePromptFocus'
 import { resolveRingMenuPlacement } from '../quickActions/connectionMenuModel'
@@ -42,7 +43,7 @@ export function applyCanvasExample(example: PreparedCanvasExample, position: { x
     }
     const kind = example.id === 'move' ? 'video' : 'image'
     const origin = resolveRingMenuPlacement(source, 'right', kind)
-    const pitch = getGenerationNodeFootprintSize(kind).height
+    const pitch = occupiedSize({ kind }).height + NODE_RENDER_SAFETY
     const targets = canvas().addNodes(example.prompts.map((prompt, index) => ({
       kind, categoryId: 'shots', prompt, select: false,
       position: { x: origin.x, y: origin.y + (index - (example.prompts.length - 1) / 2) * pitch },

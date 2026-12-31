@@ -4,12 +4,24 @@
     "门岗 pnpm run check:self-written：diff（merge-base..HEAD）里在 src/、electron/ 新增的代码文件，不在 domainRoots、也没被任何 entry 认领就报。enforceFrom 之前只出警告，之后阻断合并。",
     "存量不追溯：门岗只看**新增**文件，下面没覆盖到的老文件不会红；但同目录再长新文件，就要登记（这正是它要咬的事——#945 的 laneContextFit 就是在这种目录里新长出来的）。",
     "status：justified = 合理自写（revisitWhen 写重新评估的触发条件）；to-replace = 已确认要换成现成的，必须绑 plan；under-review = 还没结论，必须有 reviewBy 日期。",
-    "改 entries 或新增领域豁免，PR 正文须引用带出处的查证（check:pr-judgement 的「先查别人」）。周期审计复查 to-replace、under-review 和 revisitBy 到期项。",
+    "改 entries 或新增领域豁免，PR 正文须引用带出处的查证。周期审计复查 to-replace、under-review 和 revisitBy 到期项。",
     "domainRoots 只列精确文件或固定目录内的具体概念词干（通配前至少 3 个字符），禁止豁免目录。exclude 只对所属规则生效，genericZones 优先于全部领域豁免。",
     "首批登记取自 docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md 的「问 3」，加上仓库里明显的自写通用能力。"
   ],
   "enforceFrom": "2026-10-08",
   "domainRoots": [
+    {
+      "path": "src/workbench/generationCanvas/runner/referencePlacementCore.ts",
+      "reason": "连着的图落到模型哪一格、卡上和发出去各排第几：首尾帧、参考图、源视频的落槽语义是 Nomi 画布独有的领域规则，从原有两处收成一份，没有可接的通用库。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/LinkedFrameTile.tsx",
+      "reason": "首 / 尾帧格接着上一镜时摆什么：镜头接力是 Nomi 独有的制作语义；缩略格复用现有 AssetTile，取帧用浏览器自带的 video。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/linkedFrameCells.tsx",
+      "reason": "首 / 尾帧格接着上一镜时摆什么：镜头接力是 Nomi 独有的制作语义；缩略格复用现有 AssetTile，取帧用浏览器自带的 video。"
+    },
     {
       "path": "electron/shared/contracts/pausedFeatures.ts",
       "reason": "停住坏掉的那一块：能停哪几样、各停在哪个唯一入口、只挡开新的而正在跑的和花掉的照常结算，Nomi 独有。取数、存盘、定时和不推更新都接现成的。"
@@ -81,6 +93,10 @@
     {
       "path": "src/workbench/generationCanvas/nodes/storedModelName.ts",
       "reason": "画布节点自己存下的模型显示名：节点上的模型身份，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/nodeModelRecord.ts",
+      "reason": "画布卡上记的模型事实：落卡、换模型、付费前比对读同一份记录，记什么由花钱确认语义决定，Nomi 独有"
     },
     {
       "path": "electron/productionRun/anchorCheckpoint.ts",
@@ -1093,6 +1109,50 @@
     {
       "path": "src/workbench/ai/pointer/ShotLineRows.tsx",
       "reason": "对话里一镜一行：这一镜说什么、出到哪一步，点了去画布上那一张"
+    },
+    {
+      "path": "src/workbench/ai/pointer/Thing*",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮"
+    },
+    {
+      "path": "electron/shared/imageRegion.ts",
+      "reason": "图上圈住的一块：0–1 的位置落到哪几个像素、最小能圈多大；改一块和「指到的东西」同一个算法"
+    },
+    {
+      "path": "electron/shared/pointedContext*",
+      "reason": "指到的东西（2026-12-31）：①②③ 发出去那一刻各是哪张卡、哪一版、哪一块，跟着那句话走；换版、改名、删了也还认得出"
+    },
+    {
+      "path": "electron/ai/pointedPicture*",
+      "reason": "把创作者圈的那一块裁成给模型看的图：读图、转正、裁、缩都是随包 ffmpeg，这里只写哪一块"
+    },
+    {
+      "path": "src/workbench/ai/resident/pointedReferenceContext*",
+      "reason": "指到的东西（2026-12-31）：发出去那一刻从画布和时间轴读出它叫什么、是哪一版、画面在哪"
+    },
+    {
+      "path": "src/workbench/ai/pointer/croppedPicture*",
+      "reason": "指到的东西（2026-12-31）：标签里的小图只露圈住的那一块"
+    },
+    {
+      "path": "electron/shared/thingLink*",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮；这里是它的链接写法，写法照 OpenFilm（MIT）的「一样东西一条链接」"
+    },
+    {
+      "path": "src/workbench/ai/pointer/pointedThings.ts",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮；指着哪几样从句子里读，不另存一份"
+    },
+    {
+      "path": "src/workbench/ai/pointer/Pointed*",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮"
+    },
+    {
+      "path": "src/workbench/ai/pointer/PointButton.tsx",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮；按下它开始指"
+    },
+    {
+      "path": "src/workbench/ai/pointer/revealThing.ts",
+      "reason": "指到的东西（2026-12-31）：画布的卡、卡上圈的一处、时间轴的一段、片子的第几秒，在话里、历史里、助手回话里都是同一枚标签，和画布、时间轴互相亮；点了跳过去走 revealNodeFromChat 和时间轴播放头"
     },
     {
       "path": "src/workbench/ai/pointer/shotLineFacts.ts",
@@ -4414,6 +4474,10 @@
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
+      "path": "src/workbench/generationCanvas/runner/queueJump.ts",
+      "reason": "排队中的一镜能不能挪到它那一批最前面：只挪不另发，不多花一笔——花钱语义"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/generationEditEffects.ts",
       "reason": "画布改镜后按实际派发与审批快照区分排队、已派发和未提交，决定本次改稿回执"
     },
@@ -4508,6 +4572,22 @@
     {
       "path": "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/stopRemovedCards.ts",
+      "reason": "卡或整份分镜删了，把其中还没发给供应商的那几笔停下，已经发出去的照旧等结果——画布生成的花钱语义"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/withdrawnShots.ts",
+      "reason": "主进程说哪几笔从没发出去，就把那几张卡放回能点生成的样子，付过钱的旧记录不动——画布生成的花钱语义"
+    },
+    {
+      "path": "electron/capabilityCore/storyboardRuns.ts",
+      "reason": "助手手里的号指的是哪份分镜、有哪几笔在跑、停下以后哪几笔撤不回：分镜和花钱语义，每次从账本和画布现算，不另记一本"
+    },
+    {
+      "path": "electron/shared/storyboardRunFacts.ts",
+      "reason": "停一份生成之后哪几镜撤不回、哪几镜没发、哪几镜说不清，以及怎么说：分镜和花钱语义"
     },
     {
       "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
@@ -6990,6 +7070,22 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/pointedThings/pointedThingsLabKit.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/pointedThings/states/01-point-and-say.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/pointedThings/states/02-reply.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/pointedThings/states/03-round-or-square.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/nodeQuickActions/nodeQuickActionsLabKit.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -8715,7 +8811,7 @@
     },
     {
       "id": "gate-family",
-      "capability": "仓库门岗族：现役 90 道 gates:contracts 门岗与 5 道链外 check:* 脚本（SM-gates A/B1/B2 已退役 14 道独立扫描器并迁入 tsc / ESLint / dependency-cruiser / Vitest）",
+      "capability": "仓库门岗族：gates:contracts 门岗（SM-gates A/B1/B2 已退役 14 道独立扫描器并迁入 tsc / ESLint / dependency-cruiser / Vitest）",
       "status": "justified",
       "renewed": [
         {
@@ -8804,7 +8900,7 @@
           "source": "https://github.com/sverweij/dependency-cruiser"
         },
         {
-          "name": "已有的 check:boundaries / check:concept-owners（管边界与概念写口，不管通用能力登记）",
+          "name": "已有的 check:boundaries / check:concept-owners（管依赖方向和五件不许写第二份的事，不管通用能力登记）",
           "source": "scripts/check-boundaries.mjs:1"
         }
       ],
@@ -8922,7 +9018,7 @@
         },
         {
           "name": "Mantine FileButton 给子元素提供点击入口和重置，现有附件按钮选用的是助手或分镜的媒体范围",
-          "source": "src/workbench/assets/AssetReferenceButton.tsx:26"
+          "source": "src/workbench/assets/AssetReferenceButton.tsx:8"
         },
         {
           "name": "Mantine useFileDialog 在 body 创建文件输入，打开时绑定一次 change 回调",
@@ -9591,24 +9687,44 @@
       "revisitWhen": "画布引用接口能同时提供随选区失效的选版和按已发结果回查的封面时，收回这层接线。"
     },
     {
-      "id": "storyboard-present-edits",
-      "capability": "分镜改写后核对原镜头主卡，确定本轮哪些镜头可重新报价",
+      "id": "storyboard-present-targets",
+      "capability": "报价对着分镜里的哪几张主卡：点头之前换了版、改了内容、删了或复制出第二张，都不许发到别的卡或别的版本上",
       "status": "justified",
       "paths": [
-        "src/workbench/capability/storyboardPresentEdits.ts"
+        "src/workbench/capability/storyboardPresentTargets.ts"
       ],
       "alternativesChecked": [
         {
-          "name": "复用分镜编辑回执中实际写到主卡的字段",
-          "source": "src/workbench/creation/storyboard/agentStoryboardDesign.ts"
+          "name": "复用唯一镜头与参考卡查找、报价目标身份",
+          "source": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts"
         },
         {
-          "name": "复用唯一镜头节点查找与报价目标身份",
-          "source": "src/workbench/creation/storyboard/exec/storyboardNodeBinding.ts"
+          "name": "复用助手写卡时核对「看过的还是不是这一份」的内容戳",
+          "source": "electron/shared/agentCapabilities/seenWrite.ts"
         }
       ],
-      "whyNotIntegrated": "文稿已保存不代表已有结果的主卡已同步。只有本项目、本会话、本轮点名且写入原卡的改动可供重新报价一次，报价时还要核对目标与输入。缓存复用 BoundedCache。",
-      "revisitWhen": "分镜写入回执能直接为同轮报价提供可复核、一次消费的原卡改动时，移除单独记录。"
+      "whyNotIntegrated": "一份报价管着好几镜，创作者点头只对这几张卡、这一版、这一份内容有效，这是花钱语义。找卡、目标身份和内容戳都复用现有的，这里只把它们按镜号记在一次报价里。",
+      "revisitWhen": "分镜整批的点头凭据自己带着每张卡的版本和内容时，收回这份对照。"
+    },
+    {
+      "id": "storyboard-batch-selection",
+      "capability": "分镜整批报价列哪几行、哪几张参考要先出",
+      "status": "justified",
+      "paths": [
+        "src/workbench/creation/storyboard/exec/storyboardBatchSelection.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用出图范围的唯一判据",
+          "source": "electron/shared/agentCapabilities/generationShotScope.ts"
+        },
+        {
+          "name": "复用画布整组「先出哪几张上游」的查找",
+          "source": "src/workbench/generationCanvas/runner/generationScopeFacts.ts"
+        }
+      ],
+      "whyNotIntegrated": "分镜这一批里有的卡还没落到画布上，参考卡又有「方案里提到名字」和「画布上真连进来」两种来源，画布那份查找只认已有的卡。判能不能出、上游是谁都问现有的两处，这里只把两种来源合成一份清单。",
+      "revisitWhen": "分镜行一写出来就落成画布卡、只剩连线一种来源时，整批直接用画布那份查找。"
     },
     {
       "id": "agent-inline-reference-admission",
@@ -11038,6 +11154,31 @@
       ],
       "whyNotIntegrated": "领域约束：回他哪一段话要看这条片子里还有没有他自己就能改的字、要不要拍新画面、这一段约多少钱，只有本仓的时间轴和报价知道。这个 hook 只把草稿、对话和回话接到一起，没有新的队列或计时器。",
       "revisitWhen": "pi 会话能在没有模型时先收下一句、连上再发时，把留话这一段换成它的。"
+    },
+    {
+      "id": "pointed-things-hooks",
+      "capability": "卡上那张图去掉留白后实际占哪一块；鼠标停在那张卡、那一段上时，话里指着它的那枚标签跟着亮",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/nodes/render/useContainedImageBox.ts",
+        "src/workbench/ai/pointer/useLitFromHost.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "浏览器自带的 object-fit: contain：图会居中留白，但不告诉外面留了多少，框就没法钉在画面上",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/object-fit"
+        },
+        {
+          "name": "浏览器自带的 ResizeObserver：量大小用的就是它，这个 hook 只多算一步去掉留白",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/API/ResizeObserver"
+        },
+        {
+          "name": "本仓画布已有的悬停互亮（整张卡）：整张卡走它；圈的一处、时间轴的一段它不认",
+          "source": "src/workbench/generationCanvas/store/nodeExternalHighlightStore.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：框是按画面的比例记的，要对得上生成结果这张图本身；互相亮的两头是画布的卡、时间轴的段和话里的标签，只有本仓认得它们是同一样东西。两个 hook 都没有新的计时器或队列。",
+      "revisitWhen": "画布已有的悬停互亮能认时间轴的段和卡上的一处时，把后一个并进去。"
     },
     {
       "id": "staged-file-exclusive-publish",

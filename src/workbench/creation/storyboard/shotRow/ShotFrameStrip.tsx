@@ -18,6 +18,8 @@ import type { ResolvedShotFrameDisplay, ResolvedShotFrameItem } from '../../../.
 
 const STRIP_GAP_PX = 6
 const VIEWPORT_PAD_X = 8
+/** 把一张画面露出来时只滚画面条自己：`container` 不写，浏览器会连外面整张分镜表一起滚。 */
+const REVEAL_IN_STRIP: ScrollIntoViewOptions & { container: 'nearest' } = { block: 'nearest', inline: 'nearest', container: 'nearest' }
 /** 行尾「视频」+「+ 画面」+ 间距预留宽度（中英文均够放且不挤压按钮文字）。 */
 const RIGHT_CHROME_WIDTH = 156
 /** 左右翻页箭头 + 间距占用宽度（24 + 4 + 4 + 24）。 */
@@ -57,8 +59,8 @@ type Props = {
   display: ResolvedShotFrameDisplay
   /** 整片画幅盒子，用于推导不裁图的缩略图高度。 */
   frameBox: FrameMediaBox
-  /** 当前编辑目标：`'video'` 或某张画面的稳定 ID。 */
-  activeTarget: { kind: 'video' } | { kind: 'frame'; frameId: string }
+  /** 正在编辑哪一张画面（稳定 ID）；`null` = 正在编辑视频。只收编号：每次重画都新造的对象会让「露出来」跟着重做。 */
+  activeFrameId: string | null
   /** 画布节点已采用的生成帧图片 URL（键 = `frame.id`）。 */
   frameImageUrls?: Readonly<Record<string, string>>
   /** 每张画面各自的执行态（生成中/失败停在原格）。 */
@@ -98,7 +100,7 @@ export default function ShotFrameStrip({
   shotIndex,
   display,
   frameBox,
-  activeTarget,
+  activeFrameId,
   frameImageUrls,
   frameStates,
   hasInactiveDraft,
@@ -132,19 +134,14 @@ export default function ShotFrameStrip({
     const button = itemRefs.current.get(targetId)
     if (button) {
       button.focus()
-      if (typeof button.scrollIntoView === 'function') {
-        button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-      }
+      button.scrollIntoView?.(REVEAL_IN_STRIP)
     }
   }, [display.items])
 
   React.useEffect(() => {
-    if (activeTarget.kind !== 'frame') return
-    const button = itemRefs.current.get(activeTarget.frameId)
-    if (button && typeof button.scrollIntoView === 'function') {
-      button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    }
-  }, [activeTarget])
+    if (activeFrameId === null) return
+    itemRefs.current.get(activeFrameId)?.scrollIntoView?.(REVEAL_IN_STRIP)
+  }, [activeFrameId])
 
   // 每次滚动都按整张步进并落在整张边界上，不露半张。
   const scrollByStep = (direction: -1 | 1): void => {
@@ -163,7 +160,7 @@ export default function ShotFrameStrip({
   }
 
   const showScrollChrome = stripLayout.overflows
-  const isVideoActive = activeTarget.kind === 'video'
+  const isVideoActive = activeFrameId === null
 
   const addDisabledReason = display.isAtCapacity
     ? display.capability.maxFrames === 0
@@ -194,9 +191,7 @@ export default function ShotFrameStrip({
     const next = focusables[clamped]
     if (!next) return
     next.focus()
-    if (typeof next.scrollIntoView === 'function') {
-      next.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    }
+    next.scrollIntoView?.(REVEAL_IN_STRIP)
   }
 
   const handleStripKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, stripIndex: number, frameId?: string): void => {
@@ -294,7 +289,7 @@ export default function ShotFrameStrip({
               const isGenerating = frameState?.status === 'generating'
               const isFailed = frameState?.status === 'failed'
               const thumbUrl = thumbnailUrlOf(item, frameImageUrls, frameState)
-              const isSelected = activeTarget.kind === 'frame' && activeTarget.frameId === frame.id
+              const isSelected = activeFrameId === frame.id
               const pairBadge = pairDraftBadgeOf(frame.id)
               const isDragTarget = overFrameId === frame.id && draggedFrameId !== null && draggedFrameId !== frame.id
               // 首尾是发送位置。图还没出时先告诉创作者缺图，选首尾与排除提示优先。
@@ -392,11 +387,11 @@ export default function ShotFrameStrip({
                       data-shot-frame-generating={frame.id}
                       className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-nomi-paper/65 text-nomi-ink"
                     >
-                      <NomiLoadingMark size={14} label={t('storyboardEditor.frames.generating')} />
+                      <NomiLoadingMark size={14} label={frameState.queued ? t('generationCommon.observability.progress.queued') : t('storyboardEditor.frames.generating')} />
                       <span className="text-micro font-medium tabular-nums leading-none">
                         {typeof frameState.progressPercent === 'number'
                           ? `${Math.round(frameState.progressPercent)}%`
-                          : t('storyboardEditor.frames.generating')}
+                          : frameState.queued ? t('generationCommon.observability.progress.queued') : t('storyboardEditor.frames.generating')}
                       </span>
                     </span>
                   ) : isFailed ? (

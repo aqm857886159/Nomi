@@ -328,6 +328,7 @@ const NON_COMPOSER_MEASUREMENTS = [
   'src/workbench/generationCanvas/nodes/whiteboard/WhiteboardLeaferCanvas.tsx', // 白板坐标转换
   'src/workbench/generationCanvas/nodes/whiteboard/useWhiteboardCanvasDocument.ts', // 白板文档坐标转换
   'src/workbench/generationCanvas/nodes/render/ImageCropGridOverlay.tsx', // 裁剪格覆盖媒体框的位置
+  'src/workbench/generationCanvas/nodes/render/useContainedImageBox.ts', // 卡上那张图实际占哪一块（从 ImageCropGridOverlay 原样搬出）
   'src/workbench/generationCanvas/nodes/render/AudioStripNode.tsx', // 音频条指针位置
   'src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx', // 结果版本卡和节点对齐
   'src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.tsx', // 版本视频寻址
@@ -873,7 +874,7 @@ export default tseslint.config(
     // `crypto` 在那儿是真的全局，不是我们忘了 import。所以声明环境，而不是在九行上各写一条
     // eslint-disable —— 逐行 disable 会把「这个文件跑在哪个运行时」这条事实藏起来，
     // 下一个人加第十行时还得重新发现一次。
-    // 它的测试用 node --test 跑（`check:feedback-worker`），所以 node 全局也给上。
+    // 它的测试用 node --test 跑，所以 node 全局也给上。
     files: ['infra/feedback-worker/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
@@ -1180,6 +1181,17 @@ export default tseslint.config(
     ignores: ['src/**/*.test.{ts,tsx}', 'src/**/__tests__/**', 'src/workbench/assets/assetFileDeletion.ts', 'src/workbench/assets/deleteAssetResult.ts', 'src/workbench/assets/pendingAssetDeletions.ts'],
     plugins: { 'asset-command-owner': { rules: { 'no-restricted-imports': builtinRules.get('no-restricted-imports') } } },
     rules: { 'asset-command-owner/no-restricted-imports': ['error', { patterns: [{ group: ['**/assetFileDeletion'], importNames: ['trashProjectFiles'], message: 'UI must request the asset deletion command; physical trash is private to the deletion domain.' }] }] },
+  },
+  {
+    // 永久删供应商 / 模型：设置页由用户自己点；助手只能走 modelOnboarding/providerRemoval.ts，在 Nomi 里确认过才删。
+    files: ['electron/**/*.{ts,tsx,mts,cts}'],
+    ignores: [...GENERATION_BOUNDARY_TEST_FILES, 'electron/main.ts', 'electron/runtime.ts'],
+    plugins: { 'catalog-delete-owner': boundaryPlugin('no-restricted-imports') },
+    rules: { 'catalog-delete-owner/no-restricted-imports': ['error', { patterns: [{
+      group: ['catalogStore', 'runtime'].flatMap(moduleSources),
+      importNames: ['deleteModelCatalogVendor', 'deleteModelCatalogModel', 'deleteModelCatalogModels'],
+      message: '助手要删供应商或模型，走 modelOnboarding/providerRemoval.ts：先在 Nomi 里确认，再由主进程核过删。',
+    }] }] },
   },
   {
     files: ['src/workbench/generationCanvas/nodes/versionCards/**/*.{ts,tsx}', 'src/workbench/assets/removeAssetVersion.ts', 'src/workbench/assets/assetResultMutation.ts'],

@@ -129,7 +129,7 @@ export const SCENARIOS = Object.freeze([
   {
     id: 'late-deleter-after-killed-installer', card: 'A14',
     covers: ['late-deleter', 'interrupted-run', 'old-to-new'],
-    title: 'IFEO 卡住旧卸载进程，只杀父安装器，重跑更新后放行迟到删除者，用户文件仍须原样',
+    title: 'IFEO 卡住旧卸载进程，只杀父安装器，重跑更新后放行迟到删除者，用户文件仍须原样；卡住的须是本版卸载程序，旧版自带的已经可信时须是它自己那份（没换）',
   },
   {
     id: 'unowned-sidecar-untouched', card: 'A15',
@@ -139,7 +139,7 @@ export const SCENARIOS = Object.freeze([
   {
     id: 'old-to-new-locked-uninstaller', card: 'A16',
     covers: ['locked-uninstaller', 'old-to-new'],
-    title: '独占登记卸载程序：静默下恰好一个双语框、退出 2、旧版字节与登记不变；释放后重试成功',
+    title: '独占登记卸载程序：静默下恰好一个双语框、退出 2、旧版字节与登记不变；释放后重试成功。旧版自带的已经可信时不用换：不弹框、升级成功，释放后再更新一次换上本版卸载程序',
   },
   {
     id: 'latest-release-to-new-update', card: 'A17',
@@ -162,6 +162,7 @@ export const SCENARIOS = Object.freeze([
  * Windows 作业里的反例：执行器按 find → replace 临时生成一份 installer.nsh（只在 .tmp 里，不改仓库文件），
  * 用 electron-builder --prepackaged 重打安装包，再跑 expectRed 场景，必须红，而且红在 failureMatch。
  * 红不了，作业就红：说明那个场景量不到它声称守住的东西。
+ * oldUninstaller：只在旧版自带的卸载程序不可信（untrusted，如 0.24.0）或已可信（trusted，如 0.25.2）时才量得到；不写就都跑。
  */
 export const COUNTEREXAMPLES = Object.freeze([
   {
@@ -171,7 +172,7 @@ export const COUNTEREXAMPLES = Object.freeze([
     replace: 'RMDir /r "$INSTDIR"',
   },
   {
-    id: 'skip-replace', card: 'CX2',
+    id: 'skip-replace', card: 'CX2', oldUninstaller: 'untrusted',
     expectRed: 'old-to-new-user-folder', failureMatch: 'user file',
     alsoExpectRed: [
       { scenario: 'late-deleter-after-killed-installer', failureMatch: 'user file', additionalFailureMatch: 'held image is not the current uninstaller', legacyImage: true, card: 'CX9' },
@@ -181,7 +182,7 @@ export const COUNTEREXAMPLES = Object.freeze([
     replace: '    Function nomiReplaceUntrustedUninstaller\n      Return\n',
   },
   {
-    id: 'trust-every-version', card: 'CX11',
+    id: 'trust-every-version', card: 'CX11', oldUninstaller: 'untrusted',
     expectRed: 'old-to-new-user-folder', failureMatch: 'user file',
     alsoExpectRed: [
       { scenario: 'late-deleter-after-killed-installer', failureMatch: 'user file', additionalFailureMatch: 'held image is not the current uninstaller', legacyImage: true, card: 'CX11' },
@@ -191,7 +192,14 @@ export const COUNTEREXAMPLES = Object.freeze([
     replace: '    ${If} 0 == 1',
   },
   {
-    id: 'silent-dialog', card: 'CX3',
+    id: 'trust-no-version', card: 'CX12', oldUninstaller: 'trusted',
+    expectRed: 'old-to-new-locked-uninstaller', failureMatch: 'dialog',
+    alsoExpectRed: [{ scenario: 'late-deleter-after-killed-installer', failureMatch: 'the installer replaced an uninstaller it trusts', card: 'CX12' }],
+    find: '    ${If} $nomiMarker == ""\n    ${OrIf} $nomiMarker != $nomiVersion',
+    replace: '    ${If} 1 == 1',
+  },
+  {
+    id: 'silent-dialog', card: 'CX3', oldUninstaller: 'untrusted',
     expectRed: 'old-to-new-locked-uninstaller', failureMatch: 'dialog',
     find: 'check write permission, and update Nomi again."',
     replace: 'check write permission, and update Nomi again." /SD IDOK',

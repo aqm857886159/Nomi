@@ -142,6 +142,8 @@ function AnchorZoneStage({ cards, expanded }: { cards: typeof ANCHOR_RUNTIMES; e
   )
 }
 
+const labRows = (plan: StoryboardPlan) => deriveStoryboardRowRuntimes({ plan, designId: 'lab', nodes: [], imageModelOptions: LAB_IMAGE_MODELS, videoModelOptions: LAB_VIDEO_MODELS })
+
 export const ZONE_STATES: readonly LabState[] = [
   {
     id: 'sb-zone-01-anchors-collapsed',
@@ -173,6 +175,7 @@ export const ZONE_STATES: readonly LabState[] = [
       <TableStage clip={false}>
         <StoryboardFilmAspect
           plan={scenePlan()}
+          rows={labRows(scenePlan())}
           imageModelOptions={LAB_IMAGE_MODELS}
           videoModelOptions={LAB_VIDEO_MODELS}
           onChange={NOOP}
@@ -218,7 +221,7 @@ export const ZONE_STATES: readonly LabState[] = [
       const plan = scenePlan()
       return (
         <TableStage clip={false}>
-          <StoryboardFilmAspect plan={plan} imageModelOptions={LAB_IMAGE_MODELS} videoModelOptions={LAB_VIDEO_MODELS} onChange={NOOP} />
+          <StoryboardFilmAspect plan={plan} rows={labRows(plan)} imageModelOptions={LAB_IMAGE_MODELS} videoModelOptions={LAB_VIDEO_MODELS} onChange={NOOP} />
           <div className="flex flex-col gap-4 p-3">
             <StoryboardAnchorZone
               cards={ANCHOR_RUNTIMES}

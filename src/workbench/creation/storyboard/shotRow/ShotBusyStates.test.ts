@@ -32,7 +32,7 @@ describe('行内「生成」有忙态，而且忙态就是闸', () => {
     expect(sendButton).toContain('aria-disabled={busy || undefined}')
     expect(sendButton).toContain('aria-busy={busy}')
     expect(sendButton).toContain('animate-spin')
-    expect(sendButton).toContain("busy ? t('storyboardEditor.frame.generating') : label")
+    expect(sendButton).toContain("busy ? busyLabel ?? t('storyboardEditor.frame.generating') : label")
   })
 
 })

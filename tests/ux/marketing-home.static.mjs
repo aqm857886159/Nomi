@@ -2,14 +2,17 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { findLinkProblems } from '../../scripts/check-site-links.mjs'
 import { findPriceMentions, pageText, priceBlockProblems } from '../../scripts/check-site-pricing.mjs'
-import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
+import { isFile, tagAttributes } from '../../scripts/marketing/html-scan.mjs'
 import { formatExpiry, groupQrExpiredForBuild } from '../../scripts/marketing/community-qr.mjs'
 import { contentByLocale, macFloorForElectron, shared } from '../../scripts/marketing/content.mjs'
 import { downloadUrls } from '../../scripts/marketing/downloads.mjs'
 import { PRICE_ESTIMATE_LABELS, PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
 import { serifSubset } from '../../scripts/marketing/shell.mjs'
 import { renderHomepage } from '../../scripts/marketing/template.mjs'
+import { filmIds, readmeOutputs } from '../../scripts/readme/build.mjs'
+import { readmeWords } from '../../scripts/readme/words/index.mjs'
 
 // 官网首页 + 快速上手 + README 的静态合同。
 // 2026-12-07 换成 A 稿「片场暗房」（D-1207-site-style-a，设计卡 docs/plan/2026-12-07-site-style-a.md）：
@@ -32,17 +35,18 @@ const expectBefore = (document, token, boundary, message) => {
 // 群码每 7 天过期，所以右边一直挂维护者码兜底；到期后官网自动只剩维护者码卡（构建时和页面脚本两层）。
 const siteGroupQr = `marketing${shared.groupQr.src}`
 const siteAuthorQr = `marketing${shared.authorQr}`
+const readmeQr = `https://nomiaqm.com${shared.authorQr}`
 expect(/^\d{4}-\d{2}-\d{2}$/.test(shared.groupQr.expires), `shared.groupQr.expires is a YYYY-MM-DD date: ${shared.groupQr.expires}`)
 
-/** README 的社区转化块：住在「社区」一节里，用户群码大图在前，维护者码在后兜底，不用会缩小的 Markdown 表格。 */
+/** README 的社区转化块：住在「社区」一节里，只放维护者那张码，旁边写着微信号，不用会缩小的 Markdown 表格。 */
 const expectCommunityConversion = (document, heading, nextHeading, language) => {
   const startIndex = document.indexOf(heading)
   const boundaryIndex = document.indexOf(nextHeading, startIndex + heading.length)
   expect(startIndex >= 0 && boundaryIndex > startIndex, `${language} community block is bounded`)
   const conversion = document.slice(startIndex, boundaryIndex)
-  // README 不再直接引用仓库里的码图（静态文件不会自动换）：只放官网上永远有效的地址，由 worker 按到期日回群码或维护者码。
-  const qrImage = conversion.match(/<img src="https:\/\/nomiaqm\.com\/community\/qr\.png"[^>]*>/)?.[0]
-  expect(qrImage && /width="2\d{2}"/.test(qrImage), `${language} shows the always-valid community QR URL at a scannable size`)
+  // 首页放维护者那张不会过期的码，从官网引用；群码一周就失效，不放。
+  const qrImage = conversion.match(/<img src="([^"]+)"[^>]*>/)
+  expect(qrImage?.[1] === readmeQr && /width="2\d{2}"/.test(qrImage[0]), `${language} shows the maintainer QR, which never expires, at a scannable size`)
   expect(!/marketing\/assets\/community|docs\/media\/[^\s"')]*wechat/i.test(conversion), `${language} never links a repo QR image directly`)
   expect(!conversion.includes('|:---'), `${language} conversion avoids a shrinking Markdown table`)
   expect(conversion.includes(shared.wechatId), `${language} community block keeps the textual WeChat fallback`)
@@ -58,7 +62,7 @@ const sitemap = read('marketing/sitemap.xml')
 const headers = read('marketing/_headers')
 const readmeEn = read('README.md')
 const readmeZh = read('README.zh-CN.md')
-const readmeJa = read('README.ja.md')
+const readmes = Object.values(readmeWords).map((words) => ({ words, content: read(words.file) }))
 const { releasedVersion: releaseVersion, releasedElectronVersion } = JSON.parse(read('marketing/data/site-data.json'))
 const macFloor = macFloorForElectron(releasedElectronVersion)
 // README 仍链 0.22 的片子文件（README 归另一条线管），这个文件留着；官网首页改用宣传片位（片子到了才出播放键）。
@@ -251,10 +255,9 @@ for (const dir of ['marketing/assets', 'docs/media']) {
   const stray = fs.readdirSync(path.join(root, dir)).filter((name) => /wechat|group-qr|maintainer-qr/i.test(name))
   expect(stray.length === 0, `${dir} holds no second copy of the community QRs (found: ${stray.join(', ')})`)
 }
-for (const name of fs.readdirSync(root).filter((file) => /^README.*\.md$/.test(file))) {
-  const readme = read(name)
+for (const { words: { file: name }, content: readme } of readmes) {
   expect(!/docs\/media\/[^\s"')]*wechat/i.test(readme), `${name} does not reference docs/media/*wechat* (the QRs live in marketing/assets/community/)`)
-  expect(readme.includes('https://nomiaqm.com/community/qr.png') && !/marketing\/assets\/community/.test(readme), `${name} uses the always-valid QR URL, not repo images`)
+  expect(!/community\/(?:qr|group-qr)\.png|marketing\/assets\/community/.test(readme), `${name} never shows the group QR, which expires every week, or a repo copy`)
 }
 
 // 反例：过期日在昨天 → 构建出的首页只剩维护者码卡；在明天 → 两张码卡都在。日期通过参数注入，不改仓库数据。
@@ -288,46 +291,50 @@ expect(headers.includes('/en/index.html'), 'English HTML cache rule')
 expect(headers.includes('/ja/index.html'), 'Japanese HTML cache rule')
 expect(headers.includes('/assets/video/*') && headers.includes('max-age=3600, must-revalidate'), 'stable media filenames revalidate')
 
-// README：中文保留夸克镜像与转化入口；英文保留社区与团队服务；两边都如实披露签名状态。
-for (const label of ['加入用户群', '团队合作', '夸克网盘镜像', 'TZ857886159']) {
+// README：中文保留转化入口；英文保留社区与团队服务；两边都如实披露签名状态。
+for (const label of ['拉你进用户群', '团队合作', 'TZ857886159']) {
   expect(readmeZh.includes(label), `Chinese README conversion survives: ${label}`)
 }
-expect(readmeZh.includes('https://nomiaqm.com/community/qr.png'), 'Chinese README keeps the community QR URL')
 expect(readmeZh.includes('business_inquiry.yml'), 'Chinese README keeps business inquiry')
-for (const label of ['Community', 'For Teams', 'Custom builds', 'Integrations', 'AGPL-compliant deployment', 'Ongoing iteration']) {
+for (const label of ['Community', 'For Teams']) {
   expect(readmeEn.includes(label), `English README conversion survives: ${label}`)
 }
 expect(readmeEn.includes('github.com/aqm857886159/Nomi/discussions'), 'English README keeps GitHub Discussions')
 expect(readmeEn.includes('business_inquiry.yml'), 'English README keeps business inquiry')
-expect(/href="#download"|\]\(#download\)/.test(readmeEn) && readmeEn.includes('## Download'), 'English README download shortcut leads to direct installers')
-expect(/href="#下载"|\]\(#下载\)/.test(readmeZh) && readmeZh.includes('## 下载'), 'Chinese README download shortcut leads to direct installers')
+// 首屏只留「安装说明」这个中性的链接：没签名、第一次会被拦、下载慢怎么办，都得在它落到的那一段里说清。
+for (const [readme, label, { headings: { guide: heading } }, words] of [
+  [readmeEn, 'English', readmeWords.en, ['not signed', 'Open Anyway', 'Run anyway', 'Slow download?']],
+  [readmeZh, 'Chinese', readmeWords.zh, ['没有签名', '仍要打开', '仍要运行', '下载慢怎么办']],
+]) {
+  const guide = readme.split(`\n### ${heading}\n`)[1]?.split('\n## ')[0] ?? ''
+  expect(readme.includes(`href="#${heading.toLowerCase().replaceAll(' ', '-')}"`), `${label} README first screen links to the install guide`)
+  for (const word of words) expect(guide.includes(word), `${label} README install guide still says: ${word}`)
+}
 expect(readmeEn.includes('Windows 10 / 11 x64'), 'English README labels the Windows architecture')
 expect(readmeEn.includes('not Apple Developer ID signed or notarized'), 'English README discloses macOS signing status')
 expect(readmeEn.includes('no Authenticode signature'), 'English README discloses Windows signing status')
 expect(readmeEn.includes('System Settings → Privacy & Security'), 'English README prefers the supported macOS opening flow')
 expect(readmeZh.includes('“系统设置”→“隐私与安全性”'), 'Chinese README prefers the supported macOS opening flow')
-expect(readmeEn.includes('docs/assets/nomi-overview-en.gif'), 'English README embeds the animated v0.25.0 overview GIF')
-expect(readmeZh.includes('docs/assets/nomi-overview-zh.gif'), 'Chinese README embeds the animated v0.25.0 overview GIF')
-expectBefore(readmeEn, 'docs/assets/nomi-overview-en.gif', '## Download', 'English README places the animated GIF above the Download section')
-expectBefore(readmeZh, 'docs/assets/nomi-overview-zh.gif', '## 下载', 'Chinese README places the animated GIF above the Download section')
-expect(readmeEn.includes('v0.25.0') && readmeEn.includes('2026-12-10') && readmeEn.includes('3D-BOX'), 'English README covers v0.25.0 highlights, 3D-BOX, and dated comparison')
-expect(readmeZh.includes('v0.25.0') && readmeZh.includes('2026-12-10') && readmeZh.includes('3D-BOX'), 'Chinese README covers v0.25.0 highlights, 3D-BOX, and dated comparison')
-expectBefore(readmeZh.slice(readmeZh.indexOf('## 下载')), 'atomgit.com/aqm857886159/Nomi', '## 快速上手', 'Chinese README Download section links the AtomGit mirror prominently')
-const readmeLocales = [
-  { file: 'README.md', label: 'English README', downloadHeading: '## Download', communityHeading: '## Community', content: readmeEn },
-  { file: 'README.zh-CN.md', label: 'Chinese README', downloadHeading: '## 下载', communityHeading: '## 社区', content: readmeZh },
-  { file: 'README.ja.md', label: 'Japanese README', downloadHeading: '## ダウンロード', communityHeading: '## コミュニティ', content: readmeJa },
-  { file: 'README.tr.md', label: 'Turkish README', downloadHeading: '## İndir', communityHeading: '## Topluluk', content: read('README.tr.md') },
-  { file: 'README.ko.md', label: 'Korean README', downloadHeading: '## 다운로드', communityHeading: '## 커뮤니티', content: read('README.ko.md') },
-  { file: 'README.es.md', label: 'Spanish README', downloadHeading: '## Descargar', communityHeading: '## Comunidad', content: read('README.es.md') },
-  { file: 'README.fr.md', label: 'French README', downloadHeading: '## Téléchargement', communityHeading: '## Communauté', content: read('README.fr.md') },
-  { file: 'README.de.md', label: 'German README', downloadHeading: '## Download', communityHeading: '## Community', content: read('README.de.md') },
-  { file: 'README.pt-BR.md', label: 'Portuguese README', downloadHeading: '## Download', communityHeading: '## Comunidade', content: read('README.pt-BR.md') },
-]
-const rootReadmes = fs.readdirSync(root).filter((name) => /^README(?:\.[^.]+)?\.md$/.test(name)).sort()
+// 九种语言的整页和下载按钮由 scripts/readme/build.mjs 生成：这里再算一遍，和仓里的逐字比。手改了、或安装包改名没重新生成，都会红。
+for (const lang of Object.keys(readmeWords)) {
+  for (const [file, content] of readmeOutputs(lang)) expect(read(file) === content, `${file} matches its generator (run node scripts/readme/build.mjs)`)
+}
+// 版本号和内置模型数不写进 README：发一次版就过期，也没人记得改。唯一例外是许可证换过的那一版。
+const staleReadmeNumber = /\bv?0\.\d+\.\d+\b|(?:内置|built-in)\s*\d+|\d+\+?\s*(?:内置|built-in)|\d+\+\s*(?:视频|video)/i
+for (const { words: { file: name }, content } of readmes) {
+  const found = content.replaceAll('v0.18.1', '').match(staleReadmeNumber)
+  expect(!found, `${name} carries no hand-written version or model count: ${found?.[0]}`)
+}
+// 下载只走我们自己的域名：国内不开代理，GitHub 上的安装包下不动。官网几页上面已经查过，这里管九份首页和给人看的文档。
+const readerDocs = ['docs/quickstart.md', 'docs/user-guide.md', ...fs.readdirSync(path.join(root, 'docs/guide')).filter((name) => name.endsWith('.md')).map((name) => `docs/guide/${name}`)]
+for (const file of [...readmes.map(({ words }) => words.file), ...readerDocs]) {
+  expect(!/aqm857886159\/Nomi\/releases\/(?:latest|download)|pan\.quark\.cn/.test(read(file)), `${file} sends people to our own download addresses, not GitHub or a cloud drive`)
+}
+expectBefore(readmeZh.slice(readmeZh.indexOf(`## ${readmeWords.zh.headings.download}`)), 'atomgit.com/aqm857886159/Nomi', `## ${readmeWords.zh.headings.questions}`, 'Chinese README Download section links the AtomGit mirror')
+const readmeFiles = ['.', 'docs/readme'].flatMap((dir) => fs.readdirSync(path.join(root, dir)).filter((name) => /^README(?:\.[^.]+)?\.md$/.test(name)).map((name) => path.posix.join(dir, name))).sort()
 expect(
-  rootReadmes.join(',') === readmeLocales.map((entry) => entry.file).sort().join(','),
-  `every root README*.md is registered in marketing-home.static.mjs (disk: ${rootReadmes.join(', ')})`,
+  readmeFiles.join(',') === readmes.map(({ words }) => words.file).sort().join(','),
+  `every README on disk comes from scripts/readme/words (disk: ${readmeFiles.join(', ')})`,
 )
 const githubHeadingSlug = (heading) =>
   heading
@@ -336,30 +343,29 @@ const githubHeadingSlug = (heading) =>
     .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '')
     .replace(/ /g, '-')
 
-for (const entry of readmeLocales) {
-  const { file, label, downloadHeading, communityHeading, content } = entry
+for (const { words: { file, headings }, content } of readmes) {
+  const label = file
   expect(content.includes('xattr -dr com.apple.quarantine "/Applications/Nomi.app"'), `${label} damaged-app recovery uses the scoped quarantine command`)
   expect(!content.includes('spctl --master-disable'), `${label} never disables Gatekeeper globally`)
-  const isZhReadme = file === 'README.zh-CN.md'
-  const expectedPlayerUrl = isZhReadme ? 'https://nomiaqm.com/?film=1#film' : 'https://nomiaqm.com/en/?film=1#film'
-  const expectedMp4Url = isZhReadme ? 'https://nomiaqm.com/assets/video/nomi-promo-zh.mp4' : 'https://nomiaqm.com/assets/video/nomi-promo-en.mp4'
-  expect(content.includes(expectedPlayerUrl), `${label} links the 90s film player at ${expectedPlayerUrl}`)
-  expect(content.includes(expectedMp4Url), `${label} links the 90s promo MP4 at ${expectedMp4Url}`)
+  // 指向官网的每一条链接，和官网自己的站内链接过同一道检查：页面在不在、片子和安装包叫不叫这个名字。
+  const siteLinks = [...content.matchAll(/https:\/\/nomiaqm\.com(\/[^\s")<>]*)/g)].map((match) => match[1])
+  const deadSiteLinks = findLinkProblems({ pages: new Map([[file, siteLinks.map((link) => `<a href="${link}">`).join('')]]), fileExists: (relativePath) => isFile(root, relativePath), clipIds: new Set(filmIds) })
+  expect(deadSiteLinks.length === 0, `${label} links only live nomiaqm.com pages, films and installers:\n${deadSiteLinks.join('\n')}`)
   expect(!content.includes('nomi-0.22-film') && !content.includes('promo-0.22'), `${label} drops retired 0.22 promo assets and links`)
   for (const slogan of retiredSlogans) expect(!content.includes(slogan), `${label} avoids retired slogan: ${slogan}`)
-  for (const installer of ['Nomi-windows-setup.exe', 'Nomi-mac-arm64.dmg', 'Nomi-mac-intel.dmg']) {
-    expect(content.includes(`/releases/latest/download/${installer}`), `${label} keeps direct link for ${installer}`)
-  }
   expect(content.includes('business_inquiry.yml'), `${label} keeps business inquiry link`)
-  for (const image of content.matchAll(/(?:src|srcset)="((?:marketing\/assets|docs\/assets|docs\/media)\/[^"]+)"|\]\(((?:marketing\/assets|docs\/assets|docs\/media)\/[^)]+)\)/g)) {
-    const relative = image[1] ?? image[2]
-    expect(fs.existsSync(path.join(root, relative)), `${label} image ${relative} exists`)
+  // 仓内的每一条链接和每一张图，都从这份 README 自己所在的目录找得到。
+  for (const link of content.matchAll(/(?:src|srcset|href)="([^"]+)"|\]\(([^)\s]+)\)/g)) {
+    const target = (link[1] ?? link[2]).split('#')[0]
+    if (!target || /^[a-z]+:/i.test(target)) continue
+    expect(fs.existsSync(path.join(root, path.posix.dirname(file), target)), `${label} link ${target} exists`)
   }
-  expectCommunityConversion(content, communityHeading, '\n## ', label)
-  expectBefore(content, downloadHeading, communityHeading, `${label} puts downloads before the community section`)
-  for (const other of readmeLocales) {
+  expectCommunityConversion(content, `## ${headings.community}`, '\n## ', label)
+  expectBefore(content, `## ${headings.sponsors}`, `## ${headings.can}`, `${label} keeps sponsors near the top, where they have always been`)
+  expectBefore(content, `## ${headings.download}`, `## ${headings.community}`, `${label} puts downloads before the community section`)
+  for (const { words: other } of readmes) {
     if (other.file === file) continue
-    expect(content.includes(`href="${other.file}"`), `${label} language switcher links to ${other.file}`)
+    expect(content.includes(`href="${path.posix.relative(path.posix.dirname(file), other.file)}"`), `${label} language switcher links to ${other.file}`)
   }
   const headingSlugs = new Set([...content.matchAll(/^#{1,6}\s+(.+)$/gm)].map((match) => githubHeadingSlug(match[1])))
   for (const anchor of content.matchAll(/(?:href="#([^"]+)"|\]\(#([^)]+)\))/g)) {

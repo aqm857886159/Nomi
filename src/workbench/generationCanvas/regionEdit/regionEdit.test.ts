@@ -11,8 +11,9 @@ import { resolveGenerationReferences } from '../runner/generationReferenceResolv
 import { createGenerationNode } from '../model/graphOps'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import {
-  drawRegionPaint, freezeRegionEdit, regionEditExecutionNode, regionEditSpecOf, regionFromDrag, regionPixels, type RegionEditRequest, type RegionRect,
+  drawRegionPaint, freezeRegionEdit, regionEditExecutionNode, regionEditSpecOf, regionFromDrag, type RegionEditRequest,
 } from './regionEdit'
+import { regionPixels, type RegionRect } from '../../../../electron/shared/imageRegion'
 
 const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, 'seed').state
 const readMappings = ((vendorKey: string) => catalog.mappings.filter((mapping) => mapping.vendorKey === vendorKey)) as never
