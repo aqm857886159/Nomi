@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { projectBackupIndexKey, projectBackupKey, projectRecordKey } from './projectStorage'
 import { persistNewProject, deleteLocalProject, listLocalProjects, readLocalProject, renameLocalProject, saveProjectRecord } from './projectRepository'
-import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
-import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
+import { isEmptyStoryboardPlan, isUntouchedStarterPlan } from '../generationCanvas/agent/storyboardPlan'
+import { planDefaultAspect, resolveShotParams } from '../generationCanvas/agent/storyboardShotScope'
 import { migrateProjectRecord } from './projectCategoryMigration'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { DesktopBridge } from '../../desktop/bridge'
@@ -65,7 +65,10 @@ describe('projectRepository workspace project creation', () => {
     expect(payload.workbenchDocuments?.[0]?.id).toBe(documentId)
     const starter = documentId ? payload.storyboardDesignsByDocumentId?.[documentId]?.[0]?.plan : undefined
 
-    expect(starter).toMatchObject({ title: '', anchors: [], aspectRatio: '16:9' })
+    expect(starter).toMatchObject({ title: '', anchors: [], profileKey: 'genre.free-form' })
+    expect(starter!.aspectRatio).toBeUndefined()
+    expect(isUntouchedStarterPlan(starter!)).toBe(true)
+    expect(resolveShotParams(starter!, starter!.shots[0]!)).toEqual({ aspect_ratio: '16:9' })
     expect(isEmptyStoryboardPlan(starter!)).toBe(true)
     expect(planDefaultAspect(starter!)).toBe('16:9')
     expect(starter?.shots).toHaveLength(2)

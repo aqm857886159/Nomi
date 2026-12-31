@@ -27,7 +27,7 @@ const isExactly = (stored: StoredObject | null, sha256: string): stored is Store
 
 /** 发布页的 SHA256SUMS.txt：这一版有哪些文件、各自该是什么。两份 yml 不抄，每次现取（放量比例会在发布后改它们）。 */
 async function releaseChecksums(tag: string): Promise<Array<[file: string, sha256: string]>> {
-  const text = new TextDecoder().decode(await fetchRelease(releaseFileUrl(tag, "SHA256SUMS.txt")));
+  const text = await fetchRelease(releaseFileUrl(tag, "SHA256SUMS.txt"));
   const files = text.trimEnd().split("\n").map((line): [string, string] => {
     const match = /^([0-9a-f]{64}) {2}([\w.-]+)$/.exec(line);
     if (!match) throw new Error(`${tag} SHA256SUMS.txt has a line it should not have: ${line.slice(0, 120)}`);

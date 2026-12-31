@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 
 import { LANE_FILE_MODE } from '../../electron/agentLane/laneFileSystem.mjs';
+import { convertV4SessionContentToV3 } from '../../electron/agentLane/laneSessionV4Migration.mjs';
 import { openLaneHistory } from '../../electron/agentLane/laneHistory.mjs';
 import { openLane } from '../../electron/agentLane/laneHost.mjs';
 import {
@@ -241,6 +242,120 @@ function buildAuthenticV4Transcript(): string {
   const crashTailWithoutNewline = '{"kind":"entry","seq":15,"id":"torn-tail","parentId":"e6"';
   return `${lines.join('\n')}\n${crashTailWithoutNewline}`;
 }
+
+test('a broken committed v4 transaction cannot become a partial preview or replace the original on open', async (t) => {
+  const { projectDir } = await createLaneFixture(t, []);
+  const filePath = join(await prepareMainDirectory(projectDir), `${V4_SESSION_ID}.jsonl`);
+  const original = buildAuthenticV4Transcript();
+  const options = { projectDir, sessionId: V4_SESSION_ID };
+  const broken = original.replace(/("id":"e2".*)\]\n/, '$1!\n');
+  assert.notEqual(broken, original);
+  for (const raw of [
+    broken,
+    original.replace('"parentId":"e2"', '"parentId":"absent"'),
+    original.replace('"parentId":"e2"', '"parentId":"e3"'),
+    original.replace('"value":"side-1"', '"value":"absent"'),
+    original.replace('"id":"side-1"', '"id":"e1"'),
+    original.replace('"id":"side-1"', '"id":null'),
+    original.replace('"type":"message"', '"type":"unsupported"'),
+    original.replace('"kind":"entry"', '"kind":"unknown"'),
+  ]) {
+    assert.notEqual(raw, original);
+    await writeFile(filePath, raw);
+    for (const readOnly of [false, true]) {
+      await assert.rejects(
+        openLaneSession({ ...options, readOnly }),
+        { message: 'agent_lane_conversation_damaged' },
+      );
+      assert.deepEqual(await readFile(filePath), Buffer.from(raw));
+    }
+  }
+  // A failed conversion must release ownership so a restored file can open normally.
+  await writeFile(filePath, original);
+  const restored = await openLaneSession(options);
+  await restored.release();
+});
+
+test('an unreadable v4 conversation cannot send or freeze the rest of its workspace', async (t) => {
+  const fixture = await createLaneFixture(t, [{ type: 'text', text: 'A new conversation.' }]);
+  const { projectDir } = fixture;
+  const filePath = join(await prepareMainDirectory(projectDir), `${V4_SESSION_ID}.jsonl`);
+  const broken = buildAuthenticV4Transcript().replace('"id":"e2"', '"id":!');
+  await writeFile(filePath, broken);
+  const { openLaneWorkspace } = await import('../../electron/agentLane/laneWorkspace.mjs');
+  const workspace = await openLaneWorkspace({ ...fixture.options, model: undefined });
+  t.after(() => workspace.close());
+  const assertBlocked = async () => {
+    const { active, lanes } = workspace.projection();
+    assert.equal(active.lane, 'main');
+    assert.equal(active.readError, 'agent_lane_conversation_damaged');
+    assert.equal(lanes.find((lane) => lane.laneName === 'main')?.sessionId, V4_SESSION_ID);
+    assert.deepEqual(active.parts, []);
+    await assert.rejects(workspace.configureModel(fixture.options.model), /agent_lane_conversation_damaged/);
+    await assert.rejects(workspace.execute({ kind: 'prompt', text: 'Never send.' }), /agent_lane_conversation_damaged/);
+    assert.deepEqual(await readFile(filePath), Buffer.from(broken));
+  };
+  await assertBlocked();
+  assert.equal(fixture.http.requests.length, 0);
+  await workspace.execute({ kind: 'lane-create', laneName: 'healthy' });
+  await workspace.configureModel(fixture.options.model);
+  await workspace.execute({ kind: 'prompt', text: 'My new question.' });
+  assert.equal(fixture.http.requests.length, 1);
+  assert.doesNotMatch(JSON.stringify(fixture.http.requests[0]!.body), /Never send|V4_FINAL_ANSWER|SIDE_BRANCH_UNTOUCHED/);
+  await workspace.execute({ kind: 'lane-select', laneName: 'main' });
+  await assertBlocked();
+  await workspace.execute({ kind: 'lane-select', laneName: 'healthy' });
+  assert.equal(workspace.projection().active.lane, 'healthy');
+  assert.equal(workspace.projection().active.readError, undefined);
+  assert.ok(workspace.projection().active.parts.some((part) => part.kind === 'assistant-text' && part.text === 'A new conversation.'));
+  assert.equal(fixture.http.requests.length, 1);
+});
+
+test('v4 rejects ambiguous parent, adjustment and redaction records before building a Pi tree', () => {
+  const original = buildAuthenticV4Transcript();
+  const adjustment = { kind: 'usage', adjustment: true, id: 'extra', usage: {} };
+  for (const invalid of [
+    original.replace('"parentId":"e2"', '"parentXd":"e2"'),
+    original.replace('"content":[{"type":"text","text":"V4_FINAL_ANSWER', '"contXnt":[{"type":"text","text":"V4_FINAL_ANSWER'),
+    original.replace('"entryId":"e6"', '"entryId":"absent"'),
+    original.replace(/"ranges":\[\[\d+,\d+\]\]/, '"ranges":[[1,99999]]'),
+    original.replace('\n', '\n' + JSON.stringify([adjustment, adjustment]) + '\n'),
+    original.replace('\n', '\n' + JSON.stringify({ ...adjustment, id: 'e1' }) + '\n'),
+  ]) {
+    assert.notEqual(invalid, original);
+    assert.throws(() => convertV4SessionContentToV3(invalid, 'main'), { message: 'agent_lane_conversation_damaged' });
+  }
+});
+
+test('v4 checks committed UTF-8 before decoding while tolerating an interrupted trailing character', async (t) => {
+  const { projectDir } = await createLaneFixture(t, []);
+  const filePath = join(await prepareMainDirectory(projectDir), `${V4_SESSION_ID}.jsonl`);
+  const raw = Buffer.from(buildAuthenticV4Transcript());
+  const damaged = Buffer.from(raw);
+  const start = damaged.indexOf('V4_FINAL_ANSWER');
+  assert.ok(start > 0);
+  damaged[start] = 0xff;
+  await writeFile(filePath, damaged);
+  for (const readOnly of [true, false]) {
+    await assert.rejects(openLaneSession({ projectDir, readOnly }), { message: 'agent_lane_conversation_damaged' });
+    assert.deepEqual(await readFile(filePath), damaged);
+  }
+  await writeFile(filePath, Buffer.concat([raw, Buffer.from([0xe4, 0xb8])]));
+  const opened = await openLaneSession({ projectDir });
+  await opened.release();
+  assert.match(await readFile(filePath, 'utf8'), /V4_FINAL_ANSWER/);
+});
+
+test('v4 input context and redaction order must survive projection', () => {
+  const original = buildAuthenticV4Transcript();
+  for (const invalid of [
+    original.replace('"context":', '"contexX":'),
+    original.replace('"id":"detached-redactions-1","parentId":null', '"id":"detached-redactions-1","parentId":"e1"'),
+  ]) {
+    assert.notEqual(invalid, original);
+    assert.throws(() => convertV4SessionContentToV3(invalid), { message: 'agent_lane_conversation_damaged' });
+  }
+});
 
 test('read-only v4 projection preserves the branch and summary without binding a session directory', async (t) => {
   const fixture = await createLaneFixture(t, []);

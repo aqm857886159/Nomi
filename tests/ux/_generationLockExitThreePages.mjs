@@ -102,6 +102,7 @@ export async function threePageLockExitJourney(input) {
     await generateGroup()
     const checks = page.locator(`${dialog} input[type="checkbox"]`)
     for (const checkbox of await checks.all()) if (!(await checkbox.isDisabled())) await checkbox.check()
+    proxy.rateLimitNextImages(4, { after: 1 })
     await confirm()
     await expect.poll(async () => (await nodes()).filter(n => n.status === 'error').length, { timeout: stationTimeout({ operations: 5 }) }).toBe(4)
     // Refusals can arrive before the one accepted shot. Observe settlement with the original frame in view.

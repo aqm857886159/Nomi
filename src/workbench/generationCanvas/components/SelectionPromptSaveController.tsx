@@ -1,3 +1,4 @@
+import { userFailureText } from '../../observability/userText'
 import { canvasDocumentInput } from '../../shortcutSurface'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -163,10 +164,10 @@ export function SelectionPromptSaveController({ nodes, disabled = false }: Props
       })
       .catch((error) => {
         if (draftRevision.current !== revision) return
-        notify({ identity: `selection-prompt:${revision}`, reason: 'save-failed', message: t('generationCommon.savePrompt.saveFailed', { message: error instanceof Error ? error.message : String(error) }), type: 'error', level: 'inline', present: setSaveError })
+        notify({ identity: `selection-prompt:${revision}`, reason: 'save-failed', message: userFailureText('generationCommon.savePrompt.saveFailed', error), type: 'error', level: 'inline', present: setSaveError })
       })
       .finally(() => { if (draftRevision.current === revision) setSaving(false) })
-  }, [draft, saving, t])
+  }, [draft, saving])
 
   if (typeof document === 'undefined') return null
 

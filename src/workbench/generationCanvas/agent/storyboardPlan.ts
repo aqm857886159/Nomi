@@ -1,7 +1,10 @@
 import { autoReferenceFromCanvas } from '../../creation/storyboard/exec/storyboardAutoReference'
-import { resolveFrameModel, resolveKeyframeModel } from '../../creation/storyboard/shotRow/shotRowModel'
+import { resolveFrameModel } from '../../creation/storyboard/shotRow/shotRowModel'
 import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
-import type { ArchetypeMode, ModelArchetype } from '../../../../electron/shared/modelArchetypes/types'
+import type { ArchetypeMode } from '../../../../electron/shared/modelArchetypes/types'
+import { archetypeForMeta } from '../../../../electron/shared/canvas/edgeAdmission'
+import { plannedModelSurface } from '../../../../electron/shared/canvas/plannedNodeMeta'
+import type { AgentModelEntry } from './availableModels'
 import type { BuiltinCanvasCategoryId, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { GenerationQueueEntry } from '../runner/generationQueueStore'
 import { storyboardFrameStampId, storyboardShotStampId } from './materializationStamp'
@@ -13,11 +16,13 @@ import {
   compileShotOutbound,
   isVisualAnchor,
 } from './storyboardPromptCompiler'
-import { landedSeconds, resolveFrameParams, resolveKeyframeParams, resolveShotParams, shotModeControls } from './storyboardShotScope'
+import { landedSeconds, resolveFrameParams, resolveShotParams, shotModeControls, withDefaultStoryboardAspect } from './storyboardShotScope'
+import { storyboardProjectAspect } from './storyboardProfiles'
 
 import { LEGACY_OMITTED_SHOT_KIND, planModelChoiceOf, type PlanAnchor, type PlanModelChoice, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { openingGeneratedFrame, shotFrameById } from '../../../../electron/shared/storyboard/shotFrames'
-import { isLegacySingleKeyframeShot, resolveShotFramesForModel } from '../../../../electron/shared/storyboard/shotFrameResolver'
+import { isLegacySingleKeyframeShot, resolveShotModeFromInputs } from '../../../../electron/shared/storyboard/shotFrameResolver'
+import { placeShotInputs } from '../../../../electron/shared/storyboard/shotInputPlacement'
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { anchorKindToNodeKind } from '../../../../electron/shared/visualAnchorKind'
 export type { PlanAnchorKind, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
@@ -28,12 +33,10 @@ export type { PlanAnchorKind, StoryboardProfile, PromptSegmentRange, PlanAnchor,
  * surface reachable before the user (or Agent) supplies the actual prompts.
  * New plans default to the project aspect ratio (16:9 unless overridden by the caller).
  */
-export function createEmptyStoryboardPlan(defaultAspectRatio: string = '16:9'): StoryboardPlan {
-  const aspectRatio = defaultAspectRatio.trim()
-  return {
+export function createEmptyStoryboardPlan(defaultAspectRatio?: string, explicit = false): StoryboardPlan {
+  return withDefaultStoryboardAspect({
     title: '',
     anchors: [],
-    ...(aspectRatio ? { aspectRatio } : {}),
     shots: [1, 2].map((index) => ({
       index,
       shotId: `shot-${index}`,
@@ -42,7 +45,7 @@ export function createEmptyStoryboardPlan(defaultAspectRatio: string = '16:9'): 
       anchorIds: [],
       prompt: '',
     })),
-  }
+  }, storyboardProjectAspect(defaultAspectRatio, explicit))
 }
 
 export function isEmptyStoryboardPlan(plan: StoryboardPlan): boolean {
@@ -151,6 +154,8 @@ export type StoryboardPlanToArgsOptions = {
   defaultVideoModelVendor?: string
   /** 镜头默认视频模式 id（优先带 image_ref/first_frame 槽的 i2v，定妆卡参考才喂得进）；调用方传入。 */
   defaultVideoModeId?: string
+  /** 模型清单：有的模型只有目录行上才记着是哪个档案，光凭名字认不出收几张图。 */
+  modelEntries?: ReadonlyMap<string, AgentModelEntry>
   /** Stable id used to make a production materialization retry converge on existing nodes. */
   materializationOperationId?: string
   /** Creation resource provenance used to trace canvas nodes back to their source. */
@@ -256,9 +261,20 @@ export type StoryboardShotRowArgsOptions = StoryboardPlanToArgsOptions & {
   existingKeyframeNodeId?: string
   /** 已建过的多画面生成节点（frameId → 真实节点 id），复用不重建。 */
   existingFrameNodeIds?: Readonly<Record<string, string>>
-  /** 可选：显式传入该镜当前模型档案与模式（避免重复解析）。 */
-  archetype?: ModelArchetype | null
+  /** 这一镜选出来的方式：带哪几张画面、各进哪格照它算（`shotLandingMode` / 分镜行的同一份）。 */
   mode?: ArchetypeMode | null
+}
+
+/**
+ * 这一镜落到画布上那个模型（自己选的，没选就是默认模型）这次按哪种方式发。
+ * 默认模型带的方式不是他选的，不当成手选：放了什么就按什么挑。
+ */
+export function shotLandingMode(shot: PlanShot, options: StoryboardPlanToArgsOptions): ArchetypeMode | null {
+  const { modelKey, modelVendor, variantId } = landedModelOf(shot, defaultModelOf(options, (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image' ? 'image' : 'video'))
+  if (!modelKey) return null
+  const listed = options.modelEntries && plannedModelSurface({ modelKey, modelVendor, variantId }, options.modelEntries)?.archetype
+  const archetype = listed ?? archetypeForMeta({ modelKey, modelVendor, archetype: { variantId } })
+  return resolveShotModeFromInputs(archetype, { ...shot, modelKey, modelVendor, variantId }).mode
 }
 
 function buildShotFrameNode(
@@ -306,101 +322,39 @@ function buildShotRowNodes(
   const kind = shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND
   const isImageShot = kind === 'image'
   const frames = isImageShot ? [] : (shot.frames ?? [])
+  // 只为这次会发的待生成画面建图节点、连边；「这次不发」的不建、不连，免得它出了图又被带出去。
+  const { pictures } = placeShotInputs(shot, options.mode)
   const legacySingle = isLegacySingleKeyframeShot(shot)
-
-  if (frames.length === 0 || legacySingle) {
-    const openingFrame = legacySingle ? openingGeneratedFrame(shot) : null
-    const hasKeyframe = openingFrame !== null
-    const existingOpeningId = options.existingKeyframeNodeId ?? (openingFrame ? options.existingFrameNodeIds?.[openingFrame.id] : undefined)
-    const keyframeTargetId = hasKeyframe ? (existingOpeningId || shotFrameClientId(shot, openingFrame.id)) : id
-    if (hasKeyframe && !existingOpeningId) {
-      const fallback = defaultModelOf(options, 'image')
-      const { modeId: keyframeModeId, mode: keyframeMode } = resolveKeyframeModel(shot, fallback)
-      const outbound = compileShotOutbound(shot, 'keyframe')
-      nodes.push({
-        clientId: keyframeTargetId,
-        kind: 'image',
-        title: i18n.t('generationCommon.agentRuntime.shotKeyframeTitle', { index: shot.index }),
-        prompt: outbound.prompt,
-        storyboardKeyframe: true,
-        ...landedModelOf({ ...openingFrame.source, ...(keyframeModeId ? { modeId: keyframeModeId } : {}) }, fallback),
-        params: resolveKeyframeParams(plan, shot),
-        metadata: {
-          ...storyboardShotMetadata(plan, shot, options.materializationOperationId, keyframeTargetId, options.creationDocumentId, options.storyboardDesignId),
-          storyboardFrameId: openingFrame.id,
-          ...shotReferenceMetaPatch(keyframeMode, outbound.referenceBindings, true),
-        },
-      })
-    }
-    nodes.push({
-      clientId: id,
-      kind,
-      title: i18n.t('generationCommon.agentRuntime.shotTitle', { index: shot.index }),
-      prompt: compileShotOutbound(shot, 'shot').prompt,
-      ...landedModelOf(shot, defaultModelOf(options, isImageShot ? 'image' : 'video')),
-      params: {
-        ...resolveShotParams(plan, shot),
-        ...(!isImageShot && Number.isFinite(shot.durationSec) ? { duration: shot.durationSec } : {}),
-      },
-      metadata: {
-        ...storyboardShotMetadata(
-          plan,
-          shot,
-          options.materializationOperationId,
-          storyboardShotStampId(id, kind),
-          options.creationDocumentId,
-          options.storyboardDesignId,
-        ),
-        ...(isImageShot ? { imageDurationSec: effectiveShotDurationSec(shot) } : {}),
-      },
-    })
-    if (hasKeyframe) {
-      edges.push({ sourceClientId: keyframeTargetId, targetClientId: id, mode: 'first_frame' })
-    }
-    return { nodes, edges }
-  }
-
-  // 多画面视频镜：只为当前模型「包含」的生成帧建图节点，并按语义连边（排除「这次不发」的画面）。
-  const display = resolveShotFramesForModel(shot, { archetype: options.archetype, mode: options.mode })
   const openingFrame = openingGeneratedFrame(shot)
   const edgeFrameIds = new Set<string>()
-  const useEndpointEdges = display.capability.semantics === 'endpoints' || display.capability.semantics === 'first'
-
-  for (const item of display.items) {
-    if (!item.included || item.frame.source.kind !== 'generate') continue
-    const existingId = options.existingFrameNodeIds?.[item.frame.id]
-      ?? (openingFrame && openingFrame.id === item.frame.id ? options.existingKeyframeNodeId : undefined)
-    const sourceClientId = existingId || shotFrameClientId(shot, item.frame.id)
+  for (const { frame, slot, position } of pictures) {
+    if (frame.source.kind !== 'generate') continue
+    const existingId = options.existingFrameNodeIds?.[frame.id]
+      ?? (openingFrame?.id === frame.id ? options.existingKeyframeNodeId : undefined)
     if (!existingId) {
-      const frameNode = buildShotFrameNode(plan, shot, item.frame.id, options)
+      const frameNode = buildShotFrameNode(plan, shot, frame.id, options)
       if (frameNode) nodes.push(frameNode)
     }
-    edgeFrameIds.add(item.frame.id)
-    const edgeMode: GenerationCanvasEdgeMode = useEndpointEdges
-      ? (item.badge === 'last' ? 'last_frame' : 'first_frame')
-      : 'reference'
+    edgeFrameIds.add(frame.id)
+    // 落进参考图格的按参考连、带上镜内顺序；旧 1-首帧镜头一直是首帧边，保持不变。
+    const named = slot === 'first_frame' || slot === 'last_frame' ? slot : legacySingle ? 'first_frame' : null
     edges.push({
-      sourceClientId,
+      sourceClientId: existingId || shotFrameClientId(shot, frame.id),
       targetClientId: id,
-      mode: edgeMode,
-      ...(edgeMode === 'reference' ? { order: item.position } : {}),
+      ...(named ? { mode: named } : { mode: 'reference', order: position }),
     })
   }
 
-  const outbound = compileShotOutbound(shot, 'shot', {
-    archetype: options.archetype,
-    mode: options.mode,
-    edgeFrameIds,
-  })
+  const outbound = compileShotOutbound(shot, 'shot', { mode: options.mode, edgeFrameIds })
   nodes.push({
     clientId: id,
     kind,
     title: i18n.t('generationCommon.agentRuntime.shotTitle', { index: shot.index }),
     prompt: outbound.prompt,
-    ...landedModelOf(shot, defaultModelOf(options, 'video')),
+    ...landedModelOf(shot, defaultModelOf(options, isImageShot ? 'image' : 'video')),
     params: {
       ...resolveShotParams(plan, shot),
-      ...(Number.isFinite(shot.durationSec) ? { duration: shot.durationSec } : {}),
+      ...(!isImageShot && Number.isFinite(shot.durationSec) ? { duration: shot.durationSec } : {}),
     },
     metadata: {
       ...storyboardShotMetadata(
@@ -411,8 +365,10 @@ function buildShotRowNodes(
         options.creationDocumentId,
         options.storyboardDesignId,
       ),
-      ...(options.mode ? shotReferenceMetaPatch(options.mode, outbound.referenceBindings) : {}),
-      ...(outbound.frameOrder ? { storyboardFrameOrder: outbound.frameOrder } : {}),
+      ...(isImageShot ? { imageDurationSec: effectiveShotDurationSec(shot) } : {}),
+      // 0 帧与旧 1-首帧镜头建节点时不带参考（随后的投影写），保持老项目落出来的节点一字不差。
+      ...(options.mode && frames.length > 0 && !legacySingle ? shotReferenceMetaPatch(options.mode, outbound.referenceBindings) : {}),
+      ...(outbound.frameOrder && !legacySingle ? { storyboardFrameOrder: outbound.frameOrder } : {}),
     },
   })
   return { nodes, edges }
@@ -467,7 +423,7 @@ export function prepareStoryboardPlanMaterialization(
   // 布局按数组顺序排格子，若 LLM 把镜头乱序吐出来，画布空间顺序就会与镜头编号错位。钉死「数组序=镜序」。
   const orderedShots = [...plan.shots].sort((a, b) => a.index - b.index)
   for (const shot of orderedShots) {
-    const row = buildShotRowNodes(plan, shot, options)
+    const row = buildShotRowNodes(plan, shot, { ...options, mode: shotLandingMode(shot, options) })
     nodes.push(...row.nodes)
     edges.push(...row.edges)
   }

@@ -4,8 +4,7 @@
 // 必须进登记表，理由只认领域约束；没有登记的，门岗报。**
 //
 // 为什么需要它（R5 在，轮子还是照造）：
-//   · `check:prior-art` 只查「有没有写那一节、有没有 3 条出处」，不查 diff 里是不是新造了通用能力——
-//     #945 引了出处，照样自写了 `laneContextFit`；
+//   · 数出处条数拦不住：#945 引了出处，照样自写了 `laneContextFit`（数条数那道 2026-12-31 删）；
 //   · `framework-boundaries.json` 的 forbidden 只匹配已知名字，新轮子换个名字就漏过去；
 //   · R5.3（build-vs-buy）这条最对的规则，门岗一栏是「—」。
 // 这里的判据不看名字、不看出处写得好不好，只看**事实**：新增的文件落在哪、有没有人为它负责。
@@ -414,24 +413,6 @@ export function evaluateSelfWritten({ registry, added, today, exists, isDirector
       + '\n      → 确属 Nomi 独有：在 domainRoots 登记精确文件或具体文件名词干，说明领域理由并在 PR 正文引用查证，禁止整目录豁免。')
   }
   return { errors, warnings, advisories, violations, enforcing, shrunk: shape.stale }
-}
-
-const stable = (value) => JSON.stringify(value, (_key, item) => (item && typeof item === 'object' && !Array.isArray(item)
-  ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b))) : item))
-
-/**
- * diff 里有没有「新增通用能力」：entries 新增 / 修改（按 id 比内容），或 domainRoots 变了（扩大领域豁免是同一种口子）。
- * 只删不改（清掉一项自写）不算——那是在减。
- */
-export function registryChanges(base, head) {
-  const baseEntries = new Map((base?.entries ?? []).map((entry) => [entry.id, stable(entry)]))
-  const changedEntries = []
-  for (const entry of head?.entries ?? []) {
-    if (baseEntries.get(entry.id) !== stable(entry)) changedEntries.push(entry.id)
-  }
-  const baseRoots = new Set((base?.domainRoots ?? []).map((root) => stable(root)))
-  const addedRoots = (head?.domainRoots ?? []).filter((root) => !baseRoots.has(stable(root))).map((root) => root.path)
-  return { changed: changedEntries.length > 0 || addedRoots.length > 0, changedEntries, addedRoots }
 }
 
 /** 周期审计（R14）的「自写登记复查」：到期的、评估中的、已标待替换的，列进替换计划。 */

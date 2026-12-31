@@ -29,6 +29,7 @@ on:
       - scripts/after-pack-mac.cjs
       - scripts/ensure-ffmpeg-binary.mjs
       - tests/installer/**
+      - electron/update/**
       - .github/workflows/win-installer.yml
   schedule:
     - cron: '17 19 * * 6' # 每周六 19:17 UTC
@@ -80,16 +81,14 @@ jobs:
       - name: Verify bundled FFmpeg binary and scene-cut behavior
         run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
 
-      # 被测包要和旧版不同号：A7 要的是「注册表标记是别的版本写的」，同号时这个场景量不到东西（执行器遇到同号直接报错）。
-      # 只改这台 runner 上的 package.json，不提交。
+      # 被测包固定叫 0.0.1，只改这台 runner 上的 package.json，不提交：
+      #   · 要和旧版不同号：A7 要的是「注册表标记是别的版本写的」；
+      #   · 要比最近发布版小、不带后缀：A17 让它在软件里查到最近发布版并装上。号对不上执行器直接报错。
       - name: Give the build under test its own version
         shell: pwsh
         run: |
-          $base = node -p "require('./package.json').version"
-          $version = "$base-installer-test"
-          npm pkg set "version=$version"
+          npm pkg set "version=0.0.1"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "build under test: $version"
 
       - name: Build
         run: pnpm run build
@@ -149,6 +148,9 @@ jobs:
       # 全部场景 + 反例（反例：临时改一份 installer.nsh、--prepackaged 重打安装包，预期该红的场景必须红在登记的那一项）。
       - name: Run the installer scenarios and counterexamples
         shell: pwsh
+        env:
+          # A17 用默认目录起装好的那一份 Nomi，云端机器上没有人会被打扰（tests/ux/_launchApp.mjs 的前台放行）。
+          NOMI_WALK_FOREGROUND_OK: '1'
         run: >-
           node tests/installer/windows-installer-scenarios.mjs
           --old "$env:RUNNER_TEMP\nomi-old\Nomi-win-x64.exe"

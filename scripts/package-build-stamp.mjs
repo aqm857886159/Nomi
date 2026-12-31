@@ -1,4 +1,5 @@
 import { makeTempDir } from './_test-temp.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -46,17 +47,25 @@ export class GitCommandError extends Error {
 export function sourceIdentity(root) {
   const scratch = makeTempDir('nomi-build-index-')
   const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, 'index') }
-  const git = (args) => {
+  const git = (args, input) => {
     try {
-      return execFileSync('git', args, { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+      return execFileSync('git', args, { cwd: root, env, encoding: 'utf8', input, stdio: 'pipe' }).trim()
     } catch (error) {
       throw new GitCommandError(args, error)
     }
   }
+  // 用真实索引识别已跟踪文件。若在空索引里 git add，outputs/ 等规则会把已跟踪源码也当作本机产物忽略。
+  const paths = (roots) => {
+    const args = ['ls-files', '--cached', '--others', '--exclude-standard', '--', ...roots]
+    try { return gitPaths(args, { cwd: root, stdio: 'pipe' }) }
+    catch (error) { throw new GitCommandError(args, error) }
+  }
   try {
     git(['read-tree', '--empty'])
-    git(['add', '-A', '--', '.', ...NON_INPUTS.map(dir => `:(exclude)${dir}`), ...NON_INPUT_GLOBS.map(glob => `:(exclude,glob)${glob}`)])
-    for (const dir of KEEP_INSIDE_EXCLUDED) if (fs.existsSync(path.join(root, dir))) git(['add', '-A', '--', dir])
+    const inputs = paths(['.', ...NON_INPUTS.map(dir => `:(exclude)${dir}`), ...NON_INPUT_GLOBS.map(glob => `:(exclude,glob)${glob}`)])
+    if (KEEP_INSIDE_EXCLUDED.length) inputs.push(...paths(KEEP_INSIDE_EXCLUDED))
+    // 只在临时索引里读取工作区内容，未暂存的变更和删除也应改变指纹。
+    git(['update-index', '--add', '--remove', '-z', '--stdin'], inputs.map(file => file + '\0').join(''))
     return { tree: git(['write-tree']) }
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true })

@@ -100,7 +100,7 @@ function defaultExistingActions(service: HttpConnectorPrimitives): ExistingConne
       const query = authQueryParams(input.auth, input.apiKey);
       return fetchModelList(input.providerKind, input.baseUrl, headers, input.signal, { query });
     },
-    startAdapter: ({ vendorKey, ...input }) => service.start({ ...input, catalogVendorKey: vendorKey }),
+    startAdapter: ({ vendorKey, modeRetry, ...input }) => service.start({ ...input, catalogVendorKey: vendorKey }, modeRetry),
     getAdapterRun: (runId) => service.getRun(runId),
     getCertificationSourceVendorKey: (runId) => service.certificationSourceVendorKey(runId),
   });

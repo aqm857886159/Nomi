@@ -13,7 +13,7 @@ const challenge: GenerationGateChallengeProjection = {
   referenceCount: 2,
   costScope: 'generation_submit',
   maximumCost: 5,
-  currency: '¥',
+  currency: 'CNY',
   expiresAt: '2026-08-23T01:00:00.000Z',
   confirmationText: '允许 Nomi 在项目《短片 A》中使用模型 model-x，最多花费 ¥5，生成这一镜吗？',
 }
@@ -314,13 +314,13 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
     void protocol.requestGenerationConfirmation({
       challengeId: 'challenge-trust',
       model: 'apimart · kling-v2（i2v）',
-      costScope: 'trust.budget-only:run-1:¥:9',
+      costScope: 'trust.budget-only:run-1:CNY:9',
       maximumCost: 9,
-      currency: '¥',
+      currency: 'CNY',
       expiresAt: '2026-08-23T01:00:00.000Z',
-      trustGrant: { currency: '¥', maximum: 9 },
+      trustGrant: { currency: 'CNY', maximum: 9 },
       shots: {
-        currency: '¥',
+        currency: 'CNY',
         shots: [
           { shotId: 'shot-1', index: 1, sceneOneLiner: '开场', providerModelText: 'apimart · kling-v2（i2v）', durationSeconds: null, price: { known: true, amount: 4 }, degradations: [] },
           { shotId: 'shot-2', index: 2, sceneOneLiner: '收尾', providerModelText: 'apimart · kling-v2（i2v）', durationSeconds: null, price: { known: false }, degradations: [] },
@@ -329,10 +329,10 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
     })
     await tick()
     const request = frames.find((frame) => (frame as { method?: string }).method === 'elicitation/create') as { params: { message: string; requestedSchema: unknown } }
-    expect(request.params.message).toContain('#1 开场 · apimart · kling-v2（i2v） · ¥4')
+    expect(request.params.message).toContain('#1 开场 · apimart · kling-v2（i2v） · 4 点')
     // 算不出价格的那镜如实写「价格未知」，绝不凑一个 ¥0 出来。
     expect(request.params.message).toContain('#2 收尾 · apimart · kling-v2（i2v） · 价格未知')
-    expect(request.params.message).toContain('合计最多 ¥9')
+    expect(request.params.message).toContain('合计最多 9 点')
     expect(request.params.message).toContain('每次花钱仍会先问你')
     expect(request.params.message).toContain('这一下不花钱')
     expect(request.params.message).not.toContain('不再逐镜问')
@@ -359,7 +359,7 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
       unknownShotCount: 1,
       confirmationText: undefined,
       shots: {
-        currency: '¥',
+        currency: 'CNY',
         shots: [{ shotId: 'shot-1', index: 1, sceneOneLiner: '开场', providerModelText: 'apimart · kling-v2', durationSeconds: null, price: { known: false }, degradations: [] }],
       },
     })
@@ -369,7 +369,7 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
     expect(request).toBeTruthy()
     expect(request.params.message).toContain('#1 开场 · apimart · kling-v2 · 价格未知')
     expect(request.params.message).toContain('花多少事后才知道')
-    expect(request.params.message).not.toMatch(/[¥$]\s?0(?!\d)/)
+    expect(request.params.message).not.toMatch(/[¥$]|CNY|(?<!\d)0 点/)
     protocol.handleIncoming({ jsonrpc: '2.0', id: request.id, result: { action: 'accept', content: { confirm: true } } })
     await expect(promise).resolves.toMatchObject({ confirmed: true })
   })
@@ -380,13 +380,13 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
       maximumCost: null,
       unknownShotCount: 1,
       shots: {
-        currency: '¥',
+        currency: 'CNY',
         shots: [{ shotId: 'shot-1', index: 1, sceneOneLiner: '开场', providerModelText: 'apimart · kling-v2', durationSeconds: null, price: { known: false }, degradations: [] }],
       },
     })
     expect(message).toContain(desktopT('spend.unknownPrice', {}, 'zh-CN'))
     expect(message).toContain('花多少事后才知道')
-    expect(message).not.toMatch(/[¥$]\s?0(?!\d)/)
+    expect(message).not.toMatch(/[¥$]|CNY|(?<!\d)0 点/)
     expect(message).not.toContain(desktopT('spend.total', { amount: '' }, 'zh-CN'))
   })
 
@@ -396,14 +396,14 @@ describe('生产装配面：没有验证器时，客户端的同意换不来收�
       maximumCost: 9,
       unknownShotCount: 1,
       shots: {
-        currency: '¥',
+        currency: 'CNY',
         shots: [
           { shotId: 'shot-1', index: 1, sceneOneLiner: '开场', providerModelText: 'apimart · kling-v2', durationSeconds: null, price: { known: true, amount: 9 }, degradations: [] },
           { shotId: 'shot-2', index: 2, sceneOneLiner: '收尾', providerModelText: 'apimart · kling-v2', durationSeconds: null, price: { known: false }, degradations: [] },
         ],
       },
     })
-    expect(message).toContain('已知的部分合计最多 ¥9')
+    expect(message).toContain('已知的部分合计最多 9 点')
     expect(message).toContain('另有 1 镜目录未标价')
   })
 })
@@ -413,7 +413,7 @@ it.each(['en', 'zh-CN'] as const)('elicits localized prices, future authorizatio
   const protocol = await initialized({ send: frame => frames.push(frame), invoke: vi.fn(), isAppOpen: () => false,
     getLocale: () => locale, getAuthenticatedClient: () => 'claude' })
   const batch = { ...challenge, projectName: 'Demo', shotSummary: 'Intro', unknownShotCount: 1,
-    trustGrant: { currency: '¥', maximum: 12 }, shots: { currency: '¥', shots: [
+    trustGrant: { currency: 'CNY', maximum: 12 }, shots: { currency: 'CNY', shots: [
       { shotId: 'a', index: 1, sceneOneLiner: 'Intro', providerModelText: 'model-x', durationSeconds: null, price: { known: false as const }, degradations: [] },
     ] } }
   const pending = protocol.requestGenerationConfirmation(batch)
@@ -426,11 +426,11 @@ it.each(['en', 'zh-CN'] as const)('elicits localized prices, future authorizatio
   protocol.dispose()
   const { message, requestedSchema: { properties: { confirm } } } = request.params
   for (const field of [message, confirm.title, confirm.description]) expect(/\p{Script=Han}/u.test(field)).toBe(locale === 'zh-CN')
-  expect(message).not.toContain('¥12')
-  for (const value of ['¥5', '#1', 'model-x', desktopT('spend.unknownPrice', {}, locale)]) expect(message).toContain(value)
+  expect(message).not.toContain(desktopT('spend.points', { points: 12 }, locale))
+  for (const value of [desktopT('spend.points', { points: 5 }, locale), '#1', 'model-x', desktopT('spend.unknownPrice', {}, locale)]) expect(message).toContain(value)
   expect(confirm.description).toContain(challenge.expiresAt)
   expect(confirm.description).toContain('2')
   const unpriced = spendConfirmationMessage({ ...batch, trustGrant: undefined, maximumCost: null }, locale)
-  expect(unpriced).not.toContain('¥0')
+  expect(unpriced).not.toContain(desktopT('spend.points', { points: 0 }, locale))
   expect(unpriced).toContain(desktopT('spend.unknownPrice', {}, locale))
 })

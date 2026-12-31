@@ -23,6 +23,7 @@ import type {
 } from '../../../workbench/ai/v4/agentPanelV4Types'
 import type { V4FlowItem } from '../../../workbench/ai/v4/AgentPanelV4Panel'
 import type { V4CommandRow, V4ModelRow } from '../../../workbench/ai/v4/AgentPanelV4Composer'
+import { formatV4Cost } from '../../../workbench/ai/v4/agentPanelV4UsageFormat'
 import { reasoningRow } from '../../../workbench/ai/v4/agentPanelV4ModelRows'
 import { catalogModelBrandIcon, chatModelBrandIcon } from '../../../config/modelFamilyIcons'
 import type { LaneViewModelLabels } from '../../../workbench/ai/lane/laneViewModel'
@@ -103,7 +104,7 @@ export function labViewModelLabels(fx: ReturnType<typeof useV4Fixtures>, toolLab
     assistantRecovered: fx.t('agentPanelV4.errorRecovered'),
     thinkingLabel: fx.t('agentPanelV4.thinkingLabel'),
     formatTokens: (value) => String(value),
-    formatCost: (usd) => `$${usd.toFixed(2)}`,
+    formatCost: (usd) => formatV4Cost(usd, fx.locale, 'usd'),
     attachmentUnavailable: fx.t('agentPanelV4.attachmentUnavailable'),
     answered: fx.t('agentPanelV4.questionAnswered'),
     interrupted: fx.t('agentPanelV4.toolInterrupted'),

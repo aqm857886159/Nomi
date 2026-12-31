@@ -12,7 +12,7 @@ import { admitPlanCandidate, ContractCompilationError } from '../../electron/cap
 import { archetypeCompileOptions } from '../../electron/capabilityCore/modelAdmissionSchema.ts'
 import { createModuleRegistry } from '../../electron/capabilityCore/moduleRegistry.ts'
 import { storyboardShotToCreateNodesArgs } from '../../src/workbench/generationCanvas/agent/storyboardPlan.ts'
-import { plannedFirstFrameSlot } from '../../src/workbench/creation/storyboard/shotRow/shotRowModel.ts'
+import { resolveShotModeFromInputs } from '../../electron/shared/storyboard/shotFrameResolver.ts'
 import { composerWrite, referenceModeWrite } from './ui.mjs'
 import { cachedRescope, defaults, models, surface } from './corpus.mjs'
 
@@ -121,8 +121,10 @@ export const entrances = [
   { id: 'first-frame', axis: 'first-frame', batchSize: 256, readSurface: 'storyboard', only: test => test.target.row.model.kind === 'video', write({ source, target, params, enabled }) {
     const old = { ...shotOf(source, params), keyframe: { enabled: !enabled, prompt: '静态首帧' } }
     const next = updateShotAt(planOf(old), 0, shotKindPatch(old, enabled ? 'image-video' : 'video')).shots[0]
-    const selected = surface(target.row)
-    return { ...savedShot(next, selected), firstFrameSupported: !enabled || Boolean(plannedFirstFrameSlot(selected.mode, next)) }
+    // 这一行走哪种方式、这张首帧发不发，一起问行上、报价、发送共用的那一个主人。
+    const { variantId } = surface(target.row)
+    const { mode, frameDisplay } = resolveShotModeFromInputs(cachedRescope(target.row.archetype, variantId), next)
+    return { ...savedShot(next, surface(target.row, mode.id, variantId)), firstFrameSupported: !enabled || frameDisplay.items[0]?.included === true }
   } },
 ]
 

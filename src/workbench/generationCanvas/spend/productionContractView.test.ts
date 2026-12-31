@@ -151,7 +151,6 @@ describe('multi-shot contract view (P4 S3a)', () => {
     // the one shot with a degradation is the only reminder.
     expect(list.reminderShotCount).toBe(1)
     expect(list.hardLimit).toBe(30)
-    expect(list.currency).toBe('CNY')
     expect(list.frozenItems).toEqual(['shots', 'models', 'references', 'price'])
     expect(list.waitSeconds).toBe(180)
     expect(list.anchorChips).toEqual([{ label: '主角 · 阿雨', price: { known: true, amount: 2 } }])

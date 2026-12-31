@@ -12,6 +12,7 @@ import { NODE_TEST_ARGV_PREFIX } from '../pre-push-related-tests.mjs'
 import {
   assertGhReadOnly,
   execGhReadSync,
+  readGhJobLog,
   fetchWithRetry,
   isTransientError,
   isTransientGitFetchError,
@@ -116,6 +117,29 @@ test('fetchWithRetry：5xx 重试、4xx 原样返回给调用方、写方法进�
     /HTTP 500.*重试 2 次后仍失败/u,
   )
   await assert.rejects(fetchWithRetry('https://api.github.com/x', { method: 'POST' }, { fetchImpl: async () => ({ ok: true, status: 200 }) }), /只给只读请求/)
+})
+
+test('Actions 日志只向捕获的读调用放开颜色，旧版 gh 没有该参数才退回', () => {
+  const route = 'repos/org/nomi/actions/jobs/9/logs'
+  const log = '\x1b[36mNOMI_HEAD_SHA: \x1b[0mabc\n'
+  for (const legacy of [false, true]) {
+    const calls = []
+    const result = readGhJobLog((args) => {
+      assertGhReadOnly(args)
+      calls.push(args)
+      if (legacy && args.length === 3) throw Object.assign(new Error('gh'), { stderr: Buffer.from('unknown flag: --allow-escape-sequences') })
+      return log
+    }, 'org/nomi', 9)
+    assert.equal(result, 'NOMI_HEAD_SHA: abc\n')
+    assert.deepEqual(calls, [['api', route, '--allow-escape-sequences'], ...(legacy ? [['api', route]] : [])])
+  }
+})
+
+test('日志权限错误原样抛出，不重取也不当成空日志', () => {
+  let calls = 0
+  const denied = Object.assign(new Error('HTTP 403'), { stderr: 'HTTP 403' })
+  assert.throws(() => readGhJobLog(() => { calls++; throw denied }, 'org/nomi', 9), (error) => error === denied)
+  assert.equal(calls, 1)
 })
 
 test('gh 只读校验：写命令、POST、隐式 POST、mutation 都进不来', () => {

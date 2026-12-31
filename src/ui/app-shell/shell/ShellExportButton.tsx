@@ -78,7 +78,7 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
           <WorkbenchButton
             ref={buttonRef}
             className={cn(
-              'app-no-drag mx-1 inline-flex h-8 items-center gap-1.5 rounded-pill border-0 text-caption font-medium',
+              'app-no-drag inline-flex h-8 items-center gap-1.5 rounded-pill border-0 text-caption font-medium',
               cardOpen ? 'bg-nomi-ink-10 text-nomi-ink' : 'bg-nomi-ink text-nomi-paper hover:bg-nomi-ink-80',
               'disabled:pointer-events-none disabled:opacity-60',
               compact ? 'w-8 justify-center px-0' : 'px-3',

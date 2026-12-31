@@ -186,6 +186,8 @@ export function resolvePlanPatch(input: {
   defaultModelForTaskKind?: SemanticGenerationCandidateDeps["defaultModelForTaskKind"];
   /** 同计划通过 `storyboard.anchorIds` 传入的锚点产出需求。 */
   extraReferenceDemands?: readonly ReferenceDemand[];
+  /** 分镜表的一行：没点过名的方式是现算的，缺图由行上写明，不退回这次改动。 */
+  enforceExplicitModeInputs?: boolean;
 }): PlanPatchResolution {
   const { baseCandidate, registry, videoModelCandidates } = input;
   const requested = followNewcomerPick(baseCandidate, input.userPatch, input.defaultModelForTaskKind);
@@ -238,7 +240,7 @@ export function resolvePlanPatch(input: {
   const stripped = stripParametersNotAccepted(identityCandidate, registry, videoModelCandidates);
   const kept = stripped.candidate.parameters;
   // 只翻译本次点名的键，按实际键合并到保留的参数上。null 显式清除，未点名的值不动。
-  const normalizedIdentity = normalizeVideoCandidate(stripped.candidate, videoModelCandidates);
+  const normalizedIdentity = normalizeVideoCandidate(stripped.candidate, videoModelCandidates, input.extraReferenceDemands);
   const reseed = modelChanged || modeChanged || modeIdChanged || userPatch.references !== undefined || userPatch.variantId !== undefined;
   const derivedKey = baseCandidate.derivedVideoAspectKey;
   const retained = { ...kept };
@@ -247,7 +249,7 @@ export function resolvePlanPatch(input: {
   const written = mergeNamedParameters({}, userPatch.parameters);
   const { candidate, storyboard, adjustments, clearedParameters: unused, availableOptions } = normalizeAuthoredCandidate(
     { ...stripped.candidate, parameters: written }, registry, videoModelCandidates, kept,
-    { partial: true, enforceExplicitModeInputs: false, role: input.role, storyboard: input.storyboard },
+    { partial: true, enforceExplicitModeInputs: false, role: input.role, storyboard: input.storyboard, extraReferenceDemands: input.extraReferenceDemands },
   );
   const reset = Object.fromEntries(adjustments.filter(item => item.applied === null).map(item => [item.field, null]));
   const merged = mergeNamedParameters(retained, { ...userPatch.parameters, ...reset }, () => candidate.parameters);
@@ -258,7 +260,7 @@ export function resolvePlanPatch(input: {
   const clearedParameters = [...new Set([...stripped.cleared, ...unused])];
   const changedParameters = parameterChanges(baseCandidate.parameters, mergedParameters);
   // 改了方式或改了参考（例如清空 references 但还留着 modeId="firstlast"，或切到吃图方式未给图）：与建草稿走同一套必填槽准入。
-  if ((userPatch.modeId !== undefined || userPatch.references !== undefined) && normalizedCandidate.modeId) {
+  if ((userPatch.modeId !== undefined || userPatch.references !== undefined) && (input.enforceExplicitModeInputs ?? normalizedCandidate.modeId)) {
     admitExplicitModeInputs(normalizedCandidate, videoModelCandidates, input.extraReferenceDemands);
   }
   // 判的是**归一之后**的候选：变体别名（`fast-face` → `fast`）要先被认成正名，

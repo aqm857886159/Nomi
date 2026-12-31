@@ -779,6 +779,7 @@
         "agent_lane_bridge_absent",
         "agent_lane_busy_running",
         "agent_lane_closed",
+        "agent_lane_conversation_damaged",
         "agent_lane_conversation_exists",
         "agent_lane_conversation_in_use",
         "agent_lane_conversation_missing",
@@ -804,7 +805,7 @@
         "project_binding_stale",
         "project_identity_unavailable"
       ],
-      "reason": "Canonical lane error codes shared by IPC and renderer translations, including cancelled admissions, invalid original-input references, unavailable replay media, changed skill versions and private session storage failures. Consumers import this owner.",
+      "reason": "Canonical lane error codes shared by IPC and renderer translations, including cancelled admissions, invalid original-input references, unavailable replay media, changed skill versions, incomplete conversations and private session storage failures. Consumers import this owner.",
       "site": "electron/shared/observability/errorTaxonomyDomains.ts::variable:LANE_ERROR_CODES/as-const"
     },
     {

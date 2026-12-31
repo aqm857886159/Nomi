@@ -11,6 +11,7 @@ import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { createDefaultTimeline, loadTimeline } from './kernel/timelineSavedForm'
 import {
   addAssetToTimelineEnd,
+  assetPlacementFailureText,
   assetRefFromDragPayload,
   buildAssetTimelineClip,
   dropAssetsOnTimeline,
@@ -231,6 +232,7 @@ describe('asset timeline actions', () => {
     const project = withProjectAction((issued) => issued)!
     expect(await addAssetToTimelineEnd(assetRefFromDragPayload(foreign)!, project, report)).toBe(false)
     expect(report).toHaveBeenCalledWith(expect.stringMatching(/copyIntoProjectFailed|复制|copied/))
+    expect(assetPlacementFailureText(onFailure.mock.calls[0][0])).toBe(report.mock.calls[0][0])
     expect(useWorkbenchStore.getState().timeline).toBe(timeline)
     // 复制失败时给的是「没能复制到本项目」这句人话，不是别的项目的地址进了时间轴。
     expect(String((onFailure.mock.calls[0]?.[0] as Error)?.message)).toMatch(/copyIntoProjectFailed|复制|copied/)

@@ -22,17 +22,21 @@
 //
 // 用法：node tests/ux/agent-tool-failure-boundary.walk.mjs
 //       TOOLFAIL_REPLAY=before node tests/ux/agent-tool-failure-boundary.walk.mjs
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { clickOrFail, expect, proveProbe } from './_assert.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   ASSISTANT_MESSAGE,
   CANVAS_PANEL,
+  FAILED_TOOL,
   PROCESS,
+  PROCESS_FAILED,
+  TOOL_ERROR,
+  TOOL_GROUP,
   TOOL_RECEIPT,
   chooseAssistantModel,
   createRuntimeWalk,
+  isolatedRuntimeHome,
   hasToolResult,
   openCanvas,
   openProcess,
@@ -42,9 +46,10 @@ import {
   waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 import { switchAppLocale } from './_permissionTiersPaidSteps.mjs'
+import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const MODE = process.env.TOOLFAIL_REPLAY === 'before' ? 'before' : 'after'
-const TOOL_GROUP = '[data-v4-block="tool-group"]'
+
 const ASK = 'TOOLFAIL_ASK：帮我起草一镜「窗台橘猫」，5 秒，先不生成。'
 const BAD_LIMIT = 6
 const badId = (n) => `toolfail-${n}`
@@ -66,9 +71,7 @@ const toolText = (body, id) => (body.messages ?? [])
   .map((message) => (typeof message.content === 'string' ? message.content : JSON.stringify(message.content)))
   .join('\n')
 
-// 起 App 的子进程用假主目录：宿主配置、~ 下的一切都不碰用户真实资料。
-const fakeHome = makeTempDir('nomi-pi-tool-failure-home-')
-const walk = await createRuntimeWalk(`tool-failure-boundary-${MODE}`, { generationProvider: 'apimart', env: { HOME: fakeHome } })
+const walk = await createRuntimeWalk(`tool-failure-boundary-${MODE}`, { generationProvider: 'apimart', env: isolatedRuntimeHome() })
 let failure
 try {
   const { win } = await walk.start({ first: true })
@@ -111,11 +114,12 @@ try {
   const nodes = (await readProject(win, projectId)).payload.generationCanvas.nodes
   const results = readLaneTranscripts(projectRoot).flatMap(laneMessages)
     .filter((message) => message.role === 'toolResult' && String(message.toolCallId).startsWith('toolfail-'))
-  const group = panel.locator(TOOL_GROUP)
+  const processRow = panel.locator(PROCESS).last()
+  const group = MODE === 'before' ? panel.locator(TOOL_GROUP) : processRow.locator(FAILED_TOOL)
   const groups = await group.evaluateAll((elements) => elements.map((element) => ({
     status: element.getAttribute('data-status'),
-    count: element.getAttribute('data-count'),
-    summary: element.querySelector(':scope > summary')?.textContent?.trim() ?? '',
+    ...(element.hasAttribute('data-count') ? { count: element.getAttribute('data-count') } : {}),
+    summary: (element.querySelector(':scope > summary') ?? element).textContent?.trim() ?? '',
   })))
   const facts = {
     mode: MODE,
@@ -154,24 +158,41 @@ try {
   }
 
   // ── C 面板失败行 ──
-  await openProcess(panel.locator(PROCESS).last(), '点开没成的那一行')
-  const groupProof = await proveProbe(group.first(), '同名工具调用折成的那一行')
   if (MODE === 'after') {
-    await expect(group).toHaveCount(1)
-    await expect(group).toHaveAttribute('data-status', 'output-error')
-    await expect(group.locator('> summary'), '中文：失败行点名字段、给出该写的名字').toContainText('durationSec')
-    await expect(panel.locator(ASSISTANT_MESSAGE).last()).toContainText('TOOLFAIL_ASKED')
+    await expect(processRow.locator(PROCESS_FAILED)).toBeVisible()
+    await walk.snap('after-01-zh-failure-row')
   }
-  await walk.snap(`${MODE}-01-zh-failure-row`)
-  await clickOrFail(group.first().locator('> summary'), '展开折叠的失败行')
-  const first = panel.locator(`${TOOL_GROUP} ${TOOL_RECEIPT}`).first()
-  await clickOrFail(first.locator('> summary'), '展开第一条失败收据')
-  if (MODE === 'after') await expect(first, '中文展开体：字段 · 该填什么').toContainText('durationSec')
+  await openProcess(processRow, '点开没成的那一行')
+  const groupProof = await proveProbe(group.first(), '同名工具调用折成的那一行')
+  const checkFailure = async (locale) => {
+    await expect(processRow.locator(TOOL_RECEIPT), '重复失败只占一行').toHaveCount(1)
+    await expect(group).toBeVisible()
+    const count = uiTextWith(locale, 'agentPanelV4.toolGroupCount', { count: results.length })
+    await expect(group.getByText(`${uiText(locale, 'agentResident.toolShotsAdd')} ${count}`, { exact: true })).toBeVisible()
+    const reason = group.locator(TOOL_ERROR)
+    await expect(reason).toBeVisible()
+    await expect(reason, '同一行指明字段及应填名称').toContainText(/shots\.0\.duration\b[\s\S]*durationSec/)
+    const retry = group.getByRole('button', { name: uiText(locale, 'agentPanelV4.retry'), exact: true })
+    await expect(retry).toBeVisible()
+    await expect(retry).toBeEnabled()
+  }
+  if (MODE === 'after') {
+    await checkFailure('zh-CN')
+    await expect(panel.locator(ASSISTANT_MESSAGE).last()).toContainText('TOOLFAIL_ASKED')
+  } else {
+    await walk.snap('before-01-zh-failure-row')
+    await clickOrFail(group.first().locator('> summary'), '展开折叠的失败行')
+    const first = panel.locator(`${TOOL_GROUP} ${TOOL_RECEIPT}`).first()
+    await clickOrFail(first.locator('> summary'), '展开第一条失败收据')
+  }
   await walk.snap(`${MODE}-02-zh-failure-expanded`)
 
   // 英文同一态（EN 串更长，截断只有眼睛看得出）：从设置里切语言，像真人那样。
   await switchAppLocale(win, 'en')
-  if (MODE === 'after') await expect(group.locator('> summary'), '英文：失败行点名字段、给出该写的名字').toContainText('durationSec')
+  if (MODE === 'after') {
+    await openProcess(processRow)
+    await checkFailure('en')
+  }
   await walk.snap(`${MODE}-03-en-failure-row`)
   if (!groupProof) throw new Error('失败行的存在性探针没有留下证据')
 } catch (error) {

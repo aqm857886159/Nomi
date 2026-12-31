@@ -154,9 +154,17 @@ describe('分镜方案生命周期（单一 owner）', () => {
 
     it('默认项目画幅下新建空白方案为 16:9，且仍视为未编辑空白起手式', () => {
       const created = useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: DOC })!
-      expect(created.plan.aspectRatio).toBe('16:9')
+      expect(created.plan.aspectRatio).toBeUndefined()
+      expect(created.plan.profileKey).toBe('genre.free-form')
       expect(planDefaultAspect(created.plan)).toBe('16:9')
       expect(isEmptyStoryboardPlan(created.plan)).toBe(true)
+    })
+
+    it('时间轴主动选了 16:9，空白方案保留这次明确选择', () => {
+      useWorkbenchStore.getState().setCompositionAspect('16:9')
+      const created = useWorkbenchStore.getState().addStoryboardDesign({ initiator: 'user', documentId: DOC })!
+      expect(created.plan.aspectRatio).toBe('16:9')
+      expect(planDefaultAspect(created.plan)).toBe('16:9')
     })
 
     it('项目预览画幅切为 9:16 后再新建方案，默认画幅跟随 9:16', () => {
