@@ -35,7 +35,7 @@ describe('助手把一段放到别的行', () => {
   it('同一帧只换行也算改过：叠上去、垫下去都说得出来，别的镜头合拢', () => {
     const over = edit([{ kind: 'move', clipId: 'c', startFrame: 30, layer: 1 }])
     expect(over.spans).toMatchObject({ videoTrack: ['a 0-90', 'b 90-180'], 'videoTrack-2': ['c 30-90'] })
-    expect(over.receipt.changed).toEqual([{ op: 'move', clipId: 'c', sourceId: 'node-c', startFrame: 30, endFrame: 90, layer: 1 }])
+    expect(over.receipt.changed).toEqual([{ op: 'move', clipId: 'c', sourceId: 'node-c', startFrame: 30, endFrame: 90, layer: 1, time: '1.00–3.00 s' }])
     expect(over.receipt.notes).toBeUndefined()
     const under = edit([{ kind: 'move', clipId: 'c', startFrame: 180, layer: -1 }])
     expect(under.spans).toMatchObject({ videoTrack: ['a 0-90', 'b 90-180'], underTrack: ['c 180-240'] })
@@ -47,7 +47,7 @@ describe('助手把一段放到别的行', () => {
   it('说的那一层没有、或被占着：放到能放的那一层，并说清是第几层、为什么', () => {
     expect(edit([{ kind: 'move', clipId: 'c', startFrame: 0, layer: 5 }]).receipt.notes).toEqual(['On another layer (1): c is on layer 1, not 5: no empty layer is kept in between'])
     expect(edit([{ kind: 'move', clipId: 'c', startFrame: 0, layer: 1 }, { kind: 'move', clipId: 'b', startFrame: 30, layer: 1 }]).receipt.notes)
-      .toContain('On another layer (1): b is on layer 2, not 1: c (0-60) is there')
+      .toContain('On another layer (1): b is on layer 2, not 1: c (0.00–2.00 s) is there')
   })
 
   it('声音写了第几层就和原来那条一起响；没写又没空位，拒绝里说得出这条路', () => {

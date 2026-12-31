@@ -18,7 +18,9 @@ import { drawnTextClips, drawTextBox } from '../textOverlayCanvas'
 import { timelineTimecodePrecise } from '../timelineTimecode'
 import { resolveTimelinePlaybackUrls, useSavedLinks } from '../timelinePlaybackUrl'
 import { recentVersions } from '../versions/timelineVersionLines'
-import { executeTimelineReadTarget, previewTimelineEditPlan } from './timelineCapabilityTarget'
+import { itemsOf } from '../kernel/timelineFollow'
+import { timelineReading } from './timelineReading'
+import { executeTimelineReadTarget, previewTimelineEditPlan, snapshotShotNames } from './timelineCapabilityTarget'
 
 function snapshot() {
   const state = useWorkbenchStore.getState()
@@ -71,12 +73,18 @@ export async function readTimelineSurface({ input, projectId, signal }: {
   const endFrame = Math.min(to, durationFrames)
   const startFrame = from < endFrame ? from : Math.max(0, endFrame - (to - from))
   const range = { startFrame, endFrame }
+  const location = timelineReading(timeline, snapshotShotNames())
+  const items = new Map(itemsOf(timeline).map(item => [item.id, item]))
   const answer = ({ findings: all, ...seen }: FilmSheetReply, captionsChecked: number) => {
     const { findings, findingsOmitted } = boundFindings(all)
     const at = (frame: number) => timelineTimecodePrecise(frame, timeline.fps)
     return previewResultSchema.parse({
       operation: input.operation, projectId, revision, aspectRatio, fps: timeline.fps, ...range, captionsChecked,
-      findings: findings.map((row) => ({ ...row, time: `${at(row.startFrame)}-${at(row.endFrame)}` })), findingsOmitted, ...seen,
+      findings: findings.map((row) => {
+        const item = row.clipId && items.get(row.clipId)
+        const shot = item && location(item).shot
+        return { ...row, ...(shot ? { shot } : {}), time: `${at(row.startFrame)}-${at(row.endFrame)}` }
+      }), findingsOmitted, ...seen,
     })
   }
   if (!durationFrames) return answer({ findings: [], picture: noPicture('The timeline is empty: put clips on it first.') }, 0)

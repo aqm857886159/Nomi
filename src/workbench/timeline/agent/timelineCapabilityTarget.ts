@@ -47,6 +47,12 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import type { TimelineDiagnostic } from '../kernel/timelineInspect'
 import { readImageAspectRatio, readVideoMetadata } from '../../../media/videoDurationProbe'
 import { remapOrigin, resolveTimelinePlan, type ResolvedTimelinePlan } from './resolveTimelinePlan'
+import { isShotCategoryId, isValidShotIndex } from '../../../../electron/shared/canvas/shotNumbering'
+import i18n from '../../../i18n'
+import { formatStoryboardShotLabel, resolveDisplayShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
+import { selectFrameOwner } from '../../generation/list/useDisplayShotLabel'
+import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
+import { readingTime, timelineReading, type ShotName } from './timelineReading'
 import { timelineNotes, timelineReceipt } from './timelineReceipt'
 
 type JsonRecord = Record<string, unknown>
@@ -203,9 +209,28 @@ function compactTextClip(clip: TimelineTextClip, portrait: boolean): JsonRecord 
   }
 }
 
+/** 只认同一次读取的分镜表和画布连线。来源删了、换了或不唯一时，不按排列位置猜镜号。 */
+export function snapshotShotNames(): ShotName {
+  const canvas = useGenerationCanvasStore.getState()
+  const source = storyboardLabelSource(useWorkbenchStore.getState().storyboardDesignsByDocumentId)
+  const t = i18n.t.bind(i18n)
+  return id => {
+    const node = selectCanvasNodeById(canvas, id)
+    if (!node || !isShotCategoryId(node.categoryId) || node.meta?.productionShotRole === 'anchor') return undefined
+    const owner = selectFrameOwner(canvas, node)
+    if (owner?.meta?.productionShotRole === 'anchor') return undefined
+    const label = resolveDisplayShotLabel(node, source, owner)
+    if (!label || !isValidShotIndex(label.number) || (label.scoped && !label.designTitle)) return undefined
+    const title = label.designTitle
+    const designTitle = title.length > 80 ? Array.from(title).slice(0, 79).join('') + '…' : title
+    return formatStoryboardShotLabel(t, { ...label, designTitle })
+  }
+}
+
 /** 助手读到的黑边、字幕位置，是正在看的那种画幅里的。 */
 function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolean = () => true): PagedItem[] {
   const { tracks, textClips } = timeline
+  const location = timelineReading(timeline, snapshotShotNames())
   const aspect = viewedAspect(timeline)
   const clips = tracks.flatMap((track) => track.clips.filter(shown).map((clip) => ({ clip, layer: layerOf(timeline, track.id) }))).sort((left, right) => byStart(left.clip, right.clip))
   const items: PagedItem[] = [
@@ -213,13 +238,13 @@ function projectedItemsOf(timeline: TimelineState, shown: (item: Span) => boolea
       kind: clip.type === 'audio' ? 'sounds' : 'pictures',
       startFrame: clip.startFrame,
       id: clip.id,
-      item: compactClip(clip, aspect, layer),
+      item: { ...compactClip(clip, aspect, layer), ...location(clip) },
     })),
     ...textClips.filter(shown).map((clip): PagedItem => ({
       kind: 'textClips',
       startFrame: clip.startFrame,
       id: clip.id,
-      item: compactTextClip(clip, isPortrait(aspect)),
+      item: { ...compactTextClip(clip, isPortrait(aspect)), ...location(clip) },
     })),
   ]
   return items.sort((left, right) =>
@@ -241,6 +266,8 @@ function projectTimeline(timeline: TimelineState, offset = 0, paginate = false, 
   const durationFrames = computeTimelineDuration(normalized)
   const start = Math.max(0, offset)
   const items = projectedItemsOf(normalized)
+  const clock = readingTime(normalized.fps)
+  const playhead = clock.seconds(normalized.playheadFrame)
   const base: JsonRecord = {
     revision: timelineRevision(normalized),
     fps: normalized.fps,
@@ -248,6 +275,8 @@ function projectTimeline(timeline: TimelineState, offset = 0, paginate = false, 
     scale: normalized.scale,
     playheadFrame: normalized.playheadFrame,
     durationFrames,
+    ...clock.duration(durationFrames),
+    ...(playhead ? { playheadSeconds: Number(playhead) } : {}),
     valid: validation.ok,
     pictures: [],
     sounds: [],
@@ -453,9 +482,11 @@ export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { op
   if (input.operation === 'read_timeline') {
     return { operation: input.operation, ...projectTimeline(timeline, input.offset ?? 0, true, beside) }
   }
+  const time = readingTime(timeline.fps).range(input)
   return {
     operation: input.operation,
     revision: timelineRevision(timeline),
+    ...(time ? { fps: timeline.fps, time } : {}),
     startFrame: input.startFrame,
     endFrame: input.endFrame,
     ...contentsOf(timeline, (item) => item.startFrame < input.endFrame && input.startFrame < item.endFrame),
@@ -565,6 +596,7 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
     result,
     planStoryboardTimeline(nodes, edges, { categoryId: activeCategoryId }).units.map((unit) => unit.nodeId),
     sourceRatios,
+    snapshotShotNames(),
   )
   const remember = () => {
     if (request.turnId) {

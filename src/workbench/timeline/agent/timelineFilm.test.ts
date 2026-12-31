@@ -56,6 +56,19 @@ describe('看成片：渲染层备料', () => {
     expect(request.cells).toEqual(expect.arrayContaining([{ frame: 59, clipId: 'a' }, { frame: 89, clipId: 'v' }]))
   })
 
+  it('成片检查随片段身份给镜号，空隙只给时间', async () => {
+    useGenerationCanvasStore.setState(({ nodes }) => ({ nodes: nodes.map(node => ({ ...node, shotIndex: 8, meta: { productionShotId: 'video' } })) }))
+    filmSheet.mockImplementationOnce(async (request) => ({ ...await draw(request), findings: [
+      { clipId: 'v', startFrame: 60, endFrame: 90, verdict: 'usable' },
+      { startFrame: 0, endFrame: 30, verdict: 'unchecked' },
+    ] }))
+    const result = await read()
+    expect(result.findings).toEqual([
+      { clipId: 'v', startFrame: 60, endFrame: 90, time: '0:02.00-0:03.00', shot: '镜 08', verdict: 'usable' },
+      { startFrame: 0, endFrame: 30, time: '0:00.00-0:01.00', verdict: 'unchecked' },
+    ])
+  })
+
   it('创作者问的是第几秒：每格帧号后面、每行结果里都写着几分几秒，不让模型自己换算', async () => {
     useWorkbenchStore.setState({ timeline: film([['b', 0, 288], ['c', 312, 1800]], [], 24) })
     filmSheet.mockImplementationOnce(async (request) => ({ ...await draw(request), findings: [{ startFrame: 288, endFrame: 312, verdict: 'broken', why: 'no picture for 1.0s' }] }))

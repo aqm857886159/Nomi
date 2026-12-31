@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { CapabilityContract } from "./capabilityContract";
 import { inAppTimelineOperationSchema } from "../timeline/timelineOperations";
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
-import { timelineEditPlanSchema, timelineTextFields } from "./timelineRead";
+import { durationSecondsSchema, timelineEditPlanSchema, timelineLocationFields, timelineTextFields } from "./timelineRead";
 import { previewAspectSchema } from "./timelineVisuals";
 import type { EditReader } from "./seenWrite";
 import type { ModelTimelineOperation } from "../timeline/timelineOperations";
@@ -44,21 +44,23 @@ export const TIMELINE_RECEIPT_LIMIT = 30;
 /** 每条回执说明的字符上限：timelineReceipt.ts 共用同一常量，源头杜绝超出回执校验导致 capability_receipt_unresolved。 */
 export const TIMELINE_RECEIPT_NOTE_MAX_CHARS = 1_000;
 const frameSchema = z.int().nonnegative();
-const shiftedSchema = z.array(z.strictObject({ clipId: canonicalIdSchema, startFrame: frameSchema, wasStartFrame: frameSchema })).max(TIMELINE_RECEIPT_LIMIT).optional();
+const shiftedSchema = z.array(z.strictObject({ clipId: canonicalIdSchema, startFrame: frameSchema, wasStartFrame: frameSchema, ...timelineLocationFields })).max(TIMELINE_RECEIPT_LIMIT).optional();
 /** 改完以后时间轴上哪几段成了什么样。没有内容的列不写。 */
 export const timelineReceiptSchema = z.strictObject({
   timelineId: z.literal("main"),
   totalFrames: frameSchema,
+  durationSeconds: durationSecondsSchema,
   aspectRatio: previewAspectSchema.optional(),
   /** 点名改的。删掉的没有起止帧。 */
   changed: z.array(z.strictObject({
     op: z.string(), clipId: canonicalIdSchema, sourceId: canonicalIdSchema.optional(),
+    ...timelineLocationFields,
     startFrame: frameSchema.optional(), endFrame: frameSchema.optional(), layer: z.int().optional(),
   })).max(TIMELINE_RECEIPT_LIMIT).optional(),
   /** 没点名、被带着动了的画面和声音。 */
   pushed: shiftedSchema,
   captionsMoved: shiftedSchema,
-  captionsRemoved: z.array(z.strictObject({ clipId: canonicalIdSchema, text: z.string() })).max(TIMELINE_RECEIPT_LIMIT).optional(),
+  captionsRemoved: z.array(z.strictObject({ clipId: canonicalIdSchema, text: z.string(), ...timelineLocationFields })).max(TIMELINE_RECEIPT_LIMIT).optional(),
   notes: z.array(z.string().max(TIMELINE_RECEIPT_NOTE_MAX_CHARS)).optional(),
 });
 export type TimelineReceipt = z.infer<typeof timelineReceiptSchema>;

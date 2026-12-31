@@ -295,18 +295,18 @@ try {
     },
     {
       name: 'source-ends', partial: true, prompt: '眼神反应再长 2 秒', edit: ['set_clip_properties', { items: [{ clipId: 'clip-c', durationFrames: 180 }] }],
-      line: planLine('missLonger', { clip: '眼神反应', asked: '2.00', got: '0.50', why: planLine('why_source_end') }), receipt: ['clip-c got 15 of the 60 frames longer'],
+      line: planLine('missLonger', { clip: '眼神反应', asked: '2.00', got: '0.50', why: planLine('why_source_end') }), receipt: ['clip-c got 0.50 s of the requested 2.00 s longer'],
       pictures: [...shotsBefore.slice(0, 2), ['node-clip-c', 240, 375, 15]], caption: [[120, 180]], marks: ['changed:240'], plays: ['short.mp4', 0.5],
     },
     {
       name: 'taken', partial: true, prompt: '把眼神反应放到第 3 秒', edit: ['move_clips', { moves: [{ clipId: 'clip-c', startFrame: 90 }] }],
-      line: planLine('missPlace', { clip: '眼神反应', landed: planLine('textTime', { start: '0:04.00', end: '0:08.00' }), asked: planLine('textTime', { start: '0:03.00', end: '0:07.00' }), why: planLine('why_taken', { clips: planLine('named', { clip: '开场远景' }) }) }), receipt: ['clip-c is at 120-240, not 90-210: clip-a (0-120) is there'],
+      line: planLine('missPlace', { clip: '眼神反应', landed: planLine('textTime', { start: '0:04.00', end: '0:08.00' }), asked: planLine('textTime', { start: '0:03.00', end: '0:07.00' }), why: planLine('why_taken', { clips: planLine('named', { clip: '开场远景' }) }) }), receipt: ['clip-c is at 4.00–8.00 s, not 3.00–7.00 s: clip-a (0.00–4.00 s) is there'],
       pictures: [['node-clip-a', 0, 120, 20], ['node-clip-c', 120, 240, 15], ['node-clip-b', 240, 360, 0]], caption: [[240, 300]], marks: ['changed:120'], plays: ['short.mp4', 0.5],
     },
     {
       // 配乐比画面长：删掉最后一段以后那一处只剩声音，播放头退到前面最后一帧画面。
       name: 'drop-last', prompt: '删掉眼神反应', edit: ['remove_clips', { clipIds: ['clip-c'] }],
-      line: planLine('remove', { clips: planLine('named', { clip: '眼神反应' }) }), receipt: ['music now runs 120 frames past the last picture'],
+      line: planLine('remove', { clips: planLine('named', { clip: '眼神反应' }) }), receipt: ['music now runs 4.00 s past the last picture'],
       pictures: shotsBefore.slice(0, 2), caption: [[120, 180]], marks: ['removed:240'], plays: ['long.mp4', 4],
     },
     {

@@ -60,7 +60,7 @@ describe('add_clips', () => {
     const added = timeline().tracks.flatMap((track) => track.clips).at(-1)
     expect(added).toMatchObject({ sourceNodeId: 'node-d', url: 'nomi-local://asset/project-a/d.mp4', startFrame: 480, endFrame: 570, offsetStartFrame: 0, offsetEndFrame: 360 })
     expect(clips().slice(0, 3)).toEqual(START)
-    expect(receipt).toMatchObject({ ok: true, applied: true, timelineId: 'main', totalFrames: 570, changed: [{ op: 'place', clipId: added?.id, sourceId: 'node-d', startFrame: 480, endFrame: 570 }] })
+    expect(receipt).toMatchObject({ ok: true, applied: true, timelineId: 'main', totalFrames: 570, durationSeconds: 19, changed: [{ op: 'place', clipId: added?.id, sourceId: 'node-d', startFrame: 480, endFrame: 570, time: '16.00–19.00 s' }] })
   })
 
   it('六个镜头按顺序上空时间轴：首尾相接，各带各的字幕，回执不说漏了谁', async () => {
@@ -213,7 +213,7 @@ describe('set_clip_properties', () => {
   it('素材不够长不算错：能给多少给多少，回执说清差在哪', async () => {
     const { notes } = await edit('set_clip_properties', { items: [{ clipId: 'clip-b', durationFrames: 180, ripple: true }] })
     expect(clips()[1]).toBe('clip-b 240-390')
-    expect(notes?.join()).toContain('clip-b got 30 of the 60 frames longer: its source has no more frames on that side')
+    expect(notes?.join()).toContain('clip-b got 1.00 s of the requested 2.00 s longer: the source ends there')
   })
 })
 
@@ -223,7 +223,7 @@ describe('swap_clip_media', () => {
     expect(clips()).toEqual(START)
     expect(item('clip-b')).toMatchObject({ sourceNodeId: 'node-d', url: shot('d').result?.url, frameCount: 450, offsetStartFrame: 0, offsetEndFrame: 330 })
     expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290'])
-    expect(receipt).toMatchObject({ changed: [{ op: 'replace', clipId: 'clip-b', sourceId: 'node-d', startFrame: 240, endFrame: 360 }], notes: ['End of the new source left out, because a replaced clip keeps its length (1): clip-b 330 frames'] })
+    expect(receipt).toMatchObject({ changed: [{ op: 'replace', clipId: 'clip-b', sourceId: 'node-d', startFrame: 240, endFrame: 360 }], notes: ['End of the new source left out, because a replaced clip keeps its length (1): clip-b 11.00 s'] })
     expect(receipt).not.toHaveProperty('pushed')
   })
 
