@@ -10,6 +10,7 @@ import path from 'node:path'
 import { APIMART_VENDOR_SEED } from '../electron/catalog/apimartVendor.ts'
 import { normalizeApimartModel } from '../electron/catalog/priceSnapshotNormalize.ts'
 import { parsePriceSnapshot } from '../electron/catalog/priceSnapshotShape.ts'
+import { CREDITS_PER_USD } from '../electron/shared/contracts/vendorCharge.ts'
 
 const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'electron', 'catalog', 'priceSnapshot.json')
 const dateArg = process.argv.indexOf('--date')
@@ -47,7 +48,7 @@ async function apimart() {
   return {
     asOf,
     unit: 'usd',
-    creditsPerUsd: { rate: 10, asOf: '2026-11-23' },
+    creditsPerUsd: CREDITS_PER_USD.apimart,
     requestShape: {
       allowedTransforms: ['apimart-canonical-model-id', 'apimart-minimax-h3', 'apimart-seed-audio-voice-line', 'apimart-veo31-contract'],
       roughOnlyTransforms: ['apimart-omni-flash-ext-contract', 'apimart-nano-banana-3-edit', 'apimart-gpt-image-26-edit'],

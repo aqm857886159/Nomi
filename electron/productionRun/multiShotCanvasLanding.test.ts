@@ -9,6 +9,8 @@ import path from 'node:path'
 
 import { buildMaterializeShotsPayload, canvasLandingOperationId, landCanvasForRun, materializeShotsSignature } from './multiShotCanvasLanding'
 import { artifactFromMaterializationReceipt } from './productionGenerationMaterialization'
+import { filmCosts } from '../../src/workbench/generationCanvas/spend/filmCost'
+import type { GenerationCanvasNode } from '../../src/workbench/generationCanvas/model/generationCanvasTypes'
 import type { ProductionRun, ProductionJob, ProductionGenerationShot, ProductionArtifact } from './productionRunTypes'
 
 // P4 S5 — 从 Run 投影出 materialize-shots 载荷（确认即落只投占位；打开项目补齐带上已完成 result）。
@@ -230,9 +232,38 @@ describe('buildMaterializeShotsPayload projects each shot\'s run state onto its 
         thumbnailUrl: `nomi-local://asset/proj-1/${poster}`,
         // 落盘时量到的长度：放进剪辑节点、时间轴才是真实长度。
         durationSeconds: 8.04,
+        // 哪一家出的；没有点头那道门的老记录不写价。
+        provenance: { provider: 'apimart', modelKey: 'kling-v3', timestamp: Date.parse(NOW) },
         createdAt: Date.parse(NOW),
       })
       expect(s1.mediaDimensions).toEqual({ width: 1600, height: 900 })
+    } finally {
+      fs.rmSync(projectRoot, { recursive: true, force: true })
+    }
+  })
+
+  // 外部宿主替他点头的那条路不经画布的键。以前落到卡上的这一条没写是花钱出的，整条片子「一共花了」就把它漏掉了。
+  it('外部宿主点头拍的镜：算花钱出的，记信封里冻住的价；当时估不出的留空；一次出两份只算一笔', () => {
+    const projectRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-landing-agreed-'))
+    try {
+      const file = (shotId: string, index: number): ProductionArtifact => {
+        const rel = `assets/generated/materialized/${shotId}-${index}.mp4`
+        fs.mkdirSync(path.dirname(path.join(projectRoot, rel)), { recursive: true })
+        fs.writeFileSync(path.join(projectRoot, rel), rel)
+        return { artifactId: `art-${shotId}-${index}`, stageId: 'generate', jobId: `job-${shotId}`, kind: 'video', status: 'ready', version: 1, projectRelativePath: rel, createdAt: NOW }
+      }
+      const paid = (shotId: string) => job(shotId, 'ready', { providerTaskId: `task-${shotId}`, authorizationDigest: 'digest' })
+      const external = run([shot('s1'), shot('s2')], [paid('s1'), paid('s2')], [file('s1', 1), file('s1', 2), file('s2', 1)])
+      external.gates = [{ gateId: 'g', scope: 'budget_envelope', status: 'approved', authorizationDigest: 'digest', authorizationEnvelope: { jobs: [
+        { jobId: 'job-s1', price: { currency: 'CNY', maximum: 6 } }, { jobId: 'job-s2', price: { currency: 'CNY', maximum: null } },
+      ] } }] as unknown as ProductionRun['gates']
+      const landed = buildMaterializeShotsPayload(external, { projectRoot })!.shots.map(({ results }) => results!)
+      const card = { vendorKey: 'apimart', price: null }
+      const film = landed.map((results) => ({ card, node: { id: 'n', kind: 'video', title: '', position: { x: 0, y: 0 }, result: results.at(-1), history: results } as GenerationCanvasNode }))
+      expect(filmCosts(film).map(({ now, earlier }) => [now, earlier])).toMatchObject([
+        [[{ vendorKey: 'apimart', price: { credits: 6 }, charged: false }], []],
+        [[{ vendorKey: 'apimart', price: null, charged: false }], []],
+      ])
     } finally {
       fs.rmSync(projectRoot, { recursive: true, force: true })
     }

@@ -1297,6 +1297,10 @@
       "reason": "ProductionRun 跨主进程与渲染层的领域共享契约与信任档位归一（SM-2 从 productionRun/ 迁入中立契约层）"
     },
     {
+      "path": "electron/shared/contracts/vendorCharge*",
+      "reason": "一条片子花了多少：供应商真扣的 → 他点头那一刻键上印的价 → 都没有就说「至少」。表底、重拍卡、任务中心、用量页共读——按次花钱的领域语义；积分折美元一家一个数，也在这里"
+    },
+    {
       "path": "electron/shared/contracts/automationPolicyContract*",
       "reason": "自动化权限设置的跨进程默认拒绝契约与归一回读（SM-2 从 settings/ 迁入中立契约层）"
     },
