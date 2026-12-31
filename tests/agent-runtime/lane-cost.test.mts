@@ -356,3 +356,45 @@ function assistant(usage: { input: number; output: number; cacheRead: number; ca
     stopReason: 'stop' as const, timestamp: 1,
   };
 }
+
+test('#424 · 后台要点晚于回复落账，冷开保留原定价，只加到会话和项目', async t => {
+  const f = await createLaneFixture(t, []);
+  const { session, release } = await openLaneSession({ projectDir: f.projectDir });
+  const reply = assistant({ input: 20, output: 4, cacheRead: 0, cacheWrite: 0 });
+  reply.usage.cost.total = 0.000028;
+  const model = { provider: reply.provider, id: reply.model };
+  try {
+    await session.appendMessage({ role: 'user', content: 'one', timestamp: 1 });
+    await session.appendMessage(reply);
+    await session.appendCustomEntry(LANE_TRACE_NOTE, {
+      runId: 'r', fromTipId: null, tipId: session.getTipId(), pricing: 'priced', tools: [],
+      model: { provider: reply.provider, model: reply.model }, status: 'completed',
+    });
+    await session.appendUsage('compaction', model, { ...reply.usage, cost: { ...reply.usage.cost, total: 0.000007 } }, 'priced');
+  } finally { await release(); }
+  const cold = await openLaneWorkspace({ ...f.options, model: undefined });
+  try {
+    dollars(cold.projection().active.usage.turnCost, 28);
+    dollars(cold.projection().active.usage.cost, 35);
+    await waitProjectCost(cold);
+    dollars(cold.projection().active.usage.projectCost, 35);
+  } finally { await cold.close(); }
+});
+
+test('#424 · 未归入回合的要点不能从金额或当前模型猜单价', async t => {
+  for (const [basis, expected] of [
+    ['unpriced', { state: 'unknown', reason: 'model-has-no-pricing' }],
+    ['free', { state: 'not-applicable', reason: 'model-is-free' }],
+    ['priced', { state: 'known', value: 0 }],
+    [undefined, { state: 'unknown', reason: 'incomplete-cost-history' }],
+  ] as const) {
+    const f = await createLaneFixture(t, []);
+    const { session, release } = await openLaneSession({ projectDir: f.projectDir });
+    const reply = assistant({ input: 20, output: 4, cacheRead: 0, cacheWrite: 0 });
+    if (!basis) reply.usage.cost.total = 0.000028;
+    try {
+      await session.appendUsage('compaction', { provider: reply.provider, id: reply.model }, reply.usage, basis);
+      assert.deepEqual(session.getStats().chatCosts?.cost, expected);
+    } finally { await release(); }
+  }
+});

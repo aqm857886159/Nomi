@@ -44,6 +44,7 @@ import { readOpeningWords } from './laneOpeningWords.mjs';
 import { laneTraceDirectory, writeLaneTrace, writeTraceFile, type LaneTraceTurn } from './laneTrace.mjs';
 import { refreshLiveLaneTrace } from './laneTraceRecorder.mjs';
 import type { LaneMetric } from '../shared/agentLane/laneContracts.js';
+import type { NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { addChatCosts, incomplete, recordedCosts } from './laneChatCosts.mjs';
 import {
   entryStats, indexLaneEntries, isLeafPointerEntry, LANE_LEAF_POINTER_NOTE,
@@ -329,7 +330,7 @@ export interface LaneSession {
   appendContextEdit(targetId: string, replacement: { content: Array<{ type: 'text'; text: string }> } | null): Promise<string>;
   appendModelChange(provider: string, modelId: string): Promise<string>;
   /** 记一笔不属于任何一条回复的花费（后台写要点）。只进「已花」，不进发给模型的内容。 */
-  appendUsage(kind: string, model: Readonly<{ provider: string; id: string }>, usage: Usage): Promise<string>;
+  appendUsage(kind: string, model: Readonly<{ provider: string; id: string }>, usage: Usage, pricing?: NomiPricingBasis): Promise<string>;
   close(): Promise<void>;
 }
 
@@ -464,9 +465,9 @@ function createLaneSessionAdapter(
       await beforeAppend();
       return manager.appendModelChange(provider, modelId);
     },
-    appendUsage: async (kind, model, usage) => {
+    appendUsage: async (kind, model, usage, pricing) => {
       await beforeAppend();
-      const { id } = manager.appendUsage(kind, model.provider, model.id, usage);
+      const { id } = manager.appendUsage(kind, model.provider, model.id, usage, pricing);
       return id;
     },
     close: async () => {

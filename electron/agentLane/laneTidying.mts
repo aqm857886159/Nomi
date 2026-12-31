@@ -16,6 +16,7 @@ import { isLaneFilmStateMessage, LANE_FILM_STATE_TYPE } from '../shared/agentLan
 import { clearReads, dropOldestPictures, readsInContext, staleReads, summarizeLaneConversation } from './laneContextBudget.mjs';
 import { estimateTextTokens, foldable, recentTail, type LaneContextMeter, type LaneContextRow } from './laneContextMeter.mjs';
 import { awaitWithAbortSignal } from './laneInputAdmission.mjs';
+import { pricingBasisOf } from './laneModelProvider.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { takeLaneToolFailure, type LaneExecutableTool } from './laneTools.mjs';
@@ -64,6 +65,7 @@ export function createLaneTidying(deps: {
   publish: () => void;
 }) {
   const { laneName, session, options, model, meter } = deps;
+  const pricing = pricingBasisOf(options.model);
   let draft: Draft | undefined;
   let closed = false;
 
@@ -108,7 +110,7 @@ export function createLaneTidying(deps: {
       const { usage, ...written } = await write(preparation, controller.signal);
       controller.signal.throwIfAborted();
       // 写完就记账，用没用上都已经花了；换上时不再带这笔。
-      if (usage) await session.appendUsage('compaction', model, usage);
+      if (usage) await session.appendUsage('compaction', model, usage, pricing);
       deps.publish();
       return written;
     })().catch((error: unknown) => {

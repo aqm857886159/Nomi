@@ -4,7 +4,7 @@ import { LOCAL_TEXT_VENDOR_KEY } from '../localRuntime/localTextVendorSeed.js';
 import { PI_CONTEXT_OVERFLOW_MESSAGE } from '../shared/agentLane/laneAssistantFault.js';
 import type { LaneMetric } from '../shared/agentLane/laneContracts.js';
 import { isLaneInputMessage } from '../shared/agentLane/laneInputMessage.js';
-import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
+import type { LaneEntry, LaneUsageEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import { editedSummaryTarget, usageReported } from '../shared/agentLane/laneProjection.js';
 import { LANE_TRACE_NOTE, type LaneTraceRun } from './laneTrace.mjs';
 import type { LaneEntryIndex } from './laneSessionEntries.mjs';
@@ -94,6 +94,13 @@ function runBasis(run: LaneTraceRun | null | undefined, request?: LaneTraceRun['
   return { provider: run.model.provider, pricing: run.pricing };
 }
 
+// 后台要点可能在回合结束后才写回。用量备注带发起时的定价依据，旧记录仍需匹配原回合。
+function summaryBasis(entry: LaneUsageEntry): Basis | undefined {
+  if (entry.kind !== 'compaction' || !entry.model) return undefined;
+  const { note, provider } = entry;
+  return note === 'priced' || note === 'free' || note === 'unpriced' ? { provider, pricing: note } : undefined;
+}
+
 export function recordedCosts(index: LaneEntryIndex, tip: string | null = null) {
   const { list: entries, byId } = index;
   if (byId.size !== entries.length || entries.some(e => !e.id || (e.parentId !== null && !byId.has(e.parentId)))) {
@@ -135,8 +142,10 @@ export function recordedCosts(index: LaneEntryIndex, tip: string | null = null) 
       item = estimate(entry.usage, runBasis(run));
     } else if (entry.type === 'usage') {
       if (entry.kind === 'compaction') preparedSummary = true;
-      if (entry.kind === 'v4_import_adjustment' || !runs.has(entry.id)) inTurn = false;
-      item = estimate(entry.usage, runBasis(run, entry));
+      const basis = runBasis(run, entry);
+      const own = summaryBasis(entry);
+      if (entry.kind === 'v4_import_adjustment' || !runs.has(entry.id) || (own && basis?.pricing !== own.pricing)) inTurn = false;
+      item = estimate(entry.usage, own ?? basis);
     } else continue;
     cost = addChatCosts(cost, item);
     if (inTurn) turnCost = addChatCosts(turnCost, item);
