@@ -133,8 +133,10 @@ try {
     cardSeen = await proveProbe(card, label)
     await waitForVisualQuiescence(win)
     await walk.snap(label)
+    const said = { prices: await printedPrices(card.locator(INTERVENTION_CONFIRM)), text: await card.innerText() }
     await clickOrFail(card.locator(INTERVENTION_CONFIRM), label, { noWaitAfter: true })
     nods += 1
+    return said
   }
 
   await made.arrivals[7]
@@ -300,16 +302,21 @@ try {
   const other = win.getByRole('menuitemradio', { name: /Fast/ }).first()
   await expect(other).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   walk.report.reshootMenu = await win.getByRole('menuitemradio').allInnerTexts()
+  expect(await printedPrices(win.getByRole('menuitemradio')), '每一档都写着大约多少钱').toHaveLength(walk.report.reshootMenu.length)
+  const picked = await printedPrices(other)
   await waitForVisualQuiescence(win)
   await walk.snap('reshoot-menu')
   const clearer = scriptTurn(walk.fixture, { label: 'clearer', marker: remadeWords('reshootShot', { shot: 1 }), steps: [
-    { name: 'update_shots', args: () => ({ operationId: seen.operationId, items: [{ shotId: seen.shots[0], variantId: 'fast' }] }) },
+    { name: 'update_shots', args: () => ({ operationId: seen.operationId, items: [{ shotId: seen.shots[0], variantId: 'fast', options: [{ name: 'resolution', value: '720p' }] }] }) },
     { name: 'generate', args: () => ({ operationId: seen.operationId, shotIds: [seen.shots[0]] }) },
     { name: 'check_job', args: () => ({ domain: 'generation', jobId: seen.operationId, untilDone: true }) },
     { text: '第 1 镜的新一条好了。原来那条还在，你点了才换。' },
   ] })
   await clickOrFail(other, '换一档重拍')
-  await nod('nod-again-first-shot', remadeWords('reshootShot', { shot: 1 }))
+  const asked = await nod('nod-again-first-shot', remadeWords('reshootShot', { shot: 1 }))
+  expect(asked.prices, '条上按钮写的就是菜单里那一档的价').toEqual(picked)
+  // 供应商最短拍 4 秒，这一镜就要 4 秒；节点上旧的那条片子是 5 秒，条上不能写它。
+  expect(asked.text, '写的是这次要拍几秒').toMatch(/(?<!\d)4s/)
   await clearer.done
   expect(walk.fixture.videos.slice(SHOTS.length + 1).map(promptOf), '只重拍第一镜，提示词没动').toEqual([expect.stringContaining(SHOTS[0].prompt)])
   expect(walk.fixture.videos.at(-1).body.model, '用的是他挑的那一档').not.toBe(walk.fixture.videos[0].body.model)
