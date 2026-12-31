@@ -346,6 +346,17 @@ test('v4 checks committed UTF-8 before decoding while tolerating an interrupted 
   assert.match(await readFile(filePath, 'utf8'), /V4_FINAL_ANSWER/);
 });
 
+test('v4 input context and redaction order must survive projection', () => {
+  const original = buildAuthenticV4Transcript();
+  for (const invalid of [
+    original.replace('"context":', '"contexX":'),
+    original.replace('"id":"detached-redactions-1","parentId":null', '"id":"detached-redactions-1","parentId":"e1"'),
+  ]) {
+    assert.notEqual(invalid, original);
+    assert.throws(() => convertV4SessionContentToV3(invalid), { message: 'agent_lane_conversation_damaged' });
+  }
+});
+
 test('read-only v4 projection preserves the branch and summary without binding a session directory', async (t) => {
   const fixture = await createLaneFixture(t, []);
   const projectDir = fixture.projectDir;

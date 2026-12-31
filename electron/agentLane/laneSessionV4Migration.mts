@@ -13,6 +13,7 @@
 //      `nomi.ui.trace`）与主对话叶节点解耦，并以父先于子的拓扑顺序输出 `SessionManager` v3 内容；
 //   3. `upgradeV4SessionFileIfNeeded(filePath, laneName)`：活动会话打开时原子替换成标准 `SessionManager` v3 文件并收紧 `0o600`。
 import { isUtf8 } from 'node:buffer';
+import { LANE_INPUT_TYPE } from '../shared/agentLane/laneInputMessage.js';
 import { randomUUID } from 'node:crypto';
 import { readPrivateLaneBytes, replacePrivateLaneFile } from './laneFileSystem.mjs';
 import { LANE_TRACE_REDACTIONS_NOTE, traceRedactionsMatch } from './laneTraceRedaction.mjs';
@@ -164,6 +165,7 @@ function convertV4EntryToV3(row: V4EntryRow, fallbackMs: number): Record<string,
     case 'message': {
       const { message } = row.raw;
       if (!isRecord(message) || typeof message.role !== 'string') return undefined;
+      if (message.role === LANE_INPUT_TYPE && (typeof message.content !== 'string' || !isRecord(message.context))) return undefined;
       if (message.role === 'assistant' || message.role === 'toolResult' || message.role === 'user') {
         if (!(message.role === 'user' && typeof message.content === 'string')
           && !(Array.isArray(message.content) && message.content.every(isRecord))) return undefined;
@@ -248,11 +250,13 @@ export function convertV4SessionContentToV3(content: string, laneName?: string):
           || (parentId !== null && (typeof parentId !== 'string' || !validById.has(parentId)))) {
           throw damagedSession();
         }
-        if (type === 'custom' && entry.customType === LANE_TRACE_REDACTIONS_NOTE
-          && !traceRedactionsMatch(entry.data, (target) => {
+        if (type === 'custom' && entry.customType === LANE_TRACE_REDACTIONS_NOTE) {
+          // v4 wrote detached redactions. A child note could move before its target when we reorder side branches.
+          if (parentId !== null || !traceRedactionsMatch(entry.data, (target) => {
             const prior = validById.get(target);
             return prior && !isTraceRedactionRow(prior) ? prior.raw : undefined;
           })) throw damagedSession();
+        }
         validById.set(id, {
           id, type, parentId, raw: entry,
           timestamp: typeof entry.timestamp === 'number' ? entry.timestamp : header.createdAt,
