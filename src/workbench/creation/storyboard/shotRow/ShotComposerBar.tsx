@@ -49,6 +49,7 @@ type Props = {
   generating?: boolean
   /** 这一行还在排队（`generating` 同时为真）：钮上写「排队中」。 */
   queued?: boolean
+  queuedNodeId?: string
   /** 必填槽缺失等前置阻断：生成钮置灰并带说明，不放任退化出站。 */
   generateDisabled?: boolean
   generateDisabledReason?: string | undefined
@@ -68,7 +69,7 @@ type Props = {
 const modelKindOf = (shot: PlanShot): 'image' | 'video' => (shotTypeOf(shot) === 'image' ? 'image' : 'video')
 
 export default function ShotComposerBar({
-  shot, variantId, effectiveModeId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, generateDisabled = false, generateDisabledReason, statusTag, changePair,
+  shot, variantId, effectiveModeId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, queuedNodeId, generateDisabled = false, generateDisabledReason, statusTag, changePair,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const labelCost = useStoryboardRowCost(shotPriceKey(shot))
@@ -190,6 +191,7 @@ export default function ShotComposerBar({
             ...(generateDisabled && generateDisabledReason ? { title: generateDisabledReason } : {}),
             labelCost,
             onClick: onGenerate,
+            ...(queuedNodeId ? { queue: { nodeId: queuedNodeId, shot: true } } : {}),
             ariaLabel: t('storyboardEditor.frame.generateAria', { index: shot.index }),
             attrs: { 'data-storyboard-generate-state': generating ? 'busy' : 'idle' },
           } : undefined,

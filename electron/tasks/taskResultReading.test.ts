@@ -1,7 +1,7 @@
 // 唯一读法（#1213）：先合同、再通用规则；通用规则核媒体类型、排除回显的参考地址、排除缩略图 / 尾帧（尾帧是附带的那张，另有 readTaskLastFrame 单独读，见 taskLastFrame.test），
 // 说出用的是哪条规则；状态问共享词表，认不出不当失败。
 import { describe, expect, it } from "vitest";
-import { findResultUrlByGenericRule, readTaskResponse, requestEchoUrls } from "./taskResultReading";
+import { findResultUrlByGenericRule, readTaskCostActual, readTaskResponse, requestEchoUrls } from "./taskResultReading";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 
 const MP4 = "https://cdn.example.test/out.mp4";
@@ -81,5 +81,63 @@ describe("通用规则的三道筛", () => {
     const found = findResultUrlByGenericRule({ data: [{ b64_json: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString("base64") }] }, "image");
     expect(found?.path).toBe("known-shape");
     expect(found?.urls[0]).toMatch(/^data:image\/png;base64,/);
+  });
+});
+
+describe("readTaskCostActual（唯一真扣费读法）", () => {
+  it("优先读积分不与美元混淆，支持数组包裹和 0 积分", () => {
+    expect(readTaskCostActual({ vendorKey: "apimart", response: { data: { cost: 0.852, credits_cost: 8.52 } } })).toEqual({
+      settledCredits: 8.52,
+      settledUsd: 0.852,
+      actualCost: { amount: 8.52, unit: "credits", provider: "apimart" },
+    });
+    expect(readTaskCostActual({ vendorKey: "APIMART", response: { data: [{ credits_cost: 0 }] } }).actualCost).toEqual({
+      amount: 0,
+      unit: "credits",
+      provider: "apimart",
+    });
+    expect(readTaskCostActual({ vendorKey: "kie", response: { code: 200, data: { state: "success", creditsConsumed: 50 } } }).actualCost).toEqual({
+      amount: 50,
+      unit: "credits",
+      provider: "kie",
+    });
+  });
+
+  it("仅返回美元扣费时透传 usd 单位，拒绝非法字符串、负数和裸数字", () => {
+    expect(readTaskCostActual({ vendorKey: "apimart", response: { data: { cost: 0.15 } } })).toEqual({
+      settledUsd: 0.15,
+      actualCost: { amount: 0.15, unit: "usd", provider: "apimart" },
+    });
+    expect(readTaskCostActual({ vendorKey: "apimart--mini", response: { data: { cost: 0.2 } } }).actualCost).toEqual({
+      amount: 0.2,
+      unit: "usd",
+      provider: "apimart--mini",
+    });
+    expect(readTaskCostActual({ vendorKey: "apimart", response: { data: { credits_cost: "8.52" } } }).actualCost).toBeUndefined();
+    expect(readTaskCostActual({ vendorKey: "kie", response: { data: { creditsConsumed: -1 } } }).actualCost).toBeUndefined();
+    expect(readTaskCostActual({ vendorKey: "apimart", response: { data: 200 } }).actualCost).toBeUndefined();
+    expect(readTaskCostActual({ vendorKey: "", response: { data: { credits_cost: 8 } } }).actualCost).toBeUndefined();
+  });
+
+  it("自接供应商不走内置兜底：未声明 responseMapping 时不把 data.cost 当美元，声明了才读", () => {
+    expect(readTaskCostActual({ vendorKey: "my-relay", response: { data: { cost: 3 } } })).toEqual({});
+    expect(readTaskCostActual({ vendorKey: "my-relay", response: { data: { credits_cost: 8, creditsConsumed: 5 } } })).toEqual({});
+    expect(readTaskCostActual({ vendorKey: "kie", response: { data: { cost: 3 } } })).toEqual({});
+    expect(readTaskCostActual({
+      vendorKey: "my-relay",
+      response: { data: { my_credits: 4.2 } },
+      responseMapping: { credits_cost: "data.my_credits" },
+    })).toEqual({
+      settledCredits: 4.2,
+      actualCost: { amount: 4.2, unit: "credits", provider: "my-relay" },
+    });
+    expect(readTaskCostActual({
+      vendorKey: "my-relay",
+      response: { data: { usd_charge: 0.5 } },
+      responseMapping: { cost_usd: "data.usd_charge" },
+    })).toEqual({
+      settledUsd: 0.5,
+      actualCost: { amount: 0.5, unit: "usd", provider: "my-relay" },
+    });
   });
 });

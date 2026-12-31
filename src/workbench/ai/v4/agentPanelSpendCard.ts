@@ -94,7 +94,8 @@ export type SpendCardNotice = Readonly<{
 type SpendCardPrimary =
   | Readonly<{ kind: 'generate'; shotIds: readonly string[] }>
   | Readonly<{ kind: 'retry'; shotIds: readonly string[] }>
-  | Readonly<{ kind: 'locate'; nodeId: string; label: string }>
+  /** `edit` = 「去改」：到了就能动手；「去看」只看一眼。 */
+  | Readonly<{ kind: 'locate'; nodeId: string; label: string; edit: boolean }>
   /** 余额不够：去那一家的账户页充值。 */
   | Readonly<{ kind: 'topUp'; vendorKey: string; url: string }>
   | Readonly<{ kind: 'none' }>
@@ -265,22 +266,25 @@ export function spendCardPayeeKey(shots: readonly PendingSpendShot[], facts: rea
 /** 失败时条上那一段：标题、主按钮（原因写在没成的那一行，条上不重复）。 */
 function attentionView(attention: Entry, entries: readonly Entry[], t: Translate): Readonly<{ title: string; primary: SpendCardPrimary; confirmLabel: string; retryFacts?: readonly SpendCardShotFacts[] }> {
   const shot = attention.facts.shotRef
-  const locate = (label: string): SpendCardPrimary => ({ kind: 'locate', nodeId: attention.shot.nodeId ?? '', label })
+  // 按钮上的字和点了以后选不选中是同一个决定，一起给出来。
+  const go = (edit: boolean) => ({
+    primary: { kind: 'locate', nodeId: attention.shot.nodeId ?? '', label: shot, edit } satisfies SpendCardPrimary,
+    confirmLabel: t(edit ? 'agentPanelV4.spendCard.goEdit' : 'agentPanelV4.spendCard.goCheck', { shot }),
+  })
   if (attention.role === 'unclear') {
     // 结果未知：可能已经扣费，不说没花钱；下一步是去节点上核对，不是再发一次（钱可能已经花了）。
-    return { title: t('agentPanelV4.spendCard.failedTitle.unclear', { shot }), primary: locate(shot), confirmLabel: t('agentPanelV4.spendCard.goCheck', { shot }) }
+    return { title: t('agentPanelV4.spendCard.failedTitle.unclear', { shot }), ...go(false) }
   }
   const failure: GenerationHandOverFailure = (attention.role === 'blocked' ? attention.facts.blocked : attention.shot.failure) ?? { kind: 'not_sent', code: 'not_sent' }
   if (attention.role === 'blocked') {
     // 还没按就判得出发不出去：参数那一类去节点里改，节点在忙 / 要核对那一类去节点上看。
-    const label = failure.kind === 'parameter_rejected' ? t('agentPanelV4.spendCard.goEdit', { shot }) : t('agentPanelV4.spendCard.goCheck', { shot })
-    return { title: t('agentPanelV4.spendCard.failedTitle.blocked', { shot }), primary: locate(shot), confirmLabel: label }
+    return { title: t('agentPanelV4.spendCard.failedTitle.blocked', { shot }), ...go(failure.kind === 'parameter_rejected') }
   }
   if (needsRequote(attention)) {
-    return { title: t('agentPanelV4.spendCard.failedTitle.notSent', { shot }), primary: locate(shot), confirmLabel: t('agentPanelV4.spendCard.goCheck', { shot }) }
+    return { title: t('agentPanelV4.spendCard.failedTitle.notSent', { shot }), ...go(false) }
   }
   if (failure.kind === 'parameter_rejected') {
-    return { title: t('agentPanelV4.spendCard.failedTitle.rejected', { shot }), primary: locate(shot), confirmLabel: t('agentPanelV4.spendCard.goEdit', { shot }) }
+    return { title: t('agentPanelV4.spendCard.failedTitle.rejected', { shot }), ...go(true) }
   }
   // 没发出去（没花钱）：「再试一次」只重发没发出去的那几镜（不连带还没决定的）。
   const retry = retryOffer(entries)

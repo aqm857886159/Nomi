@@ -589,6 +589,21 @@ describe('laneViewModel', () => {
     expect(answered.kind === 'tool' && answered.receipt.summary).toBe('镜 2 · 推门')
   })
 
+  it('他在输入框里打字答的：这一行只说「已回答」，不写成「已拒绝」；他的话在下面那条消息里', () => {
+    next = 0
+    const model = laneViewModel(projection([
+      toolRow({
+        toolCallId: 'c1', toolName: 'ask_user',
+        args: { questions: [{ question: '要删哪一个？' }] },
+        status: 'completed', text: 'He typed his answer instead of using the card. It is the next message.',
+      }),
+      part({ kind: 'host-note', noteType: LANE_APPROVAL_NOTE_TYPE,
+        data: { toolCallId: 'c1', toolName: 'ask_user', decision: 'answered' } }),
+    ]), labels)
+    expect(model.items[0]).toMatchObject({ kind: 'tool', receipt: { answered: true, label: labels.answered } })
+    expect(JSON.stringify(model.items[0])).not.toContain('next message')
+  })
+
   it('does not turn a host note into a second bubble saying the same thing twice', () => {
     next = 0
     const model = laneViewModel(projection([

@@ -8,6 +8,7 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { timelineRevision } from '../../timeline/kernel/timelineKernel'
 import { documentStateOnPage } from '../../project/documentSessionPort'
 import { agentReferenceContext } from './agentReferenceContext'
+import { pointedReferenceContext } from './pointedReferenceContext'
 import {
   MAX_RESIDENT_CANVAS_SELECTION, mergeResidentContextHandles, omitResidentCanvasMember, residentCanvasSelector,
   residentSelectionInput, resolveResidentSelection, resolveResidentSelectionMembers,
@@ -45,7 +46,7 @@ export function captureResidentSendContext(
   const state = useGenerationCanvasStore.getState()
   const projectId = laneClient.context()?.binding?.projectId
   const canvas = projectId && state.projectId !== projectId
-    ? { persistRevision: 0, nodes: [], selectedNodeIds: [] }
+    ? { persistRevision: 0, nodes: [], edges: [], selectedNodeIds: [] }
     : state
   const activeDocumentId = workbench.activeDocumentId
   const document = workbench.workbenchDocuments.find((item) => item.id === activeDocumentId)
@@ -70,7 +71,10 @@ export function captureResidentSendContext(
   const directorShots = surface === 'generation'
     ? directorShotContextHandles(readDirectorShotFocus(), (index) => i18n.t('director.agent.focusShot', { index }), i18n.t('director.agent.boxPreview'))
     : []
-  const snapshot = mergeResidentContextHandles(selection.snapshot, [...directorShots, ...agentReferenceContext(attachments,prompt,canvas.nodes,canvas.persistRevision)])
+  const snapshot = mergeResidentContextHandles(selection.snapshot, [
+    ...directorShots, ...agentReferenceContext(attachments,prompt,canvas.nodes,canvas.persistRevision),
+    ...pointedReferenceContext(prompt, { canvas, designs: workbench.storyboardDesignsByDocumentId, timeline: workbench.timeline, timelineRevision: () => timelineRevision(workbench.timeline) }),
+  ])
   const target: TargetRef = surface === 'preview' ? { kind: 'timeline', clipIds: selection.timelineClipIds }
     : surface === 'generation' ? { kind: 'canvas', nodeIds: selection.canvasNodeIds }
       : { kind: 'document', documentId: activeDocumentId, anchor: documentState.anchor }

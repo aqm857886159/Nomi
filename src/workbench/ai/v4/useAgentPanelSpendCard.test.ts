@@ -645,6 +645,20 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     expect(host.handOverSpend).not.toHaveBeenCalled()
     expect(host.reveal).toHaveBeenCalledWith(expect.objectContaining({ nodeId: 'n2' }))
   })
+
+  it('「去改镜 N」点完能直接改：到了就选中那张卡，生成框当场打开', () => {
+    host.precheck.mockImplementation((ids: readonly string[]) => new Map(ids.map((id) => [id, { kind: 'parameter_rejected', code: 'prompt_required' }])))
+    mount(ready(offer([shot(1)])))
+    api.primary()
+    expect(host.reveal).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ nodeId: 'n1', select: true }))
+  })
+
+  it('「去看镜 N」只是去看一眼：不选中那张卡，不弹生成框', () => {
+    host.precheck.mockImplementation((ids: readonly string[]) => new Map(ids.map((id) => [id, { kind: 'not_sent', code: 'node_generation_in_flight' }])))
+    mount(ready(offer([shot(1)])))
+    api.primary()
+    expect(host.reveal).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ nodeId: 'n1', select: false }))
+  })
 })
 
 describe('停下那一句只说宿主数的', () => {

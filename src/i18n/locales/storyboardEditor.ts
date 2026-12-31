@@ -165,6 +165,7 @@ export const zhStoryboardEditor = {
   aspectScope: {
     film: '整片画幅',
     modelDefault: '按模型默认',
+    modelDefaultWith: '按模型默认（{{aspect}}）',
     bulkHint_one: '已覆盖画幅的 {{count}} 镜不跟着变',
     bulkHint_other: '已覆盖画幅的 {{count}} 镜不跟着变',
     sentOther: '这个模型没有 {{said}}，会出 {{sent}}',
@@ -219,7 +220,8 @@ export const zhStoryboardEditor = {
     progressShots: '镜头 {{done}}/{{total}}',
     needsReference: '要先出参考卡「{{name}}」',
     stoppedByAnchor: '参考卡没生成成功，镜头还没有发出',
-    allDone: '全部已生成',
+    allDone: '都生成了',
+    allBusy: '都在生成',
   },
   agentHandoff: {
     selection: '交给 Agent',
@@ -559,6 +561,7 @@ export const enStoryboardEditor = {
   aspectScope: {
     film: 'Film aspect',
     modelDefault: 'Model default',
+    modelDefaultWith: 'Model default ({{aspect}})',
     bulkHint_one: '1 shot has a custom aspect ratio and will keep it',
     bulkHint_other: '{{count}} shots with an overridden aspect stay as they are',
     sentOther: 'This model has no {{said}}, so it comes out {{sent}}',
@@ -614,6 +617,7 @@ export const enStoryboardEditor = {
     needsReference: 'Needs reference card “{{name}}” first',
     stoppedByAnchor: 'A reference card failed — the shots have not been sent',
     allDone: 'All generated',
+    allBusy: 'All generating',
   },
   agentHandoff: {
     selection: 'Ask Agent',

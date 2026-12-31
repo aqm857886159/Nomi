@@ -340,7 +340,7 @@ describe('付费卡投影 · 失败留在卡里', () => {
     expect(card.pointers[0]!.outcome).toBe('agentPanelV4.spendCard.failure.generation_requote_required')
     expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.goCheck(shot=镜 01)')
     expect(card.slot.dismissLabel).toBe('agentPanelV4.spendCard.decline')
-    expect(card.primary).toEqual({ kind: 'locate', nodeId: 'n1', label: '镜 01' })
+    expect(card.primary).toEqual({ kind: 'locate', nodeId: 'n1', label: '镜 01', edit: false })
 
     // 仅点击后输入变化，按新的可见输入仍可重试，已送过或尚未决定的也不跟着送。
     const changed = shot(2, { offer: 'not_sent', failure: { kind: 'not_sent', code: 'generation_quote_changed' } })
@@ -371,7 +371,7 @@ describe('付费卡投影 · 失败留在卡里', () => {
     expect(card.slot.confirmIcon).toBe('locate')
     expect(card.notices).toEqual([])
     expect(card.pointers[1]!.outcome).toBe('agentPanelV4.spendCard.failure.provider_rejected')
-    expect(card.primary).toEqual({ kind: 'locate', nodeId: 'n2', label: '镜 02' })
+    expect(card.primary).toEqual({ kind: 'locate', nodeId: 'n2', label: '镜 02', edit: true })
   })
 
   it('结果未知：不说没花钱，下一步是去节点上核对（不是再发一次）', () => {
@@ -381,7 +381,7 @@ describe('付费卡投影 · 失败留在卡里', () => {
     expect(card.pointers[0]!.outcome).toBe('agentPanelV4.spendCard.failure.unclear')
     expect(JSON.stringify(card)).not.toContain('submissionNotSent')
     expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.goCheck(shot=镜 01)')
-    expect(card.primary).toEqual({ kind: 'locate', nodeId: 'n1', label: '镜 01' })
+    expect(card.primary).toEqual({ kind: 'locate', nodeId: 'n1', label: '镜 01', edit: false })
     expect(card.pointers[0]!.hostFailure).toBe('agentPanelV4.spendCard.pointerUnclear')
   })
 
@@ -415,7 +415,7 @@ describe('付费卡投影 · 本机预检（按下之前就判得出发不出去
     const rejected = project([shot(1)], [facts(1, blocked('model_not_selected'))])
     expect(rejected.slot.title).toBe('agentPanelV4.spendCard.failedTitle.blocked(shot=镜 01)')
     expect(rejected.slot.confirmLabel).toBe('agentPanelV4.spendCard.goEdit(shot=镜 01)')
-    expect(rejected.primary).toEqual({ kind: 'locate', nodeId: 'n1', label: '镜 01' })
+    expect(rejected.primary).toEqual({ kind: 'locate', nodeId: 'n1', label: '镜 01', edit: true })
     const busy = project([shot(1)], [facts(1, blocked('node_generation_in_flight', 'not_sent'))])
     expect(busy.slot.confirmLabel).toBe('agentPanelV4.spendCard.goCheck(shot=镜 01)')
   })

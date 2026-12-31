@@ -40,7 +40,7 @@ import { BUILTIN_VENDOR_SEEDS } from "../catalog/builtinVendorSeeds";
 import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { EVERY_VARIANT, rescopeArchetypeVariant, resolveArchetypeVariant, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
-import { aspectRatioControlsOf, placeAspectRatio, readAspectRatioGeometry, shapeControlKey } from "../shared/aspectRatioValue";
+import { aspectRatioControlsOf, isAutoOptionValue, placeAspectRatio, readAspectRatioGeometry, shapeControlKey } from "../shared/aspectRatioValue";
 import { modeTransportFor } from "../shared/videoCapabilities/modeTransport";
 import { variantAllowsMode } from "../shared/videoCapabilities/crossFieldConstraints";
 import { driveEngineA, installFetchCapture } from "./generationParityTestUtils";
@@ -62,7 +62,7 @@ import { nodeMadeWith } from "../../src/workbench/generationCanvas/spend/nodeMad
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
 import { materializeShotRow, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
-import { projectAspectOptions, storyboardBulkAspectOptions } from "../../src/workbench/creation/storyboard/storyboardBulkAspectOptions";
+import { modelDefaultAspect, projectAspectOptions, storyboardBulkAspectOptions } from "../../src/workbench/creation/storyboard/storyboardBulkAspectOptions";
 
 const capture = installFetchCapture();
 const NOW = "2026-12-31T00:00:00.000Z";
@@ -233,6 +233,51 @@ describe("画幅：目录里每个有画幅的模型都列得出、写得出、�
     expect(listed(zImage, shot(4, "Tongyi-MAI/Z-Image", "modelscope"))).toEqual(["1:1", "4:3", "3:4", "16:9", "9:16"]);
     expect(listed(zImage, comfy)).toEqual(listed(zImage));
     expect(listed(comfy)).toBeNull();
+  });
+
+  it.each(cells)("按模型默认（几比几）说的就是发出去的：$row.vendorKey · $row.modelKey · $mode.id", async (cell) => {
+    const image = await optionsOf("image");
+    const video = await optionsOf("video");
+    const plan = planFor(cell);
+    const takesPictures = cell.row.kind === "video" && cell.mode.slots.some((slot) => slot.kind !== "audio_ref");
+    const rowsOf = (of: StoryboardPlan) => deriveStoryboardRowRuntimes({ plan: of, designId: "design", nodes: [], imageModelOptions: image, videoModelOptions: video });
+    const said = modelDefaultAspect(plan, rowsOf(plan), image, video);
+    // 带图的视频方式画幅跟着图走，不写数。
+    if (takesPictures) return expect(said).toBeNull();
+    const controls = aspectRatioControlsOf(cell.mode.params);
+    const key = shapeControlKey(controls)!;
+    if (controls.find((control) => control.key === key)!.defaultValue === undefined) return expect(said).toBeNull();
+    const unset = setPlanDefaultAspect(plan, "");
+    const context: RowActionContext = { documentId: "doc", designId: "design", plan: unset, initiator: "user" };
+    const [runtime] = deriveStoryboardRowRuntimes({ plan: unset, designId: "design", nodes: [], imageModelOptions: image, videoModelOptions: video });
+    const landed = await materializeShotRow(context, runtime.shot, runtime.mode);
+    const { nodes, edges } = canvas();
+    const node = nodes.find((candidate) => candidate.id === landed.shotNodeId)!;
+    const asked = (buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes, edges }) }).request.extras as Record<string, unknown>)[key];
+    expect(said, `发出去的是 ${String(asked)}`).not.toBeNull();
+    if (said === "auto") expect(isAutoOptionValue(String(asked))).toBe(true);
+    else expect(placeAspectRatio({ aspect_ratio: said! }, controls).parameters[key]).toBe(asked);
+  }, 60_000);
+
+  it("按模型默认：各镜不一样、没有画幅可选就不写数；有自己画幅的镜头不算", async () => {
+    const image = await optionsOf("image");
+    const shot = (index: number, modelKey: string, modelVendor: string, extra: Partial<PlanShot> = {}): PlanShot => ({ index, shotId: `shot-${index}`, shotKind: "image", prompt: "街口", durationSec: 0, anchorIds: [], modelKey, modelVendor, ...extra });
+    const unpicked = { image: findModelOptionByIdentifier(image, "z-image-turbo", "apimart") };
+    const said = (...shots: PlanShot[]) => {
+      const plan = { title: "混用", anchors: [], shots, aspectRatio: "16:9" };
+      return modelDefaultAspect(plan, deriveStoryboardRowRuntimes({ plan, designId: "design", nodes: [], imageModelOptions: image, videoModelOptions: [], defaultModels: unpicked }), image, [], unpicked);
+    };
+    const nano = shot(1, "nano-banana-2", "kie");
+    const zImage = shot(2, "z-image-turbo", "apimart");
+    const own = said(zImage)!;
+    expect(own).toBeTruthy();
+    expect(said(nano)).not.toBe(own);
+    expect(said(nano, zImage)).toBeNull();
+    // 没点模型的镜头照默认模型算（和行上、落画布同一份）。
+    expect(said(shot(3, "", ""))).toBe(own);
+    expect(said(nano, shot(3, "", ""))).toBeNull();
+    expect(said(zImage, shot(3, "comfyui-txt2img", "comfyui-local"))).toBeNull();
+    expect(said(zImage, shot(3, "nano-banana-2", "kie", { params: { aspect_ratio: "9:16" } }))).toBe(own);
   });
 
   it("矩阵不是空转", () => {

@@ -62,14 +62,15 @@ describe('助手只改一块', () => {
     }
   })
 
-  it('问着的时候他打了字：收回这一问，把他的话交回去；收回前已经发出的照实说', async () => {
+  it('问着的时候他打了字：收回这一问，结果里不抄他的话；收回前已经发出的照实说', async () => {
     const it = room()
     it.settle({ kind: 'redirected', text: '算了，改成蓝的' })
     const decision = await it.decision
     expect(it.port.withdraw).toHaveBeenCalledTimes(1)
     expect(it.said).toHaveBeenCalledWith('算了，改成蓝的')
-    expect(decision).toMatchObject({ ok: true, result: { areaEdit: { sent: false }, userDecision: { outcome: 'redirected', userSaid: '算了，改成蓝的' } } })
+    expect(decision).toMatchObject({ ok: true, result: { areaEdit: { sent: false }, userDecision: { outcome: 'redirected' } } })
     expect(receiptOf(decision)?.userSees).toContain('Nothing was sent')
+    expect(JSON.stringify(decision)).not.toContain('算了')
   })
 
   it('一次只能是一种：草稿/镜头卡和「只改一块」都给、都不给都退回', () => {

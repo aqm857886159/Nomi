@@ -601,6 +601,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               onGenerate={statusTag ? undefined : onGenerate}
               generating={props.actionBusy || exec?.status === 'generating'}
               queued={Boolean(exec?.queued)}
+              queuedNodeId={exec?.queuedNodeId}
               generateDisabled={missingRequired}
               generateDisabledReason={missingRequiredTitle}
               statusTag={statusTag}

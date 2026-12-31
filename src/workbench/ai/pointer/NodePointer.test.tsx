@@ -161,7 +161,7 @@ describe('NodePointer · deleted only on an explicit fact (board D4)', () => {
       ;(buttons()[0]!.props.onClick as () => void)()
       expect(seen.reveal).not.toHaveBeenCalled()
       ;(buttons()[1]!.props.onClick as () => void)()
-      expect(seen.reveal).toHaveBeenCalledWith({ nodeId: 'n1', label: 'shot-n1' })
+      expect(seen.reveal).toHaveBeenCalledWith({ nodeId: 'n1', label: 'shot-n1', select: false })
     } finally {
       renderer.close()
     }

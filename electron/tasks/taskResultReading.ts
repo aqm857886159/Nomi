@@ -22,7 +22,14 @@ import { firstString } from "../jsonUtils";
 import { extractAssetUrls } from "./assetUrlExtract";
 import { logInfo } from "../logging/logger";
 import { comparableReferenceUrl } from "../catalog/outboundReferenceUrl";
+import { builtinVendorKeyOfKey } from "../shared/builtinVendorIdentity";
 import { LAST_FRAME_SOURCES, type TaskLastFrame } from "../shared/videoCapabilities/lastFrameSources";
+
+export type ProviderCostActual = {
+  amount: number;
+  unit: "credits" | "usd";
+  provider: string;
+};
 
 export type ExpectedMediaKind = "image" | "video" | "audio" | "model3d";
 
@@ -218,6 +225,33 @@ export function requestEchoUrls(extras: unknown): Set<string> {
   return urls;
 }
 
+/** 严格按路径逐段取值（数字下标遇数组遍历整列，标量中间节点直接截断，绝不把裸数字误读成嵌套字段）。 */
+function strictPathValues(response: unknown, expression: string): unknown[] {
+  let current: unknown[] = [response];
+  for (const part of expression.split(".").map((segment) => segment.trim()).filter(Boolean)) {
+    const wildcard = part.endsWith("[*]");
+    const key = wildcard ? part.slice(0, -3) : part;
+    const next: unknown[] = [];
+    for (const rawItem of current) {
+      const item = maybeParseJsonString(rawItem);
+      if (/^\d+$/.test(key) && Array.isArray(item)) {
+        next.push(...item);
+        continue;
+      }
+      if (!key || !isJsonRecord(item)) continue;
+      const value = item[key];
+      if (wildcard) {
+        const parsed = maybeParseJsonString(value);
+        if (Array.isArray(parsed)) next.push(...parsed);
+      } else if (value !== undefined) {
+        next.push(value);
+      }
+    }
+    current = next;
+  }
+  return current;
+}
+
 function readMappedOrFallbackNumber(
   response: unknown,
   responseMapping: JsonRecord | null,
@@ -226,7 +260,7 @@ function readMappedOrFallbackNumber(
 ): number | undefined {
   const expressions = [...mappingCandidates(responseMapping, mappingKey), ...fallbackExpressions];
   for (const expression of expressions) {
-    for (const candidate of contractOutputValues(response, expression)) {
+    for (const candidate of strictPathValues(response, expression)) {
       if (typeof candidate === "number" && Number.isFinite(candidate)) return candidate;
     }
   }
@@ -238,13 +272,22 @@ function normalizeEpochMs(value: number | undefined): number | undefined {
   return value < 1_000_000_000_000 ? Math.round(value * 1000) : Math.round(value);
 }
 
-/** 唯一原生状态遥测与结算元数据读取：先按 mapping 声明键，再兜底标准 data.* 路径（兼容升级前已封存的旧回执）。 */
-function readTaskTelemetry(response: unknown, responseMapping: JsonRecord | null): TaskTelemetryFields {
+/** 唯一原生状态遥测与结算元数据读取：先按 mapping 声明键；扣费兜底路径只认内置 APIMart / KIE，别家只认自己声明的 mapping。 */
+function readTaskTelemetry(response: unknown, responseMapping: JsonRecord | null, vendorKey?: string): TaskTelemetryFields {
+  const builtin = builtinVendorKeyOfKey(vendorKey).toLowerCase();
+  const creditFallbacks = builtin === "apimart"
+    ? ["data.credits_cost", "data.0.credits_cost", "credits_cost"]
+    : builtin === "kie"
+      ? ["data.creditsConsumed", "data.0.creditsConsumed", "creditsConsumed"]
+      : [];
+  const usdFallbacks = builtin === "apimart"
+    ? ["data.cost_usd", "data.0.cost_usd", "cost_usd", "data.cost", "data.0.cost"]
+    : [];
   const rawProgress = readMappedOrFallbackNumber(response, responseMapping, "progress", ["data.progress"]);
   const progressPercent = rawProgress !== undefined && rawProgress >= 0 && rawProgress <= 100 ? rawProgress : undefined;
-  const rawCredits = readMappedOrFallbackNumber(response, responseMapping, "credits_cost", ["data.credits_cost", "data.creditsConsumed"]);
+  const rawCredits = readMappedOrFallbackNumber(response, responseMapping, "credits_cost", creditFallbacks);
   const settledCredits = rawCredits !== undefined && rawCredits >= 0 ? rawCredits : undefined;
-  const rawUsd = readMappedOrFallbackNumber(response, responseMapping, "cost_usd", ["data.cost"]);
+  const rawUsd = readMappedOrFallbackNumber(response, responseMapping, "cost_usd", usdFallbacks);
   const settledUsd = rawUsd !== undefined && rawUsd >= 0 ? rawUsd : undefined;
   const rawActual = readMappedOrFallbackNumber(response, responseMapping, "actual_time", ["data.actual_time"]);
   const actualDurationSec = rawActual !== undefined && rawActual >= 0 ? rawActual : undefined;
@@ -265,6 +308,36 @@ function readTaskTelemetry(response: unknown, responseMapping: JsonRecord | null
   };
 }
 
+/** 唯一「从响应读真扣费」出口：优先积分（credits），仅回美元时透传 usd，绝不把缺字段猜成 0。 */
+export function readTaskCostActual(input: {
+  vendorKey?: string;
+  response?: unknown;
+  responseMapping?: JsonRecord | null;
+  telemetry?: Pick<TaskTelemetryFields, "settledCredits" | "settledUsd">;
+  logSettlement?: { settledCredits?: number; settledUsd?: number };
+}): {
+  settledCredits?: number;
+  settledUsd?: number;
+  actualCost?: ProviderCostActual;
+} {
+  const telemetry = input.telemetry ?? readTaskTelemetry(input.response, input.responseMapping ?? null, input.vendorKey);
+  const settledCredits = telemetry.settledCredits ?? input.logSettlement?.settledCredits;
+  const settledUsd = telemetry.settledUsd ?? input.logSettlement?.settledUsd;
+  const provider = String(input.vendorKey || "").trim().toLowerCase();
+  const actualCost: ProviderCostActual | undefined = !provider
+    ? undefined
+    : settledCredits !== undefined
+      ? { amount: settledCredits, unit: "credits", provider }
+      : settledUsd !== undefined
+        ? { amount: settledUsd, unit: "usd", provider }
+        : undefined;
+  return {
+    ...(settledCredits !== undefined ? { settledCredits } : {}),
+    ...(settledUsd !== undefined ? { settledUsd } : {}),
+    ...(actualCost ? { actualCost } : {}),
+  };
+}
+
 /** 读一份异步任务响应：状态 + 结果地址 + 用了哪条规则 + 原生遥测字段。两台引擎的唯一读法。 */
 export function readTaskResponse(input: {
   response: unknown;
@@ -272,11 +345,12 @@ export function readTaskResponse(input: {
   statusMapping: Record<string, string[]> | undefined;
   wantedKind: ExpectedMediaKind | null;
   echoUrls?: ReadonlySet<string>;
+  vendorKey?: string;
   /** 有就在走了通用规则时记一条日志（哪家、哪个模型、哪条路径），排查与补合同用。 */
   trace?: { vendor?: string; model?: string };
 }): TaskResponseReading {
   const echoUrls = input.echoUrls ?? new Set<string>();
-  const telemetry = readTaskTelemetry(input.response, input.responseMapping);
+  const telemetry = readTaskTelemetry(input.response, input.responseMapping, input.vendorKey ?? input.trace?.vendor);
   // 合同读到的地址过同一道筛（V-1213 复验）：回显的参考地址不要、和期望类型对不上的不要（音频装视频容器除外）。
   // 下载那一步只核「字节是不是它自称的那种媒体」，不知道这笔任务要什么——类型在这里就得核。
   const contractUrls = Array.from(new Set(
