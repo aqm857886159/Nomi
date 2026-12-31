@@ -144,6 +144,27 @@ describe("ffmpeg 合成小片端到端切点验证（快摇 / 闪光 / 叠化 / 
     expect(cuts[0]!.score).toBeGreaterThan(0.3);
   });
 
+  it.each([
+    { color: "red", seconds: [2, 4, 6] },
+    { color: "blue", seconds: [2, 4, 6] },
+    { color: "black", seconds: [4, 6] },
+    { color: "white", seconds: [4, 6] },
+  ])("两秒 $color 画面：保留纯色镜头，过黑或过白只算一刀", async ({ color, seconds }) => {
+    const clip = path.join(workDir, `flat-${color}.mp4`);
+    const size = "size=640x360:rate=12:duration=2";
+    runFfmpeg([
+      "-f", "lavfi", "-i", `testsrc=${size}`,
+      "-f", "lavfi", "-i", `color=c=${color}:${size}`,
+      "-f", "lavfi", "-i", `smptebars=${size}`,
+      "-f", "lavfi", "-i", `color=c=blue:${size}`,
+      "-filter_complex", "[0:v][1:v][2:v][3:v]concat=n=4:v=1:a=0[out]",
+      "-map", "[out]", "-pix_fmt", "yuv420p", clip,
+    ]);
+    const meta = await probeMediaMetadata(clip);
+    const cuts = await detectShotCutsFromFile(clip, meta, FFMPEG_PATH!);
+    expect(cuts.map((cut) => cut.seconds)).toEqual(seconds);
+  });
+
   it("变帧率 12→48 fps：联系表的首个蓝帧与切点秒数在同一时刻", async () => {
     const clip = path.join(workDir, "vfr-cut.mp4");
     // 保留输入时间戳。前一秒每四帧留一帧，后一秒全留，第一张蓝帧的下标是 12。
