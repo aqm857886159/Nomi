@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { buildWorld } from '../../tests/world'
-import { importRemoteAsset } from './projectAssetStore'
+import { importRemoteAsset } from './projectAssetRemoteImport'
 
 const mock = vi.hoisted(() => ({ fetch: vi.fn() }))
 vi.mock('../hardenedFetch', async (importOriginal) => ({ ...await importOriginal<typeof import('../hardenedFetch')>(), hardenedFetch: mock.fetch }))

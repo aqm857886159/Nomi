@@ -49,7 +49,8 @@ const cleanup: string[] = [roots.documents, roots.userData];
 
 const { createProject } = await import("../runtime");
 const { importLocalFile } = await import("./localFileImport");
-const { copyProjectAsset, importRemoteAsset, moveAssetFile } = await import("./projectAssetStore");
+const { copyProjectAsset, moveAssetFile } = await import("./projectAssetStore");
+const { importRemoteAsset } = await import("./projectAssetRemoteImport");
 const { importBrowserMedia } = await import("../browser/media/browserViewMedia");
 const { importTikhubShareUrl } = await import("../connectors/tikhubConnectorService");
 const { importProjectAsset } = await import("../capabilityCore/core");

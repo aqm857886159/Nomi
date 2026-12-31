@@ -127,8 +127,7 @@ describe('createDefaultAuthorities · 旧入口问答合同', () => {
     const controller = new AbortController()
     const confirm = answers.confirmGenerationInNomi as (input: { challengeToken: string }, options: { signal: AbortSignal }) => Promise<unknown>
     const settled = confirm({ challengeToken: pending.token }, { signal: controller.signal })
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(asks).toHaveLength(1)
+    await vi.waitFor(() => expect(asks).toHaveLength(1))
 
     controller.abort(new Error('client went away'))
     await new Promise((resolve) => setTimeout(resolve, 10))

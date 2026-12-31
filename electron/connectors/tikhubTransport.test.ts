@@ -166,6 +166,21 @@ describe("searchReferences 出站契约（POST 不得削弱加固）", () => {
     expect(JSON.parse(opts.body as string)).toMatchObject({ keyword: "skincare", limit: 20, order_by: "likes" });
   });
 
+  it("TikTok 用确认的英文、地区、目标和时间，只发一页并返回实际搜索词", async () => {
+    hardenedFetch.mockResolvedValue(bytesOf({ code: 200, data: { data: { materials: [] } } }));
+    const out = await searchReferences({
+      platform: "tiktok", keyword: "日落", effectiveKeyword: "sunset",
+      countryCode: "GB", objective: 4, periodDays: 7,
+    }, "k", routeToPrimary);
+    expect(hardenedFetch).toHaveBeenCalledTimes(1);
+    const [, opts] = hardenedFetch.mock.calls[0] as [string, Record<string, unknown>];
+    expect(JSON.parse(opts.body as string)).toEqual({
+      keyword: "sunset", country_code: "GB", objective: 4, period: 7,
+      page: 1, limit: 20, order_by: "likes",
+    });
+    expect(out.result).toMatchObject({ effectiveKeyword: "sunset", translationReason: "english-index" });
+  });
+
   it("POST 路径的加固参数与 GET 完全一致：敏感头剥离 / 禁重定向 / 字节上限 / 白名单", async () => {
     hardenedFetch.mockResolvedValue(bytesOf({ code: 200, data: { data: { materials: [] } } }));
     await searchReferences({ platform: "tiktok", keyword: "x" }, "secret-key", routeToPrimary);

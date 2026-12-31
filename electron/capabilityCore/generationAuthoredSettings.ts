@@ -40,6 +40,8 @@ export type AuthoredCandidate = {
   adjustments: DraftParameterAdjustment[];
   clearedParameters: string[];
   availableOptions?: Readonly<Record<string, string>>;
+  /** 文稿的一行存的那一份：方式只留点过名的，参考写明落哪一格。 */
+  row?: PlanCandidate;
 };
 
 function closest<T>(items: readonly T[], target: number, rank: (item: T) => number | undefined): T | undefined {

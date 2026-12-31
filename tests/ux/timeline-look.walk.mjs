@@ -7,7 +7,7 @@
 //   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark  ONLY=long,three,dragged,empty（只看其中几个项目）
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { carryToLane } from './_carryToLane.mjs'
-import { EMPTY_CAPTION, LONG_SHOT_COUNT, longTimeline, MUTED_SHOT, shotClipId, SILENT_SHOTS } from './_longTimeline.mjs'
+import { EMPTY_CAPTION, LONG_MEDIA_SETTLE, LONG_SHOT_COUNT, longRowOrderIssues, longTimeline, MUTED_SHOT, shotClipId, SILENT_SHOTS } from './_longTimeline.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { fullscreenReachable, LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
@@ -50,7 +50,7 @@ const readPanel = (panel) => panel.evaluate((root) => {
       return {
         id: clip.dataset.clipId, type: clip.dataset.clipType, ...box(clip), mode: head.dataset.clipNameMode, words,
         cut: Boolean(name) && name.scrollWidth > name.clientWidth + 1, nameBox: name ? box(name) : null, timeBox: time ? box(time) : null,
-        spill: head.scrollWidth - head.clientWidth, head: layer('head'), picture: layer('picture'), wave: layer('wave'), pictured: Boolean(clip.querySelector('[data-clip-layer="picture"] [style*="background-image"]')?.offsetWidth), mutedIcon: Boolean(head.querySelector('.tabler-icon-volume-off')),
+        spill: head.scrollWidth - head.clientWidth, head: layer('head'), picture: layer('picture'), wave: layer('wave'), mutedIcon: Boolean(head.querySelector('.tabler-icon-volume-off')),
         handles: ['left', 'right'].map((edge) => clip.querySelector(`.workbench-timeline-clip__handle--${edge}`)).map((handle) => ({ shown: shown(handle), width: handle.getBoundingClientRect().width, from: handle.firstElementChild?.offsetTop })),
       }
     }),
@@ -136,6 +136,33 @@ function brokenClips({ view, clips, captions, seams }) {
   return wrong
 }
 
+/** 冷开要逐条抽帧。按共用长片准备上限等，一段都没多画出来时尽早报出缺哪几段。 */
+async function waitForLongPictures(panel) {
+  const ids = Object.values(saved).filter((clip) => clip.type !== 'audio').map((clip) => clip.id)
+  const { attempts, intervalMs } = LONG_MEDIA_SETTLE
+  const message = '停在这里等，每一段都画出了画面'
+  let fewest = ids.length
+  let progressedAt = performance.now()
+  await expect.poll(async () => {
+    const pending = await panel.evaluate((root, expected) => {
+      const missing = new Set(expected)
+      const blank = []
+      for (const clip of root.querySelectorAll('[data-testid="timeline-clip"]')) {
+        const picture = clip.querySelector('[data-clip-layer="picture"]')
+        if (!picture) continue
+        missing.delete(clip.dataset.clipId)
+        if (!picture.querySelector('[style*="background-image"]')?.offsetWidth) blank.push(clip.dataset.clipId)
+      }
+      return [...missing, ...blank]
+    }, ids)
+    const now = performance.now()
+    if (pending.length < fewest) { fewest = pending.length; progressedAt = now }
+    if (now - progressedAt >= timeout) throw new Error(`画面 ${timeout / 1000} 秒没有进展，还差 ${pending.length} 段：${pending.join('、')}`)
+    return pending
+  }, { message, timeout: attempts * intervalMs, intervals: [intervalMs] }).toEqual([])
+  ok(message)
+}
+
 async function lookAtLongFilm() {
   const { app, win, panel } = await long.open('[data-track-type="video"]')
   const now = () => readPanel(panel)
@@ -143,7 +170,7 @@ async function lookAtLongFilm() {
   try {
     console.log('\n【开项目】')
     const opened = Date.now()
-    await until('停在这里等，每一段都画出了画面', now, ({ clips }) => clips.filter((clip) => clip.picture && !clip.pictured).map((clip) => clip.id))
+    await waitForLongPictures(panel)
     console.log(`    从时间轴出来算起 ${((Date.now() - opened) / 1000).toFixed(1)} 秒（素材都没有封面，要现抽 48 条）`)
     await everyRowShows(win, panel)
     await until('没选中片段：分割能点，删除是灰的，但只淡一次，图标看得清', () => panel.locator('[data-toolbar-item="delete"]').evaluate((button) => {
@@ -159,18 +186,18 @@ async function lookAtLongFilm() {
       return { opacity, color, want, disabled: button.disabled }
     }), ({ opacity, color, want, disabled }) => (disabled && opacity === 1 && color === want ? [] : [`透明度 ${opacity}，颜色 ${color}，该是 ${want}`]))
     await expect(win.locator('[data-preview-timecode]:visible').first()).toHaveText('0:00.00/ 3:00.00')
-    await until('行的次序：字幕、图片、画面、配乐，没有别的行；几行的底看着是一整块：同一个颜色、行间只有 2、从最左铺到最右', now, ({ rows, view }) => {
+    await until('老项目从上到下只有字幕、画面、垫底的图片、配乐；几行的底看着是一整块：同一个颜色、行间只有 2、从最左铺到最右', now, ({ rows, view }) => {
       const lines = [...rows].sort((a, b) => a.top - b.top)
-      const order = lines.map((row) => row.kind).join(' ')
       return [
-        order === 'text image video audio' ? '' : order, new Set(lines.map((row) => row.color)).size === 1 ? '' : lines.map((row) => row.color).join(' '),
+        ...longRowOrderIssues(lines),
+        new Set(lines.map((row) => row.color)).size === 1 ? '' : lines.map((row) => row.color).join(' '),
         ...lines.map((row, index) => (index === 0 || Math.abs(row.band.top - lines[index - 1].band.top - lines[index - 1].band.height - 2) <= 0.5 ? '' : `${row.kind} 和上一行隔着 ${(row.band.top - lines[index - 1].band.top - lines[index - 1].band.height).toFixed(1)}`)),
         ...lines.map((row) => (row.band.left <= view.left + 1 && row.band.left + row.band.width >= view.left + view.clientWidth - 1 ? '' : `${row.kind} 的底只从 ${row.band.left} 铺到 ${row.band.left + row.band.width}`)),
       ].filter(Boolean)
     })
-    await until('行头 72 宽，只有图标没有字；画面和配乐有静音，图片和字幕没有', now, ({ heads }) => heads.flatMap((head) => [
+    await until('行头 72 宽，只有图标没有字；画面和配乐有静音，图片和字幕没有', now, ({ heads, rows }) => heads.length !== rows.length ? [`${rows.length} 行只有 ${heads.length} 个行头`] : heads.flatMap((head) => [
       head.width === 72 ? '' : `${head.kind} 宽 ${head.width}`, head.text ? `${head.kind} 写着「${head.text}」` : '', head.name ? '' : `${head.kind} 没有名字`,
-      (head.mutePressed !== null) === ['video', 'audio'].includes(head.kind) ? '' : `${head.kind} 的静音钮不对`,
+      (head.mutePressed !== null) === ['main', 'sound'].includes(head.kind) ? '' : `${head.kind} 的静音钮不对`,
     ]).filter(Boolean))
     await until('整条片的波形都解出来了', now, ({ clips }) => clips.filter((clip) => clip.wave && clip.wave.wave !== 'drawn').map((clip) => clip.id).concat(clips.filter((clip) => clip.wave).length === LONG_SHOT_COUNT - SILENT_SHOTS.length + 2 ? [] : [`有波形的 ${clips.filter((clip) => clip.wave).length} 段`]))
     await until('三层高矮对：有声的画面 44、波形 20；没声轨的画面补满 64；图片 24；配乐名字 18、波形 26', now, ({ clips }) => clips.flatMap((clip) => {
@@ -387,10 +414,10 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
   await until('拖一次滑杆只要撤销一次', () => zoomSlider.getAttribute('aria-valuenow'), (value) => (value === before ? [] : [`撤销后是 ${value}，原来 ${before}`]))
 
   console.log('\n【整轨静音】')
-  const mute = panel.locator('[data-track-head="video"] button')
+  const mute = panel.locator('[data-track-head="main"] button')
   await mute.click()
   await away()
-  await until('按一下：钮按下去了，整轨的波形都变淡', now, ({ heads, clips }) => [heads.find((head) => head.kind === 'video').mutePressed === 'true' ? '' : '钮没按下', ...clips.filter((clip) => clip.type === 'video' && clip.wave && clip.wave.muted !== 'true').map((clip) => clip.id)].filter(Boolean))
+  await until('按一下：钮按下去了，整轨的波形都变淡', now, ({ heads, clips }) => [heads.find((head) => head.kind === 'main')?.mutePressed === 'true' ? '' : '钮没按下', ...clips.filter((clip) => clip.type === 'video' && clip.wave && clip.wave.muted !== 'true').map((clip) => clip.id)].filter(Boolean))
   await snapTo(win, '08-muted')
   await win.keyboard.press('Meta+z')
   await until('撤销：只剩第 8 镜静音', now, ({ clips }) => clips.filter((clip) => clip.type === 'video' && clip.wave && (clip.wave.muted === 'true') !== (clip.id === shotClipId(MUTED_SHOT))).map((clip) => clip.id))

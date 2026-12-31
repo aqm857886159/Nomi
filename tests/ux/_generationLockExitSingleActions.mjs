@@ -91,6 +91,7 @@ export async function singleActionsLockExitJourney(input) {
     await expect(dialog).toBeVisible()
     await expect(dialog.locator('[data-v4-block="plan-rows"] input[type="checkbox"]')).toHaveCount(5)
     for (const checkbox of await dialog.locator('input[type="checkbox"]').all()) if (!(await checkbox.isDisabled())) await checkbox.check()
+    proxy.rateLimitNextImages(4, { after: 1 })
     await confirm()
     await expect.poll(async () => (await nodes()).filter(n => n.status === 'error').length, { timeout: stationTimeout({ operations: 5 }) }).toBe(4)
     proxy.setLimit(5)

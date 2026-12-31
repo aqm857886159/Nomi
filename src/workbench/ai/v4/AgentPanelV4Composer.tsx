@@ -66,6 +66,7 @@ export type AgentPanelV4ComposerProps = {
   panelHeight?: number
   mode?: ComposerMode
   admitting?: boolean
+  sendBlockedReason?: string
   permission?: PermissionTier
   chips?: readonly V4ComposerReference[]
   /** 3D-BOX「正在改：镜头 N」标签（AgentPanelV4FocusTag）：排在 chip 行最前，不随发送清掉。 */
@@ -136,6 +137,7 @@ export function AgentPanelV4Composer({
   panelHeight = 620,
   mode = 'idle',
   admitting = false,
+  sendBlockedReason,
   permission = DEFAULT_PERMISSION_TIER,
   chips,
   focusTag,
@@ -211,7 +213,7 @@ export function AgentPanelV4Composer({
   const overLimit = nodes.length > limit
   const blockedReason = overLimit
     ? t('agentPanelV4.canvasLimit', { count: nodes.length, limit })
-    : nodes.some(node => node.deleted) ? t('agentPanelV4.canvasDeleted') : undefined
+    : nodes.some(node => node.deleted) ? t('agentPanelV4.canvasDeleted') : sendBlockedReason
   const reasonId = React.useId()
   const chipRows = overLimit ? 2 : chips?.length || focusTag ? 1 : 0
   const height = useComposerHeight(panelHeight, dock ? 'dock' : mode, rows, chipRows)

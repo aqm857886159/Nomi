@@ -15,6 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 import { gitPaths, trackedFiles } from './lib/gitPaths.mjs'
 import {
   SELF_WRITTEN_FILE, evaluateSelfWritten, isGatedCodeFile, isTestFilePath, parseNumstatZ, pathMatches, staticPrefixOf,
@@ -23,15 +24,6 @@ import { noteShrunk } from './lib/baselineCompare.mjs'
 
 const repoRoot = process.env.SELF_WRITTEN_REPO_ROOT
   || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim()
-
-function resolveBase() {
-  const explicit = process.env.SELF_WRITTEN_BASE_REF?.trim()
-  if (explicit && !/^0+$/.test(explicit)) {
-    try { git(['rev-parse', '--verify', `${explicit}^{commit}`]); return explicit } catch { /* 往下找 */ }
-  }
-  try { return git(['merge-base', 'HEAD', 'origin/main']) } catch { return null }
-}
 
 const registryPath = path.join(repoRoot, SELF_WRITTEN_FILE)
 if (!fs.existsSync(registryPath)) {
@@ -46,34 +38,18 @@ try {
   process.exit(1)
 }
 
-const base = resolveBase()
-let added = []
-let baseRegistry = null
-let changedFiles = null
-let modifiedFiles = []
-if (base) {
-  // 走 gitPaths（加 -z、按 NUL 切）：git 默认会把中文路径转义成八进制串，按行读会漏判（check:git-path-quoting）
-  const names = gitPaths(['diff', '--name-only', '--diff-filter=A', '-M', base, 'HEAD', '--', 'src', 'electron'], { cwd: repoRoot })
-  added = names.map((file) => {
-    let content = ''
-    try { content = execFileSync('git', ['show', `HEAD:${file}`], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }) } catch { /* 读不到当空文件 */ }
-    return { path: file, content }
-  })
-  // 评估到期真拦：要 base 登记表（判延期 / 新登记）与这次改动碰过的全部文件（含修改、删除）
-  try { baseRegistry = JSON.parse(execFileSync('git', ['show', `${base}:${SELF_WRITTEN_FILE}`], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 })) } catch { baseRegistry = null }
-  changedFiles = gitPaths(['diff', '--name-only', '--no-renames', base, 'HEAD'], { cwd: repoRoot })
-  try {
-    const rawNumstat = execFileSync(
-      'git',
-      ['diff', '-z', '--no-renames', '--numstat', '--diff-filter=M', base, 'HEAD', '--', 'src', 'electron'],
-      { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
-    )
-    modifiedFiles = parseNumstatZ(rawNumstat)
-  } catch (error) {
-    console.error(`✖ 无法统计改动行数（git diff --numstat 失败，fail-closed）：${error instanceof Error ? error.message : String(error)}`)
-    process.exit(1)
-  }
-}
+const base = baseRevision(repoRoot, process.env.SELF_WRITTEN_BASE_REF)
+// 走 gitPaths（加 -z、按 NUL 切）：git 默认会把中文路径转义成八进制串，按行读会漏判（check:git-path-quoting）
+const added = gitPaths(['diff', '--name-only', '--diff-filter=A', '-M', base, 'HEAD', '--', 'src', 'electron'], { cwd: repoRoot })
+  .map((file) => ({ path: file, content: execFileSync('git', ['show', `HEAD:${file}`], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }) }))
+// 评估到期真拦：要 base 登记表（判延期 / 新登记）与这次改动碰过的全部文件（含修改、删除）
+const baseRegistry = jsonAtRevision(repoRoot, base, SELF_WRITTEN_FILE)
+const changedFiles = gitPaths(['diff', '--name-only', '--no-renames', base, 'HEAD'], { cwd: repoRoot })
+const modifiedFiles = parseNumstatZ(execFileSync(
+  'git',
+  ['diff', '-z', '--no-renames', '--numstat', '--diff-filter=M', base, 'HEAD', '--', 'src', 'electron'],
+  { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
+))
 
 const today = process.env.SELF_WRITTEN_TODAY || new Date().toISOString().slice(0, 10)
 const isDirectory = (file) => fs.statSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isDirectory() ?? false

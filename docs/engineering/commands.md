@@ -31,7 +31,7 @@
 | `pnpm run check:boundaries` | 界面不许直接 import 主进程等依赖方向；新增一处就红，会说改走哪条路 |
 | `pnpm run check:framework-boundary` | 框架已经提供的能力不许再长一份自写版本；存量只减不增、绑方案、到期即红 |
 | `pnpm run check:concept-owners` | 一个概念只有一个主人、第二个写口即红 |
-| `pnpm run check:test-waits` | 测试里不许手写墙钟等待（截止时间轮询、写死的超时）；登记过的存量只减不增 |
+| `pnpm run check:test-waits` | 走查和 `vi.waitFor` 不写死超时、不拿耗时判分；存量只减不增。写死多久再断言由 lint 的 `test-waits/*` 拦 |
 | `node scripts/door-map.mjs <符号或文件>` | 数门（列出一份状态的全部写/读入口，输出是 JSON 数组）|
 | `node scripts/goal-red-on-base.mjs -- <目标测试文件…>` / `--changed` | 目标测试在修前代码上红不红：生产文件退回合并基点、测试留分支版本，在临时副本里跑，逐条归「断言红 / 崩溃红 / 加载红 / 绿」；有加载红或全绿判不合格。实现线交回前跑，输出贴进交回报告 |
 | `pnpm run measure:host-config-commit-window -- [--n 300] [--size-kb 80] [--host-interval-s 5] [--out <收据.json>]` | 手动测量（不进门岗）：宿主配置写盘提交时「挂链接 → 换名」那段窗口有多长、按宿主写入频率撞上的概率，直接调生产的 `hostConfigWrite.atomicWrite` |

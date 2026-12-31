@@ -2,12 +2,14 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { downloadUrls, LATEST_API_PATH } from './downloads.mjs'
 import { isFile, metaContent, tagAttributes } from './html-scan.mjs'
 import { loadSiteData } from './library/data.mjs'
 import { sitePages } from './pages.mjs'
 import { fileCandidatesForPath, routeFromOutputPath } from './routes.mjs'
 import { renderNotFound } from './shell.mjs'
 import { MEDIA_ASSET_SIZES } from '../../worker/mediaAssetSizes.ts'
+import { isReleaseFeedPath } from '../../worker/releaseFeed.ts'
 
 // How nomiaqm.com serves marketing/ is decided by three artifacts synced at build/deploy time:
 // wrangler.json (which requests reach the site worker first), marketing/_headers, and
@@ -104,13 +106,24 @@ describe('marketing site serving contract', () => {
     expect(routes.some((route) => /\/404(?:[./]|$)/.test(route))).toBe(false)
   })
 
-  it('sends every media type through the site worker so Range requests get 206, and only the community QR route besides', () => {
+  it('sends every media type through the site worker so Range requests get 206, and only the community QR and download routes besides', () => {
     // Worker-first routes are only `/*.<ext>` for media extensions, so pages and images stay
     // on the direct asset path, and a new media type fails here until it is routed.
     const mediaExtensions = [...new Set(mediaPaths.map((pathname) => path.extname(pathname).toLowerCase()))]
     expect(mediaExtensions).toContain('.mp4')
     // `/clips/*` 是转存短片（R2 桶，不在 marketing/ 里）：同样走 worker 才有 Range，见 worker/clipsBucket.ts。
-    expect([...config.assets.run_worker_first].sort()).toEqual([...mediaExtensions.map((extension) => `/*${extension}`), '/clips/*', '/community/qr.png'].sort())
+    const releaseRoutes = ['/download/*', '/aqm857886159/Nomi/releases*', LATEST_API_PATH]
+    expect([...config.assets.run_worker_first].sort()).toEqual([...mediaExtensions.map((extension) => `/*${extension}`), '/clips/*', '/community/qr.png', ...releaseRoutes].sort())
+  })
+
+  it('sends every download button and every update request to the worker, never to the 404 page', () => {
+    // 浏览器点链接带 Sec-Fetch-Mode: navigate，不写进 run_worker_first 就直接回 404 页，worker 根本不跑（本机 workerd 实测）。
+    const reachesWorker = (pathname) => config.assets.run_worker_first.some((pattern) => glob(pattern).test(pathname))
+    for (const url of Object.values(downloadUrls)) expect(reachesWorker(new URL(url).pathname), url).toBe(true)
+    const releases = '/aqm857886159/Nomi/releases'
+    for (const pathname of [LATEST_API_PATH, `${releases}.atom`, `${releases}/download/v1.0.0/latest.yml`]) {
+      expect(isReleaseFeedPath(pathname) && reachesWorker(pathname), pathname).toBe(true)
+    }
   })
 
   it('gives every served file at most one Cache-Control value and gives every media file a positive max-age for edge caching', () => {

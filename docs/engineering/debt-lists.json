@@ -17,11 +17,6 @@
       "kind": "registry"
     },
     {
-      "file": "docs/engineering/concept-owners/delivery.vocabulary-gate-baseline.json",
-      "gate": "check:concept-owners",
-      "kind": "registry"
-    },
-    {
       "file": "docs/engineering/concept-owners/site.orphan-line-allowlist.json",
       "gate": "check:concept-owners",
       "kind": "registry"
@@ -114,11 +109,6 @@
     {
       "file": "scripts/i18n-electron-baseline.json",
       "gate": "check:i18n-visible-text",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/i18n-fragile-match-baseline.json",
-      "gate": "check:i18n",
       "kind": "debt"
     },
     {

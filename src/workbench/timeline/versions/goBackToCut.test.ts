@@ -443,6 +443,31 @@ describe('对助手说一句就到', () => {
     expect(rows()).toHaveLength(6)
   })
 
+  it('切走后要明确说回哪版，不用上次的反撤替换当前剪辑', async () => {
+    const assistant = await openTimelineLane()
+    const first = await afternoon()
+    const enter = (name: string) => assistant.toolLifecycle.modelInput(name + '-session', [], false, name)
+    await enter('A')
+    const before = timelineRevision(store().timeline)
+    const explicit = await assistant.call('undo', { changeId: makeChangeId('version', first.id) })
+    expect(explicit.ok).toBe(true)
+    const prior = timelineRevision(store().timeline)
+    expect(prior).not.toBe(before)
+    await enter('B')
+    store().nudgeTimelineClip('music', 15)
+    await settleTimelineVersions()
+    const changed = timelineRevision(store().timeline)
+    expect(changed).not.toBe(prior)
+    expect(changed).not.toBe(before)
+    await enter('A')
+    expect(await assistant.call('undo')).toMatchObject({ ok: false, failure: {
+      code: 'undo_token_invalid', nextAction: expect.stringContaining('which saved version'),
+    } })
+    expect(timelineRevision(store().timeline)).toBe(changed)
+    expect(await assistant.call('undo', { changeId: makeChangeId('version', first.id) })).toMatchObject({ ok: true })
+    expect(timelineRevision(store().timeline)).toBe(prior)
+  })
+
   it('对不上的编号、别的项目的历史：说没找到，片子一处不动', async () => {
     const assistant = await openTimelineLane()
     const { id } = await afternoon()

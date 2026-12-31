@@ -25,7 +25,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { CLIP_FRAMES, FPS, PICTURE_AT, check, checkFilm, finish, likeness, local, outDir, passedChecks, picture, scene, shotLabel, until, video, webFilm } from './_webMediaScene.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
-import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, PROCESS, PROCESS_FAILED, TOOL_ERROR, TOOL_RECEIPT, chooseAssistantModel, hasToolResult, openProcess, recorded } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, INTERVENTION_CONFIRM, PREVIEW_PANEL, chooseAssistantModel, expectPreviewExportFailure, hasToolResult, recorded } from './agent-runtime-walk-support.mjs'
 
 const MIN = JSON.parse(fs.readFileSync(new URL('../../electron/shared/mainWindowSize.json', import.meta.url), 'utf8'))
 
@@ -224,9 +224,6 @@ try {
       await panel.getByText(`WALK_${turn}_DONE`).first().waitFor({ timeout: stationTimeout({ operations: 2 }) })
       return outcome
     }
-    /** 对话里最近那次「准备导出」自己是什么样：收起的那一行写着导出没成，点开那一步自己写着为什么。 */
-    const step = () => panel.locator(TOOL_RECEIPT).filter({ hasText: uiText('zh-CN', 'agentResident.toolExport') }).last().getAttribute('data-status')
-    const reasons = panel.locator(TOOL_ERROR)
     const before = assets()
     const nothingLeft = (label) => check(films().length === 0 && jobs().length === 0 && assets().join() === before.join(), `${label}：没有成片、没建任务、不留半个文件`, { films: films(), jobs: jobs(), assets: assets() })
 
@@ -234,12 +231,14 @@ try {
     const refused = await askAndHear('dead', '把片子导出来')
     check(['镜头一', '配乐'].every((name) => refused.includes(name)) && refused.includes(uiTextWith('zh-CN', 'runtime.export.media.link-expired', { of: '', kind: '' })), 'Nomi 导出、链接死了：它拿到的是哪几段、为什么', refused)
     check(!refused.includes('The export is running'), 'Nomi 导出、链接死了：不会说「正在导出」', refused)
-    const row = panel.locator(PROCESS).last()
-    check((await row.locator(PROCESS_FAILED).innerText()).includes(uiText('zh-CN', 'agentResident.toolExport')), 'Nomi 导出、链接死了：不用点开，行上就写着导出没成', await row.innerText())
-    await openProcess(row)
-    check(await step() === 'output-error' && await reasons.count() === 1 && await reasons.isVisible(), 'Nomi 导出、链接死了：对话里那一步是没做成，不是「完成」', await step())
-    const told = refused.slice(0, refused.indexOf('\nNext:'))
-    check(await reasons.innerText() === told, 'Nomi 导出、链接死了：点开一次就是每一段各一句，和它拿到的一样', { told, line: await reasons.innerText() })
+    const boundary = refused.indexOf('\nNext:')
+    check(boundary > 0, '导出失败原因和后续操作分开', refused)
+    const unresolved = uiText('zh-CN', 'agentToolFailure.capability_receipt_unresolved')
+    const expectExportRows = (...pending) => expectPreviewExportFailure(panel, {
+      pending,
+      label: uiText('zh-CN', 'agentResident.toolExport'), sentence: refused.slice(0, boundary), retry: uiText('zh-CN', 'agentPanelV4.retry'),
+    })
+    await expectExportRows()
     nothingLeft('Nomi 导出、链接死了')
     await shot('named')
 
@@ -254,15 +253,16 @@ try {
     web('hold')
     await askThenStop('stop', '链接修好了，再导一次', '开始存素材', () => taken.length === 2)
     nothingLeft('存素材时点停')
+    // 主动叫停已派发的写入，宿主尚未收到确定结果；现场的零任务不能充当取消回执。
+    await expectExportRows(unresolved)
     await shot('stopped')
 
     release()
     web(200)
-    // 人点停的那一步不算没成、不挂红条；这里只管真开始导出时也不多挂一条。
-    const barsBefore = await reasons.count()
+    // 再试成功不能抹掉上两轮的不同结果，也不能再添一行失败。
     const started = await askAndHear('again', '还是导出来吧')
     check(started.includes('The export is running'), '停完马上再叫一次：Nomi 说正在导出', started)
-    check(await step() === 'output-available' && await reasons.count() === barsBefore, '停完马上再叫一次：对话里那一步是做成了，没有多一条没做成的', await step())
+    await expectExportRows(unresolved)
     await until('成片写好', () => films().length === 1)
     check(jobs().length === 1, '只有这一次建了任务', jobs())
     checkFilm(film(films()[0]), 'Nomi 导出的成片')
@@ -278,6 +278,7 @@ try {
     const probe = holdProbe()
     await askThenStop('started', '再来一份', '素材在手，任务正要开', () => probe.stopped())
     probe.letGo()
+    await expectExportRows(unresolved, unresolved)
     await until('刚开的那个任务停下', () => jobEnds().filter((status) => status === 'cancelled').length === 1)
     check(films().length === 2 && jobEnds().length === 3, '任务刚开时点停：任务一起停掉，没有第三份成片', { films: films(), jobs: jobEnds() })
   })

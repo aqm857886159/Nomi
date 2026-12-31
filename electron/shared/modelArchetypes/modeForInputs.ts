@@ -82,9 +82,10 @@ const ARRAY_SLOT_KINDS: ReadonlySet<ArchetypeReferenceSlotKind> = new Set(['imag
 const REFERENCE_WORKFLOW_INTENTS = new Set(['reference', 'character', 'multimodal'])
 
 /** relayed：没明说是首帧、却被拿去当接力首帧的视频件数（视频进首帧格 = 取它的尾帧当本镜首帧，是一种转换，不是「放下了」）。 */
-type Fit = { taken: number; required: boolean; rankSum: number; relayed: number; filledKinds: Set<ArchetypeReferenceSlotKind>; filled: number[] }
+type Fit = { taken: number; required: boolean; rankSum: number; relayed: number; filledKinds: Set<ArchetypeReferenceSlotKind>; filled: number[]; /** 每件输入落进的格；放不下没有。 */ landed: Array<ArchetypeReferenceSlotKind | undefined> }
 
-function slotCapacity(slot: ArchetypeMode['slots'][number]): number {
+/** 一格收几件：写了上限照写的；没写的，数组格不设上限，单值格就是一件。 */
+export function slotCapacity(slot: Pick<ArchetypeMode['slots'][number], 'kind' | 'max'>): number {
   return slot.max ?? (ARRAY_SLOT_KINDS.has(slot.kind) ? Number.POSITIVE_INFINITY : 1)
 }
 
@@ -118,8 +119,9 @@ function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: M
   let rankSum = 0
   let relayed = 0
   const filledKinds = new Set<ArchetypeReferenceSlotKind>()
+  const landed: Fit['landed'] = inputs.map(() => undefined)
   const ordered = inputs.map((input, index) => ({ input, index })).sort((a, b) => a.input.slots.length - b.input.slots.length || a.index - b.index)
-  for (const { input } of ordered) {
+  for (const { input, index } of ordered) {
     if (budget <= 0) break
     for (const kind of inputPlacementKinds(input, mode)) {
       if (!SLOT_ACCEPTS[kind].includes(input.asset)) continue
@@ -130,6 +132,7 @@ function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: M
       if (slotIndex < 0) continue
       filled[slotIndex]! += 1
       filledKinds.add(kind)
+      landed[index] = kind
       taken += 1
       rankSum += input.slots.indexOf(kind) // 实际落格变了，方式间比较仍按输入原本的偏好。
       if (kind === 'first_frame' && input.asset === 'video' && input.slots[0] !== 'first_frame') relayed += 1
@@ -140,7 +143,7 @@ function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: M
   }
   // 显式选择时可先选方式再填源任务号。自动推断仍要求真实素材，避免单张图片落到改片。
   const required = mode.slots.every((slot, index) => filled[index]! >= slot.min || (allowTaskId && Boolean(slot.sourceTaskIdParam)))
-  return { taken, required, rankSum, relayed, filledKinds, filled }
+  return { taken, required, rankSum, relayed, filledKinds, filled, landed }
 }
 
 /** 参考类优先，其次图参考，最后首帧类（与原先连线挑方式的排法同一个）。 */
@@ -206,6 +209,11 @@ export function modeRelayedCount(mode: ArchetypeMode, inputs: readonly ModeInput
 /** 这个方式最多收下几件（菜单行报数用）；必需格不满足时也照实数。 */
 export function modeTakenCount(mode: ArchetypeMode, inputs: readonly ModeInput[], options: ModeForInputsOptions = {}): number {
   return fitInputs(mode, inputs, options).taken
+}
+
+/** 每件输入在这个方式里落进哪种格（放不下 = undefined），与选方式、数件数同一次 `fitInputs`。 */
+export function inputSlotsForMode(mode: ArchetypeMode, inputs: readonly ModeInput[]): ReadonlyArray<ArchetypeReferenceSlotKind | undefined> {
+  return fitInputs(mode, inputs, {}).landed
 }
 
 /** 这个方式里每个槽被这次输入填进了多少件（与 `modeForInputs` 共用同一次 `fitInputs`，不另算一份）。 */

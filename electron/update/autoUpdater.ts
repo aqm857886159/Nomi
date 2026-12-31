@@ -22,9 +22,10 @@ import { currentUpdaterState, publishUpdateEvent } from "./updateHub";
 import { openUpdateReminderStore, type UpdateReminderStore } from "./updateReminderStore";
 import { quitStartProbeResult, registerQuitDrain, registerQuitStartProbe } from "../quitTeardown";
 import type { UpdateInfo } from "electron-updater";
+import type { UpdateSources } from "./updateSources";
 import { buildReleaseNotesUrl, EMPTY_UPDATE_MEMORY, withReleaseShowcase, type UpdaterErrorStage, type UpdateSnapshot, type VersionNotes } from "../shared/updateReminder";
 // 版本号 + 检查更新 + 一键更新（功能需求 1/2/3）。
-// GitHub Releases provider 由 package.json build.publish 自动派生，无需额外服务器。
+// 去哪儿查、从哪儿下在 updateSources.ts：先我们自己的域名，不通就 GitHub。
 // 下载与安装都由用户显式触发（P2 用户掌控）：点「下载更新」= 同意更新，下好后下次退出时自动装
 // （installOnQuit.ts，走退出唯一 owner 的排空项）；autoInstallOnAppQuit 保持关，库自己不订阅 quit。
 
@@ -73,6 +74,7 @@ let installRequested = false;
 // 正在下的那一版被停住了：不再报进度、不报错、下完也不装。
 let downloadWithdrawn = false;
 let loadedUpdater: Awaited<ReturnType<typeof loadAutoUpdater>> | null = null;
+let updateSources: UpdateSources | null = null;
 let reminderStore: UpdateReminderStore | null = null;
 
 function publishError(error: unknown, at: UpdaterErrorStage = stage): void {
@@ -158,14 +160,15 @@ function wireUpdaterEvents(autoUpdater: typeof import("electron-updater")["autoU
     if (!quietPrepare) publishUpdateEvent({ type: "downloaded", version: info.version });
   });
   autoUpdater.on("error", (error) => {
-    if (silentCheck || (downloadWithdrawn && stage === "download")) return;
+    // 下载失败由等着它的那一步来报：从我们的域名下不动时还要换 GitHub 再下，那时还不算失败。
+    if (silentCheck || stage === "download") return;
     if (stage === "install") { installRequested = false; installOnQuit.markInstallFailed(); }
     publishError(error);
   });
 }
 
 async function loadAutoUpdater(): Promise<typeof import("electron-updater")["autoUpdater"]> {
-  autoUpdaterPromise ??= import("electron-updater").then(({ autoUpdater }) => {
+  autoUpdaterPromise ??= Promise.all([import("electron-updater"), import("./updateSources")]).then(([{ autoUpdater }, { connectUpdateSources }]) => {
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
     // 跳了几版的用户要在「已更新」卡里看到每一版改了什么：让库返回当前版本之后每个版本的说明。
@@ -177,11 +180,17 @@ async function loadAutoUpdater(): Promise<typeof import("electron-updater")["aut
     const isInRollout = autoUpdater.isUserWithinRollout;
     autoUpdater.isUpdateSupported = (info) => !isUpdateHeld(info.version) && isSupported(info);
     autoUpdater.isUserWithinRollout = (info) => reminderStore?.memory().earlyAccess || isInRollout(info);
+    updateSources = connectUpdateSources(autoUpdater);
     wireUpdaterEvents(autoUpdater);
     loadedUpdater = autoUpdater;
     return autoUpdater;
   });
   return autoUpdaterPromise;
+}
+
+async function downloadUpdate(): Promise<void> {
+  await loadAutoUpdater();
+  await updateSources?.download(() => downloadWithdrawn);
 }
 
 /** 打包的正式版才自动检查；开发版、RC / 预览并行版、自动化启动都不查。 */
@@ -232,7 +241,7 @@ async function prepareCachedInstall(version: string): Promise<PrepareResult> {
     }
     installOnQuit.consent();
     downloadWithdrawn = false;
-    await updater.downloadUpdate();
+    await downloadUpdate();
     if (downloadWithdrawn) return { kind: "superseded" };
     installOnQuit.markDownloaded();
     return { kind: "ready" };
@@ -398,8 +407,7 @@ export function registerUpdaterIpc(): void {
     const startedAt = Date.now();
     publishUpdateEvent({ type: "progress", percent: 0 });
     try {
-      const autoUpdater = await loadAutoUpdater();
-      await autoUpdater.downloadUpdate();
+      await downloadUpdate();
       trackUpdate("download", "success", startedAt);
       return { ok: true };
     } catch (error) {

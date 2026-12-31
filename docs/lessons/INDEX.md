@@ -1,5 +1,7 @@
 # 教训库 — 踩过的坑，一条一个文件
 
+> 这里只讲出过的事。怎么做以 `CLAUDE.md`、[`rules.md`](../engineering/rules.md)、设计系统为准，说得不一样时听它们的。
+>
 > 不用通读，碰到了才查：先 `grep` 你手上的报错原话，没有再按区翻。A 走查、B 测试红绿、C 分支与合并、D 平台故障、E 产品判断、F 派工。
 
 - **一条一个文件**，文件名是一句结论（`expect-absent-passes-too-early`）。正文写：结论、触发场景、为什么会踩（带 `file:line` 或命令）、怎么用、出处。加了就在这里挂一行。
@@ -72,7 +74,7 @@
 - [迁移矩阵要用旧版本真实落的数据；改夹具让 CI 变绿之前，先答真实用户的数据会不会长这样](2026-10-31-migration-matrix-real-old-data.md) — 写/审升级迁移的矩阵、或新版本上走查红了想改夹具时读：手写的旧目录证明不了任何事；矩阵至少一格用旧版本真实落的目录，期望从主线录，新规则只管带归属记录的新数据
 - [硬链接复制 profile 会和运行中的 app 抢同一把 leveldb 锁](profile-copy-hardlink-shares-leveldb-lock.md) — 测启动性能前必读：`cp -Rl` 让副本共享 `Local Storage/leveldb/LOCK` 的 inode，凭空多出稳定可复现的 3.5s，伪装成"首屏渲染慢"；测前验 `lsof` 与两侧 inode；附冷/热文件缓存 10x 差异
 - [门岗断言不许手抄真相源的派生值，且必须与真相源同触发面](gate-assertions-must-not-copy-derived-values.md) — 看到 `>= N` 先问「N 是抄谁的」；决定落后与否的是触发面不是细心；死名字既造假红也造假绿
-- [有界性/复杂度不变量要用「计数」证，别用墙钟跑量](complexity-invariants-need-counters-not-wall-clock.md) — ✅ 已由 `check:test-waits` 第三条规则接管；留下的是门岗抓不到的那半：`fs.readFileSync(fd)` 让按路径过滤的 spy 断言恒真（实测 597 次重扫仍报 0）
+- [有界性/复杂度不变量要用「计数」证，别用墙钟跑量](complexity-invariants-need-counters-not-wall-clock.md) — ✅ 已由 `check:test-waits` 接管；留下的是门岗抓不到的那半：`fs.readFileSync(fd)` 让按路径过滤的 spy 断言恒真（实测 597 次重扫仍报 0）
 - [转发壳能让「命令一字不改」的复核纪律失真](compat-shim-keeps-command-text-changes-its-meaning.md) — 钉死的是命令文本不是它验的东西；复核前先 `git log --follow` 看它有没有被掏空成 `import './别的.test'`
 - [没进门岗的框架调研，在下一个 agent 眼里等于不存在](framework-research-must-become-gates.md) — 接框架/SDK/运行时（或它没用过的层）前必读：四列表模板 + 为什么结论必须翻译成 `check:framework-boundary` 规则；附 pi SDK 五处自研版本清单
 - [文档级对照拦不住代码级硬写](doc-level-conformance-misses-field-level-hardcoding.md) — 刚交完四列表/逐层对照就想说「这个框架接好了」；框架某个字段逐项可选而我们对所有实例写了同一个值，两份文档都看不见（字段裁决要机器化、门岗不许绑死某个框架）
@@ -92,7 +94,6 @@
 - [三点 diff 会掩盖过期分支的大回滚](three-dot-diff-hides-stale-branch-reverts.md) — 判断能不能合必须用两点 diff
 - [远落后分支合并走 `gh pr update-branch`](stale-branch-merge-use-update-branch.md) — 本地 push 追平 merge 的巨型 diff 会撞 pre-push 钩子的 ENOBUFS
 - [接到「修 X」先查在途 PR](check-open-prs-before-fixing-reported-bugs.md) — 30 秒 `gh pr list` + `git log --all`，省掉白做一版
-- [PR 攒到阶段边界再开](pr-cadence-batch-by-default.md) — 频繁 PR 的成本是墙钟：CI 排队 + 合并列车 + 门岗链冲突；**但前提是还有下一件活可搭车——手上空了要交回给用户就是边界，必须开 PR，否则活搁浅在一次性分支上永远合不进去**
 - [派任务只给分支名会撞车](dispatch-names-branch-not-path-causes-collisions.md) — 必须写死绝对目录 + 开工 `git worktree add`
 - [下否定式结论前先证明你在哪个 checkout](prove-which-checkout-before-negative-claims.md) — 「仓库里没有 X」多半是你站在一个陈旧分支上
 - [手写的状态账本没有时刻，读的人会把旧快照当现状](handwritten-status-ledger-goes-stale-silently.md) — 引用「盘点 / 台账 / inventory」下结论前先现查一遍；能机器派生的状态别手写
@@ -144,7 +145,7 @@
 ## E. 产品判断与对外表达
 
 - [先想方向，再想修法](think-direction-before-the-fix.md) — 拿出修法之前、修了一轮还没好时；沿原方向修、换一种做法、干脆不要它，各要依据
-- [修 bug 时长出来的界面也要先出图](visible-change-in-a-fix-needs-a-picture.md) — 修 bug 时加了确认、提示或新状态；准备写「布局沿用」或看自己截图说「符合」的时候
+- [修 bug 时长出来的界面也是界面改动](visible-change-in-a-fix-needs-a-picture.md) — 修 bug 时加了确认、提示或新状态；准备写「布局沿用」或看自己截图说「符合」的时候
 - [分镜表 = 画布节点的表格表示版](shot-table-is-a-projection-of-canvas-nodes.md) — 不是落画布前的临时物；两半列各有各的 derive 来源
 - [参考槽：声明上限不是有效上限，锚→槽是语义绑定](nomi-reference-slots-are-already-declarative.md) — 别渲染 `slot.max`、别按下标推语义、Agent 建完只能改 prompt（结构本身见 `ARCHITECTURE-NOW.md`）
 - [批量产出要逐步冒出来 + 自动编组](batch-output-appears-progressively-and-grouped.md) — 一个动作产出多个节点时的既定交互

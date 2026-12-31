@@ -1,10 +1,32 @@
-const releaseBase = 'https://github.com/aqm857886159/Nomi/releases/latest/download'
+// 下载地址唯一的家。这里有两样东西，各有各的名字，别混用：
+// - downloadUrls：给人点的，走我们自己的域名（worker/downloadRedirect.ts）。
+// - releaseFileUrl / latestFileUrl：GitHub 发布页上的原文件，只给抄文件和退回用。退回要是指回自己的域名，就会原地打转。
+export const SITE = 'https://nomiaqm.com'
+const SITE_DOWNLOAD = `${SITE}/download`
+
+/** 我们的发布页在 github.com 上的路径。更新用的那条路在我们自己的域名上也叫这个名字（worker/releaseFeed.ts）。 */
+export const RELEASES_PATH = '/aqm857886159/Nomi/releases'
+export const GITHUB_RELEASES = `https://github.com${RELEASES_PATH}`
+/** electron-updater 对 github.com 以外的域名用这个地址问「最新是哪一版」。 */
+export const LATEST_API_PATH = `/api/v3/repos${RELEASES_PATH}/latest`
+
+/** 三个安装包：网址里的名字，和发布页上的文件名（存到电脑里、写在页面上的也是它）。 */
+export const installers = Object.freeze({
+  windowsX64: Object.freeze({ target: 'windows-x64', file: 'Nomi-windows-setup.exe' }),
+  macArm64: Object.freeze({ target: 'mac-arm64', file: 'Nomi-mac-arm64.dmg' }),
+  macX64: Object.freeze({ target: 'mac-x64', file: 'Nomi-mac-intel.dmg' }),
+})
 
 export const downloadUrls = Object.freeze({
-  windowsX64: `${releaseBase}/Nomi-windows-setup.exe`,
-  macArm64: `${releaseBase}/Nomi-mac-arm64.dmg`,
-  macX64: `${releaseBase}/Nomi-mac-intel.dmg`,
+  windowsX64: `${SITE_DOWNLOAD}/${installers.windowsX64.target}`,
+  macArm64: `${SITE_DOWNLOAD}/${installers.macArm64.target}`,
+  macX64: `${SITE_DOWNLOAD}/${installers.macX64.target}`,
 })
+
+/** 发布页上某一版的原文件。 @param {string} tag @param {string} file */
+export const releaseFileUrl = (tag, file) => `${GITHUB_RELEASES}/download/${tag}/${file}`
+/** 发布页上最新一版的原文件。 @param {string} file */
+export const latestFileUrl = (file) => `${GITHUB_RELEASES}/latest/download/${file}`
 
 export function selectDownload({ platform = '', userAgent = '', architecture = '' } = {}) {
   const platformText = `${platform} ${userAgent}`.toLowerCase()

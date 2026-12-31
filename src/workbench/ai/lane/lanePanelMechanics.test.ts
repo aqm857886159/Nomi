@@ -1,25 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneUsage } from '../../../../electron/shared/agentLane/laneContracts'
-import { laneInterventionSource, laneViewModel, type LaneViewModelLabels } from './laneViewModel'
+import { laneInterventionSource, laneViewModel } from './laneViewModel'
 import { projectV4Intervention, type V4InterventionLabels } from '../v4/agentPanelV4Intervention'
 import { formatV4Tokens } from '../v4/agentPanelV4UsageFormat'
-
-const labels: LaneViewModelLabels = {
-  toolLabel: (name) => `[${name}]`,
-  toolSummary: () => undefined,
-  toolFailure: () => undefined,
-  toolFailureDetail: (failure) => failure.code,
-  assistantFailure: (text) => text,
-  assistantRecovered: 'recovered',
-  thinkingLabel: '[thinking]',
-  formatTokens: (value) => `${value}t`,
-  formatCost: (usd) => `$${usd.toFixed(4)}`,
-  attachmentUnavailable: '[attachment-unavailable]',
-  answered: '[answered]',
-  interrupted: '[interrupted]',
-  rereadAfterHandEdit: '[reread-after-hand-edit]',
-  skillLabel: (key) => `[skill:${key}]`,
-}
+import { laneViewTestLabels as labels } from '../../../../tests/fixtures/laneViewTestLabels'
 
 /** 三态的常用取值。写成构件是因为下面几乎每条都要摆一次。 */
 const UNKNOWN = (reason: LaneMetricUnknownReason): LaneMetric => ({ state: 'unknown', reason })
@@ -46,6 +30,35 @@ function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}):
 
 
 describe('lane panel mechanics migrated from the retired V4 projection', () => {
+  it('上一句只认当前输入，保留本地助手和不完整记录的区别，不把新开对话算成零', () => {
+    const input = part({ kind: 'user', entryId: 'now', text: '镜头再慢一点' })
+    const read = (change: Partial<LaneUsage>, parts = [input]) =>
+      laneViewModel(projection(parts, { usage: usageOf(change) }), labels).usage
+    const usage = {
+      turnId: 'now', turnCost: { state: 'not-applicable', reason: 'local-assistant' } as const,
+      cost: KNOWN(0.002), projectCost: UNKNOWN('incomplete-cost-history'),
+    }
+    expect(read(usage)).toMatchObject({ turnCost: 'local', cost: { amount: '$0.0020' }, projectCost: 'unknown' })
+    expect(read({ ...usage, turnId: 'old', turnCost: KNOWN(0.001) }).turnCost).toBeUndefined()
+    expect(read({ ...usage, turnCost: UNKNOWN('model-has-no-pricing') }).turnCost).toBe('unknown')
+    const empty = read({ projectCost: KNOWN(0.003), turnCost: UNKNOWN('no-settled-turn') }, [])
+    expect(empty.turnCost).toBeUndefined()
+    expect(empty.cost).toBeUndefined()
+    expect(empty.projectCost).toEqual({ amount: '$0.0030' })
+  })
+
+  it('整理沿用预估小额原值，免费、无报价和无旧消息分别显示', () => {
+    const amount = (tidyCost: LaneUsage['context']['tidyCost']) =>
+      laneViewModel(projection([], { usage: usageOf({ context: { tokens: KNOWN(40_000), tidyAt: 80, tidyCost } }) }), labels).usage.tidyCost
+    expect(amount(KNOWN(0))).toEqual({ amount: '$0.0000' })
+    expect(amount(KNOWN(0.0004))).toEqual({ amount: '$0.0004' })
+    expect(amount(KNOWN(0.00195))).toEqual({ amount: labels.formatCost(0.00195) })
+    expect(amount(KNOWN(0.42))).toEqual({ amount: '$0.4200' })
+    expect(amount({ state: 'not-applicable', reason: 'model-is-free' })).toBe('free')
+    expect(amount(UNKNOWN('model-has-no-pricing'))).toBe('unknown')
+    expect(amount('nothing')).toBe('nothing')
+  })
+
   it('写用了多少走同一把缩写尺子', () => {
     const usedOf = (value: number) => laneViewModel(projection([], { usage: usageOf({ context: { tokens: KNOWN(value), tidyAt: 80, tidyCost: 'nothing' } }) }),
       { ...labels, formatTokens: formatV4Tokens }).usage.used

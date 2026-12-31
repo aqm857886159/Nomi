@@ -34,25 +34,23 @@ const shot = (name) => path.join(evidence, `shot-cut-${name}.png`)
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 fs.mkdirSync(assetsDir, { recursive: true })
 
-// 三段素材的 scene_score 是实测标定过的（探针见本文件同名分支的记录）：
-//   oneshot 最强 0.026（<0.1 门槛，检不出任何切点）
-//   weak    切点 0.246（>0.1 进全集，但 <0.3 默认灵敏度 → 正是「今天一片空白」那条）
-//   strong  切点 0.679（默认灵敏度直接可见）
+// 自适应检测也看变化像素占比。互换静态色条的左右两块，控制变化面积，避免整屏调亮把分数顶满。
+// 弱切点落在 0.1–0.3 之间，强切点落在 0.3–0.7 之间，分别覆盖自动放宽和拉高后清空。
 const encodeOneShot = (output) => execFileSync(ffmpegPath, [
   '-v', 'error', '-y',
   '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=6',
   '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output,
 ])
-const encodeWithCut = (output, brightness) => execFileSync(ffmpegPath, [
+const encodeWithCut = (output, width) => execFileSync(ffmpegPath, [
   '-v', 'error', '-y',
-  '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=3',
-  '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24:duration=3',
-  '-filter_complex', `[1:v]eq=brightness=${brightness}[x];[0:v][x]concat=n=2:v=1:a=0[v]`,
+  '-f', 'lavfi', '-i', 'smptebars=size=640x360:rate=24:duration=3',
+  '-f', 'lavfi', '-i', 'smptebars=size=640x360:rate=24:duration=3',
+  '-filter_complex', `[1:v]swaprect=w=${width}:h=360:x1=0:y1=0:x2=${640 - width}:y2=0[x];[0:v][x]concat=n=2:v=1:a=0[v]`,
   '-map', '[v]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', output,
 ])
 encodeOneShot(path.join(assetsDir, 'oneshot.mp4'))
-encodeWithCut(path.join(assetsDir, 'weak.mp4'), 0.10)
-encodeWithCut(path.join(assetsDir, 'strong.mp4'), 0.30)
+encodeWithCut(path.join(assetsDir, 'weak.mp4'), 64)
+encodeWithCut(path.join(assetsDir, 'strong.mp4'), 176)
 
 const videoNode = (id, file, title, y) => ({
   id, kind: 'video', categoryId: 'shots', title,

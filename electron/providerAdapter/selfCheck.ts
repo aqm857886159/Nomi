@@ -18,14 +18,15 @@ import type { AdapterModeDraft } from "./types";
  * 格式检查拿不下结论时的结构化原因。**这是「我们这边」的维度**，与上游 errorCategory 正交。
  *
  * `credential_rejected` / `endpoint_unreachable` 是已删的凭据自检留下的值：旧任务记录里还存着，
- * 渲染层（adapterFailureAdvice）照旧能把它们说成人话；新任务只在「检查这一步没在时限内做完」时
- * 写 `endpoint_unreachable`（service.verifyDraft 的超时兜底），不再有代码写 `credential_rejected`。
+ * 渲染层仍按原动作恢复。单步自检超时沿用 AdapterWaitError 的结构化原因。
  */
 export type AdapterSelfCheckReason =
   /** 旧任务记录：上游明确拒绝了这把 key（401/403）。 */
   | "credential_rejected"
-  /** 旧任务记录 / 检查超时兜底：没拿到结论。 */
+  /** 旧任务记录和整批截止时的原有兜底。 */
   | "endpoint_unreachable"
+  /** 本机格式检查单步超时，可只重试未通过的用法。 */
+  | "step_timeout"
   /** 这条模式根本没有可执行的调用通道（如中转上的 3D）。 */
   | "no_channel"
   /** 说明卡声明了异步交付却没给查询端点——**我们缺一条 query**，不是用户填错了。 */

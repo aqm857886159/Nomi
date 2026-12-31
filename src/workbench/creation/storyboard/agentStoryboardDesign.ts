@@ -14,7 +14,7 @@ import type { PlanAnchor, PlanShot } from '../../../../electron/shared/storyboar
 import { isUntouchedStarterPlan, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { duplicateShotAt, moveShot, removeAnchor, shotPositionOf, totalDurationSec, updateTitle, type LatestStoryboardPlan } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { withoutStoryboardRows } from './storyboardDeleteUndo'
-import { adoptSharedShotAspect, withDefaultStoryboardAspect } from '../../generationCanvas/agent/storyboardShotScope'
+import { withDefaultStoryboardAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { generationEditEffects } from '../../generationCanvas/runner/generationEditEffects'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -451,7 +451,7 @@ export function extendAgentStoryboardDesign(data: Record<string, unknown>): (Ret
       }
       throw error
     }
-    const plan = base.shots.length === 0 ? adoptSharedShotAspect(appended.plan) : appended.plan
+    const plan = appended.plan
     const checked = rowChanges(documentId, designId, plan, seen, latest, appended.added.map(row => row.id))
     if (checked.status === 'changed') return { reply: checked }
     added.push(...appended.added)

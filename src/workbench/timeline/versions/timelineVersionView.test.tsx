@@ -202,9 +202,8 @@ describe('列表和顶上那一行', () => {
     </>
   }
   const show = () => act(async () => root.render(<MantineProvider><TooltipProvider><SWRConfig value={{ provider: () => new Map() }}><Page /></SWRConfig></TooltipProvider></MantineProvider>))
-  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)) })
-  const press = async (target: Element | null | undefined) => { act(() => (target as HTMLElement).click()); await settle() }
-  const esc = async () => { act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) }); await settle() }
+  const press = async (target: Element | null | undefined) => { await act(async () => (target as HTMLElement).click()) }
+  const esc = async () => { await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) }) }
   const lines = () => [...host.querySelectorAll('[data-version-row]')]
   const versionsButton = () => host.querySelector('[data-toolbar-item="versions"]')
   const bar = () => host.querySelector('[data-version-bar]')
@@ -269,7 +268,6 @@ describe('列表和顶上那一行', () => {
   it('那一版的素材没了：说清是哪一镜，回去以后那里空着，后面的不往前挤', async () => {
     gone = [file('s2')]
     await press(lines()[1].querySelector('button'))
-    await settle()
     expect(bar()?.textContent).toContain(text('timelineVersions.lostAfter', { lost: text('timelineEditor.clip.lost', { clip: text('timelineVersions.titled', { title: 's2' }) }) }))
     await press(host.querySelector('[data-version-go-back]'))
     expect(store().timeline.tracks.flatMap((track) => track.clips).map(({ id, startFrame }) => [id, startFrame])).toEqual([['s1', 0], ['s2', 90], ['s3', 180]])

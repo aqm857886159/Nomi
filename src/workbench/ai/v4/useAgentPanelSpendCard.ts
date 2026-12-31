@@ -30,6 +30,9 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
 import { useSpendCardPrices } from '../../generationCanvas/spend/useNodePricePreview'
+import { prepareCardPrices } from '../../generationCanvas/spend/spendConfirm'
+import { ledgerShotPriceOf, priceStillApproved } from '../../../../electron/shared/contracts/shotPricingRule'
+import type { VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { starterResolutionOfNode, switchStarterResolution } from '../../generationCanvas/spend/starterResolutionOfNode'
 import { resolveQuoteVendorDisplayName } from '../../generationCanvas/spend/useSendCost'
 import { useVendorBalance } from '../../generationCanvas/spend/useVendorBalance'
@@ -194,11 +197,11 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       },
     }
   }, [shots, rows])
-  const { prices, settled, currentFor } = useSpendCardPrices(nodeIds, unpicked !== null, priceBatch)
+  const { prices, settled, currentFor, refreshPrices } = useSpendCardPrices(nodeIds, unpicked !== null, priceBatch)
   const filmNumbers = useGenerationCanvasStore(useShallow(state => canvasReady
     ? nodeIds.map(id => remadeShotNumber(selectCanvasNodeById(state, id), state.nodes))
     : []))
-  const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => rows.map((row, index) => {
+  const facts = React.useMemo<readonly (SpendCardShotFacts & { request?: VendorPriceRequest | null })[]>(() => rows.map((row, index) => {
     const node = nodes[index]
     const priced = node ? prices?.[index] : undefined
     const resolution = unpicked ? starterResolutionOfNode(node) : null
@@ -209,6 +212,7 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       ...row,
       ...(filmNumbers[index] ? { shotRef: t('shotTable.remade.shotNumber', { shot: filmNumbers[index] }) } : {}),
       ...(pricedItem?.vendorKey ? { vendorKey: pricedItem.vendorKey } : {}),
+      ...(pricedItem ? { request: pricedItem.request } : {}),
       price: pricedItem?.price ?? null,
       ...(resolution ? { starter: { resolution, prices: { '480p': cheap?.price ?? null, '720p': sharp?.price ?? null } } } : {}),
     }
@@ -269,8 +273,8 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const modelRef = React.useRef(model)
   modelRef.current = model
   // 卡上此刻摆着的那几镜节点（按下那一刻拿来和画布比：卡上看到的 = 交出去的）。
-  const shownCard = React.useRef({ nodes, currentFor, canvasReady })
-  shownCard.current = { nodes, currentFor, canvasReady }
+  const shownCard = React.useRef({ nodes, currentFor, canvasReady, facts, settled, refreshPrices })
+  shownCard.current = { nodes, currentFor, canvasReady, facts, settled, refreshPrices }
 
   const slot = React.useMemo<InterventionData | undefined>(() => {
     // 读不到的时候**先**出那张会说话的卡：此刻我们并不知道有没有待确认的一笔，而「不知道」正是必须说出口的那一种。
@@ -285,8 +289,11 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     if (!canvasReady && (model?.primary.kind === 'generate' || model?.primary.kind === 'retry')) {
       return { ...model.slot, actionsDisabled: true, confirmLabel: t('studio.generationCanvasLoading') }
     }
+    if (!settled && (model?.primary.kind === 'generate' || model?.primary.kind === 'retry')) {
+      return { ...model.slot, actionsDisabled: true }
+    }
     return model?.slot ?? missingInterventionCard({ reason: 'unknown-kind', announcer: 'spend-confirm', detail: `pending spend projected no card: ${pending.operationId}` }, t)
-  }, [readFailure, read, pending, model, canvasReady, t])
+  }, [readFailure, read, pending, model, canvasReady, settled, t])
 
   /**
    * 卡上一下动作（交给画布 / 不生成 / 恢复）。**宿主说不行就必须让用户看见**：按了没反应是最贵的一种沉默。
@@ -362,17 +369,56 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       toast(t('agentPanelV4.spendActionCardChanged'), 'error')
       return
     }
-    const pressed = pressedRef.current?.operationId === target.operationId ? pressedRef.current.shotIds : new Set<string>()
-    action.shotIds.forEach((shotId) => pressed.add(shotId))
-    pressedRef.current = { operationId: target.operationId, shotIds: pressed }
+    const { facts: shown, settled: priced, refreshPrices: refresh } = shownCard.current
+    if (!priced) return
+    const rows = target.shots.flatMap(({ shotId, nodeId }, index) => {
+      const item = shown[index]
+      return nodeId && action.shotIds.includes(shotId) && item?.request !== undefined
+        ? [{ shotId, rowId: nodeId, request: item.request, price: item.price }] : []
+    })
+    const handOver = async (): Promise<ProductionActionResult> => {
+      // 卡的 quoteId 只标识出价。以卡上选中档的原问价单向主进程封价，按镜核，不能只比总额。
+      const requote = (): ProductionActionResult => {
+        refresh()
+        return { ok: false, code: 'failed', message: 'generation_requote_required' }
+      }
+      if (rows.length !== action.shotIds.length) return requote()
+      const locked = await prepareCardPrices(target.projectId, rows).catch(() => undefined)
+      if (!locked) return requote()
+      try {
+        const ids = new Map<string, string>()
+        for (const [index, row] of rows.entries()) {
+          const line = locked.quoted?.[index]
+          if (!line) return requote()
+          const before = ledgerShotPriceOf(row.price)
+          const after = ledgerShotPriceOf(line.price)
+          if (before.known !== after.known || !priceStillApproved(before, after) || (before.known && !line.quoteId)) return requote()
+          if (line.quoteId) ids.set(row.shotId, line.quoteId)
+        }
+        // 封价期间能改镜头、切项目或取消。仍然认点击的那一份输入，过期的价号由主进程拒绝。
+        const current = pendingRef.current
+        const stamps = shownInputs(target, action.shotIds)
+        if (current?.quoteId !== target.quoteId || current.handOverRevision !== target.handOverRevision ||
+            stoppedDuringAction.current === target.operationId || action.shotIds.some(id => stamps?.[id] !== inputStamps[id])) {
+          return { ok: false, code: 'failed', message: 'generation_quote_changed' }
+        }
+        const pressed = pressedRef.current?.operationId === target.operationId ? pressedRef.current.shotIds : new Set<string>()
+        action.shotIds.forEach(shotId => pressed.add(shotId))
+        pressedRef.current = { operationId: target.operationId, shotIds: pressed }
+        return await productionRunApi.handOverSpend({
+          projectId: target.projectId, operationId: target.operationId, quoteId: target.quoteId,
+          handOverRevision: target.handOverRevision, shotIds: action.shotIds, inputStamps, ...cardIdentity(target),
+          ...(ids.size ? { priceQuoteIds: Object.fromEntries(ids) } : {}),
+        })
+      } finally {
+        locked.release()
+      }
+    }
     // 宿主说不行 / 没送到（一镜都没交出去）：这几镜不算按下去了，卡之后为别的原因关掉也不闪它们。
     const unpress = (): void => {
       if (pressedRef.current?.operationId === target.operationId) action.shotIds.forEach((shotId) => pressedRef.current?.shotIds.delete(shotId))
     }
-    act(target, () => productionRunApi.handOverSpend({
-      projectId: target.projectId, operationId: target.operationId, quoteId: target.quoteId,
-      handOverRevision: target.handOverRevision, shotIds: action.shotIds, inputStamps, ...cardIdentity(target),
-    }).then((result) => {
+    act(target, () => handOver().then((result) => {
       if (!result.ok) unpress()
       // 点了「生成」才算他定了这一格：以后「自动」和「直接生成」都按它出。换了又取消走不到这里。
       else if (card.tier?.selected) void rememberStarterVideoResolution(card.tier.selected).then(saved => {

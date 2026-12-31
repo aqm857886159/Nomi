@@ -4,16 +4,10 @@ import { isWorkspaceBusyError } from '../../../electron/shared/contracts/workspa
 import { isProjectDeleteStateChangedError, projectTrashFailureReason } from '../../../electron/shared/projectDeleteIntent'
 import { projectLocationRejection, workspaceFolderCopy, type AppOwnedLocationKind } from '../../../electron/shared/contracts/projectLocation'
 
-/**
- * 项目表面（项目库 / 外壳）上「一句话告诉用户出了什么事」的单一出口。
- *
- * 类根因：以前 `report(projectId, message: string)` 收任意字符串，于是任何调用点都能把主进程报错原文
- * （比如外部工具给子进程加的 `[safe-delete][…] {"count":80}`）直接糊到界面顶上。
- * 现在界面只收 `UserText`——这个品牌类型只有本文件两个函数能铸造：`projectNotice`（词典取词）和
- * `projectOperationFailureText`（按操作 + 错误取词）。原文在类型上传不进来，只能进 `logRendererError`。
- */
-declare const userTextBrand: unique symbol
-export type UserText = string & { readonly [userTextBrand]: true }
+import type { UserText } from '../observability/userText'
+
+// 旧入口只转出同一个类型。项目保存路径只依赖传入的 t，不加载运行时词典。
+export type { UserText } from '../observability/userText'
 
 /** 项目表面可以直接说的固定文案（词典键）。新增键必须在这里登记，才铸得出 `UserText`。 */
 export type ProjectNoticeKey =

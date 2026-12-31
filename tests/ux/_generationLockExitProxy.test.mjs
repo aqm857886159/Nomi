@@ -1,5 +1,6 @@
 import http from 'node:http'
 import { expect, it } from 'vitest'
+import { categorizeVendorFailure, providerConcurrencyBusy } from '../../electron/shared/vendorFailure.ts'
 import { createGenerationLockExitProxy, createLockExitJourneyProxy } from './_generationLockExitProxy.mjs'
 
 it('holds immediate upstream replies so the journey still rejects a third concurrent image', async () => {
@@ -23,7 +24,7 @@ it('holds immediate upstream replies so the journey still rejects a third concur
   } finally { if (proxy) await proxy.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) }
 })
 
-it('forwards the same bytes, rejects a third concurrent image, drops only a forwarded reply and caps spend', async () => {
+it('distinguishes finite refusals from concurrency, forwards the same bytes, drops only a forwarded reply and caps spend', async () => {
   const received = [], pending = []
   const server = http.createServer(async (req, res) => {
     const chunks = []; for await (const chunk of req) chunks.push(chunk)
@@ -35,13 +36,25 @@ it('forwards the same bytes, rejects a third concurrent image, drops only a forw
   const body = '{"model":"fake-image","prompt":"fixture","images":["local-reference"]}'
   const post = () => fetch(`${proxy.origin}/v1/images/generations`, { method: 'POST', body, headers: { 'content-type': 'application/json' } })
   try {
+    proxy.rateLimitNextImages(3)
+    for (let i = 0; i < 3; i++) {
+      const refused = await post()
+      expect(refused.status).toBe(429)
+      const { error } = await refused.json()
+      expect(categorizeVendorFailure(refused.status, undefined, error).category).toBe('quota')
+      expect(providerConcurrencyBusy(refused.status, error)).toBe(false)
+    }
+    expect(proxy.records.map(r => r.rejected && !r.forwarded)).toEqual([true, true, true])
+    expect(received).toHaveLength(0)
     const first = post(), second = post()
     await expect.poll(() => received.length).toBe(2)
-    expect((await post()).status).toBe(429)
+    const busy = await post()
+    expect(busy.status).toBe(429)
+    expect(providerConcurrencyBusy(busy.status, (await busy.json()).error)).toBe(true)
     pending.splice(0).forEach(reply => reply())
     expect((await first).status).toBe(200); expect((await second).status).toBe(200)
     expect(received).toEqual([body, body])
-    expect(proxy.records[0].referenceCount).toBe(1)
+    expect(proxy.records.find(r => r.forwarded).referenceCount).toBe(1)
     proxy.dropNextReply()
     const dropped = post().then(() => false, () => true)
     await expect.poll(() => received.length).toBe(3)
@@ -75,7 +88,10 @@ it('changes the cap per stage and targets a shot reply without discarding its pr
     expect((await post('asset')).status).toBe(200)
     expect(await post('shot').then(() => false, () => true)).toBe(true)
     expect(proxy.records.map(r => r.dropped)).toEqual([false, true])
+    proxy.rateLimitNextImages(1, { after: 1 })
     expect((await post('shot after release')).status).toBe(200)
+    expect((await post('refused shot')).status).toBe(429)
+    expect((await post('manual retry')).status).toBe(200)
   } finally { await proxy.close(); server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) }
 })
 

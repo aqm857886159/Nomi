@@ -14,7 +14,8 @@ import { semanticCanvasNodeSnapshotFromGraph } from "../shared/canvas/canvasNode
 import { unsealedGenerationPlanFields } from "../productionRun/productionGenerationPlanEdits";
 import { now, OPERATION_ID, resetSpendFixture, shotsDraft, spendWorld } from "./agentPanelSpendConfirmTestUtils";
 import type { CanvasTransport } from "./canvasTransportProvider";
-import { canvasRunIdFor, openCanvasRuns } from "../productionRun/canvasShotRunIndex";
+import { withUnreadableRunDirectory } from "../../tests/fixtures/unreadableRunDirectory";
+import { canvasOpenDir, canvasRunIdFor, openCanvasRuns } from "../productionRun/canvasShotRunIndex";
 import { SubmissionReceiptUnknownError } from "../productionRun/submissionOutbox";
 import { waitForProduction } from "../productionRun/productionRunTestHelpers";
 import { generationPresentationOutcome } from "../shared/productionGenerationPresentation";
@@ -27,8 +28,8 @@ import { SYNC_RESULT_URL, decodeFailed, download403, kindMismatch } from "./resu
 // 结果落地门（assets/localizeTaskAsset）用真的：同步供应商的结果只在它那里落地，「答过了」的正证据也只有它挂得上。
 // 只把它下面的落盘（projectAssetStore.importRemoteAsset）换成按剧本失败。
 const importRemoteAsset = vi.hoisted(() => vi.fn());
-vi.mock("../assets/projectAssetStore", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("../assets/projectAssetStore")>()),
+vi.mock("../assets/projectAssetRemoteImport", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../assets/projectAssetRemoteImport")>()),
   importRemoteAsset: (...args: unknown[]) => importRemoteAsset(...args),
 }));
 const { localizeTaskAsset } = await import("../assets/localizeTaskAsset");
@@ -821,6 +822,11 @@ it('C7: v0.24.0 persisted unknown Run is found, survives a refused click, releas
   const before = fx.repository.read(PROJECT, manifest.runId)!
   expect(before.jobs[0].status).toBe('submission_unknown')
   const expected = { runId: manifest.runId, runRecordId: 'old-click', startedAt: Date.parse(before.createdAt), jobId: before.jobs[0].jobId, reason: 'needs_reconcile', hasTaskId: false, nodeId: manifest.nodeId }
+  await withUnreadableRunDirectory(canvasOpenDir(fx.root), 'EACCES', async () => {
+    await expect(fx.submit(manifest.nodeId, 'upgrade-new-click')).rejects.toThrow('Production run storage read failed')
+    expect(fx.vendor.executes).toHaveLength(0)
+    expect(runOf(fx.repository, 'upgrade-new-click')).toBeNull()
+  })
   expect(query()).toEqual([expected])
   await expect(fx.submit(manifest.nodeId, 'upgrade-refused')).rejects.toMatchObject({ reason: 'needs_reconcile' })
   expect(fx.vendor.executes).toHaveLength(0)

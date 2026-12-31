@@ -183,7 +183,13 @@ try {
       seeded.clipCount,
       `时间轴上应当有 ${seeded.clipCount} 条 clip`,
     )
-    await expectVisible(win.locator('.workbench-preview-player__image'), '预览播放器画面')
+    // 当前帧和下一镜的预载图同时挂着。只验主行正放的那一镜，预载图不能替它过关。
+    const slot = win.locator('.workbench-preview-player__stage [data-stage-row="main"] > [aria-hidden="false"]')
+    const image = slot.locator('img.workbench-preview-player__image')
+    await expectVisible(image, '预览播放器首镜')
+    await expect(slot).toHaveCSS('opacity', '1')
+    await expect(image).toHaveAttribute('src', /\/shot-1\.png$/)
+    await expect.poll(() => image.evaluate(img => img.complete && img.naturalWidth > 0)).toBe(true)
   })
 
   // 导航阶段应各不相同；导出完成会回到同一预览，用真实 MP4 证明结果。

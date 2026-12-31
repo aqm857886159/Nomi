@@ -9,8 +9,10 @@ import type { ProductionGenerationSubmission } from "../productionRun/production
 import { blockingReason, latestJob } from "./canvasShotResult";
 import { canvasProviderId, type CanvasTaskResult } from "./canvasTransportProvider";
 import { canvasCandidate, canvasPolicy, consentedDraft } from "./canvasShotRunApi";
-import { consentTerms } from "./canvasShotApproval";
-import type { CanvasConsent } from "./canvasApprovedSubmit";
+import { consentTerms, modelKeyOf, requestOfRun } from "./canvasShotApproval";
+import { assertCanvasPrice, type CanvasConsent } from "./canvasApprovedSubmit";
+import { authorizationGateForJob } from "../shared/productionSpendAuthority";
+import type { TaskRequest } from "../taskTypes";
 import { canvasRunIdFor, markCanvasRunOpen } from "../productionRun/canvasShotRunIndex";
 import type { ProductionRunService } from "../productionRun/productionRunService";
 import { markInterruptedSingleShotUnknown } from "../productionRun/singleShotRunLifecycle";
@@ -104,6 +106,10 @@ export function handOverFailureOf(error: unknown, job?: ProductionJob): Generati
   const reason = error && typeof error === "object" ? (error as { reason?: unknown }).reason : undefined;
   if (raw === "node_generation_in_flight" && reason === "resend_confirmation_required") {
     return { kind: "not_sent", code: reason };
+  }
+  if ((raw === "generation_input_changed" && error instanceof Error && error.message === "generation_requote_required")
+    || (job?.errorCode === "provider_not_reached" && job.errorMessage === "generation_requote_required")) {
+    return { kind: "not_sent", code: "generation_requote_required" };
   }
   if (raw === "generation_reference_scope_changed") {
     return { kind: "not_sent", code: "generation_reference_scope_changed" };
@@ -338,18 +344,26 @@ export function createCanvasScopeGuard(input: {
 
 /** Run `work` with the canvas/Run reference-scope guard bound to `beforeSend`. */
 export function withCanvasScopeGuard<T>(
-  input: Parameters<typeof createCanvasScopeGuard>[0],
+  input: Parameters<typeof createCanvasScopeGuard>[0] & { run: ProductionRun; quote: (input: SpendQuoteInput) => ShotPrice },
   work: () => Promise<T>,
 ): Promise<T> {
-  return withCanvasBeforeSend(createCanvasScopeGuard(input), work);
+  // 首发和排队恢复都从这份作业自己的批准信封取价，绝不按恢复时的新价补批。
+  const { run, quote } = input;
+  const job = latestJob(run);
+  const maximum = job && authorizationGateForJob(run, job)?.authorizationEnvelope.jobs.find((row) => row.jobId === job.jobId)?.price?.maximum;
+  const wire = requestOfRun(run);
+  const scope = createCanvasScopeGuard(input);
+  return withCanvasBeforeSend((charge) => {
+    // 付费闸给的是实际选中的目录行；上传完再检查原合同和画布。无已知价仍沿用原授权规则。
+    if (!charge) scope();
+    if (maximum == null) return;
+    const actual = charge ?? (wire && { vendorKey: wire.vendor, modelKey: modelKeyOf(wire.request), request: wire.request as TaskRequest });
+    if (actual) assertCanvasPrice({ known: true, amount: maximum }, quote(actual), Boolean(currentPresentation(run.generationPlan)));
+  }, work);
 }
 
 export function dispatchScopeHash(snapshot: string): string {
   return crypto.createHash("sha256").update(snapshot).digest("hex");
-}
-
-export function queuedProviderResult(runId: string, kind: string): CanvasTaskResult {
-  return { id: runId, kind, status: "queued", providerQueued: true, assets: [], raw: {} };
 }
 
 export function closeExpiredProviderQueue(
@@ -372,6 +386,7 @@ export function createCanvasProviderQueueResumer<Project extends { record: Works
   repository: () => ProductionRunRepository;
   identity: (projectId: string) => Project;
   submissionFor: (project: Project) => ProductionGenerationSubmission;
+  quote: (input: SpendQuoteInput) => ShotPrice;
   readProject: (projectId: string) => WorkspaceProjectRecordV2 | null;
   nodesInFlight: Map<string, Set<string>>;
   executeOn: ExecuteOn;
@@ -404,7 +419,7 @@ export function createCanvasProviderQueueResumer<Project extends { record: Works
     }
     resuming.add(key);
     void withCanvasScopeGuard({
-      projectId, nodeId, initialRecord: project.record, link,
+      projectId, nodeId, initialRecord: project.record, link, run, quote: deps.quote,
       readProject: deps.readProject, readRun: deps.repository().read,
     }, () => resumeProviderQueue(deps.repository(), submission, run)).then((started) => {
       if (!started) return;
@@ -504,7 +519,7 @@ export function createCanvasConsentLifecycle(deps: {
           candidate: canvasCandidate(runId, shot.vendor, modelKey, shot.approved.requests[0], 1),
           policy: canvasPolicy(canvasProviderId(shot.vendor), modelKey),
         });
-        deps.consents.set(runId, { projectId: input.projectId, senderId: input.senderId, vendor: shot.vendor, approved: shot.approved, prices, batch });
+        deps.consents.set(runId, { projectId: input.projectId, senderId: input.senderId, vendor: shot.vendor, approved: shot.approved, prices, shownPrice: shot.shownPrice, batch });
         runIds.push(runId);
       }
       recordHandOverBindings({ projectId: input.projectId, shots: input.shots, runIds, executeOn: deps.executeOn, now: deps.now });

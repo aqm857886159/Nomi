@@ -438,6 +438,32 @@ export function aspectRatioParameter(
   return undefined;
 }
 
+/** 像素档说成人话时认的常用比例。供应商取整出来的尺寸（1856:2304）按最近的常用比例叫（4:5），不叫 29:36。 */
+const COMMON_RATIOS = [...new Set([...Object.values(NAMED_RATIO_TO_WH), "4:5", "5:4"])];
+
+/**
+ * 定画面形状的那个控件做得了哪些画幅，按创作者的说法：比例档就是那个比例，自动档照原样（`auto_720p` 这类说成
+ * `auto`）；像素档说成它对应的比例（常用比例里最近且差不到 3% 的那个，一个都对不上就约分）。说出来的值能不能
+ * 原样落下由调用方问 `placeAspectRatio`；本函数只报这个模式有什么。
+ */
+export function offeredAspectRatios(controls: readonly AspectRatioControlLike[]): string[] {
+  const key = shapeControlKey(controls);
+  const names = (controls.find((control) => control.key === key)?.options ?? []).flatMap(({ value, text }) => {
+    if (isAutoOptionValue(value)) return [String(value)];
+    if (typeof value === "string" && TIERED_AUTO_PATTERN.test(value.trim())) return ["auto"];
+    const size = readAspectRatioGeometry(value) ?? readAspectRatioGeometry(text);
+    if (!size) return [];
+    if (!isPixelSize(size)) return [normalizeAspectRatioToWH(value) ?? normalizeAspectRatioToWH(text) ?? reducedRatio(size)];
+    const drift = (name: string): number => {
+      const named = readAspectRatioGeometry(name)!;
+      return Math.abs((size.width / size.height) / (named.width / named.height) - 1);
+    };
+    const [nearest] = [...COMMON_RATIOS].sort((left, right) => drift(left) - drift(right));
+    return [drift(nearest!) <= PIXEL_RATIO_TOLERANCE ? nearest! : reducedRatio(size)];
+  });
+  return [...new Set(names)];
+}
+
 /** 这个模式唯一的比例控件的键；没有、或不止一个 → undefined（不挑一个）。界面分组用：`1024x1024` 这种写法在界面上是尺寸，不算比例。 */
 export function aspectRatioControlKey(controls: readonly AspectRatioControlLike[]): string | undefined {
   const ratioControls = controls.filter((control) => isRatioControl(control.options));

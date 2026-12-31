@@ -1,8 +1,14 @@
 name: Dependency Security
 
-# PR、合并队列和主干由 Quality Gate 调用本文件，并要求它成功；新公告是外面随时冒出来的，所以另外每天扫一次主干。
+# PR、合并队列和主干由 Quality Gate 调用本文件，并要求它成功，只拦这次带进来的高危。
+# 新公告是外面随时冒出来的，所以另外每天扫一次主干的全部；出候选版（desktop-rc.yml）和手动跑也扫全部。
 on:
   workflow_call:
+    inputs:
+      base:
+        description: 请求和推主线时用来比对的提交；扫全部的那几种触发不看它
+        type: string
+        default: ''
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
@@ -27,7 +33,19 @@ jobs:
       - uses: ./.github/actions/setup-env
         with:
           pnpm: 'false'
-      - run: node scripts/dependency-audit.mjs --report osv-report.json
+      - name: Audit lockfiles
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ inputs.base }}
+        run: |
+          case "$EVENT_NAME" in
+            pull_request|merge_group|push)
+              # 检出只有一个提交，比对用的那个单独取。取不到或没给：脚本读不到它，红。
+              if [ -n "$BASE_SHA" ]; then git fetch --no-tags --depth=1 origin "$BASE_SHA"; fi
+              node scripts/dependency-audit.mjs --since "$BASE_SHA" --report osv-report.json
+              ;;
+            *) node scripts/dependency-audit.mjs --report osv-report.json ;;
+          esac
       - uses: actions/upload-artifact@v7
         if: always()
         with:

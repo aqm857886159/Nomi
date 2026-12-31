@@ -8,7 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
-import { longTimeline, shotClipId } from './_longTimeline.mjs'
+import { longRowOrderIssues, longTimeline, shotClipId } from './_longTimeline.mjs'
 import { collapseGenerationTimeline, railDrawerPanel, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { fullscreenReachable, LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
@@ -107,7 +107,7 @@ try {
   await until('一行 40 高，从左到右：撤销 重做 历史版本 分割 删除 …… 吸附 缩放 看全片 更多；没有三个组名，也没有百分比', now, (seen) => [
     items(seen) === ALWAYS('failed regenerate') ? '' : items(seen), seen.bar.height === 40 ? '' : `高 ${seen.bar.height}`, /%/.test(seen.bar.text) ? seen.bar.text : '',
   ].filter(Boolean))
-  await until('行的次序：字幕、图片、画面、配乐，没有别的行', now, ({ rows }) => (rows.map((row) => row.kind).join(' ') === 'text image video audio' ? [] : [rows.map((row) => row.kind).join(' ')]))
+  await until('老项目从上到下只有字幕、画面、垫底的图片、配乐', now, ({ rows }) => longRowOrderIssues(rows))
   const idle = await at('delete')
   expect(idle.disabled, '没选中时删除是灰的').toBe(true)
   ok('没选中：删除是灰的')

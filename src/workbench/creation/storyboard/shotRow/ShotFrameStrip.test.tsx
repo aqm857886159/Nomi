@@ -464,6 +464,18 @@ describe('分镜多画面单框界面与状态解析', () => {
     expect(restored.inactiveFirstFrameDraft).toBeUndefined()
   })
 
+  it('真点一下整片「先出首帧」：存着文生的镜放开成自动；放着源视频的续写镜还按续写', async () => {
+    const written: PlanShot = { index: 1, shotId: 'written', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '远景', modelKey: 'flux-3-video', modelVendor: 'apimart', modeId: 't2v' }
+    const extending: PlanShot = { ...written, index: 2, shotId: 'extending', modeId: 'v2v', referenceBindings: { video_ref: [{ url: 'nomi-local://asset/p/source.mp4' }] } }
+    const onDefault: PlanShot = { ...written, index: 3, shotId: 'default', modelKey: undefined, modelVendor: undefined }
+    let plan: StoryboardPlan = { title: '街景', anchors: [], shots: [written, extending, onDefault] }
+    await act(async () => {
+      root!.render(<MantineProvider><StoryboardFilmFirstFrameSwitch plan={plan} onChange={edit => (plan = applyPlanEdit(plan, edit))} /></MantineProvider>)
+    })
+    await act(async () => { container!.querySelector<HTMLInputElement>('[data-storyboard-film-first-frame] input')!.click() })
+    expect(plan.shots.map(shot => [shot.frames?.length, shot.modeId])).toEqual([[1, undefined], [1, 'v2v'], [1, undefined]])
+  })
+
   it('单帧失败或生成中不影响左侧视频框：左侧只反映视频自身状态，失败只在缩略图和单框里出现一次', async () => {
     const fiveShot: PlanShot = {
       index: 4,

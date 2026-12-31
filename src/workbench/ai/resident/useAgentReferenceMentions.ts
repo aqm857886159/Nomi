@@ -1,3 +1,4 @@
+import { userFailureText } from '../../observability/userText'
 import React from 'react'
 import { dropKindFromFile } from '../../generationCanvas/model/nodeAssetDrop'
 import type { Editor } from '@tiptap/react'
@@ -51,8 +52,8 @@ export function useAgentReferenceMentions({ projectId, conversationKey, attachme
         const reference = referencesRef.current.find(item=>item.url===ready.url)
         // Keep recovery suspended until the shared editor insertion settles.
         return { url:ready.url, index:reference?.index ?? 1, onSettled:release }
-      }, error => { release(); onError(error instanceof Error ? error.message : String(error)); return null })
-    } catch (error) { release(); onError(error instanceof Error ? error.message : String(error)); return Promise.resolve(null) }
+      }, error => { release(); onError(userFailureText('runtime.attachments.uploadFailed', error)); return null })
+    } catch (error) { release(); onError(userFailureText('runtime.attachments.uploadFailed', error)); return Promise.resolve(null) }
   }, [api, onError, projectId])
   const addReference = React.useCallback((asset:AssetRef) => {
     const editor = editorRef.current

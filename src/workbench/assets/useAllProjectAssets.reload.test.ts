@@ -117,6 +117,7 @@ describe('所有项目的素材：作废时正在路上的那一趟重载', () =
     await abandoned
     await new Promise((resolve) => setTimeout(resolve, 10))
 
+    // eslint-disable-next-line test-waits/wall-clock -- 要证的是没有再扫一遍
     expect(disk.scans).toBe(scansBeforeReset)
     expect(peekAllProjectAssets()).toBeNull()
   })

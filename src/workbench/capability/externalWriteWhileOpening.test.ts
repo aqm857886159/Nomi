@@ -732,6 +732,7 @@ describe('switching straight to another project', () => {
     await lastSave.reached
     const outside = addFromOutside(leaving, '外部的镜头')
     await new Promise((resolve) => setTimeout(resolve, 30))
+    // eslint-disable-next-line test-waits/wall-clock -- 要证的是外面那笔没有抢在前面写
     expect(titlesOnDisk(leaving)).toEqual(['创作者的镜头'])
     lastSave.release()
     await opening
