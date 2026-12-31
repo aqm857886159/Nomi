@@ -6,14 +6,14 @@
   "checkedAt": "2026-12-31",
   "previous": "magi-2",
   "sample": {
-    "title": { "zh-CN": "同一张首帧拍一条 4 秒：视频通话挂断以后", "en": "A 4-second shot from one first frame: after the video call ends" },
-    "clip": null,
+    "title": { "zh-CN": "同一张首帧拍一条 4 秒：视频通话挂断以后。一共拍了两次，这是第 2 次", "en": "A 4-second shot from one first frame: after the video call ends. We ran it twice; this is take 2" },
+    "clip": { "src": "/clips/film-magi-2-5-4s.mp4", "poster": "/assets/video/film-magi-2-5-poster.webp" },
     "asked": [
-      { "zh-CN": "固定机位，一镜到底，不推拉", "en": "Locked-off camera, one unbroken shot, no push or pull" },
-      { "zh-CN": "保持礼貌的笑，看着镜头说「好的，没问题。」", "en": "Keeps a polite smile and says, in Chinese, \"sure, no problem\"" },
-      { "zh-CN": "通话一结束，笑容一点点掉下来，眼神放空", "en": "When the call ends the smile slowly drops and the eyes go blank" },
-      { "zh-CN": "只有说话声和安静的房间声，不加音乐", "en": "Only her voice and quiet room tone, no music" },
-      { "zh-CN": "不加字幕，画面里不出现文字", "en": "No subtitles and no text in the frame" }
+      { "zh-CN": "固定机位，一镜到底，不推拉", "en": "Locked-off camera, one unbroken shot, no push or pull", "result": { "verdict": "yes" } },
+      { "zh-CN": "保持礼貌的笑，看着镜头说「好的，没问题。」", "en": "Keeps a polite smile and says, in Chinese, \"sure, no problem\"", "result": { "verdict": "yes" } },
+      { "zh-CN": "通话一结束，笑容一点点掉下来，眼神放空", "en": "When the call ends the smile slowly drops and the eyes go blank", "result": { "verdict": "yes", "note": { "zh-CN": "笑是一点点收平的；眼神算不算放空，看片自己判", "en": "The smile does fade bit by bit. Whether her eyes go blank is for you to judge" } } },
+      { "zh-CN": "只有说话声和安静的房间声，不加音乐", "en": "Only her voice and quiet room tone, no music", "result": { "verdict": "yes" } },
+      { "zh-CN": "不加字幕，画面里不出现文字", "en": "No subtitles and no text in the frame", "result": { "verdict": "yes" } }
     ]
   },
   "sources": [

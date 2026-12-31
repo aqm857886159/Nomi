@@ -99,6 +99,14 @@
       "durationSec": 90.0
     },
     {
+      "id": "film-magi-2-5-4s",
+      "bytes": 3273985,
+      "sha256": "bc96e01d7173cd65eb1454170862ea2c72211abee25913dd83c58e81ae88a2c7",
+      "width": 1920,
+      "height": 1080,
+      "durationSec": 4.24
+    },
+    {
       "id": "film-pelagic-en",
       "bytes": 13392015,
       "sha256": "56fee8cdcb33acc42d0d15d24931c88ee6cf9baad7fb8288b8fc9d48a7916dd9",
