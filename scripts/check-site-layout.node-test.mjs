@@ -6,6 +6,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { DOCS_CSS, PAIR_MIDLINE_TOLERANCE_PX, isGeneratedPage, measureLayout, pairProblems, rawStyleProblems } from './check-site-layout.mjs'
 import { rawPageStyles, rawStyleValues } from './lib/siteStyleRules.mjs'
+import { renderTurns } from './marketing/shell.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const siteDir = path.resolve(here, '../marketing')
@@ -69,9 +70,16 @@ test('底子·种坏样子 5：手机上一问一答从一截中间折，红；�
   const pages = ['/index.html', '/en/index.html', '/ja/index.html', '/features.html', '/ja/features.html']
   const turns = async (options) => (await measureLayout(options)).foundation.filter((line) => line.includes('折成'))
   assert.deepEqual(await turns({ siteDir, pages }), [])
-  // 去掉「放得下就不拆」那一条，就是 12-31 首页手机版的样子：「存／一次」「先出／几张图」「免费／开源」。
+  // 去掉「放得下就不拆」那一条，就是 12-31 首页手机版的样子。真页面只认报不报，不写死是哪一句：文案会改。
   const before = await turns({ siteDir, pages, css: '.turn { display: inline !important; }' })
-  for (const words of ['存一次，下回打 / 就调出来。', '先出几张图，选中再做视频。', '免费开源，模型用多少付多少。']) assert.ok(before.some((line) => line.startsWith('/index.html') && line.includes(words)), `应当报「${words}」，实际：${before.join(' | ')}`)
+  for (const page of pages) assert.ok(before.some((line) => line.startsWith(page)), `${page} 应当报，实际：${before.join(' | ')}`)
+  // 那天的原句单独留在这里，不靠首页：好写法不红；换成坏写法，从「存一次」那一截中间折断，就报这一句。
+  const line = `<main style="width:240px;font-size:16px">${renderTurns('每次都要重写？存一次，下回打 / 就调出来。')}</main>`
+  const drawn = (display) => turns({ siteDir: fixtureSite(`<style>.turn { display: ${display}; }</style>${line}`), pages: ['/index.html'] })
+  assert.deepEqual(await drawn('inline-block'), [])
+  const split = await drawn('inline')
+  assert.equal(split.length, 1)
+  assert.match(split[0], /「存一次，下回打 \/ 就调出来。」一行放得下却折成 2 行/)
   // 不用现成零件、直接写一段字，照样量得出来；一截本来就比一行长的，照常折。
   const plain = (text) => turns({ siteDir: fixtureSite(`<main><p style="width:200px;font-size:16px">${text}</p></main>`), pages: ['/index.html'] })
   assert.equal((await plain('每次都要重写？存一次，下回就调出来。')).length, 1)
@@ -99,8 +107,13 @@ test('底子·种坏样子 7：大标题带句号，中英日都红；问号、�
 test('底子·种坏样子 8：手机上叠成一列，同一页里有的段居中、有的段靠左（12-31 首页手机版），红；整页都靠左的不红', async () => {
   const mixed = async (page, css) => (await foundationOf(page, css)).filter((line) => line.includes('靠左，同一页'))
   for (const page of ['/index.html', '/en/index.html', '/ja/index.html', '/features.html', '/quickstart.html']) assert.deepEqual(await mixed(page, ''), [])
-  // 去掉断点里跟着居中的那两行，就是改之前的样子：剧本、画面、交片、最后的「免费」四段靠左。
-  assert.equal((await mixed('/index.html', '.reading > .words, .pair > .words { --words: start !important; }')).length, 4)
+  // 去掉断点里跟着居中的那两行，就是改之前的样子：配画面的几段都靠左。
+  // 该红的是哪几段，从页面里数：左字右图的每一段。首页加一段、减一段，这里跟着变。
+  const beside = read('/index.html').split('<section').filter((part) => /class="wrap (?:pair|reading)"/.test(part) && part.includes('class="words"') && part.includes('<figure'))
+    .map((part) => /<h2[^>]*>(.*?)<\/h2>/s.exec(part)[1].replace(/<[^>]+>/g, '').trim().slice(0, 20))
+  assert.ok(beside.length > 1)
+  const red = await mixed('/index.html', '.reading > .words, .pair > .words { --words: start !important; }')
+  assert.deepEqual(red.map((line) => /「(.*?)」/.exec(line)[1]).sort(), beside.sort())
 })
 
 test('字·种坏样子 9：页面自己写字距、粗细、行距、字体，或者写一个没有的名字、把标题那款字拿去别处，各红一条；用名字、照抄上一层的不红', () => {
