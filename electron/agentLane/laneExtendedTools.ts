@@ -8,7 +8,7 @@ import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts'
 import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
 import { laneDecisionFacts, laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
-import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
+import { generateUserDecisionOf, WROTE_INSTEAD_OF_DECIDING } from '../shared/agentLane/generateUserDecision'
 import { stopSentence, type GenerationStop } from '../shared/storyboardRunFacts'
 import type { HandedOverBatchProgress } from '../shared/productionGenerationPresentation'
 import type { CanvasWriteResult } from '../shared/agentCapabilities/canvasWrite'
@@ -204,7 +204,7 @@ function checkedJobAction(result: unknown): LaneToolNextAction | undefined {
  *   · approved   → 钱的那条链已经跑完，任务开跑；
  *   · declined   → 他点了 ×。收回的是**这一次出价**，草稿原样留着（2026-09-22 用户拍板）：
  *                  不要重试、不要替他重新起草，等他说下一步；他要是还想生成，对同一份草稿再 generate；
- *   · redirected → 卡还没答他就打了字。这一次出价收回、草稿留着，那句话就是下一步的输入。
+ *   · redirected → 卡还没答他就打了字。这一次出价收回、草稿留着，那句话是紧跟着的下一条消息，这里不抄。
  *
  * 2026-09-22 之前这里是一条 `isError + STOP`（`user_sees_spend_card`）：回合当场结束，用户点完「生成」
  * 之后没有任何回合接得住结果；而 × 在模型眼里和「工具坏了」是同一个形状，于是它重试、进熔断。
@@ -239,7 +239,7 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   if (decision?.outcome === 'redirected' && decision.shots) {
     const receipt = describeGenerateOutcome(decision.shots)
     return { kind: receipt.kind, ...(receipt.kind === 'job_running' && operationId ? { jobId: operationId } : {}),
-      userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer for the shots he had not decided yet. ${receipt.userSees} Do what he wrote (revise the draft with update_shots if he asked for changes).` }
+      userSees: `${WROTE_INSTEAD_OF_DECIDING} ${receipt.userSees} Do what his message asks: update_shots for changes, generate on this same draft when he wants it made.` }
   }
   if (decision?.outcome === 'approved') {
     return { kind: 'job_running', ...(operationId ? { jobId: operationId, operationId } : {}),
@@ -252,7 +252,7 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
   // 逐镜结局没读回来：卡上可能已经有镜交出去了，不替账本说「没花钱」，也不叫它整批再来一次。
   if (decision?.outcome === 'redirected') {
     return { kind: 'none',
-      userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer for the shots he had not decided yet; that quote was withdrawn and the draft is kept. Nomi could not read back which shots had already been started from the card, so do not say that nothing was generated or that nothing was spent. Do what he wrote (revise the draft with update_shots if he asked for changes). Before calling generate again, read this draft and leave out every shot that is already generating.` }
+      userSees: `${WROTE_INSTEAD_OF_DECIDING} That quote was withdrawn and the draft is kept. Nomi could not read back which shots had already been started from the card, so do not say that nothing was generated or that nothing was spent. Do what his message asks (update_shots for changes). Before calling generate again, read this draft and leave out every shot that is already generating.` }
   }
   if (policyStartedGeneration(result)) return startedGenerationAction(result)
   // 手改是否保留看逐镜编辑回执。点名失去绑定由查址端拒绝，不能从空范围推断。

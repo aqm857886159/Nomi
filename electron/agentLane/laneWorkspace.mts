@@ -238,7 +238,7 @@ export async function openLaneWorkspace(
     if (!untitled) return lanes;
     for (const part of snapshot.parts) {
       if (part.kind !== 'user') continue;
-      const title = conversationTitle(part.text, Boolean(part.attachments?.length));
+      const title = conversationTitle(part.text, Boolean(part.attachments?.length), part.pointed);
       if (title === undefined) continue;
       lanes = lanes.map((lane) => lane === untitled ? { ...lane, title } : lane);
       break;

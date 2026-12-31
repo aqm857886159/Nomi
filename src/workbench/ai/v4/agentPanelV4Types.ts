@@ -21,6 +21,7 @@ import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
 import type { SendCostAmountUnit } from '../../generationCanvas/spend/sendCostFormat'
 import type { PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import type { PointedAsSent } from '../../../../electron/shared/pointedContext'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -291,7 +292,8 @@ export type V4PagerState = Readonly<{ index: number; total: number }>
  */
 export type V4FlowItem = { readonly identity?: string } & (
   // `aboutClipId` = 说这句话时在片子里选着的那一段，气泡最前面写它叫什么。
-  | { kind: 'user'; text: string; chips?: readonly V4Chip[]; aboutClipId?: string }
+  // `pointed`：这句话里指着的几样，发的那一刻各是什么样。片子后来怎么改，标签都照它写。
+  | { kind: 'user'; text: string; chips?: readonly V4Chip[]; aboutClipId?: string; pointed?: PointedAsSent }
   // 一回合**一个**气泡：模型一轮回复在传输上是「一条消息里的若干块」（text / tool-call / text…），
   // 一块一个气泡等于把一个人说的一段话切成三句话（`laneViewModel.mergeAssistantTextPerTurn` 是唯一产地）。
   // `skill` = 这一轮挂着的技能名，印在气泡头上当凭据；缺席 = 这一轮没挂技能，不是「不知道」。
@@ -342,6 +344,8 @@ export type V4FlowItem = { readonly identity?: string } & (
 
 export type QueueRowData = Readonly<{
   title: string
+  /** 已经发出去、还排着的那句：里头指到的东西当时叫什么。 */
+  pointed?: PointedAsSent
   status: 'queued' | 'running' | 'complete' | 'draft'
   /** 行尾动作（插队 / 删 / 立即中断）。 */
   actions?: readonly string[]

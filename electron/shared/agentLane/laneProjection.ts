@@ -27,6 +27,8 @@ export type { LaneSnapshot } from './laneSnapshotTypes.js';
 import { draftInputFromMessage, isLaneInputMessage } from './laneInputMessage.js';
 import type { LaneComposerContext } from './laneDesktopContracts.js';
 import { isCanvasResult } from '../agentContextSnapshot.js';
+import { pointedAsSent } from '../pointedContext.js';
+import { withoutThingUrlsIn } from '../thingLink.js';
 import type { NomiPricingBasis } from './laneModelConfig.js';
 import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE, LANE_LEGACY_TOOLS_NOTE, LANE_RETIRED_TASK_NOTE, laneLegacyFacts } from './laneLegacyNote.js';
 import {
@@ -95,7 +97,7 @@ function pushAssistantParts(
         name: part.name,
         kind: toolKindOf(part.name),
         status: runningToolCallIds.has(part.id) ? 'in_progress' : 'pending',
-        rawInput: part.arguments,
+        rawInput: withoutThingUrlsIn(part.arguments),
       };
       toolIndexById.set(part.id, out.length);
       out.push({ ...identity, kind: 'tool', toolCall });
@@ -371,12 +373,14 @@ export function projectLaneSnapshot(
       const attached = claims?.length
         ? (attachments?.(claims) ?? claims.map(claim => ({ assetId: claim.assetId, version: claim.version })))
         : undefined;
+      const pointed = isLaneInputMessage(message) ? pointedAsSent(message.details.contextSnapshot) : {};
       const target = isLaneInputMessage(message) ? message.details.target : undefined;
       const about = target?.kind === 'timeline' && target.clipIds?.length === 1 ? target.clipIds[0] : undefined;
       parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0,
         kind: 'user', text: isLaneInputMessage(message) ? message.details.displayText ?? message.content : textOf(message.content),
         ...(skillKey ? { skillKey } : {}),
         ...(about ? { aboutClipId: about } : {}),
+        ...(Object.keys(pointed).length ? { pointed } : {}),
         ...(attached?.length ? { attachments: attached } : {}),
         ...(canvasReferences.length ? { canvasReferences } : {}),
         ...(isLaneInputMessage(message) && message.details.storyboardTarget ? { storyboardTarget: message.details.storyboardTarget } : {}),

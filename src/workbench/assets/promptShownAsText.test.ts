@@ -1,5 +1,9 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { encodeMention } from './promptMentions'
+import { spokenRow } from '../ai/v4/useAgentPanelV4Data'
+import { SpokenWords } from '../ai/v4/AgentPanelV4Message'
 import { shotLabel } from '../../../electron/shared/generationShotEnvelope'
 import { promptFirstLine } from '../../../electron/productionRun/productionRunDraftSummary'
 import { shotPresentation } from '../creation/storyboard/shotPresentation'
@@ -15,7 +19,10 @@ it('拿提示词当一行字显示的地方，不露 @[', async () => {
     new Map(),
     null,
   )
+  // 排着队、没发出去的那一行：取字同一处，画的时候引用变成标签。
+  const row = spokenRow({ text: prompt }, '')
   const shown = [
+    renderToStaticMarkup(createElement(SpokenWords, { text: row.title, pointed: row.pointed })),
     rows[0]!.label,
     shotLabel({ role: 'anchor', candidate: { prompt } }),
     promptFirstLine(prompt),

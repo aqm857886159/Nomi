@@ -165,3 +165,4 @@
 - [2026-12-24-canvas-text-blocks](2026-12-24-canvas-text-blocks.md)
 - [2026-12-27-auto-captions](2026-12-27-auto-captions.md)
 - [2026-12-27-return-last-frame](2026-12-27-return-last-frame.md)
+- [2026-12-31-pointed-areas-for-the-assistant](2026-12-31-pointed-areas-for-the-assistant.md)
