@@ -11,5 +11,5 @@
   菜单项 「挪到上一行 Alt+↑」
   菜单项 「挪到下一行 Alt+↓」
   菜单项 「静音」
-  菜单项 「删除 ⌫」
-  菜单项 「删除，留空当 Shift+⌫」
+  菜单项 「删除 Delete / Backspace」
+  菜单项 「删除，留空当 Shift+Delete / Shift+Backspace」

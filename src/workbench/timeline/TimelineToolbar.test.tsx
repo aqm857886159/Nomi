@@ -12,6 +12,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import type { StoryboardDesign } from '../workbenchTypes'
 import { loadTimeline } from './kernel/timelineSavedForm'
 import { TimelineToolbar } from './TimelineToolbar'
+import { timelineKeyLabel } from './timelineShortcuts'
 import type { TimelineClip } from './timelineTypes'
 
 // 工具条照样图：没选中时分割能点、删除灰着、位置不动；中间那一格只说镜头的事；提示里写的键当时真能按。
@@ -129,18 +130,18 @@ describe('选中一段', () => {
   it('镜头：中间什么都不出，再出一版在右边那张卡里；删除说的是真会删掉的那一镜，字幕留着就不提字幕；分割写上 S', () => {
     select('2')
     expect(items()).toEqual(['undo', 'redo', 'split', 'trim-left', 'trim-right', 'delete', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
-    expect(hint('delete')).toBe('删除镜 02（⌫）')
+    expect(hint('delete')).toBe(`删除镜 02（${timelineKeyLabel('delete')}）`)
     expect(hint('split')).toBe('分割镜 02（S）')
   })
 
   it('配乐：删除说的是它的名字', () => {
     select('music')
-    expect(hint('delete')).toBe('删除「雨夜钢琴」（⌫）')
+    expect(hint('delete')).toBe(`删除「雨夜钢琴」（${timelineKeyLabel('delete')}）`)
   })
 
   it('选中的是字幕：删除说的是字幕', () => {
     act(() => useWorkbenchStore.setState({ selectedTimelineClipIds: ['line'] }))
-    expect(hint('delete')).toBe('删除这条字幕（⌫）')
+    expect(hint('delete')).toBe(`删除这条字幕（${timelineKeyLabel('delete')}）`)
     press('delete')
     expect(run).toHaveBeenCalledWith({ type: 'remove-selection' })
   })
