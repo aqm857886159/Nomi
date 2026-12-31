@@ -84,7 +84,7 @@ const GATE_NEXT_STEP = "This gate cannot pick shots: to generate shots again, st
 /** 一镜不剩时的拒绝：每一镜现在怎样、卡外还有哪些、这扇门的下一步。 */
 function nothingLeft(door: GenerationScopeDoor, planShotIds: readonly string[], currentOffer: CurrentOfferFacts): string {
   if (planShotIds.length === 0) return "This draft has no shots yet, so there is nothing to put on a card. Add shots to it first.";
-  const present = (why: string) => `${why} To put shots on a card anyway, call generate again with shotIds naming them; give a shot that is generating another take only if the user asks for one. ${nameableLine(planShotIds)}`;
+  const present = (why: string) => `${why} To put shots on a card anyway, call generate again with shotIds naming them; a shot that already has a result also needs anotherTake: true, and only when the user asks to redo it. ${nameableLine(planShotIds)}`;
   if (currentOffer.kind === "no-current-offer") {
     return door === "present"
       ? present("No shot of this draft is waiting to be offered: every included shot was already sent to generation or removed by the user.")
@@ -178,7 +178,9 @@ export type GenerationScopeIntent =
   /** 任务中心 / 失败通知里的「重试失败的」。 */
   | "retry-failed"
   /** 助手的付费卡交给画布的那几镜。 */
-  | "hand-over";
+  | "hand-over"
+  /** 助手的 `generate`，没写「再出一版」：手里有图的一张不进报价。 */
+  | "agent-offer";
 
 /** 一个候选的中立事实（画布节点、分镜行都翻成这个）。 */
 export type ScopeItemFacts = Readonly<{
@@ -241,12 +243,43 @@ export const SCOPE_INTENT_TABLE: Readonly<Record<GenerationScopeIntent, Readonly
   "anchor-wave": { idleWithResult: "excluded", settledWithResult: "excluded", failedWithResult: "excluded", frozenWithResult: "excluded", expandUngeneratedUpstream: false },
   "retry-failed": { idleWithResult: "excluded", settledWithResult: "excluded", failedWithResult: "checked", frozenWithResult: "follow", expandUngeneratedUpstream: false },
   "hand-over": { idleWithResult: "checked", settledWithResult: "checked", failedWithResult: "checked", frozenWithResult: "follow", expandUngeneratedUpstream: false },
+  "agent-offer": { idleWithResult: "excluded", settledWithResult: "excluded", failedWithResult: "excluded", frozenWithResult: "excluded", expandUngeneratedUpstream: false },
 };
+
+/**
+ * 助手点的这几镜按哪条意图判。有图的能不能再出一张，只看它在这一次调用里写没写「再出一版」：
+ * 全自动档里助手自己排的镜头没有报价卡，点错一镜当场扣钱，不能靠它自己数对哪几镜已经有图。
+ */
+export function agentOfferIntent(anotherTake: unknown): GenerationScopeIntent {
+  return anotherTake === true ? "shot-row" : "agent-offer";
+}
 
 export type ScopeRowReason = "ready" | "failed" | "done" | "generating" | "recoverable" | "unretrieved" | "frozen" | "missing-required";
 
 /** 候选行：checked / unchecked 可勾；disabled 灰着带原因；excluded 不上卡（原因给计数）。 */
 export type ScopeRow = Readonly<{ id: string; state: "checked" | "unchecked" | "disabled" | "excluded"; reason: ScopeRowReason }>;
+
+/** 点了名、这一次没摆上报价的一镜，和它为什么没摆。 */
+export type LeftOutShot = Readonly<{ shotId: string; reason: ScopeRowReason }>;
+
+const HAS_RESULT = "it already has a result. Only if the user asked to redo it, call generate with its id in shotIds and anotherTake: true; the result it has now stays as an earlier version";
+/** 点了名、这一次没摆上的镜：每一种原因是什么、接着能做什么。 */
+const LEFT_OUT_BECAUSE: Readonly<Record<LeftOutShot["reason"], string>> = {
+  done: HAS_RESULT,
+  failed: HAS_RESULT,
+  generating: "it is generating now; wait for it",
+  recoverable: "its request may have reached the provider and is still to be checked; he can check it on its card at no cost. Do not generate it again",
+  unretrieved: "it was generated and paid for but not downloaded yet; he can fetch it on its card at no cost. Do not generate it again",
+  frozen: "he locked it as final; he has to unlock it on its card before it can be redone",
+  "missing-required": "something it needs is missing; fill it in with update_shots first",
+  ready: "it was not included this time",
+};
+
+/** 没摆上的那几镜 → 回执里的一段。结果里的 `leftOut` 逐镜点名，这里只说每一种原因接着怎么办。 */
+export function describeLeftOut(leftOut: readonly LeftOutShot[]): string {
+  const reasons = [...new Set(leftOut.map((entry) => entry.reason))];
+  return `${leftOut.length} of the shots you named ${leftOut.length === 1 ? "was" : "were"} left out: leftOut in the result names each one and why. ${reasons.map((reason) => `${reason}: ${LEFT_OUT_BECAUSE[reason]}.`).join(" ")} Tell the user which shots these are.`;
+}
 
 function scopeRowOf(intent: GenerationScopeIntent, item: ScopeItemFacts): ScopeRow {
   const cells = SCOPE_INTENT_TABLE[intent];
