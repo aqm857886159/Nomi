@@ -37,6 +37,10 @@ const libraryOnlyCss = `
 .launch-video { display: block; max-width: 100%; max-height: 70svh; margin-inline: auto; border-radius: var(--radius-card); }
 .launch-clip { margin: 0; }
 .launch-clip figcaption { margin-top: var(--space-2); text-align: center; font: var(--type-caption); color: var(--fg-secondary); }
+.launch-recipe img { display: block; width: 100%; height: auto; border-radius: var(--radius-card); }
+.launch-recipe .prompt-block { margin: 0; align-self: center; }
+.launch-recipe .prompt-text { padding: var(--space-6) var(--space-3) var(--space-3); margin: 0; }
+.launch-recipe .prompt-block .copy-button { top: var(--space-2); bottom: auto; }
 .launch-links { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .launch-table tbody th { word-break: keep-all; }
 .maker-line { margin-top: var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }

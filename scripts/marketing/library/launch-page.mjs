@@ -5,8 +5,8 @@ import { contentByLocale } from '../content.mjs'
 import { buildMetadata } from '../metadata.mjs'
 import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, renderDocument, renderFaqList, otherLocale } from '../shell.mjs'
-import { copyFor, renderBreadcrumbs, renderDownloadBand } from './common.mjs'
-import { libraryPaths, modelEditorial } from './data.mjs'
+import { copyFor, renderBreadcrumbs, renderDownloadBand, renderPromptBlock } from './common.mjs'
+import { libraryPaths } from './data.mjs'
 import { launchFacts, launchStatus, loadModelSince } from './launches.mjs'
 import { modelCss } from './styles.mjs'
 import { compareEntry, lessonEntry } from '../watch-pages.mjs'
@@ -59,7 +59,7 @@ function references(facts, isZh) {
 const specRows = (facts, isZh) => [
   [isZh ? '时长' : 'Duration', seconds(facts, isZh)],
   [isZh ? '清晰度' : 'Resolution', facts.resolutions.join(' / ')],
-  [isZh ? '画幅' : 'Aspect ratios', facts.aspectRatios.filter((ratio) => ratio !== 'auto' && ratio !== 'adaptive').join(' ')],
+  [isZh ? '画幅' : 'Aspect ratios', facts.aspectRatios.filter((ratio) => ratio !== 'auto' && ratio !== 'adaptive').join(isZh ? '、' : ', ')],
   [isZh ? '能给的素材' : 'Inputs', references(facts, isZh)],
   [isZh ? '声音' : 'Sound', facts.audio ? (isZh ? '自带对白、音效和环境声' : 'Dialogue, effects and ambience') : (isZh ? '无声' : 'Silent')],
 ]
@@ -89,6 +89,34 @@ function resultSection({ sample }, locale) {
   return section('sample', isZh ? '这一条照做了多少' : 'How much of the brief it followed', table(isZh ? ['要它做的', '结果'] : ['Asked', 'Result'], sample.asked.map((item) => [item[locale], resultText(item.result, locale)])))
 }
 
+/** 首帧图 + 当时发出去的提示词原文（两种语言页都放原文，不翻译、不改字）。 */
+function recipeSection({ sample }, locale) {
+  if (!sample.prompt) return ''
+  const isZh = locale === 'zh-CN'
+  const { frame } = sample
+  return section('recipe', isZh ? '这条怎么拍的' : 'How this clip was made', `<div class="pair launch-recipe"><figure class="launch-clip"><img src="${escapeAttr(frame.src)}" alt="${escapeAttr(frame.caption[locale])}" width="${frame.width}" height="${frame.height}" loading="lazy"><figcaption>${escapeText(frame.caption[locale])}</figcaption></figure>${renderPromptBlock(sample.prompt, 'launch-prompt', locale)}</div>`)
+}
+
+// 素材只多不少时说成一句话；从和到都相同的两项合着说。
+function moreInputsLine(facts, previous, isZh) {
+  const names = { image_ref: ['参考图', '张', 'reference images'], video_ref: ['参考视频', '段', 'reference videos'], audio_ref: ['参考音频', '段', 'reference audios'] }
+  const now = facts.references ?? {}
+  const old = previous.facts.references ?? {}
+  if (Boolean(now.first_frame && now.last_frame) !== Boolean(old.first_frame && old.last_frame)) return null
+  const changed = Object.keys(names).filter((key) => now[key] !== old[key])
+  if (!changed.length || changed.some((key) => !(old[key] > 0 && now[key] > old[key]))) return null
+  const groups = new Map()
+  for (const key of changed) groups.set(`${old[key]}:${now[key]}`, [...(groups.get(`${old[key]}:${now[key]}`) ?? []), key])
+  return [...groups.values()].map((keys) => {
+    const [from, to] = [old[keys[0]], now[keys[0]]]
+    const label = keys.map((key) => names[key][isZh ? 0 : 2]).join(isZh ? '和' : ' and ')
+    const each = keys.length > 1
+    if (!isZh) return `${label} from ${from} to ${to}${each ? ' each' : ''}`
+    const unit = names[keys[0]][1]
+    return `${label}${each ? '各' : ''}从 ${from} ${unit}到 ${to} ${unit}`
+  }).join(isZh ? '，' : ', ')
+}
+
 function compareSection(launch, data, facts, price, pricingMap, locale) {
   const isZh = locale === 'zh-CN'
   const previous = data.models.find((model) => model.slug === launch.previous)
@@ -104,9 +132,13 @@ function compareSection(launch, data, facts, price, pricingMap, locale) {
   // 只列不一样的；一样的合成一句话。
   const differs = both.filter(([, value, old]) => value !== old)
   const same = both.filter(([, value, old]) => value === old).map(([label]) => (isZh ? label : label.toLowerCase()))
+  const inputs = differs.length === 1 && differs[0][0] === (isZh ? '能给的素材' : 'Inputs') ? moreInputsLine(facts, previous, isZh) : null
   const sameLine = same.length ? `<p>${escapeText(isZh ? `${same.join('、')}和上一代一样。` : `Unchanged from ${previous.label}: ${same.join(', ')}.`)}</p>` : ''
   const changed = differs.length ? table([isZh ? '项目' : 'Spec', launch.name, previous.label], differs) : ''
-  return section('compare', isZh ? `和上一代 ${previous.label} 差在哪` : `How it differs from ${previous.label}`, `${changed}${sameLine}`)
+  const sentence = inputs && `<p>${escapeText(isZh
+    ? `能给的素材多了，${inputs}；${same.map((label) => label.replace('每秒', '')).join('、')}都一样。`
+    : `It takes more input: ${inputs}. Unchanged: ${same.join(', ')}.`)}</p>`
+  return section('compare', isZh ? `和上一代 ${previous.label} 差在哪` : `How it differs from ${previous.label}`, sentence || `${changed}${sameLine}`)
 }
 
 function howSection(launch, status, locale, keyUrl) {
@@ -131,13 +163,13 @@ export function launchFaqs(launch, status, facts, price, locale) {
   return isZh
     ? [
         { q: `${name} 在哪里能用？`, a: `APIMart 已经上架，有接口文档和公开价，用它的 API Key 调用。${inNomi}` },
-        { q: `${name} 一条多少钱？`, a: `APIMart 公开价每秒 ${money(price.rate)}，10 秒一条预估 ${money(price.rate * 10)}（${price.checkedAt} 查）。${ref}` },
+        { q: `${name} 多少钱？`, a: `APIMart 公开价每秒 ${money(price.rate)}（${price.checkedAt} 查）。${ref}` },
         { q: `Nomi 里现在能用 ${name} 吗？`, a: inNomi },
         { q: `${name} 能拍多长、多清楚？`, a: `单条 ${seconds(facts, true)}，${facts.resolutions.join(' / ')}${facts.audio ? '，带声音' : ''}。` },
       ]
     : [
         { q: `Where can I use ${name}?`, a: `APIMart lists it with API docs and a public price; call it with an APIMart API key. ${inNomi}` },
-        { q: `How much is one ${name} clip?`, a: `APIMart's public price is ${money(price.rate)} per second, so a 10-second clip is an estimated ${money(price.rate * 10)} (checked ${price.checkedAt}).${ref}` },
+        { q: `How much does ${name} cost?`, a: `APIMart's public price is ${money(price.rate)} per second (checked ${price.checkedAt}).${ref}` },
         { q: `Can I use ${name} in Nomi today?`, a: inNomi },
         { q: `How long and how sharp is ${name}?`, a: `${seconds(facts, false)} per clip at ${facts.resolutions.join(' / ')}${facts.audio ? ', with sound' : ''}.` },
       ]
@@ -150,8 +182,6 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
   const price = priceOf(slug, pricingMap)
   const status = launchStatus(slug, data, modelSince)
   const path = localizedPath(locale, libraryPaths.model(slug))
-  const previous = data.models.find((model) => model.slug === launch.previous)
-  const previousHref = previous && launchStatus(previous.slug, data, modelSince).state === 'available' && modelEditorial(previous.slug, isZh ? 'zh-CN' : 'en') ? localizedPath(locale, libraryPaths.model(previous.slug)) : null
   const copy = copyFor(locale)
   const crumbs = [
     { name: copy.crumbHome, path: '/' },
@@ -165,13 +195,13 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
     [isZh ? '谁家的' : 'Made by', launch.maker],
     [isZh ? '能拍什么' : 'What it makes', [seconds(facts, isZh), facts.resolutions.join(' / '), facts.audio ? (isZh ? '带声音' : 'with sound') : null].filter(Boolean).join(isZh ? '，' : ', ')],
     [isZh ? '多少钱' : 'Price', isZh
-      ? `10 秒预估 ${money(price.rate * 10)}（APIMart 每秒 ${money(price.rate)}，${price.checkedAt} 查）`
-      : `est. ${money(price.rate * 10)} for 10 s (APIMart ${money(price.rate)}/s, checked ${price.checkedAt})`],
+      ? `每秒 ${money(price.rate)}（APIMart，${price.checkedAt} 查）`
+      : `${money(price.rate)} per second (APIMart, checked ${price.checkedAt})`],
     [isZh ? 'Nomi 里' : 'In Nomi', statusText(status, isZh)],
   ]
   const actions = [
     status.state === 'available' ? `<a class="button primary" data-download-nomi href="#download-options">${isZh ? '免费下载 Nomi' : 'Download Nomi free'}</a>` : null,
-    status.state !== 'available' && previousHref ? `<a class="button primary" href="${previousHref}">${isZh ? `先看 ${previous.label}` : `See ${previous.label} first`}</a>` : null,
+    launch.sample.prompt ? `<a class="button${status.state === 'available' ? '' : ' primary'}" href="#recipe">${isZh ? '看提示词' : 'See the prompt'}</a>` : null,
     `<a class="button" href="${escapeAttr(launch.sources[0].url)}"${externalAttrs}>${isZh ? '看接口文档' : 'Read the API docs'}</a>`,
   ].filter(Boolean)
   const faqs = launchFaqs(launch, status, facts, price, locale)
@@ -196,6 +226,7 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
     .map((source) => `<a href="${escapeAttr(source.url)}" ${externalAttrs}>${escapeText(source.title[locale])}</a>`)
   const main = [
     hero,
+    recipeSection(launch, locale),
     resultSection(launch, locale),
     section('specs', isZh ? '参数' : 'Specs', table(isZh ? ['项目', name] : ['Spec', name], [...specRows(facts, isZh).filter(([, value]) => value), [isZh ? '查于' : 'Checked', launch.checkedAt]]), '', entryLinks),
     compareSection(launch, data, facts, price, pricingMap, locale),

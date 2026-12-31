@@ -303,7 +303,7 @@ test('30s ad cost breakdown shares single source with calculator, hides internal
 test('新上架页：金额或取价日和价目表对不上就红', () => {
   const pricing = { alpha: { checkedAt: '2026-10-01', rows: [{ apimart: '$0.08' }] } }
   const block = (amount, day) => `<section data-price-launch data-price-model="alpha" data-checked="${day}"><p>${amount}（2026-10-01 查）</p></section>`
-  assert.deepEqual(launchBlockProblems(block('$0.80', '2026-10-01'), pricing), [])
-  assert.equal(launchBlockProblems(block('$0.60', '2026-10-01'), pricing).length, 1)
-  assert.equal(launchBlockProblems(block('$0.80', '2026-09-01'), pricing).length, 1)
+  assert.deepEqual(launchBlockProblems(block('$0.08', '2026-10-01'), pricing), [])
+  assert.equal(launchBlockProblems(block('$0.80', '2026-10-01'), pricing).length, 1)
+  assert.equal(launchBlockProblems(block('$0.08', '2026-09-01'), pricing).length, 1)
 })

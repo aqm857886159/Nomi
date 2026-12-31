@@ -74,12 +74,12 @@ const AMOUNT = /[$¥￥€£]\s?\d+(?:\.\d+)?/g
 const SINGLE_DECIMAL_AMOUNT = /^[$¥￥€£]\d+\.\d$/
 const AT_LEAST_TWO_DECIMALS_AMOUNT = /^[$¥￥€£]\d+\.\d{2,}$/
 
-// 新上架页：首屏与常见问题两节带 data-price-launch。日期跟价目表里这个模型自己的取价日，金额只认它自己的单价和 10 秒价。
+// 新上架页：首屏与常见问题两节带 data-price-launch。日期跟价目表里这个模型自己的取价日，金额只认它自己的每秒单价（不替人加成一条的总价）。
 const LAUNCH_PRICE_BLOCK = /<section\b[^>]*\bdata-price-launch\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
 
 function launchAmounts(slug, pricingMap) {
   const rates = (pricingMap[slug]?.rows ?? []).map((row) => Number(String(row.apimart).slice(1))).filter((rate) => rate > 0)
-  return new Set(rates.flatMap((rate) => [`$${rate.toFixed(2)}`, `$${(rate * 10).toFixed(2)}`]))
+  return new Set(rates.map((rate) => `$${rate.toFixed(2)}`))
 }
 
 export function launchBlockProblems(html, pricingMap = MODEL_PRICING_BY_SLUG) {
@@ -93,7 +93,7 @@ export function launchBlockProblems(html, pricingMap = MODEL_PRICING_BY_SLUG) {
     if (expected && !text.includes(expected)) problems.push(`新上架页价格旁没写取价日 ${expected}`)
     const allowed = launchAmounts(slug, pricingMap)
     for (const [amount] of text.matchAll(AMOUNT)) {
-      if (!allowed.has(amount.replace(/\s/g, ''))) problems.push(`新上架页金额 ${amount} 不是价目表里 ${slug} 的单价或 10 秒价`)
+      if (!allowed.has(amount.replace(/\s/g, ''))) problems.push(`新上架页金额 ${amount} 不是价目表里 ${slug} 的每秒单价`)
     }
   }
   return problems
