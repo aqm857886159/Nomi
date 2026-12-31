@@ -121,7 +121,7 @@ test('标题的字·种坏样子：标题要的那份字里没有它的字，红
   const letters = async (css) => (await measureLayout({ siteDir, pages: [], titlePages: ['/features.html', '/en/features.html', '/ja/features.html'], css })).letters
   assert.deepEqual(await letters(''), [])
   // 小标题的字在 700 那份里，改去要 600 那份，就是漏切的样子。
-  const red = await letters('h3.t-title { font-weight: 600 !important; }')
+  const red = await letters('h3.t-title { font-weight: 600 !important; } @font-face { font-family: "后备"; src: local("这台电脑没装的字"); }')
   for (const page of ['/features.html', '/ja/features.html']) assert.equal(red.filter((line) => line.startsWith(`${page}：`)).length, 4, red.join(' | '))
 })
 

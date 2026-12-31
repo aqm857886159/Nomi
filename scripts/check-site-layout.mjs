@@ -119,9 +119,10 @@ function markTitleText() {
 }
 
 /** 记过号的字，问浏览器是哪款字画的：自带以外的比本来就可以的多，就是漏带了字。
- *  日文技能页打开后才取一段中文原文插进来，那一段自带的字还在路上：红了就等字到齐再问，三回还红才算。哪份字下不来，这里直接停。 */
+ *  日文技能页打开后才取一段中文原文插进来，那一段自带的字还在路上：红了就等字到齐再问，三回还红才算。
+ *  哪份字拿不到也接着问：标题的那份拿不到，字就是电脑自带的画的，自然会红；后备字这台电脑没装，不关标题的事。 */
 async function strayTitleText(tab, cdp, page, again = 2) {
-  await tab.evaluate(() => Promise.all([...document.fonts].map((font) => font.load())).then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))))
+  await tab.evaluate(() => Promise.allSettled([...document.fonts].map((font) => font.load())).then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))))
   await tab.evaluate(markTitleText)
   const { root } = await cdp.send('DOM.getDocument', { depth: 0 })
   const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-title-text]' })
