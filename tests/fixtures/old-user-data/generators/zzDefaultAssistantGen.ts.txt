@@ -1,0 +1,3 @@
+import { it } from "vitest";
+import { ensureBuiltinModelSeeds } from "./electron/catalog/catalogStore";
+it("gen 0.25.2 fresh catalog", () => { ensureBuiltinModelSeeds(); });
