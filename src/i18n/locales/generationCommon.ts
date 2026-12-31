@@ -517,7 +517,6 @@ export const zhGenerationCommon = {
         hintBesideQuote: '原样重试多半还会被拒。原话说的能改就改，不能改就换个模型或反馈给我们。',
         hintNoDetail: '服务商没给出可读的原因，原样重试多半还会被拒。换个模型，或点「反馈问题」把详情发给我们。',
       },
-      cannotContinue: { reason: '这个模型这会儿接不上前一句', hint: '换一个模型，再说一次。' },
       contextLengthExceeded: {
         reason: '输入内容超过了模型上下文上限',
         hint: '这次发送的提示词或对话上下文太长，模型一次装不下。请缩短输入内容、开一个新对话，或换一个上下文窗口更大的模型。',
@@ -2779,7 +2778,6 @@ export const enGenerationCommon = {
         hintBesideQuote: "Retrying as is will likely fail again. If you can't fix what the message asks, switch models or report it to us.",
         hintNoDetail: 'The provider gave no readable reason; retrying as is will likely fail again. Switch models, or use Report Issue to send us the details.',
       },
-      cannotContinue: { reason: 'This model can’t pick up where the chat left off right now', hint: 'Switch to another model and say it again.' },
       contextLengthExceeded: {
         reason: 'Input exceeds the model’s context limit',
         hint: 'The prompt or conversation context is too long for this model. Shorten the input, start a new conversation, or choose a model with a larger context window.',
