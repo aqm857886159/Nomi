@@ -12,6 +12,7 @@
  *
  * 复用唯一真相源 useNomiRichTextEditor。本组件只渲染 body，节点选中/拖动/缩放由 BaseGenerationNode 提供。
  */
+import { useGenerationNodeActivity } from '../../components/canvasProductionScope'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconGripVertical } from '@tabler/icons-react'
@@ -157,7 +158,8 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
 
   const showPlaceholder = !unread && isDocEmpty(node.contentJson)
   const presetBlocks = useTextPresetBlocks(node.id)
-  const running = node.status === 'queued' || node.status === 'running'
+  const { busy: running, queued } = useGenerationNodeActivity(node)
+  const runningLabel = queued ? t('generationCommon.observability.progress.queued') : t('generationCommon.textProcess.running')
   const splitCount = node.meta?.textGenPreset === 'split' && !running ? countSplitItems(node.contentJson) : null
   const bodyText = React.useMemo(() => (showPlaceholder ? '' : docToPlainText(node.contentJson)), [node.contentJson, showPlaceholder])
   const writing = pendingWriting(node)
@@ -289,8 +291,8 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
             {footer === 'running' ? (
               <>
                 <span className="inline-flex items-center gap-1.5">
-                  <NomiLoadingMark size={12} label={t('generationCommon.textProcess.running')} />
-                  {t('generationCommon.textProcess.running')}
+                  <NomiLoadingMark size={12} label={runningLabel} />
+                  {runningLabel}
                 </span>
                 {/* 停止只在这次运行声明了停的路时出现（文本运行从排队起就有，开始保存时收回），和画布遮罩、任务中心读同一个 taskCancelRoute。 */}
                 {taskCancelRoute(node) ? <button

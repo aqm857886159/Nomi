@@ -138,6 +138,15 @@ export function isStoryboardPlaced(rows: readonly StoryboardRowRuntime[], cards:
     cards.every(({ anchor, node }) => anchor.carrier === 'text' || anchor.referenceUrl || anchor.referenceSourceNodeId || node)
 }
 
+/** 这一批落在画布上的全部卡：镜头、首帧、各张画面、角色和场景。 */
+export function storyboardBatchCards(rows: readonly StoryboardRowRuntime[], cards: readonly AnchorCardRuntime[]): string[] {
+  const ids = [
+    ...rows.flatMap(({ exec }) => [exec.node?.id, exec.keyframeNode?.id, ...Object.values(exec.frameStates ?? {}).map((frame) => frame.nodeId)]),
+    ...cards.map((card) => card.node?.id),
+  ]
+  return [...new Set(ids.filter((id): id is string => Boolean(id)))]
+}
+
 function hasKeyframe(shot: PlanShot): boolean {
   return hasOpeningGeneratedFrame(shot)
 }

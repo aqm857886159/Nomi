@@ -88,6 +88,7 @@ export type ShotRowExec = {
   locked: boolean
   /** 这一行忙着的那几步全在排队、还没有一步在跑（`status` 仍是 `generating`）。 */
   queued?: boolean
+  queuedNodeId?: string
 }
 
 function isNodeFailed(node: GenerationCanvasNode | null): boolean {
@@ -207,6 +208,8 @@ export function deriveShotRowExec(input: {
   const generating = isGenerationNodeBusy(node ?? undefined) || Boolean(activeFrameNode)
   const activeNodes = [node, keyframeNode, ...includedFrameNodes].filter((each): each is GenerationCanvasNode => Boolean(each) && isGenerationNodeBusy(each ?? undefined))
   const queued = activeNodes.length > 0 && activeNodes.every(isGenerationNodeQueued)
+  // 画面排在视频前面发，挪队时先挪还没出的画面。
+  const queuedNodeId = queued ? (activeNodes.find((each) => each !== node) ?? activeNodes[0])!.id : undefined
   const failedNode = isNodeFailed(node) ? node : failedFrameNode
   const recoverableNode = isNodeRecoverable(node) ? node : recoverableFrameNode
   const done = Boolean(node && hasUsableResult(node))
@@ -249,7 +252,7 @@ export function deriveShotRowExec(input: {
     progressMessage: activeProgress?.message || null,
     errorMessage: failedNode?.error || null,
     locked,
-    ...(queued ? { queued } : {}),
+    ...(queued ? { queued, queuedNodeId } : {}),
   }
 }
 

@@ -393,7 +393,7 @@ export function NodePointer({
       return
     }
     if (!locatable) return
-    void revealNodeFromChat({ nodeId: subject.nodeId, label: model.shotText ?? model.name })
+    void revealNodeFromChat({ nodeId: subject.nodeId, label: model.shotText ?? model.name, select: false })
   }
   const lit = hover.hot && locatable && !overflow
   const common = {

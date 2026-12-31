@@ -228,7 +228,12 @@ export function buildCapabilityIndex({
 function requireConcepts(root) {
   const registry = loadConceptRegistry(root)
   if (!registry) throw new Error(`概念登记目录不存在：${CONCEPT_OWNERS_DIR}/`)
-  return registry.concepts
+  // 登记没更新不拦，所以念之前先核：主人的文件或名字已经不在了，就不拿它指路。
+  const alive = ({ owner }) => {
+    const file = path.join(root, owner.path)
+    return fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes(owner.symbol)
+  }
+  return registry.concepts.filter(alive)
 }
 
 export function loadRegistries(root) {
