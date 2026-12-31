@@ -290,7 +290,7 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     id: 'J03-reference-generation',
     title: Object.freeze({ 'zh-CN': '连参考图生成', en: 'Generate with a reference image' }),
     states: Object.freeze([
-      { id: 'reference-connected', kind: 'user', visibleText: ['generationCommon.parameters.referencesAria'], actions: ['拖线连参考', '@ 引用素材', '断开'], owner: 'src/workbench/generationCanvas/runner/referenceSlots.ts#assignEdgeToSlot', deadline: USER },
+      { id: 'reference-connected', kind: 'user', visibleText: ['generationCommon.parameters.referencesAria'], actions: ['拖线连参考', '@ 引用素材', '断开'], owner: 'src/workbench/generationCanvas/runner/referencePlacementCore.ts#assignEdgeToSlot', deadline: USER },
       { id: 'uploading-reference', kind: 'system', visibleText: ['generationCommon.observability.progress.submitting'], actions: [], owner: 'electron/catalog/assetLocalization.ts#resolveAssetIngestionWithFallback', deadline: { ref: PHASE, key: 'requesting' } },
       { id: 'agent-card-waiting', kind: 'user', visibleText: ['agentPanelV4.spendCard.generate'], actions: ['点对话里那一行到节点上看参考 / 改参数', '生成', '取消'], owner: 'src/workbench/ai/v4/agentPanelSpendCard.ts#projectSpendCard', deadline: USER },
       { id: 'generating', kind: 'system', visibleText: ['generationCommon.observability.progress.generating'], actions: ['停止（这次运行声明了停的路才有：ComfyUI、本机任务；只能轮询的云端没有）'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'generating' } },

@@ -11,7 +11,7 @@ import { resolveGenerationReferences } from '../runner/generationReferenceResolv
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { resolveReferenceRowSlots } from './controls/referenceRowSlots'
 import { resolveNodeAssetSlotValues } from './controls/nodeAssetSlotValues'
-import { linkedFrameCells } from './LinkedFrameTile'
+import { linkedFrameCells } from './linkedFrameCells'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
