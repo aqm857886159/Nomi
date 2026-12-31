@@ -3,7 +3,6 @@ import type { Usage } from '@earendil-works/pi-ai';
 import { LOCAL_TEXT_VENDOR_KEY } from '../localRuntime/localTextVendorSeed.js';
 import { PI_CONTEXT_OVERFLOW_MESSAGE } from '../shared/agentLane/laneAssistantFault.js';
 import type { LaneMetric } from '../shared/agentLane/laneContracts.js';
-import type { LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import { editedSummaryTarget, usageReported } from '../shared/agentLane/laneProjection.js';
 import { isTurnInput, runBasis, runsFor } from './laneTrace.mjs';
 import type { LaneEntryIndex } from './laneSessionEntries.mjs';
