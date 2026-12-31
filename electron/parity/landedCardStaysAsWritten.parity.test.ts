@@ -77,6 +77,7 @@ import { nodeMadeWith } from "../../src/workbench/generationCanvas/spend/nodeMad
 import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { nodePointerSummaryFacts } from "../../src/workbench/ai/pointer/nodePointerFace";
+import { selectFilmOffer } from "../../src/workbench/ai/v4/remakeSpendCard";
 
 const NOW = "2026-12-31T00:00:00.000Z";
 const text = { id: "text", intent: "text", vendorTerm: "Text to video", hint: "", promptRequired: true, transportTaskKind: "text_to_video", slots: [], params: [] };
@@ -233,6 +234,22 @@ describe("落卡一次写全：画布露面不再改记下的东西", () => {
     // 聊天里的花钱卡、指向元素的摘要、重拍卡读的是这一份。
     expect(nodePointerSummaryFacts(nodeOf("old"), "").resolution).toBe("720p");
     expect(nodeOf("old").meta).toEqual(meta);
+    // 重拍卡拿「拍那一条时发的」比「现在会发的」：同样发 720p 就不算换了。
+    const taken = { ...nodeOf("old"), status: "success" as const, shotIndex: 1, meta: { ...meta, archetype: { id: "seedance-2-apimart", modeId: "t2v" }, learnedFrom: { tableNodeId: "table", rowIds: [] } },
+      result: { id: "take", type: "video" as const, url: "nomi-local://take.mp4", createdAt: 1, provenance: { timestamp: 1, params: { extras: card.request.extras } } } };
+    expect(selectFilmOffer(["old"], [taken], [])?.shots.old).toMatchObject({ again: true, switched: false });
+    // 挂着参考图时方式跟着变，印的和发的还是同一个。
+    canvas().restoreSnapshot({
+      nodes: [
+        { id: "ref", kind: "image", title: "参考", prompt: "", position: { x: 0, y: 0 }, status: "success", result: { id: "r", type: "image", url: "https://picked.test/ref.png", createdAt: 1 } },
+        { id: "old", kind: "video", title: "老卡", prompt: "雨夜的街口", position: { x: 400, y: 0 }, meta: structuredClone(meta) },
+      ],
+      edges: [{ id: "e", source: "ref", target: "old", mode: "reference" }], groups: [],
+    });
+    await show("old");
+    const withReference = await seen("old", option, "video");
+    expect((withReference.sent as { body: Record<string, unknown> }).body).toMatchObject({ resolution: "720p" });
+    expect(nodePointerSummaryFacts(nodeOf("old"), "").resolution).toBe("720p");
   }, 60_000);
 
   let withVariants = 0;

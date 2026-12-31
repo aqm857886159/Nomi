@@ -166,7 +166,7 @@ export function isPortraitAspect(aspect: string | null): boolean {
 
 /**
  * 摘要要的四样事实，从节点现读（指向元素自己的摘要行、组下方那一行、付费卡的合计摘要都读这一份）：
- * 模型显示名由调用方给（`useModelLabels`，目录异步），其余三样读节点 meta。不存、不缓存。
+ * 模型显示名由调用方给（`useModelLabels`，目录异步），比例和时长读节点 meta，清晰度是发出去的那个（`sentResolutionOfNode`）。不存、不缓存。
  */
 export function nodePointerSummaryFacts(node: GenerationCanvasNode | undefined, modelLabel: string): NodePointerSummaryInput & Readonly<{ durationSec: number | null }> {
   const geometry = ASPECT_RATIO_META_KEYS.map(key => readAspectRatioGeometry(node?.meta?.[key])).find(size => size !== null)
