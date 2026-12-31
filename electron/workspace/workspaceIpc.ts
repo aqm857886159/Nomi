@@ -5,14 +5,15 @@ import { isDeepStrictEqual } from "node:util";
 import { hasWorkspaceManifest } from "./workspaceManifest";
 import type { WorkspaceRelocation } from "./workspaceSyncBaseline";
 import { findAppOwnedLocation, isPathInside } from "./workspaceLocationPolicy";
-import type { MessageBoxOptions, SaveDialogOptions } from "electron";
+import { shell, type MessageBoxOptions, type SaveDialogOptions } from "electron";
 import type { DesktopTranslationKey } from "../desktopStrings";
-import type { RecoveryInspection, RecoveryItem, RegistrationInspection } from "./workspaceRegistryRecovery";
+import type { RecoveryInspection, RecoveryItem, RegistrationInspection, RegistrationRefusal } from "./workspaceRegistryRecovery";
 import { projectLocationRejectedError } from "../shared/contracts/projectLocation";
 import { desktopT } from "../i18n";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { listRegisteredWorkspaceRoots } from "./workspaceRegistry";
 import { inspectProjectsSyncBatch } from "./workspaceSyncIpc";
+import { canvasReadSurfaceRuntime } from "../capabilityCore/canvasReadSurfaceRuntime";
 
 export type WorkspaceFolderSelection =
   | { canceled: true }
@@ -223,10 +224,14 @@ export async function openWorkspaceFolder(payload: WorkspaceOpenFolderPayload, d
       return { canceled: true };
     };
     if (choice.status === "blocked" && choice.copyError) throw choice.copyError;
+    if (choice.status === "blocked" && choice.refusal && registration.refused) {
+      await registration.refused(choice.refusal);
+      return { canceled: true };
+    }
     if (choice.status === "unavailable" || choice.status === "blocked") return reject(choice.status);
     if (choice.status === "candidate") {
       if (payload.initialize || choice.item.rootPath !== rootPath || choice.item.state !== "add") return reject("blocked");
-      const isSafe = () => registration.isSafe(choice.relocation);
+      const isSafe = () => registration.isSafe(choice);
       if (!isSafe()) return reject("busy");
       if (!await registration.confirm(choice.item)) return { canceled: true };
       if (!isSafe() || !assessWorkspaceFolderSafety(rootPath, { homedir: deps.homedir }).ok) return reject("changed");
@@ -279,8 +284,9 @@ type RecoveryDialogs = {
 type RegistrationChoice = {
   prepare: (rootPath: string) => Promise<RegistrationInspection>;
   confirm: (item: RecoveryItem) => Promise<boolean>;
-  isSafe: (move?: WorkspaceRelocation) => boolean;
+  isSafe: (choice: Extract<RegistrationInspection, { status: "candidate" }>) => boolean;
   notify?: (message: string) => Promise<unknown>;
+  refused?: (refusal: RegistrationRefusal) => Promise<unknown>;
 };
 
 type PickerOwner = { isDestroyed(): boolean; readonly mainFrame: object };
@@ -290,11 +296,24 @@ type PickerIntent = { root?: string; phase: "picking" | "open" | "initialize" | 
 export function createWorkspacePicker(input: {
   dialog: Pick<RecoveryDialogs, "showMessageBox" | "showOpenDialog">;
   prepare: RegistrationChoice["prepare"];
-  isSafe: RegistrationChoice["isSafe"];
+  /** 换位置前问：有没有活在跑、这次开过项目没有。 */
+  isSafe: (move?: WorkspaceRelocation) => boolean;
   createProject: WorkspaceProjectCreator;
+  openPath?: (folder: string) => Promise<unknown>;
 }) {
   const picks = new WeakMap<object, PickerIntent>();
-  const { dialog } = input;
+  const { dialog, openPath = (folder: string) => shell.openPath(folder) } = input;
+  // 这次运行里打开过哪些、当时在哪个文件夹：还在取的片子会接着往那里写。那里还在，重开之前就不能把同一个工程换到别处。
+  const opened = new Map<string, string>();
+  canvasReadSurfaceRuntime.subscribeCommittedProject(project => {
+    if (!project) return;
+    try { opened.set(project.projectId, listRegisteredWorkspaceRoots(getSettingsRoot()).get(project.projectId) ?? ""); }
+    catch { /* 登记表这一刻读不了，不能连累他打开项目 */ }
+  });
+  const heldElsewhere = ({ id, rootPath }: RecoveryItem) => {
+    const root = opened.get(id);
+    return Boolean(root) && path.relative(root!, rootPath) !== "" && fs.existsSync(root!);
+  };
   return {
     async select(owner: PickerOwner): Promise<WorkspaceFolderSelection> {
       const frame = owner.mainFrame;
@@ -325,9 +344,11 @@ export function createWorkspacePicker(input: {
             const choice = await input.prepare(root);
             return current() ? choice : { status: "blocked" };
           },
-          isSafe: move => current() && input.isSafe(move),
+          // 库里没有它：只多写一行，不问别的项目忙不忙。库里有、换个位置：全问。
+          isSafe: ({ item, relocation }) => current() && (item.previousRoot === undefined ? !heldElsewhere(item) : input.isSafe(relocation)),
           confirm: async (item) => await ask(dialog, recoveryText("register"), describeLocation(item), [recoveryText("only")]) === 1,
           notify: (message) => notice(dialog, message),
+          refused: (refusal) => explainRefusal(dialog, refusal, openPath),
         },
         confirmInitialize: async (rootPath) =>
           await ask(dialog, desktopT("workspace.initializeTitle"), desktopT("workspace.initializeDetail", { path: rootPath }), [desktopT("common.initialize")]) === 1
@@ -352,13 +373,29 @@ function notice(dialog: Pick<RecoveryDialogs, "showMessageBox">, message: string
   return dialog.showMessageBox({ type: "info", message, detail, buttons: [recoveryText("ok")], defaultId: 0, cancelId: 0 });
 }
 
+const plain = (value: string) => value.replace(/[\r\n\u202a-\u202e\u2066-\u2069]/gu, " ");
+
+/** 说清为什么没加进来：和库里哪个是同一个、它在哪；或所选文件夹里哪个文件缺了、坏了，并直接带他去看。 */
+async function explainRefusal(
+  dialog: Pick<RecoveryDialogs, "showMessageBox">, { reason, name, rootPath }: RegistrationRefusal, openPath: (folder: string) => Promise<unknown>,
+) {
+  const clash = reason === "same-project" || reason === "same-project-gone" || reason === "same-project-offline";
+  const args = { name: plain(name), path: plain(rootPath) };
+  // .nomi 在访达里默认看不见，直接打开它，他才看得到说的是哪个文件。
+  const target = clash ? undefined : [path.join(rootPath, ".nomi"), rootPath].find(folder => fs.existsSync(folder));
+  const { response } = await dialog.showMessageBox({
+    type: "info", message: recoveryText(clash ? "inLibrary" : "notAdded", args), detail: recoveryText(reason, args),
+    buttons: [recoveryText("ok"), ...(target ? [desktopT("workspace.openButton")] : [])], defaultId: 0, cancelId: 0, noLink: true,
+  });
+  if (target && response === 1) await openPath(target);
+}
+
 function describeLocation(item: RecoveryItem): string {
   const source = item.source === "unknown" ? "unknownSource" : item.source;
   const state = item.state === "blocked" ? "blockedItem" : item.state;
-  const plain = (value: string) => value.replace(/[\r\n\u202a-\u202e\u2066-\u2069]/gu, " ");
   const label = [recoveryText(state), recoveryText(source), plain(item.name)].filter(Boolean).join(" · ");
   const before = item.previousRoot && item.previousRoot !== item.rootPath ? [plain(item.previousRoot) + " →"] : [];
-  return [label, ...before, plain(item.rootPath)].join("\n");
+  return [label, ...before, plain(item.rootPath), ...(item.differs ? ["", recoveryText("differs")] : [])].join("\n");
 }
 
 // 只接受主目录同卷的普通本地目录。拒绝 UNC、已知云盘和中途改道；归档目标的排他创建归位置主人。
