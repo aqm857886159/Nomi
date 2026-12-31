@@ -66,8 +66,8 @@ export function projectGlance(
   const opened = activeStoryboardId && written.has(activeStoryboardId) ? activeStoryboardId : undefined
   // 有好几份分镜、又没开着哪一份：数最后放上画布的那份。
   const latest = [...nodes].reverse().find((node) => typeof node.meta?.storyboardDesignId === 'string')?.meta?.storyboardDesignId
-  const open = planStoryboardTimeline(nodes, edges, { storyboardDesignId: opened })
-  const plan = open.scopeError ? planStoryboardTimeline(nodes, edges, { storyboardDesignId: String(latest) }) : open
+  const open = planStoryboardTimeline(nodes, edges, source, { storyboardDesignId: opened })
+  const plan = open.scopeError ? planStoryboardTimeline(nodes, edges, source, { storyboardDesignId: String(latest) }) : open
   const onTimeline = new Set(timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.sourceNodeId)))
 
   const cells = [

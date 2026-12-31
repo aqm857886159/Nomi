@@ -24,4 +24,4 @@
 - **已自动接管**：`pnpm run test` 走 `scripts/vitest-fair-share.mjs`。它把自己登记到跨 worktree 共享的注册表，数一下还活着的同类，按 `floor(核数/并发数)` 传 `--maxWorkers`。**独占时不传任何 flag**，vitest 默认原样保留（CI 单跑与本地独占零行为变化）。
 - **残留限制（知道就行，不是 bug）**：已经在跑的那个不会被打断，仍按它启动时的宽度跑；**让路的是后来者**。同批启动（400ms 沉淀窗口内）的能互相看见并均分。
 - **判红灯前的两个数**：`uptime` 的 load、`top -l 1 -n 0 | grep "CPU usage"` 的 `sys%`。这两个数不正常时，超时类红灯不作数。
-- 与 [[flaky-test-check-other-worktrees-first]] 的分工：那条讲「先查别的 worktree 有没有在跑」，本条讲**为什么**会互相拖垮、以及现在由谁自动兜住。反复超时（≥2 次）仍要按 [[repeated-timeout-means-check-the-assertion]] 转去怀疑断言本身。
+- 与 [[flaky-test-check-other-worktrees-first]] 的分工：那条讲「先查别的 worktree 有没有在跑」，本条讲**为什么**会互相拖垮、以及现在由谁自动兜住。反复超时（≥2 次）就转去怀疑断言本身。
