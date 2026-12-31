@@ -86,6 +86,8 @@ export function sourcePathsForRoute(route, repoRoot = root) {
       `marketing/content/models/${slug}.${editorialLocale}.md`,
       `marketing/content/works/${slug}.json`,
       `marketing/content/clips/${slug}.json`,
+      `marketing/content/launches/${slug}.json`,
+      'scripts/marketing/library/launch-page.mjs',
       'marketing/content/benchmarks',
       'marketing/content/prices',
       'scripts/marketing/library/models-pages.mjs',

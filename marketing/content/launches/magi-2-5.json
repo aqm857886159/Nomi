@@ -1,0 +1,34 @@
+{
+  "slug": "magi-2-5",
+  "name": "MAGI-2.5",
+  "maker": "Sand AI",
+  "kind": "video",
+  "checkedAt": "2026-12-31",
+  "previous": "magi-2",
+  "specs": {
+    "resolutions": ["1080p"],
+    "durationSeconds": { "min": 4, "max": 30 },
+    "aspectRatios": ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+    "references": { "first_frame": 1, "last_frame": 1, "image_ref": 50, "video_ref": 10, "audio_ref": 10 },
+    "audio": true
+  },
+  "sample": {
+    "title": { "zh-CN": "给虚构护手霜「岚芽」拍一条 15 秒竖屏广告", "en": "A 15-second vertical ad for Lanya, a made-up hand cream" },
+    "clip": null,
+    "asked": [
+      { "zh-CN": "出镜人挤一点、抹开、接着敲键盘", "en": "The presenter squeezes some out, rubs it in, then types" },
+      { "zh-CN": "对镜头说「擦完打字，一点都不黏。」", "en": "Says to camera, in Chinese, that typing right after feels not sticky at all" },
+      { "zh-CN": "管身上的「岚芽」「乳木果护手霜 30g」照原样读得清", "en": "The Chinese lettering on the tube stays exact and readable" },
+      { "zh-CN": "结尾一行大字「试一支」，停至少两秒", "en": "Ends on large Chinese text, \"try a tube\", held for two seconds or more" },
+      { "zh-CN": "画面米白和浅绿为主，不说疗效，不出现别的品牌", "en": "Off-white and pale green, no health claims, no other brands" }
+    ]
+  },
+  "timeline": [
+    { "date": "2026-12-28", "zh-CN": "第三方平台 Higgsfield 发文上线 MAGI-2.5", "en": "Higgsfield, a third-party platform, announced MAGI-2.5", "url": "https://higgsfield.ai/blog/magi-2-5-on-higgsfield" },
+    { "date": "2026-12-31", "zh-CN": "查到 APIMart 已有接口文档和公开价", "en": "APIMart API docs and public price confirmed", "url": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation" }
+  ],
+  "sources": [
+    { "title": { "zh-CN": "APIMart 接口文档（MAGI-2.5）", "en": "APIMart API reference (MAGI-2.5)" }, "url": "https://docs.apimart.ai/en/api-reference/videos/magi-2.5/generation" },
+    { "title": { "zh-CN": "APIMart 模型价格页", "en": "APIMart model price page" }, "url": "https://apimart.ai/zh/model/magi-2-5" }
+  ]
+}

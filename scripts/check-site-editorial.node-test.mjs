@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findEditorialProblems } from './check-site-editorial.mjs'
 import { SECTION_HEADINGS } from './marketing/library/editorial.mjs'
+import { launchStatus, validateLaunches } from './marketing/library/launches.mjs'
 
 const today = new Date('2026-10-01T12:00:00Z')
 const vendor = { key: 'kie', name: 'Kie.ai', authType: 'bearer' }
@@ -278,4 +279,18 @@ test('red: offline editorial check rejects placeholder hosts (example.com/org/ne
     }))
     only(badEval, /alpha\.en\.md: evaluation\[0\]\.url.*占位地址.*官方出处/)
   }
+})
+
+test('新上架：能不能用从目录和发版记录算，没带它的版本不说能用', () => {
+  const listed = { releasedVersion: '0.2.0', models: [model('alpha')] }
+  assert.equal(launchStatus('alpha', { ...listed, models: [] }, {}).state, 'none')
+  assert.equal(launchStatus('alpha', listed, {}).state, 'next')
+  assert.equal(launchStatus('alpha', listed, { alpha: '0.3.0' }).state, 'next')
+  assert.deepEqual(launchStatus('alpha', listed, { alpha: '0.2.0' }), { state: 'available', since: '0.2.0' })
+})
+
+test('新上架：手填状态、没有价、进了目录还留着抄来的参数，都红', () => {
+  const launch = { slug: 'alpha', specs: {}, status: 'available' }
+  const problems = validateLaunches({ launches: [launch], data: { models: [model('alpha')] }, pricingMap: {}, hasEditorial: () => false })
+  assert.equal(problems.length, 3, problems.join('\n'))
 })

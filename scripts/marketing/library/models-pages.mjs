@@ -15,6 +15,8 @@ import { resolveModelEvaluations } from './benchmarks.mjs'
 import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderCardGrid, renderDownloadBand, renderJump, renderLibraryHero } from './common.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
+import { launchCard, renderLaunchPage } from './launch-page.mjs'
+import { launchStatus, listLaunches, loadModelSince } from './launches.mjs'
 import { renderMarkdown } from './markdown.mjs'
 import { renderScoresSection } from './model-charts.mjs'
 import {
@@ -172,6 +174,14 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const count = (kind) => byKind.find((group) => group.kind === kind)?.items.length ?? 0
   const path = localizedPath(locale, libraryPaths.models)
   const crumbs = [{ name: copy.crumbHome, path: '/' }, { name: copy.models.name, path: libraryPaths.models }]
+  const modelSince = loadModelSince()
+  const launches = listLaunches()
+  const launchSection = launches.length ? `<section class="block" id="new" aria-labelledby="new-title">
+  <div class="wrap">
+    <div class="section-head"><h2 id="new-title">${{ 'zh-CN': '刚上架', en: 'Just launched', ja: '新着' }[locale]}</h2></div>
+    ${renderCardGrid(launches.map((launch) => launchCard(launch, launchStatus(launch.slug, data, modelSince), locale)))}
+  </div>
+</section>` : ''
   const sections = byKind.map(({ kind, items }) => `<section class="block" id="${kind}" aria-labelledby="${kind}-title">
   <div class="wrap">
     <div class="section-head"><h2 id="${kind}-title">${escapeText(copy.models.sections[kind])}</h2></div>
@@ -190,6 +200,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
       crumbs,
       locale,
     }),
+    launchSection,
     sections,
     renderDownloadBand(locale),
   ].join('\n')
@@ -393,6 +404,10 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 export function modelPages(data) {
   const withEditorial = publicModels(data).filter((model) => modelEditorial(model.slug, 'zh-CN') && modelEditorial(model.slug, 'en'))
   return [
+    ...listLaunches().map((launch) => ({
+      render: (locale, facts) => renderLaunchPage(locale, facts, data, launch),
+      output: { 'zh-CN': `marketing/models/${launch.slug}.html`, en: `marketing/en/models/${launch.slug}.html` },
+    })),
     { render: (locale, facts) => renderModelIndex(locale, facts, data), output: { 'zh-CN': 'marketing/models.html', en: 'marketing/en/models.html' } },
     {
       render: (locale, facts) => renderModelComparePage(locale, facts, data, { modelName, apiVendors, resolutionsOf, durationValues }),

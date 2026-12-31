@@ -1,0 +1,220 @@
+// 新上架页：模型刚出、还没人写完整介绍时的那一页。记录与状态判定见 launches.mjs。
+// 第一屏四行各答一件事：谁家的、能拍什么、多少钱（带取价日）、Nomi 里能不能用。
+// 金额只出现在带 data-price-launch 的两节里（首屏、常见问题），由 check-site-pricing 对价目表。
+import { contentByLocale } from '../content.mjs'
+import { buildMetadata } from '../metadata.mjs'
+import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
+import { escapeAttr, escapeText, externalAttrs, localizedPath, renderDocument, renderFaqList, otherLocale } from '../shell.mjs'
+import { copyFor, renderBreadcrumbs, renderDownloadBand } from './common.mjs'
+import { libraryPaths, modelEditorial } from './data.mjs'
+import { launchFacts, launchStatus, loadModelSince } from './launches.mjs'
+import { modelCss } from './styles.mjs'
+import { compareEntry, lessonEntry } from '../watch-pages.mjs'
+
+const money = (value) => `$${value.toFixed(2)}`
+
+function priceOf(slug, pricingMap) {
+  const entry = pricingMap[slug]
+  const rateOf = (row) => Number(row.apimart.slice(1))
+  const output = entry.rows.find((row) => !row.id.endsWith('-ref-video'))
+  const ref = entry.rows.find((row) => row.id.endsWith('-ref-video'))
+  return { checkedAt: entry.checkedAt, page: entry.page, rate: rateOf(output), ref: ref ? rateOf(ref) : null }
+}
+
+/** 状态的三种说法，整页只从这里取。 */
+const STATUS_JA = { available: 'Nomi で使えます', next: '接続済み。次のバージョンに入ります', none: 'Nomi では未対応' }
+
+/** 模型库首页那张「刚上架」卡片。日文版没有详情页，和别的模型卡片一样指向英文页。 */
+export function launchCard(launch, status, locale) {
+  const meta = locale === 'ja' ? STATUS_JA[status.state] : statusText(status, locale === 'zh-CN')
+  const body = locale === 'ja' ? `${launch.maker} の新しいモデル` : launch.maker
+  return { title: launch.name, body, meta, href: libraryPaths.model(launch.slug), locale }
+}
+
+export function statusText({ state, since }, isZh) {
+  if (state === 'available') {
+    if (!since) return isZh ? 'Nomi 里能用' : 'Available in Nomi'
+    return isZh ? `Nomi 里能用，从 ${since} 版起` : `Available in Nomi since version ${since}`
+  }
+  if (state === 'next') return isZh ? '已经接好，下一版带上' : 'Wired up, ships in the next Nomi release'
+  return isZh ? '还没接上' : 'Not in Nomi yet'
+}
+
+function seconds(facts, isZh) {
+  const { min, max } = facts.durationSeconds
+  return isZh ? `${min}–${max} 秒` : `${min}–${max} s`
+}
+
+function references(facts, isZh) {
+  const r = facts.references ?? {}
+  const parts = [
+    r.first_frame && r.last_frame ? (isZh ? '首尾帧' : 'start and end frame') : null,
+    r.image_ref ? (isZh ? `${r.image_ref} 张参考图` : `${r.image_ref} reference images`) : null,
+    r.video_ref ? (isZh ? `${r.video_ref} 段参考视频` : `${r.video_ref} reference videos`) : null,
+    r.audio_ref ? (isZh ? `${r.audio_ref} 段参考音频` : `${r.audio_ref} reference audios`) : null,
+  ].filter(Boolean)
+  return parts.join(isZh ? '、' : ', ')
+}
+
+const specRows = (facts, isZh) => [
+  [isZh ? '时长' : 'Duration', seconds(facts, isZh)],
+  [isZh ? '清晰度' : 'Resolution', facts.resolutions.join(' / ')],
+  [isZh ? '画幅' : 'Aspect ratios', facts.aspectRatios.filter((ratio) => ratio !== 'auto' && ratio !== 'adaptive').join(' ')],
+  [isZh ? '能给的素材' : 'Inputs', references(facts, isZh)],
+  [isZh ? '声音' : 'Sound', facts.audio ? (isZh ? '自带对白、音效和环境声' : 'Dialogue, effects and ambience') : (isZh ? '无声' : 'Silent')],
+]
+
+const section = (id, title, inner, attrs = '', links = '') => `<section class="block" aria-labelledby="${id}"${attrs}>
+  <div class="wrap">
+    <div class="section-head"><h2 id="${id}">${escapeText(title)}</h2>${links}</div>
+    ${inner}
+  </div>
+</section>`
+
+const table = (head, rows, kind = '') => `<div class="table-wrap launch-table${kind}"><table><thead><tr>${head.map((cell) => `<th scope="col">${escapeText(cell)}</th>`).join('')}</tr></thead><tbody>${rows
+  .map(([first, ...rest]) => `<tr><th scope="row">${escapeText(first)}</th>${rest.map((cell) => `<td>${escapeText(cell)}</td>`).join('')}</tr>`)
+  .join('')}</tbody></table></div>`
+
+function sampleSection(launch, locale) {
+  const isZh = locale === 'zh-CN'
+  const { sample } = launch
+  if (!sample) return ''
+  const media = sample.clip
+    ? `<video controls playsinline preload="metadata" src="${escapeAttr(sample.clip.src)}" poster="${escapeAttr(sample.clip.poster)}"></video>`
+    : `<div class="card" data-sample-pending><p>${isZh ? '我们拍的样片：排在下一步' : 'Our own sample clip: next up'}</p></div>`
+  const pending = isZh ? '等片子' : 'Not shot yet'
+  const rows = sample.asked.map((item) => [item[locale], item.result?.[locale] ?? pending])
+  return section('sample', isZh ? '我们拿它拍什么' : 'What we will shoot with it', `<p class="lede">${escapeText(sample.title[locale])}</p>
+    ${media}
+    <h3>${isZh ? '哪里没照做' : 'What it did not follow'}</h3>
+    ${table(isZh ? ['要它做的', '结果'] : ['Asked', 'Result'], rows, ' is-asked')}`)
+}
+
+function compareSection(launch, data, facts, price, pricingMap, locale) {
+  const isZh = locale === 'zh-CN'
+  const previous = data.models.find((model) => model.slug === launch.previous)
+  if (!previous) return ''
+  const before = specRows(previous.facts, isZh)
+  const rows = specRows(facts, isZh)
+    .map(([label, value], index) => [label, value, before[index][1]])
+    .filter(([, value, old]) => value && old)
+  if (pricingMap[previous.slug]?.rows?.length) {
+    const old = priceOf(previous.slug, pricingMap)
+    const verdict = old.rate === price.rate ? (isZh ? '同价' : 'Same') : price.rate > old.rate ? (isZh ? '更贵' : 'Higher') : (isZh ? '更便宜' : 'Lower')
+    rows.push([isZh ? '每秒单价' : 'Price per second', verdict, old.rate === price.rate ? verdict : '—'])
+  }
+  return section('compare', isZh ? `和上一代 ${previous.label} 差在哪` : `How it differs from ${previous.label}`, table([isZh ? '项目' : 'Spec', launch.name, previous.label], rows))
+}
+
+function howSection(launch, status, locale, keyUrl) {
+  const isZh = locale === 'zh-CN'
+  if (status.state !== 'available') return ''
+  const steps = isZh
+    ? ['下载 Nomi 并打开一个项目。', '在模型设置里填你的 APIMart Key。', `在画布的视频节点里选 ${launch.name}，写提示词，看过预估价再点生成。`]
+    : ['Download Nomi and open a project.', 'Add your APIMart key in model settings.', `Pick ${launch.name} on a video node, write the prompt, check the estimate, then generate.`]
+  return section('how', isZh ? '三步用起来' : 'Three steps', `<ol>${steps.map((step) => `<li>${escapeText(step)}</li>`).join('')}</ol>
+    <div class="actions"><a class="button" href="${escapeAttr(keyUrl)}" ${externalAttrs}>${isZh ? '去 APIMart 拿 Key' : 'Get an APIMart key'}</a></div>`)
+}
+
+export function launchFaqs(launch, status, facts, price, locale) {
+  const isZh = locale === 'zh-CN'
+  const name = launch.name
+  const inNomi = {
+    none: isZh ? `还不能。现在能下载的 Nomi 里没有 ${name}。` : `Not yet. The Nomi you can download today does not include ${name}.`,
+    next: isZh ? `现在下载的版本里还没有。接入已经做完，下一版带上。` : `Not in the version you can download today. The integration is done and ships in the next release.`,
+    available: isZh ? `能。${statusText(status, true)}，填自己的 APIMart Key 就能用。` : `Yes. ${statusText(status, false)}; bring your own APIMart key.`,
+  }[status.state]
+  const ref = price.ref === null ? '' : isZh ? `带参考视频时，参考视频另按每秒 ${money(price.ref)} 计。` : ` Reference video is billed separately at ${money(price.ref)} per second.`
+  return isZh
+    ? [
+        { q: `${name} 在哪里能用？`, a: `APIMart 已经上架，有接口文档和公开价，用它的 API Key 调用。${inNomi}` },
+        { q: `${name} 一条多少钱？`, a: `APIMart 公开价每秒 ${money(price.rate)}，10 秒一条预估 ${money(price.rate * 10)}（${price.checkedAt} 查）。${ref}` },
+        { q: `Nomi 里现在能用 ${name} 吗？`, a: inNomi },
+        { q: `${name} 能拍多长、多清楚？`, a: `单条 ${seconds(facts, true)}，${facts.resolutions.join(' / ')}${facts.audio ? '，带声音' : ''}。` },
+      ]
+    : [
+        { q: `Where can I use ${name}?`, a: `APIMart lists it with API docs and a public price; call it with an APIMart API key. ${inNomi}` },
+        { q: `How much is one ${name} clip?`, a: `APIMart's public price is ${money(price.rate)} per second, so a 10-second clip is an estimated ${money(price.rate * 10)} (checked ${price.checkedAt}).${ref}` },
+        { q: `Can I use ${name} in Nomi today?`, a: inNomi },
+        { q: `How long and how sharp is ${name}?`, a: `${seconds(facts, false)} per clip at ${facts.resolutions.join(' / ')}${facts.audio ? ', with sound' : ''}.` },
+      ]
+}
+
+export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSince = loadModelSince(), pricingMap = MODEL_PRICING_BY_SLUG } = {}) {
+  const isZh = locale === 'zh-CN'
+  const { slug, name } = launch
+  const facts = launchFacts(launch, data)
+  const price = priceOf(slug, pricingMap)
+  const status = launchStatus(slug, data, modelSince)
+  const path = localizedPath(locale, libraryPaths.model(slug))
+  const previous = data.models.find((model) => model.slug === launch.previous)
+  const previousHref = previous && modelEditorial(previous.slug, isZh ? 'zh-CN' : 'en') ? localizedPath(locale, libraryPaths.model(previous.slug)) : null
+  const copy = copyFor(locale)
+  const crumbs = [
+    { name: copy.crumbHome, path: '/' },
+    { name: copy.models.name, path: libraryPaths.models },
+    { name, path: libraryPaths.model(slug) },
+  ]
+  // 标题分两截，窄屏只在这里换行，不把「在哪用、多少钱」劈开。
+  const titleParts = isZh ? [name, '在哪用、多少钱'] : [`${name}:`, 'price and where to use it']
+  const title = titleParts.join(' ')
+  const answers = [
+    [isZh ? '谁家的' : 'Made by', launch.maker],
+    [isZh ? '能拍什么' : 'What it makes', [seconds(facts, isZh), facts.resolutions.join(' / '), facts.audio ? (isZh ? '带声音' : 'with sound') : null].filter(Boolean).join(isZh ? '，' : ', ')],
+    [isZh ? '一条多少钱' : 'Price per clip', isZh
+      ? `10 秒预估 ${money(price.rate * 10)}（APIMart 每秒 ${money(price.rate)}，${price.checkedAt} 查）`
+      : `est. ${money(price.rate * 10)} for 10 s (APIMart ${money(price.rate)}/s, checked ${price.checkedAt})`],
+    [isZh ? '现在能用吗' : 'Can you use it now', statusText(status, isZh)],
+  ]
+  const actions = [
+    status.state === 'available' ? `<a class="button primary" data-download-nomi href="#download-options">${isZh ? '免费下载 Nomi' : 'Download Nomi free'}</a>` : null,
+    status.state !== 'available' && previousHref ? `<a class="button primary" href="${previousHref}">${isZh ? `先用上一代 ${previous.label}` : `Use ${previous.label} for now`}</a>` : null,
+    `<a class="button" href="${escapeAttr(launch.sources[0].url)}"${externalAttrs}>${isZh ? '看接口文档' : 'Read the API docs'}</a>`,
+  ].filter(Boolean)
+  const faqs = launchFaqs(launch, status, facts, price, locale)
+  const hero = `<section class="page-hero launch-hero" data-price-launch data-price-model="${slug}" data-checked="${price.checkedAt}" data-launch-state="${status.state}">
+  <div class="wrap">
+    ${renderBreadcrumbs(crumbs, locale)}
+    <h1>${titleParts.map((part) => `<span>${escapeText(part)}</span>`).join(' ')}</h1>
+    <dl class="spec-rows">${answers.map(([label, value]) => `<div><dt>${escapeText(label)}</dt><dd>${escapeText(value)}</dd></div>`).join('')}</dl>
+    <div class="actions">${actions.join('')}</div>
+  </div>
+</section>`
+  const entryLinks = `<span class="launch-links">${[lessonEntry(locale), compareEntry(locale)]
+    .filter(Boolean)
+    .map((link) => `<a class="text-link" href="${escapeAttr(localizedPath(locale, link.path))}">${escapeText(link.label)} →</a>`)
+    .join('')}</span>`
+  const sources = [...launch.sources, ...launch.timeline.filter((item) => item.url).map((item) => ({ url: item.url, title: { [locale]: new URL(item.url).hostname } }))]
+    .filter((source, index, all) => all.findIndex((other) => other.url === source.url) === index)
+    .map((source) => `<a href="${escapeAttr(source.url)}" ${externalAttrs}>${escapeText(source.title[locale])}</a>`)
+  const main = [
+    hero,
+    sampleSection(launch, locale),
+    section('specs', isZh ? '参数' : 'Specs', table(isZh ? ['项目', name] : ['Spec', name], [...specRows(facts, isZh).filter(([, value]) => value), [isZh ? '查于' : 'Checked', launch.checkedAt]]), '', entryLinks),
+    compareSection(launch, data, facts, price, pricingMap, locale),
+    howSection(launch, status, locale, price.page),
+    section('timeline', isZh ? '时间线' : 'Timeline', table(isZh ? ['日期', '发生了什么'] : ['Date', 'What happened'], launch.timeline.map((item) => [item.date, item[locale]]), ' is-dated')),
+    section('faq', isZh ? '常见问题' : 'FAQ', renderFaqList(faqs), ` data-price-launch data-price-model="${slug}" data-checked="${price.checkedAt}"`),
+    `<section class="block fine-print" id="sources"><div class="wrap"><p class="attribution">${isZh ? '出处：' : 'Sources: '}${sources.join(' · ')}</p></div></section>`,
+    status.state === 'available' ? renderDownloadBand(locale) : '',
+  ].filter(Boolean).join('\n')
+
+  const canonical = `${runtimeFacts.siteUrl}${path}`
+  const description = isZh
+    ? `${launch.maker} 的 ${name}：${seconds(facts, true)}、${facts.resolutions.join(' / ')}${facts.audio ? '、带声音' : ''}。APIMart 每秒 ${money(price.rate)}（${price.checkedAt} 查）。Nomi ${statusText(status, true).replace(/^Nomi /, '')}。`
+    : `${name} by ${launch.maker}: ${seconds(facts, false)}, ${facts.resolutions.join(' / ')}. APIMart ${money(price.rate)}/s (checked ${price.checkedAt}). ${statusText(status, false)}.`
+  const content = contentByLocale[locale]
+  const metadata = buildMetadata(locale, {
+    path,
+    htmlLang: content.htmlLang,
+    ogLocale: content.ogLocale,
+    meta: { title: isZh ? `${title}：APIMart 每秒 ${money(price.rate)}｜Nomi` : `${name}: ${money(price.rate)}/s on APIMart, where to use it | Nomi`, description, imageAlt: name },
+    alternates: { 'zh-CN': libraryPaths.model(slug), en: localizedPath('en', libraryPaths.model(slug)) },
+    breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
+    graph: [
+      { '@type': 'TechArticle', '@id': `${canonical}#article`, headline: title, inLanguage: content.htmlLang, dateModified: launch.checkedAt, mainEntityOfPage: { '@id': canonical }, about: { '@type': 'Thing', name }, author: { '@id': `${runtimeFacts.siteUrl}/#organization` }, citation: launch.sources.map((source) => source.url) },
+      { '@type': 'FAQPage', '@id': `${canonical}#faq`, mainEntity: faqs.map((item) => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })) },
+    ],
+  }, runtimeFacts)
+  return renderDocument({ locale, pageKey: 'models', runtimeFacts, metadata, css: modelCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.model(slug)) })
+}

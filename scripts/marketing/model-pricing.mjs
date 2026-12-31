@@ -71,6 +71,7 @@ export const MODEL_PRICING_BY_SLUG = Object.freeze(
       slug,
       Object.freeze({
         page: entry.page ?? null,
+        checkedAt: entry.checkedAt ?? rawCatalog.checkedAt,
         rows: Object.freeze(
           (entry.rows || []).map((r) =>
             Object.freeze({
