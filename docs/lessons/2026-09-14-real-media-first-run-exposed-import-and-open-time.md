@@ -52,5 +52,5 @@
 - 夹具：`tests/ux/fixtures/canvas-performance-fixture.mjs:16`（S 档 24+24）、`:22-29`（合成素材清单）、`:132-137`（硬写几何）、`:266-268`（直写项目快照）
 - 预算：`tests/ux/canvas-performance-benchmark.e2e.mjs:568,582`（`openScale`、20s 打开超时）、`:96`（`cold-open` 场景）
 - 真实素材：`/Users/aoqimin/Desktop/视频/9月12日(1)/9月12日(1).mov`，1,380,939,031 字节（2026-09-14 实测 `ls -la`）
-- 规则与门岗（2026-09-14 落地）：`docs/engineering-rules.md` 的 R13「四件真实」；`scripts/check-real-media-fixture.mjs` + 登记表 `tests/ux/real-media-fixtures.json` + 债 `docs/engineering/real-media-debt.json` + 合成夹具棘轮 `scripts/real-media-fixture-baseline.json`
+- 规则与门岗（2026-09-14 落地）：`docs/engineering-rules.md` 的 R13「四件真实」；`scripts/check-real-media-fixture.mjs` + 登记表 `tests/ux/real-media-fixtures.json` + 合成夹具棘轮 `scripts/real-media-fixture-baseline.json`
 - 关联教训：`vacuous-probe-passes-forever.md`、`lab-fixtures-must-mirror-real-callsites.md`、`canvas-perf-budget-calibrated-on-macos-fails-on-linux.md`（这次**不是**它）

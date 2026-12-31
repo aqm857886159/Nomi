@@ -37,9 +37,19 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dir=$(mktemp -d)
+          dir="$RUNNER_TEMP/seo-report"
+          mkdir -p "$dir"
           pnpm seo:audit -- --base-url https://nomiaqm.com --out-dir "$dir" --reports-dir "$dir"
           node scripts/seo/seo-radar.mjs "$dir"/*.json
+
+      # 报告里有每条的地址和状态码；只留发现条数时，查不出「这里 135 条、本机 0 条」差在哪。
+      - name: Keep the audit report
+        if: always() && steps.audit.outcome != 'skipped' && (steps.audit.outcome == 'failure' || steps.audit.outputs.findings != '')
+        uses: actions/upload-artifact@v4
+        with:
+          name: seo-report
+          path: ${{ runner.temp }}/seo-report
+          if-no-files-found: warn
 
   report:
     needs: audit

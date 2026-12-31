@@ -31,7 +31,7 @@ type DirectorToolName =
 
 const nonEmpty = () => z.string().refine((value) => value.trim().length > 0, "must not be blank");
 const actorIdSchema = () => z.string().refine((value) => /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(value), "ASCII id starting with a letter");
-const finiteNumber = z.number().finite();
+const finiteNumber = z.number();
 const windowModel = z.array(finiteNumber).min(2).max(2)
   .refine((value) => value[0]! >= 0 && value[1]! > value[0]!, "window [start,end] must have 0 <= start < end")
   .describe("[start,end]s");
@@ -51,44 +51,44 @@ const angleStringModel = () => nonEmpty().refine((value) => {
 }, "use front, three_quarter, side, side_rear, back, over_shoulder:<id> or pov:<id>")
   .describe("front|three_quarter|side|side_rear|back|over_shoulder:id|pov:id");
 
-const setPieceModel = z.object({
+const setPieceModel = z.strictObject({
   id: nonEmpty().describe("Id"),
   kind: nonEmpty().describe("Noun"),
-  relation: z.object({ type: relationModel, ref: nonEmpty().describe("Ref") }).strict().optional().describe("Pos"),
-}).strict();
+  relation: z.strictObject({ type: relationModel, ref: nonEmpty().describe("Ref") }).optional().describe("Pos"),
+});
 
-const actorModel = z.object({
+const actorModel = z.strictObject({
   id: actorIdSchema().describe("Id"),
   kind: actorKindModel,
   desc: nonEmpty().describe("Noun"),
-  placement: z.object({ relation: relationModel, ref: nonEmpty().describe("Ref") }).strict().describe("Pos"),
-}).strict();
+  placement: z.strictObject({ relation: relationModel, ref: nonEmpty().describe("Ref") }).describe("Pos"),
+});
 
-const blockingItemModel = z.object({
+const blockingItemModel = z.strictObject({
   actor: nonEmpty().describe("Actor"),
   verb: blockingVerbModel,
   target: nonEmpty().optional().describe("Target"),
   window: windowModel,
   action: nonEmpty().optional().describe("Action"),
-}).strict();
+});
 
-const sceneMoveModel = z.object({
+const sceneMoveModel = z.strictObject({
   kind: moveKindModel,
   direction: directionModel.optional(),
   amount: finiteNumber.refine((value) => value > 0, "must be > 0").optional().describe("Amt"),
   speed: speedModel.optional(),
   easing: easingModel.optional(),
-}).strict().describe("Move");
+}).describe("Move");
 
-const cameraMovePartialModel = z.object({
+const cameraMovePartialModel = z.strictObject({
   kind: moveKindModel.optional(),
   direction: directionModel.optional(),
   amount: finiteNumber.refine((value) => value > 0, "must be > 0").optional().describe("Amt"),
   speed: speedModel.optional(),
   easing: easingModel.optional(),
-}).strict().describe("Move");
+}).describe("Move");
 
-const sceneShotModel = z.object({
+const sceneShotModel = z.strictObject({
   id: nonEmpty().describe("Id"),
   window: windowModel,
   transitionIn: z.enum(["cut", "continuous"]).describe("In"),
@@ -98,71 +98,71 @@ const sceneShotModel = z.object({
   angle: angleStringModel(),
   height: z.enum(["eye", "low", "high", "overhead"]).describe("Height"),
   move: sceneMoveModel,
-}).strict();
+});
 
-const stageSceneModelSchema = z.object({
+const stageSceneModelSchema = z.strictObject({
   shotId: nonEmpty().optional().describe("Shot id"),
-  scene: z.object({
+  scene: z.strictObject({
     environment: environmentModel,
     template: templateModel.optional(),
     tags: z.array(nonEmpty()).optional().describe("Tags"),
     setPieces: z.array(setPieceModel).optional().describe("Pieces"),
-  }).strict().describe("Scene"),
+  }).describe("Scene"),
   actors: z.array(actorModel).min(1).describe("Actors"),
   blocking: z.array(blockingItemModel).optional().describe("Moves"),
   shots: z.array(sceneShotModel).min(1).describe("Shots"),
-}).strict().superRefine((value, ctx) => {
+}).superRefine((value, ctx) => {
   validateDirectorPlanReferences({ scene: value.scene, actors: value.actors, shots: value.shots }, ctx);
   validateNewDirectorBlocking({ actors: value.actors, blocking: value.blocking }, ctx);
 });
 
-const stageCastModelSchema = z.object({
+const stageCastModelSchema = z.strictObject({
   directorNodeId: nonEmpty().describe("Node"),
   baseRevision: nonEmpty().describe("Rev"),
   actors: z.array(actorModel.partial({ kind: true, desc: true, placement: true }).extend({
     remove: z.boolean().optional().describe("Del"),
-  }).strict()).optional().describe("Actors"),
+  })).optional().describe("Actors"),
   setPieces: z.array(setPieceModel.partial({ kind: true }).extend({
     remove: z.boolean().optional().describe("Del"),
-  }).strict()).optional().describe("Pieces"),
-  blocking: z.array(z.object({
+  })).optional().describe("Pieces"),
+  blocking: z.array(z.strictObject({
     actor: nonEmpty().describe("Actor"),
     remove: z.boolean().optional().describe("Del"),
     actions: z.array(blockingItemModel.omit({ actor: true })).optional().describe("Actions"),
-  }).strict()).optional().describe("Moves"),
-  scene: z.object({
+  })).optional().describe("Moves"),
+  scene: z.strictObject({
     environment: environmentModel.optional(),
     template: templateModel.optional(),
     tags: z.array(nonEmpty()).optional().describe("Tags"),
-  }).strict().optional().describe("Scene"),
-}).strict().superRefine((value, ctx) => {
+  }).optional().describe("Scene"),
+}).superRefine((value, ctx) => {
   validateDirectorUpsertIdentities(value, ctx);
   const hasActors = (value.actors?.length ?? 0) > 0;
   const hasPieces = (value.setPieces?.length ?? 0) > 0;
   const hasBlocking = (value.blocking?.length ?? 0) > 0;
   const hasScene = Boolean(value.scene && Object.values(value.scene).some((entry) => entry !== undefined));
   if (!hasActors && !hasPieces && !hasBlocking && !hasScene) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["actors"], message: "provide at least one of actors, setPieces, blocking or scene" });
+    ctx.addIssue({ code: "custom", path: ["actors"], message: "provide at least one of actors, setPieces, blocking or scene" });
   }
   if (value.actors !== undefined && value.actors.length === 0) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["actors"], message: "actors must not be empty when supplied" });
+    ctx.addIssue({ code: "custom", path: ["actors"], message: "actors must not be empty when supplied" });
   }
   if (value.setPieces !== undefined && value.setPieces.length === 0) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["setPieces"], message: "setPieces must not be empty when supplied" });
+    ctx.addIssue({ code: "custom", path: ["setPieces"], message: "setPieces must not be empty when supplied" });
   }
   if (value.blocking !== undefined && value.blocking.length === 0) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["blocking"], message: "blocking must not be empty when supplied" });
+    ctx.addIssue({ code: "custom", path: ["blocking"], message: "blocking must not be empty when supplied" });
   }
 });
 
-const stageCameraModelSchema = z.object({
+const stageCameraModelSchema = z.strictObject({
   directorNodeId: nonEmpty().describe("Node"),
   baseRevision: nonEmpty().describe("Rev"),
   shots: z.array(sceneShotModel.partial({ window: true, transitionIn: true, subject: true, size: true, angle: true, height: true, move: true }).extend({
     remove: z.boolean().optional().describe("Del"),
     move: cameraMovePartialModel.optional(),
-  }).strict()).min(1).describe("Shots"),
-}).strict().superRefine(validateDirectorUpsertIdentities);
+  })).min(1).describe("Shots"),
+}).superRefine(validateDirectorUpsertIdentities);
 
 const tolerateScene = modelArgumentTolerance({ objectFields: ["scene"], arrayFields: ["actors", "blocking", "shots"] });
 const tolerateCast = modelArgumentTolerance({ objectFields: ["scene"], arrayFields: ["actors", "setPieces", "blocking"] });
@@ -209,9 +209,9 @@ function prepareStageSceneArguments(args: unknown): Record<string, unknown> {
     ...(prepared.blocking !== undefined ? { blocking: prepared.blocking } : {}),
     shots: prepared.shots,
   });
-  if (!parsed.success && parsed.error.issues.some((issue) => issue.code === z.ZodIssueCode.custom)) {
+  if (!parsed.success && parsed.error.issues.some((issue) => issue.code === "custom")) {
     const problems = parsed.error.issues
-      .filter((issue) => issue.code === z.ZodIssueCode.custom)
+      .filter((issue) => issue.code === "custom")
       .map((issue) => `${issue.path.join(".")}: ${issue.message}`);
     throw new LaneDomainFailure({
       code: "capability_input_invalid",

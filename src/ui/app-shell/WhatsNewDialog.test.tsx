@@ -7,8 +7,9 @@ import sample from '../../../docs/release-notes/v0.25.1.showcase.json'
 import { releaseShowcaseSchema } from '../../../electron/shared/releaseShowcase'
 import { EMPTY_UPDATE_MEMORY, withReleaseShowcase } from '../../../electron/shared/updateReminder'
 import i18n from '../../i18n'
+import { TooltipProvider } from '../../design'
 import { NomiColorSchemeProvider } from '../../theme/NomiColorSchemeProvider'
-import { SettingsDialog } from '../../workbench/settings/SettingsDialog'
+import { ShellHelpMenu } from './shell/ShellHelpMenu'
 import { WhatsNewDialog, WhatsNewDialogCard } from './WhatsNewDialog'
 import { openWhatsNew, resetUpdateStoreForTests, useUpdateStore } from './updateStore'
 
@@ -56,36 +57,33 @@ afterEach(async () => {
 })
 
 describe('What’s New', () => {
-  it.each(['Escape', 'outside'])('returns from About replay to the same settings window on %s', async (dismiss) => {
+  it.each(['Escape', 'outside'])('returns from version replay to the help button on %s', async (dismiss) => {
     vi.stubGlobal('nomiDesktop', { update: {
       appInfo: async () => ({ version: sample.version, platform: 'win32', arch: 'x64' }),
       onEvent: () => () => undefined,
       snapshot: async () => ({ state: useUpdateStore.getState().updater, memory: useUpdateStore.getState().memory }),
     } })
-    function Shell() {
-      const [settings, setSettings] = React.useState(true)
-      return (
-        <NomiColorSchemeProvider>
-          {settings && <SettingsDialog initialTab="about" onClose={() => setSettings(false)} />}
-          <WhatsNewDialog openCanvas={openCanvas} />
-        </NomiColorSchemeProvider>
-      )
-    }
-    // Mantine's test environment disables portals, hiding regressions behind the isolated app root.
+    // Exercise the actual portal and focus return, with the trigger inside the app.
     await act(async () => {
-      root.render(<MantineProvider theme={{ respectReducedMotion: true }}><Shell /></MantineProvider>)
+      root.render(
+        <MantineProvider theme={{ respectReducedMotion: true }}>
+          <NomiColorSchemeProvider><TooltipProvider>
+            <ShellHelpMenu workspaceMode={null} />
+            <WhatsNewDialog openCanvas={openCanvas} />
+          </TooltipProvider></NomiColorSchemeProvider>
+        </MantineProvider>,
+      )
     })
-    const about = button(i18n.t('updateReminder.showcase.title'))
-    const settings = about.closest('[role="dialog"]')
-    expect(settings).toBeTruthy()
-    // jsdom's click() does not focus the invoking button.
-    about.focus()
-    expect(document.activeElement).toBe(about)
-    await click(about)
+    const help = document.querySelector<HTMLButtonElement>('[data-shell-help]')!
+    help.focus()
+    await click(help)
+    const entry = document.querySelector<HTMLButtonElement>('[data-shell-help-whats-new]')!
+    entry.focus()
+    expect(document.activeElement).toBe(entry)
+    await click(entry)
     const replay = document.querySelector<HTMLElement>('[data-testid="whats-new-dialog"]')!
-    const settingsPortal = settings?.closest('[data-portal]')
-    expect(settingsPortal).toBeTruthy()
-    expect(replay.closest('[data-portal]')).toBe(settingsPortal)
+    expect(help.getAttribute('aria-expanded')).toBe('false')
+    expect(replay.closest('[data-portal]')).toBeTruthy()
     expect(replay.textContent).toContain(sample.version)
     replay.focus()
     expect(document.activeElement).toBe(replay)
@@ -95,15 +93,12 @@ describe('What’s New', () => {
       await click(replay.closest('.mantine-Modal-root')!.querySelector<HTMLElement>('.mantine-Modal-overlay')!)
     }
     expect(document.querySelector('[data-testid="whats-new-dialog"]')).toBeNull()
-    expect(document.querySelector('[role="dialog"]')).toBe(settings)
-    expect(about.isConnected).toBe(true)
-    await vi.waitFor(() => expect(document.activeElement).toBe(about))
-    expect(settings?.querySelector('[data-settings-tab-id="about"]')?.getAttribute('aria-current')).toBe('page')
-    await press('Escape')
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+    expect(help.isConnected).toBe(true)
+    await vi.waitFor(() => expect(document.activeElement).toBe(help))
   })
 
-  it('retains skipped versions, consumes first launch once and reopens independently from About', async () => {
+  it('retains skipped versions, consumes first launch once and reopens independently from help', async () => {
     const notes = withReleaseShowcase([], sample.version, { ...sample, preview: undefined })
     useUpdateStore.setState({ memory: { ...EMPTY_UPDATE_MEMORY, updatedCard: {
       fromVersion: '0.23.0', toVersion: sample.version, notes,

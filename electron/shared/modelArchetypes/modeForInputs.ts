@@ -10,7 +10,7 @@ import { SLOT_ACCEPTS, type ReferenceAssetKind } from './anchorPolicy'
 import { modeTransportFor } from '../videoCapabilities/modeTransport'
 
 /** 一件输入：它愿意落的槽种类（按偏好排序，画布边的角色 / 上传图都折成这个）× 素材种类。 */
-export type ModeInput = { slots: readonly ArchetypeReferenceSlotKind[]; asset: ReferenceAssetKind }
+export type ModeInput = { slots: readonly ArchetypeReferenceSlotKind[]; asset: ReferenceAssetKind; imageList?: true }
 
 /** 节点上存着的方式：人手在方式菜单里选的（human），或来历不明的（老项目 / 机器写的，unknown）。两种在这里同一个规则：放得下全部输入才用。 */
 export type ModePreference = { modeId: string; chosenBy: 'human' | 'unknown' }
@@ -82,10 +82,23 @@ const ARRAY_SLOT_KINDS: ReadonlySet<ArchetypeReferenceSlotKind> = new Set(['imag
 const REFERENCE_WORKFLOW_INTENTS = new Set(['reference', 'character', 'multimodal'])
 
 /** relayed：没明说是首帧、却被拿去当接力首帧的视频件数（视频进首帧格 = 取它的尾帧当本镜首帧，是一种转换，不是「放下了」）。 */
-type Fit = { taken: number; required: boolean; rankSum: number; relayed: number; filledKinds: Set<ArchetypeReferenceSlotKind>; filled: number[] }
+type Fit = { taken: number; required: boolean; rankSum: number; relayed: number; filledKinds: Set<ArchetypeReferenceSlotKind>; filled: number[]; /** 每件输入落进的格；放不下没有。 */ landed: Array<ArchetypeReferenceSlotKind | undefined> }
 
-function slotCapacity(slot: ArchetypeMode['slots'][number]): number {
+/** 一格收几件：写了上限照写的；没写的，数组格不设上限，单值格就是一件。 */
+export function slotCapacity(slot: Pick<ArchetypeMode['slots'][number], 'kind' | 'max'>): number {
   return slot.max ?? (ARRAY_SLOT_KINDS.has(slot.kind) ? Number.POSITIVE_INFINITY : 1)
+}
+
+/** 通用上传图按 placeUploadedImages 的声明顺序落格。真实连线和指定首尾帧仍用原偏好。 */
+export function inputPlacementKinds(input: ModeInput, mode?: Pick<ArchetypeMode, 'slots'>): ModeInput['slots'] {
+  if (!input.imageList || !mode || mode.slots.findIndex(slot => slot.kind === 'image_ref') <= 0) return input.slots
+  return mode.slots.filter(slot => SLOT_ACCEPTS[slot.kind].includes('image') && input.slots.includes(slot.kind)).map(slot => slot.kind)
+}
+
+/** 共用图片列表的写入上限。单格占用、连线和其余素材仍由 fitInputs 逐件核算。 */
+export function imageListCapacity(mode: Pick<ArchetypeMode, 'slots' | 'attachmentLimits' | 'maxTotalReferences'>): number {
+  const total = mode.slots.reduce((sum, slot) => SLOT_ACCEPTS[slot.kind].includes('image') ? sum + slotCapacity(slot) : sum, 0)
+  return Math.min(total, mode.attachmentLimits?.maxImages ?? Infinity, mode.maxTotalReferences ?? Infinity)
 }
 
 function hasSlot(mode: ArchetypeMode, kind: ArchetypeReferenceSlotKind): boolean {
@@ -96,33 +109,41 @@ function hasSlot(mode: ArchetypeMode, kind: ArchetypeReferenceSlotKind): boolean
  * 把输入按偏好依次落进这个方式的格子：先落角色明确的（候选槽少的），再落通用的；守每格上限和方式的总数上限。
  * 首帧特意空着时，首尾帧方式的首帧格只收明说是首帧的输入。
  */
-function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: ModeForInputsOptions): Fit {
+function fitInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: ModeForInputsOptions, allowTaskId = false): Fit {
   const filled = mode.slots.map(() => 0)
   const keepFirstEmpty = Boolean(options.firstFrameEmpty) && hasSlot(mode, 'last_frame')
   let budget = mode.maxTotalReferences ?? Number.POSITIVE_INFINITY
+  // 首尾帧和参考图共用档案的图片总额，不能把溢出的图再塞进另一个图片槽。
+  let imagesLeft = mode.attachmentLimits?.maxImages ?? Number.POSITIVE_INFINITY
   let taken = 0
   let rankSum = 0
   let relayed = 0
   const filledKinds = new Set<ArchetypeReferenceSlotKind>()
+  const landed: Fit['landed'] = inputs.map(() => undefined)
   const ordered = inputs.map((input, index) => ({ input, index })).sort((a, b) => a.input.slots.length - b.input.slots.length || a.index - b.index)
-  for (const { input } of ordered) {
+  for (const { input, index } of ordered) {
     if (budget <= 0) break
-    for (const [rank, kind] of input.slots.entries()) {
+    for (const kind of inputPlacementKinds(input, mode)) {
       if (!SLOT_ACCEPTS[kind].includes(input.asset)) continue
+      const isImageSlot = SLOT_ACCEPTS[kind][0] === 'image'
+      if (isImageSlot && imagesLeft <= 0) continue
       if (kind === 'first_frame' && keepFirstEmpty && input.slots[0] !== 'first_frame') continue
       const slotIndex = mode.slots.findIndex((slot, index) => slot.kind === kind && filled[index]! < slotCapacity(slot))
       if (slotIndex < 0) continue
       filled[slotIndex]! += 1
       filledKinds.add(kind)
+      landed[index] = kind
       taken += 1
-      rankSum += rank
+      rankSum += input.slots.indexOf(kind) // 实际落格变了，方式间比较仍按输入原本的偏好。
       if (kind === 'first_frame' && input.asset === 'video' && input.slots[0] !== 'first_frame') relayed += 1
+      if (isImageSlot) imagesLeft -= 1
       budget -= 1
       break
     }
   }
-  const required = mode.slots.every((slot, index) => filled[index]! >= slot.min)
-  return { taken, required, rankSum, relayed, filledKinds, filled }
+  // 显式选择时可先选方式再填源任务号。自动推断仍要求真实素材，避免单张图片落到改片。
+  const required = mode.slots.every((slot, index) => filled[index]! >= slot.min || (allowTaskId && Boolean(slot.sourceTaskIdParam)))
+  return { taken, required, rankSum, relayed, filledKinds, filled, landed }
 }
 
 /** 参考类优先，其次图参考，最后首帧类（与原先连线挑方式的排法同一个）。 */
@@ -163,8 +184,8 @@ export function modeIsTaskChoice(mode: ArchetypeMode, archetype?: Pick<ModelArch
  * 没有输入时只有文字类 / 没有必需格的方式收得下。
  */
 export function modeTakesAllInputs(mode: ArchetypeMode, inputs: readonly ModeInput[], options: ModeForInputsOptions = {}): boolean {
-  if (!inputs.length) return mode.slots.every((slot) => slot.min === 0)
-  const fit = fitInputs(mode, inputs, options)
+  if (!inputs.length) return mode.slots.every((slot) => slot.min === 0 || Boolean(slot.sourceTaskIdParam))
+  const fit = fitInputs(mode, inputs, options, true)
   return fit.required && fit.taken === inputs.length
 }
 
@@ -188,6 +209,11 @@ export function modeRelayedCount(mode: ArchetypeMode, inputs: readonly ModeInput
 /** 这个方式最多收下几件（菜单行报数用）；必需格不满足时也照实数。 */
 export function modeTakenCount(mode: ArchetypeMode, inputs: readonly ModeInput[], options: ModeForInputsOptions = {}): number {
   return fitInputs(mode, inputs, options).taken
+}
+
+/** 每件输入在这个方式里落进哪种格（放不下 = undefined），与选方式、数件数同一次 `fitInputs`。 */
+export function inputSlotsForMode(mode: ArchetypeMode, inputs: readonly ModeInput[]): ReadonlyArray<ArchetypeReferenceSlotKind | undefined> {
+  return fitInputs(mode, inputs, {}).landed
 }
 
 /** 这个方式里每个槽被这次输入填进了多少件（与 `modeForInputs` 共用同一次 `fitInputs`，不另算一份）。 */
@@ -238,12 +264,24 @@ export function modeForInputs(
     return { mode: preferred, status: fit.required ? 'ok' : 'needsInput', taken: fit.taken }
   }
 
+  if (preferred?.slots.some((slot) => slot.sourceTaskIdParam) && modeTakesAllInputs(preferred, inputs, options)) {
+    // 可先选编辑再补来源。这里仅报告实际素材是否齐全，任务号能否代替缺的源由发送前的约束判。
+    const fit = fitInputs(preferred, inputs, options)
+    return { mode: preferred, status: fit.required ? 'ok' : 'needsInput', taken: fit.taken }
+  }
+
   // ① 没放任何东西 → 文字生成（偏好只在几个文字方式之间挑）。档案没有文字生成：挑一个不要必需格的，否则要先放输入。
   if (inputs.length === 0) {
     const textMode = textModeOf(archetype, preferred)
     if (textMode) return { mode: textMode, status: 'ok', taken: 0 }
     const runnable = (mode: ArchetypeMode) => !modeIsTaskChoice(mode, archetype) && mode.slots.every((slot) => slot.min === 0)
     const empty = preferred && runnable(preferred) ? preferred : archetype.modes.find(runnable)
+    // An image task with no material is a placeholder. Recording the optional
+    // auto mode here would convert it to a paid text request on the next pass.
+    if (!preferred && options.task?.kind === 'image_to_video' && empty?.attachmentLimits?.minCount === 0) {
+      const image = archetype.modes.find(mode => mode.slots.some(slot => slot.kind === 'image_ref' && slot.min > 0))
+      if (image) return { mode: image, status: 'needsInput', taken: 0 }
+    }
     if (empty) return { mode: empty, status: 'ok', taken: 0 }
     return { mode: preferred ?? fallback, status: 'needsInput', taken: 0 }
   }
@@ -273,6 +311,7 @@ export function modeForInputs(
     const order = [
       Number(takesAll(fit)) - Number(takesAll(best.fit)),
       fit.taken - best.fit.taken,
+      Number(!mode.fallbackAutoSelect) - Number(!best.mode.fallbackAutoSelect),
       best.fit.rankSum - fit.rankSum,
       workflowClass(best.mode) - workflowClass(mode),
       Number(mode === preferred) - Number(best.mode === preferred),

@@ -421,7 +421,22 @@ test('依赖漏洞扫描是 Quality Gate 必须等的一项：没跑、跳过、
   assert.ok(workflow.jobs.quality.needs.includes('dependency-audit'))
   const called = load(fs.readFileSync(path.join(repoRoot, audit.uses), 'utf8'))
   assert.deepEqual(Object.keys(called.on).sort(), ['schedule', 'workflow_call', 'workflow_dispatch'], 'PR 上只经 Quality Gate 跑，不另开一处判')
-  assert.ok(runCommands(called.jobs.audit).some((run) => run.startsWith('node scripts/dependency-audit.mjs')))
+  assert.equal(audit.needs, 'scope')
+  assert.equal(audit.with.base, "${{ github.event_name == 'push' && github.event.before || needs.scope.outputs.base_sha }}")
+  // 真跑那一步（git / node 换成只记参数的桩）：请求类触发带比对提交，空的也带上（脚本自己红）；其余扫全部。
+  const step = called.jobs.audit.steps.find((candidate) => candidate.run?.includes('dependency-audit.mjs'))
+  assert.equal(step.env.BASE_SHA, '${{ inputs.base }}')
+  assert.equal(step.env.EVENT_NAME, '${{ github.event_name }}')
+  const calls = (event, base) => spawnSync('bash', ['-e', '-c', `git() { echo "git $*"; }; node() { echo "node $#:$*"; }\n${step.run}`], {
+    encoding: 'utf8', env: { PATH: process.env.PATH, EVENT_NAME: event, BASE_SHA: base },
+  }).stdout.trim().split('\n')
+  for (const event of ['pull_request', 'merge_group', 'push']) {
+    assert.deepEqual(calls(event, 'abc'), ['git fetch --no-tags --depth=1 origin abc', 'node 5:scripts/dependency-audit.mjs --since abc --report osv-report.json'], event)
+    assert.deepEqual(calls(event, ''), ['node 5:scripts/dependency-audit.mjs --since  --report osv-report.json'], event)
+  }
+  for (const event of ['schedule', 'workflow_dispatch']) {
+    assert.deepEqual(calls(event, 'abc'), ['node 3:scripts/dependency-audit.mjs --report osv-report.json'], event)
+  }
   const script = workflow.jobs.quality.steps.find((step) => step.name === 'Require every validation surface').run
   const lines = script.split('\n').filter((line) => line.includes("needs['dependency-audit'].result"))
   assert.equal(lines.length, 1)
@@ -648,18 +663,31 @@ test('Linux walkthrough job builds once and keeps only smoke, journey, and criti
 
 test('E2E walkthrough job is a shard matrix whose plan covers every walkthrough exactly once', () => {
   const desktop = workflow.jobs['desktop-linux']
-  // 选中弹层普查开三片；没选中只剩走查，两片。片数和计划步的 --walks-only 看同一个开关，两边不会各说各话。
-  assert.deepEqual(desktop.strategy, { 'fail-fast': false, matrix: { shard: "${{ fromJSON(needs.scope.outputs.popup == 'true' && '[1,2,3]' || '[1,2]') }}" } })
+  // 只开桌面冒烟时一片跑完。任何额外走查、未知或缺失的开关都保留原来的并行度。
+  const { shard } = desktop.strategy.matrix
+  assert.deepEqual(desktop.strategy, { 'fail-fast': false, matrix: { shard } })
+  const smokeOnly = { popup: 'false', desktop: 'true', journeys: 'false', canvas: 'none', spend_walks: 'false', disclosure_walks: 'false' }
+  const shards = (overrides = {}) => vm.runInNewContext(/^\$\{\{ (.+) \}\}$/.exec(shard)[1], {
+    fromJSON: JSON.parse, needs: { scope: { outputs: { ...smokeOnly, ...overrides } } },
+  }, { timeout: 1000 })
+  assert.deepEqual(shards(), [1])
+  assert.deepEqual(shards({ popup: 'true' }), [1, 2, 3])
+  for (const extra of [{ journeys: 'true' }, { canvas: 'critical' }, { canvas: 'full' }, { spend_walks: 'true' }, { disclosure_walks: 'true' }, { desktop: 'false' }]) {
+    assert.deepEqual(shards(extra), [1, 2])
+  }
+  for (const key of Object.keys(smokeOnly)) assert.deepEqual(shards({ [key]: '' }), [1, 2])
   const shardTotal = 3
   const plan = desktop.steps.find((step) => step.id === 'plan')
   assert.equal(plan.run, "node scripts/e2e-shards.mjs --shard ${{ matrix.shard }}/${{ strategy.job-total }} --github-output ${{ needs.scope.outputs.popup != 'true' && '--walks-only' || '' }}")
-  // 真跑一遍计划步：两片合起来恰好是全部走查，一格普查都不排，而且两片差不到两分钟。
-  const walkBins = [1, 2].map((shard) => {
+  // 用真实计划步核对一片与两片都分到全部走查，一格普查都不排。
+  const walkUnits = (part) => {
     const output = path.join(makeTempDir('nomi-walk-shards-'), 'output')
-    const log = execFileSync(process.execPath, ['scripts/e2e-shards.mjs', '--shard', `${shard}/2`, '--github-output', '--walks-only'], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: output } })
+    const log = execFileSync(process.execPath, ['scripts/e2e-shards.mjs', '--shard', part, '--github-output', '--walks-only'], { cwd: repoRoot, encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: output } })
     assert.match(log, /普查 0 格/)
     return fs.readFileSync(output, 'utf8').match(/^units=\|(.+)\|$/m)[1].split('|')
-  })
+  }
+  assert.deepEqual(walkUnits('1/1').sort(), E2E_UNITS.map((unit) => unit.id).sort())
+  const walkBins = ['1/2', '2/2'].map(walkUnits)
   assert.deepEqual(walkBins.flat().sort(), E2E_UNITS.map((unit) => unit.id).sort())
   const walkSeconds = walkBins.map((ids) => E2E_UNITS.filter((unit) => ids.includes(unit.id)).reduce((sum, unit) => sum + unit.seconds, 0))
   assert.ok(Math.abs(walkSeconds[0] - walkSeconds[1]) < 120, `两片 ${walkSeconds.join(' / ')} 秒`)
@@ -835,8 +863,12 @@ test('the Design Lab trial selects once, captures small changes in place and gat
     assert.equal(job.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
     assert.equal(job.steps.find(step => step.id === 'capture').run, 'node tests/ux/design-lab/localRelative.mjs --capture')
     assert.equal(job.steps[0].with['persist-credentials'], false)
+    assert.equal(job.steps[0].with['fetch-tags'], false)
+    assert.equal(job.steps[0]['timeout-minutes'], 5)
     assert.equal(job.steps[1].run, 'git config --global --add safe.directory "$GITHUB_WORKSPACE"')
   }
+  assert.equal(select['timeout-minutes'], 20)
+  assert.equal(select.steps.find(step => step.id === 'plan')['timeout-minutes'], 8)
   assert.deepEqual([select, split, review].map(job => runCommands(job).filter(cmd => cmd.includes('pnpm install')).length), [1, 0, 0])
   for (const [job, artifact, mode] of [[split, 'lab-prepared', '--capture'], [review, 'lab-review-runtime', '--review']]) {
     const upload = select.steps.find(step => step.with?.name === artifact)
@@ -874,6 +906,11 @@ test('界面图主干每天比一次，合并请求上不拍；没比成也写�
   assert.deepEqual(runCommands(Object.values(starter.jobs)[0]), ['node scripts/ci/mainFullRound.mjs', 'node scripts/ci/labDaily.mjs --start'])
   assert.equal(Object.values(starter.jobs)[0].steps.at(-1).if, '${{ !cancelled() }}')
   assert.ok(starter.on.schedule.length)
+  // 没比成当天主干必须红，但绝不拦合并请求。
+  const mainLabCheck = workflow.jobs.contracts.steps.find((step) => step.run === 'node scripts/ci/labDaily.mjs --check')
+  assert.ok(mainLabCheck, 'Quality Gate 主干 Contracts 缺当天样张健康检查')
+  assert.equal(mainLabCheck.if, "${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}")
+  assert.equal(mainLabCheck.env.GH_TOKEN, '${{ github.token }}')
   assert.deepEqual(Object.keys(workflow.jobs).filter(id => String(workflow.jobs[id]['runs-on']).startsWith('macos')), ['mac-package'])
 })
 
@@ -1330,8 +1367,12 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.deepEqual(definition.on, { pull_request: { types: ['opened', 'edited', 'synchronize', 'reopened', 'ready_for_review'] } })
   // 只读：判正文要读 PR（gh pr view）和仓库内容（git diff），别的一概不要。
   assert.deepEqual(definition.permissions, { contents: 'read', 'pull-requests': 'read' })
-  // 连改几次正文只留最新一次：旧的取消掉（合并前扫描只认最新一次，见 scripts/lib/prBodyCheck.mjs）。
-  assert.deepEqual(definition.concurrency, { group: 'pr-body-${{ github.event.pull_request.number }}', 'cancel-in-progress': true })
+  // 旧 run 的复评可以晚于正文编辑进组，不能挤掉同头的新检查，排队中的也要保留。
+  assert.deepEqual(definition.concurrency, {
+    group: 'pr-body-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}',
+    'cancel-in-progress': false,
+    queue: 'max',
+  })
   const jobs = Object.values(definition.jobs)
   assert.equal(jobs.length, 1, 'PR Body 只有一个 job：检查名就是合并前扫描认的那个名字')
   const [job] = jobs
@@ -1355,6 +1396,15 @@ test('PR Body check reruns the merge-stage body criteria on every body edit, wit
   assert.equal(job.steps.find((step) => step.uses === 'actions/checkout@v7').with['fetch-depth'], 0, '改动范围按 merge-base(HEAD, origin/main) 算，要完整历史')
   assert.ok(!job.steps.some((step) => /\b(?:pnpm|npm|yarn|npx)\b/.test(`${step.run ?? ''} ${step.uses ?? ''}`)), '不许有装依赖 / 包管理器的步骤')
   assert.deepEqual(job.steps.find((step) => step.uses === './.github/actions/setup-env').with, { pnpm: 'false' }, '只用 Node：不装 pnpm、不要包管理器缓存')
+})
+
+test('PR Veto preserves pending verdicts when another comment arrives', () => {
+  const veto = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/pr-veto.yml'), 'utf8'))
+  assert.deepEqual(veto.concurrency, {
+    group: 'pr-veto-${{ github.event.issue.number }}',
+    'cancel-in-progress': false,
+    queue: 'max',
+  })
 })
 
 test('PR Body runs without node_modules: the body criteria import only node built-ins', () => {
@@ -1593,17 +1643,16 @@ test('pr-veto.yml 在不通过与重新通过时均确定性重判，取消运�
   assert.ok(scriptMatch, 'pr-veto.yml 应包含内联 node 脚本')
   const inlineScript = scriptMatch[1]
 
-  const runScenario = ({ commentBody, initialStatus = 'in_progress', pollsUntilCompleted = 2, failRerun = false, autoMerge = true }) => {
+  const runScenario = ({ commentBody, initialStatus = 'in_progress', pollsUntilCompleted = 2, failRerun = false, autoMerge = true, linkedPR = 2466, total = 2 }) => {
     const tmp = makeTempDir('pr-veto-')
     const binDir = path.join(tmp, 'bin')
     fs.mkdirSync(binDir)
     const stateFile = path.join(tmp, 'state.json')
     fs.writeFileSync(stateFile, JSON.stringify({ polls: 0, calls: [] }))
-    const fakeGhPath = path.join(binDir, 'gh')
+    const fakeGhPath = path.join(binDir, 'gh.cjs')
     fs.writeFileSync(
       fakeGhPath,
-      `#!${process.execPath}
-const fs = require('node:fs');
+      `const fs = require('node:fs');
 const state = JSON.parse(fs.readFileSync(${JSON.stringify(stateFile)}, 'utf8'));
 const args = process.argv.slice(2);
 state.calls.push(args);
@@ -1619,7 +1668,10 @@ if (args[0] === 'pr' && args[1] === 'merge') {
 }
 if (args[0] === 'api' && args[1].includes('/workflows/pr-body.yml/runs')) {
   save();
-  console.log(JSON.stringify({ workflow_runs: [{ id: 9001, status: ${JSON.stringify(initialStatus)} }] }));
+  const current = { id: 9001, run_number: 12, head_sha: "a".repeat(40), status: ${JSON.stringify(initialStatus)},
+    pull_requests: ${JSON.stringify(linkedPR == null ? [] : [{ number: linkedPR }])} };
+  const older = { ...current, id: 8999, run_number: 11, run_attempt: 2, status: "completed", pull_requests: [{ number: 2466 }] };
+  console.log(JSON.stringify({ total_count: ${total}, workflow_runs: [older, current] }));
   process.exit(0);
 }
 if (args[0] === 'run' && args[1] === 'cancel') {
@@ -1647,12 +1699,20 @@ process.exit(2);
 `,
       { mode: 0o755 },
     )
-    const res = spawnSync(process.execPath, ['-e', inlineScript], {
+    // Windows 不能直接执行 Unix shebang。用 node:test 把 gh 送进同一份命令替身，保留进程退出码和 stderr。
+    const useTestGh = `
+      const child = require('node:child_process')
+      const run = child.execFileSync
+      require('node:test').mock.method(child, 'execFileSync', (file, args, options) => {
+        if (file !== 'gh') throw Error('unexpected command: ' + file)
+        return run(process.execPath, [${JSON.stringify(fakeGhPath)}, ...args], options)
+      })
+    `
+    const res = spawnSync(process.execPath, ['-e', useTestGh + inlineScript], {
       cwd: tmp,
       encoding: 'utf8',
       env: {
-        ...process.env,
-        PATH: `${binDir}${path.delimiter}${process.env.PATH}`,
+        PATH: binDir,  // 仅允许上面的 gh 替身，绝不回退到宿主 gh。
         GH_REPO: 'aqm857886159/Nomi',
         PR_NUMBER: '2466',
         COMMENT_BODY: commentBody,
@@ -1672,12 +1732,23 @@ process.exit(2);
   const cancelIdx = veto.calls.findIndex((c) => c[0] === 'run' && c[1] === 'cancel')
   const rerunIdx = veto.calls.findIndex((c) => c[0] === 'run' && c[1] === 'rerun')
   assert.ok(cancelIdx >= 0 && rerunIdx > cancelIdx, '必须先取消、等完成后再重跑')
+  assert.equal(veto.calls[cancelIdx][2], '9001')
+  assert.equal(veto.calls[rerunIdx][2], '9001')
 
   // 2) 重新通过：不摘自动合并，但确定性重跑 PR Body 解除红灯
   const repass = runScenario({ commentBody: '通过 aaaaaaa，复核完成', initialStatus: 'completed' })
   assert.equal(repass.status, 0, repass.stdout + repass.stderr)
   assert.ok(!repass.calls.some((c) => c.includes('--disable-auto')), '正常通过不摘自动合并')
   assert.ok(repass.calls.some((c) => c[0] === 'run' && c[1] === 'rerun'), '重新通过必须触发 PR Body 重判')
+  assert.deepEqual(repass.calls.filter(([tool]) => tool === 'run').map((args) => args.slice(1, 3)), [['rerun', '9001']])
+
+  // 列表残缺、最新检查无法归属或同头属于另一份 PR，都不能回退到旧检查。
+  for (const shape of [{ total: 3 }, { linkedPR: null }, { linkedPR: 2467 }]) {
+    const blocked = runScenario({ commentBody: '不通过 aaaaaaa', ...shape })
+    assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr)
+    assert.ok(blocked.calls.some((args) => args.includes('--disable-auto')))
+    assert.ok(!blocked.calls.some(([cmd]) => cmd === 'run'))
+  }
 
   // 3) 取消后重跑失败：绝不吞错当成功
   const rerunFailed = runScenario({ commentBody: '不通过 aaaaaaa', initialStatus: 'in_progress', pollsUntilCompleted: 1, failRerun: true })

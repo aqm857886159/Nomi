@@ -69,6 +69,29 @@ function projection(parts: LanePart[], overrides: Partial<LaneProjection> = {}):
 }
 
 describe('laneViewModel', () => {
+  it('only the host receipt can distinguish an explicit stop from an interrupted or old result', () => {
+    const cancelled = { code: 'capability_cancelled' }
+    const rows = [
+      { failure: cancelled, stopOutcome: 'stopped' as const },
+      { failure: cancelled },
+      { failure: { code: 'capability_receipt_unresolved' }, stopOutcome: 'check' as const },
+    ].map((meta, i) => toolRow({ toolCallId: `call-${i}`, toolName: 'preview_timeline', status: 'failed',
+      text: 'Tool execution was cancelled before completion.', meta }))
+    rows.push(part({ kind: 'host-note', noteType: LANE_APPROVAL_NOTE_TYPE,
+      data: { toolCallId: 'call-0', toolName: 'preview_timeline', decision: 'cancelled', cause: 'stopped' } }))
+    const view = laneViewModel(projection(rows), { ...labels, toolFailure: () => 'Keep the genuine error.' })
+    const receipts = view.items.flatMap(item => item.kind === 'tool' ? [item.receipt] : [])
+    expect(receipts).toMatchObject([
+      { status: 'output-denied', stopOutcome: 'stopped' },
+      { status: 'output-error', summary: 'Keep the genuine error.' },
+      { status: 'output-error', stopOutcome: 'check', failure: { code: 'capability_receipt_unresolved' } },
+    ])
+    expect(receipts[0]).not.toHaveProperty('failure')
+    expect(receipts[0]?.summary).toBeUndefined()
+    expect(receipts[0]?.output).toBeUndefined()
+    expect(receipts[1]).not.toHaveProperty('stopOutcome')
+  })
+
   it('keeps the fresh body model-only and marks only confirmed rereads', () => {
     const failure = laneToolPublicFailure({ code: 'capability_target_stale', staleReason: 'creator_hand_edit',
       message: 'Target changed.', nextAction: 'Revise.', now: 'private body' })
@@ -627,17 +650,6 @@ describe('laneViewModel', () => {
     expect(shared.percent).toBe(62)
     expect(shared.parts!.film + shared.parts!.talk + shared.parts!.other).toBe(62)
     expect(contextIn(12_000, { capacity: 100_000, estimated: true })).toMatchObject({ percent: 12, estimated: true })
-  })
-
-  it('整理一次多少钱：不到一分写一分，没价目写不知道，不要钱就不谈钱', () => {
-    next = 0
-    const costIn = (tidyCost: LaneContextUsage['tidyCost']) =>
-      laneViewModel(projection([], { usage: usageOf({ context: contextOf(KNOWN(1), { tidyCost }) }) }), labels).usage.tidyCost
-    expect(costIn('nothing')).toBe('nothing')
-    expect(costIn(KNOWN(0.0004))).toEqual({ amount: '$0.0100' })
-    expect(costIn(KNOWN(0.42))).toEqual({ amount: '$0.4200' })
-    expect(costIn(UNKNOWN('model-has-no-pricing'))).toBe('unknown')
-    expect(costIn({ state: 'not-applicable', reason: 'model-is-free' })).toBe('free')
   })
 
   it('maps a known capability alias to its icon family, and refuses to guess for an unknown one', () => {

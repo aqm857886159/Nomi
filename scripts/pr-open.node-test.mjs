@@ -82,7 +82,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
   process.exitCode = Number(process.env.GH_EXIT || 0)
 }
 `)
-  const run = (body, args, { exit = 0, viewHead = headSha, mergeMode = 'ok', isFork = false } = {}) => {
+  const run = (body, args, { exit = 0, viewHead = headSha, mergeMode = 'ok', isFork = false, judgementHead } = {}) => {
     fs.writeFileSync(path.join(cwd, 'draft file.md'), body)
     fs.writeFileSync(calls, '')
     const result = spawnSync(process.execPath, ['--require', preload, path.join(import.meta.dirname, 'pr-open.mjs'), '--', ...args, '--body-file', 'draft file.md'], {
@@ -98,6 +98,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
         GH_MERGE_MODE: mergeMode,
         GH_IS_FORK: isFork ? '1' : '0',
         PR_JUDGEMENT_REPO_ROOT: cwd,
+        PR_JUDGEMENT_HEAD_REF: judgementHead,
         PR_JUDGEMENT_CREATED_AT: '2026-12-26T00:00:00Z',
       },
     })
@@ -108,6 +109,7 @@ if (args[0] === 'pr' && args[1] === 'create') {
       calls: fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line)),
     }
   }
+  run.git = git
   // 另一条在途分支，从主线起，改了这个文件；做完回到自己的分支。
   run.elsewhere = (name, file) => {
     const mine = git('rev-parse', '--abbrev-ref', 'HEAD').trim()
@@ -168,6 +170,35 @@ test('pr:open Ready PR（正例：纯 UI 文案改动 + 5 行正文 + 零人工�
   const realErr = run(FIVE_LINE_BODY, ['create', '--title', 'copy: real error'], { mergeMode: 'error' })
   assert.equal(realErr.status, 1, realErr.output)
   assert.match(realErr.output, /开启自动合并失败/)
+})
+
+test('pr:open 给全仓上新锁的请求照开，但不挂自动合并，说清接下来怎么做', () => {
+  const run = fixture('package.json', '{"scripts":{"check:new-lock":"node x.mjs"}}\n')
+  const created = run(FIVE_LINE_BODY, ['create', '--title', 'chore: new lock'])
+  assert.equal(created.status, 0, created.output)
+  assert.deepEqual(created.calls.map((call) => call[1]), ['create', 'view'])
+  assert.match(created.output, /没开自动合并：它给全仓上了新锁（新检查 check:new-lock）[\s\S]*merge:pr -- 2431/)
+})
+
+test('pr:open --head 只指定远端分支，判据和同仓自动合并锁定当前工作树的提交', () => {
+  const run = fixture('electron/generation/spendLedger.ts', 'export const cost = 1\n')
+  const branch = 'fix/keep-original-version-size'
+  const old = run.git('rev-parse', 'origin/main').trim()
+  // 从当前工作树推 HEAD:refs/heads/... 后，同名本地分支仍在旧提交。
+  run.git('update-ref', `refs/heads/${branch}`, old)
+  run.git('update-ref', `refs/remotes/origin/${branch}`, 'HEAD')
+  const args = ['create', '--head', branch]
+  const created = run(FIVE_LINE_BODY, args, { judgementHead: old })
+  assert.equal(created.status, 0, created.output)
+  assert.match(created.output, /底线命中 = [^\n]*扣钱/)
+  assert.deepEqual(created.calls[0], ['pr', ...args, '--body-file', 'draft file.md'])
+  assert.deepEqual(created.calls[2], ['pr', 'merge', '2431', '--auto', '--merge', '--delete-branch', '--match-head-commit', created.headSha])
+
+  for (const options of [{ viewHead: old }, { isFork: true }]) {
+    const refused = run(FIVE_LINE_BODY, args, options)
+    assert.equal(refused.status, 1, refused.output)
+    assert.deepEqual(refused.calls.map((call) => call[1]), ['create', 'view'])
+  }
 })
 
 test('pr:open blocks leaked secrets or local paths before calling gh', () => {

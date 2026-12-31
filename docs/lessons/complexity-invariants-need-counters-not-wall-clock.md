@@ -1,11 +1,11 @@
 # 有界性/复杂度不变量要用「计数」证，别用墙钟跑量
 
-> 📎 教训 · 首次记录 2026-09-03 · 状态：✅ 已固化（由 `check:test-waits` 第三条规则 `wallclock-budget-assertion` 接管，棘轮只减不增）
+> 📎 教训 · 首次记录 2026-09-03 · 状态：✅ 已固化（由 `check:test-waits` 的 `wallclock-budget-assertion` 接管，棘轮只减不增）
 > **触发场景**：你在写或在修一个「跑 N 次然后看结果」的测试（N 是 1000 这种大数），或者本地 `pnpm run gates` 红在一个耗时贴着 `testTimeout` 的测试上。
 
 **结论**：「快照有界」「稳态不重扫」「每条命令是常数成本」这类不变量**和机器有多忙无关**，所以判据里就不该出现墙钟。正确形状是：**热身跨过窗口 → 跑两批等长样本 → 断言两批的计数完全相等**。两个不相交窗口成本相同 = 每条命令是常数 = 再跑 1000 条也是同一条水平线（归纳法）。跑 1000 次只是在同一条线上多采点，多花的是墙钟，不是证明力。
 
-结构面已由门岗接管：`scripts/check-test-waits.mjs` 现有三条规则，第三条 `wallclock-budget-assertion` 专抓「拿墙钟耗时给单测判分」，带只减不增的棘轮。完整根因分析见合同 [`docs/fixes/2026-09-03-wallclock-as-unit-test-oracle.root-cause.json`](../fixes/2026-09-03-wallclock-as-unit-test-oracle.root-cause.json)。**本条只留门岗抓不到、但换个人还会再踩的那部分。**
+结构面已由门岗接管：`scripts/check-test-waits.mjs` 的 `wallclock-budget-assertion` 专抓「拿墙钟耗时给单测判分」，带只减不增的棘轮。完整根因分析见合同 [`docs/fixes/2026-09-03-wallclock-as-unit-test-oracle.root-cause.json`](../fixes/2026-09-03-wallclock-as-unit-test-oracle.root-cause.json)。**本条只留门岗抓不到、但换个人还会再踩的那部分。**
 
 ## 门岗抓不到的那半：spy 参数形状不对，断言会恒真
 

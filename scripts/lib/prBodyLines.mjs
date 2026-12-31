@@ -62,3 +62,96 @@ export function checkDeferredPromises(body, { stage = 'merge', createdAt = null,
     ],
   }
 }
+
+const PAID_CLAIM_RE = /(?:真花(?:过|了)钱|真花钱了|(?:已|跑了|跑过|完成|执行了|做了)\s*(?:真付费|真花钱|付费实跑|付费抽检)|实际(?:扣费|付费|花费)|花了\s*(?:[$¥￥]\s*\d|\d+(?:\.\d+)?\s*(?:元|美元|块|刀|美金|USD|CNY))|真付费(?:抽检|实跑|验证|通过|完成|跑)|付费(?:抽检|实跑)|真机付费|spend-paid-sample\s*[:：]|(?:ran|executed|completed|verified)\s+(?:a\s+)?(?:paid[\s-]*(?:run|sample|smoke|test)|real[\s-]*spend)|\b(?:paid[\s-]*(?:run|sample|smoke|test)|real[\s-]*spend)\b\s*(?:[:：=]|ok|pass|passed|done))/i
+const PAID_RULE_DESC_RE = /(?:真花(?:过|了)?钱|真付费|付费(?:实跑|抽检)|real[\s-]*spend|paid[\s-]*(?:run|sample))\s*(?:时)?(?:需|须|必须|要|应|才|拦截|检查|阻断|门岗|规则|判据|校验|要求|条款|逻辑)|实际(?:扣费|付费|花费)(?:规则|判据|条款|逻辑|门岗)/gi
+const PAID_NEGATION_RE = /(?:没碰钱|未碰钱|不碰钱|没花钱|未花钱|不花钱|无花钱|无真付费|未真付费|没有真花(?:过|了)?钱|未真花(?:过|了)?钱|未触发付费|未执行真付费|不涉及(?:花钱|扣费|付费)|零花费|no\s+paid|zero[\s-]*spend|协调豁免\s*[:：]\s*(?!(?:无|暂无|待填|待定|tbd|todo|n\/a)\s*$)\S{4,}|按约定由协调|合并前(?:执行|补跑))/i
+// 只去掉被否定的扣款说法，保留同一句里其他消费。小数点不分句，金额看完整数字。
+const NEGATED_CHARGE_RE = /(?:不涉及|没(?:有)?|未(?:涉及|发生|产生|触发)?|无)\s*实际(?:扣费|付费|花费)/g
+const PAID_CLAUSE_RE = /[，,、；;。！？!?]|\.(?!\d)|但是?|不过|然而|另(?:外|一笔)|\b(?:but|however)\b/i
+const PAID_AMOUNT_RE = /(?:(实际(?:扣费|付费|花费)|花了)[\s:：=]*)?(?:[$¥￥]\s*\d+(?:\.\d+)?|(?<![\d.])\d+(?:\.\d+)?\s*(?:元|美元|块|刀|美金|USD|CNY))/gi
+const PAID_QUESTION_PREFIX_RE = /^\s*(?:[-*]\s*)?\d+\.\s*碰没碰钱和老项目\s*[:：]\s*/
+const REVIEW_QUOTE_LINE_RE = /^\s*(?:[-*]\s*)?(?:报告首行|报告第一行|结论原文)\s*[:：]/
+const PAID_UNVERIFIED_RE = /(?:未验证|不适用)\s*[:：]\s*\S{2,}/
+export const PLACEHOLDER_FIELD = /^(?:待填|待定|待补|待出|无|暂无|暂无运行号|tbd|todo|pending|none|null|n\/a|xxx+|0{4,}|placeholder|<[^>]+>)$/i
+const EXPLICIT_RUN_ID_FIELD = /(?:运行号|run[\s_-]*id)\s*[:：=#]\s*`?([^\s，,；;）)`]+)/gi
+const CONCRETE_RUN_ID_PATTERNS = [
+  /actions\/runs\/\d{5,}/i,
+  /(?:运行号|run[\s_-]*id|run#?)\s*[:：=#]?\s*`?([A-Za-z0-9][A-Za-z0-9._-]{3,})`?/i,
+  /\b(?:paid|spend|eval|smoke|run)[-_][0-9]{6,}[A-Za-z0-9._-]*/i,
+  // 厂商给这一次生成发的任务号
+  /(?:任务号|task[\s_-]*id)\s*[:：=#]?\s*`?([A-Za-z0-9][A-Za-z0-9._-]{5,})`?/i,
+  /\btask_[A-Za-z0-9]{8,}\b/i,
+]
+
+/** 一段 = 一个条目或一个自然段：空行、标题、顶格的编号 / 列表符号各起一段（缩进的续行算上一段的）。 */
+function proseBlocks(lines) {
+  const blocks = [[]]
+  for (const line of lines) {
+    if (!line.trim()) { blocks.push([]); continue }
+    if (/^(?:#{1,6}\s|\d+[.、)]|[-*+]\s)/.test(line)) blocks.push([])
+    blocks.at(-1).push(line)
+  }
+  return blocks
+}
+
+function extractConcreteRunId(text) {
+  for (const pattern of CONCRETE_RUN_ID_PATTERNS) {
+    const match = pattern.exec(text)
+    if (!match) continue
+    const candidate = (match[1] ?? match[0]).trim()
+    if (!candidate || PLACEHOLDER_FIELD.test(candidate)) continue
+    if (/\d/.test(candidate) && candidate.length >= 5) return candidate
+  }
+  return null
+}
+
+/**
+ * 阻断 2：真花过钱必须有具体运行号（禁止占位词）。
+ * 区分「本 PR 确实执行了真付费实跑」与「正文介绍规则/明确声明没碰钱、零花费」。
+ */
+export function checkPaidRunEvidence(prose, paidStrict = false) {
+  const fullProse = prose.join('\n')
+
+  for (const match of fullProse.matchAll(EXPLICIT_RUN_ID_FIELD)) {
+    const rawId = match[1].trim()
+    if (PLACEHOLDER_FIELD.test(rawId) || !/\d/.test(rawId) || rawId.length < 5) {
+      return {
+        ok: false,
+        applicable: true,
+        lines: [`✖ 真花过钱必须填写具体运行号（收到占位/无效值「${rawId}」；格式如 \`运行号：run-20261226-001\` 或 \`actions/runs/<数字>\`）`],
+      }
+    }
+  }
+
+  const claims = (line) => {
+    if (REVIEW_QUOTE_LINE_RE.test(line)) return false
+    const content = line
+      .replace(PAID_QUESTION_PREFIX_RE, '')
+      .replace(PAID_RULE_DESC_RE, ' ')
+      .replace(NEGATED_CHARGE_RE, ' ')
+    return content.split(PAID_CLAUSE_RE).some((part) => {
+      if (!PAID_CLAIM_RE.test(part)) return false
+      let zeroCost = false
+      for (const [amount, action] of part.matchAll(PAID_AMOUNT_RE)) {
+        if (!/[1-9]/.test(amount)) zeroCost = true
+        else if (action) return true // “实际扣费 2 元（优惠券 0 元）”仍要凭据
+      }
+      if (zeroCost || PAID_NEGATION_RE.test(part)) return false
+      return paidStrict || !PAID_UNVERIFIED_RE.test(part)
+    })
+  }
+  // 凭据只在写着花过钱的那一段里找：别处的走查编号不是这次付费的号
+  const paid = proseBlocks(prose).filter((block) => block.some(claims))
+  if (paid.length === 0) return { ok: true, applicable: false, lines: [] }
+
+  const runIds = paid.map((block) => extractConcreteRunId(block.join('\n')))
+  if (!runIds.every(Boolean)) {
+    return {
+      ok: false,
+      applicable: true,
+      lines: ['✖ 正文记录了真花钱 / 付费实跑，但写着付费的那一段里没有编号：在同一行写 `运行号：<编号>`、`任务号：<厂商任务号>` 或 `actions/runs/<数字>`（不接受占位词；别处的编号不算）'],
+    }
+  }
+  return { ok: true, applicable: true, lines: [`✅ 真花钱实跑：运行号 ${runIds.join('、')}`] }
+}

@@ -1,16 +1,13 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconAlertTriangle, IconCircleCheck } from '@tabler/icons-react'
-import { DesignButton, DesignSwitch, ICON_TIERS, NomiLoadingMark, NomiLogoMark, NomiWordmark, StatusBadge } from '../../design'
-import { openWhatsNew } from '../../ui/app-shell/updateStore'
+import { DesignButton, DesignSwitch, ICON_TIERS, NomiLoadingMark, NomiLogoMark, NomiWordmark } from '../../design'
 import { useUpdater } from '../../ui/app-shell/useUpdater'
 import { FeedbackShareContent } from '../../ui/community/FeedbackShareContent'
-import { OnboardingChecklistSection } from '../onboarding/OnboardingChecklist'
-import { useOnboardingProgress } from '../onboarding/onboardingProgress'
 import { SettingsGroup, SettingsPageHeader, SettingsRow } from './SettingsPrimitives'
 
 // 设置「关于」分区（Option S-A v2 · SettingsRedesign.board.json）：
-// 品牌与版本检查更新卡（真 NomiLogoMark / public/nomi-logo.svg）+ 帮助与引导（含从通用顶部迁入的「上手 4 步指引」/ 手册 / 反馈与分享）。
+// 版本检查、回滚和反馈分享留在设置里。教程和版本回看由顶栏问号提供。
 // 开屏 SplashIntro 与「重看开屏动画」保持删除（Q18）。
 
 function platformLabel(info: { platform: string; arch: string } | null): string {
@@ -20,15 +17,13 @@ function platformLabel(info: { platform: string; arch: string } | null): string 
 }
 
 type AboutSectionProps = {
-  /** 关掉设置弹窗——手册是「离开设置去看别的东西」，不关会被盖住。 */
   onClose: () => void
 }
 
 export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
   const { t } = useTranslation()
   const updater = useUpdater()
-  const progress = useOnboardingProgress()
-  const [view, setView] = React.useState<'about' | 'feedback' | 'onboarding'>('about')
+  const [view, setView] = React.useState<'about' | 'feedback'>('about')
   const [feedbackPage, setFeedbackPage] = React.useState<'home' | 'feedback' | 'share'>('home')
 
   if (view === 'feedback') {
@@ -54,22 +49,6 @@ export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
             onPageChange={setFeedbackPage}
             hideHeader
           />
-        </div>
-      </div>
-    )
-  }
-
-  if (view === 'onboarding') {
-    return (
-      <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <SettingsPageHeader
-          title={t('settings.about.onboardingRowTitle')}
-          subtitle={t('settings.about.onboardingRowHint')}
-          onBack={() => setView('about')}
-          backLabel={t('common.back')}
-        />
-        <div className="min-h-0 flex-1 overflow-y-auto p-4">
-          <OnboardingChecklistSection forceVisible />
         </div>
       </div>
     )
@@ -123,40 +102,9 @@ export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
               onClick={updater.openRollback}
             />
           ) : null}
-          {updater.appInfo && (() => {
-            const { version } = updater.appInfo
-            return (
-              <SettingsRow
-                title={t('updateReminder.showcase.title')}
-                chevron
-                onClick={() => openWhatsNew(version, onClose)}
-              />
-            )
-          })()}
         </SettingsGroup>
 
-        <SettingsGroup title={t('settings.about.groupHelp')}>
-          <SettingsRow
-            title={t('settings.about.onboardingRowTitle')}
-            subtitle={t('settings.about.onboardingRowHint')}
-            trailing={(
-              <StatusBadge tone={progress.doneCount >= progress.total ? 'success' : 'info'}>
-                {progress.doneCount} / {progress.total}
-              </StatusBadge>
-            )}
-            chevron
-            onClick={() => setView('onboarding')}
-            dataAttrs={{ 'data-about-onboarding-entry': 'true' }}
-          />
-          <SettingsRow
-            title={t('about.handbook')}
-            subtitle={t('about.handbookDescription')}
-            chevron
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent('nomi-open-handbook'))
-              onClose()
-            }}
-          />
+        <SettingsGroup>
           <SettingsRow
             title={t('about.feedbackShare')}
             subtitle={t('about.feedbackShareDescription')}

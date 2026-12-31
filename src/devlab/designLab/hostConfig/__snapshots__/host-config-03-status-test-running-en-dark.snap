@@ -1,0 +1,24 @@
+# host-config/host-config-03-status-test-running-en-dark
+图片（有）
+字：AI agents 1 Install your assistant · 2 Connect Nomi · 3 Ask to check Recent activity
+分组「AI agents」
+  单选 「Claude Code」 选中
+  单选 「Claude Desktop」
+  单选 「Codex」
+  单选 「Cursor」
+图标：circle-check
+字：Claude Code has connected to Nomi Just called “Read project and production status” · 7 tool calls this session
+按钮 「Remove connection」
+按钮 「Rewrite」
+按钮 「Testing…」 不能点
+字：Let Claude Code start production on its own When off, it can only draft plans, read status, and open Nomi. Generation still asks you every time.
+开关 「Let Claude Code start production on its own」 选中
+字：Send the message below to Claude Code to check your project count. If disconnected, restart the assistant and try again.
+字：“ Read my Nomi project list and tell me how many projects there are. Do not open, create or change projects, or generate anything. ”
+按钮 「Copy the connection check」 图标：copy
+按钮 「Want it to connect a new model for you? Get the guide on the Models page →」
+字：Other clients
+字：Paste the generic configuration into the MCP settings of Cline, Windsurf, pi-mcp-adapter or another client. It contains a separate local credential. Keep it private.
+按钮 「Copy config」 图标：copy 不能点
+按钮 「View guide」 图标：external-link
+字：Open Nomi before you use it. When Nomi is closed, your assistant will say it cannot connect.

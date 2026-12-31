@@ -1,7 +1,7 @@
 import { productionMetaOf } from '../model/productionMeta'
 import { synchronizeCanvasOpenRuns } from '../../production/releaseUnknownSubmission'
 import { isGenerationNodeBusy, normalizeCanvasBatchConcurrency } from '../components/canvasProductionScope'
-import type { GenerationCanvasNode, GenerationNodeResult } from '../model/generationCanvasTypes'
+import type { GenerationCanvasNode, GenerationNodeResult, GenerationNodeRunAttempt } from '../model/generationCanvasTypes'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
@@ -16,15 +16,16 @@ import { isProjectExecutionContextCurrent, withProjectAction } from '../../proje
 import { canvasOpenRuns, canvasResendDecide, releaseCanvasShotRun, withdrawCanvasShots } from '../../api/taskApi'
 import type { CanvasResendDecision } from '../../../../electron/shared/canvas/canvasResendDecide'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
-import { confirmGenerationSpend, generationSpendsCredits, spendConfirmationRequirement, generationNodeLedger, spendCostKind, describeGenerationCost, generationCostContextForNode, withGenerationEtaStats, type SpendInitiator } from '../spend/spendConfirm'
+import { generationNodeLedger, type SpendInitiator } from '../spend/spendConfirm'
 import { generationNodeExecutor, type GenerationNodeExecutor } from './generationNodeExecutor'
 import { resolveSingleNodeResendPrompt } from './canvasNodeTask'
+import { singleNodeSpendCard } from '../spend/shownQuote'
 import { autoSaveGenerated } from './autoSaveGenerated'
 import { trackActiveCanvasRun } from './nodeSubmitInFlight'
-import { requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
+import { requiresGenerationRequote, requiresResendConfirmation } from '../../../../electron/shared/generationFailureDetect'
 import { classifyGenerationError, isOpenGenerationRefusal } from '../../observability/classifyError'
 import { startWriting } from './textGenerationDocument'
-import { LocalTaskCancelledError, clearTaskCancel, isTaskCancelRequested, isLocalTaskCancelledError } from './localTaskControl'
+import { LocalTaskCancelledError, clearTaskCancel, isTaskCancelRequested, isLocalTaskCancelledError, isTaskNeverSent } from './localTaskControl'
 import { useNodeLivePreviewStore } from '../store/nodeLivePreviewStore'
 import { createRunId } from '../store/canvasIds'
 import { createRunOwnOutcomes, nextRunStartedAt, queuedRunProgress } from './runOwnOutcomes'
@@ -48,16 +49,17 @@ import {
   canRunGenerationNode,
   ensureGenerationNodeCatalogHydrated,
   generationNodePrecheck,
+  type GenerationRunInputOptions,
 } from './generationNodeReadiness'
 export { canRunGenerationNode, generationNodeInputsReady, unmetReferenceDependencyForNode } from './generationNodeReadiness'
 import { stampUpstreamRefSnapshot } from './refSnapshotStamp'
 import { dispatchedAttempt } from './catalogTaskResolve'
 import type { ApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import type { CanvasConsents } from './approvedCanvasRequest'
-import { failedSampleFinalOf, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
+import { failedSampleFinalOf, sampleByTaskId, sampleFinalExecutionNode, sampleFinalRetryOf, type SampleFinalRequest } from '../model/sampleFacts'
 import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
 import { failedRegionEditOf } from '../regionEdit/regionEditRuns'
-import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
+import type { PriceCandidate } from '../spend/useNodePricePreview'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import i18n from '../../../i18n'
 
@@ -90,20 +92,21 @@ export type DeferredNodeMaterialization = {
   materialize: () => Promise<string>
 }
 
-export type RunGenerationNodeOptions = {
+export type RunGenerationNodeOptions = GenerationRunInputOptions & {
   assertAuthorCurrent?: ((graph: RunGraph, executingNodeId: string) => Promise<void>) & { inspect?: ReadApproval }
   /** runId = 正在跑的这一次（运行自己报号，D9）。 */
   assertApprovedInputs?: ((graph: RunGraph, executingNodeId: string, runId?: string) => void) & { inspect?: ReadApproval }
   executor?: GenerationNodeExecutor
-  /** 'run' = 单镜 Run 路：这一次运行的批准、派发、记账都在主进程的单镜 Run 里（generationNodeLedger 定）。缺省 = 文本路。 */
-  ledger?: 'run'
   initiator?: SpendInitiator
   /** 人在重发卡上点了确认：主进程发的决定号（只放行号里那几笔，主进程认）。 */
   resendDecisionId?: string
+  quoteId?: string
   /** 批量卡上点确认时就定下的运行记录号（主进程已经为它开了出价）。缺省 = 这一次现起一个号（单节点 ↑）。 */
   runRecordId?: string
   /** 批量卡上点头的那一份请求（和 `runRecordId` 一起来，主进程封着同一份）。缺省 = 单节点 ↑，这一下点击就是同意。 */
   approved?: ApprovedRequest
+  /** 批量入口退化成单镜时可能免弹。只给失败显示用，不参与主进程批准。 */
+  priceCardShown?: boolean
   onAttemptOwned?: () => void
   /** One-shot correction appended to the provider prompt for a bounded QA retry. */
   promptSuffix?: string
@@ -111,25 +114,8 @@ export type RunGenerationNodeOptions = {
   batchId?: string
   /** 这次运行所属的项目（提交那一刻签发的完整绑定）。**必填**：运行期间只认它，不重读当前项目。 */
   target: RunProjectTarget
-  /**
-   * 「这一镜归不归画布」主进程已经认过了（D2 第③步：Agent 付费卡把这几镜交给画布，同意绑在那一次交接上）。
-   * 渲染层那份制作 Run 投影比账本晚一拍（交接刚记下、同意刚绑上），拿它再判一次会把刚交过来的镜拦回去；
-   * 派发时主进程按绑着的那个画布 Run 再认一次（`decideShotClaim` 带 canvasRunId），这里只跳过渲染层自己的那一份预判，
-   * 输入齐不齐（`generationNodeInputsReady`）照判。缺省 = 照常预判（节点 ↑、框选生成）。
-   */
-  claimAdmittedByHost?: true
-  /**
-   * 出高清：从节点版本栈里这条样片出成片，只带样片号和目标清晰度。身份照样片那一行（不看节点现在选着谁），
-   * 不要上游输入、不带提示词和参考；运行记录记下样片号（attempt.draftTaskId）。缺省 = 普通发送。
-   */
-  sampleFinal?: SampleFinalRequest
   /** 片子里排着的那一条先不换：新的先给他看，他说行才换进去（助手替他重拍）。缺省 = 出好就换上（他自己点的重新生成）。 */
   keepsCut?: true
-  /**
-   * 改一块：照点下去那一刻冻住的那一版改（`regionEditExecutionNode`），不要上游输入、不带节点自己的提示词；
-   * 运行记录记下改的是哪一版（attempt.editedFrom），途中换了主图就只进版本历史。缺省 = 普通发送。
-   */
-  regionEdit?: RegionEditRequest
 }
 
 class QueueGateStoppedError extends Error {}
@@ -153,6 +139,7 @@ export async function runGenerationNode(
     initialState = await readRunGraph(target)
   }
   const edit = options.regionEdit
+  const final = options.sampleFinal?.request
   const prechecked = generationNodePrecheck(initialState, id, options)
   if (!prechecked.ok) throw new Error(prechecked.message)
   const { initialNode, sample } = prechecked
@@ -163,8 +150,11 @@ export async function runGenerationNode(
   // 队列登记：批量路径由 runGenerationNodesByPlan 预先整批登记（含后续波次），单发路径自建 1 节点批次。
   // markRunning 只把 queued 翻成 running（幂等），所以两条路都能安全调。
   const ownsBatch = !options.batchId
-  // 出高清、改一块只走单发（confirmAndRunNode 不传 batchId），自建批次那一行带上样片号 / 那份请求：任务中心按它认、重试照它再发。
-  const batchId = options.batchId ?? beginSingletonBatch(id, target.projectId, { ...(sample ? { draftTaskId: sample.draftTaskId } : {}), ...(edit ? { regionEdit: edit } : {}) })
+  // 单发重试沿用当时选的样片号和清晰度，或点下去时的局部改图请求。
+  const batchId = options.batchId ?? beginSingletonBatch(id, target.projectId, {
+    ...(sample && final ? { draftTaskId: sample.draftTaskId, sampleFinalResolution: final.resolution } : {}),
+    ...(edit ? { regionEdit: edit } : {}),
+  })
   const queue = useGenerationQueueStore.getState()
   if (ownsBatch) {
     const inspect = options.assertApprovedInputs?.inspect
@@ -178,15 +168,13 @@ export async function runGenerationNode(
     if (entry.nodeId === id && entry.batchId !== batchId && entry.state === 'queued'
       && queue.batches[entry.batchId]?.projectId === target.projectId) queue.cancelEntry(entry.batchId, id)
   }
-  queue.markRunning(batchId, id)
-
   const now = nextRunStartedAt()
   // 运行记录随原项目持久化（含 projectId）：找回/重启都只认它，不认「当时打开的是哪个」。
   // attempt = 这次发给哪家的哪个模型（提交那一刻从被执行的节点读出）：失败提示点名的是它，
   // 健康记账记到的也是它——不是「失败时节点碰巧选着谁」（运行期间用户可以换家）。
   // 花钱前的确认已冻结 (模型, 供应商)（captureApprovedGenerationInputs）。
-  const attempt = sample
-    ? { vendorKey: sample.vendorKey, modelKey: sample.modelKey, draftTaskId: sample.draftTaskId }
+  const attempt: GenerationNodeRunAttempt | undefined = sample && final
+    ? { vendorKey: sample.vendorKey, modelKey: sample.modelKey, draftTaskId: sample.draftTaskId, sampleFinalResolution: final.resolution }
     : dispatchedAttempt(initialNode)
   if (attempt && edit) attempt.editedFrom = edit.source.resultId
   const writesText = !sample && getGenerationNodeExecutionKind(initialNode.kind) === 'text'
@@ -195,6 +183,7 @@ export async function runGenerationNode(
     // 文本运行写的字跟着这条记录走，落到哪在点下去这一刻定。
     ...(writesText ? { writing: startWriting(initialNode) } : {}),
   }
+  queue.markRunning(batchId, id, options.ledger === 'run' ? run.id : undefined)
   let runFailure: unknown
   // 这次自己的结局（准入前只占显示、准入后按号收账）都经它投：runOwnOutcomes.ts。
   const own = createRunOwnOutcomes(target, id, run, options.ledger === 'run')
@@ -219,12 +208,15 @@ export async function runGenerationNode(
     const node = state?.nodes.find((candidate) => candidate.id === id)
     if (!state || !node) throw new Error('node not found')
     options.assertApprovedInputs?.(state, id, run.id)
+    if (sample && final && !sampleFinalRetryOf(node, final.draftTaskId, Date.now(), final.resolution, attempt)) {
+      throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
+    }
     // 台词已在提示词里。出高清和局部修改只用各自的输入，不追加 QA 纠正语。
     const promptSuffix = sample || edit ? '' : options.promptSuffix
     let mediaDimensions: MediaDimensions | undefined
     // Text generation consumes the body and choices captured when this run started, the same ones its landing was planned from.
-    const executionNode = sample && options.sampleFinal
-      ? sampleFinalExecutionNode(node, sample, options.sampleFinal)
+    const executionNode = sample && final
+      ? sampleFinalExecutionNode(node, sample, final)
       : edit ? regionEditExecutionNode(node, edit)
       : writesText ? { ...node, contentJson: initialNode.contentJson, meta: initialNode.meta } : node
     const scopeSnapshot = semanticCanvasNodeSnapshotFromGraph(state, id) ?? undefined
@@ -238,13 +230,14 @@ export async function runGenerationNode(
       ...(options.ledger === 'run' ? {
         canvasRun: {
           runRecordId: run.id,
+          ...(options.quoteId ? { quoteId: options.quoteId } : {}),
           ...(options.approved ? { approved: options.approved } : {}),
           ...(options.initiator === 'user' && options.resendDecisionId ? { resendDecisionId: options.resendDecisionId } : {}),
           ...(scopeSnapshot ? { scopeSnapshot, scopeStamp } : {}),
         },
       } : {}),
       ...(promptSuffix ? { promptSuffix } : {}),
-      ...(sample && options.sampleFinal ? { sampleFinal: options.sampleFinal } : {}),
+      ...(final ? { sampleFinal: final } : {}),
       ...(edit ? { regionEdit: edit } : {}),
       // 主进程账本按本次运行号认领提交。
       idempotencyKey: run.id,
@@ -290,7 +283,9 @@ export async function runGenerationNode(
     if (isLocalTaskCancelledError(error) || isTaskCancelRequested(id)) {
       // 单镜 Run 路：只是渲染层不等了——还在路上的交给主进程观察者收完，钱花了的结果照样进项目。
       if (options.ledger === 'run') void releaseCanvasShotRun({ projectId: target.projectId, runRecordId: run.id }).catch(() => undefined)
-      await deliverOwnOutcome({ kind: 'status', runId: run.id, status: 'idle' })
+      // 供应商从没收下的不留一条「已取消」：那会压住上一条「可找回」，付过钱的那次就取不回来了。
+      if (isTaskNeverSent(id, run.id) || (isLocalTaskCancelledError(error) && error.neverSent)) await own.neverSent()
+      else await deliverOwnOutcome({ kind: 'status', runId: run.id, status: 'idle' })
       // 用户主动停的：不进刹车计数（模型没挂，是人喊停的）。
       queue.markSettled(batchId, id, 'cancelled', { countsTowardBrake: false })
       throw isLocalTaskCancelledError(error) ? error : new LocalTaskCancelledError()
@@ -332,7 +327,9 @@ export async function runGenerationNode(
     // Store the RAW message (describeOpaqueFailure only fills in when there is none): NodeErrorReport
     // runs classifyGenerationError over it, and a plain string needs no persisted-shape migration.
     const settlement = readTaskSettlementErrorMeta(error)
-    await deliverOwnOutcome({ kind: 'status', runId: run.id, status: 'error', error: rawMessage, ...settlement })
+    // 有出价草稿不代表弹过确认卡。没弹过只报告报价变了，不给下次普通单镜加一道确认。
+    const failure = options.priceCardShown === false && requiresGenerationRequote(rawMessage) ? 'generation_quote_changed' : rawMessage
+    await deliverOwnOutcome({ kind: 'status', runId: run.id, status: 'error', error: failure, ...settlement })
     queue.markSettled(batchId, id, 'error', {
       error: rawMessage,
       countsTowardBrake: countsTowardGenerationBrake(kind),
@@ -356,7 +353,7 @@ export async function runGenerationNode(
   }
 }
 
-export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'ledger' | 'runRecordId' | 'approved' | 'regionEdit'> & {
+export type RunGenerationNodesBatchOptions = Omit<RunGenerationNodeOptions, 'ledger' | 'runRecordId' | 'quoteId' | 'approved' | 'sampleFinal' | 'regionEdit'> & {
   /**
    * 批量卡上点了确认之后，每一个要花钱的节点手里的同意（运行记录号 + 点头的那一份请求）。在这里的节点走单镜 Run（它自己那一份），
    * 不在这里的是不花钱的本地 / 文本节点。缺省 = 这一批没有要花钱的节点。
@@ -436,6 +433,7 @@ export async function runGenerationNodesBatch(
           assertAuthorCurrent: options.assertAuthorCurrent,
           assertApprovedInputs: options.assertApprovedInputs,
           executor: options.executor,
+          priceCardShown: options.priceCardShown,
           target: options.target,
           ...(options.claimAdmittedByHost ? { claimAdmittedByHost: true as const } : {}),
           ...(options.keepsCut ? { keepsCut: true as const } : {}),
@@ -473,6 +471,8 @@ export async function runGenerationNodesBatch(
  */
 const preparingSingleGeneration = new Map<string, symbol>()
 type SingleNodeRunOptions = {
+  /** 任务中心合并卡上已经问过这一笔。 */
+  shown?: PriceCandidate
   rerun?: boolean
   title?: string
   confirmLabel?: string
@@ -489,6 +489,8 @@ type SingleNodeRunOptions = {
   onStarted?: () => void
 }
 export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptions & GenerationConfirmationGuards): Promise<GenerationRunOutcome> {
+  // 局部改图和待落地的草稿各有独立报价与输入，不能和出高清共用一次批准。
+  if (opts.sampleFinal && (opts.regionEdit || opts.deferredMaterialization)) throw new Error(i18n.t('generationCommon.sample.sourceMismatch'))
   // 点「生成」即动作起点：签发此刻打开的项目。提交前（含异步画圈与确认卡）换了项目 = 取消，没花钱；
   // 一旦提交，运行归原项目（target），之后切页/切项目都不取消它。
   const project = withProjectAction((issued) => issued)
@@ -503,6 +505,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     else if (preparingSingleGeneration.get(preparingKey) === intent) preparingSingleGeneration.delete(preparingKey)
     return true
   }
+  let releasePrices: (() => void) | undefined
   let optimisticRunId: string | undefined
   const clearAttempt = async () => {
     if (!optimisticRunId) return
@@ -526,9 +529,8 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       : captureApprovedGenerationInputs([nodeId])
     const graph = useGenerationCanvasStore.getState()
     const node = opts.deferredMaterialization?.draftNode ?? graph.nodes.find(n => n.id === nodeId)
-    // 改一块花的是写字框里那个模型的钱：能不能跑、要不要问、多少钱都按换好输入的那个节点判。
-    const spending = node && edit ? regionEditExecutionNode(node, edit) : node
-    const spendingGraph = spending && edit ? { nodes: [spending], edges: [] } : graph
+    const inputNode = node && edit ? regionEditExecutionNode(node, edit) : node
+    const inputGraph = inputNode && edit ? { nodes: [inputNode], edges: [] } : graph
     // 直发才需要抢先显示排队。取回和失败卡在裁决期间仍归原运行，确认后由 own.start 接手。
     // 旧版可能已删掉主进程的索引。原卡上的取回凭据只能要求先问，不能替人同意。
     const repeatMayCharge = !opts.rerun && (
@@ -538,7 +540,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     const resend = opts.resend || repeatMayCharge
     const direct = !opts.rerun && !opts.deferredMaterialization && !opts.sampleFinal && !resend
     const available = (node?.status ?? 'idle') === 'idle' || node?.status === 'success'
-    if (direct && available && node && !isGenerationNodeBusy(node) && canRunGenerationNode(spending, spendingGraph)) {
+    if (direct && available && node && !isGenerationNodeBusy(node) && canRunGenerationNode(inputNode, inputGraph)) {
       const runId = createRunId(nodeId)
       optimisticRunId = runId
       await deliverRunOutcome(project.binding, nodeId, {
@@ -559,13 +561,24 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       })
     }
     // 高清原单是否可附着由 submit 按样片号决定。先按节点问 openRuns 会给同一笔在途单误弹重发卡。
-    const checkNodeResend = !opts.sampleFinal && (resend || (!opts.rerun && generationNodeLedger(spending)))
+    const checkNodeResend = !opts.sampleFinal && (resend || (!opts.rerun && generationNodeLedger(inputNode)))
     const first: CanvasResendDecision = checkNodeResend ? await decideResend(Boolean(resend)) : { action: 'send' }
     if (first.action === 'refuse') {
       const message = first.reason ? `${first.code}: ${first.reason}` : first.code
       throw Object.assign(new Error(message), { code: first.code, reason: first.reason })
     }
     if (opts.prepareDependencies?.()) return 'nothing-to-run'
+    // 普通输入批准忽略节点自己的输出。样片恰好来自输出，打开确认卡前就要认定原连接和型号。
+    const source = opts.sampleFinal && node ? sampleByTaskId(node, opts.sampleFinal.draftTaskId) : null
+    const request = opts.sampleFinal && node ? sampleFinalRetryOf(node, opts.sampleFinal.draftTaskId, Date.now(), opts.sampleFinal.resolution) : null
+    const approvedFinal = source && request ? { source, request } : undefined
+    if (opts.sampleFinal && !approvedFinal) throw new Error(i18n.t('generationCommon.sample.unavailable'))
+    // 出高清只用原样片的连接和型号。确认、耗时和用料与执行一样，不借当前节点的模型或上游参考。
+    const spending = node && approvedFinal
+      ? sampleFinalExecutionNode(node, approvedFinal.source, approvedFinal.request)
+      : inputNode
+    const card = singleNodeSpendCard({ project, nodeId, node, spending, graph, sampleFinal: approvedFinal, regionEdit: edit, opts })
+    releasePrices = card.release
     let resendDecisionId: string | undefined
     const askToResend = async (decision: Extract<CanvasResendDecision, { action: 'ask' }>): Promise<GenerationRunOutcome | null> => {
       const resolved = await resolveSingleNodeResendPrompt({
@@ -573,22 +586,30 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
         nodeId,
         fallbackNode: node,
         decision,
-        sampleFinal: opts.sampleFinal,
+        sampleFinal: approvedFinal,
+        resendPrice: card.resendPrice,
+        assertBeforeRelease: async () => {
+          await card.checkPrice()
+          project.assertCurrent()
+          if (assertApprovedInputs && assertApprovedInputs.inspect(useGenerationCanvasStore.getState(), nodeId) !== 'ok') {
+            throw new Error('generation_input_changed')
+          }
+        },
         precheckBeforeRelease: async (releasing) => {
           const liveGraph = useGenerationCanvasStore.getState()
           const liveNode = opts.deferredMaterialization?.draftNode ?? liveGraph.nodes.find((candidate) => candidate.id === nodeId)
           if (!liveNode) return 'node not found'
           const liveSpending = edit ? regionEditExecutionNode(liveNode, edit) : liveNode
           const liveSpendingGraph = edit ? { nodes: [liveSpending], edges: [] } : liveGraph
-          await ensureGenerationNodeCatalogHydrated(liveSpending, liveSpendingGraph, opts.sampleFinal)
+          await ensureGenerationNodeCatalogHydrated(liveSpending, liveSpendingGraph, approvedFinal?.request)
           const latestGraph = useGenerationCanvasStore.getState()
           const latestNode = opts.deferredMaterialization?.draftNode ?? latestGraph.nodes.find((candidate) => candidate.id === nodeId)
           const latestSpending = latestNode && edit ? regionEditExecutionNode(latestNode, edit) : latestNode
           const checked = generationNodePrecheck(latestGraph, nodeId, {
             draftNode: opts.deferredMaterialization?.draftNode,
-            sampleFinal: opts.sampleFinal,
+            sampleFinal: approvedFinal,
             regionEdit: edit,
-            ...(opts.sampleFinal || generationNodeLedger(latestSpending) ? { ledger: 'run' as const } : {}),
+            ...(approvedFinal || generationNodeLedger(latestSpending) ? { ledger: 'run' as const } : {}),
             releasing,
           })
           return checked.ok ? null : checked.message
@@ -599,27 +620,12 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       return null
     }
     const resending = first.action === 'ask'
-    const showSpend = !resending && generationSpendsCredits([spending]) && spendConfirmationRequirement({ initiator: opts.initiator, runCount: 1 })
-    if (resending || showSpend) await clearAttempt()
+    if (resending || card.show) await clearAttempt()
     if (resending) {
       const outcome = await askToResend(first)
       if (outcome) return outcome
     }
-    const variant = opts.rerun && i18n.t('generationCommon.spend.generateVariant')
-    const kind = node ? spendCostKind(node.kind) : 'image'
-    const eta = showSpend && await withGenerationEtaStats(generationCostContextForNode(spending, projectId))
-    const price = !showSpend ? [] : opts.deferredMaterialization
-      ? [opts.deferredMaterialization.price]
-      : [node ? priceCandidateOf(node, graph, { sampleFinal: opts.sampleFinal, regionEdit: edit }) : { rowId: nodeId, request: null }]
-    const ok = resending || await confirmGenerationSpend([spending], {
-      project,
-      initiator: opts.initiator,
-      price,
-      ...(opts.deferredMaterialization ? { graph: opts.deferredMaterialization.graph } : {}),
-      title: variant || opts.title || i18n.t('generationCommon.spend.startGeneration'),
-      message: eta ? describeGenerationCost(1, kind, eta, price) : '',
-      confirmLabel: variant || opts.confirmLabel || i18n.t('generationCommon.spend.generate'),
-    })
+    const ok = resending || await card.ask()
     // **这一行就是那个结局**：2026-09-22 之前它是一个裸 `return`，Agent 那一侧因此读不到
     // 「他点了取消」（见 `generationRunOutcome.ts`）。换了项目被收走的卡没有人答过，不能算他取消。
     if (!isProjectExecutionContextCurrent(project)) return 'unavailable'
@@ -647,6 +653,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       try {
         await runGenerationNode(runId, {
           runRecordId: optimisticRunId,
+          ...(card.quoteId ? { quoteId: card.quoteId } : {}),
           onAttemptOwned: () => {
             attemptOwned = true
             optimisticRunId = undefined
@@ -655,16 +662,17 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
           },
           assertAuthorCurrent: opts.assertAuthorCurrent,
           assertApprovedInputs,
-          ...(opts.sampleFinal || generationNodeLedger(edit ? spending : runNode) ? { ledger: 'run' as const } : {}),
+          ...(approvedFinal || generationNodeLedger(edit ? spending : runNode) ? { ledger: 'run' as const } : {}),
           initiator: opts.initiator,
           resendDecisionId,
           target: project.binding,
-          ...(opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {}),
+          ...(approvedFinal ? { sampleFinal: approvedFinal } : {}),
           ...(edit ? { regionEdit: edit } : {}),
         })
         break
       } catch (error) {
         if (optimisticRunId) await clearAttempt()
+        if (approvedFinal && !attemptOwned) throw error
         const failureMessage = describeOpaqueFailure(error)
         if (!isOpenGenerationRefusal(failureMessage) || opts.initiator !== 'user' || attempt > 0) {
           if (!attemptOwned) {
@@ -686,6 +694,7 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
     // 提交已经发出去了（跑挂了由任务队列记失败），对「用户同不同意这次」这一格就是 started。
     return attemptOwned ? 'started' : 'unavailable'
   } finally {
+    releasePrices?.()
     ready()
     if (optimisticRunId) await clearAttempt()
   }

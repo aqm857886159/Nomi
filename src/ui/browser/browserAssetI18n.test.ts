@@ -19,6 +19,10 @@ const HAN = /[一-鿿]/
 /** 本次从写死中文接回 i18n 的全部键。漏掉任何一个都会让它悄悄退回硬编码。 */
 const WIRED_KEYS = [
   'browserAssets.renameBookmark',
+  'browserAssets.moreBookmarks',
+  'browserAssets.open',
+  'browserAssets.rename',
+  'browserAssets.delete',
   'browserAssets.promptEntryFailed',
   'browserAssets.promptImageMissing',
   'browserAssets.promptModelEmpty',

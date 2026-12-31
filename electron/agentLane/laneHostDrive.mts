@@ -75,6 +75,7 @@ export function createLaneHostDrive(deps: {
   } = deps;
 
   const tools = wrapTimedExecutableTools(() => checkedExecutableTools(deps.executableTools()), trace)();
+  let queueOrder = 0;
   const pendingSteer: QueuedMessageRecord[] = [];
   const pendingFollowUp: QueuedMessageRecord[] = [];
   const consumedQueueIds = new Set<string>();
@@ -382,6 +383,10 @@ export function createLaneHostDrive(deps: {
       await flushDeferredNotes();
       publish(op.turnId === undefined ? undefined
         : trace.onRunEnd({ runId: op.id, fromTipId: op.fromTipId, tipId: session.getTipId(), endedAt, status }));
+      // 先让界面收到末帧并确认可见，再读异步写入的本轮定价依据。
+      if (op.turnId !== undefined) void trace.flush().then(() => {
+        if (!isClosed() && !liveOperation) publish();
+      }).catch(error => logWarn('agent', 'lane-cost-refresh-failed', { lane: laneName }, error));
     }
     return status;
   }
@@ -439,7 +444,7 @@ export function createLaneHostDrive(deps: {
   }
 
   function enqueue(kind: QueuedMessageRecord['kind'], input: LaneInput): string {
-    const item: QueuedMessageRecord = { ...input, entryId: randomUUID(), kind };
+    const item: QueuedMessageRecord = { ...input, entryId: randomUUID(), kind, order: ++queueOrder };
     if (kind === 'steer') {
       pendingSteer.push(item);
       pi?.agent.steer(item.message);
@@ -526,7 +531,10 @@ export function createLaneHostDrive(deps: {
     stop: async (cause: 'stopped' | 'window-closed'): Promise<QueuedMessageRecord[]> => {
       const unsaid = takeQueue();
       gate?.cancelAll(cause);
-      if (liveOperation) liveOperation.abortRequested = true;
+      if (liveOperation && !liveOperation.abortRequested) {
+        liveOperation.abortRequested = true;
+        if (cause === 'stopped') liveOperation.creatorStops = new Map();
+      }
       tidying.stop();
       recoveryAbort?.abort();
       const aborted = pi?.abort();

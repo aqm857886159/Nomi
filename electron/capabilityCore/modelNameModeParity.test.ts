@@ -30,7 +30,8 @@ import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION,
 import type { PlanCandidate } from "./executionContract";
 import { buildVideoModelCandidates } from "../shared/videoCapabilities";
 import { modeForInputs, modesInTask } from "../shared/modelArchetypes/modeForInputs";
-import { referenceDemandsForCandidate } from "../shared/canvas/edgeAdmission";
+import { referenceDemandsForCandidate, type ReferenceDemand } from "../shared/canvas/edgeAdmission";
+import type { ModelArchetype } from "../shared/modelArchetypes";
 import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
 import { agentModelEntriesFromCatalog } from "../catalog/agentModelEntriesFromCatalog";
 import { modelHandleOf } from "../shared/agentCapabilities/modelHandle";
@@ -236,18 +237,24 @@ function expectSameEverywhere(results: Record<string, Outcome>, expected: Outcom
 }
 
 /**
- * 方式主人对「这个模型 + 这组输入 + 这一桶」的答案（主进程归一必须等于它）。
- * 这一桶里一个方式都没有（例：APIMart 的 H3 只有一个文生视频端点，带图时宿主按图生视频定桶）→ 宿主照旧拒「这个模型做不了这类任务」，
- * 五个入口拒得一样；这条拒收不是本轮的口径，只要求一致。
+ * 方式主人对「这个模型 + 这组输入 + 这一桶」的答案（主进程归一必须等于它）；`undefined` = 这一类它做不了。
+ * 带图却没有图生那一桶时（例：KIE 的 H3 把文生、图生、参考都收在文生视频那一个端点上），照画布的问法在全部方式里按图选；
+ * 有一张收不下就照旧拒（例：HappyHorse 的首帧加尾帧、只认任务号的 H3 再生成），不许收了图又少发一张。
  */
+function ownerChoice(archetype: ModelArchetype, vendor: string, kind: string, demands: readonly ReferenceDemand[]) {
+  if (modesInTask(archetype, { kind, vendor }).length > 0) return modeForInputs(archetype, demands, null, { task: { kind, vendor } });
+  const anywhere = kind === "image_to_video" && demands.length > 0 ? modeForInputs(archetype, demands, null) : undefined;
+  return anywhere && anywhere.taken === demands.length ? anywhere : undefined;
+}
+
 function ownerOutcome(providerId: string, modelId: string, references: InputCombo["references"]): Outcome {
   const video = videoModelCandidates.find((item) => item.provider === providerId && item.modelKey === modelId)!;
   const archetype = { ...video.archetype, modes: effectiveVideoModes(video) };
   const kind = references.length > 0 ? "image_to_video" : "text_to_video";
   const demands = referenceDemandsForCandidate(references.map((reference) => ({ ...reference, contentHash: "x", version: 1, kind: "image" as const })));
   const model = `${providerId}/${modelId}`;
-  if (modesInTask(archetype, { kind, vendor: providerId }).length === 0) return { ok: false, refusal: "other", problem: "mode_not_in_model" };
-  const choice = modeForInputs(archetype, demands, null, { task: { kind, vendor: providerId } });
+  const choice = ownerChoice(archetype, providerId, kind, demands);
+  if (!choice) return { ok: false, refusal: "other", problem: "mode_not_in_model" };
   return choice.status === "inputsNotAccepted" ? { ok: false, refusal: "other", problem: "parameter_not_allowed" } : { ok: true, model, modeId: choice.mode.id };
 }
 
@@ -290,7 +297,7 @@ describe("U1 同名多家、没说哪家：只看用户给这一种任务设的�
     it(`默认就在匹配里 → 落默认那家 × ${input.label}`, async () => {
       expectSameEverywhere(await fiveEntries(h3, input, DEFAULT_IS_APIMART_H3), ok("apimart", "minimax-h3", input));
     });
-    // APIMart 的 H3 只有文生视频端点，带图的格子在准入那一层拒；再用 KIE 那家做默认，确认带图时也确实落到默认那家、方式按它的档案选。
+    // KIE 的 H3 三种方式都走文生视频那一个端点：用它做默认，确认带图时也确实落到默认那家、方式按它的档案选，不因为没有图生端点就退回。
     it(`默认是另一家的同名模型 → 落那一家 × ${input.label}`, async () => {
       expectSameEverywhere(await fiveEntries(h3, input, DEFAULT_IS_KIE_H3), ok("kie", "minimax-h3", input));
     });
@@ -378,16 +385,12 @@ describe("全目录性质：每个内置视频档案 × 每家 × 五种输入�
       for (const input of [...INPUTS, { label: "说了图生、没给图", references: [], kind: "image_to_video" }] as ReadonlyArray<InputCombo & { kind?: string }>) {
         const references = input.references.map((reference) => ({ ...reference, contentHash: "x".repeat(64), version: 1, kind: "image" as const }));
         const kind = input.kind ?? (references.length > 0 ? "image_to_video" : "text_to_video");
-        const task = { kind, vendor: video.provider };
         const candidate: PlanCandidate = { candidateId: "c", revision: 1, moduleId: MODULE_ID, providerId: video.provider, modelId: video.modelKey,
           mode: kind, prompt: "一镜", parameters: {}, references };
         let actual: string | undefined;
         try { actual = normalizeVideoCandidate(candidate, builtinVideo).modeId; } catch { actual = undefined; }
-        let owner: string | undefined;
-        if (modesInTask(archetype, task).length > 0) {
-          const choice = modeForInputs(archetype, referenceDemandsForCandidate(references), null, { task });
-          owner = choice.status === "inputsNotAccepted" ? undefined : choice.mode.id;
-        }
+        const choice = ownerChoice(archetype, video.provider, kind, referenceDemandsForCandidate(references));
+        const owner = choice?.status === "inputsNotAccepted" ? undefined : choice?.mode.id;
         cells += 1;
         if (actual !== owner) differences.push(`${video.provider}/${video.modelKey} × ${input.label}: 归一 ${actual} ≠ 主人 ${owner}`);
       }
@@ -468,6 +471,7 @@ describe("外部生成工具表逐字节不变", () => {
     // 2026-12-28 (T3)：补齐外部生成工具 nomi_operation_preview / nomi_operation_execute 过短的描述（入参表逐字节不变），model-schema-baseline 与 field-descriptions-complete 同步归零。
     // 2026-12-29 (#2300)：storyboardAuthorFieldsSchema.keyframe 经 .pick() 白名单投影加入 referenceBindings（排除内部台账 autoReferenced），仍在 47174B 棘轮上限内。
     // 2026-12-29 (#464)：nomi_operation_plan 的 create / extend 分支增加可选 beforeShotId（插入到指定镜头前）。
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("d8067057310dd7c944e61af061db4c4a4a2453055437e372f2e355bb521a1bd8");
+    // #2188：只有 nomi_operation_plan 改由 Zod 4 生成递归 $defs，省略等价的 additionalProperties: true；字段、约束和说明不变。
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("5814d89924e55e8a94ce82e592a1c48939b55f7a2565d07a6b34e13d21ef0125");
   });
 });

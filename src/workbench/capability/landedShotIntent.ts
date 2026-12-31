@@ -6,7 +6,8 @@ import type { CanvasLandingEdit } from '../../../electron/shared/agentLane/draft
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { shotAuthorFields, type ShotAuthorFields } from '../../../electron/shared/generationShotEnvelope'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { buildPlannedNodeMeta, resolvePlannedParams, MODEL_IDENTITY_META_KEYS, nodeModelSelection, replacePlannedModel } from '../../../electron/shared/canvas/plannedNodeMeta'
+import { buildPlannedNodeMeta, resolvePlannedParams, MODEL_IDENTITY_META_KEYS, nodeModelSelection } from '../../../electron/shared/canvas/plannedNodeMeta'
+import { switchNodeModelRecord } from '../generationCanvas/nodes/nodeModelRecord'
 import { archetypeForNode, edgeModeForReferenceRole } from '../generationCanvas/agent/referenceEdgeCapability'
 import type { AgentModelEntry } from '../generationCanvas/agent/availableModels'
 import { plannedInputFromCandidate, type LandedShotCandidate } from '../../../electron/shared/canvas/materializeShotCandidate'
@@ -279,14 +280,14 @@ function revisionModel(
     ? archetypeForNode({ ...node, meta: full })?.modes.find(item => item.id === targetModeId) : undefined
   const oldModes = full && changed.has('model') ? archetypeForNode(node)?.modes : undefined
   const oldMode = oldModes?.find(item => item.id === model.modeId)
-  return { currentMeta, previous, next, changed, revised, kept, keepModel, full, input, oldModes, oldMode, targetMode }
+  return { kind: node.kind, currentMeta, previous, next, changed, revised, kept, keepModel, full, input, oldModes, oldMode, targetMode }
 }
 
 type RevisionModel = ReturnType<typeof revisionModel>
 
 function reviseControls(revision: RevisionModel) {
   const { currentMeta, next, changed, full, input, oldModes } = revision
-  const meta: Record<string, unknown> = { ...currentMeta }
+  let meta: Record<string, unknown> = { ...currentMeta }
   if (changed.has('modelAuto') && !next.fields.modelAuto) delete meta.modelAuto
   if (full && changed.has('model')) {
     const oldAspectKeys = new Set<string>([ASPECT_EXPLICIT_META_KEY])
@@ -299,7 +300,7 @@ function reviseControls(revision: RevisionModel) {
       }
     }
     for (const key of oldAspectKeys) if (!(key in full)) delete meta[key]
-    replacePlannedModel(meta, full)
+    meta = switchNodeModelRecord(meta, full, revision.kind)
   } else if (full) {
     const derivedKey = input?.derivedVideoAspectKey
     const preserveExplicitAspect = derivedKey && currentMeta[ASPECT_EXPLICIT_META_KEY] === true
@@ -506,8 +507,10 @@ export function projectAnchorEdges(input: {
       // 这一对已经有边（出图桥先连的、用户手拖的）：认它，不再连第二条；也不记进「Agent 连的」，之后拆锚时不动它。
       if (state.edges.some((edge) => edge.source === sourceId && edge.target === input.nodeId)) continue
       const route = resolveMentionReference(target, state.nodes, state.edges, 'image')
-      if (!route.ok) continue
-      const outcome = generationCanvasTools.connect_nodes([{ source: sourceId, target: input.nodeId, mode: route.edgeMode }])
+      // 静帧就是这一镜的首帧：模型没有参考图格，按首帧接。参考卡不顶首帧，照旧不连。
+      const edgeMode = route.ok ? route.edgeMode : isShotStillNode(source) && route.reason === 'unsupported' ? 'first_frame' : undefined
+      if (!edgeMode) continue
+      const outcome = generationCanvasTools.connect_nodes([{ source: sourceId, target: input.nodeId, mode: edgeMode }])
       if (outcome.connected > 0) {
         recorded.add(shotId)
         result.connected.push({ source: sourceId, target: input.nodeId })

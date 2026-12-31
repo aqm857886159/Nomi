@@ -56,10 +56,42 @@ describe('model settings workspace structure', () => {
     expect(drawer).toContain('fallback={recovery}')
     expect(workspace).toContain('static getDerivedStateFromError()')
     expect(workspace).toContain('data-model-settings-recovery')
-    expect(workspace).toContain('autoFocus={backAutoFocus}')
+    const primitives = read('src/workbench/settings/SettingsPrimitives.tsx')
+    expect(primitives).toContain('autoFocus={backAutoFocus}')
+    expect(workspace).toContain('<SettingsPageHeader')
     expect(workspace).toContain('backAutoFocus')
     expect(workspace).toContain('if (!model)')
     expect(workspace).toContain('<ModelWorkspaceRecovery')
+  })
+
+  it('routes model subpages through the shared settings header', () => {
+    for (const file of [
+      'ModelSettingsWorkspacePages.tsx',
+      'ModelSettingsPageSurface.tsx',
+      'ModelSettingsSecondaryPages.tsx',
+      'AdapterTaskWorkspace.tsx',
+      'ModelCapabilityEditor.tsx',
+    ]) {
+      const source = read(`src/ui/onboarding/${file}`)
+      expect(source, file).toContain("from '../../workbench/settings/SettingsPrimitives'")
+      expect(source, file).toContain('<SettingsPageHeader')
+      expect(source, file).not.toMatch(/<header\b/)
+    }
+  })
+
+  it('keeps connection header outside the scrolling body', () => {
+    const source = read('src/ui/onboarding/ModelSettingsSecondaryPages.tsx')
+    const connection = source.slice(
+      source.indexOf('export function ConnectionWorkspacePage'),
+      source.indexOf('export function MoreBuiltinPlatformsPage'),
+    )
+    expect(connection).toContain(
+      'className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="connection"',
+    )
+    expect(connection).toMatch(
+      /<SettingsPageHeader[\s\S]*?\/>\s*<div className="mx-auto min-h-0 w-full max-w-\[920px\] flex-1 overflow-y-auto p-4">/,
+    )
+    expect(connection).toContain('data-model-settings-vendor={vendorKey}')
   })
 
   it('keeps long capability and verification pages scrollable inside the model dialog', () => {

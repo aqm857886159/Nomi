@@ -1,6 +1,6 @@
 import { useSavedModelChip } from './retiredModelChip'
 import React, { type JSX } from 'react'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
@@ -10,10 +10,10 @@ import type { ModelOption } from '../../../config/models'
 import { isConfirmedEmptyCatalogStatus, type ModelCatalogStatus } from '../../../config/modelCatalogStatus'
 import { type DynamicCatalogControl, type DynamicModelControl, controlDiffersFromDefault, parameterPlacement } from './controls/parameterControlModel'
 import { resolveArchetypeForOption } from './nodeModelArchetype'
-import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
+import { compactHeadlineParts, fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
 import { ComposerSendButton, COMPOSER_SEND_FRAME } from './ComposerSendButton'
-import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
+import { COMPOSER_HUD_SINGLE_LINE_MIN_WIDTH, COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerBarLines, composerRuler as ruler, composerRulerOrder, composerYieldPick, modeCollapseDelta, modeHasIcon, sameComposerYieldStep, statusTagMeasure, type ComposerBarMeasure, type ComposerRulerSlots, type ComposerYieldStep } from './composerBarYield'
 import { useDedupedModelSelect, type ModelVariantMenu } from '../../common/useDedupedModelSelect'
 import ModelPicker, { type ModelPickerLeadingOption } from '../../common/ModelPicker'
 import { AdvancedSettingsIconButton, AdvancedSettingsSection } from './controls/AdvancedSettings'
@@ -66,7 +66,7 @@ type InlineParameterBarProps = {
    * 整值地退（比例 → 有声 → 清晰度 → 时长，边界样张 K4），一个值不截半截；它排在让法顺序的第 ③ 步（composerBarYield.ts）。
    * 不传 = 面板里各参数的当前值，从后往前整值地退。
    */
-  summaryParts?: readonly { text: string; dropRank: number }[]
+  summaryParts?: readonly { key?: string; text: string; dropRank: number; aspect?: boolean }[]
   /**
    * 摘要格最前面的图标（图层分离那一格的叠层图标，板 2026-11-26-layer-split · layers.composer-cell）。
    * 有它，让法在摘要整值退完之后再多一档「只剩图标」（裁定 C-E5），悬停 / 读屏给全文。不传 = 原样。
@@ -133,6 +133,8 @@ export type ComposerFooterSlots = {
   kindMismatch?: boolean
   /** 只放流式布局放不下就整颗换行（分镜行最窄一档）；画布一行不换。 */
   wrap?: boolean
+  /** 600 宽浮框底栏（画布节点、列表详情、局部改图）：≥ COMPOSER_HUD_SINGLE_LINE_MIN_WIDTH 时锁死单行，不把右半组折到第二行。 */
+  singleLine?: boolean
   /** 宿主在布局阶段切换列宽档位时，同次提交重测，不等下一帧的尺寸通知。 */
   hostDensity?: string
   /** 宿主的走查锚点（`data-storyboard-composer-bar` 等）。 */
@@ -221,7 +223,8 @@ export default function InlineParameterBar({
   // 候选宽由原件加减纯文字与外框推得；关闭的影子根不承载控件身份。
   // 摘要格带图标时，整值退完还能再退一档：只剩图标（空串 = 只画图标，悬停 / 读屏给全文）。
   // 宿主每次渲染都能给出新的数组和回调。只有实际要量的文字或控件变化才重建尺子。
-  const partsKey = parts.map((part) => `${part.dropRank}\u0000${part.text}`).join('\u0001')
+  const visibleParts = footer?.singleLine && summaryParts?.length ? compactHeadlineParts(summaryParts, autoLabel) : parts
+  const partsKey = visibleParts.map((part) => `${part.dropRank}\u0000${part.text}`).join('\u0001')
   const hasFooter = Boolean(footer)
   const hasSummaryIcon = Boolean(summaryIcon)
   const fitCandidates = React.useMemo(() => {
@@ -254,6 +257,10 @@ export default function InlineParameterBar({
   const rulerRef = React.useRef<HTMLDivElement | null>(null)
   const rulerRoot = React.useRef<ShadowRoot | null>(null)
   const [fitStep, setFitStep] = React.useState<ComposerYieldStep>(COMPOSER_YIELD_NONE)
+  const [hudLockedSingleLine, setHudLockedSingleLine] = React.useState(Boolean(footer?.singleLine))
+  React.useLayoutEffect(() => {
+    if (!footer?.singleLine) setHudLockedSingleLine(false)
+  }, [footer?.singleLine])
   // 清单里没有的件（这只底栏的钮没字、方式没图标、摘要档数变少）不算让。
   const yieldStep: ComposerYieldStep = yielding ? {
     sendIconOnly: sendCollapsible && fitStep.sendIconOnly,
@@ -261,7 +268,7 @@ export default function InlineParameterBar({
     modeIconOnly: modeCollapsible && fitStep.modeIconOnly,
     statusIconOnly: fitStep.statusIconOnly,
     summaryIndex: Math.min(fitStep.summaryIndex, summaryCandidates - 1),
-    wrapped: fitStep.wrapped,
+    wrapped: hudLockedSingleLine ? false : fitStep.wrapped,
   } : COMPOSER_YIELD_NONE
   const summaryTextRef = React.useRef<HTMLSpanElement | null>(null)
   React.useLayoutEffect(() => {
@@ -293,11 +300,13 @@ export default function InlineParameterBar({
     const summarySlot = tail.querySelector<HTMLElement>(':scope > [data-parameter-summary-slot]')
     let send: HTMLElement | null = null
     let fixed: HTMLElement[] = []
+    let fittedWidth = Number.NaN
     const fit = (): void => {
       const style = getComputedStyle(row)
       const available = parseFloat(style.width)
       const scale = row.getBoundingClientRect().width / available
       if (!scale) return
+      fittedWidth = available
       const width = (el: Element | null | undefined): number => el ? el.getBoundingClientRect().width / scale : 0
       // 排版占的宽 = 画出来的宽 + 左右外边距（约价胶囊 `-mr-0.5` 往右探出 2px，不占行宽）。
       const occupied = (el: Element | null | undefined): number => {
@@ -319,6 +328,8 @@ export default function InlineParameterBar({
       const { tag: statusTag, collapsible: statusCollapsible, width: statusWidth } = statusTagMeasure(tail)
       const tailItems = (summarySlot ? 1 : 0) + fixed.length + (send ? 1 : 0)
       const extra = fixed.filter(el => el !== statusTag).reduce((sum, el) => sum + occupied(el), 0) + gap(tail) * Math.max(0, tailItems - 1)
+      const singleLineLocked = Boolean(footer?.singleLine && available >= COMPOSER_HUD_SINGLE_LINE_MIN_WIDTH)
+      setHudLockedSingleLine((previous) => (previous === singleLineLocked ? previous : singleLineLocked))
       const measure: ComposerBarMeasure = {
         identity: fullIdentity,
         modeDelta,
@@ -336,6 +347,7 @@ export default function InlineParameterBar({
         summaryCandidates: slots.summaries.length,
         lines: (step) => composerBarLines(measure, step, COMPOSER_SEND_FRAME),
         available,
+        allowWrap: !singleLineLocked,
       })
       setFitStep((previous) => (sameComposerYieldStep(previous, next) ? previous : next))
     }
@@ -347,7 +359,16 @@ export default function InlineParameterBar({
         fit()
       })
     }
-    const observer = new ResizeObserver(schedule)
+    // 行宽变了要在这一帧画出来之前重排：推到下一帧，钮会先按旧宽度画一拍（首挂载时只剩「↑」再长出字）。
+    // 其余尺寸通知仍合并到下一帧只量一次。
+    const observer = new ResizeObserver((entries) => {
+      const rowEntry = entries?.find((entry) => entry.target === row)
+      // 两个数来源不同（观察器的浮点数 / 计算样式的字串），半像素以内算没变。
+      if (!rowEntry || Math.abs(rowEntry.contentRect.width - fittedWidth) < .5) return schedule()
+      if (frame !== null) cancelAnimationFrame(frame)
+      frame = null
+      flushSync(fit)
+    })
     for (const el of [row, identity, model, summary, ...rulerSpans]) if (el) observer.observe(el)
     // 数量、状态和约价可以独立挂卸。只更新尾部的观察目标，不因宿主重渲染重挂整条。
     const observeTail = () => {
@@ -375,7 +396,7 @@ export default function InlineParameterBar({
       observer.disconnect()
       if (frame !== null) cancelAnimationFrame(frame)
     }
-  }, [yielding, footer?.hostDensity, hideModel, modelCatalogStatus.status, modeText, modeGlyph, modeCollapsible, sendText, sendCost,
+  }, [yielding, footer?.hostDensity, footer?.singleLine, hideModel, modelCatalogStatus.status, modeText, modeGlyph, modeCollapsible, sendText, sendCost,
     showSummary, staticSummary, fitCandidates, emptySummaryText])
   const summaryText = fitCandidates ? fitCandidates[Math.min(yieldStep.summaryIndex, fitCandidates.length - 1)] ?? fullSummaryText : fullSummaryText
   const yieldContext = React.useMemo(() => ({ sendIconOnly: yieldStep.sendIconOnly, sendCostHidden: yieldStep.sendCostHidden, statusIconOnly: yieldStep.statusIconOnly }), [yieldStep.sendIconOnly, yieldStep.sendCostHidden, yieldStep.statusIconOnly])
@@ -418,7 +439,7 @@ export default function InlineParameterBar({
     const actions = (
       <>
         {footer.tools || hasAdvanced ? (
-          <NodePromptToolCluster ariaLabel={footer.toolsLabel ?? t('generationCommon.composerBarV1.promptTools')}>
+          <NodePromptToolCluster compact={footer.singleLine} ariaLabel={footer.toolsLabel ?? t('generationCommon.composerBarV1.promptTools')}>
             {footer.tools}
             {hasAdvanced ? (
               <AdvancedSettingsIconButton open={showAdvanced} changed={advancedChanged} onToggle={() => { advancedJustOpened.current = !advancedOpen; setAdvancedOpen(!advancedOpen) }} />
@@ -448,9 +469,9 @@ export default function InlineParameterBar({
     return (
       <div className={cn('flex w-full min-w-0 shrink-0 flex-col', footer.className)} {...footer.attrs}>
         {yielding ? (
-          <div ref={footerRowRef} data-node-composer-footer data-node-composer-footer-wrapped={yieldStep.wrapped ? 'true' : undefined} className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
+          <div ref={footerRowRef} data-node-composer-footer data-node-composer-footer-wrapped={yieldStep.wrapped ? 'true' : undefined} className={cn('flex w-full min-w-0 items-center', hudLockedSingleLine ? 'flex-nowrap gap-1' : 'flex-wrap gap-1.5')}>
             <div data-bar-segment="model-params" data-model-pointed={highlightModel ? 'true' : undefined} className="flex min-w-0 max-w-full items-center">{params}</div>
-            <div ref={footerTailRef} data-bar-tail="" className="flex min-w-0 max-w-full grow flex-wrap items-center justify-end gap-2">
+            <div ref={footerTailRef} data-bar-tail="" className={cn('flex min-w-0 max-w-full grow items-center justify-end', hudLockedSingleLine ? 'shrink-0 flex-nowrap gap-1' : 'flex-wrap gap-2')}>
               {summarySlot}
               {actions}
             </div>
@@ -526,7 +547,7 @@ export default function InlineParameterBar({
           heading={modelMenuHeading}
           title={modelButtonTitle}
           triggerMaxWidth={yielding || neverTruncateModel ? undefined : wrap ? 260 : 200}
-          triggerWrap={yielding}
+          triggerWrap={yielding && !hudLockedSingleLine}
           boardAnchor={modelChipBoardAnchor ?? 'bar.model'}
           className={modelChipClass}
         />

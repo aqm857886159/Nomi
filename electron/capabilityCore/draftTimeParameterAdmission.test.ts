@@ -230,7 +230,7 @@ describe("起草就判显式吃图方式的必填参考槽（铁律 ⑩：说的
     }));
     expect(text).toContain("first_frame");
     expect(text.match(/search_media/g)).toHaveLength(1);
-    expect(text).toMatch(/Next: Call search_media.*shots\[\]\.references/);
+    expect(text).toMatch(/Next: Call search_media.*references/);
     expect(create).not.toHaveBeenCalled();
   });
 

@@ -30,4 +30,15 @@ describe('composeAssetPoolSources', () => {
     expect(result.canvasAssets).toEqual([canvas])
     expect(result.projectAssets).toEqual([projectFile])
   })
+
+  it('keeps distinct poster-only videos in the browsing pool', () => {
+    const posters = ['a', 'b'].map(id => asset({
+      id,
+      kind: 'video',
+      renderUrl: '',
+      thumbUrl: `${id}.jpg`,
+      origin: { source: 'canvas', nodeId: id },
+    }))
+    expect(composeAssetPoolSources(posters, []).assets).toEqual(posters)
+  })
 })

@@ -1,0 +1,12 @@
+# primitives-actions/pa-02-workbench-button-busy
+字：disabled（default / primary · 真实成对形态）
+按钮 「稍后」 不能点
+按钮 「立即更新」 不能点
+字：loading · size=sm（画布导出：转圈占位，自动禁用）
+按钮 「导出本段」 图标：nomi-logo 不能点
+按钮 「导出整条」 图标：nomi-logo 不能点
+字：loading · primary + w-full（恢复卡：整宽单钮）
+按钮 「正在切换模型」 图标：nomi-logo 不能点
+字：窄面板：flex-wrap + shrink-0 整组换行（生产的真实做法）
+按钮 「忽略」
+按钮 「让 AI 修一下」

@@ -22,19 +22,23 @@
 // 五条（全部是真人视角看得见的事）：
 //   ① 付费待决 announce 了 → 槽里真的有一张卡，卡上是**这一笔**的内容，不是空壳
 //   ② 面板没有整块变错误态（那条硬断言没被触发 = 这条链上没有「announce 了却没画」）
-//   ③ 换一种 announce 面（切档那张可撤销卡）→ 同样画得出来
+//   ③ 换一种 announce 面（会话里的反问卡）→ 同样画得出来
 //   ④ 答掉之后槽清空——「没有」两边也要一致，否则会留下一个答不掉的幽灵计数
 //   ⑤ 整场零额度
-import { operationIdOf } from './full-walk/brain.mjs'
+import { operationIdOf, toolResultText } from './full-walk/brain.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { FIXTURE_IMAGE_MODEL, FIXTURE_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
+import { FIXTURE_IMAGE_MODEL, FIXTURE_IMAGE_MODEL_LABEL, FIXTURE_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  APPROVAL_CARD, CANVAS_PANEL, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, INTERVENTION_REJECT,
-  PANEL_ERROR, PERMISSION_POPOVER, createRuntimeWalk, openCanvas, permissionTier, readProject, recorded, sendCanvas,
+  APPROVAL_CARD, CANVAS_PANEL, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, PANEL_ERROR, closeSpendCard,
+  createRuntimeWalk, hasToolResult, openCanvas, readProject, recorded, sendCanvas, switchToDirectTier, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
-import { NODE_COMPOSER, pointerFace } from './_spendCardWalk.mjs'
+import { CARD_PARAMS, NODE_COMPOSER, offerFacts, pointerFace } from './_spendCardWalk.mjs'
 
 const ASK = 'S_CARD_ASK：帮我生成一张六棱柱的图。'
+const QUESTION_CALL = 's-card-material'
+const QUESTION = '六棱柱用哪种材质？'
+const ANSWER = '磨砂玻璃'
+const DONE = 'S_CARD_DONE：好的，先保留草稿。'
 const PLAN_CALL = 's-card-plan-1'
 const GENERATE_CALL = `${PLAN_CALL}-generate`
 
@@ -73,9 +77,16 @@ try {
     reply: { type: 'hold' },
   })
   const plannerDone = walk.fixture.expectText({
-    label: 'the drafting turn completes through the same SDK turn',
+    label: 'after the offer closes the same SDK turn asks about the draft',
     match: (body) => (body.messages ?? []).some((message) => message.role === 'tool' && message.tool_call_id === GENERATE_CALL),
-    reply: { type: 'text', text: 'S_CARD_DONE：已经准备好了，请在确认卡中批准。' },
+    reply: { type: 'tool', id: QUESTION_CALL, name: 'ask_user', args: {
+      questions: [{ question: QUESTION, options: [{ id: 'glass', label: ANSWER }, { id: 'wood', label: '木头' }] }],
+    } },
+  })
+  const answered = walk.fixture.expectText({
+    label: '收到用户选择后结束本轮，不生成图片',
+    match: body => hasToolResult(body, QUESTION_CALL),
+    reply: { type: 'text', text: DONE },
   })
   await sendCanvas(win, ASK)
   await recorded(planner.received, 'draft request')
@@ -90,7 +101,9 @@ try {
   await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.nodes.length,
     { timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   const draftedNodeId = (await readProject(win, projectId)).payload.generationCanvas.nodes[0].id
-  await expect(card, '确认条上显示本批共同参数').toContainText('1024:1024')
+  const params = card.locator(CARD_PARAMS)
+  await expect(params, '本批模型名').toContainText(FIXTURE_IMAGE_MODEL_LABEL)
+  await expect(params, '1024 × 1024 的草稿在确认条上显示方形画幅').toContainText(/\b1:1\b/)
   await expect(card.locator(INTERVENTION_CONFIRM), '确认条上显示主按钮').toBeVisible()
   const rowPointer = pointerFace(win, draftedNodeId)
   await expect(rowPointer, '对话同镜指向指到这个节点').toBeVisible()
@@ -105,25 +118,31 @@ try {
     message: '有一条在等用户时，面板必须仍然是可用的面板',
   })
 
-  // ③ 换一种 announce 面：切档那张可撤销卡走的是 lane 那条链（不是付费投影那条）。
-  // 两条链各自都可能长出「announce 了却没画」，所以两条都要看一眼。
-  await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '权限档选择器')
-  await expect(win.locator(`${CANVAS_PANEL} ${PERMISSION_POPOVER}`)).toBeVisible()
-  await clickOrFail(win.locator(`${CANVAS_PANEL} ${permissionTier('direct')}`), '切到「直接生成」')
-  const switchCard = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="approval-reversible"]`)
-  await expect(switchCard, 'lane 那条链上的待决同样必须画得出来').toBeVisible()
-  await walk.snap('missing-card-02-second-announce-surface')
-  await clickOrFail(switchCard.locator(INTERVENTION_CONFIRM), '确认切到直接生成')
-  await expectAbsent(panelError, {
-    provenBy: await proveProbe(win.locator(`${CANVAS_PANEL} ${COMPOSER_PERMISSION}`), '画布助手权限选择器已渲染'),
-    message: '答完一张卡之后面板仍然不该是错误态',
+  // ③ 切档只影响之后的生成。原报价须仍在，切档本身不能批准它。
+  await switchToDirectTier(win.locator(CANVAS_PANEL))
+  await expect(card, '已经在等的那张付费卡不因切档而消失（2026-09-11 用户拍板）').toBeVisible()
+  expect(walk.fixture.images, '切档没有替人批准').toHaveLength(0)
+  await closeSpendCard(card, '关闭这份报价')
+  await expectAbsent(card, { provenBy: cardProof, message: '关闭之后槽里不再留着这张卡' })
+  await recorded(plannerDone.received, 'generate returns once the card was closed')
+  expect(await offerFacts(win, projectId, operationId), '关掉的是原报价，没有交给供应商').toMatchObject({
+    closedBy: 'user_closed', handOvers: [],
   })
 
-  // ④ 答掉之后两边一起归零。「没有」如果只有一边知道，用户就会盯着一个答不掉的计数。
-  await expect(card, '已经在等的那张付费卡不因切档而消失（2026-09-11 用户拍板）').toBeVisible()
-  await clickOrFail(card.locator(INTERVENTION_REJECT), '丢弃这份草稿')
-  await expectAbsent(card, { provenBy: cardProof, message: '丢弃之后槽里不再留着这张卡' })
-  await recorded(plannerDone.received, 'generate returns once the card was closed')
+  // ④ 切档不再出卡。报价让出位置后，用同一回合的 ask_user 验证会话链的真实待决。
+  const question = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="question"]`)
+  const questionProof = await proveProbe(question, 'lane 那条链上的待决同样必须画得出来')
+  await expect(question).toContainText(QUESTION)
+  await expectAbsent(panelError, {
+    provenBy: questionProof,
+    message: '答完一张卡之后面板仍然不该是错误态',
+  })
+  await walk.snap('missing-card-02-second-announce-surface')
+  await clickOrFail(question.locator('[data-v4-control="question-option"]').filter({ hasText: ANSWER }), '回答这一个问题')
+  const reply = await recorded(answered.received, '会话问题的回答已交回模型')
+  expect(toolResultText(reply.body, QUESTION_CALL)).toContain(ANSWER)
+  await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: win.locator(CANVAS_PANEL).getByText(DONE) })
+  await expectAbsent(question, { provenBy: questionProof, message: '回答以后槽里不再留着这张卡' })
   // Reject closes the pending presentation; the already-landed draft node remains on the canvas.
   await expect.poll(async () => (await readProject(win, projectId)).payload.generationCanvas.nodes.length,
     { timeout: DEFAULT_TIMEOUT_MS }).toBe(1)

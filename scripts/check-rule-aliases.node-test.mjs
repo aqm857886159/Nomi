@@ -158,6 +158,7 @@ test('字节上限：超自己的 maxBytes → 红；正好等于 → 绿；maxB
 test('字节上限只许往下调：比 merge-base 大 → 红；调小 → 绿；删掉 merge-base 登记过的条目 → 红；merge-base 没有这份文件只跳过比较', () => {
   const base = homes({ 'a.md': 100, 'b.md': 50 })
   const sz = sizes({ 'a.md': 90, 'b.md': 40 })
+  assert.deepEqual(checkRuleHomes({ homes: homes({}), baseHomes: base, sizeOf: sizes({}) }), [])
   assert.deepEqual(checkRuleHomes({ homes: homes({ 'a.md': 95, 'b.md': 50 }), baseHomes: base, sizeOf: sz }), [])
   assert.match(checkRuleHomes({ homes: homes({ 'a.md': 120, 'b.md': 50 }), baseHomes: base, sizeOf: sz }).join('\n'), /a\.md 的 maxBytes 从 100 调大到 120/)
   assert.match(checkRuleHomes({ homes: homes({ 'a.md': 100 }), baseHomes: base, sizeOf: sz }).join('\n'), /b\.md 被删掉了条目/)
@@ -228,6 +229,14 @@ test('已知问题清单：kind:debt 比 merge-base 多 → 红；持平或减�
   assert.match(checkDebtLists({ debt: { entries: [{ file: 'x' }] }, files: [] }).join('\n'), /必须是 \{file, gate, kind/)
 })
 
+test('文件缩回上限后可删除体积登记，其他清单仍须随文件一起删', () => {
+  for (const gate of ['check:filesize', 'check:other']) {
+    const baseDebt = { entries: [{ file: 'a.ts', gate, kind: 'capacity' }] }
+    const errors = checkDebtLists({ debt: { entries: [] }, baseDebt, files: ['a.ts'] })
+    assert.equal(errors.length, gate === 'check:filesize' ? 0 : 1)
+  }
+})
+
 test('真仓库：已知问题清单与仓库文件对得上', () => {
   const real = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/engineering/debt-lists.json'), 'utf8'))
   const tracked = trackedFiles({ cwd: repoRoot }).filter((f) => f && fs.existsSync(path.join(repoRoot, f)))
@@ -285,32 +294,6 @@ test('旧案重放：d0942530b7（2026-12-24）把找对标的做法写进八处
   assert.equal(copies('**B 单源演进**（根因明确逻辑小修、成熟唯一 owner 扩标准项、死代码清理）免凑外链。'), '')
 })
 
-test('第二份：「一张图怎么算过」归出图流程那一份——别处再抄哪一行都红，说出正本在哪；它自己改 → 绿；现在这几处指路不红', () => {
-  const home = 'docs/engineering/design-pipeline.md'
-  const lines = onDisk(home).split('\n')
-  const from = lines.findIndex((l) => l.includes('**④ '))
-  const passage = lines.slice(from, lines.indexOf('', from))
-  assert.equal(passage.length, 4, '④ 那一段的行数变了，这条测试要重看')
-  for (const line of passage) {
-    assert.match(copies(line, { file: 'docs/design/new-guide.md' }), /new-guide\.md:1 又写了一份 docs\/engineering\/design-pipeline\.md 里的做法：用了它独有的词.*正本就是那一份/, line)
-    assert.equal(copies(line.replace('三个', '五个'), { file: home }), '')
-  }
-  for (const file of ['docs/README.md', 'docs/design/nomi-design-system.md', 'docs/design/page-design-process.md', 'docs/engineering/codex/templates/ui-mockup.md']) {
-    assert.ok(onDisk(file).includes('design-pipeline.md'), `${file} 不再指路，这条就什么都没证明`)
-    assert.equal(copies(onDisk(file), { file }), '', file)
-  }
-  assert.equal(copies('陌生人关系图；色盲评估。', { file: 'docs/design/new-guide.md' }), '')
-  // 登记对不上：文件里没有那个词、整份没扫到、正本自己又写、两处共用，都红
-  const homes = { files: [home], mustScan: [home] }
-  assert.equal(checkSecondCopies({ data: canon, readFile: onDisk, ...homes }).join('\n'), '')
-  assert.match(checkSecondCopies({ data: canon, readFile: () => '只剩生人关和盲评。', ...homes }).join('\n'), /里没有「生人试走」，规则 P5 的 details 却说这个词归它/)
-  assert.match(checkSecondCopies({ data: canon, readFile: () => null, ...homes }).join('\n'), /里没有「盲评」/)
-  const given = (over) => ({ rules: [rule({ id: 'A1', rule: '先看**甲乙**再动手', details: { 'a.md': ['丙丁'] } }), rule({ id: 'B1', rule: '先问**戊己**再动手', ...over })] })
-  assert.deepEqual(ownWords(given()).errors, [])
-  assert.match(ownWords(given({ rule: '**戊己**里又说丙丁' })).errors.join(), /规则 B1 用了 a\.md 独有的词「丙丁」/)
-  assert.match(ownWords(given({ details: { 'b.md': ['丙丁'] } })).errors.join(), /不许两条规则共用一个词/)
-})
-
 test('正本改了题目，指路还是旧的 → 红；指到不存在的号 → 红；对得上 → 绿', () => {
   assert.match(copies('照规则 P5「旧题目」办。'), /指路「规则 P5「旧题目」」和正本题目/)
   assert.match(copies('照规则 P99「没有这条」办。'), /指向不存在的规则 P99/)
@@ -344,4 +327,22 @@ test('真仓库：正本之外没有第二份', () => {
   const homes = Object.keys(JSON.parse(onDisk('docs/engineering/rule-homes.json')).files).filter((f) => f !== 'docs/engineering/rules.json')
   const readFile = (f) => (fs.existsSync(path.join(repoRoot, f)) ? onDisk(f) : null)
   assert.deepEqual(checkSecondCopies({ data: canon, files: trackedFiles({ cwd: repoRoot }), readFile, mustScan: homes }), [])
+})
+
+test('等量替换或净减少都不能引入新债', () => {
+  const debt = { entries: [entry('c.json')] }
+  for (const files of [['a.json'], ['a.json', 'b.json']]) {
+    const baseDebt = { entries: files.map(f => entry(f)) }
+    assert.match(checkDebtLists({ debt, baseDebt, files: ['c.json'] }).join(), /c[.]json 新增债务/)
+  }
+})
+
+test('债务不能改名为 registry，历史报告可以退出总账', () => {
+  const report = 'docs/audit/2026-09-09-ux-experience-merge-baseline.json'
+  const baseDebt = { entries: [entry('a.json'), { ...entry(report), gate: '无读者（历史记录）' }] }
+  const check = kind => checkDebtLists({
+    debt: { entries: [entry('a.json', kind)] }, baseDebt, files: ['a.json', report],
+  })
+  assert.deepEqual(check('debt'), [])
+  assert.match(check('registry').join(), /a[.]json debt → registry/)
 })

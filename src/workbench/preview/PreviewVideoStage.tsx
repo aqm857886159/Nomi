@@ -11,7 +11,7 @@ import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import { PreviewVideoHost } from './PreviewMediaHost'
-import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass } from './previewMediaFraming'
+import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass, useFramingSourceRatio } from './previewMediaFraming'
 import { createPreviewVideoMediaClockBridge, isPlayInterruption, type PreviewVideoMediaClockBridge } from './previewMediaSync'
 import type { PreviewStageRow, PreviewVideoSlot, PreviewVideoStagePlan } from './previewVideoStagePlan'
 import { BackdropLayer, PreviewStageLayer, StageImage } from './TimelineTransitionLayer'
@@ -49,7 +49,8 @@ function PreviewStageSlot({
     hasNonIdentityFramingTransform(framing) && 'will-change-transform',
     mediaFitClass(framing),
   )
-  const mediaStyle = framingToMediaStyle(framing, stageSize)
+  const source = useFramingSourceRatio(url, clip.sourceAspectRatio)
+  const mediaStyle = framingToMediaStyle(framing, stageSize, source.ratio)
   const { t } = useTranslation()
   const node = useClipSourceNode(clip)
   const heal = useVideoPlaybackHeal({ rawUrl: url })
@@ -195,6 +196,7 @@ function PreviewStageSlot({
               onPlaybackStop()
             }}
             onLoadedMetadata={(event) => {
+              source.measure(event.currentTarget.videoWidth, event.currentTarget.videoHeight)
               record('metadata', event.currentTarget)
               heal.onLoadedMetadata(event)
             }}

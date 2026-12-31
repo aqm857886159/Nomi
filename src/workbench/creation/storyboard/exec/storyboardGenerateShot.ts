@@ -7,6 +7,7 @@ import { stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { withProjectAction, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../../../workbenchStore'
+import { loadStoryboardDefaultModels } from '../shotRow/useStoryboardDefaultModel'
 import { resolveGeneratableGate } from '../strategyGate'
 import { describeBlocker } from '../strategyText'
 import { runStoryboardAction } from './storyboardActionGuard'
@@ -50,8 +51,9 @@ async function generateShot({ documentId, designId, shotId, onPendingChange, onF
     onFailure: (error) => onFailure(error instanceof Error && error.message ? generationFailureActions(error.message).reason : fallback),
     action: async (context) => {
       const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
+      const defaultModels = await loadStoryboardDefaultModels(imageModelOptions, videoModelOptions)
       const { nodes } = useGenerationCanvasStore.getState()
-      const row = deriveStoryboardRowRuntimes({ plan: context.plan, designId, nodes, imageModelOptions, videoModelOptions }).find((candidate) => stableShotId(candidate.shot) === shotId)
+      const row = deriveStoryboardRowRuntimes({ plan: context.plan, designId, nodes, imageModelOptions, videoModelOptions, defaultModels }).find((candidate) => stableShotId(candidate.shot) === shotId)
       if (!row) return
       if (row.exec.recoverableNode) {
         const { id } = row.exec.recoverableNode

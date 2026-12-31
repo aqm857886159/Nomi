@@ -16,6 +16,7 @@ import { IconAlertTriangle, IconExternalLink } from '@tabler/icons-react'
 import { DesignButton, DesignSwitch, ICON_TIERS, NomiSegmented } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { ScreenshotHotkeyStatus } from '../../desktop/bridge'
+import { shellChromePlatform } from '../../ui/app-shell/shellGeometry'
 import { notify } from '../../ui/notificationPolicy'
 import { SettingsRow } from './SettingsPrimitives'
 
@@ -59,7 +60,9 @@ export function ScreenshotHotkeySection(): JSX.Element {
   const keyTaken = enabled && status !== null && status.screenAccess === 'granted' && !status.registered
 
   const formatAccelerator = (option: string): string =>
-    option.replace('CommandOrControl', '⌘').replace('Alt', '⌥').replace('Shift', '⇧').replace(/\+/g, '')
+    shellChromePlatform() === 'mac'
+      ? option.replace('CommandOrControl', '⌘').replace('Alt', '⌥').replace('Shift', '⇧').replace(/\+/g, '')
+      : option.replace('CommandOrControl', 'Ctrl')
 
   return (
     <div className="divide-y divide-nomi-line-soft">

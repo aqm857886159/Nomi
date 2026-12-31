@@ -30,7 +30,7 @@
 //       node scripts/check-board-parity.mjs --debt     （打印已批过板的欠账汇总）
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import { checkChangedBoardApprovals, parseBoardParityBase } from './lib/boardApprovalSource.mjs'
+import { checkChangedBoardApprovals, parseBoardParityBase, resolveBoardReference } from './lib/boardApprovalSource.mjs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -69,71 +69,17 @@ export const DESIGN_INPUT_FIELDS = Object.freeze(['components', 'appearsIn', 'ap
 export const CENSUS_INPUT_FIELDS = Object.freeze(['placement', 'frequency', 'peerPlacement', 'ifRemoved'])
 /** 这两种状态的元素会被数据撑开，必须被边界表指到（R15）。 */
 const BOUNDARY_STATES = Object.freeze(['max-count', 'long-text'])
-/** R17：元素 component 必填。2026-11-15 起（及未写日期的新板）未在存量冻结表里的板，非 dropped 且非 change=remove 的元素一律必填 component。 */
-export const ELEMENT_COMPONENT_REQUIRED_FROM = '2026-11-15'
-export const LEGACY_COMPONENT_BASELINE_FILE = 'scripts/board-component-legacy.json'
 /** 已批板欠账超期天数阈值：超过 3 天仍有 missing 且无在途 PR/分支在做的板标红。 */
 export const BOARD_DEBT_OVERDUE_DAYS = 3
-const COMPONENT_EXEMPT_CHANGES = new Set(['remove', 'removed'])
 
 import { approvedDateOf, boardDay, checkBrand, checkBrandPlacesRegistry, isNonEmptyString } from './lib/brandRule.mjs'
 export { BRAND_PLACES_FILE, BRAND_REQUIRED_FROM, BRAND_THREE_QUESTIONS, boardDay, checkBrand, checkBrandPlacesRegistry } from './lib/brandRule.mjs'
+import { checkElementComponents, checkNoNewBoardManifest, loadLegacyComponentBaseline as readLegacyComponentBaseline } from './lib/boardLabStateRule.mjs'
+export { BOARD_MANIFEST_FROZEN_FROM, ELEMENT_COMPONENT_REQUIRED_FROM, LEGACY_COMPONENT_BASELINE_FILE, checkElementComponents, checkNoNewBoardManifest, elementNeedsComponent, hasElementComponent } from './lib/boardLabStateRule.mjs'
 import { formatBoardDebtReport } from './lib/boardDebtReport.mjs'
 export { formatBoardDebtReport } from './lib/boardDebtReport.mjs'
-const designInputsRequired = (date, manifest) => {
-  const day = boardDay(date, manifest)
-  return Boolean(day) && day >= DESIGN_INPUTS_REQUIRED_FROM
-}
-
-export function loadLegacyComponentBaseline(root = REPO_ROOT) {
-  const file = path.join(root, LEGACY_COMPONENT_BASELINE_FILE)
-  if (!fs.existsSync(file)) return {}
-  const doc = JSON.parse(fs.readFileSync(file, 'utf8'))
-  return doc && typeof doc.boards === 'object' && doc.boards !== null ? doc.boards : {}
-}
-
-/** 合法的 element.component：非空字符串，或带非空 file 的对象（如 { file, action }）。 */
-export function hasElementComponent(component) {
-  if (isNonEmptyString(component)) return true
-  if (component && typeof component === 'object' && !Array.isArray(component)) {
-    return isNonEmptyString(component.file)
-  }
-  return false
-}
-
-/** 元素是否必须填 component：dropped 与 change=remove/removed 豁免，其余一律必填。 */
-export function elementNeedsComponent(el) {
-  if (!el || typeof el !== 'object') return false
-  if (el.status === 'dropped') return false
-  if (COMPONENT_EXEMPT_CHANGES.has(String(el.change ?? '').trim().toLowerCase())) return false
-  return true
-}
-
-/**
- * R17：元素 component 必填。纯函数、可测。
- * - 传了 legacyComponentCounts（runBoardParity 默认传 scripts/board-component-legacy.json 的冻结棘轮）：
- *   表内历史板按 `${date}/${board}` 冻结上限只减不增；不在表里的任何板（含 2026-11-15 付费确认板等新板）上限 = 0，缺一格即红。
- * - 未传 legacyComponentCounts（单测或外部脚本直接调 checkBoardManifest）：
- *   有明确日期且 < ELEMENT_COMPONENT_REQUIRED_FROM 的旧板不追溯；其余（新板或未写日期的夹具板）上限 = 0。
- */
-export function checkElementComponents({ board, manifest, date, legacyComponentCounts }) {
-  const tag = (msg) => `[${board}] ${msg}`
-  const elements = Array.isArray(manifest?.elements) ? manifest.elements : []
-  let allowedMissing = 0
-  if (legacyComponentCounts && typeof legacyComponentCounts === 'object') {
-    const key = date ? `${date}/${board}` : null
-    allowedMissing = key && Object.hasOwn(legacyComponentCounts, key) ? Number(legacyComponentCounts[key]) || 0 : 0
-  } else if (legacyComponentCounts === undefined) {
-    const day = boardDay(date, manifest)
-    if (day && day < ELEMENT_COMPONENT_REQUIRED_FROM) return []
-  }
-  const missing = elements.filter((el) => elementNeedsComponent(el) && !hasElementComponent(el.component))
-  if (missing.length <= allowedMissing) return []
-  if (allowedMissing === 0) {
-    return missing.map((el) => tag(`元素 ${el.id ?? '?'} 既不是 dropped 也不是 change=remove，必须写 component（生产组件/文件路径，或 { file, action }）`))
-  }
-  return [tag(`缺 component 的元素涨到了 ${missing.length} 个（存量冻结上限 ${allowedMissing}，只减不增）：${missing.map((el) => el.id ?? '?').join('、')}`)]
-}
+const designInputsRequired = (date, manifest) => Boolean(boardDay(date, manifest)) && boardDay(date, manifest) >= DESIGN_INPUTS_REQUIRED_FROM
+export const loadLegacyComponentBaseline = (root = REPO_ROOT) => readLegacyComponentBaseline(root)
 
 /**
  * 对账 PR base/head 的界面清单。清单取不到或两边都没有清单时返回 unknown：
@@ -286,7 +232,7 @@ export function checkCensusPlacement({ board, manifest, date }) {
     }
     if (item.placement === 'menu') {
       if (!isNonEmptyString(item.frequency)) errors.push(tag(`${name}收进菜单，缺 frequency：创作者多久用一次（有数据写数据，没有写「不知道」）`))
-      if (!isNonEmptyString(item.peerPlacement)) errors.push(tag(`${name}收进菜单，缺 peerPlacement：最接近的成熟同类产品把它放在哪`))
+      if (!isNonEmptyString(item.peerPlacement)) errors.push(tag(`${name}收进菜单，缺 peerPlacement：这件事做得好的产品把它放在哪，跨行业也可以`))
     }
     if (item.placement !== 'dropped' && !isNonEmptyString(item.ifRemoved)) errors.push(tag(`${name}留下来了，缺 ifRemoved：删掉它创作者会做错什么（说不出来就该删）`))
   }
@@ -450,24 +396,20 @@ export function makeReferrerScanner(root = REPO_ROOT, roots = ['src', 'electron'
   const SOURCE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/
   const TEST = /\.(?:test|spec|e2e)\.[^.]+$|\.node-test\.[cm]?js$|(?:^|\/)__tests__\//
   const files = []
+  // 只在本轮共享目录项与探测结果。符号链接、扫描范围外及大小写不同的路径仍按文件系统解析。
+  const regular = new Map()
   const walk = (dir) => {
     if (!fs.existsSync(dir)) return
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue
       const full = path.join(dir, entry.name)
+      if (entry.isFile()) regular.set(full, true)
       if (entry.isDirectory()) walk(full)
       else if (SOURCE.test(entry.name)) files.push(full)
     }
   }
   for (const sub of roots) walk(path.join(root, sub))
   const toRel = (abs) => path.relative(root, abs).split(path.sep).join('/')
-  const resolve = (from, spec) => {
-    if (!spec.startsWith('.')) return null
-    const base = path.resolve(path.dirname(from), spec)
-    const candidates = [base, ...['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.cjs'].map((ext) => base + ext), ...['index.ts', 'index.tsx', 'index.js', 'index.mjs'].map((name) => path.join(base, name)), base.replace(/\.(?:m?js|jsx)$/, '.ts'), base.replace(/\.(?:m?js|jsx)$/, '.tsx')]
-    const hit = candidates.find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile())
-    return hit ? toRel(hit) : null
-  }
   // uses：target → Map(引用方 → 取的名字集合；'*' = 整个模块 / 默认导入 / 动态导入)；reexports：target → Map(桶 → 转出的名字)
   const uses = new Map()
   const reexports = new Map()
@@ -482,8 +424,8 @@ export function makeReferrerScanner(root = REPO_ROOT, roots = ['src', 'electron'
     if (TEST.test(rel)) continue
     const text = fs.readFileSync(file, 'utf8')
     for (const { specifier, kind, names } of relativeModuleReferences(text)) {
-      const target = resolve(file, specifier)
-      if (target) add(kind === 'export' ? reexports : uses, target, rel, names)
+      const target = resolveBoardReference(file, specifier, regular)
+      if (target) add(kind === 'export' ? reexports : uses, toRel(target), rel, names)
     }
   }
   return (component) => {
@@ -515,19 +457,9 @@ export function checkBoardManifest({ board, manifest, date, boardNames, referrer
   if (!manifest || typeof manifest !== 'object') return [tag('清单缺失或不是对象')]
   if (manifest.board !== board) errors.push(tag(`清单里的 board 字段是 ${manifest.board}，应为 ${board}`))
   if (!BOARD_STAGES.includes(manifest.stage)) errors.push(tag(`stage 只能是 ${BOARD_STAGES.join(' / ')}，当前 ${manifest.stage}`))
-  if (Object.hasOwn(manifest, 'manifestOnly') && typeof manifest.manifestOnly !== 'boolean') {
-    errors.push(tag('manifestOnly 必须是布尔值'))
-  } else if (manifest.manifestOnly === true && manifest.__hasArtboard === true) {
-    errors.push(tag('声明了 manifestOnly 却包含源图或预览文件'))
-  }
-  errors.push(...checkPriorArt({ board, manifest, date, designRepo }))
-  errors.push(...checkBoundarySheet({ board, manifest, date, boardNames }))
-  errors.push(...checkAppearsIn({ board, manifest, date, boardNames, referrersOf }))
-  errors.push(...checkCensusPlacement({ board, manifest, date }))
-  errors.push(...checkPriorDecisions({ board, manifest, date }))
-  errors.push(...checkBoundaryCoverage({ board, manifest, date }))
-  errors.push(...checkElementComponents({ board, manifest, date, legacyComponentCounts }))
-  errors.push(...checkBrand({ board, manifest, date, brandPlaces }))
+  if (Object.hasOwn(manifest, 'manifestOnly') && typeof manifest.manifestOnly !== 'boolean') errors.push(tag('manifestOnly 必须是布尔值'))
+  else if (manifest.manifestOnly === true && manifest.__hasArtboard === true) errors.push(tag('声明了 manifestOnly 却包含源图或预览文件'))
+  errors.push(...checkPriorArt({ board, manifest, date, designRepo }), ...checkBoundarySheet({ board, manifest, date, boardNames }), ...checkAppearsIn({ board, manifest, date, boardNames, referrersOf }), ...checkCensusPlacement({ board, manifest, date }), ...checkPriorDecisions({ board, manifest, date }), ...checkBoundaryCoverage({ board, manifest, date }), ...checkElementComponents({ board, manifest, date, legacyComponentCounts }), ...checkNoNewBoardManifest({ board, manifest, date }), ...checkBrand({ board, manifest, date, brandPlaces }))
   const elements = Array.isArray(manifest.elements) ? manifest.elements : []
   for (const key of ['candidates', 'decor']) {
     if (Object.hasOwn(manifest, key)) errors.push(tag(`清单字段 ${key} 已退役`))

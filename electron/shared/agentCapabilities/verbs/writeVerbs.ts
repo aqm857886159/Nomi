@@ -34,10 +34,10 @@ const prompt = z.string().min(1).max(8_000);
 const planId = text.max(160);
 const newPlan = planId.optional().describe("Plan id or \"new\" (default current)");
 const media = z.enum(["image", "video"]);
-const option = z.object({
+const option = z.strictObject({
   name: text.describe("list_models key, never duration/aspectRatio"),
   value: z.string().describe("list_models value as string"),
-}).strict();
+});
 export const shotModelSettings = {
   model: text.optional().describe("id@vendor (default user's)"),
   variantId: text.optional().describe("list_models variant"),
@@ -56,8 +56,8 @@ const shotFields = {
   sceneId: text.optional().describe("Shared scene id"),
   filmRowIds: names.optional().describe("Rows there, e.g. fact-3"),
 };
-export const addShotsSchema = z.object({
-  shots: z.array(z.object(shotFields).strict()).min(1).max(40).describe("Story order"),
+export const addShotsSchema = z.strictObject({
+  shots: z.array(z.strictObject(shotFields)).min(1).max(40).describe("Story order"),
   media: media.describe("image or video"),
   durationSec: shotFields.durationSec,
   ...shotModelSettings,
@@ -66,19 +66,19 @@ export const addShotsSchema = z.object({
   filmNote: text.optional().describe("2 lines: cut; main change"),
   beforeShotId: text.optional().describe("Insert before id"),
   operationId: newPlan,
-}).strict();
-export const addAnchorsSchema = z.object({
-  anchors: z.array(z.object({
+});
+export const addAnchorsSchema = z.strictObject({
+  anchors: z.array(z.strictObject({
     // 没有「风格」这一种：卡上的字不会替你写进镜头，写错时这句说明随拒收一起回给模型。
     kind: authoredPlanAnchorSchema.shape.kind.describe("Depicted subject; for style/color, write it in every shot's prompt."),
     title: title.describe("Name"),
     prompt: prompt.describe("Full look (face, clothes, marks)"),
     references,
-  }).strict()).min(1).max(40).describe("Cards"),
+  })).min(1).max(40).describe("Cards"),
   ...shotModelSettings, operationId: newPlan,
-}).strict();
-export const updateShotsSchema = z.object({
-  items: z.array(z.object({
+});
+export const updateShotsSchema = z.strictObject({
+  items: z.array(z.strictObject({
     shotId: text.describe("Shot, card or node id"),
     title: title.optional().describe("Title"),
     kind: authoredPlanAnchorSchema.shape.kind.optional().describe("Card kind"),
@@ -92,19 +92,19 @@ export const updateShotsSchema = z.object({
     media: media.optional().describe("Media"),
     ...shotModelSettings,
     reset: names.optional().describe("Fields/settings to reset"),
-  }).strict()).min(1).max(40).describe("One per shot"),
+  })).min(1).max(40).describe("One per shot"),
   operationId: planId.optional().describe("Plan id (omit for canvas ids)"),
-}).strict();
-export const arrangeShotsSchema = z.object({
+});
+export const arrangeShotsSchema = z.strictObject({
   operationId: planId.optional().describe("Plan id"),
   remove: names.max(40).optional().describe("Remove ids"),
-  move: z.object({
+  move: z.strictObject({
     shotId: text.describe("Id"),
-    toPosition: z.number().int().min(1).describe("Row"),
-  }).strict().optional().describe("Move"),
+    toPosition: z.int().min(1).describe("Row"),
+  }).optional().describe("Move"),
   duplicate: text.optional().describe("Copy id"),
   title: title.optional().describe("Title"),
-}).strict().refine(
+}).refine(
   (value) => Boolean(value.remove?.length || value.move || value.duplicate || value.title),
   "Supply remove, move, duplicate or title.",
 );
@@ -142,8 +142,8 @@ const prepareWriteScriptArguments = (() => {
   return (args: unknown): Record<string, unknown> => {
     if (typeof args === "string" && !args.trim().startsWith("{")) return { content: args };
     const record = shared(args);
-    if (Array.isArray(record.content)) {
-      record.content = record.content.filter((part): part is string => typeof part === "string").join("");
+    if (Array.isArray(record.content) && record.content.every((part) => typeof part === "string")) {
+      record.content = record.content.join("");
     }
     return record;
   };
@@ -184,10 +184,10 @@ export function writeVerbs(): VerbDeclaration[] {
       notWhen: "Not for shots (add_shots, add_anchors, update_shots). Read selection first (read_script) unless verbatim.",
     },
     mcpGuidelines: ["Write finished prose. Never send a diff, summary or plan."],
-    schema: z.object({
+    schema: z.strictObject({
       content: z.string().min(1).describe("Prose/Markdown (no diffs/summaries)."),
       where: z.enum(["cursor", "selection", "end"]).describe("cursor inserts, selection replaces, end appends."),
-    }).strict(),
+    }),
     examples: [{ when: "Append a closing line:", arguments: { content: "The rain had not stopped for three days.", where: "end" } }],
     mcpTransportFields: DOCUMENT_ID_TRANSPORT_FIELD,
     prepareArguments: prepareWriteScriptArguments,
@@ -260,13 +260,13 @@ export function writeVerbs(): VerbDeclaration[] {
       notWhen: "Not for layout (tidy_canvas), add_shots, add_anchors, make_artifact or stage_scene.",
     },
     mcpGuidelines: [...READ_GUIDELINES, ...CANVAS_WRITE_GUIDELINES],
-    schema: z.object({
-      links: z.array(z.object({
+    schema: z.strictObject({
+      links: z.array(z.strictObject({
         fromId: z.string().trim().min(1).describe("Source node id from look_at_canvas."),
         toId: z.string().trim().min(1).describe("Target node id from look_at_canvas."),
         role: plannedEdgeSchema.shape.mode,
-      }).strict()).min(1).max(48).describe("Reference links"),
-    }).strict(),
+      })).min(1).max(48).describe("Reference links"),
+    }),
     examples: [{ when: "Use the character sheet as a reference for a shot:", arguments: { links: [{ fromId: "node-char", toId: "node-shot-2", role: "character_ref" }] } }],
     prepareArguments: rejectGeneratingNodes("link_canvas_nodes", modelArgumentTolerance({ arrayFields: ["links"] })),
     semanticInputOf: (args) => canvasWriteInputOf("link_canvas_nodes", args),
@@ -280,11 +280,11 @@ export function writeVerbs(): VerbDeclaration[] {
       notWhen: "Not for add_shots, add_anchors, link_canvas_nodes, tidy_canvas or stage_scene.",
     },
     mcpGuidelines: CANVAS_WRITE_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       fileType: z.enum(["svg", "html", "markdown", "table", "text"]).describe("Content format."),
       title: z.string().trim().min(1).max(120).describe("Node title (user language)."),
       content: z.string().min(1).describe("Full artifact body."),
-    }).strict(),
+    }),
     examples: [{ when: "A shot comparison table:", arguments: { fileType: "table", title: "Shot comparison", content: "| Shot | Content |\n|---|---|\n| 1 | Opening |" } }],
     prepareArguments: rejectGeneratingNodes("make_artifact", modelArgumentTolerance({ fieldAliases: { content: ["text", "body"] } })),
     semanticInputOf: (args) => canvasWriteInputOf("make_artifact", args),
@@ -298,11 +298,11 @@ export function writeVerbs(): VerbDeclaration[] {
       notWhen: "Not for shots (add_shots, add_anchors, update_shots), script (write_script) or new nodes (make_artifact).",
     },
     mcpGuidelines: CANVAS_WRITE_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       nodeId: z.string().trim().min(1).describe("Text node id (look_at_canvas)."),
       text: z.string().min(1).max(20_000).describe("Body (newlines = paragraphs)."),
       mode: z.enum(["replace", "append"]).optional().describe("replace (default) or append."),
-    }).strict(),
+    }),
     examples: [{ when: "Rewrite a style note:", arguments: { nodeId: "node-text-1", text: "Warm film grain, soft backlight." } }],
     prepareArguments: modelArgumentTolerance({ fieldAliases: { text: ["content", "body"] } }),
     semanticInputOf: (args) => canvasWriteInputOf("write_node_text", args),
@@ -413,9 +413,9 @@ export function appendedWriteVerbs(): VerbDeclaration[] {
       notWhen: "Not for linking nodes (link_canvas_nodes) or deleting nodes (delete_from_canvas).",
     },
     mcpGuidelines: CANVAS_WRITE_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       categoryId: z.string().trim().min(1).optional().describe("Category id (default: open)."),
-    }).strict(),
+    }),
     examples: [{ when: "Tidy the open canvas category:", arguments: {} }],
     prepareArguments: rejectGeneratingNodes("tidy_canvas", modelArgumentTolerance({})),
     semanticInputOf: (args) => canvasWriteInputOf("tidy_canvas", args),

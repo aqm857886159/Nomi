@@ -12,7 +12,10 @@ import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabi
 import type { PiTimelineReadTransportAdapter, PiTimelineWriteTransportAdapter, PreparedTimelineWrite } from '../capabilityCore/timelineTransportAdapters'
 import { projectCanonicalCanvasDisplayArgs, type PiCanvasWriteTransportAdapter, type PreparedCanvasWrite } from '../capabilityCore/canvasWriteTransportAdapters'
 import type { PiPhase4SurfaceTransportAdapter, PreparedExportWrite } from '../capabilityCore/phase4SurfaceTransportAdapters'
-import type { PiGenerationTransportAdapter, ShotCandidateFacts } from '../capabilityCore/generationTransportAdapters'
+import type { PiGenerationTransportAdapter } from '../capabilityCore/generationTransportAdapters'
+import type { ShotCandidateFacts } from '../capabilityCore/generationShotCandidateFacts'
+import { rendererDidNotAnswer } from '../capabilityCore/rendererBridge'
+import { logWarn } from '../logging/logger'
 import type { PiTranscriptReadTransportAdapter } from '../capabilityCore/transcriptReadTransportAdapters'
 import type { PiLibrarySearchTransportAdapter } from '../capabilityCore/skillSearchTransportAdapters'
 import type { PiSkillWriteTransportAdapter, PreparedSkillWrite } from '../capabilityCore/skillWriteTransportAdapters'
@@ -52,10 +55,13 @@ type Prepared =
   | { kind: 'seenFirst'; now: string }
 
 type Pending = { call: RuntimeToolCall; prepared: Prepared; approved?: (CanvasWriteApprovalAuthority & { turnId?: string }) | true; generationContext?: GenerationInvocationContext
+  receiptClaimed?: boolean
   /** 预检时这条消息带上来的可用模型清单：写镜头工具 的完整名字在它里面查表，执行期用同一份，不重新取。 */
   models: readonly AgentModelEntry[]
   /** 预检时用户给每一种任务设的默认（同名多家时名字主人只多看它，U1）；执行期用同一份，不重新取。 */
   defaults: DraftShotModelDefaults
+  /** 停生成：预检时问好的「是不是一样都收不回了」。是 → 不让他再点一次确认。导出和别的任务不问，照旧弹卡。 */
+  nothingToRevoke: boolean
   /** `generate` 在预检期就已经有了结局（见 `preflightGenerate`）：execute 只把它交出去，不再碰领域、不再等任何人。 */
   decided?: RuntimeToolDecision }
 
@@ -312,6 +318,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
   }
 
   const toolLifecycle: Required<NonNullable<OpenLaneOptions['toolLifecycle']>> = {
+    conversationClosed: input.memory.conversationClosed,
     modelInput: input.memory.modelInput,
     async prepare(wire, signal) {
       const spec = byName.get(wire.toolName)
@@ -352,8 +359,10 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
         // Draft creation, generation planning and the model-setup panel have their own durable domain owner.
         prepared = { kind: 'direct', value: { call } }
       }
+      const nothingToRevoke = call.toolName === 'cancel_job' && prepared.kind === 'direct'
+        && (await input.generation()?.stopHasNothingToRecall?.(String((call.args as { jobId?: unknown }).jobId ?? ''), signal) ?? false)
       if (disposed || signal.aborted) rejectPreparation('capability_cancelled')
-      pending.set(call.toolCallId, { call, prepared, models, defaults, generationContext: captureGenerationContext(input.context?.(), models) })
+      pending.set(call.toolCallId, { call, prepared, models, defaults, nothingToRevoke, generationContext: captureGenerationContext(input.context?.(), models) })
     },
     async approved(call, record, host) {
       if (host && call.toolName === 'check_job' && (call.args as { untilDone?: unknown } | null)?.untilDone === true) {
@@ -362,7 +371,7 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       }
       const entry = pending.get(call.toolCallId)
       if (!entry) return
-      if (entry.approved || disposed || entry.call.toolName !== call.toolName) rejectPreparation('capability_authority_invalid')
+      if (entry.approved || entry.receiptClaimed || disposed || entry.call.toolName !== call.toolName) rejectPreparation('capability_authority_invalid')
       if (entry.prepared.kind === 'direct' || entry.prepared.kind === 'seenFirst') {
         // The lane's approval note is already durable before this callback; no G5 journal is fabricated.
         entry.approved = true
@@ -374,19 +383,15 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
       }
       const approval: CanvasWriteApprovalAuthority = { approvalId: `approval-${randomUUID()}`,
         receiptProposalId: `receipt-${randomUUID()}`, actionHash: entry.prepared.value.invocation.actionHash }
+      entry.receiptClaimed = true
       await record(LANE_RECEIPT_AUTHORITY_NOTE, { ...approval, toolCallId: call.toolCallId })
       // Abort/settlement may have run while persistence was in flight.
-      if (disposed || pending.get(call.toolCallId) !== entry) rejectPreparation('capability_cancelled')
+      if (disposed || host?.signal?.aborted || pending.get(call.toolCallId) !== entry) rejectPreparation('capability_cancelled')
       // 时间轴写入的轮次编号不进审批日志。
       entry.approved = entry.prepared.kind === 'timeline' && host?.turnId ? { ...approval, turnId: host.turnId } : approval
     },
     settled(call) { pending.delete(call.toolCallId); waited.delete(call.toolCallId) },
-    nothingToRevoke(toolCallId) {
-      const entry = pending.get(toolCallId)
-      // 只有停「生成」问得出这一句；导出和别的任务照旧弹卡。
-      if (entry?.call.toolName !== 'cancel_job' || entry.prepared.kind !== 'direct') return false
-      return input.generation()?.stopHasNothingToRecall?.(String((entry.call.args as { jobId?: unknown }).jobId ?? '')) ?? false
-    },
+    nothingToRevoke: (toolCallId) => pending.get(toolCallId)?.nothingToRevoke ?? false,
     displayArgs(toolCallId) {
       const entry = pending.get(toolCallId)
       if (!entry || entry.prepared.kind !== 'canvas') return undefined
@@ -420,8 +425,11 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
         if (!generation.readShotCandidateFacts) throw new Error('director_preview_candidate_unreadable')
         const candidate = await generation.readShotCandidateFacts(id)
         blocks = await input.directorPreviewBlocks(id, shotIds, candidate)
-      } catch {
-        return { ok: false, code: 'director_preview_pending', message: 'No spend card was shown and nothing was spent: Nomi could not check whether the 3D-BOX previews for these shots are ready. Call generate again in a moment.' }
+      } catch (error) {
+        // 「过会儿再试」只对窗口这一刻没答上来说；别的再叫一次还是一样，照实说没开始、他还能怎么生成。
+        if (rendererDidNotAnswer(error)) return { ok: false, code: 'director_preview_pending', message: 'No spend card was shown and nothing was spent: Nomi could not check whether the 3D-BOX previews for these shots are ready. Call generate again in a moment.' }
+        logWarn('agent', 'preview-check-failed', undefined, error)
+        return { ok: false, code: 'generation_not_started', message: 'No spend card was shown and nothing was spent: Nomi could not read these shots, and calling generate again will not change that. Tell the user generation did not start and that he can still generate these shots from their cards on the canvas.' }
       }
       if (blocks.length) return directorPreviewBlockedDecision(blocks)
     }

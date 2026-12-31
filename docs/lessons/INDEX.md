@@ -1,5 +1,7 @@
 # 教训库 — 踩过的坑，一条一个文件
 
+> 这里只讲出过的事。怎么做以 `CLAUDE.md`、[`rules.md`](../engineering/rules.md)、设计系统为准，说得不一样时听它们的。
+>
 > 不用通读，碰到了才查：先 `grep` 你手上的报错原话，没有再按区翻。A 走查、B 测试红绿、C 分支与合并、D 平台故障、E 产品判断、F 派工。
 
 - **一条一个文件**，文件名是一句结论（`expect-absent-passes-too-early`）。正文写：结论、触发场景、为什么会踩（带 `file:line` 或命令）、怎么用、出处。加了就在这里挂一行。
@@ -72,10 +74,10 @@
 - [迁移矩阵要用旧版本真实落的数据；改夹具让 CI 变绿之前，先答真实用户的数据会不会长这样](2026-10-31-migration-matrix-real-old-data.md) — 写/审升级迁移的矩阵、或新版本上走查红了想改夹具时读：手写的旧目录证明不了任何事；矩阵至少一格用旧版本真实落的目录，期望从主线录，新规则只管带归属记录的新数据
 - [硬链接复制 profile 会和运行中的 app 抢同一把 leveldb 锁](profile-copy-hardlink-shares-leveldb-lock.md) — 测启动性能前必读：`cp -Rl` 让副本共享 `Local Storage/leveldb/LOCK` 的 inode，凭空多出稳定可复现的 3.5s，伪装成"首屏渲染慢"；测前验 `lsof` 与两侧 inode；附冷/热文件缓存 10x 差异
 - [门岗断言不许手抄真相源的派生值，且必须与真相源同触发面](gate-assertions-must-not-copy-derived-values.md) — 看到 `>= N` 先问「N 是抄谁的」；决定落后与否的是触发面不是细心；死名字既造假红也造假绿
-- [有界性/复杂度不变量要用「计数」证，别用墙钟跑量](complexity-invariants-need-counters-not-wall-clock.md) — ✅ 已由 `check:test-waits` 第三条规则接管；留下的是门岗抓不到的那半：`fs.readFileSync(fd)` 让按路径过滤的 spy 断言恒真（实测 597 次重扫仍报 0）
+- [有界性/复杂度不变量要用「计数」证，别用墙钟跑量](complexity-invariants-need-counters-not-wall-clock.md) — ✅ 已由 `check:test-waits` 接管；留下的是门岗抓不到的那半：`fs.readFileSync(fd)` 让按路径过滤的 spy 断言恒真（实测 597 次重扫仍报 0）
 - [转发壳能让「命令一字不改」的复核纪律失真](compat-shim-keeps-command-text-changes-its-meaning.md) — 钉死的是命令文本不是它验的东西；复核前先 `git log --follow` 看它有没有被掏空成 `import './别的.test'`
 - [没进门岗的框架调研，在下一个 agent 眼里等于不存在](framework-research-must-become-gates.md) — 接框架/SDK/运行时（或它没用过的层）前必读：四列表模板 + 为什么结论必须翻译成 `check:framework-boundary` 规则；附 pi SDK 五处自研版本清单
-- [文档级对照拦不住代码级硬写](doc-level-conformance-misses-field-level-hardcoding.md) — 刚交完四列表/逐层对照就想说「这个框架接好了」；框架某个字段逐项可选而我们对所有实例写了同一个值，两份文档都看不见（字段裁决要机器化、门岗不许绑死某个框架）
+- [文档级对照拦不住代码级硬写](doc-level-conformance-misses-field-level-hardcoding.md) — 刚交完四列表/逐层对照就想说「这个框架接好了」；上游逐个可选的字段，我们给所有实例写了同一个值，两份文档都看不见
 - [参考实现不拆开逐层对照 = 没研究](reference-implementation-not-dissected-is-not-research.md) — 上一条的第二半：四列表只覆盖「已经想到的能力」，照不出「压根没想到还有这一层」；框架自带 coding agent/官方 example 必须按九层拆开并排，判定 `一致`/`有意不同(理由须是领域约束)`/`没想到`，「没想到」清单是实施阶段前置门
 - [写死的墙钟上限会在工作量长大时把 CI 砍在半路](fixed-wall-clock-caps-break-when-work-grows.md) — `exceeded <N>ms and was terminated` 而每条断言都有结果 = 进程被砍不是断言红；上限要从「有多少活」派生，别把 20 改成 40
 - [夹具页的第一次 goto 是一次冷编译，不是一次界面操作](fixture-first-goto-is-a-cold-build.md) — ✅ 已固化（`useBrowserFixture` + ESLint `browser-fixture/no-restricted-imports` + 夹具合同测试）；浏览器夹具测试 goto / 钩子超时、单跑能过、想把 goto 调到 90 秒时读；共享 helper 想自己起浏览器时也读（浏览器由调用方传入）
@@ -89,10 +91,7 @@
 - [夜跑 rerun --failed 混用 attempt 与冷启动冒烟单次抖动的四连坑](release-nightly-rerun-and-perf-smoke-traps.md) — 发版 gate 拦全绿 rerun、95 条 perf smoke 随机红 1 条、crossfade 双 img strict-mode、Vitest 重试残留文件翻倍时读
 ## C. Git 交付、分支与文档改动
 
-- [三点 diff 会掩盖过期分支的大回滚](three-dot-diff-hides-stale-branch-reverts.md) — 判断能不能合必须用两点 diff
-- [远落后分支合并走 `gh pr update-branch`](stale-branch-merge-use-update-branch.md) — 本地 push 追平 merge 的巨型 diff 会撞 pre-push 钩子的 ENOBUFS
 - [接到「修 X」先查在途 PR](check-open-prs-before-fixing-reported-bugs.md) — 30 秒 `gh pr list` + `git log --all`，省掉白做一版
-- [PR 攒到阶段边界再开](pr-cadence-batch-by-default.md) — 频繁 PR 的成本是墙钟：CI 排队 + 合并列车 + 门岗链冲突；**但前提是还有下一件活可搭车——手上空了要交回给用户就是边界，必须开 PR，否则活搁浅在一次性分支上永远合不进去**
 - [派任务只给分支名会撞车](dispatch-names-branch-not-path-causes-collisions.md) — 必须写死绝对目录 + 开工 `git worktree add`
 - [下否定式结论前先证明你在哪个 checkout](prove-which-checkout-before-negative-claims.md) — 「仓库里没有 X」多半是你站在一个陈旧分支上
 - [手写的状态账本没有时刻，读的人会把旧快照当现状](handwritten-status-ledger-goes-stale-silently.md) — 引用「盘点 / 台账 / inventory」下结论前先现查一遍；能机器派生的状态别手写
@@ -100,7 +99,6 @@
 - [方案讨论期别急着 commit/PR](discuss-before-committing-docs.md) — 聊透拍板再落 git；实施类不受限
 - [commit 阶段的绕口要拒绝，push 阶段才留痕审计](commit-bypass-must-be-blocked-not-audited.md) — 同一种绕过写法两阶段处置相反；判据是「拦错代价 / 放过代价 / 有无合法场景」，不是「哪个更严」
 - [闸门凭据要绑「哪棵树 + 哪个提交」](gate-stamps-must-be-keyed-to-tree-and-head.md) — 只认固定路径 + mtime 的 gates 戳会跨 worktree 互相顶用，同一天误放和误杀各栽一次
-- [合并后不立刻录交付收据，窗口就永久关闭](verify-merged-receipt-window-closes-fast.md) — `verify-merged` 要求 HEAD == `origin/main` == 目标 SHA；main 一前进就再也录不成，收据命令要自带重试
 - [RC 必须在 release 分支上触发，不能只把分支名填进 `ref` 输入](rc-must-be-dispatched-on-the-release-branch.md) — 手动触发 `Desktop Release Candidate` 时；漏了 `--ref`，RC 全绿、验收做完，发布却在最后一步报 `RC commit mismatch`
 
 - [Windows 上删 worktree 会顺着 junction 删掉目标](windows-worktree-remove-follows-junctions.md) — 删 / 归档任何含 mklink /J 的工作树前；先 rmdir 链接本身；测试成片「Cannot find package」时先看包目录是不是空的
@@ -144,9 +142,9 @@
 ## E. 产品判断与对外表达
 
 - [先想方向，再想修法](think-direction-before-the-fix.md) — 拿出修法之前、修了一轮还没好时；沿原方向修、换一种做法、干脆不要它，各要依据
-- [修 bug 时长出来的界面也要先出图](visible-change-in-a-fix-needs-a-picture.md) — 修 bug 时加了确认、提示或新状态；准备写「布局沿用」或看自己截图说「符合」的时候
+- [修 bug 时长出来的界面也是界面改动](visible-change-in-a-fix-needs-a-picture.md) — 修 bug 时加了确认、提示或新状态；准备写「布局沿用」或看自己截图说「符合」的时候
 - [分镜表 = 画布节点的表格表示版](shot-table-is-a-projection-of-canvas-nodes.md) — 不是落画布前的临时物；两半列各有各的 derive 来源
-- [参考槽：声明上限不是有效上限，锚→槽是语义绑定](nomi-reference-slots-are-already-declarative.md) — 别渲染 `slot.max`、别按下标推语义、Agent 建完只能改 prompt（结构本身见 `ARCHITECTURE-NOW.md`）
+- [参考槽：声明上限不是有效上限，锚→槽是语义绑定](nomi-reference-slots-are-already-declarative.md) — 别渲染 `slot.max`、别按下标推语义；助手能改分镜里的镜，手搭的卡只能改字
 - [批量产出要逐步冒出来 + 自动编组](batch-output-appears-progressively-and-grouped.md) — 一个动作产出多个节点时的既定交互
 - [「改不了 / 没有按钮」是可发现性问题](vendor-manage-is-a-discoverability-problem.md) — 功能一直在，根因是控件被 overflow 裁出视口
 - [用户说「坏了」多半是「找不到」](group-says-broken-usually-means-undiscoverable.md) — 先真机实测再信；扫到真 bug ≠ 那就是他的 bug
@@ -156,12 +154,11 @@
 - [KIE 文件上传的实测契约](kie-file-upload-real-contract.md) — 官方文档三处与实测不符（响应字段 / 回链域名 / 有效期）
 - [讲方向必须说人话：自造名词和标准术语都要解释](d6-proposal-jargon-must-be-explained.md) — 附「从用户看得见的东西起头」五步结构
 - [对外公开发言带 Nomi 品牌](public-upstream-reports-carry-nomi-brand.md) — 上游 issue / 社区默认具名，具名反而更有证据力
-- [样张拍板只卡大 UI 改动](mockup-approval-gates-only-big-ui.md) — 小 UI / 非 UI 不等拍板照常推进，等待期并行推别的轨
-- [样张交付 = 逐屏逐件走读，不是统计表汇总](mockup-delivery-is-a-per-screen-walkthrough.md) — 每件「这是什么 / 为什么 / 什么时候碰」三段式；走读文档还是验收合同的上游
-- [界面重设计走四步流水线：整件复用优先](ui-redesign-four-step-pipeline.md) — 分类 → 找证据（库解剖 / 竞品还原，禁脑补）→ 还原解剖 → 套 token + 认知负荷审计
+- [样张拍板只卡大改，等的时候别闲着](mockup-approval-gates-only-big-ui.md) — 用户原话：重要的才给他看，别的先推进
+- [从零画的界面每个形态都差一点，成熟件已经替你付过学费](ui-redesign-four-step-pipeline.md) — 要设计一整块界面、正准备凭感觉画一版时；21 个形态里只有 1 个该自造
 - [本地旧构建的 `-h` ≠ 官方现役能力面](stale-local-build-is-not-the-current-capability.md) — 判「工具支不支持 X」先刷新到现役版本；update log 才是事实源
 - [自造 `skill.json`：标准就摆在那儿，只是没人在动手前去看一眼](self-invented-skill-json-while-the-standard-existed.md) — 碰「外部也读写」的格式前先找规范；扩展只放标准的扩展点、不许另起平行文件；症状修复（加兼容导入）会让根因活得更久
-- [连带面必须单独成题，不能埋在一句话里](coupled-face-must-be-its-own-question.md) — 出方案/grill 前先扫：改动会不会连带同一组件的另一个宿主；连带面单独开 Q、不许并进主题目的从句
+- [连带改到的那一处要单独说，不能埋在一句话里](coupled-face-must-be-its-own-question.md) — 请用户拍板前先扫：这个改动会不会连带同一组件的另一处
 - [官网小字和两栏对不齐：规则只写了字、没有机器拦](site-small-print-grows-without-a-gate.md) — 给官网加说明句、新写图文两栏、被说「小字太多 / 左右排不齐」时
 
 - [判据依赖的输入在现实里不存在，判据就是废话](a-rule-is-only-as-real-as-its-inputs.md) — 评审「按某个值决定行为」的规则前；先数那个值在真实数据里有几成存在（Nomi 目前不算价格）
@@ -174,11 +171,10 @@
 
 - [按目录派工的并行 lane，会在合并之前各自长出同一概念的第二份实现](parallel-lanes-split-concepts-before-merge.md) — 开两条以上 lane、或看到「两边改的文件不重叠，应该不冲突」时必读；R33 的来源实例（参数准入两份判据 / 供应商落家两份规则 / 渲染层替账本做决定 / 草稿键绑错身份）
 - [`codex exec` 后台派工要关 stdin](codex-exec-background-needs-stdin-closed.md) — 缺 `</dev/null` 会永久挂起等输入；会话内后台工人全随 App 死
-- [长等待交给 shell 哨兵，别交给子 agent](long-waits-belong-to-shell-sentinels-not-agents.md) — 同一天三种死法（Monitor 交卷 / 零 commit 等到超时 / `--watch` 挂死）；附哨兵模板与「CI 不替你跑新入库走查」
+- [长等待别交给子 agent](long-waits-belong-to-shell-sentinels-not-agents.md) — 同一天三种死法（Monitor 交卷 / 零 commit 等到超时 / `--watch` 挂死）；附「CI 不替你跑新入库走查」
 - [设计派线和等待之前先读官方的缓存规则](read-official-cache-rules-before-designing-lines.md) — 写等待脚本、定上下文或线型、想改缓存时长时；子线缓存默认 5 分钟，单次等待压在 4 分钟内；取舍用真实轨迹算账，别凭印象
 
 - [两个各自绿的 PR 合到一起会红](two-green-prs-merge-red.md) — 连合同一区域 PR 前先 update-branch 等 CI；分类器 skip 的门不算绿
-- [合并收据只认 main 的 tip](merge-receipts-need-exact-tip.md) — 合一个等 CI 记一个再合下一个；probe worktree 分离 HEAD 跑 verify-merged
 - [文档自动回写的历史教训](docs-autosync-cannot-push-protected-main.md) — 受保护分支、CI 检查与已停用的文档 PR
 - [样张两条硬纪律：真字形、真比例](mockups-need-real-glyphs-and-true-proportions.md) — 图标从 @tabler 包抽真实路径；布局线框按 1680×842 真比例并自己看过
 

@@ -303,10 +303,10 @@ describe('D3 客户端来要收据：要有人的答复，身份取请求头', (
     expect(await externalReceipt(result)).toMatchInlineSnapshot(`
       [
         "running · op-1
-      m-x · 上限 CNY 3
+      m-x · 上限 3 点
       下一步 · observe",
         "running · op-1
-      m-x · Max CNY 3
+      m-x · Max 3 credits
       Next · observe",
       ]
     `)
@@ -332,8 +332,8 @@ describe('D3 客户端来要收据：要有人的答复，身份取请求头', (
       }) as Record<string, unknown>
       expect(result.confirmed).toBe(true)
     expect(await externalReceipt(result)).toEqual([
-      'running · op-1\nm-x · 上限 CNY 3\n下一步 · observe',
-      'running · op-1\nm-x · Max CNY 3\nNext · observe',
+      'running · op-1\nm-x · 上限 3 点\n下一步 · observe',
+      'running · op-1\nm-x · Max 3 credits\nNext · observe',
     ])
       expect(authority.verifyReceipt(String(result.receiptToken)).humanActor).toBe('mcp_client:codex')
       const bare = await callMcpLoopbackRpc({
@@ -367,10 +367,10 @@ describe('U1-1 客户端在问，人隔了 301 秒才答', () => {
     expect(await externalReceipt(result, false)).toMatchInlineSnapshot(`
       [
         "running · op-1
-      m-x · 上限 CNY 3
+      m-x · 上限 3 点
       下一步 · observe",
         "running · op-1
-      m-x · Max CNY 3
+      m-x · Max 3 credits
       Next · observe",
       ]
     `)
@@ -412,10 +412,10 @@ describe('U1-2 落 Nomi 兜底卡，人隔了 361 秒（越过回环 360 秒）�
     expect(await externalReceipt('value' in settled ? settled.value : {})).toMatchInlineSnapshot(`
       [
         "running · op-1
-      m-x · 上限 CNY 3
+      m-x · 上限 3 点
       下一步 · observe",
         "running · op-1
-      m-x · Max CNY 3
+      m-x · Max 3 credits
       Next · observe",
       ]
     `)
@@ -455,7 +455,7 @@ describe('U1-3 等待中客户端取消了这次调用（真回环）', () => {
       controller.abort(new Error('client cancelled the tool call'))
       const ended = await Promise.race([settled, new Promise((resolve) => setTimeout(() => resolve('still-waiting'), 1_000))])
       // 让主进程那边先看到连接断开，再模拟人回来点「生成」。
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      await until(() => renderer.asks.length === 2, 'Nomi 收到撤回')
       expect.soft(renderer.asks[1]).toMatchObject({
         channel: 'generation.gate.withdraw', payload: { challengeId: renderer.asks[0]!.payload.challengeId },
       })
@@ -483,8 +483,8 @@ describe('U1-3 等待中客户端取消了这次调用（真回环）', () => {
       const result = await pending
       expect(result).toMatchObject({ confirmed: true, surface: 'nomi' })
       expect(await externalReceipt(result)).toEqual([
-        'running · op-1\nm-x · 上限 CNY 3\n下一步 · observe',
-        'running · op-1\nm-x · Max CNY 3\nNext · observe',
+        'running · op-1\nm-x · 上限 3 点\n下一步 · observe',
+        'running · op-1\nm-x · Max 3 credits\nNext · observe',
       ])
       expect(receiptCount()).toBe(1)
     })
@@ -502,6 +502,7 @@ describe('U2-1 批准已被用掉，再拿同一张挑战来确认', () => {
     authority.consumeReceipt(String(approved.receiptToken))
     const again = authorities.confirmGenerationInNomi!({ challengeToken: challenge.token }).then((value) => value as Record<string, unknown>)
     await new Promise((resolve) => setTimeout(resolve, 20))
+    // eslint-disable-next-line test-waits/wall-clock -- 要证的是没有再弹第二张
     expect(renderer.asks.length).toBe(1)
     renderer.asks[1]?.answer({ confirmed: true })
     const result = await again
@@ -546,10 +547,10 @@ describe('U2-1 批准已被用掉，再拿同一张挑战来确认', () => {
     expect(await externalReceipt(result)).toMatchInlineSnapshot(`
       [
         "running · op-1
-      m-x · 上限 CNY 3
+      m-x · 上限 3 点
       下一步 · observe",
         "running · op-1
-      m-x · Max CNY 3
+      m-x · Max 3 credits
       Next · observe",
       ]
     `)
@@ -760,10 +761,10 @@ describe('D11 裸同意：没有主进程收据的「是」不算批准', () => 
     expect(await externalReceipt(result)).toMatchInlineSnapshot(`
       [
         "running · op-1
-      m-x · 上限 CNY 3
+      m-x · 上限 3 点
       下一步 · observe",
         "running · op-1
-      m-x · Max CNY 3
+      m-x · Max 3 credits
       Next · observe",
       ]
     `)
@@ -782,18 +783,17 @@ describe('U2-3 客户端路（预期变化）：已批未用再确认，再问�
     elicit.asks[0]!.answer(ACCEPT)
     const approved = await first
     const again = gate.requestGenerationConfirmation(projectionOf(challenge))
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(elicit.asks).toHaveLength(2)
+    await until(() => elicit.asks.length === 2, '第二次客户端确认')
     elicit.asks[1]!.answer(ACCEPT)
     const result = await again
     expect(result.receiptId).toBe(approved.receiptId)
     expect(await externalReceipt(result)).toMatchInlineSnapshot(`
       [
         "running · op-1
-      m-x · 上限 CNY 3
+      m-x · 上限 3 点
       下一步 · observe",
         "running · op-1
-      m-x · Max CNY 3
+      m-x · Max 3 credits
       Next · observe",
       ]
     `)
@@ -1174,7 +1174,7 @@ describe('对拍 D1/D2/D4/D9：基线与本提交逐字同回执', () => {
       {
         "message": "允许 Nomi 在当前项目使用模型 m-x，生成这一镜：
       · m-x
-      合计最多 CNY3。",
+      合计最多 3 点。",
         "mode": "form",
         "requestedSchema": {
           "properties": {

@@ -6,7 +6,7 @@ import type {
   ProviderAdapterRevision,
   ProviderAdapterRun,
 } from "./types";
-import { adapterRevisionDigest } from "./validator";
+import { adapterRevisionDigest, adapterRevisionId } from "./validator";
 
 export type ModeResultWithModel = AdapterModeResult & { modelKey: string };
 
@@ -25,13 +25,11 @@ export function planAdapterPromotionFinal(input: {
   const verifiedModes = input.results
     .filter((result) => result.state === "verified")
     .map((result) => ({ modelKey: result.modelKey, taskKind: result.taskKind }));
-  const digest = adapterRevisionDigest(input.draft);
+  const publication = { vendorKey: input.current.vendorKey, digest: adapterRevisionDigest(input.draft), verifiedModes };
   const revision: ProviderAdapterRevision = {
-    id: `adapter-revision-${digest.slice(0, 20)}`,
-    vendorKey: input.current.vendorKey,
-    digest,
+    id: adapterRevisionId(publication),
+    ...publication,
     draft: input.draft,
-    verifiedModes,
     createdAt: input.completedAt,
   };
   const finalStage = input.deadlineReached && verifiedModes.length === 0

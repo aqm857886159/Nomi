@@ -38,20 +38,6 @@
       }
     },
     {
-      "modelMode": "flux-3-video|i2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "flux-3-video|t2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
       "modelMode": "gemini-3.1-flash-lite-image-ext|i2i",
       "reason": {
         "key": "fixture",
@@ -108,56 +94,7 @@
       }
     },
     {
-      "modelMode": "gemini-omni-1.2-flash-ext|firstlast",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "gemini-omni-1.2-flash-ext|i2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "gemini-omni-1.2-flash-ext|reference",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "gemini-omni-1.2-flash-ext|t2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "gemini-omni-1.2-flash|firstlast",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "gemini-omni-1.2-flash|i2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
       "modelMode": "gemini-omni-1.2-flash|reference",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "gemini-omni-1.2-flash|t2v",
       "reason": {
         "key": "fixture",
         "kind": "无官方夹具"
@@ -206,20 +143,6 @@
       }
     },
     {
-      "modelMode": "kling-v4|i2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "kling-v4|t2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
       "modelMode": "muse-image-ext|i2i",
       "reason": {
         "key": "fixture",
@@ -234,20 +157,6 @@
       }
     },
     {
-      "modelMode": "muse-video-ext|i2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "muse-video-ext|t2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
       "modelMode": "pixverse-v6-max|i2v",
       "reason": {
         "key": "fixture",
@@ -256,27 +165,6 @@
     },
     {
       "modelMode": "pixverse-v6-max|t2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "pixverse-v6|firstlast",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "pixverse-v6|i2v",
-      "reason": {
-        "key": "fixture",
-        "kind": "无官方夹具"
-      }
-    },
-    {
-      "modelMode": "pixverse-v6|t2v",
       "reason": {
         "key": "fixture",
         "kind": "无官方夹具"

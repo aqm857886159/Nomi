@@ -273,6 +273,17 @@ describe("列不出文件不算通过（2026-10-31：门岗写着「扫 0 个，
     expect(r.out).toContain("一个文件都没列到");
   });
 
+  it("staged：暂存的内容读不出来就红，不当成空文件放行", () => {
+    const broken = makeTempDir("nomi-secret-gate-broken-");
+    execFileSync("git", ["init", "-q"], { cwd: broken });
+    fs.writeFileSync(path.join(broken, "a.txt"), "hello\n");
+    execFileSync("git", ["add", "a.txt"], { cwd: broken });
+    expect(scanIn(broken).code).toBe(0);
+    const sha = execFileSync("git", ["rev-parse", ":a.txt"], { cwd: broken, encoding: "utf8" }).trim();
+    fs.rmSync(path.join(broken, ".git/objects", sha.slice(0, 2), sha.slice(2)), { force: true });
+    expect(scanIn(broken).code).toBe(1);
+  });
+
   it("staged：确实没有暂存文件，照常通过", () => {
     expect(scanIn(empty).code).toBe(0);
   });

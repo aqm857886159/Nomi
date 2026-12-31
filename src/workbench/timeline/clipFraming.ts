@@ -34,6 +34,10 @@ function finiteOr(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
 }
 
+export function hasMeasuredRatio(ratio: number | undefined): ratio is number {
+  return finiteOr(ratio, 0) > 0
+}
+
 type FramingSource = Partial<Pick<TimelineClip, 'type' | 'sourceAspectRatio' | 'framings'>>
 
 /** 这一镜在这种画幅里手调过的那份；没调过就是 undefined。 */
@@ -52,14 +56,35 @@ export function usesAutomaticFit(clip: FramingSource | undefined, aspect: Previe
 // 居中铺满至多裁去一个方向的 3%（每边 1.5%）。480×832 放入 9:16、832×480 放入 16:9 都保留 97.5%。只看差多少，横竖、图片视频一样。
 const MAX_AUTO_CROP = 0.03
 
-function automaticFit(clip: FramingSource | undefined, aspect: PreviewAspectRatio): ClipFit {
-  const source = finiteOr(clip?.sourceAspectRatio, 0)
-  if (!usesAutomaticFit(clip, aspect) || source <= 0) return 'contain'
+function retainedRatio(clip: FramingSource | undefined, aspect: PreviewAspectRatio): number | undefined {
+  const source = clip?.sourceAspectRatio
+  if (!hasMeasuredRatio(source)) return undefined
   const { width, height } = previewRatioOf(aspect)
   const target = width / height
-  if (target === source) return 'contain'
-  const retained = Math.min(source, target) / Math.max(source, target)
-  return retained + Number.EPSILON >= 1 - MAX_AUTO_CROP ? 'cover' : 'contain'
+  return Math.min(source, target) / Math.max(source, target)
+}
+
+function withinAutoCrop(retained: number): boolean {
+  return retained + Number.EPSILON >= 1 - MAX_AUTO_CROP
+}
+
+function automaticFit(clip: FramingSource | undefined, aspect: PreviewAspectRatio): ClipFit {
+  if (!usesAutomaticFit(clip, aspect)) return 'contain'
+  const retained = retainedRatio(clip, aspect)
+  return retained !== undefined && retained < 1 && withinAutoCrop(retained)
+    ? 'cover'
+    : 'contain'
+}
+
+// 留边模式下，保留原有的近似同画幅容差。
+const SAME_ASPECT_RETAINED = Math.exp(-0.005)
+
+export function hasFramingBarsChoice(clip: FramingSource, aspect: PreviewAspectRatio): boolean {
+  const retained = retainedRatio(clip, aspect)
+  if (retained === undefined) return true
+  return resolveClipFraming(clip, aspect).fit === 'cover'
+    ? !withinAutoCrop(retained)
+    : retained <= SAME_ASPECT_RETAINED
 }
 
 /** 这一镜在这种画幅里该怎么摆：手调过的照它，没调过的在读时按素材和画幅算，不写回。 */
@@ -80,8 +105,8 @@ export function cleanFraming(framing: Partial<ClipFraming>): ClipFraming {
 
 /** 铺满的画面挪到自己的边上就停，不露黑。缩小到盖不满的那个方向，和「适应」一样随便挪。 */
 export function keepFilled(clip: FramingSource | undefined, aspect: PreviewAspectRatio, framing: ClipFraming): ClipFraming {
-  const source = finiteOr(clip?.sourceAspectRatio, 0)
-  if (framing.fit !== 'cover' || source <= 0) return framing
+  const source = clip?.sourceAspectRatio
+  if (framing.fit !== 'cover' || !hasMeasuredRatio(source)) return framing
   const { width, height } = previewRatioOf(aspect)
   const wider = source / (width / height)
   const stop = (offset: number, covers: number) => covers < 1 ? offset : Math.max((1 - covers) / 2, Math.min((covers - 1) / 2, offset))
@@ -100,7 +125,7 @@ export type FramedRect = { x: number; y: number; width: number; height: number }
 /**
  * 把源 sourceW×sourceH 按 framing 摆进帧 frameW×frameH，返回目标矩形（可超出帧边，由调用方裁切）。
  * factor = (contain? min : max)(frameW/sw, frameH/sh) × scale；居中后加 offset（帧尺寸的分数）。
- * @internal 只给测试用
+ * 预览缩小铺满画面时也用这份矩形，让舞台边界负责最终裁切。
  */
 export function computeFramedRect(
   framing: ClipFraming,
@@ -139,7 +164,7 @@ export function clipFramingImpact(
   aspect: PreviewAspectRatio,
   sourceRatio = clip.sourceAspectRatio,
 ): ClipFramingImpact | undefined {
-  if (clip.type === 'audio' || !sourceRatio || !Number.isFinite(sourceRatio) || sourceRatio <= 0) return undefined
+  if (clip.type === 'audio' || !hasMeasuredRatio(sourceRatio)) return undefined
   const { width, height } = previewRatioOf(aspect)
   const frameW = width * 120
   const frameH = height * 120

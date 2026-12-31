@@ -1,0 +1,19 @@
+# retired-models/retired-10-image-after-menu-en
+字：雨夜街口
+图标：photo
+按钮 「Add reference」 图标：plus
+输入框 占位：Describe this frame...
+按钮 「Nano Banana Removed」 语义名：Model 提示：Nano Banana 图标：chevron-down 展开
+分组「Prompt helpers」
+  按钮 「Prompt presets」 图标：file-text
+  按钮 「Translate prompt (Chinese ↔ English; select text to translate only that part)」 图标：language 不能点
+  按钮 「Write with Nomi」 图标：pencil
+按钮 「Generate asset」 图标：arrow-up
+按钮 「Resize node from the n direction」 提示：Resize node
+按钮 「Resize node from the s direction」 提示：Resize node
+按钮 「Resize node from the e direction」 提示：Resize node
+按钮 「Resize node from the w direction」 提示：Resize node
+按钮 「Resize node from the ne direction」 提示：Resize node
+按钮 「Resize node from the nw direction」 提示：Resize node
+按钮 「Resize node from the se direction」 提示：Resize node
+按钮 「Resize node from the sw direction」 提示：Resize node

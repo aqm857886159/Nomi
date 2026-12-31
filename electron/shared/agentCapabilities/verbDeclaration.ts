@@ -20,7 +20,7 @@
 //      "cannot … paid generation" 一族（那正是 M2/M3 矛盾的来源）。
 //
 // 规则本体住这里（`assembleVerbDeclarations`），阳性对照住 `verbDeclarations.test.ts`（R17）。
-import type { ZodTypeAny } from "zod";
+import type { ZodType } from "zod";
 
 import type { CapabilityContract, CapabilityEffectClass } from "./capabilityContract";
 import { capabilitySupportsUndo, capabilityUndoneByUserOnly } from "./registry";
@@ -102,9 +102,9 @@ export interface VerbDeclaration {
   readonly nextAction: VerbNextAction;
   readonly describe: VerbDescription;
   /** 模型真正要填的那一部分语义输入。别名定死的字段已经剥掉（见 `aliasBoundInput`）。 */
-  readonly schema: ZodTypeAny;
+  readonly schema: ZodType;
   /** 宿主返回的真实形状，仅供来源核对；不投影进模型输入面。未声明时沿用能力 outputSchema。 */
-  readonly outputSchema?: ZodTypeAny;
+  readonly outputSchema?: ZodType;
   /** 至少一个，当工具字段数 ≥10 或语义上有分支时（门岗 `missing-example`）。 */
   readonly examples: readonly VerbExample[];
   /**

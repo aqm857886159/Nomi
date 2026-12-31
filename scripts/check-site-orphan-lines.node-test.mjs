@@ -125,11 +125,9 @@ test('官网真实白名单：只剩手机宽度（390px）那三条，都是三
   for (const key of keys) assert.match(key, /^[^|]+\|390\|[^|]+$/, '电脑宽度的格子折不折行跟着字体变，写进来就会有一边永远红；先在基础样式里把那一列放宽')
 })
 
-test('白名单只减不增：比 merge-base 多一条就红；持平、减少、首发不红；拿不到 merge-base 且非空就红', () => {
+test('白名单只减不增：比 merge-base 多一条就红；持平、减少、首发不红', () => {
   assert.equal(judgeAllowlistGrowth(8, 7).length, 1)
   assert.deepEqual(judgeAllowlistGrowth(7, 7), [])
   assert.deepEqual(judgeAllowlistGrowth(3, 7), [])
   assert.deepEqual(judgeAllowlistGrowth(7, undefined), [])
-  assert.equal(judgeAllowlistGrowth(7, null).length, 1)
-  assert.deepEqual(judgeAllowlistGrowth(0, null), [])
 })

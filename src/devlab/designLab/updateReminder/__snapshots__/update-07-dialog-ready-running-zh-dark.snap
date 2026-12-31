@@ -1,0 +1,8 @@
+# update-reminder/update-07-dialog-ready-running-zh-dark
+弹窗「Nomi 0.23.0 已就绪」
+  字：Nomi 0.23.0 已就绪 逐张确认，说到做到
+  按钮 「关闭」 图标：svg(0 0 15 15)
+  图标：alert-triangle
+  字：还有 3 个任务在跑，现在重启会中断它们。退出 Nomi 时会自动装好。
+  链接 「完整说明」 图标：external-link
+  按钮 「知道了」

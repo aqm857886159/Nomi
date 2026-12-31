@@ -89,6 +89,10 @@ function readArchetypeIdFromMeta(meta: unknown): string | null {
   return null;
 }
 
+export type VariantWithInputs = ModelArchetypeVariant & {
+  modeInputs?: Record<string, Pick<ModelArchetype["modes"][number], "slots" | "maxTotalReferences">>;
+};
+
 /**
  * 「全部档」记号：问的是这个模型**任一档**的事（剥掉别的档留下的旧键、画档位轴、名单层一行一模型……），
  * 不是某一档的参数。名字上看得出是有意的；用到它的生产文件是一张只减不增的名单（archetypeSingleEntry.structure.test.ts）。
@@ -113,6 +117,7 @@ export type ArchetypeVariantPick =
 const scopedCache = new WeakMap<ModelArchetype, Map<string, ModelArchetype>>();
 /** 作用域后的档案按档收窄的结果；记着收窄时那份 paramOverrides 与 allowedModeIds（测试夹具会临时装卸），换了就重算。 */
 const narrowedCache = new WeakMap<ModelArchetype, Map<string, {
+  modeInputs: VariantWithInputs["modeInputs"];
   overrides: ModelArchetypeVariant["paramOverrides"];
   allowedModeIds: ModelArchetypeVariant["allowedModeIds"];
   value: ModelArchetype;
@@ -189,34 +194,35 @@ function scopedArchetype(base: ModelArchetype, model: ArchetypeModelLike): Model
 
 /**
  * 按档收窄——**唯一一份写法**：按 `allowedModeIds` 收窄可用方式（如 Veo 3.1 Lite 仅 t2v），再给各方式的 params
- * 叠上这一档的 paramOverrides（如 Seedance fast 的清晰度只 480/720）。没有档、这一档没有改写且不限方式 →
+ * 叠上这一档的 paramOverrides，按 modeInputs 投影参考槽和总量限制。没有档、这一档没有改写且不限方式 →
  * 原样返回全集那个对象。改写按档案原文写，所以叠在声明门之前那份上，叠完的方式再过声明门；没改写的方式沿用全集里已过门的那个。
  */
 function narrowToVariant(every: ModelArchetype, pick: ArchetypeVariantPick): ModelArchetype {
   if (pick === EVERY_VARIANT) return every;
   const request = typeof pick === "function" ? pick(every) : pick;
-  const variant = resolveArchetypeVariant(every, { variantId: request.variantId, modelId: request.modelId });
+  const variant: VariantWithInputs | null = resolveArchetypeVariant(every, { variantId: request.variantId, modelId: request.modelId });
   const overrides = variant?.paramOverrides;
   const allowedModeIds = variant?.allowedModeIds;
-  if (!variant || (!overrides && !allowedModeIds)) return every;
+  if (!variant || (!overrides && !allowedModeIds && !variant.modeInputs)) return every;
   let byVariant = narrowedCache.get(every);
   const hit = byVariant?.get(variant.id);
-  if (hit && hit.overrides === overrides && hit.allowedModeIds === allowedModeIds) return hit.value;
+  if (hit && hit.modeInputs === variant.modeInputs && hit.overrides === overrides && hit.allowedModeIds === allowedModeIds) return hit.value;
   const raw = declaredRawOf.get(every) ?? every;
   const modes = every.modes.flatMap((mode, index) => {
     if (allowedModeIds && !allowedModeIds.includes(mode.id)) return [];
     const fn = overrides?.[mode.id];
-    if (!fn) return [mode];
+    const inputs = variant.modeInputs?.[mode.id];
+    if (!fn) return inputs ? [{ ...mode, ...inputs }] : [mode];
     const rawMode = raw.modes[index]?.id === mode.id ? raw.modes[index] : mode;
     const params = normalizeDeclaredControls(fn(rawMode.params));
-    return [{ ...mode, params: [...params] }];
+    return [{ ...mode, ...inputs, params: [...params] }];
   });
   const defaultModeId = modes.some((mode) => mode.id === every.defaultModeId)
     ? every.defaultModeId
     : (modes[0]?.id ?? every.defaultModeId);
   const value: ModelArchetype = { ...every, modes, defaultModeId };
   if (!byVariant) narrowedCache.set(every, (byVariant = new Map()));
-  byVariant.set(variant.id, { overrides, allowedModeIds, value });
+  byVariant.set(variant.id, { overrides, allowedModeIds, modeInputs: variant.modeInputs, value });
   const scope = resolvedScope.get(every);
   if (scope) resolvedScope.set(value, { ...scope, variant: request });
   everyVariantOf.set(value, every);
@@ -274,6 +280,11 @@ export function rescopeArchetypeVariant(archetype: ModelArchetype, variant: Arch
  */
 export function everyBuiltInArchetype(): readonly ModelArchetype[] {
   return MODEL_ARCHETYPES;
+}
+
+/** 只剩一个方式名、认不出是哪个模型时：这一类内置档案里，哪些有叫这个名字的方式。 */
+export function builtInArchetypesWithMode(kind: ModelArchetype["kind"], modeId: string): readonly ModelArchetype[] {
+  return MODEL_ARCHETYPES.filter((archetype) => archetype.kind === kind && archetype.modes.some((mode) => mode.id === modeId));
 }
 
 function resolveByIdOrUniqueLegacy(archetypeId: string | null | undefined): ModelArchetype | null {
@@ -435,16 +446,17 @@ export function specializeArchetypeForVendor(archetype: ModelArchetype, vendorKe
     if (scope.model.vendorKey === key) return archetype;
     return narrowToVariant(scopedArchetype(scope.base, { ...scope.model, vendorKey: key }), scope.variant);
   }
-  if (!archetype.modes.some((mode) => mode.vendorParams?.[key] || mode.slots.some((slot) => slot.vendorMax?.[key] !== undefined))) return archetype;
+  if (!archetype.modes.some((mode) => mode.vendorParams?.[key] || mode.vendorHints?.[key] || mode.slots.some((slot) => slot.vendorMax?.[key] !== undefined))) return archetype;
   return {
     ...archetype,
     modes: archetype.modes.map((m) => {
       const vp = m.vendorParams?.[key];
+      const vh = m.vendorHints?.[key];
       const slots = m.slots.map((slot) => {
         const max = slot.vendorMax?.[key];
         return max === undefined ? slot : { ...slot, max };
       });
-      return { ...m, slots, params: vp ?? m.params };
+      return { ...m, ...(vh !== undefined ? { hint: vh } : {}), slots, params: vp ?? m.params };
     }),
   };
 }

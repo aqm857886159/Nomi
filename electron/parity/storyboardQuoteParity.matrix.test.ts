@@ -82,7 +82,7 @@ import { createStoryboardActionGuard } from "../../src/workbench/creation/storyb
 import { materializeShotRow, runStoryboardBatch, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { storyboardBatchDrafts, storyboardBatchPrice } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";
 import { cardPriceKey, shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
-import { autoReferenceFromCanvas } from "../../src/workbench/creation/storyboard/exec/storyboardAutoReference";
+import { autoReferencedMode, autoReferenceFromCanvas } from "../../src/workbench/creation/storyboard/exec/storyboardAutoReference";
 import { projectStoryboardDesign } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
@@ -316,10 +316,10 @@ const SCENARIOS: Scenario[] = [
       { anchors: [HERO, { ...HERO, id: "castle", kind: "scene", name: "城堡" }] }),
     card: ["GPT Image 2 · 自动 · 1K", "Seedance 2.0 Mini · 9:16 · 480p · 5s"],
     sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · omni · 480p · 9:16 · 5 秒 · 1 张图"] },
-  { name: "提到参考卡、方式是文生：切到能收参考的方式，报价按切过之后的",
+  { name: "提到参考卡、方式是文生：放开回自动，按能收参考的方式报价和发",
     plan: planOf([seedanceShot({ prompt: "阿泽走进街口" })], { anchors: [HERO] }),
     card: ["GPT Image 2 · 自动 · 1K", "Seedance 2.0 Mini · 9:16 · 480p · 5s"],
-    sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · i2v · 480p · 9:16 · 5 秒 · 1 张图"] },
+    sends: ["gpt-image-2 · t2i · 1K · auto", "doubao-seedance-2.0 · mini · omni · 480p · 9:16 · 5 秒 · 1 张图"] },
   { name: "参考卡落过、后来在卡上改了清晰度",
     before: async () => { await runStoryboardBatch(context(planOf([], { anchors: [HERO] })), [], { groupTitle: "参考", placementOnly: true }); },
     plan: planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni" })], { anchors: [{ ...HERO, params: { resolution: "4K" } }] }),
@@ -448,7 +448,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
     expect(label).toBe("GPT Image 2");
     const { asked, quoted, sent } = await runBatch(bookstore, "design", { edit: plan => {
       const ready = autoReferenceFromCanvas(plan, "design", canvas().nodes, []);
-      expect(ready.shots[0].modeId).toBe("i2i");
+      expect(autoReferencedMode(ready.shots[0])?.id).toBe("i2i");
       projectStoryboardDesign({ id: "design", plan: ready }, canvas());
       return ready;
     } });
@@ -464,6 +464,8 @@ describe("分镜表报价 = 真要发的那一份", () => {
     ["只改了提示词", false, THREE, { edit: change("shot-2", { prompt: "阿泽走出街口" }) }],
     ["没勾的那一镜换了清晰度", false, THREE, { uncheck: ["shot:shot-3"], edit: change("shot-3", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
     ["勾着的一镜换了清晰度", true, THREE, { edit: change("shot-2", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
+    ["勾着的一镜换了模型", true, THREE, { edit: change("shot-2", { modelKey: "viduq3", variantId: undefined, modeId: undefined }) }],
+    ["勾着的一镜换了秒数", true, THREE, { edit: change("shot-2", { durationSec: 8 }) }],
     ["勾着的一镜换成 Fast", true, THREE, { edit: change("shot-2", { variantId: "fast" }) }],
     ["勾着的一镜多放了一张参考", true, THREE, { edit: change("shot-2", { referenceBindings: { image_ref: [{ url: "https://assets.example.com/quote/extra.png" }] } }) }],
     ["行上没写档位，画布上那张从 Mini 换成 Fast", true, planOf([seedanceShot({ prompt: "阿泽走进街口", modeId: "omni", variantId: undefined })], { anchors: [HERO] }), { edit: (plan) => {

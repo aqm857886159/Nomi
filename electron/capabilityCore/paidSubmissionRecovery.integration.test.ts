@@ -52,8 +52,8 @@ vi.mock("../tasks/responseTransforms", async (load) => {
 
 // Isolate project asset indexing and media decoding. Download the fixture bytes over
 // loopback and put them in the project. An unrelated previous image cannot pass.
-vi.mock("../assets/projectAssetStore", async (load) => {
-  const original = await load<typeof import("../assets/projectAssetStore")>();
+vi.mock("../assets/projectAssetRemoteImport", async (load) => {
+  const original = await load<typeof import("../assets/projectAssetRemoteImport")>();
   return { ...original, importRemoteAsset: async ({ projectId: id, url }: { projectId: string; url: string }) => {
     if (scenario === "sync" && !interrupted) {
       crashSnapshot();

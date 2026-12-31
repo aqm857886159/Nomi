@@ -6,13 +6,24 @@ import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { nextEdgeOrderForTarget, sortEdgesByOrder } from '../../model/graphOps'
 import { resolveReferencePlacement } from '../../runner/referenceSlots'
 import type { ComposerGraph } from '../composerGraphSnapshot'
-import { collectModeInputs } from './archetypeMeta'
+import { collectModeInputs, referenceSlotStorage } from './archetypeMeta'
+
+// Like the outgoing prompt, only array slots can number an @. A frame can coexist with a referenced video.
+function keepsMentions(node: GenerationCanvasNode, mode: ArchetypeMode, graph: ComposerGraph) {
+  const mentions = mentionUrlsInOrder(node.prompt || '')
+  if (!mentions.length) return true
+  const arrays = mode.slots.filter(slot => referenceSlotStorage(slot)?.isArray).map(slot => slot.kind)
+  if (!arrays.length) return false
+  const edges = graph.edges.filter(edge => edge.target === node.id && !edge.targetParamKey)
+  const { slots } = resolveReferencePlacement(node, graph.nodes, edges, { layout: mode })
+  return mentions.every(url => slots.some(slot => arrays.includes(slot.slotKind) && slot.fills.some(fill => fill.url === url)))
+}
 
 /** Only an explicit selection may repurpose wired frames. An @ gesture never runs this transition. */
 export function frameReferenceMode(node: GenerationCanvasNode, archetype: ModelArchetype, mode: ArchetypeMode, graph: ComposerGraph) {
   const hasFrameSlot = mode.slots.some(slot => slot.kind === 'first_frame' || slot.kind === 'last_frame')
   const imageSlot = mode.slots.find(slot => slot.kind === 'image_ref')
-  if (hasFrameSlot && !imageSlot && mentionUrlsInOrder(node.prompt || '').length) {
+  if (hasFrameSlot && !keepsMentions(node, mode, graph)) {
     return { kind: 'blocked', reason: 'editMentionsFirst' } as const
   }
   if (!imageSlot || hasFrameSlot || !['reference', 'multimodal', 'character'].includes(String(mode.intent))) return null

@@ -1,3 +1,4 @@
+import { userFailureText } from '../../observability/userText'
 import { canvasLayerMayHandleInput } from '../../shortcutSurface'
 import { notify } from '../../../ui/notificationPolicy'
 /**
@@ -108,7 +109,7 @@ export default function NodeShotCutPanel({ onFeedback, node, onClose }: Props): 
       })
       .catch((error: unknown) => {
         if (!alive || !isProjectExecutionContextCurrent(project)) return
-        setState({ phase: 'failed', message: error instanceof Error ? error.message : String(error) })
+        setState({ phase: 'failed', message: userFailureText('generationCommon.node.shotCuts.failed', error) })
       })
     return () => { alive = false }
   }, [t, videoUrl])

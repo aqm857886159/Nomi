@@ -254,6 +254,78 @@ describe('libraryContentDeepLink', () => {
     expect(mockState.toasts).toEqual([])
   })
 
+  it.each(['drawer', 'page'] as const)('searches only built-ins while Mine is empty in the prompt %s', (host) => {
+    // jsdom 没有布局，给原虚拟列表一个可见高度。
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(480)
+    const ready: LibraryPrompt = {
+      id: 'ready', title: 'Daybreak', prompt: 'Sunrise', promptType: 'image', mediaType: 'image',
+      mediaUrl: '', sourceId: 'builtin-expressions', source: 'Sample', sourceUrl: '', origin: 'public', tags: [],
+    }
+    mockState.prompts.loaded = true
+    mockState.prompts.items = [ready, { ...ready, id: 'external', sourceId: 'external' }]
+    mockState.userPrompts.loaded = true
+    const toolbar = document.createElement('div')
+    const render = () => act(() => root.render(
+      <MantineProvider><PromptLibraryContent host={host} toolbarHost={toolbar} /></MantineProvider>,
+    ))
+    const cards = () => Array.from(container.querySelectorAll('[data-prompt-card]'), (item) => item.getAttribute('data-prompt-card'))
+    render()
+    expect(cards()).toEqual(['ready', 'external'])
+    if (host === 'page') {
+      act(() => container.querySelector<HTMLButtonElement>('[data-library-category="mine"]')!.click())
+    } else {
+      act(() => container.querySelector<HTMLButtonElement>('[data-library-category-menu]')!.click())
+      const mine = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
+        .find((item) => item.textContent?.includes('libraries.layout.mine'))
+      act(() => mine!.click())
+    }
+    expect(cards()).toEqual(['ready'])
+    expect(container.querySelector('[data-library-mine-empty]')).toBeNull()
+    const input = (host === 'page' ? toolbar : container).querySelector<HTMLInputElement>('input[type="search"]')!
+    const search = (value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    search(ready.title)
+    expect(cards()).toEqual(['ready'])
+    search('zzznomatch404')
+    expect(cards()).toEqual([])
+    expect(container.querySelector('[data-library-no-match] button')).not.toBeNull()
+    search('')
+    expect(cards()).toEqual(['ready'])
+
+    act(() => toolbar.querySelector<HTMLButtonElement>('[data-prompt-new]')!.click())
+    expect(container.querySelector('textarea')).not.toBeNull()
+    expect(cards()).toEqual([])
+    const cancel = [...container.querySelectorAll('button')].find((item) => item.textContent === 'libraries.prompt.composer.cancel')
+    act(() => cancel!.click())
+    expect(cards()).toEqual(['ready'])
+
+    mockState.userPrompts.items = [{ ...ready, origin: 'user', sourceId: 'user', id: 'personal', title: 'Night' }]
+    render()
+    expect(cards()).toEqual(['personal'])
+    search(ready.title)
+    expect(cards()).toEqual([])
+    expect(container.querySelector('[data-library-no-match] button')).not.toBeNull()
+  })
+
+  it('keeps loading and failed Mine reads distinct from an empty prompt collection', () => {
+    mockState.prompts.loaded = true
+    mockState.prompts.items = [{
+      id: 'ready', title: 'Daybreak', prompt: 'Sunrise', promptType: 'image', mediaType: 'image',
+      mediaUrl: '', sourceId: 'builtin-expressions', source: 'Sample', sourceUrl: '', origin: 'public', tags: [],
+    }]
+    const render = () => act(() => root.render(<PromptLibraryContent host="page" toolbarHost={null} />))
+    render()
+    act(() => container.querySelector<HTMLButtonElement>('[data-library-category="mine"]')!.click())
+    expect(container.querySelector('[data-library-loading]')).not.toBeNull()
+    mockState.userPrompts.loaded = true
+    mockState.userPrompts.error = ''
+    render()
+    expect(container.querySelector('[data-library-error] [data-library-retry]')).not.toBeNull()
+    expect(container.querySelector('[data-library-no-match], [data-library-mine-empty]')).toBeNull()
+  })
+
   it('preserves unsaved prompt composer draft across unmount and clears on cancel', async () => {
     mockState.prompts = { items: [], loading: false, loaded: true, failed: false, error: null }
     mockState.userPrompts = { items: [], loading: false, loaded: true, error: null }

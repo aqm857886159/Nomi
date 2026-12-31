@@ -14,7 +14,7 @@
    换机、清理、新 worktree 都会没有，而且**没有任何门岗会发现**。
    对比：hooks 有 `scripts/claude-hooks/` 真相源 + postinstall 安装 + `check:claude-hooks` 同步门岗，所以 hooks 不会丢。
 2. 后果比「没有规则」更坏：**hook 说了有技能，技能会自己加载，所以我不会再去翻文档**。
-   于是七闸设计流程只在「恰好去读 `docs/design/page-design-process.md`」时才跑。
+   于是七闸设计流程只在「恰好去读那份流程文档」（2026-12-31 已删，现在只看 `docs/engineering/design-pipeline.md`）时才跑。
    **防线指向一个不存在的东西 = 防线是断的**，但在日志里和「防线生效了」长得一模一样（R28）。
 
 **怎么用**：

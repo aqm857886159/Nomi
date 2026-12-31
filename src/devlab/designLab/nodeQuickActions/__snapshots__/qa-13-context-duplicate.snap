@@ -1,0 +1,11 @@
+# node-quick-actions/qa-13-context-duplicate
+图片（有）
+字：雨夜街口 · 定场
+按钮 「节点操作菜单」 展开
+菜单「节点操作菜单」
+  菜单项 「复制 Ctrl C」 图标：copy
+  菜单项 「剪切 Ctrl X」 图标：cut
+  菜单项 「粘贴 Ctrl V」 提示：剪贴板里还没有节点 图标：clipboard 不能点
+  菜单项 「复制为变体 带上游连线，不带结果」 图标：copy
+  菜单项 「建组 Ctrl G」 提示：选中两个以上节点才能建组 图标：layers-subtract 不能点
+  菜单项 「删除 Del」 图标：trash

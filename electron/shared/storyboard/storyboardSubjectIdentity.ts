@@ -1,6 +1,6 @@
 import type { PlanAnchor, PlanShot, StoryboardPlan } from './storyboardPlan'
 import { collectShotFrameAutoReferenced, collectShotFrameBindings } from './shotFrames'
-import { planDefaultAspect } from './storyboardShotScope'
+import { commonShotAspect } from './storyboardShotScope'
 
 /**
  * 分镜方案里**一行是谁、排第几**的唯一 owner：锚（参考卡）的 id、镜头的 id 与镜号都只在这里发、只在这里认。
@@ -156,9 +156,6 @@ export function appendStoryboardSubjects<TPlan extends StoryboardPlan>(plan: TPl
     role: roles[position],
     ...(options.assignIds ? {} : { shotId: isAnchor(subject) ? subject.id : subject.shotId }),
   })))
-  const inheritedAspect = roles.includes('shot') && plan.aspectRatio === undefined && plan.shots.length > 0
-    ? planDefaultAspect(plan)
-    : ''
   const anchors = [...plan.anchors]
   let shots = renumberStoryboardShots(plan.shots)
   let insertIndex: number | undefined
@@ -197,7 +194,12 @@ export function appendStoryboardSubjects<TPlan extends StoryboardPlan>(plan: TPl
     shots.splice(insertIndex, 0, ...newShots)
     shots = renumberStoryboardShots(shots)
   }
-  return { plan: { ...plan, ...(inheritedAspect ? { aspectRatio: inheritedAspect } : {}), anchors, shots }, added }
+  const next = { ...plan, anchors, shots }
+  // 只有补镜后无法再从全镜读到原比例时才保留旧默认。仍能推导的共同值不能变成手选画幅。
+  const inheritedAspect = roles.includes('shot') && plan.aspectRatio === undefined && plan.shots.length > 0 && !commonShotAspect(next)
+    ? commonShotAspect(plan)
+    : ''
+  return { plan: inheritedAspect ? { ...next, aspectRatio: inheritedAspect } : next, added }
 }
 
 /**

@@ -1,7 +1,7 @@
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
 import { useCanvasChromeOcclusion } from './useCanvasChromeOcclusion'
 import { CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM } from '../model/canvasFitBounds'
-// 画布左下角导航竖列（navigation-stack）：小地图 + 40px 单排图标工具条（[🗺 地图][⊞ 整理][⌗ 编组][⛶ 适应] | [− 100% +]）+ 相邻 [?] 快捷键钮。
+// 画布左下角导航竖列（navigation-stack）：小地图 + 40px 单排图标工具条（[🗺 地图][⊞ 整理][⌗ 编组][⛶ 适应] | [− 100% +]）。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useViewportStore } from '@xyflow/react'
@@ -11,13 +11,12 @@ import { cn } from '../../../utils/cn'
 import { CanvasLiveZoomReader } from '../reactFlow/GenerationCanvasReactFlowViewport'
 import { CanvasMinimap, MINIMAP_MIN_NODES } from './CanvasMinimap'
 import { CanvasViewOptionsPopover } from './CanvasViewOptionsPopover'
-import { CanvasControlsHelpPopover } from './CanvasControlsHelpPopover'
 import { CanvasNavigationTooltipButton } from './CanvasNavigationTooltipButton'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 /**
  * 画布最下面那一排的唯一主人（#222）：只摆位置，不认宽度。
- * 三格网格：左格看画布（导航条 + 帮助），中格加东西，右格空着、至少留 40px。角落按添加条的实际右沿判断纸人能否贴底。
+ * 三格网格：左格看画布（导航条），中格加东西，右格空着、至少留 40px。角落按添加条的实际右沿判断纸人能否贴底。
  * 放得下时中格在正中，放不下时浏览器让它贴着左格往右排——没有任何宽度判断，第二排没有地方可写。
  */
 export function CanvasBottomRow({ children }: { children: React.ReactNode }): JSX.Element {
@@ -325,7 +324,6 @@ export function CanvasNavigationStack({
             )}
           </TooltipProvider>
         </div>
-        <CanvasControlsHelpPopover />
       </div>
     </div>
   )

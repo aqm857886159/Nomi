@@ -1,0 +1,36 @@
+# agent-panel-v4/v4-context-dark-en
+图片（有）
+图片（有）
+图标：svg(270 76 674 1114)
+字：No m i
+按钮 「Conversation history」 图标：history
+按钮 「Collapse panel」 图标：layout-sidebar-right-collapse
+字：Push-in close · 0:03–0:06 Tighten the end of shot 2 — it drags.
+图标：timeline
+字：Read timeline
+字：3 clips · 9.0s
+图标：check
+字：0.4s
+图标：chevron-right
+字：clips: 3 · duration: 9.0s · selected: clip-2 (0:03–0:06)
+字：The last 0.4 seconds are static, so I trimmed them and pulled the next shot forward with the dissolve. It is marked on the timeline.
+输入框 「Message Nomi」 占位：Tell Nomi what to change…
+按钮 「Add reference」 图标：pointer
+按钮 「Add files」 图标：plus
+按钮 「4 Neon · Med」 语义名：Gemini 4 Neon · Med 图标：chevron-down
+按钮 「Skills」 图标：package 不能点
+按钮 「62% full. Click to summarize」 图标：svg(0 0 16 16) 展开
+按钮 「Ask first」 图标：hand-stop
+按钮 「Send」 图标：arrow-up 不能点
+弹窗「This chat」
+  字：This chat 62% full
+  按钮 「Close」 图标：x
+  字：Project 28% Messages 31% Other 3% Estimated chat costs $0.37
+  字：Auto-summarize at
+  分组「Auto-summarize at」
+    单选 「80%」 选中
+    单选 「90%」
+    单选 「Off」
+  输入框 「What should Nomi remember? Optional」 占位：What to keep (optional)
+  按钮 「Summarize」
+  字：About $0.09. Your messages stay.

@@ -430,7 +430,7 @@ describe('写错了，那句话照它写的那一处说，并给出能照做的�
     ['只写了 ripple', 'set_clip_properties', { items: [{ clipId: 'clip-a', ripple: true }] }, 'write at least one of durationFrames, trimStartFrames'],
     ['换成什么没写', 'swap_clip_media', { clipId: 'clip-b' }, 'write at least one of sourceId, sourceStartFrame'],
     ['改什么没写', 'update_texts', { items: [{ clipId: 'title' }] }, 'write at least one of text, '],
-    ['多写一格', 'remove_clips', { clipIds: ['clip-a'], trackId: 'v1' }, "Unrecognized key(s) in object: 'trackId'"],
+    ['多写一格', 'remove_clips', { clipIds: ['clip-a'], trackId: 'v1' }, 'Unrecognized key: \\"trackId\\"'],
   ])('%s：参数这一关就过不了，那句话说清要写什么', async (_name, tool, args, said) => {
     expect(TIMELINE_TOOLS[tool].schema.safeParse(args).success).toBe(false)
     await expect((await openTimelineLane()).call(tool, args)).rejects.toThrow(said)
@@ -440,7 +440,7 @@ describe('写错了，那句话照它写的那一处说，并给出能照做的�
 
 it('参数一眼看得完：没有分支、没有随便填的格子、最多两层；外部那张整表只改个名字过不了这一关', () => {
   const layers = (node: unknown): number => node && typeof node === 'object' ? Math.max(0, ...Object.values(node).map(layers)) + Number('properties' in node) : 0
-  const problems = (schema: z.ZodTypeAny) => {
+  const problems = (schema: z.ZodType) => {
     const published = toPublishedJsonSchema(schema)
     const text = JSON.stringify(published)
     return [/"(anyOf|oneOf|allOf|\$ref)":/.test(text) && '有分支', /"additionalProperties":(?!false)/.test(text) && '随便填', layers(published) > 2 && '太深'].filter(Boolean)
@@ -822,6 +822,23 @@ describe('add_voiceovers 与 replace_clip_audio（#475 旁白与换音）', () =
 })
 
 describe('set_aspect_ratio（#488 三条必过反例 + 幂等）', () => {
+  it('同一轮改竖版并剪短第一镜，一步撤销、一步重做整轮', async () => {
+    useWorkbenchStore.getState().setTimelinePlayhead(0)
+    const lane = await openTimelineLane()
+    const saved = () => JSON.stringify(saveTimeline(timeline(), null))
+    const before = saved()
+    await edit('set_aspect_ratio', { aspectRatio: '9:16' }, lane)
+    await edit('set_clip_properties', { items: [{ clipId: 'clip-a', durationFrames: 90, ripple: true }] }, lane)
+    expect(viewedAspect(timeline())).toBe('9:16')
+    expect(clips()).toEqual(['clip-a 0-90', 'clip-b 90-210', 'clip-c 210-330'])
+    const after = saved()
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(1)
+    useWorkbenchStore.getState().undoTimeline()
+    expect(saved()).toBe(before)
+    useWorkbenchStore.getState().redoTimeline()
+    expect(saved()).toBe(after)
+  })
+
   it('反例 1：传错值 9x16 被拒，时间轴不动，且错误说明列出全部 7 个合法值', async () => {
     const before = timelineRevision(timeline())
     const parsed = TIMELINE_TOOLS.set_aspect_ratio.schema.safeParse({ aspectRatio: '9x16' })
@@ -908,8 +925,12 @@ describe('set_aspect_ratio（#488 三条必过反例 + 幂等）', () => {
       const revisionBefore = timelineRevision(timeline())
       const lane = await openTimelineLane()
 
-      const switched = await edit('set_aspect_ratio', { aspectRatio: '9:16' }, lane)
-      expect(switched).toMatchObject({ applied: true, aspectRatio: '9:16' })
+      const switched = await lane.call('set_aspect_ratio', { aspectRatio: '9:16' })
+      if (!switched.ok) throw new Error(JSON.stringify(switched))
+      expect(JSON.parse(switched.text)).toMatchObject({ applied: true, aspectRatio: '9:16' })
+      expect(switched.nextAction?.userSees).toContain('9:16')
+      expect(switched.nextAction?.userSees).toMatch(/no undo step/i)
+      expect(switched.nextAction?.userSees).not.toMatch(/nothing .*changed|one undo|marked|highlight/i)
       const read = await lane.call('read_timeline')
       expect(read).toMatchObject({ ok: true, text: expect.stringContaining('"aspectRatio":"9:16"') })
       expect(viewedAspect(timeline())).toBe('9:16')

@@ -7,18 +7,18 @@ const bool = z.boolean()
 /** 预览页时间轴存得下的高度。界面拖动（src/workbench/preview/panelLayout.ts）和 Agent 读写布局认同一份。 */
 export const EDITING_TIMELINE_HEIGHT = { min: 140, max: 720 } as const
 const sizes = {
-  sourceWidth: z.number().int().min(240).max(520),
-  assistantWidth: z.number().int().min(300).max(600),
-  timelineHeight: z.number().int().min(EDITING_TIMELINE_HEIGHT.min).max(EDITING_TIMELINE_HEIGHT.max),
+  sourceWidth: z.int().min(240).max(520),
+  assistantWidth: z.int().min(300).max(600),
+  timelineHeight: z.int().min(EDITING_TIMELINE_HEIGHT.min).max(EDITING_TIMELINE_HEIGHT.max),
 }
 /** 剪辑页此刻的样子。右边只有一张卡（选中东西是属性，不选是对话），`rightCardWidth: null` = 没人拖过。 */
-const layoutShape = z.object({ ...sizes, rightCardWidth: z.number().int().min(300).max(600).nullable(), visibility: z.object({ source: bool, rightCard: bool }).strict() }).strict()
+const layoutShape = z.strictObject({ ...sizes, rightCardWidth: z.int().min(300).max(600).nullable(), visibility: z.strictObject({ source: bool, rightCard: bool }) })
 /** 第 1 版的写法：那时属性和对话是两栏。照样收，哪一栏开着都算右边那张卡开着；属性栏的宽和预设名不再有意义。 */
-const firstLayoutShape = z.object({
-  ...sizes, inspectorWidth: z.number().int().min(200).max(420),
-  visibility: z.object({ source: bool, inspector: bool, assistant: bool }).strict(),
+const firstLayoutShape = z.strictObject({
+  ...sizes, inspectorWidth: z.int().min(200).max(420),
+  visibility: z.strictObject({ source: bool, inspector: bool, assistant: bool }),
   preset: z.enum(['default', 'focus', 'result', 'portrait', 'custom']),
-}).strict()
+})
 
 type Layout = z.infer<typeof layoutShape>
 type FirstLayout = z.infer<typeof firstLayoutShape>
@@ -32,9 +32,9 @@ export function layoutPatchOf(layout: Partial<Layout> | Partial<FirstLayout>): P
   return { ...rest, visibility: { ...(source === undefined ? {} : { source }), ...(card === undefined ? {} : { rightCard: card }) } }
 }
 
-const layoutReadInputSchema = z.object({ operation: z.literal('read_layout') }).strict()
-const layoutWriteInputSchema = z.object({ operation: z.literal('write_layout'), layout: z.union([layoutShape, firstLayoutShape]) }).strict()
-const layoutResultSchema = z.object({ operation: z.enum(['read_layout', 'write_layout']), ok: z.boolean(), layout: layoutShape, undoToken: z.string().optional(), receipt: z.string().optional() }).strict()
+const layoutReadInputSchema = z.strictObject({ operation: z.literal('read_layout') })
+const layoutWriteInputSchema = z.strictObject({ operation: z.literal('write_layout'), layout: z.union([layoutShape, firstLayoutShape]) })
+const layoutResultSchema = z.strictObject({ operation: z.enum(['read_layout', 'write_layout']), ok: z.boolean(), layout: layoutShape, undoToken: z.string().optional(), receipt: z.string().optional() })
 type LayoutResult = z.infer<typeof layoutResultSchema>
 
 export const LAYOUT_READ_CAPABILITY = {

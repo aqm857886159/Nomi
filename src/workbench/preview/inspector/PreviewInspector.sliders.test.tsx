@@ -200,7 +200,7 @@ it('一镜的大小：拖一次一步撤销，放回去也是一步', async () =
   const framing = () => Object.values(store().timeline.tracks.flatMap((track) => track.clips)[0].framings ?? {})[0]
   fire('pointerdown', size(), 20); fire('mousedown', size(), 20); nextFrame(); fire('mousemove', document, 60); nextFrame()
   await release()
-  expect(framing()).toMatchObject({ scale: 2 })
+  expect(framing()).toMatchObject({ scale: 2.5 })
   expect(undoSteps()).toBe(1)
   act(() => document.querySelector<HTMLElement>('[data-inspector-fields] [aria-label="回到原样"]')!.click())
   expect(framing()).toMatchObject({ scale: 1, offsetX: 0, offsetY: 0 })
@@ -276,4 +276,41 @@ it('这句写什么：回车算改好，按 Esc 不要刚打的，转去选别�
   type('又改了'); pick('b')
   expect(texts()).toEqual(['又改了', '第二句'])
   expect(words().value).toBe('第二句')
+})
+
+it('clip size uses canonical slider bounds and clamps typed percentages', () => {
+  const clip = {
+    id: 'shot', type: 'video', sourceNodeId: 'node-shot', label: 'shot',
+    startFrame: 0, endFrame: 60, frameCount: 60,
+    offsetStartFrame: 0, offsetEndFrame: 0,
+  }
+  setTracks([{ id: 'videoTrack', type: 'visual', clips: [clip] }])
+  pick('shot')
+  const fields = () => document.querySelector<HTMLElement>('[data-inspector-fields]')!
+  const size = fields().querySelector<HTMLElement>('[role="slider"]')!
+  expect(size.getAttribute('aria-valuemin')).toBe('0.25')
+  expect(size.getAttribute('aria-valuemax')).toBe('4')
+
+  const commit = (value: string) => {
+    const input = fields().querySelector<HTMLInputElement>('input[inputmode="numeric"]')!
+    act(() => {
+      input.focus()
+      input.value = value
+      input.blur()
+    })
+    const shot = store().timeline.tracks.flatMap((track) => track.clips)[0]
+    return Object.values(shot.framings ?? {})[0]?.scale
+  }
+
+  expect(commit('1')).toBe(0.25)
+  expect(commit('999')).toBe(4)
+  expect(commit('125')).toBe(1.25)
+})
+
+it.each(['caption', 'title'])('%s uses the full overlay scale range', (style) => {
+  captions([{ id: 'line', style, text: 'hello', startFrame: 0, endFrame: 30 }])
+  pick('line')
+  const size = document.querySelector<HTMLElement>('[data-inspector-fields] [role="slider"]')!
+  expect(size.getAttribute('aria-valuemin')).toBe('0.2')
+  expect(size.getAttribute('aria-valuemax')).toBe('5')
 })

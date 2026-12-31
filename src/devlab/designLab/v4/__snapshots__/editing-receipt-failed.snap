@@ -1,0 +1,19 @@
+# agent-panel-v4/editing-receipt-failed
+字：整条片子
+字：56.03 秒
+按钮 「历史会话」 图标：history
+按钮 「收起面板」 图标：layout-sidebar-right-collapse
+字：这镜短一点，雨声小一点
+图标：alert-triangle
+字：调整时间线 移动后的片段会和同一轨道上的其他片段重叠，这一步没有执行。
+按钮 「重来」
+字：「镜 09」要拉长 2.00 秒，只拉了 0.50 秒：碰到「镜 10」了
+图片（有）
+图片（有）
+图标：svg(270 76 674 1114)
+输入框 「给 Nomi 的消息」 占位：告诉 Nomi 怎么改这条片子
+按钮 「发送」 图标：arrow-up 不能点
+按钮 「添加文件」 图标：plus
+按钮 「GPT-5.6」 图标：chevron-down
+按钮 「技能」 图标：package 不能点
+按钮 「请求批准」 图标：hand-stop

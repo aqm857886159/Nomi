@@ -104,8 +104,10 @@ export function laneFailureFromDecision(input: {
     // 发给 `写镜头工具` 23 次的原因（见该函数的注释）。
     generation_execution_failed: toolMaySubmitGeneration(input.toolName)
       ? { preserveNextActionOnStop: true, message: 'The generation action could not be completed; its submission outcome may be unknown.', nextAction: 'Query the same domain-qualified task and reconcile its existing submission. Do not request payment or submit again until its outcome is known.' }
-      : { message: `${input.toolName} failed inside Nomi. It cannot submit or spend, so nothing was sent to a provider and nothing was spent.`, nextAction: 'Read the current state with the matching read tool, change what you send, and call this tool again. Do not look for a task to reconcile: this call never created one.' },
+      : { message: `${input.toolName} failed inside Nomi. It cannot submit or spend, so nothing was sent to a provider and nothing was spent by this call; generations already running are not affected.`, nextAction: 'Read the current state with the matching read tool, change what you send, and call this tool again. Do not look for a task to reconcile: this call never created one.' },
     generation_not_started: { message: 'The generation action stopped before anything was submitted; nothing was spent.', nextAction: 'Fix what this result names, then let the user approve again. Do not query for a task: none exists.' },
+    // 查和停的时候读不到「有没有在跑的」：不许落成「没有在跑」「没花钱」，也不许说停了。
+    generation_state_unreadable: { preserveNextActionOnStop: true, message: 'Nomi could not read which generations of this plan are running right now, so nothing was stopped. Any that were already sent keep running and are billed.', nextAction: 'Tell the user you cannot tell right now and that he can see and stop them in the task list of the open project in Nomi. Never say that nothing is running, that it stopped, or that nothing was charged. Call this again once the project is open.' },
     generation_provider_unavailable: { preserveNextActionOnStop: true, message: 'The configured generation provider cannot perform this action.', nextAction: 'Check provider configuration and query any existing task before requesting a new paid submission.' },
   };
   const safeAdvice = taskAdvice[code];

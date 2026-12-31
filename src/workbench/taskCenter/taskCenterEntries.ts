@@ -56,7 +56,7 @@ export function pendingTaskCount(summary: TaskCenterSummary): number {
   return summary.running + summary.queued + summary.attention
 }
 
-/** 顶栏按钮的状态：有没结束的 → accent 进度环；都结束了但有活跃失败 → 提醒态；否则安静。 */
+/** 顶栏按钮色调：有未结束任务时忙碌，只有失败时提醒；活动环由制作任务单独决定。 */
 export function resolveTaskButtonTone(summary: TaskCenterSummary): 'busy' | 'failed' | 'idle' {
   if (pendingTaskCount(summary) > 0) return 'busy'
   return summary.failed > 0 ? 'failed' : 'idle'
@@ -155,13 +155,22 @@ function attemptPhaseText(
   return context.narrateCached(outcome ?? entry?.state ?? 'success', recoverable)
 }
 
+// 样片转成片只看本次失败。只有队列行或当前一次普通生成可以借用节点状态。
+function failureForAttempt({ entry, node, run }: Attempt, latest: boolean, fromSample: boolean) {
+  const recorded = entry?.error || run?.error || ''
+  if (fromSample) return generationFailureActions(recorded, run)
+  const current = (entry !== undefined || latest) && node?.error
+  return generationFailureActions(current || recorded, run ?? node?.runs?.[0])
+}
+
 function attemptControls(
-  { entry, node, run }: Attempt,
+  attempt: Attempt,
   { group, outcome, recoverable }: RowState,
   latest: boolean,
   meta: Settlement,
   now: number,
 ): Pick<GenerationTaskCenterProjection, 'action' | 'cancel'> {
+  const { entry, node, run } = attempt
   const nodeId = entry ? entry.nodeId : node.id
   if (entry && group === 'queued') {
     return { cancel: 'free', action: { kind: 'cancel_generation_queue', batchId: entry.batchId, nodeId } }
@@ -175,12 +184,15 @@ function attemptControls(
     const draftTaskId = entry?.draftTaskId ?? run?.attempt?.draftTaskId
     // 改一块要再发的那一份（圈、那句话）只在这次会话里有；重开以后没有它就不给重试，不拿整张重画顶替。
     if (entry || draftTaskId || (latest && node.status === 'error' && !run?.attempt?.editedFrom)) {
-      // 高清有自己的样片号和失败原因，不能借用当前普通生成的错误或任务号。
-      const error = draftTaskId ? entry?.error || run?.error || '' : (useNodeState && node?.error) || entry?.error || run?.error || ''
-      const failure = generationFailureActions(error, run ?? (draftTaskId ? undefined : node?.runs?.[0]))
+      const failure = failureForAttempt(attempt, latest, Boolean(draftTaskId))
       // 旧高清在本机被拦下，不能借后续普通失败重提。当前行仍可修好后重试。
       if (offersPaidRerun(failure) && (latest || failure.unchangedResend !== 'stops-here')) {
-        return { cancel: 'none', action: retryActionFor({ draftTaskId, regionEdit: entry?.regionEdit }, nodeId, node, now, latest, failureLeadOf(failure), failure.actionContext) }
+        const resolution = entry?.sampleFinalResolution ?? run?.attempt?.sampleFinalResolution
+        const action = retryActionFor(
+          { draftTaskId, regionEdit: entry?.regionEdit }, nodeId, node, now, latest,
+          failureLeadOf(failure), failure.actionContext, resolution, run?.attempt,
+        )
+        return { cancel: 'none', action }
       }
       if (!recoverable) return { cancel: 'none', action: fixOnlyActionFor(failure, nodeId, node, latest) }
     }

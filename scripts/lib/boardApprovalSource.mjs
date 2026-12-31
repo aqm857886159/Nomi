@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { gitPaths } from './gitPaths.mjs'
@@ -16,9 +17,21 @@ export function changedBoardFiles(cwd, baseRef) {
   ])
 }
 
-export function checkChangedBoardApprovals({ repoRoot, baseRef, dir, records, boardNames }) {
+export function addedBoardFiles(cwd, baseRef) {
+  const pattern = 'docs/design/boards/*.board.json'
+  return new Set([
+    ...gitPaths(['diff', '--name-only', '--no-renames', '--diff-filter=A', '--merge-base', baseRef, '--', pattern], { cwd }),
+    ...gitPaths(['ls-files', '--others', '--exclude-standard', '--', pattern], { cwd }),
+  ])
+}
+
+export function checkChangedBoardApprovals({ repoRoot, baseRef, dir, records, boardNames, addedFiles }) {
   const changed = changedBoardFiles(repoRoot, baseRef)
+  const added = addedFiles ?? addedBoardFiles(repoRoot, baseRef)
   const errors = []
+  for (const file of added) {
+    errors.push(`[${file}] 手填清单（board.json）已停掉，不许新增（旧日期目录也不许补新文件）：新界面直接写成组件放进 design-lab.html，批过的格就是清单`)
+  }
   for (const board of boardNames) {
     if (!records.some(row => row.dir === dir && row.board === board)) errors.push(`[${board}] 缺清单 ${board}.board.json`)
   }
@@ -31,4 +44,15 @@ export function checkChangedBoardApprovals({ repoRoot, baseRef, dir, records, bo
     }
   }
   return errors
+}
+
+// R12 依次找相对引用的目标，优先级沿用拍板图规则。索引由调用方按本次扫描提供。
+export function resolveBoardReference(from, spec, regular) {
+  if (!spec.startsWith('.')) return null
+  const base = path.resolve(path.dirname(from), spec)
+  const candidates = [base, ...['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.cjs'].map((ext) => base + ext), ...['index.ts', 'index.tsx', 'index.js', 'index.mjs'].map((name) => path.join(base, name)), base.replace(/\.(?:m?js|jsx)$/, '.ts'), base.replace(/\.(?:m?js|jsx)$/, '.tsx')]
+  return candidates.find((candidate) => {
+    if (!regular.has(candidate)) regular.set(candidate, fs.statSync(candidate, { throwIfNoEntry: false })?.isFile() ?? false)
+    return regular.get(candidate)
+  })
 }

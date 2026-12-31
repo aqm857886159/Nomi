@@ -79,7 +79,7 @@ describe("V-3b: preflight candidate read on a SINGLE-shot draft (what add_shots 
   });
 });
 
-describe("single-shot draft: references are read from operation.candidate; a missing operation still fails", () => {
+describe("single-shot draft: references are read from operation.candidate; no draft is no facts; any other failed read throws", () => {
   const adapterFor = (handler: ReturnType<typeof createGenerationPlanningHandler>) => createPiGenerationTransportAdapter(
     { projectId: "project-1", immutableProjectUuid: "project-uuid-1", projectGeneration: 1 } as never,
     { planning: (async (input: { capability: string; params: Record<string, unknown> }) => handler({ ...input, lease } as never)) as never, leaseFor: () => lease },
@@ -90,8 +90,13 @@ describe("single-shot draft: references are read from operation.candidate; a mis
     const operationId = (created as { operation: { operationId: string } }).operation.operationId;
     await expect(adapterFor(handler).readShotCandidateFacts!(operationId)).resolves.toEqual({ references: { "": ["asset-pre"] }, durationSeconds: {} });
   });
-  it("an operation that does not exist is not mistaken for the single-shot shape", async () => {
+  // 他自己新建 / 复制的分镜只在文稿里，主进程没有这份草稿。以前这里要求抛错，出卡前那一步接住以后就说「过会儿再试」，永远出不了卡。
+  it("a storyboard with no draft here has no facts, and is not mistaken for the single-shot shape", async () => {
     const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations: createInMemoryGenerationOperationStore(), now: () => "2026-08-23T00:00:00.000Z" }));
-    await expect(adapterFor(handler).readShotCandidateFacts!("op-missing")).rejects.toThrow();
+    await expect(adapterFor(handler).readShotCandidateFacts!("his-own-storyboard")).resolves.toEqual({ references: {}, durationSeconds: {} });
+  });
+  it("any other failed read still throws, so no card is shown", async () => {
+    const broken = (async () => { throw new Error("ledger unreadable"); }) as unknown as ReturnType<typeof createGenerationPlanningHandler>;
+    await expect(adapterFor(broken).readShotCandidateFacts!("his-own-storyboard")).rejects.toThrow("ledger unreadable");
   });
 });

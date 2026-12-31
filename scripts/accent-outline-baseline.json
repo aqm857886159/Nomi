@@ -19,10 +19,6 @@
     "count": 1,
     "reason": "保留：主按钮（强调色底 + 同色边）"
   },
-  "src/workbench/onboarding/OnboardingChecklist.tsx": {
-    "count": 1,
-    "reason": "保留：清单里「下一步」的进度圈，是进度指示"
-  },
   "src/workbench/timeline/agent/TimelinePlanPreviewLayer.tsx": {
     "count": 2,
     "reason": "保留（协调拍板）：AI 计划预览的新增 / 修改色带是颜色编码信息，不是强调描边"

@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconRefresh } from '@tabler/icons-react'
 import { WorkbenchButton, WorkbenchMenu } from '../../../../design'
+import { WORKBENCH_MENU_CONTENT_WIDTH as WIDTH } from '../../../../design/menu'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { useModelLabels } from '../../../generation/list/generationListModelLabels'
 import { useWorkbenchStore } from '../../../workbenchStore'
@@ -40,7 +41,7 @@ export function ReshootMenu({ node, number, bare, onMoreModels }: {
   const offered = offeredReshoots(choices, usePriceCandidates(prices))
   const nameWith = (choice: ReshootChoice): string => [nameOf(choice.node), choice.resolution].filter(Boolean).join(' ')
   return <WorkbenchMenu align="start" onOpenChange={setOpen} ariaLabel={t('shotTable.remade.reshootShot', { shot: number })}
-    className="w-[300px] [@media(max-width:1100px)]:w-[276px]" onPointerDown={(event) => event.stopPropagation()}
+    className={WIDTH} onPointerDown={(event) => event.stopPropagation()}
     trigger={<WorkbenchButton size="sm" iconTier="corner" chevron title={t('shotTable.remade.reshootShot', { shot: number })} data-testid="remade-reshoot"
       onClick={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()} className="shrink-0 gap-1 pl-2 pr-1.5 data-[state=open]:bg-workbench-hover">
       {!bare && <IconRefresh aria-hidden="true" />}{t('shotTable.remade.reshoot')}

@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { timelineEditOf, type TimelineToolName } from '../../../electron/shared/timeline/timelineTools'
+import oldProject from '../../../tests/fixtures/old-user-data/projects/v0.25.1-timeline/project/.nomi/project.json'
 import { adoptGenerationNode } from '../adoption/adoptGenerationNode'
 import { resetAdoptionRegistry } from '../adoption/adoptionProposalRegistry'
 import type { AssetRef } from '../assets/assetTypes'
@@ -18,7 +19,8 @@ import { executeTimelineWriteTarget } from './agent/timelineCapabilityTarget'
 import { addAssetToTimelineEnd } from './addAssetToTimeline'
 import { timelineContentOf, timelineRevision, validateTimeline } from './kernel/timelineKernel'
 import { TimelineContextMenu } from './TimelineContextMenu'
-import { loadTimeline, type KernelTimeline } from './kernel/timelineSavedForm'
+import { viewedAspect } from './composition'
+import { loadTimeline, saveTimeline, type KernelTimeline } from './kernel/timelineSavedForm'
 import type { TimelineClip, TimelineState, TimelineTextClip, TimelineTransition } from './timelineTypes'
 
 // 对拍：同一个动作，手动入口、画布剪辑节点、Agent 三边落到同一条时间轴，并且一步撤销回到原样。
@@ -133,6 +135,30 @@ const MOVE_ROUTES: Array<[string, (base: KernelTimeline, id: string, startFrame:
 ]
 
 beforeEach(() => resetAdoptionRegistry())
+
+it.each(['手动', 'Agent'])('%s 给 0.25.1 三镜旧片加竖版：原片不动，一步撤销、重做并读回竖版', async (actor) => {
+  const original = oldProject.payload.timeline
+  const before = JSON.stringify(original)
+  const { timeline, unread } = loadTimeline(original)
+  expect(unread).toBeNull()
+  expect(JSON.stringify(saveTimeline(timeline, unread))).toBe(before)
+  const edited = actor === '手动'
+    ? manual(timeline, () => store().setCompositionAspect('9:16'))
+    : await agent(timeline, 'set_aspect_ratio', { aspectRatio: '9:16' })
+  expect(viewedAspect(edited)).toBe('9:16')
+  const after = saveTimeline(edited, unread)
+  expect(after).toEqual({ ...original, aspectAuthority: 'explicit', otherAspects: ['9:16'], viewAspect: '9:16' })
+  const saved = JSON.stringify(after)
+  expect(store().timelineHistory.entries.pastStates).toHaveLength(1)
+  store().undoTimeline()
+  expect(viewedAspect(live())).toBe('16:9')
+  expect(JSON.stringify(saveTimeline(live(), unread))).toBe(before)
+  store().redoTimeline()
+  expect(viewedAspect(live())).toBe('9:16')
+  const redone = JSON.stringify(saveTimeline(live(), unread))
+  expect(redone).toBe(saved)
+  expect(viewedAspect(loadTimeline(JSON.parse(redone)).timeline)).toBe('9:16')
+})
 
 describe('移动', () => {
   const base = timelineOf([clip('a', 0, 60), clip('b', 60, 120), clip('c', 150, 210)])
@@ -444,5 +470,29 @@ describe('删节点再撤销', () => {
     expect(videoClips(live())).toEqual([])
     store().reconcileTimelineForRestoredNodes(['node-a', 'node-b'])
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
+  })
+})
+
+describe('手动拉长越过空当', () => {
+  it('先填五帧空当，再推开七帧，一步撤销', async () => {
+    const base = timelineOf([
+      clip('a', 0, 20, { frameCount: 32, offsetEndFrame: 12 }),
+      clip('b', 25, 45),
+    ], { textClips: [caption('tb', 30, 40)] })
+
+    const dragged = manual(base, () => gesture(() => store().resizeTimelineClip('a', 'right', 30)))
+    expect(find(dragged, 'a')).toMatchObject({ endFrame: 32, offsetEndFrame: 0 })
+    expect(find(dragged, 'b')).toMatchObject({ startFrame: 32, endFrame: 52 })
+    expect(dragged.textClips[0]).toMatchObject({ startFrame: 37, endFrame: 47 })
+    store().undoTimeline()
+    expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
+
+    const filled = await agent(base, 'set_clip_properties', {
+      items: [{ clipId: 'a', durationFrames: 25 }],
+    })
+    const extended = await agent(filled, 'set_clip_properties', {
+      items: [{ clipId: 'a', durationFrames: 32, ripple: true }],
+    })
+    expect(timelineContentOf(extended)).toEqual(timelineContentOf(dragged))
   })
 })

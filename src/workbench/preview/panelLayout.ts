@@ -194,7 +194,7 @@ export function clampEditingPanelLayout(layout: EditingPanelLayout): EditingPane
 
 /** 已删预设即使刚好和默认同尺寸也不套默认。只在打开时带这个提示，clamp 后仍只存尺寸和片库开关。 */
 export const editingPanelLayoutSchema: z.ZodType<SavedEditingPanelLayout> = z.object({
-  sourceWidth: z.number().finite(), assistantWidth: z.number().finite(), timelineHeight: z.number().finite(),
+  sourceWidth: z.number(), assistantWidth: z.number(), timelineHeight: z.number(),
   visibility: z.object({ source: z.boolean() }),
   preset: z.unknown().optional(),
 }).transform(({ preset, ...layout }) => (

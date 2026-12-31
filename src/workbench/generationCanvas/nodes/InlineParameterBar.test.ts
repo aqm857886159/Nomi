@@ -125,6 +125,21 @@ describe('InlineParameterBar 摘要 pill', () => {
     expect(captured.selects.map(select => select.ariaLabel)).toEqual(['模型'])
   })
 
+  it('只有单行浮框压缩自动比例，悬停给全称，自动时长和显式比例保留', () => {
+    const auto = i18n.t('generationCommon.parameters.auto')
+    const durationText = i18n.t('generationCommon.composerBarV1.autoSeconds')
+    const size = { key: 'size', text: auto, dropRank: 0, aspect: true }
+    const seconds = { key: 'duration', text: durationText, dropRank: 3 }
+    const show = (singleLine: boolean, summaryParts: React.ComponentProps<typeof InlineParameterBar>['summaryParts']) =>
+      render([], {}, { summaryParts, summaryStatic: true, footer: { singleLine } }).html
+    const hud = show(true, [size, seconds])
+    expect(hud).toContain(`data-parameter-summary="${durationText}"`)
+    expect(hud).toContain(`title="${auto} · ${durationText}"`)
+    expect(show(false, [size, seconds])).toContain(`data-parameter-summary="${auto} · ${durationText}"`)
+    expect(show(true, [size])).toContain(`data-parameter-summary="${auto}"`)
+    expect(show(true, [{ ...size, text: '16:9' }, seconds])).toContain(`data-parameter-summary="16:9 · ${durationText}"`)
+  })
+
   it('summary 的 pill 文案可被 summaryOverride 顶掉（导入工作流那条窄例外还在）', () => {
     const { html } = render([ratio], { aspect_ratio: '9:16' }, { summaryOverride: '工作流参数 · 7 项' })
     expect(html).toContain('data-parameter-summary="工作流参数 · 7 项"')

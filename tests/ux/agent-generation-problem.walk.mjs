@@ -24,7 +24,6 @@
 //       node tests/ux/agent-generation-problem.walk.mjs                            （修后，缺省）
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { clickOrFail, expect, proveProbe } from './_assert.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -33,9 +32,14 @@ import {
   CANVAS_PANEL,
   COMPOSER_MODEL,
   MODEL_POPOVER,
+  FAILED_TOOL,
   PROCESS,
+  TOOL_ERROR,
+  TOOL_GROUP,
+  TOOL_RECEIPT,
   chooseAssistantModel,
   createRuntimeWalk,
+  isolatedRuntimeHome,
   hasToolResult,
   openCanvas,
   openProcess,
@@ -48,8 +52,6 @@ import { switchAppLocale } from './_permissionTiersPaidSteps.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const MODE = process.env.GENPROBLEM_REPLAY === 'before' ? 'before' : 'after'
-const TOOL_GROUP = '[data-v4-block="tool-group"]'
-const TOOL_RECEIPT = '[data-v4-block="tool"]'
 
 function recordSecurityAgents(stage) {
   if (process.platform !== 'darwin') return
@@ -110,10 +112,8 @@ const toolText = (body, id) => (body.messages ?? [])
   .map((message) => (typeof message.content === 'string' ? message.content : JSON.stringify(message.content)))
   .join('\n')
 
-// 起 App 的子进程用假主目录：宿主配置、~ 下的一切都不碰用户真实资料。
-const fakeHome = makeTempDir('nomi-pi-generation-problem-home-')
 recordSecurityAgents('before fixture encryption')
-const walk = await createRuntimeWalk(`generation-problem-${MODE}`, { generationProvider: 'apimart', env: { HOME: fakeHome } })
+const walk = await createRuntimeWalk(`generation-problem-${MODE}`, { generationProvider: 'apimart', env: isolatedRuntimeHome() })
 let failure
 try {
   recordSecurityAgents('before first app launch')
@@ -163,18 +163,24 @@ try {
     await recorded(settled[item.key], `${item.key}: the scripted model reads the refusal`, 120_000)
     await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: panel.locator(ASSISTANT_MESSAGE).last() })
     await expect(panel.locator(ASSISTANT_MESSAGE).last()).toContainText(item.done.split('：', 1)[0])
-    const row = panel.locator(TOOL_GROUP).or(panel.locator(`${TOOL_RECEIPT}[data-status="output-error"]`)).last()
-    await openProcess(panel.locator(PROCESS).last(), `${item.key}：点开没成的那一行`)
+    const processRow = panel.locator(PROCESS).last()
+    await openProcess(processRow, `${item.key}：点开没成的那一行`)
+    const row = MODE === 'before'
+      ? panel.locator(TOOL_GROUP).or(panel.locator(`${TOOL_RECEIPT}[data-status="output-error"]`)).last()
+      : processRow.locator(FAILED_TOOL)
     await proveProbe(row, `${item.key} 的失败行`)
-    // 修前展开体仍含笼统句（比例错误另有字段提示）；修后按原因说。文案从词典按键取。
-    await expect(row).toContainText(uiText('zh-CN', MODE === 'before' ? 'agentToolFailure.generation_input_invalid' : item.panelKey))
-    await clickOrFail(row.locator(':scope > summary'), `${item.key}：展开失败详情`)
+    const reason = MODE === 'before' ? row : row.locator(TOOL_ERROR)
+    await expect(reason).toBeVisible()
+    await expect(reason).toContainText(uiText('zh-CN', MODE === 'before' ? 'agentToolFailure.generation_input_invalid' : item.panelKey))
+    if (MODE === 'before') await clickOrFail(row.locator(':scope > summary'), `${item.key}：展开失败详情`)
     if (MODE === 'after' && item.key === 'no_default_model') {
       await expect(row).not.toContainText('在模型菜单选一个具体模型')
     }
     await walk.snap(`${MODE}-0${index + 1}-zh-${item.key}`)
     await switchAppLocale(win, 'en')
-    await expect(row).toContainText(uiText('en', MODE === 'before' ? 'agentToolFailure.generation_input_invalid' : item.panelKey))
+    if (MODE === 'after') await openProcess(processRow)
+    await expect(reason).toBeVisible()
+    await expect(reason).toContainText(uiText('en', MODE === 'before' ? 'agentToolFailure.generation_input_invalid' : item.panelKey))
     if (MODE === 'after' && item.key === 'no_default_model') {
       await expect(row).not.toContainText('Pick a specific model in the model menu')
     }

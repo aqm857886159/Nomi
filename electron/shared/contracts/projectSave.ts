@@ -13,7 +13,7 @@ const binding = z.custom<ProjectBinding>((value: unknown) => {
   }
 })
 const token = z.string().min(1).refine(value => value === value.trim())
-const revision = z.number().int().safe().nonnegative()
+const revision = z.int().nonnegative()
 const root = z.string().refine(value => value.trim().length > 0)
 const directory = z.string().regex(/^[0-9a-f]{64}$/)
 // 本次读到的目录是额外约束，不能代替 UUID，也不进入随项目同步的记录。
@@ -23,17 +23,17 @@ const content = z.object({
   kind: z.literal('content'),
   ...target,
   baseRevision: revision,
-  payload: z.record(z.unknown()),
+  payload: z.record(z.string(), z.unknown()),
   keepOriginal: z.array(z.object({ reason: z.string().regex(/^[a-z][a-z-]*$/), content: z.string() }).strict()).readonly().optional(),
 }).strict()
 
 // 只在写口拒绝多余字段，不改旧项目读取时的兼容策略和缩放范围。
-const view = categoryViewportsSchema.valueSchema
+const view = categoryViewportsSchema.valueType
 const viewports = z.object({
   kind: z.literal('viewports'),
   ...target,
   payload: z.object({
-    categoryViewports: z.record(categoryViewportsSchema.keySchema, view.extend({ offset: view.shape.offset.strict() }).strict()),
+    categoryViewports: z.record(categoryViewportsSchema.keyType, view.extend({ offset: view.shape.offset.strict() }).strict()),
   }).strict(),
 }).strict()
 

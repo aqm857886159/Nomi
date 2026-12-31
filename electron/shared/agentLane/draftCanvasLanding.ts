@@ -3,7 +3,7 @@ import { resolveArchetypeVariant, resolveModelArchetype, type ArchetypeMode } fr
 import { modeForInputs, slotCountsForMode } from "../modelArchetypes/modeForInputs";
 import { effectiveModeParams } from "../modelArchetypes/modeParams";
 import { referenceDemandForRole, referenceDemandsForCandidate, type ReferenceDemand } from "../canvas/edgeAdmission";
-import { validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
+import { taskSourceFor, validateModeConstraints } from "../videoCapabilities/crossFieldConstraints";
 import type { SavedStoryboardRows } from "../storyboard/storyboardSubjectAdapter";
 import { modelHandleOf } from "../agentCapabilities/modelHandle";
 import { isShotStill } from "../visualAnchorKind";
@@ -221,8 +221,11 @@ function shortQuote(shot: DraftShotLike): string {
   return ` "${clipped}"`;
 }
 
-function missingSlotText(mode: ArchetypeMode, effective: Record<string, unknown>, counts: ReturnType<typeof slotCountsForMode>): string {
+function missingSlotText(mode: ArchetypeMode, effective: Record<string, unknown>, counts: ReturnType<typeof slotCountsForMode>): string | undefined {
   const violation = validateModeConstraints(mode, effective, counts);
+  // 素材槽没有视频时，只有通过同一份准入校验的源任务号才能补足。旧参数中的视频不算画布上的边。
+  const task = taskSourceFor(mode);
+  if (!violation && task?.enabled && (effective[task.key] || (task.alias && effective[task.alias]))) return undefined;
   if (violation && (violation.kind === "slotMissing" || violation.kind === "companionMissing" || violation.kind === "optionNeedsSlot")) {
     const slot = mode.slots.find((item) => item.kind === violation.slot);
     return slot?.label ? `${slot.label} (${violation.slot})` : violation.slot;
@@ -386,7 +389,7 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
     const archetype = row.modelId ? resolveModelArchetype({ modelKey: row.modelId, vendorKey: row.providerId }, { variant: picked }) : null;
     const variant = archetype && resolveArchetypeVariant(archetype, picked)?.id;
     const facts = [
-      `model=${model}`, variant && `variant=${variant}${row.variantId ? "" : " (model default)"}`, row.modeId && `mode=${row.modeId}`, row.aspect && `aspect=${row.aspect}`,
+      `model=${model}`, variant && `variant=${variant}${row.variantId ? "" : " (model default)"}`, row.modeId ? `mode=${row.modeId}` : row.autoModeId && `mode=${row.autoModeId} (auto)`, row.aspect && `aspect=${row.aspect}`,
       row.durationSec && `durationSec: ${row.durationSec}`, `references=${row.references}`, row.anchors && `linkedCards=${row.anchors}`, row.cost && `cost=${row.cost}`,
       // 画幅前面已经说过；行里存的就是那一个时不再说第二遍。
       `savedParams={${formatParamPairs(Object.entries(row.parameters).filter(([key, value]) => key !== "aspect_ratio" || value !== row.aspect))}}`,
@@ -463,9 +466,8 @@ export function summarizeDraftedShotsForModel(result: unknown, operationId?: str
       : slotBreakdown
         ? `references=${totalRefs} (${slotBreakdown})`
         : `references=${totalRefs}`;
-    const needsInput = modeResult.status === "needsInput"
-      ? `, NEEDS_INPUT: missing required ${missingSlotText(effectiveMode, effectiveParams, counts)} before generation`
-      : "";
+    const missing = modeResult.status === "needsInput" ? missingSlotText(effectiveMode, effectiveParams, counts) : undefined;
+    const needsInput = missing ? `, NEEDS_INPUT: missing required ${missing} before generation` : "";
     return `- ${label}${shortQuote(shot)} (${targetId}): model=${modelHandle}, effectiveMode=${effectiveMode.id} (${effectiveMode.vendorTerm}), ${refText}, explicitParams={${formatParamPairs(explicitEntries)}}, defaultedParams={${formatParamPairs(defaultedEntries)}}${needsInput}${diffSuffix}`;
   });
   const placed = !kept.length && shots.length > 0 && shots.every(({ shot }) => nodeByShot.has(shot.shotId));

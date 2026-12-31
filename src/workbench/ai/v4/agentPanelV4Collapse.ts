@@ -99,9 +99,10 @@ function emitTools(receipts: readonly ToolReceipt[], unresolved: ReadonlySet<Too
   }
   let run: ToolReceipt[] = []
   for (const receipt of receipts) {
-    if (receipt.rereadAfterHandEdit) {
+    // 停止和待核对各说各的，不能并入相邻的「全做完」或「全失败」。
+    if (receipt.stopOutcome || stoppedByUser(receipt) || receipt.rereadAfterHandEdit) {
       flush(run); run = []
-      out.push({ kind: 'tool', receipt })
+      flush([receipt])
       continue
     }
     if (run.length && groupKey(run[0]!) !== groupKey(receipt)) { flush(run); run = [] }
@@ -111,18 +112,10 @@ function emitTools(receipts: readonly ToolReceipt[], unresolved: ReadonlySet<Too
   return out
 }
 
-/** 他自己叫停、或关了软件停下的那一步。不是没成：收起的那一行写停在哪、怎么接着来，不挂红条。 */
-const stoppedByUser = (receipt: ToolReceipt): boolean => receipt.failure?.code === 'capability_cancelled'
-
-/** 这一段没走完的话，收起的那一行说什么：最后是他叫停的，说停在哪；否则说哪一步没成。 */
-function unfinishedLine(unfinished: readonly ToolReceipt[], t: Translate): { label?: string; stopped?: true; failed?: string } {
-  const last = unfinished[unfinished.length - 1]
-  if (last?.summary && stoppedByUser(last)) return { label: last.summary, stopped: true }
-  const failed = unfinished.filter(receipt => !stoppedByUser(receipt))
-  if (!failed.length) return {}
-  const name = failed[0]!.label
-  return { failed: failed.length === 1 ? t('agentPanelV4.processFailed', { name }) : t('agentPanelV4.processFailedMore', { count: failed.length, name }) }
-}
+// 「待核对」优先。旧生成单认停止指针，关闭时的读片进度认工具留下的具名回执；裸取消码可能来自别处。
+const stoppedByUser = (receipt: ToolReceipt): boolean => receipt.stopOutcome !== 'check'
+  && (receipt.stopOutcome === 'stopped' || receipt.generation?.stopped === true
+    || (receipt.failure?.code === 'capability_cancelled' && Boolean(receipt.failure.creatorSentence)))
 
 type FlowTiming = {
   turns: readonly { turnId: string; createdAt: string; updatedAt: string }[]
@@ -215,7 +208,9 @@ export function collapseV4Flow(
     const turn = timing?.turns.find(entry => entry.turnId === last.turnId)
     const running = isStretchRunning(stretch, receipts, turn, timing, live, awaitingUser, index, end, lastUserIndex, flow.length)
     const work = stretch.filter(item => item.kind !== 'assistant')
-    const attempts = receipts.filter(receipt => !receipt.rereadAfterHandEdit)
+    // 叫停下一次并不说明上一次失败已经解决；待核对的写入也不能算作重试。
+    const attempts = receipts.filter(receipt => !receipt.rereadAfterHandEdit && !receipt.stopOutcome && !stoppedByUser(receipt))
+    const checks = running ? [] : receipts.filter(receipt => receipt.stopOutcome === 'check')
     // An unsuccessful attempt counts as a retry only if the same operation was attempted again.
     const retried = attempts.filter((receipt, at) => receipt.status === 'output-error'
       && attempts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
@@ -226,16 +221,15 @@ export function collapseV4Flow(
     // （真截图 v4-reconcile/now-A1-panel.png）。判据没错，只是算早了一拍。
     // 定稿的规则是「每个时刻只有一个东西在动」＋「失败跟着它那一行走」——跑着的时候
     // 那个「在动的东西」就是过程行自己，它会在摘要里说「第 N 次尝试」。
-    const unfinished = running ? [] : attempts.filter((receipt, at) => receipt.status === 'output-error'
+    const unresolved = running ? [] : attempts.filter((receipt, at) => receipt.status === 'output-error'
       && !attempts.slice(at + 1).some(next => retryKey(next) === retryKey(receipt)))
     const duration = turn ? (running ? timing!.elapsedSeconds : (Date.parse(turn.updatedAt) - Date.parse(turn.createdAt)) / 1000) : undefined
     const elapsed = duration !== undefined && Number.isFinite(duration) ? `${Math.max(0, Math.round(duration))}s` : undefined
     // Thinking is one process-level disclosure, never a receipt between tools.
     // Keep original receipt indices for actions; merging thoughts must not reindex tools.
-    const unresolved = unfinished.filter(receipt => !stoppedByUser(receipt))
     const details: { item: V4FlowItem; index: number }[] = []
     let taken = 0
-    for (const item of emitTools(receipts, new Set(unresolved), t)) {
+    for (const item of emitTools(receipts, new Set([...unresolved, ...checks]), t)) {
       const first = receipts[taken]!
       details.push({ item, index: index + stretch.findIndex(entry => entry.kind === 'tool' && entry.receipt === first) })
       taken += item.kind === 'tool-group' || item.kind === 'tool-failed' ? item.count : 1
@@ -254,11 +248,22 @@ export function collapseV4Flow(
     const activeProgress = activeReceipts.filter(receipt => receipt.progress).at(-1)?.progress
     const streamingThought = [...thoughts].reverse().find(item => item.streaming === true)
     const streamingAssistant = stretch.some(item => item.kind === 'assistant' && item.status === 'streaming')
-    const summaryLabel = retried.length
-      ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
+    const failed = [
+      unresolved.length > 1
+        ? t('agentPanelV4.processFailedMore', { count: unresolved.length, name: unresolved[0]!.label })
+        : unresolved.length === 1 && t('agentPanelV4.processFailed', { name: unresolved[0]!.label }),
+      checks.length > 0 && t('agentPanelV4.spendCard.pointerUnclear'),
+    ].filter(Boolean).join(' · ')
+    // 拆片的中断句带着镜号，比通用的停止提示更具体。真正的失败和待核对仍优先。
+    const progress = last.failure?.code === 'capability_cancelled' && stoppedByUser(last) ? last.summary : undefined
+    const stopped = !running && !failed && (progress || (!retried.length && receipts.some(stoppedByUser)
+      && !stretch.some(item => item.kind === 'assistant' && item.status === 'interrupted')))
+    const summaryLabel = stopped ? progress ?? t('agentPanelV4.stoppedNotice')
+      : retried.length ? t('agentPanelV4.processSummaryWithRetries', { count: retried.length, tools: receipts.length })
       : t('agentPanelV4.processSummary', { count: receipts.length })
     out.push({
       identity: stretch[0]?.identity ? `${stretch[0].identity}:process` : undefined, kind: 'process', running, toolCount: receipts.length, retries: retried.length,
+      ...(failed ? { failed } : {}),
       // 展开才见的那句灰字。**不做成一条 thinking 明细**：明细里的 kind 有各自的契约
       // （C77：跑着的过程行不摆思考明细），借它的壳说别的话迟早撞车。
       ...(attempt > 0 ? { retryNote: t('agentPanelV4.processRetryingDetail') } : {}),
@@ -272,7 +277,7 @@ export function collapseV4Flow(
         summaryLabel,
         t,
       }),
-      ...unfinishedLine(unfinished, t),
+      ...(stopped ? { stopped: true as const } : {}),
       ...(elapsed ? { elapsed } : {}), details,
       segments: work.flatMap(item => item.kind === 'thinking' ? [item.meta || item.label] : []),
     })

@@ -13,9 +13,7 @@
 > 第六格是 chips 摆法的组件陈列（`coverage: component-only`）——样张阶段那两格
 > `before` 与六格 `component-only` 已同 commit 删除：形态一上线，「现状」就是 v1.1 本身，
 > 再留一格顶着「现状 · 9 件挤一行」的名字去渲染新底栏，那是一句会骗人的图注（P1 加新必删旧）。
-> 基线：本屏仍挂在 `tests/ux/design-lab/calibration.json` 的 `pendingApprovalScreens` 里，
-> **等用户看过真机截图再录**（没被看过的图录成基线 = 把「今天碰巧长这样」钉成「应该长这样」）。
-> 依据：`docs/design/nomi-design-system.md` §1.5（控件层级）· §1.5.5（新面三件产物）· §2（token）· §6（图标）。
+> 依据：`docs/design/nomi-design-system.md` §1.5（控件层级）· §2（token）· §6（图标）。
 
 ---
 
@@ -74,23 +72,10 @@ v1 把 B 簇做成**贴在提示词框右上角、带描边和阴影的一小块
 
 1. **B 簇离提示词框远了一步**（约 40px，从框的右上角挪到框正下方那一行）。这是这次拿「不误导阅读顺序」
    换来的，用户在读完 v1 之后自己做的取舍。
-2. **底栏一行变长了**：视频节点多了三颗 28px 的 icon 加两根分隔线。卡宽仍由 `w-max` 算出来，
-   不超过 `max-w-880`；单行不换行仍是硬断言（`assertSingleRow`）。
+2. **底栏一行变长了**：视频节点多了三颗 28px 的 icon 加两根分隔线。卡宽现在是定值 600（`nodeSizing.ts` 的 `NODE_COMPOSER_WIDTH`）；单行不换行仍是硬断言（`assertSingleRow`）。
 3. **纯 icon 的可读性风险从「提示词框旁」搬到了「底栏里」**——旁边就是带文字的模型芯片和参数 chip，
    对比之下三颗无字 icon 更需要 hover 才认得出。卡点表 ① 那条要盯的东西没变，只是位置变了。
-4. **优化那颗是 Nomi 品牌标记（实心块），和两颗描边 icon 不同族。** 它是现役 `NodePromptOptimizer`
-   触发器用的同一枚（`NomiLogoMark`），我没有替它换图标——那是另一次拍板的事。但在这一行里，
-   它和右边的深色生成钮构成**两个黑块**，视觉重量高于左右两颗描边 icon（见
-   `composer-bar-v1-video.png` 底栏）。**这一条也请在拍板时一并看**：接受、或换成描边款的 ✨。
-
-### 走查新增的硬断言
-
-| 断言 | 拦的是什么 |
-|---|---|
-| `assertSingleRow` 增查 `data-bar-segment` 顺序 = `model-params → prompt-tools → variants → generate` | 「模型和参数在前两个」被后来的改动打乱 |
-| `assertClusterIsSmaller`：量 `getBoundingClientRect`，B 簇每颗 ≤ 28px 且**严格小于**底栏最高控件 | 「缩小一号」变成一句只在 class 名里成立的话（写着 sm 却被外层拉高，量得出来） |
-| 簇内顺序 = `camera-move → effects → optimize`（图片节点 `effects → optimize`） | 顺序漂移 |
-| `expectAbsent('[data-node-composer-prompt] [data-prompt-tool], … button')`，基线是「底栏里确实有簇」 | 「提示词区右端没有控件」在簇整个没渲染时也假绿 |
+4. 优化那颗当时是 Nomi 品牌标记，和两颗描边图标不同族；现在是铅笔（`IconPencil`）。
 
 ---
 
@@ -198,7 +183,7 @@ i18n `parameters.workflowParams`）**在 04:30 的纠正里全部恢复**——�
 
 读过的现役实现（全文，不是片段）：
 `NodeGenerationComposer.tsx`·`NodeParameterControls.tsx`·`InlineParameterBar.tsx`·
-`NodeCameraMoveControl.tsx`·`NodePromptOptimizer.tsx`·`NodeFloatingToolbar.tsx`·`NodeEffectChips.tsx`。
+`NodePromptOptimizer.tsx`·`NodeFloatingToolbar.tsx`·`NodeEffectChips.tsx`。
 
 ---
 
@@ -233,9 +218,6 @@ i18n `parameters.workflowParams`）**在 04:30 的纠正里全部恢复**——�
 3. **运镜已选时 icon 带一个激活点**，tooltip 写「推近 · 中」——长文字从行里退到 hover，
    状态本身没丢。tooltip 文案与现役芯片 `chipSummary` 同一口径（运镜 · 速度）。
 
-**卡宽是算出来的，不是挑的**：v1.1 卡沿用现役 composer 卡的 `w-max / min-w-360 / max-w-880` 边界，
-底栏内容变了之后卡宽由排布自己算出来（实测值以本次走查截图为准），不在样张里挑一个数。
-
 ### 三版减法梯度
 
 | 版 | 内容 | 判断 |
@@ -264,9 +246,9 @@ i18n `parameters.workflowParams`）**在 04:30 的纠正里全部恢复**——�
 | # | 问题 | 答 | 证据 |
 |---|---|---|---|
 | ① | 他怎么知道 B 簇在那？ | 三颗 icon **常驻**在底栏中段（不是 hover 才出），就在他按生成前必然扫过的那一行；hover 出名字。风险是纯 icon 的可读性——§6「盲测」那条：✨（Nomi 标记）与 🎥 现役已在用同一语义，✦ `IconSparkles` 是新配的，**这一颗是拍板时要盯的**；v1.1 把它挪到带文字的模型芯片旁边，对比之下更需要 hover 才认得出。 | `composer-bar-v1-cluster-hover.png`；`nodeComposerBarLabKit.tsx` 的 `PromptToolCluster` |
-| ② | 动手前知不知道要付出什么？ | 知道：底栏那一行就是「什么模型 · 什么规格 · 出几张」，`16:9 · 5s` 和 `×1` 是价格的两个主要乘数。真正的钱闸仍是提交时的报价确认（2026-09-09 拍板），底栏只负责让他**提交前**就看见。 | `composer-bar-v1-video.png` 底栏 |
+| ② | 动手前知不知道要付出什么？ | 知道：底栏那一行就是「什么模型 · 什么规格 · 出几张」，`16:9 · 5s` 和 `×1` 是价格的两个主要乘数。价钱写在生成键上，后面不再弹确认框（2026-12-27，设计系统「花钱那一下」）。 | `composer-bar-v1-video.png` 底栏 |
 | ③ | 参数没配 / 配错了看到什么？ | 目录没有可跑的模型时，参数 chip 整颗退化成「配置模型 →」按钮（现役 `InlineParameterBar` 第一段就是这条，v1 不动它）；缺参考等不可生成的原因仍写在生成钮的 title 上。 | `InlineParameterBar.tsx:272-299`；`NodeGenerationComposer.tsx:437-455` |
-| ④ | 生成后怎么回头？ | 节点浮条上的「生成记录」是唯一入口（v1 把锁放回它旁边，正是让这一族聚在一起）；重新生成仍是同一颗 ↑。 | `NodeFloatingToolbar.tsx` `ToolbarProvenanceButton` |
+| ④ | 生成后怎么回头？ | 节点浮条上的「生成记录」是唯一入口；重新生成仍是同一颗 ↑。 | `NodeFloatingToolbar.tsx` `ToolbarProvenanceButton` |
 
 **这条路几步？** 打开节点 → 看底栏一行 → 点 ↑ = **3 步**（其中前两步是「看」，只有一步是操作）。
 **能不能砍一步？** 不能。看一眼「出什么、花多少」是这一刻的**目的本身**，砍掉它就是让人闭着眼睛花钱。
@@ -279,7 +261,7 @@ v1 已经把这一步从「读 9 件东西并找出哪两件要紧」压成「�
 | 条 | 对账 |
 |---|---|
 | §1.5.1 L1 常驻 ≤5 个功能簇 | 底栏从 9 件散排 → **3 段**（决定出什么·花多少 / 帮我写提示词 / 出几张·走）。件数没少多少，但**要读的东西**从 9 件变成 3 段，且没有把任何中频控件收进 ▾ 凑数（§1.5.4 第一条反例） |
-| §1.5.2 一功能一个家 | 锁只剩浮条一个入口（底栏那份删掉）；效果 / 运镜 / 优化各只剩簇里一颗 |
+| §1.5.2 一功能一个家 | 效果 / 运镜 / 优化各只剩簇里一颗（节点锁后来整个删了） |
 | §1.5.2 常驻位有预算 | 底栏没进任何新功能，进来的三颗是**从底栏别处搬来的同一批**（v1 一度搬出去，v1.1 搬回同一条带子并缩了一号） |
 | §1.5.2 情境控件不许挤常驻条 | 「运镜 · 推近 中」那句长文字退到 hover——底栏宽度不再随「运镜选了什么」变（今天选了长名字的运镜会把底栏撑宽，那就是布局抖） |
 | §1.5.3 手法优先级 | 用的是**归位 + 分组 + 降级（文字→icon）**，可达性代价 0；只有参数 chip 的次要值算「收纳」，而它本来就已经在弹层里 |
@@ -287,9 +269,8 @@ v1 已经把这一步从「读 9 件东西并找出哪两件要紧」压成「�
 | §1.5.3 分组靠次序和细线 | B 簇保留 `role="group"` + 组名「写提示词」，视觉上靠两根现役 `ToolbarDivider` 与左右两段分开；不再需要独立描边容器 |
 | §1.5.3 作用域不同要可分 | 一行里「决策位」（带文字，28-30px）与「工具位」（无文字，28px 纯 icon）靠**文字有无 + 分隔线**区分；走查量 `getBoundingClientRect` 保证工具位严格小于最高决策位 |
 | §1.5.4 别把模型合进一句话 | 没合，模型芯片原样留在底栏第一位 |
-| §1.5.5 新面三件产物 | 任务卡 ✓ / 三版减法梯度 ✓ / 删除清单 ✓ / 卡点表 ✓ |
 | §2 token-only | 全部走 token；无 hex、无任意 px 字号或圆角；B 簇尺寸取 `WorkbenchIconButton` 已有的 `sm` 档，**没造新尺寸** |
-| §6 图标 | 只用 `@tabler/icons-react` + `NomiLogoMark`；簇内统一 16 / stroke 2（`WorkbenchIconButton` 的既有值） |
+| §6 图标 | 只用 `@tabler/icons-react`；簇内统一 16 / stroke 2（`WorkbenchIconButton` 的既有值） |
 
 ---
 
@@ -380,7 +361,7 @@ tests/ux/shots/node-composer-placement/06-video-param-panel.png  ← 点摘要 p
 | 底栏一行三段 | `NodeGenerationComposer` 底栏：`data-bar-segment` 四段 + 两根现役 `ToolbarDivider`；一件工具都没有（锁住的节点）时整段连分隔线一起不渲染 | — |
 
 还没做的一件：**录基线**。等用户看过真机截图点头，再删 `calibration.json` 里
-`node-composer-bar` 的待拍板登记并跑 `pnpm run design-lab:update -- --screen node-composer-bar`。
+`node-composer-bar` 的待拍板登记。
 
 ---
 

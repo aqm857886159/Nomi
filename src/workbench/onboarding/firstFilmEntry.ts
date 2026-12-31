@@ -25,11 +25,11 @@ async function seedFilmInto(project: WorkbenchProjectRecordV1, locale: FirstFilm
 }
 
 /**
- * 他手上那份「冬禾护手霜」的项目编号。改过的那份还在就是它，一个字不动；删掉了才新建一份。
- * 手上有好几份（老版本点一次建一份）就开他最近动过的那份。
+ * 续做「冬禾护手霜」时优先打开最近动过的那份，改过的片子不重新写。
+ * 从已有作品点帮助时另建示例，即使原项目是尚未填完的首片也不能往里写。
  */
-export async function ensureFirstFilmProject(locale: FirstFilmLocale): Promise<string> {
-  const [mine] = (await listLocalProjects())
+export async function ensureFirstFilmProject(locale: FirstFilmLocale, mode: 'resume' | 'example' = 'resume'): Promise<string> {
+  const [mine] = mode === 'example' ? [] : (await listLocalProjects())
     .filter((project) => project.seedKey === FIRST_FILM_SEED_KEY && !project.missing && !project.unreadableReason)
     .sort((left, right) => right.updatedAt - left.updatedAt)
   const record = mine ? await readLocalProjectAsync(mine.id) : null

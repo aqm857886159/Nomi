@@ -126,9 +126,9 @@ export async function approvedUnknownResultCardJourney(input) {
     // board:UnknownResultCard/other-failures.red — real provider refusal remains a failure.
     await expect.poll(async () => (await nodes()).find(n => n.id === waiting.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success')
     const ordinary = (await nodes()).find(n => n.id === waiting.id)
-    proxy.setLimit(0)
     await canvas(ordinary.id)
     const target = page.locator(`[data-node-id="${ordinary.id}"][data-kind]`)
+    proxy.rateLimitNextImages()
     await page.locator('[data-composer-host="canvas"] [data-bar-segment="generate"]').click()
     await confirmLockExitSpend(page, report, { shot, until: async () => (await nodes()).find(n => n.id === ordinary.id)?.status === 'error' })
     await expect.poll(async () => (await nodes()).find(n => n.id === ordinary.id)?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('error')
@@ -142,6 +142,7 @@ export async function approvedUnknownResultCardJourney(input) {
       uiTextWith(locale, 'generationCommon.batchPlan.failed', { count: 1, tail: '' }),
       uiTextWith(locale, 'generationCommon.batchPlan.openRunsSkipped', { count: 1 }),
     ].join(' · ')
+    proxy.rateLimitNextImages() // Only the failed shot resubmits. The open run must be skipped.
     const noticeStartedAt = Date.now()
     assert.equal(await page.evaluate(ids => window.__nomiRunGroupGenerate(ids), [unknown.id, waiting.id]), 'started')
     // 同一家、同一个模型、同一个价已经批过一次的，这一批不再弹卡（11-13 拍板）；弹了就照常确认。
@@ -160,6 +161,7 @@ export async function approvedUnknownResultCardJourney(input) {
       },
     })
     assert.equal(report.noticeText, noticeText)
+    assert.deepEqual(proxy.records.slice(posts).map(r => r.rejected), [true, true])
     report.noticeVisibleMs = Date.now() - noticeStartedAt
     if (locale === 'zh-CN') await shot('NoticeStoryboard')
     report.checks.completed = true; return report

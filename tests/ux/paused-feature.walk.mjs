@@ -345,12 +345,18 @@ await scene('one-model', async ({ site, vendor, open }) => {
   await win.keyboard.press('Escape')
 
   site.reply = listOfModels()
-  await expect.poll(async () => {
+  // 每一圈：先等菜单真的开了再看名单，看完等它关上。点完立刻问「看得见吗」，菜单慢一拍就每圈都落空。
+  const menu = win.getByRole('listbox')
+  await expect(async () => {
     await bar.locator('[data-board="bar.model"]').click()
-    const back = await option('Paint One').isVisible()
-    await win.keyboard.press('Escape')
-    return back
-  }, { timeout: NEXT_ROUND, intervals: [1000] }).toBe(true)
+    try {
+      await expect(menu).toBeVisible()
+      await expect(option('Paint One')).toBeVisible({ timeout: 1000 })
+    } finally {
+      await win.keyboard.press('Escape')
+      await expect(menu).toBeHidden()
+    }
+  }).toPass({ timeout: NEXT_ROUND, intervals: [1000] })
   ok('名单改回来，没重开，那个模型又能选')
 })
 

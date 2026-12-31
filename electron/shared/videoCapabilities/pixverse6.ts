@@ -27,12 +27,12 @@ export const PIXVERSE_V6_ARCHETYPE: ModelArchetype = {
   transportTaskKind: "text_to_video",
   identifierPatterns: ["pixverse-v6"],
   sources: [{
-    url: "https://docs.apimart.ai/en/api-reference/videos/pixverse-v6/generation.md", checkedAt: "2026-11-07", vendorKey: "apimart",
+    url: "https://docs.apimart.ai/en/api-reference/videos/pixverse-v6/generation.md", checkedAt: "2026-12-30", vendorKey: "apimart",
     covers:
       "POST /v1/videos/generations，model `pixverse-v6`；resolution 360p|540p(默认)|720p|1080p；duration 1–15 整数(默认 5)，首尾帧过渡只收 5 或 8；" +
-      "size 比例 16:9(默认)|4:3|1:1|3:4|9:16|2:3|3:2|21:9，仅文生有效；audio 布尔(默认 false，开了更贵)；" +
-      "单图生 image_urls 只取第一张；首尾帧 first_frame_image + last_frame_image 必须成对；" +
-      "当前未暴露 img_references / extend_from_task_id / generate_multi_clip_switch / motion_mode / watermark / seed / negative_prompt（欠账，见 R5.1）。",
+      "size 比例 16:9(默认)|4:3|1:1|3:4|9:16|2:3|3:2|21:9，仅文生与多图融合有效；audio 布尔(默认 false，开了更贵)；" +
+      "单图生 image_urls 只取第一张；首尾帧 first_frame_image + last_frame_image 必须成对；多图融合 img_references 1–7 张；" +
+      "当前未暴露 extend_from_task_id / generate_multi_clip_switch / motion_mode / watermark / seed / negative_prompt（欠账，见 R5.1）。",
   }],
   modes: [
     {
@@ -51,6 +51,12 @@ export const PIXVERSE_V6_ARCHETYPE: ModelArchetype = {
         { kind: "last_frame", label: "尾帧", min: 1, max: 1, inputKey: "last_frame_image", asArray: false },
       ],
       params: [RESOLUTION, { key: "duration", label: "时长(秒)", type: "select", options: [{ value: 5, label: "5" }, { value: 8, label: "8" }], defaultValue: 5 }, AUDIO],
+    },
+    {
+      id: "reference", intent: "character", vendorTerm: "多图融合", hint: "融合 1–7 张参考图生成视频", promptRequired: true, transportTaskKind: "image_to_video",
+      fallbackAutoSelect: true,
+      slots: [{ kind: "image_ref", label: "参考图", min: 1, max: 7, inputKey: "img_references" }],
+      params: [{ key: "size", label: "比例", type: "select", options: opt(RATIOS), defaultValue: "16:9" }, RESOLUTION, DURATION, AUDIO],
     },
   ],
 };

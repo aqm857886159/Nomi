@@ -4,26 +4,25 @@ import type { ArchetypeReferenceSlotKind } from '../../../../../electron/shared/
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { nodeShotField, overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'
 import type { ModelOption } from '../../../../config/models'
+import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
+import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import type { PlanAnchor, PlanModelChoice, PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import {
   collectShotFrameBindings,
   frameImagePlanFromSource,
-  hasOpeningGeneratedFrame,
   openingFramePlanOrDraft,
   shotFrameById,
   type FrameImagePlan,
 } from '../../../../../electron/shared/storyboard/shotFrames'
 import { visualAnchorKindOfPlan } from '../../../../../electron/shared/visualAnchorKind'
 import {
-  resolveShotFramesForModel,
   resolveShotModeFromInputs,
   type ResolvedShotFrameDisplay,
 } from '../../../../../electron/shared/storyboard/shotFrameResolver'
-import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
-import { firstFrameEdgeSlot } from '../../../generationCanvas/runner/referenceSlots'
-import { bindingsOf, type ReferenceBindingMap } from './shotReferenceSlots'
+import { placedInSlot, placeShotInputs } from '../../../../../electron/shared/storyboard/shotInputPlacement'
+import { bindingsOf } from './shotReferenceSlots'
 
 /**
  * 分镜行的**纯 derive 层**（v5 表形态）：画面格红态与参考区三形态都从「该行模型的档案 mode」
@@ -124,86 +123,19 @@ export function referencedVisualAnchors(shot: PlanShot, anchors: readonly PlanAn
 }
 
 /**
- * 这一镜「计划中的首帧」在生成时落进本模式的哪个槽；没开首帧 / 图片镜 / 本模式收不下 → null。
- *
- * 开了首帧的视频镜落画布是「首帧图节点 —first_frame 边→ 视频节点」（storyboardPlan.buildShotRowNodes），
- * 所以这里问的就是「一条首帧边落哪个槽」——判据归 `firstFrameEdgeSlot`（画布参考槽显示与容量判断同一条），
- * 不在分镜侧再写一份。首帧槽优先，没有就是 image_ref[0]（APIMart Seedance 2.0、Kling、Wan 的图生视频）。
- */
-export function plannedFirstFrameSlot(
-  mode: ArchetypeMode | null | undefined,
-  shot: PlanShot,
-): ArchetypeReferenceSlot | null {
-  if (!mode || !hasOpeningGeneratedFrame(shot)) return null
-  return firstFrameEdgeSlot(mode.slots)
-}
-
-/** 除绑定之外，生成时还会往槽里放东西的两条来源。 */
-type RequiredSlotCredits = {
-  /** 计划首帧落的槽（`plannedFirstFrameSlot`）；无 → null。 */
-  plannedFirstFrame: ArchetypeReferenceSlot | null
-}
-
-/**
  * **缺必填参考**的槽——行状态（画面格「缺X参考」、批量排除、场组头计数）与参考列红态的**唯一判定**。
- * 判据只有一条：**按声明算** —— `min` 是唯一的必填信号，已绑定或生成时会供给的来源不足才缺。
- * - 计划首帧记在它生成时真正落的那个槽上（`plannedFirstFrameSlot`）。单值槽（首帧）里它和已绑定的那张
- *   至多算一个来源；数组槽（image_ref）里两者都会发出去，相加；
- * - 无模型/无档案（默认模型）→ 无契约可判，恒 []。
- *
- * 修过两次：以前「非 image_ref 的必填槽无条件返回 true」（Seedance 首帧/首尾帧、Veo 首尾帧永远红）；
- * 之后又只把计划首帧记在 first_frame 槽上——只有 image_ref 的图生视频开了首帧也永远红、进不了批量，
- * 而那张首帧生成时照样发进了 image_ref（0.22.0 回归）。
+ * 判据只有一条：**按声明算** —— `min` 是唯一的必填信号；这次真会进这一格的（画面 + 参考，`placeShotInputs`，
+ * 和发出去的是同一次计算）不够数才缺。待生成的画面也算：它会先出好再送进来。
+ * 无模型/无档案（默认模型）→ 无契约可判，恒 []。
  */
-function missingRequiredSlotsOf(
-  mode: ArchetypeMode | null | undefined,
-  bindings: ReferenceBindingMap | undefined,
-  credits: RequiredSlotCredits,
-  frameSlotCounts?: Readonly<Record<string, number>>,
-): ArchetypeReferenceSlot[] {
-  if (!mode) return []
-  return mode.slots.filter((slot) => {
-    if (slot.min < 1) return false
-    const bound = bindingsOf(bindings, slot.kind).length
-    const fromFrames = frameSlotCounts?.[slot.kind] ?? 0
-    const planned = fromFrames > 0 ? fromFrames : (credits.plannedFirstFrame?.kind === slot.kind ? 1 : 0)
-    const own = slotAsArray(slot) ? bound + planned : Math.max(bound, planned)
-    return own < slot.min
-  })
-}
-
-function includedFrameSlotCredits(
-  mode: ArchetypeMode | null | undefined,
-  shot: PlanShot,
-): Record<string, number> | undefined {
-  if (!mode || shot.shotKind === 'image' || !(shot.frames && shot.frames.length > 0)) return undefined
-  const display = resolveShotFramesForModel(shot, { mode })
-  const included = display.items.filter((item) => item.included)
-  if (included.length === 0) return undefined
-  const counts: Record<string, number> = {}
-  const hasFirst = mode.slots.some((slot) => slot.kind === 'first_frame')
-  const hasLast = mode.slots.some((slot) => slot.kind === 'last_frame')
-  const hasImageRef = mode.slots.some((slot) => slot.kind === 'image_ref')
-  if (hasFirst || hasLast) {
-    const firstCount = included.some((item) => item.badge === 'first' || (item.badge !== 'last' && included.length >= 1)) ? 1 : 0
-    const lastCount = included.some((item) => item.badge === 'last') ? 1 : 0
-    if (hasFirst && firstCount > 0) counts.first_frame = firstCount
-    if (hasLast && lastCount > 0) counts.last_frame = lastCount
-  } else if (hasImageRef) {
-    counts.image_ref = included.length
-  }
-  return counts
-}
-
-/** 镜头行的那一份：绑定 = `shot.referenceBindings`，来源 = 计划首帧与已包含的多画面。锚不再单独记功——它要算，就得摆成绑定。 */
 export function missingRequiredSlots(
   mode: ArchetypeMode | null | undefined,
   shot: PlanShot,
   _anchors?: readonly PlanAnchor[],
 ): ArchetypeReferenceSlot[] {
-  return missingRequiredSlotsOf(mode, shot.referenceBindings, {
-    plannedFirstFrame: plannedFirstFrameSlot(mode, shot),
-  }, includedFrameSlotCredits(mode, shot))
+  if (!mode) return []
+  const placement = placeShotInputs(shot, mode)
+  return mode.slots.filter((slot) => placedInSlot(placement, slot.kind) < slot.min)
 }
 
 // 参考列的视图模型**不在这一层**：v6 改成「一个槽一个格」之后它由 `shotReferenceCells.ts` 拥有
@@ -228,8 +160,21 @@ export function modelChoiceOnNode(choice: PlanModelChoice, node: GenerationCanva
   return { modelKey, modelVendor, modeId, variantId: variantId ?? (typeof landed === 'string' && landed ? landed : undefined) }
 }
 
-/** 这一镜真会用的模型选择：没在画布上改过的字段认方案，改过的认画布。 */
+/**
+ * 这一镜真会用的模型选择：没在画布上改过的字段认方案，改过的认画布；
+ * 行上没选模型、已经落过画布的，就是那张节点上的模型（落画布时用的默认模型）。
+ */
 export function shotModelChoice(shot: PlanShot, node: GenerationCanvasNode | null | undefined): PlanModelChoice {
   const at = (field: keyof PlanModelChoice) => effectiveShotValue(shot, node, field) as string | undefined
-  return modelChoiceOnNode({ modelKey: at('modelKey'), modelVendor: at('modelVendor'), modeId: at('modeId'), variantId: at('variantId') }, node)
+  const chosen = { modelKey: at('modelKey'), modelVendor: at('modelVendor') }
+  const { modelKey, modelVendor } = chosen.modelKey ? chosen : (node?.meta ?? {}) as PlanModelChoice
+  return modelChoiceOnNode({ modelKey, modelVendor, modeId: at('modeId'), variantId: at('variantId') }, node)
+}
+
+/** 上面那个选择在清单里的那一项；还没落过画布、也没选模型的，是默认模型。 */
+export function shotModelOption(
+  options: readonly ModelOption[], shot: PlanShot, node: GenerationCanvasNode | null | undefined, defaultModel: ModelOption | null | undefined,
+): ModelOption | null {
+  const { modelKey, modelVendor } = shotModelChoice(shot, node)
+  return modelKey ? findModelOptionByIdentifier(options, modelKey, modelVendor, peekVendorPreferenceOrder()) : defaultModel ?? null
 }

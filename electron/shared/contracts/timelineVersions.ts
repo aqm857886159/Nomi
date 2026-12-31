@@ -20,7 +20,7 @@ const doneSchema = z.object({
 export const timelineVersionRowSchema = z.object({
   /** 这一版最后动的那一刻，ISO。 */
   at: z.string().datetime(),
-  /** 内容号：剪得一样的两版是同一个号，只留一份。 */
+  /** 留的那一刻算的内容号，拿来起文件名。认不认得出是同一版不看它：算法换过，照内容现算（src 的 timelineVersionContent.ts）。 */
   content: z.string().regex(/^[0-9a-f]{16}$/),
   /** 没有 = 说不准是谁剪的（开始留之前就有的那一份，或者更新的版本写的）。 */
   by: z.enum(['assistant', 'you']).optional().catch(undefined),
@@ -33,8 +33,8 @@ export const timelineVersionRowSchema = z.object({
 })
 
 export type TimelineVersionDone = z.infer<typeof doneSchema>
-/** 列表里的一行。id 就是文件名，读那一版时拿它要。 */
-export type TimelineVersionRow = Omit<z.infer<typeof timelineVersionRowSchema>, 'files'> & { id: string }
+/** 一份版本文件里，列表要写的那些。id 就是文件名，读那一版时拿它要。 */
+export type TimelineVersionRow = Omit<z.infer<typeof timelineVersionRowSchema>, 'files' | 'content'> & { id: string }
 /** 盘上的那一份，也是留的时候交过去的那一份。 */
 export type TimelineVersion = z.infer<typeof timelineVersionRowSchema> & { timeline: unknown }
 /** 列表：最近的在前。files = 所有版本一共用着哪些文件。 */
@@ -42,8 +42,8 @@ export type TimelineVersionList = { rows: TimelineVersionRow[]; files: string[] 
 export type TimelineVersionFailure = ProjectSaveFailure
 
 export type TimelineVersionsBridge = {
-  /** 留一版。剪得一样的已经留过就不再写（fresh=false），给回原来那一行。 */
-  keep: (projectId: string, version: TimelineVersion) => Promise<IpcResult<{ row: TimelineVersionRow; fresh: boolean }, TimelineVersionFailure>>
+  /** 留一版，给回它那一行。剪得一样的留没留过，由交过来的那一方先看好。 */
+  keep: (projectId: string, version: TimelineVersion) => Promise<IpcResult<TimelineVersionRow, TimelineVersionFailure>>
   /** 全部。有一份打不开（没权限、盘出错）就整个算没读到；坏了的那份跳过。 */
   list: (projectId: string) => Promise<IpcResult<TimelineVersionList, TimelineVersionFailure>>
   read: (projectId: string, id: string) => Promise<IpcResult<TimelineVersion, TimelineVersionFailure>>

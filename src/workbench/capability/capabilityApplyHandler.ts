@@ -28,7 +28,11 @@ import {
   withProjectAction,
   type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
-import { documentStateOnPage, getDocumentSessionPort } from '../project/documentSessionPort'
+import {
+  documentStateOnPage,
+  getDocumentSessionPort,
+  readCurrentDocumentSelection,
+} from '../project/documentSessionPort'
 import { savesEditsToProject } from '../project/workbenchProjectSession'
 import { bindDocumentWrite } from '../../../electron/shared/agentCapabilities/documentWrite'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
@@ -50,9 +54,11 @@ import { handOverShotsOp } from './productionHandOverShotsOp'
 import { AREA_EDIT_OP, AREA_EDIT_WITHDRAW_OP } from '../../../electron/shared/agentCapabilities/areaEdit'
 import { editAreaForAgent, withdrawAreaEdit } from '../generationCanvas/regionEdit/regionEditForAgent'
 import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdrawnNotice } from '../../../electron/shared/contracts/canvasHandOver'
-import { settleWithdrawnShots } from '../generationCanvas/runner/generationQueueStore'
+import { settleWithdrawnShots } from '../generationCanvas/runner/withdrawnShots'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
 import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskActions'
+import { STORYBOARD_CARDS_OP } from '../../../electron/shared/storyboardRunFacts'
+import { readStoryboardCards } from '../creation/storyboard/storyboardCards'
 import { arrangeAgentStoryboardDesign, extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
 import { readAgentPricedOverview, withStoryboardRowCosts } from '../creation/storyboard/exec/storyboardReceiptCosts'
 import { spendModelLine } from './spendCardModelLine'
@@ -429,6 +435,19 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
 
   // 点名了项目的操作只在它就是打开着的那个项目时才办，默认拒；放行的两份名单和理由都在 capabilityProjectBinding。
   assertWindowServesProject(op, projectId, activeId)
+  if (op === 'document.read') {
+    if (!projectId || !loaded || data.scope !== 'selection') return null
+    if (data.documentId !== undefined && typeof data.documentId !== 'string') return null
+
+    try {
+      return readCurrentDocumentSelection(data.documentId)
+    } catch (error) {
+      if (error instanceof SurfacePortWireError && error.code === 'document_position_unavailable') {
+        return null
+      }
+      throw error
+    }
+  }
   let planner: Pick<Parameters<typeof runStoryboardPlanner>[0], 'snapshot' | 'featureKey'> | undefined
   if (op === 'production.plan-storyboard') {
     const snapshot = captureCanvasReadResult({
@@ -454,6 +473,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (op === AREA_EDIT_OP) return editAreaForAgent(data)
   if (op === AREA_EDIT_WITHDRAW_OP) return withdrawAreaEdit(data)
   if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
+  if (op === STORYBOARD_CARDS_OP) return readStoryboardCards(data)
   if (op === 'storyboard.read-design') return readAgentStoryboardDesign(data)
   if (op === 'storyboard.read-priced') return readAgentPricedOverview({ ...(typeof data.documentId === 'string' ? { documentId: data.documentId } : {}) })
   if (op === 'storyboard.upsert-design') return withStoryboardRowCosts(data, upsertAgentStoryboardDesign(data))

@@ -1,5 +1,10 @@
 import { modelHandleOf } from "./modelHandle";
-import { archetypeChoiceInMeta } from "../modelArchetypes";
+import {
+  archetypeChoiceInMeta,
+  resolveArchetypeVariant,
+  resolveModelArchetype,
+  variantRecordedInMeta,
+} from "../modelArchetypes";
 import { currentModelAddress } from "../modelRetirement";
 import { z } from "zod";
 import { boxedAreaSchema } from "./areaEdit";
@@ -16,7 +21,7 @@ import { canvasReadShotTableSchema, projectShotTableForAgent } from "./canvasRea
 const URI_SCHEME_RESULT_ID = /^[a-z][a-z0-9+.-]*:/i;
 const trimmedNonEmptyStringSchema = z.string().trim().min(1);
 const opaqueResultIdSchema = trimmedNonEmptyStringSchema.refine((id) => !URI_SCHEME_RESULT_ID.test(id), {
-  message: "Result identity must be opaque",
+  error: "Result identity must be opaque",
 });
 
 /** 文本节点正文给 Agent 的上限（字符）。 */
@@ -29,11 +34,10 @@ export function projectCanvasBody(body: string) {
 }
 
 const canvasReadPositionSchema = z
-  .object({
-    x: z.number().finite(),
-    y: z.number().finite(),
-  })
-  .strict();
+  .strictObject({
+    x: z.number(),
+    y: z.number(),
+  });
 
 function isNonnegativeSafeInteger(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
@@ -41,7 +45,7 @@ function isNonnegativeSafeInteger(value: unknown): value is number {
 
 const nonnegativeSafeIntegerSchema = z
   .number()
-  .refine(isNonnegativeSafeInteger, { message: "Sequence number must be a nonnegative safe integer" });
+  .refine(isNonnegativeSafeInteger, { error: "Sequence number must be a nonnegative safe integer" });
 
 /** Shared persisted-domain vocabulary; canvas read and write boundaries consume this same list. */
 export const CANVAS_NODE_KINDS = Object.freeze([
@@ -53,7 +57,7 @@ export const CANVAS_EDGE_MODES = Object.freeze([
 ] as const);
 
 const canvasReadNodeSchema = z
-  .object({
+  .strictObject({
     id: trimmedNonEmptyStringSchema,
     kind: trimmedNonEmptyStringSchema,
     title: z.string(),
@@ -92,45 +96,43 @@ const canvasReadNodeSchema = z
      * 这里只放一行能装下的东西——整张画布共用一份摘要预算，不让一个预演挤掉别的节点。
      */
     director: z
-      .object({
+      .strictObject({
         manualStage: z.literal(true).optional(),
         revision: trimmedNonEmptyStringSchema.optional(),
         shots: z.array(z.string()).max(64).optional(),
         actors: z.array(z.string()).max(64).optional(),
         setPieces: z.array(z.string()).max(64).optional(),
-        issueCount: z.number().int().nonnegative().optional(),
+        issueCount: z.int().nonnegative().optional(),
         handAdjusted: z.literal(true).optional(),
         preview: z.enum(DIRECTOR_PREVIEW_STATUSES).optional(),
         previewTargetNodeId: trimmedNonEmptyStringSchema.optional(),
         /** 预演就绪后在项目素材库里的 id（`add_shots` 的 references 收它）。 */
         previewAssetId: trimmedNonEmptyStringSchema.optional(),
       })
-      .strict()
       .optional(),
     model: trimmedNonEmptyStringSchema.optional(),
     variantId: trimmedNonEmptyStringSchema.optional(),
+    /** 没人给这张卡点过档：`variantId` 是发出去时会用的默认档，卡上没存它。 */
+    variantByDefault: z.literal(true).optional(),
     modeId: trimmedNonEmptyStringSchema.optional(),
-  })
-  .strict();
+  });
 
 const canvasReadEdgeSchema = z
-  .object({
+  .strictObject({
     id: trimmedNonEmptyStringSchema,
     source: trimmedNonEmptyStringSchema,
     target: trimmedNonEmptyStringSchema,
     mode: z.string(),
     order: nonnegativeSafeIntegerSchema.optional(),
-  })
-  .strict();
+  });
 
 const canvasReadGroupSchema = z
-  .object({
+  .strictObject({
     id: trimmedNonEmptyStringSchema,
     name: z.string(),
     nodeIds: z.array(trimmedNonEmptyStringSchema),
     collapsed: z.boolean(),
-  })
-  .strict();
+  });
 
 function duplicateIndexes(values: readonly string[]): number[] {
   const seen = new Set<string>();
@@ -142,17 +144,16 @@ function duplicateIndexes(values: readonly string[]): number[] {
   return duplicates;
 }
 
-export const canvasReadSemanticInputSchema = z.object({}).strict();
+export const canvasReadSemanticInputSchema = z.strictObject({});
 
 export const canvasReadResultSchema = z
-  .object({
+  .strictObject({
     nodes: z.array(canvasReadNodeSchema),
     edges: z.array(canvasReadEdgeSchema),
     groups: z.array(canvasReadGroupSchema),
     selectedNodeIds: z.array(trimmedNonEmptyStringSchema),
     truncated: z.boolean().optional(),
   })
-  .strict()
   .superRefine((result, context) => {
     for (const index of duplicateIndexes(result.nodes.map((node) => node.id))) {
       context.addIssue({ code: "custom", message: "Node ID must be unique", path: ["nodes", index, "id"] });
@@ -278,11 +279,24 @@ function projectNodeModel(meta: UnknownRecord | undefined) {
   const vendor = nonEmptyString(meta?.modelVendor) ?? nonEmptyString(meta?.vendor);
   const { modeId, variantId } = archetypeChoiceInMeta(meta);
   const address = currentModelAddress({ modelKey, vendorKey: vendor ?? "" }, modeId);
+  // 卡上没存档 = 用默认那一档；回答「这镜用什么档」问发送时问的同一个主人。
+  const byDefault = variantId ? undefined : defaultVariantId(meta, address.modelKey, address.vendorKey);
   return {
     model: modelHandleOf({ modelId: address.modelKey, vendor: address.vendorKey || null }),
     ...(variantId ? { variantId } : {}),
+    ...(byDefault ? { variantId: byDefault, variantByDefault: true as const } : {}),
     ...(modeId ? { modeId } : {}),
   };
+}
+
+function defaultVariantId(meta: UnknownRecord | undefined, modelKey: string, vendorKey: string): string | undefined {
+  const storedId = archetypeChoiceInMeta(meta).id;
+  const variant = variantRecordedInMeta(meta, modelKey);
+  const archetype = resolveModelArchetype(
+    { modelKey, vendorKey, meta: storedId ? { archetypeId: storedId } : undefined },
+    { variant },
+  );
+  return archetype ? resolveArchetypeVariant(archetype, variant(archetype))?.id : undefined;
 }
 
 function namesOf(value: unknown, key: "id"): string[] {

@@ -109,13 +109,6 @@ export function builtinExchangeRatePair(locale: string): string {
   return `${oneUsd} ≈ ${cny}`
 }
 
-/** 多镜确认卡的整批小计与整批上限：经唯一货币格式器输出符号（整数省去 `.00`，非整保留两位）。 */
-export function formatBatchMoneyAmount(locale: string, currency: string, amount: number): string {
-  return formatMoney(locale, currency, amount, {
-    maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-  })
-}
-
 function rawAmountForUnit(quote: VendorPriceQuoteAmount, locale: string, unit: SendCostUnit): string {
   if (quote.unit === 'credits') return formatCreditValue(quote.credits, locale)
   const effectiveUnit = resolveSendCostUnit(quote, unit)
@@ -236,6 +229,20 @@ function amountText(quote: VendorPriceQuoteAmount, locale: string, unit: SendCos
   const value = rawAmountForUnit(quote, locale, effectiveUnit)
   if (quote.unit === 'credits') return t('generationCommon.composer.sendCost.creditsPill', { value })
   return effectiveUnit === 'credits' ? t('generationCommon.composer.sendCost.amount.credits', { value }) : value
+}
+
+/**
+ * 开拍前几张确认卡上的数：每镜、定妆照、合计、上限都是目录里填的价，单位是点数。
+ * 授权单上那个 `CNY` 是核对额度用的标签，不是这个数的单位，不拿来印。
+ */
+export function approvalPointsText(points: number, locale: string, t: PriceTranslate): string {
+  return amountText({ unit: 'credits', credits: points }, locale, 'credits', t)
+}
+
+/** 只缩短浮框上的约数。上限、下限沿用完整印法，描述、回执与确认按钮也不改。 */
+export function composerEstimateText(price: VendorPriceQuote | VendorPriceRough, locale: string, unit: SendCostUnit, t: PriceTranslate): string | undefined {
+  if (price.kind !== 'rough' && AMOUNT_KEYS[price.kind] !== AMOUNT_KEYS.estimate) return undefined
+  return t('generationCommon.composerB3.estimate', { amount: amountText(price, locale, unit, t) })
 }
 
 /** 只给人看的合计：粗估也当约价加进来。要不要点头、名额扣多少仍认 `sumPricesByUnit`，那里粗估不算数。 */

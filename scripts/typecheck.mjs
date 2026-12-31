@@ -6,24 +6,29 @@
 // 而且两个都在编译同一批 src 文件。
 //
 // app、CommonJS 主进程、NodeNext 岛、浏览器夹具和两类测试对 module / moduleResolution / types 的要求不同。
-// 一个入口调度五份检查，check:test-types 并发运行两类测试工程，也能单独用 pnpm run check:test-types 重跑。
+// 一个入口调度五份检查，check:test-types 并发检查两类测试工程，任一工程报错即失败，也能单独用 pnpm run check:test-types 重跑。
 // 六个工程都只查类型。dist-electron 仍由 build-electron.mjs 使用兼容版编译器生成。
 import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-import { TYPECHECK_PROJECTS } from './lib/typecheckProjects.mjs'
+import { TEST_TYPES_JOB, TYPECHECK_PROJECTS, TYPECHECK_STARTED } from './lib/typecheckProjects.mjs'
 import { tscCommand } from './lib/tsc-run.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
+const APP_JOB = Object.freeze({ name: 'tsc app', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.app], projects: Object.freeze([TYPECHECK_PROJECTS.app]) })
+
 /** 五份检查。顺序只影响输出顺序；少一份就是静默少查一块，scripts/typecheck.node-test.mjs 钉死名单。 */
 export const TYPECHECK_JOBS = Object.freeze([
-  Object.freeze({ name: 'tsc app', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.app], projects: Object.freeze([TYPECHECK_PROJECTS.app]) }),
+  APP_JOB,
   Object.freeze({ name: 'tsc electron', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.electron], projects: Object.freeze([TYPECHECK_PROJECTS.electron]) }),
   Object.freeze({ name: 'tsc electron-pi', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.electronPi, '--noEmit'], projects: Object.freeze([TYPECHECK_PROJECTS.electronPi]) }),
   Object.freeze({ name: 'tsc fixtures', kind: 'tsc', args: ['-p', TYPECHECK_PROJECTS.fixtures], projects: Object.freeze([TYPECHECK_PROJECTS.fixtures]) }),
-  Object.freeze({ name: 'check:test-types', kind: 'script', script: 'scripts/check-test-types.mjs', projects: Object.freeze([TYPECHECK_PROJECTS.test, TYPECHECK_PROJECTS.nativeTest]) }),
+  TEST_TYPES_JOB,
 ])
 
 /**
@@ -69,8 +74,33 @@ export async function runTypecheckJobs(jobs, { run = spawnJob, now = Date.now } 
   }
 }
 
+// 同一账号的工作树共用一个 SQLite 写锁，不依赖仓库盘符、临时目录或 PID 文件。
+// 仅在独立的 typecheck 进程里等待，钩子仍可调度其他任务。进程异常退出时系统归还文件锁。
+export async function withTypecheckSlot(run, { dir = path.join(os.homedir(), '.cache', 'nomi'), timeout = 600_000 } = {}) {
+  fs.mkdirSync(dir, { recursive: true })
+  const lock = new DatabaseSync(path.join(dir, 'typecheck.sqlite'), { timeout })
+  try {
+    lock.exec('BEGIN IMMEDIATE')
+    return await run()
+  } finally {
+    lock.close()
+  }
+}
+
+// 只有钩子通过 IPC 调用的草稿快检可缩小范围。手动和 CI 的 typecheck 始终保留五份。
+export function typecheckJobs(argv, hasIpc) {
+  if (!hasIpc) return TYPECHECK_JOBS
+  const jobs = []
+  if (argv.includes('--draft-app')) jobs.push(APP_JOB)
+  if (argv.includes('--draft-tests')) jobs.push(TEST_TYPES_JOB)
+  return jobs.length ? jobs : TYPECHECK_JOBS
+}
+
 async function main() {
-  const { results, failed, wallMs, sumMs } = await runTypecheckJobs(TYPECHECK_JOBS)
+  const { results, failed, wallMs, sumMs } = await withTypecheckSlot(() => {
+    process.send?.(TYPECHECK_STARTED)
+    return runTypecheckJobs(typecheckJobs(process.argv, Boolean(process.send)))
+  })
   for (const result of results) {
     const mark = result.code === 0 ? '✅' : '✖'
     console.log(`${mark} ${result.name}（${(result.ms / 1000).toFixed(1)}s）`)

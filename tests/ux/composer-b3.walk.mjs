@@ -588,10 +588,9 @@ try {
             if (/params|menu/.test(id)) await page.screenshot({ path: out, clip: { x: 0, y: 0, width: 900, height: 720 }, animations: 'disabled' })
             else await page.locator(`[data-design-lab-shot="${id}"]`).screenshot({ path: out, animations: 'disabled' })
           }
-          // 底栏任何字都不许截，模型名也一样：一行放不下就整组折行，不省略（2026-12-20 D-1220-bar-wrap-full-name，
-          // 替掉 2026-11-12「退到只剩时长再省略模型名」那一步）。
+          // 底栏的字不许截；只有模型名太长时可以省略，悬停给全名（设计系统「会被数据撑开的地方」第 4 条）。
           const clipped = await page.evaluate(() => [...document.querySelectorAll('.generation-canvas-v2-node__composer [data-node-composer-footer] *')]
-            .filter((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)
+            .filter((el) => !document.querySelector('[data-node-composer-footer] [data-bar-segment="model-params"] button[aria-haspopup="listbox"]')?.contains(el) && getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)
             .map((el) => el.textContent?.trim()))
           check(`board:ComposerB3/bar.no-truncation.${id}.${lang}.${scheme}`, !clipped.length, JSON.stringify(clipped))
           // ⑩（用户 10-22 拍板）：参考行格下的字（首帧 / 尾帧 / 未用到）互不重叠——英文「Last frame」「Unused」最长。

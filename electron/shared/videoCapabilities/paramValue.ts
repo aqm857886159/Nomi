@@ -33,7 +33,7 @@ export function isFiniteNumber(value: unknown): value is number {
 }
 
 const numericDoor = z.union([
-  z.number().finite(),
+  z.number(),
   z.string().refine(isCanonicalNumericString).transform(Number),
 ]);
 

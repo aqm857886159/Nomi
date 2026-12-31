@@ -1,7 +1,5 @@
 // 预览舞台尺寸计算(纯函数,从 TimelinePreview 拆出——巨壳门岗:该组件已达 800 行硬上限)。
-// 按容器尺寸 + 画幅比例 contain 适配出舞台像素宽高,带最大宽度上限。
-
-const PREVIEW_MAX_STAGE_WIDTH = 1040
+// 按容器尺寸 + 画幅比例 contain 适配舞台；只有调用方指定时才限制最大宽度。
 
 export function fitPreviewStageSize(params: {
   containerWidth: number
@@ -14,7 +12,7 @@ export function fitPreviewStageSize(params: {
   const containerHeight = Math.max(0, Number(params.containerHeight) || 0)
   const ratioWidth = Math.max(1, Number(params.ratioWidth) || 1)
   const ratioHeight = Math.max(1, Number(params.ratioHeight) || 1)
-  const maxWidth = Math.max(1, Number(params.maxWidth) || PREVIEW_MAX_STAGE_WIDTH)
+  const maxWidth = Math.max(1, Number(params.maxWidth) || containerWidth)
   if (containerWidth <= 0 || containerHeight <= 0) {
     return { width: 0, height: 0 }
   }

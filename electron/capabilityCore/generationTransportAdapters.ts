@@ -28,7 +28,8 @@ import { spendDecisionByPolicy, type SpendDecisionByPolicy } from "../shared/age
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { POLICY_SETTLEMENT_TIMEOUT_MS, type CanvasHandOver } from "./canvasHandOver";
 import type { GenerationInvocationContext } from "../shared/agentCapabilities/generationInvocationContext";
-import { shotDurationSeconds } from "./mcpGenerationVideoResolve";
+import { StoryboardRunsUnavailableError } from "./storyboardRuns";
+import { shotCandidateFactsOf, type ShotCandidateFacts } from "./generationShotCandidateFacts";
 
 /**
  * Main-process transport for the semantic generation vocabulary.
@@ -53,20 +54,13 @@ export type PiGenerationTransportAdapter = Readonly<{
   /**
    * 宿主内部、只读：这份草稿每一镜的**候选**带了哪些参考素材（shotId → assetId[]）、要生成多长（shotId → 秒，
    * 按候选参数的唯一 owner shotDurationSeconds 读；没声明就不出现）。同一次 read 读出，两样事实不会来自两版草稿。
-   * 3D-BOX 出卡前预检用它核对「就绪的预演进没进真正付费的那份载荷、和它是不是一样长」。读不到 → 抛，调用方 fail-closed（不出卡）。
+   * 3D-BOX 出卡前预检用它核对「就绪的预演进没进真正付费的那份载荷、和它是不是一样长」。没有草稿（分镜只在文稿里）→ 空；
+   * 别的读失败 → 抛，调用方 fail-closed（不出卡）。
    */
   readShotCandidateFacts?(operationId: string): Promise<ShotCandidateFacts>;
-  /** 宿主内部、只读：停它是不是一样都收不回了（`stopHasNothingToRecall`）。读不到 → false，照旧弹确认卡。 */
-  stopHasNothingToRecall?(operationId: string): boolean;
+  /** 宿主内部、只读：停它是不是一样都收不回了。画布草稿看它的账本（`stopHasNothingToRecall`），文稿分镜和画布单镜问 `storyboardRuns`。读不到 → false，照旧弹确认卡。 */
+  stopHasNothingToRecall?(operationId: string, signal: AbortSignal): Promise<boolean>;
   dispose(): void;
-}>;
-
-type ReadCandidate = { references?: ReadonlyArray<{ assetId?: unknown }>; parameters?: Record<string, unknown> };
-
-/** 出卡前预检读的每一镜候选事实（键 "" = 单镜草稿那一镜）。 */
-export type ShotCandidateFacts = Readonly<{
-  references: Readonly<Record<string, readonly string[]>>;
-  durationSeconds: Readonly<Record<string, number>>;
 }>;
 
 type GenerationLeaseFactory = (binding: ProjectBinding) => ProjectLeaseV2 | Promise<ProjectLeaseV2>;
@@ -148,6 +142,7 @@ function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }
     fallbackCode: 'generation_execution_failed',
     classify: (value) => productionTaskAbsenceCode(value)
       ? 'generation_operation_not_found'
+      : value instanceof StoryboardRunsUnavailableError ? 'generation_state_unreadable'
       : value instanceof GenerationProviderCapabilityError || value instanceof GenerationProviderObservationError
         ? 'generation_provider_unavailable'
         : value instanceof ProductionGenerationAuthorizationError || value instanceof GenerationRuntimeBindingError
@@ -189,20 +184,20 @@ function refusalProblem(value: unknown): GenerationProblem {
 // Keeping a second method table once dropped valid create and patch fields.
 const operations = new Map<string, GenerationMethodName>();
 const capabilityFor = new Map<string, string>([[GENERATION_METHODS.start, "start"]]);
-const legacySchemas = new Map<string, z.ZodTypeAny>();
-const byId = z.object({ operationId: z.string().trim().min(1) }).strict();
+const legacySchemas = new Map<string, z.ZodObject>();
+const byId = z.strictObject({ operationId: z.string().trim().min(1) });
 for (const branch of [...generationPlanInputSchema.options, ...generationStatusInputSchema.options]) {
   const operation = branch.shape.operation.value;
   const method = GENERATION_METHODS[operation];
   if (!method) throw new Error(`generation schema has no method for "${operation}"`);
   operations.set(operation, method);
   capabilityFor.set(method, operation === "patch" ? "plan" : operation);
-  const schema: z.AnyZodObject = branch;
+  const schema: z.ZodObject = branch;
   if (operation !== "read" && operation !== "cancel") legacySchemas.set(method, schema.omit({ operation: true }));
 }
 
 /** @internal 只给测试用 */
-export function legacyMethodSchema(toolName: string): z.ZodTypeAny {
+export function legacyMethodSchema(toolName: string): z.ZodObject {
   return legacySchemas.get(toolName) ?? byId;
 }
 
@@ -639,33 +634,18 @@ export function createPiGenerationTransportAdapter(
     async readShotCandidateFacts(operationIdToRead) {
       if (disposed) throw new Error("surface_port_unavailable");
       const signal = new AbortController().signal;
-      const read = await plan("read", { operationId: operationIdToRead }, await lease(signal), signal) as {
-        operation?: {
-          candidate?: ReadCandidate;
-          shots?: ReadonlyArray<{ shotId?: unknown; candidate?: ReadCandidate }>;
-        };
-      };
-      const operation = read?.operation;
-      if (!operation) throw new Error("generation_operation_not_found");
-      const assetIdsOf = (references: ReadonlyArray<{ assetId?: unknown } | undefined> | undefined) =>
-        (references ?? []).flatMap((reference) => typeof reference?.assetId === "string" ? [reference.assetId] : []);
-      // 单镜草稿没有 shots 数组，参考在 operation.candidate 上：按「一镜」处理，键 "" = 没有镜头 id 的那一镜。
-      const entries: Array<[string, ReadCandidate | undefined]> = Array.isArray(operation.shots)
-        ? operation.shots.flatMap((shot) => typeof shot.shotId === "string" ? [[shot.shotId, shot.candidate] as [string, ReadCandidate | undefined]] : [])
-        : [["", operation.candidate]];
-      const durationSeconds: Record<string, number> = {};
-      for (const [shotId, shotCandidate] of entries) {
-        const seconds = shotCandidate ? shotDurationSeconds({ parameters: shotCandidate.parameters ?? {} } as never) : undefined;
-        if (typeof seconds === "number" && seconds > 0) durationSeconds[shotId] = seconds;
-      }
-      return { references: Object.fromEntries(entries.map(([shotId, shotCandidate]) => [shotId, assetIdsOf(shotCandidate?.references)])), durationSeconds };
+      return shotCandidateFactsOf(async () => plan("read", { operationId: operationIdToRead }, await lease(signal), signal));
     },
-    stopHasNothingToRecall(operationIdToStop) {
-      if (disposed || !deps.readRun) return false;
-      const read = (runId: string) => deps.readRun!(binding.projectId, runId);
+    async stopHasNothingToRecall(operationIdToStop, signal) {
+      if (disposed) return false;
+      const read = (runId: string) => deps.readRun?.(binding.projectId, runId);
       try {
         const run = read(operationIdToStop);
-        return run !== undefined && stopHasNothingToRecall(run, read);
+        if (run && stopHasNothingToRecall(run, read)) return true;
+      } catch { /* 他自己写的分镜在草稿账本里没有，下面问它的主人 */ }
+      try {
+        const answer = await plan("recallable", { operationId: operationIdToStop }, await lease(signal), signal);
+        return (answer as { recallable?: boolean }).recallable === false;
       } catch {
         return false;
       }

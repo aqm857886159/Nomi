@@ -63,7 +63,7 @@ function snapshot(folder: string): Record<string, { bytes: string; mtime: string
  * 用来在测试里模拟 0.25.1 打开项目、剥掉不认识的新字段、改另一镜再按 0.25.1 `workspaceManifest.replace`
  * （`{ ...mainRawBaseline, ...nextRaw }`）写盘。
  */
-const v0251RefBindingsSchema = z.record(z.array(z.object({
+const v0251RefBindingsSchema = z.record(z.string(), z.array(z.object({
   url: z.string().min(1),
   name: z.string().optional(),
   sourceNodeId: z.string().min(1).optional(),
@@ -85,20 +85,20 @@ const v0251PlanShotSchema = z.object({
   modelKey: z.string().optional(),
   modelVendor: z.string().optional(),
   modeId: z.string().optional(),
-  params: z.record(z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
   variationType: z.enum(['large', 'medium', 'small']).optional(),
   camIdx: z.number().int().min(0).optional(),
   ffDesc: z.string().optional(),
   lfDesc: z.string().optional(),
   motionDesc: z.string().optional(),
-  continuity: z.union([z.string(), z.number().finite(), z.record(z.unknown())]).optional(),
+  continuity: z.union([z.string(), z.number().finite(), z.record(z.string(), z.unknown())]).optional(),
   keyframe: z.object({
     enabled: z.boolean().optional(),
     prompt: z.string().optional(),
     modelKey: z.string().optional(),
     modelVendor: z.string().optional(),
     modeId: z.string().optional(),
-    params: z.record(z.unknown()).optional(),
+    params: z.record(z.string(), z.unknown()).optional(),
   }).optional(),
 })
 

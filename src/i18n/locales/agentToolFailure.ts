@@ -1,3 +1,5 @@
+import { enGenerationCommon, zhGenerationCommon } from './generationCommon'
+
 // Agent 工具失败码 → 用户读到的那句话（C5，2026-09-18）。
 //
 // 为什么要这张表：失败正文由主进程的 `renderLaneToolFailure` 拼成**英文散文**给模型读
@@ -25,6 +27,7 @@ export const zhAgentToolFailure = {
   generation_cancelled: '已停下',
   generation_not_started: '这一步没成，Nomi 没有开始生成。',
   generation_provider_unavailable: '当前生成服务无法执行这一步。请检查服务设置，并先核对已有任务。',
+  generation_state_unreadable: '现在读不到这份分镜有没有在生成。已经发出去的会照常出片，可以在「任务」里看和停。',
   // ── 传输：端口身份那一族 ──
   surface_port_stale: '刚才那一步针对的位置已经变了，没有执行。回到那个页面再让它做一次。',
   surface_port_suspended: '那个页面现在不接受改动，先把它打开再让它做。',
@@ -39,6 +42,7 @@ export const zhAgentToolFailure = {
   capability_target_stale: '它针对的那个对象已经变了，这一步没有执行。',
   capability_unsupported: '这件事在当前页面做不了，它会换一种做法。要做的话，到对应的页面再说一次。',
   media_not_found: '素材库里没有它要找的这份素材。告诉它素材叫什么名字，再让它找。',
+  document_read_only: zhGenerationCommon.textDocument.unread,
   document_position_unavailable: '找不到文稿里的选区或光标位置。请在创作页选中文字或放好光标，再发送请求。',
   capability_receipt_unresolved: '这一步不确定做成了没有。先看一眼改动在不在，再决定要不要让它重做。',
   capability_invocation_unverified: '这次调用没通过校验，什么都没改。',
@@ -109,6 +113,7 @@ export const enAgentToolFailure = {
   generation_cancelled: 'Stopped',
   generation_not_started: 'That did not go through. Nomi has not started generating.',
   generation_provider_unavailable: 'The generation service cannot perform this action. Check its settings and reconcile existing tasks first.',
+  generation_state_unreadable: 'Cannot tell right now whether this storyboard is generating. Shots already sent will finish. You can see and stop them in Tasks.',
   surface_port_stale: 'What that step targeted has changed, so nothing ran. Go back to that page and ask again.',
   surface_port_suspended: 'That page is not accepting changes right now. Open it, then ask again.',
   surface_port_unavailable: 'The page it needs to change is not open. Open it, then ask again.',
@@ -121,6 +126,7 @@ export const enAgentToolFailure = {
   capability_target_stale: 'What it targeted has changed, so the step did not run.',
   capability_unsupported: 'That cannot be done on the current page; it will try another way. To do it, ask again from the page it belongs to.',
   media_not_found: 'The media library does not have what it looked for. Tell it what the media is called, then ask again.',
+  document_read_only: enGenerationCommon.textDocument.unread,
   document_position_unavailable: 'The requested selection or cursor is unavailable. Select the text or place the cursor on the creation page, then send a new request.',
   capability_receipt_unresolved: 'Not sure whether that step went through. Check whether the change is there before asking it to redo it.',
   capability_invocation_unverified: 'That call failed verification. Nothing was changed.',

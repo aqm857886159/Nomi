@@ -1,4 +1,5 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
+import type { MeasuredReference } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { sortEdgesByOrder } from '../model/graphOps'
 import { archetypeForNode, referenceAssetKindForNode } from '../agent/referenceEdgeCapability'
 import { validateEdgeKinds } from '../../../../electron/shared/canvas/edgeAdmission'
@@ -10,6 +11,7 @@ import { resolveIndexedParameterReferenceAssignments } from '../model/parameterR
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import { nodeReferenceArm } from './nodeReferenceLayout'
+import { awaitedFrameToken } from '../../../../electron/shared/canvas/approvedRequest'
 
 export type ResolvedGenerationReferences = {
   /** Live parameter-specific inputs. null reserves a pending edge without reviving stale uploaded values. */
@@ -21,6 +23,7 @@ export type ResolvedGenerationReferences = {
    *  槽——B4 修：此前视频源 URL 漏进 referenceImages 当图片/首帧发，且 video_ref 槽只收 meta 上传。 */
   referenceVideos: string[]
   referenceAudios: string[]
+  referenceDurations?: ReadonlyMap<string, MeasuredReference | null>
   /** 手填方式同时有源视频和参考视频时，直接带走参考行的源格结果。null 表示源格空。 */
   sourceVideoUrl?: string | null
   firstFrameUrl?: string
@@ -230,7 +233,21 @@ function resolveReferencesWithFrames(
   let lastFrameEdge: GenerationCanvasEdge | undefined
   let relayEdge: GenerationCanvasEdge | undefined
   const edgeByImageUrl = new Map<string, GenerationCanvasEdge>()
+  const referenceDurations = archetypeMode?.mode.slots.some(slot => slot.durationLimits)
+    ? new Map<string, MeasuredReference | null>() : undefined
   const pushFromEdge = (url: string, edge: GenerationCanvasEdge) => {
+    if (referenceDurations) {
+      // 与这条边实际取出的地址核对。历史回退、海报及仅由剪辑计划推算的结果没有当前素材回执。
+      const result = nodesById.get(edge.source)?.result
+      const seconds = result?.durationSeconds
+      const receipt = result?.assetId || result?.assetRefId || result?.taskId || result?.previewState
+      const item: MeasuredReference | null = result && receipt && asUrl(result.url) === url
+        && (result.type === 'video' || result.type === 'audio') && typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+        ? { kind: result.type === 'video' ? 'video_ref' : 'audio_ref', seconds }
+        : null
+      const prior = referenceDurations.get(url)
+      referenceDurations.set(url, prior === undefined || (prior?.kind === item?.kind && prior?.seconds === item?.seconds) ? item : null)
+    }
     if (!edgeByImageUrl.has(url)) edgeByImageUrl.set(url, edge)
     pushUnique(referenceImages, url)
   }
@@ -418,7 +435,7 @@ function resolveReferencesWithFrames(
       return {
         orderedKeyframes: placement.orderedKeyframes,
         hasFirst: Boolean(slotOf('first_frame')), hasLast: Boolean(slotOf('last_frame')), first, last, sourceVideoUrl,
-        images: manual && slotOf('image_ref') && (first || last)
+        images: slotOf('image_ref') && (first || last)
           ? imageReferenceImages.filter((url) => (url !== first && url !== last) || inArray('image_ref', url))
           : imageReferenceImages,
         videos: sourceVideoUrl ? referenceVideos.filter((url) => url !== sourceVideoUrl || inArray('video_ref', url)) : referenceVideos,
@@ -450,6 +467,7 @@ function resolveReferencesWithFrames(
     referenceVideos: frames?.videos ?? referenceVideos,
     ...(frames?.sourceVideoUrl === undefined ? {} : { sourceVideoUrl: frames.sourceVideoUrl }),
     referenceAudios,
+    ...(referenceDurations?.size ? { referenceDurations } : {}),
     firstFrameUrl,
     lastFrameUrl,
     styleReferenceImages,
@@ -460,4 +478,14 @@ function resolveReferencesWithFrames(
     ...(relayFromVideoUrl ? { relayFromVideoUrl } : {}),
     ...(archetypeMode ? { archetypeMode } : {}),
   } }
+}
+
+/**
+ * 首帧接的是视频、此刻不真抽：给它的最后一帧占个位，请求才是填全的那个形状（出卡前看一眼、键上问价）。
+ * 问价一律用默认的那一个占位：价只看有没有这张图，换成哪一镜的都不该算「和他看过的不是同一份」。
+ */
+export function holdRelayFirstFrame(references: Partial<ResolvedGenerationReferences>, frame = awaitedFrameToken('look')): void {
+  if (!references.relayFromVideoUrl || references.firstFrameUrl) return
+  references.firstFrameUrl = frame
+  delete references.relayFromVideoUrl
 }

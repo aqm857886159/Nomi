@@ -26,6 +26,7 @@ import type {
   LaneApprovalNote,
   LaneCanvasReference,
   LaneContextUsage,
+  LaneMetric,
   LanePart,
   LanePendingApproval,
   LaneProjection,
@@ -128,7 +129,14 @@ function partShares(parts: NonNullable<LaneContextUsage['parts']>, percent: numb
 }
 
 /** 主进程量好的数 → 圈和弹窗能印的字。没有的数就缺着，绝不画 0。 */
-function contextUsageOf({ context, cost }: LaneProjection['usage'], labels: LaneViewModelLabels): ContextUsage {
+function contextUsageOf({ context, cost, turnId, turnCost, projectCost }: LaneProjection['usage'], labels: LaneViewModelLabels, lastInput?: string): ContextUsage {
+  const estimate = (metric?: LaneMetric): ContextUsage['cost'] => {
+    if (!metric) return undefined
+    if (metric.state === 'known') return { amount: labels.formatCost(metric.value) }
+    if (metric.state === 'not-applicable') return metric.reason === 'local-assistant' ? 'local' : undefined
+    // 新开空对话没有应计项。旧投影只给会话一项，仍保留原来的未知态。
+    return metric.reason === 'no-settled-turn' && projectCost ? undefined : 'unknown'
+  }
   const { tokens, capacity, parts, tidyCost } = context
   const known = tokens.state === 'known'
   const percent = known && capacity ? Math.min(100, Math.round((tokens.value / capacity) * 100)) : undefined
@@ -138,12 +146,13 @@ function contextUsageOf({ context, cost }: LaneProjection['usage'], labels: Lane
     ...(known ? { used: labels.formatTokens(tokens.value) } : {}),
     ...(context.full ? { full: true as const } : {}),
     ...(percent === undefined || !parts ? {} : { parts: partShares(parts, percent) }),
-    // 不按量收费的模型整行不画：界面不谈钱，也不替它说「免费」。
-    ...(cost.state === 'not-applicable' ? {} : { cost: cost.state === 'known' ? { amount: labels.formatCost(cost.value) } : 'unknown' as const }),
+    // 整理后原话可能不在这一页；还看得见时，旧回执不能冒充新一句。
+    turnCost: turnId && (!lastInput || turnId === lastInput) ? estimate(turnCost) : undefined,
+    cost: estimate(cost),
+    projectCost: estimate(projectCost),
     tidyAt: context.tidyAt,
-    // 是个大概数：不到一分钱也写一分，不写成 0。
     tidyCost: tidyCost === 'nothing' ? tidyCost
-      : tidyCost.state === 'known' ? { amount: labels.formatCost(Math.max(0.01, tidyCost.value)) }
+      : tidyCost.state === 'known' ? { amount: labels.formatCost(tidyCost.value) }
         : tidyCost.state === 'unknown' ? 'unknown' : 'free',
   }
 }
@@ -152,6 +161,8 @@ export interface LaneViewModel {
   items: readonly V4FlowItem[]
   usage: ContextUsage
   running: boolean
+  /** Only a host-marked tool stop in the current user turn suppresses the completion hint. */
+  toolInterrupted?: boolean
   /**
    * 排着队还没被送出去的插话（v4 的积木⑥「队列行」）。
    *
@@ -339,6 +350,7 @@ export function laneViewModel(
   /** 他最后一句话在哪。更早的那次停止只留「已停止」：话已经往下说了，再点「继续」会把后面的都丢掉。 */
   const lastSaid = projection.parts.reduce((at, part) => part.kind === 'user' ? part.sequence : at, -1)
   let turnId: string | undefined
+  let toolInterrupted = false
   let turn = 0
   let sourceDocumentId: string | undefined
   let identity: string | undefined
@@ -366,6 +378,7 @@ export function laneViewModel(
     if (part.kind === 'user') {
       // 用户说话 = 新回合开始。这是转录里唯一硬的回合分界（模型一轮回复内部没有分界可言）。
       turnId = part.entryId
+      toolInterrupted = false
       turn += 1
       sourceDocumentId = part.storyboardTarget?.sourceDocumentId
       // 名字只从 `labels.skillLabel`（技能库的 `skillDisplayTitle`）来。快照的 `name` 是主进程按 SKILL.md
@@ -426,10 +439,14 @@ export function laneViewModel(
       const toolName = toolCall.name ?? toolCall.title
       const args = toolCall.rawInput
       const status = toolCall.status ?? 'pending'
-      const denial = denials.get(toolCall.toolCallId)
+      // 本次工具的最终回执比旧的取消注记更具体。待核对不能回退为已停止。
+      const isError = status === 'failed'
+      const stopOutcome = isError ? meta?.stopOutcome : undefined
+      if (stopOutcome) toolInterrupted = true
+      const denial = stopOutcome ? undefined : denials.get(toolCall.toolCallId)
       const stopped = meta?.failure?.code === 'generation_cancelled' || meta?.failure?.code === 'capability_cancelled'
         || denial?.decision === 'cancelled'
-      if (toolName === 'generate' && stopped) {
+      if (toolName === 'generate' && !stopOutcome && stopped) {
         const id = args && typeof args === 'object' && 'operationId' in args ? args.operationId : undefined
         const operationId = typeof id === 'string' ? id.trim() : undefined
         const receipt = receiptFor(part, labels, false)
@@ -448,11 +465,14 @@ export function laneViewModel(
         push({ kind: 'tool', receipt: receiptFor(part, labels, waitingOnOffer || waitingOnApproval) })
         continue
       }
-      const isError = status === 'failed'
       const baseReceipt = receiptFor(part, labels, false)
       const { summary: _summary, ...withoutSummary } = baseReceipt
+      if (stopOutcome === 'stopped') {
+        push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-denied', stopOutcome: 'stopped' } })
+        continue
+      }
       const refused = meta?.failure
-      if (isError && denial === undefined && refused && handEditReason(refused.code, refused.staleReason).staleReason) {
+      if (isError && !stopOutcome && denial === undefined && refused && handEditReason(refused.code, refused.staleReason).staleReason) {
         push({ kind: 'tool', receipt: { ...withoutSummary, status: 'output-error', rereadAfterHandEdit: true,
           label: labels.rereadAfterHandEdit, trailing: '' } })
         continue
@@ -489,6 +509,7 @@ export function laneViewModel(
                 label: labels.answered, summary: redactResidentSensitiveText(denial.reason), trailing: '' }
             : { ...withoutSummary, status: 'output-denied', ...(denial.decision === 'cancelled' ? { trailing: labels.interrupted } : {}) }
           : { ...(isError ? withoutSummary : baseReceipt), status: settledStatus(isError, false),
+            ...(stopOutcome === 'check' ? { stopOutcome: 'check' as const } : {}),
             ...(failure ? { summary: redactResidentSensitiveText(failure) } : {}),
             ...(undone ? { summary: labels.toolSummary(toolName, { undone }) } : {}),
             ...(failureEnvelope ? { failure: failureEnvelope } : {}),
@@ -507,12 +528,13 @@ export function laneViewModel(
   return {
     items: mergeAssistantTextPerTurn(items, turnOf, (at) => skillOfTurn.get(at)),
     running: projection.running,
+    ...(toolInterrupted ? { toolInterrupted } : {}),
     // 队列原样带出去：这一层不合并、不去重、不改顺序——pi 的 FIFO 就是用户打字的顺序。
     queues: projection.queues,
     ...(projection.retry ? { retry: projection.retry } : {}),
     ...(projection.compacting ? { compacting: true } : {}),
     ...(projection.pending ? { pending: projection.pending } : {}),
-    usage: contextUsageOf(projection.usage, labels),
+    usage: contextUsageOf(projection.usage, labels, turnId),
   }
 }
 

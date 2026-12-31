@@ -1,3 +1,4 @@
+import { userFailureText } from '../observability/userText'
 import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { readAudioDurationSeconds } from '../../media/audioDurationProbe'
 import { readImageAspectRatio, readVideoMetadata } from '../../media/videoDurationProbe'
@@ -6,7 +7,7 @@ import { createWorkbenchAdoptionPorts } from '../adoption/adoptionStorePorts'
 import { parseAssetLibraryDragItems, type AssetLibraryDragPayload } from '../assets/assetLibraryDrag'
 import { materializeAssetLibraryItems } from '../assets/assetLibraryMaterialize'
 import { assetToDragPayload } from '../assets/assetLibraryUsage'
-import type { AssetRef } from '../assets/assetTypes'
+import { mediaSource, type AssetRef } from '../assets/assetTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { refusedWhileLookingBack } from './timelineCommit'
 import { trackTimelineAdopted } from '../adoption/adoptGenerationNode'
@@ -34,7 +35,7 @@ function validDurationSeconds(value: unknown): number | undefined {
 
 /** Normalize the drag contract back to the shared AssetRef contract. */
 export function assetRefFromDragPayload(payload: AssetLibraryDragPayload): TimelineAssetRef | null {
-  const renderUrl = typeof payload.renderUrl === 'string' ? payload.renderUrl.trim() : ''
+  const renderUrl = mediaSource(payload.kind, payload.renderUrl)
   if (!renderUrl) return null
   if (payload.kind !== 'image' && payload.kind !== 'video' && payload.kind !== 'audio') return null
   const id = payload.origin.source === 'project' ? payload.origin.relativePath : payload.origin.nodeId
@@ -56,7 +57,7 @@ export async function buildAssetTimelineClip(
   options: { fps: number; startFrame: number },
   probes: MediaProbes = DEFAULT_PROBES,
 ): Promise<TimelineClip | null> {
-  if (asset.kind === 'model3d') return null
+  if (asset.kind === 'model3d' || !mediaSource(asset.kind, asset.renderUrl)) return null
   const knownDuration = validDurationSeconds(asset.durationSeconds)
   let video: Awaited<ReturnType<MediaProbes['readVideoMetadata']>> = null
   let probedDuration: number | null | undefined
@@ -76,6 +77,12 @@ export async function buildAssetTimelineClip(
 type DropTarget = { startFrame: number } & TimelineRowTarget
 class AssetPlacementError extends Error {}
 
+/** 归入当前项目和恢复情况只由放置操作本身告知。未知故障不能断言已恢复。 */
+export function assetPlacementFailureText(error: unknown): string {
+  if (error instanceof AssetPlacementError) return error.message
+  return userFailureText('timelineEditor.adoption.failed', error)
+}
+
 /** 明示加入和拖放仅落点不同。先把素材归到当前项目，再构建整批片段，一次采纳。 */
 async function placeAssets(payloads: AssetLibraryDragPayload[], project: ProjectExecutionContext, drop?: DropTarget): Promise<boolean> {
   if (refusedWhileLookingBack(useWorkbenchStore.getState())) return false
@@ -86,7 +93,7 @@ async function placeAssets(payloads: AssetLibraryDragPayload[], project: Project
   const sequence = await Promise.all(items.map(async (item) => {
     const asset = assetRefFromDragPayload(item)
     const clip = asset && await buildAssetTimelineClip(asset, { fps, startFrame: drop?.startFrame ?? 0 })
-    if (!clip) throw new Error(i18n.t('timelineEditor.adoption.failedRecovered'))
+    if (!clip) throw new AssetPlacementError(i18n.t('timelineEditor.adoption.failedRecovered'))
     return { clip }
   }))
   if (!sequence.length || !isProjectExecutionContextCurrent(project)) return false
@@ -112,11 +119,13 @@ async function placeAssets(payloads: AssetLibraryDragPayload[], project: Project
 
 export async function addAssetToTimelineEnd(asset: AssetRef, project: ProjectExecutionContext, onFailure?: (message: string) => void): Promise<boolean> {
   try {
-    return await placeAssets([assetToDragPayload(asset)], project)
+    const payload = assetToDragPayload(asset)
+    if (!payload.renderUrl) return false
+    return await placeAssets([payload], project)
   } catch (error) {
     if (isProjectExecutionContextCurrent(project)) {
       logRendererWarn('timeline-append-failed', undefined, error)
-      onFailure?.(error instanceof AssetPlacementError ? error.message : i18n.t('timelineEditor.adoption.failedRecovered'))
+      onFailure?.(assetPlacementFailureText(error))
     }
     return false
   }

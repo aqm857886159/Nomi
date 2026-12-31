@@ -12,7 +12,7 @@
 - **剧本**（`playbooks/*.walk.mjs`）：真实创作者会做的事，外加「乱用」（翻页、暂停、换家、缩窗、换语言……）。剧本只管像用户一样操作，判据全在监视器。
 - **功能状态表**（`catalog.mjs`）：每一行是一条用户旅程，写清它经过的每个状态（用户看到的字、能做的动作、代码里谁决定它、非终态最长等多久）、覆盖它的剧本、核对的铁律、该上报的事件。出问题时查表修。
 
-2026-10-05 第一批落地（[设计卡](../plan/2026-10-05-experience-iron-laws-batch1.md)）：⑪ 是单测（`tests/experience-laws/parameterReachability.test.mjs`），⑩ 宿主半是单测、模型半是 `evals/datasets/intent-draft.mjs`；**⑫ 住在走查里**：`invariants.mjs` 多一条 id 12（只在剧本显式调 `monitor.checkClickTarget` 时判），可点目标登记在 `catalog.mjs` 的 `STORYBOARD_CLICK_TARGETS`（`userExpectation` 写人话、`actualObservation` 只抄真实走查结果），剧本 `pb12-storyboard-click-expectations` 点一遍分镜表；对不上的当场写进逃逸账本 `LAW12-<id>`。剧本窗口默认不打扰用户：启动器给每个隔离走查装同一份安静仪表（`tests/ux/_quietWalk.cjs`，屏外、透明、不抢焦点），原来那份选配的 `offscreenWindow.cjs` 已删；用户开着自己的 Nomi 时加 `NOMI_FULL_WALK_SHARE_MACHINE=1`，不等它也不碰它。
+2026-10-05 第一批落地：⑪ 是单测（`tests/experience-laws/parameterReachability.test.mjs`），⑩ 宿主半是单测、模型半是 `evals/datasets/intent-draft.mjs`；**⑫ 住在走查里**：`invariants.mjs` 多一条 id 12（只在剧本显式调 `monitor.checkClickTarget` 时判），可点目标登记在 `catalog.mjs` 的 `STORYBOARD_CLICK_TARGETS`（`userExpectation` 写人话、`actualObservation` 只抄真实走查结果），剧本 `pb12-storyboard-click-expectations` 点一遍分镜表；对不上的当场写进逃逸账本 `LAW12-<id>`。剧本窗口默认不打扰用户：启动器给每个隔离走查装同一份安静仪表（`tests/ux/_quietWalk.cjs`，屏外、透明、不抢焦点），原来那份选配的 `offscreenWindow.cjs` 已删；用户开着自己的 Nomi 时加 `NOMI_FULL_WALK_SHARE_MACHINE=1`，不等它也不碰它。
 
 Phase 0 另登记三条跨任务的体验规格（不改变现有九条运行时监视器判据）：⑩「说的=摆的」——意图抽取期望与草稿参数确定性对比；⑪「能选到」——模型档案参数清单自动生成并覆盖各入口；⑫「点了=以为的」——`catalog.mjs` 的每个可点目标写 `userExpectation` 与 `actualObservation`。实际测试发现先放进 [`tests/ux/full-walk/escapeLedger/`](../../tests/ux/full-walk/escapeLedger/)，人工复核后再补剧本 / 回归。
 
@@ -35,7 +35,7 @@ node tests/ux/full-walk/playbooks/pb02-reference-image.walk.mjs   # 单跑一条
 - 付费小额组（`*.paid.mjs`）：只在 `NOMI_SPEND_OK=1` 时跑，护栏、凭据副本与收据全走 `tests/ux/_paidRun.mjs`；没开就在报告里记「跳过（付费）」。
 - 目前只支持开发构建：网络闸靠启动器的 `mainRequire`（`-r`）在 App 入口之前装进主进程，打包版不接受；`--packaged` 会被明确拒绝，不假装支持。
 - 界面上的话（「预算已用完」「可能已经提交」「某某家：失败原因」……）监视器一律从 `src/i18n/resources.ts` 的中英文案生成认法，不在走查里另写原话——文案改了，认法跟着变。
-- 界面露出检查（规则 `ui-leaked-internals`，`outcomeText.mjs`）：Agent 面板、提示条、状态行、任务卡里**可见**的文字不许出现原始 JSON 形状、内部 id（`apimart/…`、`cand-op-…`、`op-<uuid>`、`[nomi-classified:`）、价格 / 预算字样；用户自己的内容（`[data-user-content]`、用户那一条消息）取文字时就剔掉。main 上已有的违例登记在 `outcomeDebts.json`：带到期日、绑修它的 PR，未过期记进报告的 `knownDebts`、不算红，过期即红；修掉的 PR 同时删掉那一行。**这道检查只在全功能走查里跑（验收走查和发版走查），CI 的 E2E Walkthroughs 不跑**：CI 那边的每步钩子是 feel 观察器，它只记录不判红、有自己的基线与豁免账，硬接会让一批无关旅程被这批已知违例拖红，所以没接。
+- 界面露出检查（规则 `ui-leaked-internals`，`outcomeText.mjs`）：Agent 面板、提示条、状态行、任务卡里**可见**的文字不许出现原始 JSON 形状、内部 id（`apimart/…`、`cand-op-…`、`op-<uuid>`、`[nomi-classified:`）、价格 / 预算字样；用户自己的内容（`[data-user-content]`、用户那一条消息）取文字时就剔掉。按词典键豁免后，所有命中都记入违规报告。此检查仅在全功能走查运行，CI 的 E2E Walkthroughs 只记录 feel 观察结果。
 
 ## 加一条剧本 / 改了一块功能
 

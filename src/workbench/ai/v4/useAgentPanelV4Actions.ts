@@ -36,7 +36,8 @@ import type { V4TidyControls } from './AgentPanelV4Context'
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import type { StoryboardRequestTarget } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
-import { laneConversationOf } from '../../../../electron/shared/agentLane/laneConversation'
+import { laneConversationOf, laneSwitchStillCurrent } from '../../../../electron/shared/agentLane/laneConversation'
+import { confirmDialog } from '../../../design/confirmDialogStore'
 
 export type AgentPanelV4ActionFailure = ProjectedLaneFailure
 
@@ -104,7 +105,7 @@ export type AgentPanelV4Actions = Readonly<{
   answerQuestion: (reply: V4QuestionReply, questions: readonly string[]) => void
   queueAction: (rowIndex: number, action: string) => void
   queueInterrupt: (rowIndex: number) => void
-  newThread: () => void
+  newThread: (onCreated?: () => void) => void
   activateThread: (threadId: string) => void
   removeThread: (threadId: string) => void
   undoTool: (toolCallId: string) => void
@@ -237,16 +238,19 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     ? { ...visibleConversation, workspaceId: owner.subscriptionId } : undefined, [owner, visibleConversation, data.snapshot.workspaceId])
   const ownTidy = tidyRun && tidyRun.sessionId === visibleAddress?.sessionId ? tidyRun : null
   const untidied = ownTidy?.reason
-  const checked = React.useCallback(async (command: Promise<LaneCommandResult>) => {
+  const checked = React.useCallback(async (command: Promise<LaneCommandResult>, switching = false) => {
     const draftRevision = useWorkbenchStore.getState().projectAgentDraftRevision
     const result = await command
-    if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic, result.assetIds)
-    if (result.restoredInput?.length && visibleAddress && owner) {
+    if ((result.ok || switching) && result.restoredInput?.length && visibleAddress && owner) {
       const current = laneClient.conversation()
-      restoreProjectAgentInputs(owner.binding.immutableProjectUuid, visibleAddress, result.restoredInput, current?.workspaceId === visibleAddress.workspaceId
+      // 切换的回执可以先于新投影送达。原话始终放回原会话的草稿列表，不进入新输入框。
+      const origin = switching ? { ...visibleAddress, binding: owner.binding } : visibleAddress
+      restoreProjectAgentInputs(owner.binding.immutableProjectUuid, origin, result.restoredInput,
+        !switching && current?.workspaceId === visibleAddress.workspaceId
         && current.laneName === visibleAddress.laneName && current.sessionId === visibleAddress.sessionId
         && useWorkbenchStore.getState().projectAgentDraftRevision === draftRevision)
     }
+    if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic, result.assetIds)
     return result
   }, [owner, visibleAddress])
   const run = React.useCallback((command: () => Promise<unknown>) => {
@@ -270,7 +274,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
 
   const send = React.useCallback(async (rawText: string, options?: { skillKey?: string; displayText?: string; continueFromEntryId?: string; retryFromEntryId?: string; choice?: 'primary' | 'secondary'; openStoryboardResult?: true }) => {
     const text = rawText.trim()
-    if (!text || permissionPending()) return false
+    if (!text || permissionPending() || laneClient.projection().readError) return false
     if (full) {
       onFull()
       return false
@@ -433,6 +437,42 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
           : action === 'allow-session' ? laneClient.approveForSession(pending.toolCallId, visibleAddress)
             : laneClient.approve(pending.toolCallId, visibleAddress)))
   }
+  const switchingThread = React.useRef(false)
+  const switchThread = (name?: string, onCreated?: () => void) => {
+    const { active, lanes } = data.snapshot
+    if (!mounted.current || switchingThread.current || name === active.lane) return
+    const { running, operationId } = laneClient.projection()
+    // 眼前这段一句都没说过，它就是新对话。打开失败时仍允许另建一段走开。
+    if (name === undefined && visibleAddress && !data.connectionFailure && !active.readError && !running && !active.parts.length && !active.queues.length) return
+    const from = visibleConversation ? {
+      ...visibleConversation,
+      ...(operationId ? { operationId } : {}),
+      ...(name === undefined ? {} : { targetSessionId: lanes.find(lane => lane.laneName === name)?.sessionId }),
+    } : undefined
+    const stillCurrent = () => mounted.current && visibleAddress && from
+      && laneClient.context()?.subscriptionId === visibleAddress.workspaceId
+      && laneSwitchStillCurrent(laneClient.workspace(), from, name)
+    if (from && !stillCurrent()) return
+    if (!from && (running || laneClient.conversation())) return
+    switchingThread.current = true
+    run(async () => {
+      try {
+        if (running) {
+          const confirmed = await confirmDialog({
+            title: t('agentResident.interruptReply'),
+            confirmLabel: name === undefined ? t('agentResident.startThread') : t('agentResident.switchThread'),
+          })
+          if (!confirmed || !stillCurrent()) return
+        }
+        await checked(name === undefined
+          ? laneClient.createLane(newLaneName(), from)
+          : laneClient.selectLane(name, from), true)
+        if (mounted.current && laneClient.context()?.subscriptionId === owner?.subscriptionId) onCreated?.()
+      } finally {
+        switchingThread.current = false
+      }
+    })
+  }
   const cancelQueued = async (rowIndex: number) => {
     const queued = data.snapshot.active.queues[rowIndex]
     if (!queued || !visibleAddress) return
@@ -500,13 +540,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     answerQuestion: (reply, questions) => answer('answer', answerToolResult(questions, reply)),
     queueAction: (index) => run(() => cancelQueued(index)),
     queueInterrupt: (index) => run(() => cancelQueued(index)),
-    newThread: () => {
-      const { parts, queues } = data.snapshot.active
-      // 眼前这一段开好了、一句都没说过，它就是新对话；再建一段，历史里只会多一行没名字的空对话。
-      if (visibleAddress && !data.connectionFailure && !data.running && parts.length === 0 && queues.length === 0) return
-      run(() => checked(laneClient.createLane(newLaneName())))
-    },
-    activateThread: (name) => run(() => checked(laneClient.selectLane(name))),
+    newThread: (onCreated) => switchThread(undefined, onCreated),
+    activateThread: (name) => switchThread(name),
     removeThread: (name) => deleteLaneWithUndo({
       name, client: laneClient, newLaneName, checked,
       onError: error => setFailure(projectActionFailure(error, t)),

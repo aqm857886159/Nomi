@@ -4,6 +4,7 @@ export { latestJob }
 import { productionJobOpenAs } from '../shared/productionJobOpenAs'
 /** 画布单镜从 Run 账本读出来的那一份结果：最新一笔作业、它的产物、交回渲染层的形状。只读，不写账本。 */
 import path from "node:path";
+import { tagNomiError } from "../shared/nomiErrorCodes";
 import { envelopeRefFor } from "../productionRun/productionGenerationBinding";
 import { createProductionRunRuntimeEnvelope } from "../productionRun/productionRunRuntimeEnvelope";
 import { localAssetUrl } from "../assets/assetPaths";
@@ -105,5 +106,50 @@ export function blockingReason(run: ProductionRun | null): "in_flight" | "needs_
     const openAs = productionJobOpenAs(job.status);
     if (openAs) return openAs;
   }
+  return null;
+}
+
+export function queuedProviderResult(runId: string, kind: string): CanvasTaskResult {
+  return { id: runId, kind, status: "queued", providerQueued: true, assets: [], raw: {} };
+}
+
+/** 供应商没收、本机排着的时候就停了：这一笔从没发出去，不是一次失败的生成。 */
+export const stoppedInQueueResult = (job: ProductionJob, kind: string): CanvasTaskResult =>
+  ({ ...failedResult(job, kind), error: "cancelled", stoppedInQueue: true });
+
+export function readImmediatePollResult(input: {
+  projectRoot: string;
+  runId: string;
+  run: ProductionRun;
+  job: ProductionJob;
+  kind: string;
+  transient: boolean;
+  awaitsRetrieval: boolean;
+  hasOpenMarker: () => boolean;
+  reopenRetrieval: () => void;
+  running: (id: string) => CanvasTaskResult;
+  isSubmitting: () => boolean;
+  settle: (job: ProductionJob, completed?: boolean) => void;
+}): CanvasTaskResult | null {
+  const { projectRoot, runId, run, job, kind, transient, awaitsRetrieval, hasOpenMarker, reopenRetrieval, running, isSubmitting, settle } = input;
+  const settled = readSettledCanvasResult(projectRoot, run, job, kind);
+  if (settled) {
+    if (awaitsRetrieval && transient && run.status !== "completed") reopenRetrieval();
+    if (!transient || run.status !== "completed" || hasOpenMarker()) settle(job, true);
+    return settled;
+  }
+  if (job.status === "needs_attention" && !awaitsRetrieval) {
+    if (!transient || hasOpenMarker()) settle(job);
+    return failedResult(job, kind, projectRoot, run);
+  }
+  if (job.status === "submission_unknown" && job.providerBusyCount !== undefined) {
+    throw new Error(tagNomiError("submission-unknown", job.errorMessage || "The previous request got no result"));
+  }
+  if (cancelledProviderQueue(run, job)) {
+    if (!transient || hasOpenMarker()) settle(job);
+    return stoppedInQueueResult(job, kind);
+  }
+  if (queuedForProvider(job)) return queuedProviderResult(runId, kind);
+  if (!job.providerTaskId && isSubmitting()) return running(runId);
   return null;
 }

@@ -46,7 +46,7 @@ import { useDirectorPatchNotices } from './v4/useDirectorPatchNotices'
 import { useShotFocusTag } from '../generationCanvas/nodes/director/panels/shotStrip/useShotFocusTag'
 import { useAgentPanelV4Data } from './v4/useAgentPanelV4Data'
 import { openAgentPanelFeedback, projectActionFailure, useAgentPanelV4Actions } from './v4/useAgentPanelV4Actions'
-import { LaneCommandFailure } from './lane/laneCommandFailure'
+import { LANE_ERROR_TEXT_KEY, LaneCommandFailure } from './lane/laneCommandFailure'
 import { AgentPanelV4SpendCardBody } from './v4/AgentPanelV4SpendCardBody'
 import { assertAnnouncedCardRendered } from './v4/missingInterventionCard'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
@@ -91,11 +91,16 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const connectionFailure = data.connectionFailure && !data.connectionFailure.ok
     ? projectActionFailure(new LaneCommandFailure(data.connectionFailure.code, data.connectionFailure.diagnostic), t)
     : null
+  const readError = data.snapshot.active.readError
+  const sendBlockedReason = readError ? t(LANE_ERROR_TEXT_KEY[readError]) : undefined
   const panelFailure = connectionFailure ?? actions.failure
   const recoveredDrafts = useWorkbenchStore(state => state.projectAgentRecoveredDrafts)
   const admitting = useWorkbenchStore(state => Boolean(state.projectAgentAdmissionId))
-  const conversation = laneConversationOf(data.snapshot)
-  const projectUuid = laneClient.context()?.binding.immutableProjectUuid
+  const activeConversation = laneConversationOf(data.snapshot)
+  const recoveryOwner = laneClient.context()
+  const projectUuid = recoveryOwner?.binding.immutableProjectUuid
+  const conversation = activeConversation && recoveryOwner?.subscriptionId === data.snapshot.workspaceId
+    ? { ...activeConversation, binding: recoveryOwner?.binding } : null
   const inConversation = draftsOfConversation(recoveredDrafts, projectUuid, conversation)
   const recovered = inConversation.filter(entry => !isHeldSentence(entry))
   const queue: readonly QueueRowData[] = [...data.queue, ...recovered.map(entry => ({
@@ -308,6 +313,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
     conversation: conversationId,
     // 整理到他点的那次有了回话才算停：先停、后知道没成，中间会闪一下「刚做完」。
     running: data.running || actions.tidying,
+    toolInterrupted: data.toolInterrupted,
     pendingCount: dockPendingCount,
     failed: dockFailed,
   })
@@ -376,19 +382,20 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   /** 对话太长那条错误上的「新对话」：开一段新的，没答上的那句带过去等他按发送；他正写着别的就不动。 */
   const continueInNewThread = React.useCallback((index: number) => {
     const unanswered = flow.slice(0, index).reverse().find(row => row.kind === 'user')
-    actions.newThread()
-    if (!draft.trim() && unanswered?.kind === 'user') setDraft(unanswered.text)
-    requestResidentComposerFocus()
-  }, [actions, draft, flow, setDraft])
+    actions.newThread(() => {
+      if (!useWorkbenchStore.getState().projectAgentDraft.trim() && unanswered?.kind === 'user') setDraft(unanswered.text)
+      requestResidentComposerFocus()
+    })
+  }, [actions, flow, setDraft])
 
   const { submit: submitSentence, ...awaitingModel } = useSentencesAwaitingModel({
     draft, drafts: inConversation, projectUuid, conversation, lane: data.snapshot.active.lane, hasTextModel, busy: admitting || data.running, send: actions.send,
   })
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
-    if (!draft.trim()) return
+    if (readError || !draft.trim()) return
     setReferenceError('')
     submitSentence(choice)
-  }, [draft, submitSentence])
+  }, [draft, readError, submitSentence])
   const replaceEmptyWithAwaiting = Boolean(awaitingModel.tail)
     && (inConversation.length > recovered.length || FIRST_FILM_LANE_NAMES.has(data.snapshot.active.lane))
 
@@ -437,9 +444,9 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
     () => selectedChatModelIcon(data.selectedModel, data.modelLabel),
     [data.selectedModel, data.modelLabel],
   )
-  const panelErrorBanner = referenceError || panelFailure ? (
+  const panelErrorBanner = sendBlockedReason || referenceError || panelFailure ? (
     <ResidentPanelNotices
-      referenceError={referenceError}
+      referenceError={sendBlockedReason ?? referenceError}
       failure={panelFailure}
       disconnected={Boolean(connectionFailure)}
       onAction={connectionFailure ? () => { void actions.reconnect() } : () => {
@@ -581,6 +588,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
         queueHandlers={queueHandlers}
         composer={{
           admitting,
+          sendBlockedReason,
           mode: data.running ? 'running' : liveChips.length ? 'reference' : 'idle',
           permission: actions.permission,
           chips: liveChips.filter(chip => !mentions.hiddenAttachmentIds.has(chip.id)),

@@ -13,7 +13,7 @@
       "enforcement": [
         "gate:check:self-written(新增未认领模块 + 评估到期真拦、最多续一次 + 已替换要删登记)",
         "coordinator-tool:scripts/self-written-review.mjs(排版本计划时跑，到期清单给用户看)",
-        "gate:check:pr-judgement(先查别人：新增或改动自写登记表必查 ≥3 条出处)",
+        "gate:check:pr-judgement(自写行数增长须说明比较对象和领域约束；新依赖须给出同口径对比)",
         "hook:self-check(先查别人块)"
       ],
       "owner": "协调会话",
@@ -28,7 +28,7 @@
       "rule": "新实现同提交删旧，不留并行版与 fallback；删前先答老用户怎么过。旧决定伤体验或逼人打补丁，就在仓库真源直接换掉，不记**仓外账**。CSS 只写组件 `className`。原来就不写冗余的东西：动手前先看已经有几处。",
       "disease": "旧路径没删仍能写（最大一类逃逸）；旧决定过时后靠堆补丁或仓外私账维持双轨",
       "enforcement": [
-        "gate:check:pr-judgement(机器产出单文件超 1000 行或合计超 2000 行判红；碰存量路径的 PR 交 upgrade-path 证据)",
+        "gate:check:pr-judgement(机器产出体积；存盘格式改动须附老项目打开或迁移实证)",
         "gate:check:orphan-cables",
         "gate:check:tokens",
         "gate:check:concept-owners(converged 概念换主人未删旧实现报 superseded-owner-retained)"
@@ -57,8 +57,8 @@
       "id": "RW",
       "title": "反复修先停下看类根因",
       "aliases": ["R21.2"],
-      "rule": "同一处反复修（14 天第 3 个 fix、revert 一个 fix、评测掉分回滚、同一条线派第 3 轮及以上修补、第 3 个特例分支），**停下想类根因**：先写特征测试钉住现状，想清为什么一直冒，在沿原方向、换做法、删掉里选。换或删直接做、事后报。用户看得到的坏结果同一次修进产品，不许只改测试挪走红灯。",
-      "disease": "同一处被反复补，没人回头问方向和靶子对不对（评测靶子由同一条线自己写、本身有错）",
+      "rule": "同一处反复修（14 天第 3 个 fix、revert 一个 fix、评测掉分回滚、同一条线派第 3 轮及以上修补、第 3 个特例分支），**停下想类根因**：先写测试说创作者**该得到什么**，修前要红，不拿现状当标准；想清为什么一直冒，在沿原方向、换做法、删掉里选。换或删直接做。用户看得到的坏结果同一次修进产品，不许只改测试。",
+      "disease": "同一处被反复补，没人回头问方向和靶子（测试、评测）对不对",
       "enforcement": [
         "coordinator-tool:scripts/fix-churn.mjs",
         "hook:self-check(方向检查块)"
@@ -76,10 +76,11 @@
       "disease": "CI 全绿但体验不对、半成品被报成完成",
       "enforcement": [
         "hook:completion-check",
+        "skill:verify-nomi",
         "gate:test:core-smoke",
         "gate:check:full-walk-catalog",
         "gate:tests/ux/_paidRun.mjs(付费走查开跑前核构建戳与产物标记，不满足拒跑)",
-        "gate:check:pr-judgement(用户发现的问题转 fixed 要有 ## 真实场景复现 五行；只查答没答，准不准由验收线判)",
+        "gate:check:pr-judgement(声明付费实跑须附具体运行号)",
         "template:tests/ux/full-walk/escapeLedger/"
       ],
       "owner": "协调会话",
@@ -91,12 +92,12 @@
       "id": "P5",
       "title": "动手前想清楚怎么做到最好",
       "aliases": ["DC", "PB13", "R13.2", "R16", "R29", "R31", "R33.1", "R4", "R5", "R5.2", "R5.5", "R6", "R7", "R8"],
-      "rule": "①认出用户最终要什么。②找**标杆**：难在哪（不带我们这行的词）→ 找因这件事出名的，**跨界**也行 → 真打开看了，说得出**凭什么说它最好**、**划掉了谁**。小修只核仓内依据；碰核心依赖区先核最新版本，能用原生就删自写。③查全入口、老数据、重复规则。④在修、换、删里挑造不出错的。⑤可见改动先出一个样，由没写这份改动的人批（作者不能自己签）；新功能另过 ★7 性能预算。想清即可，不填表。界面见 `design-pipeline.md`。",
+      "rule": "先确认用户要的结果。根因清楚的小修核对仓内证据并复现。其余照协作仓 `peers/怎么做调研.md`，先查已有成果和现成库，再**跨界**找**标杆**，实测后说明取舍。原单或报告已有材料直接引用。查全入口、老数据和重复规则。核心依赖先核最新版本。优先复用原生能力、框架和组件，比较修、换、删。可见改动先出样，由没写这份改动的人批（作者不能自己签）。新功能另过 ★7 性能预算，界面见 `design-pipeline.md`。",
       "disease": "没想清就写，返工、漏连带面、重踩坑；实现不符样张；卡顿到用户手里才发现",
       "enforcement": [
-        "template:docs/engineering/design-card.md(分档、★1、★7 性能、★9)",
+        "template:docs/engineering/design-card.md(目标与性能预算)",
         "template:docs/engineering/design-pipeline.md",
-        "gate:check:pr-judgement(功能分类按路径推下限、验收证据逐项对账、短档由门岗从改动算、perf-scenario 与 upgrade-path 证据、先查别人)",
+        "gate:check:pr-judgement(样张合同或性能场景政策变动须非作者通过)",
         "gate:check:perf-scenarios",
         "gate:lint:ci(渲染进程同步 IPC 存量只减不增；store 选择器禁 JSON.stringify)",
         "gate:check:board-parity",
@@ -104,16 +105,9 @@
         "coordinator-tool:scripts/check-dispatch-brief.mjs(模型可见工具必读)",
         "template:tests/ux/full-walk/catalog.mjs(⑫ click target 对照)"
       ],
-      "details": {
-        "docs/engineering/design-pipeline.md": [
-          "生人关",
-          "盲评",
-          "生人试走"
-        ]
-      },
       "owner": "协调会话",
       "review_on": "2027-01-12",
-      "delete_when": "门岗能从改动本身判出全部六步",
+      "delete_when": "门岗能从改动本身判出全部五步",
       "level": "always"
     },
     {
@@ -202,17 +196,16 @@
       "id": "R5.1",
       "title": "接模型：官方能力全接",
       "aliases": [],
-      "rule": "接入或修改任何生成模型，先按官方现役文档把能力列全（端点、模式、参数、限制、计价、结果形状；文档没写的标「文档未写明」，不许猜），默认全部暴露并能用：改 Nomi 的控件、节点与流程、请求映射、花费预估、预览和测试去适应模型，不把模型**削到现有界面**。对齐最近已接入的型号、不新开机制、不新增控件或参数、节点一次只出一张、默认值够用，都不是砍能力的理由。缺的能力补进同一份内核，不为一家复制第二套（P1）。接入 PR 交矩阵（填 PR 模板里那张表），没交付的写具体原因和后续（issue、PR 或 docs/ 计划）。付费验证的花费只决定封印何时跑，不决定接不接；未获授权不发起付费生成。",
+      "rule": "接入或修改任何生成模型，先按官方现役文档把能力列全（端点、模式、参数、限制、计价、结果形状；文档没写的标「文档未写明」，不许猜），默认全部暴露并能用：改 Nomi 的控件、节点与流程、请求映射、花费预估、预览和测试去适应模型，不把模型**削到现有界面**。对齐最近已接入的型号、不新开机制、不新增控件或参数、节点一次只出一张、默认值够用，都不是砍能力的理由。缺的能力补进同一份内核，不为一家复制第二套（P1）。接入 PR 列明能力覆盖情况，没交付的写具体原因和后续（issue、PR 或 docs/ 计划）。付费验证的花费只决定封印何时跑，不决定接不接；未获授权不发起付费生成。",
       "disease": "对过文档却只接到和兄弟型号一样的那一层，官方能力被当成边角丢掉",
       "enforcement": [
         "hook:model-doc-check",
         "hook:self-check(模型接入块)",
-        "gate:check:pr-judgement(模型接入能力矩阵，新档案不能用「不适用」代替)",
-        "template:.github/pull_request_template.md"
+        "manual"
       ],
       "owner": "协调会话",
       "review_on": "2027-03-10",
-      "delete_when": "能力矩阵门岗完全表达它",
+      "delete_when": "官方能力覆盖可自动核对",
       "level": "l2"
     },
     {
@@ -289,8 +282,8 @@
       "id": "R17",
       "title": "加门岗、门岗红了",
       "aliases": ["R17.0", "R17.1", "R17.2", "R17.3", "R18", "R26", "R28"],
-      "rule": "防线建在**最早能拦住**的那层：能让编译器拦的别留给门岗，能让门岗拦的别留给人。新门岗先清零再上线、不建只减不增基线；debt-lists.json 只登记现有清单、用来清零、不许新增。加规则先验它会红，也验真实样本不误伤；门岗红了先读它红在哪条判据，别抬基线。",
-      "disease": "门岗被基线挤爆、规则只登记不执行",
+      "rule": "防线建在**最早能拦住**的那层：删得掉、类型上写不出来的，不加门岗；要加先用现成工具的一行（ESLint、dependency-cruiser、knip）。加前拿真改动重放：该红的红、好的不拦。门岗红了先读红在哪条判据，不抬基线；拦错比真抓多就改判据，改不好就删。debt-lists.json 只减不增。",
+      "disease": "门岗拦错比真抓多，修门岗成了大活",
       "enforcement": [
         "gate:check:heavy-path",
         "gate:check:test-waits",

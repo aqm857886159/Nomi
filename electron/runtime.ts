@@ -31,7 +31,8 @@ export { taskCache, hasInFlightTasks } from "./tasks/taskCache";
 import { markTaskAdmitted } from "./tasks/taskAdmission";
 import { readCachedTaskResult, recipeFingerprint, rememberTaskResult } from "./vendor/fingerprintCache";
 export { createProject, deleteProject, listProjects, readProject, resolveProjectRelativePath, saveProject } from "./projects/repository";
-export { copyAssetFile, copyProjectAsset, importRemoteAsset, listProjectAssets, moveAssetFile, writeAsset, writeGeneratedAsset } from "./assets/projectAssetStore";
+export { copyAssetFile, copyProjectAsset, listProjectAssets, moveAssetFile, writeAsset, writeGeneratedAsset } from "./assets/projectAssetStore";
+export { importRemoteAsset } from "./assets/projectAssetRemoteImport";
 // localizedTaskAssetFileName 已抽到 ./assets/localizedAsset（规则 9/12 减负 giant shell）；re-export 保持既有 import（含 runtime.assets.test）不变。
 export { localizedTaskAssetFileName } from "./assets/localizedAsset";
 /**
@@ -343,7 +344,8 @@ async function dispatchTask(
   request.prompt = prepared.request.prompt;
   // 结果只能写成项目文件（脚本 saveFile、本机进程、同步配音、文件流视频）：没有项目号就在付费闸之前拒——不发请求、不起进程、不花钱（projectFileResult）。
   if (!projectId && resultOnlyLandsAsProjectFile(kind, mapping, customCallScript)) throw new Error(desktopT("tasks.resultNeedsProject"));
-  const guardError = imageEditGuardRefusal(kind, request, Boolean(mapping) || Boolean(customCallScript), model.labelZh || model.modelKey, dispatchedCreateBody(sendRoute, mapping?.create?.body), modelModeBodies(catalog.mappings, effectiveVendorKey, model.modelKey, (model as Model).modelAlias, model.meta), referenceSelection, sendRoute);
+  const guardError = imageEditGuardRefusal(kind, request, Boolean(mapping) || Boolean(customCallScript), model.labelZh || model.modelKey, dispatchedCreateBody(sendRoute, mapping?.create?.body), modelModeBodies(catalog.mappings, effectiveVendorKey, model.modelKey, (model as Model).modelAlias, model.meta), referenceSelection,
+    { ...sendRoute, checkedVideoMode: prepared.checkedVideoMode, paramMap: mapping?.create?.paramMap });
   if (guardError) throw guardError;
   if (customCallScript)
     return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, taskId, localizeTaskAsset, spendGate: admission.spendGate, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);

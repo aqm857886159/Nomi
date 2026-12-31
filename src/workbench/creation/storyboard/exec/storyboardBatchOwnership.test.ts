@@ -3,7 +3,7 @@
 import { batchPlacement } from '../../../generationCanvas/components/batchPlacement'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runStoryboardAction } from './storyboardActionGuard'
-import { autoReferencePlan } from './storyboardAutoReference'
+import { autoReferencedMode, autoReferencePlan } from './storyboardAutoReference'
 import { generateShotRow, runStoryboardBatch } from './storyboardRowActions'
 import { confirmAndRunNode } from '../../../generationCanvas/runner/generationRunController'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
@@ -137,7 +137,7 @@ it('keeps the first approval when an independently settled shot already adopted 
   const batch = editor(current).runBatch()
   await vi.waitFor(() => expect(calls.execute).toHaveBeenCalledTimes(1))
   const adopted = autoReferencePlan(current, [{ anchorId: 'actor', name: 'Actor', url: 'https://fixture.invalid/actor.png' }])
-  expect(adopted.shots[1].modeId).toBe('omni')
+  expect(autoReferencedMode(adopted.shots[1])?.id).toBe('omni')
   useWorkbenchStore.getState().setStoryboardPlan(adopted, 'doc', 'design')
   await editor(adopted).clickRow('shot-2')
   const cardCount = confirmCards.length

@@ -1,9 +1,8 @@
 import type { StoryboardShotTableProps as Props } from './storyboardShotTableTypes'
 import React, { type JSX } from 'react'
-import { flushSync } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { defaultRangeExtractor, measureElement, observeElementRect, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { observeBottomDockClearance } from '../../generation/workspaceBottomDocks'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown, IconChevronRight, IconPlayerPlay, IconPlus } from '@tabler/icons-react'
 import { storyboardProfileForKey } from '../../generationCanvas/agent/storyboardProfiles'
@@ -128,7 +127,7 @@ function ShotRowWithMention({
   )
 }
 
-export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onGenerateFrameRow, onGenerateSelected, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef }: Props): JSX.Element {
+export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onGenerateFrameRow, onGenerateSelected, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef, selectionHost }: Props): JSX.Element {
   const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
   const imageDefault = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
@@ -321,14 +320,45 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
   }, [focusShot, foldedScenes, filterAnchorId, workspaceMode])
   const selectedRows = rows.filter((runtime) => selectedShotIds.has(runtime.shot.shotId ?? `index:${runtime.shot.index}`))
   const toolbarVisible = selectedRows.length > 0
+  const lastItemKey = items.at(-1)?.key
+  const previousBarHeight = React.useRef(0)
   React.useLayoutEffect(() => {
     const scroll = scrollRef?.current
-    if (!scroll || !toolbarVisible) return
-    // Reveal the range endpoint or toggled shot, never another member of the selection.
-    const key = selectionTarget.current
-    const row = key ? itemElementOf(key)?.querySelector<HTMLElement>('[data-storyboard-row][data-selected]') : null
-    return observeBottomDockClearance(scroll, row ?? null)
-  }, [itemElementOf, scrollRef, selectedShotIds, toolbarVisible])
+    if (!scroll || !toolbarVisible) {
+      previousBarHeight.current = 0
+      return
+    }
+    const reveal = (selectionChanged: boolean) => {
+      const height = selectionHost?.offsetHeight ?? 0
+      const growth = height - previousBarHeight.current
+      previousBarHeight.current = height
+      if (!selectionChanged && growth <= 0) return
+      const key = selectionTarget.current
+      const row = key ? itemElementOf(key)?.querySelector<HTMLElement>('[data-storyboard-row][data-selected]') : null
+      if (!row) return
+      const viewport = scroll.getBoundingClientRect()
+      const bounds = row.getBoundingClientRect()
+      const room = Math.floor(bounds.top - viewport.top)
+      if (room <= 0) return
+      let bottom = bounds.bottom
+      // 选镜条挤小列表前已在末尾时，尽量保住刚才能看全的末镜。
+      // 只量已挂载的末行，目标行放不下时仍优先当前编辑位置。
+      const remaining = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop
+      if (growth > 0 && remaining <= growth + 1 && lastItemKey && lastItemKey !== key) {
+        const last = itemElementOf(lastItemKey)?.querySelector('[data-storyboard-row]')?.getBoundingClientRect()
+        if (last && last.top >= viewport.top && last.bottom <= viewport.bottom + Math.min(growth, room)) {
+          bottom = Math.max(bottom, last.bottom)
+        }
+      }
+      const overflow = Math.min(Math.ceil(bottom - viewport.bottom), room)
+      if (overflow > 0) scroll.scrollTop += overflow
+    }
+    reveal(true)
+    if (!selectionHost || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => reveal(false))
+    observer.observe(selectionHost)
+    return () => observer.disconnect()
+  }, [itemElementOf, lastItemKey, scrollRef, selectedShotIds, selectionHost, toolbarVisible])
   const selectKeyOf = (shot: StoryboardRowRuntime['shot']): string => shot.shotId ?? `index:${shot.index}`
   const onSelectShot = (position: number, event: React.MouseEvent): void => {
     selectionTarget.current = shotKeyOf(rows[position].shot)
@@ -584,8 +614,8 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
               type="button"
               onClick={() => { editHere((latest, position) => insertShotAt(latest, position, reservedShotIds)) }}
               aria-label={t('storyboardEditor.selection.insert')}
-              // 也在 focus-within 时现身：只靠 hover 的话键盘用户永远看不见这个入口。
-              className="absolute inset-x-2 top-1/2 z-[2] hidden h-5 -translate-y-1/2 items-center justify-center rounded-full border border-nomi-line bg-nomi-paper text-nomi-accent shadow-nomi-sm group-hover/insert:flex group-focus-within/insert:flex focus:flex"
+              // 保留 Tab 顺序。未聚焦时只有细缝响应悬停，上下两镜仍能点击。
+              className="absolute inset-x-2 top-1/2 z-[2] flex h-5 -translate-y-1/2 items-center justify-center rounded-full border border-nomi-line bg-nomi-paper text-nomi-accent shadow-nomi-sm pointer-events-none opacity-0 group-hover/insert:pointer-events-auto group-hover/insert:opacity-100 focus:pointer-events-auto focus:opacity-100"
             >
               <IconPlus size={13} stroke={1.8} />
             </button>
@@ -596,10 +626,19 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     )
   }
 
+  const toolbar = toolbarVisible ? (
+    <StoryboardSelectionToolbar
+      selectedCount={selectedRows.length}
+      onGenerate={onGenerateSelected ? () => onGenerateSelected(selectedRows) : undefined}
+      generateDisabled={deriveStoryboardBatch(selectedRows).runnable.length === 0}
+      onDelete={() => { void deleteSelected() }}
+      onClear={() => setSelectedShotIds(new Set())}
+      onAgentHandoff={onAgentHandoff ? () => onAgentHandoff(selectedRows) : undefined}
+    />
+  ) : null
+
   return (
-    // 外层不裁切：多选浮条是 `sticky`，它的「粘住」只认**最近的滚动祖先**——放在 `overflow-hidden` 的框里，
-    // 那个框就成了它的滚动祖先（却永远不滚），浮条于是不跟屏、只在滚到最底时才出现。
-    // 浮条在行区外按实高占位。flow-root 保留末尾外边距，抵消 sticky 上移的 inset，行与浮条之间仍有间距。
+    // 选镜条由列表外的独立行承载。无宿主的样板仍就地渲染。
     <div className="flow-root">
     <div
       ref={tableRef}
@@ -644,16 +683,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       </StoryboardRowDensityContext.Provider>
       </StoryboardRowWidthContext.Provider>
     </div>
-    {toolbarVisible ? (
-        <StoryboardSelectionToolbar
-          selectedCount={selectedRows.length}
-          onGenerate={onGenerateSelected ? () => onGenerateSelected(selectedRows) : undefined}
-          generateDisabled={deriveStoryboardBatch(selectedRows).runnable.length === 0}
-          onDelete={() => { void deleteSelected() }}
-          onClear={() => setSelectedShotIds(new Set())}
-          onAgentHandoff={onAgentHandoff ? () => onAgentHandoff(selectedRows) : undefined}
-        />
-      ) : null}
+    {selectionHost ? createPortal(toolbar, selectionHost) : toolbar}
     </div>
   )
 }

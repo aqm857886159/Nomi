@@ -1,0 +1,10 @@
+# vendor-order/vo-09-settings-two-vendors
+分组「同一个模型多家都有，默认走哪家」
+  字：同一个模型多家都有，默认走哪家
+  字：1 APIMart
+  按钮 「上移」 图标：chevron-up 不能点
+  按钮 「下移」 图标：chevron-down
+  字：2 Kie
+  按钮 「上移」 图标：chevron-up
+  按钮 「下移」 图标：chevron-down 不能点
+字：按这个顺序挑第一家；下面每行的供应商标签也按这个顺序排。只列已配置的供应商。

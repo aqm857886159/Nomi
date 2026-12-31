@@ -11,6 +11,7 @@ import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/age
 import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
 import { prepareStoryboardPlanMaterialization } from '../generationCanvas/agent/storyboardPlan'
 import { projectPlanShotsOntoCreatedNodes } from '../creation/storyboard/exec/storyboardProjection'
+import { liveModelEntryIndex } from '../creation/storyboard/exec/storyboardRowDrafts'
 import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSchema'
 import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../generationCanvas/agent/availableModels'
 import { applyCanvasToolCall, resolveCanvasToolNodeId } from '../generationCanvas/agent/applyCanvasToolCall'
@@ -55,9 +56,10 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
     /^[A-Za-z0-9._:-]{1,240}$/.test(data.materializationOperationId)
       ? data.materializationOperationId
       : undefined
-  const [imageDefault, videoDefault] = await Promise.all([
+  const [imageDefault, videoDefault, modelEntries] = await Promise.all([
     resolveStoryboardImageDefault(),
     resolveStoryboardVideoDefault(),
+    liveModelEntryIndex().catch(() => undefined),
   ])
   const prepared = prepareStoryboardPlanMaterialization(plan, {
     ...(imageDefault.modelKey ? { defaultImageModelKey: imageDefault.modelKey } : {}),
@@ -67,6 +69,7 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
     ...(videoDefault.modelKey ? { defaultVideoModelKey: videoDefault.modelKey } : {}),
     ...(videoDefault.modelVendor ? { defaultVideoModelVendor: videoDefault.modelVendor } : {}),
     ...(videoDefault.modeId ? { defaultVideoModeId: videoDefault.modeId } : {}),
+    ...(modelEntries ? { modelEntries } : {}),
     ...(materializationOperationId ? { materializationOperationId } : {}),
   }, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
   // 幂等归写边界所有（applyCanvasToolCall 的 create_canvas_nodes 认物化章）：进程在画布已提交、

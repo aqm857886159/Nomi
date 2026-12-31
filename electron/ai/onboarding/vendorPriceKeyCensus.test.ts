@@ -29,7 +29,7 @@ describe('every priced image and video template key is classified for price quot
     expect(rows.filter(m => m.taskKind === 'image_edit').length).toBeGreaterThanOrEqual(10)
   })
   it('reads image, video and audio inputs as query fields', () => {
-    for (const key of ['first_frame_image', 'last_frame_image', 'image_with_roles', 'video_urls', 'audio_urls']) {
+    for (const key of ['first_frame_image', 'last_frame_image', 'image_with_roles', 'img_references', 'video_urls', 'audio_urls']) {
       expect(classifyPriceKey('any', key), key).toBe('query')
     }
   })

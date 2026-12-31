@@ -18,6 +18,7 @@ import { visualAnchorKindOfPlan } from '../shared/visualAnchorKind';
 import { PLAN_ISSUE_CODES, type ResolveBlocker } from '../shared/videoCapabilities/planResolver';
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../shared/storyboard/storyboardPlan';
 import { storyboardDraftPlanSchema } from '../shared/storyboard/storyboardPlanSchema';
+import { resolveShotModeFromInputs } from '../shared/storyboard/shotFrameResolver';
 import { appendStoryboardSubjects, stableShotId, type AppendedStoryboardSubject } from '../shared/storyboard/storyboardSubjectIdentity';
 import { storyboardSubjectFromCandidate } from '../shared/storyboard/storyboardSubjectAdapter';
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
@@ -107,7 +108,7 @@ export type StoryboardExtendedFact = DocumentRowReceipt & Readonly<{
 const storyboardSnapshotSchema = z.object({
   designId: z.string().min(1),
   plan: storyboardDraftPlanSchema,
-  durationSeconds: z.number().finite().nonnegative(),
+  durationSeconds: z.number().nonnegative(),
 });
 
 /** The Run identifies the draft. Only the document owns its current rows, order and clip lengths.
@@ -122,9 +123,11 @@ function projectDocumentPlan<TOp extends DocumentAuthoringOperation>(reply: unkn
     const row = providerId && modelId ? catalogRowFor(providerId, modelId) : undefined;
     const archetype = resolveModelArchetype({ modelKey: modelId, modelAlias: row?.modelAlias ?? null, vendorKey: providerId, meta: row?.meta }, { variant });
     const variantId = archetype ? resolveArchetypeVariant(archetype, variant)?.id : undefined;
+    // 行里没记方式 = 自动：任务种类照这一次会用的那个方式说，`modeId` 仍然空着。
+    const effective = modeId ?? ('description' in subject ? undefined : resolveShotModeFromInputs(archetype, subject).mode?.id);
     return {
       modelId, providerId, modeId, variantId,
-      mode: modeId ? taskKindForModeId(modeId, { modelId, vendor: providerId, variantId }) : undefined,
+      mode: effective ? taskKindForModeId(effective, { modelId, vendor: providerId, variantId }) : undefined,
       prompt: 'description' in subject ? subject.description : subject.prompt,
       parameters: 'description' in subject ? subject.params ?? {} : {
         ...resolveShotParams(plan, subject),
@@ -240,7 +243,7 @@ const blockerSchema: z.ZodType<ResolveBlocker> = z.discriminatedUnion('kind', [
     durationMin: positiveSeconds, durationSec: seconds, totalSec: seconds, shotIds: z.array(identifier).min(2), shotDurations: z.array(seconds),
   }).refine(p => p.shotIds.length === p.shotDurations.length && p.durationMin <= p.durationMax) }),
   z.object({ kind: z.literal('issue'), issue: z.object({
-    code: z.enum(PLAN_ISSUE_CODES), shotId: identifier.optional(), params: z.record(z.union([z.string(), z.number()])),
+    code: z.enum(PLAN_ISSUE_CODES), shotId: identifier.optional(), params: z.record(z.string(), z.union([z.string(), z.number()])),
   }).refine(({ code, params }) => {
     if (params.modelLabel !== undefined && !identifier.safeParse(params.modelLabel).success) return false;
     if (code === 'param.unknown' || code === 'param.clamped' || code === 'param.value') return identifier.safeParse(params.key).success;

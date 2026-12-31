@@ -6,41 +6,37 @@ const schemaVersionError = (label: string) =>
   `Unsupported agent-system ${label} schema version; expected ${AGENT_SYSTEM_SCHEMA_VERSION}`
 
 const versionSchema = z
-  .number()
   .int()
   .positive()
   .refine((value) => value === AGENT_SYSTEM_SCHEMA_VERSION, {
-    message: schemaVersionError('artifact'),
+    error: schemaVersionError('artifact'),
   })
 
 const textListSchema = z.array(z.string().min(1)).default([])
 
 export const agentSystemBudgetSchema = z
-  .object({
+  .strictObject({
     currency: z.string().min(1),
-    maxAmount: z.number().finite().nonnegative(),
-    maxTurns: z.number().int().positive(),
-    maxTokens: z.number().int().positive(),
+    maxAmount: z.number().nonnegative(),
+    maxTurns: z.int().positive(),
+    maxTokens: z.int().positive(),
   })
-  .strict()
 
 export const agentSystemEnvironmentSchema = z
-  .object({
+  .strictObject({
     network: z.enum(['off', 'fixture-only', 'allowlisted']),
     provider: z.enum(['fake', 'recorded', 'live']),
   })
-  .strict()
 
 export const agentSystemRubricCriterionSchema = z
-  .object({
+  .strictObject({
     id: z.string().min(1),
     criterion: z.string().min(1),
     hardGate: z.boolean().default(true),
   })
-  .strict()
 
 export const agentSystemEvidenceSchema = z
-  .object({
+  .strictObject({
     version: versionSchema,
     evidenceId: z.string().min(1),
     kind: z.enum(['trace', 'artifact', 'screenshot', 'log', 'metric']),
@@ -49,26 +45,23 @@ export const agentSystemEvidenceSchema = z
     sha256: z.string().min(1).optional(),
     note: z.string().min(1).optional(),
   })
-  .strict()
 
 export const agentSystemTraceItemSchema = z
-  .object({
+  .strictObject({
     itemId: z.string().min(1),
     kind: z.string().min(1),
     status: z.enum(['pending', 'consumed', 'missing', 'skipped']),
   })
-  .strict()
 
 export const agentSystemTraceEffectSchema = z
-  .object({
+  .strictObject({
     effectId: z.string().min(1),
     kind: z.string().min(1),
-    count: z.number().int().nonnegative(),
+    count: z.int().nonnegative(),
   })
-  .strict()
 
 export const agentSystemTraceSchema = z
-  .object({
+  .strictObject({
     version: versionSchema,
     runId: z.string().min(1),
     caseId: z.string().min(1),
@@ -77,10 +70,9 @@ export const agentSystemTraceSchema = z
     evidence: z.array(agentSystemEvidenceSchema).default([]),
     notes: textListSchema,
   })
-  .strict()
 
 export const agentSystemVerdictSchema = z
-  .object({
+  .strictObject({
     version: versionSchema,
     runId: z.string().min(1),
     caseId: z.string().min(1),
@@ -89,19 +81,17 @@ export const agentSystemVerdictSchema = z
     findings: z
       .array(
         z
-          .object({
+          .strictObject({
             id: z.string().min(1),
             status: z.enum(['pass', 'fail', 'blocked']),
             note: z.string().min(1).optional(),
-          })
-          .strict(),
+          }),
       )
       .default([]),
   })
-  .strict()
 
 export const agentSystemCaseSchema = z
-  .object({
+  .strictObject({
     version: versionSchema,
     caseId: z.string().min(1),
     journeyId: z.enum(['J1', 'J2', 'J3', 'J4', 'J5']),
@@ -118,7 +108,6 @@ export const agentSystemCaseSchema = z
     rubric: z.array(agentSystemRubricCriterionSchema).min(1),
     evidence: textListSchema,
   })
-  .strict()
 
 const agentSystemLedgerStatusSchema = z.enum(['pending', 'consumed', 'missing', 'skipped'])
 const agentSystemOutcomeSchema = z.enum(['success', 'unknown', 'reconcile'])
@@ -126,33 +115,30 @@ const agentSystemSeamStatusSchema = z.enum(['current', 'planned'])
 const agentSystemSeamKindSchema = z.enum(['production-seam', 'test-double'])
 
 const agentSystemContractBaseSchema = z
-  .object({
+  .strictObject({
     version: versionSchema,
     runId: z.string().min(1),
     caseId: z.string().min(1),
     trusted: z.boolean(),
   })
-  .strict()
 
 export const agentSystemStateContractSchema = agentSystemContractBaseSchema
   .extend({
     phase: z.enum(['plan', 'approval', 'effect', 'settle']),
     outcome: agentSystemOutcomeSchema,
     status: agentSystemLedgerStatusSchema,
-    effectCount: z.number().int().nonnegative(),
-    billingCount: z.number().int().nonnegative(),
+    effectCount: z.int().nonnegative(),
+    billingCount: z.int().nonnegative(),
   })
-  .strict()
 
 export const agentSystemToolContractSchema = agentSystemContractBaseSchema
   .extend({
     toolName: z.string().min(1),
-    input: z.record(z.unknown()).default({}),
+    input: z.record(z.string(), z.unknown()).default({}),
     outcome: agentSystemOutcomeSchema,
     status: agentSystemLedgerStatusSchema,
     note: z.string().min(1).optional(),
   })
-  .strict()
 
 export const agentSystemSkillContractSchema = agentSystemContractBaseSchema
   .extend({
@@ -164,7 +150,6 @@ export const agentSystemSkillContractSchema = agentSystemContractBaseSchema
     outcome: agentSystemOutcomeSchema,
     status: agentSystemLedgerStatusSchema,
   })
-  .strict()
 
 export const agentSystemMcpContractSchema = agentSystemContractBaseSchema
   .extend({
@@ -174,7 +159,6 @@ export const agentSystemMcpContractSchema = agentSystemContractBaseSchema
     outcome: agentSystemOutcomeSchema,
     status: agentSystemLedgerStatusSchema,
   })
-  .strict()
 
 export const agentSystemContextContractSchema = agentSystemContractBaseSchema
   .extend({
@@ -186,28 +170,25 @@ export const agentSystemContextContractSchema = agentSystemContractBaseSchema
     outcome: agentSystemOutcomeSchema,
     status: agentSystemLedgerStatusSchema,
   })
-  .strict()
 
 export const agentSystemArchitectureSeamSchema = z
-  .object({
+  .strictObject({
     status: agentSystemSeamStatusSchema,
     kind: agentSystemSeamKindSchema,
     surface: z.string().min(1),
     owner: z.string().min(1),
     note: z.string().min(1).optional(),
   })
-  .strict()
 
 export const agentSystemReceiptContractSchema = agentSystemContractBaseSchema
   .extend({
     receiptId: z.string().min(1),
     decision: agentSystemOutcomeSchema,
     providerTaskId: z.string().min(1).optional(),
-    effectCount: z.number().int().nonnegative(),
-    billingCount: z.number().int().nonnegative(),
+    effectCount: z.int().nonnegative(),
+    billingCount: z.int().nonnegative(),
     status: agentSystemLedgerStatusSchema,
   })
-  .strict()
 
 export const agentSystemAuthorityAdapterOwners: z.infer<typeof agentSystemArchitectureSeamSchema>[] = [
   {

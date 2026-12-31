@@ -1,3 +1,4 @@
+import { userFailureText } from '../../observability/userText'
 import { ApimartConnectedHint } from '../../../ui/onboarding/ApimartConnectedHint'
 import { notify } from '../../../ui/notificationPolicy'
 import { logRendererWarn } from '../../../desktop/rendererLog'
@@ -345,7 +346,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     if (promptEditor && !promptEditor.isDestroyed) promptEditor.view.focus()
     else if (acceptsPrompt && !audioIsTranscribe) requestNodePromptFocus(node.id, 'caret')
     try { await startGenerationFromComposer(node, hasResult) }
-    catch (error) { reportFeedback(error instanceof Error ? error.message : t('generationCommon.batchPlan.authorizationFailed')) }
+    catch (error) { reportFeedback(userFailureText('generationCommon.batchPlan.runFailed', error)) }
   }
 
   // 吃提示词的节点才有「最小可用高度」——不吃的（如某些 ComfyUI 工作流）本来就该按内容自然矮。
@@ -555,6 +556,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
           readMappings={readMappings}
           footer={{
             className: 'mt-auto pt-1',
+            singleLine: true,
             kindMismatch: modelAttempt === 'kind-mismatch',
             onAdvancedHeightChange: setAdvancedHeight,
             toolsLabel: t('generationCommon.composerBarV1.promptTools'),
@@ -585,7 +587,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
               busy: isGenerating,
               ariaLabel: hasResult ? t('generationCommon.composer.regenerate') : t('generationCommon.composer.generateAsset'),
               cost: sendCost.description ? {
-                credits: sendCost.credits,
+                credits: sendCost.hudEstimate ?? sendCost.credits,
                 description: sendCost.description,
                 unit: sendCost.unit,
                 unitOptions: sendCost.unitOptions,

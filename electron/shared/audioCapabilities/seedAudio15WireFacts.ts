@@ -15,6 +15,7 @@ import type { ModelParameterControl } from "../videoCapabilities/types";
 
 export const SEED_AUDIO_15_MODEL = "seed-audio-1.5";
 export const SEED_AUDIO_15_GENERATE_CAP_SEC = 360;
+export const SEED_AUDIO_GENERATE_MAX_AUDIOS = 6;
 
 export const SEED_AUDIO_OUTPUT_FORMATS = ["mp3", "wav", "pcm", "ogg_opus"] as const;
 const SEED_AUDIO_ENHANCEMENT_LEVELS = ["low", "medium", "high"] as const;

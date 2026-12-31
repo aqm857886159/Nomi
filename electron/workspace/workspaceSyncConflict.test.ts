@@ -124,7 +124,7 @@ it("restores the remote framing before assigning a conflict copy its own project
   await legacyDraftEdit(copy.lastKnownRootPath!, "copy-old");
   const edited = (await readWorkspaceProjectAsync(other.id, a))!;
   expect(edited.payload).toEqual(framedStory(other.id, "copy-old", 1.75));
-  await saveWorkspaceProject(other.id, { kind: "content", baseRevision: edited.revision, payload: z.record(z.unknown()).parse(edited.payload) }, a);
+  await saveWorkspaceProject(other.id, { kind: "content", baseRevision: edited.revision, payload: z.record(z.string(), z.unknown()).parse(edited.payload) }, a);
   expect(await open(key)).toEqual(other);
   expect(readWorkspaceProject(other.id, a)?.payload).toEqual(edited.payload);
   expect(readWorkspaceProject(id, a)?.payload).toEqual(local);
@@ -183,7 +183,7 @@ it("rotates the old raw manifest, recovers its own framing and saves the recover
   const recovered = recoverWorkspaceProject(id, a);
   expect(recovered.payload).toEqual(framedStory(id, "old-edit", 1.75));
   expect(JSON.parse(fs.readFileSync(file, "utf8")).payload.timeline).toEqual(old.payload.timeline);
-  const saved = await saveWorkspaceProject(id, { kind: "content", baseRevision: recovered.revision, payload: z.record(z.unknown()).parse(recovered.payload) }, a);
+  const saved = await saveWorkspaceProject(id, { kind: "content", baseRevision: recovered.revision, payload: z.record(z.string(), z.unknown()).parse(recovered.payload) }, a);
   expect(saved.revision).toBe(old.revision + 1);
   await legacyDraftEdit(da, "old-again");
   expect((await readWorkspaceProjectAsync(id, a))?.payload).toEqual(framedStory(id, "old-again", 1.75));

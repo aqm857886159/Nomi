@@ -3,9 +3,10 @@ import { autoReferenceFromCanvas, autoReferencedMode, mentionedAnchorImages } fr
 import { projectAnchorNode, projectFrameForGeneration, projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFrame, openingGeneratedFramePlan, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
-import { isLegacySingleKeyframeShot, resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
+import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { assertKeyframeReferenceBindings, boundUrls } from '../shotRow/shotReferenceSlots'
 import { resolveFrameModel, resolveKeyframeModel } from '../shotRow/shotRowModel'
+import { loadStoryboardDefaultModels } from '../shotRow/useStoryboardDefaultModel'
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
 import { anchorCarriesOwnMaterial } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
@@ -31,6 +32,7 @@ import {
 } from '../../../generationCanvas/agent/availableModels'
 import { validateReferenceEdge } from '../../../generationCanvas/agent/referenceEdgeCapability'
 import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../../electron/shared/canvas/plannedNodeMeta'
+import { completeNodeModelRecord, preloadNodeModelRecords } from '../../../generationCanvas/nodes/nodeModelRecord'
 import { resolveCanvasReferenceConnection } from '../../../generationCanvas/model/canvasReferenceConnection'
 import { connectNodes } from '../../../generationCanvas/model/graphOps'
 import { normalizeParameterEdges, readParameterReferenceSlots } from '../../../generationCanvas/model/parameterReferenceSlots'
@@ -127,7 +129,6 @@ export function isStoryboardRowPlaced(
   bound?: ReturnType<typeof existingRowBindings>,
 ): boolean {
   if (!(bound ? bound.shotNode : exec.node)) return false
-  if (isLegacySingleKeyframeShot(shot)) return Boolean(bound ? bound.keyframeNode : exec.keyframeNode)
   return includedGeneratedFrameIds(shot, mode).every(id => bound ? bound.frameNodes[id] : exec.frameStates?.[id]?.nodeId)
 }
 
@@ -206,7 +207,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
       useGenerationQueueStore.getState().entries,
       imageDefaults,
     ).shots[0]
-    if (normalized.modeId !== shot.modeId) mode = autoReferencedMode(normalized)
+    if (normalized !== shot) mode = autoReferencedMode(normalized) ?? mode
     shot = normalized
   }
   const ignoredAnchors = ignoredShotAnchors(ctx.plan, shot, mode)
@@ -314,7 +315,8 @@ export async function anchorCardArgs(ctx: StoryboardRowDraftContext, anchor: Pla
  * 只记了模型名的旧镜头落哪家 = 模型框回显的那家：同一个判定口 + 同一份用户供应商顺序。
  */
 export async function liveModelEntryIndex(): Promise<ModelEntries> {
-  return buildModelEntryIndex(await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
+  const [entries, preference] = await Promise.all([listAvailableModelsForAgent(), getVendorPreference(), preloadNodeModelRecords()])
+  return buildModelEntryIndex(entries, preference.orderedVendorKeys)
 }
 
 /** 整批共用一份模型索引，真用到才读。 */
@@ -332,7 +334,7 @@ function plannedNode(node: PlanCreatedNode, entries: ModelEntries): GenerationCa
     title: node.title,
     prompt: node.prompt,
     position: { x: 0, y: 0 },
-    meta: plannedNodeMetaOf(node, entries),
+    meta: completeNodeModelRecord(plannedNodeMetaOf(node, entries) ?? {}, node.kind as GenerationCanvasNode['kind']),
   }
 }
 
@@ -527,7 +529,8 @@ export function afterReferenceWave(
 export async function currentShotRows(ctx: StoryboardRowDraftContext, shots: readonly PlanShot[]): Promise<StoryboardRowRuntime[]> {
   const [imageModelOptions, videoModelOptions] = await Promise.all([preloadModelOptions('image', 'any-published'), preloadModelOptions('video', 'any-published')])
   const ids = new Set(shots.map(stableShotId))
-  return deriveStoryboardRowRuntimes({ plan: ctx.plan, designId: ctx.designId, nodes: canvasState().nodes, imageModelOptions, videoModelOptions })
+  const defaultModels = await loadStoryboardDefaultModels(imageModelOptions, videoModelOptions)
+  return deriveStoryboardRowRuntimes({ plan: ctx.plan, designId: ctx.designId, nodes: canvasState().nodes, imageModelOptions, videoModelOptions, defaultModels })
     .filter((row) => ids.has(stableShotId(row.shot)))
 }
 

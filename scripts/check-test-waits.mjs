@@ -1,21 +1,14 @@
 #!/usr/bin/env node
-// 测试等待门岗（2026-08-25）。抓的是一整类**并行跑才炸**的测试写法：私有墙钟等待。
-//
-// 起因：electron/productionRun 十个测试文件各自复制了一份 waitFor(check, 500ms~5s 硬闹钟)，
-// 拿「调过参的墙钟猜测」赛跑「真实文件锁 + fsync 编排链」。单跑几十 ms 绿得发亮；
-// vitest 并行满载时 fsync 被放大百倍 → 链路合法地超过闹钟 → 间歇翻红（干净 main 上 5 跑 4 挂）。
-// 写的人当场看不出毛病（本机单跑永远绿），靠自觉记不住，只能机器每次拦——P2 通用性判定的又一落地件。
-//
-// 规矩：测试里等后台编排链，一律 import productionRunTestHelpers 的 waitForProduction
-// （60s 安全网、超时抛带标签错误）；不许再手写 waitFor / Date.now() 截止时间轮询。
-// 2026-08-25 清零后本门岗硬零：任何新增当场报红，无棘轮基线。
+// 测试等待检查：ESLint 一行写不出来的那几条。写死毫秒数、私有 waitFor、截止时间轮询、async waitForFunction、
+// import 构建产物、单测里量性能，都在 scripts/eslint-rules/test-waits.mjs。
+// 起因（2026-08-25）：十个测试各抄一份 waitFor(check, 500ms~5s)，单跑绿，并行满载时真实文件锁和 fsync 慢百倍就红。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { isWaitTestPath } from './lib/testWaitInputs.mjs'
+import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 import { gitPaths, trackedFiles } from './lib/gitPaths.mjs'
 import { extrasOverBaseline } from './lib/baselineCompare.mjs'
 
@@ -65,29 +58,6 @@ export function collectClockDeltaNames(source) {
   }
   visit(parsed)
   return names
-}
-
-// Parse callbacks so newlines, comments and quoted examples cannot bypass or falsely trigger the gate.
-export function asyncWaitForFunctionLines(source, file = 'test.ts') {
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
-  const lines = new Set()
-  const visit = (node) => {
-    if (ts.isCallExpression(node)) {
-      const callee = node.expression
-      const name = ts.isPropertyAccessExpression(callee) ? callee.name.text
-        : ts.isElementAccessExpression(callee) && ts.isStringLiteral(callee.argumentExpression) ? callee.argumentExpression.text : null
-      let predicate = node.arguments[0]
-      while (predicate && ts.isParenthesizedExpression(predicate)) predicate = predicate.expression
-      if (name === 'waitForFunction' && predicate &&
-          (ts.isArrowFunction(predicate) || ts.isFunctionExpression(predicate)) &&
-          predicate.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword)) {
-        lines.add(parsed.getLineAndCharacterOfPosition(node.getStart(parsed)).line)
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(parsed)
-  return lines
 }
 
 // Node after hooks are independent, registration-ordered callbacks. Directory deletion
@@ -168,27 +138,6 @@ export function unownedLaneCleanupLines(source, file) {
   return lines
 }
 
-// Test module declarations must resolve from a clean checkout, before any app build.
-export function builtArtifactImportLines(source, file) {
-  const lines = new Set()
-  if (!file.replaceAll('\\', '/').startsWith('tests/')) return lines
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
-  const visit = (node) => {
-    let specifier
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) specifier = node.moduleSpecifier
-    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && ['require', 'tsImport', 'tsxRequire'].includes(node.expression.text)))) specifier = node.arguments[0]
-    if (specifier && (ts.isStringLiteral(specifier) || ts.isNoSubstitutionTemplateLiteral(specifier)) &&
-        /^(?:\.\.?[/\\]|[/\\]|file:)/.test(specifier.text) &&
-        /(?:^|[/\\])dist(?:-electron)?[/\\]/.test(specifier.text)) {
-      lines.add(parsed.getLineAndCharacterOfPosition(node.getStart(parsed)).line)
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(parsed)
-  return lines
-}
-
 // Poll/query budget injection in unit tests must use a controlled clock in an enclosing suite/test scope,
 // never relying on vi.useFakeTimers() in an unrelated sibling describe/it block.
 export function injectedDeadlineWaitLines(source, file) {
@@ -238,33 +187,6 @@ export function injectedDeadlineWaitLines(source, file) {
   return lines
 }
 
-// Unit perf files own deterministic work/results; real timing belongs to tests/perf.
-export function unitPerformanceProbeLines(source, file) {
-  const lines = new Set()
-  if (!/^(?:src|electron)\/.*\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) return lines
-  const perfTest = /\.perf(?:ormance)?\.(?:test|spec)\./.test(file)
-  const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true)
-  const member = node => ts.isIdentifier(node) ? node.text
-    : ts.isPropertyAccessExpression(node) ? node.name.text
-    : ts.isElementAccessExpression(node) && ts.isStringLiteral(node.argumentExpression) ? node.argumentExpression.text : ''
-  const visit = node => {
-    let specifier
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) specifier = node.moduleSpecifier
-    if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) specifier = node.arguments[0]
-    const moduleName = specifier && ts.isStringLiteralLike(specifier) ? specifier.text.replace(/^node:/, '') : ''
-    const forbiddenImport = /^inspector(?:\/promises)?$/.test(moduleName) || (perfTest && moduleName === 'perf_hooks')
-    const access = ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)
-    const clock = perfTest && access && (
-      (member(node) === 'now' && ['performance', 'Date'].includes(member(node.expression))) ||
-      (['hrtime', 'cpuUsage'].includes(member(node)) && member(node.expression) === 'process'))
-    if (forbiddenImport || clock) lines.add(parsed.getLineAndCharacterOfPosition(node.getStart(parsed)).line)
-    ts.forEachChild(node, visit)
-  }
-  visit(parsed)
-  return lines
-}
-
 const RULES = [
   {
     id: 'injected-deadline-real-wait',
@@ -272,50 +194,12 @@ const RULES = [
     test: (_line, context) => context.injectedDeadlineWaitLines.has(context.lineIndex),
   },
   {
-    id: 'unit-performance-probe',
-    label: '单元测试禁止 inspector，perf/performance 单测只判结果/工作量；计时归 tests/perf',
-    test: (_line, context) => context.unitPerformanceLines.has(context.lineIndex),
-  },
-  {
-    id: 'built-artifact-test-import',
-    label: '测试模块必须从源码加载，禁止 import dist/ 或 dist-electron/',
-    test: (_line, context) => context.builtArtifactImportLines.has(context.lineIndex),
-  },
-  {
     id: 'unowned-lane-directory-cleanup',
     label: 'lane 目录清理必须由共享 fixture owner 等待全部资源 close 后执行，禁止独立 after/afterEach 删除',
     test: (_line, context) => context.unownedLaneCleanupLines.has(context.lineIndex),
   },
   {
-    id: 'async-waitforfunction-predicate',
-    label: 'waitForFunction 的 async 判据会把 Promise 当 truthy，形成空等待；改用 expect.poll + evaluate',
-    test: (_line, context) => context.asyncWaitLines.has(context.lineIndex),
-  },
-  {
-    id: 'private-waitfor',
-    label: '测试文件里定义私有 waitFor——共享 waitForProduction 之外的第二套等待',
-    test: (line) => /\bfunction waitFor\s*\(/.test(line) || /\bconst waitFor\s*=/.test(line),
-  },
-  {
-    id: 'wallclock-deadline-poll',
-    label: '测试文件里手写 Date.now() 截止时间轮询——拿墙钟猜测赛跑真实 I/O，并行必翻红',
-    test: (line) => /\bDate\.now\(\)/.test(line) && /\bdeadline\b/i.test(line),
-  },
-  {
-    // 2026-09-03 加。上一条只在同一行里还写着 deadline 时才认，于是漏掉了**跨进程起跑线**这种
-    // 写法：projectLeaseStore.test.ts 里父进程取 `Date.now() + 1_000` 当起跑线发给 4 个 worker，
-    // worker 侧 `while (Date.now() < startAt) { Atomics.wait(...) }` 自旋等到那一刻再一起冲。
-    // 变量名叫 startAt 不叫 deadline，旧规则看不见。机器一忙 node 子进程根本来不及在 1 秒内启动，
-    // 于是 ① 它们不再真正同时起跑——**这条用例要测的竞态被悄悄削弱了，而测试照常绿**；
-    // ② 总耗时顶穿 20s 测试超时，红得像是代码坏了。正解是真握手（各自 ready → 父进程集齐后放行）。
-    // 这条规则只认「自旋等到某个墙钟时刻」这一种形状，不碰 `new Date(Date.now() + N)` 这类
-    // 把未来时间点当**测试数据**的合法用法（全仓实扫：那类 3 处，全是构造过期时间戳）。
-    id: 'wallclock-rendezvous-spin',
-    label: '测试文件里自旋等到某个墙钟时刻（while (Date.now() < X)）——拿「猜一个起跑时刻」当跨进程/跨线程汇合点，机器一忙就既削弱竞态又超时',
-    test: (line) => /\bwhile\s*\(.*(?:Date|performance)\.now\(\)\s*[<>]/.test(line),
-  },
-  {
-    // 2026-09-03 加。上一条抓的是「用墙钟等」，这条抓的是「用墙钟判分」——同一个病的另一面：
+    // 2026-09-03 加。「用墙钟等」由 ESLint 的 test-waits/* 抓，这条抓的是「用墙钟判分」——同一个病的另一面：
     // 预算在空闲机器上校准、在满载套件里执行，于是它按机器负载报红，而不是按代码报红。
     // 实证（同一天连炸三次，全部发生在与被测代码零相关的分支上）：
     //   · projectAgentHost「1,000-command bounded」——没有显式耗时断言，却用 1,000 次真实落盘
@@ -335,7 +219,7 @@ const RULES = [
     },
   },
   {
-    // 2026-09-03 加。上面三条抓的是「墙钟当判据」，这条抓的是**探针根本测不到它命名的那件事**
+    // 2026-09-03 加。上面抓的是「墙钟当判据」，这条抓的是**探针根本测不到它命名的那件事**
     // ——同一族假绿的另一种成因，而且更隐蔽：它不是偶尔红，是永远绿。
     //
     // 形状：spy 住 fs 的读接口，再拿 `mock.calls` 按**路径**过滤。可生产读文件的惯用写法是
@@ -498,15 +382,14 @@ export function main() {
     if (lines.length > 0) viActual[relative] = lines
     stationHits.push(...stationWaitHits(raw, relative).map(hit => ({ ...hit, file: relative })))
     const source = stripComments(raw)
-    const context = { unitPerformanceLines: unitPerformanceProbeLines(raw, relative), clockDeltaNames: collectClockDeltaNames(source), spiesOnFsRead: FS_READ_SPY.test(source), asyncWaitLines: asyncWaitForFunctionLines(raw, file),
+    const context = { clockDeltaNames: collectClockDeltaNames(source), spiesOnFsRead: FS_READ_SPY.test(source),
       injectedDeadlineWaitLines: injectedDeadlineWaitLines(raw, relative),
-      builtArtifactImportLines: builtArtifactImportLines(raw, relative),
       unownedLaneCleanupLines: unownedLaneCleanupLines(raw, relative) }
     const unitTest = /\.test\.(tsx?|mts|cts|mjs)$/.test(file)
     source.split('\n').forEach((line, i) => {
       context.lineIndex = i
       for (const rule of RULES) {
-        if (!unitTest && !['async-waitforfunction-predicate', 'unowned-lane-directory-cleanup', 'built-artifact-test-import', 'unit-performance-probe', 'injected-deadline-real-wait'].includes(rule.id)) continue
+        if (!unitTest && !['unowned-lane-directory-cleanup', 'injected-deadline-real-wait'].includes(rule.id)) continue
         if (rule.test(line, context)) hits.push({ rule, file, line: i + 1, text: line.trim().slice(0, 120) })
       }
     })
@@ -525,20 +408,16 @@ export function main() {
   for (const { id, count, allowed } of extrasOverBaseline(viBaselinePath, viCounts, inScope(viBaseline))) {
     viErrors.push(`${id}: ${count} 处 vi.waitFor 字面量 timeout > 基线 ${allowed}（行 ${viActual[id].join(', ')}）`)
   }
-  try {
-    const viBase = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: repoRoot, encoding: 'utf8' }).trim()
-    let previous = null
-    try { previous = JSON.parse(execFileSync('git', ['show', `${viBase}:${viBaselinePath}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) } catch { /* merge-base 上还没有这份基线：首次引入 */ }
-    if (previous) for (const [relative, count] of Object.entries(viBaseline)) if (count > (previous[relative] ?? 0)) viErrors.push(`vi.waitFor 基线不许增长：${relative}`)
-  } catch { /* 无 origin/main 时只核当前基线 */ }
+  const base = baseRevision(repoRoot)
+  const viBefore = jsonAtRevision(repoRoot, base, viBaselinePath)
+  if (viBefore) for (const [relative, count] of Object.entries(viBaseline)) if (count > (viBefore[relative] ?? 0)) viErrors.push(`vi.waitFor 基线不许增长：${relative}`)
   for (const error of viErrors) console.log(`[vi-waitfor-literal-timeout] ${error}`)
   if (viErrors.length > 0) console.log(`  → ${VI_WAITFOR_FIX_HINT}`)
   console.log(`vi.waitFor literal-timeout baseline: ${Object.values(viBaseline).reduce((a, b) => a + b, 0)} occurrences; new: ${viErrors.length}`)
   // A future PR cannot add or enlarge debt entries, even while deleting other debt.
-  const base = execFileSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: repoRoot, encoding: 'utf8' }).trim()
-  const baseFiles = execFileSync('git', ['ls-tree', '-z', '--name-only', base, 'scripts/station-waits-baseline.json'], { cwd: repoRoot, encoding: 'utf8' }).trim()
-  if (baseFiles) {
-    const previous = flattenStationBaseline(JSON.parse(execFileSync('git', ['show', `${base}:scripts/station-waits-baseline.json`], { cwd: repoRoot, encoding: 'utf8' })))
+  const stationBefore = jsonAtRevision(repoRoot, base, 'scripts/station-waits-baseline.json')
+  if (stationBefore) {
+    const previous = flattenStationBaseline(stationBefore)
     for (const [key, count] of Object.entries(baseline)) if (count > (previous[key] ?? 0)) stationErrors.push(`station baseline growth: ${key}`)
   }
   const allowedStations = changed ? flattenStationBaseline(inScope(stationBaseline)) : baseline
@@ -560,7 +439,7 @@ export function main() {
     .map(({ id, allowed }) => ({ relative: id, fileHits: budgetByFile.get(id), allowed }))
 
   if (viErrors.length > 0 || stationErrors.length > 0 || hardHits.length > 0 || budgetViolations.length > 0) {
-    console.log('✖ 测试等待门岗未通过：测试不许空等待、私有墙钟等待、墙钟判分或无 owner 的 lane 清理')
+    console.log('✖ 测试等待门岗未通过：测试不许拿墙钟判分、给等待写死上限，或自己删 lane 目录')
     for (const hit of hardHits.slice(0, 20)) {
       console.log(`    ${path.relative(repoRoot, hit.file).replaceAll(path.sep, '/')}:${hit.line}  [${hit.rule.id}]  ${hit.text}`)
     }
@@ -568,23 +447,13 @@ export function main() {
       console.log(`    ${relative}  [wallclock-budget-assertion]  ${fileHits.length} 处 > 基线 ${allowed} 处`)
       for (const hit of fileHits) console.log(`        :${hit.line}  ${hit.text}`)
     }
-    if (hardHits.some((hit) => !['fs-read-spy-path-filter', 'async-waitforfunction-predicate', 'unowned-lane-directory-cleanup', 'built-artifact-test-import', 'unit-performance-probe'].includes(hit.rule.id))) {
-      console.log('  → 等后台编排链请 import electron/productionRun/productionRunTestHelpers 的 waitForProduction')
-      console.log('    （60s 安全网只拦真死锁/真回归，不给磁盘排队计时；来龙去脉见 docs/plan/2026-08-25-fix-flaky-production-run-tests.md）')
-    }
     if (hardHits.some((hit) => hit.rule.id === 'fs-read-spy-path-filter')) {
       console.log('  → fs-read-spy-path-filter：生产按 fd 读，按路径过滤读 spy 恒空、断言恒真（假绿）。')
       console.log('    改用生产侧计数器（__projectAgentCommandLedgerScanCountForTests 那一套），')
       console.log('    并配一条阳性对照用例钉住「它真的会涨」——见 docs/lessons/vacuous-probe-passes-forever.md')
     }
-    if (hardHits.some((hit) => hit.rule.id === 'async-waitforfunction-predicate')) {
-      console.log('  → async waitForFunction：改用 expect.poll(async () => page.evaluate(...), { timeout }).toBe(true)，真正等待异步读数。')
-    }
     if (hardHits.some((hit) => hit.rule.id === 'unowned-lane-directory-cleanup')) {
       console.log('  → lane 目录交给 createLaneFixture；用 fixture.openLane / fixture.after 注册资源，等待全部 close 完成后再统一删除。')
-    }
-    if (hardHits.some((hit) => hit.rule.id === 'unit-performance-probe')) {
-      console.log('  → 删除诊断；单元测试断言结果/工作量，性能量数归 tests/perf/scenarios 的排锁量具。')
     }
     if (budgetViolations.length > 0) {
       console.log('  → 新增的耗时断言：若它量的是「这段计算够不够快」，删掉换与机器速度无关的判据')
@@ -594,7 +463,7 @@ export function main() {
     process.exit(1)
   }
   console.log(
-    `✅ 测试等待门岗通过：0 处空等待/私有墙钟等待/无 owner 的 lane 清理（硬零），${budgetHits.length} 处墙钟预算断言（没超过基线）`,
+    `✅ 测试等待门岗通过：0 处无 owner 的 lane 清理和恒真的读文件探针（硬零），${budgetHits.length} 处墙钟预算断言（没超过基线）`,
   )
 
 }

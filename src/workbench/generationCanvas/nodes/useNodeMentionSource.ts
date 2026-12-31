@@ -9,6 +9,7 @@
  * 编号一致性也在这里守住：建立引用之后**重新问一次有序参考数组**拿最终下标，
  * 而不是拿建立前的长度猜——槽位排序（边按 order、上传补空位）不保证新来的就在最后。
  */
+import { userFailureText } from '../../observability/userText'
 import React from 'react'
 import type { TFunction } from 'i18next'
 import { useNodeWriteAccess, type NodeWriteAccess } from './nodeWriteAccess'
@@ -283,13 +284,14 @@ export function useNodeMentionSource(node: GenerationCanvasNode, reportFeedback:
       try {
         const url = await importNodeReferenceFile(file, node.id, context)
         if (editor.isDestroyed || !editor.isEditable) return null
+        if (!url) { reportFeedback(t('generationCommon.node.assetDrop.missingUrl')); return null }
         return { url, index: () => {
           const index = onMentionSelect({ key: url, group: 'upload', label: file.name, kind, url })
           return typeof index === 'number' ? index : null
         } }
       } catch (error) {
         if (isProjectExecutionContextCurrent(context) && !isProjectImportCancellation(error)) {
-          reportFeedback(error instanceof Error ? error.message : t('generationCommon.node.assetDrop.uploadFailed'))
+          reportFeedback(userFailureText('generationCommon.node.assetDrop.uploadFailed', error))
         }
         return null
       }

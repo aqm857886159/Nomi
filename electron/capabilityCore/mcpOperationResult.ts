@@ -213,21 +213,20 @@ export function generationView(result: unknown, args: Row = {}, locale: ResultLo
   const duration = scalar(source.durationSeconds ?? params.durationSeconds ?? params.duration ?? source.duration)
   const total = rec(rec(source.pricing).total)
   const budget = rec(source.budget)
-  const currency = str(budget.currency ?? total.currency ?? source.currency ?? challenge.currency)
   const actual = budget.actual ?? source.cost
   const maximum = 'maximumCost' in source ? source.maximumCost : challenge.maximumCost
   const amount = actual ?? maximum ?? total.knownSubtotal
   const unknown = Number(total.unknownShotCount ?? challenge.unknownShotCount ?? source.unknownShotCount) > 0
   const label = actual != null ? desktopT('operation.spent', {}, locale) : maximum != null ? desktopT('operation.maximum', {}, locale) : desktopT('operation.estimate', {}, locale)
   const cost = typeof amount === 'number' && !(unknown && !amount)
-    ? [label, currency, amount, unknown ? desktopT('operation.unpriced', {}, locale) : ''].join(' ').trim()
+    ? [label, desktopT('spend.points', { points: amount }, locale), unknown ? desktopT('operation.unpriced', {}, locale) : ''].join(' ').trim()
     : unknown || maximum === null || budget.actual === null ? desktopT('operation.unknownCost', {}, locale) : ''
   const status = operationState(source) || operationState(operation)
   const media = operationMedia(source)
   const link = str(source.openInNomi ?? value.openInNomi)
   const openInNomi = safeNomiDeepLink(link) || safeNomiDeepLink(`nomi://project/${projectId}/run/${operationId}`)
   const failed = ['failed', 'needs_attention'].includes(status)
-  const message = sanitizeCapabilityErrorText(str(source.notice) || str(rec(source.recovery).message) || str(rec(source.error).message) || str(source.error))
+  const message = sanitizeCapabilityErrorText(str(source.notice) || str(rec(source.recovery).message) || str(rec(source.error).message) || str(source.error) || str(rec(operation.stop).note))
     || (failed ? desktopT('operation.review', {}, locale) : '')
   const chips = [model, variant, mode, ratio, duration ? duration.replace(/s?$/, 's') : '', scalar(params.resolution), cost].filter(Boolean)
   return { projectId, operationId, model, mode, variant, aspectRatio: ratio, duration, cost, status, media, chips, message, openInNomi }

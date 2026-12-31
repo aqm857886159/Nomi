@@ -13,7 +13,8 @@ import { APIMART_IMAGE_MODELS } from '../../../../electron/catalog/apimartImages
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { createGenerationNode } from '../model/graphOps'
 import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
-import { renderFinalPriceRequest } from '../../../../electron/ai/onboarding/vendorPriceRequest'
+import { priceQueryFromFinalRequest, renderFinalPriceRequest } from '../../../../electron/ai/onboarding/vendorPriceRequest'
+import { enModelDisplayText } from '../../../i18n/locales/modelDisplayText'
 import { buildCatalogTaskRequest } from './catalogTaskActions'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { parameterControlChangePatch } from '../nodes/controls/parameterControlModel'
@@ -96,5 +97,64 @@ describe('时长「自动」档：选中就发 -1', () => {
     const clicked = parameterControlChangePatch(duration, String(duration.autoValue))
     expect(wireBody(modelKey, archetypeId, { ...input, ...clicked })).toHaveProperty('duration', -1)
     expect(wireBody(modelKey, archetypeId, { ...input, ...parameterControlChangePatch(duration, '8') })).toHaveProperty('duration', 8)
+  })
+})
+
+describe('PixVerse V6 旧卡模式保真与多图融合线缆/报价契约', () => {
+  const catalog = applyBuiltinSeeds({ version: 4, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, 'seed').state
+  const img = (n: number) => `https://assets.example.com/pixverse-${n}.png`
+
+  function wireAndQuote(urls: string[], modeId?: string) {
+    const base = createGenerationNode({ id: 'pv6', kind: 'video', prompt: '镜头缓缓推进' })
+    const node: GenerationCanvasNode = {
+      ...base,
+      meta: {
+        modelKey: 'pixverse-v6', modelVendor: 'apimart', vendor: 'apimart',
+        ...(modeId ? { archetype: { id: 'pixverse-v6', modeId, modeChosenBy: 'human' } } : {}),
+        referenceImageUrls: urls,
+      },
+    }
+    const { vendor, request } = buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes: [node], edges: [] }) })
+    const final = renderFinalPriceRequest({ vendorKey: vendor, request }, catalog)
+    if (!final || !('body' in final)) throw new Error(`渲染不出请求体：${JSON.stringify(final)}`)
+    return { request, body: final.body, quote: priceQueryFromFinalRequest(final) }
+  }
+
+  it('无偏好旧卡：1 张走 i2v（image_urls，无 size）、2 张走 firstlast（首尾帧，无 size）、3 张自动走 reference（img_references + size）', () => {
+    const one = wireAndQuote([img(1)])
+    expect(one.body).toMatchObject({ model: 'pixverse-v6', image_urls: [img(1)] })
+    expect(one.body).not.toHaveProperty('size')
+    expect(one.body).not.toHaveProperty('img_references')
+
+    const two = wireAndQuote([img(1), img(2)])
+    expect(two.body).toMatchObject({ model: 'pixverse-v6', first_frame_image: img(1), last_frame_image: img(2) })
+    expect(two.body).not.toHaveProperty('size')
+    expect(two.body).not.toHaveProperty('img_references')
+
+    const three = wireAndQuote([img(1), img(2), img(3)])
+    expect(three.body).toMatchObject({ model: 'pixverse-v6', img_references: [img(1), img(2), img(3)], size: '16:9' })
+    expect(three.body).not.toHaveProperty('image_urls')
+    expect(three.quote).toMatchObject({ query: { referenceCount: 3 } })
+  })
+
+  it('显式选择 reference（1 或 2 张）走 img_references + size 并计入报价参考数；显式 i2v 保 image_urls', () => {
+    const refOne = wireAndQuote([img(1)], 'reference')
+    expect(refOne.body).toMatchObject({ img_references: [img(1)], size: '16:9' })
+    expect(refOne.body).not.toHaveProperty('image_urls')
+    expect(refOne.quote).toMatchObject({ query: { referenceCount: 1 } })
+
+    const refTwo = wireAndQuote([img(1), img(2)], 'reference')
+    expect(refTwo.body).toMatchObject({ img_references: [img(1), img(2)], size: '16:9' })
+    expect(refTwo.body).not.toHaveProperty('first_frame_image')
+    expect(refTwo.quote).toMatchObject({ query: { referenceCount: 2 } })
+
+    const i2vOne = wireAndQuote([img(1)], 'i2v')
+    expect(i2vOne.body).toMatchObject({ image_urls: [img(1)] })
+    expect(i2vOne.body).not.toHaveProperty('size')
+  })
+
+  it('Grok Imagine 2.0 供应商特化提示在英文词典里均有译文（Runway 3 张 / APIMart 5 张）', () => {
+    expect(enModelDisplayText['用参考图（最多 3 张）指导或编辑图片']).toBe('Guide or edit an image with up to 3 reference images')
+    expect(enModelDisplayText['用参考图（最多 5 张）指导或编辑图片']).toBe('Guide or edit an image with up to 5 reference images')
   })
 })

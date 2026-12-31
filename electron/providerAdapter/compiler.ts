@@ -5,7 +5,7 @@ import type { NomiModelConfig } from "../shared/agentLane/laneModelConfig";
 import type { CompileOrders } from "./compilerOrders";
 import type { AdapterAuthType, ProviderAdapterCompilation, ProviderAdapterDraft } from "./types";
 import { adapterModelContractSchema, validateCompiledAdapterDraft } from "./validator";
-import { redactAdapterSecrets, sanitizedAdapterJson } from "./redaction";
+import { redactAdapterSecrets } from "./redaction";
 
 export class AdapterNeedsAiError extends Error {
   constructor() {
@@ -29,7 +29,12 @@ export type StructuredGenerator = (input: {
   maxTokens: number;
 }) => Promise<{ text: string }>;
 
-type SelectedModel = { modelKey: string; label: string; kind: "text" | "image" | "video" | "audio" | "model3d" };
+export type SelectedModel = {
+  modelKey: string;
+  label: string;
+  kind: ProviderAdapterDraft["models"][number]["kind"];
+  taskKinds?: ProviderAdapterDraft["models"][number]["modes"][number]["taskKind"][];
+};
 type DocPage = { url: string; title?: string; text: string };
 
 const SYSTEM_PROMPT = `You compile third-party API documentation into Nomi's declarative provider adapter schema.
@@ -219,6 +224,7 @@ ${rejection}`;
 
 async function generateModelContract(input: {
   modelKey: string;
+  retryModesOnly: boolean;
   orders: CompileOrders;
   languageModels: readonly CompilerLanguageModel[];
   prompt: string;
@@ -244,7 +250,9 @@ async function generateModelContract(input: {
       { modelKey: input.modelKey, nth: index + 1, compiler: languageModel, signal: attemptController.signal },
       () => input.generate({
         model: languageModel,
-        system: SYSTEM_PROMPT,
+        system: input.retryModesOnly
+          ? `${SYSTEM_PROMPT}\nFor this retry, return only the taskKinds listed on the target model, even when other modes are documented.`
+          : SYSTEM_PROMPT,
         prompt: promptWithRejection(input.prompt, lastRejection),
         abortSignal: attemptController.signal,
         maxTokens: 6_000,
@@ -318,6 +326,7 @@ ${docsBlock(relevantDocs)}`;
       });
       const contract = await generateModelContract({
         modelKey: selectedModel.modelKey,
+        retryModesOnly: Boolean(selectedModel.taskKinds?.length),
         orders: input.orders,
         languageModels,
         prompt,

@@ -9,6 +9,7 @@ import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
 import { laneDecisionFacts, laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
 import { creatorSentenceOf } from '../shared/agentLane/laneToolFailureEnvelope'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
+import { stopSentence, type GenerationStop } from '../shared/storyboardRunFacts'
 import type { HandedOverBatchProgress } from '../shared/productionGenerationPresentation'
 import type { CanvasWriteResult } from '../shared/agentCapabilities/canvasWrite'
 import { canvasWriteNextAction, canvasWriteReceiptText } from './laneCanvasTools'
@@ -120,9 +121,14 @@ function nextActionFor(
     // 闸跑在执行**之前**，所以能走到这一行就说明编辑已经落到时间轴上了。回执讲的是那件事。
     // The canonical changeId is already in the serialized timeline result;
     // keep the provider-facing tail single-source instead of repeating it.
-    // 没有编号 = 什么都没变，也就没有可撤的（重放同一份计划的带着原来的编号）。
+    // 切到已有画幅只换当前视角，没有新增撤销步骤，但切换确实成功。
+    if (typeof record.changeId !== 'string' && record.applied === true && typeof record.aspectRatio === 'string') {
+      return { kind: 'none', userSees: `Switched the current cut to its saved ${record.aspectRatio} view. No undo step was added.` }
+    }
     if (typeof record.changeId !== 'string') return { kind: 'none', userSees: 'Nothing on the timeline changed, so there is nothing to undo. The notes say what was not possible.' }
-    return { kind: 'none', userSees: 'The timeline edit is applied and marked on the timeline. It is reversible: one undo takes back everything you changed on the timeline this turn.' }
+    // 改画幅是否画出高亮取决于实际受影响的片段，缺尺寸或都合幅时没有标记。
+    const mark = typeof record.aspectRatio === 'string' ? '' : ' and marked on the timeline'
+    return { kind: 'none', userSees: `The timeline edit is applied${mark}. It is reversible: one undo takes back everything you changed on the timeline this turn.` }
   }
   if (isCurrentShotWrite(verb)) {
     const saved: LaneToolNextAction = !Array.isArray(record.revised) ? draftSavedAction(result, generationHeld)
@@ -157,13 +163,10 @@ function nextActionFor(
     case 'export_video':
       return { kind: 'job_running', userSees: 'The export is running; progress shows in the task list.', ...(typeof record.jobId === 'string' ? { jobId: record.jobId } : {}) }
     case 'cancel_job': {
-      // 交给过画布的生成：回执跟着逐镜实情走。有镜已经发给供应商时不许说「取消了」。
-      const stop = (record.operation as { stop?: { alreadySent: readonly { number: number }[]; notSent: readonly { number: number }[] } } | undefined)?.stop
-      if (stop?.alreadySent.length) {
-        const list = (shots: readonly { number: number }[]) => shots.map((shot) => shot.number).join(', ')
-        return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
-          userSees: `Not stopped: shot ${list(stop.alreadySent)} already sent to the provider, cannot be recalled and will still be billed.`
-            + (stop.notSent.length ? ` Shot ${list(stop.notSent)} was never sent and will not be.` : '') }
+      // 交给过画布的生成：回执跟着逐镜实情走。计划没有整份停掉，就不许说「取消了」。
+      const { stop, state } = (record.operation ?? {}) as { stop?: GenerationStop; state?: string }
+      if (stop && (stop.alreadySent.length || stop.unclear?.length || (state && state !== 'cancelled'))) {
+        return { kind: confirmed ? 'user_sees_confirm_card' : 'none', userSees: stopSentence(stop) }
       }
       return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
         userSees: confirmed

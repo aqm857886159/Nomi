@@ -1,3 +1,4 @@
+import { userFailureText } from '../../../workbench/observability/userText'
 import { requestProjectAssetDeletion } from '../../../workbench/assets/assetFileDeletion'
 // Tray deletion uses the same domain command and feedback as the asset library.
 import React from 'react'
@@ -13,7 +14,6 @@ import {
   ASSET_CONTEXT_MENU_ESTIMATED_HEIGHT,
   ASSET_CONTEXT_MENU_MARGIN,
   ASSET_CONTEXT_MENU_WIDTH,
-  LEGACY_BROWSER_ASSET_DRAG_MIME,
   NOMI_ASSET_DRAG_MIME,
 } from './browserAssetPopoverConstants'
 import {
@@ -219,7 +219,7 @@ export function useBrowserAssetActions({
         if (relativePaths.length > 0) await refreshPersistedAssets()
       } catch (error) {
         logRendererError('browser-asset-delete-failed', error)
-        report(error instanceof Error ? error.message : t('browserAssets.deleteFailedPermission'))
+        report(userFailureText('browserAssets.deleteFailed', error))
       } finally {
         deleteInFlightRef.current = false
       }
@@ -270,7 +270,6 @@ export function useBrowserAssetActions({
     const dragSelection = selectedIds.has(asset.id) ? selectedAssets : [asset]
     const serializedSelection = JSON.stringify(dragSelection)
     event.dataTransfer.setData(NOMI_ASSET_DRAG_MIME, serializedSelection)
-    event.dataTransfer.setData(LEGACY_BROWSER_ASSET_DRAG_MIME, serializedSelection)
     event.dataTransfer.setData('text/plain', dragSelection.map((item) => item.title).join('\n'))
     event.dataTransfer.effectAllowed = 'copyMove'
   }, [selectedAssets, selectedIds])

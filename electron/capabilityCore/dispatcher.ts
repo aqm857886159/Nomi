@@ -194,8 +194,19 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     case 'document.read': {
       const lease = await leasedProject(effectiveCtx, params, 'document:read')
       throwIfRequestAborted(signal)
-      if (params.scope !== 'selection' && params.scope !== 'full') throw new RpcError('Document scope is required', 400, { code: 'capability_input_invalid', nextAction: 'Retry with scope full or selection', capability: 'document.read' as never })
-      return readProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined)
+      if (params.scope !== 'selection' && params.scope !== 'full') {
+        throw new RpcError('Document scope is required', 400, {
+          code: 'capability_input_invalid',
+          nextAction: 'Retry with scope full or selection',
+          capability: 'document.read',
+        })
+      }
+      return readProjectDocument(
+        lease.projectId,
+        typeof params.documentId === 'string' ? params.documentId : undefined,
+        params.scope,
+        signal,
+      )
     }
     case 'document.write-target': {
       const lease = await leasedProject(effectiveCtx, params, 'document:write')

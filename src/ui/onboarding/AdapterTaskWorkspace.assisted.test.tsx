@@ -4,6 +4,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { useFocusTrap } from '@mantine/hooks'
 import { ModelWorkspacePage } from './ModelSettingsWorkspacePages'
+import { SettingsPageHeader } from '../../workbench/settings/SettingsPrimitives'
+import { ModelSettingsPageSurface } from './ModelSettingsPageSurface'
+import { ConnectionWorkspacePage } from './ModelSettingsSecondaryPages'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import type { DesktopHttpCertificationRun } from '../../desktop/onboardingBridgeTypes'
@@ -30,6 +33,7 @@ const base: DesktopHttpCertificationRun = {
 const writeText = vi.fn(async (_text: string) => undefined)
 const manual = vi.fn()
 const fix = vi.fn()
+const retry = vi.fn()
 let root: Root
 let host: HTMLDivElement
 let pendingUsage: Promise<void> | undefined
@@ -56,7 +60,7 @@ function Task({ run, address, removed }: { run: DesktopHttpCertificationRun; add
     run={run} savedBaseUrlFor={key => key === removed ? undefined : address}
     assistantFocus={assistantFocus}
     assistedModelKey={selected} onAssistedConnect={select}
-    onBack={() => select(undefined)} onCancel={vi.fn()} onDone={vi.fn()} onRetry={vi.fn()}
+    onBack={() => select(undefined)} onCancel={vi.fn()} onDone={vi.fn()} onRetry={retry}
     onSelfConnect={manual} onRecoverConnection={fix}
   />
 }
@@ -127,7 +131,8 @@ describe('assisted recovery', () => {
     expect(manual).toHaveBeenCalledWith('atlas-v2')
     await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))[1])
     expect(by('[data-model-home-assisted-onboarding="codex"]')).toBeTruthy()
-    expect(host.querySelectorAll('[data-assisted-onboarding-body] input[type="radio"]')).toHaveLength(2)
+    expect(host.querySelectorAll('[data-assisted-onboarding-body] [role="radio"]')).toHaveLength(2)
+    expect(by('[data-assistant-host="codex"]')?.getAttribute('aria-checked')).toBe('true')
     expect(host.textContent).toContain('Codex is connected')
     expect(host.textContent).not.toMatch(/WorkBuddy|Other/)
     expect(writeText).not.toHaveBeenCalled()
@@ -139,7 +144,10 @@ describe('assisted recovery', () => {
     expect(message).not.toMatch(/atlas-v1|private-|local-only|newAttemptOf|<model/i)
     expect(host.textContent).toMatch(/Paste.*Codex/i)
     expect(host.textContent).not.toMatch(/model is ready|\bJSON\b|\bscript\b|\bcontract\b/i)
-    await click(by('[data-assisted-onboarding-body] input[value="claude"]'))
+    await click(by('[data-assistant-host="claude"]'))
+    expect(by('[data-assistant-host="claude"]')?.getAttribute('aria-checked')).toBe('true')
+    expect(by('[data-assistant-host="codex"]')?.getAttribute('aria-checked')).toBe('false')
+    expect(by('[data-model-home-assisted-onboarding="claude"]')).toBeTruthy()
     await click(by('[data-assisted-onboarding-copy]'))
     expect(writeText.mock.calls[1][0]).toBe(message)
     await click(by('[data-assisted-onboarding-preview]'))
@@ -183,7 +191,7 @@ describe('assisted recovery', () => {
     await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))[0])
     expect(host.textContent).toContain('Codex 已接好')
     expect(by('[data-assisted-onboarding-connect]')).toBeNull()
-    expect(by('input[type="radio"]')).toBeNull()
+    expect(by('[data-assisted-onboarding-body] [role="radiogroup"]')).toBeNull()
     await click(by('[data-assisted-onboarding-copy]'))
     expect(writeText.mock.calls[0][0]).toContain('atlas-v2')
     expect(host.textContent).toContain('已复制')
@@ -390,6 +398,32 @@ describe('assisted recovery', () => {
     expect(writeText).not.toHaveBeenCalled()
   })
 
+  it('retries only the model with a local self-check timeout and keeps uncertain submissions blocked', async () => {
+    const model = base.models[1]
+    const partial: DesktopHttpCertificationRun = {
+      ...base, stage: 'partial', selectedModelKeys: [model.modelKey],
+      models: [{ ...model, modes: [
+        { taskKind: 'text_to_image', state: 'verified', attempts: 1 },
+        { taskKind: 'image_edit', state: 'failed', attempts: 1, stage: 'contract', errorCategory: 'timeout', selfCheckReason: 'step_timeout' },
+      ] }],
+    }
+    const retryLabel = i18n.t('onboardingProviders.adapterVerification.retryOne')
+    await render(partial)
+    expect(host.textContent).toContain(i18n.t('onboardingProviders.adapterVerification.why.selfCheckTimeout'))
+    expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.fixUrl'))).toHaveLength(0)
+    expect(buttons(retryLabel)).toHaveLength(1)
+    await click(buttons(retryLabel)[0])
+    expect(retry).toHaveBeenCalledExactlyOnceWith(model.modelKey)
+    await render({ ...partial, recovery: { reasonCode: 'submission_unknown', userAction: 'reconcile_or_contact_provider' } })
+    expect(buttons(retryLabel)).toHaveLength(0)
+    await render({ ...partial, models: [{ ...model, modes: [{
+      taskKind: 'image_edit', state: 'failed', attempts: 1, errorCategory: 'network', selfCheckReason: 'endpoint_unreachable',
+    }] }] })
+    expect(buttons(retryLabel)).toHaveLength(0)
+    await click(buttons(i18n.t('onboardingProviders.adapterVerification.action.fixUrl'))[0])
+    expect(fix).toHaveBeenCalledWith('baseUrl')
+  })
+
   it('keeps credential recovery and refuses to hand off a cancelled run', async () => {
     await render({ ...base, models: [{ ...base.models[0], modes: [{ taskKind: 'text_to_image', state: 'failed', attempts: 1, errorCategory: 'auth' }] }] })
     expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(0)
@@ -403,4 +437,100 @@ describe('assisted recovery', () => {
     expect(buttons(i18n.t('onboardingProviders.adapterVerification.action.askAssistant'))).toHaveLength(0)
     expect(writeText).not.toHaveBeenCalled()
   })
+})
+
+it('preserves back semantics and string tooltips in the shared header', async () => {
+  const onBack = vi.fn()
+  const renderHeader = (disabled: boolean) => act(() => {
+    root.render(
+      <MantineProvider env="test">
+        <SettingsPageHeader
+          title="Model"
+          titleTooltip="Full model name"
+          subtitle="Vendor"
+          backLabel="Back"
+          onBack={onBack}
+          backDisabled={disabled}
+        />
+      </MantineProvider>,
+    )
+  })
+
+  renderHeader(true)
+  const back = host.querySelector<HTMLButtonElement>('[data-model-settings-back]')!
+  expect(back.disabled).toBe(true)
+  expect(back.getAttribute('aria-label')).toBe('Back')
+  expect(by('header h2')?.title).toBe('Full model name')
+  expect(by('header p')?.title).toBe('Vendor')
+  await click(back)
+  expect(onBack).not.toHaveBeenCalled()
+
+  renderHeader(false)
+  expect(back.disabled).toBe(false)
+  await click(back)
+  expect(onBack).toHaveBeenCalledTimes(1)
+})
+
+it('preserves compound surface headings without nesting h2 elements', () => {
+  act(() => {
+    root.render(
+      <MantineProvider env="test">
+        <ModelSettingsPageSurface
+          page="selfCheck"
+          title={<div><h2>Check</h2><p>Details</p></div>}
+          backLabel="Back"
+          backDisabled
+          onBack={vi.fn()}
+        >
+          <div>Content</div>
+        </ModelSettingsPageSurface>
+      </MantineProvider>,
+    )
+  })
+
+  const page = by('[data-model-settings-page="selfCheck"]')!
+  expect(page.querySelectorAll(':scope > header')).toHaveLength(1)
+  expect(page.querySelectorAll('h2')).toHaveLength(1)
+  expect(page.querySelector('h2 h2')).toBeNull()
+  expect(page.querySelector<HTMLButtonElement>(
+    '[data-model-settings-back]',
+  )?.disabled).toBe(true)
+  expect(page.querySelector('[data-model-settings-page-content]')).toBeTruthy()
+})
+
+it('makes the connection body the sole vertical scroll owner', async () => {
+  const onBack = vi.fn()
+  const onAddModels = vi.fn()
+  act(() => {
+    root.render(
+      <MantineProvider env="test">
+        <ConnectionWorkspacePage
+          vendorKey="saved"
+          title="Saved connection"
+          details={<div data-long-details>Details</div>}
+          canAddModels
+          onAddModels={onAddModels}
+          onBack={onBack}
+        />
+      </MantineProvider>,
+    )
+  })
+
+  const page = by('[data-model-settings-page="connection"]')!
+  const header = page.querySelector<HTMLElement>(':scope > header')!
+  const body = header.nextElementSibling as HTMLElement
+  expect(page.dataset.modelSettingsVendor).toBe('saved')
+  expect(page.classList.contains('overflow-hidden')).toBe(true)
+  expect(page.classList.contains('overflow-y-auto')).toBe(false)
+  expect(header.classList.contains('h-14')).toBe(true)
+  expect(header.classList.contains('flex-none')).toBe(true)
+  expect(header.querySelector('h2')?.title).toBe('Saved connection')
+  for (const token of ['min-h-0', 'flex-1', 'overflow-y-auto']) {
+    expect(body.classList.contains(token)).toBe(true)
+  }
+  expect(body.querySelector('[data-long-details]')).toBeTruthy()
+  await click(header.querySelector<HTMLElement>('[data-model-settings-back]'))
+  expect(onBack).toHaveBeenCalledTimes(1)
+  await click(header.querySelector<HTMLElement>('button:not([data-model-settings-back])'))
+  expect(onAddModels).toHaveBeenCalledTimes(1)
 })

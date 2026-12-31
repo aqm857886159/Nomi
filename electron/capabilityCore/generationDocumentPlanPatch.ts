@@ -2,14 +2,18 @@
 import { UnseenEdit, type Target, type WriteFeedback, type EditReader } from '../shared/agentCapabilities/seenWrite';
 import { readEditEffects, SAVED_STORYBOARD_ROWS, type DocumentRowReceipt } from '../shared/agentLane/draftCanvasLanding';
 import { storyboardAuthorFieldsSchema } from '../shared/agentCapabilities/generationPlanSchemas';
-import { aspectRatioControlsOf, placeAspectRatio } from '../shared/aspectRatioValue';
+import { aspectRatioControlsOf, parseAspectRatioValue, placeAspectRatio } from '../shared/aspectRatioValue';
 import { parameterChanges } from '../shared/generationParameterPatch';
+import { statedMode } from '../shared/modelArchetypes/modeForInputs';
 import { foldRatioIntoSlot, shotModeControls } from '../shared/storyboard/storyboardShotScope';
 import { SHOT_TITLE_NOT_SAVED, storyboardReferenceSlot, type SavedStoryboardRows, type StoryboardPatchRead } from '../shared/storyboard/storyboardSubjectAdapter';
 import type { PlanCandidate } from './executionContract';
 import { rejectInvalidShots, settingReceipt, type DraftIssue, type DraftSettingReceipt, type DraftStage } from './generationAuthoredSettings';
 import { resolvePlanPatch } from './generationPlanPatch';
 import type { GenerationPlanningCoreDependencies } from './generationPlanningDependencies';
+import { settleRevisedRow } from './documentRowMode';
+import { archetypeForCandidate, withoutUsedAspect } from './mcpGenerationVideoResolve';
+import { modeTransportFor } from '../shared/videoCapabilities/modeTransport';
 import { documentShotModel } from './semanticGenerationCandidate';
 import { refuseArgument } from './transportFailure';
 
@@ -84,12 +88,14 @@ export async function patchStoryboardAuthoring(
   });
 
   const address = { projectId, documentId: current.sourceDocumentId, designId };
-  // 只改提示词 / 参考图不必先读这一行；其余字段都要对着这一行核过才写（以前是列白名单，新字段漏列就绕过核对）。
-  const checkSettings = stage || entries.some(({ patch }) => Object.keys(patch).some(key => key !== 'prompt' && key !== 'references'));
-  const basis = checkSettings ? await request('storyboard.patch-design', {
+  // 只改提示词 / 参考图不核设置；其余字段都要对着这一行核过才写（以前是列白名单，新字段漏列就绕过核对）。
+  const checkSettings = Boolean(stage) || entries.some(({ patch }) => Object.keys(patch).some(key => key !== 'prompt' && key !== 'references'));
+  // 给了参考也要读这一行：图落哪一格看它的模型和方式。
+  const readRows = checkSettings || entries.some(({ patch }) => patch.references !== undefined);
+  const basis = readRows ? await request('storyboard.patch-design', {
     ...address, inspectShots: entries.map(entry => entry.shotId),
   }, STORYBOARD_RENDERER_TIMEOUT_MS) as StoryboardPatchRead : undefined;
-  if (checkSettings && (basis?.status !== 'inspected' || basis.rows.length !== entries.length)) refuseArgument('The storyboard could not be read. Next: check the current plan and shot ids before retrying.');
+  if (readRows && (basis?.status !== 'inspected' || basis.rows.length !== entries.length)) refuseArgument('The storyboard could not be read. Next: check the current plan and shot ids before retrying.');
   const target = current.editReader ? { ...address, seen: current.editReader.capture(entries.flatMap(({ shotId }): Target[] => [
     ['shot', address.documentId, designId, shotId], ['anchor', address.documentId, designId, shotId],
   ])) } : basis ? { ...address, expectedUpdate: basis.updatedAt } : address;
@@ -98,15 +104,9 @@ export async function patchStoryboardAuthoring(
   const prepErrors: DraftIssue[] = [];
   for (const [idx, entry] of entries.entries()) {
     try {
-      // 引用只从已核准的槽位进分镜行。没给就不改，显式空数组则传空槽位清除。
       const { references: rawReferences, ...patch } = entry.patch;
       const assets = rawReferences === undefined ? undefined : resolveReferences(projectId, rawReferences);
-      const references: Record<string, Array<{ url: string }>> | undefined = assets ? {} : undefined;
-      for (const reference of assets ?? []) {
-        const url = resolveUrl?.(projectId, reference);
-        if (!url) throw new Error('storyboard_reference_preview_unavailable');
-        (references![storyboardReferenceSlot(reference)] ??= []).push({ url });
-      }
+      let placed = assets;
       const row = basis?.rows[idx];
       if (row?.kind === 'missing') refuseArgument(shotNotFoundMessage(entry.shotId, row));
       if (patch.mode !== undefined) {
@@ -118,7 +118,7 @@ export async function patchStoryboardAuthoring(
       if (row?.kind === 'shot' && patch.title !== undefined) {
         const requested = patch.title;
         delete patch.title;
-        if (!references && !Object.keys(patch).length) refuseArgument(`${SHOT_TITLE_NOT_SAVED} Next: change the prompt, or tell the user nothing was changed.`, { field: 'title' });
+        if (!assets && !Object.keys(patch).length) refuseArgument(`${SHOT_TITLE_NOT_SAVED} Next: change the prompt, or tell the user nothing was changed.`, { field: 'title' });
         receipts.push({ shotId: entry.shotId, adjustments: [{ field: 'title', requested, applied: null, reason: SHOT_TITLE_NOT_SAVED }] });
       }
       const sb = patch.storyboard && typeof patch.storyboard === 'object' && !Array.isArray(patch.storyboard)
@@ -128,10 +128,16 @@ export async function patchStoryboardAuthoring(
         delete sb.kind;
         if (Object.keys(sb).length === 0) delete patch.storyboard;
         const reason = 'kind only applies to reference cards, not numbered shots.';
-        if (!references && !Object.keys(patch).length) refuseArgument(`${reason} Next: pass an anchor shotId to change a reference card kind.`, { field: 'kind' });
+        if (!assets && !Object.keys(patch).length) refuseArgument(`${reason} Next: pass an anchor shotId to change a reference card kind.`, { field: 'kind' });
         receipts.push({ shotId: entry.shotId, adjustments: [{ field: 'kind', requested, applied: null, reason }] });
       }
-      if (row && (row.modelId || patch.modelId)) {
+      const toImage = patch.taskKind === undefined ? row?.kind === 'shot' && row.inputs.shotKind === 'image' : !String(patch.taskKind).includes('video');
+      const saved = row?.kind === 'shot' && !toImage ? row.inputs : undefined;
+      if (!checkSettings && saved && row?.modelId && assets && catalog) {
+        const archetype = archetypeForCandidate({ providerId: row.providerId ?? '', modelId: row.modelId, variantId: row.variantId }, catalog.videoModelCandidates);
+        if (archetype?.kind === 'video') placed = settleRevisedRow(archetype, { ...saved, modeId: row.modeId, sameModel: true }, { references: assets }).references;
+      }
+      if (checkSettings && row && (row.modelId || patch.modelId)) {
         if (!catalog) refuseArgument('Model settings cannot be checked. Next: use list_models to confirm the current model before editing.');
         const modelId = patch.modelId ?? row.modelId;
         const providerId = patch.providerId ?? row.providerId;
@@ -139,41 +145,67 @@ export async function patchStoryboardAuthoring(
         const modeId = patch.modeId ?? (sameModel ? row.modeId : undefined);
         const rowVariantId = sameModel ? row.variantId : undefined;
         const identity = documentShotModel({ ...catalog, params: { modelId, providerId, modeId, variantId: patch.variantId ?? rowVariantId, taskKind: patch.taskKind } },
-          assets ? assets.length > 0 : Boolean(row.references || row.anchors));
+          assets ? assets.length > 0 : Boolean(row.references || row.anchors || saved?.frames?.length));
         // 供应商那一侧的执行模块由模型决定，行上没有它的家：写对了是重复，写错了当场说。
         if (patch.moduleId !== undefined && patch.moduleId !== identity.moduleId) refuseArgument('moduleId follows the model and cannot be set on a storyboard row. Next: name the model instead.', { field: 'moduleId' });
         delete patch.moduleId;
         // 只还原这一行自己写过的画幅，不把整片的默认值写成逐镜覆盖。模型准入用真实键，比较和写回用文稿槽。
-        const rowModel = { modelKey: row.modelId, modelVendor: row.providerId, modeId: row.modeId, variantId: row.variantId };
+        const rowModel = { ...(row.kind === 'shot' ? row.inputs : {}), modelKey: row.modelId, modelVendor: row.providerId, modeId: row.modeId, variantId: row.variantId };
+        const { storyboard: raw, ...named } = patch;
+        const authored = raw === undefined ? undefined : storyboardAuthorFieldsSchema.parse(raw);
+        // 视频镜头：这次改完按哪种方式发，由行的主人现算；参数照它核，行里只留点过名的那个。
+        const archetype = saved ? archetypeForCandidate({ ...identity, variantId: (patch.variantId ?? rowVariantId) as string | undefined }, catalog.videoModelCandidates) : null;
+        const settled = saved && archetype?.kind === 'video' ? settleRevisedRow(archetype, { ...saved, modeId: row.modeId, sameModel },
+          { modeId: patch.modeId as string | undefined, keyframe: authored?.keyframe, references: assets }) : undefined;
+        const before = settled?.before;
+        const beforeMode = before && archetype ? modeTransportFor(before, archetype, identity.providerId) : undefined;
+        const unknownMode = patch.modeId !== undefined && archetype && !statedMode(archetype, String(patch.modeId));
+        const revisedModeId = settled && !unknownMode ? (settled.mode.id === before?.id ? undefined : settled.mode.id) : patch.modeId;
+        if (assets && settled) placed = settled.references;
         const own = foldRatioIntoSlot(row.parameters, rowModel);
         const { parameters } = placeAspectRatio(own, aspectRatioControlsOf(shotModeControls(rowModel) ?? []));
         const baseCandidate: PlanCandidate = {
-          ...identity, modeId: row.modeId, ...(rowVariantId ? { variantId: rowVariantId } : {}), candidateId: entry.shotId, revision: 1, prompt: row.prompt,
-          parameters, references: assets ?? [],
+          ...identity, ...(beforeMode ? { mode: beforeMode } : {}), modeId: settled ? before?.id : row.modeId, ...(rowVariantId ? { variantId: rowVariantId } : {}),
+          candidateId: entry.shotId, revision: 1, prompt: row.prompt, parameters, references: placed ?? [],
         };
-        const { storyboard: raw, ...named } = patch;
-        const userPatch = { ...named, references: assets } as Partial<PlanCandidate>;
+        delete named.modeId;
+        const userPatch = { ...named, ...(revisedModeId === undefined ? {} : { modeId: revisedModeId }), references: placed } as Partial<PlanCandidate>;
         const { normalizedPatch, storyboard, ...receipt } = resolvePlanPatch({
           ...catalog, baseCandidate, documentRow: true, role: row.kind,
-          storyboard: raw === undefined ? undefined : storyboardAuthorFieldsSchema.parse(raw),
-          userPatch,
+          storyboard: authored, userPatch,
+          ...(settled ? { enforceExplicitModeInputs: Boolean(settled.modeId), extraReferenceDemands: settled.inputs } : {}),
         });
         if (storyboard) patch.storyboard = storyboard;
-        receipts.push({ shotId: entry.shotId, ...receipt });
+        const cleared = withoutUsedAspect(receipt.clearedParameters ?? [], settled?.pendingPicture, userPatch.parameters ?? {});
+        receipts.push({ shotId: entry.shotId, ...receipt, clearedParameters: [...cleared],
+          ...(settled?.adjustment ? { adjustments: [...receipt.adjustments ?? [], settled.adjustment] } : {}) });
         if (normalizedPatch.parameters) {
-          const model = { modelKey: identity.modelId, modelVendor: identity.providerId, modeId: normalizedPatch.modeId, variantId: normalizedPatch.variantId };
+          const model = { ...settled?.row, modelKey: identity.modelId, modelVendor: identity.providerId, modeId: normalizedPatch.modeId, variantId: normalizedPatch.variantId };
           // 文稿里记画幅的原话：这次点了名、这个模型也有画幅可选，就记点名的那个；没点名就一个字不动，
           // 落到新模型的哪一档是发出去那一刻的事。
           const { aspect_ratio: said } = foldRatioIntoSlot(userPatch.parameters ?? {}, model);
           const { aspect_ratio: landed, ...rest } = foldRatioIntoSlot(normalizedPatch.parameters, model);
-          const aspect = said === null ? undefined : (landed === undefined ? undefined : said) ?? own.aspect_ratio;
+          const aspect = said === null ? undefined : (landed === undefined && !(settled?.pendingPicture && parseAspectRatioValue(said)) ? undefined : said) ?? own.aspect_ratio;
           const changes = parameterChanges(own, { ...rest, ...(aspect === undefined ? {} : { aspect_ratio: aspect }) });
           if (changes.length) patch.parameters = Object.fromEntries(changes.map(change => [change.key, change.after ?? null]));
           else delete patch.parameters;
         }
         if (patch.modelId) Object.assign(patch, { providerId: identity.providerId, modelId: identity.modelId });
+        // 方式同一条规矩：点过名、又用得上的写回正名；用不上的、没点的都不写，行上原来那个这次不作数就清成自动。
+        if (settled) {
+          const kept = sameModel ? row.modeId : undefined;
+          delete patch.modeId;
+          if (settled.modeId !== kept) patch.modeId = settled.modeId ?? null;
+        }
         // 点了档位（写在 variantId 里，或写进了模型名里）就写回认出来的正名；没点的不替他写死默认那一档。
         if (patch.variantId !== undefined || receipt.modelNameResolved?.variantId) patch.variantId = normalizedPatch.variantId;
+      }
+      // 引用只从已核准的槽位进分镜行。没给就不改，显式空数组则传空槽位清除。
+      const references: Record<string, Array<{ url: string }>> | undefined = placed ? {} : undefined;
+      for (const reference of placed ?? []) {
+        const url = resolveUrl?.(projectId, reference);
+        if (!url) throw new Error('storyboard_reference_preview_unavailable');
+        (references![storyboardReferenceSlot(reference)] ??= []).push({ url });
       }
       prepared.push({ shotId: entry.shotId, patch, ...(references ? { references } : {}) });
     } catch (error) {

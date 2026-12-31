@@ -2,13 +2,12 @@ import type { DragEvent } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag, type AssetLibraryDragPayload } from '../../assets/assetLibraryDrag'
 import { WORKSPACE_FILE_DRAG_MIME } from '../../explorer/workspaceFileDrag'
-import { getGenerationNodeDefaultSize, getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
+import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { asksToWrite } from '../runner/textGenerationDocument'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import {
   importBrowserAssetsToGenerationCanvas,
   handleCanvasStageDrop,
-  layoutBrowserAssetDropPositions,
   resolveDropOrigin,
 } from './canvasStageDrop'
 
@@ -71,29 +70,7 @@ describe('handleCanvasStageDrop — 素材库拖入只写当前项目自己的�
   })
 })
 
-describe('layoutBrowserAssetDropPositions', () => {
-  it('lays multiple browser assets into a non-overlapping grid', () => {
-    const positions = layoutBrowserAssetDropPositions({ x: 120, y: 180 }, 5)
-    const footprint = getGenerationNodeFootprintSize('asset')
-
-    expect(positions).toHaveLength(5)
-    expect(positions[0]).toEqual({ x: 120, y: 180 })
-    expect(positions[1].x - positions[0].x).toBeGreaterThanOrEqual(footprint.width)
-    expect(positions[3].y - positions[0].y).toBeGreaterThanOrEqual(footprint.height)
-
-    for (let i = 0; i < positions.length; i += 1) {
-      for (let j = i + 1; j < positions.length; j += 1) {
-        const separatedX =
-          positions[i].x + footprint.width <= positions[j].x ||
-          positions[j].x + footprint.width <= positions[i].x
-        const separatedY =
-          positions[i].y + footprint.height <= positions[j].y ||
-          positions[j].y + footprint.height <= positions[i].y
-        expect(separatedX || separatedY).toBe(true)
-      }
-    }
-  })
-
+describe('resolveDropOrigin', () => {
   it('keeps the grabbed point under the mouse cursor', () => {
     const size = getGenerationNodeDefaultSize('asset')
     const cursor = { x: 640, y: 480 }
@@ -106,17 +83,17 @@ describe('layoutBrowserAssetDropPositions', () => {
 })
 
 describe('importBrowserAssetsToGenerationCanvas', () => {
-  it('creates media and prompt nodes from browser asset box payloads', () => {
+  it('creates media and prompt nodes from browser asset box payloads', async () => {
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
 
-    const result = importBrowserAssetsToGenerationCanvas(
+    const result = (await importBrowserAssetsToGenerationCanvas(
       [
         { id: 'img-1', type: 'image', title: 'image.png', previewUrl: 'nomi-local://project/assets/image.png' },
         { id: 'vid-1', type: 'video', title: 'video.mp4', previewUrl: 'nomi-local://project/assets/video.mp4' },
         { id: 'txt-1', type: 'prompt', title: 'prompt.md', prompt: '雨夜街道\n霓虹反光' },
       ],
       { basePosition: { x: 100, y: 140 }, categoryId: 'shots' },
-    )
+    ))!
 
     expect(result.createdCount).toBe(3)
     const state = useGenerationCanvasStore.getState()
@@ -168,5 +145,34 @@ describe('handleCanvasStageDrop — 落在松手的那一点', () => {
     handleCanvasStageDrop(workspaceDrop(0, 0), ctx)
     const [first, second] = useGenerationCanvasStore.getState().nodes
     expect(second?.position).toEqual(first?.position)
+  })
+})
+
+describe('browser asset drag protocol', () => {
+  it('reads the canonical browser MIME exactly once on an empty drop', () => {
+    const event = libraryDrop([])
+    const getData = vi.fn((_type: string) => '')
+    event.dataTransfer.getData = getData
+
+    handleCanvasStageDrop(event, dropCtx)
+
+    const browserReads = getData.mock.calls
+      .map(([type]) => type)
+      .filter((type) => /^application\/x-nomi-(?:browser-)?assets$/.test(type))
+
+    expect(browserReads).toEqual(['application/x-nomi-assets'])
+  })
+
+  it('accepts a canonical browser prompt drop', () => {
+    const event = libraryDrop([])
+    event.preventDefault = vi.fn()
+    event.dataTransfer.getData = (type: string) =>
+      type === 'application/x-nomi-assets'
+        ? JSON.stringify([{ id: 'p1', type: 'prompt', prompt: 'test' }])
+        : ''
+
+    handleCanvasStageDrop(event, dropCtx)
+
+    expect(event.preventDefault).toHaveBeenCalledOnce()
   })
 })

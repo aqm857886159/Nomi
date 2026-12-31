@@ -9,6 +9,7 @@ import type { SampleFacts } from '../model/sampleFacts'
 import type { RegionEditRequest } from '../regionEdit/regionEdit'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import {
+  composerEstimateText,
   printableQuote,
   printableRough,
   sendCostRoughDescription,
@@ -31,6 +32,8 @@ import { priceCandidateOf, readPricePreviewOnce, sampleFinalPriceRequest, useNod
 export type SendCost = {
   /** 键上印的约数（「约 / 最多 / 至少」+ 数 + 单位）；估不出时印「价未知」（`unit` 为 `none`）；不走公开价 / 忙着 / 新价没回来 = undefined（钮上只剩 ↑）。 */
   credits?: string
+  /** 只有生成浮框使用。粗估永远不作为正式报价传出。 */
+  hudEstimate?: string
   /** 当前展示单位（积分 / 人民币 / 美元；估不出的「价未知」没有单位 = `none`）。 */
   unit?: SendCostAmountUnit
   /** 单位切换菜单三项与分组标题（「预计 / Estimated」）。 */
@@ -78,9 +81,9 @@ export function resolveQuoteVendorDisplayName(vendorKey: string | undefined, pay
 }
 
 /** 第二次出高清确认框主按钮上的价（一次性读，单位同发送键）：估不出 / 不走公开价 → undefined（按钮只写字，不印数、不写 0）。 */
-export async function sampleFinalCredits(sample: SampleFacts, resolution: string, locale: string): Promise<string | undefined> {
+export async function sampleFinalCredits(sample: SampleFacts, resolution: string, locale: string, shown?: VendorPricePreview | null): Promise<string | undefined> {
   const input = sampleFinalPriceRequest(sample, resolution)
-  const quote = await readPricePreviewOnce(input)
+  const quote = shown === undefined ? await readPricePreviewOnce(input) : shown
   const state = sendCostState({ vendorKey: input?.vendorKey, quote, pending: false }, { idle: true })
   if (state.kind !== 'quote') return undefined
   return sendCostPrinted(state.quote, locale, getSendCostUnit(), i18next.t.bind(i18next)).text
@@ -112,6 +115,7 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
   const unitOptions = sendCostUnitOptions(price, t, language)
   return {
     credits,
+    hudEstimate: composerEstimateText(price, language, effectiveUnit, t),
     unit: effectiveUnit,
     ...(unitOptions.length > 0 ? {
       unitOptions,

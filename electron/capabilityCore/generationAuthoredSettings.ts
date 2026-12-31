@@ -40,6 +40,8 @@ export type AuthoredCandidate = {
   adjustments: DraftParameterAdjustment[];
   clearedParameters: string[];
   availableOptions?: Readonly<Record<string, string>>;
+  /** 文稿的一行存的那一份：方式只留点过名的，参考写明落哪一格。 */
+  row?: PlanCandidate;
 };
 
 function closest<T>(items: readonly T[], target: number, rank: (item: T) => number | undefined): T | undefined {
@@ -89,7 +91,11 @@ export function admitAuthoredDurationWithAdjustment(
 ): { candidate: PlanCandidate; adjustment?: DraftParameterAdjustment; cleared?: string } {
   const written = SECONDS_KEYS.filter(key => Object.prototype.hasOwnProperty.call(candidate.parameters, key) && candidate.parameters[key] != null);
   if (!written.length) return { candidate };
-  const requested = candidate.parameters[written[0]!];
+  const durationKey = written[0]!;
+  const requested = candidate.parameters[durationKey];
+  // “auto” 是当前键明列的下拉项，不是秒数。不能借另一种时长键的枚举，也不能同时指定秒数。
+  if (requested === "auto" && written.length === 1 && parameterSchema[durationKey]?.type === "enum"
+    && parameterSchema[durationKey]?.enum?.includes(requested)) return { candidate };
   const value = seconds(requested);
   const allowedKeys = Object.keys(parameterSchema).sort();
   const model = `${candidate.providerId}/${candidate.modelId}`;

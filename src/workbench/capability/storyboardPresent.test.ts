@@ -1,6 +1,6 @@
 vi.mock('../api/taskApi', async original => ({ ...await original<typeof import('../api/taskApi')>(), canvasOpenRuns: vi.fn(async () => []), consentCanvasShots: vi.fn() }))
 vi.mock('../generationCanvas/runner/generationRunWaves', () => ({ runGenerationNodesByPlan: vi.fn() }))
-import { autoReferenceFromCanvas } from '../creation/storyboard/exec/storyboardAutoReference'
+import { autoReferencedMode, autoReferenceFromCanvas } from '../creation/storyboard/exec/storyboardAutoReference'
 import { mentionUrlsInOrder } from '../assets/promptMentions'
 vi.mock('../generationCanvas/runner/runProjectDelivery', async original => ({ ...await original<typeof import('../generationCanvas/runner/runProjectDelivery')>(), isRunTargetLoaded: () => true }))
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -551,7 +551,7 @@ it('A5: Agent explicitly refreshes reference images and modes between anchor and
   })
   await presentStoryboard({ projectId: 'p', designId: 'run', sourceDocumentId: 'doc' })
   expect(design().plan.shots.every(s => mentionUrlsInOrder(s.prompt).includes('https://fixture.invalid/actor.png'))).toBe(true)
-  expect(design().plan.shots.every(s => s.modeId === 'omni')).toBe(true)
+  expect(design().plan.shots.every(s => s.modeId === undefined && autoReferencedMode(s)?.id === 'omni')).toBe(true)
 })
 
 

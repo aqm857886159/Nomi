@@ -1,0 +1,22 @@
+# no-accent-outline/nao-group-after-dark
+字：组件实拍 已编组 · persistent scope
+按钮 「车辆镜头 3 个」 语义名：拖动分组「车辆镜头」 提示：拖动分组
+分组「组「车辆镜头」工具条」
+  图标：stack-2
+  字：车辆镜头 · 3 个
+  按钮 「颜色」 图标：chevron-down
+  按钮 「排列」 图标：layout-grid,chevron-down
+  按钮 「生成整组」 图标：player-play
+  按钮 「进时间轴」 图标：timeline
+  按钮 「下载」 图标：download
+  按钮 「改名 / 说明」 图标：pencil
+  按钮 「折叠成卡」 图标：layers-subtract
+  按钮 「解组」 图标：folder-minus
+  按钮 「删除」 图标：trash
+字：首帧 · 海边公路
+字：视频 · 推近
+字：参考 · 沙漠公路
+字：临时多选：虚线只表示这一次选择，不会改变节点归属。
+按钮 「回到临时多选」
+按钮 「颜色」
+按钮 「排列」

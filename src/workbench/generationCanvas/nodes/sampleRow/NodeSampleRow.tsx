@@ -1,16 +1,18 @@
 // 节点下方那一行（板 docs/design/boards/2026-11-26-sample-mode/：sample.below-row 及其各态）。
 // 只在当前这一版是样片时出现：左边有效期小标，右边「出高清 · 价」（过期换「重拍样片 · 价」，在路上写「高清生成中」），
 // 出高清没成时下面多一行原因。高清版、普通视频、老项目节点读不出样片事实 → 这一行不存在。
+import { userFailureText } from '../../../observability/userText'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TranslationKey } from '../../../../i18n/translationKey'
 import { IconAlertCircle, IconClock, IconX } from '../../../../vendor/tablerIcons'
-import { ICON_TIERS, WorkbenchButton, WorkbenchIconButton } from '../../../../design'
+import { ICON_TIERS, NomiSegmented, WorkbenchButton, WorkbenchIconButton } from '../../../../design'
 import { TEXT_BUTTON_PRESS } from '../../../../design/motion'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../design/tooltip'
 import { cn } from '../../../../utils/cn'
 import { getCatalogStoreState, isCatalogRowPaused, subscribeCatalogStore } from '../../../../config/modelCatalogCache'
 import { sampleFinalResolution } from '../../../../../electron/shared/videoCapabilities/sampleMode'
+import { describeOpaqueFailure } from '../../../observability/opaqueFailure'
 import { classifyGenerationError } from '../../../observability/classifyError'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { failureVendorKeyOf, openModelAccess, openVendorTopUp } from '../../../observability/failureActionPorts'
@@ -47,7 +49,7 @@ type NodeSampleRowProps = {
 
 export function NodeSampleRow({ node, onFeedback, flowWidth, readOnly = false, onSpace }: NodeSampleRowProps): JSX.Element | null {
   const facts = React.useMemo(() => sampleRowOf(node), [node])
-  return facts ? <SampleRowBody node={node} facts={facts} onFeedback={onFeedback} flowWidth={flowWidth} readOnly={readOnly} onSpace={onSpace} /> : null
+  return facts ? <SampleRowBody key={JSON.stringify([facts.sample.vendorKey, facts.sample.modelKey, facts.sample.draftTaskId])} node={node} facts={facts} onFeedback={onFeedback} flowWidth={flowWidth} readOnly={readOnly} onSpace={onSpace} /> : null
 }
 
 /**
@@ -230,11 +232,10 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
   const { t } = useTranslation()
   const { sample, run } = facts
   const [actionError, setActionError] = React.useState('')
-  const reportActionError = (message: string) => {
-    setActionError(message)
-    // 这句进的是节点上的一闪提示，没有「技术详情」可点：用不提界面元素的那版说明（describeSurfaceFailure 只给带技术详情的界面）。
-    const report = classifyGenerationError(message)
-    onFeedback(`${report.reason} ${report.hint}`)
+  const reportActionError = (error: unknown) => {
+    // 详情和充值入口继续用内部回执。短提示只展示已分类的文案。
+    setActionError(describeOpaqueFailure(error))
+    onFeedback(userFailureText('generationCommon.batchPlan.runFailed', error))
   }
   const failure = run?.phase === 'failed' && !actionError ? run.error : actionError
   const topUpPrimary = failure && generationFailureActions(failure).primary === 'top-up' ? (
@@ -253,14 +254,19 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
     </WorkbenchButton>
   ) : undefined
   const spec = sample.archetype.sampleOf.spec
-  const resolution = sampleFinalResolution(spec)
+  const previous = run?.phase === 'failed' ? node.runs?.[0]?.attempt?.sampleFinalResolution : undefined
+  const [choice, setChoice] = React.useState(() => previous && spec.finalResolutions.includes(previous) ? previous : sampleFinalResolution(spec))
+  const blocked = failure ? classifyGenerationError(failure).blockedSampleResolution : undefined
+  // 通道明确拒绝时只改可选档位，不发新请求。按钮、约价和下一次手动提交读同一个值。
+  const resolution = choice !== blocked && spec.finalResolutions.includes(choice) ? choice : sampleFinalResolution(spec)
+  React.useEffect(() => { if (choice !== resolution) setChoice(resolution) }, [choice, resolution])
   // 每秒按同一格时钟算一次，只在小标要换字 / 换色时重渲。
-  const expiryKey = useGenerationFeedbackClockValue((now) => JSON.stringify(sampleExpiry(sample.createdAt, spec.ttlHours, now, sample.remoteExpiresAt)))
+  const expiryKey = useGenerationFeedbackClockValue((now) => JSON.stringify(sampleExpiry(sample.createdAt, spec.ttlHours, now)))
   const expiry = React.useMemo(() => JSON.parse(expiryKey) as SampleExpiry | null, [expiryKey])
   React.useEffect(() => { setActionError('') }, [node.id, node.status, sample.draftTaskId, run?.phase])
   const expired = expiry?.kind === 'expired'
   const hidden = useNodeOutsideRowsHidden() && !inFlow
-  const busy = node.status === 'queued' || node.status === 'running'
+  const busy = node.status === 'queued' || node.status === 'running' || node.status === 'recoverable'
   // 重拍样片照节点现在的设置发：节点已经换成别的模型时，这颗按钮不是「重拍样片」，不画（发新的走生成框）。
   const onSampleRow = (node.meta?.archetype as { id?: unknown } | undefined)?.id === sample.archetype.id
   const rowRef = React.useRef<HTMLDivElement>(null)
@@ -295,8 +301,23 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
         ) : readOnly ? null : expired ? (
           onSampleRow ? <RedraftButton node={node} onFeedback={reportActionError} /> : null
         ) : (
-          <MakeFinalButton node={node} sample={sample} resolution={resolution} disabled={busy} onFeedback={reportActionError}
-            onDeclined={() => rowRef.current?.querySelector<HTMLButtonElement>('[data-sample-make-final]')?.focus({ preventScroll: true })} />
+          <>
+            {spec.finalResolutions.length > 1 ? (
+              <NomiSegmented
+                fit="content"
+                density="row"
+                ariaLabel={t('generationCommon.sample.finalResolution')}
+                value={resolution}
+                onChange={setChoice}
+                options={spec.finalResolutions.map(value => ({
+                  value, label: value, disabled: busy || value === blocked,
+                  dataAttrs: { 'data-sample-resolution': value },
+                }))}
+              />
+            ) : null}
+            <MakeFinalButton node={node} sample={sample} resolution={resolution} disabled={busy || resolution === blocked} onFeedback={reportActionError}
+              onDeclined={() => rowRef.current?.querySelector<HTMLButtonElement>('[data-sample-make-final]')?.focus({ preventScroll: true })} />
+          </>
         )}
       </div>
       {failure && (!expired || actionError) ? (
@@ -381,10 +402,12 @@ const ROW_BUTTON_CLASS = cn(
 )
 
 /** 钮上的价：和发送键同一句（「约 8.46 积分」）；估不出 / 忙着 = 不印数、不印 0。 */
-function RowButton({ label, ariaLabel, cost, disabled, disabledReason, onClick, ...attrs }: {
+function RowButton({ label, ariaLabel, cost, note, disabled, disabledReason, onClick, ...attrs }: {
   label: string
   ariaLabel: string
   cost: SendCost
+  /** 只在悬停说明（读屏随悬停说明读到）里补的一句，不占行上的地方。 */
+  note?: string
   disabled?: boolean
   disabledReason?: string
   onClick: () => void
@@ -414,7 +437,9 @@ function RowButton({ label, ariaLabel, cost, disabled, disabledReason, onClick, 
     <TooltipProvider delayDuration={120}>
       <Tooltip delayDuration={120}>
         <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent data-sample-button-hover="">{hover}</TooltipContent>
+        <TooltipContent data-sample-button-hover="">
+          {note ? `${hover}\n${note}` : hover}
+        </TooltipContent>
       </Tooltip>
     </TooltipProvider>
   )
@@ -426,7 +451,7 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
   resolution: string
   disabled: boolean
   onDeclined: () => void
-  onFeedback: (message: string) => void
+  onFeedback: (error: unknown) => void
 }): JSX.Element {
   const { t } = useTranslation()
   React.useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
@@ -440,7 +465,7 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
       const outcome = await confirmAndRunNode(node.id, { initiator: 'user', sampleFinal: { draftTaskId: sample.draftTaskId, resolution } })
       // 准入期间原按钮被「高清生成中」替换。等弹窗卸载和它自己的还焦点定时器走完再交回同一行的新按钮。
       if (outcome === 'declined') setTimeout(() => setTimeout(onDeclined, 0), 0)
-    } catch (error) { onFeedback(error instanceof Error ? error.message : t('generationCommon.batchPlan.authorizationFailed')) }
+    } catch (error) { onFeedback(error) }
   }
   return (
     <RowButton
@@ -448,6 +473,7 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
       label={t('generationCommon.sample.makeFinal')}
       ariaLabel={t('generationCommon.sample.makeFinalAria', { resolution })}
       cost={cost}
+      note={t('generationCommon.sample.fullPrice')}
       disabled={effectiveDisabled}
       disabledReason={paused ? t('common.modelPaused') : undefined}
       onClick={() => { void makeFinal() }}
@@ -456,7 +482,7 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
 }
 
 /** 过期后：按节点现在的设置再出一条样片（和生成框 ↑ 同一个口），钮上印样片价。 */
-function RedraftButton({ node, onFeedback }: { node: GenerationCanvasNode; onFeedback: (message: string) => void }): JSX.Element {
+function RedraftButton({ node, onFeedback }: { node: GenerationCanvasNode; onFeedback: (error: unknown) => void }): JSX.Element {
   const { t } = useTranslation()
   React.useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
   const graph = useComposerGraph(node.id)
@@ -468,7 +494,7 @@ function RedraftButton({ node, onFeedback }: { node: GenerationCanvasNode; onFee
   const redraft = async () => {
     if (paused) return
     try { await startGenerationFromComposer(node, true) }
-    catch (error) { onFeedback(error instanceof Error ? error.message : t('generationCommon.batchPlan.authorizationFailed')) }
+    catch (error) { onFeedback(error) }
   }
   return (
     <RowButton

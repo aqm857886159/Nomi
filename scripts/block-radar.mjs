@@ -24,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { blockEventsPath, readBlockEvents } from './lib/blockEvents.mjs'
 import { splitNulPaths } from './lib/gitPaths.mjs'
-import { execGhReadSync } from './lib/transientRetry.mjs'
+import { execGhReadSync, readGhJobLog } from './lib/transientRetry.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export const QUALITY_GATE_WORKFLOW = 'Quality Gate'
@@ -167,7 +167,7 @@ export function main(argv = process.argv.slice(2), { eventsFile = undefined, gh 
     runs,
     attemptConclusion: (id, n) => JSON.parse(cached(cacheDir, `attempt-${id}-${n}.json`, () => api(`repos/${repoName}/actions/runs/${id}/attempts/${n}`))).conclusion,
     jobs: (id, n) => JSON.parse(cached(cacheDir, `jobs-${id}-${n}.json`, () => api(`repos/${repoName}/actions/runs/${id}/attempts/${n}/jobs?per_page=100`))).jobs,
-    log: (jobId) => cached(cacheDir, `log-${jobId}.txt`, () => api(`repos/${repoName}/actions/jobs/${jobId}/logs`)),
+    log: (jobId) => cached(cacheDir, `log-${jobId}.txt`, () => readGhJobLog(gh, repoName, jobId)),
   })
   const greens = runs.filter((run) => run.event === 'pull_request' && run.conclusion === 'success')
   const withCode = !argv.includes('--no-code-changed')

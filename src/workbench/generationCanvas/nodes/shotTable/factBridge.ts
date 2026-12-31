@@ -1,3 +1,4 @@
+import { describeOpaqueFailure } from '../../../observability/opaqueFailure'
 import { lastDeconstructModelChoice } from './shotTableModelChoice'
 import { readShotTable, type DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
 import { getDesktopBridge } from '../../../../desktop/bridge'
@@ -172,7 +173,7 @@ export async function deconstructToShotTable(
     if (!canWrite()) return id
     if (isDeconstructionRunCancelled(id, requestId)) return id
     // 引擎侧任何一条挂了（ffmpeg 子进程被杀 / 供应商超时 / 抽帧失败）都在这里落失败态并带上原话。
-    await writeTable(id, canWrite, current => ({ ...current, source: { ...current.source, status: 'failed', progressDetail: undefined, errorMessage: error instanceof Error ? error.message : String(error) } }))
+    await writeTable(id, canWrite, current => ({ ...current, source: { ...current.source, status: 'failed', progressDetail: undefined, errorMessage: describeOpaqueFailure(error) } }))
   } finally {
     project.signal.removeEventListener('abort', stopMain)
     unsubscribe?.()

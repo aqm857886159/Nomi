@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { launchNomiApp, closeNomiApp } from './_launchApp.mjs'
 import { expect, expectVisible, expectAbsent, proveProbe, clickOrFail, holdAbsent, screenshotSettled, expectNoCjkInEnglishDom, expectNoRawI18nKeysInDom } from './_assert.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { buildShotTableVisionWorld } from './_shotTableVisionWorld.mjs'
 import { createCanvasPerformanceFixture } from './fixtures/canvas-performance-fixture.mjs'
 import { canvasFitViewButton } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -116,13 +116,11 @@ async function walkTrack(track) {
   const dir = path.join(shotsRoot, track.id)
   fs.rmSync(dir, { recursive: true, force: true })
   fs.mkdirSync(dir, { recursive: true })
-  const tempRoot = makeTempDir(`nomi-shot-table-walk-${track.id}-`)
-  const projectsDir = path.join(tempRoot, 'projects')
-  fs.mkdirSync(projectsDir, { recursive: true })
-  const fixture = createCanvasPerformanceFixture({ projectsDir, scale: 'T12', withProjectIdentity: true })
+  const world = buildShotTableVisionWorld()
+  const fixture = createCanvasPerformanceFixture({ projectsDir: world.projectsDir, scale: 'T12', withProjectIdentity: true })
   const { app, win: page } = await launchNomiApp({
     name: `shot-table-walk-${track.id}`,
-    projectsDir,
+    world,
     timeout: 120_000,
     viewportSize: { width: 1600, height: 1000 },
     initialLocalStorage: {
@@ -168,7 +166,9 @@ async function walkTrack(track) {
     await sleep(page, 700)
     const idleBar = nodeHost(page, created).locator('[data-shot-table-composer="deconstruct"]')
     await expectVisible(idleBar, '新表下方拆解栏')
-    await expect(idleBar.getByTestId('shot-table-restart-deconstruction')).toHaveText(zh(track) ? '拆解' : /Deconstruct/)
+    const split = idleBar.getByTestId('shot-table-restart-deconstruction')
+    await expect(split).toHaveText(uiText(track.locale, 'shotTable.node.deconstruct'))
+    await expect(split).toBeEnabled()
     await holdAbsent(page.locator('[data-spend-confirm-dialog]'), '建表不弹报价卡')
     // 首行：拆这条视频：<名> · m:ss（视频节点量出时长后才有；拍板稿图 1）
     await expect(idleBar.getByTestId('shot-table-source-line')).toContainText(/\d+:\d\d$/)
@@ -294,7 +294,7 @@ async function walkTrack(track) {
     await shot(page, dir, '07-far-card')
     console.log(`  ✓ ${track.id}`)
   } finally {
-    await closeNomiApp(app)
+    try { await closeNomiApp(app) } finally { world.cleanup() }
   }
 }
 

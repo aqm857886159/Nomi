@@ -111,6 +111,7 @@ export type ToolReceipt = Readonly<{
   /** 剪辑工具写入，不含读取或通用撤销。图标按具体动作分组，不能用于识别这类回执。 */
   timelineEdit?: true
   status: V4ToolStatus
+  stopOutcome?: import('../../../../electron/shared/agentLane/laneContracts').LaneStopOutcome
   /** 行中摘要（「3 段 · 9.0s」）。 */
   summary?: string
   /** 还在跑时报的一句进度（「在听 xx，约还要 40 秒」）。写在收起的那一行上，不用点开。 */
@@ -348,6 +349,8 @@ export type QueueRowData = Readonly<{
   destructiveAction?: string
 }>
 
+type ChatEstimate = 'unknown' | 'local' | Readonly<{ amount: string }>
+
 /**
  * 这段对话装了多少（圈）、花了多少、怎么整理。数是主进程 `laneContextMeter` 量的，`laneViewModel` 只换成能印的字。
  * 缺一项就是没有这个数，那一处不画，不拿 0 顶。
@@ -357,14 +360,16 @@ export type ContextUsage = Readonly<{
   percent?: number
   /** 刚整理完、供应商还没报新的数：前面写「≈」。 */
   estimated?: true
-  /** 现在装了多少（「33.7K」）。缺 = 还没聊过，什么都不画。 */
+  /** 现在装了多少（「33.7K」）。缺 = 这段还没聊过，本片仍可能有保留的对话。 */
   used?: string
   /** 关了自动、又真装满了：先别发，等他整理。 */
   full?: true
   /** 三类各占百分之几，加起来等于 `percent`。 */
   parts?: Readonly<{ film: number; talk: number; other: number }>
-  /** 这段对话已经花了多少。缺 = 这个模型不要钱。 */
-  cost?: 'unknown' | Readonly<{ amount: string }>
+  /** 上一句、当前对话、本片保留的对话分别预估。没有读数的范围不显示。 */
+  turnCost?: ChatEstimate
+  cost?: ChatEstimate
+  projectCost?: ChatEstimate
   tidyAt: LaneTidyAt
   /** 现在整理一次多少钱。`nothing` = 还没有可整理的旧消息。 */
   tidyCost: 'nothing' | 'unknown' | 'free' | Readonly<{ amount: string }>

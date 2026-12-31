@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { TIMELINE_TOOLS } from "../timeline/timelineTools";
 
+import { toPublishedJsonSchema } from "./modelVisibleJsonSchema";
+import { textLayoutPatchSchema, textLayoutSchema } from "./timelineVisuals";
 import {
   TIMELINE_WRITE_CAPABILITY,
   projectTimelineWriteResult,
@@ -45,6 +47,15 @@ describe("timeline.write capability contract", () => {
         actionHash: "forged",
       }).success,
     ).toBe(false);
+  });
+
+  it("publishes the same text position description when editing just one coordinate", () => {
+    const position = { x: 0 };
+    expect(textLayoutPatchSchema.parse({ position })).toEqual({ position });
+    expect(textLayoutPatchSchema.safeParse({ position: {} }).success).toBe(false);
+    expect(toPublishedJsonSchema(textLayoutPatchSchema)).toMatchObject({
+      properties: { position: { description: textLayoutSchema.shape.position.description } },
+    });
   });
 
   it("rejects old undo keys even alongside a valid receipt", () => {

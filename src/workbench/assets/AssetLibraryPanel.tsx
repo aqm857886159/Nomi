@@ -26,7 +26,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { visibleInsertionPoint } from '../generationCanvas/store/canvasVisibleArea'
 import { confirmDialog, NomiLoadingMark, promptDialog, TooltipProvider, useFloatingOutsideDismiss } from '../../design'
 import { FindReferenceSection } from './FindReferenceSection'
-import type { ReferencePlatform } from '../../../electron/shared/contracts/referenceSearch'
+import { useReferenceFilters } from './referenceFilters'
 import { acceptAttrForSurface } from '../../../electron/shared/contracts/mediaImportPolicy'
 import { notify } from '../../ui/notificationPolicy'
 import { FeedbackButton } from '../../ui/community/FeedbackButton'
@@ -154,7 +154,8 @@ export function AssetLibraryContent({
     return withoutFilesAwaitingTrash(assets)
   }, [canvasAssets, pendingDeletionVersion])
   const { allSourceAssets, projectSourceAssets } = useProjectLibraryAssets({
-    projectId: usageContext === 'timeline' ? projectId : null,
+    projectId: usageContext === 'timeline' || sourceFilter === 'project' ? projectId : null,
+    usageContext,
     allProjectAssets, canvasAssets, workspaceProjectAssets, order, listedFiles,
     filter: includeAudio ? filterPlayableAssets : filterCanvasLibraryAssets,
   })
@@ -282,7 +283,7 @@ export function AssetLibraryContent({
    * 这是卡点表「能不能少一步」砍掉的那一步：看到即可用，不再多开一层弹层。
    */
   const handlePasteLink = React.useCallback((presetText?: string) => {
-    void runPasteShareLinkImport(projectId, {
+    return runPasteShareLinkImport(projectId, {
       prompt: presetText ? async () => presetText : promptDialog,
       present,
       t,
@@ -299,11 +300,11 @@ export function AssetLibraryContent({
 
   const isEmpty = scopedAssets.length === 0 && visibleFolders.length === 0
   // 「找参考」面板：由工具栏那颗 🔗 开合。平台是**项目级设定**（设计拍板），
-  // 当前先用会话态承载，接进项目设置是随后一步——UI 契约已经按「项目设定」画好。
+  // 只保留本项目选的平台和广告筛选，关键词、结果和分享链接随面板关闭清空。
   const [findOpen, setFindOpen] = React.useState(false)
   // 这一趟「找参考」拿了几条：决定返回条上写什么、以及回去后落在哪个筛选态。
   const [importedInFind, setImportedInFind] = React.useState(0)
-  const [referencePlatform, setReferencePlatform] = React.useState<ReferencePlatform>('douyin')
+  const [referenceFilters, setReferenceFilters] = useReferenceFilters(projectId)
   const hasQuery = query.trim().length > 0
   const revealed = React.useRef<string | undefined>(undefined)
   const showAll = filters.showAll
@@ -602,10 +603,10 @@ export function AssetLibraryContent({
         {findOpen ? (
           <FindReferenceSection
             projectId={projectId}
-            platform={referencePlatform}
+            filters={referenceFilters}
             assetCount={scopedAssets.length}
             importedCount={importedInFind}
-            onPlatformChange={setReferencePlatform}
+            onFiltersChange={setReferenceFilters}
             onShareLink={handlePasteLink}
             onImported={() => {
               setImportedInFind((count) => count + 1)
@@ -664,7 +665,7 @@ export function AssetLibraryContent({
             <AssetLibraryEmptyState
               sourceEmpty={sourceEmpty}
               sourceFilter={sourceFilter}
-              referencePlatform={referencePlatform}
+              referencePlatform={referenceFilters.platform}
               hasQuery={hasQuery}
               filterActive={filters.filterActive}
               findOpen={findOpen}

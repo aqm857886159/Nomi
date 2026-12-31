@@ -1,6 +1,7 @@
+import { userFailureText } from '../observability/userText'
 import { useShallow } from 'zustand/react/shallow'
 import { filmFrame } from '../../../electron/shared/filmFrameColors'
-import { describeSurfaceFailure } from '../observability/classifyError'
+import { describeOpaqueFailure } from '../observability/opaqueFailure'
 import { SurfaceFailure } from '../observability/ErrorDetailsDisclosure'
 import React, { type JSX } from 'react'
 import equal from 'fast-deep-equal'
@@ -118,7 +119,6 @@ export default function TimelinePreview({
 }: TimelinePreviewProps): JSX.Element {
   const { t } = useTranslation()
   const playerRef = React.useRef<HTMLDivElement | null>(null)
-  const stageRef = React.useRef<HTMLDivElement | null>(null)
   const startEditSession = useTimelineEditSession()
   const roomRef = React.useRef<HTMLDivElement | null>(null)
   const [room, setRoom] = React.useState({ width: 0, height: 0 })
@@ -187,7 +187,7 @@ export default function TimelinePreview({
 
   // 全屏态跟随：用 fullscreenchange 同步图标，避免 document.fullscreenElement 在渲染期不反应。
   React.useEffect(() => {
-    const onChange = () => setIsFullscreen(document.fullscreenElement === stageRef.current)
+    const onChange = () => setIsFullscreen(document.fullscreenElement === roomRef.current)
     document.addEventListener('fullscreenchange', onChange)
     return () => document.removeEventListener('fullscreenchange', onChange)
   }, [])
@@ -199,7 +199,7 @@ export default function TimelinePreview({
   }, [setTimelinePlayhead])
 
   const toggleFullscreen = React.useCallback(() => {
-    const el = stageRef.current
+    const el = roomRef.current
     if (!el) return
     if (document.fullscreenElement) void document.exitFullscreen()
     else void el.requestFullscreen?.()
@@ -315,8 +315,8 @@ export default function TimelinePreview({
           // 已经写好哪一段、为什么、去哪改的，原样给创作者看；归类会把它吃成「生成失败」。
           // 途中切去了别的项目：store 里是别的片子，这一部没人动过。
           const failure = readExportFailure(error, timeline, isProjectOpen(projectId) ? useWorkbenchStore.getState().timeline : undefined)
-          const raw = failure.sentence ?? (error instanceof Error ? error.message : t('timelinePreview.exportFailed'))
-          const reason = failure.sentence ?? describeSurfaceFailure(raw).reason
+          const raw = failure.sentence ?? describeOpaqueFailure(error)
+          const reason = failure.sentence ?? userFailureText('timelinePreview.exportFailed', error)
           // 导几条时说清是哪一条，前面没导出来的还列着。
           if (count > 1) failed.push(t('timelinePreview.exportPartFailed', { aspect: aspectName(t, aspect), reason }))
           const told = count > 1 ? failed.join('\n') : reason
@@ -382,7 +382,7 @@ export default function TimelinePreview({
           {visibleExportError.failure.sentence ? (
             <p className="m-0 overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{visibleExportError.message}</p>
           ) : (
-            <SurfaceFailure raw={visibleExportError.message} title={() => t('timelinePreview.exportFailed')} />
+            <SurfaceFailure surface="export" raw={visibleExportError.message} title={() => t('timelinePreview.exportFailed')} />
           )}
         </div>
       ) : null}
@@ -396,9 +396,8 @@ export default function TimelinePreview({
         'workbench-preview-player__stage-area relative flex w-full min-w-0 flex-1 flex-col p-3',
         visibleExportError?.failure.sentence ? 'min-h-52' : 'min-h-0',
       )}>
-      <div ref={roomRef} className="grid min-h-0 w-full flex-1 place-items-center">
+      <div ref={roomRef} className="grid min-h-0 w-full flex-1 place-items-center [&:fullscreen]:bg-black">
       <div
-        ref={stageRef}
         className={cn(
           'workbench-preview-player__stage',
           'relative max-w-full max-h-full grid place-items-center overflow-hidden rounded-field',

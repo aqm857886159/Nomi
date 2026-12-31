@@ -9,7 +9,7 @@ import { adapterModelRecovery } from './adapterFailureAdvice'
 import { AiAssistedOnboardingSection } from './AiAssistedOnboardingSection'
 import { useConnectedModelAssistants } from './useConnectedModelAssistants'
 import { adapterRunProgress, isAdapterRunTerminal } from './adapterVerificationViewModel'
-import { ModelSettingsPageHeader } from './ModelSettingsWorkspacePages'
+import { SettingsPageHeader } from '../../workbench/settings/SettingsPrimitives'
 import type { useModelSettingsPageFocus } from './useModelSettingsPageFocus'
 
 function taskIcon(run: DesktopHttpCertificationRun): JSX.Element {
@@ -132,7 +132,7 @@ export function AdapterTaskWorkspace({
       onKeyDownCapture={assistantFocus?.onKeyDownCapture}
       onFocusCapture={assistantFocus?.onFocusCapture}
     >
-      <ModelSettingsPageHeader
+      <SettingsPageHeader
         title={run?.vendorName || t('onboardingProviders.workspace.taskMissingTitle')}
         subtitle={task ? t('onboardingProviders.assistedOnboarding.task.title') : undefined}
         backLabel={t('common.back')}

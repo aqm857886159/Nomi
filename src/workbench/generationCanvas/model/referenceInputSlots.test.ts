@@ -114,4 +114,22 @@ describe('planReferenceProjection（落地回写画布节点的参考）', () =>
     expect(planReferenceProjection(emptyCard, [], [emptyCard], [])).toEqual({ connect: [] })
     expect(() => resolveReferenceSlots(emptyCard, [emptyCard], [])).not.toThrow()
   })
+
+  it('PixVerse V6：已有 2 张普通上传图（firstlast）再补第 3 张无用途图时，保留全部 3 张并切到 reference', () => {
+    const pv6: GenerationCanvasNode = {
+      id: 'shot-pv6', kind: 'video', title: 'PixVerse 多图融合', prompt: '推进镜头', position: { x: 0, y: 0 },
+      meta: {
+        modelKey: 'pixverse-v6',
+        modelVendor: 'apimart',
+        archetype: { id: 'pixverse-v6' },
+        referenceImageUrls: [STORE, XIAOLIN],
+      },
+    } as GenerationCanvasNode
+    const plan = planReferenceProjection(pv6, [{ url: UPLOAD, kind: 'image' }], [pv6], [])
+    expect(plan.connect).toEqual([])
+    expect(plan.meta?.referenceImageUrls).toEqual([STORE, XIAOLIN, UPLOAD])
+    const after = { ...pv6, meta: plan.meta }
+    const archetype = archetypeForNode(after)!
+    expect(effectiveArchetypeMode(archetype, after, { nodes: [after], edges: [] }).mode.id).toBe('reference')
+  })
 })

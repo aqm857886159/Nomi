@@ -49,14 +49,14 @@ const sampleNode = {
   meta: { modelKey: 'doubao-seedance-2.5-sample', modelVendor: 'apimart', archetype: sampleArchetype },
 } as GenerationCanvasNode
 
-/** 生成框里那颗发送键：同 NodeGenerationComposer 一样把 useSendCost 的结果原样交给 ComposerSendButton。 */
-function SendKey(): React.JSX.Element {
+/** 各处共享完整文字，浮框的圆形发送键另取紧凑写法。 */
+function SendKey({ hud = false }: { hud?: boolean }): React.JSX.Element {
   const cost = useSendCost(sampleNode, { nodes: [], edges: [] }, { idle: true })
   return (
     <ComposerSendButton
       ariaLabel="send"
       onClick={() => undefined}
-      cost={cost.description ? { ...cost, description: cost.description } : undefined}
+      cost={cost.description ? { ...cost, credits: hud ? cost.hudEstimate ?? cost.credits : cost.credits, description: cost.description } : undefined}
     />
   )
 }
@@ -97,7 +97,7 @@ async function fourPlaces(unit: SendCostUnit): Promise<Record<'send' | 'hd' | 'r
   env.now = T0 + HOUR
   const send = amountAt(renderToStaticMarkup(<SendKey />), 'data-send-cost-unit')
   const hd = amountAt(renderToStaticMarkup(<NodeSampleRow node={sampleNode} onFeedback={() => undefined} />), 'data-sample-cost-unit')
-  env.now = T0 + 72 * HOUR
+  env.now = T0 + 168 * HOUR
   const redraft = amountAt(renderToStaticMarkup(<NodeSampleRow node={sampleNode} onFeedback={() => undefined} />), 'data-sample-cost-unit')
   return { send, hd, redraft, confirm: await confirmPrimary(unit) }
 }
@@ -112,6 +112,10 @@ describe('约价单位：发送键、出高清、重拍样片、确认框主钮�
       setSendCostUnit(unit)
       seen[unit] = await fourPlaces(unit)
       const expected = sendCostPillText(QUOTE, i18n.language, unit, i18n.t.bind(i18n))
+      const hud = amountAt(renderToStaticMarkup(<SendKey hud />), 'data-send-cost-unit')
+      const prefix: string = i18n.t('generationCommon.composer.sendCost.amount.about', { amount: '' })
+      expect(expected.startsWith(prefix)).toBe(true)
+      expect(hud).toEqual({ unit, text: `~${expected.slice(prefix.length)}` })
       for (const [place, amount] of Object.entries(seen[unit])) {
         expect({ place, ...amount }).toEqual({ place, unit, text: expected })
       }

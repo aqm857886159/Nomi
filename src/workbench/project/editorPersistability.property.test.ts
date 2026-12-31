@@ -33,11 +33,10 @@ const SCOPE_REGISTRY: Record<string, Transform> = {
   setPlanDefaultAspect: (p, a) => scope.setPlanDefaultAspect(p, a.aspect),
   setShotAspectOverride: (p, a) => scope.setShotAspectOverride(p, pos(p, a), a.aspect || null),
   withDefaultStoryboardAspect: (p, a) => scope.withDefaultStoryboardAspect(p, a.aspect),
-  adoptSharedShotAspect: p => scope.adoptSharedShotAspect(p),
 }
 
 const READ_ONLY_EDITS = ['planModelSelection', 'makeAnchorId', 'sceneGroupsOf', 'totalDurationSec', 'validatePlan', 'shotTypeOf', 'shotKindPatch', 'shotPositionOf']
-const READ_ONLY_SCOPE = ['shotAspectOverride', 'planDefaultAspect', 'effectiveShotAspect', 'overriddenAspectCount', 'resolveShotParams', 'resolveFrameParams', 'resolveKeyframeParams', 'shotModeControls', 'landedSeconds', 'foldRatioIntoSlot', 'keepOwnAspect', 'withOwnAspect']
+const READ_ONLY_SCOPE = ['shotAspectOverride', 'commonShotAspect', 'planDefaultAspect', 'effectiveShotAspect', 'overriddenAspectCount', 'resolveShotParams', 'resolveFrameParams', 'resolveKeyframeParams', 'shotModeControls', 'landedSeconds', 'foldRatioIntoSlot', 'keepOwnAspect', 'withOwnAspect']
 const STORE_REGISTRY = ['setStoryboardPlan', 'editStoryboardPlan', 'addStoryboardDesign', 'duplicateStoryboardDesign', 'renameStoryboardDesign', 'deleteStoryboardDesign', 'restoreStoryboardDesign', 'commitStoryboardPlan'] as const
 const registry = { ...EDIT_REGISTRY, ...SCOPE_REGISTRY }
 const summary = { id: 'property-project', name: 'Property', createdAt: 1, updatedAt: 1 }
@@ -56,8 +55,9 @@ function assertPersistable() {
   // Compare to the unparsed store as well: parsing must not silently rewrite content.
   expect(JSON.parse(JSON.stringify(payload.storyboardDesignsByDocumentId ?? {}))).toEqual(JSON.parse(JSON.stringify(Object.fromEntries(Object.entries(current.storyboardDesignsByDocumentId ?? {}).filter(([, designs]) => designs.length > 0)))))
   expect(reopened.payload.storyboardDesignsByDocumentId).toEqual(payload.storyboardDesignsByDocumentId)
+  return reopened.payload.storyboardDesignsByDocumentId
 }
-const args = fc.record({ text: fc.oneof(fc.constant(''), fc.string()), pick: fc.nat(99), aspect: fc.constantFrom(...storyboardBulkAspectOptions(['16:9', '9:16'], '').map(o => o.value)), kind: fc.constantFrom(...edits.ANCHOR_KINDS), shotKind: fc.constantFrom<edits.ShotTypeValue>('image', 'video', 'image-video'), sec: fc.double({ min: 0.01, max: 60, noNaN: true }) })
+const args = fc.record({ text: fc.oneof(fc.constant(''), fc.string()), pick: fc.nat(99), aspect: fc.constantFrom(...storyboardBulkAspectOptions(['16:9', '9:16'], '', 'Auto').map(o => o.value)), kind: fc.constantFrom(...edits.ANCHOR_KINDS), shotKind: fc.constantFrom<edits.ShotTypeValue>('image', 'video', 'image-video'), sec: fc.double({ min: 0.01, max: 60, noNaN: true }) })
 const op = fc.tuple(fc.constantFrom(...Object.keys(registry), ...STORE_REGISTRY), args)
 describe('editor persistability matrix and export coverage ratchet', () => {
   it('every exported editor function is classified, so an unregistered transformation fails', () => {
@@ -69,6 +69,14 @@ describe('editor persistability matrix and export coverage ratchet', () => {
     const p = { ...edits.addAnchor(createEmptyStoryboardPlan()), scenes: [{ id: 'scene-1', title: '' }] }
     useWorkbenchStore.getState().setStoryboardPlan(registry[key](p, { text: '', pick: 0, aspect: '', kind: 'character', shotKind: 'image-video', sec: 5 }))
     assertPersistable()
+  })
+  it('keeps a shared shot aspect derived after editing both rows and reopening', () => {
+    const { setStoryboardPlan } = useWorkbenchStore.getState()
+    const first = setStoryboardPlan(scope.setShotAspectOverride(createEmptyStoryboardPlan(), 0, '9:16'))!
+    setStoryboardPlan(scope.setShotAspectOverride(first.plan, 1, '9:16'), 'doc', first.id)
+    const reopened = assertPersistable()?.doc?.[0]?.plan
+    expect(reopened && scope.planDefaultAspect(reopened)).toBe('9:16')
+    expect(reopened?.aspectRatio).toBeUndefined()
   })
   it('JSON loopback catches nonfinite opaque parameter values', () => {
     const plan = createEmptyStoryboardPlan()

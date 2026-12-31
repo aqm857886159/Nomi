@@ -33,6 +33,7 @@ export function spendActionFailureCopy(outcome: SpendActionOutcome | undefined):
   if (!outcome) return 'agentPanelV4.spendActionFailed'
   const message = outcome.message ?? ''
   if (message === 'generation_execution_failed') return 'agentPanelV4.spendActionFailed'
+  if (message === 'generation_requote_required') return 'generationCommon.observability.error.generationPriceChanged'
   if (CARD_CHANGED.has(message)) return 'agentPanelV4.spendActionCardChanged'
   // 主进程把「这一镜不在卡上」记成没发起的原因（`reason`），通道守卫直接回在 `message` 上：两处都认。
   if (SHOT_GONE.has(message) || SHOT_GONE.has(outcome.reason ?? '') || message.startsWith('no pending generation')) return 'agentPanelV4.spendActionShotGone'

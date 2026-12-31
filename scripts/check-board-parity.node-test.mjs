@@ -7,7 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, PRIOR_ART_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
+import { BOARD_MANIFEST_FROZEN_FROM, BRAND_REQUIRED_FROM, BOARD_NAME, BOARD_NAMES, BOARD_STATES, PRIOR_ART_REQUIRED_FROM, checkBoardManifest, checkBoundarySheet, checkBrand, checkBrandPlacesRegistry, checkElementComponents, checkNoNewBoardManifest, checkPriorArt, checkPrBoardClaims, compareBoardManifests, findDatedBoards, formatBoardDebtReport, listBoardManifests, loadLegacyComponentBaseline, loadManifests, makeReferrerScanner, matchBoardActiveWork, parsePrBoardClaims, runBoardParity, summarizeBoardDebt } from './check-board-parity.mjs'
 import { BRAND_PLACES } from '../src/design/brandPlaces.mts'
 import { makeTempDir } from './_test-temp.mjs'
 const base = () => ({
@@ -358,7 +358,7 @@ describe('R12–R15：2026-11-15 起的板要带设计流程输入（2026-11-14 
 })
 
 describe('R12 引用方扫描（makeReferrerScanner）：只看直接引用；桶文件换成从桶里取了组件的文件；测试和只取类型的不算', () => {
-  it('在临时仓库里数引用方', () => {
+  it('在临时仓库里数引用方', (t) => {
     const root = makeTempDir('bp-referrers-')
     const write = (rel, text) => {
       fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true })
@@ -379,9 +379,18 @@ describe('R12 引用方扫描（makeReferrerScanner）：只看直接引用；�
     write('src/workbench/Direct.test.tsx', "import { Thing } from '../design/Thing'\n")
     write('src/devlab/designLab/thing/thingLabKit.tsx', "import { Thing } from '../../../design/Thing'\nexport const e = Thing\n")
     write('src/workbench/Deep.tsx', "import { a } from './Direct'\nexport const f = a\n")
+    const stat = t.mock.method(fs, 'statSync')
     const scan = makeReferrerScanner(root)
+    const probes = stat.mock.calls.filter(call => call.arguments[0] === path.join(root, 'src/design/Thing.tsx'))
+    stat.mock.restore()
+    assert.ok(probes.length <= 1, `同一路径重复查了 ${probes.length} 次`)
     const got = scan('src/design/Thing.tsx')
     assert.ok(scan('src/design/Ghost.tsx') === null)
+    // 本轮存在的和不存在的文件都不能带入下一轮。新加的 .ts 优先于 .tsx。
+    write('src/design/Thing.ts', 'export const Thing = 1')
+    const fresh = makeReferrerScanner(root)
+    assert.deepEqual(fresh('src/design/Thing.ts'), got)
+    assert.deepEqual(fresh('src/design/Thing.tsx'), [])
     fs.rmSync(root, { recursive: true, force: true })
     assert.deepEqual(got, ['src/devlab/designLab/thing/thingLabKit.tsx', 'src/workbench/Direct.tsx', 'src/workbench/Interpolated.tsx', 'src/workbench/Lazy.tsx', 'src/workbench/LazyTemplate.tsx', 'src/workbench/ViaBarrel.tsx'])
   })
@@ -726,6 +735,7 @@ describe('用户拍板来源只查相对共同祖先新增或修改的板', () =
     git('init', '-q')
     for (const board of BOARD_NAMES) write(board, { approver: '用户' })
     write('PromptAssistInline', { approver: '用户' })
+    write('PromptSlashMenu', { approver: '用户' })
     git('add', '.')
     git('commit', '-qm', 'legacy')
     git('tag', 'baseline')
@@ -849,5 +859,49 @@ describe('R18 品牌规则（一题三问，2026-12-27 起的板必填 brand）'
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('R19 停掉手填清单（2026-12-31 起不许新增 board.json，批过的格就是清单；旧板不追溯）', () => {
+  const mkManifest = (over = {}) => ({
+    board: 'NewBoard',
+    approvedOn: '2026-12-30',
+    stage: 'built',
+    priorArt: 'designs/editing/2026-12-30-demo@abcdef1',
+    brand: { shows: 'none', why: '编辑区不放形象' },
+    boundarySheet: { none: '固定按钮' },
+    appearsIn: { none: '只在一处出现' },
+    priorDecisions: { notFound: '首次拍板' },
+    elements: [],
+    functionCensus: [],
+    ...over,
+  })
+
+  it('正例：2026-12-30 及更早的已有旧板仍通过，不追溯', () => {
+    const oldManifest = mkManifest({ approvedOn: '2026-12-30' })
+    assert.deepEqual(checkBoardManifest({ board: 'NewBoard', manifest: oldManifest, date: '2026-12-30' }), [])
+  })
+
+  it('反例 1：2026-12-31 起日期目录新建 board.json → 红', () => {
+    const errors = checkBoardManifest({ board: 'NewBoard', manifest: mkManifest({ approvedOn: BOARD_MANIFEST_FROZEN_FROM }), date: BOARD_MANIFEST_FROZEN_FROM })
+    assert.match(errors.join('\n'), /手填清单（board\.json）已停掉，不许新增.*批过的格就是清单/)
+  })
+
+  it('反例 2：旧目录名但 approvedOn ≥ 2026-12-31 → 同样红', () => {
+    const errors = checkNoNewBoardManifest({ board: 'NewBoard', manifest: mkManifest({ approvedOn: '2027-01-02' }) })
+    assert.match(errors.join('\n'), /2027-01-02 起手填清单（board\.json）已停掉/)
+  })
+
+  it('反例 3：即使塞进旧日期目录，只要是新增的 board.json 文件也判红', async () => {
+    const { checkChangedBoardApprovals } = await import('./lib/boardApprovalSource.mjs')
+    const errors = checkChangedBoardApprovals({
+      repoRoot: process.cwd(),
+      baseRef: 'HEAD',
+      dir: 'docs/design/boards/2026-10-08',
+      records: [],
+      boardNames: [],
+      addedFiles: new Set(['docs/design/boards/2026-12-26-editing/FakeNew.board.json']),
+    })
+    assert.match(errors.join('\n'), /FakeNew\.board\.json.*手填清单（board\.json）已停掉，不许新增/)
   })
 })

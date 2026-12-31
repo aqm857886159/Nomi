@@ -8,7 +8,11 @@ import {
   IconTrash,
 } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
-import { WorkbenchMenu, type WorkbenchMenuNode } from '../../../design/menu'
+import {
+  WorkbenchMenu,
+  WORKBENCH_MENU_CONTENT_WIDTH as WIDTH,
+  type WorkbenchMenuNode,
+} from '../../../design/menu'
 import { platformModifier } from '../../../design/platformShortcut'
 
 /**
@@ -119,9 +123,7 @@ export default function NodeContextMenu({
       items={items}
       ariaLabel={t('canvas.nodeMenu')}
       onPointerDown={onPointerDown}
-      // 现状原样带过来：172px 宽、面板底色与工具条同一档（`bg-workbench-surface-solid`
-      // 迁移前挂在每一项上，等价于面板整块——两者都解析到 `--nomi-paper`，画面不变）。
-      className={cn('w-[172px]', className)}
+      className={cn(WIDTH, className)}
       data-testid="canvas-node-context-menu"
     />
   )

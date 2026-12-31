@@ -24,14 +24,13 @@ export type MultiShotContractProjection = {
   reminderShotCount: number
   /** 已知单价合计（镜头 + 主角形象，`summarizeMultiShotPrices` 单源算出）。 */
   knownSubtotal: number
-  /** 已知单价项数（镜头 + 主角形象）。0 且 unknownCount > 0 时卡上写价未知，绝不印 ¥0。 */
+  /** 已知单价项数（镜头 + 主角形象）。0 且 unknownCount > 0 时卡上写价未知，绝不印 0。 */
   knownCount: number
   /** 未知价镜数（诚实「有 N 镜估不出价」）。 */
   unknownShotCount: number
   /** 未知价总项数（镜头 + 主角形象）。 */
   unknownCount: number
-  currency: string
-  /** 硬上限（≤¥X）；null = 未设。 */
+  /** 整批上限；null = 未设。 */
   hardLimit: number | null
   /** 主角形象 / 场景参考 chips（含定妆照先行的锚参考费用）。 */
   anchorChips: Array<{ label: string; price: ShotPrice }>
@@ -161,7 +160,6 @@ export function buildMultiShotContractView(payload: MultiShotGatePayload): Produ
     knownCount: summary.knownCount,
     unknownShotCount: summary.unknownShotCount,
     unknownCount: summary.unknownCount,
-    currency,
     hardLimit,
     anchorChips,
     waitSeconds: finiteNonNegative(payload.waitSeconds),
