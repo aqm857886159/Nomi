@@ -25,6 +25,8 @@ export function listLaunches(dir = LAUNCHES_DIR) {
 /** 有成片才出页：卡片、页面、门岗都问这一个。没片子的记录只是待拍，官网上看不见。 */
 export const hasClip = (launch) => Boolean(launch.sample?.clip?.src && launch.sample.clip.poster)
 
+const hasVerdict = ({ result }) => result?.verdict === 'yes' || (['half', 'no'].includes(result?.verdict) && Boolean(result.note?.['zh-CN'] && result.note.en))
+
 export const publishedLaunches = (dir) => listLaunches(dir).filter(hasClip)
 
 export function loadModelSince(file = RELEASES_FILE) {
@@ -58,7 +60,7 @@ export function validateLaunches({ launches, data, pricingMap, hasEditorial = (s
     if (hasEditorial(launch.slug)) errors.push(`${at}: 这个模型已经有正式介绍页，删掉新上架记录`)
     if (!pricingMap[launch.slug]?.rows?.length) errors.push(`${at}: marketing/content/prices/apimart.json 里没有它的价（没上架不出页）`)
     if ('status' in launch) errors.push(`${at}: 不许手填状态`)
-    if (launch.sample?.clip && launch.sample.asked.some((item) => !item.result)) errors.push(`${at}: 有样片就要逐条写照没照做（asked[].result）`)
+    if (launch.sample?.clip && !launch.sample.asked.every(hasVerdict)) errors.push(`${at}: 有样片就要逐条写结果（asked[].result.verdict 是 yes / half / no，后两种带中英 note）`)
   }
   return errors
 }

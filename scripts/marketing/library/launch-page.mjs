@@ -80,9 +80,13 @@ function sampleFigure({ sample }, locale) {
   return `<figure class="launch-clip"><video class="launch-video" controls playsinline preload="metadata" src="${escapeAttr(sample.clip.src)}" poster="${escapeAttr(sample.clip.poster)}"></video><figcaption>${escapeText(sample.title[locale])}</figcaption></figure>`
 }
 
+// 结果只有三种说法；没全做到的，后面跟半句是什么样。
+const RESULT_WORDS = { yes: { 'zh-CN': '做到了', en: 'Done' }, half: { 'zh-CN': '一半', en: 'Half' }, no: { 'zh-CN': '没做到', en: 'Not done' } }
+const resultText = ({ verdict, note }, locale) => [RESULT_WORDS[verdict][locale], note?.[locale]].filter(Boolean).join(locale === 'zh-CN' ? '：' : ': ')
+
 function resultSection({ sample }, locale) {
   const isZh = locale === 'zh-CN'
-  return section('sample', isZh ? '哪里没照做' : 'What it did not follow', table(isZh ? ['要它做的', '结果'] : ['Asked', 'Result'], sample.asked.map((item) => [item[locale], item.result[locale]])))
+  return section('sample', isZh ? '这一条照做了多少' : 'How much of the brief it followed', table(isZh ? ['要它做的', '结果'] : ['Asked', 'Result'], sample.asked.map((item) => [item[locale], resultText(item.result, locale)])))
 }
 
 function compareSection(launch, data, facts, price, pricingMap, locale) {
@@ -167,7 +171,7 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
   ]
   const actions = [
     status.state === 'available' ? `<a class="button primary" data-download-nomi href="#download-options">${isZh ? '免费下载 Nomi' : 'Download Nomi free'}</a>` : null,
-    status.state !== 'available' && previousHref ? `<a class="button primary" href="${previousHref}">${isZh ? `先用上一代 ${previous.label}` : `Use ${previous.label} for now`}</a>` : null,
+    status.state !== 'available' && previousHref ? `<a class="button primary" href="${previousHref}">${isZh ? `先看 ${previous.label}` : `See ${previous.label} first`}</a>` : null,
     `<a class="button" href="${escapeAttr(launch.sources[0].url)}"${externalAttrs}>${isZh ? '看接口文档' : 'Read the API docs'}</a>`,
   ].filter(Boolean)
   const faqs = launchFaqs(launch, status, facts, price, locale)
