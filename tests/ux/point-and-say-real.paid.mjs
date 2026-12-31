@@ -22,13 +22,13 @@ import { clickOrFail, expect } from './_assert.mjs'
 import { assertNoSecretOnDisk } from './_paidEnvKey.mjs'
 import { startRehearsalStandIn } from './_paidNetwork.mjs'
 import { openPaidWalk } from './_paidRun.mjs'
-import { clipOf, coffeeFilms, CUP, filmNow, nodeOf, openFilm, rest, say, send } from './_pointAndSayScene.mjs'
+import { clipOf, coffeeFilms, CUP, filmNow, freshTalk, nodeOf, openFilm, rest, say, send } from './_pointAndSayScene.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { lastAssistantText } from './agent-param-eval-collect.mjs'
 import { answerRehearsalChat } from './agent-runtime-fixture.mjs'
 import {
   APPROVAL_CARD, CANVAS_PANEL, COMPOSER, INTERVENTION_CONFIRM,
-  chooseAssistantModel, closeSpendCard, createRuntimeWalk, newConversation,
+  chooseAssistantModel, closeSpendCard, createRuntimeWalk,
 } from './agent-runtime-walk-support.mjs'
 import { readAlignedCalls } from './askback-trajectory.mjs'
 
@@ -150,7 +150,7 @@ try {
   for (const line of LINES) {
     const record = { id: line.id, said: line.say.map((part) => (typeof part === 'string' ? part : `<${Object.keys(part)[0]} ${Object.values(part)[0]}>`)).join(''), cards: [], seen: readAlignedCalls(film.root).length }
     const spentBefore = ledger.spent
-    if (results.length) await newConversation(win, CANVAS_PANEL)
+    if (results.length) await freshTalk(win)
     const before = await filmNow(win)
     await say(win, line.say)
     await rest(win)

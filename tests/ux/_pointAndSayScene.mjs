@@ -11,7 +11,7 @@ import { clickOrFail, expect } from './_assert.mjs'
 import { repoRoot } from './_launchApp.mjs'
 import { canvasFitView } from './_shell.mjs'
 import { buildWorld } from './_world.mjs'
-import { CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_SEND, openCanvas } from './agent-runtime-walk-support.mjs'
+import { CANVAS_PANEL, COMPOSER_INPUT, COMPOSER_SEND, newConversation, openCanvas } from './agent-runtime-walk-support.mjs'
 
 const FPS = 30
 const SECONDS = 3
@@ -94,9 +94,27 @@ export async function openFilm(win, film) {
   await canvasFitView(win)
 }
 
+/** 另起一段对话，等它真的换过去：输入框跟着对话换一个新的，早一步点进去，点到的是旧的那个。 */
+export async function freshTalk(win) {
+  await newConversation(win, CANVAS_PANEL)
+  await expect(win.locator(`${CANVAS_PANEL} [data-v4-panel-greeting]`), '换到新的一段对话').toBeVisible()
+}
+
 const inputOf = (win) => win.locator(`${CANVAS_PANEL} ${COMPOSER_INPUT}`)
 /** 他这句话里现在有几枚标签，各指着什么。 */
 export const tagsInDraft = (win) => inputOf(win).locator('[data-thing-tag]').evaluateAll((tags) => tags.map((tag) => tag.getAttribute('data-thing-url')))
+
+/** 画布缩放、挪动完了再量：还在动的时候量，拖出来的框会落到别处。 */
+async function standing(target) {
+  let last
+  await expect.poll(async () => {
+    const now = JSON.stringify(await target.boundingBox())
+    const still = now === last
+    last = now
+    return still
+  }, { message: '画布停稳', intervals: [120] }).toBe(true)
+  return JSON.parse(last)
+}
 
 /**
  * 边写边指：字符串就打出来，`{ area, box }` 在那一镜的图上拖出一块，`{ card }` 点那张卡，`{ clip }` 点时间轴那一段。
@@ -114,7 +132,7 @@ export async function say(win, parts) {
     if (await button.getAttribute('aria-pressed') !== 'true') await clickOrFail(button, '指一处')
     if (part.clip) await clickOrFail(win.locator(`[data-point-at-clip="${clipOf(part.clip)}"]:visible`).first(), `点时间轴第 ${part.clip} 段`)
     else {
-      const picture = await win.locator(`[data-pointed-layer="${nodeOf(part.card ?? part.area)}"]`).first().boundingBox()
+      const picture = await standing(win.locator(`[data-pointed-layer="${nodeOf(part.card ?? part.area)}"]`).first())
       const at = (x, y) => [picture.x + picture.width * x, picture.y + picture.height * y]
       if (part.card) await win.mouse.click(...at(0.5, 0.5))
       else {
@@ -126,6 +144,11 @@ export async function say(win, parts) {
       }
     }
     await expect.poll(async () => (await tagsInDraft(win)).length, { message: `指了一样，句子里多一枚标签：${JSON.stringify(part)}` }).toBe(before + 1)
+    if (part.area) {
+      const box = /box=([^&]+)/.exec((await tagsInDraft(win)).at(-1))[1].split(',').map(Number)
+      const [left, top, right, bottom] = part.box
+      ;[left, top, right - left, bottom - top].forEach((want, index) => expect(Math.abs(box[index] - want), `框落在他拖的地方：${box}`).toBeLessThan(0.03))
+    }
   }
 }
 
