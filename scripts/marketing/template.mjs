@@ -55,8 +55,8 @@ function renderHero(content, shared, locale, poster, filmSrc, fileExists) {
     ${renderTurns(hero.lede, 'lede')}
     <div class="actions">
       <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>${filmSrc ? `\n      ${renderWatchFilmLink({ filmSrc, label: hero.play })}` : ''}
-      <span class="meta">${escapeText(hero.platforms)}</span>
     </div>
+    <p class="meta platforms">${escapeText(hero.platforms)}</p>
     <div id="film" role="group" aria-label="${escapeAttr(hero.filmLabel)}">${frame}</div>
   </div>
 </section>`
@@ -74,7 +74,7 @@ function renderFilms(content, locale, fileExists) {
     const watch = fileExists(full) ? `<div class="actions">${renderWatchFilmLink({ filmSrc: full, targetId: frameId, label: copy.watch })}</div>` : ''
     return `<article class="stack">${frame}<h3>${titleTurns(copy.title)}</h3>${renderTurns(copy.body)}${watch}</article>`
   })
-  return `<section class="block" aria-labelledby="films-title">
+  return `<section class="block centered" aria-labelledby="films-title">
   <div class="wrap">
     <h2 id="films-title">${escapeText(content.films.title)}</h2>
     <p class="section-intro">${escapeText(content.films.body)}</p>
@@ -171,7 +171,7 @@ function renderCost(content, locale) {
   const calculator = HOME_GUIDE_LINKS[locale]?.priceCalc
   const links = [{ path: '/pricing', label: price.more }, calculator].filter(Boolean)
     .map((item) => `<a class="text-link" href="${escapeAttr(localizedPath(locale, item.path))}">${escapeText(item.label)} →</a>`).join('')
-  return `<section class="block" id="price" aria-labelledby="price-title">
+  return `<section class="block centered" id="price" aria-labelledby="price-title">
   <div class="wrap">
     <h2 id="price-title">${lines(yours.titleLines)}</h2>
     <p class="section-intro">${escapeText(yours.body)}</p>

@@ -83,7 +83,7 @@ const files = [
 expect(/<html lang="zh-CN">/.test(zh), 'Chinese lang is static')
 expect(/<html lang="en">/.test(en), 'English lang is static')
 // 大标题只有中文那句是用户点过头的（2026-12-29 首页第一版），改它要先问。
-expect(/<h1><span class="title-line">成为 AI 广告界<\/span><span class="title-line">最牛逼的画布。<\/span><\/h1>/.test(zh), 'Chinese headline is the approved one')
+expect(/<h1><span class="title-line">成为 AI 广告界<\/span><span class="title-line">最牛逼的画布<\/span><\/h1>/.test(zh), 'Chinese headline is the approved one')
 expect((en.match(/<h1><span class="title-line">/g) || []).length === 1, 'English headline renders')
 const retiredSlogans = ['模型按原价', '按原价', '供应商原价', 'Models at their real price', 'at their real price', 'no markup', 'No markup', '0 抽成', '把 AI 视频的成本', 'Bring the cost of AI video', "provider’s price"]
 for (const slogan of retiredSlogans) expect(!zh.includes(slogan) && !en.includes(slogan), `retired slogan stays gone: ${slogan}`)

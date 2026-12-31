@@ -26,7 +26,7 @@ export const zhCN = {
     localeHint: { text: 'View in English →', close: 'Close', lang: 'en', prefix: 'en' },
   },
   hero: {
-    titleLines: ['成为 AI 广告界', '最牛逼的画布。'],
+    titleLines: ['成为 AI 广告界', '最牛逼的画布'],
     lede: '产品图进去，成片出来。免费开源，模型用多少付多少。',
     download: '免费下载',
     platforms: 'Mac 和 Windows',

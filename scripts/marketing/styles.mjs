@@ -293,8 +293,13 @@ export const filmShowcaseCss = `${filmFrameCss}
 
 /** 首页：首屏大字、整宽放大的几步、在线演示、二维码。 */
 export const homeCss = `${baseCss}${filmShowcaseCss}${priceCss}
+/* 首页一条规矩：字下面是整宽的画面，字就居中；字在画面旁边，才靠左（用户 12-31：「为什么不居中 感觉怪怪的」）。 */
+.home-hero > .wrap > :not(#film), .loud > .wrap > :first-child, .centered > .wrap > h2, .centered > .wrap > .section-intro { text-align: center; margin-inline: auto; }
+.home-hero .lede, .loud .body { margin-inline: auto; }
+.home-hero .actions, .loud .wrap > :first-child .actions { justify-content: center; }
 .home-hero h1 { font-size: var(--text-display); }
-.home-hero .actions + div { margin-top: var(--space-5); }
+.home-hero .platforms { margin-top: var(--space-3); }
+.home-hero #film { margin-top: var(--space-5); }
 .block > .wrap > article .body { margin-top: 0; }
 .card-grid .stack .body { margin-top: 0; }
 .block :not(.stack) > .body + .actions { margin-top: var(--space-4); }
