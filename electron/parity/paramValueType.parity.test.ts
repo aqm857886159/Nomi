@@ -34,6 +34,7 @@ vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRenderer: async (operation: string) => { throw new Error(`no renderer bridge: ${operation}`); },
 }));
 
+import { OUTPUT_COUNT_KEYS } from "../shared/contracts/vendorPricePreview";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { EVERY_VARIANT, resolveModelArchetype, type ArchetypeMode, type ModelArchetype } from "../shared/modelArchetypes";
 import { specializeArchetypeForVendor } from "../shared/modelArchetypes/entry";
@@ -380,7 +381,7 @@ describe("全目录对拍：每个数字档下拉 × 每一档 × 存成数字�
       for (const declaredOption of entry.declared.options) {
         const raw = declaredOption.value as string | number;
         const value = admitNumber(raw)!;
-        const outputs = entry.row.kind === "image" && (entry.control.key === "n" || entry.control.key === "output_count") ? value : 1;
+        const outputs = entry.row.kind === "image" && (OUTPUT_COUNT_KEYS as readonly string[]).includes(entry.control.key) ? value : 1;
         const expectedPrice = (pricing.cost + value) * outputs;
         const wire = wireFor(entry, raw);
         const sends: Sent[] = [];
