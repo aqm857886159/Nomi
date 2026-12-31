@@ -27,19 +27,22 @@ function writeFiles(root, files) {
 
 function createRepo(t, { baseFiles = {}, originRef = true } = {}) {
   const root = makeTempDir('nomi-file-sizes-')
-  const nodeModulesLink = path.join(root, 'node_modules')
+  const links = ['node_modules', 'scripts/lib']
   t.after(() => {
-    try { fs.unlinkSync(nodeModulesLink) } catch { try { fs.rmdirSync(nodeModulesLink) } catch { /* already removed */ } }
+    for (const name of links) {
+      const link = path.join(root, name)
+      try { fs.unlinkSync(link) } catch { try { fs.rmdirSync(link) } catch { /* already removed */ } }
+    }
     fs.rmSync(root, { recursive: true, force: true })
   })
-  fs.mkdirSync(path.join(root, 'scripts/lib'), { recursive: true })
+  // 入口从自身路径定位临时仓库。与 lint-changed 的夹具一致，让 Node 从真库加载所有传递依赖。
+  fs.mkdirSync(path.join(root, 'scripts'), { recursive: true })
   fs.copyFileSync(path.join(repoRoot, 'scripts/check-file-sizes.mjs'), path.join(root, 'scripts/check-file-sizes.mjs'))
-  fs.copyFileSync(path.join(repoRoot, 'scripts/lib/gitPaths.mjs'), path.join(root, 'scripts/lib/gitPaths.mjs'))
-  fs.symlinkSync(path.join(repoRoot, 'node_modules'), nodeModulesLink, 'junction')
+  for (const name of links) fs.symlinkSync(path.join(repoRoot, name), path.join(root, name), 'junction')
   fs.mkdirSync(path.join(root, 'src'), { recursive: true })
   fs.mkdirSync(path.join(root, 'electron'), { recursive: true })
-  // 依赖只给 Prettier 用。Windows 的联接是目录，Unix 的链接不是目录，末尾不能加斜杠。
-  fs.writeFileSync(path.join(root, '.gitignore'), '/node_modules\n')
+  // Windows 的联接是目录，Unix 的链接不是目录，忽略项末尾不能加斜杠。
+  fs.writeFileSync(path.join(root, '.gitignore'), links.map(name => '/' + name + '\n').join(''))
   writeFiles(root, baseFiles)
 
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
@@ -47,10 +50,10 @@ function createRepo(t, { baseFiles = {}, originRef = true } = {}) {
   git('config', 'user.email', 'test@example.com')
   git('config', 'user.name', 'Test')
   // 暂存前先验，规则漏掉时不用等 Git 走完真实依赖目录才能报错。
-  assert.equal(git('check-ignore', '--', 'node_modules').trim(), 'node_modules')
+  for (const name of links) assert.equal(git('check-ignore', '--', name).trim(), name)
   git('add', '-A')
   assert.deepEqual(git('ls-files', '-z').split('\0').filter(Boolean).sort(), [
-    '.gitignore', 'scripts/check-file-sizes.mjs', 'scripts/lib/gitPaths.mjs', ...Object.keys(baseFiles),
+    '.gitignore', 'scripts/check-file-sizes.mjs', ...Object.keys(baseFiles),
   ].sort(), '临时仓库只收当前案例的材料')
   git('commit', '--quiet', '--no-verify', '-m', 'base')
   if (originRef) {

@@ -276,8 +276,13 @@ jobs:
   windows-installer:
     uses: ./.github/workflows/win-installer.yml
 
+  # 发版硬门：扫全部锁文件（这里由 workflow_dispatch 触发，不比对、一条不减）。请求上只拦新带进来的，
+  # 旧包后来公布的高危在这里停住：它红了 finalize 不跑，desktop-release.yml 就不晋级。
+  dependency-audit:
+    uses: ./.github/workflows/dependency-security.yml
+
   finalize:
-    needs: [validate, validate-journeys, macos, windows, windows-installer]
+    needs: [validate, validate-journeys, macos, windows, windows-installer, dependency-audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:

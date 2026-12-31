@@ -35,14 +35,14 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }))
 describe('asset import under Windows sharing violations', () => {
   it('reports a native import as successful when the staging directory cannot be removed afterwards', async () => {
     const source = path.join(root, 'source.png'); fs.writeFileSync(source, bytes)
-    const unlink = fs.unlinkSync.bind(fs)
+    const rmdir = fs.rmdirSync.bind(fs)
     let failures = 0
-    vi.spyOn(fs, 'unlinkSync').mockImplementation(target => {
-      if (path.basename(String(target)) === 'content') {
+    vi.spyOn(fs, 'rmdirSync').mockImplementation(target => {
+      if (path.basename(String(target)).startsWith('.nomi-upload-')) {
         failures++
         throw sharingViolation('EBUSY', String(target))
       }
-      return unlink(target)
+      return rmdir(target)
     })
 
     const asset = await copyAssetFile('one', source, 'photo.png', 'image/png', { kind: 'upload' }, null) as Asset
@@ -51,26 +51,25 @@ describe('asset import under Windows sharing violations', () => {
     expect(listProjectAssets({ projectId: 'one' }).items).toHaveLength(1)
   })
 
-  it('retries a transient sharing violation while linking the staged copy into the project', async () => {
+  it('retries a transient sharing violation while publishing the staged copy into the project', async () => {
     const source = path.join(root, 'source.png'); fs.writeFileSync(source, bytes)
-    const realLinkSync = fs.linkSync.bind(fs)
+    const realRename = fs.promises.rename.bind(fs.promises)
     let uploadFailures = 2
-    const syncSpy = vi.spyOn(fs, 'linkSync').mockImplementation(((existing: fs.PathLike, target: fs.PathLike) => {
+    const uploadSpy = vi.spyOn(fs.promises, 'rename').mockImplementation((async (existing: fs.PathLike, target: fs.PathLike) => {
       if (uploadFailures > 0) { uploadFailures -= 1; throw sharingViolation('EPERM', String(existing)) }
-      return realLinkSync(existing, target)
-    }) as typeof fs.linkSync)
+      return realRename(existing, target)
+    }) as typeof fs.promises.rename)
 
     const asset = await copyAssetFile('one', source, 'photo.png', 'image/png', { kind: 'upload' }, null) as Asset
     expect(uploadFailures).toBe(0)
     expect(fs.readFileSync(asset.data.absolutePath)).toEqual(bytes)
-    syncSpy.mockRestore()
+    uploadSpy.mockRestore()
 
-    const realLinkAsync = fs.promises.link.bind(fs.promises)
     let bucketFailures = 2
-    vi.spyOn(fs.promises, 'link').mockImplementation((async (existing: fs.PathLike, target: fs.PathLike) => {
+    vi.spyOn(fs.promises, 'rename').mockImplementation((async (existing: fs.PathLike, target: fs.PathLike) => {
       if (bucketFailures > 0) { bucketFailures -= 1; throw sharingViolation('EBUSY', String(existing)) }
-      return realLinkAsync(existing, target)
-    }) as typeof fs.promises.link)
+      return realRename(existing, target)
+    }) as typeof fs.promises.rename)
 
     const bucketAsset = await copyAssetFile('one', source, 'ref.png', 'image/png', { kind: 'reference' }, null) as Asset
     expect(bucketFailures).toBe(0)

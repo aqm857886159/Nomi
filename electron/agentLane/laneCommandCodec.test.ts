@@ -13,6 +13,17 @@ describe("lane command codec", () => {
     expect(parseLaneCommand({ kind: "cancel-queued", entryId: "e-9" })).toEqual({ kind: "cancel-queued", entryId: "e-9" });
   });
 
+  it("keeps manual switch conditions and rejects malformed ones instead of dropping them", () => {
+    const from = { laneName: "main", sessionId: "source" };
+    const create = { kind: "lane-create", laneName: "new", switchFrom: from };
+    const select = { kind: "lane-select", laneName: "old", switchFrom: { ...from, operationId: "running", targetSessionId: "target" } };
+    expect(parseLaneCommand(create)).toEqual(create);
+    expect(parseLaneCommand(select)).toEqual(select);
+    for (const switchFrom of [null, {}, from, { ...select.switchFrom, operationId: "" }, { ...select.switchFrom, targetSessionId: 1 }]) {
+      expect(() => parseLaneCommand({ ...select, switchFrom })).toThrow(LaneCommandError);
+    }
+  });
+
   it("drops everything else the renderer tries to mint", () => {
     // 今天渲染层在桥的不可信一侧铸造 thread / turn / item / executionToken / contextRef
     // （#546 V10）。新通路里那些字段连**通过**都通不过——不是被忽略，是根本没有它们的位置。
