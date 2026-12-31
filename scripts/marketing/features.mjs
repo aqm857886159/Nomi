@@ -74,7 +74,8 @@ const zhCN = {
         {
           id: 'agent-permission', alias: 'agent-ask-cards',
           title: '拿不准先问你，花钱也先问你',
-          body: `要选方向时停下来问你，出片前默认等你点头。放心了就切到「${zhPermissions.direct}」。`,
+          body: `要选方向时停下来问你，出片前默认等你点头。想一口气做完，就切到「${zhPermissions.direct}」，不再一次次问。`,
+          fold: { label: '两档各管到哪', points: [`${zhPermissions.defaultLabel}：${zhPermissions.requestWhy}`, `${zhPermissions.direct}：${zhPermissions.directWhy}`] },
           link: null,
         },
         {
@@ -144,7 +145,8 @@ const english = {
         {
           id: 'agent-permission', alias: 'agent-ask-cards',
           title: 'It asks when unsure, and before it spends',
-          body: `It stops when there’s a choice to make, and waits for your OK before generating. Switch to “${enPermissions.direct}” when you’re ready.`,
+          body: `It stops when there’s a choice to make, and waits for your OK before generating. Switch to “${enPermissions.direct}” and it stops asking each time.`,
+          fold: { label: 'What each setting covers', points: [`${enPermissions.defaultLabel}: ${enPermissions.requestWhy}`, `${enPermissions.direct}: ${enPermissions.directWhy}`] },
           link: null,
         },
         {
@@ -212,7 +214,8 @@ const japanese = {
         {
           id: 'agent-permission', alias: 'agent-ask-cards',
           title: '迷ったときも、生成の前も確認',
-          body: '選ぶ必要があれば止まって質問し、初期設定では生成の前にも確認します。慣れたら、続けて生成する設定に切り替えられます。',
+          body: '選ぶ必要があれば止まって質問し、初期設定では生成の前にも確認します。続けて生成し、毎回は確認しない設定にも切り替えられます。',
+          fold: { label: '2つの設定の違い', points: ['初期設定では文章の修正やノードの配置はすぐに反映し、生成前に確認します。', '自動実行では続けて生成します。失敗が続いたり計画から外れたりすると一時停止します。文書の絵コンテ案からの生成は一括処理ごとに確認します。', '取り消せない操作は、どちらの設定でも毎回確認します。'] },
           link: null,
         },
         {
@@ -233,7 +236,7 @@ const japanese = {
 const featuresByLocale = { 'zh-CN': zhCN, en: english, ja: japanese }
 
 export function assertFeaturesParity() {
-  const sig = (locale) => featuresByLocale[locale].chapters.map((chapter) => `${chapter.id}(${chapter.items.map((item) => `${item.id}:${item.film ?? 'shot'}`)})`).join(',')
+  const sig = (locale) => featuresByLocale[locale].chapters.map((chapter) => `${chapter.id}(${chapter.items.map((item) => `${item.id}:${item.film ?? 'shot'}${item.fold ? '+fold' : ''}`)})`).join(',')
   if (sig('zh-CN') !== sig('en') || sig('en') !== sig('ja')) throw new Error('Locale parity error in features chapters')
   for (const item of zhCN.chapters.flatMap((chapter) => chapter.items)) {
     if (item.film) {
@@ -261,7 +264,8 @@ function renderItem(item, locale, { lead = false, eager = false } = {}) {
   <div class="film-showcase-copy"${item.alias ? ` id="${escapeAttr(item.alias)}"` : ''}>
     <h3>${titleTurns(item.title)}</h3>
     ${renderTurns(item.body)}
-    ${links ? `<div class="actions">${links}</div>` : ''}
+    ${links ? `<div class="actions">${links}</div>` : ''}${item.fold ? `
+    <details class="fold"><summary>${escapeText(item.fold.label)}</summary><ul class="bullets fold-body">${item.fold.points.map((point) => `<li>${escapeText(point)}</li>`).join('')}</ul></details>` : ''}
   </div>
 </article>`
 }
@@ -310,6 +314,7 @@ const chapterCss = `
 .chapter-head > p { color: var(--fg-secondary); }
 .block.chapter > .wrap > .card-grid { gap: var(--space-6) var(--space-5); margin-top: var(--space-6); }
 .chapter .film-showcase-copy { margin-top: var(--space-3); }
+.chapter .fold { margin-top: var(--space-3); }
 `
 
 export function featurePages() {
