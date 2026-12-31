@@ -40,6 +40,17 @@ it('项目目录写不进去就当没有；认不出的版本只读不写', asyn
   onTestFinished(() => cleanupTestTemp(root))
   const words = { composer: { text: '半句' }, drafts: [] }
 
+  if (process.platform !== 'win32') {
+    const locked = makeTempDir('lane-unsent-locked-')
+    fs.mkdirSync(join(locked, '.nomi'))
+    fs.chmodSync(join(locked, '.nomi'), 0o500)
+    onTestFinished(() => { fs.chmodSync(join(locked, '.nomi'), 0o700); cleanupTestTemp(locked) })
+    const readonly = openLaneUnsentStore(locked)
+    readonly.saveClient(words)
+    await readonly.flush()
+    expect(fs.existsSync(laneUnsentPath(locked))).toBe(false)
+  }
+
   const gone = join(root, 'gone')
   const missing = openLaneUnsentStore(gone)
   missing.saveClient(words)

@@ -160,6 +160,8 @@ export function createLaneClient(
   onOpenUnsent?: (projectUuid: string, unsent: LaneUnsentOpen, send: (client: LaneUnsentClient) => void) => () => void,
 ): LaneClient {
   let stopUnsent: (() => void) | undefined
+  /** 这个窗口已经摆过盘上那份输入框的项目。没离开就重开（授权收回又发送）时，手里的比盘上的新，不再摆。 */
+  let unsentProject: string | undefined
   const dropUnsent = () => { stopUnsent?.(); stopUnsent = undefined }
   let latest: LaneWorkspaceProjection = EMPTY_LANE_WORKSPACE
   let current: Readonly<{ subscriptionId: string; binding: ProjectBinding }> | null = null
@@ -335,7 +337,10 @@ export function createLaneClient(
         const workspaceId = result.workspaceId
         if (result.unsent && bridge) {
           const post = bridge.send.bind(bridge)
-          stopUnsent = onOpenUnsent?.(binding.immutableProjectUuid, result.unsent,
+          const uuid = binding.immutableProjectUuid
+          const unsent = unsentProject === uuid ? { ...result.unsent, composer: null } : result.unsent
+          unsentProject = uuid
+          stopUnsent = onOpenUnsent?.(uuid, unsent,
             (client) => { post({ kind: 'unsent-save', client, workspaceId }).catch(() => undefined) })
         }
       }
@@ -361,6 +366,7 @@ export function createLaneClient(
     close: async () => {
       // 先停：随后离开项目清空输入框，那不是他删的。
       dropUnsent()
+      unsentProject = undefined
       cancelFrames()
       const closing = ++epoch
       if (current && permissionPending()) {

@@ -160,7 +160,7 @@ function stateAfterReplacing(editor: Editor, before: JSONContent, truth: JSONCon
  *     造文档之前（`beforeCreate`，@tiptap/core Editor 构造顺序）调 owner 的 getSnapshot()，把 content 设成它。
  *     读的是 owner 此刻的值，不是上一次渲染拿到的值（藏起期间 effect 断开、渲染可能被 memo 挡住，渲染值会旧）。
  *     这是初始文档，不是一次编辑：不进撤销历史、不发 update（不回写），也不会空一帧。受控同步账从这一版重开。
- *   · 一个实例只属于一份字：owner 的 id 变了（换篇、换对话）就换一个实例，撤销历史跟着旧的那个走，退不到别人的字里；
+ *   · 一个实例只属于一份字：owner 的 id 变了（换篇、换节点）就换一个实例，撤销历史跟着旧的那个走，退不到别人的字里；
  *     旧实例拆掉之前来的字，仍写给它自己那一份。owner 给了 leftUndo，回到同一版内容时撤销接着用。
  *   · 回写：只有改了文档、且值真的变了的编辑才写给 owner（账见 controlledEditorSync.ts）。
  *   · 外部写入：owner 的值真来自外部才写进编辑器（不发 update）；自己发出去的回声、和当前文档等价的写法都不写。

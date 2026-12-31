@@ -50,6 +50,7 @@ export function openLaneUnsentStore(projectDir: string): LaneUnsentStore {
   let timer: ReturnType<typeof setTimeout> | undefined
   let dirty = false
   let writing: Promise<void> | undefined
+  let warned = false
   const forgotten = new Set<string>()
 
   try {
@@ -83,7 +84,8 @@ export function openLaneUnsentStore(projectDir: string): LaneUnsentStore {
       while (dirty) {
         dirty = false
         try { await writeOnce() }
-        catch (error) { logWarn('agent', 'lane-unsent-write-failed', undefined, error) }
+        // 只读的盘上每次打字都会失败：记一次就够。
+        catch (error) { if (!warned) logWarn('agent', 'lane-unsent-write-failed', undefined, error); warned = true }
       }
       writing = undefined
     })()
