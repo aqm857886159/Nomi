@@ -34,7 +34,7 @@ CI 按风险面分层，选哪几档只看 `scripts/validation-policy.mjs`，本
 - **界面验收**沿用拍板图清单，按 `design-pipeline.md` 核对实现。正文写清创作者看到什么、怎样验过，并附截图。
 - **样张合同与性能场景政策**由云端 PR Body 按 base 与 head 的实际差异核对。改动 `docs/design/boards/**/*.board.json` 的合同或 `tests/perf/scenarios/*.json` 的政策，须非作者核对后在正文写「通过 + 提交号」。可直接修改的字段由 `scripts/lib/governanceRatchets.mjs` 和样张合同判据定义，PR 自述不能缩小核对范围。
 - **ESLint 批量抑制的冻结数上涨同样走云端 PR Body 把关（2026-10-22 协调定）**：`eslint-suppressions.json` 里任一文件 × 规则的冻结数或总数比 base 上涨（新开规则 / 扩大覆盖面把存量冻进来），须由非作者在 PR 正文附「通过 + 提交号」，由云端「PR Body」检查（`scripts/lib/governanceRatchets.mjs`）把关；只减少或改名搬家（总数不涨）零人工放行。
-- **合并只走 `pnpm run merge:pr -- <PR>`**（读取 PR 状态与精确 `headRefOid`，按 `--auto --merge --match-head-commit` 挂载 GitHub Auto-Merge；已全绿时直接按同提交号合并；质量和底线判据全部归云端 Quality Gate + PR Body 检查）。
+- **合并只走 `pnpm run merge:pr -- <PR>`**：检查全绿后按它当场合（`--match-head-commit` 锁准提交号），任何地方都不挂 GitHub Auto-Merge（它绿了就合，不看主线走到了哪）。绿了以后主线又动过，它先在临时目录试合到最新主线跑一遍类型检查，红了不合、列出报错和撞上的那几份；质量和底线判据全部归云端 Quality Gate + PR Body 检查。
 
 ## 用户可见改动的验收交付：测试表 + 真截图（2026-09-29 用户拍板）
 
