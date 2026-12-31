@@ -29,6 +29,7 @@
     { "id": "queued-questions-lost", "severity": "P1", "title": "Follow-up questions waiting in one conversation were lost after switching to another", "disposition": "fixed:2727" },
     { "id": "removable-drive-import", "severity": "P1", "title": "Pictures and videos could not be dragged into a project stored on a removable drive", "disposition": "fixed:2637" },
     { "id": "retry-overwrote-model-edits", "severity": "P1", "title": "Retrying model setup could replace settings the creator had changed since", "disposition": "fixed:2713" },
+    {"id": "relay-price-unknown", "title": "Continuing from the previous shot showed no price, and the batch total left those shots out", "severity": "P1", "disposition": "fixed:2748"},
     { "id": "bundled-ws-advisory", "severity": "P1", "title": "The bundled ws library had a published high severity advisory", "disposition": "fixed:2728" },
     { "id": "first-and-last-frame-swapped", "severity": "P2", "title": "Replacing the first frame and then moving to some models can send the last frame first", "disposition": "deferred: 0.25.2 does the same. Planned for 0.26.1. Until then, remove both pictures after changing the model and add the first frame before the last." },
     { "id": "copied-link-lost-after-crash", "severity": "P2", "title": "One of two links between the same cards can be missing in a copied group after a crash before saving", "disposition": "deferred: 0.25.2 does the same. A normal save keeps both links. Planned for 0.26.1." },
