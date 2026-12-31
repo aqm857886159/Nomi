@@ -104,6 +104,9 @@ describe("canvas.read canonical contract", () => {
     const picked = { id: "seedance-2-apimart", modeId: "t2v", variantId: "mini" };
     expect(readBack({ ...identity, archetype: picked })).toMatchObject({ variantId: "mini", modeId: "t2v" });
     expect(readBack({ ...identity, variantId: "fast", modeId: "omni" })).toEqual(readBack(identity));
+    // 没人点过档：报发出去时会用的默认档，并标明是默认；点过的不带这个标记。
+    expect(readBack({ ...identity, archetype: { id: "seedance-2-apimart", modeId: "t2v" } })).toMatchObject({ variantId: "fast", variantByDefault: true });
+    expect(readBack({ ...identity, archetype: picked })).not.toHaveProperty("variantByDefault");
   });
   it("owns the exact canonical identity, aliases, policy, port, and honest exposure", () => {
     expect(CANVAS_READ_CAPABILITY).toEqual({
