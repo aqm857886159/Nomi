@@ -1,4 +1,5 @@
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
+import type { FrameLink } from '../LinkedFrameTile'
 import {
   resolveParameterReferenceAssignments,
   type ImageUrlSlot,
@@ -7,13 +8,8 @@ import {
 import { firstFrameTaggedSlot, resolveReferencePlacement, type ResolvedReferenceSlot } from '../../runner/referenceSlots'
 import { resolveGenericFrames, type GenericFrameSource } from '../../runner/generationReferenceResolver'
 import { nodeReferenceArm } from '../../runner/nodeReferenceLayout'
-import {
-  type ArchetypeArraySlot,
-  type effectiveArchetypeMode,
-  readArchetypeArray,
-  referenceSlotStorage,
-  type archetypeModeSourceVideoSlot,
-} from './archetypeMeta'
+import { type ArchetypeArraySlot, type effectiveArchetypeMode, readArchetypeArray, type archetypeModeSourceVideoSlot } from './archetypeMeta'
+import { referenceSlotStorage } from '../../runner/referencePlacementCore'
 import type { archetypeModeSlotReachByKey } from './channelModeReach'
 import { getSlotNodeRef, getSlotThumbUrl, readMeta, resultPreviewUrl } from './parameterControlModel'
 
@@ -57,6 +53,8 @@ export function resolveNodeAssetSlotValues({
   arrayOccupiedByKey: Map<string, number>
   assetValuesByKey: Record<string, string | string[]>
   parameterAssignments: ParameterReferenceAssignment[]
+  /** 单帧格接着线、还没有图可摆的那几格（按槽 key）。 */
+  frameLinksByKey: Record<string, FrameLink>
   /** 首尾帧格里那张来自哪个源节点（× 断边、对调跟着边走）；上传的 / 空的 → undefined。 */
   slotEdgeSource: (slot: ImageUrlSlot) => string | undefined
 } {
@@ -75,7 +73,7 @@ export function resolveNodeAssetSlotValues({
   const parameterAssignments = resolveParameterReferenceAssignments(node, nodes, edges, [...imageUrlSlots])
   const genericFrames = arm === 'generic' && frameFallback ? resolveGenericFrames(node, { nodes, edges }) : null
   const frameOf = (slot: ImageUrlSlot): GenericFrameSource | null | undefined =>
-    genericFrames && (slot.group === 'first_frame' ? genericFrames.first : slot.group === 'last_frame' ? genericFrames.last : undefined)
+    !genericFrames ? undefined : slot.group === 'first_frame' ? genericFrames.first : slot.group === 'last_frame' ? genericFrames.last : undefined
   const isGenericFrameCell = (slot: ImageUrlSlot) => Boolean(genericFrames) && (slot.group === 'first_frame' || slot.group === 'last_frame')
 
   // 通用臂：已经显示在单格里的边（首尾帧格问 genericFrames，别的单格问参数认领），列表格里不再出现第二次；
@@ -136,7 +134,10 @@ export function resolveNodeAssetSlotValues({
     ? (frameOf(slot)?.edgeId ? frameOf(slot)?.sourceNodeId : undefined)
     : parameterAssignments.find((assignment) => assignment.slot.key === slot.key)?.edge?.source
 
+  const frameLinksByKey = linkedFrameSlots({ node, edges, imageUrlSlots, resolvedSlots, frameOf, assetValuesByKey })
+
   return {
+    frameLinksByKey,
     referencePlacement,
     firstFrameSlotKey,
     arrayOccupiedByKey,
@@ -144,4 +145,41 @@ export function resolveNodeAssetSlotValues({
     parameterAssignments,
     slotEdgeSource,
   }
+}
+
+/**
+ * 接了线但还没有图（尾帧接力待抽帧 / 源节点没出好）的首 / 尾帧格：不能画成空的「+」。
+ * 档案臂问落槽结果（与发送同一份）；通用臂问通用臂自己的首尾帧判据和进来的首 / 尾帧边。
+ */
+function linkedFrameSlots({ node, edges, imageUrlSlots, resolvedSlots, frameOf, assetValuesByKey }: {
+  node: GenerationCanvasNode
+  edges: GenerationCanvasEdge[]
+  imageUrlSlots: readonly ImageUrlSlot[]
+  resolvedSlots: readonly ResolvedReferenceSlot[]
+  /** 通用臂首 / 尾帧格里是谁；不是那两格 → undefined。 */
+  frameOf: (slot: ImageUrlSlot) => GenericFrameSource | null | undefined
+  assetValuesByKey: Record<string, string | string[]>
+}): Record<string, FrameLink> {
+  const links: Record<string, FrameLink> = {}
+  const linkFor = (sourceNodeId: string, semantic?: string): FrameLink | undefined => {
+    const edge = edges.find((e) => e.source === sourceNodeId && e.target === node.id && (!semantic || e.mode === semantic))
+    return edge && { sourceNodeId, edgeId: edge.id }
+  }
+  for (const slot of imageUrlSlots) {
+    let link: FrameLink | undefined
+    const frame = frameOf(slot)
+    if (frame !== undefined) {
+      if (frame?.url) continue
+      const waiting = edges.find((e) => e.target === node.id && e.mode === slot.group)
+      link = frame?.sourceNodeId ? linkFor(frame.sourceNodeId) : waiting && linkFor(waiting.source, slot.group)
+    } else {
+      if (assetValuesByKey[slot.key]) continue
+      const fill = resolvedSlots.find((rs) => referenceSlotStorage({ kind: rs.slotKind })?.metaKey === slot.key)?.fills[0]
+      if (fill && !fill.url && fill.origin.type === 'edge') link = linkFor(fill.origin.sourceNodeId, fill.origin.semantic)
+    }
+    if (!link) continue
+    links[slot.key] = link
+    assetValuesByKey[slot.key] = ''
+  }
+  return links
 }
