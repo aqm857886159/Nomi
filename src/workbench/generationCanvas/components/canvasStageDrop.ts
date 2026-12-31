@@ -21,7 +21,7 @@ import { IMPORT_CONCURRENCY } from '../../assets/uploadClassification'
 import { readImagePixelSize, readVideoMetadata } from '../../../media/videoDurationProbe'
 import { pushUndoSnapshot } from '../events/canvasPatchHistory'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
-import { occupiedSize } from '../store/resolveInsertionPosition'
+import type { CardBox } from '../store/resolveInsertionPosition'
 import { materializeAssetLibraryItems } from '../../assets/assetLibraryMaterialize'
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -142,7 +142,7 @@ export type BrowserAssetsToCanvasResult = {
 type MediaSize = { width: number; height: number }
 
 /** 落之前先知道图有多大：记着的直接用，没记的读一次；读不出来给 undefined（按默认大小落，不挡整批）。 */
-async function readDroppedMediaSize(type: 'image' | 'video', url: string): Promise<MediaSize | undefined> {
+export async function readDroppedMediaSize(type: 'image' | 'video', url: string): Promise<MediaSize | undefined> {
   try {
     const size = type === 'video' ? (await readVideoMetadata(url))?.dimensions : await readImagePixelSize(url)
     return size ?? undefined
@@ -151,18 +151,18 @@ async function readDroppedMediaSize(type: 'image' | 'video', url: string): Promi
   }
 }
 
-/** 这张素材卡落下去以后在画布上占多大：问「一张卡占多大」的主人。 */
-function droppedMediaCardSize(type: 'image' | 'video', url: string, dimensions: MediaSize | undefined): MediaSize {
+/** 这张素材卡落下去以后长什么样（画幅 + 结果）：排版照它量。 */
+function droppedMediaCard(type: 'image' | 'video', url: string, dimensions: MediaSize | undefined): CardBox {
   const meta = dimensions ? computeMediaMetaPatch({ resultType: type, meta: {}, ...dimensions })?.meta : undefined
-  return occupiedSize({ kind: 'asset', meta, result: { id: '', type, url, createdAt: 0 } })
+  return { kind: 'asset', meta, result: { id: '', type, url, createdAt: 0 } }
 }
 
-type DroppedCard = { size: MediaSize; create: (position: { x: number; y: number }) => string }
+type DroppedCard = { card: CardBox; create: (position: { x: number; y: number }) => string }
 
 /** 一批卡一起落：按每张真正占的大小排开，整批一个撤销点、整批选中。落点不避让原有卡片（用户指定的点优先）。 */
 function createDroppedBatch(basePosition: { x: number; y: number }, cards: readonly DroppedCard[]): string[] {
   if (!cards.length) return []
-  const positions = layoutImportPositions(basePosition, cards.map((card) => card.size))
+  const positions = layoutImportPositions(basePosition, cards.map((card) => card.card))
   pushUndoSnapshot()
   const nodeIds = withCanvasGestureContext(
     { source: 'user', txnId: `canvas-drop-${crypto.randomUUID()}`, suppressUndoBarriers: true },
@@ -243,13 +243,13 @@ export async function importBrowserAssetsToGenerationCanvas(
   const limit = pLimit(IMPORT_CONCURRENCY)
   const cards = await Promise.all(normalized.map((asset) => limit(async (): Promise<DroppedCard | null> => {
     if (asset.type === 'prompt') {
-      return { size: occupiedSize({ kind: 'text' }), create: (position) => createBrowserPromptNode(asset, position, options.categoryId) }
+      return { card: { kind: 'text' }, create: (position) => createBrowserPromptNode(asset, position, options.categoryId) }
     }
     const { type, url } = asset
     if (!url) return null
     const dimensions = await readDroppedMediaSize(type, url)
     return {
-      size: droppedMediaCardSize(type, url, dimensions),
+      card: droppedMediaCard(type, url, dimensions),
       create: (position) => createBrowserMediaNode({ ...asset, type, url }, dimensions, position, options.categoryId),
     }
   })))
@@ -317,7 +317,7 @@ async function addAssetLibraryNodes(
     const type = item.kind === 'video' ? 'video' : 'image'
     const dimensions = item.dimensions ?? await readDroppedMediaSize(type, item.renderUrl)
     return {
-      size: droppedMediaCardSize(type, item.renderUrl, dimensions),
+      card: droppedMediaCard(type, item.renderUrl, dimensions),
       create: (position) => addAssetLibraryNode({ ...item, dimensions }, position, categoryId, true),
     }
   })))

@@ -7,7 +7,7 @@ import type {
   GenerationCanvasEdgeMode,
   GenerationNodeKind,
 } from '../model/generationCanvasTypes'
-import { getDefaultCategoryForNodeKind, getGenerationNodeDefaultTitle, getNodeBaseSize } from '../model/generationNodeKinds'
+import { getDefaultCategoryForNodeKind, getGenerationNodeDefaultTitle } from '../model/generationNodeKinds'
 import {
   generationCanvasTools,
   readGenerationCanvasSnapshot,
@@ -22,6 +22,7 @@ import { completeNodeModelRecord, preloadNodeModelRecords } from '../nodes/nodeM
 import { indexMaterializedNodes, materializationKey, readNodeInputStamp } from './materializationStamp'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../events/canvasGestureContext'
 import { layoutPlannedNodes, layoutStoryboardNodes } from './trajectoryLayout'
+import { occupiedSize } from '../store/resolveInsertionPosition'
 import { plannedNodeSize, resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
 import { shotLearnedFrom } from '../../../../electron/shared/canvas/remake'
@@ -519,7 +520,7 @@ export async function applyCanvasToolCall(
     const layout = plannedCategories.size === 1
       ? (() => {
           const categoryId = [...plannedCategories][0]
-          const sizes = inputs.map(card => resolveNodeVisualSize({ ...card, size: getNodeBaseSize(card) }))
+          const sizes = inputs.map(occupiedSize)
           const occupied = existingCanvasNodes
             .filter((node) => (node.categoryId || 'shots') === categoryId && node.position)
             .map((node) => ({ ...node.position!, ...resolveNodeVisualSize(node) }))

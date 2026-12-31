@@ -47,7 +47,7 @@ Preview 使用 `com.nomi.app.preview` 和 `Nomi Preview Projects`，可以与正
 package.json 的 `name`（= `nomi`），`build.productName` 不进 asar——两个包共用同一个 `%APPDATA%\nomi`。
 appId 分开只让它们能并存安装，数据并没有分家。后果不是理论问题：装一次 Preview 就足以把模型目录升到
 新版本号，回到稳定版之后它读得出来、却改不了，设置页显示成一片空白——也就是 09-21 用户报的那次
-「重装之后所有模型配置都没了」。分家现在由 `electron-builder.preview.cjs` 的 `extraMetadata.name` 落实。
+「重装之后所有模型配置都没了」。分家现在由 `build/electron-builder.preview.cjs` 的 `extraMetadata.name` 落实。
 
 **首次启动会把稳定版那份配置拷一份过来**（`electron/settings/sideBySideInstallSeed.ts`，只在 Preview
 自己那份目录还不存在时做一次），之后两边各走各路。带过去的是供应商/模型/映射与各项偏好；
