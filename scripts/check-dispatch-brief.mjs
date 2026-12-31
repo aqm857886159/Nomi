@@ -331,7 +331,7 @@ export function geminiWhyProblems(text, { name = '' } = {}) {
   if (!needed) return []
   const why = /^为什么不给 ?Gemini[：:](.*)$/m.exec(text)?.[1].trim() ?? ''
   if (why && !/更快|更放心|习惯/.test(why) && GEMINI_REASONS.some((ok) => ok(why))) return []
-  return [`${why ? '「为什么不给 Gemini：」这条理由不算' : '缺「为什么不给 Gemini：」一行'}。能用的只有四种：碰扣钱、权限放行、存盘格式、用户文件的最后一眼；Gemini 或 Codex 做过两轮没过；要用本人的录音；手上这件做到一半、只差收尾。都不是就派给 Gemini`]
+  return [`${why ? '「为什么不给 Gemini：」这条理由不算' : '缺「为什么不给 Gemini：」一行'}。能用的只有四种：规则 COORD 那四类的最后一眼；Gemini 或 Codex 做过两轮没过；要用本人的录音；手上这件做到一半、只差收尾。都不是就派给 Gemini`]
 }
 
 /** 给在做的人补话时加要求，要带来处。只提醒不拦：按行认，改稿意见和新要求在字面上分不开。
