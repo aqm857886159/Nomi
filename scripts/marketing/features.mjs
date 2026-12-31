@@ -33,9 +33,9 @@ const zhCN = {
     imageAlt: 'Nomi 功能介绍',
   },
   crumbs: ['首页', '功能'],
-  titleLead: '一个暗房工作台，',
-  titleEmphasis: '把一条片子做完',
-  lede: '写稿、出镜头、剪好导出，都在你电脑上的一个文件夹里。',
+  titleLead: '从写稿到成片，',
+  titleEmphasis: '都在一个软件里',
+  lede: '写稿、出镜头、剪好导出，不用来回换软件。稿子、素材和成片，都存在你电脑上的一个文件夹里。',
   flowLabel: '本页四章',
   chapters: [
     {
@@ -104,9 +104,9 @@ const english = {
     imageAlt: 'Nomi features overview',
   },
   crumbs: ['Home', 'Features'],
-  titleLead: 'One darkroom studio',
-  titleEmphasis: 'to finish a whole film',
-  lede: 'Write it, shoot it, cut it and export. It all stays in one folder on your computer.',
+  titleLead: 'From script to final cut,',
+  titleEmphasis: 'all in one app',
+  lede: 'Write it, make the shots, cut and export without switching apps. Everything stays in one folder on your computer.',
   flowLabel: 'Chapters',
   chapters: [
     {
