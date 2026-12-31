@@ -278,6 +278,22 @@ describe("abandoned upload staging needs proof of ownership and release", () => 
     expect(fs.readFileSync(file, "utf8")).toBe("pixels");
   });
 
+  it("releases a photo whose final write time becomes visible on writer close", async () => {
+    const directory = await createUploadStagingDir(project());
+    const { file } = await writePhotoScratch(directory, "photo.jpg", async (_, handle) => {
+      await handle.writeFile("mine");
+      if (process.platform !== "win32") return;
+      const close = handle.close.bind(handle);
+      vi.spyOn(handle, "close").mockImplementationOnce(async () => {
+        try { await handle.utimes(1_700_000_000, 1_700_000_000); }
+        finally { await close(); }
+      });
+    });
+    if (process.platform === "win32") expect(fs.statSync(file).mtimeMs).toBe(1_700_000_000_000);
+    await removeScratchAfterUse(directory);
+    expect(fs.existsSync(directory)).toBe(false);
+  });
+
   it("keeps a photo exchanged after conversion, before the first cleanup snapshot", async () => {
     const root = project();
     const directory = await createUploadStagingDir(root);

@@ -15,7 +15,7 @@ import { isUnitSource } from './fix-churn.mjs'
 import { liveRuleFiles, RULES_JSON } from './gen-rules-view.mjs'
 import { runBoundedCommand } from './git-delivery.mjs'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
-import { gitPaths } from './lib/gitPaths.mjs'
+import { gitPaths, splitNulPaths } from './lib/gitPaths.mjs'
 import { retryTransient } from './lib/transientRetry.mjs'
 
 const DAY_MS = 86_400_000
@@ -31,13 +31,46 @@ export const OPEN_WORK_HEADING = '## 这些文件正有人在改（自动）'
 /** 在哪个仓库里看；测试指到自己的小仓库，不连网、不碰真仓库。 */
 export const openWorkRoot = (root) => process.env.NOMI_OPEN_WORK_ROOT || root
 
-const git = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+const git = (root, args, input) => execFileSync('git', args, { cwd: root, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['pipe', 'pipe', 'ignore'] }).trim()
 const lines = (text) => (text ? text.split('\n') : [])
 
 /** 手写的代码、样式、流水线和现行的规矩文件。 */
 const isHandWritten = (file) => isUnitSource(file) || file === RULES_JSON || /^(?:src|electron)\/.+\.css$|^\.github\/workflows\//.test(file) || liveRuleFiles([file]).length > 0
 
 const changedFiles = (root, main, sha) => gitPaths(['diff', '--name-only', '--no-renames', `${main}...${sha}`], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).filter(isHandWritten)
+
+// rev-parse 一次展开一组 main...tip，逐组给出 tip、main、^共同祖先。
+// 只有唯一祖先才交给 diff-tree 一次比较。多个祖先仍由原来的 git diff 决定用哪一个。
+function batchChanges(root, main, candidates) {
+  const bySha = new Map()
+  const tips = [...new Set(candidates.map(branch => branch.sha))]
+  while (tips.length) {
+    const batch = tips.splice(0, 128) // Windows 命令行有长度上限，分批但不截断
+    try {
+      const revs = lines(git(root, ['rev-parse', '--revs-only', ...batch.map(sha => main + '...' + sha)]))
+      const pairs = []
+      for (const sha of batch) {
+        if (revs.shift() !== sha || !revs.shift()) break
+        const bases = []
+        while (revs[0]?.startsWith('^')) bases.push(revs.shift().slice(1))
+        if (bases.length === 1) pairs.push(sha + ' ' + bases[0])
+      }
+      if (!pairs.length) continue
+      // -z 保留中文和换行文件名；每份用额外的 NUL 起头，空差异也输出头。
+      const raw = git(root, ['diff-tree', '--stdin', '-r', '-z', '--no-renames', '--name-only', '--always', '--format=%x00%H'], pairs.join('\n') + '\ndone\n')
+      // diff-tree --stdin 会原样送回非提交行，读到末尾标记才采用整批结果。
+      const end = '\0done'
+      if (!raw.endsWith(end)) continue
+      for (const [i, row] of raw.slice(0, -end.length).split('\0\0').entries()) {
+        const [sha, ...paths] = splitNulPaths(row)
+        if (!pairs[i]?.startsWith(sha + ' ') || (paths.length && !paths[0].startsWith('\n'))) continue
+        if (paths.length) paths[0] = paths[0].slice(1) // Git 在标题与第一个文件之间插入一个换行
+        bySha.set(sha, paths.filter(isHandWritten))
+      }
+    } catch { continue } // 批量读取失败或缺项时，调用处逐支用原命令核对
+  }
+  return bySha
+}
 
 /** 路径有扩展名就认这一个文件（只写文件名也认），没有就当目录或文件名开头。 */
 const covers = (place, file) => (path.extname(place) ? file === place || file.endsWith(`/${place}`) : file.startsWith(place))
@@ -53,10 +86,11 @@ export async function refresh(root, { now = Date.now(), run = runBoundedCommand 
   const options = { cwd: root, timeoutMs: REFRESH_TIMEOUT_MS, env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GH_PROMPT_DISABLED: '1' } }
   const [fetched, listed] = await Promise.allSettled([
     retryTransient(() => run('git', ['fetch', '--quiet', '--no-tags', '--no-auto-maintenance', 'origin'], options)),
-    retryTransient(() => run('gh', ['pr', 'list', '--state', 'all', '--search', 'is:unmerged sort:updated-desc', '--limit', '200', '--json', 'number,headRefName,title,isDraft,state,isCrossRepository'], options)),
+    retryTransient(() => run('gh', ['pr', 'list', '--state', 'all', '--search', 'is:unmerged sort:updated-desc', '--limit', '200', '--json', 'number,headRefName,title,isDraft,state,isCrossRepository'], options))
+      .then(({ stdout }) => JSON.parse(stdout).filter((pr) => !pr.isCrossRepository)),
   ])
   // 从别人仓库开来的请求不收：它的分支不在这里，名字还可能和我们的一样，会把题目和状态认错。
-  const prs = listed.status === 'fulfilled' ? JSON.parse(listed.value.stdout).filter((pr) => !pr.isCrossRepository) : had.prs
+  const prs = listed.status === 'fulfilled' ? listed.value : had.prs
   if (fetched.status === 'rejected' || listed.status === 'rejected') return { ...had, prs, fresh: false }
   writeFileAtomicSync(file, JSON.stringify({ at: now, prs }))
   return { at: now, prs, fresh: true }
@@ -69,16 +103,21 @@ const remoteBranches = (root) => git(root, ['for-each-ref', 'refs/remotes/origin
 /** 在途的每一份：谁、题目、动到哪天、相对主线改了哪些手写文件。`branches` 可注入（拿旧案回放时用）。 */
 export function openWork(root, { main = 'origin/main', branches = remoteBranches(root), prs = [], now = Date.now() } = {}) {
   const merged = new Set(lines(git(root, ['rev-list', '--since', new Date(now - 60 * DAY_MS).toISOString(), main])))
-  return branches.flatMap((branch) => {
+  const candidates = branches.flatMap((branch) => {
     const mine = prs.filter((pr) => pr.headRefName === branch.name)
     const pr = mine.find((one) => one.state === 'OPEN')
     if (branch.name === 'main' || branch.name === 'HEAD' || merged.has(branch.sha)) return []
     if (!pr && (mine.length || now - branch.at > RECENT_DAYS * DAY_MS || WILL_NOT_MERGE.test(`${branch.name}\n${branch.subject}\n${branch.body}`))) return []
+    return [{ ...branch, pr }]
+  })
+  const batch = batchChanges(root, main, candidates)
+  return candidates.flatMap((branch) => {
+    const { pr } = branch
     let files
-    try { files = changedFiles(root, main, branch.sha) } catch { return [] } // 和主线没有共同祖先的旧仓库分支
+    try { files = batch.get(branch.sha) ?? changedFiles(root, main, branch.sha) } catch { return [] } // 和主线没有共同祖先的旧仓库分支
     // 分支尖上常常是一笔「并主干」，那不是它在做的事
     const title = pr?.title ?? (/^Merge /.test(branch.subject) ? git(root, ['log', '-1', '--no-merges', '--format=%s', branch.sha, '--not', main]) : branch.subject)
-    return [{ ...branch, pr, title, files }]
+    return [{ ...branch, title, files }]
   })
 }
 

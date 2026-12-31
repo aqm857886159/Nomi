@@ -261,6 +261,26 @@ export function sameStructure(a: ArrayLike<number>, b: ArrayLike<number>, w: num
   return total >= 6 && good / total > 0.5;
 }
 
+export function frameGrad(t: Uint8Array, w: number, h: number): [number, number] {
+  let gx = 0;
+  let gy = 0;
+  for (let y = 0; y < h; y += 1) {
+    const row = y * w;
+    for (let x = 0; x < w - 1; x += 1) gx += Math.abs(t[row + x + 1] - t[row + x]);
+  }
+  for (let y = 0; y < h - 1; y += 1) {
+    const r0 = y * w;
+    const r1 = (y + 1) * w;
+    for (let x = 0; x < w; x += 1) gy += Math.abs(t[r1 + x] - t[r0 + x]);
+  }
+  return [gx / Math.max(1, h * (w - 1)), gy / Math.max(1, (h - 1) * w)];
+}
+
+export function frameDetail(t: Uint8Array, w: number, h: number): number {
+  const [gx, gy] = frameGrad(t, w, h);
+  return gx + gy;
+}
+
 /** 3×3 拉普拉斯平均绝对值（实拍画面纹理高，平滑渐变低）。 */
 export function laplacianMeanAbs(g: ArrayLike<number>, w: number, h: number): number {
   if (w < 3 || h < 3) return 0;
