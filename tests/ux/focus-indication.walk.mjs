@@ -57,7 +57,7 @@ try {
   await input.fill('远景，雨后的街道。先保留这条创作草稿。')
   await inspectText('canvas-composer', input, composer)
   await win.keyboard.press('Tab')
-  await expect(composer.locator('[data-reference-entry="true"]'), 'Tab reaches the canvas reference picker first').toBeFocused()
+  await expect(composer.locator('[data-v4-control="point"]'), 'Tab reaches the point button first').toBeFocused()
   await win.keyboard.press('Tab')
   const button = win.locator(`${CANVAS_PANEL} ${COMPOSER_ADD_FILE}`)
   const keyboard = await measure(button)

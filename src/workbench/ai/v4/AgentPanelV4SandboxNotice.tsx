@@ -1,7 +1,8 @@
-// 输入框上沿保留对话容量、整理状态与命令沙箱不可用的提示。
+// 输入框上沿保留对话容量、整理状态、选的模型看不了图与命令沙箱不可用的提示。
 // 沙箱未生效时即使选择直接生成，命令也仍需逐条确认。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { WorkbenchButton } from '../../../design'
 import { V4ContextNotice } from './AgentPanelV4Context'
 import { contextNotice } from './agentPanelV4Logic'
 import { V4Row } from './AgentPanelV4Row'
@@ -22,13 +23,28 @@ function V4SandboxNotice({ text }: { text: string }): JSX.Element {
   )
 }
 
-export function V4ComposerBanner({ data, actions, written, contextOpen }: {
+/** 他指着画面、选的模型却看不了图：发之前就说，旁边就能换。只提醒，不拦发送。 */
+function V4BlindModelNotice({ onSwitch }: { onSwitch: () => void }): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <p role="status" className="m-0 shrink-0 px-0.5 text-caption leading-[18px] text-nomi-warning-ink" data-v4-block="model-cannot-see">
+      {t('agentPanelV4.pointing.cannotSee')}
+      <WorkbenchButton variant="text" size="sm" className="ml-1 h-[18px] px-1 text-caption font-semibold text-nomi-warning-ink hover:text-nomi-warning-ink" onClick={onSwitch}>
+        {t('agentPanelV4.pointing.switchModel')}
+      </WorkbenchButton>
+    </p>
+  )
+}
+
+export function V4ComposerBanner({ data, actions, written, contextOpen, onSwitchModel }: {
   data: AgentPanelV4Data
   actions: AgentPanelV4Actions
   /** 输入框里有话要发。 */
   written: boolean
   /** 用量弹窗开着。 */
   contextOpen: boolean
+  /** 句子里指着画面而选的模型看不了图时才给：打开模型框。 */
+  onSwitchModel?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
   const { compacting, sandboxInactive } = data.snapshot.active
@@ -41,6 +57,7 @@ export function V4ComposerBanner({ data, actions, written, contextOpen }: {
   return (
     <>
       {notice ? <V4ContextNotice {...notice} /> : null}
+      {onSwitchModel ? <V4BlindModelNotice onSwitch={onSwitchModel} /> : null}
       {sandboxInactive ? <V4SandboxNotice text={v4SandboxNoticeText(sandboxInactive, t)} /> : null}
     </>
   )

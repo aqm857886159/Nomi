@@ -197,7 +197,8 @@ function ShotLine({ subject, index, count, layout, sent, accessory, tailFrom }: 
       data-node-pointer-located={located ? 'true' : undefined}
       data-node-pointer-hot={hover.hot && locatable ? 'true' : undefined}
       data-board="rows.line"
-      onClick={() => { if (locatable) void revealNodeFromChat({ nodeId: subject.nodeId, label: model.shotText ?? model.name }) }}
+      // 还没交的，点这一行是去改它：选中，生成框当场打开。交出去的只去看一眼。
+      onClick={() => { if (locatable) void revealNodeFromChat({ nodeId: subject.nodeId, label: model.shotText ?? model.name, select: !sent }) }}
       onPointerEnter={hover.on}
       onPointerLeave={hover.off}
       onFocus={hover.on}

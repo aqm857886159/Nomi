@@ -320,6 +320,14 @@ export function expectedTopLevelNames({ app = true, legacy = false, manifest, le
   return new Set([...ownerEntries, ...userTopLevel].map((name) => name.toLowerCase()))
 }
 
+/**
+ * 和 build/installer.nsh 同一条规矩：标记是当前登记的那一版自己写的，就信它自带的卸载程序，不换。
+ * 0.24.0 没有标记（卸载程序会整个目录删掉），0.25.2 起有。看装上以后登记的是什么，不按版本号猜。
+ */
+export function installerTrusts(registered) {
+  return Boolean(registered.marker) && registered.marker === registered.displayVersion
+}
+
 /** 一个场景里能用的动作和断言；断言失败一律抛错，消息写清是哪一项（反例按消息认红在哪）。 */
 function scenarioContext(state, root, newExe) {
   const manifest = state.manifest
@@ -683,9 +691,17 @@ try { while ($true) { Start-Sleep -Seconds 1 } } finally { $handle.Dispose() }`
       if (finished.error || finished.exitCode !== 0) throw new Error(`late uninstaller failed: ${JSON.stringify(finished)}`)
       return captured
     },
-    expectGateImage(captured) {
+    expectGateImage(captured, registered, registeredSha256) {
+      if (installerTrusts(registered)) {
+        if (captured.sha256 !== registeredSha256) throw new Error(`the installer replaced an uninstaller it trusts: held ${captured.sha256}, registered ${registeredSha256}`)
+        return
+      }
       const expected = sha256File(state.safeUninstaller)
       if (captured.sha256 !== expected) throw new Error(`held image is not the current uninstaller: ${captured.sha256}, expected ${expected}`)
+    },
+    expectCurrentUninstaller(dir) {
+      const [installed, expected] = [path.join(dir, manifest.uninstallerFileName), state.safeUninstaller].map(sha256File)
+      if (installed !== expected) throw new Error(`the uninstaller in ${dir} is not the one of this build: ${installed}, expected ${expected}`)
     },
     replaceRegisteredUninstaller(dir) {
       fs.copyFileSync(state.safeUninstaller, path.join(dir, manifest.uninstallerFileName))
@@ -871,7 +887,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
 
   async 'late-deleter-after-killed-installer'(t) {
     const dir = path.join(t.root, 'Late')
-    await t.installOld(dir)
+    const registered = await t.installOld(dir)
     const oldHash = sha256File(path.join(dir, t.manifest.uninstallerFileName))
     const places = t.seedPlaces(dir, [...INCIDENT_FILES, ...NESTED_FILES])
     const captured = await t.lateDeleter()
@@ -879,7 +895,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
     captured.legacySha256 = oldHash
     captured.wasLegacy = captured.sha256 === oldHash
     const problems = []
-    try { t.expectGateImage(captured) } catch (error) { problems.push(error.message) }
+    try { t.expectGateImage(captured, registered, oldHash) } catch (error) { problems.push(error.message) }
     try { t.expectPlaces(places, 'after the late deleter finished') } catch (error) { problems.push(error.message) }
     if (problems.length > 0) throw new Error(problems.join('; '))
     const final = await t.reinstallTo(dir, 'reinstall after the late uninstaller removed registration')
@@ -921,7 +937,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
 
   async 'old-to-new-locked-uninstaller'(t) {
     const dir = path.join(t.root, 'LockedUninstaller')
-    await t.installOld(dir)
+    const registered = await t.installOld(dir)
     const seeded = t.seed(dir, [...INCIDENT_FILES, ...NESTED_FILES])
     const before = t.snapshotTree(dir)
     const registration = t.registrationSnapshot()
@@ -929,6 +945,22 @@ export const SCENARIO_RUNNERS = Object.freeze({
     const release = await t.lockFile(uninstaller)
     const blocked = await t.upgrade('upgrade with a locked registered uninstaller')
     await release()
+    if (installerTrusts(registered)) {
+      // 它自带的卸载程序本来就只删自己的文件，不用换：占着也不拦更新、不弹框。
+      t.expectNoDialogs(blocked)
+      t.expectExit(blocked, 0)
+      t.expectUserFiles(dir, seeded)
+      t.expectNoSidecar(dir)
+      t.expectAppInstalled(dir)
+      t.expectRegistration('HKCU', dir)
+      const next = await t.upgrade('next update after releasing the registered uninstaller')
+      t.expectExit(next, 0)
+      t.expectNoDialogs(next)
+      t.expectUserFiles(dir, seeded)
+      t.expectAppInstalled(dir)
+      t.expectCurrentUninstaller(dir)
+      return
+    }
     if (blocked.dialogs.length !== 1 || !blocked.dialogs[0].text.includes(uninstaller) || !blocked.dialogs[0].text.includes('Nomi was not updated')) {
       throw new Error(`expected exactly one bilingual dialog naming ${uninstaller}, got ${JSON.stringify(blocked.dialogs)}`)
     }
@@ -1094,11 +1126,19 @@ async function runScenario(state, scenario, newExe) {
 }
 
 /** 反例：临时改一份 installer.nsh → --prepackaged 重打安装包 → 跑预期该红的场景，必须红在 failureMatch。 */
+/** 反例只在它量得到的旧版上跑：旧版自带的卸载程序已经可信时，「不换」本来就不伤文件，那几条红不了。 */
+export function counterexamplesFor(trusted) {
+  return COUNTEREXAMPLES.filter((item) => item.oldUninstaller === undefined || item.oldUninstaller === (trusted ? 'trusted' : 'untrusted'))
+}
+
 async function runCounterexamples(state) {
   const results = []
   const builderCli = createRequire(import.meta.url).resolve('electron-builder/cli.js')
   const source = fs.readFileSync(path.join(repoRoot, 'build', 'installer.nsh'), 'utf8')
-  for (const counterexample of COUNTEREXAMPLES) {
+  const applicable = counterexamplesFor(state.oldTrusted)
+  const skipped = COUNTEREXAMPLES.filter((item) => !applicable.includes(item)).map((item) => `${item.card} ${item.id}`)
+  console.log(`counterexamples: v${state.oldVersion} ships ${state.oldTrusted ? 'an uninstaller this installer trusts' : 'an uninstaller this installer has to replace'}; not measurable on it: ${skipped.join(', ')}`)
+  for (const counterexample of applicable) {
     const dir = path.join(repoRoot, '.tmp', 'installer-cx', counterexample.id)
     fs.rmSync(dir, { recursive: true, force: true })
     fs.mkdirSync(dir, { recursive: true })
@@ -1152,7 +1192,7 @@ function verifyChecksum(file, sumsFile) {
 
 function writeSummary(report) {
   const latestLabel = report.latestVersion ? `; latest installer: v${report.latestVersion}` : ''
-  const lines = ['## Windows installer scenarios', '', `build under test: ${report.version}; old installer: v${report.oldVersion}${latestLabel}`, '', '| card | scenario | result | duration |', '|---|---|---|---|']
+  const lines = ['## Windows installer scenarios', '', `build under test: ${report.version}; old installer: v${report.oldVersion} (${report.oldTrusted ? 'its uninstaller is trusted' : 'its uninstaller has to be replaced'})${latestLabel}`, '', '| card | scenario | result | duration |', '|---|---|---|---|']
   for (const item of report.scenarios) lines.push(`| ${item.card} | ${item.id} | ${item.ok ? 'pass' : `**fail**: ${String(item.error).replaceAll('|', '\\|').slice(0, 300)}`} | ${Math.round(item.durationMs / 1000)}s |`)
   for (const item of report.scenarios.flatMap((scenario) => scenario.updates ?? [])) {
     lines.push('', `In-app download with our own domain ${item.ownDomain}: installer came from **${item.from}** in ${Math.round(item.durationMs / 1000)}s.${item.note ? ` ${item.note}` : ''}`)
@@ -1225,7 +1265,7 @@ async function main() {
   fs.copyFileSync(path.join(probe, manifest.uninstallerFileName), state.safeUninstaller)
   resetMachine(state)
   const legacyProbe = path.join(state.work, 's', 'legacy-probe')
-  await scenarioContext(state, legacyProbe, newExe).installOld(legacyProbe)
+  state.oldTrusted = installerTrusts(await scenarioContext(state, legacyProbe, newExe).installOld(legacyProbe))
   const { legacyUpgrade } = manifest
   const retired = legacyUpgrade.versions.includes(oldVersion) ? legacyUpgrade.files : []
   const owned = new Set([...manifest.files, ...retired, manifest.uninstallerFileName, 'uninstallerIcon.ico'].map((rel) => rel.toLowerCase()))
@@ -1245,7 +1285,7 @@ async function main() {
       // 不存在或不空：都不动
     }
   }
-  const report = { legacyOnly: state.legacyOnly, version: manifest.version, oldVersion, latestVersion, only: args.only ?? null, scenarios, counterexamples }
+  const report = { legacyOnly: state.legacyOnly, version: manifest.version, oldVersion, oldTrusted: state.oldTrusted, latestVersion, only: args.only ?? null, scenarios, counterexamples }
   fs.mkdirSync(path.dirname(path.resolve(args.report)), { recursive: true })
   fs.writeFileSync(path.resolve(args.report), `${JSON.stringify(report, null, 2)}\n`)
   writeSummary(report)
