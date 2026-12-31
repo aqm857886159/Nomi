@@ -647,7 +647,12 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         if (!isClickOnOwnSurface(event)) return
         props.onSelect?.(event)
       }}
-      onKeyDown={(event) => handleShotRowKey(event, navigator.platform, props)}
+      onKeyDown={(event) => handleShotRowKey(event, navigator.platform, {
+        ...props,
+        onFocusPrompt: () => {
+          event.currentTarget.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')?.focus()
+        },
+      })}
       className={cn(props.selected && 'bg-nomi-accent-soft')}
       dataAttributes={{
         'data-storyboard-row': shot.index,

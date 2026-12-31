@@ -188,7 +188,11 @@ const ENTER_BELONGS_TO_CONTROL =
 export function handleShotRowKey(
   event: React.KeyboardEvent<HTMLElement>,
   platform: string,
-  actions: { onKeyboardMove?: (delta: -1 | 1) => void; onKeyboardFocus?: (delta: -1 | 1) => void },
+  actions: {
+    onKeyboardMove?: (delta: -1 | 1) => void
+    onKeyboardFocus?: (delta: -1 | 1) => void
+    onFocusPrompt?: () => void
+  },
 ) {
   if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229 || isShortcutTextTarget(event.target)) return
   if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
@@ -208,6 +212,6 @@ export function handleShotRowKey(
     )?.click()
   } else if (!(event.target instanceof HTMLElement && event.target.closest(ENTER_BELONGS_TO_CONTROL))) {
     event.preventDefault()
-    event.currentTarget.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')?.focus()
+    actions.onFocusPrompt?.()
   }
 }
