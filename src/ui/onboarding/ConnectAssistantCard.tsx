@@ -24,6 +24,7 @@ import { FoldableModelCard } from './FoldableModelCard'
 import { DesignButton, DesignSwitch, IconActionButton, ICON_TIERS, NomiSegmented } from '../../design'
 import { getAssistantBrandIcon } from '../../config/assistantIcons'
 import { AssistantBrandLogo } from '../../workbench/settings/SettingsPrimitives'
+import { userFailureText } from '../../workbench/observability/userText'
 import type { McpInfo, McpMigrationResult, McpMigrationState, McpVerifyReason, McpWriteRefusal } from '../../desktop/mcpBridgeTypes'
 import {
   ASSISTANT_CLIENT_LABEL,
@@ -274,7 +275,7 @@ export function ConnectAssistantCard({
       onChanged()
       setCheckNonce((n) => n + 1) // 重连后立刻复验，别让刚修好的还挂着「已失效」。
     } catch (e) {
-      setError(t('onboardingProviders.assistant.connectFailed', { message: e instanceof Error ? e.message : String(e) }))
+      setError(userFailureText('onboardingProviders.failure.connect', e))
     } finally {
       setBusy(false)
     }
@@ -312,7 +313,7 @@ export function ConnectAssistantCard({
     batch.current = [...batch.current.filter(({ client }) => failed.includes(client)), ...targets]
     void capability.migrateMcpHosts(targets)
       .then(finishMigration)
-      .catch((e: unknown) => setError(t('onboardingProviders.assistant.connectFailed', { message: e instanceof Error ? e.message : String(e) })))
+      .catch((e: unknown) => setError(userFailureText('onboardingProviders.failure.migrate', e)))
       .finally(() => setBusy(false))
   }
 
@@ -321,7 +322,7 @@ export function ConnectAssistantCard({
     setBusy(true)
     void capability.migrateMcpHosts(batch.current.filter(({ client }) => failed.includes(client)))
       .then(finishMigration)
-      .catch((e: unknown) => setError(t('onboardingProviders.assistant.connectFailed', { message: e instanceof Error ? e.message : String(e) })))
+      .catch((e: unknown) => setError(userFailureText('onboardingProviders.failure.migrate', e)))
       .finally(() => setBusy(false))
   }
 
@@ -337,7 +338,7 @@ export function ConnectAssistantCard({
       }
       onChanged()
     } catch (e) {
-      setError(t('onboardingProviders.assistant.disconnectFailed', { message: e instanceof Error ? e.message : String(e) }))
+      setError(userFailureText('onboardingProviders.failure.revoke', e))
     } finally {
       setBusy(false)
     }

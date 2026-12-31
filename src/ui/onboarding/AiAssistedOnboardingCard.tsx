@@ -18,6 +18,7 @@ import {
 } from '@tabler/icons-react'
 
 import { NomiSegmented } from '../../design'
+import { userFailureText } from '../../workbench/observability/userText'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { cn } from '../../utils/cn'
 import type { McpInfo } from '../../desktop/mcpBridgeTypes'
@@ -94,8 +95,7 @@ function useAssistedGuide(
     } catch (error) {
       if (request !== copyRevision.current) return
       setCopied(false)
-      setCopyError(task ? t('onboardingProviders.assistedOnboarding.task.copyFailed')
-        : t('onboardingProviders.assistedOnboarding.copyFailed', { message: error instanceof Error ? error.message : String(error) }))
+      setCopyError(userFailureText('onboardingProviders.assistedOnboarding.task.copyFailed', error, null))
     }
   }
 

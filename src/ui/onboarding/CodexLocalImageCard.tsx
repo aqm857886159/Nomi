@@ -19,6 +19,7 @@ import { getAssistantBrandIcon } from '../../config/assistantIcons'
 import { DesignButton, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { AssistantBrandLogo } from '../../workbench/settings/SettingsPrimitives'
+import { userFailureText } from '../../workbench/observability/userText'
 import { notify } from '../notificationPolicy'
 import { FoldableModelCard } from './FoldableModelCard'
 import { CODEX_LOCAL_VENDOR_KEY } from './codexLocalProvider'
@@ -53,7 +54,7 @@ export function CodexLocalImageCard({ enabled, onChanged, onOpenDetails, detailM
       // 不能让这个受保护的错误穿过 React 事件处理器变成“按钮点了没反应”（静默失败根因修）。
       notify({
         identity: CODEX_LOCAL_VENDOR_KEY, reason: 'vendor-enabled-write', level: 'inline', type: 'error',
-        message: error instanceof Error ? error.message : t('onboardingProviders.drawer.operationFailed'),
+        message: userFailureText(next ? 'onboardingProviders.comfyLocal.enableFailed' : 'onboardingProviders.comfyLocal.disableFailed', error),
         present: setError,
       })
     } finally {

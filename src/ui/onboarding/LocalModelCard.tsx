@@ -23,6 +23,7 @@ import { getAssistantBrandIcon } from '../../config/assistantIcons'
 import { DesignButton, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { AssistantBrandLogo } from '../../workbench/settings/SettingsPrimitives'
+import { userFailureText } from '../../workbench/observability/userText'
 import { notify } from '../notificationPolicy'
 import { FoldableModelCard } from './FoldableModelCard'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
@@ -63,9 +64,9 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
   const [busyModel, setBusyModel] = React.useState<string | null>(null)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
   const clearError = (identity: string) => setErrors((current) => ({ ...current, [identity]: '' }))
-  const reportError = (identity: string, reason: string, value: unknown) => notify({
+  const reportError = (identity: string, reason: 'connect' | 'disconnect', value: unknown) => notify({
     identity: `local-model:${identity}`, reason, type: 'error', level: 'inline',
-    message: value instanceof Error ? value.message : String(value),
+    message: userFailureText(reason === 'connect' ? 'onboardingProviders.failure.connect' : 'onboardingProviders.failure.disconnect', value),
     present: (message) => setErrors((current) => ({ ...current, [identity]: message })),
   })
   // 能力预检结果按 modelKey 记（探针跑完存这里，卡里显示「支持 Agent / 仅对话」）。

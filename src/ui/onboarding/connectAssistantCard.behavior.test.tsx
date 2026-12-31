@@ -16,7 +16,10 @@ import type { McpMigrationPromptProps } from './McpMigrationPrompt'
 
 const seen = vi.hoisted(() => ({ platform: 'darwin', readUsage: vi.fn(), listenUsage: vi.fn(), box: null as null | Record<string, unknown> & { detail: unknown; onPrimary: () => void; onRevoke: () => void; onRevokeConfirm: () => void; onTest: () => void; primaryLabel: unknown }, verify: vi.fn(), install: vi.fn(), revoke: vi.fn(), migrate: vi.fn(), state: vi.fn(), copy: vi.fn((key: string) => key), prompts: new Map<string, McpMigrationPromptProps>() }))
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: seen.copy, i18n: { language: 'zh-CN', resolvedLanguage: 'zh-CN' } }) }))
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-i18next')>(),
+  useTranslation: () => ({ t: seen.copy, i18n: { language: 'zh-CN', resolvedLanguage: 'zh-CN' } }),
+}))
 vi.mock('../../desktop/bridge', () => ({
   getDesktopBridge: () => ({ platform: seen.platform, capability: { mcpInfo: () => null, mcpUsage: seen.readUsage, onMcpUsage: seen.listenUsage, verifyMcp: seen.verify, installMcp: seen.install, uninstallMcp: seen.revoke, mcpMigrationState: seen.state, migrateMcpHosts: seen.migrate } }),
 }))

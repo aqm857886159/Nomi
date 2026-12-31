@@ -15,6 +15,7 @@ import { VENDOR_LOGOS } from '../../assets/vendor-logos'
 import { DesignButton, ICON_TIERS, VendorLogoImage } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { logRendererWarn } from '../../desktop/rendererLog'
+import { userFailureText } from '../../workbench/observability/userText'
 import { FoldableModelCard } from './FoldableModelCard'
 
 export type DreaminaStatus = { installed: boolean; loggedIn: boolean; totalCredit: number | null; vipLevel: string; notMaestroVip: boolean }
@@ -31,7 +32,8 @@ type DreaminaMemberCardProps = {
 
 export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMode = false }: DreaminaMemberCardProps): JSX.Element | null {
   const { t } = useTranslation()
-  const dreamina = getDesktopBridge()?.dreamina
+  const desktop = getDesktopBridge()
+  const dreamina = desktop?.dreamina
   const [busy, setBusy] = React.useState(false)
   const [flow, setFlow] = React.useState<DeviceFlow | null>(null)
   const [polling, setPolling] = React.useState(false)
@@ -49,8 +51,11 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
     try {
       const r = await dreamina.install()
       if (r.ok) { onChanged() }
-      else setError(r.message)
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+      // Windows reports that the CLI requires manual installation. Other hosts
+      // may include a terminal transcript in their failure message.
+      else if (r.ok === false && desktop?.platform === 'win32') setError(t('onboardingProviders.dreamina.windowsInstall'))
+      else setError(userFailureText('onboardingProviders.failure.install', r.message))
+    } catch (e) { setError(userFailureText('onboardingProviders.failure.install', e)) } finally { setBusy(false) }
   }
 
   const syncDreaminaVendorEnabled = async (enabled: boolean) => {
@@ -74,10 +79,12 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
       for (let i = 0; i < 8 && !cancelPoll.current; i += 1) {
         const r = await dreamina.loginPoll(deviceCode)
         if (r.status === 'success') { await syncDreaminaVendorEnabled(true); setFlow(null); onChanged(); return }
-        if (r.status === 'error') { setError(r.message); return }
+        if (r.status === 'error') { setError(userFailureText('onboardingProviders.failure.login', r.message)); return }
         // pending → 继续下一轮
       }
       if (!cancelPoll.current) setError(t('onboardingProviders.dreamina.loginTimeout'))
+    } catch (error) {
+      if (!cancelPoll.current) setError(userFailureText('onboardingProviders.failure.login', error))
     } finally { setPolling(false) }
   }
 
@@ -93,7 +100,7 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
         await syncDreaminaVendorEnabled(true)
         onChanged()
       } else {
-        setError(message)
+        setError(userFailureText('onboardingProviders.failure.login', e))
       }
     } finally { setBusy(false) }
   }
@@ -102,7 +109,7 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
     cancelPoll.current = true
     setBusy(true); setError('')
     try { await dreamina.logout(); await syncDreaminaVendorEnabled(false); setFlow(null); onChanged() }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+    catch (e) { setError(userFailureText('onboardingProviders.failure.logout', e)) } finally { setBusy(false) }
   }
 
   const handleCopyLink = () => {
