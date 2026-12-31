@@ -29,7 +29,7 @@ async function generate(designId: string, args: Record<string, unknown> = {}) {
 async function said(toolName: 'check_job' | 'cancel_job', jobId: string) {
   const reply = await nomi.assistant.call('canvas', toolName, { domain: 'generation', jobId })
   expect(reply, reply.said).toMatchObject({ ok: true })
-  return { words: reply.said, facts: JSON.parse(reply.said.split('\n')[0]) }
+  return { words: reply.said, asksFirst: reply.asksFirst, facts: JSON.parse(reply.said.split('\n')[0]) }
 }
 /** 「出到哪了」：在跑的、出完的、要他看一眼的，各是哪几镜。 */
 async function progress(jobId: string) {
@@ -38,11 +38,11 @@ async function progress(jobId: string) {
   const { inFlightShots, completedShots, attentionShots } = facts.batchProgress ?? {}
   return { running: named(inFlightShots), done: named(completedShots), look: named(attentionShots) }
 }
-/** 「停掉」：撤不回、照常出照常扣的是哪几镜，真停下的是哪几镜。 */
+/** 「停掉」：撤不回、照常出照常扣的是哪几镜，真停下的是哪几镜；`asksFirst` 是先弹不弹「停止任务 · 不能撤销」要他点。 */
 async function stop(jobId: string) {
-  const { words, facts } = await said('cancel_job', jobId)
+  const { words, asksFirst, facts } = await said('cancel_job', jobId)
   const numbers = (shots?: Array<{ number: number }>) => (shots ?? []).map(shot => shot.number)
-  return { words, coming: numbers(facts.operation?.stop?.alreadySent), stopped: numbers(facts.operation?.stop?.notSent) }
+  return { words, asksFirst, coming: numbers(facts.operation?.stop?.alreadySent), stopped: numbers(facts.operation?.stop?.notSent) }
 }
 const bothOut = (designId: string) => vi.waitFor(() => expect([0, 1].map(index => cardOf(designId, index).status)).toEqual(['success', 'success']))
 
@@ -70,7 +70,8 @@ describe.each(STORYBOARDS)('%s分镜，两镜交出去以后', (_from, build) =>
 
     const reply = await stop(id)
 
-    expect(reply).toMatchObject({ coming: [1, 2], stopped: [] })
+    // 一样都停不住，再弹一张「停止任务」就是让他点一个没用的确认。
+    expect(reply).toMatchObject({ asksFirst: false, coming: [1, 2], stopped: [] })
     expect(reply.words).toMatch(/cannot be recalled and will still be billed/)
     expect(reply.words).not.toMatch(/was cancelled|nothing was (charged|spent)/)
     expect({ sent: sent(), ledger: open().map(run => run.status === 'cancelled') }).toEqual({ sent: 2, ledger: [false, false] })
@@ -88,7 +89,7 @@ describe.each(STORYBOARDS)('%s分镜，两镜交出去以后', (_from, build) =>
     await generate(id)
     await vi.waitFor(() => expect(sent()).toBe(1))
 
-    expect(await stop(id)).toMatchObject({ coming: [1], stopped: [2] })
+    expect(await stop(id)).toMatchObject({ asksFirst: true, coming: [1], stopped: [2] })
     vendor.finish()
     await vi.waitFor(() => expect(cardOf(id, 0).status).toBe('success'))
     expect(await sentWithin(sent, 200)).toBe(0)
@@ -104,7 +105,7 @@ describe.each(STORYBOARDS)('%s分镜，两镜交出去以后', (_from, build) =>
 
     const reply = await stop(id)
 
-    expect({ coming: reply.coming.length, stopped: reply.stopped.length }).toEqual({ coming: 1, stopped: 1 })
+    expect({ asksFirst: reply.asksFirst, coming: reply.coming.length, stopped: reply.stopped.length }).toEqual({ asksFirst: true, coming: 1, stopped: 1 })
     expect(await sentWithin(sent, 1_600)).toBe(0)
   })
 
@@ -274,7 +275,7 @@ describe('现算最容易漏的几种', () => {
 
     for (const toolName of ['check_job', 'cancel_job'] as const) {
       const reply = await nomi.assistant.call('canvas', toolName, { domain: 'generation', jobId: id })
-      expect(reply).toMatchObject({ ok: false, said: expect.stringMatching(/could not read which generations.*already sent keep running and are billed/s) })
+      expect(reply).toMatchObject({ ok: false, asksFirst: true, said: expect.stringMatching(/could not read which generations.*already sent keep running and are billed/s) })
     }
     expect((await said('cancel_job', operations[0])).words).toMatch(/cannot be recalled and will still be billed/)
     await projectClosed.open()

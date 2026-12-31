@@ -151,15 +151,19 @@ function createAssistant() {
       page = from
       const wire = { toolName, args, toolCallId: `call-${++seq}` }
       const signal = new AbortController().signal
+      // 「停止任务 · 不能撤销」那张确认卡弹不弹（闸只读这一句）。
+      let asksFirst = false
       try {
         await ports.toolLifecycle.prepare(wire, signal)
+        asksFirst = !ports.toolLifecycle.nothingToRevoke(wire.toolCallId)
         await ports.toolLifecycle.approved(wire, async () => undefined, { signal, canAskUser: true, turnId: `turn-${seq}`, userWrote: () => false,
           onProgress: () => undefined, waitForUser: () => { throw new Error('文稿分镜的卡在窗口里自己等人') } } as unknown as Parameters<typeof ports.toolLifecycle.approved>[2])
         const result = await ports.tools.find(tool => tool.name === toolName)!.execute(args, { signal, toolCallId: wire.toolCallId })
-        return result.ok ? { ok: true, said: [result.text, result.nextAction?.userSees].filter(Boolean).join('\n') } : { ok: false, said: renderLaneToolFailure(result.failure) }
+        return result.ok ? { ok: true, asksFirst, said: [result.text, result.nextAction?.userSees].filter(Boolean).join('\n') }
+          : { ok: false, asksFirst, said: renderLaneToolFailure(result.failure) }
       } catch (error) {
         if (!(error instanceof LaneDomainFailure)) throw error
-        return { ok: false, said: renderLaneToolFailure(error.failure) }
+        return { ok: false, asksFirst, said: renderLaneToolFailure(error.failure) }
       } finally { ports.toolLifecycle.settled(wire) }
     },
     dispose() { ports.dispose(); generation.dispose() },

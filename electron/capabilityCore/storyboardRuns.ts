@@ -187,7 +187,7 @@ async function stopped(deps: Deps, projectId: string, operationId: string, opera
   return { operation: { ...operation, stop }, taskRef: generationTaskReference(operationId), nextAction: stop.alreadySent.length || stop.unclear ? "observe" : "present" };
 }
 
-/** 查和停。 */
+/** 查、停，和停之前那一问：还有没有停得住的（没有就不必让他再点一次确认）。 */
 async function checkOrStop(deps: GenerationPlanningCallDependencies, lease: ProjectLeaseV2, capability: string, operationId: string,
   draft: GenerationOperation | null): Promise<unknown> {
   const single = isCanvasRunId(operationId);
@@ -195,6 +195,7 @@ async function checkOrStop(deps: GenerationPlanningCallDependencies, lease: Proj
     // 助手起草过、整份删了、一笔都没出过：号是真的，只是没有在跑的。
     ?? (draft && !single ? { rows: [], generations: [] } : undefined);
   if (!found) throw new GenerationOperationNotFoundError();
+  if (capability === "recallable") return { recallable: found.generations.some(({ standing }) => standing === "waiting") };
   const operation = operationOf(lease.projectId, operationId, single ? null : draft, found);
   return capability === "cancel" ? stopped(deps, lease.projectId, operationId, operation, found) : checked(deps, lease, operationId, operation, found);
 }
@@ -204,7 +205,7 @@ export async function storyboardDocumentOf(deps: Pick<Deps, "requestRenderer">, 
   return (await cardsOf(deps, projectId, { designId, nodeIds: [] }))?.design?.documentId;
 }
 
-const CHECK_OR_STOP: ReadonlySet<string> = new Set(["read", "events", "steer", "cancel"]);
+const CHECK_OR_STOP: ReadonlySet<string> = new Set(["read", "events", "steer", "cancel", "recallable"]);
 
 /**
  * 查、停、补，和没人等了收回那一问。管两种号：画布单镜的，和文稿分镜的（他自己新建、复制的在账本里没有草稿，补镜照样补进那份表）。
