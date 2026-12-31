@@ -8,7 +8,7 @@ import { laneSwitchStillCurrent } from '../shared/agentLane/laneConversation.js'
 //   · 删除 = `deleteLaneSession`
 // 项目只另存当前选择的 laneName/sessionId 指针；恢复时必须重新对上盘上的真实会话列表。
 import type {
-  LaneCommand, LaneCommandOutcome, LaneHandle, LaneProjection, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
+  LaneCommand, LaneCommandOutcome, LaneHandle, LaneProjection, LaneQueuedMessage, LaneSummary, LaneWorkspaceHandle, LaneWorkspaceProjection,
 } from '../shared/agentLane/laneContracts.js';
 import { conversationTitle } from '../shared/agentLane/laneInputMessage.js';
 import { openLaneHistory } from './laneHistory.mjs';
@@ -193,23 +193,25 @@ export async function openLaneWorkspace(
     return lanes;
   }
 
-  async function switchTo(laneName: string, nextOptions = options, persistOptions?: { createLane?: boolean }): Promise<void> {
+  type Recover = (entries: readonly LaneQueuedMessage[]) => void;
+  async function switchTo(laneName: string, nextOptions = options, change?: { createLane?: boolean; recover?: Recover }): Promise<void> {
     unsubscribeActive();
     try {
       const priorEphemeral = ephemeralSummary;
       const priorLevel = priorEphemeral?.laneName === laneName ? active.chosenThinkingLevel?.() : undefined;
-      await active.close();
+      await active.close(change?.recover);
+      if (laneName !== active.laneName) options.toolLifecycle?.conversationClosed?.(active, 'switch');
       assertOpen();
       const createSessionId = priorEphemeral?.laneName === laneName ? priorEphemeral.sessionId : undefined;
       const openInput: LaneWorkspaceOptions = {
         ...nextOptions,
         laneName,
         ...(createSessionId ? { createSessionId } : {}),
-        ...(persistOptions?.createLane ? { persistSession: true } : {}),
+        ...(change?.createLane ? { persistSession: true } : {}),
       };
       const opened = await openOne(openInput);
       if (closed) { await opened.close(); assertOpen(); }
-      if (priorEphemeral && priorEphemeral.laneName !== laneName && (nextOptions.model || persistOptions?.createLane)) {
+      if (priorEphemeral && priorEphemeral.laneName !== laneName && (nextOptions.model || change?.createLane)) {
         const seeded = await openLaneSession({
           projectDir: nextOptions.projectDir,
           laneName: priorEphemeral.laneName,
@@ -238,7 +240,7 @@ export async function openLaneWorkspace(
     }
   }
 
-  async function handleLaneCommand(command: Extract<LaneCommand, { laneName: string }>): Promise<void> {
+  async function handleLaneCommand(command: Extract<LaneCommand, { laneName: string }>, recover?: Recover): Promise<void> {
     // 在串行队列里复核实际宿主；排队时之前那份公开投影可能还没更新。
     if (command.kind !== 'lane-delete' && command.switchFrom && !laneSwitchStillCurrent(
       { lanes, active: active.projection() }, command.switchFrom, command.kind === 'lane-select' ? command.laneName : undefined,
@@ -247,7 +249,7 @@ export async function openLaneWorkspace(
       if (lanes.some((lane) => lane.laneName === command.laneName)) {
         throw new Error('agent_lane_conversation_exists');
       }
-      await switchTo(command.laneName, options, { createLane: true });
+      await switchTo(command.laneName, options, { createLane: true, recover });
       return;
     }
     if (command.kind === 'lane-select') {
@@ -255,13 +257,14 @@ export async function openLaneWorkspace(
       if (!lanes.some((lane) => lane.laneName === command.laneName)) {
         throw new Error('agent_lane_conversation_missing');
       }
-      await switchTo(command.laneName);
+      await switchTo(command.laneName, options, { recover });
       return;
     }
     if (command.laneName === active.laneName) {
       throw new Error('agent_lane_conversation_in_use');
     }
     if (ephemeralSummary?.laneName === command.laneName) {
+      options.toolLifecycle?.conversationClosed?.(ephemeralSummary, 'delete');
       ephemeralSummary = undefined;
       lanes = composeLanes();
       return;
@@ -269,6 +272,8 @@ export async function openLaneWorkspace(
     if (!(await deleteLaneSession(options.projectDir, command.laneName))) {
       throw new Error('agent_lane_conversation_missing');
     }
+    const deleted = diskLanes.find(lane => lane.laneName === command.laneName);
+    if (deleted) options.toolLifecycle?.conversationClosed?.(deleted, 'delete');
     diskLanes = await readLanes();
     lanes = composeLanes();
   }
@@ -297,8 +302,17 @@ export async function openLaneWorkspace(
     },
     execute: async (command: LaneCommand, executionOptions): Promise<LaneCommandOutcome> => {
       if (command.kind === 'lane-select' || command.kind === 'lane-create' || command.kind === 'lane-delete') {
-        await changeStructure(() => handleLaneCommand(command), true);
-        return {};
+        // 只有带来源、经串行队列核过的主动切换才能把旧会话的话带回给调用者。
+        const result: { restoredInput?: readonly LaneQueuedMessage[] } = {};
+        const recover: Recover | undefined = command.kind !== 'lane-delete' && command.switchFrom
+          ? entries => { result.restoredInput = entries; } : undefined;
+        try {
+          await changeStructure(() => handleLaneCommand(command, recover), true);
+        } catch (error) {
+          if (result.restoredInput?.length) executionOptions?.onSwitchFailure?.(result.restoredInput);
+          throw error;
+        }
+        return result;
       }
       const expected = executionOptions?.expectedConversation;
       if (command.kind === 'abort') {

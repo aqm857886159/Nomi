@@ -94,8 +94,11 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const panelFailure = connectionFailure ?? actions.failure
   const recoveredDrafts = useWorkbenchStore(state => state.projectAgentRecoveredDrafts)
   const admitting = useWorkbenchStore(state => Boolean(state.projectAgentAdmissionId))
-  const conversation = laneConversationOf(data.snapshot)
-  const projectUuid = laneClient.context()?.binding.immutableProjectUuid
+  const activeConversation = laneConversationOf(data.snapshot)
+  const recoveryOwner = laneClient.context()
+  const projectUuid = recoveryOwner?.binding.immutableProjectUuid
+  const conversation = activeConversation && recoveryOwner?.subscriptionId === data.snapshot.workspaceId
+    ? { ...activeConversation, binding: recoveryOwner?.binding } : null
   const inConversation = draftsOfConversation(recoveredDrafts, projectUuid, conversation)
   const recovered = inConversation.filter(entry => !isHeldSentence(entry))
   const queue: readonly QueueRowData[] = [...data.queue, ...recovered.map(entry => ({

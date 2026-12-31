@@ -75,6 +75,7 @@ export function createLaneHostDrive(deps: {
   } = deps;
 
   const tools = wrapTimedExecutableTools(() => checkedExecutableTools(deps.executableTools()), trace)();
+  let queueOrder = 0;
   const pendingSteer: QueuedMessageRecord[] = [];
   const pendingFollowUp: QueuedMessageRecord[] = [];
   const consumedQueueIds = new Set<string>();
@@ -439,7 +440,7 @@ export function createLaneHostDrive(deps: {
   }
 
   function enqueue(kind: QueuedMessageRecord['kind'], input: LaneInput): string {
-    const item: QueuedMessageRecord = { ...input, entryId: randomUUID(), kind };
+    const item: QueuedMessageRecord = { ...input, entryId: randomUUID(), kind, order: ++queueOrder };
     if (kind === 'steer') {
       pendingSteer.push(item);
       pi?.agent.steer(item.message);

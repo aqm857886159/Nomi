@@ -718,7 +718,8 @@ export interface LaneHandle {
   projection(): LaneProjection
   subscribe(listener: (projection: LaneProjection) => void): () => void
   execute(command: LaneCommand, options?: { onAccepted?(): void; admissionSignal?: AbortSignal }): Promise<LaneCommandOutcome>
-  close(): Promise<void>
+  /** 主动切聊可接回此刻确实还在队列里的原话。重复关闭不再交还。 */
+  close(onUnconsumed?: (entries: readonly LaneQueuedMessage[]) => void): Promise<void>
 }
 
 /**
@@ -744,7 +745,13 @@ export interface LaneWorkspaceHandle {
   receiptAuthority(proposalId: string): CanvasWriteApprovalAuthority | undefined
   projection(): LaneWorkspaceProjection
   subscribe(listener: (projection: LaneWorkspaceProjection) => void): () => void
-  execute(command: LaneCommand, options?: { onAccepted?(): void; expectedConversation?: LaneConversationRef; admissionSignal?: AbortSignal }): Promise<LaneCommandOutcome>
+  execute(command: LaneCommand, options?: {
+    onAccepted?(): void
+    expectedConversation?: LaneConversationRef
+    admissionSignal?: AbortSignal
+    /** 切换失败时只交回这次已取出的原话，不把正文挂到异常对象上。 */
+    onSwitchFailure?(inputs: readonly LaneQueuedMessage[]): void
+  }): Promise<LaneCommandOutcome>
   /** 待决出价变了（Run 账本 / 全自动代答 / 常驻生成面换相）：重发投影，`spend` 现读。 */
   refreshSpend(): void
   /** 创作者改了「装到多少自动整理」：开着的这条对话现在就照新的来。 */

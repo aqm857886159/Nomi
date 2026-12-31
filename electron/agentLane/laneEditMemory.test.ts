@@ -5,6 +5,7 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createHttpFixture } from '../../tests/agent-runtime/httpFixture.mjs'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 import { renderLaneToolFailure } from '../shared/agentLane/laneToolContract'
@@ -12,6 +13,7 @@ import { writeVerbs } from '../shared/agentCapabilities/verbs/writeVerbs'
 import { checkSeenWrite } from '../shared/agentCapabilities/seenWrite'
 import { createLaneEditMemory } from './laneEditMemory'
 import { openLane } from './laneHost.mjs'
+import { openLaneWorkspace } from './laneWorkspace.mjs'
 import type { LaneToolDescriptor, LaneToolOutcome } from './laneRuntimePort'
 import { clips, openTimelineLane, seedTimeline, texts } from '../../tests/setup/timelineLane'
 
@@ -112,6 +114,59 @@ describe('创作者中途动过', () => {
     expect(await lane.call('update_texts', retitle('回家'))).toMatchObject({ ok: true })
   })
 })
+
+describe('切换对话后只撤自己留下的步骤', () => {
+  it('A 真改，B 不得代撤，回 A 后仍可撤一次', async () => {
+    const projectDir = makeTempDir('lane-undo-')
+    cleanups.push(async () => cleanupTestTemp(projectDir))
+    const undo = (id: string) => ({ type: 'tool' as const, calls: [{ id, name: 'undo', arguments: {} }] })
+    const done = { type: 'text' as const, text: '好了。' }
+    const http = await createHttpFixture([
+      { type: 'tool', calls: [{ id: 'remove', name: 'remove_clips', arguments: remove('clip-c') }] }, done,
+      undo('in-b'), done, undo('in-a'), done, undo('again'), done,
+    ])
+    cleanups.push(http.close)
+    const { tools, toolLifecycle } = await openTimelineLane()
+    const ws = await openLaneWorkspace({ fetch: globalThis.fetch, projectDir, systemPrompt: '剪辑', tools, toolLifecycle,
+      model: { kind: 'openai-compatible', providerId: 'fixture', modelId: 'fixture', baseURL: http.baseURL, authType: 'api-key', apiKey: 'fixture' },
+      approval: { hasUserInterface: true, spendPolicy: () => ({ mode: 'request' as const }) } })
+    cleanups.push(() => ws.close())
+    const say = (text: string) => ws.execute({ kind: 'prompt', text })
+    await say('去掉最后一段')
+    expect(clips()).toEqual(START.slice(0, 2))
+    await ws.execute({ kind: 'lane-create', laneName: 'other' })
+    await say('撤销')
+    expect(http.requests[3].raw).toContain('no change of yours')
+    expect(clips()).toEqual(START.slice(0, 2))
+    await ws.execute({ kind: 'lane-select', laneName: 'main' })
+    await say('撤销刚才的剪辑')
+    expect(clips()).toEqual(START)
+    await say('再撤一次')
+    expect(http.requests[7].raw).toContain('no change of yours')
+    expect(clips()).toEqual(START)
+  })
+
+  it('同名新会话、异名同编号均不继承，回来时仍尊重手改', async () => {
+    const lane = await openTimelineLane()
+    const enter = (name: string, id: string) => lane.toolLifecycle.modelInput(id, [], false, name)
+    await enter('main', 'a')
+    expect(await lane.call('remove_clips', remove('clip-c'))).toMatchObject({ ok: true })
+    await enter('other', 'a')
+    expect(saidNo(await lane.call('undo'))).toContain('no change of yours')
+    await enter('main', 'b')
+    expect(saidNo(await lane.call('undo'))).toContain('no change of yours')
+    creator().resizeTimelineClip('clip-b', 'right', -30)
+    await enter('main', 'a')
+    expect(await lane.call('undo')).toMatchObject({ ok: false, failure: { code: 'undo_stale_revision' } })
+    const original = { laneName: 'main', sessionId: 'a' }
+    lane.toolLifecycle.conversationClosed(original, 'switch')
+    lane.toolLifecycle.conversationClosed(original, 'delete')
+    await enter('main', 'a')
+    expect(saidNo(await lane.call('undo'))).toContain('no change of yours')
+    expect(clips()).toEqual(['clip-a 0-240', 'clip-b 240-330'])
+  })
+})
+
 
 describe('撤销不用带编号', () => {
   it('同一轮改了两次：一次撤回两处', async () => {

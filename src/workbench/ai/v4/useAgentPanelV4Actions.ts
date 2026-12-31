@@ -238,16 +238,19 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     ? { ...visibleConversation, workspaceId: owner.subscriptionId } : undefined, [owner, visibleConversation, data.snapshot.workspaceId])
   const ownTidy = tidyRun && tidyRun.sessionId === visibleAddress?.sessionId ? tidyRun : null
   const untidied = ownTidy?.reason
-  const checked = React.useCallback(async (command: Promise<LaneCommandResult>) => {
+  const checked = React.useCallback(async (command: Promise<LaneCommandResult>, switching = false) => {
     const draftRevision = useWorkbenchStore.getState().projectAgentDraftRevision
     const result = await command
-    if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic, result.assetIds)
-    if (result.restoredInput?.length && visibleAddress && owner) {
+    if ((result.ok || switching) && result.restoredInput?.length && visibleAddress && owner) {
       const current = laneClient.conversation()
-      restoreProjectAgentInputs(owner.binding.immutableProjectUuid, visibleAddress, result.restoredInput, current?.workspaceId === visibleAddress.workspaceId
+      // 切换的回执可以先于新投影送达。原话始终放回原会话的草稿列表，不进入新输入框。
+      const origin = switching ? { ...visibleAddress, binding: owner.binding } : visibleAddress
+      restoreProjectAgentInputs(owner.binding.immutableProjectUuid, origin, result.restoredInput,
+        !switching && current?.workspaceId === visibleAddress.workspaceId
         && current.laneName === visibleAddress.laneName && current.sessionId === visibleAddress.sessionId
         && useWorkbenchStore.getState().projectAgentDraftRevision === draftRevision)
     }
+    if (!result.ok) throw new LaneCommandFailure(result.code, result.diagnostic, result.assetIds)
     return result
   }, [owner, visibleAddress])
   const run = React.useCallback((command: () => Promise<unknown>) => {
@@ -463,7 +466,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
         }
         await checked(name === undefined
           ? laneClient.createLane(newLaneName(), from)
-          : laneClient.selectLane(name, from))
+          : laneClient.selectLane(name, from), true)
         if (mounted.current && laneClient.context()?.subscriptionId === owner?.subscriptionId) onCreated?.()
       } finally {
         switchingThread.current = false
