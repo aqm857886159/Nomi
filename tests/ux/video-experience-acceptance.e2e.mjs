@@ -45,7 +45,7 @@ export async function storyboardManifest(square, dimensions, manual) {
     store.getState().setTimeline(createDefaultTimeline())
     if (manual) store.getState().setCompositionAspect('16:9', 'explicit')
     store.setState({ activeStoryboardId: design.id, storyboardDesignsByDocumentId: { [design.documentId]: [design] } })
-    const plan = planStoryboardTimeline(nodes, [], { storyboardDesignId: design.id })
+    const plan = planStoryboardTimeline(nodes, [], [], { storyboardDesignId: design.id })
     // adoptStoryboardBatch calls applyAdoption. Its real commit port calls matchFirstVisualAspect.
     const result = await adoptStoryboardBatch({ ...plan, startFrame: 0, readNodes: () => nodes })
     assert.equal(result.placedItems?.length, 1)

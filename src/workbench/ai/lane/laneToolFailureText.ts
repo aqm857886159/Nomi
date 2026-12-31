@@ -72,6 +72,7 @@ export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   generation_cancelled: 'agentToolFailure.generation_cancelled',
   generation_not_started: 'agentToolFailure.generation_not_started',
   generation_provider_unavailable: 'agentToolFailure.generation_provider_unavailable',
+  generation_state_unreadable: 'agentToolFailure.generation_state_unreadable',
   generation_input_invalid: 'agentToolFailure.generation_input_invalid',
   tool_retry_stopped: 'agentToolFailure.tool_retry_stopped',
   export_not_started: 'agentToolFailure.export_not_started',

@@ -167,9 +167,9 @@ export function ComposerBarStage({ kind, cameraPicked = false }: { kind: BarKind
 //
 // 控件全部由**真实档案** derive（`resolveRenderedControls`，NodeParameterControls 用的同一个函数）：
 //   · Seedance 2 = 多参数 → 面板：比例（带比例小图形）/ 清晰度 / 时长滑杆，一个下拉都没有；
-//   · Agnes Image 2.0 = **只声明了一个「尺寸」参数**（7 个像素档，标签长）→ pill 直出一列可点项。
-//     选它不是为了好看：它就是用户 09-11 13:00 截图里那种「图片节点只有尺寸」的真实模型，
-//     而这组长标签正是旧规则判成「面板内下拉」的那一族。
+//   · Seedream 5.0（火山直连）= **只声明了一个「尺寸」参数**（10 个像素档，标签长）→ pill 直出一列可点项。
+//     对应用户 09-11 13:00 截图里那种「图片节点只有尺寸」的情形；这组长标签正是旧规则
+//     判成「面板内下拉」的那一族。原先用的 Agnes Image 2.0 已于 12-27 退役、并入有两项参数的 2.1。
 const PANEL_MODELS = [
   {
     modelKey: 'seedance-2',
@@ -184,9 +184,9 @@ const PANEL_MODELS = [
     updatedAt: '2026-09-11',
   },
   {
-    modelKey: 'agnes-image',
-    vendorKey: 'agnes',
-    labelZh: 'Agnes Image 2.0',
+    modelKey: 'doubao-seedream-5-0-260128',
+    vendorKey: 'volcengine',
+    labelZh: 'Seedream 5.0',
     kind: 'image',
     enabled: true,
     published: true,
@@ -207,7 +207,7 @@ export function ParamPanelStage({ kind }: { kind: ParamPanelKind }): JSX.Element
   const [meta, setMeta] = React.useState<Record<string, unknown>>(
     () => (kind === 'video-panel'
       ? { modelKey: 'seedance-2', modelVendor: 'apimart', aspect_ratio: '16:9', duration: 5, resolution: '1080p' }
-      : { modelKey: 'agnes-image', modelVendor: 'agnes', size: '1024x1024' }),
+      : { modelKey: 'doubao-seedream-5-0-260128', modelVendor: 'volcengine', size: '2048x2048' }),
   )
   const option = modelOptions[0] ?? null
   const controls = React.useMemo(

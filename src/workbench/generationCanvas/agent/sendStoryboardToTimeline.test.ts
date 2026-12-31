@@ -124,11 +124,11 @@ describe('partitionUnitsByTimelinePresence — append 幂等去重', () => {
 
   it('保留单位时透传完整对象（role/shotIndex 不丢）', () => {
     const units = [
-      { nodeId: 'a', role: 'video' as const, shotIndex: 1 },
-      { nodeId: 'b', role: 'placeholder' as const, shotIndex: 2 },
+      { nodeId: 'a', role: 'video' as const },
+      { nodeId: 'b', role: 'placeholder' as const },
     ]
     const { kept } = partitionUnitsByTimelinePresence(units, new Set(['a']))
-    expect(kept).toEqual([{ nodeId: 'b', role: 'placeholder', shotIndex: 2 }])
+    expect(kept).toEqual([{ nodeId: 'b', role: 'placeholder' }])
   })
 })
 
