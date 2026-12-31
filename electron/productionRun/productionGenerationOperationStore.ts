@@ -8,7 +8,8 @@ import type { GenerationOperation, GenerationOperationDraftShot, GenerationOpera
 import type { ExecutionContractV1, PlanCandidate } from "../capabilityCore/executionContract";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
 import { isStoppedRunStatus } from "../shared/productionRunStop";
-import { jobAwaitsHuman } from "../shared/productionShotPhase";
+import { jobAwaitsHuman, unknownSubmissionShotLabels } from "../shared/productionShotPhase";
+import { generationStopOf } from "../shared/storyboardRunFacts";
 import { REWORKABLE_JOB_STATUSES } from "./prepareProductionGenerationAuthorization";
 import { stableAuthorizationJson } from "./productionGenerationAuthorization";
 import type { ProductionRun } from "./productionRunTypes";
@@ -79,6 +80,8 @@ export type ProductionGenerationOperationStoreHooks = {
   onPlanChanged?: (projectId: string, operationId: string, edit?: CanvasLandingEdit) => void;
   /** Optional project run listing used for advisory duplicate-generating checks on create. */
   listRuns?: (projectId: string) => readonly ProductionRun[];
+  /** 把交给画布的那几笔里还没发出去的停下（供应商忙、排着再试的也算）。独立进程够不着，不传。 */
+  stopCanvasRuns?: (projectId: string, canvasRunIds: readonly string[]) => Promise<void>;
 };
 
 function isTerminalRunStatus(status: ProductionRun["status"]): boolean {
@@ -110,13 +113,6 @@ function frozenPlanContent(plan: {
     ? plan.shots.filter((shot) => shot.included !== false).map((shot) => shot.contract ?? shot.candidate)
     : [plan.contract ?? plan.candidate];
   return stableAuthorizationJson(units.map(frozenShotContent));
-}
-
-/** `cancel_job` 回给 Agent 的那一句：哪些能说停了、哪些不能。 */
-function stopNote(sentCount: number): string {
-  return sentCount === 0
-    ? "Nothing had been sent to the provider. No shot will be submitted and nothing was charged."
-    : "Shots in alreadySent were already submitted to the provider: they cannot be recalled, they finish (or have finished) and are billed. Never tell the user these were stopped. Shots in notSent were never submitted, will not be, and cost nothing.";
 }
 
 /** Durable adapter: the semantic MCP handler talks to ProductionRun, never to a second draft store. */
@@ -362,19 +358,21 @@ export function createProductionGenerationOperationStore(
       return changed(result.run);
     },
     // 停 = 没花的钱不再花，花出去的如实说。交给过画布的计划分两步：先和付费卡「取消」走同一条收回链（出价一关，
-    // 还没交出去的同意当场收回）；一镜都没发出去过才把计划记成 cancelled，否则逐镜报撤不回 / 没发。
+    // 还没交出去的同意当场收回），供应商忙、排着再试的也停下；一镜都没发出去过才把计划记成 cancelled，否则逐镜报撤不回 / 没发。
     async cancel(projectId, operationId, now) {
-      const handedOver = () => Boolean(owner.readFull(projectId, operationId).generationPlan?.presentations?.some((presentation) => presentation.handOvers?.length));
-      const hadHandOvers = handedOver();
+      const handOvers = () => (owner.readFull(projectId, operationId).generationPlan?.presentations ?? []).flatMap((presentation) => presentation.handOvers ?? []);
       let stop: GenerationOperation["stop"];
-      if (hadHandOvers) {
+      if (handOvers().length > 0) {
         const open = owner.readFull(projectId, operationId);
         if (presentationIsOpen(open.generationPlan!)) await this.withdraw(projectId, operationId, now, "stopped");
+        await hooks.stopCanvasRuns?.(projectId, handOvers().flatMap(({ settled, canvasRunId }) => settled || !canvasRunId ? [] : [canvasRunId]));
         const run = owner.readFull(projectId, operationId);
+        const unknown = unknownSubmissionShotLabels(run);
         const shots = planShotIds(run.generationPlan!).map((shotId, index) => ({ shotId, number: index + 1 }));
-        const sent = shots.filter((shot) => shotEverSent(run, shot.shotId));
-        stop = { alreadySent: sent, notSent: shots.filter((shot) => !sent.includes(shot)), note: stopNote(sent.length) };
-        if (sent.length > 0) return { ...read(projectId, operationId), stop };
+        const unclear = shots.filter((shot) => unknown.includes(shot.shotId));
+        const sent = shots.filter((shot) => !unclear.includes(shot) && shotEverSent(run, shot.shotId));
+        stop = generationStopOf({ sent, unclear, notSent: shots.filter((shot) => !sent.includes(shot) && !unclear.includes(shot)) });
+        if (sent.length + unclear.length > 0) return { ...read(projectId, operationId), stop };
       }
       const current = read(projectId, operationId);
       const result = await owner.command(projectId, operationId, {

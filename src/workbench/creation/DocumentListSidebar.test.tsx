@@ -7,6 +7,7 @@ import i18n from '../../i18n'
 import { createEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { editShot } from '../generationCanvas/agent/storyboardPlanEdits'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
+import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createDefaultWorkbenchDocument, type StoryboardDesign, type WorkbenchDocument } from '../workbenchTypes'
@@ -235,6 +236,26 @@ describe('DocumentListSidebar（图 12：文稿抽屉）', () => {
     })
     expect(host!.querySelector('input')).toBeNull()
     expect(useWorkbenchStore.getState().workbenchDocuments[0]?.title).toBe('Original Title')
+  })
+
+  it('删掉整份分镜：它名下还没发出去的那一镜当场取消，别的分镜照排', async () => {
+    const doc = makeDoc('doc-queue', 'Script', 'Line one', 10)
+    useWorkbenchStore.setState({
+      workbenchDocuments: [doc],
+      activeDocumentId: doc.id,
+      storyboardDesignsByDocumentId: { 'doc-queue': [makeDesign('d-gone', doc.id, 'Plan A', 1), makeDesign('d-kept', doc.id, 'Plan B', 1)] },
+    })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [makeShotNode('n-gone', 'd-gone', 'shot-1'), makeShotNode('n-kept', 'd-kept', 'shot-1')], edges: [], groups: [] }, 'project-1')
+    useGenerationQueueStore.setState({ entries: [], batches: {} })
+    useGenerationQueueStore.getState().enqueueBatch([['n-gone', 'n-kept']], 'project-1')
+    await mountSidebar()
+
+    await act(async () => {
+      host!.querySelector('[data-storyboard-row="d-gone"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+    })
+    expect(useGenerationQueueStore.getState().entries.map(({ nodeId, state }) => [nodeId, state])).toEqual([['n-gone', 'cancelled'], ['n-kept', 'queued']])
+    // 卡还在画布上，他想要随时能再点生成。
+    expect(useGenerationCanvasStore.getState().nodes).toHaveLength(2)
   })
 
   it('方案行状态图标与 data-storyboard-status 共用 designCommittedNow，随画布镜头增删实时同步（E84-10）', async () => {

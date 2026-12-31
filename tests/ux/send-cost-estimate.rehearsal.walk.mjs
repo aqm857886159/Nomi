@@ -88,8 +88,9 @@ server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const origin = `http://127.0.0.1:${server.address().port}`
 const credits = (usd) => String(Math.round(usd * 10 * 100) / 100)
-// 键上的估价一律写「约 N 积分」；上限 / 下限写「最多 / 至少」。悬停那一句里的数用 credits()。
+// 键上的估价写短的「~N 积分」（2026-12-30 #2656）；上限 / 下限写「最多 / 至少」，悬停里仍写「约」。悬停那一句里的数用 credits()。
 const approxCredits = (locale, usd) => sendCostText(locale, credits(usd))
+const barCredits = (locale, usd) => sendCostText(locale, credits(usd), 'about', { bar: true })
 const usdText = (usd) => `$${Math.round(usd * 1000) / 1000}`
 const nonGet = () => calls.filter((call) => call.method !== 'GET').length
 const priceReads = () => calls.filter((call) => call.path.startsWith('/api/pricing')).length
@@ -255,7 +256,7 @@ try {
       await setParam('resolution', '720p')
       const fiveUsd = rate('seedance-2.0-mini', '720p') * 5
       if (!BASELINE) {
-        await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, fiveUsd), { timeout: stationTimeout() })
+        await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(barCredits(locale, fiveUsd), { timeout: stationTimeout() })
         pillShown = await proveProbe(pillGroup.locator('[data-send-cost="credits"][data-send-cost-unit="credits"]:visible'), 'send group shows the estimate in credits')
         // 硬币已从设计移除。先在同一计价组用同类 SVG 探针找出真实发送箭头。
         const arrowShown = await proveProbe(pillGroup.locator('[data-bar-segment="generate"] svg.tabler-icon-arrow-up:visible'), 'priced send group has its up arrow')
@@ -288,13 +289,13 @@ try {
               if (marks.priced === null && text === wantText) marks.priced = now
             }
             new MutationObserver(read).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
-          }, [next, approxCredits(locale, usd)])
+          }, [next, barCredits(locale, usd)])
           const min = Number(await thumb.getAttribute('aria-valuemin'))
           const max = Number(await thumb.getAttribute('aria-valuemax'))
           const box = await control.locator('.mantine-Slider-track').first().boundingBox()
           await win.mouse.click(box.x + box.width * (next - min) / (max - min), box.y + box.height / 2)
           await expect.poll(() => win.evaluate(() => window.__perfMarks.checked !== null), { timeout: stationTimeout() }).toBe(true)
-          if (!BASELINE) await expect(pill).toHaveText(approxCredits(locale, usd), { timeout: stationTimeout() })
+          if (!BASELINE) await expect(pill).toHaveText(barCredits(locale, usd), { timeout: stationTimeout() })
           const marks = await win.evaluate(() => window.__perfMarks)
           if (run >= 0) {
             paramUiMs.push(marks.checked - marks.start)
@@ -316,7 +317,7 @@ try {
       // 任务 2：改时长，再改清晰度；记下键上每一次变化。
       for (const [key, value, usd] of [['duration', 10, rate('seedance-2.0-mini', '720p') * 10], ['resolution', '480p', rate('seedance-2.0-mini', '480p') * 10]]) {
         const before = await pill.innerText()
-        const expected = approxCredits(locale, usd)
+        const expected = barCredits(locale, usd)
         await startRecording(win)
         await setParam(key, value)
         await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(expected, { timeout: stationTimeout() })
@@ -336,7 +337,7 @@ try {
       await setParam('duration', 5)
       await setParam('resolution', '720p')
       const s25 = rate('seedance-2.5', '720p') * 5
-      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, s25), { timeout: stationTimeout() })
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(barCredits(locale, s25), { timeout: stationTimeout() })
       record.task4a = { pill: await pill.innerText() }
       // b. 放进 1 张参考图 → 「至少 N 积分」，悬停是下限那一句 + 日期；不再是只剩箭头。
       await uploadThroughPlus(composer, path.resolve('resources/onboarding-demo/shot-5.jpg'), 'add 1 reference image')
@@ -354,11 +355,11 @@ try {
       await refTile.hover()
       await composer.locator('[data-reference-row] [data-asset-tile-remove]').last().click()
       await expect(composer.locator('[data-reference-row] [data-asset-tile]')).toHaveCount(0, { timeout: stationTimeout() })
-      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, s25), { timeout: stationTimeout() })
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(barCredits(locale, s25), { timeout: stationTimeout() })
       // c. 4K 只按预扣档粗估。d. 分档模型按节点的默认画质、5 秒、无声计。
       const checkRough = async (amount, basisKey, label) => {
         const text = approxCredits(locale, amount)
-        await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(text, { timeout: stationTimeout() })
+        await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(barCredits(locale, amount), { timeout: stationTimeout() })
         const hover = await hoverText()
         assert(hover.text.includes(uiText(locale, basisKey)), hover.text)
         assert(hover.text.includes(text) && hover.text.endsWith(asOfSentence(locale)), hover.text)
@@ -366,7 +367,7 @@ try {
         await leave()
         await frame(label)
         await expect(send).toBeEnabled()
-        return { pill: text, hover: hover.text }
+        return { pill: barCredits(locale, amount), hover: hover.text }
       }
       await setParam('resolution', '4k')
       record.task4c = await checkRough(rate('seedance-2.5', '4k') * 5, 'generationCommon.composer.sendCost.roughReserve', 'rough-reserve')
@@ -387,7 +388,7 @@ try {
       await pick(/^Seedance 2\.0$/, 'Seedance 2.0')
       await setParam('resolution', '1080p')
       await setParam('duration', 15)
-      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, rate('seedance-2.0', '1080p') * 15), { timeout: stationTimeout() })
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(barCredits(locale, rate('seedance-2.0', '1080p') * 15), { timeout: stationTimeout() })
       const fits = async (label) => {
         const [box, pillBox, sendBox, lastTool] = [await composer.boundingBox(), await pill.boundingBox(), await pillGroup.boundingBox(),
           await composer.locator('[data-prompt-tool]').last().boundingBox()]
