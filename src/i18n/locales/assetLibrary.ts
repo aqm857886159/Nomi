@@ -270,13 +270,17 @@ export const zhAssetLibrary = {
     switchedToItems_other: '放了 {{count}} 件，已改成',
     limitOne: {
       image: '{{model}} 最多用 {{max}} 张，第 {{from}} 张不会发',
-      video: '{{model}} 最多用 {{max}} 段视频，第 {{from}} 段不会发',
-      audio: '{{model}} 最多用 {{max}} 条音频，第 {{from}} 条不会发',
+      video_one: '{{model}} 最多用 {{max}} 段视频，第 {{from}} 段不会发',
+      video_other: '{{model}} 最多用 {{max}} 段视频，第 {{from}} 段不会发',
+      audio_one: '{{model}} 最多用 {{max}} 条音频，第 {{from}} 条不会发',
+      audio_other: '{{model}} 最多用 {{max}} 条音频，第 {{from}} 条不会发',
     },
     limitRest: {
       image: '{{model}} 最多用 {{max}} 张，其余 {{rest}} 张不会发',
-      video: '{{model}} 最多用 {{max}} 段视频，其余 {{rest}} 段不会发',
-      audio: '{{model}} 最多用 {{max}} 条音频，其余 {{rest}} 条不会发',
+      video_one: '{{model}} 最多用 {{max}} 段视频，其余 {{rest}} 段不会发',
+      video_other: '{{model}} 最多用 {{max}} 段视频，其余 {{rest}} 段不会发',
+      audio_one: '{{model}} 最多用 {{max}} 条音频，其余 {{rest}} 条不会发',
+      audio_other: '{{model}} 最多用 {{max}} 条音频，其余 {{rest}} 条不会发',
     },
     notUsedOne: {
       image: '{{model}} 用不上图，这张不会发',
@@ -591,13 +595,17 @@ export const enAssetLibrary = {
     switchedToItems_other: '{{count}} inputs added, switched to ',
     limitOne: {
       image: "{{model}} takes up to {{max}}; image {{from}} won't be sent",
-      video: "{{model}} takes up to {{max}} video(s); video {{from}} won't be sent",
-      audio: "{{model}} takes up to {{max}} audio clip(s); clip {{from}} won't be sent",
+      video_one: "{{model}} takes up to {{max}} video; video {{from}} won't be sent",
+      video_other: "{{model}} takes up to {{max}} videos; video {{from}} won't be sent",
+      audio_one: "{{model}} takes up to {{max}} audio clip; clip {{from}} won't be sent",
+      audio_other: "{{model}} takes up to {{max}} audio clips; clip {{from}} won't be sent",
     },
     limitRest: {
       image: "{{model}} takes up to {{max}}; the other {{rest}} won't be sent",
-      video: "{{model}} takes up to {{max}} video(s); the other {{rest}} won't be sent",
-      audio: "{{model}} takes up to {{max}} audio clip(s); the other {{rest}} won't be sent",
+      video_one: "{{model}} takes up to {{max}} video; the other {{rest}} won't be sent",
+      video_other: "{{model}} takes up to {{max}} videos; the other {{rest}} won't be sent",
+      audio_one: "{{model}} takes up to {{max}} audio clip; the other {{rest}} won't be sent",
+      audio_other: "{{model}} takes up to {{max}} audio clips; the other {{rest}} won't be sent",
     },
     notUsedOne: {
       image: "{{model}} can't use images; this one won't be sent",

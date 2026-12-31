@@ -34,7 +34,8 @@ export function notSentText(t: (key: string, values?: Record<string, unknown>) =
       const max = sent[kind]
       const rest = notSent[kind]
       if (!max) return t(rest === 1 ? keys.unused : keys.unusedMany, { model, count: rest })
-      return rest === 1 ? t(keys.one, { model, max, from: max + 1 }) : t(keys.rest, { model, max, rest })
+      // count = 收几件：句子里的名词跟着它分单复数。
+      return rest === 1 ? t(keys.one, { model, max, count: max, from: max + 1 }) : t(keys.rest, { model, max, count: max, rest })
     })
     .join(t('assetLibrary.refRow.sentenceJoin'))
 }
