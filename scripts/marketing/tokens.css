@@ -11,20 +11,41 @@
   --accent: #7db4ff;
   --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
 
-  --text-display: 80px; /* 只给首页第一句 */
-  --text-hero: 56px;
-  --text-h2: 32px;
-  --text-lead: 20px;
-  --text-body: 17px;
-  --text-caption: 14px;
-  --leading-tight: 1.12;
-  --leading-heading: 1.3;
+  /* 标题那一款字：换款、换粗细、换行距只改这一段（和 fonts.mjs 里切字那份清单）。片子、封面、软件字标是同一款。
+     大字 600，小一号的标题 700：宋体横画细，字一小就发虚。Fraunces Fallback：网页字没到之前用本机 Georgia 按它的字宽顶着，换字时不跳行。 */
+  --font-title: "Fraunces", "Fraunces Fallback", "Noto Serif SC", "Songti SC", "Microsoft YaHei", serif;
+  --weight-big: 600;
+  --weight-title: 700;
+  --leading-big: 1.18;
+  --leading-title: 1.35;
+  --tracking-title: 0;
+  /* 正文、按钮、表格：拉丁字母用 Inter，中文日文用电脑自带的黑体，不下载。 */
+  --font-text: "Inter", "Inter Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --font-code: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
   --leading-body: 1.75;
-  --leading-caption: 1.5;
+  --leading-tight: 1.5;
 
-  /* Inter Fallback：网页字没到之前用本机 Arial 按 Inter 的字宽顶着（styles.mjs），换字时不跳行。 */
-  --font-sans: "Inter", "Inter Fallback", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --size-display: 80px;
+  --size-hero: 56px;
+  --size-title: 32px;
+  --size-lead: 20px;
+  --size-body: 17px;
+  --size-caption: 14px;
+  --size-control: var(--size-body);
+
+  /* 字的每一步，名字里连字体、大小、粗细、行距一起定。页面里只许写 font: var(--type-…)，单写大小、粗细、行距、字距、字体都红。
+     前三步是标题那款字，只由下面 h1、h2、.t-display、.t-big、.t-title 用，页面样式里写不进去。 */
+  --type-display: var(--weight-big) var(--size-display) / var(--leading-big) var(--font-title); /* 首页第一句 */
+  --type-big: var(--weight-big) var(--size-hero) / var(--leading-big) var(--font-title); /* 每页第一句、整宽一段的大标题、算出来的总价 */
+  --type-title: var(--weight-title) var(--size-title) / var(--leading-title) var(--font-title); /* 一段的标题 */
+  --type-lead: 400 var(--size-lead) / var(--leading-body) var(--font-text); /* 大标题下面那句 */
+  --type-subtitle: 600 var(--size-lead) / 1.4 var(--font-text); /* 卡片标题、问答里的问题 */
+  --type-body: 400 var(--size-body) / var(--leading-body) var(--font-text);
+  --type-body-strong: 600 var(--size-body) / var(--leading-tight) var(--font-text);
+  --type-control: 600 var(--size-control) / var(--leading-tight) var(--font-text); /* 正文里的按钮和文字链 */
+  --type-caption: 400 var(--size-caption) / var(--leading-tight) var(--font-text); /* 说明、表格、顶栏、页脚 */
+  --type-caption-strong: 600 var(--size-caption) / var(--leading-tight) var(--font-text); /* 小标签、表头、顶栏按钮 */
+  --type-code: 400 var(--size-caption) / var(--leading-body) var(--font-code);
 
   --space-1: 4px;
   --space-2: 8px;
@@ -45,15 +66,40 @@
 
   color-scheme: dark;
 }
+/* 英文：字母有高有低，大字要细一档、收紧、行距近；正文行距也近。 */
+:root:lang(en) {
+  --weight-big: 500;
+  --weight-title: 600;
+  --leading-big: 1.06;
+  --leading-title: 1.2;
+  --tracking-title: -0.02em;
+  --leading-body: 1.6;
+}
+/* 日文：假名松，行距比中文再开一点。 */
 :root:lang(ja) {
-  --font-sans: "Inter", "Inter Fallback", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --font-title: "Fraunces", "Fraunces Fallback", "Noto Serif JP", "Noto Serif SC", "Hiragino Mincho ProN", "Yu Gothic", serif;
+  --font-text: "Inter", "Inter Fallback", "Hiragino Sans", "Yu Gothic", system-ui, sans-serif;
+  --leading-big: 1.22;
+  --leading-title: 1.4;
 }
 @media (max-width: 760px) {
   :root {
-    --text-display: 32px;
-    --text-hero: 32px;
-    --text-h2: 24px;
-    --text-lead: 18px;
+    --size-display: 44px;
+    --size-hero: 36px;
+    --size-title: 24px;
+    --size-lead: 18px;
+    --size-control: var(--size-caption);
     --gutter: 20px;
   }
+  :root:lang(en) { --size-display: 40px; --size-hero: 34px; }
+  :root:lang(ja) { --size-display: 36px; --size-hero: 32px; }
 }
+
+/* 标题那款字只从这里用出去。t-big、t-title 给不是 h1、h2 的大字（总价、模型的几个数），或比默认大一号的 h2。 */
+h1, .t-big { font: var(--type-big); letter-spacing: var(--tracking-title); }
+h2:where(:not(.t-big)), .t-title { font: var(--type-title); letter-spacing: var(--tracking-title); }
+.t-display { font: var(--type-display); }
+b, strong { font-weight: 600; }
+/* 字标和软件里同一个（src/design/identity.tsx 的 NomiWordmark）。它是一个标，不算一档字。 */
+.wordmark { font: 400 26px / 1 var(--font-title); letter-spacing: -0.02em; color: var(--fg-primary); }
+.wordmark i { font-style: normal; color: var(--accent); }

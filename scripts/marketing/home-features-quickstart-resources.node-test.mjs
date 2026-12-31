@@ -38,25 +38,17 @@ const PAGE_MATRIX = [
   { locale: 'en', file: 'marketing/en/quickstart.html', isHome: false, render: () => renderQuickstart('en', runtimeFacts) },
 ]
 
-const fontStylesheets = (html) => tagAttributes(html.replace(/<noscript>[\s\S]*?<\/noscript>/g, ''), 'link')
-  .filter((link) => link.rel === 'stylesheet' && link.href.startsWith('https://fonts.googleapis.com/css2'))
-
-// 每页一条字体请求（中文用系统字，只下英文和等宽），不挡首屏；
+// 字体全在自己网站上，一页两份拉丁字加这页标题用到的汉字，都用 swap；
 // 首页首屏最大的图是宣传片位的海报，<head> 预加载的就是它。
 test('zh-CN and en home, features and quickstart pages load their intended fonts and media', () => {
   for (const row of PAGE_MATRIX) {
     assert.ok(contentByLocale[row.locale], `locale ${row.locale} registered in catalog`)
     const html = row.render()
-    assert.equal(html.includes('media="print" onload="this.media=\'all\'"'), true, `${row.file}: the renderer emits async fonts`)
-
-    const fonts = fontStylesheets(html)
-    assert.equal(fonts.length, 1, `${row.file}: one font request`)
-    for (const font of fonts) {
-      assert.equal(font.media, 'print', `${row.file}: ${font.href} does not block first paint`)
-      assert.match(font.onload ?? '', /this\.media='all'/)
-      assert.ok(html.includes(`<noscript><link rel="stylesheet" href="${font.href.replaceAll('&', '&amp;')}" /></noscript>`), `${row.file}: no-JS twin for ${font.href}`)
-      assert.match(font.href, /display=swap/)
-    }
+    const fonts = tagAttributes(html, 'link').filter((link) => link.rel === 'preload' && link.as === 'font').map((link) => link.href)
+    const wanted = row.locale === 'en' ? ['fraunces', 'inter'] : ['fraunces', 'inter', 'serif-sc-600', 'serif-sc-700']
+    assert.deepEqual(fonts.map((href) => /^\/assets\/fonts\/([a-z0-9-]+)-[0-9a-f]{12}\.woff2$/.exec(href)?.[1]).sort(), wanted, `${row.file}: its own fonts only`)
+    for (const href of fonts) assert.ok(html.includes(`font-display: swap; src: url("${href}")`), `${row.file}: ${href} does not hide the text`)
+    assert.ok(!/fonts\.(googleapis|gstatic)\.com/.test(html), `${row.file}: no font from another server`)
     const face = html.match(/@font-face\s*\{[^}]+\}/g)?.find((rule) => rule.includes('"Inter Fallback"'))
     assert.ok(face?.includes('size-adjust:'), `${row.file}: the fallback font has metric overrides`)
     assert.match(html, /"?Inter"?, "Inter Fallback"/, `${row.file}: the fallback is in the font stack`)

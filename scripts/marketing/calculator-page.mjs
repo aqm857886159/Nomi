@@ -327,11 +327,11 @@ const calculatorCss = `
 .calc-summary { position: sticky; top: calc(var(--header-height) + var(--space-3)); gap: var(--space-3); }
 .calc-group { border: 0; margin: 0; padding: 0; min-width: 0; }
 .calc-group legend { padding: 0; }
-.calc-label, .calc-sub, .calc-line, .calc-music { font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--fg-secondary); }
+.calc-label, .calc-sub, .calc-line, .calc-music { font: var(--type-caption); color: var(--fg-secondary); }
 .calc-label { display: block; margin-bottom: var(--space-2); }
 .calc-chips, .calc-inline-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .calc-inline-row { gap: var(--space-3) var(--space-4); }
-.calc-chip, .calc-option, .calc-stepper { border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-canvas); color: var(--fg-primary); font-size: var(--text-caption); line-height: var(--leading-caption); }
+.calc-chip, .calc-option, .calc-stepper { border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-canvas); color: var(--fg-primary); font: var(--type-caption); }
 .calc-chip { padding: var(--space-2) var(--space-3); cursor: pointer; }
 .calc-chip:hover, .calc-option:hover { border-color: var(--accent); }
 .calc-chip.is-active, .calc-option.is-active { border-color: var(--accent); background: var(--accent-tint); }
@@ -345,7 +345,6 @@ const calculatorCss = `
 .calc-option-rate { flex: none; color: var(--fg-secondary); white-space: nowrap; }
 .calc-music { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; }
 .calc-music input { accent-color: var(--accent); }
-.calc-total { font-size: var(--text-hero); font-weight: 600; line-height: var(--leading-tight); letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
 .calc-summary > .calc-total { color: var(--fg-primary); }
 .calc-lines { padding-top: var(--space-3); border-top: 1px solid var(--border-subtle); display: grid; gap: var(--space-2); }
 .calc-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }

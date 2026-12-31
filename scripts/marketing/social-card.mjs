@@ -3,6 +3,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { siteTokensCss } from '../lib/siteStyleRules.mjs'
 import { contentByLocale, homeShot } from './content.mjs'
+import { WORDMARK } from './shell.mjs'
 
 // 分享卡（1200×630，og:image / twitter:image 用）：和首页首屏同一句大标题、同一句小字、同一张画面，用同一份底子。
 // 首页改主句或换首屏画面，重新跑 scripts/render-marketing-social-previews.mjs 即可。
@@ -20,21 +21,20 @@ export function renderSocialCard(locale) {
   return `<!doctype html>
 <html lang="${escape(content.htmlLang)}">
 <head><meta charset="utf-8" />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=block" />
 <style>
 ${siteTokensCss()}
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
-body { background: var(--bg-canvas); color: var(--fg-primary); font-family: var(--font-sans); }
+body { background: var(--bg-canvas); color: var(--fg-primary); font: var(--type-body); }
 main { display: flex; flex-direction: column; height: 100%; padding: var(--space-5) var(--space-6) 0; }
-.brand { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-lead); font-weight: 600; }
+.brand { display: flex; align-items: center; gap: var(--space-2); }
 .brand img { width: var(--space-5); height: var(--space-5); }
-h1 { margin: var(--space-4) 0 0; font-size: var(--text-hero); font-weight: 600; line-height: var(--leading-tight); letter-spacing: -0.02em; }
-p { margin: var(--space-3) 0 var(--space-5); color: var(--fg-secondary); font-size: var(--text-lead); line-height: var(--leading-body); }
+h1 { margin: var(--space-4) 0 0; }
+p { margin: var(--space-3) 0 var(--space-5); color: var(--fg-secondary); font: var(--type-lead); }
 .shot { flex: 1; min-height: 0; border: 1px solid var(--border-subtle); border-bottom: 0; border-radius: var(--radius-card) var(--radius-card) 0 0; background: url("${picture}") top center / cover; }
 </style></head>
 <body><main>
-  <div class="brand"><img src="${logo}" alt="" />Nomi</div>
+  <div class="brand"><img src="${logo}" alt="" /><span class="wordmark">${WORDMARK}</span></div>
   <h1>${content.hero.titleLines.map(escape).join(locale === 'en' ? '<br />' : '')}</h1>
   <p>${escape(content.hero.lede)}</p>
   <div class="shot"></div>

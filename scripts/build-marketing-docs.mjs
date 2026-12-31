@@ -25,6 +25,7 @@ import {
   missingPagefindReferences,
   normalizeBundlerHashes,
 } from './marketing/docs-site.mjs'
+import { fontTags } from './marketing/fonts.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const docsProject = path.join(root, 'marketing-docs')
@@ -35,9 +36,10 @@ function run(args, options = {}) {
   if (result.status !== 0) throw new Error(`pnpm ${args.join(' ')} 失败（退出码 ${result.status}）`)
 }
 
-/** 依赖按 marketing-docs 自己的 lockfile 装（冻结，不改 lockfile）；已装好就跳过。 */
+/** 依赖按 marketing-docs 自己的 lockfile 装（冻结，不改 lockfile）；一样不少就跳过。 */
 function ensureDependencies() {
-  if (fs.existsSync(path.join(docsProject, 'node_modules', 'astro'))) return
+  const { dependencies } = JSON.parse(fs.readFileSync(path.join(docsProject, 'package.json'), 'utf8'))
+  if (Object.keys(dependencies).every((name) => fs.existsSync(path.join(docsProject, 'node_modules', name)))) return
   run(['--dir', 'marketing-docs', 'install', '--frozen-lockfile', '--ignore-scripts'])
 }
 
@@ -48,12 +50,15 @@ function walk(directory, base = directory) {
   })
 }
 
+/** 字体和主站同一处来（fonts.mjs），按这一页的标题现切；排在页面自己的样式前面。 */
+const withFonts = (html) => html.replace('</title>', () => `</title>\n${fontTags(html)}\n`)
+
 /** Astro 产物目录 → 应该落进 marketing/ 的文件：{ 相对 marketing/ 的路径 → Buffer | string }。 */
 export function collectOutputs(distDir) {
   const outputs = new Map()
   for (const relativePath of walk(distDir)) {
     const buffer = fs.readFileSync(path.join(distDir, relativePath))
-    if (isDocsHtml(relativePath)) outputs.set(relativePath, cleanInternalLinks(buffer.toString('utf8').replaceAll('\r\n', '\n')))
+    if (isDocsHtml(relativePath)) outputs.set(relativePath, withFonts(cleanInternalLinks(buffer.toString('utf8').replaceAll('\r\n', '\n'))))
     else if (DOCS_ASSET_DIRS.some((dir) => relativePath.startsWith(`${dir}/`))) outputs.set(relativePath, buffer)
   }
   if (![...outputs.keys()].some(isDocsHtml)) throw new Error('Astro 没有产出任何教程页（docs.html）——检查 marketing-docs/src/content/docs')

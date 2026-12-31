@@ -7,8 +7,7 @@
 // 换行规则救不了；别的标签写进去门岗直接红（「全部写进白名单」这条路走不通）。条目必须带理由，指不到当前违例的也判红；
 // 条数只减不增（比 merge-base 上那份多就红）：有人在 td 上覆盖掉 text-wrap 再把整片表格写进来，也过不去。
 //
-// 外部请求（Google 字体等）一律拦掉：页面用本机后备字，后备字已按网页字的字宽缩放（styles.mjs 的 size-adjust），
-// 这样网络好坏不会影响测量，本机字体差异仍可能改变断行。
+// 外部请求一律拦掉；网页字体在自己网站上（fonts.mjs），量的就是读者看到的断行。中文正文用本机黑体，换一台机器仍可能改变断行。
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'

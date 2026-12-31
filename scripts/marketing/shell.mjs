@@ -1,9 +1,10 @@
 // 官网所有页面共用的外壳：<head> 里的 SEO 元数据、字体、顶栏、页脚、下载弹窗与页面脚本。
 // 首页、快速上手和三个库、功能介绍都从这里出壳——顶栏只有这一份（2026-09-28 之前首页与快速上手各拼一遍）。
-// 样子全在 styles.mjs，数全在 tokens.css（用户 2026-12-31 点头的底子）：只有暗色一套，字只有一种黑体。
+// 样子全在 styles.mjs，数全在 tokens.css（用户 2026-12-31 点头的底子）：只有暗色一套。字体从 fonts.mjs 来：标题一款宋体，正文一款黑体。
 import { homepageClientJs } from './client.mjs'
 import { contentByLocale } from './content.mjs'
 import { downloadUrls } from './downloads.mjs'
+import { fontTags } from './fonts.mjs'
 import { renderCopyButton } from './library/common.mjs'
 import { NAV_ITEMS, localizedPath, localizedRoutes } from './routes.mjs'
 import { baseCss } from './styles.mjs'
@@ -81,7 +82,9 @@ ${alternates}
 }
 
 const siteIcon = '<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />'
-const wordmark = (locale) => `<a class="wordmark" data-board="topbar.wordmark" href="${escapeAttr(localizedPath(locale, '/'))}">Nomi</a>`
+/** 字标：和软件里一样，中间那个 m 是蓝的。 */
+export const WORDMARK = 'No<i>m</i>i'
+const wordmark = (locale) => `<a class="wordmark" data-board="topbar.wordmark" href="${escapeAttr(localizedPath(locale, '/'))}">${WORDMARK}</a>`
 
 // 任意深度的失效链接都返回同一份 HTML。两种语言同时可用，不加载页面脚本或下载弹窗。
 export function renderNotFound() {
@@ -94,6 +97,12 @@ export function renderNotFound() {
     </div>
   </div>
 </section>`
+  const body = `<header class="site-header"><div class="nav wrap">${wordmark('zh-CN')}</div></header>
+<main>
+<section class="page-hero"><div class="wrap"><h1>404</h1></div></section>
+${links('zh-CN', '找不到这个页面', '返回首页')}
+${links('en', 'Page not found', 'Back to home')}
+</main>`
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -102,15 +111,11 @@ export function renderNotFound() {
 <meta name="robots" content="noindex" />
 <title>404 · 找不到页面 · Page not found · Nomi</title>
 ${siteIcon}
+${fontTags(`<html lang="zh-CN">${body}`)}
 <style>${baseCss}</style>
 </head>
 <body>
-<header class="site-header"><div class="nav wrap">${wordmark('zh-CN')}</div></header>
-<main>
-<section class="page-hero"><div class="wrap"><h1>404</h1></div></section>
-${links('zh-CN', '找不到这个页面', '返回首页')}
-${links('en', 'Page not found', 'Back to home')}
-</main>
+${body}
 </body>
 </html>
 `
@@ -156,7 +161,7 @@ function renderFooter(content, shared, locale, alternateHref, pageKey) {
   const communityHref = pageKey === 'home' ? '#community' : `${localizedPath(locale, '/')}#community`
   return `<footer class="footer">
   <div class="wrap">
-    <span class="wordmark">Nomi</span>
+    <span class="wordmark">${WORDMARK}</span>
     <nav class="footer-links" aria-label="${escapeAttr(content.footer.sitemapLabel)}">
       ${libraries}
       <a href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(content.footer.pricing)}</a>
@@ -221,12 +226,6 @@ function renderNoScriptDownload(content) {
 // Tripo 联盟计划（走 impact.com）的站点归属验证：它抓首页 <head> 找这一行，原样照抄、不能改写法。
 const IMPACT_SITE_VERIFICATION = `<meta name='impact-site-verification' value='0000cd66-6785-40fa-969f-40fb56143c8d'>`
 
-// 网页字只有一条请求（正文与标题都是 Inter，代码是 JetBrains Mono；中文日文用系统黑体，不下载）。
-// 不挡首屏：media=print 先下、加载完换成 all；不开脚本的人由 <noscript> 里同一个地址照常加载。
-const FONTS = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400&display=swap'
-const fontLinks = `<link rel="stylesheet" href="${escapeAttr(FONTS)}" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="${escapeAttr(FONTS)}" /></noscript>`
-
 /** 问答清单：全站的常见问题（问答页、首页、模型页、对比页、算钱页、快速上手）都从这里出。答案里要放链接的传 `aHtml`。 */
 export function renderFaqList(items) {
   return `<div class="faq">${items.map((item) => `<details${item.id ? ` id="${escapeAttr(item.id)}"` : ''}><summary>${escapeText(item.q)}</summary><p>${item.aHtml ?? escapeText(item.a)}</p></details>`).join('\n')}</div>`
@@ -283,9 +282,7 @@ ${renderNoScriptDownload(content)}
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 ${renderMetadata(metadata)}
 ${home ? `${IMPACT_SITE_VERIFICATION}\n` : ''}${siteIcon}
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />\n` : ''}${fontLinks}
+${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />\n` : ''}${fontTags(`<html lang="${content.htmlLang}">${body}`)}
 <style>${css}</style>${extraHead ? `\n${extraHead}` : ''}
 </head>
 <body class="page-${pageKey}">

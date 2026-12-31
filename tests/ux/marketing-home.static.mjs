@@ -83,20 +83,17 @@ const files = [
 expect(/<html lang="zh-CN">/.test(zh), 'Chinese lang is static')
 expect(/<html lang="en">/.test(en), 'English lang is static')
 // 大标题只有中文那句是用户点过头的（2026-12-29 首页第一版），改它要先问。
-expect(/<h1><span class="title-line">成为 AI 广告界<\/span><span class="title-line">最牛逼的画布<\/span><\/h1>/.test(zh), 'Chinese headline is the approved one')
-expect((en.match(/<h1><span class="title-line">/g) || []).length === 1, 'English headline renders')
+expect(/<h1 class="t-display"><span class="title-line">成为 AI 广告界<\/span><span class="title-line">最牛逼的画布<\/span><\/h1>/.test(zh), 'Chinese headline is the approved one')
+expect((en.match(/<h1 class="t-display"><span class="title-line">/g) || []).length === 1, 'English headline renders')
 const retiredSlogans = ['模型按原价', '按原价', '供应商原价', 'Models at their real price', 'at their real price', 'no markup', 'No markup', '0 抽成', '把 AI 视频的成本', 'Bring the cost of AI video', "provider’s price"]
 for (const slogan of retiredSlogans) expect(!zh.includes(slogan) && !en.includes(slogan), `retired slogan stays gone: ${slogan}`)
 
 for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
-  // 字体：一条请求，不挡首屏，不开脚本的人由 <noscript> 拿到同一个地址。
-  const fontStyles = (markup) => tagAttributes(markup, 'link').filter((link) =>
-    link.rel === 'stylesheet' && link.href.startsWith('https://fonts.googleapis.com/css2?'))
-  const noScripts = [...html.matchAll(/<noscript>(<link [^>]+>)<\/noscript>/g)].map((match) => match[1])
-  const fallbacks = noScripts.flatMap(fontStyles)
-  const styles = fontStyles(noScripts.reduce((markup, noScript) => markup.replace(noScript, ''), html))
-  expect(styles.length === 1 && styles.every((style) => style.media === 'print' && style.onload?.includes("this.media='all'")), 'screen rendering can proceed while the font stylesheet loads')
-  expect(fallbacks.map((style) => style.href).join() === styles.map((style) => style.href).join() && fallbacks.every((style) => !style.media), 'no-JS visitors receive the same font stylesheet')
+  // 字体全在自己网站上：不向别人要，字没到之前先显示本机字。
+  expect(!/fonts\.(googleapis|gstatic)\.com/.test(html), 'no font comes from another server')
+  const fonts = tagAttributes(html, 'link').filter((link) => link.rel === 'preload' && link.as === 'font')
+  expect(fonts.length >= 2 && fonts.every((font) => fs.existsSync(path.join(root, 'marketing', font.href))), 'every font the page asks for is on the site')
+  expect((html.match(/@font-face [^}]+src: url/g) || []).every((rule) => rule.includes('font-display: swap')), 'text shows before the fonts arrive')
 
   const order = ['film', 'films-title', 'step-script', 'step-storyboard', 'step-reference', 'step-layer', 'step-sound', 'step-formats', 'price', 'questions', 'community', 'download']
   for (const section of order) expect(html.includes(`id="${section}"`), `${section} section exists in both locales`)

@@ -1,5 +1,5 @@
 // 官网底子的两把尺子（check-site-layout.mjs 用）：
-//   1. 样式里只许写名字：字号、行高、颜色、圆角、间距、宽度的数只活在 scripts/marketing/tokens.css。
+//   1. 样式里只许写名字：字、颜色、圆角、间距、宽度的数只活在 scripts/marketing/tokens.css。字只有一种写法：font: var(--type-…)，大小、粗细、行距、字距、字体一个都不许单写。
 //      扫的是构建产物里真正发给浏览器的 <style> 和 style=、svg 属性，不扫生成器源码（CSS 散在十来个模块里，`#add` 这种锚点会误报）。
 //   2. 整页量一遍：1440 宽时字号 ≤6 种、主内容左边线 ≤2 条、右边线 1 条、居中的字落在页面正中、整宽画面上面那段字居中、同一行卡片标题齐平、大标题不带句号；390 宽没有吸住不放的目录、开头的图不超过半屏、一问一答的短说明不从一截中间折、整宽画面上面的字不是有的居中有的靠左。
 //      左右摇（390 横向溢出）由 check-site-orphan-lines.mjs 逐页量，不在这里写第二遍。
@@ -17,6 +17,11 @@ export const MAX_LEFT_EDGES = 2
 export const MAX_RIGHT_EDGES = 1
 export const EDGE_TOLERANCE_PX = 4
 export const CARD_TITLE_TOLERANCE_PX = 2
+
+/** 字的写法：正文这几步随便用；标题那三步只由 tokens.css 自己给 h1、h2、.t-display、.t-big、.t-title。 */
+const TEXT_STEP = /^var\(--type-(?:lead|subtitle|body|body-strong|control|caption|caption-strong|code)\)$/
+const TITLE_STEPS = /--type-(?:display|big|title)\b|--font-title\b/
+const TYPE_PARTS = { 'font-size': '字号', 'line-height': '行高', 'font-weight': '粗细', 'letter-spacing': '字距', 'font-family': '字体' }
 
 const NAMED = /^(?:inherit|initial|unset|revert|normal|none|auto|0|transparent|currentcolor)$/i
 const RAW_COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(|(?<![\w-])(?:white|black|gr[ae]y|silver|red|blue|green|yellow|orange|purple|pink|gold|navy|teal|beige|ivory)(?![\w-])/i
@@ -36,9 +41,8 @@ export function rawValueKind(prop, value) {
   const text = value.trim()
   if (name === 'src' || name === 'content' || name === 'unicode-range' || NAMED.test(text)) return ''
   if (RAW_COLOR.test(text.replace(/url\([^)]*\)/g, '').replace(/"[^"]*"|'[^']*'/g, ''))) return '颜色'
-  if (name === 'font-size') return /^var\(--(?:text|sl-text)-[\w-]+\)$/.test(text) ? '' : '字号'
-  if (name === 'font') return '字号'
-  if (name === 'line-height') return /^var\(--leading-[\w-]+\)$/.test(text) || text === '1' ? '' : '行高'
+  if (name === 'font') return TITLE_STEPS.test(text) ? '标题那款字用错地方' : TEXT_STEP.test(text) ? '' : '字没用名字'
+  if (name in TYPE_PARTS) return TYPE_PARTS[name]
   if (/radius$/.test(name)) return text.split(/[\s/]+/).every((part) => /^(?:var\(--radius-[\w-]+\)|0|50%|inherit)$/.test(part)) ? '' : '圆角'
   if (SPACING.test(name)) return rawLengths(text).length ? '间距' : ''
   if (WIDTH.test(name)) return rawLengths(text.replace(/\b100(?:vw|vh|svh|dvh)\b/g, '')).length ? '宽度' : ''
@@ -96,7 +100,8 @@ export function probeFoundation({ edges = true, phone = false } = {}) {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const el = node.parentElement
-    if (!node.textContent.trim() || !el || el.closest('script,style,noscript,template') || !shown(el)) continue
+    // 字标是一个标，不是一档字。
+    if (!node.textContent.trim() || !el || el.closest('script,style,noscript,template,.wordmark') || !shown(el)) continue
     const box = el.getBoundingClientRect()
     if (box.width <= 1 || box.height <= 1 || box.bottom < 0) continue
     let size = Number.parseFloat(getComputedStyle(el).fontSize)
@@ -104,6 +109,21 @@ export function probeFoundation({ edges = true, phone = false } = {}) {
     if (svg && el.getScreenCTM) size = Math.round(size * el.getScreenCTM().a)
     size = Math.round(size * 10) / 10
     if (!sizes.has(size)) sizes.set(size, `${label(el)}「${node.textContent.trim().slice(0, 16)}」`)
+  }
+
+  // 标题用标题那款字，别处不用；标题里夹的小字（日期、标签）不许带着标题的字距。
+  const face = (value) => value.split(',')[0].replace(/["']/g, '').trim()
+  const titleFace = face(getComputedStyle(document.documentElement).getPropertyValue('--font-title'))
+  const wrongFace = []
+  if (titleFace) for (const el of document.querySelectorAll('body *')) {
+    if (el.closest('svg,script,style,noscript,template,.wordmark') || ![...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim()) || !shown(el)) continue
+    const style = getComputedStyle(el)
+    const titled = face(style.fontFamily) === titleFace
+    // 标题里另起一档的小字（中文名旁边的英文名）是说明，不是标题；目录（nav）的头也不是。
+    const title = el.closest('nav') ? null : el.closest('h1,h2,.t-big,.t-title')
+    const aside = title && title !== el && Number.parseFloat(style.fontSize) < Number.parseFloat(getComputedStyle(title).fontSize)
+    if (titled !== Boolean(title && !aside)) wrongFace.push({ el: label(el), text: el.textContent.trim().slice(0, 20), titled })
+    else if (!titled && Number.parseFloat(style.letterSpacing)) wrongFace.push({ el: label(el), text: el.textContent.trim().slice(0, 20), spaced: true })
   }
 
   // 边线：从 main 往下走。占满整屏的往里走；带框、带底、图和表是一块；字块、列表和单个按钮只算左边；一行几块只算这一行的外框，
@@ -228,7 +248,7 @@ export function probeFoundation({ edges = true, phone = false } = {}) {
     }
   }
 
-  return { sizes: [...sizes].map(([size, where]) => ({ size, where })).sort((a, b) => a.size - b.size), left, right, center, middle: vw / 2, overPicture, stops, titles, stuck, tallHero, splitTurns }
+  return { sizes: [...sizes].map(([size, where]) => ({ size, where })).sort((a, b) => a.size - b.size), left, right, center, middle: vw / 2, wrongFace, overPicture, stops, titles, stuck, tallHero, splitTurns }
 }
 
 /** 把相差不超过容差的边归成一条线：返回 [{ at, el, count }]。 */
@@ -254,6 +274,7 @@ export function foundationProblems(page, probe, { phone = false } = {}) {
     return problems
   }
   if (probe.sizes.length > MAX_FONT_SIZES) problems.push(`${page}：字号 ${probe.sizes.length} 种（最多 ${MAX_FONT_SIZES}）：${probe.sizes.map(({ size, where }) => `${size}px ${where}`).join('、')}`)
+  for (const { el, text, titled, spaced } of probe.wrongFace) problems.push(`${page}：${el}「${text}」${spaced ? '带着标题的字距' : titled ? '用了标题那款字，它不是标题' : '是标题，却没用标题那款字'}（标题用 h1、h2 或 t-big、t-title，别处不用）`)
   const lefts = distinctEdges(probe.left)
   const rights = distinctEdges(probe.right)
   const list = (lines) => lines.map(({ at, el, count }) => `${at}px ×${count} ${el}`).join('、')

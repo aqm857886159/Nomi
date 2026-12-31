@@ -6,6 +6,7 @@ import { skillPageCss } from './styles.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { fontTags } from '../fonts.mjs'
 import { escapeAttr, escapeText } from '../shell.mjs'
 import { copyFor } from './common.mjs'
 import { renderMarkdown } from './markdown.mjs'
@@ -395,18 +396,7 @@ export function renderReferenceSubpage(item, ref, refs, runtimeFacts, missingCol
   const parentPath = `/skills/${item.name}`
   const readerHash = refs.length > 1 ? `${parentPath}#${ref.refId}` : `${parentPath}#skill-refs`
   const canonical = `${runtimeFacts.siteUrl}${ref.subpageUrl}`
-  return `<!doctype html>
-<html lang="${escapeAttr(ref.lang)}">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="robots" content="noindex,follow" />
-<title>${escapeText(ref.title)} · ${escapeText(parentTitle)}｜Nomi</title>
-<link rel="canonical" href="${escapeAttr(canonical)}" />
-<style>${skillPageCss()}</style>
-</head>
-<body>
-<main id="main" class="page-hero">
+  const main = `<main id="main" class="page-hero">
   <div class="wrap reading">
     <nav class="toc"><ul>
       <li><a href="${escapeAttr(parentPath)}">返回「${escapeText(parentTitle)}」</a></li>
@@ -417,7 +407,20 @@ export function renderReferenceSubpage(item, ref, refs, runtimeFacts, missingCol
       <article class="prose ref-doc-body ref-pane-body" data-ref-id="${escapeAttr(ref.refId)}" data-ref-lang="${escapeAttr(ref.lang)}" data-ref-title="${escapeAttr(ref.title)}">${html}</article>
     </div>
   </div>
-</main>
+</main>`
+  return `<!doctype html>
+<html lang="${escapeAttr(ref.lang)}">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,follow" />
+<title>${escapeText(ref.title)} · ${escapeText(parentTitle)}｜Nomi</title>
+<link rel="canonical" href="${escapeAttr(canonical)}" />
+${fontTags(`<html lang="${escapeAttr(ref.lang)}">${main}`)}
+<style>${skillPageCss()}</style>
+</head>
+<body>
+${main}
 </body>
 </html>
 `
@@ -444,20 +447,22 @@ export function skillReferenceOutputs(siteData, runtimeFacts, missingCollector =
  * 地址栏同步为 #资料-<编号>（刷新、转发直达同一份）；无脚本时普通跳转打开独立小页。
  */
 export const SKILL_REF_READER_JS = `(() => {
-  const fetchSubpage = async (url) => {
+  // 拉一份资料的正文；它标题用到的字在它自己那页里，一起带过来。
+  const fetchArticle = async (url) => {
     let res = await fetch(url);
     if (!res.ok && !url.endsWith('.html')) res = await fetch(url + '.html');
-    return res.ok ? res.text() : '';
+    if (!res.ok) return null;
+    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+    const article = doc.querySelector('.ref-doc-body');
+    if (article) document.head.append(doc.querySelector('style[data-fonts]'));
+    return article;
   };
 
   const single = document.querySelector('[data-ref-single]');
   if (single) {
     const body = single.querySelector('[data-ref-autoload-url]');
     if (body) {
-      fetchSubpage(body.dataset.refAutoloadUrl).then((text) => {
-        if (!text) return;
-        const doc = new DOMParser().parseFromString(text, 'text/html');
-        const article = doc.querySelector('.ref-doc-body');
+      fetchArticle(body.dataset.refAutoloadUrl).then((article) => {
         if (!article) return;
         body.innerHTML = article.innerHTML;
         const lang = article.dataset.refLang;
@@ -516,10 +521,7 @@ export const SKILL_REF_READER_JS = `(() => {
     if (!entry) {
       bodyEl.setAttribute('aria-busy', 'true');
       try {
-        const text = await fetchSubpage(url);
-        if (!text) { if (interactive) location.href = url; return; }
-        const doc = new DOMParser().parseFromString(text, 'text/html');
-        const article = doc.querySelector('.ref-doc-body');
+        const article = await fetchArticle(url);
         if (!article) { if (interactive) location.href = url; return; }
         entry = { html: article.innerHTML, lang: article.dataset.refLang || link.dataset.refLang || 'en' };
         cache.set(refId, entry);

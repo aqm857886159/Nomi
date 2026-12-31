@@ -31,29 +31,29 @@
   --sl-color-hairline-light: var(--border-subtle);
   --sl-color-hairline-shade: var(--border-subtle);
 
-  --sl-font: var(--font-sans);
-  --sl-font-mono: var(--font-mono);
+  --sl-font: var(--font-text);
+  --sl-font-mono: var(--font-code);
 
-  /* 字号：全部落到底子的六档里 */
-  --sl-text-2xs: var(--text-caption);
-  --sl-text-xs: var(--text-caption);
-  --sl-text-sm: var(--text-caption);
-  --sl-text-base: var(--text-body);
-  --sl-text-lg: var(--text-body);
-  --sl-text-xl: var(--text-lead);
-  --sl-text-2xl: var(--text-lead);
-  --sl-text-3xl: var(--text-h2);
-  --sl-text-4xl: var(--text-h2);
-  --sl-text-5xl: var(--text-hero);
-  --sl-text-6xl: var(--text-hero);
-  --sl-text-h1: var(--text-hero);
-  --sl-text-h2: var(--text-h2);
-  --sl-text-h3: var(--text-lead);
-  --sl-text-h4: var(--text-body);
-  --sl-text-h5: var(--text-body);
-  --sl-text-h6: var(--text-caption);
+  /* 大小：全部落到底子的六档里 */
+  --sl-text-2xs: var(--size-caption);
+  --sl-text-xs: var(--size-caption);
+  --sl-text-sm: var(--size-caption);
+  --sl-text-base: var(--size-body);
+  --sl-text-lg: var(--size-body);
+  --sl-text-xl: var(--size-lead);
+  --sl-text-2xl: var(--size-lead);
+  --sl-text-3xl: var(--size-title);
+  --sl-text-4xl: var(--size-title);
+  --sl-text-5xl: var(--size-hero);
+  --sl-text-6xl: var(--size-hero);
+  --sl-text-h1: var(--size-hero);
+  --sl-text-h2: var(--size-title);
+  --sl-text-h3: var(--size-lead);
+  --sl-text-h4: var(--size-body);
+  --sl-text-h5: var(--size-body);
+  --sl-text-h6: var(--size-caption);
   --sl-line-height: var(--leading-body);
-  --sl-line-height-headings: var(--leading-heading);
+  --sl-line-height-headings: var(--leading-title);
 
   --sl-content-width: var(--track-prose);
   --sl-sidebar-width: var(--rail-toc);
@@ -68,7 +68,7 @@
    标题单独成块，balance 才作用在它自己身上（换行规则仍只有上面根上那一条）。 */
 .pagination-links .link-title {
   display: block;
-  font-size: var(--text-lead);
+  font: var(--type-subtitle);
 }
 
 /* 只有暗色一套，藏掉日夜开关 */
@@ -78,12 +78,32 @@ starlight-theme-select {
 
 .sl-markdown-content :is(h1, h2, h3, h4),
 h1#_top {
-  font-weight: 700;
-  letter-spacing: -0.02em;
   color: var(--fg-primary);
 }
-h1#_top {
-  line-height: var(--leading-tight);
+/* 框架自带的几处行距也收进来：正文、左侧栏、右侧目录、搜索框。目录的头不是标题，是一行小标签。 */
+body {
+  font: var(--type-body);
+}
+.sidebar-content,
+.sidebar-content a,
+starlight-toc a,
+mobile-starlight-toc :is(a, summary),
+site-search button {
+  font: var(--type-caption);
+}
+.sidebar-content a[aria-current='page'],
+starlight-toc h2 {
+  font: var(--type-caption-strong);
+  letter-spacing: normal;
+}
+.sidebar-content .large {
+  font: var(--type-body-strong);
+}
+.sl-markdown-content h3 {
+  font: var(--type-subtitle);
+}
+.sl-markdown-content h4 {
+  font: var(--type-body-strong);
 }
 
 /* 顶栏：和主站同一个字标、同一档字 */
@@ -94,26 +114,20 @@ h1#_top {
   text-decoration: none;
   color: var(--fg-primary);
 }
-.nomi-brand .wordmark {
-  font-weight: 700;
-  font-size: var(--text-lead);
-  letter-spacing: -0.02em;
-  line-height: 1;
-}
 .nomi-brand .docs-tag {
-  font-size: var(--text-caption);
+  font: var(--type-caption);
   color: var(--fg-secondary);
 }
 .nomi-nav {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
-  font-size: var(--text-caption);
+  font: var(--type-caption);
 }
 .nomi-nav a,
 .nomi-locale {
   color: var(--fg-secondary);
-  font-size: var(--text-caption);
+  font: var(--type-caption);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -122,7 +136,7 @@ h1#_top {
   color: var(--accent);
 }
 .nomi-nav a.nomi-download {
-  font-weight: 600;
+  font: var(--type-caption-strong);
   color: var(--fg-primary);
 }
 @media (max-width: 49.99rem) {
@@ -131,7 +145,7 @@ h1#_top {
     padding-block: var(--space-2);
   }
   .nomi-nav a {
-    font-size: var(--text-body);
+    font: var(--type-body);
     padding-block: var(--space-1);
   }
   /* 菜单底部：语言入口别跟着左边那一列链接拉成长条。 */
@@ -162,7 +176,7 @@ h1#_top {
 }
 .sl-markdown-content figcaption {
   margin-top: var(--space-2);
-  font-size: var(--text-caption);
+  font: var(--type-caption);
   color: var(--fg-secondary);
 }
 
@@ -177,7 +191,7 @@ h1#_top {
   background: var(--bg-surface);
 }
 .starlight-aside__title {
-  font-size: var(--text-body);
+  font: var(--type-body);
 }
 .card {
   background: var(--bg-surface);

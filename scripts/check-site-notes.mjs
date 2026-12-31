@@ -6,7 +6,7 @@
 //   1. 条数：全站每一页（文档站除外）里 <p class="note"> 的条数必须等于基线（基线只登记有说明小字的页面，没登记的页面是 0）（多了红：新增一句要同时删一句；少了也红：把基线降下来，棘轮才会收紧）；
 //   2. 类名：每一页里不许出现 *-note / *-hint / *-tip / *-caption 这类「手写小字」类名（locale-hint 是浮层按钮，不是说明句，单列豁免）；
 //   3. 源头：生成器源码里 `class="note"` 只能出现在 note.mjs，样式 `.note {` 在 scripts/marketing 里只许定义一次；
-//   4. 真实排版：每一页在 1440 宽下，没有一个字小于底子里最小的一档（tokens.css 的 --text-caption）。换个新类名、写得再短也绕不过。
+//   4. 真实排版：每一页在 1440 宽下，没有一个字小于底子里最小的一档（tokens.css 的 --size-caption）。换个新类名、写得再短也绕不过。
 // 基线本身只减不增：不得高于 merge-base 上那份，新登记的页面条数只能是 0（首发除外）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -24,7 +24,7 @@ export const NOTE_BASELINE_FILE = 'scripts/marketing/note-baseline.json'
 export const DENIED_CLASS = /(?:^|-)(?:note|notes|hint|tip|caption|foot|footnote|fine|disclaimer)$/
 export const CLASS_EXEMPT = new Set(['note', 'locale-hint'])
 /** 全站最小的字：只认 tokens.css 那一档，这里不写第二个数。 */
-export const SMALLEST_TEXT_PX = Number(/--text-caption:\s*(\d+)px/.exec(siteTokensCss())[1])
+export const SMALLEST_TEXT_PX = Number(/--size-caption:\s*(\d+)px/.exec(siteTokensCss())[1])
 
 export const loadBaseline = (root = defaultRoot) => JSON.parse(fs.readFileSync(path.join(root, NOTE_BASELINE_FILE), 'utf8')).pages
 

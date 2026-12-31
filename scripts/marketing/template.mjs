@@ -22,7 +22,8 @@ const pagePath = (pageKey, locale) => (pageKey === 'home' ? contentByLocale[loca
 const siteFileExists = siteMediaExists
 
 // 标题的手动分行用块级 span、不用 <br>：Chromium 对带强制断行的块不做 text-wrap: balance，每行各自成块才各自平衡。
-const lines = (parts) => parts.map((part) => `<span class="title-line">${escapeText(part)}</span>`).join('')
+// 行尾的逗号挂在行外（.hang），这一行的字才真的落在正中。
+const lines = (parts) => parts.map((part) => `<span class="title-line">${escapeText(part).replace(/[，、]$/, '<span class="hang">$&</span>')}</span>`).join('')
 
 const shotImg = (shot, alt, { eager = false } = {}) => `<img src="${escapeAttr(shot.src)}" alt="${escapeAttr(alt)}" width="${shot.width}" height="${shot.height}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async" />`
 
@@ -51,7 +52,7 @@ function renderHero(content, shared, locale, poster, filmSrc, fileExists) {
   const frame = renderFilmFrame({ poster, alt: hero.posterAlt, loopSrc, filmSrc: shared.promoFilm[locale], ariaLabel: hero.play, eager: true, fileExists })
   return `<section class="page-hero home-hero centered" id="top">
   <div class="wrap">
-    <h1>${lines(hero.titleLines)}</h1>
+    <h1 class="t-display">${lines(hero.titleLines)}</h1>
     ${renderTurns(hero.lede, 'lede')}
     <div class="actions">
       <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>${filmSrc ? `\n      ${renderWatchFilmLink({ filmSrc, label: hero.play })}` : ''}
@@ -102,7 +103,7 @@ function renderSteps(content, locale) {
     const copy = step.film ? (FILMS[step.film].copy[locale] ?? FILMS[step.film].copy.en) : null
     const title = copy ? titleTurns(copy.title) : lines(flow.titleLines)
     const text = `<p class="eyebrow">${escapeText(content.stepLabels[step.id])}</p>
-      <h2 id="step-${step.id}-title">${title}</h2>
+      <h2${step.wide ? ' class="t-big"' : ''} id="step-${step.id}-title">${title}</h2>
       ${renderTurns(copy ? copy.body : flow.body)}
       <div class="actions">${copy
         ? textLink(`/features#${step.feature}`, copy.watch)
@@ -110,7 +111,7 @@ function renderSteps(content, locale) {
     const figure = copy
       ? `<figure class="shot">${shotImg(homeShot(`step-${step.id}`, locale), copy.posterAlt)}</figure>`
       : `<figure class="shot live-slot" data-board="home.flow-live-demo"${liveDemoAttrs(step.demo, locale, flow.liveDemoTitle)}>${shotImg(homeShot('live-demo', locale), flow.shotAlt)}</figure>`
-    const attrs = `class="block${step.wide ? ' loud centered' : ''}" id="step-${step.id}" aria-labelledby="step-${step.id}-title"`
+    const attrs = `class="block${step.wide ? ' centered' : ''}" id="step-${step.id}" aria-labelledby="step-${step.id}-title"`
     if (step.wide) return `<section ${attrs}>
   <div class="wrap">
     <div class="words">${text}</div>
@@ -207,7 +208,7 @@ function renderClosing(content) {
   return `<section class="block closing" id="download" aria-labelledby="download-title-home">
   <div class="wrap pair">
     <div class="words">
-      <h2 id="download-title-home">${lines(closing.titleLines)}</h2>
+      <h2 class="t-big" id="download-title-home">${lines(closing.titleLines)}</h2>
       <div class="actions">
         <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>
         <span class="meta">${escapeText(hero.platforms)}</span>
