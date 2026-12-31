@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { detectSharePlatform, extractShareUrl, extractPlayUrlFromAweme, resolveShareVideo, verifyTikhubApiKey, TikhubConnectorError } from "./tikhubConnector";
+import { detectSharePlatform, extractShareUrl } from "../shared/contracts/referenceSearch";
+import { extractPlayUrlFromAweme, resolveShareVideo, verifyTikhubApiKey, TikhubConnectorError } from "./tikhubConnector";
 import { TIKHUB_HOSTS } from "./tikhubHosts";
 
 /**

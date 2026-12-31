@@ -33,7 +33,7 @@ import {
 
 export { TIKHUB_CONNECTOR_ID } from "./tikhubHosts";
 
-export { detectSharePlatform, extractShareUrl, type ShareUrlPlatform, type ReferenceSearchQuery } from "../shared/contracts/referenceSearch";
+export type { ShareUrlPlatform, ReferenceSearchQuery } from "../shared/contracts/referenceSearch";
 
 // connector 层错误分类单一 owner 在中立契约层（renderer+main 共用 + 唯一一份 kind 提取器）：
 export type { TikhubErrorKind };

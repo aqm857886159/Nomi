@@ -216,7 +216,7 @@ export function FindReferencePanel({
               {t(`assetLibrary.findReference.platform.${id}`)}
             </button>
           ))}
-          {!isLink && <span className="ml-auto text-caption text-nomi-ink-60" data-reference-price>
+          {!isLink && <span className="text-caption text-nomi-ink-60" data-reference-price>
             {t('assetLibrary.findReference.basePrice', { price })}
           </span>}
         </div>
