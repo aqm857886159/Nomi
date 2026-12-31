@@ -118,7 +118,7 @@ async function loadPublishedSchemas() {
   } catch (error) {
     if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error
     // 纯 node 进程（如 pnpm run check:storyboard-owner）不加载无后缀 .ts 导入；
-    // 回退读 scripts/model-face-baseline/（由 check:model-face-frozen 保证与 VERB_DECLARATIONS 逐字节一致）。
+    // 回退读 scripts/model-face-baseline/（由 scripts/check-model-face-frozen.mjs 保证与 VERB_DECLARATIONS 逐字节一致）。
     const baseDir = path.join(repoRoot, 'scripts/model-face-baseline')
     const meta = JSON.parse(fs.readFileSync(path.join(baseDir, '_meta.json'), 'utf8'))
     const map = new Map()

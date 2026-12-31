@@ -6,7 +6,7 @@
 // 而且两个都在编译同一批 src 文件。
 //
 // app、CommonJS 主进程、NodeNext 岛、浏览器夹具和两类测试对 module / moduleResolution / types 的要求不同。
-// 一个入口调度五份检查，check:test-types 并发检查两类测试工程，任一工程报错即失败，也能单独用 pnpm run check:test-types 重跑。
+// 一个入口调度五份检查，check:test-types 并发检查两类测试工程，任一工程报错即失败。
 // 六个工程都只查类型。dist-electron 仍由 build-electron.mjs 使用兼容版编译器生成。
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'

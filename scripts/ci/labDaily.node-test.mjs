@@ -15,10 +15,16 @@ test('每天清早起一次；红过的那天不往前挪，第二天还从最�
   assert.match(nextRound({ now: at('17:00'), runs: [run('05:23', 'success', 'today'), green] }).wait, /出过/)
 })
 
-test('红了当天再起一次，两次都红就停；早上没赶上的，晚了也补', () => {
+test('同一版红两次就停，主干往前走了再起，一天到 6 次为止；早上没赶上的，晚了也补', () => {
   const failed = run('05:23', 'failure', 'today')
-  assert.deepEqual(nextRound({ now: at('07:23'), runs: [failed, green] }), { base: 'last-green' })
-  assert.match(nextRound({ now: at('08:23'), runs: [run('07:23', 'cancelled', 'today'), failed, green] }).wait, /两次/)
+  const twice = [run('07:23', 'cancelled', 'today'), failed, green]
+  assert.deepEqual(nextRound({ now: at('07:23'), runs: [failed, green], head: 'today' }), { base: 'last-green' })
+  assert.match(nextRound({ now: at('08:23'), runs: twice, head: 'today' }).wait, /两次/)
+  // 2026-12-31：05 点红了两次，13:06 修好的那份进了主干，可没有谁再起，主干每一趟都跟着红。
+  assert.deepEqual(nextRound({ now: at('13:10'), runs: twice, head: 'fixed' }), { base: 'last-green' })
+  const six = ['f', 'e', 'd', 'c'].map((sha, i) => run(`1${4 - i}:00`, 'failure', sha))
+  assert.deepEqual(nextRound({ now: at('15:00'), runs: [...six.slice(1), ...twice], head: 'g' }), { base: 'last-green' })
+  assert.match(nextRound({ now: at('15:00'), runs: [...six, ...twice], head: 'g' }).wait, /6 次/)
   assert.deepEqual(nextRound({ now: at('11:40'), runs: [green] }), { base: 'last-green' })
   assert.match(nextRound({ now: at('07:23'), runs: [red] }).wait, /第一次手动起/)
 })

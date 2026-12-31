@@ -4,7 +4,7 @@
     "门岗 pnpm run check:self-written：diff（merge-base..HEAD）里在 src/、electron/ 新增的代码文件，不在 domainRoots、也没被任何 entry 认领就报。enforceFrom 之前只出警告，之后阻断合并。",
     "存量不追溯：门岗只看**新增**文件，下面没覆盖到的老文件不会红；但同目录再长新文件，就要登记（这正是它要咬的事——#945 的 laneContextFit 就是在这种目录里新长出来的）。",
     "status：justified = 合理自写（revisitWhen 写重新评估的触发条件）；to-replace = 已确认要换成现成的，必须绑 plan；under-review = 还没结论，必须有 reviewBy 日期。",
-    "改 entries 或新增领域豁免，PR 正文须引用带出处的查证（check:pr-judgement 的「先查别人」）。周期审计复查 to-replace、under-review 和 revisitBy 到期项。",
+    "改 entries 或新增领域豁免，PR 正文须引用带出处的查证。周期审计复查 to-replace、under-review 和 revisitBy 到期项。",
     "domainRoots 只列精确文件或固定目录内的具体概念词干（通配前至少 3 个字符），禁止豁免目录。exclude 只对所属规则生效，genericZones 优先于全部领域豁免。",
     "首批登记取自 docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md 的「问 3」，加上仓库里明显的自写通用能力。"
   ],
@@ -81,6 +81,10 @@
     {
       "path": "src/workbench/generationCanvas/nodes/storedModelName.ts",
       "reason": "画布节点自己存下的模型显示名：节点上的模型身份，Nomi 独有"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/nodeModelRecord.ts",
+      "reason": "画布卡上记的模型事实：落卡、换模型、付费前比对读同一份记录，记什么由花钱确认语义决定，Nomi 独有"
     },
     {
       "path": "electron/productionRun/anchorCheckpoint.ts",
@@ -8731,7 +8735,7 @@
     },
     {
       "id": "gate-family",
-      "capability": "仓库门岗族：现役 90 道 gates:contracts 门岗与 5 道链外 check:* 脚本（SM-gates A/B1/B2 已退役 14 道独立扫描器并迁入 tsc / ESLint / dependency-cruiser / Vitest）",
+      "capability": "仓库门岗族：gates:contracts 门岗（SM-gates A/B1/B2 已退役 14 道独立扫描器并迁入 tsc / ESLint / dependency-cruiser / Vitest）",
       "status": "justified",
       "renewed": [
         {

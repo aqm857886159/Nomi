@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { TEST_FILE } from './lib/scanGuardDetect.mjs'
 import { PRE_PUSH_GATES, SCAN_TESTS, gateEntryFiles } from './pre-push-contracts.mjs'
-import { parseContractGates } from './pre-push-gate-table.mjs'
 import { gateImplementation, scanGuardProblems } from './pre-push-scan-guards.mjs'
+import { contractGates } from './run-gates-contracts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -23,8 +23,7 @@ function lazySet(compute) {
 
 /** 把仓库（或夹具根）整理成 scanGuardProblems 要的输入：被跟踪的测试、推送前已登记的测试、gates:contracts 各门的命令与实现闭包。 */
 export function scanGuardCensusInputs(root, trackedFiles, packageJson) {
-  const gateNames = parseContractGates(packageJson.scripts['gates:contracts']).gates
-  const scriptTexts = gateNames.map((name) => packageJson.scripts[name]).filter(Boolean)
+  const scriptTexts = contractGates(packageJson.scripts).map((name) => packageJson.scripts[name]).filter(Boolean)
   return {
     root,
     testFiles: trackedFiles.filter((file) => TEST_FILE.test(file)),

@@ -25,7 +25,7 @@
  *    因此账本改为**本地视图**（.gitignore），salience 由 --brief 走 L0 hook 现算提供。
  *
  * 产物分两类（同源同一次扫描，所以放一个脚本）：
- *   committed（进 git，受 check:ledger 逐字节把关，必须可合并）：
+ *   committed（进 git，由 `--check` 逐字节核对，必须可合并）：
  *     docs/superpowers/plans/INDEX.md  —— 纯排序清单、无聚合量，两边各加一行合并后仍正确；
  *                                         且它是 check:docs-index 的索引源，载重不可删。
  *   local（不进 git，随手生成随手看）：
@@ -192,7 +192,7 @@ function render(documents) {
     '每轮开头显示「现役欠账 N 篇 + 最久停滞的三篇」。数字现算，不依赖本文件是否新鲜。',
     '',
     '> hook 由 `scripts/install-claude-hooks.cjs` 从仓库安装到 `.claude/`（`.claude/` 本身被 gitignore），',
-    '> `check:claude-hooks` 在 gates 链里拦漂移。换机 / 新 worktree 跑 `pnpm install` 即自动装好。',
+    '> `scripts/install-claude-hooks.node-test.mjs` 拦漂移。换机 / 新 worktree 跑 `pnpm install` 即自动装好。',
     '> 想手跑：`pnpm run ledger:brief`。',
     '',
   ]

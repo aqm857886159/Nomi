@@ -2,7 +2,8 @@ import type { StoryboardDesign } from '../../../workbenchTypes'
 import type { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { findShotFrameNode, findShotNode, findShotKeyframeNode } from './storyboardNodeBinding'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
-import { buildModelEntryIndex, buildPlannedNodeMeta, replacePlannedModel } from '../../../../../electron/shared/canvas/plannedNodeMeta'
+import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../../electron/shared/canvas/plannedNodeMeta'
+import { switchNodeModelRecord } from '../../../generationCanvas/nodes/nodeModelRecord'
 import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
 import { archetypeForMeta } from '../../../../../electron/shared/canvas/edgeAdmission'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
@@ -26,10 +27,10 @@ import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/
 
 const PRIMITIVE = new Set(['string', 'number', 'boolean'])
 
-/** 方案上选的模型整份换进节点。清单里此刻查不到它时 planned 不带名字：节点上原来给同一个模型存下的显示名留着。 */
-function writePlannedModel(meta: Record<string, unknown>, node: GenerationCanvasNode, planned: Record<string, unknown>): void {
+/** 方案上选的模型整份换进节点，返回整份新记录。清单里此刻查不到它时 planned 不带名字：节点上原来给同一个模型存下的显示名留着。 */
+function writePlannedModel(meta: Record<string, unknown>, node: GenerationCanvasNode, planned: Record<string, unknown>): Record<string, unknown> {
   const keptName = planned.modelLabel ? undefined : storedModelName([node], planned.modelVendor as string | undefined, String(planned.modelKey))
-  replacePlannedModel(meta, keptName ? { ...planned, modelLabel: keptName } : planned)
+  return switchNodeModelRecord(meta, keptName ? { ...planned, modelLabel: keptName } : planned, node.kind)
 }
 
 /**
@@ -38,9 +39,9 @@ function writePlannedModel(meta: Record<string, unknown>, node: GenerationCanvas
  * 模型与参数由底栏显示用的同一个构造器（`storyboardComposerMeta`）给；没选模型（默认模型）就不动节点的模型。
  */
 export function projectAnchorNode(anchor: PlanAnchor, node: GenerationCanvasNode, entryByKey: ReadonlyMap<string, AgentModelEntry>): Partial<GenerationCanvasNode> {
-  const meta: Record<string, unknown> = { ...(node.meta || {}) }
+  let meta: Record<string, unknown> = { ...(node.meta || {}) }
   const planned = storyboardComposerMeta(anchor, entryByKey)
-  if (planned.modelKey) writePlannedModel(meta, node, planned)
+  if (planned.modelKey) meta = writePlannedModel(meta, node, planned)
   const staticFeatures = (anchor.staticFeatures || '').trim()
   const dynamicFeatures = (anchor.dynamicFeatures || '').trim()
   if (staticFeatures) meta[ANCHOR_META_KEYS.staticFeatures] = staticFeatures
@@ -108,7 +109,7 @@ export function projectShotNode(
       : part === 'keyframe'
         ? renderShotKeyframePrompt(plan, shot)
         : compiled.prompt
-  const meta: Record<string, unknown> = { ...(node.meta || {}) }
+  let meta: Record<string, unknown> = { ...(node.meta || {}) }
   const { modelKey: rowModelKey, modelVendor: rowModelVendor, modeId: chosenModeId, variantId: rowVariantId } =
     part === 'shot' ? shotModelChoice(shot, node) : outboundOptions?.frameDefault ?? modelChoiceOnNode(framePlan ?? {}, node)
   const rowModeId = part === 'shot' ? (chosenModeId ?? mode?.id) : (mode?.id ?? chosenModeId)
@@ -120,7 +121,7 @@ export function projectShotNode(
   const model = { modelKey: rowModelKey, modelVendor: rowModelVendor, modeId: rowModeId, variantId: rowVariantId }
   if (rowModelKey && (outboundOptions?.frameDefault || shouldReplaceModel(meta, model))) {
     const planned = buildPlannedNodeMeta({ ...model, params: rowParams }, entryByKey)
-    if (planned) writePlannedModel(meta, node, planned)
+    if (planned) meta = writePlannedModel(meta, node, planned)
   } else {
     const controls = nodeModeControls(meta)
     const ratioControls = controls ? aspectRatioControlsOf(controls) : []
