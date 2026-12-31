@@ -126,7 +126,7 @@ export const BATCH_STATES: readonly LabState[] = [
   },
   {
     id: 'sbb-b2-12-footer-done',
-    name: 'B2 · 页脚 · 边界 · 全部已生成',
+    name: 'B2 · 页脚 · 边界 · 都生成了',
     source: SOURCE_B2,
     mirrors: FOOTER_LABEL,
     coverage: 'component-only',

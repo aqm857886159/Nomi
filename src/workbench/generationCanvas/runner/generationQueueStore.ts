@@ -107,7 +107,7 @@ function createBatchId(): string {
   return `batch-${Date.now().toString(36)}-${batchSeq}`
 }
 
-type GenerationQueueState = {
+export type GenerationQueueState = {
   entries: GenerationQueueEntry[]
   batches: Record<string, GenerationQueueBatch>
   /** 登记整个计划（含后续波次）→ 这就是「排队可见」的全部秘密。返回 batchId。 */
@@ -132,6 +132,8 @@ type GenerationQueueState = {
   cancelBatchRemaining: (batchId: string) => number
   resumeBatch: (batchId: string) => void
   finishBatch: (batchId: string) => void
+  /** 排队中的这一镜挪到它那一批、那一波还没发的最前面。派发和「前面 N 个」都按这个先后。 */
+  moveToFront: (nodeId: string) => void
 }
 
 export const useGenerationQueueStore = create<GenerationQueueState>()((set, get) => ({
@@ -234,6 +236,17 @@ export const useGenerationQueueStore = create<GenerationQueueState>()((set, get)
     if (batch && runRecordId) withdrawCanvasShots({ projectId: batch.projectId, runRecordIds: [runRecordId], by: 'removed' })
   },
 
+  moveToFront: (nodeId) => {
+    set((state) => {
+      const entry = state.entries.find((each) => each.nodeId === nodeId && each.state === 'queued')
+      if (!entry) return state
+      const rest = state.entries.filter((each) => each !== entry)
+      const first = rest.findIndex((each) => each.batchId === entry.batchId && each.waveIndex === entry.waveIndex && each.state === 'queued')
+      if (first < 0) return state
+      return { entries: [...rest.slice(0, first), entry, ...rest.slice(first)] }
+    })
+  },
+
   cancelBatchRemaining: (batchId) => {
     clearBrakeNotification(get().batches[batchId])
     const pending = get().entries.filter((entry) => entry.batchId === batchId && entry.state === 'queued')
@@ -330,6 +343,21 @@ export async function waitForQueueGate(batchId?: string): Promise<QueueGate> {
 /** 单发生成（非批量）也进面板：自建 1 个节点的批次，否则面板对单发是瞎的。出高清带上样片号和清晰度、改一块带上那份请求（都只走单发）。 */
 export function beginSingletonBatch(nodeId: string, projectId: string, run?: OneOffRun): string {
   return useGenerationQueueStore.getState().enqueueBatch([[nodeId]], projectId, run)
+}
+
+/** 这一条还没了结：在排队，或正在跑。 */
+export function isUnsettledQueueEntry(entry: Pick<GenerationQueueEntry, 'state'>): boolean {
+  return entry.state === 'queued' || entry.state === 'running'
+}
+
+/**
+ * 「取下一个」只看队列的先后（他点过「先生成这镜」就排在前面）：把手里还没发的那几个（`queue` 从 `cursor` 起）
+ * 里队列最靠前的挪到 `cursor`。队列里没有排队项的（已取消的）按原顺序走到。
+ */
+export function bringNextQueuedForward(batchId: string | undefined, queue: string[], cursor: number): void {
+  const rest = queue.slice(cursor)
+  const next = useGenerationQueueStore.getState().entries.find((entry) => entry.batchId === batchId && entry.state === 'queued' && rest.includes(entry.nodeId))
+  if (next) queue.splice(cursor, 0, ...queue.splice(queue.indexOf(next.nodeId, cursor), 1))
 }
 
 /** 该节点当前是否「已排队但还没开跑」——画布节点据此显示「排队中」。 */

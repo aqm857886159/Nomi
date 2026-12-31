@@ -15,6 +15,7 @@
 // needs_attention 猜成预算用完，今天没有价格，点进去额度全是 0。2026-10-01 起停下原因里没有「预算」了：
 // 上一版记成预算的旧数据读出来是中性的「已停」（unknown）；批过的镜离用户上一次点头太久、没人续，停在
 // consent_expired，说「这镜还没开拍，需要你再确认一次」，那颗「继续」就是确认（付费卡① 第 13 条）。
+import { useGenerationNodeActivity } from '../components/canvasProductionScope'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconClock, IconPlayerPause } from '@tabler/icons-react'
@@ -76,6 +77,7 @@ function ProductionShotCornerLabel({ state, t, className, attributes }: {
 export function ProductionShotPlaceholder({ node, reportFeedback }: { reportFeedback: (message: string) => void; node: GenerationCanvasNode }): JSX.Element | null {
   const { t } = useTranslation()
   const { runId, projectId, state } = useProductionShotState(node)
+  const activity = useGenerationNodeActivity(node)
   const [busy, setBusy] = React.useState(false)
   // 这一下点击续哪几镜的同意、怎么接着拍，由主进程定——渲染层只说「继续」。
   const runResume = React.useCallback(() => {
@@ -86,7 +88,7 @@ export function ProductionShotPlaceholder({ node, reportFeedback }: { reportFeed
 
   if (!runId || !state || node.result?.url) return null
   // 节点自己在跑（制作投影的「生成中」或用户手动的一次）：那一段由 NodeGeneratingOverlay 画，这里不叠第二层。
-  if (node.status === 'running' || node.status === 'queued') return null
+  if (activity.busy) return null
 
   if (state.phase !== 'stopped') {
     // 等你确认 / 还没生成 / 已去掉 / 排队中（第 n/N）：左上角中性小标；其余阶段由节点自己的运行记录画。

@@ -4,7 +4,7 @@ import { canRunGenerationNode } from './generationRunController'
 import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import type { ModelOption } from '../../../config/models'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
-import { SLOT_ACCEPTS } from '../agent/referenceEdgeCapability'
+import { SLOT_ACCEPTS } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
