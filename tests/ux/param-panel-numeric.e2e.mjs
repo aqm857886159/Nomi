@@ -44,7 +44,7 @@ try {
   await page.goto(`http://127.0.0.1:${address.port}${fixturePath}`)
 
   // 打开参数面板（摘要 pill）。
-  const pill = page.locator('button[aria-expanded]').first()
+  const pill = page.locator('button[data-parameter-summary][aria-expanded="false"]')
   await pill.click()
   await page.getByLabel('百万像素').waitFor({ state: 'visible', timeout: 15_000 })
   ok('参数面板打开，三个数字参数都渲染出来了')
@@ -117,7 +117,7 @@ try {
   await checkNamedDuration()
   ok('面板滑块有真实名称，键盘写入参数且遵守范围')
   await page.goto(`http://127.0.0.1:${address.port}${fixturePath}?single=1`)
-  await page.locator('button[aria-expanded]').first().click()
+  await pill.click()
   await checkNamedDuration()
   ok('仅一个数值参数的面板仍保留名称和键盘写入边界')
 
@@ -127,7 +127,7 @@ try {
     try {
       const query = `?flow=1${single ? '&single=1' : ''}`
       await page.goto(`http://127.0.0.1:${address.port}${fixturePath}${query}`)
-      await page.locator('button[aria-expanded]').first().click()
+      await pill.click()
       const slider = page.getByRole('slider', { name: '时长', exact: true })
       await slider.waitFor({ state: 'visible' })
       assert.equal(await slider.evaluate(element => Boolean(element.closest('.react-flow__node'))), false,

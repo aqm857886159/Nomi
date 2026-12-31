@@ -33,9 +33,10 @@ import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, 
 import { flowItemNotices } from './useDirectorPatchNotices'
 import { useStore } from 'zustand'
 import { GenerationReceiptPointers } from '../pointer/GenerationReceiptPointers'
+import { RemakeFilmCard } from '../pointer/RemakeFilmCards'
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
 import { StoryboardFirstWritePointer, StoryboardPointer } from '../pointer/StoryboardPointer'
-import { flowWithReceipts } from '../pointer/generationReceiptFacts'
+import { flowWithFilm, flowWithReceipts } from '../pointer/generationReceiptFacts'
 import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
 import { V4DockDragHint, V4HeaderShellActions, V4HeaderStatus } from './AgentPanelV4Row'
 import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
@@ -63,7 +64,10 @@ export type AgentPanelV4PanelProps = {
   flowTail?: React.ReactNode
   /** 对话还空着时摆什么（`V4EmptyState`，由外壳按项目给）。来了第一条消息它就不再出现。 */
   empty?: React.ReactNode
+  /** 片子剪好那张卡上写的片名（就是项目名）。 */
+  filmName?: string
   slot?: InterventionData
+  quoteOutlet?: React.Ref<HTMLDivElement>
   /**
    * 介入槽的**卡体**。付费卡放指向元素 + 一行只读摘要 + 说明行（`AgentPanelV4SpendCardBody`，SpendCardQ1 板）。
    * 其余 kind 不传 = 槽照旧渲染它自己的摘要与参数 chip。
@@ -215,7 +219,6 @@ function V4FlowRowImpl({
 }
 
 export const V4FlowRow = React.memo(V4FlowRowImpl)
-
 /**
  * 选着一段时，光标一离开输入块它就收起一行，它上面的几块（一问一答、排队的话、要他点头的卡）跟着往下挪。
  * 按下按钮的那一瞬间就挪，松手点到的已经不是刚才那颗，等于没点。所以按下时光标留在输入块里。
@@ -231,7 +234,9 @@ export function AgentPanelV4Panel({
   legacy,
   flowTail,
   empty,
+  filmName,
   slot,
+  quoteOutlet,
   slotBody,
   slotWaiting,
   errorBanner,
@@ -306,13 +311,16 @@ export function AgentPanelV4Panel({
   // 付费确认拆开（2026-11-15）：确认条体把这一次出价的行放进来，对话里那一组读出来（每面板一份，见 spendCardOfferRows.ts）。
   const [spendOfferRows] = React.useState(createSpendOfferRowsStore)
   const offerId = useStore(spendOfferRows, state => state.offer?.operationId)
-  const rows = React.useMemo(() => flowWithReceipts(flow, offerId), [flow, offerId])
+  const offerRound = useStore(spendOfferRows, state => state.offer?.presentationId)
+  const working = composer?.mode === 'running'
+  const rows = React.useMemo(() => flowWithFilm(flowWithReceipts(flow, offerId ? { operationId: offerId, presentationId: offerRound } : undefined), working), [flow, offerId, offerRound, working])
   const quiet = Boolean(card?.side)
   /** 空对话是一页从头看的内容，不是「最新一条」：它不归跟到底管，窗口矮也从第一行看起。 */
   const blank = flow.length === 0 && !quiet
   const drawRow = (row: (typeof rows)[number]): JSX.Element => {
+    if ('film' in row) return <RemakeFilmCard key="film" {...(filmName ? { filmName } : {})} />
     if ('storyboard' in row) return <StoryboardPointer key={`storyboard-${row.storyboard.operationId}`} {...row.storyboard} handedOver={row.handedOver} />
-    if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.operationId}`} operationId={row.operationId} stopped={row.stopped} />
+    if ('operationId' in row) return <GenerationReceiptPointers key={`receipt-${row.presentationId ?? row.operationId}`} {...row} />
     const { item, index } = row
     return (
       <React.Fragment key={item.identity ?? `${item.kind}-${index}`}>
@@ -415,7 +423,13 @@ export function AgentPanelV4Panel({
         const following = back ? back.following : followingRef.current
         const top = back ? back.top : lastScrollTopRef.current
         if (following) {
-          syncStickToBottomNow()
+          // 花钱条收走、这一块变高时，浏览器自己把位置往上挪一截。库只量内容的高矮，会把这一截当成人往上翻、从此不跟；
+          // 照它自己记「这是尺寸变了」的办法记上，再由它来挪。真应用里「位置动了」比「高度变了」先到，所以光挪不够。
+          const resized = node.clientHeight
+          stick.state.resizeDifference = resized
+          requestAnimationFrame(() => setTimeout(() => { if (stick.state.resizeDifference === resized) stick.state.resizeDifference = 0 }, 1))
+          stick.state.scrollTop = stick.state.calculatedTargetScrollTop
+          lastScrollTopRef.current = node.scrollTop
           void scrollToBottom('instant')
         } else if (back || Math.abs(node.scrollTop - top) > 1) {
           stopScroll()
@@ -432,7 +446,7 @@ export function AgentPanelV4Panel({
       observer.disconnect()
       node.removeEventListener('scroll', remember)
     }
-  }, [blank, contentRef, scrollRef, scrollToBottom, stopScroll, syncStickToBottomNow])
+  }, [blank, contentRef, scrollRef, scrollToBottom, stick.state, stopScroll, syncStickToBottomNow])
   React.useEffect(() => {
     const node = scrollRef.current
     if (!node) return
@@ -568,6 +582,7 @@ export function AgentPanelV4Panel({
           drawRow={drawRow}
           onUndo={(toolCallId) => stableFlowHandlers?.onUndoTool?.(toolCallId)}
         />
+        {quoteOutlet ? <div ref={quoteOutlet} className="shrink-0 empty:hidden" /> : null}
         <V4InterventionSlot
           slot={slot}
           slotBody={slotBody}

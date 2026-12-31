@@ -1,5 +1,7 @@
 // 重开项目不再重抽、缓存不堆积：走三个真实调用方和打开项目那一步；「重开」= vi.resetModules()（进程内的记忆全丢）。
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { DETECT_STDOUT, DETECT_STDERR } from "./shotDecode.testFixtures";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,13 +17,17 @@ vi.mock("../logging/logger", async (importOriginal) => ({
 vi.mock("node:child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:child_process")>()),
   spawn: (_bin: string, args: string[]) => {
-    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new PassThrough() });
     mock.spawns.push(args);
     setTimeout(() => {
       const out = args[args.length - 1];
       if (mock.fail) return void child.emit("close", 1);
-      if (out === "-") child.stdout.emit("data", "frame:0    pts:20480   pts_time:2\nlavfi.scene_score=0.673689\n");
+      if (out === "-") {
+        child.stdout.emit("data", DETECT_STDOUT);
+        child.stderr.write(DETECT_STDERR);
+      }
       else fs.writeFileSync(out, `made from ${fs.readFileSync(args[args.indexOf("-i") + 1], "utf8")}`);
+      child.stderr.end();
       child.emit("close", 0);
     }, 5);
     return child;
@@ -121,6 +127,37 @@ describe("重开项目用盘上那一份", () => {
     const [a, b] = await Promise.all([app.extractVideoFilmstripToAsset(payload), app.extractVideoFilmstripToAsset(payload)]);
     expect(mock.spawns).toHaveLength(1);
     expect(a.url).toBe(b.url);
+  });
+});
+
+describe("拆解一条片子切出来的画面", () => {
+  const SHOTS = 66;
+  const cutAll = async () => {
+    const app = await reopened();
+    // 和拆解一样：四镜一起、每镜三帧一起切。
+    const urls: string[] = [];
+    for (let first = 0; first < SHOTS; first += 4) {
+      const seconds = Array.from({ length: Math.min(4, SHOTS - first) * 3 }, (_, index) => first * 0.15 + index * 0.05);
+      urls.push(...(await Promise.all(seconds.map((at) => app.extractFilmFrame({ ...payload, seconds: at })))).map((frame) => frame.url));
+    }
+    return urls;
+  };
+
+  it("66 镜拆完，每一镜的画面都还打得开；素材库里一张没多；重开再拆一张不用重切", async () => {
+    const urls = await cutAll();
+    expect(new Set(urls).size).toBe(SHOTS * 3);
+    for (const url of urls) expect(readUrl(url)).toBe("made from first cut");
+    expect(fs.readdirSync(path.join(mock.root, "assets"), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => entry.name)).toEqual(["clip.mp4"]);
+    expect(await cutAll()).toEqual(urls);
+    expect(mock.spawns).toHaveLength(0);
+  });
+
+  it("片子换过再拆：新的一份切出来，表里已经存着的旧画面还打得开", async () => {
+    const before = await (await reopened()).extractFilmFrame({ ...payload, seconds: 1 });
+    fs.writeFileSync(source(), "second, longer cut");
+    const after = await (await reopened()).extractFilmFrame({ ...payload, seconds: 1 });
+    expect(readUrl(after.url)).toBe("made from second, longer cut");
+    expect(readUrl(before.url)).toBe("made from first cut");
   });
 });
 

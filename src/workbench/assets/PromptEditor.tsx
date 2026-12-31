@@ -1,5 +1,5 @@
 import React, { type JSX } from 'react'
-import { EditorContent, type Editor } from '@tiptap/react'
+import { EditorContent, ReactNodeViewRenderer, type Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Extension } from '@tiptap/core'
@@ -8,6 +8,7 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { cn } from '../../utils/cn'
 import { TIPTAP_PLACEHOLDER_CLASSES } from './tiptapPlaceholderClasses'
 import { AssetMention } from './AssetMentionNode'
+import AssetMentionChip from './AssetMentionChip'
 import type { MentionSelection } from './AssetMentionSuggestion'
 import type { CanvasMentionActions, MentionSuggestionItem, MentionUploadControls } from './AssetMentionSuggestionList'
 import { createPromptSuggestionMenu, type PromptSlashSource, type SuggestionKeys } from './promptSuggestionMenu'
@@ -20,6 +21,12 @@ import { AiRewriteExtension, getRewriteSession } from '../creation/aiRewrite/rew
 import { promptToContent, contentToPrompt } from './promptEditorContent'
 import { useNomiTiptapEditor, type NomiEditorOwner } from '../common/useNomiRichTextEditor'
 import { promptRangeToDocRanges, promptRunsFromDocument, type PromptEditorSegment } from './promptEditorSkeleton'
+
+const AssetMentionWithView = AssetMention.extend({
+  addNodeView() {
+    return ReactNodeViewRenderer(AssetMentionChip)
+  },
+})
 
 // 生成节点的描述框(规范 §4):Tiptap 编辑器替换原 textarea —— 句中可放 18px 缩略图 chip(@ 内联媒体引用),
 // 内容与 node.prompt 字符串双向同步(持久化用 @[asset:url] 标记,见 promptMentions)。
@@ -170,7 +177,7 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
     StarterKit.configure({ heading: false, bulletList: false, orderedList: false, blockquote: false, codeBlock: false, horizontalRule: false }),
     // 灰字出着的时候，原来那句提示让开。
     Placeholder.configure({ placeholder: ({ editor }) => getRewriteSession(editor.state)?.status === 'result' || referenceTagState(editor.state).offer?.kind === 'words' ? '' : placeholderRef.current }),
-    AssetMention,
+    AssetMentionWithView,
     ...(canvas ? [AiRewriteExtension, createPromptCommand(() => slashRef.current?.host === 'canvas' ? slashRef.current.onCommand : undefined)] : []),
     suggestionExt,
     promptSkeletonExt,

@@ -15,7 +15,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { addCanvasNode, leaveProjectIfOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { addCanvasNode, createBlankProject, leaveProjectIfOpen, switchWorkspace } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { installFeelObserver } from './_feel-observer.mjs'
@@ -100,6 +100,7 @@ try {
     const options = {
       name: `composer-bar-yield-${locale}`, userDataDir: settingsDir, settingsDir, projectsDir: path.join(root, 'projects'),
       syntheticCredentialStorage: true,
+      viewportSize: { width: 1220, height: 840 },
       observeWindow: async (page) => { installFeelObserver(page, { name: `composer-bar-yield-${locale}`, outputDir: path.join(output, `feel-${lang(locale)}`) }) },
       env: { NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: origin }]) },
       initialLocalStorage: { 'nomi-color-scheme': 'light', 'nomi:locale:v1': locale, 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen',
@@ -109,6 +110,7 @@ try {
     await seedSavedFixtureCredentials(options, ['apimart'])
     const { app, win } = await launchNomiApp(options)
     const record = { locale, cycles: [], failures: [] }
+    win.once('crash', () => { record.rendererCrashed = true })
     const shot = (name) => path.join(output, `${name}.png`)
     /** 截生成浮框（面板开着就连面板一起）。 */
     const shotComposer = async (name) => {
@@ -121,8 +123,9 @@ try {
       await screenshotSettled(win, { path: shot(name), clip })
     }
     try {
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1220, 840))
-      await clickOrFail(newProjectEntry(win), 'new project')
+      // 空库读完会替换加载期间的同名按钮，只点第一屏已经挂好的那一颗。
+      await expectVisible(win.locator('[data-library-first-run]'), 'empty project library ready')
+      await createBlankProject(win, 'new project')
       await switchWorkspace(win, 'generation')
       await addCanvasNode(win, 'video')
       const composer = win.locator('[data-composer-host="canvas"]:visible').last()
@@ -241,7 +244,10 @@ try {
     } catch (error) {
       failed = true
       record.error = String(error?.stack ?? error).split('\n').slice(0, 3).join(' ')
-      await screenshotSettled(win, { path: shot(`failure-${lang(locale)}`) }).catch(() => undefined)
+      record.windowClosed = win.isClosed()
+      await win.screenshot({ path: shot(`failure-${lang(locale)}`) }).catch((cause) => {
+        record.screenshotError = String(cause).split('\n')[0]
+      })
       console.error(`✗ ${locale}: ${record.error}`)
     } finally {
       results.push(record)

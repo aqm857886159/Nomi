@@ -11,6 +11,7 @@ import { createWorkbenchProjectPersistenceService } from '../../src/workbench/pr
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 import { changeAnchorKind, removeAnchor, updateAnchor } from '../../src/workbench/generationCanvas/agent/storyboardPlanEdits'
 import type { StoryboardPlan } from '../../src/workbench/generationCanvas/agent/storyboardPlan'
+import { migrateLegacyShotKeyframeInput } from '../shared/storyboard/shotFrames'
 const fixtureOf = (name: string) => fileURLToPath(new URL(`../../tests/fixtures/old-user-data/projects/${name}`, import.meta.url))
 const WORDS_ONLY = 'v0.25.1-storyboard-words-only-cards'
 function snapshot(folder: string): Record<string, { bytes: string; mtime: string }> {
@@ -39,15 +40,22 @@ it.each(['v0.24.1-storyboard', WORDS_ONLY])('opens a real %s with every authored
     const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: id => id === manifest.projectId })
     const opened = await service.hydrateProject(manifest.projectId, { signal: new AbortController().signal, assertCurrent: () => {}, readProject: async id => ({ record: readProject(id) }) })
     expect(opened).not.toBeNull()
+    const migratePlan = (plan: { shots: unknown[] }) => ({ ...plan, shots: plan.shots.map(migrateLegacyShotKeyframeInput) })
+    const expectedDesigns = Object.fromEntries(
+      Object.entries(originalRecord.payload.storyboardDesignsByDocumentId as Record<string, Array<{ plan: { shots: unknown[] } }>>).map(
+        ([docId, designs]) => [docId, designs.map((item) => ({ ...item, plan: migratePlan(item.plan) }))],
+      ),
+    )
     expect(opened?.payload).toEqual({
       ...originalRecord.payload,
+      storyboardDesignsByDocumentId: expectedDesigns,
       // 属性和对话合成右边一张卡以后，老版分开记的那几项不再读：片库、右边那张卡、时间轴的大小照旧，摆法由大小算出来。
       editingPanelLayout: { sourceWidth: 300, assistantWidth: 390, timelineHeight: 260, visibility: { source: true } },
       timeline: { ...originalRecord.payload.timeline, aspect: '9:16', aspectAuthority: 'storyboard', resolution: '1080p', quality: 'standard' },
     })
     expect(useWorkbenchStore.getState().workbenchDocuments).toEqual(originalRecord.payload.workbenchDocuments)
     const design = useWorkbenchStore.getState().storyboardDesignsByDocumentId[manifest.documentId].find(value => value.id === manifest.designId)
-    expect(design?.plan).toEqual(manifest.expectedPlan)
+    expect(design?.plan).toEqual(migratePlan(manifest.expectedPlan))
     expect(design?.plan.shots.map(shot => shot.durationSec)).toEqual([5, 8])
     expect(save).not.toHaveBeenCalled()
     expect(snapshot(folder)).toEqual(before)

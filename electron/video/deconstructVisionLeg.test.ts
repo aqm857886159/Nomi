@@ -22,7 +22,7 @@ vi.mock("./detectShotCuts", () => ({
 vi.mock("./extractAudioTrack", () => ({ extractAudioTrack: vi.fn(async () => ({ hasAudio: false })) }));
 vi.mock("./extractVideoFrame", () => ({
   resolveVideoLocalPath: vi.fn(async () => ({ filePath: "x.mp4", cleanup: () => undefined })),
-  extractVideoFrameToAsset: vi.fn(async () => ({ url: "nomi-local://asset/p/frame.png" })),
+  extractFilmFrame: vi.fn(async () => ({ url: "nomi-local://asset/p/frame.png" })),
 }));
 vi.mock("../export/mediaProbe", () => ({ probeMediaMetadata: vi.fn(async () => ({ durationSeconds: 6, hasAudio: false })) }));
 vi.mock("../settings/vendorPreferenceSettings", () => ({ readVendorPreferenceSettings: () => ({ orderedVendorKeys: [] }) }));

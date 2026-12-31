@@ -4,11 +4,16 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
+import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
+import { categorizeVendorFailure, encodeStructuredErrorMessage } from '../../../../electron/shared/vendorFailure'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useWhiteboardSession } from './whiteboard/whiteboardSession'
 import { NodeStageSurface } from './NodeStageSurface'
 import { NodeBelowFailureStrip } from './sampleRow/NodeSampleRow'
+import { copyFailureDetails } from './copyFailureDetails'
+
+vi.mock('./copyFailureDetails', () => ({ copyFailureDetails: vi.fn(async () => false) }))
 
 const openModelAccessMock = vi.hoisted(() => vi.fn())
 const removeBackgroundBlobMock = vi.hoisted(() => vi.fn())
@@ -82,6 +87,21 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
     vi.unstubAllGlobals()
   })
 
+  it.each(['zh-CN', 'en'])('keeps the unknown submission actions below an earlier result (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const node = goodImageNode({ status: 'error', error: tagNomiError('submission-unknown', 'Connection reset after submission') })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
+    await act(async () => {
+      root.render(<MantineProvider env="test"><BaseGenerationNode node={node} selected={false} /></MantineProvider>)
+    })
+    const notice = container.querySelector<HTMLElement>('[data-node-below-failure-strip] [role="status"]')
+    expect(notice?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.observability.error.submissionUnknown.reason'))
+    expect(notice?.closest('.generation-canvas-v2-node__preview')).toBeNull()
+    const actions = Array.from(notice!.querySelectorAll('button'), button => button.textContent?.trim())
+    expect(actions).toContain(i18n.t('generationCommon.observability.action.releaseRegenerate.main'))
+    expect(actions).not.toContain(i18n.t('generationCommon.observability.action.retry.main'))
+  })
+
   it('keeps good image uncovered (no pink overlay) on regenerate failure, renders Connect Model action + dismiss button', async () => {
     const failedRegen = goodImageNode({
       status: 'error',
@@ -129,6 +149,50 @@ describe('Shared dismissible below-card failure strip & keeping good image uncov
       )
     })
     expect(container.querySelector('[data-node-below-failure-strip="true"]')).toBeNull()
+  })
+
+  it.each(['zh-CN', 'en'])('discloses an unclassified provider reply below a retained image in %s', async locale => {
+    await i18n.changeLanguage(locale)
+    const upstreamMsg = 'The render farm returned an unrecognised state after the third checkpoint.'
+    const upstreamCode = 'render_farm_state'
+    const reply = upstreamMsg + ' team@example.invalid https://example.invalid/job?sig=fixture-only'
+    const encoded = encodeStructuredErrorMessage({
+      vendorKey: 'fixture', httpStatus: 404, upstreamMsg: reply, upstreamCode,
+      ...categorizeVendorFailure(404, undefined, { code: upstreamCode, message: reply }),
+    }, 'Provider request failed (HTTP 404) at fixture POST http://127.0.0.1:1234/v1/chat/completions: ' + reply)
+    const error = `Error invoking remote method 'nomi:tasks:canvas-submit': Error: ${encoded}`
+    const node = goodImageNode({ status: 'error', error })
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [] })
+    await act(async () => {
+      root.render(<MantineProvider env="test"><BaseGenerationNode node={node} selected={false} /></MantineProvider>)
+    })
+    expect(container.querySelector('[role="alert"]')).toBeNull()
+    const strip = container.querySelector<HTMLElement>('[data-node-below-failure-strip]')!
+    expect(strip.textContent).toContain(locale === 'en' ? upstreamMsg : i18n.t('generationCommon.observability.error.unknown.reason'))
+    expect(strip.textContent).toContain(upstreamCode)
+    const toggle = Array.from(strip.querySelectorAll('button')).find(
+      button => button.textContent?.trim() === i18n.t('generationCommon.error.technicalDetails'),
+    )!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(strip.querySelector('pre')).toBeNull()
+    await act(async () => toggle.click())
+    const details = strip.querySelector('pre')!.textContent
+    expect(details).toContain(i18n.t('generationCommon.error.providerMessage') + upstreamMsg)
+    expect(details).toContain(upstreamCode)
+    const transportOrSecret = /Error invoking|nomi:tasks:|Provider request failed|127\.0\.0\.1|example\.invalid|fixture-only/
+    expect(strip.textContent).not.toMatch(transportOrSecret)
+    const copy = Array.from(strip.querySelectorAll('button')).find(
+      button => button.textContent?.trim() === i18n.t('generationCommon.error.copyDetails'),
+    )!
+    await act(async () => copy.click())
+    expect(copyFailureDetails).toHaveBeenCalledOnce()
+    const copied = vi.mocked(copyFailureDetails).mock.calls[0]![0]
+    expect(copied).toContain(upstreamMsg)
+    expect(copied).toContain(upstreamCode)
+    expect(copied).not.toMatch(transportOrSecret)
+    expect(useGenerationCanvasStore.getState().nodes[0]?.result?.url).toBe(node.result?.url)
+    await act(async () => toggle.click())
+    expect(strip.querySelector('pre')).toBeNull()
   })
 
   it('never renders opaque pink error overlay over a good image even for legacy status=error snapshots, while still rendering it when no result exists', async () => {

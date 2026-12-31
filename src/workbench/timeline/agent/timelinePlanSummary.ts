@@ -115,6 +115,13 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
     return lines.map((line, index) => index === lines.length - 1 ? followed(line, follow) : line)
   }
 
+  // 重拍的还叫原来的名字：写「X」换成「X」，看不出换没换。
+  const swapLine = (was: TimelineClip, now: TimelineClip): string => {
+    const [clip, source] = [nameOf(now), clipText(now) || say('untitled')]
+    if (was.sourceNodeId && was.sourceNodeId === now.sourceNodeId) return say('replaceRetake', { clip })
+    return clip === source ? say('replaceNamesake', { clip }) : say('replace', { clip, source })
+  }
+
   const clipEdited = ({ was, now, asked, follow, layer }: Change<'edited' | 'moved'> & { was: TimelineClip; now: TimelineClip }): string[] => {
     const clip = nameOf(now)
     const swapped = !sameSource(was, now)
@@ -144,7 +151,7 @@ export function timelinePlanLines(changes: readonly TimelineChange[], misses: re
     })
     const miss = takeMiss(now, 'place')
     return [
-      ...(swapped ? [kept(say('replace', { clip, source: clipText(now) || say('untitled') }))] : []),
+      ...(swapped ? [kept(swapLine(was, now))] : []),
       ...(slid ? [kept(say('replaceWindow', { clip, seconds: seconds(now.offsetStartFrame) }))] : trims(was, now, follow)),
       ...(miss ? [missLine(miss)] : asked?.moved && (now.startFrame !== was.startFrame || layer !== undefined) ? [onRow(say('move', { clip, time: time(now.startFrame) }), now.type === 'audio', layer)] : []),
       ...(sound.length > 0 ? [say('audio', { clip, changes: sound.join(' · ') })] : []),

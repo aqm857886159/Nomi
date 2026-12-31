@@ -15,6 +15,7 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import type { PlanRow } from '../../shared/PlanRows'
 import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import type { PriceCandidate } from './useNodePricePreview'
+import type { SpendQuoteLine } from '../../../../electron/shared/contracts/spendQuote'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { madeWithDetails, madeWithLine, nodeMadeWith } from './nodeMadeWith'
 
@@ -196,12 +197,17 @@ export type SpendConfirmRequest = {
    * 有勾选清单时只合计勾着的行（`planRowTicked`）；勾选变了不重问，合计当场变。
    */
   price?: readonly PriceCandidate[]
+  /** 主进程发来时已经逐单问好价的那一批（拆一条长片）：印在同一格，不再问一遍。 */
+  quoted?: readonly SpendQuoteLine[]
+  agentDeconstruction?: Readonly<{ projectId: string; shots: number }>
 }
 
 /** `cardKey` = 这一张卡是哪一张：换到下一张卡时，上一张卡上的勾选、大图、单选都跟着它走，不留给下一张。 */
 type Pending = SpendConfirmRequest & { cardKey: string; resolve: (ok: boolean, reason?: GateDismissal | 'trial') => void }
 
 export type SpendConfirmState = {
+  /** 空闲助手的展示位置。只有宿主能展示和决议当前队首。 */
+  agentOutlet?: Readonly<{ projectId: string; element: HTMLDivElement }>
   /** 当前显示的确认（队首）。null = 无待确认。对话框只读这一个。 */
   pending: Pending | null
   /**
@@ -392,6 +398,8 @@ export async function confirmGenerationResend(input: {
   resultUnknown: boolean
   /** True only when an existing order still has a providerTaskId and can be retrieved for free. */
   unretrieved?: boolean
+  /** True when the original canvas card was deleted: confirming only dismisses the old unconfirmed record and sends 0 new requests. */
+  nodeDeleted?: boolean
   kind: string
   /**
    * 同一条样片第二次出高清（第一次不问）：同一张「再发一次」卡，只换文案、主按钮印 1080p 价（估不出不印数）。
@@ -399,6 +407,15 @@ export async function confirmGenerationResend(input: {
    */
   secondSampleFinal?: { resolution: string; credits?: string }
 }): Promise<boolean> {
+  if (input.nodeDeleted) {
+    return useSpendConfirmStore.getState().requestConfirm({
+      kind: 'generation',
+      title: i18n.t('generationCommon.spend.resend.deletedNode.title'),
+      message: i18n.t('generationCommon.spend.resend.deletedNode.message'),
+      confirmLabel: i18n.t('generationCommon.spend.resend.deletedNode.confirm'),
+      cancelLabel: i18n.t('common.cancel'),
+    })
+  }
   if (input.secondSampleFinal) {
     const { resolution, credits } = input.secondSampleFinal
     return useSpendConfirmStore.getState().requestConfirm({

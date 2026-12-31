@@ -138,6 +138,7 @@ export function readBatchProgress(value: unknown): HandedOverBatchProgress | und
   const attentionShots = readShotProgressList(row.attentionShots);
   const unsubmittedShots = Array.isArray(row.unsubmittedShots) ? row.unsubmittedShots.map(str).filter(Boolean) : [];
   const readyNodeIds = Array.isArray(row.readyNodeIds) ? row.readyNodeIds.map(str).filter(Boolean) : [];
+  const inCutShots = readShotProgressList(row.inCutShots);
   const totalShots = typeof row.totalShots === "number" && Number.isFinite(row.totalShots)
     ? row.totalShots
     : completedShots.length + inFlightShots.length + attentionShots.length + unsubmittedShots.length;
@@ -151,6 +152,7 @@ export function readBatchProgress(value: unknown): HandedOverBatchProgress | und
     attentionShots,
     unsubmittedShots,
     readyNodeIds,
+    ...(inCutShots.length ? { inCutShots } : {}),
     budget: {
       currency: str(budget.currency) || "CNY",
       authorized: typeof budget.authorized === "number" ? budget.authorized : null,
@@ -195,6 +197,9 @@ export function formatBatchProgressLines(
       .map((shot) => (shot.nodeId ? `${shot.shotId} (${shot.nodeId})` : shot.shotId))
       .join(sep);
     details.push(desktopT("batch.readyShots", { shots: shotText }, locale));
+  }
+  if (batch.inCutShots?.length) {
+    details.push(desktopT("batch.inCut", { shots: batch.inCutShots.map((shot) => shot.title ?? shot.shotId).join(sep) }, locale));
   }
   const nextLines: string[] = [];
   if (batch.state === "completed" && batch.readyNodeIds.length > 0) {

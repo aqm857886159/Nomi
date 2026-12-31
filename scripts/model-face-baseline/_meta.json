@@ -52,6 +52,7 @@
     "arrange_shots",
     "stage_scene",
     "stage_cast",
-    "stage_camera"
+    "stage_camera",
+    "take_apart_video"
   ]
 }

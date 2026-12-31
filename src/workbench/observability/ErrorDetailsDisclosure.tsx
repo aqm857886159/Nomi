@@ -117,23 +117,24 @@ export function TechnicalDetailsToggle({ open, onToggle }: { open: boolean; onTo
   )
 }
 
-type DisclosureProps = { raw: string; primary?: React.ReactNode; children?: React.ReactNode }
+type DisclosureProps = { raw: string; quote?: string; primary?: React.ReactNode; children?: React.ReactNode }
 
 export function ErrorDetailsDisclosure(props: DisclosureProps): JSX.Element {
-  return <Disclosure key={props.raw} {...props} />
+  const copyText = [props.quote, props.raw].filter(Boolean).join('\n')
+  return <Disclosure key={copyText} {...props} copyText={copyText} />
 }
 
-function Disclosure({ raw, primary, children }: DisclosureProps): JSX.Element {
+function Disclosure({ raw, quote, primary, children, copyText }: DisclosureProps & { copyText: string }): JSX.Element {
   const [open, setOpen] = React.useState(false)
   return (
     <div className="min-w-0">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {primary}
-        {raw && <CopyDetailsButton raw={raw} />}
+        {copyText && <CopyDetailsButton raw={copyText} />}
         {children}
-        {raw && <TechnicalDetailsToggle open={open} onToggle={() => setOpen(value => !value)} />}
+        {copyText && <TechnicalDetailsToggle open={open} onToggle={() => setOpen(value => !value)} />}
       </div>
-      {open && <TechnicalDetailsBlock raw={raw} />}
+      {open && <TechnicalDetailsBlock raw={raw} quote={quote} />}
     </div>
   )
 }
@@ -146,7 +147,7 @@ const UNKNOWN_SURFACE_COPY = {
 
 type FailureSurface = keyof typeof UNKNOWN_SURFACE_COPY
 
-export function SurfaceFailure({ raw, title, surface, primary }: { raw: string; title?: (reason: string) => string; surface?: FailureSurface; primary?: React.ReactNode }): JSX.Element {
+export function SurfaceFailure({ raw, title, surface, primary }: { raw: string; title?: (reason: string, recognized: boolean) => string; surface?: FailureSurface; primary?: React.ReactNode }): JSX.Element {
   const { t } = useTranslation()
   const report = describeSurfaceFailure(raw)
   const fallback = report.kind === 'unknown' && surface ? UNKNOWN_SURFACE_COPY[surface] : undefined
@@ -154,7 +155,7 @@ export function SurfaceFailure({ raw, title, surface, primary }: { raw: string; 
   const hint = fallback ? t(fallback.hint) : report.hint
   const request = { errorKind: report.identity.code, problem: report.identity, summary: reason }
   return <div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
-    <p className="m-0 font-medium">{title ? title(reason) : reason}</p>
+    <p className="m-0 font-medium">{title ? title(reason, report.kind !== 'unknown') : reason}</p>
     <p className="m-0 text-nomi-ink-60">{hint}</p>
     <ErrorDetailsDisclosure raw={report.raw} primary={primary}>
       <FeedbackButton request={request} />

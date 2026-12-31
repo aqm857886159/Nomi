@@ -216,3 +216,13 @@ export function useShotMentionSource(
 
   return { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload }
 }
+
+export function useShotRowMentions(
+  shot: PlanShot,
+  anchorCards: readonly AnchorCardRuntime[],
+  pool: ShotMentionPool,
+) {
+  // 画面选择由单框持有。这里只把共用池传下去，不能在选中之前就把第二套候选固定在首张。
+  const shotMentions = useShotMentionSource({ ...shot, frames: undefined }, anchorCards, pool)
+  return { ...shotMentions, frameMentionInput: { anchorCards, pool } }
+}

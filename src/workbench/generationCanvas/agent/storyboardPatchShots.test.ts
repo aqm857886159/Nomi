@@ -6,6 +6,7 @@ import {
   StoryboardPatchShotsError,
 } from './storyboardPatchShots'
 import type { StoryboardPlan } from './storyboardPlan'
+import { hasOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 
 const basePlan: StoryboardPlan = {
   title: '雨夜追凶',
@@ -84,12 +85,13 @@ describe('storyboardPatchShots scoped production coverage', () => {
     expect(explicit.params).toEqual({ aspect_ratio: '9:16' })
     expect(explicit.modeId).toBeUndefined()
 
-    const keyed = { ...explicit, keyframe: { enabled: true, prompt: '首帧' } }
+    const keyed = { ...explicit, frames: [{ id: 'frame-1', source: { kind: 'generate' as const, prompt: '首帧' } }] }
     const keyedPlan = { ...plan, shots: [keyed] }
     const unchanged = previewStoryboardPatchShots(keyedPlan, input({ select, patch: { shotKind: 'video' } }))
     expect(unchanged.nextPlan.shots[0]).toEqual(keyed)
     const back = previewStoryboardPatchShots(keyedPlan, input({ select, patch: { shotKind: 'image' } }))
-    expect(back.nextPlan.shots[0].keyframe).toBeUndefined()
+    expect(hasOpeningGeneratedFrame(back.nextPlan.shots[0])).toBe(false)
+    expect(back.nextPlan.shots[0].frames).toEqual(keyed.frames)
     expect(back.nextPlan.shots[0].modelKey).toBeUndefined()
   })
 

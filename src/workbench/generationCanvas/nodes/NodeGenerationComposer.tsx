@@ -63,7 +63,7 @@ import { ReferenceNamesContext, resolveReferenceInfos } from '../../assets/refer
 import { calledName, mentionUrlsInOrder } from '../../assets/promptMentions'
 import { peekAllProjectAssets } from '../../assets/useAllProjectAssets'
 import {
-  canAttemptModelForGenerationNode,
+  generationNodeModelAttempt,
   findModelOptionByIdentifier,
   requiredModeForGenerationNode,
   useGenerationModelOptionsState,
@@ -197,10 +197,11 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     () => { void productionLandingRuns; void modelOptionsState; return canRunGenerationNode(node, graph) },
     [node, graph, productionLandingRuns, modelOptionsState],
   )
-  const modelUnavailable = React.useMemo(
-    () => { void modelOptionsState; return !canAttemptModelForGenerationNode(node, graph) },
+  const modelAttempt = React.useMemo(
+    () => { void modelOptionsState; return generationNodeModelAttempt(node, graph) },
     [node, graph, modelOptionsState],
   )
+  const modelUnavailable = modelAttempt === 'unavailable'
   // 跨槽依赖未满足（档案 slot.requiresAnyOf；如 Seedance 2.0 只放了参考音频、缺图/视频）。
   // 与 canGenerate 同一个判定（unmetReferenceDependencyForNode），composer 不再按 node.kind 重猜原因。
   // 文案仍留到渲染时用 t() 格式化，保证切语言能实时重渲。
@@ -554,6 +555,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
           readMappings={readMappings}
           footer={{
             className: 'mt-auto pt-1',
+            kindMismatch: modelAttempt === 'kind-mismatch',
             onAdvancedHeightChange: setAdvancedHeight,
             toolsLabel: t('generationCommon.composerBarV1.promptTools'),
             tools: hasPromptTools ? (

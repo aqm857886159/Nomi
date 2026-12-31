@@ -29,6 +29,7 @@ import {
   GENERATION_RUN_READ_CAPABILITY,
   GENERATION_CONTROL_CAPABILITY,
 } from "./generation";
+import { TAKE_APART_VIDEO_CAPABILITY } from "./takeApartVideo";
 import { SKILL_WRITE_CAPABILITY } from "./skillWrite";
 import { LIBRARY_SEARCH_CAPABILITY } from "./librarySearch";
 import { CAPABILITY_ALIAS_ENTRIES, CAPABILITY_CONTRACTS, capabilityOperationAliasesFor, capabilityPlanReviewOf, resolveCapabilityAlias } from "./registry";
@@ -93,6 +94,7 @@ describe("capability contract registry", () => {
       GENERATION_RUN_READ_CAPABILITY,
       GENERATION_CONTROL_CAPABILITY,
       MODEL_SETUP_OPEN_CAPABILITY,
+      TAKE_APART_VIDEO_CAPABILITY,
       MODEL_ONBOARDING_SETUP_CAPABILITY,
       MODEL_ONBOARDING_TRY_CAPABILITY,
       MODEL_ONBOARDING_REMOVE_CAPABILITY,
@@ -139,6 +141,7 @@ describe("capability contract registry", () => {
       "generation.run.read",
       "generation.control",
       "model.setup.open",
+      "video.take-apart",
       "model.onboarding.setup",
       "model.onboarding.try",
       "model.onboarding.remove",
@@ -166,6 +169,7 @@ describe("capability contract registry", () => {
       "add_shots", "nomi_resolve_generation_plan", "nomi_request_generation_gate",
       "check_job", "nomi_operation_read", "nomi_generation_status",
       "start_model_setup", "nomi_open_model_setup",
+      "take_apart_video",
       "connect_model_provider", "nomi_model_setup",
       // 试跑是付费能力，所以它有自己的契约与自己的名字（付费边界的判据全挂在 effect 上）。
       "try_model", "nomi_try_model",

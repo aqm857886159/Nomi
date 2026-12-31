@@ -14,13 +14,14 @@ import pLimit from "p-limit";
 // 为什么 maxTokens 给到 4000（`deconstructSpend.DECONSTRUCT_MAX_TOKENS`）：gemini-3.5-flash 是**思考型**模型，回「可用」两个字都要烧 47
 // completion_tokens。给小了 → 正文为空 + finishReason='length'，看着像模型不行，其实是自己截断的。
 import { detectShotCuts } from "./detectShotCuts";
-import { extractVideoFrameToAsset, resolveVideoLocalPath } from "./extractVideoFrame";
+import { extractFilmFrame, resolveVideoLocalPath } from "./extractVideoFrame";
 import { probeMediaMetadata } from "../export/mediaProbe";
 import {
   assignSegmentsToShots,
   buildShotBoundaries,
   sampleSecondsForShot,
   type ShotBoundary,
+  type ShotDialogue,
 } from "./shotTimeline";
 import {
   hasTranscript,
@@ -29,7 +30,7 @@ import {
   transcribeVideo,
 } from "./understanding";
 import { quantizeShotSeconds } from "../shared/canvas/shotTime";
-import type { ShotCutCoverage } from "../shared/canvas/shotTable";
+import type { DeconstructionReading, DeconstructionShot, ShotCutCoverage } from "../shared/canvas/shotTable";
 import { firstString, trim } from "../jsonUtils";
 // main 上 chooseTextModel/resolveTextBrainKeys 已从 agentChatV2 抽到 textBrainResolver（1040 commit 间的重构）；
 // 旧分支从 agentChatV2 import 已失效，port 时改指真源（docs/ARCHITECTURE-NOW 的「文本大脑」判据同一处）。
@@ -46,43 +47,21 @@ export type DeconstructColumn = {
   hint?: string;
 };
 
-export type DeconstructShot = {
-  index: number;
-  startSeconds: number;
-  endSeconds: number;
-  durationSeconds: number;
-  /** 原片帧（该镜中点那张）：**只读对照**，默认不喂给模型。见 plan §1.2。 */
-  sourceFrameUrl: string;
-  shotSize: string;
-  mood: string;
-  visual: string;
-  onScreenText: string;
-  dialogue: string;
-  /** 上一镜的话说到了这一镜 → UI 标「承接上镜」，别让用户以为漏词了。 */
-  carriedOver: boolean;
-  imagePrompt: string;
-  motionPrompt: string;
-  custom: Record<string, string>;
-  /** 这一镜的画面分析没成功（其余字段仍可用，比如对白）。诚实标出来，不假装拆成功。 */
-  visionFailed?: boolean;
-  /** 这一镜为什么没读出来（供应商原话/抽帧失败）。空着的格子背后总有一句能说的话。 */
-  failureReason?: string;
-};
-
 export type DeconstructVideoPayload = {
   videoUrl: string;
   projectId: string;
   /** IPC 的请求号：主进程按「发送方:requestId」登记这次拆解，取消口按它撤（缺了主进程直接拒）。 */
   requestId?: string;
-  /** 切点灵敏度；不传用 detectShotCuts 的默认低阈值全集。 */
+  /** 切点灵敏度；不传则采用 detectShotCuts 检出的全部切点。 */
   threshold?: number;
   /** 每镜取几帧，默认 3。调到 1 = 省钱档（会漏快闪字幕）。 */
   framesPerShot?: number;
   customColumns?: DeconstructColumn[];
   /** 同时在跑的镜头数。默认 4：再高对单条视频收益递减，且容易撞供应商限流。 */
   concurrency?: number;
-  /** Retry only these measured shot indexes; all boundaries and dialogue timing remain derived from the source. */
+  /** 旧调用方按本次切点筛镜。旧表单镜重读另带表上保存的起止时间。 */
   shotIndexes?: number[];
+  retryShotRange?: Pick<ShotBoundary, "startSeconds" | "endSeconds">;
   /** 这次拆解挂在哪个画布节点上（分镜表节点）。断了重来按它认回已经读到的镜，不重买。 */
   nodeId?: string;
   /**
@@ -115,6 +94,8 @@ export type DeconstructVideoOptions = {
    * 只有会长时间停在一个阶段的路才会给它，云端那两条不给——**不按 vendor 分支**，谁报谁给。
    */
   onPhase?: (phase: 0 | 1 | 2, detail?: string) => void;
+  /** 边读边报：切出来哪几镜、哪一镜读到了什么、台词听完了。只给正在看的人看，结果以回来的整份为准。 */
+  onReading?: (reading: DeconstructionReading) => void;
   /** 谁起的（D-1216-a3）：主窗口里起的（他点的、应用内助手替他起的）次数不多就不再弹卡；外面的助手发起的，一次也要问。必填：漏说在编译期就红。 */
   origin: AppBatchOrigin;
   /**
@@ -126,7 +107,7 @@ export type DeconstructVideoOptions = {
 };
 
 export type DeconstructVideoResult = {
-  shots: DeconstructShot[];
+  shots: DeconstructionShot[];
   durationSeconds: number;
   hasAudio: boolean;
   /**
@@ -144,6 +125,10 @@ export type DeconstructVideoResult = {
    */
   failureReason?: string;
 };
+
+// 重读行只交回这一镜，绝不拿局部结果替换原表的全片统计。
+type DeconstructResponse = DeconstructVideoResult
+  | (Omit<DeconstructVideoResult, "cutCoverage"> & { retryShot: true; cutCoverage?: never });
 
 export class DeconstructError extends Error {
   constructor(message: string) {
@@ -246,7 +231,7 @@ function messageOf(error: unknown): string {
  * 先把它们跑完，才知道这次一共要发几次付费调用——然后**一次性**问用户一次，
  * 之后每一单只能从那次点头里取请求（`openDeconstructBatch`），这里碰不到准入，也拼不出第二份。
  */
-export async function deconstructVideo(payload: DeconstructVideoPayload, options: DeconstructVideoOptions): Promise<DeconstructVideoResult> {
+export async function deconstructVideo(payload: DeconstructVideoPayload, options: DeconstructVideoOptions): Promise<DeconstructResponse> {
   const startedAt = Date.now();
   const receipt: CancelReceipt = { quotedCalls: 0, sentOrUnknown: 0, transcribe: "none" };
   try {
@@ -273,10 +258,26 @@ export async function deconstructVideo(payload: DeconstructVideoPayload, options
   }
 }
 
-async function runDeconstruction(payload: DeconstructVideoPayload, options: DeconstructVideoOptions, receipt: CancelReceipt): Promise<DeconstructVideoResult> {
+// 旧表的第二镜在新算法下可能已经是第三镜。镜号只用来写回，取帧与报价认同一段原片。
+function savedShotForRetry({ shotIndexes, retryShotRange }: DeconstructVideoPayload, durationSeconds: number): ShotBoundary | undefined {
+  if (retryShotRange === undefined) return undefined;
+  const index = Array.isArray(shotIndexes) && shotIndexes.length === 1 ? shotIndexes[0] : undefined;
+  if (!index || !Number.isSafeInteger(index) || index < 1 || !retryShotRange
+    || !Number.isFinite(retryShotRange.startSeconds) || !Number.isFinite(retryShotRange.endSeconds)
+    || retryShotRange.startSeconds < 0 || retryShotRange.endSeconds > quantizeShotSeconds(durationSeconds)) {
+    throw new DeconstructError("没能切出任何镜头");
+  }
+  const startSeconds = quantizeShotSeconds(retryShotRange.startSeconds);
+  const endSeconds = quantizeShotSeconds(retryShotRange.endSeconds);
+  if (endSeconds <= startSeconds) throw new DeconstructError("没能切出任何镜头");
+  return { index, startSeconds, endSeconds };
+}
+
+async function runDeconstruction(payload: DeconstructVideoPayload, options: DeconstructVideoOptions, receipt: CancelReceipt): Promise<DeconstructResponse> {
   const { signal } = options;
   // 取消之后不再报进度：表已经是「已取消」，迟到的阶段不该把它演回「进行中」。
   const onPhase = (phase: 0 | 1 | 2, detail?: string): void => { if (!signal.aborted) options.onPhase?.(phase, detail); };
+  const onReading = (reading: DeconstructionReading): void => { if (!signal.aborted) options.onReading?.(reading); };
   stopIfCancelled(signal);
   onPhase(0);
   const { videoUrl, projectId } = payload;
@@ -301,12 +302,14 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   if (!(durationSeconds > 0)) throw new DeconstructError("读不出视频时长，无法拆解");
 
   stopIfCancelled(signal);
-  const detected = await detectShotCuts({ videoUrl, projectId }, { signal });
+  const { shotIndexes } = payload;
+  const savedShot = savedShotForRetry(payload, durationSeconds);
+  const detected = savedShot ? null : await detectShotCuts({ videoUrl, projectId }, { signal });
   const threshold = payload.threshold;
-  const cutSeconds = (detected.cuts || [])
+  const cutSeconds = (detected?.cuts ?? [])
     .filter((cut) => (typeof threshold === "number" ? cut.score >= threshold : true))
     .map((cut) => cut.seconds);
-  const boundaries = buildShotBoundaries(cutSeconds, durationSeconds);
+  const boundaries = savedShot ? [savedShot] : buildShotBoundaries(cutSeconds, durationSeconds);
   if (!boundaries.length) throw new DeconstructError("没能切出任何镜头");
   // 「这张表是不是整条片子」跟着结果一路走到底。
   //
@@ -314,11 +317,11 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   // 于是 447 刀的片子拆出一张「看着齐、其实只覆盖到第 55 秒」的表，**一句提示都没有**。
   // 用户自己的灵敏度过滤会让采用数再少一些，所以 `keptCuts` 以**这里**的实际条数为准，
   // 不照抄检测层那个数——两个数不一致时，说谎的一定是照抄的那个。
-  const cutCoverage: ShotCutCoverage = {
+  const cutCoverage: ShotCutCoverage | null = detected ? {
     ...detected.coverage,
     keptCuts: cutSeconds.length,
     coveredSeconds: cutSeconds.at(-1) ?? 0,
-  };
+  } : null;
 
   const visionLeg = resolveVisionLeg({ requested: payload.vision, preferred: payload.visionPreferred });
   if (!visionLeg.ok) {
@@ -329,14 +332,15 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   }
   const brain = { vendor: visionLeg.vendor, modelKey: visionLeg.modelKey };
 
-  const targets = payload.shotIndexes ? boundaries.filter((shot) => payload.shotIndexes!.includes(shot.index)) : boundaries;
+  const targets = shotIndexes ? boundaries.filter((shot) => shotIndexes.includes(shot.index)) : boundaries;
   if (!targets.length) throw new DeconstructError("没能切出任何镜头");
 
   const nodeId = trim(payload.nodeId) || `deconstruct-${projectId}`;
   // 报价用的 vendor/model 必须是 runTask **真会解出来**的那一行，否则卡上的数和真扣的数对不上。
   const visionModel = findExecutableModel(brain.vendor, brain.modelKey, "text");
   const visionIdentity = { vendorKey: visionModel.vendor.key, modelKey: visionModel.model.modelKey };
-  const transcribeResolution = sourceHasAudio ? resolveTranscribeLeg(payload.transcribe) : null;
+  // 单镜只补画面，保留原表的对白，不重付整片转写费。
+  const transcribeResolution = sourceHasAudio && !savedShot ? resolveTranscribeLeg(payload.transcribe) : null;
   // 点名的转写模型跑不了：和读图腿同一条规矩——**整次拒绝，零报价、零付费调用**，不悄悄换别家，
   // 也不「画面照拆、对白留空」（验收线 C1，2026-10-19：那样用户花了读图的钱，拿回一列自己没选的空白）。
   // 「一个能转写的都没有」（自动挑不到）不在此列：画面那半仍值得拆，对白列顶上一行说清原因。
@@ -386,7 +390,32 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
         ...(transcribeResolution && !transcribeResolution.ok ? { failureReason: desktopT("deconstruct.noTranscribeModel") } : {}),
       });
 
+  const shotOf = ({ shot, frameUrls, parsed, failureReason }: AnalyzedShot, line?: ShotDialogue): DeconstructionShot => {
+    const said = (key: string): string => (parsed ? firstString(parsed[key]) : "");
+    return {
+      index: shot.index,
+      startSeconds: shot.startSeconds,
+      endSeconds: shot.endSeconds,
+      // 时长是派生量，不是第二份真相：两端都已落在格子上，减法的浮点尾数（1.5 - 0.7）再吸一次。
+      durationSeconds: quantizeShotSeconds(shot.endSeconds - shot.startSeconds),
+      sourceFrameUrl: frameUrls.length ? frameUrls[Math.floor(frameUrls.length / 2)] : "",
+      shotSize: said("shotSize"),
+      mood: said("mood"),
+      visual: said("visual"),
+      onScreenText: said("onScreenText"),
+      dialogue: line?.text || "",
+      carriedOver: Boolean(line?.carriedOver),
+      imagePrompt: said("imagePrompt"),
+      motionPrompt: said("motionPrompt"),
+      custom: Object.fromEntries(columns.map(({ name }) => [trim(name), said(trim(name))])),
+      ...(parsed ? {} : { visionFailed: true }),
+      ...(!parsed && failureReason ? { failureReason } : {}),
+    };
+  };
+
   onPhase(1);
+  onReading({ cut: targets.map(({ index, startSeconds, endSeconds }) => ({ index, startSeconds, endSeconds })) });
+  void audioPromise.then(({ dialogues }) => onReading({ lines: dialogues.map(({ shotIndex, text }) => ({ index: shotIndex, text })) }));
   // 半路上不能再往下发（价变了 / 账记不上）= 整件事停下，不是某一格空白：
   // 后面的镜不再起，收尾时整体抛出——绝不摊进每一格变成满屏「没读出」。
   let shotsDone = 0;
@@ -397,7 +426,7 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
     let frameUrls: string[];
     try {
       frameUrls = await Promise.all(
-        frameSeconds.map(async (s) => (await extractVideoFrameToAsset({ videoUrl, which: s, projectId }, { signal })).url),
+        frameSeconds.map(async (s) => (await extractFilmFrame({ videoUrl, projectId, seconds: s }, { signal })).url),
       );
     } catch (error) {
       if (signal.aborted) return empty;
@@ -420,6 +449,8 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   const analyzed = await Promise.all(plans.map((plan) => limit(async () => {
     const read = await analyzeShot(plan);
     shotsDone += 1;
+    // 整件事停下了不是这一镜没读出来，不拿去说。
+    if (!batch.broken) onReading({ shot: shotOf(read) });
     onPhase(1, desktopT("deconstruct.progressShots", { done: shotsDone, total: plans.length }));
     return read;
   })));
@@ -434,34 +465,9 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   const dialogueByIndex = new Map(dialogues.map((d) => [d.shotIndex, d]));
   const failedShotIndexes: number[] = [];
 
-  const shots: DeconstructShot[] = analyzed.map(({ shot, frameUrls, parsed, failureReason }) => {
-    const line = dialogueByIndex.get(shot.index);
-    const midFrame = frameUrls.length ? frameUrls[Math.floor(frameUrls.length / 2)] : "";
-    if (!parsed) failedShotIndexes.push(shot.index);
-    const custom: Record<string, string> = {};
-    for (const column of columns) {
-      const key = trim(column.name);
-      custom[key] = parsed ? firstString(parsed[key]) : "";
-    }
-    return {
-      index: shot.index,
-      startSeconds: shot.startSeconds,
-      endSeconds: shot.endSeconds,
-      // 时长是派生量，不是第二份真相：两端都已落在格子上，减法的浮点尾数（1.5 - 0.7）再吸一次。
-      durationSeconds: quantizeShotSeconds(shot.endSeconds - shot.startSeconds),
-      sourceFrameUrl: midFrame,
-      shotSize: parsed ? firstString(parsed.shotSize) : "",
-      mood: parsed ? firstString(parsed.mood) : "",
-      visual: parsed ? firstString(parsed.visual) : "",
-      onScreenText: parsed ? firstString(parsed.onScreenText) : "",
-      dialogue: line?.text || "",
-      carriedOver: Boolean(line?.carriedOver),
-      imagePrompt: parsed ? firstString(parsed.imagePrompt) : "",
-      motionPrompt: parsed ? firstString(parsed.motionPrompt) : "",
-      custom,
-      ...(parsed ? {} : { visionFailed: true }),
-      ...(!parsed && failureReason ? { failureReason } : {}),
-    };
+  const shots = analyzed.map((read) => {
+    if (!read.parsed) failedShotIndexes.push(read.shot.index);
+    return shotOf(read, dialogueByIndex.get(read.shot.index));
   });
 
   // 片长跟镜头区间落在同一个格子上：否则「最后一镜的 endSeconds」和「整片时长」会差出一条尾数，
@@ -470,7 +476,7 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
     shots,
     durationSeconds: quantizeShotSeconds(durationSeconds),
     hasAudio,
-    cutCoverage,
+    ...(cutCoverage ? { cutCoverage } : { retryShot: true as const }),
     failedShotIndexes,
     ...(audio.failureReason ? { failureReason: audio.failureReason } : {}),
     ...(audio.failureKind ? { failureKind: audio.failureKind } : {}),

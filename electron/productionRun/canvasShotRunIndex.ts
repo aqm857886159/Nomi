@@ -52,7 +52,7 @@ export function attachCanvasRun(projectRoot: string, click: string, owner: strin
   writeJsonFileAtomic(canvasAttachmentPath(projectRoot, click), { runId: canvasRunIdGuard(owner) });
 }
 
-function openDir(projectDir: string): string {
+export function canvasOpenDir(projectDir: string): string {
   return path.join(projectDir, ".nomi", "canvas-runs", "open");
 }
 
@@ -66,7 +66,7 @@ function nodeKey(nodeId: string): string {
 const SEPARATOR = "~";
 
 export function markCanvasRunOpen(projectDir: string, runId: string, nodeId: string): void {
-  const dir = openDir(projectDir);
+  const dir = canvasOpenDir(projectDir);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${nodeKey(nodeId)}${SEPARATOR}${canvasRunIdGuard(runId)}.json`), `${JSON.stringify({ nodeId })}
 `, "utf8");
@@ -75,7 +75,7 @@ export function markCanvasRunOpen(projectDir: string, runId: string, nodeId: str
 export function markCanvasRunSettled(projectDir: string, runId: string): void {
   const suffix = `${SEPARATOR}${canvasRunIdGuard(runId)}.json`;
   try {
-    const dir = openDir(projectDir);
+    const dir = canvasOpenDir(projectDir);
     for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
       if (name.endsWith(suffix)) fs.rmSync(path.join(dir, name), { force: true });
     }
@@ -86,7 +86,7 @@ export function markCanvasRunSettled(projectDir: string, runId: string): void {
 
 /** 还挂着「没收尾」标记的画布 Run（可选只要某个节点的）。只列目录，不打开文件。 */
 export function openCanvasRuns(projectDir: string, nodeId?: string): OpenCanvasRun[] {
-  const dir = openDir(projectDir);
+  const dir = canvasOpenDir(projectDir);
   if (!fs.existsSync(dir)) return [];
   const prefix = nodeId === undefined ? "" : `${nodeKey(nodeId)}${SEPARATOR}`;
   const runs: OpenCanvasRun[] = [];

@@ -45,7 +45,7 @@ import { PreviewVideoStage } from './PreviewVideoStage'
 import { usePreviewStagePlan } from './usePreviewVideoPlayheadSync'
 import { isClickOnOwnSurface } from '../../design/ownSurfaceClick'
 import {
-  PREVIEW_EXPORT_EVENT,
+  onPreviewExportRequested,
   PREVIEW_EXPORT_IDLE,
   PREVIEW_FULLSCREEN_EVENT,
   PREVIEW_TEXT_EDIT_EVENT,
@@ -100,6 +100,9 @@ type TimelinePreviewProps = {
   mediaClockRef?: React.MutableRefObject<PreviewVideoMediaClockBridge>
   /** 右下角站着纸人头。 */
   cornerTaken?: boolean
+  /** 片库收着时，在播放栏最左边放一颗展开钮。 */
+  onExpandSource?: () => void
+  expandSourceButtonRef?: React.Ref<HTMLButtonElement>
 }
 
 export default function TimelinePreview({
@@ -110,6 +113,8 @@ export default function TimelinePreview({
   seekEpoch = 0,
   mediaClockRef,
   cornerTaken = false,
+  onExpandSource,
+  expandSourceButtonRef,
 }: TimelinePreviewProps): JSX.Element {
   const { t } = useTranslation()
   const playerRef = React.useRef<HTMLDivElement | null>(null)
@@ -326,11 +331,7 @@ export default function TimelinePreview({
     }
   }, [exportQuality, exportResolution, generationNodes, timeline, t])
 
-  React.useEffect(() => {
-    const onExportRequest = (event: Event) => { void handleExport((event as CustomEvent<readonly PreviewAspectRatio[]>).detail) }
-    window.addEventListener(PREVIEW_EXPORT_EVENT, onExportRequest)
-    return () => window.removeEventListener(PREVIEW_EXPORT_EVENT, onExportRequest)
-  }, [handleExport])
+  React.useEffect(() => onPreviewExportRequested((aspects) => { void handleExport(aspects) }), [handleExport])
 
   // 预览页的唯一导出入口是应用顶栏右上那颗「导出 MP4」（合同 §2.2）；事件桥让 transport 与导出实现解耦。
 
@@ -498,6 +499,8 @@ export default function TimelinePreview({
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
         onAddText={addText}
+        onExpandSource={onExpandSource}
+        expandSourceButtonRef={expandSourceButtonRef}
       />
       </div>
     </section>

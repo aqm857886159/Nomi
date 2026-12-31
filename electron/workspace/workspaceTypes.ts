@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { restoreTimelineAspects } from "./workspaceTimelineAspects";
+import { restoreStoryboardFrames } from "./workspaceStoryboardFrames";
 
 export const workspaceProjectRecordSchema = z.object({
   id: z.string().min(1),
@@ -63,7 +64,9 @@ export type RecentWorkspaceEntry = z.infer<typeof recentWorkspaceEntrySchema> & 
 
 export function normalizeWorkspaceProjectRecord(input: unknown): WorkspaceProjectRecordV2 {
   const parsed = workspaceProjectRecordSchema.parse(input);
-  if ("payload" in parsed) parsed.payload = restoreTimelineAspects(input, parsed.payload);
+  if ("payload" in parsed) {
+    parsed.payload = restoreStoryboardFrames(input, restoreTimelineAspects(input, parsed.payload));
+  }
   return {
     ...parsed,
     savedAt: parsed.savedAt ?? parsed.updatedAt,

@@ -2,7 +2,7 @@
 //   ① 盘上预埋「旧版本同意过」的遥测设置（enabled、没有 scopeVersion），并把首次询问卡标成问过；
 //   ② 打开项目 → Agent 面板空态出现「再确认卡」（scope 形态），不是首次询问卡；
 //   ③ 经真 IPC 投一份合法的 perf.session.summary：确认前 queued=false；
-//   ④ 点「同意新增」→ 设置视图的 scopeVersion 升到 2；再投同一份 → queued=true，待发摘要里出现这个事件；
+//   ④ 确认后设置的 scopeVersion 升到 3；再投同一份 → queued=true，待发摘要里出现这个事件；
 //   ⑤ 重载后卡不再出现。
 // 同一张卡的另一头也在这里量：从没问过的新用户，空白首屏不弹；第一次生成成功之后才弹；同意后重载不再弹。
 // 用法：先 pnpm run build；node tests/ux/telemetry-scope-reconfirm.walk.mjs
@@ -27,6 +27,16 @@ const LOCALES = ['zh-CN', 'en']
 
 const CJK = /[㐀-鿿]/
 const SEEN = { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' }
+
+// On an empty canvas the empty-state wrapper can have zero height once consent is settled.
+async function reloadAfterConsent(win, locale) {
+  await win.reload()
+  await ensureAgentPanelOpen(win)
+  const panel = win.locator(AGENT_PANEL)
+  await expect(panel.locator('[data-v4-block="empty"]')).toBeAttached()
+  await expect(panel.getByRole('textbox', { name: uiText(locale, 'agentPanelV4.message'), exact: true })).toBeVisible()
+  expect(await win.evaluate(() => window.nomiDesktop.settings.telemetry.get())).toMatchObject({ enabled: true, scopeVersion: 3 })
+}
 
 /** 从没问过的新用户：什么时候问、问的话说全没有、答过还会不会再问。 */
 async function firstAsk(locale) {
@@ -63,10 +73,11 @@ async function firstAsk(locale) {
     await screenshotSettled(card, { path: path.join(evidenceDir, `${locale}-first-ask-card.png`) })
     await card.locator('[data-v4-consent-accept]').click()
     await expect.poll(async () => (await win.evaluate(() => window.nomiDesktop.settings.telemetry.get())).enabled, { timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
-    await win.reload()
-    await ensureAgentPanelOpen(win)
-    await expect(win.locator(AGENT_PANEL).locator('[data-v4-block="empty"]')).toBeVisible()
+    await reloadAfterConsent(win, locale)
     await expectAbsent(card, { provenBy: proof, message: '已同意的用户又被弹了同意卡' })
+    fixture.assertClean()
+    expect(fixture.requests, '首次确认不调用文本模型').toHaveLength(0)
+    expect(fixture.images, '首次确认不调用图片模型').toHaveLength(0)
   } finally {
     try {
       await close?.()
@@ -132,15 +143,13 @@ for (const locale of LOCALES) {
     const names = [...summary.pending, ...summary.sent].map((item) => item.eventName)
     expect(names, '本机待发 / 已发摘要里应当有 perf.session.summary').toContain('perf.session.summary')
 
-    await win.reload()
-    await ensureAgentPanelOpen(win)
-    await expect(empty).toBeVisible()
+    await reloadAfterConsent(win, locale)
     await expectAbsent(card, { provenBy: proof, message: '确认过的用户重载后又被弹了卡' })
     await screenshotSettled(win, { path: path.join(evidenceDir, `${locale}-after-confirm.png`) })
     fixture.assertClean()
     expect(fixture.requests, '遥测确认不调用文本模型').toHaveLength(0)
     expect(fixture.images, '遥测确认不调用图片模型').toHaveLength(0)
-    console.log(`✅ ${locale}: 再确认卡出现 → 确认前不入队 → 确认后升到范围 2 并入队 → 重载不再弹`)
+    console.log(`✅ ${locale}: 再确认卡出现 → 确认前不入队 → 确认后升到范围 3 并入队 → 重载不再弹`)
   } catch (error) {
     failed = error
   } finally {

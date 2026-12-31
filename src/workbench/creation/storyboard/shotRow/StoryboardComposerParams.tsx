@@ -7,7 +7,7 @@ import { useModelOptionsState } from '../../../../config/useModelOptions'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import InlineParameterBar, { type ComposerFooterSlots } from '../../../generationCanvas/nodes/InlineParameterBar'
 import { modelOptionIdentity, type ModelVariantMenu } from '../../../common/useDedupedModelSelect'
-import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../../../generationCanvas/agent/availableModels'
+import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
 import { buildModeMenu } from '../../../generationCanvas/nodes/controls/modeMenuModel'
 import { imageModeOptions, modeMenuOptions } from '../../../generationCanvas/nodes/controls/modeMenuOptions'
 import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
@@ -38,41 +38,6 @@ import {
  * 作为面板里的一组选项出现（`extraControls`）。模型菜单和画布一样按档位分行（Seedance 的 标准 / Fast / Mini 各一行）。
  * 和画布的差别只剩宿主给的宽度、图片方式也有方式格（分镜的方式是方案写明的，画布图片节点按放没放图现算、没有这一格）。
  */
-
-type DefaultModelRef = { modelKey?: string; modelVendor?: string }
-
-/**
- * 一镜不存模型时，落画布会用哪个模型——和落地同一个解析（`resolveStoryboard*Default`：设置里保存的默认优先，
- * 缺席走兜底阶梯），这里只读它的结果给「默认模型」那一行画图标、写说明，不另写一套规则。
- *
- * 一张分镜表几十行同时问：同一份目录（modelOptions 引用不变）同一种类只解析一次。
- */
-const pending = new WeakMap<readonly ModelOption[], Map<'image' | 'video', Promise<DefaultModelRef>>>()
-
-function resolveOnce(kind: 'image' | 'video', modelOptions: readonly ModelOption[]): Promise<DefaultModelRef> {
-  let byKind = pending.get(modelOptions)
-  if (!byKind) { byKind = new Map(); pending.set(modelOptions, byKind) }
-  let promise = byKind.get(kind)
-  if (!promise) {
-    promise = (kind === 'image' ? resolveStoryboardImageDefault() : resolveStoryboardVideoDefault()).catch(() => ({}))
-    byKind.set(kind, promise)
-  }
-  return promise
-}
-
-function useStoryboardDefaultModel(
-  kind: 'image' | 'video',
-  modelOptions: readonly ModelOption[],
-  orderedVendorKeys: readonly string[],
-): ModelOption | null {
-  const [ref, setRef] = React.useState<DefaultModelRef>({})
-  React.useEffect(() => {
-    let live = true
-    void resolveOnce(kind, modelOptions).then((next) => { if (live) setRef(next) })
-    return () => { live = false }
-  }, [kind, modelOptions])
-  return ref.modelKey ? findModelOptionByIdentifier(modelOptions, ref.modelKey, ref.modelVendor, orderedVendorKeys) : null
-}
 
 type Props = {
   target: ComposerTarget
@@ -146,7 +111,8 @@ export default function StoryboardComposerParams({
   }
 
   // 最窄一档（行宽 < 520，E1a 的 320）：模型钮和摘要钮整颗换行、不截字。
-  const compact = useStoryboardRowDensity() === 'compact'
+  const density = useStoryboardRowDensity()
+  const compact = density === 'compact'
   // 目录还没到时跟画布同一份状态：生成位留发送钮（置灰），不要先摆「连接模型」。
   const catalogState = useModelOptionsState(kind, 'any-published')
   // 「默认模型」那一行：和别的行同一个排法（品牌图 + 名字 + 一句说明）。点它 = 这一镜不存模型、跟随默认
@@ -203,6 +169,7 @@ export default function StoryboardComposerParams({
           connectTooltip: kind === 'image'
             ? t('onboardingProviders.entries.composerTooltipImage')
             : t('onboardingProviders.entries.composerTooltipVideo'),
+          hostDensity: density,
           wrap: compact,
           attrs: { ...footer.attrs, 'data-storyboard-composer-params': kind },
         }}
