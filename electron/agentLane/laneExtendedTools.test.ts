@@ -264,7 +264,7 @@ describe('工具回执从真实审批结论派生', () => {
     ['card_closed (partial)', { outcome: 'card_closed', shots: {
       ...allShots, closedBy: 'user_closed', generating: ['s1'], undecided: [{ shotId: 's2', reason: 'user_closed' }],
     } }],
-    ['redirected with shots', { outcome: 'redirected', userSaid: '第二镜改成竖版', shots: {
+    ['redirected with shots', { outcome: 'redirected', shots: {
       ...allShots, closedBy: 'user_wrote', generating: ['s1'], undecided: [{ shotId: 's2', reason: 'user_wrote' }],
     } }],
   ] as const)('generate %s 回执指向聊天和画布', async (_name, userDecision) => {
@@ -392,7 +392,7 @@ describe('工具回执从真实审批结论派生', () => {
     // 2026-09-22 下午用户拍板改窄：× 收回的是这一次出价，草稿留着——回执必须这么说，
     // 否则模型会替他重新起草一份（旧文案「closed for good / draft the shots again」正是那个）。
     ['declined', { outcome: 'declined' }, 'none', /withdrew this quote, not the draft/],
-    ['redirected', { outcome: 'redirected', userSaid: '第二镜改成竖版' }, 'none', /第二镜改成竖版/],
+    ['redirected', { outcome: 'redirected' }, 'none', /it is the next message\. Whatever it says, it does not approve that card/],
   ] as const)('用户在报价卡上 %s → 成功形状的回执，照实说', async (_name, userDecision, kind, says) => {
     const outcome = await runVerb('generate', { operation: { operationId: 'op-7' }, nextAction: 'await_user', userDecision },
       'auto-granted', { operationId: 'op-7' })

@@ -10,7 +10,7 @@
 //
 // 三条真人任务：
 //   ① 提问卡待答 → 在 composer 里打一句、按回车      → 这句话**就是那道题的答案**，同一回合继续，
-//      那一行读作「已回答 · 原话」——**不是**「✕ 已拒绝」（他明明刚回答了一个问题）；
+//      那一行读作「已回答」——**不是**「✕ 已拒绝」（他明明刚回答了一个问题），他的话照平常画成他自己的一条消息、只出现一次；
 //   ② 提问卡待答 → 打一句、按 Alt+回车（「排在这一轮之后」）→ 同上。有卡等人时这一轮不等他答就结束不了，
 //      排在它后面 = 石沉大海；
 //   ③ 提问卡待答 → 打一句、**点那颗圆钮** → 同上。复现时（2026-09-22）这颗钮此刻是「停止」：回合被停掉、
@@ -73,9 +73,11 @@ try {
     })
     const body = flattenRequestText((await answered.received).body)
     expect(body, `${item.id}：模型必须读到用户打的那句话，而不是什么都没发生`).toContain(item.typed)
-    // 面板上那一行：他**回答**了一个问题，不是拒绝了一个动作。
-    const receipt = win.locator(`${CANVAS_PANEL} [data-v4-block]`).filter({ hasText: '已回答' }).filter({ hasText: item.typed }).first()
-    await expect(receipt, `${item.id}：答完那一行要读作「已回答 · 原话」`).toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
+    expect(body.split(item.typed), `${item.id}：他的话在请求里只出现一次，不许工具结果里再抄一遍`).toHaveLength(2)
+    // 面板上：那一行说他**回答**了（不是拒绝了一个动作），他的话是他自己的一条消息，也只画一次。
+    const panel = win.locator(CANVAS_PANEL)
+    await expect(panel.locator('[data-v4-block="tool"][data-answered="true"]').last(), `${item.id}：答完那一行要读作「已回答」`).toContainText('已回答', { timeout: DEFAULT_TIMEOUT_MS })
+    await expect(panel.getByText(item.typed, { exact: false }), `${item.id}：他的话只画一次`).toHaveCount(1, { timeout: DEFAULT_TIMEOUT_MS })
     await win.screenshot({ path: path.join(outDir, `zh-${item.id}-after.png`) })
   }
   console.log('gate-typing-answers walk ✅ shots →', outDir)

@@ -14,6 +14,26 @@ export function defaultCropRect(gridSize: CropGridSize): CropRect {
     : { x: 0, y: 0, w: 1, h: 1 }
 }
 
+/** 手抓着框的哪里：整个挪，或者拉一个角。 */
+export type RectHold = Readonly<{ kind: 'move' } | { kind: 'corner'; corner: 'nw' | 'ne' | 'sw' | 'se' }>
+
+const clamp01 = (value: number): number => Math.min(1, Math.max(0, value))
+
+/** 从按下那一刻的框，挪了 dx、dy（按图的宽高算）以后在哪：不出图，也不小于 minSide。 */
+export function draggedRect(from: CropRect, hold: RectHold, dx: number, dy: number, minSide: number): CropRect {
+  if (hold.kind === 'move') {
+    return { ...from, x: Math.max(0, clamp01(Math.min(from.x + dx, 1 - from.w))), y: Math.max(0, clamp01(Math.min(from.y + dy, 1 - from.h))) }
+  }
+  const [right, bottom] = [from.x + from.w, from.y + from.h]
+  const west = hold.corner === 'nw' || hold.corner === 'sw'
+  const north = hold.corner === 'nw' || hold.corner === 'ne'
+  const x = west ? clamp01(Math.min(from.x + dx, right - minSide)) : from.x
+  const y = north ? clamp01(Math.min(from.y + dy, bottom - minSide)) : from.y
+  const x2 = west ? right : clamp01(Math.max(right + dx, from.x + minSide))
+  const y2 = north ? bottom : clamp01(Math.max(bottom + dy, from.y + minSide))
+  return { x, y, w: Math.max(minSide, x2 - x), h: Math.max(minSide, y2 - y) }
+}
+
 export type DisplayBox = { left: number; top: number; width: number; height: number }
 
 /**

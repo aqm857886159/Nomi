@@ -82,7 +82,7 @@ function ModelLevelCell({ modelLabel, modelKey, thinking, width, locale = 'zh-CN
   return (
     <Piece width={width}>
       <AgentPanelV4Composer panelHeight={620} mode="idle" permission="request" draft={fixedEditorOwner('')} draftReadOnly context={fx.context}
-        onAddReference={() => undefined} onAddFile={() => undefined}
+        onPoint={() => undefined} onAddFile={() => undefined}
         modelLabel={modelLabel}
         modelIcon={chatModelBrandIcon({ label: modelLabel, modelKey })}
         thinking={thinking} />
@@ -115,7 +115,7 @@ function ReferenceButtonCell(): JSX.Element {
   const text = `${mention('女主肖像')} 走进 ${mention('海边小镇')}，镜头缓慢推近。`
   return ready ? (
     <Piece>
-      <AgentPanelV4Composer panelHeight={620} mode="idle" permission="request" draft={fixedEditorOwner(text)} draftReadOnly onAddReference={() => undefined} onAddFile={() => undefined} modelLabel="Claude" />
+      <AgentPanelV4Composer panelHeight={620} mode="idle" permission="request" draft={fixedEditorOwner(text)} draftReadOnly onPoint={() => undefined} onAddFile={() => undefined} modelLabel="Claude" />
     </Piece>
   ) : <Piece><div /></Piece>
 }

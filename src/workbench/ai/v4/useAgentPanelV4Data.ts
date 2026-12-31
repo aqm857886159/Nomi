@@ -3,7 +3,8 @@ import { formatV4Cost, formatV4Tokens } from './agentPanelV4UsageFormat'
 // The lane owns conversation state; workbenchStore owns unsent input.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { LanePendingApproval, LaneThinking, LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
+import type { TFunction } from 'i18next'
+import type { LanePendingApproval, LaneQueuedMessage, LaneThinking, LaneWorkspaceProjection } from '../../../../electron/shared/agentLane/laneContracts'
 import { getCommittedProposal, subscribeCommittedProposal } from '../../generationCanvas/agent/proposalUndo'
 import { laneReceiptProposalIds, undoableLaneToolCallId } from '../lane/laneReceiptUndo'
 import { laneClient } from '../lane/laneClient'
@@ -17,6 +18,7 @@ import { projectV4Intervention, useDeleteTargetSummary } from './agentPanelV4Int
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
 import { useCatalogStoreState } from '../../../config/useModelOptions'
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
+import { pointedAsSent } from '../../../../electron/shared/pointedContext'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
 import { skillForKey, skillLabelForKey } from '../../skillLibrary/skillDisplay'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
@@ -75,6 +77,16 @@ function createToolDisplayCache(t: (key: string, options?: Record<string, unknow
   return {
     label: (name, args) => get(name, args).label,
     summary: (name, args) => get(name, args).summary,
+  }
+}
+
+/** 助手还在忙时他又说的一句：排在输入框上面，和发出去的气泡写同样的字。 */
+export function queuedRow(entry: LaneQueuedMessage, t: TFunction): QueueRowData {
+  return {
+    title: entry.displayText || entry.text || t('agentPanelV4.queueUntitled'),
+    pointed: pointedAsSent(entry.intent?.contextSnapshot),
+    status: 'queued',
+    actions: [t('agentPanelV4.queueDelete')],
   }
 }
 
@@ -331,11 +343,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     uncheckedPlanRows: plan.unchecked,
     ...(targetSummary ? { targetSummary } : {}),
   }, labels.interventionCopy, t) : undefined
-  const queue = view.queues.map((entry) => ({
-    title: entry.text || t('agentPanelV4.queueUntitled'),
-    status: 'queued' as const,
-    actions: [t('agentPanelV4.queueDelete')],
-  }))
+  const queue = view.queues.map((entry) => queuedRow(entry, t))
   // 扫描期间先报未知。全新项目还没有其他对话，别让空圈闪一下。
   const context = view.usage.used === undefined && view.usage.cost === undefined && view.usage.projectCost === 'unknown'
     && !snapshot.lanes.some(lane => lane.laneName !== snapshot.active.lane)

@@ -50,8 +50,8 @@ function stubHost(rects: { stage?: Rect; float?: Rect } = {}): { steps: Step[]; 
     requestAnimationFrame: (callback: () => void) => setTimeout(callback, 0),
     dispatchEvent: (event: Event) => {
       if (event.type === FOCUS_GENERATION_NODE_EVENT) {
-        const detail = (event as CustomEvent<{ nodeId: string }>).detail
-        steps.push(`focus:${detail.nodeId}@${useWorkbenchStore.getState().workspaceMode}/${useGenerationViewStore.getState().view}`)
+        const detail = (event as CustomEvent<{ nodeId: string; select: boolean }>).detail
+        steps.push(`${detail.select ? 'select+' : ''}focus:${detail.nodeId}@${useWorkbenchStore.getState().workspaceMode}/${useGenerationViewStore.getState().view}`)
       }
       return true
     },
@@ -107,16 +107,23 @@ afterEach(() => {
 describe('revealNodeFromChat · from a click to the live canvas focus (S4)', () => {
   it('goes through the one existing focus event, for exactly that node, and marks it located', async () => {
     const host = stubHost()
-    await revealNodeFromChat({ nodeId: 'n2', label: '镜 02' })
+    await revealNodeFromChat({ nodeId: 'n2', label: '镜 02', select: false })
     expect(host.steps).toEqual(['focus:n2@generation/canvas'])
     expect(useNodePointerStore.getState().locatedNodeId).toBe('n2')
+  })
+
+  it('going there to edit selects the node, going there to look does not', async () => {
+    const host = stubHost()
+    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01', select: true })
+    await revealNodeFromChat({ nodeId: 'n2', label: '镜 02', select: false })
+    expect(host.steps).toEqual(['select+focus:n1@generation/canvas', 'focus:n2@generation/canvas'])
   })
 
   it('from the list view or another workspace: switches to the generation canvas first, the focus event comes last', async () => {
     const host = stubHost()
     useWorkbenchStore.setState({ workspaceMode: 'creation' })
     useGenerationViewStore.setState({ view: 'list' })
-    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01' })
+    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01', select: false })
     // 事件派出的那一刻，页面和视图已经切到画布（否则画布那头的监听者根本还没挂上）。
     expect(host.steps).toEqual(['focus:n1@generation/canvas'])
   })
@@ -126,7 +133,7 @@ describe('revealNodeFromChat · narrow window: show the target first, then go (S
   it('a floating chat that covers the canvas collapses (into the top-bar entry) BEFORE the focus event, and remembers how to come back', async () => {
     const host = stubHost({ stage, float: { left: 8, top: 280, width: 384, height: 412 } })
     watchChat(host.steps)
-    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01' })
+    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01', select: false })
     expect(host.steps).toEqual(['chat:collapsed', 'focus:n1@generation/canvas'])
     expect(useNodePointerStore.getState().returnTo).toEqual({ surface: 'generation', nodeId: 'n1', label: '镜 01' })
     // 让开是机器的临时动作：人存的摆法和开没开一个字也不动。
@@ -137,7 +144,7 @@ describe('revealNodeFromChat · narrow window: show the target first, then go (S
     const host = stubHost({ stage: { left: 0, top: 0, width: 240, height: 700 } })
     chooseAgentPlacement('generation', 'dock')
     watchChat(host.steps)
-    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01' })
+    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01', select: false })
     expect(host.steps).toEqual(['chat:collapsed', 'focus:n1@generation/canvas'])
     expect(useNodePointerStore.getState().returnTo).toEqual({ surface: 'generation', nodeId: 'n1', label: '镜 01' })
     expect(useAgentFormStore.getState().bySurface.generation).toMatchObject({ placement: 'dock', collapsed: false })
@@ -146,7 +153,7 @@ describe('revealNodeFromChat · narrow window: show the target first, then go (S
   it('a wide window where the float only takes a corner: the chat stays open, the focus still goes', async () => {
     const host = stubHost({ stage: { left: 0, top: 0, width: 1400, height: 860 }, float: { left: 1000, top: 344, width: 384, height: 500 } })
     watchChat(host.steps)
-    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01' })
+    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01', select: false })
     expect(host.steps).toEqual(['focus:n1@generation/canvas'])
     expect(useNodePointerStore.getState().returnTo).toBeNull()
   })
@@ -155,14 +162,14 @@ describe('revealNodeFromChat · narrow window: show the target first, then go (S
     const host = stubHost({ stage, float: { left: 8, top: 280, width: 384, height: 412 } })
     collapseAgent('generation')
     watchChat(host.steps)
-    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01' })
+    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01', select: false })
     expect(host.steps).toEqual(['focus:n1@generation/canvas'])
     expect(useNodePointerStore.getState().returnTo).toBeNull()
   })
 
   it('coming back puts the chat in the form it was in and hands the focus to the pointer that was clicked', async () => {
     const host = stubHost({ stage, float: { left: 8, top: 280, width: 384, height: 412 } })
-    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01' })
+    await revealNodeFromChat({ nodeId: 'n1', label: '镜 01', select: false })
     returnToChat()
     expect(shownForm('generation')).toBe('float')
     expect(useNodePointerStore.getState().returnTo).toBeNull()

@@ -19,8 +19,6 @@ export type CanvasPickRequest = {
   onPick: (nodeId: string) => void
   /** Esc / 点空白 / 被下一次点选顶掉：调一次。 */
   onCancel?: () => void
-  /** 常驻壳（如右侧 Agent 面板）发起的点选不会因列表切画布卸载，其 disposer 始终立即生效。 */
-  resident?: boolean
 }
 
 type CanvasPickReturnToList = Readonly<{
@@ -81,7 +79,7 @@ export function enterCanvasPickMode(request: CanvasPickRequest): () => void {
   const currentView = useGenerationViewStore.getState()
   const cameFromList = currentView.view === 'list'
   const returnToList: CanvasPickReturnToList | null = cameFromList
-    ? { inspectorKey: currentView.inspectorKey, unmountGracePending: !request.resident }
+    ? { inspectorKey: currentView.inspectorKey, unmountGracePending: true }
     : (prevState.request ? prevState.returnToList : null)
   useCanvasPickModeStore.setState({ request, returnToList })
   useWorkbenchStore.getState().setWorkspaceMode('generation')
