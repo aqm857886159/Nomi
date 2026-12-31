@@ -59,7 +59,7 @@ L’interface est réelle partout et les temps d’attente sont coupés. Les fon
     after: ({ higherTier, higherUsd, asOf }) => `En ${higherTier}, les mêmes images coûteraient environ ${higherUsd}. Le tarif vidéo est le prix public d’APIMart au ${asOf('fr-FR')} ; la photo est au montant qui nous a réellement été facturé. Les prix changent : fiez-vous à l’estimation affichée dans&nbsp;l’application.`,
     consent: 'Avec APIMart intégré, l’estimation s’affiche à côté du bouton d’envoi. Par défaut, rien n’est dépensé sans votre accord, et ce que vous validez est exactement ce qui est envoyé.',
     disclosure: `**Transparence :** vous utilisez toujours votre propre clé et vous payez directement le fournisseur. Nomi ne sert pas d’intermédiaire et ne revend rien, et vous pouvez remplacer n’importe quel fournisseur par le vôtre. Le lien APIMart de cette page contient un code de parrainage.`,
-    more: (site) => `En anglais : [grille des prix](${site}/pricing) · [calculateur de coût](${site}/tools/ai-video-cost-calculator)`,
+    more: (site) => `En anglais : [grille des prix](${site}/pricing)`,
   },
   install: {
     latest: (site) => `Cliquez sur un nom de fichier pour télécharger la dernière version. Les changements de chaque version sont dans le [journal des modifications](${site}/changelog) (en anglais).`,

@@ -58,7 +58,7 @@ export default {
     after: ({ higherTier, higherUsd, asOf }) => `画面出 ${higherTier} 的话，同样一遍大约 ${higherUsd}。视频单价是 APIMart 在 ${asOf('zh-CN')}的公开价，产品图是那次实际扣的钱。价格会变，以软件里的预估为准。`,
     consent: '用内置的 APIMart，发送键旁边会先写出这次大概花多少。默认要你点了头才花钱，点的就是要发的那一份。',
     disclosure: `**说明：** 你永远用自己的 Key，直接付钱给模型那边。Nomi 不经手、不转卖，哪一家都能换成你自己的接口。这页上 APIMart 的链接带推荐码。`,
-    more: (site) => `[价格表](${site}/pricing) · [算一算你的片子](${site}/tools/ai-video-cost-calculator)`,
+    more: (site) => `[价格表](${site}/pricing)`,
   },
   install: {
     latest: (site) => `点文件名就能下，下到的都是最新一版。每一版改了什么，看[更新记录](${site}/changelog)。`,

@@ -118,7 +118,7 @@ Nomi 免费：不用注册账号，也没有订阅费。要花钱的只有模型
 
 > **说明：** 你永远用自己的 Key，直接付钱给模型那边。Nomi 不经手、不转卖，哪一家都能换成你自己的接口。这页上 APIMart 的链接带推荐码。
 
-[价格表](https://nomiaqm.com/pricing) · [算一算你的片子](https://nomiaqm.com/tools/ai-video-cost-calculator)
+[价格表](https://nomiaqm.com/pricing)
 
 ## 下载和安装
 

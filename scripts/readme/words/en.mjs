@@ -56,7 +56,7 @@ The interface is real throughout, and waiting time is cut. Actual features and p
     after: ({ higherTier, higherUsd, asOf }) => `At ${higherTier}, the same pictures would cost about ${higherUsd}. The video rate is APIMart's public price on ${asOf('en-US')}; the photo is what we were actually charged. Prices change, so go by the estimate in&nbsp;the&nbsp;app.`,
     consent: 'With the built-in APIMart, an estimate sits next to the send button. By default nothing is spent until you say yes, and what you approve is exactly what&nbsp;gets&nbsp;sent.',
     disclosure: `**Disclosure:** you always use your own key and pay the provider directly. Nomi does not sit in between or resell anything, and you can swap any provider for your own. The APIMart link on this page carries a referral code.`,
-    more: (site) => `[Price list](${site}/pricing) · [Cost calculator](${site}/tools/ai-video-cost-calculator)`,
+    more: (site) => `[Price list](${site}/pricing)`,
   },
   install: {
     latest: (site) => `Click a file name to download the latest version. What changed in each one is in the [changelog](${site}/changelog).`,

@@ -61,7 +61,7 @@ export default {
     after: ({ higherTier, higherUsd, asOf }) => `영상을 ${higherTier}로 만들면 같은 내용이 약 ${higherUsd}입니다. 비디오 단가는 ${asOf('ko-KR')} APIMart 공개 가격이고, 제품 사진은 실제로 청구된 금액입니다. 가격은 바뀌므로 앱에 표시되는 예상 비용을 기준으로&nbsp;하세요.`,
     consent: '내장 APIMart를 쓰면 보내기 버튼 옆에 예상 비용이 표시됩니다. 기본 설정에서는 승인하기 전까지 돈이 들지 않으며, 승인한 내용이 그대로 전송됩니다.',
     disclosure: `**안내:** 언제나 내 키를 쓰고 제공사에 직접 냅니다. Nomi는 중간에 끼거나 되팔지 않으며, 어느 제공사든 내가 고른 곳으로 바꿀 수 있습니다. 이 페이지의 APIMart 링크에는 추천 코드가 들어 있습니다.`,
-    more: (site) => `[가격표](${site}/pricing) · [비용 계산기](${site}/tools/ai-video-cost-calculator) (영어)`,
+    more: (site) => `[가격표](${site}/pricing) (영어)`,
   },
   install: {
     latest: (site) => `파일 이름을 누르면 최신 버전이 내려받아집니다. 버전마다 바뀐 점은 [업데이트 기록](${site}/changelog)(영어)에 있습니다.`,

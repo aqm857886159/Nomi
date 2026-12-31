@@ -59,7 +59,7 @@ A interface é real o tempo todo, e o tempo de espera foi cortado. Os recursos e
     after: ({ higherTier, higherUsd, asOf }) => `Em ${higherTier}, as mesmas imagens custariam cerca de ${higherUsd}. A tarifa de vídeo é o preço público da APIMart em ${asOf('pt-BR')}; a foto é o valor que realmente nos foi cobrado. Os preços mudam, então siga a estimativa&nbsp;do&nbsp;app.`,
     consent: 'Com a APIMart integrada, a estimativa aparece ao lado do botão de enviar. Por padrão, nada é gasto até você aprovar, e o que é enviado é exatamente o que você aprovou.',
     disclosure: `**Transparência:** você sempre usa sua própria chave e paga direto ao provedor. O Nomi não fica no meio nem revende nada, e você pode trocar qualquer provedor pelo seu. O link da APIMart nesta página contém um código de indicação.`,
-    more: (site) => `Em inglês: [tabela de preços](${site}/pricing) · [calculadora de custo](${site}/tools/ai-video-cost-calculator)`,
+    more: (site) => `Em inglês: [tabela de preços](${site}/pricing)`,
   },
   install: {
     latest: (site) => `Clique no nome de um arquivo para baixar a versão mais recente. O que mudou em cada versão está no [histórico de mudanças](${site}/changelog) (em inglês).`,

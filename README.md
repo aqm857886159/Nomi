@@ -118,7 +118,7 @@ With the built-in APIMart, an estimate sits next to the send button. By default 
 
 > **Disclosure:** you always use your own key and pay the provider directly. Nomi does not sit in between or resell anything, and you can swap any provider for your own. The APIMart link on this page carries a referral code.
 
-[Price list](https://nomiaqm.com/en/pricing) · [Cost calculator](https://nomiaqm.com/en/tools/ai-video-cost-calculator)
+[Price list](https://nomiaqm.com/en/pricing)
 
 ## Download and install
 

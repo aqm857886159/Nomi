@@ -60,7 +60,7 @@ Arayüz her yerde gerçektir, bekleme süreleri kesilmiştir. Gerçek özellikle
     after: ({ higherTier, higherUsd, asOf }) => `Aynı görüntüler ${higherTier} ile yaklaşık ${higherUsd} tutardı. Video birim fiyatı APIMart’ın ${asOf('tr-TR')} tarihli açık fiyatıdır; fotoğraf için yazan, bizden gerçekten kesilen tutardır. Fiyatlar değişir, uygulamadaki tahmini&nbsp;esas&nbsp;alın.`,
     consent: 'Yerleşik APIMart’ta tahmini tutar gönder düğmesinin yanında yazar. Varsayılan olarak siz onaylamadan hiçbir şey harcanmaz ve tam olarak onayladığınız şey gönderilir.',
     disclosure: `**Bilgilendirme:** Her zaman kendi anahtarınızı kullanır ve sağlayıcıya doğrudan ödersiniz. Nomi araya girmez, hiçbir şeyi yeniden satmaz; istediğiniz sağlayıcıyı kendinizinkiyle değiştirebilirsiniz. Bu sayfadaki APIMart bağlantısı referans kodu içerir.`,
-    more: (site) => `İngilizce: [fiyat listesi](${site}/pricing) · [maliyet hesaplayıcı](${site}/tools/ai-video-cost-calculator)`,
+    more: (site) => `İngilizce: [fiyat listesi](${site}/pricing)`,
   },
   install: {
     latest: (site) => `En son sürümü indirmek için dosya adına tıklayın. Her sürümde nelerin değiştiği [değişiklik günlüğünde](${site}/changelog) (İngilizce) yazar.`,

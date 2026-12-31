@@ -118,7 +118,7 @@ Com a APIMart integrada, a estimativa aparece ao lado do botão de enviar. Por p
 
 > **Transparência:** você sempre usa sua própria chave e paga direto ao provedor. O Nomi não fica no meio nem revende nada, e você pode trocar qualquer provedor pelo seu. O link da APIMart nesta página contém um código de indicação.
 
-Em inglês: [tabela de preços](https://nomiaqm.com/en/pricing) · [calculadora de custo](https://nomiaqm.com/en/tools/ai-video-cost-calculator)
+Em inglês: [tabela de preços](https://nomiaqm.com/en/pricing)
 
 ## Baixar e instalar
 

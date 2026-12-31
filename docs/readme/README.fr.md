@@ -118,7 +118,7 @@ Avec APIMart intégré, l’estimation s’affiche à côté du bouton d’envoi
 
 > **Transparence :** vous utilisez toujours votre propre clé et vous payez directement le fournisseur. Nomi ne sert pas d’intermédiaire et ne revend rien, et vous pouvez remplacer n’importe quel fournisseur par le vôtre. Le lien APIMart de cette page contient un code de parrainage.
 
-En anglais : [grille des prix](https://nomiaqm.com/en/pricing) · [calculateur de coût](https://nomiaqm.com/en/tools/ai-video-cost-calculator)
+En anglais : [grille des prix](https://nomiaqm.com/en/pricing)
 
 ## Télécharger et installer
 

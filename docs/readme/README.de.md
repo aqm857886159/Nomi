@@ -118,7 +118,7 @@ Beim eingebauten APIMart steht die Schätzung neben dem Senden-Knopf. Standardm�
 
 > **Hinweis:** Du nutzt immer deinen eigenen Schlüssel und bezahlst den Anbieter direkt. Nomi schaltet sich nicht dazwischen und verkauft nichts weiter, und du kannst jeden Anbieter gegen deinen eigenen tauschen. Der APIMart-Link auf dieser Seite enthält einen Empfehlungscode.
 
-Auf Englisch: [Preisliste](https://nomiaqm.com/en/pricing) · [Kostenrechner](https://nomiaqm.com/en/tools/ai-video-cost-calculator)
+Auf Englisch: [Preisliste](https://nomiaqm.com/en/pricing)
 
 ## Herunterladen und installieren
 

@@ -118,7 +118,7 @@ Nomi は無料です。アカウント登録もサブスクもありません。
 
 > **開示：** いつも自分のキーを使い、プロバイダーに直接払います。Nomi が間に入ることも、転売することもありません。どのプロバイダーも自分で選んだものに置き換えられます。このページの APIMart のリンクには紹介コードが入っています。
 
-[料金](https://nomiaqm.com/ja/pricing) · [費用の計算ツール（英語）](https://nomiaqm.com/en/tools/ai-video-cost-calculator)
+[料金](https://nomiaqm.com/ja/pricing)
 
 ## ダウンロードとインストール
 

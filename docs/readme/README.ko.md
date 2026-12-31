@@ -118,7 +118,7 @@ Nomi는 무료입니다. 계정을 만들 필요도, 구독료도 없습니다. 
 
 > **안내:** 언제나 내 키를 쓰고 제공사에 직접 냅니다. Nomi는 중간에 끼거나 되팔지 않으며, 어느 제공사든 내가 고른 곳으로 바꿀 수 있습니다. 이 페이지의 APIMart 링크에는 추천 코드가 들어 있습니다.
 
-[가격표](https://nomiaqm.com/en/pricing) · [비용 계산기](https://nomiaqm.com/en/tools/ai-video-cost-calculator) (영어)
+[가격표](https://nomiaqm.com/en/pricing) (영어)
 
 ## 다운로드와 설치
 

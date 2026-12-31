@@ -64,7 +64,7 @@ export default {
     after: ({ higherTier, higherUsd, asOf }) => `映像を ${higherTier} にすると、同じ内容で約 ${higherUsd} です。動画の単価は ${asOf('ja-JP')}時点の APIMart の公開価格、商品写真は実際に請求された額です。価格は変わるので、アプリ内の見積もりを目安にしてください。`,
     consent: '内蔵の APIMart では、送信ボタンの横に見積もりが出ます。初期設定では、あなたが承認するまでお金はかからず、承認した内容がそのまま送られます。',
     disclosure: `**開示：** いつも自分のキーを使い、プロバイダーに直接払います。Nomi が間に入ることも、転売することもありません。どのプロバイダーも自分で選んだものに置き換えられます。このページの APIMart のリンクには紹介コードが入っています。`,
-    more: (site) => `[料金](${JA}/pricing) · [費用の計算ツール（英語）](${site}/tools/ai-video-cost-calculator)`,
+    more: (site) => `[料金](${JA}/pricing)`,
   },
   install: {
     latest: (site) => `ファイル名をクリックすると、最新版をダウンロードできます。各バージョンの変更点は[更新履歴（英語）](${site}/changelog)にあります。`,
