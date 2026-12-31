@@ -37,9 +37,10 @@ const libraryOnlyCss = `
 .page-hero .jump { margin-top: var(--space-4); }
 .launch-hero > .wrap > .spec-rows { margin-top: var(--space-4); }
 .launch-hero h1 > span { display: inline-block; }
+.launch-video { display: block; max-width: 100%; max-height: 70svh; margin-block: var(--space-3); border-radius: var(--radius-card); }
 .launch-links { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .launch-table tbody th { word-break: keep-all; }
-.launch-table.is-asked td:last-child, .launch-table.is-dated tbody th { white-space: nowrap; }
+.launch-table.is-pending td:last-child, .launch-table.is-dated tbody th { white-space: nowrap; }
 .maker-line { margin-top: var(--space-3); font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--fg-secondary); }
 .page-hero .pair { align-items: center; }
 .page-hero .pair > .shot { display: block; }

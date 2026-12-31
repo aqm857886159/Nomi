@@ -80,14 +80,14 @@ function sampleSection(launch, locale) {
   const { sample } = launch
   if (!sample) return ''
   const media = sample.clip
-    ? `<video controls playsinline preload="metadata" src="${escapeAttr(sample.clip.src)}" poster="${escapeAttr(sample.clip.poster)}"></video>`
+    ? `<video class="launch-video" controls playsinline preload="metadata" src="${escapeAttr(sample.clip.src)}" poster="${escapeAttr(sample.clip.poster)}"></video>`
     : `<div class="card" data-sample-pending><p>${isZh ? '我们拍的样片：排在下一步' : 'Our own sample clip: next up'}</p></div>`
   const pending = isZh ? '等片子' : 'Not shot yet'
   const rows = sample.asked.map((item) => [item[locale], item.result?.[locale] ?? pending])
-  return section('sample', isZh ? '我们拿它拍什么' : 'What we will shoot with it', `<p class="lede">${escapeText(sample.title[locale])}</p>
+  return section('sample', sample.clip ? (isZh ? '我们拿它拍的' : 'What we shot with it') : isZh ? '我们拿它拍什么' : 'What we will shoot with it', `<p class="lede">${escapeText(sample.title[locale])}</p>
     ${media}
     <h3>${isZh ? '哪里没照做' : 'What it did not follow'}</h3>
-    ${table(isZh ? ['要它做的', '结果'] : ['Asked', 'Result'], rows, ' is-asked')}`)
+    ${table(isZh ? ['要它做的', '结果'] : ['Asked', 'Result'], rows, sample.clip ? '' : ' is-pending')}`)
 }
 
 function compareSection(launch, data, facts, price, pricingMap, locale) {
@@ -155,16 +155,16 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
     { name: copy.models.name, path: libraryPaths.models },
     { name, path: libraryPaths.model(slug) },
   ]
-  // 标题分两截，窄屏只在这里换行，不把「在哪用、多少钱」劈开。
-  const titleParts = isZh ? [name, '在哪用、多少钱'] : [`${name}:`, 'price and where to use it']
+  // 中文标题分两截，窄屏只在这里换行，不把「在哪用、多少钱」劈开；英文按词换行就够。
+  const titleParts = isZh ? [name, '在哪用、多少钱'] : [`${name}: price and where to use it`]
   const title = titleParts.join(' ')
   const answers = [
     [isZh ? '谁家的' : 'Made by', launch.maker],
     [isZh ? '能拍什么' : 'What it makes', [seconds(facts, isZh), facts.resolutions.join(' / '), facts.audio ? (isZh ? '带声音' : 'with sound') : null].filter(Boolean).join(isZh ? '，' : ', ')],
-    [isZh ? '一条多少钱' : 'Price per clip', isZh
+    [isZh ? '多少钱' : 'Price', isZh
       ? `10 秒预估 ${money(price.rate * 10)}（APIMart 每秒 ${money(price.rate)}，${price.checkedAt} 查）`
       : `est. ${money(price.rate * 10)} for 10 s (APIMart ${money(price.rate)}/s, checked ${price.checkedAt})`],
-    [isZh ? '现在能用吗' : 'Can you use it now', statusText(status, isZh)],
+    [isZh ? 'Nomi 里' : 'In Nomi', statusText(status, isZh)],
   ]
   const actions = [
     status.state === 'available' ? `<a class="button primary" data-download-nomi href="#download-options">${isZh ? '免费下载 Nomi' : 'Download Nomi free'}</a>` : null,
