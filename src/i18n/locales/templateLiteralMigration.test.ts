@@ -26,11 +26,10 @@ const CASES: Array<{ key: string; options: Record<string, unknown>; zh: string; 
 
 describe('模板串迁进词典：中文逐字不变，英文无汉字', () => {
   it.each(['zh-CN', 'en'] as const)('抽帧标题不再把旧的诊断参数插入 %s', locale => {
-    const t = i18n.getFixedT(locale)
     const key = 'generationCommon.runner.relayFrameFailed'
     const detail = 'PRIVATE.mp4'
-    const title = t(key, { reason: detail, message: detail, error: detail })
-    expect(title).toBe(t(key))
+    const title = i18n.t(key, { lng: locale })
+    expect(i18n.t(key, { lng: locale, reason: detail, message: detail, error: detail })).toBe(title)
     expect(title).not.toMatch(/PRIVATE|\{\{|^generationCommon\./)
     if (locale === 'en') expect(title).not.toMatch(/[㐀-鿿]/)
     else expect(title).toContain('抽帧')
