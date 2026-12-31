@@ -284,3 +284,17 @@ it('localizes attachment diagnostics and document headers without modifying the 
   expect(content).toContain('not declared PDF support')
   expect(content).not.toMatch(/[一-鿿]|Claude|GPT-4o|Gemini/)
 })
+
+it('reports model vs protocol vs compaction PDF omission reasons in exact precedence', async () => {
+  const pdf = [{ url: 'pdf', kind: 'file' as const, contentType: 'application/pdf', fileName: 'brief.pdf' }]
+  const baseParams = { prompt: 'Read', attachments: pdf, imageInput: 'supported' as const, resolveBytes: bytes, extractText: async () => null }
+  const modelOnChat = await buildAgentUserContent({ ...baseParams, supportsPdfInput: false, pdfOmission: 'protocol' })
+  expect(modelOnChat).toContain('当前模型未声明支持 PDF 输入。')
+  expect(modelOnChat).not.toContain('协议通道')
+  const protocolOnly = await buildAgentUserContent({ ...baseParams, supportsPdfInput: true, pdfOmission: 'protocol' })
+  expect(protocolOnly).toContain('当前协议通道无法发送 PDF。')
+  const compaction = await buildAgentUserContent({ ...baseParams, supportsPdfInput: true, pdfOmission: 'compaction' })
+  expect(compaction).toContain('上下文压缩时省略了二进制附件。')
+  const protocolEn = await buildAgentUserContent({ ...baseParams, locale: 'en', supportsPdfInput: true, pdfOmission: 'protocol' })
+  expect(protocolEn).toContain('The current protocol cannot send PDFs.')
+})

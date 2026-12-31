@@ -1,6 +1,6 @@
-import { readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { repoSkillTruth } from "../../tests/fixtures/skills/repoSkillTruth";
 import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
 import type { SkillRecord } from "../skills/skillStore";
 import { getCuratedPrompts } from "./curatedPrompts";
@@ -54,12 +54,15 @@ describe("resolveEffectSlots", () => {
 
 it("checks every curated skill on disk for undeclared tokens and untranslated defaults", async () => {
   const records = await builtin();
+  expect(records.length).toBe(repoSkillTruth().packages);
   const prompts = new Map(getCuratedPrompts(records).map(item => [item.id, item.prompt]));
-  for (const directory of readdirSync(path.join(root, "skills")).filter(name => name.startsWith("curated-"))) {
-    const record = records.find(item => item.directoryName === directory);
-    expect(record?.curation, directory).toBeDefined();
-    const tokens = record!.content.match(/\{[^{}\n]+\}|\[[a-z][a-z ]*\]/gi) ?? [];
-    expect(new Set(tokens), directory).toEqual(new Set(record!.curation!.slots.map(slot => slot.token)));
+  const curated = records.filter(item => item.directoryName.startsWith("curated-"));
+  expect(curated.length).toBeGreaterThan(0);
+  for (const record of curated) {
+    const directory = record.directoryName;
+    expect(record.curation, directory).toBeDefined();
+    const tokens = record.content.match(/\{[^{}\n]+\}|\[[a-z][a-z ]*\]/gi) ?? [];
+    expect(new Set(tokens), directory).toEqual(new Set(record.curation!.slots.map(slot => slot.token)));
     const prompt = prompts.get(directory);
     expect(prompt, directory).toBeTruthy();
     expect(prompt, directory).not.toMatch(/[一-鿿]|\{[^{}\n]+\}|\[(brand|product)\]/i);

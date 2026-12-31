@@ -138,11 +138,16 @@ export async function buildAgentUserContent(params: {
   if (unreadImages > 0) notes.push(en
     ? `Images that could not be read: ${unreadImages}.` : `（注：${unreadImages} 张图片未发送——读取失败。）`)
   if (droppedPdfs > 0) {
+    const reasonKey = params.pdfOmission === 'compaction'
+      ? 'compaction'
+      : !supportsPdfInput
+        ? 'model'
+        : 'protocol'
     const reason = {
       compaction: en ? 'Binary attachments are omitted during context compaction.' : '上下文压缩时省略了二进制附件。',
       protocol: en ? 'The current protocol cannot send PDFs.' : '当前协议通道无法发送 PDF。',
       model: en ? 'The current model has not declared PDF support.' : '当前模型未声明支持 PDF 输入。',
-    }[params.pdfOmission ?? 'model']
+    }[reasonKey]
     notes.push(en ? `PDFs omitted: ${droppedPdfs}. ${reason}` : `（注：${droppedPdfs} 个 PDF 未发送——${reason}）`)
   }
   if (unreadPdfs > 0) notes.push(en
