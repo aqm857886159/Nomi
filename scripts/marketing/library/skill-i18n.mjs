@@ -1,6 +1,6 @@
 // 技能与提示词页面的多语言人话文案加载器（中 / 英 / 日）。
 // 不修改仓库 skills/ 正文：中文长文译稿放 marketing/content/skills/<name>.zh-CN.md，
-// 中文配方一句说明放 marketing/content/skills/zh-copy.json，日文全量标题与说明放 ja-copy.json，
+// 日文标题与说明放 ja-copy.json，
 // 提示词开源合集中文标题与说明放 marketing/content/prompts/zh-collections.json。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -16,7 +16,6 @@ let cache
 function loadTables() {
   if (!cache) {
     cache = {
-      zhSkills: loadJson(path.join(SKILLS_CONTENT_DIR, 'zh-copy.json')),
       jaSkills: loadJson(path.join(SKILLS_CONTENT_DIR, 'ja-copy.json')),
       zhCollections: loadJson(path.join(PROMPTS_CONTENT_DIR, 'zh-collections.json')),
     }
@@ -37,9 +36,7 @@ export function skillTitle(item, locale) {
 /** 技能在目标语言下的一句人话说明（用它能做成什么）。优先取专用一句人话与 creatorSummary。 */
 export function skillSummary(item, locale) {
   if (locale === 'zh-CN') {
-    return loadTables().zhSkills.summaries?.[item.name]
-      ?? item.creatorSummary?.['zh-CN']
-      ?? item.summary['zh-CN']
+    return item.creatorSummary?.['zh-CN'] ?? item.summary['zh-CN']
   }
   if (locale === 'ja') {
     const entry = loadTables().jaSkills[item.name]
@@ -57,14 +54,6 @@ export function skillChineseBody(name, fallbackBody = '') {
     /^> Nomi: Duration, resolution, and reference-asset counts follow the parameters of the model selected in Nomi; upstream limits cited below are for reference only\.\s*(时长[^\n]+?)\s*Camera language quick-reference table \(preserved from `dexhunter\/seedance2-skill`, MIT\) is in `references\/dexhunter-camera-table\.md`\./m,
     '> Nomi 说明：$1 运镜速查表（保留自 `dexhunter/seedance2-skill`，MIT）见 `references/dexhunter-camera-table.md`。',
   )
-}
-
-/** 判断一段正文或提示词是否主要为英文（汉字极少且有连贯英文词）。 */
-export function isEnglishText(text) {
-  const raw = String(text ?? '')
-  const zhCount = (raw.match(/[\u4e00-\u9fff]/g) ?? []).length
-  const enWords = (raw.match(/\b[A-Za-z]{3,}\b/g) ?? []).length
-  return enWords >= 12 && zhCount < 16
 }
 
 /** 判断一段文字是否包含大段英文（非纯中文说明）。 */
@@ -98,5 +87,5 @@ export function zhCollectionEntry(collectionId, index, fallbackTitle) {
   const list = loadTables().zhCollections[collectionId]
   const entry = Array.isArray(list) ? list[index] : null
   if (!entry) return { title: fallbackTitle, note: null }
-  return { title: entry.title || fallbackTitle, note: entry.note || null }
+  return { title: entry.title || fallbackTitle, note: entry.note || null, en: entry.en }
 }

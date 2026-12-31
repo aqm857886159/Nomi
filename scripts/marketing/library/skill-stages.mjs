@@ -114,15 +114,12 @@ export function classifySkillStage(item) {
 }
 
 /**
- * 官网技能库全部公开技能按 8 道创作者工序分组（含全部 skill 与 effect，不再按 kind 筛掉一半）。
- * 同组内先排完整方法论技能（kind === 'skill'），再排单镜配方（kind === 'effect'），各自按目录名稳定排序。
+ * 技能库只放给助手用的技能，按 8 道创作者工序分组，组内按目录名排。
+ * 单条提示词（kind === 'effect'）一条一页在提示词库（prompt-entries.mjs），不在这儿再放一遍。
  */
 export function skillStages(data) {
   const buckets = new Map(CREATOR_STAGES.map((stage) => [stage.id, []]))
-  const items = [...(data.library ?? [])].sort((left, right) => {
-    const kindRank = (entry) => (entry.kind === 'skill' ? 0 : 1)
-    return kindRank(left) - kindRank(right) || left.name.localeCompare(right.name)
-  })
+  const items = data.library.filter((item) => item.kind === 'skill').sort((left, right) => left.name.localeCompare(right.name))
   for (const item of items) {
     buckets.get(classifySkillStage(item)).push(item)
   }

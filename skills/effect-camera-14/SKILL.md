@@ -1,6 +1,6 @@
 ---
 name: effect-camera-14
-description: 用明确的画面结构组织视觉重点。 用户要求画框构图时使用。
+description: "借门框、窗框或拱门把主体圈在画面中央，增加纵深层次与窥视感。 用户要求画框构图时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 画框构图
         en: Frame-within-frame
       summary:
-        zh-CN: 用明确的画面结构组织视觉重点。
-        en: 'Frame-within-frame: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "借门框、窗框或拱门把主体圈在画面中央，增加纵深层次与窥视感。"
+        en: "Let a doorway, window or arch frame the subject, for depth and a sense of looking in."
       appliesTo:
       - image
       group:

@@ -139,8 +139,6 @@ const UNSENDABLE: Record<string, string> = {
   "dreamina · dreamina-seedance-2.0 · multimodal": "即梦 CLI",
   "dreamina · dreamina-image · t2i": "即梦 CLI",
   "dreamina · dreamina-image · i2i": "即梦 CLI",
-  // 这里按每个槽的下限放假素材，这一格同时占了首尾帧和参考。
-  "minimax · MiniMax-H3 · ref": "请求参数冲突",
   // 档案声明了带参考图的方式，这家接入没有对应的发送通道。
   "runway · seedance2 · firstlast": "没有「图生视频」通道",
   "runway · seedance2_fast · firstlast": "没有「图生视频」通道",

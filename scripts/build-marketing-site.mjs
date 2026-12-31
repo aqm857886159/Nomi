@@ -7,7 +7,7 @@ import { expiryInstant, groupQrExpiredForBuild } from './marketing/community-qr.
 import { assertLocaleParity, shared } from './marketing/content.mjs'
 import { assertFeaturesParity } from './marketing/features.mjs'
 import { fontProblems, neededFonts, writeFonts } from './marketing/fonts.mjs'
-import { isSkillReferenceSubpage, listHtmlFiles, listIndexableHtmlFiles, NOT_FOUND_PAGE } from './marketing/html-scan.mjs'
+import { isUnlistedPage, listHtmlFiles, listIndexableHtmlFiles, NOT_FOUND_PAGE } from './marketing/html-scan.mjs'
 import { INDEXNOW_KEY, INDEXNOW_KEY_FILE } from './marketing/indexnow.mjs'
 import { assertLibraryCopyParity } from './marketing/library/copy.mjs'
 import { loadSiteData } from './marketing/library/data.mjs'
@@ -172,7 +172,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   // --check 把它们报出来，生成时直接删掉（加新必删旧）；且孤儿页必须在 marketing/_redirects 有有效 301；与已上线基线的比对在 CI（check-retired-page-redirects.mjs），构建不读 git。
   const expected = new Set(allOutputs.map(({ relativePath }) => relativePath))
   const orphans = listIndexableHtmlFiles(root).filter((relativePath) => !expected.has(relativePath))
-  const staleSkillRefs = listHtmlFiles(root).filter((relativePath) => isSkillReferenceSubpage(relativePath) && !expectedSkillRefPaths.has(relativePath))
+  const staleUnlisted = listHtmlFiles(root).filter((relativePath) => isUnlistedPage(relativePath) && !expected.has(relativePath) && !expectedSkillRefPaths.has(relativePath))
   const redirectsPath = path.join(siteDir, '_redirects')
   const redirectsText = fs.existsSync(redirectsPath) ? fs.readFileSync(redirectsPath, 'utf8') : ''
   const redirectProblems = validateRetiredPageRedirects({
@@ -191,7 +191,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       .concat(staleReleaseMedia.map(({ relativePath }) => relativePath))
       .concat(missingPrebuilt)
       .concat(missingPrebuilt.length ? [] : fontProblems(fonts()))
-    const allOrphans = [...orphans, ...staleSkillRefs]
+    const allOrphans = [...orphans, ...staleUnlisted]
     if (stale.length) console.error(`Marketing site output is stale:\n${stale.map((item) => `- ${item}`).join('\n')}`)
     if (allOrphans.length) console.error(`Marketing site has pages the generator no longer produces (run pnpm run build:site to remove them):\n${allOrphans.map((item) => `- ${item}`).join('\n')}`)
     if (redirectProblems.length) console.error(`Marketing site retired-page 301 check failed:\n${redirectProblems.map((item) => `- ${item}`).join('\n')}`)
@@ -239,7 +239,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
       writeFileAtomicSync(target, contents, { fsync: false })
       console.log(`Generated ${relativePath}`)
     }
-    for (const relativePath of [...orphans, ...staleSkillRefs]) {
+    for (const relativePath of [...orphans, ...staleUnlisted]) {
       fs.rmSync(path.join(root, relativePath))
       console.log(`Removed ${relativePath} (no longer generated)`)
     }

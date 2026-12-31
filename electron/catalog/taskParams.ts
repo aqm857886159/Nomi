@@ -32,7 +32,7 @@ import { isLayerSplitMode, layerSplitWireReady } from "../shared/modelArchetypes
 import { desktopT } from "../desktopStrings";
 import { encodeParamsForWire } from "../shared/videoCapabilities/paramValue";
 import { findArchetypeMode } from "../shared/videoCapabilities/sampleMode";
-import { carriedReferenceUrlsByFamily, firstReferenceImage, referenceUrlsByFamily, withoutOmittedReferenceSlots } from "./taskParamsReferences";
+import { carriedReferenceUrlsByFamily, referenceUrlsByFamily, singleImageAlias, withoutOmittedReferenceSlots } from "./taskParamsReferences";
 
 
 /** taskTemplateParams 实际用到的 TaskRequest 子集（结构化，避免与 runtime 的 TaskRequest 循环依赖）。 */
@@ -627,7 +627,7 @@ export function taskTemplateParams(request: TaskParamsInput, selected?: Paramete
     ...(speed !== undefined ? { speed } : {}),
     // 空→undefined（不是 ""）：body 的 `image: "{{request.params.image_url}}"` 整 token 渲染时，
     // undefined 会被丢弃、"" 却会当空字段发出去（纯文生图/文生视频误带 image:"" 会被部分中转拒）。
-    image_url: firstReferenceImage({ extras }, selected) || undefined,
+    image_url: singleImageAlias(extras, refInput, selected),
     // 参考输入（单图首/尾帧 + 多参考数组）—— 构建逻辑在 electron/catalog/archetypeInput（M5）。
     ...refInput,
     // chat/completions 多模态图生图（通用中转 gemini/nano-banana 系）：参考图 → content 里的 image_url 项数组。

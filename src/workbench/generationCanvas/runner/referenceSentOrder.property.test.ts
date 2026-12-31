@@ -9,7 +9,8 @@ import { encodeMention } from '../../../../electron/shared/storyboard/promptMent
 import { currentReferenceMedia } from '../nodes/mentionCandidates'
 import { createGenerationNode } from '../model/graphOps'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { resolveReferencePlacement } from './referenceSlots'
+import { referenceConnections, resolveReferencePlacement } from './referenceSlots'
+import { referenceSendTally } from '../nodes/controls/referenceRowModel'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { applyRelayFirstFrame } from './relayFrameResolver'
 import { buildCatalogTaskRequest } from './catalogTaskActions'
@@ -58,11 +59,18 @@ describe('卡上摆的就是发出去的', () => {
             cells += 1
             let sent: string[]
             const references = resolveGenerationReferences(node, { nodes, edges })
+            const relayFrom = references.relayFromVideoUrl
             await applyRelayFirstFrame(references, 'p', true)
             try {
               sent = collect(buildCatalogTaskRequest(node, { references }).request.extras?.archetypeInput, [])
             } catch { refused += 1; continue }
-            const card = resolveReferencePlacement(node, nodes, edges).slots.flatMap((slot) => slot.fills.flatMap((fill) => {
+            const placement = resolveReferencePlacement(node, nodes, edges)
+            // 卡上「哪样不会发」数的几件 = 放进来的里请求里没有的几件。
+            const inputs = [...sources.map((source) => source.result!.url!), ...((node.meta?.referenceImageUrls as string[] | undefined) ?? [])]
+            const missing = inputs.filter((url) => !sent.includes(url === relayFrom && references.firstFrameUrl?.includes('/awaiting/') ? references.firstFrameUrl : url))
+            const said = Object.values(referenceSendTally(node, placement, referenceConnections(node, nodes, edges)).notSent).reduce((sum, count) => sum + count, 0)
+            if (said !== missing.length) wrong.push(`${archetype.id}@${mode.id} ${roles.join('+') || '-'} up${uploads} 说不发${said} 实际${missing.length}`)
+            const card = placement.slots.flatMap((slot) => slot.fills.flatMap((fill) => {
               const url = fill.status === 'pending-extraction' ? references.firstFrameUrl : fill.url
               return url ? [url] : []
             }))

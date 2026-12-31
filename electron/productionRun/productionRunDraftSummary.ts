@@ -4,6 +4,7 @@
 // 它修的是这个用户可见缺口：agent 建完草稿，任务面板上只有一句「等待开始」——
 // 模型是哪个、提示词是什么、几个镜，结构上就投影不出来（Summary 里根本没有 generationPlan）。
 import { withoutAwaitedWords } from "../shared/canvas/approvedRequest";
+import { projectPromptForDisplay } from "../shared/storyboard/promptMentions";
 import { draftHiddenFromTasks } from "./productionPendingSpend";
 import type { ProductionRun, ProductionRunDraftSummary, ProductionRunSummary } from "./productionRunTypes";
 
@@ -26,7 +27,7 @@ function aspectFrom(parameters: Record<string, unknown>): string | undefined {
 
 /** 提示词首行（去掉空行前缀），超长按字符裁剪并加省略号。列表行只放一行。 */
 export function promptFirstLine(prompt: string, max: number = PROMPT_LINE_MAX): string {
-  const line = prompt.split("\n").map((part) => part.trim()).find((part) => part.length > 0) ?? "";
+  const line = projectPromptForDisplay(prompt, []).split("\n").map((part) => part.trim()).find((part) => part.length > 0) ?? "";
   return line.length > max ? `${line.slice(0, max)}…` : line;
 }
 

@@ -54,7 +54,6 @@ test('路由表里没有 /try：页面没有指向 /try 的链接，只有免费
 test('Nomi 侧数字和 site-data.json 一致，许可证来自 package.json，导出分辨率来自导出类型', () => {
   const facts = nomiFacts(siteData)
   assert.equal(facts.modelCount, publicModels(siteData).length)
-  assert.equal(facts.skillCount, siteData.library.length)
   assert.equal(facts.skillCount, totalSiteSkills(siteData))
   assert.equal(facts.license, 'AGPL-3.0-only')
   assert.equal(facts.maxExportP, 1080)

@@ -8,7 +8,7 @@ import { changelogPages } from './changelog-page.mjs'
 import { docsPages } from './docs-site.mjs'
 import { faqPages } from './faq-page.mjs'
 import { featurePages } from './features.mjs'
-import { metaContent, titleOf } from './html-scan.mjs'
+import { isUnlistedPage, metaContent, titleOf } from './html-scan.mjs'
 import { modelPages } from './library/models-pages.mjs'
 import { promptPages } from './library/prompts-pages.mjs'
 import { skillPages } from './library/skills-pages.mjs'
@@ -110,8 +110,9 @@ export function computeSitemapEntries({ outputs, previousDates = {}, today, date
   return { dates, entries: sitemapEntriesFor(outputs, (route) => dates[route].date) }
 }
 
+/** 不进搜索的页（公开合集里一条一页的）不写进站点地图。 */
 export function sitemapEntriesFor(outputs, dateOf) {
-  const alternatesByRoute = new Map(outputs.map((item) => [item.route, item.alternates]))
+  const alternatesByRoute = new Map(outputs.filter((item) => !isUnlistedPage(outputPathFromRoute(item.route))).map((item) => [item.route, item.alternates]))
   return [...alternatesByRoute.keys()].sort().map((route) => ({
     path: route,
     updatedAt: dateOf(route),

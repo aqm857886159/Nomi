@@ -48,7 +48,7 @@
 
 | 命令 | 用途 |
 |---|---|
-| `pnpm run merge:pr -- <PR 号>` | 唯一合并入口：锁准 `headRefOid` 挂载 GitHub Auto-Merge（已全绿则同提交号直合，禁裸 `gh pr merge`） |
+| `pnpm run merge:pr -- <PR 号>` | 唯一合并入口：绿了才当场合（锁准 `headRefOid`，不挂 Auto-Merge，禁裸 `gh pr merge`）；绿了以后主线又动过就先试合上去跑类型检查 |
 | `pnpm run eng:metrics` | 门岗误报 · Mac/环境取消一行（版本钉将到期时接在后面）；SessionStart 也会打印；不作为任何通过条件 |
 | `node scripts/gen-rules-view.mjs` | 改完 `rules.json` 跑这一条：同时重写 `rules.md`、CLAUDE.md 常驻段和 `AGENTS.md`（只读校验用 `check:rule-aliases`；`AGENTS.md` 提交时还会照 CLAUDE.md 自动重写一遍） |
 | `node scripts/generate-process-tiering-replay.mjs` | 重新生成流程分档的历史回放夹具（要完整 git 历史；期望由 `scripts/process-tier.node-test.mjs` 现算） |

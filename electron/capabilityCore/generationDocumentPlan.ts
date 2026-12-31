@@ -26,6 +26,7 @@ import { GenerationOperationNotFoundError } from '../productionRun/productionRun
 import type { DocumentRowReceipt } from '../shared/agentLane/draftCanvasLanding';
 import type { DraftSettingReceipt } from './generationAuthoredSettings';
 import { landedSeconds, resolveShotParams, shotModeControls } from '../shared/storyboard/storyboardShotScope';
+import { projectPromptForDisplay } from '../shared/storyboard/promptMentions';
 import { catalogRowFor } from './modelAdmissionSchema';
 import { documentReceipt, refuseIfStoryboardRejected, STORYBOARD_RENDERER_TIMEOUT_MS, type RequestRenderer, type ResolveUrl } from './generationDocumentPlanPatch';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
@@ -59,7 +60,7 @@ function storyboardPlanFromDraftSubjects(
   const shots = subjects.filter((subject) => subject.role !== 'anchor');
   const named = shots.find((subject) => subject.title?.trim());
   const empty: StoryboardPlan = {
-    title: (named?.title?.trim() || shots[0]?.candidate.prompt.split('\n')[0] || '').slice(0, 500),
+    title: (named?.title?.trim() || projectPromptForDisplay(shots[0]?.candidate.prompt ?? '', []).split('\n')[0] || '').slice(0, 500),
     anchors: [],
     shots: [],
   };
