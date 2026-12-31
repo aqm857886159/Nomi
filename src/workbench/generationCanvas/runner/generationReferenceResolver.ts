@@ -11,6 +11,7 @@ import { resolveIndexedParameterReferenceAssignments } from '../model/parameterR
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import { nodeReferenceArm } from './nodeReferenceLayout'
+import { awaitedFrameToken } from '../../../../electron/shared/canvas/approvedRequest'
 
 export type ResolvedGenerationReferences = {
   /** Live parameter-specific inputs. null reserves a pending edge without reviving stale uploaded values. */
@@ -477,4 +478,14 @@ function resolveReferencesWithFrames(
     ...(relayFromVideoUrl ? { relayFromVideoUrl } : {}),
     ...(archetypeMode ? { archetypeMode } : {}),
   } }
+}
+
+/**
+ * 首帧接的是视频、此刻不真抽：给它的最后一帧占个位，请求才是填全的那个形状（出卡前看一眼、键上问价）。
+ * 问价一律用默认的那一个占位：价只看有没有这张图，换成哪一镜的都不该算「和他看过的不是同一份」。
+ */
+export function holdRelayFirstFrame(references: Partial<ResolvedGenerationReferences>, frame = awaitedFrameToken('look')): void {
+  if (!references.relayFromVideoUrl || references.firstFrameUrl) return
+  references.firstFrameUrl = frame
+  delete references.relayFromVideoUrl
 }

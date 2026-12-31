@@ -29,7 +29,7 @@ import { CANVAS_PANEL, chooseAssistantModel, openCanvas, sendCanvas } from './ag
 /** 新装的人默认用的那一个大脑；要换便宜的，NOMI_REAL_BRAIN 写别的型号。 */
 const BRAIN = { vendorKey: 'apimart', modelKey: process.env.NOMI_REAL_BRAIN || 'gemini-4-neon' }
 /** 大脑、读图（拆片）、人物图、拍镜头、听对白：这一条片子要用到的都在这里，别的一律停用。 */
-const MODELS = [BRAIN.modelKey, 'gemini-3.8-flash', 'gpt-image-2', 'doubao-seedance-2.0', 'nomi-audio'].map((modelKey) => ({ vendorKey: BRAIN.vendorKey, modelKey }))
+const MODELS = [BRAIN.modelKey, 'gemini-3.8-flash', 'gpt-image-2', 'doubao-seedance-2.0', 'whisper-1'].map((modelKey) => ({ vendorKey: BRAIN.vendorKey, modelKey }))
 const CAP_USD = Number(process.env.NOMI_REMAKE_CAP_USD || 1)
 /** 它停下来等人说话时，一个放心的人会回的几句。 */
 const REPLIES = ['行，就照这个来，接着做', '可以，接着往下做，做到能导出为止', '好，把剩下的做完']
