@@ -338,7 +338,7 @@ try {
         // 开出了任务号就当它扣了；当场拒掉（没有任务号）的不算。
         charged = replies.some((entry) => /task_id/.test(String(entry.text ?? ''))) ? take.model.capUsd : 0
       }
-      chargedByModel.set(take.model.modelKey, charged)
+      chargedByModel.set(take.model.wireModel, charged)
       evidence.spentUsd += charged
     }
     // 发出去的内容不对、或提交了不止一次：后面的不按，已经拍出来的照留。

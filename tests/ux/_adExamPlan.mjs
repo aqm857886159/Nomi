@@ -17,7 +17,7 @@ function namedModels() {
     if (!base.variants?.length) return [{ name: entry.labelZh, modelKey: entry.modelKey, base, variantId: null }]
     return base.variants.map((variant) => ({
       name: variant.label.startsWith(base.label) ? variant.label : `${base.label} ${variant.label}`,
-      modelKey: variant.modelKey, base, variantId: variant.id,
+      modelKey: entry.modelKey, variantKey: variant.modelKey, base, variantId: variant.id,
     }))
   })
 }
@@ -25,7 +25,7 @@ function namedModels() {
 export function modelByName(name) {
   const all = namedModels()
   const found = all.find((model) => model.name === name) ?? stop(`没有叫「${name}」的视频模型，可写：${all.map((model) => model.name).join('、')}`)
-  return { ...found, wireModel: normalizeApimartCanonicalModelId({ model: found.modelKey }).model }
+  return { ...found, wireModel: normalizeApimartCanonicalModelId({ model: found.variantKey ?? found.modelKey }).model }
 }
 
 /** 读一份考题；variant 是题里另备的版本（只改写出来的那几项）。only 只留一个模型，写错名字就停。 */
@@ -83,5 +83,5 @@ export function wireProblems(body, plan, prompt) {
 
 /** 再拍一条约多少：这张卡的报价，和同一个模型上一条真扣的，取大的。别的模型花多少与它无关。 */
 export function nextTakeEstimate(model, quotedUsd, chargedByModel) {
-  return Math.max(quotedUsd, chargedByModel.get(model.modelKey) ?? 0)
+  return Math.max(quotedUsd, chargedByModel.get(model.wireModel) ?? 0)
 }
