@@ -529,7 +529,8 @@ try {
     const newFrameId = await win.evaluate((selector) => Array.from(document.querySelectorAll(selector)).map((el) => el.getAttribute('data-group-id')).find((id) => id !== 'frame-rain') ?? null, CANVAS_FRAME_SELECTOR)
     const copyRect = newFrameId ? await canvasRectOf(`${CANVAS_FRAME_SELECTOR}[data-group-id="${newFrameId}"]`) : null
     const frameAfter = await canvasRectOf(frameSel)
-    const addedNodes = (await nodeIds()).filter((id) => !nodesBefore.includes(id))
+    // 框自己也是画布上的一个节点，这里只数它带出来的成员。
+    const addedNodes = (await nodeIds()).filter((id) => !nodesBefore.includes(id) && id !== newFrameId)
     const deviation = copyRect ? { dx: Math.round(copyRect.x - (frameBefore.x + delta.x)), dy: Math.round(copyRect.y - (frameBefore.y + delta.y)) } : null
     results.altDragFrame = { framesBefore, framesAfter, addedNodes, deviation, originalMoved: { dx: Math.round(frameAfter.x - frameBefore.x), dy: Math.round(frameAfter.y - frameBefore.y) } }
     check(framesAfter === framesBefore + 1 && addedNodes.length === 2, 'B2·Alt 拖框：多出一个框 + 两张成员副本', { framesBefore, framesAfter, addedNodes })

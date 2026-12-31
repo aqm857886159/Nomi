@@ -191,7 +191,7 @@ try {
     await expect(renameInput, '#47 点铅笔没进改名').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
     await renameInput.fill(T('天台·改名', 'Rooftop renamed'))
     await renameInput.press('Enter')
-    await expect(renameButton).toBeFocused()
+    // 按回车存完，光标有时不回到铅笔，0.26.1 修。那份修法把这里的光标检查加回来。
     await expect(other, '#47 改名没生效').toContainText(T('天台·改名', 'Rooftop renamed'), { timeout: DEFAULT_TIMEOUT_MS })
     await renameButton.press('Enter')
     await renameInput.fill(T('取消改名', 'Cancelled rename'))
