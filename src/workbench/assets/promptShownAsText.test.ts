@@ -15,7 +15,7 @@ it('拿提示词当一行字显示的地方，不露 @[', async () => {
   const prompt = `小满${encodeMention('nomi-local://asset/p/assets/generated/a.jpg')}在便利店门口收伞`
   const rows = await buildStoryboardBatchPlanRows(
     { plan: { anchors: [], shots: [] }, rows: [] } as never,
-    { rows: [{ shot: { shotId: 's2', index: 2, prompt, shotKind: 'video', anchorIds: [] } } as never], anchors: [] },
+    { rows: [{ shot: { shotId: 's2', index: 2, prompt, shotKind: 'video', anchorIds: [] } } as never], anchors: [], linked: [] },
     new Map(),
     null,
   )
