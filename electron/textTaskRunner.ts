@@ -24,6 +24,13 @@ import { desktopT } from "./i18n";
 import { billingKindForTaskKind, findExecutableModelForTask, type TaskRequest, type TaskResult } from "./runtime";
 import type { Model, Vendor } from "./catalog/types";
 import { assertApprovedPayload, type TaskAdmission } from "./productionRun/runApprovedAdmission";
+import { buildNormalizedRecipe, type NormalizedRecipe } from "./vendor/provenance";
+import { traceVendorCompleted, traceVendorRequested } from "./events/vendorCallTrace";
+
+/** 用量页只需要知道哪家、哪个模型、哪一类；文字/识图不把整段提示词和对话历史写进项目事件日志。 */
+function textTaskTraceRecipe(vendor: Vendor, model: Model, kind: TaskRequest["kind"]): NormalizedRecipe {
+  return buildNormalizedRecipe({ vendor, model, request: { kind, prompt: "" } });
+}
 
 /** 迁移前的缺省温度（streamTextTask 没给就是 0.7）。 */
 const DEFAULT_TEXT_TASK_TEMPERATURE = 0.7;
@@ -79,7 +86,9 @@ export async function executeTextTask(input: {
   resendTurnedAway?: false;
 }): Promise<TaskResult> {
   const { extras } = input.request;
-  await input.admission.spendGate({ nodeId: trim(extras?.nodeId), projectId: trim(extras?.projectId),
+  const projectId = trim(extras?.projectId);
+  const nodeId = trim(extras?.nodeId);
+  await input.admission.spendGate({ nodeId, projectId,
     vendorKey: input.vendor.key, modelKey: input.model.modelKey, request: input.request });
   // image_to_prompt 走**多图**：视频拆解一次喂一镜的 3 帧（单帧会漏掉「出现又消失」的字幕/角标，
   // 实测同一镜 3 帧里下载弹窗只在第 3 帧）。单图调用方（浏览器「画面复刻」）传的 referenceImages 只有
@@ -90,6 +99,7 @@ export async function executeTextTask(input: {
   const maxTokensValue = Number(extras?.maxTokens ?? extras?.max_tokens);
   const temperatureValue = Number(extras?.temperature);
   const signal = input.abortSignal;
+  const recipe = textTaskTraceRecipe(input.vendor, input.model, input.kind);
   const succeeded = (text: string, finishReason?: string): TaskResult => ({
     id: input.taskId, kind: input.kind, status: "succeeded", assets: [],
     // raw 合成成 OpenAI choices 形状：渲染层既有的 extractTextFromChatRaw 零改动继续可用。
@@ -100,9 +110,16 @@ export async function executeTextTask(input: {
 
   if (input.vendor.key === ANTIGRAVITY_VENDOR_KEY) {
     if (input.catalog) await checkDispatchConnection(input.catalog, input.vendor.key);
-    const result = await runAntigravityTask({ prompt: input.request.prompt, model: input.model.modelKey,
-      imageUrls, signal, onDelta: input.onDelta });
-    return { ...succeeded(result.text, "stop"), raw: { choices: [{ message: { role: "assistant", content: result.text } }], usage: result.usage } };
+    traceVendorRequested(projectId, { runId: input.taskId, nodeId, recipe });
+    try {
+      const result = await runAntigravityTask({ prompt: input.request.prompt, model: input.model.modelKey,
+        imageUrls, signal, onDelta: input.onDelta });
+      traceVendorCompleted(projectId, { runId: input.taskId, nodeId, status: "succeeded", assetCount: 0 });
+      return { ...succeeded(result.text, "stop"), raw: { choices: [{ message: { role: "assistant", content: result.text } }], usage: result.usage } };
+    } catch (error) {
+      traceVendorCompleted(projectId, { runId: input.taskId, nodeId, status: "failed", assetCount: 0, thrown: error });
+      throw error;
+    }
   }
 
   // 收口 sanitize（P0-6）：prompt 统一 ASCII 可移植化（迁移前同语义）。
@@ -113,8 +130,13 @@ export async function executeTextTask(input: {
   const failure = (error: unknown, errorMessage?: string) => modelCallFailure({
     vendorKey: input.vendor.key, error, ...(errorMessage === undefined ? {} : { errorMessage }),
     attempt: transport.lastAttempt(), redact: transport.redact });
+  let traced = false;
   const sendOnce = async (): Promise<TaskResult> => {
     if (input.catalog) await checkDispatchConnection(input.catalog, input.vendor.key);
+    if (!traced) {
+      traced = true;
+      traceVendorRequested(projectId, { runId: input.taskId, nodeId, recipe });
+    }
     const { message } = await callModelOnce({
       model: config,
       fetch: transport.fetch,
@@ -133,16 +155,20 @@ export async function executeTextTask(input: {
     return succeeded(text, message.stopReason === "length" ? "length" : "stop");
   };
   try {
-    return await retryWithBackoff(sendOnce, { retries: input.resendTurnedAway === false ? 0 : 2, initialDelayMs: 1_000, ...(signal ? { signal } : {}),
+    const result = await retryWithBackoff(sendOnce, { retries: input.resendTurnedAway === false ? 0 : 2, initialDelayMs: 1_000, ...(signal ? { signal } : {}),
       shouldRetry: wasTurnedAway,
       delayAfterFailure: (_error, attempt) => {
         const last = transport.lastAttempt();
         const asked = last?.kind === "http" ? last.retryAfterMs : undefined;
         return asked === undefined ? exponentialBackoffMs(1_000, attempt - 1) : asked > LONGEST_ASKED_WAIT_MS ? null : asked;
       } });
+    traceVendorCompleted(projectId, { runId: input.taskId, nodeId, status: "succeeded", assetCount: 0 });
+    return result;
   } catch (error) {
     // 用户点了停止 = 取消：不是成功（不把残文本当结果）也不是错误（调用方按 AbortError 收尾，IPC 层不发 error）。
-    throw signal?.aborted ? abortError() : error;
+    const thrown = signal?.aborted ? abortError() : error;
+    if (traced) traceVendorCompleted(projectId, { runId: input.taskId, nodeId, status: "failed", assetCount: 0, thrown });
+    throw thrown;
   }
 }
 
