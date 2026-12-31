@@ -22,6 +22,7 @@ import { applyCanvasToolCall, resolveCanvasToolNodeId } from '../generationCanva
 import { listAvailableModelsForAgent } from '../generationCanvas/agent/availableModels'
 import { getVendorPreference } from '../api/vendorPreferenceApi'
 import { buildModelEntryIndex } from '../../../electron/shared/canvas/plannedNodeMeta'
+import { preloadNodeModelRecords } from '../generationCanvas/nodes/nodeModelRecord'
 import {
   materializedNodeIdsByClientId,
   productionShotStampId,
@@ -341,6 +342,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
     const entryByKey = needsModels
       ? buildModelEntryIndex(await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
       : buildModelEntryIndex([])
+    if (needsModels) await preloadNodeModelRecords()
     project.assertCurrent()
     const live = useGenerationCanvasStore.getState().nodes
     const bindings = live === beforeEdit.nodes ? stampedByShot : materializedNodeIdsByClientId(live, materializationOperationId, targets)
