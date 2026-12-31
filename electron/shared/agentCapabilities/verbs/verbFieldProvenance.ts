@@ -109,6 +109,7 @@ const RAW: Readonly<Record<string, Readonly<Record<string, readonly VerbFieldPro
     operationId: planRef,
     shotIds: ["from-read:look_at_canvas.id"],
     change: ["model-authored"],
+    anotherTake: ["model-authored"],
   },
   check_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"], untilDone: ["model-authored"] },
   cancel_job: { jobId: ["from-read:generate.taskRef.jobId"], domain: ["from-read:generate.taskRef.domain"] },

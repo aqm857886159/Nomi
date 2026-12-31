@@ -28,6 +28,7 @@ type RendererCatalogModel = Omit<
     availability: ModelAvailability;
     formatInProgress: boolean;
     modelNameSource: ModelNameSource;
+    cannotSeePictures?: true;
   },
   "meta"
 > & Pick<Model, "meta">;
@@ -226,6 +227,7 @@ export function buildRendererCatalogSnapshot(input: {
     availability: ModelAvailability;
     formatInProgress: boolean;
     modelNameSource: ModelNameSource;
+    cannotSeePictures?: true;
   })[];
   mappings: readonly Mapping[];
   health: unknown;

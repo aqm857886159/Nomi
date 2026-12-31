@@ -256,6 +256,20 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.nextAction?.userSees).toMatch(/generation has started/)
   })
 
+  it('点了名却已经有图的镜没摆上：三种结局都说得出，也说得出怎么才算重做', async () => {
+    const leftOut = [{ shotId: 's3', reason: 'done' }]
+    const said = async (result: unknown) => (await runVerb('generate', result, 'auto-granted', { shotIds: ['s2', 's3'] })).nextAction
+    const none = await said({ status: 'nothing_to_generate', shots: [], leftOut })
+    const some = await said({ operation: { operationId: 'op-7' }, userDecision: { outcome: 'approved' }, leftOut })
+    const auto = await said({ drafted: { operation: { operationId: 'op-7' }, leftOut }, spendDecision: { decidedBy: 'policy:full_auto' }, started: { ok: true } })
+    for (const action of [none, some, auto]) {
+      expect(action?.userSees).toContain('1 of the shots you named was left out')
+      expect(action?.userSees).toContain('Only if the user asked to redo it, call generate with its id in shotIds and anotherTake: true')
+    }
+    expect(none).toMatchObject({ kind: 'none', userSees: expect.stringContaining('No card was offered: nothing started and nothing was spent.') })
+    expect(none?.userSees).not.toContain('nothing to generate')
+  })
+
   const allShots = {
     closedBy: 'resolved', generating: ['s1', 's2'], failedBeforeSending: [], removed: [], takenByCanvas: [], undecided: [],
   }
@@ -264,7 +278,7 @@ describe('工具回执从真实审批结论派生', () => {
     ['card_closed (partial)', { outcome: 'card_closed', shots: {
       ...allShots, closedBy: 'user_closed', generating: ['s1'], undecided: [{ shotId: 's2', reason: 'user_closed' }],
     } }],
-    ['redirected with shots', { outcome: 'redirected', userSaid: '第二镜改成竖版', shots: {
+    ['redirected with shots', { outcome: 'redirected', shots: {
       ...allShots, closedBy: 'user_wrote', generating: ['s1'], undecided: [{ shotId: 's2', reason: 'user_wrote' }],
     } }],
   ] as const)('generate %s 回执指向聊天和画布', async (_name, userDecision) => {
@@ -392,7 +406,7 @@ describe('工具回执从真实审批结论派生', () => {
     // 2026-09-22 下午用户拍板改窄：× 收回的是这一次出价，草稿留着——回执必须这么说，
     // 否则模型会替他重新起草一份（旧文案「closed for good / draft the shots again」正是那个）。
     ['declined', { outcome: 'declined' }, 'none', /withdrew this quote, not the draft/],
-    ['redirected', { outcome: 'redirected', userSaid: '第二镜改成竖版' }, 'none', /第二镜改成竖版/],
+    ['redirected', { outcome: 'redirected' }, 'none', /it is the next message\. Whatever it says, it does not approve that card/],
   ] as const)('用户在报价卡上 %s → 成功形状的回执，照实说', async (_name, userDecision, kind, says) => {
     const outcome = await runVerb('generate', { operation: { operationId: 'op-7' }, nextAction: 'await_user', userDecision },
       'auto-granted', { operationId: 'op-7' })

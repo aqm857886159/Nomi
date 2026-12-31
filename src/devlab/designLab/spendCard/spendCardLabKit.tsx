@@ -526,7 +526,7 @@ export function SpendCardPanel({ scenario, locale = 'zh-CN', width = V4_PANEL_WI
     // 那一组由面板画在它后面（`flowWithReceipts`）。这里照这个样子摆，不画一条假的「完成」。
     const prepare: V4FlowItem = {
       kind: 'tool',
-      receipt: { label: L(locale, '准备生成', 'Prepare generation'), action: scenario.shots[0]?.kind === 'image' ? 'image' : 'video', status: 'input-available' },
+      receipt: { label: t('agentResident.toolGeneration'), action: scenario.shots[0]?.kind === 'image' ? 'image' : 'video', status: 'input-available' },
     }
     return scenario.message
       ? [{ kind: 'user', text: L(locale, scenario.message[0], scenario.message[1]) }, prepare]

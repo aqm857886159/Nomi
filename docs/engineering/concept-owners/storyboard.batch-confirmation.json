@@ -48,7 +48,7 @@
       "symbol": "storyboardComparableContent"
     },
     {
-      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "path": "src/workbench/creation/storyboard/exec/storyboardBatchSelection.ts",
       "symbol": "storyboardNodeRunUnclaimed"
     },
     {

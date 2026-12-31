@@ -65,12 +65,18 @@ export function findUniqueShotNode(...args: Parameters<typeof shotNodes>) {
   return uniqueOwner(shotNodes(...args), args[1], stableShotId(args[2]))
 }
 
-export function findUniqueAnchorNode(nodes: readonly GenerationCanvasNode[], designId: string, anchor: PlanAnchor) {
-  const matches = nodes.filter(node => belongsToDesign(node, designId) && metaOf(node).anchorId === anchor.id
+const anchorOriginals = (nodes: readonly GenerationCanvasNode[], designId: string, anchor: PlanAnchor) =>
+  nodes.filter(node => belongsToDesign(node, designId) && metaOf(node).anchorId === anchor.id
     && !node.regeneratedFrom && !node.derivedFrom && metaOf(node).storyboardKeyframe !== true)
-  const owner = uniqueOwner(matches, designId, anchor.id)
+
+export function findUniqueAnchorNode(nodes: readonly GenerationCanvasNode[], designId: string, anchor: PlanAnchor) {
+  const owner = uniqueOwner(anchorOriginals(nodes, designId, anchor), designId, anchor.id)
   return owner && findAnchorNode(nodes, designId, anchor) === owner ? owner : undefined
 }
+
+/** 这一行在画布上的主卡。正常只有一张；他复制过就不止一张。 */
+export const originalCards = (nodes: readonly GenerationCanvasNode[], designId: string, row: { kind: 'shot'; shot: PlanShot } | { kind: 'anchor'; anchor: PlanAnchor }) =>
+  row.kind === 'shot' ? shotNodes(nodes, designId, row.shot) : anchorOriginals(nodes, designId, row.anchor)
 
 export function presentationTarget(shotId: string, node: GenerationCanvasNode): PresentationTarget {
   const prior = node.meta?.[CANDIDATE_META_KEYS.candidateRevision]

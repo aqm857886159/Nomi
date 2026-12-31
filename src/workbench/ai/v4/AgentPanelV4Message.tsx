@@ -19,6 +19,8 @@ import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { ActionIcon, IconBooks, IconBulb, IconCheck, IconChevronRight, IconCopy, IconRefresh } from './AgentPanelV4Icons'
 import { Message, MessageActions, MessageResponse } from './vendor/aiElementsPrimitives'
 import { SkillMedia } from '../../skillLibrary/SkillMedia'
+import type { PointedAsSent } from '../../../../electron/shared/pointedContext'
+import { withoutThingUrls } from '../../../../electron/shared/thingLink'
 import type { LaneRetry } from '../../../../electron/shared/agentLane/laneContracts'
 import { CanvasSelectionChips } from './CanvasSelectionChips'
 import type { V4AssistantStatus, V4Chip } from './agentPanelV4Types'
@@ -60,15 +62,24 @@ function AboutClip({ id }: { id: string }): JSX.Element | null {
   return clip ? <b className="mr-1.5 font-semibold" data-v4-about-clip="true">{name}</b> : null
 }
 
+/** 他说的一句话：指到的东西、@ 到的素材画成标签，别的照字。气泡里和排着队的那行都用它。 */
+export function SpokenWords({ text, chips, pointed }: { text: string; chips?: readonly V4Chip[]; pointed?: PointedAsSent }): JSX.Element {
+  if (!hasMentions(text)) return <>{text}</>
+  return <>{parsePromptSegments(text).map((segment, index) => segment.type === 'text' ? segment.value
+    : <AssetInlineReference key={index} {...chips?.find((chip) => chip.reference?.url === segment.url)?.reference} url={segment.url} was={pointed?.[segment.url]} />)}</>
+}
+
 export function V4UserBubble({
   text,
   chips,
   aboutClipId,
+  pointed,
   darkMode = false,
 }: {
   text: string
   chips?: readonly V4Chip[]
   aboutClipId?: string
+  pointed?: PointedAsSent
   darkMode?: boolean
 }): JSX.Element {
   const { t } = useTranslation()
@@ -76,8 +87,7 @@ export function V4UserBubble({
   const inlineUrls = new Set(mentionUrlsInOrder(text))
   const visibleChips = chips?.filter(chip=>!chip.reference || !inlineUrls.has(chip.reference.url))
   const about = aboutClipId ? <AboutClip id={aboutClipId} /> : null
-  const renderContent = (value:string) => hasMentions(value) ? parsePromptSegments(value).map((segment,index)=> segment.type==='text' ? segment.value
-    : <AssetInlineReference key={index} {...chips?.find(chip=>chip.reference?.url===segment.url)?.reference} url={segment.url} />) : value
+  const renderContent = (value: string) => <SpokenWords text={value} chips={chips} pointed={pointed} />
   return (
     <div
       className={cn(
@@ -172,7 +182,7 @@ export function V4AssistantMessage({
                 type="button"
                 aria-label={labels.copy}
                 data-v4-copied={copied ? 'true' : undefined}
-                onClick={() => { void Promise.resolve(onCopy(text)).then(() => setCopied(true), () => setCopied(false)) }}
+                onClick={() => { void Promise.resolve(onCopy(withoutThingUrls(text))).then(() => setCopied(true), () => setCopied(false)) }}
                 className="grid size-[22px] place-items-center rounded-nomi-sm hover:bg-nomi-ink-05"
               >
                 {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}

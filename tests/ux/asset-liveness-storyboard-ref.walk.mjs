@@ -339,9 +339,10 @@ try {
       await clickOrFail(win.locator('[data-mention-list] [data-mention-group="library"]', { has: win.locator('img[src*="liveness-v2"]') }).first(), 'Pick version 2')
     } else {
       await expandResidentPanel(win)
-      await clickOrFail(win.locator(`${CANVAS_PANEL} [data-reference-entry]`), 'Pick assistant reference')
-      await clickOrFail(win.locator('.generation-canvas-v2-node[data-node-id="liveness-node"]'), 'Attach source image')
-      await expect(win.locator(`${CANVAS_PANEL} ${COMPOSER}`)).toContainText('雨夜巷口')
+      await clickOrFail(win.locator(`${CANVAS_PANEL} [data-v4-control="point"]`), '指一处')
+      await clickOrFail(win.locator('[data-pointed-layer="liveness-node"][data-pointing]'), '点那张图')
+      await expect(win.locator(`${CANVAS_PANEL} ${COMPOSER} [data-thing-tag="node"]`)).toHaveCount(1)
+      await win.keyboard.press('Escape')
     }
     expect(await decodes(urlOf(2)), 'Attached image decodes').toBe(true)
     await shotPng('01-after-attach')

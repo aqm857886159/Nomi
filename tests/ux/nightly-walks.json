@@ -284,7 +284,9 @@
     "写提示词跟着界面语言走": "agent-prompt-language.rehearsal.walk.mjs",
     "输入框的按钮、斜杠命令和权限档": "agent-ui-a-composer.walk.mjs",
     "助手看得出我选中了哪个节点（演练）": "look-at-canvas-selection-real.rehearsal.walk.mjs",
-    "对话里提到的技能和提示词，点得过去": "library-pointers.walk.mjs"
+    "对话里提到的技能和提示词，点得过去": "library-pointers.walk.mjs",
+    "圈一处说一句，助手看得见那一块；回话里的镜头、片段点得到": "point-and-say.walk.mjs",
+    "指着有图的一镜说重做，点头才再出一张，原来那张还在；没说重做的有图镜头一张不出": "remake-a-finished-shot.walk.mjs"
   },
   "接模型": {
     "下架的旧模型说得清、换得掉": "retired-models-app.walk.mjs",

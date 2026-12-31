@@ -42,6 +42,7 @@ export const zhAgentPanelV4 = {
   message: '给 Nomi 的消息',
   addAnyFile: '添加文件',
   removeChip: '移除',
+  pointing: { start: '指一处', remove: '不指 {{name}} 了', area: '圈住的一处', cannotSee: '这个模型看不了图', switchModel: '换一个', deleted: '（已删）', notOnCanvas: '不在画布上', notOnTimeline: '这段不在时间轴上' },
   deselectClip: '取消选中第 {{n}} 项',
   canvasLimit: '已选 {{count}} 个 · 一次最多改 {{limit}} 个',
   canvasKeep: '只留前 {{limit}} 个',
@@ -165,6 +166,15 @@ export const zhAgentPanelV4 = {
     outputAvailable: '完成',
     outputDenied: '已拒绝',
     outputError: '失败',
+  },
+  toolOutcome: {
+    started: '已开始',
+    unchanged: '没有改动',
+    not_started: '没有开始',
+    nothing_running: '没有在跑的',
+    partly_stopped: '停了一部分',
+    not_stopped: '没停住，已经发出去了',
+    unknown: '不确定做没做成',
   },
 
   // 收据 / 工具组的撤销
@@ -740,6 +750,7 @@ export const enAgentPanelV4 = {
   message: 'Message Nomi',
   addAnyFile: 'Add files',
   removeChip: 'Remove',
+  pointing: { start: 'Point at something', remove: 'Stop pointing at {{name}}', area: 'Marked spot', cannotSee: 'This model can’t see images', switchModel: 'Switch', deleted: '(deleted)', notOnCanvas: 'Not on the canvas', notOnTimeline: 'Clip not on timeline' },
   deselectClip: 'Deselect item {{n}}',
   canvasLimit: '{{count}} selected · Edit up to {{limit}} at a time',
   canvasKeep: 'Keep first {{limit}}',
@@ -858,6 +869,15 @@ export const enAgentPanelV4 = {
     outputAvailable: 'Done',
     outputDenied: 'Declined',
     outputError: 'Failed',
+  },
+  toolOutcome: {
+    started: 'Started',
+    unchanged: 'No change',
+    not_started: 'Not started',
+    nothing_running: 'Nothing was running',
+    partly_stopped: 'Partly stopped',
+    not_stopped: 'Too late to stop',
+    unknown: 'Result unknown',
   },
 
   undo: 'Undo',

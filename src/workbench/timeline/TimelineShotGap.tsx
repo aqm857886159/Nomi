@@ -1,3 +1,4 @@
+import { isGenerationNodeBusy, useGenerationQueueKey } from '../generationCanvas/components/canvasProductionScope'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NomiLoadingMark, WorkbenchButton } from '../../design'
@@ -42,7 +43,8 @@ function ShotGap({ gap, scale, height, onFailure }: { gap: MissingShotGap; scale
   const { t } = useTranslation()
   const [pending, setPending] = React.useState(false)
   // 缺好几镜时，钮先生成头一个还没在生成的。
-  const shot = gap.shots.find(({ node }) => node?.status !== 'queued' && node?.status !== 'running') ?? gap.shots[0]!
+  useGenerationQueueKey()
+  const shot = gap.shots.find(({ node }) => !isGenerationNodeBusy(node ?? undefined)) ?? gap.shots[0]!
   const feedback = useGenerationFeedback(shot.node)
   const named = (number: number) => formatStoryboardShotLabel(t, { ...gap.label, number, scoped: false })
   const numbers = shotNumbers(gap.shots.map(({ number }) => number))
