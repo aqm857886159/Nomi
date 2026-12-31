@@ -361,6 +361,8 @@ for (const run of RUNS) {
     assert(ctx.sampleNodeId, 'sample node id')
     const knownIds = [ctx.sampleNodeId]
     const addVideo = async (label) => {
+      // 画布动着时来的新卡，停下后落在屏外会没有箭头：软件的毛病，由 useCanvasArrivalHint.test.ts 盯着。这里停稳了再加。
+      await waitForCanvasViewportSettled(win)
       await addCanvasNode(win, 'video')
       const { ids: [id] } = await expectArrivalsReachable(win, { knownIds, label })
       assert(id && !knownIds.includes(id), label)
