@@ -2,14 +2,14 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { downloadUrls } from './downloads.mjs'
+import { downloadUrls, LATEST_API_PATH } from './downloads.mjs'
 import { isFile, metaContent, tagAttributes } from './html-scan.mjs'
 import { loadSiteData } from './library/data.mjs'
 import { sitePages } from './pages.mjs'
 import { fileCandidatesForPath, routeFromOutputPath } from './routes.mjs'
 import { renderNotFound } from './shell.mjs'
 import { MEDIA_ASSET_SIZES } from '../../worker/mediaAssetSizes.ts'
-import { isReleaseFeedPath, LATEST_API_PATH } from '../../worker/releaseFeed.ts'
+import { isReleaseFeedPath } from '../../worker/releaseFeed.ts'
 
 // How nomiaqm.com serves marketing/ is decided by three artifacts synced at build/deploy time:
 // wrangler.json (which requests reach the site worker first), marketing/_headers, and
