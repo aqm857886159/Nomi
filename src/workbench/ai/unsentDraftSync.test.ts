@@ -36,4 +36,10 @@ it('输入框、「未发送」列表原样回来；上次按过发送的那句�
   expect(state.projectAgentAttachments[0]!.previewUrl).toBeUndefined()
   expect(state.projectAgentRecoveredDrafts).toMatchObject([{ id: 'held', text: '等连上模型的那句', projectUuid: 'p' }])
   expect(state.projectAgentRecoveredDrafts[0]!.awaitingModel).toBeUndefined()
+
+  // 同一个窗口里重开会再交一遍：列表不能摆成两份。
+  const again = { here, composer: null, drafts: reader.load().drafts, returned: [{ conversation: here, input: { entryId: 'queued-1', text: '排着的那句' } }] }
+  startUnsentSync('p', again, () => undefined)()
+  startUnsentSync('p', again, () => undefined)()
+  expect(useWorkbenchStore.getState().projectAgentRecoveredDrafts.map(draft => draft.id)).toEqual(['held', 'queued-1'])
 })
