@@ -88,11 +88,15 @@ it("让助手停：正在重试的那一下有了回音才算数", async () => {
   expect(h.run("retrying").status).toBe("cancelled");
 });
 
-it("一批跑完收回剩下的同意，不碰还在排着再试的", async () => {
+it.each([
+  ["一批跑完收尾", (h: ReturnType<typeof setup>) => h.withdraw(["waiting"], "stopped")],
+  ["报价卡开着时他打了字", (h: ReturnType<typeof setup>) => h.runs.withdrawRuns({ projectId: PROJECT, canvasRunIds: [canvasRunIdFor("waiting")], by: "user_wrote" })],
+  ["问价的那一轮没了", (h: ReturnType<typeof setup>) => h.runs.withdrawRuns({ projectId: PROJECT, canvasRunIds: [canvasRunIdFor("waiting")], by: "stopped" })],
+] as const)("%s：不是他说停，点过头、排着再试的那一镜照样去试", async (_why, happens) => {
   const h = setup();
   h.vendor.answer = async () => { throw busy(); };
   await h.submit("node-a", "waiting");
-  h.withdraw(["waiting"], "stopped");
+  happens(h);
   expect(h.run("waiting").status).not.toBe("cancelled");
   h.withdraw(["waiting"], "removed");
 });
