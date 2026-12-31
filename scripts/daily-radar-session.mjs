@@ -322,19 +322,6 @@ export async function communityQrLinesOrWhy(nowMs) {
   }
 }
 
-/** 欠账跟着本检出走。和群码一样每次开场现读，损坏、缺本或日期非法都要明说。 */
-export async function expiredDebtLinesOrWhy(root, now) {
-  try {
-    const { expiredDebtReminder, loadDatedDebts, todayUtc, upcomingDatedDebts } = await import('./lib/datedDebts.mjs')
-    const debts = loadDatedDebts(root, { required: true })
-    return upcomingDatedDebts(debts, todayUtc(process.env, now))
-      .filter((debt) => debt.state === 'expired')
-      .map(expiredDebtReminder)
-  } catch (error) {
-    return ['今天没查成：' + safeReason(error) + '。请核对框架、基线和概念登记。']
-  }
-}
-
 /** 超过一天没抓到的雷达（含从没抓到过的）——放在整段第一行。 */
 function staleLine(radars, today) {
   const parts = RADARS.flatMap((radar) => {
@@ -374,7 +361,6 @@ export async function sessionReport({ root, now = new Date(), state = {}, fetchi
   const today = localDate(now)
   const radars = state.radars ?? {}
   const lines = [staleLine(radars, today)].filter(Boolean)
-  lines.push(...(await expiredDebtLinesOrWhy(root, now)).map((line) => `【已过期欠账】${line}`))
   if (fetching && RADARS.some((radar) => !radar.refreshMs && isDue(radar, state, now))) lines.push('【每日雷达】今天的还没抓齐，后台正在抓（不占这次会话）；抓完后再开会话就能看到。')
   for (const radar of RADARS) lines.push(...radarLines(radar, radars[radar.key], { fetching, refreshing: fetching && Boolean(radar.refreshMs && radars[radar.key]?.success) && isDue(radar, state, now), hasSkill }))
   lines.splice(lines.findIndex((line) => line.startsWith(`【${RADARS[1].label}】`)), 0, readTriageLine())

@@ -79,7 +79,7 @@ describe('Agent 交给画布之后，聊天里那一次生成', () => {
 
   it.each([
     ['整卡收回', { operation: { operationId: 'op-7' }, nextAction: 'await_user', userDecision: { outcome: 'declined' } }],
-    ['卡开着时用户改口、没说哪几镜', { operation: { operationId: 'op-7' }, nextAction: 'await_user', userDecision: { outcome: 'redirected', userSaid: '换成黄昏' } }],
+    ['卡开着时用户改口、没说哪几镜', { operation: { operationId: 'op-7' }, nextAction: 'await_user', userDecision: { outcome: 'redirected' } }],
     ['范围里都已有结果', { operation: { operationId: 'op-7' }, status: 'nothing_to_generate' }],
   ])('%s：没有交出去的镜头，收据下面不挂指向（同一份草稿下次出价还是这个 id，挂了会和新收据重成两组）', async (_name, hostResult) => {
     const view = panelFor(await generateToolResult(hostResult))

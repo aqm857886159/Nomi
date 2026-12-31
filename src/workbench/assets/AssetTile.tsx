@@ -148,7 +148,7 @@ function TagBadge({ tag, wide }: { tag: string; wide?: boolean }): JSX.Element {
   return (
     <span
       data-asset-tile-tag="firstFrame"
-      className={cn('absolute bottom-[3px] z-[2] flex h-4 items-center justify-center whitespace-nowrap rounded-nomi-sm bg-[oklch(0.18_0.01_80/0.64)] text-micro leading-none text-white', wide ? 'inset-x-0' : 'left-[3px] px-1')}
+      className={cn('absolute bottom-[3px] z-[2] flex h-4 items-center justify-center rounded-nomi-sm bg-[oklch(0.18_0.01_80/0.64)] text-micro leading-none text-white', wide ? 'inset-x-0 whitespace-nowrap' : 'left-[3px] px-1')}
     >
       {tag}
     </span>

@@ -47,6 +47,8 @@ type Props = {
    * 这一镜正在跑。忙态同时是**闸**：第二下点了不动（2026-09-11 用户实测连点三下 = 排队三次）。
    */
   generating?: boolean
+  /** 这一行还在排队（`generating` 同时为真）：钮上写「排队中」。 */
+  queued?: boolean
   /** 必填槽缺失等前置阻断：生成钮置灰并带说明，不放任退化出站。 */
   generateDisabled?: boolean
   generateDisabledReason?: string | undefined
@@ -66,7 +68,7 @@ type Props = {
 const modelKindOf = (shot: PlanShot): 'image' | 'video' => (shotTypeOf(shot) === 'image' ? 'image' : 'video')
 
 export default function ShotComposerBar({
-  shot, variantId, effectiveModeId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, generateDisabled = false, generateDisabledReason, statusTag, changePair,
+  shot, variantId, effectiveModeId, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, generateDisabled = false, generateDisabledReason, statusTag, changePair,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const labelCost = useStoryboardRowCost(shotPriceKey(shot))
@@ -183,6 +185,7 @@ export default function ShotComposerBar({
           send: !statusTag && onGenerate ? {
             label: t('storyboardEditor.frame.generate'),
             busy: generating,
+            ...(queued ? { busyLabel: t('generationCommon.observability.progress.queued') } : {}),
             disabled: generateDisabled,
             ...(generateDisabled && generateDisabledReason ? { title: generateDisabledReason } : {}),
             labelCost,

@@ -30,11 +30,14 @@ describe('describeGenerateOutcome', () => {
   })
 
   it('用户去掉的说是他去掉的；一张都没在生成时下一步是问他，不是自己重来', () => {
-    const receipt = describeGenerateOutcome(outcome({ removed: ['s1'], undecided: [{ shotId: 's2', reason: 'user_wrote' }], closedBy: 'user_wrote' }))
+    const receipt = describeGenerateOutcome(outcome({ removed: ['s1'], undecided: [{ shotId: 's2', reason: 'user_closed' }], closedBy: 'user_closed' }))
     expect(receipt.kind).toBe('none')
     expect(receipt.userSees).toContain('The user removed s1 from the card: they will not be generated')
-    expect(receipt.userSees).toContain('the user wrote a message instead of deciding them')
     expect(receipt.userSees).toContain('ask him what he would like instead')
+    // 他打了字：下一步在他那条消息里，不再叫助手先去问他。
+    const wrote = describeGenerateOutcome(outcome({ undecided: [{ shotId: 's2', reason: 'user_wrote' }], closedBy: 'user_wrote' }))
+    expect(wrote.userSees).toContain('the user wrote a message instead of deciding them')
+    expect(wrote.userSees).not.toContain('ask him')
   })
 
   it('点了但发出前就失败：说没发出去、没花钱，不算在生成', () => {

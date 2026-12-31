@@ -238,6 +238,8 @@ function namedCards(result: CanvasReadResult, nodeIds: readonly string[], versio
     if (!node) continue;
     const card = [
       cardLine(node, selectedIds.has(id), "", versions?.get(id), canvasCosts?.[id]),
+      // 创作者问「这张用什么档」要答得出：档位只在点名读时说，总表的行不加长。
+      node.variantId ? `模型: ${node.model} | 档: ${node.variantId}${node.variantByDefault ? "（默认档，卡上没点过）" : ""}` : "",
       node.prompt ? `完整提示词:\n${node.prompt}` : "",
       node.text ? `文本正文${node.textTruncated ? "(已截断)" : ""}:\n${node.text}` : "",
       node.shotTable ? formatShotTableForAgent({ id, title: node.title, table: node.shotTable }, SHOT_TABLE_COMPACT_CHARACTERS) : "",

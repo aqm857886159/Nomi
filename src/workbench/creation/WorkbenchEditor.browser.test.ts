@@ -156,6 +156,8 @@ const FAKE_REWRITE_MODEL = {
 const EDITOR = '.workbench-editor .ProseMirror'
 const UNDO = 'ControlOrMeta+z'
 const REDO = 'ControlOrMeta+Shift+z'
+// 到行首 / 行尾的键按平台给：Mac 上 Home 只是滚动、Shift+End 一路选到全文末尾，Windows 和 Linux 才停在这一行。
+const [LINE_START, LINE_END] = process.platform === 'darwin' ? ['Meta+ArrowLeft', 'Meta+ArrowRight'] : ['Home', 'End']
 const A = 'A one.\nA two.'
 const B = 'B one.\nB two.'
 const NOTICE = '.mantine-Notification-root'
@@ -177,7 +179,7 @@ const press = async (key: string, times = 1): Promise<void> => { for (let index 
 /** 点到最后一段末尾，像创作者那样接着写。 */
 const typeAtEnd = async (text: string): Promise<void> => {
   await page.locator(`${EDITOR} p`).last().click()
-  await press('End')
+  await press(LINE_END)
   await page.keyboard.type(text)
 }
 /** 过了一秒：撤销按时间分步，半秒以内接着写的算同一步。 */
@@ -216,9 +218,9 @@ it('选段建图片和视频草稿时留在正文，画布原来选中的卡不�
   const nodes = [{ kind: 'image', prompt: 'Existing' }]
   for (const [index, kind, prompt] of [[0, 'image', 'A one.'], [1, 'video', 'A two.']] as const) {
     await page.locator(EDITOR + ' p').nth(index).click()
-    await press('Home')
-    await press('Shift+End')
-    // 原生 Shift+End 会先返回，再由 ProseMirror 处理 selectionchange。选段工具出现后才读端点。
+    await press(LINE_START)
+    await press(`Shift+${LINE_END}`)
+    // 原生的选到行尾会先返回，再由 ProseMirror 处理 selectionchange。选段工具出现后才读端点。
     const action = page.locator('[data-selection-action="' + kind + '"]')
     await action.waitFor()
     const selected = await call('window.liveEditor().state.selection.toJSON()')
@@ -295,6 +297,8 @@ it.each(['zh-CN', 'en'])('700px 写作浮窗移动和收起后，原段十个动
   expect(await selection()).toEqual(selected)
   await bar.locator('[data-rich-text-action="bold"]').click()
   expect(await call('window.liveEditor().isActive("bold")')).toBe(true)
+  // 点完按钮，焦点下一帧才回到正文；回来以前按的撤销会落空。
+  await page.waitForFunction('window.liveEditor().view.hasFocus()')
   await press(UNDO)
   expect(await docNow()).toEqual(original)
   await bar.locator('[data-selection-action="storyboard"]').click()
@@ -438,7 +442,7 @@ describe('写作页：两篇文稿各是各的', () => {
     const written = await docNow()
     // 接着打在自己原来那段里，不是末尾那个空段。
     await page.locator(`${EDITOR} p`).first().click()
-    await press('End')
+    await press(LINE_END)
     await page.keyboard.type('?')
     const steps: unknown[] = []
     for (let index = 0; index < 3; index += 1) { await press(UNDO); steps.push(await docNow()) }
@@ -512,7 +516,8 @@ describe('写作页：两篇文稿各是各的', () => {
     await page.locator(EDITOR + ' p').first().click({ position: { x: 1, y: 8 } })
     await press('ControlOrMeta+Home')
     await press('Shift+ArrowRight', 'A one.'.length)
-    await page.waitForFunction("window.getSelection()?.toString() === 'A one.'")
+    // 浏览器的选区先到，编辑器后跟上：等编辑器自己也选满这一句，才拿来当对照。
+    await page.waitForFunction("window.getSelection()?.toString() === 'A one.' && window.liveEditor().state.selection.to === 7")
     const range = await call('window.liveEditor().state.selection.toJSON()')
     await row.click()
     await page.waitForFunction('window.drawerFocused()')

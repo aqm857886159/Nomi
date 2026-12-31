@@ -84,8 +84,9 @@ export default function StoryboardAnchorZone(props: Props): JSX.Element {
   // 区头小结与卡面同一份 derive（F2 禁静态快照）。
   const visual = cards.filter((card) => card.visual)
   const ready = visual.filter((card) => card.locked || (card.resultUrl && !card.generating && !card.failed)).length
-  const generating = visual.filter((card) => card.generating).length
-  const pending = visual.length - ready - generating
+  const generating = visual.filter((card) => card.generating && !card.queued).length
+  const queued = visual.filter((card) => card.queued).length
+  const pending = visual.length - ready - generating - queued
 
   return (
     <section ref={zoneRef} data-storyboard-anchors="true" data-storyboard-anchors-expanded={String(hasCards && expanded)}>
@@ -95,6 +96,7 @@ export default function StoryboardAnchorZone(props: Props): JSX.Element {
           <span className="ml-auto flex shrink-0 items-center gap-1.5 text-micro text-nomi-ink-40">
             {ready > 0 ? <span className="text-workbench-success">{t('storyboardEditor.anchor.headReady', { count: ready })}</span> : null}
             {generating > 0 ? <span>{t('storyboardEditor.anchor.headGenerating', { count: generating })}</span> : null}
+            {queued > 0 ? <span>{t('storyboardEditor.anchor.headQueued', { count: queued })}</span> : null}
             {pending > 0 ? <span>{t('storyboardEditor.anchor.headPending', { count: pending })}</span> : null}
           </span>
         ) : null}

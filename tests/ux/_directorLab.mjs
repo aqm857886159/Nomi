@@ -171,7 +171,7 @@ async function servesThisCheckout(origin) {
 export async function resolveDirectorDevServer() {
   const candidates = [process.env.NOMI_DIRECTOR_LAB_URL, 'http://127.0.0.1:5175'].filter(Boolean).map((url) => url.replace(/\/+$/, ''))
   for (const origin of candidates) {
-    if (!(await servesDirectorLab(`${origin}/director-lab.html`))) continue
+    if (!(await servesDirectorLab(`${origin}/src/devlab/director-lab.html`))) continue
     if (!(await servesThisCheckout(origin))) {
       console.log(`  · ${origin} 在跑的不是本工作树的源码，不复用`)
       continue
@@ -270,7 +270,7 @@ export async function launchDirectorLab({ name, viewport = { width: 1440, height
     await page.waitForFunction(() => Boolean(window.__nomiDirectorE2E), null, { timeout: stationTimeout({ operations: 4 }) })
     await enterDirectorFace(page, face)
   }
-  await page.goto(`${base}/director-lab.html`, { timeout: stationTimeout({ operations: 4 }), waitUntil: 'commit' })
+  await page.goto(`${base}/src/devlab/director-lab.html`, { timeout: stationTimeout({ operations: 4 }), waitUntil: 'commit' })
   try {
     await boot(view, true)
   } catch (error) {

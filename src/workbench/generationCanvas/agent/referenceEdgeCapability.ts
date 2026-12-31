@@ -22,7 +22,7 @@ import { effectiveArchetypeMode, effectiveArchetypeModeWithUpload } from '../nod
 import { type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 // 「这条边合不合法」的规则只有 electron/shared/canvas/edgeAdmission 一份（主进程 headless 写图也要过它）；这里只 re-export 给渲染层调用方。
 import { archetypeForNode, edgeModeForReferenceRole, genericAcceptedReferenceAssets, isTextPromptEdge, referenceAssetKindForNode, referenceDemandForRole, validateReferenceEdge } from '../../../../electron/shared/canvas/edgeAdmission'
-export { SLOT_ACCEPTS, type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
+export { type ReferenceAssetKind } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 export { archetypeForNode, isTextPromptEdge, referenceAssetKindForNode, validateReferenceEdge }
 import type { EdgeCapabilityResult, EdgeSkipReason } from '../../../../electron/shared/canvas/edgeAdmission'
 export type { EdgeCapabilityResult, EdgeSkipReason }

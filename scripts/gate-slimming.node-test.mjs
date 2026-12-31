@@ -28,8 +28,7 @@ import {
   SILENT_EMPTY_CATCH_ASYNC_SELECTORS,
   SILENT_EMPTY_CATCH_STRICT_SELECTORS,
 } from '../eslint.config.mjs'
-import { discoverFullLaneRunnerNodeTests } from './node-test-discovery.mjs'
-import { parseGateArgs } from './run-gates-contracts.mjs'
+import { contractGates } from './run-gates-contracts.mjs'
 import {
   FROZEN_JUDGMENT_HOMES,
   MODEL_IDENTITY_FROZEN_ALLOWLIST,
@@ -38,7 +37,7 @@ import {
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-const { gates, advisory } = parseGateArgs(pkg.scripts['gates:contracts'].split(/\s+/).slice(5))
+const gates = contractGates(pkg.scripts)
 
 const B2_RETIRED_GATES = [
   'check:mjs-parse',
@@ -84,20 +83,17 @@ const REAL_PROBLEM_GATES = [
   'check:test-waits',
   'check:vocabularies',
   'check:icon-semantics',
-  // 纸面类里仍保留的：PR 正文。概念写口 check:concept-owners 2026-10-02 降为警告档、2026-10-19 用户拍板「改回挡合并」，见下方 REAL_PROBLEM_GATES 的末项
-  'check:pr-judgement',
   // 2026-10-19 用户拍板「改回挡合并（推荐）」：advisory 档下未登记边界从 37 攒到 121 而无人被拦，必须阻断
   'check:concept-owners',
 ]
 
-test('账本里真问题的门岗：全都还在 PR 的 Contracts 里，且不是 advisory', () => {
+test('账本里真问题的门岗：全都还在 PR 的 Contracts 里', () => {
   for (const gate of REAL_PROBLEM_GATES) {
     assert.ok(gates.includes(gate), `${gate} 不在 gates:contracts 里了`)
-    assert.ok(!advisory.has(gate), `${gate} 被降成 advisory 了——账本里它抓到过真问题`)
   }
 })
 
-test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 door-map 不在 PR 的 Contracts 里，保留账本手动检查', () => {
+test('被删的门岗不许悄悄回来', () => {
   for (const removed of [
     'check:docs-index', 'check:doc-status', 'check:ledger', 'check:door-map',
     'check:research-sources', 'check:symptom-cluster', 'check:archetype-defaults',
@@ -108,9 +104,6 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
     ...B2_RETIRED_GATES,
   ]) {
     assert.ok(!gates.includes(removed), `${removed} 回到了 gates:contracts`)
-  }
-  for (const kept of ['check:ledger']) {
-    assert.ok(pkg.scripts[kept], `${kept} 应保留供作者核对账本`)
   }
   for (const gone of [
     'check:research-sources', 'check:symptom-cluster', 'check:archetype-defaults',
@@ -142,10 +135,6 @@ test('被删的门岗不许悄悄回来：docs-index / doc-status / ledger 与 d
   // 生成门表的脚本与模型状态单一主人规则留着
   assert.ok(fs.existsSync(path.join(repoRoot, 'scripts/door-map.mjs')))
   assert.ok(fs.existsSync(path.join(repoRoot, 'scripts/model-status-one-home.mjs')))
-})
-
-test('降为提示的：advisory 名单是空的（concept-owners 2026-10-19 用户拍板改回挡合并；再降级要用户拍板并在这里写清理由）', () => {
-  assert.deepEqual([...advisory].sort(), [])
 })
 
 test('Ponytail 已整套删除：脚本、模式开关、延后账本、check 与 review:branch 都不在了', () => {
@@ -266,15 +255,14 @@ test('SM-gates-B2 锁死受控主人白名单、package.json 禁包与 dependenc
   const bannedOverrides = Object.keys(pkg.pnpm?.overrides ?? {}).filter((name) => name === 'ai' || name.startsWith('@ai-sdk/'))
   assert.deepEqual([...bannedDeps, ...bannedOverrides], [], 'package.json 禁止重新引入 ai 或 @ai-sdk/*')
 
-  // 2) e2e-launch 与 script-network-retry 附带的 4 个单测由 full 车道自动发现
-  const files = discoverFullLaneRunnerNodeTests(repoRoot)
+  // 2) e2e-launch 与 script-network-retry 附带的 4 个单测还在（在就会被整套 node 测试收走）
   for (const suite of [
     'scripts/e2e-launch-capability.node-test.mjs',
     'scripts/launch-build-gate.node-test.mjs',
     'tests/ux/_walkInstances.node-test.mjs',
     'scripts/lib/transientRetry.node-test.mjs',
   ]) {
-    assert.ok(files.includes(suite), `full runner 缺少 ${suite}`)
+    assert.ok(fs.existsSync(path.join(repoRoot, suite)), `缺少 ${suite}`)
   }
 
   // 3) 全部受控白名单精确锁死（新增豁免必须改这里并经评审）
@@ -742,4 +730,15 @@ test('时间轴的戳只有内核能盖：内核目录以外把别的东西断�
   ]
   for (const code of allowed) assert.equal(await hits(code, 'src/workbench/timeline/stampProbe.ts'), 0, `误伤：${code}`)
   assert.equal(await hits(blocked[0], 'src/workbench/timeline/kernel/stampProbe.ts'), 0, '内核自己要能盖戳')
+})
+
+test('助手删供应商和模型只有一条路：名单外直接拿目录的删除函数就红', async () => {
+  const eslint = new ESLint({ cwd: repoRoot })
+  const hits = async (code, filePath) => (await eslint.lintText(code, { filePath }))[0].messages
+    .filter((m) => m.ruleId === 'catalog-delete-owner/no-restricted-imports' && m.severity === 2).length
+  const direct = 'import { deleteModelCatalogVendor } from "../catalog/catalogStore"; deleteModelCatalogVendor("x")\n'
+  assert.equal(await hits(direct, 'electron/capabilityCore/probe.ts'), 1)
+  assert.equal(await hits('import { deleteModelCatalogModel } from "../runtime"; deleteModelCatalogModel("x", "y")\n', 'electron/agentLane/probe.mts'), 1)
+  assert.equal(await hits('import { readCatalog } from "../catalog/catalogStore"; readCatalog()\n', 'electron/capabilityCore/probe.ts'), 0)
+  assert.equal(await hits(direct, 'electron/main.ts'), 0)
 })

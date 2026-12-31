@@ -37,6 +37,13 @@ describe('single-shot requests', () => {
     expect(deps.singleShot.mock.calls[0][0]).not.toHaveProperty('attachments')
   })
 
+  it('hands over words only: a clickable link the assistant wrote becomes the name inside it', async () => {
+    deps.singleShot.mockResolvedValue({ ok: true, singleShot: { ...EMPTY_LANE_PROJECTION, parts: [
+      { kind: 'assistant-text', sequence: 1, entrySeq: 2, contentIndex: 0, text: '{"note":"接在 [镜 03](nomi:canvas/gen-3) 后面"}', streaming: false },
+    ] } })
+    expect((await runSingleShotAgent(request)).text).toBe('{"note":"接在 镜 03 后面"}')
+  })
+
   it('does not turn a feature attribution into a requested installed skill', async () => {
     const { skillKey: _skill, ...featureOnly } = request
     await runSingleShotAgent(featureOnly)

@@ -155,7 +155,7 @@ export function getAssetKindByUrl(nodes: GenerationCanvasNode[]): Map<string, 'i
 
 /**
  * 目标当前模式是否把「通用 reference 的视频源」当**首帧接力**消费（而非参考视频）。
- * 与显示侧 assignEdgeToSlot 的视频落槽序 ['video_ref','source_video','first_frame'] 同口径：
+ * 与显示侧 assignEdgeToSlot（referencePlacementCore）的视频落槽序 ['video_ref','source_video','first_frame'] 同口径：
  * 有专门视频槽（video_ref/source_video）→ 当参考视频（false）；只有 first_frame 槽 → 走首帧接力（true）。
  * 无档案 → false（不知道 i2v 语义，保持「视频进 referenceVideos」现行为）。
  * 存在意义：封死「显示侧落 first_frame 槽显示待抽帧，发送侧却把视频当参考视频丢掉」的分裂

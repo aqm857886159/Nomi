@@ -7,7 +7,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
-import { isDueDate, todayUtc } from './lib/datedDebts.mjs'
 import { gitOutput } from './lib/deliveryGit.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
 import { PAID_REHEARSAL_BATCH } from './nightly-walk-selection.mjs'
@@ -22,7 +21,7 @@ const waiverSchema = z.strictObject({
     walk: z.string().min(1).regex(/^\S+$/),
     reason: z.string().trim().min(1),
     owner: z.string().trim().min(1).regex(/^[^\r\n]+$/),
-    expires_on: z.string().refine(isDueDate, 'expected YYYY-MM-DD'),
+    expires_on: z.iso.date('expected YYYY-MM-DD'),
     issue: link,
     pr: link,
   })),
@@ -275,7 +274,7 @@ export function evaluateNightlyGate({ candidateSha, repository, run, expected, j
   const blockingWalks = []
   const problem = runProblem(run, candidateSha, repository)
   if (problem) errors.push(problem)
-  if (!isDueDate(evaluationDate)) errors.push('Invalid evaluation date')
+  if (!z.iso.date().safeParse(evaluationDate).success) errors.push('Invalid evaluation date')
   if (![expected, jobs, manifests, sentinels, rows].every(Array.isArray) || !expected?.length) errors.push('Missing Nightly evidence')
   if (errors.length) return { ok: false, errors, warnings, blockingWalks }
 
@@ -291,11 +290,10 @@ export function evaluateNightlyGate({ candidateSha, repository, run, expected, j
     }
   }
   const receipt = { sha: candidateSha, run: String(run.id), attempt: String(run.run_attempt) }
-  // Reuse Nightly's manifest, sentinel, row integrity and exit-code rules. Debt
-  // checks belong to the report job above, not a later re-evaluation at release.
+  // Reuse Nightly's manifest, sentinel, row integrity and exit-code rules.
   const result = summarizeRows(rows, undefined, {
-    receipt, expectedBatches: expected, manifests, sentinels, needs, today: evaluationDate,
-    debts: [], perfPlan: { needsRealMedia: [], pending: [] },
+    receipt, expectedBatches: expected, manifests, sentinels, needs,
+    perfPlan: { needsRealMedia: [], pending: [] },
   })
   errors.push(...result.integrity.issues)
   for (const { walk } of result.skipped) errors.push(`Walk did not run: ${walk}`)
@@ -392,7 +390,7 @@ export function checkReleaseNightly({
     }
     const decision = evaluateNightlyGate({
       candidateSha, repository, run, expected, jobs, ...evidence,
-      waiverFile, evaluationDate: todayUtc({}),
+      waiverFile, evaluationDate: new Date().toISOString().slice(0, 10),
     })
     return { run, ...decision }
   } finally {

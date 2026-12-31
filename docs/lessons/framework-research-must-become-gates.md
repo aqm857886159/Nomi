@@ -18,7 +18,7 @@
 | `AgentSession.steer()/followUp()` 按流式状态插队<br>`dist/core/agent-session.d.ts:377/385` | — | 宿主自建 `steering: Map<turnId, string>` + 把指令拼进下一次 prompt<br>`projectAgentExecutionCoordinator.ts:191`、`projectAgentExecutionHelpers.ts:62` | 「流式中插队 vs 排到下一回合」的区分整个没了 |
 
 **结论落点**：以上后两列 → `docs/engineering/framework-boundaries.json` 的 N 条规则；
-存量登记为债（`scripts/framework-boundary-baseline.json`），绑收敛方案 `<plan>` 与到期日 `<date>`。
+存量登记为债（`scripts/framework-boundary-baseline.json`），绑收敛方案 `<plan>`，写清被哪件事卡着。
 ```
 
 四列的分工别混：**「我们另写了」= 平行造了一份**（框架有、我们也有），**「我们拆散了」= 只用了半个**（框架的一个完整能力被我们从中间切开，只取一侧）。后者更隐蔽，也更贵——它不会在依赖图上显形，只在框架升版那天一起爆。
@@ -44,7 +44,6 @@
 - 动框架前先填四列表；填不满就是还没查完，别开工。
 - 派工时**把四列表贴进 brief**当硬约束——不贴，接活的人默认不知道边界在哪。
 - 调研收尾问一句：**这条结论明天会被谁读到？** 答案若是「只有我」，就还没落地——翻译成 `check:framework-boundary` 的规则。
-- 已经存在的自研版本按**债**登记（绑方案 + 到期日），不按豁免登记；到期不清零门岗会红。
 - 判「接好了」不看基线和截图，看两个数字：工具写对率 + 回合成功率（R30）。
 
 **出处**：#546 pi SDK 架构评审、#547 内部 Agent 工具审计（2026-09-06）；规则 R29 / R30 见 [`../engineering-rules.md`](../engineering-rules.md)；门岗 `scripts/check-framework-boundary.mjs`，登记表 `docs/engineering/framework-boundaries.json`，根因合同 `docs/fixes/2026-09-07-framework-boundary-not-enforced.root-cause.json`。
