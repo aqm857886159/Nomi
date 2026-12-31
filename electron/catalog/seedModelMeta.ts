@@ -1,3 +1,9 @@
+import {
+  APIMART_TEXT_MODELS,
+  APIMART_FRESH_DEFAULT_PRIORITY,
+  APIMART_FRESH_DEFAULT_TEXT_MODEL,
+} from "./apimartTexts";
+import { APIMART_VENDOR_SEED } from "./apimartVendor";
 import { CANONICAL_MODEL_IDS, curatedCatalogLifecycle } from "./seedModelIdentity";
 import type { Model } from "./types";
 
@@ -14,7 +20,7 @@ export type CuratedModel = {
   free?: true;
 };
 
-export function curatedModelMeta(c: CuratedModel): Record<string, unknown> {
+function curatedModelMeta(c: CuratedModel): Record<string, unknown> {
   const canonicalId = CANONICAL_MODEL_IDS[c.modelKey];
   return {
     ...(c.archetypeId ? { archetypeId: c.archetypeId } : {}),
@@ -24,7 +30,42 @@ export function curatedModelMeta(c: CuratedModel): Record<string, unknown> {
   };
 }
 
-// 自动挑默认模型的先后（`autoTextPriority`）全归代码：声明里没有的，盘上旧值不算数。新装、升级同一套。
-export function modelMetaForReconciliation(c: CuratedModel): Record<string, unknown> {
-  return { autoTextPriority: undefined, ...curatedModelMeta(c) };
+export function initialModelMeta(c: CuratedModel, vendorKey: string, isFreshCatalog: boolean) {
+  const curatedMeta = curatedModelMeta(c);
+  return isFreshCatalog && vendorKey === APIMART_VENDOR_SEED.key && c.modelKey === APIMART_FRESH_DEFAULT_TEXT_MODEL
+    ? { ...curatedMeta, autoTextPriority: APIMART_FRESH_DEFAULT_PRIORITY }
+    : curatedMeta;
+}
+
+// 已有行保留原优先级，缺失时只补 curated 声明的值，避免老装机被切到新装机默认模型。
+export function modelMetaForReconciliation(c: CuratedModel, exMeta: Record<string, unknown>): Record<string, unknown> {
+  const { autoTextPriority, ...forcedMeta } = curatedModelMeta(c);
+  return {
+    ...forcedMeta,
+    ...(exMeta.autoTextPriority === undefined && autoTextPriority !== undefined ? { autoTextPriority } : {}),
+  };
+}
+
+/**
+ * 目录里带着全新安装的记号时，让它落在当前的默认型号上，原来带它的行退回声明里的值。
+ * 只改这一个键（不动 `updatedAt`）；跑几遍结果一样。当前默认那一行不在了，记号随之拿掉。
+ */
+export function moveFreshDefaultMarker(models: Model[]): boolean {
+  const apimart = (model: Model) => model.vendorKey === APIMART_VENDOR_SEED.key;
+  const priority = (model: Model) => (model.meta as Record<string, unknown> | undefined)?.autoTextPriority;
+  const marked = (model: Model) => priority(model) === APIMART_FRESH_DEFAULT_PRIORITY;
+  if (!models.some((model) => apimart(model) && marked(model))) return false;
+  let changed = false;
+  models.forEach((model, index) => {
+    const target = model.modelKey === APIMART_FRESH_DEFAULT_TEXT_MODEL;
+    if (!apimart(model) || target === marked(model)) return;
+    const meta = { ...(model.meta as Record<string, unknown> | undefined) };
+    const declared = APIMART_TEXT_MODELS.find((row) => row.modelKey === model.modelKey)?.meta?.autoTextPriority;
+    if (target) meta.autoTextPriority = APIMART_FRESH_DEFAULT_PRIORITY;
+    else if (declared === undefined) delete meta.autoTextPriority;
+    else meta.autoTextPriority = declared;
+    models[index] = { ...model, meta };
+    changed = true;
+  });
+  return changed;
 }

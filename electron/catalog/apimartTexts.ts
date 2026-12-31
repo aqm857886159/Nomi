@@ -115,9 +115,10 @@ const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): Apim
 /**
  * apimart 的 curated 文本模型（单源）。
  *
- * - `deepseek-v4-pro`：默认大脑（`autoTextPriority: 2`），新装、升级同一套。
+ * - 全新安装的默认大脑见 `APIMART_FRESH_DEFAULT_TEXT_MODEL`。
+ * - `deepseek-v4-pro`：老装机默认大脑（`autoTextPriority: 2`）。
  * - `deepseek-v4.1-flash`：低延迟回退（`autoTextPriority: 1`）。
- * - `gemini-4-neon`：只能手选（2027-01-01 起不当默认：APIMart 转发它的工具往返报 Invalid thought signature）。
+ * - `gemini-4-neon`：2027-01-01 起不当默认（APIMart 转发它的工具往返报 Invalid thought signature），只能手选。
  *
  * `deepseek-v3.2` 2026-10-27 下架：APIMart 的 `/v1/models` 仍列着它，调用却确定性 404 `model_not_found`
  * （10-18 付费走查实录）。退役清单与存量迁移统一在 `electron/shared/modelRetirement.ts`（`disposition: "keep_unlisted"`）。
@@ -288,6 +289,14 @@ const textModels: ApimartTextModel[] = [
   },
 ];
 
+/**
+ * 全新安装的默认助手：换人只改这一个值（备选 `"deepseek-v4-pro"`），测试都读它，不另抄型号名。
+ * 它在盘上带 `autoTextPriority: APIMART_FRESH_DEFAULT_PRIORITY`。这个值只有软件在全新安装时写得出，
+ * 升级对账据此认出「默认是软件挑的」，把它挪到当前这个型号上（seedModelMeta.moveFreshDefaultMarker）。
+ * 没有这个值的老目录不动；用户手选的模型另存在界面侧，优先于它。
+ */
+export const APIMART_FRESH_DEFAULT_TEXT_MODEL: string = "deepseek-v4.1-flash";
+export const APIMART_FRESH_DEFAULT_PRIORITY = 3;
 
 function hasUpstreamFacts(key: string): key is UpstreamTextModelKey {
   return Object.prototype.hasOwnProperty.call(UPSTREAM_TEXT_MODEL_FACTS, key);

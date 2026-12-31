@@ -351,7 +351,7 @@ export function evaluateDefaultAssistantCompleteness({
 }
 
 /**
- * 通过真实的生产种子与选型器解析默认助手模型（新装与升级同一套，不手抄模型名）。
+ * 通过真实的生产种子与选型器解析新装机与存量升级的默认助手模型（不手抄模型名）。
  */
 export async function resolveProductionDefaultAssistants(root = repoRoot) {
   const seedPath = path.join(root, 'electron/catalog/seedBuiltins.ts')
@@ -369,28 +369,43 @@ export async function resolveProductionDefaultAssistants(root = repoRoot) {
   const createCatalogAvailability =
     availMod.createCatalogAvailability ?? availMod.default?.createCatalogAvailability
 
-  const empty = { version: 11, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }
-  const seeded = applyBuiltinSeeds(empty, '2026-12-26T00:00:00.000Z').state
-  const apimartOnly = {
-    ...seeded,
-    vendors: seeded.vendors.map((vendor) => ({
-      ...vendor,
-      enabled: vendor.key === 'apimart',
-      ...(vendor.key === 'apimart' ? { authType: 'none' } : {}),
-    })),
+  const pickDefault = (isFreshCatalog) => {
+    const empty = { version: 11, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }
+    const seeded = applyBuiltinSeeds(empty, '2026-12-26T00:00:00.000Z', { isFreshCatalog }).state
+    const apimartOnly = {
+      ...seeded,
+      vendors: seeded.vendors.map((vendor) => ({
+        ...vendor,
+        enabled: vendor.key === 'apimart',
+        ...(vendor.key === 'apimart' ? { authType: 'none' } : {}),
+      })),
+    }
+    const availability = createCatalogAvailability(apimartOnly, () => 'ok')
+    const top = selectTextModelCandidates(apimartOnly, undefined, false, availability)[0]
+    if (!top) return null
+    return {
+      role: isFreshCatalog ? 'fresh-install' : 'existing-install',
+      vendorKey: top.vendor.key,
+      vendorProviderKind: top.vendor.providerKind,
+      modelKey: top.model.modelKey,
+      modelAlias: top.model.modelAlias,
+      tokenPricing: top.model.tokenPricing,
+      meta: top.model.meta,
+    }
   }
-  const availability = createCatalogAvailability(apimartOnly, () => 'ok')
-  const top = selectTextModelCandidates(apimartOnly, undefined, false, availability)[0]
-  if (!top) return []
-  return [{
-    role: 'default',
-    vendorKey: top.vendor.key,
-    vendorProviderKind: top.vendor.providerKind,
-    modelKey: top.model.modelKey,
-    modelAlias: top.model.modelAlias,
-    tokenPricing: top.model.tokenPricing,
-    meta: top.model.meta,
-  }]
+
+  const seen = new Map()
+  for (const candidate of [pickDefault(true), pickDefault(false)]) {
+    if (!candidate) continue
+    const key = `${candidate.vendorKey}/${candidate.modelKey}`
+    const prev = seen.get(key)
+    if (prev) {
+      prev.role = `${prev.role}+${candidate.role}`
+    } else {
+      seen.set(key, candidate)
+    }
+  }
+  return [...seen.values()]
 }
 
 export async function checkDefaultAssistantCompletenessFromRepo(root = repoRoot) {

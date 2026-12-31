@@ -70,7 +70,10 @@ test('生产选型可发现默认助手候选，且不把仓库现状锁死为�
   assert.ok(defaults.length >= 1, '应通过真实生产种子与选型器解析出默认助手模型')
   for (const row of defaults) {
     assert.ok(row.vendorKey && row.modelKey, `默认助手缺少 vendorKey/modelKey: ${JSON.stringify(row)}`)
-    assert.equal(row.role, 'default')
+    assert.ok(
+      row.role.includes('fresh-install') || row.role.includes('existing-install'),
+      `默认助手角色异常: ${row.role}`,
+    )
   }
 })
 
