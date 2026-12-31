@@ -91,8 +91,6 @@
     { "title": "头像秒变抛光大理石雕像", "note": "把你的头像重塑成带细腻光泽与石纹的博物馆级白色大理石雕像。" },
     { "title": "手绘草图转真实照片（精简版）", "note": "一句极简指令，把随手涂鸦或线稿直接转化为真实摄影照片。" },
     { "title": "手绘草图转高质量摄影大片", "note": "把多张手绘草图一键渲染成影棚光影质感的高清摄影照片。" },
-    { "title": "讽刺漫画", "en": "Satirical cartoon", "note": "生成带中文对话气泡的时事漫画画面。" },
-    { "title": "拟人化的 3D 形象", "en": "3D mascot for an institution", "note": "可替换括号里的机构与特色词生成 Q 版 3D 拟人形象。" },
-    { "title": "微型立体场景呈现", "en": "Tilt-shift diorama scene", "note": "用移轴微缩摄影表现经典戏剧情景。" }
+    { "title": "拟人化的 3D 形象", "en": "3D mascot for an institution", "note": "可替换括号里的机构与特色词生成 Q 版 3D 拟人形象。" }
   ]
 }
