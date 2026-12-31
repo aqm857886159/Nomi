@@ -1,7 +1,7 @@
 import equal from 'fast-deep-equal'
 import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { resolveClipAudio } from '../clipAudio'
-import { clipFramingImpact, type ClipFramingImpact } from '../clipFraming'
+import { clipFramingImpact, hasMeasuredRatio, type ClipFramingImpact } from '../clipFraming'
 import { sameAspects, viewedAspect } from '../composition'
 import { layerOf } from '../kernel/timelineClips'
 import { itemsOf, shotsOf, shotUnder, type Item } from '../kernel/timelineFollow'
@@ -35,7 +35,7 @@ export type TimelineChange = Readonly<{ at: number; marks: readonly TimelineMark
   /** 一段切成了几段。lost[i] = 第 i 个切口上去掉了几帧。 */
   | { kind: 'cut'; was: TimelineClip; pieces: readonly TimelineClip[]; lost: readonly number[] }
   | { kind: 'seam'; from: TimelineClip; to: TimelineClip; was?: Seam; now?: Seam }
-  | { kind: 'aspect'; fromAspect: PreviewAspectRatio; toAspect: PreviewAspectRatio; impacted: readonly Readonly<{ clip: TimelineClip; impact: ClipFramingImpact }>[] }
+  | { kind: 'aspect'; fromAspect: PreviewAspectRatio; toAspect: PreviewAspectRatio; unmeasured: readonly TimelineClip[]; impacted: readonly Readonly<{ clip: TimelineClip; impact: ClipFramingImpact }>[] }
 )
 
 export const isClip = (item: Item): item is TimelineClip => 'type' in item
@@ -206,12 +206,18 @@ export function timelineChanges(
   }
   const [wasAspect, nowAspect] = [viewedAspect(before), viewedAspect(after)]
   if (wasAspect !== nowAspect || !sameAspects(before, after)) {
+    const unmeasured: TimelineClip[] = []
     const impacted = after.tracks
       .filter((track) => track.type === 'visual')
       .flatMap((track) => track.clips)
       .sort(byStart)
       .flatMap((clip) => {
-        const impact = clipFramingImpact(clip, nowAspect, sourceRatios?.get(clip.id) ?? clip.sourceAspectRatio)
+        const ratio = sourceRatios?.get(clip.id) ?? clip.sourceAspectRatio
+        if (!hasMeasuredRatio(ratio)) {
+          if (clip.type !== 'audio') unmeasured.push(clip)
+          return []
+        }
+        const impact = clipFramingImpact(clip, nowAspect, ratio)
         return impact ? [{ clip, impact }] : []
       })
     changes.push({
@@ -219,6 +225,7 @@ export function timelineChanges(
       fromAspect: wasAspect,
       toAspect: nowAspect,
       impacted,
+      unmeasured,
       at: impacted[0]?.clip.startFrame ?? 0,
       asked: operations.some((operation) => operation.kind === 'aspect') ? { op: 'aspect' } : undefined,
       marks: impacted.map(({ clip }) => markOf('changed', clip)),

@@ -57,6 +57,12 @@ test('red: an anchor into another page needs a matching id there', () => {
   assert.match(problems[0], /锚点 #character-and-scene 在 marketing\/skills\.html 里找不到对应 id/)
 })
 
+test('下载地址由 worker 现答，不在仓库里：登记过的三个放行，写错一个字照样红', () => {
+  const problems = run({ 'marketing/index.html': page('<a href="/download/windows-x64">w</a><a href="/download/mac-arm64">a</a><a href="/download/mac-x64">x</a><a href="/download/mac-arm65">?</a>') })
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /mac-arm65/)
+})
+
 test('external links, protocol-relative links and in-page anchors are ignored', () => {
   assert.deepEqual(run({ 'marketing/index.html': page('<a href="https://x.dev/y">e</a><a href="//cdn.example/x.js">p</a><a href="#top">t</a><a href="mailto:a@b.c">m</a>') }), [])
 })

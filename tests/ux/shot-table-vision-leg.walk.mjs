@@ -9,7 +9,7 @@
 // 截图落在仓库外的隔离证据目录。
 import fs from 'node:fs'
 import path from 'node:path'
-import { require as tsxRequire } from 'tsx/cjs/api'
+import { buildShotTableVisionWorld, visionModel } from './_shotTableVisionWorld.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
@@ -25,16 +25,7 @@ const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}
 const zhOrEn = (zh, en) => (locale === 'en' ? en : zh)
 const evidence = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 process.env.EVIDENCE_DIR = evidence
-const { buildWorld } = tsxRequire('../world/index.ts', import.meta.url)
-const visionModel = 'Vision Fixture'
-// 无可用模型时拆解栏提示接入；预置一个本机夹具选项来验证有模型时的默认和切换。
-const world = buildWorld({
-  projects: [],
-  catalog: {
-    vendors: [{ key: 'vision-fixture', name: 'Local Fixture', enabled: true, authType: 'none', providerKind: 'openai-compatible', baseUrlHint: 'http://127.0.0.1:1' }],
-    models: [{ vendorKey: 'vision-fixture', modelKey: 'vision-fixture', label: visionModel, labelZh: visionModel, labelEn: visionModel, kind: 'text', enabled: true, meta: { supportsImageInput: true }, selectable: true }],
-  },
-})
+const world = buildShotTableVisionWorld()
 const projectId = 'shot-table-vision'
 const projectRoot = path.join(world.projectsDir, projectId)
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
@@ -148,6 +139,7 @@ try {
   })
 } finally {
   await app.close().catch(() => {})
+  world.cleanup()
 }
 const failed = results.filter((result) => !result.pass)
 console.log(`\n${results.length - failed.length}/${results.length} passed (${tag})`)

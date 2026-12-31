@@ -11,7 +11,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { gitNameStatus, gitPaths } from './lib/gitPaths.mjs'
-import { execGhReadSync } from './lib/transientRetry.mjs'
+import { execGhReadSync, readGhJobLog } from './lib/transientRetry.mjs'
 
 const REPO = 'aqm857886159/Nomi'
 const CODE = /^(?:src|electron|scripts|tests|workers)\/.*\.(?:[cm]?[jt]sx?|css)$/
@@ -66,7 +66,7 @@ function latestRound(head, read) {
   const green = run?.conclusion === 'success'
   const scope = run && JSON.parse(api(`actions/runs/${run.id}/jobs?per_page=100`)).jobs.find((job) => job.name === 'Validation Scope')
   if (!green && scope?.status !== 'completed') return { green, base: null } // 还没跑到定范围那一步
-  const merged = scope && /NOMI_HEAD_SHA: ([0-9a-f]{40})/.exec(api(`actions/jobs/${scope.id}/logs`))?.[1]
+  const merged = scope && /NOMI_HEAD_SHA: ([0-9a-f]{40})/.exec(readGhJobLog(read, REPO, scope.id))?.[1]
   if (!merged) throw new Error(`第 ${run.id} 轮的日志里没写它合在哪一版主线上`)
   return { green, base: JSON.parse(api(`commits/${merged}`)).parents[0].sha }
 }

@@ -5,7 +5,8 @@ import crypto from 'node:crypto'
 import test from 'node:test'
 import yaml from 'js-yaml'
 import { makeTempDir } from './_test-temp.mjs'
-import { METADATA, percentage, planMetadata, planPause, runRollout } from './release-rollout.mjs'
+import { LATEST_API_PATH, RELEASES_PATH, SITE } from './marketing/downloads.mjs'
+import { METADATA, percentage, planMetadata, planPause, rollout, runRollout } from './release-rollout.mjs'
 const sha = t => crypto.createHash('sha256').update(t).digest('hex')
 const matrix = { percentages: [20, 100], invalidPercentages: [undefined, '', 0, 101, -1, 1.5, '20x', 'NaN', '1e1'] }
 function fixture(value) {
@@ -62,6 +63,31 @@ for(const action of ['full','pause']) for(const yes of [false,true])test(`${acti
   assert.equal(r.calls.some(a=>['upload','edit'].includes(a[1])),yes)
   if(action==='full')assert.equal(yaml.load(r.files['latest.yml']).stagingPercentage,yes?100:20)
   else assert.equal(r.release.prerelease,yes)
+})
+/** 官网存的那份：头几次还是旧的（GitHub 没全换过来），之后跟上。 */
+function site(r, { late = 0, down = false } = {}) {
+  const asked = [], old = JSON.stringify({ tag_name: 'v0.0.1' })
+  const ask = async (url, init) => {
+    asked.push([init.method, url])
+    if (down) throw new Error('no route')
+    const latest = asked.length <= late ? old : JSON.stringify({ tag_name: r.release.prerelease ? 'v1.2.2' : 'v1.2.3' })
+    const files = Object.fromEntries(METADATA.map(n => [`${RELEASES_PATH}/download/v1.2.3/${n}`, r.files[n]]))
+    return new Response(JSON.stringify({ at: 1, answers: { [LATEST_API_PATH]: latest, ...files } }))
+  }
+  return { asked, deps: { gh: r.gh, ask, log() {}, wait: async () => {} } }
+}
+for (const action of ['full', 'pause']) test(`${action} makes the site save the new answers and waits until they match`, async () => {
+  const s = site(remote(), { late: 2 })
+  await rollout([action, '--tag', 'v1.2.3', '--yes'], s.deps)
+  assert.deepEqual(s.asked, Array(3).fill(['POST', `${SITE}${LATEST_API_PATH}`]))
+  const plan = site(remote())
+  await rollout([action, '--tag', 'v1.2.3'], plan.deps)
+  assert.deepEqual(plan.asked, [])
+})
+for (const [name, broken] of [['stays behind', { late: 99 }], ['cannot be reached', { down: true }]]) test(`pause goes red when the site ${name}, and says GitHub is already paused`, async () => {
+  const r = remote(), s = site(r, broken)
+  await assert.rejects(rollout(['pause', '--tag', 'v1.2.3', '--yes'], s.deps), /GitHub 那头已经改好，官网存的那份没换成/)
+  assert.equal(r.release.prerelease, true)
 })
 test('immutable release refuses full before downloading',()=>{
   const r=remote();r.release.immutable=true

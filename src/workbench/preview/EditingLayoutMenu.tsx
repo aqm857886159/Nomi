@@ -37,7 +37,7 @@ export default function EditingLayoutMenu(): JSX.Element {
           iconTier="bar" chevron aria-label={t('timelinePreview.previewLayout.title')}
         >
           <IconLayoutDashboard />
-          <span className="max-[1440px]:hidden">{t('timelinePreview.previewLayout.title')}</span>
+          <span className="[@container_(max-width:1440px)]:hidden">{t('timelinePreview.previewLayout.title')}</span>
         </WorkbenchButton>
       )}
     />

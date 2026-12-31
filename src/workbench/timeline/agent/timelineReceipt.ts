@@ -231,6 +231,7 @@ function aspectNote(change: Extract<TimelineChange, { kind: 'aspect' }>): string
     const maxPct = Math.max(...cropped.map(({ impact }) => impact.kind === 'crop' ? impact.croppedRatio : 0))
     parts.push(`${cropped.length} ${cropped.length === 1 ? 'clip crops' : 'clips crop'} edges (up to ${pct(maxPct)}): ${list(cropped.map(({ clip }) => clip))}`)
   }
+  if (change.unmeasured.length) parts.push(`Source dimensions unavailable for: ${list(change.unmeasured)}`)
   if (parts.length === 0) return `Aspect ratio changed to ${change.toAspect}.`
   const hasBars = change.impacted.some(({ impact }) => impact.kind === 'bars')
   return `Aspect ratio changed to ${change.toAspect}. ${parts.join('; ')}. Manual framings were kept${hasBars ? '; use set_clip_properties with fit:"cover" to fill' : ''}.`

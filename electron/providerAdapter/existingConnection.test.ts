@@ -62,7 +62,10 @@ function catalog(patch: Partial<CatalogState> = {}): CatalogState {
   } as CatalogState;
 }
 
-function harness(state = catalog()) {
+function harness(
+  state = catalog(),
+  getAdapterRun: ExistingConnectionActionsDependencies["getAdapterRun"] = () => undefined,
+) {
   const fetchModels = vi.fn<ExistingConnectionActionsDependencies["fetchModels"]>(async () => ({
     ok: true as const,
     models: ["already-there", "new-video"],
@@ -86,7 +89,7 @@ function harness(state = catalog()) {
     decryptApiKey: () => SECRET,
     fetchModels,
     startAdapter,
-    getAdapterRun: () => undefined,
+    getAdapterRun,
   });
   return { actions, fetchModels, startAdapter };
 }
@@ -328,17 +331,29 @@ describe("persisted provider adapter retry", () => {
     connectionFingerprint: "old-fingerprint",
   };
 
+  it("keeps a user's custom call intact when retrying a saved batch", async () => {
+    const state = catalog();
+    const { actions, startAdapter } = harness(state, () => previousRun);
+    const result = await actions.retry({ runId: previousRun.id, certification: CERTIFICATION });
+    expect(result).toMatchObject({ ok: false, code: "RUN_MODELS_MISSING" });
+    expect(startAdapter).not.toHaveBeenCalled();
+    expect(state).toEqual(catalog());
+  });
+
   it.each(["cancelled", "timed_out", "failed", "partial"] as const)(
-    "starts a new run for a persisted %s task without filtering already-catalogued models",
+    "retries a persisted %s batch with a managed mapping and a missing model",
     async (stage) => {
-      const { startAdapter } = harness();
-      const actions = createExistingConnectionActions({
-        readCatalog: () => catalog(),
-        decryptApiKey: () => SECRET,
-        fetchModels: vi.fn(),
-        startAdapter,
-        getAdapterRun: () => ({ ...previousRun, stage }),
+      const image = model("already-there", "image");
+      delete image.customCall;
+      const { vendorKey, modelKey, createdAt, updatedAt } = image;
+      const state = catalog({
+        models: [image],
+        mappings: [{
+          id: "published", vendorKey, modelKey, taskKind: "text_to_image", name: "Image", enabled: true,
+          create: { method: "POST", path: "/image" }, createdAt, updatedAt,
+        }],
       });
+      const { actions, startAdapter } = harness(state, () => ({ ...previousRun, stage }));
 
       const result = await actions.retry({ runId: previousRun.id, certification: CERTIFICATION });
 
@@ -356,6 +371,7 @@ describe("persisted provider adapter retry", () => {
           { modelKey: "already-there", labelZh: "Existing image", kind: "image" },
           { modelKey: "missing-from-catalog", labelZh: "Recovered video", kind: "video" },
         ],
+        modeRetry: { runId: previousRun.id, modelKeys: [] },
         certification: CERTIFICATION,
       }));
       expect(JSON.stringify(result)).not.toContain(SECRET);
@@ -364,14 +380,7 @@ describe("persisted provider adapter retry", () => {
   );
 
   it("starts a new run for only the requested persisted model", async () => {
-    const { startAdapter } = harness();
-    const actions = createExistingConnectionActions({
-      readCatalog: () => catalog(),
-      decryptApiKey: () => SECRET,
-      fetchModels: vi.fn(),
-      startAdapter,
-      getAdapterRun: () => previousRun,
-    });
+    const { actions, startAdapter } = harness(catalog(), () => previousRun);
 
     const result = await actions.retry({
       runId: previousRun.id,
@@ -389,14 +398,7 @@ describe("persisted provider adapter retry", () => {
   });
 
   it("rejects a model-specific retry outside the persisted task", async () => {
-    const { startAdapter } = harness();
-    const actions = createExistingConnectionActions({
-      readCatalog: () => catalog(),
-      decryptApiKey: () => SECRET,
-      fetchModels: vi.fn(),
-      startAdapter,
-      getAdapterRun: () => previousRun,
-    });
+    const { actions, startAdapter } = harness(catalog(), () => previousRun);
 
     const result = await actions.retry({
       runId: previousRun.id,

@@ -133,6 +133,17 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.nextAction?.userSees).not.toMatch(/card|approv|confirm/i)
   })
 
+  it('只改画幅且没有尺寸时，回执能撤，但不能保证片段已在轴上高亮', async () => {
+    const outcome = await runVerb('set_aspect_ratio', {
+      applied: true, aspectRatio: '9:16', changeId: 'timeline:v1:undo-1',
+      notes: ['Aspect ratio changed to 9:16. Source dimensions unavailable for: clip-b (Bridge). Manual framings were kept.'],
+    }, 'auto-granted', { aspectRatio: '9:16' })
+    expect(outcome.nextAction?.kind).toBe('none')
+    expect(outcome.nextAction?.userSees).toMatch(/is applied/)
+    expect(outcome.nextAction?.userSees).toMatch(/one undo/)
+    expect(outcome.nextAction?.userSees).not.toMatch(/marked|highlight|card|approv|confirm/i)
+  })
+
   it('等出完回来：剪好的、点名没好的；他插了话就先答他，不说任务停了', async () => {
     const check = async (result: unknown) => (await runVerb('check_job', result, undefined, { domain: 'generation', jobId: 'plan-1' })).nextAction?.userSees
     const progress = (running: string[], ready: string[], failed: string[]) => {

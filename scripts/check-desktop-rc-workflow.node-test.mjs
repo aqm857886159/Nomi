@@ -118,3 +118,13 @@ test('desktop RC audits every packaged platform against its budget before upload
     assert.ok(!steps.some((step) => typeof step.run === 'string' && step.run.includes('audit-packaged-media.cjs')), `${jobName}: media target check lives inside audit-package`)
   }
 })
+
+test('desktop RC audits every lockfile and a finding stops the candidate', () => {
+  const { 'dependency-audit': audit, finalize } = workflow.jobs
+  assert.equal(audit?.uses, './.github/workflows/dependency-security.yml')
+  assert.equal(audit.if, undefined, '每个候选版都扫')
+  assert.equal(audit.with, undefined, '不给比对提交')
+  assert.ok(finalize.needs.includes('dependency-audit'))
+  assert.equal(finalize.if, undefined, '上游红了 finalize 不跑')
+  assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch'], '被调用的扫描按 workflow_dispatch 扫全部')
+})

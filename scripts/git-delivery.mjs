@@ -10,6 +10,7 @@ import {
   listBoardManifests,
   summarizeBoardDebt,
 } from './check-board-parity.mjs'
+import { baseComparison } from './check-fresh-base.mjs'
 import { writeFileAtomicSync } from './lib/atomicFile.mjs'
 import { DeliveryError, gitOutput, gitStatus } from './lib/deliveryGit.mjs'
 import { mainPushChecks } from './ci/mainBatchBase.mjs'
@@ -191,6 +192,33 @@ export function assertPreflightState(state, { protectedBranches = ['main', 'mast
     )
   }
   if (!state.remoteBaseIsAncestor) {
+    let comparison
+    try {
+      comparison = baseComparison(state.headCommit, state.remoteCommit, state.repoRoot)
+    } catch (error) {
+      throw new DeliveryError('git_state_failed', `Cannot compare task with ${state.remoteRef}: ${error.message}`, state)
+    }
+    if (comparison.conflicts) {
+      throw new DeliveryError(
+        'task_branch_conflict',
+        `Task conflicts with ${state.remoteRef}: ${comparison.conflicts.slice(0, 8).join(', ')}`,
+        { ...state, conflicts: comparison.conflicts },
+      )
+    }
+    const baselineTree = gitOutput(state.repoRoot, ['rev-parse', `${state.remoteCommit}^{tree}`])
+    if (!SHA_PATTERN.test(comparison.tree) || baselineTree !== state.remoteTree) {
+      throw new DeliveryError('git_state_failed', `Cannot confirm merged tree against ${state.remoteRef}`, state)
+    }
+    // 续做只认合到新基准后仍有的改动。陈旧起点、空提交和已经合入的内容都不能算开过工。
+    if (comparison.tree !== state.remoteTree) {
+      return {
+        ...state,
+        baselineUpdate: {
+          mergeTree: comparison.tree,
+          notice: '基准已更新。任务可无冲突合并，分支未改动。旧验收不能代替新基准上的验证。',
+        },
+      }
+    }
     throw new DeliveryError(
       'stale_task_branch',
       `Task branch ${state.branch} does not contain the refreshed remote baseline ${state.remoteRef}`,
@@ -509,6 +537,8 @@ export async function runDeliveryCommand(
   const { command, options } = parseCli(argv)
   if (command === 'preflight') {
     const state = await preflightDelivery({ cwd, ...options, ...(fetchRemote ? { fetchRemote } : {}) })
+    const summary = printableState(state)
+    if (state.baselineUpdate) summary.baselineUpdate = state.baselineUpdate
     const boardDebt = await inspectBoardDebt({
       cwd: state.repoRoot,
       remote: state.remote,
@@ -521,10 +551,10 @@ export async function runDeliveryCommand(
       throw new DeliveryError(
         'overdue_board_debt',
         `Found ${boardDebt.overdueBoards} approved board(s) overdue (>${boardDebt.overdueDays}d with missing elements and no active PR/branch)`,
-        { state: printableState(state), boardDebt },
+        { state: summary, boardDebt },
       )
     }
-    return { stage: 'preflight', state: printableState(state), boardDebt }
+    return { stage: 'preflight', state: summary, boardDebt }
   }
   if (command === 'verify-merged') {
     const result = await verifyMergedDelivery({ cwd, ...options })
