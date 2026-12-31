@@ -75,7 +75,7 @@ Run the complete build and verification loop before pushing:
 pnpm run build:site
 pnpm run test:site
 pnpm run test:seo
-pnpm run check:retired-ui-terms
+node scripts/check-retired-ui-terms.mjs
 node scripts/seo/seo-audit.mjs --dir marketing --out-dir /tmp/nomi-seo-check --reports-dir /tmp/nomi-seo-check
 ```
 

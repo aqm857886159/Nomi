@@ -17,7 +17,7 @@ import { scanGuardCensusInputs } from './check-scan-guard-census.mjs'
 import { judgeLint } from './lint-changed.mjs'
 import { hasCopyReference } from './lib/i18nCopyReference.mjs'
 import { GATE_INPUTS, implementationFiles, touchesGateInputs } from './pre-push-gate-inputs.mjs'
-import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, declarationProblems, parseContractGates } from './pre-push-gate-table.mjs'
+import { CI_ONLY, PARTIAL_LOCAL, PRE_PUSH_ALIASES, declarationProblems } from './pre-push-gate-table.mjs'
 import {
   draftPlan,
   selectDraftGates,
@@ -45,6 +45,7 @@ import {
 } from './pre-push-contracts.mjs'
 import { failedGuardSummary, NOT_SOURCE_SCANS, SCAN_GUARDS, SCAN_GUARD_CI_ONLY, SCAN_GUARD_COVERED_BY_GATE, SCAN_GUARDS_GATE, SCAN_MODULES, moduleScanGuards, scanGuardProblems, touchesScanGuard } from './pre-push-scan-guards.mjs'
 import { MAX_RELATED_FILES, NODE_TEST_ARGV_PREFIX, RELATED_TESTS_GATE, SLOW_TEST_FILES, relatedTests, runRelatedTests, startsBrowser, stemOf, tokenReferences } from './pre-push-related-tests.mjs'
+import { contractGates } from './run-gates-contracts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (file) => fs.readFileSync(path.join(repoRoot, file), 'utf8')
@@ -106,17 +107,15 @@ const SCANNER_READS = {
 
 // ── 本机与 CI 对齐：gates:contracts 的每一道门都必须在推送前表态（10-09：#1135 / #1133 / #1137 推送前全绿、CI 才红）────────────
 
-const { gates: CI_GATES } = parseContractGates(pkg.scripts['gates:contracts'])
+const CI_GATES = contractGates(pkg.scripts)
 const PRE_PUSH_NAMES = new Set([...PRE_PUSH_GATES.map((gate) => gate.name), ...SCAN_TESTS.map((scan) => scan.name), LINT_GATE.name, ...BODY_GATES])
 
 
-test('门岗清单：每一项都在 package.json 的 gates:contracts 里、命令是 node 脚本（命令只此一份，不另抄）', () => {
-  const contracts = pkg.scripts['gates:contracts']
+test('门岗清单：每一项都是云端每次都跑的检查、命令是 node 脚本（命令只此一份，不另抄）', () => {
   for (const name of [...PRE_PUSH_GATES.map((gate) => gate.name), ...BODY_GATES]) {
-    assert.ok(contracts.split(/\s+/).includes(name), `${name} 不在 gates:contracts 里：推送前跑的门岗必须是 CI 也跑的那一个`)
+    assert.ok(CI_GATES.includes(name), `${name} 不在 gates:contracts 里：推送前跑的门岗必须是 CI 也跑的那一个`)
     assert.doesNotThrow(() => gateCommands(pkg.scripts[name], []), `${name} 的命令不是 node 脚本`)
   }
-  assert.ok(contracts.split(/\s+/).includes('lint:ci'), 'lint:changed 是 lint:ci 的子集，CI 侧必须还在跑 lint:ci')
   assert.equal(LINT_GATE.name, 'lint:changed')
 })
 
@@ -511,13 +510,6 @@ test('碰到文案，整道 check:i18n 推送前就跑；没碰文案的不跑�
   assert.ok(!selectGates(deeper).includes('check:i18n'))
 })
 
-test('解析器：gates:contracts 的门不按名字前缀过滤（test: / run: 开头的新门也解析得出来），--advisory 是参数不是门', () => {
-  const parsed = parseContractGates('python3 scripts/with-gates-lock.py -- node scripts/run-gates-contracts.mjs --advisory=check:a check:b test:new-gate run:policy typecheck')
-  assert.deepEqual(parsed.gates, ['check:b', 'test:new-gate', 'run:policy', 'typecheck'])
-  assert.deepEqual(parsed.advisory, ['--advisory=check:a'])
-  assert.throws(() => parseContractGates('node something-else.mjs a b'), /找不到 run-gates-contracts/)
-})
-
 test('必红：改了 typecheck 自己的入口脚本（typecheck.mjs / check-test-types.mjs / lib/typecheckProjects.mjs）或任何 tsconfig*.json → 选中 typecheck', () => {
   for (const file of ['scripts/typecheck.mjs', 'scripts/check-test-types.mjs', 'scripts/lib/typecheckProjects.mjs', 'tsconfig.devlab.json', 'tests/agent-system/tsconfig.json', 'electron/tsconfig.pi.json']) {
     assert.ok(touchesGateInputs('typecheck', [file]), `${file} 应选中 typecheck`)
@@ -709,7 +701,6 @@ test('慢测试不进相关单测：重 parity 矩阵被命中时进 skipped 并
 })
 
 test('慢变异门岗自检不进相关单测，且仍由 gates:contracts 执行', () => {
-  const contractTokens = new Set(pkg.scripts['gates:contracts'].split(/\s+/))
   const cases = [
     ['scripts/check-verb-host-conformance.mjs', 'scripts/check-verb-host-conformance.node-test.mjs', 'check:verb-host-conformance'],
     ['scripts/check-model-face-frozen.mjs', 'scripts/check-model-face-frozen.node-test.mjs', 'check:model-face-frozen'],
@@ -718,7 +709,7 @@ test('慢变异门岗自检不进相关单测，且仍由 gates:contracts 执行
     const selection = relatedTests([gateFile], { root: repoRoot })
     assert.ok(!selection.node.includes(testFile), `${testFile} 不应进入 test:related`)
     assert.ok(selection.skipped.some((item) => item.file === testFile && item.reason.includes(scriptName)), `skipped 原因应注明 ${scriptName}`)
-    assert.ok(contractTokens.has(scriptName), `package.json gates:contracts 必须继续包含 ${scriptName}`)
+    assert.ok(CI_GATES.includes(scriptName), `每次必跑的检查里必须继续有 ${scriptName}`)
   }
 })
 

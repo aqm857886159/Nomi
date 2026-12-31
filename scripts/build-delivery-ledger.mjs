@@ -25,7 +25,7 @@
  *    因此账本改为**本地视图**（.gitignore），salience 由 --brief 走 L0 hook 现算提供。
  *
  * 产物分两类（同源同一次扫描，所以放一个脚本）：
- *   committed（进 git，受 check:ledger 逐字节把关，必须可合并）：
+ *   committed（进 git，由 `--check` 逐字节核对，必须可合并）：
  *     docs/superpowers/plans/INDEX.md  —— 纯排序清单、无聚合量，两边各加一行合并后仍正确；
  *                                         且它是 check:docs-index 的索引源，载重不可删。
  *   local（不进 git，随手生成随手看）：

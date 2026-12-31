@@ -4,7 +4,7 @@
 // 为什么要它（10-08 晚一小时实据）：#1129 / #1131 / #1114 / #1094 在 CI 的 Contracts 上白耗了好几轮（每轮约 40 分钟），
 // 撞的全是本机几秒就能跑完的门岗——filesize、prior-art、self-written、test-waits、mjs-parse、
 // ipc-sender-binding、pr-judgement、lint。子 agent 的自述是「任务书没写要跑哪些」。靠任务书写是最弱的补法，
-// 所以改成推送时自动跑：门岗清单与命令来自 package.json 的 gates:contracts（只此一份，不另抄命令），本文件只存「哪些快、
+// 所以改成推送时自动跑：门岗清单与命令来自 package.json 的 `check:` 命令（只此一份，不另抄命令），本文件只存「哪些快、
 // 在哪些改动下才需要跑」。
 //
 // 三条边界（写死，别靠猜）：
@@ -56,7 +56,7 @@ export const FAILURE_TAIL_LINES = 25
 const CODE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
 
 /**
- * 放进推送前的门岗。name 必须是 package.json gates:contracts 里的 check，命令取它的 package.json 脚本（见 gateCommands）。
+ * 放进推送前的门岗。name 必须是每次都跑的检查（contractGates），命令取它的 package.json 脚本（见 gateCommands）。
  * when: 什么改动才需要跑（null = 总跑）。选的依据是「这道门看哪片地」：
  *   filesize / self-written 看的是登记表与全仓体积，改什么都可能碰到 → 总跑；
  *   test-waits / ipc-sender-binding 只看代码，且各自只看一片地 → 该片地没动就不跑。
@@ -83,7 +83,6 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:storyboard-owner', when: (files) => touchesGateInputs('check:storyboard-owner', files) },
   { name: 'check:walkthroughs', when: (files) => touchesGateInputs('check:walkthroughs', files) },
   // 全仓登记一致性类的小门岗（本机 Windows 实测每项 1–5 秒、main 上是绿的）：它们看的是登记表 / 文档 / 工作流 / 清单，几乎任何改动都可能碰到 → 总跑（和 filesize / self-written 同一口径）
-  { name: 'check:gates-chain', when: null },
   { name: 'check:desktop-rc-workflow', when: null },
   { name: 'check:workflow-script-refs', when: null },
   { name: 'check:icons', when: null },

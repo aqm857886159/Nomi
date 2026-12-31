@@ -63,7 +63,6 @@ jobs:
       package: ${{ steps.profile.outputs.package }}
       popup: ${{ steps.profile.outputs.popup }}
       orphan: ${{ steps.profile.outputs.orphan }}
-      evals: ${{ steps.profile.outputs.evals }}
       release: ${{ steps.profile.outputs.release }}
       fail_closed: ${{ steps.profile.outputs.fail_closed }}
       reason: ${{ steps.profile.outputs.reason }}
@@ -288,8 +287,6 @@ jobs:
         run: pnpm run test:agent-runtime
       - name: Node test suites (full lane, shard 3)
         if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}
-        env:
-          NOMI_EVAL_REHEARSAL: ${{ needs.scope.outputs.evals }}
         run: node ./scripts/run-node-test-suites.mjs
       - name: Changed and related tests (fast lane)
         if: needs.scope.outputs.unit == 'focused'

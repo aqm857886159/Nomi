@@ -32,7 +32,6 @@ const FULL_POLICY = Object.freeze({
   package: true,
   popup: true,
   orphan: true,
-  evals: true,
 })
 
 // Validation infrastructure changes exercise the gate itself. They still run
@@ -50,7 +49,6 @@ const VALIDATION_INFRASTRUCTURE_POLICY = Object.freeze({
   package: false,
   popup: false,
   orphan: false,
-  evals: false,
 })
 
 const VALIDATION_INFRASTRUCTURE_PATTERNS = [
@@ -96,7 +94,7 @@ const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUD
 // 同目录还有浏览器、打包、走查和验证基础设施。新增入口默认保留冒烟，改这份表本身走全量功能与性能。
 const STATIC_CHECK_FILES = new Set([
   'boundaries.mjs', 'concept-owners.mjs', 'control-contract.mjs', 'design-tokens.mjs', 'dispatch-brief.mjs',
-  'error-surface.mjs', 'escape-ledger.mjs', 'file-sizes.mjs', 'framework-boundary.mjs', 'gates-chain.mjs',
+  'error-surface.mjs', 'escape-ledger.mjs', 'file-sizes.mjs', 'framework-boundary.mjs',
   'generation-entrances.mjs', 'git-path-quoting.mjs', 'heavy-path.mjs',
   'i18n-key-parity.ts', 'i18n-key-refs.ts', 'i18n-no-cost-claims.mjs', 'i18n-visible-text.mjs',
   'icon-semantics.mjs', 'ipc-sender-binding.mjs', 'no-default-overwrite.mjs', 'no-secrets.mjs',
@@ -275,12 +273,6 @@ const ORPHAN_PATTERNS = [
   /^src\/design\/unbalancedText\.json$/,
   /^scripts\/(?:check-design-lab|lib\/orphanLineProbe)\.mjs$/,
   /^tests\/ux\/design-lab\/(?:[^/]*orphan-lines[^/]*|lab(?:Budget|Bundle|Page|Server|States)\.mjs|vite\.lab\.config\.mjs)$/,
-]
-
-// 规矩文字评测的离线演练（evals/t-text 的 node 测试）：30 天在合并请求上真抓到 0 件、拦错 3 次，碰到它或它判分用的脚本才跑，合入主干那一遍带着。
-const EVAL_REHEARSAL_PATTERNS = [
-  /^evals\/t-text\//,
-  /^scripts\/(?:pr-body-criteria|pr-judgement-lib|run-node-test-suites)\.mjs$/,
 ]
 
 // 官网与模拟无标签浅克隆部署重建的触发范围：覆盖官网产物、教程站、生成器、技能、发版说明、导出用到的模型/提示词目录及部署配置。
@@ -518,7 +510,6 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
         package: false,
         popup: false,
         orphan: false,
-        evals: false,
         release: false,
         failClosed: false,
         reason: docsOnly ? 'docs_only' : 'isolated_change',
@@ -538,11 +529,6 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       raiseCanvas(policy, 'full')
       policy.performance = true
       policy.reasons.push(`performance-instrument:${path}`)
-    }
-    if (matchesAny(path, EVAL_REHEARSAL_PATTERNS)) {
-      policy.evals = true
-      policy.unit = 'full'
-      policy.reasons.push(`evals:${path}`)
     }
     if (pullRequest && isPureTestOrDocFile(path)) continue
     // 这两道是并行的，不进 reasons：reason 取 reasons[0]，普通 src 改动的 reason 仍应是 isolated_change。
@@ -608,7 +594,6 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
     // 示例素材升到 full 后，保留它们原有的合后弹层检查。
     policy.popup = policy.desktop || policy.journeys || policy.canvas === 'critical'
       || touched.some(({ path }) => CANVAS_ASSETS.test(path))
-    policy.evals = true
   }
 
   // 先合并全部风险，再豁免。基础设施、打包、量具、视觉等任何已有选道都优先。
@@ -638,7 +623,6 @@ export const VALIDATION_POLICY_OUTPUTS = Object.freeze([
   'package',
   'popup',
   'orphan',
-  'evals',
   'release',
   'failClosed',
 ])

@@ -20,7 +20,7 @@ import type { WorkbenchProjectPayload } from '../project/projectRecordSchema'
 const SRC = path.resolve(__dirname, '../..')
 
 // ── 类型见证：字段的类型里有没有装地址的键（url / src / path / uri / href……），由编译器算，不靠人记 ─────────────
-// 下面两张表的键集合由类型强制（多一个、少一个都编译不过，`pnpm run check:test-types` 守）：
+// 下面两张表的键集合由类型强制（多一个、少一个都编译不过，`pnpm run typecheck` 守）：
 // 以后给 store 加一个类型里装得下地址的字段，这里先编译不过，逼着判它；判的结果再和归类表对账（上面第三条用例）。
 type AddressKey = `${string}${'url' | 'Url' | 'URL' | 'src' | 'Src' | 'path' | 'Path' | 'uri' | 'Uri' | 'href' | 'Href'}${string}`
 type Next = [never, 0, 1, 2, 3, 4, 5, 6, 7, 8]

@@ -98,7 +98,6 @@ test('scope exposes every independent validation surface from the shared classif
     package: '${{ steps.profile.outputs.package }}',
     popup: '${{ steps.profile.outputs.popup }}',
     orphan: '${{ steps.profile.outputs.orphan }}',
-    evals: '${{ steps.profile.outputs.evals }}',
     release: '${{ steps.profile.outputs.release }}',
     fail_closed: '${{ steps.profile.outputs.fail_closed }}',
     reason: '${{ steps.profile.outputs.reason }}',
@@ -553,7 +552,6 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   const nodeSuites = unit.steps.find((step) => step.run === 'node ./scripts/run-node-test-suites.mjs')
   assert.equal(agentRuntime?.if, shard3If)
   assert.equal(nodeSuites?.if, shard3If)
-  assert.deepEqual(nodeSuites?.env, { NOMI_EVAL_REHEARSAL: '${{ needs.scope.outputs.evals }}' })
   assert.equal(Object.hasOwn(unit, 'continue-on-error'), false, 'Unit job 不许出现 continue-on-error')
   for (const step of unit.steps) {
     assert.equal(Object.hasOwn(step, 'continue-on-error'), false, `Unit 步 ${step.name ?? step.uses} 不许出现 continue-on-error`)
@@ -1442,7 +1440,6 @@ test('Quality Gate never judges the PR body: that lives in PR Body and the push 
   assert.deepEqual(readers, [])
   assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/pre-push-contracts.mjs'), 'utf8'), /scripts\/check-pr-judgement\.mjs/)
   assert.match(packageJson.scripts['check:pr-judgement'], /pr-body-check\.node-test\.mjs/)
-  assert.match(packageJson.scripts['gates:contracts'], / check:pr-judgement /)
   // statusCheckRollup 认的检查名与工作流里的同一份。
   assert.match(fs.readFileSync(path.join(repoRoot, 'scripts/lib/statusCheckRollup.mjs'), 'utf8'), /prBodyCheckVerdict/)
   // PR Body 不进 Quality Gate 的汇总：它红不该把代码检查拖进重跑。

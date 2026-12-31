@@ -8,7 +8,7 @@
 //
 // 为什么要这张表（2026-10-09 实证）：#1135 / #1133 / #1137 三个 PR 推送前钩子全绿、CI 才红（icon-semantics、store-lifetime、整库 typecheck），
 // 每次多一轮约 40 分钟——这些门当时「悄悄只在 CI 跑」，没人声明过。新登记进 gates:contracts 的门若没在这里表态，
-// scripts/pre-push-contracts.node-test.mjs 的结构测试直接红（解析 gates:contracts 的完整门列表，不做名字前缀过滤）。
+// scripts/pre-push-contracts.node-test.mjs 的结构测试直接红（完整门列表从 package.json 现算，run-gates-contracts.mjs 的 contractGates）。
 //
 // 理由里的耗时来自 2026-10-09 在 Windows 本机逐项实测（pnpm run 单项，机器有其它负载时偏高）。
 
@@ -83,16 +83,6 @@ export const CI_ONLY = Object.freeze([
     ],
   },
 ])
-
-/** gates:contracts 脚本里的完整门列表：`run-gates-contracts.mjs` 之后所有不以 `--` 开头的词，不按名字前缀过滤。 */
-export function parseContractGates(scriptText) {
-  const words = String(scriptText).split(/\s+/).filter(Boolean)
-  const runner = words.findIndex((word) => word.endsWith('run-gates-contracts.mjs'))
-  if (runner < 0) throw new Error('gates:contracts 里找不到 run-gates-contracts.mjs——解析器需要同步')
-  const advisory = words.slice(runner + 1).filter((word) => word.startsWith('--advisory='))
-  const gates = words.slice(runner + 1).filter((word) => !word.startsWith('--'))
-  return { gates, advisory }
-}
 
 /**
  * 声明核对：每道门必须恰好声明一次（推送前 / 别名 / 只在 CI 三选一）。返回问题列表（空 = 通过）。

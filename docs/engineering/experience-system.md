@@ -23,10 +23,6 @@
 - 判据在 `scripts/escape-ledger-lib.mjs`：`validateEscapeLedger`（门岗用）、`fixedTransitions`（账本两版之间 candidate / reviewed → fixed 的转换）。
 - `scripts/check-pr-judgement.mjs`（推送前与云端「PR Body」检查共用）不再看 PR 正文有没有「逃逸 / 用户反馈 / 发版后」这几个词（两头都出错：#1025 正文提到「逃逸账本」被误判，#1026 修用户反馈却因没写这几个词被漏掉），改为按 `ledgerChanges` 看账本状态转换：本 PR 让条目变成 fixed 才算账本结账转换（且不落短档）。
 
-## 门岗体检：advisory 的提示文案要和真实补齐机制对得上
-
-`scripts/run-gates-contracts.mjs` 的 `ADVISORY_FILL` 逐个声明 advisory 门岗的补齐机制：有机器补齐主体才可以说「自动补齐」；要人判断的文案写清谁、怎么补（目前 advisory 名单是空的：`check:concept-owners` 已于 2026-10-19 回到阻断）。`run-gates-contracts.node-test.mjs` 核对「声明 ↔ 工作流是否真的提到它 ↔ 打出来的文案」。
-
 ## 测试路由表（按功能分类决定必交证据）
 
 用户 2026-10-05：「设计了新功能，要根据功能分类对应到不同的测试体系，要确保我们的设计没有问题……有时候我们需要多种测试」。**路由表只有一份**：`docs/engineering/test-routing.json`；下表是可读视图（改表改 JSON，不改这里）。类别可多选，必交证据取并集。

@@ -6,11 +6,9 @@ import ts from 'typescript'
 import { describe, expect, test } from 'vitest'
 import { VITEST_LANE, ruleClaims } from '../vitest.config.ts'
 
-// 可达性判据只有一份：门岗自己的 resolveReachable。这里原先抄了一份只认 `pnpm run x` 的
-// 正则闭包，gates:contracts 改成 runner 实参清单后它立刻报出「typecheck 不可达」的假红——
-// 两份判据必然漂移（R14.1）。要改可达性语义只改 scripts/check-gates-chain.mjs。
-import { resolveReachable } from './check-gates-chain.mjs'
 import { TYPECHECK_PROJECTS } from './lib/typecheckProjects.mjs'
+import { contractGates } from './run-gates-contracts.mjs'
+import { TIER_COMMANDS } from './run-gates-tests.mjs'
 import { TYPECHECK_JOBS } from './typecheck.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -23,8 +21,6 @@ function json(relative) {
   expect(fs.existsSync(path.join(repoRoot, relative)), `missing integration config: ${relative}`).toBe(true)
   return JSON.parse(read(relative))
 }
-
-const reachable = (entry) => resolveReachable(pkg.scripts, entry)
 
 describe('private pi build and test wiring', () => {
   test('pins the verified SDK graph, keeps Nomi Zod, and has no second model-call stack (ai / @ai-sdk/*)', () => {
@@ -105,11 +101,10 @@ describe('private pi build and test wiring', () => {
     expect(pkg.scripts['test:agent-runtime']).toBe(
       'python3 scripts/with-gates-lock.py --command "node scripts/lib/tsc-run.mjs -p tests/agent-runtime/tsconfig.json && node --test --test-concurrency=1 --test-timeout=60000 .tmp/agent-runtime-tests/tests/agent-runtime/*.test.mjs"',
     )
-    expect(reachable('test').has('test:agent-runtime')).toBe(true)
-    // 2026-09-12 起 gates 经 scripts/run-gates-tests.mjs 分档，两档的目标脚本由 TIER_COMMANDS
-    // 声明、由 resolveReachable 认领——所以这条「原生套件必须挂在门岗链上」的不变量原样成立。
-    expect(reachable('gates').has('test:agent-runtime')).toBe(true)
-    expect(reachable('gates:full').has('test:agent-runtime')).toBe(true)
+    // 本机全量档 = pnpm run test → test:node-suites → 原生套件。
+    expect(TIER_COMMANDS.full).toEqual(['run', 'test'])
+    expect(pkg.scripts.test).toContain('pnpm run test:node-suites')
+    expect(pkg.scripts['test:node-suites']).toContain('pnpm run test:agent-runtime')
     const config = json('tests/agent-runtime/tsconfig.json')
     expect(config.compilerOptions).toMatchObject({ rootDir: '../..', outDir: '../../.tmp/agent-runtime-tests' })
     for (const name of nativeTests) {
@@ -130,8 +125,7 @@ describe('private pi build and test wiring', () => {
     // 文本断言会假红；import 也让「改 typecheck.mjs → 跑这条测试」进 vitest 的依赖图。
     expect(TYPECHECK_JOBS.find((job) => job.name === 'tsc electron-pi')?.args).toEqual(['-p', 'electron/tsconfig.pi.json', '--noEmit'])
     expect(TYPECHECK_JOBS.some((job) => job.kind === 'script' && job.script === 'scripts/check-test-types.mjs')).toBe(true)
-    expect(reachable('gates').has('typecheck')).toBe(true)
-    expect(pkg.scripts['check:test-types']).toContain('check-test-types.mjs')
+    expect(contractGates(pkg.scripts)).toContain('typecheck')
     expect(TYPECHECK_PROJECTS.nativeTest).toBe('tests/agent-runtime/tsconfig.json')
     expect(read('scripts/check-test-types.mjs')).toContain('TYPECHECK_PROJECTS.nativeTest')
     const parsed = ts.getParsedCommandLineOfConfigFile(path.join(repoRoot, 'tests/agent-runtime/tsconfig.json'), {}, {

@@ -149,7 +149,7 @@
       "rule": "独立 worktree 干活，开工先 `pnpm run delivery:preflight`；不在共享主仓切分支，禁直推 `main`，禁 reset、压缩、force-push；**仅落后**主干不用并。",
       "disease": "多会话踩同一工作树、推送丢提交",
       "enforcement": [
-        "gate:check:fresh-base",
+        "gate:scripts/check-fresh-base.mjs",
         "hook:pre-push-check",
         "gate:check:push-bypass"
       ],
