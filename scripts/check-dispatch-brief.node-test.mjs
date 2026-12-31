@@ -1044,7 +1044,7 @@ describe('派给 Claude 子代理先答为什么不给 Gemini', () => {
 })
 
 describe('补话里加要求要带来处（只提醒）', () => {
-  const ADDED = '官方没有演示的一样：人稳稳拿着带清楚包装字的产品。首屏或新功能那段放一条这个。'
+  const ADDED = '别家没拍过的一类：雨天里撑伞的自行车。首屏或版式说明那段放一条这个。'
   const send = (message, to = 'a1b2') => spawnSync('bash', [HOOK], {
     input: JSON.stringify({ tool_name: 'SendMessage', tool_input: { to, message } }), encoding: 'utf8', timeout: 20_000,
   })
@@ -1055,7 +1055,7 @@ describe('补话里加要求要带来处（只提醒）', () => {
     const out = JSON.parse(result.stdout).hookSpecificOutput
     assert.equal(out.hookEventName, 'PreToolUse')
     assert.match(out.additionalContext, /没写来处/)
-    assert.equal(checker.unsourcedVisibleAsks(`加一段「这条怎么拍的」，放在首屏下面。`).length, 1)
+    assert.equal(checker.unsourcedVisibleAsks(`页面里再加一块常见问题，排在价格下面。`).length, 1)
   })
 
   test('带来处、回话、报进度、改报错、发给 main 的都不出声', () => {
