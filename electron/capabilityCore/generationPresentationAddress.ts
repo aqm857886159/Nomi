@@ -22,6 +22,13 @@ async function wholePlanInDocument(
   return sourceDocumentId ? { operationId, sourceDocumentId } : undefined;
 }
 
+/** 这一张此刻不出是为什么；要出就没有。`hasResult` 只有画布草稿的卡带，没带就是这里不知道，不当成没图。 */
+function leftOutBecause({ shotId, presentation, frozen }: ShotAddress, anotherTake: unknown): LeftOutShot["reason"] | undefined {
+  const [verdict] = classifyGenerationScope(agentOfferIntent(anotherTake), presentation?.hasResult === undefined ? [] : [{ id: shotId, generatable: true,
+    hasResult: presentation.hasResult, frozen: frozen === true, recoverable: false, busy: false, failed: false, settled: false, visualAnchor: false }]);
+  return verdict && verdict.state !== "checked" ? verdict.reason : undefined;
+}
+
 /** History is evidence of a former binding, never evidence that the card still belongs to it. */
 export async function addressPresentation(
   projectId: string, params: Record<string, unknown>, target: GenerationInvocationContext["storyboardTarget"],
@@ -65,12 +72,6 @@ export async function addressPresentation(
     return canvasTargets.some(saved => same(saved, row) && saved.nodeIds.includes(point.nodeId) &&
       typeof saved.prior === "number" && saved.prior === point.prior);
   });
-  /** 这一张此刻不出是为什么；要出就没有。`hasResult` 只有画布草稿的卡带，没带就是这里不知道，不当成没图。 */
-  const whyLeftOut = ({ shotId, presentation, frozen }: ShotAddress): LeftOutShot["reason"] | undefined => {
-    const [verdict] = classifyGenerationScope(agentOfferIntent(params.anotherTake), presentation?.hasResult === undefined ? [] : [{ id: shotId, generatable: true,
-      hasResult: presentation.hasResult, frozen: frozen === true, recoverable: false, busy: false, failed: false, settled: false, visualAnchor: false }]);
-    return verdict && verdict.state !== "checked" ? verdict.reason : undefined;
-  };
   const excludedShotIds = history.filter(row => row.operationId === planId && row.nodeIds.length &&
     !live.some(current => same(current, row) && row.nodeIds.includes(current.presentation!.nodeId))).map(row => row.shotId);
   if (!names) {
@@ -78,7 +79,7 @@ export async function addressPresentation(
     // pending set. Never turn this inspection into an explicit request for all other cards.
     const presentationTargets = live.flatMap(row => {
       if (row.operationId !== planId || row.sourceDocumentId || !row.presentation) return [];
-      if (whyLeftOut(row)) {
+      if (leftOutBecause(row, params.anotherTake)) {
         excludedShotIds.push(row.shotId);
         return [];
       }
@@ -129,7 +130,7 @@ export async function addressPresentation(
   const shotIds = selected.map(row => row.shotId);
   if (new Set(shotIds).size !== shotIds.length) return reject("Name each card only once.");
   const leftOut = selected.flatMap((row, i): LeftOutShot[] => {
-    const reason = whyLeftOut(row);
+    const reason = leftOutBecause(row, params.anotherTake);
     return reason ? [{ shotId: names[i]!, reason }] : [];
   });
   const offered = selected.flatMap((row, i) => leftOut.some(entry => entry.shotId === names[i]) ? [] : [{ row, name: names[i]! }]);

@@ -238,14 +238,13 @@ export function writeVerbs(): VerbDeclaration[] {
       does: "Run drafted shots or edit one boxed picture area under user approval.",
       useWhen: "On request after add_shots/add_anchors/update_shots, for cards or boxed edits.",
       notWhen: "Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots.",
-      params: "Canvas: shotIds from look_at_canvas, no operationId. User-drawn box: one picture id + change.",
     },
     // 模型面 = `generation.plan` 的 `present` 分支减掉 `operation`，只覆写描述（`verbProjections.ts`）。
     schema: generateModelSchema,
     examples: [
       { when: "Generate the selected canvas card.", arguments: { shotIds: ["node-3"] } },
       { when: "Offer the remaining shots.", arguments: { operationId: "op-1" } },
-      { when: "He asks to redo a shot that already has a picture.", arguments: { shotIds: ["node-3"], anotherTake: true } },
+      { when: "Redo a shot that has a picture.", arguments: { shotIds: ["node-3"], anotherTake: true } },
       { when: "Change only the part of a picture he boxed:", arguments: { shotIds: ["node-7"], change: "杯子换成红的" } },
     ],
     prepareArguments: modelArgumentTolerance({ arrayFields: ["shotIds"] }),

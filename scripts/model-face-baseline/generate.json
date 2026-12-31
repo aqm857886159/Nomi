@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Run drafted shots or edit one boxed picture area under user approval. On request after add_shots/add_anchors/update_shots, for cards or boxed edits. Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. Canvas: shotIds from look_at_canvas, no operationId. User-drawn box: one picture id + change. If his setting shows a priced card first, this call waits; the result says whether he approved, dismissed it or wrote instead. Say generation started only when the result says so.",
+  "description": "Run drafted shots or edit one boxed picture area under user approval. On request after add_shots/add_anchors/update_shots, for cards or boxed edits. Not for prices (look_at_canvas) or when told not to generate. Edit shots first with update_shots. If his setting shows a priced card first, this call waits; the result says whether he approved, dismissed it or wrote instead. Say generation started only when the result says so.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -27,7 +27,7 @@
           "node-3"
         ]
       },
-      "when": "He asks to redo a shot that already has a picture."
+      "when": "Redo a shot that has a picture."
     },
     {
       "arguments": {
@@ -55,11 +55,11 @@
     "additionalProperties": false,
     "properties": {
       "anotherTake": {
-        "description": "true = he asked to redo these shotIds; the current result stays as an earlier version. Without it, shots that already have a result are left out.",
+        "description": "true = he asked to redo these shotIds; the old result stays as an earlier version. Otherwise shots with a result are left out.",
         "type": "boolean"
       },
       "change": {
-        "description": "Edit only his boxedArea on picture shotIds[0] (omit operationId).\nmaxLength=2000.",
+        "description": "Edit only his boxedArea on picture shotIds[0].\nmaxLength=2000.",
         "pattern": "\\S",
         "type": "string"
       },

@@ -1,7 +1,8 @@
 import type { PlanAnchor } from '../../../generationCanvas/agent/storyboardPlan'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import {
-  collectUngeneratedReferenceAncestors, hasUsableResult, scopeFactsOf, storyboardAnchorScopeItem, type ScopeBusyReading,
+  collectUngeneratedReferenceAncestors, hasSelectableCanvasScope, hasUsableResult, noRunSinceAsk, runAtAsk, scopeFactsOf, storyboardAnchorScopeItem,
+  type RunAtAsk, type ScopeBusyReading,
 } from '../../../generationCanvas/runner/generationScopeFacts'
 import { priceCandidateOf } from '../../../generationCanvas/spend/useNodePricePreview'
 import { nodeNamesInOrder } from '../../../generation/list/nodeFallbackName'
@@ -102,4 +103,21 @@ export function storyboardBatchNeeds(ctx: StoryboardRowDraftContext, selection: 
       ...cardsOf(cardsLinkedAbove(ctx, row, firstFramesOnly)),
     ],
   }
+}
+
+/** Confirmation owns existing runs only; another action taking either node owns the whole shot. */
+export function storyboardNodeRunUnclaimed(node: GenerationCanvasNode | null | undefined, before: RunAtAsk | undefined): boolean {
+  if (before === undefined) return false
+  // 卡开着时开始生成 / 变可找回 / 被定了妆的，确认后不发——由共用主人按此刻的事实再判一次（shot-row 意图：灰行 = 不归这次确认）。
+  if (node && !hasSelectableCanvasScope('shot-row', [node.id], [node])) return false
+  return noRunSinceAsk(node, before)
+}
+
+export type LandedAnchor = { nodeId: string; draft: RowDraft | undefined }
+
+/** 他点过头的连着的卡里，还没图、也没被别处拿去出的那几张。 */
+export function linkedStillFree({ linked, drafts }: Pick<StoryboardBatchSelection, 'linked'> & { drafts: ReadonlyMap<string, readonly RowDraft[]> }): LandedAnchor[] {
+  const now = new Map(canvasState().nodes.map(node => [node.id, node]))
+  return linked.filter(card => !hasUsableResult(now.get(card.id)) && storyboardNodeRunUnclaimed(now.get(card.id), runAtAsk(card)))
+    .map(card => ({ nodeId: card.id, draft: drafts.get(linkedRowId(card.id))?.[0] }))
 }

@@ -3,7 +3,7 @@
 // 文稿来源的分镜方案只有一个家：渲染层项目记录里的 `storyboardDesign`（和用户手建的那种同一份）。
 // 主进程是**唯一铸方案 id 的地方**（方案 id = 草稿 id），所有文稿方案的落盘、补镜、呈现与批量改镜都在本模块收口。
 import type { Basis, EditReader } from '../shared/agentCapabilities/seenWrite';
-import type { PresentationTarget, ShotAddress, ShotArrangement } from '../shared/agentCapabilities/generationPlanSchemas';
+import type { ShotAddress, ShotArrangement } from '../shared/agentCapabilities/generationPlanSchemas';
 import { z } from 'zod';
 import { BoundedCache } from '../shared/boundedCache';
 import { generationResolveInputSchema } from '../shared/agentCapabilities/generation';

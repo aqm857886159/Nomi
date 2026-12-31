@@ -55,7 +55,7 @@ const { profileDir, films } = coffeeFilms(['zh-CN'], { unshot: true })
 await realTalk({
   script: 'remake-on-request-real.paid.mjs', name: 'remake-on-request-real', title: BEFORE ? '重做 · 改前' : '重做', ...chosenLines(LINES, 0.15),
   // 图片模型从不点生成，只是让报价卡出得来。
-  images: ['gpt-image-2'], ...(BEFORE ? {} : { buildMarkers: ['Without it, shots that already have a result are left out.'] }),
+  images: ['gpt-image-2'], ...(BEFORE ? {} : { buildMarkers: ['Otherwise shots with a result are left out.'] }),
   profileDir, film: films['zh-CN'], eachLine,
   afterAll: (records) => {
     const right = records.filter((record) => record.firstTry).length

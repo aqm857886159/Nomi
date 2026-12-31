@@ -216,8 +216,8 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 export const generateModelSchema = generateHostSchema.omit({ operation: true }).extend({
   operationId: generateHostSchema.shape.operationId.describe("Plan id for shot ids or remaining shots. Omit for canvas node ids or change."),
   shotIds: generateHostSchema.shape.shotIds.describe("Canvas node ids from look_at_canvas, or shot ids with operationId. Pass one picture node id with change."),
-  change: generateHostSchema.shape.change.describe("Edit only his boxedArea on picture shotIds[0] (omit operationId)."),
-  anotherTake: generateHostSchema.shape.anotherTake.describe("true = he asked to redo these shotIds; the current result stays as an earlier version. Without it, shots that already have a result are left out."),
+  change: generateHostSchema.shape.change.describe("Edit only his boxedArea on picture shotIds[0]."),
+  anotherTake: generateHostSchema.shape.anotherTake.describe("true = he asked to redo these shotIds; the old result stays as an earlier version. Otherwise shots with a result are left out."),
 }).refine(hasPresentationAddress, PRESENTATION_ADDRESS_RULE);
 
 /** @internal 只给测试用 */
