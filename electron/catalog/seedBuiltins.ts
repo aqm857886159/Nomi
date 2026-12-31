@@ -11,7 +11,7 @@
 // （P1：不开并行版）。GPT Image 2 的视频形状坏 mapping repair 是 kie 历史包袱，仍 kie 专属。
 
 import type { CatalogState, HttpOperation, Mapping, Model, Vendor } from "./types";
-import { initialModelMeta, modelMetaForReconciliation, type CuratedModel } from "./seedModelMeta";
+import { initialModelMeta, modelMetaForReconciliation, moveDefaultMarker, type CuratedModel } from "./seedModelMeta";
 import { MODEL_DECLARATION_KEYS } from "./modelDeclaration";
 import { withModelDeclarationDefaults } from "./modelDeclarationDefaults";
 import {
@@ -427,7 +427,7 @@ function reconcileModels(
       changed = true;
     }
   }
-  return changed;
+  return moveDefaultMarker(models, vendorKey) || changed;
 }
 
 // Keep installation, reconciliation and readiness on one projection of the code-owned fields.
