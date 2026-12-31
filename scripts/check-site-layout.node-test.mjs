@@ -116,6 +116,15 @@ test('底子·种坏样子 8：手机上叠成一列，同一页里有的段居�
   assert.deepEqual(red.map((line) => /「(.*?)」/.exec(line)[1]).sort(), beside.sort())
 })
 
+// 2027-01-01 线上的功能页：小标题里有几个字没切进去，浏览器换成电脑自带的，一行里粗细不一。
+test('标题的字·种坏样子：标题要的那份字里没有它的字，红；中英日功能页照现在这样，不红', async () => {
+  const letters = async (css) => (await measureLayout({ siteDir, pages: [], titlePages: ['/features.html', '/en/features.html', '/ja/features.html'], css })).letters
+  assert.deepEqual(await letters(''), [])
+  // 小标题的字在 700 那份里，改去要 600 那份，就是漏切的样子。
+  const red = await letters('h3.t-title { font-weight: 600 !important; }')
+  for (const page of ['/features.html', '/ja/features.html']) assert.equal(red.filter((line) => line.startsWith(`${page}：`)).length, 4, red.join(' | '))
+})
+
 test('字·种坏样子 9：页面自己写字距、粗细、行距、字体，或者写一个没有的名字、把标题那款字拿去别处，各红一条；用名字、照抄上一层的不红', () => {
   const bad = rawPageStyles(read('/skills.html').replace('</style>', '.a { letter-spacing: -0.02em; } .b { font-weight: 500; } .c { line-height: 1.3; } .d { font-family: Georgia, serif; } .e { font: var(--type-loud); } .f { font: var(--type-title); }</style>'))
   assert.deepEqual(bad.map((item) => item.kind), ['字距', '粗细', '行高', '字体', '字没用名字', '标题那款字用错地方'])

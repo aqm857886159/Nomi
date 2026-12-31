@@ -12,6 +12,9 @@
 //   对齐 = 两栏各自内容块（文字行、图片、表格的并集）的竖直中线差 ≤8px，1440 和 1024 宽、中英都量。
 //   外壳 = 认出的两栏只许三种，styles.mjs 里各一份：`.pair`（图文各半，量中线）、`.cols`（各自很长的内容并排，居中会难看，量上沿 ≤4px）、
 //   `.reading`（左边一条标签、右边正文；右边就是一张图时按图文行量中线，否则量上沿）。自己再写一个两栏就红。
+//
+// 三、标题的字（2027-01-01）：标题那款字每页只带自己用到的。漏带一个，浏览器悄悄换成电脑自带的，样式上看不出来，一行里就粗细不一。
+//   所以不看样式，直接问浏览器：每一处用标题那款字写的字，真是自带那款画的吗。全部页面都问，技能附属资料小页也问。
 // 外部请求一律拦掉，页面用本机后备字（同短末行门岗）。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -100,23 +103,62 @@ export function probePairs() {
   return rows
 }
 
-/** 逐页打开量一遍：rows = 图文两栏；foundation = 底子（文档站的版式是框架的，只量字号和卡片标题，不量边线）。 */
-export async function measureLayout({ siteDir, pages, widths = PAIR_WIDTHS, css = '', concurrency = 4 }) {
+/** 浏览器里：每一处用标题那款字写的字做个记号，写上有几个字本来就可以由电脑自带的字画（字库里没有的符号 → ★ ① ⅓、不断行空格，夹在里面的小字）。 */
+function markTitleText() {
+  const face = (value) => value.split(',')[0].replace(/["']/g, '').trim()
+  const titleFace = face(getComputedStyle(document.documentElement).getPropertyValue('--font-title'))
+  if (!titleFace) return
+  const titled = (el) => face(getComputedStyle(el).fontFamily) === titleFace
+  for (const el of document.querySelectorAll('body, body *')) {
+    if (el.closest('svg,script,style,noscript,template') || ![...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim()) || !titled(el)) continue
+    let free = 0
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) free += (node.data.match(titled(node.parentElement) ? /[^\p{L}\p{Nd}\p{P}\s]|\u00a0/gu : /\S/gu) ?? []).length
+    el.dataset.titleText = free
+  }
+}
+
+/** 记过号的字，问浏览器是哪款字画的：自带以外的比本来就可以的多，就是漏带了字。
+ *  日文技能页打开后才取一段中文原文插进来，那一段自带的字还在路上：红了就等字到齐再问，三回还红才算。哪份字下不来，这里直接停。 */
+async function strayTitleText(tab, cdp, page, again = 2) {
+  await tab.evaluate(() => Promise.all([...document.fonts].map((font) => font.load())).then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))))
+  await tab.evaluate(markTitleText)
+  const { root } = await cdp.send('DOM.getDocument', { depth: 0 })
+  const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '[data-title-text]' })
+  const texts = await tab.evaluate(() => [...document.querySelectorAll('[data-title-text]')].map((el) => ({ free: Number(el.dataset.titleText), text: el.closest('h1,h2,h3,.t-big,.t-title')?.textContent.trim().slice(0, 24) ?? el.textContent.trim().slice(0, 24) })))
+  const drawn = await Promise.all(nodeIds.map((nodeId) => cdp.send('CSS.getPlatformFontsForNode', { nodeId })))
+  const stray = [...new Set(drawn.flatMap(({ fonts }, index) => {
+    const others = fonts.filter((font) => !font.isCustomFont)
+    const count = others.reduce((sum, font) => sum + font.glyphCount, 0)
+    return count > texts[index].free ? [`${page}：标题「${texts[index].text}」里有字不是自带那款画的（${others.map((font) => font.familyName).join('、')}）`] : []
+  }))]
+  return stray.length && again ? strayTitleText(tab, cdp, page, again - 1) : stray
+}
+
+/** 逐页打开量一遍：rows = 图文两栏；foundation = 底子（文档站的版式是框架的，只量字号和卡片标题，不量边线）；letters = 标题的字，titlePages 里的页只量这一样。 */
+export async function measureLayout({ siteDir, pages, titlePages = [], widths = PAIR_WIDTHS, css = '', concurrency = 4 }) {
   const { server, origin } = await startStaticServer(siteDir)
   const browser = await chromium.launch()
   const rows = []
   const foundation = []
-  const queue = [...pages]
+  const letters = []
+  const measured = new Set(pages)
+  const queue = [...new Set([...pages, ...titlePages])]
   const worker = async () => {
     const context = await browser.newContext({ viewport: { width: widths[0], height: 900 } })
     await context.route((url) => !url.href.startsWith(origin), (route) => route.abort())
     const tab = await context.newPage()
+    const cdp = await context.newCDPSession(tab)
+    await cdp.send('DOM.enable')
+    await cdp.send('CSS.enable')
     for (let page = queue.shift(); page; page = queue.shift()) {
       const generated = isGeneratedPage(page)
       await tab.setViewportSize({ width: widths[0], height: 900 })
       await tab.goto(origin + page, { waitUntil: 'load' })
       if (css) await tab.addStyleTag({ content: css })
       await tab.evaluate(() => document.fonts.ready)
+      letters.push(...await strayTitleText(tab, cdp, page))
+      if (!measured.has(page)) continue
       foundation.push(...foundationProblems(page, await tab.evaluate(probeFoundation, { edges: generated })))
       if (!generated) continue
       for (const width of widths) {
@@ -129,13 +171,13 @@ export async function measureLayout({ siteDir, pages, widths = PAIR_WIDTHS, css 
     await context.close()
   }
   try {
-    await Promise.all(Array.from({ length: Math.min(concurrency, pages.length) }, worker))
+    await Promise.all(Array.from({ length: Math.min(concurrency, queue.length) }, worker))
   } finally {
     await browser.close()
     server.close()
   }
   const byPage = (a, b) => (a.page === b.page ? b.width - a.width : a.page.localeCompare(b.page))
-  return { rows: rows.sort(byPage), foundation: foundation.sort() }
+  return { rows: rows.sort(byPage), foundation: foundation.sort(), letters: letters.sort() }
 }
 
 /** 样式里直接写的数：主站每一页真正发出去的样式，加文档站自己那份。同一条在很多页出现只报一次，后面写明多少页。 */
@@ -169,7 +211,8 @@ async function main() {
   const styled = listHtmlFiles(repoRoot).filter((file) => !isDocs(file.replace(/^marketing/, '')))
   const raw = rawStyleProblems(styled, (file) => readRelative(repoRoot, file), fs.readFileSync(path.join(repoRoot, DOCS_CSS), 'utf8'))
   const measured = all.filter((page) => isDocs(page) || isGeneratedPage(page))
-  const { rows, foundation } = await measureLayout({ siteDir, pages: measured })
+  const titlePages = listHtmlFiles(repoRoot).map((file) => file.replace(/^marketing/, ''))
+  const { rows, foundation, letters } = await measureLayout({ siteDir, pages: measured, titlePages })
   const pairs = pairProblems(rows)
   if (!rows.length) pairs.push('没有量到任何图文两栏：首页的分镜步骤和下载区本该有')
   const report = (title, problems, fix) => {
@@ -181,8 +224,9 @@ async function main() {
   report('官网样式里直接写了数', raw, '改用 scripts/marketing/tokens.css 里的名字。名字不够用，先想是不是又多了一档；真要加，加在 tokens.css，不加在页面里。')
   report('官网整页没守住底子', foundation, '用现成零件（styles.mjs：.wrap / .reading / .card-grid / .card）摆，不为一页另开宽度、字号或缩进。')
   report('官网图文两栏没对齐', pairs, '两栏只用 .pair / .cols / .reading（styles.mjs）；.pair 的内容块中线要对齐。')
-  if (raw.length + foundation.length + pairs.length) return 1
-  console.log(`✅ 官网版面门岗通过：${styled.length} 页样式里没有直接写的数；${measured.length} 页字号、边线、同行标题都守住底子；${rows.length} 个图文两栏中线差都 ≤${PAIR_MIDLINE_TOLERANCE_PX}px，外壳都是 .pair / .cols / .reading`)
+  report('官网标题漏带了字', letters, '字由 scripts/marketing/fonts.mjs 按 tokens.css 里用标题那款字的选择器收；收不到的，看这一处是不是绕开了那几个选择器。')
+  if (raw.length + foundation.length + pairs.length + letters.length) return 1
+  console.log(`✅ 官网版面门岗通过：${styled.length} 页样式里没有直接写的数；${titlePages.length} 页标题的字都由自带那款画；${measured.length} 页字号、边线、同行标题都守住底子；${rows.length} 个图文两栏中线差都 ≤${PAIR_MIDLINE_TOLERANCE_PX}px，外壳都是 .pair / .cols / .reading`)
   return 0
 }
 

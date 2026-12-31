@@ -21,6 +21,19 @@ export const CARD_TITLE_TOLERANCE_PX = 2
 /** 字的写法：正文这几步随便用；标题那三步只由 tokens.css 自己给 h1、h2、.t-display、.t-big、.t-title。 */
 const TEXT_STEP = /^var\(--type-(?:lead|subtitle|body|body-strong|control|caption|caption-strong|code)\)$/
 const TITLE_STEPS = /--type-(?:display|big|title)\b|--font-title\b/
+/** 标题那款字用在哪些地方：tokens.css 里用了它的每一条规则，是大字还是小一号的标题。切字（marketing/fonts.mjs）照这份收，不另列一份。 */
+export function titleSelectors(css = siteTokensCss()) {
+  const list = []
+  postcss.parse(css).walkDecls((decl) => {
+    if (decl.prop.startsWith('--') || !TITLE_STEPS.test(decl.value)) return
+    for (const selector of decl.parent.selectors) {
+      const [, name, not = ''] = /^([a-z][a-z\d]*|\.[\w-]+)(?::where\(:not\((\.[\w-]+)\)\))?$/.exec(selector) ?? []
+      if (!name) throw new Error(`${TOKENS_FILE}：用标题那款字的「${selector}」收字时看不懂，写成一个标签名或一个 class`)
+      list.push({ name, not, big: !decl.value.includes('--type-title') })
+    }
+  })
+  return list
+}
 const TYPE_PARTS = { 'font-size': '字号', 'line-height': '行高', 'font-weight': '粗细', 'letter-spacing': '字距', 'font-family': '字体' }
 
 const NAMED = /^(?:inherit|initial|unset|revert|normal|none|auto|0|transparent|currentcolor)$/i
