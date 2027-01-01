@@ -60,6 +60,7 @@ function siblingTests(file, projectRoot = root) {
   const candidates = [
     `${stem}.test${ext}`,
     `${stem}.spec${ext}`,
+    `${stem}.structure.test${ext}`,
     `${stem}.integration.test${ext}`,
     `${stem}.e2e.test${ext}`,
   ]

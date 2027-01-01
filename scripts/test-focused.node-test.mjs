@@ -73,6 +73,7 @@ test('selects changed tests and sibling tests without scanning the repository', 
   write(projectRoot, 'src/widget.ts')
   write(projectRoot, 'src/other.ts')
   write(projectRoot, 'src/widget.test.ts')
+  write(projectRoot, 'src/other.structure.test.ts')
   write(projectRoot, 'scripts/check-quality.mjs')
   write(projectRoot, 'scripts/check-quality.node-test.mjs')
 
@@ -81,7 +82,7 @@ test('selects changed tests and sibling tests without scanning the repository', 
     projectRoot,
   )
 
-  assert.deepEqual(targets.vitest, ['src/widget.test.ts'])
+  assert.deepEqual(targets.vitest, ['src/widget.test.ts', 'src/other.structure.test.ts'])
   assert.deepEqual(targets.related, ['src/widget.ts', 'src/other.ts', 'scripts/check-quality.mjs'])
 })
 
