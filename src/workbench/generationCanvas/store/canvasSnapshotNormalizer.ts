@@ -10,6 +10,7 @@ import { isRetiredShotTableNode, normalizeShotTableMeta } from '../../../../elec
 import { parseRichText } from '../../common/richTextContent'
 import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLifecycle'
 import { isGenerationNodeKind } from '../model/generationNodeKinds'
+import { disambiguateSnapshotEdges } from '../../../../electron/shared/canvas/canvasEdgeIds'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
 import { nodeGroupSchema } from '../model/generationCanvasSchema'
 import { isLegacyScene3DNode, migrateScene3DNode } from '../nodes/director/migration/migrateScene3dNode'
@@ -191,9 +192,8 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
       })
     : []
   const nodeIds = new Set(nodes.map((node) => node.id))
-  const usedEdgeIds = new Set<string>()
   const edges = Array.isArray(raw.edges)
-    ? raw.edges.flatMap((item): GenerationCanvasEdge[] => {
+    ? disambiguateSnapshotEdges(raw.edges).flatMap((item): GenerationCanvasEdge[] => {
         if (!item || typeof item !== 'object') return []
         const edge = item as Record<string, unknown>
         const id = typeof edge.id === 'string' ? edge.id.trim() : ''
@@ -212,20 +212,7 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
         ) {
           return []
         }
-        let uniqueId = id
-        // 2026-08-07 之前 createEdgeId 只含 source+target，同两点多标签边会撞 id，
-        // React key / 命中 / 改标签 / 断开都变得歧义。恢复时仅修复重复项，首条保持旧 id；
-        // suffix 由快照顺序确定，同一快照多次恢复结果一致。
-        if (usedEdgeIds.has(uniqueId)) {
-          let suffix = typeof edge.order === 'number' && Number.isFinite(edge.order) ? edge.order : usedEdgeIds.size
-          uniqueId = `${id}::${suffix}`
-          while (usedEdgeIds.has(uniqueId)) {
-            suffix += 1
-            uniqueId = `${id}::${suffix}`
-          }
-        }
-        usedEdgeIds.add(uniqueId)
-        return [{ ...(edge as GenerationCanvasEdge), id: uniqueId, source, target }]
+        return [{ ...(edge as GenerationCanvasEdge), id, source, target }]
       })
     : []
   const selectedNodeIds = Array.isArray(raw.selectedNodeIds)

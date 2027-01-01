@@ -3,8 +3,9 @@ import { canvasRunIdFor } from "../productionRun/canvasShotRunIndex";
 import { productionGenerationPayloadHash } from "../productionRun/productionGenerationAuthorization";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 import { fillApprovedRequest, type ApprovedRequest, type ApprovedRequestFill } from "../shared/canvas/approvedRequest";
-import { priceStillApproved, type ShotPrice } from "../shared/contracts/shotPricingRule";
+import { priceStillApproved } from "../shared/contracts/shotPricingRule";
 import type { SpendQuoteLine } from "../shared/contracts/spendQuote";
+import type { AgreedPrice } from "../shared/contracts/vendorCharge";
 import type { TaskRequest } from "../taskTypes";
 import type { CanvasShotDeps, CanvasShotDispatchInput, CanvasShotRequest, CanvasShotSubmitInput } from "./appIntegrationCanvasShot";
 import { modelKeyOf, requestOfRun, upstreamOutputs } from "./canvasShotApproval";
@@ -14,7 +15,7 @@ import type { CanvasTaskResult } from "./canvasTransportProvider";
 // 点过头的那一镜轮到时发哪一份：只在这里定。写账本（收回同意、交）归 `appIntegrationCanvasShot`，这里只经它给的口子。
 
 /** 账本只认目录点数，公开价的美元、点数和单位随报价原样保留。 */
-export type CanvasPrice = ShotPrice & { line?: SpendQuoteLine };
+export type CanvasPrice = AgreedPrice & { line?: SpendQuoteLine };
 
 export type CanvasConsent = {
   projectId: string;
@@ -25,7 +26,7 @@ export type CanvasConsent = {
   approved: ApprovedRequest<CanvasShotRequest>;
   /** 每一份模板点头那一刻的价。 */
   prices: readonly CanvasPrice[];
-  shownPrice?: ShotPrice;
+  shownPrice?: AgreedPrice;
   /** 同一张卡上的每一镜：节点 → 它的 Run。占位填进来的产物只认它们的。 */
   batch: ReadonlyMap<string, string>;
 };
@@ -93,7 +94,8 @@ export function createApprovedSubmit(deps: {
       // Reopening validates the template and the original quote before admitting this turn.
       if (consent.live && approvedPrice && !hasQuote(approvedPrice) && hasQuote(price)
         && approvedPrice.line?.vendorKey === price.line?.vendorKey && approvedPrice.line?.modelKey === price.line?.modelKey) {
-        return [{ ...origin, vendor, request }, price];
+        // 填完占位才算出的价可用于这次授权，不能补记成点头时看过的价。
+        return [{ ...origin, vendor, request }, { ...price, shown: approvedPrice.shown }];
       }
       assertCanvasPrice(approvedPrice, price);
       return [{ ...origin, vendor, request }, approvedPrice];

@@ -70,7 +70,7 @@ async function syncFrameNodeWithPlan(
   await ctx.assertCurrent?.()
   const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
   if (!current || isFrameNodeActive(current)) return
-  const patch = projectFrameForGeneration(ctx.plan, shot, current, { kind: 'frame', frameId }, entries, image)
+  const patch = projectFrameForGeneration(ctx.plan, shot, current, { kind: 'frame', frameId }, entries, image, canvasState().nodes)
   const write = () => {
     useGenerationCanvasStore.getState().updateNode(node.id, patch, { origin: 'storyboard-projection' })
   }

@@ -145,8 +145,8 @@ describe('normalizeStoreSnapshot — 制作投影写的「生成中」只归制�
 })
 
 describe('normalizeStoreSnapshot — 连线身份修复', () => {
-  it('旧快照中同两点多语义边的重复 id 会被确定性拆开', () => {
-    const snapshot = normalizeStoreSnapshot({
+  it('文件和日志里的旧快照用相同方式拆开重号连线，后续事件只断开一条', () => {
+    const saved = {
       nodes: [
         { id: 'src', kind: 'image', title: 'src', position: { x: 0, y: 0 } },
         { id: 'dst', kind: 'video', title: 'dst', position: { x: 400, y: 0 } },
@@ -156,10 +156,18 @@ describe('normalizeStoreSnapshot — 连线身份修复', () => {
         { id: 'edge-src-dst', source: 'src', target: 'dst', mode: 'last_frame', order: 1 },
       ],
       groups: [],
-    })
+    }
+    const snapshot = normalizeStoreSnapshot(saved)
     expect(snapshot.edges).toHaveLength(2)
     expect(new Set(snapshot.edges.map((edge) => edge.id)).size).toBe(2)
     expect(snapshot.edges.map((edge) => edge.mode)).toEqual(['first_frame', 'last_frame'])
+    const store = () => useGenerationCanvasStore.getState()
+    store().restoreSnapshot(snapshot, 'legacy-edges')
+    store().applyEventTail(throughDisk([
+      { type: 'canvas.snapshot.restored', payload: { snapshot: saved } },
+      { type: 'canvas.edge.disconnected', payload: { edgeId: snapshot.edges[0].id } },
+    ]))
+    expect(store().edges).toEqual([snapshot.edges[1]])
   })
 })
 

@@ -53,6 +53,7 @@ import {
 } from "../productionRun/canvasShotRunIndex";
 import { productionGenerationJobId } from "../productionRun/productionGenerationAuthorization";
 import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
+import { notSentIfOccupied } from "../productionRun/submissionOutbox";
 import type { ProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
 import type { ProductionRunService } from "../productionRun/productionRunService";
 import type {
@@ -61,7 +62,7 @@ import type {
   RunCommand,
 } from "../productionRun/productionRunTypes";
 import { markSingleShotAttention, markSingleShotCompleted } from "../productionRun/singleShotRunLifecycle";
-import type { ShotPrice } from "../shared/contracts/shotPricingRule";
+import type { AgreedPrice } from "../shared/contracts/vendorCharge";
 import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
 import type { TaskRequest } from "../taskTypes";
 import { productionJobOpenAs } from "../shared/productionShotPhase";
@@ -90,7 +91,7 @@ type CanvasShotSubmitOrigin = {
 /** 手里有整份请求的一次交：单节点 ↑（这一下点击就是同意），或已同意的那一镜由主进程自己拿出封好的那份。 */
 export type CanvasShotDispatchInput = CanvasShotSubmitOrigin & CanvasWireRequest & {
   /** 主进程从出卡时的引用取回。IPC 不收金额。 */
-  shownQuote?: { price: ShotPrice; take(): ShotPrice };
+  shownQuote?: { price: AgreedPrice; take(): AgreedPrice };
 };
 
 /**
@@ -115,7 +116,7 @@ export type CanvasConsentShot = {
   runRecordId: string;
   vendor: string;
   approved: ApprovedRequest<CanvasShotRequest>;
-  shownPrice?: ShotPrice;
+  shownPrice?: AgreedPrice;
   production?: CanvasHandOverLink;
 };
 
@@ -261,6 +262,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     let ownsNode = false;
     let returnedQueueHandle = false;
     let wroteBack = false;
+    let reachedSubmission = false; // 进了提交出口之前，文件被占着的失败一律是「没发出去」
     const recordSettlement = (error: unknown) =>
       settleFromRun({
         projectId,
@@ -332,6 +334,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       // 预演等待过后，不能拿新价替那次点头。未知价仍按既有规则报价。
       if (consented || approvedPrice) assertCanvasPrice(approvedPrice, current);
       const price = approvedPrice?.known ? approvedPrice : current;
+      const { shown: shownPrice } = approvedPrice ?? current;
       // 授权按「冻住之后」的那一份候选算；计划版本、已有的尝试、门数与草稿相同（改候选不动它们）。
       const authorization = prepareProductionGenerationAuthorization({
         lease,
@@ -346,7 +349,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       commands.push({
         commandId: `generation.seal:${runId}:v${run.planVersion}:${contract.contractHash}`,
         type: "generation.seal",
-        payload: { contract, authorization },
+        payload: { contract, authorization, ...(shownPrice ? { shownPrice } : {}) },
         issuedAt,
       });
       // 这一下 IPC 就是批准：主进程按发起它的那个窗口铸手势收据（不弹卡，09-25 拍板）；「直接生成」档交给画布的那一镜按策略铸。
@@ -412,10 +415,13 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
             dispatchedScopeStamp: input.scopeStamp,
             readProject: deps.readProject, readRun: repository().read,
           },
-          () => submission.start({
-            projectId, operationId: runId, admission,
-            onQueued: () => { returnedQueueHandle = true; onQueued(); },
-          }),
+          () => {
+            reachedSubmission = true;
+            return submission.start({
+              projectId, operationId: runId, admission,
+              onQueued: () => { returnedQueueHandle = true; onQueued(); },
+            });
+          },
         );
       } catch (error) {
         const after = closeExpiredProviderQueue(repository(), projectId, runId, error, now);
@@ -448,7 +454,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       if (consented || approvedPrice) withdrawConsent(projectId, runId, { outcome: "not_sent", failure: handOverFailureOf(error) });
       // 交给画布的那一镜还没写回（封、批之后、交之前就失败）：按这个 Run 自己的作业说。
       if (!wroteBack) recordSettlement(error);
-      throw error;
+      throw reachedSubmission ? error : notSentIfOccupied(error);
     } finally {
       const handedOff = ownsNode && !nodesInFlight.get(nodeKey)?.has(runId);
       // 只放自己占的那一格：同节点在途被拒的那一下没占过它，放了会把正在交的那一笔的占位一起抹掉。

@@ -23,6 +23,7 @@ import { landedSeconds, resolveFrameParams, resolveKeyframeParams, resolveShotPa
 import { aspectRatioControlsOf, placeAspectRatio, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
+import { upgradePromptReferenceUrls, upgradeShotReferenceUrls } from './storyboardAutoReference'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 
 const PRIMITIVE = new Set(['string', 'number', 'boolean'])
@@ -69,6 +70,7 @@ function framePlanForPart(shot: PlanShot, part: CompileShotOutboundPart) {
 export function projectFrameForGeneration(
   plan: StoryboardPlan, shot: PlanShot, node: GenerationCanvasNode,
   part: Exclude<CompileShotOutboundPart, 'shot'>, entries: ReadonlyMap<string, AgentModelEntry>, defaults: PlanModelChoice,
+  onCanvas: readonly GenerationCanvasNode[],
 ): Partial<GenerationCanvasNode> {
   const frame = framePlanForPart(shot, part)
   if (!frame) return {}
@@ -80,7 +82,7 @@ export function projectFrameForGeneration(
     ? resolveKeyframeModel(shot, defaults)
     : resolveFrameModel(shot, part.frameId, defaults)
   assertKeyframeReferenceBindings(mode, frame.referenceBindings)
-  return projectShotNode(plan, shot, node, part, entries, mode, { frameDefault })
+  return projectShotNode(plan, shot, node, part, entries, onCanvas, mode, { frameDefault })
 }
 
 function shouldReplaceModel(meta: Record<string, unknown>, choice: PlanModelChoice): boolean {
@@ -90,12 +92,17 @@ function shouldReplaceModel(meta: Record<string, unknown>, choice: PlanModelChoi
   return Boolean((modeId && current.modeId !== modeId) || (variantId && current.variantId !== variantId))
 }
 
-/** Shared projection for plan writes and generation; canvas overrides are never reset. */
+/**
+ * Shared projection for plan writes and generation; canvas overrides are never reset.
+ * 方案写进节点只有这一个口：老方案里存着的小图地址在这里按 onCanvas 认回原图，调用方不用各自记得换。
+ */
 export function projectShotNode(
-  plan: StoryboardPlan, shot: PlanShot, node: GenerationCanvasNode,
-  part: CompileShotOutboundPart, entryByKey: ReadonlyMap<string, AgentModelEntry>, mode?: ArchetypeMode | null,
+  plan: StoryboardPlan, savedShot: PlanShot, node: GenerationCanvasNode,
+  part: CompileShotOutboundPart, entryByKey: ReadonlyMap<string, AgentModelEntry>,
+  onCanvas: readonly GenerationCanvasNode[], mode?: ArchetypeMode | null,
   outboundOptions?: Omit<CompileShotOutboundOptions, 'mode'> & { frameDefault?: PlanModelChoice },
 ): Partial<GenerationCanvasNode> {
+  const shot = upgradeShotReferenceUrls(savedShot, onCanvas)
   const isFramePart = part !== 'shot'
   const framePlan = framePlanForPart(shot, part)
   if (isFramePart && !framePlan) return {}
@@ -103,7 +110,7 @@ export function projectShotNode(
   const fields = part === 'shot' ? overriddenShotFields(node) : []
   const compiled = compileShotOutbound(shot, part, part === 'shot' ? { ...outboundOptions, mode } : undefined)
   const prompt = fields.includes('prompt')
-    ? String(effectiveShotValue(shot, node, 'prompt') ?? '')
+    ? upgradePromptReferenceUrls(String(effectiveShotValue(shot, node, 'prompt') ?? ''), onCanvas)
     : part === 'shot'
       ? (compiled.prompt || renderShotNodePrompt(plan, shot))
       : part === 'keyframe'
@@ -162,6 +169,7 @@ export function projectShotOntoNodeByPlanMode(
   plan: StoryboardPlan,
   shot: PlanShot,
   node: GenerationCanvasNode,
+  onCanvas: readonly GenerationCanvasNode[],
   part: CompileShotOutboundPart = 'shot',
   outboundOptions?: Omit<CompileShotOutboundOptions, 'mode'>,
 ): Partial<GenerationCanvasNode> {
@@ -174,7 +182,7 @@ export function projectShotOntoNodeByPlanMode(
       value: resolved.modelKey, label: storedModelName([node], resolved.modelVendor, resolved.modelKey) ?? resolved.modelKey,
       vendor: resolved.modelVendor, kind: 'image',
     }] : []))
-    return projectShotNode(plan, shot, node, part, entries, resolved.mode)
+    return projectShotNode(plan, shot, node, part, entries, onCanvas, resolved.mode)
   }
   // 用的就是节点上这个模型时，认节点上记着的档案（有的模型只有目录行上才记着是哪个档案，光凭名字认不出）。
   const choice = shotModelChoice(shot, node)
@@ -190,7 +198,7 @@ export function projectShotOntoNodeByPlanMode(
     vendor: modelVendor, kind: shot.shotKind ?? 'video', ...(archetype ? { meta: { archetypeId: archetype.id } } : {}),
   }] : []))
   const { mode } = resolveShotModeFromInputs(archetype, { ...shot, ...choice })
-  return projectShotNode(plan, shot, node, 'shot', entries, mode, outboundOptions)
+  return projectShotNode(plan, shot, node, 'shot', entries, onCanvas, mode, outboundOptions)
 }
 
 /** 整方案落画布之后：把每一镜按当前模型 / 模式投影进它落出来的节点（nodeIdOf：clientId → 真实节点 id）。 */
@@ -203,7 +211,7 @@ export function projectPlanShotsOntoCreatedNodes(plan: StoryboardPlan, nodeIdOf:
       if (frameNode) {
         edgeFrameIds.add(frame.id)
         if (!hasUsableResult(frameNode)) {
-          store.updateNode(frameNode.id, projectShotOntoNodeByPlanMode(plan, shot, frameNode, { kind: 'frame', frameId: frame.id }), { origin: 'storyboard-projection', history: false })
+          store.updateNode(frameNode.id, projectShotOntoNodeByPlanMode(plan, shot, frameNode, store.nodes, { kind: 'frame', frameId: frame.id }), { origin: 'storyboard-projection', history: false })
         }
       }
     }
@@ -211,13 +219,13 @@ export function projectPlanShotsOntoCreatedNodes(plan: StoryboardPlan, nodeIdOf:
     if (node) {
       store.updateNode(
         node.id,
-        projectShotOntoNodeByPlanMode(plan, shot, node, 'shot', edgeFrameIds.size > 0 ? { edgeFrameIds } : undefined),
+        projectShotOntoNodeByPlanMode(plan, shot, node, store.nodes, 'shot', edgeFrameIds.size > 0 ? { edgeFrameIds } : undefined),
         { origin: 'storyboard-projection', history: false },
       )
     }
     if (generatedFrames.length === 0) {
       const keyframe = store.nodes.find(candidate => candidate.id === nodeIdOf(`${stableShotId(shot)}-keyframe`))
-      if (keyframe && !hasUsableResult(keyframe)) store.updateNode(keyframe.id, projectShotOntoNodeByPlanMode(plan, shot, keyframe, 'keyframe'), { origin: 'storyboard-projection', history: false })
+      if (keyframe && !hasUsableResult(keyframe)) store.updateNode(keyframe.id, projectShotOntoNodeByPlanMode(plan, shot, keyframe, store.nodes, 'keyframe'), { origin: 'storyboard-projection', history: false })
     }
   }
 }
@@ -226,18 +234,18 @@ export function projectPlanShotsOntoCreatedNodes(plan: StoryboardPlan, nodeIdOf:
 export function projectStoryboardDesign(design: Pick<StoryboardDesign, 'id' | 'plan'>, canvas: ReturnType<typeof useGenerationCanvasStore.getState>): void {
   for (const shot of design.plan.shots) {
     const node = findShotNode(canvas.nodes, design.id, shot)
-    if (node && !node.regeneratedFrom && !node.derivedFrom) canvas.updateNode(node.id, projectShotOntoNodeByPlanMode(design.plan, shot, node), { origin: 'storyboard-projection', history: false })
+    if (node && !node.regeneratedFrom && !node.derivedFrom) canvas.updateNode(node.id, projectShotOntoNodeByPlanMode(design.plan, shot, node, canvas.nodes), { origin: 'storyboard-projection', history: false })
     const generatedFrames = (shot.frames ?? []).filter((frame) => frame.source.kind === 'generate')
     if (generatedFrames.length > 0) {
       for (const frame of generatedFrames) {
         const frameNode = findShotFrameNode(canvas.nodes, design.id, shot, frame.id)
         if (frameNode && !hasUsableResult(frameNode)) {
-          canvas.updateNode(frameNode.id, projectShotOntoNodeByPlanMode(design.plan, shot, frameNode, { kind: 'frame', frameId: frame.id }), { origin: 'storyboard-projection', history: false })
+          canvas.updateNode(frameNode.id, projectShotOntoNodeByPlanMode(design.plan, shot, frameNode, canvas.nodes, { kind: 'frame', frameId: frame.id }), { origin: 'storyboard-projection', history: false })
         }
       }
     } else {
       const keyframe = hasOpeningGeneratedFrame(shot) ? findShotKeyframeNode(canvas.nodes, design.id, shot) : null
-      if (keyframe && !hasUsableResult(keyframe)) canvas.updateNode(keyframe.id, projectShotOntoNodeByPlanMode(design.plan, shot, keyframe, 'keyframe'), { origin: 'storyboard-projection', history: false })
+      if (keyframe && !hasUsableResult(keyframe)) canvas.updateNode(keyframe.id, projectShotOntoNodeByPlanMode(design.plan, shot, keyframe, canvas.nodes, 'keyframe'), { origin: 'storyboard-projection', history: false })
     }
   }
 }

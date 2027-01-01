@@ -442,7 +442,8 @@ function checkPullRequests(changelog, version, commits, range) {
     for (const ref of refs) {
       const commit = byPr.get(Number(ref.slice(1)))
       if (!commit) errors.push(`CHANGELOG.md ${ref} 不在 ${range} 的可解析 PR 中`)
-      else if (commits.internal.includes(commit)) errors.push(`CHANGELOG.md ${ref} 仅涉及内部工程，${fileSummary(commit.files)}`)
+      // package.json 决定装进软件的是什么（体积、随包文件），光改它用户也感觉得到。
+      else if (commits.internal.includes(commit) && !commit.files.includes('package.json')) errors.push(`CHANGELOG.md ${ref} 仅涉及内部工程，${fileSummary(commit.files)}`)
     }
   }
   return errors

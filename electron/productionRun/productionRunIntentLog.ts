@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { fsyncDirectoryIfDurable, fsyncIfDurable } from "../durability";
+import { retryOnSharingViolation } from "../jsonFile";
 
 const PRODUCTION_RUN_INTENT_LOG_SCHEMA_VERSION = 1;
 
@@ -99,7 +100,7 @@ function recordHash(record: ProductionRunIntent): string {
 function appendDurableLine(filePath: string, record: ProductionRunIntent): void {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
-  const fd = fs.openSync(filePath, "a");
+  const fd = retryOnSharingViolation(() => fs.openSync(filePath, "a"));
   try {
     fs.writeSync(fd, `${JSON.stringify(record)}\n`, undefined, "utf8");
     fsyncIfDurable(fd);

@@ -5,6 +5,7 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
 import { takePushedCards } from '../store/makeRoomForGrownResult'
 import { arrivalBounds, composerOverflowSide, isNodeSeen, nextComposerWatch, nextUnseenArrivals, resolveArrivalHint, type ArrivalHint, type ComposerWatch } from '../components/canvasArrivalModel'
+import { useCanvasChromeOcclusionController } from '../components/useCanvasChromeOcclusion'
 import { CANVAS_MIN_ZOOM, fitPaddingFromRatio, type CanvasFitRect } from '../model/canvasFitBounds'
 import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -13,6 +14,9 @@ import type { FocusViewRect } from './focusViewportRecovery'
 import { composerMounted, composerScreenRect, editingBoundsFitInView, editingView, fitEditingBounds, selectedEditor, selectionRevealMode, stageView } from './selectionComposerViewport'
 
 type FlowViewport = { x: number; y: number; zoom: number }
+
+const noSubscription = () => () => {}
+const notPaused = () => false
 
 export function resolveArrivalViewport(input: {
   bounds: CanvasFitRect
@@ -66,14 +70,18 @@ export function useCanvasArrivalHint(input: {
   const [unseen, setUnseen] = React.useState<string[]>([])
   const unseenRef = React.useRef(unseen)
   unseenRef.current = unseen
+  // 动画、平移和缩放共用这份暂停状态。最后一个手势松开时可能没有新的视口帧，也要补判一次。
+  const controller = useCanvasChromeOcclusionController()
+  const paused = React.useSyncExternalStore(controller?.subscribe ?? noSubscription, controller?.isPaused ?? notPaused, notPaused)
   const visible = React.useMemo(() => {
+    if (paused) return null
     const liveViewport = getViewport()
     return stageSize.width > 0 && stageSize.height > 0 && liveViewport.zoom > 0
       ? { x: -liveViewport.x / liveViewport.zoom, y: -liveViewport.y / liveViewport.zoom, width: stageSize.width / liveViewport.zoom, height: stageSize.height / liveViewport.zoom }
       : null
   // viewportSettleVersion triggers recompute cleanly only after pan/zoom/animation settles.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [getViewport, stageSize.height, stageSize.width, viewportSettleVersion])
+  }, [getViewport, paused, stageSize.height, stageSize.width, viewportSettleVersion])
 
   React.useEffect(() => {
     if (!ready) {
@@ -85,6 +93,8 @@ export function useCanvasArrivalHint(input: {
     }
     const generation = getUndoJournalGeneration()
     const prior = baselineRef.current?.generation === generation ? baselineRef.current : null
+    // 打开画布仍要登记基线。移动中保留上次的节点集合，停稳后一次比较这期间新增且仍在的卡。
+    if (paused && prior) return
     const baseline = prior?.ids ?? null
     // 结果长高把看得见的卡挤出屏外：当它们是刚到的，用同一颗胶囊指过去。
     const pushedOut = new Set(takePushedCards().filter((node) => isNodeSeen(node, activeCategoryId, visible)).map((node) => node.id))
@@ -106,7 +116,7 @@ export function useCanvasArrivalHint(input: {
     }
     baselineRef.current = { generation, ids: new Set(allNodes.map((node) => node.id)), width: stageSize.width, height: stageSize.height }
     setUnseen((previous) => (previous.length === next.length && previous.every((id, index) => id === next[index]) ? previous : next))
-  }, [activeCategoryId, allNodes, ready, stageSize.height, stageSize.width, visible])
+  }, [activeCategoryId, allNodes, paused, ready, stageSize.height, stageSize.width, visible])
 
   // 仅选区变化（nodes 未变）时同步 composerWatch：记录新单选节点的基准尺寸，换选 / 取消选中时撤防并清掉已有 composerHint。
   // nodes 同步变了（如新建并选中）则交给上面按 allNodes 触发的 effect，避免在 baseline 更新前抢跑。
@@ -125,6 +135,7 @@ export function useCanvasArrivalHint(input: {
   // 生成框被裁：只在盯着的时候量（DOM：舞台 + 生成框真实高），看见了就放下，不再提示。
   // 判看不看得见用舞台矩形、不用扣掉停靠条的空地：停靠条给生成框让位（useCanvasChromeOcclusion），口径跟它走同一个主人。
   React.useEffect(() => {
+    if (paused) return
     const watch = composerWatchRef.current
     const host = hostRef?.current ?? null
     const node = ready && watch?.armed && host ? allNodes.find((entry) => entry.id === watch.id) : undefined
@@ -153,14 +164,14 @@ export function useCanvasArrivalHint(input: {
     setComposerHint((previous) => (previous?.kind === 'composer' && previous.direction === side && previous.cardTop === cardTop && previous.nodeIds[0] === node.id
       ? previous
       : { kind: 'composer', direction: side, cardTop, deconstruct: node.kind === 'shot_table', count: 1, categoryId: activeCategoryId, nodeIds: [node.id] }))
-  }, [activeCategoryId, allNodes, composerFrame, getViewport, hostRef, ready, visible])
+  }, [activeCategoryId, allNodes, composerFrame, getViewport, hostRef, paused, ready, visible])
 
   const arrivalHint = React.useMemo(
     () => resolveArrivalHint({ unseen, nodes: allNodes, activeCategoryId, visible }),
     [activeCategoryId, allNodes, unseen, visible],
   )
   // 新节点没看见时先说新节点（它没看见，它的生成框自然也没看见）；一次只出一颗。
-  const hint = arrivalHint ?? composerHint
+  const hint = paused ? null : arrivalHint ?? composerHint
 
   // 点提示时若要先切分类：等切过去（那个分类记住的视口已由画布同步写好）再动画过去。
   const pendingGoRef = React.useRef<{ categoryId: string; nodeIds: string[] } | null>(null)

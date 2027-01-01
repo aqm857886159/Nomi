@@ -1,5 +1,4 @@
 // 库页面的中文固定字句。键与 copyEn.mjs 一一对应（copy.mjs 的 assertLibraryCopyParity）。
-import { PRICE_CHECKED } from '../prices.mjs'
 
 export const zhCN = {
   crumbHome: '首页',
@@ -138,7 +137,7 @@ export const zhCN = {
       { q: '同一部片子里可以同时用可灵、Seedance 2.5、Veo 3.1 和 Nano Banana 3 吗？', a: '可以。在 Nomi 的分镜表和生成画布里，每个镜头和节点都独立绑定模型与供应商。常见工作流是先用 Nano Banana 3 或 GPT Image 2.6 Sunburst 定下角色和场景关键帧，再分别交给 Seedance 2.5、可灵 3.0 或 HappyWan 生成视频。' },
       { q: '为什么不同榜单里的 Elo 分数不能直接拿来相减？', a: 'Artificial Analysis（例如 AA-Video v2.1、AA-Image v2.1）会定期重新锚定基准分数，Higgsfield Video Arena 也使用独立的盲测样本池。因此阅读横向对比时必须连同排行榜名称、版本号和快照日期一起看。' },
       { q: 'HappyWan 还没有 Artificial Analysis 官方分数，怎么判断适不适合我的项目？', a: '截至 2026-12-12，HappyWan 暂未进入 AA-Video v2.1 公开榜，但在 Higgsfield Video Arena 以内部代号 Black Falcon 位居榜首（具体分数见上方对比矩阵）。你可以先在 Nomi 中用 HappyWan Prime 480P 跑低成本小样验证动态和音画效果，再切到 1080P 成片。' },
-      { q: '如何在 Nomi 里查这些模型的通道参考价？', a: `Nomi 软件自身不收订阅费也不加价，模型调用费用直付给所选渠道；已核实公开价格的模型会在模型详情页与价格透明页展示截至 ${PRICE_CHECKED} 的公开预估表，并在画布发送键旁实时显示预估用量。` },
+      { q: '如何在 Nomi 里查这些模型的通道参考价？', a: `Nomi 软件自身不收订阅费也不加价，模型调用费用直付给所选渠道；已核实公开价格的模型会在模型详情页与价格透明页展示公开预估表和核对日期，并在画布发送键旁实时显示预估用量。` },
     ],
   },
   prompts: {

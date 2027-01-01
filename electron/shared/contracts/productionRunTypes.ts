@@ -5,6 +5,7 @@ import type { ExecutionContractV1, PlanCandidate } from "../../capabilityCore/ex
 import type { ProjectAgentApprovalPolicy } from "../agentCapabilities/capabilityApprovalPolicy";
 import type { GenerationShotEnvelope } from "../generationShotEnvelope";
 import type { QaStageReport } from "../productionQaVerdict";
+import type { ShownPrice } from "./vendorCharge";
 
 export type GenerationOperationState = "draft" | "sealed" | "cancelled" | "submitted";
 
@@ -449,6 +450,8 @@ export type ProductionGate = {
   requestedSpend?: number;
   /** 这道门里价格未知的 job 数（2026-09-21）。`requestedSpend` 只说已知的那部分。 */
   requestedUnknownJobs?: number;
+  /** 他点头那一刻键上印的价（画布单镜的门才有）。只给人看，不管授权：上限和放不放行认 `requestedSpend` 与信封，别拿它判。 */
+  shownPrice?: ShownPrice;
   jobIds: string[];
   title: string;
   summary: string;

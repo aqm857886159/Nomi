@@ -33,6 +33,7 @@ node scripts/prepare-release-showcase.mjs --audit-highlights <上一版 tag> HEA
    node scripts/prepare-release-showcase.mjs vX.Y.Z --export-changelog-json
    node --test scripts/prepare-release-showcase.node-test.mjs
    pnpm run verify:release-notes
+   pnpm run build:site   # 把图和短片同步进 marketing/assets/changelog/，连同 worker/mediaAssetSizes.ts 一起提交
    ```
 3. **基于同一份真源衍生全渠道宣发文案**（零夸大、零虚构功能、保留创作者口吻）：
    - **微信公众号**：3 个备选标题 + 54 字内摘要 + 完整长图文（标明图 1/2/3 插入位 + 老用户应用内升级 & 新用户下载指引）；

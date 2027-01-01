@@ -134,6 +134,25 @@ export function collapsePromptWhitespace(text: string): string {
 }
 
 /**
+ * 发出去的那段话里，他自己写的那一截。Nomi 会在末尾另起一段补话（导演台的构图说明、换个说法重试），那不是他写的：
+ * 只留和他现在这段一样多的段数。
+ */
+export function authoredPartOfSent(sent: string, authored: string): string {
+  return sent.split('\n\n').slice(0, authored.split('\n\n').length).join('\n\n')
+}
+
+/** 只剩词：@ 引用（编辑框里的标记、发出去的 @imageN）都拿掉。编号跟着参考图怎么排走，首帧一占第 1 张后面全要改号，不能拿来判他改没改词。 */
+function wordsOnly(text: string): string {
+  return collapsePromptWhitespace(text.replace(MENTION_RE, '').replace(/@(?:image|video|audio)\d+/g, ''))
+}
+
+/** 他写的词和发出去的那份是不是同一段话。 */
+export function sameAuthoredWords(authored: string, sent: string): boolean {
+  const mine = wordsOnly(authored)
+  return mine === wordsOnly(authoredPartOfSent(wordsOnly(sent), mine))
+}
+
+/**
  * 删 tile 时同步抹掉描述框里指向该 url 的所有 @ chip(对抗评审 must-fix:UX 清理孤儿 chip)。
  * 按持久化整串 `@[asset:encodeURIComponent(url)]` 精确匹配(含 %/中文/空格的 url 也对得上)、删**全部**重复、
  * 复用 collapsePromptWhitespace;url 不在 prompt 里 → 原样返回(no-op,避免无谓 setContent 抢光标)。

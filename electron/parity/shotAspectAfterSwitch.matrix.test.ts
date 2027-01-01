@@ -109,7 +109,7 @@ const LANDINGS: Record<string, (plan: StoryboardPlan, row: Row) => Record<string
   新建节点: (plan, row) => plannedMeta(plan, plan.shots[0]!, row),
   写回节点: (plan, row) => projectShotOntoNodeByPlanMode(plan, plan.shots[0]!, {
     ...createGenerationNode({ id: "n", kind: row.kind, prompt: "" }), meta: buildPlannedNodeMeta({ modelKey: row.modelKey, modelVendor: row.vendor }, composerEntryIndex(row.option))!,
-  } as GenerationCanvasNode).meta as Record<string, unknown>,
+  } as GenerationCanvasNode, []).meta as Record<string, unknown>,
   当首帧图: (plan, row) => row.kind === "video" ? null : plannedMeta(plan, {
     ...plan.shots[0]!, shotKind: "video", modelKey: undefined, modelVendor: undefined, modeId: undefined, variantId: undefined,
     frames: [{ id: "frame-1", source: { kind: "generate", prompt: "雨夜", modelKey: row.modelKey, modelVendor: row.vendor } }],

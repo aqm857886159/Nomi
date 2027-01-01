@@ -12,7 +12,7 @@ import { canvasDragExceededThreshold } from '../components/canvasPointerGestureM
 import { usePointerSession } from '../../timeline/timelineGesture'
 import { acceptsClipDropTypes, readClipDropPayload, type ClipDropPayload } from './clipNodeDrop'
 import { startEdgeAutoScroll } from './clipNodeEdgeScroll'
-import { insertionFrame } from '../../timeline/kernel/timelineGeometry'
+import { appendFrame, insertionFrame } from '../../timeline/kernel/timelineGeometry'
 import { fullClipName } from '../../timeline/timelineClipFace'
 import { timelineTimecodePrecise } from '../../timeline/timelineTimecode'
 import { useTimelineClipName } from '../../timeline/useTimelineClipName'
@@ -454,7 +454,7 @@ export default function ClipNodeTimeline({
     const content = axisRef.current?.firstElementChild
     if (!(content instanceof HTMLElement)) return 0
     const localPixel = clientXToDesignPx(clientX, content.getBoundingClientRect().left, canvasZoom)
-    return insertionFrame(clips, viewport.pixelToFrame(localPixel))
+    return insertionFrame(clips, Math.min(viewport.pixelToFrame(localPixel), appendFrame(timeline, 'video')))
   }
 
   const handleDragOver = (event: React.DragEvent<HTMLDivElement>): void => {

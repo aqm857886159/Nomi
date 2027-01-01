@@ -3,7 +3,7 @@ import { matchNomiErrorCode, nomiErrorParams, PRE_SEND_REASON_CODES } from "../s
 import crypto from "node:crypto";
 import { DispatchConsentLapsedError } from "../shared/productionDispatchConsent";
 import { queuedForProvider, resumeProviderQueue } from "../productionRun/providerSubmissionQueue";
-import { markProviderRejected } from "../productionRun/submissionOutbox";
+import { markProviderRejected, SubmissionNotDispatchedError } from "../productionRun/submissionOutbox";
 import type { ProductionRunRepository } from "../productionRun/productionRunRepository";
 import type { ProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
 import { blockingReason, latestJob } from "./canvasShotResult";
@@ -363,7 +363,9 @@ export function closeExpiredProviderQueue(
 ): ProductionRun | null {
   const run = repository.read(projectId, runId);
   const job = run && latestJob(run);
-  if (error instanceof DispatchConsentLapsedError && run && job && job.jobId === error.jobId && queuedForProvider(job)) {
+  if (!run || !job || !queuedForProvider(job)) return run;
+  // 批次在封收据之前就已记作排队。确定没发出去时要关掉这一笔，重启才不会替用户再发。
+  if (error instanceof SubmissionNotDispatchedError || (error instanceof DispatchConsentLapsedError && job.jobId === error.jobId)) {
     return markProviderRejected(repository, run, job, error.message, now());
   }
   return run;

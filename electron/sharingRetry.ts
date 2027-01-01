@@ -34,6 +34,12 @@ export type AsyncSharingRetryOptions = Readonly<{
 /** 把一张退避表（毫秒数组）变成 `delayMs` 回调：用完就不再试。 */
 export const delaysFromTable = (table: readonly number[]) => (attempt: number): number | null => table[attempt] ?? null;
 
+/**
+ * 手里拿着丢不得的东西（供应商已经回话的付费单号）时用：不放弃，占着就一直等它放开。
+ * 前几次照默认退避表，之后每 250 毫秒看一次；全走定时器，不占事件循环。
+ */
+export const untilReleasedDelayMs = (attempt: number): number => SHARING_RETRY_DELAYS_MS[attempt] ?? 250;
+
 const defaultWait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 撞上共享冲突就用定时器退避重试整个 `operation`（可以是同步或异步函数）；不是共享冲突的错立刻抛，退避用完把最后一次的错如实抛出。 */

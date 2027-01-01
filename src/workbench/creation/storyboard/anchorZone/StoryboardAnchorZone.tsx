@@ -83,7 +83,7 @@ export default function StoryboardAnchorZone(props: Props): JSX.Element {
 
   // 区头小结与卡面同一份 derive（F2 禁静态快照）。
   const visual = cards.filter((card) => card.visual)
-  const ready = visual.filter((card) => card.locked || (card.resultUrl && !card.generating && !card.failed)).length
+  const ready = visual.filter((card) => card.locked || (card.displayUrl && !card.generating && !card.failed)).length
   const generating = visual.filter((card) => card.generating && !card.queued).length
   const queued = visual.filter((card) => card.queued).length
   const pending = visual.length - ready - generating - queued

@@ -182,7 +182,7 @@ export default function StoryboardAnchorRow({
 
 
   // 失败时由画面格提供修正和重试，底栏只管首次生成。
-  const canGenerate = runtime.visual && !runtime.resultUrl && !runtime.generating && !runtime.failed && !runtime.recoverable
+  const canGenerate = runtime.visual && !runtime.displayUrl && !runtime.generating && !runtime.failed && !runtime.recoverable
 
   return (
     <StoryboardRowShell
@@ -204,7 +204,7 @@ export default function StoryboardAnchorRow({
             onRecover={onRecover}
             onOpenPreview={onOpenPreview}
           />
-          {runtime.visual && runtime.node && runtime.resultUrl ? (
+          {runtime.visual && runtime.node && runtime.displayUrl ? (
             <div className="mt-1 flex items-center gap-0.5" data-storyboard-actbar="anchor">
               <ActButton label={t('storyboardEditor.frame.regenerate')} onClick={onRegenerate} disabled={runtime.locked || actionBusy}><IconRefresh size={14} stroke={1.8} /></ActButton>
               {runtime.locked ? (
@@ -227,7 +227,7 @@ export default function StoryboardAnchorRow({
                   return next ? { referenceBindings: next } : {}
                 })
               }}
-              canSwitchMode={!runtime.resultUrl && !runtime.generating}
+              canSwitchMode={!runtime.displayUrl && !runtime.generating}
               notice={referenceNotice}
               layout={portrait
                 ? { placement: 'right', columnWidth: visualColumnWidth(filmBox), frameWidth: filmBox.width, frameHeight: filmBox.height }
@@ -342,7 +342,7 @@ function AnchorFace({
       )
     }
     const style = { width: box.width, height: box.height }
-    if (runtime.resultUrl && !runtime.generating && !runtime.failed && !runtime.recoverable) {
+    if (runtime.displayUrl && !runtime.generating && !runtime.failed && !runtime.recoverable) {
       return (
         <div
           className="relative overflow-hidden rounded-nomi border border-nomi-line bg-nomi-ink-05"
@@ -354,7 +354,7 @@ function AnchorFace({
           data-anchor-face={runtime.locked ? 'locked' : 'done'}
           data-storyboard-visual-box="true"
         >
-          <NomiImage src={runtime.resultUrl} alt={t('storyboardEditor.anchor.resultAlt', { name: displayName })} className="absolute inset-0 h-full w-full object-contain" />
+          <NomiImage src={runtime.displayUrl} alt={t('storyboardEditor.anchor.resultAlt', { name: displayName })} className="absolute inset-0 h-full w-full object-contain" />
           {aspectTag}
           {runtime.locked ? (
             <span className="absolute right-1 top-1 z-[2] inline-flex items-center gap-0.5 rounded-pill bg-nomi-overlay-chip-strong px-1 py-0.5 text-micro text-nomi-media-ink">

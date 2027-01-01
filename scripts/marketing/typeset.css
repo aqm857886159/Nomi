@@ -1,5 +1,5 @@
-/* 标题和表格的断行、表格在手机上的排法：主站和教程站共用这一份。断点和列名由 typeset.mjs 写进页面。 */
-:is(h1, h2, h3, h4, th, td) { word-break: keep-all; overflow-wrap: break-word; }
+/* 标题、短说明和表格的断行、表格在手机上的排法：主站和教程站共用这一份。断点和列名由 typeset.mjs 写进页面。 */
+:is(h1, h2, h3, h4, th, td), p:is(.lede, .body, .section-intro):lang(zh) { word-break: keep-all; overflow-wrap: break-word; }
 .turn { display: inline-block; } /* 说明、标题里的一截（shell.mjs 的 renderTurns、titleTurns）：放得下就不拆 */
 .short-lead tr > :first-child { white-space: nowrap; }
 .short-lead:not(.row-cards) td + td { overflow-wrap: anywhere; } /* 第一列不让位，长长的代号在自己格里断 */

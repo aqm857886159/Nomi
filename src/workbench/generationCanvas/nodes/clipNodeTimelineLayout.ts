@@ -1,4 +1,5 @@
 import { clipVisibleFrames } from '../../timeline/kernel/timelineGeometry'
+import { computeTimelineDuration } from '../../timeline/timelineMath'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
 export type ClipNodeTimelineLayout = { id: string; left: number; width: number }
@@ -53,8 +54,7 @@ export function resolveClipNodeTimelineViewport(input: {
 }): ClipNodeTimelineViewport {
   const viewportWidth = Math.max(1, Math.round(input.viewportWidth))
   const fps = safeFps(input.timeline.fps)
-  const clips = input.timeline.tracks[0]?.clips ?? []
-  const timelineEndFrame = clips.reduce((max, clip) => Math.max(max, clip.endFrame), 0)
+  const timelineEndFrame = computeTimelineDuration(input.timeline)
   const timelineEndSeconds = Math.max(0, timelineEndFrame / fps)
   const axisEndSeconds = Math.max(CLIP_NODE_INITIAL_VIEW_SECONDS, timelineEndSeconds + CLIP_NODE_TRAILING_SECONDS)
   const axisInset = CLIP_NODE_AXIS_INSET
@@ -87,7 +87,7 @@ export function resolveClipNodeTimelineLayout(timeline: TimelineState, width: nu
       width: Math.max(4, Math.round(clipVisibleFrames(clip) * width.pxPerFrame)),
     }))
   }
-  const duration = Math.max(1, clips.reduce((max, clip) => Math.max(max, clip.endFrame), 1))
+  const duration = Math.max(1, computeTimelineDuration(timeline))
   const safeWidth = Math.max(1, width)
   return clips.map((clip) => ({
     id: clip.id,

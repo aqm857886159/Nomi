@@ -22,6 +22,7 @@ import {
   nodeGroupSchema,
 } from '../model/generationCanvasSchema'
 import { isGenerationNodeKind } from '../model/generationNodeKinds'
+import { disambiguateSnapshotEdges } from '../../../../electron/shared/canvas/canvasEdgeIds'
 import { normalizeGroupColorToken } from '../model/groupColor'
 import type {
   GenerationCanvasEdge,
@@ -267,9 +268,9 @@ export function loadCanvas(saved?: unknown): LoadedCanvas {
     return [{ raw, before, key: id }]
   })
 
-  const usedEdgeIds = new Set<string>()
+  const identifiedEdges = disambiguateSnapshotEdges(rawEdges)
   const edgeRows: SavedRow<GenerationCanvasEdge>[] = rawEdges.flatMap((raw, index): SavedRow<GenerationCanvasEdge>[] => {
-    const rawEdge = asSavedRecord(raw)
+    const rawEdge = asSavedRecord(identifiedEdges[index])
     const id = trimmedText(rawEdge?.id)
     const source = trimmedText(rawEdge?.source)
     const target = trimmedText(rawEdge?.target)
@@ -278,29 +279,19 @@ export function loadCanvas(saved?: unknown): LoadedCanvas {
       return [{ raw, before: null, key: '' }]
     }
     if (unknownNodeIds.has(source) || unknownNodeIds.has(target)) {
-      unseen.push(['edge', rawEdge])
+      unseen.push(['edge', raw])
       return [{ raw, before: null, key: '' }]
     }
     if (retiredNodeIds.has(source) || retiredNodeIds.has(target)) {
       return []
     }
-    let uniqueId = id
-    if (usedEdgeIds.has(uniqueId)) {
-      let suffix = typeof rawEdge.order === 'number' && Number.isFinite(rawEdge.order) ? rawEdge.order : usedEdgeIds.size
-      uniqueId = `${id}::${suffix}`
-      while (usedEdgeIds.has(uniqueId)) {
-        suffix += 1
-        uniqueId = `${id}::${suffix}`
-      }
-    }
-    usedEdgeIds.add(uniqueId)
     const before = readKnownEdge(rawEdge)
     const edgeUnseen = [
       ...unknownEntriesOf(rawEdge, KNOWN_EDGE_KEYS),
       ...unknownEnumEntry(rawEdge, 'mode', KNOWN_EDGE_MODES),
     ]
     if (edgeUnseen.length) unseen.push(['edgeField', { id, unseen: edgeUnseen }])
-    return [{ raw, before: before ? { ...before, id: uniqueId } : null, key: uniqueId }]
+    return [{ raw, before, key: id }]
   })
 
   const hiddenUnknownGroupIds = new Set<string>()

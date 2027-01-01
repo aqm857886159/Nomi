@@ -36,13 +36,13 @@ export function AddToTimelineButton({ name, onAdd, className }: {
   )
 }
 
-const CHIP = cn('inline-flex h-[18px] items-center rounded-field px-[5px] text-micro leading-[18px] tabular-nums', MEDIA_OVERLAY_CHIP_CLASS)
+const CHIP = cn('inline-flex h-[18px] items-center rounded-field px-1 text-micro leading-[18px] tabular-nums', MEDIA_OVERLAY_CHIP_CLASS)
 
 /**
  * 片库与素材库共用的素材格：
  * - 同库每格同宽同高（16:9 或 9:16），画面居中按原比例整张放，不裁不拉；
  * - 时长一直在画面右下角，不让开、不挪；
- * - 悬停或键盘走到时右上角出 24px 浅圆「+」，左上角放镜号或类型小图标，互不打架；
+ * - 上沿左放镜号或类型小图标、镜号右边放「N 版」，悬停或键盘走到时右上角出 24px 浅圆「+」，互不打架；
  * - 画面下方名字占满一整行，片库与素材库并排时名字行完全对齐。
  */
 export function MediaLibraryTile({
@@ -90,19 +90,31 @@ export function MediaLibraryTile({
       style={{ aspectRatio: mediaGridAspectCss(portrait) }}
     >
       {media}
-      {shotNumber || topLeft ? (
-        <span className="pointer-events-none absolute left-[5px] top-[5px] z-[2] flex items-center gap-1">
-          {shotNumber ? <b className={cn(CHIP, 'font-semibold')}>{shotNumber}</b> : topLeft}
+      {shotNumber || topLeft || versionsLabel ? (
+        <span
+          data-media-top-row="true"
+          className="pointer-events-none absolute inset-x-[5px] top-[5px] z-[2] flex flex-wrap items-center gap-1"
+        >
+          <span className="flex items-center gap-1">
+            {shotNumber ? <b data-shot-number="true" className={cn(CHIP, 'font-semibold')}>{shotNumber}</b> : topLeft}
+          </span>
+          {versionsLabel ? (
+            <span
+              data-shot-versions="true"
+              className={cn(
+                CHIP,
+                'whitespace-nowrap',
+                addToTimeline && 'transition-opacity duration-nomi-fast group-hover/tile:opacity-0 group-focus-within/tile:opacity-0 group-data-[reveal-add=true]/tile:opacity-0',
+              )}
+            >
+              {versionsLabel}
+            </span>
+          ) : null}
         </span>
       ) : null}
       {topRight ? (
         <span className="absolute right-[5px] top-[5px] z-[2] flex items-center gap-1">
           {topRight}
-        </span>
-      ) : null}
-      {versionsLabel ? (
-        <span className="pointer-events-none absolute bottom-[5px] left-[5px] z-[2] flex items-center gap-1">
-          <span className={CHIP}>{versionsLabel}</span>
         </span>
       ) : null}
       {duration ? (

@@ -142,7 +142,7 @@ describe('老项目：行上选的是 A、节点落成了 B', () => {
   it('从分镜行再生成时节点改回 A（A 停用也改回 A，由发送那一步停下）', () => {
     const shot = { index: 1, shotId: 's1', shotKind: 'image' as const, durationSec: 3, anchorIds: [], prompt: 'A', modelKey: 'zz-house-painter', modelVendor: 'vendor-a' }
     const node = { id: 'n', kind: 'image', title: 't', position: { x: 0, y: 0 }, prompt: 'A', meta: { modelKey: 'zz-house-painter', modelVendor: 'vendor-b', vendor: 'vendor-b', modelAuto: true }, result: { id: 'r', type: 'image' as const, url: 'nomi-local://old.png' } }
-    const next = projectShotNode({ title: 't', anchors: [], shots: [shot] } as never, shot as never, node as never, 'shot', new Map())
+    const next = projectShotNode({ title: 't', anchors: [], shots: [shot] } as never, shot as never, node as never, 'shot', new Map(), [])
     expect(next.meta).toMatchObject(identity('vendor-a'))
     expect(next.meta).not.toHaveProperty('modelAuto')
     expect(next.meta).toStrictEqual(JSON.parse(JSON.stringify(next.meta)))

@@ -1,7 +1,12 @@
+import {
+  gainFromDecibels,
+  isClipAudioSilent,
+  MAX_CLIP_GAIN_DB,
+  MIN_CLIP_GAIN_DB,
+} from '../../../electron/shared/timeline/clipAudio'
 import type { TimelineClip, TimelineClipAudio } from './timelineTypes'
 
-export const MIN_CLIP_GAIN_DB = -60
-export const MAX_CLIP_GAIN_DB = 0
+export { gainFromDecibels, isClipAudioSilent, MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB }
 
 export type ResolvedClipAudio = Required<TimelineClipAudio>
 
@@ -59,10 +64,6 @@ export function isDefaultClipAudio(audio: ResolvedClipAudio): boolean {
     audio.fadeOutFrames === DEFAULT_CLIP_AUDIO.fadeOutFrames
 }
 
-export function gainFromDecibels(gainDb: number): number {
-  return 10 ** (gainDb / 20)
-}
-
 /** 界面上的音量写百分比：100% 是原声，50% 是 −6 分贝；最轻那档就是 0%。工程里存的一直是分贝。 */
 export const volumePercent = (gainDb: number): number => gainDb <= MIN_CLIP_GAIN_DB ? 0 : Math.round(gainFromDecibels(gainDb) * 100)
 export const decibelsFromPercent = (percent: number): number =>
@@ -72,7 +73,7 @@ export const decibelsFromPercent = (percent: number): number =>
 export function clipAudioGainAtFrame(clip: TimelineClip, playheadFrame: number): number {
   const durationFrames = Math.max(0, clip.endFrame - clip.startFrame)
   const audio = resolveClipAudio(clip.audio, durationFrames)
-  if (audio.muted || playheadFrame < clip.startFrame || playheadFrame >= clip.endFrame) return 0
+  if (isClipAudioSilent(audio) || playheadFrame < clip.startFrame || playheadFrame >= clip.endFrame) return 0
 
   const relativeFrame = playheadFrame - clip.startFrame
   const remainingFrames = clip.endFrame - playheadFrame

@@ -321,6 +321,7 @@ describe("semantic generation candidate", () => {
   describe("canvas version/result ID hints in pinAssetReference", () => {
     it.each([
       "asset-gen-v2-image-abc-asset-1234",
+      "asset-584f355c-82b8-4729-b2aa-795fd8b7b93b-asset-1234",
       "staging-shot-node-1-1700000000",
       "video-trim-1700000000",
       "panorama-asset-1700000000",
@@ -331,6 +332,7 @@ describe("semantic generation candidate", () => {
 
     it("keeps the shot/node hint for bare canvas node ids and the plain hint for nonexistent ids", () => {
       expect(() => pinAssetReference({ assetId: "gen-v2-image-abc" }, () => undefined)).toThrow(/镜头\/节点 id/);
+      expect(() => pinAssetReference({ assetId: crypto.randomUUID() }, () => undefined)).toThrow(/镜头\/节点 id/);
       expect(() => pinAssetReference({ assetId: "asset-does-not-exist" }, () => undefined)).toThrow(/不在这个项目的素材库里/);
     });
 

@@ -148,7 +148,7 @@ describe('分镜多画面单框界面与状态解析', () => {
     expect(fresh).not.toBe('frame-2')
     const reordered = { ...next, ...moveShotFrameById(next, fresh, 0) }
     const states = rows(reordered)[0].exec.frameStates
-    expect(states?.[fresh]).toMatchObject({ status: 'ready', nodeId: null, resultUrl: null })
+    expect(states?.[fresh]).toMatchObject({ status: 'ready', nodeId: null, displayUrl: null })
     expect(states?.['frame-1']?.nodeId).toBe('legacy')
   })
 

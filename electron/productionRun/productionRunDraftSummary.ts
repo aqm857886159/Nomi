@@ -3,27 +3,13 @@
 //
 // 它修的是这个用户可见缺口：agent 建完草稿，任务面板上只有一句「等待开始」——
 // 模型是哪个、提示词是什么、几个镜，结构上就投影不出来（Summary 里根本没有 generationPlan）。
+import { aspectRatioParameter } from "../shared/aspectRatioValue";
 import { withoutAwaitedWords } from "../shared/canvas/approvedRequest";
 import { projectPromptForDisplay } from "../shared/storyboard/promptMentions";
 import { draftHiddenFromTasks } from "./productionPendingSpend";
 import type { ProductionRun, ProductionRunDraftSummary, ProductionRunSummary } from "./productionRunTypes";
 
-/**
- * 画幅比例参数在各模型档案里叫法不同（gpt-image 系叫 size，seedance 系叫 aspect_ratio，
- * 还有 ratio / resolution）。固定优先序取第一个命中的字符串值——不硬认某一个键，也不猜。
- */
-const ASPECT_PARAM_KEYS = ["aspect_ratio", "aspectRatio", "ratio", "size", "resolution"] as const;
-
 const PROMPT_LINE_MAX = 80;
-
-function aspectFrom(parameters: Record<string, unknown>): string | undefined {
-  for (const key of ASPECT_PARAM_KEYS) {
-    const value = parameters[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number" && Number.isFinite(value)) return String(value);
-  }
-  return undefined;
-}
 
 /** 提示词首行（去掉空行前缀），超长按字符裁剪并加省略号。列表行只放一行。 */
 export function promptFirstLine(prompt: string, max: number = PROMPT_LINE_MAX): string {
@@ -42,7 +28,7 @@ export function buildProductionRunDraftSummary(run: ProductionRun): ProductionRu
   const included = (plan.shots ?? []).filter((shot) => shot.included !== false);
   const candidate = included[0]?.candidate ?? plan.candidate;
   if (!candidate) return undefined;
-  const aspect = aspectFrom(candidate.parameters ?? {});
+  const aspect = aspectRatioParameter(candidate.parameters ?? {}, "recommendation");
   return {
     candidateId: candidate.candidateId,
     revision: candidate.revision,

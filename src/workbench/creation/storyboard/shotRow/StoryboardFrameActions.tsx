@@ -97,7 +97,7 @@ export default function StoryboardFrameActions({
   // 「重试」按下去要重新扣一次费，所以它比别的钮更不该让人点第二下：
   // 2026-09-11 用户实测——点了之后这颗钮没有任何变化，和没点着长得一样。
   // 忙态既是回执也是闸（`disabled`），和旁边那颗免费的「重新拉取结果」同一副长相。
-  const hasResult = Boolean(exec.resultUrl) && (exec.status === 'done' || exec.status === 'locked')
+  const hasResult = Boolean(exec.displayUrl) && (exec.status === 'done' || exec.status === 'locked')
   const failed = exec.status === 'failed'
   const recoverable = exec.status === 'recoverable'
   if (!hasResult && !failed && !recoverable && variants.length === 0) return null

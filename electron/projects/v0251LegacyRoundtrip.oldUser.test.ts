@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import zlib from 'node:zlib'
@@ -125,6 +126,51 @@ afterEach(async () => {
   for (const release of releases.splice(0)) await release()
   vi.unstubAllGlobals()
   for (const restore of restores.splice(0)) restore()
+})
+
+it('旧项目重号连线只在内存拆开，保留后来已占的编号，编辑保存后两条线仍可分别删除', async () => {
+  const edits = seedOldUserData('projects/v0.25.1-canvas-log-damage-edits')
+  const world = buildWorld({ projects: [], builtinSeeds: false })
+  dirs.root = world.rootDir
+  restores.push(world.activate(), world.cleanup, edits.cleanup, () => notifications.clean())
+  folder = path.join(edits.projectsDir, 'canvas-log-damage-edits')
+  await openFolder()
+  const record = parsed()
+  const canvas = record.payload.generationCanvas
+  const [source, other] = canvas.nodes.filter(node => node.kind === 'asset').map(node => node.id)
+  const target = canvas.nodes.find(node => node.kind === 'image')!.id
+  const id = `edge-${source}-${target}`
+  const duplicate = { id, source, target, mode: 'reference' as const, order: 1, futureField: 'keep' }
+  const reserved = { id: `${id}::1`, source: other, target, mode: 'reference' as const, order: 2 }
+  canvas.edges = [
+    { id, source, target, mode: 'character_ref', order: 0 },
+    duplicate,
+    reserved,
+  ]
+  await saveProject(record.id, { kind: 'content', baseRevision: record.revision ?? 0, payload: record.payload })
+  expect(parsed().payload.generationCanvas.edges).toEqual(canvas.edges)
+  const hash = () => createHash('sha256').update(fs.readFileSync(projectFile())).digest('hex')
+  const before = hash()
+  const first = await openProject()
+  const store = () => useGenerationCanvasStore.getState()
+  const opened = store().edges
+  const unrecognized = store().unreadCanvasContent?.unrecognized
+  expect(unrecognized).toContain('futureField')
+  await persistActiveWorkbenchProjectNow()
+  expect(hash()).toBe(before)
+  expect(opened).toEqual([canvas.edges[0], { ...canvas.edges[1], id: expect.any(String) }, reserved])
+  expect(new Set(opened.map(edge => edge.id)).size).toBe(3)
+
+  await saveViaScale(2)
+  expect(first.errors).toEqual([])
+  expect(parsed().payload.generationCanvas.edges).toEqual(opened)
+  const second = await openProject()
+  expect(store().edges).toEqual(opened)
+  expect(store().unreadCanvasContent?.unrecognized).toBe(unrecognized)
+  store().disconnectEdge(opened[0].id)
+  await persistActiveWorkbenchProjectNow()
+  expect(second.errors).toEqual([])
+  expect(parsed().payload.generationCanvas.edges).toEqual([opened[1], reserved])
 })
 
 describe('v0.25.1 旧项目组合载荷往返（nodes + groups + timeline）', () => {

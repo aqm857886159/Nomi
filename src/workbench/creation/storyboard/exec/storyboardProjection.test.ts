@@ -41,7 +41,7 @@ const nodeOf = (): GenerationCanvasNode => ({
 } as unknown as GenerationCanvasNode)
 
 const meta = (plan: StoryboardPlan, index: number, part: 'shot' | 'keyframe' = 'shot'): Record<string, unknown> =>
-  (projectShotNode(plan, plan.shots[index], nodeOf(), part, new Map()).meta ?? {}) as Record<string, unknown>
+  (projectShotNode(plan, plan.shots[index], nodeOf(), part, new Map(), []).meta ?? {}) as Record<string, unknown>
 
 describe('projectShotNode · 整片默认写回节点', () => {
   it('继承整片默认的行写回节点时带上整片画幅', () => {
@@ -71,7 +71,7 @@ describe('projectShotNode · 分镜写回的画幅记「明确选过」', () => 
   const onModel = (modelKey: string, modelVendor: string, archetype: { id: string; modeId: string }): GenerationCanvasNode =>
     ({ ...nodeOf(), meta: { modelKey, modelVendor, archetype } } as unknown as GenerationCanvasNode)
   const projected = (plan: StoryboardPlan, index: number, node: GenerationCanvasNode) =>
-    (projectShotNode(plan, plan.shots[index], node, 'shot', new Map()).meta ?? {}) as Record<string, unknown>
+    (projectShotNode(plan, plan.shots[index], node, 'shot', new Map(), []).meta ?? {}) as Record<string, unknown>
   const kling = () => onModel('kling-v3', 'apimart', { id: 'kling-3.0', modeId: 't2v' })
 
   it('继承整片默认的行写回画幅 → 记明确选过', () => {
@@ -155,7 +155,7 @@ it('projects saved author edits into existing bound nodes only, retaining canvas
 it('disabled keyframe drafts never project into a stored keyframe node', () => {
   const plan = planOf('9:16')
   plan.shots[2] = { ...plan.shots[2], frames: undefined, inactiveFirstFrameDraft: { prompt: 'retained', modelKey: 'old-image-model', params: { aspect_ratio: '1:1' } } }
-  expect(projectShotNode(plan, plan.shots[2], nodeOf(), 'keyframe', new Map())).toEqual({})
+  expect(projectShotNode(plan, plan.shots[2], nodeOf(), 'keyframe', new Map(), [])).toEqual({})
   expect(plan.shots[2].inactiveFirstFrameDraft?.prompt).toBe('retained')
 })
 
@@ -196,9 +196,9 @@ it('projectShotOntoNodeByPlanMode preserves stored modelLabel when mode switches
     },
   } as unknown as GenerationCanvasNode
 
-  const shotPatch = projectShotOntoNodeByPlanMode(plan, { ...plan.shots[0], shotKind: 'image' }, existingNode, 'shot')
+  const shotPatch = projectShotOntoNodeByPlanMode(plan, { ...plan.shots[0], shotKind: 'image' }, existingNode, [], 'shot')
   expect(shotPatch.meta?.modelLabel).toBe('GPT Image 2')
 
-  const framePatch = projectShotOntoNodeByPlanMode(plan, plan.shots[0], existingNode, { kind: 'frame', frameId: 'frame-1' })
+  const framePatch = projectShotOntoNodeByPlanMode(plan, plan.shots[0], existingNode, [], { kind: 'frame', frameId: 'frame-1' })
   expect(framePatch.meta?.modelLabel).toBe('GPT Image 2')
 })

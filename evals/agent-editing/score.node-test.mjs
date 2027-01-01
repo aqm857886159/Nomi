@@ -162,7 +162,7 @@ test('Seeded copies, and the scripted player reads first, edits next and exports
 })
 
 test('T06 needs the matching generated receipt, source replacement and undo without a timeline edit', () => {
-  const { applyRegeneratedResultToClip } = load('../../src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts', import.meta.url)
+  const { applyRegeneratedResultToClip, resolveTakeReplacementMedia } = load('../../src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts', import.meta.url)
   const { receiptLine } = load('../../src/workbench/ai/pointer/generationReceiptFacts.ts', import.meta.url)
   const e = rehearse('T06', before, mode)
   const shot = e.after.generationCanvas.nodes.find(n => n.id === 'node-b')
@@ -172,7 +172,7 @@ test('T06 needs the matching generated receipt, source replacement and undo with
   assert.equal(regeneratedShotUrl(before, e.after), null)
   const clip = video(e.after.timeline).find(item => item.sourceNodeId === shot.id)
   const replaced = kernel.editTimeline(loadTimeline(e.after.timeline).timeline, [{ kind: 'replace', clipId: clip.id,
-    clip: applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps) }])
+    clip: applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps, resolveTakeReplacementMedia(shot.result)) }])
   assert.equal(replaced.ok, true)
   e.after.timeline = saveTimeline(replaced.timeline, null)
   e.calls = [{ name: 'generate', args: { operationId: 'op-b' }, hasResult: true, isError: false }]
