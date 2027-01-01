@@ -6,7 +6,8 @@ import { logWarn } from "../logging/logger";
 import { findRegisteredWorkspaceRootAsync, listRegisteredRootPaths, listRegisteredWorkspaceRoots } from "./workspaceRegistry";
 import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, readWorkspaceSyncBaseline, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import type { RecentWorkspaceEntry, WorkspaceProjectRecordV2 } from "./workspaceTypes";
-import { hasEverHadManifest, isLegacyProjectSuppressed, legacyDraftInstance, legacyProjectFile, readLegacyProjectSnapshot, readLegacyProjectSnapshotSync, removedFromLibraryMarkerPath, toWorkspaceRecord } from "./legacyProjectSnapshot";
+import type { LegacyDraftProof } from "./legacyManifestPublication";
+import { hasEverHadManifest, isLegacyProjectSuppressed, legacyDraftInstance, legacyDraftSourceInstance, legacyProjectFile, readLegacyProjectSnapshot, readLegacyProjectSnapshotSync, removedFromLibraryMarkerPath, toWorkspaceRecord } from "./legacyProjectSnapshot";
 
 export { hasEverHadManifest, isLegacyProjectSuppressed, legacyProjectFile } from "./legacyProjectSnapshot";
 
@@ -72,10 +73,10 @@ function readLegacyProjectSummary(rootPath: string): Omit<WorkspaceProjectRecord
 }
 
 /** 旧稿变成清单只有这一处。锁内判断：等锁时别的写者可能已经放好了清单。备份和正本同一次事务落盘，从此单丢一份也认得出升级过。 */
-function applyLegacyMigration(rootPath: string, context: WorkspaceManifestMutationContext, projectId?: string): WorkspaceProjectRecordV2 | null {
+function applyLegacyMigration(rootPath: string, context: WorkspaceManifestMutationContext, proof: Omit<LegacyDraftProof, "sourcePath" | "contentHash">, projectId?: string): WorkspaceProjectRecordV2 | null {
   if (context.current) return context.current;
   if (hasEverHadManifest(context.canonicalRootPath)) return null;
-  const raw = context.readProjectJsonWithEmbeddedMediaSlimming(legacyProjectFile(context.canonicalRootPath));
+  const raw = context.readLegacyDraft(legacyProjectFile(context.canonicalRootPath), proof);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   // 先认登记里的编号，再准许发布暂存的旧稿和内嵌媒体。
   if (projectId !== undefined && (!("id" in raw) || raw.id !== projectId)) throw new Error("project_binding_stale");
@@ -101,15 +102,17 @@ export function migrateLegacyProjectFolder(rootPath: string, target?: LegacyOpen
   if (!hasDraftToMigrate(rootPath, !!target)) return null;
   const draft = target && readLegacyProjectSnapshotSync(rootPath, target.projectId);
   if (target && !draft) return null;
+  const expected = draft?.nativeDirectoryInstance ?? legacyDraftInstance(rootPath);
   const verifyDraft = () => {
-    if (target && (!draft || legacyDraftInstance(rootPath) !== draft.nativeDirectoryInstance
-      || listRegisteredWorkspaceRoots(target.settingsRoot).get(target.projectId) !== rootPath
-      || readWorkspaceSyncBaseline(target.settingsRoot, target.projectId, rootPath, "registered") !== null)) throw new Error("project_binding_stale");
+    if (!expected || legacyDraftSourceInstance(rootPath) !== expected
+      || (target && (listRegisteredWorkspaceRoots(target.settingsRoot).get(target.projectId) !== rootPath
+        || readWorkspaceSyncBaseline(target.settingsRoot, target.projectId, rootPath, "registered") !== null))) throw new Error("project_binding_stale");
   };
   try {
     const migrated = withWorkspaceManifestMutationSync(rootPath, (context) => {
+      if (target && hasEverHadManifest(context.canonicalRootPath)) throw new Error("project_binding_stale");
       if (target) verifyDraft();
-      const record = applyLegacyMigration(rootPath, context, target?.projectId);
+      const record = applyLegacyMigration(rootPath, context, { verifySource: verifyDraft }, target?.projectId);
       if (!record || context.current) return { record };
       ensureWorkspaceFolders(context.canonicalRootPath);
       if (target) verifyDraft();
@@ -136,13 +139,16 @@ export async function migrateLegacyProjectFolderAsync(rootPath: string, target?:
   if (target && (!draft || await readWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, rootPath) !== null)) return null;
   const expected = rename?.expectedInstance ?? draft?.nativeDirectoryInstance ?? legacyDraftInstance(rootPath);
   const verifyDraft = () => {
-    if (legacyDraftInstance(rootPath) !== expected || (target?.instance && nativeDirectoryInstance(rootPath) !== target.instance)) {
+    if (!expected || legacyDraftSourceInstance(rootPath) !== expected || (target?.instance && nativeDirectoryInstance(rootPath) !== target.instance)) {
       throw new Error("project_binding_stale");
     }
   };
-  const beforeCommit = async () => {
+  const verifyRegistration = async () => {
     if (target && (await findRegisteredWorkspaceRootAsync(target.settingsRoot, target.projectId, target.instance) !== rootPath
       || await readWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, rootPath) !== null)) throw new Error("project_binding_stale");
+  };
+  const beforeCommit = async () => {
+    await verifyRegistration();
     verifyDraft();
     // 此时还没有发布任何文件，包括迁入的媒体。
     await ensureWorkspaceFoldersAsync(rootPath);
@@ -150,8 +156,9 @@ export async function migrateLegacyProjectFolderAsync(rootPath: string, target?:
   };
   if (target) verifyDraft();
   const migrated = await withWorkspaceManifestStagedMutation(rootPath, (context) => {
-    if (target || !context.current) verifyDraft();
-    const record = applyLegacyMigration(rootPath, context, target?.projectId);
+    if (target && hasEverHadManifest(context.canonicalRootPath)) throw new Error("project_binding_stale");
+    if (target) verifyDraft();
+    const record = applyLegacyMigration(rootPath, context, { verifySource: verifyDraft, verifyRegistration }, target?.projectId);
     if (!record || context.current) return { record };
     if (!target) ensureWorkspaceFolders(context.canonicalRootPath);
     const nativeInstance = nativeDirectoryInstance(rootPath);

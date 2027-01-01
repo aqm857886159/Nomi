@@ -15,7 +15,7 @@ import { desktopT } from "../desktopStrings";
 import { deleteProject, listProjects } from "../projects/repository";
 import { resetLegacyDiscoveryGuard } from "./legacyProjectMigration";
 import { registerOnboardingDemoAssetSourceDir } from "../onboarding/demoAssetSource";
-import { legacyProjectFile, removedFromLibraryMarkerPath } from "./legacyProjectSnapshot";
+import { legacyDraftInstance, legacyProjectFile, removedFromLibraryMarkerPath } from "./legacyProjectSnapshot";
 import { createWorkspacePicker } from "./workspaceIpc";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
 import { workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
@@ -253,6 +253,46 @@ describe("老工程本身选得进来", () => {
     return draft;
   };
 
+  it("整个旧项目目录通过链接登记过，查路径不写盘，第一次打开才迁移目标目录", async () => {
+    const actual = path.join(base, "original");
+    const alias = path.join(base, "linked-project");
+    const draft = await rootDraft(actual);
+    const before = fingerprint(actual);
+    fs.symlinkSync(actual, alias, "junction");
+    register(alias, draft.id, draft.name);
+    expect(resolveWorkspaceProjectDir(draft.id, deps)).toBe(alias);
+    expect(fingerprint(actual)).toEqual(before);
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toMatchObject({ id: draft.id, payload: draft.payload });
+    for (const file of [workspaceProjectFile(actual), workspaceProjectBackupFile(actual)]) {
+      expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ id: draft.id, payload: draft.payload });
+    }
+    expect(fs.lstatSync(alias).isSymbolicLink()).toBe(true);
+  });
+
+  it("整目录链接重定向，即便两个目录指向同一份旧稿文件也要认出换了目标", async () => {
+    const [first, second, alias] = ["first", "second", "alias"].map(name => path.join(base, name));
+    await rootDraft(first);
+    fs.mkdirSync(second);
+    fs.linkSync(legacyProjectFile(first), legacyProjectFile(second));
+    fs.symlinkSync(first, alias, "junction");
+    const original = legacyDraftInstance(alias);
+    expect(original).toBeDefined();
+    fs.unlinkSync(alias);
+    fs.symlinkSync(second, alias, "junction");
+    expect(legacyDraftInstance(alias)).not.toBe(original);
+  });
+
+  it.skipIf(process.platform === "win32")("只链接旧稿文件时拒绝通过旧稿文件链接读取目录外内容", async () => {
+    const [outside, folder] = ["outside", "folder"].map(name => path.join(base, name));
+    const draft = await rootDraft(outside);
+    fs.mkdirSync(folder);
+    fs.symlinkSync(legacyProjectFile(outside), legacyProjectFile(folder), "file");
+    register(folder, draft.id, draft.name);
+    expect(resolveWorkspaceProjectDir(draft.id, deps)).toBeNull();
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toBeNull();
+    expect(fs.existsSync(workspaceProjectFile(folder))).toBe(false);
+  });
+
   it("没打开过的根目录旧稿只解除登记、留下 marker，重启不回来，手选后直到打开才迁移", async () => {
     const folder = path.join(deps.defaultProjectsRoot, "draft");
     const draft = await rootDraft(folder);
@@ -293,6 +333,38 @@ describe("老工程本身选得进来", () => {
     expect(readWorkspaceProject(draft.id, deps)).toBeNull();
     await expect(readWorkspaceProjectAsync(draft.id, deps)).resolves.toBeNull();
     expect(fingerprint(folder)).toEqual(before);
+  });
+
+  /** 模拟旧客户端/同步盘，不借本次 Nomi 清单锁送达另一份真实文件。 */
+  const deliver = (files: [string, string][]) => {
+    const child = spawnSync(process.execPath, ["-e", "const fs=require('node:fs'); for(const [file, bytes] of JSON.parse(process.argv[1])) fs.writeFileSync(file, bytes);", JSON.stringify(files)], { encoding: "utf8" });
+    expect(child.status, child.stderr).toBe(0);
+  };
+
+  it("首次打开旧稿迁入媒体时外部送达同编号新稿，不能写旧主备或确认基线", async () => {
+    const folder = path.join(base, "draft-race");
+    const draft = { ...await rootDraft(folder), revision: 2, payload: { cut: 1, image: "data:image/png;base64,aGVsbG8=" } };
+    await overwrite(folder, legacyProjectFile, JSON.stringify(draft));
+    await add(folder);
+    const newer = JSON.stringify({ ...draft, revision: 3, payload: { cut: 2 } });
+    const openFile = fs.promises.open.bind(fs.promises);
+    let delivered = false;
+    const hook = vi.spyOn(fs.promises, "open").mockImplementation(async (...args) => {
+      if (!delivered && String(args[0]).startsWith(path.join(folder, "assets") + path.sep)) {
+        expect(fs.existsSync(workspaceProjectFile(folder))).toBe(false);
+        delivered = true;
+        deliver([[legacyProjectFile(folder), newer]]);
+      }
+      return openFile(...args);
+    });
+    const opened = readWorkspaceProjectAsync(draft.id, deps);
+    const outcome = await opened.then(record => ({ record }), error => ({ error })).finally(() => hook.mockRestore());
+    expect(delivered).toBe(true);
+    expect(fs.readFileSync(legacyProjectFile(folder), "utf8")).toBe(newer);
+    expect(outcome).toMatchObject({ error: expect.objectContaining({ message: "project_binding_stale" }) });
+    expect(fs.existsSync(workspaceProjectFile(folder))).toBe(false);
+    expect(fs.existsSync(workspaceProjectBackupFile(folder))).toBe(false);
+    expect(fs.existsSync(path.join(deps.settingsRoot, "workspace-sync-baseline.json"))).toBe(false);
   });
 
   it("加进来时一个字节不动，点开以后才补上备份和身份", async () => {

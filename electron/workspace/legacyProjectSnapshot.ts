@@ -61,12 +61,19 @@ export function toWorkspaceRecord(rootPath: string, raw: LegacyProjectRecord): W
   });
 }
 
-/** 尚无 .nomi 时，用项目目录和这份旧稿认定卡片。取迁移锁会创建 .nomi，不能用目录修改时间。 */
-export function legacyDraftInstance(rootPath: string): string | undefined {
-  const root = lstatIfPresent(rootPath);
+/** 迁移期间只认目录实体与源稿，不受本次刚发布备份的影响。 */
+export function legacyDraftSourceInstance(rootPath: string): string | undefined {
+  // 旧登记可指向整目录链接。用目标目录的身份识别改指，目录里的旧稿仍须是普通文件。
+  // 同步目录查询和清单替换前的同步身份核验共用这份 stat，不读取正文。
+  const root = fs.statSync(rootPath, { bigint: true, throwIfNoEntry: false });
   const draft = lstatIfPresent(legacyProjectFile(rootPath));
-  if (!root?.isDirectory() || !draft?.isFile() || hasEverHadManifest(rootPath)) return;
+  if (!root?.isDirectory() || !draft?.isFile()) return;
   return crypto.createHash("sha256").update([root.dev, root.ino, root.birthtimeNs, workspaceFileStamp(draft)].join(":")).digest("hex");
+}
+
+/** 还未出现新版清单时，才用根目录旧稿认定卡片。 */
+export function legacyDraftInstance(rootPath: string): string | undefined {
+  return hasEverHadManifest(rootPath) ? undefined : legacyDraftSourceInstance(rootPath);
 }
 
 function legacySnapshot(rootPath: string, raw: unknown, instance: string, projectId?: string) {

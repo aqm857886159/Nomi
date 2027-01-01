@@ -54,7 +54,7 @@ export type WorkspaceManifestMutationContext = {
   currentRaw: Readonly<Record<string, unknown>> | null;
   currentBackup: WorkspaceProjectRecordV2 | null;
   currentBackupRaw: Readonly<Record<string, unknown>> | null;
-  readProjectJsonWithEmbeddedMediaSlimming: (filePath: string) => unknown | null;
+  readLegacyDraft: WorkspaceManifestTransaction["readLegacyDraft"];
   replaceBackup: (record: WorkspaceProjectRecordV2 | Record<string, unknown>) => WorkspaceProjectRecordV2;
   replace: (next: WorkspaceProjectRecordV2 | Record<string, unknown>, images?: PreparedImages) => WorkspaceProjectRecordV2;
   manifestContentHash: () => string | null;
@@ -258,13 +258,6 @@ function identityState(record: WorkspaceProjectRecordV2 | null): ManifestIdentit
   return manifestIdentity(record as Record<string, unknown> | null).state;
 }
 
-function readProjectJsonInTransaction(transaction: WorkspaceManifestTransaction, filePath: string): unknown | null {
-  const raw = transaction.readJson(filePath);
-  if (raw === null) return null;
-  const localized = localizeEmbeddedMediaUrls(transaction.canonicalRootPath, raw, transaction);
-  return localized.changed ? transaction.replaceJson(filePath, localized.value) : raw;
-}
-
 function readStoredState(
   transaction: WorkspaceManifestTransaction,
   filePath: string,
@@ -376,8 +369,10 @@ function createMutationContext(
     currentRaw: mainRawBaseline,
     currentBackup: frozenBackup,
     currentBackupRaw: backupRawBaseline,
-    readProjectJsonWithEmbeddedMediaSlimming(filePath) {
-      return readProjectJsonInTransaction(transaction, filePath);
+    readLegacyDraft(filePath, proof) {
+      const raw = transaction.readLegacyDraft(filePath, proof);
+      // 只给新主备本地化内容，不回写根目录的旧稿。
+      return raw === null ? null : localizeEmbeddedMediaUrls(transaction.canonicalRootPath, raw, transaction).value;
     },
     replaceBackup(record) {
       if (backupReplaced) throw new Error("Workspace manifest transaction may replace the backup only once");
