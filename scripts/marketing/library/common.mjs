@@ -98,7 +98,7 @@ export function renderJump(anchors, label) {
 }
 
 /** 每一页的开头：面包屑、一句大标题、一句小字、按钮、分组跳转。`media` 给了就放右半边（左边一句话，右边就是这句话的样子）。 */
-export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = [], actions = [], chips = [], crumbs, locale, media = '', attrs = '' }) {
+export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = [], actions = [], chips = [], crumbs, locale, media = '', attrs = '', after = '' }) {
   const actionRow = actions.length
     ? `<div class="actions">${actions.map((action) => `<a class="button${action.primary ? ' primary' : ''}"${action.download ? ' data-download-nomi' : ''} href="${escapeAttr(action.download ? action.href : localizedPath(locale, action.href))}">${escapeText(action.label)}</a>`).join('')}</div>`
     : ''
@@ -114,15 +114,15 @@ export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = []
   const jump = anchors.length ? renderJump(anchors, crumbs?.at(-1)?.name ?? titleLead) : ''
   return `<section class="page-hero">
   <div class="wrap">
-    ${[crumbs ? renderBreadcrumbs(crumbs, locale) : '', media ? `<div class="pair"><div>${copy}</div>${media}</div>` : copy, jump].filter(Boolean).join('\n    ')}
+    ${[crumbs ? renderBreadcrumbs(crumbs, locale) : '', media ? `<div class="pair"><div>${copy}</div>${media}</div>` : copy, jump, after].filter(Boolean).join('\n    ')}
   </div>
 </section>`
 }
 
 /** 一张卡：有真画面放画面，没有就只有字。`href` 为空时整张不可点（例如还没写介绍的模型）。 */
-export function renderCard({ id, title, body, chips = [], media, href, meta, locale, className = '' }) {
+export function renderCard({ id, title, body, chips = [], media, href, meta, locale, className = '', kind, find }) {
   const tag = href ? 'a' : 'article'
-  const attrs = `${id ? ` id="${escapeAttr(id)}"` : ''}${href ? ` href="${escapeAttr(localizedPath(locale, href))}"` : ''}`
+  const attrs = `${id ? ` id="${escapeAttr(id)}"` : ''}${kind ? ` data-kind="${escapeAttr(kind)}"` : ''}${find ? ` data-find="${escapeAttr(find)}"` : ''}${href ? ` href="${escapeAttr(localizedPath(locale, href))}"` : ''}`
   const text = [
     `<h3>${escapeText(title)}</h3>`,
     body ? `<p class="card-text">${escapeText(body)}</p>` : '',

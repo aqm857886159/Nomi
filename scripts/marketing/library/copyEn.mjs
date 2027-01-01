@@ -35,6 +35,7 @@ export const english = {
     sections: { video: 'Video models', image: 'Image models', audio: 'Audio & music models' },
     vendorsLabel: 'Via',
     compareCta: 'Compare video and image models',
+    finder: { search: 'Model, maker, task or 15s', label: 'Filter by type', all: 'All', empty: 'No model matches. Try another word.', showAll: 'Show all' },
   },
   model: {
     metaTitle: (label) => `${label}: what it can do and how to prompt it | Nomi`,

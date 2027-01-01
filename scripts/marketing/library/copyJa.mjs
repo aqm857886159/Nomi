@@ -32,6 +32,7 @@ export const japanese = {
     lede: 'モデルの詳細と比較表は英語です。',
     sections: { video: '動画モデル', image: '画像モデル', audio: '音声・音楽モデル' },
     vendorsLabel: '接続先', compareCta: '動画・画像モデルを比較（英語）',
+    finder: { search: 'モデル名・メーカー・用途・15秒', label: '種類で絞り込む', all: 'すべて', empty: '該当するモデルがありません。別の言葉で試してください。', showAll: 'すべて表示' },
     headlines: {
       'gpt-image-2': '画像の生成と編集をひとつに。背景透過や4Kまでの出力に対応します。',
       'kling-3-0': '複数カットの構成や被写体の参照、映像と音声の同時生成に対応。ネイティブ4Kで出力できます。',

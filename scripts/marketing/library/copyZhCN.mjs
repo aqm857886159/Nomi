@@ -37,6 +37,7 @@ export const zhCN = {
     sections: { video: '视频模型', image: '图片模型', audio: '音频与音乐模型' },
     vendorsLabel: '可接',
     compareCta: '对比视频和图片模型',
+    finder: { search: '型号、厂商、用途，或 15秒', label: '按类型筛选', all: '全部', empty: '没有对得上的模型。换个词试试。', showAll: '显示全部' },
   },
   model: {
     metaTitle: (label) => `${label} 能做什么、怎么写提示词｜Nomi 模型库`,

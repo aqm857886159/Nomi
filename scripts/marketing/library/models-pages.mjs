@@ -9,10 +9,12 @@ import {
   MODEL_PRICE_CHECKED,
 } from '../prices.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
-import { escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
+import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { compareEntry, lessonEntry } from '../watch-pages.mjs'
 import { resolveModelEvaluations } from './benchmarks.mjs'
 import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderCardGrid, renderDownloadBand, renderJump, renderLibraryHero } from './common.mjs'
+import { FINDER_JS, renderFinder, renderFinderEmpty } from './finder.mjs'
+import { MODEL_COVERS } from './model-covers.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { renderMarkdown } from './markdown.mjs'
@@ -146,19 +148,39 @@ export function specRows(model, locale) {
   return out
 }
 
+/** 这个模型任一接入能出的每一个整秒数：搜「15秒」要能搜到 4–15 秒的那些。 */
+function secondsOf(model) {
+  const facts = model.facts
+  const out = new Set(Object.values(facts.fixedDurationByVendor ?? {}).map(Number))
+  for (const duration of [facts.durationSeconds, ...Object.values(facts.durationByVendor ?? {})]) {
+    if (!duration) continue
+    for (const option of duration.options ?? []) out.add(Number(option))
+    if (duration.min != null && duration.max != null) for (let second = Math.ceil(duration.min); second <= duration.max; second += 1) out.add(second)
+  }
+  return [...out].filter(Number.isFinite).sort((left, right) => left - right)
+}
+
 function modelCard(model, locale, detailLocale) {
   const copy = copyFor(locale)
   const editorial = modelEditorial(model.slug, detailLocale)
   const facts = model.facts
   const duration = formatDurationRangeText(model, locale)
   const summary = [duration, resolutionsOf(model).at(-1), facts.audio ? copy.model.audioShort : null].filter(Boolean).join(' · ')
+  const title = editorial?.name ?? model.label
+  const vendorNames = apiVendors(model, locale).map((vendor) => vendor.name)
+  const unit = locale === 'en' ? 's' : '秒'
+  const art = MODEL_COVERS[model.slug]
   return {
-    title: editorial?.name ?? model.label,
+    title,
+    media: art ? { src: art.src, alt: art.alt[locale] } : null,
+    kind: model.kind,
+    find: [title, model.label, editorial?.maker, ...vendorNames, ...intentLabels(model, locale), copy.models.sections[model.kind], summary, ...secondsOf(model).map((second) => `${second}${unit}`)]
+      .filter(Boolean).join(' ').toLowerCase(),
     // 日文详情暂时指向英文，列表保留唯一的日文简介。
     body: locale === 'ja' ? copy.models.headlines[model.slug] : editorial?.maker ?? null,
     chips: intentLabels(model, locale),
     // A provider name is one label. Wrap between providers, never inside a name.
-    meta: [summary, `${copy.models.vendorsLabel} ${apiVendors(model, locale).map((vendor) => vendor.name.replaceAll(' ', '\u00a0')).join(' · ')}`].filter(Boolean).join('\n'),
+    meta: [summary, `${copy.models.vendorsLabel} ${vendorNames.map((name) => name.replaceAll(' ', '\u00a0')).join(' · ')}`].filter(Boolean).join('\n'),
     href: editorial ? libraryPaths.model(model.slug) : null,
     locale,
   }
@@ -173,25 +195,29 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const count = (kind) => byKind.find((group) => group.kind === kind)?.items.length ?? 0
   const path = localizedPath(locale, libraryPaths.models)
   const crumbs = [{ name: copy.crumbHome, path: '/' }, { name: copy.models.name, path: libraryPaths.models }]
-  const sections = byKind.map(({ kind, items }) => `<section class="block" id="${kind}" aria-labelledby="${kind}-title">
-  <div class="wrap">
-    <div class="section-head"><h2 id="${kind}-title">${escapeText(copy.models.sections[kind])}</h2></div>
-    ${renderCardGrid(items.map((model) => modelCard(model, locale, detailLocale)))}
-  </div>
-</section>`).join('\n')
+  const finder = copy.models.finder
+  const picks = [{ id: '', label: finder.all, count: models.length }, ...byKind.map(({ kind, items }) => ({ id: kind, label: copy.models.sections[kind], count: items.length }))]
   const main = [
     renderLibraryHero({
       titleLead: copy.models.titleLead(models.length),
       titleEmphasis: copy.models.titleEmphasis,
       lede: copy.models.lede,
-      anchors: byKind.map(({ kind, items }) => ({ id: kind, label: copy.models.sections[kind], count: items.length })),
       actions: [
         { label: copy.models.compareCta, href: libraryPaths.compare },
       ],
       crumbs,
       locale,
+      after: `<form class="finder" data-finder role="search">
+      ${renderFinder({ search: finder.search, picks, picksLabel: finder.label, anchors: true })}
+    </form>`,
     }),
-    sections,
+    // 一条清单不分节：有画面的排最前一行，其余按视频、图片、音频的顺序。
+    `<section class="block finder-results" aria-label="${escapeAttr(copy.models.name)}">
+  <div class="wrap">
+    ${renderCardGrid(byKind.flatMap(({ items }) => items).map((model) => modelCard(model, locale, detailLocale)))}
+    ${renderFinderEmpty(finder)}
+  </div>
+</section>`,
     renderDownloadBand(locale),
   ].join('\n')
   const itemList = {
@@ -215,7 +241,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
     breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
     graph: [itemList],
   }, runtimeFacts)
-  return renderDocument({ locale, pageKey: 'models', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.models) })
+  return renderDocument({ locale, pageKey: 'models', runtimeFacts, metadata, css: libraryCss(), main, alternateHref: localizedPath(otherLocale(locale), libraryPaths.models), extraScripts: [FINDER_JS] })
 }
 
 export function renderModelDetail(locale, runtimeFacts, data, model, options = {}) {
