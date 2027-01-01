@@ -21,6 +21,7 @@ import {
 } from '../popover/NomiBrowserAssetPopover'
 import { subscribeBrowserAssetsImportToCanvas } from './globalAssetPopoverEvents'
 import type { FloatingWindowBoundsRect } from '../window/useResizableFloatingWindow'
+import { isShortcutTextTarget } from '../../../design/textEntry'
 
 const CAPTURE_FLYOUT_TARGET_WIDTH = 96
 
@@ -385,7 +386,7 @@ export function BrowserAssetOverlayApp(): JSX.Element {
       if (event.key.toLowerCase() !== 'c') return
       if (!event.ctrlKey && !event.metaKey) return
       const target = event.target as HTMLElement | null
-      if (target?.closest('input,textarea,select,[contenteditable="true"]')) return
+      if (isShortcutTextTarget(target)) return
       event.preventDefault()
       event.stopPropagation()
       browserBridge.captureResource?.({ viewId })

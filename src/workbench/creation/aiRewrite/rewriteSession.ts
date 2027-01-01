@@ -11,6 +11,7 @@ import { promptTextBetween, replacePromptRange } from '../../assets/promptTransl
 import { parsePromptSegments, type PromptReference } from '../../assets/promptMentions'
 import { rangeText, readRange, replaceWithBlocks } from '../../common/richTextContent'
 import { diffRewrite } from './rewriteDiff'
+import { isImeComposing } from '../../../design/textEntry'
 
 /**
  * 「选中文字 → AI 编辑 → 就地出结果」在文稿和提示词里的**唯一状态与落地点**。
@@ -438,7 +439,7 @@ export function createRewritePlugin(): Plugin<RewritePluginState> {
       },
       handleKeyDown(view, event) {
         const session = getRewriteSession(view.state)
-        if (!session || event.isComposing || event.keyCode === 229 || view.composing) return false
+        if (!session || isImeComposing(event) || view.composing) return false
         if (event.key === 'Escape') {
           if (session.promptIntent) event.stopPropagation()
           view.dispatch(closeRewriteTransaction(view.state))

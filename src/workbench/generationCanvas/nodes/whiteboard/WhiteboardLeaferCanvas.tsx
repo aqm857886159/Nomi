@@ -49,6 +49,7 @@ import { useWhiteboardSelectionActions } from './useWhiteboardSelectionActions'
 import { useWhiteboardSceneReady } from './whiteboardSceneRender'
 import { useWhiteboardSceneSync } from './useWhiteboardSceneSync'
 import { canDrawOnLayer } from './whiteboardStateOps'
+import { isShortcutTextTarget } from '../../../../design/textEntry'
 
 export type { CanvasObjectTarget, CanvasStroke } from './whiteboardCanvasTypes'
 
@@ -636,7 +637,7 @@ export const LeaferCanvas = forwardRef<LeaferCanvasHandle, LeaferCanvasProps>(fu
         className="relative h-full w-full"
         onContextMenu={showContextMenu}
         onPointerDownCapture={(event) => {
-          if (!(event.target instanceof HTMLElement && event.target.closest('button,input,textarea,[contenteditable=true]'))) stageRef.current?.focus({ preventScroll: true })
+          if (!isShortcutTextTarget(event.target) && !(event.target instanceof HTMLElement && event.target.closest('button'))) stageRef.current?.focus({ preventScroll: true })
           handleStagePointerDownCapture(event)
         }}
         onPointerMoveCapture={handleStagePointerMoveCapture}
