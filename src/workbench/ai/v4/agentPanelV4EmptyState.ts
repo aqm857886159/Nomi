@@ -122,16 +122,16 @@ export const NEXT_STEPS = {
   write: { needs: 'document.write', say: 'agentPanelV4.nextWrite', ask: 'agentPanelV4.nextWriteAsk' },
   finish: { needs: 'canvas.write', say: 'agentPanelV4.nextFinish', ask: 'agentPanelV4.nextFinishAsk' },
   // 「直接生成」档下发出去就开跑，字说的是拍，不是配。
-  shoot: { needs: 'canvas.write', say: 'agentPanelV4.nextShoot', ask: 'agentPanelV4.nextShootAsk' },
+  shootAll: { needs: 'canvas.write', say: 'agentPanelV4.nextShootAll', ask: 'agentPanelV4.nextShootAsk' },
+  shootRest: { needs: 'canvas.write', say: 'agentPanelV4.nextShootRest', ask: 'agentPanelV4.nextShootAsk' },
   flow: { needs: 'canvas.read', say: 'agentPanelV4.nextFlow', ask: 'agentPanelV4.nextFlowAsk' },
-  export: { needs: 'export.write', say: 'agentPanelV4.nextExport', ask: 'agentPanelV4.nextExportAsk' },
 } as const satisfies Record<string, { needs: string; say: TranslationKey; ask: TranslationKey }>
 
 export type NextStep = 'write' | 'split' | 'finish' | 'cut' | 'watch'
 
 /**
  * 现在该做哪一步。还没有镜头：写了稿就拆镜头，只放了图就写稿。有镜头：差的先配好，拍完没排上就剪成一条，排上了就看片。
- * 「看看接得上吗」「导出」是剪和看片底下那行灰字，不单独算一步。
+ * 「看看接得上吗」是剪底下那行灰字，不单独算一步；导出在预览页右上，卡上不再放。
  */
 export function nextStep(shots: readonly ShotCell[], materials: Readonly<{ images: number; script: boolean }>): NextStep | null {
   if (shots.length === 0) return materials.script ? 'split' : materials.images > 0 ? 'write' : null

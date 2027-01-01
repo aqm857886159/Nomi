@@ -110,10 +110,11 @@ export function useNextStepCard(input: Readonly<{
 
   const { shots, storyboard } = glance
   const done = shots.filter((shot) => shot.done)
-  const sentence = (kind: 'flow' | 'export' | 'finish'): string => {
+  // 直接生成档说的是拍：一镜都没拍过说「拍出来」，拍过几镜说「把还差的拍完」。
+  const finish = NEXT_STEPS[!directSpend ? 'finish' : done.length ? 'shootRest' : 'shootAll']
+  const sentence = (kind: 'flow' | 'finish'): string => {
     const missing = shots.filter((shot) => !shot.done)
     // 差得不多就一镜一镜点名；多了、或者有认不出号的，只说几镜。
-    const finish = NEXT_STEPS[directSpend ? 'shoot' : 'finish']
     const ask = kind !== 'finish' ? t(NEXT_STEPS[kind].ask, { count: done.length })
       : missing.length <= 6 && missing.every((shot) => shot.number)
         ? t(finish.ask, { count: missing.length, numbers: missing.map((shot) => shot.number).join(t('agentPanelV4.listSeparator')) })
@@ -121,7 +122,7 @@ export function useNextStepCard(input: Readonly<{
     return storyboard ? t('agentPanelV4.nextInStoryboard', { storyboard, sentence: ask }) : ask
   }
   const canTalk = hasTextModel !== false
-  const gray = (kind: 'flow' | 'export'): Pick<NextStepCardProps, 'secondary'> => (canTalk
+  const gray = (kind: 'flow'): Pick<NextStepCardProps, 'secondary'> => (canTalk
     ? { secondary: { label: t(NEXT_STEPS[kind].say), onClick: () => run(() => sendSentence(sentence(kind), [])) } } : {})
   const shotThumb = (shot: ShotCell): NextStepThumb => ({ image: shot.image, ...(shot.number ? { label: shot.number } : {}) })
 
@@ -143,7 +144,7 @@ export function useNextStepCard(input: Readonly<{
     finish: () => (!canTalk ? null : {
       step: 'finish',
       primary: {
-        label: actionWithPrice(t(NEXT_STEPS[directSpend ? 'shoot' : 'finish'].say, { count: shots.length - done.length }), finishPrice),
+        label: actionWithPrice(t(finish.say, { count: shots.length - done.length }), finishPrice),
         onClick: () => run(() => sendSentence(sentence('finish'), [])),
       },
     }),
@@ -159,7 +160,6 @@ export function useNextStepCard(input: Readonly<{
       head: t('agentPanelV4.nextWatchHead', { count: shots.length, seconds: glance.seconds }),
       cover: { image: shots.find((shot) => shot.image)?.image ?? null, duration: clock(glance.seconds) },
       primary: { label: t('agentPanelV4.nextWatch'), onClick: () => run(watch) },
-      ...gray('export'),
     }),
   }
   const card = cards[step]()

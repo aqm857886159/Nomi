@@ -13,6 +13,7 @@ import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import type { TelemetrySettingsView } from '../../../../electron/shared/contracts/telemetry'
 import { DesignButton, DesignCheckbox } from '../../../design'
 import { logRendererWarn } from '../../../desktop/rendererLog'
+import { cn } from '../../../utils/cn'
 import {
   hasReachedFirstConsentMilestone,
   ONBOARDING_STATE_SYNC_EVENT,
@@ -42,6 +43,18 @@ export function V4ConsentCard({
   const [includeConversations, setIncludeConversations] = React.useState(false)
   const [dismissed, setDismissed] = React.useState(false)
   const disclosedRef = React.useRef(false)
+  // 要么整张露出来，要么整块不露（开场页下面放着下一步卡时，只剩一截边框）。没露全就还不算告知过。
+  const [card, setCard] = React.useState<HTMLDivElement | null>(null)
+  const [whole, setWhole] = React.useState(() => Boolean(force) || typeof IntersectionObserver === 'undefined')
+  React.useEffect(() => {
+    if (!card || force || typeof IntersectionObserver === 'undefined') return undefined
+    const watcher = new IntersectionObserver(
+      (entries) => setWhole((entries.at(-1)?.intersectionRatio ?? 0) >= 0.98),
+      { threshold: [0, 0.98, 1] },
+    )
+    watcher.observe(card)
+    return () => watcher.disconnect()
+  }, [card, force])
 
   React.useEffect(() => {
     if (force) return undefined
@@ -74,14 +87,14 @@ export function V4ConsentCard({
 
   // 告知卡真正渲出来给用户看之后，才解锁本机排队的上报门（仅对默认开启地区会放行；opt-in 仍保持 enabled=false）。
   React.useEffect(() => {
-    if (force || !mode || !settings || settings.disclosedAt || disclosedRef.current) return undefined
+    if (force || !whole || !mode || !settings || settings.disclosedAt || disclosedRef.current) return undefined
     disclosedRef.current = true
     void markTelemetryDisclosedInStore().catch((error: unknown) => {
       void error
       disclosedRef.current = false
     })
     return undefined
-  }, [force, mode, settings])
+  }, [force, mode, settings, whole])
 
   const answer = async (accepted: boolean): Promise<void> => {
     const activeMode = mode
@@ -127,9 +140,10 @@ export function V4ConsentCard({
 
   return (
     <div
+      ref={setCard}
       data-v4-block="consent"
       data-v4-consent-mode={mode}
-      className="mt-3 flex flex-col gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 text-left"
+      className={cn('mt-3 flex flex-col gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 text-left', !whole && 'invisible')}
     >
       <p className="text-body-sm font-semibold text-nomi-ink">{title}</p>
 

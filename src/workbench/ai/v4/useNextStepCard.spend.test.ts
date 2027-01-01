@@ -63,7 +63,7 @@ describe('下一步卡 · 直接生成档', () => {
     }] } } as never)
     const card = mount(vi.fn(async () => true))
     expect(card()?.busy).toBe(true)
-    await vi.waitFor(() => expect(card()?.primary.label).toMatch(/拍完 · 约 9 积分/))
+    await vi.waitFor(() => expect(card()?.primary.label).toMatch(/拍出来 · 约 9 积分/))
     expect(card()?.busy).toBe(false)
   })
 
