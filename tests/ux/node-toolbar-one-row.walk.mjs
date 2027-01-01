@@ -1,16 +1,17 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 图片/视频节点浮条一行放下走查（用户 10-03 拍板）：选中图片/视频/锚卡，断言浮条只有一行，
-// 浮条里的次序（交给助手在最前，原动作从生成视频开始，全屏和下载做伴），并展开 更多效果▾ 改图▾ 宫格▾ 抽帧▾ 截图。零额度：本地 SVG/mp4 夹具。
+// 浮条从生成视频开始，全屏和下载做伴。选卡后从顶栏展开助手，选区和输入焦点应已就绪。零额度：本地 SVG/mp4 夹具。
 // 用法：pnpm run build && NOMI_WALK_LOCALE=zh|en node tests/ux/node-toolbar-one-row.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { screenshotSettled, expectVisible, clickOrFail, expectCount, expect } from './_assert.mjs'
-import { readProject } from './agent-runtime-walk-support.mjs'
+import { screenshotSettled, expectVisible, clickOrFail, expect } from './_assert.mjs'
+import { COMPOSER, expectComposerFocused, readProject } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { canvasFitViewButton } from './_shell.mjs'
+import { AGENT_PANEL, NOMI_ENTRY_COLLAPSED, canvasFitViewButton, collapseAgentPanel } from './_shell.mjs'
+import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
@@ -56,10 +57,12 @@ fs.writeFileSync(path.join(projectRoot, 'project.json'), JSON.stringify(project)
 fs.writeFileSync(path.join(projectRoot, '.nomi', 'project.json'), JSON.stringify(project))
 
 const LOCALE = process.env.NOMI_WALK_LOCALE === 'en' ? 'en' : 'zh'
-const L = LOCALE === 'en'
-  ? { img: 'Image actions', vid: 'Video actions', first: 'First frame', last: 'Last frame' }
-  : { img: '图片操作', vid: '视频操作', first: '首帧', last: '尾帧' }
-const { app, win } = await launchNomiApp({
+const text = (key) => uiText(LOCALE === 'en' ? 'en' : 'zh-CN', key)
+const L = {
+  img: text('generationCommon.imageToolbar.aria'), vid: text('generationCommon.videoToolbar.aria'),
+  first: text('generationCommon.videoToolbar.firstFrame'), last: text('generationCommon.videoToolbar.lastFrame'),
+}
+const { app, win: library } = await launchNomiApp({
   name: 'node-toolbar-one-row',
   userDataDir: settingsDir,
   settingsDir,
@@ -67,7 +70,7 @@ const { app, win } = await launchNomiApp({
   settleMs: 2000,
   initialLocalStorage: { 'nomi:locale:v1': LOCALE === 'en' ? 'en' : 'zh-CN', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen', 'nomi-onboarding-checklist:v1': 'seen' },
 })
-let bar
+let win, bar
 async function select(id, label) {
   const node = win.locator(`[data-node-id="${id}"]`)
   await node.click()
@@ -79,7 +82,6 @@ async function select(id, label) {
     return { rows: tops.size, labels: btns.map((b) => (b.getAttribute('aria-label') || b.textContent || '').trim()), width: Math.round(el.getBoundingClientRect().width), vw: innerWidth }
   })
 }
-const text = (key) => uiText(LOCALE === 'en' ? 'en' : 'zh-CN', key)
 /** 全屏和下载挨着。 */
 function assertFullscreenBesideDownload(order, fullscreen, download, where) {
   const fullscreenAt = order.indexOf(fullscreen)
@@ -112,22 +114,34 @@ async function extractAndCheck(which) {
   return card.id
 }
 try {
-  await win.getByText('工具栏梳理回归').first().hover()
-  await clickOrFail(win.getByText(/继续创作|Continue/).first(), '打开项目', { force: true })
-  await win.waitForTimeout(2000)
+  await clickOrFail(library.locator(`[data-project-card][data-project-id="${projectId}"]`), '打开项目')
+  const projectWindow = () => app.windows().find(page => page.url().includes(`projectId=${projectId}`))
+  await expect.poll(() => Boolean(projectWindow()), { message: '项目窗口就绪' }).toBe(true)
+  win = projectWindow()
+  await win.locator('.generation-canvas-v2__stage').waitFor()
+  await collapseAgentPanel(win)
+  await waitForCanvasViewportSettled(win)
   let r = await select('img-node', L.img)
   console.log('image', JSON.stringify(r))
   await screenshotSettled(win, { path: path.join(outDir, `${LOCALE}-1-image-bar.png`) })
   assert(r.rows === 1, `图片浮条一行（${r.rows} 行，${r.width}px / 窗口 ${r.vw}）`)
   assert(!r.labels.some((x) => /建参考卡|AI 编辑|AI edit|Create reference/.test(x)), '图片浮条没有建参考卡 / AI 编辑')
-  // 与 u2CanvasToolbar.test.tsx 一致。此图有成品且可抠图，助手之后的六项应全部可见。
+  // 与 u2CanvasToolbar.test.tsx 一致。此图有成品且可抠图，六项应全部可见。
   const imageActions = [
-    'generationCommon.selection.askNomi', 'creationAi.selection.video', 'generationCommon.imageToolbar.removeBackground',
+    'creationAi.selection.video', 'generationCommon.imageToolbar.removeBackground',
     'generationCommon.quickActions.refine', 'generationCommon.quickActions.multiAngleAndGrid',
     'generationCommon.imageToolbar.more', 'agentResident.toolTimelineAdd',
   ].map(text)
-  expect(r.labels, '助手在最左，创作动作从生成视频开始，时间轴在末尾').toEqual(imageActions)
+  expect(r.labels, '从生成视频开始，时间轴在末尾').toEqual(imageActions)
   for (const label of imageActions) await expectVisible(bar.getByRole('button', { name: label, exact: true }), label)
+  await clickOrFail(win.locator(NOMI_ENTRY_COLLAPSED), '选卡后点顶栏展开助手')
+  await expectComposerFocused(win, AGENT_PANEL, '展开后可直接输入')
+  const chip = win.locator(`${AGENT_PANEL} ${COMPOSER} [data-v4-chip="node"]`)
+  await expect(chip, '助手输入框只有当前选卡').toHaveAttribute('data-v4-chip-id', 'canvas-node:img-node')
+  await expectVisible(chip.locator('img'), '选中图片缩略图已进入助手输入框')
+  await screenshotSettled(win, { path: path.join(outDir, `${LOCALE}-1-expanded.png`) })
+  await collapseAgentPanel(win)
+  await waitForCanvasViewportSettled(win)
   await openMenu('more-effects', '2-presets-menu')
   await openMenu('refine', '3-refine-menu')
   await openMenu('more-actions', '8-more-menu', (items) => assertFullscreenBesideDownload(items, 'fullscreen', 'download', '图片「更多」菜单'))
@@ -151,7 +165,6 @@ try {
   assertFullscreenBesideDownload(r.labels, fullscreen, text('generationCommon.imageToolbar.download'), '视频浮条')
   await openMenu('capture-frame', '4-extract-menu')
   await openMenu('break-down', '5-breakdown-menu')
-  const before = await win.locator('[data-node-id]').count()
   const first = await extractAndCheck('first')
   assert(!nodes.some((node) => node.id === first), 'first frame produced and focused a new image node')
   await screenshotSettled(win, { path: path.join(outDir, `${LOCALE}-6-after-extract.png`) })
@@ -160,7 +173,6 @@ try {
   const last = await extractAndCheck('last')
   const afterLastIds = await win.locator('[data-node-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-node-id')).filter(Boolean))
   assert(afterLastIds.includes(last) && first !== last && !nodes.some((node) => node.id === last), 'last frame produced and focused a new image node')
-  const afterLast = afterLastIds.length
   await screenshotSettled(win, { path: path.join(outDir, `${LOCALE}-7-after-last-extract.png`) })
   console.log(`\n✅ 一行浮条走查通过（${passed} 项）截图：${outDir}`)
 } finally {

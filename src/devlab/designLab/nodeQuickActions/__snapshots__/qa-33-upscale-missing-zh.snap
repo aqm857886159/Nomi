@@ -1,6 +1,5 @@
 # node-quick-actions/qa-33-upscale-missing-zh
 分组「图片操作」
-  按钮 「交给助手」 图标：nomi-logo
   按钮 「生成视频」 图标：video 不能点
   按钮 「抠图」 提示：抠图（去除背景，加入堆叠并设为主图） 图标：scissors
   按钮 「改图」 图标：adjustments-horizontal,chevron-down 展开

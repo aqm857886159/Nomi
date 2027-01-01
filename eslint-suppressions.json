@@ -1794,11 +1794,6 @@
       "count": 1
     }
   },
-  "tests/ux/node-toolbar-one-row.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    }
-  },
   "tests/ux/onboarding-auto-fetch.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1

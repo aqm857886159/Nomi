@@ -11,21 +11,18 @@
 //
 // 用法：node tests/ux/mode-bar.walk.mjs        （EVIDENCE=0 只跑断言不截图；BOUNDARY_ONLY=1 只跑边界）
 import { stationTimeout } from './_station-budget.mjs'
+import { expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { modeName as name, readModeCell } from './_modeMenu.mjs'
 import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { chromium } from 'playwright'
-import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { REPO_ROOT } from './design-lab/labStates.mjs'
-import { assertLabPortOwnership, labPortFor } from './design-lab/labServer.mjs'
+import { startWalkLabServer } from './design-lab/walkScreen.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const ROLE = 'walk-mode-bar'
-const HOST = '127.0.0.1'
-const PORT = labPortFor(ROLE)
-const BASE = `http://${HOST}:${PORT}`
 const SCREEN = 'node-composer-bar'
 const WITH_EVIDENCE = process.env.EVIDENCE !== '0'
 const EVIDENCE_DIR = WITH_EVIDENCE ? walkEvidenceDir({ configured: process.env.NOMI_MODE_BAR_OUT }) : null
@@ -38,20 +35,8 @@ function check(name, ok, detail) {
   if (ok) { passed.push(name); console.log(`  ✓ ${name}`) } else { failures.push(`${name}${detail ? ` — ${detail}` : ''}`); console.error(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`) }
 }
 
-async function waitForServer(url, timeoutMs = 90000) {
-  const start = Date.now()
-  for (;;) {
-    try { const response = await fetch(url); if (response.ok || response.status === 404) return } catch { /* not up yet */ }
-    if (Date.now() - start > timeoutMs) throw new Error('vite dev server 启动超时')
-    await new Promise((resolve) => setTimeout(resolve, 400))
-  }
-}
-
-if (spawnSync('node', ['scripts/build-tailwind.mjs'], { cwd: REPO_ROOT, stdio: 'inherit' }).status !== 0) throw new Error('build-tailwind 失败')
-assertLabPortOwnership(ROLE)
-const vite = spawn(process.execPath, [path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js'), '--host', HOST, '--port', String(PORT), '--strictPort'], { cwd: REPO_ROOT, stdio: ['ignore', 'ignore', 'pipe'] })
-vite.stderr?.on('data', (chunk) => process.stderr.write(`[vite] ${chunk}`))
-await waitForServer(BASE)
+// 每格保留独立浏览上下文，复用一次打包的实验室。
+const { vite, base: BASE } = await startWalkLabServer(ROLE, { bundle: true, timeoutMs: 90_000 })
 const browser = await chromium.launch({ headless: true })
 const pageErrors = []
 
@@ -71,7 +56,6 @@ const text = (page, selector) => page.evaluate((sel) => document.querySelector(s
 const count = (page, selector) => page.evaluate((sel) => document.querySelectorAll(sel).length, selector)
 const modeTrigger = (locale) => `${FOOTER} button[aria-label="${uiText(locale, 'generationCommon.modeMenu.heading')}"]`
 const CJK = /[\u3400-\u9fff]/
-const name = (locale, kind) => uiText(locale, `generationCommon.modeMenu.name.${kind}`)
 // 跟随现状（2026-11-14 清红走查）：Seedance 2.5（APIMart）自 0ffb7b6c6（11-12 文档对齐）起有六个方式，全能参考 / 视频编辑 /
 // 视频续写按形状都归「全能参考」类、撞名，菜单退回档案真名，英文走 modelDisplayText（「Omni reference」），不走统一叫法字典的
 // 「Reference」。清单 ModeBar 写的是 Reference——两个来源并存是产品待统一的事（报协调会话），走查只取菜单真显示的那个名字。
@@ -79,8 +63,16 @@ const { enModelDisplayText } = tsxRequire('../../src/i18n/locales/modelDisplayTe
 // 档案真名就是中文统一叫法那个词，所以按词典键取它当查表的键，不在测试里抄字面量。
 const shownReference = (locale) => (locale === 'en' ? enModelDisplayText[name('zh-CN', 'reference')] : name(locale, 'reference'))
 // 「只列这个模型真有的方式」（清单 mode.menu）：行数按档案里 Seedance 2.5（APIMart）真有的方式数算，不写死。
-const { builtInModeManifest } = tsxRequire('../../electron/shared/modelArchetypes/index.ts', import.meta.url)
+const { builtInModeManifest, everyBuiltInArchetype } = tsxRequire('../../electron/shared/modelArchetypes/index.ts', import.meta.url)
 const SEEDANCE25_MODE_COUNT = Object.keys(builtInModeManifest('seedance-2.5-apimart').modes).length
+// 可灵的图生仍是首帧 + 可选尾帧；整排参考图另有全能参考，容量看它的图槽。
+const kling = everyBuiltInArchetype().find((model) => model.id === 'kling-v4')
+const klingImageMax = kling.modes.find((mode) => mode.id === 'reference').slots.find((slot) => slot.kind === 'image_ref').max
+const klingLabels = (locale) => kling.modes.map(({ id, vendorTerm }) => {
+  if (id === 't2v') return name(locale, 'text')
+  if (id === 'i2v') return name(locale, 'image')
+  return locale === 'en' ? enModelDisplayText[vendorTerm] : vendorTerm
+})
 
 /** 打开着的方式菜单：小标题、每行（名字 / 说明 / 置灰 / 打勾）。 */
 const readMenu = (page) => page.evaluate(() => {
@@ -113,6 +105,34 @@ async function shot(page, state, file) {
   }, `[data-design-lab-shot="${state}"]`)
   if (clip.cut) failures.push(`截图 ${file}：样张框或菜单伸出了视口，截不全`)
   await page.screenshot({ path: path.join(EVIDENCE_DIR, `${file}.png`), clip: { x: clip.x, y: clip.y, width: clip.width, height: clip.height }, animations: 'disabled' })
+}
+
+async function checkKlingFrames(page, state, locale, tag) {
+  const trigger = page.locator(modeTrigger(locale))
+  const tiles = page.locator('[data-reference-row] [data-asset-tile="image"]')
+  const originals = await tiles.locator('img').evaluateAll((images) => images.map((img) => img.alt))
+  await trigger.click()
+  const image = name(locale, 'image')
+  const option = page.locator('[data-nomi-select-dropdown]').getByText(image, { exact: true })
+  await expect(option).toBeVisible()
+  const row = (await readMenu(page))?.rows.find((item) => item.label === image)
+  const reason = uiTextWith(locale, 'generationCommon.modeMenu.takesUpToImages', { count: 3, name: image, taken: 2 })
+  check(`board:ModeBar/mode.menu · 可灵 3 张时图生置灰并报两帧上限 · ${tag}`, row?.disabled && row.description === reason, JSON.stringify(row))
+  await page.keyboard.press('Escape')
+  await expect(option).toBeHidden()
+  await tiles.last().hover()
+  await tiles.last().locator('[data-asset-tile-remove]').click()
+  await expect(tiles).toHaveCount(2)
+  await expect.poll(() => readModeCell(page.locator(CARD), locale)).toBe(shownReference(locale))
+  await trigger.click()
+  await option.click()
+  await expect.poll(() => readModeCell(page.locator(CARD), locale)).toBe(image)
+  const slots = page.locator('[data-reference-row] [data-asset-slot]')
+  await expect(slots.locator('[data-asset-slot-label]')).toHaveCount(2)
+  const frames = await slots.evaluateAll((els) => els.map((el) => [el.dataset.assetSlot, el.querySelector('img')?.alt]))
+  check(`board:ModeBar/ref.tiles · 可灵删回 2 张再手选图生，原顺序落到首尾帧 · ${tag}`,
+    new Set(originals).size === 3 && JSON.stringify(frames) === JSON.stringify([['firstFrameUrl', originals[0]], ['lastFrameUrl', originals[1]]]), JSON.stringify({ originals, frames }))
+  await shot(page, state, `${state}-frames-${tag}`)
 }
 
 const SAMPLE_STATES = process.env.BOUNDARY_ONLY === '1' ? [] : ['mb-a-no-input-menu', 'mb-b-one-image-menu', 'mb-c-first-last-params', 'mb-d-third-image', 'mb-d-third-image-menu', 'mb-f-kling-menu', 'mb-h-image-node', 'mb-i-remove-menu', 'mb-j-model-limit']
@@ -175,7 +195,8 @@ try {
         }
         if (state === 'mb-f-kling-menu') {
           const labels = menu?.rows.map((r) => r.label) ?? []
-          check(`board:ModeBar/mode.menu · 可灵 4.0 只列文生视频、图生视频 · ${tag}`, labels.join('|') === [name(locale, 'text'), name(locale, 'image')].join('|'), JSON.stringify(labels))
+          check(`board:ModeBar/mode.menu · 可灵 4.0 按档案顺序列出全部方式，空输入仅文生可用 · ${tag}`,
+            labels.join('|') === klingLabels(locale).join('|') && menu.rows.every((row) => row.checked === (row.label === name(locale, 'text')) && row.disabled !== row.checked && row.description), JSON.stringify(menu))
         }
         if (state === 'mb-h-image-node') {
           check(`board:ModeBar/image.tail.edit · ${tag}`, tail.includes(t('assetLibrary.refRow.count', { count: 1 })) && tail.includes(t('assetLibrary.refRow.imageEdit')), tail)
@@ -188,17 +209,19 @@ try {
           check(`board:ModeBar/mode.menu · 删回 2 张不跳回、首尾帧又能点 · ${tag}`, modeText === shownReference(locale) && firstLast && !firstLast.disabled, JSON.stringify({ modeText, firstLast }))
         }
         if (state === 'mb-j-model-limit') {
-          const notSent = await page.evaluate(() => [...document.querySelectorAll('[data-reference-unused]')].map((el) => ({ text: el.textContent?.trim() ?? '', dimmed: Boolean(el.querySelector('[data-asset-tile]')) && getComputedStyle(el.querySelector('[data-asset-tile]')).opacity !== '1' })))
-          check(`board:ModeBar/ref.tile.not-sent · 只变淡、格下不写字 · ${tag}`, notSent.length === 1 && notSent.every((tile) => tile.text === ''), JSON.stringify(notSent))
-          check(`board:ModeBar/ref.tiles · 可灵 4.0 放 3 张：两张进首尾帧、一张淡 · ${tag}`, (await count(page, '[data-reference-row] [data-asset-tile], [data-reference-row] [data-asset-slot]')) >= 3)
-          // 句里的模型名 = 底栏模型钮上写的那个（英文界面不许混进中文模型名，验收 C1）。
-          const barModel = (await text(page, `${FOOTER} [data-bar-segment="model-params"] button`)) ?? ''
-          check(`board:ModeBar/ref.tail.model-limit · ${tag}`, Boolean(barModel) && tail === t('assetLibrary.refRow.limitOne.image', { subject: barModel, max: 2, from: 3 }) && (lang !== 'en' || !CJK.test(tail)), JSON.stringify({ tail, barModel }))
+          check(`board:ModeBar/bar.mode · 可灵 4.0 放 3 张自动用全能参考 · ${tag}`, modeText === shownReference(locale), String(modeText))
+          check(`board:ModeBar/ref.tiles · 3 张图都在用 · ${tag}`, (await count(page, '[data-asset-slot-group="array"] [data-asset-tile="image"]')) === 3)
+          // 「没有一张被标成放不下」：同一个探针先在超限那张样张上看见过才算数。
+          const over = await open('mb-k3-model-limit-max', { lang, scheme })
+          const proof = await proveProbe(over.page.locator('[data-reference-unused]'), '超限样张里放不下的图带「不会发」标记')
+          await over.context.close()
+          await expectAbsent(page.locator('[data-reference-unused]'), { provenBy: proof, message: `可灵 3 张没有一张被标成放不下 · ${tag}` })
+          check(`board:ModeBar/ref.tail.count · 可灵 3 张没有超限 · ${tag}`, tail === t('assetLibrary.refRow.count', { count: 3 }), tail)
           const send = await page.evaluate(() => { const b = document.querySelector('[data-bar-segment="generate"]'); return b ? { disabled: b.hasAttribute('disabled') || b.getAttribute('aria-disabled') === 'true' } : null })
-          check(`board:ModeBar/bar.send · 放不下照样能发 · ${tag}`, Boolean(send) && !send.disabled, JSON.stringify(send))
-          check(`board:ModeBar/bar.mode · 可灵 4.0 留在图生视频 · ${tag}`, modeText === name(locale, 'image'), String(modeText))
+          check(`board:ModeBar/bar.send · 可灵 3 张能发 · ${tag}`, Boolean(send) && !send.disabled, JSON.stringify(send))
         }
         await shot(page, state, `${state}-${tag}`)
+        if (state === 'mb-j-model-limit') await checkKlingFrames(page, state, locale, tag)
         await context.close()
       }
     }
@@ -242,7 +265,10 @@ try {
         block: box(block),
         tail: tail ? { text: tail.textContent?.trim() ?? '', ...box(tail), lines: Math.round(tail.getBoundingClientRect().height / lh), inScroll: Boolean(tail.closest('[data-reference-scroll]')) } : null,
         tiles: document.querySelectorAll('[data-reference-row] [data-asset-tile]').length,
-        unused: [...document.querySelectorAll('[data-reference-unused]')].map((el) => el.textContent?.trim() ?? ''),
+        unused: [...document.querySelectorAll('[data-reference-unused]')].map((el) => {
+          const tile = el.querySelector('[data-asset-tile="image"]')
+          return { text: el.textContent.trim(), opacity: tile && Number(getComputedStyle(tile).opacity) }
+        }),
         cells,
         footerOverflow: footer ? footer.scrollWidth > footer.clientWidth + 1 : null,
         summary: summary ? (() => {
@@ -285,9 +311,13 @@ try {
       if (state === 'mb-k2-twelve' || state === 'mb-k2-switched-max') check(`边界 · K2 图超过一行时那句话在图下面 · ${tag}`, below, JSON.stringify({ tail: facts.tail, scroll: facts.scroll }))
     }
     if (state === 'mb-k3-model-limit-max') {
-      check(`board:ModeBar/ref.tile.not-sent · K3 28 张只变淡、不逐张写字 · ${tag}`, facts.unused.length === 28 && facts.unused.every((text) => text === ''), JSON.stringify(facts.unused.slice(0, 3)))
+      const rest = 30 - klingImageMax
+      const used = await count(page, '[data-asset-slot-group="array"] [data-asset-tile="image"]')
+      check(`board:ModeBar/ref.tile.not-sent · K3 超出的 ${rest} 张只变淡、不逐张写字 · ${tag}`, rest > 0 && facts.tiles === 30 && used === klingImageMax && facts.unused.length === rest && facts.unused.every(({ text, opacity }) => !text && opacity > 0 && opacity < 1), JSON.stringify({ used, unused: facts.unused }))
+      await expect.poll(() => readModeCell(page.locator(CARD), locale)).toBe(shownReference(locale))
+      await expect(page.locator(`${FOOTER} [data-bar-segment="generate"]`), 'K3 放不下照样能发').toBeEnabled()
       const barModel = (await text(page, `${FOOTER} [data-bar-segment="model-params"] button`)) ?? ''
-      check(`board:ModeBar/ref.tail.model-limit · K3 其余 28 张不会发、模型名和底栏同一个 · ${tag}`, Boolean(barModel) && facts.tail?.text === t('assetLibrary.refRow.limitRest.image', { subject: barModel, max: 2, rest: 28 }) && (lang !== 'en' || !CJK.test(facts.tail?.text ?? '')), JSON.stringify({ tail: facts.tail?.text, barModel }))
+      check(`board:ModeBar/ref.tail.model-limit · K3 其余 ${rest} 张不会发、模型名和底栏同一个 · ${tag}`, Boolean(barModel) && facts.tail?.text === t('assetLibrary.refRow.limitRest.image', { subject: barModel, max: klingImageMax, count: klingImageMax, rest }) && (lang !== 'en' || !CJK.test(facts.tail?.text ?? '')), JSON.stringify({ tail: facts.tail?.text, barModel }))
     }
     if (state.startsWith('mb-k4-')) {
       const s = facts.summary

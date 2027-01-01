@@ -1,6 +1,6 @@
 import React from 'react'
 import type { CollapsedCanvasProjection } from '../model/canvasCardStackModel'
-import { useNodeExternalHighlightStore } from '../store/nodeExternalHighlightStore'
+import { selectExternalHoverNodeId, useNodeExternalHighlightStore } from '../store/nodeExternalHighlightStore'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import {
   projectGenerationFlowEdges,
@@ -140,7 +140,7 @@ export function useGenerationCanvasReactFlowProjection({
   // 选区是叠在结构投影上的一层：结构没变时，选区变化只换选中过 / 被选中的那几张卡（见 projectGenerationFlowNodes）。
   const nodeProjectionRef = React.useRef<FlowNodeProjection | null>(null)
   // 聊天里的指向元素正悬停着哪个节点（D2 P1）：只有前后被指的两张卡重投，别的卡交回同一个对象。
-  const pointerHoverNodeId = useNodeExternalHighlightStore((state) => state.hoverNodeId)
+  const pointerHoverNodeId = useNodeExternalHighlightStore(selectExternalHoverNodeId)
   // 付费卡交出去的那几镜在卡关掉那一刻一起闪一下：同样只重投被点名的那几张。
   const pointerFlashNodeIds = useNodeExternalHighlightStore((state) => state.flashNodeIds)
   const flowNodes = React.useMemo(() => {

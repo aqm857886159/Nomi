@@ -120,7 +120,43 @@ function ReferenceButtonCell(): JSX.Element {
   ) : <Piece><div /></Piece>
 }
 
+function CanvasSelectionCell({ blank = false, count = 3 }: { blank?: boolean; count?: number }): JSX.Element {
+  const labels: readonly ReferencePicture[] = ['女主肖像', '海边小镇', '纸船', '树林', '海边傍晚', '海边清晨', '落叶']
+  const [ids, setIds] = React.useState(() => Array.from({ length: count }, (_, i) => i))
+  return (
+    <Piece>
+      <AgentPanelV4Composer draft={fixedEditorOwner('')} draftReadOnly chips={ids.map(i => ({
+        id: `canvas-node:lab-${i}`, kind: 'node', label: blank ? '' : `镜 ${String(i + 1).padStart(2, '0')}`,
+        cover: blank ? undefined : referencePictureUrl(labels[i % labels.length]!),
+        onRemove: () => setIds(current => current.filter(id => id !== i)),
+        onClearAll: () => setIds([]),
+      }))} />
+    </Piece>
+  )
+}
+
 export const V4_COMPOSER_STATES: readonly LabState[] = [
+  {
+    id: 'v4-composer-canvas-blank-14',
+    name: 'composer · 14 张空白卡折叠为一颗标签',
+    source: 'AnnotateToAgent.board.json · agent.selection-chip',
+    coverage: 'component-only',
+    render: () => <CanvasSelectionCell blank count={14} />,
+  },
+  {
+    id: 'v4-composer-canvas-thumbs-3',
+    name: 'composer · 3 张有图卡仅显示缩略图',
+    source: 'AnnotateToAgent.board.json · agent.selection-chip',
+    coverage: 'component-only',
+    render: () => <CanvasSelectionCell />,
+  },
+  {
+    id: 'v4-composer-canvas-stack-14',
+    name: 'composer · 14 张有图卡叠放预览，展开查看镜号',
+    source: 'AnnotateToAgent.board.json · agent.selection-chip',
+    coverage: 'component-only',
+    render: () => <CanvasSelectionCell count={14} />,
+  },
   {
     id: 'v4-composer-idle',
     name: 'composer · 空闲（一行）',

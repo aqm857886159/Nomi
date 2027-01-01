@@ -6,7 +6,7 @@ name: Site Data Sync
 # 这条流水线从不直接写 main，也不替人写介绍或删介绍——页面合不合格由 PR 上的 Contracts（check:site）判定。
 on:
   schedule:
-    - cron: '47 2 * * 1' # 每周一 02:47 UTC，跟 seo-radar（01:31）错开
+    - cron: '47 2 * * 1' # 每周一 02:47 UTC
   workflow_dispatch: {}
 
 permissions:
