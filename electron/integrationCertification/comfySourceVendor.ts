@@ -50,13 +50,14 @@ export function planComfySourceVendorKey(config: WorkflowSource) {
   return { sourceVendorKey, baseUrl, needsCreate: true };
 }
 
-export function findStagedComfyVendor(config: WorkflowSource, modelKey: string) {
+export function findStagedComfyVendor(config: WorkflowSource, modelKey: string, lineageRoot: string, submittedVendor?: string) {
   const { baseUrl } = comfyOrigin(config.baseUrl);
   const catalog = readCatalog();
   const candidates = catalog.vendors.filter((vendor) =>
     isComfyuiVendor(vendor) && Boolean(candidateRevisionId(vendor.meta))
     && String(vendor.baseUrlHint || "").trim().replace(/\/+$/, "") === baseUrl
-    && (!config.workflowVendorKey || resolvedVendorLineageRoot(catalog.vendors, vendor.key) === config.workflowVendorKey)
+    && resolvedVendorLineageRoot(catalog.vendors, vendor.key) === lineageRoot
+    && (!submittedVendor || vendor.key === submittedVendor)
     && catalog.models.some((model) => model.vendorKey === vendor.key && model.modelKey === modelKey
       && (model.meta as { adapter?: { state?: unknown } } | undefined)?.adapter?.state === "testing"));
   return candidates.length === 1 ? candidates[0] : undefined;

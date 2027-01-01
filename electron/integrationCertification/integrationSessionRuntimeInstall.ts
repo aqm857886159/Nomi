@@ -17,6 +17,8 @@
  * 根因合同：docs/fixes/2026-09-11-comfyui-certification-wiring.root-cause.json
  */
 import path from "node:path";
+import { isJsonRecord } from "../jsonUtils";
+import { isDeepStrictEqual } from "node:util";
 import { appIntent, claimAppTask } from "../productionRun/appOrder";
 import { capabilityCoreDir } from "../capabilityCore/security";
 import { mutateCatalog, readCatalog } from "../catalog/catalogStore";
@@ -75,7 +77,7 @@ export function createRuntimeIntegrationSessionService(
   };
   const runTask = input.runTask;
   const fetchTaskResult = input.fetchTaskResult;
-  const reconcileComfy = async (session: IntegrationSession, _idempotencyKey: string, remoteTaskId: string) => {
+  const reconcileComfy: NonNullable<IntegrationSessionDependencies["reconcileComfy"]> = async (session, operation, remoteTaskId) => {
     const modelKey = String(session.config.modelKey || "").trim();
     if (!modelKey) throw new Error("comfy_recovery_model_missing");
     const history = comfyHistoryOf(session.config.baseUrl);
@@ -88,8 +90,15 @@ export function createRuntimeIntegrationSessionService(
       throw new ComfyHistoryUndeterminedError(running ? "comfy_previous_running" : "comfy_history_incomplete");
     }
     const certification = input.certification || getConnectionCertificationService();
-    const stagedVendor = findStagedComfyVendor(session.config, modelKey);
-    const sourceVendorKey = stagedVendor?.key || planComfySourceVendorKey(session.config).sourceVendorKey;
+    const receipt = appIntent([operation.runId], operation.runId).read();
+    const submittedVendor = receipt?.acceptance?.vendorKey ?? receipt?.request?.vendor;
+    const stagedVendor = findStagedComfyVendor(session.config, modelKey, operation.lineageRootVendorKey, submittedVendor);
+    const source = readCatalog().vendors.find((vendor) => vendor.key === operation.lineageRootVendorKey);
+    const revisionId = stagedVendor && candidateRevisionId(stagedVendor.meta);
+    if (!revisionId || !source || comfyOrigin(source.baseUrlHint ?? undefined).baseUrl !== comfyOrigin(session.config.baseUrl).baseUrl) {
+      throw new Error("comfy_staged_revision_missing");
+    }
+    const sourceVendorKey = stagedVendor.key;
     const analyzed = await certification.analyzeComfyWorkflow(
       session.config.workflow,
       sourceVendorKey,
@@ -107,12 +116,12 @@ export function createRuntimeIntegrationSessionService(
         : {}),
     };
     const prepared = certification.prepareComfyWorkflow(workflow);
-    // Old builds cleaned up the staged candidate on local timeout. Rebuild it
-    // from the original session only once its existing video has been found.
-    const revisionId = stagedVendor ? candidateRevisionId(stagedVendor.meta)
-      : certification.updateComfyWorkflow(workflow).revisionId;
-    if (!revisionId) throw new Error("comfy_staged_revision_missing");
     const candidate = resolveComfyStagedCandidate({ revisionId, modelKey, taskKind: prepared.imported.taskKind });
+    const { create } = candidate.mapping;
+    const expected = prepared.mapping.create;
+    if (!isJsonRecord(expected) || !isDeepStrictEqual(create.body, expected.body) || !isDeepStrictEqual(create.defaultParams, expected.defaultParams)) {
+      throw new Error("comfy_staged_workflow_changed");
+    }
     await certification.reconcileComfyProduction(
       prepared,
       remoteTaskId,

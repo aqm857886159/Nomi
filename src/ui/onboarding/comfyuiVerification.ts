@@ -30,8 +30,8 @@ export function comfyVerificationUnavailable(stage?: unknown): string {
 export function comfyVerificationNotice(stage: string | null, reason: string | undefined, running: boolean): string {
   switch (reason) {
     case 'comfy_previous_partner': return i18n.t('modelSetup.integrationComfyPreviousPartner')
-    case 'comfy_previous_unknown':
-    case 'comfy_certification_recovery_required': return i18n.t('modelSetup.integrationComfyPreviousUnknown')
+    case 'comfy_certification_recovery_required': return i18n.t('modelSetup.integrationComfyRecoveryRequired')
+    case 'comfy_previous_unknown': return i18n.t('modelSetup.integrationComfyPreviousUnknown')
     case 'comfy_previous_running': return i18n.t('modelSetup.integrationComfyPreviousRunning')
     case 'comfy_previous_import_failed': return i18n.t('modelSetup.integrationComfyImportFailed')
     case 'comfy_previous_finished': return i18n.t('modelSetup.integrationComfyPreviousFinished')
@@ -43,6 +43,18 @@ export function comfyVerificationNotice(stage: string | null, reason: string | u
   return running ? i18n.t('modelSetup.integrationWorkflowRunning') : ''
 }
 
+export function comfyVerificationAction(reason: string | undefined) {
+  const confirmRetry = reason === 'comfy_previous_unknown' || reason === 'comfy_previous_partner'
+  const recoverOnly = ['comfy_previous_import_failed', 'comfy_previous_running', 'comfy_certification_recovery_required'].includes(reason ?? '')
+  const finished = reason === 'comfy_previous_finished'
+  const label = finished ? null
+    : confirmRetry ? 'modelSetup.integrationComfyConfirmRetry'
+    : reason === 'comfy_previous_import_failed' ? 'modelSetup.integrationComfySaveAgain'
+    : recoverOnly ? 'modelSetup.integrationComfyRetrieve'
+    : 'modelSetup.integrationSelfCheckAction'
+  return { label, confirmRetry, recoverOnly, canViewPrevious: confirmRetry || finished || reason === 'comfy_certification_recovery_required' }
+}
+
 function projectionFor(value: unknown, target: VerificationTarget) {
   const result = workflowProjection.safeParse(value)
   if (!result.success || result.data.id !== target.sessionId || result.data.ownerClientId !== target.ownerClientId) return null
@@ -52,6 +64,13 @@ function projectionFor(value: unknown, target: VerificationTarget) {
 export function isComfyVerificationReady(value: unknown, target: VerificationTarget): boolean {
   const current = projectionFor(value, target)
   return current?.stage === 'ready_to_certify' && current.revision === target.revision
+}
+
+export function isComfyVerificationRecovery(value: unknown, target: VerificationTarget): boolean {
+  const current = projectionFor(value, target)
+  const reason = (value as { blockingReason?: { code?: string } } | null)?.blockingReason?.code
+  return current?.stage === 'ready_to_certify' && current.revision > target.revision
+    && ['comfy_certification_recovery_required', 'comfy_previous_import_failed', 'comfy_previous_running'].includes(reason ?? '')
 }
 
 export function isComfyVerificationRunning(value: unknown, target: VerificationTarget): boolean {

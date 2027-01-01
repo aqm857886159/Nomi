@@ -9,6 +9,7 @@
 export type ResponseTransformContext = {
   /** vendor.baseUrlHint（拼相对产物 URL 用，如 ComfyUI /view）。缺省空串。 */
   baseUrl: string;
+  taskId?: string;
 };
 
 export type ResponseTransformFn = (response: unknown, context: ResponseTransformContext) => unknown;

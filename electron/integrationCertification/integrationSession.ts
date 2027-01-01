@@ -21,7 +21,7 @@ import {
 import {
   createIntegrationSessionReaper,
   integrationCertifyingDeadlineAt,
-  isTerminalIntegrationStage,
+  isCertifyingIntegrationStage, isTerminalIntegrationStage,
   persistWatchdogTerminalWrite,
 } from "./integrationSessionTerminal";
 import type { TerminalReaper } from "../providerAdapter/terminalGuarantee";
@@ -144,7 +144,7 @@ export type IntegrationSessionDependencies = {
    * the durable opaque prompt id, and must reconcile `/history` (and the
    * resulting `/view`/decode/promotion path) without issuing `/prompt`.
    */
-  reconcileComfy?: (session: IntegrationSession, idempotencyKey: string, remoteTaskId: string) => Promise<void>;
+  reconcileComfy?: (session: IntegrationSession, operation: CertificationOperationRecord, remoteTaskId: string) => Promise<void>;
   cancelComfy?: (session: IntegrationSession, remoteTaskId: string) => Promise<boolean>;
   comfyBilling?: (session: IntegrationSession) => Promise<"local" | "partner" | "unknown">;
   comfyAppPromptId?: (session: IntegrationSession, operation: CertificationOperationRecord, mode: CertificationModeOperation) => string | undefined;
@@ -182,7 +182,7 @@ function clone<T>(value: T): T {
 /** Only an explicit return from self-check can replace a pending draft. A URL alone never identifies one. */
 function returnedWorkflow(open: IntegrationSession[], sessionId: string, config: IntegrationSession["config"]): IntegrationSession {
   const previous = open.find((entry) => entry.id === sessionId);
-  if (!previous || previous.stage !== "ready_to_certify" || previous.childRunRef ||
+  if (!previous || previous.stage !== "ready_to_certify" || previous.startIdempotencyKey || previous.childRunRef ||
       !config.modelKey || previous.config.modelKey !== config.modelKey ||
       previous.config.workflowVendorKey !== config.workflowVendorKey || previous.config.baseUrl !== config.baseUrl)
     throw new Error("comfy_return_target_changed");
@@ -218,7 +218,7 @@ export class IntegrationSessionService {
     this.reaper = createIntegrationSessionReaper({
       activeSessions: () => this.state.sessions.filter((session) =>
         !this.comfyActive.has(session.id) || !this.comfySubmissionOf(session)?.remoteTaskId),
-      forceTimeout: (sessionId) => this.failCertificationAsTimedOut(sessionId),
+      forceTimeout: (sessionId) => this.finishLocalCertificationWait(sessionId),
       now: () => (this.deps.now || (() => new Date().toISOString()))(),
       ...(deps.reaperIntervalMs ? { intervalMs: deps.reaperIntervalMs } : {}),
     });
@@ -230,9 +230,12 @@ export class IntegrationSessionService {
    * 返回这一轮收掉的会话 id，给调用方留证，而不是静默处理。
    */
   resumeInterrupted(): string[] {
+    const interrupted = this.state.sessions.filter((session) => isCertifyingIntegrationStage(session.stage)
+      && !this.comfyActive.has(session.id) && this.pendingComfySubmission(session));
+    for (const session of interrupted) this.finishLocalCertificationWait(session.id);
     const reaped = this.reaper.sweep();
     this.reaper.start();
-    return reaped;
+    return [...interrupted.map((session) => session.id), ...reaped];
   }
 
   /** 关停时别把定时器留在 event loop 上（测试里会拖住进程）。 */
@@ -245,16 +248,13 @@ export class IntegrationSessionService {
     return this.reaper.sweep(at);
   }
 
-  /**
-   * 「认证超时」这一下。**不吞任何东西**：会话带着明确的 `certification_timed_out`
-   * 出现在投影里，用户和驱动 Agent 都看得见，也还能重新 begin。
-   * 原因码复用 run 层那份映射（`adapterTerminalReasonCode`），不在这里另造一个字面量。
-   */
-  private failCertificationAsTimedOut(sessionId: string): void {
+  /** A local observer can expire while the accepted order is still on ComfyUI. */
+  private finishLocalCertificationWait(sessionId: string): void {
     const session = this.state.sessions.find((entry) => entry.id === sessionId);
     if (!session || isTerminalIntegrationStage(session.stage)) return;
-    session.stage = "failed";
-    session.blockingReason = { code: adapterTerminalReasonCode("timed_out") };
+    const pending = this.pendingComfySubmission(session);
+    session.stage = pending ? "ready_to_certify" : "failed";
+    session.blockingReason = { code: pending ? "comfy_certification_recovery_required" : adapterTerminalReasonCode("timed_out") };
     session.revision += 1;
     session.updatedAt = (this.deps.now || (() => new Date().toISOString()))();
     this.state.revision += 1;
@@ -268,9 +268,14 @@ export class IntegrationSessionService {
     this.state = next;
   }
   private comfySubmissionOf(session: IntegrationSession) {
-    return session.startIdempotencyKey
+    return session.kind === "comfyui-workflow" && session.startIdempotencyKey
       ? this.deps.comfyOperationLedger?.getByIdempotencyKey(`${session.id}:${session.startIdempotencyKey}`)
       : undefined;
+  }
+
+  private pendingComfySubmission(session: IntegrationSession) {
+    const operation = this.comfySubmissionOf(session);
+    return operation && ["submitting", "submitted", "unknown"].includes(operation.submissionState) ? operation : undefined;
   }
 
   private async recoverPriorComfyResults(session: IntegrationSession, operations: readonly CertificationOperationRecord[]) {
@@ -291,7 +296,7 @@ export class IntegrationSessionService {
     const previous = this.state.sessions.find((entry) => entry.kind === "comfyui-workflow"
       && entry.ownerClientId === session.ownerClientId && entry.startIdempotencyKey
       && operation.runId === `integration-${entry.id}-${digest(entry.startIdempotencyKey).slice(0, 24)}`);
-    if (!previous?.startIdempotencyKey || comfyOrigin(previous.config.baseUrl).baseUrl !== comfyOrigin(session.config.baseUrl).baseUrl) {
+    if (!previous?.startIdempotencyKey) {
       return { code: "comfy_certification_recovery_required", canRetry: false };
     }
     if (this.comfyActive.has(previous.id) || this.comfyRecovering.has(operation.runId)) {
@@ -300,13 +305,14 @@ export class IntegrationSessionService {
     const comparable = (config: IntegrationSession["config"]) => digest([
       config.workflow, config.uiWorkflow, config.workflowBinding, config.workflowEnumOptions, config.name,
     ]);
-    const sameWorkflow = comparable(previous.config) === comparable(session.config) && (!session.config.modelKey
+    const previousComfyBaseUrl = comfyOrigin(previous.config.baseUrl).baseUrl;
+    const sameWorkflow = previousComfyBaseUrl === comfyOrigin(session.config.baseUrl).baseUrl && comparable(previous.config) === comparable(session.config) && (!session.config.modelKey
       || previous.config.modelKey === session.config.modelKey
       || Object.values(operation.modeOperations).some((mode) => mode.modelKey === session.config.modelKey));
     this.comfyRecovering.add(operation.runId);
     try {
-      if (await this.recoverComfyOperation(previous, previous.startIdempotencyKey, operation)) {
-        return { code: "comfy_previous_finished", canRetry: false, recovered: sameWorkflow && previous.stage === "completed" ? previous.childRunRef : undefined };
+      if (await this.recoverComfyOperation(previous, operation)) {
+        return { code: "comfy_previous_finished", canRetry: false, previousComfyBaseUrl, recovered: sameWorkflow && previous.stage === "completed" ? previous.childRunRef : undefined };
       }
     } catch (error) {
       if (error instanceof ComfyHistoryUndeterminedError && error.message === "comfy_previous_running") {
@@ -314,13 +320,13 @@ export class IntegrationSessionService {
       }
       logError("onboarding", "comfy-history-recovery-unavailable", error, { sessionId: previous.id });
       if (!(error instanceof ComfyHistoryUndeterminedError)) {
-        return { code: "comfy_previous_import_failed", canRetry: false };
+        return { code: "comfy_previous_import_failed", canRetry: false, previousComfyBaseUrl };
       }
     } finally {
       this.comfyRecovering.delete(operation.runId);
     }
     const billing = await this.deps.comfyBilling?.(previous);
-    return { code: billing === "partner" ? "comfy_previous_partner" : "comfy_previous_unknown", canRetry: true };
+    return { code: billing === "partner" ? "comfy_previous_partner" : "comfy_previous_unknown", canRetry: true, previousComfyBaseUrl };
   }
   /**
    * A submitted ComfyUI prompt is never safe to create again. When a durable
@@ -329,7 +335,6 @@ export class IntegrationSessionService {
    */
   private async recoverComfyOperation(
     session: IntegrationSession,
-    idempotencyKey: string,
     operation: CertificationOperationRecord | undefined,
   ): Promise<boolean> {
     if (!operation || !this.deps.comfyOperationLedger || !this.deps.reconcileComfy) return false;
@@ -362,7 +367,7 @@ export class IntegrationSessionService {
       markReconciled();
     }
     try {
-      await this.deps.reconcileComfy(recoverySession, idempotencyKey, remoteTaskId);
+      await this.deps.reconcileComfy(recoverySession, operation, remoteTaskId);
     } catch (error) {
       if (!(error instanceof ComfyTaskFailedError)) throw error;
       markReconciled();
@@ -586,8 +591,9 @@ export class IntegrationSessionService {
     const resume = submission && submission.resume;
     const previous = resume ? returnedWorkflow(open, resume.sessionId, config) : undefined;
     if (submission) {
-      const existing = open.find((entry) => (!previous || previous === entry) &&
-        entry.configDigest === configDigest && digest(entry.config) === configDigest);
+      const existing = open.find((entry) => (!previous || previous === entry)
+        && (!entry.startIdempotencyKey || entry.stage !== "ready_to_certify")
+        && entry.configDigest === configDigest && digest(entry.config) === configDigest);
       if (existing) {
         if (existing.stage === "ready_to_certify") this.announceReadyToCertify(existing);
         return this.get(existing.id, owner);
@@ -824,6 +830,7 @@ export class IntegrationSessionService {
     owner: CapabilityOriginHost,
     idempotencyKey: string,
     confirmComfyRetry = false,
+    recoverComfyOnly = false,
   ) {
     if (owner === "external") throw new Error("Signed client identity is required");
     const session = this.getOrThrow(sessionId);
@@ -848,6 +855,14 @@ export class IntegrationSessionService {
         `Integration session stage "${session.stage}" is not ready to start`,
         { stage: session.stage },
       );
+    const previous = this.pendingComfySubmission(session);
+    if (previous) {
+      const observed = await this.recoverPriorComfyResult(session, previous);
+      const code = ["comfy_previous_running", "comfy_previous_import_failed"].includes(observed.code)
+        ? observed.code : "comfy_certification_recovery_required";
+      return { ...this.projection(session), ...(!isTerminalIntegrationStage(session.stage) && { blockingReason: { code } }) };
+    }
+    if (recoverComfyOnly && !this.deps.comfyOperationLedger) return this.projection(session);
     const canonicalComfyKey =
       session.kind === "comfyui-workflow" ? `${session.id}:${normalizedIdempotencyKey}` : undefined;
     let comfyReservation: ReturnType<OperationLedger["begin"]> | undefined;
@@ -875,7 +890,7 @@ export class IntegrationSessionService {
       try {
         // A confirmation is for the unresolved order shown in this session.
         // If it ended after the warning, inspect it before considering any new send.
-        if (confirmComfyRetry) {
+        if (confirmComfyRetry || recoverComfyOnly) {
           const previous = this.deps.comfyOperationLedger.unresolvedAtRoot(sourceVendorKey);
           if (!previous.length) {
             return { ...this.projection(session), blockingReason: { code: "comfy_previous_finished" } };
@@ -894,7 +909,7 @@ export class IntegrationSessionService {
           session.startIdempotencyKey = normalizedIdempotencyKey;
           return this.commitAndRetireCredentialHandoffs(session);
         }
-        if (previous.canRetry && confirmComfyRetry && offer?.revision === session.revision
+        if (previous.canRetry && confirmComfyRetry && !recoverComfyOnly && offer?.revision === session.revision
           && offer.configDigest === session.configDigest
           && digest(offer.operations) === digest(error.operations.map(submissionRevision))) {
           comfyReservation = this.deps.comfyOperationLedger.begin({ ...reservation, acknowledgedComfySubmissions: offer.operations });
@@ -903,7 +918,7 @@ export class IntegrationSessionService {
           if (previous.canRetry) this.comfyRetryOffers.set(session.id, {
             revision: session.revision, configDigest: session.configDigest, operations: error.operations.map(submissionRevision),
           });
-          return { ...this.projection(session), blockingReason: { code: previous.code } };
+          return { ...this.projection(session), blockingReason: { code: previous.code }, previousComfyBaseUrl: previous.previousComfyBaseUrl };
         }
       }
       if (comfyReservation.status === "duplicate") {
@@ -914,9 +929,6 @@ export class IntegrationSessionService {
         // other in-flight records intentionally stop here because a second
         // `/prompt` would be a duplicate paid job.
         if (!operation || !["finalized", "promotion_committed"].includes(operation.checkpoint)) {
-          if (await this.recoverComfyOperation(session, normalizedIdempotencyKey, operation)) {
-            return this.projection(session);
-          }
           session.stage = "failed";
           session.blockingReason = { code: "comfy_certification_recovery_required" };
           session.revision += 1;
@@ -1023,8 +1035,9 @@ export class IntegrationSessionService {
         };
       }
     } catch (error) {
-      const code = safeCertificationFailureCode(error);
-      outcome = { stage: "failed", blockingReason: { code } };
+      const pending = this.pendingComfySubmission(session);
+      const code = pending ? "comfy_certification_recovery_required" : safeCertificationFailureCode(error);
+      outcome = { stage: pending ? "ready_to_certify" : "failed", blockingReason: { code } };
       // blockingReason 只留一个粗码（provider_failed / invalid_input / …），原始错误以前
       // 在这里被彻底丢掉：真机上「明明 /prompt 成功了却报失败」时，盘上和界面上都没有任何
       // 线索可查。日志已做脱敏（redactError），记下来才有得排。

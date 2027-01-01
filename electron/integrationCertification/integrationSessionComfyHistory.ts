@@ -54,7 +54,7 @@ export function comfyHistoryOf(address: string | undefined): Pick<ComfyProductio
       });
       // A job can complete with no usable artifact. It is still an accepted
       // result and must not unlock another submission.
-      return outputs.length || status.completed === true || status.status_str === "success"
+      return outputs.length || record.status === "succeeded"
         ? { status: "succeeded", outputs } : { status: "queued" };
     },
     readView: async (url) => {

@@ -215,7 +215,7 @@ describe("ComfyUI canonical integration session", () => {
     const result = await restarted.start(fixture.id, fixture.revision, "codex", fixture.key);
     expect(result.stage).toBe("completed");
     expect(result.childRunRef?.runId).toContain(`integration-${fixture.id}`);
-    expect(reconcileComfy).toHaveBeenCalledWith(expect.objectContaining({ id: fixture.id }), fixture.key, "opaque-prompt-42");
+    expect(reconcileComfy).toHaveBeenCalledWith(expect.objectContaining({ id: fixture.id }), expect.objectContaining({ remoteTaskId: "opaque-prompt-42" }), "opaque-prompt-42");
     expect(certifyComfy).not.toHaveBeenCalled();
     expect(fixture.ledger.getByIdempotencyKey(`${fixture.id}:${fixture.key}`)?.checkpoint).toBe("finalized");
 

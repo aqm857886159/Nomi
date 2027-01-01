@@ -6,8 +6,8 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { ModelSettingsPageSurface } from './ModelSettingsPageSurface'
 import { integrationSelfCheckOutcome } from './integrationSelfCheckOutcome'
 import {
-  comfyVerificationNotice, comfyVerificationUnavailable,
-  isComfyVerificationFinished, isComfyVerificationReady, isComfyVerificationRunning, matchesVerification,
+  comfyVerificationAction, comfyVerificationNotice, comfyVerificationUnavailable,
+  isComfyVerificationFinished, isComfyVerificationReady, isComfyVerificationRecovery, isComfyVerificationRunning, matchesVerification,
   type IntegrationVerificationHandoff,
 } from './comfyuiVerification'
 import type { WorkflowResume } from './modelSettingsNavigation'
@@ -52,7 +52,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
         if (!alive) return
         const current = value && typeof value === 'object' ? value as Record<string, unknown> : null
         if (!current || (current.kind === 'comfyui-workflow' && !isComfyVerificationReady(current, handoff)
-          && !isComfyVerificationRunning(current, handoff))) {
+          && !isComfyVerificationRunning(current, handoff) && !isComfyVerificationRecovery(current, handoff))) {
           setSession(null)
           setError(comfyVerificationUnavailable(current?.stage))
           return
@@ -73,8 +73,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   const isWorkflow = session?.kind === 'comfyui-workflow'
   const isRunning = isWorkflow && isComfyVerificationRunning(session, handoff)
   const reasonCode = (session?.blockingReason as { code?: string } | undefined)?.code
-  const needsRetryConfirmation = reasonCode === 'comfy_previous_unknown' || reasonCode === 'comfy_previous_partner'
-  const canViewPrevious = needsRetryConfirmation || reasonCode === 'comfy_previous_import_failed'
+  const { label: actionLabel, confirmRetry, canViewPrevious, recoverOnly } = comfyVerificationAction(reasonCode)
   const comfyNotice = isWorkflow ? comfyVerificationNotice(sessionStage, reasonCode, isRunning) : ''
 
   React.useEffect(() => {
@@ -84,7 +83,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
     const timer = setInterval(() => {
       void get(handoff.sessionId).then((value) => {
         if (alive && !stopping && (isComfyVerificationRunning(value, handoff)
-          || (!busy && isComfyVerificationFinished(value, handoff)))) setSession(value as Record<string, unknown>)
+          || (!busy && (isComfyVerificationFinished(value, handoff) || isComfyVerificationRecovery(value, handoff))))) setSession(value as Record<string, unknown>)
       }).catch(() => undefined)
     }, 1_000)
     return () => { alive = false; clearInterval(timer) }
@@ -126,8 +125,8 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
         }
       }
       const projection = await run({ sessionId: handoff.sessionId, expectedRevision: revision,
-        ...(confirmRetry ? { confirmComfyRetry: true } : {}) })
-      if (session.kind === 'comfyui-workflow' && isComfyVerificationReady(projection, handoff)) {
+        ...(confirmRetry ? { confirmComfyRetry: true } : {}), ...(recoverOnly ? { recoverComfyOnly: true } : {}) })
+      if (session.kind === 'comfyui-workflow' && (isComfyVerificationReady(projection, handoff) || isComfyVerificationRecovery(projection, handoff))) {
         setSession(projection as Record<string, unknown>)
         return
       }
@@ -157,7 +156,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       checkingRequest.current = false
       setBusy(false)
     }
-  }, [backBusy, bridge, busy, canStart, handoff, onDone, session, t])
+  }, [backBusy, bridge, busy, canStart, handoff, onDone, recoverOnly, session, t])
 
   const config =
     session?.config && typeof session.config === 'object' ? (session.config as Record<string, unknown>) : {}
@@ -176,7 +175,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       const ack = await bridge?.onboarding?.integrationHandoffAck?.(handoff.requestId)
       const modelKey = String(config.modelKey || '').trim() || undefined
       const baseUrl = origin.trim() || undefined
-      const resume = isWorkflow && ack?.ok && isComfyVerificationReady(session, handoff)
+      const resume = isWorkflow && !recoverOnly && ack?.ok && isComfyVerificationReady(session, handoff)
         ? {
             sessionId: handoff.sessionId, revision: handoff.revision,
             ...(typeof config.name === 'string' && config.name.trim() ? { name: config.name } : {}),
@@ -216,7 +215,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
           {canViewPrevious && origin && <DesignButton
             size="xs"
             variant="subtle"
-            onClick={() => window.open(origin.trim(), '_blank', 'noopener')}
+            onClick={() => window.open(typeof session?.previousComfyBaseUrl === 'string' ? session.previousComfyBaseUrl : origin.trim(), '_blank', 'noopener')}
           >{t('modelSetup.integrationComfyOpenResults')}</DesignButton>}
           {isRunning && bridge?.onboarding?.integrationSessionStopComfySelfCheck && <DesignButton
             data-self-check-stop
@@ -226,21 +225,21 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
             loading={stopping}
             onClick={() => void stopSelfCheck()}
           >{t('modelSetup.integrationComfyStop')}</DesignButton>}
-          {!isRunning && <DesignButton
+          {!isRunning && actionLabel && <DesignButton
             data-self-check-start
             size="xs"
             variant="filled"
             disabled={!canStart || busy || backBusy}
             loading={busy}
-            onClick={() => void startSelfCheck(needsRetryConfirmation)}
+            onClick={() => void startSelfCheck(confirmRetry)}
           >
-            {t(needsRetryConfirmation ? 'modelSetup.integrationComfyConfirmRetry' : 'modelSetup.integrationSelfCheckAction')}
+            {t(actionLabel)}
           </DesignButton>}
         </div>
       }
     >
       <div className="flex flex-col gap-4">
-        {session && <p className="m-0 text-caption leading-4 text-nomi-ink-60">
+        {session && !recoverOnly && actionLabel && <p className="m-0 text-caption leading-4 text-nomi-ink-60">
           {isWorkflow ? t('modelSetup.integrationWorkflowHint') : t('modelSetup.integrationSelfCheckHint')}
         </p>}
         <div className="flex flex-col gap-2 rounded-nomi-sm border border-nomi-line-soft bg-nomi-ink-05/40 px-3 py-3 text-caption text-nomi-ink-60">

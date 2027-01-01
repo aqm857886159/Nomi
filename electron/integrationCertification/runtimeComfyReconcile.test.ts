@@ -8,15 +8,22 @@ const mocks = vi.hoisted(() => {
   const catalog = {
     version: 12,
     vendors: [{
-      key: "comfyui-local",
+      key: "comfyui-local-candidate",
       name: "Local ComfyUI",
       enabled: false,
       baseUrlHint: "http://127.0.0.1:8188",
       authType: "none",
-      meta: { adapterCandidateRevisionId: "revision-1" },
+      meta: { adapterCandidateRevisionId: "revision-1", adapterCandidateSourceVendorKey: "comfyui-local" },
+    }, {
+      key: "comfyui-local",
+      name: "ComfyUI source",
+      enabled: true,
+      baseUrlHint: "http://127.0.0.1:8188",
+      authType: "none",
+      meta: {},
     }],
     models: [{
-      vendorKey: "comfyui-local",
+      vendorKey: "comfyui-local-candidate",
       modelKey: "recovery-workflow",
       labelZh: "Recovery workflow",
       kind: "image",
@@ -27,12 +34,12 @@ const mocks = vi.hoisted(() => {
     }],
     mappings: [{
       id: "mapping-recovery",
-      vendorKey: "comfyui-local",
+      vendorKey: "comfyui-local-candidate",
       modelKey: "recovery-workflow",
       taskKind: "text_to_image",
       enabled: false,
       create: { method: "POST", path: "/prompt", request_transform: "comfyui-prompt",
-        body: { prompt: { "1": { class_type: "SaveImage", inputs: {} } } } },
+        body: { prompt: { "1": { class_type: "SaveImage", inputs: { filename_prefix: "recovery" } } } } },
       createdAt: "2026-08-28T00:00:00.000Z",
       updatedAt: "2026-08-28T00:00:00.000Z",
     }],
@@ -83,7 +90,7 @@ vi.mock("../comfyuiProgressSocket", () => ({
   cancelComfyuiPrompt: vi.fn().mockResolvedValue({ ok: true, mode: "targeted" }),
 }));
 vi.mock("../catalog/comfyuiCandidateLifecycle", () => ({
-  activeComfyCandidateRevision: () => mocks.active ? { vendorKey: "comfyui-local", modelKey: "recovery-workflow" } : undefined,
+  activeComfyCandidateRevision: () => mocks.active ? { vendorKey: "comfyui-local-candidate", modelKey: "recovery-workflow" } : undefined,
   failComfyCandidateRevision: vi.fn(),
   resolveComfyStagedCandidate: vi.fn(() => ({
     revisionId: "revision-1",
@@ -103,6 +110,7 @@ import { createProductionRunRepository } from "../productionRun/productionRunRep
 import { ComfyUiConnector } from "./comfyuiConnector";
 import { OperationLedger } from "./operationLedger";
 import { certificationModeOperationKey } from "./modeIdentity";
+import { promoteCertifiedComfyCandidate } from "../catalog/comfyuiCandidateLifecycle";
 
 const WORKFLOW = JSON.stringify({
   "1": { class_type: "SaveImage", inputs: { filename_prefix: "recovery" } },
@@ -118,16 +126,18 @@ async function comfyTrial(
   check: (trial: {
     submit: ReturnType<typeof vi.fn>;
     ledger: OperationLedger;
-    begin: () => { start: (key: string, confirmed?: boolean) => Promise<{ stage: string; revision: number; blockingReason?: { code: string } }>; replay: (revision: number, key: string) => Promise<{ stage: string }>; operation: (key: string) => ReturnType<OperationLedger["getByRunId"]>; stop: () => Promise<{ stage: string }> };
+    begin: (workflowText?: string, baseUrl?: string) => { start: (key: string, confirmed?: boolean, recoverOnly?: boolean) => Promise<{ stage: string; revision: number; blockingReason?: { code: string } }>; replay: (revision: number, key: string) => Promise<{ stage: string }>; operation: (key: string) => ReturnType<OperationLedger["getByRunId"]>; stop: () => Promise<{ stage: string }> };
     runs: ReturnType<typeof createProductionRunRepository>;
   }) => Promise<void>,
 ): Promise<void> {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-certification-run-"));
   const vendor = mocks.catalog.vendors[0];
+  const source = mocks.catalog.vendors[1];
   const before = vendor.baseUrlHint;
   vi.stubEnv("NOMI_SETTINGS_DIR", root);
   try {
     vendor.baseUrlHint = answers.baseUrl ?? before;
+    source.baseUrlHint = vendor.baseUrlHint || before;
     mocks.active = false;
     mocks.decide.mockReset().mockResolvedValue({ confirmed: true });
     const ledger = new OperationLedger(path.join(root, "operations.json"));
@@ -138,7 +148,10 @@ async function comfyTrial(
       certification: {
         analyzeComfyWorkflow: async () => ({ ok: true, analysis: {} }),
         stageComfyWorkflow: () => ({ vendorKey: vendor.key, revisionId: "revision-1", modelKey: "recovery-workflow", taskKind: "text_to_image" }),
-        prepareComfyWorkflow: () => ({ binding: { images: [] }, imported: { kind: "image", taskKind: "text_to_image" } }),
+        prepareComfyWorkflow: ({ workflowText }: { workflowText: string }) => ({
+          binding: { images: [] }, imported: { kind: "image", taskKind: "text_to_image" },
+          mapping: { create: { body: { prompt: JSON.parse(workflowText) } } },
+        }),
         reconcileComfyProduction: async (_prepared: unknown, promptId: string, io: {
           readHistory: (id: string) => Promise<{ status: string; outputs?: Array<{ url: string }> }>;
           readView: (url: string) => Promise<unknown>;
@@ -154,12 +167,12 @@ async function comfyTrial(
     });
     await check({
       submit, ledger, runs: createProductionRunRepository({ projectDirResolver: () => path.join(root, "app-executions") }),
-      begin: () => {
-        const session = service.begin({ kind: "comfyui-workflow", name: "Workflow", baseUrl: vendor.baseUrlHint }, "codex");
-        const workflow = service.submitWorkflow(session.id, session.revision, "codex", WORKFLOW, { outputNodeId: "1", outputKind: "image" });
+      begin: (workflowText = WORKFLOW, baseUrl = vendor.baseUrlHint) => {
+        const session = service.begin({ kind: "comfyui-workflow", name: "Workflow", baseUrl }, "codex");
+        const workflow = service.submitWorkflow(session.id, session.revision, "codex", workflowText, { outputNodeId: "1", outputKind: "image" });
         const ready = service.resolveInput(session.id, workflow.revision, "codex", {});
         return {
-          start: (key, confirmed) => service.start(session.id, ready.revision, "codex", key, confirmed),
+          start: (key, confirmed, recoverOnly) => service.start(session.id, ready.revision, "codex", key, confirmed, recoverOnly),
           replay: (revision, key) => service.start(session.id, revision, "codex", key),
           operation: (key) => ledger.getByIdempotencyKey(`${session.id}:${key}`),
           stop: () => service.stopComfySelfCheck(session.id, "codex"),
@@ -167,7 +180,7 @@ async function comfyTrial(
       },
     });
   } finally {
-    vendor.baseUrlHint = before;
+    source.baseUrlHint = vendor.baseUrlHint = before;
     mocks.active = false;
     mocks.viewFails = false;
     vi.unstubAllEnvs();
@@ -211,6 +224,49 @@ describe("runtime ComfyUI reconciliation", () => {
     });
   });
 
+  it("does not certify a changed workflow with a prior prompt for the same model", () => comfyTrial({
+    runTask: onTheWire(async () => accepted()),
+    fetchTaskResult: async () => { throw new TypeError("poll interrupted"); },
+  }, async ({ begin, submit }) => {
+    const mapping = mocks.catalog.mappings[0];
+    const graph = mapping.create.body.prompt;
+    const promote = vi.mocked(promoteCertifiedComfyCandidate);
+    promote.mockClear();
+    try {
+      const first = begin();
+      await first.start("workflow-a");
+      mapping.create.body.prompt = { "1": { class_type: "SaveImage", inputs: { filename_prefix: "other-workflow" } } };
+      mocks.history = "success";
+      await expect(begin().start("workflow-b")).resolves.toMatchObject({
+        blockingReason: { code: "comfy_previous_import_failed" },
+      });
+      expect(promote).not.toHaveBeenCalled();
+      expect(submit).toHaveBeenCalledOnce();
+    } finally {
+      mapping.create.body.prompt = graph;
+    }
+  }));
+
+  it("looks up the original prompt address after the source connection is edited", () => comfyTrial({
+    runTask: onTheWire(async () => accepted()),
+    fetchTaskResult: async () => { throw new TypeError("poll interrupted"); },
+  }, async ({ begin, submit }) => {
+    const source = mocks.catalog.vendors[1];
+    const original = source.baseUrlHint;
+    try {
+      await begin(WORKFLOW, source.baseUrlHint).start("old-address");
+      source.baseUrlHint = "http://127.0.0.1:8189";
+      mocks.history = "success";
+      mocks.urls.length = 0;
+      await begin(WORKFLOW, source.baseUrlHint).start("edited-address");
+      expect(mocks.urls).toContain("http://127.0.0.1:8188/history/opaque-prompt-42");
+      expect(mocks.urls).not.toContain("http://127.0.0.1:8189/history/opaque-prompt-42");
+      expect(submit).toHaveBeenCalledOnce();
+    } finally {
+      source.baseUrlHint = original;
+    }
+  }));
+
   it("keeps the receipt recoverable when ComfyUI acknowledges an interrupt and later completes", async () => {
     let afterAcceptance!: () => void;
     const querying = new Promise<void>((resolve) => { afterAcceptance = resolve; });
@@ -237,7 +293,7 @@ describe("runtime ComfyUI reconciliation", () => {
   }, async ({ begin, ledger, submit, runs }) => {
     vi.spyOn(ledger, "markSubmitted").mockImplementationOnce(() => { throw new Error("synthetic crash before ComfyUI receipt write"); });
     const first = begin();
-    await expect(first.start("receipt-gap")).resolves.toMatchObject({ stage: "failed" });
+    await expect(first.start("receipt-gap")).resolves.toMatchObject({ stage: "ready_to_certify", blockingReason: { code: "comfy_certification_recovery_required" } });
     const operation = first.operation("receipt-gap")!;
     expect(operation.remoteTaskId).toBeUndefined();
     expect(runs.read("app-executions", operation.runId)?.jobs[0]?.providerTaskId).toBe("opaque-prompt-42");
@@ -286,7 +342,7 @@ describe("runtime ComfyUI reconciliation", () => {
   }));
 
   // 对方亲口说没做成 = 这一单有了结局，创作者换一张工作流再试不该被它挡住；不知道成没成的才挡。
-  const refused = () => new VendorRequestError("（HTTP 400）Prompt outputs failed validation", { vendorKey: "comfyui-local", method: "POST", url: "", httpStatus: 400,
+  const refused = () => new VendorRequestError("（HTTP 400）Prompt outputs failed validation", { vendorKey: "comfyui-local-candidate", method: "POST", url: "", httpStatus: 400,
     upstreamMsg: "Prompt outputs failed validation", category: "input", retryable: false }, { httpStatus: 400, envelopeFailure: true, taskIdReturned: false });
   const queued = async () => ({ id: "prompt-42", kind: "text_to_image", status: "queued", assets: [], raw: {} });
   it.each([
@@ -298,7 +354,7 @@ describe("runtime ComfyUI reconciliation", () => {
   ] as const)("试跑%s：有结局才结案，新的一次接入放不放行跟着它走", (_name, runTask, fetchTaskResult, ended) => comfyTrial({ runTask, fetchTaskResult }, async ({ begin, submit }) => {
     const first = begin();
     mocks.history = "missing";
-    await expect(first.start("first")).resolves.toMatchObject({ stage: "failed" });
+    await expect(first.start("first")).resolves.toMatchObject({ stage: ended ? "failed" : "ready_to_certify" });
     expect(first.operation("first")).toMatchObject(ended
       ? { checkpoint: "cancelled", submissionState: "settled", settledResult: { ok: false } }
       : { checkpoint: "submission_unknown", submissionState: "unknown" });
@@ -315,7 +371,7 @@ describe("runtime ComfyUI reconciliation", () => {
   }, async ({ begin, submit }) => {
     mocks.history = "missing";
     const first = begin();
-    await expect(first.start("first")).resolves.toMatchObject({ stage: "failed" });
+    await expect(first.start("first")).resolves.toMatchObject({ stage: "ready_to_certify", blockingReason: { code: "comfy_certification_recovery_required" } });
     const next = begin();
     await expect(next.start("retry", true)).resolves.toMatchObject({ stage: "ready_to_certify" });
     expect(submit).toHaveBeenCalledOnce();
@@ -336,10 +392,13 @@ describe("runtime ComfyUI reconciliation", () => {
     mocks.history = "success";
     mocks.viewFails = true;
     const first = begin();
-    await expect(first.start("first")).resolves.toMatchObject({ stage: "failed" });
-    await expect(begin().start("retry")).resolves.toMatchObject({
+    await expect(first.start("first")).resolves.toMatchObject({ stage: "ready_to_certify", blockingReason: { code: "comfy_certification_recovery_required" } });
+    const next = begin();
+    await expect(next.start("retry")).resolves.toMatchObject({
       stage: "ready_to_certify", blockingReason: { code: "comfy_previous_import_failed" },
     });
+    mocks.viewFails = false;
+    await expect(next.start("retry", false, true)).resolves.toMatchObject({ stage: "completed" });
     expect(submit).toHaveBeenCalledOnce();
     expect(mocks.decide).not.toHaveBeenCalled();
   }));
@@ -349,7 +408,7 @@ describe("runtime ComfyUI reconciliation", () => {
     fetchTaskResult: async () => { throw new TypeError("the first connection was interrupted"); },
   }, async ({ begin, submit }) => {
     const first = begin();
-    await expect(first.start("first")).resolves.toMatchObject({ stage: "failed" });
+    await expect(first.start("first")).resolves.toMatchObject({ stage: "ready_to_certify", blockingReason: { code: "comfy_certification_recovery_required" } });
     expect(first.operation("first")).toMatchObject({
       checkpoint: "submission_unknown",
       remoteTaskId: "opaque-prompt-42",
@@ -369,7 +428,7 @@ describe("runtime ComfyUI reconciliation", () => {
   it.each([
     ["success", "completed", "finalized"],
     ["error", "failed", "cancelled"],
-    // 连不上：这一次点击报错，那一单原样留着；连上以后同一下再点，问回来的还是它。
+    // 连不上时原回执留着，恢复后同一下再点仍只查原单。
     ["offline", "completed", "finalized"],
   ] as const)("reconciles a submitted prompt through history/view after a fresh service boot without /prompt (history: %s)", async (history, stage, checkpoint) => {
     mocks.history = history;
@@ -397,6 +456,7 @@ describe("runtime ComfyUI reconciliation", () => {
     const rawSession = persisted.sessions[0];
     rawSession.stage = "certifying";
     rawSession.startIdempotencyKey = key;
+    rawSession.certifyingDeadlineAt = "2026-08-28T00:10:00.000Z";
     rawSession.config = { ...(rawSession.config as Record<string, unknown>), modelKey: "recovery-workflow" };
     rawSession.configDigest = sha(rawSession.config);
     save(sessionsFile, persisted);
@@ -448,7 +508,7 @@ describe("runtime ComfyUI reconciliation", () => {
         graph: {},
         imported: { kind: "image", taskKind: "text_to_image", templatedGraph: {}, parameters: [] },
         binding: { outputNodeId: "1", outputKind: "image" },
-        mapping: {},
+        mapping: { create: { body: { prompt: JSON.parse(WORKFLOW) } } },
         model: {},
         parameters: [],
       })),
@@ -477,8 +537,17 @@ describe("runtime ComfyUI reconciliation", () => {
       comfyOperationLedger: ledger,
     });
 
+    if (history === "success") {
+      expect(restarted.resumeInterrupted()).toContain(ready.id);
+      restarted.stopWatchdog();
+      const paused = restarted.get(ready.id, "codex");
+      expect(paused).toMatchObject({ stage: "ready_to_certify", blockingReason: { code: "comfy_certification_recovery_required" } });
+      rawSession.revision = paused.revision;
+    }
     if (history === "offline") {
-      await expect(restarted.start(ready.id, Number(rawSession.revision), "codex", key)).rejects.toThrow();
+      await expect(restarted.start(ready.id, Number(rawSession.revision), "codex", key)).resolves.toMatchObject({
+        blockingReason: { code: "comfy_certification_recovery_required" },
+      });
       expect(ledger.getByIdempotencyKey(`${created.id}:${key}`)?.checkpoint).toBe("submitted");
       mocks.history = "success";
     }

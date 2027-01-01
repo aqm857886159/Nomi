@@ -155,6 +155,20 @@ describe('integration self-check exit', () => {
     expect(find(startButton)).toMatchObject({ disabled: false, variant: 'filled' })
   })
 
+  it.each([
+    ['comfy_certification_recovery_required', 'integrationComfyRetrieve'],
+    ['comfy_previous_import_failed', 'integrationComfySaveAgain'],
+  ])('only requests receipt recovery after a restarted self-check (%s)', async (code, label) => {
+    const paused = { ...workflow, revision: 3, blockingReason: { code } }
+    const { start, click, shows } = await mount(async () => paused)
+    expect(shows(i18n.t(`modelSetup.${label}`))).toBe(true)
+    start.mockResolvedValueOnce(paused)
+    await click(startButton)
+    expect(start).toHaveBeenCalledExactlyOnceWith({
+      sessionId: handoff.sessionId, expectedRevision: 3, recoverComfyOnly: true,
+    })
+  })
+
   it('can stop the original self-check when reopened while it is running', async () => {
     const { click, stop, start, ack, shows } = await mount(async () => ({ ...workflow, revision: 3, stage: 'certifying' }))
     expect(shows(i18n.t('modelSetup.integrationWorkflowRunning'))).toBe(true)

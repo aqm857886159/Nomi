@@ -195,33 +195,27 @@ function findHistoryEntry(response: Record<string, unknown>): Record<string, unk
  *       （视频 + 预览帧）→ 各出各的 key，让 mapping 的 response_mapping 各取所需（图片路读 image_url、视频路读 video_url）。
  *   · 失败：status.status_str==="error" → { error }（runtime → failed，fail fast 不空转到超时）；
  *   · 未完成：空 {} / outputs 未出现 / 明确 completed:false 且无可识别产物 → 原样返回（继续轮询）；
- *   · 完成但无文件：返回 { error }，提示工作流补保存输出节点，避免一直轮询到超时。
+ *   · 完成但无匹配文件：保留成功回执，让取回层继续处理缺失产物。
  * 纯函数（导出供单测），注册为副作用（seedBuiltins 于启动期 import 本文件 → 任务触发时表已就绪）。
  */
-export const comfyuiHistoryTransform: ResponseTransformFn = (response, { baseUrl }) => {
+export const comfyuiHistoryTransform: ResponseTransformFn = (response, { baseUrl, taskId }) => {
   if (!isRec(response)) return response;
-  // 空 {} = 任务未进 history；非空响应则递归定位真正的 prompt history entry。
-  const entry = findHistoryEntry(response);
-  if (!entry) return response;
+  // Task polling knows the accepted prompt id. A different history entry is no evidence.
+  const entry = taskId ? response[taskId] : findHistoryEntry(response);
+  if (!isRec(entry)) return taskId ? {} : response;
 
   const status = isRec(entry.status) ? entry.status : null;
   if (status && status.status_str === "error") {
     return { error: comfyuiErrorMessage(status) };
   }
 
-  const outputs = isRec(entry.outputs) ? entry.outputs : null;
-  if (!outputs) return response; // outputs 未出现 → 未完成
-  const { video, image, model3d } = findOutputAssets(outputs);
-  if (!video && !image && !model3d) {
-    const statusText = typeof status?.status_str === "string" ? status.status_str.toLowerCase() : "";
-    const explicitlyIncomplete = status?.completed === false;
-    const completed = status?.completed === true || (!explicitlyIncomplete && ["success", "completed", "complete"].includes(statusText));
-    if (completed) {
-      return { error: "ComfyUI 已生成完成，但工作流没有返回可下载的图片或视频文件（请检查输出节点是否保存文件）" };
-    }
-    return response;
-  }
+  const statusText = typeof status?.status_str === "string" ? status.status_str.toLowerCase() : "";
+  const completed = status?.completed === true
+    || (status?.completed !== false && ["success", "completed", "complete"].includes(statusText));
+  const { video, image, model3d } = findOutputAssets(isRec(entry.outputs) ? entry.outputs : {});
+  if (!completed && !video && !image && !model3d) return response;
   return {
+    ...(completed ? { status: "succeeded" } : {}),
     // model_url 是 runtime 既有的 3D 产物读点（mappedAssetValues 含它；runninghub3d 同款）。
     ...(model3d ? { model_url: buildViewUrl(baseUrl, model3d) } : {}),
     ...(video ? { video_url: buildViewUrl(baseUrl, video) } : {}),

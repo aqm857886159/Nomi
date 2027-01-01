@@ -216,7 +216,7 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
       vendorKey: string; name: string; workflow: string; binding: unknown; modelKey?: string;
       enumOptions?: unknown; uiWorkflow?: string;
     }) => ipcRenderer.invoke("nomi:integration-session:comfyui:prepare", payload),
-    integrationSessionStartSelfCheck: (payload: { sessionId: string; expectedRevision: number; confirmComfyRetry?: boolean }) =>
+    integrationSessionStartSelfCheck: (payload: { sessionId: string; expectedRevision: number; confirmComfyRetry?: boolean; recoverComfyOnly?: boolean }) =>
       ipcRenderer.invoke("nomi:integration-session:start-self-check", payload),
     integrationSessionStopComfySelfCheck: (sessionId: string) =>
       ipcRenderer.invoke("nomi:integration-session:comfyui:stop", { sessionId }),
