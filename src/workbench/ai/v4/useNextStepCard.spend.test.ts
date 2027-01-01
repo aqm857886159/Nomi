@@ -1,0 +1,58 @@
+import React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import '../../../i18n'
+import { createReactTestRenderer } from './testReactRenderer'
+import { useNextStepCard } from './useNextStepCard'
+import type { NextStepCardProps } from './AgentPanelV4NextStep'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+
+// 「直接生成」档下这颗钮点下去就开跑：钮上先看得见价、连点两下只发一次、已经在拍就不再给这一步。
+const price = vi.hoisted(() => ({ amount: 3.5 }))
+vi.mock('../../assets/useAssetPool', () => ({ useAssetPool: () => ({ projectAssets: [] }) }))
+vi.mock('../lane/laneClient', () => ({ laneClient: { conversation: () => ({ laneName: 'main' }) } }))
+vi.mock('../../generationCanvas/spend/useNodePricePreview', () => ({
+  useNodesPricePreview: (ids: readonly string[]) => ({
+    items: ids.map(() => ({ vendorKey: 'apimart', price: { kind: 'estimate', unit: 'credits', credits: price.amount } })),
+  }),
+}))
+
+const shot = (id: string, status: GenerationCanvasNode['status']): GenerationCanvasNode => ({
+  id, kind: 'video', title: id, prompt: '雪夜车站长椅', position: { x: 0, y: 0 }, categoryId: 'shots', status,
+})
+
+function mount(send: (text: string) => Promise<boolean>): () => NextStepCardProps | null {
+  let card: NextStepCardProps | null = null
+  function Probe(): null {
+    card = useNextStepCard({
+      projectId: 'p1', send, addAsset: async () => null, attachedCount: 0, hasTextModel: true, blindModel: false,
+      switchModel: () => undefined, blocked: false, refuse: () => undefined, directSpend: true,
+    }).card
+    return null
+  }
+  const renderer = createReactTestRenderer()
+  renderer.render(React.createElement(Probe))
+  renderer.flushPassiveEffects()
+  return () => card
+}
+
+describe('下一步卡 · 直接生成档', () => {
+  afterEach(() => { useGenerationCanvasStore.setState({ nodes: [] }) })
+
+  it('钮上带价，连点两下只发一次', async () => {
+    useGenerationCanvasStore.setState({ nodes: [shot('a', 'idle'), shot('b', 'idle')] })
+    const send = vi.fn(async () => true)
+    const card = mount(send)
+    expect(card()?.primary.label).toMatch(/7 积分/)
+    const click = card()!.primary.onClick
+    click()
+    click()
+    await vi.waitFor(() => expect(send).toHaveBeenCalled())
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('差的镜头里有正在拍的，不再给「拍完」那一步', () => {
+    useGenerationCanvasStore.setState({ nodes: [shot('a', 'running'), shot('b', 'idle')] })
+    expect(mount(vi.fn(async () => true))()).toBeNull()
+  })
+})

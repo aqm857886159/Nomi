@@ -1,6 +1,9 @@
 // 「这个项目拍到哪了、现在该做哪一步」的 React 读口，外加本机就能做的两步（剪成一条、看片）。
 // 判断在 agentPanelV4EmptyState；输入框上的卡和分镜页右上那颗钮读的是同一个。
 import React from 'react'
+import { isGenerationNodeBusy } from '../../generationCanvas/components/canvasProductionScope'
+import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
+import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../../generationCanvas/store/canvasNodeProjection'
 import { arrangeShots } from '../../timeline/arrangeShots'
@@ -24,6 +27,10 @@ export function useProjectStep(materials: Readonly<{ images: number; script: boo
     () => projectGlance({ nodes, edges: useGenerationCanvasStore.getState().edges }, designs, activeStoryboardId, timeline),
     [nodes, designs, activeStoryboardId, timeline],
   )
+  // 差的那几镜里有正在拍 / 排着队 / 制作流程占着的，就不再给「拍完」那一步（再派一次是重复扣费）。
+  const runs = useProductionCanvasLandingStore((state) => state.runs)
+  useGenerationQueueStore((state) => state)
+  const filming = glance.shots.some((shot) => !shot.done && isGenerationNodeBusy(nodes.find((node) => node.id === shot.nodeId), runs))
   /** 只排数过、还没上时间轴的那几镜；排成了才翻到预览页。 */
   const cut = React.useCallback(async (refuse: (message: string) => void): Promise<boolean> => {
     const nodeIds = glance.shots.flatMap((shot) => (shot.done && !shot.placed && shot.nodeId ? [shot.nodeId] : []))
@@ -34,5 +41,5 @@ export function useProjectStep(materials: Readonly<{ images: number; script: boo
     )
     return ok && openFilm()
   }, [glance])
-  return { glance, step: nextStep(glance.shots, materials), cut, watch: openFilm }
+  return { glance, step: filming ? null : nextStep(glance.shots, materials), cut, watch: openFilm }
 }

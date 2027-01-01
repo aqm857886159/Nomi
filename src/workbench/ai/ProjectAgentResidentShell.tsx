@@ -376,6 +376,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
     blocked: Boolean(activeSlot || data.running || queue.length || sendBlockedReason || referenceError || panelFailure || admitting)
       || FIRST_FILM_LANE_NAMES.has(data.snapshot.active.lane),
     refuse: setReferenceError,
+    directSpend: actions.permission === 'direct',
   })
   const submit = React.useCallback((choice: 'primary' | 'secondary' = 'primary') => {
     if (readError || !draft.trim()) return

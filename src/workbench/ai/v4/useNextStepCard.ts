@@ -1,12 +1,15 @@
 // 下一步卡的接线：问 agentPanelV4EmptyState「现在该做哪一步」，配上字和图，点下去直接做。
 // 本机能做的（剪成一条、看片）不过模型；拆镜头走「拆整篇」那个发射口；其余把那句话直接发出去。
 // 他框里已经打了的字跟着一起发：先写回草稿再发，发不出去时两样都还在框里。
-// 出图出视频照旧由发出去之后的确认卡把关，这里不碰花钱。
+// 出图出视频照旧由发出去之后的确认卡把关；他选了「直接生成」时不会再问，所以那颗钮上先写约价（和确认卡同一个问价口）。
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { documentPlainText } from '../../../../electron/shared/document/documentContent'
 import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import type { AssetRef } from '../../assets/assetTypes'
+import { actionWithPrice, priceOrUnknown, priceTotalsForDisplay, priceTotalsText } from '../../generationCanvas/spend/sendCostFormat'
+import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
+import { useNodesPricePreview } from '../../generationCanvas/spend/useNodePricePreview'
 import { useAssetPool } from '../../assets/useAssetPool'
 import { useProjectStep } from './useProjectStep'
 import { NEXT_STEPS, type NextStep, type ShotCell } from './agentPanelV4EmptyState'
@@ -36,15 +39,26 @@ export function useNextStepCard(input: Readonly<{
   /** 有别的事占着这个位置（确认卡、提问、助手在跑、排队、报错、随包片子那段对话）。 */
   blocked: boolean
   refuse: (message: string) => void
+  /** 他选了「直接生成」：发出去就开跑。 */
+  directSpend: boolean
 }>): { card: NextStepCardProps | null; dismiss: () => void } {
-  const { t } = useTranslation()
-  const { projectId, send, addAsset, attachedCount, hasTextModel, blindModel, switchModel, blocked, refuse } = input
+  const { t, i18n } = useTranslation()
+  const [unit] = useSendCostUnit()
+  const { projectId, send, addAsset, attachedCount, hasTextModel, blindModel, switchModel, blocked, refuse, directSpend } = input
   const { projectAssets } = useAssetPool(projectId)
   const images = React.useMemo(() => projectAssets.filter((asset) => asset.kind === 'image'), [projectAssets])
   const script = useWorkbenchStore((state) => state.workbenchDocuments.find((item) => item.id === state.activeDocumentId)?.contentJson)
   const scriptText = React.useMemo(() => (script ? documentPlainText(script).trim() : ''), [script])
   const splitLauncher = useWorkbenchStore((state) => state.storyboardPlannerLauncher)
   const { glance, step, cut, watch } = useProjectStep({ images: images.length, script: scriptText !== '' })
+  const spending = React.useMemo(
+    () => (directSpend && step === 'finish' ? glance.shots.flatMap((shot) => (!shot.done && shot.nodeId ? [shot.nodeId] : [])) : []),
+    [directSpend, step, glance.shots],
+  )
+  const priced = useNodesPricePreview(spending).items
+  const finishPrice = spending.length && priced ? priceOrUnknown(priceTotalsText(priceTotalsForDisplay(priced), i18n.language, unit, t), t) : null
+  /** 价还没问回来，花钱的那颗钮先点不动。 */
+  const waitingPrice = spending.length > 0 && !priced
   const [dismissed, setDismissed] = React.useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = React.useState(false)
   const running = React.useRef(false)
@@ -112,7 +126,7 @@ export function useNextStepCard(input: Readonly<{
     finish: () => (!canTalk ? null : {
       step: 'finish',
       primary: {
-        label: t(NEXT_STEPS.finish.say, { count: shots.length - done.length }),
+        label: actionWithPrice(t(NEXT_STEPS.finish.say, { count: shots.length - done.length }), finishPrice),
         onClick: () => run(() => sendSentence(sentence('finish'), [])),
       },
     }),
@@ -132,5 +146,5 @@ export function useNextStepCard(input: Readonly<{
     }),
   }
   const card = cards[step]()
-  return { card: card ? { ...card, busy } : null, dismiss }
+  return { card: card ? { ...card, busy: busy || waitingPrice } : null, dismiss }
 }
