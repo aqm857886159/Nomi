@@ -481,7 +481,7 @@ export const desktopTranslations = {
     "tasks.modelUnresolvable": "模型当前不可执行（已下架或凭证失效），无法续查该任务的结果；已按失败处理。请到供应商后台核对任务，或重新配置该模型。",
     "tasks.missingTaskId": "供应商没有返回任务编号，无法安全查询结果；已按失败处理。请检查该模型的创建接口。",
     "tasks.checkCreateEndpoint": "请检查这个模型的创建接口。供应商原话：{{detail}}",
-    "tasks.unaskableAccepted": "供应商任务号 {{id}}，但这个模型没有配查询接口。请检查这个模型的查询接口。供应商原话：{{detail}}",
+    "tasks.unaskableAccepted": "供应商给了任务号 {{id}}，但这个模型没有配查询接口。请检查这个模型的查询接口。供应商原话：{{detail}}",
     "tasks.resultNeedsProject": "这个模型的结果只能存成项目里的文件，请先打开一个项目再生成。这次的请求没有发出。",
     "tasks.upstreamSaid": "（上游原话：{{detail}}）",
     "deconstruct.cutDetectionFailed": "镜头切点检测失败",
