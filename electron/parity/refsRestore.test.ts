@@ -290,6 +290,39 @@ it("compiles repeated assistant references as one asset before the provider requ
   } finally { capture.restore(); }
 });
 
+it("keeps the lines from a card and from its copy through reopenings, quoting and sending one picture until the copy changes", () => {
+  const picture = (index: number) => ({ id: "result-" + media[index].id, assetId: "asset-" + media[index].id, type: "image" as const, url: localMedia[index].url, createdAt: 1 });
+  const card = (id: string, index: number): GenerationCanvasNode => ({
+    ...createGenerationNode({ id, kind: "character", prompt: "Fixture card" }), status: "success", result: picture(index), history: [picture(index)],
+  });
+  const shot = createGenerationNode({ id: "shot", kind: "image", prompt: "Fixture shot" });
+  shot.meta = { ...models, vendor: "apimart", archetype: { id: "seedream-5-5", modeId: "edit" }, size: "16:9", resolution: "2K" };
+  const edges: GenerationCanvasEdge[] = ["a", "a-copy"].map((source, order) => ({ id: "edge-" + source, source, target: shot.id, mode: "character_ref", order }));
+  const snapshot = readCurrentWorkbenchProjectPayload();
+  const reopenThreeTimes = (nodes: GenerationCanvasNode[]) => {
+    let payload = { ...snapshot, generationCanvas: { nodes, edges, groups: [], selectedNodeIds: [] as string[] } };
+    for (let times = 0; times < 3; times += 1) {
+      payload = migrateProjectV51ToV60({ version: 1, id: project.projectId, name: "Fixture", createdAt: 1, updatedAt: 1, payload }).record.payload as typeof payload;
+    }
+    restoreWorkbenchProjectPayload(structuredClone(payload), project.projectId);
+    const graph = useGenerationCanvasStore.getState();
+    const node = graph.nodes.find(value => value.id === shot.id)!;
+    return {
+      lines: graph.edges.map(edge => edge.source),
+      quoted: priceRequest(node, graph)?.request.extras?.referenceImages,
+      sent: buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, graph), referenceContext: graph }).request.extras?.referenceImages,
+    };
+  };
+  try {
+    expect(reopenThreeTimes([card("a", 0), card("a-copy", 0), shot]))
+      .toEqual({ lines: ["a", "a-copy"], quoted: [localMedia[0].url], sent: [localMedia[0].url] });
+    const both = localMedia.map(item => item.url);
+    expect(reopenThreeTimes([card("a", 0), card("a-copy", 1), shot])).toEqual({ lines: ["a", "a-copy"], quoted: both, sent: both });
+  } finally {
+    restoreWorkbenchProjectPayload(snapshot, project.projectId);
+  }
+});
+
 it.each(["already local", "remote-to-local"] as const)("keeps a saved preview mention through a %s opening", state => {
   const { snapshot, node, graph } = restoreOldCanvas(false, true, state === "already local");
   try {

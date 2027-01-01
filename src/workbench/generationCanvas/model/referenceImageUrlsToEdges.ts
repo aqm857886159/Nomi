@@ -1,5 +1,5 @@
 // 老参考列表只在当前画布卡仍显示同一份素材时迁成连线。历史版本或已删来源仍按保存的引用读取。
-// 「同一张图接到同一张卡当参考只有一条线」也归这里：补线前认已经连着的，盘上早先补重了的读出来时并掉。
+// 不给已经连着的图补第二条线也归这里：补线前按素材认已经连着，盘上早先补重了的（同一张来源卡）读出来时并掉。
 import type { GenerationCanvasEdge, GenerationCanvasNode } from './generationCanvasTypes'
 import { connectNodes } from './graphOps'
 import { hasIndexedStoryboardFrames } from '../../../../electron/shared/storyboard/shotFrameResolver'
@@ -32,14 +32,15 @@ const REFERENCE_LINE_MODES: ReadonlySet<string> = new Set(['reference', 'charact
 const isReferenceLine = (edge: GenerationCanvasEdge) => !edge.targetParamKey && REFERENCE_LINE_MODES.has(edge.mode ?? 'reference')
 
 /**
- * 早先打开项目时给已经连着「参考」线的图又补了一条「角色参考」线：只留他自己那条。
- * 别的组合（角色 + 风格、首帧 + 参考）是两种用途，不动。
+ * 早先打开项目时给已经连着「参考」线的卡又补了一条「角色参考」线：只留他自己那条。
+ * 只并同一张来源卡到同一张卡的线：两张卡（含复制卡）各连一条是他画的，一条不删，张数由发送那头按素材并。
+ * 别的组合（角色 + 风格、首帧 + 参考）是两种用途，也不动。
  */
 function withoutRepeatedLines(
   nodes: readonly GenerationCanvasNode[],
   edges: GenerationCanvasEdge[],
-  pairOf: (edge: GenerationCanvasEdge) => string,
 ): GenerationCanvasEdge[] {
+  const pairOf = (edge: GenerationCanvasEdge) => JSON.stringify([edge.source, edge.target])
   const indexed = new Set(nodes.filter(node => hasIndexedStoryboardFrames(node.meta)).map(node => node.id))
   const taken = new Set(edges.filter(edge => isReferenceLine(edge) && (edge.mode ?? 'reference') === 'reference').map(pairOf))
   const kept = edges.filter((edge) => {
@@ -54,7 +55,7 @@ function withoutRepeatedLines(
 
 /**
  * 把所有节点 meta.referenceImageUrls 里「能反查到源节点」的 URL 还原成有序 character_ref 边；那张图已经有
- * 参考线连着的，只从列表里清掉。盘上重复的线在这里并回一条。打开项目和接上没存完的那几笔都过这一处，只改内存。
+ * 参考线连着的（从它自己或它的复制卡），只从列表里清掉。盘上同一张卡的重复线在这里并回一条。打开项目和接上没存完的那几笔都过这一处，只改内存。
  * 没有可改的 → nodes / edges 原样返回（调用方按引用判）。
  */
 export function migrateReferenceImageUrlsToEdges(
@@ -105,7 +106,7 @@ export function migrateReferenceImageUrlsToEdges(
 
   // 无任何节点 meta 变更 → 返回原 nodes 引用（调用方据引用相等判幂等，不误写盘）。
   // 同理 edges：没补也没并 → 返回原 edges 引用。
-  const lines = withoutRepeatedLines(nodes, edgesCreated > 0 ? nextEdges : (edges as GenerationCanvasEdge[]), pairOf)
+  const lines = withoutRepeatedLines(nodes, edgesCreated > 0 ? nextEdges : (edges as GenerationCanvasEdge[]))
   return {
     nodes: anyNodeChanged ? mappedNodes : (nodes as GenerationCanvasNode[]),
     edges: lines,
