@@ -299,6 +299,14 @@ const timelineStampSelectors = [
   ':matches(TSAsExpression, TSTypeAssertion, TSTypePredicate) > .typeAnnotation Identifier[name="KernelTimeline"]',
   'ImportSpecifier[imported.name="KernelTimeline"][local.name!="KernelTimeline"]',
 ].map((selector) => ({ selector, message: '时间轴只能由 src/workbench/timeline/kernel/ 造出来或改：改内容走 editTimeline / commitTimelineEdit，读存盘走 loadTimeline，不要用类型断言说「这就是时间轴」。' }))
+// 后台（runner、各个 Bridge、回执）写节点不是谁的一步编辑：走 applyRunOutcome 的 writeback（撤销时和出图落地一样叠回）。
+// updateNode / updateNodes 是「用户编辑」那一路，会开撤销步、撤销时整份退回。
+const backgroundWritebackPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const backgroundWritebackSelectors = [
+  'MemberExpression[property.name=/^updateNodes?$/]',
+  'ObjectPattern > Property[key.name=/^updateNodes?$/]',
+].map((selector) => ({ selector, message: "后台写回不走「用户编辑」那一路：用 applyRunOutcome(nodeId, { kind: 'writeback', patch })（store/nodeWriteback.ts）。" }))
+
 // 导演台节点上的工程只经登记处写（directorSessionRegistry 的 addDirectorOutput / replaceDirectorProject）：编辑器开着时它的 store 才是真相，
 // 拿节点 meta 上的旧工程整份写回，会把用户没落盘的手改冲掉、撤销也找不回。
 const directorProjectWritePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
@@ -1056,6 +1064,12 @@ export default tseslint.config(
     ignores: ['**/*.{test,spec}.{ts,tsx,mts}', '**/__tests__/**'],
     plugins: { 'node-lock-removed': nodeLockRemovedPlugin },
     rules: { 'node-lock-removed/no-restricted-syntax': ['error', ...nodeLockRemovedSelectors] },
+  },
+  {
+    files: ['src/**/runner/**/*.{ts,tsx}', 'src/**/*Bridge.{ts,tsx}', 'src/**/*Receipt*.{ts,tsx}', 'src/**/*receipt*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    plugins: { 'background-writeback': backgroundWritebackPlugin },
+    rules: { 'background-writeback/no-restricted-syntax': ['error', ...backgroundWritebackSelectors] },
   },
   {
     files: ['src/**/*.{ts,tsx}'],
