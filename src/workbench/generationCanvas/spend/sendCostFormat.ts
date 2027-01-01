@@ -1,9 +1,11 @@
 import type { TFunction } from 'i18next'
-import type { PriceQuoteKind, PriceUnknownReason, RoughPriceBasis, VendorPricePreview, VendorPriceQuote, VendorPriceQuoteAmount, VendorPriceRough, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
-import { sumPricesByUnit, type PriceBucketKey, type PricedItem, type PriceSubtotal, type PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import type { PriceQuoteKind, PriceUnknownReason, RoughPriceBasis, VendorPriceQuote, VendorPriceQuoteAmount, VendorPriceRough, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { hasConvertedCredits, hasConvertedUsd, priceTotalsForDisplay, type PriceBucketKey, type PricedItem, type PriceSubtotal, type PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { enModelDisplayText } from '../../../i18n/locales/modelDisplayText'
 import { formatMoney } from '../../ai/v4/formatMoney'
 import type { SendCostUnit } from './sendCostUnitStore'
+
+export { priceTotalsForDisplay, quotedPriceTotals, printableCost, printableQuote, printableRough } from '../../../../electron/shared/contracts/vendorPriceTotals'
 
 /**
  * 美元兑人民币参考汇率——全仓产品代码里**唯一**的一份（`sendCostFormat.test.ts` 扫 src/ 与 electron/ 守，别处出现即红）。
@@ -31,28 +33,6 @@ export type SendCostUnitOption = {
  * 数从哪来：主进程价目主人算好的 `VendorPriceQuote`（按 `unit` 闭合分流，可选换算值必带换算日期）。
  * 小额不印成 0：一分以下按两位有效数字印。
  */
-export function hasConvertedCredits(
-  quote: VendorPriceQuoteAmount,
-): quote is Extract<VendorPriceQuoteAmount, { unit: 'usd'; credits: number; creditsConversionAsOf: string }> {
-  return quote.unit === 'usd'
-    && typeof quote.credits === 'number'
-    && Number.isFinite(quote.credits)
-    && quote.credits > 0
-    && typeof quote.creditsConversionAsOf === 'string'
-    && quote.creditsConversionAsOf.length > 0
-}
-
-export function hasConvertedUsd(
-  quote: VendorPriceQuoteAmount,
-): quote is Extract<VendorPriceQuoteAmount, { unit: 'credits'; usd: number; usdConversionAsOf: string }> {
-  return quote.unit === 'credits'
-    && typeof quote.usd === 'number'
-    && Number.isFinite(quote.usd)
-    && quote.usd > 0
-    && typeof quote.usdConversionAsOf === 'string'
-    && quote.usdConversionAsOf.length > 0
-}
-
 export function resolveSendCostUnit(quote: VendorPriceQuoteAmount, preferred: SendCostUnit): SendCostUnit {
   if (quote.unit === 'credits') return 'credits'
   if (hasConvertedCredits(quote)) return preferred
@@ -120,34 +100,6 @@ function rawAmountForUnit(quote: VendorPriceQuoteAmount, locale: string, unit: S
 
 /** 印价只用到的那一点翻译能力（`useTranslation` 的 `t` 与纯投影层的 `Translate` 都满足）。 */
 export type PriceTranslate = (key: string, options?: Record<string, unknown>) => string
-
-const isPositiveAmount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0
-
-/**
- * 一份约价能不能印成数（发送键、Agent 卡逐镜、批量条同一个判据）：有价、且金额与可选换算值都是正数。
- * 估不出 / 没价目 / 非正数 → null（不印 0）。
- */
-export function printableQuote(price: VendorPricePreview | null | undefined): VendorPriceQuote | null {
-  // 本机跑（本地 ComfyUI）已知不要钱：键上不印（不印「0」），和以前一样。
-  if (!price || price.kind === 'unknown' || price.kind === 'local' || price.kind === 'rough') return null
-  return validAmounts(price) ? price : null
-}
-
-function validAmounts(price: VendorPriceQuoteAmount): boolean {
-  return price.unit === 'usd'
-    ? isPositiveAmount(price.usd) && (price.credits === undefined || hasConvertedCredits(price))
-    : isPositiveAmount(price.credits) && (price.usd === undefined || hasConvertedUsd(price))
-}
-
-export function printableRough(price: VendorPricePreview | null | undefined): VendorPriceRough | null {
-  return price?.kind === 'rough' && validAmounts(price) ? price : null
-}
-
-/** 能写成「约 N」的一份价：正式报价，或只给人看的粗估。估不出 / 本机跑 / 坏价 → null。凡是印价、比「印着的数变没变」都用它。 */
-export function printableCost(price: VendorPricePreview | null | undefined): VendorPriceQuote | VendorPriceRough | null {
-  return printableQuote(price) ?? printableRough(price)
-}
 
 /** 价那一格的单位：三种货币单位，或 `none`（估不出：只有字，没有数）。 */
 export type SendCostAmountUnit = SendCostUnit | 'none'
@@ -284,30 +236,9 @@ export function composerEstimateText(price: VendorPriceQuote | VendorPriceRough,
   return t('generationCommon.composerB3.estimate', { amount: amountText(price, locale, unit, t) })
 }
 
-// takeCost 标出的实扣已经过 spentOf 校验，实扣 0 也要保留。只有询价才要求金额为正。
-type DisplayPriceItem = PricedItem & { readonly charged?: boolean }
-
-function previewTotals(items: readonly DisplayPriceItem[], purpose: 'display' | 'quoted'): PriceTotals {
-  return sumPricesByUnit(items.map((item): PricedItem => {
-    if (item.price?.kind === 'local' || (purpose === 'display' && item.charged)) return item
-    const price = purpose === 'display' ? printableCost(item.price) : printableQuote(item.price)
-    return { ...item, price: price?.kind === 'rough' ? { ...price, kind: 'estimate' } : price }
-  }))
-}
-
-/** 只给人看的合计：有效粗估也按约价展示，原始报价不变。 */
-export function priceTotalsForDisplay(items: readonly DisplayPriceItem[]): PriceTotals {
-  return previewTotals(items, 'display')
-}
-
 /** 批量条和权限菜单等报价回来再显示，询价中不印「价未知」。 */
 export function previewTotalsWhenReady(items: readonly PricedItem[] | undefined): PriceTotals | null {
   return items ? priceTotalsForDisplay(items) : null
-}
-
-/** 只计正式报价。粗估不能作为判断资金是否充足的依据。 */
-export function quotedPriceTotals(items: readonly PricedItem[]): PriceTotals {
-  return previewTotals(items, 'quoted')
 }
 
 /** 每种单位平常印到小数点后几位（更小的按两位有效数字）；和上面三个印法同一把尺子。 */
