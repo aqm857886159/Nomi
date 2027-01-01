@@ -93,7 +93,7 @@ export function NodeVideoPlaybackGuard({
       const latest = state.nodes.find((candidate) => candidate.id === nodeId)
       // 自愈期间节点重新生成（result.url 已不是发起自愈的那个）→ 不许旧 healedUrl 覆盖新结果。
       if (latest?.result && latest.result.url === sourceUrl) {
-        state.updateNode(nodeId, { result: { ...latest.result, url: healedUrl } })
+        state.applyRunOutcome(nodeId, { kind: 'writeback', patch: { result: { ...latest.result, url: healedUrl } } })
       }
     },
     [nodeId],

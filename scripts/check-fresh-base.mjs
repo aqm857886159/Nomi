@@ -38,8 +38,20 @@ function freshComparison(head, cwd) {
   return { base, shared }
 }
 
+function hasRef(cwd, ref) {
+  try { git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], cwd); return true } catch { return false }
+}
+
 export function freshBaseRef(head = 'HEAD', cwd = process.cwd()) {
   return freshComparison(head, cwd).base
+}
+
+// 请求要和谁比，只在这里定；算改了哪些文件、查合不合得出来都用它给的这一个。
+// 目标是 main 时用本机 origin/main：请求记的那个提交号要到下一次推送才更新，拿它比，主线的改动会全算到这份请求头上，
+// 和现在的主线合不上也查不出来。目标不是 main、或本机没有 origin/main，才用请求记的。
+export function comparisonTarget(cwd, request) {
+  if (request?.baseRefName === 'main' && hasRef(cwd, 'origin/main')) return 'origin/main'
+  return request?.baseRefOid
 }
 
 // 已有请求以 GitHub 的目标为准。只有尚无目标时才沿用本地发版分支识别。
