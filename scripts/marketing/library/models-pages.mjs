@@ -14,11 +14,12 @@ import { compareEntry, lessonEntry } from '../watch-pages.mjs'
 import { resolveModelEvaluations } from './benchmarks.mjs'
 import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderCardGrid, renderDownloadBand, renderJump, renderLibraryHero } from './common.mjs'
 import { FINDER_JS, renderFinder, renderFinderEmpty } from './finder.mjs'
-import { MODEL_COVERS } from './model-covers.mjs'
+import { modelCovers } from './model-covers.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { renderMarkdown } from './markdown.mjs'
 import { renderScoresSection } from './model-charts.mjs'
+import { hasSound, modelUse } from './model-use.mjs'
 import {
   extractMarkdownSections,
   formatHeroLede,
@@ -160,24 +161,24 @@ function secondsOf(model) {
   return [...out].filter(Number.isFinite).sort((left, right) => left - right)
 }
 
-function modelCard(model, locale, detailLocale) {
+function modelCard(model, locale, detailLocale, art) {
   const copy = copyFor(locale)
   const editorial = modelEditorial(model.slug, detailLocale)
   const facts = model.facts
   const duration = formatDurationRangeText(model, locale)
-  const summary = [duration, resolutionsOf(model).at(-1), facts.audio ? copy.model.audioShort : null].filter(Boolean).join(' · ')
+  const summary = [duration, resolutionsOf(model).at(-1), hasSound(model) ? copy.model.audioShort : null].filter(Boolean).join(' · ')
   const title = editorial?.name ?? model.label
   const vendorNames = apiVendors(model, locale).map((vendor) => vendor.name)
   const unit = locale === 'en' ? 's' : '秒'
-  const art = MODEL_COVERS[model.slug]
+  const use = modelUse(model, locale).text
   return {
     title,
-    media: art ? { src: art.src, alt: art.alt[locale] } : null,
+    media: art ? { ...art, alt: art.alt[locale] ?? art.alt.en } : null,
     kind: model.kind,
-    find: [title, model.label, editorial?.maker, ...vendorNames, ...intentLabels(model, locale), copy.models.sections[model.kind], summary, ...secondsOf(model).map((second) => `${second}${unit}`)]
+    find: [title, model.label, editorial?.maker, ...vendorNames, ...intentLabels(model, locale), copy.models.sections[model.kind], use, summary, ...secondsOf(model).map((second) => `${second}${unit}`)]
       .filter(Boolean).join(' ').toLowerCase(),
-    // 日文详情暂时指向英文，列表保留唯一的日文简介。
-    body: locale === 'ja' ? copy.models.headlines[model.slug] : editorial?.maker ?? null,
+    maker: editorial?.maker ?? null,
+    body: use,
     chips: intentLabels(model, locale),
     // A provider name is one label. Wrap between providers, never inside a name.
     meta: [summary, `${copy.models.vendorsLabel} ${vendorNames.map((name) => name.replaceAll(' ', '\u00a0')).join(' · ')}`].filter(Boolean).join('\n'),
@@ -191,12 +192,14 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const copy = copyFor(locale)
   const models = publicModels(data)
   const detailLocale = locale === 'ja' ? 'en' : locale
+  const covers = modelCovers()
   const byKind = KIND_ORDER.map((kind) => ({ kind, items: models.filter((model) => model.kind === kind) })).filter((group) => group.items.length)
   const count = (kind) => byKind.find((group) => group.kind === kind)?.items.length ?? 0
   const path = localizedPath(locale, libraryPaths.models)
   const crumbs = [{ name: copy.crumbHome, path: '/' }, { name: copy.models.name, path: libraryPaths.models }]
   const finder = copy.models.finder
   const picks = [{ id: '', label: finder.all, count: models.length }, ...byKind.map(({ kind, items }) => ({ id: kind, label: copy.models.sections[kind], count: items.length }))]
+  const cards = byKind.flatMap(({ items }) => items).map((model) => modelCard(model, locale, detailLocale, covers[model.slug]))
   const main = [
     renderLibraryHero({
       titleLead: copy.models.titleLead(models.length),
@@ -211,10 +214,10 @@ export function renderModelIndex(locale, runtimeFacts, data) {
       ${renderFinder({ search: finder.search, picks, picksLabel: finder.label, anchors: true })}
     </form>`,
     }),
-    // 一条清单不分节：有画面的排最前一行，其余按视频、图片、音频的顺序。
+    // 一条清单不分节：有自家画面的卡自成一组排最前，其余是字卡另起一组，两种卡不同行；组内按视频、图片、音频。
     `<section class="block finder-results" aria-label="${escapeAttr(copy.models.name)}">
   <div class="wrap">
-    ${renderCardGrid(byKind.flatMap(({ items }) => items).map((model) => modelCard(model, locale, detailLocale)))}
+    ${[true, false].map((pictured) => renderCardGrid(cards.filter((card) => Boolean(card.media) === pictured), { halves: false })).join('\n    ')}
     ${renderFinderEmpty(finder)}
   </div>
 </section>`,

@@ -172,4 +172,19 @@ for (const locale of ['zh-CN', 'en']) {
   expect(!footerFull.includes('>更新说明<') && !footerFull.includes('>Release notes<'), `${tag} footer omits duplicate release-notes label`)
 }
 
+// ---- 有自家样片页就必须有封面：launches 记录里有成片的模型，模型库清单里要有它的卡，卡上的图是那条记录的 poster ----
+const launchesDir = path.join(root, 'marketing/content/launches')
+const launches = (fs.existsSync(launchesDir) ? fs.readdirSync(launchesDir).filter((name) => name.endsWith('.json')) : [])
+  .map((name) => JSON.parse(fs.readFileSync(path.join(launchesDir, name), 'utf8')))
+  .filter((launch) => launch.sample?.clip?.src && launch.sample.clip.poster)
+for (const listPage of ['marketing/models.html', 'marketing/en/models.html', 'marketing/ja/models.html']) {
+  const html = read(listPage)
+  for (const { slug, sample } of launches) {
+    const opening = new RegExp(`href="(?:/(?:en|ja))?/models/${slug}"[^>]*>(?:<div class="card-media"><img src="([^"]*)")?`, 'g')
+    const covers = [...html.matchAll(new RegExp(`<a class="(?:media-)?card[^"]*"[^>]*?${opening.source}`, 'g'))].map((match) => match[1])
+    expect(covers.length > 0, `${listPage}: ${slug} has its own sample page but no card in the model list`)
+    expect(covers.every((src) => src === sample.clip.poster), `${listPage}: ${slug} has its own sample page but its card cover is not that poster (${sample.clip.poster})`)
+  }
+}
+
 console.log('MARKETING LIBRARIES STATIC PASS')
