@@ -22,7 +22,7 @@ import { assembleTimelineAndExport, readLandedVideoNodes, verifyExportedFilm } f
 import { generateFirstFrames, generateVideos } from './_scriptToFilmGenerate.mjs'
 import {
   BRAIN, IMAGE_MODEL, MAX_IMAGES, MAX_VIDEOS, VIDEO_MODEL,
-  assertWithinBudget, computeAssistantUsd, inspectVendorMediaRequests, readPricingRates, resolveCapUsd,
+  assertWithinBudget, computeAssistantUsd, inspectVendorMediaRequests, readLandedAnchorOriginalBytes, readPricingRates, resolveCapUsd,
 } from './_scriptToFilmPricing.mjs'
 import { resolveRehearsalVariants, startScriptToFilmStandIn } from './_scriptToFilmStandIn.mjs'
 import { configureStoryboardShots, ensureDeepSeekAssistant, pasteScriptAndSplit } from './_scriptToFilmStoryboard.mjs'
@@ -35,7 +35,7 @@ const rates = readPricingRates()
 const isRehearsal = Boolean(paidRehearsalTier())
 const variants = isRehearsal ? resolveRehearsalVariants() : [null]
 const fixtureDir = isRehearsal ? makeTempDir('nomi-script-to-film-fixtures-') : null
-const standInState = { variant: variants[0] ?? 'with-anchor', imgSeq: 0, vidSeq: 0 }
+const standInState = { variant: variants[0] ?? 'with-anchor', imgSeq: 0, vidSeq: 0, mediaBytesByUrl: new Map() }
 
 const paid = await openPaidWalk(
   SCRIPT,
@@ -63,6 +63,7 @@ async function runSinglePass(win, variant) {
     standInState.variant = variant
     standInState.imgSeq = 0
     standInState.vidSeq = 0
+    standInState.mediaBytesByUrl.clear()
   }
   const prefix = multiVariant && variant ? `${variant}-` : ''
   const snap = (label) => walk.snap(`${prefix}${label}`)
@@ -111,11 +112,28 @@ async function runSinglePass(win, variant) {
   const videoResult = await generateVideos({ win, snap, budgetState, rates, targetCount, minSeconds, recordStep, seenToasts })
   runSummary.videoResult = videoResult
 
-  // 5. 校验发往供应商/替身的请求体（图张数按弹窗真点的算，视频条数按弹窗真点的算）
-  const wireCheck = inspectVendorMediaRequests(paid.readAllowedRequests().slice(allowedOffset), {
+  // 5. 校验发往供应商/替身的请求体（图张数按弹窗真点的算，视频条数按弹窗真点的算，带参考卡时核对参考图字节数等于原图）
+  const landedAnchors = firstFrameResult.anchorCount > 0
+    ? readLandedAnchorOriginalBytes(project.projectRoot, project.projectId)
+    : []
+  const resolveMediaBytes = async (url) => {
+    if (isRehearsal) return standInState.mediaBytesByUrl.get(url) ?? null
+    try {
+      const head = await fetch(url, { method: 'HEAD' })
+      const len = Number(head.headers.get('content-length'))
+      if (Number.isFinite(len) && len > 0) return len
+      const get = await fetch(url)
+      return (await get.arrayBuffer()).byteLength
+    } catch {
+      return null
+    }
+  }
+  const wireCheck = await inspectVendorMediaRequests(paid.readAllowedRequests().slice(allowedOffset), {
     expectedImages: firstFrameResult.totalImagesSubmitted,
     expectedVideos: videoResult.totalVideosSubmitted,
     minSeconds,
+    anchorOriginalBytes: landedAnchors.map((a) => a.bytes),
+    resolveMediaBytes,
   })
   runSummary.wireCheck = wireCheck
 

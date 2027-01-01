@@ -32,20 +32,13 @@ export type CanvasScopeGraphInput = Readonly<{
   edges?: readonly unknown[];
 }>;
 
-export const MODE_SWITCH_NOTICE_META_KEY = "modeSwitchNotice";
-export const NARROWED_MODE_GUIDANCE_DISMISSED_META_KEY = "narrowedModeGuidanceDismissed";
-
-/** Nomi UI 自写运行态戳与界面提示记号：不属于用户生成意图，进入快照、约价与生成请求前统一剥离。 */
+/** Nomi UI 自写运行态戳：不属于用户生成意图，进入快照前统一剥离。 */
 export const UI_RUNTIME_META_KEYS = [
   "resultStackOpen",
-  "resultStackSide",
   "previewHeight",
-  "userResized",
   "intrinsicWidth",
   "intrinsicHeight",
   "refSnapshot",
-  MODE_SWITCH_NOTICE_META_KEY,
-  NARROWED_MODE_GUIDANCE_DISMISSED_META_KEY,
 ] as const;
 
 function canonicalScopeJson(value: unknown): string {
@@ -87,7 +80,7 @@ function incomingEdgesOf(edges: readonly unknown[] | undefined, nodeId: string) 
     });
 }
 
-export function stripUiRuntimeMeta(meta: unknown): Record<string, unknown> {
+function stripUiRuntimeMeta(meta: unknown): Record<string, unknown> {
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return {};
   const copy = { ...(meta as Record<string, unknown>) };
   for (const key of UI_RUNTIME_META_KEYS) delete copy[key];

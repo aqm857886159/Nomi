@@ -98,10 +98,35 @@ function positionNewReference(refs: PlanReferenceBinding[], ready: readonly Read
 }
 
 /**
+ * 这一镜（或首帧计划，各按自己的正文和绑定判）里已经用着这张卡的小图地址，
+ * 这一镜就继续用小图地址当它的身份；正文里已经用着原图、或没用过的，用原图。
+ * 这样老方案行为与主线一致，生成时再由 `upgradeShotReferenceUrls` 把正文和绑定一起换成原图。
+ */
+function readyForTarget(ready: readonly ReadyAnchorImage[], shot: ReferenceTarget): readonly ReadyAnchorImage[] {
+  if (!ready.some((image) => image.legacyUrl)) return ready
+  const promptUrls = new Set(mentionUrlsInOrder(shot.prompt))
+  const boundUrls = new Set(
+    Object.values(shot.referenceBindings ?? {}).flatMap((bucket) =>
+      (Array.isArray(bucket) ? bucket : []).map((binding) => binding?.url).filter((url): url is string => Boolean(url)),
+    ),
+  )
+  let changed = false
+  const next = ready.map((image) => {
+    if (image.legacyUrl && !promptUrls.has(image.url) && (promptUrls.has(image.legacyUrl) || boundUrls.has(image.legacyUrl))) {
+      changed = true
+      return { ...image, url: image.legacyUrl }
+    }
+    return image
+  })
+  return changed ? next : ready
+}
+
+/**
  * 一镜（调用方保证它还没出结果）：补 @ + 绑参考（+ 必要时切模式）。没有变化就原样返回同一个对象。
  * `knownNames` = 方案里全部参考卡的名字。
  */
-function autoReferenceTarget<T extends ReferenceTarget>(shot: T, ready: readonly ReadyAnchorImage[], knownNames: readonly string[], model: PlanModelChoice): T {
+function autoReferenceTarget<T extends ReferenceTarget>(shot: T, rawReady: readonly ReadyAnchorImage[], knownNames: readonly string[], model: PlanModelChoice): T {
+  const ready = readyForTarget(rawReady, shot)
   if (!ready.length) return shot
   const archetype = shotArchetype(model)
   if (!archetype) return shot
@@ -109,25 +134,10 @@ function autoReferenceTarget<T extends ReferenceTarget>(shot: T, ready: readonly
   if (!mode) return shot
   const slot = mode.slots.find((candidate) => candidate.kind === 'image_ref')!
   const candidates: AutoMentionCandidate[] = ready.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
-  // 老方案里若已手写 @ 或绑过同一张卡的小图地址（即使没记在 autoReferenced 里），视为已引用——
-  // 打开项目时不重复插第二枚 @，也不改写方案对象。
-  const existingMentions = new Set(mentionUrlsInOrder(shot.prompt))
-  const existingBound = new Set(Object.values(shot.referenceBindings ?? {}).flatMap((bucket) =>
-    (Array.isArray(bucket) ? bucket : []).flatMap((binding) => [binding?.url, binding?.anchorId].filter((value): value is string => Boolean(value))),
-  ))
-  const alreadyPresentKeys = new Set(
-    ready
-      .filter((image) => (image.legacyUrl && (existingMentions.has(image.legacyUrl) || existingBound.has(image.legacyUrl)))
-        || existingBound.has(image.anchorId))
-      .map((image) => image.anchorId),
-  )
-  const effectiveApplied = alreadyPresentKeys.size
-    ? [...new Set([...(shot.autoReferenced ?? []), ...alreadyPresentKeys])]
-    : (shot.autoReferenced ?? [])
-  const result = insertAutoMentions(shot.prompt, candidates, effectiveApplied, knownNames)
+  const result = insertAutoMentions(shot.prompt, candidates, shot.autoReferenced ?? [], knownNames)
   let prompt = result.prompt
   let bindings = shot.referenceBindings
-  const applied = new Set(result.applied.filter((key) => !alreadyPresentKeys.has(key) || shot.autoReferenced?.includes(key)))
+  const applied = new Set(result.applied)
   const automatic = new Set(shot.autoReferenced)
   // Legacy opening prompts may already contain a mention inherited from the
   // video prompt, before the opening image had a binding record of its own.

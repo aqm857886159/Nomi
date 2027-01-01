@@ -1,4 +1,4 @@
-// 从贴剧本到导出 MP4 付费走查：批量报价弹窗只读审核、同一批又问一次时照真人再点（软件的毛病，修好就删）与首帧/视频生成等待。
+// 从贴剧本到导出 MP4 付费走查：批量报价弹窗只读审核与首帧/视频生成等待。
 import { clickOrFail, expect, expectVisible } from './_assert.mjs'
 import { SPEND_DIALOG } from './_paidRun.mjs'
 import {
@@ -110,29 +110,6 @@ async function reviewAndConfirmBatchDialog({
   return { confirmLabel, costText, quotedUsd: parsed.usd, checkedShots, uncheckedShots, checkedAnchors, uncheckedAnchors, totalChecked, dialogText, snapFile }
 }
 
-/**
- * 镜头绑着参考卡时，软件会为刚点过头的同样几镜再要一次点头（软件的毛病，在修；修好那份改动把这个函数一起删掉）。
- * 照真人做：还是那几镜、价不比刚才高才点；一批只认一次，再弹就照「意外弹窗」当场停。
- */
-function askAgainOnce() {
-  let used = false
-  return async ({ win, snap, rates, confirmed, recordStep, snapLabel, expectRowText }) => {
-    if (used || !(await win.locator(SPEND_DIALOG).last().isVisible().catch(() => false))) return false
-    used = true
-    const count = confirmed.checkedShots.length
-    const again = await reviewAndConfirmBatchDialog({
-      win, snap, rates, expectRowText, snapLabel,
-      budgetState: { spentUsd: 0, capUsd: confirmed.quotedUsd },
-      expectedShots: count, maxShots: count, maxAnchors: 0, maxTotal: count,
-      stageLabel: '同样几镜又弹的确认卡',
-    })
-    recordStep('同样几镜，软件又要了一次点头', again.confirmLabel, again.snapFile, {
-      askedAgainForSameShots: true, printedPrice: again.costText, shots: again.checkedShots.map((r) => r.label),
-    })
-    return true
-  }
-}
-
 /** 轮询等待期间检查异常：意外弹窗、分镜报错条、参考卡失败当场停；提示条只记下来，不为它停。 */
 async function assertNoGenerationAnomaly(win, snap, stageLabel, seenToasts) {
   const unexpectedDialog = win.locator(`${SPEND_DIALOG}:visible, [data-anchor-checkpoint-card]:visible, [role="dialog"]:visible, [role="alertdialog"]:visible`).first()
@@ -240,9 +217,7 @@ export async function generateFirstFrames({ win, snap, budgetState, rates, targe
 
   const deadline = Date.now() + stationTimeout({ turns: 6 })
   let idleSince = null
-  const askedAgain = askAgainOnce()
   while (Date.now() < deadline) {
-    if (await askedAgain({ win, snap, rates, confirmed, recordStep, snapLabel: '05-first-frames-asked-again', expectRowText: expectImageRow })) idleSince = null
     await assertNoGenerationAnomaly(win, snap, '等待首帧图/参考卡生成', seenToasts)
 
     const anchorStates = await readAnchorCardStates(win)
@@ -332,9 +307,7 @@ export async function generateVideos({ win, snap, budgetState, rates, targetCoun
 
   const deadline = Date.now() + stationTimeout({ turns: 10 })
   let idleSince = null
-  const askedAgain = askAgainOnce()
   while (Date.now() < deadline) {
-    if (await askedAgain({ win, snap, rates, confirmed, recordStep, snapLabel: '06-videos-asked-again', expectRowText: expectVideoRow })) idleSince = null
     await assertNoGenerationAnomaly(win, snap, '等待视频生成', seenToasts)
 
     const statuses = []

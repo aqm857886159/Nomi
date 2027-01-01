@@ -79,6 +79,18 @@ function toolMessageText(message) {
   return JSON.stringify(message?.content ?? '')
 }
 
+async function uploadedFileBytes(body, contentType) {
+  if (/multipart\/form-data/i.test(String(contentType ?? ''))) {
+    try {
+      const form = await new Response(body, { headers: { 'content-type': contentType } }).formData()
+      for (const value of form.values()) {
+        if (value && typeof value === 'object' && typeof value.size === 'number') return value.size
+      }
+    } catch { /* fall back to raw payload length */ }
+  }
+  return body.length
+}
+
 /** 演练专用本机替身：`state.variant` 可在同一次窗口里切换，让夜跑一次跑完带参考卡与不带参考卡两路。 */
 export async function startScriptToFilmStandIn({
   origin, netLog, role = 'vendor', freeAnswers = {}, uploadAnswers = {}, fixtureDir, state,
@@ -192,8 +204,11 @@ export async function startScriptToFilmStandIn({
     const upload = uploadAnswers[`${method} ${pathname}`]
     if (upload !== undefined) {
       uploadSeq += 1
+      const bodyBytes = Buffer.concat(chunks)
+      const fileBytes = await uploadedFileBytes(bodyBytes, req.headers['content-type'])
       const fakeUrl = `${standIn}/rehearsal-asset/${uploadSeq}`
-      append({ kind: 'rehearsal-answered', answer: 'upload', method, url, bytes: Buffer.concat(chunks).length, fakeUrl })
+      state.mediaBytesByUrl?.set(fakeUrl, fileBytes)
+      append({ kind: 'rehearsal-answered', answer: 'upload', method, url, bytes: bodyBytes.length, fileBytes, fakeUrl })
       replyJson(200, nestedAnswer(upload, fakeUrl))
       return
     }
@@ -223,7 +238,10 @@ export async function startScriptToFilmStandIn({
       state.imgSeq += 1
       taskCounter += 1
       const taskId = `rehearsal-img-${taskCounter}`
-      tasks.set(taskId, { kind: 'image', mediaUrl: `${standIn}/fixture/img-${idx}.png` })
+      const mediaUrl = `${standIn}/fixture/img-${idx}.png`
+      const file = media.images[idx % media.images.length]
+      state.mediaBytesByUrl?.set(mediaUrl, fs.statSync(file).size)
+      tasks.set(taskId, { kind: 'image', mediaUrl })
       replyJson(200, { code: 200, data: [{ status: 'submitted', task_id: taskId }] })
       return
     }

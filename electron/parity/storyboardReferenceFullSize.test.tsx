@@ -42,6 +42,7 @@ import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels
 import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import type { GenerationScopePlan } from "../shared/agentCapabilities/generationShotScope";
+import { semanticCanvasNodeSnapshotFromGraph } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { getCatalogStoreGeneration, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { encodeMention, mentionUrlsInOrder } from "../../src/workbench/assets/promptMentions";
 import type { MentionSuggestionItem } from "../../src/workbench/assets/AssetMentionSuggestionList";
@@ -291,6 +292,50 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
       }),
     });
     expect(changed.asked).toEqual([false, true]);
+
+    // 4) 整镜范围快照保持与 0.25.2 / 0.26 主线一字不差（保留 userResized / modeSwitchNotice），但请求 extras 剥离它们
+    const compatNode: GenerationCanvasNode = {
+      id: "node-snapshot-compat",
+      kind: "video",
+      title: "快照兼容",
+      prompt: "雨中撑伞",
+      position: { x: 0, y: 0 },
+      status: "idle",
+      meta: {
+        modelKey: SEEDANCE,
+        modelVendor: VENDOR,
+        resolution: "480p",
+        previewHeight: 320,
+        userResized: true,
+        resultStackSide: "right",
+        modeSwitchNotice: { modeId: "omni", count: 2 },
+        narrowedModeGuidanceDismissed: true,
+      },
+    };
+    expect(semanticCanvasNodeSnapshotFromGraph({ nodes: [compatNode], edges: [] }, compatNode.id)).toBe(
+      JSON.stringify({
+        contentJson: null,
+        edges: [],
+        kind: "video",
+        meta: {
+          modeSwitchNotice: { count: 2, modeId: "omni" },
+          modelKey: SEEDANCE,
+          modelVendor: VENDOR,
+          narrowedModeGuidanceDismissed: true,
+          resolution: "480p",
+          resultStackSide: "right",
+          userResized: true,
+        },
+        prompt: "雨中撑伞",
+        references: [],
+      }),
+    );
+    const compatReq = buildCatalogTaskRequest(compatNode);
+    expect(compatReq.request.extras?.userResized).toBeUndefined();
+    expect(compatReq.request.extras?.modeSwitchNotice).toBeUndefined();
+    expect(compatReq.request.extras?.resultStackSide).toBeUndefined();
+    expect(compatReq.request.extras?.narrowedModeGuidanceDismissed).toBeUndefined();
+    expect(compatReq.request.extras?.previewHeight).toBeUndefined();
   }, 60_000);
 
   it("③ 老方案里存着小图地址，生成的请求里是原图，只打开时方案对象原样返回", async () => {
@@ -330,21 +375,33 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
         },
       ],
     });
-    // 手动 @ 留下的老镜头（无 autoReferenced）
-    const legacyShot2 = makeVideoShot({
+    // 混用地址（正文小图 + 绑定原图；正文原图 + 绑定小图）
+    const mixedPromptThumb = makeVideoShot({
       index: 2,
       shotId: "shot-2",
       modeId: "omni",
       prompt: `墨绿折伞${encodeMention(THUMB_URL)}推门入雨`,
       referenceBindings: {
+        image_ref: [{ url: FULL_URL, name: UMBRELLA_ANCHOR.name, anchorId: UMBRELLA_ANCHOR.id }],
+      },
+      autoReferenced: [UMBRELLA_ANCHOR.id],
+      frames: undefined,
+    });
+    const mixedBindingThumb = makeVideoShot({
+      index: 3,
+      shotId: "shot-3",
+      modeId: "omni",
+      prompt: `墨绿折伞${encodeMention(FULL_URL)}推门入雨`,
+      referenceBindings: {
         image_ref: [{ url: THUMB_URL, name: UMBRELLA_ANCHOR.name, anchorId: UMBRELLA_ANCHOR.id }],
       },
+      autoReferenced: [UMBRELLA_ANCHOR.id],
       frames: undefined,
     });
     const legacyPlan: StoryboardPlan = {
       title: "老项目雨伞铺",
       anchors: [UMBRELLA_ANCHOR],
-      shots: [legacyShot1, legacyShot2],
+      shots: [legacyShot1, mixedPromptThumb, mixedBindingThumb],
     };
 
     // 只打开项目：autoReferenceFromCanvas 必须原样返回同一个方案对象，不改盘
@@ -380,6 +437,18 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
     // 镜头 1 带有首帧（位置 1），参考图依次排在其后，@ 编号必须对齐且不含未解析标记
     expect(videoBuilt.request.prompt).not.toContain("@[asset:");
     expect(videoBuilt.request.prompt).toMatch(/@image\d+.*@image\d+/);
+
+    // 混用地址两镜：同一张图只发一次原图，@image1 编号不乱
+    for (const shotKey of ["shot:shot-2", "shot:shot-3"]) {
+      const mixedDraft = drafts.get(shotKey)![0]!;
+      const mixedBuilt = buildCatalogTaskRequest(mixedDraft.node, {
+        references: resolveGenerationReferences(mixedDraft.node, mixedDraft.graph),
+      });
+      expect(mixedBuilt.request.extras?.referenceImages).toEqual([FULL_URL]);
+      expect(mixedBuilt.request.prompt).toContain("@image1");
+      expect(mixedBuilt.request.prompt).not.toContain("@image2");
+      expect(mixedBuilt.request.prompt).not.toContain("@[asset:");
+    }
 
     // 真实落画布也送原图，且不报错
     const landed = await materializeShotRow(
