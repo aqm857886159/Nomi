@@ -12,21 +12,16 @@
 //
 // 用法：node tests/ux/composer-params.walk.mjs   （EVIDENCE=0 只跑断言不截图；MATRIX=0 跳过矩阵）
 import { stationTimeout } from './_station-budget.mjs'
-import { expectAbsent, proveProbe } from './_assert.mjs'
-import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
+import { expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { matchesExplicitAspect, NODE_COMPOSER_WIDTH, readSummaryFit } from './_composerWidth.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { chromium } from 'playwright'
-import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { REPO_ROOT } from './design-lab/labStates.mjs'
-import { assertLabPortOwnership, labPortFor } from './design-lab/labServer.mjs'
+import { startWalkLabServer } from './design-lab/walkScreen.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const ROLE = 'walk-composer-params'
-const HOST = '127.0.0.1'
-const PORT = labPortFor(ROLE)
-const BASE = `http://${HOST}:${PORT}`
 const SCREEN = 'node-composer-bar'
 const EVIDENCE_DIR = walkEvidenceDir()
 const WITH_EVIDENCE = process.env.EVIDENCE !== '0'
@@ -39,20 +34,8 @@ function check(name, ok, detail) {
   if (ok) { passed.push(name); console.log(`  ✓ ${name}`) } else { failures.push(`${name}${detail ? ` — ${detail}` : ''}`); console.error(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`) }
 }
 
-async function waitForServer(url, timeoutMs = 90000) {
-  const start = Date.now()
-  for (;;) {
-    try { const response = await fetch(url); if (response.ok || response.status === 404) return } catch { /* not up yet */ }
-    if (Date.now() - start > timeoutMs) throw new Error('vite dev server 启动超时')
-    await new Promise((resolve) => setTimeout(resolve, 400))
-  }
-}
-
-if (spawnSync('node', ['scripts/build-tailwind.mjs'], { cwd: REPO_ROOT, stdio: 'inherit' }).status !== 0) throw new Error('build-tailwind 失败')
-assertLabPortOwnership(ROLE)
-const vite = spawn(process.execPath, [path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js'), '--host', HOST, '--port', String(PORT), '--strictPort'], { cwd: REPO_ROOT, stdio: ['ignore', 'ignore', 'pipe'] })
-vite.stderr?.on('data', (chunk) => process.stderr.write(`[vite] ${chunk}`))
-await waitForServer(BASE)
+// 各格独立加载同一份实验室产物，矩阵与 B3 共用打包和端口归属检查。
+const { vite, base: BASE } = await startWalkLabServer(ROLE, { bundle: true, timeoutMs: 90_000 })
 const browser = await chromium.launch({ headless: true })
 const pageErrors = []
 
@@ -108,7 +91,7 @@ const readFacts = (page) => page.evaluate(([cardSel, footerSel, panelSel]) => {
     tools: [...(footer?.querySelectorAll('[data-bar-segment="prompt-tools"] button:not([data-advanced-settings-toggle])') ?? [])]
       .map(button => button.getAttribute('data-prompt-tool')),
     send: footer?.querySelectorAll('[data-bar-segment="generate"]').length ?? 0,
-    summary: summary ? { text: summary.getAttribute('data-parameter-summary') ?? '', title: summary.getAttribute('title') ?? '' } : null,
+    summary: summary ? { text: summary.textContent.trim(), title: summary.getAttribute('title') ?? '' } : null,
     toggle: toggle ? { label: toggle.getAttribute('aria-label') ?? '', changed: toggle.getAttribute('data-advanced-settings-changed') === 'true', inFooter: Boolean(toggle.closest('[data-node-composer-footer]')) } : null,
     advanced: advanced ? { ...box(advanced), rows: [...advanced.querySelectorAll('[data-advanced-setting]')].map((el) => el.getAttribute('data-advanced-setting')), marks: [...advanced.querySelectorAll('[data-parameter-help]')].map((el) => el.getAttribute('aria-label') ?? '') } : null,
     panel: panel ? { ...box(panel), rows: panelRows.length, keys: [...panel.querySelectorAll('[data-agent-parameter-control]')].map((el) => el.getAttribute('data-agent-parameter-control')), scrolls: scroller ? scroller.scrollHeight > scroller.clientHeight + 1 : null, text: panel.textContent ?? '' } : null,
@@ -126,6 +109,7 @@ try {
   for (const { lang, locale, scheme } of RUNS) {
     const tag = `${lang}-${scheme}`
     const t = (key, values) => uiTextWith(locale, key, values)
+    const values = `720p · ${t('generationCommon.composerBarV1.seconds', { value: 5 })}`
     for (const state of SAMPLES) {
       const { page, context } = await open(state, { lang, scheme })
       const f = await readFacts(page)
@@ -137,9 +121,8 @@ try {
         check(`board:ComposerParams/bar.model · ${tag}`, /Seedance 2\.5/.test(f.model ?? ''), String(f.model))
         const modeText = (await page.evaluate((label) => document.querySelector(`[data-node-composer-footer] button[aria-label="${label}"]`)?.textContent?.trim() ?? null, t('generationCommon.modeMenu.heading')))
         check(`board:ComposerParams/bar.mode · 没放输入写文生视频 · ${tag}`, modeText === t('generationCommon.modeMenu.name.text'), String(modeText))
-        // 600 宽：中文三个值都在（560 时差 6 像素会少比例）；英文按便签 T5「720p · 5s」和今天一样，至少两个值。
-        const parts = (f.summary?.text ?? '').split(' · ').filter(Boolean)
-        check(`board:ComposerParams/bar.params · 600 宽中文三个值都在、英文至少两个 · ${tag}`, Boolean(f.summary) && parts.length >= (lang === 'zh' ? 3 : 2), JSON.stringify(f.summary))
+        const full = `${t('generationCommon.parameters.auto')} · ${values}`
+        check(`board:ComposerParams/bar.params · 只省自动画幅，悬停仍有三项 · ${tag}`, f.summary?.text === values && f.summary.title === full, JSON.stringify(f.summary))
         check(`board:ComposerParams/bar.tools · 提示词三颗（效果 翻译 优化） · ${tag}`, f.tools.join() === 'effects,translate,optimize', JSON.stringify(f.tools))
         check(`board:ComposerParams/bar.send · ${tag}`, f.send === 1, String(f.send))
         check(`board:ComposerParams/bar.advanced · 底栏里、读屏名「高级设置」、没改动时不带点 · ${tag}`, Boolean(f.toggle) && f.toggle.inFooter && f.toggle.label === t('generationCommon.parameters.advanced') && !f.toggle.changed, JSON.stringify(f.toggle))
@@ -183,6 +166,17 @@ try {
       if (state === 'cp-q-longest-label') check(`边界 · Q 最长参数名不出面板 · ${tag}`, Boolean(f.panel) && f.panel.right <= f.viewport.w, JSON.stringify(f.panel && { w: f.panel.w }))
       if (state === 'cp-solo-panel') check(`board:ComposerParams/params.panel · 只有一项也是 320 面板（不是 68 窄条）· ${tag}`, Boolean(f.panel) && f.panel.w >= 300, JSON.stringify(f.panel && { w: f.panel.w, rows: f.panel.rows }))
       await shot(page, `${state}-${lang}-${scheme}`)
+      if (state === 'cp-t-panel-flat') {
+        const aspect = page.locator(PANEL).getByRole('radio', { name: '16:9', exact: true })
+        await aspect.click()
+        await expect(aspect).toBeChecked()
+        const button = page.locator(`${FOOTER} [data-parameter-summary]`)
+        await expect(button).toHaveAttribute('title', `16:9 · ${values}`)
+        const explicit = await button.evaluate(readSummaryFit)
+        check(`board:ComposerParams/bar.params · 明确画幅放得下就显示、悬停始终有全文 · ${tag}`,
+          matchesExplicitAspect(explicit, '16:9', values) && (await readFacts(page)).footerOverflow === false, JSON.stringify(explicit))
+        await shot(page, `cp-t-explicit-${tag}`)
+      }
       await context.close()
     }
   }

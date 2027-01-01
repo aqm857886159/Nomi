@@ -109,21 +109,26 @@ export type StallTimelineRead = {
   rows: StallRow[];
   /** 读到但不合格的行数（坏数据 / 半行 / 别的版本写的）。表头行和空行不算。 */
   droppedLines: number;
-  /** present = 至少有一个文件；absent = 没有（新装或旧版本升级上来）；unreadable = 有文件但读不了。 */
+  /** 两代都缺失为 absent；有一代读不了且没有有效行时为 unreadable；其余为 present。 */
   file: "present" | "absent" | "unreadable";
 };
 
-function readTailText(file: string): string | null {
+const UNREADABLE = Symbol("unreadable");
+
+function readTailText(file: string): string | null | typeof UNREADABLE {
   let fd: number | null = null;
   try {
-    const size = fs.statSync(file).size;
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+    // Windows 上目录也可能打开成功，零字节读取无法证明它是普通文件。
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) return UNREADABLE;
+    const { size } = stat;
     const length = Math.min(size, READ_TAIL_MAX_BYTES);
-    fd = fs.openSync(file, "r");
     const buffer = Buffer.alloc(length);
-    fs.readSync(fd, buffer, 0, length, size - length);
+    if (fs.readSync(fd, buffer, 0, length, size - length) !== length) return UNREADABLE;
     return buffer.toString("utf8");
   } catch (error) {
-    return (error as NodeJS.ErrnoException)?.code === "ENOENT" ? null : "\u0000unreadable";
+    return fd === null && (error as NodeJS.ErrnoException)?.code === "ENOENT" ? null : UNREADABLE;
   } finally {
     if (fd !== null) {
       try { fs.closeSync(fd); } catch { /* 关不掉也不影响读到的内容 */ }
@@ -141,7 +146,7 @@ export function readStallTimeline(dir: string, maxRows: number = STALL_READ_MAX_
   for (const file of [`${base.slice(0, -".log".length)}.1.log`, base]) {
     const text = readTailText(file);
     if (text === null) continue;
-    if (text === "\u0000unreadable") {
+    if (text === UNREADABLE) {
       unreadable = true;
       continue;
     }
@@ -163,7 +168,7 @@ export function readStallTimeline(dir: string, maxRows: number = STALL_READ_MAX_
   }
   // 界面长帧是渲染层攒一批再报的，写盘顺序不等于事件顺序：读回时按事件时刻排好，再取最新的 maxRows 行。
   rows.sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
-  return { rows: rows.slice(-maxRows), droppedLines, file: present ? "present" : unreadable ? "unreadable" : "absent" };
+  return { rows: rows.slice(-maxRows), droppedLines, file: unreadable && rows.length === 0 ? "unreadable" : present ? "present" : "absent" };
 }
 
 /** 诊断包里时间线那一份的文本：校验过的行重新序列化，一行一条 JSON。外来的东西到这里就出不去了。 */

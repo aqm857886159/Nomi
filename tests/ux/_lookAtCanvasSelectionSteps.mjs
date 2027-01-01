@@ -213,7 +213,7 @@ export async function runSelectionRound({ win, projectRoot, scene, round, ask = 
     record.settle = await settleRound({ win, roundSessions })
   } catch (error) {
     // 只在失败后读控件状态，不收集输入、弹窗正文、调用栈或画布内容。
-    const controls = await win.evaluate(({ panel, history, menu, send, stop }) => {
+    const controls = await win.evaluate(({ panel, history, menu, send, stop, composer }) => {
       const root = document.querySelector(panel)
       if (!root) return 'panel=absent'
       const button = root.querySelector(send)
@@ -223,9 +223,9 @@ export async function runSelectionRound({ win, projectRoot, scene, round, ask = 
         `history=${Boolean(root.querySelector(history)?.getClientRects().length)}`,
         `menu=${Boolean(document.querySelector(menu)?.getClientRects().length)}`,
         `send=${action}`,
-        `overLimit=${Boolean(root.querySelector('[data-board="agent.selection-chip.over-limit"]'))}`,
+        `folded=${Boolean(root.querySelector(composer)?.querySelector('[data-v4-chip-summary="node"]'))}`,
       ].join(' ')
-    }, { panel: CANVAS_PANEL, history: HISTORY_BUTTON, menu: THREAD_MENU, send: COMPOSER_SEND, stop: COMPOSER_STOP }).catch(() => 'panel=unavailable')
+    }, { panel: CANVAS_PANEL, history: HISTORY_BUTTON, menu: THREAD_MENU, send: COMPOSER_SEND, stop: COMPOSER_STOP, composer: COMPOSER }).catch(() => 'panel=unavailable')
     record.harnessError = `[${step} ${controls}] ${String(error?.message ?? error).split('\n')[0]}`.slice(0, 300)
   }
   record.ms = Date.now() - startedAt

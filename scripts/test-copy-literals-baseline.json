@@ -202,7 +202,6 @@
   "tests/ux/model-contract-limits.walk.mjs": 3,
   "tests/ux/model-pick-confirm.walk.mjs": 1,
   "tests/ux/node-prompt-presets.walk.mjs": 4,
-  "tests/ux/node-toolbar-one-row.walk.mjs": 3,
   "tests/ux/node-wheel-scroll-not-canvas-zoom.walk.mjs": 1,
   "tests/ux/onboarding-checkmark-honesty.walk.mjs": 2,
   "tests/ux/original-storyboard-editor.test.mjs": 12,

@@ -1,6 +1,8 @@
 /* eslint-disable react-refresh/only-export-components */
 import React, { type JSX } from 'react'
+import { isCanvasSelectionOverlayTarget } from '../components/canvasPointerGestureModel'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { useNodeExternalHighlightStore } from '../store/nodeExternalHighlightStore'
 import {
   createCanvasHoveredNodeStore,
   resolveHoveredNodeIdFromTarget,
@@ -39,16 +41,22 @@ export function GenerationFlowHandleMenuScope({
   const hoverStoreRef = React.useRef<CanvasHoveredNodeStore | null>(null)
   hoverStoreRef.current ??= createCanvasHoveredNodeStore()
   const hoverStore = hoverStoreRef.current
+  const owner = React.useId()
+  const releaseSelection = React.useCallback(() => useNodeExternalHighlightStore.getState().releaseHover(owner), [owner])
+  const handleClear = React.useCallback(() => {
+    hoverStore.clear()
+    releaseSelection()
+  }, [hoverStore, releaseSelection])
 
   React.useEffect(() => {
-    const handleClear = () => hoverStore.clear()
     const handleVisibilityChange = () => {
-      if (typeof document !== 'undefined' && document.hidden) hoverStore.clear()
+      if (typeof document !== 'undefined' && document.hidden) handleClear()
     }
     // 起线时源把手的命中带会被卸掉，指针落到空白处可能收不到离开事件；起线当场清掉悬停事实。
     const unsubscribeStore = useGenerationCanvasStore.subscribe((state, previous) => {
+      if (state.selectedNodeIds !== previous.selectedNodeIds) releaseSelection()
       if (state.pendingConnectionSourceId && state.pendingConnectionSourceId !== previous.pendingConnectionSourceId) {
-        hoverStore.clear()
+        handleClear()
       }
     })
     if (typeof window !== 'undefined') window.addEventListener('blur', handleClear)
@@ -57,9 +65,9 @@ export function GenerationFlowHandleMenuScope({
       unsubscribeStore()
       if (typeof window !== 'undefined') window.removeEventListener('blur', handleClear)
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', handleVisibilityChange)
-      hoverStore.clear()
+      handleClear()
     }
-  }, [hoverStore])
+  }, [handleClear, releaseSelection])
 
   const handlePointerOver = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     const nodeId = resolveHoveredNodeIdFromTarget(event.target)
@@ -67,9 +75,17 @@ export function GenerationFlowHandleMenuScope({
     else hoverStore.leaveToBlank()
   }, [hoverStore])
 
-  const handlePointerLeave = React.useCallback(() => {
-    hoverStore.clear()
-  }, [hoverStore])
+  const handleSelectionMove = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    const { selectedNodeIds } = useGenerationCanvasStore.getState()
+    if (event.buttons || !selectedNodeIds.length) return
+    // 框选罩子接管了整组拖动。只为附件找它下面的卡，不触发卡面把手，也不改变事件落点。
+    const target = isCanvasSelectionOverlayTarget(event.target)
+      ? document.elementsFromPoint(event.clientX, event.clientY).find(el => el.hasAttribute('data-hover-node-id'))
+      : event.target
+    const id = resolveHoveredNodeIdFromTarget(target ?? null)
+    if (id && selectedNodeIds.includes(id)) useNodeExternalHighlightStore.getState().claimHover(id, owner, 'canvas')
+    else releaseSelection()
+  }, [owner, releaseSelection])
 
   return (
     <GenerationFlowHandleMenuContext.Provider value={open}>
@@ -78,7 +94,9 @@ export function GenerationFlowHandleMenuScope({
           className="h-full w-full"
           data-canvas-hover-scope="true"
           onPointerOver={handlePointerOver}
-          onPointerLeave={handlePointerLeave}
+          onPointerMove={handleSelectionMove}
+          onPointerDownCapture={releaseSelection}
+          onPointerLeave={handleClear}
         >
           {children}
         </div>

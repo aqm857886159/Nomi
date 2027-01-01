@@ -471,8 +471,13 @@ try {
   // ── 数量 ────────────────────────────────────────────────────────
   {
     await open(B3, 'b3q-image-quantity')
-    const q = await page.evaluate(() => ({ text: document.querySelector('[data-bar-segment="quantity"]')?.textContent?.trim(), order: [...document.querySelectorAll('[data-node-composer-footer] [data-bar-segment]')].map((e) => e.getAttribute('data-bar-segment')) }))
-    check('board:ComposerB3/bar.quantity', q.text === '1 张' && q.order.join('>') === 'model-params>prompt-tools>quantity>generate', JSON.stringify(q))
+    const quantity = page.locator(`${FOOTER} [data-bar-segment="quantity"]`)
+    const order = await page.locator(`${FOOTER} [data-bar-segment]`).evaluateAll(els => els.map(el => el.getAttribute('data-bar-segment')))
+    const label = uiTextWith('zh-CN', 'generationCommon.composerB3.quantityImage', { count: 1 })
+    await expect(quantity).toBeVisible()
+    await expect(quantity).toHaveAttribute('data-parameter-chip-value', '1')
+    await expect(quantity).toHaveText(label)
+    check('board:ComposerB3/bar.quantity', order.join('>') === 'model-params>prompt-tools>quantity>generate', JSON.stringify(order))
     await shot(page, B3, 'b3q-image-quantity', 'B3-quantity-zh-light')
   }
   {

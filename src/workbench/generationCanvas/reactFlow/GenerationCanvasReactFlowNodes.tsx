@@ -142,6 +142,8 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
         pickable === false && 'opacity-40 grayscale',
         // 画布外面点名了这张卡（D2 指向元素，2026-10-23）：中性样式，不用强调色描边（10-10「蓝色描边都删掉」）。
         externalHighlightShellClass(data.externalHighlight),
+        // 多选时每张卡已有深色外框。给正在指向的那一张加浅色内框，缩远仍可分辨。
+        selected && data.externalHighlight === 'hover' && 'after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-nomi after:border-4 after:border-nomi-paper',
       )}
       data-mention-source={node.id}
       data-hover-node-id={!data.readOnly && !groupPort ? node.id : undefined}
