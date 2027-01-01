@@ -154,7 +154,7 @@ const skillRefsCss = `
 .card-grid .is-extra { min-width: 0; }
 /* 技能库在搜字时：折起来的、别的工序里的都搜得到；一张都对不上的那一节收起。 */
 body:not(:has([data-finder] input:not(:placeholder-shown))) [data-folded="true"] .is-extra { display: none; }
-body:has([data-finder] input:not(:placeholder-shown)) section[data-stage-section][hidden] { display: block; }
+body:has([data-finder] input:not(:placeholder-shown)) section[data-stage-section][hidden] { display: block !important; }
 body:has([data-finder] input:not(:placeholder-shown)) [data-stage-more] { display: none; }
 section[data-stage-section]:has([data-find]):not(:has([data-find]:not([hidden]))) { display: none !important; }
 .ref-mobile-bar { display: none; }
