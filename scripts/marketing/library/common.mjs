@@ -109,7 +109,9 @@ export function renderJump(anchors, label) {
 /** 每一页的开头：面包屑、一句大标题、一句小字、按钮、分组跳转。`media` 给了就放右半边（左边一句话，右边就是这句话的样子）。 */
 export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = [], actions = [], chips = [], crumbs, locale, media = '', attrs = '', after = '' }) {
   const actionRow = actions.length
-    ? `<div class="actions">${actions.map((action) => `<a class="button${action.primary ? ' primary' : ''}"${action.download ? ' data-download-nomi' : ''} href="${escapeAttr(action.download ? action.href : localizedPath(locale, action.href))}">${escapeText(action.label)}</a>`).join('')}</div>`
+    ? `<div class="actions">${actions.map((action) => action.copyText !== undefined
+      ? renderCopyButton(action.copyFallbackId, locale, { label: action.label, text: action.copyText })
+      : `<a class="button${action.primary ? ' primary' : ''}"${action.download ? ' data-download-nomi' : ''} href="${escapeAttr(action.download ? action.href : localizedPath(locale, action.href))}">${escapeText(action.label)}</a>`).join('')}</div>`
     : ''
   // A model number next to a collection count must not read as one larger number.
   const separator = /\d$/.test(titleLead) && /^\d/.test(titleEmphasis) ? ' · ' : titleJoiner(locale)
@@ -234,9 +236,11 @@ export function renderPromptText(text, id) {
   return `<pre class="prompt-text" id="${escapeAttr(id)}">${marked}</pre>`
 }
 
-export function renderCopyButton(targetId, locale) {
+/** 不带 `text` 时抄 `targetId` 那块字；带了就抄 `text`，`targetId` 只在剪贴板被拒时用（是链接就带人过去）。 */
+export function renderCopyButton(targetId, locale, { label, text } = {}) {
   const copy = copyFor(locale)
-  return `<button class="button copy-button" type="button" data-copy="${escapeAttr(targetId)}"><span class="copy-idle">${escapeText(copy.copy)}</span><span class="copy-done">${escapeText(copy.copied)}</span></button>`
+  const whole = text === undefined ? '' : ` data-copy-text="${escapeAttr(text)}"`
+  return `<button class="button copy-button" type="button" data-copy="${escapeAttr(targetId)}"${whole}><span class="copy-idle">${escapeText(label ?? copy.copy)}</span><span class="copy-done">${escapeText(copy.copied)}</span></button>`
 }
 
 /** 提示词原文 + 复制按钮。 */

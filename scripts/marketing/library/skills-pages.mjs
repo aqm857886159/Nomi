@@ -1,5 +1,8 @@
 // 技能库：库首页（按创作者 8 道工序分组，广告排最前）与单个技能页（中 / 英 / 日三份）。
 // 有哪些技能从 site-data.json 算出，不维护手写名单；单条提示词在提示词库，不在这儿。
+import fs from 'node:fs'
+import path_ from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { contentByLocale } from '../content.mjs'
 import { filmShowcaseCss, renderFilmDisclosure, renderFilmShowcase } from '../films.mjs'
 import { buildMetadata } from '../metadata.mjs'
@@ -13,6 +16,8 @@ import { loadSkillReferences, renderReferencesSection, renderSkillMarkdown, SKIL
 import { skillStages } from './skill-stages.mjs'
 import { skillMedia, skillStrips } from './skill-stills.mjs'
 import { skillPageCss } from './styles.mjs'
+
+const repoRoot = path_.resolve(path_.dirname(fileURLToPath(import.meta.url)), '../../..')
 
 const appliesToLabel = (item, locale) => item.appliesTo.map((kind) => copyFor(locale).kindWord[kind] ?? kind).join(' · ')
 const colon = (locale) => (locale === 'en' ? ': ' : '：')
@@ -241,12 +246,21 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
   const bodyStrip = strips.body ? `<div class="stills wide">${strips.body.map(image).join('')}</div>` : ''
   const related = group.items.filter((other) => other.name !== item.name)
   const relatedCards = renderCardGrid(pickRelated(related.map((other) => skillCard(other, locale))))
+  // 能拿到别处用的才给「拿走」：要 Nomi 工具的技能拿走也跑不起来。抄的是仓库里那份 SKILL.md 原文。
+  const takeable = item.nomiTools.length === 0
+  const folderUrl = `${runtimeFacts.repositoryUrl}/tree/main/${item.repositoryPath}`
+  const take = takeable
+    ? [{ label: copy.skill.take, copyText: fs.readFileSync(path_.join(repoRoot, item.repositoryPath, 'SKILL.md'), 'utf8'), copyFallbackId: 'skill-folder' }]
+    : []
+  const elsewhere = takeable
+    ? `${escapeText(copy.skill.useElsewhereBody)} <a class="text-link" id="skill-folder" href="${escapeAttr(folderUrl)}" rel="noopener" target="_blank">${escapeText(copy.skill.folderOnGithub)} ↗</a>`
+    : escapeText(copy.skill.useElsewhereNomiTools)
   const pictures = media ? (media.ownFilm ? copy.ownFilmPictures : copy.skill.previewProvenance) : ''
   const main = `${renderLibraryHero({
     titleLead: title,
     lede: summary,
     chips: [groupLabel, appliesToLabel(item, locale)],
-    actions: [{ label: copy.downloadNomi, href: '#download-options', download: true, primary: true }],
+    actions: [{ label: copy.downloadNomi, href: '#download-options', download: true, primary: true }, ...take],
     media: heroMedia,
     crumbs,
     locale,
@@ -256,7 +270,7 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
     <h2 class="visually-hidden">${escapeText(copy.skill.useTitle)}</h2>
     <div class="card-grid two">
       <article class="card"><h3>${escapeText(copy.skill.useInNomi)}</h3><p>${escapeText(copy.skill.useInNomiBody)}</p></article>
-      <article class="card"><h3>${escapeText(copy.skill.useElsewhere)}</h3><p>${escapeText(item.nomiTools.length ? copy.skill.useElsewhereNomiTools : copy.skill.useElsewhereBody)}</p></article>
+      <article class="card"><h3>${escapeText(copy.skill.useElsewhere)}</h3><p>${elsewhere}</p></article>
     </div>
   </div>
 </section>
