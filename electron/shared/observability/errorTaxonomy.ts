@@ -28,8 +28,8 @@ export {
 export type {
   LaneErrorCode,
   LaneToolOwnFailureCode,
-  AgentToolFailureCode,
   LaneFailureCode,
+  LaneToolDisplayCode,
   DomainProblemIdentity,
   BrowserCaptureErrorCode,
   VideoDepthErrorCode,

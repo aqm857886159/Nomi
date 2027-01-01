@@ -203,7 +203,7 @@ async function completeMeasurement(entrance, column) {
 const knownGaps = new Set([
   'canvas-model/legal', 'canvas-model/explanation', 'canvas-model/open',
   'canvas-mode/legal', 'canvas-mode/explanation', 'canvas-mode/open',
-  'canvas-variant/legal', 'canvas-variant/explanation', 'canvas-variant/open',
+  'canvas-variant/open',
   'storyboard-model/legal', 'storyboard-model/explanation', 'storyboard-model/open',
   'storyboard-kind/legal', 'storyboard-kind/open',
   'storyboard-mode/legal', 'storyboard-mode/explanation', 'storyboard-mode/open',

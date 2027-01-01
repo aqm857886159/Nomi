@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { VendorPricePreview } from "./vendorPricePreview";
-import { priceBucketAmount, sumPricesByUnit, type PriceTotals } from "./vendorPriceTotals";
+import {
+  hasConvertedCredits, hasConvertedUsd, priceBucketAmount, priceTotalsForDisplay, printableCost,
+  printableQuote, printableRough, quotedPriceTotals, sumPricesByUnit, type PriceTotals,
+} from "./vendorPriceTotals";
 
 const usd = (amount: number, extra: Partial<Extract<VendorPricePreview, { unit: "usd" }>> = {}): VendorPricePreview => ({
   kind: "estimate", origin: "snapshot", asOf: "2026-12-14", unit: "usd", usd: amount, source: "t", ...extra,
@@ -163,5 +166,75 @@ describe("sumPricesByUnit — 不同单位永不相加", () => {
     // @ts-expect-error 同上：也没有 amount。
     void totals.amount;
     expect(totals.subtotals).toEqual([]);
+  });
+});
+
+describe("询价与实际扣费分开", () => {
+  const free: VendorPricePreview = { kind: "local", origin: "local", source: "offline", unit: "usd", usd: 0 };
+  const rough = {
+    kind: "rough", mediaKind: "image", basis: "official-token", sourceReason: "token",
+    origin: "snapshot", asOf: "2026-12-20", source: "t", unit: "usd", usd: 3,
+  } as const;
+  const exchange = (amount: number, day = "2026-12-14"): VendorPricePreview => ({
+    kind: "estimate", origin: "snapshot", asOf: day, unit: "credits", credits: 5, usd: amount, usdConversionAsOf: day, source: "t",
+  });
+
+  it("正式价只接受有效报价，粗估可展示但不能作为扣钱依据", () => {
+    for (const price of [null, undefined, unknown, free]) {
+      expect(printableQuote(price)).toBeNull();
+      expect(printableCost(price)).toBeNull();
+    }
+    expect(printableQuote(rough)).toBeNull();
+    expect(printableCost(rough)).toBe(rough);
+    expect(printableRough(usd(1))).toBeNull();
+    expect(printableRough({ ...rough, usd: 0 })).toBeNull();
+    const items = [{ vendorKey: "a", price: rough }, { vendorKey: "a", price: usd(2) }, { vendorKey: "b", price: free }];
+    expect(priceTotalsForDisplay(items)).toMatchObject({ subtotals: [{ unit: "usd", usd: 5 }], unknownCount: 0, itemCount: 3 });
+    expect(quotedPriceTotals(items)).toMatchObject({ subtotals: [{ unit: "usd", usd: 2 }], unknownCount: 1, itemCount: 3 });
+    expect(rough.kind).toBe("rough");
+  });
+
+  it("一行里有多份未知只数一行，已经报过价的步骤另记", () => {
+    const totals = quotedPriceTotals([
+      { vendorKey: "a", rowId: "shot", price: unknown },
+      { vendorKey: "a", rowId: "shot", price: null },
+      { vendorKey: "a", rowId: "shot", price: credits(5) },
+      { vendorKey: "b", price: unknown },
+    ]);
+    expect(totals).toMatchObject({ unknownCount: 2, partlyUnknown: true, itemCount: 4, subtotals: [{ credits: 5 }] });
+  });
+
+  it("没有换算凭据时美元不挂点数来源，匿名的换算不给它编名字", () => {
+    const raw = quotedPriceTotals([{ vendorKey: "a", price: usd(1, { vendorName: "A" }) }]);
+    expect(raw.subtotals[0]).toEqual({ bucket: "usd", unit: "usd", usd: 1 });
+    const converted = quotedPriceTotals([{ vendorKey: "a", price: usdWithCredits(1, 3) }]);
+    expect(converted.subtotals[0]).not.toHaveProperty("creditsFrom");
+  });
+
+  it("只把已结算的零实扣印成零，没拿到正数报价不能当免费", () => {
+    const items = [{ vendorKey: "a", price: usd(0), charged: true }];
+    expect(priceTotalsForDisplay(items)).toMatchObject({ subtotals: [{ usd: 0 }], unknownCount: 0 });
+    expect(quotedPriceTotals(items)).toMatchObject({ subtotals: [], unknownCount: 1 });
+    expect(priceTotalsForDisplay([{ vendorKey: "a", price: usd(0) }])).toMatchObject({ subtotals: [], unknownCount: 1 });
+  });
+
+  it("旧回执若混入另一方向的换算日期，不能把原币金额当成换算结果", () => {
+    // 输入来自序列化回执，故意把正常类型不允许的多余日期带进判断。
+    const date = "2026-12-14";
+    expect(hasConvertedCredits(JSON.parse(JSON.stringify({ ...credits(3), creditsConversionAsOf: date })))).toBe(false);
+    expect(hasConvertedUsd(JSON.parse(JSON.stringify({ ...usd(1), usdConversionAsOf: date })))).toBe(false);
+  });
+
+  it("美元和积分都要求金额为正、换算成对，不能拿坏价继续", () => {
+    for (const price of [usd(1), credits(2), usdWithCredits(1, 2), exchange(1)]) {
+      expect(printableQuote(price)).toBe(price);
+    }
+    for (const amount of [0, -1, Infinity, NaN]) {
+      for (const price of [usd(amount), credits(amount), usdWithCredits(1, amount), exchange(amount)]) {
+        expect(printableCost(price)).toBeNull();
+      }
+    }
+    expect(printableQuote(usdWithCredits(1, 2, ""))).toBeNull();
+    expect(printableQuote(exchange(1, ""))).toBeNull();
   });
 });

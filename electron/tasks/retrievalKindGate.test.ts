@@ -273,7 +273,8 @@ describe("引擎 B：授权快照里的无扩展名参考地址，provider 重�
       }) as unknown as typeof fetch });
     const semantic = {
       moduleId: "generation.single-shot", providerId: "v1213", modelId: "kling-v3", mode: "image_to_video", prompt: "a paper crane",
-      parameters: { duration: 4 }, references: [reference],
+      // 合成渠道用通用档 3、5、10 秒，确保走到产物取回与落盘关口。
+      parameters: { duration: 5 }, references: [reference],
       referenceUrls: { [spendReferenceKey(reference as Parameters<typeof spendReferenceKey>[0])]: url },
       contractHash: "a".repeat(64), idempotencyKey: "stable", requestFingerprint: "b".repeat(64),
       executionBinding: { immutableProjectUuid: "11111111-1111-4111-8111-111111111111", projectGeneration: 1, runId: "run-1", shotId: "shot-1", contractHash: "a".repeat(64),

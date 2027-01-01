@@ -1,4 +1,4 @@
-import type { PriceAsOf, VendorPricePreview, VendorPriceQuoteAmount } from "./vendorPricePreview";
+import type { PriceAsOf, VendorPricePreview, VendorPriceQuote, VendorPriceQuoteAmount, VendorPriceRough } from "./vendorPricePreview";
 
 /**
  * 一组报价按单位分别加——全仓**唯一**一处把好几份价加起来的地方（整组确认、批量条、Agent 卡、封印信封都用它）。
@@ -152,4 +152,75 @@ export function sumPricesByUnit(items: readonly PricedItem[]): PriceTotals {
     subtotals: ordered.map(subtotalOf), unknownCount: unknownCount + unknownRows.size, ...(partlyUnknown ? { partlyUnknown } : {}),
     includesLowerBound, itemCount: items.length,
   };
+}
+
+export function hasConvertedCredits(
+  quote: VendorPriceQuoteAmount,
+): quote is Extract<VendorPriceQuoteAmount, { unit: 'usd'; credits: number; creditsConversionAsOf: string }> {
+  return quote.unit === 'usd'
+    && typeof quote.credits === 'number'
+    && Number.isFinite(quote.credits)
+    && quote.credits > 0
+    && typeof quote.creditsConversionAsOf === 'string'
+    && quote.creditsConversionAsOf.length > 0
+}
+
+export function hasConvertedUsd(
+  quote: VendorPriceQuoteAmount,
+): quote is Extract<VendorPriceQuoteAmount, { unit: 'credits'; usd: number; usdConversionAsOf: string }> {
+  return quote.unit === 'credits'
+    && typeof quote.usd === 'number'
+    && Number.isFinite(quote.usd)
+    && quote.usd > 0
+    && typeof quote.usdConversionAsOf === 'string'
+    && quote.usdConversionAsOf.length > 0
+}
+
+const isPositiveAmount = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0
+
+/**
+ * 一份约价能不能印成数（发送键、Agent 卡逐镜、批量条同一个判据）：有价、且金额与可选换算值都是正数。
+ * 估不出 / 没价目 / 非正数 → null（不印 0）。
+ */
+export function printableQuote(price: VendorPricePreview | null | undefined): VendorPriceQuote | null {
+  // 本机跑的键上不印价。
+  if (!price || price.kind === 'unknown' || price.kind === 'local' || price.kind === 'rough') return null
+  return validAmounts(price) ? price : null
+}
+
+function validAmounts(price: VendorPriceQuoteAmount): boolean {
+  return price.unit === 'usd'
+    ? isPositiveAmount(price.usd) && (price.credits === undefined || hasConvertedCredits(price))
+    : isPositiveAmount(price.credits) && (price.usd === undefined || hasConvertedUsd(price))
+}
+
+export function printableRough(price: VendorPricePreview | null | undefined): VendorPriceRough | null {
+  return price?.kind === 'rough' && validAmounts(price) ? price : null
+}
+
+/** 能写成「约 N」的一份价：正式报价，或只给人看的粗估。估不出 / 本机跑 / 坏价 → null。凡是印价、比「印着的数变没变」都用它。 */
+export function printableCost(price: VendorPricePreview | null | undefined): VendorPriceQuote | VendorPriceRough | null {
+  return printableQuote(price) ?? printableRough(price)
+}
+
+// takeCost 标出的实扣已经过 spentOf 校验，实扣 0 也要保留。只有询价才要求金额为正。
+type DisplayPriceItem = PricedItem & { readonly charged?: boolean }
+
+function previewTotals(items: readonly DisplayPriceItem[], purpose: 'display' | 'quoted'): PriceTotals {
+  return sumPricesByUnit(items.map((item): PricedItem => {
+    if (item.price?.kind === 'local' || (purpose === 'display' && item.charged)) return item
+    const price = purpose === 'display' ? printableCost(item.price) : printableQuote(item.price)
+    return { ...item, price: price?.kind === 'rough' ? { ...price, kind: 'estimate' } : price }
+  }))
+}
+
+/** 只给人看的合计：有效粗估也按约价展示，原始报价不变。 */
+export function priceTotalsForDisplay(items: readonly DisplayPriceItem[]): PriceTotals {
+  return previewTotals(items, 'display')
+}
+
+/** 只计正式报价。粗估不能作为判断资金是否充足的依据。 */
+export function quotedPriceTotals(items: readonly PricedItem[]): PriceTotals {
+  return previewTotals(items, 'quoted')
 }

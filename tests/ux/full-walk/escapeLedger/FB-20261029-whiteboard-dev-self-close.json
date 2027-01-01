@@ -27,7 +27,7 @@
   ],
   "classCheck": {
     "kind": "matrix",
-    "file": "src/workbench/sessionCleanupCensus.test.ts"
+    "file": "src/workbench/sessionCleanupCensus.structure.test.ts"
   },
   "fixedInPr": 1375
 }

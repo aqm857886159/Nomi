@@ -1,3 +1,4 @@
+import type { ReferenceCounts } from '../videoCapabilities/crossFieldConstraints'
 import { SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy'
 import { slotCapacity } from '../modelArchetypes/modeForInputs'
 import type { ArchetypeMode, ArchetypeReferenceSlotKind } from '../modelArchetypes/types'
@@ -15,6 +16,8 @@ import { resolveShotFramesForModel, type ResolvedShotFrameDisplay } from './shot
  * 放不下的不丢，列在 `unused` 里由行上点名。
  */
 export type ShotInputPlacement = {
+  /** 落槽后实际发送的数量。同一张参考只占一个名额，计数与放置共用一次计算。 */
+  counts: ReferenceCounts
   display: ResolvedShotFrameDisplay
   /** 这次会发的画面、它落的格和镜内序号（从 1 起），按画面顺序。 */
   pictures: ReadonlyArray<{ frame: ShotFrame; slot: ArchetypeReferenceSlotKind; position: number }>
@@ -83,7 +86,7 @@ export function placeShotInputs(
     }
     references[slotKey] = kept
   }
-  return { display, pictures, references, unused }
+  return { display, pictures, references, unused, counts: Object.fromEntries(countBySlot) }
 }
 
 /** 这个方式的一格这次放了几件（画面 + 参考）。 */

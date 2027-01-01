@@ -438,6 +438,8 @@ export function evaluatePrBody({ body, files = [], comments = undefined, allowli
     : { allowlist, headAllowlist: undefined, unapprovedGlobs: [] }
   const weight = checkGeneratedWeight(normalized, effectiveAllowlist.allowlist, { headAllowlist: effectiveAllowlist.headAllowlist, unapprovedGlobs: effectiveAllowlist.unapprovedGlobs })
   const lines = [...core.lines, ...pinned.lines, ...weight.lines]
-  const blocked = !core.ok || !weight.ok || pinned.blocked
-  return { lines, blocked, bottomLine: core.bottomLine, boardContracts: core.boardContracts, ratchets: core.ratchets, blockers: core.blockers, classification, judgement, processTier, weight }
+  const extraBlock = !weight.ok || pinned.blocked
+  const blocked = !core.ok || extraBlock
+  const waitingForReview = core.waitingForReview && !extraBlock
+  return { lines, blocked, waitingForReview, bottomLine: core.bottomLine, boardContracts: core.boardContracts, ratchets: core.ratchets, blockers: core.blockers, classification, judgement, processTier, weight }
 }

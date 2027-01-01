@@ -19,6 +19,6 @@
   "fixedInPr": 1202,
   "classCheck": {
     "kind": "matrix",
-    "file": "src/workbench/generationCanvas/components/lightweightFallbackCensus.test.ts"
+    "file": "src/workbench/generationCanvas/components/lightweightFallbackCensus.structure.test.ts"
   }
 }

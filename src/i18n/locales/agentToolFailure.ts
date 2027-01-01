@@ -1,5 +1,6 @@
+import { PAUSED_MODEL_SENTENCE } from '../../../electron/shared/contracts/pausedFeatures'
+import type { LaneToolDisplayCode } from '../../../electron/shared/observability/errorTaxonomy'
 import { enGenerationCommon, zhGenerationCommon } from './generationCommon'
-import type { AgentToolFailureCode } from '../../../electron/shared/observability/errorTaxonomy'
 
 // Agent 工具失败码 → 用户读到的那句话（C5，2026-09-18）。
 //
@@ -11,12 +12,15 @@ import type { AgentToolFailureCode } from '../../../electron/shared/observabilit
 // 认得出的只有 schema 校验一种，其余一律落回英文。
 //
 // 现在结构化信封（`details.failure`）一路带到渲染层，这里按 `code` 查词条。
-// 码只在码表登记（传输那一族在 `surfacePortBinding.ts`，lane 自有的在 `errorTaxonomyDomains.ts`）。
-// 下面两种语言用 `satisfies` 逼齐：码表加一个码而这里少一句，类型检查就红。
+// LaneToolDisplayCode 从传输层和 lane 工具各自的码表推导，类型检查逐码核对。
 //
 // 写法约束（R2 用户视角 + 极简）：每句只说**发生了什么** + **他现在该做什么**。
 // 不出现 lane / port / capability / binding 这些我们内部的词——用户那里没有这些指称。
-import { PAUSED_MODEL_SENTENCE } from '../../../electron/shared/contracts/pausedFeatures'
+type DetailTextInitial =
+  | 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M'
+  | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z'
+type DetailTextKey = 'unknown' | 'argumentsWithField' | 'allowedValues'
+  | `${'problem' | 'issue' | 'type' | 'list'}${DetailTextInitial}${string}`
 
 export const zhAgentToolFailure = {
   generation_held_by_user: '照你说的，先没生成。想生成了再跟它说。',
@@ -109,7 +113,7 @@ export const zhAgentToolFailure = {
   listSeparator: '、',
   listMore: '{{values}} 等',
   allowedValues: '可选值：{{values}}',
-} as const satisfies Record<AgentToolFailureCode, string> & Record<string, string>
+} as const satisfies Record<LaneToolDisplayCode, string> & Partial<Record<DetailTextKey, string>>
 
 export const enAgentToolFailure = {
   generation_held_by_user: 'Nothing was generated, as you asked. Tell it when you want it.',

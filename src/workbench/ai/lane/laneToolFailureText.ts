@@ -11,7 +11,7 @@
 // 按字段摆结构化细节。**它不接受、也不回退到模型正文**：那段字是给模型的，
 // 印给用户就是名实不一（英文、第三人称、还带着 `Next:` 这种只对模型成立的指令）。
 import type { LaneToolPublicFailure, LaneToolPublicIssue } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
-import type { AgentToolFailureCode } from '../../../../electron/shared/observability/errorTaxonomy'
+import type { LaneToolDisplayCode } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { GenerationProblem } from '../../../../electron/shared/generationProblem'
 import {
   type CapabilityProjectedCode,
@@ -68,7 +68,7 @@ export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   director_preview_pending: 'agentToolFailure.director_preview_pending',
   generation_unconfirmed: 'agentToolFailure.generation_unconfirmed',
   generation_declined: 'agentToolFailure.generation_declined',
-} as const satisfies { readonly [Code in AgentToolFailureCode]: `agentToolFailure.${Code}` }
+} as const satisfies { readonly [Code in LaneToolDisplayCode]: `agentToolFailure.${Code}` }
 
 /** 期望类型名 → 本地话。认不出的类型名原样给（它本来就是个短标识符）。 */
 const TYPE_TEXT_KEY: Readonly<Record<string, string>> = {

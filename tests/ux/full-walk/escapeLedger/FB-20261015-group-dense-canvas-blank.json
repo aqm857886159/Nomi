@@ -13,7 +13,7 @@
   "evidence": [
     "docs/fixes/2026-10-16-canvas-image-preview-contract.root-cause.json",
     "docs/engineering/direction-checks/2026-10-16-canvas-image-preview.md",
-    "src/workbench/generationCanvas/canvasPreviewDoors.test.ts",
+    "src/workbench/generationCanvas/canvasPreviewDoors.structure.test.ts",
     "docs/fixes/2026-10-31-canvas-detail-admission.root-cause.json",
     "docs/engineering/direction-checks/2026-10-31-canvas-detail-admission.md",
     "docs/plan/2026-10-31-canvas-detail-admission.md",

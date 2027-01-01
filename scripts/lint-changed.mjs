@@ -14,10 +14,13 @@
 //   · 抑制只许减少：eslint-suppressions.json 里任一文件 × 规则的冻结数比 base 多时，
 //     推送前给出提醒，合并档由云端 PR Body 检查要求非作者「通过 + 提交号」放行。
 import { execFileSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parseSync } from 'oxc-parser'
 import ts from 'typescript'
 
+import { w2FoldedGuardBlocks } from './eslint-rules/w2-folded-guards.mjs'
 import { baseRevision, jsonAtRevision } from './lib/baseRevision.mjs'
 import { SUPPRESSIONS_FILE, describeSuppressionGrowth, suppressionApprovalSubject } from './lib/governanceRatchets.mjs'
 
@@ -95,6 +98,35 @@ function complexityOwners(result, violations) {
 }
 
 const isComplexity = (message) => message.ruleId === 'complexity'
+const protectedRules = new Set(['complexity', ...w2FoldedGuardBlocks.flatMap(({ rules }) => Object.keys(rules))])
+const fileWideDirective = /\/\*\s*eslint(?:-disable)?(?=\s|\*\/)/u
+
+// 重新交给 ESLint 判定哪些诊断被块状禁用或内联规则配置藏掉。留住行列和局部行指令。
+async function judgeFileWideDisables(eslint, file, head) {
+  const filePath = path.join(repoRoot, file)
+  const source = head.source ?? await readFile(filePath, 'utf8')
+  if (!fileWideDirective.test(source)) return []
+  let restored = source
+  for (const { start, end } of parseSync(file, source).comments.toReversed()) {
+    const comment = source.slice(start, end)
+    if (comment.startsWith('/*') && fileWideDirective.exec(comment)?.index === 0) {
+      restored = restored.slice(0, start) + comment.replace(/[^\r\n\u2028\u2029]/g, ' ') + restored.slice(end)
+    }
+  }
+  if (restored === source) return []
+
+  const [result] = await eslint.lintText(restored, { filePath })
+  const key = (message) => `${message.ruleId}:${message.line}:${message.column}`
+  const alreadyReported = new Set([
+    ...head.messages.filter((message) => message.severity === 2),
+    ...head.suppressedMessages.filter(isComplexity),
+  ].map(key))
+  return [...result.messages, ...result.suppressedMessages.filter((message) =>
+    isComplexity(message) && message.suppressions.some(({ kind }) => kind === 'file'),
+  )].filter((message) =>
+    message.severity === 2 && protectedRules.has(message.ruleId) && !alreadyReported.has(key(message)),
+  ).map((message) => `✖ ${file}：不能用整段 ESLint 指令跳过 ${message.ruleId}\n    ${describe(message)}`)
+}
 
 export function judgeComplexityReplacements(file, base, head) {
   const frozen = head.suppressedMessages.filter(isComplexity)
@@ -162,7 +194,7 @@ function suppressedCounts(result) {
   return counts
 }
 
-// 两个入口共用文件选择、ESLint 配置和函数归属检查。CI 的全仓 CLI 另管错误、警告预算和过期抑制。
+// 两个入口共用文件选择、ESLint 配置、禁用保护和函数归属检查。CI 的全仓 CLI 另管错误、警告预算和过期抑制。
 async function lintDiff(base, complexityOnly) {
   const files = changedLintableFiles(base)
   if (!files.length) return { entries: [], replacements: [] }
@@ -178,6 +210,7 @@ async function lintDiff(base, complexityOnly) {
   const replacements = []
   for (const file of lintable) {
     const head = byFile.get(file.path)
+    if (head && !head.fatalErrorCount) replacements.push(...await judgeFileWideDisables(eslint, file.path, head))
     if (complexityOnly && !head?.suppressedMessages.some(isComplexity)) continue
     let baseResult
     if (file.status !== 'A') {
