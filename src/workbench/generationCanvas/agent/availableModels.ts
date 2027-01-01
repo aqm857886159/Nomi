@@ -6,6 +6,7 @@ import {
 import type { ModelOption } from "../../../config/models";
 import { agentModelEntry } from "../../../../electron/shared/agentCapabilities/modelSpecProjection";
 import { preloadAgentModels } from "../../../config/modelCatalogCache";
+import { pickSavedGenerationModel } from "../../../../electron/shared/contracts/generationModelDefaultsContract";
 import { pickImplicitVendorMatch } from "../../../../electron/shared/contracts/vendorPreference";
 import { translateModelDisplayText } from "../../../i18n/modelDisplayText";
 
@@ -49,11 +50,10 @@ export function pickSavedDefaultModel(
   kind: 'image' | 'video',
   defaults: GenerationModelDefaultMap,
 ): AgentModelEntry | undefined {
-  const preferred = defaults[kind]
-  if (!preferred) return undefined
-  return entries.find(
-    (entry) => entry.kind === kind && entry.vendor === preferred.vendorKey && entry.modelId === preferred.modelKey,
-  )
+  return pickSavedGenerationModel(entries.filter((entry) => entry.kind === kind), defaults, kind, (entry) => ({
+    vendorKey: entry.vendor,
+    modelKey: entry.modelId,
+  }))
 }
 
 /**

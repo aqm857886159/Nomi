@@ -15,7 +15,8 @@ import { resolveCatalogAutoGenerationModel } from '../../../config/autoGeneratio
 import { chatModelBrandIcon } from '../../../config/modelFamilyIcons'
 import type { NomiIdentityIconSource, NomiSelectOption } from '../../../design'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
-import { encodeModelIdentity, labelForModel } from '../assistantModelIdentity'
+import { modelMenuLabeler } from '../../common/modelChannelLabel'
+import { encodeModelIdentity } from '../assistantModelIdentity'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
 import type { LaneThinkingLevel } from '../../../../electron/shared/agentLane/laneContracts'
 import { THINKING_LEVEL_KEYS } from './agentPanelV4ModelLabel'
@@ -75,8 +76,9 @@ export function chatModelChoices(
   visionLabel?: string,
 ): readonly AgentModelChoice[] {
   const deduped = dedupeByModelKey(models, orderedVendorKeys)
+  const menuLabel = modelMenuLabeler(models, true)
   return Object.freeze(deduped.map((model) => {
-    const label = labelForModel(model, [...models], vendorNames)
+    const label = menuLabel(model, vendorNames[model.vendorKey])
     const vendorName = vendorNames[model.vendorKey] ? translateModelDisplayText(vendorNames[model.vendorKey]!) : undefined
     const hints = [
       ...(vendorName ? [vendorName] : []),

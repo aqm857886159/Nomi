@@ -2,7 +2,6 @@ import type { NodeWriteAccess } from './nodeWriteAccess'
 import { carryVoiceSettings } from '../../../../electron/shared/audioCapabilities/seedAudio15WireFacts'
 import { detectModelRetired } from '../../../../electron/shared/generationFailureDetect'
 import { retiredModelFor } from '../../../../electron/shared/modelRetirement'
-import { resolveModelParams } from '../../../../electron/shared/videoCapabilities/resolveModelParams'
 import type { ModelOption } from '../../../config/models'
 import { findModelOptionByIdentifier } from '../adapters/modelOptionsAdapter'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -13,9 +12,8 @@ import { replaceCustomCapabilityContractMeta, type ModelArchetype } from '../../
 import {
   buildModelControls,
   isAspectRatioControl,
-  modelParamControls,
+  resetNodeParameters,
   nodeSelectedModelAddress,
-  controlStoredKeys,
 } from './controls/parameterControlModel'
 import { applyHumanModeChoice, carryHumanModePreference, effectiveArchetypeMode, ensureArchetypeNodeMeta, withStarterTier } from './controls/archetypeMeta'
 import type { ResolvedAutoGenerationModel } from '../../../config/autoGenerationModel'
@@ -91,10 +89,7 @@ export function resolveNodeModelChange({
   const isVideoLike = isVideoLikeGenerationNodeKind(node.kind)
   const previousControls = resolveRenderedControls(currentOption, currentMeta, isImageLike, isVideoLike, { node: { ...node, meta: currentMeta }, graph: { nodes, edges } })
   const controls = buildModelControls(nextOption?.meta, isImageLike, isVideoLike)
-  const resolved = resolveModelParams({
-    controls: modelParamControls(controls), intent: {}, previousParams: currentMeta,
-    policy: { author: '人手', invalid: '全重置默认', removeKeys: previousControls.flatMap(controlStoredKeys) },
-  })
+  const resolved = resetNodeParameters(currentMeta, previousControls, controls)
   const nextArchetype = resolveArchetypeForOption(nextOption, { variantId: undefined, modelId: nextOption?.modelKey })
 
   const baseMeta = replaceCustomCapabilityContractMeta(

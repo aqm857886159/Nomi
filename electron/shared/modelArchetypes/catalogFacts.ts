@@ -2,6 +2,7 @@
 // 以前这些事是生成脚本从档案算好、再提交进仓库的表（靠机器人 PR 同步，合不进去就落后于档案）；档案在 electron/shared、
 // 主进程直接读得到，所以改成用时现算。这里只吃传入的档案对象、不碰档案表；按 id 查找在入口 entry.ts。
 // 同一份档案对象只算一次（WeakMap），一次无界面请求只算用到的那一个档案。
+import { encodeParamsForWire } from "../videoCapabilities/paramValue";
 import { modeTransportFor } from "../videoCapabilities/modeTransport";
 import type { ModelArchetype } from "./types";
 
@@ -63,7 +64,7 @@ export const headlessDefaultsOf = remembered((arch: ModelArchetype): ArchetypeHe
     // 可调参数的默认值（duration=number 保类型，避开供应商「string≠int」）。
     for (const control of params) if (typeof control.defaultValue !== "undefined") defaults[control.key] = control.defaultValue;
     if (Object.keys(defaults).length === 0) continue;
-    (out[taskKind] ??= {})[vendorKey] = defaults;
+    (out[taskKind] ??= {})[vendorKey] = encodeParamsForWire(params, defaults) ?? defaults;
   }
   return out;
 });

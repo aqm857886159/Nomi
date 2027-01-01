@@ -8,6 +8,7 @@ import { getGenerationModelDefaults } from '../model/generationModelDefaults'
 import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
 import type { GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { findModelOptionByIdentifier } from '../adapters/modelOptionsAdapter'
+import { resolveDefaultModelOption } from '../nodes/defaultNodeModelSelection'
 import { buildModeSwitchMeta, buildNodeModelChangePatch } from '../nodes/buildNodeModelChangePatch'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
 import { readModeChannelBody, type VendorMappingsReader } from '../nodes/controls/useChannelCreateBody'
@@ -211,8 +212,7 @@ export function pickDerivedModel(
   orderedVendorKeys: readonly string[] = peekVendorPreferenceOrder(),
 ): ModelOption | null {
   if (requires === 'upscale') return findUpscaleModelOption(options)
-  const preferred = getGenerationModelDefaults().image
-  const preferredOption = preferred ? findModelOptionByIdentifier(options, preferred.modelKey, preferred.vendorKey) : null
+  const preferredOption = resolveDefaultModelOption(options, getGenerationModelDefaults(), 'image_edit')
   if (requires === 'layer-split') {
     if (!readMappings) return null
     if (preferredOption && canLayerSplit(preferredOption, readMappings)) return preferredOption

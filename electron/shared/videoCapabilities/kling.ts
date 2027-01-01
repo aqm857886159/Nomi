@@ -1,3 +1,4 @@
+import { durationInSeconds } from "./paramValue";
 import type { ModelParameterControl } from "./types";
 import type { ModelArchetype } from "./types";
 
@@ -5,7 +6,7 @@ import type { ModelArchetype } from "./types";
 // 本期从简两模式：文生视频 / 图生视频（首/尾帧走一个有序 image_urls 数组槽，≤2；[0]=首帧 [1]=尾帧）。
 // 多镜头 multi_shots / @元素引用 kling_elements 作后续增强（见 docs/plan/2026-06-06-image-archetypes.md §6）。
 // 两模式同 model enum `kling-3.0/video`，taskKind 不同（text_to_video / image_to_video）。
-// duration 是字符串枚举（kie 文档 "3".."15"），用 select string 选项保证发的是 "5" 而非数字。
+// duration 是字符串枚举（kie 文档 "3".."15"），按文档写字符串默认值，出口发 "5"。
 
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 
@@ -20,14 +21,13 @@ const KLING_PARAMS: ModelParameterControl[] = [
 // 改这里的键 = 老节点里开着的声音变成没声、钱照付（klingSoundOldNode.test.ts）。
 // kie 专属参数（B 分层）：kie `kling-3.0-omni/{text,image}-to-video` 原生收 resolution(720p/1080p/4k)、
 // duration 字符串 "3".."15"、aspect_ratio（仅 t2v；i2v 固定 auto）与 audio（布尔）。
-const KLING_DURATION_STRINGS = ["3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"];
 const KIE_KLING_PARAMS: ModelParameterControl[] = [
   { key: "resolution", label: "清晰度", type: "select", options: [
     { value: "720p", label: "720p", outputResolution: "720p" },
     { value: "1080p", label: "1080p", outputResolution: "1080p" },
     { value: "4k", label: "4K", outputResolution: "4K" },
   ], defaultValue: "720p" },
-  { key: "duration", label: "时长", type: "select", options: opt(KLING_DURATION_STRINGS), defaultValue: "5" },
+  durationInSeconds(3, 15, "5"),
   { key: "aspect_ratio", label: "比例", type: "select", options: opt(["16:9", "9:16", "1:1"]), defaultValue: "16:9" },
   { key: "sound", label: "声效", type: "boolean", options: [], defaultValue: false },
 ];
@@ -35,7 +35,7 @@ const KIE_KLING_PARAMS: ModelParameterControl[] = [
 // fal 专属参数（B 分层）：fal `fal-ai/kling-video/v3/pro/{text,image}-to-video` 无 mode 字段（端点即 pro），
 // 原生收 duration 字符串 "3".."15"、aspect_ratio、generate_audio（默认 false，防误开音频多扣 50% 费用）、shot_type、cfg_scale 与 negative_prompt。
 const FAL_KLING_PARAMS: ModelParameterControl[] = [
-  { key: "duration", label: "时长", type: "select", options: opt(KLING_DURATION_STRINGS), defaultValue: "5" },
+  durationInSeconds(3, 15, "5"),
   { key: "aspect_ratio", label: "比例", type: "select", options: opt(["16:9", "9:16", "1:1"]), defaultValue: "16:9" },
   { key: "sound", label: "声效", type: "boolean", options: [], defaultValue: false },
   { key: "shot_type", label: "分镜模式", type: "select", options: [

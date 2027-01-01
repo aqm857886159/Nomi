@@ -10,8 +10,8 @@ import { SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy';
 import { modeForInputs, slotCountsForMode, type ModeInput } from '../modelArchetypes/modeForInputs';
 import type { ModelArchetype } from '../modelArchetypes/types';
 import { hasNumericBounds, isParamValueAllowed, nearestParameterValue } from './paramConstraints';
-import { admitParamValue, isFiniteNumber } from './paramValue';
-import { resolveModelParams } from './resolveModelParams';
+import { admitParamValue, isFiniteNumber, isWholeNumber } from './paramValue';
+import { parametersAfterEdit } from './resolveModelParams';
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetypeVariant, ModelParameterControl } from './types';
 
 /** Whether a model variant permits using the given mode id (omitted `allowedModeIds` means all modes). */
@@ -80,6 +80,15 @@ function ruleActive(rule: OptionConstraint, effective: Values, counts: Reference
   return sameValue(effective[rule.when.key], rule.when.value);
 }
 
+function ruleAllows(rule: OptionConstraint, value: unknown): boolean {
+  if ('values' in rule) return rule.values.some(item => sameValue(item, value));
+  return isFiniteNumber(value) && value >= (rule.min ?? -Infinity) && value <= rule.max;
+}
+
+function emptyRange(control: ModelParameterControl): boolean {
+  return control.min !== undefined && control.max !== undefined && control.max < control.min;
+}
+
 export type ParameterOptionFilter = (key: string, value: unknown) => boolean;
 
 export function constrainParameterControls(
@@ -94,10 +103,25 @@ export function constrainParameterControls(
     const budget = control.sharedSlotBudget;
     const remaining = budget && counts ? budget.max - (counts[budget.slot] ?? 0) : Infinity;
     if (!allowed && !active?.length && remaining === Infinity) return control;
+    // Only discrete tiers have choices. Contiguous numbers carry their actual bounds all the way to send.
+    if (control.type === 'number' && !control.options.length) {
+      let min = control.min ?? -Infinity;
+      let max = Math.min(control.max ?? Infinity, remaining);
+      for (const rule of active ?? []) {
+        if ('values' in rule) continue;
+        min = Math.max(min, rule.min ?? -Infinity);
+        max = Math.min(max, rule.max);
+      }
+      if (min === (control.min ?? -Infinity) && max === (control.max ?? Infinity)) return control;
+      const narrowed = { ...control, min: Number.isFinite(min) ? min : undefined, max: Number.isFinite(max) ? max : undefined };
+      if (emptyRange(narrowed)) return { ...narrowed, defaultValue: undefined };
+      if (control.defaultValue === undefined || isParamValueAllowed(narrowed, control.defaultValue)) return narrowed;
+      return { ...narrowed, defaultValue: nearestParameterValue(narrowed, control.defaultValue) };
+    }
     const options = control.options.filter(option =>
       (!allowed || allowed(control.key, option.value)) &&
       (remaining === Infinity || (isFiniteNumber(option.value) && option.value <= remaining)) &&
-      (!active || active.every(rule => rule.values.some(value => sameValue(value, option.value)))));
+      (!active || active.every(rule => ruleAllows(rule, option.value))));
     if (options.length === control.options.length && !active?.length && remaining === Infinity) return control;
     const defaultValue = options.find(option => sameValue(option.value, control.defaultValue))?.value
       ?? nearestParameterValue({ ...control, options }, control.defaultValue) ?? options[0]?.value;
@@ -126,11 +150,8 @@ export function resolveParameterBounds(
   const resolve = (current: Values) => {
     const choices = constrainParameterControls(controls, current, counts, allowed, scope === 'request' ? 'request' : 'edit');
     const unavailable = choices.find((control, index) => relevant(controls[index]!) && !control.retainUnavailableValue
-      && controls[index]!.options.length && !control.options.length)?.key;
-    const resolved = resolveModelParams({
-      controls: choices.filter((_, index) => relevant(controls[index]!)),
-      intent: {}, previousParams: values, policy: { author: '人手', invalid: '按范围就近调整' },
-    });
+      && (emptyRange(control) || (controls[index]!.options.length && !control.options.length)))?.key;
+    const resolved = parametersAfterEdit(choices.filter((_, index) => relevant(controls[index]!)), values);
     return { ...resolved, unavailable };
   };
   let result = resolve(values);
@@ -328,8 +349,10 @@ function validateModeControls(
       const choice = admitParamValue(control, values[control.key]);
       if (!(typeof choice === 'string' || typeof choice === 'number' || typeof choice === 'boolean') ||
           !isParamValueAllowed(control, choice) || (control.type === 'text' && typeof choice !== 'string') ||
-          (checkControls && control.step === 1 && !Number.isInteger(choice))) return { kind: 'parameter', key: control.key };
+          (checkControls && control.step === 1 && choice !== control.autoValue && !isWholeNumber(choice))) return { kind: 'parameter', key: control.key };
     }
+    if (emptyRange(control) || (control.type === 'number' && values[control.key] === null && control.key === 'n')) return { kind: 'parameter', key: control.key };
+    if (control.type === 'number' && !control.options.length) continue;
     const outputCount = control.key === 'n' && control.type === 'select';
     if (!control.optionConstraints?.length && !control.sharedSlotBudget && !outputCount) continue;
     const value = values[control.key] === undefined ? control.defaultValue : values[control.key];
@@ -387,7 +410,7 @@ export function validateModeConstraints(
       for (const rule of control.optionConstraints ?? []) {
         if (!('slotEmpty' in rule.when) || filled(rule.when.slotEmpty)) continue;
         const value = values[control.key] ?? control.defaultValue;
-        if (value === undefined || rule.values.some(allowed => sameValue(allowed, value))) continue;
+        if (value === undefined || ruleAllows(rule, value)) continue;
         return { kind: 'optionNeedsSlot', key: control.key, value: value as string | number | boolean, slot: rule.when.slotEmpty };
       }
     }

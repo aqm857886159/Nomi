@@ -6,7 +6,7 @@
 import type { AgentModelEntry } from "../agentCapabilities/availableModels";
 import { stamp } from "../agentCapabilities/seenWrite";
 import { parameterReferenceModelIdentity } from "../contracts/parameterReferenceContract";
-import { resolveModelParams } from "../videoCapabilities/resolveModelParams";
+import { parametersForPlannedNode, reviewShotParameters } from "../videoCapabilities/resolveModelParams";
 import {
   canonicalArchetypeVariantId,
   resolveModelArchetype,
@@ -101,10 +101,7 @@ export function replacePlannedModel(meta: Record<string, unknown>, planned: Reco
 
 /** 首次放上画布和后续改稿都按同一目标档案保留合法的显式参数。 */
 export function resolvePlannedParams(controls: readonly ModelParameterControl[], previousParams: Record<string, unknown>) {
-  return resolveModelParams({
-    controls, intent: {}, previousParams,
-    policy: { author: 'Agent', invalid: '静默丢换默认' },
-  });
+  return parametersForPlannedNode(controls, previousParams);
 }
 
 /**
@@ -266,12 +263,7 @@ export function reconcileModeSwitchParams(
   if (!currentParams || Object.keys(currentParams).length === 0) return { params: undefined, changes: [] };
   if (!controls.length) return { params: { ...currentParams }, changes: [] };
   const { aspect_ratio: aspect, ...rest } = currentParams;
-  const { params, changes } = resolveModelParams({
-    controls,
-    intent: {},
-    previousParams: rest,
-    policy: { author: '发送复查', invalid: '钳+说明', durationRange: null },
-  });
+  const { params, changes } = reviewShotParameters(controls, rest);
   const ratioKey = shapeControlKey(aspectRatioControlsOf(controls));
   if (typeof aspect === 'string' && aspect) {
     if (ratioKey) delete params[ratioKey];

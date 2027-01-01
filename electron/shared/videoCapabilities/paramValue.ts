@@ -32,6 +32,10 @@ export function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+export function isWholeNumber(value: unknown): value is number {
+  return isFiniteNumber(value) && Number.isInteger(value);
+}
+
 const numericDoor = z.union([
   z.number(),
   z.string().refine(isCanonicalNumericString).transform(Number),
@@ -84,6 +88,15 @@ export function declaredNumericOptions(control: Pick<ModelParameterControl, "opt
 }
 
 /** 时长这一族键（视频档案全叫 `duration`；`durationSeconds` 是旧目录配置绑定的键）。读的顺序就是这个顺序。 */
+/** 固定整秒只声明边界。供应商收字符串时，默认值也沿用文档里的字符串写法。 */
+export function durationInSeconds(min: number, max: number, initial: number | `${number}`, autoValue?: ModelParameterControl["autoValue"]): ModelParameterControl {
+  return {
+    key: "duration", label: "时长(秒)", type: "number", options: [], min, max, step: 1, defaultValue: Number(initial),
+    ...(typeof initial === "string" ? { wireEncoding: "numeric-string" as const } : {}),
+    ...(autoValue === undefined ? {} : { autoValue }),
+  };
+}
+
 export const SECONDS_KEYS = ["duration", "durationSeconds"] as const;
 
 /**
@@ -124,10 +137,12 @@ export function normalizeDeclaredControls(controls: readonly ModelParameterContr
   if (numericKeys.size === 0) return controls;
   return controls.map((control) => {
     const own = numericKeys.has(control.key);
-    const constraints = control.optionConstraints?.map((rule) => ({
-      when: "key" in rule.when && numericKeys.has(rule.when.key) ? { ...rule.when, value: numericValue(rule.when.value) } : rule.when,
-      values: own ? rule.values.map(numericValue) : rule.values,
-    }));
+    const constraints = control.optionConstraints?.map((rule) => {
+      const { when } = rule;
+      const match = "key" in when && numericKeys.has(when.key) ? { ...when, value: numericValue(when.value) } : when;
+      if ("values" in rule) return { when: match, values: own ? rule.values.map(numericValue) : rule.values };
+      return "key" in match ? { ...rule, when: match } : rule;
+    });
     const touchesConstraint = control.optionConstraints?.some((rule) => "key" in rule.when && numericKeys.has(rule.when.key)) ?? false;
     if (!own && !touchesConstraint) return control;
     return {
@@ -190,6 +205,7 @@ export function declaredOptionValue(values: readonly Scalar[], selected: string)
  * 数字控件：空 → null，规范数字串之外的数字写法也按 `Number` 读（输入框里打的 `5.0`），读不成 → null。
  */
 export function parseControlInput(control: ModelParameterControl, value: string): Scalar | null {
+  if (control.autoValue !== undefined && String(control.autoValue) === value) return control.autoValue;
   if (control.type === "boolean") return value === "true";
   if (control.type === "number") {
     if (!value.trim()) return null;

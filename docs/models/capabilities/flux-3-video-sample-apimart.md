@@ -22,7 +22,7 @@
 | 样片清晰度 resolution | Draft mode (`draft:true`) **only** allows `hd`. | 露出 | `param:*/resolution=hd@hd`（仅 `hd`，即 720p 档） |
 | 时长 duration | Duration in seconds, integer **5\~20**, default `5` | 露出 | `param:*/duration=5..20@5`（整秒，不支持自动时长） |
 | 同步声音 audio | Generate synced audio, default `true`. | 露出 | `param:*/audio=bool@true` |
-| 安全容忍度 safety_tolerance | Moderation tolerance **0\~4**, default `2` | 露出 | `param:*/safety_tolerance=0,1,2,3,4@2` |
+| 安全容忍度 safety_tolerance | Moderation tolerance **0\~4**, default `2` | 露出 | `param:*/safety_tolerance=0..4@2` |
 | 提交前审核 nsfw_check | Whether to run content moderation before submitting the video task. | 露出 | `param:*/nsfw_check=bool@false`（开启时审核提示词和输入图） |
 | 样片开关 draft | Draft mode: \~**1/3 price** low-quality preview | 不露出 | `reason:同一件事`（选择本目录行即发 `draft:true`，没有第二个开关） |
 | 转正片的样片号 draft_from_task_id | Draft → final: ID of **your** successful draft task | 不露出 | `reason:管道`（由「出高清」带入本人成功样片的任务号，不手填） |

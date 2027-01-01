@@ -2,6 +2,7 @@
 // 用户 2026-08-12 反馈「右侧 agent 显示的模型不是真实模型」——同一个 modelKey 挂在多个供应商下时，
 // 只认 modelKey 会显示成第一条、选中还会绑到另一个供应商去。
 import { describe, expect, it } from 'vitest'
+import i18n from '../../i18n'
 
 import {
   decodeModelIdentity,
@@ -49,6 +50,22 @@ describe('标签消歧', () => {
     const all = [apimart, relay, solo]
     expect(labelForModel(apimart, all, names)).toBe('GPT-5.2 · APIMart')
     expect(labelForModel(relay, all, names)).toBe('GPT-5.2 · 我的中转')
+  })
+
+  it('同一显示名的异渠道别名也需要消歧，英文同时翻译模型和渠道名', async () => {
+    const previous = i18n.language
+    const a = { vendorKey: 'ark', modelKey: 'a', labelZh: '可灵 4.0' }
+    const b = { vendorKey: 'relay', modelKey: 'b', labelZh: '可灵 4.0' }
+    const names = { ark: '火山方舟', relay: '我的中转' }
+    try {
+      await i18n.changeLanguage('zh-CN')
+      expect(labelForModel(a, [a, b], names)).toBe('可灵 4.0 · 火山方舟')
+      await i18n.changeLanguage('en')
+      expect(labelForModel(a, [a, b], names)).toBe('Kling 4.0 · Volcengine Ark')
+      expect(labelForModel(b, [a, b], names)).toBe('Kling 4.0 · 我的中转')
+    } finally {
+      await i18n.changeLanguage(previous)
+    }
   })
 
   it('取不到供应商名时退回 key，不显示空白', () => {

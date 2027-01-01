@@ -7,6 +7,7 @@
 import type { ModelOption } from '../../../config/models'
 import {
   mediaKindForTaskKind,
+  pickSavedGenerationModel,
   type GenerationDefaultMediaKind,
   type GenerationDefaultTaskKind,
 } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
@@ -62,12 +63,10 @@ export function resolveDefaultModelOption(
   taskKind: GenerationDefaultTaskKind | null,
 ): ModelOption | undefined {
   if (!taskKind) return undefined
-  const preferred = defaults[mediaKindForTaskKind(taskKind)]
-  if (!preferred) return undefined
-  return options.find(
-    (option) =>
-      optionVendorKey(option) === preferred.vendorKey && optionModelKey(option) === preferred.modelKey,
-  )
+  return pickSavedGenerationModel(options, defaults, mediaKindForTaskKind(taskKind), (option) => ({
+    vendorKey: optionVendorKey(option),
+    modelKey: optionModelKey(option),
+  }))
 }
 
 /** 节点 meta 上是否已经有参考图。用于把一张卡归到「编辑 / 图生视频」而不是「文生」。 */

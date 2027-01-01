@@ -6,7 +6,7 @@ import {
   type GenerationDefaultTaskKind,
   type GenerationModelDefaults,
 } from "../settings/generationModelDefaultsSettings";
-import { mediaKindForTaskKind } from "../shared/contracts/generationModelDefaultsContract";
+import { mediaKindForTaskKind, pickSavedGenerationModel } from "../shared/contracts/generationModelDefaultsContract";
 import { readCatalog } from "../catalog/catalogStore";
 import { type KeyStatusProbe } from "../catalog/secrets";
 import { SINGLE_SHOT_GENERATION_MODULE_ID } from "../shared/generationModuleId";
@@ -90,11 +90,7 @@ export function createGenerationDefaultModelResolver(
         starter: { resolution: starterResolution, short, long: picked.long ? identity(picked.long) : null },
       };
     }
-    const preferred = defaults.byKind[mediaKind];
-    const selected = preferred
-      ? candidates.find((model) => model.vendorKey === preferred.vendorKey && model.modelKey === preferred.modelKey)
-      : undefined;
-    const model = selected;
+    const model = pickSavedGenerationModel(candidates, defaults.byKind, mediaKind, (row) => row);
     if (!model) return undefined;
     // 默认只答「哪个模型」。方式不在这里挑（2026-11-17 删）：方式由归一按这个模型的档案 + 这次真放进来的参考现算，
     // 和点名别的模型、画布同一个主人（`modeForInputs`）。以前这里取「第一个同桶方式」带出去，点名别家时也被继承过去。

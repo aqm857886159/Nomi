@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { resetGenerationModelDefaultsForTest } from '../model/generationModelDefaults'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { DERIVED_NODE_GAP, pickDerivedModel, planDerivedNode, QUICK_ACTION_META_KEY, readQuickActionMeta } from './deriveFromNode'
 
@@ -60,6 +61,21 @@ describe('readQuickActionMeta', () => {
     expect(readQuickActionMeta({ meta: { [QUICK_ACTION_META_KEY]: 'x' } })).toBeNull()
     expect(readQuickActionMeta({ meta: { [QUICK_ACTION_META_KEY]: { id: 'next-moment', sourceNodeId: 'src', grid: { rows: 'a' } } } }))
       .toEqual({ id: 'next-moment', sourceNodeId: 'src' })
+  })
+
+  it('派生用设置里的准确目录身份，不被同供应商另一模型的别名抢占', () => {
+    const videoSource = imageNode({ kind: 'video' })
+    const options = [
+      { value: 'other-image', modelKey: 'other-image', modelAlias: 'gpt-image-2', vendor: 'apimart', label: 'Other' },
+      { value: 'gpt-image-2', modelKey: 'gpt-image-2', vendor: 'kie', label: 'GPT Image 2' },
+      { value: 'gpt-image-2', modelKey: 'gpt-image-2', vendor: 'apimart', label: 'GPT Image 2' },
+    ]
+    resetGenerationModelDefaultsForTest({ defaults: { image: { vendorKey: 'apimart', modelKey: 'gpt-image-2' } }, loaded: true })
+    try {
+      expect(pickDerivedModel(videoSource, options, 'image-edit', undefined, ['kie', 'apimart'])).toBe(options[2])
+    } finally {
+      resetGenerationModelDefaultsForTest()
+    }
   })
 
   it('pickDerivedModel 在源未绑定图片模型时按用户供应商偏好序与自动梯队同源挑家', () => {

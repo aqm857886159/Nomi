@@ -20,7 +20,7 @@
  *
  * 值的**类型**不归这里：`5` 和 `"5"` 是不是同一档，由门口（paramValue.ts 的声明门 + 值门）先规整成一种，这里只判规整后的值。
  */
-import { admitNumber, declaredNumericOptions, isFiniteNumber } from "./paramValue";
+import { admitNumber, declaredNumericOptions, isFiniteNumber, isWholeNumber } from "./paramValue";
 import type { ArchetypeMode, ModelParameterControl } from "./types";
 
 /** 在一组档位里取离 `wanted` 最近的那个（档位非空时才有意义）。 */
@@ -52,7 +52,9 @@ export function nearestParameterValue(control: ModelParameterControl, stored: un
     return typeof raw === "string" ? raw : selected;
   }
   if (control.type !== "number" || Object.is(wanted, control.autoValue)) return undefined;
-  return Math.max(control.min ?? -Infinity, Math.min(control.max ?? Infinity, wanted));
+  if (control.min !== undefined && control.max !== undefined && control.min > control.max) return undefined;
+  const next = control.step === 1 ? Math.round(wanted) : wanted;
+  return Math.max(control.min ?? -Infinity, Math.min(control.max ?? Infinity, next));
 }
 
 /** 一个参数的合法取值范围：枚举档位（`enum` 非空）或连续区间。 */
@@ -166,9 +168,9 @@ export function clampToRange(wanted: number, range: ParamRange): { value: number
 export function isParamValueAllowed(control: ModelParameterControl, value: string | number | boolean): boolean {
   if (control.options.length > 0) return control.options.some((option) => Object.is(option.value, value));
   if (control.type === "number") {
-    if (!isFiniteNumber(value)) return false;
-    // 「自动」档的报文值（时长 -1）在 min–max 之外也合法：它就是控件里的一档。
     if (control.autoValue !== undefined && Object.is(value, control.autoValue)) return true;
+    if (!isFiniteNumber(value)) return false;
+    if (control.step === 1 && !isWholeNumber(value)) return false;
     if (control.min !== undefined && value < control.min) return false;
     if (control.max !== undefined && value > control.max) return false;
     return true;

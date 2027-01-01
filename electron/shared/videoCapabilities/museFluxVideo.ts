@@ -1,3 +1,4 @@
+import { durationInSeconds } from "./paramValue";
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype, ModelParameterControl } from "./types";
 
 const opt = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
@@ -5,10 +6,7 @@ const opt = (values: string[]): ModelParameterControl["options"] => values.map((
 // Muse Video 2.0 Ext. Keep the published legacy key so existing bindings, task history and the price row stay intact.
 const MUSE_PARAMS: ModelParameterControl[] = [
   { key: "aspect_ratio", label: "比例", type: "select", options: [{ value: "auto", label: "自动" }, ...opt(["16:9", "9:16", "1:1", "4:3", "3:4", "3:2", "2:3", "21:9"])], defaultValue: "auto" },
-  { key: "duration", label: "时长(秒)", type: "select", options: [
-    { value: "auto", label: "自动" },
-    ...Array.from({ length: 27 }, (_, index) => ({ value: index + 4, label: String(index + 4) })),
-  ], defaultValue: 10 },
+  durationInSeconds(4, 30, 10, "auto"),
   { key: "resolution", label: "清晰度", type: "select", options: opt(["720p", "auto"]), defaultValue: "720p" },
   { key: "generate_audio", label: "生成声音", type: "boolean", options: [], defaultValue: true },
   { key: "negative_prompt", label: "负向提示", type: "text", options: [] },
@@ -95,8 +93,7 @@ const FLUX_PARAMS: ModelParameterControl[] = [
   { key: "resolution", label: "清晰度", type: "select", options: opt(["hd", "fhd"]), defaultValue: "hd" },
   { key: "duration", label: "时长(秒)", type: "number", options: [], min: 5, max: 20, step: 1, defaultValue: 5 },
   { key: "audio", label: "生成声音", type: "boolean", options: [], defaultValue: true },
-  { key: "safety_tolerance", label: "安全容忍度", type: "select", defaultValue: 2,
-    options: [0, 1, 2, 3, 4].map((value) => ({ value, label: String(value) })) },
+  { key: "safety_tolerance", label: "安全容忍度", type: "number", defaultValue: 2, min: 0, max: 4, step: 1, options: [] },
   { key: "nsfw_check", label: "提交前内容审核", type: "boolean", options: [], defaultValue: false },
 ];
 

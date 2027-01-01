@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { isParamValueAllowed } from './paramConstraints';
+import { imageOutputCount } from '../modelArchetypes/imageOutputCount';
 import { HAILUO_2_3_ARCHETYPE } from './hailuo23';
 import { MINIMAX_H3_APIMART_ARCHETYPE } from './minimaxH3Apimart';
 import { MINIMAX_H3_METASO_ARCHETYPE } from './minimaxH3Metaso';
@@ -18,7 +20,19 @@ describe('cross-field capability constraints', () => {
     expect(edited.duration).toBe(20);
     expect(normalizeConditionalParameters(params, result)).toBe(result);
     expect(normalizeConditionalParameters(params, { resolution: '2K' })).toEqual({ resolution: '2K' });
-    expect(constrainParameterControls(params, edited).find(p => p.key === 'duration')?.defaultValue).toBe(4);
+    const seconds = (resolution: string) => constrainParameterControls(params, { resolution }).find(p => p.key === 'duration')!;
+    expect(seconds('2K')).toMatchObject({ min: 4, max: 15, step: 1, defaultValue: 4, options: [] });
+    expect(seconds('480p')).toMatchObject({ min: 4, max: 30, step: 1, options: [] });
+    expect(isParamValueAllowed(seconds('2K'), 15)).toBe(true);
+    expect(isParamValueAllowed(seconds('2K'), 15.5)).toBe(false);
+    expect(isParamValueAllowed(seconds('2K'), 10.5)).toBe(false);
+    expect(isParamValueAllowed(seconds('480p'), 30)).toBe(true);
+  });
+  it('已占的参考槽收窄张数上限，无可用张数就不能发出', () => {
+    const controls = [{ ...imageOutputCount(14), sharedSlotBudget: { slot: 'image_ref' as const, max: 15 } }];
+    expect(constrainParameterControls(controls, {}, { image_ref: 12 })[0]).toMatchObject({ min: 1, max: 3, options: [] });
+    expect(resolveParameterBounds(controls, { n: 14 }, { image_ref: 12 }).params.n).toBe(3);
+    expect(resolveParameterBounds(controls, { n: 1 }, { image_ref: 15 }).unavailable).toBe('n');
   });
   it('删除视频时同步关闭成片开关，保留有视频时的选择', () => {
     const original = { include_video: true };

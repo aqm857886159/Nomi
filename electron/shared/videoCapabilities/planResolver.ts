@@ -23,7 +23,7 @@ import type { ArchetypeMode } from "./types";
 import type { VideoModelCandidate } from "./recommendation";
 import { effectiveVideoModes } from "./recommendation";
 import { allocateDuration, modeDurationRange, type ParamRange } from "./paramConstraints";
-import { resolveModelParams } from "./resolveModelParams";
+import { reviewShotParameters } from "./resolveModelParams";
 
 /**
  * 逻辑镜头输入（调用方 = storyboard planner / GUI；durationSec 建议用演时换算的真实表演秒）。
@@ -193,10 +193,7 @@ function resolveShot(shot: PlanShotInput, candidates: readonly VideoModelCandida
   output.durationMin = range?.min ?? null;
   output.durationMax = range?.max ?? null;
 
-  const normalized = resolveModelParams({
-    controls: mode.params, intent: { duration: shot.durationSec }, previousParams: shot.params ?? {},
-    policy: { author: '发送复查', invalid: '钳+说明', durationRange: range },
-  });
+  const normalized = reviewShotParameters(mode.params, shot.params ?? {}, range, shot.durationSec);
   const params = normalized.params as PlanShotOutput["params"];
   for (const change of normalized.changes) {
     issues.push({
@@ -325,4 +322,3 @@ export function resolveGenerationPlan(input: GenerationResolutionInput): Generat
 
   return { shots: resolved, mergeProposals, splitProposals, issues };
 }
-

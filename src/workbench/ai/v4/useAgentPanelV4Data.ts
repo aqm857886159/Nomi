@@ -258,7 +258,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     ?? models.find((model) => model.vendorKey === snapshot.active.model?.provider
       && (model.modelKey === snapshot.active.model.modelId || model.modelAlias === snapshot.active.model.modelId))
   const modelLabel = selectedModel
-    ? labelForModel(selectedModel, [...models], vendors)
+    ? labelForModel(selectedModel, models, vendors)
     // 没选模型时说实话。写一个型号名当占位是最糟的一种「默认」：用户以为已经在用它了。
     : t('agentPanelV4.modelUnset')
 

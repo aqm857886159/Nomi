@@ -18,7 +18,7 @@
 | 比例 `ratio`：文生（禁用 adaptive） | `21:9 \| 16:9 \| 4:3 \| 1:1 \| 3:4 \| 9:16；纯文生视频不支持 adaptive` | 露出 | `param:t2v/aspect_ratio=21:9,16:9,4:3,1:1,3:4,9:16@16:9` |
 | 比例：图生与参考（含 adaptive） | `adaptive \| 21:9 \| 16:9 \| 4:3 \| 1:1 \| 3:4 \| 9:16；图生/参考生视频推荐 adaptive` | 露出 | `param:first+firstlast+ref/aspect_ratio=adaptive,21:9,16:9,4:3,1:1,3:4,9:16@adaptive` |
 | 清晰度 480p / 512p / 768P / 1080p / 2K | `480p \| 512p \| 768P \| 1080p \| 2K` | 露出 | `param:*/resolution=480p,512p,768P,1080p,2K@480p` |
-| 时长 4–30s（2K 限 4–15s） | `4–30（2K 为 4–15）` | 露出 | `param:*/duration=4..30@4` `constrain:*/duration:resolution=2K=>4,5,6,7,8,9,10,11,12,13,14,15` |
+| 时长 4–30s（2K 限 4–15s） | `4–30（2K 为 4–15）` | 露出 | `param:*/duration=4..30@4` `constrain:*/duration:resolution=2K=>4..15` |
 | 优先通道 `fast_mode` | `fast_mode boolean false：使用优先通道加快排队与生成` | 露出 | `param:*/fast_mode=bool@false` |
 | 随片提示词增强 `context_ir_enabled` | `context_ir_enabled boolean：控制是否启用 H3 Context IR 提示词增强` | 露出 | `param:*/context_ir_enabled=bool@false` |
 | 声音开关 `generate_audio` | `generate_audio boolean true（默认） \| false` | 露出 | `param:*/generate_audio=bool@true` |

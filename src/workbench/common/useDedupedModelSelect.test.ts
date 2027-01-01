@@ -3,6 +3,7 @@
 // 判据以 AilingProbe 注入 → 纯函数直测，不引 React 测试库、不碰 localStorage。
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
+import { modelChannelLabel } from './modelChannelLabel'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import {
@@ -45,6 +46,22 @@ function renderSelect(options: ModelOption[], value: string, vendor = 'antigravi
   renderToStaticMarkup(createElement(Probe))
   return { view, onChange }
 }
+
+describe('平铺模型名称与实际渠道', () => {
+  afterEach(async () => { await i18n.changeLanguage('zh-CN') })
+
+  it('执行行显示实际渠道并翻译，空显示名退回身份，自定义渠道名原样保留', async () => {
+    const option = { label: '可灵 4.0 Flash', vendor: 'ark', vendorName: '火山方舟' }
+    await i18n.changeLanguage('zh-CN')
+    expect(modelChannelLabel(option)).toBe('可灵 4.0 Flash · 火山方舟')
+    await i18n.changeLanguage('en')
+    expect(modelChannelLabel(option)).toBe('Kling 4.0 Flash · Volcengine Ark')
+    expect(modelChannelLabel({ label: '  ', modelKey: 'custom-mini', vendor: 'relay', vendorName: 'My relay' })).toBe('custom-mini · My relay')
+    expect(modelChannelLabel({ label: 'Custom', vendor: 'relay', vendorName: '  ' })).toBe('Custom · relay')
+    expect(modelChannelLabel({ label: 'Custom', vendor: '' })).toBe('Custom')
+    expect(modelChannelLabel({ label: '' })).toBe('')
+  })
+})
 
 describe('目录里的精确变体（Antigravity 档位）在模型菜单里是各自的一行', () => {
   it('一个模型 = 三行（Low / Medium / High），选中的是存着的那一档；点哪一行就写哪一个精确模型', () => {

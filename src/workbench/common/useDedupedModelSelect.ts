@@ -18,6 +18,7 @@ import { useVendorPreferenceOrder } from './useVendorPreference'
 import { rememberVendorForModel, useModelBoxPreference } from './useModelBoxPreference'
 import { isModelRecentlyAiling } from '../generationCanvas/runner/modelHealthMemory'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
+import { modelDisplayName } from './modelChannelLabel'
 import { providerIdentityIcon } from '../../config/modelProviderIdentity'
 import { modelArchetypeOf, modelBrandIcon } from '../../config/modelFamilyIcons'
 import { modelCapabilityLine } from '../../config/modelCapabilityLine'
@@ -68,7 +69,7 @@ export function modelProviderLabel(provider?: ModelProviderRef | null, connectio
  * 2026-09-29 之前供应商名在这里翻、模型名漏了：英文界面的模型框里是「Gemini 3 Pro 图像」「可灵 3.0」。
  */
 export function modelDisplayLabel(model: Pick<DedupedModel, 'label'>): string {
-  return translateModelDisplayText(model.label)
+  return modelDisplayName(model)
 }
 
 /**

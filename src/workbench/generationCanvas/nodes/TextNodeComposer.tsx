@@ -40,6 +40,7 @@ import { GENERATE_BUTTON_CLASS } from './nodeComposerStyles'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
+import { modelMenuLabeler } from '../../common/modelChannelLabel'
 
 type Props = {
   onFeedback: (message: string) => void
@@ -202,6 +203,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   ]
   const modelOptionsState = useGenerationModelOptionsState('text')
   const modelOptions = modelOptionsState.options
+  const menuLabel = modelMenuLabeler(modelOptions)
   const catalogBlocked = modelOptions.length === 0 && (
     modelOptionsState.status === 'loading'
     || modelOptionsState.status === 'api_unreachable'
@@ -213,7 +215,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
   const modelLabel = noTextModelConnected
     ? t('onboardingProviders.entries.modelChipEmpty')
     : address.modelKey
-      ? (selected?.label || address.modelKey)
+      ? (selected ? menuLabel(selected) : address.modelKey)
       : t('generationCommon.textProcess.followAgent')
   const openTextModelAccess = () => {
     // 历史节点明确选中的模型已暂停，仍应去设置管理它；其余连接入口由设置控制器统一分流。
@@ -243,7 +245,7 @@ export default function TextNodeComposer({ onFeedback, node, visualSize, readOnl
           },
           options: [
             { id: 'follow', value: '', label: t('generationCommon.textProcess.followAgent') },
-            ...modelOptions.map((option) => ({ id: `${option.vendor ?? ''}::${option.value}`, value: `${option.vendor ?? ''}::${option.value}`, label: option.label })),
+            ...modelOptions.map((option) => ({ id: `${option.vendor ?? ''}::${option.value}`, value: `${option.vendor ?? ''}::${option.value}`, label: menuLabel(option) })),
           ],
         },
       ]

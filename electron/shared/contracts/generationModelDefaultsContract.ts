@@ -69,6 +69,25 @@ export type GenerationModelDefaults = {
   starterVideoResolution?: StarterVideoResolution;
 };
 
+/**
+ * 已保存的默认选择唯一解析口。候选由实际任务的可用性闸筛好；只认设置里存的目录身份，
+ * 不按别名、同名供应商或目录顺序替换。没设或不在候选中时返回 undefined，
+ * 由当前动作的原有自动选择或确认流程处理。
+ */
+export function pickSavedGenerationModel<Row>(
+  candidates: readonly Row[],
+  defaults: GenerationModelDefaults["byKind"],
+  kind: GenerationDefaultMediaKind,
+  identityOf: (row: Row) => Readonly<{ vendorKey: string | null | undefined; modelKey: string }>,
+): Row | undefined {
+  const preferred = defaults[kind];
+  if (!preferred) return undefined;
+  return candidates.find((row) => {
+    const identity = identityOf(row);
+    return identity.vendorKey === preferred.vendorKey && identity.modelKey === preferred.modelKey;
+  });
+}
+
 export const DEFAULT_GENERATION_MODEL_DEFAULTS: GenerationModelDefaults = {
   schemaVersion: 2,
   byKind: {},

@@ -67,9 +67,9 @@ function params(aspectKey: "size" | "aspect_ratio", isOfficial: boolean, include
     ? {
         ...imageOutputCount(4),
         optionConstraints: [
-          { when: { key: "resolution", value: "8K" }, values: [1] },
-          { when: { key: "google_search", value: true }, values: [1] },
-          { when: { key: "google_image_search", value: true }, values: [1] },
+          { when: { key: "resolution", value: "8K" }, max: 1 },
+          { when: { key: "google_search", value: true }, max: 1 },
+          { when: { key: "google_image_search", value: true }, max: 1 },
         ],
       }
     : null;

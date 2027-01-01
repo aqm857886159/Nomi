@@ -20,7 +20,7 @@ import { applyModelBoxDefaults } from '../../config/modelBoxDefaults'
 import { modelCapabilityLine } from '../../config/modelCapabilityLine'
 import { catalogModelBrandIcon } from '../../config/modelFamilyIcons'
 import type { NomiSelectOption } from '../../design'
-import { translateModelDisplayText } from '../../i18n/modelDisplayText'
+import { modelMenuLabeler, modelDisplayName } from '../common/modelChannelLabel'
 import type { ModelCatalogModelDto } from '../api/modelCatalogApi'
 
 const KIND_OF_TASK: Record<GenerationDefaultTaskKind, GenerationDefaultMediaKind> = {
@@ -93,7 +93,7 @@ export function buildDefaultModelOptions(
   for (const mediaKind of GENERATION_DEFAULT_MEDIA_KINDS) {
     const rawRows = usable.flatMap((model, index) => {
       if (model.kind !== mediaKind) return []
-      const label = translateModelDisplayText(model.labelZh || model.modelKey)
+      const label = modelDisplayName(model)
       return [{
         model,
         index,
@@ -111,21 +111,13 @@ export function buildDefaultModelOptions(
       null,
     ).map(({ row }) => row.entry)
 
-    const vendorsByLabel = new Map<string, Set<string>>()
-    for (const { model, label } of ordered) {
-      const vendors = vendorsByLabel.get(label) ?? new Set<string>()
-      vendors.add(model.vendorKey)
-      vendorsByLabel.set(label, vendors)
-    }
+    const menuLabel = modelMenuLabeler(ordered.map(({ model }) => model))
 
     optionsByMediaKind[mediaKind] = ordered.map(({ model, index, label }) => {
-      const ambiguous = (vendorsByLabel.get(label)?.size ?? 0) > 1
       const description = capabilityDescriptionOf(model)
       return {
         value: identityId(index),
-        label: ambiguous
-          ? `${label} · ${translateModelDisplayText(vendorNameOf(model.vendorKey) || model.vendorKey)}`
-          : label,
+        label: menuLabel(model, vendorNameOf(model.vendorKey)),
         icon: brandIconOf(model, label),
         ...(description ? { description } : {}),
       }
@@ -138,23 +130,15 @@ export function buildDefaultModelOptions(
     const options: NomiSelectOption[] = [{ value: '', label: autoLabel }]
     const candidates = usable.flatMap((model, index) =>
       model.kind === wanted && (!model.publishedModes?.length || model.publishedModes.includes(taskKind))
-        ? [{ model, index, label: translateModelDisplayText(model.labelZh || model.modelKey) }]
+        ? [{ model, index, label: modelDisplayName(model) }]
         : [],
     )
-    const vendorsByLabel = new Map<string, Set<string>>()
-    for (const { model, label } of candidates) {
-      const vendors = vendorsByLabel.get(label) ?? new Set<string>()
-      vendors.add(model.vendorKey)
-      vendorsByLabel.set(label, vendors)
-    }
+    const menuLabel = modelMenuLabeler(candidates.map(({ model }) => model))
     for (const { model, index, label } of candidates) {
-      const ambiguous = vendorsByLabel.get(label)!.size > 1
       const description = capabilityDescriptionOf(model)
       options.push({
         value: identityId(index),
-        label: ambiguous
-          ? `${label} · ${translateModelDisplayText(vendorNameOf(model.vendorKey) || model.vendorKey)}`
-          : label,
+        label: menuLabel(model, vendorNameOf(model.vendorKey)),
         icon: brandIconOf(model, label),
         ...(description ? { description } : {}),
       })

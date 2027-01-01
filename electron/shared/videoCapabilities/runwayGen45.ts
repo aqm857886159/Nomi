@@ -1,10 +1,11 @@
+import { durationInSeconds } from "./paramValue";
 import type { ModelParameterControl, ModelArchetype } from "./types";
 
 const options = (values: string[]): ModelParameterControl["options"] => values.map((value) => ({ value, label: value }));
 const ratios = ["1280:720", "720:1280", "1104:832", "832:1104", "960:960", "1584:672"];
 const PARAMS: ModelParameterControl[] = [
   { key: "aspect_ratio", label: "比例", type: "select", options: options(ratios), defaultValue: "1280:720" },
-  { key: "duration", label: "时长(秒)", type: "select", options: [2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => ({ value, label: String(value) })), defaultValue: 5 },
+  durationInSeconds(2, 10, 5),
   { key: "seed", label: "种子", type: "number", options: [], min: 0, max: 4294967295, defaultValue: 0 },
 ];
 

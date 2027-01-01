@@ -15,7 +15,8 @@ import {
 import { parameterReferenceModelIdentity } from '../../../../../electron/shared/contracts/parameterReferenceContract'
 import { OUTPUT_COUNT_KEYS } from '../../../../../electron/shared/contracts/vendorPricePreview'
 import { normalizeOrientation, type Orientation } from '../../../../utils/orientation'
-import { resolveModelParams } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
+import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
+import { parametersAfterEdit, parametersAfterModelSwitch } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
 import { admitNumber, parseControlInput } from '../../../../../electron/shared/videoCapabilities/paramValue'
 import { isComfyuiVendorKey } from '../../model/comfyuiVendor'
 import {
@@ -292,7 +293,7 @@ export function controlValueToString(value: unknown): string {
 
 export function dropdownFallbackChange(control: ModelParameterControl, meta: Record<string, unknown>) {
   if ((control.type !== 'select' && control.type !== 'number') || !(control.key in meta)) return undefined
-  const { changes } = resolveModelParams({ controls: [control], intent: {}, previousParams: meta, policy: { author: '人手', invalid: '按范围就近调整' } })
+  const { changes } = parametersAfterEdit([control], meta)
   return changes.find((change) => change.to !== undefined)
 }
 
@@ -381,7 +382,7 @@ function parameterEquivalentKeys(control: ModelParameterControl): string[] {
   return controlEquivalentKeys(control.key).filter((key) => !KEYS_NAMING_NO_ROLE.has(key))
 }
 
-export function controlStoredKeys(control: DynamicModelControl): string[] {
+function controlStoredKeys(control: DynamicModelControl): string[] {
   if (isParameterControl(control)) return parameterEquivalentKeys(control)
   if (control.binding === 'aspectRatio') return ['aspect_ratio', 'aspectRatio', 'aspect', 'size', 'imageSize']
   if (control.binding === 'imageSize') return ['imageSize', 'size']
@@ -635,14 +636,25 @@ export function defaultPatchForCatalogControl(control: DynamicCatalogControl): R
 }
 
 /** Adapt the legacy storage codec without deciding which policy to apply. */
-export function modelParamControls(controls: readonly DynamicModelControl[]) {
+function modelParamControls(controls: readonly DynamicModelControl[]) {
   return controls.map(control => isParameterControl(control)
     ? control
     : { key: control.key, storedDefaults: defaultPatchForCatalogControl(control) })
 }
 
+/** 清理换模型前占过的键。方案应用保留明确画幅，手动换模型总按新默认。 */
+export function resetNodeParameters(
+  meta: Record<string, unknown>, previous: readonly DynamicModelControl[], next: readonly DynamicModelControl[],
+  planned?: Record<string, unknown>,
+) {
+  const keepAspect = planned && meta[ASPECT_EXPLICIT_META_KEY] === true && planned[ASPECT_EXPLICIT_META_KEY] !== true
+  const oldKeys = previous.flatMap(control => keepAspect && isAspectRatioControl(control) ? [] : controlStoredKeys(control))
+  if (planned && !keepAspect) oldKeys.push(ASPECT_RATIO_ALIAS_KEY)
+  return parametersAfterModelSwitch(modelParamControls(next), meta, planned ? oldKeys.filter(key => !(key in planned)) : oldKeys)
+}
+
 export function defaultPatchForControls(controls: readonly DynamicModelControl[]): Record<string, unknown> {
-  return resolveModelParams({ controls: modelParamControls(controls), intent: {}, previousParams: {}, policy: { author: '人手', invalid: '全重置默认' } }).params
+  return parametersAfterModelSwitch(modelParamControls(controls)).params
 }
 
 /** 档案比例控件除自己的键外还同步这个显示键，换模型时两者一起清理。 */
