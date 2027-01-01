@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, options or refs. New shots: add_shots; links: link_canvas_nodes; text nodes: write_node_text. Patches supplied fields; shotId from look_at_canvas/last reply. reset clears; lists replace; options merge. Repeat style. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Edit existing shots or reference cards. Changing prompt, title, duration, ratio, model, options or refs. New shots: add_shots; links: link_canvas_nodes; text nodes: write_node_text. Patches supplied fields; shotId from look_at_canvas/last reply. reset clears; lists replace; options merge. Repeat style. Only the user can undo it, with the undo shortcut.",
   "effect": "reversible_local",
   "effectGroups": null,
   "examples": [
@@ -36,6 +36,16 @@
     "internal"
   ],
   "publishedJsonSchema": {
+    "$defs": {
+      "d0": {
+        "description": "Replaces list",
+        "items": {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
     "additionalProperties": false,
     "properties": {
       "items": {
@@ -44,12 +54,7 @@
           "additionalProperties": false,
           "properties": {
             "anchorIds": {
-              "description": "Replaces list",
-              "items": {
-                "pattern": "\\S",
-                "type": "string"
-              },
-              "type": "array"
+              "$ref": "#/$defs/d0"
             },
             "aspectRatio": {
               "description": "e.g. 16:9 or auto",
@@ -126,13 +131,7 @@
               "type": "string"
             },
             "references": {
-              "description": "Replaces list",
-              "items": {
-                "pattern": "\\S",
-                "type": "string"
-              },
-              "maxItems": 30,
-              "type": "array"
+              "$ref": "#/$defs/d0"
             },
             "reset": {
               "description": "Fields/settings to reset",

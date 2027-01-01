@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Create reference cards for recurring subjects. Before add_shots; link via anchorIds. One-offs/styles: add_shots; edit: update_shots. Not for link_canvas_nodes, tidy_canvas, make_artifact, stage_scene. Each card renders one image from its prompt. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Create reference cards for recurring subjects. Before add_shots; link via anchorIds. One-offs/styles: add_shots; edit: update_shots. Not for link_canvas_nodes, tidy_canvas, make_artifact, stage_scene. Each card renders one image from its prompt. Only the user can undo it, with the undo shortcut.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -56,12 +56,11 @@
               "type": "string"
             },
             "references": {
-              "description": "Asset ids from search_media",
+              "description": "Asset ids from search_media. Per-model limits: list_models (up to 30 images + 10 videos + 10 audio)",
               "items": {
                 "pattern": "\\S",
                 "type": "string"
               },
-              "maxItems": 30,
               "type": "array"
             },
             "title": {

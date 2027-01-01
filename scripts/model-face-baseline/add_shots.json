@@ -2,7 +2,7 @@
   "aliasBoundInput": null,
   "alsoCovers": null,
   "contractId": "generation.plan",
-  "description": "Draft shots in a plan. New shots or splitting a script. Edit: update_shots; recurring: add_anchors; links: link_canvas_nodes; layout: tidy_canvas; artifacts: make_artifact; 3D staging: stage_scene. Generate only if asked. Top-level settings apply to all shots. Repeat shared style per prompt (each sends only its prompt+refs). Unsupported options snap/drop. Only the user can undo it (Cmd+Z / Ctrl+Z).",
+  "description": "Draft shots in a plan. New shots or splitting a script. Edit: update_shots; recurring: add_anchors; links: link_canvas_nodes; layout: tidy_canvas; artifacts: make_artifact; 3D staging: stage_scene. Generate only if asked. Top-level settings apply to all shots. Repeat shared style per prompt (each sends only its prompt+refs). Unsupported options snap/drop. Only the user can undo it, with the undo shortcut.",
   "effect": "reversible_local",
   "effectGroups": [
     "canvas-node-creation"
@@ -160,12 +160,11 @@
               "type": "string"
             },
             "references": {
-              "description": "Asset ids from search_media",
+              "description": "Asset ids from search_media. Per-model limits: list_models (up to 30 images + 10 videos + 10 audio)",
               "items": {
                 "pattern": "\\S",
                 "type": "string"
               },
-              "maxItems": 30,
               "type": "array"
             },
             "sceneId": {
