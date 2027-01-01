@@ -293,11 +293,10 @@ test('SM-gates-B2 锁死受控主人白名单、package.json 禁包与 dependenc
     'electron/shared/canvas/anchorBible.ts',
   ])
   assert.deepEqual(Object.keys(MODEL_IDENTITY_FROZEN_ALLOWLIST).sort(), [
-    'src/workbench/ai/assistantModelIdentity.ts',
     'src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts',
     'src/workbench/observability/classifyError.ts',
   ])
-  assert.equal(Object.values(MODEL_IDENTITY_FROZEN_ALLOWLIST).flat().length, 3)
+  assert.equal(Object.values(MODEL_IDENTITY_FROZEN_ALLOWLIST).flat().length, 2)
   assert.deepEqual([...SCRIPT_NETWORK_RETRY_OWNER_FILES], ['scripts/lib/transientRetry.mjs'])
 
   // 4) .dependency-cruiser.mjs 两条新增硬零模块边在位且正则精确
@@ -531,12 +530,12 @@ test('SM-gates-B2 全量真实 ESLint 配置内存正反单测（9 道退役门�
     const hits = await errorsOf('src/workbench/goodIdentity.ts', goodIdentity)
     assert.ok(!hits.some((m) => m.ruleId === 'model-identity-vendor/require-vendor'), `配对 vendor 不应误伤：${goodIdentity}`)
   }
-  const realAssistantIdentity = fs.readFileSync(path.join(repoRoot, 'src/workbench/ai/assistantModelIdentity.ts'), 'utf8')
-  const frozenOk = await errorsOf('src/workbench/ai/assistantModelIdentity.ts', realAssistantIdentity)
+  const realFrozen = fs.readFileSync(path.join(repoRoot, 'src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts'), 'utf8')
+  const frozenOk = await errorsOf('src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts', realFrozen)
   assert.ok(!frozenOk.some((m) => m.ruleId === 'model-identity-vendor/require-vendor'), '受控存量原文件应全绿')
   const frozenGrown = await errorsOf(
-    'src/workbench/ai/assistantModelIdentity.ts',
-    `${realAssistantIdentity}\nexport type RogueExtra = { modelKey: string }\n`,
+    'src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts',
+    `${realFrozen}\nexport type RogueExtra = { modelKey: string }\n`,
   )
   assert.ok(
     frozenGrown.some((m) => m.ruleId === 'model-identity-vendor/require-vendor'),
