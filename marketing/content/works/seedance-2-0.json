@@ -294,6 +294,74 @@
         "name": "Goku-OpenLab/seedance-2-prompts-datasets",
         "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
       }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/AI_money_club/status/2062157627493347676",
+      "author": "こやす69＠AIプロンプト屋 (@AI_money_club)",
+      "authorIsMaker": true,
+      "readBack": "GPT image2でモザイクアート画像を生成",
+      "publishedAt": "2026-06-03",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "The creator identifies Seedance 2.0 and supplies two different images: a mosaic portrait and a grid of nine scenes. This cut shows the tiles settling into the image of a woman at a café window.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/songguoxiansen/status/2028304779026505763",
+      "author": "松果先森 (@songguoxiansen)",
+      "authorIsMaker": true,
+      "readBack": "中国传统剪纸动画风格",
+      "publishedAt": "2026-03-02",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "The author labels the paper-cut animation Seedance 2.0. In the second part, a medium shot gives way to a close-up of firecrackers and a wide view of the courtyard.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/itsPixieVerse/status/2040030453298811099",
+      "author": "PIXEL (@itsPixieVerse)",
+      "authorIsMaker": true,
+      "readBack": "Lanky Knight, red coat",
+      "publishedAt": "2026-04-03",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "PIXEL identifies Seedance 2.0 as the video model, two images for the rider and the coastal road, and a drone-style follow shot in the written prompt.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/CHAseUnre/status/2066653055517610331",
+      "author": "CHAse (@CHAseUnre)",
+      "authorIsMaker": true,
+      "readBack": "GPT Image 2 and Seedance 2.0",
+      "publishedAt": "2026-06-15",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "CHAse names Seedance 2.0 and describes how to follow a surfer. The excerpt shows her enter a breaking wave and ride back into open water.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
     }
   ]
 }

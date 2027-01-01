@@ -5,11 +5,12 @@ import { compareEntry, lessonEntry } from '../watch-pages.mjs'
 import { GUIDE_RATES, PRICE_CHECKED } from '../prices.mjs'
 import { homeShot } from '../contentShared.mjs'
 import { siteFilmById, siteFilmSrc } from '../site-films-manifest.mjs'
-import { escapeAttr, escapeText, externalAttrs, localizedPath, renderFaqList } from '../shell.mjs'
+import { escapeAttr, escapeText, externalAttrs, localizedPath, renderFaqList, renderTurns } from '../shell.mjs'
 import { clipPosterSrc, clipPreviewSrc, formatClipRange, wallRowCounts, wallSpan } from './clips.mjs'
 import { renderBreadcrumbs, renderCompareTable, renderDownloadBand, renderJump, renderPromptBlock } from './common.mjs'
 import { libraryPaths } from './data.mjs'
 import { guideProblems } from './launches.mjs'
+import { extractMarkdownSections } from './model-detail-sections.mjs'
 import { hasSound } from './model-use.mjs'
 import { renderDialog, renderTile } from './model-works-wall.mjs'
 
@@ -27,6 +28,7 @@ export function guideFaqs(faqs, facts, locale) {
   const values = {
     seconds: duration(apimartDuration(facts), locale === 'zh-CN'),
     resolution: apimartResolutions(facts).join(locale === 'zh-CN' ? '、' : ', '),
+    ratios: facts.aspectRatios?.filter((r) => !['auto', 'adaptive'].includes(r)).join(locale === 'zh-CN' ? '、' : ', '),
     ...facts.references,
   }
   return faqs.map(({ q, a }) => ({ q, a: a.replace(/\{(\w+)\}/g, (_, key) => {
@@ -47,7 +49,11 @@ export function creditedClips(guide, selection) {
     sources.add(item.work.url)
     return { ...item, index, ...example }
   }
-  return { examples: [guide.hero, ...guide.cases].map(resolve), prompts: (guide.prompts ?? []).map(resolve) }
+  // 放大预览的索引与 DOM 顺序相同。提示词有独立的播放器。
+  const first = resolve(guide.hero, 0)
+  const features = guide.features.map((entry, i) => resolve(entry, i + 1))
+  const cases = guide.cases.map((entry, i) => resolve(entry, features.length + 1 + i))
+  return { examples: [first, ...cases], features, prompts: (guide.prompts ?? []).map(resolve) }
 }
 
 function motionButton(index, zh) {
@@ -65,15 +71,19 @@ function player(item, locale, head = false) {
   return `<div class="cg-player">${renderTile(item, item.index, locale, head ? ' film-frame' : '', opts)}${motionButton(item.index, locale === 'zh-CN')}</div>`
 }
 
-function hero({ locale, name, editorial, crumbs }, entry) {
+function hero({ locale, name, model, editorial, crumbs }, entry) {
   const zh = locale === 'zh-CN'
+  const range = apimartDuration(model.facts)
+  const intro = zh
+    ? `${editorial.maker}的 AI 视频模型，一次能生成 ${duration(range, true)}的${hasSound(model) ? '有声' : ''}短片。`
+    : `${editorial.maker}’s AI video model generates ${range.min}–${range.max} seconds of video${hasSound(model) ? ' with sound' : ''}. `
   return `<section class="page-hero film-banner centered cg-hero" data-board="model.hero" aria-labelledby="model-name">
     <figure data-wall>${player(entry, locale, true)}</figure>
     <div class="film-banner-words centered">
       <div class="wrap">
         ${renderBreadcrumbs(crumbs, locale)}
         <h1 class="t-display" id="model-name">${escapeText(name)}</h1>
-        <p class="lede">${escapeText(editorial.headline)}</p>
+        <p class="lede">${escapeText(intro + editorial.headline)}</p>
         <div class="actions" data-board="model.hero-actions">
           <a class="button primary" href="#cases">${zh ? '看创作者作品' : 'Watch examples'}</a>
           <a class="button" href="#price">${zh ? '比较版本和价格' : 'Compare prices'}</a>
@@ -84,8 +94,7 @@ function hero({ locale, name, editorial, crumbs }, entry) {
   </section>`
 }
 
-function examples(items, locale) {
-  const zh = locale === 'zh-CN'
+function filmGrid(items, locale, attrs = '') {
   let cursor = 0
   const groups = wallRowCounts(items.length).flatMap((count) => {
     const row = items.slice(cursor, cursor + count)
@@ -99,9 +108,14 @@ function examples(items, locale) {
       </figcaption>
     </figure>`)
   })
+  return `<div class="mp-wall cg-works" data-wall${attrs}>${groups.join('')}</div>`
+}
+
+function examples(items, locale) {
+  const zh = locale === 'zh-CN'
   return section('cases', zh ? '创作者用它拍了什么？' : 'What creators made', `
     <p class="section-intro">${zh ? '点画面放大，点作者名看原片。站内片段均为静音节选，版权归原作者。' : 'Select a clip to enlarge it or follow the creator to the original. Silent excerpts © their creators.'}</p>
-    <div class="mp-wall cg-works" data-wall data-board="model.works-wall" data-works-count="${items.length}">${groups.join('')}</div>
+    ${filmGrid(items, locale, ` data-board="model.works-wall" data-works-count="${items.length}"`)}
     ${renderDialog(locale)}`)
 }
 
@@ -151,7 +165,9 @@ function tutorial({ editorial, guide, locale }, items) {
     prompts.length ? section('prompts', zh ? '这些镜头的提示词怎么写？' : 'Prompts behind the shots', `
       <p class="section-intro">${zh ? '前两条保留作者的中文原词，点署名看原帖。牙刷练习改写自 Nomi 自制片的提示词。' : 'The first two prompts are in the creators’ original Chinese. Follow their names for the posts. The toothbrush exercise adapts a Nomi prompt.'}</p>
       <div class="cg-prompts">${prompts.join('')}</div>`) : '',
-    section('how', zh ? '在 Nomi 里怎么做' : 'Make it in Nomi', `<ol class="cg-steps">${steps.join('')}</ol><div class="actions"><a class="button" href="${localizedPath(locale, '/quickstart')}">${zh ? '看图文上手指南' : 'Read the quick start'}</a></div>`),
+    section('how', zh ? '在 Nomi 里怎么做' : 'Make it in Nomi', `
+      <p class="section-intro">${zh ? '点任意一张图，放大查看操作细节。' : 'Select any screenshot to see it full size.'}</p>
+      <ol class="cg-steps">${steps.join('')}</ol><div class="actions"><a class="button" href="${localizedPath(locale, '/quickstart')}">${zh ? '看图文上手指南' : 'Read the quick start'}</a></div>`),
   ].join('\n')
 }
 
@@ -191,6 +207,20 @@ function compare({ guide, model, locale, data, modelName }) {
     <div class="cg-pricing-source">${note(`${zh ? '价格核对' : 'Rates checked'} ${PRICE_CHECKED}`)}${priceLink}</div>`)
 }
 
+// 介绍和用法沿用模型正文前两节。介绍区与作品共用播放器和署名。
+function overview({ editorial, locale, name }, features) {
+  const zh = locale === 'zh-CN'
+  const [intro, example] = extractMarkdownSections(editorial.body).slice(0, 2)
+    .map(({ tokens }) => tokens.find((token) => token.type === 'paragraph')?.text.trim())
+  const sources = editorial.sources.filter((item) => item.overview)
+  if (!intro || !example || !sources.length) throw new Error(`${name} 缺模型介绍、用法或官方出处`)
+  return section('overview', zh ? `${name} 是什么？` : `What is ${name}?`, `
+    ${renderTurns(intro, 'section-intro')}
+    ${renderTurns(example, 'section-intro')}
+    <div class="cg-credit"><span>${zh ? '本站片段均为静音节选。' : 'On this page, clips are silent excerpts.'}</span>${sources.map(({ title, url }) => external(url, title)).join('')}</div>
+    ${filmGrid(features, locale)}`, 'cg-overview')
+}
+
 function reviews({ guide, locale }) {
   const zh = locale === 'zh-CN'
   const cols = zh ? ['上手记录', '效果好的地方', '容易出错的地方'] : ['Source', 'What worked', 'Problems']
@@ -206,23 +236,23 @@ function reviews({ guide, locale }) {
 export function creatorGuide(ctx) {
   const { locale, guide, editorial, faqs, worksSelection, name } = ctx
   const zh = locale === 'zh-CN'
-  const { examples: [first, ...rest], prompts } = creditedClips(guide, worksSelection)
+  const { examples: [first, ...rest], prompts, features } = creditedClips(guide, worksSelection)
   const links = [
-    ['prompts', '提示词', 'Prompts'], ['how', '怎么用', 'How to'], ['cases', '作品', 'Examples'],
-    ['price', '价格', 'Pricing'], ['reviews', '实测', 'Reviews'], ['faq', '问答', 'FAQ'],
+    ['overview', '模型介绍', 'Overview'], ['prompts', '提示词', 'Prompts'], ['how', '怎么用', 'How to'],
+    ['cases', '作品', 'Examples'], ['price', '价格', 'Pricing'], ['reviews', '实测', 'Reviews'], ['faq', '问答', 'FAQ'],
   ].filter(([id]) => id !== 'prompts' || prompts.length || (editorial.cases?.length && guide.exerciseFilm)).map(([id, cn, en]) => ({ id, label: zh ? cn : en }))
   const quickLinks = `<div class="jump-bar" data-board="model.sticky-toc"><div class="wrap">${renderJump(links, zh ? '本页目录' : 'On this page')}</div></div>`
   const cta = renderDownloadBand(locale, {
     centered: true, title: zh ? `在 Nomi 里用 ${name}` : `Use ${name} in Nomi`,
     body: zh ? 'Nomi 可以免费下载。接入自己的 APIMart 密钥，确认预计费用后再生成。' : 'Download Nomi for free. Connect your APIMart key and check the estimate before generating.',
   })
-  const sources = editorial.sources.map(({ title, url }) => external(url, title))
+  const sources = editorial.sources.filter((item) => !item.overview).map(({ title, url }) => external(url, title))
   for (const link of [lessonEntry(locale), compareEntry(locale)].filter(Boolean)) {
     sources.push(`<a href="${localizedPath(locale, link.path)}">${escapeText(link.label)}</a>`)
   }
   sources.push(`<a href="${localizedPath(locale, libraryPaths.models)}">${zh ? '返回模型库' : 'All models'} →</a>`)
   const end = `<nav id="details" class="wrap cg-sources" aria-label="${zh ? '资料来源' : 'Sources'}">${sources.join('')}</nav>`
-  const citations = [first, ...prompts, ...rest].map(({ work }) => work.url).concat(guide.reviews.map((r) => r.url))
-  const main = [hero(ctx, first), quickLinks, tutorial(ctx, prompts), examples(rest, locale), compare(ctx), reviews(ctx), cta, section('faq', zh ? '常见问题' : 'Frequently asked questions', renderFaqList(faqs)), end].join('\n')
+  const citations = [first, ...features, ...prompts, ...rest].map(({ work }) => work.url).concat(guide.reviews.map((r) => r.url))
+  const main = [hero(ctx, first), quickLinks, overview(ctx, features), tutorial(ctx, prompts), examples(rest, locale), compare(ctx), reviews(ctx), cta, section('faq', zh ? '常见问题' : 'Frequently asked questions', renderFaqList(faqs)), end].join('\n')
   return { main, citations }
 }

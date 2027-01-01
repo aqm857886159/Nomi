@@ -3,15 +3,20 @@ model: seedance 2.0
 name: Seedance 2.0
 maker: 字节跳动
 checkedAt: 2027-01-01
-headline: 用产品照定外观，用视频交代动作，再配上对白和环境声。
+headline: 用文字安排镜头，用图片、视频和音频做参考。
 description: 看 Seedance 2.0 的香水广告、品牌片和动作短片，复制一段产品提示词。对比标准版、Fast 与 Mini 的清晰度，查 APIMart 价格和 Nomi 中的 4K 设置。
 sources:
-  - title: 字节跳动官方演示
-    url: https://seed.bytedance.com/en/seedance2_0
+  - title: 去官方演示听原声
+    url: https://seed.bytedance.com/zh/seedance2_0
+    overview: true
+  - title: 2.0 公告
+    url: https://seed.bytedance.com/zh/blog/official-launch-of-seedance-2-0
+    overview: true
+  - title: 1.5 Pro 公告
+    url: https://seed.bytedance.com/zh/blog/sound-and-vision-all-in-one-take-the-official-release-of-seedance-1-5-pro
+    overview: true
   - title: APIMart 接口与参数
     url: https://docs.apimart.ai/en/api-reference/videos/seedance-2-0/generation
-  - title: 字节跳动模型说明
-    url: https://seed.bytedance.com/en/blog/official-launch-of-seedance-2-0/
 cases:
   - title: 只让泡沫变白
     scenario: 把你的产品照放在第二张。写清楚什么要动，包装上哪些字要留住。
@@ -27,31 +32,31 @@ faqs:
     a: 在 Nomi 的设置里接入 APIMart，再到画布的视频生成面板选择 Seedance 2.0。
   - q: 一次能生成多长的视频？
     a: 通过 APIMart 一次可生成 {seconds}，更长的片子可以分镜制作后剪接。
-  - q: 最高能选多清楚？
-    a: APIMart 标准版提供 {resolution}，如果只看到 720p，检查是否选了 Fast 或 Mini。
+  - q: 支持哪些清晰度和画幅？
+    a: APIMart 标准版支持 {resolution}。Fast 和 Mini 最高 720p。固定画幅有 {ratios}，也可选自适应。
   - q: 可以生成声音吗？
-    a: 可以同时生成对白、环境声和音效，交片前要核对口型和动作发生的时刻。
+    a: 可以同时生成对白、环境声和音效。交片前核对口型和动作，比如拉开易拉罐时，气泡声有没有跟上。
   - q: 可以只写文字，不给图片吗？
-    a: 可以，先交代主体、动作和镜头位置，产品外观必须准确时再加参考图。
+    a: 可以。先说清主体、动作和机位，每次只改一个条件。产品外观很重要时，加一张参考图，再检查包装上的字。
   - q: 全能参考能放多少素材？
     a: 图片、视频和音频分别最多 {image_ref} 张、{video_ref} 段和 {audio_ref} 段，音频要搭配图片或视频。
   - q: 首尾帧和全能参考可以一起用吗？
-    a: 这两种模式分开选择，需要固定开头和结尾时选首尾帧。
+    a: 两种模式分开选。要指定开头和结尾，选首尾帧。要让照片里的人跟着一段视频做动作，选全能参考。
   - q: 上传参考视频能省钱吗？
     a: 不一定，参考视频的时长也计入费用，先剪掉用不到的部分再核对报价。
   - q: 可以在本机离线生成吗？
     a: 项目保存在本机，生成需要联网，提示词和选中的素材会发给服务商。
   - q: 页面上的作品是 Nomi 拍的吗？
-    a: 首屏和各用途的片段来自署名创作者，点作者名能看原帖，牙刷片段由 Nomi 用 Mini 制作。
+    a: 牙刷片段由 Nomi 用 Mini 制作。其他作品来自署名创作者，点作者名能看原帖。用真人照片做参考前，先取得本人同意。
 ---
 
 ## 新在哪
 
-图片交代外观，视频交代动作，音频交代节奏。上传前给每份参考分配一个任务。
+Seedance 2.0 是字节跳动于 2026 年 2 月 12 日发布的 AI 视频模型。它沿用了 Seedance 1.5 Pro 的音画同步生成功能，还能同时参考文字、图片、视频和音频，一次生成多个镜头。
 
 ## 适合做什么
 
-从产品特写开始，把包装、机位和光线固定，只给镜头安排一个动作。
+想让镜头绕着香水瓶转一圈？在 Nomi 里选「全能参考」，用一张产品照定瓶身外观，一段实拍示范镜头怎么走。还可以加一段声音来定节奏。
 
 ## 提示词要点
 

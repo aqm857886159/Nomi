@@ -3,15 +3,20 @@ model: seedance 2.0
 name: Seedance 2.0
 maker: ByteDance
 checkedAt: 2027-01-01
-headline: Start with a product photo, borrow movement from a video and add dialogue or ambient sound.
+headline: Describe the shot and add images, video or audio as references.
 description: Watch Seedance 2.0 in product ads and action shots. Copy a prompt, compare APIMart prices with Kling 3.0 and Seedance 2.5, and find 4K in Nomi.
 sources:
-  - title: ByteDance demos
+  - title: Official demos with sound
     url: https://seed.bytedance.com/en/seedance2_0
+    overview: true
+  - title: 2.0 release
+    url: https://seed.bytedance.com/en/blog/official-launch-of-seedance-2-0
+    overview: true
+  - title: 1.5 Pro release
+    url: https://seed.bytedance.com/en/blog/sound-and-vision-all-in-one-take-the-official-release-of-seedance-1-5-pro
+    overview: true
   - title: APIMart API reference
     url: https://docs.apimart.ai/en/api-reference/videos/seedance-2-0/generation
-  - title: ByteDance model notes
-    url: https://seed.bytedance.com/en/blog/official-launch-of-seedance-2-0/
 cases:
   - title: Change only the foam
     scenario: Put your product photo second. Specify what moves and which details on the label must stay put.
@@ -27,31 +32,31 @@ faqs:
     a: Connect APIMart in Nomi settings, then choose Seedance 2.0 in the video panel on the canvas.
   - q: How long can one clip be?
     a: APIMart supports {seconds} per generation. Make longer videos by editing separate shots together.
-  - q: Which resolutions can I use?
-    a: Standard supports {resolution} on APIMart. If the options stop at 720p, check whether Fast or Mini is selected.
+  - q: Which resolutions and aspect ratios can I use?
+    a: Standard supports {resolution} on APIMart. Fast and Mini go up to 720p. Choose {ratios} or let the frame adapt to the input.
   - q: Does it generate audio?
-    a: Yes. It can generate dialogue, ambience and effects. Check lip sync and sound cues against the action.
+    a: Yes. It can generate dialogue, ambience and effects. Check lip sync and timing. For instance, does the fizz start when the can opens?
   - q: Can I start with text alone?
-    a: Yes. Describe the subject, motion and camera position. Add a photo when the product needs to look exact.
+    a: Yes. Describe the subject, motion and camera position. Change one thing at a time. For a product shot, add a photo and check the label in the result.
   - q: How many references can I add?
     a: The respective limits are {image_ref} images, {video_ref} videos and {audio_ref} audio clips. Pair audio with an image or video.
   - q: Can I use start and end frames with multiple references?
-    a: These are separate modes. Choose start and end frames to lock the opening and closing images.
+    a: Choose one mode. Use “First & last frame” to set the opening and closing images. Choose “Reference” to guide a character in a photo with motion from a video.
   - q: Is it cheaper with a reference video?
     a: Not necessarily. The reference adds to the bill too. Trim unused footage before checking the estimate.
   - q: Can I run it offline?
     a: Projects stay on your computer. Generation needs a connection and sends your prompt and selected files to the provider.
   - q: Did Nomi make these videos?
-    a: The video excerpts are by the credited creators. Follow their names to the originals. The toothbrush clip comes from a Nomi film made with Mini.
+    a: Nomi made the toothbrush clip with Mini. For every other clip, follow the creator’s name to the original. Ask permission before using someone’s likeness as a reference.
 ---
 
 ## What’s new
 
-Use images for appearance, video for movement and audio for timing. Give each reference a specific job.
+ByteDance released Seedance 2.0 on February 12, 2026. Like Seedance 1.5 Pro, it generates video and sound together. You can now combine text, images, video and audio to direct several shots at once.
 
 ## What it’s good for
 
-Try a product close-up with fixed lighting, packaging and camera position. Give the subject one action to perform.
+Want the camera to circle a perfume bottle? Choose “Reference” in Nomi. Use a photo for the bottle and a video for the camera move. Add an audio clip to set the pace.
 
 ## Prompting tips
 

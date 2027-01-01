@@ -43,21 +43,25 @@ test('模型库能按版本和网址找到同一张 Seedance 样页，不把比�
   }
 })
 
-test('Seedance 两种语言各保留一个正式网址，八段创作者作品和实测都有独立来源', () => {
+test('Seedance 两种语言各保留一个正式网址，模型介绍、十二段创作者作品和实测都有独立来源', () => {
   const pages = modelPages(loadSiteData())
   const guide = modelLaunches().guides.get('seedance-2-0')
   for (const locale of ['zh-CN', 'en']) {
     const path = `marketing/${locale === 'en' ? 'en/' : ''}models/seedance-2-0.html`
     const matches = pages.filter((p) => p.output[locale] === path)
     assert.equal(matches.length, 1)
-    const html = withoutBreakMarks(matches[0].render(locale, { ...shared, version: '0.25.2' }))
+    const rendered = matches[0].render(locale, { ...shared, version: '0.26.0' })
+    const html = withoutBreakMarks(rendered)
     const graph = JSON.parse(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/.exec(html)[1])['@graph']
     const citations = graph.find((e) => e['@type'] === 'TechArticle').citation
     const questions = graph.find((e) => e['@type'] === 'FAQPage').mainEntity
     assert.equal(questions.length, 11)
+    const lede = /<p class="lede">(.+?)<\/p>/.exec(html)[1]
+    assert.match(lede, locale === 'zh-CN' ? /字节跳动.+AI 视频模型.+4–15 秒.+有声/ : /ByteDance.+AI video model.+4–15 seconds.+sound/)
     for (const question of questions) assert.doesNotMatch(question.acceptedAnswer.text, /\{\w+\}/)
     const clips = [...html.matchAll(/<button [^>]*data-clip data-index="(\d+)"[^>]*data-url="([^"]+)"[^>]* data-silent [^>]*><video muted loop/g)]
-    assert.equal(clips.length, 6)
+    assert.equal(clips.length, 10)
+    assert.deepEqual(clips.map((m) => Number(m[1])), clips.map((_, n) => n))
     const authors = clips.map(([tag]) => /data-author="([^"]+)"/.exec(tag)[1])
     assert.ok(authors.every((a) => authors.filter((other) => a === other).length <= 2))
     assert.ok(clips.some(([tag]) => {
@@ -65,13 +69,16 @@ test('Seedance 两种语言各保留一个正式网址，八段创作者作品�
       return Number(height) > Number(width)
     }))
     const videos = [...html.matchAll(/<video\b[^>]*\bposter="([^"]+)"/g)].map(([, poster]) => poster)
-    assert.equal(videos.length, 9)
-    assert.equal(new Set(videos).size, videos.length, '首屏、作品、提示词区不得复用一条片')
+    assert.equal(videos.length, 13)
+    assert.equal(new Set(videos).size, videos.length, '首屏、作品、提示词和模型介绍不得复用一条片')
     assert.equal([...html.matchAll(/data-demo data-index="/g)].length, 3)
     assert.equal([...html.matchAll(/data-copy="guide-prompt-\d+"/g)].length, 3)
     assert.match(html, /\/clips\/film-seedance-2-0-mini-foam\.mp4/)
     const how = /<ol class="cg-steps">([\s\S]+?)<\/ol>/.exec(html)[1]
     assert.equal([...how.matchAll(/<img /g)].length, 3)
+    for (const key of ['step-connect', 'canvas-refs', 'send-price']) {
+      assert.ok(how.includes(`/assets/home/${key}-${locale === 'zh-CN' ? 'zh' : 'en'}.webp`))
+    }
     const prices = [...html.matchAll(/<span data-guide-rate="[^"]+" data-rate-row="([^"]+)" data-checked="[^"]+">([^<]+)<\/span>/g)]
     assert.deepEqual(Object.fromEntries(prices.map(([, id, value]) => [id, value])), {
       'seedance-2-0-720p': '$0.142',
@@ -87,17 +94,37 @@ test('Seedance 两种语言各保留一个正式网址，八段创作者作品�
       const slug = id === 'kling-3-720p-audio' ? 'kling-3-0' : id.replace('-720p', '')
       assert.ok(pricingRows.some(row => row.includes(`href="/${slug}"`) && row.includes(`<td class="price-apimart">${value}<`)), `${locale} ${id}`)
     }
-    assert.doesNotMatch(html, /Seedance 1\.5 Pro/)
+    const about = /<section [^>]*aria-labelledby="overview">([\s\S]+?)<\/section>/.exec(html)?.[1]
+    assert.ok(about && html.indexOf('data-board="model.sticky-toc"') < html.indexOf(about) && html.indexOf(about) < html.indexOf('id="prompts"'))
+    assert.match(about, locale === 'zh-CN' ? /字节跳动.+2026 年 2 月 12 日/ : /ByteDance.+February 12, 2026/)
+    assert.match(about, /Seedance 1\.5 Pro/)
+    assert.match(about, locale === 'zh-CN' ? /文字、图片、视频和音频/ : /text, images, video and audio/)
+    assert.match(about, locale === 'zh-CN' ? /香水瓶.+全能参考/ : /perfume bottle.+“Reference”/)
+    assert.match(rendered.replaceAll('<wbr>', ''), /<p class="section-intro"><span class="turn">[^<]*(?:香水瓶|perfume bottle)[^<]*[？?]<\/span>/, '介绍里的问答沿用全站短句断行')
+    assert.match(about, locale === 'zh-CN' ? /静音.+听/ : /silent.+sound/i)
+    assert.ok(questions.some(({ acceptedAnswer: { text } }) => ['9:16', '21:9'].every((ratio) => text.includes(ratio))))
+    const features = [...about.matchAll(/<figure\b[^>]*>([\s\S]+?)<\/figure>/g)]
+    assert.equal(features.length, 4)
+    for (const [i, [, card]] of features.entries()) {
+      assert.equal([...card.matchAll(/<video /g)].length, 1)
+      assert.ok(card.includes(guide.features[i].label[locale]) && card.includes(guide.features[i].note[locale]))
+      assert.ok(card.includes(`href="${clips[i + 1][2]}"`))
+    }
+    assert.doesNotMatch(/<section [^>]*aria-labelledby="price">([\s\S]+?)<\/section>/.exec(html)[1], /1\.5 Pro/)
     assert.doesNotMatch(html, /href="(?:\/en)?\/models\/seedance-2-0-(?:fast|mini)"/)
     const selection = selectWorksForLocale('seedance-2-0', locale)
     const promptClips = guide.prompts.map((example) => selection.clips.find((item) => item.clip.id === example.id))
     assert.equal(promptClips.length, 2)
     const creators = [...clips.map((m) => m[2]), ...promptClips.map(({ work }) => work.url)]
-    assert.equal(new Set(creators).size, 8)
+    assert.equal(new Set(creators).size, 12)
     for (const url of [...creators, ...guide.reviews.map((r) => r.url)]) {
       assert.ok(html.includes(`href="${url}"`) && citations.includes(url), url)
     }
-    assert.match(html, /href="https:\/\/seed\.bytedance\.com\/en\/seedance2_0"/)
+    for (const slug of ['seedance2_0', 'blog/official-launch-of-seedance-2-0', 'blog/sound-and-vision-all-in-one-take-the-official-release-of-seedance-1-5-pro']) {
+      const url = `https://seed.bytedance.com/${locale === 'zh-CN' ? 'zh' : 'en'}/${slug}`
+      assert.ok(about.includes(`href="${url}"`) && citations.includes(url))
+    }
+    assert.doesNotMatch(about, /(?:src|poster)="https?:\/\//)
     assert.doesNotMatch(html, /\bkie\b|data-launch-pending/i)
   }
 })
@@ -105,6 +132,8 @@ test('Seedance 两种语言各保留一个正式网址，八段创作者作品�
 test('案例不能重复或缺署名，问答用当前供应商的时长、分辨率和参考图上限', () => {
   const guide = modelLaunches().guides.get('seedance-2-0')
   const selection = selectWorksForLocale('seedance-2-0', 'en')
+  assert.throws(() => creditedClips({ ...guide, features: [] }, selection), /模型介绍/)
+  assert.throws(() => creditedClips({ ...guide, features: [guide.cases[0], ...guide.features] }, selection), /只能出现一次/)
   assert.throws(() => creditedClips({ ...guide, cases: [guide.hero] }, selection), /只能出现一次/)
   const prompt = guide.prompts[0]
   assert.throws(() => creditedClips({ ...guide, prompts: [{ ...prompt, id: guide.hero.id }] }, selection), /只能出现一次/)
@@ -120,6 +149,7 @@ test('案例不能重复或缺署名，问答用当前供应商的时长、分�
   const facts = model({ durationByVendor: { apimart: { min: 4, max: 15 } }, resolutionsByVendor: { apimart: ['720p'] } }).facts
   const answer = (a) => guideFaqs([{ q: '?', a }], facts, 'en')[0].a
   assert.equal(answer('{seconds}, {resolution}, {image_ref}'), '4–15 s, 720p, 2')
+  assert.equal(answer('{ratios}'), '16:9')
   assert.throws(() => answer('{missing}'), /missing/)
 })
 

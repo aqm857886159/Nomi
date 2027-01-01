@@ -45,7 +45,9 @@ export function guideProblems(guide) {
   const parts = [guide.hero, ...(guide.cases ?? [])]
   if (!guide.cases?.length || parts.some((item) => !item?.id || !both(item.label) || !both(item.note))) problems.push('首屏和用途需要对应的片段和双语说明')
   const prompts = guide.prompts ?? []
-  const ids = [...parts, ...prompts].map((entry) => entry?.id)
+  const features = guide.features ?? []
+  if (!features.length || features.some((item) => !item?.id || !both(item.label) || !both(item.note))) problems.push('模型介绍需要给每项能力配片段和双语说明')
+  const ids = [...parts, ...prompts, ...features].map((entry) => entry?.id)
   if (new Set(ids).size !== ids.length) problems.push('同一条片段只能出现一次')
   if (parts.some((item) => item?.prompt)) problems.push('提示词示例请单列在 prompts，不要和作品重复')
   if (prompts.some((item) => !item?.id || !item.text?.trim() || !both(item.title) || !both(item.context))) problems.push('创作者提示词需要原文和双语说明')

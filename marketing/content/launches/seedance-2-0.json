@@ -204,6 +204,52 @@
         }
       }
     ],
+    "features": [
+      {
+        "id": "x-2062157627493347676-5",
+        "label": {
+          "zh-CN": "用两张图安排一次转场",
+          "en": "Plan a transition with two images"
+        },
+        "note": {
+          "zh-CN": "用九宫格选出九个回忆片段，再用一张拼贴画指定结尾。镜头拉远，照片拼成一幅窗边人像。",
+          "en": "A grid of nine scenes supplies the memories. A second image sets the final portrait. As the camera pulls back, the photos form a woman by a café window."
+        }
+      },
+      {
+        "id": "x-2028304779026505763-19",
+        "label": {
+          "zh-CN": "用几个镜头讲完一件事",
+          "en": "Tell a story across several shots"
+        },
+        "note": {
+          "zh-CN": "一次生成就能切换景别。先拍两个剪纸娃娃挂鞭炮，切到火花特写，再拉远看他们在院里拍手。",
+          "en": "One generation can include several shots. Two paper figures hang firecrackers. Cut to the sparks, then pull back to the pair clapping in the courtyard."
+        }
+      },
+      {
+        "id": "x-2040030453298811099-4",
+        "label": {
+          "zh-CN": "让镜头跟着滑板翻转",
+          "en": "Roll the camera with the rider"
+        },
+        "note": {
+          "zh-CN": "写清机位和转动时机。镜头贴着路面追上红衣骑手，到跳台跟着他翻转，落地后又回到身后。",
+          "en": "Specify where the camera starts and when it turns. Here it skims the road, rolls with the rider over a ramp and settles behind him on landing."
+        }
+      },
+      {
+        "id": "x-2066653055517610331-6",
+        "label": {
+          "zh-CN": "把高速动作连起来",
+          "en": "Follow fast action through a wave"
+        },
+        "note": {
+          "zh-CN": "字节跳动称，2.0 比 1.5 更擅长处理复杂运动。看冲浪者俯身钻进浪管，再穿过水雾。她转向时，水花也跟着变。",
+          "en": "ByteDance reports better handling of complex motion than in 1.5. Watch the surfer crouch inside the barrel and the spray change direction as she turns."
+        }
+      }
+    ],
     "reviews": [
       {
         "name": "小堤一明",
