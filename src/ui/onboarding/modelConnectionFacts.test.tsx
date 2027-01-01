@@ -81,7 +81,7 @@ describe('featured platforms on the settings home', () => {
     expect(doc.querySelector('header p')?.textContent).toContain(i18n.t('settings.modelsHome.counts', { image: 0, video: 1, audio: 0, text: 0 }))
     const both = projectFeatured(['apimart', 'metaso']).doc
     expect(both.querySelector('[data-model-account-no-text]')).toBeNull()
-    expect(both.querySelector('header p')?.textContent).toContain(i18n.t('settings.modelsHome.accountsConnected', { count: 2 }))
+    expect(both.querySelector('header p')?.textContent).toContain(i18n.t('settings.modelsHome.accountsConnected', { total: 2 }))
   })
 })
 

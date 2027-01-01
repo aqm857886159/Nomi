@@ -7,7 +7,7 @@ export const zhSettings = {
   modelsHome: {
     connected: '已连接',
     accountConnected: '{{name}} 已连接',
-    accountsConnected: '已连接 {{count}} 家',
+    accountsConnected: '已连接 {{total}} 家',
     disconnected: '{{name}} 未连接',
     noTextModel: '这家不能写字。和助手说话还要再接一个能写字的模型。',
     connect: '连接',
@@ -454,7 +454,7 @@ export const enSettings = {
   modelsHome: {
     connected: 'Connected',
     accountConnected: '{{name}} connected',
-    accountsConnected: '{{count}} connected',
+    accountsConnected: '{{total}} connected',
     disconnected: '{{name}} disconnected',
     noTextModel: 'This platform cannot write text. To chat with the assistant, also connect a model that can.',
     connect: 'Connect',
