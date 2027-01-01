@@ -896,8 +896,8 @@ export async function launchNomiApp(rawOptions = {}) {
   // 想要干净 profile 的脚本自己在调用前 rmSync——语义留在看得见的地方。
   if (isolate) for (const dir of [userDataDir, settingsDir, projectsDir, capabilityDir]) fs.mkdirSync(dir, { recursive: true })
   if (isolate) prepareHostConfigDir(hostConfigDir, extraEnv)
-  const shellHomeDir = path.join(tempRoot, 'shell-home')
-  fs.mkdirSync(shellHomeDir, { recursive: true })
+  const shellHomeDir = isolate ? path.join(tempRoot, 'shell-home') : null
+  if (shellHomeDir) fs.mkdirSync(shellHomeDir, { recursive: true })
   const credential = prepareCredentialSource({
     args: extraArgs, env: extraEnv, explicit: options.syntheticCredentialStorage,
     isolate, userDataDir, settingsDir,
