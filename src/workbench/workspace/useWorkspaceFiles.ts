@@ -1,4 +1,5 @@
 import React from 'react'
+import { create } from 'zustand'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { WorkspaceFileListResult } from '../../../electron/workspace/workspaceFileIndex'
 
@@ -14,10 +15,10 @@ const WORKSPACE_FILE_LIMIT = 2000
 
 // 项目文件夹里多了东西（渲染层自己导入的）。这个 hook 每个实例各列一次目录，不喊一声，
 // 别处刚放进来的图它看不见——素材面板拖进去三张，输入框上那张卡还以为一张没有。
-const FILES_CHANGED = 'nomi-workspace-files-changed'
+const useFilesRevision = create(() => ({ revision: 0 }))
 
 export function notifyWorkspaceFilesChanged(): void {
-  globalThis.window?.dispatchEvent(new Event(FILES_CHANGED))
+  useFilesRevision.setState((state) => ({ revision: state.revision + 1 }))
 }
 
 export function useWorkspaceFiles(projectId: string | null): WorkspaceFilesState & { refresh: () => void } {
@@ -30,8 +31,8 @@ export function useWorkspaceFiles(projectId: string | null): WorkspaceFilesState
   React.useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const later = () => { clearTimeout(timer); timer = setTimeout(refresh, 300) }
-    globalThis.window?.addEventListener(FILES_CHANGED, later)
-    return () => { globalThis.window?.removeEventListener(FILES_CHANGED, later); clearTimeout(timer) }
+    const unsubscribe = useFilesRevision.subscribe(later)
+    return () => { unsubscribe(); clearTimeout(timer) }
   }, [refresh])
 
   React.useEffect(() => {
