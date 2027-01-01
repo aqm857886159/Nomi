@@ -934,7 +934,7 @@ export const en = {
     saveCopyName: '{{name}} copy',
     saveCopyOpen: 'Open',
     saveCopyDismiss: 'Got it',
-    saveCopyOmitted: 'Assets not carried over, still in the original: {{count}}.',
+    saveCopyOmitted: ' Assets not carried over, still in the original: {{count}}.',
     saveRecovered: '“{{name}}” is saved',
     saveCopyFailed: 'Could not save a copy: {{message}}',
     saveCopyShort: 'Could not save a copy: the default project location is full too, about {{size}} MB short.',
