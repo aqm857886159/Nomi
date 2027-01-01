@@ -5,7 +5,8 @@ import { isDeepStrictEqual } from "node:util";
 import { sameFileIdentity } from "../fileIdentity";
 import { retryOnSharingViolationAsync } from "../jsonFile";
 import { workspaceFolderCopyError } from "../shared/contracts/projectLocation";
-import { manifestPairProblem, readWorkspaceManifestSnapshotAsync, type WorkspaceManifestProblem } from "./workspaceManifest";
+import { legacyProjectFile, readLegacyProjectSnapshot } from "./legacyProjectSnapshot";
+import { inspectManifestPair, readWorkspaceManifestSnapshotAsync, type WorkspaceManifestProblem } from "./workspaceManifest";
 import { resolveWorkspaceReadFile } from "./workspacePaths";
 import type { WorkspaceProjectRecordV2 } from "./workspaceTypes";
 import { nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
@@ -69,8 +70,8 @@ async function folderEntries(root: string, observed?: DirectoryEntry) {
   if (meta && !meta.isDirectory()) throw new Error("Invalid metadata directory");
   const [removed, main, backup] = await Promise.all(
     ["removed-from-library", "project.json", "project.backup.json"].map(name => stat(path.join(metadata, name))));
-  const empty = !main && !backup && !await stat(path.join(root, "project.json"));
-  return { directory, removed, main, backup, empty, lock: path.join(metadata, "manifest-transaction.lock") };
+  const draft = !main && !backup ? await stat(legacyProjectFile(root)) : null;
+  return { directory, removed, main, backup, draft, empty: !main && !backup && !draft, lock: path.join(metadata, "manifest-transaction.lock") };
 }
 const stamps = (files: Array<DirectoryEntry | null>) =>
   files.map(file => file && [file.dev, file.ino, file.size, file.mtimeNs, file.ctimeNs]);
@@ -114,20 +115,27 @@ async function identifyManifest(root: string): Promise<{ owner: ManifestOwner | 
   };
   const [main, backup] = await Promise.all([read("manifest"), read("backup")]);
   const named = [main, backup].map(file => file?.raw).find(raw => typeof raw?.id === "string" && raw.id.trim());
-  const { id, name, immutableProjectUuid, projectGeneration } = (named ?? {}) as Partial<WorkspaceProjectRecordV2>;
+  const pair = inspectManifestPair(main?.raw ?? null, backup);
+  const { id, name } = (named ?? {}) as Partial<WorkspaceProjectRecordV2>;
+  const { immutableProjectUuid, projectGeneration } = pair.identity?.state === "complete"
+    ? pair.identity : (named ?? {}) as Partial<WorkspaceProjectRecordV2>;
   return {
     owner: id ? { id, name: String(name ?? ""), ...(immutableProjectUuid ? { immutableProjectUuid, projectGeneration } : {}) } : null,
-    problem: !main ? "main-missing" : manifestPairProblem(main.raw, backup) ?? (id === main.raw?.id && id === id?.trim() ? null : "main-damaged"),
+    problem: !main ? "main-missing" : pair.problem ?? (id === main.raw?.id && id === id?.trim() ? null : "main-damaged"),
     contentHash: main?.contentHash ?? "",
   };
 }
 
 /** 加一个用：只认这个文件夹是哪个工程。缺备份、缺身份不算坏，打开那一步会补；这里一个字节都不写。 */
 async function identifyFolder(root: string) {
-  const { directory, removed, main, backup, empty } = await folderEntries(root);
+  const { directory, removed, main, backup, draft, empty } = await folderEntries(root);
   if (removed && !removed.isFile()) throw new Error("Invalid removal marker");
   if (empty) return null;
-  return { directory, ...await identifyManifest(root), removed: Boolean(removed), files: stamps([main, backup]) };
+  const proof = { directory, removed: Boolean(removed), files: stamps([main, backup, draft]) };
+  if (!draft) return { ...proof, ...await identifyManifest(root), legacy: false };
+  const record = await readLegacyProjectSnapshot(root);
+  const owner: ManifestOwner | null = record && { id: record.id, name: record.name };
+  return { ...proof, legacy: true, owner, problem: owner ? null : "main-damaged" as const, contentHash: null };
 }
 type IdentifiedFolder = NonNullable<Awaited<ReturnType<typeof identifyFolder>>>;
 
@@ -350,6 +358,8 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
     if (renamed) return refuse("same-project", renamed);
     const origins = await nativeOrigins(deps.settingsRoot);
     const prior = origins.confirmed(id);
+    // 这台电脑已经见过它的新版清单，不能把遗留在根目录的旧稿当成当前版本。
+    if (chosen.legacy && prior && (!registered || samePath(registered.rootPath, selected))) return refuse("main-missing");
 
     const candidate = async (source: "native" | "folder", move?: WorkspaceRelocation, moving = false): Promise<RegistrationInspection> => {
       const clash = await sameProject(snapshot, chosen, owner);

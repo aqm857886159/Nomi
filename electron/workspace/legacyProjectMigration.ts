@@ -97,17 +97,20 @@ type LegacyRenameTarget = { settingsRoot: string; projectId: string; expectedNam
 
 export async function migrateLegacyProjectFolderAsync(rootPath: string, target?: LegacyRenameTarget): Promise<(WorkspaceProjectRecordV2 & { nativeDirectoryInstance?: string }) | null> {
   if (!hasDraftToMigrate(rootPath)) return null;
-  // 改名只能接手列卡时那份旧稿。排队或等锁时已有现代清单，不能顺手认领它。
+  // 改名核对列卡时的旧稿，首次打开核对取锁前的旧稿。取锁会创建 .nomi。
+  const expected = target?.expectedInstance ?? legacyDraftInstance(rootPath);
   const verifyDraft = () => {
-    if (target && legacyDraftInstance(rootPath) !== target.expectedInstance) throw new Error("project_binding_stale");
+    if (legacyDraftInstance(rootPath) !== expected) throw new Error("project_binding_stale");
   };
-  verifyDraft();
+  if (target) verifyDraft();
   const migrated = await withWorkspaceManifestStagedMutation(rootPath, (context) => {
-    verifyDraft();
+    if (target || !context.current) verifyDraft();
     const record = applyLegacyMigration(rootPath, context);
-    if (!target || !record) return { record };
-    const contentHash = context.manifestContentHash();
+    if (!record || context.current) return { record };
+    // 只有本次迁移新建的清单才交出锁内目录凭据。凭据不写入清单。
     const nativeInstance = nativeDirectoryInstance(rootPath);
+    if (!target) return { record: { ...record, nativeDirectoryInstance: nativeInstance } };
+    const contentHash = context.manifestContentHash();
     if (!contentHash || !nativeInstance || record.id !== target.projectId || record.name !== target.expectedName) {
       throw new Error("project_binding_stale");
     }

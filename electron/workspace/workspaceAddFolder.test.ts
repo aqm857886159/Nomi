@@ -12,13 +12,15 @@ import { makeTempDir } from "../../scripts/_test-temp.mjs";
 import { restoreProjectBackup } from "../../tests/world/replicateProject";
 import { copyOldUserData, resolveOldUserData } from "../../tests/world/oldUserData.mjs";
 import { desktopT } from "../desktopStrings";
+import { registerOnboardingDemoAssetSourceDir } from "../onboarding/demoAssetSource";
+import { legacyProjectFile } from "./legacyProjectSnapshot";
 import { createWorkspacePicker } from "./workspaceIpc";
 import { withWorkspaceManifestStagedTransaction } from "./workspaceManifestTransaction";
-import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
 import { prepareOpenedWorkspaceIdentity } from "./workspaceProjectIdentity";
 import { bindWorkspaceLocation, listRecentWorkspaces, recentWorkspacesPath } from "./workspaceRegistry";
 import { inspectWorkspaceRecovery, prepareWorkspaceRegistration, type RegistrationRefusal } from "./workspaceRegistryRecovery";
-import { createWorkspaceProjectAsync, readWorkspaceProjectAsync } from "./workspaceRepository";
+import { createWorkspaceProjectAsync, listWorkspaceProjects, readWorkspaceProjectAsync } from "./workspaceRepository";
 
 const OLD_ID = "workspace-28b80026-eb11-4e70-bacc-7965fa2cee0a";
 const OLD_NAME = "示例：修好一个小机器人";
@@ -189,6 +191,51 @@ describe("库里别的工程不挡住加一个正常的", () => {
 });
 
 describe("老工程本身选得进来", () => {
+  it("仅加入后刷新项目库，显示随包示例封面，但直到打开才迁移图片", async () => {
+    const folder = oldProject(path.join(base, "robot"));
+    const before = fingerprint(folder);
+    registerOnboardingDemoAssetSourceDir(() => path.resolve("resources/onboarding-demo"));
+    try {
+      await add(folder);
+      const [card] = await listWorkspaceProjects(deps);
+      const other = path.join(base, "other");
+      await goodProject(other);
+      await add(other);
+      expect(await listWorkspaceProjects(deps)).toHaveLength(2);
+      expect(fingerprint(folder)).toEqual(before);
+      expect(card).toMatchObject({ id: OLD_ID, name: OLD_NAME, thumbnail: expect.stringMatching(/^data:image\/jpeg;base64,/) });
+      expect(await readWorkspaceProjectAsync(OLD_ID, deps)).toMatchObject({ id: OLD_ID });
+      expect(fs.readFileSync(workspaceProjectFile(folder), "utf8")).toContain("nomi-local://asset/");
+    } finally {
+      registerOnboardingDemoAssetSourceDir(null);
+    }
+  });
+
+  it("只有根目录旧稿也能加入和重选，打开才迁移，升级后丢了正本不能拿旧稿顶替", async () => {
+    const folder = path.join(base, "first-cut");
+    const copy = path.join(base, "other-copy");
+    const draft = { id: "first-cut", name: "初剪", version: 1, createdAt: 100, updatedAt: 200, payload: { cut: 1 } };
+    for (const root of [folder, copy]) {
+      fs.mkdirSync(root);
+      await overwrite(root, legacyProjectFile, JSON.stringify(draft));
+      fs.rmdirSync(workspaceNomiDir(root));
+    }
+    const before = fingerprint(folder);
+    await add(folder);
+    expect(await listWorkspaceProjects(deps)).toMatchObject([{ id: draft.id, name: draft.name, missing: false }]);
+    expect(await pick(folder)).toMatchObject({ result: { id: draft.id }, shown: [] });
+    expect(fingerprint(folder)).toEqual(before);
+    const opened = await readWorkspaceProjectAsync(draft.id, deps);
+    expect(opened).toMatchObject({ id: draft.id, payload: draft.payload });
+    const identity = await prepareOpenedWorkspaceIdentity(draft.id, opened)();
+    expect(JSON.parse(fs.readFileSync(workspaceProjectBackupFile(folder), "utf8"))).toMatchObject({
+      id: draft.id, immutableProjectUuid: identity.immutableProjectUuid, payload: draft.payload,
+    });
+    await refused(copy, "same-project", { name: draft.name, rootPath: folder });
+    fs.unlinkSync(workspaceProjectFile(folder));
+    await refused(folder, "main-missing");
+  });
+
   it("加进来时一个字节不动，点开以后才补上备份和身份", async () => {
     const folder = oldProject(path.join(base, "from-old-computer", "robot"));
     const before = fingerprint(folder);
@@ -270,6 +317,17 @@ describe("所选文件夹自己有问题：说是哪个、缺什么坏了什么�
 });
 
 describe("同一个工程仍然只登记一份，说清和哪个撞、它在哪", () => {
+  it("老工程升级到一半，只有备份带着原件身份，仍能认出另一份", async () => {
+    const rootPath = path.join(base, "original");
+    register(rootPath, await goodProject(rootPath), "原件");
+    const folder = oldProject(path.join(base, "robot"));
+    const backup = JSON.parse(fs.readFileSync(workspaceProjectBackupFile(rootPath), "utf8"));
+    await overwrite(folder, workspaceProjectBackupFile, JSON.stringify({ ...backup, id: OLD_ID }));
+    const before = fingerprint(folder);
+    await refused(folder, "same-project", { name: "原件", rootPath });
+    expect(fingerprint(folder)).toEqual(before);
+  });
+
   it("老工程已在库里，再选它的另一份", async () => {
     const rootPath = oldProject(path.join(base, "client", "robot"));
     register(rootPath, OLD_ID, OLD_NAME);

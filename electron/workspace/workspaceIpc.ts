@@ -239,7 +239,8 @@ export async function openWorkspaceFolder(payload: WorkspaceOpenFolderPayload, d
       if (result.status === "committed") return { registeredOnly: true };
       return reject(result.status === "backup-failed" ? "failed" : result.status);
     }
-    if ((choice.status === "existing") !== hasManifest || (hasManifest && payload.initialize)
+    const expectsManifest = choice.status === "existing" && !choice.proof.legacy;
+    if (expectsManifest !== hasManifest || (choice.status === "existing" && payload.initialize)
       || hasManifest !== hasWorkspaceManifest(rootPath)
       || !assessWorkspaceFolderSafety(rootPath, { homedir: deps.homedir }).ok) return reject("changed");
     if (choice.status === "existing") {

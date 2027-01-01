@@ -88,15 +88,17 @@ describe("项目列表摘要读面", () => {
     expect(listed.find((item) => item.id === gone.id)).toMatchObject({ missing: true });
   });
 
-  it("清单损坏的项目：卡片照出（用注册表里的名字），其余项目不受影响", async () => {
+  it.each(["{ not json", "{}"])("清单损坏的项目（%s）：保留点卡恢复备份的入口，其余项目不受影响", async bytes => {
     const healthy = createProject({ name: "健康" });
     const broken = createProject({ name: "清单坏了" });
     const brokenEntry = findRecentWorkspace(settingsRoot, broken.id) as { rootPath: string };
-    fs.writeFileSync(workspaceProjectFile(brokenEntry.rootPath), "{ not json");
+    fs.writeFileSync(workspaceProjectFile(brokenEntry.rootPath), bytes);
 
     const listed = await listProjects();
     expect(listed.find((item) => item.id === healthy.id)?.name).toBe("健康");
-    expect(listed.find((item) => item.id === broken.id)).toMatchObject({ name: "清单坏了", missing: false });
+    const card = listed.find((item) => item.id === broken.id);
+    expect(card).toMatchObject({ name: "清单坏了", missing: false });
+    expect(card).not.toHaveProperty("unreadableReason");
   });
 
   // N2（V-plibrary）：一个项目的 .nomi 被挪到根外再用 junction 接回。快照读拒绝越界返回 null，
@@ -275,7 +277,7 @@ describe("项目列表摘要读面", () => {
     const neighbour = createProject({ name: "无辜的邻居" });
     const busy = createProject({ name: "正在被写" });
     const busyRoot = (findRecentWorkspace(settingsRoot, busy.id) as { rootPath: string }).rootPath;
-    // 内嵌 data URL 让快照读让位给加锁读；锁被另一写者占着 → 加锁读抛 busy。
+    // 即使有内嵌图片，列卡也不和写者争锁。
     const raw = JSON.parse(fs.readFileSync(workspaceProjectFile(busyRoot), "utf8"));
     raw.payload = { note: "data:image/png;base64,AAAA" };
     fs.writeFileSync(workspaceProjectFile(busyRoot), JSON.stringify(raw));

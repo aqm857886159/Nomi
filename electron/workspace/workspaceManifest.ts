@@ -213,25 +213,21 @@ function sameCompleteIdentity(
   return left.immutableProjectUuid === right.immutableProjectUuid && left.projectGeneration === right.projectGeneration;
 }
 
-function assertManifestBackupPair(main: ManifestState | null, backup: ManifestState | null): ManifestIdentity {
-  const mainIdentity = manifestIdentity(main?.raw ?? null);
-  const backupIdentity = manifestIdentity(backup?.raw ?? null);
-  if (mainIdentity.state === "partial" || backupIdentity.state === "partial") {
-    throw new WorkspaceProjectIdentityUnavailableError(
-      "Workspace project or backup identity is only partially present",
-    );
+export type WorkspaceManifestProblem = "main-missing" | "main-damaged" | "backup-damaged" | "backup-differs";
+type ManifestPair = { problem: WorkspaceManifestProblem; identity?: never; identityConflict?: true }
+  | { problem: null; identity: Exclude<ManifestIdentity, { state: "partial" }> };
+
+/** 升级中断时，备份可能先写入身份。登记与打开必须认同一份，不能把它当成无身份的旧稿。 */
+function pairIdentity(main: Record<string, unknown> | null, backup: Record<string, unknown> | null): ManifestPair {
+  const primary = manifestIdentity(main);
+  const secondary = manifestIdentity(backup);
+  if (primary.state === "partial") return { problem: "main-damaged", identityConflict: true };
+  if (secondary.state === "partial") return { problem: "backup-damaged", identityConflict: true };
+  if ((main && backup && main.id !== backup.id) ||
+    (primary.state === "complete" && secondary.state === "complete" && !sameCompleteIdentity(primary, secondary))) {
+    return { problem: "backup-differs", identityConflict: true };
   }
-  if (main && backup && main.record.id !== backup.record.id) {
-    throw new WorkspaceProjectIdentityUnavailableError("Workspace project backup belongs to a different project");
-  }
-  if (
-    mainIdentity.state === "complete" &&
-    backupIdentity.state === "complete" &&
-    !sameCompleteIdentity(mainIdentity, backupIdentity)
-  ) {
-    throw new WorkspaceProjectIdentityUnavailableError("Workspace project and backup identities do not match");
-  }
-  return mainIdentity.state === "complete" ? mainIdentity : backupIdentity;
+  return { problem: null, identity: primary.state === "complete" ? primary : secondary };
 }
 
 function assertCandidateIdentity(
@@ -333,7 +329,9 @@ function createMutationContext(
     "Workspace project backup",
     "Workspace project backup identity is only partially present",
   );
-  const baselineIdentity = assertManifestBackupPair(rawMainBaseline, backupBaseline);
+  const pair = pairIdentity(rawMainBaseline?.raw ?? null, backupBaseline?.raw ?? null);
+  if (pair.problem) throw new WorkspaceProjectIdentityUnavailableError("Workspace project and backup identities do not match");
+  const baselineIdentity = pair.identity;
   const mainBaseline = localizeManifestState(transaction, rawMainBaseline, options);
   const mainRawBaseline = mainBaseline ? deepFreezeJson(mainBaseline.raw) : null;
   const backupRawBaseline = backupBaseline ? deepFreezeJson(backupBaseline.raw) : null;
@@ -585,31 +583,31 @@ function settledManifestIdentity(main: Record<string, unknown> | null, backup: R
   return { id: main.id, immutableProjectUuid: mainIdentity.immutableProjectUuid, projectGeneration: mainIdentity.projectGeneration };
 }
 
-export type WorkspaceManifestProblem = "main-missing" | "main-damaged" | "backup-damaged" | "backup-differs";
-
-/** 正本和备份说的是不是同一个工程；null = 是。还没有备份、还没有身份都不算问题，打开那一步会补。 */
-export function manifestPairProblem(
+/** 缺备份、没升级过都不拦，打开那一步会补。已存在的两份都要能读。 */
+export function inspectManifestPair(
   main: Record<string, unknown> | null,
   backup: { raw: Record<string, unknown> | null } | null,
-): WorkspaceManifestProblem | null {
-  if (!main || !workspaceProjectRecordSchema.safeParse(main).success || manifestIdentity(main).state === "partial") return "main-damaged";
-  if (!backup) return null;
-  if (!backup.raw || typeof backup.raw.id !== "string" || manifestIdentity(backup.raw).state === "partial") return "backup-damaged";
-  const mainIdentity = manifestIdentity(main);
-  const backupIdentity = manifestIdentity(backup.raw);
-  return backup.raw.id !== main.id
-    || (mainIdentity.state === "complete" && backupIdentity.state === "complete" && !sameCompleteIdentity(mainIdentity, backupIdentity))
-    ? "backup-differs" : null;
+): ManifestPair {
+  if (!main || !workspaceProjectRecordSchema.safeParse(main).success) return { problem: "main-damaged" };
+  if (backup && !workspaceProjectRecordSchema.safeParse(backup.raw).success) return { problem: "backup-damaged" };
+  return pairIdentity(main, backup?.raw ?? null);
 }
 
 /** 快照读的判定（纯函数，同步读与异步读共用；null = 要走加锁读）。 */
 function snapshotFromRawManifest(
   rawRecord: Record<string, unknown> | null,
   backup: { raw: Record<string, unknown> | null } | null,
+  purpose: "open" | "library" = "open",
 ): WorkspaceProjectRecordV2 | null {
-  // 备份身份冲突必须走加锁读，由它抛出规范的身份错误，不能静默回一份可能不安全的投影。
-  if (!rawRecord || manifestPairProblem(rawRecord, backup)) return null;
-  // 内嵌 data URL（要加锁瘦身）与构建产物地址（要迁移成项目资产，项目库封面也靠这一步修好）一律走加锁读。
+  if (!rawRecord) return null;
+  const pair = inspectManifestPair(rawRecord, backup);
+  if (pair.problem) {
+    // 身份冲突要置灰。清单损坏则保留登记卡，点开才有机会从备份恢复。
+    if (purpose === "library" && pair.identityConflict) throw new WorkspaceProjectIdentityUnavailableError(pair.problem);
+    return null;
+  }
+  // 看卡片不迁移内嵌媒体或旧版图片地址。打开时才交给事务处理。
+  if (purpose === "library") return normalizeWorkspaceProjectRecord(rawRecord);
   const rawText = JSON.stringify(rawRecord);
   if (rawText.includes('"data:') || mayContainBuildArtifactUrl(rawText)) return null;
   return normalizeWorkspaceProjectRecord(rawRecord);
@@ -653,13 +651,14 @@ export function createWorkspaceManifestSnapshotReader(rootPath: string) {
 /** 快照读的异步版：走线程池读盘，不占主进程事件循环（项目库一次读几十份清单）；判定与同步版共用。 */
 export async function readWorkspaceManifestSnapshotAsync(
   rootPath: string,
-  options?: { requireSettledIdentity: true; expectedHash?: string },
+  options?: "library" | { requireSettledIdentity: true; expectedHash?: string },
 ): Promise<WorkspaceProjectRecordV2 | null> {
   try {
     const manifestFile = await resolveWorkspaceReadFile(rootPath, "manifest");
     if (!manifestFile) return null;
     const bytes = await retryOnSharingViolationAsync(() => fsp.readFile(manifestFile));
-    if (options?.expectedHash && crypto.createHash("sha256").update(bytes).digest("hex") !== options.expectedHash) return null;
+    const proof = options === "library" ? undefined : options;
+    if (proof?.expectedHash && crypto.createHash("sha256").update(bytes).digest("hex") !== proof.expectedHash) return null;
     const rawRecord = toProjectRecordObject(JSON.parse(bytes.toString("utf8")));
     if (!rawRecord) return null;
     const backupFile = await resolveWorkspaceReadFile(rootPath, "backup");
@@ -668,9 +667,10 @@ export async function readWorkspaceManifestSnapshotAsync(
         ? null
         : { raw: toProjectRecordObject(JSON.parse(await retryOnSharingViolationAsync(() => fsp.readFile(backupFile, "utf8")))) };
     // 恢复位置不能补写项目或猜测备份。对读取到的同一对文件同时判身份与可读快照。
-    if (options?.requireSettledIdentity && !settledManifestIdentity(rawRecord, backup?.raw ?? null)) return null;
-    return snapshotFromRawManifest(rawRecord, backup);
+    if (proof?.requireSettledIdentity && !settledManifestIdentity(rawRecord, backup?.raw ?? null)) return null;
+    return snapshotFromRawManifest(rawRecord, backup, options === "library" ? "library" : "open");
   } catch (error) {
+    if (options === "library") return handleManifestReadError(error);
     if (error instanceof WorkspaceProjectIdentityUnavailableError) throw error;
     return null;
   }
