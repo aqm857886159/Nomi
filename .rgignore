@@ -9,7 +9,7 @@
 #   - docs/fixes/ (root-cause contracts)
 #   - docs/lessons/
 #   - docs/research/ (text files; binary media ignored below)
-#   - docs/plan/2026-11-*.md, docs/plan/2026-12-*.md, and undated active plans
+#   - docs/plan/ (作废的方案直接删，git 里还在；不按月份藏)
 
 # Archived / historical docs & captured evidence
 docs/archive/
@@ -22,15 +22,6 @@ docs/design/boards/**/*.png
 docs/design/boards/**/*.jpg
 docs/design/boards/**/*.html
 docs/design/boards/**/*.css
-
-# Superseded dated plans (2026-05 through 2026-10); 2026-11+, 2026-12+, and undated plans stay searchable
-docs/plan/2026-05-*.md
-docs/plan/2026-06-*.md
-docs/plan/2026-07-*.md
-docs/plan/2026-08-*.md
-docs/plan/2026-09-*.md
-docs/plan/2026-09-*/
-docs/plan/2026-10-*.md
 
 # Binary media under docs/
 docs/**/*.png
