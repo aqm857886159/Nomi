@@ -132,8 +132,17 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
     }
   }
 
+  const identify = (address: string): ReferenceAssetId | undefined => {
+    const url = address.trim()
+    const recorded = idsByAddress.get(url)
+    if (recorded !== undefined) return recorded ?? undefined
+    // 画布记着它旁边那张原图（来路是画布自己的记录）→ 这个地址就是那张图的小图。
+    const beside = originalBesidePreview(url, knownOriginals)
+    return beside === undefined ? undefined : idsByAddress.get(beside) ?? undefined
+  }
+
   const index: ReferenceAssetIndex = {
-    identify: address => idsByAddress.get(address.trim()) ?? undefined,
+    identify,
     original: id => originalById.get(id),
     isAmbiguous: address => idsByAddress.get(address.trim()) === null,
     isPreview: address => {
@@ -145,19 +154,33 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
   return index
 }
 
-/** 本机项目里派生出来的小图。网上的地址不看名字：别人的 `product.preview.jpg` 就是一张正经图。 */
-export function isCanvasPreviewAddress(url: string): boolean {
-  if (!url.startsWith('nomi-local:')) return false
-  // Older projects also kept their derived files in a .preview directory.
-  return /(?:\/\.preview\/|[^/]+\.preview\.[^/]+$)/i.test(url)
+const withoutExtension = (path: string): string => path.replace(/\.[^./]+$/, '')
+
+/**
+ * 小图名字指向的那张原图（不带扩展名的地址）：`X.preview.jpg` → `X`；老项目放在 `.preview/` 夹里的 → 上一层同名。
+ * 认小图和找原图都只问这一处。不是这两种名字 → undefined。
+ */
+function previewStem(url: string): string | undefined {
+  const path = url.trim().replace(/[?#].*$/, '')
+  const old = path.includes('/.preview/')
+  const beside = old ? path.replace('/.preview/', '/') : path
+  const named = /^(.*\/[^/]+)\.preview\.[^./]+$/i.exec(beside)?.[1]
+  return named ?? (old ? withoutExtension(beside) : undefined)
 }
 
-/** 我们的小图就放在原图旁边（`X.preview.jpg` 旁边的 `X.png`）：那个夹里恰好一张同名原图才认。 */
+/** 本机项目里派生出来的小图。网上的地址不看名字：别人的 `product.preview.jpg` 就是一张正经图。 */
+export function isCanvasPreviewAddress(url: string): boolean {
+  return url.startsWith('nomi-local:') && previewStem(url) !== undefined
+}
+
+/** 我们的小图就放在原图旁边：同主机同路径、名字对得上的原图恰好一张才认。 */
 export function originalBesidePreview(preview: string, originals: Iterable<string>): string | undefined {
-  const stem = /^(.*)\.preview\.(?:png|jpe?g)$/i.exec(preview.trim())?.[1]
-  if (!stem) return undefined
+  const stem = previewStem(preview)
+  if (stem === undefined) return undefined
   const beside = new Set<string>()
-  for (const original of originals) if (original.replace(/\.[^./]+$/, '') === stem) beside.add(original)
+  for (const original of originals) {
+    if (previewStem(original) === undefined && withoutExtension(original.replace(/[?#].*$/, '')) === stem) beside.add(original)
+  }
   return beside.size === 1 ? [...beside][0] : undefined
 }
 

@@ -7,6 +7,10 @@ import { readSelectedComfyReferenceContract, type ParameterReferenceSelection } 
 import { GENERIC_REFERENCE_KEYS, REFERENCE_PARKED_KEY } from "../shared/modelArchetypes/referenceKeys";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 
+/** 他点过头的那一份在这里会变样（同一张图的两个地址并成一张）：不照发，回卡上看新价再点。 */
+const requoteRequired = (): Error => Object.assign(new Error("generation_requote_required"),
+  { code: "generation_input_changed", reason: "generation_requote_required" });
+
 function invalidReference(position: number): Error {
   const params = { position: String(position) };
   return new Error(tagNomiError("asset-invalid", desktopT("tasks.referenceOriginalRequired", params), params));
@@ -42,7 +46,19 @@ export function resolvePaidReferenceOriginals(
 
   function mapSlot(value: unknown, exact = false): unknown {
     if (isReferenceUrl(value) || (exact && typeof value === "string" && value.trim())) return resolve(value);
-    if (Array.isArray(value)) return value.map(item => mapSlot(item, exact));
+    if (Array.isArray(value)) {
+      // 同一个地址写两次是他按位置排的（A/B/A），照发；两个不同地址换成了同一张原图，就是一张发两遍。
+      const givenAs = new Map<string, string>();
+      return value.map(item => {
+        const mapped = mapSlot(item, exact);
+        if (typeof item === "string" && typeof mapped === "string") {
+          const given = item.trim(), prior = givenAs.get(mapped);
+          if (prior !== undefined && prior !== given) throw requoteRequired();
+          givenAs.set(mapped, given);
+        }
+        return mapped;
+      });
+    }
     if (isJsonRecord(value)) return Object.fromEntries(Object.entries(value).map(([field, item]) => [field, mapSlot(item)]));
     return value;
   }

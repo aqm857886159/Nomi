@@ -67,8 +67,15 @@ it("sends originals, keeps web addresses as given, and refuses only a local prev
     expect(nomiErrorParams(String(failure))).toEqual({ position: "2" });
     expect(admitted).not.toHaveBeenCalled();
     expect(capture.calls).toEqual([]);
+    // Two different addresses of one picture would become the same original twice: agree again before paying.
+    for (const urls of [[source.data.url, originalAddress], [beside, source.data.url]]) {
+      expect(String(await send(urls).then(() => "sent", error => error))).toContain("generation_requote_required");
+    }
+    expect(admitted).not.toHaveBeenCalled();
+    expect(capture.calls).toEqual([]);
     // The local preview goes out as the original beside it; addresses from the web are already originals.
-    await send([beside, ...webPictures]);
+    // Older projects kept the derived file in a .preview folder under the original's own name.
+    await send([source.data.url.replace(/([^/]+)\.png$/, ".preview/$1.webp"), ...webPictures]);
     const [order] = capture.calls.filter(call => call.method === "POST" && call.url.includes("/images/generations"));
     expect(order.body).toMatchObject({ image_urls: [originalAddress, ...webPictures] });
   } finally {
