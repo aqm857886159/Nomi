@@ -14,6 +14,8 @@
 import type { GenerationCanvasNode } from '../../../model/generationCanvasTypes'
 import { withCanvasGestureContext } from '../../../events/canvasGestureContext'
 import { useGenerationCanvasStore } from '../../../store/generationCanvasStore'
+import { flushEmbeddedEditors } from '../../../agent/embeddedEditorFlush'
+import { addDirectorOutput } from '../directorSessionRegistry'
 import { DIRECTOR_PREVIEW_META_KEY, DIRECTOR_PROJECT_META_KEY } from '../model/directorNodeMeta'
 import { DIRECTOR_PREVIEW_FPS, DIRECTOR_PREVIEW_MAX_SECONDS, directorPreviewSourceFingerprint, directorProjectTooLong, readDirectorPlanMeta, readDirectorPreview, type DirectorPreviewMeta } from '../model/directorPreviewState'
 import { normalizeDirectorProject } from '../model/directorProject'
@@ -76,7 +78,7 @@ function inProposal<T>(preview: DirectorPreviewMeta, fn: () => T): T {
  * 预演 mp4 已落盘 → 挂到它的视频节点（唯一挂接核心）→ 导演节点预演写回 ready（含挂法：参考视频 / 只写进提示词）。
  * 返回挂接给出的提示（模型不接参考视频时那句「精度会低」由调用方 toast）。修订已变 = 丢弃，返回 null。
  */
-export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl: string, assetId: string | undefined, output: Readonly<{ id: string; name: string; width: number; height: number; duration: number; createdAt: number }>, sourceFingerprint: string, characterLayout?: string):
+export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl: string, assetId: string | undefined, output: Readonly<{ name: string; width: number; height: number; duration: number }>, sourceFingerprint: string, characterLayout?: string):
   { toast?: { message: string; level: 'warning' } } | null {
   const node = sameRevision(nodeId, revision)
   if (!node) return null
@@ -92,10 +94,10 @@ export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl:
   const outcome = typeof dismissed === 'string' && dismissed.trim()
     ? { kind: 'noop' as const }
     : attachCameraMoveForNode(preview.targetNodeId, videoUrl, buildPreviewAttachDirective({ notes: preview.notes, characterLayout: normalizedLayout }, cuts))
+  // 提议事务里写节点之前先让开着的编辑器落盘：手改是用户自己的保存，不进这笔提议的撤销范围。
+  flushEmbeddedEditors()
   return inProposal(preview, () => {
     if (outcome.kind === 'patch' && preview.targetNodeId) useGenerationCanvasStore.getState().updateNode(preview.targetNodeId, outcome.patch)
-    const fresh = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-    const freshProject = normalizeDirectorProject(fresh?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? project)
     const { characterLayout: _previousLayout, ...previewWithoutLayout } = preview
     const next: DirectorPreviewMeta = {
       ...previewWithoutLayout,
@@ -108,13 +110,7 @@ export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl:
       sourceFingerprint,
       updatedAt: Date.now(),
     }
-    useGenerationCanvasStore.getState().updateNode(nodeId, {
-      meta: {
-        ...(fresh?.meta ?? node.meta ?? {}),
-        [DIRECTOR_PREVIEW_META_KEY]: next,
-        [DIRECTOR_PROJECT_META_KEY]: { ...freshProject, outputs: { ...freshProject.outputs, videos: [{ ...output, assetUrl: videoUrl }, ...freshProject.outputs.videos] } },
-      },
-    })
+    addDirectorOutput(nodeId, { kind: 'video', value: { ...output, assetUrl: videoUrl } }, { [DIRECTOR_PREVIEW_META_KEY]: next })
     return outcome.toast ? { toast: outcome.toast } : {}
   })
 }

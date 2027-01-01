@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createDirectorStore } from './model/directorStore'
 import { createDefaultProject } from './model/directorProject'
-import { hasDirectorSession, registerDirectorSession, writeExternalDirectorProject } from './directorSessionRegistry'
+import { hasDirectorSession, registerDirectorSession, replaceDirectorProject } from './directorSessionRegistry'
 
 describe('director session registry', () => {
   it('routes an external write into the mounted store and removes it on unmount', () => {
@@ -19,7 +19,7 @@ describe('director session registry', () => {
       { id: 'camera-2', name: 'Medium', position: { x: 0, y: 1, z: 3 }, yaw: 0, pitch: 0, roll: 0, fov: 45, focalLengthMm: 29 },
       { id: 'camera-3', name: 'Close', position: { x: 0, y: 1, z: 2 }, yaw: 0, pitch: 0, roll: 0, fov: 45, focalLengthMm: 29 },
     ]
-    expect(writeExternalDirectorProject('node-1', project)).toBe(true)
+    replaceDirectorProject('node-1', project, {})
     expect(store.getState().project.scenes[0].name).toBe('AI revision')
     if (!persisted.project) throw new Error('external write was not persisted')
     expect(persisted.project.scenes[0].cameras).toHaveLength(3)
@@ -28,6 +28,5 @@ describe('director session registry', () => {
     expect(hasDirectorSession('node-1')).toBe(true)
     unregister()
     expect(hasDirectorSession('node-1')).toBe(false)
-    expect(writeExternalDirectorProject('node-1', project)).toBe(false)
   })
 })

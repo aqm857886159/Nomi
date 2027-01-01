@@ -20,7 +20,6 @@ import type { GenerationCanvasNode } from '../../../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../../store/generationCanvasStore'
 import { persistDirectorFramesVideo } from '../bridge/persistOutputs'
 import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../../../../project/projectCanvasReadSurface'
-import { createOutputId } from '../model/directorIds'
 import { CAMERA_MOVE_AUTO_CAPTURE_META_KEY, DIRECTOR_NODE_KIND, DIRECTOR_PROJECT_META_KEY } from '../model/directorNodeMeta'
 import { normalizeDirectorProject } from '../model/directorProject'
 import type { DirectorProject } from '../model/directorTypes'
@@ -34,6 +33,7 @@ import { DirectorHeadlessCapture, referenceVideoShortSide, type HeadlessCaptureR
 import { persistPreview } from './directorPreviewPersist'
 import { notifyHostOutcome } from './hostNotice'
 import { readDirectorPreview } from '../model/directorPreviewState'
+import { addDirectorOutput } from '../directorSessionRegistry'
 import { markPreviewFailed, previewAttemptTimeoutMs, previewCapturePlan } from './directorPreviewCapture'
 
 const CAMERA_MOVE_VIDEO_META_KEY = 'cameraMoveVideo'
@@ -115,15 +115,12 @@ async function persistAndAttach(nodeId: string, fps: number, title: string, capt
   if (!persisted.url || (originProject && !isProjectExecutionContextCurrent(originProject))) return false
   const videoResult: CameraMoveVideoResult = { url: persisted.url, assetId: persisted.assetId, fps, targetNodeId: config?.targetNodeId, createdAt: Date.now() }
   const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-  const project = normalizeDirectorProject(current?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? node.meta?.[DIRECTOR_PROJECT_META_KEY])
-  const output = { id: createOutputId(), name: title, assetUrl: persisted.url, width: capture.width, height: capture.height, duration: capture.frames.length / fps, createdAt: videoResult.createdAt }
-  useGenerationCanvasStore.getState().updateNode(nodeId, {
-    meta: {
-      ...(current?.meta || node.meta || {}),
-      [CAMERA_MOVE_VIDEO_META_KEY]: videoResult,
-      [DIRECTOR_PROJECT_META_KEY]: { ...project, outputs: { ...project.outputs, videos: [output, ...project.outputs.videos] } },
-    },
-  })
+  if (!current) return false
+  addDirectorOutput(
+    nodeId,
+    { kind: 'video', value: { name: title, assetUrl: persisted.url, width: capture.width, height: capture.height, duration: capture.frames.length / fps } },
+    { [CAMERA_MOVE_VIDEO_META_KEY]: videoResult },
+  )
   if (config?.targetNodeId) attachToTarget(config.targetNodeId, persisted.url, config.move)
   return true
 }

@@ -6,13 +6,24 @@
  */
 import { createOutputId } from './directorIds'
 import type { CommitProject, StoreGet, StoreSet } from './directorStore'
-import type { DirectorOutputImage, DirectorOutputVideo } from './directorTypes'
+import type { DirectorOutputImage, DirectorOutputVideo, DirectorProject } from './directorTypes'
+
+/** 一件新产物（截图 / 视频）。id 与时间由这里发，调用方只说是什么。 */
+export type DirectorNewOutput =
+  | { kind: 'image'; value: Omit<DirectorOutputImage, 'id' | 'createdAt'> }
+  | { kind: 'video'; value: Omit<DirectorOutputVideo, 'id' | 'createdAt'> }
+
+/** 产物进清单的唯一写法（新的在前）。编辑器开着走 store 动作，关着由登记处改节点上的工程，两条都到这里。 */
+export function prependDirectorOutput(draft: DirectorProject, output: DirectorNewOutput) {
+  const stamp = { id: createOutputId(), createdAt: Date.now() }
+  if (output.kind === 'image') draft.outputs.screenshots.unshift({ ...output.value, ...stamp })
+  else draft.outputs.videos.unshift({ ...output.value, ...stamp })
+}
 
 export type VideoRecordingProgress = { current: number; total: number }
 
 export type DirectorOutputActions = {
-  addOutputImage: (input: Omit<DirectorOutputImage, 'id' | 'createdAt'>) => DirectorOutputImage
-  addOutputVideo: (input: Omit<DirectorOutputVideo, 'id' | 'createdAt'>) => DirectorOutputVideo
+  addOutput: (output: DirectorNewOutput) => void
   removeOutput: (id: string) => void
   setVideoRecording: (progress: VideoRecordingProgress | null) => void
 }
@@ -20,21 +31,9 @@ export type DirectorOutputActions = {
 export function createOutputActions(set: StoreSet, get: StoreGet, commitProject: CommitProject): DirectorOutputActions {
   const save = () => get().saveState()
   return {
-    addOutputImage: (input) => {
-      const output: DirectorOutputImage = { ...input, id: createOutputId(), createdAt: Date.now() }
+    addOutput: (output) => {
       save()
-      commitProject((project) => {
-        project.outputs.screenshots.unshift(output)
-      })
-      return output
-    },
-    addOutputVideo: (input) => {
-      const output: DirectorOutputVideo = { ...input, id: createOutputId(), createdAt: Date.now() }
-      save()
-      commitProject((project) => {
-        project.outputs.videos.unshift(output)
-      })
-      return output
+      commitProject((project) => prependDirectorOutput(project, output))
     },
     removeOutput: (id) => {
       save()

@@ -4,10 +4,9 @@ import { validateReferenceEdge, type EdgeSkipReason } from './referenceEdgeCapab
 import { boxedAreas } from '../regionEdit/regionEditSession'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
-import { readDirectorSessionProject } from '../nodes/director/directorSessionRegistry'
-import { DIRECTOR_NODE_KIND, DIRECTOR_PLAN_META_KEY, DIRECTOR_PROJECT_META_KEY } from '../nodes/director/model/directorNodeMeta'
+import { readDirectorProject } from '../nodes/director/directorSessionRegistry'
+import { DIRECTOR_NODE_KIND, DIRECTOR_PLAN_META_KEY } from '../nodes/director/model/directorNodeMeta'
 import { readDirectorPlanMeta } from '../nodes/director/model/directorPreviewState'
-import { normalizeDirectorProject } from '../nodes/director/model/directorProject'
 import { deriveDirectorOverrides, directorIdentityConflict, readDirectorCompiledBase } from '../nodes/director/model/planOverrides'
 import { compiledBaseOf } from '../nodes/director/agent/directorCompiledBase'
 import { parseDirectorPlan } from '../../../../electron/shared/director/directorPlanSchema'
@@ -38,7 +37,7 @@ function readDirectorHandAdjustedIds(nodes: readonly GenerationCanvasNode[]): st
   for (const node of nodes) {
     if (node.kind !== DIRECTOR_NODE_KIND) continue
     const raw = node.meta?.[DIRECTOR_PLAN_META_KEY] as { compiledBase?: unknown } | undefined
-    const current = readDirectorSessionProject(node.id) ?? normalizeDirectorProject(node.meta?.[DIRECTOR_PROJECT_META_KEY])
+    const current = readDirectorProject(node.id)
     if (raw && directorIdentityConflict(current) !== undefined) {
       ids.push(node.id)
       continue
