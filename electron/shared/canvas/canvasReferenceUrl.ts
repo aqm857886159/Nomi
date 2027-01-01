@@ -145,10 +145,20 @@ export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAss
   return index
 }
 
-function isCanvasPreviewAddress(url: string): boolean {
+/** 本机项目里派生出来的小图。网上的地址不看名字：别人的 `product.preview.jpg` 就是一张正经图。 */
+export function isCanvasPreviewAddress(url: string): boolean {
   if (!url.startsWith('nomi-local:')) return false
   // Older projects also kept their derived files in a .preview directory.
   return /(?:\/\.preview\/|[^/]+\.preview\.[^/]+$)/i.test(url)
+}
+
+/** 我们的小图就放在原图旁边（`X.preview.jpg` 旁边的 `X.png`）：那个夹里恰好一张同名原图才认。 */
+export function originalBesidePreview(preview: string, originals: Iterable<string>): string | undefined {
+  const stem = /^(.*)\.preview\.(?:png|jpe?g)$/i.exec(preview.trim())?.[1]
+  if (!stem) return undefined
+  const beside = new Set<string>()
+  for (const original of originals) if (original.replace(/\.[^./]+$/, '') === stem) beside.add(original)
+  return beside.size === 1 ? [...beside][0] : undefined
 }
 
 /** A read projection can keep displaying an orphan preview. */

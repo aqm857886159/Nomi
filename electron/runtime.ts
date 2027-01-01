@@ -338,7 +338,7 @@ async function dispatchTask(
     vendor,
     model: model as Model,
     request: "requestDigest" in admission
-      ? { ...request, extras: resolvePaidReferenceOriginals(projectId, request.extras, request.referenceSelection,
+      ? { ...request, extras: resolvePaidReferenceOriginals(projectId, request.extras,
         modelReferenceSelection(vendor.key, model, kind, modeId)) }
       : request,
     mapping,
