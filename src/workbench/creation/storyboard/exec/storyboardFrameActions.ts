@@ -10,6 +10,7 @@ import type { GenerationRunOutcome } from '../../../generationCanvas/runner/gene
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { findShotFrameNode, requireLandedFrameId } from './storyboardNodeBinding'
+import { upgradeShotReferenceUrls } from './storyboardAutoReference'
 import { projectFrameForGeneration } from './storyboardProjection'
 import {
   canvasState,
@@ -70,7 +71,8 @@ async function syncFrameNodeWithPlan(
   await ctx.assertCurrent?.()
   const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
   if (!current || isFrameNodeActive(current)) return
-  const patch = projectFrameForGeneration(ctx.plan, shot, current, { kind: 'frame', frameId }, entries, image)
+  const resolvedShot = upgradeShotReferenceUrls(shot, canvasState().nodes)
+  const patch = projectFrameForGeneration(ctx.plan, resolvedShot, current, { kind: 'frame', frameId }, entries, image)
   const write = () => {
     useGenerationCanvasStore.getState().updateNode(node.id, patch, { origin: 'storyboard-projection' })
   }

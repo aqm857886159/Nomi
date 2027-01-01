@@ -4,7 +4,7 @@ import { reportCanvasFeedback } from '../../../generationCanvas/components/canva
 import { groupGenerateRows } from '../../../generationCanvas/components/groupGenerate'
 import type { StoryboardActionGuard } from './storyboardActionGuard'
 import { requireLandedFrameId } from './storyboardNodeBinding'
-import { autoReferenceFromCanvas, autoReferencedMode } from './storyboardAutoReference'
+import { autoReferenceFromCanvas, autoReferencedMode, upgradeShotReferenceUrls } from './storyboardAutoReference'
 import { isUnsettledQueueEntry, useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { readQueuedSendState } from '../../../generationCanvas/runner/queueJump'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
@@ -183,11 +183,12 @@ function syncShotNodeWithRow(
   mode?: ArchetypeMode | null,
   edgeFrameIds?: ReadonlySet<string>,
 ): Promise<void> {
+  const resolvedShot = upgradeShotReferenceUrls(shot, canvasState().nodes)
   return writeBackToNode(
     ctx,
     node.id,
-    (current, entries) => projectShotNode(ctx.plan, shot, current, part, entries, mode, edgeFrameIds ? { edgeFrameIds } : undefined),
-    () => (part === 'shot' ? switchedOffKeyframeEdges(ctx, shot, canvasState(), mode) : []),
+    (current, entries) => projectShotNode(ctx.plan, resolvedShot, current, part, entries, mode, edgeFrameIds ? { edgeFrameIds } : undefined),
+    () => (part === 'shot' ? switchedOffKeyframeEdges(ctx, resolvedShot, canvasState(), mode) : []),
   )
 }
 
@@ -237,7 +238,7 @@ export async function generateShotRow(
   const prepared = await prepareShotRow(ctx, shot, mode)
   if (prepared.existing.shotNode && prepared.includedFrameIds.length === 0) {
     await ctx.assertCurrent?.()
-    await syncShotNodeWithRow(ctx, shot, prepared.existing.shotNode, 'shot', mode)
+    await syncShotNodeWithRow(ctx, prepared.shot, prepared.existing.shotNode, 'shot', prepared.mode)
     await confirmAndRunNode(prepared.existing.shotNode.id, confirmationGuards(ctx))
     return
   }
@@ -319,9 +320,10 @@ export async function rerunShotRowWithFreshRefs(
     return
   }
   const { image } = await storyboardModelDefaults()
+  const resolvedShot = upgradeShotReferenceUrls(shot, canvasState().nodes)
   await writeBackToNode(ctx, exec.keyframeNode.id, (current, entries) =>
-    projectFrameForGeneration(ctx.plan, shot, current, 'keyframe', entries, image))
-  await syncShotNodeWithRow(ctx, shot, exec.node, 'shot', mode)
+    projectFrameForGeneration(ctx.plan, resolvedShot, current, 'keyframe', entries, image))
+  await syncShotNodeWithRow(ctx, resolvedShot, exec.node, 'shot', mode)
   const { nodes, edges } = canvasState()
   await ctx.assertCurrent?.()
   await confirmAndRunPlan(planCanvasGenerationScope('shot-row', [exec.keyframeNode.id, exec.node.id], { nodes, edges }), storyboardBatchGuards(ctx))

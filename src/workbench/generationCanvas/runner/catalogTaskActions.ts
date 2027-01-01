@@ -1,7 +1,7 @@
 import { OUTPUT_COUNT_KEYS, taskRequestOutputCount } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { aspectRatioControlKey, imageDimensionRatio, isAutoOptionValue, parseAspectRatioValue } from '../../../../electron/shared/aspectRatioValue'
 import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
-import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import { semanticCanvasNodeSnapshotFromGraph, stripUiRuntimeMeta } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { matchApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
@@ -332,7 +332,7 @@ export function buildCatalogTaskRequest(
   if (!rawPrompt && promptRequiredForNode(node, vendor, references)) throw new Error(i18n.t('generationCommon.runner.promptRequired'))
 
   const kind = resolveTaskKind(node, references)
-  const rawMeta = parameterContractRequestMeta(node.meta || {})
+  const rawMeta = stripUiRuntimeMeta(parameterContractRequestMeta(node.meta || {}))
   // 这次按哪种方式发：画布路由解析参考时现算过一次（references.archetypeMode）；没经画布解析（只有这个节点）就按节点自己的输入现算。
   // 定下的方式随这次请求带走（archetype.modeId），参数只问方式参数 owner（effectiveModeParams）——节点上存的偏好和参数原样不动。
   const sendArchetype = resolveTaskArchetype(rawMeta)

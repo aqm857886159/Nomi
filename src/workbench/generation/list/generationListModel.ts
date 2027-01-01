@@ -159,7 +159,7 @@ export function deriveGenerationList(input: GenerationListInput): GenerationList
     for (const runtime of deriveAnchorCardRuntimes({ plan: design.plan, designId: design.id, nodes, projectId: input.projectId })) {
       if (!isVisualAnchor(runtime.anchor)) continue
       if (runtime.node) placed.add(runtime.node.id)
-      anchors.push({ key: `${design.id}:${runtime.anchor.id}`, nodeId: runtime.node?.id ?? null, name: runtime.anchor.name, ready: Boolean(runtime.resultUrl) })
+      anchors.push({ key: `${design.id}:${runtime.anchor.id}`, nodeId: runtime.node?.id ?? null, name: runtime.anchor.name, ready: Boolean(runtime.displayUrl) })
     }
     const cards: GenerationListCard[] = []
     for (const runtime of runtimes) {

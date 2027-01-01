@@ -1,5 +1,5 @@
 import { deriveStoryboardRowRuntimes, type AnchorCardRuntime, type StoryboardRowRuntime } from './storyboardRowStatus'
-import { autoReferenceFromCanvas, autoReferencedMode, type StoryboardModelDefaults } from './storyboardAutoReference'
+import { autoReferenceFromCanvas, autoReferencedMode, upgradeShotReferenceUrls, type StoryboardModelDefaults } from './storyboardAutoReference'
 import { projectAnchorNode, projectFrameForGeneration, projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFrame, openingGeneratedFramePlan, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
@@ -222,6 +222,7 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
     if (normalized !== shot) mode = autoReferencedMode(normalized, defaults) ?? mode
     shot = normalized
   }
+  shot = upgradeShotReferenceUrls(shot, canvasState().nodes)
   const ignoredAnchors = ignoredShotAnchors(ctx.plan, shot, mode)
   const includedFrameIds = includedGeneratedFrameIds(shot, mode)
   for (const frameId of includedFrameIds) {
@@ -267,6 +268,7 @@ export async function shotFrameArgs(
   shot: PlanShot,
   frameId: string,
 ): Promise<PlanCreateNodesArgs | null> {
+  shot = upgradeShotReferenceUrls(shot, canvasState().nodes)
   const frame = shotFrameById(shot, frameId)
   if (!frame || frame.source.kind !== 'generate') return null
   const existing = findShotFrameNode(canvasState().nodes, ctx.designId, shot, frameId)
@@ -289,6 +291,7 @@ export async function shotFrameDraft(
   readEntries: () => Promise<ModelEntries>,
   rowId?: string,
 ): Promise<RowDraft | null> {
+  shot = upgradeShotReferenceUrls(shot, canvasState().nodes)
   const frame = shotFrameById(shot, frameId)
   if (!frame || frame.source.kind !== 'generate') return null
   const { entries, quote } = await entriesOrUnknown(readEntries)

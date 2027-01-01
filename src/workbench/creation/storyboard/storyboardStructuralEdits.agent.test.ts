@@ -512,7 +512,7 @@ describe('助手对分镜表的结构性操作（带 seen 记忆的真路径，#
         videoModelOptions: [],
         nodes: useGenerationCanvasStore.getState().nodes,
       })
-      expect(runtimes[1]?.exec).toMatchObject({ status: 'done', resultUrl: videoUrl })
+      expect(runtimes[1]?.exec).toMatchObject({ status: 'done', displayUrl: videoUrl })
 
       // ⌘⇧Z 重做回到两镜，再 ⌘Z 又回到三镜。
       const store = useWorkbenchStore.getState()

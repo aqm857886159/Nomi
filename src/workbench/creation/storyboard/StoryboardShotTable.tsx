@@ -112,7 +112,7 @@ function ShotRowWithMention({
   anchorCards: AnchorCardRuntime[]
   pool: ShotMentionPool
 }): JSX.Element {
-  const { mentionSearch, onMentionSelect, referenceByUrl, currentReferenceUrls, mentionUpload, frameMentionInput } =
+  const { mentionSearch, onMentionSelect, referenceByUrl, thumbnailByUrl, currentReferenceUrls, mentionUpload, frameMentionInput } =
     useShotRowMentions(rowProps.shot, anchorCards, pool)
   return (
     <StoryboardShotRow
@@ -120,6 +120,7 @@ function ShotRowWithMention({
       mentionSearch={mentionSearch}
       onMentionSelect={onMentionSelect}
       referenceByUrl={referenceByUrl}
+      thumbnailByUrl={thumbnailByUrl}
       currentRefUrls={currentReferenceUrls}
       mentionUpload={mentionUpload}
       frameMentionInput={frameMentionInput}
@@ -393,7 +394,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
     setSelectionAnchor(visiblePositions.indexOf(position))
   }
   const deleteSelected = async (): Promise<void> => {
-    const generated = selectedRows.some((row) => Boolean(row.exec.resultUrl))
+    const generated = selectedRows.some((row) => Boolean(row.exec.displayUrl))
     if (generated && !(await confirmDialog({ title: t('storyboardEditor.rowActions.deleteTitle'), message: t('storyboardEditor.rowActions.deleteMessage'), confirmLabel: t('storyboardEditor.selection.delete'), danger: true }))) return
     onDeleteSelected(selectedRows)
     setSelectedShotIds(new Set())
@@ -588,7 +589,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       onUpdate,
       onRemove: () => {
         const runtimeForRow = rows[pos]
-        if (runtimeForRow?.exec.resultUrl) {
+        if (runtimeForRow?.exec.displayUrl) {
           void confirmDialog({ title: t('storyboardEditor.rowActions.deleteTitle'), message: t('storyboardEditor.rowActions.deleteMessage'), confirmLabel: t('storyboardEditor.row.delete'), danger: true }).then((ok) => { if (ok) onDeleteSelected([runtimeForRow]) })
         } else onDeleteSelected([runtimeForRow])
       },

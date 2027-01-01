@@ -1,7 +1,8 @@
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { GenerationQueueEntry } from '../../../generationCanvas/runner/generationQueueStore'
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes } from './storyboardRowStatus'
-import { insertAutoMentions, mentionUrlsInOrder, removeMention, type AutoMentionCandidate } from '../../../assets/promptMentions'
+import { encodeMention, hasMentions, insertAutoMentions, mentionUrlsInOrder, parsePromptSegments, removeMention, type AutoMentionCandidate } from '../../../assets/promptMentions'
+import { resultUrl } from '../../../../../electron/shared/canvas/canvasReferenceUrl'
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
 import { resolveShotModeFromInputs } from '../../../../../electron/shared/storyboard/shotFrameResolver'
@@ -40,7 +41,7 @@ type ReferenceTarget = Pick<PlanShot, 'prompt' | 'modelKey' | 'modelVendor' | 'm
   & Partial<Pick<PlanShot, 'shotKind' | 'frames' | 'endpointChoice'>>
 /** 没选模型的镜头 / 首帧图真会用的那一份，两种各一（异步的主人是 `storyboardModelDefaults`）。 */
 export type StoryboardModelDefaults = Readonly<Partial<Record<'image' | 'video', PlanModelChoice>>>
-export type ReadyAnchorImage = { anchorId: string; name: string; url: string }
+export type ReadyAnchorImage = { anchorId: string; name: string; url: string; legacyUrl?: string }
 
 function shotArchetype({ modelKey, modelVendor, variantId }: PlanModelChoice): ModelArchetype | null {
   if (!modelKey) return null
@@ -108,10 +109,25 @@ function autoReferenceTarget<T extends ReferenceTarget>(shot: T, ready: readonly
   if (!mode) return shot
   const slot = mode.slots.find((candidate) => candidate.kind === 'image_ref')!
   const candidates: AutoMentionCandidate[] = ready.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
-  const result = insertAutoMentions(shot.prompt, candidates, shot.autoReferenced ?? [], knownNames)
+  // 老方案里若已手写 @ 或绑过同一张卡的小图地址（即使没记在 autoReferenced 里），视为已引用——
+  // 打开项目时不重复插第二枚 @，也不改写方案对象。
+  const existingMentions = new Set(mentionUrlsInOrder(shot.prompt))
+  const existingBound = new Set(Object.values(shot.referenceBindings ?? {}).flatMap((bucket) =>
+    (Array.isArray(bucket) ? bucket : []).flatMap((binding) => [binding?.url, binding?.anchorId].filter((value): value is string => Boolean(value))),
+  ))
+  const alreadyPresentKeys = new Set(
+    ready
+      .filter((image) => (image.legacyUrl && (existingMentions.has(image.legacyUrl) || existingBound.has(image.legacyUrl)))
+        || existingBound.has(image.anchorId))
+      .map((image) => image.anchorId),
+  )
+  const effectiveApplied = alreadyPresentKeys.size
+    ? [...new Set([...(shot.autoReferenced ?? []), ...alreadyPresentKeys])]
+    : (shot.autoReferenced ?? [])
+  const result = insertAutoMentions(shot.prompt, candidates, effectiveApplied, knownNames)
   let prompt = result.prompt
   let bindings = shot.referenceBindings
-  const applied = new Set(result.applied)
+  const applied = new Set(result.applied.filter((key) => !alreadyPresentKeys.has(key) || shot.autoReferenced?.includes(key)))
   const automatic = new Set(shot.autoReferenced)
   // Legacy opening prompts may already contain a mention inherited from the
   // video prompt, before the opening image had a binding record of its own.
@@ -205,11 +221,118 @@ export function autoReferenceFromCanvas<P extends StoryboardPlan>(
   defaults?: StoryboardModelDefaults,
 ): P {
   const ready = deriveAnchorCardRuntimes({ plan, designId, nodes })
-    .filter(card => card.node && card.visual && card.resultUrl && !card.generating)
-    .map(card => ({ anchorId: card.anchor.id, name: card.anchor.name, url: card.resultUrl! }))
+    .filter(card => card.node && card.visual && card.referenceUrl && !card.generating)
+    .map(card => ({
+      anchorId: card.anchor.id,
+      name: card.anchor.name,
+      url: card.referenceUrl!,
+      ...(card.displayUrl && card.displayUrl !== card.referenceUrl ? { legacyUrl: card.displayUrl } : {}),
+    }))
   const active = new Set(entries.filter(entry => entry.state === 'queued' || entry.state === 'running').map(entry => entry.nodeId))
   const rows = deriveStoryboardRowRuntimes({ plan, designId, nodes, imageModelOptions: [], videoModelOptions: [] })
-  const settled = new Set(rows.filter(row => hasUsableResult(row.exec.keyframeNode) || row.exec.resultUrl || row.exec.status === 'generating' || row.exec.status === 'recoverable'
+  const settled = new Set(rows.filter(row => hasUsableResult(row.exec.keyframeNode) || row.exec.displayUrl || row.exec.status === 'generating' || row.exec.status === 'recoverable'
     || (row.exec.node && active.has(row.exec.node.id)) || (row.exec.keyframeNode && active.has(row.exec.keyframeNode.id))).map(row => stableShotId(row.shot)))
   return autoReferencePlan(plan, ready, settled, defaults)
+}
+
+function thumbnailToFullUrlMap(nodes: readonly GenerationCanvasNode[]): ReadonlyMap<string, string> {
+  const map = new Map<string, string>()
+  for (const node of nodes) {
+    for (const entry of [...(node.history ?? []), node.result]) {
+      if (!entry) continue
+      const thumb = typeof entry.thumbnailUrl === 'string' ? entry.thumbnailUrl.trim() : ''
+      const full = resultUrl(entry)
+      if (thumb && full && thumb !== full) map.set(thumb, full)
+    }
+  }
+  return map
+}
+
+function upgradeMentionUrls(prompt: string, map: ReadonlyMap<string, string>): string {
+  if (!prompt || !hasMentions(prompt)) return prompt
+  let changed = false
+  const next = parsePromptSegments(prompt).map((segment) => {
+    if (segment.type !== 'mention') return segment.value
+    const upgraded = map.get(segment.url)
+    if (upgraded && upgraded !== segment.url) {
+      changed = true
+      return encodeMention(upgraded)
+    }
+    return encodeMention(segment.url)
+  }).join('')
+  return changed ? next : prompt
+}
+
+function upgradeReferenceBindings(
+  bindings: PlanShot['referenceBindings'],
+  map: ReadonlyMap<string, string>,
+): PlanShot['referenceBindings'] {
+  if (!bindings) return bindings
+  let changed = false
+  const next: Record<string, PlanReferenceBinding[]> = {}
+  for (const [slotKey, bucket] of Object.entries(bindings)) {
+    if (!Array.isArray(bucket)) { next[slotKey] = bucket; continue }
+    const seen = new Set<string>()
+    const upgradedBucket: PlanReferenceBinding[] = []
+    for (const binding of bucket) {
+      const upgraded = binding?.url ? map.get(binding.url) : undefined
+      const url = upgraded ?? binding?.url
+      if (upgraded && upgraded !== binding.url) changed = true
+      if (url && seen.has(url)) { changed = true; continue }
+      if (url) seen.add(url)
+      upgradedBucket.push(upgraded && upgraded !== binding.url ? { ...binding, url } : binding)
+    }
+    next[slotKey] = upgradedBucket
+  }
+  return changed ? next : bindings
+}
+
+/**
+ * 老项目兼容（只在生成/草稿阶段运行，不在打开项目时改盘）：
+ * 方案里绑定的参考图、提示词里的 @、画面计划里的绑定若仍存着画布节点的小图地址（result.thumbnailUrl），
+ * 按画布节点认回对应的原图地址（result.url），两处一起换以保持 @imageN 编号一致；
+ * 节点已删、认不回来的照旧用小图发，不报错拦住。
+ */
+export function upgradeShotReferenceUrls(shot: PlanShot, nodes: readonly GenerationCanvasNode[]): PlanShot {
+  const map = thumbnailToFullUrlMap(nodes)
+  if (map.size === 0) return shot
+  const prompt = upgradeMentionUrls(shot.prompt, map)
+  const referenceBindings = upgradeReferenceBindings(shot.referenceBindings, map)
+  let framesChanged = false
+  const frames = shot.frames?.map((frame) => {
+    if (frame.source.kind === 'generate') {
+      const framePrompt = upgradeMentionUrls(frame.source.prompt, map)
+      const frameBindings = upgradeReferenceBindings(frame.source.referenceBindings, map)
+      if (framePrompt === frame.source.prompt && frameBindings === frame.source.referenceBindings) return frame
+      framesChanged = true
+      return {
+        ...frame,
+        source: {
+          ...frame.source,
+          prompt: framePrompt,
+          ...(frameBindings !== undefined ? { referenceBindings: frameBindings } : {}),
+        },
+      }
+    }
+    const bindingUrl = frame.source.binding.url
+    const upgraded = bindingUrl ? map.get(bindingUrl) : undefined
+    if (!upgraded || upgraded === bindingUrl) return frame
+    framesChanged = true
+    return { ...frame, source: { ...frame.source, binding: { ...frame.source.binding, url: upgraded } } }
+  })
+  let transitionsChanged = false
+  const frameTransitions = shot.frameTransitions?.map((transition) => {
+    const nextPrompt = upgradeMentionUrls(transition.prompt, map)
+    if (nextPrompt === transition.prompt) return transition
+    transitionsChanged = true
+    return { ...transition, prompt: nextPrompt }
+  })
+  if (prompt === shot.prompt && referenceBindings === shot.referenceBindings && !framesChanged && !transitionsChanged) return shot
+  return {
+    ...shot,
+    prompt,
+    ...(referenceBindings !== undefined ? { referenceBindings } : {}),
+    ...(framesChanged ? { frames } : {}),
+    ...(transitionsChanged ? { frameTransitions } : {}),
+  }
 }

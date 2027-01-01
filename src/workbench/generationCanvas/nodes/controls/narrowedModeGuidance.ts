@@ -9,6 +9,7 @@
 // 若在这里另写一份「别家应该可以吧」的乐观判断，就会出现「提示说换到 KIE 能用、换过去发现照样没有」，
 // 那比静默隐藏更糟。本模块只做「换一条渠道再问一遍同一个判据」，不新增任何可达性规则。
 import React from 'react'
+import { NARROWED_MODE_GUIDANCE_DISMISSED_META_KEY } from '../../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { modeTransportFor, type ArchetypeMode, type ModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ModelOption } from '../../../../config/models'
 import { archetypeModeIsVisible, type ModeChannelBody } from './channelModeReach'
@@ -36,7 +37,7 @@ export type NarrowedModeGuidance =
   | { kind: 'none'; hiddenModeTerms: string[] }
 
 /** 节点级关闭标记：写进 node.meta，随项目快照一起持久化。 */
-export const NARROWED_MODE_GUIDANCE_DISMISSED_META_KEY = 'narrowedModeGuidanceDismissed'
+export { NARROWED_MODE_GUIDANCE_DISMISSED_META_KEY }
 
 export function isNarrowedModeGuidanceDismissed(meta?: Record<string, unknown>): boolean {
   return meta?.[NARROWED_MODE_GUIDANCE_DISMISSED_META_KEY] === true
