@@ -285,6 +285,13 @@ describe('ModelSurfaces connection ownership', () => {
       expect(container.textContent).toContain('plus 2 with charge not reported')
       expect(container.textContent).toContain(i18n.t('settings.modelsHome.pending'))
       expect(container.textContent).toContain(i18n.t('settings.modelsHome.receipt'))
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.rateHint'))
+
+      // 公开单价表只有 APIMart 有；别家的用量页不能挂一句「APIMart 公开价」。
+      vi.stubGlobal('nomiDesktop', { onboarding: { modelUsage: () => ({ today: [], 7: [], 30: [] }), modelUnitPrices: () => [] } })
+      await act(async () => { root.render(<MantineProvider><ModelUsagePage key="metaso" vendor="metaso" name="秘塔 AI" onBack={() => {}} /></MantineProvider>); await Promise.resolve() })
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.noRates'))
+      expect(container.textContent).not.toMatch(/APIMart/i)
     } finally {
       await act(async () => root.unmount())
       vi.unstubAllGlobals()
