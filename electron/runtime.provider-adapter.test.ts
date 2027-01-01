@@ -34,9 +34,9 @@ afterEach(() => {
 
 describe("executeProfileOperation adapter verification seam", () => {
   it("退出发生在参考素材准备中时不启动即梦新任务，旧任务仍能查结果", async () => {
-    const [{ executeProfileOperation }, cli, files, login, { DREAMINA_CURATED_MAPPINGS }] = await Promise.all([
+    const [{ executeProfileOperation }, cli, files, login, { DREAMINA_CURATED_MAPPINGS, DREAMINA_CURATED_MODELS }, { DREAMINA_VENDOR_SEED }] = await Promise.all([
       import("./runtime"), import("./catalog/dreaminaCli"), import("./catalog/dreaminaInputFiles"),
-      import("./catalog/dreaminaLoginIpc"), import("./catalog/dreaminaVideos"),
+      import("./catalog/dreaminaLoginIpc"), import("./catalog/dreaminaVideos"), import("./catalog/dreaminaVendor"),
     ]);
     vi.spyOn(cli, "isDreaminaInstalled").mockReturnValue(true);
     vi.spyOn(cli, "resolveDreaminaBin").mockReturnValue("fake-dreamina");
@@ -50,12 +50,15 @@ describe("executeProfileOperation adapter verification seam", () => {
       return [];
     });
     const mapping = DREAMINA_CURATED_MAPPINGS.find(m => m.taskKind === "image_to_video")!;
-    const input = {
-      vendor: { key: "dreamina", name: "即梦", authType: "none" }, apiKey: "",
-      model: { vendorKey: "dreamina", modelKey: mapping.modelKey, kind: "video" },
+    const seed = DREAMINA_CURATED_MODELS.find(m => m.modelKey === mapping.modelKey)!;
+    const now = "2026-08-27T00:00:00.000Z";
+    const enabled = { enabled: true, createdAt: now, updatedAt: now };
+    const input: Parameters<typeof executeProfileOperation>[0] = {
+      vendor: { ...DREAMINA_VENDOR_SEED, ...enabled }, apiKey: "",
+      model: { ...seed, vendorKey: DREAMINA_VENDOR_SEED.key, ...enabled },
       request: { kind: mapping.taskKind, prompt: "crane", extras: { projectId: "p" } },
       operation: mapping.create, stage: "create",
-    } as Parameters<typeof executeProfileOperation>[0];
+    };
     await expect(executeProfileOperation(input)).rejects.toMatchObject({ refusalCode: "model-config" });
     expect(inputFiles).toHaveBeenCalledOnce();
     expect(run).toHaveBeenCalledOnce();
