@@ -19,7 +19,7 @@ import { deriveModelAvailability, type ModelAvailability } from "../shared/model
 import { isModelPaused } from "../update/pausedFeatures";
 
 function connectionReady(vendorKey: string): boolean {
-  return vendorKey !== DREAMINA_VENDOR_SEED.key || isDreaminaConnected();
+  return vendorKey !== DREAMINA_VENDOR_SEED.key || isDreaminaConnected() !== false;
 }
 
 /** 只在发起新生成时防旧选择绕过目录。已受理任务仍可用原型号查结果。 */

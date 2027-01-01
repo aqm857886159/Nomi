@@ -2,7 +2,7 @@ import { app, BrowserWindow } from "electron";
 import { logWarn } from "../logging/logger";
 import { onPausedChange } from "../update/pausedFeatures";
 import { readCatalog, registerCatalogBroadcaster, republishCatalog } from "./catalogStore";
-import { dreaminaStatus, onDreaminaConnectionChange } from "./dreaminaLoginIpc";
+import { dreaminaStatus, isDreaminaConnected, onDreaminaConnectionChange } from "./dreaminaLoginIpc";
 import { DREAMINA_VENDOR_SEED } from "./dreaminaVendor";
 
 const isEnabled = (v: { key: string; enabled: boolean }) => v.key === DREAMINA_VENDOR_SEED.key && v.enabled;
@@ -28,7 +28,7 @@ export function installCatalogBroadcaster(): void {
   app.on("browser-window-focus", async () => {
     try {
       checkOnFocus ??= readCatalog("shared").vendors.some(isEnabled);
-      if (checkOnFocus) await dreaminaStatus();
+      if (checkOnFocus && isDreaminaConnected() !== true) await dreaminaStatus();
     } catch (error) {
       logWarn("catalog", "connection-refresh-failed", undefined, error);
     }

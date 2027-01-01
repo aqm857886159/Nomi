@@ -268,11 +268,12 @@ describe("describeDreaminaFailure（治「用不了」黑洞）", () => {
 });
 
 describe("describeDreaminaFailure — 登录态失效签名（2026-07-06 实测 exit=0 只打一行）", () => {
-  it("authsdk refresh failed → 登录指引", () => {
-    expect(describeDreaminaFailure(0, "", "authsdk: refresh failed: protocol transport: do request")).toMatch(/登录/);
+  it("authsdk 传输失败提示检查网络，不推断账号已退出", () => {
+    expect(describeDreaminaFailure(0, "", "authsdk: refresh failed: protocol transport: do request")).toMatch(/网络/);
   });
-  it("isLoginExpired 认 authsdk/未登录/token expired；不误伤普通输出", () => {
-    expect(isLoginExpired("authsdk: refresh failed")).toBe(true);
+  it("isLoginExpired 只认明确拒绝，单独刷新失败不够", () => {
+    expect(isLoginExpired("authsdk: refresh failed")).toBe(false);
+    expect(isLoginExpired("authsdk: token expired")).toBe(true);
     expect(isLoginExpired("please login first")).toBe(true);
     expect(isLoginExpired('{"submit_id":"x"}')).toBe(false);
   });

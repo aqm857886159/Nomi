@@ -37,6 +37,16 @@ describe("dreaminaLoginIpc", () => {
     runDreaminaCli.mockResolvedValue({ code: 0, stdout: JSON.stringify({ total_credit: 80, user_id: 7 }), stderr: "" });
     expect((await dreaminaStatus()).loggedIn).toBe(true);
     expect(visible()).toEqual(expect.arrayContaining(["dreamina-image", "dreamina-seedance-2.0"]));
+    const changed = vi.fn();
+    onDreaminaConnectionChange(changed);
+    runDreaminaCli.mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce({ code: 0, stdout: "", stderr: "authsdk: refresh failed: protocol transport: do request" });
+    for (let i = 0; i < 2; i++) {
+      await dreaminaStatus();
+      expect(visible()).toContain("dreamina-image");
+      expect(() => assertModelConnection({ key: "dreamina", name: "Dreamina" })).not.toThrow();
+    }
+    expect(changed).not.toHaveBeenCalled();
     await dreaminaLogout();
     expect(visible()).toEqual([]);
   });
