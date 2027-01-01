@@ -16,6 +16,18 @@ function project(enabled: boolean, ids = ['auto']) {
 }
 
 describe('model settings connection projection', () => {
+  it('已登录但没有所需会员权限时，接入入口保留，首页不能显示已连接', () => {
+    const result = projectOnboardingConnections({
+      models: [], vendorMeta: new Map(), openPage: vi.fn(),
+      dreaminaStatus: { installed: true, loggedIn: true, totalCredit: null, vipLevel: '', notMaestroVip: true },
+      localNames: { dreamina: 'Dreamina', codex: 'Codex', antigravity: 'Antigravity' },
+    })
+    const key = 'dreamina-member'
+    expect(result.homeConnections.map(item => item.vendorKey)).not.toContain(key)
+    expect(result.availableHomeConnections.map(item => item.vendorKey)).toContain(key)
+    expect(result.moreBuiltinPlatforms.find(item => item.vendorKey === key)?.connected).toBe(false)
+  })
+
   it('classifies local kinds before preset metadata and keeps AI candidates separate from their roots', () => {
     const vendorMeta = new Map<string, OnboardingVendorMeta>()
     for (const key of ['apimart', 'apimart--mini', 'comfyui-local', 'comfyui-local-2', 'local-text', 'local-speech',

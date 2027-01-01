@@ -6,7 +6,7 @@ import { resolveDreaminaBin, isDreaminaInstalled, runDreaminaCli } from "./dream
 import { parseDeviceFlow, parseAccountStatus, isLoginExpired, isNotMaestroVip, isReusingLogin, type DreaminaDeviceFlow } from "./dreaminaCodec";
 import { desktopT } from "../desktopStrings";
 
-import type { DreaminaStatus } from "../shared/contracts/modelAccessCapabilities";
+import { dreaminaConnectionUsable, type DreaminaStatus } from "../shared/contracts/modelAccessCapabilities";
 
 // 仅保留上次确认的安装、登录和会员权限，不缓存积分或会员名称。
 let confirmed: DreaminaStatus | undefined;
@@ -18,19 +18,14 @@ export function onDreaminaConnectionChange(listener: () => void): void {
   onChange = listener;
 }
 
-function connectionUsable(status: DreaminaStatus | undefined): boolean | undefined {
-  if (!status || status.loggedIn === null) return undefined;
-  return status.installed && status.loggedIn && !status.notMaestroVip;
-}
-
 export function isDreaminaConnected(): boolean | undefined {
   // 未装时在列目录的当下就能确定，首屏不必等焦点事件。
   if (!confirmed && !isDreaminaInstalled()) confirmed = disconnected(false);
-  return connectionUsable(confirmed);
+  return dreaminaConnectionUsable(confirmed);
 }
 
 function rememberStatus(status: DreaminaStatus): void {
-  const changed = connectionUsable(confirmed) !== connectionUsable(status);
+  const changed = dreaminaConnectionUsable(confirmed) !== dreaminaConnectionUsable(status);
   confirmed = { ...status, totalCredit: null, vipLevel: "" };
   if (changed) onChange?.();
 }
@@ -48,7 +43,8 @@ export function dreaminaStatus(): Promise<DreaminaStatus> {
   const check = readDreaminaStatus().then(status => {
     if (pending !== check) return disconnected(status?.installed ?? true);
     // 启动失败、超时和不完整的回执都不能推翻上一次确认，也不广播。
-    if (!status) return confirmed ?? { ...disconnected(true), loggedIn: null };
+    // 能查账号说明工具已安装，不能用上次“未安装”的提示替代这次登录状态。
+    if (!status) return confirmed?.installed ? confirmed : { ...disconnected(true), loggedIn: null };
     rememberStatus(status);
     return status;
   }).finally(() => {

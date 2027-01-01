@@ -8,7 +8,7 @@
  * （非任意即梦会员，光充积分不行）——非会员明示，不让用户点了干等（D4 effect-first / 诚实交付）。
  */
 import React, { type JSX } from 'react'
-import { MODEL_ACCESS_ENTRY, type DreaminaStatus } from '../../../electron/shared/contracts/modelAccessCapabilities'
+import { dreaminaConnectionUsable, MODEL_ACCESS_ENTRY, type DreaminaStatus } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
 import { IconExternalLink, IconCircleCheck, IconQrcode, IconDownload, IconCopy, IconCheck } from '@tabler/icons-react'
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
@@ -113,7 +113,7 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
   }
 
   const unverified = status.loggedIn === null
-  const cardStatus = status.installed && status.loggedIn && !status.notMaestroVip ? 'ok' : 'todo'
+  const cardStatus = dreaminaConnectionUsable(status) ? 'ok' : 'todo'
   const statusLabel = unverified
     ? t('onboardingProviders.dreamina.status.unverified')
     : !status.installed

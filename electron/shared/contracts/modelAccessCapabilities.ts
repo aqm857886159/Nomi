@@ -114,6 +114,11 @@ export type DreaminaStatus = {
   notMaestroVip: boolean
 }
 
+export function dreaminaConnectionUsable(status: DreaminaStatus | null | undefined): boolean | undefined {
+  if (!status || status.loggedIn === null) return undefined
+  return status.installed && status.loggedIn && !status.notMaestroVip
+}
+
 export const ASSET_MEDIA_KINDS = ['image', 'video', 'audio'] as const
 
 // Iterable mirror of the owning union in videoCapabilities/types.ts. The

@@ -33,6 +33,14 @@ describe("dreaminaLoginIpc", () => {
     }
   });
 
+  it("刚装好工具后查询超时，保留不可发的结论，详情进入重试而非安装", async () => {
+    isDreaminaInstalled.mockReturnValueOnce(false);
+    expect(await dreaminaStatus()).toMatchObject({ installed: false, loggedIn: false });
+    runDreaminaCli.mockRejectedValueOnce(new Error("timeout"));
+    expect(await dreaminaStatus()).toMatchObject({ installed: true, loggedIn: null });
+    expect(isDreaminaConnected()).toBe(false);
+  });
+
   it("旧目录中开着的即梦，未登录时图片和视频都不能入选", async () => {
     const { state } = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-06-24T00:00:00.000Z");
     const legacy = { ...state, vendors: state.vendors.map(v => v.key === "dreamina" ? { ...v, enabled: true } : v) };

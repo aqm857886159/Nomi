@@ -11,7 +11,7 @@ import type { ModelSettingsHomeConnection } from './ModelSettingsHome'
 import type { MoreBuiltinPlatformEntry } from './ModelSettingsSecondaryPages'
 import type { ModelSettingsPage } from './modelSettingsNavigation'
 import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
-import type { DreaminaStatus } from './DreaminaMemberCard'
+import { dreaminaConnectionUsable, type DreaminaStatus } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { COMFYUI_VENDOR_KEY } from './ComfyuiLocalCard'
 import { CODEX_LOCAL_VENDOR_KEY } from './codexLocalProvider'
 import { LOCAL_TEXT_VENDOR_KEY } from './LocalModelCard'
@@ -118,7 +118,7 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
   const comfyuiAvailableList = comfyuiInstances.filter((i) => !i.meta.enabled)
 
   const dreaminaAvailable = dreaminaStatus !== null
-  const dreaminaConnected = !!(dreaminaStatus?.installed && dreaminaStatus?.loggedIn)
+  const dreaminaConnected = dreaminaConnectionUsable(dreaminaStatus) === true
   const codexImageMeta = vendorMeta.get(CODEX_LOCAL_VENDOR_KEY)
   const codexImageAvailable = codexImageMeta !== undefined
   const codexImageEnabled = codexImageMeta?.enabled === true
