@@ -316,6 +316,7 @@
     "framer-motion": "^12.39.0",
     "globals": "^17.15.0",
     "i18next": "26.3.6",
+    "image-size": "^2.4.0",
     "immer": "^11.2.15",
     "jpeg-js": "0.4.4",
     "jsdom": "27.2.0",

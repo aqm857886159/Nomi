@@ -253,6 +253,7 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
   })}
 <section class="block" aria-label="${escapeAttr(copy.skill.useTitle)}">
   <div class="wrap">
+    <h2 class="visually-hidden">${escapeText(copy.skill.useTitle)}</h2>
     <div class="card-grid two">
       <article class="card"><h3>${escapeText(copy.skill.useInNomi)}</h3><p>${escapeText(copy.skill.useInNomiBody)}</p></article>
       <article class="card"><h3>${escapeText(copy.skill.useElsewhere)}</h3><p>${escapeText(item.nomiTools.length ? copy.skill.useElsewhereNomiTools : copy.skill.useElsewhereBody)}</p></article>

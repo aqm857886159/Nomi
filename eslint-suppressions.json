@@ -546,7 +546,7 @@
   },
   "electron/productionRun/appSpendDecision.ts": {
     "one-home/old-catalog-price": {
-      "count": 2
+      "count": 4
     },
     "one-home/own-price-total": {
       "count": 2
@@ -820,6 +820,11 @@
   "electron/shared/storyboard/shotFrameResolver.ts": {
     "one-home/slot-kind-list": {
       "count": 2
+    }
+  },
+  "electron/shared/videoCapabilities/crossFieldConstraints.ts": {
+    "one-home/own-params-policy": {
+      "count": 1
     }
   },
   "electron/shared/videoCapabilities/planResolver.ts": {
@@ -1913,9 +1918,6 @@
     }
   },
   "src/workbench/generationCanvas/nodes/controls/archetypeMeta.ts": {
-    "one-home/own-params-policy": {
-      "count": 3
-    },
     "one-home/reference-layout-again": {
       "count": 1
     },
@@ -2031,9 +2033,6 @@
     }
   },
   "src/workbench/generationCanvas/runner/catalogTaskActions.ts": {
-    "complexity": {
-      "count": 1
-    },
     "one-home/own-error-by-text": {
       "count": 1
     }

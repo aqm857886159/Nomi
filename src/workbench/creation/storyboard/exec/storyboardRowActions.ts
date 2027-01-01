@@ -3,13 +3,13 @@ import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecut
 import { reportCanvasFeedback } from '../../../generationCanvas/components/canvasFeedback'
 import { groupGenerateRows } from '../../../generationCanvas/components/groupGenerate'
 import type { StoryboardActionGuard } from './storyboardActionGuard'
-import { requireLandedFrameId } from './storyboardNodeBinding'
-import { syncAnchorNodeWithCard, syncShotNodeWithRow, writeBackToNode } from './storyboardNodeWriteBack'
+import { applyStoryboardCreate, finishMaterializedShotRow, syncAnchorNodeWithCard, syncShotNodeWithRow, writeBackToNode } from './storyboardNodeWriteBack'
 import { autoReferenceFromCanvas, autoReferencedMode } from './storyboardAutoReference'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import { pushUndoSnapshot, getUndoJournalGeneration } from '../../../generationCanvas/events/canvasPatchHistory'
-import { projectFrameForGeneration } from './storyboardProjection'
+import { resolveKeyframeParams } from '../../../generationCanvas/agent/storyboardShotScope'
+import { projectFrameForGeneration, shotParameterIssue } from './storyboardProjection'
 import type { GenerationRunOutcome } from '../../../generationCanvas/runner/generationRunOutcome'
 import type { IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
@@ -17,10 +17,9 @@ import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetyp
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { hasOpeningGeneratedFrame, openingGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { anchorCarriesOwnMaterial, isVisualAnchor } from '../../../generationCanvas/agent/storyboardPromptCompiler'
-import { shotFrameClientId, stableShotId, type PlanCreateNodesArgs } from '../../../generationCanvas/agent/storyboardPlan'
+import { shotFrameClientId, stableShotId } from '../../../generationCanvas/agent/storyboardPlan'
 import { buildStoryboardBatchPlanRows, collectPendingFrameRuns, materializeOpeningFrameOnly, rowsNeedingOpeningFrame } from './storyboardFrameActions'
 export { generateShotFrame } from './storyboardFrameActions'
-import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { collectUngeneratedReferenceAncestors, hasSelectableCanvasScope, hasUsableResult, planCanvasGenerationScope, runAtAsk, type RunAtAsk } from '../../../generationCanvas/runner/generationScopeFacts'
 import { confirmAndRunNode, regenerateNodeInPlace, type GenerationApprovalGuards, type GenerationConfirmationGuards, type DeferredNodeMaterialization } from '../../../generationCanvas/runner/generationRunController'
@@ -34,11 +33,14 @@ import {
   anchorCardDraft,
   anchorNodeFor,
   anchorRowId,
+  assertRowParameters,
   canvasState,
   currentShotRows,
   existingRowBindings,
   isStoryboardRowPlaced,
   lazyModelEntryIndex,
+  rowParameterIssue,
+  shotFrameDraft,
   shotRowArgs,
   shotRowDrafts,
   shotRowId,
@@ -97,13 +99,9 @@ function confirmationGuards(ctx: RowActionContext): GenerationConfirmationGuards
   return ctx.assertCurrent ? { assertCurrent: ctx.assertCurrent, assertAuthorCurrent: ctx.assertAuthorCurrent, initiator } : { initiator }
 }
 
-type CreateNodesResult = { createdNodeIds?: string[]; clientIdToNodeId?: Record<string, string> }
-
-async function applyCreate(args: PlanCreateNodesArgs, gesture?: CanvasGestureContext, assertCurrent?: () => Promise<void>): Promise<Record<string, string>> {
-  await assertCurrent?.()
-  if (gesture?.canWrite && !gesture.canWrite()) throw new Error('Canvas changed before storyboard landing')
-  const result = (await applyCanvasToolCall('create_canvas_nodes', args, gesture, gesture?.canWrite, undefined, undefined, assertCurrent)) as CreateNodesResult
-  return result?.clientIdToNodeId ?? {}
+function assertShotParameters(ctx: RowActionContext, shot: PlanShot, mode: ArchetypeMode | null, node?: GenerationCanvasNode | null) {
+  const issue = shotParameterIssue(ctx.plan, shot, mode, node)
+  if (issue) throw new Error(issue)
 }
 
 async function prepareShotRow(ctx: RowActionContext, shot: PlanShot, mode: ArchetypeMode | null): Promise<PreparedShotRow> {
@@ -111,39 +109,6 @@ async function prepareShotRow(ctx: RowActionContext, shot: PlanShot, mode: Arche
   const prepared = await shotRowArgs(ctx, shot, mode)
   if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard materialization')
   return prepared
-}
-
-async function finishMaterializedShotRow(
-  ctx: RowActionContext,
-  prepared: PreparedShotRow,
-  preserveExisting: boolean,
-): Promise<{ shotNodeId: string; keyframeNodeId: string | null; frameNodeIds: Record<string, string>; ignoredAnchors: IgnoredAnchor[] }> {
-  const { shot } = prepared
-  const clientIdToNodeId = await applyCreate(prepared.args, ctx.gesture, ctx.assertCurrent)
-  const shotNodeId = prepared.existing.shotNode?.id ?? clientIdToNodeId[stableShotId(shot)]
-  if (!shotNodeId) throw new Error('materialize failed: shot node missing')
-  const frameNodeIds: Record<string, string> = {}
-  for (const frameId of prepared.includedFrameIds) {
-    const id = prepared.existing.frameNodes[frameId]?.id ?? clientIdToNodeId[shotFrameClientId(shot, frameId)]
-    frameNodeIds[frameId] = requireLandedFrameId(canvasState().nodes, ctx.designId, shot, frameId, id)
-  }
-  const openingId = openingGeneratedFrame(shot)?.id
-  const keyframeNodeId = (openingId ? frameNodeIds[openingId] : undefined)
-    ?? prepared.existing.keyframeNode?.id
-    ?? null
-  const edgeFrameIds = new Set(Object.keys(frameNodeIds))
-  const created = canvasState().nodes.find((node) => node.id === shotNodeId)
-  if (created && (!preserveExisting || !prepared.existing.shotNode)) {
-    await syncShotNodeWithRow(ctx, shot, created, 'shot', prepared.mode, edgeFrameIds.size > 0 ? edgeFrameIds : undefined)
-  }
-  for (const frameId of prepared.includedFrameIds) {
-    const existingFrame = prepared.existing.frameNodes[frameId]
-    if (existingFrame && !preserveExisting && !hasUsableResult(existingFrame)) {
-      await writeBackToNode(ctx, existingFrame.id, (current, entries) =>
-        projectFrameForGeneration(ctx.plan, shot, current, { kind: 'frame', frameId }, entries, prepared.imageDefaults, canvasState().nodes))
-    }
-  }
-  return { shotNodeId, keyframeNodeId, frameNodeIds, ignoredAnchors: prepared.ignoredAnchors }
 }
 
 /**
@@ -178,6 +143,7 @@ export async function generateShotRow(
     if (current !== shot) mode = autoReferencedMode(current, await storyboardModelDefaults()) ?? mode
     shot = current
   }
+  assertShotParameters(ctx, shot, mode, existingRowBindings(ctx, shot).shotNode)
   // 有来源的必填图走既有的整批确认，卡和这一镜一起报价；真缺仍在落地前拦住。
   const unfilledMode = missingRequiredSlots(mode, shot).length ? mode : null
   if (unfilledMode && !(await afterReferenceWave(ctx)).firstRequiredCard(shot, unfilledMode)) return
@@ -186,18 +152,19 @@ export async function generateShotRow(
     return
   }
   const prepared = await prepareShotRow(ctx, shot, mode)
+  const drafts = await shotRowDrafts(ctx, prepared.shot, prepared, lazyModelEntryIndex())
+  assertRowParameters(drafts)
   if (prepared.existing.shotNode && prepared.includedFrameIds.length === 0) {
     await ctx.assertCurrent?.()
-    await syncShotNodeWithRow(ctx, prepared.shot, prepared.existing.shotNode, 'shot', prepared.mode)
+    await syncShotNodeWithRow(ctx, prepared.shot, prepared.existing.shotNode, 'shot', prepared.mode, undefined, true)
     await confirmAndRunNode(prepared.existing.shotNode.id, confirmationGuards(ctx))
     return
   }
-  const drafts = await shotRowDrafts(ctx, prepared.shot, prepared, lazyModelEntryIndex())
   await ctx.assertCurrent?.()
   if (drafts.length === 1) {
     const [{ node, graph, price }] = drafts
     const deferredMaterialization: DeferredNodeMaterialization = {
-      draftNode: node, graph, price, materialize: async () => (await finishMaterializedShotRow(ctx, prepared, false)).shotNodeId,
+      draftNode: node, graph, price, materialize: async () => (await finishMaterializedShotRow(ctx, prepared, false, true)).shotNodeId,
     }
     await confirmAndRunNode(node.id, { ...confirmationGuards(ctx), deferredMaterialization })
     return
@@ -211,7 +178,7 @@ export async function generateShotRow(
       price: drafts.map((draft) => draft.price),
       graph: drafts[drafts.length - 1].graph,
       materialize: async (landed) => {
-        const materialized = await finishMaterializedShotRow(ctx, prepared, false)
+        const materialized = await finishMaterializedShotRow(ctx, prepared, false, true)
         if (landed) {
           for (const frameId of prepared.includedFrameIds) {
             const draftId = prepared.existing.frameNodes[frameId]?.id ?? shotFrameClientId(prepared.shot, frameId)
@@ -245,7 +212,8 @@ export async function regenerateShotRow(
   mode: ArchetypeMode | null,
   confirmOpts?: { title?: string; confirmLabel?: string },
 ): Promise<void> {
-  await syncShotNodeWithRow(ctx, shot, node, 'shot', mode)
+  assertShotParameters(ctx, shot, mode, node)
+  await syncShotNodeWithRow(ctx, shot, node, 'shot', mode, undefined, true)
   await ctx.assertCurrent?.()
   await regenerateNodeInPlace(node.id, { ...confirmOpts, ...confirmationGuards(ctx) })
 }
@@ -269,10 +237,15 @@ export async function rerunShotRowWithFreshRefs(
     await regenerateShotRow(ctx, shot, exec.node, mode, { title: rerunLabel, confirmLabel: rerunLabel })
     return
   }
+  assertShotParameters(ctx, shot, mode, exec.node)
+  const opening = openingGeneratedFrame(shot)
+  const draft = opening && await shotFrameDraft(ctx, shot, opening.id, null, lazyModelEntryIndex())
+  if (draft) assertRowParameters([draft])
   const { image } = await storyboardModelDefaults()
   await writeBackToNode(ctx, exec.keyframeNode.id, (current, entries) =>
-    projectFrameForGeneration(ctx.plan, shot, current, 'keyframe', entries, image, canvasState().nodes))
-  await syncShotNodeWithRow(ctx, shot, exec.node, 'shot', mode)
+    projectFrameForGeneration(ctx.plan, shot, current, 'keyframe', entries, image, canvasState().nodes),
+    undefined, () => resolveKeyframeParams(ctx.plan, shot))
+  await syncShotNodeWithRow(ctx, shot, exec.node, 'shot', mode, undefined, true)
   const { nodes, edges } = canvasState()
   await ctx.assertCurrent?.()
   await confirmAndRunPlan(planCanvasGenerationScope('shot-row', [exec.keyframeNode.id, exec.node.id], { nodes, edges }), storyboardBatchGuards(ctx))
@@ -292,10 +265,12 @@ export function toggleNodeFrozen(nodeId: string): void {
 export async function generateAnchorCard(ctx: RowActionContext, anchor: PlanAnchor): Promise<GenerationRunOutcome> {
   const { nodes } = canvasState()
   const node = anchorNodeFor(ctx, nodes, anchor)
+  const args = await anchorCardArgs(ctx, anchor)
+  const draft = await anchorCardDraft(ctx, anchor, args, lazyModelEntryIndex())
+  if (!draft) return 'nothing-to-run'
+  assertRowParameters([draft])
   if (!node) {
-    const args = await anchorCardArgs(ctx, anchor)
-    const draft = args && await anchorCardDraft(ctx, anchor, args, lazyModelEntryIndex())
-    if (!args || !draft) return 'nothing-to-run' // 文本锚不生成图（按钮态就不该出现）
+    if (!args) return 'nothing-to-run' // 文本锚不生成图（按钮态就不该出现）
     return confirmAndRunNode(draft.node.id, {
       ...confirmationGuards(ctx),
       deferredMaterialization: {
@@ -303,7 +278,7 @@ export async function generateAnchorCard(ctx: RowActionContext, anchor: PlanAnch
         price: draft.price,
         graph: draft.graph,
         materialize: async () => {
-          const clientIdToNodeId = await applyCreate(args, ctx.gesture, ctx.assertCurrent)
+          const clientIdToNodeId = await applyStoryboardCreate(args, ctx.gesture, ctx.assertCurrent)
           const nodeId = clientIdToNodeId[anchor.id]
           if (!nodeId) throw new Error('materialize failed: anchor node missing')
           return nodeId
@@ -319,6 +294,8 @@ export async function generateAnchorCard(ctx: RowActionContext, anchor: PlanAnch
 
 /** 锚卡「重生成」：写回描述编辑 + 原地重出（引用它的镜之后经「参考已变」提示重跑，绝不自动跑）。 */
 export async function regenerateAnchorCard(ctx: RowActionContext, anchor: PlanAnchor, node: GenerationCanvasNode): Promise<GenerationRunOutcome> {
+  const draft = await anchorCardDraft(ctx, anchor, null, lazyModelEntryIndex())
+  if (draft) assertRowParameters([draft])
   await ctx.assertCurrent?.()
   await syncAnchorNodeWithCard(ctx, anchor, node)
   await ctx.assertCurrent?.()
@@ -398,7 +375,12 @@ async function materializeAnchorCard(ctx: RowActionContext, anchor: PlanAnchor):
   }
   const args = await anchorCardArgs(ctx, anchor)
   if (!args) return null
-  const clientIdToNodeId = await applyCreate(args, ctx.gesture, ctx.assertCurrent)
+  // 确认卡打开后默认模型可能改变。用即将建卡的这一份重新核原数，不能先把建议值落到画布。
+  if (anchor.params && Object.keys(anchor.params).length) {
+    const fresh = await anchorCardDraft(ctx, anchor, args, lazyModelEntryIndex())
+    if (!fresh || skipInvalidBatchRow(ctx, anchorRowId(anchor), fresh.parameterIssue)) return null
+  }
+  const clientIdToNodeId = await applyStoryboardCreate(args, ctx.gesture, ctx.assertCurrent)
   return clientIdToNodeId[anchor.id] ?? null
 }
 
@@ -450,7 +432,7 @@ export async function runStoryboardBatch(
       if (anchorCarriesOwnMaterial(anchor)) continue
       const args = await anchorCardArgs(ctx, anchor)
       if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard anchor placement')
-      if (args) await applyCreate(args, ctx.gesture, ctx.assertCurrent)
+      if (args) await applyStoryboardCreate(args, ctx.gesture, ctx.assertCurrent)
     }
   }
   const confirmedAnchorRuns = new Map(ctx.plan.anchors.map(anchor => {
@@ -515,6 +497,13 @@ export async function runStoryboardBatch(
   }
 }
 
+/** 点头后参考图或模型的实际条件改变了，单独停下该镜并写出原数和建议值。 */
+function skipInvalidBatchRow(ctx: RowActionContext, rowId: string, issue: string | undefined): boolean {
+  if (!issue) return false
+  reportCanvasFeedback(issue, 'warning', { projectId: useGenerationCanvasStore.getState().projectId ?? '', identity: `storyboard-batch:parameter:${ctx.designId}:${rowId}`, reason: 'parameter-invalid' })
+  return true
+}
+
 /** 等参考卡全部落定才刷新镜头。沿用确认时的节点快照，别把别处新开的任务算进来。 */
 async function runConfirmedShots(
   ctx: RowActionContext,
@@ -548,10 +537,13 @@ async function runConfirmedShots(
     const node = canvasState().nodes.find((candidate) => candidate.id === nodeId)
     return draft && node ? [[draft, node] as const] : []
   })
+  const readEntries = lazyModelEntryIndex()
   for (const row of currentRows) {
     if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard batch')
     if (firstFramesOnly) {
-      const frameNodeId = await materializeOpeningFrameOnly(ctx, row)
+      const frameNodeId = await materializeOpeningFrameOnly(ctx, row, landing?.placementOnly ? undefined : {
+        readEntries, skip: issue => skipInvalidBatchRow(ctx, shotRowId(row.shot), issue),
+      })
       if (!frameNodeId) continue
       const frameNode = canvasState().nodes.find((candidate) => candidate.id === frameNodeId) ?? null
       if (frameNode && !hasUsableResult(frameNode)) {
@@ -562,7 +554,16 @@ async function runConfirmedShots(
       continue
     }
     if (existingRowBindings(ctx, row.shot).shotNode && !stillOwned(row)) continue
-    const { shotNodeId, frameNodeIds } = await materializeShotRow(ctx, row.shot, row.mode, landing?.placementOnly)
+    let landed
+    if (landing?.placementOnly) {
+      landed = await materializeShotRow(ctx, row.shot, row.mode, true)
+    } else {
+      const prepared = await prepareShotRow(ctx, row.shot, row.mode)
+      const fresh = await shotRowDrafts(ctx, prepared.shot, prepared, readEntries)
+      if (skipInvalidBatchRow(ctx, shotRowId(row.shot), rowParameterIssue(fresh))) continue
+      landed = await finishMaterializedShotRow(ctx, prepared, false, true)
+    }
+    const { shotNodeId, frameNodeIds } = landed
     const rowDrafts = confirmed.drafts.get(shotRowId(row.shot)) ?? []
     const shotDraft = rowDrafts.at(-1)
     const landedFrames = collectPendingFrameRuns({

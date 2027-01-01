@@ -13,7 +13,7 @@ import { planOfWaves } from '../runner/generationScopeTestPlans.testkit'
 
 const harness = vi.hoisted(() => new Map<string, PricedItem>())
 vi.mock('../runner/catalogTaskActions', () => ({
-  buildCatalogTaskRequest: ({ id }: { id: string }, { references }: { references: { referenceImages: string[] } }) => ({
+  projectCatalogPrice: ({ id }: { id: string }, { references }: { references: { referenceImages: string[] } }) => ({
     vendor: harness.get(id)?.vendorKey,
     request: { kind: 'text_to_image', extras: { id, images: references.referenceImages.length } },
   }),

@@ -20,7 +20,8 @@ import { NODE_RENDER_SAFETY } from '../../../../electron/shared/canvas/canvasNod
 import { placementOrigin, type CanvasPlacementAnchor } from '../model/canvasPlacement'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { StorageCapacity } from '../../../../electron/shared/contracts/mediaImportPolicy'
-import { filterImportableMediaFiles, IMPORT_CONCURRENCY, type MediaImportSkip } from '../../assets/uploadClassification'
+import { IMPORT_CONCURRENCY, type MediaImportSkip } from '../../assets/uploadClassification'
+import { preflightImport } from '../../assets/assetImportPreflight'
 import { readStorageCapacitySnapshot } from '../../assets/storageCapacitySnapshot'
 import { rememberImportNotice } from '../../assets/importFileNotice'
 import { ensureAssetImportProgressBridge, useAssetImportProgressStore } from '../store/assetImportProgressStore'
@@ -376,7 +377,8 @@ export async function retryLocalAssetImport(nodeId: string, replacement?: Replac
     const capacity = await readStorageCapacitySnapshot(context.binding.projectId)
     context.assertCurrent()
     if (useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId) !== original) return false
-    const admitted = filterImportableMediaFiles('generation-canvas', [file], capacity)
+    const admitted = await preflightImport('generation-canvas', [file], context.binding.projectId, capacity)
+    context.assertCurrent()
     if (!admitted.files.length) {
       for (const message of mediaImportRejectionMessages(admitted.rejected)) replacement?.reportFeedback?.(message)
       return false
@@ -469,7 +471,8 @@ async function importFilesInProject(
   const readVideo = options.readVideoMetadata ?? readVideoMetadata
   const capacity = options.capacity !== undefined ? options.capacity : await readStorageCapacitySnapshot(context.binding.projectId)
   context.assertCurrent()
-  const { files: accepted, ...admission } = filterImportableMediaFiles('generation-canvas', inputFiles, capacity)
+  const { files: accepted, ...admission } = await preflightImport('generation-canvas', inputFiles, context.binding.projectId, capacity)
+  context.assertCurrent()
   if (!accepted.length) return { ...admission, created: [], succeededNodeIds: [], failedCount: 0 }
 
   const limit = pLimit(IMPORT_CONCURRENCY)

@@ -13,3 +13,9 @@ export function importNativeFileFromPreload(
   if (!sourcePath) return Promise.resolve(null)
   return deps.invoke('nomi:assets:import-native-file', { ...payload, sourcePath })
 }
+
+export function importWriteBytesFromPreload(
+  files: File[], projectId: string, deps: NativeFileBridgeDeps,
+): Promise<unknown> {
+  return deps.invoke('nomi:assets:import-write-bytes', { projectId, sourcePaths: files.map(file => deps.getPathForFile(file)) })
+}
