@@ -406,7 +406,7 @@ test('perf smoke: an unfinished perf job (no verdict) is an infrastructure probl
   const broken = summarizeRows(rows, () => null, { ...options, needs: { ...options.needs, 'perf-smoke': { result: 'cancelled' } } })
   assert.equal(broken.integrity.complete, false)
 })
-test('issue writes: only the scheduled run on main may touch the nightly issue; branch and manual runs only write their own summary', () => {
+test('issue writes: only the nightly run on main may touch the nightly issue; branch and manual runs only write their own summary', () => {
   const base = { GH_REPO: 'o/r' }
   const main = { ...base, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_REF: 'refs/heads/main' }
   assert.equal(mayWriteIssue({ ...main, NIGHTLY: 'true' }), true)
