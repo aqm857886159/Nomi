@@ -8,5 +8,5 @@ export type Sealed = { readonly [sealed]: 'status' }
 export type Node = Omit<GenerationCanvasNode, 'status' | 'progress' | 'runs'> & { readonly status?: Sealed; readonly progress?: Sealed; readonly runs?: Sealed }
 export declare function shotBusy(of: Node): boolean
 export declare function GenerationStatus(props: { of: Node }): JSX.Element
-const STATUS_WORDS = { running: '生成中' }
-export type Words = keyof typeof STATUS_WORDS
+const _STATUS_WORDS = { running: '生成中' }
+export type Words = keyof typeof _STATUS_WORDS

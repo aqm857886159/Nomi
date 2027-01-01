@@ -1,0 +1,30 @@
+// 坏例子：发送口收到的「参考图」不是本项目素材库里的原图时，供应商一单都不该收到。现在的主线上收得到，所以是红的。
+// 跑法：拷到 electron/tasks/sendDoorBadExamples.test.ts 再用 vitest 跑；跟 发送口 的修复一起进仓时就以那个文件名进。
+// 进仓时补一条正例（合法的素材编号照样发出 1 单），否则「一律拒发」也能过。
+import { afterAll, afterEach, expect, it, vi } from "vitest";
+import { buildWorld } from "../../tests/world";
+import { readCatalog } from "../catalog/catalogStore";
+import { runTask } from "../runtime";
+import { approvedSend } from "./approvedRunTestUtils";
+
+const world = buildWorld({ projects: [], catalog: { vendors: [{ key: "apimart", authType: "none" }] } });
+const leave = world.activate();
+afterAll(() => { leave(); world.cleanup(); });
+afterEach(() => { vi.unstubAllGlobals(); });
+
+async function ordersFor(reference: string): Promise<{ orders: number; refusal: string }> {
+  const model = readCatalog().models.find((m) => m.vendorKey === "apimart" && m.kind === "image" && m.modelKey.includes("seedream"))!;
+  const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => Response.json({ code: 200, data: [{ task_id: "t1" }] }));
+  vi.stubGlobal("fetch", fetch);
+  const request = { kind: "image_edit" as const, prompt: "把天空改成黄昏", extras: { modelKey: model.modelKey, referenceImages: [reference] } };
+  const refusal = await runTask(...approvedSend({ vendor: "apimart", request })).then(() => "", (error: unknown) => String(error));
+  return { orders: fetch.mock.calls.filter(([, init]) => init?.method === "POST").length, refusal };
+}
+
+it("缩略图地址冒充原图（强转成什么类型都一样，运行时就是一个字串）：供应商收到 0 单", async () => {
+  expect(await ordersFor("https://example.com/assets/shot-06.thumb.jpg")).toMatchObject({ orders: 0 });
+});
+
+it("旧发送口直接交地址、不经过素材编号：供应商收到 0 单", async () => {
+  expect(await ordersFor("https://example.com/anything.png")).toMatchObject({ orders: 0 });
+});

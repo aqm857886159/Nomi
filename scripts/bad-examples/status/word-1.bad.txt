@@ -1,4 +1,4 @@
 // 写法：把那句词拿来自己摆
 // 该红：TS2459
-import { STATUS_WORDS } from './types'
-export const label = STATUS_WORDS.running
+import { _STATUS_WORDS } from './types'
+export const label = _STATUS_WORDS.running
