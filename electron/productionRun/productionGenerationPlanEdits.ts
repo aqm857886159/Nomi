@@ -20,6 +20,7 @@ import { z } from "zod";
 import { planShotSchema } from "../shared/storyboard/storyboardPlanSchema";
 import { legacyKeyframeSchema } from "../shared/storyboard/shotFrames";
 import { generationShotEnvelopeOf, type GenerationShotEnvelope, withShotAuthorFields } from "../shared/generationShotEnvelope";
+import { isProductionJobDone } from "../shared/productionShotPhase";
 import { spendAuthorizationGates, waitingAuthorizationGates } from "../shared/productionSpendAuthority";
 
 const authorPatch = planShotSchema.pick({ sceneId: true, learnedFrom: true, anchorIds: true }).partial()
@@ -193,9 +194,10 @@ export function applyGenerationCandidatePatch(
  *     `needs_attention + provider_task_failed` 是两种**已经有结论**的收尾，它们不挡重开。
  */
 export function hasUnsettledLiability(run: ProductionRun): boolean {
-  const unresolvedReservation = run.budget.reserved > 0 && run.jobs.some(job => !["ready", "adopted"].includes(job.status));
+  const unresolvedReservation = run.budget.reserved > 0 && run.jobs.some(job => !isProductionJobDone(job.status));
   return unresolvedReservation || run.budget.unsettled > 0 || run.jobs.some((job) =>
-    !["ready", "adopted", "cancelled_remote"].includes(job.status)
+    !isProductionJobDone(job.status)
+    && job.status !== "cancelled_remote"
     && !(job.status === "needs_attention" && job.errorCode === "provider_task_failed"));
 }
 

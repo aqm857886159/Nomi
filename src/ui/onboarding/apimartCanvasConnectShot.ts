@@ -15,6 +15,7 @@ import { declaredShotDurationSeconds } from '../../workbench/generationCanvas/no
 import { initialNodeModelMeta } from '../../workbench/generationCanvas/nodes/initialNodeModelMeta'
 import { dispatchedAttempt, resolveTaskArchetype } from '../../workbench/generationCanvas/runner/catalogTaskResolve'
 import { projectPriceCandidate, type PriceCandidate } from '../../workbench/generationCanvas/spend/useNodePricePreview'
+import { isLiveGenerationStatus } from '../../workbench/generationCanvas/store/runRecordHelpers'
 
 export type CanvasConnectShot = Readonly<{ kind: 'image' | 'video'; prompt: string; seconds?: number; price: PriceCandidate; defaultModel?: true }>
 
@@ -29,7 +30,7 @@ function liveConnectCatalog(): ConnectCatalog | undefined {
 function modelMetaAfterConnect(node: GenerationCanvasNode, graph: ComposerGraph, kind: CanvasConnectShot['kind'], catalog?: ConnectCatalog) {
   const { modelKey, vendorKey } = nodeSelectedModelAddress(node.meta)
   if (!catalog || !generationModelDefaultsLoaded() || modelKey || (vendorKey && vendorKey !== APIMART_CONNECT_VENDOR_KEY)
-    || readCandidateNodeIdentity(node.meta ?? {})?.modelKey || node.status === 'queued' || node.status === 'running') return
+    || readCandidateNodeIdentity(node.meta ?? {})?.modelKey || isLiveGenerationStatus(node.status)) return
   const rows = catalog.models.filter(row => row.kind === kind).map(row => (
     row.vendorKey === APIMART_CONNECT_VENDOR_KEY && !row.availability.usable && isCredentialReason(row.availability.reason)
       ? { ...row, availability: { usable: true as const } }

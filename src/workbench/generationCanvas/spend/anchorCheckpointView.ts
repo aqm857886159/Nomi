@@ -1,4 +1,5 @@
 import i18n from '../../../i18n'
+import { isProductionArtifactReady } from '../../../../electron/shared/productionShotPhase'
 import { projectPromptForDisplay } from '../../../../electron/shared/storyboard/promptMentions'
 import { buildNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
 import type {
@@ -120,7 +121,7 @@ function thumbnailForReference(run: ProductionRun, reference: { assetId: string;
     (candidate: ProductionArtifact) =>
       (candidate.artifactId === reference.assetId || candidate.contentHash === reference.contentHash) &&
       candidate.kind === 'image' &&
-      (candidate.status === 'ready' || candidate.status === 'adopted') &&
+      isProductionArtifactReady(candidate.status) &&
       (safeRelativePath(candidate.thumbnailRelativePath) || safeRelativePath(candidate.projectRelativePath)),
   )
   if (!artifact) return null
@@ -143,7 +144,7 @@ function thumbnailFor(
     (candidate: ProductionArtifact) =>
       candidate.jobId === jobId &&
       candidate.kind === 'image' &&
-      (candidate.status === 'ready' || candidate.status === 'adopted') &&
+      isProductionArtifactReady(candidate.status) &&
       (safeRelativePath(candidate.thumbnailRelativePath) || safeRelativePath(candidate.projectRelativePath)),
   )
   if (!artifact) return null

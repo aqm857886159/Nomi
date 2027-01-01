@@ -7,7 +7,8 @@
 import type { ProductionRun } from "./productionRunTypes";
 import { isStillAtProvider } from "./productionRunLifecycle";
 import { shotRemovedFromCanvas, shotsAwaitingDispatch, shotTakenOverByCanvas } from "./shotLandingAdmission";
-import { effectiveJobForShot, shotIncluded } from "../shared/productionShotJobs";
+import { shotIncluded } from "../shared/productionShotJobs";
+import { effectiveJobForShot, isProductionJobDone } from "../shared/productionShotPhase";
 
 export type ResumeOutlook =
   /** 继续之后真有事做：派 `dispatching` 这几镜（其中 `notPlaced` 还没放到画布上，派之前先落），或者等已交出去的收尾 / 往下一步走。 */
@@ -17,8 +18,6 @@ export type ResumeOutlook =
    * （`canvas`）、已经失败或要核对、得在那一镜上单独处理（`failed`）。
    */
   | Readonly<{ kind: "nothing_to_resume"; removed: readonly string[]; canvas: readonly string[]; failed: readonly string[] }>;
-
-const FINISHED = new Set(["ready", "adopted"]);
 
 export function resumeOutlook(run: ProductionRun): ResumeOutlook {
   const plan = run.generationPlan;
@@ -37,7 +36,7 @@ export function resumeOutlook(run: ProductionRun): ResumeOutlook {
   const failed: string[] = [];
   for (const shot of plan.shots.filter(shotIncluded)) {
     const job = effectiveJobForShot(run, shot.shotId);
-    if (!job || FINISHED.has(job.status)) continue; // 没批过的归付费卡；做完的不用管
+    if (!job || isProductionJobDone(job.status)) continue; // 没批过的归付费卡；做完的不用管
     if (shotRemovedFromCanvas(run, shot.shotId)) removed.push(shot.shotId);
     else if (shotTakenOverByCanvas(run, shot.shotId)) canvas.push(shot.shotId);
     else failed.push(shot.shotId);
