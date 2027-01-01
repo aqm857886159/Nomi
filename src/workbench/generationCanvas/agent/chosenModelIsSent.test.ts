@@ -23,7 +23,7 @@ vi.mock('./availableModels', async (importOriginal) => {
     { value: 'zz-real-painter', label: 'Real Painter', vendor: 'vendor-a', modelKey: 'zz-real-painter', kind: 'image', meta: { archetypeId: 'agnes-image' } },
     { value: 'zz-unprofiled', label: 'Unprofiled', vendor: 'vendor-a', modelKey: 'zz-unprofiled', kind: 'image' },
     ...['vendor-a', 'vendor-b'].map(vendor => ({ value: 'doubao-seedance-2.0', label: 'Seedance 2.0', vendor, modelKey: 'doubao-seedance-2.0', kind: 'video' as const, meta: { archetypeId: 'seedance-2-apimart' } })),
-  ] as ModelOption[]).filter(row => !directory.unavailable.has(row.vendor)))) }
+  ] as ModelOption[]).filter(row => !directory.unavailable.has(row.vendor ?? '')))) }
 })
 const identity = (vendor: string) => ({ modelKey: 'zz-house-painter', modelVendor: vendor, vendor })
 

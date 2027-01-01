@@ -317,11 +317,11 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
   const worth = (kind: 'about' | 'atLeast'): string => i18n.t(`generationCommon.composer.sendCost.amount.${kind}`, {
     amount: i18n.t('generationCommon.composer.sendCost.amount.credits', { value: formatCreditValue(0.27, i18n.language) }) })
   it.each([
-    ['读图有价、这次不转写', { quoteId: 'shown', vision: { ...READER, price: credits(0.03) }, transcribe: null }, (): string | null => worth('about')],
-    ['还要转写而转写没价', { quoteId: 'shown', vision: { ...READER, price: credits(0.03) }, transcribe: { ...READER, modelKey: 'ears', price: null } }, (): string | null => worth('atLeast')],
-    ['读图没价', { quoteId: 'shown', vision: { ...READER, price: null }, transcribe: null }, () => null],
-    ['主进程报不出来', null, () => null],
-  ] as const)('DOM（已接读图模型）：按钮写主进程报的价，点下去交回同一份报价（%s）', async (_name, answer, price) => {
+    ['读图有价、这次不转写', { quoteId: 'shown', vision: { ...READER, price: credits(0.03) }, transcribe: null }, 'about'],
+    ['还要转写而转写没价', { quoteId: 'shown', vision: { ...READER, price: credits(0.03) }, transcribe: { ...READER, modelKey: 'ears', price: null } }, 'atLeast'],
+    ['读图没价', { quoteId: 'shown', vision: { ...READER, price: null }, transcribe: null }, null],
+    ['主进程报不出来', null, null],
+  ] as const)('DOM（已接读图模型）：按钮写主进程报的价，点下去交回同一份报价（%s）', async (_name, answer, kind) => {
     const estimateDeconstruction = vi.fn(async () => {
       if (!answer) throw new Error('No text model accepts image input')
       return answer
@@ -343,7 +343,7 @@ describe('videoSplitFirstDemo（图 33：拆片子第一次）', () => {
     const cta = document.querySelector<HTMLButtonElement>('[data-video-split-demo-cta="split"]')!
     expect(cta.disabled).toBe(false)
     expect(estimateDeconstruction).toHaveBeenCalled()
-    const shown = price()
+    const shown = (kind && worth(kind))
     expect(cta.textContent).toBe(shown ? i18n.t('shotTable.firstDemo.splitWithPrice', { price: shown }) : i18n.t('shotTable.firstDemo.split'))
     expect(mocks.deconstructToShotTable).not.toHaveBeenCalled()
 

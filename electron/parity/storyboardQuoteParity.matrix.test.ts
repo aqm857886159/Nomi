@@ -90,7 +90,7 @@ import { resetGenerationModelDefaultsForTest } from "../../src/workbench/generat
 import { currentArchetypeVariant } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
-import type { PriceCandidate } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
+import { priceCandidateOf, type PriceCandidate } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { planQuotes, stillAsShown, type ShownQuotes } from "../../src/workbench/generationCanvas/spend/shownQuote";
 import { confirmGenerationSpend, useSpendConfirmStore } from "../../src/workbench/generationCanvas/spend/spendConfirm";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
@@ -104,7 +104,15 @@ import { projectStoryboardDesign } from "../../src/workbench/creation/storyboard
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
-import { storyboardParameterEdit } from "../../src/workbench/creation/storyboard/shotRow/storyboardComposerModel";
+import { composerEntryIndex, storyboardComposerControls, storyboardComposerMeta, storyboardParameterEdit } from "../../src/workbench/creation/storyboard/shotRow/storyboardComposerModel";
+import { resolveShotArchetypeMode, shotModelOption } from "../../src/workbench/creation/storyboard/shotRow/shotRowModel";
+import { resolveRenderedControls } from "../../src/workbench/generationCanvas/nodes/nodeModelArchetype";
+import { applyHumanModeChoice } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
+import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
+import { referenceListPatch } from "../shared/canvas/canvasReferenceList";
+import type { GenerationCanvasEdge } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
+import { installFetchCapture, type FetchCapture } from "./generationParityTestUtils";
+import { mismatches, offers, original, parameterCells, pictureAt, pictureCells, pricedAs, receivedBy, shownParams, small, type Picture, type Role, type Shown } from "./shownQuotedSent.testkit";
 
 const VENDOR = "apimart";
 const NOW = "2026-12-26T00:00:00.000Z";
@@ -401,6 +409,62 @@ const SCENARIOS: Scenario[] = [
     sends: ["veo3.1-fast-official · t2v · 720p · 9:16 · 4 秒"] },
 ];
 
+// ── 界面上看见的、报的价、供应商收到的：同一格在分镜行和画布卡各走一遍（判据见 shownQuotedSent.testkit） ──
+
+type TripleCell = { variantId?: string; params: Record<string, string | number | boolean>; pictures: Picture[] };
+type Triple = { shown: Shown; quoted: VendorPriceRequest | null | undefined; sent: VendorPriceRequest };
+const SLOT_ROLE: Record<string, Role> = { first_frame: "首帧", last_frame: "尾帧", image_ref: "参考" };
+const modelOptionOf = async (row: Row) => (await preloadModelOptions(row.kind, "any-published")).find((option) => option.vendor === VENDOR && (option.modelKey ?? option.value) === row.modelKey)!;
+/** 这个方式少了就发不出去的视频、声音。图由每一格自己放。 */
+const requiredClips = (mode: ArchetypeMode) => Object.fromEntries(Object.entries(requiredBindings(mode) ?? {}).filter(([kind]) => !(kind in SLOT_ROLE)));
+
+/** 分镜行：底栏亮着的参数，加上画面格和参考格里标着会发的那几张。 */
+async function onStoryboardRow(row: Row, mode: ArchetypeMode, { variantId, params: { duration, ...params }, pictures }: TripleCell): Promise<Triple> {
+  const frames = pictures.filter(({ role }) => role !== "参考");
+  const refs = pictures.filter(({ role }) => role === "参考");
+  const shot: PlanShot = {
+    index: 1, shotId: "shot-1", shotKind: row.kind, prompt: "雨夜的街口", durationSec: row.kind === "video" ? Number(duration ?? 5) : 0, anchorIds: [],
+    modelKey: row.modelKey, modelVendor: VENDOR, modeId: mode.id, ...(variantId ? { variantId } : {}), params,
+    ...(frames.length ? { frames: frames.map(({ name, role }) => ({ id: name, role: role === "尾帧" ? "last" as const : "first" as const, source: { kind: "asset" as const, binding: { url: original(name) } } })) } : {}),
+    referenceBindings: { ...requiredClips(mode), ...(refs.length ? { image_ref: refs.map(({ name }) => ({ url: original(name) })) } : {}) },
+  };
+  const plan = planOf([shot]);
+  const [runtime] = await rowsOf(plan);
+  const option = shotModelOption(await preloadModelOptions(row.kind, "any-published"), runtime.shot, null, null);
+  const meta = storyboardComposerMeta({ modelKey: shot.modelKey, modelVendor: VENDOR, modeId: runtime.mode?.id, variantId,
+    params: { ...params, ...(row.kind === "video" ? { duration: shot.durationSec } : {}) } }, composerEntryIndex(option));
+  const ignored = new Set(runtime.exec.ignoredAnchors.map((anchor) => anchor.anchorId));
+  const shown: Shown = {
+    ...shownParams(storyboardComposerControls(option, meta, row.kind, undefined, runtime.shot), meta),
+    pictures: [
+      ...resolveShotArchetypeMode(option, runtime.shot)!.frameDisplay.items.filter((item) => item.included)
+        .map((item) => pictureAt(original(item.frame.id), item.badge === "last" ? "尾帧" : item.badge === "first" ? "首帧" : "参考")),
+      ...refs.filter(({ name }) => !ignored.has(original(name))),
+    ],
+  };
+  const quoted = (await quotedRequests(plan)).at(-1) as VendorPriceRequest | null;
+  return { shown, quoted, sent: (await sentRequests(plan)).requests.at(-1) as VendorPriceRequest };
+}
+
+/** 画布卡：图从画布上别的卡连过来，那些卡都带着自己的压小图。`saved` 是老项目里卡上另外存着的参考列表，`unlinked` 是复制出来、没带连线的那张。 */
+async function onCanvasCard(row: Row, mode: ArchetypeMode, { variantId, params, pictures }: TripleCell, old: { saved?: string[]; unlinked?: boolean } = {}): Promise<Triple> {
+  const base = { modelKey: row.modelKey, modelVendor: VENDOR, vendor: VENDOR, archetype: { id: row.archetype.id, ...(variantId ? { variantId } : {}) } };
+  const clips = Object.entries(requiredClips(mode)).flatMap(([slot, bindings]) => bindings!.map(({ url }, index) => ({ id: `${slot}-${index}`, kind: slot === "audio_ref" ? "audio" : "video", url })));
+  const node = { id: "card", kind: row.kind, title: "", prompt: "雨夜的街口", position: { x: 0, y: 0 },
+    meta: { ...applyHumanModeChoice(base, row.archetype, mode.id), ...params, ...(old.saved ? referenceListPatch(old.saved) : {}) } } as GenerationCanvasNode;
+  const placed = [...clips, ...pictures.map(({ name, role }) => ({ id: name, kind: "image", url: original(name), thumbnailUrl: small(name), role }))];
+  const sources = placed.map(({ id, kind, role: _role, ...file }: (typeof placed)[number] & { role?: Role }) => ({ id, kind, title: "", position: { x: 0, y: 0 }, status: "success", meta: {},
+    result: { id: `r-${id}`, type: kind, createdAt: 1, ...file } }) as unknown as GenerationCanvasNode);
+  const edges = (old.unlinked ? [] : placed).map(({ id, role }: { id: string; role?: Role }, order) => ({ id: `e-${id}`, source: id, target: "card", order,
+    mode: role === "首帧" ? "first_frame" : role === "尾帧" ? "last_frame" : "reference" }) as GenerationCanvasEdge);
+  const graph = { nodes: [node, ...sources], edges };
+  const shown: Shown = {
+    ...shownParams(resolveRenderedControls(await modelOptionOf(row), node.meta!, row.kind === "image", row.kind === "video", { node, graph }), node.meta!),
+    pictures: resolveReferencePlacement(node, graph.nodes, edges).slots.flatMap((slot) => slot.slotKind in SLOT_ROLE ? slot.fills.flatMap(({ url }) => url ? [pictureAt(url, SLOT_ROLE[slot.slotKind]!)] : []) : []),
+  };
+  return { shown, quoted: priceCandidateOf(node, graph).request, sent: requestOf(node, graph) as VendorPriceRequest };
+}
+
 /** 目录临时换一份（停用一个、多接一家），用完换回来。 */
 async function withCatalog(patch: { models?: typeof catalogRows.models; vendors?: unknown[] }, work: () => Promise<void>) {
   const before = { ...catalogRows };
@@ -411,7 +475,9 @@ async function withCatalog(patch: { models?: typeof catalogRows.models; vendors?
 
 describe("分镜表报价 = 真要发的那一份", () => {
   let session: ProjectSessionTestHarness;
+  let capture: FetchCapture;
   beforeAll(async () => {
+    capture = installFetchCapture();
     setMainWindow(ipc.window as unknown as Electron.BrowserWindow);
     registerGenerationModelDefaultsIpc();
     await setDefaults();
@@ -431,7 +497,7 @@ describe("分镜表报价 = 真要发的那一份", () => {
     const stored = await ipc.call("nomi:settings:generation-model-defaults-get") as GenerationModelDefaults;
     if (stored.byKind.image?.modelKey !== DEFAULTS.byKind.image?.modelKey || stored.byKind.video?.modelKey !== DEFAULTS.byKind.video?.modelKey) await setDefaults();
   });
-  afterAll(() => { setMainWindow(null); leaveWorld(); world.cleanup(); });
+  afterAll(() => { capture.restore(); setMainWindow(null); leaveWorld(); world.cleanup(); });
 
   it("目录里有带档位的模型，矩阵不是空转", () => {
     const seedance = rows.find((row) => row.modelKey === "doubao-seedance-2.0");
@@ -465,8 +531,43 @@ describe("分镜表报价 = 真要发的那一份", () => {
         }
         expect(wrong, `${wrong.length}/${cells.length} 格对不上`).toEqual([]);
       }, 120_000);
+
+      it(`${row.modelKey} · ${mode.id}：看见的、报的价、供应商收到的逐项相同`, async () => {
+        const wrong: string[] = [];
+        for (const variantId of new Set(cells.map((cell) => cell.variantId))) {
+          const surface = cells.find((cell) => cell.variantId === variantId)!.mode;
+          const [fewest = [], ...more] = pictureCells(surface);
+          const triples: Array<{ label: string; cell: TripleCell }> = [
+            ...parameterCells(surface).map(({ label, params }) => ({ label, cell: { variantId, params, pictures: fewest } })),
+            ...more.map((pictures) => ({ label: `${pictures.length} 张图`, cell: { variantId, params: {}, pictures } })),
+          ];
+          for (const { label, cell } of triples) for (const [entrance, read] of [["分镜行", onStoryboardRow], ["画布卡", onCanvasCard]] as const) {
+            clearCanvas();
+            const said = `${entrance} · ${variantId ?? "无档位"} · ${label}`;
+            try {
+              const { shown, quoted, sent } = await read(row, surface, cell);
+              if (!offers(shown, surface, cell.params)) continue;
+              const problems = quoted ? mismatches(shown, pricedAs(quoted, readCatalog()), await receivedBy(capture, sent), cell.pictures) : ["没有问价"];
+              wrong.push(...problems.map((problem) => `${said}：${problem}`));
+            } catch (error) { wrong.push(`${said}：${(error as Error).message.split("\n")[0]}`); }
+          }
+        }
+        expect(wrong, wrong.join("\n")).toEqual([]);
+      }, 120_000);
     }
   }
+
+  it.each([
+    ["连着原图，卡上又存着它的压小图", { saved: ["ref-1", "ref-2"].map(small) }],
+    ["复制出来没带连线，卡上只存着压小图", { saved: ["ref-1", "ref-2"].map(small), unlinked: true }],
+  ])("老项目的卡%s：看见两张、按两张报、供应商收到两张原图", async (_name, old) => {
+    const row = rows.find((candidate) => candidate.modelKey === SEEDANCE)!;
+    const mode = row.archetype.modes.find((candidate) => candidate.id === "omni")!;
+    const pictures: Picture[] = ["ref-1", "ref-2"].map((name) => ({ name, role: "参考" }));
+    const { shown, quoted, sent } = await onCanvasCard(row, mode, { params: {}, pictures }, old);
+    const wrong = mismatches(shown, pricedAs(quoted!, readCatalog()), await receivedBy(capture, sent), pictures);
+    expect(wrong, wrong.join("\n")).toEqual([]);
+  });
 
   it("Veo 旧分镜 5 秒不能直接发，只有行内换模型才按等距较小的 4 秒存入并按 4 秒报发", async () => {
     const raw = seedanceShot({ modelKey: "veo3.1-fast-official", variantId: undefined, modeId: undefined, params: { aspect_ratio: "9:16" } });
