@@ -7,9 +7,12 @@ const BYTES = new TextEncoder().encode("0123456789");
 const ETAG = '"pack-v1"';
 
 /** 桶里什么都有（连没登记的名字也给），这样 404 只能来自登记表。 */
+/** 记下向桶要了哪一段：续传必须让 R2 只取那一段，不能整个拿回来再切（111 MB 会撑爆内存）。 */
+const asked: unknown[] = [];
 const bucket: ClipsBucket = {
   head: async () => ({ size: BYTES.length, httpEtag: ETAG }),
   get: async (_key, options) => {
+    asked.push(options?.range);
     const { offset, length } = options?.range ?? { offset: 0, length: BYTES.length };
     return { body: new Response(BYTES.slice(offset, offset + length)).body!, size: BYTES.length, httpEtag: ETAG };
   },
@@ -38,6 +41,7 @@ describe("整包下载只放行登记过的名字", () => {
     expect(response.headers.get("Content-Range")).toBe("bytes 4-9/10");
     expect(response.headers.get("Content-Length")).toBe("6");
     expect(await response.text()).toBe("456789");
+    expect(asked.at(-1)).toEqual({ offset: 4, length: 6 });
     const replaced = await download(path, { Range: "bytes=4-", "If-Range": '"pack-v0"' });
     expect(replaced.status).toBe(200);
   });

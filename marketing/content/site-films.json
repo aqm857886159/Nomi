@@ -345,6 +345,14 @@
       "width": 720,
       "height": 1280,
       "durationSec": 89.0
+    },
+    {
+      "id": "go-back-demo-zh",
+      "bytes": 2097886,
+      "sha256": "bb47b888d5d5caea8245d4cc3c5528d12c538b17ebcc3f90094578132fde8428",
+      "width": 1080,
+      "height": 1920,
+      "durationSec": 9.0
     }
   ],
   "downloads": [
