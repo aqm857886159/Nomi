@@ -2,7 +2,8 @@
 // 9 格编号拆镜条（尾部淡出），手一动就停在定格态，下面停在「拆成一镜一镜，再换成你的产品？」
 // 与主按钮（接好模型写「拆开」或「拆开 · ≈…」，没接模型写「连接模型」），跨会话只演一次，点按钮才花钱。
 import { create } from 'zustand'
-import type { VisionPreclickObservation } from '../../../../../electron/shared/canvas/shotTable'
+import type { DeconstructionEstimate } from '../../../../../electron/shared/contracts/spendQuote'
+import { priceTotalsForDisplay, type PriceTotals } from '../../../../../electron/shared/contracts/vendorPriceTotals'
 import { shouldReduceMotion } from '../../../../design/motion'
 import { hasSeenVideoSplitFirstDemo, markVideoSplitFirstDemoSeen } from '../../../onboarding/onboardingState'
 import { declareStoreLifetime } from '../../../project/storeLifetime'
@@ -68,19 +69,9 @@ export function estimateDeconstructShotCount(durationSeconds: number | undefined
   return Math.max(1, Math.min(20, Math.round(durationSeconds / 3)))
 }
 
-export type VisionPreclickEstimate =
-  | Readonly<{ known: true; credits: number }>
-  | Readonly<{ known: false }>
-
-/** 逐镜授权价由主进程报价；这里只乘展示用的镜数。真实切点数在付费之前才定下来。 */
-export function resolveVisionPreclickEstimate(
-  observed: VisionPreclickObservation | undefined,
-  shotCount: number,
-): VisionPreclickEstimate {
-  if (!Number.isFinite(shotCount) || shotCount <= 0 || !observed?.price.known) return { known: false }
-  const total = observed.price.amount * shotCount
-  if (!Number.isFinite(total) || total <= 0) return { known: false }
-  return { known: true, credits: total }
+/** 首拆约多少：按估出来的镜数读图，再听一遍。单价由主进程报，真实切点数在付费之前才定下来。 */
+export function firstSplitTotals({ vision, transcribe }: DeconstructionEstimate, shotCount: number): PriceTotals {
+  return priceTotalsForDisplay([...Array.from({ length: shotCount }, () => vision), ...(transcribe ? [transcribe] : [])])
 }
 
 /** 动画中途手一动：立刻停掉逐格动画并落到定格态（9 格 + 主按钮留着给用户点）。 */

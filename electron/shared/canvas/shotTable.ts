@@ -1,7 +1,5 @@
 import { z } from 'zod'
 import { quantizeShotSeconds } from './shotTime'
-import type { ShotPrice } from '../contracts/shotPricingRule'
-import type { TaskRequest } from '../../taskTypes'
 
 const identitySchema = z.string().trim().min(1)
 const viewSchema = z.strictObject({
@@ -142,20 +140,6 @@ export const deconstructionShotTableSchema = z.strictObject({
 export const shotTableDocumentSchema = deconstructionShotTableSchema
 export type DeconstructionShotTableDocument = z.infer<typeof deconstructionShotTableSchema>
 export type ShotTableDocument = DeconstructionShotTableDocument
-
-/** 首拆键看见的完整读图身份和逐镜授权价；镜数是展示上的估计，在付费前由真切点决定。 */
-export type VisionPreclickObservation = NonNullable<DeconstructionShotTableDocument['source']['visionModel']> & { price: ShotPrice }
-
-export const DECONSTRUCT_MAX_TOKENS = 4000
-
-/** 报价和实发共用读一镜的请求参数。真实帧在点头后填进已声明的占位。 */
-export function deconstructVisionRequest(modelKey: string, prompt: string, projectId?: string, frames?: readonly string[]): TaskRequest {
-  return {
-    kind: 'image_to_prompt', prompt,
-    extras: { ...(projectId ? { projectId } : {}), modelKey, temperature: 0.2, maxTokens: DECONSTRUCT_MAX_TOKENS,
-      ...(frames ? { referenceImages: frames } : {}) },
-  }
-}
 export type ShotTableColumn = z.infer<typeof shotTableColumnSchema>
 export type ShotTableFactRow = z.infer<typeof shotTableFactRowSchema>
 

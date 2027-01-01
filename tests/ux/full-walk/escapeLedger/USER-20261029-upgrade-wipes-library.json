@@ -22,7 +22,7 @@
     "docs/engineering/concept-owners/project.location-admission.json",
     "electron/projects/projectLocation.characterization.test.ts",
     "electron/projects/projectLocation.matrix.test.ts",
-    "electron/projects/projectLocation.oldUser.test.ts",
+    "electron/projects/projectLocation.oldUser.structure.test.ts",
     "scripts/check-read-path-writes.node-test.mjs",
     "tests/ux/project-location-owner.walk.mjs",
     "没实测：Windows 上 0.24.0 升到 0.24.1 的真机升级，发版前跑。"

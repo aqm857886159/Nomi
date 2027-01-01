@@ -5,20 +5,21 @@
 //
 // 问不问他归 `askForAppBatch`（2026-10-18 用户拍板「短片不弹，长片才弹」）；每单怎么记账、断了怎么接归 `openAppBatch`。
 import { firstString, isJsonRecord, parseLooseJsonObject } from "../jsonUtils";
-import { runTask, type TaskResult } from "../runtime";
-import type { ShotPrice } from "../shared/contracts/shotPricingRule";
-import { deconstructVisionRequest } from "../shared/canvas/shotTable";
+import { runTask, type TaskRequest, type TaskResult } from "../runtime";
 import { readProject } from "../projects/repository";
 import { answeredSubmissionFailure } from "../outboundDispatchEvidence";
-import { openAppBatch, type AppBatchOrder } from "../productionRun/appBatch";
+import { openAppBatch, previewAppBatch, type AppBatchOrder } from "../productionRun/appBatch";
 import type { AppOrderOutcome } from "../productionRun/appOrder";
-import type { AppBatchOrigin } from "../productionRun/appSpendDecision";
+import { quoteBeforeCut, type AppBatchOrigin } from "../productionRun/appSpendDecision";
 import { desktopT } from "../i18n";
 import { awaitedMediaToken } from "../shared/canvas/approvedRequest";
 import { stripNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
-import { hasTimedAnswer, runTranscription, transcribeLanguage, transcriptSourceOf } from "./understanding";
+import { resolveVisionLeg } from "./deconstructVisionLeg";
+import { hasTimedAnswer, resolveTranscribeLeg, runTranscription, transcribeLanguage, transcriptSourceOf } from "./understanding";
 
 type ModelIdentity = { vendorKey: string; modelKey: string };
+
+export const DECONSTRUCT_MAX_TOKENS = 4000;
 
 const frameToken = (shot: number, nth: number): string => awaitedMediaToken(`shot-${shot}-frame-${nth}`, "image");
 const AUDIO_TOKEN = awaitedMediaToken("audio-track", "audio");
@@ -57,24 +58,37 @@ async function plainly(sent: Promise<AppOrderOutcome<TaskResult>>): Promise<AppO
   return { kind: "unknown", error: new Error(tagNomiError("submission-unknown", desktopT("deconstruct.answerLost", { detail: stripNomiErrorCode(detail) })), { cause: outcome.error }) };
 }
 
-/** 摆出这一批、翻旧账、按次数问他一次。没点头 = null，一单都不发。 */
-export async function openDeconstructBatch(input: {
+type DeconstructPlan = {
   projectId: string;
   /** 这次拆解挂在哪张分镜表上：同一张表断了重来，接着用它已经读到的。 */
   nodeId: string;
   videoUrl: string;
   vision: ModelIdentity;
-  shownVisionPrice?: ShotPrice;
   /** 没有音轨、没有能转写的模型、已经有现成的字幕 → null，这次不转写。 */
   transcribe: ModelIdentity | null;
   shots: ReadonlyArray<{ index: number; prompt: string; frameSeconds: readonly number[] }>;
   /** 他点名重拆的镜：上次读到过也重读一次。 */
   again: boolean;
-  origin: AppBatchOrigin;
   signal: AbortSignal;
-  count: { quoted: (calls: number) => void; admitted: () => void };
-  onSpeechDetail?: (detail: string) => void;
-}): Promise<DeconstructBatch | null> {
+};
+
+/** 读一镜、听一遍各发什么。报价和真发都从这里出；键的先后也进账本的单号，动了顺序，已经答过的会被当成新的一单重买。 */
+const readingRequest = (modelKey: string, projectId: string, prompt: string, frames: readonly string[]): TaskRequest =>
+  ({ kind: "image_to_prompt", prompt, extras: { projectId, modelKey, temperature: 0.2, maxTokens: DECONSTRUCT_MAX_TOKENS, referenceImages: frames } });
+const transcribeRequest = (modelKey: string, projectId: string): TaskRequest =>
+  ({ kind: "transcribe", prompt: "", extras: { projectId, modelKey, language: transcribeLanguage(), file: AUDIO_TOKEN } });
+
+/** 首拆按钮的只读问价：用谁读、用谁听和真拆同一次解析，不发模型请求，也不动视频。 */
+export function estimateDeconstruction(asked: { vision?: unknown; visionPreferred?: unknown; transcribe?: Parameters<typeof resolveTranscribeLeg>[0] }) {
+  const vision = resolveVisionLeg({ requested: asked.vision, preferred: asked.visionPreferred });
+  const transcribe = resolveTranscribeLeg(asked.transcribe);
+  return quoteBeforeCut(
+    { ...vision, request: readingRequest(vision.modelKey, "", "", []) },
+    transcribe && { ...transcribe, request: transcribeRequest(transcribe.modelKey, "") },
+  );
+}
+
+function deconstructOrders(input: DeconstructPlan) {
   const { projectId, nodeId, vision, transcribe } = input;
   const { fingerprint } = transcriptSourceOf(projectId, input.videoUrl);
   const orders: AppBatchOrder[] = input.shots.map(({ index, prompt, frameSeconds }) => {
@@ -82,7 +96,7 @@ export async function openDeconstructBatch(input: {
     return {
       key: `shot-${index}`, role: "vision", ...vision,
       approved: {
-        requests: [deconstructVisionRequest(vision.modelKey, prompt, projectId, tokens)],
+        requests: [readingRequest(vision.modelKey, projectId, prompt, tokens)],
         awaits: tokens.map((token) => ({ token, from: `shot-${index}`, gives: "frame" as const })),
       },
       basis: [fingerprint, ...frameSeconds.map(String)],
@@ -93,15 +107,29 @@ export async function openDeconstructBatch(input: {
   if (transcribe) orders.push({
     key: "transcribe", role: "transcribe", ...transcribe,
     approved: {
-      requests: [{ kind: "transcribe", prompt: "", extras: { projectId, modelKey: transcribe.modelKey, language: transcribeLanguage(), file: AUDIO_TOKEN } }],
+      requests: [transcribeRequest(transcribe.modelKey, projectId)],
       awaits: [{ token: AUDIO_TOKEN, from: "audio-track", gives: "media" }],
     },
     basis: [fingerprint],
     readable: (reply) => hasTimedAnswer(reply.raw),
   });
+  return { scope: ["deconstruct", projectId, nodeId], orders, signal: input.signal };
+}
+
+export function quoteDeconstructBatch(input: DeconstructPlan) {
+  return previewAppBatch(deconstructOrders(input));
+}
+
+/** 摆出这一批、翻旧账、按次数问他一次。没点头 = null，一单都不发。 */
+export async function openDeconstructBatch(input: DeconstructPlan & {
+  origin: AppBatchOrigin;
+  resumeQuoteId?: string;
+  count: { quoted: (calls: number) => void; admitted: () => void };
+  onSpeechDetail?: (detail: string) => void;
+}): Promise<DeconstructBatch | null> {
+  const { projectId, nodeId, origin, count, resumeQuoteId } = input;
   const batch = await openAppBatch({
-    scope: ["deconstruct", projectId, nodeId], orders, origin: input.origin, projectId, projectName: projectNameOf(projectId), nodeId,
-    signal: input.signal, count: input.count, shownVisionPrice: input.shownVisionPrice,
+    ...deconstructOrders(input), origin, projectId, projectName: projectNameOf(projectId), nodeId, resumeQuoteId, count,
     run: (payload, admission, options) => payload.request.kind === "transcribe"
       ? runTranscription(payload, admission, options, { onDetail: input.onSpeechDetail, signal: input.signal })
       : runTask(payload, admission, { ...options, resendTurnedAway: false }),

@@ -20,7 +20,7 @@
     "docs/design/boards/2026-11-12-selection-storyboard/SelectionStoryboard.board.json",
     "docs/fixes/2026-11-12-skill-key-label-fork.root-cause.json",
     "src/workbench/creation/selectionActions.test.ts",
-    "src/workbench/skillLibrary/skillDisplay.test.ts",
+    "src/workbench/skillLibrary/skillDisplay.structure.test.ts",
     "tests/ux/creation-selection-actions.walk.mjs"
   ],
   "completionCommits": [

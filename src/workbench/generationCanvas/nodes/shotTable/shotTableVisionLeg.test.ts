@@ -4,14 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
 import { abandonPendingCanvasWrite } from '../../events/canvasWriteBoundary'
 import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
-import { tagNomiError } from '../../../../../electron/shared/nomiErrorCodes'
 import { deconstructToShotTable, ensureDeconstructionShotTable, retryShot } from './factBridge'
 import { createDeconstructionShotTable, deconstructionResultToShotTable } from './shotTableFacts'
 import { selectShotTableRows } from './selectShotTableRows'
 import { editShotTableFacts } from './shotTableActions'
 import { ShotTableGrid } from './ShotTableGrid'
 import { SHOT_TABLE_ROW_METRICS } from './shotTableRowMetrics'
-import { convergeDeconstructionTable } from './deconstructionLifecycle'
 
 // 2026-10-11 走查 §1：拆解表拆不出画面 / 景别，且用户看不到原因、也换不了读图模型。
 // 这里钉表这一层：失败原话落进行、行里看得见；读图模型选择记在表上（source.visionModel），整表重拆与单镜重试都带它。
@@ -94,23 +92,6 @@ describe('读图模型选择记在表上', () => {
       expect(bridge.deconstruct).toHaveBeenCalledTimes(2)
       for (const [payload] of bridge.deconstruct.mock.calls) expect(payload).not.toHaveProperty('visionPreferred')
     } finally { vi.unstubAllGlobals() }
-  })
-
-  it('首拆变价拒发之后，表上重试要亮新价；卡上拒绝后再次重试仍然要确认', async () => {
-    const sourceId = source()
-    const shown = { vendorKey: 'gem', modelKey: 'gem-flash', price: { known: true as const, amount: 2 } }
-    bridge.deconstruct.mockRejectedValueOnce(new Error(tagNomiError('price-changed', 'Price changed')))
-      .mockResolvedValueOnce({ declined: true }).mockResolvedValueOnce(result)
-    const tableId = await deconstructToShotTable(sourceId, originProject(), undefined, shown)
-    expect(bridge.deconstruct.mock.calls[0][0]).toMatchObject({ shownVision: shown })
-    await deconstructToShotTable(sourceId, originProject())
-    expect(bridge.deconstruct.mock.calls[1][0]).toMatchObject({ reconfirmSpend: true })
-    const previous = readShotTable(useGenerationCanvasStore.getState().nodes.find(node => node.id === tableId)?.meta)!
-    const interrupted = convergeDeconstructionTable(tableId!, { ...previous, source: { ...previous.source, status: 'running' } }, () => false)
-    expect(interrupted?.source.errorMessage).toBe(previous.source.errorMessage)
-    expect(readShotTable(useGenerationCanvasStore.getState().nodes.find(node => node.id === tableId)?.meta)?.source.status).toBe('cancelled')
-    await deconstructToShotTable(sourceId, originProject())
-    expect(bridge.deconstruct.mock.calls[2][0]).toMatchObject({ reconfirmSpend: true })
   })
 
   it('没选过：不发 vision（交给引擎自动挑，行为不变）', async () => {

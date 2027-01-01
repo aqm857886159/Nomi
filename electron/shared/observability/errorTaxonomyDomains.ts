@@ -1,4 +1,4 @@
-import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES } from '../surfacePortBinding'
+import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, type CapabilityTransportPublicErrorCode } from '../surfacePortBinding'
 import { INTEGRATION_ERROR_CODES } from '../integrationContract'
 import type { GenerationErrorAction, NomiProblemClass } from './errorTaxonomy'
 
@@ -122,7 +122,7 @@ export const ASSET_IMPORT_FAILURE_REASONS = [
 /**
  * lane 命令可能失败的全部原因。**新增一种失败必须在这里加一个码**，并在
  * `src/i18n/locales/agentLaneError.ts` 里给出两种语言的文案 + `LANE_ERROR_TEXT_KEY` 的整键
- * ——少一样 `check:error-surface` 当场红。
+ * ——少一样，渲染层类型检查当场红。
  *
  * 键表住渲染层而不是这里，是因为**整键字面量**才是死键门岗认的精确引用：
  * 在这边拼 `agentLaneError.${code}` 会被判成「覆盖整个命名空间的动态前缀」，
@@ -197,7 +197,7 @@ export type LaneErrorCode = (typeof LANE_ERROR_CODES)[number]
  * lane 工具**自己**产出的失败码（不含从域里流过来的传输码）。
  *
  * 传输那一族的唯一值源在 `surfacePortBinding.ts`（C4）；这里只列 lane 工具这一层自有的。
- * 两者合起来就是「面板需要有一句本地话」的闭合集合，由 `check:error-surface` 规则④ 逐条比对。
+ * 两者合起来就是「面板需要有一句本地话」的闭合集合，由渲染层类型检查逐码核对。
  *
  * 码不在这个集合里时（域里还有大量更专门的码），面板退到 `unknown` 那一条——
  * 它是本语言的一句人话，**不带码**（码是给排查看的，不是给创作者看的），也**绝不是**模型收到的那段英文散文。
@@ -230,6 +230,9 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
 ] as const;
 
 export type LaneToolOwnFailureCode = (typeof LANE_TOOL_OWN_FAILURE_CODE_LIST)[number];
+
+/** 面板须逐码提供本地文案的工具失败。 */
+export type LaneToolDisplayCode = CapabilityTransportPublicErrorCode | LaneToolOwnFailureCode;
 
 /** 信封错误码（稳定字符串；渲染层按 code 映射 i18n 文案，message 只作开发者兜底）。 */
 export const GenerationResolveErrorCode = {

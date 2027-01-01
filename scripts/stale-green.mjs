@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url'
 
 import { makeTempDir } from './_test-temp.mjs'
 import { gitNameStatus, gitPaths } from './lib/gitPaths.mjs'
+import { toPosix } from './lib/repoPaths.mjs'
 import { execGhReadSync, readGhJobLog } from './lib/transientRetry.mjs'
 
 const REPO = 'aqm857886159/Nomi'
@@ -81,7 +82,7 @@ function typecheckTree(cwd, tree) {
   try {
     const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, 'index') }
     execFileSync('git', ['read-tree', tree], { cwd, env })
-    execFileSync('git', ['checkout-index', '-a', `--prefix=${dir}${path.sep}`], { cwd, env })
+    execFileSync('git', ['checkout-index', '-a', `--prefix=${toPosix(dir)}/`], { cwd, env })
     const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null)
     const installed = read(path.join(cwd, 'node_modules', '.pnpm', 'lock.yaml'))
     if (installed !== null && installed === read(path.join(dir, 'pnpm-lock.yaml'))) {

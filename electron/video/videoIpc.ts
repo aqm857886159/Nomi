@@ -71,12 +71,11 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
     const { detectShotCuts } = await import("./detectShotCuts");
     return detectShotCuts(payload);
   });
-  // 只读身份：首拆预估与翻拍成本一律问真实拆解的读图解析，不发模型请求。
-  ipcMain.handle("nomi:video:deconstruct-vision", async (event, payload) => {
+  // 首拆按钮点之前的估价：不发模型请求、不动视频，也不开一次拆解。
+  ipcMain.handle("nomi:video:deconstruct-estimate", async (event, payload) => {
     assertTrustedSender(event);
-    const raw = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
-    const { quoteVisionPreclick } = await import("./deconstructVisionLeg");
-    return quoteVisionPreclick({ requested: raw.vision, preferred: raw.visionPreferred });
+    const { estimateDeconstruction } = await import("./deconstructSpend");
+    return estimateDeconstruction(payload);
   });
   // 视频拆解：切镜 + 每镜多帧读图 + 音轨转写 → 结构化分镜表（docs/plan/2026-08-13-…）。
   // 比 detect-shot-cuts 慢得多（要调模型），渲染层自己给进度态，别当同步调用用。
@@ -85,6 +84,16 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
   // 发起窗口销毁 / 项目会话失效 / 退出汇成一个 signal 交给编排——已取消就不再起新的本机子进程、不再进付费闸。
   // 停下回 null（不是失败）。登记在第一个 await 之前，动态 import 期间到达的取消也找得到它。
   const stoppable = createIpcRequestRegistry();
+  ipcMain.handle("nomi:video:deconstruct-quote", async (event, payload) => {
+    assertTrustedSender(event);
+    const requestId = requireBoundProjectRequestId("nomi:video:deconstruct-quote", payload);
+    const assertCurrent = captureInteraction(event, payload);
+    if (isFeaturePaused("deconstruct")) throw new Error(desktopT("feature.paused"));
+    return stoppable.run(event.sender, requestId, assertCurrent, async (signal) => {
+      const { quoteDeconstruction } = await import("./deconstructVideo");
+      return quoteDeconstruction(payload, signal);
+    });
+  });
   ipcMain.handle("nomi:video:deconstruct", async (event, payload) => {
     assertTrustedSender(event);
     const raw = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
@@ -101,7 +110,7 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
       return deconstructVideo(payload, {
         signal,
           // 这条通道只收主窗口里起的（上面 assertTrustedSender 已核）：他亲手点的、应用内助手替他起的，一样待遇（D-1216-a3）。
-          origin: { kind: "nomi-ui-click", ...(raw.reconfirmSpend === true ? { reconfirm: true as const } : {}) },
+          origin: { kind: "nomi-ui-click" },
           onPhase: (phase, detail) => report({ phase, ...(detail ? { detail } : {}) }),
           onReading: (reading) => report({ reading }),
       }).catch((error: unknown) => {

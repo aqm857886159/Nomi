@@ -172,7 +172,7 @@ export type WorkbenchDocumentSlice = {
   editStoryboardPlan: (target: { documentId: string; designId: string; syncSource?: boolean; changeId?: string; deletion?: StoryboardDeletion; recordHistory?: boolean }, edit: StoryboardPlanEdit) => StoryboardDesign | null
   /**
    * 作者交来**一整份**（规划落库、演示与示例落地）：没有「在哪份上改」可言，才走这里。
-   * 谁能调它由 `scripts/check-storyboard-owner.mjs` 按文件点名；改已有方案走 `editStoryboardPlan`。
+   * 谁能调它由 `w2-storyboard-owner/single-owner` 按文件点名；改已有方案走 `editStoryboardPlan`。
    */
   setStoryboardPlan: (plan: StoryboardPlan | null, documentId?: string, storyboardId?: string, syncSource?: boolean, createNew?: false | StoryboardInitiator, history?: { changeId?: string; recordHistory?: boolean }) => StoryboardDesign | null
   /** 撤销当前分镜方案的最近一步（手工或助手），回到动手之前。 */

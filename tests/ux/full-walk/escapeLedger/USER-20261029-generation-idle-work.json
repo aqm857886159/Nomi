@@ -27,7 +27,7 @@
   ],
   "classCheck": {
     "kind": "matrix",
-    "file": "src/workbench/generationCanvas/store/canvasRunActions.idle.test.ts"
+    "file": "src/workbench/generationCanvas/store/canvasRunActions.idle.structure.test.ts"
   },
   "fixedInPr": 1393
 }

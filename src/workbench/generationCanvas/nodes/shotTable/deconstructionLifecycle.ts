@@ -16,16 +16,14 @@
 // 读到 `running` 而登记里没有这个节点 → 这次拆解不可能再完成了 → `interrupted`。
 // 快照归一化、事件尾巴重放、外部图应用三条读路径共用这同一个函数，不各写一遍。
 import type { DeconstructionReading, DeconstructionShot, DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
+import { matchNomiErrorCode } from '../../../../../electron/shared/nomiErrorCodes'
 import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
 import { quantizeShotSeconds } from '../../../../../electron/shared/canvas/shotTime'
-import { matchNomiErrorCode } from '../../../../../electron/shared/nomiErrorCodes'
+import type { DeconstructionQuote } from '../../../../../electron/shared/contracts/spendQuote'
+import { actionWithPrice, priceOrUnknown, priceTotalsText, type PriceTranslate } from '../../spend/sendCostFormat'
+import type { SendCostUnit } from '../../spend/sendCostUnitStore'
 
 type DeconstructionStatus = DeconstructionShotTableDocument['source']['status']
-
-/** 报价变更后，用户尚未对新的完整报价点头。取消/中断那次重问也保留这个既有错误码。 */
-export function deconstructionReconfirmationReason(source: DeconstructionShotTableDocument['source']): string | undefined {
-  return matchNomiErrorCode(source.errorMessage ?? '') === 'price-changed' ? source.errorMessage : undefined
-}
 
 /** 终态 = 用户在这一格上有明确的下一步动作（看结果 / 看原因重试 / 重新拆解）。只有 `running` 不是。 */
 const TERMINAL_STATUSES: readonly DeconstructionStatus[] = ['idle', 'ready', 'failed', 'interrupted', 'cancelled']
@@ -137,6 +135,22 @@ export function deconstructionRunningText({ phase, progressDetail }: Deconstruct
   return t('shotTable.running')
 }
 
+/** 0.26.0 只接受原来的 failureKind。报价变化按已有的机读码现认，无需把新类别写进项目。 */
+export function needsDeconstructionQuote(source: DeconstructionShotTableDocument['source'] | undefined): boolean {
+  return source?.status === 'failed' && !source.failureKind && matchNomiErrorCode(source.errorMessage ?? '') === 'price-changed'
+}
+
+/** 只剩对白时也能继续，不把转写当成一镜。按钮只交回与文字对应的那份报价。 */
+export function deconstructionResumeAction(quote: DeconstructionQuote, locale: string, unit: SendCostUnit, t: PriceTranslate) {
+  const action = quote.shotCount ? t('shotTable.node.resume', { count: quote.shotCount }) : t('shotTable.node.resumeOnly')
+  const printed = priceTotalsText(quote.totals, locale, unit, t)
+  const warning = [
+    quote.uncertainShots && t('shotTable.node.resumeRisk', { count: quote.uncertainShots }),
+    quote.uncertainTranscription && t('shotTable.node.resumeSpeechRisk'),
+  ].filter(Boolean).join(' ')
+  return { label: actionWithPrice(action, priceOrUnknown(printed, t)), resumeQuoteId: quote.quoteId, warning }
+}
+
 /**
  * 中断 / 取消要对用户说的那句话的**i18n key**，不是那句话本身。
  *
@@ -181,8 +195,9 @@ export function convergeDeconstructionTable(
       status: 'interrupted',
       phase: undefined,
       progressDetail: undefined,
-      // 中断那句话按语言现取；但未重问完成的变价码仍记着，避免重开后短片绕过确认。
-      errorMessage: deconstructionReconfirmationReason(table.source),
+      // 中断没有供应商原话可抄，所以这里**不留**上一次的 errorMessage（那是别的事的原因）。
+      // 要对用户说的那句话由 deconstructionNoticeKey 在渲染时按当前语言取，不冻进项目数据。
+      errorMessage: undefined,
     },
   }
 }

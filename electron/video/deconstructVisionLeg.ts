@@ -16,9 +16,6 @@ import { catalogModelAvailability } from "../catalog/catalogModelAvailability";
 import { modelImageInputSupport, type ImageInputSupport } from "../ai/agentUserContent";
 import { resolveTextBrainKeys, TextModelUnavailableError } from "../ai/textBrainResolver";
 import { PreSendError } from "../shared/generationDefiniteSendRefusal";
-import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
-import { ledgerShotPriceOf } from "../shared/contracts/shotPricingRule";
-import { deconstructVisionRequest, type VisionPreclickObservation } from "../shared/canvas/shotTable";
 
 export type VisionLegIdentity = { vendorKey: string; modelKey: string };
 
@@ -45,25 +42,7 @@ function executableTextModel(identity: VisionLegIdentity): { leg: VisionLegIdent
 }
 
 /** 用不了就抛，原因带着码：点名的那个为什么用不了，或者一个能读图的都没有。 */
-export function resolveVisionLeg(raw: { requested?: unknown; preferred?: unknown; shown?: unknown }): VisionLegIdentity {
-  const leg = chooseVisionLeg(raw);
-  if (raw.shown !== undefined) {
-    const shown = cleanIdentity(raw.shown);
-    if (shown?.vendorKey !== leg.vendorKey || shown?.modelKey !== leg.modelKey) {
-      throw new PreSendError("price-changed", "The vision model changed after the estimate was shown; nothing was sent");
-    }
-  }
-  return leg;
-}
-
-/** 首拆按钮只显示目录授权逐镜数，绑定这次解析的地址；估不出价格也认得出身份。 */
-export function quoteVisionPreclick(raw: { requested?: unknown; preferred?: unknown }): VisionPreclickObservation {
-  const vision = resolveVisionLeg(raw);
-  const quote = quoteFinalRequest({ vendorKey: vision.vendorKey, request: deconstructVisionRequest(vision.modelKey, "") }, readCatalog("shared"));
-  return { ...vision, price: ledgerShotPriceOf(quote) };
-}
-
-function chooseVisionLeg(raw: { requested?: unknown; preferred?: unknown }): VisionLegIdentity {
+export function resolveVisionLeg(raw: { requested?: unknown; preferred?: unknown }): VisionLegIdentity {
   const input = { requested: cleanIdentity(raw.requested), preferred: cleanIdentity(raw.preferred) };
   if (raw.requested !== undefined && !input.requested) {
     throw new PreSendError("unfit-model", "The selected vision model identity is incomplete", { context: "vision" });

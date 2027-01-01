@@ -208,7 +208,7 @@ Script → Generate → Edit → Preview → Export
    - 留下的怎么写：只说一次，写在出事的那一处、那一刻。对每一行都成立的事，只说一次或不说。能用位置、分组、状态、图标或按钮名说清的，不写字。
    - 必须写全的三处：花钱、不可逆、第一次把文件发给第三方，原因和后果都要写全；这三处也只写在发生的那一刻。
    - 控件同理：删掉它用户不会做错的，就删。
-   - 门岗：官网由 `check:site` 的 `check-site-notes` 逐页数「字号比正文小的整句」：只能经 `scripts/marketing/note.mjs` 的 `note()` 写出，每页条数登记在 `scripts/marketing/note-baseline.json`，只减不增，新增一句就要同时删掉一句；版面另有 `check-site-layout`：图文两栏只用 `.pair`，左右内容块竖直中线差 ≤8px。产品数说明类文案，同样按登记的存量只减不增。
+   - 门岗：官网由 `ci:site` 的 `check-site-notes` 逐页数「字号比正文小的整句」：只能经 `scripts/marketing/note.mjs` 的 `note()` 写出，每页条数登记在 `scripts/marketing/note-baseline.json`，只减不增，新增一句就要同时删掉一句；版面另有 `check-site-layout`：图文两栏只用 `.pair`，左右内容块竖直中线差 ≤8px。产品数说明类文案，同样按登记的存量只减不增。
    - 首屏保留：macOS 未签名的首次打开提示。创作者在点下载那一刻最需要它，删了会卡在系统拦截上。价格的「预估」标注与「出处 + 核对日期」也保留，日期每页只写一次。
    官方文档写明、且没有别处能完成的模型能力，不适用这条删除：删掉它创作者就用不了该能力。它仍按频次进 L1–L4，不因为「对齐已有型号的参数面」进 L0（R5.1）。
    落到清单上：旧功能普查里留下来的每一项写一句「删掉它创作者会做错什么」（`functionCensus` 的 `ifRemoved`，格式见 `docs/engineering/design-pipeline.md`）。
@@ -906,7 +906,7 @@ Tailwind 标准 spacing 已经是 4 的倍数（`p-1` = 4px、`gap-3` = 12px）�
 |---|---|---|
 | 画图时 | `check:board-parity`（R18，2026-12-27 起的板） | 样张清单没写 `brand: { shows, place 或 why }` → 红。报错里直接印上面三问 |
 | 写码时 | 类型：纸人组件只收 `place`，大小由登记表给，不收 `size`（#125 第二步落地） | 没登记的地方编译不过 |
-| 上官网时 | `check:site`（用现成的 `listSitePages` 数页面族） | 新页面族没登记 → 红；页面上有纸人而登记写 `none`，或反过来 → 红；有纸人没有 Nomi 名字 → 红 |
+| 上官网时 | `ci:site`（用现成的 `listSitePages` 数页面族） | 新页面族没登记 → 红；页面上有纸人而登记写 `none`，或反过来 → 红；有纸人没有 Nomi 名字 → 红 |
 
 #### 依据
 

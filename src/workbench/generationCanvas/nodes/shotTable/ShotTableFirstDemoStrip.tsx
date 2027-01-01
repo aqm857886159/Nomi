@@ -15,8 +15,9 @@ import { useGenerationPageLayerState } from '../../../generation/pageLayerContex
 import { workspaceInputSurfaceIsActive } from '../../../shortcutSurface'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { CANVAS_LAYER } from '../../reactFlow/canvasLayerOrder'
-import { useResolvedVisionLeg } from './deconstructVisionChoice'
-import { sendCostPrinted } from '../../spend/sendCostFormat'
+import { useDeconstructEstimate } from './deconstructVisionChoice'
+import { priceTotalsText } from '../../spend/sendCostFormat'
+import { useSendCostUnit } from '../../spend/sendCostUnitStore'
 import { knownDurationOf } from '../extractVideoFrameToNode'
 import { useNodeAttachedPanel } from '../nodeAttachedPanel'
 import { useDeconstructActions } from './deconstructLegChoice'
@@ -28,8 +29,8 @@ import {
   computeFilmstripTileIndex,
   dismissVideoSplitFirstDemo,
   estimateDeconstructShotCount,
+  firstSplitTotals,
   playVideoSplitFrames,
-  resolveVisionPreclickEstimate,
   type VideoSplitFirstDemoView,
 } from './shotTableFirstDemo'
 
@@ -72,21 +73,10 @@ export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): 
   const tables = useGenerationCanvasStore(useShallow((state) => state.nodes.filter((card) => card.kind === 'shot_table')))
   const source = React.useMemo(() => lastDeconstructModelChoice(tables), [tables])
   const { action, vision, blockedReason } = useDeconstructActions(source, Boolean(node.result?.url))
-  const resolvedVision = useResolvedVisionLeg(source.visionModel, vision.eligibleOptions)
-  const durationSeconds = knownDurationOf(node)
-  const shotCount = estimateDeconstructShotCount(durationSeconds)
-  const estimate = React.useMemo(
-    () => (action.kind === 'split' ? resolveVisionPreclickEstimate(resolvedVision ?? undefined, shotCount) : { known: false as const }),
-    [action.kind, shotCount, resolvedVision],
-  )
-  const priceText = estimate.known
-    ? sendCostPrinted(
-        { kind: 'estimate', origin: 'catalog', unit: 'credits', credits: estimate.credits, source: 'catalog:deconstruct' },
-        i18n.language,
-        'credits',
-        t,
-      ).text
-    : undefined
+  const estimate = useDeconstructEstimate(source, vision.eligibleOptions)
+  const [unit] = useSendCostUnit()
+  const shotCount = estimateDeconstructShotCount(knownDurationOf(node))
+  const priceText = estimate && priceTotalsText(firstSplitTotals(estimate, shotCount), i18n.language, unit, t).amount
   if (host && !active) return null
 
   const handleConnect = (): void => {
@@ -97,7 +87,7 @@ export function ShotTableFirstDemoStrip({ node, demo, reportFeedback }: Props): 
   const handleSplit = (): void => {
     dismissVideoSplitFirstDemo(node.id)
     withProjectAction((project) => {
-      void deconstructToShotTable(node.id, project, undefined, resolvedVision ?? undefined).catch((cause: unknown) => {
+      void deconstructToShotTable(node.id, project, undefined, estimate?.quoteId).catch((cause: unknown) => {
         reportFeedback(userFailureText('generationCommon.error.surface.shotTable.reason', cause, 'generationCommon.error.surface.shotTable.hint'))
       })
     })

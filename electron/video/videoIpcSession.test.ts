@@ -60,7 +60,7 @@ it('treats a frame request without a binding as explicit project IO without inte
   expect(mocks.extract).toHaveBeenCalledWith(expect.anything(), { assertCurrent: undefined })
 })
 
-it('read-only vision IPC goes through the same real catalog resolver and never opens a deconstruction run', async () => {
+it('the first-split estimate uses the same real catalog resolver and never opens a deconstruction run', async () => {
   const identity = { vendorKey: 'reader', modelKey: 'eyes' }
   const world = buildWorld({ builtinSeeds: false, catalog: {
     vendors: [{ key: identity.vendorKey, name: 'Reader', enabled: true, authType: 'none', providerKind: 'openai-compatible', baseUrlHint: 'http://127.0.0.1:1' }],
@@ -69,9 +69,9 @@ it('read-only vision IPC goes through the same real catalog resolver and never o
   const leave = world.activate()
   try {
     registerVideoIpc(() => { throw new Error('read-only query must not open a project session') })
-    const resolve = mocks.handlers.get('nomi:video:deconstruct-vision')!
-    await expect(resolve(event, {})).resolves.toEqual({ ...identity, price: { known: true, amount: 5 } })
-    await expect(resolve(event, { vision: { ...identity, vendorKey: 'missing' } })).rejects.toThrow()
+    const estimate = mocks.handlers.get('nomi:video:deconstruct-estimate')!
+    await expect(estimate(event, {})).resolves.toMatchObject({ quoteId: expect.any(String), vision: { ...identity, price: { credits: 5 } }, transcribe: null })
+    await expect(estimate(event, { vision: { ...identity, vendorKey: 'missing' } })).rejects.toThrow()
     expect(assertTrustedSender).toHaveBeenCalledWith(event)
     expect(mocks.deconstruct).not.toHaveBeenCalled()
   } finally { leave(); world.cleanup() }
