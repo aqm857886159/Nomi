@@ -525,7 +525,7 @@ describe('add_shots 回执首行写实际落成状态（复用 effectiveModePara
       ] },
     })
     const text = outcome.text ?? ''
-    for (const fact of ['shotId=s3', 'nodeId=n3', 'Harbor', 'Changed to fit: s3 durationSec 6 -> 5', 'Not used: seed', 'Tell the user in one sentence.', 'will not be sent']) expect(text).toContain(fact)
+    for (const fact of ['shotId=s3', '[Harbor](nomi:canvas/n3)', 'Changed to fit: s3 durationSec 6 -> 5', 'Not used: seed', 'Tell the user in one sentence.', 'will not be sent']) expect(text).toContain(fact)
     expect(text.split('\n')[0]).not.toContain('operationId=op-saved')
     expect(text).toContain('Tool arguments (internal, not shown in UI): operationId=op-saved')
     expect(text).not.toContain('Choose Generate again')

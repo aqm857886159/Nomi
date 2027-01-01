@@ -1,12 +1,61 @@
 import { describe, expect, it } from 'vitest'
 import { laneToolMetaOf } from './laneContracts'
-import type { LaneSnapshot } from './laneSnapshotTypes'
-import { isContextOverflow, isRetryableAssistantError, type AssistantMessage } from '@earendil-works/pi-ai'
+import type { LaneMessageEntry, LaneSnapshot } from './laneSnapshotTypes'
+import { isContextOverflow, isRetryableAssistantError, type AssistantMessage, type JsonValue } from '@earendil-works/pi-ai'
 import { projectLaneSnapshot, trimLaneProjectionForIpc, type LaneModelFacts } from './laneProjection'
 import { LANE_VENDOR_FAILURE_DIAGNOSTIC } from './laneAssistantFault'
 
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
+
+describe('assistant links to drafted cards', () => {
+  const facts: LaneModelFacts = { pricing: 'unpriced', supportedThinkingLevels: ['off'] }
+  const cards = ['anchor-1', 'anchor-2', 'shot-1', 'shot-2', 'shot-3', 'shot-4']
+    .map((shotId, index) => ({ shotId, nodeId: 'canvas-' + index }))
+  const links = (key: 'shotId' | 'nodeId') => cards.map(card => '[card](nomi:canvas/' + card[key] + ')').join(' ')
+  const receipt = (nodes: typeof cards) => ({ canvasLanding: { state: 'placed', nodes, shotCount: nodes.length } })
+  const result = (details: JsonValue, toolName = 'add_shots', isError = false): LaneMessageEntry['message'] => ({
+    role: 'toolResult', toolCallId: toolName, toolName, isError, content: [], details, timestamp: 1,
+  })
+  const reply = (text: string): AssistantMessage => ({
+    role: 'assistant', api: 'openai-completions', provider: 'fixture', model: 'fixture', usage,
+    content: [{ type: 'text', text }], stopReason: 'stop', timestamp: 1,
+  })
+  const lane = (...messages: LaneMessageEntry['message'][]): LaneSnapshot => ({
+    lane: 'main', tipId: 'tip', operation: null, queues: [], faulted: false,
+    configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
+    stats: { messageCount: messages.length, usage },
+    transcript: messages.map((message, seq) => ({ type: 'message', id: String(seq), parentId: null, seq, timestamp: seq, message })),
+  })
+
+  it('uses the same six confirmed nodes for a streaming reply and replay, independent of receipt order', () => {
+    const tools = [result(receipt(cards.slice(0, 2)), 'add_anchors'), result(receipt([...cards].reverse()))]
+    const answer = reply(links('shotId'))
+    const live = lane(...tools)
+    const streaming = { ...live, operation: { runningTools: [], streamingMessage: answer } }
+    for (const snapshot of [streaming, lane(...tools, answer)]) {
+      const view = trimLaneProjectionForIpc(projectLaneSnapshot(snapshot, facts))
+      expect(view.parts.at(-1)).toMatchObject({ kind: 'assistant-text', text: links('nodeId') })
+    }
+    expect(answer.content[0]).toMatchObject({ text: links('shotId') })
+  })
+
+  it('keeps ambiguous, unconfirmed and other-turn links untouched, even when draft names repeat', () => {
+    const id = '[one](nomi:canvas/shot-1)'
+    const other = '[two](nomi:canvas/shot-2)'
+    const direct = '[card](nomi:canvas/canvas-2) [cut](nomi:clip/shot-2)'
+    const view = projectLaneSnapshot(lane(
+      result({ revised: [receipt(cards.slice(2, 4)), receipt([{ shotId: 'shot-1', nodeId: 'elsewhere' }])] }, 'update_shots'),
+      result(receipt(cards), 'add_anchors', true),
+      reply([id, other, direct, '[unknown](nomi:canvas/shot-3)'].join(' ')),
+      { role: 'user', content: other, timestamp: 2 }, reply(other),
+    ), facts)
+    expect(view.parts.slice(-3)).toMatchObject([
+      { kind: 'assistant-text', text: id + ' [two](nomi:canvas/canvas-3) ' + direct + ' [unknown](nomi:canvas/shot-3)' },
+      { kind: 'user', text: other }, { kind: 'assistant-text', text: other },
+    ])
+  })
+})
 
 describe('lane provider failure visibility', () => {
   it('retains a settled provider error even when the assistant produced no content', () => {
