@@ -148,10 +148,10 @@ test('built Japanese static pages have reciprocal language switches, sitemap ent
   const models = pages.get('marketing/ja/models.html')
   const cards = (html) => tagAttributes(html, 'a').filter((a) => /^(?:media-)?card$/.test(a.class ?? '')).map((a) => a.href)
   assert.deepEqual(cards(models), cards(pages.get('marketing/en/models.html')), 'same published models and destinations')
-  const summaries = [...models.matchAll(/<p class="card-text">([^<]+)<\/p>/g)]
-  assert.ok(summaries.length > 0)
-  assert.equal(summaries.length, cards(models).length)
-  for (const [, text] of summaries) assert.match(text, /[\p{Script=Hiragana}\p{Script=Katakana}]/u)
+  // 卡上没有一句话用途了，能不能看出是日文页看能力标签。
+  const chips = [...models.matchAll(/<ul class="chips">(.*?)<\/ul>/g)]
+  assert.equal(chips.length, cards(models).length)
+  assert.match(chips.map(([, list]) => list).join(''), /[\p{Script=Hiragana}\p{Script=Katakana}]/u)
   const index = JSON.parse(readRelative(repoRoot, 'marketing/pagefind/pagefind-entry.json'))
   assert.equal(index.languages.ja.page_count, 1, 'Starlight fallback articles must not enter Japanese search')
   assert.deepEqual(run(pages, builtSitemap()), [])
