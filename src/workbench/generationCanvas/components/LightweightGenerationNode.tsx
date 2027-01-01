@@ -80,7 +80,7 @@ export function LightweightGenerationNode({
         height: size.height,
       }}
     >
-      <NodeLabelRow reserveTimelineHandle={hovered && offersTimelineHandle}>
+      <NodeLabelRow reserveTimelineHandle={hovered && offersTimelineHandle} result={node.result}>
         <NodeShotLabel node={node} canvas>
           <span className="min-w-0 flex-1 truncate font-normal text-nomi-ink-60">{node.title || t('generationCommon.lightweightNode.untitled')}</span>
         </NodeShotLabel>
