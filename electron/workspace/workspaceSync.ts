@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { writeJsonBytesAtomicAsync } from "../jsonFile";
-import { normalizeWorkspaceProjectRecord, workspaceProjectRecordSchema } from "./workspaceTypes";
+import { isValidMainManifest, normalizeWorkspaceProjectRecord, workspaceProjectRecordSchema } from "./workspaceTypes";
 import fsp from "node:fs/promises";
 import pLimit from "p-limit";
 import path from "node:path";
@@ -52,36 +52,44 @@ export async function inspectWorkspaceSync(
   registration?: Omit<WorkspaceSyncBaseline, "rootPath"> | (() => WorkspaceSyncBaseline | null),
 ): Promise<WorkspaceSyncInspection> {
   // 路径解析（含「真实路径仍在项目根内」）一律走 resolveWorkspaceReadFile；越界当「读不到」，不是「可读」。
-  const resolveOrNull = (file: "manifest" | "backup"): Promise<string | null> => resolveWorkspaceReadFile(rootPath, file).catch(() => null);
-  const [manifestPath, backupPath] = await Promise.all([resolveOrNull("manifest"), resolveOrNull("backup")]);
-  const manifestExists = manifestPath !== null;
+  const [manifestPath, backupPath] = await Promise.all([
+    resolveWorkspaceReadFile(rootPath, "manifest").catch(() => undefined),
+    resolveWorkspaceReadFile(rootPath, "backup").catch(() => null),
+  ]);
+  const manifestExists = typeof manifestPath === "string";
   const backupExists = backupPath !== null;
-  const withoutManifest = (status: WorkspaceSyncInspection["status"]): WorkspaceSyncInspection => ({
-    status,
-    manifestExists,
+  const withoutManifest = (problem: NonNullable<WorkspaceSyncInspection["manifestProblem"]> | null): WorkspaceSyncInspection => ({
+    ...(problem ? { status: "corrupt-manifest", manifestProblem: problem } : { status: "ready" }),
+    manifestExists: manifestExists && problem !== "main-missing",
     backupExists,
     referencedAssetCount: 0,
     missingAssetCount: 0,
     observedRevision: null,
     contentHash: null,
   });
+  if (manifestPath === undefined) return withoutManifest("main-unreadable");
   if (manifestPath === null) {
     const legacy = !backupExists && !registration && await readLegacyProjectSnapshot(rootPath, projectId);
-    return withoutManifest(legacy ? "ready" : "corrupt-manifest");
+    return withoutManifest(legacy ? null : "main-missing");
   }
 
   let bytes: Buffer;
   let manifest: string;
-  let observedRevision: number;
   let raw: Record<string, unknown>;
   try {
     bytes = await fsp.readFile(manifestPath);
+  } catch (error) {
+    return withoutManifest((error as NodeJS.ErrnoException).code === "ENOENT" ? "main-missing" : "main-unreadable");
+  }
+  try {
     manifest = bytes.toString("utf8");
     raw = JSON.parse(manifest);
-    observedRevision = typeof raw.revision === "number" ? raw.revision : 0;
   } catch {
-    return withoutManifest("corrupt-manifest");
+    return withoutManifest("main-damaged");
   }
+  // 与「选文件夹」共用正本判据。能解析的残缺文件也不能成为新的同步基线。
+  if (!isValidMainManifest(raw)) return withoutManifest("main-damaged");
+  const observedRevision = raw.revision ?? 0;
 
   // 复读按刚拿到的字节核对。等素材时下一次保存可能已经确认，不能拿它判这份清单。
   // undefined 是初查无登记，null 是复读仍无依据，后者不能自动放行。

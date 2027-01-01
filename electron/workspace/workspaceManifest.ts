@@ -3,6 +3,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 
+import type { MainManifestProblem } from "../shared/workspaceSyncContracts";
 import { extensionFromMime, localAssetUrl } from "../assets/assetPaths";
 import { parseDataUrl } from "../assets/assetBytes";
 import { imageOwner, type PreparedImages, type WorkspaceImageWrite } from "./workspaceEmbeddedImages";
@@ -213,7 +214,7 @@ function sameCompleteIdentity(
   return left.immutableProjectUuid === right.immutableProjectUuid && left.projectGeneration === right.projectGeneration;
 }
 
-export type WorkspaceManifestProblem = "main-missing" | "main-damaged" | "backup-damaged" | "backup-differs";
+export type WorkspaceManifestProblem = MainManifestProblem | "backup-damaged" | "backup-differs";
 type ManifestPair = { problem: WorkspaceManifestProblem; identity?: never; identityConflict?: true }
   | { problem: null; identity: Exclude<ManifestIdentity, { state: "partial" }> };
 

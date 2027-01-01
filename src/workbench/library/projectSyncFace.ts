@@ -63,12 +63,22 @@ export function syncFaceOf(
         hint: t('library.syncDetailsMissingHint', { count: inspection.missingAssetCount }),
         tone: 'warn', Icon: IconInfoCircle,
       }
-    default:
-      // conflict / corrupt-manifest：都是「这份项目文件此刻读不下去」，说法一样。
+    case 'corrupt-manifest':
+    case 'conflict': {
+      const problem = inspection.manifestProblem
+      if (problem === 'main-missing' || problem === 'main-damaged') {
+        const missing = problem === 'main-missing'
+        const title = missing ? t('library.syncMainMissing') : t('library.syncMainDamaged')
+        const hint = inspection.backupExists
+          ? t('library.syncTryBackup')
+          : missing ? t('library.syncPutBack') : t('library.syncReplaceDamaged')
+        return { badge: t('library.syncBadgeCorrupt'), full: title, title, hint, tone: 'danger', Icon: IconAlertTriangle }
+      }
       return {
         badge: t('library.syncBadgeCorrupt'), full: t('library.syncCorrupt'),
         title: t('library.syncDetailsCorrupt'), hint: t('library.syncDetailsCorruptHint'),
         tone: 'danger', Icon: IconAlertTriangle,
       }
+    }
   }
 }

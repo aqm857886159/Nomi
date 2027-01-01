@@ -12,7 +12,7 @@ import { projectLocationRejectedError } from "../shared/contracts/projectLocatio
 import { desktopT } from "../i18n";
 import { getSettingsRoot } from "../settings/settingsRoot";
 import { listRegisteredWorkspaceRoots } from "./workspaceRegistry";
-import { inspectProjectsSyncBatch } from "./workspaceSyncIpc";
+import { adoptConfirmedFolder, inspectProjectsSyncBatch } from "./workspaceSyncIpc";
 import { canvasReadSurfaceRuntime } from "../capabilityCore/canvasReadSurfaceRuntime";
 
 export type WorkspaceFolderSelection =
@@ -236,7 +236,11 @@ export async function openWorkspaceFolder(payload: WorkspaceOpenFolderPayload, d
       if (!await registration.confirm(choice.item)) return { canceled: true };
       if (!isSafe() || !assessWorkspaceFolderSafety(rootPath, { homedir: deps.homedir }).ok) return reject("changed");
       const result = await choice.commit({ confirmed: true, isSafe });
-      if (result.status === "committed") return { registeredOnly: true };
+      if (result.status === "committed") {
+        // 位置已登记；同步检查不可用时保留原有凭据，点卡仍会核对实盘。
+        await adoptConfirmedFolder(choice.item).catch(() => undefined);
+        return { registeredOnly: true };
+      }
       return reject(result.status === "backup-failed" ? "failed" : result.status);
     }
     const expectsManifest = choice.status === "existing" && !choice.proof.legacy;
@@ -411,7 +415,7 @@ function describeLocation(item: RecoveryItem): string {
   const state = item.state === "blocked" ? "blockedItem" : item.state;
   const label = [recoveryText(state), recoveryText(source), plain(item.name)].filter(Boolean).join(" · ");
   const before = item.previousRoot && item.previousRoot !== item.rootPath ? [plain(item.previousRoot) + " →"] : [];
-  return [label, ...before, plain(item.rootPath), ...(item.differs ? ["", recoveryText("differs")] : [])].join("\n");
+  return [label, ...before, plain(item.rootPath), ...(item.changedVersion ? ["", recoveryText("differs")] : [])].join("\n");
 }
 
 // 只接受主目录同卷的普通本地目录。拒绝 UNC、已知云盘和中途改道；归档目标的排他创建归位置主人。

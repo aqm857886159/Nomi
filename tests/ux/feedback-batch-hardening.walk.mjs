@@ -110,10 +110,11 @@ fs.writeFileSync(projectFile, `${JSON.stringify(project, null, 2)}\n`)
     const syncDialog = win.getByRole('dialog', { name: uiText('zh-CN', 'library.syncDetailsExternal'), exact: true })
     await syncDialog.getByRole('button', { name: uiText('zh-CN', 'library.syncRecheck'), exact: true }).click()
     await expect(syncDialog).toBeHidden()
+  } else {
+    await expect(syncBadge).toHaveAttribute('data-sync-status', 'ready')
+    await continueProject(win).click()
   }
-  await expect(syncBadge).toHaveAttribute('data-sync-status', 'ready')
-  await continueProject(win).click()
-  await win.waitForTimeout(2200)
+  await expect(win.locator('[data-shell-project-menu]')).toBeVisible()
   await switchWorkspace(win, 'generation', '切到生成区')
   await win.waitForTimeout(1100)
 
@@ -207,6 +208,8 @@ fs.writeFileSync(projectFile, `${JSON.stringify(project, null, 2)}\n`)
   await win.keyboard.press('Escape')
   await win.waitForTimeout(350)
   await shot(win, '09-light-assets-and-type.png')
+  await leaveProjectIfOpen(win)
+  await expect(syncBadge).toHaveAttribute('data-sync-status', 'ready')
   await app.close()
 }
 

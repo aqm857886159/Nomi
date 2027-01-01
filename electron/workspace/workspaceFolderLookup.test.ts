@@ -123,6 +123,13 @@ describe("存 2：坏项目、未登记老项目与缺失目录的目录定位",
     const inspection = await syncInspect(event, { projectId: created.id, adopt: true });
     expect(inspection).toMatchObject({ status: "corrupt-manifest", manifestExists: true });
     expect(fingerprintTree(rootPath)).toEqual(before);
+
+    // 清单和备份都不在，也要把仍在的目录交给打开流程诊断。
+    fs.unlinkSync(path.join(rootPath, ".nomi", "project.json"));
+    fs.unlinkSync(path.join(rootPath, ".nomi", "project.backup.json"));
+    await expect(syncInspect(event, { projectId: created.id, adopt: false })).resolves.toMatchObject({
+      status: "corrupt-manifest", manifestProblem: "main-missing", backupExists: false,
+    });
   });
 
   it("没登记的老项目（根目录只有旧 project.json）：列文件、定位文件、打开目录、读设置与删素材都能用，只读操作不改一字节", async () => {

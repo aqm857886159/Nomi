@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -9,6 +8,7 @@ import { legacyProjectFile, readLegacyProjectSnapshot } from "./legacyProjectSna
 import { inspectManifestPair, readWorkspaceManifestSnapshotAsync, type WorkspaceManifestProblem } from "./workspaceManifest";
 import { resolveWorkspaceReadFile } from "./workspacePaths";
 import type { WorkspaceProjectRecordV2 } from "./workspaceTypes";
+import { workspaceFingerprint } from "./workspaceSync";
 import { nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
 import { verifiedWorkspaceSnapshot } from "./workspaceRegistryOrigins";
 import { registeredLocationPath } from "./workspaceRegistryFile";
@@ -19,8 +19,8 @@ export type RecoveryItem = {
   id: string; name: string; rootPath: string; previousRoot?: string;
   source: "native" | "folder" | "unknown";
   state: "add" | "keep" | "missing" | "blocked";
-  /** 这台电脑上次打开过它，所选这份的内容不是那时的样子。 */
-  differs?: true;
+  /** 只在加入时向用户指出差异。保留这次比较的两端，确认不能延伸到后来换进来的版本。 */
+  changedVersion?: { previous: { revision: number; contentHash: string }; selectedHash: string };
 };
 export type RecoveryResult = { status: "committed"; ids: string[] } |
   { status: "changed" | "unavailable" | "backup-failed" | "unverified" | "blocked" };
@@ -105,7 +105,7 @@ async function identifyManifest(root: string): Promise<{ owner: ManifestOwner | 
       const target = await resolveWorkspaceReadFile(root, file);
       if (!target) return null;
       const bytes = await retryOnSharingViolationAsync(() => fsp.readFile(target));
-      seen.contentHash = crypto.createHash("sha256").update(bytes).digest("hex");
+      seen.contentHash = workspaceFingerprint(bytes);
       seen.raw = JSON.parse(bytes.toString("utf8"));
     } catch {
       // 读不出就是认不出，不用另报：留空交回去，problem 会说清是哪个文件缺了、坏了。
@@ -153,7 +153,7 @@ export async function restoredWorkspaceSnapshot(settingsRoot: string, id: string
 
 /**
  * 只有用户亲手选回时才允许变更位置。库里还登记着的，原址父目录也读不到时不能把断开的盘当作已迁走，内容也得是确认过的那份。
- * 他已经把那一条移出库的，旧位置不再代表这个工程：只把凭据接到新位置，记着的内容指纹不动，和上次不同时打开会照常提示。
+ * 他已经把那一条移出库的，旧位置不再代表这个工程。这里仅迁移位置凭据，内容确认由「仅加入」在登记成功后交给同步检查。
  */
 async function relocation(snapshot: Snapshot, settingsRoot: string, id: string, rootPath: string) {
   const prior = (await nativeOrigins(settingsRoot)).confirmed(id);
@@ -367,7 +367,9 @@ export async function prepareWorkspaceRegistration(input: RecoveryDeps, selected
       const item: RecoveryItem = { id, name: owner.name, rootPath: selected, source, state: "add",
         // 只有库里还登记着的才是换位置；移出过的已经没有那一行，算加一个。
         ...(move && registered ? { previousRoot: registered.rootPath } : {}),
-        ...(prior && prior.contentHash !== chosen.contentHash ? { differs: true } : {}) };
+        ...(prior && chosen.contentHash && prior.contentHash !== chosen.contentHash ? { changedVersion: {
+          previous: { revision: prior.revision, contentHash: prior.contentHash }, selectedHash: chosen.contentHash,
+        } } : {}) };
       let used = false;
       return { status: "candidate", item, ...(moving ? { relocation: move } : {}), async commit(options) {
         if (used || options?.confirmed !== true || typeof options.isSafe !== "function") return blocked();

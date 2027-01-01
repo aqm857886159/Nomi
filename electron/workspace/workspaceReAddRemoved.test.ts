@@ -32,7 +32,7 @@ const { openAndCommit } = await import("../capabilityCore/canvasReadSurfaceTestS
 const { createRunObservationDrivers } = await import("../capabilityCore/appIntegrationRunObservation");
 const { newapiTransportFor } = await import("../catalog/newapiTransport");
 const { resetLegacyDiscoveryGuard } = await import("./legacyProjectMigration");
-const { createWorkspacePicker } = await import("./workspaceIpc");
+const { createWorkspacePicker, openWorkspaceFolder } = await import("./workspaceIpc");
 const { withWorkspaceManifestStagedTransaction } = await import("./workspaceManifestTransaction");
 const { workspaceProjectBackupFile, workspaceProjectFile } = await import("./workspacePaths");
 const { listRecentWorkspaces } = await import("./workspaceRegistry");
@@ -126,9 +126,54 @@ describe("移出项目库以后，选新位置的那一份", () => {
     expect(fingerprint(now), "加进来不改所选文件夹").toEqual(chosen);
     if (stays) expect(fingerprint(was), "老文件夹里除了移出时留的记号，一个字节不动").toMatchObject(stays);
 
+    if (!old) {
+      const click = await inspectProjectsSyncBatch(deps.settingsRoot, [id], { rootPathOf: () => now, readOnly: true, libraryView: true });
+      expect(click[id]?.status, "只认加入时确认的那一份，点卡即开").toBe("ready");
+      expect((await readProjectAsync(id))?.payload).toEqual({ cut: 2 });
+      const raw = JSON.parse(fs.readFileSync(workspaceProjectFile(now), "utf8"));
+      await withWorkspaceManifestStagedTransaction(now, tx => { tx.replaceJson(tx.manifestPath, { ...raw, payload: { cut: 3 } }); });
+    }
     const sync = await inspectProjectsSyncBatch(deps.settingsRoot, [id], { rootPathOf: () => now });
     expect(sync[id]?.status).toBe(old ? "ready" : "external-change");
     expect((await readProjectAsync(id))?.payload).toEqual(JSON.parse(fs.readFileSync(workspaceProjectFile(now), "utf8")).payload);
+  });
+
+  it.each(["登记落盘后正文又变了", "另有两份冲突副本"])("%s：不能代替用户确认", async scene => {
+    const was = path.join(base, "drive", "film");
+    const now = path.join(base, "new-drive", "film");
+    const { id } = await create(was);
+    fs.mkdirSync(path.dirname(now));
+    fs.renameSync(was, now);
+    await deleteProject(id, "unbind");
+    const raw = JSON.parse(fs.readFileSync(workspaceProjectFile(now), "utf8"));
+    const version = (cut: number) => ({ ...raw, payload: { cut } });
+    const change = (cut: number) => withWorkspaceManifestStagedTransaction(now, tx => { tx.replaceJson(tx.manifestPath, version(cut)); });
+    await change(2);
+    const copies = scene === "另有两份冲突副本" ? [3, 4] : [];
+    const side = (cut: number) => path.join(path.dirname(workspaceProjectFile(now)), `project-${cut}.json`);
+    for (const cut of copies) fs.writeFileSync(side(cut), JSON.stringify(version(cut)));
+    const choice = await prepareWorkspaceRegistration(deps, now);
+    if (choice.status !== "candidate") throw new Error(choice.status);
+    const result = await openWorkspaceFolder({ rootPath: now, initialize: false }, {
+      createProject: () => { throw new Error("不该新建"); },
+      registration: {
+        prepare: async () => ({ ...choice, commit: async options => {
+          const added = await choice.commit(options);
+          if (scene === "登记落盘后正文又变了") await change(3);
+          return added;
+        } }),
+        isSafe: () => true, confirm: async () => true,
+      },
+    });
+    expect(result).toEqual({ registeredOnly: true });
+    const click = async () => (await inspectProjectsSyncBatch(deps.settingsRoot, [id], { rootPathOf: () => now, readOnly: true, libraryView: true }))[id];
+    const blocked = await click();
+    expect(blocked?.status).toBe("external-change");
+    if (copies.length) expect(blocked?.syncConflictIds).toHaveLength(2);
+    await deleteProject(id, "unbind");
+    for (const cut of copies) fs.unlinkSync(side(cut));
+    expect((await pick(now)).result).toEqual({ registeredOnly: true });
+    expect((await click())?.status, "重新确认这一份后才放行").toBe("ready");
   });
 
   it.each(["移出时老文件夹在原处", "移出时盘没接上、后来又接回来"])("%s：库里只有他选的那一份，下次启动也不把老的加回来", async scene => {

@@ -1,12 +1,11 @@
 import React from 'react'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { LocalProjectSummary } from './localProjectStore'
-import { syncCopyProjectId } from '../project/workspaceConflictCopies'
+import { savedCopyIds, syncCopyProjectId } from '../project/workspaceConflictCopies'
 import { librarySyncInspect } from './projectSyncInspectStore'
 
 /** 原件和副本共用一次打开意图。打开副本不构成对原件新版本的确认。 */
 export function useProjectSyncActions(
-  projects: readonly LocalProjectSummary[],
   onOpenProject: (id: string) => void,
   setOpenSyncProjectId: React.Dispatch<React.SetStateAction<string | null>>,
 ) {
@@ -15,21 +14,25 @@ export function useProjectSyncActions(
   const [syncRecheckFailedId, setSyncRecheckFailedId] = React.useState<string | null>(null)
   const openAttempt = React.useRef(0)
 
-  const recheckSync = React.useCallback(async (projectId: string): Promise<void> => {
+  const recheckSync = React.useCallback(async (project: LocalProjectSummary): Promise<void> => {
     const api = getDesktopBridge()?.workspace?.syncInspect
     if (!api) return
     const attempt = ++openAttempt.current
     setSyncRecheckFailedId(null)
+    let inspection
     try {
-      const inspection = await api({ projectId, adopt: true })
-      if (attempt !== openAttempt.current) return
-      librarySyncInspect.set(projects.find((project) => project.id === projectId) ?? { id: projectId }, inspection)
-      if (inspection.status === 'ready') setOpenSyncProjectId(current => current === projectId ? null : current)
+      inspection = await api({ projectId: project.id, adopt: true })
     } catch {
-      // 用户点的「重新检查」——不能静默：弹层原样不动会被读成「检查跑完了，还是坏的」。
-      if (attempt === openAttempt.current) setSyncRecheckFailedId(projectId)
+      if (attempt === openAttempt.current) setSyncRecheckFailedId(project.id)
+      return
     }
-  }, [projects, setOpenSyncProjectId])
+    if (attempt !== openAttempt.current) return
+    librarySyncInspect.set(project, inspection)
+    // 缺素材仍能编辑。清单读不了或还有副本要选时，保留浮层交给用户处理。
+    if ((inspection.status !== 'ready' && inspection.status !== 'missing-assets') || savedCopyIds(inspection).length) return
+    setOpenSyncProjectId(null)
+    onOpenProject(project.id)
+  }, [onOpenProject, setOpenSyncProjectId])
 
   const openConflict = getDesktopBridge()?.workspace?.syncOpenConflict && (async (project: LocalProjectSummary, conflictId: string): Promise<void> => {
     const attempt = ++openAttempt.current
