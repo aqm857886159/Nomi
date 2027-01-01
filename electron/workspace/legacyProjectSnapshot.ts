@@ -68,15 +68,16 @@ export function legacyDraftInstance(rootPath: string): string | undefined {
   return crypto.createHash("sha256").update([root.dev, root.ino, root.birthtimeNs, workspaceFileStamp(draft)].join(":")).digest("hex");
 }
 
-/** 列卡和查同步共用的只读快照。不取锁、不迁入内嵌素材，也不给旧稿登记新版清单的指纹。 */
-export async function readLegacyProjectSnapshot(rootPath: string, projectId: string) {
+/** 选文件夹、列卡和查同步共用的只读快照。未登记的外部目录须认出旧稿格式，不能给缺编号的文件编一个。 */
+export async function readLegacyProjectSnapshot(rootPath: string, projectId?: string) {
   try {
     const instance = legacyDraftInstance(rootPath);
     if (!instance) return null;
     const bytes = await fs.promises.readFile(legacyProjectFile(rootPath));
     const raw: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
-    if (!raw || typeof raw !== "object" || Array.isArray(raw) || !("id" in raw) || raw.id !== projectId
-      || legacyDraftInstance(rootPath) !== instance) return null;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || !("id" in raw) || typeof raw.id !== "string"
+      || !raw.id || raw.id.trim() !== raw.id || legacyDraftInstance(rootPath) !== instance) return null;
+    if (projectId === undefined ? !("version" in raw && raw.version === 1 && "payload" in raw) : raw.id !== projectId) return null;
     const { payload: _payload, ...summary } = toWorkspaceRecord(rootPath, raw);
     return { ...summary, nativeDirectoryInstance: instance };
   } catch {

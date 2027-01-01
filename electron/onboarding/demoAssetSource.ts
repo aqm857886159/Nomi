@@ -21,11 +21,25 @@ export function resolveOnboardingDemoAssetSourceDir(): string {
   return resolveSourceDir ? resolveSourceDir() : path.resolve(__dirname, "../../resources/onboarding-demo");
 }
 
-/** 只认清单里的文件名（不接受任意路径拼进来）；读不到返回 null。 */
-export function readOnboardingDemoAssetBytes(fileName: string): Buffer | null {
-  if (!resolveSourceDir || !DEMO_ASSET_FILE_NAMES.has(fileName)) return null;
+/** 只认清单里的文件名，不接受任意路径拼进来。 */
+function demoAssetPath(fileName: string): string | null {
+  return resolveSourceDir && DEMO_ASSET_FILE_NAMES.has(fileName) ? path.join(resolveSourceDir(), fileName) : null;
+}
+
+/** 列卡不占用项目写锁，也不在主线程同步读图片。 */
+export async function readOnboardingDemoPreview(fileName: string): Promise<string | null> {
   try {
-    return fs.readFileSync(path.join(resolveSourceDir(), fileName));
+    const file = demoAssetPath(fileName);
+    return file ? `data:image/jpeg;base64,${await fs.promises.readFile(file, "base64")}` : null;
+  } catch {
+    return null;
+  }
+}
+
+export function readOnboardingDemoAssetBytes(fileName: string): Buffer | null {
+  try {
+    const file = demoAssetPath(fileName);
+    return file ? fs.readFileSync(file) : null;
   } catch {
     return null;
   }

@@ -526,7 +526,7 @@
   },
   "electron/workspace/workspaceRepository.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 8
+      "count": 5
     }
   },
   "evals/director/judge/preregister.ts": {

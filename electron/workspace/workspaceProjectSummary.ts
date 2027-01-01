@@ -1,11 +1,12 @@
 import { projectCardCover, type ProjectCardCover } from "../shared/canvas/projectCoverDerive";
+import { classifyBuildArtifactUrl } from "../shared/buildArtifactUrl";
+import { readOnboardingDemoPreview } from "../onboarding/demoAssetSource";
 import { withShotDialogueInPrompt } from "../shared/canvas/shotDialogueInPrompt";
 import { logWarn } from "../logging/logger";
 import { coverWithoutDamage, repairCanvasLogDamage } from "./canvasLogDamageRepair";
 import { hasEverHadManifest, readLegacyProjectSnapshot } from "./legacyProjectSnapshot";
 import { migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
 import { isWorkspaceBoundaryError, readWorkspaceManifestAsync, readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
-import { WorkspaceManifestLockBusyError } from "./workspaceManifestLock";
 import { canMigrateWorkspaceMedia, hasWorkspaceReadTarget, nativeDirectoryInstanceAsync, WorkspaceFolderChangedError } from "./workspaceSyncBaseline";
 import { findRegisteredWorkspaceRootAsync } from "./workspaceRegistry";
 import { workspaceNomiDirAsync } from "./workspacePaths";
@@ -24,7 +25,7 @@ export const openedRecord = (manifest: WorkspaceProjectRecordV2, rootPath: strin
 
 async function readManifestOrMigrateLegacyAsync(
   rootPath: string, registered: { settingsRoot: string; projectId: string; instance?: string },
-): Promise<WorkspaceProjectRecordV2 | null> {
+): Promise<WorkspaceReadRecord | null> {
   const manifest = (await readWorkspaceManifestSnapshotAsync(rootPath))
     ?? await readRegisteredManifestFallback(rootPath, registered.settingsRoot, registered.projectId, registered.instance);
   return manifest ?? migrateLegacyProjectFolderAsync(rootPath);
@@ -55,6 +56,7 @@ export async function readWorkspaceProjectAsync(
   if (!manifest || manifest.id !== projectId) {
     return null;
   }
+  instance ??= manifest.nativeDirectoryInstance;
   const record = openedRecord(manifest, rootPath, phase);
   return openedInDirectory(record, instance, instance && await nativeDirectoryInstanceAsync(rootPath));
 }
@@ -101,7 +103,7 @@ function withoutPayload(
 }
 
 /** 仅快照不能直接使用时走这里。外来稿保持只读，媒体迁移只跟随本机已经确认的原始字节。 */
-export async function readRegisteredManifestFallback(
+async function readRegisteredManifestFallback(
   rootPath: string, settingsRoot: string, projectId: string, instance?: string,
 ) {
   const accepts = await canMigrateWorkspaceMedia(settingsRoot, projectId, rootPath);
@@ -115,6 +117,13 @@ export async function readRegisteredManifestFallback(
       }
     },
   });
+}
+
+/** 老示例的封面直接用随包原图，只有真正打开时才把图片拷进项目。 */
+async function previewImage(url: string): Promise<string> {
+  const artifact = classifyBuildArtifactUrl(url);
+  if (artifact?.kind !== "onboarding-demo") return url;
+  return await readOnboardingDemoPreview(artifact.fileName) ?? url;
 }
 
 export async function readWorkspaceProjectSummary(
@@ -140,7 +149,7 @@ export async function readWorkspaceProjectSummary(
       source,
     );
   // 每一项的读取错误只落在这一张卡上，绝不让一项拖垮整页（V-plibrary N2）：
-  // 别的写者正锁着清单 = 暂时的，退回普通登记卡、下次刷新就好；其余读不出来 = 置灰卡，说清原因。
+  // 只取快照，刷新列表不拿项目写锁，也不触发打开时的迁移。
   let manifest: WorkspaceProjectRecordV2 | null;
   let instance: string | undefined;
   try {
@@ -154,15 +163,12 @@ export async function readWorkspaceProjectSummary(
     }
     // 列库时已验证过的目录实例只在这次读取中复用，绝不落进位置表。
     instance = entry.verifiedInstance ?? await nativeDirectoryInstanceAsync(entry.rootPath);
-    manifest = await readWorkspaceManifestSnapshotAsync(entry.rootPath);
-    // 加锁读取会创建 .nomi。没有新版清单的目录在这里止步，哪怕旧稿已损坏。
+    manifest = await readWorkspaceManifestSnapshotAsync(entry.rootPath, "library");
     if (!manifest && !hasEverHadManifest(entry.rootPath)) {
       const draft = await readLegacyProjectSnapshot(entry.rootPath, entry.id);
       return draft ? { ...draft, rootPath: entry.rootPath, missing: false, source } : registryCard(false);
     }
-    manifest ??= await readRegisteredManifestFallback(entry.rootPath, settingsRoot, entry.id, instance);
   } catch (error) {
-    if (error instanceof WorkspaceManifestLockBusyError) return registryCard(false);
     const unreadableReason: WorkspaceProjectUnreadableReason = isWorkspaceBoundaryError(error) ? "outside-workspace" : "unreadable";
     logWarn("workspace", "list-item-unreadable", { reason: unreadableReason }, error);
     return { ...registryCard(false), unreadableReason };
@@ -173,5 +179,7 @@ export async function readWorkspaceProjectSummary(
     if (instance !== await nativeDirectoryInstanceAsync(entry.rootPath)) return registryCard(true);
     summary.nativeDirectoryInstance = instance;
   }
-  return { ...summary, ...projectCardCover(manifest, coverWithoutDamage(manifest, entry.rootPath)) };
+  const cover = coverWithoutDamage(manifest, entry.rootPath);
+  const imageUrls = await Promise.all(cover.imageUrls.map(previewImage));
+  return { ...summary, ...projectCardCover(manifest, { ...cover, imageUrls }) };
 }

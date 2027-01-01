@@ -227,8 +227,7 @@ export const WORKSPACE_LIST_IO_CONCURRENCY = 6;
  * 列出全部已登记项目的摘要（项目库的唯一读面，**异步**：清单快照、文件夹在不在都走线程池，
  * 限并发读，列举期间主进程事件循环照常转——此前是同步一口气扫完，41 个项目约占主进程 340–480ms，
  * 保存 / 生成事件 / 别的 IPC 全在后面排队）。
- * 例外：快照读不出来（含内嵌 data URL 需要加锁瘦身、构建产物地址需要迁移）的那一个项目仍走加锁异步读，
- * 它是项目自己的一次性修复，不是每次列表的常态成本。
+ * 列卡只读快照。内嵌媒体和旧版示例图片留到打开项目时迁移。
  */
 export async function listWorkspaceProjects(deps: WorkspaceRepositoryDeps): Promise<WorkspaceProjectSummary[]> {
   backfillWorkspaceOrigins(deps.settingsRoot, deps.defaultProjectsRoot);
