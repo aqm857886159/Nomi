@@ -25,7 +25,7 @@ import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
 import type { ProjectAgentDraftRecoveryState } from './ai/projectAgentDraftRecovery'
 import { createWorkbenchDocumentSlice, type WorkbenchDocumentSlice } from './workbenchDocumentSlice'
 import { copyStoryboardPlan } from './creation/storyboard/exec/storyboardNodeBinding'
-import { attachPlanEditReferences, autoReferenceFromCanvas } from './creation/storyboard/exec/storyboardAutoReference'
+import { attachNewStoryboardImages, attachPlanEditReferences, autoReferenceFromCanvas } from './creation/storyboard/exec/storyboardAutoReference'
 import { useGenerationQueueStore } from './generationCanvas/runner/generationQueueStore'
 import {
   cloneBuiltinCategories,
@@ -37,6 +37,7 @@ import {
   type ProjectCategory,
 } from './project/projectCategories'
 import { useGenerationCanvasStore } from './generationCanvas/store/generationCanvasStore'
+import { registerCanvasInputSettlement } from './generationCanvas/store/canvasInputSettlement'
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY, type ProjectAgentApprovalPolicy } from '../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
 import type { SaidForHim } from './generationCanvas/nodes/shotTable/reshootRequest'
 import { createEditingPanelLayoutSlice, type EditingPanelLayoutSlice } from './preview/editingPanelLayoutSlice'
@@ -627,3 +628,4 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
 })))
 
 registerTimelineReconciler(useWorkbenchStore)
+registerCanvasInputSettlement(previous => attachNewStoryboardImages(previous.nodes, useWorkbenchStore.getState, useGenerationCanvasStore.getState))

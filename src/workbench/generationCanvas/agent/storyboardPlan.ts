@@ -1,4 +1,3 @@
-import { upgradeShotReferenceUrls } from '../../creation/storyboard/exec/storyboardAutoReference'
 import { resolveFrameModel } from '../../creation/storyboard/shotRow/shotRowModel'
 import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import type { ArchetypeMode } from '../../../../electron/shared/modelArchetypes/types'
@@ -14,6 +13,7 @@ import {
   buildAnchorSheetPrompt,
   compileShotOutbound,
   isVisualAnchor,
+  upgradeShotReferenceUrls,
 } from './storyboardPromptCompiler'
 import { landedSeconds, resolveFrameParams, resolveShotParams, shotModeControls, withDefaultStoryboardAspect } from './storyboardShotScope'
 import { storyboardProjectAspect } from './storyboardProfiles'

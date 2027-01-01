@@ -4744,6 +4744,10 @@
       "reason": "画布节点的状态仓"
     },
     {
+      "path": "src/workbench/generationCanvas/store/canvasInputSettlement.ts",
+      "reason": "画布输入提交稳定后才通知分镜等工作区派生写，保留撤销与恢复边界；组合层登记跨工作区处理方，两个状态仓不反向依赖。"
+    },
+    {
       "path": "src/workbench/generationCanvas/store/canvasVisibleArea.ts",
       "reason": "画布节点的状态仓"
     },

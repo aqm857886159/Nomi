@@ -16,14 +16,14 @@ import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFra
 import { resolveShotModeFromInputs } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import i18n from '../../../../i18n'
 import { assertKeyframeReferenceBindings, shotReferenceMetaPatch } from '../shotRow/shotReferenceSlots'
-import { buildAnchorSheetPrompt, compileShotOutbound, type CompileShotOutboundOptions, type CompileShotOutboundPart } from '../../../generationCanvas/agent/storyboardPromptCompiler'
+import { buildAnchorSheetPrompt, compileShotOutbound, upgradeCanvasReferenceImages, upgradePromptReferenceUrls, upgradeShotReferenceUrls, type CompileShotOutboundOptions, type CompileShotOutboundPart, type ShotOutbound } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { ANCHOR_META_KEYS } from '../../../../../electron/shared/canvas/anchorBible'
 import { storyboardComposerMeta } from '../shotRow/storyboardComposerModel'
 import { landedSeconds, resolveFrameParams, resolveKeyframeParams, resolveShotParams, shotModeControls } from '../../../generationCanvas/agent/storyboardShotScope'
 import { aspectRatioControlsOf, placeAspectRatio, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
-import { respectCanvasDismissals, upgradeCanvasReferenceImages, upgradePromptReferenceUrls, upgradeShotReferenceUrls } from './storyboardAutoReference'
+import { respectCanvasDismissals } from './storyboardAutoReference'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 import { FIRST_FRAME_EMPTY_KEY, hasLegacyReferenceKeys, listPlacementInputs, referenceListPatch, REFERENCE_LIST_KEY } from '../../../../../electron/shared/canvas/canvasReferenceList'
 
@@ -99,6 +99,34 @@ function shouldReplaceModel(meta: Record<string, unknown>, choice: PlanModelChoi
   return Boolean((modeId && current.modeId !== modeId) || (variantId && current.variantId !== variantId))
 }
 
+/** 投影参考格和画面顺序，已有卡的手动图片输入沿用画布自己的参考列表。 */
+function projectShotReferenceMetadata(
+  meta: Record<string, unknown>, plan: StoryboardPlan, node: GenerationCanvasNode,
+  isFramePart: boolean, compiled: ShotOutbound, onCanvas: readonly GenerationCanvasNode[],
+  mode: ArchetypeMode | null, outboundOptions?: ProjectionOptions,
+): void {
+  const referencePatch = shotReferenceMetaPatch(mode, compiled.referenceBindings, isFramePart, node.meta)
+  Object.assign(meta, referencePatch)
+  if (compiled.frameOrder) meta.storyboardFrameOrder = compiled.frameOrder
+  else delete meta.storyboardFrameOrder
+  // An already-landed shot owns its actual image list, including deliberate empty, reordered and restored uploads.
+  // Explicit plan reference writes and first materialization still use the compiled bindings.
+  const previousShot = outboundOptions?.previousShot
+  const prior = previousShot && compileShotOutbound(upgradeShotReferenceUrls(respectCanvasDismissals(plan, previousShot, node, onCanvas), onCanvas), 'shot', { ...outboundOptions, mode })
+  const priorPatch = prior && shotReferenceMetaPatch(mode, prior.referenceBindings, false, node.meta)
+  const unchangedPlanImages = priorPatch && JSON.stringify([
+    priorPatch[REFERENCE_LIST_KEY], priorPatch[FIRST_FRAME_EMPTY_KEY], prior?.frameOrder,
+  ]) === JSON.stringify([
+    referencePatch[REFERENCE_LIST_KEY], referencePatch[FIRST_FRAME_EMPTY_KEY], compiled.frameOrder,
+  ])
+  if (mode && !isFramePart && (outboundOptions?.preserveCanvasImages || unchangedPlanImages) && isStoryboardOriginal(node)
+    && (Array.isArray(node.meta?.[REFERENCE_LIST_KEY]) || hasLegacyReferenceKeys(node.meta))) {
+    const { list, firstFrameEmpty, parked } = listPlacementInputs(node.meta, mode)
+    Object.assign(meta, referenceListPatch(upgradeCanvasReferenceImages(list, parked, onCanvas), { firstFrameEmpty, preserveParkedFrom: node.meta, mode }))
+    if (node.meta && 'storyboardFrameOrder' in node.meta) meta.storyboardFrameOrder = node.meta.storyboardFrameOrder
+  }
+}
+
 /**
  * Shared projection for plan writes and generation; canvas overrides are never reset.
  * 方案写进节点只有这一个口：老方案里存着的小图地址在这里按 onCanvas 认回原图，调用方不用各自记得换。
@@ -153,28 +181,7 @@ export function projectShotNode(
   if (part === 'shot' && isImageShot) {
     meta.imageDurationSec = effectiveShotDurationSec(shot)
   }
-  if (mode !== undefined) {
-    const referencePatch = shotReferenceMetaPatch(mode, compiled.referenceBindings, isFramePart, node.meta)
-    Object.assign(meta, referencePatch)
-    if (compiled.frameOrder) meta.storyboardFrameOrder = compiled.frameOrder
-    else delete meta.storyboardFrameOrder
-    // An already-landed shot owns its actual image list, including deliberate empty, reordered and restored uploads.
-    // Explicit plan reference writes and first materialization still use the compiled bindings.
-    const previousShot = outboundOptions?.previousShot
-    const prior = previousShot && compileShotOutbound(upgradeShotReferenceUrls(respectCanvasDismissals(plan, previousShot, node, onCanvas), onCanvas), 'shot', { ...outboundOptions, mode })
-    const priorPatch = prior && shotReferenceMetaPatch(mode, prior.referenceBindings, false, node.meta)
-    const unchangedPlanImages = priorPatch && JSON.stringify([
-      priorPatch[REFERENCE_LIST_KEY], priorPatch[FIRST_FRAME_EMPTY_KEY], prior?.frameOrder,
-    ]) === JSON.stringify([
-      referencePatch[REFERENCE_LIST_KEY], referencePatch[FIRST_FRAME_EMPTY_KEY], compiled.frameOrder,
-    ])
-    if (mode && !isFramePart && (outboundOptions?.preserveCanvasImages || unchangedPlanImages) && isStoryboardOriginal(node)
-      && (Array.isArray(node.meta?.[REFERENCE_LIST_KEY]) || hasLegacyReferenceKeys(node.meta))) {
-      const { list, firstFrameEmpty, parked } = listPlacementInputs(node.meta, mode)
-      Object.assign(meta, referenceListPatch(upgradeCanvasReferenceImages(list, parked, onCanvas), { firstFrameEmpty, preserveParkedFrom: node.meta, mode }))
-      if (node.meta && 'storyboardFrameOrder' in node.meta) meta.storyboardFrameOrder = node.meta.storyboardFrameOrder
-    }
-  }
+  if (mode !== undefined) projectShotReferenceMetadata(meta, plan, node, isFramePart, compiled, onCanvas, mode, outboundOptions)
   for (const field of fields) {
     if (field === 'prompt') continue
     const value = nodeShotField(node, field)

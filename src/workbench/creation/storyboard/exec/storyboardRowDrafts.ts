@@ -1,5 +1,6 @@
 import { deriveStoryboardRowRuntimes, type AnchorCardRuntime, type StoryboardRowRuntime } from './storyboardRowStatus'
-import { referenceWaveFromCanvas, storyboardModelDefaults, upgradeShotReferenceUrls } from './storyboardAutoReference'
+import { referenceWaveFromCanvas, storyboardModelDefaults } from './storyboardAutoReference'
+import { upgradeShotReferenceUrls } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { projectAnchorNode, projectFrameForGeneration, projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFrame, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'

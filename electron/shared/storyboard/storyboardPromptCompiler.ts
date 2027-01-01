@@ -4,12 +4,14 @@ import { frameImagePlanFromSource, openingGeneratedFramePlan, shotFrameById, typ
 import { isOrderedKeyframeSlot, type ResolvedShotFrameDisplay } from './shotFrameResolver'
 import { placeShotInputs, type ShotInputPlacement } from './shotInputPlacement'
 import { visualAnchorKindOfPlan } from '../visualAnchorKind'
+import { resultUrl, type ResultSource } from '../canvas/canvasReferenceUrl'
+import { encodeMention, hasMentions, parsePromptSegments } from './promptMentions'
 
 /**
  * 分镜方案的**提示词编译层**：把 `StoryboardPlan` 的锚/镜头结构编译成真正下发给模型的文字
  * （定妆卡 prompt、镜头 prompt、首帧 prompt），外加同样由 prompt 派生的视觉参考顺序。
  *
- * 为什么单独一层：这些全是**纯函数**——只读 plan、只吐字符串，不碰节点/边/落画布参数。
+ * 为什么单独一层：这些全是**纯函数**——只读 plan 和已有产物快照，编译提示词和参考图，不写节点/边/落画布参数。
  * 它们和 `storyboardPlan.ts` 里的「结构 → create_canvas_nodes 参数」是两件事，混住会让
  * 「改一句提示词措辞」和「改落画布结构」挤在同一个文件里（R9 分层）。
  *
@@ -206,4 +208,121 @@ export function compileShotOutbound(
   const uploads = [...new Set(referenceBindings.image_ref?.map((binding) => binding.url))]
   const frameOrder = listed.map(({ frame }) => frame.source.kind === 'generate' ? frame.id : uploads.indexOf(frame.source.binding.url.trim()))
   return { ...outbound, frameOrder }
+}
+
+const fullUrlMaps = new WeakMap<readonly ResultSource[], ReadonlyMap<string, string>>()
+/** 画布上每张图的小图地址 → 原图地址。一份画布只算一次：改一处方案要把每一镜都投影一遍。 */
+function thumbnailToFullUrlMap(nodes: readonly ResultSource[]): ReadonlyMap<string, string> {
+  const known = fullUrlMaps.get(nodes)
+  if (known) return known
+  const map = new Map<string, string>()
+  fullUrlMaps.set(nodes, map)
+  for (const node of nodes) {
+    for (const entry of [...(node.history ?? []), node.result]) {
+      if (!entry) continue
+      const thumb = typeof entry.thumbnailUrl === 'string' ? entry.thumbnailUrl.trim() : ''
+      const full = resultUrl(entry)
+      if (thumb && full && thumb !== full) map.set(thumb, full)
+    }
+  }
+  return map
+}
+
+/** 一段词里的 @ 若还指着小图，换成原图。画布上自己改过的词和方案里的词用同一条。 */
+export const upgradePromptReferenceUrls = (prompt: string, nodes: readonly ResultSource[]): string =>
+  upgradeMentionUrls(prompt, thumbnailToFullUrlMap(nodes))
+
+/** Existing canvas uploads use the same old-thumbnail identity as saved plan bindings. Parked URLs keep their stored identity. */
+export function upgradeCanvasReferenceImages(list: readonly string[], parked: ReadonlySet<string>, nodes: readonly ResultSource[]): string[] {
+  const map = thumbnailToFullUrlMap(nodes)
+  return list.map(url => parked.has(url) ? url : map.get(url) ?? url)
+}
+
+function upgradeMentionUrls(prompt: string, map: ReadonlyMap<string, string>): string {
+  if (!prompt || !hasMentions(prompt)) return prompt
+  let changed = false
+  const next = parsePromptSegments(prompt).map((segment) => {
+    if (segment.type !== 'mention') return segment.value
+    const upgraded = map.get(segment.url)
+    if (upgraded && upgraded !== segment.url) {
+      changed = true
+      return encodeMention(upgraded)
+    }
+    return encodeMention(segment.url)
+  }).join('')
+  return changed ? next : prompt
+}
+
+function upgradeReferenceBindings(
+  bindings: PlanShot['referenceBindings'],
+  map: ReadonlyMap<string, string>,
+): PlanShot['referenceBindings'] {
+  if (!bindings) return bindings
+  let changed = false
+  const next: Record<string, PlanReferenceBinding[]> = {}
+  for (const [slotKey, bucket] of Object.entries(bindings)) {
+    if (!Array.isArray(bucket)) { next[slotKey] = bucket; continue }
+    const seen = new Set<string>()
+    const upgradedBucket: PlanReferenceBinding[] = []
+    for (const binding of bucket) {
+      const upgraded = binding?.url ? map.get(binding.url) : undefined
+      const url = upgraded ?? binding?.url
+      if (upgraded && upgraded !== binding.url) changed = true
+      if (url && seen.has(url)) { changed = true; continue }
+      if (url) seen.add(url)
+      upgradedBucket.push(upgraded && upgraded !== binding.url ? { ...binding, url } : binding)
+    }
+    next[slotKey] = upgradedBucket
+  }
+  return changed ? next : bindings
+}
+
+/**
+ * 老项目兼容（只在生成/草稿阶段运行，不在打开项目时改盘）：
+ * 方案里绑定的参考图、提示词里的 @、画面计划里的绑定若仍存着画布节点的小图地址（result.thumbnailUrl），
+ * 按画布节点认回对应的原图地址（result.url），两处一起换以保持 @imageN 编号一致；
+ * 节点已删、认不回来的照旧用小图发，不报错拦住。
+ */
+export function upgradeShotReferenceUrls(shot: PlanShot, nodes: readonly ResultSource[]): PlanShot {
+  const map = thumbnailToFullUrlMap(nodes)
+  if (map.size === 0) return shot
+  const prompt = upgradeMentionUrls(shot.prompt, map)
+  const referenceBindings = upgradeReferenceBindings(shot.referenceBindings, map)
+  let framesChanged = false
+  const frames = shot.frames?.map((frame) => {
+    if (frame.source.kind === 'generate') {
+      const framePrompt = upgradeMentionUrls(frame.source.prompt, map)
+      const frameBindings = upgradeReferenceBindings(frame.source.referenceBindings, map)
+      if (framePrompt === frame.source.prompt && frameBindings === frame.source.referenceBindings) return frame
+      framesChanged = true
+      return {
+        ...frame,
+        source: {
+          ...frame.source,
+          prompt: framePrompt,
+          ...(frameBindings !== undefined ? { referenceBindings: frameBindings } : {}),
+        },
+      }
+    }
+    const bindingUrl = frame.source.binding.url
+    const upgraded = bindingUrl ? map.get(bindingUrl) : undefined
+    if (!upgraded || upgraded === bindingUrl) return frame
+    framesChanged = true
+    return { ...frame, source: { ...frame.source, binding: { ...frame.source.binding, url: upgraded } } }
+  })
+  let transitionsChanged = false
+  const frameTransitions = shot.frameTransitions?.map((transition) => {
+    const nextPrompt = upgradeMentionUrls(transition.prompt, map)
+    if (nextPrompt === transition.prompt) return transition
+    transitionsChanged = true
+    return { ...transition, prompt: nextPrompt }
+  })
+  if (prompt === shot.prompt && referenceBindings === shot.referenceBindings && !framesChanged && !transitionsChanged) return shot
+  return {
+    ...shot,
+    prompt,
+    ...(referenceBindings !== undefined ? { referenceBindings } : {}),
+    ...(framesChanged ? { frames } : {}),
+    ...(transitionsChanged ? { frameTransitions } : {}),
+  }
 }

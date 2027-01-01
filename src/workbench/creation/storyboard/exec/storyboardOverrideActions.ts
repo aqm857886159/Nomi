@@ -1,6 +1,6 @@
 import { editShot } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { shotOfNode } from './storyboardNodeBinding'
-import { upgradePromptReferenceUrls } from './storyboardAutoReference'
+import { upgradePromptReferenceUrls } from '../../../generationCanvas/agent/storyboardPromptCompiler'
 import { projectShotNode } from './storyboardProjection'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import { buildModelEntryIndex } from '../../../../../electron/shared/canvas/plannedNodeMeta'

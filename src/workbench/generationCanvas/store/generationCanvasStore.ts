@@ -1,5 +1,3 @@
-import { attachNewStoryboardImages } from '../../creation/storyboard/exec/storyboardAutoReference'
-import { useWorkbenchStore } from '../../workbenchStore'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
@@ -33,6 +31,7 @@ import { forgetUnfitModeChoices } from './canvasModeChoiceForget'
 import { reconcileTimelineForDeletedNodes } from './canvasTimelineBridge'
 import { appendAdmittedEdges, reportSkippedEdges, type AppendedEdges } from './canvasEdgeWrite'
 import { assertProductionCanvasProjectIdentity, emitProductionCanvasSignal } from '../../production/productionCanvasSignals'
+import { notifyCanvasInputSettlement } from './canvasInputSettlement'
 
 /**
  * 复制类动作（拖动复制 / Cmd+D）借用剪贴板走 pasteNodes，这样复制与粘贴只有一条落地路径；
@@ -219,6 +218,7 @@ bindCanvasHistoryDocument(useGenerationCanvasStore.getState, (restore, live) =>
 // 于是它落在手势的撤销点之后，⌘Z 和手势一起回去。没发事件的写由微任务兜底。
 let settlingInputChanges = false
 let graphBeforeInputChanges: Pick<GenerationCanvasState, 'nodes' | 'edges'> | null = null
+
 function settleInputChanges(): void {
   const previous = graphBeforeInputChanges
   if (!previous || settlingInputChanges) return
@@ -231,7 +231,7 @@ function settleInputChanges(): void {
   } finally {
     settlingInputChanges = false
   }
-  attachNewStoryboardImages(previous.nodes, useWorkbenchStore.getState, useGenerationCanvasStore.getState)
+  notifyCanvasInputSettlement(previous)
 }
 useGenerationCanvasStore.subscribe((state, previous) => {
   if (settlingInputChanges) return
