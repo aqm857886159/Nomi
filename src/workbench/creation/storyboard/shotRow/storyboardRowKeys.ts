@@ -22,6 +22,8 @@ type RowKeyActions = {
   generate: (() => void) | undefined
   move: ((direction: -1 | 1) => void) | undefined
   focus: ((direction: -1 | 1) => void) | undefined
+  /** 焦点在行上按回车：进这一行的提示词框。 */
+  enterPrompt: (row: HTMLElement) => void
 }
 
 /** 弹出菜单经 portal 冒上来的键不是行的；组字中的键归输入法。 */
@@ -30,7 +32,7 @@ function ownsKey(event: KeyboardEvent<HTMLElement>): boolean {
 }
 
 /** 分镜行的全部快捷键。 */
-export function storyboardRowKeys({ generate, move, focus }: RowKeyActions) {
+export function storyboardRowKeys({ generate, move, focus, enterPrompt }: RowKeyActions) {
   return {
     // ⌘/Ctrl+回车归行：在捕获阶段先认下，提示词编辑器就不会同时插一个换行。
     onKeyDownCapture(event: KeyboardEvent<HTMLElement>): void {
@@ -51,8 +53,7 @@ export function storyboardRowKeys({ generate, move, focus }: RowKeyActions) {
         } else focus?.(arrow)
       } else if (event.key === 'Enter' && !(event.target instanceof HTMLElement && event.target.closest(ENTER_BELONGS_TO_CONTROL))) {
         event.preventDefault()
-        const box = event.currentTarget.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')
-        box?.focus()
+        enterPrompt(event.currentTarget)
       }
     },
   }

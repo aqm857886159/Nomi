@@ -643,7 +643,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         if (!isClickOnOwnSurface(event)) return
         props.onSelect?.(event)
       }}
-      {...storyboardRowKeys({ generate: keyboardGenerate, move: props.onKeyboardMove, focus: props.onKeyboardFocus })}
+      {...storyboardRowKeys({
+        generate: keyboardGenerate, move: props.onKeyboardMove, focus: props.onKeyboardFocus,
+        enterPrompt: (row) => { row.querySelector<HTMLElement>('[data-prompt-box="true"] [contenteditable="true"]')?.focus() },
+      })}
       className={cn(props.selected && 'bg-nomi-accent-soft')}
       dataAttributes={{
         'data-storyboard-row': shot.index,
