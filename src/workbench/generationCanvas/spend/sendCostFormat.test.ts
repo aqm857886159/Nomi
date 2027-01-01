@@ -4,7 +4,7 @@ import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
 import i18next from 'i18next'
 import { toPosix } from '../../../../scripts/lib/repoPaths.mjs'
-import { sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { hasConvertedCredits, hasConvertedUsd, sumPricesByUnit, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { ROUGH_PRICE_BASES, type VendorPriceRough, type VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import { takeCost } from './filmCost'
@@ -16,8 +16,6 @@ import {
   formatCreditValue,
   formatPriceAsOf,
   formatSendCostVendorName,
-  hasConvertedCredits,
-  hasConvertedUsd,
   publicEstimateCny,
   publicEstimateUsd,
   resolveSendCostUnit,

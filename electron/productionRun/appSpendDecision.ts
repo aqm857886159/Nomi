@@ -5,6 +5,7 @@ import { localAssetUrl } from "../assets/assetPaths";
 import { waitForGenerationGateAnswer } from "../capabilityCore/generationGateWait";
 import { requestRendererDecision } from "../capabilityCore/rendererBridge";
 import { readCatalog, type CatalogView } from "../catalog/catalogStore";
+import { BoundedCache } from "../shared/boundedCache";
 import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { fillApprovedRequest, type ApprovedRequest } from "../shared/canvas/approvedRequest";
 import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
@@ -12,7 +13,7 @@ import { PROMPT_EXTRACTION_SPEND_INTENT } from "../shared/contracts/browserPromp
 import { SCRIPT_TRIAL_SPEND_INTENT, UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "../shared/contracts/modelTrialSpend";
 import { priceStillApproved } from "../shared/contracts/shotPricingRule";
 import { priceTotalsForDisplay, sumPricesByUnit } from "../shared/contracts/vendorPriceTotals";
-import type { DeconstructionQuote } from "../shared/contracts/spendQuote";
+import type { DeconstructionQuote, SpendQuoteLine } from "../shared/contracts/spendQuote";
 import type { TaskRequest } from "../taskTypes";
 import type { PendingSpendConfirm } from "./productionPendingSpend";
 import { approvedRequestDigest } from "./runApprovedAdmission";
@@ -70,6 +71,7 @@ export type AppBatchOrigin = { kind: "nomi-ui-click" } | { kind: "remote" };
 /** 一批里的一单：点头时就定死的那份请求，还没做出来的文件（帧、音轨）放一个声明过的占位。 */
 export type AppBatchLine = {
   intentId: string;
+  uncertainAttempt?: string;
   key: string;
   role: "vision" | "transcribe";
   vendorKey: string;
@@ -82,7 +84,7 @@ declare const agreed: unique symbol;
 export type BatchAgreement = {
   readonly [agreed]: true;
   /** 这一单真要发的那份：占位换成刚做好的文件，别的一个字节不动。价和点头时不是同一个就抛，不发。 */
-  order(key: string, files: Readonly<Record<string, string>>): AppSpendRequest;
+  order(key: string, files: Readonly<Record<string, string>>, uncertainAttempt?: string): AppSpendRequest;
   /** 手里这份是不是从 `order` 出来、还没发过的那一份；认一次就用掉。 */
   covers(order: AppSpendRequest): boolean;
   /** 价目主人说这一单在本机跑、不要钱。 */
@@ -97,18 +99,40 @@ const quoteOf = (line: AppBatchLine, request: TaskRequest, catalog: CatalogView)
 
 const priceChanged = () => new PreSendError("price-changed", "The price changed after it was approved; nothing further was sent");
 
+/** 只留显示过的身份和价，不存素材、请求参数或回答。重开软件或报价被挤出后须重新询价。 */
+type ShownLine = Pick<AppBatchLine, "intentId" | "key" | "role" | "uncertainAttempt"> & { quote: SpendQuoteLine };
+const shownBatches = new BoundedCache<string, ReadonlyMap<string, ShownLine>>({ maxEntries: 64 });
+
+function coveredByShownLine(shown: ShownLine | undefined, next: ShownLine) {
+  if (!shown || shown.intentId !== next.intentId || shown.role !== next.role) return false;
+  if (next.uncertainAttempt && shown.uncertainAttempt !== next.uncertainAttempt) return false;
+  if (isDeepStrictEqual(shown.quote, next.quote)) return true;
+  // 同一模型、同一请求，目录价下降仍在原预算内。估不准、换了计价单位都不能靠比较裸数字放行。
+  const from = shown.quote.price;
+  const to = next.quote.price;
+  if (!from || !to || from.kind === "unknown" || to.kind === "unknown" || from.unit !== to.unit) return false;
+  const previous = ledgerShotPriceOf(from);
+  const current = ledgerShotPriceOf(to);
+  return previous.known && current.known && current.amount < previous.amount;
+}
+
 /** 预览与开单共用同一份逐单报价。用账本身份认素材、取帧和请求，不能只比合计。 */
-export function quoteAppBatch(pending: readonly AppBatchLine[]) {
+export function quoteAppBatch(pending: readonly AppBatchLine[], purpose: "preview" | "submit") {
   const catalog = readCatalog("shared");
   const quoted = new Map(pending.map((line) => [line.key, { line, quote: quoteOf(line, line.approved.requests[0], catalog) }]));
   const entries = [...quoted.values()];
   const lines = entries.map(({ quote }) => quote);
+  const scope: ShownLine[] = entries.map(({ line: { intentId, key, role, uncertainAttempt }, quote }) => ({ intentId, key, role, uncertainAttempt, quote }));
+  const quoteId = productionGenerationPayloadHash(scope);
+  if (purpose === "preview") shownBatches.set(quoteId, new Map(scope.map((line) => [line.key, line])));
   const preview: DeconstructionQuote = {
-    quoteId: productionGenerationPayloadHash(entries.map(({ line: { intentId, key, role }, quote }) => ({ intentId, key, role, quote }))),
+    quoteId,
+    uncertainShots: scope.filter((line) => line.role === "vision" && line.uncertainAttempt).length,
+    uncertainTranscription: scope.some((line) => line.role === "transcribe" && line.uncertainAttempt),
     shotCount: entries.filter(({ line }) => line.role === "vision").length,
     totals: priceTotalsForDisplay(lines),
   };
-  return { quoted, lines, preview };
+  return { quoted, lines, preview, scope };
 }
 
 /**
@@ -124,8 +148,12 @@ export async function askForAppBatch(input: {
   resumeQuoteId?: string;
   signal?: AbortSignal;
 }): Promise<BatchAgreement | null> {
-  const { quoted, lines, preview } = quoteAppBatch(input.lines);
-  if (input.resumeQuoteId !== undefined && input.resumeQuoteId !== preview.quoteId) throw priceChanged();
+  const { quoted, lines, preview, scope } = quoteAppBatch(input.lines, "submit");
+  if (input.resumeQuoteId !== undefined && input.resumeQuoteId !== preview.quoteId) {
+    const shown = shownBatches.get(input.resumeQuoteId);
+    // 等按钮被点时答案可能已经回来。只核仍要发的那些，不能加镜、换镜或冒出一次未告知的重发。
+    if (!shown || !scope.every((line) => coveredByShownLine(shown.get(line.key), line))) throw priceChanged();
+  }
   const [first] = input.lines;
   if (first && (input.origin.kind === "remote" || lines.length > DECONSTRUCT_ASK_ABOVE_CALLS)) {
     // 读图、转写各一行：卡上看到的就是拆解栏里选的，也是这一批真会叫的。
@@ -151,8 +179,9 @@ export async function askForAppBatch(input: {
   };
   const issued = new Set<string>();
   return {
-    order: (key, files) => {
+    order: (key, files, uncertainAttempt) => {
       const { line, quote } = entryOf(key);
+      if (input.resumeQuoteId !== undefined && uncertainAttempt && uncertainAttempt !== line.uncertainAttempt) throw priceChanged();
       const ours = localAssetUrl(input.projectId, "");
       const request = fillApprovedRequest(line.approved, { request: 0, values: files }, (_slot, file) => file.startsWith(ours));
       // 账本不把粗估记成确定金额。此时重报原模板来识别价目变化，避免把补齐文件才算出的价当成涨价。

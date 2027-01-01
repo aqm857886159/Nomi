@@ -138,7 +138,11 @@ export function deconstructionRunningText({ phase, progressDetail }: Deconstruct
 export function deconstructionResumeAction(quote: DeconstructionQuote, locale: string, unit: SendCostUnit, t: PriceTranslate) {
   const action = quote.shotCount ? t('shotTable.node.resume', { count: quote.shotCount }) : t('shotTable.node.resumeOnly')
   const printed = priceTotalsText(quote.totals, locale, unit, t)
-  return { label: actionWithPrice(action, priceOrUnknown(printed, t)), resumeQuoteId: quote.quoteId }
+  const warning = [
+    quote.uncertainShots && t('shotTable.node.resumeRisk', { count: quote.uncertainShots }),
+    quote.uncertainTranscription && t('shotTable.node.resumeSpeechRisk'),
+  ].filter(Boolean).join(' ')
+  return { label: actionWithPrice(action, priceOrUnknown(printed, t)), resumeQuoteId: quote.quoteId, warning }
 }
 
 /**

@@ -131,6 +131,7 @@ type StartProps = Pick<Props, 'nodeId' | 'hasRows'> & {
 /** 只有因涨价停下的表要先问价。换过模型、列或项目后的迟到回话不能覆盖它。 */
 function StartButton({ nodeId, resumeTable: table, disabled, title, onStart, hasRows }: StartProps): JSX.Element {
   const { t, i18n } = useTranslation()
+  const warningId = React.useId()
   const [unit] = useSendCostUnit()
   const [attempt, retry] = React.useReducer((n: number) => n + 1, 0)
   const [answer, setAnswer] = React.useState<{ table: DeconstructionShotTableDocument; quote: DeconstructionQuote | null; error?: string }>()
@@ -157,10 +158,18 @@ function StartButton({ nodeId, resumeTable: table, disabled, title, onStart, has
   const label = table
     ? action?.label ?? (current ? t('shotTable.node.retryQuote') : t('shotTable.node.quoting'))
     : hasRows ? t('shotTable.retry') : t('shotTable.node.deconstruct')
-  return (
+  const button = (
     <WorkbenchButton size="sm" variant="primary" data-testid="shot-table-restart-deconstruction"
+      aria-describedby={action?.warning ? warningId : undefined}
       disabled={disabled || Boolean(table && !current)} title={title || current?.error} onClick={start}>
       {label}
     </WorkbenchButton>
+  )
+  if (!action?.warning) return button
+  return (
+    <span className="flex max-w-full flex-col items-end gap-1">
+      <span role="status" id={warningId} className="max-w-[20rem] text-body-sm text-nomi-danger-ink">{action.warning}</span>
+      {button}
+    </span>
   )
 }

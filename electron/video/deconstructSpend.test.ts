@@ -92,10 +92,12 @@ const priceSetter = async () => {
 type Options = Partial<import("./deconstructVideo").DeconstructVideoOptions>;
 const film = { videoUrl: VIDEO, projectId: "film", nodeId: "table-1", framesPerShot: 1, vision: VISION };
 const translate = (lng: string) => (key: string, options?: Record<string, unknown>) => i18n.t(key, { ...options, lng, defaultValue: key });
-async function resumeButton() {
+async function remainingQuote() {
   const { quoteDeconstruction } = await import("./deconstructVideo");
-  const quote = await quoteDeconstruction(film, new AbortController().signal);
-  return deconstructionResumeAction(quote, "zh-CN", "credits", translate("zh-CN"));
+  return quoteDeconstruction(film, new AbortController().signal);
+}
+async function resumeButton() {
+  return deconstructionResumeAction(await remainingQuote(), "zh-CN", "credits", translate("zh-CN"));
 }
 async function deconstruct(options: Options = {}, payload: Partial<import("./deconstructVideo").DeconstructVideoPayload> = {}) {
   const { deconstructVideo } = await import("./deconstructVideo");
@@ -161,6 +163,107 @@ describe("发出去的就是报过价的那一份", () => {
     expect(result.shots[0].dialogue).toBe("你好");
     expect(sent()).toEqual([0, ...upTo(34, true)]);
     expect(cards()).toHaveLength(1);
+  });
+
+  it("读图断线后又涨价：重发的风险随剩余价一起给他看，之前收到的答案不会再发", async () => {
+    stand.shots = 12;
+    const price = await priceSetter();
+    price(2);
+    answer = (request) => {
+      if (shotOf(request) === 5) return { type: "reset" };
+      if (shotOf(request) === 10) price(3);
+      return reading(request);
+    };
+    await expect(deconstruct({}, { concurrency: 1 })).rejects.toThrow("price-changed");
+    expect(sent()).toEqual(upTo(10));
+    const resume = await resumeButton();
+    expect(resume.label).toBe("继续拆 3 镜 · 约 9 点");
+    expect(resume.warning).toBe("其中 1 镜上次没等到回话，可能已经扣过");
+    answer = reading;
+    await deconstruct({}, { concurrency: 1, resumeQuoteId: resume.resumeQuoteId });
+    expect(sent()).toEqual([1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("价和镜数相同也不能复用先前的点击：另一窗口已发出、答复丢失，原报价必须刷新", async () => {
+    stand.shots = 1;
+    (await priceSetter())(2);
+    const first = await resumeButton();
+    expect(first.warning).toBeFalsy();
+    answer = () => ({ type: "reset" });
+    await deconstruct();
+    expect(sent()).toEqual([1]);
+    const failure = await deconstruct({}, { resumeQuoteId: first.resumeQuoteId }).catch((error: Error) => error);
+    expect(sent()).toEqual([1]);
+    expect(failure).toMatchObject({ message: expect.stringContaining("price-changed") });
+    const next = await resumeButton();
+    expect(next.label).toBe(first.label);
+    expect(next.resumeQuoteId).not.toEqual(first.resumeQuoteId);
+    expect(next.warning).toBe("其中 1 镜上次没等到回话，可能已经扣过");
+  });
+
+  it("点前有一镜已经拿到回话，剩下那些按原价继续，无须再确认，也不重复发", async () => {
+    (await priceSetter())(2);
+    const first = await resumeButton();
+    await deconstruct({}, { shotIndexes: [2] });
+    expect(sent()).toEqual([2]);
+    const result = await deconstruct({}, { resumeQuoteId: first.resumeQuoteId });
+    expect(result.failedShotIndexes).toEqual([]);
+    expect(sent()).toEqual([1, 2, 3]);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("点之前同一份请求只降了价，不拦住继续", async () => {
+    const price = await priceSetter();
+    price(3);
+    const first = await resumeButton();
+    price(2);
+    await deconstruct({}, { resumeQuoteId: first.resumeQuoteId });
+    expect(sent()).toEqual([1, 2, 3]);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it("上次明确拒绝的镜不用提醒，未知结果逐镜算，不能把转写也写成一镜", async () => {
+    stand.audio = true;
+    answer = (request) => shotOf(request) === 2 ? reply.http(400, { error: { message: "invalid image" } }) : { type: "reset" };
+    await deconstruct();
+    const quote = await remainingQuote();
+    expect(quote.shotCount).toBe(3);
+    const button = deconstructionResumeAction(quote, "zh-CN", "credits", translate("zh-CN"));
+    expect(button.warning).toContain("其中 2 镜上次没等到回话，可能已经扣过");
+    expect(button.warning).toContain("转写");
+    const english = deconstructionResumeAction(quote, "en", "credits", translate("en"));
+    expect(english.warning).toContain("2 shots");
+    expect(english.warning).toContain("transcription");
+    expect(sent()).toEqual(upTo(3, true));
+  });
+
+  it("上次断线后重发被明确拒绝，再涨价不能抹掉最初的不确定结果", async () => {
+    stand.shots = 12;
+    const price = await priceSetter();
+    price(2);
+    answer = (request) => {
+      if (shotOf(request) === 5) return { type: "reset" };
+      if (shotOf(request) === 10) price(3);
+      return reading(request);
+    };
+    await expect(deconstruct({}, { concurrency: 1 })).rejects.toThrow("price-changed");
+    const first = await resumeButton();
+    expect(first.warning).toContain("1 镜");
+    answer = (request) => {
+      if (shotOf(request) === 5) return reply.http(400, { error: { message: "invalid image" } });
+      if (shotOf(request) === 11) price(4);
+      return reading(request);
+    };
+    await expect(deconstruct({}, { concurrency: 1, resumeQuoteId: first.resumeQuoteId })).rejects.toThrow("price-changed");
+    const second = await resumeButton();
+    expect(second.label).toBe("继续拆 2 镜 · 约 8 点");
+    expect(second.warning).toBe(first.warning);
+    expect(sent()).toEqual([1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 10, 11]);
+    answer = reading;
+    await deconstruct({}, { resumeQuoteId: second.resumeQuoteId });
+    expect(sent()).toEqual([1, 2, 3, 4, 5, 5, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect((await resumeButton()).warning).toBeFalsy();
   });
 
   it("转写也计入总价但不算一镜，已拿到字幕的下一批只报画面", async () => {

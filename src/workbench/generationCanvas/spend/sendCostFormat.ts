@@ -4,7 +4,7 @@ import { hasConvertedCredits, hasConvertedUsd, priceTotalsForDisplay, type Price
 import { formatMoney } from '../../ai/v4/formatMoney'
 import type { SendCostUnit } from './sendCostUnitStore'
 
-export { hasConvertedCredits, hasConvertedUsd, priceTotalsForDisplay, quotedPriceTotals, printableCost, printableQuote, printableRough } from '../../../../electron/shared/contracts/vendorPriceTotals'
+export { priceTotalsForDisplay, quotedPriceTotals, printableCost, printableQuote, printableRough } from '../../../../electron/shared/contracts/vendorPriceTotals'
 
 /**
  * 美元兑人民币参考汇率——全仓产品代码里**唯一**的一份（`sendCostFormat.test.ts` 扫 src/ 与 electron/ 守，别处出现即红）。

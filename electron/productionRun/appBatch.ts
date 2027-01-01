@@ -10,7 +10,7 @@ import { askForAppBatch, quoteAppBatch, type AppBatchLine, type AppBatchOrigin }
 import { stoppableAdmission, type TaskAdmission } from "./runApprovedAdmission";
 import { SubmissionDeclinedError, type SubmissionIntentReceipt } from "./submissionIntent";
 
-export type AppBatchOrder = Omit<AppBatchLine, "intentId"> & {
+export type AppBatchOrder = Omit<AppBatchLine, "intentId" | "uncertainAttempt"> & {
   /** 请求模板之外、决定「是不是同一单」的东西：素材的内容指纹、抽哪几秒的帧。 */
   basis: readonly string[];
   /** 他点名要重来的这一单：上次答过也再发一次。 */
@@ -31,13 +31,20 @@ const inFlight = new Map<string, Promise<AppOrderOutcome<TaskResult>>>();
 const LOOKUPS_PER_TURN = 8;
 
 /** `refusedAttempt`：上次答过、但他点名要重来的那一次。 */
-type Entry = { order: AppBatchOrder; intent: ReturnType<typeof appIntent>; kept?: TaskResult; refusedAttempt?: string };
+type Entry = { order: AppBatchOrder; intent: ReturnType<typeof appIntent>; kept?: TaskResult; refusedAttempt?: string; uncertainAttempt?: string };
 
 const asError = (error: unknown): Error => error instanceof Error ? error : new Error(String(error));
 
 function keptAnswer(order: AppBatchOrder, receipt: SubmissionIntentReceipt | null): TaskResult | undefined {
   const reply = receipt?.result as TaskResult | undefined;
   return reply?.status === "succeeded" && order.readable(reply) ? reply : undefined;
+}
+
+/** 没等到回话和「回了但用不上」不同。重试若在本机被拦住，前次的疑问仍在。 */
+function uncertainAttempt(receipt: SubmissionIntentReceipt | null): string | undefined {
+  if (!receipt || receipt.result) return undefined;
+  return receipt.accepted === "unknown" || (endedBeforeAcceptance(receipt) && receipt.request?.priorOutcomeUnknown)
+    ? receipt.attemptId : undefined;
 }
 
 type AppBatchPlan = {
@@ -54,14 +61,16 @@ async function readAppBatch(input: AppBatchPlan) {
     const intent = appIntent([...input.scope, JSON.stringify([order.vendorKey, order.modelKey, order.approved, order.basis])]);
     const receipt = intent.read();
     const kept = keptAnswer(order, receipt);
-    entries.set(order.key, { order, intent, ...(kept ? order.again ? { refusedAttempt: receipt?.attemptId } : { kept } : {}) });
+    entries.set(order.key, { order, intent, uncertainAttempt: uncertainAttempt(receipt),
+      ...(kept ? order.again ? { refusedAttempt: receipt?.attemptId } : { kept } : {}) });
   }
-  const unanswered = [...entries.values()].filter((entry) => !entry.kept).map(({ order, intent }) => ({ ...order, intentId: intent.intentId }));
+  const unanswered = [...entries.values()].filter((entry) => !entry.kept)
+    .map(({ order, intent, uncertainAttempt }) => ({ ...order, intentId: intent.intentId, uncertainAttempt }));
   return { entries, unanswered };
 }
 
 export async function previewAppBatch(input: AppBatchPlan) {
-  return quoteAppBatch((await readAppBatch(input)).unanswered).preview;
+  return quoteAppBatch((await readAppBatch(input)).unanswered, "preview").preview;
 }
 
 /** 翻旧账、报价、问他。没点头 = null，一单都不发。 */
@@ -91,7 +100,7 @@ export async function openAppBatch(input: AppBatchPlan & {
       const latest = intent.read();
       const answered = keptAnswer(order, latest);
       if (answered && latest?.attemptId !== refusedAttempt) return { kind: "answered", reply: answered };
-      const claim = intent.claim(agreement.order(order.key, files), latest?.attemptId);
+      const claim = intent.claim(agreement.order(order.key, files, uncertainAttempt(latest)), latest?.attemptId);
       if (!claim.owned) return { kind: endedBeforeAcceptance(claim.receipt) ? "not-accepted" : "unknown", error: new AppTaskAlreadyClaimedError(claim.receipt) };
       claimed = claim;
     } catch (error) {
