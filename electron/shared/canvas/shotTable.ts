@@ -70,7 +70,7 @@ export const shotTableFactRowSchema = z.strictObject({
 }).refine((row) => row.endSeconds >= row.startSeconds, {
   error: 'Fact row end must not precede start',
 // Every read and write of a fact row goes through this schema (`readShotTable` /
-// `normalizeShotTableMeta` / `deconstructionShotTableSchema.parse`), so quantizing here is what
+// `normalizeShotTableMeta` / `shotTableDocumentSchema.parse`), so quantizing here is what
 // normalizes the long-decimal rows already sitting in saved projects — no display-side fallback.
 // `durationSeconds` is derived from the quantized ends instead of trusted: it was never a second
 // truth, only a cached subtraction.
@@ -142,6 +142,78 @@ export type DeconstructionShotTableDocument = z.infer<typeof deconstructionShotT
 export type ShotTableDocument = DeconstructionShotTableDocument
 export type ShotTableColumn = z.infer<typeof shotTableColumnSchema>
 export type ShotTableFactRow = z.infer<typeof shotTableFactRowSchema>
+
+/**
+ * 整片判断（开头靠什么抓人、分几段）住在节点 meta 里，挨着 `shotTable`，不放进表里：
+ * 已发出去的版本整张表是严格校验的，表里多一个键，旧版就整个项目打不开。旧版原样带过 meta 的其它键。
+ */
+export const SHOT_TABLE_FILM_META_KEY = 'shotTableFilm'
+
+// 只记录这条片子独有的判断。时长、节奏和段的起止秒数仍从实测行读。
+export const shotTableFilmSchema = z.strictObject({
+  /** 写这份判断时每一镜的结束秒。整拆会把行号重新发一遍，切点对不上就不再认这份判断。 */
+  cuts: z.array(z.number().nonnegative().transform(quantizeShotSeconds)),
+  hook: identitySchema,
+  parts: z.array(z.strictObject({
+    firstRowId: identitySchema,
+    lastRowId: identitySchema,
+    title: identitySchema,
+    how: identitySchema,
+    link: identitySchema.optional(),
+    purpose: identitySchema.optional(),
+    without: identitySchema.optional(),
+  })).min(1),
+  skill: z.strictObject({
+    // 换产品也说得通的搭法，与原片的 hook 分开。
+    hook: identitySchema,
+    product: z.strictObject({
+      firstShownRowId: identitySchema.optional(),
+      firstNamedRowId: identitySchema.optional(),
+      entry: identitySchema.optional(),
+      share: z.number().finite().min(0).max(1).optional(),
+    }).optional(),
+    turnRowIds: z.array(identitySchema),
+    suitable: z.array(identitySchema),
+    unsuitable: z.array(identitySchema),
+    needs: z.array(identitySchema),
+    unknowns: z.array(identitySchema),
+  }).optional(),
+})
+export type ShotTableFilm = z.infer<typeof shotTableFilmSchema>
+
+/** 这份整片判断是不是还对得上这张表：切点一致、段首尾相接盖满全片、点名的镜都在。 */
+export function shotTableFilmFits(film: ShotTableFilm, rows: readonly ShotTableFactRow[]): boolean {
+  if (film.cuts.length !== rows.length || film.cuts.some((cut, index) => cut !== rows[index].endSeconds)) return false
+  const positions = new Map(rows.map((row, index) => [row.rowId, index]))
+  let next = 0
+  for (const part of film.parts) {
+    const end = positions.get(part.lastRowId)
+    if (positions.get(part.firstRowId) !== next || end === undefined || end < next) return false
+    next = end + 1
+  }
+  if (next !== rows.length) return false
+  const product = film.skill?.product
+  if ([product?.firstShownRowId, product?.firstNamedRowId].some((id) => id && !positions.has(id))) return false
+  const turns = (film.skill?.turnRowIds ?? []).map((id) => positions.get(id))
+  return turns.every((position, index) => position !== undefined && (index === 0 || position > (turns[index - 1] as number)))
+}
+
+export function readShotTableFilm(meta: unknown, table: ShotTableDocument): ShotTableFilm | undefined {
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return undefined
+  const parsed = shotTableFilmSchema.safeParse((meta as Record<string, unknown>)[SHOT_TABLE_FILM_META_KEY])
+  return parsed.success && shotTableFilmFits(parsed.data, table.rows) ? parsed.data : undefined
+}
+
+const splitLines = (value: string) => value.split(/\r\n?|\n/u)
+
+/** 一行也对不上时整镜不认人，台词仍按原样交给读者。 */
+export function shotTableDialogueLines(cells: ShotTableFactRow['cells']): { text: string; speaker?: string }[] {
+  if (!cells.dialogue?.trim()) return []
+  const lines = splitLines(cells.dialogue)
+  const names = splitLines(cells.speakers ?? '').map(name => name.trim())
+  const paired = lines.length === names.length && names.every(Boolean) && lines.every(line => line.trim())
+  return lines.map((text, index) => paired ? { text, speaker: names[index] } : { text })
+}
 
 export function readShotTable(meta: unknown): ShotTableDocument | undefined {
   if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return undefined
