@@ -41,7 +41,7 @@ describe("同步改异步的函数：调用方都 await 了", () => {
     const offenders = [];
     for (const root of ROOTS) {
       for (const file of files(path.join(process.cwd(), root))) {
-        if (file.endsWith("async-signature-migration.test.mjs")) continue;
+        if (file.endsWith("async-signature-migration.structure.test.mjs")) continue;
         fs.readFileSync(file, "utf8").split(/\r?\n/).forEach((line, index) => {
           if (line.includes("promise-held")) return; // 有意持有 Promise（先放着、之后再 await）
           const code = line.replace(/\/\/.*$/, "");

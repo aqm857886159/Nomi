@@ -10,7 +10,7 @@ import test, { after, before } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { makeTempDir } from './_test-temp.mjs'
-import { LINT_GATE, PRE_PUSH_GATES, SCAN_TESTS, TAG_IN_MAIN_NOTICE, runNode, runWithDeadline } from './pre-push-contracts.mjs'
+import { TAG_IN_MAIN_NOTICE, runNode, runWithDeadline } from './pre-push-contracts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -36,26 +36,25 @@ const commit = (message) => git('-c', 'user.name=t', '-c', 'user.email=t@example
 /** 假命令：记下自己被叫了、带着什么参数；PREPUSH_RED 点到它的名字就红。 */
 const fakeCommand = (name) => `import fs from 'node:fs'\nfs.appendFileSync(process.env.PREPUSH_CALLS, ['${name}', ...process.argv.slice(2)].join(' ') + '\\n')\nif (process.env.PREPUSH_RED === '${name}') { console.log('${name} 红了'); process.exit(1) }\n`
 
-/** 副本里仅保留真实的工具说明字节检查。入口脚本自己，和它挑门时用的模块，一个字不改。 */
+// 只在隔离副本里缩小样本。保留真实的工具说明检查、契约收集器和钩子入口。
 function stubUnrelatedGates() {
   const pkg = JSON.parse(fs.readFileSync(path.join(work, 'package.json'), 'utf8'))
-  for (const { name } of PRE_PUSH_GATES) {
+  const fake = (name) => {
     const file = `scripts/fake/${name.replace(':', '-')}.mjs`
     write(file, fakeCommand(name))
-    pkg.scripts[name] = `node ./${file}`
+    return `node ./${file}`
   }
-  for (const { name, argv } of SCAN_TESTS.filter((scan) => scan.argv[0] === '--run')) {
-    write('scripts/fake/run.mjs', fakeCommand(name))
-    pkg.scripts[argv[1]] = 'node ./scripts/fake/run.mjs'
+  pkg.scripts = {
+    'check:filesize': fake('check:filesize'),
+    'check:new': fake('first') + ' && ' + fake('check:new'),
+    'check:mcp-payload': 'node --import tsx scripts/check-mcp-payload.ts',
+    'ci:browser': fake('ci:browser'),
+    'lint:changed': fake('lint:changed'),
+    typecheck: pkg.scripts.typecheck,
   }
   write('package.json', JSON.stringify(pkg, null, 2))
-  for (const scan of SCAN_TESTS) {
-    if (scan.name === 'check:mcp-payload') continue // 要从真实入口的 import 闭包选门，并测出实际字节差。
-    for (const file of scan.argv.filter((arg) => /^(?:scripts|electron|src|tests|evals)\//.test(arg))) write(file, fakeCommand(scan.name))
-  }
-  write(LINT_GATE.script, fakeCommand(LINT_GATE.name))
-  // 这份测试自己也换掉：它写着探针文件的名字，会被当成相关单测挑中，不换就在副本里套着再跑一层
-  write('scripts/pre-push-contracts.node-test.mjs', fakeCommand('self'))
+  write('scripts/typecheck.mjs', fakeCommand('typecheck'))
+  write('scripts/run-node-test-suites.mjs', fakeCommand('test:node-suites'))
 }
 
 /** 依赖逐个链回真仓库，只有 vitest 是假的。不整个链过去：真仓库的类型检查缓存也在 node_modules 里，测试不该写它。 */
@@ -103,6 +102,7 @@ const CODE_CHANGE = Object.freeze({
   'src/prepushProbe.ts': 'export const prepushProbe = 1\n',
   'src/PrepushCopy.tsx': "export const PrepushCopy = () => t('a.b')\n",
   'src/prepushProbe.test.ts': "import { expect, it } from 'vitest'\nimport { prepushProbe } from './prepushProbe'\nit('is one', () => expect(prepushProbe).toBe(1))\n",
+  'src/future.structure.test.ts': 'export {}\n',
   'scripts/prepush-probe.node-test.mjs': `${fakeCommand('node-probe')}export const probe = '../src/prepushProbe.ts'\n`,
 })
 
@@ -141,15 +141,19 @@ test('改了代码：选中的每道门都真叫到；一道红就拦，点名�
   assert.match(stderr, /BLOCKED/)
   assert.deepEqual([...new Set(marked(stderr, '✖'))], ['check:filesize'], stderr)
   const selected = selectedOf(stderr)
-  for (const name of ['typecheck', 'test:scan-guards', 'check:boundaries', 'lint:changed', 'check:vocabularies', 'check:i18n', 'check:test-copy-literals']) assert.ok(selected.includes(name), `改了 src 应选中 ${name}`)
+  for (const name of ['typecheck', 'test:scan-guards', 'test:node-suites', 'lint:changed', 'check:new']) assert.ok(selected.includes(name), name)
   assert.deepEqual(new Set([...marked(stderr, '✅'), 'check:filesize']), new Set(selected), '选中的门每道都要有结果，不能悄悄少一道')
-  for (const name of selected.filter((item) => item.startsWith('check:') && item !== 'check:pr-judgement')) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
-  for (const name of ['lint:changed', 'typecheck']) assert.ok(names.has(name), `${name} 选中了却没被叫到`)
+  for (const name of ['check:filesize', 'check:new', 'typecheck', 'lint:changed', 'test:node-suites']) {
+    assert.equal(called.filter((line) => line.split(' ')[0] === name).length, 1, `${name} 必须真跑一次`)
+  }
+  assert.ok(called.indexOf('first') >= 0 && called.indexOf('first') < called.indexOf('check:new'), '保留 package.json 里串在一起的自测')
+  assert.equal(names.has('ci:browser'), false)
+  assert.equal(called.filter((line) => line.startsWith('vitest ') && line.includes('src/future.structure.test.ts')).length, 1)
   // Windows 的正式推送只少相关测试。平台选择和两个真实分发出口都要对上。
   const related = process.platform !== 'win32'
   assert.equal(selected.includes('test:related'), related)
   assert.equal(called.some((line) => line.startsWith('vitest ') && line.includes('src/prepushProbe.test.ts')), related)
-  assert.equal(names.has('node-probe'), related)
+  assert.equal(names.has('node-probe'), false, '整套 Node 不在 related 中重复跑')
 })
 
 test('工具说明超长时，真实推送入口拦下并报出精确超额字节数', () => {
@@ -170,15 +174,12 @@ test('工具说明超长时，真实推送入口拦下并报出精确超额字�
   assert.equal(Number(excess[3]), Number(excess[1]) - maxBytes)
 })
 
-test('只改文档：代码那几道一道不叫；全过就放行', () => {
+test('只改文档也执行全部本机检查和两组整套测试，不执行 ci: 命令', () => {
   commitChange(DOC_CHANGE)
   const { status, stderr, names } = prePush()
   assert.equal(status, 0, stderr)
-  assert.match(stderr, /✅ check:filesize/)
-  for (const name of ['typecheck', 'vitest', 'lint:changed', 'check:vocabularies', 'check:store-lifetime', 'check:i18n', 'check:test-copy-literals']) assert.ok(!names.has(name), `只改文档不该叫 ${name}`)
-  // 输出如实说哪些只在云端跑
-  assert.match(stderr, /只在 CI 跑的门共 \d+ 道/)
-  assert.match(stderr, /check:site（本机只跑了 check:site-data）/)
+  for (const name of ['check:filesize', 'check:new', 'typecheck', 'vitest', 'lint:changed', 'test:node-suites']) assert.ok(names.has(name), name)
+  assert.equal(names.has('ci:browser'), false)
   assert.match(stderr, /CI 才是最终裁判/)
 })
 

@@ -8,7 +8,6 @@ import { makeTempDir } from './_test-temp.mjs'
 // 第二条用例是 #519 的修法（runThreadCommand 包一层 .catch），断言门岗放行。
 // 谁哪天把规则改窄到抓不住这个 bug，这两条会一起翻红。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'

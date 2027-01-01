@@ -20,7 +20,7 @@ function walkFiles(dir) {
 describe('storyboard editor entry in walkthroughs', () => {
   it('no walk clicks a plan row; the editor opens only through openStoryboardEditor()', () => {
     const offenders = walkFiles(UX)
-      .filter((file) => path.basename(file) !== OWNER && !file.endsWith('storyboard-editor-entry.test.mjs'))
+      .filter((file) => path.basename(file) !== OWNER && !file.endsWith('storyboard-editor-entry.structure.test.mjs'))
       .flatMap((file) => fs.readFileSync(file, 'utf8').split('\n')
         .map((line, index) => ({ line, index }))
         .filter(({ line }) => ROW_CLICK.test(line) && !line.trim().startsWith('//'))

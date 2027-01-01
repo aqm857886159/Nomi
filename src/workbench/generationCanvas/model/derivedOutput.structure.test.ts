@@ -49,7 +49,7 @@ function walk(dir: string, out: string[] = []): string[] {
 
 describe('no forgeable provenance identity exists', () => {
   const root = path.resolve(import.meta.dirname, '../../..')
-  const files = walk(root).filter((file) => !file.endsWith('derivedOutput.test.ts'))
+  const files = walk(root).filter((file) => !file.endsWith('derivedOutput.structure.test.ts'))
   // 注意：节点上另有一个无关的 `derivedFrom`（分类间副本血缘，节点顶层字段），这里只禁「meta 里的出处身份」。
   const forbidden = ['meta.derived' + 'From', 'meta?.derived' + 'From', 'derivedFrom' + 'Meta', 'connectDerived' + 'Output', 'prove' + 'nance: true', 'isDerivedOutput' + 'Of']
 

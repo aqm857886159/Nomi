@@ -103,7 +103,7 @@ describe('付费放行单一 owner（删掉客户端自报的第二扇门）', (
   it('主进程源码里没有第二条发放路径（env 逃生口 / 预批包装器都不许回来）', () => {
     const offenders: string[] = []
     for (const file of sourceFiles(electronRoot)) {
-      if (file.endsWith(path.join('capabilityCore', 'spendDoorSingleOwner.test.ts'))) continue
+      if (file.endsWith(path.join('capabilityCore', 'spendDoorSingleOwner.structure.test.ts'))) continue
       const text = fs.readFileSync(file, 'utf8')
       if (text.includes('NOMI_LOOP_SPEND_OK')) offenders.push(`${path.relative(electronRoot, file)}: NOMI_LOOP_SPEND_OK`)
       if (text.includes('withPreApprovedSpend')) offenders.push(`${path.relative(electronRoot, file)}: withPreApprovedSpend`)

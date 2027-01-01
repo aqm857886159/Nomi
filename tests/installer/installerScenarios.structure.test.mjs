@@ -205,7 +205,7 @@ function workflowProblems(text) {
   if (!triggers.schedule?.length) problems.push('schedule trigger missing (it keeps windows-2025 exercised when nobody touches the installer)')
   const paths = triggers.pull_request?.paths ?? []
   const covered = (file) => paths.some((pattern) => (pattern.endsWith('/**') ? file.startsWith(pattern.slice(0, -2)) : pattern === file))
-  for (const file of [INSTALLER_NSH, 'scripts/packaging/installer-manifest.cjs', 'scripts/after-pack-mac.cjs', 'tests/installer/scenarios.mjs', 'tests/installer/windows-installer-scenarios.mjs', 'tests/installer/dialog-watcher.ps1', 'tests/installer/late-deleter-gate.mjs', 'tests/installer/installerScenarios.test.mjs', 'electron/update/updateSources.ts', WORKFLOW]) {
+  for (const file of [INSTALLER_NSH, 'scripts/packaging/installer-manifest.cjs', 'scripts/after-pack-mac.cjs', 'tests/installer/scenarios.mjs', 'tests/installer/windows-installer-scenarios.mjs', 'tests/installer/dialog-watcher.ps1', 'tests/installer/late-deleter-gate.mjs', 'tests/installer/installerScenarios.structure.test.mjs', 'electron/update/updateSources.ts', WORKFLOW]) {
     if (!covered(file)) problems.push(`pull_request.paths does not cover ${file}`)
   }
   return problems

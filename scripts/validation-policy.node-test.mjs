@@ -12,7 +12,7 @@ import { REAL_USER_TEST_MANIFEST } from '../tests/system/real-user-test-gates.mj
 import { trackedFiles } from './lib/gitPaths.mjs'
 import { spendReachOf, writeGithubOutput } from './select-quality-gate-profile.mjs'
 import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
-import { filesReaching } from './pre-push-gate-inputs.mjs'
+import { filesReaching } from './lib/implementationFiles.mjs'
 import { LARGE_CHANGE_FILES, SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, SPEND_WALK_REACHES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES, packagingManifest } from './validation-policy.mjs'
 
 function surfaces(result) {

@@ -459,7 +459,7 @@
     "electron/configFileStore.test.ts",
     "electron/catalog/catalogNeverOverwrites.test.ts",
     "electron/catalogReadChannelsPureRead.test.ts",
-    "electron/settings/sideBySideInstallSeed.test.ts",
+    "electron/settings/sideBySideInstallSeed.structure.test.ts",
     "electron/catalog/catalogPackagePortability.test.ts",
     "src/ui/onboarding/catalogReadFailureIsVisible.test.ts"
   ],

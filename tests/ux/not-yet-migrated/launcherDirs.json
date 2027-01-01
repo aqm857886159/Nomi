@@ -1,5 +1,5 @@
 {
-  "_说明": "走查启动器 launchNomiApp 还在手传 settingsDir / projectsDir 的文件（D-test-world-owner-only 批 1 冻结）。只许减：迁到 launchNomiApp({ world }) 后在这里删掉那一行；名单里的文件不再提这两个名字，tests/ux/launcherDirs.test.mjs 会让它红。新走查传 world。",
+  "_说明": "走查启动器 launchNomiApp 还在手传 settingsDir / projectsDir 的文件（D-test-world-owner-only 批 1 冻结）。只许减：迁到 launchNomiApp({ world }) 后在这里删掉那一行；名单里的文件不再提这两个名字，tests/ux/launcherDirs.structure.test.mjs 会让它红。新走查传 world。",
   "files": [
     "evals/lib/isoApp.mjs",
     "scripts/asset-preview-walkthrough.mjs",
@@ -22,7 +22,7 @@
     "tests/system/real-trash-roundtrip.mjs",
     "tests/ux/_comfyImportPanel.mjs",
     "tests/ux/_generationLockExitRehearsal.mjs",
-    "tests/ux/_launchApp.test.mjs",
+    "tests/ux/_launchApp.structure.test.mjs",
     "tests/ux/_launchAppReady.test.mjs",
     "tests/ux/_mcpJourney.mjs",
     "tests/ux/_packagedCredentialOwner.mjs",

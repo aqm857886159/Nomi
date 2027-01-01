@@ -114,7 +114,7 @@ describe("结构上拒绝 per-triple 豁免名单", () => {
   // 为什么用源码自查而不是「相信大家不会加」：豁免表是最省事的绿灯，压力之下总有人加一行。
   // 这条断言让「加一行豁免」立刻变成红灯，成本高于「把它真修好」——纪律才守得住。
   // 双查：记号名（那个「已知历史缺口」常量名，下面拼装出来）+ 形状（三元组字面量集合声明）。
-  const source = readFileSync(new URL("./curatedVideoSharedContracts.test.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("./curatedVideoSharedContracts.structure.test.ts", import.meta.url), "utf8");
 
   it("全仓不存在「已知缺口」豁免记号", () => {
     // **全仓**扫，不只本文件：PR #342 在别处给 runway/happyhorse_1_0/reference 加了一条豁免，

@@ -18,7 +18,7 @@ import { describe, expect, it } from 'vitest'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const ROOTS = ['tests/ux', 'tests/system', 'scripts', 'evals', 'docs/evidence']
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist-electron', 'perf-results', 'shots'])
-const SELF = 'tests/system/walks-never-trash-projects.test.mjs'
+const SELF = 'tests/system/walks-never-trash-projects.structure.test.mjs'
 // 唯一的例外：自己建一个一次性磁盘映像当项目所在的盘，真删、真还原，用完卸载删掉——映像卷有自己的废纸篓，
 // 用户真实的废纸篓一个字节都不碰。新增例外要在这里写清理由。
 const HERMETIC_REAL_TRASH = new Map([

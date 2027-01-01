@@ -93,7 +93,7 @@ describe("参考放置只有一个主人（lowerGenerationIntent.ts）", () => {
     for (const top of ["electron", "src"]) {
       for (const entry of fs.readdirSync(path.join(repoRoot, top), { recursive: true }) as string[]) {
         const rel = path.join(top, entry);
-        if (!/\.(ts|tsx)$/.test(rel) || rel.endsWith("referencePlacementOwnership.test.ts")) continue;
+        if (!/\.(ts|tsx)$/.test(rel) || rel.endsWith("referencePlacementOwnership.structure.test.ts")) continue;
         withTests.push({ rel, source: fs.readFileSync(path.join(repoRoot, rel), "utf8") });
       }
     }

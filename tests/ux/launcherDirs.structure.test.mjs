@@ -55,7 +55,7 @@ describe('走查启动器手传目录：冻结名单', () => {
     const offenders = []
     for (const root of ['tests', 'scripts', 'evals']) {
       for (const rel of walk(path.join(repoRoot, root), [])) {
-        if (listed.has(rel) || rel === 'tests/ux/_launchApp.mjs' || rel.startsWith('tests/world/') || rel === 'tests/ux/launcherDirs.test.mjs') continue
+        if (listed.has(rel) || rel === 'tests/ux/_launchApp.mjs' || rel.startsWith('tests/world/') || rel === 'tests/ux/launcherDirs.structure.test.mjs') continue
         const source = fs.readFileSync(path.join(repoRoot, rel), 'utf8')
         if (!source.includes('launchNomiApp(')) continue
         if (launchCallArguments(source).some((text) => KEY.test(text))) offenders.push(rel)
