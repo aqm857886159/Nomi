@@ -398,7 +398,7 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
-  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 9)
+  assert.equal(actionUses.filter((uses) => uses === './.github/actions/setup-env').length, 10)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
   for (const job of Object.values(workflow.jobs)) {
@@ -1403,9 +1403,10 @@ test('H4b focused Unit uses the validation base and Contracts uses the diff base
   const focused = unit.steps.find((step) => step.run === 'pnpm run test:system:focused')
   assert.equal(focused.env.NOMI_CHANGED_BASE, '${{ needs.scope.outputs.base_sha }}')
   assert.equal(contracts.needs, 'scope')
-  assert.equal(Object.hasOwn(contracts.env, 'KNIP_BASE_REF'), false)
+  const staticCheck = contracts.steps.find((step) => step.run === 'pnpm run test:system:contracts')
+  assert.equal(Object.hasOwn(staticCheck.env, 'KNIP_BASE_REF'), false)
   for (const key of ['LINT', 'VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
-    assert.equal(contracts.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
+    assert.equal(staticCheck.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
   }
 })
 

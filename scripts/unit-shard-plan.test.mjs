@@ -4,7 +4,7 @@ import { DurationSequencer, UNIT_DURATIONS, planUnitShards } from './lib/unitSha
 import { buildTable, readUnitLogs } from './refresh-unit-durations.mjs'
 import { formatUnitFileLines } from './vitest-headroom-reporter.mjs'
 
-const table = { files: { 'slow.test.ts': 100, 'gone.test.ts': 500 }, otherFileSeconds: 2 }
+const table = { files: { 'slow.test.ts': 40, 'gone.test.ts': 500 }, otherFileSeconds: 2 }
 const file = (name) => ({ key: `:${name}`, file: name })
 const names = ['slow.test.ts', ...Array.from({ length: 80 }, (_, index) => `f${index}.test.ts`)]
 
@@ -20,7 +20,7 @@ describe('单测分片', () => {
   it('三片摊匀；仓库里已经没有的文件不占位', () => {
     const plan = planUnitShards(names.map(file), 3, table)
     const seconds = plan.map((shard) => shard.seconds)
-    expect(seconds.reduce((sum, value) => sum + value, 0)).toBe(100 + 80 * 2)
+    expect(seconds.reduce((sum, value) => sum + value, 0)).toBe(40 + 80 * 2)
     expect(Math.max(...seconds) - Math.min(...seconds)).toBeLessThanOrEqual(2)
   })
 
