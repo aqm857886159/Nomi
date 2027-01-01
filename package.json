@@ -98,6 +98,7 @@
     "lint:changed": "node scripts/lint-changed.mjs",
     "lint:ci": "node scripts/lint-changed.mjs --complexity-only && eslint . --max-warnings=95 --pass-on-unpruned-suppressions --cache --cache-location .tmp/eslintcache --cache-strategy content",
     "lint:fix": "eslint . --fix",
+    "lint:left": "node ./scripts/one-home-left.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "feedback:radar": "node ./scripts/feedback-radar.mjs",
