@@ -152,22 +152,16 @@ jobs:
         id: orphan
         run: node --input-type=module -e "import { orphanShards } from './tests/ux/design-lab/labBudget.mjs'; console.log('shards=' + JSON.stringify(orphanShards()))" >> "$GITHUB_OUTPUT"
 
-  contracts:
-    name: Contracts
+  # 官网检查单开一台（名字进总门）：它比别的静态检查加起来还久，和它们互不依赖。
+  site:
+    name: Site
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.large == 'true')
     needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      LINT_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
-      VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
-      EVIDENCE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      # 外链检查和下线页面 301 检查都按这条基线算「这次改了什么」，少了它会查不到改动就绿。
       ROOT_CAUSE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
-      # 2026-12-27 起这里不判 PR 正文，也不给它取正文要用的凭据：正文只在 .github/workflows/pr-body.yml 的「PR Body」判，
-      # 改完正文几十秒自动重判。留在这里时，30 天有 48 次因为正文红掉整个静态作业，改完字要重跑 20 多分钟。
-      GITHUB_EVENT_NAME: ${{ github.event_name }}
-      PRIOR_ART_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
-      DOOR_MAP_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -179,6 +173,43 @@ jobs:
         with:
           playwright: 'true'
       - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      # 短末行和版面两项要真浏览器排版。
+      - name: Install Chromium for site layout checks
+        id: chromium
+        run: bash scripts/ci-install-chromium.sh
+        timeout-minutes: 15
+      - name: Site checks
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        env:
+          NOMI_GATE_RUNNER: site
+        run: pnpm run test:system:contracts
+      - name: Retired page 301 baseline check
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
+        run: node scripts/site/check-retired-page-redirects.mjs
+
+  contracts:
+    name: Contracts
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true || needs.scope.outputs.large == 'true')
+    needs: scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # 2026-12-27 起这里不判 PR 正文，也不给它取正文要用的凭据：正文只在 .github/workflows/pr-body.yml 的「PR Body」判，
+      # 改完正文几十秒自动重判。留在这里时，30 天有 48 次因为正文红掉整个静态作业，改完字要重跑 20 多分钟。
+      GITHUB_EVENT_NAME: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-env
+        with:
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          playwright: 'true'
+      - name: Install dependencies
+        id: install
         run: pnpm install --frozen-lockfile
       - name: Cache typecheck incremental build info
         uses: actions/cache@v6
@@ -196,8 +227,8 @@ jobs:
             eslint-cache-v1-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.*', 'scripts/eslint-rules/**', 'scripts/lib/motionTokenScan.mjs', 'scripts/model-status-one-home.mjs', 'scripts/canvas-store-subscriptions.mjs', 'scripts/ui-money-format.mjs', 'scripts/focus-by-tag-lookup.mjs', 'scripts/param-value-door-rule.mjs', 'scripts/resident-selection-owner.mjs', 'scripts/t8-structural-guards.mjs', 'docs/engineering/test-cold-import-baseline.json', 'tests/perf/scenarios/**') }}-
       - name: Verify bundled FFmpeg binary and scene-cut behavior
         run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
-      # 官网短末行门岗（ci:site 的 check-site-orphan-lines）要真浏览器排版。
-      - name: Install Chromium for site orphan-line gate
+      # 下面打开首页和实验室页那一步要真浏览器。
+      - name: Install Chromium for the dev server check
         id: chromium
         run: bash scripts/ci-install-chromium.sh
         timeout-minutes: 15
@@ -208,20 +239,33 @@ jobs:
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         env:
           NOMI_TYPECHECK_INCREMENTAL: '1'
+          # ci:site 在 Site 那台跑。
+          NOMI_GATE_RUNNER: contracts
+          LINT_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+          VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+          EVIDENCE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+          ROOT_CAUSE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+          PRIOR_ART_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+          DOOR_MAP_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
         run: pnpm run test:system:contracts
       # 首页和实验室页打不开时，走查、画布、弹层普查会一起红；这里十几秒先说出来。
       - name: Dev server opens the home page and the design lab
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node scripts/ci/devServerOpens.mjs
-      - name: Retired page 301 baseline check
-        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
-        run: node scripts/site/check-retired-page-redirects.mjs
       # 样张每天比一次没比成时，当天让主干红出来，不许只留在 Issue 里；合并请求不跑这一步。
       - name: Daily lab comparison succeeded today
         if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/labDaily.mjs --check
+      # vitest 之外的两套测试，恰好跑一次：agent-runtime 只在全量档；node:test 套件两档都跑
+      #（它们守的是工作流、钩子、登记表，改一行文档也可能带坏）。放在这台是因为 Unit 三片只跑 vitest 时最长那台更短。
+      - name: Agent runtime tests (full lane)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' }}
+        run: pnpm run test:agent-runtime
+      - name: Node test suites (every request)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node ./scripts/run-node-test-suites.mjs
 
   unit:
     name: Unit
@@ -248,7 +292,6 @@ jobs:
           builder: 'true'
           playwright: 'true'
       - name: Install dependencies
-        id: install
         run: pnpm install --frozen-lockfile
       - name: Install Chromium for browser integration tests
         run: bash scripts/ci-install-chromium.sh
@@ -256,16 +299,6 @@ jobs:
       - name: Unit tests (full lane, vitest shard)
         if: needs.scope.outputs.unit == 'full'
         run: pnpm run test:unit:shard --shard=${{ matrix.shard }}/${{ strategy.job-total }}
-      # 2026-11-14：vitest 第 1 片最慢（中位 12.8 分），node:test 套件（约 3 分）跟最短的那一片，也就是最后一片。
-      # 整套 node 测试两档都跑、恰好一次：它们守的是工作流、钩子、登记表，改一行文档也可能带坏。
-      # 2026-12-25（#307）：拆成三步并靠 !cancelled() + install 成功条件让前一步红了后一步照跑，
-      # 避免一轮只暴露一批红；不设 continue-on-error，任一步红直接让 job 红，也不用汇总步补判。
-      - name: Agent runtime tests (full lane, shard 3)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.unit == 'full' && matrix.shard == 3 }}
-        run: pnpm run test:agent-runtime
-      - name: Node test suites (every request, last shard)
-        if: ${{ !cancelled() && steps.install.outcome == 'success' && matrix.shard == strategy.job-total }}
-        run: node ./scripts/run-node-test-suites.mjs
       - name: Changed and related tests (fast lane)
         if: needs.scope.outputs.unit == 'focused'
         env:
@@ -273,12 +306,12 @@ jobs:
           NOMI_CHANGED_HEAD: ${{ github.sha }}
         run: pnpm run test:system:focused
 
-  # 不拦谁，Quality Gate 也不等它：Contracts 或单测红了，就把每条红的写进这一轮的总结，
+  # 不拦谁，Quality Gate 也不等它：Contracts、官网或单测红了，就把每条红的写进这一轮的总结，
   # 带上这份检查上次改是哪天、这次谁碰了它读的文件。一眼分清是产品坏了，还是检查过期了。
   red-list:
     name: Red list
-    needs: [contracts, unit]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.contracts.result == 'failure' || needs.unit.result == 'failure') }}
+    needs: [contracts, site, unit]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && (needs.contracts.result == 'failure' || needs.site.result == 'failure' || needs.unit.result == 'failure') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -718,7 +751,7 @@ jobs:
 
   quality:
     name: Quality Gate
-    needs: [scope, contracts, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-orphan, dependency-audit]
+    needs: [scope, contracts, site, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-orphan, dependency-audit]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     # 接口额度每小时重置一次，审计最多等 62 分钟（ci-annotation-hygiene.mjs）。
@@ -766,6 +799,7 @@ jobs:
           test "${{ steps.ci-hygiene.outcome }}" = "success"
           test "${{ needs.scope.result }}" = "success"
           test "${{ needs.contracts.result }}" = "success"
+          test "${{ needs.site.result }}" = "success"
           test "${{ needs.unit.result }}" = "success"
           # 依赖漏洞扫描：不分风险档，没跑、跳过都算红。
           test "${{ needs['dependency-audit'].result }}" = "success"

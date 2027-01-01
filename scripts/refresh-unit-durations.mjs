@@ -29,21 +29,16 @@ export function readUnitLogs(logs) {
   return { files, otherFileSeconds: otherCount ? otherSeconds / otherCount : 1, total: listed + otherSeconds }
 }
 
-/** jobs：几片 Unit 作业（按片号排好）。别的套件是一步步跑的，单测是几路并行，要换算成同一种秒才能垫进最后一片。 */
+/** jobs：几片 Unit 作业（按片号排好）。 */
 export function buildTable({ run, date, jobs, logs }) {
-  const { files, otherFileSeconds, total } = readUnitLogs(logs)
-  const stepSeconds = (job, wanted) => job.steps.filter((step) => step.conclusion === 'success' && wanted(step.name))
-    .reduce((sum, step) => sum + (Date.parse(step.completed_at) - Date.parse(step.started_at)) / 1000, 0)
-  const isUnit = (name) => name.startsWith('Unit tests (full lane')
-  const unitWall = jobs.reduce((sum, job) => sum + stepSeconds(job, isUnit), 0)
-  if (!unitWall) throw new Error('没找到「Unit tests (full lane…」这一步：工作流改名了')
-  const lanes = total / unitWall
-  const beside = stepSeconds(jobs.at(-1), (name) => name.includes(`(full lane, shard ${jobs.length})`))
+  const { files, otherFileSeconds } = readUnitLogs(logs)
+  if (!jobs.some((job) => job.steps.some((step) => step.name.startsWith('Unit tests (full lane')))) {
+    throw new Error('没找到「Unit tests (full lane…」这一步：工作流改名了')
+  }
   return {
     '_说明': '单测每个文件上次真花的秒数（装载 + 用例），只用来把单测在几台机器上摊匀，不是预算。由 scripts/refresh-unit-durations.mjs 生成，别手改。',
     source: { run, date },
     otherFileSeconds: round(otherFileSeconds),
-    besideLastShardSeconds: Math.round(beside * lanes),
     files: Object.fromEntries(Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1)).map(([file, seconds]) => [file, round(seconds)])),
   }
 }

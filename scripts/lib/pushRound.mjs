@@ -126,9 +126,9 @@ const jobsOf = (repo, runId) => ['api', `repos/${repo}/actions/runs/${runId}/job
 /**
  * 上一轮还在跑，什么时候值得等它：请求够大、已经有红、最会冒新问题的这两样还没出完。只等这两样，不陪走查和打包。
  * 2026-12-27 回放近 30 天被下一推顶掉的 219 轮：在跑就等，要多等 64 小时，最多才少跑 33 小时；照这条只拦 18 次，多等 5.7 小时，最多少跑 6.1 小时。
- * 50 个文件：以下的 22 次里，等了只多看出 1 次新问题，以上的 18 次里有 7 次。单测和静态检查：后来才冒出来的红几乎全在这两样里。
+ * 50 个文件：以下的 22 次里，等了只多看出 1 次新问题，以上的 18 次里有 7 次。单测和静态检查（官网单开的那台也算）：后来才冒出来的红几乎全在这两样里。
  */
-const WORTH_WAITING = Object.freeze({ files: LARGE_CHANGE_FILES, checks: Object.freeze(['Unit', 'Contracts']) })
+const WORTH_WAITING = Object.freeze({ files: LARGE_CHANGE_FILES, checks: Object.freeze(['Unit', 'Contracts', 'Site']) })
 const isWorthWaiting = (job) => WORTH_WAITING.checks.includes(job.name.split(' (')[0])
 
 /** 这一推会顶掉在跑的那一轮：把已经红的、还没跑完的摆出来；值得等的拦下，别的照推。 */
