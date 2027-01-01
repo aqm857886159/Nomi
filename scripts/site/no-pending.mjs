@@ -1,5 +1,5 @@
 // 上线只拦未完成的占位。已署名的创作者作品可以独立出页，无须另拍样片。
-// 只由 go-live.sh 调用，不进 check:site：样页在分支上照样能生成、给人看。
+// 只由 go-live.sh 调用，不进 ci:site：样页在分支上照样能生成、给人看。
 import fs from 'node:fs'
 import path from 'node:path'
 

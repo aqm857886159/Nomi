@@ -1,4 +1,4 @@
-// check:site 构建后只读本次实际产物。源码测试不依赖上一次构建，也无需为每份单测重建一遍全站。
+// ci:site 构建后只读本次实际产物。源码测试不依赖上一次构建，也无需为每份单测重建一遍全站。
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { contentByLocale, shared } from '../../scripts/marketing/content.mjs'

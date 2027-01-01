@@ -125,7 +125,7 @@ test('页面里还有待拍的静帧或占位框：查站过了也不传、不�
   const result = run('unshot')
   assert.equal(result.status, 1, result.output)
   assert.match(result.output, /待拍的静帧或占位框/)
-  assert.deepEqual(result.steps, ['check:site', 'build:site-demo', '--built'])
+  assert.deepEqual(result.steps, ['ci:site', 'build:site-demo', '--built'])
 })
 test('不在主线上只提醒一句，不拦', () => {
   const result = run('off-main')
