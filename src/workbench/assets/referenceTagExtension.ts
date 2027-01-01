@@ -8,8 +8,9 @@ import { commitWithReferences, isWholeReplacement, mentionUrls, type PromptRefer
 import PromptReferenceTag from './PromptReferenceTag'
 import { promptReferenceOffer, stillSkipped, wordsWithReferences, writtenWordsOffer, type CalledImage, type PromptCallSheet, type PromptOffer, type WordsOffer } from './promptReferenceOffer'
 import { findPromptCommand } from './promptCommand'
-import { isAnySuggestionOpen, isPromptCompositionKey } from './promptSuggestionMenu'
+import { isAnySuggestionOpen } from './promptSuggestionMenu'
 import { replacePromptRange } from './promptTranslateDoc'
+import { isImeComposing } from '../../design/textEntry'
 
 // 写到名字，字后面出一颗标签；写到一半，灰着接出这一镜写好的字。按 Tab 收下；不理它，接着打字它就没了。
 // 他停手了才问宿主一次「现在叫得到谁」（PromptReferenceHost.sheet），放着不动、每敲一下都不算。
@@ -209,7 +210,7 @@ export const createPromptReferenceTag = (host: () => PromptReferenceHost | undef
       },
       props: {
         handleKeyDown(view, event) {
-          if (isPromptCompositionKey(event) || view.composing) return false
+          if (isImeComposing(event) || view.composing) return false
           const offer = referenceTagState(view.state).offer
           if (event.key === 'Escape' && offer) {
             view.dispatch(view.state.tr.setMeta(key, { offer: null, skipped: new Set([...referenceTagState(view.state).skipped, ...offer.skip]) }))

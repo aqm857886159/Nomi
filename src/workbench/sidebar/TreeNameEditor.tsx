@@ -4,6 +4,8 @@ import { cn } from '../../utils/cn'
 import { GROUP_VISUAL_CLASS } from '../generationCanvas/components/groupVisualContract'
 import { CUSTOM_CATEGORY_ICON_NAME, type ProjectCategory } from '../project/projectCategories'
 import { getCategoryIcon } from './categoryIcons'
+import { isImeComposing } from '../../design/textEntry'
+import { textEntryKey } from '../../design/textEntry'
 
 type Props = {
   level: 'category' | 'group'
@@ -45,12 +47,13 @@ export default function TreeNameEditor({ level, iconName, expanded, initialValue
         onFocus={event => event.currentTarget.select()}
         onClick={event => event.stopPropagation()}
         onKeyDown={event => {
-          if (event.key !== 'Enter' && event.key !== 'Escape') return
+          const key = textEntryKey(event)
+          if (!key && !isImeComposing(event)) return
           event.stopPropagation()
-          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+          if (!key) return
           event.preventDefault()
           const name = event.currentTarget.value.trim()
-          if (event.key === 'Escape') settle()
+          if (key === 'cancel') settle()
           else if (!creating || name) settle(name)
         }}
         onBlur={event => settle(creating ? undefined : event.currentTarget.value.trim())}

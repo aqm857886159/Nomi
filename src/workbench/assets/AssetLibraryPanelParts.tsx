@@ -14,6 +14,7 @@ import { assetPixelRatio, mediaGridColumnsClass, mediaGridIsPortrait, type Asset
 import { isAssetGridActivationKey, type AssetGridActivationEvent, type AssetLibrarySourceFilter } from './assetLibraryUsage'
 import { ASSET_KIND_FILTER_VALUES, FILTER_OPTIONS, type FilterValue } from './assetLibraryPanelFilters'
 import { ASSET_PROVENANCE_OPTIONS, type AssetProvenance } from './assetProvenance'
+import { textEntryKey } from '../../design/textEntry'
 
 const KIND_LABEL_KEY: Record<Exclude<AssetKind, 'video'>, string> = {
   image: 'assetLibrary.image',
@@ -265,12 +266,13 @@ export function NewFolderInput({
         'h-8 w-36 rounded-nomi-sm border border-nomi-ink-40 bg-nomi-paper px-2 text-caption text-nomi-ink outline-none',
       )}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') {
+        const key = textEntryKey(event)
+        if (key === 'submit') {
           const value = event.currentTarget.value.trim()
           if (value) onCreate(value)
           onCancel()
         }
-        if (event.key === 'Escape') onCancel()
+        if (key === 'cancel') onCancel()
       }}
       onBlur={onCancel}
     />

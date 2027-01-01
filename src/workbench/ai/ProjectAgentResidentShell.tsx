@@ -1,5 +1,4 @@
 import { useResidentComposerContext } from './resident/ResidentComposerContext'
-import { isPromptCompositionKey } from '../assets/promptSuggestionMenu'
 import { useAgentSlashMenu } from './resident/agentSlashMenu'
 // 常驻 Agent 面板的容器。
 //
@@ -61,6 +60,7 @@ import { openApimartConnect, openModelSettingsHome } from '../../ui/onboarding/a
 import { useHasTextModel } from '../library/useHasTextModel'
 import { usePausedFeature } from '../../desktop/pausedFeatureStore'
 import { useSentencesAwaitingModel } from './firstFilm/useSentencesAwaitingModel'
+import { isImeComposing } from '../../design/textEntry'
 
 export default function ProjectAgentResidentShell({ surface, projectName }: { surface: ResidentSurface; projectName?: string }): JSX.Element {
   const { t } = useTranslation()
@@ -491,7 +491,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
       data-agent-approval-mode={actions.permission}
       {...attachmentApi.dropTarget}
       onKeyDownCapture={(event) => {
-        if (event.key === 'Escape' && !isPromptCompositionKey(event.nativeEvent)) {
+        if (event.key === 'Escape' && !isImeComposing(event)) {
           const target = event.target as HTMLElement | null
           // 从搜索框移进结果行后，第一次 Esc 仍交给模型菜单清空查询。
           if (target?.closest('[data-v4-popover="model"]')?.querySelector<HTMLInputElement>('[data-v4-model-search] input')?.value) return

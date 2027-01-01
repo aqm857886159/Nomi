@@ -1,6 +1,6 @@
 import { markNativeCopy, ownsNativePaste } from '../generationCanvas/store/canvasClipboard'
 import { platformAltGlyph, platformModifier, platformShiftKey } from '../../design/platformShortcut'
-import { isShortcutTextTarget, keyboardHoldsControl, pressedInEditingArea, registerHistoryShortcut, shortcutLetter, shortcutSurfaceMayHandle } from '../shortcutSurface'
+import { keyboardHoldsControl, pressedInEditingArea, registerHistoryShortcut, shortcutLetter, shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { openPreviewExportCard, requestPreviewFullscreen } from '../preview/previewExportRequest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { clipUnderFrame, primaryClipIdOf } from './kernel/timelineGeometry'
@@ -8,6 +8,7 @@ import { refusedWhileLookingBack, shownTimeline } from './timelineCommit'
 import { computeTimelineDuration } from './timelineMath'
 import type { TimelineClip } from './timelineTypes'
 import { toggleTimelinePlayback } from './useTimelinePlaybackClock'
+import { isShortcutTextTarget } from '../../design/textEntry'
 
 export type TimelineShortcutAction =
   | { type: 'toggle-playback' } | { type: 'exit-split-mode' } | { type: 'set-split-mode'; on: boolean }

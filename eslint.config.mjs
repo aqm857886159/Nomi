@@ -45,6 +45,11 @@ import {
   RESIDENT_SELECTION_SELECTORS,
   RESIDENT_SELECTION_TEST_FILES,
 } from './scripts/resident-selection-owner.mjs'
+import {
+  TEXT_ENTRY_FILES,
+  TEXT_ENTRY_IGNORES,
+  TEXT_ENTRY_SELECTORS,
+} from './scripts/text-entry-owner.mjs'
 import { t8StructuralGuardBlocks } from './scripts/t8-structural-guards.mjs'
 import { remoteTristateGuardBlocks } from './scripts/eslint-rules/remote-tristate-guards.mjs'
 import { modelFactsSingleSourceBlocks } from './scripts/eslint-rules/model-facts-single-source.mjs'
@@ -514,6 +519,9 @@ const uiMoneyPlugin = { rules: {
 // 同 ② 的做法独立注册内置规则，只有下面一个块配置这个规则 id。
 const residentSelectionPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const focusOwnerPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+
+// 键打给谁、输入法在不在组字只问 design/textEntry（见 scripts/text-entry-owner.mjs）。独立注册，理由同 ⑥。
+const textEntryOwnerPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 
 // ⑥ 渲染层直调主进程的任务口 `nomi:tasks:run` 只有一扇门（2026-10-28）：src/workbench/api/taskApi.ts 的 runWorkbenchTaskByVendor。
 // 令牌路普查（scripts/spend-token-doors.mjs）按符号名数门，数不到 `desktop.tasks.run(...)` 这种成员调用：渲染层新文件直接调它，
@@ -1280,6 +1288,12 @@ export default tseslint.config(
     ignores: [...FOCUS_LOOKUP_TEST_FILES, ...Object.keys(FOCUS_BY_INPUT_IMPL_EXITS)],
     plugins: { 'focus-owner': focusOwnerPlugin },
     rules: { 'focus-owner/no-restricted-syntax': ['error', ...FOCUS_BY_INPUT_IMPL_SELECTORS] },
+  },
+  {
+    files: TEXT_ENTRY_FILES,
+    ignores: TEXT_ENTRY_IGNORES,
+    plugins: { 'text-entry-owner': textEntryOwnerPlugin },
+    rules: { 'text-entry-owner/no-restricted-syntax': ['error', ...TEXT_ENTRY_SELECTORS] },
   },
   {
     // 助手面板里读原始选区字段只经选区主人（见上面 ⑤b）。

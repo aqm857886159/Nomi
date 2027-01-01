@@ -31,7 +31,7 @@ import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from 
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
 import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerTimelineClipboard, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey, type TimelineShortcutAction } from './timelineShortcuts'
-import { shortcutSurfaceMayHandle, isShortcutTextTarget } from '../shortcutSurface'
+import { shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import { useTimelineViewport } from './useTimelineViewport'
 import { useTimelineMarquee } from './useTimelineMarquee'
@@ -42,6 +42,7 @@ import { TimelineToolbar } from './TimelineToolbar'
 import { openTimelineTransitionPicker } from './openTransitionPicker'
 import { useWatchTimelineFiles } from './timelineFiles'
 import { arrangedMessage } from './arrangeableShots'
+import { isShortcutTextTarget } from '../../design/textEntry'
 
 type TimelinePanelProps = {
   density?: 'compact' | 'full'
@@ -290,7 +291,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
       // 与上面的 dispatchTimelineShortcut 同款去重：预览/生成两个 TimelinePanel 因 keep-alive 同时挂载、各注册一个 window keydown。
       // 面只负责打开：帮助框是模态，开着时这里收不到键，再按 `?` 和 Esc 的关闭都归帮助框自己。
       // Escape 幂等（各关各的菜单，执行两次无副作用），不参与去重，否则第二面板的菜单就关不掉了。
-      if (isTimelineShortcutsHelpKey(event)) {
+      if (isTimelineShortcutsHelpKey(event) && !isShortcutTextTarget(event.target)) {
         if (event.defaultPrevented) return
         event.preventDefault()
         setShortcutsOpen(true)
