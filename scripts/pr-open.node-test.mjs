@@ -36,7 +36,7 @@ function fixture(changedRel = 'CLAUDE.md', content = '更新说明') {
   fs.mkdirSync(path.join(cwd, 'scripts'))
   fs.writeFileSync(path.join(cwd, 'scripts/pre-push-contracts.mjs'), `
 import fs from 'node:fs'
-fs.appendFileSync(process.env.GH_CALLS, JSON.stringify(['整套检查', process.env.NOMI_PR_BODY.slice(0, 8)]) + '\\n')
+fs.appendFileSync(process.env.GH_CALLS, JSON.stringify([process.env.PR_JUDGEMENT_HEAD_REF ? '整套检查带进了本仓提交' : '整套检查', process.env.NOMI_PR_BODY.slice(0, 8)]) + '\\n')
 process.exitCode = Number(process.env.FULL_EXIT || 0)
 `)
   commit()
