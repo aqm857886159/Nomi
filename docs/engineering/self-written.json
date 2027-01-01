@@ -2079,6 +2079,10 @@
       "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
     },
     {
+      "path": "electron/tasks/unaskableAcceptance.ts",
+      "reason": "供应商收了单、结果以后问不到时这一单怎么记账、要不要先问人再发，是创作者的花钱语义（结果不明、再发可能再扣一次）"
+    },
+    {
       "path": "electron/tasks/responseTransforms.ts",
       "reason": "生成任务的提交、轮询、取片与本地化，按真钱语义处理失败"
     },

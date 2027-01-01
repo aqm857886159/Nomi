@@ -187,6 +187,8 @@ function isRevisionConflict(error: unknown): boolean {
 export function markSubmissionUnconfirmed(
   repository: ProductionRunRepository, run: ProductionRun, job: ProductionJob, issuedAt: string,
   evidence: "interrupted" | "unconfirmed_script",
+  /** 知道为什么不明时记下那句话（带码）：卡、分镜表、任务中心都从 Job 上读。 */
+  reason?: string,
 ): ProductionRun {
   const { projectId, runId } = run;
   const reservationId = `${runId}:${job.jobId}:${job.attempt}`;
@@ -197,7 +199,7 @@ export function markSubmissionUnconfirmed(
     payload: { jobId: job.jobId, status: "submission_unknown", patch: script ? {
       scriptWritesAnswered: false, providerTaskId: "", errorCode: "script_writes_unconfirmed",
       errorMessage: new SubmissionReceiptUnknownError().message,
-    } : {} },
+    } : reason ? { errorMessage: reason.slice(0, 512) } : {} },
   });
   if (repository.readBudgetLedger(projectId, runId).reservations[reservationId]?.status === "reserved") {
     commands.push({
@@ -270,9 +272,9 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
     }).run;
   }
 
-  function markSubmissionUnknown(request: SubmissionOutboxRequest, evidence: "interrupted" | "unconfirmed_script" = "interrupted"): ProductionRun {
+  function markSubmissionUnknown(request: SubmissionOutboxRequest, evidence: "interrupted" | "unconfirmed_script" = "interrupted", reason?: string): ProductionRun {
     const run = requiredRun(deps.repository, request.projectId, request.runId);
-    return markSubmissionUnconfirmed(deps.repository, run, requiredJob(run, request.jobId), now(), evidence);
+    return markSubmissionUnconfirmed(deps.repository, run, requiredJob(run, request.jobId), now(), evidence, reason);
   }
 
   /**
@@ -630,7 +632,7 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
             });
             throw surfaced;
           case "unknown":
-            markSubmissionUnknown(request);
+            markSubmissionUnknown(request, "interrupted", matchNomiErrorCode(message) === "submission-unknown" ? message : undefined);
             throw new SubmissionReceiptUnknownError(error instanceof Error ? error.message : undefined);
           default: {
             // 编译期穷举：新加一档不在上面处理，typecheck 就红。运行期走不到；万一走到，按最不确定的「结果未知」落（不释放、不放行）。
