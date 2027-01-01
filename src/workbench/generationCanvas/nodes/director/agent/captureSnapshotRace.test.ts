@@ -103,7 +103,7 @@ describe('capture snapshot isolation during async persistence', () => {
     expect(String(imageNode?.meta?.stagingCharacterPositions)).not.toContain('Carol')
   })
 
-  it('adds the shot to the open editor without dropping the unsaved edit, and undo still walks back to before it', async () => {
+  it('adds the shot to the open editor without dropping the unsaved edit, and one undo takes back that edit while the shot stays', async () => {
     persistMocks.screenshot.mockResolvedValue({ url: 'nomi-local://asset/p/open.png', assetId: 'asset-o1', localOnly: false, raw: undefined })
     const capturedProject = projectWithNames('Alice', 'Bob')
     const canvas = useGenerationCanvasStore.getState()
@@ -122,8 +122,8 @@ describe('capture snapshot isolation during async persistence', () => {
       expect(store.getState().project.outputs.screenshots).toHaveLength(1)
       expect((raw() as DirectorProject).outputs.screenshots).toHaveLength(1)
       store.getState().undo()
-      store.getState().undo()
       expect(names()).toContain('Alice')
+      expect(store.getState().project.outputs.screenshots).toHaveLength(1)
     } finally {
       unregister()
     }
