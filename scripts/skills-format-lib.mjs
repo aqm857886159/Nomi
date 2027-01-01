@@ -21,6 +21,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import yaml from 'js-yaml'
+import { marked } from 'marked'
 import { toFileUrl } from './lib/repoPaths.mjs'
 
 /** Agent Skills 规范的顶层字段闭集（https://agentskills.io/specification）。 */
@@ -46,11 +47,26 @@ export const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 /** 切出 frontmatter 原文；没有 `---` 开头就返回 null（= 没有 frontmatter）。 */
 export function extractFrontmatter(source) {
+  return splitFrontmatter(source).raw
+}
+
+function splitFrontmatter(source) {
   const normalized = String(source).replace(/^﻿/, '').replace(/\r\n/g, '\n')
-  if (!normalized.startsWith('---')) return null
-  const end = normalized.indexOf('\n---', 3)
-  if (end === -1) return null
-  return normalized.slice(4, end)
+  const end = normalized.startsWith('---') ? normalized.indexOf('\n---', 3) : -1
+  if (end === -1) return { raw: null, body: normalized }
+  return { raw: normalized.slice(4, end), body: normalized.slice(end + 4) }
+}
+
+const EXPORT_CONST = /\bexport\s+const\b/
+
+function hasSourceDeclaration(text) {
+  if (!EXPORT_CONST.test(text)) return false
+  let found = false
+  marked.walkTokens(marked.lexer(text), (token) => {
+    // 只查叶子，避免引用块、列表的原文把内部代码块带回来。残缺反引号可能把声明包进 codespan。
+    if (token.type !== 'code' && !token.tokens && !token.items && EXPORT_CONST.test(token.raw)) found = true
+  })
+  return found
 }
 
 /**
@@ -68,9 +84,12 @@ export function checkSkillDirectory(dirName, files) {
     }
   }
 
-  // F7：技能包里任何文本都不许写公开仓的竞品输出路径。
+  // F7 查公开仓输出路径，F9 查混进技能正文的源码声明。
   for (const [name, text] of Object.entries(files)) {
     for (const error of checkRadarTextHasNoPublicOutput(`${dirName}/${name}`, text)) errors.push({ ...error, dirName })
+    if (name.endsWith('.md') && hasSourceDeclaration(name === 'SKILL.md' ? splitFrontmatter(text).body : text)) {
+      fail('F9', `${name} 正文里出现 export const，请移除源码声明，示例请放在代码块中`)
+    }
   }
 
   const body = files['SKILL.md']
@@ -129,25 +148,14 @@ export function checkSkillDirectory(dirName, files) {
   return errors
 }
 
-/** 从磁盘读一个技能目录的文件表（只读顶层 + 一层子目录，够判 F1）。 */
+/** 参考资料可能分多级目录，扫描所有 Markdown 和旧清单，不跟随符号链接。 */
 export function readSkillDirectory(absDir) {
   const files = {}
-  const walk = (dir, prefix, depth) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const rel = prefix ? `${prefix}/${entry.name}` : entry.name
-      if (entry.isDirectory()) {
-        if (depth > 0) walk(path.join(dir, entry.name), rel, depth - 1)
-        continue
-      }
-      if (!entry.isFile()) continue
-      if (entry.name === 'SKILL.md' || entry.name === 'skill.json' || entry.name.endsWith('.md')) {
-        files[rel] = fs.readFileSync(path.join(dir, entry.name), 'utf8')
-      } else {
-        files[rel] = ''
-      }
-    }
+  for (const rel of listFilesRecursive(absDir)) {
+    if (!rel.endsWith('.md') && path.basename(rel) !== 'skill.json') continue
+    const file = path.join(absDir, rel)
+    if (fs.lstatSync(file).isFile()) files[rel] = fs.readFileSync(file, 'utf8')
   }
-  walk(absDir, '', 2)
   return files
 }
 

@@ -133,3 +133,32 @@ test('F8：公开 docs/research/competitive/ 里除 README.md 外出现任何文
   assert.deepEqual(checkPublicCompetitiveDir([]), [])
   assert.deepEqual(checkPublicCompetitiveDir(['README.md', '2026-10-15/report.md', 'sources.md']).map((e) => e.rule), ['F8', 'F8'])
 })
+
+test('F9：从源码夹带进来的声明即使被两处残缺反引号包住也要报到原文件', () => {
+  const files = { ...good(), 'references/spec-en.md': 'prompt.ts`\n// copied\nexport const PROMPT = `====\nTitle\n====' }
+  const errors = checkSkillDirectory('demo-skill', files)
+  assert.deepEqual(rules(errors), ['F9'])
+  assert.match(errors[0].message, /references\/spec-en\.md/)
+})
+
+test('F9：技能主文件只查正文，不把 YAML 里的介绍当成源码', () => {
+  const files = good('metadata:\n  example: "export const DEMO"')
+  assert.deepEqual(checkSkillDirectory('demo-skill', files), [])
+  files['SKILL.md'] += '\nexport const DEMO = 1'
+  assert.deepEqual(rules(checkSkillDirectory('demo-skill', files)), ['F9'])
+})
+
+test('F9：参考文档开头的分割线不是技能清单，不吞掉分割线之间的正文', () => {
+  const files = { ...good(), 'references/manual.md': '---\nexport const FROM_PROMPT = 1\n---\n正文' }
+  assert.deepEqual(rules(checkSkillDirectory('demo-skill', files)), ['F9'])
+})
+
+test('F9：教程代码块、嵌套示例、普通英文和脚本文件照收', () => {
+  const example = 'export const EXAMPLE = []'
+  const files = {
+    ...good(),
+    'references/template.md': ['export constraints', '```ts', example, '```', '', '> ~~~ts', '> ' + example, '> ~~~'].join('\n'),
+    'scripts/example.ts': example,
+  }
+  assert.deepEqual(checkSkillDirectory('demo-skill', files), [])
+})
