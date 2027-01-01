@@ -47,9 +47,11 @@ export async function copyAsNewProject(
     if (seen.has(relative)) return null;
     try {
       const file = await probe?.(relative);
-      if (file?.state !== "present") return null;
+      // 只有确实没了才不算；说不准（没权限、盘出错）是想带没带上，要数进去。
+      if (!file || file.state === "missing") return null;
       seen.add(relative);
       wanted.add(relative);
+      if (file.state !== "present") return null;
       return { relative, from: file.absolutePath, bytes: (await fs.promises.stat(file.absolutePath)).size };
     } catch {
       seen.add(relative);
@@ -67,7 +69,7 @@ export async function copyAsNewProject(
   }
   // 素材库里其余的：人传了还没用上的也是他的东西。
   const unused: AssetFile[] = [];
-  const library = sourceRoot ? await libraryFiles(sourceRoot) : { files: [], unreadable: 0 };
+  const library = sourceRoot ? await libraryFiles(sourceRoot) : { files: [], unreadable: [] };
   for (const relative of library.files) {
     const file = await assetFile(relative);
     if (file) unused.push(file);
@@ -86,7 +88,7 @@ export async function copyAsNewProject(
   const written = path.join(stagingRoot, path.basename(target.rootPath));
   let published = false;
   try {
-    // 临时夹必须是这次新建的：上次强关留下的半份不许混进新项目（撞上就整份作废、收掉，再点一次就是干净的）。
+    // 临时夹是这次新建的：正式文件夹名每次都带新的时间和随机尾，上次强关留下的半份撞不上、也混不进来。
     await fs.promises.mkdir(stagingRoot, { recursive: true });
     await fs.promises.mkdir(written);
     for (const { relative, from, bytes } of files) {
@@ -99,8 +101,10 @@ export async function copyAsNewProject(
         copied.add(relative);
       } catch (error) {
         // 盘满是整份的事；别的只是这一个素材带不走。
-        if ((error as NodeJS.ErrnoException).code === "ENOSPC") throw error;
-        await fs.promises.rm(destination, { force: true });
+        const { code } = error as NodeJS.ErrnoException;
+        if (code === "ENOSPC") throw error;
+        // 已经有同名的（新盘不分大小写）：那份是前一个素材的，不是这次写的，不许删。
+        if (code !== "EEXIST") await fs.promises.rm(destination, { force: true });
       }
     }
     const replacements = new Map<string, string>();
@@ -139,16 +143,18 @@ export async function copyAsNewProject(
   } finally {
     await fs.promises.rmdir(stagingRoot).catch(() => undefined); // 空了才删得掉
   }
-  return { id, name, omitted: wanted.size - copied.size + library.unreadable };
+  // 读不了的子文件夹算一个；里面已经按素材数过的不再加。
+  const uncounted = library.unreadable.filter((folder) => ![...wanted].some((relative) => relative.startsWith(folder + "/")));
+  return { id, name, omitted: wanted.size - copied.size + uncounted.length };
 }
 
-/** 素材库里的全部文件（相对项目根）。点开头的系统杂物和 sidecar 不单列，sidecar 跟着它的素材走。读不了的子文件夹记个数，不挡整份。 */
-async function libraryFiles(root: string): Promise<{ files: string[]; unreadable: number }> {
+/** 素材库里的全部文件（相对项目根）。点开头的系统杂物和 sidecar 不单列，sidecar 跟着它的素材走。读不了的子文件夹记下来，不挡整份。 */
+async function libraryFiles(root: string): Promise<{ files: string[]; unreadable: string[] }> {
   const files: string[] = [];
-  let unreadable = 0;
+  const unreadable: string[] = [];
   const walk = async (folder: string): Promise<void> => {
     const entries = await fs.promises.readdir(path.join(root, folder), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT") unreadable += 1;
+      if (error.code !== "ENOENT") unreadable.push(folder);
       return [];
     });
     for (const entry of entries) {

@@ -319,10 +319,12 @@ export default function NomiStudioApp(): JSX.Element {
       const leaving = currentProject.current
       const unbindLeaving = projectPersistenceUnbindRef.current
       const pass = await passToOpen({
-        leaving, nextProjectId: projectId, unbind: unbindLeaving, save: saveBeforeProjectExit, again: () => openProjectRef.current?.(projectId, options.workspaceMode),
+        leaving, nextProjectId: projectId, unbind: unbindLeaving, save: (unbind) => saveBeforeProjectExit(unbind, bindAgain), again: () => openProjectRef.current?.(projectId, options.workspaceMode),
         leaveAnyway: async () => {
-          await setAsideUnsaved(unbindLeaving)
-          if (projectPersistenceUnbindRef.current === unbindLeaving) projectPersistenceUnbindRef.current = null
+          // 点的那一刻在用的订阅：被拦下时可能已经接过一份新的。
+          const unbindNow = projectPersistenceUnbindRef.current
+          await setAsideUnsaved(unbindNow)
+          if (projectPersistenceUnbindRef.current === unbindNow) projectPersistenceUnbindRef.current = null
           openProjectRef.current?.(projectId, options.workspaceMode)
         },
       })
@@ -637,13 +639,14 @@ export default function NomiStudioApp(): JSX.Element {
   const leaveProject: () => Promise<void> = React.useCallback(async () => {
     const unbindPersistence = projectPersistenceUnbindRef.current
     const release = async (pass: ProjectExitPass) => {
-      if (projectPersistenceUnbindRef.current === unbindPersistence) projectPersistenceUnbindRef.current = null
       try {
         await releaseProjectSession(projectSurface, pass)
       } catch (error: unknown) {
         logRendererError('project-release-failed', error)
+        bindAgain() // 放不掉，人还在这个项目里。
         return
       }
+      projectPersistenceUnbindRef.current = null
       // 持久化解绑已在上方完成：先落盘、await 解绑（等保存锁回执）、引用未变才清空（docs/fixes/2026-09-07-project-save-lock-receipt）。
       // 合并 main 时这里曾被带回「释放后同步解绑」的旧写法，那是本修复替掉的版本，不要再加回来。
       activeProjectIdRef.current = null
@@ -653,15 +656,12 @@ export default function NomiStudioApp(): JSX.Element {
       releaseWorkbenchProjectRuntimeState()
       refreshProjects()
     }
-    let unbound = false
-    const left = await leaveWhenSaved({
+    await leaveWhenSaved({
       trigger: 'leave', projectId: currentProject.current?.id ?? '', name: currentProject.current?.name,
-      save: () => saveBeforeProjectExit(unbindPersistence && (() => { unbound = true; return unbindPersistence() })),
+      save: () => saveBeforeProjectExit(unbindPersistence, bindAgain),
       proceed: release, again: () => leaveProject(),
-      leaveAnyway: async (pass) => { await setAsideUnsaved(unbindPersistence); await release(pass) },
+      leaveAnyway: async (pass) => { await setAsideUnsaved(projectPersistenceUnbindRef.current); await release(pass) },
     })
-    // 只有订阅已经解掉、后面又失败时才要接回去；没解掉就接第二份，同一个项目会有两个主人。
-    if (!left && unbound && projectPersistenceUnbindRef.current === unbindPersistence) bindAgain()
   }, [navigate, projectSurface, refreshProjects])
   const backToLibrary = useProjectLeaveAction(leaveProject)
 

@@ -3,6 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { openPersistenceFixture } from '../../../tests/fixtures/openPersistenceSession'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import * as session from './workbenchProjectSession'
+import { deleteLaneWithUndo } from '../ai/lane/pendingLaneDeletes'
+import { clearBlockedExit, passToOpen } from './projectExit'
+import { saveBeforeProjectExit } from './useProjectWindowLifecycle'
 
 vi.mock('../../design', () => ({ confirmDialog: async () => true }))
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }))
@@ -89,6 +92,23 @@ describe('没存上的项目', () => {
     vi.useRealTimers()
     await saving
     expect(session.slowSaves()).toEqual([])
+    await dispose()
+  })
+  it('切项目时删对话没删成被拦下：自动存盘还连着，接着写的字照样上盘', async () => {
+    const { dispose, nodeId, original, diskPrompt } = await openUnwritableProject()
+    deleteLaneWithUndo({
+      client: {
+        context: () => ({ subscriptionId: 'w' }), lanes: () => [{ laneName: 'x', sessionId: 's' }, { laneName: 'y', sessionId: 't' }],
+        projection: () => ({ lane: 'y' }), selectLane: vi.fn(), createLane: vi.fn(), deleteLane: async () => { throw new Error('lane busy') },
+      } as never,
+      name: 'x', newLaneName: () => 'n', checked: command => command, onError: () => {},
+    })
+    await expect(passToOpen({
+      leaving: { id: original.id }, nextProjectId: 'other', unbind: dispose, save: saveBeforeProjectExit, again: vi.fn(), leaveAnyway: vi.fn(),
+    })).resolves.toBeNull()
+    canvas().updateNodePrompt(nodeId, 'typed after being stopped')
+    await vi.waitFor(() => expect(diskPrompt()).toBe('typed after being stopped'), { timeout: 3000 })
+    clearBlockedExit()
     await dispose()
   })
 })

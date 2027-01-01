@@ -83,4 +83,32 @@ describe("saveProjectCopy（另存一份）", () => {
     expect(fs.readdirSync(path.join(projectDirById(copy.id)!, "assets")).filter((name) => name.endsWith(".png"))).toEqual(["good.png"]);
   });
 
+
+  // 原盘分大小写、新盘不分时两个名字落成一个文件；不分大小写的盘上用两种写法引用同一个文件就能走到。
+  it("两个名字在新盘上撞成一个：先复制好的那张不许删", async () => {
+    const original = createProject({ name: "片子" });
+    const root = projectDirById(original.id)!;
+    fs.mkdirSync(path.join(root, "assets"), { recursive: true });
+    fs.writeFileSync(path.join(root, "assets", "a.png"), "picture");
+    if (!fs.existsSync(path.join(root, "assets", "A.png"))) return; // 分大小写的盘撞不出来
+
+    const copy = await saveProjectCopy(original.id, "片子 副本", {
+      lower: localAssetUrl(original.id, "assets/a.png"), upper: localAssetUrl(original.id, "assets/A.png"),
+    });
+
+    expect(copy.omitted).toBe(1);
+    expect(fs.readFileSync(path.join(projectDirById(copy.id)!, "assets", "a.png"), "utf8")).toBe("picture");
+  });
+
+  // 探不出在不在（没权限、盘出错）不等于没了：没带上要数进去。这里用自己指向自己的链接造。
+  it.skipIf(process.platform === "win32")("说不准的素材算进没带上", async () => {
+    const original = createProject({ name: "片子" });
+    const root = projectDirById(original.id)!;
+    fs.mkdirSync(path.join(root, "assets"), { recursive: true });
+    fs.symlinkSync("loop.png", path.join(root, "assets", "loop.png"));
+
+    const copy = await saveProjectCopy(original.id, "片子 副本", { url: localAssetUrl(original.id, "assets/loop.png") });
+
+    expect(copy.omitted).toBe(1);
+  });
 });

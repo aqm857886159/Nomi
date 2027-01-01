@@ -85,6 +85,12 @@ describe('switching straight from one open project to another', () => {
     leaving: { id: 'a' }, nextProjectId, unbind, save: saveBeforeProjectExit, again: vi.fn(), leaveAnyway: vi.fn(),
   })
 
+  it('reattaches the subscription when releasing it is what failed', async () => {
+    const reattach = vi.fn()
+    await expect(saveBeforeProjectExit(async () => { throw new Error('read only') }, reattach)).rejects.toThrow('read only')
+    expect(reattach).toHaveBeenCalledOnce()
+  })
+
   it('stays on the open project while its save fails, so the only copy is not left behind unseen', async () => {
     deps.save.mockRejectedValueOnce(new Error('read only'))
     const unbind = vi.fn(async () => {})

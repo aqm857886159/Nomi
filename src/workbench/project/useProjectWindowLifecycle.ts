@@ -17,18 +17,20 @@ export function useProjectLeaveAction(leave: () => Promise<void>): () => Promise
   return useCallback(() => shareInFlight(pending, leave), [leave])
 }
 
-/** A second delete may arrive while persistence or a lock release is in flight. */
-export async function saveBeforeProjectExit(unbind?: (() => Promise<void>) | null) {
+/** A second delete may arrive while persistence or a lock release is in flight.
+ *
+ * 只要人被留下，自动存盘就还连着：会失败的几步全过了才解订阅；解订阅自己失败，用 `reattach` 接回去。 */
+export async function saveBeforeProjectExit(unbind?: (() => Promise<void>) | null, reattach?: () => void) {
   // 删对话没删成不许挡住存盘：先发出去，存完再报。
   const laneDeletes = flushLaneDeletes().then(() => null, (error: unknown) => new LaneDeleteUnfinished(error))
   const [{ persistActiveWorkbenchProjectNow }, { settleTimelineVersions }] = await Promise.all([import('./workbenchProjectSession'), import('../timeline/versions/timelineVersionKeeper')])
   await settleTimelineVersions()
   await persistActiveWorkbenchProjectNow('close')
-  await unbind?.()
   const unfinished = await laneDeletes
   if (unfinished) throw unfinished
   await flushLaneDeletes().catch((error: unknown) => { throw new LaneDeleteUnfinished(error) })
   if (permissionPending()) await flushPermissionWrites()
+  await unbind?.().catch((error: unknown) => { reattach?.(); throw error })
 }
 
 /** 关软件和硬重载会丢掉内存：当前项目之外、认过的欠账也要再问一次。 */
