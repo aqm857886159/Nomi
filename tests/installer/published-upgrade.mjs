@@ -83,9 +83,17 @@ try {
   app = await _electron.launch({ executablePath, timeout: 90_000 })
   requests = await recordRequests(app)
   win = await app.firstWindow({ timeout: 60_000 })
-  result.before = await app.evaluate(({ app }) => ({ version: app.getVersion(), packaged: app.isPackaged,
-    normalProfile: app.getPath('userData') === process.env.APPDATA + '\\Nomi', e2e: process.env.NOMI_E2E === '1' }))
-  assert.deepEqual(result.before, { version: oldVersion, packaged: true, normalProfile: true, e2e: false })
+  const { userData, appData, name, ...runtime } = await app.evaluate(({ app }) => ({
+    userData: app.getPath('userData'), appData: app.getPath('appData'), name: app.getName(),
+    version: app.getVersion(), packaged: app.isPackaged, e2e: process.env.NOMI_E2E === '1',
+  }))
+  const actual = fs.realpathSync.native(userData)
+  const expected = fs.realpathSync.native(path.join(appData, name))
+  result.before = { ...runtime, name, dataFolder: path.basename(actual), normalProfile: path.relative(expected, actual) === '' }
+  assert.equal(path.relative(fs.realpathSync.native(env.APPDATA), fs.realpathSync.native(appData)), '')
+  assert.equal(name.toLowerCase(), 'nomi')
+  assert.equal(result.before.normalProfile, true)
+  assert.deepEqual(runtime, { version: oldVersion, packaged: true, e2e: false })
   await newProjectEntry(win).waitFor({ state: 'visible', timeout: 60_000 })
   await win.evaluate(() => { for (const key of ['nomi:journey-tour:v1', 'nomi:canvas-gesture-hint:v1']) localStorage.setItem(key, 'seen') })
   await createBlankProject(win)
