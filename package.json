@@ -196,7 +196,6 @@
     "test:feel:mechanism": "python3 scripts/with-gates-lock.py -- node --test tests/ux/_feel.browser.mjs tests/ux/_feel-observer.browser.mjs tests/ux/experience/collector.browser.mjs",
     "test:feel:browser": "python3 scripts/with-gates-lock.py --command \"pnpm run test:feel:mechanism && pnpm run test:popup-geometry\"",
     "test:popup-geometry": "python3 scripts/with-gates-lock.py -- node tests/ux/design-lab/popupGeometry.census.mjs",
-    "check:error-surface": "node ./scripts/check-error-surface.mjs",
     "gates:full": "python3 scripts/with-gates-lock.py --command \"node ./scripts/check-fresh-base.mjs && pnpm run gates:contracts && node ./scripts/run-gates-tests.mjs --tier=full && pnpm run build\"",
     "eng:metrics": "node ./scripts/eng-metrics.mjs",
     "eval:director": "tsx evals/director/run.ts",

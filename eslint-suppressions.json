@@ -630,14 +630,6 @@
       "count": 4
     }
   },
-  "scripts/check-error-surface.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-control-regex": {
-      "count": 1
-    }
-  },
   "scripts/check-framework-boundary.mjs": {
     "no-useless-assignment": {
       "count": 1

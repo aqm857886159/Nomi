@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 import tseslint from 'typescript-eslint'
-import { heavyPathGuardBlock } from './w2-folded-guards.mjs'
+import { errorSurfaceAnchors } from './error-surface.mjs'
+import { errorSurfaceGuardBlock, heavyPathGuardBlock } from './w2-folded-guards.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const eslint = new ESLint({ cwd: repoRoot })
@@ -214,9 +216,63 @@ test('w2-canvas-edges/single-owner blocks unowned .edges writes', async () => {
   assert.ok(!owner.includes('w2-canvas-edges/single-owner'))
 })
 
-test('w2-error-surface/no-diagnostic-sink blocks leaking diagnostic into toast/setError', async () => {
-  const red = await lintErrors('src/workbench/ai/probeDiag.ts', 'export const show = (toast: any, res: any) => toast(res.diagnostic);\n')
-  assert.ok(red.includes('w2-error-surface/no-diagnostic-sink'), JSON.stringify(red))
-  const green = await lintErrors('src/workbench/ai/probeDiagOk.ts', 'export const show = (log: any, res: any) => log(res.diagnostic);\n')
-  assert.ok(!green.includes('w2-error-surface/no-diagnostic-sink'))
+const errorSurfaceRule = 'w2-error-surface/'
+
+test('命令诊断只进日志、构造边界，不能送到显示汇或 JSX', async () => {
+  for (const [file, code, leaks] of [
+    ['src/probe.ts', 'toast(res.diagnostic)', true],
+    ['src/probe.ts', 'toast(\nres.diagnostic\n)', true],
+    ['electron/probe.mts', "alerts?.['alertDialog'](res?.['diagnostic'])", true],
+    ['src/probe.tsx', '<Banner text={res.diagnostic} />', true],
+    ['src/probe.tsx', '<p>{t(res.diagnostic)}</p>', true],
+    ['src/probe.ts', "logRendererError('lane', error, { diagnostic: res.diagnostic }); toast(t('known'))", false],
+    ['src/probe.ts', "const text = 'LaneDesktopResult res.diagnostic'; toast(text)", false],
+    ['src/probe.ts', "const text = res.diagnostic; const log = (res: LaneDesktopResult) => res", true],
+    ['src/probe.ts', "const show = (res: LaneDesktopResult) => new LaneCommandFailure(res.code, res.diagnostic)", false],
+    ['src/probe.ts', "const show = (res: LaneDesktopResult) => logRendererWarn('lane', res.diagnostic)", false],
+    ['src/probe.ts', "const show = (res: LaneDesktopResult) => toast(new LaneCommandFailure(res.code, res.diagnostic).message)", true],
+  ]) {
+    const [result] = await eslint.lintText(code, { filePath: path.join(repoRoot, file) })
+    assert.equal(result.fatalErrorCount, 0, code)
+    assert.equal(result.messages.some((m) => m.ruleId === errorSurfaceRule + 'no-diagnostic-sink'), leaks, code)
+  }
+})
+
+test('工具输出保留失败分支，命令英文散句保留按文件与内容计数的旧基线', async () => {
+  for (const file of errorSurfaceAnchors) {
+    assert.ok(fs.existsSync(path.join(repoRoot, file)), file + ' 移动后同步错误边界规则')
+  }
+  const viewModel = 'src/workbench/ai/lane/laneViewModel.ts'
+  const lane = 'electron/agentLane/laneIpc.ts'
+  const existing = "throw new Error('A single-shot request needs a request identity')"
+  for (const [file, code, expected] of [
+    [viewModel, 'const receipt = { output: isError && failureText ? failureText : undefined }'],
+    [viewModel, 'const receipt = { output: isError ? part.text : undefined }', 'toolOutput'],
+    [viewModel, 'const receipt = { output: isError ? laneToolTextOf(toolCall) : undefined }', 'toolOutput'],
+    [viewModel, 'const receipt = { output: failureText }', 'toolOutput'],
+    [viewModel, 'const receipt = { moved: failureText }', 'missingOutput'],
+    [lane, "throw new Error(\n'A new sentence'\n)", 'errorProse'],
+    [lane, existing],
+    [lane, existing + '; ' + existing, 'errorProse'],
+    [lane, "throw new Error('agent_lane_execute_failed')"],
+    [lane, '// throw new Error("A new sentence")'],
+    ['electron/agentLane/laneTools.mts', "throw new Error('A new sentence')"],
+  ]) {
+    const [result] = await eslint.lintText(code, { filePath: path.join(repoRoot, file) })
+    assert.equal(result.fatalErrorCount, 0, code)
+    const ids = result.messages.filter((m) => m.ruleId?.startsWith(errorSurfaceRule)).map((m) => m.messageId)
+    assert.deepEqual(ids, expected ? [expected] : [], code)
+  }
+})
+
+test('ESLint 根配置忽略的开发台和配置文件仍检查 diagnostic 显示汇', async () => {
+  const onlyErrorSurface = new ESLint({
+    cwd: repoRoot, overrideConfigFile: true, errorOnUnmatchedPattern: false, allowInlineConfig: false,
+    overrideConfig: [{ ...errorSurfaceGuardBlock, languageOptions: { parser: tseslint.parser } }],
+  })
+  const results = await onlyErrorSurface.lintFiles(['src/devlab/**/*.{ts,tsx,mts,cts}', 'src/**/*.config.ts', 'electron/**/*.config.ts'])
+  const issues = results.flatMap((r) => r.messages.map((m) => [path.relative(repoRoot, r.filePath), m.line, m.message]))
+  assert.deepEqual(issues, [])
+  const [negative] = await onlyErrorSurface.lintText('toast(result.diagnostic)', { filePath: path.join(repoRoot, 'src/devlab/probe.ts') })
+  assert.equal(negative.messages[0]?.messageId, 'diagnosticLeak')
 })

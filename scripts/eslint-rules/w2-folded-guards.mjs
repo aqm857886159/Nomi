@@ -1,6 +1,7 @@
 // 四桶减负收口：将 8 组独立 AST/正则子进程检查折入单次 ESLint 通路（推送前 lint:changed，CI lint:ci）。
 // 每条规则挂在独立插件命名空间下，避免被后续 flat-config 块覆盖。
 import path from 'node:path'
+import { errorSurfaceRules } from './error-surface.mjs'
 import { heavyPathRule } from './heavy-path.mjs'
 import { storyboardOwnerRule } from './storyboard-owner.mjs'
 
@@ -482,30 +483,14 @@ const canvasEdgeWritersRule = {
   },
 }
 
-// ── 8. error-surface-diagnostic-sink (from check-error-surface.mjs rule ②) ──
-const DISPLAY_SINKS_SET = new Set([
-  'setError', 'toast', 'showInfoToast', 'showUndoToast', 'alertDialog', 'confirmDialog', 'report', 'reportFeedback',
-])
-
-const errorSurfaceDiagnosticSinkRule = {
-  meta: {
-    type: 'problem',
-    messages: {
-      diagnosticLeak: '后端错误 diagnostic 原文不许进入界面显示汇（setError / toast / alertDialog 等），请按错误码走 i18n 文案。',
-    },
-  },
-  create(context) {
-    const sourceCode = context.sourceCode
-    return {
-      CallExpression(node) {
-        if (!DISPLAY_SINKS_SET.has(calleeIdentName(node.callee))) return
-        for (const arg of node.arguments) {
-          if (hasDescendant(arg, (n) => n?.type === 'MemberExpression' && !n.computed && n.property?.name === 'diagnostic', sourceCode)) {
-            context.report({ node: arg, messageId: 'diagnosticLeak' })
-          }
-        }
-      },
-    }
+export const errorSurfaceGuardBlock = {
+  files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
+  ignores: ['**/*.test.{ts,tsx,mts,cts}'],
+  plugins: { 'w2-error-surface': { rules: errorSurfaceRules({ relPath, hasDescendant }) } },
+  rules: {
+    'w2-error-surface/no-diagnostic-sink': 'error',
+    'w2-error-surface/tool-output': 'error',
+    'w2-error-surface/lane-error-prose': 'error',
   },
 }
 
@@ -557,10 +542,5 @@ export const w2FoldedGuardBlocks = [
     plugins: { 'w2-canvas-edges': { rules: { 'single-owner': canvasEdgeWritersRule } } },
     rules: { 'w2-canvas-edges/single-owner': 'error' },
   },
-  {
-    files: ['src/**/*.{ts,tsx}'],
-    ignores: [...TEST_IGNORES, 'src/workbench/ai/lane/laneCommandFailure.ts'],
-    plugins: { 'w2-error-surface': { rules: { 'no-diagnostic-sink': errorSurfaceDiagnosticSinkRule } } },
-    rules: { 'w2-error-surface/no-diagnostic-sink': 'error' },
-  },
+  errorSurfaceGuardBlock,
 ]

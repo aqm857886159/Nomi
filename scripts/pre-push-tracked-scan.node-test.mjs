@@ -14,7 +14,6 @@ export const REPO_SCAN_BASELINE = Object.freeze([
   'scripts/check-board-parity.mjs',
   'scripts/check-control-contract.mjs',
   'scripts/check-design-lab.mjs',
-  'scripts/check-error-surface.mjs',
   'scripts/check-framework-boundary.mjs',
   'scripts/check-icon-semantics.mjs',
   'scripts/check-ipc-sender-binding.mjs',
