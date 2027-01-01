@@ -22,6 +22,7 @@ test('已部署那一代收新客户端的一批：app.previous_exit 丢掉，�
   // 只改临时目录里抄本的两个引入名，校验逻辑一个字不动。
   const store = path.join(repoRoot, 'node_modules/.pnpm')
   const jsonSchemaPackage = fs.readdirSync(store).find((name) => name.startsWith('zod-to-json-schema@'))
+  assert.ok(jsonSchemaPackage, 'zod-to-json-schema 已经不在依赖里：那一代代码跑不起来了，换个法子证明老收件口，别跳过')
   const jsonSchemaDir = pathToFileURL(path.join(store, jsonSchemaPackage, 'node_modules/zod-to-json-schema/dist/esm/index.js')).href
   for (const name of fs.readdirSync(dir, { recursive: true })) {
     if (!name.endsWith('.ts') || name.startsWith('node_modules')) continue
