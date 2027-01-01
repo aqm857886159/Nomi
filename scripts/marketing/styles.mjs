@@ -318,7 +318,7 @@ export const homeCss = `${baseCss}${filmShowcaseCss}${priceCss}
 [data-live-demo] > iframe.live-demo.ready { opacity: 1; }
 .community > p { color: var(--fg-secondary); }
 .qr-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--rail-toc)), 1fr)); gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
-.qr-card { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.qr-card { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); min-width: 0; text-align: center; }
 .qr-card img { flex: none; width: calc(var(--space-7) + var(--space-5)); padding: var(--space-2); border-radius: var(--radius-control); background: var(--fg-primary); }
 .qr-card figcaption { display: grid; min-width: 0; font: var(--type-caption); color: var(--fg-secondary); overflow-wrap: anywhere; }
 .qr-card strong { color: var(--fg-primary); }
