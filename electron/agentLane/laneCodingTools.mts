@@ -9,6 +9,7 @@ import { LANE_CODING_TOOL_NAMES, LANE_WINDOWS_CODING_TOOL_NAMES } from '../share
 import path from 'node:path';
 import type { LaneExecutableTool } from './laneTools.mjs';
 import type { AgentToolResult } from '@earendil-works/pi-agent-core';
+import { MODEL_IMAGE_LIMITS } from './laneModelImages.mjs';
 import { createLaneCodingPaths, LaneCodingPathError, type LaneTrustedSkillLocations, type LaneTrustedSkillRoots } from './laneCodingPaths.mjs';
 import { isSkillLogicalLocation, redactSkillHostPath, redactSkillHostPathText } from '../shared/skillKey.js';
 import type { LaneBashOperations, LaneSandbox } from './laneCodingSandbox.mjs';
@@ -48,6 +49,8 @@ export function laneBashSpawnHook(projectDir: string) {
 }
 
 export interface PiCodingToolFactories {
+  /** pi 认图用的那一个（按文件头认）：读工具换了读盘那几样之后要把它接回去，不然图按文字读出来。 */
+  detectImageMimeType(absolutePath: string): Promise<string | null | undefined>;
   createReadTool(cwd: string, options?: unknown): PiAgentTool;
   createGrepTool(cwd: string, options?: unknown): PiAgentTool;
   createFindTool(cwd: string, options?: unknown): PiAgentTool;
@@ -66,12 +69,13 @@ export interface PiAgentTool {
   prepareArguments?(args: unknown): unknown;
   executionMode?: 'sequential' | 'parallel';
   replay?: 'never' | 'safe';
-  execute(toolCallId: string, params: unknown, signal?: AbortSignal, onUpdate?: (partial: AgentToolResult<unknown>) => void): Promise<AgentToolResult<unknown>>;
+  execute(toolCallId: string, params: unknown, signal?: AbortSignal, onUpdate?: (partial: AgentToolResult<unknown>) => void, context?: unknown): Promise<AgentToolResult<unknown>>;
 }
 
 export async function loadPiCodingToolFactories(): Promise<PiCodingToolFactories> {
   const pi = await import('@earendil-works/pi-coding-agent');
   return {
+    detectImageMimeType: pi.detectSupportedImageMimeTypeFromFile,
     createReadTool: pi.createReadToolDefinition,
     createGrepTool: pi.createGrepToolDefinition,
     createFindTool: pi.createFindToolDefinition,
@@ -88,6 +92,8 @@ export interface LaneCodingToolsInput {
   readonly trustedSkillRoots?: LaneTrustedSkillRoots;
   readonly trustedSkillLocations?: LaneTrustedSkillLocations;
   readonly canReadProject?: () => Promise<boolean>;
+  /** 当前这个型号（pi 的读工具凭它说「这个型号看不了图」）。pi-agent-core 调工具不带它，要在这里递。 */
+  readonly readingModel?: () => { id: string; input: ('text' | 'image')[] } | undefined;
   readonly sandbox: LaneSandbox;
   readonly powerShellOperations?: LaneBashOperations;
   readonly platform?: NodeJS.Platform;
@@ -134,7 +140,10 @@ export async function createLaneCodingTools(
       operations: {
         readFile: async (absolutePath: string) => fileSystem.readFile(await readPath(absolutePath)),
         access: async (absolutePath: string) => fileSystem.access(await readPath(absolutePath)),
+        detectImageMimeType: async (absolutePath: string) => factories.detectImageMimeType(await readPath(absolutePath)),
       },
+      // 读进会话的图按发给模型的同一个尺寸缩：转录里存的就是发出去的那份大小。
+      resizeOptions: MODEL_IMAGE_LIMITS,
     }),
     factories.createGrepTool(projectDir, {
       operations: {
@@ -208,7 +217,9 @@ export async function createLaneCodingTools(
       const skillPath = logical ? await paths.readSkill(params.path) : undefined;
       let raw: Awaited<ReturnType<typeof annotated.execute>>;
       try {
-        raw = await annotated.execute(args[0], logical ? { ...params, path: skillPath! } : args[1], args[2], args[3]);
+        const model = input.readingModel?.();
+        // pi 的读工具从第五个参数认型号；pi-agent-core 只传四个，类型上也就没有它。
+        raw = await (annotated.execute as PiAgentTool['execute'])(args[0], logical ? { ...params, path: skillPath! } : args[1], args[2], args[3], model ? { model } : undefined);
       } catch (err) {
         if (logical && skillPath) {
           const message = err instanceof Error ? redactSkillHostPathText(err.message, skillPath, params.path) : 'Skill read failed.';

@@ -8,6 +8,8 @@ import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContrac
 import { aspectRatioControlsOf, isAutoOptionValue, isPixelSize, offeredAspectRatios, readAspectRatioGeometry, shapeControlKey } from '../shared/aspectRatioValue'
 import type { GenerationDefaultTaskKind } from '../shared/contracts/generationModelDefaultsContract'
 import { STARTER_SHORT_MAX_SECONDS } from '../shared/generationAutoPolicy'
+import { contentTypeFromPath, readLocalAssetAddress } from '../assets/assetPaths'
+import { findNodeResultUrl, type ResultSource } from '../shared/canvas/canvasReferenceUrl'
 import { loweringAsArray } from '../shared/generationLowering/slotInputKeys'
 import { SECONDS_KEYS } from '../shared/videoCapabilities/paramValue'
 
@@ -238,6 +240,28 @@ export function formatLaneAmbientFocus(
   }
   const focus = parts.length ? `[Nomi active workspace focus] ${parts.join(' · ')}` : ''
   return [focus, text].filter(Boolean).join('\n\n')
+}
+
+/**
+ * 画布上选中的图各在项目里哪个位置：助手想看就直接读，不用去找。只给路径，不发图本身。
+ * 别的项目里的素材不给（读不到），也从不给绝对路径。
+ */
+export function formatSelectedPicturePaths(
+  context: Pick<LaneComposerContext, 'target' | 'contextSnapshot'>,
+  projectId: string,
+  readNodes: () => readonly (ResultSource & Readonly<{ id: string }>)[],
+): string {
+  const selection = sentCanvasSelection(context)
+  if (!selection?.ids.size) return ''
+  const nodes = new Map(readNodes().map(node => [node.id, node]))
+  const versions = new Map(selection.subjects.map(subject => [subject.targetId, subject.canvasResult.resultId]))
+  const lines = [...selection.ids].flatMap(id => {
+    const resultId = versions.get(id)
+    const address = readLocalAssetAddress(findNodeResultUrl(nodes, resultId ? `${id}:${resultId}` : id))
+    return address?.projectId === projectId && contentTypeFromPath(address.relativePath).startsWith('image/')
+      ? [`${id}: ${address.relativePath}`] : []
+  })
+  return lines.length ? `[Pictures on the selected canvas cards — read a path to see it]\n${lines.join('\n')}` : ''
 }
 
 /** 当本轮输入省略 `availableModels` 时，从主进程目录源补齐只读视图（不写回转录）。 */

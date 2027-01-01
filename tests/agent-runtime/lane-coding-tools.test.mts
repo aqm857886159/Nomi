@@ -672,3 +672,39 @@ test('新建项目尚无 .nomi 且路径含符号链接（如 /var -> /private/v
   assert.notEqual(result.exitCode, 0, `新建项目绕过了沙箱：${output}`);
   await assert.rejects(() => readFile(path.join(realDir, '.nomi', 'project.json')), /ENOENT/);
 });
+
+/** 一张真的 8x8 PNG。 */
+const REAL_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAD0lEQVR4nGOoxwEYhpYEADfzX0Hh3xezAAAAAElFTkSuQmCC', 'base64');
+
+async function readWith(t: TestContext, dir: string, readingModel?: () => { id: string; input: ('text' | 'image')[] }) {
+  const tools = await createLaneCodingTools({
+    projectDir: dir,
+    sandbox: { active: true, operations: localOperations, close: async () => undefined },
+    bashTimeoutMs: 5_000,
+    factories: await loadPiCodingToolFactories(),
+    ...(readingModel ? { readingModel } : {}),
+  });
+  const read = tools.find((tool) => tool.name === 'read')!;
+  return (file: string) => read.execute('p1', { path: file } as never, new AbortController().signal);
+}
+
+test('read 读一张图，回来的是图，不是一串乱码字', async (t) => {
+  const dir = await projectDir(t);
+  await writeFile(path.join(dir, 'product.png'), REAL_PNG);
+  const read = await readWith(t, dir);
+  const result = await read('product.png');
+  const picture = result.content.find((part) => part.type === 'image');
+  assert.ok(picture && picture.type === 'image', JSON.stringify(result.content).slice(0, 200));
+  assert.equal(picture.mimeType, 'image/png');
+  assert.equal((result.details as { imageUnsupportedByModel?: string } | undefined)?.imageUnsupportedByModel, undefined);
+});
+
+test('read 读图：当前型号看不了图时照实记下，换回看得见的就不记', async (t) => {
+  const dir = await projectDir(t);
+  await writeFile(path.join(dir, 'product.png'), REAL_PNG);
+  let current: { id: string; input: ('text' | 'image')[] } = { id: 'blind-model', input: ['text'] };
+  const read = await readWith(t, dir, () => current);
+  assert.deepEqual((await read('product.png')).details, { imageUnsupportedByModel: 'blind-model' });
+  current = { id: 'seeing-model', input: ['text', 'image'] };
+  assert.equal((await read('product.png')).details, undefined);
+});

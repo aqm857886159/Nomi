@@ -301,7 +301,8 @@ export type V4FlowItem = { readonly identity?: string } & (
   // 一回合**一个**气泡：模型一轮回复在传输上是「一条消息里的若干块」（text / tool-call / text…），
   // 一块一个气泡等于把一个人说的一段话切成三句话（`laneViewModel.mergeAssistantTextPerTurn` 是唯一产地）。
   // `skill` = 这一轮挂着的技能名，印在气泡头上当凭据；缺席 = 这一轮没挂技能，不是「不知道」。
-  | { kind: 'assistant'; text: string; status: V4AssistantStatus; continuationEntryId?: string; retryInputEntryId?: string; skill?: string }
+  // `picturesUnseen` = 这一轮有图它没看到，气泡下面照实写出来、旁边能换型号。
+  | { kind: 'assistant'; text: string; status: V4AssistantStatus; continuationEntryId?: string; retryInputEntryId?: string; skill?: string; picturesUnseen?: 'refused' | 'unsupported' }
   | { kind: 'thinking'; label: string; meta: string; text?: string; streaming?: boolean; retry?: LaneRetry }
   | { kind: 'tool'; receipt: ToolReceipt }
   // 前面的对话在这里整理成了要点（拍板图 05 / 13）。`text` 是给他看的那份，原话照旧在它上面。

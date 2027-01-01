@@ -15,9 +15,10 @@ import { googleGenerativeAIApi } from '@earendil-works/pi-ai/api/google-generati
 import { z } from 'zod';
 import type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { GENERATED_THINKING_LEVELS, type ThinkingLevelMap } from '../shared/modelFacts.generated.js';
-import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
+import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_PICTURES_REFUSED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
 import { resolveStrictToolCallingSupport } from '../shared/textModelCapabilities.js';
 import { modelCost } from './laneModelCost.mjs';
+import { laneModelInput, sendRetryingRefusedPictures } from './laneModelPictures.mjs';
 import { fitModelImages } from './laneModelImages.mjs';
 import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, laneErrorAssistant, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
 import { observeModelFetch, urlWithoutQuery, type ModelCallRecorder } from '../ai/modelCallFetch.js';
@@ -58,6 +59,7 @@ const modelConfigSchema = z.object({
   thinkingLevelMap: thinkingLevelMapSchema.optional(),
   compat: z.record(z.string(), z.unknown()).optional(),
   requestBodyOverrides: z.strictObject({ temperature: z.number().optional(), enable_thinking: z.boolean().optional() }).optional(),
+  imageInput: z.enum(['supported', 'unsupported', 'unknown']).optional(),
 }).superRefine((model, ctx) => {
   // 一个模型不能既有价目又声明免费：那样「花费」这一行有两个互相矛盾的答案，
   // 而下游必须在两者之间挑一个——挑哪个都是我们在替用户猜。
@@ -248,7 +250,7 @@ export function createNomiModelDescriptor(config: NomiModelConfig): Model<Api> {
     : config.compat;
   const model: Model<Api> = {
     provider: config.providerId, id: config.modelId, name: config.modelId,
-    api: protocol.api, baseUrl, reasoning: config.reasoning ?? false, input: ['text', 'image'],
+    api: protocol.api, baseUrl, reasoning: config.reasoning ?? false, input: laneModelInput(config),
     // 契约层不认识 pi 的 `ThinkingLevelMap`（它是 `Partial<Record<ModelThinkingLevel, …>>`），
     // 键的合法性由 pi 自己在 `getSupportedThinkingLevels` 里过滤：认不出的键被忽略、
     // 值为 null 的档被剔掉。这里只负责原样递过去，不在两侧各维护一份档位清单。
@@ -380,25 +382,33 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
     return illegalHeaderRequestError(outgoing, { vendorKey: config.providerId, method: 'POST', url: urlWithoutQuery(baseUrl) });
   };
   const observed = (chosen: Model<Api>, context: TranscriptContext, options: StreamOptions | undefined,
-    send: (recorder: ModelCallRecorder, context: TranscriptContext) => AssistantMessageEventStream): AssistantMessageEventStream => {
-    const recorder = observeModelFetch(fetchRequest, { modelId: config.modelId, knownSecrets: config.apiKey ? [config.apiKey] : [] });
-    const settle = (message: AssistantMessage) => withVendorFailure(message, config.providerId, recorder);
-    // 头里有发不出去的字符：一个字节都不出本机，把守卫的结构化失败记成这次调用的事实（文本任务 / 编译器读同一份留证），
-    // 回一条已收场的失败流；不交给 SDK（它拼头时同步抛英文 ByteString 原文，分类器只能判「未知」）。
-    const refused = headerFailure(options);
-    if (refused) {
-      recorder.refuse(refused);
-      return settleTerminal(chosen, () => { throw new Error(HEADER_GUARD_TEXT); }, settle);
-    }
-    const intendedLimit = options?.maxTokens ?? chosen.maxTokens;
-    return settleTerminal(chosen, async () => send(recorder, await fitModelImages(context)), (message) =>
-      withVendorFailure(truncatedToolCallFailure(message, intendedLimit, chosen.contextWindow) ?? message, config.providerId, recorder));
+    send: (recorder: ModelCallRecorder, context: TranscriptContext, model: Model<Api>) => AssistantMessageEventStream): AssistantMessageEventStream => {
+    const attempt = (input: Model<Api>['input'], after: (message: AssistantMessage) => AssistantMessage) => {
+      const recorder = observeModelFetch(fetchRequest, { modelId: config.modelId, knownSecrets: config.apiKey ? [config.apiKey] : [] });
+      const model = { ...chosen, input };
+      const failureOf = (message: AssistantMessage) => recorder.lastAttempt()?.kind === 'http'
+        ? modelCallFailure({ vendorKey: config.providerId, errorMessage: message.errorMessage, attempt: recorder.lastAttempt(), redact: recorder.redact })
+        : undefined;
+      // 头里有发不出去的字符：一个字节都不出本机，把守卫的结构化失败记成这次调用的事实（文本任务 / 编译器读同一份留证），
+      // 回一条已收场的失败流；不交给 SDK（它拼头时同步抛英文 ByteString 原文，分类器只能判「未知」）。
+      const refused = headerFailure(options);
+      if (refused) {
+        recorder.refuse(refused);
+        const settle = (message: AssistantMessage) => withVendorFailure(message, config.providerId, recorder);
+        return { stream: settleTerminal(model, () => { throw new Error(HEADER_GUARD_TEXT); }, settle), failureOf };
+      }
+      const intendedLimit = options?.maxTokens ?? model.maxTokens;
+      return { failureOf, stream: settleTerminal(model, async () => send(recorder, await fitModelImages(context), model), (message) =>
+        after(withVendorFailure(truncatedToolCallFailure(message, intendedLimit, model.contextWindow) ?? message, config.providerId, recorder))) };
+    };
+    return sendRetryingRefusedPictures(config, context, chosen.contextWindow, attempt, (message) => ({ ...message,
+      diagnostics: [...(message.diagnostics ?? []), { type: LANE_PICTURES_REFUSED_DIAGNOSTIC, timestamp: Date.now() }] }));
   };
   const base: ProviderStreams = {
-    stream: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted) =>
-      native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), fitted, requestOptions(options, recorder))),
-    streamSimple: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted) =>
-      native.streamSimple(sdkModelForCall(chosen, true), fitted, requestOptions(options, recorder))),
+    stream: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted, model) =>
+      native.stream(sdkModelForCall(model, streamPicksReasoning(options)), fitted, requestOptions(options, recorder))),
+    streamSimple: (chosen, context, options) => observed(chosen, context, options, (recorder, fitted, model) =>
+      native.streamSimple(sdkModelForCall(model, true), fitted, requestOptions(options, recorder))),
   };
   const streams = guard ? guardProviderStreams(base, guard) : base;
   const provider = createProvider({
