@@ -10,12 +10,14 @@ import { createProject } from "../runtime";
 import { ensurePlayableAsset, importLocalFile } from "./localFileImport";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { transcodeFileToPlayableMp4IfNeeded } from "./videoImportNormalize";
-import { probeMediaMetadata } from "../export/mediaProbe";
+import * as mediaProbe from "../export/mediaProbe";
 import { copyAssetFile, copyProjectAsset, listProjectAssets, writeAsset, writeGeneratedAsset } from "./projectAssetStore";
 import { captureAssetWriteContext } from "./assetWriteContext";
 import { broadcastAssetsUpdated } from "./assetEvents";
 import { localAssetUrl } from "./assetPaths";
 import { collectFilesRecursively } from "./assetBytes";
+
+const { probeMediaMetadata } = mediaProbe;
 
 vi.mock("./assetEvents", async importOriginal => ({
   ...await importOriginal<typeof import("./assetEvents")>(), broadcastAssetsUpdated: vi.fn(),
@@ -100,6 +102,69 @@ function videoPacketMd5(filePath: string): string {
 }
 
 describe("导入归一化（importLocalFile）", () => {
+  it("keeps the owned scratch handle until a cancelled open finishes", async () => {
+    const rootPath = makeTempDir("nomi-video-late-open-");
+    const { id: projectId } = createProject({ rootPath, name: "Late open", payload: {} });
+    const stop = new AbortController();
+    const originalOpen = fs.promises.open.bind(fs.promises);
+    const runProcess = mediaProbe.runBoundedProcess;
+    let reachedOpen!: () => void;
+    const opening = new Promise<void>(resolve => { reachedOpen = resolve; });
+    let finishOpen!: () => void;
+    const openGate = new Promise<void>(resolve => { finishOpen = resolve; });
+    let handle: fs.promises.FileHandle | undefined;
+    let ownedPath = "";
+    let closed = 0;
+    let streamStopped: Promise<unknown> | undefined;
+    const processSpy = vi.spyOn(mediaProbe, "runBoundedProcess").mockImplementation((command, args, options, dependencies) => {
+      if (!options.onStdoutChunk) return runProcess(command, args, options, dependencies);
+      const result = runProcess(command, args, options, {
+        cleanupGraceMs: 20, cleanupDeadlineMs: 100,
+        terminateTree: (child, force) => {
+          if (force) child.kill("SIGKILL");
+          return new Promise<void>(() => {});
+        },
+      });
+      streamStopped = result.catch(error => error);
+      return result;
+    });
+    const openSpy = vi.spyOn(fs.promises, "open").mockImplementation(async (file, flags, mode) => {
+      const opened = await originalOpen(file, flags, mode);
+      if (flags !== "wx" || path.basename(String(file)) !== "source-playable.mp4") return opened;
+      handle = opened;
+      ownedPath = String(file);
+      const close = handle.close.bind(handle);
+      vi.spyOn(handle, "close").mockImplementation(async () => { closed++; await close(); });
+      reachedOpen();
+      await openGate;
+      return handle;
+    });
+    let settled = false;
+    const pending = importLocalFile({ projectId, bytes: mkvBytes, fileName: "late.mkv" }, { signal: stop.signal })
+      .then(value => { settled = true; return value; }, error => { settled = true; return error; });
+    try {
+      await opening;
+      stop.abort();
+      if (streamStopped) {
+        expect(await streamStopped).toMatchObject({ code: "process_cleanup_failed" });
+        await pending;
+      }
+      const endedBeforeTheOwner = settled;
+      finishOpen();
+      expect(await pending).toMatchObject({ code: "cancelled" });
+      expect(endedBeforeTheOwner).toBe(false);
+      expect(closed).toBe(1);
+      expect(fs.existsSync(path.dirname(ownedPath))).toBe(false);
+      expect(listProjectAssets({ projectId }).items).toEqual([]);
+    } finally {
+      finishOpen();
+      await pending;
+      if (handle && !closed) await handle.close();
+      openSpy.mockRestore();
+      processSpy.mockRestore();
+    }
+  });
+
   it("空 MIME 和通用二进制视频仍生成播放副本，发布时停止保留原片和回执", async () => {
     const sourcePath = path.join(makeTempDir("nomi-video-picker-"), "shot.mkv");
     fs.writeFileSync(sourcePath, mkvBytes);

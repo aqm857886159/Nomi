@@ -50,7 +50,8 @@ export type BoundedProcessOptions = {
    */
   stderrMode?: "limit" | "tail";
   input?: Uint8Array;
-  /** Binary output is consumed in order with backpressure instead of accumulated as text. */
+  /** Binary output is consumed with backpressure. A hard process deadline can precede completion of the current write.
+   * The sink owns and settles its I/O before closing files or releasing any reservation. */
   onStdoutChunk?: (chunk: Buffer) => Promise<void>;
   onProgress?: (progress: { frame?: number; outTimeMs?: number; stage?: string }) => void;
   lowPriority?: boolean;
@@ -285,7 +286,7 @@ export async function runBoundedProcess(
         if (failure) return;
         child.stdout?.pause();
         stdoutPending = true;
-        void Promise.resolve().then(() => consume(chunk)).catch((error: unknown) => {
+        void (async () => consume(chunk))().catch((error: unknown) => {
           failure ??= error instanceof Error ? error : new Error("Process output could not be written");
           stop("output_write_failed");
         }).finally(() => {

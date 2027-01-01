@@ -304,31 +304,42 @@ export async function normalizeToPlayableMp4(
       : args;
     let writer: fs.promises.FileHandle | undefined;
     let written = 0;
-    const result = await runBoundedProcess(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2", "-xerror", ...outputArgs], {
-      timeoutMs: transcodeTimeoutMs(probe.durationSeconds),
-      maxStdoutBytes: 64 * 1024,
-      maxStderrBytes: 128 * 1024,
-      stderrMode: "tail",
-      lowPriority: plan.video === "encode",
-      signal,
-      ...(admitOutput && { onStdoutChunk: async (chunk: Buffer) => {
-        signal.throwIfAborted();
-        admitOutput(written + chunk.length, outputPath);
-        if (!writer) {
+    const encode = async () => {
+      try {
+        // Own the handle before the subprocess has a deadline or can offer a chunk.
+        if (admitOutput) {
           writer = await fs.promises.open(outputPath, "wx", 0o600);
           output.observe(await writer.stat({ bigint: true }));
         }
         signal.throwIfAborted();
-        await writer.writeFile(chunk);
-        written += chunk.length;
-      } }),
-      onProgress: (progress) => {
-        if (!admitOutput) output.observe();
-        if (durationMs !== undefined && progress.outTimeMs !== undefined) options.onProgress?.(progressFromOutTime(progress.outTimeMs, durationMs));
-      },
-    }).finally(async () => { await writer?.close(); }).catch(async (error: unknown) => {
-      // With piped output, only this process can write the exclusive scratch handle.
-      if (admitOutput || (error instanceof BoundedProcessError && ["cancelled", "timeout", "output_limit"].includes(error.code))) {
+        const sink = writer;
+        return await runBoundedProcess(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:2", "-xerror", ...outputArgs], {
+          timeoutMs: transcodeTimeoutMs(probe.durationSeconds),
+          maxStdoutBytes: 64 * 1024,
+          maxStderrBytes: 128 * 1024,
+          stderrMode: "tail",
+          lowPriority: plan.video === "encode",
+          signal,
+          ...(admitOutput && sink && { onStdoutChunk: async (chunk: Buffer) => {
+            signal.throwIfAborted();
+            admitOutput(written + chunk.length, outputPath);
+            await sink.writeFile(chunk);
+            written += chunk.length;
+          } }),
+          onProgress: (progress) => {
+            if (!admitOutput) output.observe();
+            if (durationMs !== undefined && progress.outTimeMs !== undefined) options.onProgress?.(progressFromOutTime(progress.outTimeMs, durationMs));
+          },
+        });
+      } finally {
+        // FileHandle.close drains the write already submitted by the binary sink.
+        await writer?.close();
+      }
+    };
+    const result = await encode().catch(async (error: unknown) => {
+      const uncertainChild = error instanceof BoundedProcessError && error.code === "process_cleanup_failed";
+      // A child whose exit is unconfirmed may still be reading the original scratch file.
+      if (!uncertainChild && (admitOutput || (error instanceof BoundedProcessError && ["cancelled", "timeout", "output_limit"].includes(error.code)))) {
         await releasePartial();
       }
       throw error;

@@ -110,6 +110,7 @@ export function phonePhotoToJpeg(
     const { file, verify } = await writePhotoScratch(directory, "photo.jpg", async (jpeg, handle) => {
       let written = 0;
       let prefix: Buffer = Buffer.alloc(0);
+      let writing: Promise<void> | undefined;
       const { code, stderr } = await runBoundedProcess(resolveFfmpegPath(), [
         "-hide_banner", "-loglevel", "error", "-y",
         "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", `${width}x${height}`, "-i", pixels,
@@ -123,10 +124,15 @@ export function phonePhotoToJpeg(
             chunk = withColorProfile(prefix, colorProfile);
             prefix = Buffer.alloc(0);
           }
+          signal?.throwIfAborted();
           admit?.("photo-jpeg", written + chunk.length, jpeg);
-          await handle.writeFile(chunk);
+          writing = handle.writeFile(chunk);
+          await writing;
           written += chunk.length;
         },
+      }).finally(async () => {
+        // The scratch owner must not hash, close or release the partial file while the write is in flight.
+        await writing?.catch(() => undefined);
       });
       if (code !== 0 || written === 0) throw new Error(`photo could not be written as JPG: ${stderr}`);
     });
