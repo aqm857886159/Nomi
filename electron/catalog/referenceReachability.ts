@@ -16,7 +16,6 @@ import {
   type ReferenceModelContext,
 } from "../shared/modelArchetypes/referenceKeys";
 import { DEFAULT_LOWERING_INPUT_KEY } from "../shared/generationLowering/slotInputKeys";
-import { isReferenceUrl } from "./taskParamsReferences";
 // 渲染层的变体轴收窄也要「这条 create op 引用了哪些参数键」（body ∪ 进程 args）。它的单一实现在
 // paramTranslate；从本模块转出一次，是因为 src→electron 的越界是棘轮门岗，渲染层已放行的入口只有
 // 本文件这一条（archetypeMeta 那条基线）。让渲染层再直连 paramTranslate 会被判成新增违规。
@@ -141,14 +140,6 @@ const CAPACITY_MESSAGE_KEY: Record<ReferenceFamily, "modelConstraints.imageRefer
   video: "modelConstraints.videoReferenceCapacity",
   audio: "modelConstraints.audioReferenceCapacity",
 };
-
-/** Count URL-shaped references in an already selected body key. */
-export function referenceUrlCount(value: unknown): number {
-  if (typeof value === "string") return isReferenceUrl(value) ? 1 : 0;
-  if (Array.isArray(value)) return value.reduce((count, item) => count + referenceUrlCount(item), 0);
-  if (value && typeof value === "object") return Object.values(value).reduce((count, item) => count + referenceUrlCount(item), 0);
-  return 0;
-}
 
 /** Fail closed before a request can reach a provider when a model slot has a known maximum. */
 export function assertReferenceCapacity(family: ReferenceFamily, max: number, count: number): void {

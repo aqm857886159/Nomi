@@ -31,6 +31,7 @@ import type { ModelOption } from "../../src/config/models";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
+import { referenceSlotStorage } from "../../src/workbench/generationCanvas/runner/referencePlacementCore";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import { storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import { editShot, shotKindPatch } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
@@ -91,7 +92,7 @@ const SWITCHES: Record<string, (plan: StoryboardPlan, row: Row) => StoryboardPla
   } as Parameters<typeof previewStoryboardPatchShots>[1]).nextPlan,
 };
 
-const requiredInputs = (mode: ArchetypeMode) => requiredCanvasInputs(mode, (slot, index) => `https://assets.example.com/shot-aspect/${slot}-${index}.png`);
+const requiredInputs = (mode: ArchetypeMode) => requiredCanvasInputs(mode, referenceSlotStorage, (slot, index) => `https://assets.example.com/shot-aspect/${slot}-${index}.png`);
 const plannedMeta = (plan: StoryboardPlan, target: PlanShot, row: Row) =>
   buildPlannedNodeMeta(storyboardShotToCreateNodesArgs(plan, target).nodes.find((node) => node.kind === row.kind)!, composerEntryIndex(row.option))!;
 /** 一镜落成节点的几条路。图片模型还会当「图片+视频」镜的首帧图，它要和那条视频同一个画幅。 */

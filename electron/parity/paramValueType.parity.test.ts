@@ -54,6 +54,7 @@ import type { ModelOption } from "../../src/config/models";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
+import { referenceSlotStorage } from "../../src/workbench/generationCanvas/runner/referencePlacementCore";
 import { resolveGenerationReferences } from "../../src/workbench/generationCanvas/runner/generationReferenceResolver";
 import { resolveRenderedControls } from "../../src/workbench/generationCanvas/nodes/nodeModelArchetype";
 import { parameterChipOptions, parameterChipValue } from "../../src/workbench/generationCanvas/nodes/primaryParameterChips";
@@ -148,7 +149,7 @@ const VENDOR_EXIT_STRINGIFIES: Readonly<Record<string, string>> = {
 
 const REFERENCE_URL = (index: number) => `https://assets.example.com/param-value-type/ref-${index}.png`;
 
-const requiredSlotMeta = (mode: ArchetypeMode) => requiredCanvasInputs(mode, (slot, index) => REFERENCE_URL(slot * 10 + index));
+const requiredSlotMeta = (mode: ArchetypeMode) => requiredCanvasInputs(mode, referenceSlotStorage, (slot, index) => REFERENCE_URL(slot * 10 + index));
 
 function canvasNode(row: Row, modeId: string, params: Record<string, unknown>): GenerationCanvasNode {
   return {

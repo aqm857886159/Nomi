@@ -11,10 +11,10 @@ import { referenceInputParams } from "./archetypeInput";
 import { declaredModeParams, effectiveModeParams, explicitModeIdFromFixedParams, modeWhenUnrecorded } from "../shared/modelArchetypes/modeParams";
 import { resolveArchetypeVariant } from "../shared/modelArchetypes/variantResolution";
 import { bodyReferencedParamKeys, PARAM_TRANSFORMS } from "./paramTranslate";
-import { assertReferenceCapacity, referenceUrlCount, type ReferenceFamily } from "./referenceReachability";
+import { assertReferenceCapacity, type ReferenceFamily } from "./referenceReachability";
 import { referenceFrameKindFor, referenceKeyCapacityDeclarationFor } from "../shared/modelArchetypes/referenceKeys";
-import { lowerDeclaredHeadlessReferences, lowerHeadlessReferences } from "../shared/generationLowering/headlessReferences";
-import { withLoweredReferences, type LoweredGeneration } from "../shared/generationLowering/lowerGenerationIntent";
+import { lowerDeclaredHeadlessReferences } from "../shared/generationLowering/headlessReferences";
+import { withLoweredReferences } from "../shared/generationLowering/lowerGenerationIntent";
 import { chatImageParts, jsonImageEditInput } from "./referenceCarrierShapes";
 import type { ParameterReferenceSelection } from "./parameterReferenceContract";
 import { resolveWireModel, WIRE_MODEL_PARAM } from "../shared/modelArchetypes/wireModelIdentity";
@@ -32,7 +32,7 @@ import { isLayerSplitMode, layerSplitWireReady, LAYER_SPLIT_MODE_ID, LAYER_SPLIT
 import { desktopT } from "../desktopStrings";
 import { encodeParamsForWire } from "../shared/videoCapabilities/paramValue";
 import { findArchetypeMode } from "../shared/videoCapabilities/sampleMode";
-import { carriedReferenceUrlsByFamily, referenceUrlsByFamily, singleImageAlias, withoutOmittedReferenceSlots } from "./taskParamsReferences";
+import { headlessReferenceLowering, singleImageAlias, withoutOmittedReferenceSlots } from "./taskParamsReferences";
 
 
 /** taskTemplateParams 实际用到的 TaskRequest 子集（结构化，避免与 runtime 的 TaskRequest 循环依赖）。 */
@@ -712,61 +712,4 @@ export function headlessReferenceOverlay(
   selected?: ParameterReferenceSelection,
 ): Readonly<Record<string, unknown>> {
   return headlessReferenceLowering(extras, createBody, selected).projected.snapshot();
-}
-
-/** headless 参考的解析产物（`headlessReferenceOverlay` 的读法 + 唯一的降级函数）；超量在这里出网前拒。 */
-function headlessReferenceLowering(
-  extras: Record<string, unknown> | undefined,
-  createBody: unknown,
-  selected?: ParameterReferenceSelection,
-): { source: JsonRecord | undefined; projected: LoweredGeneration } {
-  let src = extras || {};
-  const bodyKeys = bodyReferencedParamKeys(createBody);
-  let archetypeInput = isJsonRecord(src.archetypeInput) ? src.archetypeInput : {};
-  const hasNonEmpty = (value: unknown): boolean =>
-    value !== null && typeof value !== "undefined" && (
-      (typeof value === "string" && value.trim() !== "") ||
-      (Array.isArray(value) && value.length > 0) ||
-      (typeof value !== "string" && !Array.isArray(value))
-    );
-  const carried = carriedReferenceUrlsByFamily(src, selected);
-  for (const key of bodyKeys) {
-    const detail = referenceKeyCapacityDeclarationFor(key, selected);
-    if (!detail || detail.max === undefined) continue;
-    assertReferenceCapacity(detail.family, detail.max, referenceUrlCount(src[key]));
-    if (detail.asArray && detail.max === 1) {
-      // 旧稿或直接调用也能填嵌套槽。单槽自身按元素核量，跨层同一张图只计一次。
-      assertReferenceCapacity(detail.family, detail.max, referenceUrlCount(archetypeInput[key]));
-      const direct = referenceUrlsByFamily({ [key]: src[key] });
-      assertReferenceCapacity(detail.family, detail.max, new Set([...carried[detail.family], ...direct[detail.family]]).size);
-      // 已放进槽的值不经过后面的补位。两层都要守住单元素数组，嵌套空值不能盖掉有效来源。
-      if (typeof src[key] === "string" && hasNonEmpty(src[key])) src = { ...src, [key]: [src[key]] };
-      if (Object.hasOwn(archetypeInput, key) && (!hasNonEmpty(archetypeInput[key]) || typeof archetypeInput[key] === "string")) {
-        const value = archetypeInput[key];
-        archetypeInput = { ...archetypeInput };
-        if (hasNonEmpty(value)) archetypeInput[key] = [value];
-        else delete archetypeInput[key];
-        src = { ...src, archetypeInput };
-      }
-    }
-  }
-
-  const normalized = referenceInputParams(src, selected);
-  const frameUrl = (key: string): string | undefined =>
-    typeof normalized[key] === "string" && (normalized[key] as string).trim() ? (normalized[key] as string).trim() : undefined;
-  const firstFrame = frameUrl("first_frame_url");
-  const lastFrame = frameUrl("last_frame_url");
-  const lowered = lowerHeadlessReferences(createBody, {
-    carried,
-    placed: referenceUrlsByFamily({
-      ...Object.fromEntries(bodyKeys.map(key => [key, src[key]])),
-      ...archetypeInput,
-    }),
-    frames: { ...(firstFrame ? { first_frame: firstFrame } : {}), ...(lastFrame ? { last_frame: lastFrame } : {}) },
-    occupied: (key) => hasNonEmpty(src[key]) || hasNonEmpty(archetypeInput[key]),
-    standardAggregateCarried: Array.isArray(src.referenceImages),
-  }, selected);
-  const problem = lowered.problems[0];
-  if (problem) assertReferenceCapacity(problem.family, problem.max, problem.count);
-  return { source: extras ? src : undefined, projected: lowered.lowered };
 }
