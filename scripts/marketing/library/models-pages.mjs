@@ -12,7 +12,7 @@ import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { compareEntry, lessonEntry } from '../watch-pages.mjs'
 import { resolveModelEvaluations } from './benchmarks.mjs'
-import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderCardGrid, renderDownloadBand, renderJump, renderLibraryHero } from './common.mjs'
+import { apiVendors, sortedResolutions, copyFor, formatDurationRangeText, renderBreadcrumbs, renderCardGrid, renderDownloadBand, renderJump, renderLibraryHero } from './common.mjs'
 import { FINDER_JS, renderFinder, renderFinderEmpty } from './finder.mjs'
 import { modelCovers } from './model-covers.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
@@ -63,14 +63,7 @@ export function modelMetaDescription(model, editorial, locale) {
   return text
 }
 
-const normalizeResolution = (value) => String(value).trim().replace(/^(\d+)\s*[pP]$/, '$1p').replace(/^(\d+)\s*[kK]$/, '$1K')
-const resolutionRank = (value) => {
-  const progressive = /^(\d+)p$/.exec(value)
-  if (progressive) return Number(progressive[1])
-  const k = /^(\d+(?:\.\d+)?)K$/.exec(value)
-  return k ? Number(k[1]) * 1000 : 0
-}
-const resolutionsOf = (model) => [...new Set(model.facts.resolutions.map(normalizeResolution))].sort((left, right) => resolutionRank(left) - resolutionRank(right))
+const resolutionsOf = (model) => sortedResolutions(model.facts.resolutions)
 
 const durationValues = (duration, copy) => {
   if (duration?.min != null && duration?.max != null) return [copy.model.seconds(duration.min, duration.max)]
@@ -132,7 +125,7 @@ export function specRows(model, locale) {
     for (const vendor of orderedVendors) {
       const list = facts.resolutionsByVendor[vendor.key]
       if (!list?.length) continue
-      const sorted = [...new Set(list.map(normalizeResolution))].sort((left, right) => resolutionRank(left) - resolutionRank(right))
+      const sorted = sortedResolutions(list)
       const sig = JSON.stringify(sorted)
       if (!groups.has(sig)) groups.set(sig, { names: [], sorted })
       groups.get(sig).names.push(vendor.name)

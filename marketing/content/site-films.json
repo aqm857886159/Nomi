@@ -348,11 +348,12 @@
     },
     {
       "id": "film-seedance-2-0-mini-foam",
-      "bytes": 247394,
-      "sha256": "5ec5e41909a491e4a8ed6238932d55461f7af1a6e947b052d93328114e8c5875",
+      "bytes": 317366,
+      "sha256": "649746ffb6a2ba4fa534a2cfd544aeb20722a945667a4d7e18f5861091c2945d",
       "width": 540,
       "height": 960,
-      "durationSec": 4.041667
+      "durationSec": 4.041667,
+      "hasAudio": true
     }
   ]
 }

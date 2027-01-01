@@ -81,8 +81,19 @@ for (const slug of slugs) {
             || Math.abs(Math.min(...across.map((item) => item.box.left)) - wall.left) > 1
             || Math.abs(Math.max(...across.map((item) => item.box.right)) - wall.right) > 1
         }).length
+        // 手机首屏的导航压进视频下沿，检查两个控件有没有遮住实际文字。
+        const controls = [...document.querySelectorAll('.cg-hero [data-listen], .cg-hero .cg-motion')]
+        const crumbs = document.querySelector('.cg-hero .crumbs')
+        const coversCrumbs = crumbs && controls.some((button) => {
+          const box = button.getBoundingClientRect()
+          const text = document.createRange()
+          text.selectNodeContents(crumbs)
+          return [...text.getClientRects()].some((r) =>
+            r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top)
+        })
         return {
           tiles: tiles.length,
+          coversCrumbs,
           rows: [...rowsByTop.values()].map((r) => r.length),
           edgeMiss,
           playing: [...document.querySelectorAll('[data-clip] video, [data-demo] video')].filter((v) => !v.paused).length,
@@ -111,6 +122,7 @@ for (const slug of slugs) {
         if (m.edgeMiss) failures.push(`${tag}: ${m.edgeMiss} 行没有贴两边`)
       }
       if (m.thirdParty) failures.push(`${tag}: 有 ${m.thirdParty} 个第三方播放器`)
+      if (m.coversCrumbs) failures.push(`${tag}: 视频控件遮住了面包屑导航`)
       if (m.overflowX) failures.push(`${tag}: 横向溢出`)
       rows.push(`${tag}: ${m.tiles} 条 行 ${m.rows.join('+') || '-'} 字节 ${(loadBytes / 1e6).toFixed(2)}MB 在播 ${m.playing} 放大 ${upscale ? upscale.toFixed(2) : '-'}`)
       await ctx.close()

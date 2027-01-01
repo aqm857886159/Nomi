@@ -32,14 +32,14 @@ function metaLine(work) {
   return [work.platformLabel, work.heatLabel, work.publishedAt].filter(Boolean).join(' · ')
 }
 
-export function renderTile({ clip, work }, index, locale, spanClass, { label, silent = false } = {}) {
+export function renderTile({ clip, work }, index, locale, spanClass, { label } = {}) {
   const t = LABELS[locale]
   const author = work.authorDisplay || work.author
   const data = [
     ['index', index], ['w', clip.width], ['h', clip.height], ['author', author], ['meta', metaLine(work)],
     ['range', t.range(formatClipRange(clip))], ['url', work.url], ['src', clipSrc(clip.id)], ['poster', clipPosterSrc(clip.id)],
   ].map(([k, v]) => `data-${k}="${escapeAttr(String(v))}"`).join(' ')
-  return `<button type="button" class="mp-clip${spanClass}" data-clip ${data}${silent ? ' data-silent' : ''} aria-label="${escapeAttr(`${t.play}${label || author}`)}"><video muted loop playsinline preload="none" width="${clip.width}" height="${clip.height}" poster="${escapeAttr(clipPosterSrc(clip.id))}" src="${escapeAttr(clipPreviewSrc(clip.id))}" tabindex="-1" aria-hidden="true"></video>${label ? '' : `<span class="mp-clip-chip">${escapeText(author)}</span>`}</button>`
+  return `<button type="button" class="mp-clip${spanClass}" data-clip ${data} aria-label="${escapeAttr(`${t.play}${label || author}`)}"><video muted loop playsinline preload="none" width="${clip.width}" height="${clip.height}" poster="${escapeAttr(clipPosterSrc(clip.id))}" src="${escapeAttr(clipPreviewSrc(clip.id))}" tabindex="-1" aria-hidden="true"></video>${label ? '' : `<span class="mp-clip-chip">${escapeText(author)}</span>`}</button>`
 }
 
 export function renderDialog(locale) {
@@ -110,11 +110,30 @@ export function worksWallClientJs() {
   const area = new Map()
   let current = 0
   const paused = new Set(still ? previews : [])
+  // 页面只允许用户刚选中的一条发声。退出视口或整段播完，回到静音预览。
+  let listening
+  const stopSound = () => {
+    if (!listening) return
+    const { button, video } = listening
+    listening = null
+    video.muted = true
+    video.loop = true
+    button.setAttribute('aria-pressed', 'false')
+    button.querySelector('span').textContent = button.dataset.play
+  }
   const limit = () => (window.innerWidth <= ${WALL_NARROW_PX} ? ${WALL_MAX_PLAYING_NARROW} : ${WALL_MAX_PLAYING})
   const settle = () => {
     const winners = new Set()
-    if (!dialog.open) {
+    if (!dialog.open && !document.hidden && !document.querySelector('[data-zoom][open]')) {
       ;[...area.entries()].filter(([tile, a]) => a > 0 && !paused.has(tile)).sort((a, b) => b[1] - a[1]).slice(0, limit()).forEach(([tile]) => winners.add(tile))
+    }
+    if (listening && !winners.has(listening.tile)) {
+      const { tile } = listening
+      if (winners.size && area.get(tile) > 0 && !paused.has(tile)) {
+        // 密集片墙中，用户亲自点开的片段优先于更靠近视口中心的自动预览。
+        if (winners.size >= limit()) winners.delete([...winners].at(-1))
+        winners.add(tile)
+      } else stopSound()
     }
     previews.forEach((tile) => {
       const video = tile.querySelector('video')
@@ -128,6 +147,27 @@ export function worksWallClientJs() {
   }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] })
   const watch = () => previews.forEach((tile) => { io.unobserve(tile); io.observe(tile) })
   window.addEventListener('resize', settle, { passive: true })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) setMuted(true)
+    settle()
+  })
+  const zoom = document.querySelector('[data-zoom]')
+  if (zoom) {
+    document.querySelectorAll('[data-enlarge]').forEach((btn) => btn.addEventListener('click', () => {
+      const image = btn.querySelector('img').cloneNode()
+      image.loading = 'eager'
+      zoom.querySelector('div').replaceChildren(image)
+      zoom.showModal()
+      document.body.classList.add('mp-lock')
+      settle()
+    }))
+    zoom.addEventListener('click', (e) => { if (e.target === zoom) zoom.close() })
+    zoom.addEventListener('close', () => {
+      document.body.classList.remove('mp-lock')
+      zoom.querySelector('div').replaceChildren()
+      settle()
+    })
+  }
   document.querySelectorAll('[data-motion]').forEach((btn) => {
     const tile = previews.find((t) => t.dataset.index === btn.dataset.motion)
     if (!tile) return
@@ -138,6 +178,35 @@ export function worksWallClientJs() {
       btn.setAttribute('aria-label', paused.has(tile) ? btn.dataset.play : btn.dataset.pause)
       btn.classList.toggle('paused', paused.has(tile))
       settle()
+    })
+  })
+  document.querySelectorAll('[data-listen]').forEach((button) => {
+    const box = button.parentElement
+    const tile = box.matches('[data-demo]') ? box : box.querySelector('[data-clip]')
+    const video = tile.querySelector('video')
+    const motion = box.querySelector('[data-motion]')
+    button.addEventListener('click', () => {
+      const wasPlaying = listening?.tile === tile
+      stopSound()
+      if (wasPlaying) return
+      paused.delete(tile)
+      motion.classList.remove('paused')
+      motion.setAttribute('aria-label', motion.dataset.pause)
+      const request = { tile, button, video }
+      listening = request
+      if (tile.dataset.src && video.getAttribute('src') !== tile.dataset.src) video.src = tile.dataset.src
+      else video.currentTime = 0
+      video.muted = false
+      video.loop = false
+      button.setAttribute('aria-pressed', 'true')
+      button.querySelector('span').textContent = button.dataset.mute
+      video.play().catch(() => { if (listening === request) stopSound() })
+    })
+    video.addEventListener('ended', () => {
+      if (listening?.tile !== tile) return
+      stopSound()
+      if (still) motion.click()
+      else settle()
     })
   })
   const setMuted = (muted) => {
@@ -156,14 +225,14 @@ export function worksWallClientJs() {
     field('range').textContent = d.range
     field('url').href = d.url
     field('count').textContent = (current + 1) + ' / ' + tiles.length
-    sound.hidden = tiles[current].hasAttribute('data-silent')
-    stage.controls = sound.hidden
+    stage.controls = true
     stage.poster = d.poster
     stage.src = d.src
     setMuted(true)
     stage.play().catch(() => {})
   }
   tiles.forEach((tile, index) => tile.addEventListener('click', () => {
+    stopSound()
     previews.forEach((t) => t.querySelector('video').pause())
     show(index)
     document.body.classList.add('mp-lock')
@@ -181,7 +250,15 @@ export function worksWallClientJs() {
     else if (event.target.closest('[data-close]')) dialog.close()
     else if (event.target.closest('[data-prev]')) show(current - 1)
     else if (event.target.closest('[data-next]')) show(current + 1)
-    else if (event.target.closest('[data-sound]')) setMuted(!stage.muted)
+    else if (event.target.closest('[data-sound]')) {
+      if (stage.muted) stage.currentTime = 0
+      setMuted(!stage.muted)
+      if (!stage.muted) stage.play().catch(() => setMuted(true))
+    }
+  })
+  stage.addEventListener('volumechange', () => {
+    sound.setAttribute('aria-pressed', String(!stage.muted))
+    sound.textContent = stage.muted ? sound.dataset.on : sound.dataset.off
   })
   dialog.addEventListener('keydown', (event) => {
     if (event.key === 'ArrowLeft') show(current - 1)

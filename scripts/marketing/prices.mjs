@@ -30,7 +30,8 @@ export {
 } from './model-pricing.mjs'
 import { note } from './note.mjs'
 
-const apimart = rawSnapshot.vendors?.apimart
+export const GUIDE_RATE_VENDOR = 'apimart'
+const apimart = rawSnapshot.vendors?.[GUIDE_RATE_VENDOR]
 if (!apimart?.asOf || !apimart?.models) throw new Error('electron/catalog/priceSnapshot.json 缺少 vendors.apimart.asOf 或 models')
 /** APIMart 单价的核对日期，全站一个。 */
 export const PRICE_CHECKED = apimart.asOf

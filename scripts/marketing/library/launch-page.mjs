@@ -148,7 +148,7 @@ function compareSection(launch, data, facts, price, pricingMap, locale, attrs) {
   const previous = data.models.find((model) => model.slug === launch.previous)
   if (!previous) return ''
   const rows = INPUT_KEYS.map(([key, zh, en]) => [isZh ? zh : en, String(facts.references?.[key] ?? 0), String(previous.facts.references?.[key] ?? 0)])
-  if (pricingMap[previous.slug]?.rows?.length) rows.push([isZh ? `每秒单价（${price.checkedAt} 查）` : `Price per second (checked ${price.checkedAt})`, money(price.rate), money(priceOf(previous.slug, pricingMap).rate)])
+  if (pricingMap[previous.slug]?.rows?.length) rows.push([isZh ? `APIMart 每秒参考价（${price.checkedAt} 查）` : `APIMart reference price per second (checked ${price.checkedAt})`, money(price.rate), money(priceOf(previous.slug, pricingMap).rate)])
   if (launch.weights) rows.push([isZh ? '下载权重' : 'Weights', launch.weights.current[locale], launch.weights.previous[locale]])
   const inputs = isZh ? '能给的素材' : 'Inputs'
   const before = specRows(previous.facts, isZh)
@@ -207,7 +207,7 @@ function connectSection(launch, locale) {
   return section(8, 'connect', title, `<p class="lede">${escapeText(text)}</p><figure class="launch-clip launch-shot launch-wide"><img src="${escapeAttr(connect.src[locale])}" alt="${escapeAttr(title)}" width="${connect.width}" height="${connect.height}" loading="lazy"></figure>`)
 }
 
-function stepsSection(launch, status, locale, keyUrl) {
+function stepsSection(launch, status, locale, priceUrl) {
   const isZh = locale === 'zh-CN'
   if (!launch.steps) return ''
   const cards = launch.steps.map((step, i) => {
@@ -215,8 +215,8 @@ function stepsSection(launch, status, locale, keyUrl) {
     const title = status.state === 'next' && i === 1 ? `${step.title[locale]}${isZh ? '（下一版）' : ' (next release)'}` : step.title[locale]
     return `<figure class="card launch-step"><img src="${escapeAttr(step.src[locale])}" alt="${escapeAttr(step.text[locale])}" width="${step.width}" height="${step.height}" loading="lazy"><figcaption><strong>${i + 1}. ${escapeText(title)}</strong><br>${escapeText(step.text[locale])}</figcaption></figure>`
   }).join('')
-  return section(9, 'how', isZh ? '三步用起来' : 'Three steps', `<div class="card-grid">${cards}</div>
-    <div class="actions"><a class="button" href="${escapeAttr(keyUrl)}" ${externalAttrs}>${isZh ? '去 APIMart 拿 Key' : 'Get an APIMart key'}</a></div>`)
+  return section(9, 'how', isZh ? '三步上手（以 APIMart 为例）' : 'Three steps (APIMart example)', `<div class="card-grid">${cards}</div>
+    <div class="actions"><a class="button" href="${escapeAttr(priceUrl)}" ${externalAttrs}>${isZh ? '查看 APIMart 参考价' : 'View APIMart reference price'}</a></div>`)
 }
 
 /** 问答原文在记录里；价钱、时长、能不能用这些会变的，用 {…} 现填，不在记录里写死。 */
@@ -296,12 +296,12 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
     [seconds(facts, isZh), isZh ? '时长' : 'Clip length', isZh ? '一次生成，任意整秒' : 'Any whole second, one generation'],
     [facts.resolutions.join(' / '), isZh ? '清晰度' : 'Output', isZh ? `画幅 ${specRows(facts, isZh)[2][1]}` : `Ratios ${specRows(facts, isZh)[2][1]}`],
     [String(counts.reduce((sum, n) => sum + n, 0)), isZh ? '一次最多给的参考' : 'References per task', isZh ? `${counts[0]} 张图、${counts[1]} 段视频、${counts[2]} 段音频` : `${counts[0]} images, ${counts[1]} videos, ${counts[2]} audio clips`],
-    [money(price.rate), isZh ? '每秒单价' : 'Price per second', isZh ? 'APIMart，按生成出来的秒数算' : 'APIMart, billed per second generated'],
+    [money(price.rate), isZh ? '每秒参考价' : 'Reference price per second', isZh ? 'APIMart 公开价，按输出秒数计费' : 'APIMart public rate, billed per second of output'],
   ]
   const specsHtml = `<div class="card-grid four">${tiles.map(([value, label, note]) => `<div class="card"><p class="t-title">${escapeText(value)}</p><h3>${escapeText(label)}</h3><p>${escapeText(note)}</p></div>`).join('')}</div>
     <p class="section-intro">${escapeText(isZh
-      ? `${launch.maker} 出品；${specRows(facts, isZh)[4][1]}。Nomi 里：${statusText(status, isZh)}。价格 ${price.checkedAt} 查。`
-      : `Made by ${launch.maker}. ${specRows(facts, isZh)[4][1]}. In Nomi: ${statusText(status, isZh)}. Price checked ${price.checkedAt}.`)} ${isZh ? '出处：' : 'Sources: '}${sources.join(' · ')}</p>`
+      ? `${launch.maker} 出品；${specRows(facts, isZh)[4][1]}。Nomi 里：${statusText(status, isZh)}。APIMart 参考价 ${price.checkedAt} 查，实际费用以所用渠道账单为准。`
+      : `Made by ${launch.maker}. ${specRows(facts, isZh)[4][1]}. In Nomi: ${statusText(status, isZh)}. APIMart reference price checked ${price.checkedAt}; the actual charge follows your provider’s bill.`)} ${isZh ? '出处：' : 'Sources: '}${sources.join(' · ')}</p>`
   const main = [
     hero,
     showcaseSection(launch, locale),
@@ -319,14 +319,14 @@ export function renderLaunchPage(locale, runtimeFacts, data, launch, { modelSinc
 
   const canonical = `${runtimeFacts.siteUrl}${path}`
   const description = isZh
-    ? `${launch.maker} 的 ${name}：${seconds(facts, true)}、${facts.resolutions.join(' / ')}${facts.audio ? '、带声音' : ''}。APIMart 每秒 ${money(price.rate)}（${price.checkedAt} 查）。Nomi ${statusText(status, true).replace(/^Nomi /, '')}。`
-    : `${name} by ${launch.maker}: ${seconds(facts, false)}, ${facts.resolutions.join(' / ')}. APIMart ${money(price.rate)}/s (checked ${price.checkedAt}). ${statusText(status, false)}.`
+    ? `${launch.maker} 的 ${name}：${seconds(facts, true)}、${facts.resolutions.join(' / ')}${facts.audio ? '、带声音' : ''}。APIMart 参考价 ${money(price.rate)}/秒（${price.checkedAt} 查）。Nomi ${statusText(status, true).replace(/^Nomi /, '')}。`
+    : `${name} by ${launch.maker}: ${seconds(facts, false)}, ${facts.resolutions.join(' / ')}. APIMart reference price ${money(price.rate)}/s (checked ${price.checkedAt}). ${statusText(status, false)}.`
   const content = contentByLocale[locale]
   const metadata = buildMetadata(locale, {
     path,
     htmlLang: content.htmlLang,
     ogLocale: content.ogLocale,
-    meta: { title: isZh ? `${title}：APIMart 每秒 ${money(price.rate)}｜Nomi` : `${name}: ${money(price.rate)}/s on APIMart, where to use it | Nomi`, description, imageAlt: name },
+    meta: { title: isZh ? `${title}：APIMart 参考价 ${money(price.rate)}/秒｜Nomi` : `${name}: APIMart reference price ${money(price.rate)}/s | Nomi`, description, imageAlt: name },
     alternates: { 'zh-CN': libraryPaths.model(slug), en: localizedPath('en', libraryPaths.model(slug)) },
     breadcrumbs: crumbs.map((crumb) => ({ name: crumb.name, path: localizedPath(locale, crumb.path) })),
     graph: [

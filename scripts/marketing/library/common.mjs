@@ -14,6 +14,15 @@ export function apiVendors(model, locale) {
     .map((vendor) => ({ ...vendor, name: names[vendor.key] ?? vendor.name }))
 }
 
+const normalizeResolution = (value) => String(value).trim().replace(/^(\d+)\s*[pP]$/, '$1p').replace(/^(\d+)\s*[kK]$/, '$1K')
+const resolutionRank = (value) => {
+  const progressive = /^(\d+)p$/.exec(value)
+  if (progressive) return Number(progressive[1])
+  const k = /^(\d+(?:\.\d+)?)K$/.exec(value)
+  return k ? Number(k[1]) * 1000 : 0
+}
+export const sortedResolutions = (values) => [...new Set(values.map(normalizeResolution))].sort((left, right) => resolutionRank(left) - resolutionRank(right))
+
 export function durationMaxOf(duration, { includeOptions = true } = {}) {
   if (!duration) return null
   if (duration.max != null) return duration.max

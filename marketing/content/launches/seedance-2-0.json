@@ -14,7 +14,7 @@
     },
     "prompts": [
       {
-        "id": "x-2020267913316561195-1",
+        "id": "x-2020267913316561195-0",
         "title": {
           "zh-CN": "用两张图拍香水",
           "en": "Give two images different roles"
@@ -26,7 +26,7 @@
         "text": "根据@图片1的脚本生成@图片2香水产品的广告内容，旁白的声音参考自然的女声用英文读"
       },
       {
-        "id": "x-2021260675960504802-4",
+        "id": "x-2021260675960504802-3",
         "title": {
           "zh-CN": "一句话做品牌概念片",
           "en": "Start from a single sentence"
@@ -40,36 +40,36 @@
     ],
     "cases": [
       {
-        "id": "x-2028463622486389167-4",
+        "id": "x-2028463622486389167-6",
         "label": {
           "zh-CN": "产品广告",
           "en": "Product ad"
         },
         "note": {
-          "zh-CN": "Rion Wu 拍了一张旧菜板。先看木纹，再看切番茄，最后这块板成了上桌的餐盘。",
-          "en": "Rion Wu started with a photo of an old cutting board. The camera moves from wood grain to a sliced tomato, then the board becomes a serving tray."
+          "zh-CN": "Rion Wu 从一张旧菜板的照片开始。先拍切番茄，再拍手握木柄端起菜板。两个动作就把耐用和握感讲清了。",
+          "en": "Rion Wu started with a photo of a worn cutting board. A tomato is sliced, then a hand lifts the board by its handle. The two shots show how it stands up to a knife and how it feels to hold."
         }
       },
       {
-        "id": "x-2027217275116486982-3",
+        "id": "x-2027217275116486982-5",
         "label": {
           "zh-CN": "品牌片",
           "en": "Brand film"
         },
         "note": {
-          "zh-CN": "沐阳只用了文字。汽车驶过雨夜和雪地，最后停在家门口。这是作者自制的概念片。",
-          "en": "A text-only spec ad by 沐阳. From city rain to snow and sunset, the drive ends with a welcome home."
+          "zh-CN": "沐阳只用了文字。镜头从车轮切到落日，最后拉高，看见车停在家门口。这是作者自制的概念片。",
+          "en": "A text-only concept by 沐阳. The shot cuts from a wheel to the sunset, then pulls up to show the car parked outside the family home."
         }
       },
       {
-        "id": "x-2024864600680776001-5",
+        "id": "x-2081342566524486102-6",
         "label": {
-          "zh-CN": "剧情短片",
+          "zh-CN": "生活短片",
           "en": "Short film"
         },
         "note": {
-          "zh-CN": "两人争吵，镜头跟着说话的人来回甩。突然，它越过两个人，停在门口的小狗身上。",
-          "en": "The camera whips between two people arguing. Suddenly it swings past both of them to a puppy in the hallway."
+          "zh-CN": "她在咖啡店找不到钱包，镜头也跟着晃了起来。听她松了口气，再看她走上街头。",
+          "en": "She can’t find her wallet at the café. The camera shakes as she searches, then steadies when she walks outside with her coffee."
         }
       },
       {
@@ -90,8 +90,8 @@
           "en": "Vertical social ad"
         },
         "note": {
-          "zh-CN": "用一块煎牛排开场，从汉堡、薯条和甜点切到朋友碰杯，最后落在餐厅招牌菜上。",
-          "en": "A steak sizzles. A burger, fries and dessert flash by before a toast with friends and a final shot of the signature dish."
+          "zh-CN": "从煎牛排切到卷起意面、挤上奶油，再拍朋友碰杯。竖屏里，食物和手都靠近画面中间。",
+          "en": "A steak sizzles. Pasta twirls on a fork and cream tops a dessert before friends raise a toast. The food and hands stay near the center of the vertical frame."
         }
       }
     ],
@@ -99,16 +99,16 @@
       {
         "shot": "step-connect",
         "title": {
-          "zh-CN": "接入 APIMart",
-          "en": "Connect APIMart"
+          "zh-CN": "选一家支持这个模型的服务商",
+          "en": "Choose a provider for this model"
         },
         "text": {
-          "zh-CN": "在 Nomi 的接入页粘贴自己的 APIMart 密钥。视频生成费用由服务商收取。",
-          "en": "Paste your APIMart key into Nomi’s connection screen. The provider charges for generation."
+          "zh-CN": "已经接入了 Seedance 2.0？直接去画布选模型。第一次使用，在设置里选择支持它的服务商，按提示连接自己的账号。图中以 APIMart 为例。",
+          "en": "Already connected to Seedance 2.0? Select it on the canvas. Otherwise, choose a provider that offers it in Settings and follow the connection steps. This example shows APIMart."
         },
         "alt": {
-          "zh-CN": "APIMart 接入页下方的密钥输入框和粘贴按钮",
-          "en": "APIMart setup with the key field and paste button"
+          "zh-CN": "接入示例，APIMart 页面下方有密钥输入框和粘贴按钮",
+          "en": "Example connection screen showing the key field and paste button for APIMart"
         }
       },
       {
@@ -133,8 +133,8 @@
           "en": "Check the version and cost"
         },
         "text": {
-          "zh-CN": "粘贴提示词，在左下角选版本和时长。右下角会显示预计费用，确认后再点箭头生成。",
-          "en": "Paste the prompt and set the version and duration at bottom left. Check the estimate beside the arrow before sending."
+          "zh-CN": "粘贴提示词，在左下角选版本和时长。右下角如有预估费用，确认后再生成。如果没有报价，先查服务商的计费规则。",
+          "en": "Paste your prompt. Set the version and duration at bottom left. Check the estimate beside the arrow or see your provider’s rates before you generate."
         },
         "alt": {
           "zh-CN": "视频面板左下角的 Seedance 2.0 和发送箭头旁的预计费用",
@@ -143,20 +143,20 @@
       }
     ],
     "versionTip": {
-      "zh-CN": "找不到 4K？切到标准版。",
-      "en": "Missing 4K? Switch to Standard."
+      "zh-CN": "想出 4K？先看选的是哪一版。",
+      "en": "Need 4K? Check the version first."
     },
     "versionDetail": {
-      "zh-CN": "默认的 Fast 和 Mini 最高到 720p。要出 1080p 或 4K，在生成面板里改选标准版，再看一次报价。",
-      "en": "Nomi starts on Fast. Fast and Mini stop at 720p. For 1080p or 4K, select Standard in the video panel and check the new estimate."
+      "zh-CN": "以下面的报价为例，Fast 和 Mini 最高到 720p。要交 1080p 或 4K 成片，在视频面板切到标准版，再核对费用。不同服务商提供的版本和画质可能不同。",
+      "en": "In this example, Fast and Mini go up to 720p. For 1080p or 4K, switch to Standard and check the new price. Versions and resolutions vary by provider."
     },
     "compare": [
       {
         "slug": "seedance-2-0",
         "row": "seedance-2-0-fast-720p",
         "version": {
-          "zh-CN": "Fast（默认）",
-          "en": "Fast (default)"
+          "zh-CN": "Fast",
+          "en": "Fast"
         },
         "when": {
           "zh-CN": "先试镜头节奏，再做精细调整",
@@ -206,14 +206,30 @@
     ],
     "features": [
       {
-        "id": "x-2062157627493347676-5",
+        "id": "x-2024864600680776001-8",
+        "listen": true,
         "label": {
-          "zh-CN": "用两张图安排一次转场",
-          "en": "Plan a transition with two images"
+          "zh-CN": "听对白，看看口型对不对",
+          "en": "Listen and check the lip sync"
         },
         "note": {
-          "zh-CN": "用九宫格选出九个回忆片段，再用一张拼贴画指定结尾。镜头拉远，照片拼成一幅窗边人像。",
-          "en": "A grid of nine scenes supplies the memories. A second image sets the final portrait. As the camera pulls back, the photos form a woman by a café window."
+          "zh-CN": "— 你要我怎么样？道歉吗？好，对不起。\n— 大卫，我不想再听你道歉了。我要的是你。",
+          "en": "— What do you want from me? An apology? Fine. I’m sorry.\n— I don’t want apologies anymore, David. I want you."
+        },
+        "detail": {
+          "zh-CN": "给角色写好台词，画面、对白、环境声和背景音乐可以一起生成。多人对话要逐句检查口型，声音偶尔也会失真。",
+          "en": "Write a line for each character. Seedance can generate dialogue, ambient sound and background music with the video. Check lip sync for each speaker and listen for any distortion."
+        }
+      },
+      {
+        "id": "x-2040030453298811099-4",
+        "label": {
+          "zh-CN": "用两张图指定人物和场景",
+          "en": "Give each reference image a job"
+        },
+        "note": {
+          "zh-CN": "第一张图给出穿红衣的骑手，第二张图给出临海山路。镜头翻转、再落到骑手身后时，看看红衣和路面的细节。",
+          "en": "The first image supplies the rider in red. The second sets the ride on a coastal road. Follow the red coat and the road as the camera rolls and settles behind the rider."
         }
       },
       {
@@ -228,14 +244,14 @@
         }
       },
       {
-        "id": "x-2040030453298811099-4",
+        "id": "x-2042033033390547196-0",
         "label": {
-          "zh-CN": "让镜头跟着滑板翻转",
-          "en": "Roll the camera with the rider"
+          "zh-CN": "跟着白鹤飞过屋脊",
+          "en": "Fly over the rooftops"
         },
         "note": {
-          "zh-CN": "写清机位和转动时机。镜头贴着路面追上红衣骑手，到跳台跟着他翻转，落地后又回到身后。",
-          "en": "Specify where the camera starts and when it turns. Here it skims the road, rolls with the rider over a ramp and settles behind him on landing."
+          "zh-CN": "从白鹤背后俯冲，掠过屋脊，再钻入云雾。试着把路线一段段写出来，听贴近屋顶时的风声。",
+          "en": "Dive behind a white crane, skim the rooftops and disappear into cloud. Describe the route one move at a time. Listen for the rush of wind over the tiles."
         }
       },
       {

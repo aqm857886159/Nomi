@@ -1,8 +1,8 @@
 // 模型库卡片上那一句「拿它做什么」。只从目录里核过的能力字段拼（site-data.json 的 facts），不写评价、不写没试过的长处。
-// 字段是各接入取的并集：「至少有一家能做到」。声音例外：页面默认讲 APIMart 这条线，只有部分接入出声又不含它时不说。
+// 字段是各接入取的并集：「至少有一家能做到」。只有展示具体渠道的报价时才按该渠道核对声音。
 import { copyFor } from './common.mjs'
 
-export const hasSound = ({ facts }) => facts.audio && (!facts.audioVendors || facts.audioVendors.includes('apimart'))
+export const hasSound = ({ facts }, vendor) => Boolean(facts.audio && (!facts.audioVendors || (vendor ? facts.audioVendors.includes(vendor) : facts.audioVendors.length)))
 
 /** 返回 { text, fields }：fields 是这句话用到的目录字段，出处表照它填。 */
 export function modelUse(model, locale) {

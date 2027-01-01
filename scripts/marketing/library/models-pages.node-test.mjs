@@ -43,7 +43,7 @@ test('模型库能按版本和网址找到同一张 Seedance 样页，不把比�
   }
 })
 
-test('Seedance 两种语言各保留一个正式网址，模型介绍、十二段创作者作品和实测都有独立来源', () => {
+test('Seedance 两种语言各保留一个正式网址，模型介绍、创作者作品和实测都有独立来源', () => {
   const pages = modelPages(loadSiteData())
   const guide = modelLaunches().guides.get('seedance-2-0')
   for (const locale of ['zh-CN', 'en']) {
@@ -59,8 +59,9 @@ test('Seedance 两种语言各保留一个正式网址，模型介绍、十二�
     const lede = /<p class="lede">(.+?)<\/p>/.exec(html)[1]
     assert.match(lede, locale === 'zh-CN' ? /字节跳动.+AI 视频模型.+4–15 秒.+有声/ : /ByteDance.+AI video model.+4–15 seconds.+sound/)
     for (const question of questions) assert.doesNotMatch(question.acceptedAnswer.text, /\{\w+\}/)
-    const clips = [...html.matchAll(/<button [^>]*data-clip data-index="(\d+)"[^>]*data-url="([^"]+)"[^>]* data-silent [^>]*><video muted loop/g)]
-    assert.equal(clips.length, 10)
+    const clips = [...html.matchAll(/<button [^>]*data-clip data-index="(\d+)"[^>]*data-url="([^"]+)"[^>]*><video muted loop/g)]
+    assert.equal(clips.length, 1 + guide.features.length + guide.cases.length)
+    assert.ok(guide.cases.length >= 5)
     assert.deepEqual(clips.map((m) => Number(m[1])), clips.map((_, n) => n))
     const authors = clips.map(([tag]) => /data-author="([^"]+)"/.exec(tag)[1])
     assert.ok(authors.every((a) => authors.filter((other) => a === other).length <= 2))
@@ -69,13 +70,22 @@ test('Seedance 两种语言各保留一个正式网址，模型介绍、十二�
       return Number(height) > Number(width)
     }))
     const videos = [...html.matchAll(/<video\b[^>]*\bposter="([^"]+)"/g)].map(([, poster]) => poster)
-    assert.equal(videos.length, 13)
+    assert.equal(videos.length, clips.length + guide.prompts.length + 1)
+    assert.equal([...html.matchAll(/<button [^>]*data-listen\b/g)].length, videos.length, '每段原声在页内可听')
+    for (const { id } of guide.prompts) {
+      assert.ok(html.includes(`data-src="/clips/${id}.mp4"`))
+      assert.ok(html.includes(`src="/clips/${id}.preview.mp4"`))
+    }
     assert.equal(new Set(videos).size, videos.length, '首屏、作品、提示词和模型介绍不得复用一条片')
     assert.equal([...html.matchAll(/data-demo data-index="/g)].length, 3)
     assert.equal([...html.matchAll(/data-copy="guide-prompt-\d+"/g)].length, 3)
     assert.match(html, /\/clips\/film-seedance-2-0-mini-foam\.mp4/)
     const how = /<ol class="cg-steps">([\s\S]+?)<\/ol>/.exec(html)[1]
     assert.equal([...how.matchAll(/<img /g)].length, 3)
+    assert.doesNotMatch(how, /target="_blank"|<h3>[^<]*APIMart/i)
+    assert.match(how, locale === 'zh-CN' ? /以 APIMart 为例/ : /example shows APIMart/i)
+    assert.doesNotMatch(html, /接入自己的 APIMart|Connect your APIMart key|去官方演示听原声|Official demos with sound|静音节选|silent excerpts/i)
+    assert.ok(questions.every(({ acceptedAnswer: { text } }) => !/APIMart/i.test(text)))
     for (const key of ['step-connect', 'canvas-refs', 'send-price']) {
       assert.ok(how.includes(`/assets/home/${key}-${locale === 'zh-CN' ? 'zh' : 'en'}.webp`))
     }
@@ -101,13 +111,16 @@ test('Seedance 两种语言各保留一个正式网址，模型介绍、十二�
     assert.match(about, locale === 'zh-CN' ? /文字、图片、视频和音频/ : /text, images, video and audio/)
     assert.match(about, locale === 'zh-CN' ? /香水瓶.+全能参考/ : /perfume bottle.+“Reference”/)
     assert.match(rendered.replaceAll('<wbr>', ''), /<p class="section-intro"><span class="turn">[^<]*(?:香水瓶|perfume bottle)[^<]*[？?]<\/span>/, '介绍里的问答沿用全站短句断行')
-    assert.match(about, locale === 'zh-CN' ? /静音.+听/ : /silent.+sound/i)
+    assert.match(about, locale === 'zh-CN' ? /9 张图片.+3 段视频.+3 段音频/ : /9 images.+3 videos.+3 audio clips/)
+    assert.match(about, locale === 'zh-CN' ? /对白、环境声和背景音乐.+口型.+失真/ : /dialogue, ambient sound and background music.+lip sync.+distort/i)
+    assert.match(about, /<button [^>]*data-listen/)
+    assert.doesNotMatch(about, /href="https:\/\/seed\.bytedance\.com/)
     assert.ok(questions.some(({ acceptedAnswer: { text } }) => ['9:16', '21:9'].every((ratio) => text.includes(ratio))))
     const features = [...about.matchAll(/<figure\b[^>]*>([\s\S]+?)<\/figure>/g)]
-    assert.equal(features.length, 4)
+    assert.equal(features.length, 5)
     for (const [i, [, card]] of features.entries()) {
       assert.equal([...card.matchAll(/<video /g)].length, 1)
-      assert.ok(card.includes(guide.features[i].label[locale]) && card.includes(guide.features[i].note[locale]))
+      assert.ok(card.includes(guide.features[i].label[locale]) && guide.features[i].note[locale].split('\n').every((line) => card.includes(line)))
       assert.ok(card.includes(`href="${clips[i + 1][2]}"`))
     }
     assert.doesNotMatch(/<section [^>]*aria-labelledby="price">([\s\S]+?)<\/section>/.exec(html)[1], /1\.5 Pro/)
@@ -116,20 +129,21 @@ test('Seedance 两种语言各保留一个正式网址，模型介绍、十二�
     const promptClips = guide.prompts.map((example) => selection.clips.find((item) => item.clip.id === example.id))
     assert.equal(promptClips.length, 2)
     const creators = [...clips.map((m) => m[2]), ...promptClips.map(({ work }) => work.url)]
-    assert.equal(new Set(creators).size, 12)
+    assert.equal(new Set(creators).size, videos.length - 1)
     for (const url of [...creators, ...guide.reviews.map((r) => r.url)]) {
       assert.ok(html.includes(`href="${url}"`) && citations.includes(url), url)
     }
     for (const slug of ['seedance2_0', 'blog/official-launch-of-seedance-2-0', 'blog/sound-and-vision-all-in-one-take-the-official-release-of-seedance-1-5-pro']) {
       const url = `https://seed.bytedance.com/${locale === 'zh-CN' ? 'zh' : 'en'}/${slug}`
-      assert.ok(about.includes(`href="${url}"`) && citations.includes(url))
+      const official = /<details class="cg-references">([\s\S]+?)<\/details>/.exec(html)?.[1]
+      assert.ok(official?.includes(`href="${url}"`) && citations.includes(url))
     }
     assert.doesNotMatch(about, /(?:src|poster)="https?:\/\//)
     assert.doesNotMatch(html, /\bkie\b|data-launch-pending/i)
   }
 })
 
-test('案例不能重复或缺署名，问答用当前供应商的时长、分辨率和参考图上限', () => {
+test('案例不能重复或缺署名，问答用模型目录的时长、分辨率和参考图上限', () => {
   const guide = modelLaunches().guides.get('seedance-2-0')
   const selection = selectWorksForLocale('seedance-2-0', 'en')
   assert.throws(() => creditedClips({ ...guide, features: [] }, selection), /模型介绍/)
@@ -146,9 +160,14 @@ test('案例不能重复或缺署名，问答用当前供应商的时长、分�
   missing.clips[0].work.author = ''
   assert.throws(() => creditedClips(guide, missing), /署名/)
   assert.throws(() => creditedClips({ ...guide, cases: [] }, selection), /双语说明/)
+  for (const entry of [guide.hero, ...guide.features, ...guide.cases, ...guide.prompts]) {
+    const silent = structuredClone(selection)
+    silent.clips.find((item) => item.clip.id === entry.id).clip.hasAudio = false
+    assert.throws(() => creditedClips(guide, silent), /音轨/)
+  }
   const facts = model({ durationByVendor: { apimart: { min: 4, max: 15 } }, resolutionsByVendor: { apimart: ['720p'] } }).facts
   const answer = (a) => guideFaqs([{ q: '?', a }], facts, 'en')[0].a
-  assert.equal(answer('{seconds}, {resolution}, {image_ref}'), '4–15 s, 720p, 2')
+  assert.equal(answer('{seconds}, {resolution}, {image_ref}'), '4–12 s, 1080p, 4K, 2', '通用问答从目录读取，不能把一种渠道的范围写成全模型的限制')
   assert.equal(answer('{ratios}'), '16:9')
   assert.throws(() => answer('{missing}'), /missing/)
 })

@@ -46,6 +46,7 @@ export function guideProblems(guide) {
   if (!guide.cases?.length || parts.some((item) => !item?.id || !both(item.label) || !both(item.note))) problems.push('首屏和用途需要对应的片段和双语说明')
   const prompts = guide.prompts ?? []
   const features = guide.features ?? []
+  if (features.some((item, index) => item?.listen && (index !== 0 || !both(item.detail)))) problems.push('试听片要放在介绍开头，并给出中英文听辨说明')
   if (!features.length || features.some((item) => !item?.id || !both(item.label) || !both(item.note))) problems.push('模型介绍需要给每项能力配片段和双语说明')
   const ids = [...parts, ...prompts, ...features].map((entry) => entry?.id)
   if (new Set(ids).size !== ids.length) problems.push('同一条片段只能出现一次')

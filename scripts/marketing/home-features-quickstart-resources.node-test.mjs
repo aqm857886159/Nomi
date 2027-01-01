@@ -16,9 +16,27 @@ import { INDEXNOW_KEY, indexNowPayload } from './indexnow.mjs'
 import { loadSiteData } from './library/data.mjs'
 import { siteOutputPlan } from './pages.mjs'
 import { localizedPath } from './routes.mjs'
+import { listLaunches } from './library/launches.mjs'
+import { renderLaunchPage } from './library/launch-page.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const runtimeFacts = { ...shared, version: '0.24.1' }
+
+test('old launch page identifies APIMart pricing and setup as scoped examples', () => {
+  const launch = listLaunches().find(({ slug }) => slug === 'magi-2-5')
+  const data = loadSiteData()
+  for (const [locale, example, title, cta] of [
+    ['zh-CN', /以\s+APIMart\s+为例/, /APIMart\s+参考价/, /查看\s+APIMart\s+参考价/],
+    ['en', /APIMart.*example/i, /APIMart reference price/i, /View APIMart reference price/i],
+  ]) {
+    const html = renderLaunchPage(locale, runtimeFacts, data, launch)
+    assert.match(html, example, locale)
+    assert.match(html, title, locale)
+    assert.match(html, cta, locale)
+    assert.doesNotMatch(html, /去 APIMart 拿 Key|Get an APIMart key/, locale)
+    assert.match(html, /https:\/\/apimart\.ai\//, locale)
+  }
+})
 
 test('download requirements change at Electron 44 and unknown majors require a fresh review', () => {
   for (const [version, expected] of [['38.0.0', 12], ['43.8.3', 12], ['44.0.0', 13], ['45.8.1', 13], ['46.0.0', 13]]) {

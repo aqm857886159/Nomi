@@ -24,22 +24,23 @@
       },
       "width": 1280,
       "height": 720,
-      "bytes": 4448533,
-      "sha256": "874a83815e3006f17d6065a5e08d7c9db9c19e069b7aa6607f9501cd2c62542f",
+      "bytes": 4575888,
+      "sha256": "bbb800f3e8ca19daada605e4a198e2741d380d55dadedcabad0062d00ed2c701",
       "posterSha256": "4afa1d0f55e643deedabdc89bd66f13b67362b48e32dd08f8cffd714402376ba",
-      "previewBytes": 271312,
-      "previewSha256": "bea2452f032f2c4dadee314b1c0f618ecc9dabb474b96cd1752dfdc0f231d6aa",
+      "previewBytes": 271264,
+      "previewSha256": "31d6d62faeb1fe3763bee6dee64b2e8f86e9b45c28a39d7cc66d98d753ef0280",
       "durationSec": 9.8,
       "screen": {
-        "sha256": "874a83815e3006f17d6065a5e08d7c9db9c19e069b7aa6607f9501cd2c62542f",
+        "sha256": "bbb800f3e8ca19daada605e4a198e2741d380d55dadedcabad0062d00ed2c701",
         "names": []
-      }
+      },
+      "hasAudio": true
     },
     {
-      "id": "x-2020267913316561195-1",
+      "id": "x-2020267913316561195-0",
       "workUrl": "https://x.com/BFAVicky/status/2020267913316561195",
-      "start": 1.85,
-      "end": 7.55,
+      "start": 0.08,
+      "end": 9.28,
       "curation": {
         "reviewer": "Mac2-Codex",
         "date": "2027-01-01",
@@ -58,22 +59,23 @@
       },
       "width": 640,
       "height": 360,
-      "bytes": 710603,
-      "sha256": "efbba1151e34caef998d7fc3a578b8bad566ec960b06d39517323b276326eb93",
-      "posterSha256": "55ac4eec786d86716b3163c45a22b870175e1ac5bca5e6d5fc1be8e40814f04a",
-      "previewBytes": 148762,
-      "previewSha256": "f12a4d4b3d8eda6983234d70080da3836f2aa033b1783e2c0794ac587f680864",
-      "durationSec": 5.7,
+      "bytes": 1246246,
+      "sha256": "573b48372661c0b40c6fad9fde2a798c34d14c69f3e55fce2d820a639e3eaae0",
+      "posterSha256": "a3bb50e21a46837288b9b0a450c0234c4c4f03cd76875ad363a95db6154b7c6a",
+      "previewBytes": 299675,
+      "previewSha256": "b5c6fd55a569ccb335e61a5682de8883a0ec2b40d24fb372b209b74819f73ce5",
+      "durationSec": 9.2,
       "screen": {
-        "sha256": "efbba1151e34caef998d7fc3a578b8bad566ec960b06d39517323b276326eb93",
+        "sha256": "573b48372661c0b40c6fad9fde2a798c34d14c69f3e55fce2d820a639e3eaae0",
         "names": []
-      }
+      },
+      "hasAudio": true
     },
     {
-      "id": "x-2021260675960504802-4",
+      "id": "x-2021260675960504802-3",
       "workUrl": "https://x.com/op7418/status/2021260675960504802",
-      "start": 4.75,
-      "end": 13.25,
+      "start": 3.56,
+      "end": 13.53,
       "curation": {
         "reviewer": "Mac2-Codex",
         "date": "2027-01-01",
@@ -92,22 +94,23 @@
       },
       "width": 1280,
       "height": 720,
-      "bytes": 1153996,
-      "sha256": "72551f6c9347575d78dafb84a69579c49625940b981c6229901e52165ce630ed",
-      "posterSha256": "1bc33bf9b3b2150d68cfc2f9832e198a725d5cd4dac1a49f19c68b3fc76b3b4a",
-      "previewBytes": 268117,
-      "previewSha256": "a30d6a17f153bc58966efb631be58f15c2b6d34c4305b23ee2469ea6b79a0974",
-      "durationSec": 8.5,
+      "bytes": 1394301,
+      "sha256": "f5f350dd0be6f9ae32195770d54abba84e95a7d6ec31c15271004bc2f14989a0",
+      "posterSha256": "ed0be4dfe28eb00825b41a035a9f27a48a61f07add0f51cfaf59707a350d3d23",
+      "previewBytes": 326262,
+      "previewSha256": "2ca6aa45f5f192b2e0c17f223e3a2c7fb17ceeefbc1e0600cb6a1e10f3f7e0cd",
+      "durationSec": 9.97,
       "screen": {
-        "sha256": "72551f6c9347575d78dafb84a69579c49625940b981c6229901e52165ce630ed",
+        "sha256": "f5f350dd0be6f9ae32195770d54abba84e95a7d6ec31c15271004bc2f14989a0",
         "names": []
-      }
+      },
+      "hasAudio": true
     },
     {
       "id": "x-2020794007291404726-6",
       "workUrl": "https://x.com/johnAGI168/status/2020794007291404726",
-      "start": 6.3,
-      "end": 12.8,
+      "start": 6.55,
+      "end": 12.83,
       "curation": {
         "reviewer": "Mac2-Codex",
         "date": "2027-01-01",
@@ -126,22 +129,23 @@
       },
       "width": 1280,
       "height": 720,
-      "bytes": 860370,
-      "sha256": "81145f111b90696f4895fb13aca534f46a17f594dafb462bf6c55907f3fbdbaa",
-      "posterSha256": "acabd45e4d8a7083d800d092ebabb7c63da8371192e65bb4b5ebb231097bfc84",
-      "previewBytes": 176477,
-      "previewSha256": "7df7c86180b0c3f37127d23ff92dfeea34f11bdfa75e8f46e5b760c4c594889a",
-      "durationSec": 6.5,
+      "bytes": 902261,
+      "sha256": "2e958ed638d8561aa7966cc3c1c4d9e529279e847599fb98980a59c574ce573f",
+      "posterSha256": "87687e96f123b51638e8aba5a20cbf9960fae69ae95bce37655a0d36f344618d",
+      "previewBytes": 179649,
+      "previewSha256": "b8b329610e6d2b8a1c54f0e72b9e0b8eb4f7c1e8bd08b83b210f4c4d05cc19bb",
+      "durationSec": 6.28,
       "screen": {
-        "sha256": "81145f111b90696f4895fb13aca534f46a17f594dafb462bf6c55907f3fbdbaa",
+        "sha256": "2e958ed638d8561aa7966cc3c1c4d9e529279e847599fb98980a59c574ce573f",
         "names": []
-      }
+      },
+      "hasAudio": true
     },
     {
-      "id": "x-2024864600680776001-5",
+      "id": "x-2024864600680776001-8",
       "workUrl": "https://x.com/aimikoda/status/2024864600680776001",
-      "start": 5.35,
-      "end": 14.95,
+      "start": 8.63,
+      "end": 14.99,
       "curation": {
         "reviewer": "Mac2-Codex",
         "date": "2027-01-01",
@@ -160,22 +164,23 @@
       },
       "width": 1280,
       "height": 720,
-      "bytes": 1833323,
-      "sha256": "cb61e12bc0286fbbbd9e06141b130f49e209f1ea50f4250cef66430579669465",
-      "posterSha256": "ea1ddec4babe79732fc3925718aea0bb81fbf321a80835de2cf790d12dad9cff",
-      "previewBytes": 230080,
-      "previewSha256": "3ddf52989172d539984b82a55f33393b109f7311562b78187bfc07b9cc6f5347",
-      "durationSec": 9.6,
+      "bytes": 1149610,
+      "sha256": "4a0df6db4afbce2b398ff65a442e7790823fcae973e0631e1da3902fbaba8baa",
+      "posterSha256": "0623c658a1397a77147f7cb826f327947c17bcbfe637d1cd38296e29ae8bfe35",
+      "previewBytes": 145168,
+      "previewSha256": "bfbf10cb18c189d0112f284916624c9da5adf41badc66074f12cb0621f2520a9",
+      "durationSec": 6.36,
       "screen": {
-        "sha256": "cb61e12bc0286fbbbd9e06141b130f49e209f1ea50f4250cef66430579669465",
+        "sha256": "4a0df6db4afbce2b398ff65a442e7790823fcae973e0631e1da3902fbaba8baa",
         "names": []
-      }
+      },
+      "hasAudio": true
     },
     {
       "id": "x-2081981900122427834-0",
       "workUrl": "https://x.com/abs_crea8or/status/2081981900122427834",
-      "start": 0.1,
-      "end": 9.95,
+      "start": 0.04,
+      "end": 7.86,
       "crop": {
         "x": 0,
         "y": 0,
@@ -194,22 +199,23 @@
       },
       "width": 720,
       "height": 1280,
-      "bytes": 2018522,
-      "sha256": "20c1f89f41370a0af0135453cdd52f31cafb6244b66247d1fb7b5596731eeeee",
-      "posterSha256": "12a844a49d8bf2e02dfd18e16a101a1a908e5ccfff4f1a61827ce54b776b0d7b",
-      "previewBytes": 276538,
-      "previewSha256": "e244317df753502cdf89e16c97ae947188850f189d44fe95058fdf8627bffee6",
-      "durationSec": 9.85,
+      "bytes": 1808627,
+      "sha256": "978015ccac3c7d89d6414815682e53683102921b8e60251bcce1115739e10e5b",
+      "posterSha256": "a541038ddb23a3055343158785a95e20730c99538dc24b75aef29ce628866cd5",
+      "previewBytes": 240046,
+      "previewSha256": "e01ca5c1d587fe6cc66358fa61c712197d6c196f1033a1bc96248681d66bb7e8",
+      "durationSec": 7.82,
       "screen": {
-        "sha256": "20c1f89f41370a0af0135453cdd52f31cafb6244b66247d1fb7b5596731eeeee",
+        "sha256": "978015ccac3c7d89d6414815682e53683102921b8e60251bcce1115739e10e5b",
         "names": []
-      }
+      },
+      "hasAudio": true
     },
     {
-      "id": "x-2028463622486389167-4",
+      "id": "x-2028463622486389167-6",
       "workUrl": "https://x.com/rionaifantasy/status/2028463622486389167",
-      "start": 4.15,
-      "end": 14.04,
+      "start": 6.14,
+      "end": 13.43,
       "curation": {
         "reviewer": "Mac2-Codex",
         "date": "2027-01-01",
@@ -228,22 +234,23 @@
       },
       "width": 1280,
       "height": 720,
-      "bytes": 1958941,
-      "sha256": "153dcff15664edd17abb8374f439f96b468980dc9d03b98edbcbc43effbed11e",
-      "posterSha256": "44b1361be5ff9f096bd57cdf2e2eb2e5dc04d38982b8be9af5a5ccc6aff373a7",
-      "previewBytes": 287912,
-      "previewSha256": "36d8ec4558f9771fe193bf4c9203c6393f13c2e4634fba512cbb1b75c2f606aa",
-      "durationSec": 9.89,
+      "bytes": 1625595,
+      "sha256": "c0e20d15c37f98da4996cea4406b66e98237d35edf5487ffb3cc869397cf758d",
+      "posterSha256": "b85a7960eaaf7db5e2b880098995c0f26c7a7a0c957f4fc4aa764fb1288cafdc",
+      "previewBytes": 209292,
+      "previewSha256": "a4a174540f5bd5aad2326a6212c86ec66d757cb9f7b51bb1f49d44aeb5d957f7",
+      "durationSec": 7.29,
       "screen": {
-        "sha256": "153dcff15664edd17abb8374f439f96b468980dc9d03b98edbcbc43effbed11e",
+        "sha256": "c0e20d15c37f98da4996cea4406b66e98237d35edf5487ffb3cc869397cf758d",
         "names": []
-      }
+      },
+      "hasAudio": true
     },
     {
-      "id": "x-2027217275116486982-3",
+      "id": "x-2027217275116486982-5",
       "workUrl": "https://x.com/yyyole/status/2027217275116486982",
-      "start": 3.3,
-      "end": 13.16,
+      "start": 5.08,
+      "end": 15.03,
       "curation": {
         "reviewer": "Mac2-Codex",
         "date": "2027-01-01",
@@ -262,50 +269,17 @@
       },
       "width": 1280,
       "height": 720,
-      "bytes": 2649004,
-      "sha256": "daba734eef63b28b808abde04bf8e9b63e0f5166b538c4f825132a1b44da4922",
-      "posterSha256": "c7f7bd38b63cbdabc97f2c3956128dacb525c17dd449c98a9d3a012a0e555249",
-      "previewBytes": 291757,
-      "previewSha256": "62778645fa26905d5fb962b5132a08b05c857ce32bae544f58d563674f6903ba",
-      "durationSec": 9.86,
+      "bytes": 2854235,
+      "sha256": "1c20272d92c1c70e44f99e1c5996ed9da74f2e5599de4965dc001a7d79655386",
+      "posterSha256": "39f8a18a7bf791f5565c7efc7d57c4d8402df76a2ac62552033631c6b6f522d9",
+      "previewBytes": 250786,
+      "previewSha256": "9d7f20689a783eb5e94678121366f324be42c6ef18d8d36a7471bb696ca52cf7",
+      "durationSec": 9.95,
       "screen": {
-        "sha256": "daba734eef63b28b808abde04bf8e9b63e0f5166b538c4f825132a1b44da4922",
+        "sha256": "1c20272d92c1c70e44f99e1c5996ed9da74f2e5599de4965dc001a7d79655386",
         "names": []
-      }
-    },
-    {
-      "id": "x-2062157627493347676-5",
-      "workUrl": "https://x.com/AI_money_club/status/2062157627493347676",
-      "start": 5.1,
-      "end": 14.96,
-      "curation": {
-        "reviewer": "Mac2-Codex",
-        "date": "2027-01-01",
-        "ip": "none",
-        "music": "none",
-        "sexual": "none",
-        "ui": "none",
-        "celeb": "none",
-        "weak": "none"
       },
-      "crop": {
-        "x": 0,
-        "y": 0,
-        "w": 1280,
-        "h": 720
-      },
-      "width": 1280,
-      "height": 720,
-      "bytes": 2902425,
-      "sha256": "bf3d237d1402873896190831f980622303d2619196112459d40285433fa9ff7f",
-      "posterSha256": "6f4a5a15053b7f1e632659e65f8acdc375b8f36bb1d46f60734dac2e7add60fb",
-      "previewBytes": 264229,
-      "previewSha256": "ac022084a4ea464d9ac7a6b744f67ea9cf32347b5cd0f1bf7423cef6f471a40c",
-      "durationSec": 9.86,
-      "screen": {
-        "sha256": "bf3d237d1402873896190831f980622303d2619196112459d40285433fa9ff7f",
-        "names": []
-      }
+      "hasAudio": true
     },
     {
       "id": "x-2028304779026505763-19",
@@ -330,16 +304,17 @@
       },
       "width": 1280,
       "height": 720,
-      "bytes": 2122121,
-      "sha256": "9c56d70d4d4253af7cbc8f2f81be43cd1c2f6cfce9b68809ec247bde590e1ae6",
-      "posterSha256": "7175c333f9cea295db4d9f6e64e93510cdfb933801d41682184b1280c458335c",
-      "previewBytes": 292791,
-      "previewSha256": "aac07655d684c61bf1d654facf7156889388e60f236e205bd3d9a6bd40556b51",
+      "bytes": 2250675,
+      "sha256": "7cec15dbe3d7a010c4ce755af7094efcfabe675fb66277ab61c864cdebb1707d",
+      "posterSha256": "4540c40750895895b2c6850584a760cabbdcbebcb0e4ca03995a6159eaa2e7a0",
+      "previewBytes": 294652,
+      "previewSha256": "a3bce17998f7e58c27c0db15e3fb60b648d6530e8600f99f024ccd3f689d7f91",
       "durationSec": 9.88,
       "screen": {
-        "sha256": "9c56d70d4d4253af7cbc8f2f81be43cd1c2f6cfce9b68809ec247bde590e1ae6",
+        "sha256": "7cec15dbe3d7a010c4ce755af7094efcfabe675fb66277ab61c864cdebb1707d",
         "names": []
-      }
+      },
+      "hasAudio": true
     },
     {
       "id": "x-2040030453298811099-4",
@@ -364,16 +339,17 @@
       },
       "width": 1280,
       "height": 720,
-      "bytes": 3597419,
-      "sha256": "3ad1f915b8127bd90f0e3994f5ad02d7162e73db27d429d1c6f2ecb237f4bcfb",
+      "bytes": 3721586,
+      "sha256": "4c246849467f9cfdfd1d098d654dde474f9e1677043be5fd3e1a8f9359b94350",
       "posterSha256": "ad072dab8e5f150b75402e314cc4c53ddc5a4d8733e69637fea7960444dd0ae3",
-      "previewBytes": 284534,
-      "previewSha256": "245971647e4d3b9823998130946f057579519154fc29ade66c3f8cb1768b2c64",
+      "previewBytes": 284724,
+      "previewSha256": "3ead71f0c9450e547930e9cdcee039dd8d7610b14bb46f1b5e9c597592cdc4fe",
       "durationSec": 9.87,
       "screen": {
-        "sha256": "3ad1f915b8127bd90f0e3994f5ad02d7162e73db27d429d1c6f2ecb237f4bcfb",
+        "sha256": "4c246849467f9cfdfd1d098d654dde474f9e1677043be5fd3e1a8f9359b94350",
         "names": []
-      }
+      },
+      "hasAudio": true
     },
     {
       "id": "x-2066653055517610331-6",
@@ -398,14 +374,85 @@
       },
       "width": 1280,
       "height": 720,
-      "bytes": 2951317,
-      "sha256": "0606883566d4f70624296561839e6fb5981eec28852307586ee8997c8a4fef76",
+      "bytes": 3057175,
+      "sha256": "25b21261d3255e922835e89c2b87e4870217658ab7efce72e805aec6c1580207",
       "posterSha256": "59097e3ca4a0f325e88c23046172df10e59d6114ea3fd7ee67ad04cbbf12706f",
-      "previewBytes": 233656,
-      "previewSha256": "1881938cb247f9701b3e4d546182bcbfbac611fd62f424e63723ee5eaa208433",
+      "previewBytes": 233789,
+      "previewSha256": "7a7a789417f8e50bc6322d2576678445509fd73cfd05dae6ac874e16c99ac3bd",
       "durationSec": 8.39,
       "screen": {
-        "sha256": "0606883566d4f70624296561839e6fb5981eec28852307586ee8997c8a4fef76",
+        "sha256": "25b21261d3255e922835e89c2b87e4870217658ab7efce72e805aec6c1580207",
+        "names": []
+      },
+      "hasAudio": true
+    },
+    {
+      "id": "x-2042033033390547196-0",
+      "workUrl": "https://x.com/ChangningL29508/status/2042033033390547196",
+      "start": 0.06,
+      "end": 9.98,
+      "curation": {
+        "reviewer": "Mac2-Codex",
+        "date": "2027-01-01",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      },
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "hasAudio": true,
+      "bytes": 3590981,
+      "sha256": "c9f77cfc203660f8fc9a57c065e002faf92725757d3307878ff3e27962c99c3e",
+      "posterSha256": "7733693047c8127f752aba07e4154c47e30a6104c0da1169b9d922a018757af7",
+      "previewBytes": 289877,
+      "previewSha256": "9f1bf860705b09e9c23c8971e7ef0c4177a98235016f084cd596c20cef522078",
+      "durationSec": 9.92,
+      "screen": {
+        "sha256": "c9f77cfc203660f8fc9a57c065e002faf92725757d3307878ff3e27962c99c3e",
+        "names": []
+      }
+    },
+    {
+      "id": "x-2081342566524486102-6",
+      "workUrl": "https://x.com/SimplyAnnisa/status/2081342566524486102",
+      "start": 6.42,
+      "end": 15.02,
+      "curation": {
+        "reviewer": "Mac2-Codex",
+        "date": "2027-01-01",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      },
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1920,
+        "h": 1080
+      },
+      "width": 1280,
+      "height": 720,
+      "hasAudio": true,
+      "bytes": 2301694,
+      "sha256": "374d0102f058e7073752a71bb8a70e4ac497f32616a3265c0f59ac4b9e09e842",
+      "posterSha256": "6c310c81a44951eb5f4bc865ec4cbcea7093772c75c72188bebaa2210cc5c906",
+      "previewBytes": 228342,
+      "previewSha256": "63cb53f13531a34eab9d7ec4bcabc47f0245cce7bb5ca3b382d7da539f59cad5",
+      "durationSec": 8.6,
+      "screen": {
+        "sha256": "374d0102f058e7073752a71bb8a70e4ac497f32616a3265c0f59ac4b9e09e842",
         "names": []
       }
     }

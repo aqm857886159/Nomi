@@ -8,9 +8,10 @@ import { CLIP_ASPECT, CLIP_PREVIEW_WIDTH, clipAspect } from '../marketing/librar
 const MAX_WIDTH = 1280
 
 export function probe(file) {
-  const out = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', file], { encoding: 'utf8' })
+  const out = execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_type,width,height:format=duration', '-of', 'json', file], { encoding: 'utf8' })
   const json = JSON.parse(out)
-  return { width: json.streams[0].width, height: json.streams[0].height, duration: Number(json.format.duration) }
+  const { width, height } = json.streams.find((s) => s.codec_type === 'video')
+  return { width, height, duration: Number(json.format.duration), hasAudio: json.streams.some((s) => s.codec_type === 'audio') }
 }
 
 export const sha256File = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
@@ -56,6 +57,7 @@ export function cutClip({ sourceFile, offset, clip, crop, outDir }) {
     crop: c,
     width: out.width,
     height: out.height,
+    hasAudio: out.hasAudio,
     bytes: statSync(mp4).size,
     sha256: sha256File(mp4),
     posterSha256: sha256File(webp),

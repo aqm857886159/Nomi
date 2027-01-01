@@ -181,8 +181,8 @@
   "steps": [
     {
       "text": {
-        "zh-CN": "填上你的 APIMart Key。",
-        "en": "Paste your APIMart key."
+        "zh-CN": "在「设置 → 模型」接入支持该模型的渠道。当前 Nomi 的目录列有 APIMart，图为该渠道填入自有 Key 的示例。",
+        "en": "Connect a provider that supports this model in Settings → Models. APIMart is currently listed in Nomi’s catalog; the screenshot is an example of entering your own key for that provider."
       },
       "src": {
         "zh-CN": "/assets/home/step-connect-zh.webp",
@@ -197,8 +197,8 @@
     },
     {
       "text": {
-        "zh-CN": "选 MAGI-2.5，放首帧、写提示词，看预估价再生成。",
-        "en": "Pick MAGI-2.5 on a video node, add a first frame and prompt, check the estimate, generate."
+        "zh-CN": "选 MAGI-2.5，放首帧、写提示词；能估价时先看预估费用，再生成。",
+        "en": "Pick MAGI-2.5 on a video node, add a first frame and prompt, review the estimate when available, then generate."
       },
       "src": {
         "zh-CN": "/assets/launch/magi-2-5-step-write-zh.webp",
@@ -245,8 +245,8 @@
         "en": "Is MAGI-2.5 free?"
       },
       "a": {
-        "zh-CN": "生成不免费，按输出秒数计费，钱付给 APIMart。Nomi 本身免费下载，填你自己的 Key。",
-        "en": "Generation is not free: you pay APIMart per second of output. Nomi itself is a free download that uses your own key."
+        "zh-CN": "Nomi 可免费下载。通过 APIMart 生成时，按输出秒数付费给 APIMart；其他接入渠道的收费方式以各自规则为准。",
+        "en": "Nomi is a free download. When using APIMart, you pay APIMart per second of output. Other providers set their own billing rules."
       }
     },
     {
@@ -325,8 +325,8 @@
         "en": "What does it cost to use?"
       },
       "a": {
-        "zh-CN": "APIMart 公开价每秒 {rate}（{checkedAt} 查）。带参考视频时，参考视频另按每秒 {refRate} 计。Nomi 里点生成前先给你看预估价。",
-        "en": "APIMart's public price is {rate} per second (checked {checkedAt}). Reference video is billed separately at {refRate} per second. Nomi shows an estimate before you generate."
+        "zh-CN": "APIMart 公开价每秒 {rate}（{checkedAt} 查）。带参考视频时，参考视频另按每秒 {refRate} 计。所选渠道有价格数据时，Nomi 会在生成前显示预估费用；实际费用以该渠道账单为准。",
+        "en": "APIMart's public price is {rate} per second (checked {checkedAt}). Reference video is billed separately at {refRate} per second. Nomi shows an estimate before generating when pricing data is available for the selected provider; the actual charge follows that provider’s bill."
       }
     }
   ],
