@@ -1,4 +1,5 @@
 import { readProjectReferenceOriginals } from "../assets/projectAssetStore";
+import { parseLocalAssetUrl } from "../protocol/localProtocol";
 import { isReferenceUrl } from "../catalog/taskParamsReferences";
 import { desktopT } from "../desktopStrings";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
@@ -24,6 +25,8 @@ export function resolvePaidReferenceOriginals(
   projectId: string,
   extras: JsonRecord | undefined,
   selection: ParameterReferenceSelection,
+  /** 开单前（还没给他看价）：两个地址是同一张就并掉；认不回的原样留着，由发送前这道闸点名。 */
+  beforeQuote = false,
 ): JsonRecord | undefined {
   if (!extras) return extras;
   const exactKeys = new Set(readSelectedComfyReferenceContract(extras, selection)?.slots.map(slot => slot.key));
@@ -34,12 +37,16 @@ export function resolvePaidReferenceOriginals(
   function resolve(address: string): string {
     const position = ++ordinal;
     const given = address.trim(), alias = withoutCanvasView(given);
-    registry ??= readProjectReferenceOriginals(projectId);
+    // 不在项目里的单（试模型）：本机地址自己写着它是哪个项目的，照它去找原件，不能当场说找不到。
+    registry ??= readProjectReferenceOriginals(projectId || parseLocalAssetUrl(alias)?.projectId || "");
     const original = registry.byAddress.get(alias)?.url
       ?? (isCanvasPreviewAddress(alias)
         ? originalBesidePreview(alias, [...registry.byId.values()].map(asset => asset.url))
         : alias === given ? address : alias);
-    if (original === undefined) throw invalidReference(position);
+    if (original === undefined) {
+      if (beforeQuote) return address;
+      throw invalidReference(position);
+    }
     normalized.set(given, original);
     return original;
   }
@@ -49,14 +56,17 @@ export function resolvePaidReferenceOriginals(
     if (Array.isArray(value)) {
       // 同一个地址写两次是他按位置排的（A/B/A），照发；两个不同地址换成了同一张原图，就是一张发两遍。
       const givenAs = new Map<string, string>();
-      return value.map(item => {
+      return value.flatMap(item => {
         const mapped = mapSlot(item, exact);
         if (typeof item === "string" && typeof mapped === "string") {
           const given = item.trim(), prior = givenAs.get(mapped);
-          if (prior !== undefined && prior !== given) throw requoteRequired();
+          if (prior !== undefined && prior !== given) {
+            if (beforeQuote) return [];
+            throw requoteRequired();
+          }
           givenAs.set(mapped, given);
         }
-        return mapped;
+        return [mapped];
       });
     }
     if (isJsonRecord(value)) return Object.fromEntries(Object.entries(value).map(([field, item]) => [field, mapSlot(item)]));
@@ -78,3 +88,7 @@ export function resolvePaidReferenceOriginals(
   }
   return output;
 }
+
+/** 主进程自己开的单（试模型、连接自检等）：冻结要他点头的那一份之前先并好，报几张就发几张。 */
+export const mergedReferencesForQuote = (params: JsonRecord): JsonRecord =>
+  resolvePaidReferenceOriginals(typeof params.projectId === "string" ? params.projectId.trim() : "", params, { vendorKey: "" }, true) ?? params;
