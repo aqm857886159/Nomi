@@ -12,6 +12,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it } from 'vitest'
+import { uiText } from '../tests/ux/full-walk/invariants.mjs'
 import { discardedCommandOffenders } from './control-contract-discarded-commands.mjs'
 import { copyOffenders } from './control-contract-copy.mjs'
 
@@ -318,7 +319,7 @@ it('抓得到 2026-09-10 那一屏：四颗文字按钮里的超长标签、口�
       decline: ['不要', 'No thanks'],
       generateAll: ['全部生成', 'Generate all shots'],
       changeModel: ['换模型', 'Change model'],
-      backToEdit: ['返回修改', 'Back to editing'],
+      backToEdit: [uiText('zh-CN', 'generationCommon.production.batch.backToEdit'), 'Back to editing'],
       ack: ['知道了', 'Got it'],
     },
     `export function Panel({ t }: { t: (k: string) => string }) {
@@ -360,7 +361,7 @@ it('抓得到超过 4 个字的中文标签', () => {
 
 it('放行合规写法：≤4 字动词开头的主动作 + icon 按钮的 hover 名字', () => {
   const root = copyFixture(
-    { generate: ['生成 ¥1.20', 'Generate'], undoName: ['撤销时间轴编辑', 'Undo timeline edit'] },
+    { generate: ['生成 ¥1.20', 'Generate'], undoName: [uiText('zh-CN', 'timelineEditor.undo'), uiText('en', 'timelineEditor.undo')] },
     `import { WorkbenchIconButton } from '../design/actions'
 export function Panel({ t }: { t: (k: string) => string }) {
   return <div>
@@ -377,7 +378,7 @@ export function Panel({ t }: { t: (k: string) => string }) {
 
 it('说明文字不是标签：带句读的、以 Hint/Description 结尾的键不判', () => {
   const root = copyFixture(
-    { deleteFolderHint: ['删除文件夹（素材回到未分类，不删文件）', 'Delete folder (assets are kept)'] },
+    { deleteFolderHint: [uiText('zh-CN', 'assetLibrary.deleteFolderHint'), 'Delete folder (assets are kept)'] },
     `export function Panel({ t }: { t: (k: string) => string }) {
   return <button onClick={() => act()}>{t('panel.deleteFolderHint')}</button>
 }
