@@ -107,7 +107,10 @@ export function renderJump(anchors, label) {
 }
 
 /** 每一页的开头：面包屑、一句大标题、一句小字、按钮、分组跳转。`media` 给了就放右半边（左边一句话，右边就是这句话的样子）。 */
-export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = [], actions = [], chips = [], crumbs, locale, media = '', attrs = '', after = '' }) {
+/** 标题里的那个总数标出来，搜的时候由 finder.mjs 跟着结果改。 */
+export const markCount = (html, count) => count == null ? html : html.replace(new RegExp(`(?<![\\d.])${count}(?![\\d.])`), `<span data-count-of="">${count}</span>`)
+
+export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = [], actions = [], chips = [], crumbs, locale, media = '', attrs = '', after = '', liveCount }) {
   const actionRow = actions.length
     ? `<div class="actions">${actions.map((action) => action.copyText !== undefined
       ? renderCopyButton(action.copyFallbackId, locale, { label: action.label, text: action.copyText })
@@ -117,7 +120,7 @@ export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = []
   const separator = /\d$/.test(titleLead) && /^\d/.test(titleEmphasis) ? ' · ' : titleJoiner(locale)
   const emphasis = titleEmphasis ? `${separator}<em>${escapeText(titleEmphasis)}</em>` : ''
   const copy = [
-    `<h1${attrs}><span>${escapeText(titleLead)}</span>${emphasis}</h1>`,
+    `<h1${attrs}><span>${markCount(escapeText(titleLead), liveCount)}</span>${emphasis}</h1>`,
     lede ? `<p class="lede">${escapeText(lede)}</p>` : '',
     chips.length ? `<ul class="chips">${chips.map((chip) => `<li>${escapeText(chip)}</li>`).join('')}</ul>` : '',
     actionRow,
@@ -131,9 +134,9 @@ export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = []
 }
 
 /** 一张卡：有真画面放画面，没有就只有字。`href` 为空时整张不可点（例如还没写介绍的模型）。 */
-export function renderCard({ id, title, maker, body, chips = [], media, href, meta, locale, className = '', kind, find, eager = false }) {
+export function renderCard({ id, title, maker, body, chips = [], media, href, meta, locale, className = '', kind, find, findMore, uncounted = false, eager = false }) {
   const tag = href ? 'a' : 'article'
-  const attrs = `${id ? ` id="${escapeAttr(id)}"` : ''}${href ? ` href="${escapeAttr(localizedPath(locale, href))}"` : ''}${kind ? ` data-kind="${escapeAttr(kind)}"` : ''}${find ? ` data-find="${escapeAttr(find)}"` : ''}`
+  const attrs = `${id ? ` id="${escapeAttr(id)}"` : ''}${href ? ` href="${escapeAttr(localizedPath(locale, href))}"` : ''}${kind ? ` data-kind="${escapeAttr(kind)}"` : ''}${find ? ` data-find="${escapeAttr(find)}"` : ''}${findMore ? ` data-find-more="${escapeAttr(findMore)}"` : ''}${uncounted ? ' data-uncounted' : ''}`
   const text = [
     `<h3>${escapeText(title)}</h3>`,
     maker ? `<p class="card-maker">${escapeText(maker)}</p>` : '',
