@@ -139,10 +139,11 @@ describe("每一帧显示哪张画面", () => {
   // 画面分上下两排共八格：前七格是帧号的四进制七位，最后一格是素材编号。
   const CELL = "(floor(X*4/W)+4*floor(Y*2/H))";
   const sourceFrames = (rate: number): number => Math.max(128, rate * 1.6);
-  const makeSource = (source: number, rate: number, extension: string, frames = extension === "png" ? 1 : sourceFrames(rate)): string => {
-    const file = path.join(root, `${source}-${rate}-${frames}.${extension}`);
+  const makeSource = (source: number, rate: number, extension: string): string => {
+    const file = path.join(root, `${source}-${rate}.${extension}`);
     if (fs.existsSync(file)) return file;
     const pattern = `geq=lum='40+50*if(eq(${CELL},7),${source},mod(floor(N/pow(4,${CELL})),4))'`;
+    const frames = extension === "png" ? 1 : sourceFrames(rate);
     ffmpeg([
       "-f", "lavfi", "-i", `color=black:size=${SIZE}x${SIZE}:rate=${rate},format=gray,${pattern}`, "-frames:v", String(frames),
       ...(extension === "png" ? [] : ["-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p"]), file,
@@ -174,13 +175,6 @@ describe("每一帧显示哪张画面", () => {
     const pixels = exportPixels(...film);
     return Array.from({ length: pixels.length / SIZE ** 2 }, (_, frame) =>
       lumaCells(pixels.subarray(frame * SIZE ** 2, (frame + 1) * SIZE ** 2)));
-  };
-  const sheetCells = (manifest: NomiRenderManifestV1, frames: number[]): number[][] => {
-    const graph = compileFfmpegFiltergraph({ manifest, frames });
-    const pixels = ffmpeg(["-copyts", "-start_at_zero", ...graph.inputs.flatMap((each) => [...each.inputArgs, "-i", each.path]),
-      "-filter_complex", graph.filterComplex, "-map", graph.videoOutputLabel, "-fps_mode", "passthrough", "-pix_fmt", "gray", "-f", "rawvideo", "-"]);
-    expect(pixels.length).toBe(frames.length * SIZE ** 2);
-    return frames.map((_, index) => lumaCells(pixels.subarray(index * SIZE ** 2)));
   };
   const profileAt = (fps: number): NomiRenderManifestV1["profile"] => ({
     preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "none", audioMode: "mute",
@@ -227,66 +221,6 @@ describe("每一帧显示哪张画面", () => {
   } satisfies Record<string, (sourceLength: number) => { pieces: Piece[]; dissolve?: { seam: number; frames: number } }>;
 
   afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
-
-  it("5.04 秒的一镜换成 5.06 秒，30 帧时间轴保留同样的 151 格", () => {
-    const fps = 30, durationFrames = Math.round(5.04 * fps);
-    const clip = { id: "take", assetId: "take", startFrame: 0, endFrame: durationFrames, sourceStartFrame: 0, sourceEndFrame: durationFrames };
-    const cells = exportCells({
-      version: 1, projectId: "fractional-seconds", createdAt: "2026-12-30T00:00:00.000Z",
-      timeline: { fps, durationFrames, range: { startFrame: 0, endFrame: durationFrames }, tracks: [{ id: "visual", kind: "visual", clips: [clip] }] },
-      profile: profileAt(fps),
-      assets: { take: { id: "take", kind: "video", absolutePath: makeSource(1, 50, "mp4", 253), durationSeconds: 5.06 } },
-    });
-    expect(cells.map(describeCells)).toEqual(Array.from({ length: 151 }, (_, index) => describeCells(sourceCells(1, Math.floor(index * 50 / fps)))));
-  });
-
-  it.each([59, 54, 30])("重拍窗口 %i 帧填满 60 帧，逐帧核对成片和联系表", (available) => {
-    const fps = 30, from = 3, durationFrames = 60;
-    // 源文件在窗口外还有画面，慢放要按时间取到半帧，定格不能越过裁点。
-    const clip = { id: "take", assetId: "take", startFrame: 0, endFrame: durationFrames, sourceStartFrame: from, sourceEndFrame: from + available };
-    const manifest: NomiRenderManifestV1 = {
-      version: 1, projectId: "take", createdAt: "2026-12-30T00:00:00.000Z",
-      timeline: { fps, durationFrames, range: { startFrame: 0, endFrame: durationFrames }, tracks: [{ id: "visual", kind: "visual", clips: [clip] }] },
-      profile: profileAt(fps),
-      assets: { take: { id: "take", kind: "video", absolutePath: makeSource(1, 60, "mp4"), hasAudio: false } },
-    };
-    const expected = Array.from({ length: durationFrames }, (_, frame) => {
-      const source = available === 30 ? 2 * Math.min(frame, available - 1) : Math.floor(2 * frame * available / durationFrames);
-      return describeCells(sourceCells(1, 2 * from + source));
-    });
-    expect(exportCells(manifest).map(describeCells)).toEqual(expected);
-
-    const frames = [0, 1, 17, 32, 59];
-    expect(sheetCells(manifest, frames).map(describeCells)).toEqual(frames.map((frame) => expected[frame]));
-  });
-
-  it("叠层上定格接慢放，整片和联系表都从停住的最后一格开始叠化", () => {
-    const fps = 30;
-    const manifest: NomiRenderManifestV1 = {
-      version: 1, projectId: "overlay-takes", createdAt: "2026-12-30T00:00:00.000Z", profile: profileAt(fps),
-      timeline: {
-        fps, durationFrames: 150, range: { startFrame: 0, endFrame: 150 },
-        tracks: [
-          { id: "base", kind: "visual", clips: [{ id: "bg", assetId: "bg", startFrame: 0, endFrame: 150 }] },
-          { id: "over", kind: "visual", clips: [
-            { id: "held", assetId: "held", startFrame: 0, endFrame: 90, sourceStartFrame: 3, sourceEndFrame: 33 },
-            { id: "slow", assetId: "slow", startFrame: 90, endFrame: 150, sourceStartFrame: 0, sourceEndFrame: 54 },
-          ] },
-        ],
-        transitions: [{ fromClipId: "held", toClipId: "slow", type: "dissolve", durationFrames: 6 }],
-      },
-      assets: {
-        bg: { id: "bg", kind: "image", absolutePath: makeSource(0, 1, "png") },
-        held: { id: "held", kind: "video", absolutePath: makeSource(1, fps, "mp4") },
-        slow: { id: "slow", kind: "video", absolutePath: makeSource(2, fps, "mp4") },
-      },
-    };
-    const frames = [29, 89, 90, 96, 149];
-    const expected = [[1, 32], [1, 32], [1, 32], [2, 5], [2, 53]].map(([id, n]) => describeCells(sourceCells(id, n)));
-    const film = exportCells(manifest);
-    expect(frames.map((n) => describeCells(film[n]))).toEqual(expected);
-    expect(sheetCells(manifest, frames).map(describeCells)).toEqual(expected);
-  });
 
   const cases = Object.keys(layouts).flatMap((layout) => [
     // 120 / 240 帧的素材，下一张常常只晚不到 1 毫秒：取帧时的容差不许把它提前拿来。

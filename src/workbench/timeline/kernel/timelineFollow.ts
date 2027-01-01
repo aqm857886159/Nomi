@@ -189,7 +189,7 @@ export function followShots(before: TimelineState, { after, time: mapTime = (fra
         const caption = owner.id === relinkedClipId ? { ...item, sourceNodeId: shot.sourceNodeId } : item
         return [{ was: old, now: caption, owner, shot }]
       }
-      // 换了说话的素材，原来那些话已经没人说了。视频原位重拍不改字幕，不进这里。
+      // 换了素材、重新生成了：原来那些话已经没人说了。
       const next = shot.sourceNodeId === owner.sourceNodeId && shot.url === owner.url && followWords(item, owner, shot, playedThrough(speakers, owner), playedThrough([...now.values()], shot), after.fps)
       return next ? [{ was: old, now: next, owner, shot }] : []
     }

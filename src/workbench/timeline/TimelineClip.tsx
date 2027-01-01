@@ -8,12 +8,11 @@ import type { TimelineClipName } from '../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../workbenchStore'
 import { shownTimeline } from './timelineCommit'
 import { captionsRidingWith } from './kernel/timelineFollow'
-import { clipVisibleFrames, frameToPixel, pixelToFrame, sourceLeft } from './kernel/timelineGeometry'
+import { clipHoldFrames, clipVisibleFrames, frameToPixel, pixelToFrame, sourceLeft } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapEnds, snapLabel, type SnapResult } from './snapping'
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import type { TimelineClip as TimelineClipData, TimelineRowRole } from './timelineTypes'
 import { aimAtRows, landedIn, measureTimelineRows } from './timelineLanding'
-import { clipPlayback } from './clipPlayback'
 import { ClipHint, TimelineHoldNotice, TimelineClipDissolve, TimelineClipHead, TimelineClipPicture, TimelineClipWave, TimelineDragHint, type ClipHintTarget } from './TimelineClipLayers'
 import { TimelineGenerationFeedback } from './TimelineGenerationFeedback'
 import { useClipSound, type ClipSound } from './useClipSound'
@@ -100,7 +99,7 @@ type ClipBodyProps = TimelineClipProps & {
   duration: string
   sound: ClipSound
   state: ClipState
-  hold?: { frames: number; message: string; compact: string; action: string }
+  hold?: { frames: number; message: string; action: string }
   startLabel: string
   endLabel: string
 }
@@ -396,7 +395,7 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
         <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} state={state} thumb={role === 'overlay'} />
         {hold && !splitMode && !trimming ? <TimelineHoldNotice
           left={left} width={width} top={layers.picture ? picture.top : 0} height={layers.picture ? picture.height : height}
-          message={hold.message} compact={hold.compact} action={hold.action}
+          message={hold.message} action={hold.action}
           onShorten={() => useWorkbenchStore.getState().resizeTimelineClip(clip.id, 'right', -hold.frames)}
         /> : null}
         <TimelineClipHandle edge="left" label={startLabel} spent={trimming?.edge === 'left' && trimming.spent} {...handle} />
@@ -450,12 +449,11 @@ function TimelineClip({ clip, role, enterFrames, enterFrom, lifted }: TimelineCl
   useMediaViewport(played.url, React.useCallback(() => clipBounds(clip, shownTimeline(useWorkbenchStore.getState()).scale), [clip]))
   const sound = useClipSound(played, fps)
   const state = useClipState(clip)
-  const { holdFrames } = clipPlayback(clip)
-  const seconds = (holdFrames / fps).toFixed(1)
-  const hold = holdFrames > 0 && state.kind === 'ready' ? {
+  // 停不到 0.1 秒的几格不出字：老项目里常有，看不出来，也没什么可缩的。
+  const holdFrames = clipHoldFrames(clip)
+  const hold = holdFrames * 10 >= fps && state.kind === 'ready' ? {
     frames: holdFrames,
-    message: t('timelineEditor.clip.hold', { seconds }),
-    compact: t('timelineEditor.clip.heldTime', { seconds }),
+    message: t('timelineEditor.clip.heldTime', { seconds: (holdFrames / fps).toFixed(1) }),
     action: t(role === 'main' ? 'timelineEditor.clip.shortenRipple' : 'timelineEditor.clip.shorten'),
   } : undefined
   // 停上去：哪一镜、多长；全名；这一段怎么了；波形没读出来时说一声。

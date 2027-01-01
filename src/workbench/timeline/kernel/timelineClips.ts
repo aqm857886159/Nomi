@@ -1,9 +1,8 @@
 import { refusalText, type RefusalCode, type RefusalFacts } from '../../../../electron/shared/timeline/timelineOperations'
-import { clipPlayback } from '../clipPlayback'
 import { resolveClipAudio } from '../clipAudio'
 import { BACKDROP_TRACK_ID, pictureRows, soundRows, underRows, UNDER_TRACK_ID, type TimelineClip, type TimelineRowTarget, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
 import type { ShotsChanged } from './timelineFollow'
-import { lastEndOf, nearestLegalStart, type Span } from './timelineGeometry'
+import { clipHoldFrames, clipVisibleFrames, lastEndOf, nearestLegalStart, type Span } from './timelineGeometry'
 import { freeId, isFrame, isInteger, type TimelineDiagnostic } from './timelineInspect'
 
 // 操作规则共用的几步：找到那一段，找不到就拒绝并说清有哪些；换掉一段；改它露出来的范围。
@@ -131,17 +130,11 @@ export const without = <T>(items: T[], drop: (item: T, index: number) => boolean
 export function withVisibleRange<C extends TimelineClip>(clip: C, startFrame: number, endFrame: number): C {
   const range = { startFrame, endFrame, ...(clip.audio ? { audio: resolveClipAudio(clip.audio, endFrame - startFrame) } : {}) }
   if (clip.type === 'image') return { ...clip, ...range, frameCount: endFrame - startFrame }
-  // 裁掉停格不裁素材。在停格中切开时，右半段仍须有最后一格可放。
-  const { playbackRate, holdFrames, sourceFrames } = clipPlayback(clip)
-  const cutHead = Math.min(sourceFrames - 1, Math.round((startFrame - clip.startFrame) * playbackRate))
-  // 用同一个切点取整，避免慢放时切口两侧各四舍五入、共同漏掉一格。
-  const cutTail = holdFrames ? Math.max(0, clip.endFrame - endFrame - holdFrames)
-    : -Math.round((endFrame - clip.endFrame) * playbackRate)
-  return {
-    ...clip, ...range,
-    offsetStartFrame: Math.max(0, clip.offsetStartFrame + cutHead),
-    offsetEndFrame: Math.max(0, clip.offsetEndFrame + Math.min(sourceFrames - cutHead - 1, cutTail)),
-  }
+  // 裁掉停格不裁素材。在停格里切开时，右半段仍要有最后一格可放。
+  const holdFrames = clipHoldFrames(clip)
+  const cutHead = Math.min(clipVisibleFrames(clip) - holdFrames - 1, startFrame - clip.startFrame)
+  const cutTail = holdFrames ? Math.max(0, clip.endFrame - endFrame - holdFrames) : clip.endFrame - endFrame
+  return { ...clip, ...range, offsetStartFrame: Math.max(0, clip.offsetStartFrame + cutHead), offsetEndFrame: Math.max(0, clip.offsetEndFrame + cutTail) }
 }
 
 /** 这一下拖空、删空的行收掉。主行和第一行声音一直在；本来就空着的不管。 */

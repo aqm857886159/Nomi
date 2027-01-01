@@ -79,14 +79,8 @@ async function reshoot(entry: Entry, middle: boolean, frames: number) {
   return { after, shot };
 }
 
-const cases = [
-  { frames: slot, rate: 1, hold: 0 },
-  { frames: slot - 1, rate: 119 / 120, hold: 0 },
-  { frames: slot - fps, rate: 1, hold: 30 },
-  { frames: slot / 2, rate: 1, hold: 60 },
-  { frames: slot + fps, rate: 1, hold: 0 },
-  { frames: 108, rate: 0.9, hold: 0 },
-];
+const cases = [slot, slot - 1, slot - fps, slot / 2, slot + fps, 108]
+  .map((frames) => ({ frames, hold: Math.max(0, slot - frames) }));
 const matrix = (["canvas", "assistant"] as const).flatMap(entry =>
   (["middle", "last"] as const).flatMap(position => cases.map(spec => ({ entry, position, ...spec }))),
 );
@@ -160,7 +154,7 @@ afterAll(() => {
 });
 
 describe("reshoot MP4 and preview", () => {
-  it.each(matrix)("$entry $position $frames frames", async ({ entry, position, frames, rate, hold }) => {
+  it.each(matrix)("$entry $position $frames frames", async ({ entry, position, frames, hold }) => {
     const middle = position === "middle";
     const { after, shot } = await reshoot(entry, middle, frames);
     const name = `${entry}-${position}-${frames}`;
@@ -188,7 +182,7 @@ describe("reshoot MP4 and preview", () => {
       const active = preview(n, true).rows[0].activeSlot!;
       const which = n < start ? "intro" : n < end ? "shot" : "outro";
       const elapsed = n - (which === "intro" ? 0 : which === "shot" ? start : end);
-      const expected = which === "shot" ? Math.min(frames - 1, Math.floor(elapsed * rate + 1e-6)) : elapsed;
+      const expected = which === "shot" ? Math.min(frames - 1, elapsed) : elapsed;
       const digit = (i: number) => Math.round((luma(n, 16 + i * 32) - 40) / 50);
       const picture = [0, 1, 2, 3].reduce((sum, i) => sum + digit(i) * 4 ** i, 0);
       const time = resolveVideoClipMediaTimeSeconds({ clip: active.clip, playheadFrame: n, fps });
@@ -199,6 +193,6 @@ describe("reshoot MP4 and preview", () => {
       expect([captioned, luma(n, 16, 76) > 220], `caption frame ${n}`).toEqual([hasCaption, hasCaption]);
       expect([music(n), voice(n), source(n)], `audio frame ${n}`).toEqual([n >= 14 && n < count - 6, n >= count - 48 && n < count - 3, n >= start && n < end - hold]);
     }
-    console.info([name, decoded, count / fps, rate, hold, black.length].join(" | "));
+    console.info([name, decoded, count / fps, hold, black.length].join(" | "));
   });
 });

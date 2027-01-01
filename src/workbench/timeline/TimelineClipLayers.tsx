@@ -8,8 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { useFilmstrip } from '../../media/useFilmstrip'
 import { AudioPeakWaveform } from '../generationCanvas/nodes/render/AudioPeakWaveform'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
-import { clipPlayback } from './clipPlayback'
-import { clipVisibleFrames } from './kernel/timelineGeometry'
+import { clipHoldFrames, clipVisibleFrames } from './kernel/timelineGeometry'
 import { CLIP_HANDLES_MIN_WIDTH, textWidth, timelineClipFace } from './timelineClipFace'
 import { filmstripCell, resolveTimelineClipPreviewMedia } from './timelineClipPreview'
 import type { TimelineClip } from './timelineTypes'
@@ -41,14 +40,14 @@ export function ClipHint({ hint, children }: { hint: string; children: JSX.Eleme
 }
 
 /** 占满剪点是默认行为。只有点动作才收掉停格，说明本身仍可以拖片段。 */
-export function TimelineHoldNotice({ left, width, top, height, message, compact, action, onShorten }: {
+export function TimelineHoldNotice({ left, width, top, height, message, action, onShorten }: {
   left: number; width: number; top: number; height: number
-  message: string; compact: string; action: string; onShorten: () => void
+  message: string; action: string; onShorten: () => void
 }): JSX.Element {
   const hiddenLeft = useHiddenLeft(left, width)
   const hiddenRight = useHiddenRight(left, width)
   const room = width - hiddenLeft - hiddenRight - 32
-  const words = [message, compact].find((text) => textWidth(text) + textWidth(action) + 38 <= room)
+  const words = textWidth(message) + textWidth(action) + 38 <= room ? message : undefined
   return (
     <div className="pointer-events-none absolute flex items-center justify-center" style={{ top, height, left: hiddenLeft, right: hiddenRight }}>
       <div className={cn('flex items-center gap-2 whitespace-nowrap rounded-nomi-sm bg-nomi-overlay-chip-strong text-micro font-medium tabular-nums text-nomi-media-ink', words && 'p-0.5 pl-2')}>
@@ -69,10 +68,10 @@ export function TimelineHoldNotice({ left, width, top, height, message, compact,
 export function TimelineClipWave({ clip, left, width, height, sound }: LayerProps & { sound: ClipSound }): JSX.Element {
   const slice = useVisibleSlice(left, width)
   const muted = clip.audio?.muted === true
-  const { playbackRate, holdFrames } = clipPlayback(clip)
+  const holdFrames = clipHoldFrames(clip)
   const frames = clipVisibleFrames(clip)
   const to = holdFrames ? Math.min(slice.to, width * (frames - holdFrames) / frames) : slice.to
-  const at = (px: number) => (clip.offsetStartFrame + (px / width) * frames * playbackRate) / Math.max(1, clip.frameCount)
+  const at = (px: number) => (clip.offsetStartFrame + (px / width) * frames) / Math.max(1, clip.frameCount)
   return (
     <div
       className={cn('absolute inset-x-0 bottom-0', muted ? 'text-nomi-ink-30' : clip.type === 'audio' ? 'text-workbench-audio-wave' : 'text-workbench-video-wave')}
@@ -101,11 +100,11 @@ export function TimelineClipPicture({ clip, left, width, height, top }: LayerPro
     const tile = height * filmstrip.tileAspect
     // 只放得下一小条时露出画面中间，不露左边缘。
     const shift = width < tile / 2 ? (width - tile) / 2 : 0
-    const { playbackRate, sourceFrames } = clipPlayback(clip)
-    const framesPerPixel = clipVisibleFrames(clip) * playbackRate / width
+    const framesPerPixel = clipVisibleFrames(clip) / width
+    const lastMoving = clipVisibleFrames(clip) - clipHoldFrames(clip) - 1
     picture = Array.from({ length: Math.max(0, Math.ceil(slice.to / tile) - Math.floor(slice.from / tile)) }, (_, offset) => {
       const index = Math.floor(slice.from / tile) + offset
-      const sourceFrame = clip.offsetStartFrame + Math.min(sourceFrames - 1, (index + 0.5) * tile * framesPerPixel)
+      const sourceFrame = clip.offsetStartFrame + Math.min(lastMoving, (index + 0.5) * tile * framesPerPixel)
       return <span key={index} className="absolute inset-y-0 bg-no-repeat" style={{ left: shift + index * tile, width: tile + 0.5, ...filmstripCell(filmstrip, clip, sourceFrame) }} />
     })
   } else if (still.kind === 'image') {
@@ -125,7 +124,7 @@ export function TimelineClipDissolve({ from, left, width, top, height }: { left:
   const filmstrip = useFilmstrip(url)
   const still = from ? resolveTimelineClipPreviewMedia(from) : null
   const last = from && filmstrip?.status === 'ready'
-    ? { width: height * filmstrip.tileAspect, ...filmstripCell(filmstrip, from, from.offsetStartFrame + Math.min(clipVisibleFrames(from), clipPlayback(from).sourceFrames) - 1) }
+    ? { width: height * filmstrip.tileAspect, ...filmstripCell(filmstrip, from, from.offsetStartFrame + clipVisibleFrames(from) - clipHoldFrames(from) - 1) }
     : still?.kind === 'image' ? { width, backgroundImage: `url(${JSON.stringify(still.src)})`, backgroundSize: 'auto 100%' } : undefined
   return (
     <div className="pointer-events-none absolute left-0 overflow-hidden" style={{ top, width, height }} data-timeline-dissolve aria-hidden="true">

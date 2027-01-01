@@ -4,7 +4,7 @@ import { clearHistory } from '../../generationCanvas/events/canvasPatchHistory'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { switchNodeMainVersion } from '../../generationCanvas/nodes/versionCards/switchNodeMainVersion'
 import { resolveTimelineClipPreviewMedia } from '../timelineClipPreview'
-import { clipPlayback } from '../clipPlayback'
+import { clipHoldFrames } from './timelineGeometry'
 import { computeTimelineDuration } from '../timelineMath'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { TimelineClip } from '../timelineTypes'
@@ -79,13 +79,11 @@ describe('replace：片段换上新的产物', () => {
     expect(videoClips(next)).toMatchObject([{ id: 'a', startFrame: 40, endFrame: 140, url: 'new.mp4' }])
   })
 
-  it.each([
-    [100, 1, 0], [105, 1, 0], [99, 0.99, 0], [98, 0.98, 0], [90, 0.9, 0], [89, 1, 11], [1, 1, 99],
-  ])('100 帧换成 %i 帧，存盘重开仍然刚好占满原位', (frameCount, playbackRate, holdFrames) => {
+  it.each([[100, 0], [105, 0], [99, 1], [90, 10], [1, 99]])('100 帧换成 %i 帧，存盘重开仍然刚好占满原位', (frameCount, holdFrames) => {
     const next = replace(state([clip({})]), 'n', (c) => ({ ...c, frameCount, url: 'take.mp4' }))
     const [shot] = videoClips(loadTimeline(saveTimeline(next, null)).timeline)
     expect(shot).toMatchObject({ url: 'take.mp4', startFrame: 0, endFrame: 100, frameCount })
-    expect(clipPlayback(shot)).toEqual({ sourceFrames: Math.min(frameCount, 100), playbackRate, holdFrames })
+    expect(clipHoldFrames(shot)).toBe(holdFrames)
   })
 
   it('去掉停格只裁播放位置，后一镜和它的字一起合拢，原素材一帧不丢', () => {
@@ -100,10 +98,10 @@ describe('replace：片段换上新的产物', () => {
       { startFrame: 0, endFrame: 40, offsetEndFrame: 0 }, { startFrame: 40, endFrame: 140 },
     ])
     expect(result.timeline.textClips).toMatchObject([{ startFrame: 50, endFrame: 120 }])
-    expect(clipPlayback(videoClips(result.timeline)[0])).toEqual({ sourceFrames: 40, playbackRate: 1, holdFrames: 0 })
+    expect(clipHoldFrames(videoClips(result.timeline)[0])).toBe(0)
   })
 
-  it.each([[40, 70, 39, 0], [90, 50, 45, 45]])('把补满的 %i 帧素材切开，切口两边都留有正确的素材窗口', (frameCount, atFrame, from, hidden) => {
+  it.each([[40, 70, 39, 0], [90, 50, 50, 40]])('把补满的 %i 帧素材切开，切口两边都留有正确的素材窗口', (frameCount, atFrame, from, hidden) => {
     const next = replace(state([clip({})]), 'n', (c) => ({ ...c, frameCount }))
     const result = editTimeline(next, [{ kind: 'split', clipId: 'c', atFrame }])
     expect(result.diagnostics).toEqual([])

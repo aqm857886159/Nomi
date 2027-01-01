@@ -11,32 +11,6 @@ import * as mediaSync from './previewMediaSync'
 import { createMediaPlayheadSyncTracker, syncMediaElementPlayhead } from './previewMediaSync'
 
 describe('PreviewVideoStage and backdrop playback', () => {
-  it('slows the video and its own sound together, converts the clock both ways and resets on replacement', () => {
-    const media = document.createElement('video')
-    const spy = instrumentMediaElement(media)
-    const tracker = createMediaPlayheadSyncTracker()
-    const bridge = mediaSync.createPreviewVideoMediaClockBridge()
-    const clip = makeVideoClip({ startFrame: 30, endFrame: 130, frameCount: 105, offsetStartFrame: 15 })
-    const sync = (value: typeof clip) => {
-      bridge.clip = value
-      bridge.clipKey = buildClipPlaybackSyncKey(value, value.url!)
-      syncMediaElementPlayhead({
-        media, clip: value, mediaUrl: value.url!, fps: 30, playheadFrame: 80, playing: true,
-        seekEpoch: 0, tracker, bridge, syncPlayback: video => { void video.play() },
-      })
-    }
-    sync(clip)
-    expect(media.playbackRate).toBe(0.9)
-    expect(media.preservesPitch).toBe(true)
-    expect(media.currentTime).toBe(2)
-    spy.setRawCurrentTime(2.3)
-    expect(mediaSync.resolvePreviewMediaClockStatus({ bridge, playheadFrame: 80, fps: 30, seekEpoch: 0 }))
-      .toEqual({ kind: 'media-time', frame: 90 })
-    sync({ ...clip, frameCount: 115 })
-    expect(media.playbackRate).toBe(1)
-    expect(media.currentTime).toBe(65 / 30)
-  })
-
   it('holds a short take on its final frame, leaves BGM running and hands off at the original cut', () => {
     vi.spyOn(performance, 'now').mockReturnValue(1000)
     const shot = makeVideoClip({ endFrame: 60, frameCount: 30 })

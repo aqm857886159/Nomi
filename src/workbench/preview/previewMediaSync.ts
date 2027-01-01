@@ -1,5 +1,4 @@
 import type { TimelineClip } from '../timeline/timelineTypes'
-import { clipPlayback } from '../timeline/clipPlayback'
 import {
   buildClipPlaybackSyncKey,
   isContinuousClipSplit,
@@ -137,11 +136,6 @@ export function syncMediaElementPlayhead(params: {
   }
 
   if (continuous) return undefined
-  if (elementChanged || clipChanged) {
-    const { playbackRate } = clipPlayback(clip)
-    if (media.playbackRate !== playbackRate) media.playbackRate = playbackRate
-    if (playbackRate !== 1) media.preservesPitch = true
-  }
   if (holdCurrentFrame) {
     params.syncPlayback?.(media)
     return undefined
@@ -225,7 +219,7 @@ export function resolvePreviewMediaClockStatus(params: {
   const { refresh } = params
   if (position === clip.endFrame && refresh && refresh.intervalMs > 0) {
     const endTime = resolveVideoClipMediaTimeSeconds({ clip, playheadFrame: clip.endFrame, fps })
-    const displayEnd = presentedFrame.expectedDisplayTime + (endTime - presentedFrame.mediaTime) * 1000 / clipPlayback(clip).playbackRate
+    const displayEnd = presentedFrame.expectedDisplayTime + (endTime - presentedFrame.mediaTime) * 1000
     if (currentTime < endTime && Math.round((displayEnd - refresh.now) / refresh.intervalMs) > 1) {
       return { kind: 'media-time', frame: clip.endFrame - 1 }
     }

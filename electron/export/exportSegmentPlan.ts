@@ -10,7 +10,7 @@ import {
 } from "./colorNormalize";
 import type { NomiRenderAsset, NomiRenderClip, NomiRenderTransition } from "./exportManifest";
 import type { ExportProfile } from "./exportTypes";
-import { formatNumber, formatSeconds, secondsFromFrames, videoSlot } from "./ffmpegGraphPrimitives";
+import { formatNumber, formatSeconds, secondsFromFrames } from "./ffmpegGraphPrimitives";
 
 export type SegmentClipRef<TClip extends { clip: NomiRenderClip; asset: NomiRenderAsset } = { clip: NomiRenderClip; asset: NomiRenderAsset }> = TClip;
 
@@ -313,8 +313,6 @@ export function evaluateBodyStreamCopyEligibility(input: {
   if (asset.kind !== "video") {
     reasons.push("non_video_asset");
   } else {
-    const { playbackRate, holdFrames } = videoSlot(clip);
-    if (playbackRate !== 1 || holdFrames > 0) reasons.push("retimed_video");
     if (asset.videoCodec?.toLowerCase() !== "h264") reasons.push("codec_mismatch");
     if (asset.width !== profile.width || asset.height !== profile.height) reasons.push("resolution_mismatch");
     if (asset.fps === undefined || Math.abs(asset.fps - profile.fps) >= 0.01) reasons.push("fps_mismatch");

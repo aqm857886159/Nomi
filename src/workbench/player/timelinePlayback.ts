@@ -1,9 +1,9 @@
-import { clipPlayback } from '../timeline/clipPlayback'
+import { clipHoldFrames } from '../timeline/kernel/timelineGeometry'
 import type { TimelineClip } from '../timeline/timelineTypes'
 
 /** 此帧起不再让视频走时；需要停帧的镜头还会继续占着画面。 */
 export function movingEndFrame(clip: TimelineClip): number {
-  return clip.endFrame - clipPlayback(clip).holdFrames
+  return clip.endFrame - clipHoldFrames(clip)
 }
 
 // 编辑片段可以不同，解码仍可沿同一条源时间线向前走。
@@ -13,10 +13,10 @@ export function isContinuousClipSplit(
   previousUrl: string,
   currentUrl: string,
 ): boolean {
-  if (previous.endFrame !== current.startFrame || previousUrl !== currentUrl) return false
-  const { playbackRate, holdFrames } = clipPlayback(previous)
-  return !holdFrames && playbackRate === clipPlayback(current).playbackRate
-    && (previous.offsetStartFrame ?? 0) + Math.round((previous.endFrame - previous.startFrame) * playbackRate) === (current.offsetStartFrame ?? 0)
+  return previous.endFrame === current.startFrame
+    && previousUrl === currentUrl
+    && !clipHoldFrames(previous)
+    && (previous.offsetStartFrame ?? 0) + (previous.endFrame - previous.startFrame) === (current.offsetStartFrame ?? 0)
 }
 
 export function resolveVideoClipMediaTimeSeconds(params: {
@@ -26,11 +26,12 @@ export function resolveVideoClipMediaTimeSeconds(params: {
 }): number {
   const fps = Math.max(1, params.fps)
   const relativeFrame = Math.max(0, params.playheadFrame - params.clip.startFrame)
-  const { playbackRate, holdFrames, sourceFrames } = clipPlayback(params.clip)
-  const sourceFrame = holdFrames ? Math.min(relativeFrame, sourceFrames - 1) : relativeFrame * playbackRate
-  const seconds = ((params.clip.offsetStartFrame ?? 0) + sourceFrame) / fps
-  // Chromium 向下截到整微秒。补满时向上取整，避免精确落在帧界的取样退到上一格（如 107/30 秒）。
-  return holdFrames || playbackRate !== 1 ? Math.ceil(seconds * 1e6) / 1e6 : seconds
+  const holdFrames = clipHoldFrames(params.clip)
+  if (!holdFrames) return ((params.clip.offsetStartFrame ?? 0) + relativeFrame) / fps
+  const lastMoving = params.clip.endFrame - params.clip.startFrame - holdFrames - 1
+  const seconds = ((params.clip.offsetStartFrame ?? 0) + Math.min(relativeFrame, lastMoving)) / fps
+  // Chromium 向下截到整微秒。停格向上取整，避免精确落在帧界的取样退到上一格。
+  return Math.ceil(seconds * 1e6) / 1e6
 }
 
 /**
@@ -45,15 +46,14 @@ export function resolveTimelineFrameFromMediaTime(params: {
 }): number {
   const fps = Math.max(1, params.fps)
   if (!Number.isFinite(params.mediaTimeSeconds)) return params.clip.startFrame
-  const { playbackRate, holdFrames } = clipPlayback(params.clip)
-  const relativeFrames = Math.round((params.mediaTimeSeconds * fps - (params.clip.offsetStartFrame ?? 0)) / playbackRate)
+  const relativeFrames = Math.round(params.mediaTimeSeconds * fps) - (params.clip.offsetStartFrame ?? 0)
   const rawFrame = params.clip.startFrame + relativeFrames
-  return Math.max(params.clip.startFrame, Math.min(params.clip.endFrame - holdFrames, rawFrame))
+  return Math.max(params.clip.startFrame, Math.min(movingEndFrame(params.clip), rawFrame))
 }
 
 /**
  * Stable clip playback identity key. Changes only when the clip itself, resolved media URL,
- * timeline start position, source trim offset or retiming changes — never on unrelated clip edits
+ * timeline start position, source trim offset or held tail changes — never on unrelated clip edits
  * such as framing drags.
  */
 export function buildClipPlaybackSyncKey(
@@ -61,6 +61,5 @@ export function buildClipPlaybackSyncKey(
   mediaUrl: string,
 ): string {
   if (!clip || !mediaUrl) return ''
-  const { playbackRate, holdFrames } = clipPlayback(clip)
-  return `${clip.id}|${mediaUrl}|${clip.startFrame}|${clip.offsetStartFrame}|${playbackRate}|${holdFrames}`
+  return `${clip.id}|${mediaUrl}|${clip.startFrame}|${clip.offsetStartFrame}|${clipHoldFrames(clip)}`
 }

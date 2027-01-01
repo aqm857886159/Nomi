@@ -149,8 +149,11 @@ it('只有定格才显示缩短动作，点一次合拢后一镜，撤销恢复�
   }))
   const next = { ...video()[0], id: 'next', sourceNodeId: 'other' }
   act(() => { store().commitTimelineBatch([{ kind: 'place', clips: [{ clip: next, startFrame: 90 }] }]) })
-  take(2.7)
+  // 差 2 帧（不到 0.1 秒）不出字也不出按钮；差 3 帧起出。
+  take(88 / 30)
   expect(action()).toBeNull()
+  take(87 / 30)
+  expect(action()).not.toBeNull()
   take(1)
   expect(action()).not.toBeNull()
   act(() => action()!.click())
