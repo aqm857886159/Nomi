@@ -53,7 +53,7 @@ msg = (
     "①先抓真实官方现役文档（WebFetch/Context7，禁凭记忆），{变体×模式×参数}逐字段对账；"
     "②合同测试 + 请求构造干跑逐字段比对文档 + 免费探针覆盖全部模式；"
     "③前两段全绿、且这笔花费批过，每个模型才发一次最小真实生成，双验提示词与参考特征；没批过就停在离线，写未封印。"
-    "官方能力默认全暴露（R5.1，docs/engineering/rules.json），未交付写原因和后续。"
+    "官方能力全露，挨着的数写 min/max 用滑杆；参数展开拍中英真图给别人看。"
 )
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": msg}}))
 PY
