@@ -58,6 +58,7 @@ import { viewNodeInCanvas } from '../../../generation/list/generationListSource'
 import { createEditorShotFocusSession } from './directorShotFocusSession'
 import { DirectorViewShell, type DirectorViewMode } from './DirectorViewShell'
 import { DirectorRefineShell } from './DirectorRefineShell'
+import type { CanvasMutationOptions } from '../../store/canvasGuards'
 
 export type DirectorEditorProps = {
   rawProject: unknown
@@ -70,7 +71,7 @@ export type DirectorEditorProps = {
   onSendToCanvas?: (output: DirectorOutput) => void
   flushProject?: (writeNode: () => boolean) => Promise<boolean>
   onClose: (reason: 'exit' | 'produce') => void
-  onProjectChange: (project: DirectorProject) => void
+  onProjectChange: (project: DirectorProject, options?: CanvasMutationOptions) => void
 }
 
 const TIMELINE_COLLAPSED_KEY = 'nomi:director:timelineCollapsed'
@@ -91,7 +92,7 @@ type EditorBodyProps = {
   onChangePreferences: (next: DirectorPreferences) => void
   nodeId?: string
   onSendToCanvas?: (output: DirectorOutput) => void
-  onExternalProjectChange?: (project: DirectorProject) => void
+  onExternalProjectChange?: (project: DirectorProject, options?: CanvasMutationOptions) => void
   produce: ProduceControl
 }
 
@@ -319,7 +320,7 @@ export default function DirectorEditor({ rawProject, nodeTitle, readOnly = false
   // 写回规矩（一个写者、外部改动重载、空闲自动保存、撤销前落盘）只有 directorEditorPersistence 一个家，不看界面模式（导演 / 精修）。
   // 打开看一眼不写（读时迁移的结果不写回去——旧人偶工程改了才落盘）。
   const persistenceRef = React.useRef<DirectorEditorPersistence | null>(null)
-  if (!persistenceRef.current) persistenceRef.current = createDirectorEditorPersistence({ store, defaultSceneName: t('director.node.sceneDefaultName'), initialRaw: rawProject, write: (project) => onProjectChangeRef.current(project) })
+  if (!persistenceRef.current) persistenceRef.current = createDirectorEditorPersistence({ store, defaultSceneName: t('director.node.sceneDefaultName'), initialRaw: rawProject, write: (project, options) => onProjectChangeRef.current(project, options) })
   const persistence = persistenceRef.current
   // 读档时把旧人偶迁成了 UAL 且有动作 / 手调骨骼没法原样保留：打开时说一次（不写进工程）
   const migrationToastShownRef = React.useRef(false)
