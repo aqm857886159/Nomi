@@ -1,6 +1,6 @@
 import { hostedAssetCanvasPreview, hostedAssetUrl, importWorkbenchLocalAssetFile } from '../../api/assetUploadApi'
 import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
-import { surfacePortFailure } from '../../../../electron/shared/surfacePortBinding'
+import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
 import type { CanvasPreviewFields } from '../../../../electron/shared/canvas/canvasMediaPreview'
 
 /**
@@ -19,16 +19,14 @@ import type { CanvasPreviewFields } from '../../../../electron/shared/canvas/can
  * 展开进画布结果的媒体字段」：调用方写 `{ id, type: 'image', ...stored.media, createdAt }`，
  * 没法只拿 url 而把预览丢在半路。
  *
- * 持久化约束（见 projectMediaMigration.assertWorkbenchProjectMediaUrlsPersistable）：
- * result.url 只能是 nomi-local:// 或 base64，不能是 blob:（保存会抛错）。因此这里
- * 直接 await 落盘换 nomi-local；只有落盘失败才退回 base64 兜底（可持久化、不丢图）。
+ * 只有素材导入成功才报告可持久化的地址。失败回执交给动作的发起方保留原输入并反馈。
  */
 
 /** 能整段展开进画布结果的媒体字段：门牌号 + 预览两栏。 */
 export type PersistedNodeMedia = { url: string } & CanvasPreviewFields
 
 /**
- * File → 本地资产文件，返回可持久化 nomi-local:// 媒体字段（带落盘回执的预览两栏）；失败返回 null（调用方退回 base64 兜底）。
+ * File → 本地资产文件，返回可持久化媒体字段（含预览回执）。导入拒绝原样抛出。
  * context 必传：由发起动作在第一个 await 之前捕获。这里不再「忘了传就现取当前项目」——那正是晚绑定漏门。
  */
 export async function persistNodeMediaFile(
@@ -47,8 +45,7 @@ export async function persistNodeMediaFile(
     return { url, ...hostedAssetCanvasPreview(asset, mediaTypeOf(file)) }
   } catch (error) {
     context.assertCurrent()
-    if (surfacePortFailure(error).code !== 'capability_execution_failed') throw error
-    return null
+    throw error
   }
 }
 
@@ -71,11 +68,7 @@ function mediaTypeOf(file: File): 'image' | 'video' | 'audio' | undefined {
 /**
  * 本地画出来的 PNG（切图 / 裁剪 / 旋转 / 联系表）→ **可写进 store 的媒体字段**，一条路。
  *
- * 语义：优先落盘换 nomi-local:// 门牌号 + 预览两栏；只有落盘失败才退回 base64（可持久化、不丢图），
- * 此时预览事实明确是 'missing'（没落盘就派生不了小图）。
- * 调用方拿到之后**只写一次 store**——别再走「先塞 base64 给预览、落盘后再换掉」那套：
- * 那套每次 updateNode 都被 emitCanvasGesture 做一遍 JSON 深拷贝，九宫格切图时 60MB 走 JSON、
- * 主线程冻 1.6s（2026-08-20 用户报「九宫格直接卡死」的根因，见 docs/plan/2026-08-20-grid-split-freeze.md）。
+ * 写入成功后返回本地地址和预览字段。调用方在收到这份回执后一次性写入节点。
  */
 export async function persistNodeImageBlob(
   blob: Blob,
@@ -87,19 +80,8 @@ export async function persistNodeImageBlob(
   const type = blob.type || 'image/png'
   const persisted = await persistNodeMediaFile(new File([blob], fileName, { type }), ownerNodeId, context)
   context.assertCurrent()
-  if (persisted) return { media: persisted, localOnly: false }
-  const url = await blobToBase64Url(blob)
-  context.assertCurrent()
-  return { media: { url, previewState: 'missing' }, localOnly: true }
-}
-
-function blobToBase64Url(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result || ''))
-    reader.onerror = () => reject(reader.error || new Error('Failed to convert the image blob to a data URL.'))
-    reader.readAsDataURL(blob)
-  })
+  if (!persisted) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
+  return { media: persisted, localOnly: false }
 }
 
 /**

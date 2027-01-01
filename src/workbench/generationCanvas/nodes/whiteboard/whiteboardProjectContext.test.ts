@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactElement, ReactNode } from 'react'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
+import { AssetImportError } from '../../../../../electron/shared/contracts/assetImportResult'
 
 const fixture = vi.hoisted(() => ({
   controller: new AbortController(),
-  capture: vi.fn(), persist: vi.fn(), feedback: vi.fn(),
+  capture: vi.fn(), persist: vi.fn(), feedback: vi.fn(), failureText: vi.fn((key: string) => key),
   update: vi.fn(), add: vi.fn(), connect: vi.fn(), select: vi.fn(), size: vi.fn(),
   removeBackground: vi.fn(), fallback: vi.fn(), setters: [] as ReturnType<typeof vi.fn>[],
   callbacks: [] as Promise<unknown>[],
@@ -58,6 +59,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock('../../../../i18n', () => ({ default: { t: (key: string) => key } }))
 vi.mock('../../../../design', () => ({ WorkbenchButton: 'button' }))
 vi.mock('../../../../ui/notificationPolicy', () => ({ notify: fixture.feedback }))
+vi.mock('../../../observability/userText', () => ({ userFailureText: fixture.failureText }))
 vi.mock('../../../../ui/app-shell/windowChrome', () => ({ currentFullscreenOverlayTopOffset: () => 0 }))
 vi.mock('../../../project/projectCanvasReadSurface', () => ({
   isProjectImportCancellation: () => false,
@@ -257,6 +259,28 @@ describe('board Done', () => {
     expect(fixture.feedback.mock.calls[0][0].message).toBe('generationCommon.whiteboard.drawingSaveFailed')
     expect(onClose).not.toHaveBeenCalled()
     expect(fixture.update.mock.calls.every(([, patch]) => !('result' in patch))).toBe(true)
+  })
+
+  it('passes the exact write rejection to the drawing feedback and can finish the same stroke on retry', async () => {
+    const failure = new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' })
+    fixture.persist.mockRejectedValueOnce(failure)
+    fixture.boardState = drawn()
+    fixture.nodes = [board]
+    const onClose = vi.fn()
+    const tree = InlineWhiteboard({ nodeId: 'source', sourceKind: 'whiteboard', onClose })
+    const finish = find(tree, node => typeof node.props.onDone === 'function').props.onDone as () => void
+    finish()
+    await Promise.allSettled(fixture.callbacks)
+    expect(fixture.failureText).toHaveBeenCalledWith('generationCommon.whiteboard.drawingSaveFailed', failure, null)
+    expect(fixture.update.mock.calls.every(([, patch]) => !('result' in patch))).toBe(true)
+    expect(onClose).not.toHaveBeenCalled()
+    finish()
+    await Promise.allSettled(fixture.callbacks)
+    expect(fixture.update).toHaveBeenCalledWith('source', expect.objectContaining({
+      result: expect.objectContaining({ url: 'nomi-local://stored' }),
+      meta: expect.objectContaining({ whiteboardState: expect.objectContaining({ strokes: drawn().strokes }) }),
+    }))
+    expect(onClose).toHaveBeenCalledOnce()
   })
 })
 
