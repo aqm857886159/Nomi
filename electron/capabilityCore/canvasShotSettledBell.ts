@@ -15,7 +15,7 @@ import type { ProductionRunRepository } from "../productionRun/productionRunRepo
 import { attachedCanvasRunId, canvasRunIdFor, isCanvasRunId, canvasRunRecordIdOf, markCanvasRunSettled } from "../productionRun/canvasShotRunIndex";
 import type { GenerationAuthorizationProjectIdentity } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
-import { jobAwaitsRetrieval } from "../shared/productionShotPhase";
+import { isProductionJobDone, jobAwaitsRetrieval } from "../shared/productionShotPhase";
 import type { CanvasShotSettledNotice } from "../shared/canvas/canvasShotSettled";
 import type { CanvasShotsWithdrawnNotice } from "../shared/contracts/canvasHandOver";
 import { logWarn } from "../logging/logger";
@@ -31,7 +31,7 @@ export type CanvasShotSettledBellDeps = {
 /** 有了渲染层该收的结局：出片落进了 Run，或确定失败（不是「只差取回」）。 */
 function hasOutcomeToLand(run: ProductionRun | null): run is ProductionRun {
   const job = run && !blockingReason(run) ? latestJob(run) : undefined;
-  return Boolean(run && job && (job.status === "ready" || job.status === "adopted" || (job.status === "needs_attention" && !jobAwaitsRetrieval(job))));
+  return Boolean(run && job && (isProductionJobDone(job.status) || (job.status === "needs_attention" && !jobAwaitsRetrieval(job))));
 }
 
 export function createCanvasShotSettledBell(deps: CanvasShotSettledBellDeps) {
