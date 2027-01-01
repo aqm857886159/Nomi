@@ -29,6 +29,7 @@ function checkAsset(file) {
 
 export function readShowcase(file, { publishing = false } = {}) {
   const data = releaseShowcaseSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))
+  if (data.releasedAt) throw new Error('Remove releasedAt: the publish step writes the real date')
   const tag = `v${data.version}`
   if (path.basename(file) !== `${tag}.showcase.json`) throw new Error('Manifest filename/version mismatch')
   if (publishing && data.preview) throw new Error('Layout preview cannot be released')
@@ -97,7 +98,7 @@ export function changelogEntry(data) {
   }
   return {
     version: `v${data.version}`, anchorId: `release-v${data.version.replaceAll('.', '-')}`,
-    date: data.releasedAt, hasEnglish: true, ...(data.preview && { preview: true }),
+    hasEnglish: true, ...(data.preview && { preview: true }),
     zh: entry('zh'), en: entry('en'),
   }
 }
