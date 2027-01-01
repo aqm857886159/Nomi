@@ -149,7 +149,7 @@ export const zhCN = {
     startedTitle: '安装包开始下载了',
     switchVersion: '下错了？换一个版本',
     sendTitle: 'Nomi 装在电脑上',
-    sendBody: '把链接发到电脑，在那边打开就能下载。',
+    sendBody: '发到电脑上打开，就能下载。',
     sendLink: '或者在电脑上打开 nomiaqm.com',
     sendButton: '发到电脑',
     sendCopied: '链接已复制。到电脑上打开它。',

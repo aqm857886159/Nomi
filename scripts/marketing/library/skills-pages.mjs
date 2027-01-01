@@ -79,13 +79,20 @@ const findText = (...parts) => parts.join(' ').toLowerCase()
 
 const searchIndexRoute = (locale) => localizedPath(locale, `${libraryPaths.skills}/search-index.json`)
 
-/** 正文搜索用的索引：`{ 技能页链接: 正文 }`。网址和标记符号去掉，只留人读得到的字。日文页不放正文，没有这份。 */
+/** 每篇开头取这么多字，后面只留小标题：整篇放进去压缩后超过 150 KB，手机点一下搜索框不该下这么多。 */
+const SEARCH_OPENING_CHARS = 3500
+
+/** 正文搜索用的索引：`{ 技能页链接: 开头和小标题 }`。网址和标记符号去掉，只留人读得到的字。日文页不放正文，没有这份。 */
 export function skillSearchIndexOutputs(data) {
   const items = skillStages(data).flatMap((group) => group.items)
   const plain = (markdown) => findText(markdown.replace(/\]\([^)]*\)/g, ']').replace(/https?:\/\/\S+/g, ' ').replace(/[#*`>|[\]_-]+/g, ' ').replace(/\s+/g, ' '))
+  const opening = (markdown) => {
+    const headings = plain((markdown.replace(/```[\s\S]*?```/g, '').match(/^#{1,6} .*$/gm) ?? []).join(' '))
+    return `${plain(markdown).slice(0, SEARCH_OPENING_CHARS)} ${headings}`
+  }
   return [['zh-CN', 'marketing/skills/search-index.json'], ['en', 'marketing/en/skills/search-index.json']].map(([locale, relativePath]) => ({
     relativePath,
-    contents: `${JSON.stringify(Object.fromEntries(items.map((item) => [localizedPath(locale, libraryPaths.skill(item.name)), plain(locale === 'zh-CN' ? skillChineseBody(item.name, item.body) : item.body)])))}\n`,
+    contents: `${JSON.stringify(Object.fromEntries(items.map((item) => [localizedPath(locale, libraryPaths.skill(item.name)), opening(locale === 'zh-CN' ? skillChineseBody(item.name, item.body) : item.body)])))}\n`,
   }))
 }
 
