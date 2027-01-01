@@ -122,7 +122,7 @@ export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = []
 /** 一张卡：有真画面放画面，没有就只有字。`href` 为空时整张不可点（例如还没写介绍的模型）。 */
 export function renderCard({ id, title, body, chips = [], media, href, meta, locale, className = '', kind, find }) {
   const tag = href ? 'a' : 'article'
-  const attrs = `${id ? ` id="${escapeAttr(id)}"` : ''}${kind ? ` data-kind="${escapeAttr(kind)}"` : ''}${find ? ` data-find="${escapeAttr(find)}"` : ''}${href ? ` href="${escapeAttr(localizedPath(locale, href))}"` : ''}`
+  const attrs = `${id ? ` id="${escapeAttr(id)}"` : ''}${href ? ` href="${escapeAttr(localizedPath(locale, href))}"` : ''}${kind ? ` data-kind="${escapeAttr(kind)}"` : ''}${find ? ` data-find="${escapeAttr(find)}"` : ''}`
   const text = [
     `<h3>${escapeText(title)}</h3>`,
     body ? `<p class="card-text">${escapeText(body)}</p>` : '',
