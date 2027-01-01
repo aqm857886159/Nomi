@@ -3,7 +3,7 @@
 // 样子全在 styles.mjs，数全在 tokens.css（用户 2026-12-31 点头的底子）：只有暗色一套。字体从 fonts.mjs 来：标题一款宋体，正文一款黑体。
 import { homepageClientJs } from './client.mjs'
 import { contentByLocale } from './content.mjs'
-import { downloadUrls } from './downloads.mjs'
+import { SITE, downloadUrls } from './downloads.mjs'
 import { fontTags } from './fonts.mjs'
 import { renderCopyButton } from './library/common.mjs'
 import { NAV_ITEMS, localizedPath, localizedRoutes } from './routes.mjs'
@@ -220,10 +220,18 @@ function renderWindowsInstallGuide(content) {
 </section>`
 }
 
+/** 能下的地方都用这一块：电脑上是三个安装包（认不出芯片时带一句怎么看），手机上只有「发到电脑」。 */
+export function renderDownloadChooser(content, { bestFirst = false } = {}) {
+  const d = content.download
+  const url = `${SITE}${content.quickstart.path}?download=1&from=phone`
+  return `<div class="send-to-computer"><p>${escapeText(d.sendBody)}</p><button class="button primary" type="button" data-send-url="${escapeAttr(url)}">${escapeText(d.sendButton)}</button><p class="send-status" data-when="copied" role="status">${escapeText(d.sendCopied)}</p><p class="send-status" data-when="manual" role="status">${escapeText(d.sendManual)}</p><p class="send-link">${escapeText(d.sendLink)}</p></div>
+  <div class="download-options"${bestFirst ? ' data-best-first' : ''}>${renderDownloadOptions(content)}</div><p class="chip-help">${escapeText(d.chipHelp)}</p>`
+}
+
 function renderDialogs(content) {
   return `<dialog id="download-dialog" aria-labelledby="download-title">
-  <div class="dialog-head"><strong id="download-title" tabindex="-1"><span class="when-choosing">${escapeText(content.download.title)}</span><span class="when-started">${escapeText(content.download.startedTitle)}</span></strong><button class="dialog-close" type="button" aria-label="${escapeAttr(content.a11y.close)}">×</button></div>
-  <div class="dialog-body download-dialog-body"><details class="download-switch" open><summary>${escapeText(content.download.switchVersion)}</summary><div class="download-options">${renderDownloadOptions(content)}</div></details>${renderWindowsInstallGuide(content)}${renderMacInstallGuide(content, 'mac-install-command')}</div>
+  <div class="dialog-head"><strong id="download-title" tabindex="-1"><span class="when-choosing">${escapeText(content.download.title)}</span><span class="when-started">${escapeText(content.download.startedTitle)}</span><span class="when-handheld">${escapeText(content.download.sendTitle)}</span></strong><button class="dialog-close" type="button" aria-label="${escapeAttr(content.a11y.close)}">×</button></div>
+  <div class="dialog-body download-dialog-body"><details class="download-switch" open><summary>${escapeText(content.download.switchVersion)}</summary>${renderDownloadChooser(content)}</details>${renderWindowsInstallGuide(content)}${renderMacInstallGuide(content, 'mac-install-command')}</div>
 </dialog>`
 }
 

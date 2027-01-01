@@ -39,16 +39,24 @@ export function selectDownload({ platform = '', userAgent = '', architecture = '
   return null
 }
 
-export function resolveDownloadRequest({ search = '', platform = '', userAgent = '', architecture = '' } = {}) {
+/** 手机和平板装不了 Nomi（只有电脑版）。iPad 会自称 Mac，靠触点数认出来。 */
+export function isHandheld({ platform = '', userAgent = '', touchPoints = 0 } = {}) {
+  return /android|iphone|ipad|ipod|mobile/i.test(userAgent) || (/^mac/i.test(platform) && touchPoints > 1)
+}
+
+export function resolveDownloadRequest({ search = '', platform = '', userAgent = '', architecture = '', touchPoints = 0 } = {}) {
   const params = new URLSearchParams(search)
   const requestedPlatform = params.get('platform') || ''
   const requestedArchitecture = params.get('arch') || ''
   const hasExplicitTarget = params.has('platform') || params.has('arch')
-  const url = hasExplicitTarget
+  const handheld = isHandheld({ platform, userAgent, touchPoints })
+  // 手机上一个安装包都不开下，链接里写明了型号也一样。
+  const url = handheld ? null : hasExplicitTarget
     ? selectDownload({ platform: requestedPlatform, architecture: requestedArchitecture })
     : selectDownload({ platform, userAgent, architecture })
 
   return {
+    handheld,
     autoDownload: params.get('download') === '1',
     hasExplicitTarget,
     url,

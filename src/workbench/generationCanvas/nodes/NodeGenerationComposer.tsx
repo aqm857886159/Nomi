@@ -6,7 +6,6 @@ import { logRendererWarn } from '../../../desktop/rendererLog'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
-import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import { NomiLoadingMark, WorkbenchIconButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
@@ -16,7 +15,7 @@ import PromptEditor from '../../assets/PromptEditor'
 import { promptToContent } from '../../assets/promptEditorContent'
 import { insertMentionTrigger } from '../../assets/promptSuggestionMenu'
 import { plusOpensMentions } from '../model/nodeAssetDrop'
-import { promptPatch } from '../store/canvasAutoReference'
+import { useCanvasPromptOwner } from './canvasPromptOwner'
 import { nodePromptReferences } from './nodePromptReferences'
 import { useNodeMentionSource } from './useNodeMentionSource'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
@@ -160,17 +159,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const updateNode = React.useCallback((...args: Parameters<typeof writeNode>) => {
     if (!readOnlyRef.current) writeNode(...args)
   }, [writeNode])
-  // 提示词框的 owner：画布 store 里这个节点此刻的 prompt（不是渲染快照 prop），编辑写回这个节点。
   const nodeId = node.id
-  const promptOwner = React.useMemo<NomiEditorOwner<string>>(() => ({
-    id: nodeId,
-    subscribe: useGenerationCanvasStore.subscribe,
-    getSnapshot: () => latestNode(nodeId)?.prompt || '',
-    write: (next) => {
-      const live = latestNode(nodeId)
-      if (live) updateNode(nodeId, promptPatch(live, useGenerationCanvasStore.getState().nodes, next))
-    },
-  }), [latestNode, nodeId, updateNode])
+  const promptOwner = useCanvasPromptOwner({ nodeId, inFlow, latestNode, updateNode })
   const writeAccess = React.useMemo(() => ({ updateNode, latestNode, canWrite: () => !readOnlyRef.current, ...(connectNodes ? { connectNodes: ((...args: Parameters<typeof connectNodes>) => { if (!readOnlyRef.current) return connectNodes(...args) }) as typeof connectNodes } : {}) }), [updateNode, latestNode, connectNodes])
   const isGenerating = isLiveGenerationStatus(node.status)
   const hasResult = Boolean(node.result?.url)
