@@ -8,13 +8,15 @@ import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotDurationSec } from '../../../generationCanvas/agent/storyboardPlan'
 import { DURATION_OPTIONS_SEC, shotKindPatch, shotTypeOf, type PlanShotEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
+import { sharedModelProviderLabel } from '../../../common/useDedupedModelSelect'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { Icon } from '../../../../vendor/tablerIcons'
 import { ComposerStatusTag } from '../../../generationCanvas/nodes/ComposerSendButton'
 import StoryboardComposerParams from './StoryboardComposerParams'
 import { shotPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
 import type { EffectiveStoryboardModel } from './shotRowModel'
-import { ModelNotConnectedLine, openModelMenuIn } from './ModelNotConnectedLine'
+import { openModelPickerIn } from '../../../observability/failureActionPorts'
+import { ModelNotConnectedLine } from './ModelNotConnectedLine'
 import { storyboardModeEdit, storyboardModelPick, storyboardParameterEdit } from './storyboardComposerModel'
 
 /**
@@ -82,7 +84,7 @@ export default function ShotComposerBar({
   shot, variantId, effectiveModeId, effectiveOption, effectiveChoice, followsDefault, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, queuedNodeId, generateDisabled = false, generateDisabledReason, disabledByModel = false, notConnected, statusTag, changePair,
 }: Props): JSX.Element {
   const { t } = useTranslation()
-  const labelCost = useStoryboardRowCost(shotPriceKey(shot))
+  const rowCost = useStoryboardRowCost(shotPriceKey(shot))
   const barRef = React.useRef<HTMLDivElement | null>(null)
   const isImageShot = modelKindOf(shot) === 'image'
   const duration = effectiveShotDurationSec(shot)
@@ -91,6 +93,9 @@ export default function ShotComposerBar({
     () => effectiveChoice ? effectiveOption ?? null : effectiveOption ?? findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys),
     [effectiveOption, effectiveChoice, modelOptions, orderedVendorKeys, shot.modelKey, shot.modelVendor],
   )
+  // 老项目的镜头可能只记着型号、没记哪一家。好几家都接着时，这次会用的那家写在价前面：点之前就看得见，点了才算他同意。
+  const undecidedProvider = shot.modelKey && !shot.modelVendor && currentOption ? sharedModelProviderLabel(modelOptions ?? [], currentOption) : undefined
+  const labelCost = rowCost && undecidedProvider ? { ...rowCost, text: `${undecidedProvider} · ${rowCost.text}` } : rowCost
   const modelGroupLabels = React.useMemo(() => ({ image: t('storyboardEditor.imageModels'), video: t('storyboardEditor.videoModels') }), [t])
 
   // 发出去时携带的参数 = 行写着的 + 生效画幅（整片默认在这里合进来，与 `resolveShotParams` 同一语义）+ 视频时长
@@ -154,7 +159,7 @@ export default function ShotComposerBar({
     // 分隔线和内边距是分镜这只框自己的（今天主线就这样）；底栏本身和画布同一份。
     <div ref={barRef} className="mt-auto flex flex-col gap-1 border-t border-nomi-line-soft px-2 py-1.5">
       {notConnected ? (
-        <ModelNotConnectedLine text={notConnected} onSwitch={modelOptions?.length ? () => openModelMenuIn(barRef.current, '[data-bar-segment="model-params"]') : undefined} />
+        <ModelNotConnectedLine text={notConnected} onSwitch={modelOptions?.length ? () => { openModelPickerIn(barRef.current) } : undefined} />
       ) : null}
       {changePair ? (
         <div className="flex items-center">

@@ -39,7 +39,8 @@ import type { AssetRef } from '../../../assets/assetTypes'
 import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
 import { storyboardModelPick } from './storyboardComposerModel'
 import { effectiveStoryboardModel, effectiveStoryboardModelOption, type EffectiveStoryboardModel } from './shotRowModel'
-import { ModelNotConnectedLine, openModelMenuIn } from './ModelNotConnectedLine'
+import { openModelPickerIn } from '../../../observability/failureActionPorts'
+import { ModelNotConnectedLine } from './ModelNotConnectedLine'
 import { useStoryboardModelAvailability } from './useStoryboardModelAvailability'
 
 /**
@@ -469,7 +470,7 @@ export default function ShotFrameEditorBar({
   )
   return notConnected ? (
     <div className="mt-auto flex flex-col gap-1 border-t border-nomi-line-soft px-2 py-1.5">
-      <ModelNotConnectedLine text={notConnected} onSwitch={imageModelOptions.length > 0 ? () => openModelMenuIn(barRef.current, '[data-shot-frame-model-slot]') : undefined} />
+      <ModelNotConnectedLine text={notConnected} onSwitch={imageModelOptions.length > 0 ? () => { openModelPickerIn(barRef.current, t('storyboardEditor.frames.modelAria')) } : undefined} />
       {bar}
     </div>
   ) : bar

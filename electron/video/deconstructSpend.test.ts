@@ -180,7 +180,6 @@ describe("发出去的就是报过价的那一份", () => {
     expect(vendor.requests).toEqual([]);
   });
 
-  it("卡还开着时价变了：一单都不发，整件停下说清为什么", async () => {
   it("34 镜读完 10 镜涨价：按钮只报余下 24 镜，再涨一次整批停下，按最新价继续只补未答的单", async () => {
     Object.assign(stand, { shots: 34, audio: true });
     const price = await priceSetter();

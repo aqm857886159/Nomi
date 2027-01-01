@@ -16,11 +16,3 @@ export function ModelNotConnectedLine({ text, onSwitch }: { text: string; onSwit
     </div>
   )
 }
-
-/** 打开这一条里的模型框（它自己管开合，这里只替他点那一下）。 */
-export function openModelMenuIn(host: HTMLElement | null, slot: string): void {
-  const trigger = host?.querySelector<HTMLButtonElement>(`${slot} button`)
-  if (!trigger) return
-  trigger.focus({ preventScroll: true })
-  if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click()
-}

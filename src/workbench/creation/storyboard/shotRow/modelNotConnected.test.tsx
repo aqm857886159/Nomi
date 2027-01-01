@@ -10,6 +10,7 @@ import { TooltipProvider } from '../../../../design'
 import i18n from '../../../../i18n'
 import type { ModelCatalogModelDto } from '../../../api/modelCatalogApi'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
+import { shotPriceKey, StoryboardRowCostsContext } from '../exec/storyboardRowPrices'
 import StoryboardShotRow from './StoryboardShotRow'
 import ShotFrameEditorBar from './ShotFrameEditorBar'
 
@@ -27,12 +28,12 @@ const onUpdate = vi.fn()
 const onPatch = vi.fn()
 let root: ReturnType<typeof createRoot>
 const render = (node: React.ReactNode) => act(async () => { root.render(<MantineProvider env="test"><TooltipProvider>{node}</TooltipProvider></MantineProvider>) })
-const mountRow = async (value: PlanShot, options: ModelOption[] = [connected]) => {
-  await render(<StoryboardShotRow
+const mountRow = async (value: PlanShot, options: ModelOption[] = [connected], price?: string) => {
+  await render(<StoryboardRowCostsContext.Provider value={new Map(price ? [[shotPriceKey(value), { text: price, description: price }]] : [])}><StoryboardShotRow
     shot={value} aspect="16:9" anchors={[]} frameBox={{ width: 240, height: 135 }} modelOptions={options}
     promptSource={{ id: 's1', getSnapshot: () => value.prompt, subscribe: () => () => {} }}
     onUpdate={onUpdate} onChangeAspect={() => {}} onRemove={() => {}} onGenerate={onGenerate}
-  />)
+  /></StoryboardRowCostsContext.Provider>)
   await act(async () => { await vi.waitFor(() => expect(document.querySelector('.ProseMirror')).toBeTruthy()) })
 }
 const mountFrame = (modelKey: string, modelVendor: string) => render(<ShotFrameEditorBar
@@ -77,7 +78,7 @@ describe('记着的那一家没接', () => {
     await act(async () => { document.querySelector('[data-storyboard-row]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })) })
     expect(onGenerate).not.toHaveBeenCalled()
     await act(async () => { switchButton()!.click() })
-    expect(document.querySelector('[data-bar-segment="model-params"] button[aria-expanded="true"]')).toBeTruthy()
+    expect(document.querySelector('[data-bar-segment="model-params"] [aria-expanded="true"]')).toBeTruthy()
     expect(document.body.textContent).toContain('Nano Banana 2')
     expect(onUpdate).not.toHaveBeenCalled()
   })
@@ -87,7 +88,7 @@ describe('记着的那一家没接', () => {
     expect(line()?.textContent).toContain(sentence('Studio Paint', 'my-relay'))
     expect(document.querySelector<HTMLButtonElement>('[data-shot-frame-generate="f1"]')?.disabled).toBe(true)
     await act(async () => { switchButton()!.click() })
-    expect(document.querySelector('[data-shot-frame-model-slot] button[aria-expanded="true"]')).toBeTruthy()
+    expect(document.querySelector('[data-shot-frame-model-slot] [aria-expanded="true"]')).toBeTruthy()
     expect(onPatch).not.toHaveBeenCalled()
   })
 
@@ -106,5 +107,28 @@ describe('记着的那一家没接', () => {
     expect(line()).toBeNull()
     await mountRow(shot('gemini-2.5-flash-image-preview', 'apimart'))
     expect(line()).toBeNull()
+  })
+})
+
+// 0.26.0 存的老项目里有只记着型号的镜头：点之前就得看见会用哪一家、多少钱，点了才算同意。
+describe('没记着哪一家', () => {
+  const apimart = { ...connected, vendor: 'apimart' }
+  const button = () => document.querySelector<HTMLElement>('[data-storyboard-generate-state]')!
+  const bare = { ...shot('nano-banana-2', ''), modelVendor: undefined }
+
+  it('好几家都接着：会用的那家写在价前面；没价也写', async () => {
+    for (const price of ['~4.8', i18n.t('generationCommon.composer.sendCost.unknownPill')]) {
+      await mountRow(bare, [connected, apimart], price)
+      expect(button().textContent).toContain(`KIE · ${price}`)
+    }
+  })
+
+  it.each([
+    ['只有一家接着', bare, [connected]],
+    ['这一镜记着哪一家', shot('nano-banana-2', 'apimart'), [connected, apimart]],
+  ])('%s：只写价', async (_name, value, options) => {
+    await mountRow(value, options as ModelOption[], '~4.8')
+    expect(button().textContent).toContain('~4.8')
+    expect(button().textContent).not.toMatch(/KIE|APIMart/i)
   })
 })

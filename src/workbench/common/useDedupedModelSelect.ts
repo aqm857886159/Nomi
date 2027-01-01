@@ -42,6 +42,17 @@ export function modelDisplayLabel(model: Pick<DedupedModel, 'label'>): string {
   return modelDisplayName(model)
 }
 
+/** 一个目录项在模型菜单里归的那一行。 */
+const groupOf = (groups: readonly DedupedModel[], option: ModelOption): DedupedModel | undefined => groups.find((model) => (
+  model.providers.some((provider) => provider.option === option || (provider.option.value === option.value && provider.vendor === option.vendor))))
+
+/** 好几家都接着这个型号时，`option` 是哪一家（和菜单行尾那几枚供应商标签同一个名字）；只有一家接着就没得分，不写。 */
+export function sharedModelProviderLabel(modelOptions: readonly ModelOption[], option: ModelOption): string | undefined {
+  const providers = groupOf(dedupeModelOptions([...modelOptions]), option)?.providers ?? []
+  const provider = providers.find((each) => each.vendor === option.vendor)
+  return provider && new Set(providers.map((each) => each.vendor)).size > 1 ? modelProviderLabeler(providers)(provider) : undefined
+}
+
 /**
  * 一个已选模型在底栏模型钮上写的名字（= 模型框里它那一组的显示名）。界面别处要写模型名（参考行行尾
  * 「X 最多用 N 张」等）都问它，不直接拿 `option.label`——那是身份的输入、不翻译，英文界面会混进「可灵 4.0」（2026-11-12 验收 C1）。
@@ -50,8 +61,7 @@ export function modelDisplayLabel(model: Pick<DedupedModel, 'label'>): string {
 export function modelOptionDisplayLabel(modelOptions: readonly ModelOption[], option: ModelOption | null | undefined, variantId?: string): string {
   if (!option) return ''
   const groups = dedupeModelOptions([...modelOptions])
-  const group = groups.find((model) => model.providers.some((provider) => provider.option === option
-    || (provider.option.value === option.value && provider.vendor === option.vendor)))
+  const group = groupOf(groups, option)
   if (!group) return modelDisplayLabel({ label: option.label || option.value || '' })
   if (variantId) {
     const rows = groups.flatMap(model => expandModelRows(model, { activeVariantId: variantId, onPick: () => undefined }))
@@ -64,8 +74,7 @@ export function modelOptionDisplayLabel(modelOptions: readonly ModelOption[], op
 /** 一个目录项在模型菜单里那一行的名字和品牌图（别处要「画一行同样的模型」时问它，不另算）。 */
 export function modelOptionIdentity(modelOptions: readonly ModelOption[], option: ModelOption): { label: string; icon: NomiSelectOption['icon'] } {
   const groups = dedupeModelOptions([...modelOptions])
-  const group = groups.find((model) => model.providers.some((provider) => provider.option === option
-    || (provider.option.value === option.value && provider.vendor === option.vendor)))
+  const group = groupOf(groups, option)
   const label = group ? modelGroupLabeler(groups)(group) : modelDisplayLabel({ label: option.label || option.value || '' })
   return { label, icon: modelBrandIcon(group ?? { label, providers: [] }) }
 }
