@@ -24,15 +24,15 @@ describe('describeGenerateOutcome', () => {
     expect(receipt.kind).toBe('job_running')
     expect(receipt.userSees).not.toMatch(/\bAll\b/)
     expect(receipt.userSees).not.toMatch(/generation has started|no card is waiting/i)
-    expect(receipt.userSees).toContain('Generating now, because the user clicked generate for each of them: s1.')
+    expect(receipt.userSees).toContain('Generating now, because the user clicked generate for each of them: 1 shot.')
     expect(receipt.userSees).not.toMatch(/task list|progress shows/i)
-    expect(receipt.userSees).toContain('Not generated and nothing spent for s2: the user cancelled the card before deciding them.')
+    expect(receipt.userSees).toContain('Not generated and nothing spent for 1 shot: the user cancelled the card before deciding them.')
   })
 
   it('用户去掉的说是他去掉的；一张都没在生成时下一步是问他，不是自己重来', () => {
     const receipt = describeGenerateOutcome(outcome({ removed: ['s1'], undecided: [{ shotId: 's2', reason: 'user_closed' }], closedBy: 'user_closed' }))
     expect(receipt.kind).toBe('none')
-    expect(receipt.userSees).toContain('The user removed s1 from the card: they will not be generated')
+    expect(receipt.userSees).toContain('The user removed 1 shot from the card: they will not be generated')
     expect(receipt.userSees).toContain('ask him what he would like instead')
     // 他打了字：下一步在他那条消息里，不再叫助手先去问他。
     const wrote = describeGenerateOutcome(outcome({ undecided: [{ shotId: 's2', reason: 'user_wrote' }], closedBy: 'user_wrote' }))
@@ -49,8 +49,18 @@ describe('describeGenerateOutcome', () => {
 
   it('画布接手的单独交代：由画布生成，不归这一次请求', () => {
     const receipt = describeGenerateOutcome(outcome({ generating: ['s1'], takenByCanvas: ['s2'] }))
-    expect(receipt.userSees).toContain('s2 were taken over on the canvas while the card was open')
+    expect(receipt.userSees).toContain('1 shot were taken over on the canvas while the card was open')
     expect(receipt.userSees).not.toMatch(/\bAll\b/)
+  })
+
+  it('说给人听的是卡名，不是镜头编号；没起名字的只报几镜', () => {
+    const receipt = describeGenerateOutcome(outcome({
+      generating: ['coffee-1', 'coffee-2'], removed: ['coffee-5', 'coffee-6'],
+      titles: { 'coffee-1': '开门', 'coffee-2': '倒咖啡', 'coffee-5': '收尾' },
+    }))
+    expect(receipt.userSees).toContain('each of them: 开门, 倒咖啡.')
+    expect(receipt.userSees).toContain('The user removed 收尾, 1 more shot from the card')
+    expect(receipt.userSees).not.toContain('coffee-')
   })
 
   it('同一个值永远是同一句话', () => {

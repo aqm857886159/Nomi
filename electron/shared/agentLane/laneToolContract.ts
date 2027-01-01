@@ -26,6 +26,7 @@ import type { MediaImportRejection } from '../contracts/mediaImportPolicy';
 export type { VerbEffect as LaneToolEffect, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools"
 export { verbMutates as laneToolMutates, verbBillable as laneToolBillable, approvalFacetsOf as laneToolApprovalFacets } from "../agentCapabilities/modelFacingTools";
 
+import type { LaneFailureCode } from '../observability/errorTaxonomy';
 import type { ModelFacingToolExample as LaneToolExample, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools";
 import { VERB_EFFECTS, VERB_NEXT_ACTIONS, verbMaySubmitGeneration } from "../agentCapabilities/verbDeclaration";
 import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeToolIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
@@ -93,9 +94,16 @@ export type LaneExecutionFields = ReturnType<typeof laneExecutionFields>;
  * 模型收到一条「成功」的工具结果里面装着错误。那正是「文字说的和下面那堆红字对不上」
  * 的机器成因之一。
  */
+export type { LaneFailureCode };
+
+/** 别的域交上来的码（供应商、传输层自己的细码）：原样带着给日志和模型，面板说兜底那一句。lane 自己写死的码不许经这里。 */
+export function foreignFailureCode(code: string): LaneFailureCode {
+  return code as LaneFailureCode;
+}
+
 export interface LaneToolFailureShape {
   /** 闭合词表，供 UI 分档。**它不是给模型读的**——`[error] E_DENIED` 在真机上等于什么都没说。 */
-  readonly code: string;
+  readonly code: LaneFailureCode;
   readonly reason?: MediaImportRejection['reason'];
   /** 一句人话：哪里错、期望什么。门岗断言 `message !== code`。 */
   readonly message: string;
@@ -243,7 +251,7 @@ export function laneFailureOfThrown(
     return { ...base, code, recoveryAction: "retry-turn",
       message: `Validation failed for tool "${toolName}" (${code}): nothing ran. ${rawDetail}`.trim() };
   }
-  const reason = capabilityProjectionSpecFor(code) ? code : "tool_execution_failed";
+  const reason: LaneFailureCode = capabilityProjectionSpecFor(code) ? foreignFailureCode(code) : "tool_execution_failed";
   return { code: reason, ...toolFailureAdvice(reason, {}, "lane", toolName) };
 }
 
@@ -265,7 +273,7 @@ export function scrubGenerationProblem(value: unknown): GenerationProblem | unde
 
 /** Only known facts survive, including in the retry tracker and RPC payload. */
 export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureShape {
-  const code = toolField(input.code) || "tool_execution_failed";
+  const code = foreignFailureCode(toolField(input.code) || "tool_execution_failed");
   const normalized = input.issues?.slice(0, 8).map(safeToolIssue);
   // Keep the admission owner's original facts when every field was already public.
   const issues = normalized && input.issues?.length === normalized.length
