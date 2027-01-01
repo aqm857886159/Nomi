@@ -8,7 +8,7 @@ import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { readCalibration, REPO_ROOT } from './labStates.mjs'
-import { affectedTiles, checkSelection, isLabPictureInput, labGraph, medianMs, partitionTiles, tilesForPart, touchedBy, unclaimedInputs } from './pairedSelection.mjs'
+import { affectedTiles, checkSelection, labGraph, medianMs, partitionTiles, tilesForPart, touchedBy } from './pairedSelection.mjs'
 import { lockId, preparedLab } from './pairedRuntime.mjs'
 import { labChildEnv } from './labServer.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../../scripts/_test-temp.mjs'
@@ -450,14 +450,15 @@ export async function runLocalRelative({ repoRoot, calibration, resultsDir, scre
 }
 
 
-/** 这一对之间改过、画面会读到的文件。package.json 只加了条检查命令不算：以前为它把全部格都拍一遍（30 天 103 次）。 */
+/** 这一对之间改过的文件。画面读没读到，只问打包出来的依赖图，这里不另列名单：那份手写名单两次漏了新素材，整天没比成、主干跟着红。
+ *  package.json 只加了条检查命令不算：以前为它把全部格都拍一遍（30 天 103 次）。 */
 export function changedInputs({ commit, head }, git = gitCommand, root = REPO_ROOT) {
   const manifest = sha => packagingManifest(git(root, ['show', `${sha}:package.json`]))
   return git(root, ['diff', '--name-only', '-z', '--no-renames', commit, head]).split('\0')
-    .filter(file => isLabPictureInput(file) && (file !== 'package.json' || manifest(commit) !== manifest(head)))
+    .filter(file => file && (file !== 'package.json' || manifest(commit) !== manifest(head)))
 }
 
-/** 这一对之间合进主干的请求，每份带它自己改过的画面文件。 */
+/** 这一对之间合进主干的请求，每份带它自己改过的文件。 */
 export function mergesBetween({ commit, head }, git = gitCommand, root = REPO_ROOT) {
   return git(root, ['log', '--first-parent', '--format=%H%x09%s%x09%b%x00', `${commit}..${head}`]).split('\0').map(entry => entry.trim()).filter(Boolean)
     .map(entry => {
@@ -479,8 +480,6 @@ export async function planSelection(pair) {
     const options = { repoRoot: REPO_ROOT, tempRoot: scratch, preparing }
     const graph = async (source, sha) => {
       const result = await labGraph(source)
-      const unclaimed = sha === pair.head ? unclaimedInputs(result, file => fs.existsSync(path.join(source, file))) : []
-      if (unclaimed.length) throw new Error(`画面读到了没认领的文件，改了它就没人比画面：${unclaimed.join('、')}。加进 tests/ux/design-lab/pairedSelection.mjs 的 PICTURE_INPUTS。`)
       preparing.saveBundle(source, sha)
       return result
     }

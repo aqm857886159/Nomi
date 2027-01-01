@@ -173,16 +173,16 @@ describe('Linux paired', () => {
     expect(comparisonPlan({ head, mode: 'self', git })).toEqual({ head, commit: head, passes: 5 })
     expect(() => comparisonPlan({ head: '--help', mode: 'self', git })).toThrow(/SHA/)
   })
-  it('只看这一对之间画面会读到的文件；package.json 只加了条检查命令不算，换依赖才算', () => {
+  it('这一对之间改过的文件全交给依赖图去认；package.json 只加了条检查命令不算，换依赖才算', () => {
     const files = ['src/App.tsx', 'electron/main.ts', 'package.json', 'docs/plan.md', 'docs/release-notes/v0.25.0.md']
     const inputs = (before, after) => changedInputs({ commit: 'old', head: 'new' }, (_root, args) =>
       args[0] === 'diff' ? files.join('\0') + '\0' : JSON.stringify(args[1].startsWith('old:') ? before : after))
     const manifest = { dependencies: { react: '1' }, scripts: { build: 'vite build' } }
     const command = { ...manifest, scripts: { ...manifest.scripts, 'check:x': 'node x.mjs' } }
-    expect(inputs(manifest, command)).toEqual(['src/App.tsx', 'docs/release-notes/v0.25.0.md'])
+    expect(inputs(manifest, command)).toEqual(files.filter(file => file !== 'package.json'))
     expect(inputs(manifest, { ...manifest, dependencies: { react: '2' } })).toContain('package.json')
   })
-  it('这段主干上合过哪几份、各改了哪些画面文件；没碰画面的不列，直接提交的用提交号', () => {
+  it('这段主干上合过哪几份、各改了哪些文件；直接提交的用提交号', () => {
     const [merge, squash, docs, plain] = ['a', 'b', 'c', 'd'].map(letter => letter.repeat(40))
     const log = [`${merge}\tMerge pull request #12 from o/x\tfix(ui): 换个颜色\n\n第二段`, `${squash}\tfeat: 搬家 (#13)\t`, `${docs}\tMerge pull request #14 from o/y\tdocs`, `${plain}\t直接提交\t`].join('\0\n') + '\0'
     const files = { [merge]: 'src/a.tsx', [squash]: 'src/b.tsx', [docs]: 'docs/a.md', [plain]: 'public/c.png' }
@@ -190,6 +190,7 @@ describe('Linux paired', () => {
     expect(mergesBetween({ commit: 'old', head: 'new' }, git)).toEqual([
       { number: '#12', title: 'fix(ui): 换个颜色', files: ['src/a.tsx'] },
       { number: '#13', title: 'feat: 搬家 (#13)', files: ['src/b.tsx'] },
+      { number: '#14', title: 'docs', files: ['docs/a.md'] },
       { number: 'd'.repeat(10), title: '直接提交', files: ['public/c.png'] },
     ])
   })
