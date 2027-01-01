@@ -224,7 +224,7 @@ function renderWindowsInstallGuide(content) {
 export function renderDownloadChooser(content, { bestFirst = false } = {}) {
   const d = content.download
   const url = `${SITE}${content.quickstart.path}?download=1&from=phone`
-  return `<div class="send-to-computer"><p>${escapeText(d.sendBody)}</p><button class="button primary" type="button" data-send-url="${escapeAttr(url)}">${escapeText(d.sendButton)}</button><p class="send-status" data-when="copied" role="status">${escapeText(d.sendCopied)}</p><p class="send-status" data-when="manual" role="status">${escapeText(d.sendManual)}</p><p class="send-link">${escapeText(url)}</p></div>
+  return `<div class="send-to-computer"><p>${escapeText(d.sendBody)}</p><button class="button primary" type="button" data-send-url="${escapeAttr(url)}">${escapeText(d.sendButton)}</button><p class="send-status" data-when="copied" role="status">${escapeText(d.sendCopied)}</p><p class="send-status" data-when="manual" role="status">${escapeText(d.sendManual)}</p><p class="send-link">${escapeText(d.sendLink)}</p></div>
   <div class="download-options"${bestFirst ? ' data-best-first' : ''}>${renderDownloadOptions(content)}</div><p class="chip-help">${escapeText(d.chipHelp)}</p>`
 }
 
