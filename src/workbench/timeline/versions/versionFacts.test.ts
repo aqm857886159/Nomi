@@ -4,7 +4,7 @@ import i18n from '../../../i18n'
 import { editTimeline, type TimelineOperation } from '../kernel/timelineKernel'
 import { loadTimeline } from '../kernel/timelineSavedForm'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
-import { versionName } from './timelineVersionName'
+import { versionName, versionRowName } from './timelineVersionName'
 import { versionFacts, versionMarks } from './versionFacts'
 
 const [zh, en] = (['zh-CN', 'en'] as const).map((locale) => i18n.getFixedT(locale) as unknown as TFunction)
@@ -52,6 +52,18 @@ describe('一版动了什么', () => {
   it('从空到有是第一遍，清空了就说清空', () => {
     expect(versionName(versionFacts(empty(), film(), called), zh)).toBe('剪出第一遍，5 镜')
     expect(versionName(versionFacts(film(), empty(), called), zh)).toBe(zh('timelineVersions.done.cleared'))
+  })
+
+  it('两版前两件事一样时，上面那行先说下面没有的那件；不一样、全一样的照旧', () => {
+    const cut: TimelineOperation[] = [{ kind: 'trim', clipId: 's5', edge: 'right', deltaFrame: -30 }, { kind: 'remove', clipIds: ['c1'], ripple: false }]
+    const older = after(...cut)
+    const newer = after(...cut, { kind: 'clip-audio', clipId: 's2', audio: { gainDb: -6 } })
+    expect(versionName(newer, zh, 2)).toBe(versionName(older, zh, 2))
+    expect(versionRowName(newer, older, zh)).toBe('调声音：镜 02，剪短镜 05')
+    expect(versionRowName(newer, older, en)).toBe('Adjust sound on Shot 02, shorten Shot 05')
+    expect(versionRowName(newer, after(cut[0]), zh)).toBe('剪短镜 05，去掉 1 句字幕')
+    expect(versionRowName(older, older, zh)).toBe('剪短镜 05，去掉 1 句字幕')
+    expect(versionRowName(older, undefined, zh)).toBe('剪短镜 05，去掉 1 句字幕')
   })
 
   it('列表里最多说两样、不带「等」；回去以后会怎样全说（1 件 / 2 件 / 5 件）', () => {

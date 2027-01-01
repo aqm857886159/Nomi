@@ -61,6 +61,15 @@ export function versionName(done: readonly TimelineVersionDone[], t: TFunction, 
   return said.slice(0, most).map((fact, index) => index ? fact.charAt(0).toLowerCase() + fact.slice(1) : fact).join(t('timelineVersions.join'))
 }
 
+/** 列表里的一行：最多说两样。和下面那行说得一模一样时（两版都从同一版改出来），先说下面那版没有的。 */
+export function versionRowName(done: readonly TimelineVersionDone[], below: readonly TimelineVersionDone[] | undefined, t: TFunction): string {
+  const name = versionName(done, t, 2)
+  if (!below || name !== versionName(below, t, 2)) return name
+  const saidBelow = new Set(below.map((fact) => factText(fact, t)))
+  const shared = (fact: TimelineVersionDone) => saidBelow.has(factText(fact, t))
+  return versionName([...done.filter((fact) => !shared(fact)), ...done.filter(shared)], t, 2)
+}
+
 /** 哪天、几点：今天、昨天，再早写日期，不是今年的带上年。 */
 export function versionWhen({ at }: Pick<TimelineVersionRow, 'at'>, t: TFunction, locale: string): { day: string; time: string } {
   const [then, now] = [new Date(at), new Date()]
