@@ -15,7 +15,7 @@ import { generationPlanInputSchema } from '../../../../electron/shared/agentCapa
 import type { VideoModelCandidate } from '../../../../electron/shared/videoCapabilities/recommendation'
 import { buildAgentModelEntries, storyboardDefaultForTask, type AgentModelEntry } from './availableModels'
 import { resolvePlanModelNames } from './planModelNames'
-import { recommendationRowsForOptions, recommendationSnapshotForRows } from '../../../config/generationRecommendations.testkit'
+import { recommendationRowsForOptions, recommendationSnapshotForRows } from '../../../../tests/parity/generationRecommendations.testkit'
 import { normalizeStoryboardAnchorDefaults } from './storyboardAnchorPolicy'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'

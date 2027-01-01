@@ -13,7 +13,7 @@ import {
 } from '../generationCanvas/model/generationModelDefaults'
 import mainBySceneFile from '../../../tests/fixtures/old-user-data/generation-defaults/main-by-scene/generation-model-defaults.json'
 import { DefaultGenerationModelsSection } from './DefaultGenerationModelsSection'
-import { publishRecommendationCatalog } from '../../config/generationRecommendations.testkit'
+import { publishRecommendationCatalog } from '../../../tests/parity/generationRecommendations.testkit'
 import { resetCatalogStoreForTests } from '../../config/modelCatalogCache'
 
 const catalogRow = (

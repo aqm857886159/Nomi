@@ -26,7 +26,7 @@ import { isVoiceChoice, voiceMenu } from './controls/voiceControlModel'
 import { parameterPlacement } from './controls/parameterControlModel'
 import { resolveRenderedControls } from './nodeModelArchetype'
 import { resolveAutoGenerationModel } from '../../../config/autoGenerationModel'
-import { recommendationSnapshotForRows, recommendationRowsForOptions } from '../../../config/generationRecommendations.testkit'
+import { recommendationSnapshotForRows, recommendationRowsForOptions } from '../../../../tests/parity/generationRecommendations.testkit'
 
 const NOW = '2026-12-27T00:00:00.000Z'
 const oldCatalog = JSON.parse(readFileSync(new URL('../../../../tests/fixtures/old-user-data/curated/v0.24.1-apimart/model-catalog.json', import.meta.url), 'utf8')) as CatalogState

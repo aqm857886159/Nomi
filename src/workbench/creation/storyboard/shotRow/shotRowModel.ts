@@ -245,13 +245,6 @@ export function shotModelChoice(shot: PlanShot, node: GenerationCanvasNode | nul
   return effectiveStoryboardModel(shot, node, defaults)
 }
 
-export function shotModelOption(
-  options: readonly ModelOption[], shot: PlanShot, node: GenerationCanvasNode | null | undefined, defaultModel: ModelOption | null | undefined,
-): ModelOption | null {
-  const choice = shotModelChoice(shot, node, defaultModel ? { modelKey: defaultModel.modelKey ?? defaultModel.value, modelVendor: defaultModel.vendor } : {})
-  return effectiveStoryboardModelOption(options, choice, peekVendorPreferenceOrder())
-}
-
 export function effectiveStoryboardModelOption(
   options: readonly ModelOption[], choice: EffectiveStoryboardModel, orderedVendorKeys: readonly string[],
 ): ModelOption | null {

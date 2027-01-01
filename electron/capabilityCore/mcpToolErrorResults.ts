@@ -10,7 +10,7 @@ import { GENERATION_INPUT_INVALID_CODE, MCP_MEDIA_SEARCH } from '../shared/agent
 import { generationProblemNextActionEn, type GenerationProblem } from '../shared/generationProblem'
 import { toolErrorHint, toolUserActionHint } from '../shared/generationFailureCopy'
 import {
-  capabilityProjectionSpecFor, externalPlanModelScopeAdvice, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField,
+  capabilityProjectionSpecFor, planModelScopeExternal, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField,
 } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { zodIssuesOfError } from '../shared/agentLane/toolInputIssues'
 import { formatInvalidInputLines, normalizeInvalidInputDetails } from './mcpInputValidationDetails'
@@ -134,19 +134,19 @@ export function buildToolErrorOutcome(
   const confirmed = confirmPublicError(structuredCode ?? undefined, rawMessage)
   const code = confirmed.code
   const modelScope = code === 'external_plan_model_scope' ? planModelScopeFacts(errorRecord.details) : undefined
-  const scopeAdvice = modelScope && externalPlanModelScopeAdvice(modelScope.allowed, modelScope.missing, locale)
   const problem = structuredCode === GENERATION_INPUT_INVALID_CODE && code === structuredCode
     ? safeGenerationProblem(errorRecord.problem) : undefined
   const problemAction = generationProblemNextActionEn(problem, 'mcp')
   const hint = code ? toolErrorHint(code, toolName) : null
   const userAction = code ? toolUserActionHint(code) : null
   const headlineCode = code ?? (structuredCode && capabilityProjectionSpecFor(structuredCode) ? structuredCode : null)
-  const spec = !hint ? capabilityProjectionSpecFor(headlineCode ?? undefined)?.external : undefined
-  const recover = scopeAdvice ? [scopeAdvice.nextAction] : hint ? hint.recover.map(r => externalCopy(r[language]))
+  const spec = modelScope ? planModelScopeExternal(modelScope.allowed, modelScope.missing)
+    : !hint ? capabilityProjectionSpecFor(headlineCode ?? undefined)?.external : undefined
+  const recover = hint ? hint.recover.map(r => externalCopy(r[language]))
     : spec ? spec[`${language}Steps`].map(externalCopy) : []
   const userText = userAction ? userAction[language] : undefined
-  const publicMessage = scopeAdvice?.message ?? (hint && code !== GENERATION_INPUT_INVALID_CODE ? hint[language]
-    : spec ? spec[`${language}Line`] : confirmed.codeOnly ? '' : rawMessage)
+  const publicMessage = hint && code !== GENERATION_INPUT_INVALID_CODE ? hint[language]
+    : spec ? spec[`${language}Line`] : confirmed.codeOnly ? '' : rawMessage
   const supplied = confirmed.policy && !errorRecord.derivedAction && typeof errorRecord.nextAction === 'string'
     ? externalCopy(sanitizeCapabilityErrorText(errorRecord.nextAction, 600)) : ''
   // Direct lease failures have no RPC instruction. Keep the machine step independent of localized user copy.

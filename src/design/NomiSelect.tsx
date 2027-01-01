@@ -60,6 +60,8 @@ export type NomiSelectOption = {
    * 底栏方式格用它——挤的时候才需要图标替字，宽的时候不多占 18px。
    */
   collapsedGlyph?: React.ReactNode
+  /** 触发器上写的字和菜单行名不同时给（「默认模型」这一行选中后，触发器写此刻真会用的那个型号）。 */
+  triggerLabel?: string
   /** 名字下面一行小字（如方式菜单「1 张图当开头」「已放 3 张，首尾帧最多 2 张」）。置灰的行名字变淡、小字照常清楚——它在说为什么点不了。 */
   description?: string
   disabled?: boolean
@@ -182,7 +184,7 @@ export const NOMI_SELECT_CHEVRON_SIZE = 12
 
 // eslint-disable-next-line react-refresh/only-export-components -- 量宽必须复用绘制组件的定义，校准测试防止两者漂移。
 export function nomiSelectTriggerText(selected: NomiSelectOption | undefined, value: string, fallback: string): string {
-  return selected?.label ?? (value || fallback)
+  return selected?.triggerLabel ?? selected?.label ?? (value || fallback)
 }
 
 export function NomiSelect({

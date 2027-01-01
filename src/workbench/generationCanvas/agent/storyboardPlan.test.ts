@@ -5,7 +5,7 @@ import { parseStoryboardPlan, storyboardPlanSchema } from '../../../../electron/
 import { storyboardProfileForKey } from './storyboardProfiles'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { buildAgentModelEntries } from './availableModels'
-import { publishRecommendationRows, recommendationRowsForOptions } from '../../../config/generationRecommendations.testkit'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../../tests/parity/generationRecommendations.testkit'
 import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 import { type ModelOption } from '../../../config/models'
 

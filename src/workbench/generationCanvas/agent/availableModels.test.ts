@@ -1,7 +1,7 @@
 import { formatAvailableModelsForPrompt, MODEL_ANCHOR_GUIDANCE } from "../../../../electron/shared/agentCapabilities/availableModels";
 import { describe, it, expect } from "vitest";
 import { buildAgentModelEntries, storyboardDefaultForTask } from "./availableModels";
-import { recommendationRowsForOptions, recommendationSnapshotForRows } from '../../../config/generationRecommendations.testkit'
+import { recommendationRowsForOptions, recommendationSnapshotForRows } from '../../../../tests/parity/generationRecommendations.testkit'
 import type { ModelOption } from "../../../config/models";
 
 // 用 meta.archetypeId 显式命中内置档案（resolveModelArchetype 优先看 archetypeId）。

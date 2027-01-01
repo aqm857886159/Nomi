@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import type { ModelOption } from '../../../config/models'
-import { recommendationRowsForOptions, recommendationSnapshotForRows } from '../../../config/generationRecommendations.testkit'
+import { recommendationRowsForOptions, recommendationSnapshotForRows } from '../../../../tests/parity/generationRecommendations.testkit'
 import { buildAgentModelEntries, storyboardDefaultForTask } from './availableModels'
 
 // The former defaults-before snapshot documented the renderer's own preference ladder.

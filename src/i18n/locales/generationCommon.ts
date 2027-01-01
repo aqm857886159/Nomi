@@ -1007,7 +1007,7 @@ export const zhGenerationCommon = {
     voiceSampleFailed: '样音暂时无法播放',
     defaultVoice: '默认音色',
     pickVoice: '选音色',
-    useVoiceId: '使用这个音色号',
+    useVoiceId: '用这个音色号',
     clearVoice: '清除音色选择',
     clearVoiceNamed: '清除 {{voice}}',
     voiceId: '音色号',

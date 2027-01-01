@@ -1,9 +1,9 @@
 import { buildGenerationRecommendations, type GenerationRecommendationRow, type ModelAilingProbe } from '../../electron/catalog/generationRecommendationPolicy'
 import type { GenerationModelDefaults } from '../../electron/shared/contracts/generationModelDefaultsContract'
 import type { ProfileKind } from '../../electron/catalog/types'
-import { applyPushedCatalogSnapshot } from './modelCatalogCache'
-import type { ModelOption } from './models'
-import type { ModelCatalogModelDto } from '../workbench/api/modelCatalogApi'
+import { applyPushedCatalogSnapshot } from '../../src/config/modelCatalogCache'
+import type { ModelOption } from '../../src/config/models'
+import type { ModelCatalogModelDto } from '../../src/workbench/api/modelCatalogApi'
 
 const DEFAULTS: GenerationModelDefaults = { schemaVersion: 2, byKind: {} }
 

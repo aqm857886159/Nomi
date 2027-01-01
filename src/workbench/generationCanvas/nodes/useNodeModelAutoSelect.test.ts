@@ -11,7 +11,7 @@ import { effectiveArchetypeMode } from './controls/archetypeMeta'
 import { composerHeadlineSummary } from './composerHeadlineSummary'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
 import { priceRequest } from '../spend/useNodePricePreview'
-import { publishRecommendationRows, recommendationRowsForOptions } from '../../../config/generationRecommendations.testkit'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../../tests/parity/generationRecommendations.testkit'
 import { resetCatalogStoreForTests } from '../../../config/modelCatalogCache'
 
 const mocks = vi.hoisted(() => ({
@@ -39,7 +39,6 @@ vi.mock('../../../ui/toast', () => ({ useToastStore: { getState: () => ({ push: 
 vi.mock('../model/generationModelDefaults', () => ({
   generationModelDefaultsLoaded: () => mocks.defaultsLoaded,
   getGenerationModelDefaults: () => mocks.defaults,
-  getStarterVideoResolution: () => null,
   loadGenerationModelDefaults: async () => {},
   subscribeGenerationModelDefaults: () => () => {},
 }))

@@ -56,6 +56,7 @@ const base = (taskKind: GenerationDefaultTaskKind, identity: GenerationRecommend
 /**
  * Both the declared default and the draft suggestion read the same host policy as the catalog.
  * The callable itself retains its existing saved-default and newcomer semantics, including undefined when no declared default is available.
+ * @internal 只给测试用：生产读 `generationDefaultModelResolverFor`，两个入口共用同一段 `resolverFromRecommendations`。
  */
 export function createGenerationDefaultModelResolver(
   state: CatalogState,

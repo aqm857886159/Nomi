@@ -7,7 +7,7 @@ import {
   resolveCatalogAutoGenerationModel,
 } from './autoGenerationModel'
 import type { ModelOption } from './models'
-import { recommendationRowsForOptions, recommendationSnapshotForRows } from './generationRecommendations.testkit'
+import { recommendationRowsForOptions, recommendationSnapshotForRows } from '../../tests/parity/generationRecommendations.testkit'
 import type { ModelCatalogModelDto } from '../workbench/api/modelCatalogApi'
 import { buildGenerationRecommendations, type GenerationRecommendationRow } from '../../electron/catalog/generationRecommendationPolicy'
 import { resetCatalogStoreForTests, applyPushedCatalogSnapshot, peekGenerationRecommendations, peekCatalogModelOptions } from './modelCatalogCache'

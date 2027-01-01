@@ -839,6 +839,14 @@
     {
       "file": "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx",
       "reason": "设计实验室的通用确认框样张，不画第二次出高清这一种"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/shotRow/useStoryboardModelAvailability.ts",
+      "reason": "只取模型显示名，说清这一镜记着的那家没接；不渲染模型菜单，也没有样片那一行"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx",
+      "reason": "从 InlineParameterBar 拆出来的尾部零件（摘要、状态小标、生成键），只由 InlineParameterBar 使用；那一处已经在 appearsIn 里，不是新的一处"
     }
   ],
   "priorDecisions": [

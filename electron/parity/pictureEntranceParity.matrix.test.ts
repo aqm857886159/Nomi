@@ -75,7 +75,8 @@ import { removeShotFrameById, setOpeningGeneratedFrameEnabled, type ShotFrame } 
 import { getCatalogStoreGeneration, notifyModelOptionsRefresh, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { handleCapabilityApply } from "../../src/workbench/capability/capabilityApplyHandler";
 import StoryboardFilmFirstFrameSwitch from "../../src/workbench/creation/storyboard/StoryboardFilmFirstFrameSwitch";
-import { resolveShotArchetypeMode, shotModelOption } from "../../src/workbench/creation/storyboard/shotRow/shotRowModel";
+import { resolveShotArchetypeMode } from "../../src/workbench/creation/storyboard/shotRow/shotRowModel";
+import { shownModelOption } from "../../tests/parity/shownModelOption.testkit";
 import { useShotFrameEditing } from "../../src/workbench/creation/storyboard/shotRow/useShotFrameEditing";
 import { rowsNeedingOpeningFrame } from "../../src/workbench/creation/storyboard/exec/storyboardFrameActions";
 import { materializeShotRow } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
@@ -291,7 +292,7 @@ async function measureStoryboardShot(subject: Subject, plan: StoryboardPlan, ref
   resetGenerationModelDefaultsForTest({ loaded: true, defaults: unchosen ? { [subject.kind]: { vendorKey: subject.vendorKey, modelKey: subject.modelKey } } : {} });
   const defaultModels = unchosen ? await loadStoryboardDefaultModels(imageModelOptions, videoModelOptions) : {};
   const row = deriveStoryboardRowRuntimes({ plan, designId: "design", nodes: [], imageModelOptions, videoModelOptions, defaultModels })[0]!;
-  const option = shotModelOption(subject.kind === "video" ? videoModelOptions : imageModelOptions, shot, null, defaultModels[subject.kind]);
+  const option = shownModelOption(subject.kind === "video" ? videoModelOptions : imageModelOptions, shot, null, defaultModels[subject.kind]);
   const display = resolveShotArchetypeMode(option, shot)!.frameDisplay;
   const ignored = new Set(row.exec.ignoredAnchors.map((anchor) => nameIn(anchor.anchorId)));
   const pictureOf = (id: string) => (repeated ? frameNames[0]! : id);
@@ -650,7 +651,7 @@ const savedPlan = () => designs()[0]!.plan as StoryboardPlan;
 /** 挂上分镜行自己的编辑口，按一下它的按钮。 */
 async function pressOnRow(button: "addFrame" | "restoreDraft") {
   const shot = savedPlan().shots[0]!;
-  const modelOption = shotModelOption(await preloadModelOptions("video", "any-published"), shot, null, null);
+  const modelOption = shownModelOption(await preloadModelOptions("video", "any-published"), shot, null, null);
   const { archetype, mode, frameDisplay } = resolveShotArchetypeMode(modelOption, shot)!;
   let pressed = false;
   renderToStaticMarkup(createElement(function Row() {
