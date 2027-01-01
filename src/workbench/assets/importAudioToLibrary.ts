@@ -4,7 +4,7 @@ import { importWorkbenchLocalAssetFile, LocalFileReselectionRequired, type Workb
 import { logRendererError } from '../../desktop/rendererLog'
 import { IMPORT_CONCURRENCY, type MediaImportSkip } from './uploadClassification'
 import { rememberImportNotice } from './importFileNotice'
-import { LARGE_IMPORT_BYTES, preflightImport } from './preflightImport'
+import { LARGE_IMPORT_BYTES, preflightImport } from './assetImportPreflight'
 import { readStorageCapacitySnapshot } from './storageCapacitySnapshot'
 import { isProjectImportCancellation, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 

@@ -21,7 +21,7 @@ import { placementOrigin, type CanvasPlacementAnchor } from '../model/canvasPlac
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { StorageCapacity } from '../../../../electron/shared/contracts/mediaImportPolicy'
 import { IMPORT_CONCURRENCY, type MediaImportSkip } from '../../assets/uploadClassification'
-import { preflightImport } from '../../assets/preflightImport'
+import { preflightImport } from '../../assets/assetImportPreflight'
 import { readStorageCapacitySnapshot } from '../../assets/storageCapacitySnapshot'
 import { rememberImportNotice } from '../../assets/importFileNotice'
 import { ensureAssetImportProgressBridge, useAssetImportProgressStore } from '../store/assetImportProgressStore'
