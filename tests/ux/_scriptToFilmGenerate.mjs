@@ -1,5 +1,5 @@
 // 从贴剧本到导出 MP4 付费走查：批量报价弹窗只读审核与首帧/视频生成等待。
-import { clickOrFail, expect, expectVisible } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { SPEND_DIALOG } from './_paidRun.mjs'
 import {
   IMAGE_MODEL, MAX_ANCHOR_IMAGES, MAX_IMAGES, MAX_SHOT_IMAGES, MAX_VIDEOS,
@@ -269,6 +269,24 @@ export async function generateFirstFrames({ win, snap, budgetState, rates, targe
   return { totalImagesSubmitted: confirmed.totalChecked, anchorCount: confirmed.checkedAnchors.length, shotFrameCount: checkedShotIndices.length, checkedShotIndices }
 }
 
+/** 出完的镜头：真改过词的那一镜说「这次用的是改之前的词」，改回去就不说；没人动过的几镜一直不说。 */
+async function onlyEditedShotSaysOldWords(win, shotIndices) {
+  const noticeIn = async (shotIndex) => (await scrollStoryboardToRow(win, shotIndex)).locator('[data-prompt-changed-notice]')
+  const edited = shotIndices.at(-1)
+  const added = '，慢一点'
+  const notice = await noticeIn(edited)
+  const box = (await scrollStoryboardToRow(win, edited)).locator('[contenteditable="true"]').last()
+  await clickOrFail(box, `镜 ${edited} 的提示词框`)
+  await win.keyboard.press('ControlOrMeta+End')
+  await win.keyboard.type(added)
+  const provenBy = await proveProbe(notice, `镜 ${edited} 出完以后改了词`)
+  for (let i = 0; i < added.length; i += 1) await win.keyboard.press('Backspace')
+  await box.evaluate((el) => el.blur())
+  for (const shotIndex of shotIndices) {
+    await expectAbsent(await noticeIn(shotIndex), { provenBy, message: `镜 ${shotIndex} 的词和出片时一样，不该说用的是改之前的词` })
+  }
+}
+
 /** 步骤 4：读每镜「生成」键上的约价，再点「生成剩余 N 镜」，不动默认勾选，按弹窗里真勾着的条数等待视频落地。 */
 export async function generateVideos({ win, snap, budgetState, rates, targetCount, minSeconds, recordStep, seenToasts }) {
   const rowButtonQuotes = []
@@ -338,6 +356,7 @@ export async function generateVideos({ win, snap, budgetState, rates, targetCoun
     const row = await scrollStoryboardToRow(win, shotIndex)
     await expect(row.locator('[data-storyboard-frame]').first(), `镜 ${shotIndex} 视频已落地`).toHaveAttribute('data-storyboard-frame', 'done')
   }
+  await onlyEditedShotSaysOldWords(win, checkedShotIndices)
   await win.locator('[data-storyboard-scroll="true"]').first().evaluate((el) => { el.scrollTop = 0 })
   const doneSnap = await snap('07-videos-done')
   recordStep('4b. 三镜视频全部落地', '（等待出片完成）', doneSnap, { videosLanded: checkedShotIndices.length })

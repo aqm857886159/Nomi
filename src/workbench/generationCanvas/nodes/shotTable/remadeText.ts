@@ -1,5 +1,5 @@
 // 新的一镜的提示词怎么摆给人看：说出口的话单独一行，剩下的是画面。拆不出对白就整段当画面，一个字不丢。
-import { numberPromptReferences } from '../../../../../electron/shared/storyboard/promptMentions'
+import { authoredPartOfSent, numberPromptReferences } from '../../../../../electron/shared/storyboard/promptMentions'
 import { diffRewrite } from '../../../creation/aiRewrite/rewriteDiff'
 import type { RemadeShot } from './remadeShots'
 
@@ -71,7 +71,6 @@ export function textWhenShot(shot: Pick<RemadeShot, 'node' | 'references' | 'tex
   const names = new Map<string, string | undefined>(numberPromptReferences(shot.references.map((reference) => ({ url: reference.url ?? '', kind: reference.kind })))
     .map((numbered, index) => [`@${numbered.kind}${numbered.index}`, shot.references[index]?.name]))
   const named = sent.replace(/@(?:image|video|audio)\d+/g, (tag) => names.get(tag) ?? tag)
-  // 发出去时可能在末尾另起一段补过话（换个说法重试、导演台的构图说明），那不是他改的。
-  const text = named.split('\n\n').slice(0, shot.text.split('\n\n').length).join('\n\n')
+  const text = authoredPartOfSent(named, shot.text)
   return text === shot.text ? undefined : text
 }
