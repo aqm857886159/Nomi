@@ -188,6 +188,7 @@ export const english = {
     languages: 'Prompt language',
     media: { video: 'Video', image: 'Image' },
     originalIn: { 'zh-CN': 'Prompt in Chinese', en: 'Prompt in English' },
+    stepsHeading: 'Prompts, shot by shot',
     productTitle: 'Make the product photo, or use your own',
     inNomiTitle: 'In Nomi',
     inNomi: 'Click this one under Prompts on the left, and it goes onto the selected card.',

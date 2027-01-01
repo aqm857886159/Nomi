@@ -129,7 +129,7 @@ export function renderLibraryHero({ titleLead, titleEmphasis, lede, anchors = []
 }
 
 /** 一张卡：有真画面放画面，没有就只有字。`href` 为空时整张不可点（例如还没写介绍的模型）。 */
-export function renderCard({ id, title, maker, body, chips = [], media, href, meta, locale, className = '', kind, find }) {
+export function renderCard({ id, title, maker, body, chips = [], media, href, meta, locale, className = '', kind, find, eager = false }) {
   const tag = href ? 'a' : 'article'
   const attrs = `${id ? ` id="${escapeAttr(id)}"` : ''}${href ? ` href="${escapeAttr(localizedPath(locale, href))}"` : ''}${kind ? ` data-kind="${escapeAttr(kind)}"` : ''}${find ? ` data-find="${escapeAttr(find)}"` : ''}`
   const text = [
@@ -140,7 +140,7 @@ export function renderCard({ id, title, maker, body, chips = [], media, href, me
     meta ? `<p class="card-meta">${escapeText(meta)}</p>` : '',
   ].filter(Boolean).join('')
   if (!media) return `<${tag} class="card${className}"${attrs}>${text}</${tag}>`
-  return `<${tag} class="media-card${className}"${attrs}><div class="card-media"><img src="${escapeAttr(media.src)}" alt="${escapeAttr(media.alt)}" loading="lazy" decoding="async" width="${media.width ?? 640}" height="${media.height ?? 360}" /></div><div class="card-body">${text}</div></${tag}>`
+  return `<${tag} class="media-card${className}"${attrs}><div class="card-media"><img src="${escapeAttr(media.src)}" alt="${escapeAttr(media.alt)}"${eager ? '' : ' loading="lazy"'} decoding="async" width="${media.width ?? 640}" height="${media.height ?? 360}" /></div><div class="card-body">${text}</div></${tag}>`
 }
 
 const CARDS_PER_ROW = 3
@@ -149,7 +149,7 @@ const CARDS_PER_ROW = 3
  * 一组卡。同一行要么都有画面、要么都只有字（混着放标题就对不齐）：有画面的凑满整行排在前面，其余只留字排在后面。
  * 只有两张或四张时排成两列，不剩半行（`halves: false` 一律三列：模型库上下两组要同宽）。`foldAfter`：先露几张，其余带 .is-extra，由页面脚本收起（不开脚本就全露着）。
  */
-export function renderCardGrid(cards, { foldAfter = 0, halves = true } = {}) {
+export function renderCardGrid(cards, { foldAfter = 0, halves = true, eagerFirstRow = false } = {}) {
   const pictured = cards.filter((card) => card.media)
   const keep = pictured.length === cards.length ? pictured.length : pictured.length - (pictured.length % CARDS_PER_ROW)
   const first = pictured.slice(0, keep)
@@ -157,7 +157,7 @@ export function renderCardGrid(cards, { foldAfter = 0, halves = true } = {}) {
   let index = 0
   return [first, rest].filter((group) => group.length).map((group) => {
     const allExtra = foldAfter > 0 && index >= foldAfter
-    const html = group.map((card) => renderCard({ ...card, className: foldAfter > 0 && index++ >= foldAfter ? ' is-extra' : '' })).join('\n')
+    const html = group.map((card, position) => renderCard({ ...card, eager: eagerFirstRow && position < CARDS_PER_ROW, className: foldAfter > 0 && index++ >= foldAfter ? ' is-extra' : '' })).join('\n')
     return `<div class="card-grid${halves && (group.length === 2 || group.length === 4) ? ' two' : ''}${allExtra ? ' is-extra' : ''}">${html}</div>`
   }).join('\n')
 }

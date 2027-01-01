@@ -48,7 +48,7 @@ export function renderPromptIndex(locale, runtimeFacts, data, groups) {
       crumbs,
       locale,
     }),
-    `<section class="block" id="effects"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.effects)}</h2></div>${renderCardGrid(effectCards)}</div></section>`,
+    `<section class="block" id="effects"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.effects)}</h2></div>${renderCardGrid(effectCards, { eagerFirstRow: true })}</div></section>`,
     `<section class="block" id="collections"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.collections)}</h2></div>${renderCardGrid(collectionCards)}</div></section>`,
     renderFilmShowcase({ filmKey: 'roast', locale, id: 'recall-preset' }),
     renderFilmDisclosure(locale, { hasSyntheticVoice: true, includeEarthCredits: false }),
@@ -95,7 +95,8 @@ export function renderPromptGroup(locale, runtimeFacts, group) {
 </section>
 <section class="block finder-results" id="prompts" aria-label="${escapeAttr(title)}">
   <div class="wrap">
-    ${promptCards(entries, locale)}
+    <h2 class="visually-hidden">${escapeText(copy.prompts.count(count))}</h2>
+    ${promptCards(entries, locale, { eagerFirstRow: true })}
     ${count > 12 ? renderFinderEmpty(words) : ''}
   </div>
 </section>
