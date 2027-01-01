@@ -43,13 +43,13 @@ Arayüz her yerde gerçektir, bekleme süreleri kesilmiştir. Gerçek özellikle
       ['Görselin yalnızca bir bölümünü değiştirmek', 'Görseli katmanlara ayırın; yalnızca birini taşıyın, boyutlandırın, silin ya da üzerine çizin. Sonuç yeni bir sürüm olarak kaydedilir.'],
       ['Zahmetli işi asistana bırakmak', 'Metninizi okur, sahnelere böler, görüntüleri üretir ve zaman çizelgesini dizer. Varsayılan olarak para harcamadan önce sorar.'],
       ['Filmi aynı yerde bitirmek', 'Video, görsel, müzik ve altyazının her biri kendi izinde durur. Dikey, kare ya da yatay; MP4 olarak dışa aktarılır.'],
-      [`Zaten kullandığınız modellerle çalışmak`, `APIMart, Kie.ai, Volcano Engine, ModelScope ve RunningHub yerleşik gelir. Bilgisayarınızdaki ya da buluttaki ComfyUI da çalışır, [diğer sağlayıcıların çoğu](#sık-sorulan-sorular) da.`],
+      [`Zaten kullandığınız modellerle çalışmak`, `Yerleşik sağlayıcılar arasında APIMart, Kie.ai, Volcano Engine, ModelScope ve RunningHub bulunur. Bilgisayarınızdaki ya da buluttaki ComfyUI da çalışır, [diğer sağlayıcıların çoğu](#sık-sorulan-sorular) da.`],
     ],
     models: (site) => `Yerleşik video, görsel ve ses modelleri: Seedance, Kling, Veo, Wan, MiniMax, Nano Banana, GPT Image, Seedream, Suno ve diğerleri. [Tüm modeller](${site}/models)`,
     more: (site) => `İngilizce: [tüm özellikler](${site}/features) · [istemler](${site}/prompts) · [beceriler](${site}/skills) · [rehberler](${site}/docs)`,
   },
   cost: {
-    free: `Nomi ücretsizdir: hesap açmak yok, abonelik yok. Yalnızca yapay zekâ modellerine ödersiniz. Bir model sağlayıcısının sitesinde hesap açar ve ona doğrudan ödersiniz. Sağlayıcı size bir anahtar verir; harf ve rakamlardan oluşan bu diziyi Nomi’ye yapıştırırsınız, Nomi de hesabınızı kullanabilir. [Anahtar nasıl alınır](#kurduktan-sonra)`,
+    free: `Nomi ücretsizdir. Hesap açmanız veya abone olmanız gerekmez. Model kullanım ücretini seçtiğiniz hizmet alır. Zaten Nomi’nin desteklediği bir hizmeti kullanıyorsanız doğrudan bağlayabilirsiniz. API anahtarı gerekiyorsa kendi anahtarınızı Nomi’ye yapıştırın. [Anahtar nasıl alınır](#kurduktan-sonra)`,
     example: `El kremi reklamındaki görüntülerin baştan sona bir kez yapılması şu kadar tuttu:`,
     head: ['Ne', 'Hesap', 'Tutar'],
     photo: ['Ürün fotoğrafı', '1 görsel'],
@@ -57,9 +57,9 @@ Arayüz her yerde gerçektir, bekleme süreleri kesilmiştir. Gerçek özellikle
     total: 'Toplam',
     sum: ({ roughUsd }) => roughUsd,
     chat: ({ chatModel, chat }) => `Yeniden çekimler ayrıca ücretlidir, asistanla sohbet de öyle: o beş mesaj ${chatModel} ile liste fiyatından yaklaşık ${chat} tuttu.`,
-    after: ({ asOf }) => `Video birim fiyatı APIMart’ın ${asOf('tr-TR')} tarihli açık fiyatıdır; fotoğraf için yazan, bizden gerçekten kesilen tutardır. Fiyatlar değişir, uygulamadaki tahmini&nbsp;esas&nbsp;alın.`,
-    consent: 'Yerleşik APIMart’ta tahmini tutar gönder düğmesinin yanında yazar. Varsayılan olarak siz onaylamadan hiçbir şey harcanmaz ve tam olarak onayladığınız şey gönderilir.',
-    disclosure: `**Bilgilendirme:** Her zaman kendi anahtarınızı kullanır ve sağlayıcıya doğrudan ödersiniz. Nomi araya girmez, hiçbir şeyi yeniden satmaz; istediğiniz sağlayıcıyı kendinizinkiyle değiştirebilirsiniz. Bu sayfadaki APIMart bağlantısı referans kodu içerir.`,
+    after: ({ asOf }) => `Video birim fiyatı APIMart’ın ${asOf('tr-TR')} tarihli açık fiyatıdır. Fotoğraf için yazan tutar bizden gerçekten kesildi. Fiyatlar değişebilir. Son tutar, sağlayıcının gerçek faturasına göre belirlenir.`,
+    consent: 'Model için fiyat tahmini yapılabiliyorsa tahmini tutar gönder düğmesinin yanında gösterilir. Varsayılan olarak siz onaylamadan hiçbir şey harcanmaz ve tam olarak onayladığınız şey gönderilir.',
+    disclosure: `**Bilgilendirme:** Hizmet bir anahtar gerektiriyorsa kendi anahtarınızı kullanır ve sağlayıcıya doğrudan ödersiniz. Nomi araya girmez, hiçbir şeyi yeniden satmaz. Herhangi bir sağlayıcıyı kendi API adresinizle değiştirebilirsiniz. Bu sayfadaki APIMart bağlantısı referans kodu içerir.`,
     more: (site) => `İngilizce: [fiyat listesi](${site}/pricing)`,
   },
   install: {
@@ -79,7 +79,7 @@ Yalnızca macOS Nomi'nin “hasarlı” olduğunu söylerse, önce yükleyicinin
     after: ({ signup }) => [
       '**Uygulamayla gelen el kremi filmini açın,** bir altyazıyı değiştirip oynatın. Hesap yok, ödeme yok.',
       [
-        `**Yeni sahneler üretmek için bir model bağlayın.** Nomi’de **Connect** düğmesine tıklayın. Yerleşik APIMart tek başına yeter: bir hesap görsel, video ve müziği kapsar. Üç adım:`,
+        `**Yeni sahneler üretmek için bir model bağlayın.** Nomi’de **Settings → Models** bölümünü açın. Zaten Nomi’nin desteklediği bir hizmeti kullanıyorsanız doğrudan bağlayın. Yoksa ihtiyacınız olan modelleri sunan bir sağlayıcı seçin. Örnek olarak APIMart ile nasıl bağlantı kurulduğuna bakalım.`,
         `**Kaydolun.** [APIMart](${signup}) üzerinde hesap açın ya da hesabınız varsa giriş yapın.`,
         `**Bakiye yükleyin.** Sitesinde Visa, Mastercard, Alipay ve PayPal yazıyor; hangilerini göreceğiniz bulunduğunuz yere bağlı. Aylık ücret yok, kullandıkça kesilir; kullanmadığınız bakiyeyi yüklemeden sonraki 7 gün içinde geri isteyebilirsiniz.`,
         `**Anahtarınızı alın.** APIMart’ın **API Keys** sayfasında bir anahtar oluşturup kopyalayın; \`sk-\` ile başlar. Nomi’ye dönün, **Connect APIMart** sayfasında **After step 3, paste your key here** kutusuna yapıştırın. Anahtar bilgisayarınızda kalır.`,
@@ -89,7 +89,7 @@ Yalnızca macOS Nomi'nin “hasarlı” olduğunu söylerse, önce yükleyicinin
     more: (site) => `İngilizce: [hızlı başlangıç](${site}/quickstart) · [rehberler](${site}/docs)`,
   },
   questions: [
-    [`Yerleşik gelmeyen bir model sağlayıcısını kullanabilir miyim?`, `Büyük olasılıkla. OpenAI uyumlu API’si olan her şey doğrudan bağlanır, ComfyUI da. Diğerleri için **Let AI connect it for me** düğmesine tıklayın: Claude Code veya Codex sağlayıcının belgelerini okur, anahtarı ise onların göremeyeceği şekilde Nomi’ye siz yapıştırırsınız. [Adım adım (İngilizce)](docs/guide/model-connection-en.md). Hâlâ olmuyorsa hatayı anahtarınız olmadan [Issues](https://github.com/aqm857886159/Nomi/issues) sayfasına yazın.`],
+    [`Yerleşik gelmeyen bir model sağlayıcısını kullanabilir miyim?`, `Büyük olasılıkla. OpenAI uyumlu API’si olan her şey doğrudan bağlanır, ComfyUI da. Diğerleri için **Connect with my AI assistant** düğmesine tıklayın: Claude Code veya Codex sağlayıcının belgelerini okur, anahtarı ise onların göremeyeceği şekilde Nomi’ye siz yapıştırırsınız. [Adım adım (İngilizce)](docs/guide/model-connection-en.md). Hâlâ olmuyorsa hatayı anahtarınız olmadan [Issues](https://github.com/aqm857886159/Nomi/issues) sayfasına yazın.`],
     ['Dosyalarım nerede?', 'Proje klasörleri, istemler ve şifrelenmiş API anahtarları kendi diskinizde kalır. Temel anonim çökme ve sağlık tanılamaları herhangi bir şey gönderilmeden önce uygulama içinde duyurulur (bölgenize bağlı olarak açık başlar veya tercihe bağlıdır) ve **Settings → General → Privacy & diagnostics** bölümünden istediğiniz zaman kapatılabilir. API anahtarları, dosyalarınız, görselleriniz ve videolarınız asla toplanmaz.'],
     ['Aylık abonelikli web araçlarından farkı ne?', 'Uygulama ücretsiz ve açık kaynak, projeleriniz diskinizdeki sıradan klasörler; modelleri siz seçer, her ay ödemek yerine kullandığınız kadar ödersiniz.'],
     ['Bu nomi.ai mi?', 'Hayır. O bir yapay zekâ sohbet arkadaşı; bu Nomi ise bir yapay zekâ video uygulaması.'],

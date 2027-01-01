@@ -90,14 +90,10 @@ export function specRows(model, locale) {
     .map((kind) => (facts.references[kind] == null ? copy.slots[kind] : `${copy.slots[kind]} ${facts.references[kind]}`))
   if (refs.length) out.push([rows.refs, refs])
   const vendors = apiVendors(model, locale)
-  const orderedVendors = [
-    ...vendors.filter((v) => v.key === 'apimart'),
-    ...vendors.filter((v) => v.key !== 'apimart'),
-  ]
   let durations
   if (facts.durationByVendor) {
     const groups = new Map()
-    for (const vendor of orderedVendors) {
+    for (const vendor of vendors) {
       const dur = facts.durationByVendor[vendor.key]
       if (!dur) continue
       const sig = JSON.stringify(dur)
@@ -122,7 +118,7 @@ export function specRows(model, locale) {
   let resolutions
   if (facts.resolutionsByVendor) {
     const groups = new Map()
-    for (const vendor of orderedVendors) {
+    for (const vendor of vendors) {
       const list = facts.resolutionsByVendor[vendor.key]
       if (!list?.length) continue
       const sorted = [...new Set(list.map(normalizeResolution))].sort((left, right) => resolutionRank(left) - resolutionRank(right))
@@ -242,10 +238,6 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 
   const heroStats = pickHeroStats(model, resolvedEvaluations, locale, pricingMap, resolutionsOf)
   const hasHeroPrice = heroStats.some((s) => s.isPrice)
-  const vendors = apiVendors(model, locale)
-  const hasApimart = model.vendors.some((v) => v.key === 'apimart')
-  const keyLabel = hasApimart ? 'APIMart Key' : `${vendors[0]?.name ?? 'API'} Key`
-
   const works = renderWorksZone(worksSelection, locale)
   const worksWallHtml = works.html
   const scoresHtml = renderScoresSection({
@@ -334,7 +326,6 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     editorial,
     resolvedEvaluations,
     worksSelection,
-    keyLabel,
     runtimeFacts,
     locale,
     pricingMap, metasoPricingMap,
