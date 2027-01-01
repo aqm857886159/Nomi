@@ -83,7 +83,7 @@ const mainButton = (zh) => `<a class="button primary" href="${pack.href}" downlo
 /** 首屏：一颗主按钮，写明多大、里面有什么。原片包故意不放在这里。 */
 const heroExtra = (locale) => {
   const zh = locale === 'zh-CN'
-  return `<div class="actions">${mainButton(zh)}</div><p>${zh
+  return `<div class="actions">${mainButton(zh)}</div><p class="lesson-pack">${zh
     ? '里面是成片、分镜表、提示词和模板、角色和场景图、两条没全用上的原片、声音出处。'
     : 'Inside: the film, shot list, prompts and template, character and set pictures, the two takes we could not fully use, and sound credits. The shot list and the pack’s guide page are in Chinese; the video prompts are in English.'}</p>`
 }
