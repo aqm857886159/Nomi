@@ -2,6 +2,7 @@ import { macFloor, zhPermissionSummary } from './contentShared.mjs'
 import { homePriceComparison } from './prices.mjs'
 
 const comparison = homePriceComparison('zh-CN')
+const estimate = '能估价的模型，点生成之前就看得到大概多少钱。'
 
 export const zhCN = {
   path: '/',
@@ -9,7 +10,7 @@ export const zhCN = {
   ogLocale: 'zh_CN',
   meta: {
     title: 'Nomi — 不收订阅费的商业级 AI 视频画布',
-    description: `开源 AI 视频画布，不收订阅费。${comparison.titleLines.join('').replace('，', '')}。支持估价的镜头，点生成前就能看到大概花多少。用自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。`,
+    description: `开源 AI 视频画布，不收订阅费。${comparison.titleLines.join('').replace('，', '')}。${estimate}用自己的 Key、中转站或本地 ComfyUI，从剧本到成片在一张画布上做完。`,
     imageAlt: 'Nomi：不收订阅费的商业级 AI 视频画布',
   },
   nav: {
@@ -48,7 +49,7 @@ export const zhCN = {
   yours: {
     titleLines: ['不收订阅费，', '钱直接付给你选的那家'],
     body: '用自己的 Key、中转站，或者本地 ComfyUI。项目和成片都在你自己的硬盘上。',
-    beforeYouPay: '点生成之前，按钮旁边就写着大概多少钱。有的中转站不公开价格，那就不写。',
+    beforeYouPay: `${estimate}有的中转站不公开价格，那就不写。`,
     shotAlt: '费用预估示例，放入首尾帧并写好提示词后，生成按钮旁显示约 7.1 点',
   },
   flow: {

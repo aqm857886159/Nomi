@@ -3,12 +3,13 @@ import { macFloor } from './contentShared.mjs'
 import { homePriceComparison } from './prices.mjs'
 
 const comparison = homePriceComparison('ja')
+const estimate = '料金を見積もれるモデルなら、生成前に金額の目安がわかります。'
 
 export const japanese = {
   path: '/ja/', htmlLang: 'ja', ogLocale: 'ja_JP',
   meta: {
     title: 'Nomi | サブスク不要のAI映像制作ツール',
-    description: `月額料金不要のオープンソースAI動画制作ツール。${comparison.titleLines.join('')}。概算料金がある場合は生成前に確認できます。自分のAPIキーや中継サービス、ローカルのComfyUIも使えます。`,
+    description: `月額料金不要のオープンソースAI動画制作ツール。${comparison.titleLines.join('')}。${estimate}自分のAPIキーや中継サービス、ローカルのComfyUIも使えます。`,
     imageAlt: 'Nomiの映像制作キャンバス（英語版）',
   },
   nav: {
@@ -37,7 +38,7 @@ export const japanese = {
   yours: {
     titleLines: ['月額料金は不要、', '選んだ接続先に直接お支払い'],
     body: '自分のAPIキー、中継サービス、ローカルのComfyUIが使えます。プロジェクトも完成した動画も手元のパソコンに保存されます。',
-    beforeYouPay: '生成を押す前に、ボタンの横で料金の目安を確認できます。料金を公開していない中継サービスでは、金額は表示されません。',
+    beforeYouPay: `${estimate}料金を公開していない中継サービスでは、金額は表示されません。`,
     shotAlt: '概算料金の例。最初と最後のフレームとプロンプトを入れ、生成ボタンに「about 7.1 credits」と表示されている',
   },
   flow: {

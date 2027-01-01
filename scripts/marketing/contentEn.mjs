@@ -2,6 +2,7 @@ import { enPermissionSummary, macFloor } from './contentShared.mjs'
 import { homePriceComparison } from './prices.mjs'
 
 const comparison = homePriceComparison('en')
+const estimate = 'If we can estimate a model’s cost, you’ll see it before you click Generate.'
 
 export const english = {
   path: '/en/',
@@ -9,7 +10,7 @@ export const english = {
   ogLocale: 'en_US',
   meta: {
     title: 'Nomi — Pro-grade AI video canvas. No subscription.',
-    description: `Open-source AI video canvas with no subscription. ${comparison.titleLines.join(' ')}. Preview costs when available. Use your own key, relay or local ComfyUI.`,
+    description: `Open-source AI video canvas. No subscription. ${comparison.titleLines.join(' ')}. ${estimate}`,
     imageAlt: 'Nomi: pro-grade AI video canvas, no subscription',
   },
   nav: {
@@ -47,7 +48,7 @@ export const english = {
   yours: {
     titleLines: ['No subscription,', 'pay your provider directly'],
     body: 'Use your own key, a relay or local ComfyUI. Your projects and finished films stay on your drive.',
-    beforeYouPay: 'See the estimated cost next to Generate before you click. Some relays don’t publish rates, so no price appears.',
+    beforeYouPay: `${estimate} Some relays don’t publish rates, so no price appears.`,
     shotAlt: 'Estimate example: first and last frames and a prompt, with about 7.1 credits beside the Generate button',
   },
   flow: {

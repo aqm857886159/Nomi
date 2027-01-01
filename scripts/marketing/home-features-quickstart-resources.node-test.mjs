@@ -28,7 +28,7 @@ test('setup shows a provider example and alternatives, with unpriced cases expla
     ja: { example: /例/, relay: /中継サービス/, missing: /金額が表示されない/, unknown: /No estimate/, bill: /実際.*請求/ },
   }
   for (const [locale, { example, relay, missing, unknown, bill }] of Object.entries(expectations)) {
-    const { price, quickstart, yours } = contentByLocale[locale]
+    const { meta, price, quickstart, yours } = contentByLocale[locale]
     const step = quickstart.steps.find(({ id }) => id === 'connect')
     for (const text of [step.description, step.imageAlt, price.body]) {
       assert.match(text, /APIMart/, locale)
@@ -39,7 +39,11 @@ test('setup shows a provider example and alternatives, with unpriced cases expla
       assert.match(text, /ComfyUI/, locale)
     }
     assert.doesNotMatch(yours.body + yours.beforeYouPay, /APIMart/)
-    assert.match(yours.beforeYouPay, relay, locale)
+    const sharedEstimate = yours.beforeYouPay.split(/(?<=[。!])|(?<=\.) /)[0]
+    assert.match(sharedEstimate, /模型|model|モデル/i, locale)
+    assert.match(sharedEstimate, /估价|estimate|見積も|目安/i, locale)
+    assert.ok(meta.description.includes(sharedEstimate), locale)
+    assert.doesNotMatch(meta.description, /每一镜|多数镜头|every shot|most shots|すべてのショット|ほとんどのショット/i)
     const faq = renderFaqPage(locale, runtimeFacts).replaceAll('<wbr>', '')
     for (const pattern of [unknown, missing, bill]) assert.match(faq, pattern, locale)
     assert.doesNotMatch(faq, /实时预估|estimated live in the canvas composer/, locale)
