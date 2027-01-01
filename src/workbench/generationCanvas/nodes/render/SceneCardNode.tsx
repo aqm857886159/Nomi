@@ -30,9 +30,9 @@ function SceneCardNodeImpl({ node }: Props): JSX.Element {
   const usageCount = useNodeUsageCount(node.id, node.title)
   const variantCount = useNodeVariantCount(node.id)
   // 卡片图也只挂画布预览（原图只经被计数的缺失分支，见 canvasImageSource）。
-  const imageSource = canvasImageSourceOf(node.result)
+  const { upload: handleUpload, previewUrl } = useNodeImageUpload(node.id, 'scene-card-upload')
+  const imageSource = canvasImageSourceOf(node.result) || (node.meta?.uploadStatus === 'uploading' ? previewUrl : undefined)
   const hasImage = Boolean(imageSource)
-  const handleUpload = useNodeImageUpload(node.id, 'scene-card-upload')
 
   const hasMood = Boolean(meta.mood && meta.mood.length > 0)
   const hasTitle = Boolean(node.title && node.title.trim().length > 0)

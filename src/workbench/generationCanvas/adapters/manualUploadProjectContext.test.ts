@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 
-const fixture = vi.hoisted(() => ({ controller: new AbortController(), upload: vi.fn(), update: vi.fn(), addReference: vi.fn(), state: vi.fn(), dimensions: vi.fn(), dataUrl: vi.fn(), panorama: vi.fn() }))
+const fixture = vi.hoisted(() => ({ controller: new AbortController(), node: {} as GenerationCanvasNode, upload: vi.fn(), update: vi.fn(), addReference: vi.fn(), state: vi.fn(), dimensions: vi.fn(), dataUrl: vi.fn(), panorama: vi.fn() }))
 vi.mock('react', async original => {
   const actual = await original<typeof import('react')>()
   return { ...actual, default: { ...actual, useCallback: (fn: unknown) => fn, useMemo: (fn: () => unknown) => fn(),
@@ -22,11 +24,10 @@ vi.mock('../../project/projectCanvasReadSurface', () => ({
   isProjectExecutionContextCurrent: (context?: ProjectExecutionContext) => { try { if (!context) return false; context.assertCurrent(); return true } catch { return false } },
 }))
 vi.mock('../../api/assetUploadApi', () => ({ importWorkbenchLocalAssetFile: fixture.upload, hostedAssetUrl: (asset: { data: { url: string } }) => asset.data.url }))
-vi.mock('./assetImportAdapter', () => ({ isProjectImportCancellation: (error: { code?: string }) => error.code === 'project_binding_stale' || error.code === 'capability_cancelled' }))
 vi.mock('../model/nodeAssetDrop', () => ({ resolveNodeArraySlots: () => [{ key: 'images' }], dropKindFromFile: () => 'image', dropKindFromWorkspaceKind: () => 'image' }))
 vi.mock('../nodes/nodeAssetWrite', () => ({ addAssetUrlToNode: fixture.addReference }))
 vi.mock('../store/generationCanvasStore', () => {
-  const getState = () => ({ nodes: [], updateNode: fixture.update })
+  const getState = () => ({ nodes: [fixture.node], updateNode: fixture.update })
   return { useGenerationCanvasStore: Object.assign((select: (s: ReturnType<typeof getState>) => unknown) => select(getState()), { getState }) }
 })
 vi.mock('../nodes/director/DirectorEditorContext', () => ({ useDirectorStoreApi: () => ({ getState: () => ({ saveState: vi.fn(), patchPanoramaConfig: fixture.panorama }) }) }))
@@ -43,8 +44,15 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 function replaceProject() { fixture.controller.abort(); fixture.controller = new AbortController() }
 const asset = { id: 'asset', name: 'image.png', data: { url: 'nomi-local://asset/project-a/image.png', contentHash: 'hash' } }
 const file = () => new File(['image'], 'image.png', { type: 'image/png' })
+function imageUpload(source: string) {
+  let upload!: ReturnType<typeof useNodeImageUpload>['upload']
+  renderToString(createElement(() => { upload = useNodeImageUpload('node-1', source).upload; return null }))
+  return upload
+}
 beforeEach(() => {
   vi.clearAllMocks(); fixture.controller = new AbortController(); fixture.upload.mockResolvedValue(asset)
+  fixture.node = { id: 'node-1', meta: {} } as GenerationCanvasNode
+  fixture.update.mockImplementation((_nodeId, patch) => { fixture.node = { ...fixture.node, ...patch } })
   fixture.addReference.mockReturnValue({ status: 'added' }); fixture.dimensions.mockResolvedValue({ width: 100, height: 50 })
   vi.stubGlobal('window', { setTimeout: vi.fn() })
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test'); vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
@@ -83,10 +91,18 @@ it('checks queued composer state updaters again when React applies them', async 
 
 it('does not replace an image node after its persistence completes in a replacement project', async () => {
   const wait = deferred<typeof asset>(); fixture.upload.mockReturnValue(wait.promise)
-  useNodeImageUpload('node-1', 'test')('data:image/png;base64,eA==', file(), withProjectAction((project: ProjectExecutionContext) => project)!)
+  imageUpload('test')(file(), withProjectAction((project: ProjectExecutionContext) => project)!)
   fixture.update.mockClear(); replaceProject(); wait.resolve(asset)
   await wait.promise; await Promise.resolve(); await Promise.resolve()
   expect(fixture.update).not.toHaveBeenCalled()
+})
+
+it('does not save an inline preview when a scene, character or prop card upload fails', async () => {
+  fixture.upload.mockRejectedValueOnce(new Error('write failed'))
+  imageUpload('scene-card-upload')(file(), withProjectAction((project: ProjectExecutionContext) => project)!)
+  await vi.waitFor(() => expect(fixture.update).toHaveBeenLastCalledWith('node-1', expect.objectContaining({ status: 'error' }), expect.anything()))
+  const persisted = fixture.update.mock.calls.filter(([, , options]) => options?.persist !== false)
+  expect(JSON.stringify(persisted)).not.toContain('data:image/')
 })
 
 it('does not import or apply a director panorama after image dimensions outlive the project', async () => {

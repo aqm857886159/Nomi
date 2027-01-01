@@ -13,7 +13,7 @@ import { importRemoteAsset } from "./projectAssetRemoteImport";
 import { MediaImportRejectedError } from "./assetImportAdmission";
 import { takeLowImportStorageNotice } from "./storageCapacity";
 import { providerMediaSaveFailure } from "./providerMediaFetch";
-import type { AssetImportResult } from '../shared/contracts/assetImportResult';
+import { AssetImportError, type AssetImportResult } from '../shared/contracts/assetImportResult';
 import type { LocalFileImportPayload } from './localFileImport';
 import type { AssetImportFailure } from '../shared/contracts/assetImportResult';
 import type { ProjectInteractionCapture } from './projectInteractionCapture';
@@ -31,8 +31,9 @@ import { registerQuitDrain } from '../quitTeardown';
  */
 const IMPORT_QUIT_DRAIN_TIMEOUT_MS = 3_000;
 
-function importFailure(error: unknown, reason: AssetImportFailure['reason']): AssetImportResult<never> {
+function importFailure(error: unknown, reason: AssetImportFailure['reason'], nativeSource?: string): AssetImportResult<never> {
   const code = surfacePortFailure(error).code;
+  if (error instanceof AssetImportError) reason = error.reason;
   const rejection = error instanceof MediaImportRejectedError ? error.rejection : undefined;
   if (reason === 'no-disk-space' && rejection?.reason === reason) {
     if (rejection.waitingForImports) return { ok: false, failure: { code, reason, waitingForImports: true } };
@@ -41,8 +42,19 @@ function importFailure(error: unknown, reason: AssetImportFailure['reason']): As
       return { ok: false, failure: { code, reason, diskSpace: { fileBytes, freeBytes, neededBytes } } };
     }
   }
-  const storageFull = reason === 'import-failed' && providerMediaSaveFailure(error) === 'no-disk-space';
-  return { ok: false, failure: { code, reason: storageFull ? 'no-disk-space' : reason } };
+  if ((reason === 'import-failed' || reason === 'media-write-failed') && code === 'capability_execution_failed') {
+    const problem = error instanceof AssetImportError ? error.cause : error;
+    if (providerMediaSaveFailure(problem) === 'no-disk-space') reason = 'no-disk-space';
+    const fsError = problem as NodeJS.ErrnoException & { dest?: string } | null;
+    // copyFile can report the source path for a failure on either side. Only a one-path error identifies the endpoint.
+    const permission = fsError?.code === 'EACCES' || fsError?.code === 'EPERM';
+    if (fsError?.code === 'EROFS' || (permission && fsError?.path && !fsError.dest && fsError.path !== nativeSource)) {
+      reason = 'project-not-writable';
+    } else if (permission && nativeSource && fsError?.path === nativeSource && !fsError.dest) {
+      reason = 'source-unreadable';
+    }
+  }
+  return { ok: false, failure: { code, reason } };
 }
 
 /**
@@ -142,7 +154,8 @@ async function importAssetResult(
     const lowStorageFreeBytes = takeLowImportStorageNotice(projectId);
     return { ok: true, asset, ...(lowStorageFreeBytes !== undefined ? { lowStorageFreeBytes } : {}) };
   } catch (error) {
-    return importFailure(error, rejectReason);
+    const source = allowSourcePath && isJsonRecord(payload) && typeof payload.sourcePath === 'string' ? payload.sourcePath.trim() : undefined;
+    return importFailure(error, rejectReason, source);
   }
 }
 

@@ -7,6 +7,7 @@ import {
   hostedAssetUrl,
   importWorkbenchLocalAssetFile,
   recoverImportedWorkbenchLocalAssetFile,
+  storedImportAssetUrl,
   type InterruptedUpload,
   type WorkbenchAssetDto,
 } from '../../api/assetUploadApi'
@@ -36,9 +37,7 @@ import { failedLocalImport, ownLocalImports, sharedLegacyOriginal } from '../mod
 import { AssetImportError, isAssetDecodeRejection } from '../../../../electron/shared/contracts/assetImportResult'
 import type { ToastValidity } from '../../../ui/toast'
 import type { DesktopAssetsSurface } from '../../../desktop/bridgeAssetsSurface'
-import { mediaImportRejectionMessages } from '../../assets/mediaImportMessage'
-
-const DATA_URL_FALLBACK_MAX_BYTES = 512 * 1024
+import { mediaImportFailureMessage, mediaImportRejectionMessages } from '../../assets/mediaImportMessage'
 
 type GenerationAssetImportItem = {
   node: GenerationCanvasNode
@@ -52,7 +51,7 @@ export type GenerationAssetImportResult = {
   /** Project replacement is a handled cancellation, never an upload failure or fallback request. */
   cancelled?: true
   created: GenerationAssetImportItem[]
-  /** `created` 里**真的导入成功**的节点 id（上传 / 落盘成功，含小图 data-url 兜底）。失败的卡留在画布上成 error（可重试），但不在这里——调用方据此决定要不要接线。 */
+  /** 已有可验证入库回执的节点。调用方据此决定要不要接线。 */
   succeededNodeIds: string[]
   skippedDuplicateCount: number
   /** 准入失败和打不开的手机照片不留新卡，普通解码失败保留可换文件的卡。 */
@@ -146,24 +145,6 @@ export function layoutImportPositions(
   }))
 }
 
-function deriveLabelFromFileName(fileName: string): string {
-  const cleaned = String(fileName || '').replace(/\.[^.]+$/, '').trim()
-  return cleaned || i18n.t('generationCommon.defaultTitles.referenceImage')
-}
-
-function readFileDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : ''
-      if (result) resolve(result)
-      else reject(new Error('failed to read image data url'))
-    }
-    reader.onerror = () => reject(new Error('failed to read image data url'))
-    reader.readAsDataURL(file)
-  })
-}
-
 type AssetUploadDeps = {
   target: 'placeholder' | 'existing'
   uploadFile: typeof importWorkbenchLocalAssetFile
@@ -171,9 +152,18 @@ type AssetUploadDeps = {
   probeVideoDuration: (url: string) => Promise<number | null>
 }
 
-// 上传失败（无 data-url 兜底）的 File 留存——供节点「重试导入」复用（C3：此前失败即死，只能删了重拖）。
-// File 不可持久化故只活在内存，重启即清（重启后节点仍是 error 态，文案引导重新导入）。
-const pendingRetryImports = new Map<string, { file: File; attempt: unknown; context: ProjectExecutionContext }>()
+type RetainedImport = { file: File } | { retryUrl: () => Promise<boolean> }
+type PendingRetry = RetainedImport & { attempt: unknown; context: ProjectExecutionContext }
+const pendingRetryImports = new Map<string, PendingRetry>()
+
+export function retainCanvasImport(nodeId: string, attempt: unknown, context: ProjectExecutionContext, input: RetainedImport): void {
+  context.assertCurrent()
+  pendingRetryImports.set(nodeId, { ...input, attempt, context })
+  context.signal.addEventListener('abort', () => {
+    const pending = pendingRetryImports.get(nodeId)
+    if (pending && pending.attempt === attempt && pending.context === context) pendingRetryImports.delete(nodeId)
+  }, { once: true })
+}
 
 export function clearPendingRetryImports(): void {
   pendingRetryImports.clear()
@@ -186,6 +176,7 @@ function hostedPatch(node: GenerationCanvasNode, kind: 'image' | 'video', hosted
     id: `asset-${nodeId}-${hosted.id}`,
     type: kind,
     url: hostedUrl,
+    ...(typeof node.meta?.sourceUrl === 'string' ? { providerUrl: node.meta.sourceUrl } : {}),
     // 落盘回执的预览两栏：4K 导入图/视频在画布上挂 ≤1024 预览或 poster，源留给编辑/导出；派生不出来就是明确的缺失事实。
     ...hostedAssetCanvasPreview(hosted, kind),
     assetId: hosted.id,
@@ -300,12 +291,14 @@ async function uploadAndApplyAssetToNode(
     node.id === nodeId && node.meta?.importAttemptId === importAttemptId && node.meta?.uploadStatus === 'uploading')
   try {
     let hosted: WorkbenchAssetDto | null
+    let failure: unknown
     try {
-      hosted = await deps.uploadFile(file, deriveLabelFromFileName(file.name), {
+      hosted = await deps.uploadFile(file, file.name, {
         ownerNodeId: nodeId, projectBinding: context.binding, assertCurrent: context.assertCurrent,
         ...(typeof importAttemptId === 'string' ? { importAttemptId } : {}),
       })
     } catch (error) {
+      failure = error
       context.assertCurrent()
       if (isAssetDecodeRejection(error) || (error instanceof AssetImportError && error.reason === 'unreadable-photo')) {
         const node = live()
@@ -322,9 +315,8 @@ async function uploadAndApplyAssetToNode(
         const node = live()
         if (!node) return false
         const rejection = { reason: 'no-disk-space' as const, waitingForImports: error.waitingForImports, ...error.diskSpace } as Extract<MediaImportRejection, { reason: 'no-disk-space' }>
-        const [message] = mediaImportRejectionMessages([{ fileName: file.name, rejection }])
-        pendingRetryImports.set(nodeId, { file, attempt: importAttemptId, context })
-        inUndoTxn(undoTxn, () => store.updateNode(nodeId, { ...failedLocalImport(node.meta), error: localProcessingError(message) }))
+        retainCanvasImport(nodeId, importAttemptId, context, { file })
+        inUndoTxn(undoTxn, () => store.updateNode(nodeId, failedLocalImport(node.meta, false, mediaImportFailureMessage(error, file.name))))
         return rejection
       }
       if (surfacePortFailure(error).code !== 'capability_execution_failed') throw error
@@ -334,7 +326,7 @@ async function uploadAndApplyAssetToNode(
         : null
     }
     context.assertCurrent()
-    const hostedUrl = hostedAssetUrl(hosted)
+    const hostedUrl = storedImportAssetUrl(hosted, context.binding.projectId)
     if (hosted && hostedUrl) {
       const duration = kind === 'video' ? await deps.probeVideoDuration(hostedUrl).catch(() => null) : null
       context.assertCurrent()
@@ -345,23 +337,10 @@ async function uploadAndApplyAssetToNode(
       if (kind === 'video') rememberImportNotice(hosted, context)
       return true
     }
-    // Keep the existing small-image fallback for storage failures only. Decode refusals have already returned.
-    const url = kind === 'image' && file.size <= DATA_URL_FALLBACK_MAX_BYTES
-      ? await readFileDataUrl(file).catch(() => null) : null
-    context.assertCurrent()
     const node = live()
     if (!node) return false
-    if (url) {
-      const result = { id: 'local-' + nodeId + '-' + Date.now(), type: 'image' as const, url, previewState: 'missing' as const, createdAt: Date.now() }
-      pendingRetryImports.delete(nodeId)
-      inUndoTxn(undoTxn, () => store.updateNode(nodeId, {
-        result, history: [result], status: 'success', error: undefined,
-        meta: { ...node.meta, uploadStatus: 'local-only', localOnly: true, persistable: true, retryableImport: false, interruptedImport: false },
-      }))
-      return true
-    }
-    pendingRetryImports.set(nodeId, { file, attempt: importAttemptId, context })
-    inUndoTxn(undoTxn, () => store.updateNode(nodeId, failedLocalImport(node.meta)))
+    retainCanvasImport(nodeId, importAttemptId, context, { file })
+    inUndoTxn(undoTxn, () => store.updateNode(nodeId, failedLocalImport(node.meta, false, mediaImportFailureMessage(failure, file.name))))
     return false
   } finally {
     if (!context.signal.aborted) useAssetImportProgressStore.getState().clear(nodeId)
@@ -385,13 +364,15 @@ export async function retryLocalAssetImport(
 ): Promise<boolean> {
   const pending = replacement ?? pendingRetryImports.get(nodeId)
   if (!pending) return false
-  const { file, context } = pending
+  const { context } = pending
   try {
     context.assertCurrent()
     const store = useGenerationCanvasStore.getState()
     const original = store.nodes.find((node) => node.id === nodeId)
     if (!original?.meta?.retryableImport || original.status !== 'error') return false
     if ('attempt' in pending && pending.attempt !== original.meta.importAttemptId) return false
+    if ('retryUrl' in pending) return await pending.retryUrl()
+    const { file } = pending
     const capacity = await readStorageCapacitySnapshot(context.binding.projectId)
     context.assertCurrent()
     if (useGenerationCanvasStore.getState().nodes.find((node) => node.id === nodeId) !== original) return false

@@ -33,9 +33,9 @@ function CharacterCardNodeImpl({ node }: Props): JSX.Element {
   const meta = readCharacterMeta(node)
   const usageCount = useNodeUsageCount(node.id, node.title)
   const variantCount = useNodeVariantCount(node.id)
-  const handleUpload = useNodeImageUpload(node.id, 'character-card-upload')
+  const { upload: handleUpload, previewUrl } = useNodeImageUpload(node.id, 'character-card-upload')
   // 卡片图也只挂画布预览（原图只经被计数的缺失分支，见 canvasImageSource）。
-  const imageSource = canvasImageSourceOf(node.result)
+  const imageSource = canvasImageSourceOf(node.result) || (node.meta?.uploadStatus === 'uploading' ? previewUrl : undefined)
   const hasImage = Boolean(imageSource)
 
   // 当三种内容都为空时，信息区整段不渲染——节点只剩图（或占位）。

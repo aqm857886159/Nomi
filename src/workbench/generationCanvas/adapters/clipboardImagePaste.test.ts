@@ -3,6 +3,8 @@ import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSur
 import type { CanvasReadSurfaceBridge } from '../../../../electron/shared/surfacePortBinding'
 import * as assetUploadApi from '../../api/assetUploadApi'
 import i18n from '../../../i18n'
+import { AssetImportError } from '../../../../electron/shared/contracts/assetImportResult'
+import { retryLocalAssetImport } from './assetImportAdapter'
 import {
   extractClipboardMediaFiles,
   extractClipboardMediaUrl,
@@ -341,6 +343,27 @@ describe('clipboardImagePaste', () => {
       url: 'nomi-local://asset/project/movie.mp4',
       providerUrl: 'https://cdn.example.com/movie.mp4',
     })
+  })
+
+  it('keeps the disk refusal when a pasted URL was downloaded but could not be written', async () => {
+    const fetchMedia = vi.fn()
+    const importRemoteUrl = vi.fn()
+      .mockRejectedValueOnce(new AssetImportError({ code: 'capability_execution_failed', reason: 'no-disk-space' }))
+      .mockResolvedValueOnce(uploadResult('nomi-local://asset/project-a/picture.png', 'image/png'))
+    const result = await pasteClipboardMediaToGenerationCanvas({
+      projectContext: currentProject(),
+      clipboardData: fakeClipboardData({ plain: 'https://cdn.example.com/picture.png' }),
+      basePosition: { x: 12, y: 16 }, fetchMedia,
+      importRemoteUrl,
+    })
+    expect(result).toMatchObject({ importedCount: 0, failedCount: 1 })
+    const card = useGenerationCanvasStore.getState().nodes[0]!
+    expect(card.error).toContain(i18n.t('assetLibrary.importFreeProjectDiskThenRetry'))
+    expect(fetchMedia).not.toHaveBeenCalled()
+    const retries = await Promise.all([retryLocalAssetImport(card.id), retryLocalAssetImport(card.id)])
+    expect(retries).toEqual([true, false])
+    expect(importRemoteUrl).toHaveBeenCalledTimes(2)
+    expect(useGenerationCanvasStore.getState().nodes).toMatchObject([{ id: card.id, status: 'success' }])
   })
 
   it('keeps a failed image node when trusted web image download is blocked', async () => {

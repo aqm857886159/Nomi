@@ -24,8 +24,8 @@ export class AssetImportError extends Error {
   readonly reason: AssetImportFailure['reason']
   readonly diskSpace?: AssetImportFailure['diskSpace']
   readonly waitingForImports?: true
-  constructor(failure: AssetImportFailure) {
-    super(failure.reason)
+  constructor(failure: AssetImportFailure, options?: ErrorOptions) {
+    super(failure.reason, options)
     this.name = 'AssetImportError'
     this.code = failure.code
     this.reason = failure.reason

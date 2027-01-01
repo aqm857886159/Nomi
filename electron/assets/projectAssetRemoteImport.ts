@@ -7,7 +7,9 @@ import path from "node:path";
 import type { JsonRecord } from "../jsonUtils";
 import type { ProjectBinding } from "../shared/projectBinding";
 import { parseDataUrl } from "./assetBytes";
-import { assertAdmitted, assertAgentFile, captureAgentAdmission } from "./assetImportAdmission";
+import { assertAdmitted, assertAgentFile, captureAgentAdmission, MediaImportRejectedError } from "./assetImportAdmission";
+import { AssetImportError } from "../shared/contracts/assetImportResult";
+import { surfacePortFailure } from "../shared/surfacePortBinding";
 import { extensionFromMime, stableAssetId } from "./assetPaths";
 import { attachStoredAssetPreview, isStoredAssetPreviewPath } from "./assetPreview";
 import { assetIdentityOf, findProjectAssetById } from "./assetReferenceIdentity";
@@ -146,5 +148,9 @@ async function importRemoteAssetToStore(payload: unknown, options: RemoteAssetIm
     ownerNodeId: raw.ownerNodeId || null,
     ...(sourceEvidence ? { sourceEvidence } : {}),
     ...(options.certificationEvidence ? { certificationEvidence: options.certificationEvidence } : {}),
-  }, expectedKind, context);
+  }, expectedKind, context).catch((cause: unknown) => {
+    const { code } = surfacePortFailure(cause);
+    if (code !== "capability_execution_failed" || cause instanceof MediaImportRejectedError || cause instanceof AssetImportError) throw cause;
+    throw new AssetImportError({ code, reason: "media-write-failed" }, { cause });
+  });
 }

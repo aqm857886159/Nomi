@@ -491,7 +491,7 @@ export function NodeFailureReport({ node, onFeedback, summaryVisible = true }: {
         // 按下的 × 跟着这张卡一起没了：键盘回到正文或提示词框，不掉到页面上（那时按退格删的是整张卡）。
         requestNodePromptFocus(node.id, 'caret')
       }}
-      onRetry={node.kind === 'asset' && node.meta?.source === 'clipboard-url' ? undefined
+      onRetry={node.kind === 'asset' && node.meta?.source === 'clipboard-url' && !node.meta.retryableImport ? undefined
         : () => {
             if (delegatedRetry) {
               if (!node.meta?.retryableImport) requestNodePromptFocus(node.id, 'caret')

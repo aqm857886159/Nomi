@@ -29,9 +29,9 @@ function PropCardNodeImpl({ node }: Props): JSX.Element {
   const meta = readPropMeta(node)
   const usageCount = useNodeUsageCount(node.id, node.title)
   // 卡片图也只挂画布预览（原图只经被计数的缺失分支，见 canvasImageSource）。
-  const imageSource = canvasImageSourceOf(node.result)
+  const { upload: handleUpload, previewUrl } = useNodeImageUpload(node.id, 'prop-card-upload')
+  const imageSource = canvasImageSourceOf(node.result) || (node.meta?.uploadStatus === 'uploading' ? previewUrl : undefined)
   const hasImage = Boolean(imageSource)
-  const handleUpload = useNodeImageUpload(node.id, 'prop-card-upload')
 
   const hasOwner = Boolean(meta.ownedBy)
   const hasUsage = usageCount > 0

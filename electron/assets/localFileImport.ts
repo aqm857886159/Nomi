@@ -32,6 +32,7 @@ import type { ProjectBinding } from "../shared/projectBinding";
 import { captureAssetWriteContext, type AssetWriteContext } from "./assetWriteContext";
 import { withLocalImportCapacity, type LocalImportCapacity } from "./storageCapacity";
 import { checkedUserAssetKind, type CheckedUserAssetKind, type NotGeneratedKind } from "./generatedAssetStaging";
+import { AssetImportError } from "../shared/contracts/assetImportResult";
 
 /** 本机导入（画布 / 素材库 / 分镜上传 / 助手附件 / 访达复制粘贴 / 外部助手导入）交的来源事实。 */
 const USER_SOURCE: AssetSourceFact = { source: "user" };
@@ -269,7 +270,11 @@ async function importToCapturedProject<K extends string>(payload: LocalFileImpor
   const sourcePath = options.allowSourcePath ? String(raw.sourcePath || "").trim() : "";
   const { signal } = options;
   if (sourcePath) {
-    const nativeSource = await readAssetSource(sourcePath, signal);
+    const nativeSource = await readAssetSource(sourcePath, signal).catch((cause: unknown) => {
+      signal?.throwIfAborted();
+      context.assertCurrent();
+      throw new AssetImportError({ code: "capability_execution_failed", reason: "source-unreadable" }, { cause });
+    });
     if (isPhonePhoto(nativeSource.header)) {
       return importPhonePhoto(payload, { path: sourcePath, stat: nativeSource.stat }, context, options);
     }

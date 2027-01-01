@@ -25,6 +25,13 @@ export function hostedAssetUrl(asset: WorkbenchAssetDto | null | undefined): str
   return typeof asset?.data?.url === 'string' ? asset.data.url.trim() : ''
 }
 
+export function storedImportAssetUrl(asset: WorkbenchAssetDto | null | undefined, projectId: string): string {
+  const url = hostedAssetUrl(asset)
+  if (!asset?.id?.trim() || !/^nomi-local:\/\/asset\/[^/]+\/.+/.test(url)) return ''
+  if (asset.projectId && (asset.projectId !== projectId || !url.startsWith(`nomi-local://asset/${encodeURIComponent(projectId)}/`))) return ''
+  return url
+}
+
 /**
  * 落盘回执 → 画布结果的预览两栏（独立小图 + 预览事实）。渲染层所有「拿到落盘资产就往画布结果里写」的入口
  * 只用这一个，不再各自读 thumbnailUrl、更不许没有小图时把源地址填进去（见 shared/canvas/canvasMediaPreview）。
@@ -141,13 +148,18 @@ export async function importWorkbenchLocalAssetFile(
     meta.signal?.throwIfAborted()
     // 只有字节回退需要整份进内存。沿用整段缓冲预算，不能限制原生流式导入。
     if (file.size > PROVIDER_MEDIA_BYTE_CAP) throw new LocalFileReselectionRequired()
-    const bytes = await file.arrayBuffer()
+    const bytes = await file.arrayBuffer().catch((cause: unknown) => {
+      meta.signal?.throwIfAborted()
+      meta.assertCurrent()
+      throw new AssetImportError({ code: 'capability_execution_failed', reason: 'source-unreadable' }, { cause })
+    })
     meta.assertCurrent()
     imported = await sendLocalImport(desktop, meta.signal, address =>
       desktop.assets.importFile({ ...request, ...address, bytes }))
     meta.assertCurrent()
   }
   const asset = unwrapAssetImportResult(imported)
+  if (!storedImportAssetUrl(asset, request.projectId)) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
   if (imported.ok) presentLowImportStorageNotice(request.projectId, imported.lowStorageFreeBytes)
   if (asset.warning) reportCanvasFeedback(asset.warning, 'warning', {
     projectId: request.projectId, identity: `asset-import:${asset.id}`, reason: 'video-playback',
@@ -174,7 +186,9 @@ export async function importWorkbenchRemoteAssetUrl(
     ownerNodeId: meta.ownerNodeId || null,
   })
   meta.assertCurrent()
-  return unwrapAssetImportResult(imported) as WorkbenchAssetDto
+  const asset = unwrapAssetImportResult(imported) as WorkbenchAssetDto
+  if (!storedImportAssetUrl(asset, meta.projectBinding.projectId)) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
+  return asset
 }
 
 export type InterruptedUpload = {

@@ -6,6 +6,7 @@
 // 翻成一句能行动的话，所有入口调它。
 import i18n from '../../i18n'
 import type { TranslationKey } from '../../i18n/translationKey'
+import { AssetImportError } from '../../../electron/shared/contracts/assetImportResult'
 import {
   formatMediaBytes,
   type ImportDiskSpace,
@@ -50,6 +51,19 @@ export function mediaImportDiskSpaceMessage(space?: Partial<ImportDiskSpace> & {
     subject, size: formatMediaBytes(fileBytes), free: formatMediaBytes(freeBytes),
     shortage: formatMediaBytes(neededBytes - freeBytes),
   })
+}
+
+export function mediaImportFailureMessage(error: unknown, fileName: string): string | undefined {
+  if (!(error instanceof AssetImportError)) return undefined
+  switch (error.reason) {
+    case 'no-disk-space':
+      return mediaImportDiskSpaceMessage({ ...error.diskSpace, waitingForImports: error.waitingForImports }, fileName)
+    case 'project-not-writable': return i18n.t('assetLibrary.importProjectNotWritable')
+    case 'source-unreadable': return i18n.t('assetLibrary.importSourceUnreadable')
+    case 'media-write-failed': return i18n.t('assetLibrary.importWriteFailed')
+    case 'decode-failed': return mediaImportRejectionMessage(fileName, { reason: 'decode-failed' })
+    case 'unreadable-photo': return mediaImportRejectionMessage(fileName, { reason: 'unreadable-photo' })
+  }
 }
 
 export function mediaImportRejectionMessage(fileName: string, rejection: MediaImportRejection): string {
