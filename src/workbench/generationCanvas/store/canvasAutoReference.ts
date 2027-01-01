@@ -53,7 +53,7 @@ function calledNodes(nodes: readonly Node[], target: Node): Map<string, Node[]> 
   return byName
 }
 
-function dismissedIds(node: Node): string[] {
+export function dismissedIds(node: Node): string[] {
   const ledger = node.meta?.[CANVAS_AUTO_REFERENCED_META_KEY]
   return Array.isArray(ledger) ? ledger.filter((id): id is string => typeof id === 'string') : []
 }
@@ -184,7 +184,14 @@ const isNamedIn = (text: string, node: Node | undefined) => Boolean(node?.title 
 /** 他亲手把这几张图拿掉了（删头像、删线、叉格子）：字里还写着名字的记下来，不再提。 */
 export function withDismissedReferences(node: Node, nodes: readonly Node[], urls: readonly string[]): Node['meta'] {
   const text = writtenText(node.prompt ?? '')
-  const gone = nodes.filter(candidate => candidate.id !== node.id && urls.includes(resultUrl(candidate.result) ?? '') && isNamedIn(text, candidate)).map(candidate => candidate.id)
+  const designId = node.meta?.storyboardDesignId
+  const gone = nodes.filter(candidate => {
+    if (candidate.id === node.id) return false
+    // 定妆图重出后，镜头上仍可能用着这张参考卡的上一版。
+    const matches = urls.includes(resultUrl(candidate.result) ?? '') || (designId && candidate.meta?.storyboardDesignId === designId
+      && candidate.history?.some(entry => urls.includes(resultUrl(entry) ?? '')))
+    return matches && isNamedIn(text, candidate)
+  }).map(candidate => candidate.id)
   return gone.length ? { ...node.meta, [CANVAS_AUTO_REFERENCED_META_KEY]: [...new Set([...dismissedIds(node), ...gone])] } : node.meta
 }
 

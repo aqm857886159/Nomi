@@ -292,7 +292,7 @@ export const createWorkbenchDocumentSlice = (
   set: Parameters<WorkbenchSliceCreator<WorkbenchDocumentSlice>>[0],
   get: Parameters<WorkbenchSliceCreator<WorkbenchDocumentSlice>>[1],
   _store: Parameters<WorkbenchSliceCreator<WorkbenchDocumentSlice>>[2],
-  projectPlan: (design: StoryboardDesign) => void,
+  projectPlan: (design: StoryboardDesign, before?: StoryboardPlan, derived?: boolean) => void,
   copyPlan: (source: StoryboardDesign) => StoryboardPlan | null,
   readCanvas: () => StoryboardDeletionCanvas,
   refreshAutoReferences: (plan: StoryboardPlan, designId: string) => StoryboardPlan,
@@ -509,7 +509,7 @@ export const createWorkbenchDocumentSlice = (
   },
   editStoryboardPlan: ({ documentId, designId, syncSource = false, changeId, deletion, recordHistory = true }, edit) => {
     let landed: StoryboardDesign | null = null
-    let changed = false
+    let before: StoryboardPlan | undefined
     set((state) => {
       const current = findDesign(state, designId, documentId)
       if (!current) return state
@@ -523,7 +523,7 @@ export const createWorkbenchDocumentSlice = (
       const next = withPlan(state, current, normalizedPlan, syncSource)
       if (!designWritable(next, 'editStoryboardPlan')) return state
       landed = next
-      changed = true
+      before = current.plan
       const entry: StoryboardHistoryEntry = {
         before: current.plan,
         after: next.plan,
@@ -540,7 +540,7 @@ export const createWorkbenchDocumentSlice = (
         persistRevision: state.persistRevision + 1,
       }
     })
-    if (landed && changed) projectPlan(landed)
+    if (landed && before) projectPlan(landed, before, !recordHistory)
     return landed
   },
   setStoryboardPlan: (incoming, documentId, storyboardId, syncSource = false, createNew: false | StoryboardInitiator = false, history) => {
@@ -550,6 +550,7 @@ export const createWorkbenchDocumentSlice = (
     const target = resolveTargetDocumentId(documentId, get)
     if (!target) return null
     let appliedDesign: StoryboardDesign | null = null
+    let before: StoryboardPlan | undefined
     set((state) => {
       const designs = state.storyboardDesignsByDocumentId[target] ?? []
       // A new planner run must not reuse a design the user selected while the
@@ -579,6 +580,7 @@ export const createWorkbenchDocumentSlice = (
         ? withPlan(state, active, releaseModesForFirstPictures(active.plan, storyboardPlan), syncSource)
         : createDesign(target, storyboardPlan, state.workbenchDocuments.find((document) => document.id === target)?.updatedAt ?? Date.now())
       if (!designWritable(nextDesign, 'setStoryboardPlan')) return state
+      before = active?.plan
       appliedDesign = nextDesign
       const nextDesigns = active ? designs.map((design) => (design.id === active.id ? nextDesign : design)) : [...designs, nextDesign]
       const recordHistory = history?.recordHistory !== false
@@ -599,7 +601,7 @@ export const createWorkbenchDocumentSlice = (
         persistRevision: state.persistRevision + 1,
       }
     })
-    if (appliedDesign) projectPlan(appliedDesign)
+    if (appliedDesign) projectPlan(appliedDesign, before)
     return appliedDesign
   },
   undoStoryboardPlan: (documentId, designId) => {

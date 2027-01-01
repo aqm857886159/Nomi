@@ -28,7 +28,6 @@ import {
   type PlanIssue,
 } from '../../generationCanvas/agent/storyboardPlanEdits'
 import { isEmptyStoryboardPlan, stableShotId, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
-import { hasOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
 import { planDefaultAspect } from '../../generationCanvas/agent/storyboardShotScope'
 import StoryboardAnchorZone from './anchorZone/StoryboardAnchorZone'
@@ -64,7 +63,7 @@ import { resolveStoryboardBatchPlanMode } from './exec/storyboardFrameActions'
 import { StoryboardRowPricesProvider } from './StoryboardRowPricesProvider'
 import { recoverNodeResult } from '../../generationCanvas/runner/recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
-import { runStoryboardAction, syncCanvasAutoReferences } from './exec/storyboardActionGuard'
+import { runStoryboardAction } from './exec/storyboardActionGuard'
 import { canvasNodeToAssetRefs } from '../../assets/assetTypes'
 import { AssetPreviewDialog } from '../../assets/AssetPreviewDialog'
 import type { AssetRef } from '../../assets/assetTypes'
@@ -185,24 +184,6 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     () => (void queueKey, plan ? deriveAnchorCardRuntimes({ plan, designId, nodes: canvasNodes, projectId }) : []),
     [plan, designId, canvasNodes, projectId, queueKey],
   )
-
-  // 自动引用（设计卡 §B，owner = `insertAutoMentions`，画布调同一个函数）：参考卡出图 → 提示词里出现它名字的镜头，
-  // 在名字后面补一枚 @、参考框绑上这张图。只在「出图的那几张」变化时跑（含打开方案时补一次），
-  // 用户打字时不跑——打着字突然冒出一枚芯片会抢光标；名字是之后才写进去的，用户自己 @ 一下即可。
-  const readyAnchorSignature = anchorCards
-    .filter((card) => card.node && card.visual && card.referenceUrl && !card.generating)
-    .map((card) => `${card.anchor.id}=${card.referenceUrl}`)
-    .join('|')
-  const enabledKeyframeSignature = plan?.shots.filter(hasOpeningGeneratedFrame).map(stableShotId).join('|')
-  React.useEffect(() => {
-    // 只认出图签名、首帧启用状态与方案身份：方案由写口现取，每次编辑都不重跑；自动补 @ 不占创作者撤销栈。
-    if (!readyAnchorSignature) return
-    let live = true
-    const editWithoutHistory: EditStoryboardPlan = (edit) =>
-      useWorkbenchStore.getState().editStoryboardPlan({ documentId: designDocumentId, designId, recordHistory: false }, edit)?.plan ?? null
-    void syncCanvasAutoReferences(designId, currentTargetRef.current.plan, editWithoutHistory, () => live)
-    return () => { live = false }
-  }, [readyAnchorSignature, enabledKeyframeSignature, designDocumentId, designId])
 
   React.useEffect(() => {
     const onMentionPreview = (event: Event): void => {

@@ -194,11 +194,11 @@ type ShotRowInput = {
   referenceWave?: () => ReturnType<typeof projectReferenceWave>
 }
 
-function requiredInputs(input: ShotRowInput, settled: boolean): Pick<ShotRowExec, 'missingSlots' | 'waitingFor'> {
+function requiredInputs(input: ShotRowInput, settled: boolean, node: GenerationCanvasNode | null): Pick<ShotRowExec, 'missingSlots' | 'waitingFor'> {
   const { mode, plan, shot } = input
   const missingSlots = missingRequiredSlots(mode, shot)
   if (!mode || !missingSlots.length || settled || !plan.anchors.length) return { missingSlots }
-  const wave = input.referenceWave?.() ?? projectReferenceWave({ ...plan, shots: [shot] }, deriveAnchorCardRuntimes(input), new Set(), {})
+  const wave = input.referenceWave?.() ?? projectReferenceWave({ ...plan, shots: [shot] }, deriveAnchorCardRuntimes(input), new Set(), {}, node ? new Map([[shot, node]]) : undefined)
   const waitingFor = wave.firstRequiredCard(shot, mode)
   return waitingFor ? { missingSlots: [], waitingFor } : { missingSlots }
 }
@@ -236,7 +236,7 @@ export function deriveShotRowExec(input: ShotRowInput): ShotRowExec {
   const recoverableNode = isNodeRecoverable(node) ? node : recoverableFrameNode
   const done = Boolean(node && hasUsableResult(node))
 
-  const inputs = requiredInputs(input, done || generating || Boolean(recoverableNode) || hasUsableResult(keyframeNode))
+  const inputs = requiredInputs(input, done || generating || Boolean(recoverableNode) || hasUsableResult(keyframeNode), node)
 
   // 真失败排在可找回之前：两个节点一个 error 一个 recoverable 时，红态才是那一行的真相
   // （error 那一步没出片，重跑它才是唯一出路）。
@@ -385,9 +385,13 @@ export function deriveStoryboardRowRuntimes(input: {
   // 只有缺必填槽时才预演，整张表共用一份，行本身仍持有真实方案。
   let wave: ReturnType<typeof projectReferenceWave> | undefined
   const choice = (option?: ModelOption | null) => option ? { modelKey: option.modelKey ?? option.value, modelVendor: option.vendor } : {}
+  const landed = new Map(plan.shots.flatMap(shot => {
+    const node = findShotNode(nodes, designId, shot)
+    return node ? [[shot, node] as const] : []
+  }))
   const referenceWave = () => wave ??= projectReferenceWave(plan, deriveAnchorCardRuntimes(input), new Set(), {
     image: choice(defaultModels?.image), video: choice(defaultModels?.video),
-  })
+  }, landed)
   return plan.shots.map((shot) => {
     const kind = shot.shotKind === 'image' ? 'image' : 'video'
     const options = kind === 'image' ? imageModelOptions : videoModelOptions

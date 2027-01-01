@@ -23,7 +23,7 @@ import { landedSeconds, resolveFrameParams, resolveKeyframeParams, resolveShotPa
 import { aspectRatioControlsOf, placeAspectRatio, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
-import { upgradePromptReferenceUrls, upgradeShotReferenceUrls } from './storyboardAutoReference'
+import { respectCanvasDismissals, upgradePromptReferenceUrls, upgradeShotReferenceUrls } from './storyboardAutoReference'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
 
 const PRIMITIVE = new Set(['string', 'number', 'boolean'])
@@ -102,8 +102,8 @@ export function projectShotNode(
   onCanvas: readonly GenerationCanvasNode[], mode?: ArchetypeMode | null,
   outboundOptions?: Omit<CompileShotOutboundOptions, 'mode'> & { frameDefault?: PlanModelChoice },
 ): Partial<GenerationCanvasNode> {
-  const shot = upgradeShotReferenceUrls(savedShot, onCanvas)
   const isFramePart = part !== 'shot'
+  const shot = upgradeShotReferenceUrls(isFramePart ? savedShot : respectCanvasDismissals(plan, savedShot, node, onCanvas), onCanvas)
   const framePlan = framePlanForPart(shot, part)
   if (isFramePart && !framePlan) return {}
   const isImageShot = shot.shotKind === 'image'

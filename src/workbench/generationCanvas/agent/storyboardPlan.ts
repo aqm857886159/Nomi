@@ -1,4 +1,4 @@
-import { autoReferenceFromCanvas, upgradeShotReferenceUrls } from '../../creation/storyboard/exec/storyboardAutoReference'
+import { upgradeShotReferenceUrls } from '../../creation/storyboard/exec/storyboardAutoReference'
 import { resolveFrameModel } from '../../creation/storyboard/shotRow/shotRowModel'
 import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import type { ArchetypeMode } from '../../../../electron/shared/modelArchetypes/types'
@@ -6,7 +6,6 @@ import { archetypeForMeta } from '../../../../electron/shared/canvas/edgeAdmissi
 import { plannedModelSurface } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import type { AgentModelEntry } from './availableModels'
 import type { BuiltinCanvasCategoryId, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
-import type { GenerationQueueEntry } from '../runner/generationQueueStore'
 import { storyboardFrameStampId, storyboardShotStampId } from './materializationStamp'
 import { DEFAULT_IMAGE_SECONDS } from '../model/buildClipFromGenerationNode'
 import i18n from '../../../i18n'
@@ -404,9 +403,7 @@ export function prepareStoryboardPlanMaterialization(
   plan: StoryboardPlan,
   options: StoryboardPlanToArgsOptions = {},
   nodesOnCanvas: GenerationCanvasNode[] = [],
-  queueEntries: readonly GenerationQueueEntry[] = [],
 ) {
-  plan = autoReferenceFromCanvas(plan, options.storyboardDesignId ?? '', nodesOnCanvas, queueEntries, { image: defaultModelOf(options, 'image'), video: defaultModelOf(options, 'video') })
   const nodes: PlanCreatedNode[] = []
   const edges: PlanCreatedEdge[] = []
 

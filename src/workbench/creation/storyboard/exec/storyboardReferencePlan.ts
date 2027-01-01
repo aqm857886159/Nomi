@@ -1,3 +1,5 @@
+import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
+import { dismissedIds } from '../../../generationCanvas/store/canvasAutoReference'
 import { insertAutoMentions, mentionUrlsInOrder, removeMention, type AutoMentionCandidate } from '../../../assets/promptMentions'
 import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approvedRequest'
 import { anchorCarriesOwnMaterial } from '../../../../../electron/shared/storyboard/storyboardPromptCompiler'
@@ -10,7 +12,7 @@ import type { PlanModelChoice, PlanReferenceBinding, PlanShot, StoryboardPlan } 
 import { LEGACY_OMITTED_SHOT_KIND } from '../../../../../electron/shared/storyboard/storyboardPlan'
 import { openingGeneratedFramePlan, patchOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { stableShotId } from '../../../../../electron/shared/storyboard/storyboardSubjectIdentity'
-import { missingRequiredSlots, resolveKeyframeModel } from '../shotRow/shotRowModel'
+import { missingRequiredSlots, resolveKeyframeModel, shotModelChoice } from '../shotRow/shotRowModel'
 import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { appendBinding, bindingsOf, boundUrls } from '../shotRow/shotReferenceSlots'
 
@@ -40,7 +42,7 @@ type ReferenceTarget = Pick<PlanShot, 'prompt' | 'modelKey' | 'modelVendor' | 'm
   & Partial<Pick<PlanShot, 'shotKind' | 'frames' | 'endpointChoice'>>
 /** 没选模型的镜头 / 首帧图真会用的那一份，两种各一（异步的主人是 `storyboardModelDefaults`）。 */
 export type StoryboardModelDefaults = Readonly<Partial<Record<'image' | 'video', PlanModelChoice>>>
-export type ReadyAnchorImage = { anchorId: string; name: string; url: string; legacyUrl?: string }
+export type ReadyAnchorImage = { anchorId: string; name: string; url: string; legacyUrl?: string; sourceId?: string; existingOnly?: boolean }
 
 function shotArchetype({ modelKey, modelVendor, variantId }: PlanModelChoice): ModelArchetype | null {
   if (!modelKey) return null
@@ -126,13 +128,14 @@ function readyForTarget(ready: readonly ReadyAnchorImage[], shot: ReferenceTarge
  */
 function autoReferenceTarget<T extends ReferenceTarget>(shot: T, rawReady: readonly ReadyAnchorImage[], knownNames: readonly string[], model: PlanModelChoice): T {
   const ready = readyForTarget(rawReady, shot)
-  if (!ready.length) return shot
+  const incoming = ready.filter(image => !image.existingOnly)
+  if (!incoming.length) return shot
   const archetype = shotArchetype(model)
   if (!archetype) return shot
-  const mode = referenceMode(archetype, shot, ready[0]!)
+  const mode = referenceMode(archetype, shot, incoming[0]!)
   if (!mode) return shot
   const slot = mode.slots.find((candidate) => candidate.kind === 'image_ref')!
-  const candidates: AutoMentionCandidate[] = ready.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
+  const candidates: AutoMentionCandidate[] = incoming.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
   const result = insertAutoMentions(shot.prompt, candidates, shot.autoReferenced ?? [], knownNames)
   let prompt = result.prompt
   let bindings = shot.referenceBindings
@@ -176,12 +179,18 @@ function autoReferenceTarget<T extends ReferenceTarget>(shot: T, rawReady: reado
   }
 }
 
-export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = [], defaults: StoryboardModelDefaults = {}): PlanShot {
-  return autoReferenceTarget(shot, ready, knownNames, modelInUse(shot, defaults))
+export function autoReferenceShot(
+  shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = [],
+  defaults: StoryboardModelDefaults = {}, node?: GenerationCanvasNode,
+): PlanShot {
+  const choice = shotModelChoice(shot, node)
+  const dismissed = node && dismissedIds(node)
+  const offered = dismissed?.length ? ready.filter(image => !image.sourceId || !dismissed.includes(image.sourceId)) : ready
+  return autoReferenceTarget(shot, offered, knownNames, choice.modelKey ? choice : modelInUse(shot, defaults))
 }
 
 /**
- * 整份方案：参考卡出图（或方案打开）时跑一次。`settledShotIds` = 已经出过结果、在跑或可找回的镜（`stableShotId`）——
+ * 整份方案：参考卡出图时跑一次。`settledShotIds` = 已经出过结果、在跑或可找回的镜（`stableShotId`）——
  * 这些镜**整镜不动**（提示词、参考、模式都不改）。没有变化就原样返回同一个方案对象（调用方据此不写盘）。
  */
 export function autoReferencePlan<P extends StoryboardPlan>(
@@ -189,13 +198,14 @@ export function autoReferencePlan<P extends StoryboardPlan>(
   ready: readonly ReadyAnchorImage[],
   settledShotIds: ReadonlySet<string> = new Set(),
   defaults: StoryboardModelDefaults = {},
+  landed?: ReadonlyMap<PlanShot, GenerationCanvasNode>,
 ): P {
   if (!ready.length) return plan
   const knownNames = plan.anchors.map((anchor) => anchor.name)
   let changed = false
   const shots = plan.shots.map((shot) => {
     if (settledShotIds.has(stableShotId(shot))) return shot
-    let next = autoReferenceShot(shot, ready, knownNames, defaults)
+    let next = autoReferenceShot(shot, ready, knownNames, defaults, landed?.get(shot))
     const framePlan = openingGeneratedFramePlan(shot)
     if (framePlan) {
       const resolved = resolveKeyframeModel(shot, defaults.image)
@@ -222,17 +232,17 @@ export function autoReferencePlan<P extends StoryboardPlan>(
 }
 
 /** 只在报价和行状态里预演。真实写回只用已出图的卡，永远不把占位地址写进方案。 */
-export function referenceImages(cards: readonly AnchorCardRuntime[], includePending = false) {
+export function referenceImages(cards: readonly AnchorCardRuntime[], includePending = false, sourceIds?: ReadonlySet<string>) {
   const images: ReadyAnchorImage[] = []
   const pending = new Map<string, string>()
   for (const { anchor, node, visual, generating, referenceUrl, displayUrl } of cards) {
     if (!visual) continue
     const identity = { anchorId: anchor.id, name: anchor.name }
     if (node && referenceUrl && !generating) {
-      images.push({ ...identity, url: referenceUrl, ...(displayUrl && displayUrl !== referenceUrl ? { legacyUrl: displayUrl } : {}) })
+      images.push({ ...identity, sourceId: node.id, existingOnly: includePending || (sourceIds !== undefined && !sourceIds.has(node.id)), url: referenceUrl, ...(displayUrl && displayUrl !== referenceUrl ? { legacyUrl: displayUrl } : {}) })
     } else if (includePending && !referenceUrl && !anchorCarriesOwnMaterial(anchor)) {
       const url = awaitedMediaToken(node?.id ?? anchor.id, 'image')
-      images.push({ ...identity, url })
+      images.push({ ...identity, sourceId: node?.id, url })
       pending.set(anchor.id, url)
     }
   }
@@ -242,9 +252,10 @@ export function referenceImages(cards: readonly AnchorCardRuntime[], includePend
 /** 确认卡和分镜共用：沿用真出图后的自动引用、落槽和上限。单有 anchorIds 并不代表会用这张图。 */
 export function projectReferenceWave(
   current: StoryboardPlan, cards: readonly AnchorCardRuntime[], settled: ReadonlySet<string>, defaults: StoryboardModelDefaults,
+  landed?: ReadonlyMap<PlanShot, GenerationCanvasNode>,
 ) {
   const { images, pending } = referenceImages(cards, true)
-  const plan = autoReferencePlan(current, images, settled, defaults)
+  const plan = autoReferencePlan(current, images, settled, defaults, landed)
   const needs = new Map(plan.shots.map(shot => {
     const refs = placeShotInputs(shot, autoReferencedMode(shot, defaults)).references
     const urls = new Set([...boundUrls(refs), ...boundUrls(openingGeneratedFramePlan(shot)?.referenceBindings)])

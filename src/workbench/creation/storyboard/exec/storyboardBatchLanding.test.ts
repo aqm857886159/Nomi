@@ -11,8 +11,9 @@ import i18n from '../../../../i18n'
 import { getActiveCanvasGestureContext, withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import { deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import { autoReferencedMode } from './storyboardAutoReference'
-import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
-import { applyPlanEdit, type StoryboardPlanEdit } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import type { PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
+import { editShot } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { useWorkbenchStore } from '../../../workbenchStore'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import type { ModelOption } from '../../../../config/models'
 import { PRICED_SHOT, pricedCatalog } from './storyboardLandingTestUtils'
@@ -45,12 +46,22 @@ function runtimeRows(shots: PlanShot[]) {
     nodes: useGenerationCanvasStore.getState().nodes, imageModelOptions: [], videoModelOptions: [] })
 }
 
+const target = { documentId: 'doc', designId: 'design' }
+const currentPlan = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc[0].plan
+function startPlan(source: StoryboardPlan) {
+  const store = useWorkbenchStore.getState()
+  store.hydrateWorkbenchDocuments([{ id: 'doc', version: 1, title: 'Doc', updatedAt: 1, contentJson: { type: 'doc', content: [] } }], 'doc')
+  store.addStoryboardDesign({ initiator: 'agent', documentId: target.documentId, source, identity: { id: target.designId, title: source.title } })
+  return currentPlan()
+}
+
 beforeEach(() => {
   calls.gestures.length = 0
   calls.confirm.mockReset()
   calls.single.mockReset()
   calls.regenerate.mockReset()
   calls.onDefaults.mockReset()
+  useWorkbenchStore.getState().hydrateStoryboardDesigns({})
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
   useSpendConfirmStore.setState({ pending: null, queue: [], requestConfirm: async () => true })
 })
@@ -359,20 +370,22 @@ it('参考卡换成「只靠目录元数据认档案」的模型（自建中转 
   expect((meta.archetype as { id: string }).id).toBe('agnes-image-2.1')
 })
 
-it('A4 phase boundary writes refreshed references, rebases and derives current shot IDs without an editor effect', async () => {
-  let current = { title: 'Phase', anchors: [{ id: 'actor', name: 'Actor', description: 'Actor', kind: 'character' as const, carrier: 'visual' as const }],
-    shots: [1, 2].map(index => ({ index, shotId: `phase-${index}`, shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: 'Actor walks', modelVendor: 'kie', modelKey: 'seedance-2-5', modeId: 't2v' })) }
-  const editPlan = vi.fn((edit: StoryboardPlanEdit) => (current = applyPlanEdit(current, edit) as typeof current))
-  const actionGuard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId), readPlan: async () => current, editPlan })
+it('A4 phase boundary reads landed references and rebases onto the remaining shots', async () => {
+  const initial = startPlan({ title: 'Phase', anchors: [{ id: 'actor', name: 'Actor', description: 'Actor', kind: 'character', carrier: 'visual' }],
+    shots: [1, 2].map(index => ({ index, shotId: `phase-${index}`, shotKind: 'image', durationSec: 2, anchorIds: ['actor'], prompt: 'Actor walks', modelVendor: 'kie', modelKey: 'seedance-2-5', modeId: 't2v' })) })
+  const actionGuard = createStoryboardActionGuard({ plan: initial, designId: 'design', shotIds: initial.shots.map(s => s.shotId!), readPlan: async () => currentPlan() })
+  let beforeResult = 0
   calls.confirm.mockImplementationOnce(async () => {
     const node = useGenerationCanvasStore.getState().nodes.find(n => n.meta?.anchorId === 'actor')!
-    useGenerationCanvasStore.getState().updateNode(node.id, { status: 'success', result: { id: 'anchor-image', type: 'image', url: 'https://fixture.invalid/actor.png', createdAt: 1 } })
-    current = { ...current, shots: current.shots.slice(0, 1) }
+    useWorkbenchStore.getState().editStoryboardPlan(target, plan => ({ ...plan, shots: plan.shots.slice(0, 1) }))
+    beforeResult = useWorkbenchStore.getState().persistRevision
+    useGenerationCanvasStore.getState().addNodeResult(node.id, { id: 'anchor-image', type: 'image', url: 'https://fixture.invalid/actor.png', createdAt: 1 })
     return 'started'
   }).mockResolvedValue('started')
-  await runStoryboardBatch({ initiator: 'user', documentId: 'doc', designId: 'design', plan: current, actionGuard,
-    assertCurrent: actionGuard.assertCurrent, assertAuthorCurrent: actionGuard.assertAuthorCurrent }, runtimeRows(current.shots))
-  expect(editPlan).toHaveBeenCalledOnce()
+  await runStoryboardBatch({ initiator: 'user', ...target, plan: initial, actionGuard,
+    assertCurrent: actionGuard.assertCurrent, assertAuthorCurrent: actionGuard.assertAuthorCurrent }, runtimeRows(initial.shots))
+  const current = currentPlan()
+  expect(useWorkbenchStore.getState().persistRevision).toBe(beforeResult + 1)
   expect(autoReferencedMode(current.shots[0])?.id).toBe('omni')
   expect(current.shots[0].prompt).toContain('@[asset:')
   expect(calls.confirm).toHaveBeenCalledTimes(2)
@@ -398,25 +411,31 @@ it.each(['shot', 'keyframe'] as const)('E4: an actual queued %s is excluded from
 })
 
 it.each(['selected-spend', 'prompt-only', 'unselected-spend', 'late-spend'] as const)('A11: second phase uses the current selected rows and only skips confirmation for unchanged spend (%s)', async change => {
-  let current = { title: 'Price', anchors: [{ id: 'actor', name: 'Actor', kind: 'character' as const, carrier: 'visual' as const, description: 'Actor' }],
-    shots: [1, 2, 3].map(index => ({ index, shotId: `price-${index}`, shotKind: 'image' as const, durationSec: 2, anchorIds: ['actor'], prompt: 'Actor walks', ...PRICED_SHOT })) }
+  const current = startPlan({ title: 'Price', anchors: [{ id: 'actor', name: 'Actor', kind: 'character', carrier: 'visual', description: 'Actor' }],
+    shots: [1, 2, 3].map(index => ({ index, shotId: `price-${index}`, shotKind: 'image', durationSec: 2, anchorIds: ['actor'], prompt: 'Actor walks', ...PRICED_SHOT })) })
   useSpendConfirmStore.setState({ requestConfirm: async request => {
     const third = request.planRows?.find(row => row.id === 'shot:price-3')
     if (third) request.onPlanToggle?.(third, false)
     return true
   } })
   calls.catalog = pricedCatalog()
-  let phaseStarted = false, phaseReads = 0
-  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId), readPlan: async () => {
-    if (change === 'late-spend' && phaseStarted && ++phaseReads === 2) current = { ...current, shots: current.shots.map(s => s.shotId === 'price-2' ? { ...s, params: { resolution: '4K' } } : s) }
-    return current
-  }, editPlan: edit => (current = applyPlanEdit(current, edit) as typeof current) })
+  const applyChange = () => useWorkbenchStore.getState().editStoryboardPlan(target, plan =>
+    editShot(plan, change === 'unselected-spend' ? 'price-3' : 'price-2', () =>
+      change === 'prompt-only' ? { prompt: 'Actor reads' } : { params: { resolution: '4K' } }))
+  let lateEdit = false
+  const guard = createStoryboardActionGuard({ plan: current, designId: 'design', shotIds: current.shots.map(s => s.shotId!), readPlan: async () => {
+    if (lateEdit) {
+      lateEdit = false
+      expect(currentPlan().shots[1].referenceBindings?.image_ref).toHaveLength(1)
+      applyChange()
+    }
+    return currentPlan()
+  } })
   calls.confirm.mockImplementationOnce(async () => {
     const anchor = useGenerationCanvasStore.getState().nodes.find(n => n.meta?.anchorId === 'actor')!
-    useGenerationCanvasStore.getState().updateNode(anchor.id, { status: 'success', result: { id: 'asset', type: 'image', url: 'https://fixture.invalid/actor.png', createdAt: 1 } })
-    phaseStarted = true
-    if (change !== 'late-spend') current = { ...current, shots: current.shots.map(s => s.shotId === (change === 'unselected-spend' ? 'price-3' : 'price-2')
-      ? change === 'prompt-only' ? { ...s, prompt: 'Actor reads' } : { ...s, params: { resolution: '4K' } } : s) }
+    if (change !== 'late-spend') applyChange()
+    useGenerationCanvasStore.getState().addNodeResult(anchor.id, { id: 'asset', type: 'image', url: 'https://fixture.invalid/actor.png', createdAt: 1 })
+    lateEdit = change === 'late-spend'
     return 'started'
   }).mockResolvedValue('declined')
   const context = { initiator: 'user' as const, documentId: 'doc', designId: 'design', plan: current, actionGuard: guard, assertCurrent: guard.assertCurrent, assertAuthorCurrent: guard.assertAuthorCurrent }

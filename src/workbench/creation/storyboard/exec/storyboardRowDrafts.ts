@@ -1,5 +1,5 @@
 import { deriveStoryboardRowRuntimes, type AnchorCardRuntime, type StoryboardRowRuntime } from './storyboardRowStatus'
-import { autoReferenceFromCanvas, referenceWaveFromCanvas, autoReferencedMode, upgradeShotReferenceUrls, type StoryboardModelDefaults } from './storyboardAutoReference'
+import { referenceWaveFromCanvas, storyboardModelDefaults, upgradeShotReferenceUrls } from './storyboardAutoReference'
 import { projectAnchorNode, projectFrameForGeneration, projectShotNode } from './storyboardProjection'
 import { findAnchorNode, findShotFrameNode, findShotKeyframeNode, findShotNode, storedAnchorImage } from './storyboardNodeBinding'
 import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFrame, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
@@ -24,11 +24,7 @@ import {
   type StoryboardPlan,
   type StoryboardPlanToArgsOptions,
 } from '../../../generationCanvas/agent/storyboardPlan'
-import {
-  listAvailableModelsForAgent,
-  resolveStoryboardImageDefault,
-  resolveStoryboardVideoDefault,
-} from '../../../generationCanvas/agent/availableModels'
+import { listAvailableModelsForAgent } from '../../../generationCanvas/agent/availableModels'
 import { validateReferenceEdge } from '../../../generationCanvas/agent/referenceEdgeCapability'
 import { buildModelEntryIndex, plannedNodeMetaOf } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 import { completeNodeModelRecord, preloadNodeModelRecords } from '../../../generationCanvas/nodes/nodeModelRecord'
@@ -69,15 +65,6 @@ export type RowDraft = Readonly<{ node: GenerationCanvasNode; graph: ComposerGra
 
 export function anchorNodeFor(ctx: StoryboardRowDraftContext, nodes: GenerationCanvasNode[], anchor: PlanAnchor) {
   return findAnchorNode(nodes, ctx.designId, anchor)
-}
-
-/**
- * 没选模型的镜头和首帧图真会用哪个。报价、带参考、落画布、真发都只问这里；和整方案落画布同一套解析
- * （图片偏好 GPT Image 2、视频偏好 Seedance；解析失败 = 空，不阻断）。
- */
-export async function storyboardModelDefaults() {
-  const [image, video] = await Promise.all([resolveStoryboardImageDefault(), resolveStoryboardVideoDefault()])
-  return { image, video } satisfies StoryboardModelDefaults
 }
 
 /** 默认模型 + 这份方案的身份标记。 */
@@ -210,17 +197,6 @@ export async function shotRowArgs(ctx: StoryboardRowDraftContext, shot: PlanShot
   const keyframeEnabled = hasKeyframe(shot)
   const defaults = await storyboardModelDefaults()
   const options = landingOptions(ctx, defaults)
-  if (keyframeEnabled) {
-    const normalized = autoReferenceFromCanvas(
-      { ...ctx.plan, shots: [shot] },
-      ctx.designId,
-      canvasState().nodes,
-      useGenerationQueueStore.getState().entries,
-      defaults,
-    ).shots[0]
-    if (normalized !== shot) mode = autoReferencedMode(normalized, defaults) ?? mode
-    shot = normalized
-  }
   shot = upgradeShotReferenceUrls(shot, canvasState().nodes)
   const ignoredAnchors = ignoredShotAnchors(ctx.plan, shot, mode)
   const includedFrameIds = includedGeneratedFrameIds(shot, mode)

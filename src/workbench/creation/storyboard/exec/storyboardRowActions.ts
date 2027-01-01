@@ -5,8 +5,7 @@ import { groupGenerateRows } from '../../../generationCanvas/components/groupGen
 import type { StoryboardActionGuard } from './storyboardActionGuard'
 import { requireLandedFrameId } from './storyboardNodeBinding'
 import { syncAnchorNodeWithCard, syncShotNodeWithRow, writeBackToNode } from './storyboardNodeWriteBack'
-import { autoReferenceFromCanvas, autoReferencedMode } from './storyboardAutoReference'
-import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
+import { autoReferencedMode, storyboardModelDefaults } from './storyboardAutoReference'
 import { withCanvasGestureContext, type CanvasGestureContext } from '../../../generationCanvas/events/canvasGestureContext'
 import { pushUndoSnapshot, getUndoJournalGeneration } from '../../../generationCanvas/events/canvasPatchHistory'
 import { projectFrameForGeneration } from './storyboardProjection'
@@ -45,7 +44,6 @@ import {
   shownNow,
   storyboardBatchDrafts,
   storyboardBatchPrice,
-  storyboardModelDefaults,
   type PreparedShotRow,
   type RowDraft,
 } from './storyboardRowDrafts'
@@ -526,15 +524,7 @@ async function runConfirmedShots(
   onConsented?: (runIds: string[]) => void,
 ): Promise<GenerationRunOutcome> {
   const firstFramesOnly = landing?.firstFramesOnly === true
-  ctx.plan = ctx.actionGuard
-    ? await ctx.actionGuard.refreshReferences()
-    : autoReferenceFromCanvas(
-      ctx.plan,
-      ctx.designId,
-      canvasState().nodes,
-      useGenerationQueueStore.getState().entries,
-      await storyboardModelDefaults(),
-    )
+  if (ctx.actionGuard) ctx.plan = await ctx.actionGuard.refreshReferences()
   const currentRows = await currentShotRows(ctx, confirmed.rows.map(row => row.shot))
   const stillOwned = (row: StoryboardRowRuntime) =>
     ctx.targetCurrent?.(stableShotId(row.shot)) !== false &&

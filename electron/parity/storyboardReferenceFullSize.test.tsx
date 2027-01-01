@@ -48,7 +48,7 @@ import { encodeMention, mentionUrlsInOrder } from "../../src/workbench/assets/pr
 import type { MentionSuggestionItem } from "../../src/workbench/assets/AssetMentionSuggestionList";
 import { resetClientIdRegistry } from "../../src/workbench/generationCanvas/agent/clientIdRegistry";
 import { shotFrameClientId, type PlanAnchor, type PlanShot, type StoryboardPlan } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
-import { applyPlanEdit } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
+import type { StoryboardPlanEdit } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import type { GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { resetGenerationModelDefaultsForTest } from "../../src/workbench/generationCanvas/model/generationModelDefaults";
 import { buildCatalogTaskRequest } from "../../src/workbench/generationCanvas/runner/catalogTaskActions";
@@ -63,6 +63,7 @@ import { materializeShotRow, runStoryboardBatch, type RowActionContext } from ".
 import { storyboardBatchDrafts } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { useShotMentionSource } from "../../src/workbench/creation/storyboard/shotRow/useShotMentionSource";
+import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
 const VENDOR = "apimart";
 const DESIGN = "design-ref-full";
@@ -98,6 +99,7 @@ const canvas = () => useGenerationCanvasStore.getState();
 
 function clearCanvas() {
   resetClientIdRegistry();
+  useWorkbenchStore.getState().hydrateStoryboardDesigns({});
   canvas().restoreSnapshot({ nodes: [], edges: [], groups: [] });
 }
 
@@ -220,12 +222,12 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
 
   it("② 参考卡出完，首帧、视频两批都不再问，改了清晰度的还问", async () => {
     const basePlan: StoryboardPlan = { title: "雨伞铺", anchors: [UMBRELLA_ANCHOR], shots: [makeVideoShot()] };
+    const store = useWorkbenchStore.getState();
+    store.hydrateWorkbenchDocuments([{ id: "doc", version: 1, title: basePlan.title, updatedAt: 1, contentJson: { type: "doc", content: [] } }], "doc");
+    const current = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc[0].plan;
 
-    const runWave = async (
-      plan: StoryboardPlan,
-      options: { firstFramesOnly?: boolean; onFirstWaveDone?: (current: StoryboardPlan) => StoryboardPlan } = {},
-    ) => {
-      let current = plan;
+    const runWave = async (options: { firstFramesOnly?: boolean; onFirstWaveDone?: StoryboardPlanEdit } = {}) => {
+      const base: RowActionContext = { documentId: "doc", designId: DESIGN, plan: current(), initiator: "user" };
       const asked: boolean[] = [];
       const sentRequests: Array<ReturnType<typeof requestOf>> = [];
       useSpendConfirmStore.setState({ requestConfirm: async () => true });
@@ -246,37 +248,33 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
             },
           });
         }
-        if (asked.length === 1 && options.onFirstWaveDone) current = options.onFirstWaveDone(current);
+        if (asked.length === 1 && options.onFirstWaveDone) expect(store.editStoryboardPlan(base, options.onFirstWaveDone)).not.toBeNull();
         return "started";
       });
-      const base: RowActionContext = { documentId: "doc", designId: DESIGN, plan: current, initiator: "user" };
       const actionGuard = createStoryboardActionGuard({
-        plan: current,
+        plan: base.plan,
         designId: DESIGN,
-        shotIds: current.shots.map((shot) => shot.shotId!),
-        readPlan: async () => current,
-        editPlan: (edit) => {
-          current = applyPlanEdit(current, edit);
-          projectStoryboardDesign({ id: DESIGN, plan: current }, canvas());
-          return current;
-        },
+        shotIds: base.plan.shots.map((shot) => shot.shotId!),
+        readPlan: async () => current(),
       });
       await runStoryboardBatch(
         { ...base, actionGuard },
-        await rowsOf(current),
+        await rowsOf(base.plan),
         options.firstFramesOnly ? { firstFramesOnly: true } : undefined,
       );
-      return { asked, sentRequests, plan: current };
+      return { asked, sentRequests };
     };
 
     // 1) 首帧批：参考卡出完（带小图）→ 首帧波不重问，且发的是原图
-    const firstFrames = await runWave(basePlan, { firstFramesOnly: true });
+    const addPlan = () => store.addStoryboardDesign({ initiator: "agent", documentId: "doc", source: basePlan, identity: { id: DESIGN, title: basePlan.title } });
+    addPlan();
+    const firstFrames = await runWave({ firstFramesOnly: true });
     expect(firstFrames.asked).toEqual([false, false]);
     const anchorResultUrl = canvas().nodes.find((node) => node.meta?.anchorId === UMBRELLA_ANCHOR.id)!.result!.url!;
     expect(firstFrames.sentRequests[1]!.request.extras?.referenceImages).toEqual([anchorResultUrl]);
 
     // 2) 视频批：首帧已出、参考卡已绑，落地触发模式切换写入 modeSwitchNotice → 仍不重问，且 extras 不含 modeSwitchNotice
-    const videos = await runWave(firstFrames.plan);
+    const videos = await runWave();
     const landedVideo = canvas().nodes.find((node) => node.kind === "video")!;
     expect(landedVideo.meta?.modeSwitchNotice).toEqual({ modeId: "omni", count: 2 });
     expect(videos.asked).toEqual([false]);
@@ -285,7 +283,8 @@ describe("参考卡原图绑定、免二次确认与老项目原图升级", () =
 
     // 3) 参考卡出图期间改了这一镜清晰度（480p → 720p）→ 仍要再问一次
     clearCanvas();
-    const changed = await runWave(basePlan, {
+    addPlan();
+    const changed = await runWave({
       onFirstWaveDone: (current) => ({
         ...current,
         shots: current.shots.map((shot) => ({ ...shot, params: { ...shot.params, resolution: "720p" } })),

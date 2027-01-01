@@ -19,7 +19,6 @@ import { captureApprovedGenerationInputs } from './runProjectDelivery'
 import { generationEditEffects } from './generationEditEffects'
 import { createStoryboardActionGuard } from '../../creation/storyboard/exec/storyboardActionGuard'
 import type { StoryboardPlan } from '../agent/storyboardPlan'
-import { applyPlanEdit } from '../agent/storyboardPlanEdits'
 import { storyboardRows } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
 import { SAVED_STORYBOARD_ROWS, summarizeDraftedShotsForModel } from '../../../../electron/shared/agentLane/draftCanvasLanding'
 import { runGenerationNodesByPlan } from './generationRunWaves'
@@ -231,7 +230,7 @@ describe('生成队列外化', () => {
     }
     let current = original
     const shotIds = bindings.map(b => b.shotId)
-    const guard = createStoryboardActionGuard({ plan: original, designId: 'design', shotIds, readPlan: async () => current, editPlan: edit => (current = applyPlanEdit(current, edit)) })
+    const guard = createStoryboardActionGuard({ plan: original, designId: 'design', shotIds, readPlan: async () => current })
     const sent: string[] = []
     let receipt = ''
     const result = await runGenerationNodesByPlan(planOf(ids.map(id => [id])), {

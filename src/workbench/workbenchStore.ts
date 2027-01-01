@@ -25,7 +25,7 @@ import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
 import type { ProjectAgentDraftRecoveryState } from './ai/projectAgentDraftRecovery'
 import { createWorkbenchDocumentSlice, type WorkbenchDocumentSlice } from './workbenchDocumentSlice'
 import { copyStoryboardPlan } from './creation/storyboard/exec/storyboardNodeBinding'
-import { autoReferenceFromCanvas } from './creation/storyboard/exec/storyboardAutoReference'
+import { attachOpeningFrameImages, autoReferenceFromCanvas } from './creation/storyboard/exec/storyboardAutoReference'
 import { useGenerationQueueStore } from './generationCanvas/runner/generationQueueStore'
 import {
   cloneBuiltinCategories,
@@ -264,10 +264,14 @@ function openTimeline(saved: unknown) {
 }
 
 export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector((set, get, store) => ({
-  ...createWorkbenchDocumentSlice(set, get, store, design => applyStoryboardPlanProjection(
-    () => get().storyboardDesignsByDocumentId[design.documentId]?.find(current => current.id === design.id),
-    useGenerationCanvasStore.getState,
-  ), design => copyStoryboardPlan(design, useGenerationCanvasStore.getState()), () => useGenerationCanvasStore.getState(),
+  ...createWorkbenchDocumentSlice(set, get, store, (design, before, derived) => {
+    applyStoryboardPlanProjection(
+      () => get().storyboardDesignsByDocumentId[design.documentId]?.find(current => current.id === design.id),
+      useGenerationCanvasStore.getState,
+      derived ? before : undefined,
+    )
+    if (before && !derived) attachOpeningFrameImages(design, before, get, useGenerationCanvasStore.getState)
+  }, design => copyStoryboardPlan(design, useGenerationCanvasStore.getState()), () => useGenerationCanvasStore.getState(),
   (plan, designId) => autoReferenceFromCanvas(plan, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)),
   persistRevision: 0,
   workspaceMode: 'generation',
