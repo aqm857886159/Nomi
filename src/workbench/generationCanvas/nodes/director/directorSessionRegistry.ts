@@ -1,8 +1,10 @@
 import { produce } from 'immer'
+import { flushEmbeddedEditors } from '../../agent/embeddedEditorFlush'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import type { CanvasMutationOptions } from '../../store/canvasGuards'
 import { DIRECTOR_PROJECT_META_KEY } from './model/directorNodeMeta'
 import { normalizeDirectorProject } from './model/directorProject'
-import { prependDirectorOutput, type DirectorNewOutput } from './model/storeOutputActions'
+import { withDirectorOutput, type DirectorNewOutput } from './model/storeOutputActions'
 import type { DirectorProject } from './model/directorTypes'
 import type { DirectorStore } from './model/directorStore'
 import type { DirectorShotFocus } from './model/directorShotFocus'
@@ -11,7 +13,7 @@ type Session = {
   store: DirectorStore
   defaultSceneName: string
   /** Persist the same export that the mounted editor now owns. */
-  onExternalProjectChange?: (project: DirectorProject) => void
+  onExternalProjectChange?: (project: DirectorProject, options?: CanvasMutationOptions) => void
   /** 3D-BOX: which planned shots the user has selected right now (Agent send reads it; the composer tag subscribes). */
   shotFocus?: () => DirectorShotFocus | null
   /** Clear that selection (the tag's ×): the editor's selection is the one owner, so the tag never keeps its own copy. */
@@ -38,12 +40,12 @@ export function registerDirectorSession(nodeId: string | undefined, session: Ses
 const nodeById = (nodeId: string) => useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
 
 /** 值为 undefined 的键 = 删掉。总是接着节点最新的 meta 写。 */
-function patchNodeMeta(nodeId: string, patch: Record<string, unknown>): void {
+function patchNodeMeta(nodeId: string, patch: Record<string, unknown>, options?: CanvasMutationOptions): void {
   const node = nodeById(nodeId)
   if (!node || Object.keys(patch).length === 0) return
   const meta: Record<string, unknown> = { ...(node.meta ?? {}), ...patch }
   for (const [key, value] of Object.entries(patch)) if (value === undefined) delete meta[key]
-  useGenerationCanvasStore.getState().updateNode(nodeId, { meta })
+  useGenerationCanvasStore.getState().updateNode(nodeId, { meta }, options)
 }
 
 /**
@@ -69,17 +71,22 @@ export function replaceDirectorProject(nodeId: string, project: DirectorProject,
   patchNodeMeta(nodeId, metaPatch)
 }
 
-/** 后台出完一件图或片：只把这一件加进清单（编辑器开着就是一步普通编辑，手改和撤销历史都在）。 */
+/** 系统写节点：不是他做的事，画布那本撤销账也不记（记了，他按一次撤销退掉的是一张他没做过的图）。 */
+const BACKGROUND_WRITE: CanvasMutationOptions = { history: false, origin: 'runtime' }
+
+/** 后台出完一件图或片：只把这一件加进清单。编辑器开着时手改和撤销历史原样留着，导演台和画布两边都不占撤销步。 */
 export function addDirectorOutput(nodeId: string, output: DirectorNewOutput, metaPatch: Record<string, unknown> = {}): void {
   const session = sessions.get(nodeId)
   if (!session) {
-    const project = produce(readDirectorProject(nodeId), (draft) => prependDirectorOutput(draft, output))
-    patchNodeMeta(nodeId, { ...metaPatch, [DIRECTOR_PROJECT_META_KEY]: project })
+    const project = produce(readDirectorProject(nodeId), withDirectorOutput(output))
+    patchNodeMeta(nodeId, { ...metaPatch, [DIRECTOR_PROJECT_META_KEY]: project }, BACKGROUND_WRITE)
     return
   }
-  session.store.getState().addOutput(output)
-  session.onExternalProjectChange?.(session.store.getState().exportProject())
-  patchNodeMeta(nodeId, metaPatch)
+  // 他还没落盘的手改先按他自己的保存写进节点，下面那一笔才只带后台这一件。
+  flushEmbeddedEditors()
+  session.store.getState().addBackgroundOutput(output)
+  session.onExternalProjectChange?.(session.store.getState().exportProject(), BACKGROUND_WRITE)
+  patchNodeMeta(nodeId, metaPatch, BACKGROUND_WRITE)
 }
 
 export function hasDirectorSession(nodeId: string): boolean {
