@@ -100,7 +100,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
               <WorkbenchButton size="sm" variant="default" disabled={running} onClick={() => { void addColumn() }}>{t('shotTable.node.addCustomColumn')}</WorkbenchButton>
               {/* 主按钮靠右：只有主操作许用撑开的空隙（V4Row 同一条规矩），附属信息不贴行尾。 */}
               <span aria-hidden className="flex-1" />
-              <span className="ml-auto flex max-w-full items-center gap-2">
+              <span className="flex max-w-full flex-wrap items-center gap-2">
                 {/* 本地离线转写挂了时的出口：用户点的一下才走云端，代码不许失败时自己切（那样会在不知情时花钱）。 */}
                 {table.source.failureKind === 'local-speech' && !running && !vision.noModel
                   && <WorkbenchButton size="sm" variant="default" data-testid="shot-table-retry-cloud" disabled={!sourceAvailable || cloudBlocked} title={cloudBlocked ? blockedReason : undefined} onClick={() => run('cloud')}>{t('shotTable.retryWithCloud')}</WorkbenchButton>}
@@ -167,7 +167,7 @@ function StartButton({ nodeId, resumeTable: table, disabled, title, onStart, has
   )
   if (!action?.warning) return button
   return (
-    <span className="flex max-w-full flex-wrap items-center justify-end gap-2">
+    <span className="flex max-w-full flex-wrap items-center gap-2">
       <span role="status" id={warningId} className="max-w-[18rem] text-body-sm text-nomi-danger-ink">{action.warning}</span>
       {button}
     </span>
