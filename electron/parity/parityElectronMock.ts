@@ -41,14 +41,20 @@ export function electronStub(root: string): Record<string, unknown> {
   };
 }
 
-/** 矩阵代表完成接入的目录。只允许查账号，绝不启动本机进程。 */
-export function dreaminaCliStub() {
+/** 回放合成账号。套件可为明确列出的创建命令回放失败回执。 */
+export function dreaminaCliStub(blockedCreates: readonly string[] = []) {
   return {
     isDreaminaInstalled: () => true,
     resolveDreaminaBin: () => "/synthetic/dreamina",
     runDreaminaCli: async (args: readonly string[]) => {
-      if (args[0] !== "user_credit") throw new Error("Unexpected Dreamina CLI operation in offline tests");
-      return { code: 0, stdout: JSON.stringify({ user_id: 7, total_credit: 80 }), stderr: "" };
+      const [operation] = args;
+      if (operation === "user_credit" && args.length === 1) {
+        return { code: 0, stdout: JSON.stringify({ user_id: 7, total_credit: 80 }), stderr: "" };
+      }
+      if (operation && blockedCreates.includes(operation)) {
+        return { code: 1, stdout: "", stderr: "Offline fixture blocked local generation" };
+      }
+      throw new Error("Unexpected Dreamina CLI operation in offline tests");
     },
   };
 }
