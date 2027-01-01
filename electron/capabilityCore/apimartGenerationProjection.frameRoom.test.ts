@@ -18,3 +18,16 @@ describe("首尾帧方式收到首帧加一张普通参考图", () => {
     )).toThrow(/首尾帧.*首帧.*尾帧.*第 2 个放不下.*（omni）.*reference/);
   });
 });
+
+it("requires a resolved URL for the approved asset instead of counting an explicit parameter", () => {
+  const reference = { assetId: "asset-1", contentHash: "a".repeat(64), version: 1, kind: "image" as const, role: "reference" as const };
+  const omni = archetype.modes.find(mode => mode.id === "omni")!;
+  expect(() => placeRunReferences(
+    {
+      moduleId: "generation.single-shot", providerId: "apimart", modelId: "doubao-seedance-2.5",
+      mode: "image_to_video", modeId: "omni", prompt: "p", contractHash: "fixture-contract", idempotencyKey: "fixture-submit",
+      parameters: { image_urls: ["https://cdn.example/unbound-preview.png"] }, references: [reference],
+    },
+    { image_urls: "{{request.params.image_urls}}" }, omni, null, providerReferenceValueValidator(), archetype,
+  )).toThrow("Approved reference URL is unavailable");
+});

@@ -1,7 +1,16 @@
-// 只读快照里已有的产物与历史，画布和外部写入按同一个 URL 判定是否为同一份参考。
+// 画布参考只读产物与历史，素材编号把原件和派生预览关联在一起。
 import { isLocalizableAssetValue } from '../../catalog/assetValueScheme'
+import { encodeMention, hasMentions, parsePromptSegments } from '../storyboard/promptMentions'
 
-type ReferenceResult = { id?: string; type?: string; url?: unknown; providerUrl?: unknown; thumbnailUrl?: unknown }
+type ReferenceResult = {
+  id?: string
+  type?: string
+  assetId?: string
+  assetRefId?: string
+  url?: unknown
+  providerUrl?: unknown
+  thumbnailUrl?: unknown
+}
 export type ResultSource = { result?: ReferenceResult | null; history?: readonly ReferenceResult[] }
 
 /**
@@ -50,4 +59,107 @@ export function findNodeResultUrl(nodesById: ReadonlyMap<string, ResultSource>, 
     return resultUrl(result)
   }
   return resultUrl(node.result) || resultUrl(history?.[0])
+}
+
+declare const referenceAssetId: unique symbol
+export type ReferenceAssetId = string & { readonly [referenceAssetId]: true }
+
+type AssetNode = ResultSource & { id: string }
+export type ReferenceAssetIndex = Readonly<{
+  identify: (address: string) => ReferenceAssetId | undefined
+  original: (id: ReferenceAssetId) => string | undefined
+  isPreview: (address: string) => boolean
+}>
+
+const referenceAssetsByGraph = new WeakMap<readonly AssetNode[], ReferenceAssetIndex>()
+
+export const storedReferenceAssetId = (assetId: string): ReferenceAssetId => ('asset:' + assetId) as ReferenceAssetId
+
+function resultAssetId(nodeId: string, result: ReferenceResult): ReferenceAssetId | undefined {
+  if (result.assetId) return storedReferenceAssetId(result.assetId)
+  if (result.assetRefId) return ('asset-ref:' + result.assetRefId) as ReferenceAssetId
+  if (result.id) return ('result:' + JSON.stringify([nodeId, result.id])) as ReferenceAssetId
+}
+
+export function nodeReferenceAssetId(node: AssetNode): ReferenceAssetId | undefined {
+  const result = resultUrl(node.result) ? node.result : node.history?.[0]
+  return result ? resultAssetId(node.id, result) : undefined
+}
+
+/** Existing asset IDs own original addresses. Result IDs cover older canvas records. */
+export function canvasReferenceAssets(nodes: readonly AssetNode[]): ReferenceAssetIndex {
+  const cached = referenceAssetsByGraph.get(nodes)
+  if (cached) return cached
+  const idsByAddress = new Map<string, ReferenceAssetId | null>()
+  const originalById = new Map<ReferenceAssetId, string>()
+  const previews = new Set<string>()
+  const knownOriginals = new Set<string>()
+
+  const addAlias = (address: string, id: ReferenceAssetId) => {
+    if (!address) return
+    const previous = idsByAddress.get(address)
+    idsByAddress.set(address, previous === undefined || previous === id ? id : null)
+  }
+
+  for (const node of nodes) {
+    for (const result of [node.result, ...(node.history ?? [])]) {
+      if (!result) continue
+      const source = asUrl(result.url)
+      const provider = asUrl(result.providerUrl)
+      const preview = asUrl(result.thumbnailUrl)
+      const original = [source, provider].find(address => address && !isCanvasPreviewAddress(address))
+      const id = resultAssetId(node.id, result)
+
+      if (preview && preview !== original) previews.add(preview)
+      if (original) knownOriginals.add(original)
+      if (!id) continue
+      const prior = originalById.get(id)
+      if (original && (!prior || (original.startsWith('nomi-local:') && !prior.startsWith('nomi-local:')))) {
+        originalById.set(id, original)
+      }
+      addAlias(source, id)
+      addAlias(provider, id)
+      // A poster can't acquire the identity of a video or an audio asset.
+      if (result.type !== 'video' && result.type !== 'audio') addAlias(preview, id)
+    }
+  }
+
+  const index: ReferenceAssetIndex = {
+    identify: address => idsByAddress.get(address.trim()) ?? undefined,
+    original: id => originalById.get(id),
+    isPreview: address => {
+      const url = address.trim()
+      return isCanvasPreviewAddress(url) || (previews.has(url) && !knownOriginals.has(url))
+    },
+  }
+  referenceAssetsByGraph.set(nodes, index)
+  return index
+}
+
+function isCanvasPreviewAddress(url: string): boolean {
+  if (!url.startsWith('nomi-local:')) return false
+  // Older projects also kept their derived files in a .preview directory.
+  return /(?:\/\.preview\/|[^/]+\.preview\.[^/]+$)/i.test(url)
+}
+
+/** A read projection can keep displaying an orphan preview. */
+export function originalReferenceAddress(assets: ReferenceAssetIndex, address: string): string {
+  const id = assets.identify(address)
+  return (id && assets.original(id)) ?? address
+}
+
+export function mapReferenceMentions(prompt: string, addressOf: (address: string) => string): string {
+  if (!hasMentions(prompt)) return prompt
+  let changed = false
+  const resolved = parsePromptSegments(prompt).map(segment => {
+    if (segment.type !== 'mention') return segment.value
+    const address = addressOf(segment.url)
+    changed ||= address !== segment.url
+    return encodeMention(address)
+  }).join('')
+  return changed ? resolved : prompt
+}
+
+export function resolveReferenceMentions(prompt: string, assets: ReferenceAssetIndex): string {
+  return mapReferenceMentions(prompt, address => originalReferenceAddress(assets, address))
 }

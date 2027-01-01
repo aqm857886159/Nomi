@@ -2259,6 +2259,7 @@ export const zhGenerationCommon = {
   },
   // 生成 / 导入 / 采纳路径上抛给创作者看的失败原因（逐字沿用原中文；英文界面走对应英文）。
   runner: {
+    referenceOriginalMissing: '找不到参考素材的原件。请重新导入原件，或重新生成来源卡后再试。',
     sampleModelUnknown: '这条样片的模型认不出来了，出不了高清。',
     vendorRequired: '请先在模型管理里选择一个可用模型',
     modelRequired: '请先选择模型',
@@ -4489,6 +4490,7 @@ export const enGenerationCommon = {
     webMediaDownloadFailed: 'Web media download failed: the site may block cross-origin requests or hotlinking. Download it locally first, then copy or drag it into the canvas.',
   },
   runner: {
+    referenceOriginalMissing: 'The original for a reference is missing. Re-import the original or regenerate the source card, then try again.',
     sampleModelUnknown: 'Nomi can’t identify the model used for this draft, so it can’t generate an HD version.',
     vendorRequired: 'Choose an available model in Settings › Models first.',
     modelRequired: 'Choose a model first.',

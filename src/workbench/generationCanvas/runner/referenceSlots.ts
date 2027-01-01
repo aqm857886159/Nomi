@@ -19,6 +19,7 @@ import { referenceAssetKindForNode, validateReferenceEdge, } from '../agent/refe
 import { DECLARED_ONLY_LAYOUT, genericReferenceLayout, nodeReferenceArm, type ReferenceLayout } from './nodeReferenceLayout'
 import { sortEdgesByOrder } from '../model/graphOps'
 import { asUrl, findNodeResultUrl } from './referenceUrl'
+import { canvasReferenceAssets, nodeReferenceAssetId } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { ARRAY_REFERENCE_SLOT_FIELD_PREFIX } from '../agent/reconcile'
 import { validateEdgeKinds } from '../../../../electron/shared/canvas/edgeAdmission'
 import { isDerivedOutputPair } from '../model/derivedOutput'
@@ -72,7 +73,9 @@ export function resolveReferencePlacement(
 ): ReferenceArrangement {
   // 参考行按这次真发的摆法摆（显示的 = 发的）。模型自己放不下的那几张落不进格子，留在 unused（淡显「不会发」）。
   const mode = options.layout ?? referenceLayoutOf(target, { nodes, edges })
-  return arrangeReferences((target.meta || {}) as Record<string, unknown>, mode, referenceConnections(target, nodes, edges), options)
+  return arrangeReferences((target.meta || {}) as Record<string, unknown>, mode, referenceConnections(target, nodes, edges), {
+    ...options, assets: canvasReferenceAssets(nodes),
+  })
 }
 
 /**
@@ -90,7 +93,9 @@ export function referenceConnections(
     const source = nodesById.get(edge.source)
     const asset = source && referenceAssetKindForNode(source)
     if (!source || !asset || !isAdmittedEdge(source, target, edge)) return []
+    const assetId = nodeReferenceAssetId(source)
     return [{
+      ...(assetId ? { assetId } : {}),
       ...(edge.mode ? { edgeMode: edge.mode } : {}),
       asset,
       url: findNodeResultUrl(nodesById, edge.source),

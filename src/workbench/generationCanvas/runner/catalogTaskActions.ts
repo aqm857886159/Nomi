@@ -22,7 +22,7 @@ import {
 } from '../../api/taskApi'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
-import { resolveGenerationReferences } from './generationReferenceResolver'
+import { referenceAssetsForRequest, resolveGenerationReferences } from './generationReferenceResolver'
 import { readParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
 import { applyRelayFirstFrame } from './relayFrameResolver'
@@ -47,6 +47,7 @@ import {
   selectedVendor,
   uniqueStrings,
 } from './catalogTaskResolve'
+import { catalogReferenceSelection, projectReferenceFields, type CatalogReferenceSelection } from './catalogReferenceSelection'
 import { promptRequiredForNode } from './promptRequirement'
 import { normalizeCatalogTaskResults, type GenerationNodeResults } from './catalogTaskResultParse'
 import { landTaskResults } from './landTaskResults'
@@ -70,6 +71,7 @@ import { waitForCatalogTaskResult } from './catalogTaskPolling'
 import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import { isLocalTaskJobId } from '../../../../electron/shared/contracts/localTaskJobId'
 import { collectLocalAssetUrls, resultUrl } from './referenceUrl'
+import { mapReferenceMentions } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { readParameterReferenceContract } from '../../../../electron/catalog/parameterReferenceContract'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
 import { effectiveModeParams, type ModeParamsSelection } from '../../../../electron/shared/modelArchetypes/modeParams'
@@ -135,10 +137,10 @@ function parameterReferenceInputs(
 }
 
 function buildReferenceExtras(
-  meta: Record<string, unknown>,
-  references: Partial<ResolvedGenerationReferences>,
+  selection: CatalogReferenceSelection,
   sendMode: { archetype: ModelArchetype; mode: ArchetypeMode } | null,
 ): { referenceExtras: Record<string, unknown>; promptReferences: PromptReference[] | string[] } {
+  const { meta, references } = selection
   const parameterInputs = parameterReferenceInputs(meta, references)
   const withParameterInputs = (derived: Record<string, unknown>) => comfyParameterContract(meta)
     ? { ...derived, ...parameterInputs }
@@ -357,10 +359,12 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
   if (!vendor) throw new Error(i18n.t('generationCommon.runner.vendorRequired'))
   const modelKey = selectedModelKey(node)
   if (!modelKey) throw new Error(i18n.t('generationCommon.runner.modelRequired'))
+  const rawReferences = options.references || {}
+  const assets = referenceAssetsForRequest(node, rawReferences, options.referenceContext)
   const rawPrompt = asTrimmedString(node.prompt)
   // 需不需要提示词按模型派生（promptRequirement 单源）：处理类 ComfyUI 工作流（去背景/超分/补帧）
   // 本就没有提示词槽，此前这里无条件抛一句英文 'prompt is required' 把整类工作流堵死。
-  const references = options.references || {}
+  const references = rawReferences
   if (!rawPrompt && promptRequiredForNode(node, vendor, references)) throw new Error(i18n.t('generationCommon.runner.promptRequired'))
 
   const kind = resolveTaskKind(node, references)
@@ -377,19 +381,33 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
   // 旧节点的「先放一边」按节点**记着的**方式判（readParkedReferences 读 archetype.modeId）。下面要把这次真发的方式写进
   // archetype.modeId，所以先把参考落成规范形（先放一边的记进列表），再换 modeId——否则旧首尾帧节点按全能参考发时，
   // 旧界面看不见的残留参考图被发出去、看得见的首帧反而不发（2026-11-12 方式现算后，参考行和请求两边对不上）。
-  const listMeta = sendMode ? normalizeReferenceListMeta(rawMeta, sendMode.mode) ?? rawMeta : rawMeta
+  const savedListMeta = sendMode ? normalizeReferenceListMeta(rawMeta, sendMode.mode) ?? rawMeta : rawMeta
+  const selection = catalogReferenceSelection(assets, savedListMeta, rawReferences)
+  const listMeta = selection.meta
   const modeSelection = sendMode
     ? { archetype: sendMode.archetype, variantId: currentArchetypeVariant(sendMode.archetype, listMeta)?.id, modeId: sendMode.mode.id }
     : null
-  const counts = sendMode ? sentReferenceCounts(listMeta, sendMode.mode, references) : {}
+  const counts = sendMode ? sentReferenceCounts(listMeta, sendMode.mode, selection.references) : {}
   const meta = modeSelection
     ? {
       ...requestParameters(modeSelection, listMeta, purpose, counts),
       archetype: { ...(rawMeta.archetype as object), id: modeSelection.archetype.id, modeId: modeSelection.modeId },
     }
-    : rawMeta
-  const { referenceExtras, promptReferences } = buildReferenceExtras(meta, references, sendMode)
-  const prompt = projectPromptForSend(rawPrompt, promptReferences)
+    : listMeta
+  const { referenceExtras, promptReferences } = buildReferenceExtras({ ...selection, meta }, sendMode)
+  // Materialize only the projected inputs. Parked or replaced previews never reach this step.
+  const parameterKeys = readParameterReferenceSlots(meta).map(slot => slot.key)
+  const finalMeta = projectReferenceFields({ ...meta, ...referenceExtras }, parameterKeys, selection.resolve)
+  const videoSeconds = finalMeta.referenceVideoSeconds
+  if (videoSeconds && typeof videoSeconds === 'object') {
+    finalMeta.referenceVideoSeconds = Object.fromEntries(
+      Object.entries(videoSeconds).map(([key, seconds]) => [selection.resolve(key), seconds]),
+    )
+  }
+  const exactParameterInputs = comfyParameterContract(meta)
+    ? projectReferenceFields(parameterReferenceInputs(meta, selection.references), parameterKeys, selection.resolve)
+    : {}
+  const prompt = projectPromptForSend(mapReferenceMentions(rawPrompt, selection.bind), promptReferences)
   // 站位构图参考：出关键帧时把 staging 灰模图当「构图蓝图」而非编辑底图——照站位/姿势/机位，
   // 写实重渲染且说明旧站位图头顶名字只是标注；无烧录标签时附带投影得到的人物左右顺序。只对图像生成加。
   const stagingPositions = references.stagingCharacterPositions?.filter(Boolean).join('；')
@@ -402,7 +420,7 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
   // only to this submission so a retry fixes the flagged axis without rewriting the storyboard.
   const promptSuffix = asTrimmedString(options.promptSuffix)
   const finalPrompt = promptSuffix ? `${renderedPrompt}\n\n${promptSuffix}` : renderedPrompt
-  return { vendor, modelKey, references, kind, meta, sendMode, referenceExtras, finalPrompt }
+  return { vendor, modelKey, kind, meta: finalMeta, sendMode, finalPrompt, exactParameterInputs }
 }
 
 function catalogRequest(
@@ -417,7 +435,7 @@ function catalogRequest(
     return { ...built, request: withRegionPaint(built.request, regionEdit.paint) }
   }
   // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
-  const { vendor, modelKey, references, kind, meta, sendMode, referenceExtras, finalPrompt } = catalogTaskInputs(node, options, purpose)
+  const { vendor, modelKey, kind, meta, sendMode, finalPrompt, exactParameterInputs } = catalogTaskInputs(node, options, purpose)
   const width = asFiniteNumber(meta.width)
   const height = asFiniteNumber(meta.height)
   const steps = asFiniteNumber(meta.steps)
@@ -438,14 +456,13 @@ function catalogRequest(
     // 再点生成=用户要重抽 → 强制重跑绕指纹缓存;首次生成/批量补跑同配方命中缓存
     // 秒回零花费(防双击/重复受理重复扣费)。路由旗标,不进指纹。
     ...(node.result || (node.history && node.history.length > 0) ? { forceRerun: true } : {}),
-    ...referenceExtras,
   }
   // APIMart GPT 改图省略比例可能回方图。只改本次自动档，首张实发图尺寸未知就仍省略。
   if (kind === 'image_edit' && builtinVendorKeyOfKey(vendor) === 'apimart' && sendMode?.archetype.family === 'gpt-image') {
     const params = sendMode.mode.params
     const key = aspectRatioControlKey(params)
     const control = params.find(param => param.key === key)
-    const first = readStringArray(referenceExtras.referenceImages)[0]
+    const first = readStringArray(meta.referenceImages)[0]
     if (first && control && isAutoOptionValue(extras[control.key] ?? control.defaultValue)) {
       const source = options.referenceContext?.nodes?.find(n => n.result?.type === 'image' && resultUrl(n.result) === first)?.meta
       const ratio = parseAspectRatioValue(imageDimensionRatio(source?.imageWidth, source?.imageHeight))
@@ -463,9 +480,6 @@ function catalogRequest(
   }
   delete extras.storyboardFrameOrder
   const activeAssetUrls = Array.from(collectLocalAssetUrls(extras))
-  const exactParameterInputs = comfyParameterContract(meta)
-    ? parameterReferenceInputs(meta, references)
-    : {}
 
   // The confirmation counts only output controls declared by the resolved image mode,
   // plus batch upscale / unmapped custom models via the shared canonical request counter.
@@ -561,6 +575,10 @@ export async function prepareCatalogTaskRequest(
       // Generic image parameters can inherit explicit first_frame edges; video parameters keep the original clip.
       if (slot.mediaKind !== 'video' && references.parameterReferenceUrls?.[slot.key] === videoUrl) {
         references.parameterReferenceUrls[slot.key] = references.firstFrameUrl || null
+        const ids = { ...references.parameterReferenceAssetIds }
+        if (references.firstFrameAssetId) ids[slot.key] = references.firstFrameAssetId
+        else delete ids[slot.key]
+        references.parameterReferenceAssetIds = ids
       }
     }
   }

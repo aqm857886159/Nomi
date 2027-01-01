@@ -3,7 +3,7 @@ import type { ModelArchetype } from '../modelArchetypes'
 import { modeForInputs, readModePreference, type ModeInput } from '../modelArchetypes/modeForInputs'
 import { referenceDemandForEdge, referenceDemandForRole } from './edgeAdmission'
 import { firstFrameLeftEmpty, readArchetypeArray, readParkedReferences, readReferenceList } from './canvasReferenceList'
-import { findNodeResultUrl, type ResultSource } from './canvasReferenceUrl'
+import { canvasReferenceAssets, findNodeResultUrl, nodeReferenceAssetId, type ResultSource } from './canvasReferenceUrl'
 
 type ModeNode = { id: string; kind: string; meta?: Record<string, unknown> } & ResultSource
 type InputGraph = {
@@ -22,22 +22,32 @@ export function collectModeInputs(node: Pick<ModeNode, 'id' | 'meta' | 'kind'>, 
   const meta = (node.meta || {}) as Record<string, unknown>
   const inputs: ModeInput[] = []
   const nodesById = nodesByIdOf(graph.nodes)
+  const assets = canvasReferenceAssets(graph.nodes)
   const linked = new Map<string, ModeInput[]>()
   for (const edge of graph.edges) {
     if (edge.target !== node.id || edge.targetParamKey) continue
     // 文本提示没有参考素材，连线与准入使用相同的素材种类及用途。
-    const input = referenceDemandForEdge(nodesById.get(edge.source), edge.mode)
+    const source = nodesById.get(edge.source)
+    const input = referenceDemandForEdge(source, edge.mode)
     if (!input) continue
     const url = findNodeResultUrl(nodesById, edge.source)
-    const prior = url ? linked.get(url) : undefined
+    const id = url && source ? nodeReferenceAssetId(source) ?? url : undefined
+    const prior = id ? linked.get(id) : undefined
     // 同一素材的副本连到同一用途只占一次。首尾帧用途不同，待生成的边还没有 URL，各自保留位置。
     if (prior?.some(other => other.asset === input.asset && other.slots === input.slots)) continue
     inputs.push(input)
-    if (url) linked.set(url, [...(prior ?? []), input])
+    if (id) linked.set(id, [...(prior ?? []), input])
   }
   // 和落格、发送一样，同一素材既有连线又从素材库选过时，保留边的用途，上传不重复占位。
+  const uploaded = new Map<ModeInput['asset'], Set<string>>()
   const addUpload = (url: string, asset: ModeInput['asset']) => {
-    if (!linked.get(url.trim())?.some(input => input.asset === asset)) inputs.push(referenceDemandForRole(undefined, asset))
+    const id = assets.identify(url) ?? url.trim()
+    if (linked.get(id)?.some(input => input.asset === asset)) return
+    const seen = uploaded.get(asset) ?? new Set<string>()
+    if (seen.has(id)) return
+    seen.add(id)
+    uploaded.set(asset, seen)
+    inputs.push(referenceDemandForRole(undefined, asset))
   }
   const parked = new Set(readParkedReferences(meta))
   for (const url of readReferenceList(meta)) if (!parked.has(url)) addUpload(url, 'image')

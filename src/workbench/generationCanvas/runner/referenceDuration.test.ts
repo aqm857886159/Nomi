@@ -41,6 +41,13 @@ describe('measured media on the exact inputs sent by the canvas', () => {
     expect(ref(...many, media('unused', 45))()?.archetypeInput).toMatchObject({ video_urls: many.map(n => n.result!.url) })
   })
 
+  it('retains a measured duration when a second card for the same video has no receipt', () => {
+    const known = media('known', 31, 'video', 'same')
+    const oldCopy = media('copy', undefined, 'video', 'same')
+    expect(prepare(kling, 'reference', [known, oldCopy])).toThrow(/30/)
+    expect(prepare(kling, 'reference', [oldCopy, known])).toThrow(/30/)
+  })
+
   it('keeps the edit minimum separate from extension and the provider’s trimming rule', () => {
     expect(prepare(kling, 'edit', [media('v', 2.99)])).toThrow(/3/)
     expect(prepare(kling, 'edit', [media('v', 3)])).not.toThrow()

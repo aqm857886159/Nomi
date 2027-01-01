@@ -68,6 +68,18 @@ describe('migrateReferenceImageUrlsToEdges', () => {
     expect(result.edges).toMatchObject([{ source: 'a', target: 'dst', mode: 'character_ref' }])
   })
 
+  it('preserves a reference to an earlier result instead of connecting to the current image', () => {
+    const current = imgNode('source', 'https://cdn/current.png')
+    current.history = [{
+      id: 'earlier', type: 'image', url: 'https://cdn/earlier.png',
+      thumbnailUrl: 'https://cdn/earlier-preview.png', createdAt: 0,
+    }]
+    const target = omni('shot', ['https://cdn/earlier-preview.png'])
+    const result = migrateReferenceImageUrlsToEdges([current, target], [])
+    expect(result.edges).toEqual([])
+    expect(result.nodes[1]).toBe(target)
+  })
+
   it('无 referenceImageUrls 的节点 → no-op（nodes/edges 原引用，调用方据此判幂等不写盘）', () => {
     const a = imgNode('a', 'https://cdn/a.png')
     const dst = { id: 'dst', kind: 'video', title: 'dst', position: { x: 0, y: 0 }, prompt: '', meta: {} } as GenerationCanvasNode

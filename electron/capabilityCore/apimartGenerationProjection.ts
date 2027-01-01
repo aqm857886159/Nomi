@@ -224,14 +224,17 @@ export function placeRunReferences(
   /** 这个模型的档案：放不下时点名收得下的另一个方式。 */
   archetype: ModelArchetype | null = null,
 ): PlacedRunReferences {
+  // A previously sealed Run must be approved again if its reference list would change.
+  if (new Set(input.references.map(spendReferenceKey)).size !== input.references.length) {
+    throw new ApimartGenerationProviderError("Repeated asset references in the approved request. Review and approve the shot again.");
+  }
   if (mode) assertFrameModeTakesReferences(input.references, mode, archetype);
   let parameters = structuredClone(input.parameters);
   let placedReferenceKeys: readonly string[] = [];
   let carried: Record<string, unknown> = {};
-  if (input.referenceUrls) {
-    const urls = input.referenceUrls;
+  if (input.referenceUrls || input.references.length) {
     const approved = input.references.map((reference) => {
-      const url = urls[spendReferenceKey(reference)];
+      const url = input.referenceUrls?.[spendReferenceKey(reference)];
       if (!isDeliverable(url)) throw new ApimartGenerationProviderError("Approved reference URL is unavailable");
       return { url, ...(reference.kind ? { kind: reference.kind } : {}), ...(reference.role ? { role: reference.role } : {}) };
     });
