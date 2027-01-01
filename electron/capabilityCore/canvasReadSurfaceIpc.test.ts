@@ -382,8 +382,9 @@ describe("Canvas read Surface IPC", () => {
     await expect(test.invoke("readProjectForOpening", owner.event, request))
       .resolves.toEqual({ ok: true, value: { record: { id: "project-a" } } });
     expect(test.registry.projectPresence("project-a")).toBe("opening");
-    test.readProjectForOpening.mockRejectedValueOnce(new Error("project.json is damaged"));
-    await expect(test.invoke("readProjectForOpening", owner.event, request)).rejects.toThrow("project.json is damaged");
+    const readFailure = new Error("test project read failure");
+    test.readProjectForOpening.mockRejectedValueOnce(readFailure);
+    await expect(test.invoke("readProjectForOpening", owner.event, request)).rejects.toBe(readFailure);
     expect(test.registry.projectPresence("project-a")).toBe("closed");
   });
 
