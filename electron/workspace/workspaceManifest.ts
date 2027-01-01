@@ -3,6 +3,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 
+import type { MainManifestProblem } from "../shared/workspaceSyncContracts";
 import { extensionFromMime, localAssetUrl } from "../assets/assetPaths";
 import { parseDataUrl } from "../assets/assetBytes";
 import { imageOwner, type PreparedImages, type WorkspaceImageWrite } from "./workspaceEmbeddedImages";
@@ -22,6 +23,7 @@ import {
 } from "./workspacePaths";
 import {
   manifestIdentity,
+  isValidMainManifest,
   normalizeWorkspaceProjectRecord,
   workspaceProjectRecordSchema,
   WorkspaceProjectIdentityUnavailableError,
@@ -585,14 +587,14 @@ function settledManifestIdentity(main: Record<string, unknown> | null, backup: R
   return { id: main.id, immutableProjectUuid: mainIdentity.immutableProjectUuid, projectGeneration: mainIdentity.projectGeneration };
 }
 
-export type WorkspaceManifestProblem = "main-missing" | "main-damaged" | "backup-damaged" | "backup-differs";
+export type WorkspaceManifestProblem = MainManifestProblem | "backup-damaged" | "backup-differs";
 
 /** 正本和备份说的是不是同一个工程；null = 是。还没有备份、还没有身份都不算问题，打开那一步会补。 */
 export function manifestPairProblem(
   main: Record<string, unknown> | null,
   backup: { raw: Record<string, unknown> | null } | null,
 ): WorkspaceManifestProblem | null {
-  if (!main || !workspaceProjectRecordSchema.safeParse(main).success || manifestIdentity(main).state === "partial") return "main-damaged";
+  if (!isValidMainManifest(main)) return "main-damaged";
   if (!backup) return null;
   if (!backup.raw || typeof backup.raw.id !== "string" || manifestIdentity(backup.raw).state === "partial") return "backup-damaged";
   const mainIdentity = manifestIdentity(main);

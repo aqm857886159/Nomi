@@ -87,7 +87,7 @@ export default function ProjectLibraryPage({
   const normalizedQuery = query.trim()
   const syncInspectionByProject = useLibrarySyncInspections()
   const [openSyncProjectId, setOpenSyncProjectId] = React.useState<string | null>(null)
-  const { openAttempt, recheckSync, syncRecheckFailedId, openConflict } = useProjectSyncActions(projects, onOpenProject, setOpenSyncProjectId)
+  const { openAttempt, recheckSync, syncRecheckFailedId, openConflict } = useProjectSyncActions(onOpenProject, setOpenSyncProjectId)
   const [openCheckFailedId, setOpenCheckFailedId] = React.useState<string | null>(null)
   const searchedProjects = React.useMemo(() => {
     // The usage hook is a renderer invalidation signal; keep it in this memo's
@@ -141,15 +141,16 @@ export default function ProjectLibraryPage({
   const openProject = React.useCallback((projectId: string): void => {
     const attempt = ++openAttempt.current
     setOpenCheckFailedId(null)
-    const status = syncInspectionByProject[projectId]?.status
-    if (status && syncStatusBlocksOpen(status)) {
+    const cached = syncInspectionByProject[projectId]
+    if (cached && syncStatusBlocksOpen(cached.status)) {
       setOpenSyncProjectId(projectId)
       return
     }
-    // 首屏可能早于后台检查。点卡不能用「重新检查」的 adopt:true 确认外改。
+    // 角标只代表上次检查。加入后正本还可能变化，点卡只读复核，不替用户采纳。
+    // 清单读不下去的卡仍由打开流程提供备份恢复。
     const workspace = getDesktopBridge()?.workspace
     const project = projects.find((item) => item.id === projectId)
-    if (!status && project?.rootPath && workspace) {
+    if (project?.rootPath && workspace && (!cached || workspace.syncInspect)) {
       const check = workspace.syncInspect
         ? workspace.syncInspect({ projectId, adopt: false })
         : workspace.syncInspectMany?.([projectId]).then((batch) => batch[projectId])
@@ -453,8 +454,11 @@ export default function ProjectLibraryPage({
                         openAttempt.current += 1
                         setOpenSyncProjectId((current) => current === project.id ? null : project.id)
                       }}
-                      onClose={() => setOpenSyncProjectId(current => current === project.id ? null : current)}
-                      onRecheck={() => { void recheckSync(project.id) }}
+                      onClose={() => {
+                        openAttempt.current += 1
+                        setOpenSyncProjectId(current => current === project.id ? null : current)
+                      }}
+                      onRecheck={() => { void recheckSync(project) }}
                       onOpenConflict={openConflict && ((id) => openConflict(project, id))}
                       onOpenFolder={reveal}
                       recheckFailed={syncRecheckFailedId === project.id}

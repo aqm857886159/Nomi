@@ -151,11 +151,11 @@ try {
   const continueButton = win.getByRole('button', { name: continueLabel, exact: true }).first()
   await continueButton.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
   await continueButton.click({ noWaitAfter: true })
-  const syncDialog = win.getByRole('dialog').first()
-  if (await syncDialog.isVisible().catch(() => false)) {
+  const syncDialog = win.locator('[data-sync-popover]')
+  await syncDialog.or(win.locator('[data-shell-project-menu]')).first().waitFor({ state: 'visible', timeout: stationTimeout({ operations: 2 }) })
+  if (await syncDialog.isVisible()) {
     await syncDialog.getByRole('button', { name: uiText(locale, 'library.syncRecheck'), exact: true }).click()
     await syncDialog.waitFor({ state: 'hidden', timeout: stationTimeout({ operations: 2 }) })
-    await continueButton.click({ noWaitAfter: true })
   }
   await switchWorkspace(win, 'generation', '重开项目的生成工作区')
   await win.waitForFunction(() => Boolean(window.__nomiCanvasStore), undefined, { timeout: stationTimeout({ operations: 2 }) })

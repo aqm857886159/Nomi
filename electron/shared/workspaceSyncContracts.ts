@@ -7,8 +7,12 @@ export type WorkspaceSyncStatus =
 
 export type WorkspaceConflictNotice = { syncConflictIds?: string[] };
 
+export type MainManifestProblem = "main-missing" | "main-damaged";
+
 export type WorkspaceSyncInspection = WorkspaceConflictNotice & {
   status: WorkspaceSyncStatus;
+  /** 只诊断正本。备份是否可用于恢复由打开流程核实。 */
+  manifestProblem?: MainManifestProblem | "main-unreadable";
   manifestExists: boolean;
   backupExists: boolean;
   referencedAssetCount: number;

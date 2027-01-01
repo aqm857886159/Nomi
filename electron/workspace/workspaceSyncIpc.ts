@@ -6,6 +6,7 @@ import pLimit from "p-limit";
 import type { WorkspaceOpenInspection, WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
 import { findRegisteredWorkspaceRootAsync, listRegisteredWorkspaceRootsAsync } from "./workspaceRegistry";
+import type { RecoveryItem } from "./workspaceRegistryRecovery";
 import { inspectWorkspaceSync } from "./workspaceSync";
 import { openWorkspaceConflict } from "../projects/repository";
 import {
@@ -23,6 +24,11 @@ type InspectionPurpose = "library" | "registration";
 /** 批量检查同时在飞的项目数。每个项目内部还有素材探测（workspaceSync 里另有进程级上限）。 */
 export const SYNC_INSPECT_BATCH_CONCURRENCY = 2;
 
+async function requireProjectDirectory(rootPath: string) {
+  const exists = await fs.promises.stat(rootPath).then((stat) => stat.isDirectory(), () => false);
+  if (!exists) throw new Error("Project folder is unavailable");
+}
+
 function registrationChanged(initial: WorkspaceSyncBaseline | null, latest: WorkspaceSyncBaseline) {
   return !initial || latest.contentHash !== initial.contentHash || latest.pending?.contentHash !== initial.pending?.contentHash;
 }
@@ -34,6 +40,19 @@ function confirmedInspection(inspection: WorkspaceSyncInspection): WorkspaceSync
 // 项目库的提示可以认本机上次发布。采纳、重新登记和另有冲突副本时不能借它消除外改。
 function canCheckLocalPublication(purpose: InspectionPurpose, adopt: boolean, inspection: WorkspaceSyncInspection) {
   return purpose === "library" && !adopt && inspection.status === "external-change" && !inspection.syncConflictIds?.length;
+}
+
+/** 「仅加入」只认弹框指出的那份差异。检查期间换了登记、正文或另有冲突副本，都留给点卡时处理。 */
+export async function adoptConfirmedFolder(item: RecoveryItem): Promise<void> {
+  const { id, rootPath, changedVersion, previousRoot } = item;
+  if (!changedVersion || previousRoot) return;
+  const settingsRoot = getSettingsRoot();
+  const inspected = { rootPath, ...changedVersion.previous };
+  const check = await inspectWorkspaceSync(rootPath, id, inspected);
+  if (check.status !== "external-change" || check.observedRevision === null || check.contentHash !== changedVersion.selectedHash
+    || check.syncConflictIds?.length || await findRegisteredWorkspaceRootAsync(settingsRoot, id) !== rootPath) return;
+  await writeWorkspaceSyncBaselineAsync(settingsRoot, id,
+    { rootPath, revision: check.observedRevision, contentHash: check.contentHash }, { inspected });
 }
 
 /**
@@ -61,7 +80,8 @@ async function inspectProjectSync(
   const nativeInstance = baseline === null && intent !== "open" ? await nativeDirectoryInstanceAsync(rootPath) : undefined;
   const inspection = await inspect(rootPath, id, baseline ?? undefined);
   if (intent === "open" && inspection.status === "corrupt-manifest" && !inspection.manifestExists && !inspection.backupExists) {
-    throw new Error("Project folder is unavailable");
+    // 清单和备份都不在，目录仍可能在。只要目录还在，就交给打开流程诊断。
+    await requireProjectDirectory(rootPath);
   }
   if (inspection.observedRevision === null || !inspection.contentHash) return inspection;
   if (intent === "open" && !baseline) {
@@ -95,7 +115,7 @@ async function inspectProjectSync(
       }
     }
   }
-  // 点卡只读。首登和补记由原有后台检查处理，采纳只来自明确的重新检查。
+  // 点卡只读。首登和补记由原有后台检查处理，这里只有明确的「重新检查」可以采纳。
   if (intent === "open") return inspection;
   const repair = baseline && current.contentHash !== baseline.contentHash
     && (inspection.status === "ready" || inspection.status === "missing-assets");
@@ -159,8 +179,7 @@ export function registerWorkspaceSyncIpc(): void {
     if (adopt === false) {
       return inspectProjectSync(settingsRoot, id, rootPath, "open", "library");
     }
-    const exists = await fs.promises.stat(rootPath).then((stat) => stat.isDirectory(), () => false);
-    if (!exists) throw new Error("Project folder is unavailable");
+    await requireProjectDirectory(rootPath);
     return inspectProjectSync(settingsRoot, id, rootPath, adopt === true ? "adopt" : "inspect");
   });
 
