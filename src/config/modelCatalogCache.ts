@@ -14,6 +14,7 @@ import { rowServesMode } from '../../electron/shared/modelPublication'
 import type { AgentModelEntry } from '../../electron/shared/agentCapabilities/availableModels'
 import { toNonEmptyReadonlyArray, type NonEmptyReadonlyArray, type RemoteState } from '../../electron/shared/contracts/remoteState'
 import { getDesktopBridge } from '../desktop/bridge'
+import { translateModelDisplayText } from '../i18n/modelDisplayText'
 import type { GenerationRecommendationSnapshot } from '../../electron/shared/contracts/generationRecommendationContract'
 import { ALL_CATALOG_KINDS, emptySnapshot, normalizeSnapshotPayload, type RendererCatalogSnapshot } from './modelCatalogSnapshot'
 export type { RendererCatalogSnapshot } from './modelCatalogSnapshot'
@@ -333,10 +334,11 @@ export function keepUsableModelRows<T extends { availability?: { usable: boolean
   return rows.filter((row) => row.availability?.usable === true)
 }
 
+/** 给人看的供应商名，按当前语言写。 */
 export function peekVendorDisplayName(vendorKey: string): string | undefined {
   const snap = activeSnapshot()
-  if (!snap) return undefined
-  return vendorNameMapFrom(snap.vendors).get(vendorKey.trim().toLowerCase())
+  const name = snap && vendorNameMapFrom(snap.vendors).get(vendorKey.trim().toLowerCase())
+  return name ? translateModelDisplayText(name) : undefined
 }
 
 /** 已选的模型只认原来的供应商和型号。删了这一家，调用方才会继续查原名。 */

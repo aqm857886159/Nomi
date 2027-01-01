@@ -105,7 +105,8 @@ import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyb
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
 import { composerEntryIndex, storyboardComposerControls, storyboardComposerMeta, storyboardParameterEdit } from "../../src/workbench/creation/storyboard/shotRow/storyboardComposerModel";
-import { resolveShotArchetypeMode, shotModelOption } from "../../src/workbench/creation/storyboard/shotRow/shotRowModel";
+import { resolveShotArchetypeMode } from "../../src/workbench/creation/storyboard/shotRow/shotRowModel";
+import { shownModelOption } from "../../tests/parity/shownModelOption.testkit";
 import { resolveRenderedControls } from "../../src/workbench/generationCanvas/nodes/nodeModelArchetype";
 import { applyHumanModeChoice } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { resolveReferencePlacement } from "../../src/workbench/generationCanvas/runner/referenceSlots";
@@ -439,7 +440,7 @@ async function onStoryboardRow(row: Row, mode: ArchetypeMode, { variantId, param
   };
   const plan = planOf([shot]);
   const [runtime] = await rowsOf(plan);
-  const option = shotModelOption(await preloadModelOptions(row.kind, "any-published"), runtime.shot, null, null);
+  const option = shownModelOption(await preloadModelOptions(row.kind, "any-published"), runtime.shot, null, null);
   const meta = storyboardComposerMeta({ modelKey: shot.modelKey, modelVendor: VENDOR, modeId: runtime.mode?.id, variantId,
     params: { ...params, ...(row.kind === "video" ? { duration: shot.durationSec } : {}) } }, composerEntryIndex(option));
   const ignored = new Set(runtime.exec.ignoredAnchors.map((anchor) => anchor.anchorId));

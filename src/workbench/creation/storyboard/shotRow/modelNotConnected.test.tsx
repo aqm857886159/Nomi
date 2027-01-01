@@ -11,6 +11,7 @@ import i18n from '../../../../i18n'
 import type { ModelCatalogModelDto } from '../../../api/modelCatalogApi'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { shotPriceKey, StoryboardRowCostsContext } from '../exec/storyboardRowPrices'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../../../tests/parity/generationRecommendations.testkit'
 import StoryboardShotRow from './StoryboardShotRow'
 import ShotFrameEditorBar from './ShotFrameEditorBar'
 
@@ -61,7 +62,7 @@ beforeEach(() => {
     vendors: [{ key: 'kie', name: 'KIE', enabled: true }, { key: 'apimart', name: 'APIMart', enabled: true }, { key: 'my-relay', name: 'my-relay', enabled: false }],
     mappings: [],
     models: [row('kie', 'nano-banana-2', 'Nano Banana 2', true), row('apimart', 'nano-banana-2', 'Nano Banana 2', true),
-      row('my-relay', 'studio-paint', 'Studio Paint', false), row('apimart', 'paused-img', 'Paused Img', true, 'model_paused')],
+      row('my-relay', 'studio-paint', 'Studio Paint', false), row('my-relay', 'nano-banana-2', 'Nano Banana 2', false), row('apimart', 'paused-img', 'Paused Img', true, 'model_paused')],
   })).toBe('applied')
   root = createRoot(document.body.appendChild(document.createElement('div')))
 })
@@ -87,6 +88,17 @@ describe('记着的那一家没接', () => {
     expect(document.querySelector('[data-bar-segment="model-params"] [aria-expanded="true"]')).toBeTruthy()
     expect(document.body.textContent).toContain('Nano Banana 2')
     expect(onUpdate).not.toHaveBeenCalled()
+  })
+
+  it('断开的那家的同一个型号别家也接着：「换一家」点开，紧挨着原来那行就是它，点一下换过去', async () => {
+    const other = { value: 'other', label: 'Aurora', vendor: 'kie', modelKey: 'other', kind: 'image' } as ModelOption
+    await mountRow(shot('nano-banana-2', 'my-relay'), [other, connected])
+    expect(line()?.textContent).toContain(sentence('Nano Banana 2', 'my-relay'))
+    await act(async () => { switchButton()!.click() })
+    const rows = [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+    expect(rows.slice(0, 2).map((option) => option.textContent)).toEqual([expect.stringContaining('Nano Banana 2'), expect.stringContaining('Nano Banana 2')])
+    await act(async () => { rows[1].click() })
+    expect(onUpdate.mock.calls[0]![0](shot('nano-banana-2', 'my-relay'))).toMatchObject({ modelKey: 'nano-banana-2', modelVendor: 'kie' })
   })
 
   it('首帧那一格：同一句、同一颗「换一家」', async () => {
@@ -127,6 +139,19 @@ describe('没记着哪一家', () => {
       await mountRow(bare, [connected, apimart], price)
       expect(button().textContent).toContain(`Kie · ${price}`)
     }
+    // 那一家没有公开价可印：价空着，哪一家照写。
+    await mountRow(bare, [connected, apimart])
+    expect(button().textContent).toContain('Kie')
+  })
+
+  it('没选型号、跟着默认走的镜头：底栏写此刻真会用的型号和那一家，不写「默认模型」——点了就是同意这一份', async () => {
+    const options = [connected, apimart]
+    await act(async () => { publishRecommendationRows(recommendationRowsForOptions(options), undefined, [], 2) })
+    await mountRow({ ...bare, modelKey: undefined }, options, '~4.8')
+    const pill = () => document.querySelector<HTMLElement>('[data-bar-segment="model-params"] [data-board="bar.model"]')!
+    await act(async () => { await vi.waitFor(() => expect(pill().textContent).toContain('Nano Banana 2')) })
+    expect(pill().textContent).not.toContain(i18n.t('storyboardEditor.defaultModel'))
+    expect(button().textContent).toContain('Kie · ~4.8')
   })
 
   it.each([

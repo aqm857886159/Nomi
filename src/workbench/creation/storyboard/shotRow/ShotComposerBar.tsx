@@ -93,9 +93,11 @@ export default function ShotComposerBar({
     () => effectiveChoice ? effectiveOption ?? null : effectiveOption ?? findModelOptionByIdentifier(modelOptions ?? [], shot.modelKey, shot.modelVendor, orderedVendorKeys),
     [effectiveOption, effectiveChoice, modelOptions, orderedVendorKeys, shot.modelKey, shot.modelVendor],
   )
-  // 老项目的镜头可能只记着型号、没记哪一家。好几家都接着时，这次会用的那家写在价前面：点之前就看得见，点了才算他同意。
-  const undecidedProvider = shot.modelKey && !shot.modelVendor && currentOption ? sharedModelProviderLabel(modelOptions ?? [], currentOption) : undefined
-  const labelCost = rowCost && undecidedProvider ? { ...rowCost, text: `${undecidedProvider} · ${rowCost.text}` } : rowCost
+  // 这一镜没写下哪一家（老项目只记着型号，或者跟着默认走）。好几家都接着时，这次会用的那家写在价前面：点之前就看得见，点了才算他同意。
+  const undecidedProvider = !shot.modelVendor && currentOption ? sharedModelProviderLabel(modelOptions ?? [], currentOption) : undefined
+  const labelCost = undecidedProvider
+    ? { text: rowCost ? `${undecidedProvider} · ${rowCost.text}` : undecidedProvider, description: rowCost?.description ?? undecidedProvider }
+    : rowCost
   const modelGroupLabels = React.useMemo(() => ({ image: t('storyboardEditor.imageModels'), video: t('storyboardEditor.videoModels') }), [t])
 
   // 发出去时携带的参数 = 行写着的 + 生效画幅（整片默认在这里合进来，与 `resolveShotParams` 同一语义）+ 视频时长

@@ -17,14 +17,15 @@ import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY } from './agent-runt
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { collapseAgentPanel, switchWorkspace } from './_shell.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
 
 const locale = process.env.NOMI_WALK_LOCALE === 'en' ? 'en' : 'zh-CN'
-const out = process.env.NOMI_WALK_OUT ?? makeTempDir('nomi-old-project-model-evidence-')
+const out = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 const timeout = stationTimeout({ operations: 5 })
 const MODEL = 'MiniMax-H3'
-const METASO = locale === 'en' ? 'Metaso' : '秘塔'
+const METASO = locale === 'en' ? 'Metaso AI' : '秘塔 AI'
 const NAME = { apimart: 'APIMart', metaso: METASO }
 /** 自动保存有去抖：等过它再量，才量得到「本来会写的那一笔」。 */
 const SAVE_SETTLE_MS = 3000
@@ -108,8 +109,8 @@ async function runCase(name, connected) {
       await expect(options).not.toHaveCount(0)
       await snap('02-switch-menu')
       const texts = (await options.allTextContents()).map((text) => text.trim())
-      const at = texts.findIndex((text) => /H3/.test(text) && !/Regeneration|再生|Max/i.test(text))
-      expect(at, JSON.stringify(texts)).toBeGreaterThanOrEqual(0)
+      const at = texts.findIndex((text, index) => index > 0 && text.startsWith('MiniMax H3'))
+      expect(at, `同一个型号别家接着的那一行，就在原来那行下面：${JSON.stringify(texts)}`).toBe(1)
       await options.nth(at).click()
       await expectAbsent(line, { provenBy: told, message: '换好了一家，那句就收走' }, timeout)
       await expect(send(1)).toBeEnabled({ timeout })
@@ -128,13 +129,12 @@ async function runCase(name, connected) {
     report.passed = true
 
     async function openProjectAgain() {
+      // 刷新后可能回项目库，也可能直接回到这个项目里（停在哪一页都行）：两种都走到那张分镜表。
       const again = win.locator('[data-project-card]', { hasText: saved.name }).first()
-      await expect(again.or(row(1)).first()).toBeVisible({ timeout })
+      await expect(again.or(win.locator('[data-mode="creation"]')).first()).toBeVisible({ timeout })
       if (await again.isVisible()) await again.dblclick()
-      if (!(await row(1).isVisible())) {
-        await switchWorkspace(win, 'creation')
-        await openStoryboardEditor(win, manifest.designId)
-      }
+      await switchWorkspace(win, 'creation')
+      if (!(await row(1).isVisible())) await openStoryboardEditor(win, manifest.designId)
       await expect(row(1)).toBeVisible({ timeout })
     }
   } catch (error) {

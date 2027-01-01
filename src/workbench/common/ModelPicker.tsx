@@ -10,6 +10,7 @@ const SAVED_MODEL_VALUE = '__nomi-saved-model__'
 
 export type ModelPickerLeadingOption = {
   label: string
+  triggerLabel?: NomiSelectOption['triggerLabel']
   description?: string
   icon?: NomiSelectOption['icon']
   dividerAfter?: boolean
@@ -84,7 +85,9 @@ export default function ModelPicker({
       ...(unavailableModel.retired ? { trailing: retiredLabel, trailingTone: 'danger' as const, boardAnchor: 'retired.node-model-row' } : {}),
       ...(pausedSentence ? { description: pausedSentence, boardAnchor: 'paused.model-row' } : {}),
     }
-    return [savedRow, ...base]
+    // 同一个型号别家也接着：排在原来那一行下面，点开就能直接换一家，不用在整份名单里找。
+    const sameModel = modelSelect.modelOptions.filter((option) => option.label === unavailableLabel)
+    return [savedRow, ...sameModel.map(({ group: _group, ...option }) => option), ...base.filter((option) => !sameModel.includes(option))]
   }, [leadingOption, modelSelect.modelOptions, unavailableModel, retiredLabel, pausedSentence])
 
   return (

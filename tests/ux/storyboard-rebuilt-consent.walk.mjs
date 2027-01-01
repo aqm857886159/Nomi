@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { buildWorld } from './_world.mjs'
 import { createAgentRuntimeFixture, FIXTURE_APIMART_MODEL, FIXTURE_APIMART_API_KEY, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
@@ -24,7 +25,7 @@ const cases = [
 const selected = process.env.NOMI_CONSENT_CASE
 if (selected && !cases.some(item => item.name === selected)) throw new Error(`unknown scenario: ${selected}`)
 const locale = process.env.NOMI_WALK_LOCALE === 'en' ? 'en' : 'zh-CN'
-const out = process.env.NOMI_WALK_OUT ?? makeTempDir('nomi-rebuild-consent-evidence-')
+const out = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 const DESIGN = 'sb-consent'
 const PROJECT = 'project-rebuild-consent'
 const OLD_NODE = 'old-shot-two'
@@ -190,7 +191,7 @@ async function runScenario(scenario) {
       const network = fs.readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line))
       expect(network.some(row => row.kind === 'guard-loaded'), '必须有真实网络闸启动记录').toBe(true)
       expect(network.filter(row => row.kind === 'guard-error')).toHaveLength(0)
-    } else if (report.passed) throw new Error('missing network guard record')
+    } else expect(Boolean(report.passed), '走通了却没有网络闸的启动记录').toBe(false)
   }
 }
 

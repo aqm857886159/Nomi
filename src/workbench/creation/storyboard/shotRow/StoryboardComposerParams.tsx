@@ -133,6 +133,8 @@ export default function StoryboardComposerParams({
   const defaultIdentity = defaultModel ? modelOptionIdentity(modelOptions, defaultModel) : null
   const leadingModelOption = target.requiresModelSelection ? undefined : {
     label: t('storyboardEditor.defaultModel'),
+    // 点「生成」就是同意用它：底栏上写的是这一镜此刻真会用的型号，不写「默认」两个字。
+    ...(active ? { triggerLabel: modelOptionDisplayLabel(modelOptions, active, target.variantId ?? defaultChoice.variantId) } : {}),
     description: defaultIdentity ? t('storyboardEditor.defaultModelNow', { name: modelOptionDisplayLabel(modelOptions, defaultModel, defaultChoice.variantId) }) : t('storyboardEditor.defaultModelNone'),
     ...(defaultIdentity ? { icon: defaultIdentity.icon } : {}),
   }
