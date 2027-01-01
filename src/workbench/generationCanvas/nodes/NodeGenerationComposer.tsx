@@ -60,7 +60,7 @@ import { IconArrowsDiagonal, IconArrowsDiagonalMinimize2, IconRefresh } from '@t
 import { layerSplitComposerState } from './layerSplitComposerState'
 import { LayerSplitComposerNote } from './LayerSplitComposerNote'
 import { useSendCost } from '../spend/useSendCost'
-import { canvasConnectShot } from '../spend/useNodePricePreview'
+import { canvasConnectShot } from '../../../ui/onboarding/apimartCanvasConnectShot'
 import { useSendCostLowBalance } from '../spend/useSendCostLowBalance'
 import { ReferenceNamesContext, resolveReferenceInfos } from '../../assets/referenceNames'
 import { calledName, mentionUrlsInOrder } from '../../assets/promptMentions'

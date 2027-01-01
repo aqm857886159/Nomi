@@ -241,6 +241,8 @@ function amountText(quote: VendorPriceQuoteAmount, locale: string, unit: SendCos
   return effectiveUnit === 'credits' ? t('generationCommon.composer.sendCost.amount.credits', { value }) : value
 }
 
+export { amountText as sendCostAmountText }
+
 /**
  * 开拍前几张确认卡上的数：每镜、定妆照、合计、上限都是目录里填的价，单位是点数。
  * 授权单上那个 `CNY` 是核对额度用的标签，不是这个数的单位，不拿来印。

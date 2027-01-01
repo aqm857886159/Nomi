@@ -8,7 +8,7 @@ import i18n from '../../i18n'
 import { buildNomiTheme } from '../../theme/nomiTheme'
 import { laneClient } from '../../workbench/ai/lane/laneClient'
 import { createGenerationNode } from '../../workbench/generationCanvas/model/graphOps'
-import { canvasConnectShot, type CanvasConnectShot } from '../../workbench/generationCanvas/spend/useNodePricePreview'
+import { canvasConnectShot, type CanvasConnectShot } from './apimartCanvasConnectShot'
 import type { AwaitingModelReply, RecoveredAgentDraft } from '../../workbench/ai/projectAgentDraftRecovery'
 import { resetSendCostUnitForTest } from '../../workbench/generationCanvas/spend/sendCostUnitStore'
 import { planPhotoSwap, shippedShots } from '../../workbench/onboarding/firstFilmPhotos'
@@ -99,6 +99,20 @@ it.each([
   request.mockResolvedValue(null)
   await show([], { ...shot, price: { rowId: 'blank', request: null } })
   expect((await show([], shot)).cost).toBe(title)
+})
+
+it('shows the send button’s default-parameter estimate on a new card', async () => {
+  await i18n.changeLanguage('en')
+  vi.spyOn(window.nomiDesktop!.onboarding!, 'vendorPricePreview').mockResolvedValue({
+    kind: 'rough', basis: 'official-token', sourceReason: 'token', mediaKind: 'image',
+    origin: 'snapshot', unit: 'usd', usd: 0.034776, credits: 0.34776, creditsConversionAsOf: '2026-11-23',
+    asOf: '2026-12-27', source: 'test',
+  })
+  const node = createGenerationNode({ id: 'card', kind: 'image', prompt: 'Two windows' })
+  node.meta = { modelVendor: 'apimart', modelKey: 'gpt-image-2.6-sunburst' }
+  const shot = canvasConnectShot(node, { nodes: [node], edges: [] })!
+  expect((await show([], { ...shot, defaultModel: true })).cost).toBe(i18n.t('firstFilm.newShot.asked.imageCost', { price: '0.35 credits' }))
+  expect((await show([], shot)).cost).toBe(i18n.t('firstFilm.newShot.asked.image'))
 })
 
 it('左边是他手上那条片子的最后一眼；手上还没有片子，就是随包那条', async () => {

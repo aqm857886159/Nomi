@@ -69,7 +69,7 @@ import { projectNotice, projectOperationFailureText, type UserText } from './pro
 import { TextModelAvailability, useHasTextModel } from './library/useHasTextModel'
 import { ApimartConnectPage } from '../ui/onboarding/ApimartConnectPage'
 import { openApimartConnect, subscribeApimartConnect } from '../ui/onboarding/apimartConnectRoute'
-import type { CanvasConnectShot } from './generationCanvas/spend/useNodePricePreview'
+import type { CanvasConnectShot } from '../ui/onboarding/apimartCanvasConnectShot'
 import { ensureTelemetryMigrated } from './onboarding/onboardingState'
 import { subscribeCatalogStore } from '../config/modelCatalogCache'
 import { buildStudioUrl } from '../utils/appRoutes'

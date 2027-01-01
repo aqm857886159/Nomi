@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { showInfoToast } from '../../utils/showInfoToast'
 import { isApimartKeyCandidate, type VendorBalanceCheck, type VendorBalanceFailure, type VendorReportedBalance } from '../../../electron/shared/contracts/vendorAccountBalance'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { APIMART_CONNECTED_EVENT, persistApimartOpenedAt } from './apimartConnectRoute'
+import { APIMART_CONNECTED_EVENT, APIMART_CONNECT_VENDOR_KEY, persistApimartOpenedAt } from './apimartConnectRoute'
 import { trackOnboardingStep } from '../../workbench/onboarding/onboardingState'
 import { generationIdentity } from '../../../electron/shared/observability/errorTaxonomy'
 
@@ -70,7 +70,7 @@ export function useApimartVerification(onSaved: () => void) {
     inFlight.current = true
     try {
       const result = key
-        ? await catalog.upsertVendorApiKey('apimart', { apiKey: key, enabled: false, source: 'apimart-connect' }) as VendorBalanceCheck
+        ? await catalog.upsertVendorApiKey(APIMART_CONNECT_VENDOR_KEY, { apiKey: key, enabled: false, source: 'apimart-connect' }) as VendorBalanceCheck
         : await catalog.recheckApimartBalance?.()
       if (result?.status === 'received') persistApimartOpenedAt(0)
       if (!mounted.current) return

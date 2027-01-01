@@ -2,12 +2,54 @@
 import { expect, it } from 'vitest'
 import { quoteFinalRequest } from '../../../../electron/ai/onboarding/vendorPricePreview'
 import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
+import { createCatalogAvailability } from '../../../../electron/catalog/catalogModelAvailability'
+import { derivePublishedExecution } from '../../../../electron/shared/modelPublication'
+import { optionsFromRows } from '../../../config/modelCatalogCache'
 import { createGenerationNode } from '../../generationCanvas/model/graphOps'
-import { canvasConnectShot } from '../../generationCanvas/spend/useNodePricePreview'
+import { resetGenerationModelDefaultsForTest } from '../../generationCanvas/model/generationModelDefaults'
+import { canvasConnectShot } from '../../../ui/onboarding/apimartCanvasConnectShot'
+import { initialNodeModelMeta } from '../../generationCanvas/nodes/initialNodeModelMeta'
 import { printableQuote, publicEstimateCny } from '../../generationCanvas/spend/sendCostFormat'
+import { priceRequest } from '../../generationCanvas/spend/useNodePricePreview'
 import { FIRST_SHOT_PRICE, FIRST_SHOT_SECONDS } from './firstShotPrice'
 
 const freshInstall = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2026-12-27T00:00:00Z').state
+
+it.each(['image', 'video'] as const)('quotes the same default for a new %s card before and after connecting', (kind) => {
+  const node = createGenerationNode({ id: 'new', kind, prompt: 'Light through the window' })
+  const graph = { nodes: [node], edges: [] }
+  const availability = createCatalogAvailability(freshInstall)
+  const catalog = {
+    vendors: freshInstall.vendors,
+    models: freshInstall.models.map(model => ({
+      ...model, ...derivePublishedExecution(model, { mappings: freshInstall.mappings }), availability: availability.of(model),
+    })),
+  }
+  resetGenerationModelDefaultsForTest({ starter: '480p', loaded: true })
+  try {
+    const before = canvasConnectShot(node, graph, catalog)!
+    expect(node.meta).toEqual({})
+    const fixture = { vendorKey: 'apimart', apiKey: 'local-fixture', enabled: true, createdAt: '', updatedAt: '' }
+    const connectedCatalog = { ...freshInstall, apiKeysByVendor: { apimart: fixture } }
+    const connectedAvailability = createCatalogAvailability(connectedCatalog, () => 'ok')
+    const connectedRows = catalog.models.filter(model => model.kind === kind).map(model => ({ ...model, availability: connectedAvailability.of(model) }))
+    const connectedOptions = optionsFromRows(connectedRows, catalog.vendors, kind === 'image' ? 'text_to_image' : 'text_to_video')
+    const connected = { ...node, meta: initialNodeModelMeta(node, graph, connectedOptions, {
+      isImageLike: kind === 'image', isVideoLike: kind === 'video', orderedVendorKeys: [],
+    }) }
+    const connectedRequest = priceRequest(connected, { ...graph, nodes: [connected] })!
+    expect(connectedRequest).not.toBeNull()
+    expect(before.price.request).toEqual(connectedRequest)
+    const connectedQuote = quoteFinalRequest(connectedRequest, connectedCatalog)
+    expect(connectedQuote).toMatchObject(kind === 'image'
+      ? { kind: 'rough', basis: 'official-token', unit: 'usd', usd: expect.any(Number) }
+      : { kind: 'estimate', unit: 'usd', usd: expect.any(Number) })
+    expect(quoteFinalRequest(before.price.request!, freshInstall)).toEqual(connectedQuote)
+    if (kind === 'video') expect(before.seconds).toBeGreaterThan(0)
+  } finally {
+    resetGenerationModelDefaultsForTest()
+  }
+})
 
 it('没填过钥匙：便宜那档 480p、5 秒，报得出一个数，写出来是 ¥0.61', () => {
   const quote = quoteFinalRequest(FIRST_SHOT_PRICE[0].request!, freshInstall)

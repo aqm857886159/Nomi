@@ -19,7 +19,7 @@ import { useVendorPreferenceOrder } from '../../common/useVendorPreference'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
 import { bindModelOptionToNodeMeta } from './nodeModelRecord'
-import { buildModelControls, defaultPatchForControls, isAspectRatioControl, readMeta } from './controls/parameterControlModel'
+import { readMeta } from './controls/parameterControlModel'
 import {
   carryHumanModePreference,
   ensureArchetypeNodeMeta,
@@ -32,7 +32,7 @@ import { whenCanvasWriteBoundarySettled } from '../events/canvasWriteBoundary'
 import { isModelRecentlyAiling } from '../runner/modelHealthMemory'
 import { useToastStore } from '../../../ui/toast'
 import { classifyGenerationError } from '../../observability/classifyError'
-import { chooseDefaultModelOption, resolveArchetypeForOption, resolveRenderedControls, resolveRenderedMode } from './nodeModelArchetype'
+import { resolveArchetypeForOption } from './nodeModelArchetype'
 import {
   generationModelDefaultsLoaded,
   getStarterVideoResolution,
@@ -46,9 +46,8 @@ import {
   nodeHasImageReference,
   resolveDefaultModelOption,
 } from './defaultNodeModelSelection'
-import { ASPECT_EXPLICIT_META_KEY } from '../../../../electron/shared/canvas/aspectExplicit'
 import { readCandidateNodeIdentity } from '../agent/candidateNodeMeta'
-import { applyVideoAspectSeed, videoAspectSeedPatch } from './videoAspectSeed'
+import { initialNodeModelMeta } from './initialNodeModelMeta'
 import {
   candidateNoticeStillHolds,
   failedAttemptOf,
@@ -208,71 +207,10 @@ export function useNodeModelAutoSelect({
       return
     }
     if (!defaultsReady) return
-    const mediaKind = deriveGenerationDefaultMediaKind({ isImageLike, isVideoLike })
-    const taskKind = deriveGenerationDefaultTaskKind({
-      isImageLike,
-      isVideoLike,
-      hasImageReference: nodeHasImageReference(latestMeta),
+    const defaultMeta = initialNodeModelMeta(latestNode, useGenerationCanvasStore.getState(), modelOptions, {
+      isImageLike, isVideoLike, orderedVendorKeys,
     })
-    const preferred = resolveDefaultModelOption(modelOptions, getGenerationModelDefaults(), taskKind)
-    const autoResolved = !preferred && mediaKind
-      ? resolveAutoGenerationModel({
-          mediaKind,
-          options: modelOptions,
-          orderedVendorKeys,
-          isAiling: isModelRecentlyAiling,
-          starter: getStarterVideoResolution(),
-          parameters: latestMeta,
-        })
-      : null
-    const firstOption = preferred ?? autoResolved?.option ?? chooseDefaultModelOption(modelOptions, isImageLike, isVideoLike)
-    if (!firstOption?.value) return
-    const firstControls = buildModelControls(firstOption.meta, isImageLike, isVideoLike)
-    const explicitAspect = isVideoLike && latestMeta[ASPECT_EXPLICIT_META_KEY] === true
-    const defaultPatch = defaultPatchForControls(explicitAspect ? firstControls.filter(control => !isAspectRatioControl(control)) : firstControls)
-    const canvas = useGenerationCanvasStore.getState()
-    const firstArchetype = resolveArchetypeForOption(firstOption, { variantId: undefined, modelId: firstOption.modelKey })
-    const modelMeta = replaceCustomCapabilityContractMeta(latestMeta, firstOption.meta)
-    let defaultMeta = projectParameterReferenceSlots({
-      ...modelMeta,
-      modelKey: firstOption.modelKey || firstOption.value,
-      modelAlias: firstOption.modelAlias || firstOption.value,
-      modelVendor: firstOption.vendor || null,
-      vendor: firstOption.vendor || null,
-      modelLabel: firstOption.label,
-      ...(mediaKind ? { modelAuto: !preferred, modelFromDefault: Boolean(preferred) } : {}),
-      ...defaultPatch,
-      ...(isVideoLike
-        ? { videoModel: firstOption.value, videoModelVendor: firstOption.vendor || null }
-        : { imageModel: firstOption.value, imageModelVendor: firstOption.vendor || null }),
-    }, firstOption.meta)
-    if (firstArchetype) {
-      defaultMeta = withStarterTier(
-        ensureArchetypeNodeMeta(defaultMeta, firstArchetype, 'selection') ?? defaultMeta,
-        firstArchetype,
-        autoResolved?.starter,
-      )
-    }
-    if (isVideoLike && !explicitAspect) {
-      const nextNode = { ...latestNode, meta: defaultMeta }
-      const nextGraph = { nodes: canvas.nodes.map((item) => (item.id === node.id ? nextNode : item)), edges: canvas.edges }
-      const firstMode = firstArchetype ? resolveRenderedMode(firstOption, defaultMeta, true, { node: nextNode, graph: nextGraph }) : null
-      const modeControls = firstArchetype
-        ? resolveRenderedControls(firstOption, defaultMeta, isImageLike, true, { node: nextNode, graph: nextGraph })
-        : []
-      const aspectControls = modeControls.some(isAspectRatioControl) ? modeControls : firstControls
-      const aspectPatch = videoAspectSeedPatch({
-        nodeId: node.id,
-        nodes: nextGraph.nodes,
-        edges: canvas.edges,
-        controls: aspectControls,
-        meta: latestMeta,
-        mode: firstMode,
-        respectExplicit: false,
-      })
-      defaultMeta = applyVideoAspectSeed(defaultMeta, aspectPatch)
-    }
-    writeDerivedMeta(node.id, { meta: defaultMeta })
+    if (defaultMeta) writeDerivedMeta(node.id, { meta: defaultMeta })
   }, [defaultsReady, getLatestNode, isGenerationNode, isImageLike, isVideoLike, longClip, modelOptions, node.id, orderedVendorKeys, selectedModelOption, selectedModelValue, t, writeDerivedMeta])
 
   // ② 老项目的卡补目录事实。新落的卡落下时已经问过同一个函数（nodeModelRecord），这里什么都不写。

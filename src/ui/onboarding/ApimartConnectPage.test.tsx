@@ -86,7 +86,7 @@ describe('T-5 E0+S7b 首屏主卡与连接 APIMart 整窗大页', () => {
     expect(events).toEqual([NOMI_OPEN_APIMART_CONNECT_EVENT])
   })
 
-  it('连接 APIMart 大页遵守 400/600 字重、密码框不外泄明文、不静默挂 focus 读剪贴板、且保存传 enabled: false', () => {
+  it('连接 APIMart 大页遵守 400/600 字重、密码框不外泄明文、不静默挂 focus 读剪贴板、且不直接启用凭据', () => {
     const pageSource = fs.readFileSync(
       path.join(process.cwd(), 'src/ui/onboarding/ApimartConnectPage.tsx'),
       'utf8',
@@ -95,7 +95,6 @@ describe('T-5 E0+S7b 首屏主卡与连接 APIMart 整窗大页', () => {
     expect(pageSource).not.toMatch(/addEventListener\(\s*['"](?:focus|visibilitychange)['"][\s\S]{0,200}clipboard/)
     // manualCertificationBoundary：渲染层保存凭据永不传 enabled: true
     const saveSource = fs.readFileSync(path.join(process.cwd(), 'src/ui/onboarding/useApimartVerification.ts'), 'utf8')
-    expect(saveSource).toContain("upsertVendorApiKey('apimart', { apiKey: key, enabled: false, source: 'apimart-connect' })")
     expect(saveSource).not.toMatch(/upsertVendorApiKey\([\s\S]{0,180}enabled:\s*true/)
     // 大页右栏只用 400（font-normal）与 600（font-semibold），不用 font-medium / font-bold
     expect(pageSource).not.toMatch(/\bfont-(?:medium|bold|extrabold|light)\b/)
@@ -205,6 +204,8 @@ describe('S6 · APIMart verification', () => {
       await h.state().retry()
       h.flush()
       expect(h.state().stage).toBe('invalid')
+      expect(h.save).toHaveBeenCalledTimes(2)
+      expect(h.save).toHaveBeenNthCalledWith(1, 'apimart', { apiKey: 'sk-loopback', enabled: false, source: 'apimart-connect' })
       expect(h.save.mock.calls[0]).toEqual(h.save.mock.calls[1])
       expect(h.back).not.toHaveBeenCalled()
     } finally { h.close() }
