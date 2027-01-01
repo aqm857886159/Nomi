@@ -7,7 +7,7 @@ import { sameFileIdentity } from "../fileIdentity";
 import { copyAssetFile, writeAsset } from "../runtime";
 import { readAssetSource, withAssetSource } from "./assetBytes";
 import { assetBucketFromMeta, canonicalAssetFileName, extensionFromMime } from "./assetPaths";
-import { assertAdmitted, captureAgentAdmission, MediaImportRejectedError } from "./assetImportAdmission";
+import { assertAdmitted, assertNativeImportAdmitted, captureAgentAdmission, MediaImportRejectedError } from "./assetImportAdmission";
 import type { MediaImportSurfaceId } from "../shared/contracts/mediaImportPolicy";
 import { parseLocalAssetUrl } from "../protocol/localProtocol";
 import {
@@ -167,7 +167,8 @@ async function importNativeSourcePath(
   const { stat, header } = context.nativeSource;
   const contentType = effectiveContentType(fileName, hintedContentType, header);
   const sizeBytes = Number(stat.size) || 0;
-  assertAdmitted(projectId, fileName, contentType, sizeBytes, surfaceFromPayload(raw), header);
+  await assertNativeImportAdmitted({ projectId, projectRoot: context.root, sourcePath, fileName, contentType, sizeBytes,
+    surface: surfaceFromPayload(raw), header, signal: context.signal });
   // 扩展名必须补回来再往下走：调用方传进来的常常是**节点标签**（画布导入用的就是去掉扩展名的
   // 文件名）。而「要不要转码」第一步就看容器扩展名——名字里没有 `.mov`，`videoNeedsPlayabilityTranscode`
   // 只能判 `container:unknown` 一律转码，本机能不能原生播就白探了（实测：同一段 10s HEVC，

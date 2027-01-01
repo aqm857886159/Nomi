@@ -26,7 +26,7 @@ vi.mock('../runner/approvedCanvasRequest', async importOriginal => ({
 }))
 vi.mock('../runner/catalogTaskActions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../runner/catalogTaskActions')>()),
-  buildCatalogTaskRequest: (node: { id: string; kind: string }) => ({
+  projectCatalogPrice: (node: { id: string; kind: string }) => ({
     vendor: 'apimart',
     request: { kind: node.kind === 'video' ? 'text_to_video' : 'text_to_image', prompt: '', extras: { nodeId: node.id, modelKey: 'm' } },
   }),

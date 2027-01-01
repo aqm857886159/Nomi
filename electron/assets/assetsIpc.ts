@@ -216,6 +216,12 @@ export function registerAssetsIpc(captureInteraction: ProjectInteractionCapture)
     const { readStorageCapacity } = await import("./storageCapacity");
     return readStorageCapacity(String((payload as { projectId?: unknown } | null)?.projectId || ""));
   });
+  // 导入前问：这批原件进项目实际要新写多少（路径由 preload 从 File 上取）。量不到的那一个回 null。
+  ipcMain.handle("nomi:assets:import-write-bytes", async (event, payload) => {
+    assertTrustedSender(event);
+    const { measureImportWriteBytesBatch } = await import("./assetImportAdmission");
+    return measureImportWriteBytesBatch(payload);
+  });
   // 时间轴一次问一整条：哪几个素材的文件确实不在了。和导出前是同一个判断。
   ipcMain.handle("nomi:assets:missing-files", async (event, payload) => {
     assertTrustedSender(event);

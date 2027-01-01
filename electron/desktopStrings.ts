@@ -275,7 +275,7 @@ export const desktopTranslations = {
     "spend.generate": "允许 Nomi 在{{project}}使用模型 {{model}}，{{summary}}：",
     "spend.grant": "以后{{project}}的这个制作，创意方向和样片不再停下来问你；每次花钱仍会先问你。这批镜头是：",
     "spend.noPrices": "这批镜头目录里都没有标价，花多少事后才知道",
-    "spend.points": "{{points}} 点",
+    "spend.points": "{{points}} 积分",
     "spend.project": "项目《{{name}}》",
     "spend.references": "参考图 {{referenceCount}} 张",
     "spend.scope": "{{total}}。这一下不花钱。",

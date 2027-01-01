@@ -3,7 +3,7 @@ import { IconCheck, IconInfoCircle, IconPlus } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { DesignButton, DesignSearchInput, ICON_TIERS, VendorLogoImage } from '../../design'
 import { SettingsGroup, SettingsLogoFrame, SettingsPageHeader, SettingsRow } from '../../workbench/settings/SettingsPrimitives'
-import type { VendorMaintenance } from './onboardingDrawerConnections'
+import type { VendorMaintenance } from '../../config/knownVendors'
 import { VendorMaintenanceBadge } from './VendorMaintenanceBadge'
 
 export type MoreBuiltinPlatformEntry = {
@@ -113,6 +113,31 @@ export function MoreBuiltinPlatformsPage({
     return [item.name, item.tagline, item.vendorKey].some((v) => v.toLocaleLowerCase().includes(query))
   })
 
+  // 维护状态只认供应商清单那一处声明（`item.maintenance`），这里只按它分两组。
+  const maintained = filtered.filter((item) => item.maintenance !== 'unmaintained')
+  const unmaintained = filtered.filter((item) => item.maintenance === 'unmaintained')
+  const platformRow = (item: MoreBuiltinPlatformEntry): JSX.Element => (
+    <SettingsRow
+      key={item.vendorKey}
+      title={item.name}
+      subtitle={[item.connected && t('settings.modelsHome.connected'), item.tagline].filter(Boolean).join(' · ')}
+      leadingLogo={(
+        <SettingsLogoFrame>
+          {item.logo ? (
+            <VendorLogoImage src={item.logo} className="size-full" />
+          ) : (
+            <span className="text-caption font-semibold leading-none text-nomi-ink-60">{item.glyph}</span>
+          )}
+        </SettingsLogoFrame>
+      )}
+      // 「近期未维护」写在分组小标题上，行里不再一条一条挂。
+      trailing={item.maintenance && item.maintenance !== 'unmaintained' && <VendorMaintenanceBadge status={item.maintenance} />}
+      chevron
+      onClick={item.onOpen}
+      dataAttrs={{ 'data-builtin-platform': item.vendorKey }}
+    />
+  )
+
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="moreBuiltin" data-board="settings.models.more-builtin">
       <SettingsPageHeader
@@ -133,31 +158,13 @@ export function MoreBuiltinPlatformsPage({
           <IconInfoCircle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>{t('settings.modelsHome.moreBuiltinNotice')}</span>
         </div>
-        <SettingsGroup title={t('settings.modelsHome.moreBuiltinGroup', { count: filtered.length })}>
-          {filtered.map((item) => (
-            <SettingsRow
-              key={item.vendorKey}
-              title={item.name}
-              subtitle={[item.connected && t('settings.modelsHome.connected'), item.tagline].filter(Boolean).join(' · ')}
-              leadingLogo={(
-                <SettingsLogoFrame>
-                  {item.logo ? (
-                    <VendorLogoImage src={item.logo} className="size-full" />
-                  ) : (
-                    <span className="text-caption font-semibold leading-none text-nomi-ink-60">{item.glyph}</span>
-                  )}
-                </SettingsLogoFrame>
-              )}
-              trailing={item.maintenance && <VendorMaintenanceBadge status={item.maintenance} />}
-              chevron
-              onClick={item.onOpen}
-              dataAttrs={{ 'data-builtin-platform': item.vendorKey }}
-            />
-          ))}
-          {filtered.length === 0 ? (
-            <p className="p-3.5 text-caption text-nomi-ink-60">{t('onboardingProviders.drawer.home.noResults')}</p>
-          ) : null}
-        </SettingsGroup>
+        {maintained.length > 0 ? <SettingsGroup>{maintained.map(platformRow)}</SettingsGroup> : null}
+        {unmaintained.length > 0 ? (
+          <SettingsGroup title={t('settings.modelsHome.maintenance')} sectionId="unmaintained">{unmaintained.map(platformRow)}</SettingsGroup>
+        ) : null}
+        {filtered.length === 0 ? (
+          <p className="p-3.5 text-caption text-nomi-ink-60">{t('onboardingProviders.drawer.home.noResults')}</p>
+        ) : null}
       </div>
     </div>
   )

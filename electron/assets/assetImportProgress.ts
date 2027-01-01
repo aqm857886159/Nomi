@@ -56,6 +56,16 @@ async function clearDarwinImmutableFlags(filePath: string, signal?: AbortSignal)
 }
 
 /**
+ * 原件能不能直接复用进项目（不新占空间）：mac 上同一卷的 APFS 克隆。别的系统没有事先能问的办法，按要整份抄算。
+ * 导入时的克隆和导入前的空间估算问的是同一个它。
+ */
+export async function canReuseOriginal(sourceDev: bigint, targetDir: string, signal?: AbortSignal): Promise<boolean> {
+  if (process.platform !== "darwin") return false;
+  const dirStat = await fs.promises.stat(targetDir, { bigint: true });
+  return sourceDev === dirStat.dev && await isApfsVolume(targetDir, dirStat.dev, signal);
+}
+
+/**
  * macOS 上 Node/Electron 自带的 libuv 对 COPYFILE_FICLONE_FORCE 直接报 ENOSYS，
  * 对 COPYFILE_FICLONE 也会退回整份字节复制（200 MB 实测多占 200 MB 磁盘）。
  * 同卷 APFS 改走系统自带 /bin/cp -cP（底层调 clonefile(2)，不引入原生模块）：
@@ -66,9 +76,7 @@ async function cloneAssetOnDarwin(
   sourcePath: string, target: string, sourceStat: fs.BigIntStats, signal?: AbortSignal, expected?: fs.BigIntStats,
 ): Promise<boolean> {
   const targetDir = path.dirname(target);
-  const dirStat = await fs.promises.stat(targetDir, { bigint: true });
-  if (sourceStat.dev !== dirStat.dev) return false;
-  if (!(await isApfsVolume(targetDir, dirStat.dev, signal))) return false;
+  if (!(await canReuseOriginal(sourceStat.dev, targetDir, signal))) return false;
   try {
     await fs.promises.lstat(target);
     throw Object.assign(new Error(`EEXIST: file already exists, copyfile '${target}'`), { code: "EEXIST" });

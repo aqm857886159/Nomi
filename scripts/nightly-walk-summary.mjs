@@ -350,11 +350,11 @@ function gh(args) {
 }
 
 /**
- * 问题单只有一个写入方：main 上的定时夜跑。分支上手动触发的试跑（workflow_dispatch 或别的分支）
+ * 问题单只有一个写入方：main 上按夜跑起的那次（nightly=true）。手动试跑（没带它，或别的分支）
  * 只写本次 run 的汇总，不碰问题单——否则试跑里的红项会冒充 main 的新增红项（#1121 的 12-15 那条）。
  */
 export function mayWriteIssue(env = process.env) {
-  return Boolean(env.GH_REPO) && env.GITHUB_EVENT_NAME === 'schedule' && env.GITHUB_REF === 'refs/heads/main'
+  return Boolean(env.GH_REPO) && env.NIGHTLY === 'true' && env.GITHUB_REF === 'refs/heads/main'
 }
 
 export function updateIssue({ result, repo, run = gh }) {

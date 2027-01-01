@@ -8,6 +8,9 @@ import type { PlanModelChoice, PlanShot } from '../../../generationCanvas/agent/
 import { planModelSelection } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { resolveArchetypeForOption, resolveRenderedControls } from '../../../generationCanvas/nodes/nodeModelArchetype'
 import { isParameterControl, type DynamicModelControl } from '../../../generationCanvas/nodes/controls/parameterControlModel'
+import { placeShotInputs } from '../../../../../electron/shared/storyboard/shotInputPlacement'
+import { resolveParameterBounds } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
+import { archetypeModeById } from '../../../generationCanvas/nodes/controls/archetypeMeta'
 import { admitNumber, parseControlInput } from '../../../../../electron/shared/videoCapabilities/paramValue'
 import { aspectRatioControlsOf, authoredRatioOf, placeAspectRatio, readAspectRatioGeometry, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
 import { archetypeChoiceInMeta, type ArchetypeMode } from '../../../../../electron/shared/modelArchetypes'
@@ -81,10 +84,14 @@ export function storyboardComposerControls(
   meta: Record<string, unknown>,
   kind: 'image' | 'video',
   readMappings?: VendorMappingsReader,
+  shot?: PlanShot,
 ): DynamicModelControl[] {
   if (!option) return []
   const plannedModeId = archetypeChoiceInMeta(meta).modeId
-  const controls = resolveRenderedControls(option, meta, kind === 'image', kind === 'video', { plannedModeId: typeof plannedModeId === 'string' ? plannedModeId : undefined, readMappings })
+  const archetype = shot && resolveArchetypeForOption(option, { variantId: shot.variantId, modelId: option.modelKey })
+  const mode = archetype && archetypeModeById(archetype, plannedModeId)
+  const counts = shot && mode ? placeShotInputs(shot, mode).counts : undefined
+  const controls = resolveRenderedControls(option, meta, kind === 'image', kind === 'video', { plannedModeId, readMappings, counts })
   // 分镜行的时长住 durationSec（合计时长、时间轴都按它排，只收正秒数）：时长的「自动」档（-1）只在画布节点上出，
   // 分镜行的时长控件里没有这一档——点不出来，durationSec 就写不进 -1（D-1220-duration-auto）。
   return controls.map((control) => {
@@ -119,27 +126,75 @@ export function storyboardComposerChange(
   return { kind: 'param', key: control.key, value }
 }
 
+type ParameterRow = ComposerTarget & Partial<Pick<PlanShot, 'durationSec' | 'shotKind' | 'referenceBindings' | 'frames' | 'endpointChoice'>>
+
+/** 在同一个行编辑里收窄关联数值。视频时长只写 durationSec，不让 params 里多一份。 */
+export function storyboardParameterEdit(
+  row: ParameterRow,
+  option: ModelOption | null,
+  params: Record<string, unknown> | undefined,
+): Pick<PlanShot, 'params'> & Partial<Pick<PlanShot, 'durationSec'>> {
+  return resolveStoryboardParameterEdit(row, option, params).patch
+}
+
+export function resolveStoryboardParameterEdit(
+  row: ParameterRow,
+  option: ModelOption | null,
+  params: Record<string, unknown> | undefined,
+) {
+  const archetype = resolveArchetypeForOption(option, { variantId: row.variantId, modelId: option?.modelKey })
+  if (!archetype) return { patch: { params }, changes: [] }
+  const mode = archetypeModeById(archetype, row.modeId)
+  const hasSeconds = archetype.kind === 'video' && row.durationSec !== undefined
+  const current = hasSeconds ? { ...params, duration: row.durationSec } : params ?? {}
+  const counts = row.shotKind ? placeShotInputs({ ...row, shotKind: row.shotKind }, mode).counts : undefined
+  const { params: adjusted, changes } = resolveParameterBounds(mode.params, current, counts, 'numeric')
+  if (!hasSeconds) return { patch: { params: params && adjusted }, changes }
+  const { duration, ...other } = adjusted
+  const seconds = admitNumber(duration)
+  const patch = {
+    params: params && other,
+    ...(seconds !== undefined && seconds > 0 && seconds !== row.durationSec ? { durationSec: seconds } : {}),
+  }
+  return { patch, changes }
+}
+
 /**
  * 分镜行 / 参考卡切换生成模式或档位时的参数收敛（与画布/发送复查共用唯一核 `resolveModelParams`）：
  * 保留目标模式合法参数、夹紧数值范围、回退非法枚举、剔除旧模式专属未知键，绝不粗暴写 `params: undefined` 把用户已选参数清空。
  */
-export function buildStoryboardModeChangeParams(
+function resolveStoryboardModeParams(
   option: ModelOption | null | undefined,
   currentParams: Readonly<Record<string, unknown>> | undefined,
   next: Readonly<Pick<PlanModelChoice, 'modeId' | 'variantId'>>,
   kind: 'image' | 'video',
-): Record<string, unknown> | undefined {
-  if (!currentParams || Object.keys(currentParams).length === 0) return undefined
-  if (!option) return { ...currentParams }
+) {
+  if (!option || !currentParams || !Object.keys(currentParams).length) return reconcileModeSwitchParams([], currentParams)
   const entries = composerEntryIndex(option)
   const nextMeta = storyboardComposerMeta({
     modelKey: option.modelKey || option.value,
     modelVendor: option.vendor,
     ...next,
-    params: {},
+    params: currentParams,
   }, entries)
   const controls = storyboardComposerControls(option, nextMeta, kind).filter(isParameterControl)
   return reconcileModeSwitchParams(controls, currentParams)
+}
+
+export function buildStoryboardModeChangeParams(...args: Parameters<typeof resolveStoryboardModeParams>) {
+  return resolveStoryboardModeParams(...args).params
+}
+
+/** 方式先决定保留哪些参数，随后收窄依赖和独立的时长。回执要包括两个阶段，只有补丁进项目。 */
+export function storyboardModeEdit(
+  row: PlanShot,
+  option: ModelOption | null,
+  next: Pick<PlanModelChoice, 'modeId' | 'variantId'>,
+  kind: 'image' | 'video',
+) {
+  const retained = resolveStoryboardModeParams(option, row.params, next, kind)
+  const adjusted = resolveStoryboardParameterEdit({ ...row, ...next }, option, retained.params)
+  return { patch: { modeId: next.modeId, ...adjusted.patch }, changes: [...retained.changes, ...adjusted.changes] }
 }
 
 /** 模型菜单里点中的那一行。`variantId` 缺省 = 点的是没分档的行。 */

@@ -130,6 +130,7 @@ export const REHEARSAL_ENDPOINTS = Object.freeze({
   'creation-ai-rewrite-real.paid.mjs': { endsAt: 'brain', why: '写作区 AI 编辑：一次文字模型调用' },
   'deconstruct-real.paid.mjs': { endsAt: 'brain', why: '拆解：读图模型的对话请求就是它花钱的那条' },
   'look-at-canvas-selection-real.paid.mjs': { endsAt: 'brain', why: '只看工具写对率、回合成功率：只花文字模型的钱' },
+  'agent-storyboard-card-links.paid.mjs': { endsAt: 'brain', why: '书店四镜图片分镜，只起草，逐个点击六张实卡；三轮只准文字' },
   'agent-storyboard-draft-real.paid.mjs': { endsAt: 'brain', why: '挂分镜技能起草 13 镜、只起草不生成：只看 add_shots 第一次收不收、关键帧有无 unrecognized_keys，只花文字模型的钱' },
   'point-and-say-real.paid.mjs': { endsAt: 'brain', why: '指着东西说五句话：出图的停在报价卡，只花文字模型的钱' },
   'remake-on-request-real.paid.mjs': { endsAt: 'brain', why: '「重做一张」的几种说法：停在报价卡、一律关掉，只花文字模型的钱' },

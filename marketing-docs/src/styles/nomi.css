@@ -120,9 +120,64 @@ starlight-toc h2 {
 }
 .nomi-nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+  gap: var(--space-3);
   font: var(--type-caption);
+  /* 它带 popover 属性（窄一点时当菜单用）；够宽时按普通一行摆，去掉浏览器给弹层的默认外观。 */
+  position: static;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.nomi-menu-toggle {
+  display: none;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--bg-surface);
+  color: var(--fg-primary);
+  font: var(--type-caption-strong);
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* 桌面顶栏：左栏不再按侧栏宽度占位，把地方让给导航。 */
+@media (min-width: 50rem) {
+  :root[data-has-sidebar] header .header,
+  :root header .header {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+}
+@media (min-width: 50rem) and (max-width: 1279px) {
+  header site-search button > span,
+  header site-search button kbd {
+    display: none;
+  }
+}
+/* 一行放不下的宽度：导航收进菜单按钮，不折行、不缩字。 */
+@media (min-width: 50rem) and (max-width: 1139px) {
+  .nomi-menu-toggle {
+    display: inline-flex;
+  }
+  .nomi-nav:not(:popover-open) {
+    display: none;
+  }
+  .nomi-nav:popover-open {
+    position: fixed;
+    top: var(--header-height);
+    right: var(--space-3);
+    left: auto;
+    flex-direction: column;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    background: var(--bg-canvas);
+    color: var(--fg-primary);
+  }
+  .nomi-nav:popover-open a {
+    padding-block: var(--space-1);
+  }
 }
 .nomi-nav a,
 .nomi-locale {
@@ -134,6 +189,10 @@ starlight-toc h2 {
 .nomi-nav a:hover,
 .nomi-locale:hover {
   color: var(--accent);
+}
+.nomi-nav a[aria-current] {
+  color: var(--fg-primary);
+  font: var(--type-caption-strong);
 }
 .nomi-nav a.nomi-download {
   font: var(--type-caption-strong);

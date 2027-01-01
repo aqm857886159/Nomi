@@ -14,7 +14,7 @@ import { useNodeEffectChips } from './NodeEffectChips'
 import { showUndoToast } from '../../../utils/showUndoToast'
 import PromptEditor from '../../assets/PromptEditor'
 import { promptToContent } from '../../assets/promptEditorContent'
-import { insertSuggestionTrigger } from '../../assets/promptSuggestionMenu'
+import { insertMentionTrigger } from '../../assets/promptSuggestionMenu'
 import { plusOpensMentions } from '../model/nodeAssetDrop'
 import { promptPatch } from '../store/canvasAutoReference'
 import { nodePromptReferences } from './nodePromptReferences'
@@ -307,7 +307,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
 
   // 参考那一排的「+」和打 @ 是同一张列表；没有提示词框、或 @ 落不进去的卡（只有首尾帧格），「+」照旧开挑图窗。
   const plusIsMention = React.useMemo(() => acceptsPrompt && !audioIsTranscribe && plusOpensMentions(node, graph), [acceptsPrompt, audioIsTranscribe, node, graph])
-  const openMentions = React.useMemo(() => (promptEditor && plusIsMention ? () => insertSuggestionTrigger(promptEditor, '@') : undefined), [plusIsMention, promptEditor])
+  const openMentions = React.useMemo(() => (promptEditor && plusIsMention ? () => insertMentionTrigger(promptEditor) : undefined), [plusIsMention, promptEditor])
 
   const attachPromptReferences = React.useCallback((item: LibraryPrompt) => {
     if (readOnlyRef.current) return

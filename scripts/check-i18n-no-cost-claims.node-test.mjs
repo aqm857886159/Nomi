@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CHARGE_RISK_DISCLOSURE_EXACT, COST_LABEL_EXACT, LOCAL_ONLY_NO_COST_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries } from './check-i18n-no-cost-claims.mjs'
+import { CHARGE_RISK_DISCLOSURE_EXACT, COST_LABEL_EXACT, LOCAL_ONLY_NO_COST_EXACT, normalizeForScan, scanDictionaries, scanDictionaryKeys, scanSourceStrings, validateNotMoneyEntries , scanRetiredUnit } from './check-i18n-no-cost-claims.mjs'
 
 const dict = (zh, en = {}) => ({ 'zh-CN': zh, en })
 
@@ -205,4 +205,18 @@ test('任务中心仅结算回执可显示积分：只放行登记键的精确�
   assert.equal(scanDictionaries(dict({ taskCenter: { row: { ...rowZh, settledRefunded: '0 积分 · 已退回' } } }, { taskCenter: { row: rowEn } })).hits.length, 1)
   assert.equal(scanDictionaries(dict({ taskCenter: { footer: { todaySpent: '今天免费 0 积分' } } }, { taskCenter: { footer: footerEn } })).hits.length, 1)
   assert.equal(scanDictionaries(dict({ other: { ...rowZh, ...footerZh } }, { other: { ...rowEn, ...footerEn } })).hits.length, 4)
+})
+
+test('钱的单位只叫「积分」：金额占位后面写「点」就红，即使那个键登记过原句', () => {
+  for (const zh of ['{{value}} 点', '这次约 {{value}}点。', '还差 {{shortfall}} 点', '{{amount}} 点']) {
+    const pill = { generationCommon: { composer: { sendCost: { creditsPill: zh } } } }
+    assert.deepEqual(scanDictionaries(dict(pill)).hits.map((hit) => hit.rule), ['retired-money-unit'], zh)
+  }
+  // 不是钱的「点」照旧：轨迹点的个数、钟点、「{{value}} 点击」。
+  assert.deepEqual(scanDictionaries(dict({ a: { pointCount: '{{count}} 个点', track: '{{count}} 点', hint: '{{value}} 点击' } })).hits, [])
+})
+
+test('主进程那份文案里的金额占位后面写「点」也红', () => {
+  const hits = scanRetiredUnit({ 'electron/desktopStrings.ts': '    "spend.points": "{{points}} 点",\n    "spend.total": "合计最多 {{amount}}",\n' })
+  assert.deepEqual(hits.map((hit) => [hit.key, hit.rule]), [['electron/desktopStrings.ts:1', 'retired-money-unit']])
 })

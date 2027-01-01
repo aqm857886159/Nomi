@@ -84,7 +84,7 @@ function Agent({ owner, ready }: { owner: PromptEditorProps['owner']; ready(edit
     } as unknown as SkillListItemDto)),
     promptItems: [], userPromptItems: [], selectedPromptId: null, activeSkillKey: null,
   })
-  return <AgentPanelV4Composer draft={{ ...owner, write(next, previous, mapping) { owner.write(next, previous, mapping); source.handleDraftWrite(next) } }}
+  return <AgentPanelV4Composer draft={{ ...owner, write(next, previous, mapping) { owner.write(next, previous, mapping) } }}
     onEditorReady={ready} onSubmit={submit} openPopover={popover} onTogglePopover={source.togglePopover}
     onPopoverKeyDown={source.handleComposerKeyDown}
     popover={popover === 'skill' && <V4SkillPopover rows={source.commandRows} loading={false}
@@ -110,6 +110,43 @@ async function mount(canvas = false) {
   await act(async () => { await vi.waitFor(() => expect(editor?.isInitialized && !editor.isDestroyed).toBe(true)) })
   await act(async () => { editor.commands.setTextSelection(3); editor.view.focus() })
 }
+
+it('技能钮开菜单、关菜单都不往框里写字，开着打的字关掉后原样留下', async () => {
+  await mount()
+  const click = async () => act(async () => {
+    const button = document.querySelector<HTMLButtonElement>('[data-v4-control="skill"]')!
+    button.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    button.click()
+  })
+
+  await click()
+  expect([editor.getText(), Boolean(menu())]).toEqual(['开头结尾', true])
+  await press('Escape')
+  expect([editor.getText(), Boolean(menu())]).toEqual(['开头结尾', false])
+  await click()
+  expect([editor.getText(), Boolean(menu())]).toEqual(['开头结尾', true])
+  await click()
+  expect([editor.getText(), Boolean(menu())]).toEqual(['开头结尾', false])
+
+  await click()
+  await type('ni')
+  expect(active()).toContain('Night')
+  await press('Escape')
+  expect([editor.getText(), draft]).toEqual(['开头ni结尾', '开头ni结尾'])
+
+  await click()
+  await act(async () => { editor.commands.setTextSelection(1) })
+  expect([editor.getText(), Boolean(menu())]).toEqual(['开头ni结尾', false])
+
+  await act(async () => { editor.commands.setContent(''); editor.view.focus() })
+  await click()
+  await type('n')
+  await act(async () => { editor.commands.deleteRange({ from: 1, to: 2 }) })
+  expect([editor.getText(), Boolean(menu()?.querySelector('[role=option]'))]).toEqual(['', true])
+  await type('ni')
+  await press('Enter')
+  expect([editor.getText(), pick.mock.calls.length]).toEqual(['', 1])
+})
 
 it.each([
   { from: 4, to: 4 },
@@ -236,10 +273,10 @@ describe('PromptSlashMenu on live editors', () => {
     expect(pick).not.toHaveBeenCalled()
   })
 
-  it('the Skill button inserts / at the caret, then mouse selection preserves surrounding text', async () => {
+  it('the Skill button opens at the caret without typing, and mouse selection leaves the text as it was', async () => {
     await mount()
     await act(async () => { document.querySelector<HTMLButtonElement>('[data-v4-control=skill]')!.click() })
-    expect(draft).toBe('开头/结尾')
+    expect(draft).toBe('开头结尾')
     await act(async () => { menu()!.querySelector<HTMLButtonElement>('[role=option]')!.click() })
     expect(pick).toHaveBeenCalledOnce()
     expect(draft).toBe('开头结尾')
@@ -250,16 +287,16 @@ describe('PromptSlashMenu on live editors', () => {
     await mount()
     await act(async () => { editor.commands.setTextSelection({ from: 1, to: 3 }) })
     await click(document.querySelector('[data-v4-control=skill]'))
-    expect(draft).toBe('开头/结尾')
+    expect(draft).toBe('开头结尾')
     expect(active()).toContain('Night')
     await click(board('slash.agent.footer'))
     expect(manage).toHaveBeenCalledOnce()
     expect(menu()).toBeNull()
-    expect(draft).toBe('开头/结尾')
     await click(document.querySelector('[data-v4-control=skill]'))
     expect(active()).toContain('Night')
     await press('Enter')
-    expect(draft).toBe('开头/结尾')
+    expect(draft).toBe('开头结尾')
+    expect(submit).not.toHaveBeenCalled()
   })
 
   it('leaves pasted and restored slash text alone', async () => {

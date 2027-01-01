@@ -1,7 +1,7 @@
 import { parameterReferenceModelIdentity } from '../../../../../electron/shared/contracts/parameterReferenceContract'
 import { ARRAY_SLOT_ROUTE, arrangeReferences, type ReferenceArrangement, type ReferenceConnection } from '../../runner/referencePlacementCore'
-import { normalizeConditionalParameters } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
-import { resolveModelParams } from '../../../../../electron/shared/videoCapabilities/resolveModelParams'
+import { hasNumericBounds } from '../../../../../electron/shared/videoCapabilities/paramConstraints'
+import { resolveParameterBounds, type ReferenceCounts } from '../../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 // 内置「模型档案」与生成节点 UI 之间的桥（C2b）。
 //
 // 职责：把档案的 modes/slots/params（electron/shared/modelArchetypes，供应商无关）映射成节点 UI
@@ -325,6 +325,20 @@ export function sentReferenceSlots(
   }
 }
 
+/** 只数本次提交会发出去的参考。付费前复核、报价与发出都使用相同的槽位。 */
+export function sentReferenceCounts(
+  meta: Record<string, unknown>, mode: ArchetypeMode, references: ResolvedReferenceValues | undefined,
+): ReferenceCounts {
+  const counts: ReferenceCounts = {}
+  if (mode.params.some(control => control.sharedSlotBudget || control.optionConstraints?.some(rule => 'slotEmpty' in rule.when))) {
+    sentReferenceSlots(meta, mode, references).slots.forEach((urls, index) => {
+      const { kind } = mode.slots[index]!
+      counts[kind] = (counts[kind] ?? 0) + urls.length
+    })
+  }
+  return counts
+}
+
 /**
  * 没经画布（调用方直接递地址）时，把递进来的地址说成连接项，落槽仍走同一个函数。这条口子里首 / 尾帧和接上一镜都有自己的字段，
  * 所以参考图 / 视频列表只进收列表的格子，不顶进首帧格。
@@ -368,18 +382,25 @@ function preservedVariantId(meta: Record<string, unknown>, archetype: ModelArche
  * 菜单只让点「放得下全部输入」的方式，所以写进去的偏好当下一定成立；之后输入加多放不下，由画布边界忘掉它
  * （canvasModeChoiceForget），不会「减少就跳回」。
  * 机器（连线、换模型、自动参考、交付…）不再写方式：这次按什么发由 effectiveArchetypeMode 按输入现算。
- * 参数不在这里夹：按现算出的方式在发的时候问方式参数 owner（modeParams.effectiveModeParams）、再过 fixDropdownsBeforeSend，删了图就回到原来存的值。
+ * 人手换方式时同步调整数值。仅仅增删输入导致的临时方式仍由实际落槽决定。
  * 旧工程按槽存的参考图，先按**改之前存着的方式**落成规范形（旧界面那时看不见的记进「先放一边」，#1269 条件 4）。
  */
-export function applyHumanModeChoice(
+export function resolveHumanModeChoice(
   rawMeta: Record<string, unknown>,
   archetype: ModelArchetype,
   modeId: string,
-): Record<string, unknown> {
+) {
   const meta = normalizeReferenceListMeta(rawMeta, storedPreferenceMode(archetype, rawMeta)) ?? rawMeta
   const variantId = preservedVariantId(meta, archetype)
-  const next = withHumanModePreference(meta, archetype.id, archetypeModeById(archetype, modeId).id)
-  return variantId ? { ...next, archetype: { ...(next.archetype as object), variantId } } : next
+  const mode = archetypeModeById(rescopeArchetypeVariant(archetype, { variantId, modelId: undefined }), modeId)
+  const numeric = resolveParameterBounds(mode.params, meta, undefined, 'numeric')
+  const next = withHumanModePreference(numeric.params, archetype.id, mode.id)
+  const selected = variantId ? { ...next, archetype: { ...(next.archetype as object), variantId } } : next
+  return { meta: selected, changes: numeric.changes }
+}
+
+export function applyHumanModeChoice(...args: Parameters<typeof resolveHumanModeChoice>): Record<string, unknown> {
+  return resolveHumanModeChoice(...args).meta
 }
 
 /**
@@ -428,7 +449,7 @@ function rewriteArchetypeRecord(
   const variantId = preservedVariantId(meta, archetype)
   const specialized = rescopeArchetypeVariant(archetype, { variantId, modelId: undefined })
   const nextMode = specialized.modes.find((m) => m.id === modeId) ?? specialized.modes[0]
-  const params = paramsPolicy === 'reconcile' ? resolveModelParams({ controls: nextMode.params, intent: {}, previousParams: meta, policy: { author: '人手', invalid: '只修下拉不管数值' } }).params : meta
+  const params = paramsPolicy === 'reconcile' ? resolveParameterBounds(nextMode.params, meta).params : meta
   return { ...params, archetype: { ...keep, id: archetype.id, modeId: nextMode.id, ...(variantId ? { variantId } : {}) } }
 }
 
@@ -437,25 +458,29 @@ function rewriteArchetypeRecord(
  * 不动参考值）+ 夹取被新变体收窄掉的越界参数值（D1）。返回**整份新 meta**。无效 variantId → 回落默认。
  * 无 variants 档案 → no-op（原样返回 meta）。
  */
-export function applyArchetypeVariantSwitch(
+export function resolveArchetypeVariantSwitch(
   meta: Record<string, unknown>,
   archetype: ModelArchetype,
   nextVariantId: string,
-): Record<string, unknown> {
+) {
   const variants = archetype.variants
-  if (!variants || variants.length === 0) return meta
+  if (!variants || variants.length === 0) return { meta, changes: [] }
   const stored = readArchetypeNodeMeta(meta)
   const modeId = readModePreference(archetype, meta)?.modeId || archetype.defaultModeId
   // 用户点的那一档；认不出的 id 与不传一样落默认变体（唯一 owner 的规则）。
   const nextVariant = resolveArchetypeVariant(archetype, { variantId: nextVariantId })!
-  // 按新变体特化出当前模式的参数声明，把存量越界的 select 值夹回默认（D1：4k→fast 变体不再漏发）。
+  // 按新变体特化出当前模式的参数声明，数值取最近合法档，语义选项按声明回落（D1：4k→fast 变体不再漏发）。
   const specialized = rescopeArchetypeVariant(archetype, { variantId: nextVariant.id, modelId: undefined })
   const mode =
     specialized.modes.find((m) => m.id === modeId) ??
     specialized.modes.find((m) => m.id === specialized.defaultModeId) ??
     specialized.modes[0]
-  const clamped = mode ? resolveModelParams({ controls: mode.params, intent: {}, previousParams: meta, policy: { author: '人手', invalid: '只修下拉不管数值' } }).params : meta
-  return { ...clamped, archetype: { ...(stored?.id === archetype.id ? storedArchetypeRecord(meta) : {}), id: archetype.id, modeId: mode?.id ?? modeId, variantId: nextVariant.id } }
+  const { params, changes } = resolveParameterBounds(mode?.params ?? [], meta)
+  return { meta: { ...params, archetype: { ...(stored?.id === archetype.id ? storedArchetypeRecord(meta) : {}), id: archetype.id, modeId: mode?.id ?? modeId, variantId: nextVariant.id } }, changes }
+}
+
+export function applyArchetypeVariantSwitch(...args: Parameters<typeof resolveArchetypeVariantSwitch>): Record<string, unknown> {
+  return resolveArchetypeVariantSwitch(...args).meta
 }
 
 /** 新装的人那一档落到节点上：变体切到便宜的那个，清晰度写成他停着的那一格。没有 `starter`（老用户）原样返回。 */
@@ -617,13 +642,11 @@ export function buildArchetypeInputParams(
   return lowerGenerationIntent(declarationForMode(mode), { references: intent }).snapshot()
 }
 
-/**
- * 渲染层发送前（只此一处：buildCatalogTaskRequest，紧跟方式参数 owner 之后）把不在这个方式选项里的下拉值修成默认
- * （「只修下拉不管数值」，原 clampParamsToMode 那一档）。不写回节点。主进程不调：无界面请求已给的值一个字节不动。
- */
-export function fixDropdownsBeforeSend(selection: ModeParamsSelection, params: Record<string, unknown>): Record<string, unknown> {
+/** 投影不写回。提交时调用方必须核对 changes，不能拿问价用的建议值替换创作者的选择。 */
+export function projectModeParameters(selection: ModeParamsSelection, params: Record<string, unknown>, counts?: ReferenceCounts) {
   const declared = declaredModeParams(selection)
-  if (!declared) return params
-  const resolved = resolveModelParams({ controls: declared.controls, intent: {}, previousParams: params, policy: { author: '人手', invalid: '只修下拉不管数值' } }).params
-  return normalizeConditionalParameters([...declared.controls], resolved)
+  const projected = resolveParameterBounds(declared?.controls ?? [], params, counts, 'request')
+  // 比例等语义选项会随输入改走对应的表示法（如首帧强制 adaptive）。数值越界不能这样代选。
+  const invalid = projected.changes.find(({ key }) => declared?.controls.some(control => control.key === key && hasNumericBounds(control)))
+  return { ...projected, invalid }
 }

@@ -3,10 +3,12 @@ import { nudgeOverLesson } from './watch-nudge.mjs'
 export const lessons = [
   {
     slug: "ai-unboxing",
+    guide: "consistent-product-character",
     feature: "assets-mention-reference",
     width: 720,
     height: 1280,
     'zh-CN': {
+      takeaway: "用四张图排出三对首尾帧，拼成一条接得上的开箱片。",
       short: "四张图拍开箱",
       title: "怎样用四张图做一条连续的 AI 开箱视频？",
       description: "用一盏虚构的纸灯，跟着 Nomi 演示把四张照片排成三对首尾帧。看清拆纸、拿起和按灯的接点，再检查一个意料之外的眨眼。",
@@ -85,6 +87,7 @@ export const lessons = [
       publishedAt: "2026-12-25",
     },
     en: {
+      takeaway: "Turn four photos into three first-and-last-frame pairs that cut together.",
       short: "An unboxing in four photos",
       title: "How do you make an AI unboxing video with four photos?",
       description: "Pair four photos into three AI video shots in Nomi. Follow a paper lamp from the box to a hand, then spot the blink that slipped into the final shot.",
@@ -173,10 +176,12 @@ export const lessons = [
   },
   {
     slug: "sound-bridge",
+    guide: "redo-one-shot",
     feature: "timeline-send-to",
     width: 864,
     height: 1080,
     'zh-CN': {
+      takeaway: "在多余的东西入画前切走，用落地声把动作补完。",
       short: "把落地声留给下一镜",
       title: "AI 视频里多飞来一只鸟，怎么剪走它？",
       description: "四个位置，几只鸟？逐帧对比 MiniMax H3 的一条车站镜头。在第五只入画前切到近景，把第四声落地留到切镜后十帧。",
@@ -224,6 +229,7 @@ export const lessons = [
       publishedAt: "2026-12-25",
     },
     en: {
+      takeaway: "Cut before the extra bird enters and let a landing sound finish the move.",
       short: "A landing across a cut",
       title: "How do you cut an extra bird out of an AI video?",
       description: "Find the extra bird in an AI shot. Cut to a close-up before it enters, then use a timed landing sound to finish a movement across the cut.",
@@ -273,10 +279,12 @@ export const lessons = [
   },
   {
     slug: "camera-angle",
+    guide: "redo-one-shot",
     feature: "storyboard-table",
     width: 1280,
     height: 720,
     'zh-CN': {
+      takeaway: "换一个机位，让观众自己看出这段路有多远。",
       short: "换个机位看距离",
       title: "AI 短片的等待戏怎么拍？把机位移到桌子侧面",
       description: "生日蜡烛快烧完了，蜗牛还在门口。看一条 100 秒的剪辑复盘，在 Nomi 里固定桌子和来客，换两个机位，让观众看出这段路为什么这么远。",
@@ -395,6 +403,7 @@ export const lessons = [
       publishedAt: "2026-12-25",
     },
     en: {
+      takeaway: "Move the camera so viewers can see for themselves how far it is.",
       short: "Make distance visible",
       title: "How can a camera angle make a wait feel longer?",
       description: "Watch a birthday short, then compare two camera angles in Nomi. A view from the side shows why a tiny guest will never make it to the table in time.",

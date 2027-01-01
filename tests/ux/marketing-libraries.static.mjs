@@ -6,7 +6,7 @@ import { libraryCopyByLocale } from '../../scripts/marketing/library/copy.mjs'
 
 // 官网三个库（模型库、提示词库、技能库）的静态合同：对样本页断言读者要看到的关键零件都在，中英两种语言各查一遍。
 // 全站每一页的链接、hreflang、结构化数据、描述长度、署名由 check-site-* 门岗按页扫；这里钉的是「样张里承诺的那几样东西」：
-// 模型库有卡片、模型页有档案卡、效果页有复制按钮、非 AGPL 条目带署名和许可证全文、面包屑、顶栏六项。
+// 模型库有卡片、模型页有档案卡、效果页有复制按钮、非 AGPL 条目带署名和许可证全文、面包屑、顶栏八项。
 // 方案：docs/plan/2026-09-28-site-libraries-seo.md §3、§5、§8；样张逐项对账见 PR 正文。
 
 // `--root <目录>` 指向另一份官网副本（证明这份合同会红时用），默认是仓库根。
@@ -54,9 +54,9 @@ for (const locale of ['zh-CN', 'en']) {
     const github = allLinks.at(-1)
     expect(github?.href === 'https://github.com/aqm857886159/Nomi' && github.text === content.nav.github, `${tag} ${name}: the last top-bar item is the GitHub repo`)
     const links = allLinks.slice(0, -1)
-    expect(links.length === 6, `${tag} ${name}: top bar has exactly six on-site items (found ${links.length})`)
-    const expectedHrefs = ['/features', '/models', '/prompts', '/skills', '/pricing', '/quickstart'].map((href) => routeOf(locale, href))
-    const expectedLabels = ['features', 'models', 'prompts', 'skills', 'pricing', 'quickstart'].map((key) => content.nav[key])
+    expect(links.length === 8, `${tag} ${name}: top bar has exactly eight on-site items (found ${links.length})`)
+    const expectedHrefs = ['/features', '/models', '/prompts', '/skills', '/watch', '/docs', '/pricing', '/quickstart'].map((href) => routeOf(locale, href))
+    const expectedLabels = ['features', 'models', 'prompts', 'skills', 'watch', 'docs', 'pricing', 'quickstart'].map((key) => content.nav[key])
     expect(JSON.stringify(links.map((link) => link.href)) === JSON.stringify(expectedHrefs), `${tag} ${name}: top bar links are ${expectedHrefs.join(' ')} (found ${links.map((link) => link.href).join(' ')})`)
     expect(JSON.stringify(links.map((link) => link.text)) === JSON.stringify(expectedLabels), `${tag} ${name}: top bar labels are ${expectedLabels.join(' / ')} (found ${links.map((link) => link.text).join(' / ')})`)
     const current = links.filter((link) => link.current)
@@ -164,7 +164,7 @@ for (const locale of ['zh-CN', 'en']) {
   // ---- 页脚：三个库、功能、价格、上手、更新日志与社区入口都在；更新日志单一真源，不再保留外链「更新说明 / Release notes」 ----
   const footerFull = /<footer class="footer"[\s\S]*?<\/footer>/.exec(model)?.[0] ?? ''
   const footer = /<nav class="footer-links"[\s\S]*?<\/nav>/.exec(footerFull)?.[0] ?? ''
-  for (const route of ['/features', '/models', '/prompts', '/skills', '/pricing', '/quickstart', '/changelog']) {
+  for (const route of ['/features', '/models', '/prompts', '/skills', '/watch', '/docs', '/pricing', '/quickstart', '/changelog']) {
     expect(footer.includes(`href="${routeOf(locale, route)}"`), `${tag} footer links ${route}`)
   }
   expect(footer.includes(`href="${homeOf(locale)}#community"`), `${tag} footer links community`)
