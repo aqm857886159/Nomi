@@ -358,6 +358,33 @@ test('权限放行名单跟着代码走：点名的都在，全仓的判据都�
   assert.match(moved[1], /electron\/mcp\/door\.ts/)
 })
 
+test('合并档只缺签字与正文有错分开显示，两个状态都保持阻断', () => {
+  const body = FIVE_LINE + '\n验收 HEAD：' + HEAD40
+  const files = [{ path: 'electron/generation/spendLedger.ts', status: 'M' }]
+  const check = (text, extra = {}) => evaluatePrBody({
+    body: text, files, evidence: { headSha: HEAD40 }, stage: 'merge', ...extra,
+  })
+  const pending = check(body)
+  assert.equal(pending.blocked, true)
+  assert.equal(pending.waitingForReview, true)
+  for (const invalid of [
+    check(FIVE_LINE),
+    check(body.replace(HEAD40, '0'.repeat(40))),
+    check(body + '\n不通过：未确认订单被再次提交 ' + HEAD40),
+    check(body, { newDependencyNames: ['missing-proof'] }),
+    check(body, { files: [{ path: 'electron/workspace/legacyProjectMigration.ts', status: 'M' }] }),
+  ]) {
+    assert.equal(invalid.blocked, true, invalid.lines.join('\n'))
+    assert.equal(invalid.waitingForReview, false, invalid.lines.join('\n'))
+  }
+  const allowed = check(body + '\n【复核人】通过：核过发送边界 ' + HEAD40)
+  assert.equal(allowed.blocked, false)
+  assert.equal(allowed.waitingForReview, false)
+  const push = check(body, { stage: 'push' })
+  assert.equal(push.blocked, false)
+  assert.equal(push.waitingForReview, false)
+})
+
 test('阻断 1（碰底线四样）：扣钱 / 权限放行 / 存盘格式 / 动用户文件均需非作者「通过」+ 提交号（不认模型/机器/编号格式）', () => {
   const cases = [
     ['spend', 'electron/generation/spendLedger.ts'],

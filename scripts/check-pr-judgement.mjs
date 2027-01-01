@@ -151,10 +151,14 @@ function main() {
     const newUiShortWords = detectNewUiShortWords({ files, show, base, head: headRef }).words
     result = evaluatePrBody({ newDependencyNames, newUiShortWords, title, body: pr.body, files, comments: pr.comments, baseAllowlist, headAllowlist, addedByFile, removedByFile, ledger, createdAt, stage, paidStrict: stage === 'merge', scenarios, table: policyTable })
   }
+  const drift = permissionListDrift(checkedFiles, (file) => show(headRef, file))
+  const waitingForReview = result.waitingForReview && !drift.length
+  if (waitingForReview) console.log('⏳ 在等人签。请非作者核对当前提交，签字写进正文后会自动重判。')
+  else if (result.blocked || drift.length) console.log('✖ 正文或改动有错，请按下方原因修正。')
   const labels = result.bottomLine?.labels ?? []
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：底线命中 = ${labels.length ? labels.join('、') : '（无）'}`)
   for (const line of result.lines) console.log(line)
-  const drift = permissionListDrift(checkedFiles, (file) => show(headRef, file))
+  if (waitingForReview) return 1
   if (drift.length) {
     for (const line of drift) console.error(`✖ ${line}`)
     return 1
