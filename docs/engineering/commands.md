@@ -24,7 +24,6 @@
 | `pnpm run typecheck` | TypeScript 双向类型检查 |
 | `pnpm run check:filesize` | 格式化代码行巨壳门岗（650 黄牌、800 红牌、受检目录 `src` / `electron` / `scripts`；基于 `git merge-base` 源码现算棘轮只减不增、无共享基线 JSON，`--full-audit` 可输出全仓超限审计） |
 | `pnpm run check:tokens` | 设计 token 门岗（禁任意 px 字号/圆角、hex 色、默认色板；棘轮只减不增）|
-| `pnpm run check:heavy-path` | 重活门岗（同步图像编码 / base64 进 store / 尺寸双真相源；棘轮只减不增）|
 | `pnpm run check:vocabularies` | 状态 / 阶段词表只有一个主人（AST 扫）：新增、复制、成员或位置漂移、陈旧登记、存量增长都会红 |
 | `pnpm run check:i18n` | 中英两边的键对得齐、单复数对、引用的键存在；按中文文案判错误类别的存量只减不增；不许写免费 / 没扣费这类断言 |
 | `pnpm run check:i18n-visible-text` | 用户看得见的字不许写死：`src/` 一处都不许有；`electron/` 还有存量清单，只减不增 |

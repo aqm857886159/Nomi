@@ -24,7 +24,7 @@ function sameRects(a: readonly StageDockRect[], b: readonly StageDockRect[]): bo
  * 量出底部停靠区此刻在 stage 坐标系里占了哪几块。
  *
  * **现量、不写常数**：这排东西的高度由 CSS 决定（胶囊的字号、缩略图开没开、批量条有没有出现），
- * 抄一份数字进 TS 就是「尺寸双真相源」——本仓 `check:heavy-path` 专门有一条门岗在拦这种写法。
+ * 抄一份数字进 TS 就是「尺寸双真相源」——本仓 `w2-heavy-path/zero-debt` 专门有一条门岗在拦这种写法。
  *
  * 什么时候重量：**停靠区的几何只会因为外壳布局变而变**，所以只订两件事——
  *  · `ResizeObserver`：舞台/画布容器变大小（拉窗口、Agent 面板宽度、时间轴展开收起都会走这里）；

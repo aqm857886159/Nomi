@@ -93,7 +93,7 @@
     },
     {
       "file": "scripts/heavy-path-baseline.json",
-      "gate": "check:heavy-path",
+      "gate": "lint:ci",
       "kind": "debt"
     },
     {

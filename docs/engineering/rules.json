@@ -283,7 +283,7 @@
       "rule": "防线建在**最早能拦住**的那层：删得掉、类型上写不出来的，不加门岗；要加先用现成工具的一行（ESLint、dependency-cruiser、knip）。加前拿真改动重放：该红的红、好的不拦。门岗红了先读红在哪条判据，不抬基线；拦错比真抓多就改判据，改不好就删。debt-lists.json 只减不增。",
       "disease": "门岗拦错比真抓多，修门岗成了大活",
       "enforcement": [
-        "gate:check:heavy-path",
+        "gate:lint:ci",
         "gate:check:test-waits",
         "gate:check:boundaries",
         "gate:check:vocabularies"

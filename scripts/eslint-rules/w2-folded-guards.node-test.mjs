@@ -3,6 +3,8 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
+import tseslint from 'typescript-eslint'
+import { heavyPathGuardBlock } from './w2-folded-guards.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const eslint = new ESLint({ cwd: repoRoot })
@@ -94,6 +96,53 @@ test('w2-heavy-path/zero-debt blocks main-process sync child processes and ffmpe
   assert.ok(syncChild.includes('w2-heavy-path/zero-debt'), JSON.stringify(syncChild))
   const loop = await lintErrors('electron/export/probeLoop.ts', 'export const args = ["-loop", "1"];\n')
   assert.ok(loop.includes('w2-heavy-path/zero-debt'), JSON.stringify(loop))
+})
+
+const heavyRule = 'w2-heavy-path/zero-debt'
+
+test('重活按 ESLint 绑定判跨行流、落盘先后和同步编码', async () => {
+  for (const [code, expected, file = 'electron/media/probe.ts'] of [
+    ["const body = fs.createReadStream(file)\nnew Response(body)", 'nodeStreamResponse'],
+    ["const body = Readable.from(items)\nnew Response(\nbody\n)", 'nodeStreamResponse'],
+    ["new Response(fs.createReadStream(path))", 'nodeStreamResponse'],
+    ["Readable.toWeb(readable)", 'nodeStreamResponse'],
+    ["const body = fs.createReadStream(file)\nfunction ok(body) { return new Response(body) }"],
+    ["new Response(createOwnedFileStream(file))"],
+    ["function f() { fsyncSync(fd)\nisDurable() }", 'unguardedFsync'],
+    ["function f() { if (!isDurable()) return\nfs.fsyncSync(fd) }"],
+    ["const MIN_NODE_WIDTH = 10", 'nodeSizeBounds'],
+    ["const MIN_NODE_WIDTH = 10", undefined, 'src/workbench/generationCanvas/nodes/nodeSizing.ts'],
+    ["import { execSync as run } from 'node:child_process'", 'mainSyncChild'],
+    ["const args = ['-loop', '1']", 'ffmpegLoop', 'src/testSupport/converter.ts'],
+    ["child.stdin?.write(data)", 'stdinError'],
+    ["child.stdin?.once('error', handler)\nchild.stdin.end(data)"],
+    ["process.stdin.end()"],
+    ["store.updateNode(key, { image: { url: dataUrl } })", 'storeImage'],
+    ["const obj = { result: { src: b64 } }", 'storeImage'],
+    ["const obj = { result: 'media', src: dataURL }", 'storeImage'],
+    ["addNode({ url: ref })\nconst other = { url: dataUrl }"],
+    ["image.toDataURL()", 'syncImage'],
+    ["contents.executeJavaScript(`canvas.toDataURL('image/png')`)", 'syncImage'],
+    ["// canvas.toDataURL()\ncanvas.toBlob(done)"],
+  ]) {
+    const [result] = await eslint.lintText(code, { filePath: path.join(repoRoot, file) })
+    assert.equal(result.fatalErrorCount, 0, code)
+    const hits = result.messages.filter((m) => m.ruleId === heavyRule)
+    assert.deepEqual(hits.map((m) => m.messageId), expected ? [expected] : [], code)
+  }
+})
+
+test('全局忽略的开发实验台和配置文件也受同一条重活规则约束', async () => {
+  // 只补根配置忽略的两类路径，不把它们重新交给产品的其它 lint 规则。
+  const onlyHeavy = new ESLint({
+    cwd: repoRoot, overrideConfigFile: true, errorOnUnmatchedPattern: false, allowInlineConfig: false,
+    overrideConfig: [{ ...heavyPathGuardBlock, languageOptions: { parser: tseslint.parser } }],
+  })
+  const results = await onlyHeavy.lintFiles(['src/devlab/**/*.{ts,tsx,mts,cts}', 'src/**/*.config.ts', 'electron/**/*.config.ts'])
+  const issues = results.flatMap((r) => r.messages.map((m) => [path.relative(repoRoot, r.filePath), m.line, m.message]))
+  assert.deepEqual(issues, [])
+  const [negative] = await onlyHeavy.lintText("canvas.toDataURL()", { filePath: path.join(repoRoot, 'src/devlab/probe.ts') })
+  assert.equal(negative.messages[0]?.messageId, 'syncImage')
 })
 
 test('w2-ffmpeg-owner/single-owner blocks direct ffmpeg/ffprobe spawn across matrix outside owner registry', async () => {

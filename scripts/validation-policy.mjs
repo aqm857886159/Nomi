@@ -95,7 +95,7 @@ const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUD
 const STATIC_CHECK_FILES = new Set([
   'boundaries.mjs', 'concept-owners.mjs', 'control-contract.mjs', 'design-tokens.mjs', 'dispatch-brief.mjs',
   'error-surface.mjs', 'escape-ledger.mjs', 'file-sizes.mjs', 'framework-boundary.mjs',
-  'generation-entrances.mjs', 'git-path-quoting.mjs', 'heavy-path.mjs',
+  'generation-entrances.mjs', 'git-path-quoting.mjs',
   'i18n-key-parity.ts', 'i18n-key-refs.ts', 'i18n-no-cost-claims.mjs', 'i18n-visible-text.mjs',
   'icon-semantics.mjs', 'ipc-sender-binding.mjs', 'no-default-overwrite.mjs', 'no-secrets.mjs',
   'read-path-writes.mjs', 'retired-ui-terms.mjs', 'rule-aliases.mjs', 'scan-guard-census.mjs',

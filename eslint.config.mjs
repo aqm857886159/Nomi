@@ -849,6 +849,8 @@ export default tseslint.config(
       'ds-bundle/**',
       '.design-sync/support/**',
       '**/*.config.{js,ts,mjs,cjs}',
+      '!scripts/**/*.config.{js,ts,mjs,cjs}',
+      '!.github/**/*.config.{js,ts,mjs,cjs}',
     ],
   },
   js.configs.recommended,

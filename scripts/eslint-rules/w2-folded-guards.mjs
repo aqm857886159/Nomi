@@ -1,6 +1,7 @@
 // 四桶减负收口：将 8 组独立 AST/正则子进程检查折入单次 ESLint 通路（推送前 lint:changed，CI lint:ci）。
 // 每条规则挂在独立插件命名空间下，避免被后续 flat-config 块覆盖。
 import path from 'node:path'
+import { heavyPathRule } from './heavy-path.mjs'
 
 const TEST_IGNORES = [
   '**/*.{test,spec,e2e}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
@@ -301,6 +302,52 @@ const mainGuardPortableRule = {
   },
 }
 
+// 列路径的输出既要能读中文，也不能撞到 Node 默认 1 MiB 缓冲上限。
+// 取同一条调用的字面参数，邻行另一条命令的 -z、注释或报错文案都不能替它过关。
+const gitPathRule = {
+  meta: {
+    type: 'problem',
+    messages: {
+      quoting: '列 Git 路径请用 gitPaths / gitNameStatus 或 -z，避免中文文件名被转义。',
+      buffer: 'ls-files 必须走 scripts/lib/gitPaths.mjs 的 gitPaths / trackedFiles，避免超过默认缓冲上限。',
+    },
+  },
+  create(context) {
+    const source = context.sourceCode
+    const testFile = /\.(?:node-)?test\.[cm]?[jt]sx?$/.test(relPath(context))
+    const argumentsOf = (arg) => {
+      if (arg.type === 'SpreadElement') arg = arg.argument
+      if (arg.type === 'ArrayExpression') return arg.elements.filter(Boolean).map(argumentsOf).join(' ')
+      if (arg.type === 'Identifier') {
+        for (let scope = source.getScope(arg); scope; scope = scope.upper) {
+          const binding = scope.set.get(arg.name)
+          if (!binding) continue
+          const init = binding.defs[0]?.node.init
+          if (init && ['ArrayExpression', 'Literal', 'TemplateLiteral'].includes(init.type)) arg = init
+          break
+        }
+      }
+      return source.getTokens(arg).filter((t) => t.type === 'String' || t.type === 'Template').map((t) => t.value).join(' ')
+    }
+    return {
+      CallExpression(node) {
+        const name = calleeIdentName(node.callee)
+        if (!/^(?:execSync|execFileSync|spawnSync|execFile|spawn|tryGit|git\w*)$/.test(name)) return
+        if (['gitPaths', 'trackedFiles'].includes(name)) return
+        const args = node.arguments.map(argumentsOf).join(' ')
+        if (!/--name-only|--name-status|\bls-files\b/.test(args)) return
+        const line = node.loc.start.line
+        if (testFile && source.lines.slice(Math.max(0, line - 2), line).some((s) => s.includes('git-path-quoting:intentional-default'))) return
+        if (!testFile && /['"`](?:git\s+)?ls-files\b/.test(args)) {
+          context.report({ node, messageId: 'buffer' })
+        } else if (name !== 'gitNameStatus' && !/(^|[\s'"`])-z($|[\s'"`])|core\.quotePath\s*=\s*false/.test(args)) {
+          context.report({ node, messageId: 'quoting' })
+        }
+      },
+    }
+  },
+}
+
 // ── 4. storyboard-owner (from check-storyboard-owner.mjs) ──
 export const STORYBOARD_RAW_PARAMS_ALLOWED = Object.freeze([
   'src/workbench/generationCanvas/agent/storyboardShotScope.ts',
@@ -388,80 +435,11 @@ const storyboardOwnerRule = {
   },
 }
 
-// ── 5. heavy-path-zero-debt (from check-heavy-path.mjs zero-debt rules) ──
-const heavyPathZeroDebtRule = {
-  meta: {
-    type: 'problem',
-    messages: {
-      nodeSizeBounds: '不要在 nodeSizing.ts 之外重复定义 MIN_NODE_WIDTH / MAX_NODE_WIDTH / MIN_NODE_HEIGHT / MAX_NODE_HEIGHT。',
-      nodeStreamResponse: '禁止把 Node 流交给 Readable.toWeb / new Response(createReadStream(...)) 管理生命周期，请用 createOwnedFileStream()。',
-      ffmpegLoop: '禁止使用 ffmpeg `-loop` 静帧输入，请改用 electron/export/ffmpegGraphPrimitives.ts 的 placeOnTimeline()。',
-      mainSyncChild: '主进程禁止同步等待外部子进程（spawnSync / execFileSync / execSync），请改用异步子进程 + timeout。',
-      unguardedFsync: '禁止绕过 electron/durability.ts 的落盘屏障直接调用 fsyncSync（请用 fsyncIfDurable 或先判 isDurable()）。',
-    },
-  },
-  create(context) {
-    const file = relPath(context)
-    const sourceCode = context.sourceCode
-    const inElectron = file.startsWith('electron/')
-    const isSyncChildExempt = file === 'electron/productionRun/productionRunE2eFixture.ts'
-    const isNodeSizing = file.endsWith('/nodes/nodeSizing.ts')
-    const isDurability = file === 'electron/durability.ts'
-    return {
-      VariableDeclarator(node) {
-        if (
-          !isNodeSizing
-          && node.id.type === 'Identifier'
-          && /^(?:MIN|MAX)_NODE_(?:WIDTH|HEIGHT)$/.test(node.id.name)
-        ) {
-          context.report({ node, messageId: 'nodeSizeBounds' })
-        }
-      },
-      Literal(node) {
-        if (node.value === '-loop') context.report({ node, messageId: 'ffmpegLoop' })
-      },
-      TemplateElement(node) {
-        if (node.value.cooked === '-loop' && node.parent?.expressions?.length === 0) {
-          context.report({ node, messageId: 'ffmpegLoop' })
-        }
-      },
-      CallExpression(node) {
-        const name = calleeIdentName(node.callee)
-        if (
-          node.callee.type === 'MemberExpression'
-          && !node.callee.computed
-          && node.callee.object.type === 'Identifier'
-          && node.callee.object.name === 'Readable'
-          && node.callee.property.name === 'toWeb'
-        ) {
-          context.report({ node, messageId: 'nodeStreamResponse' })
-        }
-        if (inElectron && !isSyncChildExempt && (name === 'spawnSync' || name === 'execFileSync' || name === 'execSync')) {
-          context.report({ node, messageId: 'mainSyncChild' })
-        }
-        if (!isDurability && name === 'fsyncSync') {
-          // Allow only when enclosing function calls isDurable()
-          let cur = node.parent
-          while (cur && !/Function/.test(cur.type)) cur = cur.parent
-          const scopeText = sourceCode.getText(cur ?? sourceCode.ast)
-          if (!/\bisDurable\s*\(\s*\)/.test(scopeText)) {
-            context.report({ node, messageId: 'unguardedFsync' })
-          }
-        }
-      },
-      NewExpression(node) {
-        if (node.callee.type === 'Identifier' && node.callee.name === 'Response' && node.arguments[0]?.type === 'CallExpression') {
-          const argName = calleeIdentName(node.arguments[0].callee)
-          if (argName === 'createReadStream' || argName === 'from') {
-            const text = sourceCode.getText(node.arguments[0].callee)
-            if (/(?:^|\.)createReadStream$|^Readable\.from$/.test(text)) {
-              context.report({ node, messageId: 'nodeStreamResponse' })
-            }
-          }
-        }
-      },
-    }
-  },
+export const heavyPathGuardBlock = {
+  files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
+  ignores: ['**/*.test.{ts,tsx}'],
+  plugins: { 'w2-heavy-path': { rules: { 'zero-debt': heavyPathRule({ relPath, calleeIdentName, hasDescendant }) } } },
+  rules: { 'w2-heavy-path/zero-debt': 'error' },
 }
 
 // ── 6. ffmpeg-process-single-owner (from check-import-ffmpeg-owner.test.mjs) ──
@@ -618,6 +596,11 @@ const errorSurfaceDiagnosticSinkRule = {
 
 export const w2FoldedGuardBlocks = [
   {
+    files: ['scripts/**/*.{mjs,cjs,js,ts}', '.github/**/*.{mjs,cjs,js,ts}'],
+    plugins: { 'w2-git-path': { rules: { quoting: gitPathRule } } },
+    rules: { 'w2-git-path/quoting': 'error' },
+  },
+  {
     files: ['electron/**/*.{ts,mts,cts}'],
     ignores: [...TEST_IGNORES, ...NETWORK_ENTRY_EXPLICIT_BOUNDARIES],
     plugins: { 'w2-network-entry': { rules: { 'single-owner': networkEntryRule } } },
@@ -641,12 +624,7 @@ export const w2FoldedGuardBlocks = [
     plugins: { 'w2-storyboard-owner': { rules: { 'single-owner': storyboardOwnerRule } } },
     rules: { 'w2-storyboard-owner/single-owner': 'error' },
   },
-  {
-    files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
-    ignores: TEST_IGNORES,
-    plugins: { 'w2-heavy-path': { rules: { 'zero-debt': heavyPathZeroDebtRule } } },
-    rules: { 'w2-heavy-path/zero-debt': 'error' },
-  },
+  heavyPathGuardBlock,
   {
     files: ['electron/**/*.{ts,tsx,mts,cts}'],
     ignores: [...TEST_IGNORES, FFMPEG_PROCESS_OWNER, ...DIRECT_FFMPEG_LAUNCH_BASELINE],

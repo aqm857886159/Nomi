@@ -643,11 +643,6 @@
       "count": 1
     }
   },
-  "scripts/check-git-path-quoting.node-test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "scripts/check-no-secrets.test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
