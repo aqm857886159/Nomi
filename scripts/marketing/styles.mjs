@@ -219,6 +219,21 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
 #download-title:focus { outline: none; }
 #download-dialog:not([data-started]) .download-switch > summary { display: none; }
 .download-switch > summary { margin-block: var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
+/* 手机和平板：只给「发到电脑」，不列安装包、不讲第一次打开。 */
+.send-to-computer, .when-handheld, .chip-help { display: none; }
+html[data-device="handheld"] .send-to-computer { display: grid; gap: var(--space-3); }
+html[data-device="handheld"] :is(.download-options, .install-guide), html[data-device="handheld"] #download-dialog :is(.when-choosing, .when-started, .download-switch > summary) { display: none; }
+html[data-device="handheld"] #download-dialog .when-handheld { display: inline; }
+.send-status { display: none; }
+.send-to-computer[data-sent="copied"] [data-when="copied"], .send-to-computer[data-sent="manual"] [data-when="manual"] { display: block; }
+.send-link { font: var(--type-caption); color: var(--fg-secondary); overflow-wrap: anywhere; user-select: all; }
+html[data-chip="unknown"] .chip-help { display: block; margin-top: var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
+/* 认出了这台电脑：它是大按钮，另两个缩成一行小字。 */
+.download-options[data-has-best] { display: flex; flex-wrap: wrap; column-gap: var(--space-4); }
+.download-options[data-has-best] .download-option[data-best] { flex: 1 1 100%; background: var(--fg-primary); border-color: var(--fg-primary); color: var(--bg-canvas); padding: var(--space-4); }
+.download-options[data-has-best] .download-option[data-best] :is(small, span[aria-hidden]) { color: inherit; }
+.download-options[data-has-best] .download-option:not([data-best]) { padding: 0; border: 0; font: var(--type-caption); color: var(--fg-secondary); text-decoration: underline; }
+.download-options[data-has-best] .download-option:not([data-best]) :is(small, span[aria-hidden]) { display: none; }
 
 /* 断点写在所有基础规则之后，层叠次序不会反过来（旧站目录在手机上压正文就是反了）。 */
 /* 顶栏收进菜单比正文换排法早：八项加两种语言和下载按钮，英文、日文在 1060px 以下放不成一行。 */

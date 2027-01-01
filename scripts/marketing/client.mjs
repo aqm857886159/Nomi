@@ -1,5 +1,5 @@
 import { EXPIRES_AT_SUFFIX } from './community-qr.mjs'
-import { resolveDownloadRequest, selectDownload } from './downloads.mjs'
+import { isHandheld, resolveDownloadRequest, selectDownload } from './downloads.mjs'
 
 /**
  * 页面脚本。home 为真时带上首页独有的语言提示条、活演示、弹窗触发器与群码过期计时；
@@ -236,6 +236,7 @@ export function homepageClientJs(downloadUrls, { home = true, hasFilms = home } 
     return tag ? url + '/' + tag : url
   }
   const selectDownload = ${selectDownload.toString()}
+  const isHandheld = ${isHandheld.toString()}
   const resolveDownloadRequest = ${resolveDownloadRequest.toString()}
   const localeKey = 'nomi_locale'
   document.querySelectorAll('[data-locale-choice]').forEach((link) => {
@@ -365,10 +366,21 @@ ${filmJs}${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
     downloadDialog.querySelector('#download-title')?.focus()
   }
   // Mac 上两个 Mac 版排前面，Windows 放最后（改的是元素顺序，Tab 顺序跟着走）。
-  if (/Mac/.test(navigator.platform || '')) {
-    const windowsOption = downloadDialog?.querySelector('[data-direct-download][href="' + downloadUrls.windowsX64 + '"]')
-    windowsOption?.parentElement.append(windowsOption)
+  const handheld = isHandheld({ platform: navigator.platform || '', userAgent: navigator.userAgent || '', touchPoints: navigator.maxTouchPoints || 0 })
+  if (handheld) document.documentElement?.setAttribute?.('data-device', 'handheld')
+  if (!handheld && /Mac/.test(navigator.platform || '')) {
+    document.querySelectorAll('.download-options [data-direct-download][href="' + downloadUrls.windowsX64 + '"]').forEach((option) => option.parentElement?.append(option))
   }
+  // 「发到电脑」：系统分享面板，没有就复制链接，再不行就让人长按下面那行网址。面板被人关掉不算失败。
+  document.querySelectorAll('[data-send-url]').forEach((button) => button.addEventListener('click', async () => {
+    const url = button.getAttribute('data-send-url')
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Nomi', url }); return } catch (error) { if (error?.name === 'AbortError') return }
+    }
+    let outcome = 'copied'
+    try { await navigator.clipboard.writeText(url) } catch { outcome = 'manual' }
+    button.parentElement.setAttribute('data-sent', outcome)
+  }))
   const startDownload = (url) => {
     if (!url) return showDownloadDialog()
     const tagged = withSource(url)
@@ -392,7 +404,7 @@ ${filmJs}${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
     if (navigator.userAgentData?.getHighEntropyValues) {
       try { architecture = (await navigator.userAgentData.getHighEntropyValues(['architecture'])).architecture || '' } catch {}
     }
-    return resolveDownloadRequest({ search: location.search, platform, userAgent, architecture })
+    return resolveDownloadRequest({ search: location.search, platform, userAgent, architecture, touchPoints: navigator.maxTouchPoints || 0 })
   }
   const applyPlatformDownload = (url) => {
     if (!url) return
@@ -407,6 +419,18 @@ ${filmJs}${homeOnly}  document.querySelectorAll('dialog').forEach((dialog) => {
   }))
   void resolvePlatformDownload().then((request) => {
     applyPlatformDownload(request.url)
+    // 认得出这台电脑：页面上那组安装包里它做大按钮。Mac 认不出芯片：三个照列，并说怎么看。
+    if (request.url) {
+      document.querySelectorAll('[data-best-first]').forEach((list) => {
+        const best = list.querySelector('[data-direct-download][href="' + request.url + '"]')
+        if (!best) return
+        best.setAttribute('data-best', '')
+        list.setAttribute('data-has-best', '')
+        list.prepend(best)
+      })
+    } else if (!request.handheld && /Mac/.test(navigator.platform || '')) {
+      document.documentElement?.setAttribute?.('data-chip', 'unknown')
+    }
     if (!request.autoDownload) return
     const cleanUrl = new URL(location.href)
     for (const key of ['download', 'source', 'platform', 'arch']) cleanUrl.searchParams.delete(key)

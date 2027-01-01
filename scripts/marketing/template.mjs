@@ -7,7 +7,7 @@ import { buildMetadata } from './metadata.mjs'
 import { note } from './note.mjs'
 import { renderPriceTable } from './prices.mjs'
 import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
-import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions, renderFaqList, renderTurns, titleTurns } from './shell.mjs'
+import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadChooser, renderFaqList, renderTurns, titleTurns } from './shell.mjs'
 import { baseCss, homeCss } from './styles.mjs'
 import { compareEntry, lessonEntry, storyboardFilmLink } from './watch-pages.mjs'
 
@@ -264,7 +264,7 @@ function renderQuickstartMain(content, shared, version) {
   const locale = content.htmlLang
   const steps = q.steps.map((step) => {
     const aside = step.id === 'install'
-      ? `<div class="stack"><p class="meta"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div>${installHelp(content, escapeText(q.installTip))}</div>`
+      ? `<div class="stack"><p class="meta"><span data-latest-version>v${escapeText(version)}</span></p>${renderDownloadChooser(content, { bestFirst: true })}${installHelp(content, escapeText(q.installTip))}</div>`
       : `<figure class="shot">${shotImg(homeShot(QUICKSTART_SHOTS[step.id], locale), step.imageAlt, { eager: step.id === 'connect' })}</figure>`
     return `<section class="block step" id="step-${escapeAttr(step.id)}">
   <div class="wrap pair">
