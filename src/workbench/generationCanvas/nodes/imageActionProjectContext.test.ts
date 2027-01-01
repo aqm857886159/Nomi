@@ -10,6 +10,7 @@ const fixture = vi.hoisted(() => ({
 }))
 vi.mock('react', () => ({ default: {
   useCallback: (callback: unknown) => callback,
+  useRef: (value: unknown) => ({ current: value }),
   useState: (value: unknown) => [value === null ? fixture.grid : value, value === null ? fixture.setEditState : vi.fn()],
 } }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
@@ -131,7 +132,7 @@ it.each([1, 2] as const)('does not apply crop grid %s or restore old progress af
   expect(feedback).not.toHaveBeenCalled()
 })
 
-it('keeps the crop selection and publishes no tile if storage rejects the second tile', async () => {
+it('keeps the crop selection and first tile if storage rejects the second tile', async () => {
   fixture.grid = { rows: 1, cols: 2 }
   fixture.update.mockImplementation((id, patch) => {
     fixture.nodes = fixture.nodes.map(node => node.id === id ? { ...node, ...patch } : node)
@@ -144,7 +145,9 @@ it('keeps the crop selection and publishes no tile if storage rejects the second
     rect: { x: 0, y: 0, w: 1, h: 1 }, cols: [0.5], rows: [],
   })
   expect(fixture.persist).toHaveBeenCalledTimes(2)
-  expect(fixture.add).not.toHaveBeenCalled()
+  expect(fixture.add).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    initialResult: expect.objectContaining({ url: 'nomi-local://stored' }),
+  }))
   expect(fixture.setEditState).not.toHaveBeenCalled()
   expect(feedback).toHaveBeenCalledOnce()
 })

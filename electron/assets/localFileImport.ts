@@ -1,6 +1,7 @@
 // 本地文件 → 项目素材的导入（从 runtime.ts 抽出：它是素材 IO，不是任务执行，放这更内聚，
 // 也给 runtime 这个已知巨壳腾出空间）。writeAsset 仍在 runtime（单向依赖，无循环）。
 import fs from "node:fs";
+import { imageSize } from "image-size";
 import path from "node:path";
 
 import { sameFileIdentity } from "../fileIdentity";
@@ -15,7 +16,7 @@ import {
   transcodeFileToPlayableMp4IfNeeded,
 } from "./videoImportNormalize";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
-import { contentHashForFile, persistConvertedPhoto, storedAssetRecord } from "./uploadContentStore";
+import { contentHashForFile, storedAssetRecord } from "./uploadContentStore";
 import { logWarn } from "../logging/logger";
 import { providerMediaSaveFailure } from "./providerMediaFetch";
 import { isPhonePhoto, phonePhotoToJpeg } from "./phonePhoto";
@@ -218,20 +219,27 @@ async function importPhonePhoto<K extends string>(
           fs.promises.writeFile(handle, file.createReadStream({ start: 0, end: sizeBytes - 1 }), { signal }), checkSize));
     signal?.throwIfAborted();
     context.assertCurrent();
-    const jpeg = await phonePhotoToJpeg(source, directory, signal, (part, bytes, file) => {
-      context.importCapacity.track(part, file);
+    // HEIF dimensions are metadata. Reserve the decoded RGBA file before starting the native pipeline.
+    const dimensions = await withAssetSource(source, signal, undefined, async (file, stat) => {
+      const header = Buffer.alloc(Math.min(Number(stat.size), 512 * 1024));
+      const { bytesRead } = await file.read(header, 0, header.length, 0);
+      try { return imageSize(header.subarray(0, bytesRead)); }
+      catch { return undefined; } // A bounded header probe may be inconclusive; the decoder still owns format validation.
+    });
+    if (dimensions) {
+      context.importCapacity.track("photo-pixels", path.join(directory, "pixels.rgba"));
       assertAdmitted(context.projectId, name, "image/heic", sizeBytes, surfaceFromPayload(payload), undefined, {
-        capacity: context.importCapacity, writeBytes: bytes, part, streaming: part === "photo-jpeg",
+        capacity: context.importCapacity, writeBytes: dimensions.width * dimensions.height * 4, part: "photo-pixels",
       });
-    }).catch((error: unknown) => {
-      if (signal?.aborted || error instanceof MediaImportRejectedError || providerMediaSaveFailure(error) === "no-disk-space") throw error;
+    }
+    const jpeg = await phonePhotoToJpeg(source, directory, signal).catch((error: unknown) => {
+      if (signal?.aborted || providerMediaSaveFailure(error) === "no-disk-space") throw error;
       logWarn("assets", "phone-photo-unreadable", { projectId: payload.projectId }, error);
       throw new MediaImportRejectedError({ reason: "unreadable-photo" }, name);
     });
-    const fileName = canonicalAssetFileName(name, "image/jpeg");
-    const kind = checkedUserAssetKind(payload.kind, "upload", "local_file_import_refuses_generated_output");
-    const saved = await persistConvertedPhoto(context, jpeg, fileName, localUploadMeta({ ...payload, fileName }, kind));
-    return await attachPublishedImportPreview(saved, undefined, { signal, localImport: true });
+    const converted = { ...payload, bytes: undefined, sourcePath: jpeg, fileName: canonicalAssetFileName(name, "image/jpeg"), contentType: "image/jpeg" };
+    return await importToCapturedProject(converted, { ...options, allowSourcePath: true }, context,
+      checkedUserAssetKind(payload.kind, "upload", "local_file_import_refuses_generated_output"));
   } finally {
     await removeScratchAfterUse(directory);
   }

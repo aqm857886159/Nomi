@@ -105,19 +105,21 @@ export async function prepareVideoOutput(directory: string) {
   if (!sameDirectory(active)) throw new Error("Video scratch directory changed");
   let writer: fs.BigIntStats | undefined;
   return {
-    observe(owned?: fs.BigIntStats) {
-      if (!writer && sameDirectory(active)) writer = owned ?? identityAt(file, "file");
+    observe() {
+      if (!writer && sameDirectory(active)) writer = identityAt(file, "file");
     },
-    async closed(piped = false) {
+    async closed(discardOutput = false) {
       if (allocations.get(directory) !== active || active.released || !sameDirectory(active)) throw new Error("Video scratch directory changed");
       const stat = identityAt(file, "file");
-      if (piped && stat && !writer) throw new Error("Video scratch output was never opened by the import");
       // Size and modification time legitimately change while the encoder writes.
       if (writer && (!stat || !sameFileIdentity(writer, stat) || writer.birthtimeNs !== stat.birthtimeNs)) {
         throw new Error("Video scratch output changed while writing");
       }
       await fs.promises.mkdir(active.proof, { mode: 0o700 });
-      if (stat) active.videoOutput = stat;
+      if (stat) {
+        active.videoOutput = stat;
+        if (discardOutput) retryOnSharingViolation(() => unlinkOriginal(file, stat));
+      }
       return stat;
     },
     verify(target: string = file, moved?: HeldRename) {
@@ -134,7 +136,7 @@ export async function prepareVideoOutput(directory: string) {
 export async function writePhotoScratch<T>(
   directory: string, name: "photo.heic" | "pixels.rgba" | "photo.jpg",
   write: (file: string, handle: fs.promises.FileHandle) => Promise<T>,
-): Promise<{ file: string; value: T; verify: VerifyStagedFile }> {
+): Promise<{ file: string; value: T }> {
   const active = activeScratch(directory);
   if (!active) throw new Error("Photo scratch directory no longer owned");
   const claims = active.photoFiles ??= new Map<string, fs.BigIntStats>();
@@ -158,13 +160,7 @@ export async function writePhotoScratch<T>(
   if (active !== activeScratch(directory) || !unchangedFile(file, claims.get(name))) {
     throw new Error("Photo scratch file no longer owned");
   }
-  const written = claims.get(name);
-  return { file, value, verify(target = file, moved) {
-    const valid = moved
-      ? sameScratchFile(written, moved.before) && unchangedFile(target, moved.after)
-      : unchangedFile(target, written);
-    if (activeScratch(directory) !== active || !valid) throw new Error("Photo scratch file no longer owned");
-  } };
+  return { file, value };
 }
 
 // Windows may publish the final mtime only when the write handle closes.

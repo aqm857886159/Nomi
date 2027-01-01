@@ -7,9 +7,7 @@ const state = vi.hoisted(() => ({
   workers: [] as MockWorker[],
   onWorker: null as null | ((worker: MockWorker) => void),
   terminateImpl: () => Promise.resolve(0),
-  ffmpegImpl: null as null | ((signal?: AbortSignal, consume?: (bytes: Buffer) => Promise<void>) =>
-    Promise<{ code: number; stdout: string; stderr: string }>),
-  writeJpeg: async (_bytes: Buffer): Promise<void> => undefined,
+  ffmpegImpl: null as null | ((signal?: AbortSignal) => Promise<{ code: number; stdout: string; stderr: string }>),
 }));
 
 vi.mock("node:worker_threads", async () => {
@@ -30,11 +28,8 @@ vi.mock("../export/ffmpegRunner", () => ({
 }));
 
 vi.mock("../export/mediaProbe", () => ({
-  runBoundedProcess: vi.fn(async (_cmd: string, _args: string[], options?: {
-    signal?: AbortSignal;
-    onStdoutChunk?: (bytes: Buffer) => Promise<void>;
-  }) => {
-    if (state.ffmpegImpl) return state.ffmpegImpl(options?.signal, options?.onStdoutChunk);
+  runBoundedProcess: vi.fn(async (_cmd: string, _args: string[], options?: { signal?: AbortSignal }) => {
+    if (state.ffmpegImpl) return state.ffmpegImpl(options?.signal);
     return { code: 0, stdout: "", stderr: "" };
   }),
 }));
@@ -46,7 +41,7 @@ vi.mock("./scratchCleanup", () => ({
     write: (file: string, handle: { writeFile: (data: Buffer) => Promise<void> }) => Promise<unknown>,
   ) => {
     const file = `/mock/${name}`;
-    const value = await write(file, { writeFile: state.writeJpeg });
+    const value = await write(file, { writeFile: async () => undefined });
     return { file, value };
   }),
 }));
@@ -69,7 +64,6 @@ describe("phonePhotoToJpeg worker abort and cleanup", () => {
     state.onWorker = null;
     state.terminateImpl = () => Promise.resolve(0);
     state.ffmpegImpl = null;
-    state.writeJpeg = async () => undefined;
   });
 
   it("waits for worker.terminate() to settle before rejecting on abort", async () => {
@@ -131,29 +125,6 @@ describe("phonePhotoToJpeg worker abort and cleanup", () => {
     await expect(phonePhotoToJpeg("/mock/photo.heic", "/mock/dir", controller.signal)).rejects.toThrow("stop-during-ffmpeg");
     expect(state.workers).toHaveLength(1);
     expect(state.workers[0]!.terminate).not.toHaveBeenCalled();
-  });
-
-  it("keeps the JPEG scratch owner alive after the process deadline until the file write settles", async () => {
-    const entered = deferred();
-    const writeGate = deferred();
-    const processDeadline = Object.assign(new Error("process deadline"), { code: "process_cleanup_failed" });
-    state.onWorker = (worker) => {
-      queueMicrotask(() => worker.emit("message", { width: 2, height: 2, colorProfile: null }));
-    };
-    state.writeJpeg = () => { entered.resolve(); return writeGate.promise; };
-    state.ffmpegImpl = async (_signal, consume) => {
-      void consume?.(Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
-      throw processDeadline;
-    };
-    let settled = false;
-    const result = phonePhotoToJpeg("/mock/photo.heic", "/mock/dir")
-      .catch(error => { settled = true; return error; });
-    try {
-      await entered.promise;
-      await new Promise<void>(resolve => setImmediate(resolve));
-      expect(settled).toBe(false);
-    } finally { writeGate.resolve(); }
-    await expect(result).resolves.toBe(processDeadline);
   });
 
   it.each(["message", "error"] as const)(

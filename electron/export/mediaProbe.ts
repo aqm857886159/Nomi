@@ -50,9 +50,6 @@ export type BoundedProcessOptions = {
    */
   stderrMode?: "limit" | "tail";
   input?: Uint8Array;
-  /** Binary output is consumed with backpressure. A hard process deadline can precede completion of the current write.
-   * The sink owns and settles its I/O before closing files or releasing any reservation. */
-  onStdoutChunk?: (chunk: Buffer) => Promise<void>;
   onProgress?: (progress: { frame?: number; outTimeMs?: number; stage?: string }) => void;
   lowPriority?: boolean;
 };
@@ -210,8 +207,7 @@ export async function runBoundedProcess(
     let stderrBytes = 0;
     /** stderrChunks 里实际留着多少（tail 模式从头丢整块，只保证不少于上限）。 */
     let retainedStderrBytes = 0;
-    let failure: Error | undefined;
-    let stdoutPending = false;
+    let failure: BoundedProcessError | undefined;
     let settled = false;
     let closeSeen = false;
     let closeCode: number | null = null;
@@ -221,7 +217,7 @@ export async function runBoundedProcess(
     let finalTimer: ReturnType<typeof setTimeout> | undefined;
 
     const finish = () => {
-      if (settled || !closeSeen || cleanupPending > 0 || stdoutPending) return;
+      if (settled || !closeSeen || cleanupPending > 0) return;
       settled = true;
       retainWords(progressBuffer);
       clearTimeout(timer);
@@ -281,21 +277,6 @@ export async function runBoundedProcess(
 
     child.stdout?.on("data", (raw: Buffer | string) => {
       const chunk = Buffer.isBuffer(raw) ? raw : Buffer.from(raw);
-      const consume = options.onStdoutChunk;
-      if (consume) {
-        if (failure) return;
-        child.stdout?.pause();
-        stdoutPending = true;
-        void (async () => consume(chunk))().catch((error: unknown) => {
-          failure ??= error instanceof Error ? error : new Error("Process output could not be written");
-          stop("output_write_failed");
-        }).finally(() => {
-          stdoutPending = false;
-          child.stdout?.resume();
-          finish();
-        });
-        return;
-      }
       stdoutBytes += chunk.byteLength;
       if (stdoutBytes > options.maxStdoutBytes) {
         stop("output_limit");

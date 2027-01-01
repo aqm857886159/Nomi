@@ -24,7 +24,7 @@ function checkImport(
   surface: MediaImportSurfaceId,
   header?: Uint8Array,
   writeBytes?: number,
-  reservation?: { capacity: LocalImportCapacity; part?: ImportPart; streaming?: boolean },
+  reservation?: { capacity: LocalImportCapacity; part?: ImportPart },
 ): void {
   // 助手引用的画布标题、剪贴板文件名和声明类型都可能与字节不符。
   // 音频与视频可能共用容器（如 WebM），保留原有音频声明；GLB 则有独立的二进制标记。
@@ -38,10 +38,6 @@ function checkImport(
   const admit = (read: StorageCapacity | null, extra = writeBytes) => {
     const admission = admitMediaImport(surface, { kind, sizeBytes, writeBytes: extra }, read);
     if (admission.ok) return;
-    if (admission.reason === "no-disk-space" && reservation?.streaming && !admission.waitingForImports) {
-      // 流还没结束，只知道下一段装不下，无法报告整份产物的缺口。
-      throw new MediaImportRejectedError({ reason: "no-disk-space" }, fileName);
-    }
     throw new MediaImportRejectedError(admission, fileName);
   };
   if (reservation && kind) {
@@ -52,7 +48,7 @@ function checkImport(
 }
 
 export function assertAdmitted(projectId: string | null, name: string, type: string, size: number, surface: MediaImportSurfaceId,
-  header?: Uint8Array, reservation?: { capacity: LocalImportCapacity; writeBytes: number; part?: ImportPart; streaming?: boolean }): void {
+  header?: Uint8Array, reservation?: { capacity: LocalImportCapacity; writeBytes: number; part?: ImportPart }): void {
   checkImport(!reservation && projectId ? readStorageCapacity(projectId) : null, name, type, size, surface,
     header, reservation?.writeBytes, reservation);
 }

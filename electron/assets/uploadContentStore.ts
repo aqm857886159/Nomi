@@ -318,14 +318,6 @@ async function prepareSnapshot(
   return { hash, size, fileName, contentType, meta, stagedPath: snapshot, ...(verify && { verify }) }
 }
 
-/** A converted photo is already a verified project-owned snapshot on the destination volume. */
-export async function persistConvertedPhoto(
-  context: AssetWriteContext, snapshot: { file: string; verify: VerifyStagedFile }, fileName: string, meta: JsonRecord,
-) {
-  const prepared = await prepareSnapshot(snapshot.file, fileName, 'image/jpeg', finalizeAssetMeta(meta), context, { verify: snapshot.verify })
-  return (await commitUpload(context, prepared)).receipt
-}
-
 /** 原件只复制一次。校验、转换和最终发布用同一份私有快照，撤销时不发布半成品。 */
 async function importVideo(
   context: AssetWriteContext, source: Buffer | string, fileName: string, contentType: string,
@@ -352,20 +344,13 @@ async function importVideo(
       const original = await inspectVideoForImport(snapshot, fileName, signal)
       let playback = null
       let keepSource = false
+      let playbackNeedsSpace = false
       if (original.verdict === 'decodable') {
         try {
-          const capacity = scoped.importCapacity
-          playback = await normalizeToPlayableMp4(original, fileName, directory, {
-            signal, onProgress: options.onProgress,
-            ...(capacity && { admitOutput: (size: number, output: string) => {
-              capacity.track('derivative', output)
-              assertAdmitted(context.projectId, fileName, contentType, original.byteLength, "project-storage",
-                undefined, { capacity, writeBytes: size, part: "derivative", streaming: true })
-            } }),
-          })
+          playback = await normalizeToPlayableMp4(original, fileName, directory, { signal, onProgress: options.onProgress })
         } catch (error) {
           scoped.assertCurrent()
-          if (scoped.importCapacity && (error instanceof MediaImportRejectedError || providerMediaSaveFailure(error) === "no-disk-space")) throw error
+          playbackNeedsSpace = !!scoped.importCapacity && providerMediaSaveFailure(error) === 'no-disk-space'
           // FFmpeg may still have to reopen the input. Publish the original without retiring its scratch name.
           keepSource = error instanceof BoundedProcessError && error.code === 'process_cleanup_failed'
           logWarn('assets', 'video-normalize-failed-import-original', undefined, error)
@@ -378,7 +363,9 @@ async function importVideo(
         { ...meta, playbackNormalizedFrom: playback.reason }, scoped, { verify: playback.verify }) : undefined
       const { receipt } = await commitUpload(scoped, sourceUpload, derivative)
       // 发布前才受转码取消约束，回执仍核对原项目身份。
-      return await uploadReceipt(receipt, context, original)
+      return playbackNeedsSpace
+        ? { ...receipt, warning: desktopT('assets.playbackCopyNoSpace', { name: receipt.name }) }
+        : await uploadReceipt(receipt, context, original)
     } catch (error) {
       if (signal.aborted) throw new BoundedProcessError('cancelled')
       throw error

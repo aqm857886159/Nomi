@@ -90,6 +90,18 @@ export function pushUndoSnapshot(state?: CanvasProjection): object | undefined {
   return active
 }
 
+/** Resume a progressive user action. Its next patch starts from the live graph after intervening edits. */
+export function continueCanvasUndoStep(token: object): boolean {
+  const index = undo.indexOf(token as Step)
+  if (index < 0) return false
+  const [step] = undo.splice(index, 1)
+  undo.push(step)
+  active = step
+  previous = read()
+  discard(redo.splice(0))
+  return true
+}
+
 function recordEdit(step: Step, before: CanvasProjection, after: CanvasProjection) {
   const batch = diffCanvasDocument(before, after)
   if (!batch.length) return
@@ -193,7 +205,7 @@ export const getActiveCanvasEditPosition = () => active?.position
 export const getUndoJournalPosition = () => position
 export const getLatestUndoBarrierAbsolutePosition = () => undo.at(-1)?.position
 export const getUndoHeadToken = () => `${generation}:${position}`
-export const getOldestReachableUndoPosition = () => Math.min(undo[0]?.position ?? position, redo.at(-1)?.position ?? position)
+export const getOldestReachableUndoPosition = () => Math.min(position, ...undo.map(step => step.position), ...redo.map(step => step.position))
 export const getUndoJournalGeneration = () => generation
 
 /** Only the asset owner enumerates reachable states. Neither travel direction calls this. */

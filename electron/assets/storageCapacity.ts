@@ -45,7 +45,7 @@ export function readStorageCapacity(projectId: string, refresh = false): Storage
   return capacity;
 }
 
-export type ImportPart = "original" | "derivative" | "photo-staging" | "photo-pixels" | "photo-jpeg" | "retained-copy";
+export type ImportPart = "original" | "photo-staging" | "photo-pixels" | "retained-copy";
 const IMPORT_DISK_LOW_SPACE_BYTES = 2 * 1024 ** 3;
 type ImportClaim = { bytes: number; stagedPath?: string };
 const volumeClaims = new Map<bigint, { active: number; claims: Set<ImportClaim> }>();
