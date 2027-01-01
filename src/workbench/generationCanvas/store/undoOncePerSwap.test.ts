@@ -6,7 +6,7 @@ import { reconcilePrimaryChange } from './canvasTimelineBridge'
 import { initReviewEventBridge } from '../reviewEventBridge'
 import { stampUpstreamRefSnapshot } from '../runner/refSnapshotStamp'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { canvasBeyondPrompt } from '../nodes/canvasBeyondPrompt'
+import { canvasBeyondPrompt } from '../nodes/canvasPromptOwner'
 import type { GenerationNodeResult } from '../model/generationCanvasTypes'
 
 const OLD: GenerationNodeResult = { id: 'r-old', type: 'image', url: 'nomi-local://old.png', createdAt: 1, versionNo: 1 }
