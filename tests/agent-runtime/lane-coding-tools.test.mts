@@ -711,8 +711,7 @@ test('read 读图：当前型号看不了图时照实记下，换回看得见的
 
 test('read 读图走同一道路径权限：项目外的图、指到项目外的链接都读不到', async (t) => {
   const dir = await projectDir(t);
-  const outside = await mkdtemp(path.join(tmpdir(), 'nomi-outside-'));
-  t.after(() => rm(outside, { recursive: true, force: true }));
+  const outside = await projectDir(t);   // 另一个临时目录：对 `dir` 来说就是项目外
   await writeFile(path.join(outside, 'private.png'), REAL_PNG);
   await symlink(path.join(outside, 'private.png'), path.join(dir, 'link.png'));
   const read = await readWith(t, dir);
