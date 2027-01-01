@@ -16,17 +16,30 @@ import type { CatalogState } from "../catalog/types";
 import type { ArchetypeMode } from "../shared/modelArchetypes";
 import type { VendorPriceQuery, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
 import { controlInitialValue, isParameterControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
+import { CANVAS_PREVIEW_QUERY } from "../assets/assetPreview";
+import { localAssetUrl } from "../assets/assetPaths";
 import { driveEngineCanvasRun, type FetchCapture } from "./generationParityTestUtils";
 
 const HOST = "https://assets.example.com/p/";
-export const original = (name: string): string => `${HOST}${name}.png`;
-/** 画布给这张图留的压小图，只给界面看。 */
-export const small = (name: string): string => `${HOST}${name}.small.jpg`;
-const nameOf = (url: string): string => url.slice(HOST.length).replace(/\.small\.jpg$/, "（小图）").replace(/\.png$/, "");
+/** 一张图能存在哪儿：原图、画布给它留的压小图（只给界面看）、压小图后来重做过换成的那个地址。 */
+export type PictureStore = { original(name: string): string; small(name: string): string; remade(name: string): string };
+/** 图在网上，卡上记的是网址。 */
+export const ONLINE: PictureStore = { original: (name) => `${HOST}${name}.png`, small: (name) => `${HOST}${name}.preview.jpg`, remade: (name) => `${HOST}${name}.remade.preview.jpg` };
+/** 图在本机的项目文件夹里：压小图是原图旁边那个文件；重新读过的卡改记「原图地址带一个小图的问号」。 */
+export const onThisMachine = (projectId: string): PictureStore => {
+  const at = (file: string) => localAssetUrl(projectId, `assets/generated/${file}`);
+  return { original: (name) => at(`${name}.png`), small: (name) => at(`${name}.preview.jpg`), remade: (name) => at(`${name}.png`) + CANVAS_PREVIEW_QUERY };
+};
+export const { original, small } = ONLINE;
+/** 地址是哪一份素材；不是这里造的图就不认。 */
+function nameOf(url: string): string | undefined {
+  const [, name, preview, query] = /\/([\w-]+)((?:\.remade)?\.preview)?\.(?:png|jpg)(\?canvas-preview)?$/.exec(url) ?? [];
+  return name && (preview || query ? `${name}（小图）` : name);
+}
 
 export type Role = "首帧" | "尾帧" | "参考";
 export type Picture = { name: string; role: Role };
-export const pictureAt = (url: string, role: Role): Picture => ({ name: url.startsWith(HOST) ? nameOf(url) : url, role });
+export const pictureAt = (url: string, role: Role): Picture => ({ name: nameOf(url) ?? url, role });
 
 const FOUR_K: ReadonlySet<string> = new Set(SEEDREAM_55_4K_SIZES.values());
 /** 花钱要看的参数键，和它在界面上叫什么。供应商那边换了叫法的写在 `wire` 里。 */
@@ -70,9 +83,11 @@ function leavesOf(value: unknown, path = "", key = "", role = ""): Leaf[] {
 /** 供应商收到的图：按报文里的先后；键名或 role 写明是头尾的才算头尾。 */
 function picturesIn(leaves: readonly Leaf[]): Array<{ name: string; role?: Role }> {
   return leaves.flatMap(({ path, role, value }) => {
-    if (typeof value !== "string" || !value.startsWith(HOST)) return [];
+    // 供应商只够得着网址：本机地址原样发了过去，等于没收到。
+    const name = typeof value === "string" && value.startsWith(HOST) ? nameOf(value) : undefined;
+    if (!name) return [];
     const said = `${path} ${role}`;
-    return [{ name: nameOf(value), ...(/last|end_|tail/i.test(said) ? { role: "尾帧" as const } : /first|start_/i.test(said) ? { role: "首帧" as const } : /reference/i.test(role) ? { role: "参考" as const } : {}) }];
+    return [{ name, ...(/last|end_|tail/i.test(said) ? { role: "尾帧" as const } : /first|start_/i.test(said) ? { role: "首帧" as const } : /reference/i.test(role) ? { role: "参考" as const } : {}) }];
   });
 }
 
@@ -84,6 +99,15 @@ export function pricedAs(quoted: VendorPriceRequest, catalog: CatalogState): Ven
   if (!final || "reason" in final) return null;
   const outcome = priceQueryFromFinalRequest(final);
   return "reason" in outcome ? null : outcome.query;
+}
+
+/** 本机的图发之前要先传给供应商。假供应商照文件名回一个网址，后面那串字节里还认得出是哪一张；传图不算发请求，不进 `capture`。 */
+export function answerUploads(): void {
+  const submit = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const file = init?.body instanceof FormData ? init.body.get("file") : null;
+    return file instanceof File ? Response.json({ url: HOST + file.name }) : submit(input, init);
+  };
 }
 
 /** 真发送链跑到出网那一步，假供应商收到的那一份。 */

@@ -97,8 +97,8 @@ import { approveCanvasRequests } from "../../src/workbench/generationCanvas/runn
 import { catalogTaskOf } from "../../src/workbench/generationCanvas/runner/canvasNodeTask";
 import type { GenerationCanvasEdge } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { installFetchCapture, type FetchCapture } from "./generationParityTestUtils";
-import { mismatches, offers, original, parameterCells, pictureAt, pictureCells, pricedAs, receivedBy, shownParams, small, spokenOrder, wordsNaming, type Picture, type Role, type Shown } from "./shownQuotedSent.testkit";
-import { OLD_SHOTS, oldProjects, openOldProject, type OldShot } from "./oldProjectReferences.testkit";
+import { answerUploads, mismatches, offers, original, parameterCells, pictureAt, pictureCells, pricedAs, receivedBy, shownParams, small, spokenOrder, wordsNaming, type Picture, type Role, type Shown } from "./shownQuotedSent.testkit";
+import { OLD_SHOTS, oldProjects, openOldProject, STORES, type OldShot, type StoredWhere } from "./oldProjectReferences.testkit";
 
 const VENDOR = "apimart";
 const NOW = "2026-12-26T00:00:00.000Z";
@@ -458,7 +458,7 @@ async function withCatalog(patch: { models?: typeof catalogRows.models; vendors?
 describe("分镜表报价 = 真要发的那一份", () => {
   let session: ProjectSessionTestHarness;
   let capture: FetchCapture;
-  beforeAll(() => { capture = installFetchCapture(); });
+  beforeAll(() => { capture = installFetchCapture(); answerUploads(); });
   beforeEach(async () => {
     notifyModelOptionsRefresh();
     session = createProjectSessionTestHarness();
@@ -551,44 +551,47 @@ describe("分镜表报价 = 真要发的那一份", () => {
     }
     return wrong;
   }
-  it("老项目重新打开以后：图、价、第几张都和他看见的一样", async () => {
-    const release = await openOldProject("reopened", world);
-    const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`);
-    release();
-    expect(wrong, wrong.join("\n")).toEqual([]);
-  }, 60_000);
+  // 两种存法各跑一遍、分开报：用户的项目是「图在本机」，「图在网上」坏了不等于他那种也坏。
+  for (const where of Object.keys(STORES) as StoredWhere[]) describe(`老项目 · ${where}`, () => {
+    it("重新打开以后：图、价、第几张都和他看见的一样", async () => {
+      const release = await openOldProject(where, "reopened");
+      const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`);
+      release();
+      expect(wrong, wrong.join("\n")).toEqual([]);
+    }, 60_000);
 
-  it("老项目上次没存完就退了，接回来的那几镜也一样", async () => {
-    const release = await openOldProject("tail", world);
-    const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`);
-    release();
-    expect(wrong, wrong.join("\n")).toEqual([]);
-  }, 60_000);
+    it("上次没存完就退了，接回来的那几镜也一样", async () => {
+      const release = await openOldProject(where, "tail");
+      const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`);
+      release();
+      expect(wrong, wrong.join("\n")).toEqual([]);
+    }, 60_000);
 
-  it("窗口一直开着没重开：老分镜表这会儿落成卡、再复制一张，直接从画布发也一样", async () => {
-    const release = await openOldProject("table", world);
-    const { plan } = useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc![0]!;
-    const landed = new Map<string, string>();
-    for (const row of await rowsOf(plan)) landed.set(row.shot.shotId!, (await materializeShotRow(context(plan), row.shot, row.mode)).shotNodeId);
-    const wrong = (await oldShotsAsSent(({ id }) => landed.get(`row-${id}`)!)).map((problem) => `落成卡 · ${problem}`);
-    const copies = new Map<string, string>();
-    for (const [shotId, nodeId] of landed) {
-      const before = new Set(canvas().nodes.map(({ id }) => id));
-      canvas().selectNodes([nodeId]);
-      canvas().duplicateSelectedNodes();
-      copies.set(shotId, canvas().nodes.find(({ id }) => !before.has(id))!.id);
-    }
-    wrong.push(...(await oldShotsAsSent(({ id }) => copies.get(`row-${id}`)!)).map((problem) => `复制出来 · ${problem}`));
-    release();
-    expect(wrong, wrong.join("\n")).toEqual([]);
-  }, 60_000);
+    it("窗口一直开着没重开：老分镜表这会儿落成卡、再复制一张，直接从画布发也一样", async () => {
+      const release = await openOldProject(where, "table");
+      const { plan } = useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc![0]!;
+      const landed = new Map<string, string>();
+      for (const row of await rowsOf(plan)) landed.set(row.shot.shotId!, (await materializeShotRow(context(plan), row.shot, row.mode)).shotNodeId);
+      const wrong = (await oldShotsAsSent(({ id }) => landed.get(`row-${id}`)!)).map((problem) => `落成卡 · ${problem}`);
+      const copies = new Map<string, string>();
+      for (const [shotId, nodeId] of landed) {
+        const before = new Set(canvas().nodes.map(({ id }) => id));
+        canvas().selectNodes([nodeId]);
+        canvas().duplicateSelectedNodes();
+        copies.set(shotId, canvas().nodes.find(({ id }) => !before.has(id))!.id);
+      }
+      wrong.push(...(await oldShotsAsSent(({ id }) => copies.get(`row-${id}`)!)).map((problem) => `复制出来 · ${problem}`));
+      release();
+      expect(wrong, wrong.join("\n")).toEqual([]);
+    }, 60_000);
 
-  it("老项目记着的小图地址在画布上对不上哪张素材：要么认回原图、四样都对，要么一次不发并说出为什么", async () => {
-    const release = await openOldProject("moved", world);
-    const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`, true);
-    release();
-    expect(wrong, wrong.join("\n")).toEqual([]);
-  }, 60_000);
+    it("记着的小图地址在画布上对不上哪张素材：要么认回原图、四样都对，要么一次不发并说出为什么", async () => {
+      const release = await openOldProject(where, "moved");
+      const wrong = await oldShotsAsSent(({ id }) => `shot-${id}`, true);
+      release();
+      expect(wrong, wrong.join("\n")).toEqual([]);
+    }, 60_000);
+  });
 
   it("Veo 旧分镜 5 秒不能直接发，只有行内换模型才按等距较小的 4 秒存入并按 4 秒报发", async () => {
     const raw = seedanceShot({ modelKey: "veo3.1-fast-official", variantId: undefined, modeId: undefined, params: { aspect_ratio: "9:16" } });
