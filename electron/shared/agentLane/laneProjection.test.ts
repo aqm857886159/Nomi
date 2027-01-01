@@ -258,7 +258,7 @@ describe('lane user attachments', () => {
     for (const loaded of [
       projectLaneSnapshot(laneWith(transcript), facts),
       projectLaneSnapshot(laneWith(structuredClone(transcript)), facts),
-      projectLaneSnapshot(laneWith([]), facts, undefined, structuredClone(transcript)),
+      projectLaneSnapshot(laneWith([]), facts, undefined, { entries: structuredClone(transcript), previousInputId: undefined, previousDraftCards: new Map() }),
     ]) {
       const { parts } = trimLaneProjectionForIpc(loaded)
       expect(parts[0]).toMatchObject({ kind: 'user', canvasReferences: [{ targetId: 'b', title: 'Same name', canvasResult }] })
@@ -272,7 +272,7 @@ describe('lane user attachments', () => {
     const projection = projectLaneSnapshot(laneWith([
       input(1, '总结这个文件', { approvalPolicy: policy, attachments: [{ assetId: 'asset-1', version: 1 }] }),
       input(2, '再来一句', { approvalPolicy: policy }),
-    ]), facts, undefined, undefined, undefined,
+    ]), facts, undefined, undefined,
     (claims) => claims.map(claim => ({ ...claim, display })))
     const users = projection.parts.filter(part => part.kind === 'user')
     expect(users.map(part => part.kind === 'user' ? part.attachments : 'x')).toEqual([[{ assetId: 'asset-1', version: 1, display }], undefined])

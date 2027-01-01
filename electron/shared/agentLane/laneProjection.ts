@@ -29,7 +29,6 @@ import type { LaneComposerContext } from './laneDesktopContracts.js';
 import { isCanvasResult } from '../agentContextSnapshot.js';
 import { pointedAsSent } from '../pointedContext.js';
 import { resolveCanvasCardLinks, withoutThingUrlsIn } from '../thingLink.js';
-import { isShotWrite } from '../agentCapabilities/isShotWrite.js';
 import { collectDraftCardLinks } from './draftCardLinks.js';
 import type { NomiPricingBasis } from './laneModelConfig.js';
 import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE, LANE_LEGACY_TOOLS_NOTE, LANE_RETIRED_TASK_NOTE, laneLegacyFacts } from './laneLegacyNote.js';
@@ -310,6 +309,13 @@ function sentCanvasReferences({ target, contextSnapshot }: LaneComposerContext):
   return references;
 }
 
+/** 可见页与被页界切开的同轮上下文不可分开传。旧回执只贡献地址，不产出可见行。 */
+export interface LaneProjectionHistory {
+  readonly entries: readonly LaneSnapshot['transcript'][number][];
+  readonly previousInputId: string | undefined;
+  readonly previousDraftCards: ReadonlyMap<string, string | null>;
+}
+
 export function projectLaneSnapshot(
   snapshot: LaneSnapshot,
   facts: LaneModelFacts,
@@ -319,8 +325,7 @@ export function projectLaneSnapshot(
    * 探针 §2.1）。想从快照里把它推出来，只能靠猜。
    */
   pending?: LanePendingApproval,
-  history?: readonly LaneSnapshot['transcript'][number][],
-  previousInputId?: string,
+  history?: LaneProjectionHistory,
   /**
    * 用户消息上的附件 claim → 展示快照。claim 是转录里已有的事实，文件名要按 assetId 现查，
    * 而查询只有主进程做得了（项目素材索引在那边），所以从参数进来。
@@ -329,12 +334,12 @@ export function projectLaneSnapshot(
 ): LaneProjection {
   const parts: LanePart[] = [];
   const toolIndexById = new Map<string, number>();
-  const draftCards = new Map<string, string | null>();
-  let inputEntryId = previousInputId;
+  const draftCards = new Map(history?.previousDraftCards);
+  let inputEntryId = history?.previousInputId;
   let legacy: ReturnType<typeof laneLegacyFacts>;
   const running = snapshot.operation?.runningTools ?? [];
   const runningToolCallIds = new Set(running.map((tool) => tool.toolCallId));
-  const entries = history ?? snapshot.transcript;
+  const entries = history?.entries ?? snapshot.transcript;
   const recoveredErrors = recoveredErrorEntryIds(entries, Boolean(snapshot.operation?.streamingMessage || snapshot.operation?.retry));
   const editedSummaries = new Map<string, string>();
   let latestSummary: string | undefined;
@@ -409,7 +414,7 @@ export function projectLaneSnapshot(
       continue;
     }
     if (message.role === 'toolResult') {
-      if (!message.isError && isShotWrite(message.toolName)) collectDraftCardLinks(draftCards, message.details);
+      collectDraftCardLinks(draftCards, message);
       // 正文与信封合并回同一次 toolCallId 的那一行（ACP ToolCall 一行语义，无双轨成对段）。
       const nextAction = laneToolNextActionOf(message.details);
       const text = textOf(message.content);

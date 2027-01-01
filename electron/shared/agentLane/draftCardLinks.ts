@@ -1,6 +1,8 @@
 // 回执和会话投影只认宿主确认的落地关系。投影不需要加载整套生成模型和参数表。
 import type { SavedStoryboardRows } from '../storyboard/storyboardSubjectAdapter'
 import { canvasCardLink } from '../thingLink'
+import { isShotWrite } from '../agentCapabilities/isShotWrite'
+import type { LaneMessageEntry } from './laneSnapshotTypes'
 
 export const DRAFT_CANVAS_LANDING_KEY = 'canvasLanding'
 
@@ -39,8 +41,9 @@ export function documentCardLine(row: SavedStoryboardRows[number], facts: string
 }
 
 /** 草稿号只在方案内唯一。同一轮里两份方案用了同一个号，就不能拿它猜节点。真实节点地址始终优先。 */
-export function collectDraftCardLinks(links: Map<string, string | null>, result: unknown): void {
-  const root = result as Record<string, unknown> | undefined
+export function collectDraftCardLinks(links: Map<string, string | null>, message: LaneMessageEntry['message']): void {
+  if (message.role !== 'toolResult' || message.isError || !isShotWrite(message.toolName)) return
+  const root = message.details as Record<string, unknown> | undefined
   const rows = Array.isArray(root?.revised) ? root.revised : [root]
   for (const row of rows) {
     const placed = placedDraftCards((row?.drafted ?? row)?.[DRAFT_CANVAS_LANDING_KEY])
