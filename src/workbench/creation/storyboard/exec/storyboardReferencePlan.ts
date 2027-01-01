@@ -176,11 +176,6 @@ function autoReferenceTarget<T extends ReferenceTarget>(shot: T, rawReady: reado
   }
 }
 
-/** @internal 只给测试用：外部按整份方案调用 autoReferencePlan，单镜入口仅用于验证各模型的槽位。 */
-export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = [], defaults: StoryboardModelDefaults = {}): PlanShot {
-  return autoReferenceTarget(shot, ready, knownNames, modelInUse(shot, defaults))
-}
-
 /**
  * 整份方案：参考卡出图（或方案打开）时跑一次。`settledShotIds` = 已经出过结果、在跑或可找回的镜（`stableShotId`）——
  * 这些镜**整镜不动**（提示词、参考、模式都不改）。没有变化就原样返回同一个方案对象（调用方据此不写盘）。
@@ -196,7 +191,7 @@ export function autoReferencePlan<P extends StoryboardPlan>(
   let changed = false
   const shots = plan.shots.map((shot) => {
     if (settledShotIds.has(stableShotId(shot))) return shot
-    let next = autoReferenceShot(shot, ready, knownNames, defaults)
+    let next = autoReferenceTarget(shot, ready, knownNames, modelInUse(shot, defaults))
     const framePlan = openingGeneratedFramePlan(shot)
     if (framePlan) {
       const resolved = resolveKeyframeModel(shot, defaults.image)
