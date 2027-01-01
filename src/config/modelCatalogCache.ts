@@ -198,6 +198,17 @@ function commitReadySnapshot(
   store.state = { status: 'ready', data: frozen, revision: frozen.revision }
   store.lastGoodSnapshot = frozen
   invalidateComputedOptions(invalidatedScope)
+  if (frozen.fullModelsLoaded && invalidatedScope === 'all') {
+    // A complete catalog can confirm that a previously populated picker is now empty.
+    // A later read failure must not bring back options excluded by that snapshot.
+    for (const cacheKey of store.lastGoodOptionsByKey.keys()) {
+      const [catalogKind, mode] = cacheKey.split(':') as [BillingModelKind, ModelQueryMode]
+      const rows = snapshotModelsForKind(frozen, catalogKind)
+      if (getOrComputeOptions(rows, frozen.vendors, mode, cacheKey).length === 0) {
+        store.lastGoodOptionsByKey.delete(cacheKey)
+      }
+    }
+  }
   if (frozen.vendors.length > 0 && frozen.models.length > 0) {
     for (const kind of RESIDENT_CATALOG_KINDS) {
       const mode = defaultPublishedMode(kind)

@@ -6,6 +6,10 @@
 //   ② 每次批量派生只为每家探一次钥匙，且**同一份 memo** 同时供「可用性」和「钥匙三态」两个问题用——
 //      两份 memo 就是两次往返、两行重复的解密失败日志（这正是 PR #— 之前修过的那个坑）。
 // 判据本身一个字都不在这儿——要改「什么叫可用」，改 shared/modelAvailability.ts。
+import { desktopT } from "../desktopStrings";
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
+import { isDreaminaConnected } from "./dreaminaLoginIpc";
+import { DREAMINA_VENDOR_SEED } from "./dreaminaVendor";
 import { builtinVendorSeed } from "./builtinVendorSeeds";
 import { publicVendor } from "./customConfigStore";
 import { isJsonRecord } from "../jsonUtils";
@@ -13,6 +17,17 @@ import { apiKeyDecryptStatus, credentialRecordCounts, type ApiKeyDecryptStatus, 
 import type { CatalogState, Model, Vendor } from "./types";
 import { deriveModelAvailability, type ModelAvailability } from "../shared/modelAvailability";
 import { isModelPaused } from "../update/pausedFeatures";
+
+function connectionReady(vendorKey: string): boolean {
+  return vendorKey !== DREAMINA_VENDOR_SEED.key || isDreaminaConnected();
+}
+
+/** 只在发起新生成时防旧选择绕过目录。已受理任务仍可用原型号查结果。 */
+export function assertModelConnection(vendor: Pick<Vendor, "key" | "name">): void {
+  if (!connectionReady(vendor.key)) {
+    throw new PreSendError("model-config", desktopT("catalog.connectionRequired", { vendorName: vendor.name }), { subject: vendor.name });
+  }
+}
 
 export type CatalogAvailability = {
   /** 这一行模型现在能不能用（不能就说清是哪一档）。 */
@@ -50,6 +65,7 @@ export function createCatalogAvailability(
       // 惰性：前面几档就否掉时压根不去开钥匙串（见 shared/modelAvailability.ts 的入参注释）。
       credentialStatus: () => credentialStatusFor(model.vendorKey),
       evidence: { mappings: state.mappings },
+      connectionReady: connectionReady(model.vendorKey),
       paused: isModelPaused(model.vendorKey, model.modelKey),
     }),
   };

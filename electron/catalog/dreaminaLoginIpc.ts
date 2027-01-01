@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { resolveDreaminaBin, isDreaminaInstalled, runDreaminaCli } from "./dreaminaCli";
 import { parseDeviceFlow, parseAccountStatus, isNotMaestroVip, isReusingLogin, type DreaminaDeviceFlow } from "./dreaminaCodec";
-import { desktopT } from "../i18n";
+import { desktopT } from "../desktopStrings";
 
 export type DreaminaStatus = {
   installed: boolean;
@@ -15,20 +15,56 @@ export type DreaminaStatus = {
   notMaestroVip: boolean;
 };
 
+// 目录只保留“能否新建”，不缓存账号和积分。未确认、未登录或已知会员不符时都不入选。
+let connected = false;
+let onChange: (() => void) | undefined;
+let pending: Promise<DreaminaStatus> | undefined;
+
+export function onDreaminaConnectionChange(listener: () => void): void {
+  onChange = listener;
+}
+
+export function isDreaminaConnected(): boolean {
+  return connected;
+}
+
+function setConnected(next: boolean): void {
+  if (next === connected) return;
+  connected = next;
+  onChange?.();
+}
+
+/** 设置和窗口回前台共用一次检查。登录切换后，之前发出的查询不得恢复旧连接。 */
+export function dreaminaStatus(): Promise<DreaminaStatus> {
+  if (pending) return pending;
+  const check = readDreaminaStatus().then(status => {
+    if (pending !== check) return disconnected(status.installed);
+    setConnected(status.installed && status.loggedIn && !status.notMaestroVip);
+    return status;
+  }).finally(() => {
+    if (pending === check) pending = undefined;
+  });
+  pending = check;
+  return check;
+}
+
+function disconnected(installed: boolean): DreaminaStatus {
+  return { installed, loggedIn: false, totalCredit: null, vipLevel: "", notMaestroVip: false };
+}
+
 /** 检测安装 + 登录态 + 积分。user_credit 不耗积分。 */
-export async function dreaminaStatus(): Promise<DreaminaStatus> {
-  if (!isDreaminaInstalled()) {
-    return { installed: false, loggedIn: false, totalCredit: null, vipLevel: "", notMaestroVip: false };
-  }
-  const ran = await runDreaminaCli(["user_credit"], { timeoutMs: 20_000 }).catch(() => null);
-  if (!ran) return { installed: true, loggedIn: false, totalCredit: null, vipLevel: "", notMaestroVip: false };
+async function readDreaminaStatus(): Promise<DreaminaStatus> {
+  if (!isDreaminaInstalled()) return disconnected(false);
+  const ran = await runDreaminaCli(["user_credit"], { timeoutMs: 20_000, retries: 0 }).catch(() => null);
+  if (!ran) return disconnected(true);
   const status = parseAccountStatus(ran.stdout, ran.stderr);
   return {
     installed: true,
     loggedIn: status.loggedIn,
     totalCredit: status.totalCredit,
     vipLevel: status.vipLevel,
-    notMaestroVip: isNotMaestroVip(`${ran.stdout}\n${ran.stderr}`),
+    // 成功回执的 vip_level、昵称也可能包含会员字样，只有诊断流能说明拒绝。
+    notMaestroVip: isNotMaestroVip(ran.code === 0 ? ran.stderr : `${ran.stdout}\n${ran.stderr}`),
   };
 }
 
@@ -57,14 +93,22 @@ export async function dreaminaLoginPoll(deviceCode: string): Promise<DreaminaLog
     (e: unknown) => ({ code: -1, stdout: "", stderr: e instanceof Error ? e.message : String(e) }),
   );
   const text = `${ran.stdout}\n${ran.stderr}`;
-  if (/登录成功|oauth\s*登录成功|login\s*success/i.test(text)) return { status: "success", message: desktopT("dreamina.loginSuccess") };
+  if (/登录成功|oauth\s*登录成功|login\s*success/i.test(text)) {
+    pending = undefined; // 接入卡随即重新查会员资格，不能复用扫码前的结果。
+    return { status: "success", message: desktopT("dreamina.loginSuccess") };
+  }
   if (/超时|timeout|等待登录/i.test(text)) return { status: "pending", message: desktopT("dreamina.waiting") };
   return { status: "error", message: (ran.stderr || ran.stdout || desktopT("dreamina.loginFailed")).slice(0, 300) };
 }
 
 /** 退出登录（仅清本地 OAuth 态，不删任务记录）。 */
 export async function dreaminaLogout(): Promise<{ ok: boolean }> {
-  await runDreaminaCli(["logout"], { timeoutMs: 15_000 }).catch(() => null);
+  const logout = runDreaminaCli(["logout"], { timeoutMs: 15_000 })
+    .catch(() => null).then(() => disconnected(true));
+  pending = logout;
+  setConnected(false);
+  await logout;
+  if (pending === logout) pending = undefined;
   return { ok: true };
 }
 
