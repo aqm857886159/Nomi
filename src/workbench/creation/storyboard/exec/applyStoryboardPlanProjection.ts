@@ -12,6 +12,7 @@ export function applyStoryboardPlanProjection(
   readDesign: () => StoryboardDesign | undefined,
   readCanvas: typeof useGenerationCanvasStore.getState,
   before?: StoryboardDesign['plan'],
+  derived = false,
 ): void {
   const generation = getUndoJournalGeneration()
   runWhenCanvasWriteBoundarySettled(() => {
@@ -19,8 +20,8 @@ export function applyStoryboardPlanProjection(
     const design = readDesign()
     if (!design) return
     // 自动补参考只投影改动的镜。整份重投会把别的卡上手工删掉的图、已出片的参数也写回去。
-    const prior = before && new Set(before.shots)
+    const prior = derived && before && new Set(before.shots)
     const plan = prior ? { ...design.plan, shots: design.plan.shots.filter(shot => !prior.has(shot)) } : design.plan
-    projectStoryboardDesign({ id: design.id, plan }, readCanvas())
+    projectStoryboardDesign({ id: design.id, plan }, readCanvas(), before)
   })
 }

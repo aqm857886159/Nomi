@@ -390,6 +390,7 @@ export async function shotRowDrafts(
   prepared: PreparedShotRow,
   readEntries: () => Promise<ModelEntries>,
   rowId?: string,
+  preserveCanvasImages = true,
 ): Promise<RowDraft[]> {
   shot = prepared.shot
   const { entries, quote } = await entriesOrUnknown(readEntries)
@@ -415,7 +416,7 @@ export async function shotRowDrafts(
       entries,
       canvasState().nodes,
       prepared.mode,
-      edgeFrameIds.size > 0 ? { edgeFrameIds } : undefined,
+      { edgeFrameIds, preserveCanvasImages: Boolean(shotNode) && preserveCanvasImages },
     ),
   })
   const pendingFrames: GenerationCanvasNode[] = []
@@ -501,7 +502,8 @@ export async function storyboardBatchDrafts(
         .catch(() => null)
       return [rowId, draft ? [draft] : []]
     }
-    const drafts = await shotRowArgs(after, row.shot, row.mode).then((prepared) => shotRowDrafts(after, prepared.shot, prepared, entries, rowId)).catch((): RowDraft[] => [])
+    const preserveCanvasImages = row.shot.referenceBindings === shot.referenceBindings
+    const drafts = await shotRowArgs(after, row.shot, row.mode).then((prepared) => shotRowDrafts(after, prepared.shot, prepared, entries, rowId, preserveCanvasImages)).catch((): RowDraft[] => [])
     return [rowId, drafts]
   })
   return new Map(await Promise.all([...anchorDrafts, ...shotDrafts]))

@@ -132,7 +132,7 @@ async function finishMaterializedShotRow(
   const edgeFrameIds = new Set(Object.keys(frameNodeIds))
   const created = canvasState().nodes.find((node) => node.id === shotNodeId)
   if (created && (!preserveExisting || !prepared.existing.shotNode)) {
-    await syncShotNodeWithRow(ctx, shot, created, 'shot', prepared.mode, edgeFrameIds.size > 0 ? edgeFrameIds : undefined)
+    await syncShotNodeWithRow(ctx, shot, created, 'shot', prepared.mode, edgeFrameIds.size > 0 ? edgeFrameIds : undefined, Boolean(prepared.existing.shotNode))
   }
   for (const frameId of prepared.includedFrameIds) {
     const existingFrame = prepared.existing.frameNodes[frameId]

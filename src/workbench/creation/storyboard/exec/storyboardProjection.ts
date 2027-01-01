@@ -7,7 +7,7 @@ import { switchNodeModelRecord } from '../../../generationCanvas/nodes/nodeModel
 import { archetypeChoiceInMeta } from '../../../../../electron/shared/modelArchetypes'
 import { archetypeForMeta } from '../../../../../electron/shared/canvas/edgeAdmission'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
-import { overriddenShotFields, nodeShotField } from '../../../generationCanvas/model/storyboardOverrides'
+import { isStoryboardOriginal, overriddenShotFields, nodeShotField } from '../../../generationCanvas/model/storyboardOverrides'
 import { effectiveShotValue, keyframeNodeModel, modelChoiceOnNode, resolveFrameModel, resolveKeyframeModel, shotModelChoice } from '../shotRow/shotRowModel'
 import type { AgentModelEntry } from '../../../generationCanvas/agent/availableModels'
 import { storedModelName } from '../../../generationCanvas/nodes/storedModelName'
@@ -23,10 +23,17 @@ import { landedSeconds, resolveFrameParams, resolveKeyframeParams, resolveShotPa
 import { aspectRatioControlsOf, placeAspectRatio, shapeControlKey } from '../../../../../electron/shared/aspectRatioValue'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
-import { respectCanvasDismissals, upgradePromptReferenceUrls, upgradeShotReferenceUrls } from './storyboardAutoReference'
+import { respectCanvasDismissals, upgradeCanvasReferenceImages, upgradePromptReferenceUrls, upgradeShotReferenceUrls } from './storyboardAutoReference'
 import { ASPECT_EXPLICIT_META_KEY } from '../../../../../electron/shared/canvas/aspectExplicit'
+import { FIRST_FRAME_EMPTY_KEY, hasLegacyReferenceKeys, listPlacementInputs, referenceListPatch, REFERENCE_LIST_KEY } from '../../../../../electron/shared/canvas/canvasReferenceList'
 
 const PRIMITIVE = new Set(['string', 'number', 'boolean'])
+
+type ProjectionOptions = Omit<CompileShotOutboundOptions, 'mode'> & {
+  frameDefault?: PlanModelChoice
+  preserveCanvasImages?: boolean
+  previousShot?: PlanShot
+}
 
 /** 方案上选的模型整份换进节点，返回整份新记录。清单里此刻查不到它时 planned 不带名字：节点上原来给同一个模型存下的显示名留着。 */
 function writePlannedModel(meta: Record<string, unknown>, node: GenerationCanvasNode, planned: Record<string, unknown>): Record<string, unknown> {
@@ -100,7 +107,7 @@ export function projectShotNode(
   plan: StoryboardPlan, savedShot: PlanShot, node: GenerationCanvasNode,
   part: CompileShotOutboundPart, entryByKey: ReadonlyMap<string, AgentModelEntry>,
   onCanvas: readonly GenerationCanvasNode[], mode?: ArchetypeMode | null,
-  outboundOptions?: Omit<CompileShotOutboundOptions, 'mode'> & { frameDefault?: PlanModelChoice },
+  outboundOptions?: ProjectionOptions,
 ): Partial<GenerationCanvasNode> {
   const isFramePart = part !== 'shot'
   const shot = upgradeShotReferenceUrls(isFramePart ? savedShot : respectCanvasDismissals(plan, savedShot, node, onCanvas), onCanvas)
@@ -147,9 +154,26 @@ export function projectShotNode(
     meta.imageDurationSec = effectiveShotDurationSec(shot)
   }
   if (mode !== undefined) {
-    Object.assign(meta, shotReferenceMetaPatch(mode, compiled.referenceBindings, isFramePart, node.meta))
+    const referencePatch = shotReferenceMetaPatch(mode, compiled.referenceBindings, isFramePart, node.meta)
+    Object.assign(meta, referencePatch)
     if (compiled.frameOrder) meta.storyboardFrameOrder = compiled.frameOrder
     else delete meta.storyboardFrameOrder
+    // An already-landed shot owns its actual image list, including deliberate empty, reordered and restored uploads.
+    // Explicit plan reference writes and first materialization still use the compiled bindings.
+    const previousShot = outboundOptions?.previousShot
+    const prior = previousShot && compileShotOutbound(upgradeShotReferenceUrls(respectCanvasDismissals(plan, previousShot, node, onCanvas), onCanvas), 'shot', { ...outboundOptions, mode })
+    const priorPatch = prior && shotReferenceMetaPatch(mode, prior.referenceBindings, false, node.meta)
+    const unchangedPlanImages = priorPatch && JSON.stringify([
+      priorPatch[REFERENCE_LIST_KEY], priorPatch[FIRST_FRAME_EMPTY_KEY], prior?.frameOrder,
+    ]) === JSON.stringify([
+      referencePatch[REFERENCE_LIST_KEY], referencePatch[FIRST_FRAME_EMPTY_KEY], compiled.frameOrder,
+    ])
+    if (mode && !isFramePart && (outboundOptions?.preserveCanvasImages || unchangedPlanImages) && isStoryboardOriginal(node)
+      && (Array.isArray(node.meta?.[REFERENCE_LIST_KEY]) || hasLegacyReferenceKeys(node.meta))) {
+      const { list, firstFrameEmpty, parked } = listPlacementInputs(node.meta, mode)
+      Object.assign(meta, referenceListPatch(upgradeCanvasReferenceImages(list, parked, onCanvas), { firstFrameEmpty, preserveParkedFrom: node.meta, mode }))
+      if (node.meta && 'storyboardFrameOrder' in node.meta) meta.storyboardFrameOrder = node.meta.storyboardFrameOrder
+    }
   }
   for (const field of fields) {
     if (field === 'prompt') continue
@@ -171,7 +195,7 @@ export function projectShotOntoNodeByPlanMode(
   node: GenerationCanvasNode,
   onCanvas: readonly GenerationCanvasNode[],
   part: CompileShotOutboundPart = 'shot',
-  outboundOptions?: Omit<CompileShotOutboundOptions, 'mode'>,
+  outboundOptions?: ProjectionOptions,
 ): Partial<GenerationCanvasNode> {
   if (part === 'keyframe' || typeof part === 'object') {
     const resolved = typeof part === 'object'
@@ -198,7 +222,7 @@ export function projectShotOntoNodeByPlanMode(
     vendor: modelVendor, kind: shot.shotKind ?? 'video', ...(archetype ? { meta: { archetypeId: archetype.id } } : {}),
   }] : []))
   const { mode } = resolveShotModeFromInputs(archetype, { ...shot, ...choice })
-  return projectShotNode(plan, shot, node, 'shot', entries, onCanvas, mode, outboundOptions)
+  return projectShotNode(plan, shot, node, 'shot', entries, onCanvas, mode, { preserveCanvasImages: true, ...outboundOptions })
 }
 
 /** 整方案落画布之后：把每一镜按当前模型 / 模式投影进它落出来的节点（nodeIdOf：clientId → 真实节点 id）。 */
@@ -219,7 +243,7 @@ export function projectPlanShotsOntoCreatedNodes(plan: StoryboardPlan, nodeIdOf:
     if (node) {
       store.updateNode(
         node.id,
-        projectShotOntoNodeByPlanMode(plan, shot, node, store.nodes, 'shot', edgeFrameIds.size > 0 ? { edgeFrameIds } : undefined),
+        projectShotOntoNodeByPlanMode(plan, shot, node, store.nodes, 'shot', { edgeFrameIds, preserveCanvasImages: false }),
         { origin: 'storyboard-projection', history: false },
       )
     }
@@ -231,10 +255,12 @@ export function projectPlanShotsOntoCreatedNodes(plan: StoryboardPlan, nodeIdOf:
 }
 
 /** Called only for explicit plan edits, never project hydration. Dependency supplied by the composition root. */
-export function projectStoryboardDesign(design: Pick<StoryboardDesign, 'id' | 'plan'>, canvas: ReturnType<typeof useGenerationCanvasStore.getState>): void {
+export function projectStoryboardDesign(design: Pick<StoryboardDesign, 'id' | 'plan'>, canvas: ReturnType<typeof useGenerationCanvasStore.getState>, before?: StoryboardPlan): void {
+  const previous = new Map(before?.shots.map(shot => [stableShotId(shot), shot]))
   for (const shot of design.plan.shots) {
     const node = findShotNode(canvas.nodes, design.id, shot)
-    if (node && !node.regeneratedFrom && !node.derivedFrom) canvas.updateNode(node.id, projectShotOntoNodeByPlanMode(design.plan, shot, node, canvas.nodes), { origin: 'storyboard-projection', history: false })
+    const prior = previous.get(stableShotId(shot))
+    if (node && !node.regeneratedFrom && !node.derivedFrom) canvas.updateNode(node.id, projectShotOntoNodeByPlanMode(design.plan, shot, node, canvas.nodes, 'shot', { preserveCanvasImages: false, previousShot: prior }), { origin: 'storyboard-projection', history: false })
     const generatedFrames = (shot.frames ?? []).filter((frame) => frame.source.kind === 'generate')
     if (generatedFrames.length > 0) {
       for (const frame of generatedFrames) {

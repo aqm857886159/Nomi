@@ -2,7 +2,7 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { addAssetUrlToNode } from '../../../generationCanvas/nodes/nodeAssetWrite'
-import { removeFromArray, restoreParkedReference } from '../../../generationCanvas/nodes/controls/referenceWrites'
+import { removeFromArray, reorderArray, restoreParkedReference } from '../../../generationCanvas/nodes/controls/referenceWrites'
 import { readParkedReferences, readReferenceList } from '../../../../../electron/shared/canvas/canvasReferenceList'
 import { mentionUrlsInOrder } from '../../../assets/promptMentions'
 import { priceRequest } from '../../../generationCanvas/spend/useNodePricePreview'
@@ -13,6 +13,13 @@ import { prepareStoryboardPlanMaterialization } from '../../../generationCanvas/
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
 import { projectPlanShotsOntoCreatedNodes, projectShotOntoNodeByPlanMode } from './storyboardProjection'
 import { overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'
+import { storyboardRowRequests } from './storyboardRowPrices'
+import { syncShotNodeWithRow } from './storyboardNodeWriteBack'
+import { storyboardBatchDrafts } from './storyboardRowDrafts'
+import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approvedRequest'
+import { resetCatalogStoreForTests, seedModelCatalogForTests } from '../../../../config/modelCatalogCache'
+import { effectiveArchetypeMode } from '../../../generationCanvas/nodes/controls/archetypeMeta'
+import { archetypeForMeta } from '../../../../../electron/shared/canvas/edgeAdmission'
 
 // Only supply an offline catalog; the real canvas create, binding, projection, request and quote functions run.
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => {
@@ -35,6 +42,16 @@ const anchor2 = { ...anchor, id: 'b', title: '小雨', meta: { ...anchor.meta, a
 const video = { id: 'video', kind: 'video' as const, title: '雨巷', prompt, position: { x: 0, y: 250 },
   meta: { ...model, storyboardDesignId: 'design', shotId: 'shot-1', archetype: { id: 'seedance-2-apimart', modeId: 't2v' } } }
 const access = () => ({ latestNode: node, updateNode: canvas().updateNode, canWrite: () => true })
+const actualMode = () => effectiveArchetypeMode(archetypeForMeta(node('video').meta)!, node('video'), canvas()).mode
+const rowContext = () => ({ plan: plan(), designId: 'design', documentId: 'doc', initiator: 'user' as const })
+const rowQuote = async () => (await storyboardRowRequests(rowContext(), { shots: [{ shot: plan().shots[0], mode: actualMode() }], cards: [] })).get('shot:shot-1')?.[0]?.request
+const referenceContext = () => ({
+  node: node('video'), latestNode: node, getLatestMeta: () => node('video').meta!,
+  updateNode: canvas().updateNode, storeDisconnectEdge: canvas().disconnectEdge, archMode: null,
+  getImageUrlSlots: () => [], updateMeta: () => { throw Error('Unexpected secondary metadata write') },
+  storeConnectNodes: () => { throw Error('Unexpected connection') }, closeSlot: () => undefined,
+  feedback: () => { throw Error('Image should fit when explicitly restored') },
+})
 const source: StoryboardPlan = {
   title: '雨巷', anchors: [{ id: 'actor', name: '小满', kind: 'character', carrier: 'visual', description: '红伞' }, { id: 'other', name: '小雨', kind: 'character', carrier: 'visual', description: '蓝伞' }],
   shots: [{ ...model, index: 1, shotId: 'shot-1', shotKind: 'video', durationSec: 5, prompt, anchorIds: ['actor','other'] }],
@@ -45,7 +62,7 @@ beforeEach(() => {
   workbench().hydrateStoryboardDesigns({ doc: [{ id: 'design', documentId: 'doc', title: source.title, plan: source, committed: true, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] })
   canvas().restoreSnapshot({ nodes: [anchor, anchor2, video], edges: [], groups: [] })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { resetCatalogStoreForTests(); vi.unstubAllGlobals() })
 
 it('canvas replacement remains when another reference card completes, and the new card binds too', async () => {
   canvas().addNodeResult('a', first)
@@ -168,14 +185,80 @@ it('keeps a parked upload parked when a different character reference finishes',
   expect(readReferenceList(node('video').meta)).toEqual([hand.url, second.url])
   expect(outgoing().extras?.referenceImages).toEqual([second.url])
   // Only the explicit "restore" operation makes that previously parked upload active.
-  restoreParkedReference({
-    node: node('video'), latestNode: node, getLatestMeta: () => node('video').meta!,
-    updateNode: canvas().updateNode, storeDisconnectEdge: canvas().disconnectEdge, archMode: null,
-    getImageUrlSlots: () => [], updateMeta: () => { throw Error('Unexpected secondary metadata write') },
-    storeConnectNodes: () => { throw Error('Unexpected connection') }, closeSlot: () => undefined,
-    feedback: () => { throw Error('Image should fit when explicitly restored') },
-  }, hand.url)
+  restoreParkedReference(referenceContext(), hand.url)
   expect(readParkedReferences(node('video').meta)).toEqual([])
   expect(outgoing().extras?.referenceImages).toEqual([hand.url, second.url])
   expect(priceRequest(node('video'), canvas())!.request.extras).toEqual(outgoing().extras)
+  // All dispatch entrances reproject the existing row. A user's explicit restore must survive that as well.
+  canvas().updateNode('video', projectShotOntoNodeByPlanMode(plan(), plan().shots[0], node('video'), canvas().nodes), { origin: 'storyboard-projection', history: false })
+  expect(outgoing().extras?.referenceImages).toEqual([hand.url, second.url])
+  expect(priceRequest(node('video'), canvas())!.request.extras).toEqual(outgoing().extras)
+  expect((await rowQuote())?.extras).toEqual(outgoing().extras)
+  await syncShotNodeWithRow(rowContext(), plan().shots[0], node('video'), 'shot', actualMode())
+  expect(outgoing().extras?.referenceImages).toEqual([hand.url, second.url])
+})
+
+it('manual reference reorder and deletion survive unrelated row edits and dispatch; an explicit row reference edit still projects', async () => {
+  const target = { documentId: 'doc', designId: 'design' }
+  const editRow = (changes: Partial<StoryboardPlan['shots'][number]>) => workbench().editStoryboardPlan(target, current => ({
+    ...current, shots: [{ ...current.shots[0], ...changes }],
+  }))
+  editRow({ referenceBindings: { image_ref: [{ url: first.url }, { url: second.url }, { url: hand.url }] } })
+  expect(readReferenceList(node('video').meta)).toEqual([first.url, second.url, hand.url])
+  reorderArray(referenceContext(), 'referenceImageUrls', 2, 0)
+  removeFromArray(referenceContext(), 'referenceImageUrls', 1)
+  const refs = [hand.url, second.url]
+  expect(readReferenceList(node('video').meta)).toEqual(refs)
+  editRow({ durationSec: 8 })
+  expect(readReferenceList(node('video').meta)).toEqual(refs)
+  const durable = structuredClone(plan())
+  const saved = structuredClone({ nodes: canvas().nodes, edges: canvas().edges, groups: canvas().groups })
+  workbench().hydrateStoryboardDesigns({ doc: [{ ...workbench().storyboardDesignsByDocumentId.doc[0], plan: durable }] })
+  canvas().restoreSnapshot(saved)
+  await syncShotNodeWithRow(rowContext(), plan().shots[0], node('video'), 'shot', actualMode())
+  const outgoing = () => buildCatalogTaskRequest(node('video'), { references: resolveGenerationReferences(node('video'), canvas()) }).request
+  expect(outgoing().extras?.referenceImages).toEqual(refs)
+  expect((await rowQuote())?.extras).toEqual(outgoing().extras)
+  editRow({ referenceBindings: { image_ref: [{ url: first.url }] } })
+  expect(outgoing().extras?.referenceImages).toEqual([first.url])
+  expect((await rowQuote())?.extras).toEqual(outgoing().extras)
+})
+
+it('legacy uploaded thumbnails still upgrade to their source images when the row is dispatched', async () => {
+  const thumbnailUrl = 'nomi-local://asset/p/assets/generated/.preview/first.png'
+  workbench().editStoryboardPlan({ documentId: 'doc', designId: 'design' }, current => ({
+    ...current, shots: [{ ...current.shots[0], referenceBindings: { image_ref: [{ url: thumbnailUrl }] } }],
+  }))
+  canvas().restoreSnapshot({ nodes: [{ ...anchor, result: { ...first, thumbnailUrl } }, anchor2, node('video')], edges: [], groups: [] })
+  expect(readReferenceList(node('video').meta)).toEqual([thumbnailUrl])
+  await syncShotNodeWithRow(rowContext(), plan().shots[0], node('video'), 'shot', actualMode())
+  expect(readReferenceList(node('video').meta)).toEqual([first.url])
+  const outgoing = buildCatalogTaskRequest(node('video'), { references: resolveGenerationReferences(node('video'), canvas()) }).request
+  expect(outgoing.extras?.referenceImages).toEqual([first.url])
+  expect((await rowQuote())?.extras).toEqual(outgoing.extras)
+})
+
+it('batch pricing adds pending portraits to the actual edited image list without writing pending URLs into the card', async () => {
+  seedModelCatalogForTests({
+    ok: true, counts: { vendors: 1, enabledVendors: 1, models: 1, enabledModels: 1, mappings: 1, enabledMappings: 1, enabledApiKeys: 0 }, byKind: [], issues: [],
+  }, [
+    { kind: 'video', requiredMode: 'any-published', options: [{ value: 'doubao-seedance-2.0', label: 'Seedance 2.0', vendor: 'apimart', kind: 'video', meta: { archetypeId: 'seedance-2-apimart' } }] },
+    { kind: 'image', requiredMode: 'any-published', options: [] },
+  ])
+  canvas().addNodeResult('b', second)
+  await Promise.resolve()
+  expect(addAssetUrlToNode('video', 'image', hand.url, access(), canvas()).status).toBe('added')
+  reorderArray(referenceContext(), 'referenceImageUrls', 1, 0)
+  expect(readReferenceList(node('video').meta)).toEqual([hand.url, second.url])
+  const context = rowContext()
+  const preview = await storyboardBatchDrafts(context, { anchors: [], rows: [{ shot: context.plan.shots[0] }] })
+  const quote = preview.get('shot:shot-1')?.at(-1)?.price.request?.request
+  expect(quote?.extras?.referenceImages).toEqual([hand.url, awaitedMediaToken('a', 'image'), second.url])
+  expect(readReferenceList(node('video').meta)).toEqual([hand.url, second.url])
+  canvas().addNodeResult('a', first)
+  await Promise.resolve()
+  await syncShotNodeWithRow(rowContext(), plan().shots[0], node('video'), 'shot', actualMode())
+  const outgoing = buildCatalogTaskRequest(node('video'), { references: resolveGenerationReferences(node('video'), canvas()) }).request
+  expect(outgoing.extras?.referenceImages).toEqual([hand.url, first.url, second.url])
+  expect((await rowQuote())?.extras).toEqual(outgoing.extras)
 })

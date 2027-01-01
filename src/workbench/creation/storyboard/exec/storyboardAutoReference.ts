@@ -186,6 +186,12 @@ function thumbnailToFullUrlMap(nodes: readonly GenerationCanvasNode[]): Readonly
 export const upgradePromptReferenceUrls = (prompt: string, nodes: readonly GenerationCanvasNode[]): string =>
   upgradeMentionUrls(prompt, thumbnailToFullUrlMap(nodes))
 
+/** Existing canvas uploads use the same old-thumbnail identity as saved plan bindings. Parked URLs keep their stored identity. */
+export function upgradeCanvasReferenceImages(list: readonly string[], parked: ReadonlySet<string>, nodes: readonly GenerationCanvasNode[]): string[] {
+  const map = thumbnailToFullUrlMap(nodes)
+  return list.map(url => parked.has(url) ? url : map.get(url) ?? url)
+}
+
 function upgradeMentionUrls(prompt: string, map: ReadonlyMap<string, string>): string {
   if (!prompt || !hasMentions(prompt)) return prompt
   let changed = false

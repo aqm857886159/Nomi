@@ -268,7 +268,8 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     applyStoryboardPlanProjection(
       () => get().storyboardDesignsByDocumentId[design.documentId]?.find(current => current.id === design.id),
       useGenerationCanvasStore.getState,
-      derived ? before : undefined,
+      before,
+      derived,
     )
     if (before && !derived) attachPlanEditReferences(design, before, get, useGenerationCanvasStore.getState)
   }, design => copyStoryboardPlan(design, useGenerationCanvasStore.getState()), () => useGenerationCanvasStore.getState(),

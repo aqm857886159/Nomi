@@ -45,11 +45,12 @@ export function syncShotNodeWithRow(
   part: CompileShotOutboundPart,
   mode?: ArchetypeMode | null,
   edgeFrameIds?: ReadonlySet<string>,
+  preserveCanvasImages = true,
 ): Promise<void> {
   return writeBackToNode(
     ctx,
     node.id,
-    (current, entries) => projectShotNode(ctx.plan, shot, current, part, entries, canvasState().nodes, mode, edgeFrameIds ? { edgeFrameIds } : undefined),
+    (current, entries) => projectShotNode(ctx.plan, shot, current, part, entries, canvasState().nodes, mode, { edgeFrameIds, preserveCanvasImages }),
     () => (part === 'shot' ? switchedOffKeyframeEdges(ctx, shot, canvasState(), mode) : []),
   )
 }
