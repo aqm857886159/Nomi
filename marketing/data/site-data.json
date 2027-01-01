@@ -355,7 +355,7 @@
             "max": 15
           },
           "runway": {
-            "min": 4,
+            "min": 5,
             "max": 15
           },
           "metaso": {
@@ -613,19 +613,19 @@
           "3:4",
           "9:16",
           "832:480",
-          "640:480",
-          "480:480",
-          "480:640",
+          "720:544",
+          "624:624",
+          "544:720",
           "480:832",
           "1280:720",
-          "960:720",
-          "720:720",
-          "720:960",
+          "1104:832",
+          "960:960",
+          "832:1104",
           "720:1280",
           "1920:1080",
-          "1440:1080",
-          "1080:1080",
-          "1080:1440",
+          "1648:1248",
+          "1440:1440",
+          "1248:1648",
           "1080:1920",
           "auto_480p",
           "auto_720p",
@@ -1081,12 +1081,14 @@
         "intents": [
           "text",
           "firstlast",
-          "character"
+          "character",
+          "single"
         ],
         "modeTerms": [
           "文生视频",
           "首尾帧",
-          "参考图"
+          "参考图",
+          "首帧"
         ],
         "references": {
           "first_frame": 1,
@@ -1666,11 +1668,21 @@
           "2:3"
         ],
         "durationSeconds": {
-          "min": 6,
+          "min": 1,
           "max": 30
         },
         "audio": false,
-        "variants": []
+        "variants": [],
+        "durationByVendor": {
+          "apimart": {
+            "min": 6,
+            "max": 30
+          },
+          "runway": {
+            "min": 1,
+            "max": 15
+          }
+        }
       }
     },
     {
@@ -1856,21 +1868,23 @@
           "adaptive"
         ],
         "durationSeconds": {
-          "min": 5,
+          "min": 0.92,
           "max": 15
         },
-        "audio": false,
+        "audio": true,
         "variants": [],
-        "resolutionsByVendor": {
-          "apimart": [
-            "480P",
-            "768P",
-            "1080P"
-          ],
-          "fal": [
-            "480P",
-            "768P"
-          ]
+        "audioVendors": [
+          "fal"
+        ],
+        "durationByVendor": {
+          "apimart": {
+            "min": 5,
+            "max": 15
+          },
+          "fal": {
+            "min": 0.92,
+            "max": 15
+          }
         }
       }
     },
@@ -2873,16 +2887,13 @@
       "facts": {
         "intents": [
           "text",
-          "single",
           "firstlast"
         ],
         "modeTerms": [
           "文生视频",
-          "参考图",
           "首尾帧"
         ],
         "references": {
-          "image_ref": 3,
           "first_frame": 1,
           "last_frame": 1
         },
@@ -2930,16 +2941,13 @@
       "facts": {
         "intents": [
           "text",
-          "single",
           "firstlast"
         ],
         "modeTerms": [
           "文生视频",
-          "参考图",
           "首尾帧"
         ],
         "references": {
-          "image_ref": 3,
           "first_frame": 1,
           "last_frame": 1
         },
