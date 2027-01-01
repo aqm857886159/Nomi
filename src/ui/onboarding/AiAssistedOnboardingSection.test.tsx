@@ -323,7 +323,7 @@ it('keeps B’s progress on home when an unrelated verification list resolves af
   expect(progress()?.querySelector('[data-connection-save-notice]')?.textContent).toContain(i18n.t('modelSetup.credentialSavedNoModels'))
 })
 
-it('keeps A pending after B completes until the user explicitly reopens model settings', async () => {
+it.each(['completed', 'failed'])('keeps A pending after B is %s and only retires B on completion or explicit return', async stage => {
   const navigation = vi.spyOn(catalogHooks, 'useIntegrationHandoffNavigation')
   const a = { ...first, ownerClientId: 'nomi', target: 'verification' as const }
   const b = { ...a, requestId: 'two', sessionId: 'second' }
@@ -331,23 +331,34 @@ it('keeps A pending after B completes until the user explicitly reopens model se
   const ready = (id: string) => ({
     id, kind: 'comfyui-workflow', ownerClientId: 'nomi', stage: 'ready_to_certify', revision: 2, config: { name: id },
   })
-  const start = vi.fn(async () => ({ ...ready(b.sessionId), stage: 'completed', revision: 3 }))
+  const vendors = ['comfyui-local', 'comfyui-local-2'].map(key => ({
+    key, name: key, enabled: false, baseUrlHint: 'http://localhost:8188',
+  }))
+  const start = vi.fn(async () => ({ ...ready(b.sessionId), stage, revision: 3 }))
+  const ack = vi.fn(async (requestId: string) => {
+    handoffs = handoffs.filter(item => item.requestId !== requestId)
+    return { ok: true }
+  })
   vi.stubGlobal('nomiDesktop', {
-    modelCatalog: { snapshot: async () => ({ revision: 1, vendors: [], models: [], mappings: [] }) },
+    modelCatalog: { snapshot: async () => ({ revision: 1, vendors, models: [], mappings: [] }) },
     onboarding: {
       integrationHandoffList: async () => [...handoffs],
       integrationSessionGet: async (id: string) => ready(id),
       integrationSessionStartSelfCheck: start,
-      integrationHandoffAck: async (requestId: string) => {
-        handoffs = handoffs.filter(item => item.requestId !== requestId)
-        return { ok: true }
-      },
+      integrationHandoffAck: ack,
     },
   })
   await drawer()
-  await act(async () => navigation.mock.results.at(-1)!.value.openVerificationHandoff({ vendorKey: 'comfyui-local', handoff: b }))
+  await act(async () => navigation.mock.results.at(-1)!.value.openVerificationHandoff({ vendorKey: vendors[1].key, handoff: b }))
   const action = () => document.querySelector<HTMLButtonElement>('[data-self-check-start]')
   await act(async () => action()!.click())
+  if (stage === 'failed') {
+    expect(ack).not.toHaveBeenCalled()
+    expect(action()?.disabled).toBe(true)
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-self-check-back]')!.click())
+    expect(document.querySelector('[data-model-settings-page="connection"]')?.getAttribute('data-model-settings-vendor')).toBe(vendors[1].key)
+  }
+  expect(ack).toHaveBeenCalledExactlyOnceWith(b.requestId)
   expect(start).toHaveBeenCalledExactlyOnceWith({ sessionId: b.sessionId, expectedRevision: b.revision })
   expect(handoffs).toEqual([a])
   expect(action()).toBeNull()

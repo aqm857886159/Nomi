@@ -35,21 +35,10 @@ describe('manual onboarding certification boundary', () => {
     }
   })
 
-  it('exits failed self-check by acknowledging only and routing back to the originating settings', () => {
-    const panel = read('src/ui/onboarding/IntegrationSelfCheckPanel.tsx')
+  it('wires the selected workflow and its edit request through the drawer', () => {
     const drawer = read('src/ui/onboarding/OnboardingDrawer.tsx')
     const card = read('src/ui/onboarding/ComfyuiLocalCard.tsx')
     const editor = read('src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx')
-    expect(panel).toMatch(/<ModelSettingsPageSurface\s+page="selfCheck"/)
-    const back = panel.slice(panel.indexOf('async function backToSettings'), panel.indexOf('<ModelSettingsPageSurface'))
-    expect(back).toMatch(/await .*integrationHandoffAck.*handoff.requestId[\s\S]*onBack\(/)
-    expect(drawer).toContain('onBack={leaveIntegrationSelfCheck}')
-    const leave = drawer.slice(drawer.indexOf('const leaveIntegrationSelfCheck'), drawer.indexOf('const [selectedVariants,'))
-    expect(leave).toContain('item.requestId !== requestId')
-    expect(leave).toContain('resolveSelfCheckBackNavigation(')
-    for (const section of [back, leave]) {
-      expect(section).not.toMatch(/importComfyWorkflow|integrationSession|httpCertification|startSelfCheck|onDone\(/)
-    }
     expect(editor).toContain('onVerificationRequested(prepared)')
     expect(drawer).toContain('onVerificationRequested={openVerificationHandoff}')
     expect(drawer).toContain('initialWorkflowModelKey={workflowModelKey}')

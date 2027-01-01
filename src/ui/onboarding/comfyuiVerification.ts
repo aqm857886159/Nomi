@@ -27,16 +27,21 @@ export function comfyVerificationUnavailable(stage?: unknown): string {
     : i18n.t('modelSetup.integrationUnavailable')
 }
 
-/** Comfy start waits for certification. A user cancellation can win
- * while it runs. HTTP instead returns a background run and has its own outcome. */
-export function matchesComfyProjection(value: unknown, target: VerificationTarget, phase: 'ready' | 'finished'): boolean {
+function projectionFor(value: unknown, target: VerificationTarget) {
   const result = workflowProjection.safeParse(value)
-  if (!result.success) return false
-  const { id, ownerClientId, revision, stage } = result.data
-  if (id !== target.sessionId || ownerClientId !== target.ownerClientId) return false
-  return phase === 'ready'
-    ? stage === 'ready_to_certify' && revision === target.revision
-    : (stage === 'completed' || stage === 'failed') && revision > target.revision
+  if (!result.success || result.data.id !== target.sessionId || result.data.ownerClientId !== target.ownerClientId) return null
+  return result.data
+}
+
+export function isComfyVerificationReady(value: unknown, target: VerificationTarget): boolean {
+  const current = projectionFor(value, target)
+  return current?.stage === 'ready_to_certify' && current.revision === target.revision
+}
+
+/** Comfy start waits for certification. Cancellation can win while it runs. */
+export function isComfyVerificationFinished(value: unknown, target: VerificationTarget): boolean {
+  const current = projectionFor(value, target)
+  return (current?.stage === 'completed' || current?.stage === 'failed') && current.revision > target.revision
 }
 
 export function matchesVerification(entry: IntegrationHandoff, expected: VerificationTarget): entry is IntegrationVerificationHandoff {

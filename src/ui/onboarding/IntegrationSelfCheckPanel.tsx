@@ -5,7 +5,10 @@ import { DesignButton, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { ModelSettingsPageSurface } from './ModelSettingsPageSurface'
 import { integrationSelfCheckOutcome } from './integrationSelfCheckOutcome'
-import { comfyVerificationUnavailable, matchesComfyProjection, matchesVerification, type IntegrationVerificationHandoff } from './comfyuiVerification'
+import {
+  comfyVerificationUnavailable, isComfyVerificationFinished, isComfyVerificationReady, matchesVerification,
+  type IntegrationVerificationHandoff,
+} from './comfyuiVerification'
 import type { WorkflowResume } from './modelSettingsNavigation'
 
 export type SelfCheckBackPayload = {
@@ -46,7 +49,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       .then((value) => {
         if (!alive) return
         const current = value && typeof value === 'object' ? value as Record<string, unknown> : null
-        if (!current || (current.kind === 'comfyui-workflow' && !matchesComfyProjection(current, handoff, 'ready'))) {
+        if (!current || (current.kind === 'comfyui-workflow' && !isComfyVerificationReady(current, handoff))) {
           setSession(null)
           setError(comfyVerificationUnavailable(current?.stage))
           return
@@ -86,7 +89,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
         }
       }
       const projection = await run({ sessionId: handoff.sessionId, expectedRevision: revision })
-      if (session.kind === 'comfyui-workflow' && !matchesComfyProjection(projection, handoff, 'finished')) {
+      if (session.kind === 'comfyui-workflow' && !isComfyVerificationFinished(projection, handoff)) {
         setSession(null)
         setError(t('modelSetup.integrationUnavailable'))
         return
@@ -131,7 +134,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
       const ack = await bridge?.onboarding?.integrationHandoffAck?.(handoff.requestId)
       const modelKey = String(config.modelKey || '').trim() || undefined
       const baseUrl = origin.trim() || undefined
-      const resume = isWorkflow && ack?.ok && matchesComfyProjection(session, handoff, 'ready')
+      const resume = isWorkflow && ack?.ok && isComfyVerificationReady(session, handoff)
         ? {
             sessionId: handoff.sessionId, revision: handoff.revision,
             ...(typeof config.name === 'string' && config.name.trim() ? { name: config.name } : {}),
