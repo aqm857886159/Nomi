@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.stubEnv("NOMI_CAPABILITY_DIR", capabilityRoot);
 });
 import { IntegrationSessionService } from "./integrationSession";
-import { createRuntimeIntegrationSessionService } from "./integrationSession";
+import { createRuntimeIntegrationSessionService } from "./integrationSessionRuntimeInstall";
 import { enqueueIntegrationHandoff, listIntegrationHandoffs, retireIntegrationHandoffs } from "./handoffQueue";
 
 describe("IntegrationSessionService", () => {

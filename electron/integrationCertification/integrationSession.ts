@@ -159,8 +159,6 @@ export type IntegrationSessionDependencies = {
   /** 会话看门狗的周期；只给测试注入，生产用共享默认（TERMINAL_REAPER_INTERVAL_MS）。 */
   reaperIntervalMs?: number;
 };
-export { createRuntimeIntegrationSessionService } from "./integrationSessionRuntimeInstall";
-
 export function installRuntimeIntegrationSessionService(service: IntegrationSessionService): IntegrationSessionService {
   singleton = service;
   return service;

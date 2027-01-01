@@ -113,7 +113,8 @@ vi.mock("../catalog/comfyuiCandidateLifecycle", () => ({
   promoteCertifiedComfyCandidate: vi.fn(),
 }));
 
-import { createRuntimeIntegrationSessionService, IntegrationSessionService } from "./integrationSession";
+import { IntegrationSessionService } from "./integrationSession";
+import { createRuntimeIntegrationSessionService } from "./integrationSessionRuntimeInstall";
 import { handOffToNetwork } from "../outboundDispatchEvidence";
 import { VendorRequestError } from "../shared/vendorFailure";
 import { createProductionRunRepository } from "../productionRun/productionRunRepository";

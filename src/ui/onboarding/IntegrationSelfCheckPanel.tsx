@@ -1,7 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconAlertTriangle } from '../../vendor/tablerIcons'
-import { DesignButton, ICON_TIERS } from '../../design'
+import { IconAlertTriangle, IconExternalLink } from '../../vendor/tablerIcons'
+import { DesignButton, IconActionButton, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { ModelSettingsPageSurface } from './ModelSettingsPageSurface'
 import { integrationSelfCheckOutcome } from './integrationSelfCheckOutcome'
@@ -165,6 +165,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   const displayName = String(config.name || handoff.display?.name || '')
   const origin = String(config.baseUrl || handoff.display?.origin || '')
   const previousOrigin = comfyPreviousOrigin(origin, session?.previousComfyBaseUrl, reasonCode)
+  const viewPreviousLabel = t('modelSetup.integrationComfyOpenResults')
   const models = selections.map((item) => String(item.modelKey || '')).filter(Boolean).join('、')
     || (isWorkflow ? String(config.modelKey || '') : t('modelSetup.integrationPending'))
 
@@ -214,12 +215,13 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
           >
             {t('modelSetup.integrationSelfCheckBack')}
           </DesignButton>
-          {canViewPrevious && previousOrigin && <DesignButton
+          {canViewPrevious && previousOrigin && <IconActionButton
             data-self-check-view-previous
-            size="xs"
-            variant="subtle"
+            aria-label={viewPreviousLabel}
+            title={viewPreviousLabel}
+            icon={<IconExternalLink size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" />}
             onClick={() => window.open(previousOrigin, '_blank', 'noopener')}
-          >{t('modelSetup.integrationComfyOpenResults')}</DesignButton>}
+          />}
           {isRunning && bridge?.onboarding?.integrationSessionStopComfySelfCheck && <DesignButton
             data-self-check-stop
             size="xs"

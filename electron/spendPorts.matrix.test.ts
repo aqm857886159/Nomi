@@ -16,7 +16,7 @@ import { CAPABILITY_APPLY_READY_CHANNEL, CAPABILITY_APPLY_REPLY_CHANNEL, Rendere
 import { readCatalog } from "./catalog/catalogStore";
 import { COMFYUI_VENDOR_KEY } from "./catalog/types";
 import { candidateLineageMeta, stagedVendorKey } from "./catalog/stagedVendorIdentity";
-import { createRuntimeIntegrationSessionService } from "./integrationCertification/integrationSession";
+import { createRuntimeIntegrationSessionService } from "./integrationCertification/integrationSessionRuntimeInstall";
 import { integrationSessionRuntimeDependencies } from "./integrationCertification/integrationSessionRuntimeInstall";
 import { OperationLedger } from "./integrationCertification/operationLedger";
 import { runtimeBridge } from "./preload/runtimeBridge";

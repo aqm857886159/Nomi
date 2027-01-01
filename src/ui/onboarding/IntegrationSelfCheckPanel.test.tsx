@@ -209,8 +209,11 @@ describe('integration self-check exit', () => {
     window.open = open
     expect(shows(i18n.t('modelSetup.integrationComfyPreviousConnectionUnknown'))).toBe(true)
     expect(shows(i18n.t('modelSetup.integrationComfySaveAgain'))).toBe(false)
-    const view = find('data-self-check-view-previous').onClick as () => void
-    view()
+    const view = find('data-self-check-view-previous')
+    const label = i18n.t('modelSetup.integrationComfyOpenResults')
+    expect(view).toMatchObject({ 'aria-label': label, title: label })
+    const openPrevious = view.onClick as () => void
+    openPrevious()
     expect(open).toHaveBeenCalledExactlyOnceWith(previousComfyBaseUrl, '_blank', 'noopener')
     expect(start).not.toHaveBeenCalled()
   })
