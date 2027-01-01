@@ -84,14 +84,21 @@ describe('non-panel model reconciliation', () => {
   })
   afterEach(() => { vi.unstubAllGlobals() })
 
-  it.each(['deleted', 'disabled', 'keyless', 'read failure', 'no preference'])('uses the default for %s', async reason => {
+  it.each(['deleted', 'disabled', 'keyless', 'no preference'])('uses the default for %s', async reason => {
     if (reason === 'no preference') setAssistantModelPref(null)
-    if (reason === 'read failure') deps.models.mockRejectedValueOnce(new Error('catalog offline'))
-    else deps.models.mockResolvedValue(reason === 'deleted' ? [] : [{ ...saved, kind: 'text', availability: { usable: false, reason } }])
+    deps.models.mockResolvedValue(reason === 'deleted' ? [] : [{ ...saved, kind: 'text', availability: { usable: false, reason } }])
     await runSingleShotAgent(request)
     expect(deps.singleShot.mock.calls[0][0].context).not.toHaveProperty('model')
-    expect(getAssistantModelPref()).toEqual(reason === 'read failure' ? saved : null)
+    expect(getAssistantModelPref()).toBeNull()
     if (reason === 'no preference') expect(deps.models).not.toHaveBeenCalled()
+  })
+
+  it.each(['disconnected', 'read failure'])('sends the selected identity to main on %s', async reason => {
+    if (reason === 'read failure') deps.models.mockRejectedValueOnce(new Error('catalog offline'))
+    else deps.models.mockResolvedValue([{ ...saved, kind: 'text', availability: { usable: false, reason: 'connection_required' } }])
+    await runSingleShotAgent(request)
+    expect(deps.singleShot.mock.calls[0][0].context.model).toEqual(saved)
+    expect(getAssistantModelPref()).toEqual(saved)
   })
 
   it('rewrites only to a usable successor and never forwards catalog metadata', async () => {
@@ -103,14 +110,14 @@ describe('non-panel model reconciliation', () => {
     expect(getAssistantModelPref()).toEqual(next)
   })
 
-  it('does not overwrite a newer user selection while the catalog read is pending', async () => {
+  it('keeps the in-flight request on its original selection without overwriting the newer preference', async () => {
     deps.models.mockResolvedValue([])
     const sending = runSingleShotAgent(request)
     const next = { ...saved, modelKey: 'newer' }
     setAssistantModelPref(next)
     await sending
     expect(getAssistantModelPref()).toEqual(next)
-    expect(deps.singleShot.mock.calls[0][0].context).not.toHaveProperty('model')
+    expect(deps.singleShot.mock.calls[0][0].context.model).toEqual(saved)
   })
 
   it('cancels before dispatch while checking a preference', async () => {

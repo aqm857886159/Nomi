@@ -18,11 +18,12 @@ import { projectV4Intervention, useDeleteTargetSummary } from './agentPanelV4Int
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
 import { useCatalogStoreState } from '../../../config/useModelOptions'
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
+import { presentModelStatus } from '../../../../electron/shared/modelStatusPresentation'
 import { pointedAsSent } from '../../../../electron/shared/pointedContext'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
 import { skillForKey, skillLabelForKey } from '../../skillLibrary/skillDisplay'
 import { onSkillLibraryChanged } from '../../skillLibrary/skillLibraryChanged'
-import { decodeModelIdentity, encodeModelIdentity, filterUsableAssistantTextModels, pausedAssistantTextModels, labelForModel, reconcileAssistantModelPref } from '../assistantModelIdentity'
+import { decodeModelIdentity, encodeModelIdentity, filterUsableAssistantTextModels, retainedAssistantTextModels, labelForModel, reconcileAssistantModelPref } from '../assistantModelIdentity'
 import { getAssistantModelPref, setAssistantModelPref } from '../assistantModelPref'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useLiveTimelineAgentStep } from '../../timeline/agent/timelineAgentEdits'
@@ -164,9 +165,9 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   const spend = useAgentPanelSpendCard(snapshot.spend)
   const primaryPending = snapshot.active.pending
   const catalogState = useCatalogStoreState()
-  const { models, pausedModels, vendors, generationModels } = React.useMemo<{
+  const { models, retainedModels, vendors, generationModels } = React.useMemo<{
     models: readonly ModelCatalogModelDto[]
-    pausedModels: readonly ModelCatalogModelDto[]
+    retainedModels: readonly ModelCatalogModelDto[]
     vendors: Readonly<Record<string, string>>
     generationModels: readonly ModelCatalogModelDto[]
   }>(() => {
@@ -183,13 +184,13 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
           return assertNever(catalogState)
       }
     })()
-    if (!snap) return { models: [], pausedModels: [], vendors: {}, generationModels: [] }
+    if (!snap) return { models: [], retainedModels: [], vendors: {}, generationModels: [] }
     const enabledModels = snap.models.filter((row) => row.enabled)
     const textRows = enabledModels.filter((row) => row.kind === 'text')
     const genRows = Object.freeze(enabledModels.filter((row) => row.kind === 'image' || row.kind === 'video'))
     return {
       models: filterUsableAssistantTextModels(textRows),
-      pausedModels: pausedAssistantTextModels(textRows),
+      retainedModels: retainedAssistantTextModels(textRows),
       vendors: Object.fromEntries(snap.vendors.map((row) => [row.key, row.name])),
       generationModels: genRows,
     }
@@ -213,9 +214,9 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   }, [])
 
   const catalogReady = catalogState.status === 'ready' && catalogState.data.fullModelsLoaded
-  const reconcileStoredPref = React.useCallback((usable: readonly ModelCatalogModelDto[], paused: readonly ModelCatalogModelDto[]) => {
+  const reconcileStoredPref = React.useCallback((usable: readonly ModelCatalogModelDto[], retained: readonly ModelCatalogModelDto[]) => {
     const currentPref = getAssistantModelPref()
-    const reconciled = reconcileAssistantModelPref(currentPref, usable, paused)
+    const reconciled = reconcileAssistantModelPref(currentPref, usable, retained)
     if (reconciled.kind === 'clear') {
       // 目录里已经没有这个模型（也没有登记过的后继）：清掉偏好，别让钮上继续显示一个按不动的名字。
       if (currentPref !== null) setAssistantModelPref(null)
@@ -231,15 +232,15 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
 
   React.useEffect(() => {
     if (!catalogReady) return
-    reconcileStoredPref(models, pausedModels)
+    reconcileStoredPref(models, retainedModels)
     const onPrefChange = (): void => {
-      reconcileStoredPref(models, pausedModels)
+      reconcileStoredPref(models, retainedModels)
     }
     window.addEventListener('nomi:assistant-model-changed', onPrefChange)
     return () => {
       window.removeEventListener('nomi:assistant-model-changed', onPrefChange)
     }
-  }, [catalogReady, models, pausedModels, reconcileStoredPref])
+  }, [catalogReady, models, retainedModels, reconcileStoredPref])
 
   const reloadSkills = React.useCallback(() => {
     listWorkbenchSkills()
@@ -254,23 +255,26 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     return onSkillLibraryChanged(reloadSkills)
   }, [reloadSkills])
 
-  const selectedModel = [...models, ...pausedModels].find((model) => encodeModelIdentity(model) === selectedModelId)
-    ?? models.find((model) => model.vendorKey === snapshot.active.model?.provider
+  const selectedModel = selectedModelId
+    ? [...models, ...retainedModels].find((model) => encodeModelIdentity(model) === selectedModelId)
+    : models.find((model) => model.vendorKey === snapshot.active.model?.provider
       && (model.modelKey === snapshot.active.model.modelId || model.modelAlias === snapshot.active.model.modelId))
-  const modelLabel = selectedModel
-    ? labelForModel(selectedModel, [...models], vendors)
-    // 没选模型时说实话。写一个型号名当占位是最糟的一种「默认」：用户以为已经在用它了。
-    : t('agentPanelV4.modelUnset')
+  const selectedStatus = selectedModel && presentModelStatus(selectedModel)
+  const selectedLabel = selectedModel && labelForModel(selectedModel,
+    retainedModels.includes(selectedModel) ? [...models, selectedModel] : models, vendors)
+  const modelLabel = selectedStatus?.state === 'notConnected'
+    ? `${selectedLabel} · ${t(selectedStatus.labelKey)}`
+    : selectedLabel ?? t('agentPanelV4.modelUnset')
 
   const selectedVendorKey = selectedModel?.vendorKey ?? ''
   const selectedModelKey = selectedModel?.modelKey ?? ''
   React.useEffect(() => {
-    if (!snapshot.workspaceId) return
+    if (!snapshot.workspaceId || (selectedModelId && !selectedModelKey)) return
     const nextModel = selectedVendorKey && selectedModelKey
       ? { vendorKey: selectedVendorKey, modelKey: selectedModelKey }
       : undefined
     void laneClient.setModel(nextModel).catch(() => undefined)
-  }, [snapshot.workspaceId, selectedVendorKey, selectedModelKey])
+  }, [snapshot.workspaceId, selectedModelId, selectedVendorKey, selectedModelKey])
 
   const owner = laneClient.context()
   const projectId = owner && owner.subscriptionId === snapshot.workspaceId ? owner.binding.projectId : undefined

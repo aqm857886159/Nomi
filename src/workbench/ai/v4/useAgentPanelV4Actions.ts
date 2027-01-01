@@ -35,6 +35,7 @@ import { approvalPolicyForTier } from './agentPanelV4Logic'
 import { attachmentNames } from './agentPanelV4Intervention'
 import type { V4TidyControls } from './AgentPanelV4Context'
 import type { AgentPanelV4Data } from './useAgentPanelV4Data'
+import { getAssistantModelPref } from '../assistantModelPref'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import type { StoryboardRequestTarget } from '../../../../electron/shared/agentCapabilities/generationInvocationContext'
 import { laneConversationOf, laneSwitchStillCurrent } from '../../../../electron/shared/agentLane/laneConversation'
@@ -265,11 +266,22 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     return t('agentPanelV4.newConversation', { number })
   }, [t])
   /** 整理和改要点都用他现在选着的模型和档位。 */
-  const chosen = () => ({
-    ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
-    ...(thinkingLevel ? { thinkingLevel } : {}),
-    approvalPolicy,
-  })
+  const modelForRequest = React.useCallback(() => {
+    const pref = getAssistantModelPref()
+    const selected = data.selectedModel
+    if (pref && (!data.catalogReady || !selected || selected.vendorKey !== pref.vendorKey || selected.modelKey !== pref.modelKey)) {
+      throw new LaneCommandFailure('agent_lane_model_unconfigured', 'agent_lane_model_unconfigured')
+    }
+    return selected && { vendorKey: selected.vendorKey, modelKey: selected.modelKey }
+  }, [data.catalogReady, data.selectedModel])
+  const chosen = () => {
+    const model = modelForRequest()
+    return {
+      ...(model ? { model } : {}),
+      ...(thinkingLevel ? { thinkingLevel } : {}),
+      approvalPolicy,
+    }
+  }
   // 助手还在说话时不拦：那句是排队的，轮到它时可能已经整理过了。
   const full = data.context.full === true && !data.running
 
@@ -310,6 +322,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     useWorkbenchStore.setState({ projectAgentAdmissionId: admissionId })
     pendingAdmission.current = { id: admissionId, address: laneClient.conversation(), dispatched: false }
     try {
+      const model = modelForRequest()
       const canvasDraft = canvasScope.draft
       const now = laneClient.conversation()
       if (canvasScope.surface === 'generation' && now && (now.workspaceId !== canvasScope.workspaceId
@@ -373,7 +386,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
         : surface === 'preview' ? buildStaticAgentSystemPrompt('agent', 'timeline')
           : !capturedSkill ? getCreationAiMode(state.creationAiModeId).prompt : undefined
       const context = boundComposerContext({
-        ...(data.selectedModel ? { model: { vendorKey: data.selectedModel.vendorKey, modelKey: data.selectedModel.modelKey } } : {}),
+        ...(model ? { model } : {}),
         ...(thinkingLevel ? { thinkingLevel } : {}),
         approvalPolicy: state.projectAgentApprovalPolicy,
         documentId: captured.activeDocumentId,
@@ -425,7 +438,7 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
     finally {
       releaseAdmission(admissionId)
     }
-  }, [canvasScope, checked, data.selectedModel, thinkingLevel, surface, t, releaseAdmission, newLaneName, full, onFull, limit, approvalPolicy.mode])
+  }, [canvasScope, checked, modelForRequest, thinkingLevel, surface, t, releaseAdmission, newLaneName, full, onFull, limit, approvalPolicy.mode])
 
   const answer = (action: 'allow-once' | 'allow-session' | 'deny' | 'answer', reason?: string) => {
     const pending = data.primaryPending
@@ -519,7 +532,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
         const mine = { sessionId }
         setTidyRun(mine)
         const settle = (next: typeof tidyRun) => setTidyRun((now) => (now === mine ? next : now))
-        void checked(laneClient.compact(remember, chosen(), visibleAddress)).then(() => settle(null),
+        const compact = async () => checked(laneClient.compact(remember, chosen(), visibleAddress))
+        void compact().then(() => settle(null),
           (caught: unknown) => settle({ sessionId, reason: projectActionFailure(caught, t).localizedReason }))
       },
       onTidyAt: (at) => run(() => checked(laneClient.setTidyAt(at))),

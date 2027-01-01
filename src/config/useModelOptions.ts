@@ -57,17 +57,18 @@ export function useModelOptionsState(kind?: NodeKind, requiredMode?: ModelQueryM
   return state
 }
 
-export function useCatalogStoreState(): CatalogStoreState {
+export function useCatalogStoreState(enabled = true): CatalogStoreState {
   const state = useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
   const fullModelsLoaded = state.status === 'ready' ? state.data.fullModelsLoaded : false
   const generation = useSyncExternalStore(subscribeCatalogStore, getCatalogStoreGeneration, getCatalogStoreGeneration)
   useEffect(() => {
+    if (!enabled) return
     if (state.status === 'uninitialized') {
       void hydrateModelCatalog()
     } else if (state.status === 'ready' && !fullModelsLoaded) {
       void hydrateModelCatalog({ force: true })
     }
-  }, [state.status, fullModelsLoaded, generation])
+  }, [enabled, state.status, fullModelsLoaded, generation])
   return state
 }
 

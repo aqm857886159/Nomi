@@ -7,7 +7,7 @@ import {
   decodeModelIdentity,
   encodeModelIdentity,
   filterUsableAssistantTextModels,
-  pausedAssistantTextModels,
+  retainedAssistantTextModels,
   labelForModel,
   reconcileAssistantModelPref,
 } from './assistantModelIdentity'
@@ -94,6 +94,18 @@ describe('助手可选模型 = 主进程的可用性结论 + 本下拉独有的�
     expect(models).toEqual([])
   })
 
+  it('keeps the identity of a disconnected model but does not offer it even if a namesake is available', () => {
+    const pref = { vendorKey: 'local', modelKey: 'chat' }
+    const disconnected = { ...pref, kind: 'text', availability: { usable: false, reason: 'connection_required' } as const }
+    const other = { ...pref, vendorKey: 'other', kind: 'text', availability: usable }
+    const rows = [disconnected, other, { ...disconnected, modelKey: 'refine', meta: { promptRefineOnly: true } }]
+    const listed = filterUsableAssistantTextModels(rows)
+    expect(listed).toEqual([other])
+    const retained = retainedAssistantTextModels(rows)
+    expect(retained).toEqual([disconnected])
+    expect(reconcileAssistantModelPref(pref, listed, retained)).toEqual({ kind: 'keep', model: disconnected })
+  })
+
   it('停住的只认名单停的：没钥匙、自己关掉的不算；只能写提示词的那种也不算', () => {
     const paused = { usable: false, reason: 'model_paused' } as const
     const rows = [
@@ -102,7 +114,7 @@ describe('助手可选模型 = 主进程的可用性结论 + 本下拉独有的�
       { vendorKey: 'kie', modelKey: 'keyless', kind: 'text', availability: unusable },
       { vendorKey: 'kie', modelKey: 'fine', kind: 'text', availability: usable },
     ]
-    expect(pausedAssistantTextModels(rows).map((row) => row.modelKey)).toEqual(['stopped'])
+    expect(retainedAssistantTextModels(rows).map((row) => row.modelKey)).toEqual(['stopped'])
     expect(filterUsableAssistantTextModels(rows).map((row) => row.modelKey)).toEqual(['fine'])
   })
 })

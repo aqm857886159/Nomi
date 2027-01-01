@@ -368,6 +368,32 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
     expect(hoisted.say.mock.calls[0]?.[2]?.model).toEqual(chosen)
   })
 
+  it('keeps the exact local identity while disconnected, excludes it from options and restores it when reconnected', async () => {
+    const chosen = { vendorKey: 'local-text', modelKey: 'example' }
+    setAssistantModelPref(chosen)
+    const local = textModel(chosen.vendorKey, chosen.modelKey, true)
+    const offline: ModelCatalogModelDto = { ...local, availability: { usable: false, reason: 'connection_required' } }
+    const remote = textModel('other', chosen.modelKey, true)
+    let online = false
+    hoisted.listModels.mockImplementation(async (query) => !query?.kind || query.kind === 'text' ? [online ? local : offline, remote] : [])
+    renderer = createReactTestRenderer()
+    renderer.render(React.createElement(Harness))
+    await flush()
+    expect(getAssistantModelPref()).toEqual(chosen)
+    expect(latestData?.models.map(row => row.vendorKey)).toEqual(['other'])
+    expect(latestData?.selectedModel?.vendorKey).toBe(chosen.vendorKey)
+    expect(hoisted.setModel).toHaveBeenLastCalledWith(chosen)
+    await latestActions!.send('offline')
+    expect(hoisted.say.mock.calls[0]?.[2]?.model).toEqual(chosen)
+    online = true
+    notifyModelOptionsRefresh('all')
+    await hydrateModelCatalog({ force: true })
+    await flush()
+    expect(latestData?.models.some(row => row.vendorKey === chosen.vendorKey)).toBe(true)
+    expect(latestData?.selectedModel?.availability.usable).toBe(true)
+    expect(getAssistantModelPref()).toEqual(chosen)
+  })
+
   it('clears a newly disabled preference on catalog change even when an older reload resolves out of order', async () => {
     setAssistantModelPref({ vendorKey: 'apimart', modelKey: 'deepseek-v4-pro' })
     const primary = textModel('apimart', 'deepseek-v4-pro', true)
@@ -414,12 +440,37 @@ describe('Addendum C: saved assistantModelPref self-heals cleanly before send()'
     renderer.render(React.createElement(Harness))
     renderer.flushPassiveEffects()
 
-    expect(await latestActions!.send('immediate send')).toBe(true)
-    expect(hoisted.say.mock.calls[0]?.[2]).not.toHaveProperty('model')
+    expect(await latestActions!.send('immediate send')).toBe(false)
+    expect(hoisted.say).not.toHaveBeenCalled()
 
     pendingText.resolve([textModel('apimart', 'gemini-3.8-flash', true)])
     await flush()
     expect(getAssistantModelPref()).toBeNull()
+    expect(await latestActions!.send('after confirmation')).toBe(true)
+    expect(hoisted.say.mock.calls[0]?.[2]).not.toHaveProperty('model')
+  })
+
+  it('keeps the explicit preference and blocks dispatch when the initial catalog read fails', async () => {
+    const chosen = { vendorKey: 'local-text', modelKey: 'same-model' }
+    setAssistantModelPref(chosen)
+    hoisted.listModels.mockRejectedValue(new Error('Catalog unavailable'))
+    renderer = createReactTestRenderer()
+    renderer.render(React.createElement(Harness))
+    await flush()
+
+    expect(await latestActions!.send('catalog unavailable')).toBe(false)
+    expect(hoisted.say).not.toHaveBeenCalled()
+    expect(getAssistantModelPref()).toEqual(chosen)
+
+    hoisted.listModels.mockResolvedValue([
+      textModel(chosen.vendorKey, chosen.modelKey, true),
+      textModel('other', chosen.modelKey, true),
+    ])
+    notifyModelOptionsRefresh('all')
+    await hydrateModelCatalog()
+    await flush()
+    expect(await latestActions!.send('catalog ready')).toBe(true)
+    expect(hoisted.say.mock.calls[0]?.[2]?.model).toEqual(chosen)
   })
 
   it('#387: suppresses duplicate waiting/running indicators while a spend confirmation card awaits user action', async () => {

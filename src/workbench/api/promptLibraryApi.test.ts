@@ -71,6 +71,42 @@ describe('promptLibraryApi', () => {
     } finally { vi.unstubAllGlobals() }
   })
 
+  it('keeps a disconnected assistant preference without falling back on strict runs', async () => {
+    const pref = { vendorKey: 'local', modelKey: 'chat' }
+    const row = { ...pref, kind: 'text' }
+    const alternate = { ...row, vendorKey: 'other', availability: { usable: true } }
+    const listModels = vi.fn()
+      .mockResolvedValueOnce([{ ...row, availability: { usable: false, reason: 'connection_required' } }, alternate])
+      .mockResolvedValueOnce([{ ...row, availability: { usable: true } }, alternate])
+    const textBrain = vi.fn().mockImplementation(async (input?: { vendorKey?: string }) => {
+      if (input?.vendorKey !== pref.vendorKey) return { ok: true, brain: { vendor: 'other', modelKey: 'chat' } }
+      if (listModels.mock.calls.length === 1) return { ok: false, brain: null, preferredUnavailable: true }
+      return { ok: true, brain: { vendor: 'local', modelKey: 'chat' } }
+    })
+    mockedBridge.mockReturnValue({ promptLibrary: { textBrain }, modelCatalog: { listModels } } as never)
+    const store = new Map([['nomi.assistantModel', JSON.stringify(pref)]])
+    vi.stubGlobal('localStorage', { getItem: (key: string) => store.get(key) ?? null, removeItem: (key: string) => store.delete(key) })
+    try {
+      await expect(getTextBrain({ strict: true })).rejects.toThrow(/No usable text model/)
+      expect(textBrain).toHaveBeenLastCalledWith({ ...pref, strict: true })
+      expect(store.get('nomi.assistantModel')).toBe(JSON.stringify(pref))
+      await expect(getTextBrain({ strict: true })).resolves.toEqual({ vendor: 'local', modelKey: 'chat' })
+      expect(textBrain).toHaveBeenLastCalledWith({ ...pref, strict: true })
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('does not request a paid default when it cannot read the selected model from the catalog', async () => {
+    const pref = { vendorKey: 'local', modelKey: 'chat' }
+    const listModels = vi.fn().mockRejectedValue(new Error('Catalog unavailable'))
+    const textBrain = vi.fn().mockResolvedValue({ ok: false, brain: null, preferredUnavailable: true })
+    mockedBridge.mockReturnValue({ promptLibrary: { textBrain }, modelCatalog: { listModels } } as never)
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(pref) })
+    try {
+      await expect(getTextBrain({ strict: true })).rejects.toThrow(/No usable text model/)
+      expect(textBrain).toHaveBeenCalledWith({ ...pref, strict: true })
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('maps valid public and user rows while dropping malformed payloads', async () => {
     const { list, userList } = mountBridge()
     list.mockResolvedValue({

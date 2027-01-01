@@ -71,7 +71,6 @@ import { ApimartConnectPage } from '../ui/onboarding/ApimartConnectPage'
 import { openApimartConnect, subscribeApimartConnect } from '../ui/onboarding/apimartConnectRoute'
 import type { CanvasConnectShot } from '../ui/onboarding/apimartCanvasConnectShot'
 import { ensureTelemetryMigrated } from './onboarding/onboardingState'
-import { subscribeCatalogStore } from '../config/modelCatalogCache'
 import { buildStudioUrl } from '../utils/appRoutes'
 import { openWorkspaceFromLibrary } from './library/openWorkspaceFlow'
 import { markLibraryUsed } from './library/libraryDiscovery'
@@ -158,7 +157,7 @@ export default function NomiStudioApp(): JSX.Element {
   const apimartConnectOpened = apimartConnect !== null
   const [browserOpened, setBrowserOpened] = React.useState(false)
   const [browserMounted, setBrowserMounted] = React.useState(false)
-  const { hasTextModel, refresh: refreshModelStatus } = useHasTextModel()
+  const { hasTextModel } = useHasTextModel()
   const hydratingProjectRef = React.useRef(false)
   const hydrationSequenceRef = React.useRef(0)
   const openingProjectIdRef = React.useRef<string | null>(null)
@@ -482,10 +481,6 @@ export default function NomiStudioApp(): JSX.Element {
     t,
   })
 
-  // 接完模型（单一目录仓推送/刷新）→ 状态重查，让缺模型状态条/弱入口即时翻面
-  // （面板还开着时也更新，不必等用户关面板）。
-  React.useEffect(() => subscribeCatalogStore(() => refreshModelStatus()), [refreshModelStatus])
-
   const closeBrowser = React.useCallback(() => {
     setBrowserOpened(false)
   }, [])
@@ -728,10 +723,7 @@ export default function NomiStudioApp(): JSX.Element {
           originLabel={connectOriginLabel}
           {...apimartConnect}
           onBack={() => setApimartConnect(null)}
-          onSaved={() => {
-            refreshModelStatus()
-            setApimartConnect(null)
-          }}
+          onSaved={() => setApimartConnect(null)}
           onOpenSettings={settingsDialogController.openDefaultSettings}
         />
       ) : null}
