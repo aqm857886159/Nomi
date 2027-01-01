@@ -161,6 +161,8 @@ async function runLocale(locale) {
     if (isEn) expect(CJK.test(consentText), `英文告知卡混入中文：${consentText}`).toBe(false)
     await shot('02-consent-card')
 
+    // 记「已告知」要整张卡真进过屏幕并停 1 秒：在对话区里滚到它。
+    await consentCard.scrollIntoViewIfNeeded()
     await expect.poll(async () => (await settings()).disclosedAt, { timeout: DEFAULT_TIMEOUT_MS }).not.toBeNull()
     expect(await settings()).toMatchObject({ enabled: true, contentEnabled: false })
     const trajectories = () => received.filter((hit) => hit.url === '/v1/trajectories')

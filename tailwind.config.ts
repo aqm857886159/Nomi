@@ -941,6 +941,8 @@ export default {
         'nomi-undo-fill': { from: { transform: 'scaleX(0)' }, to: { transform: 'scaleX(1)' } },
         // 窗口拉宽跨回窄窗阈值（WindowNarrow 板 agent.collapse-motion）：面板从右侧展回停靠栏（拉窄时收进顶栏入口，不播动画）。
         // 每次跨阈值**只播一次**，减弱动效时由调用处的 motion-safe: 直接换掉。
+        // 输入框上那张「下一步」卡：出现时上移淡入一次，之后不动。
+        'nomi-next-in': { from: { opacity: '0', transform: 'translateY(8px)' }, to: { opacity: '1', transform: 'none' } },
         'nomi-agent-dock-in': {
           '0%': { transform: 'translateX(24px)', opacity: '0' },
           '100%': { transform: 'none', opacity: '1' },
@@ -952,6 +954,7 @@ export default {
         'remove-bg-pulse': 'remove-bg-pulse 1.2s var(--nomi-ease-in-out) infinite',
         'remove-bg-pulse-slow': 'remove-bg-pulse 1.5s var(--nomi-ease-in-out) infinite',
         'nomi-undo-fill': 'nomi-undo-fill 5s linear both',
+        'nomi-next-in': 'nomi-next-in var(--nomi-duration-spatial) var(--nomi-ease-spatial) 1',
         'nomi-agent-dock-in': 'nomi-agent-dock-in var(--nomi-duration-normal) var(--nomi-ease-out) 1',
       },
       // 层级刻度由 NOMI_OVERLAY_Z_INDEX 派生（见 src/design/overlayLayers.ts）。
