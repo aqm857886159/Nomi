@@ -189,6 +189,7 @@ contextBridge.exposeInMainWorld("nomiDesktop", {
     // Keep the envelope as ordinary data across contextBridge; renderer unwraps it once.
     save: (...args: [projectId: string, command: ProjectSaveCommand]) =>
       ipcRenderer.invoke("nomi:projects:save-async", ...args),
+    saveCopy: (projectId: string, name: string, payload: unknown) => ipcRenderer.invoke("nomi:projects:save-copy", projectId, name, payload),
     applyCanvasNodePatch: (input: { projectId: string; nodeId: string; patch: Record<string, unknown>; expectedBinding?: unknown }) =>
       ipcRenderer.invoke("nomi:projects:apply-canvas-node-patch", input),
     delete: (projectId: string, intent: ProjectDeleteIntent) => ipcRenderer.invoke("nomi:projects:delete", projectId, intent),

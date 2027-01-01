@@ -6,7 +6,7 @@ vi.mock('../library/localProjectStore', () => ({ openLocalProject: deps.read, sa
 vi.mock('./projectMediaMigration', () => ({ upgradeWorkbenchProjectMediaUrls: deps.upgrade, backfillCanvasMediaDimensions: async (value: unknown) => value, normalizeLegacyImageAssetKinds: (value: unknown) => value }))
 vi.mock('./projectCategoryMigration', () => ({ migrateProjectRecord: (record: unknown) => ({ record, diagnostic: { alreadyMigrated: true } }) }))
 vi.mock('./projectV51ToV60Migration', () => ({ migrateProjectV51ToV60: (record: unknown) => ({ record }) }))
-vi.mock('./workbenchProjectSession', () => ({
+vi.mock('./workbenchProjectSession', () => ({ takeUnsavedDraft: () => null,
   clearActiveWorkbenchProjectSaveTarget: vi.fn(), restoreWorkbenchProjectPayload: deps.restore,
   releaseRecoveredProjectWrites: deps.releaseWrites,
   readCanvasRecoveryTail: deps.readTail, replayCanvasRecoveryTail: deps.replay, subscribeWorkbenchProjectPersistence: vi.fn(),

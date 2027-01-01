@@ -2379,6 +2379,10 @@
       "reason": "项目库：目录、最近项目与项目身份"
     },
     {
+      "path": "electron/projects/projectCopy.ts",
+      "reason": "项目库：把一个项目（含素材库）另存成一个新项目，先写临时目录核过再改名，带不走的素材如实报数；认得 Nomi 自己的项目文件与素材记录"
+    },
+    {
       "path": "electron/projects/projectOpenRead.ts",
       "reason": "项目库：打开项目时的那一次读盘"
     },
@@ -5754,6 +5758,10 @@
       "reason": "打开项目时提醒哪几张卡的字被 0.25.0 / 0.25.1 换掉了，弹出走现成的提示件（0.30.0 起删）"
     },
     {
+      "path": "src/workbench/project/UnsavedProjectsNotice.tsx",
+      "reason": "项目：没存上时的横幅与出路（再存、另存一份、仍然离开），读的是本仓项目会话的欠账"
+    },
+    {
       "path": "src/workbench/project/projectAgentLaneOpen.ts",
       "reason": "项目：分类、封面、备份、创建流程"
     },
@@ -5772,6 +5780,14 @@
     {
       "path": "src/workbench/project/projectCategoryMigration.ts",
       "reason": "项目：分类、封面、备份、创建流程"
+    },
+    {
+      "path": "src/workbench/project/projectCopyNotice.ts",
+      "reason": "项目：另存完说去哪了、几个素材没带上"
+    },
+    {
+      "path": "src/workbench/project/projectExit.ts",
+      "reason": "项目：离开一个项目只有一个出口，先存上才放手"
     },
     {
       "path": "src/workbench/project/projectCreationFlight.ts",
@@ -11317,6 +11333,26 @@
       ],
       "whyNotIntegrated": "领域约束：创作者的素材文件不能被盖，半个文件不能冒充素材。",
       "revisitWhen": "Node 提供不覆盖的改名时。"
+    },
+    {
+      "id": "project-autosave-binding",
+      "capability": "打开着的项目那一份自动存盘订阅：打开时接上、存完接回执、出错时说话、换项目时解开（从应用壳里原样移出）",
+      "status": "justified",
+      "paths": [
+        "src/workbench/project/useProjectAutosaveBinding.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React 自带的 useEffect / useEffectEvent：接上和解开用的就是它，这个文件只是把这段接线从应用壳里挪出来",
+          "source": "node_modules/@types/react/index.d.ts:1794-1798"
+        },
+        {
+          "name": "zustand 自带的 persist 中间件：每次 set 就把整份状态写进一个存储键，不认项目实例、版本回执，也没有存不上时的欠账",
+          "source": "node_modules/zustand/esm/middleware.mjs:337-360"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：订阅跟着本仓的项目实例和版本号走，回执要认是不是同一个项目、带不带同步冲突副本。它不新增计时器、队列或重试。",
+      "revisitWhen": "项目会话层自己管订阅的接和解、应用壳不再经手时并过去。"
     },
     {
       "id": "text-entry-keys",
