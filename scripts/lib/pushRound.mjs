@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { baseComparison, checkFreshBase, freshBaseRef } from '../check-fresh-base.mjs'
 import { parseGitHubRepository } from '../git-delivery.mjs'
 import { CORE_SMOKE_ADVISORY_CHECK_NAMES, LARGE_CHANGE_FILES } from '../validation-policy.mjs'
+import { isGitHubCommit } from './baseRevision.mjs'
 import { execGhReadSync, execGhWriteSync } from './transientRetry.mjs'
 
 /** git push 钩子的 stdin：每行 `<local ref> <local sha> <remote ref> <remote sha>`。 */
@@ -56,17 +57,21 @@ function pullProfile({ repo, branches, ask, log }) {
     for (const branch of branches) {
       if (branch === 'main') return {}
       const pulls = ask(['api', `repos/${repo}/pulls?state=open&per_page=100&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}`,
-        '--jq', 'if length == 1 then map({draft, number, repo: .head.repo.full_name, branch: .head.ref, title, body, createdAt: .created_at}) else map({draft}) end'])
+        '--jq', 'if length == 1 then map({draft, number, repo: .head.repo.full_name, branch: .head.ref, baseRefOid: .base.sha, title, body, createdAt: .created_at}) else map({draft}) end'])
       if (!Array.isArray(pulls)) throw new Error('返回格式异常')
+      if (branches.size === 1 && pulls.length === 1 && pulls[0]?.draft === true && isGitHubCommit(pulls[0].baseRefOid)) {
+        return { draft: true, baseRefOid: pulls[0].baseRefOid }
+      }
       if (pulls.every((pull) => pull?.draft === true)) continue
       // 多目标或多份请求仍走原来的分支查法，不能把其中一份套给其它分支。
       if (branches.size !== 1 || pulls.length !== 1) return {}
       const [pull] = pulls
       if (pull?.draft !== false || pull.repo?.toLowerCase() !== repo.toLowerCase() || pull.branch !== branch) throw new Error('请求来源异常')
-      const { title, body, createdAt, number } = pull
+      const { title, body, createdAt, number, baseRefOid } = pull
+      if (!isGitHubCommit(baseRefOid)) throw new Error('无法确认请求目标提交号')
       if (!Number.isSafeInteger(number) || number < 1 || !title?.trim() || !createdAt?.trim() ||
           (body !== null && typeof body !== 'string')) throw new Error('请求字段异常')
-      return { pullRequest: { available: true, title, body: body ?? '', createdAt, source: `${repo}#${number}（${branch}）` } }
+      return { pullRequest: { available: true, title, body: body ?? '', createdAt, baseRefOid, source: `${repo}#${number}（${branch}）` } }
     }
     return { draft: true }
   } catch (error) {
@@ -82,14 +87,16 @@ function checkPushRound(branches, {
   remoteUrl, onlyBranches = true, cwd = process.cwd(), checkBase = checkFreshBase,
   read = execGhReadSync, changedFiles = [], log = console.error, ...rest
 }) {
-  checkBase(cwd)
   let repo
   try { repo = parseGitHubRepository(remoteUrl) } catch {
+    checkBase(cwd)
     log('[pre-push] 非 GitHub 远端，未查询 Quality Gate。')
     return {}
   }
   const ask = (args) => JSON.parse(read(args, { cwd, timeout: 20_000, killSignal: 'SIGKILL' }, { attempts: 2 }))
   const profile = onlyBranches ? pullProfile({ repo, branches, ask, log }) : {}
+  const target = profile.pullRequest?.baseRefOid ?? profile.baseRefOid
+  checkBase(cwd, target)
   if (profile.draft) return profile
   for (const branch of branches) {
     // 一次取回所有状态再挑，不分开查排队和运行中，也就不会漏掉两次查询之间变了状态的那一轮。
@@ -101,7 +108,10 @@ function checkPushRound(branches, {
       throw new Error(`无法确认 ${branch} 在途状态，请核对网络和 gh auth status 后重试。\n${error.message}`, { cause: error })
     }
     const live = runs.find(run => run.status !== 'completed')
-    if (live) checkLiveRound({ repo, branch, live, ask, cwd, log, size: changedFiles?.length ?? 0, ...rest })
+    if (live) {
+      const files = typeof changedFiles === 'function' ? changedFiles(target) : changedFiles
+      checkLiveRound({ repo, branch, live, ask, cwd, log, target, size: files?.length ?? 0, ...rest })
+    }
     checkRedRounds({ repo, branch, runs, ask, cwd, log, ...rest })
   }
   return profile
@@ -123,8 +133,8 @@ const isWorthWaiting = (job) => WORTH_WAITING.checks.includes(job.name.split(' (
 
 /** 这一推会顶掉在跑的那一轮：把已经红的、还没跑完的摆出来；值得等的拦下，别的照推。 */
 function checkLiveRound({
-  repo, branch, live, ask, cwd, log, size, now = Date.now(),
-  conflicted = (sha) => Boolean(baseComparison(sha, freshBaseRef(sha, cwd), cwd).conflicts),
+  repo, branch, live, ask, cwd, log, target, size, now = Date.now(),
+  conflicted = (sha) => Boolean(baseComparison(sha, target ?? freshBaseRef(sha, cwd), cwd).conflicts),
 }) {
   let open, reds
   try {
