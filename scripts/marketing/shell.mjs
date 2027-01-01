@@ -87,39 +87,47 @@ const siteIcon = '<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.
 export const WORDMARK = 'No<i>m</i>i'
 const wordmark = (locale) => `<a class="wordmark" data-board="topbar.wordmark" href="${escapeAttr(localizedPath(locale, '/'))}">${WORDMARK}</a>`
 
-// 任意深度的失效链接都返回同一份 HTML。两种语言同时可用，不加载页面脚本或下载弹窗。
-export function renderNotFound() {
-  const links = (locale, title, home) => `<section class="block" lang="${locale}">
-  <div class="wrap">
-    <h2>${title}</h2>
-    <div class="actions">
-      <a class="button primary" href="${localizedPath(locale, '/')}">${home}</a>
-      <a class="button" href="${localizedPath(locale, '/skills')}">${escapeText(contentByLocale[locale].nav.skills)}</a>
-    </div>
+const NOT_FOUND_COPY = {
+  'zh-CN': { title: '找不到这个页面', home: '返回首页' },
+  en: { title: 'Page not found', home: 'Back to home' },
+  ja: { title: 'ページが見つかりません', home: 'ホームに戻る' },
+}
+
+// Cloudflare 按失效链接所在目录取最近的 404.html（not_found_handling: 404-page），所以每种语言出一份，页面只说这一种。
+export function renderNotFound(locale, runtimeFacts) {
+  const content = contentByLocale[locale]
+  const copy = NOT_FOUND_COPY[locale]
+  const body = `<a class="skip-link" href="#main">${escapeText(content.a11y.skip)}</a>
+${renderNav(content, locale, 'not-found', '/', runtimeFacts.repositoryUrl)}
+<main id="main">
+<section class="page-hero"><div class="wrap">
+  <h1>${escapeText(copy.title)}</h1>
+  <div class="actions">
+    <a class="button primary" href="${localizedPath(locale, '/')}">${escapeText(copy.home)}</a>
+    <a class="button" href="${localizedPath(locale, '/quickstart')}">${escapeText(content.nav.quickstart)}</a>
+    <a class="button" href="${localizedPath(locale, '/skills')}">${escapeText(content.nav.skills)}</a>
   </div>
-</section>`
-  const body = `<header class="site-header"><div class="nav wrap">${wordmark('zh-CN')}</div></header>
-<main>
-<section class="page-hero"><div class="wrap"><h1>404</h1></div></section>
-${links('zh-CN', '找不到这个页面', '返回首页')}
-${links('en', 'Page not found', 'Back to home')}
-</main>`
-  return `<!doctype html>
-<html lang="zh-CN">
+</div></section>
+</main>
+${renderDialogs(content)}
+${renderNoScriptDownload(content)}
+<script>${homepageClientJs(downloadUrls, { home: false, hasFilms: false })}</script>`
+  return typeset(`<!doctype html>
+<html lang="${escapeAttr(content.htmlLang)}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
-<title>404 · 找不到页面 · Page not found · Nomi</title>
+<title>404 · ${escapeText(copy.title)} · Nomi</title>
 ${siteIcon}
-${fontTags(`<html lang="zh-CN">${body}`)}
+${fontTags(`<html lang="${content.htmlLang}">${body}`)}
 <style>${baseCss}</style>
 </head>
-<body>
+<body class="page-not-found">
 ${body}
 </body>
 </html>
-`
+`)
 }
 
 function renderNav(content, locale, pageKey, alternateHref, runtimeRepositoryUrl) {
