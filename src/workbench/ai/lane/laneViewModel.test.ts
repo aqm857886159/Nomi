@@ -915,6 +915,13 @@ describe('这一轮有图型号没看到', () => {
     expect(view(said, refused, said, reply({}))).toEqual(['refused', undefined])
   })
 
+  it('退图记在先调工具的那一步上：仍只写一次，写在这一轮最后那句回答上', () => {
+    const called = reply({ content: [{ type: 'toolCall', id: 'r1', name: 'canvas_read', arguments: {} }], stopReason: 'toolUse',
+      diagnostics: [{ type: 'nomi.pictures-refused', timestamp: 1 }] })
+    const result = { role: 'toolResult', toolCallId: 'r1', toolName: 'canvas_read', isError: false, timestamp: 1, content: [{ type: 'text', text: 'ok' }] }
+    expect(view(said, called, result, reply({}))).toEqual(['refused'])
+  })
+
   it('读了图而型号看不了：同样写在那一轮的回答上', () => {
     const called = reply({ content: [{ type: 'toolCall', id: 'r1', name: 'read', arguments: { path: 'a.png' } }], stopReason: 'toolUse' })
     const result = { role: 'toolResult', toolCallId: 'r1', toolName: 'read', isError: false, timestamp: 1,
