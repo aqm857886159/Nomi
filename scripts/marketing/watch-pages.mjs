@@ -355,9 +355,9 @@ const lessonCss = `
 .lesson-transcript a { display: inline-block; padding-block: var(--space-1); font: var(--type-caption); color: var(--accent); font-variant-numeric: tabular-nums; }
 .lesson-transcript a:hover { text-decoration: underline; }
 .lesson-shots li { align-items: start; padding-block: var(--space-3); }
-.lesson-shot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); align-items: start; gap: var(--space-3); min-width: 0; }
+.lesson-shot { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); align-items: start; gap: var(--space-3); min-width: 0; }
 .lesson-shot img { grid-row: span 2; width: 100%; height: auto; }
-.lesson-shot details { grid-column: 2; min-width: 0; }
+.lesson-shot details { grid-column: 2; align-self: start; min-width: 0; }
 @media (max-width: 760px) { .lesson-shot img { grid-row: auto; } .lesson-shot details { grid-column: 1 / -1; } }
 .lesson-shot h3 { color: var(--fg-primary); }
 .lesson-pack { margin-top: var(--space-3); color: var(--fg-secondary); }
