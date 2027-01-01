@@ -394,7 +394,7 @@ function ClipBody({ clip, role, played, enterFrames, enterFrom, lifted, fps, nam
         {waveHeight > 0 ? <TimelineClipWave {...layer} height={waveHeight} sound={sound} /> : null}
         <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} state={state} thumb={role === 'overlay'} />
         {hold && !splitMode && !trimming ? <TimelineHoldNotice
-          left={left} width={width} top={layers.picture ? picture.top : 0} height={layers.picture ? picture.height : height}
+          left={left} width={width} top={layers.picture ? picture.top : 0} height={layers.picture ? picture.height : height} head={layers.picture ? undefined : name}
           message={hold.message} action={hold.action}
           onShorten={() => useWorkbenchStore.getState().resizeTimelineClip(clip.id, 'right', -hold.frames)}
         /> : null}

@@ -39,22 +39,31 @@ export function ClipHint({ hint, children }: { hint: string; children: JSX.Eleme
   )
 }
 
-/** 占满剪点是默认行为。只有点动作才收掉停格，说明本身仍可以拖片段。 */
-export function TimelineHoldNotice({ left, width, top, height, message, action, onShorten }: {
-  left: number; width: number; top: number; height: number
+/** 占满剪点是默认行为。只有点动作才收掉停格，说明本身仍可以拖片段。
+ * 片上放得下什么摆什么：都放得下就都在；窄了先收按钮、留「停格几秒」；再窄什么都不画。收起的按钮停到片段上才出来。
+ * `head`：只有一行的片段（叠层）名字和这句话同一行，要让开名字。 */
+export function TimelineHoldNotice({ left, width, top, height, head, message, action, onShorten }: {
+  left: number; width: number; top: number; height: number; head?: TimelineClipName
   message: string; action: string; onShorten: () => void
 }): JSX.Element {
   const hiddenLeft = useHiddenLeft(left, width)
   const hiddenRight = useHiddenRight(left, width)
-  const room = width - hiddenLeft - hiddenRight - 32
-  const words = textWidth(message) + textWidth(action) + 38 <= room ? message : undefined
+  const span = width - hiddenLeft - hiddenRight
+  // 小图加镜号（或标题开头）连两边的空。
+  const lead = head ? THUMB_WIDTH + 18 + Math.min(textWidth(head.shot || head.title), 60) : 0
+  const room = span - Math.max(32, lead + 6)
+  const both = textWidth(message) + textWidth(action) + 38 <= room
+  const words = both || textWidth(message) + 16 <= room
+  // 居中会压到名字时，改在名字右边居中；压不到就还在正中间。
+  const clear = words && (span - textWidth(message) - (both ? textWidth(action) + 38 : 16)) / 2 < lead ? lead : 0
   return (
-    <div className="pointer-events-none absolute flex items-center justify-center" style={{ top, height, left: hiddenLeft, right: hiddenRight }}>
-      <div className={cn('flex items-center gap-2 whitespace-nowrap rounded-nomi-sm bg-nomi-overlay-chip-strong text-micro font-medium tabular-nums text-nomi-media-ink', words && 'p-0.5 pl-2')}>
-        {words}
+    <div className="pointer-events-none absolute flex items-center justify-center" style={{ top, height, left: hiddenLeft + clear, right: hiddenRight }}>
+      <div className={cn('flex items-center gap-2 whitespace-nowrap rounded-nomi-sm text-micro font-medium tabular-nums text-nomi-media-ink', words && 'bg-nomi-overlay-chip-strong p-0.5 pl-2', words && !both && 'py-1 pr-2 group-hover/tlclip:p-0.5')}>
+        {words ? <span className={cn(!both && 'group-hover/tlclip:hidden')}>{message}</span> : null}
         <WorkbenchButton
           size="xs" iconTier="corner" data-shorten-hold aria-label={action} aria-description={message}
-          className="pointer-events-auto h-5 px-1.5 font-semibold"
+          className={cn('h-5 px-1.5 font-semibold', both ? 'pointer-events-auto'
+            : 'pointer-events-none absolute opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/tlclip:pointer-events-auto group-hover/tlclip:static group-hover/tlclip:opacity-100')}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => { event.stopPropagation(); onShorten() }}
         >
