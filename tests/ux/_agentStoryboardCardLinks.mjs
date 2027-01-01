@@ -54,7 +54,9 @@ export function namedButtonMentions(text, visibleNames, cardLabels = []) {
     const known = names.find(name => titled(name) === named)
     add(known ?? named)
   }
-  for (const match of text.matchAll(/[「“"『]([^」”"』\n]+)[」”"』]\s*(?:按钮|button)/gi)) add(match[1])
+  // A stated button label is still a claim even if there is no instruction to click it.
+  for (const match of text.matchAll(/[「“"『'‘]([^」”"』'’\n]+)[」”"』'’]\s*(?:的\s*)?(?:按钮|button)/gi)) add(match[1])
+  for (const match of text.matchAll(/(?:按钮\s*(?:名为|叫作?|标为|显示为)|\bbutton\s+(?:named|called|labelled|labeled|marked))\s*[「“"『'‘]([^」”"』'’\n]+)[」”"』'’]/gi)) add(match[1])
   return [...new Set(mentions)].map(name => ({ name, exists: names.includes(name) }))
 }
 
@@ -73,18 +75,36 @@ export function assertClicked(nodes, clicked) {
   assert.ok(clicked.every(link => link.location?.located && link.location.inside && Math.abs(link.location.x - link.location.stageCenterX) <= 4 && Math.abs(link.location.y - link.location.stageCenterY) <= 4), 'Click did not bring its actual card to the centre')
 }
 
+export function stageRoundCount(value, mode) {
+  if (mode === 'paid') assert.match(value ?? '', /^[12]$/, 'Paid runs require explicit --rounds 1 for a new stage, then --rounds 2 on that same ledger')
+  else assert.match(value ?? '3', /^[123]$/, 'Only 1–3 rehearsal rounds allowed')
+  return Number(value ?? 3)
+}
+
+export function selectStageLedger(saved, { mode, date, rounds, ledgerPath }) {
+  if (mode === 'paid') {
+    if (!saved) assert.equal(rounds, 1, 'A new paid ledger authorizes the first round only')
+    else assert.ok(rounds === 2 && Array.isArray(saved.rounds) && saved.rounds.length === 1, 'The next two paid rounds require exactly one previously completed round on this ledger')
+  }
+  assert.ok(typeof ledgerPath === 'string' && ledgerPath, 'A persistent stage ledger path is required')
+  if (!saved) return newLedger()
+  const ledger = validatePriorLedger(saved, { mode, date, rounds })
+  assert.equal(saved.ledgerPath, ledgerPath, 'Continuation must use the same stage ledger path')
+  return ledger
+}
+
 export function validatePriorLedger(saved, { mode, date, rounds }) {
   assert.equal(saved.mode, mode, 'Ledger mode differs')
   assert.equal(saved.date, date, 'Ledger is not dated today')
   assert.equal(saved.state, 'complete', 'Previous invocation failed or did not finish; inspect its reserved amount before any new authorization')
-  assert.ok(Array.isArray(saved.rounds) && saved.rounds.length + rounds <= 3, 'A stage can contain at most three rounds')
-  assert.ok(saved.rounds.every((round, index) => round.round === index + 1 && typeof round.projectId === 'string' && round.projectId.startsWith('project-') && round.passed === true && Number.isSafeInteger(round.spent) && round.spent > 0 && round.spent <= 150000 && Number.isSafeInteger(round.requests) && round.requests > 0), 'Malformed prior ledger')
+  assert.ok(Array.isArray(saved.rounds) && saved.rounds.length > 0 && saved.rounds.length + rounds <= 3, 'A stage can contain at most three rounds')
+  assert.ok(saved.rounds.every((round, index) => round.round === index + 1 && typeof round.projectId === 'string' && round.projectId.startsWith('project-') && round.passed === true && Number.isSafeInteger(round.spent) && round.spent > 0 && round.spent <= 150000 && Number.isSafeInteger(round.held) && round.held >= round.spent && round.held <= 150000 && Number.isSafeInteger(round.requests) && round.requests > 0), 'Malformed prior ledger')
   assert.equal(new Set(saved.rounds.map(round => round.projectId)).size, saved.rounds.length, 'Stage repeats a project')
   const spent = saved.rounds.reduce((sum, round) => sum + round.spent, 0)
   const calls = saved.rounds.reduce((sum, round) => sum + round.requests, 0)
   assert.equal(saved.spent, spent)
   assert.equal(saved.calls, calls)
-  assert.ok(spent <= 450000, 'Stage budget already exceeded')
+  assert.ok(saved.active === null && Number.isSafeInteger(saved.held) && saved.held >= spent && saved.held <= 450000 && spent <= 450000, 'Stage budget or completed state is invalid')
   return { ...newLedger(), spent, calls }
 }
 

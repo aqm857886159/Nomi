@@ -25,14 +25,12 @@ import { stationTimeout } from './_station-budget.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { readLaneTranscripts, laneMessages } from './agent-lane-observer.mjs'
-import { ASK, BRAIN, IMAGE, MODEL, PRICE_KEY, newLedger, newTrial, assertReply, assertClicked, validatePriorLedger, standInReply } from './_agentStoryboardCardLinks.mjs'
+import { ASK, BRAIN, IMAGE, MODEL, PRICE_KEY, newLedger, newTrial, assertReply, assertClicked, stageRoundCount, selectStageLedger, standInReply } from './_agentStoryboardCardLinks.mjs'
 
 const SCRIPT = 'agent-storyboard-card-links.paid.mjs'
 const { values } = parseArgs({ options: {
-  rounds: { type: 'string', default: '3' }, rates: { type: 'string' }, ledger: { type: 'string' }, out: { type: 'string' },
+  rounds: { type: 'string' }, rates: { type: 'string' }, ledger: { type: 'string' }, out: { type: 'string' },
 } })
-assert.match(values.rounds, /^[123]$/, 'Only 1–3 rounds allowed')
-const requestedRounds = Number(values.rounds)
 const rehearsal = process.env[REHEARSAL_ENV] === 'no-key'
 assert.ok(!process.env[REHEARSAL_ENV] || rehearsal, 'Only no-key is allowed here; no real user profile')
 assert.ok(rehearsal ? process.env[SPEND_OPT_IN_ENV] !== '1' : process.env[SPEND_OPT_IN_ENV] === '1' && !process.env.CI,
@@ -40,14 +38,9 @@ assert.ok(rehearsal ? process.env[SPEND_OPT_IN_ENV] !== '1' : process.env[SPEND_
 assert.ok(process.env.NOMI_WALK_FOREGROUND_OK !== '1', 'This walk must remain in the background')
 const date = new Date().toISOString().slice(0, 10)
 const mode = rehearsal ? 'rehearsal-fake' : 'paid'
+const requestedRounds = stageRoundCount(values.rounds, mode)
 assert.ok(rehearsal || (values.rates && values.ledger), 'Paid run needs today’s rate file and a persistent stage ledger')
-const key = rehearsal ? '' : paidProviderKey(ENV_KEY_VAR)
-assert.ok(rehearsal || key, 'Missing explicitly provided evaluation credential (no profile fallback)')
-const rates = rehearsal && !values.rates ? { date, [PRICE_KEY]: { input: 1.0285712, output: 3.0857144, cacheRead: 0.1028568 } }
-  : JSON.parse(fs.readFileSync(path.resolve(values.rates), 'utf8'))
-const price = rates[PRICE_KEY]
-assert.ok(rates.date === date && [price?.input, price?.output, price?.cacheRead].every(n => Number.isFinite(n) && n > 0) && price.cacheRead <= price.input,
-  'Current input/output/cache USD per million tokens for the selected model are required')
+let key = '', rates
 const out = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 const stageFile = path.resolve(values.ledger ?? path.join(out, 'stage-ledger.json'))
 fs.mkdirSync(path.dirname(stageFile), { recursive: true })
@@ -66,8 +59,9 @@ function writeJson(file, value) {
 function persist() {
   stageHeld = Math.max(stageHeld, ledger.spent)
   if (round !== undefined) trial.held = Math.max(trial.held ?? 0, trial.spent)
-  const journal = { date, mode, state: stageState, spent: ledger.spent, calls: ledger.calls,
-    singleCapUsd: 0.15, stageCapUsd: 0.45, actualPaidUsd: rehearsal ? 0 : ledger.spent / 1e6,
+  const unsettledRequests = round === undefined ? 0 : ledger.calls - requestsBefore - trial.usage.length
+  const journal = { date, mode, ledgerPath: stageFile, state: stageState, spent: ledger.spent, calls: ledger.calls,
+    singleCapUsd: 0.15, stageCapUsd: 0.45, actualPaidUsd: rehearsal ? 0 : unsettledRequests === 0 ? ledger.spent / 1e6 : null, unsettledRequests,
     meteredOrReservedUsd: ledger.spent / 1e6, held: stageHeld, peakHeldUsd: stageHeld / 1e6, rounds: stageRounds,
     active: round === undefined ? null : { round, spent: trial.spent, held: trial.held, requests: ledger.calls - requestsBefore, usage: trial.usage, finishReasons: trial.finishReasons } }
   writeJson(stageFile, journal) // The metered relay calls this synchronously before every upstream POST.
@@ -82,8 +76,6 @@ process.env.NOMI_WALK_OUT = out
 // Pass only the designated evaluation key through the paid entry, never the current profile or other inherited vendor credentials.
 const env = Object.fromEntries(['PATH', 'HOME', 'TMPDIR', 'LANG', 'CI', 'NOMI_WALK_OUT'].flatMap(name => typeof process.env[name] === 'string' ? [[name, process.env[name]]] : []))
 Object.assign(env, { NOMI_REAL_PROFILE_USER_DATA: path.join(out, 'unused-profile'), NOMI_WALK_FOREGROUND_OK: '' })
-if (rehearsal) env[REHEARSAL_ENV] = 'no-key'
-else Object.assign(env, { [ENV_KEY_VAR]: key, [SPEND_OPT_IN_ENV]: '1' })
 
 async function verifyRelayDefenses(upstream) {
   const body = { model: BRAIN.modelKey, stream: true, messages: [{ role: 'user', content: ASK }] }
@@ -93,6 +85,10 @@ async function verifyRelayDefenses(upstream) {
     { label: 'video', route: '/v1/videos/generations', body },
     { label: 'other-write', route: '/v1/files', body },
     { label: 'wrong-model', route: '/v1/chat/completions', body: { ...body, model: 'not-authorized' } },
+    { label: 'multiple-candidates', route: '/v1/chat/completions', body: { ...body, n: 2 } },
+    { label: 'unsupported-tool-field', route: '/v1/chat/completions', body: { ...body, tools: [{ type: 'function', function: { name: 'foo' }, paid_service: 'media' }] } },
+    { label: 'unsupported-tool-choice', route: '/v1/chat/completions', body: { ...body, tool_choice: { type: 'web_search' } } },
+    { label: 'extreme-rate', route: '/v1/chat/completions', body, highRate: true },
     { label: 'not-text', route: '/v1/chat/completions', body: { ...body, messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'https://invalid.local' } }] }] } },
     { label: 'query', route: '/v1/chat/completions?unexpected=1', body },
     { label: 'round-cap', route: '/v1/chat/completions', body, cap: 'single' },
@@ -103,7 +99,8 @@ async function verifyRelayDefenses(upstream) {
     if (scenario.cap === 'single') denied.single = 1
     if (scenario.cap === 'stage') denied.stage = 1
     const attempt = newTrial()
-    const gate = await chatRelay({ upstream, model: MODEL, rates, ledger: denied, trial: attempt, persist() {}, strictText: true })
+    const attemptRates = scenario.highRate ? { date, [PRICE_KEY]: { input: 1e100, output: 1e100, cacheRead: 1e100 } } : rates
+    const gate = await chatRelay({ upstream, model: MODEL, rates: attemptRates, ledger: denied, trial: attempt, persist() {}, strictText: true })
     try {
       if (scenario.active !== false) gate.start()
       const response = await fetch(gate.origin + scenario.route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(scenario.body) })
@@ -213,7 +210,18 @@ async function runRound(win, walk, iteration) {
 
 try {
   const saved = fs.existsSync(stageFile) ? JSON.parse(fs.readFileSync(stageFile, 'utf8')) : null
-  ledger = saved ? validatePriorLedger(saved, { mode, date, rounds: requestedRounds }) : newLedger()
+  const candidateLedger = selectStageLedger(saved, { mode, date, rounds: requestedRounds, ledgerPath: stageFile })
+  // No credential read or connection before the existing stage and requested phase agree.
+  rates = rehearsal && !values.rates ? { date, [PRICE_KEY]: { input: 1.0285712, output: 3.0857144, cacheRead: 0.1028568 } }
+    : JSON.parse(fs.readFileSync(path.resolve(values.rates), 'utf8'))
+  const price = rates[PRICE_KEY]
+  assert.ok(rates.date === date && [price?.input, price?.output, price?.cacheRead].every(n => Number.isFinite(n) && n > 0) && price.cacheRead <= price.input,
+    'Current input/output/cache USD per million tokens for the selected model are required')
+  key = rehearsal ? '' : paidProviderKey(ENV_KEY_VAR)
+  assert.ok(rehearsal || key, 'Missing explicitly provided evaluation credential (no profile fallback)')
+  if (rehearsal) env[REHEARSAL_ENV] = 'no-key'
+  else Object.assign(env, { [ENV_KEY_VAR]: key, [SPEND_OPT_IN_ENV]: '1' })
+  ledger = candidateLedger
   stageRounds = saved?.rounds ?? []
   stageHeld = saved?.held ?? ledger.spent
   persist()
