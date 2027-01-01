@@ -1,5 +1,6 @@
 import { Extension, type Editor, type Range } from '@tiptap/core'
 import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
+import type { ResolvedPos } from '@tiptap/pm/model'
 import { PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import Suggestion, { exitSuggestion, findSuggestionMatch, type SuggestionMatch } from '@tiptap/suggestion'
 import { createContext, type ReactNode } from 'react'
@@ -62,17 +63,46 @@ export function dismissSuggestion(editor: Editor): void {
 const borrowed = new WeakSet<Editor>()
 const quietly = (tr: Transaction) => tr.setMeta('addToHistory', false)
 
-export function insertSuggestionTrigger(editor: Editor, char: Trigger): void {
-  if (editor.isDestroyed || !editor.isEditable) return
-  // 还没点进过这个框，光标停在最前面：东西加在他写完的字后面。
+/** 点钮开列表时东西落在哪一格。还没点进过这个框，光标停在最前面：落在他写完的字后面。 */
+function focusAtButtonCaret(editor: Editor): number {
   const untouched = !editor.view.hasFocus() && editor.state.selection.to <= 1
   editor.view.focus()
-  if (activeSuggestion(editor.state)?.char === char) return
   const end = editor.state.doc.content.size - 1
-  const at = untouched ? end : Math.min(editor.state.selection.to, end)
-  const tr = editor.state.tr.insertText(char, at, at)
-  if (char === '@') { borrowed.add(editor); quietly(tr) }
+  return untouched ? end : Math.min(editor.state.selection.to, end)
+}
+
+export function insertMentionTrigger(editor: Editor): void {
+  if (editor.isDestroyed || !editor.isEditable) return
+  if (activeSuggestion(editor.state)?.char === '@') { editor.view.focus(); return }
+  const at = focusAtButtonCaret(editor)
+  borrowed.add(editor)
+  const tr = quietly(editor.state.tr.insertText('@', at, at))
   editor.view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView())
+}
+
+/** 钮开的「/」列表：只记是从哪一格开的，框里一个字也不写；开着时他打的字从这一格起当筛选词。 */
+const openedAt = new WeakMap<Editor, number>()
+const OPEN_SLASH = 'promptSlashOpen'
+
+export function toggleSlashMenu(editor: Editor): void {
+  if (editor.isDestroyed || !editor.isEditable) return
+  // 开着的不管是哪张列表都先收掉；本来开的就是这张，第二下点钮到此为止。
+  const open = activeSuggestion(editor.state)
+  dismissSuggestion(editor)
+  if (open?.char === '/') return
+  const at = focusAtButtonCaret(editor)
+  openedAt.set(editor, at)
+  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, at)).setMeta(OPEN_SLASH, true))
+}
+
+/** 光标退到开列表那一格之前、换了行、或他打了 / @，就不再是这张列表。 */
+function openedMatch(editor: Editor, $position: ResolvedPos): SuggestionMatch {
+  const from = openedAt.get(editor)
+  if (from === undefined) return null
+  const to = $position.pos
+  const query = from >= $position.start() && from <= to ? $position.doc.textBetween(from, to, '\n', '\n') : null
+  if (query === null || /[\n/@]/.test(query)) { openedAt.delete(editor); return null }
+  return { range: { from, to }, text: query, query }
 }
 
 /** 触发的那段字用完了，交回东西该放的位置。他自己打的 @ 留给这一步一起换掉，⌘Z 会还给他；+ 打的那个当场收走。 */
@@ -124,6 +154,8 @@ export function createPromptSuggestionMenu(options: {
           if (!options.enabled(char)) return null
           const previous = keys[char].getState(editor.state)
           if (editor.view.composing) return previous?.active ? previous : null
+          const opened = char === '/' ? openedMatch(editor, config.$position) : null
+          if (opened) return opened
           const typed = config.$position.nodeBefore
           // 「/帮写 」后面打的是要求，不再找东西。
           if (isPromptCommand(typed?.marks)) return null
@@ -139,14 +171,21 @@ export function createPromptSuggestionMenu(options: {
           if (transaction.getMeta('preventUpdate') || transaction.getMeta('paste') ||
               transaction.getMeta('promptReplacement') || isHistoryTransaction(transaction)) return false
           const previous = keys[char].getState(editor.state)
+          if (char === '/' && openedAt.get(editor) === range.from) {
+            // 只认开着时打进来的字：他把光标挪走，列表就收。
+            return Boolean(transaction.getMeta(OPEN_SLASH)) || editor.view.composing || transaction.docChanged || !transaction.selectionSet
+          }
           if (previous?.active && previous.range.from === range.from) return true
           // Moving the caret back into a literal slash, or restoring a draft, isn't a new trigger.
           if (transaction.getMeta('promptCompositionEnd')) return true
           const inserted = transaction.mapping.invert()
           return transaction.docChanged && inserted.mapResult(range.from, 1).deleted && !inserted.mapResult(range.from, -1).deleted
         },
+        // 按过 Esc 的那一格，再点钮照样开。
+        shouldResetDismissed: ({ transaction }) => char === '/' && Boolean(transaction.getMeta(OPEN_SLASH)),
         render: () => ({
           onExit({ range: { from } }) {
+            if (char === '/') openedAt.delete(editor)
             if (char !== '@' || !borrowed.has(editor)) return
             // 列表正关到一半，这一下改不得字。
             queueMicrotask(() => {

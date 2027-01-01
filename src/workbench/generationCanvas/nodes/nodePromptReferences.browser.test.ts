@@ -24,7 +24,7 @@ import { acceptRewrite, getRewriteDocumentId, openRewriteTransaction } from './s
 import { promptTextBetween } from './src/workbench/assets/promptTranslateDoc'
 import { currentReferenceMedia } from './src/workbench/generationCanvas/nodes/mentionCandidates'
 import { createMentionSearch, createMentionSelect } from './src/workbench/generationCanvas/nodes/useNodeMentionSource'
-import { insertSuggestionTrigger } from './src/workbench/assets/promptSuggestionMenu'
+import { insertMentionTrigger } from './src/workbench/assets/promptSuggestionMenu'
 import { insertAssetMentionWhenReady } from './src/workbench/assets/insertAssetMentionWhenReady'
 import { disconnectByHand, promptPatch } from './src/workbench/generationCanvas/store/canvasAutoReference'
 import { removeFromArray } from './src/workbench/generationCanvas/nodes/controls/referenceWrites'
@@ -379,7 +379,7 @@ const scenarios = {
   async plusThenPick() {
     const rig = await mount('看着', { focus: false })
     const before = read(rig)
-    insertSuggestionTrigger(rig.editor, '@'); await pause()
+    insertMentionTrigger(rig.editor); await pause()
     const listed = Boolean(document.querySelector('[data-mention-list]'))
     await press('Enter')
     const linked = read(rig)
@@ -388,10 +388,10 @@ const scenarios = {
   },
   async plusThenLeave() {
     const rig = await mount('看着', { focus: false })
-    insertSuggestionTrigger(rig.editor, '@'); await settle()
+    insertMentionTrigger(rig.editor); await settle()
     await press('Escape')
     const closed = read(rig)
-    insertSuggestionTrigger(rig.editor, '@'); await type('zz'); await settle()
+    insertMentionTrigger(rig.editor); await type('zz'); await settle()
     await press('Escape')
     const typed = read(rig)
     await type('@'); await settle()
