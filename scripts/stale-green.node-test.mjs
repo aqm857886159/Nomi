@@ -86,7 +86,8 @@ for (const name of fs.readdirSync('src').filter((file) => file.startsWith('use-'
 /** 试合用的假仓：装好的依赖和锁文件一致，所以只借用、不安装。 */
 function typedRepo() {
   const lab = repo()
-  const files = { 'scripts/typecheck.mjs': FAKE_TYPECHECK, 'pnpm-lock.yaml': 'lock', '.gitignore': 'node_modules\n', 'src/need.txt': 'code', 'src/use-a.txt': 'code' }
+  // 首个条目在子目录里。Windows 下 Git 不能靠根文件预先创建 checkout-index 的前缀。
+  const files = { '.agents/有 空格/fixture.txt': 'trial', 'scripts/typecheck.mjs': FAKE_TYPECHECK, 'pnpm-lock.yaml': 'lock', '.gitignore': 'node_modules\n', 'src/need.txt': 'code', 'src/use-a.txt': 'code' }
   const main = lab.land(lab.on('typed', files))
   fs.mkdirSync(path.join(lab.cwd, 'node_modules', '.pnpm'), { recursive: true })
   fs.writeFileSync(path.join(lab.cwd, 'node_modules', '.pnpm', 'lock.yaml'), 'lock')
