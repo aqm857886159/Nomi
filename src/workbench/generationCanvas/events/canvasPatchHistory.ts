@@ -156,7 +156,22 @@ export function absorbIntoCanvasHistory(apply: (projection: CanvasProjection) =>
   if (previous) previous = apply(previous)
 }
 
-export const canvasHistoryHead = (direction: 'undo' | 'redo'): object | undefined => (direction === 'undo' ? undo : redo).at(-1)
+// 一步走下来画布一点不变（他在提示词框里把那段字撤干净了）：这一步不占一次按键，顺路挪过去。
+let boxReplayed = false // 只有框里撤过字，历史里才可能有「走一步什么都不变」的步；没撤过就不去翻别的步。
+function isIdle(live: CanvasProjection, step: Step, direction: PatchDirection): boolean {
+  return !step.signals.length && !diffCanvasDocument(live, applyCanvasDocumentPatches(live, step.batches, direction)).length
+}
+export function canvasHistoryHead(direction: 'undo' | 'redo'): object | undefined {
+  const stack = direction === 'undo' ? undo : redo
+  if (!boxReplayed) return stack.at(-1)
+  const live = read()
+  for (let i = stack.length - 1; i >= 0; i--) if (!isIdle(live, stack[i], direction === 'undo' ? 'inverse' : 'forward')) return stack[i]
+}
+/** 这一刻起的改动不再并进上一步（框里撤字写回来的那一笔不属于任何一步）。 */
+export function closeUndoStep(): void { active = previous = undefined; boxReplayed = true }
+// 撤销 / 重做改过几次这张卡的提示词：提示词框靠它知道「这版字是画布退回来的」，不记进自己的撤销。
+const promptRestores = new Map<string, number>()
+export const canvasPromptRestores = (nodeId: string): number => promptRestores.get(nodeId) ?? 0
 export function sealUndoStep(step: object | undefined): void { if (step && active === step) active = previous = undefined }
 /** 生成已经落账。撤销只切回先前的主图与媒体元数据，版本历史和这次运行都留在节点上。 */
 export function recordPrimaryChange(nodeId: string, result: GenerationNodeResult, priorMeta?: Readonly<Record<string, unknown>>): object | undefined {
@@ -172,11 +187,22 @@ export function getHistoryFlags() { return { canUndo: undo.length > 0, canRedo: 
 
 function travel(from: Step[], to: Step[], direction: PatchDirection): UndoRestore | undefined {
   interruptPendingCanvasWrite()
-  const step = from.pop()
+  const live = read()
+  let step = from.pop()
+  while (boxReplayed && step && isIdle(live, step, direction)) { to.push(step); step = from.pop() }
   if (!step) return
   active = previous = undefined
   to.push(step)
-  return restoreStep(read(), step, direction, true)
+  for (const batch of step.batches) for (const change of batch) {
+    if (change.domain !== 'nodes') continue
+    for (const update of change.updates) {
+      if (update.forward.some(op => op.path[0] === 'prompt')) promptRestores.set(update.id, canvasPromptRestores(update.id) + 1)
+    }
+  }
+  const restore = restoreStep(live, step, direction, true)
+  // 退完以后接下来那几步一点不变（框里撤干净的字）就一起挪过去，按钮不会亮着一下空按。
+  while (boxReplayed && from.length && isIdle(restore.projection, from.at(-1)!, direction)) to.push(from.pop()!)
+  return restore
 }
 
 function restoreStep(live: CanvasProjection, step: Step, direction: PatchDirection, refreshRecovery = false): UndoRestore {
@@ -226,7 +252,7 @@ export function dropUndoBarriersAfter(start: number) {
 export function clearHistory() {
   generation++; position = 0; active = previous = undefined
   undo.length = redo.length = 0
-  affectedSteps.clear(); changes.clear(); changesByObject.clear(); lastRestore = -1
+  boxReplayed = false; affectedSteps.clear(); promptRestores.clear(); changes.clear(); changesByObject.clear(); lastRestore = -1
 }
 
 /** Read-only view for byte accounting and access probes outside the input path. @internal 只给测试用 */

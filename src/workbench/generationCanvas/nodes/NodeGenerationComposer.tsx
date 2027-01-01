@@ -17,6 +17,8 @@ import { promptToContent } from '../../assets/promptEditorContent'
 import { insertMentionTrigger } from '../../assets/promptSuggestionMenu'
 import { plusOpensMentions } from '../model/nodeAssetDrop'
 import { promptPatch } from '../store/canvasAutoReference'
+import { canvasPromptRestores } from '../events/canvasPatchHistory'
+import { canvasBeyondPrompt } from './canvasBeyondPrompt'
 import { nodePromptReferences } from './nodePromptReferences'
 import { useNodeMentionSource } from './useNodeMentionSource'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
@@ -164,13 +166,16 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const nodeId = node.id
   const promptOwner = React.useMemo<NomiEditorOwner<string>>(() => ({
     id: nodeId,
+    get history() { return String(canvasPromptRestores(nodeId)) },
+    // 只有画布上的卡：列表详情里看不见画布，撤到头就停。
+    outerHistory: inFlow ? undefined : canvasBeyondPrompt,
     subscribe: useGenerationCanvasStore.subscribe,
     getSnapshot: () => latestNode(nodeId)?.prompt || '',
     write: (next) => {
       const live = latestNode(nodeId)
       if (live) updateNode(nodeId, promptPatch(live, useGenerationCanvasStore.getState().nodes, next))
     },
-  }), [latestNode, nodeId, updateNode])
+  }), [inFlow, latestNode, nodeId, updateNode])
   const writeAccess = React.useMemo(() => ({ updateNode, latestNode, canWrite: () => !readOnlyRef.current, ...(connectNodes ? { connectNodes: ((...args: Parameters<typeof connectNodes>) => { if (!readOnlyRef.current) return connectNodes(...args) }) as typeof connectNodes } : {}) }), [updateNode, latestNode, connectNodes])
   const isGenerating = isLiveGenerationStatus(node.status)
   const hasResult = Boolean(node.result?.url)

@@ -290,6 +290,13 @@ const timelineStampSelectors = [
   ':matches(TSAsExpression, TSTypeAssertion, TSTypePredicate) > .typeAnnotation Identifier[name="KernelTimeline"]',
   'ImportSpecifier[imported.name="KernelTimeline"][local.name!="KernelTimeline"]',
 ].map((selector) => ({ selector, message: '时间轴只能由 src/workbench/timeline/kernel/ 造出来或改：改内容走 editTimeline / commitTimelineEdit，读存盘走 loadTimeline，不要用类型断言说「这就是时间轴」。' }))
+// 后台（runner、各个 Bridge、回执）写节点不是谁的一步编辑：走 applyRunOutcome 的 writeback（撤销时和出图落地一样叠回）。
+// updateNode / updateNodes 是「用户编辑」那一路，会开撤销步、撤销时整份退回。
+const backgroundWritebackPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const backgroundWritebackSelectors = [
+  'MemberExpression[property.name=/^updateNodes?$/]',
+  'ObjectPattern > Property[key.name=/^updateNodes?$/]',
+].map((selector) => ({ selector, message: "后台写回不走「用户编辑」那一路：用 applyRunOutcome(nodeId, { kind: 'writeback', patch })（store/nodeWriteback.ts）。" }))
 // 生成底栏「窄了谁先让」只有一个量的人：InlineParameterBar（方向检查 docs/engineering/direction-checks/2026-11-17-bar-yield.md）。
 // 以前量的不是屏上画的、何时重量是手写清单；底栏里别的组件再自己量宽来挑样子，就又多一处会量错的地方。
 // 两目录内的尺寸读取默认禁止；与底栏无关的存量量法逐个列明用途，只豁免这些文件。
@@ -1024,6 +1031,12 @@ export default tseslint.config(
     ignores: ['**/*.{test,spec}.{ts,tsx,mts}', '**/__tests__/**'],
     plugins: { 'node-lock-removed': nodeLockRemovedPlugin },
     rules: { 'node-lock-removed/no-restricted-syntax': ['error', ...nodeLockRemovedSelectors] },
+  },
+  {
+    files: ['src/**/runner/**/*.{ts,tsx}', 'src/**/*Bridge.{ts,tsx}', 'src/**/*Receipt*.{ts,tsx}', 'src/**/*receipt*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}'],
+    plugins: { 'background-writeback': backgroundWritebackPlugin },
+    rules: { 'background-writeback/no-restricted-syntax': ['error', ...backgroundWritebackSelectors] },
   },
   {
     files: ['src/**/*.{ts,tsx}'],
