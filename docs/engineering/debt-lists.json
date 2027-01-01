@@ -83,7 +83,7 @@
     },
     {
       "file": "scripts/error-surface-baseline.json",
-      "gate": "check:error-surface",
+      "gate": "lint:ci",
       "kind": "debt"
     },
     {
@@ -189,11 +189,6 @@
     {
       "file": "scripts/vi-waitfor-timeout-baseline.json",
       "gate": "check:test-waits",
-      "kind": "debt"
-    },
-    {
-      "file": "scripts/vocabularies-baseline.json",
-      "gate": "check:vocabularies",
       "kind": "debt"
     },
     {

@@ -435,8 +435,3 @@ export function staticPrefixOf(pattern) {
   const prefix = value.slice(0, wildcard)
   return prefix.endsWith('/') ? prefix.replace(/\/$/, '') : prefix.slice(0, Math.max(0, prefix.lastIndexOf('/')))
 }
-
-/** 这份改动让登记范围里的非领域生产源码净增几行（负数 = 变少了）。 */
-export function selfWrittenGrowth({ git, base, head, registry }) {
-  return measureTreeSelfWrittenLoc({ git, ref: head, registry }).loc - measureTreeSelfWrittenLoc({ git, ref: base, registry }).loc
-}

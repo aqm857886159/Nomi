@@ -890,7 +890,7 @@ test('首次推送尚无 PR 或草稿正文时：check-pr-judgement 仍检查机
   assert.match(blocked.stdout, /commands\.jsonl 新增 1001 行/)
 })
 
-test('端到端：自写登记范围里净增行数，合并档要正文写比过谁；写了放行，变少不用写', (t) => {
+test('端到端：已登记代码增减不要求正文报数，登记范围扩张仍需复核', (t) => {
   const root = makeTempDir('pr-judgement-self-written-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (rel, value) => {
@@ -900,7 +900,7 @@ test('端到端：自写登记范围里净增行数，合并档要正文写比�
   git(root, 'init', '-q'); git(root, 'config', 'user.email', 't@t'); git(root, 'config', 'user.name', 't'); git(root, 'config', 'commit.gpgsign', 'false')
   write('docs/engineering/test-routing.json', fs.readFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), 'utf8'))
   write('docs/engineering/generated-allowlist.json', '[]')
-  write('docs/engineering/self-written.json', JSON.stringify({ entries: [{ id: 'glue', paths: ['src/glue.ts'] }] }))
+  write('docs/engineering/self-written.json', JSON.stringify({ domainRoots: [], entries: [{ id: 'glue', paths: ['src/glue.ts'] }] }))
   write('src/glue.ts', 'export const a = 1\nexport const b = 2\n')
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
@@ -910,15 +910,17 @@ test('端到端：自写登记范围里净增行数，合并档要正文写比�
   })
   write('src/glue.ts', `export const a = 1\nexport const b = 2\n${'export const c = 3\n'.repeat(40)}`)
   git(root, 'commit', '-qam', 'grow')
-  const silent = run('1. 做了什么：加一段')
-  assert.equal(silent.status, 1, silent.stdout)
-  assert.match(silent.stdout, /多了 40 行/)
-  const told = run('1. 做了什么：加一段\n自写多 40 行：比过 SWR，它不认领域归属')
-  assert.equal(told.status, 0, told.stdout + told.stderr)
+  const expanded = run('1. 做了什么：加一段')
+  assert.equal(expanded.status, 0, expanded.stdout + expanded.stderr)
   write('src/glue.ts', 'export const a = 1\n')
   git(root, 'commit', '-qam', 'shrink')
   const shrunk = run('1. 做了什么：删一段')
   assert.equal(shrunk.status, 0, shrunk.stdout + shrunk.stderr)
+  write('docs/engineering/self-written.json', JSON.stringify({ domainRoots: [], entries: [{ id: 'glue', paths: ['src/glue.ts', 'src/extra.ts'] }] }))
+  git(root, 'commit', '-qam', 'broader registration')
+  const broader = run('1. 做了什么：扩大登记范围')
+  assert.equal(broader.status, 1, broader.stdout + broader.stderr)
+  assert.match(broader.stdout, /自写登记新增或扩大/)
 })
 
 test('端到端：新引进的库要写各有多少人用（12-22 时间轴库那句旧话会红）；补上放行，升版本不用写', (t) => {

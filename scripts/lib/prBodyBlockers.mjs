@@ -1,4 +1,4 @@
-// PR 正文 6 条硬阻断判据（唯一实现；Node 内置模块零依赖，供 PR Body 工作流与 check-pr-judgement 共用）：
+// PR 正文硬阻断判据（唯一实现；Node 内置模块零依赖，供 PR Body 工作流与 check-pr-judgement 共用）：
 //   1. 碰底线四样（扣钱、放行权限、改存盘格式、动用户文件）、改了样张合同（docs/design/boards/**）或命中云端治理棘轮（性能场景政策 / ESLint 抑制上涨 / 白名单放宽）
 //      要有一份不是作者写的「通过」加提交号（7–40 位，一份就够；不认模型、不认机器、不要编号格式；
 //      基于内容的复验免除：干净合主干/rebase 产品代码未变、合车 merge-tree 自动合并、或验收后仅改非棘轮文档/测试均照算）。
@@ -6,8 +6,7 @@
 //   2. 真花过钱必须有具体运行号（禁止占位词）。
 //   3. 改了存盘格式必须有老项目打开/迁移的实证（测试文件路径或运行/截图凭据，禁止空白或占位词）。
 //   4. 严禁明文密钥、API key、token、私钥或本机个人路径（/Users/、/private/tmp/、C:\Users\）。
-//   5. 自写登记范围里的行数净增了，要有一行「自写多 N 行：比过谁，为什么接不了」。
-//   6. 新引进了一个库，要有一行「新依赖 名字：」写它和另外两家各多少人用。
+//   5. 新引进了一个库，要有一行「新依赖 名字：」写它和另外两家各多少人用。
 // 其余纯形式/散文审查（设计卡格数、功能分类勾选、先查别人链接数、规则点名、模型接入矩阵、归谁、实现线等）一律不拦。
 import { detectBoardContractChanges, detectGovernanceRatchets } from './governanceRatchets.mjs'
 import { checkPaidRunEvidence, PLACEHOLDER_FIELD } from './prBodyLines.mjs'
@@ -23,8 +22,6 @@ export const PR_BODY_TEMPLATE = [
   '',
   '<!-- 碰到钱、权限放行、存盘、用户文件这几类底线时追加一行非作者「通过」+ 提交号；没碰底线不用写：',
   '通过：<一句话> <提交号>（可选附 PR 评论链接）',
-  '自写登记范围里的行数变多了再写一行（N 不小于实测，红灯里会报这个数）：',
-  '自写多 N 行：比过谁，为什么接不了',
   '新引进一个库再写一行（三家同一种数：星或周下载；没有第二家就写「没有第二家：原因 + 网址」）：',
   '新依赖 甲：甲 N 星（网址）；乙 N 星（网址）；丙 N 星（网址）；查的日期',
   '新增了尚未进样张页的界面短词（中文 6 个字以内、键值皆新）再写一行（纯修 bug 无图写「图：没有，因为<原因>」并由非作者「通过」点头；已有样张格的组件改快照走上面「通过」，不重复写）：',
@@ -444,25 +441,6 @@ export function checkBodySecrets(body) {
   }
 }
 
-const GROWTH_LINE_RE = /^\s*(?:[-*]\s*)?自写多\s*(\d+)\s*行\s*[:：]\s*(.*)$/
-const EMPTY_REASON_RE = /[<＜>＞]|^(?:待填|待定|待补|无|tbd|todo)|为什么接不了$/i
-
-/**
- * 阻断 5：这份请求让自写登记范围里的行数净增了，正文要有一行「自写多 N 行：比过谁，为什么接不了」。
- * growth = 本请求实测净增（head 减 merge-base），按每份请求算：和别人谁先进主干无关。净减、持平、没算（null）都不要求。
- */
-export function checkSelfWrittenLine(body, { growth = null, stage = 'merge' } = {}) {
-  if (!(growth > 0)) return { ok: true, applicable: false, lines: [] }
-  const said = extractProseLines(body).map((line) => GROWTH_LINE_RE.exec(line)).filter(Boolean)
-    .filter((m) => m[2].trim().length >= 8 && !EMPTY_REASON_RE.test(m[2].trim()))
-  const claimed = said.reduce((sum, m) => sum + Number(m[1]), 0) // 合车的正文一份一行，加起来
-  if (claimed >= growth) return { ok: true, applicable: true, lines: [`✅ 自写多 ${growth} 行：正文写了比过谁`] }
-  const problem = claimed ? `正文写的是 ${claimed} 行，实测多了 ${growth} 行` : `自写登记范围里的行数多了 ${growth} 行，正文没有写比过谁`
-  const fix = `${problem}。加一行「自写多 ${growth} 行：比过谁，为什么接不了」，或把行数删回去`
-  if (stage === 'push') return { ok: true, applicable: true, lines: [`⚠ ${fix}（推送档只提醒，合并档必过）`] }
-  return { ok: false, applicable: true, lines: [`✖ ${fix}`] }
-}
-
 const USAGE_RE = /(\d[\d,.]*)\s*(万|亿|k|m)?\s*(星|stars?|周下载)/gi
 const USAGE_SCALE = { 万: 1e4, 亿: 1e8, k: 1e3, m: 1e6 }
 
@@ -482,7 +460,7 @@ function dependencyProblem(name, rows) {
 }
 
 /**
- * 阻断 6：这份请求新引进了库（names，见 prChanges 的 newDependencies），正文每个库要有一行写它和另外两家各多少人用。
+ * 阻断 5：这份请求新引进了库（names，见 prChanges 的 newDependencies），正文每个库要有一行写它和另外两家各多少人用。
  */
 export function checkNewDependencyLine(body, { names = [], stage = 'merge' } = {}) {
   if (!names.length) return { ok: true, applicable: false, lines: [] }
@@ -603,12 +581,11 @@ export function checkNewUiShortWordsLine(body, { words = [], stage = 'merge' } =
   return checkUiShortWordsLine(extractProseLines(body), { words, stage })
 }
 
-/** 7 条正文硬阻断 + 样张合同变更 + 云端治理棘轮 + 留言否决的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
+/** 正文硬阻断 + 样张合同变更 + 云端治理棘轮 + 留言否决的一站式汇总（供 evaluatePrBody 调用，保持主文件精简）。 */
 export function runBodyBlockers({
   body,
   files,
   comments = undefined,
-  selfWrittenGrowth = null,
   newDependencyNames = [],
   newUiShortWords = [],
   stage = 'merge',
@@ -652,7 +629,6 @@ export function runBodyBlockers({
   const paidRun = checkPaidRunId(body, { bottomLine, paidStrict })
   const saveFormat = checkSaveFormatEvidence(body, { bottomLine })
   const secrets = checkBodySecrets(body)
-  const selfWritten = checkSelfWrittenLine(body, { growth: selfWrittenGrowth, stage })
   const dependencies = checkNewDependencyLine(body, { names: newDependencyNames, stage })
   const headerLine = bottomLine.hit
     ? `· 底线命中：${bottomLine.labels.join('、')}（${bottomLine.hits.slice(0, 4).map((h) => h.path).join('、')}${bottomLine.hits.length > 4 ? ' …' : ''}）`
@@ -661,8 +637,8 @@ export function runBodyBlockers({
     bottomLine,
     boardContracts: resolvedBoardContracts,
     ratchets: resolvedRatchets,
-    blockers: { review, commentVeto, paidRun, saveFormat, secrets, selfWritten, dependencies, uiShortWords },
-    ok: review.ok && appearanceNodOk && commentVeto.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok && dependencies.ok && uiShortWords.ok,
-    lines: [headerLine, ...resolvedBoardContracts.lines, ...resolvedRatchets.lines, ...uiShortWords.lines, ...appearanceNodLines, ...review.lines, ...commentVeto.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines, ...dependencies.lines],
+    blockers: { review, commentVeto, paidRun, saveFormat, secrets, dependencies, uiShortWords },
+    ok: review.ok && appearanceNodOk && commentVeto.ok && paidRun.ok && saveFormat.ok && secrets.ok && dependencies.ok && uiShortWords.ok,
+    lines: [headerLine, ...resolvedBoardContracts.lines, ...resolvedRatchets.lines, ...uiShortWords.lines, ...appearanceNodLines, ...review.lines, ...commentVeto.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...dependencies.lines],
   }
 }

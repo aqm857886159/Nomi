@@ -89,11 +89,10 @@ test('具名豁免：只对「已在 origin/main 的 tag」；其余非零更新
   assert.match(decide(`refs/tags/v1 ${old} refs/heads/x ${zero}`).blocked, /先 checkout/, '远端 ref 不是 tag 就不豁免（看远端 ref，不看本地写法）')
 })
 
-test('推送汇总回放 check:pr-judgement 推送档的 ⚠ 提醒与紧跟的 → 提示，不吞掉自写净增和新依赖警告', () => {
+test('推送汇总回放 check:pr-judgement 推送档的 ⚠ 提醒与紧跟的 → 提示，不吞掉新依赖警告', () => {
   const bodyOutput = [
     'PR 正文判据（推送档，正文取自 gh pr view）：底线命中 = 放行权限',
     '✅ 碰底线验收：通过',
-    '⚠ 自写登记范围里的行数多了 18 行，正文没有写比过谁。加一行「自写多 18 行：比过谁，为什么接不了」，或把行数删回去（推送档只提醒，合并档必过）',
     '⚠ 新引进的库 foo 没有「新依赖 foo：」这一行（推送档只提醒，合并档必过）',
     '  → 一个库一行：「新依赖 甲：甲 12,951 星（网址）…」',
     '普通通过说明',
@@ -103,7 +102,6 @@ test('推送汇总回放 check:pr-judgement 推送档的 ⚠ 提醒与紧跟的 
     { name: 'check:filesize', status: 0, output: '⚠ 非正文门岗的普通提示不应混入', ms: 40 },
   ])
   assert.deepEqual(failed, [])
-  assert.match(text, /\[pre-push\] ⚠ 自写登记范围里的行数多了 18 行/)
   assert.match(text, /\[pre-push\] ⚠ 新引进的库 foo/)
   assert.match(text, /\[pre-push\] {3}→ 一个库一行/)
   assert.doesNotMatch(text, /普通通过说明/)

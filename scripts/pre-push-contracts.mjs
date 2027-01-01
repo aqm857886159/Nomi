@@ -205,7 +205,7 @@ export const TIMED_OUT = 124
 const markOf = (result) => (result.status === 0 ? '✅' : result.status === TIMED_OUT ? '⏱' : '✖')
 const verdictOf = (result) => (result.status === TIMED_OUT ? ' 没跑完，云端会跑完整的，红了照样合不进主线' : '')
 
-/** 正文门岗推送档只提醒不拦（自写净增、新依赖、待补底线复核等）；status=0 时把它的 `⚠` 行和紧跟的 `→` 提示原样回放，免得推完静默到 CI「PR Body」才红。 */
+/** 正文门岗推送档只提醒不拦（新依赖、待补底线复核等）；status=0 时把它的 `⚠` 行和紧跟的 `→` 提示原样回放，免得推完静默到 CI「PR Body」才红。 */
 function bodyGateWarnings(result) {
   if (!BODY_GATES.includes(result.name) || result.status !== 0) return []
   const warnings = []

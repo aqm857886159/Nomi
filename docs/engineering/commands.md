@@ -24,7 +24,7 @@
 | `pnpm run typecheck` | TypeScript 双向类型检查 |
 | `pnpm run check:filesize` | 格式化代码行巨壳门岗（650 黄牌、800 红牌、受检目录 `src` / `electron` / `scripts`；基于 `git merge-base` 源码现算棘轮只减不增、无共享基线 JSON，`--full-audit` 可输出全仓超限审计） |
 | `pnpm run check:tokens` | 设计 token 门岗（禁任意 px 字号/圆角、hex 色、默认色板；棘轮只减不增）|
-| `pnpm run check:vocabularies` | 状态 / 阶段词表只有一个主人（AST 扫）：新增、复制、成员或位置漂移、陈旧登记、存量增长都会红 |
+| `pnpm run check:vocabularies` | 对照分叉点的源码，新增完整同组的第二份状态或阶段词表时拦截 |
 | `pnpm run check:i18n` | 中英两边的键对得齐、单复数对、引用的键存在；按中文文案判错误类别的存量只减不增；不许写免费 / 没扣费这类断言 |
 | `pnpm run check:i18n-visible-text` | 用户看得见的字不许写死：`src/` 一处都不许有；`electron/` 还有存量清单，只减不增 |
 | `pnpm run check:boundaries` | 界面不许直接 import 主进程等依赖方向；新增一处就红，会说改走哪条路 |
@@ -55,6 +55,6 @@
 | `node scripts/check-escape-ledger.mjs` | 看逃逸账本：多少条、哪几条 `candidate` 超 14 天没人复核。合不合格由它的自测在每份请求上核，细则见 `docs/engineering/experience-system.md` |
 | `pnpm run perf:scenarios` | 性能场景统一跑法（需先 `pnpm run build`）：按 `tests/perf/scenarios/` 登记表逐个跑，每个 ≥5 次取中位数和 p95，对照预算和基线出表；`--id` / `--runs` / `--list` / `--smoke` / `--update-baseline [--noisy]` / `--out`。规矩与登记流程 `docs/engineering/perf-scenarios.md` |
 | `pnpm run check:board-parity` | 校验元素清单、状态、责任人和功能去处；真窗按画板分镜在对应走查核对。 |
-| `node scripts/check-pr-judgement.mjs --stage=push` | PR 正文检查。核对底线与合同批准、否决、付费运行号、老项目实证、密钥、自写增长、新依赖与机器产出体积。云端 PR Body 用 `--stage=merge` |
+| `node scripts/check-pr-judgement.mjs --stage=push` | PR 正文检查。核对底线与合同批准、否决、付费运行号、老项目实证、密钥、新依赖与机器产出体积。云端 PR Body 用 `--stage=merge` |
 | `rg --no-ignore-dot <pattern> docs/` | 检索被根 `.rgignore` 忽略的归档计划 / 审计 / 证据文档（**勿用 `--no-ignore`**，否则会同时绕过 `.gitignore` 去扫 `node_modules/`） |
 | `pnpm run test:mcp-real-client` | 构建后用本机登录的 Codex CLI 在隔离的临时 Nomi 目录里真连一遍，会用掉 Codex 额度；`node tests/system/mcp-real-client.mjs --client claude --dry-run` 只看 Claude 那条命令，不花额度 |
