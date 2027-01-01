@@ -96,7 +96,7 @@ export const COMPOSER_SEND_COST_STATES: readonly LabState[] = [
   },
   {
     id: 'sc-k-credits-pill',
-    name: '纯点数计价：按钮带「点」单位且无切换菜单，悬停含供应商名与时长翻倍提示',
+    name: '纯点数计价：按钮带「积分」单位且无切换菜单，悬停含供应商名与时长翻倍提示',
     source: SOURCE, mirrors: MIRRORS, coverage: 'shell', scheme: 'light',
     render: stage({ ...SEEDANCE, quote: CREDITS_PURE }),
   },

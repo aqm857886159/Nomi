@@ -38,7 +38,7 @@ describe('renderer generation gate confirmation', () => {
         { label: expect.any(String), value: '短片 A' },
         { label: expect.any(String), value: 'model-x' },
         { label: expect.any(String), value: '2' },
-        { label: expect.any(String), value: '5 点' },
+        { label: expect.any(String), value: '5 积分' },
       ]),
     }))
   })
@@ -113,8 +113,8 @@ describe('renderer generation gate: cost row only comes from maximumCost', () =>
     { maximumCost: undefined, shown: 'unknown' },
     { maximumCost: Number.NaN, shown: 'unknown' },
     { maximumCost: Number.POSITIVE_INFINITY, shown: 'unknown' },
-    { maximumCost: 12, shown: '12 点' },
-    { maximumCost: 0, shown: '0 点' },
+    { maximumCost: 12, shown: '12 积分' },
+    { maximumCost: 0, shown: '0 积分' },
   ])('maximumCost=$maximumCost → $shown', async ({ maximumCost, shown }) => {
     await i18n.changeLanguage('zh-CN')
     requestConfirm.mockReset().mockResolvedValue(false)

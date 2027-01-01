@@ -13,6 +13,7 @@ import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
 import { projectModelSettingsCatalog } from './modelSettingsCatalogProjection'
 import { ModelUsagePage } from './ModelSettingsWorkspacePages'
 import { ModelAccountCard } from './ModelAccountCard'
+import { getKnownVendor } from '../../config/knownVendors'
 import { usageTotal } from './useModelUsage'
 import { formatCreditValue, publicEstimateUsd } from '../../workbench/generationCanvas/spend/sendCostFormat'
 import { MoreBuiltinPlatformsPage } from './ModelSettingsSecondaryPages'
@@ -35,7 +36,7 @@ function project(vendorMeta: Map<string, OnboardingVendorMeta>, local = false) {
     localNames: { dreamina: 'Dreamina', codex: 'Codex', antigravity: 'Antigravity' }, openPage: noop })
 }
 function homeView(p: ReturnType<typeof project>, onOpenModel = noop) {
-  return <MantineProvider env="test"><ModelSettingsHome groups={p.groups}
+  return <MantineProvider env="test"><ModelSettingsHome groups={p.groups} featured={p.featured}
     onOpenModel={onOpenModel} connections={p.homeConnections} loaded bridgeMissing={false} loadError={null} readOnly={null} taskCount={0} adapterRuns={[]}
     onAddress={noop} onUsage={noop} onWays={noop} onChanged={noop} onReload={noop} /></MantineProvider>
 }
@@ -45,7 +46,7 @@ const home = (p: ReturnType<typeof project>) => renderToStaticMarkup(homeView(p)
 describe('ModelSurfaces connection ownership', () => {
   it('only offers APIMart for fresh credentials, including machines with disabled local CLI presets', () => {
     const p = project(new Map(['apimart', 'kie', 'codex-local', 'antigravity-cli', 'higgsfield'].map(k => [k, meta(k, false, false)])))
-    expect(p.groups).toEqual({ apimart: [], local: [], custom: [], legacyBuiltin: [] })
+    expect(p.groups).toEqual({ featured: [], local: [], custom: [], legacyBuiltin: [] })
     expect(home(p)).toContain('data-model-home-available="apimart"')
     expect(home(p)).not.toContain('data-model-account=')
   })
@@ -60,7 +61,7 @@ describe('ModelSurfaces connection ownership', () => {
     expect(p.groups.local.map(c => c.vendorKey).sort()).toEqual(['antigravity-cli', 'codex-local'])
     expect(p.groups.custom.map(c => c.vendorKey)).toEqual(['local-39017'])
     expect(p.groups.legacyBuiltin.map(c => c.vendorKey)).toEqual(['kie'])
-    expect(p.groups.apimart.map(c => c.vendorKey)).toEqual(['apimart'])
+    expect(p.groups.featured.map(c => c.vendorKey)).toEqual(['apimart'])
     expect(home(p)).toContain('data-model-account="apimart"')
     const usage = renderToStaticMarkup(<MantineProvider><ModelUsagePage vendor="apimart" name="APIMart" onBack={noop} /></MantineProvider>)
     expect(usage).toContain('data-model-settings-page="usage"')
@@ -182,7 +183,7 @@ describe('ModelSurfaces connection ownership', () => {
       await i18n.changeLanguage('en')
       const projection = project(new Map([['apimart', meta('APIMart', true, true)]]))
       const kinds = ['image', 'video', 'audio', 'text'] as const
-      projection.groups.apimart[0].models = kinds.flatMap((kind, i) => Array.from({ length: [24, 28, 9, 24][i] }, (_, j) => ({
+      projection.groups.featured[0].models = kinds.flatMap((kind, i) => Array.from({ length: [24, 28, 9, 24][i] }, (_, j) => ({
         kind, vendorKey: 'apimart', modelKey: kind + j, labelZh: kind, enabled: true, availability: { usable: true as const },
       })))
       await act(async () => root.render(homeView(projection)))
@@ -284,6 +285,13 @@ describe('ModelSurfaces connection ownership', () => {
       expect(container.textContent).toContain('plus 2 with charge not reported')
       expect(container.textContent).toContain(i18n.t('settings.modelsHome.pending'))
       expect(container.textContent).toContain(i18n.t('settings.modelsHome.receipt'))
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.rateHint'))
+
+      // 公开单价表只有 APIMart 有；别家的用量页不能挂一句「APIMart 公开价」。
+      vi.stubGlobal('nomiDesktop', { onboarding: { modelUsage: () => ({ today: [], 7: [], 30: [] }), modelUnitPrices: () => [] } })
+      await act(async () => { root.render(<MantineProvider><ModelUsagePage key="metaso" vendor="metaso" name="秘塔 AI" onBack={() => {}} /></MantineProvider>); await Promise.resolve() })
+      expect(container.textContent).toContain(i18n.t('settings.modelsHome.noRates'))
+      expect(container.textContent).not.toMatch(/APIMart/i)
     } finally {
       await act(async () => root.unmount())
       vi.unstubAllGlobals()
@@ -361,7 +369,7 @@ describe('ModelSurfaces connection ownership', () => {
       await i18n.changeLanguage('zh-CN')
       chatPromise = Promise.resolve({ 7: { messages: 37, estimatedUsd: 1.48, estimatedCredits: 14.8, unit: 'credits' } })
       await act(async () => {
-        root.render(<MantineProvider><ModelAccountCard vendor="apimart" name="APIMart" status={{ state: 'ready', tone: 'success', labelKey: 'onboardingProviders.modelStatus.ready' }}
+        root.render(<MantineProvider><ModelAccountCard vendor="apimart" platform={getKnownVendor('apimart')!.home!} name="APIMart" status={{ state: 'ready', tone: 'success', labelKey: 'onboardingProviders.modelStatus.ready' }}
           onReplaceKey={noop} onAddress={noop} onManage={noop} onDisconnect={noop} onUsage={noop} readOnly={false} /></MantineProvider>)
         await Promise.resolve()
       })
