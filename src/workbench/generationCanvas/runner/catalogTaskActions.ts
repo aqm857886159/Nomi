@@ -30,7 +30,7 @@ import { buildArchetypeInputParams, currentArchetypeVariant, fixDropdownsBeforeS
 import { attachmentTaskInput } from '../nodes/controls/archetypeModePresentation'
 import { numberPromptReferences, projectPromptForSend, type PromptReference } from '../../assets/promptMentions'
 import { normalizeReferenceListMeta } from '../nodes/controls/referenceList'
-import { isLastFrameUnsupported, unsupportedLastFrameRefusal } from './frameRoleRefusal'
+import { isLastFrameUnsupported, unsupportedLastFrameRefusal } from '../nodes/controls/referenceDependency'
 import { declaredReferenceArrays } from '../../../../electron/shared/capabilityModeManifest'
 import { assertReferenceCapacity, PreSendError } from '../../../../electron/shared/generationDefiniteSendRefusal'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'

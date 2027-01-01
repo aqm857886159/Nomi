@@ -5,10 +5,9 @@ import { useProductionCanvasLandingStore } from '../../production/productionCanv
 import { isNodeGenerationOwnedByProduction, type ProductionRunsById } from '../../production/productionShotOwnership'
 import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from '../nodes/director/model/directorPreviewState'
 import { hasAnyArchetypeReference, sendArchetypeMode, sourceTaskInputsReady } from '../nodes/controls/archetypeMeta'
-import { filledReferenceKinds, nodeUnmetReferenceDependency, type UnmetReferenceDependency } from '../nodes/controls/referenceDependency'
+import { filledReferenceKinds, isLastFrameUnsupported, nodeUnmetReferenceDependency, unsupportedLastFrameRefusal, type UnmetReferenceDependency } from '../nodes/controls/referenceDependency'
 import { resolveTaskArchetype } from './catalogTaskResolve'
 import { resolveGenerationReferences } from './generationReferenceResolver'
-import { isLastFrameUnsupported, unsupportedLastFrameRefusal } from './frameRoleRefusal'
 import {
   canAttemptModelForGenerationNode,
   loadGenerationModelOptions,

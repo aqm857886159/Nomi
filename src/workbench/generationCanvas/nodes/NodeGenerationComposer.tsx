@@ -25,11 +25,10 @@ import { isLiveGenerationStatus } from '../store/runRecordHelpers'
 import { NodeWriteAccessProvider, useNodeWriteAccess } from './nodeWriteAccess'
 import { unmetReferenceDependencyForNode } from '../runner/generationRunController'
 import { generationNodeRunStatus } from '../runner/generationNodeReadiness'
-import { unsupportedLastFrameRefusal } from '../runner/frameRoleRefusal'
 import { startGenerationFromComposer } from './composerRun'
 import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from './director/model/directorPreviewState'
 import { requestDirectorPreviewRender } from './director/agent/directorPreviewCapture'
-import type { UnmetReferenceDependency } from './controls/referenceDependency'
+import { referenceInputBlockHint } from './controls/referenceDependency'
 import { collectUngeneratedReferenceAncestors } from '../runner/generationScopeFacts'
 import NodeParameterControls from './NodeParameterControls'
 import { TextModelAvailability } from '../../library/useHasTextModel'
@@ -218,7 +217,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const directorPreviewBlock = directorBlock ? directorPreviewSpendBlockMessageKey(directorBlock) : null
   // 过期 / 可重试的失败：给一键重渲（与「出成片」、导演节点卡「重试」同一个写口）；超长的失败要改短，不给
   const rerenderDirectorNodeId = directorBlock && (directorBlock.reason === 'stale' || (directorBlock.reason === 'failed' && directorBlock.failure !== 'too_long')) ? directorBlock.directorNodeId : null
-  const unmetDependency = React.useMemo<UnmetReferenceDependency | null>(() => unmetReferenceDependencyForNode(node, graph), [node, graph])
+  const unmetDependency = React.useMemo(() => unmetReferenceDependencyForNode(node, graph), [node, graph])
   // 自动备齐参考（对话 2026-06-14）：本节点经参考边、尚未出图的上游 id。
   // 有则「生成」不裸跑，转而排依赖波次（参考先生成→本节点后生成）走批量确认条。
   const pendingRefKey = React.useMemo(() => collectUngeneratedReferenceAncestors(node.id, graph).join(','), [node.id, graph])
@@ -387,6 +386,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     getDraft: promptOwner.getSnapshot, onPrompt: attachPromptReferences,
   }) : undefined
 
+  const referenceHint = referenceInputBlockHint(unsupportedLastFrame, unmetDependency)
   // 卡宽恒定（NODE_COMPOSER_WIDTH）；推荐项让位，输入内滚、底栏固定。
   // 「走」钮点不了时说清为什么（§1.6 C1/C4）；点得了时说点了会怎样。
   const disabledReason = directorPreviewBlock
@@ -399,13 +399,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     ? t('generationCommon.composer.modelUnavailable')
     : layerSplitUnavailable
     ? t('generationCommon.composer.layerSplitUnavailableHint')
-    : unsupportedLastFrame
-    ? unsupportedLastFrameRefusal().hint
-    : unmetDependency
-    ? t('generationCommon.composer.referenceCompanionRequired', {
-        slot: unmetDependency.slotLabel,
-        companions: unmetDependency.companionLabels.join(t('generationCommon.composer.companionOr')),
-      })
+    : referenceHint
+    ? referenceHint
     : !canGenerateNow && !isGenerating
     ? layerSplit && layerSplit.inputCount === 0
       ? t('generationCommon.layerSplitComposer.needImage')
