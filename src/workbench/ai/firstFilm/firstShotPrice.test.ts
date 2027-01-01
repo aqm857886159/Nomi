@@ -22,7 +22,19 @@ it.each([{}, { duration: 5 }, { modelVendor: 'apimart--mini', duration: 5 }])('�
   const shot = canvasConnectShot(node, { nodes: [node], edges: [] })!
   expect(shot.seconds).toBe(8)
   expect(shot.price.request).not.toBeNull()
-  expect(quoteFinalRequest(shot.price.request!, freshInstall)).toMatchObject({ kind: 'estimate' })
+  const payload = shot.price.request!
+  if (payload.vendorKey === 'apimart--mini') {
+    // 已删掉的副连接不能借主连接报数。登记后才按它自己的映射询价。
+    expect(quoteFinalRequest(payload, freshInstall)).toBeNull()
+    const catalog = structuredClone(freshInstall)
+    const seed = catalog.vendors.find(v => v.key === 'apimart')!
+    const row = catalog.models.find(m => m.vendorKey === seed.key && m.modelKey === 'veo3.1-fast')!
+    const mapping = catalog.mappings.find(m => m.vendorKey === seed.key && m.modelKey === row.modelKey && m.taskKind === payload.request.kind)!
+    catalog.vendors.push({ ...seed, key: payload.vendorKey })
+    catalog.models.push({ ...row, vendorKey: payload.vendorKey })
+    catalog.mappings.push({ ...mapping, vendorKey: payload.vendorKey, id: 'second-veo' })
+    expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'estimate' })
+  } else expect(quoteFinalRequest(payload, freshInstall)).toMatchObject({ kind: 'estimate' })
 })
 
 it.each([
