@@ -13,19 +13,33 @@ const FLAT_FRAME = 18
 const FLAT_EDGES = 2
 const MIN_BAR = 0.03
 const MAX_BAR = 0.2
+// 相邻像素差的均值低到这个数算「没有细节」；边和画面交界处两行的差至少这么大算硬边。
+const SMOOTH = 0.4
+const HARD_EDGE = 8
 const SHARPEST_OF = 5
 // 四角的小字是台标、水印，放过；字高到画面这么多的是压着画面的大片名，跳过（实测台标 0.03–0.11，片名 0.21）。
 const CORNER_MARK = 0.15
 
-/** 上下（或左右）各有一条纯黑或纯白的边，返回要各裁掉的比例；按两边里宽的那条对称裁，字幕压在边上也一起裁掉。只有一边是画面本身。 */
+/**
+ * 上下（或左右）各有一条边，返回要各裁掉的比例；按两边里宽的那条对称裁，字幕压在边上也一起裁掉。只有一边是画面本身。
+ * 边有两种认法：纯黑或纯白；或者整条几乎没有细节（不看颜色，渐变色条算），并且和画面之间是一道硬边——
+ * 天空、纯色背景也没细节，但它们是慢慢过渡到画面里的。
+ */
 export function barsOf(gray, width = W, height = H) {
   const plain = (pixels) => [(v) => v <= 28, (v) => v >= 236].some((match) => pixels.filter(match).length >= pixels.length * 0.88)
+  const detail = (pixels) => pixels.reduce((sum, v, i) => (i ? sum + Math.abs(v - pixels[i - 1]) : 0), 0) / (pixels.length - 1)
+  const step = (one, other) => one.reduce((sum, v, i) => sum + Math.abs(v - other[i]), 0) / one.length
   const row = (y) => Array.from({ length: width }, (_, x) => gray[y * width + x])
   const column = (x) => Array.from({ length: height }, (_, y) => gray[y * width + x])
   const run = (size, line, index) => {
-    let count = 0
-    while (count < size * MAX_BAR && plain(line(index(count)))) count += 1
-    return count / size
+    const count = (match) => {
+      let n = 0
+      while (n < size * MAX_BAR && match(line(index(n)))) n += 1
+      return n
+    }
+    const smooth = count((pixels) => detail(pixels) <= SMOOTH)
+    const hardEdged = smooth > 0 && step(line(index(smooth - 1)), line(index(smooth + 1))) >= HARD_EDGE
+    return (count(plain) || (hardEdged ? smooth : 0)) / size
   }
   const pair = (size, line) => {
     const first = run(size, line, (i) => i)
