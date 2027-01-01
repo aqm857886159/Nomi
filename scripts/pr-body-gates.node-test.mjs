@@ -39,7 +39,7 @@ test('正文不再来自事件负载：pull_request 事件里也是现取', () =
   assert.deepEqual(result.comments, [{ id: 'c1', author: 'reviewer', authorAssociation: 'OWNER', body: '通过 abcdef1', createdAt: '2026-09-18T00:05:00Z' }])
   assert.match(result.body, /现在的正文/)
   assert.doesNotMatch(result.body, /旧快照/, '事件负载里的那份正文不许再被读到')
-  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,comments,url']])
+  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url']])
 })
 
 test('有 PR 地址或仓名时通过 REST 取回带可信最后编辑时间（updatedAt）的留言，失败则 fail-closed', () => {
@@ -83,7 +83,7 @@ test('有 PR 地址或仓名时通过 REST 取回带可信最后编辑时间（u
   })
   assert.equal(result.available, true)
   assert.deepEqual(calls, [
-    ['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,comments,url'],
+    ['pr', 'view', '812', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url'],
     ['api', '--paginate', '--slurp', 'repos/aqm857886159/Nomi/issues/812/comments?per_page=100'],
   ])
   assert.deepEqual(result.comments, [
@@ -152,7 +152,7 @@ test('本地默认跳过；加 --pr 才查：没有 PR 且没有草稿只是「�
     fetchBody: (args) => { calls.push(args); return '{"title":"feat: 示例","body":"body"}' },
   })
   assert.equal(found.available, true)
-  assert.deepEqual(calls, [['pr', 'view', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,comments,url']])
+  assert.deepEqual(calls, [['pr', 'view', '--json', 'title,body,createdAt,files,headRefOid,baseRefOid,baseRefName,comments,url']])
 })
 
 test('空正文是「查过了而且是空的」，不是「没查成」', () => {
@@ -348,4 +348,26 @@ test('交叉合并有两个最佳共同祖先，画板和签字入口按 git mer
   assert.deepEqual(addedBoardFiles(cwd, target), added)
   assert.deepEqual(changedBoardFiles(cwd, target), new Set([...added, file('old')]))
   assert.equal(cli(head, target), first)
+})
+
+test('分支并过主线、请求记着旧提交：只算自己改的；目标不是 main 或本机没有 origin/main 时照旧用请求记的', async () => {
+  const { pushComparison } = await import('./pre-push-contracts.mjs')
+  const { comparisonTarget } = await import('./check-fresh-base.mjs')
+  const { cwd, git, write, commit } = comparisonRepo()
+  write('README.md', 'x\n')
+  const recorded = commit('main when the request was opened')
+  write('docs/mine.md', 'mine\n')
+  commit('my change')
+  git('switch', '-qc', 'trunk', recorded)
+  write('electron/theirs.ts', 'export const theirs = 1\n')
+  const main = commit('main moved on')
+  git('switch', '-q', 'topic')
+  git('merge', '-q', '--no-edit', 'trunk')
+  const head = git('rev-parse', 'HEAD')
+  const stale = { base: recorded, files: ['docs/mine.md', 'electron/theirs.ts'] }
+  const compare = (baseRefName) => pushComparison(cwd, head, comparisonTarget(cwd, { baseRefOid: recorded, baseRefName }))
+  assert.deepEqual(compare('main'), stale, '本机没有 origin/main 时只能用请求记的')
+  git('update-ref', 'refs/remotes/origin/main', main)
+  assert.deepEqual(compare('main'), { base: main, files: ['docs/mine.md'] })
+  assert.deepEqual(compare('feat/below'), stale, '叠着的分支照请求记的目标比')
 })
