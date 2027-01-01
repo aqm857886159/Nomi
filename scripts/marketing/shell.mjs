@@ -156,7 +156,7 @@ function renderLocaleHint(content, locale, alternateHref) {
 }
 
 function renderFooter(content, shared, locale, alternateHref, pageKey) {
-  const libraries = ['features', 'models', 'prompts', 'skills', 'quickstart']
+  const libraries = ['features', 'models', 'prompts', 'skills', 'watch', 'quickstart']
     .map((key) => `<a href="${escapeAttr(localizedPath(locale, NAV_ITEMS.find((item) => item.key === key).path))}">${escapeText(content.nav[key])}</a>`)
     .join('\n      ')
   const communityHref = pageKey === 'home' ? '#community' : `${localizedPath(locale, '/')}#community`
