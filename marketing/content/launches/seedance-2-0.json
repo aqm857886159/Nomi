@@ -12,49 +12,53 @@
         "en": "Watch the cat go from towering over a bus to curling up on an overpass."
       }
     },
-    "cases": [
+    "prompts": [
       {
         "id": "x-2020267913316561195-1",
+        "title": {
+          "zh-CN": "用两张图拍香水",
+          "en": "Give two images different roles"
+        },
+        "context": {
+          "zh-CN": "作者原词节选。第一张是分镜脚本，第二张是香水照，原帖还有关于光线和节奏的要求。",
+          "en": "Excerpt in the author’s Chinese. Image 1 is the storyboard, image 2 the bottle. The post also covers lighting and timing."
+        },
+        "text": "根据@图片1的脚本生成@图片2香水产品的广告内容，旁白的声音参考自然的女声用英文读"
+      },
+      {
+        "id": "x-2021260675960504802-4",
+        "title": {
+          "zh-CN": "一句话做品牌概念片",
+          "en": "Start from a single sentence"
+        },
+        "context": {
+          "zh-CN": "作者只给了品牌名和任务。看片时留意，换了几把椅子，房间的光线还连不连得上。",
+          "en": "The original Chinese asks for a film about MUJI. Watch the light in the room as one chair replaces another."
+        },
+        "text": "帮我生成一个讲述无印良品这个品牌的宣传片"
+      }
+    ],
+    "cases": [
+      {
+        "id": "x-2028463622486389167-4",
         "label": {
           "zh-CN": "产品广告",
           "en": "Product ad"
         },
         "note": {
-          "zh-CN": "一张分镜图，一张香水照。鱼群绕着瓶身游过，留意瓶盖的鲸尾。",
-          "en": "Vicky supplied a storyboard and a bottle photo. Follow the whale-tail cap as fish circle the perfume."
-        },
-        "prompt": {
-          "title": {
-            "zh-CN": "用两张图拍香水",
-            "en": "Give two images different roles"
-          },
-          "context": {
-            "zh-CN": "作者原词节选。第一张是分镜脚本，第二张是香水照，原帖还有关于光线和节奏的要求。",
-            "en": "Excerpt in the author’s Chinese. Image 1 is the storyboard, image 2 the bottle. The post also covers lighting and timing."
-          },
-          "text": "根据@图片1的脚本生成@图片2香水产品的广告内容，旁白的声音参考自然的女声用英文读"
+          "zh-CN": "Rion Wu 拍了一张旧菜板。先看木纹，再看切番茄，最后这块板成了上桌的餐盘。",
+          "en": "Rion Wu started with a photo of an old cutting board. The camera moves from wood grain to a sliced tomato, then the board becomes a serving tray."
         }
       },
       {
-        "id": "x-2021260675960504802-4",
+        "id": "x-2027217275116486982-3",
         "label": {
           "zh-CN": "品牌片",
           "en": "Brand film"
         },
         "note": {
-          "zh-CN": "同一位置换过几把椅子，再拉远到整间客厅。这是作者的无印良品概念片。",
-          "en": "Chairs change in place before the camera pulls back into a sunlit room. An independent MUJI concept."
-        },
-        "prompt": {
-          "title": {
-            "zh-CN": "一句话做品牌概念片",
-            "en": "Start from a single sentence"
-          },
-          "context": {
-            "zh-CN": "作者只给了品牌名和任务。看片时留意，换了几把椅子，房间的光线还连不连得上。",
-            "en": "The original Chinese asks for a film about MUJI. Watch the light in the room as one chair replaces another."
-          },
-          "text": "帮我生成一个讲述无印良品这个品牌的宣传片"
+          "zh-CN": "沐阳只用了文字。汽车驶过雨夜和雪地，最后停在家门口。这是作者自制的概念片。",
+          "en": "A text-only spec ad by 沐阳. From city rain to snow and sunset, the drive ends with a welcome home."
         }
       },
       {

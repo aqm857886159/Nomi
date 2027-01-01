@@ -39,11 +39,15 @@ export function creditedClips(guide, selection) {
   const errors = guideProblems(guide)
   if (errors.length) throw new Error(errors.join('\n'))
   const byId = new Map(selection.clips.map((item) => [item.clip.id, item]))
-  return [guide.hero, ...guide.cases].map((example, index) => {
+  const sources = new Set()
+  function resolve(example, index) {
     const item = byId.get(example.id)
-    if (!item?.work.author || !item.work.url) throw new Error(`没有可署名的作品片段：${example.id}`)
+    if (!item?.work?.author || !item.work.url) throw new Error(`没有可署名的作品片段：${example.id}`)
+    if (sources.has(item.work.url)) throw new Error(`同一条原作只能出现一次：${item.work.url}`)
+    sources.add(item.work.url)
     return { ...item, index, ...example }
-  })
+  }
+  return { examples: [guide.hero, ...guide.cases].map(resolve), prompts: (guide.prompts ?? []).map(resolve) }
 }
 
 function motionButton(index, zh) {
@@ -112,7 +116,8 @@ function promptMotion({ src, poster, width, height, title }, index, locale) {
 function tutorial({ editorial, guide, locale }, items) {
   const zh = locale === 'zh-CN'
   const prompts = []
-  for (const { clip, work, prompt } of items.filter((item) => item.prompt)) {
+  for (const prompt of items) {
+    const { clip, work } = prompt
     const inline = { ...clip, src: clipPreviewSrc(clip.id), poster: clipPosterSrc(clip.id), title: prompt.title[locale] }
     prompts.push(`<article class="cg-prompt">
       <figure>${promptMotion(inline, prompts.length, locale)}<figcaption class="cg-credit">${credit({ clip, work })}</figcaption></figure>
@@ -203,11 +208,11 @@ function reviews({ guide, locale }) {
 export function creatorGuide(ctx) {
   const { locale, guide, editorial, faqs, worksSelection, name } = ctx
   const zh = locale === 'zh-CN'
-  const [first, ...rest] = creditedClips(guide, worksSelection)
+  const { examples: [first, ...rest], prompts } = creditedClips(guide, worksSelection)
   const links = [
     ['prompts', '提示词', 'Prompts'], ['how', '怎么用', 'How to'], ['cases', '作品', 'Examples'],
     ['price', '价格', 'Pricing'], ['reviews', '实测', 'Reviews'], ['faq', '问答', 'FAQ'],
-  ].filter(([id]) => id !== 'prompts' || [first, ...rest].some((item) => item.prompt) || (editorial.cases?.length && guide.exerciseFilm)).map(([id, cn, en]) => ({ id, label: zh ? cn : en }))
+  ].filter(([id]) => id !== 'prompts' || prompts.length || (editorial.cases?.length && guide.exerciseFilm)).map(([id, cn, en]) => ({ id, label: zh ? cn : en }))
   const quickLinks = `<div class="jump-bar" data-board="model.sticky-toc"><div class="wrap">${renderJump(links, zh ? '本页目录' : 'On this page')}</div></div>`
   const cta = renderDownloadBand(locale, {
     centered: true, title: zh ? `在 Nomi 里用 ${name}` : `Use ${name} in Nomi`,
@@ -219,7 +224,7 @@ export function creatorGuide(ctx) {
   }
   sources.push(`<a href="${localizedPath(locale, libraryPaths.models)}">${zh ? '返回模型库' : 'All models'} →</a>`)
   const end = `<nav id="details" class="wrap cg-sources" aria-label="${zh ? '资料来源' : 'Sources'}">${sources.join('')}</nav>`
-  const citations = [first, ...rest].map(({ work }) => work.url).concat(guide.reviews.map((r) => r.url))
-  const main = [hero(ctx, first), quickLinks, tutorial(ctx, [first, ...rest]), examples(rest, locale), compare(ctx), reviews(ctx), cta, section('faq', zh ? '常见问题' : 'Frequently asked questions', renderFaqList(faqs)), end].join('\n')
+  const citations = [first, ...prompts, ...rest].map(({ work }) => work.url).concat(guide.reviews.map((r) => r.url))
+  const main = [hero(ctx, first), quickLinks, tutorial(ctx, prompts), examples(rest, locale), compare(ctx), reviews(ctx), cta, section('faq', zh ? '常见问题' : 'Frequently asked questions', renderFaqList(faqs)), end].join('\n')
   return { main, citations }
 }

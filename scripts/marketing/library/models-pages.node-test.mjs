@@ -43,7 +43,7 @@ test('模型库能按版本和网址找到同一张 Seedance 样页，不把比�
   }
 })
 
-test('Seedance 两种语言各保留一个正式网址，六个静音片段和实测都有可核对的来源', () => {
+test('Seedance 两种语言各保留一个正式网址，八段创作者作品和实测都有独立来源', () => {
   const pages = modelPages(loadSiteData())
   const guide = modelLaunches().guides.get('seedance-2-0')
   for (const locale of ['zh-CN', 'en']) {
@@ -64,6 +64,9 @@ test('Seedance 两种语言各保留一个正式网址，六个静音片段和�
       const [, width, height] = /data-w="(\d+)" data-h="(\d+)"/.exec(tag)
       return Number(height) > Number(width)
     }))
+    const videos = [...html.matchAll(/<video\b[^>]*\bposter="([^"]+)"/g)].map(([, poster]) => poster)
+    assert.equal(videos.length, 9)
+    assert.equal(new Set(videos).size, videos.length, '首屏、作品、提示词区不得复用一条片')
     assert.equal([...html.matchAll(/data-demo data-index="/g)].length, 3)
     assert.equal([...html.matchAll(/data-copy="guide-prompt-\d+"/g)].length, 3)
     assert.match(html, /\/clips\/film-seedance-2-0-mini-foam\.mp4/)
@@ -86,7 +89,12 @@ test('Seedance 两种语言各保留一个正式网址，六个静音片段和�
     }
     assert.doesNotMatch(html, /Seedance 1\.5 Pro/)
     assert.doesNotMatch(html, /href="(?:\/en)?\/models\/seedance-2-0-(?:fast|mini)"/)
-    for (const url of [...clips.map((m) => m[2]), ...guide.reviews.map((r) => r.url)]) {
+    const selection = selectWorksForLocale('seedance-2-0', locale)
+    const promptClips = guide.prompts.map((example) => selection.clips.find((item) => item.clip.id === example.id))
+    assert.equal(promptClips.length, 2)
+    const creators = [...clips.map((m) => m[2]), ...promptClips.map(({ work }) => work.url)]
+    assert.equal(new Set(creators).size, 8)
+    for (const url of [...creators, ...guide.reviews.map((r) => r.url)]) {
       assert.ok(html.includes(`href="${url}"`) && citations.includes(url), url)
     }
     assert.match(html, /href="https:\/\/seed\.bytedance\.com\/en\/seedance2_0"/)
@@ -98,6 +106,13 @@ test('案例不能重复或缺署名，问答用当前供应商的时长、分�
   const guide = modelLaunches().guides.get('seedance-2-0')
   const selection = selectWorksForLocale('seedance-2-0', 'en')
   assert.throws(() => creditedClips({ ...guide, cases: [guide.hero] }, selection), /只能出现一次/)
+  const prompt = guide.prompts[0]
+  assert.throws(() => creditedClips({ ...guide, prompts: [{ ...prompt, id: guide.hero.id }] }, selection), /只能出现一次/)
+  assert.throws(() => creditedClips({ ...guide, prompts: [{ ...prompt, text: '  ' }] }, selection), /提示词/)
+  const repeated = structuredClone(selection)
+  const source = (id) => repeated.clips.find((item) => item.clip.id === id).work
+  source(prompt.id).url = source(guide.cases[0].id).url
+  assert.throws(() => creditedClips(guide, repeated), /原作只能出现一次/)
   const missing = structuredClone(selection)
   missing.clips[0].work.author = ''
   assert.throws(() => creditedClips(guide, missing), /署名/)

@@ -260,6 +260,40 @@
         "name": "Goku-OpenLab/seedance-2-prompts-datasets",
         "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
       }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/rionaifantasy/status/2028463622486389167",
+      "author": "Rion Wu (@rionaifantasy)",
+      "authorIsMaker": true,
+      "readBack": "随时拍了一张旧菜板",
+      "publishedAt": "2026-03-02",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Rion Wu identifies Seedance 2.0 and shares the shot plan for a product spot made from a picture of a used cutting board.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/yyyole/status/2027217275116486982",
+      "author": "沐阳 (@yyyole)",
+      "authorIsMaker": true,
+      "readBack": "没有上传任何参考或产品图，直接文生视频。",
+      "publishedAt": "2026-02-27",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "沐阳 describes this Seedance 2.0 car commercial as a text-only exercise and shares the script. It is a spec spot, not a brand endorsement.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
     }
   ]
 }
