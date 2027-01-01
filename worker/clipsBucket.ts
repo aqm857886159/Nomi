@@ -6,6 +6,8 @@
  * 另有一类是整包下载（/clips/<id>.zip，一两百 MB）：只放行清单 site-films.json 的 downloads
  * 里登记过的名字；区间直接向 R2 要那一段，不经 JS 逐块切、不进边缘缓存（那条路会把整包
  * 分两股缓冲）。回的 206 / 416 原样穿过 serveAssetWithRanges。
+ * 没复用 releaseStore.ts 的 openStoredFile：它按版本号去读安装包桶里的发版清单，才知道取哪个对象、
+ * 多大、什么指纹，整包在另一个桶、没有那份清单，光加 export 接不上。
  */
 import siteFilms from "../marketing/content/site-films.json";
 import { type AssetsFetcher, parseByteRange } from "./byteRange";
