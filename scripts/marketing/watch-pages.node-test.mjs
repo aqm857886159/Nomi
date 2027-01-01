@@ -162,7 +162,8 @@ test('A change of language keeps the action while preserving the local edit and 
     // 横版片子整宽放在标题下面，不塞进「左片右字」的两栏；竖版才进两栏。
     const inPair = (html) => html.slice(0, html.indexOf('class="lesson-reel"')).includes('<div class="pair">')
     assert.ok(!inPair(zh) && !inPair(en))
-    assert.ok(inPair(watchPages()[0].render('zh-CN', shared)))
+    const vertical = watchPages().find((row) => row.output.en?.endsWith('/watch/' + lessons[0].slug + '.html'))
+    assert.ok(inPair(vertical.render('zh-CN', shared)))
     assert.ok(en.includes('width="1280" height="720"'))
   } finally {
     lessons.pop()
