@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import assert from 'node:assert/strict'
+import { describe, it } from 'node:test'
 import { checkStoryboardEditParity, findStoryboardUiEditFunctions } from './storyboardEditParity.mjs'
 
 describe('分镜表改法 ↔ 助手能力对齐门岗（#464 条 6）', () => {
@@ -8,7 +9,7 @@ describe('分镜表改法 ↔ 助手能力对齐门岗（#464 条 6）', () => {
       const onInsert = () => editHere((latest, pos) => insertShotAt(latest, pos + 1))
       const onMystery = () => editPlan(latest => brandNewTableEdit(latest))
     `
-    expect(findStoryboardUiEditFunctions(sample).map((hit) => hit.name)).toEqual([
+    assert.deepEqual(findStoryboardUiEditFunctions(sample).map((hit) => hit.name), [
       'addShot',
       'insertShotAt',
       'brandNewTableEdit',
@@ -22,7 +23,7 @@ describe('分镜表改法 ↔ 助手能力对齐门岗（#464 条 6）', () => {
         source: 'const onSplit = () => editPlan(latest => reverseAllShots(latest))',
       }],
     })
-    expect(result.violations.some((msg) => msg.includes('reverseAllShots'))).toBe(true)
+    assert.ok(result.violations.some((msg) => msg.includes('reverseAllShots')))
   })
 
   it('阳性对照：登记指向不存在的动词或不存在的字段时，检查必红', async () => {
@@ -31,11 +32,11 @@ describe('分镜表改法 ↔ 助手能力对齐门岗（#464 条 6）', () => {
         moveShot: { verb: 'nonexistent_verb', field: 'move' },
       },
     })
-    expect(result.violations.some((msg) => msg.includes('moveShot'))).toBe(true)
+    assert.ok(result.violations.some((msg) => msg.includes('moveShot')))
   })
 
   it('真仓库核对：分镜表里人能做的每一种改法，助手工具面里都有对应动词和字段', async () => {
     const result = await checkStoryboardEditParity()
-    expect(result.violations).toEqual([])
+    assert.deepEqual(result.violations, [])
   })
 })
