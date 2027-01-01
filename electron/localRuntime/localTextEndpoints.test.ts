@@ -178,6 +178,18 @@ describe("本地文本能力预检（真 HTTP stub）", () => {
   });
 });
 
+it("rejects automatic redirects during the local text capability probe", async () => {
+  const baseUrl = localTextBaseUrl("127.0.0.1", 11434);
+  const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+    choices: [{ message: { content: "fixture response" } }],
+  }));
+  const result = await probeLocalTextCapability({ baseUrl, modelId: "m" }, { fetchImpl });
+  expect(result.verdict).toBe("chat-only");
+  expect(fetchImpl.mock.calls).toEqual([
+    [`${baseUrl}/chat/completions`, expect.objectContaining({ method: "POST", redirect: "error" })],
+  ]);
+});
+
 describe("configured local text connection probe", () => {
   it("queries only the configured local model list and reports partial results", async () => {
     const base = "http://127.0.0.1:11434/v1";
@@ -213,4 +225,25 @@ describe("configured local text connection probe", () => {
       .resolves.toEqual({ status: "unknown" });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
+});
+
+it("reports only the configured candidate's failed discovery without requesting it twice", async () => {
+  const baseUrl = localTextBaseUrl("127.0.0.1", 11434);
+  const fetchImpl = vi.fn<typeof fetch>(async (input) => {
+    if (input === `${baseUrl}/models`) throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+    return Response.json({ data: [{ id: "different-service-model" }] });
+  });
+  const accept = vi.fn();
+  const discovery = await probeLocalTextEndpoints({
+    candidates: [candidateFor(11434), candidateFor(1234)],
+    fetchImpl,
+    configuredObservation: { baseUrl, accept },
+  });
+  expect(discovery.hits).toMatchObject([{ models: ["different-service-model"] }]);
+  expect(accept).toHaveBeenCalledOnce();
+  await expect(accept.mock.calls[0][0]).resolves.toEqual({ status: "unreachable" });
+  expect(fetchImpl.mock.calls).toEqual([
+    [`${baseUrl}/models`, expect.objectContaining({ redirect: "error" })],
+    ["http://127.0.0.1:1234/v1/models", expect.objectContaining({ method: "GET", redirect: "error" })],
+  ]);
 });

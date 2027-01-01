@@ -22,7 +22,10 @@ vi.mock("electron", () => ({
 vi.mock("./ai/antigravityConnection", () => ({
   prepareAntigravity: (...args: unknown[]) => mocks.prepareCli(...args),
   antigravityConnection: { restore: mocks.restore, hasPassed: mocks.hasPassed },
+  antigravityConnectionReady: () => true,
+  antigravityConnectionGeneration: () => 0,
 }));
+vi.mock("./ai/antigravityIpc", () => ({ refreshAntigravityConnection: async () => undefined }));
 vi.mock("./ai/antigravityEvidenceStore", () => ({ readAntigravityEvidence: () => mocks.readEvidence() }));
 vi.mock("./ai/antigravityProcess", () => ({ runAntigravityProcess: (...args: unknown[]) => mocks.runProcess(...args) }));
 vi.mock("./ai/antigravityArtifacts", async (importOriginal) => {
@@ -44,7 +47,8 @@ vi.mock("./tasks/taskAdmission", () => ({
 
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5foAAAAASUVORK5CYII=", "base64");
 const preparedCli = {
-  discovery: { version: "1.1.21", models: [] }, invocation: { command: "/probe/A/agy", args: [] }, env: {},
+  discovery: { version: "1.1.21", models: [{ id: "real-model", label: "Real" }] },
+  invocation: { command: "/probe/A/agy", args: [] }, env: {},
   identity: { realpath: "/probe/A/agy", dev: "1", ino: "2", size: "3", mtimeNs: "4", ctimeNs: "5" },
 };
 

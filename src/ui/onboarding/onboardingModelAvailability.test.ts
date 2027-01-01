@@ -41,7 +41,7 @@ describe('T-5 E0+S7b 连接可用性与实时模型数投影', () => {
     const freshVendors = [
       { key: 'apimart', name: 'APIMart', enabled: false, hasApiKey: false, authType: 'bearer' },
       { key: 'volcengine-speech', name: '火山语音', enabled: true, hasApiKey: false, authType: 'none' },
-      { key: 'dreamina', name: '即梦', enabled: true, hasApiKey: false, authType: 'none' },
+      { key: 'dreamina', name: '即梦', enabled: true, hasApiKey: false, authType: 'none', connectionStatus: 'unreachable' },
       { key: 'local-speech', name: '本地转写', enabled: true, hasApiKey: false, authType: 'none' },
       { key: 'comfyui', name: 'ComfyUI', enabled: false, hasApiKey: false, authType: 'none' },
       { key: 'local-text', name: 'LocalText', enabled: false, hasApiKey: false, authType: 'none' },
@@ -67,7 +67,7 @@ describe('T-5 E0+S7b 连接可用性与实时模型数投影', () => {
         labelZh: '即梦图片',
         kind: 'image',
         enabled: true,
-        availability: { usable: true, status: 'ready' },
+        availability: { usable: false, reason: 'connection_required' },
       },
       {
         vendorKey: 'local-speech',
@@ -159,12 +159,20 @@ describe('T-5 E0+S7b 连接可用性与实时模型数投影', () => {
       }),
     ).toMatchObject({ hasUsableModelConnection: true, apimartConnected: false })
 
-    // 5) 即梦已安装且已登录
+    // 5) 即梦目录确认连接且有可用型号
     expect(
       deriveOnboardingConnectionAvailability({
-        storedVendors: [],
-        storedModels: [],
-        dreaminaStatus: { installed: true, loggedIn: true, totalCredit: 100, vipLevel: 'pro', notMaestroVip: false },
+        storedVendors: [{ key: 'dreamina', name: '即梦', enabled: true, hasApiKey: false, authType: 'none', connectionStatus: 'ready' }],
+        storedModels: [
+          {
+            vendorKey: 'dreamina',
+            modelKey: 'dreamina-image',
+            labelZh: '即梦图片',
+            kind: 'image',
+            enabled: true,
+            availability: { usable: true, status: 'ready' },
+          },
+        ],
       }),
     ).toMatchObject({ hasUsableModelConnection: true, apimartConnected: false })
 
@@ -200,6 +208,16 @@ describe('T-5 E0+S7b 连接可用性与实时模型数投影', () => {
         ],
       }),
     ).toMatchObject({ hasUsableModelConnection: true, apimartConnected: true })
+  })
+
+  it('keeps the onboarding card visible when the Dreamina CLI reports a login without usable catalog models', () => {
+    expect(
+      deriveOnboardingConnectionAvailability({
+        storedVendors: [],
+        storedModels: [],
+        dreaminaStatus: { installed: true, loggedIn: true, totalCredit: 100, vipLevel: 'pro', notMaestroVip: false },
+      }),
+    ).toMatchObject({ hasUsableModelConnection: false, apimartConnected: false })
   })
 
   it('Q18：SplashIntro 组件与设置关于页重看开屏入口已彻底删除', () => {

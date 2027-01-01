@@ -4,6 +4,8 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { confirmDialog } from '../../design'
 import type { Mapping } from '../../../electron/catalog/types'
+import { dreaminaConnectionUsable, type CatalogConnectionStatus } from '../../../electron/shared/contracts/modelAccessCapabilities'
+import { connectionStatusFromCatalog, readCatalogConnectionStatus } from '../../../electron/shared/modelStatusPresentation'
 import { getDesktopBridge } from '../../desktop/bridge'
 import type { IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
@@ -39,6 +41,7 @@ export type OnboardingVendorMeta = {
   builtinPreset?: boolean
   hasApiKey: boolean
   credentialMaterialSaved?: boolean
+  connectionStatus?: CatalogConnectionStatus
   baseUrl: string
   enabled: boolean
   authType: string
@@ -85,6 +88,7 @@ function projectDrawerSnapshot(snapshot: RendererCatalogSnapshot | undefined): {
       builtinPreset: rawVendor.builtinPreset === true,
       name: String(vendor.name || vendor.key),
       hasApiKey: Boolean(vendor.hasApiKey),
+      connectionStatus: readCatalogConnectionStatus(rawVendor.connectionStatus),
       credentialMaterialSaved: vendor.credentialMaterialSaved === true,
       baseUrl: String(vendor.baseUrlHint || ''),
       enabled: vendor.enabled !== false,
@@ -123,6 +127,7 @@ export function useOnboardingDrawerCatalog(): {
 } {
   const catalogState = useCatalogStoreState()
   const [dreaminaStatus, setDreaminaStatus] = React.useState<DreaminaStatus | null>(null)
+  const [dreaminaChecking, setDreaminaChecking] = React.useState(false)
   const [dreaminaVersion, setDreaminaVersion] = React.useState(0)
   const bridge = getDesktopBridge()
   const bridgeMissing = !bridge
@@ -131,22 +136,27 @@ export function useOnboardingDrawerCatalog(): {
     const dreamina = getDesktopBridge()?.dreamina
     if (!dreamina) {
       setDreaminaStatus(null)
+      setDreaminaChecking(false)
       return undefined
     }
     let alive = true
     setDreaminaStatus((current) => current ?? DREAMINA_UNCHECKED_STATUS)
+    setDreaminaChecking(true)
     dreamina.status()
       .then((status) => {
         if (alive) setDreaminaStatus(status)
       })
       .catch((error: unknown) => {
         void error
-        if (alive) setDreaminaStatus((current) => current ?? DREAMINA_UNCHECKED_STATUS)
+        if (alive) setDreaminaStatus((current) => current ? { ...current, loggedIn: null } : DREAMINA_UNCHECKED_STATUS)
+      })
+      .finally(() => {
+        if (alive) setDreaminaChecking(false)
       })
     return () => {
       alive = false
     }
-  }, [dreaminaVersion, catalogState.status])
+  }, [dreaminaVersion, bridgeMissing])
 
   const projected = React.useMemo(() => {
     switch (catalogState.status) {
@@ -176,6 +186,13 @@ export function useOnboardingDrawerCatalog(): {
     }
   }, [catalogState, bridgeMissing])
 
+  // The immediate read supplies membership details. The catalog owns readiness,
+  // including ready → ready refreshes of the snapshot while the drawer is open.
+  const dreaminaEvidence = connectionStatusFromCatalog({
+    connectionStatus: projected.vendorMeta.get('dreamina')?.connectionStatus,
+    models: projected.models.filter(model => model.vendorKey === 'dreamina'),
+  }) ?? (dreaminaChecking ? 'checking' : dreaminaConnectionUsable(dreaminaStatus) === false ? 'unreachable' : 'unknown')
+
   const refresh = React.useCallback(() => {
     setDreaminaVersion((value) => value + 1)
     notifyModelOptionsRefresh('all')
@@ -192,7 +209,7 @@ export function useOnboardingDrawerCatalog(): {
     mappings: projected.mappings,
     vendorMeta: projected.vendorMeta,
     customCallScripts: projected.customCallScripts,
-    dreaminaStatus,
+    dreaminaStatus: dreaminaStatus ? { ...dreaminaStatus, connectionStatus: dreaminaEvidence } : null,
     loaded: projected.loaded,
     bridgeMissing,
     loadError: projected.loadError,

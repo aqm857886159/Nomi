@@ -3,7 +3,7 @@
 // 本文件自身被 main.ts 惰性 require（registerIpc 时才载入），内部用静态 import 即可，不再层层 require。
 import { ipcMain } from "electron";
 import { assertTrustedSender } from "./ipcSenderGuard";
-import { probeComfyuiSystemStats } from "./comfyuiProbe";
+import { configuredComfyuiProbeAddress, probeComfyuiSystemStats } from "./comfyuiProbe";
 import {
   analyzeComfyWorkflowText,
   analyzeComfyWorkflowTextSmart,
@@ -12,7 +12,9 @@ import {
 } from "./catalog/comfyuiWorkflowImportStore";
 import { fetchComfyuiTemplateDetail, fetchComfyuiTemplates } from "./comfyuiTemplates";
 import { readCatalog } from "./catalog/catalogStore";
-import { COMFYUI_VENDOR_KEY } from "./catalog/types";
+import { COMFYUI_VENDOR_KEY, isComfyuiVendor } from "./catalog/types";
+import { configuredExternalProbeAddress } from "./catalog/connectionChecks";
+import { observeExternalConnectionProbe } from "./catalog/externalConnectionEvidence";
 import { listComfyuiPresets } from "./catalog/comfyuiPresets";
 import { interruptComfyuiTask, unwatchComfyuiTask, watchComfyuiTask } from "./comfyuiProgressSocket";
 
@@ -20,9 +22,19 @@ type RegisterSyncIpc = (channel: string, handler: (...args: unknown[]) => unknow
 
 export function registerComfyuiIpc(registerSyncIpc: RegisterSyncIpc): void {
   // 健康探测（接入卡启用/重检调用；直连 localhost /system_stats，不走系统代理）。
-  ipcMain.handle("nomi:model-catalog:comfyui:probe", (event, baseUrl: unknown) => {
+  ipcMain.handle("nomi:model-catalog:comfyui:probe", async (event, baseUrl: unknown) => {
     assertTrustedSender(event);
-    return probeComfyuiSystemStats(String(baseUrl || ""));
+    const value = String(baseUrl || "");
+    const address = configuredComfyuiProbeAddress(value);
+    const matching = address ? readCatalog().vendors.filter(vendor =>
+      isComfyuiVendor(vendor) && configuredExternalProbeAddress(vendor) === address) : [];
+    if (!matching.length) return probeComfyuiSystemStats(value);
+    const updates: Promise<void>[] = [];
+    const detail = await probeComfyuiSystemStats(value, (observation) => {
+      for (const vendor of matching) updates.push(observeExternalConnectionProbe(vendor, observation));
+    });
+    await Promise.all(updates);
+    return detail;
   });
   // 自定义 workflow 导入（S3）：analyze 同步纯解析；reconcile 异步问本机 /object_info 对账缺节点/缺模型。
   // 落库走接入会话（nomi:integration-session:comfyui:prepare），不在这里。

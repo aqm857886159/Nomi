@@ -54,6 +54,7 @@ type LocalTextProbeResult = {
 /** 探测用的注入面（测试传入自定 fetch + 候选表 + 超时；生产用默认）。 */
 type LocalTextProbeDeps = {
   fetchImpl?: typeof globalThis.fetch;
+  configuredObservation?: { baseUrl: string; accept: (result: Promise<LocalTextModelListProbe>) => void };
   candidates?: readonly LocalTextRuntimeCandidate[];
   /** 单端口超时。默认 1200ms：本地要么秒回、要么根本没开，短超时避免整排卡住。 */
   timeoutMs?: number;
@@ -102,14 +103,13 @@ type LocalTextModelListProbe =
 async function readLocalTextModelList(
   baseUrl: string,
   { fetchImpl = appFetch, timeoutMs = 1200 }: Pick<LocalTextProbeDeps, "fetchImpl" | "timeoutMs">,
-  redirect?: RequestRedirect,
 ): Promise<LocalTextModelListProbe> {
   try {
     // Local runtimes use an unauthenticated GET. Some reject even an empty Bearer header.
     const response = await fetchImpl(`${baseUrl}/models`, {
       method: "GET",
       signal: AbortSignal.timeout(timeoutMs),
-      redirect,
+      redirect: "error",
     });
     if (!response.ok) return { status: "unknown" };
     const page = parseModelListPage(await response.text());
@@ -127,13 +127,16 @@ export async function probeLocalTextModelList(
 ): Promise<LocalTextModelListProbe> {
   const base = baseUrl.trim().replace(/\/+$/, "");
   if (!isKnownLocalTextEndpoint(base)) return { status: "unknown" };
-  return readLocalTextModelList(base, deps, "error");
+  return readLocalTextModelList(base, deps);
 }
 
 /** 探一个候选端口：没拿到模型列表就安静跳过。 */
 async function probeOneEndpoint(candidate: LocalTextRuntimeCandidate, deps: LocalTextProbeDeps): Promise<LocalTextEndpointHit | null> {
   const baseUrl = baseUrlOf(candidate, deps.host ?? "127.0.0.1");
-  const result = await readLocalTextModelList(baseUrl, deps);
+  const configured = deps.configuredObservation?.baseUrl === baseUrl ? deps.configuredObservation : undefined;
+  const observation = readLocalTextModelList(baseUrl, deps);
+  configured?.accept(observation);
+  const result = await observation;
   if (result.status !== "ready") return null;
   return { id: candidate.id, label: candidate.label, baseUrl, models: result.models };
 }

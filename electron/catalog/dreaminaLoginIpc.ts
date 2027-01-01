@@ -6,13 +6,15 @@ import { resolveDreaminaBin, isDreaminaInstalled, runDreaminaCli } from "./dream
 import { parseDeviceFlow, parseAccountStatus, isLoginExpired, isNotMaestroVip, isReusingLogin, type DreaminaDeviceFlow } from "./dreaminaCodec";
 import { desktopT } from "../desktopStrings";
 
-import { dreaminaConnectionUsable, type DreaminaStatus } from "../shared/contracts/modelAccessCapabilities";
+import { dreaminaConnectionUsable, type CatalogConnectionStatus, type DreaminaStatus } from "../shared/contracts/modelAccessCapabilities";
 
 // 仅保留上次确认的安装、登录和会员权限，不缓存积分或会员名称。
 let confirmed: DreaminaStatus | undefined;
 let onChange: (() => void) | undefined;
-let pending: Promise<DreaminaStatus> | undefined;
+let pending: { result: Promise<DreaminaStatus>; read: Promise<DreaminaStatus>; controller: AbortController } | undefined;
 let loggingOut: Promise<DreaminaStatus> | undefined;
+let generation = 0;
+let activePoll: { code: string; controller: AbortController; result: Promise<DreaminaLoginPoll> } | undefined;
 
 export function onDreaminaConnectionChange(listener: () => void): void {
   onChange = listener;
@@ -24,33 +26,54 @@ export function isDreaminaConnected(): boolean | undefined {
   return dreaminaConnectionUsable(confirmed);
 }
 
-function rememberStatus(status: DreaminaStatus): void {
-  const changed = dreaminaConnectionUsable(confirmed) !== dreaminaConnectionUsable(status);
-  confirmed = { ...status, totalCredit: null, vipLevel: "" };
-  if (changed) onChange?.();
+export function readDreaminaConnection(): CatalogConnectionStatus {
+  const ready = dreaminaConnectionUsable(confirmed);
+  if (ready !== undefined) return ready ? "ready" : "unreachable";
+  return pending && !confirmed ? "checking" : "unknown";
 }
 
-/** 使已发出的旧账号检查失效，同时保留正在进行的退出屏障。 */
-export function invalidateDreaminaConnection(): void {
+function rememberStatus(status: DreaminaStatus, notify = false): void {
+  const changed = dreaminaConnectionUsable(confirmed) !== dreaminaConnectionUsable(status);
+  confirmed = { ...status, totalCredit: null, vipLevel: "" };
+  if (changed || notify) onChange?.();
+}
+
+export function getDreaminaConnectionGeneration(): number {
+  return generation;
+}
+
+function replaceConnection(status: DreaminaStatus, notify = false): void {
+  generation += 1;
+  const previous = pending;
   pending = undefined;
-  rememberStatus(disconnected(true));
+  previous?.controller.abort();
+  rememberStatus(status, notify);
+}
+
+/** 只有派发时仍在使用的账号可以被该派发的拒绝回执作废。 */
+export function invalidateDreaminaConnection(expectedGeneration: number, installed = true): void {
+  if (expectedGeneration !== generation || loggingOut) return;
+  replaceConnection(disconnected(installed));
 }
 
 /** 设置和窗口回前台共用一次检查。登录切换后，之前发出的查询不得恢复旧连接。 */
 export function dreaminaStatus(): Promise<DreaminaStatus> {
   if (loggingOut) return loggingOut;
-  if (pending) return pending;
-  const check = readDreaminaStatus().then(status => {
-    if (pending !== check) return disconnected(status?.installed ?? true);
-    // 启动失败、超时和不完整的回执都不能推翻上一次确认，也不广播。
-    // 能查账号说明工具已安装，不能用上次“未安装”的提示替代这次登录状态。
-    if (!status) return confirmed?.installed ? confirmed : { ...disconnected(true), loggedIn: null };
-    rememberStatus(status);
+  if (pending) return pending.result;
+  const controller = new AbortController();
+  const read = readDreaminaStatus(controller.signal);
+  const check: Promise<DreaminaStatus> = read.then(status => {
+    if (pending?.result !== check) return loggingOut ?? pending?.result ?? confirmed ?? unverifiedStatus();
+    const wasChecking = !confirmed;
+    pending = undefined;
+    if (dreaminaConnectionUsable(confirmed) === true && dreaminaConnectionUsable(status) !== true) generation += 1;
+    rememberStatus(status, wasChecking);
     return status;
   }).finally(() => {
-    if (pending === check) pending = undefined;
+    if (pending?.result === check) pending = undefined;
   });
-  pending = check;
+  pending = { result: check, read, controller };
+  if (!confirmed) onChange?.();
   return check;
 }
 
@@ -58,16 +81,20 @@ function disconnected(installed: boolean): DreaminaStatus {
   return { installed, loggedIn: false, totalCredit: null, vipLevel: "", notMaestroVip: false };
 }
 
+function unverifiedStatus(): DreaminaStatus {
+  return { ...disconnected(true), loggedIn: null };
+}
+
 /** 检测安装 + 登录态 + 积分。user_credit 不耗积分。 */
-async function readDreaminaStatus(): Promise<DreaminaStatus | null> {
+async function readDreaminaStatus(signal: AbortSignal): Promise<DreaminaStatus> {
   if (!isDreaminaInstalled()) return disconnected(false);
-  const ran = await runDreaminaCli(["user_credit"], { timeoutMs: 20_000, retries: 0 }).catch(() => null);
-  if (!ran) return null;
+  const ran = await runDreaminaCli(["user_credit"], { timeoutMs: 20_000, retries: 0, signal }).catch(() => null);
+  if (!ran) return unverifiedStatus();
   const status = parseAccountStatus(ran.stdout, ran.stderr);
   const diagnostic = status.loggedIn && ran.code === 0 ? ran.stderr : [ran.stdout, ran.stderr].join("\n");
   if (isLoginExpired(diagnostic)) return disconnected(true);
   const notMaestroVip = isNotMaestroVip(diagnostic);
-  if (!notMaestroVip && (!status.loggedIn || ran.code !== 0)) return null;
+  if (!notMaestroVip && (!status.loggedIn || ran.code !== 0)) return unverifiedStatus();
   return {
     installed: true,
     loggedIn: status.loggedIn,
@@ -98,13 +125,36 @@ export type DreaminaLoginPoll = { status: "success" | "pending" | "error"; messa
 export async function dreaminaLoginPoll(deviceCode: string): Promise<DreaminaLoginPoll> {
   const code = String(deviceCode || "").trim();
   if (!code) return { status: "error", message: desktopT("dreamina.missingDeviceCode") };
-  const ran = await runDreaminaCli(["login", "checklogin", `--device_code=${code}`, "--poll=60"], { timeoutMs: 75_000 }).catch(
+  if (loggingOut) return cancelledPoll();
+  const previous = activePoll;
+  if (previous?.code === code) return previous.result;
+  const controller = new AbortController();
+  const result = (async () => {
+    if (previous) {
+      previous.controller.abort();
+      await previous.result;
+    }
+    if (controller.signal.aborted) return cancelledPoll();
+    return pollDreaminaLogin(code, controller.signal);
+  })().finally(() => {
+    if (activePoll?.controller === controller) activePoll = undefined;
+  });
+  activePoll = { code, controller, result };
+  return result;
+}
+
+function cancelledPoll(): DreaminaLoginPoll {
+  return { status: "error", message: desktopT("dreamina.loginFailed") };
+}
+
+async function pollDreaminaLogin(code: string, signal: AbortSignal): Promise<DreaminaLoginPoll> {
+  const ran = await runDreaminaCli(["login", "checklogin", `--device_code=${code}`, "--poll=60"], { timeoutMs: 75_000, retries: 0, signal }).catch(
     (e: unknown) => ({ code: -1, stdout: "", stderr: e instanceof Error ? e.message : String(e) }),
   );
+  if (signal.aborted) return cancelledPoll();
   const text = `${ran.stdout}\n${ran.stderr}`;
   if (/登录成功|oauth\s*登录成功|login\s*success/i.test(text)) {
-    pending = undefined; // 接入卡随即重新查会员资格，不能复用扫码前的结果。
-    confirmed = undefined;
+    replaceConnection(unverifiedStatus(), true);
     return { status: "success", message: desktopT("dreamina.loginSuccess") };
   }
   if (/超时|timeout|等待登录/i.test(text)) return { status: "pending", message: desktopT("dreamina.waiting") };
@@ -113,10 +163,18 @@ export async function dreaminaLoginPoll(deviceCode: string): Promise<DreaminaLog
 
 /** 退出登录（仅清本地 OAuth 态，不删任务记录）。 */
 export async function dreaminaLogout(): Promise<{ ok: boolean }> {
-  const logout = runDreaminaCli(["logout"], { timeoutMs: 15_000 })
-    .catch(() => null).then(() => disconnected(true));
+  if (loggingOut) {
+    await loggingOut;
+    return { ok: true };
+  }
+  const previous = activePoll;
+  const status = disconnected(true);
+  const logout = Promise.all([previous?.result, pending?.read])
+    .then(() => runDreaminaCli(["logout"], { timeoutMs: 15_000 }))
+    .catch(() => null).then(() => status);
   loggingOut = logout;
-  invalidateDreaminaConnection();
+  replaceConnection(status);
+  previous?.controller.abort();
   await logout;
   if (loggingOut === logout) loggingOut = undefined;
   return { ok: true };

@@ -23,6 +23,12 @@ vi.mock("./ai/antigravityTask", () => ({
   assertPreparedAntigravityTaskMatches: vi.fn(),
   consumePreparedAntigravityTask: vi.fn(),
 }));
+// The connectivity discovery is live in the production caller. These cases isolate exact capability preflight.
+vi.mock("./ai/antigravityIpc", () => ({ refreshAntigravityConnection: async () => undefined }));
+vi.mock("./ai/antigravityConnection", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./ai/antigravityConnection")>(),
+  antigravityConnectionReady: () => true,
+}));
 vi.mock("./events/vendorCallTrace", () => ({
   traceVendorRequested: (...args: unknown[]) => mocks.requested(...args),
   traceVendorCompleted: (...args: unknown[]) => mocks.completed(...args),
@@ -108,7 +114,7 @@ describe("runTask Antigravity create preflight", () => {
     await expect(request()).resolves.toMatchObject({ status: "queued" });
     expect(spent).toHaveBeenCalledOnce();
     expect(mocks.preflight).toHaveBeenCalledOnce();
-    expect(mocks.run).toHaveBeenCalledWith(prepared, { signal: expect.any(AbortSignal) });
+    expect(mocks.run).toHaveBeenCalledWith(prepared, { signal: expect.any(AbortSignal), beforeDispatch: expect.any(Function) });
     expect(mocks.admitted).toHaveBeenCalledOnce(); expect(mocks.requested).toHaveBeenCalledOnce();
   });
 });

@@ -228,7 +228,7 @@ describe.each(SCENARIOS)("$name", ({ reason, conflictTask, currentPath, arrange 
     const state = readCatalog();
     const model = state.models.find((row) => row.vendorKey === VENDOR && row.modelKey === MODEL)!;
     expect(parseCustomCapabilityContract(model.meta)).toBeTruthy();
-    expect(deriveModelAvailability({ model, vendor: { enabled: true, authType: "bearer" }, credentialStatus: () => "ok", evidence: { mappings: state.mappings } })).toMatchObject({ usable: true });
+    expect(deriveModelAvailability({ connectionReady: true, model, vendor: { enabled: true, authType: "bearer" }, credentialStatus: () => "ok", evidence: { mappings: state.mappings } })).toMatchObject({ usable: true });
     expect(untouched()).toEqual(keep);
     expect(bindingOf(VENDOR)).toEqual(binding);
     expect(results[2].state.hasApiKey).toBe(true);

@@ -24,6 +24,7 @@ function unconfiguredMediaModel(): PublishedExecutionModel {
 function input(overrides: Partial<ModelAvailabilityInput> = {}): ModelAvailabilityInput {
   return {
     model: textModel(),
+    connectionReady: true,
     vendor: { enabled: true, authType: "bearer" },
     credentialStatus: () => "ok",
     ...overrides,
@@ -33,6 +34,15 @@ function input(overrides: Partial<ModelAvailabilityInput> = {}): ModelAvailabili
 describe("deriveModelAvailability — 全 App 唯一那条「现在能不能用」", () => {
   it("供应商启用 + 模型启用 + 发布资格成立 + 钥匙解得开 → 可用", () => {
     expect(deriveModelAvailability(input())).toEqual({ usable: true });
+  });
+
+  it.each(["none", "bearer"])("即使没有连接结论也不能推定可用（%s）", authType => {
+    const probe = vi.fn(() => "ok" as const);
+    const args = input({ vendor: { enabled: true, authType }, credentialStatus: probe });
+    // Simulate a JS caller predating the required field.
+    Reflect.deleteProperty(args, "connectionReady");
+    expect(deriveModelAvailability(args)).toEqual({ usable: false, reason: "connection_required" });
+    expect(probe).not.toHaveBeenCalled();
   });
 
   it("可用时不带 reason（「可用还带个原因」只会让读者再猜一次）", () => {
@@ -110,6 +120,7 @@ describe("矩阵：认证 × 钥匙 × 启停 × 角色 —— 同一份输入�
         for (const modelEnabled of enabledStates) {
           for (const vendorEnabled of enabledStates) {
             const result = deriveModelAvailability({
+              connectionReady: true,
               model: isPublished ? textModel({ enabled: modelEnabled }) : { ...unconfiguredMediaModel(), enabled: modelEnabled },
               vendor: { enabled: vendorEnabled, authType: "bearer" },
               credentialStatus: () => credentialStatus,
@@ -126,7 +137,7 @@ describe("矩阵：认证 × 钥匙 × 启停 × 角色 —— 同一份输入�
     // 同一条 image 模型：有 image_edit mapping 就发布，可用性与它是什么 kind 无关。
     const imageModel: PublishedExecutionModel = { enabled: true, vendorKey: "kie", modelKey: "nano-banana", kind: "image" };
     const evidence = { mappings: [{ enabled: true, vendorKey: "kie", taskKind: "text_to_image" }] };
-    expect(deriveModelAvailability({ model: imageModel, vendor: { enabled: true, authType: "bearer" }, credentialStatus: () => "ok", evidence }))
+    expect(deriveModelAvailability({ connectionReady: true, model: imageModel, vendor: { enabled: true, authType: "bearer" }, credentialStatus: () => "ok", evidence }))
       .toEqual({ usable: true });
   });
 });

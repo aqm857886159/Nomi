@@ -7,6 +7,66 @@ function service(run = vi.fn().mockResolvedValue(result), probe = vi.fn().mockRe
   return { run, probe, connection: new AntigravityConnection({ probe, run, bin: () => "/test/agy" }) };
 }
 describe("Antigravity connection state", () => {
+  it("preserves the connection generation on equal refresh and invalidates it across replacement or reconnect", async () => {
+    const { connection, probe } = service();
+    await connection.status();
+    const initial = connection.connectionGeneration();
+    await connection.status();
+    expect(connection.connectionGeneration()).toBe(initial);
+
+    probe.mockRejectedValueOnce(new Error("ANTIGRAVITY_LOGIN_REQUIRED"));
+    await connection.status();
+    await connection.status();
+    const reconnected = connection.connectionGeneration();
+    expect(reconnected).toBeGreaterThan(initial);
+
+    probe.mockResolvedValueOnce({ ...discovery, models: [{ id: "replacement", label: "Replacement" }] });
+    await connection.status();
+    const replaced = connection.connectionGeneration();
+    expect(replaced).toBeGreaterThan(reconnected);
+
+    probe.mockResolvedValueOnce({ version: "1.1.22", models: [{ id: "replacement", label: "Replacement" }] });
+    await connection.status();
+    expect(connection.connectionGeneration()).toBeGreaterThan(replaced);
+  });
+
+  it("projects live evidence without rediscovering and recovers historical capability after a temporary failure", async () => {
+    const { connection, probe } = service();
+    expect(connection.readEvidence()).toBeUndefined();
+    expect(probe).not.toHaveBeenCalled();
+    await connection.test();
+    probe.mockRejectedValueOnce(new Error("ANTIGRAVITY_PROBE_FAILED"));
+    expect(await connection.status()).toMatchObject({ code: "ANTIGRAVITY_PROBE_FAILED", models: [] });
+    expect(connection.readEvidence()).toMatchObject({ state: "unavailable", models: [] });
+    expect(connection.canEnable()).toBe(false);
+    expect(connection.modelReady("auto")).toBe(false);
+    expect(await connection.status()).toMatchObject({ state: "ready" });
+    expect(connection.readEvidence()).toMatchObject({ state: "reachable", models: discovery.models,
+      checks: [expect.objectContaining({ capability: "text", state: "passed" })] });
+    expect(connection.modelReady("auto")).toBe(true);
+    expect(connection.modelReady("auto", "vision")).toBe(false);
+    expect(connection.modelReady("removed-model")).toBe(false);
+    expect(probe).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not authorize auto or image capability from an empty discovery", async () => {
+    const { connection, probe } = service();
+    await connection.test({ capability: "image", modelId: "auto" });
+    probe.mockResolvedValueOnce({ ...discovery, models: [] });
+    expect(await connection.status()).toMatchObject({ code: "ANTIGRAVITY_MODELS_INVALID" });
+    expect(connection.canEnable({ capability: "image", modelId: "auto" })).toBe(false);
+    expect(connection.readEvidence()).toMatchObject({ state: "unavailable", models: [] });
+  });
+
+  it("invalidates other historical passes when a capability test reports that the account signed out", async () => {
+    const { connection, run } = service();
+    await connection.test();
+    run.mockRejectedValueOnce(new Error("ANTIGRAVITY_LOGIN_REQUIRED"));
+    await connection.test({ capability: "image", modelId: "auto" });
+    expect(connection.readEvidence()).toMatchObject({ state: "unavailable", code: "ANTIGRAVITY_LOGIN_REQUIRED", models: [] });
+    expect(connection.hasPassed({ capability: "text", modelId: "auto" })).toBe(false);
+  });
+
   it("does not confuse installation/authentication with a successful model test", async () => {
     const { connection, run } = service();
     const status = await connection.status();

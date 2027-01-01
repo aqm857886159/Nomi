@@ -13,7 +13,7 @@ vi.mock("./antigravityConnection", async (importOriginal) => ({
 vi.mock("../catalog/antigravityCatalog", () => ({ syncAntigravityCatalog: mocks.sync }));
 vi.mock("./antigravityEvidenceStore", () => ({ readAntigravityEvidence: mocks.read, writeAntigravityEvidence: mocks.write }));
 import { AntigravityConnection, type AntigravityDiscovery } from "./antigravityConnection";
-import { registerAntigravityIpc } from "./antigravityIpc";
+import { onAntigravityConnectionChange, refreshAntigravityConnection, registerAntigravityIpc } from "./antigravityIpc";
 import { installQuitTeardown, resetQuitTeardownForTests } from "../quitTeardown";
 type OwnerEvent = { preventDefault: () => void };
 /** The real quit owner driven by a stand-in Electron app; only Electron itself is faked. */
@@ -29,6 +29,29 @@ beforeEach(() => {
   }, { disposeBackgroundLifecycle: vi.fn(), stopDesktopCapabilityCore: vi.fn(), abortAllActiveExports: vi.fn(() => 0), disposeDesktopLaneIpc: vi.fn(async () => undefined) });
 });
 const sender = (id: number) => Object.assign(new EventEmitter(), { id });
+it("joins an in-flight discovery and publishes unavailable evidence even when no models sync", async () => {
+  let finish!: (value: unknown) => void;
+  const status = { state: "error", code: "ANTIGRAVITY_PROBE_FAILED", models: [], checkedAt: 1, loginCommand: "agy", checks: [] };
+  mocks.status.mockImplementation((publish) => new Promise(resolve => { finish = resolve; }).then(async result => {
+    await publish(result, () => true);
+    return result;
+  }));
+  const listener = vi.fn();
+  const unsubscribe = onAntigravityConnectionChange(listener);
+  try {
+    const first = mocks.handlers.get("nomi:antigravity:status")!({ sender: sender(1) });
+    const second = refreshAntigravityConnection();
+    expect(mocks.status).toHaveBeenCalledOnce();
+    finish(status);
+    await expect(first).resolves.toBe(status);
+    await expect(second).resolves.toBe(status);
+    expect(listener).toHaveBeenCalledOnce();
+    expect(mocks.write).not.toHaveBeenCalled();
+  } finally {
+    unsubscribe();
+  }
+});
+
 it("validates test payload before any native invocation", async () => {
   await expect(mocks.handlers.get("nomi:antigravity:test")!({ sender: sender(1) }, { capability: "image", modelId: "auto", command: "bad" })).rejects.toThrow("ANTIGRAVITY_INVALID_TEST");
   expect(mocks.guard).toHaveBeenCalledOnce();

@@ -86,3 +86,17 @@ describe("configured ComfyUI connection probe", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
+
+it("shares the settings system-stats refusal with the connection observer", async () => {
+  const fetchMock = vi.fn<typeof fetch>(async (input) => {
+    if (String(input).endsWith("/features")) return Response.json({});
+    throw new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const observe = vi.fn();
+  await expect(probeComfyuiSystemStats("http://fixture.invalid/comfy", observe)).resolves.toMatchObject({ ok: false });
+  expect(observe).toHaveBeenCalledOnce();
+  await expect(observe.mock.calls[0][0]).resolves.toEqual({ status: "unreachable" });
+  const systemCalls = fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/system_stats"));
+  expect(systemCalls).toEqual([["http://fixture.invalid/comfy/system_stats", expect.objectContaining({ redirect: "error" })]]);
+});

@@ -43,7 +43,7 @@ vi.mock("../ai/antigravityTask", () => ({
 }));
 
 import { executeProcessOperation } from "./processOperation";
-import { dreaminaStatus, isDreaminaConnected } from "./dreaminaLoginIpc";
+import { dreaminaLoginPoll, dreaminaStatus, isDreaminaConnected } from "./dreaminaLoginIpc";
 import { DREAMINA_CURATED_MAPPINGS } from "./dreaminaVideos";
 import {
   valuesFromMapping,
@@ -269,6 +269,21 @@ describe("executeProcessOperation", () => {
     runDreaminaCli.mockResolvedValue({ code: 0, stdout: "", stderr: "please login first" });
     await expect(call(["text2video", "--prompt=cat"])).rejects.toThrow(/登录/);
     expect(isDreaminaConnected()).toBe(false);
+  });
+
+  it("旧任务迟到的明确鉴权错误不撤销已经确认的新账号", async () => {
+    let oldReply!: (value: unknown) => void;
+    runDreaminaCli.mockResolvedValueOnce({ code: 0, stdout: '{"user_id":7}', stderr: "" })
+      .mockImplementationOnce(() => new Promise(resolve => { oldReply = resolve; }))
+      .mockResolvedValueOnce({ code: 0, stdout: "OAuth 登录成功", stderr: "" })
+      .mockResolvedValueOnce({ code: 0, stdout: '{"user_id":8}', stderr: "" });
+    await dreaminaStatus();
+    const oldTask = expect(call(["query_result"])).rejects.toThrow(/登录/);
+    expect((await dreaminaLoginPoll("fixture-device")).status).toBe("success");
+    expect((await dreaminaStatus()).loggedIn).toBe(true);
+    oldReply({ code: 1, stdout: "", stderr: "please login first" });
+    await oldTask;
+    expect(isDreaminaConnected()).toBe(true);
   });
 
   it("exit=0 但输出是合规拦截（AigcComplianceConfirmationRequired）→ 抛网页授权指引", async () => {

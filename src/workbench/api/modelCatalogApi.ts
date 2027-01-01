@@ -58,6 +58,7 @@ export type ModelCatalogHealthDto = {
 }
 
 export type ModelCatalogVendorDto = {
+  connectionStatus?: import('../../../electron/shared/contracts/modelAccessCapabilities').CatalogConnectionStatus
   key: string
   name: string
   enabled: boolean

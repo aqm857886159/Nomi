@@ -4,7 +4,7 @@ import { readAntigravityEvidence } from "./antigravityEvidenceStore";
 import { runAntigravityProcess, type AntigravityRunOptions } from "./antigravityProcess";
 import { assertPreparedAntigravityMediaInput, prepareAntigravityImageInput, type AntigravityImageInput,
   type PreparedAntigravityImageInput } from "./antigravityMedia";
-import type { AntigravityCapability } from "../shared/antigravity";
+import { hasAntigravityExecutionProof, type AntigravityCapability } from "../shared/antigravity";
 
 function checkAbort(signal?: AbortSignal): void {
   if (signal?.aborted) throw Object.assign(new Error("ANTIGRAVITY_CANCELLED"), { name: "AbortError" });
@@ -109,9 +109,8 @@ export async function prepareAntigravityTask(input: {
   // Lazy, idempotent restart restore. Discovery and the historical evidence are
   // both main-owned; renderer/catalog metadata never grants execution.
   antigravityConnection.restore(readAntigravityEvidence());
-  const passed = antigravityConnection.hasPassed({ capability: input.capability, modelId }, prepared.discovery.version)
-    || (input.capability === "text"
-      && antigravityConnection.hasPassed({ capability: "vision", modelId }, prepared.discovery.version));
+  const passed = hasAntigravityExecutionProof({ capability: input.capability, modelId },
+    (request) => antigravityConnection.hasPassed(request, prepared.discovery.version));
   if (!passed) throw new Error("ANTIGRAVITY_TEST_REQUIRED");
   const record: PreparedTaskRecord = { invocation: copyPreparedInvocation(prepared), capability: input.capability,
     modelId, prompt: input.prompt, model: input.model, images: [...images], imageUrls: [...imageUrls] as string[],
@@ -123,7 +122,7 @@ export async function prepareAntigravityTask(input: {
 }
 
 export function runPreparedAntigravityTask(prepared: PreparedAntigravityTask,
-  options: Pick<AntigravityRunOptions, "signal" | "onDelta"> = {}) {
+  options: Pick<AntigravityRunOptions, "signal" | "onDelta"> & { beforeDispatch?: () => void } = {}) {
   checkAbort(options.signal);
   const record = preparedTaskRecord(prepared);
   if (record.state !== "prepared" && record.state !== "consumed") {
@@ -132,12 +131,13 @@ export function runPreparedAntigravityTask(prepared: PreparedAntigravityTask,
   record.state = "running";
   return runAntigravityProcess({ prompt: record.prompt, model: record.model, capability: record.capability,
     signal: options.signal, onDelta: options.onDelta, cliVersion: record.invocation.discovery.version },
-  { preparedInvocation: record.invocation, preparedImages: record.images });
+  { preparedInvocation: record.invocation, preparedImages: record.images,
+    ...(options.beforeDispatch ? { beforeDispatch: options.beforeDispatch } : {}) });
 }
 
-export async function runAntigravityTask(input: Omit<AntigravityRunOptions, "images" | "cliVersion"> & { imageUrls?: string[] }) {
+export async function runAntigravityTask(input: Omit<AntigravityRunOptions, "images" | "cliVersion"> & { imageUrls?: string[]; beforeDispatch?: () => void }) {
   const capability = input.capability ?? ((input.imageUrls?.length ?? 0) ? "vision" : "text");
   const prepared = await prepareAntigravityTask({ prompt: input.prompt, model: input.model, capability,
     imageUrls: input.imageUrls, signal: input.signal });
-  return runPreparedAntigravityTask(prepared, { signal: input.signal, onDelta: input.onDelta });
+  return runPreparedAntigravityTask(prepared, { signal: input.signal, onDelta: input.onDelta, beforeDispatch: input.beforeDispatch });
 }

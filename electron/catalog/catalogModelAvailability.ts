@@ -6,10 +6,8 @@
 //   ② 每次批量派生只为每家探一次钥匙，且**同一份 memo** 同时供「可用性」和「钥匙三态」两个问题用——
 //      两份 memo 就是两次往返、两行重复的解密失败日志（这正是 PR #— 之前修过的那个坑）。
 // 判据本身一个字都不在这儿——要改「什么叫可用」，改 shared/modelAvailability.ts。
-import { desktopT } from "../desktopStrings";
-import { PreSendError } from "../shared/generationDefiniteSendRefusal";
-import { isDreaminaConnected } from "./dreaminaLoginIpc";
-import { DREAMINA_VENDOR_SEED } from "./dreaminaVendor";
+import { catalogConnectionStatus, connectionPermitsUse, usesStoredCredential } from "./catalogConnection";
+export { assertModelConnection } from "./catalogConnection";
 import { builtinVendorSeed } from "./builtinVendorSeeds";
 import { publicVendor } from "./customConfigStore";
 import { isJsonRecord } from "../jsonUtils";
@@ -18,22 +16,11 @@ import type { CatalogState, Model, Vendor } from "./types";
 import { deriveModelAvailability, type ModelAvailability } from "../shared/modelAvailability";
 import { isModelPaused } from "../update/pausedFeatures";
 
-function connectionReady(vendorKey: string): boolean {
-  return vendorKey !== DREAMINA_VENDOR_SEED.key || isDreaminaConnected() !== false;
-}
-
-/** 只在发起新生成时防旧选择绕过目录。已受理任务仍可用原型号查结果。 */
-export function assertModelConnection(vendor: Pick<Vendor, "key" | "name">): void {
-  if (!connectionReady(vendor.key)) {
-    throw new PreSendError("model-config", desktopT("catalog.connectionRequired", { vendorName: vendor.name }), { subject: vendor.name });
-  }
-}
-
 export type CatalogAvailability = {
   /** 这一行模型现在能不能用（不能就说清是哪一档）。 */
   of: (model: Model) => ModelAvailability;
   /**
-   * 这家钥匙此刻的健康度。`authType === "none"` 的本地家没有钥匙可解，恒 `ok` 且**不探**。
+   * 这家钥匙此刻的健康度。无需凭据的本地家恒 `ok`，语音合成仍按原有格式验证。
    * 与 `of` 共用同一份 per-vendor memo：同一批里谁先问都只解一次。
    */
   credentialStatusFor: (vendorKey: string) => ApiKeyDecryptStatus;
@@ -47,7 +34,8 @@ export function createCatalogAvailability(
   const vendorByKey = new Map<string, Vendor>(state.vendors.map((vendor) => [vendor.key, vendor]));
   const credentialCache = new Map<string, ApiKeyDecryptStatus>();
   const credentialStatusFor = (vendorKey: string): ApiKeyDecryptStatus => {
-    if (vendorByKey.get(vendorKey)?.authType === "none") return "ok";
+    const vendor = vendorByKey.get(vendorKey);
+    if (vendor && !usesStoredCredential(vendor)) return "ok";
     const cached = credentialCache.get(vendorKey);
     if (cached) return cached;
     const record = state.apiKeysByVendor[vendorKey];
@@ -57,6 +45,11 @@ export function createCatalogAvailability(
     credentialCache.set(vendorKey, status);
     return status;
   };
+  const connectionFor = (model: Model) => {
+    const vendor = vendorByKey.get(model.vendorKey);
+    if (!vendor?.enabled || !model.enabled) return undefined;
+    return catalogConnectionStatus(vendor, model, () => credentialStatusFor(vendor.key) === "ok");
+  };
   return {
     credentialStatusFor,
     of: (model: Model): ModelAvailability => deriveModelAvailability({
@@ -65,7 +58,7 @@ export function createCatalogAvailability(
       // 惰性：前面几档就否掉时压根不去开钥匙串（见 shared/modelAvailability.ts 的入参注释）。
       credentialStatus: () => credentialStatusFor(model.vendorKey),
       evidence: { mappings: state.mappings },
-      connectionReady: connectionReady(model.vendorKey),
+      connectionReady: connectionPermitsUse(connectionFor(model)),
       paused: isModelPaused(model.vendorKey, model.modelKey),
     }),
   };
@@ -86,5 +79,6 @@ export function projectRendererCatalogModel<T extends Model>(row: T): Omit<T, "m
 }
 
 export function projectRendererCatalogVendor(vendor: Vendor) {
-  return { ...publicVendor(vendor), builtinPreset: Boolean(builtinVendorSeed(vendor.key)) };
+  const connectionStatus = catalogConnectionStatus(vendor);
+  return { ...publicVendor(vendor), builtinPreset: Boolean(builtinVendorSeed(vendor.key)), ...(connectionStatus ? { connectionStatus } : {}) };
 }

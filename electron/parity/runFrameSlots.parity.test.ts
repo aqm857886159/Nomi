@@ -10,6 +10,7 @@ vi.mock("electron", async () => {
   const { electronStub } = await import("../parity/parityElectronMock");
   return electronStub(rootDir);
 });
+vi.mock("../catalog/dreaminaCli", async () => (await import("./parityElectronMock")).dreaminaCliStub());
 vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRendererDecision: async () => ({ confirmed: true }),
   requestRenderer: async (operation: string) => {
@@ -27,6 +28,7 @@ import { driveEngineA, driveEngineB, installFetchCapture } from "../parity/gener
 import { recordFields, type OutboundRecord } from "../parity/outboundRecord";
 import { buildWorld } from "../../tests/world";
 import { BUILTIN_VENDOR_SEEDS } from "../catalog/builtinVendorSeeds";
+import { dreaminaStatus } from "../catalog/dreaminaLoginIpc";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { readCatalog } from "../catalog/catalogStore";
 
@@ -41,6 +43,7 @@ const world = buildWorld({
 });
 const restoreEnvironment = world.activate();
 const seeded = readCatalog();
+const dreaminaLogin = await dreaminaStatus();
 afterAll(() => {
   restoreEnvironment();
   world.cleanup();
@@ -99,6 +102,8 @@ async function canvasPath({ row, archetype, mode }: FrameMode, frames: readonly 
 
 describe("Run 路的首尾帧与画布同一份答案", () => {
   it("全部带帧格的方式：画布发到哪几个字段，Run 路就发到哪几个；画布发不出的也不发", async () => {
+    expect(dreaminaLogin).toMatchObject({ installed: true, loggedIn: true });
+    expect(frameModes.some(({ row }) => row.vendorKey === "dreamina")).toBe(true);
     const different: string[] = [];
     let sent = 0;
     for (const item of frameModes.filter(({ name }) => !KNOWN_DIFFERENT.has(name))) {

@@ -10,7 +10,7 @@
 //   · 画布走 `modelCatalogCache` 的第三份「能跑的家」。
 // 判据各写各的，它们**必然**漂——这份文件就是把那条不变量收回一处：
 //
-//   可用 = 供应商在且启用 → 模型启用 → 目录发布资格成立 → 这家的钥匙此刻解得开。
+//   可用 = 供应商在且启用 → 模型启用 → 目录发布资格成立 → 连接条件已满足 → 所需的钥匙此刻解得开。
 //
 // 「这个模型是什么角色」（文本/图片/视频、带不带得动工具调用、是不是只给 prompt_refine）
 // **不在这里**：那是可用性之上的一层过滤器，不是第二份真相。角色过滤器住在
@@ -43,7 +43,7 @@ export const MODEL_UNUSABLE_REASONS = [
    */
   "model_unpublished",
   "capability_incomplete",
-  /** 渠道依赖本机登录，尚未确认可用。 */
+  /** 服务、账号或渠道专用凭据尚未确认可用。 */
   "connection_required",
   /** 这家还没配钥匙。 */
   "credential_missing",
@@ -78,8 +78,8 @@ export type ModelAvailabilityInput = {
    * 的本地家（ComfyUI）根本没有钥匙可解，急切求值会去解一把陈旧密文并吐一行假的解密失败日志。
    */
   credentialStatus: () => ApiKeyDecryptStatus;
-  /** 需要本机登录的渠道在确认前为 false。免填 HTTP 密钥与免登录是两个条件。 */
-  connectionReady?: boolean;
+  /** 由主进程按渠道确认。无额外要求也要显式给出结论，漏传不能放行。 */
+  connectionReady: boolean;
   /** 这一行此刻在不在停用名单上。 */
   paused?: boolean;
   /** 发布资格的证据（mapping 表）。与 `derivePublishedExecution` 同一份输入，不另算一遍。 */
@@ -109,7 +109,7 @@ export function deriveModelAvailability(input: ModelAvailabilityInput): ModelAva
   }
   if (!model.enabled) return { usable: false, reason: "model_disabled" };
   if (input.paused) return { usable: false, reason: "model_paused" };
-  if (input.connectionReady === false) return { usable: false, reason: "connection_required" };
+  if (input.connectionReady !== true) return { usable: false, reason: "connection_required" };
   if (vendor.authType === "none") return USABLE;
   switch (credentialStatus()) {
     case "ok":

@@ -41,6 +41,7 @@ type ProcessOptions = {
   preparedInvocation?: PreparedAntigravityInvocation;
   /** Main-owned opaque media tokens returned by paid-operation preflight. */
   preparedImages?: PreparedAntigravityImageInput[];
+  beforeDispatch?: () => void;
   initTimeoutMs?: number;
   timeoutMs?: number;
   env?: NodeJS.ProcessEnv;
@@ -187,6 +188,8 @@ export async function runAntigravityProcess(input: AntigravityRunOptions, option
     const environment = options.preparedInvocation?.env ?? options.env ?? buildAntigravityEnv();
     const home = media ? await realpath(environment.HOME ?? os.homedir()) : undefined;
     if (options.preparedInvocation) await assertPreparedAntigravityInvocation(options.preparedInvocation);
+    if (input.signal?.aborted) throw abortError();
+    options.beforeDispatch?.();
     let toolSteps: AntigravityToolStep[] = [];
     const result = await new Promise<AntigravityResult>((resolve, reject) => {
       const child = spawn(invocation.command, args, { cwd, env: home ? { ...environment, HOME: home } : environment, shell: false,

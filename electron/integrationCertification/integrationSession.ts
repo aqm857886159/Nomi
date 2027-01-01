@@ -325,7 +325,17 @@ export function createRuntimeIntegrationSessionService(
           return observe(await task.submit((payload, admission, options) => {
             signal.throwIfAborted();
             markSubmitting();
-            return runTask(payload, admission, options);
+            return runTask(payload, admission, { ...options, comfyCertification: {
+              revisionId: staged.revisionId,
+              assertCurrent: () => {
+                signal.throwIfAborted();
+                if (session.stage !== "certifying") throw new Error("comfy_session_closed");
+                const current = comfyOperationLedger.getByRunId(operation.runId);
+                if (current?.submissionState !== "submitting" || current.revision !== operation.revision) {
+                  throw new Error("comfy_reservation_unavailable");
+                }
+              },
+            } });
           }, () => !signal.aborted && session.stage === "certifying") as import("../runtime").TaskResult);
         },
         fetchTaskResult: async (payload) => ({

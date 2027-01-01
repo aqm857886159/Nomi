@@ -26,6 +26,7 @@ import { taskFailureMessageFromResponse } from "./tasks/responseParsing"; import
 import { layersForLandedResult } from "./tasks/taskLayerReading";
 import { taskCache } from "./tasks/taskCache";
 import { tagNomiError } from "./shared/nomiErrorCodes";
+import { PreSendError } from "./shared/generationDefiniteSendRefusal";
 import { isTerminalTaskStatus, type TaskStatus } from "./shared/contracts/taskStatus";
 export { taskCache, hasInFlightTasks } from "./tasks/taskCache";
 import { markTaskAdmitted } from "./tasks/taskAdmission";
@@ -149,7 +150,7 @@ export function admitTask(id: string, entry: CachedTask): void {
 
 // 可执行模型解析下沉到 catalog/executableModel（R12 净减）；re-export 保住 textTaskRunner/taskResultQuery 既有 import 面。
 export { findExecutableModel, findExecutableModelForTask } from "./catalog/executableModel";
-import { assertModelConnection } from "./catalog/catalogModelAvailability";
+import { confirmNewModelConnection } from "./catalog/catalogConnectionRefresh";
 import { catalogAfterWait, checkDispatchConnection, findExecutableModel } from "./catalog/executableModel";
 
 // billingKindForTaskKind 下沉到 catalog/types（R12 净减）；re-export 保住既有消费方 import 面。
@@ -171,20 +172,27 @@ export async function executeProfileOperation(input: {
   providerMeta?: JsonRecord;
   localAssetReader?: import("./catalog/assetLocalization").LocalAssetReader; signal?: AbortSignal; stage: ProfileOperationStage; antigravityPreflight?: import("./ai/antigravityTask").PreparedAntigravityTask;
   beforeSend?: () => void | Promise<void>;
+  beforeDispatch?: () => void;
 }, catalog?: CatalogView): Promise<{ response: unknown; request: unknown }> {
-  input = { ...input, vendor: withFixtureVendorBase(input.vendor) };
   const declaration = input.stage === "create" ? input.operation.idempotency : undefined;
   const retry = declaration ? {
     idempotencyKey: requireBoundIdempotencyKey(input.idempotencyKey ?? input.request.extras?.idempotencyKey, `${input.vendor.key} ${input.model.modelKey} create`),
     idempotencyDeclaration: declaration,
     retryOnIdempotentFailure: true as const,
   } : undefined;
+  const process = input.operation.process;
+  if (process && input.stage === "result") throw new Error("ANTIGRAVITY_INVALID_CONFIG");
+  if (process?.parser === "antigravity-cli-image") {
+    assertCanonicalAntigravityOperation({ vendorKey: input.vendor.key, modelKey: input.model.modelKey,
+      taskKind: input.request.kind, stage: input.stage as AntigravityProcessStage, operation: input.operation });
+  }
+  const beforeDispatch = input.stage === "create"
+    ? input.beforeDispatch ?? await confirmNewModelConnection(input.vendor, input.model, input.apiKey)
+    : undefined;
+  input = { ...input, vendor: withFixtureVendorBase(input.vendor), beforeDispatch };
   const mediaResponseHandler = profileMediaResponseHandler(input);
   // Process and multipart declarations are handled by their shared executors.
-  if (input.operation.process) {
-    if (input.stage === "result") throw new Error("ANTIGRAVITY_INVALID_CONFIG");
-    if (input.operation.process.parser === "antigravity-cli-image" && !input.stage) throw new Error("ANTIGRAVITY_INVALID_CONFIG");
-    if (input.operation.process.parser === "antigravity-cli-image") assertCanonicalAntigravityOperation({ vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind, stage: input.stage!, operation: input.operation });
+  if (process) {
     const context = templateContext(
       input.request,
       input.model,
@@ -193,14 +201,14 @@ export async function executeProfileOperation(input: {
       input.operation,
     );
     return executeProcessOperation({
-      process: input.operation.process,
+      process,
       beforeDispatch: () => {
         if (catalog) catalogAfterWait(catalog, input.vendor.key);
-        assertModelConnection(input.vendor);
+        beforeDispatch?.();
       },
       context,
       projectId: trim(input.request.extras?.projectId),
-      writeAsset: writeGeneratedAsset, writeDeterministicAsset: writeGeneratedDeterministicAsset, signal: input.signal, stage: input.stage, identity: { vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind }, antigravityPreflight: input.antigravityPreflight,
+      writeAsset: writeGeneratedAsset, writeDeterministicAsset: writeGeneratedDeterministicAsset, signal: input.signal, stage: input.stage as AntigravityProcessStage, identity: { vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind }, antigravityPreflight: input.antigravityPreflight,
     });
   }
   const maxResponseBytes = vendorResponseLimitForKind(input.model.kind);
@@ -212,11 +220,13 @@ export async function executeProfileOperation(input: {
   const options = retry ? { ...submit, ...retry } : submit;
   if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => {
     if (catalog) catalogAfterWait(catalog, input.vendor.key);
+    beforeDispatch?.();
     return requestMultipart(input.vendor, input.apiKey, u, h, q, f, input.signal, options);
   });
   const localized = stageSubmitsReferences(input.stage) ? await localizeTaskReferences(
     input, () => catalogAfterWait(catalog, input.vendor.key), input.operation.assetIngestion, input.localAssetReader,
   ) : { value: input.request.extras, uploaded: 0 };
+  beforeDispatch?.();
   const effectiveInput = localized.uploaded > 0 ? { ...input, request: { ...input.request, extras: localized.value as TaskRequest["extras"] } } : input;
   // 渲染、参考阶段检查与封存变换统一收口在 profileHttpRequest.compileProfileOperation；出网只认封存体。
   const compiled = await compileProfileOperation({
@@ -232,6 +242,7 @@ export async function executeProfileOperation(input: {
     return mediaResponseHandler({ ...compiled.transport, body: undefined, preview: compiled.preview, sealed: compiled.body });
   }
   if (catalog) await checkDispatchConnection(catalog, input.vendor.key);
+  beforeDispatch?.();
   const { vendor, apiKey } = effectiveInput;
   const response = await sendProfileJson(vendor, apiKey, compiled.transport, compiled.body, input.signal, options);
   return { response, request: compiled.preview };
@@ -301,7 +312,13 @@ export async function buildProfileTaskResult(input: {
   };
 }
 
-type SendOptions = { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey; resendTurnedAway?: false };
+type SendOptions = {
+  beforeSend?: () => void | Promise<void>;
+  idempotencyKey?: BoundIdempotencyKey;
+  resendTurnedAway?: false;
+  /** The integration session owns this capability outside the request payload. */
+  comfyCertification?: { revisionId: string; assertCurrent: () => void };
+};
 /** `admission` 是这一次凭什么能发，必填：批过的那一份和手里这份先对上，才碰请求（后面会往里补默认值）。 */
 export async function runTask(
   payload: unknown,
@@ -325,12 +342,26 @@ async function dispatchTask(
   const wantedKind = billingKindForTaskKind(kind);
   const modelKey = extractRequestModelKey(request.extras);
   const modeId = extractRequestModeId(request.extras) ?? "";
-  const stagedCandidate = resolveComfyCandidateExecution(request);
+  const certification = options?.comfyCertification;
+  if (trim(request.extras?.comfyCertificationRevisionId) && !certification) {
+    throw new PreSendError("model-config", "A ComfyUI certification submission requires an active session.");
+  }
   const catalog = await readCatalog("shared", "start");
+  const validateCandidate = () => {
+    certification?.assertCurrent();
+    const candidate = resolveComfyCandidateExecution(request);
+    if (!candidate || candidate.revisionId !== certification?.revisionId || candidate.vendor.key !== vendorKey) {
+      throw new PreSendError("model-config", "The ComfyUI certification revision does not match the active session.");
+    }
+    return candidate;
+  };
+  const stagedCandidate = certification ? validateCandidate() : undefined;
   const { vendor, model, apiKey, customConfig } = stagedCandidate || findExecutableModel(vendorKey, modelKey, wantedKind, catalog);
   const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId);
   const taskId = ["task", crypto.randomUUID()].join("-");
-  assertModelConnection(vendor);
+  const beforeDispatch = stagedCandidate
+    ? () => { validateCandidate(); }
+    : await confirmNewModelConnection(vendor, model, apiKey);
   const effectiveVendorKey = vendor.key;
   const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, model.modelKey, modeId, catalog);
   const idempotencyKey = mapping?.create.idempotency
@@ -354,11 +385,11 @@ async function dispatchTask(
     { ...sendRoute, checkedVideoMode: prepared.checkedVideoMode, paramMap: mapping?.create?.paramMap });
   if (guardError) throw guardError;
   if (customCallScript)
-    return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, taskId, localizeTaskAsset, spendGate: admission.spendGate, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
+    return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, taskId, localizeTaskAsset, spendGate: admission.spendGate, beforeDispatch, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
   if (usesSynchronousAudioRunner(wantedKind, mapping)) {
     await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
     return runAudioTask({ vendor, model, apiKey, request, kind, taskId, projectId, nodeId, mapping,
-      beforeDispatch: () => catalogAfterWait(catalog, vendor.key) });
+      beforeDispatch: () => { catalogAfterWait(catalog, vendor.key); beforeDispatch(); } });
   }
   if (mapping) {
     assertFollowUpReferenceFreeBeforeSpend(mapping);
@@ -382,17 +413,18 @@ async function dispatchTask(
     if (cachedHit) return cachedHit as TaskResult;
     const antigravityPreflight = await prepareAntigravityCreateOperation({ vendorKey: effectiveVendorKey, modelKey: model.modelKey, taskKind: kind, operation: mapping.create, request });
     if (mapping.create.request_transform || antigravityPreflight) catalogAfterWait(catalog, vendor.key);
+    beforeDispatch();
     await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 缓存未命中 = 真要发给供应商：发之前核这一笔批没批过
     let createOperation = mapping.create;
     let executed;
     try {
-      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
+      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, beforeDispatch, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
     } catch (error) {
       const fallbackOp = chatImageFallbackOperation(error, createOperation, kind);
       if (!fallbackOp) throw error;
       catalogAfterWait(catalog, vendor.key);
       createOperation = fallbackOp;
-      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
+      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, beforeDispatch, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) }, catalog);
     }
     const normalized = await buildProfileTaskResult({
       response: executed.response,
@@ -445,7 +477,7 @@ async function dispatchTask(
     return normalized.result;
   }
 
-  if (wantedKind === "text") return executeTextTask({ admission, catalog, vendor, model, apiKey, kind, request, taskId, resendTurnedAway: options?.resendTurnedAway });
+  if (wantedKind === "text") return executeTextTask({ admission, catalog, vendor, model, apiKey, kind, request, taskId, beforeDispatch, resendTurnedAway: options?.resendTurnedAway });
 
   // Machine code, not only the wording: the canvas wraps pre-network failures as submission_not_sent and the card classifier reads that first.
   if (wantedKind === "video") throw new Error(tagNomiError("model-config", "Model is not configured: no declared video route for this mode. Provide a documented create/query/result declaration before generating."));
@@ -461,6 +493,7 @@ async function dispatchTask(
   await admission.spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
   // 核心键形状由 taskParamsGuard.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死；体在装配主人里按该模型声明过的参数白名单组装。
   await checkDispatchConnection(catalog, vendor.key);
+  beforeDispatch();
   const providerResponse = await sendNoMappingImageFallback({ vendor, model, apiKey, request });
   const remoteTaskId = extractTaskIdShared(providerResponse) || null;
   checkpointPaidResponse({ vendor, model, modeId: modeId || kind, source: "profile", remoteTaskId, taskId: remoteTaskId || taskId, rawAcceptance: providerResponse });

@@ -101,45 +101,55 @@ export function ComfyuiLocalCard({
   const [addrDraft, setAddrDraft] = React.useState(baseUrl || 'http://127.0.0.1:8188')
   const shownAddr = baseUrl || 'http://127.0.0.1:8188'
 
-  const probe = React.useCallback(async (): Promise<ComfyuiHealth> => {
-    if (!catalog?.probeComfyui) return { ok: false, error: t('onboardingProviders.comfyLocal.unsupportedProbe') }
+  const address = normalizeComfyuiAddressInput(baseUrl)
+  const probeRevision = React.useRef(0)
+  const resetProbe = React.useCallback(() => {
+    probeRevision.current += 1
+    setHealth(null)
+    setChecking(false)
+  }, [])
+
+  React.useLayoutEffect(() => {
+    resetProbe()
+    return () => { probeRevision.current += 1 }
+  }, [address, catalog, enabled, key, resetProbe])
+
+  const probe = React.useCallback(async (onCurrent?: (result: ComfyuiHealth) => void) => {
+    const revision = ++probeRevision.current
     setChecking(true)
+    let result: ComfyuiHealth
     try {
-      const r = await catalog.probeComfyui(normalizeComfyuiAddressInput(baseUrl))
-      setHealth(r)
-      return r
-    } catch (e) {
-      const r = { ok: false as const, error: e instanceof Error ? e.message : String(e) }
-      setHealth(r)
-      return r
-    } finally {
-      setChecking(false)
+      result = catalog?.probeComfyui
+        ? await catalog.probeComfyui(address)
+        : { ok: false, error: t('onboardingProviders.comfyLocal.unsupportedProbe') }
+    } catch (error) {
+      result = { ok: false, error: error instanceof Error ? error.message : String(error) }
     }
-  }, [catalog, baseUrl, t])
+    if (revision !== probeRevision.current) return
+    setChecking(false)
+    setHealth(result)
+    onCurrent?.(result)
+  }, [catalog, address, t])
 
   // 已启用则进卡时探一次，显示当前连接状态。
   React.useEffect(() => {
     if (enabled) void probe()
-    else setHealth(null)
-  }, [enabled, probe])
+  }, [enabled, key, probe])
 
   if (!catalog) return null
 
-  const handleEnable = async () => {
+  const handleEnable = () => {
     setFeedback(null)
-    setBusy(true)
-    try {
-      const r = await probe()
-      // Probe is advisory only. Keep the instance disabled until a workflow
-      // canonical run reaches promotion; this prevents save-then-enable.
-      catalog.upsertVendor({ key, enabled: false, baseUrlHint: normalizeComfyuiAddressInput(baseUrl) })
-      onChanged()
-      report('verification-required', r.ok ? t('onboardingProviders.comfyWorkflow.awaitingVerification', { name: instanceName || key }) : t('onboardingProviders.comfyLocal.enabledWithoutConnection'), false)
-    } catch (e) {
-      report('enable-failed', e instanceof Error ? e.message : t('onboardingProviders.comfyLocal.enableFailed'))
-    } finally {
-      setBusy(false)
-    }
+    void probe((result) => {
+      try {
+        // Probe is advisory. Workflow verification owns promotion.
+        catalog.upsertVendor({ key, enabled: false, baseUrlHint: address })
+        onChanged()
+        report('verification-required', result.ok ? t('onboardingProviders.comfyWorkflow.awaitingVerification', { name: instanceName || key }) : t('onboardingProviders.comfyLocal.enabledWithoutConnection'), false)
+      } catch (error) {
+        report('enable-failed', error instanceof Error ? error.message : t('onboardingProviders.comfyLocal.enableFailed'))
+      }
+    })
   }
 
   const handleDisable = () => {
@@ -147,7 +157,7 @@ export function ComfyuiLocalCard({
     setBusy(true)
     try {
       catalog.upsertVendor({ key, enabled: false })
-      setHealth(null)
+      resetProbe()
       onChanged()
     } catch (e) {
       report('disable-failed', e instanceof Error ? e.message : t('onboardingProviders.comfyLocal.disableFailed'))
@@ -162,6 +172,7 @@ export function ComfyuiLocalCard({
     if (!next) return
     try {
       catalog.upsertVendor({ key, baseUrlHint: next })
+      if (next !== address) resetProbe()
       setEditing(false)
       onChanged() // 父组件重查 → baseUrl 变 → useEffect 重探
     } catch (e) { report('address-failed', e instanceof Error ? e.message : String(e)) }
@@ -186,6 +197,7 @@ export function ComfyuiLocalCard({
     try {
       if (models.length > 0) catalog.deleteModels(models.map((m) => ({ vendorKey: m.vendorKey ?? key, modelKey: m.modelKey })))
       catalog.deleteVendor?.(key)
+      resetProbe()
       onChanged()
     } catch (e) {
       report('delete-failed', e instanceof Error ? e.message : String(e))

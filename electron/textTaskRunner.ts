@@ -8,6 +8,7 @@
 import crypto from "node:crypto";
 import { readCatalog, type CatalogView } from "./catalog/catalogStore";
 import { checkDispatchConnection } from "./catalog/executableModel";
+import { confirmNewModelConnection } from "./catalog/catalogConnectionRefresh";
 import { callModelOnce } from "./ai/modelCallBridge";
 import { modelCallTransport } from "./ai/modelCallFetch";
 import { readModelImage, ModelImageUnreadableError } from "./ai/modelImageInput";
@@ -82,12 +83,15 @@ export async function executeTextTask(input: {
   taskId: string;
   onDelta?: (delta: string) => void;
   abortSignal?: AbortSignal;
+  beforeDispatch?: () => void;
   /** 一批并着发的（拆片子）写 false：太忙就停在那一镜说原话，由他点重试（2026-10-11 定）。 */
   resendTurnedAway?: false;
 }): Promise<TaskResult> {
   const { extras } = input.request;
   const projectId = trim(extras?.projectId);
   const nodeId = trim(extras?.nodeId);
+  const beforeDispatch = input.beforeDispatch ?? await confirmNewModelConnection(input.vendor, input.model, input.apiKey);
+  beforeDispatch();
   await input.admission.spendGate({ nodeId, projectId,
     vendorKey: input.vendor.key, modelKey: input.model.modelKey, request: input.request });
   // image_to_prompt 走**多图**：视频拆解一次喂一镜的 3 帧（单帧会漏掉「出现又消失」的字幕/角标，
@@ -110,10 +114,11 @@ export async function executeTextTask(input: {
 
   if (input.vendor.key === ANTIGRAVITY_VENDOR_KEY) {
     if (input.catalog) await checkDispatchConnection(input.catalog, input.vendor.key);
+    beforeDispatch();
     traceVendorRequested(projectId, { runId: input.taskId, nodeId, recipe });
     try {
       const result = await runAntigravityTask({ prompt: input.request.prompt, model: input.model.modelKey,
-        imageUrls, signal, onDelta: input.onDelta });
+        imageUrls, signal, onDelta: input.onDelta, beforeDispatch });
       traceVendorCompleted(projectId, { runId: input.taskId, nodeId, status: "succeeded", assetCount: 0 });
       return { ...succeeded(result.text, "stop"), raw: { choices: [{ message: { role: "assistant", content: result.text } }], usage: result.usage } };
     } catch (error) {
@@ -133,6 +138,7 @@ export async function executeTextTask(input: {
   let traced = false;
   const sendOnce = async (): Promise<TaskResult> => {
     if (input.catalog) await checkDispatchConnection(input.catalog, input.vendor.key);
+    beforeDispatch();
     if (!traced) {
       traced = true;
       traceVendorRequested(projectId, { runId: input.taskId, nodeId, recipe });
@@ -190,9 +196,11 @@ export async function runTextTaskStream(
   if (wantedKind !== "text") throw new Error(`runTextTaskStream 只处理文本任务，收到 kind=${kind}`);
   const catalog = await readCatalog("shared", "start");
   const selected = findExecutableModelForTask(vendorKey, firstString(request.extras?.modelKey, request.extras?.modelAlias), wantedKind, catalog);
-  const { claimAppTask } = await import("./productionRun/appOrder");
+  const beforeDispatch = await confirmNewModelConnection(selected.vendor, selected.model, selected.apiKey);
+  const { claimAppTask } = await import("./productionRun/appOrder.js");
   const { abortSignal } = opts;
   if (abortSignal?.aborted) throw abortError();
+  beforeDispatch();
   const task = claimAppTask(streamId, { vendor: selected.vendor.key, model: selected.model.modelKey, kind,
     prompt: request.prompt, params: request.extras ?? {}, source: { kind: "text" } });
   let failure: unknown;
@@ -201,7 +209,7 @@ export async function runTextTaskStream(
       assertApprovedPayload(order, admission);
       try {
         return await executeTextTask({ admission, catalog, vendor: selected.vendor, model: selected.model, apiKey: selected.apiKey, kind,
-          request: order.request as TaskRequest, taskId: `task-${crypto.randomUUID()}`, ...opts });
+          request: order.request as TaskRequest, taskId: `task-${crypto.randomUUID()}`, ...opts, beforeDispatch });
       } catch (error) {
         failure = error;
         throw error;

@@ -8,10 +8,10 @@
  * （接入 MCP 顺带开生图、撤销顺带关），而且抽屉每次刷新都会把它掰回 MCP 接入状态——用户自己关掉
  * 也会被冲回去。拆成本卡后：两个方向各开各的，用户的开关是用户的。
  *
- * 接入 = 把种子 vendor（默认 enabled:false）翻成 true。生成门槛本就「authType:'none' + enabled」不要 key。
- * 不探测 codex 是否已装/已登录（无该 IPC）：如实在卡里写明前提，别假装知道（D4 诚实交付）。
+ * 开关保留用户意愿。能否选择取目录的当前状态，与设置首页、生成菜单共用主进程的结论。
  */
 import React, { type JSX } from 'react'
+import type { ConnectionStatusPresentation } from '../../../electron/shared/modelStatusPresentation'
 import { MODEL_ACCESS_ENTRY } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
 import { IconCircleCheck } from '@tabler/icons-react'
@@ -26,13 +26,14 @@ import { CODEX_LOCAL_VENDOR_KEY } from './codexLocalProvider'
 type CodexLocalImageCardProps = {
   /** vendor.enabled（父组件从 listVendors 下传，单一来源）。 */
   enabled: boolean
+  modelStatus: ConnectionStatusPresentation
   /** 开/关后冒泡，父组件重查 + 重新分桶。 */
   onChanged: () => void
   onOpenDetails?: () => void
   detailMode?: boolean
 }
 
-export function CodexLocalImageCard({ enabled, onChanged, onOpenDetails, detailMode = false }: CodexLocalImageCardProps): JSX.Element | null {
+export function CodexLocalImageCard({ enabled, modelStatus, onChanged, onOpenDetails, detailMode = false }: CodexLocalImageCardProps): JSX.Element | null {
   const { t } = useTranslation()
   const catalog = getDesktopBridge()?.modelCatalog
   const [busy, setBusy] = React.useState(false)
@@ -68,13 +69,13 @@ export function CodexLocalImageCard({ enabled, onChanged, onOpenDetails, detailM
       glyphTone="logo"
       name={t('onboardingProviders.codexImage.name')}
       subtitle={t('onboardingProviders.codexImage.subtitle')}
-      status={enabled ? 'ok' : 'todo'}
-      statusLabel={t(enabled ? 'onboardingProviders.codexImage.status.on' : 'onboardingProviders.codexImage.status.off')}
+      modelStatus={enabled ? modelStatus : undefined}
+      statusLabel={t('onboardingProviders.codexImage.status.off')}
       defaultExpanded={false}
       onOpenDetails={onOpenDetails}
       detailMode={detailMode}
     >
-      {enabled ? (
+      {enabled && modelStatus.state === 'ready' ? (
         <div className="flex items-start gap-2 rounded-nomi-sm bg-nomi-accent-soft px-3 py-2.5">
           <IconCircleCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 mt-0.5 text-nomi-accent" />
           <div className="min-w-0">

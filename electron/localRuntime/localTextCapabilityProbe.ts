@@ -88,6 +88,7 @@ export async function probeLocalTextCapability(
   try {
     const res = await fetchImpl(`${baseUrl}/chat/completions`, {
       method: "POST",
+      redirect: "error",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),

@@ -8,7 +8,7 @@
  * （非任意即梦会员，光充积分不行）——非会员明示，不让用户点了干等（D4 effect-first / 诚实交付）。
  */
 import React, { type JSX } from 'react'
-import { dreaminaConnectionUsable, MODEL_ACCESS_ENTRY, type DreaminaStatus } from '../../../electron/shared/contracts/modelAccessCapabilities'
+import { dreaminaConnectionUsable, MODEL_ACCESS_ENTRY, type CatalogConnectionStatus, type DreaminaStatus as DreaminaRuntimeStatus } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
 import { IconExternalLink, IconCircleCheck, IconQrcode, IconDownload, IconCopy, IconCheck } from '@tabler/icons-react'
 import { VENDOR_LOGOS } from '../../assets/vendor-logos'
@@ -17,7 +17,7 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import { FoldableModelCard } from './FoldableModelCard'
 
-export type { DreaminaStatus }
+export type DreaminaStatus = DreaminaRuntimeStatus & { connectionStatus?: CatalogConnectionStatus }
 type DeviceFlow = { verificationUri: string; userCode: string; deviceCode: string; expiresAt: string }
 
 type DreaminaMemberCardProps = {
@@ -112,17 +112,23 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
     })
   }
 
-  const unverified = status.loggedIn === null
-  const cardStatus = dreaminaConnectionUsable(status) ? 'ok' : 'todo'
-  const statusLabel = unverified
-    ? t('onboardingProviders.dreamina.status.unverified')
-    : !status.installed
-      ? t('onboardingProviders.dreamina.status.notInstalled')
-      : !status.loggedIn
-        ? t('onboardingProviders.dreamina.status.loginRequired')
-        : status.notMaestroVip
-          ? t('onboardingProviders.dreamina.status.notPremium')
-          : t('onboardingProviders.dreamina.status.loggedIn')
+  const checking = status.connectionStatus === 'checking'
+  const unverified = status.connectionStatus === 'unknown' || (!status.connectionStatus && status.loggedIn === null)
+  const connected = status.connectionStatus === 'ready' || (!status.connectionStatus && dreaminaConnectionUsable(status) === true)
+  const nonMember = status.loggedIn === true && status.notMaestroVip
+  const loggedIn = connected || nonMember
+  const cardStatus = connected ? 'ok' : 'todo'
+  const statusLabel = checking
+    ? t('common.checking')
+    : unverified
+      ? t('onboardingProviders.dreamina.status.unverified')
+      : connected
+        ? t('onboardingProviders.dreamina.status.loggedIn')
+        : !status.installed
+          ? t('onboardingProviders.dreamina.status.notInstalled')
+          : nonMember
+            ? t('onboardingProviders.dreamina.status.notPremium')
+            : t('onboardingProviders.dreamina.status.loginRequired')
 
   return (
     <FoldableModelCard
@@ -137,11 +143,11 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
       onOpenDetails={onOpenDetails}
       detailMode={detailMode}
     >
-      {unverified && !flow ? (
-        <DesignButton type="button" size="sm" variant="subtle" onClick={onChanged} className="w-full">
+      {(checking || unverified) && !flow ? (
+        <DesignButton type="button" size="sm" variant="subtle" onClick={onChanged} disabled={checking} className="w-full">
           {t('common.retry')}
         </DesignButton>
-      ) : !status.installed ? (
+      ) : !status.installed && !connected ? (
         <>
           <div className="text-caption text-nomi-ink-60 leading-4">
             {t('onboardingProviders.dreamina.installDescription')}
@@ -207,7 +213,7 @@ export function DreaminaMemberCard({ status, onChanged, onOpenDetails, detailMod
             {t('onboardingProviders.dreamina.cancel')}
           </DesignButton>
         </>
-      ) : status.loggedIn ? (
+      ) : loggedIn ? (
         /* 已登录。注意：user_credit 成功 ≠ 能生成（「not maestro vip」只在生成时才报），故这里**不承诺**
            能出片，始终诚实标门槛——避免给非会员账号误报「可以出片」（D4）。 */
         <>

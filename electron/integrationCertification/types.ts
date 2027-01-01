@@ -183,6 +183,6 @@ export type PromotionJournalState = {
  */
 export type ComfyCertificationRuntime = {
   /** Canonical native ComfyUI candidate runner. Supplied by both GUI and stdio. */
-  runTask: RunTaskFn;
+  runTask: (...args: Parameters<typeof import("../runtime").runTask>) => ReturnType<RunTaskFn>;
   fetchTaskResult: FetchTaskResultFn;
 };

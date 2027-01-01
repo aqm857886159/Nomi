@@ -215,7 +215,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     otherVendorGroups,
     comfyuiInstances,
     comfyuiConnected,
-    codexImageEnabled,
+    codexImageEnabled, codexImageStatus,
     antigravityEnabled,
     connectionTitle,
     homeConnections,
@@ -315,8 +315,8 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
       )
     }
     if (vendorKey === DREAMINA_CONNECTION_KEY) return <DreaminaMemberCard status={dreaminaStatus} onChanged={refresh} detailMode />
-    if (vendorKey === CODEX_LOCAL_VENDOR_KEY) return <CodexLocalImageCard enabled={codexImageEnabled} onChanged={refresh} detailMode />
-    if (vendorKey === LOCAL_TEXT_VENDOR_KEY) return <LocalModelCard enabled={vendorMeta.get(LOCAL_TEXT_VENDOR_KEY)?.enabled ?? false} models={models.filter((m) => m.vendorKey === LOCAL_TEXT_VENDOR_KEY)} onChanged={refresh} detailMode />
+    if (vendorKey === CODEX_LOCAL_VENDOR_KEY) return <CodexLocalImageCard enabled={codexImageEnabled} modelStatus={codexImageStatus} onChanged={refresh} detailMode />
+    if (vendorKey === LOCAL_TEXT_VENDOR_KEY) return <LocalModelCard connectionStatus={vendorMeta.get(LOCAL_TEXT_VENDOR_KEY)?.connectionStatus} baseUrl={vendorMeta.get(LOCAL_TEXT_VENDOR_KEY)?.baseUrl ?? ''} enabled={vendorMeta.get(LOCAL_TEXT_VENDOR_KEY)?.enabled ?? false} models={models.filter((m) => m.vendorKey === LOCAL_TEXT_VENDOR_KEY)} onChanged={refresh} detailMode />
     if (vendorKey === ANTIGRAVITY_VENDOR_KEY) {
       return (
         <AntigravityConnectionCard

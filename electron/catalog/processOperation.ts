@@ -13,7 +13,7 @@ import { localizedAssetTypeOf, type LocalizedAssetType } from "../assets/localiz
 import { runDreaminaCli, resolveDreaminaBin } from "./dreaminaCli";
 import { logWarn } from "../logging/logger";
 import { normalizeDreaminaOutput, buildMultiframeArgs, splitTransitionLines, describeDreaminaFailure, isLoginExpired, isNotMaestroVip } from "./dreaminaCodec";
-import { dreaminaStatus, invalidateDreaminaConnection, isDreaminaConnected } from "./dreaminaLoginIpc";
+import { getDreaminaConnectionGeneration, invalidateDreaminaConnection } from "./dreaminaLoginIpc";
 import { renderTemplateValue } from "../ai/requestPipeline";
 import { contentTypeFromPath } from "../assets/assetPaths";
 import { materializeInputFiles } from "./dreaminaInputFiles";
@@ -94,12 +94,9 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
 
   const bin = resolveDreaminaBin();
   if (!bin) {
-    invalidateDreaminaConnection();
+    invalidateDreaminaConnection(getDreaminaConnectionGeneration(), false);
     throw new Error("未找到即梦 CLI（dreamina）。请在「模型设置 · 即梦会员」卡里一键安装，或终端运行 curl -fsSL https://jimeng.jianying.com/cli | bash。");
   }
-
-  // 外部助手可能从未激活过窗口。只为新任务补查一次，仍未知就由 CLI 自己答复。
-  if (input.stage === "create" && isDreaminaConnected() === undefined) await dreaminaStatus();
 
   // 输入文件吞入：把槽给的资产 URL 物化成本地路径写回 params[expose]（spawn 后清理 temp）。
   const tempInputs: string[] = [];
@@ -146,6 +143,7 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
     // 只有取结果（query_result，不花钱）才允许 CLI 超时后自动再跑一次；提交类子命令跑起来之后超时，任务可能已经交给即梦、
     // 积分可能已经扣了，再跑一次就是第二笔——交回提交出口按「结果未知」处理（outboundDispatchEvidence 的子进程账）。
     beforeDispatch?.();
+    const generation = getDreaminaConnectionGeneration();
     const ran = await runDreaminaCli(args, { timeoutMs: input.timeoutMs ?? 300_000, bin, retries: args[0] === "query_result" ? 1 : 0 });
     const normalized = normalizeDreaminaOutput(ran.stdout, ran.stderr);
 
@@ -161,7 +159,7 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
     );
     if (!hasAnySignal) {
       const diagnostic = [ran.stdout, ran.stderr].join("\n");
-      if (isLoginExpired(diagnostic) || isNotMaestroVip(diagnostic)) invalidateDreaminaConnection();
+      if (isLoginExpired(diagnostic) || isNotMaestroVip(diagnostic)) invalidateDreaminaConnection(generation);
       throw new Error(describeDreaminaFailure(ran.code, ran.stdout, ran.stderr));
     }
 

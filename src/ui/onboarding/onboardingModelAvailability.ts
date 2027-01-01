@@ -1,3 +1,4 @@
+import { readCatalogConnectionStatus } from '../../../electron/shared/modelStatusPresentation'
 import React from 'react'
 import {
   builtinVendorKeyOfKey,
@@ -11,7 +12,6 @@ import { getDesktopBridge } from '../../desktop/bridge'
 import { trackOnboardingPromptShownOnce } from '../../workbench/onboarding/onboardingState'
 import type { DreaminaStatus } from './DreaminaMemberCard'
 import { projectModelSettingsCatalog } from './modelSettingsCatalogProjection'
-import { DREAMINA_CONNECTION_KEY } from './onboardingDrawerConstants'
 import { projectOnboardingConnections } from './onboardingDrawerConnections'
 import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
 
@@ -87,6 +87,7 @@ function buildVendorMetaMap(
     metaMap.set(key, {
       name: String(vendor.name || key),
       hasApiKey: Boolean(vendor.hasApiKey),
+      connectionStatus: readCatalogConnectionStatus(vendor.connectionStatus),
       credentialMaterialSaved: vendor.credentialMaterialSaved === true,
       baseUrl: String(vendor.baseUrlHint || ''),
       enabled: vendor.enabled !== false,
@@ -132,7 +133,6 @@ export function deriveOnboardingConnectionAvailability({
     // 离线本地转写 sidecar（whisper.cpp，baseUrl=local://speech）在全新装机即默认 enabled:true + authType:none，
     // 它只是音频转写辅助而非用户已接入的生成/对话模型连接，不能把全新用户误判为老用户。
     if (isVendorOfBuiltin(vendorIdentities, conn.vendorKey, 'local-speech')) return false
-    if (conn.vendorKey === DREAMINA_CONNECTION_KEY) return true
     if (conn.keyMissing) return false
     return conn.models.some((model) => model.availability?.usable === true)
   }

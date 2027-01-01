@@ -100,6 +100,24 @@ describe("dreamina 子进程强制直连（buildDreaminaEnv）", () => {
 });
 
 describe("runDreaminaCli", () => {
+  it("waits for the cancelled login process to close before returning and never retries it", async () => {
+    const controller = new AbortController();
+    const child = makeErrorChild(Object.assign(new Error("aborted"), { name: "AbortError" }));
+    mockSpawn.mockReturnValueOnce(child as never);
+    const finished = vi.fn();
+    const operation = runDreaminaCli(["login", "checklogin"], { bin: "dreamina", signal: controller.signal });
+    void operation.then(finished, finished);
+    expect(mockSpawn).toHaveBeenCalledWith("dreamina", ["login", "checklogin"], expect.objectContaining({
+      signal: controller.signal, killSignal: "SIGKILL",
+    }));
+    controller.abort();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(finished).not.toHaveBeenCalled();
+    child.emit("close", null);
+    await expect(operation).rejects.toHaveProperty("name", "AbortError");
+    expect(mockSpawn).toHaveBeenCalledTimes(1);
+  });
+
   it("retries with doubling delays and returns the final timeout result", async () => {
     vi.useFakeTimers();
     mockSpawn

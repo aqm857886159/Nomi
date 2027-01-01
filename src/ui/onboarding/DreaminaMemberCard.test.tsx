@@ -11,14 +11,26 @@ afterEach(async () => {
   await i18n.changeLanguage(initialLocale)
 })
 
-function renderCard(loggedIn: DreaminaStatus['loggedIn'], installed = true) {
-  const status = { installed, loggedIn, notMaestroVip: false, totalCredit: null, vipLevel: '' }
+function renderCard(loggedIn: DreaminaStatus['loggedIn'], installed = true, connectionStatus?: DreaminaStatus['connectionStatus']) {
+  const status = { installed, loggedIn, notMaestroVip: false, totalCredit: null, vipLevel: '', connectionStatus }
   return renderToStaticMarkup(
     <MantineProvider><DreaminaMemberCard status={status} detailMode onChanged={vi.fn()} /></MantineProvider>,
   )
 }
 
 describe('DreaminaMemberCard', () => {
+  it('uses the catalog outcome over an immediate positive account probe', async () => {
+    vi.stubGlobal('window', { nomiDesktop: { dreamina: {} } })
+    await i18n.changeLanguage('en')
+    const checking = renderCard(true, true, 'checking')
+    expect(checking).toContain(i18n.t('common.checking'))
+    const unknown = renderCard(true, true, 'unknown')
+    expect(unknown).toContain(i18n.t('onboardingProviders.dreamina.status.unverified'))
+    const disconnected = renderCard(true, true, 'unreachable')
+    expect(disconnected).toContain(i18n.t('onboardingProviders.dreamina.status.loginRequired'))
+    expect(disconnected).not.toContain(i18n.t('onboardingProviders.dreamina.loggedInTitle'))
+  })
+
   it.each(['zh-CN', 'en'])('%s · 状态未知只能重试，已确认的状态各自提供正确入口', async (locale) => {
     vi.stubGlobal('window', { nomiDesktop: { dreamina: {} } })
     await i18n.changeLanguage(locale)

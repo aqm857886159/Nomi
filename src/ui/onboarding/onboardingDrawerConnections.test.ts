@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ChipModel } from './ModelChipGroups'
 import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
 import { classifyConnection, projectOnboardingConnections } from './onboardingDrawerConnections'
+import { connectionHomeStatus } from './modelSettingsHomeState'
 
 function project(enabled: boolean, ids = ['auto']) {
   const vendorMeta = new Map<string, OnboardingVendorMeta>([['antigravity-cli', {
     name: 'Antigravity CLI', hasApiKey: false, baseUrl: '', enabled, authType: 'none', customCallOnly: false,
   }]])
-  const model: ChipModel = { vendorKey: 'antigravity-cli', modelKey: 'auto', labelZh: 'Auto', kind: 'text', enabled: true }
+  const model: ChipModel = { vendorKey: 'antigravity-cli', modelKey: 'auto', labelZh: 'Auto', kind: 'text', enabled: true, availability: { usable: true } }
   const openPage = vi.fn()
   return { openPage, ...projectOnboardingConnections({
     models: ids.map((modelKey) => ({ ...model, modelKey })), vendorMeta, dreaminaStatus: null, openPage,
@@ -26,6 +27,54 @@ describe('model settings connection projection', () => {
     expect(result.homeConnections.map(item => item.vendorKey)).not.toContain(key)
     expect(result.availableHomeConnections.map(item => item.vendorKey)).toContain(key)
     expect(result.moreBuiltinPlatforms.find(item => item.vendorKey === key)?.connected).toBe(false)
+  })
+
+  it('uses catalog availability for local connections, each ComfyUI instance, Dreamina, and saved TTS credentials', () => {
+    const local = ['comfyui-local', 'comfyui-local-2', 'codex-local', 'local-text', 'antigravity-cli', 'dreamina', 'local-speech']
+    const vendorMeta = new Map<string, OnboardingVendorMeta>([...local, 'volcengine-speech'].map(key => [
+      key, {
+        name: key, enabled: true, baseUrl: 'http://127.0.0.1:1', customCallOnly: false, builtinPreset: true, hasApiKey: key === 'volcengine-speech',
+        authType: local.includes(key) ? 'none' : 'bearer',
+      },
+    ]))
+    const models: ChipModel[] = [...vendorMeta.keys()].map(vendorKey => ({
+      vendorKey, modelKey: 'ordinary-model', labelZh: 'Sample', kind: 'text', enabled: true,
+      availability: vendorKey === 'local-speech' || vendorKey === 'comfyui-local-2'
+        ? { usable: true }
+        : { usable: false, reason: vendorKey === 'volcengine-speech' ? 'credential_missing' : 'connection_required' },
+    }))
+    const result = projectOnboardingConnections({
+      models, vendorMeta, openPage: vi.fn(),
+      dreaminaStatus: { installed: true, loggedIn: true, totalCredit: null, vipLevel: '', notMaestroVip: false },
+      localNames: { dreamina: 'Dreamina', codex: 'Codex', antigravity: 'Antigravity' },
+    })
+    expect(result.homeConnections.map(row => row.vendorKey)).toEqual(['local-speech', 'comfyui-local-2'])
+    for (const key of ['comfyui-local', 'codex-local', 'local-text', 'antigravity-cli', 'dreamina-member']) {
+      const row = result.groups.local.find(item => item.vendorKey === key)!
+      expect(row).toBeDefined()
+      expect(connectionHomeStatus(row).state, key).toBe('notConnected')
+    }
+    expect(result.localOptions.map(row => row.vendorKey)).toContain('local-speech')
+    expect(result.moreBuiltinPlatforms.find(row => row.vendorKey === 'dreamina-member')?.connected).toBe(false)
+    expect(result.moreBuiltinPlatforms.find(row => row.vendorKey === 'volcengine-speech')?.connected).toBe(false)
+  })
+
+  it.each([
+    ['ready', 'empty'],
+    ['checking', 'checking'],
+    ['unreachable', 'notConnected'],
+    ['unknown', 'unconfirmed'],
+  ] as const)('keeps a configured local connection without models visible when its evidence is %s', (connectionStatus, display) => {
+    const result = projectOnboardingConnections({
+      models: [], dreaminaStatus: null, openPage: vi.fn(),
+      localNames: { dreamina: 'Dreamina', codex: 'Codex', antigravity: 'Antigravity' },
+      vendorMeta: new Map([['local-text', {
+        enabled: true, hasApiKey: false, authType: 'none', baseUrl: 'http://127.0.0.1:1',
+        name: 'Local', customCallOnly: false, connectionStatus,
+      }]]),
+    })
+    expect(result.groups.local).toHaveLength(1)
+    expect(connectionHomeStatus(result.groups.local[0]).state).toBe(display)
   })
 
   it('classifies local kinds before preset metadata and keeps AI candidates separate from their roots', () => {

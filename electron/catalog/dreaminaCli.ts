@@ -80,7 +80,7 @@ export function isDreaminaInstalled(): boolean {
 }
 
 export type DreaminaRunResult = { code: number; stdout: string; stderr: string };
-type DreaminaRunOptions = { timeoutMs?: number; bin?: string; retries?: number; retryDelayMs?: number };
+type DreaminaRunOptions = { timeoutMs?: number; bin?: string; retries?: number; retryDelayMs?: number; signal?: AbortSignal };
 
 function hasNetworkTimeoutSignal(text: string): boolean {
   return /context deadline exceeded|etimedout|eai_again|econnreset|und_err_headers_timeout|und_err_connect_timeout|headers timeout|connect timeout|timeout exceeded|fetch failed|request timeout|network timeout|i\/o timeout|执行超时/i.test(String(text || ""));
@@ -113,7 +113,8 @@ export async function runDreaminaCli(args: string[], opts: DreaminaRunOptions = 
   const runOnce = (attemptIndex: number): Promise<DreaminaRunResult> =>
     new Promise<DreaminaRunResult>((resolve, reject) => {
       const timeoutMs = baseTimeoutMs + attemptIndex * 30_000;
-      const child = spawn(bin, args, { windowsHide: true, env: buildDreaminaEnv() });
+      opts.signal?.throwIfAborted();
+      const child = spawn(bin, args, { windowsHide: true, env: buildDreaminaEnv(), signal: opts.signal, killSignal: "SIGKILL" });
       let stdout = "";
       let stderr = "";
       let settled = false;
@@ -127,6 +128,8 @@ export async function runDreaminaCli(args: string[], opts: DreaminaRunOptions = 
       child.stderr?.on("data", (chunk) => { stderr += String(chunk); });
       child.on("error", (err) => {
         if (settled) return;
+        // Wait for close after abort so a subsequent logout cannot race the old login process.
+        if (opts.signal?.aborted && err.name === "AbortError") return;
         settled = true;
         clearTimeout(timer);
         reject(err);
@@ -135,6 +138,7 @@ export async function runDreaminaCli(args: string[], opts: DreaminaRunOptions = 
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (opts.signal?.aborted) { reject(opts.signal.reason); return; }
         resolve({ code: code ?? -1, stdout, stderr });
       });
     });
@@ -148,6 +152,7 @@ export async function runDreaminaCli(args: string[], opts: DreaminaRunOptions = 
   }, {
     retries: maxRetries,
     initialDelayMs: retryDelayMs,
+    signal: opts.signal,
     shouldRetry: (error) => error === retryTimeoutResult || isRetryableNetworkError(error),
   });
 }

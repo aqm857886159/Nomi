@@ -17,6 +17,12 @@ vi.mock("electron", async () => {
   return electronStub(rootDir);
 });
 vi.mock("../catalog/dreaminaCli", async () => (await import("./parityElectronMock")).dreaminaCliStub());
+const codexLoginStatus = vi.hoisted(() => vi.fn<() => Promise<CodexLoginStatus>>());
+vi.mock("../catalog/codexCliProbe", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../catalog/codexCliProbe")>()),
+  probeCodexLoginStatus: codexLoginStatus,
+  resolveCodexBin: async () => undefined,
+}));
 vi.mock("../capabilityCore/rendererBridge", () => ({
   requestRendererDecision: async () => ({ confirmed: true }),
   requestRenderer: async (operation: string) => { throw new Error(`no renderer bridge: ${operation}`); },
@@ -53,8 +59,11 @@ vi.mock("../../src/design/tooltip", () => {
 import { buildWorld } from "../../tests/world";
 import { readLaneAvailableModels } from "../agentLane/laneDesktopAvailableModels";
 import { BUILTIN_VENDOR_SEEDS } from "../catalog/builtinVendorSeeds";
-import { listModelCatalogModels, listModelCatalogVendors } from "../catalog/catalogStore";
+import { refreshCatalogConnection } from "../catalog/catalogConnectionRefresh";
+import { listModelCatalogModels, listModelCatalogVendors, readCatalog } from "../catalog/catalogStore";
+import type { CodexLoginStatus } from "../catalog/codexCliProbe";
 import { dreaminaStatus } from "../catalog/dreaminaLoginIpc";
+import { syncExternalConnections } from "../catalog/externalConnectionEvidence";
 import { makeApiKeyRecordFromPlain } from "../catalog/secrets";
 import { notifyModelOptionsRefresh, peekCatalogModelOptions, preloadModelOptions } from "../../src/config/modelCatalogCache";
 import { createReactTestRenderer } from "../../src/workbench/ai/v4/testReactRenderer";
@@ -70,7 +79,6 @@ import { materializeShots, type MaterializeShotInput } from "../../src/workbench
 import { materializeShotRow, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { driveEngineA, installFetchCapture } from "./generationParityTestUtils";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
-import { readCatalog } from "../catalog/catalogStore";
 import { EVERY_VARIANT, resolveArchetypeVariant } from "../shared/modelArchetypes";
 import type { ModelOption } from "../../src/config/models";
 import { composerHeadlineSummary } from "../../src/workbench/generationCanvas/nodes/composerHeadlineSummary";
@@ -114,6 +122,14 @@ const world = buildWorld({
 });
 const leaveWorld = world.activate();
 await dreaminaStatus();
+const { vendors } = readCatalog("shared");
+const codexVendor = vendors.find((vendor) => vendor.key === "codex-local")!;
+syncExternalConnections(vendors);
+codexLoginStatus.mockResolvedValueOnce({ status: "not-logged-in" }).mockResolvedValue({ status: "chatgpt" });
+const codexAvailability = () => listModelCatalogModels().find((model) => model.vendorKey === "codex-local" && model.modelKey === "codex-imagegen")?.availability;
+await refreshCatalogConnection(codexVendor);
+const codexBeforeLogin = codexAvailability();
+await refreshCatalogConnection(codexVendor);
 catalogRows.models = listModelCatalogModels();
 catalogRows.vendors = listModelCatalogVendors();
 
@@ -207,6 +223,13 @@ describe("落卡一次写全：画布露面不再改记下的东西", () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
   });
   afterEach(() => { vi.unstubAllGlobals(); session.dispose(); });
+
+  it("CLI 连接夹具让 Codex 与即梦都进入可用模型目录", () => {
+    const models = listModelCatalogModels();
+    expect(models.some((model) => model.vendorKey === "dreamina" && model.availability.usable)).toBe(true);
+    expect(codexBeforeLogin).toMatchObject({ usable: false });
+    expect(codexAvailability()).toMatchObject({ usable: true });
+  });
 
   it.each(rows)("$vendorKey · $modelKey", async (row) => {
     const { nodeId: shotNodeId } = await land(row);

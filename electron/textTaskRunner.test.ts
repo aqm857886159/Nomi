@@ -15,6 +15,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./ai/modelCallBridge", () => ({ callModelOnce: mocks.callModelOnce }));
 vi.mock("./ai/modelImageInput", async (importOriginal) => ({
   ...await importOriginal<typeof import("./ai/modelImageInput")>(), readModelImage: mocks.readModelImage }));
+vi.mock("./comfyuiProbe", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./comfyuiProbe")>(),
+  probeComfyuiConnection: async () => ({ status: "ready" }),
+}));
 vi.mock("./runtime", () => ({
   billingKindForTaskKind: () => "text",
   findExecutableModelForTask: mocks.findExecutableModelForTask,
@@ -22,11 +26,13 @@ vi.mock("./runtime", () => ({
 
 import type { TaskAdmission } from "./productionRun/runApprovedAdmission";
 import { oneAdmission } from "./tasks/approvedRunTestUtils";
+import { readCatalog } from "./catalog/catalogStore";
 import { executeTextTask, runTextTaskStream } from "./textTaskRunner";
 import * as vendorCallTrace from "./events/vendorCallTrace";
 import { setEventLogProjectDirResolverForTests, streamProjectEvents } from "./events/eventLogRepository";
 import { summarizeModelUsage } from "./ai/onboarding/modelSettingsUsage";
 import { makeTempDir } from "../scripts/_test-temp.mjs";
+import { buildWorld } from "../tests/world";
 
 // 流式那条会记账：账落在这一轮的临时目录里。
 const settingsDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-text-runner-"));
@@ -48,6 +54,17 @@ function modelSelection(vendorKey: string, modelKey: string) {
     apiKey: "test-key",
   };
 }
+
+let closeComfyWorld: (() => void) | undefined;
+function connectedComfySelection() {
+  const selected = modelSelection("comfyui-local", "workflow-model");
+  const world = buildWorld({ catalog: { vendors: [{ key: selected.vendor.key, name: "ComfyUI",
+    enabled: true, authType: "none", baseUrlHint: "http://127.0.0.1:8188" }] } });
+  const leave = world.activate();
+  closeComfyWorld = () => { leave(); world.cleanup(); };
+  return { ...selected, vendor: readCatalog().vendors.find((vendor) => vendor.key === selected.vendor.key)! };
+}
+afterEach(() => { closeComfyWorld?.(); closeComfyWorld = undefined; });
 
 function imagePromptRequest(modelKey: string): TaskRequest {
   return {
@@ -84,6 +101,21 @@ describe("text image selection identity", () => {
     expect(imageParts(mocks.callModelOnce.mock.calls[0]?.[0])).toBe(1);
   });
 
+  it("applies the submission guard again after reading local reference bytes", async () => {
+    let connected = true;
+    const beforeDispatch = () => { if (!connected) throw new Error("connection changed"); };
+    mocks.readModelImage.mockImplementationOnce(async () => {
+      connected = false;
+      return { bytes: Buffer.from("png"), mimeType: "image/png" };
+    });
+    const selected = modelSelection("openai-compatible", "vision-model");
+    await expect(executeTextTask({ admission: oneAdmission(), ...selected, beforeDispatch,
+      kind: "image_to_prompt", request: imagePromptRequest("vision-model"), taskId: "revoked" }))
+      .rejects.toThrow("connection changed");
+    expect(mocks.readModelImage).toHaveBeenCalledOnce();
+    expect(mocks.callModelOnce).not.toHaveBeenCalled();
+  });
+
   it("stream execution ignores a stale Comfy contract for the selected non-Comfy model", async () => {
     const selected = modelSelection("openai-compatible", "vision-model");
     mocks.findExecutableModelForTask.mockReturnValue(selected);
@@ -94,7 +126,7 @@ describe("text image selection identity", () => {
   });
 
   it("direct execution keeps a selected Comfy pending slot empty instead of using a generic fallback", async () => {
-    const selected = modelSelection("comfyui-local", "workflow-model");
+    const selected = connectedComfySelection();
     await executeTextTask({ admission: oneAdmission(), ...selected, kind: "image_to_prompt", request: imagePromptRequest("workflow-model"), taskId: "direct" });
 
     // Comfy 待填槽（null）→ 契约要求留空，不落通用兜底图。多图入口下应连 imageUrls 都不带。
@@ -103,7 +135,7 @@ describe("text image selection identity", () => {
   });
 
   it("stream execution keeps a selected Comfy pending slot empty instead of using a generic fallback", async () => {
-    const selected = modelSelection("comfyui-local", "workflow-model");
+    const selected = connectedComfySelection();
     mocks.findExecutableModelForTask.mockReturnValue(selected);
     await runTextTaskStream(`text-image-${++streams}`, { vendor: selected.vendor.key, request: imagePromptRequest("workflow-model") });
 

@@ -27,10 +27,10 @@ afterEach(() => { fs.rmSync(fixture.root, {recursive: true, force: true}); vi.mo
 describe("verification is diagnostic", () => {
  it("publishes an existing request format despite failed revision diagnostics", () => {
   expect(derivePublishedExecution(model, {mappings: [mapping]})).toEqual({published: true, publishedModes: ["text_to_image"]});
-  expect(deriveModelAvailability({model, vendor: {enabled: true}, credentialStatus: () => "ok", evidence: {mappings: [mapping]}})).toEqual({usable: true});
+  expect(deriveModelAvailability({ connectionReady: true, model, vendor: {enabled: true}, credentialStatus: () => "ok", evidence: {mappings: [mapping]}})).toEqual({usable: true});
  });
  it("still refuses a video model without any executable request format", () => {
-  expect(deriveModelAvailability({model: {...model, kind: "video"}, vendor: {enabled: true}, credentialStatus: () => "ok"})).toMatchObject({usable: false, reason: "model_unpublished"});
+  expect(deriveModelAvailability({ connectionReady: true, model: {...model, kind: "video"}, vendor: {enabled: true}, credentialStatus: () => "ok"})).toMatchObject({usable: false, reason: "model_unpublished"});
  });
  // D-1117-delete-verification：保存只写 key，不写任何「待验证」标记；之后第一次用之前不再探。
  it("saves an offline credential enabled with no pending mark, and first use probes nothing", async () => {

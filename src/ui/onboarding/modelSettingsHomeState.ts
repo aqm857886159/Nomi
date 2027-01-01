@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import {
   presentConnectionStatus,
+  type ConnectionStatusInput,
   type ConnectionStatusPresentation,
   type ModelStatusPresentation,
 } from '../../../electron/shared/modelStatusPresentation'
@@ -25,11 +26,13 @@ export function useModelStatusLabel(status: ModelStatusPresentation | Connection
  * 列表行和连接详情卡头同取这里。`keyMissing` 只有调用方确知「这家要 key 而没有」时才给。
  */
 export function connectionHomeStatus(connection: {
+  connectionStatus?: ConnectionStatusInput['connectionStatus']
   keyMissing?: boolean
   signedInAccount?: boolean
   models: readonly StatusRow[]
 }): ConnectionStatusPresentation {
   return presentConnectionStatus({
+    connectionStatus: connection.connectionStatus,
     keyMissing: connection.keyMissing,
     signedInAccount: connection.signedInAccount,
     models: connection.models.map((model) => ({ availability: model.availability, formatInProgress: model.formatInProgress })),

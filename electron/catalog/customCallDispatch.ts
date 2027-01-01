@@ -55,6 +55,7 @@ export type CustomCallDispatchInput = {
   /** 发出去之前的付费闸。由 runtime 注入，这里不自己选。 */
   spendGate: TaskAdmission["spendGate"];
   beforeSend?: () => void | Promise<void>;
+  beforeDispatch?: () => void;
   /** runtime 内部的资产落地（注入避免循环依赖）。 */
   localizeTaskAsset: (
     projectId: string,
@@ -77,7 +78,7 @@ export async function saveCustomCallMedia(input: Pick<CustomCallDispatchInput, "
 
 /** 两种派发共用。无本地参考时不取上传目录。原链接探测、多步上传期间，借用的连接也可能换钥匙。 */
 export async function localizeTaskReferences(
-  input: Pick<CustomCallDispatchInput, "vendor" | "request" | "beforeSend">,
+  input: Pick<CustomCallDispatchInput, "vendor" | "request" | "beforeSend" | "beforeDispatch">,
   source: CatalogView | (() => CatalogView),
   ingestion?: HttpOperation["assetIngestion"],
   read: LocalAssetReader = readNomiLocalAsset,
@@ -91,6 +92,7 @@ export async function localizeTaskReferences(
   function beforeUpload() {
     if (refused) throw refused;
     try {
+      input.beforeDispatch?.();
       const current = catalogAfterWait(prepared, vendor.key);
       if (current === prepared) return;
       const live = assetIngestionResolver(vendor, current, ingestion);
@@ -119,6 +121,7 @@ export async function localizeTaskReferences(
     (...args) => { beforeUpload(); return putBinaryForAssetUpload(...args); },
   ).catch((error: unknown) => { throw refused ?? error; });
   if (refused) throw refused;
+  input.beforeDispatch?.();
   const pending = input.beforeSend?.();
   if (pending) await pending;
   // 创建请求在各自真正发送处复核，不能用有无上传或测试回调判断是否曾等待。
@@ -150,6 +153,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput, catalog?
   );
   await spendGate({ nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 本地资产/上传策略预检通过后才过付费闸
   const current = catalogAfterWait(uploadCatalog, vendor.key);
+  input.beforeDispatch?.();
   traceVendorRequested(projectId, { runId: taskId, nodeId, recipe });
   const transportRequest = { ...request, extras: transportExtras };
   const localized = await localizeTaskReferences({ ...input, request: transportRequest }, current);
@@ -165,6 +169,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput, catalog?
           : "image";
   const params = taskTemplateParams(effectiveRequest, { vendorKey: vendor.key, modelKey: model.modelKey, modelAlias: model.modelAlias, modelMeta: model.meta, operation: input.operation });
   catalogAfterWait(current, vendor.key);
+  input.beforeDispatch?.();
   let executed;
   let lastActualCost: ProviderCostActual | undefined;
   try {

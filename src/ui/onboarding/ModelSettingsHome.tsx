@@ -1,3 +1,4 @@
+import type { CatalogConnectionStatus } from '../../../electron/shared/contracts/modelAccessCapabilities'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesktopHttpCertificationRun, IntegrationHandoff } from '../../desktop/onboardingBridgeTypes'
@@ -28,6 +29,7 @@ export type ModelSettingsHomeConnection = {
   glyph?: string
   /** 这家要 key 而没有（本地 / 会员 / 不需要 key 的家不给）——连接级「待接入」只认这一条事实。 */
   keyMissing?: boolean
+  connectionStatus?: CatalogConnectionStatus
   savedOnly?: boolean
   signedInAccount?: boolean
   maintenance?: VendorMaintenance

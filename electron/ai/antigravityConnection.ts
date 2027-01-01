@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import os from "node:os";
-import { parseAntigravityTestRequest, type AntigravityCheck, type AntigravityTestRequest, type AntigravityConnectionStatus } from "../shared/antigravity";
+import { ANTIGRAVITY_IMAGE_MODEL_KEY, hasAntigravityExecutionProof, parseAntigravityTestRequest, type AntigravityCapability, type AntigravityCheck, type AntigravityTestRequest, type AntigravityConnectionStatus } from "../shared/antigravity";
+import type { Model } from "../catalog/types";
 import {
   assertPreparedAntigravityInvocation,
   assertAntigravityPlatform,
@@ -17,6 +18,12 @@ import { verifyAntigravityCapability } from "./antigravityVerification";
 
 const exec = promisify(execFile);
 export type AntigravityDiscovery = { version: string; models: AntigravityConnectionStatus["models"] };
+export type AntigravityConnectionEvidence = Pick<AntigravityConnectionStatus, "checkedAt" | "version" | "models" | "code">
+  & { state: "reachable" | "unavailable"; checks: AntigravityCheck[] };
+
+export function isAntigravitySessionLost(code?: string): boolean {
+  return Boolean(code && /NOT_INSTALLED|LOGIN_REQUIRED|WINDOWS_UNSUPPORTED/.test(code));
+}
 export type PreparedAntigravity = PreparedAntigravityInvocation & { discovery: AntigravityDiscovery };
 type Dependencies = {
   probe: (signal?: AbortSignal) => Promise<AntigravityDiscovery>;
@@ -42,7 +49,7 @@ export function parseAntigravityModels(stdout: string): AntigravityConnectionSta
 }
 
 async function antigravityEnvironment(): Promise<NodeJS.ProcessEnv> {
-  const [{ getProxyStatus }, { readProxyPrefs }] = await Promise.all([import("../systemProxy"), import("../proxySettings")]);
+  const [{ getProxyStatus }, { readProxyPrefs }] = await Promise.all([import("../systemProxy.js"), import("../proxySettings.js")]);
   const status = getProxyStatus(readProxyPrefs());
   const env = buildAntigravityEnv();
   // Apply Nomi's resolved preference, never silently inherit a different proxy.
@@ -101,9 +108,11 @@ export async function probeAntigravity(signal?: AbortSignal, overrides: {
 export class AntigravityConnection {
   private active?: AbortController;
   private revision = 0;
+  private generation = 0;
   private version?: string;
   private checks: AntigravityCheck[] = [];
   private models: AntigravityConnectionStatus["models"] = [];
+  private observation?: Pick<AntigravityConnectionEvidence, "checkedAt" | "code">;
   constructor(private readonly deps: Dependencies) {}
 
   /** Main-only persistent evidence; never accept records through renderer IPC. */
@@ -127,7 +136,7 @@ export class AntigravityConnection {
     const quoted = "'" + bin.replace(/'/g, "'\\''") + "'";
     return { state, ...(code ? { code } : {}), ...(this.version ? { version: this.version } : {}), checkedAt: Date.now(),
       loginCommand: process.platform === "win32" ? '& "' + bin.replace(/"/g, '""') + '"' : quoted,
-      models: this.models.map((model) => ({ ...model })), checks: this.checks.map((check) => ({ ...check })) };
+      models: this.models.map((model) => ({ ...model })), checks: this.models.length ? this.checks.map((check) => ({ ...check })) : [] };
   }
   private error(error: unknown): AntigravityConnectionStatus {
     const code = error instanceof Error && /^ANTIGRAVITY_[A-Z_]+$/.test(error.message) ? error.message : "ANTIGRAVITY_TEST_FAILED";
@@ -136,14 +145,38 @@ export class AntigravityConnection {
     return this.state(state, code);
   }
   private discovered(discovery: AntigravityDiscovery): void {
+    if (!discovery.models.length) throw new Error("ANTIGRAVITY_MODELS_INVALID");
+    const nextIds = new Set(discovery.models.map((model) => model.id));
+    if ((this.version && this.version !== discovery.version) || this.models.some((model) => !nextIds.has(model.id))) {
+      this.generation += 1;
+    }
     if (this.version && this.version !== discovery.version) this.checks = [];
     this.checks = this.checks.filter((check) => check.version === discovery.version);
     this.version = discovery.version;
     this.models = discovery.models;
     this.checks = this.checks.filter((check) => check.modelId === "auto" || this.models.some((model) => model.id === check.modelId));
+    this.observation = { checkedAt: Date.now() };
+  }
+  private discoveryFailed(error: unknown): AntigravityConnectionStatus {
+    const hadModels = this.models.length > 0;
+    this.models = [];
+    const status = this.error(error);
+    const sessionLost = isAntigravitySessionLost(status.code);
+    if (hadModels || (sessionLost && this.checks.length > 0)) this.generation += 1;
+    this.observation = { checkedAt: status.checkedAt, code: status.code };
+    if (sessionLost) this.checks = [];
+    return status;
+  }
+  connectionGeneration(): number {
+    return this.generation;
+  }
+  readEvidence(): AntigravityConnectionEvidence | undefined {
+    if (!this.observation) return undefined;
+    return { ...this.observation, state: this.models.length ? "reachable" : "unavailable", version: this.version,
+      models: this.models.map((model) => ({ ...model })), checks: this.models.length ? this.checks.map((check) => ({ ...check })) : [] };
   }
   canEnable(request?: AntigravityTestRequest): boolean {
-    return this.checks.some((check) => check.state === "passed" && check.version === this.version
+    return this.models.length > 0 && this.checks.some((check) => check.state === "passed" && check.version === this.version
       && Date.now() - check.checkedAt < 600_000
       && (!request || (check.capability === request.capability && check.modelId === request.modelId)));
   }
@@ -151,6 +184,17 @@ export class AntigravityConnection {
   hasPassed(request: AntigravityTestRequest, version = this.version): boolean {
     return Boolean(version) && this.checks.some((check) => check.state === "passed" && check.version === version
       && check.capability === request.capability && check.modelId === request.modelId);
+  }
+  modelReady(modelKey: string, capability?: AntigravityCapability): boolean | undefined {
+    if (!this.observation) return undefined;
+    if (!this.models.length) return false;
+    if (modelKey === ANTIGRAVITY_IMAGE_MODEL_KEY) {
+      const tested = capability ? [capability] : ["image", "edit"] as const;
+      return tested.some((kind) => (kind === "image" || kind === "edit") && this.hasPassed({ modelId: "auto", capability: kind }));
+    }
+    if (modelKey !== "auto" && !this.models.some((model) => model.id === modelKey)) return false;
+    if (capability && capability !== "text" && capability !== "vision") return false;
+    return hasAntigravityExecutionProof({ modelId: modelKey, capability: capability ?? "text" }, (request) => this.hasPassed(request));
   }
   private replaceCheck(request: AntigravityTestRequest, check?: AntigravityCheck): void {
     this.checks = this.checks.filter((item) => item.capability !== request.capability || item.modelId !== request.modelId);
@@ -170,8 +214,7 @@ export class AntigravityConnection {
       status = this.state(this.canEnable() ? "ready" : "unverified");
     } catch (error) {
       if (!isCurrent()) return superseded();
-      this.checks = []; this.models = [];
-      status = this.error(error);
+      status = this.discoveryFailed(error);
     }
     if (publish) {
       await publish(status, isCurrent);
@@ -204,9 +247,9 @@ export class AntigravityConnection {
       return this.state("ready");
     } catch (error) {
       if (controller.signal.aborted || revision !== this.revision) return this.state("unverified", "ANTIGRAVITY_CANCELLED");
-      if (!discovered) { this.checks = []; this.models = []; }
       const status = this.error(error);
-      if (discovered) this.replaceCheck(request, { ...request, state: "failed", version: this.version!, checkedAt: Date.now(), code: status.code });
+      if (!discovered || isAntigravitySessionLost(status.code)) return this.discoveryFailed(error);
+      this.replaceCheck(request, { ...request, state: "failed", version: this.version!, checkedAt: Date.now(), code: status.code });
       return this.error(error);
     } finally {
       if (this.active === controller) this.active = undefined;
@@ -224,3 +267,17 @@ export const antigravityConnection = new AntigravityConnection({
       return runAntigravityProcess(input, { preparedInvocation: prepared });
     }),
 });
+
+export function readAntigravityConnectionEvidence(): AntigravityConnectionEvidence | undefined {
+  return process.platform === "win32"
+    ? { state: "unavailable", code: "ANTIGRAVITY_WINDOWS_UNSUPPORTED", checkedAt: 0, models: [], checks: [] }
+    : antigravityConnection.readEvidence();
+}
+
+export function antigravityConnectionGeneration(): number {
+  return antigravityConnection.connectionGeneration();
+}
+
+export function antigravityConnectionReady(model: Pick<Model, "modelKey">, capability?: AntigravityCapability): boolean | undefined {
+  return process.platform === "win32" ? false : antigravityConnection.modelReady(model.modelKey, capability);
+}

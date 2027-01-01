@@ -44,29 +44,40 @@ async function readComfyuiSystemStats(
   }
 }
 
+export function configuredComfyuiProbeAddress(baseUrl: string): string | undefined {
+  const value = baseUrl.trim();
+  if (!value) return;
+  try {
+    const address = new URL(value.includes("://") ? value : `http://${value}`);
+    if ((address.protocol !== "http:" && address.protocol !== "https:") ||
+      address.username || address.password || address.search || address.hash) return;
+  } catch {
+    return;
+  }
+  return normalizeComfyuiBaseUrl(value);
+}
+
 /** Check the enabled instance supplied by the caller, including its configured path prefix. */
 export async function probeComfyuiConnection(
   baseUrl: string,
   deps: ComfyuiProbeDeps = {},
 ): Promise<{ status: ReadOnlyConnectionStatus }> {
-  const value = baseUrl.trim();
-  if (!value) return { status: "unknown" };
-  try {
-    const address = new URL(value.includes("://") ? value : `http://${value}`);
-    if ((address.protocol !== "http:" && address.protocol !== "https:") ||
-      address.username || address.password || address.search || address.hash) return { status: "unknown" };
-  } catch {
-    return { status: "unknown" };
-  }
-  const probe = await readComfyuiSystemStats(normalizeComfyuiBaseUrl(value), deps, "error");
+  const address = configuredComfyuiProbeAddress(baseUrl);
+  if (!address) return { status: "unknown" };
+  const probe = await readComfyuiSystemStats(address, deps, "error");
   return { status: probe.status };
 }
 
-/** 设置卡可在服务启动前启用，因此探测失败仅用于提示。 */
-export async function probeComfyuiSystemStats(baseUrl: string): Promise<ComfyuiProbeResult> {
+/** The settings card is advisory. Its configured instance can reuse the same system-stats observation. */
+export async function probeComfyuiSystemStats(
+  baseUrl: string,
+  observe?: (observation: Promise<{ status: ReadOnlyConnectionStatus }>) => void,
+): Promise<ComfyuiProbeResult> {
   const base = normalizeComfyuiBaseUrl(baseUrl);
   const capabilitiesPromise = getComfyuiCapabilities(base, true);
-  const probe = await readComfyuiSystemStats(base);
+  const observation = readComfyuiSystemStats(base, undefined, observe ? "error" : undefined);
+  observe?.(observation.then(({ status }) => ({ status })));
+  const probe = await observation;
   if (probe.status !== "ready") return { ok: false, error: probe.error };
 
   const { system, devices } = probe;

@@ -20,6 +20,10 @@ export type AntigravityConnectionStatus = {
   checks?: AntigravityCheck[];
 };
 
+export function hasAntigravityExecutionProof(request: AntigravityTestRequest, hasPassed: (request: AntigravityTestRequest) => boolean): boolean {
+  return hasPassed(request) || (request.capability === "text" && hasPassed({ ...request, capability: "vision" }));
+}
+
 export function parseAntigravityTestRequest(value: unknown): AntigravityTestRequest {
   if (value === undefined) return { capability: "text", modelId: "auto" };
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("ANTIGRAVITY_INVALID_TEST");

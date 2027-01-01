@@ -11,7 +11,9 @@ import type { ModelSettingsHomeConnection } from './ModelSettingsHome'
 import type { MoreBuiltinPlatformEntry } from './ModelSettingsSecondaryPages'
 import type { ModelSettingsPage } from './modelSettingsNavigation'
 import type { OnboardingVendorMeta } from './useOnboardingDrawerCatalog'
-import { dreaminaConnectionUsable, type DreaminaStatus } from '../../../electron/shared/contracts/modelAccessCapabilities'
+import { dreaminaConnectionUsable } from '../../../electron/shared/contracts/modelAccessCapabilities'
+import { connectionStatusFromCatalog } from '../../../electron/shared/modelStatusPresentation'
+import type { DreaminaStatus } from './DreaminaMemberCard'
 import { COMFYUI_VENDOR_KEY } from './ComfyuiLocalCard'
 import { CODEX_LOCAL_VENDOR_KEY } from './codexLocalProvider'
 import { LOCAL_TEXT_VENDOR_KEY } from './LocalModelCard'
@@ -23,6 +25,7 @@ import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 
 export type ConnectionGroup = 'featured' | 'local' | 'custom' | 'legacyBuiltin'
 export type ConnectionGroups = Record<ConnectionGroup, ModelSettingsHomeConnection[]>
+type OpenSettingsPage = (page: Exclude<ModelSettingsPage, { type: 'home' }>) => void
 
 /** 首屏的一家：接上了画账户卡，没接上画连接行；两种画法读同一条。 */
 export type FeaturedPlatform = {
@@ -52,46 +55,7 @@ export function classifyConnection(
   }
 }
 
-export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatus, localNames, openPage }: {
-  models: ChipModel[]
-  vendorMeta: ReadonlyMap<string, OnboardingVendorMeta>
-  dreaminaStatus: DreaminaStatus | null
-  localNames: { dreamina: string; dreaminaSubtitle?: string; codex: string; antigravity: string }
-  openPage: (page: Exclude<ModelSettingsPage, { type: 'home' }>) => void
-}) {
-  // 卡片显示的文字按当前界面语言取（目录本身只有数据）；调用方每次渲染都重投影，切语言即跟着变。
-  const knownCards = getLocalizedKnownVendors()
-    .map((directory) => {
-      const meta = vendorMeta.get(directory.vendorKey)
-      if (!meta) return null
-      const vendorModels = models.filter((m) => m.vendorKey === directory.vendorKey)
-      return { directory, meta, vendorModels }
-    })
-    .filter((x): x is NonNullable<typeof x> => x !== null)
-
-  // A stored credential is not a verified connection. Keep disabled/staged
-  // vendors out of the normal connected projection until certification
-  // promotion publishes a usable revision.
-  const connectedKnown = knownCards.filter((c) => c.meta.hasApiKey && c.meta.enabled)
-  const availableKnown = knownCards.filter((c) => !c.meta.hasApiKey || !c.meta.enabled)
-  const otherModels = models.filter((m) =>
-    !isKnownVendor(m.vendorKey) &&
-    m.vendorKey !== 'dreamina' &&
-    !isComfyuiVendorKey(m.vendorKey) &&
-    m.vendorKey !== CODEX_LOCAL_VENDOR_KEY &&
-    m.vendorKey !== LOCAL_TEXT_VENDOR_KEY &&
-    m.vendorKey !== ANTIGRAVITY_VENDOR_KEY,
-  )
-  const otherVendorKeys = [...vendorMeta.keys()].filter((vendorKey) => (
-    !isKnownVendor(vendorKey) &&
-    vendorKey !== 'dreamina' &&
-    vendorKey !== DREAMINA_CONNECTION_KEY &&
-    !isComfyuiVendorKey(vendorKey) &&
-    vendorKey !== CODEX_LOCAL_VENDOR_KEY &&
-    vendorKey !== LOCAL_TEXT_VENDOR_KEY &&
-    vendorKey !== ANTIGRAVITY_VENDOR_KEY
-  ))
-
+function groupComfyuiInstances(models: ChipModel[], vendorMeta: ReadonlyMap<string, OnboardingVendorMeta>) {
   const lineageEntries = [...vendorMeta.entries()].map(([key, meta]) => ({ key, meta: meta.raw }))
   const comfyuiByRoot = new Map<string, { rootKey: string; rootMeta: OnboardingVendorMeta; modelsByKey: Map<string, ChipModel>; anyEnabled: boolean }>()
   for (const [key, meta] of vendorMeta.entries()) {
@@ -114,6 +78,87 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       entry.modelsByKey.set(model.modelKey, model)
     }
   }
+  return comfyuiByRoot
+}
+
+function groupConnectionRows({ homeConnections, availableHomeConnections, vendorMeta, comfyuiByRoot, dreaminaStatus, openPage }: {
+  homeConnections: readonly ModelSettingsHomeConnection[]
+  availableHomeConnections: readonly ModelSettingsHomeConnection[]
+  vendorMeta: ReadonlyMap<string, OnboardingVendorMeta>
+  comfyuiByRoot: ReturnType<typeof groupComfyuiInstances>
+  dreaminaStatus: DreaminaStatus | null
+  openPage: OpenSettingsPage
+}): ConnectionGroups {
+  const groups: ConnectionGroups = { featured: [], local: [], custom: [], legacyBuiltin: [] }
+  const connectedRows = new Set(homeConnections)
+  for (const c of [...homeConnections, ...availableHomeConnections]) {
+    const dreamina = c.vendorKey === DREAMINA_CONNECTION_KEY
+    const meta = vendorMeta.get(dreamina ? 'dreamina' : c.vendorKey)
+    const group = classifyConnection(c, meta)
+    // 离线转写只在「其他接入方式」管理。孤立模型不能凭空生出一条连接。
+    if (c.vendorKey === 'local-speech' || (!meta && c.kind === 'api')) continue
+    const configuredLocal = group === 'local' && (comfyuiByRoot.get(c.vendorKey)?.anyEnabled ?? meta?.enabled)
+    const saved = meta?.credentialMaterialSaved || meta?.hasApiKey || configuredLocal || (dreamina && dreaminaStatus?.loggedIn === true)
+    const active = connectedRows.has(c)
+    if (!saved && (!active || group === 'legacyBuiltin')) continue
+    const row = active ? c : {
+      ...c,
+      savedOnly: true,
+      onOpen: () => openPage({ type: 'connection', vendorKey: c.vendorKey }),
+    }
+    const maintenance = group === 'legacyBuiltin' ? getKnownVendor(builtinVendorKeyOfKey(c.vendorKey))?.maintenance : undefined
+    groups[group].push(maintenance ? { ...row, maintenance } : row)
+  }
+  return groups
+}
+
+export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatus, localNames, openPage }: {
+  models: ChipModel[]
+  vendorMeta: ReadonlyMap<string, OnboardingVendorMeta>
+  dreaminaStatus: DreaminaStatus | null
+  localNames: { dreamina: string; dreaminaSubtitle?: string; codex: string; antigravity: string }
+  openPage: OpenSettingsPage
+}) {
+  // 卡片显示的文字按当前界面语言取（目录本身只有数据）；调用方每次渲染都重投影，切语言即跟着变。
+  const knownCards = getLocalizedKnownVendors()
+    .map((directory) => {
+      const meta = vendorMeta.get(directory.vendorKey)
+      if (!meta) return null
+      const vendorModels = models.filter((m) => m.vendorKey === directory.vendorKey)
+      return { directory, meta, vendorModels }
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null)
+
+  // A stored credential is not a verified connection. Keep disabled/staged
+  // vendors out of the normal connected projection until certification
+  // promotion publishes a usable revision.
+  const connectedKnown = knownCards.filter(({ meta, vendorModels }) => {
+    const status = connectionStatusFromCatalog({ connectionStatus: meta.connectionStatus, models: vendorModels })
+    return meta.hasApiKey && meta.enabled && (status === undefined || status === 'ready')
+  })
+  const availableKnown = knownCards.filter((card) => !connectedKnown.includes(card))
+  const otherModels = models.filter((m) =>
+    !isKnownVendor(m.vendorKey) &&
+    m.vendorKey !== 'dreamina' &&
+    !isComfyuiVendorKey(m.vendorKey) &&
+    m.vendorKey !== CODEX_LOCAL_VENDOR_KEY &&
+    m.vendorKey !== LOCAL_TEXT_VENDOR_KEY &&
+    m.vendorKey !== ANTIGRAVITY_VENDOR_KEY,
+  )
+  const otherVendorKeys = [...vendorMeta.keys()].filter((vendorKey) => (
+    !isKnownVendor(vendorKey) &&
+    vendorKey !== 'dreamina' &&
+    vendorKey !== DREAMINA_CONNECTION_KEY &&
+    !isComfyuiVendorKey(vendorKey) &&
+    vendorKey !== CODEX_LOCAL_VENDOR_KEY &&
+    vendorKey !== LOCAL_TEXT_VENDOR_KEY &&
+    vendorKey !== ANTIGRAVITY_VENDOR_KEY
+  ))
+
+  const comfyuiByRoot = groupComfyuiInstances(models, vendorMeta)
+  const localStatus = (meta: OnboardingVendorMeta | undefined, models: ChipModel[]) =>
+    connectionStatusFromCatalog({ connectionStatus: meta?.connectionStatus, models })
+
   const comfyuiInstances = [...comfyuiByRoot.values()]
     .sort((a, b) => (a.rootKey === COMFYUI_VENDOR_KEY ? -1 : b.rootKey === COMFYUI_VENDOR_KEY ? 1 : a.rootKey.localeCompare(b.rootKey)))
     .map((entry) => ({
@@ -121,23 +166,31 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       meta: { ...entry.rootMeta, enabled: entry.anyEnabled },
       models: [...entry.modelsByKey.values()],
     }))
-  const comfyuiConnected = comfyuiInstances.filter((i) => i.meta.enabled)
-  const comfyuiAvailableList = comfyuiInstances.filter((i) => !i.meta.enabled)
+  const comfyuiConnected = comfyuiInstances.filter((instance) => instance.meta.enabled && localStatus(instance.meta, instance.models) === 'ready')
+  const comfyuiAvailableList = comfyuiInstances.filter((instance) => !comfyuiConnected.includes(instance))
 
-  const dreaminaAvailable = dreaminaStatus !== null
-  const dreaminaConnected = dreaminaConnectionUsable(dreaminaStatus) === true
+  const dreaminaMeta = vendorMeta.get('dreamina')
+  const dreaminaAvailable = dreaminaStatus !== null || dreaminaMeta?.enabled === true
+  const dreaminaModels = models.filter(model => model.vendorKey === 'dreamina')
+  const dreaminaEvidence = localStatus(dreaminaMeta, dreaminaModels) ?? dreaminaStatus?.connectionStatus
+    ?? (dreaminaConnectionUsable(dreaminaStatus) === false ? 'unreachable' : 'unknown')
+  const dreaminaConnected = dreaminaEvidence === 'ready' && dreaminaModels.some(model => model.availability?.usable === true)
   const codexImageMeta = vendorMeta.get(CODEX_LOCAL_VENDOR_KEY)
   const codexImageAvailable = codexImageMeta !== undefined
   const codexImageEnabled = codexImageMeta?.enabled === true
+  const codexImageModels = models.filter((model) => model.vendorKey === CODEX_LOCAL_VENDOR_KEY)
+  const codexImageConnected = codexImageEnabled && localStatus(codexImageMeta, codexImageModels) === 'ready'
   const localTextMeta = vendorMeta.get(LOCAL_TEXT_VENDOR_KEY)
   const localTextAvailable = localTextMeta !== undefined
   const localTextModels = models.filter((model) => model.vendorKey === LOCAL_TEXT_VENDOR_KEY)
-  // 「已连」= vendor 开着且名下真有建档模型（种子默认 enabled:false；只翻 enabled 不建档不算连上）。
-  const localTextConnected = localTextMeta?.enabled === true && localTextModels.length > 0
+  const localTextConnected = localTextMeta?.enabled === true && localStatus(localTextMeta, localTextModels) === 'ready'
 
   const otherVendorGroups = groupOtherVendorModels(otherModels, vendorMeta, otherVendorKeys)
-  const antigravityEnabled = vendorMeta.get(ANTIGRAVITY_VENDOR_KEY)?.enabled === true
+  const antigravityMeta = vendorMeta.get(ANTIGRAVITY_VENDOR_KEY)
+  const antigravityEnabled = antigravityMeta?.enabled === true
   const antigravityModels = models.filter((model) => model.vendorKey === ANTIGRAVITY_VENDOR_KEY)
+  const antigravityConnected = antigravityEnabled && localStatus(antigravityMeta, antigravityModels) === 'ready'
+  const antigravityModelRows = groupAntigravityCatalogModels(antigravityModels.filter((model) => model.modelKey !== 'auto' && model.modelKey !== ANTIGRAVITY_IMAGE_MODEL_KEY)).map((group) => group.model)
 
   // 种子里的供应商名（火山方舟、本地模型…）过一次展示名边界再给标题用；用户自建的连接名原样显示。
   const connectionTitle = (vendorKey: string): string => {
@@ -169,6 +222,7 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       name: card.meta.name,
       kind: 'api',
       models: card.vendorModels,
+      connectionStatus: card.meta.connectionStatus,
       logo: card.directory.logo,
       glyph: card.directory.glyph,
     })),
@@ -179,6 +233,7 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
         name: group.name,
         kind: group.vendorKey === 'local-speech' ? 'local' : 'api',
         models: group.models,
+        connectionStatus: meta?.connectionStatus,
         // 与可用性主人同一条：要 key（authType 不是 none）而没有，才算「待接入」。
         keyMissing: meta ? !meta.hasApiKey && meta.authType !== 'none' : false,
       })
@@ -188,23 +243,25 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       name: instance.meta.name,
       kind: 'local',
       models: instance.models,
+      connectionStatus: localStatus(instance.meta, instance.models),
       logo: VENDOR_LOGOS.comfyui,
       glyph: 'C',
     })),
     ...(dreaminaConnected ? [homeConnection({
       vendorKey: DREAMINA_CONNECTION_KEY,
-      signedInAccount: true,
+      connectionStatus: dreaminaEvidence,
       name: connectionTitle(DREAMINA_CONNECTION_KEY),
       kind: 'account',
-      models: [],
+      models: dreaminaModels,
       logo: VENDOR_LOGOS.dreamina,
       glyph: 'Jm',
     })] : []),
-    ...(codexImageEnabled ? [homeConnection({
+    ...(codexImageConnected ? [homeConnection({
       vendorKey: CODEX_LOCAL_VENDOR_KEY,
       name: connectionTitle(CODEX_LOCAL_VENDOR_KEY),
       kind: 'local',
-      models: models.filter((model) => model.vendorKey === CODEX_LOCAL_VENDOR_KEY),
+      models: codexImageModels,
+      connectionStatus: localStatus(codexImageMeta, codexImageModels),
       glyph: 'C',
     })] : []),
     ...(localTextConnected ? [homeConnection({
@@ -212,13 +269,15 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       name: connectionTitle(LOCAL_TEXT_VENDOR_KEY),
       kind: 'local',
       models: localTextModels,
+      connectionStatus: localStatus(localTextMeta, localTextModels),
       glyph: 'L',
     })] : []),
-    ...(antigravityEnabled ? [homeConnection({
+    ...(antigravityConnected ? [homeConnection({
       vendorKey: ANTIGRAVITY_VENDOR_KEY,
       name: connectionTitle(ANTIGRAVITY_VENDOR_KEY),
       kind: 'local',
-      models: groupAntigravityCatalogModels(antigravityModels.filter((model) => model.modelKey !== 'auto' && model.modelKey !== ANTIGRAVITY_IMAGE_MODEL_KEY)).map((group) => group.model),
+      models: antigravityModelRows,
+      connectionStatus: localStatus(antigravityMeta, antigravityModels),
       auxiliaryCounts: { tools: antigravityModels.filter((model) => model.modelKey === ANTIGRAVITY_IMAGE_MODEL_KEY).length, routes: antigravityModels.filter((model) => model.modelKey === 'auto').length },
       glyph: 'AG',
     })] : []),
@@ -242,6 +301,7 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       // 当场丢掉，于是「已有预置地址、模型和请求适配」这句话下面永远没有列表、搜索框也
       // 搜不到还没接入那几家的模型名（2026-09-14 修）。
       models: card.vendorModels,
+      connectionStatus: card.meta.connectionStatus,
       logo: card.directory.logo,
       glyph: card.directory.glyph,
     }, connectAction(card.directory))),
@@ -249,7 +309,8 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       vendorKey: instance.key,
       name: instance.meta.name,
       kind: 'local',
-      models: [],
+      models: instance.models,
+      connectionStatus: localStatus(instance.meta, instance.models) ?? (instance.meta.enabled ? 'unknown' : undefined),
       logo: VENDOR_LOGOS.comfyui,
       glyph: 'C',
     })),
@@ -257,60 +318,47 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
       vendorKey: DREAMINA_CONNECTION_KEY,
       name: connectionTitle(DREAMINA_CONNECTION_KEY),
       kind: 'account',
-      models: [],
+      models: dreaminaModels,
+      connectionStatus: dreaminaEvidence,
       logo: VENDOR_LOGOS.dreamina,
       glyph: 'Jm',
     })] : []),
-    ...(codexImageAvailable && !codexImageEnabled ? [homeConnection({
+    ...(codexImageAvailable && !codexImageConnected ? [homeConnection({
       vendorKey: CODEX_LOCAL_VENDOR_KEY,
       name: connectionTitle(CODEX_LOCAL_VENDOR_KEY),
       kind: 'local',
-      models: [],
+      models: codexImageModels,
+      connectionStatus: localStatus(codexImageMeta, codexImageModels) ?? (codexImageEnabled ? 'unknown' : undefined),
       glyph: 'C',
     })] : []),
     ...(localTextAvailable && !localTextConnected ? [homeConnection({
       vendorKey: LOCAL_TEXT_VENDOR_KEY,
       name: connectionTitle(LOCAL_TEXT_VENDOR_KEY),
       kind: 'local',
-      models: [],
+      models: localTextModels,
+      connectionStatus: localStatus(localTextMeta, localTextModels) ?? (localTextMeta?.enabled ? 'unknown' : undefined),
       glyph: 'L',
     })] : []),
-    ...(vendorMeta.has(ANTIGRAVITY_VENDOR_KEY) && !antigravityEnabled ? [homeConnection({
+    ...(antigravityMeta && !antigravityConnected ? [homeConnection({
       vendorKey: ANTIGRAVITY_VENDOR_KEY,
       name: connectionTitle(ANTIGRAVITY_VENDOR_KEY),
       kind: 'local',
-      models: [],
+      models: antigravityModelRows,
+      connectionStatus: localStatus(antigravityMeta, antigravityModels) ?? (antigravityEnabled ? 'unknown' : undefined),
       glyph: 'AG',
     })] : []),
   ]
   const allConnections = [...homeConnections, ...availableHomeConnections]
   const localOptions = allConnections.filter(c =>
     isComfyuiVendorKey(c.vendorKey) || c.vendorKey === LOCAL_TEXT_VENDOR_KEY || c.vendorKey === 'local-speech')
-  const groups: ConnectionGroups = { featured: [], local: [], custom: [], legacyBuiltin: [] }
-  const connectedRows = new Set(homeConnections)
-  for (const c of allConnections) {
-    const meta = vendorMeta.get(c.vendorKey)
-    const group = classifyConnection(c, meta)
-    // 离线转写只在「其他接入方式」管理。孤立模型不能凭空生出一条连接。
-    if (c.vendorKey === 'local-speech' || (!meta && c.kind === 'api')) continue
-    const saved = meta?.credentialMaterialSaved || meta?.hasApiKey
-    const active = group === 'featured' ? meta?.enabled && meta.hasApiKey : connectedRows.has(c)
-    if (!saved && (!active || group === 'legacyBuiltin')) continue
-    const row = active ? c : {
-      ...c,
-      savedOnly: true,
-      onOpen: () => openPage({ type: 'connection', vendorKey: c.vendorKey }),
-    }
-    const maintenance = group === 'legacyBuiltin' ? getKnownVendor(builtinVendorKeyOfKey(c.vendorKey))?.maintenance : undefined
-    groups[group].push(maintenance ? { ...row, maintenance } : row)
-  }
+  const groups = groupConnectionRows({ homeConnections, availableHomeConnections, vendorMeta, comfyuiByRoot, dreaminaStatus, openPage })
   const connectedKnownKeys = new Set(connectedKnown.map((c) => c.directory.vendorKey))
   const moreBuiltinPlatforms: MoreBuiltinPlatformEntry[] = [
     ...knownCards
       .filter((card) => !card.directory.home)
       .map((card) => {
         const configured = connectedKnownKeys.has(card.directory.vendorKey)
-        const connected = configured && connectionHomeStatus({ models: card.vendorModels }).state === 'ready'
+        const connected = configured && connectionHomeStatus({ models: card.vendorModels, connectionStatus: card.meta.connectionStatus }).state === 'ready'
         return {
           vendorKey: card.directory.vendorKey,
           name: translateModelDisplayText(card.meta.name),
@@ -345,5 +393,6 @@ export function projectOnboardingConnections({ models, vendorMeta, dreaminaStatu
     onConnect: connectAction(directory),
   }] : [])
   return { groups, featured, localOptions, moreBuiltinPlatforms, knownCards, otherVendorGroups, comfyuiInstances, comfyuiConnected, codexImageEnabled,
+    codexImageStatus: connectionHomeStatus({ models: codexImageModels, connectionStatus: codexImageMeta?.connectionStatus }),
     antigravityEnabled, connectionTitle, homeConnections, availableHomeConnections }
 }

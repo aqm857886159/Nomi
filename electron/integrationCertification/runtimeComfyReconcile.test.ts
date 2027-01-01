@@ -118,7 +118,10 @@ async function comfyTrial(
     mocks.active = false;
     mocks.decide.mockReset();
     const ledger = new OperationLedger(path.join(root, "operations.json"));
-    const submit = vi.fn(answers.runTask);
+    const submit = vi.fn((...args: Parameters<typeof import("../runtime").runTask>) => {
+      args[2]?.comfyCertification?.assertCurrent();
+      return answers.runTask();
+    });
     const service = createRuntimeIntegrationSessionService({
       filePath: path.join(root, "sessions.json"), comfyOperationLedger: ledger, runTask: submit as never,
       fetchTaskResult: (answers.fetchTaskResult ?? (async () => { throw new Error("unexpected poll"); })) as never,
@@ -172,7 +175,11 @@ describe("runtime ComfyUI reconciliation", () => {
     expect(runs.read("app-executions", id)?.status).toBe("completed");
     expect(runs.readApprovals("app-executions", id)).toMatchObject([{ maxAttemptsPerJob: 1 }]);
     expect(submit).toHaveBeenCalledWith(expect.objectContaining({ vendor: mocks.catalog.vendors[0].key }),
-      expect.objectContaining({ spendGate: expect.any(Function) }), { idempotencyKey: `${id}:attempt-1:1` });
+      expect.objectContaining({ spendGate: expect.any(Function) }), {
+        idempotencyKey: `${id}:attempt-1:1`,
+        comfyCertification: { revisionId: "revision-1", assertCurrent: expect.any(Function) },
+      });
+    expect(() => submit.mock.calls[0][2].comfyCertification.assertCurrent()).toThrow("comfy_session_closed");
     await expect(trial.replay(result.revision, key)).resolves.toMatchObject({ stage: "completed" });
     expect(submit).toHaveBeenCalledTimes(1);
     expect(mocks.decide).not.toHaveBeenCalled();

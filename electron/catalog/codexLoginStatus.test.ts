@@ -2,7 +2,8 @@ import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { probeCodexLoginStatus, queryCodexImageOperation, startCodexImageOperation } from "./codexCli";
+import { probeCodexLoginStatus as legacyProbe, queryCodexImageOperation, startCodexImageOperation } from "./codexCli";
+import { probeCodexLoginStatus } from "./codexCliProbe";
 
 const windows = process.platform === "win32";
 let root: string;
@@ -48,6 +49,9 @@ function fakeCodex(directory: string, lines: readonly string[], exitCode: number
 }
 
 describe("Codex login status", () => {
+  it("keeps the old probe export backed by the read-only module", () => {
+    expect(legacyProbe).toBe(probeCodexLoginStatus);
+  });
   it.each([
     { lines: ["Logged in using ChatGPT"], exitCode: 0, status: "chatgpt" },
     { lines: ["Not logged in"], exitCode: 1, status: "not-logged-in" },

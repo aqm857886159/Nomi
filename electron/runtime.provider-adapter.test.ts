@@ -55,7 +55,7 @@ describe("executeProfileOperation adapter verification seam", () => {
 
   it.each([
     ["已登录", '{"user_id":7,"total_credit":8}', "", true],
-    ["传输失败", "", "authsdk: refresh failed: protocol transport: do request", true],
+    ["传输失败", "", "authsdk: refresh failed: protocol transport: do request", false],
     ["明确未登录", "", "please login first", false],
   ] as const)("没有窗口焦点时新建即梦任务，先确认一次连接 · %s", async (_, stdout, stderr, allowed) => {
     const { executeProfileOperation, run, input } = await dreaminaCreate("text_to_video", stdout, stderr);
@@ -68,10 +68,9 @@ describe("executeProfileOperation adapter verification seam", () => {
   it("退出发生在参考素材准备中时不启动即梦新任务，旧任务仍能查结果", async () => {
     const { executeProfileOperation, run, input, mapping } = await dreaminaCreate("image_to_video", '{"user_id":7,"total_credit":8}');
     const [login, files] = await Promise.all([import("./catalog/dreaminaLoginIpc"), import("./catalog/dreaminaInputFiles")]);
-    await login.dreaminaStatus();
     const inputFiles = vi.spyOn(files, "materializeInputFiles").mockImplementationOnce(async () => {
       expect(login.isDreaminaConnected()).toBe(true);
-      login.invalidateDreaminaConnection();
+      login.invalidateDreaminaConnection(login.getDreaminaConnectionGeneration());
       return [];
     });
     await expect(executeProfileOperation(input)).rejects.toMatchObject({ refusalCode: "model-config" });
@@ -79,6 +78,34 @@ describe("executeProfileOperation adapter verification seam", () => {
     expect(run).toHaveBeenCalledOnce();
     await executeProfileOperation({ ...input, stage: "query", operation: mapping.query, providerMeta: { task_id: "old" } });
     expect(run.mock.calls.map(([args]) => args[0])).toEqual(["user_credit", "query_result"]);
+  });
+
+  it("素材准备期间账号断开又恢复，也不跨代发送原来的新任务", async () => {
+    const { executeProfileOperation, run, input } = await dreaminaCreate("image_to_video", '{"user_id":7,"total_credit":8}');
+    const [login, files] = await Promise.all([import("./catalog/dreaminaLoginIpc"), import("./catalog/dreaminaInputFiles")]);
+    vi.spyOn(files, "materializeInputFiles").mockImplementationOnce(async () => {
+      login.invalidateDreaminaConnection(login.getDreaminaConnectionGeneration());
+      run.mockResolvedValueOnce({ code: 0, stdout: '{"user_id":8,"total_credit":8}', stderr: "" });
+      await login.dreaminaStatus();
+      expect(login.isDreaminaConnected()).toBe(true);
+      return [];
+    });
+    await expect(executeProfileOperation(input)).rejects.toMatchObject({ refusalCode: "model-config" });
+    expect(run.mock.calls.map(([args]) => args[0])).toEqual(["user_credit", "user_credit"]);
+  });
+
+  it("renderer-shaped certification fields cannot bypass the trusted ComfyUI session boundary", async () => {
+    const [{ runTask }, { LOCAL_ONLY_ADMISSION }] = await Promise.all([
+      import("./runtime"), import("./productionRun/runApprovedAdmission"),
+    ]);
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    await expect(runTask({ vendor: "comfyui-local", request: {
+      kind: "text_to_image", prompt: "crane", extras: {
+        modelKey: "staged-workflow", certifyOutput: true, comfyCertificationRevisionId: "candidate",
+      },
+    } }, LOCAL_ONLY_ADMISSION)).rejects.toMatchObject({ refusalCode: "model-config" });
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("rejects a polluted Antigravity operation envelope at the full-operation runtime boundary", async () => {

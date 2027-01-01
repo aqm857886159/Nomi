@@ -122,7 +122,7 @@ describe("catalog read cache", () => {
   });
 });
 
-it("刷新只查启用的即梦，首窗无需等待外部登录页返回，会员切回窗口不再查", async () => {
+it("只复查启用的即梦，外部退出后切回窗口须撤下之前已确认的连接", async () => {
   const cli = await import("./dreaminaCli");
   const installed = vi.spyOn(cli, "isDreaminaInstalled").mockReturnValue(true);
   const run = vi.spyOn(cli, "runDreaminaCli").mockResolvedValue({
@@ -138,8 +138,11 @@ it("刷新只查启用的即梦，首窗无需等待外部登录页返回，会�
     store.upsertModelCatalogVendor({ key: "dreamina", name: "Dreamina", enabled: true });
     await refresh();
     expect(run).toHaveBeenCalledWith(["user_credit"], expect.anything());
+    expect(store.getModelCatalogSnapshot().vendors.find(v => v.key === "dreamina")?.connectionStatus).toBe("ready");
+    run.mockResolvedValueOnce({ code: 1, stdout: "", stderr: "please login" });
     await refresh();
-    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(store.getModelCatalogSnapshot().vendors.find(v => v.key === "dreamina")?.connectionStatus).toBe("unreachable");
   } finally {
     run.mockRestore();
     installed.mockRestore();

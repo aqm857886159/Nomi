@@ -14,6 +14,16 @@ async function fixture(mode: string) {
 }
 
 describe("Antigravity process ownership", () => {
+  it("rechecks the connection at the last spawn boundary", async () => {
+    const f = await fixture("success");
+    const beforeDispatch = vi.fn(() => { throw new Error("connection changed"); });
+    await expect(runAntigravityProcess({ prompt: "must not spawn" }, {
+      platform: "linux", invocation: f.invocation, beforeDispatch,
+    })).rejects.toThrow("connection changed");
+    expect(beforeDispatch).toHaveBeenCalledOnce();
+    await expect(stat(path.join(f.dir, "cwd"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("spawns only the exact executable identity prepared by discovery", async () => {
     const f = await fixture("success");
     const prepared = await prepareAntigravityInvocation({ invocation: f.invocation, env: process.env });

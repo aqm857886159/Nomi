@@ -5,6 +5,8 @@
 // 不可用时（如无 keyring 的 rootless Linux）新写入 fail-closed；legacy 明文只保留迁移识别。
 // 目录读取不触碰钥匙串，只有明确的凭据写操作才尝试加密。
 import { safeStorage } from "electron";
+import { splitDoubaoCredential } from "./doubaoTtsCodec";
+import { VOLCENGINE_SPEECH_VENDOR_SEED } from "./volcengineVendor";
 import type { ApiKeyDecryptStatus } from "../shared/contracts/apiKeyStatus";
 import { logError, logWarn } from "../logging/logger";
 
@@ -46,7 +48,7 @@ let __safeStorageUnavailableWarned = false;
 
 export function isSafeStorageAvailable(): boolean {
   if (__safeStorageConfirmed) return true;
-  let available = false;
+  let available: boolean;
   try {
     available = safeStorage.isEncryptionAvailable();
   } catch {
@@ -197,11 +199,24 @@ export function credentialMaterialSaved(rec: ApiKeyRecord | undefined): boolean 
   return Boolean(rec?.apiKey);
 }
 
+/** A local format check only, never a network call or a paid verification. */
+export function credentialFormatValid(vendorKey: string, value: string): boolean {
+  if (vendorKey !== VOLCENGINE_SPEECH_VENDOR_SEED.key) return Boolean(value);
+  try {
+    splitDoubaoCredential(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function apiKeyDecryptStatus(rec: ApiKeyRecord | undefined): ApiKeyDecryptStatus {
   if (!credentialRecordCounts(rec) || !rec) return "missing";
   if (rec.enc === "safeStorage") {
     // 密文在手：解得开非空 = ok；解不开 / 解出空串 = locked（身份不匹配等，key 确实存在只是读不动）。
-    return decryptStoredApiKeyRecord(rec) ? "ok" : "locked";
+    const value = decryptStoredApiKeyRecord(rec);
+    if (!value) return "locked";
+    return credentialFormatValid(rec.vendorKey, value) ? "ok" : "needs_resave";
   }
   // plain / legacy：保留结构识别供迁移提示，但绝不把它当作新认证可用的 credential。
   return rec.apiKey ? "needs_resave" : "missing";

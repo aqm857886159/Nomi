@@ -1,16 +1,42 @@
 import { BrowserWindow } from "electron";
+import { onAntigravityConnectionChange } from "../ai/antigravityIpc";
 import { logWarn } from "../logging/logger";
 import { onPausedChange } from "../update/pausedFeatures";
+import { refreshCatalogConnection } from "./catalogConnectionRefresh";
 import { readCatalog, registerCatalogBroadcaster, republishCatalog } from "./catalogStore";
-import { dreaminaStatus, isDreaminaConnected, onDreaminaConnectionChange } from "./dreaminaLoginIpc";
-import { DREAMINA_VENDOR_SEED } from "./dreaminaVendor";
+import { onDreaminaConnectionChange } from "./dreaminaLoginIpc";
+import { onExternalConnectionChange, syncExternalConnections } from "./externalConnectionEvidence";
+import type { Vendor } from "./types";
+import { normalizedConnectionScope } from "./vendorValidationInvalidation";
 
-const isEnabled = (v: { key: string; enabled: boolean }) => v.key === DREAMINA_VENDOR_SEED.key && v.enabled;
+function refreshFailed(error: unknown): void {
+  logWarn("catalog", "connection-refresh-failed", undefined, error);
+}
 
 export function installCatalogBroadcaster(): () => Promise<void> {
-  let dreaminaEnabled: boolean | undefined;
+  let active: ReadonlyMap<string, string> | undefined;
+  let queued = false;
+  const publishEvidence = () => {
+    // A configuration change can invalidate several observations while its snapshot is being sent.
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      republishCatalog();
+    });
+  };
+  async function refresh(vendors: readonly Vendor[], focus: boolean) {
+    const previous = active;
+    const enabled = vendors.filter(vendor => vendor.enabled);
+    const next = new Map(enabled.map(vendor => [vendor.key, normalizedConnectionScope(vendor)]));
+    active = next;
+    syncExternalConnections(vendors);
+    const changed = enabled.filter(vendor => focus || previous?.get(vendor.key) !== next.get(vendor.key));
+    await Promise.all(changed.map(vendor => refreshCatalogConnection(vendor).catch(refreshFailed)));
+  }
+
   registerCatalogBroadcaster((channel, snapshot) => {
-    dreaminaEnabled = snapshot?.vendors.some(isEnabled);
+    if (snapshot && active) void refresh(snapshot.vendors, false).catch(refreshFailed);
     if (!BrowserWindow) return;
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.isDestroyed() || win.webContents.isDestroyed()) continue;
@@ -21,16 +47,16 @@ export function installCatalogBroadcaster(): () => Promise<void> {
       }
     }
   });
-  // 名单停住或放开一个模型，目录行的可用性就跟着变，开着的窗口当场收到。
   onPausedChange(republishCatalog);
-  onDreaminaConnectionChange(republishCatalog);
-  // 由主进程在配置迁移完成后调用，避免第一次读发生在正式目录准备之前。
+  onDreaminaConnectionChange(publishEvidence);
+  onAntigravityConnectionChange(publishEvidence);
+  onExternalConnectionChange(publishEvidence);
+  // Called after migration and on window focus. Merely reading a catalog never launches a probe.
   return async function refreshEnabledConnection() {
     try {
-      dreaminaEnabled ??= readCatalog("shared").vendors.some(isEnabled);
-      if (dreaminaEnabled && isDreaminaConnected() !== true) await dreaminaStatus();
+      await refresh(readCatalog("shared").vendors, true);
     } catch (error) {
-      logWarn("catalog", "connection-refresh-failed", undefined, error);
+      refreshFailed(error);
     }
   };
 }

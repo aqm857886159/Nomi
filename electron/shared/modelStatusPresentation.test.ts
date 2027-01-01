@@ -45,6 +45,7 @@ describe("模型级：六档，只看主人的结论 + 格式任务在不在跑"
 
   it("手动关了一个本来就缺请求格式的模型 → 待设置，不说已关闭（协调 11-18 批的边角）", () => {
     const availability = deriveModelAvailability({
+      connectionReady: true,
       model: { enabled: false, vendorKey: "relay", modelKey: "relay-video", kind: "video", meta: { adapter: { modes: [], publicationModes: [] } } },
       vendor: { enabled: true, authType: "bearer" },
       credentialStatus: () => "ok",
@@ -55,6 +56,7 @@ describe("模型级：六档，只看主人的结论 + 格式任务在不在跑"
 
   it("手动关了一个有请求格式的模型 → 已关闭", () => {
     const availability = deriveModelAvailability({
+      connectionReady: true,
       model: { enabled: false, vendorKey: "deepseek", modelKey: "deepseek-chat", kind: "text" },
       vendor: { enabled: true, authType: "bearer" },
       credentialStatus: () => "ok",
@@ -89,6 +91,12 @@ describe("连接级折叠（Q2 的顺序）", () => {
     expect(presentConnectionStatus({
       models: [row(usable), row(usable), row(unusable("model_unpublished")), row(unusable("model_unpublished"), true), row(unusable("model_disabled"))],
     })).toEqual({ state: "ready", tone: "success", labelKey: "onboardingProviders.modelStatus.count.ready", count: 2 });
+  });
+
+  it("counts only usable models on a connection with partial model readiness", () => {
+    const models = [row(usable), row(unusable("connection_required"))];
+    expect(presentConnectionStatus({ connectionStatus: "ready", models })).toEqual(presentStatusCount("ready", 1));
+    expect(presentConnectionStatus({ connectionStatus: "unreachable", models }).state).toBe("notConnected");
   });
 
   it("④ 没有可使用、有在编 → N 个配置中", () => {

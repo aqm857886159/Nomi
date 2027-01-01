@@ -36,7 +36,8 @@ export async function executeAntigravityImageOperation(input: ProcessOperationIn
   consumePreparedAntigravityTask(input.antigravityPreflight, { prompt, modelId: "auto",
     capability: mode === "image_edit" ? "edit" : "image", imageUrls: imageUrls as string[] });
   const taskId = antigravityImageJobs.start(input.projectId, async (signal) => {
-    return runPreparedAntigravityTask(input.antigravityPreflight!, { signal });
+    return runPreparedAntigravityTask(input.antigravityPreflight!, { signal,
+      ...(input.beforeDispatch ? { beforeDispatch: input.beforeDispatch } : {}) });
   }, input.signal);
   return { response: { task_id: taskId, status: "queued", image_urls: [] },
     request: { transport: "antigravity-cli", operation: mode, referenceCount: imageUrls.length } };

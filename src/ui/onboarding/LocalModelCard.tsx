@@ -24,6 +24,10 @@ import { DesignButton, ICON_TIERS } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { AssistantBrandLogo } from '../../workbench/settings/SettingsPrimitives'
 import { notify } from '../notificationPolicy'
+import { presentModelStatus, type ConnectionStatusInput } from '../../../electron/shared/modelStatusPresentation'
+import type { ChipModel } from './ModelChipGroups'
+import { ModelStatusMark } from './ModelStatusMark'
+import { connectionHomeStatus } from './modelSettingsHomeState'
 import { FoldableModelCard } from './FoldableModelCard'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 
@@ -31,6 +35,7 @@ import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 export const LOCAL_TEXT_VENDOR_KEY = 'local-text'
 
 type EndpointHit = { id: 'ollama' | 'lmstudio' | 'localai'; label: string; baseUrl: string; models: string[] }
+type LocalModelTarget = { baseUrl: string; modelId: string }
 type CapabilityVerdict = 'agent' | 'chat-only' | 'unknown'
 
 /**
@@ -47,20 +52,22 @@ const RUNTIME_ORDER: ReadonlyArray<EndpointHit['id']> = ['ollama', 'lmstudio', '
 type LocalModelCardProps = {
   /** vendor.enabled（父组件从 listVendors 下传，单一来源）。 */
   enabled: boolean
+  baseUrl: string
   /** 该 vendor 名下已建档的模型（连上后每个模型一行，带能力徽标）。 */
-  models: Array<{ modelKey: string; labelZh: string; enabled: boolean; capability?: CapabilityVerdict }>
+  models: Array<Pick<ChipModel, 'modelKey' | 'labelZh' | 'enabled' | 'availability' | 'formatInProgress'>>
+  connectionStatus?: ConnectionStatusInput['connectionStatus']
   /** 连接/断开/建档后冒泡，父组件重查 + 重新分桶。 */
   onChanged: () => void
   onOpenDetails?: () => void
   detailMode?: boolean
 }
 
-export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, detailMode = false }: LocalModelCardProps): JSX.Element | null {
+export function LocalModelCard({ enabled, baseUrl, models, connectionStatus, onChanged, onOpenDetails, detailMode = false }: LocalModelCardProps): JSX.Element | null {
   const { t } = useTranslation()
   const catalog = getDesktopBridge()?.modelCatalog
   const [hits, setHits] = React.useState<EndpointHit[] | null>(null)
   const [probing, setProbing] = React.useState(false)
-  const [busyModel, setBusyModel] = React.useState<string | null>(null)
+  const [busyModel, setBusyModel] = React.useState<LocalModelTarget | null>(null)
   const [errors, setErrors] = React.useState<Record<string, string>>({})
   const clearError = (identity: string) => setErrors((current) => ({ ...current, [identity]: '' }))
   const reportError = (identity: string, reason: string, value: unknown) => notify({
@@ -68,66 +75,76 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
     message: value instanceof Error ? value.message : String(value),
     present: (message) => setErrors((current) => ({ ...current, [identity]: message })),
   })
-  // 能力预检结果按 modelKey 记（探针跑完存这里，卡里显示「支持 Agent / 仅对话」）。
-  const [verdicts, setVerdicts] = React.useState<Record<string, CapabilityVerdict>>({})
+  const configuredAddress = enabled ? baseUrl.trim().replace(/\/+$/, '') : ''
+  const capabilityRequest = React.useRef<LocalModelTarget | null>(null)
+  const discoveryRevision = React.useRef(0)
+  const [verdicts, setVerdicts] = React.useState<{ baseUrl: string; models: Record<string, CapabilityVerdict> } | null>(null)
+
+  React.useLayoutEffect(() => () => { capabilityRequest.current = null }, [catalog])
+  React.useLayoutEffect(() => {
+    // Keep the manual check when the catalog refresh confirms this very selection.
+    if (capabilityRequest.current?.baseUrl !== configuredAddress) {
+      capabilityRequest.current = null
+      setBusyModel(null)
+    }
+    setVerdicts((current) => current?.baseUrl === configuredAddress ? current : null)
+    setProbing(false)
+    return () => { discoveryRevision.current += 1 }
+  }, [catalog, configuredAddress])
 
   const probe = React.useCallback(async () => {
     if (!catalog?.probeLocalTextEndpoints) return
+    const revision = ++discoveryRevision.current
     setProbing(true)
+    let discovered: EndpointHit[]
     try {
-      const r = await catalog.probeLocalTextEndpoints()
-      setHits(r.hits)
+      discovered = (await catalog.probeLocalTextEndpoints()).hits
     } catch {
-      setHits([])
-    } finally {
-      setProbing(false)
+      discovered = []
     }
+    if (revision !== discoveryRevision.current) return
+    setHits(discovered)
+    setProbing(false)
   }, [catalog])
 
-  // 进卡即探一次（没开本地服务 → hits 为空 → 安静提示，不报错）。
-  React.useEffect(() => { void probe() }, [probe])
+  // 发现只读取服务列表。能力检查仍由用户点连接触发。
+  React.useEffect(() => { void probe() }, [configuredAddress, probe])
 
   if (!catalog?.upsertVendor) return null
 
-  /** 对某个探到的模型跑能力预检，回填 verdicts。 */
-  const runCapabilityCheck = async (endpointBaseUrl: string, modelId: string): Promise<CapabilityVerdict> => {
-    const probeCap = catalog.probeLocalTextCapability
-    if (!probeCap) return 'unknown'
-    try {
-      const r = await probeCap({ baseUrl: endpointBaseUrl, modelId })
-      setVerdicts((current) => ({ ...current, [modelId]: r.verdict }))
-      return r.verdict
-    } catch {
-      setVerdicts((current) => ({ ...current, [modelId]: 'unknown' }))
-      return 'unknown'
-    }
-  }
-
-  /** 一键连某个探到的模型：把 vendor 指向这台端口 + authType none + enable，再建档该模型，并跑能力预检。 */
   const handleConnect = async (hit: EndpointHit, modelId: string) => {
+    const request = { baseUrl: hit.baseUrl, modelId }
+    capabilityRequest.current = request
     clearError(`${hit.baseUrl}/${modelId}`)
-    setBusyModel(modelId)
+    setBusyModel(request)
     try {
-      // ① vendor 指向探到的端口（authType none = 本地无鉴权，运行时不发空 Authorization 头）。
       catalog.upsertVendor({ key: LOCAL_TEXT_VENDOR_KEY, enabled: true, baseUrlHint: hit.baseUrl, authType: 'none', providerKind: 'openai-compatible' })
-      // ② 建档该模型（kind text；无 mapping → 运行时走 nomiModelConfigFor 直连 chat）。
       catalog.upsertModel({ vendorKey: LOCAL_TEXT_VENDOR_KEY, modelKey: modelId, labelZh: modelId, kind: 'text', enabled: true })
       onChanged()
-      // ③ 能力预检（诚实交付）：当场探这个模型带不带得动工具调用。
-      await runCapabilityCheck(hit.baseUrl, modelId)
-    } catch (e) {
-      reportError(`${hit.baseUrl}/${modelId}`, 'connect', e)
+      const result = await catalog.probeLocalTextCapability?.(request).catch(() => ({ verdict: 'unknown' as const }))
+      if (!result || capabilityRequest.current !== request) return
+      setVerdicts((current) => ({
+        baseUrl: request.baseUrl,
+        models: { ...(current?.baseUrl === request.baseUrl ? current.models : {}), [modelId]: result.verdict },
+      }))
+    } catch (error) {
+      if (capabilityRequest.current === request) reportError(`${hit.baseUrl}/${modelId}`, 'connect', error)
     } finally {
-      setBusyModel(null)
+      if (capabilityRequest.current === request) {
+        capabilityRequest.current = null
+        setBusyModel(null)
+      }
     }
   }
 
   /** 断开某个已建档模型（删模型；名下无模型时整卡回到未连态由父组件分桶决定）。 */
   const handleDisconnect = (modelKey: string) => {
     clearError(modelKey)
-    setBusyModel(modelKey)
+    setBusyModel({ baseUrl: configuredAddress, modelId: modelKey })
     try {
       catalog.deleteModels([{ vendorKey: LOCAL_TEXT_VENDOR_KEY, modelKey }])
+      if (capabilityRequest.current?.modelId === modelKey) capabilityRequest.current = null
+      setVerdicts((current) => current && ({ ...current, models: { ...current.models, [modelKey]: 'unknown' } }))
       // 名下已无模型 → 停用 vendor（回到「可接入」桶）。
       if (models.length <= 1) catalog.upsertVendor({ key: LOCAL_TEXT_VENDOR_KEY, enabled: false })
       onChanged()
@@ -138,17 +155,14 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
     }
   }
 
+  const isBusy = (baseUrl: string, modelId: string) => busyModel?.baseUrl === baseUrl && busyModel.modelId === modelId
   const connectedModelKeys = new Set(models.map((m) => m.modelKey))
-  // 状态字面量不本地声明 union（避免与 FoldableModelCard.status 重复登记）：inferred 'ok'|'todo' 即可，
-  // 直接传入共享卡片（它的 status 是 'ok'|'todo'|'error' 的超集）。见 vocabularies-baseline.json 的收敛说明。
-  const cardStatus = enabled && models.length > 0 ? 'ok' : 'todo'
-  const statusLabel = enabled && models.length > 0
-    ? t('onboardingProviders.localModel.status.connected', { count: models.length })
-    : probing
-      ? t('onboardingProviders.localModel.status.detecting')
-      : hits && hits.length > 0
-        ? t('onboardingProviders.localModel.status.detected')
-        : t('onboardingProviders.localModel.status.notDetected')
+  const modelStatus = enabled && models.length > 0 ? connectionHomeStatus({ models, connectionStatus }) : undefined
+  const statusLabel = probing
+    ? t('onboardingProviders.localModel.status.detecting')
+    : hits && hits.length > 0
+      ? t('onboardingProviders.localModel.status.detected')
+      : t('onboardingProviders.localModel.status.notDetected')
 
   const capabilityBadge = (verdict?: CapabilityVerdict): JSX.Element => {
     if (verdict === 'agent') {
@@ -200,7 +214,7 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
       glyphTone={detectedBrand ? 'logo' : 'ink'}
       name={t('onboardingProviders.localModel.cardName')}
       subtitle={t('onboardingProviders.localModel.subtitle')}
-      status={cardStatus}
+      modelStatus={modelStatus}
       statusLabel={statusLabel}
       defaultExpanded={false}
       onOpenDetails={onOpenDetails}
@@ -211,18 +225,18 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
         <div className="flex flex-col gap-1.5">
           {models.map((m) => (
             <div key={m.modelKey} className="flex items-center gap-2.5 px-3 py-2 bg-nomi-ink-05 rounded-nomi-sm">
-              <IconCircleCheck size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} className="shrink-0 text-workbench-success-ink" />
+              <ModelStatusMark status={presentModelStatus(m)} variant="row" />
               <div className="flex-1 min-w-0">
                 <div className="text-body-sm text-nomi-ink truncate font-mono">{translateModelDisplayText(m.labelZh)}</div>
                 {errors[m.modelKey] ? <p role="alert" className="mt-1 text-caption text-workbench-danger-ink">{errors[m.modelKey]}</p> : null}
               </div>
-              {capabilityBadge(verdicts[m.modelKey] ?? m.capability)}
+              {capabilityBadge(m.enabled && verdicts?.baseUrl === configuredAddress ? verdicts.models[m.modelKey] : undefined)}
               <DesignButton
                 type="button"
                 size="xs"
                 variant="subtle"
                 onClick={() => handleDisconnect(m.modelKey)}
-                disabled={busyModel === m.modelKey}
+                disabled={isBusy(configuredAddress, m.modelKey)}
                 className="text-micro text-nomi-ink-60 hover:text-workbench-danger-ink shrink-0"
               >
                 {t('onboardingProviders.localModel.disconnect')}
@@ -236,7 +250,7 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
       {hits && hits.length > 0 ? (
         <div className="flex flex-col gap-2.5">
           {hits.map((hit) => {
-            const connectable = hit.models.filter((modelId) => !connectedModelKeys.has(modelId))
+            const connectable = hit.models.filter((modelId) => hit.baseUrl !== configuredAddress || !connectedModelKeys.has(modelId))
             return (
               <div key={hit.id} className="flex flex-col gap-1.5 rounded-nomi-sm border border-nomi-line px-3 py-2.5">
                 <div className="flex items-center gap-2">
@@ -255,8 +269,8 @@ export function LocalModelCard({ enabled, models, onChanged, onOpenDetails, deta
                         size="xs"
                         variant="filled"
                         onClick={() => handleConnect(hit, modelId)}
-                        loading={busyModel === modelId}
-                        disabled={busyModel === modelId}
+                        loading={isBusy(hit.baseUrl, modelId)}
+                        disabled={isBusy(hit.baseUrl, modelId)}
                         className="shrink-0"
                         leftSection={<IconPlugConnected size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />}
                       >
