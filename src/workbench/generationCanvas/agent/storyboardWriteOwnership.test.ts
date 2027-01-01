@@ -4,6 +4,7 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { StoryboardPlan } from './storyboardPlan'
 import { insertShotAt } from './storyboardPlanEdits'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../../tests/parity/generationRecommendations.testkit'
 
 const lookup = vi.hoisted(() => ({ pause: vi.fn() }))
 vi.mock('./availableModels', async original => {
@@ -18,7 +19,9 @@ const plan: StoryboardPlan = {
   anchors: [{ id: 'reference', kind: 'character', carrier: 'visual', name: 'Fixture', description: 'Fixture reference', referenceUrl: 'https://example.com/fixture.png', referenceKind: 'image' }],
   shots: [{ index: 1, shotKind: 'image', prompt: 'A room', durationSec: 0, anchorIds: ['reference'] }],
 }
+// 默认用哪个型号由宿主的推荐快照给；真软件里它随目录一起到，这里照真排序发一份。
 beforeEach(() => {
+  publishRecommendationRows(recommendationRowsForOptions([{ value: 'imagen-4', modelKey: 'imagen-4', vendor: 'google', label: 'Imagen 4', kind: 'image' }]))
   lookup.pause.mockReset()
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
   useWorkbenchStore.getState().hydrateWorkbenchDocuments(['one', 'two'].map(id => ({ id, version: 1, title: id, contentJson: { type: 'doc', content: [] }, updatedAt: 1 })), 'one')

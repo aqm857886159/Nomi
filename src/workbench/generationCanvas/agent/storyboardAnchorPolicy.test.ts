@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { anchorsConsumedBy } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import { validatePlan } from './storyboardPlanEdits'
@@ -7,6 +7,7 @@ import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes } from '../../cre
 import { useWorkbenchStore } from '../../workbenchStore'
 import { applyCanvasToolCall } from './applyCanvasToolCall'
 import type { StoryboardPlan } from './storyboardPlan'
+import { publishRecommendationRows, recommendationRowsForOptions } from '../../../../tests/parity/generationRecommendations.testkit'
 
 const profile = MODEL_ARCHETYPES.find(profile => profile.kind === 'video' && profile.modes.some(mode => anchorsConsumedBy(mode).includes('none')) && profile.modes.some(mode => !anchorsConsumedBy(mode).includes('none')))!
 const textMode = profile.modes.find(mode => anchorsConsumedBy(mode).includes('none'))!
@@ -24,10 +25,13 @@ const plan: StoryboardPlan = { title: '锚策略', anchors: [{ id: 'hero', kind:
 // 提方案时写的型号要在 Agent 读得到的清单里：这里给它那一行。
 vi.mock('./availableModels', async importOriginal => {
   const actual = await importOriginal<typeof import('./availableModels')>()
-  return { ...actual, listAvailableModelsForAgent: async () => actual.buildAgentModelEntries([{ value: modelKey, label: profile.label, modelKey, kind: 'video' }]) }
+  return { ...actual, listAvailableModelsForAgent: async () => actual.buildAgentModelEntries([{ value: modelKey, label: profile.label, modelKey, vendor: 'fixture', kind: 'video' }]) }
 })
 
 describe('visual anchors with explicit text-only mode', () => {
+  // 真软件里目录行都带哪一家，推荐快照随目录一起到。
+  const option = { value: modelKey, label: profile.label, modelKey, vendor: 'fixture', kind: 'video' as const }
+  beforeEach(() => { publishRecommendationRows(recommendationRowsForOptions([option])) })
   it('advises a concrete same-model mode for a reference that sits on a text-only row; anchorIds alone never warn', () => {
     const original = structuredClone(plan)
     const issues = validateAnchorModelFit(plan)
@@ -38,7 +42,7 @@ describe('visual anchors with explicit text-only mode', () => {
     expect(plan).toEqual(original)
   })
   it('exposes the ignored reference on the row by name; a row with no reference on it says nothing', () => {
-    const rows = deriveStoryboardRowRuntimes({ plan, designId: 'd', nodes: [], imageModelOptions: [], videoModelOptions: [{ value: modelKey, label: profile.label }] })
+    const rows = deriveStoryboardRowRuntimes({ plan, designId: 'd', nodes: [], imageModelOptions: [], videoModelOptions: [option] })
     expect(rows[0].exec.status).toBe('anchor-ignored')
     expect(rows[0].exec.ignoredAnchors).toMatchObject([{ anchorId: 'hero', name: '主角' }])
     expect(rows[1].exec.ignoredAnchors).toEqual([])
