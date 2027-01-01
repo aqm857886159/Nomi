@@ -26,6 +26,7 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { addWhatIsThere, briefSection, CALLER_LINE, isDesignBrief, isImplementationBrief, ownText, saidWork } from './brief-work.mjs'
@@ -566,6 +567,22 @@ export function dispatchAnswerProblems(text, readUsage = readGeminiUsage, roots 
   return problems
 }
 
+/** 怎么选深度只写在协作仓 派活.json 的「派工分法」里，这里读它，不另抄。读不到照样拦，只是说不出分法。 */
+function dispatchTiers(dir = process.env.NOMI_COLLAB_DIR ?? path.join(os.homedir(), 'Nomi-coord', 'nomi-collab')) {
+  try { return JSON.parse(fs.readFileSync(path.join(dir, '派活.json'), 'utf8')).派工分法 ?? [] } catch { return [] }
+}
+/** 派干活的子线要写明型号和深度；派 Opus 要说清哪两轮没过。 */
+export function dispatchTierProblems(toolInput, said, tiers = dispatchTiers()) {
+  const problems = []
+  const missing = ['model', 'effort'].filter((key) => !toolInput?.[key])
+  if (missing.length) {
+    const how = tiers.length ? tiers.join('；') : '分法在协作仓 派活.json 的「派工分法」，这台没读到（放别处的设 NOMI_COLLAB_DIR）'
+    problems.push(`派工没写 ${missing.join('、')}。在这次 Agent 调用里补上（例如 model: "sonnet", effort: "medium"）。${how}`)
+  }
+  if (/opus/i.test(toolInput?.model ?? '') && !answerTo('两轮没过', said)) problems.push('派 Opus 缺一行「两轮没过：<哪两轮>」。没有两轮没过的，换 sonnet')
+  return problems
+}
+
 /** 派工钩子：stdin 是 Claude 给 PreToolUse 钩子的 JSON。缺项写 stderr、返回 2；通过不出声。读不出来就抛，钩子按没过算。 */
 async function checkPrompt() {
   const input = JSON.parse(fs.readFileSync(0, 'utf8'))
@@ -592,7 +609,7 @@ async function checkPrompt() {
     const said = [String(prompt ?? ''), ...[...checked, ...named].map((file) => ownText(fs.readFileSync(file, 'utf8')))].join('\n')
     // 任务书常在别的仓里，照谁做按任务书所在那一层层往上找。
     const roots = [...checked, ...named].flatMap((file) => path.resolve(file).split(path.sep).map((_, i, parts) => parts.slice(0, i + 1).join(path.sep) || path.sep))
-    block('派工词', dispatchAnswerProblems(said, readGeminiUsage, roots))
+    block('派工词', [...dispatchTierProblems(input?.tool_input, said), ...dispatchAnswerProblems(said, readGeminiUsage, roots)])
   }
   if (!blocked) for (const file of briefsToTell(prompt)) if (fs.statSync(file, { throwIfNoEntry: false })?.isFile()) await addWhatIsThere(file, REPO_ROOT)
   return blocked ? 2 : 0
