@@ -8,7 +8,7 @@
 | `pnpm build` | Vite 构建 + electron tsc |
 | `pnpm run test` | Vitest 单测 |
 | `pnpm run gates` | 本机完整自检（按风险分档）：contracts 全部 + **改动相关**的测试 + build；碰测试基础设施 / 认不出的路径 / 空 diff 自动升全量并打印原因。推送前不必跑（推送只过快检，完整门岗以 CI 为准），想先自己兜底时用 |
-| `pnpm run check:design-lab` | 查设计实验室的类型、登记结构、`mirrors` 行号和「生产包里没有它」。画面不拦合并：主干每天清早在云端把前一天改到的格各拍两版来比（`lab-daily.yml`），变了哪几格、是哪几份请求碰的，写在 Issue #2505 上。想先在本机看，加 `-- --screen <屏>`：和 `git merge-base HEAD origin/main` 同机对比，结果在 `outputs/design-lab/relative.json`（缓存在 `~/.cache/nomi/design-lab/`，留最近 4 份） |
+| `pnpm run ci:design-lab` | 查设计实验室的类型、登记结构、`mirrors` 行号和「生产包里没有它」。画面不拦合并：主干每天清早在云端把前一天改到的格各拍两版来比（`lab-daily.yml`），变了哪几格、是哪几份请求碰的，写在 Issue #2505 上。想先在本机看，加 `-- --screen <屏>`：和 `git merge-base HEAD origin/main` 同机对比，结果在 `outputs/design-lab/relative.json`（缓存在 `~/.cache/nomi/design-lab/`，留最近 4 份） |
 | `pnpm run gates:full` | 同上的全量档（全量测试）：改测试基础设施、手动发布边界时用 |
 | `pnpm run test:core-smoke -- --fixture <empty\|used\|profile-copy>` | 核心流程冒烟（空节点 composer / 「2 版」托盘 / 编组框删除+⌘Z / 平移手势）：非纯文档 PR 与 main push 必跑，CI 两遍（空项目 / 用过的项目）；`profile-copy` 只在本机、深拷贝真实资料跑完即删。清单唯一 owner `tests/ux/core-smoke/scenarios.mjs` |
 | `pnpm run test:system:focused` | 普通 PR 的 changed/sibling/related tests；仍须配合 contracts |
@@ -24,8 +24,7 @@
 | `pnpm run typecheck` | TypeScript 双向类型检查 |
 | `pnpm run check:filesize` | 格式化代码行巨壳门岗（650 黄牌、800 红牌、受检目录 `src` / `electron` / `scripts`；基于 `git merge-base` 源码现算棘轮只减不增、无共享基线 JSON，`--full-audit` 可输出全仓超限审计） |
 | `pnpm run check:tokens` | 设计 token 门岗（禁任意 px 字号/圆角、hex 色、默认色板；棘轮只减不增）|
-| `pnpm run check:heavy-path` | 重活门岗（同步图像编码 / base64 进 store / 尺寸双真相源；棘轮只减不增）|
-| `pnpm run check:vocabularies` | 状态 / 阶段词表只有一个主人（AST 扫）：新增、复制、成员或位置漂移、陈旧登记、存量增长都会红 |
+| `pnpm run check:vocabularies` | 对照分叉点的源码，新增完整同组的第二份状态或阶段词表时拦截 |
 | `pnpm run check:i18n` | 中英两边的键对得齐、单复数对、引用的键存在；按中文文案判错误类别的存量只减不增；不许写免费 / 没扣费这类断言 |
 | `pnpm run check:i18n-visible-text` | 用户看得见的字不许写死：`src/` 一处都不许有；`electron/` 还有存量清单，只减不增 |
 | `pnpm run check:boundaries` | 界面不许直接 import 主进程等依赖方向；新增一处就红，会说改走哪条路 |
@@ -56,6 +55,6 @@
 | `node scripts/check-escape-ledger.mjs` | 看逃逸账本：多少条、哪几条 `candidate` 超 14 天没人复核。合不合格由它的自测在每份请求上核，细则见 `docs/engineering/experience-system.md` |
 | `pnpm run perf:scenarios` | 性能场景统一跑法（需先 `pnpm run build`）：按 `tests/perf/scenarios/` 登记表逐个跑，每个 ≥5 次取中位数和 p95，对照预算和基线出表；`--id` / `--runs` / `--list` / `--smoke` / `--update-baseline [--noisy]` / `--out`。规矩与登记流程 `docs/engineering/perf-scenarios.md` |
 | `pnpm run check:board-parity` | 校验元素清单、状态、责任人和功能去处；真窗按画板分镜在对应走查核对。 |
-| `node scripts/check-pr-judgement.mjs --stage=push` | PR 正文检查。核对底线与合同批准、否决、付费运行号、老项目实证、密钥、自写增长、新依赖与机器产出体积。云端 PR Body 用 `--stage=merge` |
+| `node scripts/check-pr-judgement.mjs --stage=push` | PR 正文检查。核对底线与合同批准、否决、付费运行号、老项目实证、密钥、新依赖与机器产出体积。云端 PR Body 用 `--stage=merge` |
 | `rg --no-ignore-dot <pattern> docs/` | 检索被根 `.rgignore` 忽略的归档计划 / 审计 / 证据文档（**勿用 `--no-ignore`**，否则会同时绕过 `.gitignore` 去扫 `node_modules/`） |
 | `pnpm run test:mcp-real-client` | 构建后用本机登录的 Codex CLI 在隔离的临时 Nomi 目录里真连一遍，会用掉 Codex 额度；`node tests/system/mcp-real-client.mjs --client claude --dry-run` 只看 Claude 那条命令，不花额度 |

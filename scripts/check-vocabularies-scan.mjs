@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
+import { readTreeSnapshot } from './lib/walkthroughBaselineGuard.mjs'
 
 const DEFAULT_ROOTS = ['src', 'electron']
 const SOURCE_EXTENSION = /\.(?:ts|tsx|mts|cts)$/
@@ -354,14 +355,15 @@ function isLifecycleVocabulary(members) {
  * 从 owner 文件里读出 canonical 码集合。只认「顶层 const <名字> = <数组或 new Set([数组])>」，
  * 且数组必须整条都是字符串字面量——owner 自己都不是字面量时，这条规则没有判据可依。
  */
-export function collectCanonicalErrorCodes(repoRoot, owners = CANONICAL_ERROR_CODE_OWNERS) {
+export function collectCanonicalErrorCodes(repoRoot, owners = CANONICAL_ERROR_CODE_OWNERS, files = null) {
   const codes = new Set()
   for (const [relativeFile, declarationName] of owners) {
     const fullPath = path.join(repoRoot, relativeFile)
-    if (!fs.existsSync(fullPath)) continue
+    const text = files ? files.get(relativeFile) : fs.existsSync(fullPath) ? fs.readFileSync(fullPath, 'utf8') : null
+    if (text == null) continue
     const sourceFile = ts.createSourceFile(
       relativeFile,
-      fs.readFileSync(fullPath, 'utf8'),
+      text,
       ts.ScriptTarget.Latest,
       true,
       scriptKind(relativeFile),
@@ -419,47 +421,76 @@ function isSemanticOwner(owner) {
   return tokens.some((token) => SEMANTIC_OWNER_TOKENS.has(token))
 }
 
-export function scanRepository(repoRoot, roots = DEFAULT_ROOTS) {
+function scanFile(relativeFile, text, canonicalCodes) {
   const vocabularies = []
-  const canonicalCodes = collectCanonicalErrorCodes(repoRoot)
+  const sourceFile = ts.createSourceFile(
+    relativeFile,
+    text,
+    ts.ScriptTarget.Latest,
+    true,
+    scriptKind(relativeFile),
+  )
+  const baseSiteCounts = new Map()
+
+  function visit(node) {
+    const candidate = candidateAt(node)
+    const owner = candidate ? declarationPath(node, sourceFile) : []
+    const members = candidate?.members ? normalizeMembers(candidate.members) : []
+    if (
+      candidate &&
+      members.length >= 2 &&
+      (isLifecycleVocabulary(members) ||
+        isSemanticOwner(owner) ||
+        isWireErrorCodeVocabulary(members, canonicalCodes))
+    ) {
+      const baseSite = `${relativeFile}::${[...owner, candidate.kind].join('/')}`
+      const occurrence = (baseSiteCounts.get(baseSite) ?? 0) + 1
+      baseSiteCounts.set(baseSite, occurrence)
+      vocabularies.push({
+        site: occurrence === 1 ? baseSite : `${baseSite}#${occurrence}`,
+        members,
+        kind: candidate.kind,
+      })
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return vocabularies
+}
+
+export function scanRepository(repoRoot, roots = DEFAULT_ROOTS) {
+  return scanTrees(repoRoot, { roots }).current
+}
+
+// 复用已有 Git 批读。只对改过的源码再解析一次，删掉的文件只算在分叉点一侧。
+export function scanTrees(repoRoot, { roots = DEFAULT_ROOTS, revision = null } = {}) {
+  const current = []
+  const previous = []
+  const oldFiles = revision
+    ? readTreeSnapshot(repoRoot, revision, roots, {
+      test: (name) => SOURCE_EXTENSION.test(name) && !SKIP_PATH.test(name),
+    }).texts
+    : new Map()
+  const codes = collectCanonicalErrorCodes(repoRoot)
+  const oldCodes = collectCanonicalErrorCodes(repoRoot, CANONICAL_ERROR_CODE_OWNERS, oldFiles)
+  const sameCodes = codes.size === oldCodes.size && [...codes].every((code) => oldCodes.has(code))
   for (const root of roots) {
     for (const file of walk(path.join(repoRoot, root))) {
-      const relativeFile = path.relative(repoRoot, file).split(path.sep).join('/')
-      const sourceFile = ts.createSourceFile(
-        relativeFile,
-        fs.readFileSync(file, 'utf8'),
-        ts.ScriptTarget.Latest,
-        true,
-        scriptKind(file),
-      )
-      const baseSiteCounts = new Map()
-
-      function visit(node) {
-        const candidate = candidateAt(node)
-        const owner = candidate ? declarationPath(node, sourceFile) : []
-        const members = candidate?.members ? normalizeMembers(candidate.members) : []
-        if (
-          candidate &&
-          members.length >= 2 &&
-          (isLifecycleVocabulary(members) ||
-            isSemanticOwner(owner) ||
-            isWireErrorCodeVocabulary(members, canonicalCodes))
-        ) {
-          const baseSite = `${relativeFile}::${[...owner, candidate.kind].join('/')}`
-          const occurrence = (baseSiteCounts.get(baseSite) ?? 0) + 1
-          baseSiteCounts.set(baseSite, occurrence)
-          vocabularies.push({
-            site: occurrence === 1 ? baseSite : `${baseSite}#${occurrence}`,
-            members,
-            kind: candidate.kind,
-          })
-          return
-        }
-        ts.forEachChild(node, visit)
+      const name = path.relative(repoRoot, file).split(path.sep).join('/')
+      const text = fs.readFileSync(file, 'utf8')
+      const found = scanFile(name, text, codes)
+      current.push(...found)
+      if (oldFiles.has(name)) {
+        const old = oldFiles.get(name)
+        const unchanged = sameCodes && (old === text || old.replaceAll('\r\n', '\n') === text.replaceAll('\r\n', '\n'))
+        previous.push(...(unchanged ? found : scanFile(name, old, oldCodes)))
+        oldFiles.delete(name)
       }
-
-      visit(sourceFile)
     }
   }
-  return vocabularies.sort((left, right) => left.site.localeCompare(right.site))
+  for (const [name, old] of oldFiles) previous.push(...scanFile(name, old, oldCodes))
+  current.sort((left, right) => left.site.localeCompare(right.site))
+  return { current, previous }
 }

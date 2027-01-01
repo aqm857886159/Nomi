@@ -20,10 +20,10 @@ const shownBody = (entry, locale) => (entry.bodies[locale] ? locale : otherLocal
 const copyAttrs = (text, target) => `data-copy="${escapeAttr(target)}" data-copy-text="${escapeAttr(text)}"`
 const copyLabel = (idle, done) => `<span class="copy-idle">${escapeText(idle)}</span><span class="copy-done">${escapeText(done)}</span>`
 
-function promptCard(entry, locale, wide) {
+function promptCard(entry, locale, wide, eager) {
   const copy = copyFor(locale)
   const cover = entry.cover
-    ? `<div class="card-media${wide ? '' : ' square'}"><img src="${escapeAttr(entry.thumb ?? entry.cover.src)}" alt="" loading="lazy" decoding="async" width="${entry.cover.width}" height="${entry.cover.height}" /></div>`
+    ? `<div class="card-media${wide ? '' : ' square'}"><img src="${escapeAttr(entry.thumb ?? entry.cover.src)}" alt=""${eager ? '' : ' loading="lazy"'} decoding="async" width="${entry.cover.width}" height="${entry.cover.height}" /></div>`
     : ''
   const seconds = entry.seconds ? ` ${entry.seconds}${locale === 'zh-CN' ? '秒' : 's'}` : ''
   return `<article class="media-card prompt-card" id="${escapeAttr(entry.name)}"${entry.kind ? ` data-kind="${entry.kind}"` : ''} data-find="${escapeAttr(`${entry.find}${seconds}`.toLowerCase())}">
@@ -34,11 +34,11 @@ function promptCard(entry, locale, wide) {
 }
 
 /** 有画面的一格一格排在前，只有字的另起一组。整组画面都是横的就按横的放，不裁成方的。 */
-export function promptCards(entries, locale) {
+export function promptCards(entries, locale, { eagerFirstRow = false } = {}) {
   const wide = entries.every((entry) => !entry.cover || entry.cover.width > entry.cover.height)
   return [entries.filter((entry) => entry.cover), entries.filter((entry) => !entry.cover)]
     .filter((group) => group.length)
-    .map((group) => `<div class="card-grid prompt-grid">${group.map((entry) => promptCard(entry, locale, wide)).join('\n')}</div>`).join('\n')
+    .map((group) => `<div class="card-grid prompt-grid">${group.map((entry, position) => promptCard(entry, locale, wide, eagerFirstRow && entry.cover && position < 4)).join('\n')}</div>`).join('\n')
 }
 
 /** 要换成自己的地方标色：目录里的条目用括号写着，自己那条按登记的词。 */
@@ -52,7 +52,7 @@ function renderBody(entry, body, language, locale) {
   const lang = language === locale ? '' : ` lang="${language}"`
   if (body.parts.length === 1) return `<pre class="prompt-text" id="prompt-${language}"${lang}>${markSwaps(body.text)}</pre>`
   const steps = [{ ...body.product, id: 'product-photo', title: copy.promptPages.productTitle }, ...body.parts.map((part, index) => ({ ...part, id: `shot-${index + 1}` }))]
-  return `<ol class="prompt-shots" id="prompt-${language}"${lang}>${steps.map((step) => `<li>
+  return `<h2 class="visually-hidden">${escapeText(copy.promptPages.stepsHeading)}</h2><ol class="prompt-shots" id="prompt-${language}"${lang}>${steps.map((step) => `<li>
     <img src="${escapeAttr(step.media.src)}" alt="${escapeAttr(step.media.alt)}" width="${step.media.width}" height="${step.media.height}" decoding="async" />
     <div><h3>${escapeText(step.title)}</h3><p id="${step.id}-${language}">${markSwaps(step.text, body.swap)}</p></div>
     <button class="button copy-button" type="button" ${copyAttrs(step.text, `${step.id}-${language}`)} aria-label="${escapeAttr(copy.promptPages.copyOne(step.title))}">${copyLabel(copy.copy, copy.copied)}</button>

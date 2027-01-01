@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url'
 import { listHtmlFiles, rootFromArgs } from './marketing/html-scan.mjs'
 import { findBenchmarkRow, getBenchmark } from './marketing/library/benchmarks.mjs'
 import { catalogEligibleModels } from './marketing/library/data.mjs'
+import { listLaunches, standaloneReady, validateLaunches } from './marketing/library/launches.mjs'
+import { MODEL_PRICING_BY_SLUG } from './marketing/prices.mjs'
 import {
   EDITORIAL_LOCALES,
   SECTION_HEADINGS,
@@ -42,6 +44,8 @@ export function findEditorialProblems({
   files,
   data,
   pagePaths = null,
+  launches = [],
+  pricingMap = MODEL_PRICING_BY_SLUG,
   today = new Date(),
   lookupBenchmarkRow = findBenchmarkRow,
 }) {
@@ -110,15 +114,24 @@ export function findEditorialProblems({
     for (const locale of EDITORIAL_LOCALES) if (!locales.has(locale)) problems.push(`${slug}: 缺 ${locale} 版介绍（中英必须成对）`)
   }
 
+  problems.push(...validateLaunches({ launches, data, pricingMap, hasEditorial: (slug) => localesBySlug.has(slug) }))
+
   if (pagePaths) {
     const pages = new Map()
     for (const pagePath of pagePaths) {
       const match = MODEL_PAGE.exec(pagePath)
       if (match && !NON_MODEL_ROUTES.has(match[2])) pages.set(`${match[2]}|${match[1] ? 'en' : 'zh-CN'}`, pagePath)
     }
+    const launched = new Set(launches.filter(standaloneReady).map((launch) => launch.slug))
+    for (const slug of launched) {
+      for (const locale of EDITORIAL_LOCALES) {
+        if (!pages.has(`${slug}|${locale}`)) problems.push(`${slug}: 有带成片的新上架记录，但官网没有 ${locale} 的页面（跑 pnpm run build:site）`)
+      }
+    }
     for (const [key, pagePath] of pages) {
       const [slug, locale] = key.split('|')
-      if (!localesBySlug.get(slug)?.has(locale)) problems.push(`${pagePath}: 页面还在，但没有对应的 ${locale} 介绍——多余页面（pnpm run build:site 会删掉它）`)
+      if (launched.has(slug)) continue
+      if (!localesBySlug.get(slug)?.has(locale)) problems.push(`${pagePath}: 页面还在，但没有对应的 ${locale} 介绍，也没有带成片的新上架记录——多余页面（pnpm run build:site 会删掉它）`)
     }
     for (const [slug, locales] of localesBySlug) {
       if (!eligible.has(slug) || !EDITORIAL_LOCALES.every((locale) => locales.has(locale))) continue
@@ -135,7 +148,7 @@ export function main({ root = rootFromArgs(), log = console.log, error = console
   const names = fs.readdirSync(dir).filter((name) => name.endsWith('.md')).sort()
   const files = new Map(names.map((name) => [name, fs.readFileSync(path.join(dir, name), 'utf8')]))
   const data = JSON.parse(fs.readFileSync(path.join(root, 'marketing/data/site-data.json'), 'utf8'))
-  const problems = findEditorialProblems({ files, data, pagePaths: listHtmlFiles(root) })
+  const problems = findEditorialProblems({ files, data, pagePaths: listHtmlFiles(root), launches: listLaunches(path.join(root, 'marketing/content/launches')) })
   if (problems.length) {
     error(`✖ 模型介绍门岗未通过：${problems.length} 处问题`)
     for (const problem of problems) error(`  - ${problem}`)

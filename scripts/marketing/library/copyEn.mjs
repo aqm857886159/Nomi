@@ -26,6 +26,28 @@ export const english = {
   vendorNames: { volcengine: 'Volcano Engine Ark', modelscope: 'ModelScope', metaso: 'Metaso AI' },
   collectionLabels: { 'imgedify-gpt4o': 'GPT-4o images' },
   models: {
+    /** The one-line use on each card; model-use.mjs decides what goes in from the capability fields. */
+    use: {
+      first: 'a first frame',
+      firstLast: 'first and last frames',
+      refImages: (count) => (count === 1 ? 'a reference image' : count ? `up to ${count} reference images` : 'reference images'),
+      video: ({ write, media, videos, audios, sound, edit }) => {
+        const from = [write ? 'a prompt' : null, ...media].filter(Boolean)
+        const list = from.length > 1 ? `${from.slice(0, -1).join(', ')} or ${from.at(-1)}` : from[0]
+        const also = [videos ? 'video' : null, audios ? 'audio' : null].filter(Boolean).join(' and ')
+        return `Video${sound ? ' with sound' : ''} from ${list}.${also ? ` Takes ${also} references too.` : ''}${edit ? ' Edits video.' : ''}`
+      },
+      image: ({ write, images, count, edit }) => {
+        if (!images) return 'Images from a prompt.'
+        const refs = count === 1 ? 'a reference image' : count ? `up to ${count} reference images` : 'reference images'
+        if (!edit) return `Images from ${write ? 'a prompt or ' : ''}${refs}.`
+        return `Images from a prompt. Edits take ${refs}.`
+      },
+      audio: ({ music, audios, videos, images }) => {
+        const also = [audios ? 'audio' : null, videos ? 'video' : null, images ? 'image' : null].filter(Boolean).join(', ')
+        return `${music ? 'Music' : 'Audio'} from a prompt.${also ? ` Takes ${also} references too.` : ''}`
+      },
+    },
     path: '/models',
     name: 'Models',
     metaTitle: (count) => `${count} AI video, image and audio models | Nomi`,
@@ -35,6 +57,7 @@ export const english = {
     sections: { video: 'Video models', image: 'Image models', audio: 'Audio & music models' },
     vendorsLabel: 'Via',
     compareCta: 'Compare video and image models',
+    finder: { search: 'Model, maker, task or 15s', label: 'Filter by type', all: 'All', empty: 'No model matches. Try another word.', showAll: 'Show all' },
   },
   model: {
     metaTitle: (label) => `${label}: what it can do and how to prompt it | Nomi`,
@@ -165,6 +188,7 @@ export const english = {
     languages: 'Prompt language',
     media: { video: 'Video', image: 'Image' },
     originalIn: { 'zh-CN': 'Prompt in Chinese', en: 'Prompt in English' },
+    stepsHeading: 'Prompts, shot by shot',
     productTitle: 'Make the product photo, or use your own',
     inNomiTitle: 'In Nomi',
     inNomi: 'Click this one under Prompts on the left, and it goes onto the selected card.',

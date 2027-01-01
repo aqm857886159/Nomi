@@ -270,17 +270,20 @@ function comparisonRepo() {
   return { cwd, git, write, commit, cli }
 }
 
-test('发版分支已有存盘改动和自写增长，文档请求不背账，请求自己改存盘仍拦', async () => {
+test('发版分支已有存盘改动和自写登记扩大，文档请求不背账，请求自己改存盘仍拦', async () => {
   const { pushComparison } = await import('./pre-push-contracts.mjs')
   const { cwd, git, write, commit, cli } = comparisonRepo()
   const manifest = 'electron/workspace/workspaceManifest.ts'
   const table = 'docs/engineering/test-routing.json'
   write(table, fs.readFileSync(path.resolve(import.meta.dirname, '..', table)))
   write('docs/engineering/generated-allowlist.json', '[]')
-  write('docs/engineering/self-written.json', JSON.stringify({ entries: [{ id: 'glue', paths: ['src/glue.ts'] }] }))
+  const registry = 'docs/engineering/self-written.json'
+  const glue = { id: 'glue', paths: ['src/glue.ts'] }
+  write(registry, JSON.stringify({ domainRoots: [], entries: [glue] }))
   const main = commit('main')
   git('update-ref', 'refs/remotes/origin/main', main)
   write(manifest, 'export const schema = 1\n')
+  write(registry, JSON.stringify({ domainRoots: [], entries: [glue, { id: 'extra', paths: ['src/extra.ts'] }] }))
   write('src/glue.ts', 'export const field = 1\n'.repeat(9))
   const fork = commit('release saves projects')
   git('update-ref', 'refs/remotes/origin/release/1', fork)
@@ -295,6 +298,7 @@ test('发版分支已有存盘改动和自写增长，文档请求不背账，�
   const wrong = run(main, docs)
   assert.equal(wrong.status, 1)
   assert.match(wrong.stdout, /改存盘格式/)
+  assert.match(wrong.stdout, /自写登记新增或扩大/)
   assert.match(wrong.stdout, /多了 9 行/)
   git('switch', '-qc', 'release', fork)
   write('electron/projects/otherSchema.ts', 'export const other = 1\n')
@@ -310,6 +314,7 @@ test('发版分支已有存盘改动和自写增长，文档请求不背账，�
   const red = run(cli(own, target), own)
   assert.equal(red.status, 1, red.stdout + red.stderr)
   assert.match(red.stdout, /改存盘格式/)
+  assert.doesNotMatch(red.stdout, /自写登记新增或扩大/)
   assert.doesNotMatch(red.stdout, /多了 9 行/)
   assert.equal(run(cli(own, main), own).stdout, run(main, own).stdout)
   for (const invalid of [run('f'.repeat(40), docs), run(fork, 'f'.repeat(40))]) {

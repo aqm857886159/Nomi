@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url'
 
 import { makeTempDir } from './_test-temp.mjs'
 import { gitNameStatus, gitPaths } from './lib/gitPaths.mjs'
+import { toPosix } from './lib/repoPaths.mjs'
 import { execGhReadSync, readGhJobLog } from './lib/transientRetry.mjs'
 
 const REPO = 'aqm857886159/Nomi'
@@ -54,8 +55,10 @@ export function changesBetween(cwd, from, to) {
 }
 
 /** own = 请求自己的改动；moved = 它查的那一轮之后主线进来的改动。 */
+export const touchesCode = (change) => change.files.some((file) => CODE.test(file))
+
 export function staleReason(own, moved) {
-  const code = (change) => change.files.some((file) => CODE.test(file))
+  const code = touchesCode
   if (own.locks.length && code(moved)) return `它给全仓上了新锁（${own.locks.join('、')}），查过之后主线又进了代码`
   if (moved.locks.length && code(own)) return `它查过之后，主线给全仓上了新锁（${moved.locks.join('、')}）`
   return ''
@@ -81,7 +84,7 @@ function typecheckTree(cwd, tree) {
   try {
     const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, 'index') }
     execFileSync('git', ['read-tree', tree], { cwd, env })
-    execFileSync('git', ['checkout-index', '-a', `--prefix=${dir}${path.sep}`], { cwd, env })
+    execFileSync('git', ['checkout-index', '-a', `--prefix=${toPosix(dir)}/`], { cwd, env })
     const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null)
     const installed = read(path.join(cwd, 'node_modules', '.pnpm', 'lock.yaml'))
     if (installed !== null && installed === read(path.join(dir, 'pnpm-lock.yaml'))) {

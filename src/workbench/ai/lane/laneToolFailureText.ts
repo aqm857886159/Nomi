@@ -11,26 +11,24 @@
 // 按字段摆结构化细节。**它不接受、也不回退到模型正文**：那段字是给模型的，
 // 印给用户就是名实不一（英文、第三人称、还带着 `Next:` 这种只对模型成立的指令）。
 import type { LaneToolPublicFailure, LaneToolPublicIssue } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
-import { LANE_TOOL_OWN_FAILURE_CODE_LIST } from '../../../../electron/shared/observability/errorTaxonomy'
+import { LANE_TOOL_OWN_FAILURE_CODE_LIST, type LaneToolDisplayCode } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { GenerationProblem } from '../../../../electron/shared/generationProblem'
 import {
   type CapabilityProjectedCode,
 } from '../../../../electron/shared/agentCapabilities/capabilityErrorProjection'
 import {
-  CAPABILITY_TRANSPORT_VERIFICATION_ERROR_CODE_LIST,
-  SURFACE_PORT_WIRE_ERROR_CODE_LIST,
+  CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES,
 } from '../../../../electron/shared/surfacePortBinding'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
 /**
  * 有本地文案的那些码。两处真相源 spread 进来，**这里不重列**（C4：码集合只有一个值源）。
- * `check:error-surface` 规则④ 逐条比对它与 `agentToolFailure` 词典的两种语言。
+ * LaneToolDisplayCode 供整键表和双语词典做穷尽检查。
  * @internal 只给测试用
  */
-export const AGENT_TOOL_FAILURE_CODES: ReadonlySet<string> = new Set<string>([
-  ...SURFACE_PORT_WIRE_ERROR_CODE_LIST,
-  ...CAPABILITY_TRANSPORT_VERIFICATION_ERROR_CODE_LIST,
+export const AGENT_TOOL_FAILURE_CODES: ReadonlySet<LaneToolDisplayCode> = new Set([
+  ...CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES,
   ...LANE_TOOL_OWN_FAILURE_CODE_LIST,
 ])
 
@@ -76,7 +74,7 @@ export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   generation_input_invalid: 'agentToolFailure.generation_input_invalid',
   tool_retry_stopped: 'agentToolFailure.tool_retry_stopped',
   export_not_started: 'agentToolFailure.export_not_started',
-} as const
+} as const satisfies { [Code in LaneToolDisplayCode]: `agentToolFailure.${Code}` }
 
 /** 期望类型名 → 本地话。认不出的类型名原样给（它本来就是个短标识符）。 */
 const TYPE_TEXT_KEY: Readonly<Record<string, string>> = {

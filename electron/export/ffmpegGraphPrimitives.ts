@@ -62,7 +62,7 @@ export function formatNumber(value: number): string {
  *   不提前就会把本该到的那张推迟一格；再多就会拿到高帧率素材的下一张。
  * - `tpad`：素材不够长就停在最后一张，由 `trim` 收在结束帧。图片和字幕也靠它停住，所以输入只读一次：
  *   不用 `-loop 1`，那样每一帧都重读一遍文件，坏图片还会让 ffmpeg 永远不结束（2026-12-23 实测）。
- *   门岗：`check:heavy-path` 的 `ffmpeg-still-input-outside-owner`（基线 0）。
+ *   门岗：`w2-heavy-path/zero-debt` 的 `ffmpegLoop`（基线 0）。
  */
 export function placeOnTimeline(
   range: { startFrame: number; endFrame: number; sourceStartFrame?: number },
