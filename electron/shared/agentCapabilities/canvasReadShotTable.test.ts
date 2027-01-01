@@ -188,6 +188,23 @@ describe("canvas.read · 分镜表的行（canonical）", () => {
     const result = projectCanvasRead({ nodes: [{ id: "img", kind: "image", position: { x: 0, y: 0 }, meta: tableMeta() }], edges: [], groups: [], selectedNodeIds: [] });
     expect(result.nodes[0]!.shotTable).toBeUndefined();
   });
+  it("勾选的镜放不下就全停，短的没勾选镜不插进来；精简行里用途和出图提示词各带一半", () => {
+    const long = "长".repeat(SHOT_TABLE_READ_LIMITS.fieldCharacters);
+    const selected = Array.from({ length: 30 }, (_, index) => fact(index + 1, {
+      cells: { ...Object.fromEntries(BUILTIN.map((columnId) => [columnId, long])), purpose: "用".repeat(300) },
+      imagePrompt: "图".repeat(300),
+    }));
+    const short = fact(31, { cells: { visual: "短" }, imagePrompt: "", motionPrompt: "" });
+    const columns = [...BUILTIN, "purpose"].map((columnId, order) => ({ columnId, order, kind: columnId === "purpose" ? "custom" : "builtin", labelKey: columnId, visible: true }));
+    const table = tableOf(canvasWith(tableMeta({ rows: [...selected, short], columns, selectedRowIds: selected.map((row) => row.rowId as string) })))!;
+    expect(table.truncated).toBe(true);
+    expect(table.rows.length).toBeGreaterThan(0);
+    expect(table.rows.every((row) => row.selected)).toBe(true);
+    const text = formatShotTableForAgent({ id: "t", title: "片", table }, 2_500);
+    const line = text.split("\n").find((item) => item.startsWith("镜 1 ("))!;
+    expect(line).toContain(`purpose: ${"用".repeat(99)}…`);
+    expect(line).toContain(`imagePrompt: ${"图".repeat(99)}…`);
+  });
 });
 
 describe("canvas.read · 分镜表的上限（200 镜不撑爆上下文）", () => {

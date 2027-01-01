@@ -195,18 +195,20 @@ export function projectShotTableForAgent(meta: unknown, tableNodeId = "", canvas
     for (const row of rows) {
       if (admitted.size >= limits.rows) break;
       const projected = projectRow(row, columns, selected, !lean || selected, flag);
-      if (projected.cost > budget) break;
+      if (projected.cost > budget) return false;
       budget -= projected.cost;
       admitted.set(row.rowId, projected.row);
     }
+    return true;
   };
-  admit(selectedRows, true);
+  const allSelected = admit(selectedRows, true);
   let film: CanvasReadShotTable["film"];
   if (notes && hook && hook.length <= budget) {
     film = { hook, partCount: notes.parts.length, parts: [] };
     budget -= hook.length;
   }
-  admit(table.rows.filter((row) => !isSelected(row)), false);
+  // 勾选的全放下了才轮到没勾选的：短的不插进放不下的勾选镜前面。
+  if (allSelected) admit(table.rows.filter((row) => !isSelected(row)), false);
   if (admitted.size < table.rows.length) flag.cut = true;
 
   if (notes && film) {
@@ -297,9 +299,10 @@ function rowHead(row: ReadRow): string[] {
 
 /** 勾选的镜整行放不下时留的那一行：照着这一镜拍最要紧的一段。 */
 function leanSelectedLine(row: ReadRow): string {
-  const picked = row.cells.purpose ? ["purpose", row.cells.purpose] as const
-    : row.imagePrompt ? ["imagePrompt", row.imagePrompt] as const : ["visual", row.cells.visual] as const;
-  return [...rowHead(row), ...clippedFields([picked], LEAN_FIELD_CHARACTERS), "其余格子略"].join(" · ");
+  const look = row.imagePrompt ? ["imagePrompt", row.imagePrompt] as const : ["visual", row.cells.visual] as const;
+  // 有「这一镜的作用」就两样都带，各一半长度。
+  const picked = row.cells.purpose ? [["purpose", row.cells.purpose] as const, look] : [look];
+  return [...rowHead(row), ...clippedFields(picked, LEAN_FIELD_CHARACTERS / picked.length), "其余格子略"].join(" · ");
 }
 
 function rowLine(row: ReadRow, labels: ReadonlyMap<string, string>, detail: RowDetail): string {
