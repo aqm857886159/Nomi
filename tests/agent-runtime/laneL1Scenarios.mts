@@ -1,4 +1,8 @@
 import type { RecordedPart } from './replayShadowSources.mjs';
+import { directorNextAction } from '../../electron/agentLane/laneCanvasTools.js';
+import { documentWrittenNextAction } from '../../electron/agentLane/laneDocumentTools.js';
+import { draftSavedAction } from '../../electron/agentLane/laneExtendedTools.js';
+import { renderLaneToolNextAction } from '../../electron/shared/agentLane/laneToolNextAction.js';
 
 export interface L1Call {
   id: string; name: string; args: Record<string, unknown>; resultText: string;
@@ -25,10 +29,9 @@ const read = (id: string, value = INITIAL_DOCUMENT): L1Call => ({ id, name: 'rea
   domainArgs: { scope: 'full' }, resultText: value });
 /** `write_script(where)`：三个 `where` 是同一格里的三个分支（拍板一.3）；契约 operation 由声明上的翻译表派生。 */
 const WHERE_BY_OPERATION = { append: 'end', insert: 'cursor', replace_selection: 'selection' } as const;
-const DOCUMENT_USER_SEES = (operation: string) => `User sees: The document now contains the new text (${operation}); the user can undo it with Cmd+Z.`;
 const write = (id: string, operation: keyof typeof WHERE_BY_OPERATION, content: string, revision: number): L1Call => ({
   id, name: 'write_script', args: { content, where: WHERE_BY_OPERATION[operation] }, domainArgs: { operation, content },
-  resultText: `Applied ${operation} to the document. New revision ${revision}.\n${DOCUMENT_USER_SEES(operation)}`,
+  resultText: `Applied ${operation} to the document. New revision ${revision}.\n${renderLaneToolNextAction(documentWrittenNextAction(operation))}`,
 });
 const domain = (id: string, name: string, args: Record<string, unknown>, result: unknown, domainArgs = args, userSees?: string): L1Call => ({
   id, name, args, domainArgs, domainResult: result, resultText: userSees ? `${JSON.stringify(result)}\nUser sees: ${userSees}` : JSON.stringify(result),
@@ -47,16 +50,15 @@ const director = (id: string, args: Record<string, unknown>, domainArgs: Record<
     'Issues: none.',
     'Preview: rendering for node-v1; generation of that shot waits until it is attached.',
     `Plan at ${result.revision} (base for the next edits; its "size" fields are REQUESTS, not measurements): ${JSON.stringify(planBody)}`,
-    `User sees: The 3D-BOX preview on the canvas is updating; the user can undo it with Cmd+Z. Nothing was generated and nothing was spent.\nTool arguments for follow-up calls (internal, not shown in UI): changeId=${result.changeId}`,
+    renderLaneToolNextAction(directorNextAction(result as unknown as Parameters<typeof directorNextAction>[0])),
   ].join('\n') };
 };
-const draftUserSees = () => 'Draft changes are saved in the project. This edit did not start generation or incur a charge. This host did not report whether the draft is on the canvas, so do not state what the canvas shows. Finish after saving edits to existing drafts, including prompt or parameter changes, or a requested draft or plan. Call generate only if the user explicitly asked to generate the media this turn.';
 /** `add_shots` / `update_shots` 建草稿（卡藏着）：返回 durable operation；模型手里拿到的 id，末行单独放到工具参数区 `operationId=`。 */
 const draft = (id: string, args: Record<string, unknown>, operationId: string): L1Call => {
   const result = { operation: { operationId, state: 'draft', cardHidden: true } };
   return {
     id, name: 'items' in args ? 'update_shots' : 'add_shots', args, domainArgs: args, domainResult: result,
-    resultText: `Saved draft summary\nTool arguments (internal, not shown in UI): operationId=${operationId}\nUser sees: ${draftUserSees()}\nTool arguments for follow-up calls (internal, not shown in UI): operationId=${operationId}`,
+    resultText: `Saved draft summary\nTool arguments (internal, not shown in UI): operationId=${operationId}\nUser sees: ${draftSavedAction(result, false).userSees}\nTool arguments for follow-up calls (internal, not shown in UI): operationId=${operationId}`,
   };
 };
 const turn = (prompt: string, ...frames: L1Frame[]): L1Turn => ({ prompt, frames });

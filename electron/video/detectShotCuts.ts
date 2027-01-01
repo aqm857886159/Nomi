@@ -133,13 +133,10 @@ export function buildSheetFilter(frameList: readonly number[], columns: number, 
   return `select='${buildFrameSelectExpr(frameList)}',scale=-2:${tileHeight},tile=${columns}x${rows}`;
 }
 
-/**
- * Pass 1 解码小图管道的参数。`-noautorotate` 让输出宽高与 `probeMediaMetadata` 严格一致，
- * 且不改变帧序号 `n`（颜色直方图、像素差、叠化残差与旋转无关）。
- */
+/** Pass 1 解码小图管道的参数。画面照旋转标记转正（ffmpeg 默认），和 `probeMediaMetadata` 报的宽高一致。 */
 export function buildThumbDecodeArgs(filePath: string, width: number, height: number): string[] {
   return [
-    "-hide_banner", "-nostats", "-v", "info", "-nostdin", "-noautorotate",
+    "-hide_banner", "-nostats", "-v", "info", "-nostdin",
     "-i", filePath,
     "-map", "0:V:0", "-an", "-sn",
     "-vf", `scale=${width}:${height}:flags=area,showinfo=checksum=0`,

@@ -4,6 +4,7 @@
 // （`agentPanelV4Projection.sortedItems()`）+ 一张易失的待决工具登记表，而登记表冷重启
 // 就空了。这里证的是新通路里顺序**根本不需要被算出来**——它落在盘上，关掉进程、重开、
 // 从盘上读回来，段与段的相对位置一个字都不变。
+import { undoShortcut } from '../../electron/shared/agentLane/laneToolNextAction.js';
 import assert from 'node:assert/strict';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -191,7 +192,8 @@ test('the live projection matches the checked-in fixture the renderer layer is t
       assert.ok(ids.has(value), `${key} must refer to an actual native entry`);
       return ids.get(value);
     }
-    return value;
+    // 撤销键按本机系统说；样例存的是 Mac 那份，比对前按软件自己的取法换过去。
+    return typeof value === 'string' ? value.replaceAll(undoShortcut(process.platform), undoShortcut('darwin')) : value;
   };
   assert.equal(projection.usage.turnId, projection.parts.find(part => part.kind === 'user')?.entryId);
   const actual = JSON.parse(JSON.stringify(projection, normalize));

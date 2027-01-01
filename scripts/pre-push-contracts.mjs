@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
-import { prMergeBase } from './check-fresh-base.mjs'
+import { comparisonTarget, prMergeBase } from './check-fresh-base.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
@@ -350,8 +350,8 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
 
   const pr = decision.draft ? null : resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'], pushRequest: decision.pullRequest })
   // 手动提供的正文不能替换这次实际推往的远端分支目标。
-  const target = decision.pullRequest?.baseRefOid ?? decision.baseRefOid ?? pr?.baseRefOid
-    ?? (hooked ? undefined : process.env.PR_JUDGEMENT_BASE_REF || undefined)
+  const recorded = [decision.pullRequest, decision, pr].find((source) => source?.baseRefOid)
+  const target = comparisonTarget(repoRoot, recorded) ?? (hooked ? undefined : process.env.PR_JUDGEMENT_BASE_REF || undefined)
   let comparison
   try { comparison = compare(target) } catch (error) {
     console.error(`[pre-push] BLOCKED：${error.message}`)

@@ -3,6 +3,7 @@
 // 这一族每条都配一个**阳性对照**——因为它们守的全是「不发生的事」（不挂死、不误判、
 // 不重试一个确定的付费失败、不在没到上限时拦截）。没有阳性对照的绿灯不作数：
 // 一个从不触发的看门狗和一个装对了的看门狗，在只有正面断言的测试里长得一模一样。
+import { foreignFailureCode } from '../../electron/shared/agentLane/laneToolContract.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
@@ -814,7 +815,7 @@ test('the same tool failing three times in a row is told to change route; callin
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
   }, async () => ({
     ok: false,
-    failure: { code: 'always', message: 'The shot id does not exist.', nextAction: 'Read the canvas first.' },
+    failure: { code: foreignFailureCode('always'), message: 'The shot id does not exist.', nextAction: 'Read the canvas first.' },
   }));
   const call = (id: string) => ({ type: 'tool' as const, calls: [{ id, name: 'always_fails', arguments: {} }] });
   const fixture = await createLaneFixture(t, [
@@ -854,7 +855,7 @@ test('the streak is cleared by the next user message, so the tool runs again in 
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
   }, async () => {
     attempt += 1;
-    return { ok: false, failure: { code: 'always', message: 'The shot id does not exist.', nextAction: 'Read the canvas first.' } };
+    return { ok: false, failure: { code: foreignFailureCode('always'), message: 'The shot id does not exist.', nextAction: 'Read the canvas first.' } };
   });
   const call = (id: string) => ({ type: 'tool' as const, calls: [{ id, name: 'always_fails', arguments: {} }] });
   // 第一轮在第 3 个同参调用处被收掉，模型不会再被请求说话——所以脚本里第一轮没有收尾那句。
@@ -896,7 +897,7 @@ test('换码不算进展 · identical args with different failure codes still st
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
   }, async () => {
     attempt += 1;
-    return { ok: false, failure: { code: `varies_${attempt}`, message: `Wall number ${attempt} is in the way.`,
+    return { ok: false, failure: { code: foreignFailureCode(`varies_${attempt}`), message: `Wall number ${attempt} is in the way.`,
       nextAction: 'Try the next one.' } };
   });
   const call = (id: string) => ({ type: 'tool' as const, calls: [{ id, name: 'fails_differently', arguments: {} }] });

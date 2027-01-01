@@ -35,7 +35,7 @@ const HAIR = 0.0005;
 type Span = { from: number; to: number };
 type Kind = "sound" | "video" | "image";
 /** 一块素材量出来的事实，单位是素材里的秒。 */
-type Chunk = Span & { black: Span[]; white: Span[]; turned: boolean; silence: number; stopsAt?: number };
+type Chunk = Span & { black: Span[]; white: Span[]; silence: number; stopsAt?: number };
 type Opened = { path: string; key: string; probe: MediaProbeMetadata };
 type Source = Opened | { lost: string } | { unseen: string } | null;
 
@@ -89,7 +89,7 @@ async function measureChunk(file: string, kind: Kind, { from, to }: Span, signal
     .map((span) => ({ from: from + Math.max(0, span.from - offset), to: span.to - offset >= Number(last) - 2 * HAIR ? to : from + span.to - offset }));
   const both = (large: Span[], small: Span[]) => large.flatMap((one) => small.map((other) => ({ from: Math.max(one.from, other.from), to: Math.min(one.to, other.to) }))).filter((span) => span.to > span.from);
   return {
-    from, to, black: both(placed(0), placed(3)), white: both(placed(1), placed(2)), turned: /rotation of -?(90|270)/.test(stderr),
+    from, to, black: both(placed(0), placed(3)), white: both(placed(1), placed(2)),
     silence: [...stderr.matchAll(/silence_duration: ?([\d.]+)/g)].reduce((sum, match) => sum + Number(match[1]), 0),
     ...(stopped ? { stopsAt: from + (last === undefined ? 0 : Number(last) + 2 * HAIR) } : {}),
   };
@@ -179,8 +179,7 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; webL
     const heldTooLong = windowEnd - heldFrom >= Math.min(MISSING_PICTURE_SECONDS * fps, (windowEnd - clip.startFrame) * MOSTLY);
     facts.set(clip.id, {
       ...rest,
-      // 手机竖拍常是横着存、带一个旋转标记：画面比例按转正以后的算。
-      ...(runs.some((run) => run.turned) ? { width: size.height, height: size.width } : size),
+      ...size,
       black: joined(runs.flatMap((run) => run.black)), white: joined(runs.flatMap((run) => run.white)),
       ...(stopped ? { undecodable: { startFrame: frameAt(stopped.stopsAt!), endFrame: clip.endFrame } }
         : heldTooLong ? { heldFrom } : {}),

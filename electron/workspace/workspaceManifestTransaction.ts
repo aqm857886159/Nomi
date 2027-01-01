@@ -458,11 +458,13 @@ function runTransactionSync<T>(
 async function runTransactionStagedAsync<T>(
   lease: WorkspaceManifestLockLease,
   callback: (transaction: WorkspaceManifestTransaction) => T | WorkspaceImageWrite<T>,
+  beforeRead?: (canonicalRoot: string) => Promise<void>,
 ): Promise<T> {
   let result: T | undefined;
   let callbackError: unknown;
   let callbackFailed = false;
   try {
+    if (beforeRead) await beforeRead(lease.canonicalRootPath);
     await assertWorkspaceManifestLockOwnedAsync(lease);
     const [manifest, backup] = await Promise.all([
       preloadJsonCandidate(lease, workspaceProjectFile(lease.canonicalRootPath)),
@@ -518,6 +520,7 @@ export async function withWorkspaceManifestStagedTransaction<T>(
   actualRootPath: string,
   callback: (transaction: WorkspaceManifestTransaction) => T extends PromiseLike<unknown> ? never : T | WorkspaceImageWrite<T>,
   lockOptions: WorkspaceManifestLockOptions = {},
+  beforeRead?: (canonicalRoot: string) => Promise<void>,
 ): Promise<T> {
   const canonicalRoot = fs.realpathSync(actualRootPath);
   const limit = stagedTransactionLimits.get(canonicalRoot) ?? pLimit(1);
@@ -525,7 +528,7 @@ export async function withWorkspaceManifestStagedTransaction<T>(
   try {
     return await limit(async () => {
       const lease = await acquireWorkspaceManifestLock(canonicalRoot, lockOptions);
-      return runTransactionStagedAsync<T>(lease, callback);
+      return runTransactionStagedAsync<T>(lease, callback, beforeRead);
     });
   } finally {
     if (stagedTransactionLimits.get(canonicalRoot) === limit && limit.activeCount === 0 && limit.pendingCount === 0) stagedTransactionLimits.delete(canonicalRoot);

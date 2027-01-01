@@ -5,6 +5,7 @@
 // 证明不了「明天有人写回旧形状会被拦下」。而这一族的失败**在本地全部是绿的**：
 // 一个根级 `anyOf`、一个 `{}`、一个过不了自己 schema 的示例，编译得过、单测过、
 // 广播得出去，只有真模型会在下一次付费运行里用一次失败告诉你。
+import { foreignFailureCode } from '../../electron/shared/agentLane/laneToolContract.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
@@ -321,7 +322,7 @@ test('失败正文带机器码之外的人话与可行动下一步，且内外�
   assert.equal(rpc.nextAction, failure.nextAction);
   assert.deepEqual(rpc.allowed, failure.allowed);
   // 阳性对照：没有 allowed/issues 时两个投影都不该凭空造出字段。
-  const bare = { code: 'x', message: 'y', nextAction: 'z' } as const;
+  const bare = { code: foreignFailureCode('x'), message: 'y', nextAction: 'z' };
   assert.deepEqual(Object.keys(laneToolFailureToRpc(bare)).sort(), ['code', 'message', 'nextAction']);
   assert.ok(!renderLaneToolFailure(bare).includes('Allowed values'));
 });
