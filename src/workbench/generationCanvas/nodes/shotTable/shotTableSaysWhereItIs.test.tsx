@@ -52,6 +52,12 @@ it('拆到一半停了，一镜都还没落表：小卡说停了，不写「0 �
   expect(far).not.toContain(NONE())
 })
 
+it.each(['full', 'card'] as const)('有报价等确认、结果尚未落表：%s 不能用空表行数冒充镜头数', async density => {
+  const text = await shows(density, { status: 'failed', failureKind: 'price-changed' })
+  expect(text).not.toContain(NONE())
+  if (density === 'card') expect(text).toContain(i18n.t('shotTable.stoppedPartway'))
+})
+
 it('有几镜没读出来：认得出原因就写原因，认不出只说没读出来', async () => {
   const unread = (failureReason: string) => [{ rowId: 'r1', order: 1, startSeconds: 0, endSeconds: 2, durationSeconds: 2, carriedOver: false, visionFailed: true, failureReason, cells: {} }]
   const said = async (raw: string) => {

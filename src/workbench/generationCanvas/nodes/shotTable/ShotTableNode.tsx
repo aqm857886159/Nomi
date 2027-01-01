@@ -105,6 +105,10 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   // 边读边填：切出来的每一镜先摆上，读完一镜填一行。只在内存里，整份读完后以表为准。
   const beingRead = React.useSyncExternalStore(watchDeconstructionReading, () => deconstructionReading(node.id))
   const reading = running ? beingRead : undefined
+  const listedCount = reading?.length ?? rows.length
+  // 报价变动时，已读回的话在账本里，最终表还没交付。空表不能说明这支片子有零镜。
+  const stoppedBeforeRows = !listedCount && (noticeKey || facts?.source.failureKind === 'price-changed')
+  const standing = running ?? (stoppedBeforeRows ? t('shotTable.stoppedPartway') : undefined)
   const listedSeconds = React.useMemo(() => reading ? shotTableTotalSeconds(reading.map(shot => ({ duration: shot.endSeconds - shot.startSeconds }))) : totalSeconds, [reading, totalSeconds])
   const sourceAvailable = sourceFacts.available
   const selectedIds = (table?.view.selectedRowIds ?? []).filter(id => rows.some(row => row.id === id))
@@ -130,7 +134,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
     {density !== 'card' && <header className="flex h-10 shrink-0 cursor-grab items-center gap-2 border-b border-nomi-line-soft px-3">
       <IconTable size={16} stroke={1.5} className="shrink-0 text-nomi-ink-60" />
       <span className="min-w-0 truncate text-body-sm font-medium">{node.title ?? t('shotTable.title')}</span>
-      <span className="shrink-0 grow text-caption tabular-nums text-nomi-ink-60">{[t('shotTable.count', { count: reading?.length ?? rows.length }), listedSeconds !== undefined ? t('shotTable.duration', { duration: listedSeconds }) : null].filter(Boolean).join(' · ')}</span>
+      <span className="shrink-0 grow text-caption tabular-nums text-nomi-ink-60">{[!listedCount && standing ? null : t('shotTable.count', { count: listedCount }), listedSeconds !== undefined ? t('shotTable.duration', { duration: listedSeconds }) : null].filter(Boolean).join(' · ')}</span>
       {remadeTotal && <span className="shrink-0 text-caption tabular-nums text-nomi-ink-80" data-testid="shot-table-remade-total">{remadeTotal}</span>}
     </header>}
     {/* 拆解失败/半成的原因**只在顶上说一次**（B10：不要每格一句「没读出」）。
@@ -148,7 +152,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
         本地第一次用要先下 575MB、之后按段跑几分钟，没有这行的几分钟等待和「卡死了」长得一样。 */}
     {density !== 'card' && running && (reading ? reading.every(shot => shot.read) : facts?.source.progressDetail && rows.length > 0)
       && <div data-testid="shot-table-progress-detail" className="shrink-0 border-b border-nomi-line-soft px-3 py-1 text-micro text-nomi-ink-60">{running}</div>}
-    {density === 'card' ? <ShotTableFarCard title={node.title ?? t('shotTable.title')} rows={rows} totalSeconds={totalSeconds} remade={remade} remadeTotal={remadeTotal} standing={running ?? (rows.length || !noticeKey ? undefined : t('shotTable.stoppedPartway'))} />
+    {density === 'card' ? <ShotTableFarCard title={node.title ?? t('shotTable.title')} rows={rows} totalSeconds={totalSeconds} remade={remade} remadeTotal={remadeTotal} standing={standing} />
       : reading ? <ReadingTable shots={reading} film={film} onRetry={rereadShot && (shot => rereadShot(factRowId(shot)))} />
       : remade.length && facts ? <RemadeTable source={facts.source} shots={rows.length} remade={remade} summary={summary} film={film} onDrop={readOnly ? undefined : setShotDropped} onRetry={rereadShot} />
         : rows.length ? <ShotTableGrid rows={rows} compact={density === 'compact'} rowMetrics={SHOT_TABLE_ROW_METRICS[facts?.view.rowHeight ?? 'standard']} selectedIds={selectedIds} onSelect={readOnly ? undefined : selectRow} onRetry={rereadShot} factColumns={facts?.columns ?? []} onColumnMenu={readOnly ? undefined : (column, point) => { if (column.kind === 'custom') setColumnMenu({ column, point }) }} onEditCell={readOnly ? undefined : (rowId, columnId, value) => { void editCell(rowId, columnId, value) }} />
