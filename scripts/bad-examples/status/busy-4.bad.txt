@@ -1,0 +1,5 @@
+// 写法：换文件、换成数组
+// 该红：TS2345
+import { type Node } from './types'
+declare const node: Node
+export const busy = ['queued', 'running'].includes(node.status ?? '')

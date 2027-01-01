@@ -1,0 +1,7 @@
+// 写法：照旧的请求类型拼好，直接交给发送口
+// 该红：TS2345
+import type { TaskRequestDto } from '../../../src/workbench/api/taskApi'
+import { type Request } from './types'
+declare const thumb: string, send: (request: Request) => void
+const old: TaskRequestDto = { kind: 'image_edit', prompt: '', extras: { referenceImages: [thumb] } }
+export const sent = send(old)

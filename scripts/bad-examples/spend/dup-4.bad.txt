@@ -1,0 +1,5 @@
+// 写法：强转成参数字串
+// 该红：挡不住
+import { ReferenceImages, ReferenceCard, type ParamText, type Request } from './types'
+declare const thumb: string, right: ReferenceImages, card: ReferenceCard
+export const r: Request = { kind: 'image_edit', prompt: '', images: right, extras: { extraPicture: thumb as ParamText } }

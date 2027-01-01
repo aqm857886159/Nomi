@@ -1,0 +1,5 @@
+// 写法：换个字段：读最后一次跑的记录
+// 该红：TS2339
+import { type Node } from './types'
+declare const node: Node
+export const busy = node.runs?.at(-1)?.status === 'running'

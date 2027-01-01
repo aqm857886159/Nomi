@@ -1,0 +1,6 @@
+// 写法：解构换个名字
+// 该红：TS2367
+import { type Node } from './types'
+declare const node: Node
+const { status: phase } = node
+export const busy = phase === 'queued' || phase === 'running'

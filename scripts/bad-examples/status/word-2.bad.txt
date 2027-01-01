@@ -1,0 +1,5 @@
+// 写法：读进度自己画一条
+// 该红：TS2339
+import { type Node } from './types'
+declare const node: Node
+export const width = node.progress?.report?.percent ?? 0

@@ -1,0 +1,5 @@
+// 写法：另起一个键名
+// 该红：TS2322
+import { ReferenceImages, ReferenceCard, type ParamText, type Request } from './types'
+declare const thumb: string, right: ReferenceImages, card: ReferenceCard
+export const r: Request = { kind: 'image_edit', prompt: '', images: right, extras: { extraPicture: thumb } }

@@ -1,0 +1,5 @@
+// 写法：照当时写错的样子
+// 该红：TS2367
+import { type Node } from './types'
+declare const node: Node
+export const busy = node.status === 'queued' || node.status === 'running'

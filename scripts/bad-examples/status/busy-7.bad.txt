@@ -1,0 +1,7 @@
+// 写法：换个类型接住：当回原来的节点再读
+// 该红：TS2322
+import type { GenerationCanvasNode } from '../../../src/workbench/generationCanvas/model/generationCanvasTypes'
+import { type Node } from './types'
+declare const node: Node
+const raw: GenerationCanvasNode = node
+export const busy = raw.status === 'running'

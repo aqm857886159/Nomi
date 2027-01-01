@@ -1,0 +1,13 @@
+// 写法：改用 switch
+// 该红：TS2678
+import { type Node } from './types'
+declare const node: Node
+export function busy() {
+  switch (node.status) {
+    case 'queued':
+    case 'running':
+      return true
+    default:
+      return false
+  }
+}

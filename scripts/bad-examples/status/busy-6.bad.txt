@@ -1,0 +1,6 @@
+// 写法：强转成 any 再读
+// 该红：挡不住
+import { type Node } from './types'
+declare const node: Node
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const busy = (node as any).status === 'running'
