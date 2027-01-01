@@ -154,6 +154,29 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
     vi.unstubAllGlobals()
   })
 
+  it('告知卡只露一截时不显示也不记已告知；比对话区还高时占满对话区就显示', async () => {
+    let report: (visible: number) => void = () => {}
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: (entries: unknown[]) => void) {
+        // 卡高 330，jsdom 的对话区高度取 window.innerHeight。
+        report = (visible) => callback([{ boundingClientRect: { height: 330 }, intersectionRect: { height: visible } }])
+      }
+      observe() {}
+      disconnect() {}
+    })
+    vi.stubGlobal('innerHeight', 277)
+    markChecklistStep('generated')
+    await mount()
+
+    await act(async () => { report(60); await flushMicrotasks() })
+    expect(consentNode()?.className).toContain('invisible')
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+
+    await act(async () => { report(265); await flushMicrotasks() })
+    expect(consentNode()?.className).not.toContain('invisible')
+    expect(env.telemetryMarkDisclosed).toHaveBeenCalledTimes(1)
+  })
+
   it('新装空白项目在首次生成或首轮对话前不出现，也不解锁 markDisclosed', async () => {
     await mount()
     expect(canAskFirstAgentConsent()).toBe(false)

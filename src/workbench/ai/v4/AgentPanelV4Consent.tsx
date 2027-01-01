@@ -44,13 +44,24 @@ export function V4ConsentCard({
   const [dismissed, setDismissed] = React.useState(false)
   const disclosedRef = React.useRef(false)
   // 要么整张露出来，要么整块不露（开场页下面放着下一步卡时，只剩一截边框）。没露全就还不算告知过。
+  // 小窗口里卡比对话区还高、怎么滚都露不全时，占满对话区就算露全，否则这张告知永远看不到。
   const [card, setCard] = React.useState<HTMLDivElement | null>(null)
   const [whole, setWhole] = React.useState(() => Boolean(force) || typeof IntersectionObserver === 'undefined')
   React.useEffect(() => {
     if (!card || force || typeof IntersectionObserver === 'undefined') return undefined
     const watcher = new IntersectionObserver(
-      (entries) => setWhole((entries.at(-1)?.intersectionRatio ?? 0) >= 0.98),
-      { threshold: [0, 0.98, 1] },
+      (entries) => {
+        const seen = entries.at(-1)
+        if (!seen) return
+        const tall = seen.boundingClientRect.height
+        // 每次现找：面板节点会在各页之间挪，挂上观察时它可能还没进文档，量不到样式。
+        let area: HTMLElement | null = card.parentElement
+        while (area && !/auto|scroll/.test(getComputedStyle(area).overflowY)) area = area.parentElement
+        const room = area?.clientHeight ?? window.innerHeight
+        // 放不下的那一种留一成余量：滚到最底时下方有内边距，卡占不满整个对话区。
+        setWhole(seen.intersectionRect.height >= (tall <= room ? tall * 0.98 : room * 0.9) && tall > 0)
+      },
+      { threshold: Array.from({ length: 101 }, (_, step) => step / 100) },
     )
     watcher.observe(card)
     return () => watcher.disconnect()
