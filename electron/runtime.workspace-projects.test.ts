@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { restoreProjectBackup } from "../tests/world/replicateProject";
 import { createProjectAsync, readProjectAsync, updateProject } from "./projects/repository";
 import { getSettingsRoot } from "./runtimePaths";
@@ -318,11 +318,12 @@ describe("runtime workspace project APIs", () => {
     expect((await listProjects())).toEqual([expect.objectContaining({ id: "bloated-legacy-id", name: "Bloated Legacy" })]);
     expect(snapshot()).toEqual(before);
 
-    const read = readProject("bloated-legacy-id") as { payload: { image: string }; revision: number } | null;
+    const read = readProject("bloated-legacy-id");
     expect(snapshot()).toEqual(before);
-    expect(read?.payload.image).toBe(dataUrl);
+    assert(read && read.payload && typeof read.payload === "object" && "image" in read.payload);
+    expect(read.payload.image).toBe(dataUrl);
     // 同步旧稿是内存底稿，任何通常的整份内容、视角或未授权后台更新都不能借它创建现代正本。
-    await expect(saveProject("bloated-legacy-id", { kind: "content", baseRevision: 2, payload: read?.payload })).rejects.toThrow("project_binding_stale");
+    await expect(saveProject("bloated-legacy-id", { kind: "content", baseRevision: 2, payload: read.payload })).rejects.toThrow("project_binding_stale");
     await expect(saveProject("bloated-legacy-id", { kind: "viewports", payload: { categoryViewports: {} } })).rejects.toThrow("project_binding_stale");
     const change = vi.fn((current) => current);
     await expect(updateProject("bloated-legacy-id", change)).rejects.toThrow("project_binding_stale");

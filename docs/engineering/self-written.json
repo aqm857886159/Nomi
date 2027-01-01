@@ -11289,6 +11289,30 @@
       ],
       "whyNotIntegrated": "领域约束：创作者的素材文件不能被盖，半个文件不能冒充素材。",
       "revisitWhen": "Node 提供不覆盖的改名时。"
+    },
+    {
+      "id": "legacy-manifest-publication",
+      "capability": "首次打开根目录旧稿时核验原件与项目登记，以完整正本发布为迁移提交点，随后只为同一份正本补备份",
+      "status": "justified",
+      "paths": [
+        "electron/workspace/legacyManifestPublication.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "atomically@2.1.1：同一目标路径的暂存后改名和排队写入，已用于 JSON 文件读写；它只管理单个目标文件",
+          "source": "node_modules/atomically/readme.md"
+        },
+        {
+          "name": "Node.js fs.promises.copyFile 的 COPYFILE_EXCL：可拒绝覆盖目标，但不保证拷贝过程原子性",
+          "source": "node_modules/@types/node/fs/promises.d.ts:532-565"
+        },
+        {
+          "name": "现有 publishStagedFile：已接入独占占位、暂存件身份核验与改名，发布前可回调复核",
+          "source": "electron/assets/publishStagedFile.ts:111"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：根目录旧稿及其登记始终要核对为迁移开始时认准的原件。两个现代清单路径都未被占用才允许首次发布正本；正本发布后记录其文件身份和内容指纹，确认仍是同一正本才补备份，避免提交前的旧备份挡住更新的根稿。这份策略只负责旧稿与两个现代清单之间的授权、顺序及核验；读 JSON、SHA-256、独占发布与锁内持久化继续复用已有库和模块。",
+      "revisitWhen": "现有工作区清单事务若能直接表达旧稿与登记的核验、正本发布作为提交点和按同一正本补备份的契约，合并这份回调策略。"
     }
   ]
 }
