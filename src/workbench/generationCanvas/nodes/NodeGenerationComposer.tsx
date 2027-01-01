@@ -7,7 +7,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
-import { NomiLoadingMark, WorkbenchButton, WorkbenchIconButton } from '../../../design'
+import { NomiLoadingMark, WorkbenchIconButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import { useNodeEffectChips } from './NodeEffectChips'
@@ -19,6 +19,7 @@ import { plusOpensMentions } from '../model/nodeAssetDrop'
 import { promptPatch } from '../store/canvasAutoReference'
 import { nodePromptReferences } from './nodePromptReferences'
 import { useNodeMentionSource, type ReferenceImportRetry } from './useNodeMentionSource'
+import { NodeComposerFeedback } from './NodeComposerFeedback'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { isLiveGenerationStatus } from '../store/runRecordHelpers'
@@ -444,19 +445,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
       style={{ cursor: 'default', userSelect: 'auto', touchAction: 'auto', ...(inFlow ? null : { zIndex: CANVAS_LAYER.nodeComposer }) }}
       {...(acceptsDrop ? dropHandlers : {})}
     >
-      {feedback?.nodeId === node.id ? (
-        <div className="flex items-center gap-2 px-2 py-1 text-caption text-nomi-ink-60">
-          <p role="status" className="m-0 min-w-0 break-words">
-            {feedback.retry?.fileName ? <bdi>{feedback.retry.fileName} · </bdi> : null}
-            {feedback.message}
-          </p>
-          {feedback.retry ? (
-            <WorkbenchButton variant="text" size="sm" className="nodrag shrink-0" onClick={feedback.retry.run}>
-              {t('common.retry')}
-            </WorkbenchButton>
-          ) : null}
-        </div>
-      ) : null}
+      {feedback?.nodeId === node.id ? <NodeComposerFeedback message={feedback.message} retry={feedback.retry} /> : null}
       <div
         className={cn(
           'generation-canvas-v2-node__composer-card',
