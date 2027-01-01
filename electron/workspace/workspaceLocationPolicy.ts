@@ -34,6 +34,14 @@ export function isPathInside(root: string, candidate: string, pathApi: PathApi =
   return relative !== ".." && !relative.startsWith(`..${pathApi.sep}`);
 }
 
+/** Compare absolute paths without folding case. Windows directories can distinguish case. */
+export function isPathInsideCaseSensitive(root: string, candidate: string, pathApi: PathApi = path): boolean {
+  if (pathApi.sep !== "\\") return isPathInside(root, candidate, pathApi);
+  // Give drive letters and UNC server/share names explicit, case-sensitive path segments.
+  const rootedPosixPath = (value: string) => `/${value.replaceAll("\\", "/")}`;
+  return isPathInside(rootedPosixPath(root), rootedPosixPath(candidate), path.posix);
+}
+
 /** 最近一个存在的祖先取 realpath，再接上还不存在的那一截（选的位置可能还没建出来）。 */
 function canonicalPath(target: string, pathApi: PathApi, locationFs: LocationFs): string {
   const resolved = pathApi.resolve(target);

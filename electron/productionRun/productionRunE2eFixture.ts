@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { resolveFfmpegPath } from '../export/ffmpegRunner'
 import path from 'node:path'
+import { isPathInsideCaseSensitive } from '../workspace/workspaceLocationPolicy'
 
 export const PRODUCTION_E2E_FIXTURE_PROVIDER = 'nomi-e2e-fixture'
 
@@ -147,11 +148,11 @@ function readSemanticGenerationPaths(
       || /^[A-Za-z]:[\\/]/.test(relative) || relative.split(/[\\/]+/).includes('..')) return null
     const root = path.resolve(projectRoot)
     const target = path.resolve(root, relative)
-    if (target !== root && !target.startsWith(`${root}${path.sep}`)) return null
+    if (!isPathInsideCaseSensitive(root, target)) return null
     try {
       const rootReal = fs.realpathSync(root)
       const targetReal = fs.realpathSync(target)
-      if (targetReal !== rootReal && !targetReal.startsWith(`${rootReal}${path.sep}`)) return null
+      if (!isPathInsideCaseSensitive(rootReal, targetReal)) return null
       if (!fs.statSync(targetReal).isFile()) return null
     } catch {
       return null

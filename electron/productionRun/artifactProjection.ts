@@ -4,6 +4,7 @@ import path from 'node:path'
 
 import { writeJsonBytesAtomic } from '../jsonFile'
 import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
+import { isPathInsideCaseSensitive } from '../workspace/workspaceLocationPolicy'
 import type { ProductionArtifact, ProductionRun } from './productionRunTypes'
 
 const DEFAULT_TTL_MS = 5 * 60_000
@@ -159,7 +160,7 @@ export function safeProjectRelativePath(value: string | undefined): string | und
 export function resolveOwnedArtifactFile(projectRoot: string, relativePath: string): string {
   const root = path.resolve(projectRoot)
   const target = path.resolve(root, relativePath)
-  if (target !== root && !target.startsWith(`${root}${path.sep}`)) throw new Error('Artifact path leaves project root')
+  if (!isPathInsideCaseSensitive(root, target)) throw new Error('Artifact path leaves project root')
   let current = root
   for (const segment of relativePath.split('/')) {
     current = path.join(current, segment)
@@ -170,7 +171,7 @@ export function resolveOwnedArtifactFile(projectRoot: string, relativePath: stri
   if (!stat.isFile()) throw new Error('Artifact preview requires a regular file')
   const realRoot = fs.realpathSync(root)
   const realTarget = fs.realpathSync(target)
-  if (realTarget !== realRoot && !realTarget.startsWith(`${realRoot}${path.sep}`)) {
+  if (!isPathInsideCaseSensitive(realRoot, realTarget)) {
     throw new Error('Artifact path resolves outside project root')
   }
   return realTarget

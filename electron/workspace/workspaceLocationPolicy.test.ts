@@ -30,6 +30,7 @@ import {
   findAppOwnedLocation,
   installRootFromExe,
   isPathInside,
+  isPathInsideCaseSensitive,
   type AppOwnedRoot,
 } from "./workspaceLocationPolicy";
 import { projectLocationRejection } from "../shared/contracts/projectLocation";
@@ -132,6 +133,20 @@ describe("isPathInside / installRootFromExe", () => {
     ["posix 父目录", "/a/b", "/a", false],
   ])("%s", (_label, root, candidate, expected) => {
     expect(isPathInside(root, candidate, path.posix)).toBe(expected);
+  });
+
+  it("accepts a drive root and spelling variants for lexical Windows paths", () => {
+    expect(isPathInside("D:\\", "d:\\Projects\\leaf.png", path.win32)).toBe(true);
+    expect(isPathInside("D:\\Projects", "d:\\projects\\leaf.png", path.win32)).toBe(true);
+    expect(isPathInsideCaseSensitive("D:\\", "D:\\Projects\\leaf.png", path.win32)).toBe(true);
+  });
+
+  it("preserves the real spelling of Windows paths and the boundaries of UNC shares", () => {
+    expect(isPathInsideCaseSensitive("D:\\Projects", "D:\\projects\\leaf.png", path.win32)).toBe(false);
+    expect(isPathInsideCaseSensitive("D:\\Projects", "D:\\Projects-old\\leaf.png", path.win32)).toBe(false);
+    expect(isPathInsideCaseSensitive("\\\\server\\share\\", "\\\\server\\share\\leaf.png", path.win32)).toBe(true);
+    expect(isPathInsideCaseSensitive("\\\\server\\share\\", "\\\\server\\share-other\\leaf.png", path.win32)).toBe(false);
+    expect(isPathInsideCaseSensitive("\\\\?\\UNC\\server\\share\\", "\\\\?\\UNC\\server\\share\\leaf.png", path.win32)).toBe(true);
   });
 
   it.each<[string, string, string]>([

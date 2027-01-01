@@ -7,6 +7,7 @@ import path from "node:path";
 import type { JsonRecord } from "../jsonUtils";
 import { projectDirById, sanitizeName, SANITIZED_NAME_MAX_LENGTH } from "../projects/repository";
 import { ensureDir } from "../runtimePaths";
+import { isPathInsideCaseSensitive } from "../workspace/workspaceLocationPolicy";
 import { readAssetHeader } from "./assetBytes";
 import { assetKindFromContentType, canonicalAssetFileName, contentTypeFromPath, extensionFromMime, extensionFromUrl, localAssetUrl, stableAssetId, type AssetBucket } from "./assetPaths";
 import { readAssetSidecarMeta } from "./assetSidecar";
@@ -106,9 +107,9 @@ export async function resolveProjectAssetSources(input: ProjectAssetCopy) {
     const name = relative.replace(/\\/g, "/");
     if (path.isAbsolute(name) || name.split("/").includes("..")) throw new Error("asset relativePath is unsafe");
     const resolved = path.resolve(realRoot, name);
-    if (!resolved.startsWith(`${realRoot}${path.sep}`)) throw new Error("asset path escapes source project");
+    if (resolved === realRoot || !isPathInsideCaseSensitive(realRoot, resolved)) throw new Error("asset path escapes source project");
     const absolutePath = await fs.promises.realpath(resolved);
-    if (!absolutePath.startsWith(`${realRoot}${path.sep}`)) throw new Error("asset path escapes source project");
+    if (absolutePath === realRoot || !isPathInsideCaseSensitive(realRoot, absolutePath)) throw new Error("asset path escapes source project");
     if (!(await fs.promises.stat(absolutePath)).isFile()) throw new Error("source asset is not a file");
     const meta = readAssetSidecarMeta(absolutePath);
     // 导入归属只在原项目有效。原片与播放副本跨项目时都不能替目标卡证明已导入。

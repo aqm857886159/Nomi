@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   createArtifactProjection,
   loadOrCreateArtifactPreviewSecret,
+  resolveOwnedArtifactFile,
   verifyArtifactPreviewHandle,
 } from './artifactProjection'
 import type { ProductionArtifact, ProductionRun } from './productionRunTypes'
@@ -119,6 +120,16 @@ describe('production artifact projection', () => {
       secret: 'test-preview-secret',
       nowMs: 1,
     })).toThrow(/path|relative|provider|project/i)
+  })
+
+  it('rejects a directory junction or symlink even when it points inside the project', () => {
+    const { root } = fixture()
+    const target = path.join(root, 'assets')
+    const realFile = fs.realpathSync(path.join(target, 'frame.png'))
+    fs.symlinkSync(target, path.join(root, 'alias'), process.platform === 'win32' ? 'junction' : 'dir')
+
+    expect(resolveOwnedArtifactFile(root, 'assets/frame.png')).toBe(realFile)
+    expect(() => resolveOwnedArtifactFile(root, 'alias/frame.png')).toThrow(/rejects symlink/)
   })
 
   it('rejects a forged token scope', () => {
