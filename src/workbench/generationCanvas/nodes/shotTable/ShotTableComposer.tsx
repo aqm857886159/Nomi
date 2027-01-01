@@ -13,7 +13,7 @@ import { useSendCostUnit } from '../../spend/sendCostUnitStore'
 import { DeconstructModelPicker } from './DeconstructModelPicker'
 import { useDeconstructActions } from './deconstructLegChoice'
 import { cancelDeconstruction, deconstructToShotTable, quoteRemainingShots } from './factBridge'
-import { canRestartDeconstruction, deconstructionResumeAction, deconstructionRunningText } from './deconstructionLifecycle'
+import { canRestartDeconstruction, deconstructionResumeAction, deconstructionRunningText, needsDeconstructionQuote } from './deconstructionLifecycle'
 import { editShotTableFacts } from './shotTableActions'
 import { formatClock } from '../../../generation/list/generationListMediaFacts'
 
@@ -46,7 +46,7 @@ export function ShotTableComposer({ nodeId, table, visualSize, sourceAvailable, 
   const running = table.source.status === 'running'
   // 选的模型用不了：不悄悄换、也不让拆（拆了等于花钱去撞一个已知用不了的模型）；「改用云端」只盖过转写腿，读图腿失效照样拦。
   const { vision, action, paused, stale, blockedReason, cloudBlocked } = useDeconstructActions(table.source, sourceAvailable)
-  const priceChanged = table.source.failureKind === 'price-changed'
+  const priceChanged = needsDeconstructionQuote(table.source)
   const actionTitle = !sourceAvailable ? t('shotTable.sourceVideoMissing') : blockedReason
   const run = (transcribe?: 'cloud', resumeQuoteId?: string) => {
     withProjectAction((project) => {

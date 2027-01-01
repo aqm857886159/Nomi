@@ -17,7 +17,7 @@ import { readShotTable, type ShotTableColumn } from '../../../../../electron/sha
 import { selectShotTableRows, shotTableTotalSeconds } from './selectShotTableRows'
 import { editShotTableFacts, setShotDropped } from './shotTableActions'
 import { retryShot } from './factBridge'
-import { deconstructionNoticeKey, deconstructionReading, deconstructionRunningText, watchDeconstructionReading } from './deconstructionLifecycle'
+import { deconstructionNoticeKey, deconstructionReading, deconstructionRunningText, needsDeconstructionQuote, watchDeconstructionReading } from './deconstructionLifecycle'
 import { factRowId } from './shotTableFacts'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
 import { ReadingTable } from './ReadingTable'
@@ -107,7 +107,7 @@ function ShotTableContent({ node: rawNode, selected, readOnly = false, flowDensi
   const reading = running ? beingRead : undefined
   const listedCount = reading?.length ?? rows.length
   // 报价变动时，已读回的话在账本里，最终表还没交付。空表不能说明这支片子有零镜。
-  const stoppedBeforeRows = !listedCount && (noticeKey || facts?.source.failureKind === 'price-changed')
+  const stoppedBeforeRows = !listedCount && (noticeKey || needsDeconstructionQuote(facts?.source))
   const standing = running ?? (stoppedBeforeRows ? t('shotTable.stoppedPartway') : undefined)
   const listedSeconds = React.useMemo(() => reading ? shotTableTotalSeconds(reading.map(shot => ({ duration: shot.endSeconds - shot.startSeconds }))) : totalSeconds, [reading, totalSeconds])
   const sourceAvailable = sourceFacts.available

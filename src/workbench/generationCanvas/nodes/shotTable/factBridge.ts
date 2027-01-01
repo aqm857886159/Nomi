@@ -1,6 +1,6 @@
 import { describeOpaqueFailure } from '../../../observability/opaqueFailure'
 import { lastDeconstructModelChoice } from './shotTableModelChoice'
-import { deconstructionShotTableSchema, readShotTable, type DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
+import { readShotTable, type DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
 import { getDesktopBridge } from '../../../../desktop/bridge'
 import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
@@ -16,6 +16,7 @@ import {
   isDeconstructionRunCancelled,
   markDeconstructionCancelled,
   deconstructionReading,
+  needsDeconstructionQuote,
   noteDeconstructionReading,
   noteShotReread,
   registerDeconstructionRun,
@@ -162,7 +163,7 @@ export async function deconstructToShotTable(
   // 中断 / 取消都是可以再起的终态——它们正是「找回入口」通向的地方。
   if (!canRestartDeconstruction(table.source.status)) return id
   // 其它入口只能选中停在涨价的表，不能替他点还没看过的新价。
-  if (table.source.failureKind === 'price-changed' && !resumeQuoteId) return id
+  if (needsDeconstructionQuote(table.source) && !resumeQuoteId) return id
   const deconstruct = getDesktopBridge()?.video?.deconstruct
   if (!deconstruct || !projectId || !source.result?.url) {
     await writeTable(id, canWrite, current => ({ ...current, source: { ...current.source, status: 'failed', errorMessage: i18n.t('generationCommon.node.deconstruct.desktopOnly') } }))
@@ -204,9 +205,7 @@ export async function deconstructToShotTable(
     if (!canWrite()) return id
     if (isDeconstructionRunCancelled(id, requestId)) return id
     // 引擎侧任何一条挂了（ffmpeg 子进程被杀 / 供应商超时 / 抽帧失败）都在这里落失败态并带上原话。
-    await writeTable(id, canWrite, current => ({ ...current, source: deconstructionShotTableSchema.shape.source.parse({
-      ...current.source, status: 'failed', progressDetail: undefined, errorMessage: describeOpaqueFailure(error),
-    }) }))
+    await writeTable(id, canWrite, current => ({ ...current, source: { ...current.source, status: 'failed', progressDetail: undefined, errorMessage: describeOpaqueFailure(error) } }))
   } finally {
     project.signal.removeEventListener('abort', stopMain)
     unsubscribe?.()

@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import i18n from '../../../../i18n'
+import { tagNomiError } from '../../../../../electron/shared/nomiErrorCodes'
 import { desktopT } from '../../../../../electron/desktopStrings'
 import type { DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
@@ -53,7 +54,7 @@ it('拆到一半停了，一镜都还没落表：小卡说停了，不写「0 �
 })
 
 it.each(['full', 'card'] as const)('有报价等确认、结果尚未落表：%s 不能用空表行数冒充镜头数', async density => {
-  const text = await shows(density, { status: 'failed', failureKind: 'price-changed' })
+  const text = await shows(density, { status: 'failed', errorMessage: tagNomiError('price-changed', 'different wording') })
   expect(text).not.toContain(NONE())
   if (density === 'card') expect(text).toContain(i18n.t('shotTable.stoppedPartway'))
 })

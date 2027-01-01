@@ -16,6 +16,7 @@
 // 读到 `running` 而登记里没有这个节点 → 这次拆解不可能再完成了 → `interrupted`。
 // 快照归一化、事件尾巴重放、外部图应用三条读路径共用这同一个函数，不各写一遍。
 import type { DeconstructionReading, DeconstructionShot, DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
+import { matchNomiErrorCode } from '../../../../../electron/shared/nomiErrorCodes'
 import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
 import { quantizeShotSeconds } from '../../../../../electron/shared/canvas/shotTime'
 import type { DeconstructionQuote } from '../../../../../electron/shared/contracts/spendQuote'
@@ -132,6 +133,11 @@ export function deconstructionRunningText({ phase, progressDetail }: Deconstruct
   if (phase === 1) return t('generationCommon.node.deconstruct.phaseVision')
   if (phase === 2) return t('generationCommon.node.deconstruct.phaseDialogue')
   return t('shotTable.running')
+}
+
+/** 0.26.0 只接受原来的 failureKind。报价变化按已有的机读码现认，无需把新类别写进项目。 */
+export function needsDeconstructionQuote(source: DeconstructionShotTableDocument['source'] | undefined): boolean {
+  return source?.status === 'failed' && !source.failureKind && matchNomiErrorCode(source.errorMessage ?? '') === 'price-changed'
 }
 
 /** 只剩对白时也能继续，不把转写当成一镜。按钮只交回与文字对应的那份报价。 */

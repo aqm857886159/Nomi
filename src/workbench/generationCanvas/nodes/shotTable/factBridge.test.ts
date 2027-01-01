@@ -76,15 +76,17 @@ describe('fact table engine bridge', () => {
     expect(useGenerationCanvasStore.getState().nodes.filter((node) => node.kind === 'shot_table')).toHaveLength(1)
   })
 
-  it('报价变更按机读码落表，别的入口不能跳过按钮，继续时带回看到的报价', async () => {
+  it('报价变更只存旧版能读的错误码，别的入口不能跳过按钮，继续时带回看到的报价', async () => {
     const sourceId = source()
     const errorMessage = tagNomiError('price-changed', 'different wording')
     bridge.deconstruct.mockRejectedValueOnce(new Error(errorMessage)).mockResolvedValueOnce(evidence)
     const id = await deconstructToShotTable(sourceId, originProject())
     const table = () => readShotTable(useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.meta)
-    expect(table()?.source).toMatchObject({ status: 'failed', failureKind: 'price-changed' })
-    const legacy = { ...table(), source: { ...table()?.source, failureKind: undefined } }
-    expect(readShotTable({ shotTable: legacy })?.source.failureKind).toBe('price-changed')
+    const meta = useGenerationCanvasStore.getState().nodes.find(node => node.id === id)?.meta
+    const persisted = JSON.parse(JSON.stringify(meta))
+    expect(persisted.shotTable.source).toMatchObject({ status: 'failed', errorMessage: expect.stringContaining(errorMessage) })
+    expect(persisted.shotTable.source).not.toHaveProperty('failureKind')
+    expect(readShotTable(persisted)?.source.failureKind).toBeUndefined()
     await deconstructToShotTable(sourceId, originProject())
     expect(bridge.deconstruct).toHaveBeenCalledTimes(1)
     await deconstructToShotTable(sourceId, originProject(), undefined, 'visible-quote')

@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { quantizeShotSeconds } from './shotTime'
-import { matchNomiErrorCode } from '../nomiErrorCodes'
 
 const identitySchema = z.string().trim().min(1)
 const viewSchema = z.strictObject({
@@ -83,7 +82,6 @@ export const shotTableFactRowSchema = z.strictObject({
 
 export const deconstructionShotTableSchema = z.strictObject({
   ...commonShape,
-  // 老表和 IPC 异常只带错误码。写入和读回在同一处还原类别，不认翻译后的句子。
   source: z.strictObject({
     kind: z.literal('deconstruction'),
     sourceNodeId: identitySchema,
@@ -107,8 +105,12 @@ export const deconstructionShotTableSchema = z.strictObject({
      * 共用一个字段就等于把每一条进度都渲染成一次失败。
      */
     progressDetail: z.string().optional(),
-    /** 本机转写失败可以换云端，报价变化必须先看到剩余订单的新价。 */
-    failureKind: z.enum(['local-speech', 'price-changed']).optional(),
+    /**
+     * 这次失败是**哪一类**的机器可读判据。今天只有一个值：`local-speech`（本地离线转写那一路挂了）。
+     * 为什么需要它而不是让 UI 去认错误文案：文案会翻译、会改写，拿它当判据就是把
+     * 「给不给『改用云端』这个出口」这件事绑在字符串比对上——那正是最容易静默失效的那种判据。
+     */
+    failureKind: z.literal('local-speech').optional(),
     /**
      * 用户在拆解栏给**读图腿**选的模型（与转写腿的显式身份同形）。缺席 = 自动挑。
      * 整表重拆与单镜重试都带它——换了模型的人重试不会悄悄退回默认。身份必须是双段 (vendorKey, modelKey)。
@@ -128,8 +130,7 @@ export const deconstructionShotTableSchema = z.strictObject({
      * 这里的 optional 不是一条可以走的后路。
      */
     cutCoverage: shotCutCoverageSchema.optional(),
-  }).overwrite((source) => source.status === 'failed' && !source.failureKind && matchNomiErrorCode(source.errorMessage ?? '') === 'price-changed'
-    ? { ...source, failureKind: 'price-changed' } : source),
+  }),
   columnSetId: z.literal('facts'),
   columns: z.array(shotTableColumnSchema).refine((columns) => new Set(columns.map((column) => column.columnId)).size === columns.length),
   rows: z.array(shotTableFactRowSchema).refine((rows) => new Set(rows.map((row) => row.rowId)).size === rows.length),
