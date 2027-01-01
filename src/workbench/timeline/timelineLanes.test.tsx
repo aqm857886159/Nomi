@@ -163,3 +163,15 @@ it('只有定格才显示缩短动作，点一次合拢后一镜，撤销恢复�
   expect(video()).toMatchObject([{ frameCount: 30, endFrame: 90 }, { startFrame: 90, endFrame: 180 }])
   expect(action()).not.toBeNull()
 })
+
+describe('快捷键帮助的问号', () => {
+  it('在输入框里打问号不弹帮助；焦点不在输入框时照旧弹', () => {
+    const panel = host.querySelector('[data-shortcut-surface]')!
+    const ask = (target: Element) => act(() => { target.dispatchEvent(new KeyboardEvent('keydown', { key: '?', shiftKey: true, bubbles: true, cancelable: true })) })
+    const words = panel.appendChild(document.createElement('textarea'))
+    ask(words)
+    expect(document.querySelector('[role="dialog"]')).toBeNull()
+    ask(panel)
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+  })
+})
