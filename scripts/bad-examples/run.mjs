@@ -24,9 +24,9 @@ host.getSourceFile = (f, v, ...rest) => (virtual.has(f) ? ts.createSourceFile(f,
 const program = ts.createProgram([...virtual.keys()], options, host)
 const codes = (c, side) => {
   const file = program.getSourceFile(path.join(dir, c.group, `__${side}__${path.basename(c.name)}.tsx`))
-  return [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)].map((d) => `TS${d.code}`)
+  return [...program.getSyntacticDiagnostics(file), ...program.getSemanticDiagnostics(file)].map((d) => (said.push(`${c.name} ${side} TS${d.code} ${ts.flattenDiagnosticMessageText(d.messageText, ' ').slice(0, 200)}`), `TS${d.code}`))
 }
-const wrong = []
+const wrong = [], said = []
 for (const c of cases) {
   const before = codes(c, 'before'), after = codes(c, 'after'), open = c.want === '挡不住'
   const ok = !before.length && (open ? !after.length : after.includes(c.want))
@@ -36,7 +36,10 @@ for (const c of cases) {
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' })
 for (const line of git('ls-tree', '-r', base, '--', 'scripts/bad-examples').split('\n').filter((l) => l.endsWith('.bad.txt'))) {
   const [meta, file] = line.split('\t'), now = fs.existsSync(path.join(root, file)) ? git('hash-object', file).trim() : '没了'
-  if (now !== meta.split(' ')[2]) { wrong.push(file); console.log(`${file}\t比基线少了或改了`) }
+  // 基线里写「挡不住」的，如今挡住了、只改了那一行，是收紧。
+  const closed = now !== '没了' && git('show', `${base}:${file}`).includes('该红：挡不住') && git('show', `${base}:${file}`).replace('该红：挡不住', '') === fs.readFileSync(path.join(root, file), 'utf8').replace(/该红：TS\d+/, '')
+  if (now !== meta.split(' ')[2] && !closed) { wrong.push(file); console.log(`${file}\t比基线少了或改了`) }
 }
+if (process.argv.includes('--why')) console.log(said.join('\n'))
 console.log(`共 ${cases.length} 份，不对 ${wrong.length} 处`)
 process.exit(wrong.length ? 1 : 0)

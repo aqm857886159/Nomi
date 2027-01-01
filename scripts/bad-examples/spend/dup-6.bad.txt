@@ -1,0 +1,5 @@
+// 写法：另走一个发送口：不经过新请求类型，直接调底层发送
+// 该红：挡不住
+import { runWorkbenchTaskByVendor } from '../../../src/workbench/api/taskApi'
+declare const thumb: string
+export const sent = runWorkbenchTaskByVendor('vendor', { kind: 'image_edit', prompt: '', extras: { referenceImages: [thumb] } }, null)

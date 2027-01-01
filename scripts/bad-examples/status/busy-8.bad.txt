@@ -1,0 +1,5 @@
+// 写法：问过忙不忙，自己画一个
+// 该红：挡不住
+import { type Node } from './types'
+declare const node: Node, shotBusy: (of: Node) => boolean
+export const label = shotBusy(node) ? '处理中' : null
