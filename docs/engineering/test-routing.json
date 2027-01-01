@@ -86,7 +86,7 @@
             { "path": "tests/ux/spend-confirm-a11y.walk.mjs", "blocking": false, "reason": "Approval dialog accessibility regression; scheduled coverage is sufficient" }
           ]
         },
-        { "id": "spend-paid-sample", "when": "pr", "paid": true, "label": "最小量真付费抽检 + 三方对账（界面 / 回执 / 供应商账）", "aliases": ["真付费", "付费抽检", "三方对账", "paid"], "tool": "exists", "toolRef": "tests/ux/*.paid.mjs（由协调会话亲自跑，先算最小量）" },
+        { "id": "spend-paid-sample", "when": "pr", "paid": true, "label": "最小量真付费抽检 + 三方对账（界面 / 回执 / 供应商账）", "aliases": ["真付费", "付费抽检", "三方对账", "paid"], "tool": "exists", "toolRef": "tests/ux/*.paid.mjs（合之前由没写它的人看一遍，先算最小量）" },
         { "id": "spend-fault-injection", "when": "pr", "paid": false, "label": "故障注入：断网、供应商报错、超时", "aliases": ["故障注入", "失败注入", "断网", "fault"], "tool": "exists", "toolRef": "tests/ux/full-walk/playbooks/pb07-failure-kinds.walk.mjs 等" }
       ]
     },

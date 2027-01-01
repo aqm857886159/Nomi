@@ -109,6 +109,7 @@ const timelineJs = `(() => {
     event.preventDefault()
     if (player.readyState < 1) {
       player.addEventListener('loadedmetadata', () => seek(link.dataset.cue, true), { once: true })
+      player.preload = 'metadata'
       player.load()
     } else seek(link.dataset.cue, true)
     if (location.protocol !== 'file:') {
@@ -189,6 +190,10 @@ function renderWatch(item, locale, runtimeFacts) {
   const to = (path) => localizedPath(locale, path)
   const path = to(lessonPath(item))
   const stem = mediaStem(item, locale)
+  // 大片子放在 R2（item.video），先出封面、点了才加载；其余课的片子和封面就在 stem 旁边。
+  const video = item.video ?? stem + '.mp4'
+  const poster = item.poster ?? stem + '.jpg'
+  const { breakdown } = item
   const crumbs = [
     { name: zh ? '首页' : 'Home', path: '/' },
     { name: zh ? '功能' : 'Features', path: '/features' },
@@ -203,13 +208,13 @@ function renderWatch(item, locale, runtimeFacts) {
   const graph = [{
     '@type': 'VideoObject', '@id': siteUrl + path + '#lesson',
     name: copy.title, description: copy.description,
-    thumbnailUrl: siteUrl + stem + '.jpg', contentUrl: siteUrl + stem + '.mp4',
+    thumbnailUrl: siteUrl + poster, contentUrl: siteUrl + video,
     uploadDate: copy.publishedAt, duration: 'PT' + duration + 'S', inLanguage: locale,
-    transcript: copy.cues.join(zh ? '' : ' '), mainEntityOfPage: { '@id': siteUrl + path },
+    ...(breakdown ? {} : { transcript: copy.cues.join(zh ? '' : ' ') }), mainEntityOfPage: { '@id': siteUrl + path },
     ...(duration >= 30 && chapters.length ? { hasPart: chapters } : {}),
   }]
   const metadata = buildMetadata(locale, {
-    path, htmlLang: content.htmlLang, ogLocale: content.ogLocale, image: stem + '.jpg',
+    path, htmlLang: content.htmlLang, ogLocale: content.ogLocale, image: poster,
     meta: { title: copy.title + (zh ? '｜Nomi 分镜课' : ' | Nomi Storyboarding'), description: copy.description, imageAlt: copy.alt },
     alternates: localizedRoutes(lessonPath(item)),
     breadcrumbs: crumbs.map((crumb) => ({ ...crumb, path: to(crumb.path) })), graph,
@@ -264,28 +269,25 @@ function renderWatch(item, locale, runtimeFacts) {
       '</summary><p aria-live="off" data-empty="' + (zh ? '播放时，字幕会出现在这里。' : 'Play the video to see captions here.') + '"></p></details>'
     : ''
   const reel = `<div class="lesson-reel">
-      <video id="lesson" class="shot" controls playsinline preload="metadata" width="${width}" height="${height}" data-duration="${duration}" data-alternate="${alternate.duration}" poster="${stem}.jpg" src="${stem}.mp4" aria-label="${escapeAttr(copy.title)}">
-        <track kind="captions" src="${stem}.vtt" srclang="${locale}" label="${zh ? '简体中文' : 'English'}" />
-        <a href="${stem}.mp4">${zh ? '观看视频' : 'Play video'}</a>
+      <video id="lesson" class="shot" controls playsinline preload="${item.video ? 'none' : 'metadata'}" width="${width}" height="${height}" data-duration="${duration}" data-alternate="${alternate.duration}" poster="${poster}" src="${video}" aria-label="${escapeAttr(copy.title)}">
+        <track kind="${breakdown ? 'chapters' : 'captions'}" src="${stem}.vtt" srclang="${locale}" label="${zh ? '简体中文' : 'English'}" />
+        <a href="${video}">${zh ? '观看视频' : 'Play video'}</a>
       </video>
       ${reader}
     </div>`
   const intro = `<h1>${titleTurns(copy.title)}</h1>
-      <p class="lede">${escapeText(copy.answer)}</p>`
+      <p class="lede">${escapeText(copy.answer)}</p>${breakdown ? breakdown.heroExtra(locale) : ''}`
   // 横片整宽放；竖片、方片和标题并排，高度不超过一屏。
   const top = wide
     ? `${intro}
       ${reel}
       ${chapterList}`
     : `<div class="pair"><div class="words">${intro}${chapterList}</div>${reel}</div>`
-  const main = `<article class="lesson">
-  <header class="page-hero${wide ? ' centered' : ''}">
-    <div class="wrap">
-      ${renderBreadcrumbs(crumbs, locale)}
-      ${top}
-    </div>
-  </header>
-  <section class="block">
+  const shotLink = (start, end, label) => '<a data-cue="' + start + '" data-end="' + end + '" href="?t=' + start + '" aria-label="' + escapeAttr(label) + '">' +
+    String(Math.floor(start / 60)).padStart(2, '0') + ':' + String(Math.floor(start % 60)).padStart(2, '0') + '</a>'
+  const body = breakdown
+    ? breakdown.sections(locale, { cueLink: shotLink, next: { href: to(lessonPath(other)), title: other[locale].title } })
+    : `  <section class="block">
     <div class="wrap reading">
       <h2>${zh ? '跟着试一次' : 'Try it yourself'}</h2>
       <div class="stack">
@@ -309,7 +311,15 @@ function renderWatch(item, locale, runtimeFacts) {
         <a class="text-link" href="${to(lessonPath(other))}">${zh ? '下一课' : 'Next lesson'} · ${escapeText(other[locale].title)} →</a>
       </div>
     </div>
-  </section>
+  </section>`
+  const main = `<article class="lesson">
+  <header class="page-hero${wide ? ' centered' : ''}">
+    <div class="wrap">
+      ${renderBreadcrumbs(crumbs, locale)}
+      ${top}
+    </div>
+  </header>
+${body}
 </article>`.replace(/^[ \t]+$/gm, '')
   return renderDocument({
     locale, pageKey: 'watch', runtimeFacts, metadata, css: libraryCss() + lessonCss, main,
@@ -344,4 +354,13 @@ const lessonCss = `
 .lesson-transcript li:has([aria-current]) { background: var(--accent-tint); color: var(--fg-primary); }
 .lesson-transcript a { display: inline-block; padding-block: var(--space-1); font: var(--type-caption); color: var(--accent); font-variant-numeric: tabular-nums; }
 .lesson-transcript a:hover { text-decoration: underline; }
+.lesson-shots li { align-items: start; padding-block: var(--space-3); }
+.lesson-shot { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); align-items: start; gap: var(--space-3); min-width: 0; }
+.lesson-shot img { grid-row: span 2; width: 100%; height: auto; }
+.lesson-shot details { grid-column: 2; align-self: start; min-width: 0; }
+@media (max-width: 760px) { .lesson-shot img { grid-row: auto; } .lesson-shot details { grid-column: 1 / -1; } }
+.lesson-shot h3 { color: var(--fg-primary); }
+.lesson-pack { margin-top: var(--space-3); color: var(--fg-secondary); }
+.lesson figure { margin: 0; }
+.lesson figure img { width: 100%; height: auto; }
 `

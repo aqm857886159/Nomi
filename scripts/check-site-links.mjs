@@ -16,7 +16,7 @@ import { elementIds, internalReferences, isFile, listHtmlFiles, readRelative, ro
 import { downloadUrls } from './marketing/downloads.mjs'
 import fs from 'node:fs'
 import { TRAILING_SLASH_ROUTES, fileCandidatesForPath, routeFromOutputPath } from './marketing/routes.mjs'
-import { siteFilmIds } from './marketing/site-films-manifest.mjs'
+import { siteDownloadSrc, siteDownloads, siteFilmIds } from './marketing/site-films-manifest.mjs'
 
 /**
  * @param pages `Map<相对仓库根的页面路径, HTML 全文>`
@@ -37,7 +37,7 @@ export function listClipIds(root) {
 
 const downloadPaths = new Set(Object.values(downloadUrls).map((url) => new URL(url).pathname))
 
-export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
+export function findLinkProblems({ pages, fileExists, clipIds = new Set(), zipPaths = new Set(siteDownloads().map((item) => siteDownloadSrc(item.id))) }) {
   const problems = []
   const idCache = new Map()
   const idsOf = (pagePath) => {
@@ -63,6 +63,8 @@ export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
         if (!clipIds.has(clip[1])) problems.push(`${where} 清单里没有这条片段（marketing/content/clips）`)
         continue
       }
+      // 整包下载同样在 R2，只认清单 downloads 里登记过的
+      if (zipPaths.has(pathname)) continue
       // 安装包也由 worker 现答，只认登记过的那几个
       if (downloadPaths.has(pathname)) continue
 
