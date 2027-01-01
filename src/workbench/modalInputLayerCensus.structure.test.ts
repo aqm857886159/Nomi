@@ -142,6 +142,7 @@ const NOT_A_LAYER: Readonly<Record<string, string>> = {
   'src/workbench/generationCanvas/nodes/NodeVideoClipPanel.tsx': '挂在节点下面的裁剪条，画布其余部分还露着，非模态',
   'src/workbench/generationCanvas/nodes/PanoramaViewer.tsx': '页格内的层，页层合同写明「不是盖住整窗的模态」（generation/pageLayer.tsx）；键盘经宿主边界',
   'src/workbench/generationCanvas/nodes/director/panels/Popover.tsx': '导演台浮层原语，非模态；导演台自己的 Esc 归属链管它',
+  'src/workbench/generationCanvas/nodes/controls/QuantitySelect.tsx': '底栏数量钮上面的锚定小面板，AnchoredPopover 处理 Esc 和点外部关闭，画布仍可操作',
   'src/workbench/generationCanvas/spend/AnchorCheckpointCard.tsx': '形象确认卡的放大看图，只活在 SpendConfirmDialog 里面；外层付费确认卡走 DesignModal，外壳已登记输入层',
   'src/workbench/library/ProjectSyncBadge.tsx': '项目卡上的同步状态小卡，非模态；项目库没有工作区面',
   'src/workbench/taskCenter/TaskCenterPanel.tsx': '任务中心右侧面板，画布还露着还能操作，非模态',

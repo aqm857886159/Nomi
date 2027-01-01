@@ -72,22 +72,22 @@ export function historicalGenerationModel(node: GeneratedNode | null | undefined
   if (!produced && node.status !== 'success' && !node.resultVersionMax) return null
   const saved = storedGenerationModel(node.meta)
   const result = produced?.result
-  const extras = storedGenerationModel(object(object(result?.provenance?.params).extras))
+  const requested = storedGenerationModel(object(object(result?.provenance?.params).extras))
   const attempt = { modelKey: text(produced?.run?.attempt?.modelKey), modelVendor: text(produced?.run?.attempt?.vendorKey) }
   const provenance = { modelKey: text(result?.provenance?.modelKey) ?? text(result?.model), modelVendor: text(result?.provenance?.provider) }
   // The transport receipt can name a built-in root while the frozen request or attempt carries its concrete connection.
-  if (provenance.modelVendor && [attempt, extras].some(choice => complete(choice) && choice.modelVendor !== provenance.modelVendor && provenance.modelVendor === builtinVendorKeyOfKey(choice.modelVendor))) {
+  if (provenance.modelVendor && [attempt, requested].some(choice => complete(choice) && choice.modelVendor !== provenance.modelVendor && provenance.modelVendor === builtinVendorKeyOfKey(choice.modelVendor))) {
     provenance.modelVendor = undefined
   }
-  const known = [attempt, extras, provenance]
+  const known = [attempt, requested, provenance]
   const address = known.find(complete)
   if (address && (address === attempt || known.every(other => agrees(other, address)))) {
-    const modeFromReceipt = agrees(address, extras)
+    const modeFromReceipt = agrees(address, requested)
     const sameSaved = saved.modelKey === address.modelKey && saved.modelVendor === address.modelVendor
     return {
       modelKey: address.modelKey, modelVendor: address.modelVendor,
-      modeId: (modeFromReceipt ? extras.modeId : undefined) ?? (sameSaved ? saved.modeId : undefined),
-      variantId: (modeFromReceipt ? extras.variantId : undefined) ?? (sameSaved ? saved.variantId : undefined),
+      modeId: (modeFromReceipt ? requested.modeId : undefined) ?? (sameSaved ? saved.modeId : undefined),
+      variantId: (modeFromReceipt ? requested.variantId : undefined) ?? (sameSaved ? saved.variantId : undefined),
       source: 'receipt',
     }
   }
