@@ -761,13 +761,13 @@ async function runRound({ locale, scheme, tag, projectName }) {
             `实际宽 ${bar.segment?.width} / 左移 ${g.shift} / 右距 ${g.right}`)
         }
       }
-      if (locale === 'en' && process.platform === 'linux' && (key === 700 || (key === '900-installFailed' && bar.update?.labelShown))) {
+      if (locale === 'en' && !nativeWindow && (key === 700 || (key === '900-installFailed' && bar.update?.labelShown))) {
         // 步数按量到的宽算，不写死：顶栏多一颗、少一颗钮，最早放得下的那一步就跟着变。
         const room = bar.toolbar?.left - bar.menuMinRight - 2 * GAP
         const narrow = key === 700
         // 700 收更新文字之前，右簇要多占那几个字的宽。
         const roomWithLabel = room - (narrow ? full.update?.rect.width - bar.update?.rect.width : 0)
-        check(`${BOARD.yield} Linux 英文 ${key} 两项进度确实放不下`, bar.menuMinRight > 0 && room > 0 && full.metaShown === 2 && full.segment?.width > roomWithLabel + 0.5,
+        check(`${BOARD.yield} 英文 ${key} 两项进度确实放不下`, bar.menuMinRight > 0 && room > 0 && full.metaShown === 2 && full.segment?.width > roomWithLabel + 0.5,
           `完整宽 ${full.segment?.width} / 可用 ${roomWithLabel}`)
         want = narrow && bar.segment?.width > roomWithLabel + 0.5 ? 4 : 3
       }
