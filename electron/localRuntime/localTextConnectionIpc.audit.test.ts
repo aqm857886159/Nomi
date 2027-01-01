@@ -19,6 +19,12 @@ import { readCatalog } from "../catalog/catalogStore";
 import { readExternalConnection, syncExternalConnections } from "../catalog/externalConnectionEvidence";
 import { registerLocalTextEndpointIpc } from "./localTextEndpointHandlers";
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
 it("rejects a submission waiting on the first address even if settings confirms the same address after a switch away and back", async () => {
   vi.stubEnv("NOMI_LOCAL_TEXT_PROBE_BASE_URLS", undefined);
   const a: Vendor = {
@@ -30,8 +36,8 @@ it("rejects a submission waiting on the first address even if settings confirms 
   const movedWorld = buildWorld({ projects: [], catalog: { vendors: [{ ...b }] } });
   const leave = world.activate();
   const model = { modelKey: "fixture-model" };
-  const firstStarted = Promise.withResolvers<void>();
-  const original = Promise.withResolvers<Response>();
+  const firstStarted = deferred<void>();
+  const original = deferred<Response>();
   let callsToA = 0;
   mocks.fetch.mockImplementation(async (input) => {
     if (String(input) !== `${a.baseUrlHint}/models`) return new Response("", { status: 404 });
