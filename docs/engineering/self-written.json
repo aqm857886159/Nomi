@@ -2920,6 +2920,10 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/NodeComposerFeedback.tsx",
+      "reason": "画布生成节点呈现当前参考文件的导入失败原因，并用该节点保留的原文件原地重试。"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/NodeDerivedCopyBadge.tsx",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
