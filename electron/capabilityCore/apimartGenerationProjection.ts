@@ -232,9 +232,10 @@ export function placeRunReferences(
   let parameters = structuredClone(input.parameters);
   let placedReferenceKeys: readonly string[] = [];
   let carried: Record<string, unknown> = {};
-  if (input.referenceUrls || input.references.length) {
+  if (input.referenceUrls) {
+    const urls = input.referenceUrls;
     const approved = input.references.map((reference) => {
-      const url = input.referenceUrls?.[spendReferenceKey(reference)];
+      const url = urls[spendReferenceKey(reference)];
       if (!isDeliverable(url)) throw new ApimartGenerationProviderError("Approved reference URL is unavailable");
       return { url, ...(reference.kind ? { kind: reference.kind } : {}), ...(reference.role ? { role: reference.role } : {}) };
     });
