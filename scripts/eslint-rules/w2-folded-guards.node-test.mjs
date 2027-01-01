@@ -91,6 +91,56 @@ test('storyboard owner permits computed access in the scope owner', async () => 
   assert.ok(!errors.includes('w2-storyboard-owner/single-owner'))
 })
 
+test('storyboard owner rejects writes through the store map and whole-plan replacement', async () => {
+  const file = 'src/workbench/creation/probeShot.ts'
+  const check = async (code, expected, at = file) => {
+    const [result] = await eslint.lintText(code, { filePath: path.join(repoRoot, at) })
+    assert.equal(result.fatalErrorCount, 0, code)
+    const hits = result.messages.filter(m => m.ruleId === 'w2-storyboard-owner/single-owner')
+    assert.deepEqual([...new Set(hits.map(m => m.messageId))], expected ? [expected] : [], code)
+  }
+  for (const code of [
+    'useStore.setState({ storyboardDesignsByDocumentId: next })',
+    'const storyboardDesignsByDocumentId = {}; useStore.setState({ storyboardDesignsByDocumentId })',
+    "useStore.setState({ ['storyboardDesignsByDocumentId']: next })",
+    "useStore.setState({ 'storyboardDesignsByDocumentId': next })",
+    "useStore.getState().storyboardDesignsByDocumentId['doc-1'] = designs",
+    'useStore.getState().storyboardDesignsByDocumentId[id][0].plan.shots[0].durationSec = Number.NaN',
+    "useStore.getState()['storyboardDesignsByDocumentId'][id] = designs",
+    'delete useStore.getState().storyboardDesignsByDocumentId[id]',
+    'Object.assign(useStore.getState().storyboardDesignsByDocumentId, patch)',
+    'useStore.getState().storyboardDesignsByDocumentId[id].push(design)',
+    'state.storyboardDesignsByDocumentId[id]![0]!.revision++',
+    'Object.assign(state.storyboardDesignsByDocumentId[id] as object, next)',
+    'state.storyboardDesignsByDocumentId[id]?.splice(0, 1)',
+    "state.storyboardDesignsByDocumentId[id]['push'](next)",
+    'state[`storyboardDesignsByDocumentId`][id].revision += 1',
+  ]) await check(code, 'designMapWrite')
+  for (const code of [
+    'useWorkbenchStore.getState().setStoryboardPlan({ ...plan, shots }, documentId, designId)',
+    'const { setStoryboardPlan } = useWorkbenchStore.getState()',
+    "const save = useWorkbenchStore((state) => state['setStoryboardPlan'])",
+    'const save = useWorkbenchStore((state) => state.setStoryboardPlan)',
+    'const write = store[`setStoryboardPlan`]',
+  ]) await check(code, 'wholePlan')
+  for (const code of [
+    'const designs = useStore.getState().storyboardDesignsByDocumentId[id]',
+    'const { storyboardDesignsByDocumentId } = useStore.getState()',
+    'const next = { ...state.storyboardDesignsByDocumentId }',
+    'const sorted = state.storyboardDesignsByDocumentId[id].slice().sort(byTitle)',
+    'const has = Boolean(state.storyboardDesignsByDocumentId[id]) ? a : b',
+    'const pick = (s) => s.storyboardDesignsByDocumentId',
+    'useWorkbenchStore.getState().editStoryboardPlan({ documentId, designId }, (latest) => removeShot(latest, shotId))',
+    'useWorkbenchStore.getState().setStoryboardPlannerLauncher(open)',
+    '// 旧写法 setStoryboardPlan(plan) 已经没有了\nconst a = 1',
+    'const copy = state.storyboardDesignsByDocumentId[id].map(clone); copy.sort(sort)',
+    'state[storyboardDesignsByDocumentId][id] = next',
+  ]) await check(code)
+  await check('store.setStoryboardPlan(plan)', null, 'src/workbench/creation/storyboard/agentStoryboardDesign.ts')
+  await check('state.storyboardDesignsByDocumentId[id] = next', null, 'src/workbench/workbenchDocumentSlice.ts')
+  await check('store.setStoryboardPlan(plan)', 'wholePlan', 'src/workbench/project/projectNormalize.ts')
+})
+
 test('w2-heavy-path/zero-debt blocks main-process sync child processes and ffmpeg -loop', async () => {
   const syncChild = await lintErrors('electron/probeHeavy.ts', 'import { execFileSync } from "node:child_process"; export const x = () => execFileSync("echo", ["hi"]);\n')
   assert.ok(syncChild.includes('w2-heavy-path/zero-debt'), JSON.stringify(syncChild))

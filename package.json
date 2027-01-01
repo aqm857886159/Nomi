@@ -179,7 +179,6 @@
     "check:model-schema": "pnpm exec tsx --test ./scripts/check-model-schema.node-test.mjs && pnpm exec tsx scripts/check-model-schema.ts",
     "check:tool-face": "pnpm exec tsx --test ./scripts/check-tool-face.node-test.mjs && pnpm exec tsx scripts/check-tool-face.ts",
     "check:nul-bytes": "node ./scripts/check-source-nul-bytes.mjs",
-    "check:storyboard-owner": "node scripts/check-storyboard-owner.mjs",
     "design-lab:walk:primitives-actions": "python3 scripts/with-gates-lock.py -- node ./tests/ux/design-lab-primitives-actions.walk.mjs",
     "design-lab:walk:primitives-forms": "python3 scripts/with-gates-lock.py -- node ./tests/ux/design-lab-primitives-forms.walk.mjs",
     "design-lab:walk:primitives-surfaces": "python3 scripts/with-gates-lock.py -- node ./tests/ux/design-lab-primitives-surfaces.walk.mjs",

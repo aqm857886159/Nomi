@@ -21,7 +21,6 @@ export const REPO_SCAN_BASELINE = Object.freeze([
   'scripts/check-no-default-overwrite.mjs',
   'scripts/check-read-path-writes.mjs',
   'scripts/check-store-lifetime.mjs',
-  'scripts/check-storyboard-owner.mjs',
   'scripts/check-supply-chain-pins.mjs',
   'scripts/check-walkthroughs.mjs',
 ])

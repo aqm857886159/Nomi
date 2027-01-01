@@ -1,4 +1,4 @@
-// 分镜表改法 ↔ 助手能力对齐检查（#464 条 6 · check:storyboard-owner 第六段）。
+// 分镜表改法 ↔ 助手能力对齐检查（#464 条 6，真实仓库核对见 storyboardEditParity.test.mjs）。
 //
 // 为什么要有它：人在分镜表上做得到（删镜、挪镜、复制、插在中间、删参考卡、换参考卡种类、改标题…），
 // 助手却说「做不到、自己去左侧栏删」。每次分镜表加一种新改法，如果不在这张表和助手工具面上同步补齐，
@@ -117,7 +117,7 @@ async function loadPublishedSchemas() {
     return new Map(VERB_DECLARATIONS.map((verb) => [verb.name, toPublishedJsonSchema(verb.schema)]))
   } catch (error) {
     if (error?.code !== 'ERR_MODULE_NOT_FOUND') throw error
-    // 纯 node 进程（如 pnpm run check:storyboard-owner）不加载无后缀 .ts 导入；
+    // 纯 node 进程不加载无后缀 .ts 导入；
     // 回退读 scripts/model-face-baseline/（由 scripts/check-model-face-frozen.mjs 保证与 VERB_DECLARATIONS 逐字节一致）。
     const baseDir = path.join(repoRoot, 'scripts/model-face-baseline')
     const meta = JSON.parse(fs.readFileSync(path.join(baseDir, '_meta.json'), 'utf8'))

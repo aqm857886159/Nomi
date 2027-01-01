@@ -102,7 +102,7 @@ const STATIC_CHECK_FILES = new Set([
   'self-written.mjs', 'site-attribution.mjs', 'site-descriptions.mjs', 'site-editorial.mjs',
   'site-links.mjs', 'site-locales.mjs', 'site-no-lang-redirect.mjs', 'site-pricing.mjs', 'site-schema.mjs',
   'site-works.mjs', 'skills-format.mjs', 'source-nul-bytes.mjs', 'store-lifetime.mjs',
-  'storyboard-owner.mjs', 'supply-chain-pins.mjs', 'test-copy-literals.mjs', 'vocabularies.mjs',
+  'supply-chain-pins.mjs', 'test-copy-literals.mjs', 'vocabularies.mjs',
   'workflow-script-refs.mjs',
 ].flatMap(file => {
   const script = `scripts/check-${file}`

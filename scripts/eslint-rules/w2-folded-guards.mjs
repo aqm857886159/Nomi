@@ -2,6 +2,7 @@
 // 每条规则挂在独立插件命名空间下，避免被后续 flat-config 块覆盖。
 import path from 'node:path'
 import { heavyPathRule } from './heavy-path.mjs'
+import { storyboardOwnerRule } from './storyboard-owner.mjs'
 
 const TEST_IGNORES = [
   '**/*.{test,spec,e2e}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}',
@@ -348,92 +349,6 @@ const gitPathRule = {
   },
 }
 
-// ── 4. storyboard-owner (from check-storyboard-owner.mjs) ──
-export const STORYBOARD_RAW_PARAMS_ALLOWED = Object.freeze([
-  'src/workbench/generationCanvas/agent/storyboardShotScope.ts',
-  'src/workbench/generationCanvas/agent/storyboardPlanEdits.ts',
-  'src/workbench/generationCanvas/agent/storyboardPatchShots.ts',
-  'src/workbench/creation/storyboard/shotRow/ShotComposerBar.tsx',
-  'src/workbench/creation/storyboard/shotRow/shotRowModel.ts',
-  'src/workbench/creation/storyboard/shotPresentation.ts',
-  'src/workbench/creation/storyboard/exec/storyboardOverrideActions.ts',
-  'src/workbench/creation/storyboard/StoryboardShotTable.tsx',
-  'src/workbench/ai/resident/residentToolDisplay.ts',
-])
-
-export const STORYBOARD_DESIGN_MAP_ALLOWED = Object.freeze([
-  'src/workbench/workbenchDocumentSlice.ts',
-  'src/workbench/workbenchStore.ts',
-  'src/workbench/workbenchStoreLifetime.ts',
-  'src/workbench/project/workbenchProjectContent.ts',
-  'src/workbench/project/projectRepository.ts',
-  'src/workbench/project/projectNormalize.ts',
-  'src/workbench/project/projectRecordSchema.ts',
-])
-
-const RAW_PARAMS_ALLOWED_SET = new Set(STORYBOARD_RAW_PARAMS_ALLOWED)
-const DESIGN_MAP_ALLOWED_SET = new Set(STORYBOARD_DESIGN_MAP_ALLOWED)
-
-const storyboardOwnerRule = {
-  meta: {
-    type: 'problem',
-    messages: {
-      legacyPlan: '禁止重新引入已退役的 storyboardPlans / storyboardPlan / storyboardPlanCommitted 字段（唯一主人为 storyboardDesignsByDocumentId）。',
-      rawShotParams: '不要直接读 shot.params / keyframe.params（整片默认会静默丢失），请调用 storyboardShotScope.ts 的 resolveShotParams / resolveKeyframeParams。',
-      designMapWrite: '禁止在 store 写入口之外直接写 storyboardDesignsByDocumentId，请调用 setStoryboardPlan / addStoryboardDesign。',
-    },
-  },
-  create(context) {
-    const file = relPath(context)
-    const allowRawParams = RAW_PARAMS_ALLOWED_SET.has(file)
-    const allowDesignMap = DESIGN_MAP_ALLOWED_SET.has(file)
-    return {
-      Identifier(node) {
-        if (node.name === 'storyboardPlans') {
-          context.report({ node, messageId: 'legacyPlan' })
-        }
-      },
-      Property(node) {
-        const keyName = !node.computed && node.key.type === 'Identifier'
-          ? node.key.name
-          : node.key.type === 'Literal' ? node.key.value : null
-        if (keyName === 'storyboardPlan' || keyName === 'storyboardPlanCommitted') {
-          context.report({ node, messageId: 'legacyPlan' })
-        }
-        if (!allowDesignMap && keyName === 'storyboardDesignsByDocumentId' && node.parent?.type === 'ObjectExpression') {
-          context.report({ node, messageId: 'designMapWrite' })
-        }
-      },
-      TSPropertySignature(node) {
-        const keyName = !node.computed && node.key.type === 'Identifier' ? node.key.name : null
-        if (keyName === 'storyboardPlan' || keyName === 'storyboardPlanCommitted') {
-          context.report({ node, messageId: 'legacyPlan' })
-        }
-      },
-      MemberExpression(node) {
-        if (allowRawParams || node.object.type !== 'Identifier') return
-        if (node.object.name !== 'shot' && node.object.name !== 'keyframe') return
-        const readsParams = node.computed
-          ? node.property.type === 'Literal' && node.property.value === 'params'
-          : node.property.type === 'Identifier' && node.property.name === 'params'
-        if (readsParams) {
-          context.report({ node, messageId: 'rawShotParams' })
-        }
-      },
-      AssignmentExpression(node) {
-        if (allowDesignMap) return
-        const target = node.left
-        if (
-          target.type === 'MemberExpression'
-          && ((!target.computed && target.property.type === 'Identifier' && target.property.name === 'storyboardDesignsByDocumentId')
-            || (target.computed && target.property.type === 'Literal' && target.property.value === 'storyboardDesignsByDocumentId'))
-        ) {
-          context.report({ node, messageId: 'designMapWrite' })
-        }
-      },
-    }
-  },
-}
 
 export const heavyPathGuardBlock = {
   files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
@@ -621,7 +536,7 @@ export const w2FoldedGuardBlocks = [
   {
     files: ['src/workbench/**/*.{ts,tsx}'],
     ignores: TEST_IGNORES,
-    plugins: { 'w2-storyboard-owner': { rules: { 'single-owner': storyboardOwnerRule } } },
+    plugins: { 'w2-storyboard-owner': { rules: { 'single-owner': storyboardOwnerRule(relPath) } } },
     rules: { 'w2-storyboard-owner/single-owner': 'error' },
   },
   heavyPathGuardBlock,
