@@ -1,5 +1,5 @@
 {
-  "debtCap": 28,
+  "debtCap": 27,
   "converged": [
     {
       "reason": "阶段 4 前置 ③：observeStream.mts 搬成 electron/agentLane/laneStreamObserver.mts 时，把两处手抄的 [first-response | idle] 改成 NonNullable<RuntimeErrorFacts['timeoutPhase']> 派生——正是这两条 debt 自己写的收敛办法。canonical owner 同批从 harness/runtime/runtimePort.ts 搬到 electron/shared/agentCapabilities/transportContracts.ts（它的消费者全都活过阶段 4 的切换），所以 survivingOwner 记的是新住址。",
@@ -2693,14 +2693,6 @@
       ],
       "reason": "Exact duplicate of src/ui/onboarding/assistantActivationState.ts::type:AssistantVerifyPhase/type-union; converge by importing or deriving the canonical members instead of maintaining this local literal set.",
       "site": "src/ui/onboarding/ConnectAssistantCard.tsx::type:VerifyState/property:phase/type-union"
-    },
-    {
-      "members": [
-        "ok",
-        "todo"
-      ],
-      "reason": "DreaminaMemberCard.cardStatus 只是 FoldableModelCard.status 的无 error 子集，并直接传入共享卡片；它不是独立领域合同。应改为 Exclude<Parameters<typeof FoldableModelCard>[0]['status'], 'error'> 后删除本地字面量。",
-      "site": "src/ui/onboarding/DreaminaMemberCard.tsx::function:DreaminaMemberCard/variable:cardStatus/type-union"
     },
     {
       "members": [
