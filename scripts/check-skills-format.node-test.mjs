@@ -148,6 +148,11 @@ test('F9：技能主文件只查正文，不把 YAML 里的介绍当成源码', 
   assert.deepEqual(rules(checkSkillDirectory('demo-skill', files)), ['F9'])
 })
 
+test('F9：参考文档开头的分割线不是技能清单，不吞掉分割线之间的正文', () => {
+  const files = { ...good(), 'references/manual.md': '---\nexport const FROM_PROMPT = 1\n---\n正文' }
+  assert.deepEqual(rules(checkSkillDirectory('demo-skill', files)), ['F9'])
+})
+
 test('F9：教程代码块、嵌套示例、普通英文和脚本文件照收', () => {
   const example = 'export const EXAMPLE = []'
   const files = {

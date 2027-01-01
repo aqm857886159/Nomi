@@ -62,7 +62,7 @@ const EXPORT_CONST = /\bexport\s+const\b/
 function hasSourceDeclaration(text) {
   if (!EXPORT_CONST.test(text)) return false
   let found = false
-  marked.walkTokens(marked.lexer(splitFrontmatter(text).body), (token) => {
+  marked.walkTokens(marked.lexer(text), (token) => {
     // 只查叶子，避免引用块、列表的原文把内部代码块带回来。残缺反引号可能把声明包进 codespan。
     if (token.type !== 'code' && !token.tokens && !token.items && EXPORT_CONST.test(token.raw)) found = true
   })
@@ -87,7 +87,7 @@ export function checkSkillDirectory(dirName, files) {
   // F7 查公开仓输出路径，F9 查混进技能正文的源码声明。
   for (const [name, text] of Object.entries(files)) {
     for (const error of checkRadarTextHasNoPublicOutput(`${dirName}/${name}`, text)) errors.push({ ...error, dirName })
-    if (name.endsWith('.md') && hasSourceDeclaration(text)) {
+    if (name.endsWith('.md') && hasSourceDeclaration(name === 'SKILL.md' ? splitFrontmatter(text).body : text)) {
       fail('F9', `${name} 正文里出现 export const，请移除源码声明，示例请放在代码块中`)
     }
   }
