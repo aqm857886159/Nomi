@@ -115,12 +115,27 @@ describe('ModelSurfaces connection ownership', () => {
     expect(main.querySelector('header p')?.textContent).toContain(i18n.t('settings.modelsHome.legacyCount', { count: 2 }))
     expect(main.body.textContent).toContain(i18n.t('settings.modelsHome.legacy'))
     for (const [key, label, tone] of [['kie', 'kie', 'neutral'], ['fal', 'maintenance', 'warning']] as const) {
-      for (const row of [main.querySelector(`[data-model-home-connection="${key}"]`), more.querySelector(`[data-builtin-platform="${key}"]`)]) {
-        expect(row?.querySelector(`[data-maintenance-tone="${tone}"]`)?.textContent).toBe(i18n.t(`settings.modelsHome.${label}`))
-      }
+      expect(main.querySelector(`[data-model-home-connection="${key}"] [data-maintenance-tone="${tone}"]`)?.textContent).toBe(i18n.t(`settings.modelsHome.${label}`))
     }
+    expect(more.querySelector('[data-builtin-platform="kie"] [data-maintenance-tone="neutral"]')?.textContent).toBe(i18n.t('settings.modelsHome.kie'))
     expect(more.querySelector('[data-builtin-platform="kie"]')?.textContent).toContain(i18n.t('settings.modelsHome.connected'))
     expect(more.body.textContent).not.toMatch(/保持兼容维护|remain maintained/)
+  })
+
+  it.each(['zh-CN', 'en'])('says the unmaintained sentence once, as the title of that group (%s)', async lang => {
+    await i18n.changeLanguage(lang)
+    const platforms = project(new Map(['fal', 'kie', 'runway', 'agnes'].map(k => [k, meta(k, false, false)]))).moreBuiltinPlatforms
+    const stale = platforms.filter(p => p.maintenance === 'unmaintained').map(p => p.vendorKey)
+    expect(stale.length).toBeGreaterThan(1)
+    const doc = new DOMParser().parseFromString(renderToStaticMarkup(<MantineProvider env="test">
+      <MoreBuiltinPlatformsPage platforms={platforms} onBack={noop} />
+    </MantineProvider>), 'text/html')
+    const sentence = i18n.t('settings.modelsHome.maintenance')
+    expect(doc.body.textContent!.split(sentence)).toHaveLength(2)
+    const group = doc.querySelector('[data-settings-section="unmaintained"]')
+    expect(group?.querySelector('h3')?.textContent).toBe(sentence)
+    expect([...group!.querySelectorAll('[data-builtin-platform]')].map(row => row.getAttribute('data-builtin-platform'))).toEqual(stale)
+    expect(doc.querySelectorAll('[data-builtin-platform]')).toHaveLength(platforms.length)
   })
 
   it('finds translated model labels, expands all matches and opens the selected model identity', async () => {
