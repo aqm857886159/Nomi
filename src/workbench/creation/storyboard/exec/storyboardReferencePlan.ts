@@ -1,6 +1,6 @@
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'
-import { listPlacementInputs, placeUploadedImages } from '../../../../../electron/shared/canvas/canvasReferenceList'
+import { listPlacementInputs, placeUploadedImages, readParkedReferences } from '../../../../../electron/shared/canvas/canvasReferenceList'
 import { dismissedIds } from '../../../generationCanvas/store/canvasAutoReference'
 import { insertAutoMentions, mentionUrlsInOrder, removeMention, type AutoMentionCandidate } from '../../../assets/promptMentions'
 import { awaitedMediaToken } from '../../../../../electron/shared/canvas/approvedRequest'
@@ -199,11 +199,11 @@ function referenceTargetOnCanvas(shot: PlanShot, node: GenerationCanvasNode, mod
   }
   const sameImage = (left: string, right: string) => left === right || ready.some(image =>
     (image.url === left && image.legacyUrl === right) || (image.legacyUrl === left && image.url === right))
-  const refs = uploads.list.filter(url => !elsewhere.has(url)).map(url => ({
+  const refs = uploads.list.filter(url => !elsewhere.has(url) && !uploads.parked.has(url)).map(url => ({
     ...prior.find(ref => sameImage(ref.url, url)), url,
   }))
   let prompt = String(effectiveShotValue(shot, node, 'prompt') ?? '')
-  const kept = [...uploads.list, ...elsewhere]
+  const kept = [...uploads.list.filter(url => !uploads.parked.has(url)), ...elsewhere]
   for (const ref of prior) if (!kept.some(url => sameImage(ref.url, url))) prompt = removeMention(prompt, ref.url)
   const referenceBindings = shot.referenceBindings || refs.length ? { ...shot.referenceBindings, image_ref: refs } : undefined
   return { ...shot, prompt, referenceBindings }
@@ -218,7 +218,9 @@ function autoReferenceShot(
   const choice = shotModelChoice(shot, node)
   const model = choice.modelKey ? choice : modelInUse(shot, defaults)
   const dismissed = node && dismissedIds(node)
-  const offered = dismissed?.length ? ready.filter(image => !image.sourceId || !dismissed.includes(image.sourceId)) : ready
+  const parked = new Set(readParkedReferences(node?.meta))
+  const offered = ready.filter(image => (!image.sourceId || !dismissed?.includes(image.sourceId))
+    && !parked.has(image.url) && !(image.legacyUrl && parked.has(image.legacyUrl)))
   const target = node ? referenceTargetOnCanvas(shot, node, model, ready) : shot
   const next = autoReferenceTarget(target, offered, knownNames, model)
   // 只是画布已有用户编辑、没有新增自动参考时，绝不因读它而写计划。

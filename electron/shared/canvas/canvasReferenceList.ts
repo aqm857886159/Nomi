@@ -298,11 +298,22 @@ export function swapInReferenceList(list: readonly string[], a: string, b: strin
 
 /**
  * 合并式写入用的补丁（调用方 `Object.assign(meta, patch)` / `{ ...meta, ...patch }`）：写列表，旧的按槽存的键置 undefined。
- * 这份列表是调用方（分镜绑定）整份给的、都是用户放的图：先放一边一并清掉。能拿到整份 meta 时优先用 withReferenceList（直接删键）。
+ * 新节点的完整绑定没有先放一边的图。投影已有节点时携带原 meta，保留用户停放的图及停放状态。
+ * 能拿到整份 meta 时优先用 withReferenceList（直接删键）。
  */
-export function referenceListPatch(list: readonly string[], options: { firstFrameEmpty?: boolean } = {}): Record<string, unknown> {
+export function referenceListPatch(
+  list: readonly string[],
+  options: { firstFrameEmpty?: boolean; preserveParkedFrom?: Record<string, unknown>; mode?: ModeSlots | null } = {},
+): Record<string, unknown> {
   const clean = dedupe(list.map(text))
-  const patch: Record<string, unknown> = { [REFERENCE_LIST_KEY]: clean, [FIRST_FRAME_EMPTY_KEY]: options.firstFrameEmpty && clean.length ? true : undefined, [PARKED_KEY]: undefined }
+  const parked = readParkedReferences(options.preserveParkedFrom, options.mode)
+  if (parked.length) {
+    const former = readReferenceList(options.preserveParkedFrom, options.mode)
+    for (const url of parked) {
+      if (!clean.includes(url)) clean.splice(Math.min(former.indexOf(url), clean.length), 0, url)
+    }
+  }
+  const patch: Record<string, unknown> = { [REFERENCE_LIST_KEY]: clean, [FIRST_FRAME_EMPTY_KEY]: options.firstFrameEmpty && clean.length ? true : undefined, [PARKED_KEY]: parked.length ? parked : undefined }
   for (const key of [...LEGACY_FIRST_KEYS, ...LEGACY_LAST_KEYS, ...LEGACY_SINGLE_ALIASES, ...LEGACY_ARRAY_ALIASES, ...LEGACY_SHADOW_KEYS]) patch[key] = undefined
   return patch
 }

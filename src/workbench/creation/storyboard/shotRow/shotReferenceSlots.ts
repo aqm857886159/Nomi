@@ -193,6 +193,7 @@ export function shotReferenceMetaPatch(
   /** 只收 `compileShotOutbound(shot).referenceBindings`——「发出去哪些参考图」的唯一来源，不直接读 shot。 */
   bindings: ReferenceBindingMap | undefined,
   requireAll = false,
+  existingMeta?: Record<string, unknown>,
 ): Record<string, unknown> {
   if (requireAll) assertKeyframeReferenceBindings(mode, bindings)
   const patch: Record<string, unknown> = {}
@@ -211,5 +212,5 @@ export function shotReferenceMetaPatch(
   // 首帧没绑、只绑了尾帧：列表没有空位，记下「首帧特意空着」，第一张落尾帧（同画布）。
   const firstFrameEmpty = Boolean(mode?.slots.some((slot) => slot.kind === 'first_frame'))
     && bindingsOf(bindings, 'first_frame').length === 0 && bindingsOf(bindings, 'last_frame').length > 0
-  return mode ? { ...patch, ...referenceListPatch([...frames, ...images], { firstFrameEmpty }) } : patch
+  return mode ? { ...patch, ...referenceListPatch([...frames, ...images], { firstFrameEmpty, preserveParkedFrom: existingMeta, mode }) } : patch
 }

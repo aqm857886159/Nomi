@@ -2,8 +2,8 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { addAssetUrlToNode } from '../../../generationCanvas/nodes/nodeAssetWrite'
-import { removeFromArray } from '../../../generationCanvas/nodes/controls/referenceWrites'
-import { readReferenceList } from '../../../../../electron/shared/canvas/canvasReferenceList'
+import { removeFromArray, restoreParkedReference } from '../../../generationCanvas/nodes/controls/referenceWrites'
+import { readParkedReferences, readReferenceList } from '../../../../../electron/shared/canvas/canvasReferenceList'
 import { mentionUrlsInOrder } from '../../../assets/promptMentions'
 import { priceRequest } from '../../../generationCanvas/spend/useNodePricePreview'
 import { buildCatalogTaskRequest } from '../../../generationCanvas/runner/catalogTaskActions'
@@ -11,7 +11,7 @@ import { resolveGenerationReferences } from '../../../generationCanvas/runner/ge
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import { prepareStoryboardPlanMaterialization } from '../../../generationCanvas/agent/storyboardPlan'
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
-import { projectPlanShotsOntoCreatedNodes } from './storyboardProjection'
+import { projectPlanShotsOntoCreatedNodes, projectShotOntoNodeByPlanMode } from './storyboardProjection'
 import { overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'
 
 // Only supply an offline catalog; the real canvas create, binding, projection, request and quote functions run.
@@ -145,4 +145,37 @@ it('new user-created rows can use an existing portrait, without patching an olde
   expect(readReferenceList(node('video').meta)).toEqual([])
   expect(plan().shots[1].referenceBindings?.image_ref?.map(ref => ref.url)).toEqual([first.url])
   expect(plan().shots[2].referenceBindings?.image_ref).toEqual([])
+})
+
+it('keeps a parked upload parked when a different character reference finishes', async () => {
+  canvas().restoreSnapshot({ nodes: [anchor, anchor2, { ...video, meta: { ...video.meta,
+    referenceImageUrls: [hand.url], referenceParkedUrls: [hand.url],
+  } }], edges: [], groups: [] })
+  const outgoing = () => buildCatalogTaskRequest(node('video'), { references: resolveGenerationReferences(node('video'), canvas()) }).request
+  expect(readParkedReferences(node('video').meta)).toEqual([hand.url])
+  expect(outgoing().extras?.referenceImages ?? []).toEqual([])
+  const quoteBefore = priceRequest(node('video'), canvas())!.request
+  expect(quoteBefore.extras?.referenceImages ?? []).toEqual([])
+  canvas().addNodeResult('b', second)
+  await Promise.resolve()
+  expect(readReferenceList(node('video').meta)).toEqual([hand.url, second.url])
+  expect(outgoing().extras?.referenceImages).toEqual([second.url])
+  expect(readParkedReferences(node('video').meta)).toEqual([hand.url])
+  expect(priceRequest(node('video'), canvas())!.request.extras).toEqual(outgoing().extras)
+  expect(plan().shots[0].referenceBindings?.image_ref?.map(ref => ref.url)).toEqual([second.url])
+  // The ordinary row-to-node projection used again at send time still preserves parking.
+  canvas().updateNode('video', projectShotOntoNodeByPlanMode(plan(), plan().shots[0], node('video'), canvas().nodes), { origin: 'storyboard-projection', history: false })
+  expect(readReferenceList(node('video').meta)).toEqual([hand.url, second.url])
+  expect(outgoing().extras?.referenceImages).toEqual([second.url])
+  // Only the explicit "restore" operation makes that previously parked upload active.
+  restoreParkedReference({
+    node: node('video'), latestNode: node, getLatestMeta: () => node('video').meta!,
+    updateNode: canvas().updateNode, storeDisconnectEdge: canvas().disconnectEdge, archMode: null,
+    getImageUrlSlots: () => [], updateMeta: () => { throw Error('Unexpected secondary metadata write') },
+    storeConnectNodes: () => { throw Error('Unexpected connection') }, closeSlot: () => undefined,
+    feedback: () => { throw Error('Image should fit when explicitly restored') },
+  }, hand.url)
+  expect(readParkedReferences(node('video').meta)).toEqual([])
+  expect(outgoing().extras?.referenceImages).toEqual([hand.url, second.url])
+  expect(priceRequest(node('video'), canvas())!.request.extras).toEqual(outgoing().extras)
 })

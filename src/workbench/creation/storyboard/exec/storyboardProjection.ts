@@ -147,7 +147,7 @@ export function projectShotNode(
     meta.imageDurationSec = effectiveShotDurationSec(shot)
   }
   if (mode !== undefined) {
-    Object.assign(meta, shotReferenceMetaPatch(mode, compiled.referenceBindings, isFramePart))
+    Object.assign(meta, shotReferenceMetaPatch(mode, compiled.referenceBindings, isFramePart, node.meta))
     if (compiled.frameOrder) meta.storyboardFrameOrder = compiled.frameOrder
     else delete meta.storyboardFrameOrder
   }
