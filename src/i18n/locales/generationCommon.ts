@@ -1,6 +1,9 @@
 import { UI_ACTION_LABELS } from '../../../electron/shared/contracts/uiActionLabels'
 
 export const zhGenerationCommon = {
+  referenceRemoval: {
+    remove: '去掉这张',
+  },
   // 节点/素材的默认标题:用户没给名字时显示的那几个词(建节点、拖素材、粘贴网页图都用这一份)。
   defaultTitles: {
     referenceImage: '参考图片',
@@ -2321,6 +2324,9 @@ type TranslationShape<T> = {
 }
 
 export const enGenerationCommon = {
+  referenceRemoval: {
+    remove: 'Remove',
+  },
   defaultTitles: {
     referenceImage: 'Reference image',
     referenceVideo: 'Reference video',
