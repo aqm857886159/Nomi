@@ -33,7 +33,8 @@ const card = z.object({ media, zh: cardCopy, en: cardCopy, action: action.option
 const group = z.object({ heading: copy, items: z.array(copy).min(1).max(12) }).strict();
 export const releaseShowcaseSchema = z.object({
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
-  releasedAt: z.string().date(),
+  // 发版时由 release-rollout 写进更新清单，手写的清单里没有；已发出去的旧版软件要这一项才认得清单。
+  releasedAt: z.string().date().optional(),
   preview: z.literal(true).optional(),
   hero: card,
   highlights: z.array(card).min(2).max(4),

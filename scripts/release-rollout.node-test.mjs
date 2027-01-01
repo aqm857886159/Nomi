@@ -31,6 +31,14 @@ for (const mutation of [files => delete files['latest-mac.yml'], files => files[
     assert.equal(fs.readFileSync(path.join(dir,'latest.yml'),'utf8'), files['latest.yml'])
   } finally { fs.rmSync(dir,{recursive:true,force:true}) }
 })
+test('publish step stamps the real release date into both update manifests', () => {
+  const dir = makeTempDir('nomi-release-fixture-')
+  try {
+    for (const [n,t] of Object.entries(fixture())) fs.writeFileSync(path.join(dir,n),t)
+    runRollout(['prepare','--dir',dir,'--tag','v1.2.3','--percentage','20','--yes'], { log() {}, manifest: () => ({ version: '1.2.3' }), now: new Date('2027-01-01T05:30:00Z') })
+    for (const name of METADATA) assert.equal(yaml.load(fs.readFileSync(path.join(dir,name),'utf8')).releaseShowcase.releasedAt, '2027-01-01')
+  } finally { fs.rmSync(dir,{recursive:true,force:true}) }
+})
 test('pause preserves YAML and requests prerelease; missing previous stable is rejected', () => {
   const files = fixture(20), r = {tag_name:'v1.2.3'}
   assert.deepEqual(planPause(r,{tag_name:'v1.2.2'},files).files, files)
