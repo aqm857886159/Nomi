@@ -264,14 +264,18 @@ function renderQuickstartMain(content, shared, version) {
   const locale = content.htmlLang
   const steps = q.steps.map((step) => {
     const aside = step.id === 'install'
-      ? `<div class="stack"><p class="meta"><span data-latest-version>v${escapeText(version)}</span></p>${renderDownloadChooser(content, { bestFirst: true })}${installHelp(content, escapeText(q.installTip))}</div>`
+      ? `<div class="stack"><p class="meta when-computer"><span data-latest-version>v${escapeText(version)}</span></p>${renderDownloadChooser(content, { bestFirst: true })}<div class="when-computer">${installHelp(content, escapeText(q.installTip))}</div></div>`
       : `<figure class="shot">${shotImg(homeShot(QUICKSTART_SHOTS[step.id], locale), step.imageAlt, { eager: step.id === 'connect' })}</figure>`
+    // 手机上装不了：安装这一步换成和下载弹窗一样的标题，没签名、系统拦下怎么办这些一并收掉。
+    const install = step.id === 'install'
+    const title = install ? `<span class="when-computer">${escapeText(step.title)}</span><span class="when-handheld">${escapeText(content.download.sendTitle)}</span>` : escapeText(step.title)
+    const description = install ? `<div class="when-computer">${renderTurns(step.description)}</div>` : renderTurns(step.description)
     return `<section class="block step" id="step-${escapeAttr(step.id)}">
   <div class="wrap pair">
     <div>
       <p class="eyebrow">${escapeText(step.label)}</p>
-      <h2>${escapeText(step.title)}</h2>
-      ${renderTurns(step.description)}
+      <h2>${title}</h2>
+      ${description}
     </div>
     ${aside}
   </div>

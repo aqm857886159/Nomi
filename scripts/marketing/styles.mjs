@@ -223,7 +223,8 @@ dialog::backdrop { background: color-mix(in srgb, var(--bg-canvas) 75%, transpar
 .send-to-computer, .when-handheld, .chip-help { display: none; }
 html[data-device="handheld"] .send-to-computer { display: grid; gap: var(--space-3); }
 html[data-device="handheld"] :is(.download-options, .install-guide), html[data-device="handheld"] #download-dialog :is(.when-choosing, .when-started, .download-switch > summary) { display: none; }
-html[data-device="handheld"] #download-dialog .when-handheld { display: inline; }
+html[data-device="handheld"] :is(#download-dialog, #step-install) .when-handheld { display: inline; }
+html[data-device="handheld"] #step-install .when-computer { display: none; }
 .send-status { display: none; }
 .send-to-computer[data-sent="copied"] [data-when="copied"], .send-to-computer[data-sent="manual"] [data-when="manual"] { display: block; }
 .send-link { font: var(--type-caption); color: var(--fg-secondary); overflow-wrap: anywhere; user-select: all; }
