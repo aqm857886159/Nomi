@@ -71,7 +71,7 @@ const lock = createDirectoryLeaseLock({
   },
 });
 
-function canonicalWorkspaceRoot(actualRootPath: string): string {
+export function canonicalWorkspaceRoot(actualRootPath: string): string {
   const canonical = fs.realpathSync(actualRootPath);
   if (!fs.statSync(canonical).isDirectory()) {
     throw new Error("Workspace root must be a directory");

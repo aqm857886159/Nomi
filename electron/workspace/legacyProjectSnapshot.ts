@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { lstatIfPresent } from "../fileIdentity";
+import { lstatIfPresent, lstatIfPresentAsync } from "../fileIdentity";
 import { readJsonFile } from "../jsonFile";
 import { workspaceFileStamp, workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { canonicalWorkspaceRoot } from "./workspaceManifestLock";
 import { normalizeWorkspaceProjectRecord, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
 const LEGACY_PROJECT_FILE = "project.json";
@@ -61,24 +62,49 @@ export function toWorkspaceRecord(rootPath: string, raw: LegacyProjectRecord): W
   });
 }
 
-/** 迁移期间只认目录实体与源稿，不受本次刚发布备份的影响。 */
-export function legacyDraftSourceInstance(rootPath: string): string | undefined {
-  // 旧登记可指向整目录链接。用目标目录的身份识别改指，目录里的旧稿仍须是普通文件。
-  // 同步目录查询和清单替换前的同步身份核验共用这份 stat，不读取正文。
-  const root = fs.statSync(rootPath, { bigint: true, throwIfNoEntry: false });
-  const draft = lstatIfPresent(legacyProjectFile(rootPath));
+function draftStamp(root: fs.BigIntStats | undefined, draft: fs.BigIntStats | undefined): string | undefined {
   if (!root?.isDirectory() || !draft?.isFile()) return;
   return crypto.createHash("sha256").update([root.dev, root.ino, root.birthtimeNs, workspaceFileStamp(draft)].join(":")).digest("hex");
 }
 
+/** 迁移期间只认目录实体与源稿，不受本次刚发布备份的影响。 */
+export function legacyDraftSourceInstance(rootPath: string): string | undefined {
+  try {
+    const entry = lstatIfPresent(rootPath);
+    // 整目录链接沿用清单锁的真实目录校验；旧稿文件自身仍不能是链接。
+    const root = entry?.isSymbolicLink() ? lstatIfPresent(canonicalWorkspaceRoot(rootPath)) : entry;
+    return draftStamp(root, lstatIfPresent(legacyProjectFile(rootPath)));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
+
+export async function legacyDraftSourceInstanceAsync(rootPath: string): Promise<string | undefined> {
+  try {
+    const [root, draft] = await Promise.all([
+      fs.promises.stat(rootPath, { bigint: true }),
+      lstatIfPresentAsync(legacyProjectFile(rootPath)),
+    ]);
+    return draftStamp(root, draft);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+}
+
 /** 还未出现新版清单时，才用根目录旧稿认定卡片。 */
 export function legacyDraftInstance(rootPath: string): string | undefined {
-  return hasEverHadManifest(rootPath) ? undefined : legacyDraftSourceInstance(rootPath);
+  const instance = legacyDraftSourceInstance(rootPath);
+  return !instance || hasEverHadManifest(rootPath) ? undefined : instance;
+}
+
+export async function legacyDraftInstanceAsync(rootPath: string): Promise<string | undefined> {
+  const instance = await legacyDraftSourceInstanceAsync(rootPath);
+  return !instance || hasEverHadManifest(rootPath) ? undefined : instance;
 }
 
 function legacySnapshot(rootPath: string, raw: unknown, instance: string, projectId?: string) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || !("id" in raw) || typeof raw.id !== "string"
-    || !raw.id || raw.id.trim() !== raw.id || legacyDraftInstance(rootPath) !== instance) return null;
+    || !raw.id || raw.id.trim() !== raw.id) return null;
   if (projectId === undefined ? !("version" in raw && raw.version === 1 && "payload" in raw) : raw.id !== projectId) return null;
   const { payload: _payload, ...summary } = toWorkspaceRecord(rootPath, raw);
   return { ...summary, nativeDirectoryInstance: instance };
@@ -87,9 +113,10 @@ function legacySnapshot(rootPath: string, raw: unknown, instance: string, projec
 /** 手选文件夹或检查已登记项目的只读快照。移出标记只阻后台发现，不阻用户手选过的旧稿。 */
 export async function readLegacyProjectSnapshot(rootPath: string, projectId?: string) {
   try {
-    const instance = legacyDraftInstance(rootPath);
+    const instance = await legacyDraftInstanceAsync(rootPath);
     if (!instance) return null;
     const bytes = await fs.promises.readFile(legacyProjectFile(rootPath));
+    if (await legacyDraftInstanceAsync(rootPath) !== instance) return null;
     return legacySnapshot(rootPath, JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), instance, projectId);
   } catch {
     return null;
@@ -100,7 +127,9 @@ export async function readLegacyProjectSnapshot(rootPath: string, projectId?: st
 export function readLegacyProjectSnapshotSync(rootPath: string, projectId: string) {
   try {
     const instance = legacyDraftInstance(rootPath);
-    return instance ? legacySnapshot(rootPath, readJsonFile(legacyProjectFile(rootPath)), instance, projectId) : null;
+    if (!instance) return null;
+    const raw = readJsonFile(legacyProjectFile(rootPath));
+    return legacyDraftInstance(rootPath) === instance ? legacySnapshot(rootPath, raw, instance, projectId) : null;
   } catch {
     return null;
   }

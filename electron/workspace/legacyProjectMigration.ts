@@ -7,7 +7,7 @@ import { findRegisteredWorkspaceRootAsync, listRegisteredRootPaths, listRegister
 import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, readWorkspaceSyncBaseline, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import type { RecentWorkspaceEntry, WorkspaceProjectRecordV2 } from "./workspaceTypes";
 import type { LegacyDraftProof } from "./legacyManifestPublication";
-import { hasEverHadManifest, isLegacyProjectSuppressed, legacyDraftInstance, legacyDraftSourceInstance, legacyProjectFile, readLegacyProjectSnapshot, readLegacyProjectSnapshotSync, removedFromLibraryMarkerPath, toWorkspaceRecord } from "./legacyProjectSnapshot";
+import { hasEverHadManifest, isLegacyProjectSuppressed, legacyDraftInstance, legacyDraftInstanceAsync, legacyDraftSourceInstance, legacyDraftSourceInstanceAsync, legacyProjectFile, readLegacyProjectSnapshot, readLegacyProjectSnapshotSync, removedFromLibraryMarkerPath, toWorkspaceRecord } from "./legacyProjectSnapshot";
 
 export { hasEverHadManifest, isLegacyProjectSuppressed, legacyProjectFile } from "./legacyProjectSnapshot";
 
@@ -34,7 +34,7 @@ export async function renamedNativeForRemoval(entry: RecentWorkspaceEntry, setti
 
 export async function suppressLegacyProjectRediscovery(rootPath: string, instance?: string, draftInstance?: string): Promise<void> {
   const sameFolder = async () => (!instance || await nativeDirectoryInstanceAsync(rootPath) === instance)
-    && (!draftInstance || legacyDraftInstance(rootPath) === draftInstance);
+    && (!draftInstance || await legacyDraftInstanceAsync(rootPath) === draftInstance);
   if (isLegacyProjectSuppressed(rootPath) || !await sameFolder()) return;
   const marker = removedFromLibraryMarkerPath(rootPath);
   try {
@@ -137,11 +137,15 @@ export async function migrateLegacyProjectFolderAsync(rootPath: string, target?:
   // 首次打开之前先读旧稿的身份。已有新版凭据、文件换成别人的或登记不可读时，不再迁移根目录的旧稿。
   const draft = target ? await readLegacyProjectSnapshot(rootPath, target.projectId) : undefined;
   if (target && (!draft || await readWorkspaceSyncBaselineAsync(target.settingsRoot, target.projectId, rootPath) !== null)) return null;
-  const expected = rename?.expectedInstance ?? draft?.nativeDirectoryInstance ?? legacyDraftInstance(rootPath);
+  const expected = rename?.expectedInstance ?? draft?.nativeDirectoryInstance ?? await legacyDraftInstanceAsync(rootPath);
   const verifyDraft = () => {
     if (!expected || legacyDraftSourceInstance(rootPath) !== expected || (target?.instance && nativeDirectoryInstance(rootPath) !== target.instance)) {
       throw new Error("project_binding_stale");
     }
+  };
+  const verifyDraftAsync = async () => {
+    if (!expected || await legacyDraftSourceInstanceAsync(rootPath) !== expected
+      || (target?.instance && await nativeDirectoryInstanceAsync(rootPath) !== target.instance)) throw new Error("project_binding_stale");
   };
   const verifyRegistration = async () => {
     if (target && (await findRegisteredWorkspaceRootAsync(target.settingsRoot, target.projectId, target.instance) !== rootPath
@@ -149,16 +153,16 @@ export async function migrateLegacyProjectFolderAsync(rootPath: string, target?:
   };
   const beforeCommit = async () => {
     await verifyRegistration();
-    verifyDraft();
+    await verifyDraftAsync();
     // 此时还没有发布任何文件，包括迁入的媒体。
     await ensureWorkspaceFoldersAsync(rootPath);
-    verifyDraft();
+    await verifyDraftAsync();
   };
-  if (target) verifyDraft();
+  if (target) await verifyDraftAsync();
   const migrated = await withWorkspaceManifestStagedMutation(rootPath, (context) => {
     if (target && hasEverHadManifest(context.canonicalRootPath)) throw new Error("project_binding_stale");
     if (target) verifyDraft();
-    const record = applyLegacyMigration(rootPath, context, { verifySource: verifyDraft, verifyRegistration }, target?.projectId);
+    const record = applyLegacyMigration(rootPath, context, { verifySource: verifyDraft, verifySourceAsync: verifyDraftAsync, verifyRegistration }, target?.projectId);
     if (!record || context.current) return { record };
     if (!target) ensureWorkspaceFolders(context.canonicalRootPath);
     const nativeInstance = nativeDirectoryInstance(rootPath);

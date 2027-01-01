@@ -24,6 +24,15 @@ export function lstatIfPresent(path: string): fs.BigIntStats | undefined {
   return fs.lstatSync(path, { bigint: true, throwIfNoEntry: false });
 }
 
+/** 异步事务使用相同的“不跟随末段且只忽略不存在”约定。 */
+export async function lstatIfPresentAsync(path: string): Promise<fs.BigIntStats | undefined> {
+  try {
+    return await fs.promises.lstat(path, { bigint: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
 /** 从已知根往下逐段验，缺目录允许，没有理由跟随链接。 */
 export function assertPlainDirectories(...paths: string[]): void {
   for (const path of paths) {

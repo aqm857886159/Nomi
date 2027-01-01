@@ -466,11 +466,6 @@
       "count": 1
     }
   },
-  "electron/workspace/legacyProjectSnapshot.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 1
-    }
-  },
   "electron/workspace/legacyProjectMigration.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
       "count": 5

@@ -262,6 +262,27 @@ describe("老工程本身选得进来", () => {
     register(alias, draft.id, draft.name);
     expect(resolveWorkspaceProjectDir(draft.id, deps)).toBe(alias);
     expect(fingerprint(actual)).toEqual(before);
+    const stat = fs.promises.stat.bind(fs.promises);
+    let denied = false;
+    const refuseMetadata = vi.spyOn(fs.promises, "stat").mockImplementation(async (...args) => {
+      if (String(args[0]) === alias) {
+        denied = true;
+        throw Object.assign(new Error("permission denied"), { code: "EACCES" });
+      }
+      return stat(...args);
+    });
+    try { expect(await readWorkspaceProjectAsync(draft.id, deps)).toBeNull(); }
+    finally { refuseMetadata.mockRestore(); }
+    expect(denied).toBe(true);
+    expect(fingerprint(actual)).toEqual(before);
+    const missing = path.join(base, "missing-target");
+    fs.unlinkSync(alias);
+    fs.symlinkSync(missing, alias, "junction");
+    expect(legacyDraftInstance(alias)).toBeUndefined();
+    expect(await readWorkspaceProjectAsync(draft.id, deps)).toBeNull();
+    expect(fs.existsSync(missing)).toBe(false);
+    fs.unlinkSync(alias);
+    fs.symlinkSync(actual, alias, "junction");
     expect(await readWorkspaceProjectAsync(draft.id, deps)).toMatchObject({ id: draft.id, payload: draft.payload });
     for (const file of [workspaceProjectFile(actual), workspaceProjectBackupFile(actual)]) {
       expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ id: draft.id, payload: draft.payload });
