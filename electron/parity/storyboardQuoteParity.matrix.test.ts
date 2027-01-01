@@ -519,7 +519,9 @@ describe("分镜表报价 = 真要发的那一份", () => {
             try {
               const { shown, quoted, sent } = await read(row, surface, cell);
               if (!offers(shown, surface, cell.params)) continue;
-              const problems = quoted ? mismatches(shown, pricedAs(quoted, readCatalog()), await receivedBy(capture, sent), cell.pictures, spokenOrder(cell.pictures)) : ["没有问价"];
+              // 放大只收图、不收字（供应商带字就拒），没有「第几张」可数。
+              const spoken = surface.id === "upscale" ? [] : spokenOrder(cell.pictures);
+              const problems = quoted ? mismatches(shown, pricedAs(quoted, readCatalog()), await receivedBy(capture, sent), cell.pictures, spoken) : ["没有问价"];
               wrong.push(...problems.map((problem) => `${said}：${problem}`));
             } catch (error) { wrong.push(`${said}：${(error as Error).message.split("\n")[0]}`); }
           }
