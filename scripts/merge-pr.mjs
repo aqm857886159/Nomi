@@ -2,17 +2,72 @@
 // 唯一合并入口（pnpm run merge:pr -- <PR 号> [--head <sha>] [--repo owner/name] [--dry-run]）：
 // 绿了才按，按就是当场合（--match-head-commit 锁准提交号）。不挂 GitHub 自动合并：它等到绿就合，
 // 不管那时主线走到了哪。合之前问两件（都在 stale-green.mjs）：绿灯还算不算数；主线又动过的话，试合上去类型检查过不过。
+// 还有一道让道（yieldReason）：有一份给全仓上了新锁的请求在等它那一轮，别的代码先不进主线。三台都走这个入口，只这一处。
 // 质量与底线判据归云端 Quality Gate + PR Body 检查，分支保护挡没过的。
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
-import { judgeGreen, trialMerge } from './stale-green.mjs'
+import { changesBetween, judgeGreen, touchesCode, trialMerge } from './stale-green.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SHA_RE = /^[0-9a-f]{40,64}$/i
 const HEAD_ARG_RE = /^[0-9a-f]{7,64}$/i
 export const PR_VIEW_FIELDS = 'baseRefName,headRefOid,isDraft,state'
+export const PR_LIST_FIELDS = 'number,baseRefName,createdAt,headRefOid,isDraft,statusCheckRollup'
+const QUIET_MS = 4 * 3600_000
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+
+/** 最新一轮有没有红（PR Body 不算）。同一个工作流只看最后那一轮：转正式时取消的旧一轮不算数。 */
+function round(checks) {
+  const run = (check) => Number(/\/runs\/(\d+)/.exec(check.detailsUrl ?? '')?.[1] ?? 0)
+  const latest = new Map()
+  for (const check of checks) latest.set(check.workflowName, Math.max(latest.get(check.workflowName) ?? 0, run(check)))
+  const now = checks.filter((check) => run(check) === latest.get(check.workflowName) && check.name !== 'PR Body')
+  return {
+    red: now.some((check) => ['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'].includes(check.conclusion || check.state)),
+    running: now.some((check) => (check.status && check.status !== 'COMPLETED') || check.state === 'PENDING'),
+  }
+}
+
+/** 本机 git 里问的两件事：一份请求自己改了什么、上了哪几把锁；它最后一次提交在什么时候。 */
+function looker(cwd) {
+  const fetched = new Set()
+  const need = (sha) => {
+    if (fetched.has(sha)) return
+    git(cwd, 'fetch', '-q', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main', sha)
+    fetched.add(sha)
+  }
+  return {
+    changes: (head) => { need(head); return changesBetween(cwd, git(cwd, 'merge-base', 'origin/main', head), head) },
+    committedAt: (head) => { need(head); return Date.parse(git(cwd, 'show', '-s', '--format=%cI', head)) },
+    contains: (head, other) => { need(head); need(other); try { git(cwd, 'merge-base', '--is-ancestor', other, head); return true } catch (error) { if (error.status === 1) return false; throw error } },
+  }
+}
+
+/**
+ * 要不要给别人让道。给全仓上了新锁的那份，要在不动的主线上查完一整轮才算数；别的代码一进主线，它就整轮作废
+ * （2027-01-01 一晚三次：只有一台机器知道要让，另一台自己合了进去）。返回要等的原因，不用等是空字串。
+ * 有冲突不算放行：作者正要并主线，这时候放别的进去，他又白并一次。开了四小时没新提交、也没在跑的不再让。
+ */
+export function yieldReason({ pr, head, open, changes, committedAt, contains, now = Date.now() }) {
+  const own = changes(head)
+  if (!touchesCode(own)) return ''
+  const self = open.find((item) => String(item.number) === pr)
+  for (const other of [...open].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    if (String(other.number) === pr || other.isDraft || other.baseRefName !== 'main') continue
+    // 两份都上锁时先开的先走，不互相等。
+    if (own.locks.length && self && self.createdAt.localeCompare(other.createdAt) < 0) continue
+    const { red, running } = round(other.statusCheckRollup ?? [])
+    if (red) continue
+    const { locks } = changes(other.headRefOid)
+    if (!locks.length || contains(head, other.headRefOid)) continue
+    if (!running && now - Math.max(Date.parse(other.createdAt), committedAt(other.headRefOid)) > QUIET_MS) continue
+    return `先等 #${other.number} 进主线：它给全仓上了新锁（${locks.join('、')}），这会儿合别的代码会让它整轮重跑`
+  }
+  return ''
+}
 
 function errorTextOf(error) {
   if (!error) return ''
@@ -55,7 +110,7 @@ export function parseMergePrArgs(argv) {
   return { ok: true, pr, repo, head, dryRun }
 }
 
-/** 对外入口：所有依赖均可注入供单测验证。成功返回 0，阻断/失败返回 1，用法错误返回 2。 */
+/** 对外入口：所有依赖均可注入供单测验证。成功返回 0，阻断/失败返回 1，用法错误返回 2，在给别人让道返回 4。 */
 export function main(argv = process.argv.slice(2), deps = {}) {
   const {
     execRead = execGhReadSync,
@@ -63,6 +118,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
     judge = judgeGreen,
     trial = trialMerge,
     root = repoRoot,
+    look = looker(root),
     log = console.log,
     err = console.error,
   } = deps
@@ -102,6 +158,21 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   if (head && !headSha.toLowerCase().startsWith(head)) {
     err(`✖ PR #${pr} 当前 head（${headSha}）与指定 --head（${head}）不一致，拒绝合并`)
     return 1
+  }
+
+  // 退出码 4 = 在让道：不是这份有毛病，过会儿再来。放在试合前面，等的时候不白跑类型检查。
+  if (prView.baseRefName === 'main') {
+    try {
+      const open = JSON.parse(execRead(['pr', 'list', '--state', 'open', '--limit', '200', '--json', PR_LIST_FIELDS, ...repoArgs], { cwd: root, maxBuffer: 64 * 1024 * 1024 }))
+      const why = yieldReason({ pr, head: headSha, open, ...look })
+      if (why) {
+        err(`✖ PR #${pr} 先不合：${why}`)
+        return 4
+      }
+    } catch (error) {
+      err(`✖ PR #${pr} 没查成要不要给别人让道：${errorTextOf(error).split('\n')[0]}`)
+      return 1
+    }
   }
 
   try {

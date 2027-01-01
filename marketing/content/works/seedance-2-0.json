@@ -146,14 +146,14 @@
       "platform": "x",
       "url": "https://x.com/johnAGI168/status/2020515830874636716",
       "author": "John (@johnAGI168)",
-      "authorIsMaker": false,
-      "readBack": "Let's go! Points are burning, tests are ongoing. Seedance 2.0 prompt👇 Style: Hollywood Professional Racing Movie (Le Mans Style), Cinematic Night, Rain, High Stakes Sport. Duration: 15s. [00-05s] Shot 1: The Veteran (Interior/Close-up). Rain lashes the windshield of a…",
+      "authorIsMaker": true,
+      "readBack": "Let's go! Points are burning, tests are ongoing.",
       "publishedAt": "2026-02-08",
-      "checkedAt": "2026-12-12",
+      "checkedAt": "2027-01-01",
       "metrics": {
         "likes": null
       },
-      "usesModelEvidence": "Curated in ZeroLu/awesome-seedance (seedance-2-0 showcase): Let's go! Points are burning, tests are ongoing. Seedance 2.0 prompt👇 Style: Hollywood Professional Racing Movie (Le Ma",
+      "usesModelEvidence": "The post explicitly labels the three-shot racing prompt Seedance 2.0.",
       "via": {
         "name": "ZeroLu/awesome-seedance",
         "url": "https://github.com/ZeroLu/awesome-seedance"
@@ -163,17 +163,221 @@
       "platform": "x",
       "url": "https://x.com/johnAGI168/status/2020794007291404726",
       "author": "John (@johnAGI168)",
-      "authorIsMaker": false,
-      "readBack": "Funds are burning 🔥 Hollywood is calling it Amazing! MAX POWER! Seedance 2.0 NB👍 prompt👇 Style: IMAX 70mm Film, Denis Villeneuve Style, Gritty Realism, Epic Scale, Desaturated. Duration: 15s. [00-05s] Extreme Wide Shot (The Scale). A colossal sandstorm, miles high,…",
+      "authorIsMaker": true,
+      "readBack": "Funds are burning 🔥 Hollywood is calling it Amazing!",
       "publishedAt": "2026-02-09",
-      "checkedAt": "2026-12-12",
+      "checkedAt": "2027-01-01",
       "metrics": {
         "likes": null
       },
-      "usesModelEvidence": "Curated in ZeroLu/awesome-seedance (seedance-2-0 showcase): Funds are burning 🔥 Hollywood is calling it Amazing! MAX POWER! Seedance 2.0 NB👍 prompt👇 Style: IMAX 70mm Film, Denis",
+      "usesModelEvidence": "The post names Seedance 2.0 for the vehicle jumping ahead of a sandstorm.",
       "via": {
         "name": "ZeroLu/awesome-seedance",
         "url": "https://github.com/ZeroLu/awesome-seedance"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/johnAGI168/status/2020717903134204344",
+      "author": "John (@johnAGI168)",
+      "authorIsMaker": true,
+      "readBack": "Seedance 2.0到底是什么神仙模型啊",
+      "publishedAt": "2026-02-09",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Creator shared the giant cat meme with its Seedance 2.0 text prompt.",
+      "via": {
+        "name": "ZeroLu/awesome-seedance",
+        "url": "https://github.com/ZeroLu/awesome-seedance"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/BFAVicky/status/2020267913316561195",
+      "author": "尾鳍Vicky (@BFAVicky)",
+      "authorIsMaker": true,
+      "readBack": "根据@图片1的脚本生成@图片2香水产品的广告内容",
+      "publishedAt": "2026-02-07",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "The creator tagged the two-image perfume test #seedance 2.0 and shared the script and bottle reference.",
+      "via": {
+        "name": "ZeroLu/awesome-seedance",
+        "url": "https://github.com/ZeroLu/awesome-seedance"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/op7418/status/2021260675960504802",
+      "author": "歸藏(guizang.ai) (@op7418)",
+      "authorIsMaker": true,
+      "readBack": "Seedance 2.0 纯提示词生成",
+      "publishedAt": "2026-02-10",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "The post attributes this MUJI concept film to a text-only Seedance 2.0 prompt.",
+      "via": {
+        "name": "ZeroLu/awesome-seedance",
+        "url": "https://github.com/ZeroLu/awesome-seedance"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/aimikoda/status/2024864600680776001",
+      "author": "Kōda (@aimikoda)",
+      "authorIsMaker": true,
+      "readBack": "Tried whip pans and dialogue.",
+      "publishedAt": "2026-02-20",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Kōda names Seedance 2.0 and describes the two speakers, the camera whip pans and their puppy.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/abs_crea8or/status/2081981900122427834",
+      "author": "Abkr Sadiq | AI (@abs_crea8or)",
+      "authorIsMaker": true,
+      "readBack": "Made with Dreamina Seedance 2.0",
+      "publishedAt": "2026-07-28",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "The creator credits Dreamina Seedance 2.0 and shares the shot timings of this vertical restaurant ad. The platform watermark is retained.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/rionaifantasy/status/2028463622486389167",
+      "author": "Rion Wu (@rionaifantasy)",
+      "authorIsMaker": true,
+      "readBack": "随时拍了一张旧菜板",
+      "publishedAt": "2026-03-02",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Rion Wu identifies Seedance 2.0 and shares the shot plan for a product spot made from a picture of a used cutting board.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/yyyole/status/2027217275116486982",
+      "author": "沐阳 (@yyyole)",
+      "authorIsMaker": true,
+      "readBack": "没有上传任何参考或产品图，直接文生视频。",
+      "publishedAt": "2026-02-27",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "沐阳 describes this Seedance 2.0 car commercial as a text-only exercise and shares the script. It is a spec spot, not a brand endorsement.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/songguoxiansen/status/2028304779026505763",
+      "author": "松果先森 (@songguoxiansen)",
+      "authorIsMaker": true,
+      "readBack": "中国传统剪纸动画风格",
+      "publishedAt": "2026-03-02",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "The author labels the paper-cut animation Seedance 2.0. In the second part, a medium shot gives way to a close-up of firecrackers and a wide view of the courtyard.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/itsPixieVerse/status/2040030453298811099",
+      "author": "PIXEL (@itsPixieVerse)",
+      "authorIsMaker": true,
+      "readBack": "Lanky Knight, red coat",
+      "publishedAt": "2026-04-03",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "PIXEL identifies Seedance 2.0 as the video model, two images for the rider and the coastal road, and a drone-style follow shot in the written prompt.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/CHAseUnre/status/2066653055517610331",
+      "author": "CHAse (@CHAseUnre)",
+      "authorIsMaker": true,
+      "readBack": "GPT Image 2 and Seedance 2.0",
+      "publishedAt": "2026-06-15",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "CHAse names Seedance 2.0 and describes how to follow a surfer. The excerpt shows her enter a breaking wave and ride back into open water.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/ChangningL29508/status/2042033033390547196",
+      "author": "Changning Liu (@ChangningL29508)",
+      "authorIsMaker": true,
+      "readBack": "超写实第一视角飞行视频",
+      "publishedAt": "2026-04-09",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "The author names Seedance 2.0 and describes generating this first-person flight using a white crane as a reference.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/SimplyAnnisa/status/2081342566524486102",
+      "author": "Anissa (@SimplyAnnisa)",
+      "authorIsMaker": true,
+      "readBack": "POV MiniDV camcorder vlog filmed entirely by the main character herself.",
+      "publishedAt": "2026-07-26",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Anissa describes the Seedance 2.0 camcorder short, its first-person point of view and the spoken lines used for the sequence.",
+      "via": {
+        "name": "Goku-OpenLab/seedance-2-prompts-datasets",
+        "url": "https://github.com/Goku-OpenLab/seedance-2-prompts-datasets"
       }
     }
   ]
