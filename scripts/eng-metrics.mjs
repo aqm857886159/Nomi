@@ -369,7 +369,7 @@ export function fetchRuns({ today, cacheFile, refresh = false, windowDays = 60, 
 }
 
 function defaultGhRun(args) {
-  return execGhReadSync(args, { cwd: repoRoot, timeout: 20_000, maxBuffer: 32 * 1024 * 1024 })
+  return execGhReadSync(args, { cwd: repoRoot, timeout: 20_000 })
 }
 
 export function buildReport({ repo = repoRoot, today = localToday(), noCi = false, refresh = false, ghRun } = {}) {

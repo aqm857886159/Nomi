@@ -150,7 +150,7 @@ function cached(dir, key, load) {
   return text
 }
 
-export function main(argv = process.argv.slice(2), { eventsFile = undefined, gh = (args) => execGhReadSync(args, { cwd: repoRoot, maxBuffer: 256 * 1024 * 1024, timeout: 180_000 }), git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }), out = (line) => console.log(line) } = {}) {
+export function main(argv = process.argv.slice(2), { eventsFile = undefined, gh = (args) => execGhReadSync(args, { cwd: repoRoot, timeout: 180_000 }), git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }), out = (line) => console.log(line) } = {}) {
   const since = argValue(argv, '--since', new Date(Date.now() - 14 * 86_400_000).toISOString().slice(0, 10))
   const until = argValue(argv, '--until', new Date().toISOString())
   const untilIso = new Date(until).toISOString()
