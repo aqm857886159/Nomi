@@ -124,6 +124,8 @@ describe("文件被别的程序占着", () => {
       restarted.runs.recoverOrphans(PROJECT);
       const job = restarted.repository.read(PROJECT, canvasRunIdFor("click-1"))?.jobs[0];
       expect(job?.status ?? "none", name).not.toBe("submission_unknown");
+      const reservations = Object.values(restarted.repository.readBudgetLedger(PROJECT, canvasRunIdFor("click-1")).reservations);
+      expect(reservations.filter((reservation) => reservation.status !== "released"), name).toEqual([]);
       await restarted.submit("node-1", "click-2");
       expect(vendor.sent, name).toHaveLength(1);
     }
