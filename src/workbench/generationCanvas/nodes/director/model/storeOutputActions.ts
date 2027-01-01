@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 ./directorStore 的 CommitProject / StoreGet / StoreSet 类型、./directorIds 的 createOutputId、./directorTypes（DirectorOutputImage / DirectorOutputVideo）
- * [OUTPUT]: 对外提供 DirectorOutputActions、createOutputActions：产物增删（截图 / 视频）、录制进度瞬态
+ * [OUTPUT]: 对外提供 DirectorOutputActions、createOutputActions、DirectorNewOutput、prependDirectorOutput：产物增删（截图 / 视频，进清单的唯一写法）、录制进度瞬态
  * [POS]: director/model 的产物动作集（清单 §4.7）：产物只存资产句柄进工程 outputs；录制进度 videoRecording 是瞬态（不入工程、不进撤销栈）。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */

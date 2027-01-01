@@ -18,6 +18,9 @@ vi.mock('../bridge/persistOutputs', () => ({
 }))
 
 import { persistStagingCaptureResult } from './stagingCapturePersist'
+import { createDirectorStore } from '../model/directorStore'
+import { createDirectorEditorPersistence } from '../directorEditorPersistence'
+import { registerDirectorSession } from '../directorSessionRegistry'
 import { persistPreview } from './directorPreviewPersist'
 
 function deferred<T>() {
@@ -98,6 +101,32 @@ describe('capture snapshot isolation during async persistence', () => {
     const imageNode = useGenerationCanvasStore.getState().nodes.find((node) => node.kind === 'image' && node.meta?.stagingComposition === true)
     expect(imageNode?.meta?.stagingCharacterPositions).toBe('画面从左到右：Alice（左侧）、Bob（右侧）')
     expect(String(imageNode?.meta?.stagingCharacterPositions)).not.toContain('Carol')
+  })
+
+  it('adds the shot to the open editor without dropping the unsaved edit, and undo still walks back to before it', async () => {
+    persistMocks.screenshot.mockResolvedValue({ url: 'nomi-local://asset/p/open.png', assetId: 'asset-o1', localOnly: false, raw: undefined })
+    const capturedProject = projectWithNames('Alice', 'Bob')
+    const canvas = useGenerationCanvasStore.getState()
+    const director = canvas.addNode({ kind: DIRECTOR_NODE_KIND, title: 'Staging', prompt: '', position: { x: 0, y: 0 }, meta: { [DIRECTOR_PROJECT_META_KEY]: capturedProject, [STAGING_AUTO_CAPTURE_META_KEY]: {} } })
+    const raw = () => useGenerationCanvasStore.getState().nodes.find((node) => node.id === director.id)!.meta?.[DIRECTOR_PROJECT_META_KEY]
+    const store = createDirectorStore({ rawProject: raw(), defaultSceneName: 'Scene 1' })
+    const write = (project: unknown) => useGenerationCanvasStore.getState().updateNode(director.id, { meta: { [DIRECTOR_PROJECT_META_KEY]: project } })
+    const persistence = createDirectorEditorPersistence({ store, defaultSceneName: 'Scene 1', initialRaw: raw(), write })
+    const unregister = registerDirectorSession(director.id, { store, defaultSceneName: 'Scene 1', onExternalProjectChange: persistence.persist })
+    try {
+      const names = () => store.getState().project.scenes[0].objects.map((object) => object.name)
+      store.getState().renameObject('char-a', 'Renamed by hand')
+      await persistStagingCaptureResult({ nodeId: director.id, capturedProject, capture: captureResult, title: 'Staging ref', prompt: 'p', originProject: null })
+      persistence.adoptNodeProject(raw())
+      expect(names()).toContain('Renamed by hand')
+      expect(store.getState().project.outputs.screenshots).toHaveLength(1)
+      expect((raw() as DirectorProject).outputs.screenshots).toHaveLength(1)
+      store.getState().undo()
+      store.getState().undo()
+      expect(names()).toContain('Alice')
+    } finally {
+      unregister()
+    }
   })
 
   it('CameraMoveCaptureHost persists opening-frame characterLayout from the captured scene even if the node mutates during encode', async () => {

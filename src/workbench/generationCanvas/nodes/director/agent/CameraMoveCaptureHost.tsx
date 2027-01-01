@@ -114,8 +114,6 @@ async function persistAndAttach(nodeId: string, fps: number, title: string, capt
   const persisted = await persistDirectorFramesVideo(capture.frames, nodeId, title, fps, originProject)
   if (!persisted.url || (originProject && !isProjectExecutionContextCurrent(originProject))) return false
   const videoResult: CameraMoveVideoResult = { url: persisted.url, assetId: persisted.assetId, fps, targetNodeId: config?.targetNodeId, createdAt: Date.now() }
-  const current = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-  if (!current) return false
   addDirectorOutput(
     nodeId,
     { kind: 'video', value: { name: title, assetUrl: persisted.url, width: capture.width, height: capture.height, duration: capture.frames.length / fps } },

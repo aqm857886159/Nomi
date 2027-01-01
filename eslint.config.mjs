@@ -297,6 +297,10 @@ const directorProjectWriteSelectors = [
   'ObjectExpression > Property[computed=true][key.name="DIRECTOR_PROJECT_META_KEY"]',
   'AssignmentExpression > MemberExpression.left[computed=true][property.name="DIRECTOR_PROJECT_META_KEY"]',
 ].map((selector) => ({ selector, message: '不要自己往节点上写导演工程：后台产物走 addDirectorOutput，整份换工程走 replaceDirectorProject（directorSessionRegistry.ts）。' }))
+const directorProjectReplacePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const directorProjectReplaceSelectors = [
+  { selector: 'ImportSpecifier[imported.name="replaceDirectorProject"]', message: '整份换导演工程只给 director.write（applyDirectorWrite.ts）。后台产物走 addDirectorOutput。' },
+]
 const DIRECTOR_PROJECT_WRITERS = [
   'src/workbench/generationCanvas/nodes/director/directorSessionRegistry.ts',
   // 开着的编辑器自己落盘
@@ -1047,6 +1051,12 @@ export default tseslint.config(
     ignores: [...DIRECTOR_PROJECT_WRITERS, '**/*.test.{ts,tsx}', 'src/devlab/**'],
     plugins: { 'director-project-write': directorProjectWritePlugin },
     rules: { 'director-project-write/no-restricted-syntax': ['error', ...directorProjectWriteSelectors] },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts', '**/*.test.{ts,tsx}'],
+    plugins: { 'director-project-replace': directorProjectReplacePlugin },
+    rules: { 'director-project-replace/no-restricted-syntax': ['error', ...directorProjectReplaceSelectors] },
   },
   {
     files: ['src/**/*.{ts,tsx}'],

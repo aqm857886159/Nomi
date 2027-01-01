@@ -80,6 +80,8 @@ function inProposal<T>(preview: DirectorPreviewMeta, fn: () => T): T {
  */
 export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl: string, assetId: string | undefined, output: Readonly<{ name: string; width: number; height: number; duration: number }>, sourceFingerprint: string, characterLayout?: string):
   { toast?: { message: string; level: 'warning' } } | null {
+  // 先让开着的编辑器落盘再读节点：切点按最新工程算；手改是用户自己的保存，不进这笔提议的撤销范围。
+  flushEmbeddedEditors()
   const node = sameRevision(nodeId, revision)
   if (!node) return null
   const preview = readDirectorPreview(node)!
@@ -94,8 +96,6 @@ export function applyPreviewCaptured(nodeId: string, revision: string, videoUrl:
   const outcome = typeof dismissed === 'string' && dismissed.trim()
     ? { kind: 'noop' as const }
     : attachCameraMoveForNode(preview.targetNodeId, videoUrl, buildPreviewAttachDirective({ notes: preview.notes, characterLayout: normalizedLayout }, cuts))
-  // 提议事务里写节点之前先让开着的编辑器落盘：手改是用户自己的保存，不进这笔提议的撤销范围。
-  flushEmbeddedEditors()
   return inProposal(preview, () => {
     if (outcome.kind === 'patch' && preview.targetNodeId) useGenerationCanvasStore.getState().updateNode(preview.targetNodeId, outcome.patch)
     const { characterLayout: _previousLayout, ...previewWithoutLayout } = preview
