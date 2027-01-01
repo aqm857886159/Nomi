@@ -6,7 +6,6 @@ import {
   MEDIA_IMPORT_SURFACES,
   acceptAttrForSurface,
   admitMediaImport,
-  diskLimitBytes,
   formatMediaBytes,
   mediaKindForImport,
   type MediaImportSurfaceId,
@@ -75,18 +74,17 @@ describe('媒体导入准入 owner', () => {
 
 describe('上限从磁盘派生', () => {
   it('容量未知 → 不设限（不拿猜出来的数字拦人，交给落盘时的真实错误）', () => {
-    expect(diskLimitBytes(null, 'video')).toBeNull()
     expect(admitMediaImport('asset-library', { kind: 'video', sizeBytes: 8e9 }, null).ok).toBe(true)
   })
 
   it('视频按两份算（原片 + 可能的可播产物），图片按一份', () => {
     const capacity = { freeBytes: IMPORT_DISK_RESERVE_BYTES + 1000 }
-    expect(diskLimitBytes(capacity, 'video')).toBe(500)
-    expect(diskLimitBytes(capacity, 'image')).toBe(1000)
+    expect(admitMediaImport('asset-library', { kind: 'video', sizeBytes: 600 }, capacity).ok).toBe(false)
+    expect(admitMediaImport('asset-library', { kind: 'image', sizeBytes: 600 }, capacity).ok).toBe(true)
   })
 
-  it('盘已经满到预留线以下 → 上限 0，一个字节都不收', () => {
-    expect(diskLimitBytes({ freeBytes: 10 }, 'image')).toBe(0)
+  it('盘已经满到预留线以下 → 要新写的一个字节都不收', () => {
+    expect(admitMediaImport('asset-library', { kind: 'image', sizeBytes: 1 }, { freeBytes: 10 }).ok).toBe(false)
   })
 
   it('装不下时拒绝理由带得出数字（文件多大 / 还剩多少）', () => {

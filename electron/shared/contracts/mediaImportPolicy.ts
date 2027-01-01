@@ -135,14 +135,6 @@ export function diskFootprintMultiplier(kind: MediaKind): number {
   return kind === 'video' ? 2 : 1
 }
 
-/** 某种媒体在当前磁盘状况下能收多大；容量未知 → null（不设限，让落盘自己报 ENOSPC）。 */
-export function diskLimitBytes(capacity: StorageCapacity | null, kind: MediaKind): number | null {
-  if (!capacity || !Number.isFinite(capacity.freeBytes)) return null
-  const usable = capacity.freeBytes - IMPORT_DISK_RESERVE_BYTES
-  if (usable <= 0) return 0
-  return Math.floor(usable / diskFootprintMultiplier(kind))
-}
-
 // One rejection contract for preflight and the authoritative admission of staged source bytes.
 export class MediaImportRejectedError extends Error {
   constructor(public readonly rejection: MediaImportRejection, public readonly fileName: string) {
@@ -175,6 +167,16 @@ export type MediaImportCandidate = {
   kind: MediaKind | null
   /** 文件字节数；未知传 0（未知不当拒绝理由，交给落盘时的真实错误）。 */
   sizeBytes: number
+  /**
+   * 落进项目实际要新写多少字节（主进程按原件和项目盘量出来的：同盘能直接复用的记 0，要转格式、要整份抄的才算）。
+   * 不给 = 不知道，按最坏情况算。
+   */
+  writeBytes?: number
+}
+
+/** 这一份要占多少盘：量到了用量到的，否则按种类的最坏情况。确认框写的数和准入用的数都从这里来。 */
+export function importDiskBytes(kind: MediaKind, candidate: Pick<MediaImportCandidate, 'sizeBytes' | 'writeBytes'>): number {
+  return candidate.writeBytes ?? candidate.sizeBytes * diskFootprintMultiplier(kind)
 }
 
 /** 流还没有收完、类型尚不可信时，先按同一入口的硬上限停止读取。 */
@@ -213,14 +215,15 @@ export function admitMediaImport(
   const sizeBytes = Number.isFinite(candidate.sizeBytes) && candidate.sizeBytes > 0 ? candidate.sizeBytes : 0
   const oversized = mediaImportSizeRejection(surfaceId, sizeBytes)
   if (oversized) return oversized
-  const limit = diskLimitBytes(capacity, kind)
-  if (limit !== null && sizeBytes > limit) {
+  const needed = importDiskBytes(kind, { sizeBytes, writeBytes: candidate.writeBytes })
+  // 什么都不用新写，就不拿预留空间挡它。
+  if (capacity && Number.isFinite(capacity.freeBytes) && needed > 0 && needed > capacity.freeBytes - IMPORT_DISK_RESERVE_BYTES) {
     return {
       ok: false,
       reason: 'no-disk-space',
       fileBytes: sizeBytes,
       freeBytes: capacity?.freeBytes ?? 0,
-      neededBytes: sizeBytes * diskFootprintMultiplier(kind) + IMPORT_DISK_RESERVE_BYTES,
+      neededBytes: needed + IMPORT_DISK_RESERVE_BYTES,
     }
   }
   return { ok: true, kind }
