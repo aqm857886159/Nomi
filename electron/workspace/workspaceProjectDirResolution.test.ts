@@ -9,13 +9,14 @@ import {
   __projectDirManifestReadsForTests,
   createWorkspaceProject,
   deleteWorkspaceProject,
+  readWorkspaceProjectAsync,
   resolveWorkspaceProjectDir,
   resolvedWorkspaceProjectName,
   saveWorkspaceProject,
   type WorkspaceRepositoryDeps,
 } from "./workspaceRepository";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
-import { recentWorkspacesPath } from "./workspaceRegistry";
+import { bindWorkspaceLocation, recentWorkspacesPath } from "./workspaceRegistry";
 import { renameCommand } from "../testSupport/workspaceRename.testkit";
 import { WorkspaceProjectIdentityUnavailableError } from "./workspaceTypes";
 
@@ -197,22 +198,42 @@ describe("resolveWorkspaceProjectDir remembers the folder it already verified", 
     expect(() => resolveWorkspaceProjectDir(created.id, repoDeps)).toThrow(WorkspaceProjectIdentityUnavailableError);
   });
 
-  it("migrates a legacy project folder on the first resolution, once", () => {
+  it("resolves a root-only legacy draft without migration, then caches the manifest after async opening", async () => {
     const root = makeTempDir();
     const repoDeps = deps();
-    const created = createWorkspaceProject({ rootPath: root, record: { name: "Legacy", payload: {} } }, repoDeps);
-    // 退回旧格式：只有根上的 project.json，没有 .nomi 清单。
-    const legacyRecord = { id: created.id, name: "Legacy", createdAt: Date.now(), updatedAt: Date.now(), payload: { legacy: true } };
-    fs.rmSync(path.join(root, ".nomi"), { recursive: true, force: true });
-    fs.writeFileSync(path.join(root, "project.json"), JSON.stringify(legacyRecord));
+    // 真正未升级的旧稿没有清单也没有新版同步基线；不能先建现代项目再删除主备假装从未升级。
+    const legacyRecord = { id: "legacy-draft", name: "Legacy", version: 1, createdAt: Date.now(), updatedAt: Date.now(), payload: { legacy: true } };
+    const source = path.join(root, "project.json");
+    const bytes = JSON.stringify(legacyRecord);
+    fs.writeFileSync(source, bytes);
+    bindWorkspaceLocation(repoDeps.settingsRoot, { id: legacyRecord.id, name: legacyRecord.name, rootPath: root, origin: { source: "folder" } });
 
-    expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBe(path.resolve(root));
+    for (let index = 0; index < 3; index += 1) expect(resolveWorkspaceProjectDir(legacyRecord.id, repoDeps)).toBe(path.resolve(root));
+    expect(fs.readdirSync(root)).toEqual(["project.json"]);
+    expect(fs.readFileSync(source, "utf8")).toBe(bytes);
+    expect(await readWorkspaceProjectAsync(legacyRecord.id, repoDeps)).toMatchObject({ id: legacyRecord.id, payload: legacyRecord.payload });
     expect(fs.existsSync(workspaceProjectFile(root))).toBe(true);
+    expect(fs.existsSync(workspaceProjectBackupFile(root))).toBe(true);
+    expect(fs.readFileSync(source, "utf8")).toBe(bytes);
     const reads = countManifestReads();
-    resolveWorkspaceProjectDir(created.id, repoDeps);
-    resolveWorkspaceProjectDir(created.id, repoDeps);
-    resolveWorkspaceProjectDir(created.id, repoDeps);
+    for (let index = 0; index < 3; index += 1) expect(resolveWorkspaceProjectDir(legacyRecord.id, repoDeps)).toBe(path.resolve(root));
 
     expect(reads()).toBeLessThanOrEqual(1);
+  });
+
+  it("does not resolve the legacy root when the same registered modern project's main and backup disappeared", () => {
+    const root = makeTempDir();
+    const repoDeps = deps();
+    const created = createWorkspaceProject({ rootPath: root, record: { name: "Upgraded", payload: { latest: true } } }, repoDeps);
+    const source = path.join(root, "project.json");
+    const bytes = JSON.stringify({ id: created.id, name: "Upgraded", version: 1, revision: 0, payload: { legacy: true } });
+    fs.writeFileSync(source, bytes);
+    expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBe(path.resolve(root));
+    // 位置表仍是同一条，同步基线仍证明该项目升级过；两个新版文件都不见，也不能认旧根稿。
+    fs.rmSync(path.join(root, ".nomi"), { recursive: true, force: true });
+
+    expect(resolveWorkspaceProjectDir(created.id, repoDeps)).toBeNull();
+    expect(fs.existsSync(path.join(root, ".nomi"))).toBe(false);
+    expect(fs.readFileSync(source, "utf8")).toBe(bytes);
   });
 });
