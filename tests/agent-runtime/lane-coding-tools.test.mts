@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import path from 'node:path';
 import { test, type TestContext } from 'node:test';
 
@@ -328,6 +328,81 @@ test('沙箱初始化失败也是 active=false，不是整条 lane 开不起来'
   assert.equal(sandbox.active, false);
   assert.equal(sandbox.inactive?.code, 'init-failed');
   assert.match(sandbox.inactive?.detail ?? '', /bubblewrap missing/);
+});
+
+// ── 走查起的 App：助手命令行看得见的家目录只能是这一趟自己的隔离夹 ─────────
+// 走查只隔离了 Nomi 自己的目录，助手的命令行照样带着开发机的真家目录，`find ~` 能把真实文件名读出来发给模型。
+
+test('走查变量不传时：沙箱策略、交给系统沙箱的配置、命令环境，和没有这一项时一模一样', async (t) => {
+  const saved = process.env.NOMI_WALK_SHELL_HOME;
+  delete process.env.NOMI_WALK_SHELL_HOME;
+  t.after(() => { if (saved !== undefined) process.env.NOMI_WALK_SHELL_HOME = saved; });
+  const project = path.resolve('/proj-not-there');
+  const denyRead = [
+    '~/.ssh', '~/.aws', '~/.gnupg', '~/.netrc', '~/.npmrc', '~/.pypirc',
+    '~/.config/gcloud', '~/.kube', '~/.docker/config.json', path.resolve('/settings'),
+  ];
+  const denyWrite = ['.env', '.env.*', '*.pem', '*.key', '.git/config', '.git/hooks', path.join(project, '.nomi')];
+  const policy = sandboxPolicyFor({ projectDir: project, settingsRoot: '/settings' });
+  assert.deepStrictEqual(policy, { allowWrite: [project, '/tmp'], denyRead, denyWrite, allowedDomains: [] });
+
+  let config: { filesystem?: unknown } | undefined;
+  await openLaneSandbox(policy, {
+    manager: {
+      isSupportedPlatform: () => true,
+      initialize: async (value) => { config = value as { filesystem?: unknown }; },
+      wrapWithSandbox: async (command) => command,
+      reset: async () => undefined,
+    },
+    localOperations: { exec: async () => ({ exitCode: 0 }) },
+  });
+  assert.deepStrictEqual(config?.filesystem, { denyRead, allowWrite: [project, '/tmp'], denyWrite });
+
+  const env = { HOME: '/Users/someone', USERPROFILE: 'C:/Users/someone', PATH: '/usr/bin', PLAIN: '1', SOME_API_KEY: 'x' };
+  const spawned = laneBashSpawnHook(project)({ command: 'ls', cwd: '/elsewhere', env }).env;
+  assert.deepStrictEqual(spawned, sanitizeSpawnEnvironment(env));
+  assert.equal(spawned.HOME, '/Users/someone');
+});
+
+test('走查里助手命令行读不到这台电脑账户的家目录，HOME 是这一趟的隔离夹（macOS 实跑）', async (t) => {
+  if (process.platform !== 'darwin') {
+    t.skip('这台机器不是 macOS——sandbox-exec 不在，跳过而不是假装通过');
+    return;
+  }
+  const outer = await projectDir(t);
+  const dir = path.join(outer, 'proj');
+  const shellHome = path.join(outer, 'shell-home');
+  await mkdir(dir, { recursive: true });
+  await mkdir(shellHome, { recursive: true });
+  const before = process.env.NOMI_WALK_SHELL_HOME;
+  process.env.NOMI_WALK_SHELL_HOME = shellHome;
+  t.after(() => {
+    if (before === undefined) delete process.env.NOMI_WALK_SHELL_HOME;
+    else process.env.NOMI_WALK_SHELL_HOME = before;
+  });
+  const { SandboxManager } = await import('@anthropic-ai/sandbox-runtime');
+  const sandbox = await openLaneSandbox(
+    sandboxPolicyFor({ projectDir: dir, settingsRoot: path.join(outer, '__settings__') }),
+    { manager: SandboxManager as unknown as SandboxManagerLike, localOperations },
+  );
+  t.after(() => sandbox.close());
+  assert.equal(sandbox.active, true, `沙箱没起来：${sandbox.inactive?.detail ?? ''}`);
+  const hook = laneBashSpawnHook(dir);
+  const run = async (command: string) => {
+    const spawned = hook({ command, cwd: dir, env: { ...process.env } });
+    let output = '';
+    const result = await sandbox.operations.exec(spawned.command, spawned.cwd, {
+      onData: (chunk) => { output += chunk.toString('utf8'); }, env: spawned.env, timeout: 20_000,
+    });
+    return { output, exitCode: result.exitCode };
+  };
+  // 阳性对照：项目里照常读写，`~` 落在隔离夹。
+  const inside = await run('echo written > out.txt && cat out.txt && echo "home=$HOME"');
+  assert.match(inside.output, /written/, '项目内读写被拒了');
+  assert.ok(inside.output.includes(`home=${shellHome}`), `HOME 没换成隔离夹：${inside.output}`);
+  const account = userInfo().homedir;
+  const listed = await run(`ls "${account}"`);
+  assert.notEqual(listed.exitCode, 0, `账户家目录还读得到：\n${listed.output.slice(0, 200)}`);
 });
 
 // ── 打包后二进制找不找得到（2026-09-12 的发布阻塞项）──

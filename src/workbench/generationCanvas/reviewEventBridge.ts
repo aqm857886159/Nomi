@@ -32,6 +32,6 @@ export function initReviewEventBridge(): () => void {
       checks: Array.isArray(payload.verdict.checks) ? payload.verdict.checks : [],
       checkedAt: Date.now(),
     }
-    state.updateNode(nodeId, { meta: { ...(node.meta || {}), technicalReview: review } })
+    state.applyRunOutcome(nodeId, { kind: 'writeback', patch: { meta: { ...(node.meta || {}), technicalReview: review } } })
   })
 }

@@ -9,7 +9,7 @@ import { probe, sha256File } from './clips-media.mjs'
 
 const SOURCE = fileURLToPath(new URL('clips-ocr.swift', import.meta.url))
 
-function ocrBinary(workdir) {
+export function ocrBinary(workdir) {
   if (process.platform !== 'darwin') throw new Error('认画面上的字要在 macOS 上跑（用系统自带的 Vision）')
   const binary = path.join(workdir, `clips-ocr-${sha256File(SOURCE).slice(0, 12)}`)
   if (!existsSync(binary)) {

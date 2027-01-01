@@ -175,10 +175,9 @@ function modelCard(model, locale, detailLocale, art, guide) {
     find: [title, model.label, ...aliases, editorial?.maker, ...vendorNames, ...intentLabels(model, locale), copy.models.sections[model.kind], use, summary, ...secondsOf(model).map((second) => `${second}${unit}`)]
       .filter(Boolean).join(' ').toLowerCase(),
     maker: editorial?.maker ?? null,
-    body: use,
     chips: intentLabels(model, locale),
     // A provider name is one label. Wrap between providers, never inside a name.
-    meta: [summary, `${copy.models.vendorsLabel} ${vendorNames.map((name) => name.replaceAll(' ', '\u00a0')).join(' · ')}`].filter(Boolean).join('\n'),
+    meta: [summary, `${copy.models.vendorsLabel} ${vendorNames.map((name) => name.replaceAll(' ', '\u00a0')).join(' · ')}`, art?.credit].filter(Boolean).join('\n'),
     href: editorial ? libraryPaths.model(model.slug) : null,
     locale,
   }
@@ -190,7 +189,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const models = publicModels(data)
   const detailLocale = locale === 'ja' ? 'en' : locale
   const { standalone: launches, guides } = modelLaunches()
-  const covers = modelCovers(launches)
+  const covers = modelCovers(launches, models, locale)
   const byKind = KIND_ORDER.map((kind) => ({ kind, items: models.filter((model) => model.kind === kind) })).filter((group) => group.items.length)
   const count = (kind) => byKind.find((group) => group.kind === kind)?.items.length ?? 0
   const path = localizedPath(locale, libraryPaths.models)
@@ -210,6 +209,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
     renderLibraryHero({
       titleLead: copy.models.titleLead(models.length),
       titleEmphasis: copy.models.titleEmphasis,
+      liveCount: models.length,
       lede: copy.models.lede,
       actions: [
         { label: copy.models.compareCta, href: libraryPaths.compare },

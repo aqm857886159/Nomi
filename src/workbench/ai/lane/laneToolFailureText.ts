@@ -11,26 +11,13 @@
 // 按字段摆结构化细节。**它不接受、也不回退到模型正文**：那段字是给模型的，
 // 印给用户就是名实不一（英文、第三人称、还带着 `Next:` 这种只对模型成立的指令）。
 import type { LaneToolPublicFailure, LaneToolPublicIssue } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
-import { LANE_TOOL_OWN_FAILURE_CODE_LIST, type LaneToolDisplayCode } from '../../../../electron/shared/observability/errorTaxonomy'
+import type { LaneToolDisplayCode } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { GenerationProblem } from '../../../../electron/shared/generationProblem'
 import {
   type CapabilityProjectedCode,
 } from '../../../../electron/shared/agentCapabilities/capabilityErrorProjection'
-import {
-  CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES,
-} from '../../../../electron/shared/surfacePortBinding'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
-
-/**
- * 有本地文案的那些码。两处真相源 spread 进来，**这里不重列**（C4：码集合只有一个值源）。
- * LaneToolDisplayCode 供整键表和双语词典做穷尽检查。
- * @internal 只给测试用
- */
-export const AGENT_TOOL_FAILURE_CODES: ReadonlySet<LaneToolDisplayCode> = new Set([
-  ...CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES,
-  ...LANE_TOOL_OWN_FAILURE_CODE_LIST,
-])
 
 /**
  * 码 → 整键。理由与 `LANE_ERROR_TEXT_KEY` 逐字相同：整键字面量才是死键门岗认得的精确引用，
@@ -74,7 +61,14 @@ export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   generation_input_invalid: 'agentToolFailure.generation_input_invalid',
   tool_retry_stopped: 'agentToolFailure.tool_retry_stopped',
   export_not_started: 'agentToolFailure.export_not_started',
-} as const satisfies { [Code in LaneToolDisplayCode]: `agentToolFailure.${Code}` }
+  generation_held_by_user: 'agentToolFailure.generation_held_by_user',
+  coding_access_denied: 'agentToolFailure.coding_access_denied',
+  generation_approval_unavailable: 'agentToolFailure.generation_approval_unavailable',
+  question_has_no_one_to_ask: 'agentToolFailure.question_has_no_one_to_ask',
+  director_preview_pending: 'agentToolFailure.director_preview_pending',
+  generation_unconfirmed: 'agentToolFailure.generation_unconfirmed',
+  generation_declined: 'agentToolFailure.generation_declined',
+} as const satisfies { readonly [Code in LaneToolDisplayCode]: `agentToolFailure.${Code}` }
 
 /** 期望类型名 → 本地话。认不出的类型名原样给（它本来就是个短标识符）。 */
 const TYPE_TEXT_KEY: Readonly<Record<string, string>> = {

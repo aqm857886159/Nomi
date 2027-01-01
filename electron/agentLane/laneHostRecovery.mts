@@ -1,3 +1,4 @@
+import { undoShortcut } from '../shared/agentLane/laneToolNextAction.js';
 import { isJsonRecord } from '../jsonUtils.js';
 import { isTimelineTool } from '../shared/timeline/timelineTools.js';
 import { laneFailureOfThrown, laneToolPublicFailure, renderLaneToolFailure } from '../shared/agentLane/laneToolContract.js';
@@ -14,12 +15,13 @@ import type { LaneRunningToolSnapshot, LaneSnapshot } from '../shared/agentLane/
 import type { createLaneApprovalGate } from './laneApprovalGate.js';
 import type { openLaneHistoryPage } from './laneHistoryPage.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
+import { LANE_WINDOWS_CODING_TOOL_NAMES } from '../shared/agentLane/laneToolGroupNames.js';
 import type { LaneSession } from './laneSession.mjs';
 import { dropOldestPictures } from './laneContextBudget.mjs';
 import { takeLaneToolFailure, takePendingToolFailure, type checkedExecutableTools } from './laneTools.mjs';
 import type { createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 
-const NATIVE_TOOL_ERROR_FALLBACK = new Set(['read', 'edit', 'write', 'bash', 'ls', 'grep', 'find']);
+const NATIVE_TOOL_ERROR_FALLBACK = new Set<string>(LANE_WINDOWS_CODING_TOOL_NAMES);
 
 export function fallbackToolFailure(toolName: string, abortRequested?: boolean) {
   if (toolName === 'generate' && abortRequested) return { code: 'generation_cancelled' };
@@ -227,7 +229,7 @@ export function settleLaneToolResult(input: {
   if (appliedDirectly && !isError) {
     // 预授权只说明工具支持撤销。已有画幅间的切换和幂等请求都不产生撤销步骤。
     const undoable = !isTimelineTool(toolCall.name) || (isJsonRecord(result.details) && typeof result.details.changeId === 'string');
-    const undoNote = undoable ? '\n[Applied directly; user can undo with Cmd+Z / Ctrl+Z.]' : '';
+    const undoNote = undoable ? `\n[Applied directly; user can undo with ${undoShortcut(process.platform)}.]` : '';
     return {
       content: [{ type: 'text' as const, text: `${text}${undoNote}${stop ? `\n\n${stop}` : ''}` }],
     };

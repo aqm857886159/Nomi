@@ -542,7 +542,7 @@ describe('generate：等用户住在预检期，结局以成功形状交给 exec
     expect(outcome.details?.userDecision).toEqual({ outcome: 'redirected', shots: wroteOutcome })
     expect(JSON.stringify(outcome)).not.toContain('第二镜改成竖版')
     expect(outcome.nextAction?.userSees).toContain('it is the next message')
-    expect(outcome.nextAction?.userSees).toContain('shot-1')
+    expect(outcome.nextAction?.userSees).toContain('1 shot')
     expect(generation.withdrawPresentation).toHaveBeenCalledWith('op-1', 'user_wrote')
   })
 

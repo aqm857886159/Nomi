@@ -1,4 +1,5 @@
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, type CapabilityTransportPublicErrorCode } from '../surfacePortBinding'
+import type { CapabilityProjectedCode } from '../agentCapabilities/capabilityErrorProjection'
 import { INTEGRATION_ERROR_CODES } from '../integrationContract'
 import type { GenerationErrorAction, NomiProblemClass } from './errorTaxonomy'
 
@@ -227,12 +228,21 @@ export const LANE_TOOL_OWN_FAILURE_CODE_LIST = [
   "tool_retry_stopped",
   // 导出被拒：没有任务。为什么由信封里的 `creatorSentence` 说。
   "export_not_started",
+  // 下面几条是拦下，不是坏了：他说先不生成、没权限动那个文件、没等到他点头、没地方问他、3D 预演还没好。
+  "generation_held_by_user",
+  "coding_access_denied",
+  "generation_approval_unavailable",
+  "question_has_no_one_to_ask",
+  "director_preview_pending",
+  "generation_unconfirmed",
+  "generation_declined",
 ] as const;
 
 export type LaneToolOwnFailureCode = (typeof LANE_TOOL_OWN_FAILURE_CODE_LIST)[number];
-
 /** 面板须逐码提供本地文案的工具失败。 */
 export type LaneToolDisplayCode = CapabilityTransportPublicErrorCode | LaneToolOwnFailureCode;
+/** 面板上有一句话的全部失败码。lane 自己抛或拒绝时只能用这里面的：新码不先登记就编译不过。 */
+export type LaneFailureCode = LaneToolDisplayCode | CapabilityProjectedCode;
 
 /** 信封错误码（稳定字符串；渲染层按 code 映射 i18n 文案，message 只作开发者兜底）。 */
 export const GenerationResolveErrorCode = {
@@ -327,6 +337,11 @@ const DOMAIN_PROBLEM_CLASSES = {
     generation_provider_unavailable: 'vendor',
     generation_input_invalid: 'user',
     export_not_started: 'user',
+    generation_held_by_user: 'user',
+    coding_access_denied: 'account',
+    question_has_no_one_to_ask: 'user',
+    director_preview_pending: 'user',
+    generation_declined: 'user',
   } satisfies Record<LaneToolOwnFailureCode, NomiProblemClass>,
   resolve: {
     [GenerationResolveErrorCode.InputInvalid]: 'user',
@@ -488,11 +503,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     approval_denied_by_policy: 'account',
     approval_denied_by_user: 'user',
     tool_cancelled: 'user',
-    coding_access_denied: 'account',
     unknown_tool: 'user',
-    question_has_no_one_to_ask: 'user',
-    director_preview_pending: 'user',
-    generation_held_by_user: 'user',
     tool_failed: 'unknown',
     unknown_tool_failure: 'unknown',
   },

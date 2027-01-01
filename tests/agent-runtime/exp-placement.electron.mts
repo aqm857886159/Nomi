@@ -1,6 +1,7 @@
 // 实验（非生产）：权威信息块放技能段之前 / 之后 / 不放，对模型服从度的影响。
 // 只有 provider 是真的；画布/文稿写口是隔离夹具。系统提示词的改写发生在出站 fetch 里，
 // 三臂逐字相同、只差权威块的位置。
+import { foreignFailureCode } from '../../electron/shared/agentLane/laneToolContract.js';
 import { app } from 'electron';
 import { discoverSkillRecords } from '../../electron/agentLane/laneSkillCatalog.mjs';
 import { mkdir, mkdtemp, readFile, copyFile, chmod, writeFile } from 'node:fs/promises';
@@ -187,7 +188,7 @@ async function main() {
           for (const shot of args.shots ?? []) shots.push({ ...shot, shotId: `shot-${shots.length + 1}` });
           for (const item of args.items ?? []) {
             const row = [...shots, ...anchors].find(value => value.shotId === item.shotId);
-            if (!row) return { ok: false, code: 'shot_not_found', message: String(item.shotId) };
+            if (!row) return { ok: false, code: foreignFailureCode('shot_not_found'), message: String(item.shotId) };
             Object.assign(row, item);
           }
           writes.push({ via: 'verb', tool: call.toolName, shotCount: args.shots?.length ?? 0 });

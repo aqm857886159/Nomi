@@ -33,6 +33,10 @@
       "screen": {
         "sha256": "33247b92dbea026998342cfde971fe7e8cab110553f19c9886830c7834d9d703",
         "names": []
+      },
+      "cover": {
+        "of": "33247b92dbea026998342cfde971fe7e8cab110553f19c9886830c7834d9d703",
+        "at": null
       }
     }
   ]
