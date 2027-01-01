@@ -92,6 +92,16 @@ export const canvasReadShotTableSchema = z.strictObject({
   rowCount: z.int().nonnegative(),
   /** 从整张表算出来的节奏（不受 rows 放没放全影响）；还没拆出镜头就没有。 */
   rhythm: rhythmSchema.optional(),
+  /** 表内原片解读。镜号从完整行表查，和技能里的通用搭法分开。 */
+  film: z.object({
+    hook: boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters),
+    partCount: z.number().int().nonnegative(),
+    parts: z.array(z.object({
+      firstShot: z.number().finite(), lastShot: z.number().finite(),
+      title: boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters),
+      how: boundedText(SHOT_TABLE_READ_LIMITS.fieldCharacters),
+    }).strict()).max(SHOT_TABLE_READ_LIMITS.rows),
+  }).strict().optional(),
   /** 用户勾选的镜号，按表序。 */
   selectedShots: z.array(z.number()).max(SHOT_TABLE_READ_LIMITS.selectedShots),
   /** 照着这张表写的新镜头里，用户说「不拍了」的那几个节点。没有就缺席。 */
@@ -172,20 +182,47 @@ export function projectShotTableForAgent(meta: unknown, tableNodeId = "", canvas
 
   // 整张带着提示词放不下：没勾选的镜先不带（见 SHOT_TABLE_READ_LIMITS 的 textCharacters）。
   const whole = table.rows.slice(0, limits.rows).reduce((sum, row) => sum + projectRow(row, columns, isSelected(row), true, { cut: false }).cost, 0);
-  const lean = whole > limits.textCharacters;
+  const notes = table.film;
+  const hook = notes && capText(notes.hook, limits.fieldCharacters, flag);
+  const partCost = notes?.parts.reduce((sum, part) => sum + part.title.length + part.how.length, 0) ?? 0;
+  const lean = whole + (hook?.length ?? 0) + partCost > limits.textCharacters;
   if (lean) flag.cut = true;
 
-  // 放行顺序：勾选的先（「照我勾的这几镜」必须读得到），其余按表序；输出永远按表序。
+  // 勾选的镜先放，整片只预留一句。先保逐镜内容，再用余量放完整的段。
   const admitted = new Map<string, ReadRow>();
   let budget = limits.textCharacters;
-  for (const row of [...selectedRows, ...table.rows.filter((candidate) => !isSelected(candidate))]) {
-    if (admitted.size >= limits.rows) break;
-    const projected = projectRow(row, columns, isSelected(row), !lean || isSelected(row), flag);
-    if (projected.cost > budget) break;
-    budget -= projected.cost;
-    admitted.set(row.rowId, projected.row);
+  const admit = (rows: FactRow[], selected: boolean) => {
+    for (const row of rows) {
+      if (admitted.size >= limits.rows) break;
+      const projected = projectRow(row, columns, selected, !lean || selected, flag);
+      if (projected.cost > budget) break;
+      budget -= projected.cost;
+      admitted.set(row.rowId, projected.row);
+    }
+  };
+  admit(selectedRows, true);
+  let film: CanvasReadShotTable["film"];
+  if (notes && hook && hook.length <= budget) {
+    film = { hook, partCount: notes.parts.length, parts: [] };
+    budget -= hook.length;
   }
+  admit(table.rows.filter((row) => !isSelected(row)), false);
   if (admitted.size < table.rows.length) flag.cut = true;
+
+  if (notes && film) {
+    const numbers = new Map(table.rows.map(row => [row.rowId, row.order]));
+    for (const part of notes.parts) {
+      const firstShot = numbers.get(part.firstRowId);
+      const lastShot = numbers.get(part.lastRowId);
+      if (firstShot === undefined || lastShot === undefined || film.parts.length >= limits.rows) break;
+      const title = capText(part.title, limits.fieldCharacters, flag);
+      const how = capText(part.how, limits.fieldCharacters, flag);
+      if (title.length + how.length > budget) break;
+      budget -= title.length + how.length;
+      film.parts.push({ firstShot, lastShot, title, how });
+    }
+  }
+  if (notes && film?.parts.length !== notes.parts.length) flag.cut = true;
 
   const nodeById = (id: string) => canvas.find((node) => node.id === id);
   const dropped = canvas.filter((node) => shotLearnedFrom(node.meta)?.tableNodeId === tableNodeId && isDroppedShot(node, nodeById)).map((node) => node.id);
@@ -205,6 +242,7 @@ export function projectShotTableForAgent(meta: unknown, tableNodeId = "", canvas
     columns,
     rowCount: table.rows.length,
     ...(rhythm ? { rhythm } : {}),
+    ...(film ? { film } : {}),
     selectedShots: selectedRows.slice(0, limits.selectedShots).map((row) => row.order),
     ...(dropped.length ? { droppedNodeIds: dropped.slice(0, limits.selectedShots) } : {}),
     rows: table.rows.flatMap((row) => admitted.get(row.rowId) ?? []),
@@ -237,7 +275,7 @@ function shotRanges(shots: readonly number[]): string {
 
 /** 勾选的镜放不下时，留下的那一格最多这么长。 */
 const LEAN_FIELD_CHARACTERS = 200;
-/** full = 有什么给什么；cells = 不带两段提示词；数字 = 只剩画面和对白，每格最多这么多字。没勾选的镜从左往右试，全表同一档。 */
+/** full = 有什么给什么；cells = 不带两段提示词；数字 = 保留画面、对白和镜头用途，每格最多这么多字。没勾选的镜从左往右试，全表同一档。 */
 type RowDetail = "full" | "cells" | 60 | 40 | 24;
 const ROW_DETAILS: readonly RowDetail[] = ["full", "cells", 60, 40, 24];
 
@@ -259,12 +297,15 @@ function rowHead(row: ReadRow): string[] {
 
 /** 勾选的镜整行放不下时留的那一行：照着这一镜拍最要紧的一段。 */
 function leanSelectedLine(row: ReadRow): string {
-  const picked = row.imagePrompt ? ["imagePrompt", row.imagePrompt] as const : ["visual", row.cells.visual] as const;
+  const picked = row.cells.purpose ? ["purpose", row.cells.purpose] as const
+    : row.imagePrompt ? ["imagePrompt", row.imagePrompt] as const : ["visual", row.cells.visual] as const;
   return [...rowHead(row), ...clippedFields([picked], LEAN_FIELD_CHARACTERS), "其余格子略"].join(" · ");
 }
 
 function rowLine(row: ReadRow, labels: ReadonlyMap<string, string>, detail: RowDetail): string {
-  if (typeof detail === "number") return [...rowHead(row), ...clippedFields([["visual", row.cells.visual], ["dialogue", row.cells.dialogue]], detail)].join(" · ");
+  if (typeof detail === "number") return [...rowHead(row), ...clippedFields([
+    ["visual", row.cells.visual], ["dialogue", row.cells.dialogue], ["purpose", row.cells.purpose],
+  ], detail)].join(" · ");
   return [
     ...rowHead(row),
     ...Object.entries(row.cells).map(([columnId, value]) => `${labels.get(columnId) ?? columnId}: ${oneLine(value)}`),
@@ -329,10 +370,27 @@ export function formatShotTableForAgent(input: { id: string; title: string; tabl
   // 没勾选的镜同一个详略：整张放得下就全给，放不下先一起去掉提示词，再一起精简。各行各退的话，开头写得细、后半截只剩镜号，
   // 照着拍时最要紧的转折和产品出场恰好在后半截。
   const others = table.rows.filter((row) => !row.selected);
+  const summary: string[] = [];
+  if (table.film) {
+    const { hook, partCount, parts } = table.film;
+    const opening = `原片看点: ${oneLine(hook)}（共 ${partCount} 段）`;
+    if (opening.length + 1 <= budget) {
+      summary.push(opening);
+      budget -= opening.length + 1;
+      const minimum = others.reduce((sum, row) => sum + rowLine(row, labels, 24).length + 1, 0);
+      for (const part of parts) {
+        const range = part.firstShot === part.lastShot ? String(part.firstShot) : `${part.firstShot}–${part.lastShot}`;
+        const line = `分段 · 镜 ${range} · ${oneLine(part.title)} · ${oneLine(part.how)}`;
+        if (line.length + 1 > budget - minimum) break;
+        summary.push(line);
+        budget -= line.length + 1;
+      }
+    }
+  }
   const detail = ROW_DETAILS.find((level) =>
     others.reduce((sum, row) => sum + rowLine(row, labels, level).length + 1, 0) <= budget) ?? 24;
   for (const row of others) if (!keep(row, rowLine(row, labels, detail))) break;
-  const out = [fixed, ...table.rows.flatMap((row) => kept.get(row.rowId) ?? [])];
+  const out = [fixed, ...summary, ...table.rows.flatMap((row) => kept.get(row.rowId) ?? [])];
   const omitted = table.rows.filter((row) => !kept.has(row.rowId)).map((row) => row.shot);
   if (omitted.length) out.push(omittedNote(omitted));
   if (beyondCap > 0) out.push(beyondNote);

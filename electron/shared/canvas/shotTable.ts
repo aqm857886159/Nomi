@@ -70,7 +70,7 @@ export const shotTableFactRowSchema = z.strictObject({
 }).refine((row) => row.endSeconds >= row.startSeconds, {
   error: 'Fact row end must not precede start',
 // Every read and write of a fact row goes through this schema (`readShotTable` /
-// `normalizeShotTableMeta` / `deconstructionShotTableSchema.parse`), so quantizing here is what
+// `normalizeShotTableMeta` / `shotTableDocumentSchema.parse`), so quantizing here is what
 // normalizes the long-decimal rows already sitting in saved projects — no display-side fallback.
 // `durationSeconds` is derived from the quantized ends instead of trusted: it was never a second
 // truth, only a cached subtraction.
@@ -78,6 +78,35 @@ export const shotTableFactRowSchema = z.strictObject({
   const startSeconds = quantizeShotSeconds(row.startSeconds)
   const endSeconds = quantizeShotSeconds(row.endSeconds)
   return { ...row, startSeconds, endSeconds, durationSeconds: quantizeShotSeconds(endSeconds - startSeconds) }
+})
+
+// 只记录这条片子独有的判断。时长、节奏和段的起止秒数仍从实测行读。
+const shotTableFilmSchema = z.strictObject({
+  hook: identitySchema,
+  parts: z.array(z.strictObject({
+    firstRowId: identitySchema,
+    lastRowId: identitySchema,
+    title: identitySchema,
+    how: identitySchema,
+    link: identitySchema.optional(),
+    purpose: identitySchema.optional(),
+    without: identitySchema.optional(),
+  })).min(1),
+  skill: z.strictObject({
+    // 换产品也说得通的搭法，与原片的 hook 分开。
+    hook: identitySchema,
+    product: z.strictObject({
+      firstShownRowId: identitySchema.optional(),
+      firstNamedRowId: identitySchema.optional(),
+      entry: identitySchema.optional(),
+      share: z.number().finite().min(0).max(1).optional(),
+    }).optional(),
+    turnRowIds: z.array(identitySchema),
+    suitable: z.array(identitySchema),
+    unsuitable: z.array(identitySchema),
+    needs: z.array(identitySchema),
+    unknowns: z.array(identitySchema),
+  }).optional(),
 })
 
 export const deconstructionShotTableSchema = z.strictObject({
@@ -132,16 +161,55 @@ export const deconstructionShotTableSchema = z.strictObject({
     cutCoverage: shotCutCoverageSchema.optional(),
   }),
   columnSetId: z.literal('facts'),
+  film: shotTableFilmSchema.optional(),
   columns: z.array(shotTableColumnSchema).refine((columns) => new Set(columns.map((column) => column.columnId)).size === columns.length),
   rows: z.array(shotTableFactRowSchema).refine((rows) => new Set(rows.map((row) => row.rowId)).size === rows.length),
 })
 
 /** Cross-process persistence owner. 现在只剩拆解（参考片）这一种表：分镜表 / Agent 分镜表在 0.24 退役（镜头只在画布节点里，列表是它的视图）。 */
-export const shotTableDocumentSchema = deconstructionShotTableSchema
+export const shotTableDocumentSchema = deconstructionShotTableSchema.superRefine(({ film, rows }, ctx) => {
+  if (!film) return
+  const positions = new Map(rows.map((row, index) => [row.rowId, index]))
+  let next = 0
+  for (const [i, part] of film.parts.entries()) {
+    const end = positions.get(part.lastRowId)
+    if (positions.get(part.firstRowId) !== next || end === undefined || end < next) {
+      ctx.addIssue({ code: 'custom', path: ['film', 'parts', i], message: 'Expected consecutive shot ranges' })
+      return
+    }
+    next = end + 1
+  }
+  if (next !== rows.length) ctx.addIssue({ code: 'custom', path: ['film', 'parts'], message: 'Missing final shots' })
+  const product = film.skill?.product
+  for (const key of ['firstShownRowId', 'firstNamedRowId'] as const) {
+    const id = product?.[key]
+    if (id && !positions.has(id)) ctx.addIssue({ code: 'custom', path: ['film', 'skill', 'product', key], message: 'Unknown shot' })
+  }
+  let previous = -1
+  for (const [i, id] of (film.skill?.turnRowIds ?? []).entries()) {
+    const position = positions.get(id)
+    if (position === undefined || position <= previous) {
+      ctx.addIssue({ code: 'custom', path: ['film', 'skill', 'turnRowIds', i], message: 'Expected distinct shots in film order' })
+      return
+    }
+    previous = position
+  }
+})
 export type DeconstructionShotTableDocument = z.infer<typeof deconstructionShotTableSchema>
 export type ShotTableDocument = DeconstructionShotTableDocument
 export type ShotTableColumn = z.infer<typeof shotTableColumnSchema>
 export type ShotTableFactRow = z.infer<typeof shotTableFactRowSchema>
+
+const splitLines = (value: string) => value.split(/\r\n?|\n/u)
+
+/** 一行也对不上时整镜不认人，台词仍按原样交给读者。 */
+export function shotTableDialogueLines(cells: ShotTableFactRow['cells']): { text: string; speaker?: string }[] {
+  if (!cells.dialogue?.trim()) return []
+  const lines = splitLines(cells.dialogue)
+  const names = splitLines(cells.speakers ?? '').map(name => name.trim())
+  const paired = lines.length === names.length && names.every(Boolean) && lines.every(line => line.trim())
+  return lines.map((text, index) => paired ? { text, speaker: names[index] } : { text })
+}
 
 export function readShotTable(meta: unknown): ShotTableDocument | undefined {
   if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return undefined

@@ -32,9 +32,9 @@ import { logWarn } from "../logging/logger";
 import { protectManifestSidecars } from "./workspaceStoryboardFrames";
 import { mayContainBuildArtifactUrl } from "../shared/buildArtifactUrl";
 import { collectBuildArtifactUrls, createBuildArtifactRewriter, keepBuildArtifactUrl, rejectNewBuildArtifactUrl } from "./buildArtifactMigration";
-import { applyInitializeWorkspace, workspaceSubdirs, ensureWorkspaceFoldersAsync, type InitializeWorkspaceInput } from "./workspaceManifestInit";
+import { applyInitializeWorkspace, createAsyncWorkspaceInitializers, workspaceSubdirs, type InitializeWorkspaceInput } from "./workspaceManifestInit";
 
-export { ensureWorkspaceFoldersAsync };
+export { ensureWorkspaceFoldersAsync } from "./workspaceManifestInit";
 
 type TopLevelFieldsOptions = {
   keys: string[];
@@ -457,11 +457,13 @@ export function withWorkspaceManifestStagedMutation<T>(
   callback: (context: WorkspaceManifestMutationContext) => T extends PromiseLike<unknown> ? never : T | WorkspaceImageWrite<T>,
   lockOptions: WorkspaceManifestLockOptions = {},
   mutationOptions: WorkspaceManifestMutationOptions = {},
+  beforeRead?: (canonicalRoot: string) => Promise<void>,
 ): Promise<T> {
   return withWorkspaceManifestStagedTransaction<T>(
     rootPath,
     (transaction) => callback(createMutationContext(transaction, mutationOptions)),
     lockOptions,
+    beforeRead,
   );
 }
 
@@ -776,12 +778,5 @@ export function initializeWorkspace(
   );
 }
 
-export async function initializeWorkspaceAsync(
-  rootPath: string,
-  input: InitializeWorkspaceInput = {},
-): Promise<WorkspaceProjectRecordV2> {
-  await ensureWorkspaceFoldersAsync(rootPath);
-  return withWorkspaceManifestStagedMutation(rootPath, (context) =>
-    applyInitializeWorkspace(context, rootPath, input, manifestIdentity),
-  );
-}
+export const { initializeWorkspaceAsync, initializeFreshWorkspaceAsync } =
+  createAsyncWorkspaceInitializers(withWorkspaceManifestStagedMutation, manifestIdentity);
