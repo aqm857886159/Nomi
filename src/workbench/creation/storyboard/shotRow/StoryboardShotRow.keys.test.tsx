@@ -73,7 +73,9 @@ describe('分镜行快捷键', () => {
 
   it('Windows 的 Ctrl+回车和 Mac 的 ⌘+回车一样能开生成（框里也行）', async () => {
     const { box } = await mount()
+    const before = box.innerHTML
     await press(box, 'Enter', { ctrlKey: true })
     expect(onGenerate).toHaveBeenCalledTimes(1)
+    expect(box.innerHTML).toBe(before) // 这个键归行，编辑器不许顺手插一个换行
   })
 })

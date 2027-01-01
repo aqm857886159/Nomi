@@ -402,7 +402,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             onRegenerate={onRegenerate}
             onRecover={onRecover}
             onOpenVariants={() => setVariantsOpen((open) => !open)}
-            onGenerate={onGenerate}
+            onGenerate={offeredGenerate}
           />
         </>
       ) : (
@@ -659,14 +659,19 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         if (!isClickOnOwnSurface(event)) return
         props.onSelect?.(event)
       }}
+      // ⌘/Ctrl+回车归行：在捕获阶段先认下，提示词编辑器就不会同时插一个换行。
+      onKeyDownCapture={(event) => {
+        if (!hasPrimaryModifier(event) || event.key !== 'Enter' || event.nativeEvent.isComposing) return
+        if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return
+        event.preventDefault()
+        event.stopPropagation()
+        keyboardGenerate?.()
+      }}
       onKeyDown={(event) => {
         // 弹出菜单经 portal 冒上来的键不是行的；组字中的键归输入法。
         if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target) || event.nativeEvent.isComposing) return
         const arrow = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
-        if (hasPrimaryModifier(event) && event.key === 'Enter') {
-          event.preventDefault()
-          keyboardGenerate?.()
-        } else if (arrow !== 0) {
+        if (arrow !== 0) {
           // 在框里打字时上下键（含 Alt）归文字；控件自己用掉的（下拉触发钮）也不再挪行。
           if (event.defaultPrevented || isShortcutTextTarget(event.target)) return
           if (event.altKey) {
