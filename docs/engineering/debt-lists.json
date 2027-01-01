@@ -3,12 +3,12 @@
   "entries": [
     {
       "file": "scripts/marketing/note-baseline.json",
-      "gate": "check:site（check-site-notes）",
+      "gate": "ci:site（check-site-notes）",
       "kind": "capacity"
     },
     {
       "file": "scripts/keydown-listener-baseline.json",
-      "gate": "src/workbench/modalInputLayerCensus.test.ts",
+      "gate": "src/workbench/modalInputLayerCensus.structure.test.ts",
       "kind": "capacity"
     },
     {

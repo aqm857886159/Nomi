@@ -101,7 +101,7 @@ test('green: valid relative links resolving to existing sub-pages or assets pass
   assert.deepEqual(problems, [])
 })
 
-test('check:site：页面没生成出来就当场停，只报那一步；别的红照旧一次报全', () => {
+test('ci:site：页面没生成出来就当场停，只报那一步；别的红照旧一次报全', () => {
   const step = (label, code, generates = false) => ({ label, command: process.execPath, args: ['-e', `process.exit(${code})`], generates })
   assert.deepEqual(runSiteChecks([step('生成', 1, true), step('链接', 1)]), { failed: ['生成'], stoppedAt: '生成' })
   assert.deepEqual(runSiteChecks([step('生成', 0, true), step('链接', 1), step('价格', 1)]), { failed: ['链接', '价格'], stoppedAt: null })

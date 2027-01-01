@@ -281,7 +281,7 @@ export function goalContractProblems(text, { implementation = false } = {}) {
 // 11-22 加：任务书不许叫子线在本机跑全量（全量单测 / gates:contracts / 设计实验室 / 整套门岗）。这些 CI 每次都跑，
 // 本机再跑一遍要排重命令锁：11-22 GPT-6 线 126 分钟、弹窗外壳线 167 分钟，大头都在这（和 R11「推送前只跑快检，完整门岗交 CI」矛盾）。
 // 子线只跑定向测试、eslint、推送前快检；全量看 CI。真要本机跑，写一行「本机全量：<为什么 CI 替不了>」。
-const FULL_RUN = /(`pnpm (run )?test`|全量\s*`?pnpm (run )?test|gates:contracts|check:design-lab|gates:design-lab|gates:full|`pnpm run gates`)/
+const FULL_RUN = /(`pnpm (run )?test`|全量\s*`?pnpm (run )?test|gates:contracts|ci:design-lab|gates:design-lab|gates:full|`pnpm run gates`)/
 const NOT_LOCAL = /CI|不跑|不要跑|别跑|不在本机|不用跑/
 const LOCAL_FULL_LINE = /^本机全量：\S/m
 // 原第 4 条（要实现线本机先跑 gates:contracts / 设计实验室 / 全量测试）已删：要保住的是「别让验收白做」，现在推送后 CI 和独立验收并行，CI 红了修完只复验增量。这里不再要求任何东西。

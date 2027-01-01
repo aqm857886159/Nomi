@@ -119,7 +119,7 @@ function runCapturing(projectRoot, files) {
 
 // 用例从 OTHER_LANES 出：以后加一条车道，自动就测到。
 const elsewhereCases = OTHER_LANES.map(({ dir = 'electron', suffix, script }) => ({ file: `${dir}/sample${suffix}`, script }))
-for (const { file, script } of [{ file: 'tests/ux/design-lab/design-lab.visual.spec.mjs', script: 'check:design-lab' }, ...elsewhereCases]) {
+for (const { file, script } of [{ file: 'tests/ux/design-lab/design-lab.visual.spec.mjs', script: 'ci:design-lab' }, ...elsewhereCases]) {
   test(`旧案必红：只改 ${file} → 不交给 vitest，日志点名由 ${script} 跑`, () => {
     const projectRoot = makeProject()
     write(projectRoot, file)
@@ -194,7 +194,7 @@ test('git 仓库夹具：非源码改动按字面相对路径命中 vitest，未
       { file: 'scripts/packaging/demo.test.cjs', script: 'test:packaging' },
       { file: 'tests/agent-runtime/demo.test.mts', script: 'test:agent-runtime' },
       { file: 'tests/ux/demo.spec.ts', script: 'test:toast-layout' },
-      { file: 'tests/ux/design-lab/demo.spec.mjs', script: 'check:design-lab' },
+      { file: 'tests/ux/design-lab/demo.spec.mjs', script: 'ci:design-lab' },
     ],
   }))
   assert.deepEqual(selectFocusedTargets(['docs/guide/mcp.md'], projectRoot), picked({ vitest: ['scripts/guideCheck.test.mjs'] }))

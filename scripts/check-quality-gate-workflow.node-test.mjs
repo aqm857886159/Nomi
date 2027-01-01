@@ -13,7 +13,7 @@ import ts from 'typescript'
 
 import { makeTempDir } from './_test-temp.mjs'
 import { gitNameStatus } from './lib/gitPaths.mjs'
-import { implementationFiles } from './pre-push-gate-inputs.mjs'
+import { implementationFiles } from './lib/implementationFiles.mjs'
 import { DEFAULT_ATTEMPTS, DEFAULT_BASE_DELAY_MS, isTransientGitFetchError } from './lib/transientRetry.mjs'
 import { CI_E2E_CHAIN } from './run-ci-e2e-chain.mjs'
 import { assertPartition, E2E_UNITS, listShardItems, planShards } from './lib/e2eShardPlan.mjs'
@@ -914,7 +914,7 @@ test('design lab measures orphan lines on sharded Linux, without repo writes', (
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
     "sudo bash scripts/ci-apt-install.sh sh -c 'apt-get update && apt-get install -y --no-install-recommends fonts-inter fonts-noto-cjk'",
-    'pnpm run check:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
+    'pnpm run ci:design-lab --lane orphan --shard ${{ matrix.shard }}/${{ strategy.job-total }}',
   ])
   assert.equal(orphanLab.steps.find(step => step.name === 'Install fonts')['timeout-minutes'], 2)
   assert.equal(orphanLab['timeout-minutes'], 40)

@@ -78,7 +78,7 @@ const REAL_PROBLEM_GATES = [
   'typecheck', // 含 check:test-types（生产 tsc x3 + 测试类型检查）
   'check:filesize',
   'check:walkthroughs',
-  'check:design-lab',
+  'ci:design-lab',
   'lint:ci',
   'check:test-waits',
   'check:vocabularies',
@@ -119,7 +119,7 @@ test('被删的门岗不许悄悄回来', () => {
     assert.equal(pkg.scripts[gone], undefined, `${gone} 已按门岗清理 / T-8 / SM-gates 收口删除，不许悄悄回来`)
   }
   for (const siteSub of ['data', 'editorial', 'pricing', 'links', 'locales', 'schema', 'descriptions', 'attribution']) {
-    assert.equal(pkg.scripts[`check:site-${siteSub}`], undefined, `check:site-${siteSub} 已并进 check:site`)
+    assert.equal(pkg.scripts[`check:site-${siteSub}`], undefined, `check:site-${siteSub} 已并进 ci:site`)
   }
   assert.equal(pkg.scripts['check:door-map'], undefined, 'check:door-map 已删')
   for (const file of [
