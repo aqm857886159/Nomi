@@ -1,5 +1,6 @@
 import { APIMART_MIRROR_DOMAINS } from '../../../electron/shared/vendorDomains'
 import { APIMART_REGISTER_URL } from '../../config/knownVendors'
+import type { CanvasConnectShot } from '../../workbench/generationCanvas/spend/useNodePricePreview'
 import { readChecklist, trackOnboardingStep } from '../../workbench/onboarding/onboardingState'
 
 export const NOMI_OPEN_APIMART_CONNECT_EVENT = 'nomi-open-apimart-connect'
@@ -20,9 +21,14 @@ export function buildApimartMirrorUrl(domain: (typeof APIMART_MIRROR_DOMAINS)[nu
 
 /** 打开「连接 APIMart」整窗大页（E0 唯一入口事件；已打开时只聚焦，不开第二个）。 */
 export function openApimartConnect(): void {
+  openApimartConnectForShot()
+}
+
+/** 画布卡片信息只随本次事件交给整窗页。通用按钮不转发 React 点击事件。 */
+export function openApimartConnectForShot(shot?: CanvasConnectShot): void {
   if (!readChecklist().model) trackOnboardingStep({ step: 'setup_opened', providerClass: 'builtin' })
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(NOMI_OPEN_APIMART_CONNECT_EVENT))
+    window.dispatchEvent(new CustomEvent(NOMI_OPEN_APIMART_CONNECT_EVENT, { detail: shot }))
   }
 }
 

@@ -7,6 +7,8 @@ import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/g
 import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
+import { dispatchedAttempt } from '../runner/catalogTaskResolve'
+import { declaredShotDurationSeconds } from '../nodes/director/model/directorPreviewState'
 import { holdRelayFirstFrame, resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { layerSplitComposerState } from '../nodes/layerSplitComposerState'
 import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
@@ -42,6 +44,10 @@ function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGra
   const execution = isGenerationNodeKind(node.kind) ? getGenerationNodeExecutionKind(node.kind) : undefined
   if (execution !== 'image' && execution !== 'video' && execution !== 'audio') return { rowId, request: null }
   if (!hasUsableModelForGenerationNode(node, graph)) return { rowId, request: null }
+  return projectPriceCandidate(node, graph, rowId, regionEdit)
+}
+
+function projectPriceCandidate(node: GenerationCanvasNode, graph: ComposerGraph, rowId: string, regionEdit?: RegionEditRequest): PriceCandidate {
   try {
     const prompted = node.prompt?.trim() ? node : { ...node, prompt: '…' }
     const draft = layerSplitComposerState(node, graph)?.inputCount === 0
@@ -61,6 +67,19 @@ function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGra
 
 export function priceRequest(node: GenerationCanvasNode, graph: ComposerGraph): VendorPriceRequest | null {
   return generationPriceCandidate(node, graph, node.id).request
+}
+
+export type CanvasConnectShot = Readonly<{ kind: 'image' | 'video'; prompt: string; seconds?: number; price: PriceCandidate }>
+
+/** 连接页只读本地价目，不要求已连 Key。仅对原卡明确指定的 APIMart 模型问价，未选不猜；原话只在本窗显示。 */
+export function canvasConnectShot(node: GenerationCanvasNode, graph: ComposerGraph): CanvasConnectShot | undefined {
+  const kind = isGenerationNodeKind(node.kind) ? getGenerationNodeExecutionKind(node.kind) : undefined
+  if (kind !== 'image' && kind !== 'video') return undefined
+  const seconds = kind === 'video' ? declaredShotDurationSeconds(node) : undefined
+  const price = dispatchedAttempt(node)?.vendorKey === 'apimart' && (kind === 'image' || seconds)
+    ? projectPriceCandidate(node, graph, node.id)
+    : { rowId: node.id, request: null }
+  return { kind, prompt: node.prompt?.trim() ?? '', seconds, price }
 }
 
 /**

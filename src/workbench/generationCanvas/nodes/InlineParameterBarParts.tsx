@@ -108,10 +108,10 @@ export function InlineParameterPanelSurface({
   )
 }
 
-function handleComposerApimartConnect(event: MouseEvent<HTMLButtonElement>): void {
+function handleComposerApimartConnect(event: MouseEvent<HTMLButtonElement>, onConnectModel = openApimartConnect): void {
   event.preventDefault()
   event.stopPropagation()
-  openApimartConnect()
+  onConnectModel()
 }
 
 export function CatalogStatusNote({
@@ -152,7 +152,7 @@ export function CatalogStatusNote({
   }
 }
 
-export function ComposerFooterConnectButton({ connectTooltip }: { connectTooltip?: string }): JSX.Element {
+export function ComposerFooterConnectButton({ connectTooltip, onConnectModel }: { connectTooltip?: string; onConnectModel?: () => void }): JSX.Element {
   const { t } = useTranslation()
   return (
     <TooltipProvider delayDuration={150}>
@@ -164,7 +164,7 @@ export function ComposerFooterConnectButton({ connectTooltip }: { connectTooltip
             data-bar-segment="generate"
             data-board="entry.composer-connect"
             data-composer-connect="true"
-            onClick={handleComposerApimartConnect}
+            onClick={event => handleComposerApimartConnect(event, onConnectModel)}
           >
             {t('onboardingProviders.entries.connectModel')}
           </WorkbenchButton>
@@ -178,6 +178,7 @@ export function ComposerFooterConnectButton({ connectTooltip }: { connectTooltip
 }
 
 export function EmptyModelCatalogControl({
+  onConnectModel,
   status,
   hideModel,
   wrap,
@@ -186,6 +187,7 @@ export function EmptyModelCatalogControl({
   modelTitle,
   modelHighlight = false,
 }: {
+  onConnectModel?: () => void
   status: ModelCatalogStatus
   hideModel: boolean
   wrap: boolean
@@ -216,7 +218,7 @@ export function EmptyModelCatalogControl({
           className={selectClass}
           value=""
           options={options}
-          onChange={onModelPick}
+          onChange={onConnectModel ?? onModelPick}
         />
       ) : (
         <WorkbenchButton
@@ -225,7 +227,7 @@ export function EmptyModelCatalogControl({
           className="shrink-0 rounded-pill px-3 font-semibold"
           data-board="entry.composer-connect"
           data-composer-connect="true"
-          onClick={handleComposerApimartConnect}
+          onClick={event => handleComposerApimartConnect(event, onConnectModel)}
         >
           {t('onboardingProviders.entries.connectModel')}
         </WorkbenchButton>

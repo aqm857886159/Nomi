@@ -5,6 +5,7 @@ import { useApimartVerification } from './useApimartVerification'
 import { assertNever } from '../../../electron/shared/contracts/remoteState'
 import { FirstShotOffer } from '../../workbench/ai/firstFilm/FirstShotOffer'
 import { useShotAwaitingModel } from '../../workbench/ai/firstFilm/shotAwaitingModel'
+import type { CanvasConnectShot } from '../../workbench/generationCanvas/spend/useNodePricePreview'
 import { usePendingContentDeepLink } from '../../workbench/library/libraryContentDeepLink'
 import { lazyWithChunkBoundary } from '../chunkBoundary'
 import { ApimartCheckCard } from './ApimartCheckCard'
@@ -47,12 +48,14 @@ const LINK = 'inline-flex cursor-pointer items-center gap-1 border-0 bg-transpar
 
 export function ApimartConnectPage({
   originLabel,
+  canvasShot,
   focusNonce = 0,
   onBack,
   onSaved,
   onOpenSettings,
 }: {
   originLabel: string
+  canvasShot?: CanvasConnectShot
   focusNonce?: number
   onBack: () => void
   onSaved: () => void
@@ -65,7 +68,7 @@ export function ApimartConnectPage({
   }, [pendingDeepLink, onBack])
   const { apimartCounts } = useOnboardingModelAvailability()
   const pageRef = React.useRef<HTMLElement | null>(null)
-  const shotAwaiting = useShotAwaitingModel()
+  const shotAwaiting = useShotAwaitingModel() && !canvasShot
   const [cantOpenExpanded, setCantOpenExpanded] = React.useState(false)
   const [openedAt, setOpenedAt] = React.useState(readApimartOpenedAt)
   const verification = useApimartVerification(onSaved)
@@ -367,11 +370,13 @@ export function ApimartConnectPage({
         >
           <div className="mx-auto my-auto grid w-full max-w-[1520px] shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,520px)] items-center gap-x-[88px] px-12 py-8 [@container_(max-width:1220px)]:grid-cols-[minmax(0,1fr)_minmax(0,440px)] [@container_(max-width:1220px)]:gap-x-12 [@container_(max-width:1220px)]:px-8 [@container_(max-width:1220px)]:py-7 [@container_(max-width:850px)]:grid-cols-1 [@container_(max-width:850px)]:gap-y-6">
             <div className="flex min-w-0 items-center gap-9">
-              <React.Suspense fallback={<div className="w-[300px] shrink-0 [@container_(max-width:1220px)]:hidden" />}>
-                <FilmLastFrame width={300} className="shrink-0 [@container_(max-width:1220px)]:hidden" />
-              </React.Suspense>
+              {!canvasShot && (
+                <React.Suspense fallback={<div className="w-[300px] shrink-0 [@container_(max-width:1220px)]:hidden" />}>
+                  <FilmLastFrame width={300} className="shrink-0 [@container_(max-width:1220px)]:hidden" />
+                </React.Suspense>
+              )}
               <div className="min-w-0" data-apimart-cost>
-                <FirstShotOffer asked={shotAwaiting} size="page" />
+                <FirstShotOffer asked={shotAwaiting} canvasShot={canvasShot} size="page" />
               </div>
             </div>
             {rightColumn}
