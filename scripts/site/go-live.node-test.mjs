@@ -29,6 +29,7 @@ node() {
   case "$1" in
     */build-marketing-site.mjs) [ "$CASE" != clean ] ;;
     */check-site-live-demos.mjs) log "$2" ;;
+    */no-pending.mjs) "$NODE_BIN" "$@" ;;
     */settled.mjs) read -r page && [ "$CASE" != pending ] ;;
     */click-site.mjs)
       [ "$NODE_USE_ENV_PROXY" = 1 ] || return 1 # 不读代理设置，有的电脑连不上预览地址
@@ -85,15 +86,16 @@ function run(scenario, ...args) {
     fs.mkdirSync(target, { recursive: true })
     fs.mkdirSync(path.join(root, 'bin'))
     fs.copyFileSync(new URL('./go-live.sh', import.meta.url), path.join(target, 'go-live.sh'))
+    fs.copyFileSync(new URL('./no-pending.mjs', import.meta.url), path.join(target, 'no-pending.mjs'))
     fs.copyFileSync(new URL('../../wrangler.json', import.meta.url), path.join(root, 'wrangler.json'))
     fs.mkdirSync(path.join(root, 'marketing'))
-    fs.writeFileSync(path.join(root, 'marketing/index.html'), 'demo')
+    fs.writeFileSync(path.join(root, 'marketing/index.html'), scenario === 'unshot' ? '<figure class="launch-film" data-launch-pending="still"></figure>' : 'demo')
     fs.writeFileSync(path.join(root, 'state'), 'initial ' + before + '\n')
     fs.writeFileSync(path.join(root, 'steps'), '')
     fs.writeFileSync(path.join(root, 'crons'), oldCrons)
     const result = spawnSync('bash', ['-c', fake + '\nsource "$0"', 'scripts/site/go-live.sh', ...args], {
       cwd: root, encoding: 'utf8',
-      env: { HOME: root, TMPDIR: root, PATH: process.env.PATH, CASE: scenario,
+      env: { HOME: root, TMPDIR: root, PATH: process.env.PATH, CASE: scenario, NODE_BIN: process.execPath,
         AFTER: after, CRONS: oldCrons, PERCENT: scenario === 'partial' ? '50' : '100',
         URL: scenario === 'wrong' ? preview.replace('22222222', '11111111') : preview },
     })
@@ -118,6 +120,12 @@ test('干净工作区先生成再核，试发只走预览，同版正式核对�
   assert.deepEqual(live.steps, [...published, 'crons ' + newCrons, 'notify'])
   assert.equal(live.crons, newCrons)
   assert.doesNotMatch(live.output, /不在主线/)
+})
+test('页面里还有待拍的静帧或占位框：查站过了也不传、不换', () => {
+  const result = run('unshot')
+  assert.equal(result.status, 1, result.output)
+  assert.match(result.output, /待拍的静帧或占位框/)
+  assert.deepEqual(result.steps, ['check:site', 'build:site-demo', '--built'])
 })
 test('不在主线上只提醒一句，不拦', () => {
   const result = run('off-main')

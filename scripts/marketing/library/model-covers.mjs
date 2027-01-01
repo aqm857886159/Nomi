@@ -3,11 +3,7 @@
 //
 // 一张封面只有一个出处：模型有自家样片页（marketing/content/launches/<slug>.json 里有成片），封面就是那条记录的
 // poster，不用改这里；下面的登记表只管还没有自家样片页的模型。两处都写了同一个模型是错，直接停。
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const LAUNCHES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../marketing/content/launches')
+import { hasClip } from './launches.mjs'
 
 const cover = (slug, alt) => ({ src: `/assets/library/model-${slug}.webp`, alt })
 
@@ -29,13 +25,10 @@ const REGISTERED = {
   }),
 }
 
-export function modelCovers(launchesDir = LAUNCHES_DIR) {
+export function modelCovers(launches) {
   const covers = { ...REGISTERED }
-  if (!fs.existsSync(launchesDir)) return covers
-  for (const name of fs.readdirSync(launchesDir).filter((file) => file.endsWith('.json'))) {
-    const { slug, sample } = JSON.parse(fs.readFileSync(path.join(launchesDir, name), 'utf8'))
-    if (!sample?.clip?.src || !sample.clip.poster) continue
-    if (slug in REGISTERED) throw new Error(`${slug} 有自家样片页，封面只认 launches/${name} 的 poster：从 model-covers.mjs 的登记表里删掉它`)
+  for (const { slug, sample } of launches.filter(hasClip)) {
+    if (slug in REGISTERED) throw new Error(`${slug} 有自家样片页，封面只认 launches/${slug}.json 的 poster：从 model-covers.mjs 的登记表里删掉它`)
     covers[slug] = { src: sample.clip.poster, alt: sample.title }
   }
   return covers

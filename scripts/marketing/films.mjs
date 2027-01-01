@@ -269,6 +269,15 @@ export function filmAssets(filmKey, locale) {
   }
 }
 
+const REEL_LABELS = { 'zh-CN': ['暂停或继续', '有声看当前这条'], en: ['Pause or play', 'Play this one with sound'], ja: ['一時停止・再生', '音声つきで再生'] }
+const SOUND_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16 8.5a5 5 0 010 7z" /></svg>'
+/** 一排可切换的片子下面的两个钮，只管当前选中的那一条（脚本在 client.mjs）。一条成片都没有时是灰的。 */
+export function renderReelControls(locale, enabled) {
+  const [pause, sound] = REEL_LABELS[locale]
+  const button = (attr, label, icon) => `<button type="button" class="button" ${attr} aria-label="${escapeAttr(label)}" title="${escapeAttr(label)}"${enabled ? '' : ' disabled'}>${icon}</button>`
+  return `<div class="actions">${button('data-reel-pause', pause, PAUSE_SVG)}${button('data-reel-sound', sound, SOUND_SVG)}</div>`
+}
+
 /**
  * 共享画面壳（首页与各功能/价格/技能/提示词页同一套写法）：
  * 封面永远在，画面上不压播放键、不压字；滚进视口且非手机/非减少动态时才加载并播无声循环；点击画面或画面外入口就地播有声整片。

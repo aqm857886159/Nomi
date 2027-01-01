@@ -28,6 +28,7 @@ import {
   MODEL_PAGE_ALLOWED_AMOUNTS,
   MODEL_PRICE_CHECKED,
   MODEL_PRICE_ESTIMATE_PATTERN,
+  MODEL_PRICING_BY_SLUG,
   MODEL_TABLE_PRICE_NOTES,
   PRICE_AMOUNTS,
   PRICE_CHECKED,
@@ -66,8 +67,37 @@ const AMOUNT = /[$¥￥€£]\s?\d+(?:\.\d+)?/g
 const SINGLE_DECIMAL_AMOUNT = /^[$¥￥€£]\d+\.\d$/
 const AT_LEAST_TWO_DECIMALS_AMOUNT = /^[$¥￥€£]\d+\.\d{2,}$/
 
+// 新上架页：首屏与常见问题两节带 data-price-launch。日期跟价目表里这个模型自己的取价日，金额只认它自己的每秒单价（不替人加成一条的总价）。
+const LAUNCH_PRICE_BLOCK = /<section\b[^>]*\bdata-price-launch\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
+
+function launchAmounts(slug, pricingMap) {
+  const rates = (pricingMap[slug]?.rows ?? []).map((row) => Number(String(row.apimart).slice(1))).filter((rate) => rate > 0)
+  return new Set(rates.map((rate) => `$${rate.toFixed(2)}`))
+}
+
+export function launchBlockProblems(html, pricingMap = MODEL_PRICING_BY_SLUG) {
+  const problems = []
+  for (const [block] of html.matchAll(LAUNCH_PRICE_BLOCK)) {
+    const slug = block.match(/\bdata-price-model="([^"]+)"/)?.[1]
+    const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
+    const expected = pricingMap[slug]?.checkedAt
+    if (!expected || checked !== expected) problems.push(`新上架页价格核对日期是 ${checked ?? '（没写）'}，应为 ${expected ?? `价目表里 ${slug} 的取价日`}`)
+    const text = visibleText(block)
+    if (expected && !text.includes(expected)) problems.push(`新上架页价格旁没写取价日 ${expected}`)
+    const allowed = launchAmounts(slug, pricingMap)
+    for (const [amount] of text.matchAll(AMOUNT)) {
+      if (!allowed.has(amount.replace(/\s/g, ''))) problems.push(`新上架页金额 ${amount} 不是价目表里 ${slug} 的每秒单价`)
+    }
+  }
+  return problems
+}
+
 /** 一页上读者看得到的、由我们负责的文字：正文（不含提示词原文块、合格价格表与合格模型页价格块）+ 标题 + meta 描述。 */
-export function pageText(html) {
+export function pageText(html, pricingMap = MODEL_PRICING_BY_SLUG) {
+  // 新上架页的标题和描述直接答价钱：只放行这一页自己那个模型的价。
+  const launchSlug = html.match(/<section\b[^>]*\bdata-price-launch\b[^>]*\bdata-price-model="([^"]+)"/)?.[1]
+  const own = launchSlug ? launchAmounts(launchSlug, pricingMap) : new Set()
+  const head = (text) => String(text).replace(AMOUNT, (amount) => (own.has(amount.replace(/\s/g, '')) ? ' ' : amount))
   return [
     visibleText(
       html
@@ -75,10 +105,11 @@ export function pageText(html) {
         .replace(PRICE_BLOCK, ' ')
         .replace(MODEL_HERO_PRICE_BLOCK, ' ')
         .replace(MODEL_SCORES_PRICE_BLOCK, ' ')
-        .replace(MODEL_TABLE_PRICE_BLOCK, ' '),
+        .replace(MODEL_TABLE_PRICE_BLOCK, ' ')
+        .replace(LAUNCH_PRICE_BLOCK, ' '),
     ),
-    titleOf(html) ?? '',
-    metaContent(html, 'name', 'description') ?? '',
+    head(titleOf(html) ?? ''),
+    head(metaContent(html, 'name', 'description') ?? ''),
   ].join('\n')
 }
 
@@ -115,7 +146,7 @@ function checkModelBlocks(html, regex, label, requiredNotes, problems, { allowIn
 
 /** 页面上每个价格块 / 模型页价格块的问题（空数组 = 合格）：核对日期、预估说明句、至少两位小数、表外金额。 */
 export function priceBlockProblems(html) {
-  const problems = []
+  const problems = launchBlockProblems(html)
   for (const [block] of html.matchAll(PRICE_BLOCK)) {
     const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
     if (checked !== PRICE_CHECKED) problems.push(`核对日期是 ${checked ?? '（没写）'}，应为 ${PRICE_CHECKED}`)

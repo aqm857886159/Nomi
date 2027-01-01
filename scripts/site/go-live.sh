@@ -18,6 +18,7 @@ git merge-base --is-ancestor HEAD origin/main || echo "提醒：这一版还不�
 { pnpm run check:site &&
   pnpm run build:site-demo && node scripts/check-site-live-demos.mjs --built; } > "$L/查" 2>&1 ||
   fail "查站没过，详见 $L/查"
+node scripts/site/no-pending.mjs || fail "页面里还有待拍的静帧或占位框，未上线"
 clean
 
 # 生成带预览地址的临时配置；定时字段在后文按需改写。

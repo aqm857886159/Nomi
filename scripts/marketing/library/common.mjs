@@ -202,14 +202,14 @@ export function renderAttribution({ source, authors = [source.author], license, 
 }
 
 /** 页底下载条：一句话 + 一颗按钮，全站同一条。 */
-export function renderDownloadBand(locale, { title, body, id, actions } = {}) {
+export function renderDownloadBand(locale, { title, body, id, actions, centered = false } = {}) {
   const content = contentByLocale[locale]
   const heading = title ?? copyFor(locale).downloadBand.title
   const line = body ?? copyFor(locale).downloadBand.body
-  return `<section class="block download-band"${id ? ` id="${escapeAttr(id)}"` : ''}>
+  return `<section class="block download-band${centered ? ' centered' : ''}"${id ? ` id="${escapeAttr(id)}"` : ''}>
   <div class="wrap download-band-inner">
     <div>
-      <h2>${escapeText(heading)}</h2>${line ? `\n      <p>${escapeText(line)}</p>` : ''}
+      <h2${centered ? ' class="t-big"' : ''}>${escapeText(heading)}</h2>${line ? `\n      <p>${escapeText(line)}</p>` : ''}
     </div>
     <div class="actions">${actions ?? `<a class="button primary" data-download-nomi href="#download-options">${escapeText(content.hero.download)}</a>`}</div>
   </div>

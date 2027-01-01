@@ -17,6 +17,8 @@ import { FINDER_JS, renderFinder, renderFinderEmpty } from './finder.mjs'
 import { modelCovers } from './model-covers.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
+import { launchCard, renderLaunchPage } from './launch-page.mjs'
+import { launchStatus, loadModelSince, publishedLaunches } from './launches.mjs'
 import { renderMarkdown } from './markdown.mjs'
 import { renderScoresSection } from './model-charts.mjs'
 import { hasSound, modelUse } from './model-use.mjs'
@@ -164,7 +166,6 @@ function secondsOf(model) {
 function modelCard(model, locale, detailLocale, art) {
   const copy = copyFor(locale)
   const editorial = modelEditorial(model.slug, detailLocale)
-  const facts = model.facts
   const duration = formatDurationRangeText(model, locale)
   const summary = [duration, resolutionsOf(model).at(-1), hasSound(model) ? copy.model.audioShort : null].filter(Boolean).join(' · ')
   const title = editorial?.name ?? model.label
@@ -192,7 +193,8 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const copy = copyFor(locale)
   const models = publicModels(data)
   const detailLocale = locale === 'ja' ? 'en' : locale
-  const covers = modelCovers()
+  const launches = publishedLaunches()
+  const covers = modelCovers(launches)
   const byKind = KIND_ORDER.map((kind) => ({ kind, items: models.filter((model) => model.kind === kind) })).filter((group) => group.items.length)
   const count = (kind) => byKind.find((group) => group.kind === kind)?.items.length ?? 0
   const path = localizedPath(locale, libraryPaths.models)
@@ -200,6 +202,13 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const finder = copy.models.finder
   const picks = [{ id: '', label: finder.all, count: models.length }, ...byKind.map(({ kind, items }) => ({ id: kind, label: copy.models.sections[kind], count: items.length }))]
   const cards = byKind.flatMap(({ items }) => items).map((model) => modelCard(model, locale, detailLocale, covers[model.slug]))
+  const modelSince = loadModelSince()
+  const launchSection = launches.length ? `<section class="block" id="new" aria-labelledby="new-title">
+  <div class="wrap">
+    <div class="section-head"><h2 id="new-title">${{ 'zh-CN': '刚上架', en: 'Just launched', ja: '新着' }[locale]}</h2></div>
+    ${renderCardGrid(launches.map((launch) => launchCard(launch, launchStatus(launch.slug, data, modelSince), locale)))}
+  </div>
+</section>` : ''
   const main = [
     renderLibraryHero({
       titleLead: copy.models.titleLead(models.length),
@@ -214,6 +223,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
       ${renderFinder({ search: finder.search, picks, picksLabel: finder.label, anchors: true })}
     </form>`,
     }),
+    launchSection,
     // 一条清单不分节：有自家画面的卡自成一组排最前，其余是字卡另起一组，两种卡不同行；组内按视频、图片、音频。
     `<section class="block finder-results" aria-label="${escapeAttr(copy.models.name)}">
   <div class="wrap">
@@ -423,6 +433,10 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 export function modelPages(data) {
   const withEditorial = publicModels(data).filter((model) => modelEditorial(model.slug, 'zh-CN') && modelEditorial(model.slug, 'en'))
   return [
+    ...publishedLaunches().map((launch) => ({
+      render: (locale, facts) => renderLaunchPage(locale, facts, data, launch),
+      output: { 'zh-CN': `marketing/models/${launch.slug}.html`, en: `marketing/en/models/${launch.slug}.html` },
+    })),
     { render: (locale, facts) => renderModelIndex(locale, facts, data), output: { 'zh-CN': 'marketing/models.html', en: 'marketing/en/models.html' } },
     {
       render: (locale, facts) => renderModelComparePage(locale, facts, data, { modelName, apiVendors, resolutionsOf, durationValues }),

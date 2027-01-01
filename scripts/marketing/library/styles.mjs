@@ -32,6 +32,55 @@ export const proseCss = `
 
 const libraryOnlyCss = `
 .page-hero .jump { margin-top: var(--space-4); }
+.launch-video { display: block; max-width: 100%; max-height: 70svh; margin-inline: auto; border-radius: var(--radius-card); }
+.launch-clip { margin: 0; }
+.launch-film { position: relative; margin: 0; min-width: 0; }
+.launch-film figcaption { margin-top: var(--space-2); text-align: center; font: var(--type-caption); color: var(--fg-secondary); }
+.pair.wide-media .launch-film figcaption { text-align: start; }
+.launch-film.is-wide .film-frame { aspect-ratio: 21 / 9; }
+.launch-gallery { display: flex; flex-direction: column; }
+.launch-gallery .launch-tabs { order: 1; margin: var(--space-4) 0 0; flex-wrap: nowrap; justify-content: safe center; overflow-x: auto; }
+.launch-gallery .launch-panel > .launch-recipe { display: none; }
+.launch-gallery .launch-recipe { order: 2; }
+.launch-thumb { flex: 0 0 auto; width: var(--space-7); padding: var(--space-1); border: 2px solid transparent; border-radius: var(--radius-control); }
+.launch-thumb img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-control); }
+.launch-tabs input:checked + .launch-thumb { border-color: var(--accent); }
+.launch-reel { overflow: clip; margin-top: var(--space-4); }
+.reel-track { position: relative; }
+.reel-slide { display: none; position: absolute; top: 0; width: 66%; min-width: 0; text-align: center; }
+.reel-words { position: absolute; left: 0; bottom: var(--space-5); width: 100%; padding: var(--space-5) var(--space-3) var(--space-3); text-align: left; background: linear-gradient(to top, color-mix(in srgb, var(--bg-canvas) 80%, transparent), transparent); pointer-events: none; }
+.launch-reel > .launch-tabs { align-items: center; margin: var(--space-4) 0 0; padding-inline: var(--space-3); }
+.launch-reel > .launch-tabs > .actions { margin: 0; }
+.launch-reel button:disabled { opacity: 0.4; cursor: default; }
+@media (max-width: 760px) { .reel-words { position: static; padding: var(--space-2) 0 0; background: none; } }
+.pair.wide-media, .launch-test { --words: start; --words-side: 0; }
+.launch-ratio:has(.launch-tabs > input:nth-of-type(1):checked) .launch-media .film-frame { aspect-ratio: 16 / 9; }
+.launch-ratio .launch-tabs { justify-content: var(--words, flex-start); margin: var(--space-3) 0 0; }
+.launch-ratio .words .actions { margin-top: var(--space-4); }
+.launch-test .words { text-align: start; }
+.launch-source { display: grid; grid-template-columns: 1fr 3fr; gap: var(--space-4); align-items: start; margin-top: var(--space-4); text-align: start; }
+@media (max-width: 760px) { .launch-source { grid-template-columns: minmax(0, 1fr); } .launch-source > figure { max-width: 45%; } }
+.launch-slot p { max-width: var(--track-prose); }
+.launch-slot { display: flex; align-items: center; justify-content: center; padding: var(--space-4); text-align: center; font: var(--type-caption); color: var(--fg-secondary); }
+/* 首屏：片子在上、名字两句话按钮在下，第一眼要同时看得见，所以按屏高收片子的宽。 */
+.launch-show > .launch-panel { display: none; }
+.launch-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+.launch-tabs input { position: absolute; opacity: 0; pointer-events: none; }
+.launch-tabs label { cursor: pointer; }
+.launch-tabs input:not(:checked) + label { background: var(--bg-surface); color: var(--fg-secondary); }
+.launch-tabs input:focus-visible + label { outline: 2px solid var(--accent); }
+.launch-shot img, .launch-step img { display: block; width: 100%; height: auto; border-radius: var(--radius-control); }
+.launch-wide img { max-height: calc(var(--space-7) * 6); object-fit: contain; }
+.launch-step { margin: 0; text-wrap: pretty; display: flex; flex-direction: column; gap: var(--space-3); }
+.launch-step img { aspect-ratio: 16 / 9; object-fit: contain; background: var(--bg-canvas); }
+.launch-clip figcaption { margin-top: var(--space-2); text-align: center; font: var(--type-caption); color: var(--fg-secondary); }
+.launch-recipe { margin-top: var(--space-5); }
+.launch-recipe img { display: block; width: 100%; height: auto; border-radius: var(--radius-card); }
+.launch-recipe .prompt-block { margin: 0; align-self: center; }
+.launch-recipe .prompt-text { padding: var(--space-6) var(--space-3) var(--space-3); margin: 0; }
+.launch-recipe .prompt-block .copy-button { top: var(--space-2); bottom: auto; }
+.launch-links { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-3); }
+.launch-table tbody th { word-break: keep-all; }
 .maker-line { margin-top: var(--space-3); font: var(--type-caption); color: var(--fg-secondary); }
 .page-hero .pair { align-items: center; }
 .page-hero .pair > .shot { display: block; }
@@ -121,7 +170,24 @@ const skillRefsCss = `
 `
 
 /** 模型页：作品墙、点开的大画面、分数图、手机底栏。 */
+// 画廊：选中的那块面板拆开（display: contents），片子在上、缩略图在中、提示词在下。
+const panelRules = Array.from({ length: 12 }, (_, i) => `.launch-show:has(> .launch-tabs > input:nth-of-type(${i + 1}):checked) > .launch-panel:nth-of-type(${i + 2})`)
+// 片子带：选中的那条占中间（唯一在版面里的一块），前后两条贴在两侧只露出一截，其余不显示。
+const reelRules = [3, 4, 5, 6, 7].flatMap((count) => Array.from({ length: count }, (_, picked) => {
+  const at = (slide) => `.launch-reel[data-count="${count}"]:has(> .launch-tabs > input:nth-of-type(${picked + 1}):checked) .reel-slide:nth-child(${slide + 1})`
+  return [
+    `${at(picked)} { display: block; position: relative; margin-inline: auto; }`,
+    `${at((picked - 1 + count) % count)} { display: block; right: calc(83% + var(--space-3)); opacity: 0.2; }`,
+    `${at((picked + 1) % count)} { display: block; left: calc(83% + var(--space-3)); opacity: 0.2; }`,
+    // 两侧的相邻片只露画面，上面的字不给读。
+    `${[(picked - 1 + count) % count, (picked + 1) % count].map((side) => `${at(side)} :is(.reel-words, figcaption)`).join(', ')} { visibility: hidden; }`,
+  ].join('\n')
+})).join('\n')
+
 const modelPageCss = `
+${panelRules.join(', ')} { display: contents; }
+${panelRules.map((rule) => `${rule} > .launch-recipe`).join(', ')} { display: block; }
+${reelRules}
 .anchor-alias { display: block; height: 0; }
 .mp-stats { margin-top: var(--space-4); display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
 .mp-stat { display: grid; }
@@ -236,6 +302,6 @@ export const libraryCss = () => baseCss + libraryOnlyCss
 
 export const skillPageCss = () => baseCss + libraryOnlyCss + proseCss + skillRefsCss
 
-export const modelCss = () => baseCss + libraryOnlyCss + proseCss + modelPageCss
+export const modelCss = () => baseCss + filmFrameCss + libraryOnlyCss + proseCss + modelPageCss
 
 export const promptsCss = () => baseCss + filmFrameCss + libraryOnlyCss + promptsOnlyCss

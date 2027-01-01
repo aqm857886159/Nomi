@@ -242,6 +242,7 @@ export const NOT_SOURCE_SCANS = Object.freeze({
 export const SCAN_MODULES = Object.freeze({
   'scripts/marketing/html-scan.mjs': { roots: ['scripts/marketing', 'marketing/content', 'marketing/data'], exts: '*', reason: '官网成品页清单：只列 marketing/ 下生成出来的 HTML；成品不进仓，改到生成它的脚本和内容才会变' },
   'scripts/marketing/fonts.mjs': { roots: ['scripts/marketing', 'marketing/content', 'marketing/data'], exts: '*', reason: '官网每页自带的字：只列生成出来的字体目录，核对缺哪份、多哪份；成品不进仓，改到生成它的脚本和内容才会变' },
+  'scripts/marketing/library/launches.mjs': { roots: ['marketing/content/launches'], exts: '*', reason: '模型详情、封面和索引共读上架目录。新增或移除记录也要重验生成结果' },
   'scripts/marketing/library/skill-references.mjs': { roots: ['skills'], exts: '*', reason: '技能附属资料收集器：只遍历 skills/<skill>/references 与 assets 下的参考文档，不遍历仓库源码' },
   'tests/fixtures/skills/repoSkillTruth.ts': { roots: ['skills'], exts: '*', reason: '内置技能数量真源：只数 skills/ 下带 SKILL.md 的目录并读 frontmatter 的 kind，不遍历仓库源码' },
   'tests/world/oldUserData.mjs': { roots: ['tests/fixtures/old-user-data'], exts: '*', reason: '旧用户数据名册：只列旧数据夹具目录（tests/fixtures/old-user-data），不遍历仓库源码' },
