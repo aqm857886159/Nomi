@@ -14,8 +14,6 @@ import type { V4DockStatus } from './v4/agentPanelV4DockStatus'
  * ## 几组字段，各自的消费者，同一个 owner
  *
  * - `talking`：这段对话里有没有话（和面板「空着就放第一次打开那页」同一个判据）；切到画布时对话跟不跟过去看它。
- * - `dotClassName` / `label`：剪辑面图标条那颗点（合同 §2.1 + §2.6）。存的是**已经算好的
- *   token 类名**，不是又一套「运行中 / 等确认 / 空闲」的状态词。
  * - `dockStatus` / `dockFaceStatus` / `dockPendingCount` / `dockUnreadCount`：顶栏 Nomi 入口（NomiEntryTopbar 板：脸 + 角标 / 胶囊 + 点）。
  *   两个状态都是**搬运** `V4DockStatus`，不是在这儿另立一份同义词表——词表的唯一 owner
  *   仍是 `v4/agentPanelV4DockStatus.ts`，派生的唯一处仍是 `useV4DockStatus` / `resolveDockStatus`（R14.1）：
@@ -24,12 +22,8 @@ import type { V4DockStatus } from './v4/agentPanelV4DockStatus'
  *   `null` = 根本没挂载（没开项目）→ 入口不画。
  */
 type ResidentActivityStore = {
-  /** 状态点的 token 类名；空串 = 不画点。 */
-  dotClassName: string
-  /** 人话状态（「正在想…」/「等你确认」），给图标条的 title 与无障碍名用。 */
-  label: string
   talking: boolean
-  setResidentActivity: (dotClassName: string, label: string, talking: boolean) => void
+  setResidentTalking: (talking: boolean) => void
 
   /** 合并状态（悬停那句的中段）；`null` = 没挂载（没开项目）。 */
   dockStatus: V4DockStatus | null
@@ -43,12 +37,8 @@ type ResidentActivityStore = {
 }
 
 export const useResidentActivityStore = create<ResidentActivityStore>((set) => ({
-  dotClassName: '',
-  label: '',
   talking: false,
-  setResidentActivity: (dotClassName, label, talking) => set((state) => (
-    state.dotClassName === dotClassName && state.label === label && state.talking === talking ? state : { dotClassName, label, talking }
-  )),
+  setResidentTalking: (talking) => set((state) => (state.talking === talking ? state : { talking })),
 
   dockStatus: null,
   dockFaceStatus: null,
@@ -67,9 +57,9 @@ export const useResidentActivityStore = create<ResidentActivityStore>((set) => (
 }))
 
 /** 面板把自己此刻的样子报给子树外面的那几处。 */
-export function useReportResidentActivity(dotClassName: string, label: string, talking: boolean): void {
-  const report = useResidentActivityStore((state) => state.setResidentActivity)
-  React.useEffect(() => report(dotClassName, label, talking), [dotClassName, label, report, talking])
+export function useReportResidentTalking(talking: boolean): void {
+  const report = useResidentActivityStore((state) => state.setResidentTalking)
+  React.useEffect(() => report(talking), [report, talking])
 }
 
 /**
@@ -79,10 +69,10 @@ export function useReportResidentActivity(dotClassName: string, label: string, t
 declareStoreLifetime({
   store: 'useResidentActivityStore',
   fields: {
-    dotClassName: 'project', label: 'project', talking: 'project', dockStatus: 'project', dockFaceStatus: 'project',
+    talking: 'project', dockStatus: 'project', dockFaceStatus: 'project',
     dockPendingCount: 'project', dockUnreadCount: 'project',
   },
   releaseProject: () => useResidentActivityStore.setState({
-    dotClassName: '', label: '', talking: false, dockStatus: null, dockFaceStatus: null, dockPendingCount: 0, dockUnreadCount: 0,
+    talking: false, dockStatus: null, dockFaceStatus: null, dockPendingCount: 0, dockUnreadCount: 0,
   }),
 })

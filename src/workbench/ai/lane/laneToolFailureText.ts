@@ -66,6 +66,12 @@ export const AGENT_TOOL_FAILURE_TEXT_KEY = {
   generation_approval_unavailable: 'agentToolFailure.generation_approval_unavailable',
   question_has_no_one_to_ask: 'agentToolFailure.question_has_no_one_to_ask',
   director_preview_pending: 'agentToolFailure.director_preview_pending',
+  director_preview_rendering: 'agentToolFailure.director_preview_rendering',
+  director_preview_failed: 'agentToolFailure.director_preview_failed',
+  director_preview_too_long: 'agentToolFailure.director_preview_too_long',
+  director_preview_stale: 'agentToolFailure.director_preview_stale',
+  director_preview_duration_mismatch: 'agentToolFailure.director_preview_duration_mismatch',
+  director_preview_not_attached: 'agentToolFailure.director_preview_not_attached',
   generation_unconfirmed: 'agentToolFailure.generation_unconfirmed',
   generation_declined: 'agentToolFailure.generation_declined',
 } as const satisfies { readonly [Code in LaneToolDisplayCode]: `agentToolFailure.${Code}` }

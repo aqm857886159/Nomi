@@ -174,7 +174,7 @@ export function verbConsequence({ effect, nextAction, contractId, aliasBoundInpu
   const undoable = capabilitySupportsUndo(contractId, aliasBoundInput);
   if (effect === "reversible_local" && nextAction === "none" && !undoable) {
     return capabilityUndoneByUserOnly(contractId)
-      ? "Only the user can undo it (Cmd+Z / Ctrl+Z)."
+      ? "Only the user can undo it, with the undo shortcut."
       : "Cannot be undone in Nomi.";
   }
   if (effect === "irreversible" && nextAction === "user_sees_confirm_card" && !undoable) {

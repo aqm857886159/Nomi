@@ -227,7 +227,7 @@ describe.each(tracks)('起草被拒说原因，不说笼统那句（$name）', (
 
 // 拦下不是坏了：这几种他撞得到的拒绝，卡上要说清原因，不是兜底那一句。码从抛出处经真实的公开信封走过来。
 describe.each(tracks)('被拦下的几步说清原因（$name）', ({ t }) => {
-  it.each(['generation_held_by_user', 'coding_access_denied', 'generation_approval_unavailable', 'question_has_no_one_to_ask', 'director_preview_pending', 'generation_unconfirmed', 'generation_declined'])(
+  it.each(['generation_held_by_user', 'coding_access_denied', 'generation_approval_unavailable', 'question_has_no_one_to_ask', 'director_preview_pending', 'director_preview_rendering', 'director_preview_failed', 'director_preview_too_long', 'director_preview_stale', 'director_preview_duration_mismatch', 'director_preview_not_attached', 'generation_unconfirmed', 'generation_declined'])(
     '%s 不落到兜底句', (code) => {
       const failure = laneToolFailureOf({ failure: { code } })!
       expect(failure.code).toBe(code)

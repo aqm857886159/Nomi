@@ -114,7 +114,7 @@ describe("动词声明 · 装配期不变量", () => {
     const description = (name: string) => specs.find(spec => spec.name === name)!.description;
     // 镜头落到画布时先打一个撤销点：用户按 Cmd+Z 能撤整批，`undo` 工具拿不到回执号。两边都照实说。
     for (const name of ["add_shots", "add_anchors", "update_shots"]) {
-      expect(description(name), name).toContain("Only the user can undo it (Cmd+Z / Ctrl+Z).");
+      expect(description(name), name).toContain("Only the user can undo it, with the undo shortcut.");
       expect(description(name), name).not.toMatch(/cannot be undone|reversible local edit/i);
     }
     expect(description("save_skill")).toMatch(/cannot be undone/i);

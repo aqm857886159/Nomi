@@ -1,3 +1,4 @@
+import { UI_ACTION_LABELS } from '../../../electron/shared/contracts/uiActionLabels'
 import { PAUSED_MODEL_SENTENCE } from '../../../electron/shared/contracts/pausedFeatures'
 import type { LaneToolDisplayCode } from '../../../electron/shared/observability/errorTaxonomy'
 import { enGenerationCommon, zhGenerationCommon } from './generationCommon'
@@ -28,6 +29,12 @@ export const zhAgentToolFailure = {
   generation_approval_unavailable: '没等到你点头，没有生成。',
   question_has_no_one_to_ask: '现在没法问你，这个问题没问出去。',
   director_preview_pending: '3D 预演还用不上，先没生成。',
+  director_preview_rendering: '3D 预演还在渲染，这一步先没生成。',
+  director_preview_failed: `3D 预演渲染失败，先没生成。在 3D 节点上点「${UI_ACTION_LABELS.directorPreviewRetry['zh-CN']}」。`,
+  director_preview_too_long: '3D 预演超过 10 秒渲不了，先没生成。让它把镜头缩短。',
+  director_preview_stale: `3D 场景改过，预演是旧的，先没生成。在视频节点上点「${UI_ACTION_LABELS.directorPreviewRerender['zh-CN']}」。`,
+  director_preview_duration_mismatch: '预演和这一镜时长对不上，这一步先没生成。',
+  director_preview_not_attached: '预演做好了还没挂到这一镜，这一步先没生成。',
   generation_unconfirmed: '没等到你点头，没有生成。',
   generation_declined: '照你说的，先没生成。想生成了再跟它说。',
   task_reference_required: '任务信息不完整。请刷新任务或画布后重试，尚未取消任何任务。',
@@ -121,6 +128,12 @@ export const enAgentToolFailure = {
   generation_approval_unavailable: 'Your approval didn’t come through, so nothing was generated.',
   question_has_no_one_to_ask: 'It couldn’t reach you, so the question wasn’t asked.',
   director_preview_pending: 'The 3D preview can’t be used yet, so nothing was generated.',
+  director_preview_rendering: 'The 3D preview is still rendering, so this step generated nothing.',
+  director_preview_failed: `The 3D preview failed, so nothing was generated. Click “${UI_ACTION_LABELS.directorPreviewRetry.en}” on the 3D node.`,
+  director_preview_too_long: 'The 3D preview is over the 10-second limit, so nothing was generated. Ask it to shorten the shot.',
+  director_preview_stale: `The 3D scene changed and the preview is out of date, so nothing was generated. Click “${UI_ACTION_LABELS.directorPreviewRerender.en}” on the video node.`,
+  director_preview_duration_mismatch: 'The preview and the shot differ in length, so this step generated nothing.',
+  director_preview_not_attached: 'The preview is ready but not attached to the shot, so this step generated nothing.',
   generation_unconfirmed: 'Your approval didn’t come through, so nothing was generated.',
   generation_declined: 'Nothing was generated, as you asked. Tell it when you want it.',
   task_reference_required: 'The task reference is incomplete. Refresh tasks or the canvas and try again. No task was cancelled.',

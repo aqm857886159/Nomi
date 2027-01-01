@@ -13,6 +13,8 @@ import { providerFailureText } from '../lane/laneCommandFailure'
 import { useLogUnclassifiedProviderFailures } from './useLogUnclassifiedProviderFailures'
 import { laneInterventionSource, laneViewModel, showsLaneWaitingRow } from '../lane/laneViewModel'
 import { readableToolName, readableToolSummary } from '../resident/residentToolDisplay'
+import { useRegionEditAsks } from '../../generationCanvas/regionEdit/regionEditAsk'
+import { waitingOnCreator } from './agentPanelV4Waiting'
 import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolFailureText'
 import { projectV4Intervention, useDeleteTargetSummary } from './agentPanelV4Intervention'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
@@ -304,7 +306,9 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
   }, undoableToolCallId, timelineReceiptFacts(laneReceiptProposalIds(snapshot.active.parts), timelineStep?.metadata.receiptProposalId, t)) },
   [snapshot.active, skills, skillLabel, t, i18n.language, costUnit, toolDisplayCache, undoableToolCallId, timelineStep, timelineHead, canvasMedia])
   useLogUnclassifiedProviderFailures(view.items)
-  const awaitingUser = Boolean(primaryPending || spend.pending || spend.slot)
+  const areaAsking = useRegionEditAsks((state) => state.asks.length > 0)
+  const waiting = waitingOnCreator({ tool: primaryPending, spendCard: spend.slot, areaAsk: areaAsking })
+  const awaitingUser = waiting.waiting
   const flow = React.useMemo(() => {
     const items = [...view.items]
     const last = items.at(-1)
@@ -357,6 +361,7 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     connectionFailure,
     snapshot,
     spend,
+    waiting,
     activeThreadId,
     flow,
     loadOlder: snapshot.active.history?.hasMore ? async () => {

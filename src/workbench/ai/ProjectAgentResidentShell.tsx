@@ -19,7 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useAgentReferenceMentions } from './resident/useAgentReferenceMentions'
 import { useComposerAttachments } from './composer/useComposerAttachments'
-import { useReportResidentActivity, useResidentActivityStore } from './residentActivity'
+import { useReportResidentTalking, useResidentActivityStore } from './residentActivity'
 import { focusComposerEditor, requestResidentComposerFocus, useResidentComposerFocusRequest } from './residentComposerFocus'
 import { TimelineAgentReceiptEffect } from './resident/TimelineAgentReceiptEffect'
 import { useEditingCard, useTimelineAgentEditHighlight } from './resident/timelineAgentSurface'
@@ -51,7 +51,6 @@ import { useRegionEditAskSlot } from './v4/useRegionEditAskSlot'
 import { V4ComposerBanner } from './v4/AgentPanelV4SandboxNotice'
 import { useShotVerifyFeedback } from './resident/useShotVerifyFeedback'
 import { useResidentLaunchers } from './resident/useResidentLaunchers'
-import { useV4Labels } from './v4/agentPanelV4Labels'
 import { usePromptLibrary } from '../promptLibrary/usePromptLibrary'
 import { useUserPrompts } from '../promptLibrary/useUserPrompts'
 import type { ComposerPopover, QueueRowData } from './v4/agentPanelV4Types'
@@ -65,7 +64,6 @@ import { useSentencesAwaitingModel } from './firstFilm/useSentencesAwaitingModel
 export default function ProjectAgentResidentShell({ surface, projectName }: { surface: ResidentSurface; projectName?: string }): JSX.Element {
   const { t } = useTranslation()
   const openProjectId = useOpenProjectId()
-  const labels = useV4Labels()
   const size = usePanelSize()
   const collapsed = useWorkbenchStore((state) => state.projectAgentDockCollapsed)
   const setCollapsed = useWorkbenchStore((state) => state.setProjectAgentDockCollapsed)
@@ -265,15 +263,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
 
   useResidentLaunchers(surface, actions.send)
 
-  // 收起后那颗状态点读的是同一份判据（`residentActivity` 只是它的投影口，
-  // 图标条不在这棵子树里，够不着回合状态）。
-  const activityTone = data.running
-    ? 'bg-nomi-accent'
-    : data.primaryPending ? 'bg-nomi-warning' : 'bg-nomi-ink-30'
-  const activityLabel = data.running
-    ? labels.queue.running
-    : data.primaryPending ? t('agentPanelV4.waitingApproval') : t('agentPanelV4.ready')
-  useReportResidentActivity(activityTone, activityLabel, data.flow.length > 0)
+  useReportResidentTalking(data.flow.length > 0)
 
   /**
    * 收起后 logo 上叠的那一格（2026-09-06 用户改）。
@@ -282,8 +272,6 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
    * 失败看「最后一件事是不是坏的」——面板级错误带，或者流末尾那条 error。翻历史找旧失败
    * 会让一个早就被绕过去的错误永远在 logo 上挂着，那是假报警。
    */
-  // 付费卡也算一条在等你的（Q5：顶栏入口的待确认计数读同一份 spend，不另开一条真相）。
-  const dockPendingCount = (data.primaryPending?.pendingCount ?? 0) + (spend.pending ? 1 : 0) + (areaAsk ? 1 : 0)
   const dockFailed = Boolean(actions.error) || actions.tidyFailure !== undefined || lastFlowFailed(data.flow)
   // 合并状态和脸的状态（脸不算待确认，NomiEntryTopbar 板 B5）由同一个 hook 一次求出，宿主只读这一处。
   const { status: dockStatus, faceStatus: dockFaceStatus } = useV4DockStatus({
@@ -291,7 +279,7 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
     // 整理到他点的那次有了回话才算停：先停、后知道没成，中间会闪一下「刚做完」。
     running: data.running || actions.tidying,
     toolInterrupted: data.toolInterrupted,
-    pendingCount: dockPendingCount,
+    pendingCount: data.waiting.count,
     failed: dockFailed,
   })
 

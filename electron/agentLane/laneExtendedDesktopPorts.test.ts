@@ -688,7 +688,7 @@ describe('generate × 3D-BOX 预演闸', () => {
     const outcome = await assembly.tools.find(tool => tool.name === 'generate')!.execute(call.args, { toolCallId: call.toolCallId, signal })
     expect(readShotCandidateFacts).toHaveBeenCalledWith('op-current')
     expect(directorPreviewBlocks).toHaveBeenCalledWith('op-current', ['shot-3'], expect.anything())
-    expect(outcome).toMatchObject({ ok: false, failure: { code: 'director_preview_pending' } })
+    expect(outcome).toMatchObject({ ok: false, failure: { code: 'director_preview_rendering' } })
     expect(offer).not.toHaveBeenCalled()
   })
 
@@ -698,7 +698,7 @@ describe('generate × 3D-BOX 预演闸', () => {
     expect(blocks).toHaveBeenCalledWith('op-1', ['shot-1'], { references: { 'shot-1': [] }, durationSeconds: {} })
     expect(generation.tryExecute).not.toHaveBeenCalled()
     expect(outcome.ok).toBe(false)
-    expect(outcome.failure?.code).toBe('director_preview_pending')
+    expect(outcome.failure?.code).toBe('director_preview_rendering')
     expect(outcome.failure?.message).toContain('shot-1 is still rendering')
     expect(outcome.failure?.message).toContain('nothing was spent')
   })
@@ -706,7 +706,18 @@ describe('generate × 3D-BOX 预演闸', () => {
   it('preview failed (too long) → still blocked and the model is told to shorten or retry', async () => {
     const { outcome, generation } = await run(async () => [{ nodeId: 'node-v1', shotId: 'shot-1', reason: 'failed' as const, failure: 'too_long' }])
     expect(generation.tryExecute).not.toHaveBeenCalled()
+    expect(outcome.failure?.code).toBe('director_preview_too_long')
     expect(outcome.failure?.message).toContain('longer than the 10-second preview limit')
+  })
+
+  it.each([
+    [['stale'], 'director_preview_stale'],
+    [['failed'], 'director_preview_failed'],
+    [['unrecognized'], 'director_preview_failed'],
+    [['rendering', 'failed'], 'director_preview_failed'],
+  ] as const)('%s → the creator is told which of them it is', async (reasons, code) => {
+    const { outcome } = await run(async () => reasons.map((reason, i) => ({ nodeId: `node-v${i}`, shotId: 'shot-1', reason })))
+    expect(outcome.failure?.code).toBe(code)
   })
 
   it.each([
@@ -724,7 +735,7 @@ describe('generate × 3D-BOX 预演闸', () => {
     const { outcome, generation } = await run(async () => [{ nodeId: 'node-v1', shotId: 'shot-1', reason: 'not_referenced' as const, previewAssetId: 'asset-preview-1' }])
     expect(generation.tryExecute).not.toHaveBeenCalled()
     expect(outcome.ok).toBe(false)
-    expect(outcome.failure?.code).toBe('director_preview_pending')
+    expect(outcome.failure?.code).toBe('director_preview_not_attached')
     const [explanation, toolArgs = ''] = (outcome.failure?.message ?? '').split(' Tool arguments (internal, not shown in UI): ')
     expect(explanation).toContain('shot shot-1 needs preview video in references')
     expect(explanation).not.toContain('asset-preview-1')
@@ -751,7 +762,7 @@ describe('generate × 3D-BOX 预演闸', () => {
     const { outcome, generation } = await run(blocks, undefined, { 'shot-1': ['asset-pre'] }, { 'shot-1': 8 })
     expect(blocks).toHaveBeenCalledWith('op-1', ['shot-1'], { references: { 'shot-1': ['asset-pre'] }, durationSeconds: { 'shot-1': 8 } })
     expect(generation.tryExecute).not.toHaveBeenCalled()
-    expect(outcome.failure?.code).toBe('director_preview_pending')
+    expect(outcome.failure?.code).toBe('director_preview_duration_mismatch')
     expect(outcome.failure?.message).toContain('shot shot-1 is 6s but that shot would be generated as 8s')
     expect(outcome.failure?.message).toContain('update_shots')
     expect(outcome.failure?.message).toContain('stage_camera')
