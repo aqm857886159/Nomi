@@ -21,7 +21,8 @@ test('Bilingual video routes, player sources, captions and structured data agree
     },
     'nudge-over': ['storyboard-table', 89, 720, 1280, 4, 20],
   }
-  for (const page of watchPages()) for (const locale of ['zh-CN', 'en']) {
+  // 清单里第一项是看片总页，这条只核单片页。
+  for (const page of watchPages().slice(1)) for (const locale of ['zh-CN', 'en']) {
     const html = page.render(locale, shared)
     const route = routeFromOutputPath(page.output[locale])
     const url = shared.siteUrl + route
@@ -162,7 +163,8 @@ test('A change of language keeps the action while preserving the local edit and 
     // 横版片子整宽放在标题下面，不塞进「左片右字」的两栏；竖版才进两栏。
     const inPair = (html) => html.slice(0, html.indexOf('class="lesson-reel"')).includes('<div class="pair">')
     assert.ok(!inPair(zh) && !inPair(en))
-    assert.ok(inPair(watchPages()[0].render('zh-CN', shared)))
+    const vertical = watchPages().find((row) => row.output.en?.endsWith('/watch/' + lessons[0].slug + '.html'))
+    assert.ok(inPair(vertical.render('zh-CN', shared)))
     assert.ok(en.includes('width="1280" height="720"'))
   } finally {
     lessons.pop()

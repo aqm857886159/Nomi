@@ -10,7 +10,7 @@
     "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1796997017-cc76）；preview/calculator-1440.jpg 与 preview/calculator-390.jpg 为协调本机近似渲染，非画布原图",
     "source": "docs/design/boards/2026-12-11-site-pages/source/Main.dc.html"
   },
-  "designIntent": "全站顶栏统一为「功能 · 模型 · 提示词 · 技能 · 价格 · 上手 · GitHub · EN · 免费下载」，把「社区」从顶栏挪到页脚（不重复），「在线试玩」延后到 /try 同 PR 上线以避免死链。",
+  "designIntent": "全站顶栏统一为「功能 · 模型 · 提示词 · 技能 · 价格 · 上手 · GitHub · EN · 免费下载」，把「社区」从顶栏挪到页脚（不重复），「在线试玩」延后到 /try 同 PR 上线以避免死链。2027-01-01 起在「技能」后面、「价格」前面加「看片」「教程」两项（只增不删），页脚同步补「看片」；这次改动的确认不在下面 approval 记录的那次拍板里。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -31,9 +31,9 @@
   "boundarySheet": [
     {
       "where": "英文顶栏 7 个导航链接 + 语言切换 + 免费下载按钮",
-      "max": "英文全量标签（Features · Models · Prompts · Skills · Pricing · Get started · GitHub · 中文 · Free download）",
-      "source": "scripts/marketing/content.mjs english.nav 与 scripts/marketing/shell.mjs NAV_ITEMS",
-      "layout": "桌面端 1060px 以上单行排列 white-space: nowrap；<=1060px 收起为「菜单 / Menu」抽屉按钮，390px 仅保留字标、语言切换、免费下载与菜单按钮，零横向溢出。",
+      "max": "英文全量标签（Features · Models · Prompts · Skills · Watch · Docs · Pricing · Get started · GitHub · 中文 · Free download）",
+      "source": "scripts/marketing/contentEn.mjs 的 nav 与 scripts/marketing/routes.mjs 的 NAV_ITEMS",
+      "layout": "桌面端 1060px 以上单行排列 white-space: nowrap；<=1060px 收起为「菜单 / Menu」抽屉按钮，390px 仅保留字标、语言切换、免费下载与菜单按钮，零横向溢出。教程站顶栏项数相同但还带搜索框，1139px 及以下收进它自己的菜单按钮。",
       "board": "SiteTopbar",
       "element": "topbar.links"
     }
@@ -44,9 +44,9 @@
   "appearsInExcluded": [],
   "priorDecisions": [
     {
-      "what": "顶栏由 scripts/marketing/shell.mjs 的 NAV_ITEMS 唯一维护，教程站 Starlight（SocialIcons.astro）直接引用同一份导出",
+      "what": "顶栏由 scripts/marketing/routes.mjs 的 NAV_ITEMS 唯一维护，教程站 Starlight（SocialIcons.astro）直接引用同一份导出",
       "source": "D-1207-site-style-a（scripts/marketing/shell.mjs、marketing-docs/src/components/SocialIcons.astro）",
-      "stillValid": "继续有效：本 PR 只改 NAV_ITEMS 与 content.mjs 一处真源，全站 252 个页面（含教程站）自动同步。"
+      "stillValid": "继续有效：增删顶栏项只改 NAV_ITEMS 与各语言 nav 文字，官网和教程站一起跟上。"
     }
   ],
   "elements": [
@@ -76,7 +76,7 @@
     },
     {
       "id": "topbar.links",
-      "label": "顶栏七项导航（功能 · 模型 · 提示词 · 技能 · 价格 · 上手 · GitHub），去掉「社区」",
+      "label": "顶栏九项导航（功能 · 模型 · 提示词 · 技能 · 看片 · 教程 · 价格 · 上手 · GitHub），去掉「社区」",
       "anchor": "[data-board=\"topbar.links\"]",
       "component": "scripts/marketing/shell.mjs (NAV_ITEMS + renderNav) & marketing-docs/src/components/SocialIcons.astro",
       "status": "implemented",

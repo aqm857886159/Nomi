@@ -329,3 +329,15 @@
 /tools/ai-video-cost-calculator                                    /pricing  301
 /en/tools/ai-video-cost-calculator                                 /en/pricing  301
 /ja/tools/ai-video-cost-calculator                                 /ja/pricing  301
+
+# 有子页、自己没有页面的上一级地址：指到能接住它的总页（网址被人手动删一段时不落到 404）。
+/alternatives            /alternatives/libtv     301
+/en/alternatives         /en/alternatives/libtv  301
+/docs/guides             /docs                   301
+/en/docs/guides          /en/docs                301
+/docs/mcp                /docs                   301
+/en/docs/mcp             /en/docs                301
+/docs/start              /docs                   301
+/en/docs/start           /en/docs                301
+/prompts/collections     /prompts                301
+/en/prompts/collections  /en/prompts             301
