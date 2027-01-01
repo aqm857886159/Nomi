@@ -251,7 +251,7 @@ export function appStarts(logs) {
 }
 
 /** 开着对话框记录器做一件事；返回那件事的结果和这期间弹过的框。 */
-async function watchDialogs(state, work) {
+async function watchDialogs(state, work, assist = false) {
   state.runCounter += 1
   const tag = `${String(state.runCounter).padStart(3, '0')}`
   const dialogDir = path.join(state.work, 'dialogs')
@@ -259,7 +259,7 @@ async function watchDialogs(state, work) {
   const outFile = path.join(dialogDir, `${tag}.jsonl`)
   const readyFile = path.join(dialogDir, `${tag}.ready`)
   const stopFile = path.join(dialogDir, `${tag}.stop`)
-  const watcherProcess = spawnPowerShell(['-File', WATCHER, '-OutFile', outFile, '-ReadyFile', readyFile, '-StopFile', stopFile])
+  const watcherProcess = spawnPowerShell(['-File', WATCHER, '-OutFile', outFile, '-ReadyFile', readyFile, '-StopFile', stopFile, ...(assist ? ['-PressThrough'] : [])])
   const watcher = watcherProcess.child
   const watcherExit = exitOf(watcher, INSTALLER_TIMEOUT_MS + 5 * 60_000)
   for (let i = 0; i < 600 && !fs.existsSync(readyFile) && !watcherProcess.result.closed; i += 1) await sleep(100)
@@ -342,6 +342,8 @@ export function installerTrusts(registered) {
 }
 
 /** 一个场景里能用的动作和断言；断言失败一律抛错，消息写清是哪一项（反例按消息认红在哪）。 */
+export { scenarioContext, sha256File }
+
 function scenarioContext(state, root, newExe) {
   const manifest = state.manifest
   const appExe = `${manifest.productFilename}.exe`
@@ -720,7 +722,7 @@ $image.Save(${psq(path.join(state.work, 'dialogs', `${state.current.card}-${name
      * reopens = 装完该不该自己重开；重开的，记下屏幕上有多久没有 Nomi，再核开着的只有一份、是新版。
      * impatient = 装的时候他自己又去双击图标。
      */
-    async closeIntoUpdate({ app, dir }, label, leave, { reopens, impatient = false }) {
+    async closeIntoUpdate({ app, dir }, label, leave, { reopens, impatient = false, assist = false }) {
       const started = performance.now()
       const { result, dialogs } = await watchDialogs(state, async () => {
         await leave()
@@ -748,12 +750,13 @@ $image.Save(${psq(path.join(state.work, 'dialogs', `${state.current.card}-${name
         await sleep(5000)
         t.expectNoAppProcesses(dir)
         return {}
-      })
+      }, assist)
       const run = {
         label,
+        ...(assist && { presses: dialogs.filter((dialog) => dialog.pressed) }),
         durationMs: Math.round(performance.now() - started),
         ...result,
-        dialogs: dialogs.filter((dialog) => dialog.process === manifest.productFilename || INSTALLER_PROCESS.test(dialog.process)),
+        dialogs: dialogs.filter((dialog) => !dialog.pressed && (dialog.process === manifest.productFilename || INSTALLER_PROCESS.test(dialog.process))),
       }
       state.current.runs.push(run)
       console.log(`    ${label}: ${reopens ? 'reopened by itself' : 'installed quietly, stayed closed'}${result.awayMs === undefined ? '' : `, no Nomi on screen for ${result.awayMs}ms`}, ${run.dialogs.length} dialog(s)`)

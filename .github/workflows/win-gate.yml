@@ -21,6 +21,10 @@ on:
         description: Branch, tag, or commit to verify
         required: true
         default: main
+      published_upgrade:
+        type: boolean
+        default: false
+        description: Verify the installed 0.25.2 to 0.26.0 update on a clean Windows desktop
   # 合入 main 后即可在 Actions UI 里按 ref 手动跑（workflow_dispatch 要求本文件在默认分支上）。
   # 验证期曾临时挂过 push: [claude/win-gate-*] 以便合入前拿结论，结论已出（计划书 §9.8），故移除。
 
@@ -61,14 +65,41 @@ jobs:
       - name: Verify actual Electron identity
         run: pnpm run verify:electron-install
 
+      - name: Fetch the published Windows package
+        if: inputs.published_upgrade
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.25.2 --pattern Nomi-win-x64.exe --dir "$env:RUNNER_TEMP"
+
+      - name: Verify the update from the installed release
+        if: inputs.published_upgrade
+        env:
+          NOMI_WALK_FOREGROUND_OK: '1'
+        run: node tests/installer/published-upgrade.mjs
+
+      - name: Retain upgrade evidence
+        if: always() && inputs.published_upgrade
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-published-upgrade
+          path: |
+            ${{ runner.temp }}/installed-upgrade/evidence/
+            ${{ runner.temp }}/installed-upgrade/dialogs/*.jsonl
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Build
+        if: inputs.published_upgrade != true
         run: pnpm run build
 
       # 与 quality-gate.yml 的 ubuntu job 同两步，去掉 xvfb（Windows runner 自带桌面会话）。
       - name: Electron smoke journeys
+        if: inputs.published_upgrade != true
         run: pnpm run test:e2e
 
       - name: Real user journey suite
+        if: inputs.published_upgrade != true
         run: pnpm run test:journeys
 
       # 走查截图是人眼判断用的证据（R13），失败时尤其要能拿回来看。
@@ -84,6 +115,7 @@ jobs:
           retention-days: 7
 
   win-package:
+    if: inputs.published_upgrade != true
     name: Windows NSIS Package
     runs-on: windows-2025
     timeout-minutes: 60
