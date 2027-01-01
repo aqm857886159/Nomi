@@ -8,7 +8,9 @@ export type AssetId = string & { readonly [asset]: true }
 /** 只由模型参数声明那一处给出；普通字串（地址、缩略图）赋不进来。 */
 export type ParamText = string & { readonly [param]: true }
 
-type Graph = { edges: readonly { from: string; to: string }[]; assetOf: (nodeId: string) => AssetId }
+declare const live: unique symbol
+/** 只由画布仓库给出：手写一张少了连线的「画布」赋不进来。 */
+export type Graph = { readonly [live]: true; edges: readonly { from: string; to: string }[]; assetOf: (nodeId: string) => AssetId }
 export class ReferenceCard {
   readonly #ids: readonly AssetId[]
   private constructor(ids: readonly AssetId[]) { this.#ids = ids }
