@@ -101,7 +101,7 @@ test('机器术语门岗不误报：面向创作者的正常人话全部放行',
   assert.deepEqual(scanMachineJargon(clean), [])
 })
 
-test('提交那一刻就红：这次提交的测试抄了词典里的一句，钩子点名；没提交的不管', () => {
+test('提交那一刻就红：这次提交的测试抄了词典里的一句，钩子点名；没提交的、老版本自己存下的项目不管', () => {
   const { resources } = tsxRequire('../src/i18n/resources.ts', import.meta.url)
   const [sentence] = [...buildCopyIndex([['', resources['zh-CN'].translation]]).keys()].filter((text) => /^\p{Script=Han}+$/u.test(text))
   const cwd = makeTempDir('nomi-copy-hook-')
@@ -112,7 +112,8 @@ test('提交那一刻就红：这次提交的测试抄了词典里的一句，�
   git('init', '-q')
   write('src/copied.test.ts', `expect(label).toBe('${sentence}')\n`)
   write('src/clean.test.ts', "expect(label).toBe(uiText('zh-CN', 'project.saved'))\n")
-  git('add', 'src/clean.test.ts')
+  write('tests/fixtures/old-user-data/projects/v0.1.0/project.json', JSON.stringify({ name: sentence }))
+  git('add', 'src/clean.test.ts', 'tests/fixtures')
   assert.equal(commit().status, 0)
   git('add', 'src/copied.test.ts')
   const red = commit()

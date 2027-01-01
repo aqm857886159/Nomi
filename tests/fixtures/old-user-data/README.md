@@ -84,6 +84,8 @@
 | `projects/v0.20.0-library` | 0.20.0（清单没有上面那两个字段） | 同上，在 0.20.0 的导出里跑 | 同上 |
 | `projects/v0.24.1-storyboard` | 0.24.1（源码提交见 manifest.json） | 在 v0.24.1 导出里跑 `generators/zzStoryboardGen.ts.txt`，真实编辑 store → normalizePayload → createProject/saveProject | 两镜、5/8秒、模型供应商、9:16整片与16:9逐镜覆盖、场、参考锚/绑定、首帧开关和草稿；由 `electron/projects/storyboard.oldUser.test.ts` 走真实读取和 hydration，核对不写项目盘 |
 | `projects/v0.25.1-storyboard-words-only-cards` | 0.25.1（源码提交见 manifest.json） | 同上，在 v0.25.1 导出里跑同一个生成器，带 `V_RELEASE=v0.25.1`、`V_WORDS_ONLY=1` | 同上那份分镜，再加两张只有字的卡：一张「全片风格」（`kind: style`）、一张选了「仅提示词」的角色（`carrier: text`）。0.26 起不能再新建这两种；同一个测试核对照样打得开、不写盘，能改名、能删、能改成会出图的卡 |
+| `projects/v0.26.0-storyboard-bare-model` | 0.26.0（源码提交见 manifest.json） | 同上，在 v0.26.0 导出里跑同一个生成器，带 `V_RELEASE=v0.26.0`、`V_SHOT_MODEL=MiniMax-H3` | 两镜只记着型号 `MiniMax-H3`，没记哪一家（外部助手交方案时只写型号，那一版就是这样存的），没有参考卡、没出过片；`tests/ux/storyboard-old-project-model.walk.mjs` 在真窗口打开，核对打开不写盘、按钮上先亮出这次用哪一家和价、点了才写下那一家 |
+| `projects/v0.26.0-storyboard-vendor-gone` | 同上 | 同上，再加 `V_SHOT_VENDOR=metaso` | 同样两镜，记着 `metaso` 那一家；同一条走查在只接了 APIMart 时打开，核对直说这一家没接、按钮点不动、换一家要他自己点 |
 | `projects/v0.21.0-shot-dialogue` | 0.21.0（源码提交见 manifest.json） | 在 v0.21.0 导出里跑 `generators/zzShotDialogueGen.ts.txt`：真实的分镜方案写画布 → 真实的发送链（只换掉出网那一步）出一条片子 → createProject/saveProject | 台词单独存在 `meta.dialogue` 里的七个节点：一镜图加视频（首帧连着）、出过片的一镜、自己写过字幕的、提示词里本来就有那句的、图片镜、没台词的。`sent-by-v0.25.1.json` 是 0.25.1 打开同一个项目真会发出去的提示词，由 `generators/zzShotDialogueReadBack.ts.txt` 在 v0.25.1 导出里录下（怎么放见文件头）；改完以后把新版本存过的项目再给它读一遍，用的也是这个。`electron/projects/shotDialogue.oldUser.test.ts` 读这两份 |
 | `projects/v0.18.0-robot-example` | 0.18.0（源码提交见 manifest.json） | 在 v0.18.0 导出里跑 `generators/zzExampleTourGen.ts.txt`：那一版自己的新手引导从第一步演到最后一步 → `normalizePayload` → `createProject`/`saveProject` | 「示例：修好一个小机器人」：11 张有图的卡，图的地址还是那一版安装包里面的，盘上没有这些图；由 `electron/projects/robotExample.oldUser.test.ts` 走真实打开，核对 11 张图都落进项目、和随包原图一字节不差 |
 | `projects/v0.25.0-timeline`、`projects/v0.25.1-timeline` | 0.25.0、0.25.1（源码提交见各自的 manifest.json） | 在那一版的导出里跑 `generators/zzTimelineGen.ts.txt`：那一版自己的素材转片段函数 → 真实编辑 store → normalizePayload → createProject/saveProject | 剪过的时间轴：三镜视频、一张压在视频下的图片、一张跨三镜的背景图、一张自己算一镜的图片、一段配乐、一段配音（只有一条声音轨，被旧版自己排到配乐后面）、三句字幕、一个转场，带素材文件；由 `electron/projects/timelineKeepOriginal.test.ts` 走真实打开、改一刀、存盘 |
@@ -175,7 +177,7 @@ pnpm exec vitest run electron/projects/projectLocation.oldUser.test.ts
 
 ### 分镜夹具生成与升级复验
 
-把 `generators/zzStoryboardGen.ts.txt` 复制到那一版（v0.24.1 或 v0.25.1）导出的 `electron/projects/zzStoryboardGen.test.ts`。设 `V_OUT` 为产物目录、`V_RELEASE` 为版本号（缺省 v0.24.1）、`V_SOURCE_REPO` 为含该 tag 的仓库，要带两张只有字的卡就再设 `V_WORDS_ONLY=1`，运行该文件。项目文件由那一版的仓库直接写进 `V_OUT`，脚本自己一个字不写；跑完用下面时间轴一节的同一条 `perl` 命令把根路径换成占位符。`manifest.json` 记录版本、来源提交、身份及编辑输入。地址为 example.invalid，不发送请求、不含凭据。
+把 `generators/zzStoryboardGen.ts.txt` 复制到那一版（v0.24.1、v0.25.1 或 v0.26.0）导出的 `electron/projects/zzStoryboardGen.test.ts`。设 `V_OUT` 为产物目录、`V_RELEASE` 为版本号（缺省 v0.24.1）、`V_SOURCE_REPO` 为含该 tag 的仓库，要带两张只有字的卡就再设 `V_WORDS_ONLY=1`；要两镜都点过同一个型号就设 `V_SHOT_MODEL`，连哪一家一起记下再设 `V_SHOT_VENDOR`（不设就只记型号，这时不带场次和参考卡），运行该文件。v0.26.0 起项目仓库只收「改哪一样」的命令，生成器按版本自己分。项目文件由那一版的仓库直接写进 `V_OUT`，脚本自己一个字不写；跑完用下面时间轴一节的同一条 `perl` 命令把根路径换成占位符。`manifest.json` 记录版本、来源提交、身份及编辑输入。地址为 example.invalid，不发送请求、不含凭据。
 
 升级测试：`pnpm exec vitest run electron/projects/storyboard.oldUser.test.ts`。把夹具拷到临时目录后经真实主进程项目读取、renderer repository、hydration/service/store 打开；比较每镜与参考，项目文件字节和 mtime 不变，保存入口零调用。删除一个 durationSec 应红，恢复后绿。
 

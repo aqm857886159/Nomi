@@ -37,6 +37,8 @@ export const FIX_HINT = [
 
 const TEST_FILE = /\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/
 const UNDER_TESTS = /^tests\/.*\.(?:[cm]?[jt]sx?|json)$/
+/** 老版本自己存下的项目：里面的字是那一版写进用户文件的，改了就不是老项目了。 */
+const SAVED_BY_OLD_RELEASE = /^tests\/fixtures\/old-user-data\/.*\.json$/
 
 const ROOTS = ['src', 'electron', 'scripts', 'tests', 'evals', 'packages']
 
@@ -45,7 +47,7 @@ export function collectTestFiles(root = repoRoot, { staged = false } = {}) {
   const files = staged
     ? gitPaths(['diff', '--cached', '--name-only', '--diff-filter=d', '--', ...ROOTS], { cwd: root }).filter((rel) => fs.existsSync(path.join(root, rel)))
     : trackedFiles({ cwd: root, roots: ROOTS })
-  return files.filter((rel) => (TEST_FILE.test(rel) || UNDER_TESTS.test(rel)) && !ALLOWLIST.includes(rel)).sort()
+  return files.filter((rel) => (TEST_FILE.test(rel) || UNDER_TESTS.test(rel)) && !SAVED_BY_OLD_RELEASE.test(rel) && !ALLOWLIST.includes(rel)).sort()
 }
 
 const CJK = /[㐀-鿿]/

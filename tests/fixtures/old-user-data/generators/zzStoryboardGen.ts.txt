@@ -1,5 +1,6 @@
 // Copy to electron/projects/zzStoryboardGen.test.ts in a release export; run with V_OUT, V_RELEASE (default v0.24.1) and V_SOURCE_REPO.
 // V_WORDS_ONLY=1 adds the two cards releases before 0.26 could make that never become a picture: a style card and a character kept as words.
+// V_SHOT_MODEL=<model key> writes two bare shots instead (no reference, no first frame): the model alone, or model and provider with V_SHOT_VENDOR.
 // Then swap the local path the release recorded for the placeholder (the command is in the README).
 // Only Electron directories are mocked. The release's editor store, serializer and repository write the project.
 import fs from 'node:fs'
@@ -29,14 +30,19 @@ it('saves the release editor state with its real repository', async () => {
     const document = store.addWorkbenchDocument()
     store.renameWorkbenchDocument(document.id, 'Old bookshop script')
     let plan = setPlanDefaultAspect(updateTitle(createEmptyStoryboardPlan(), 'Old bookshop storyboard'), '9:16')
-    plan = addScene(addAnchor(plan, 'character'), 'Bookshop')
-    plan = updateAnchor(plan, plan.anchors[0].id, { name: 'Reader', description: 'Reader in a blue coat', referenceUrl: 'https://example.invalid/old-reader.png', referenceKind: 'image' })
+    const bareModel = process.env.V_SHOT_MODEL
+    if (!bareModel) {
+      plan = addScene(addAnchor(plan, 'character'), 'Bookshop')
+      plan = updateAnchor(plan, plan.anchors[0].id, { name: 'Reader', description: 'Reader in a blue coat', referenceUrl: 'https://example.invalid/old-reader.png', referenceKind: 'image' })
+    }
     if (process.env.V_WORDS_ONLY) {
       plan = addAnchor(addAnchor(plan, 'style'), 'character')
       plan = updateAnchor(plan, plan.anchors[1].id, { name: 'Film look', description: 'Warm film tone, fine grain' })
       plan = updateAnchor(plan, plan.anchors[2].id, { name: 'Narrator', description: 'Never seen, calm old voice', carrier: 'text' })
     }
-    for (let index = 0; index < 2; index++) plan = updateShotAt(plan, index, {
+    for (let index = 0; index < 2; index++) plan = updateShotAt(plan, index, bareModel ? {
+      prompt: `Old shot ${index + 1}`, durationSec: index === 0 ? 5 : 8, modelKey: bareModel, modelVendor: process.env.V_SHOT_VENDOR || undefined,
+    } : {
       prompt: `Old shot ${index + 1}`, durationSec: index === 0 ? 5 : 8,
       modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart',
       sceneId: plan.scenes![0].id, anchorIds: plan.anchors.map(anchor => anchor.id),
@@ -48,7 +54,8 @@ it('saves the release editor state with its real repository', async () => {
     expect(design).toBeTruthy()
     const payload = normalizePayload(readCurrentWorkbenchProjectPayload())
     const project = createProject({ name: `${dirs.release} storyboard`, payload })
-    await saveProject(project.id, { ...project, payload })
+    // 0.26 起存盘口只收命令（存内容 / 存视角 / 改名），更早的版本收整份记录。
+    await (saveProject as (id: string, input: unknown) => Promise<unknown>)(project.id, bareModel ? { kind: 'content', baseRevision: project.revision, payload } : { ...project, payload })
     const registry = JSON.parse(fs.readFileSync(path.join(dirs.root, 'settings/recent-workspaces.json'), 'utf8'))
     const folder = registry.find((entry: { id: string }) => entry.id === project.id).rootPath
     for (const name of fs.readdirSync(path.join(folder, '.nomi'))) {

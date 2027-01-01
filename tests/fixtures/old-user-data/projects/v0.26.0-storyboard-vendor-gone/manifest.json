@@ -1,0 +1,37 @@
+{
+  "release": "v0.26.0",
+  "sourceCommit": "e7baf6a26fe5b96059380a7fe4ad1d5dc816c8c8",
+  "generator": "generators/zzStoryboardGen.ts.txt",
+  "projectId": "workspace-62469a8f-8cf2-4897-8dc8-30cd85066c6a",
+  "documentId": "doc-1e3857c0-edb7-48b3-82df-18c3ecf1e07c",
+  "designId": "storyboard-266ce67c-d280-429c-b6f8-f4f6b7c6e762",
+  "folder": "project",
+  "expectedPlan": {
+    "title": "Old bookshop storyboard",
+    "anchors": [],
+    "shots": [
+      {
+        "index": 1,
+        "shotId": "shot-1",
+        "shotKind": "video",
+        "durationSec": 5,
+        "anchorIds": [],
+        "prompt": "Old shot 1",
+        "modelVendor": "metaso",
+        "modelKey": "MiniMax-H3"
+      },
+      {
+        "index": 2,
+        "shotId": "shot-2",
+        "shotKind": "video",
+        "durationSec": 8,
+        "anchorIds": [],
+        "prompt": "Old shot 2",
+        "modelVendor": "metaso",
+        "modelKey": "MiniMax-H3"
+      }
+    ],
+    "profileKey": "genre.free-form",
+    "aspectRatio": "9:16"
+  }
+}
