@@ -27,11 +27,42 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
 describe("executeProfileOperation adapter verification seam", () => {
+  it("退出发生在参考素材准备中时不启动即梦新任务，旧任务仍能查结果", async () => {
+    const [{ executeProfileOperation }, cli, files, login, { DREAMINA_CURATED_MAPPINGS }] = await Promise.all([
+      import("./runtime"), import("./catalog/dreaminaCli"), import("./catalog/dreaminaInputFiles"),
+      import("./catalog/dreaminaLoginIpc"), import("./catalog/dreaminaVideos"),
+    ]);
+    vi.spyOn(cli, "isDreaminaInstalled").mockReturnValue(true);
+    vi.spyOn(cli, "resolveDreaminaBin").mockReturnValue("fake-dreamina");
+    const run = vi.spyOn(cli, "runDreaminaCli")
+      .mockResolvedValueOnce({ code: 0, stdout: '{"user_id":7,"total_credit":8}', stderr: "" })
+      .mockResolvedValue({ code: 0, stdout: '{"submit_id":"old","gen_status":"querying"}', stderr: "" });
+    await login.dreaminaStatus();
+    const inputFiles = vi.spyOn(files, "materializeInputFiles").mockImplementationOnce(async () => {
+      expect(login.isDreaminaConnected()).toBe(true);
+      login.invalidateDreaminaConnection();
+      return [];
+    });
+    const mapping = DREAMINA_CURATED_MAPPINGS.find(m => m.taskKind === "image_to_video")!;
+    const input = {
+      vendor: { key: "dreamina", name: "即梦", authType: "none" }, apiKey: "",
+      model: { vendorKey: "dreamina", modelKey: mapping.modelKey, kind: "video" },
+      request: { kind: mapping.taskKind, prompt: "crane", extras: { projectId: "p" } },
+      operation: mapping.create, stage: "create",
+    } as Parameters<typeof executeProfileOperation>[0];
+    await expect(executeProfileOperation(input)).rejects.toMatchObject({ refusalCode: "model-config" });
+    expect(inputFiles).toHaveBeenCalledOnce();
+    expect(run).toHaveBeenCalledOnce();
+    await executeProfileOperation({ ...input, stage: "query", operation: mapping.query, providerMeta: { task_id: "old" } });
+    expect(run.mock.calls.map(([args]) => args[0])).toEqual(["user_credit", "query_result"]);
+  });
+
   it("rejects a polluted Antigravity operation envelope at the full-operation runtime boundary", async () => {
     const [{ executeProfileOperation }, { antigravityImageMappings }] = await Promise.all([
       import("./runtime"),

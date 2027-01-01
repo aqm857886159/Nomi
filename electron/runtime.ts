@@ -194,7 +194,10 @@ export async function executeProfileOperation(input: {
     );
     return executeProcessOperation({
       process: input.operation.process,
-      ...(catalog ? { beforeDispatch: () => catalogAfterWait(catalog, input.vendor.key) } : {}),
+      beforeDispatch: () => {
+        if (catalog) catalogAfterWait(catalog, input.vendor.key);
+        assertModelConnection(input.vendor);
+      },
       context,
       projectId: trim(input.request.extras?.projectId),
       writeAsset: writeGeneratedAsset, writeDeterministicAsset: writeGeneratedDeterministicAsset, signal: input.signal, stage: input.stage, identity: { vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind }, antigravityPreflight: input.antigravityPreflight,

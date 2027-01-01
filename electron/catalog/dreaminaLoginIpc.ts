@@ -19,6 +19,7 @@ export type DreaminaStatus = {
 let connected = false;
 let onChange: (() => void) | undefined;
 let pending: Promise<DreaminaStatus> | undefined;
+let loggingOut: Promise<DreaminaStatus> | undefined;
 
 export function onDreaminaConnectionChange(listener: () => void): void {
   onChange = listener;
@@ -34,8 +35,15 @@ function setConnected(next: boolean): void {
   onChange?.();
 }
 
+/** 使已发出的旧账号检查失效，同时保留正在进行的退出屏障。 */
+export function invalidateDreaminaConnection(): void {
+  pending = undefined;
+  setConnected(false);
+}
+
 /** 设置和窗口回前台共用一次检查。登录切换后，之前发出的查询不得恢复旧连接。 */
 export function dreaminaStatus(): Promise<DreaminaStatus> {
+  if (loggingOut) return loggingOut;
   if (pending) return pending;
   const check = readDreaminaStatus().then(status => {
     if (pending !== check) return disconnected(status.installed);
@@ -55,7 +63,7 @@ function disconnected(installed: boolean): DreaminaStatus {
 /** 检测安装 + 登录态 + 积分。user_credit 不耗积分。 */
 async function readDreaminaStatus(): Promise<DreaminaStatus> {
   if (!isDreaminaInstalled()) return disconnected(false);
-  const ran = await runDreaminaCli(["user_credit"], { timeoutMs: 20_000, retries: 0 }).catch(() => null);
+  const ran = await runDreaminaCli(["user_credit"], { timeoutMs: 20_000 }).catch(() => null);
   if (!ran) return disconnected(true);
   const status = parseAccountStatus(ran.stdout, ran.stderr);
   return {
@@ -94,7 +102,7 @@ export async function dreaminaLoginPoll(deviceCode: string): Promise<DreaminaLog
   );
   const text = `${ran.stdout}\n${ran.stderr}`;
   if (/登录成功|oauth\s*登录成功|login\s*success/i.test(text)) {
-    pending = undefined; // 接入卡随即重新查会员资格，不能复用扫码前的结果。
+    invalidateDreaminaConnection(); // 接入卡随即重新查会员资格，不能复用扫码前的结果。
     return { status: "success", message: desktopT("dreamina.loginSuccess") };
   }
   if (/超时|timeout|等待登录/i.test(text)) return { status: "pending", message: desktopT("dreamina.waiting") };
@@ -105,10 +113,10 @@ export async function dreaminaLoginPoll(deviceCode: string): Promise<DreaminaLog
 export async function dreaminaLogout(): Promise<{ ok: boolean }> {
   const logout = runDreaminaCli(["logout"], { timeoutMs: 15_000 })
     .catch(() => null).then(() => disconnected(true));
-  pending = logout;
-  setConnected(false);
+  loggingOut = logout;
+  invalidateDreaminaConnection();
   await logout;
-  if (pending === logout) pending = undefined;
+  if (loggingOut === logout) loggingOut = undefined;
   return { ok: true };
 }
 

@@ -12,7 +12,8 @@ import { billingKindForTaskKind, type HttpOperation, type ProfileKind } from "./
 import { localizedAssetTypeOf, type LocalizedAssetType } from "../assets/localizedAsset";
 import { runDreaminaCli, resolveDreaminaBin } from "./dreaminaCli";
 import { logWarn } from "../logging/logger";
-import { normalizeDreaminaOutput, buildMultiframeArgs, splitTransitionLines, describeDreaminaFailure } from "./dreaminaCodec";
+import { normalizeDreaminaOutput, buildMultiframeArgs, splitTransitionLines, describeDreaminaFailure, isLoginExpired, isNotMaestroVip } from "./dreaminaCodec";
+import { invalidateDreaminaConnection } from "./dreaminaLoginIpc";
 import { renderTemplateValue } from "../ai/requestPipeline";
 import { contentTypeFromPath } from "../assets/assetPaths";
 import { materializeInputFiles } from "./dreaminaInputFiles";
@@ -93,6 +94,7 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
 
   const bin = resolveDreaminaBin();
   if (!bin) {
+    invalidateDreaminaConnection();
     throw new Error("未找到即梦 CLI（dreamina）。请在「模型设置 · 即梦会员」卡里一键安装，或终端运行 curl -fsSL https://jimeng.jianying.com/cli | bash。");
   }
 
@@ -155,6 +157,8 @@ export async function executeProcessOperation(input: ProcessOperationInput): Pro
       normalized.submitId || normalized.genStatus || normalized.remoteUrls.length || normalized.localPaths.length,
     );
     if (!hasAnySignal) {
+      const diagnostic = [ran.stdout, ran.stderr].join("\n");
+      if (isLoginExpired(diagnostic) || isNotMaestroVip(diagnostic)) invalidateDreaminaConnection();
       throw new Error(describeDreaminaFailure(ran.code, ran.stdout, ran.stderr));
     }
 
