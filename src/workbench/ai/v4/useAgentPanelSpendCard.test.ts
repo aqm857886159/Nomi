@@ -49,12 +49,13 @@ vi.mock('../../generation/list/generationListModelLabels', () => {
 })
 
 import { awaitedMediaToken } from '../../../../electron/shared/canvas/approvedRequest'
+import type { VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import i18n from '../../../i18n'
 import { ownPendingCanvasWrite } from '../../generationCanvas/events/canvasWriteBoundary'
 import { createProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { resetGenerationModelDefaultsForTest } from '../../generationCanvas/model/generationModelDefaults'
 import { captureApprovedGenerationInputs } from '../../generationCanvas/runner/runProjectDelivery'
-import { sendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import { sendCostPrinted, sendCostText } from '../../generationCanvas/spend/sendCostFormat'
 import type { PendingSpendConfirm, PendingSpendRead, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
 import type { ProductionActionResult } from '../../production/productionRunApi'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
@@ -327,9 +328,11 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     }))
   })
 
-  it.each(['reference', 'resolution'] as const)('付费卡换输入时只承认眼前这份价，更新后只交一次 %s', async change => {
-    const quote = (credits: number) => ({ kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / 10,
-      credits, creditsConversionAsOf: '2026-11-23', source: 'catalog:acme/img-model' } as const)
+  it.each([
+    ['reference', 'estimate'], ['resolution', 'estimate'], ['resolution', 'rough'],
+  ] as const)('付费卡换输入时只承认眼前这份价，更新后只交一次 %s（%s）', async (change, kind) => {
+    const quote = (credits: number) => ({ kind, mediaKind: 'image', basis: 'input-media-assumed', sourceReason: 'input-media', origin: 'catalog', unit: 'usd', usd: credits / 10,
+      credits, creditsConversionAsOf: '2026-11-23', source: 'catalog:acme/img-model' } as unknown as VendorPriceQuote)
     const replacement = deferred<ReturnType<typeof quote>>()
     const vendorPricePreview = vi.fn().mockResolvedValueOnce(quote(2)).mockResolvedValueOnce(quote(3))
       .mockReturnValueOnce(replacement.promise).mockResolvedValueOnce(quote(3))
@@ -337,7 +340,7 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     const view = mount(ready(offer([shot(1), shot(2)])))
     await view.settle()
     const prices = (first: number) => ({ price: { perItem: [first, 3].map(credits => ({
-      amount: sendCostPrinted(quote(credits), 'zh-CN', 'credits', i18n.t).text,
+      amount: sendCostText(quote(credits), 'zh-CN', 'credits', i18n.t).text,
       unit: 'credits',
     })) } })
     expect(api.slot).toMatchObject(prices(2))
@@ -379,6 +382,13 @@ describe('按下那一刻：卡上画着的 = 交出去的', () => {
     // 两镜比例不同了：比例不再是共同项，回到各自那一行。
     expect(api.body?.summary).not.toContain('16:9')
     expect(api.body?.pointers.map((pointer) => pointer.note)).toEqual(['16:9', '9:16'])
+  })
+
+  it('重拍：条上写的是这次要拍几秒，不是上一条片子出来的长度', () => {
+    seedCanvas([{ ...node('n1', { duration: 4 }), kind: 'video', status: 'success', result: { type: 'video', url: 'nomi-local://asset/last.mp4', durationSeconds: 5 } } as unknown as GenerationCanvasNode])
+    mount(ready(offer([shot(1, { kind: 'video' })])))
+    expect(api.body?.summary).toContain('4s')
+    expect(api.body?.summary).not.toContain('5s')
   })
 
   it('卡只订卡上那几镜的节点：画布上别的节点改了参数 / 被拖了，卡不重渲；卡上那一镜改了才重渲（200 节点的画布上拖一张卡不带着卡重渲）', () => {

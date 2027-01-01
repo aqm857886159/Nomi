@@ -153,6 +153,8 @@ export const COST_LABEL_EXACT = Object.freeze({
   'generationCommon.composer.sendCostLowBalance.heldDescription': Object.freeze({ 'zh-CN': '这次大约只花 {{cost}} 积分，但{{vendor}}会先押 {{need}} 积分（按最长时长），出完按实际扣，多的退回。余额约 {{balance}} 积分，还差 {{shortfall}} 积分才押得下。', en: 'This run costs only about {{cost}} credits, but {{vendor}} first holds {{need}} credits (the longest length), then charges what was used and returns the rest. Your balance is about {{balance}} credits, {{shortfall}} short of the hold.' }),
   'modelSetup.apimartVerification.credits': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
   'taskCenter.row.settledCredits': Object.freeze({ 'zh-CN': '{{amount}} 积分', en: '{{amount}} credits' }),
+  // 照片子拍的那张表：有一笔没人报过价，合计就不印数，只说有一笔不知道。只认这一句。
+  'shotTable.remade.spentUnknown': Object.freeze({ 'zh-CN': '至少有一笔费用未知', en: 'At least one cost is unknown' }),
   'taskCenter.footer.todaySpent': Object.freeze({ 'zh-CN': '今天 {{amount}} 积分', en: 'Today {{amount}} credits' }),
   // 图层分离 ≥50 层提醒句里的约价（板 2026-11-26-layer-split · layers.params-panel）：单位跟发送键，积分档时印这一句。
   'generationCommon.layerSplitComposer.creditsAmount': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),

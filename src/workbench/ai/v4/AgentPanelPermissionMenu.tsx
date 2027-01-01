@@ -4,9 +4,8 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StarterVideoResolution } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
-import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { getUnpickedVideoResolution, subscribeGenerationModelDefaults } from '../../generationCanvas/model/generationModelDefaults'
-import { priceOrUnknown, priceTotalsText } from '../../generationCanvas/spend/sendCostFormat'
+import { priceOrUnknown, priceTotalsForDisplay, priceTotalsText } from '../../generationCanvas/spend/sendCostFormat'
 import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { STARTER_CLIP_SECONDS, useStarterClipPrice } from '../../generationCanvas/spend/useStarterClipPrice'
 import { V4PermissionPopover } from './AgentPanelV4Composer'
@@ -23,7 +22,7 @@ export function AgentPanelPermissionMenu({ permission, onCard, onSelect }: {
   const remembered = React.useSyncExternalStore(subscribeGenerationModelDefaults, getUnpickedVideoResolution, getUnpickedVideoResolution)
   const resolution = remembered && permission !== 'direct' ? onCard ?? remembered : remembered
   const { vendorKey, quote, pending } = useStarterClipPrice(resolution)
-  const printed = priceTotalsText(sumPricesByUnit([{ vendorKey: vendorKey ?? '', price: quote }]), i18n.language, unit, t)
+  const printed = priceTotalsText(priceTotalsForDisplay([{ vendorKey: vendorKey ?? '', price: quote }]), i18n.language, unit, t)
   const price = priceOrUnknown(printed, t)
   const say = (): string => {
     if (printed.amount) return t('agentPanelV4.permissionLine.directAt', { resolution, seconds: STARTER_CLIP_SECONDS, price })

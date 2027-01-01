@@ -228,7 +228,9 @@ try {
       await win.waitForFunction(() => window.__barFirstFramesDone, null, { timeout: stationTimeout() })
       const frames = await win.evaluate(() => window.__barFirstFrames)
       const final = frames.at(-1)
-      const settledAt = frames.findLastIndex(frame => Math.abs(frame.width - final.width) > .5) + 1
+      const widthSettledAt = frames.findLastIndex(frame => Math.abs(frame.width - final.width) > .5) + 1
+      // 宽度定下来以后再量一次字才排得出来，样子最多晚两帧定，定了不许再变。
+      const settledAt = Math.max(widthSettledAt, frames.findLastIndex(frame => frame.shape !== final.shape) + 1)
       await screenshotSettled(win, { path: shot(`first-mount-${lang(locale)}`) })
       await leaveProjectIfOpen(win, '回项目库卸载分镜表')
       await win.locator('.workbench-storyboard').waitFor({ state: 'detached', timeout: stationTimeout() })
@@ -236,8 +238,8 @@ try {
       await switchWorkspace(win, 'creation')
       await openStoryboardEditor(win, { pick: 'first' }, '同数据重开核屏上样子')
       const reopened = await readBar(win.locator('.workbench-storyboard [data-storyboard-row="1"]').first())
-      record.firstMount = { frames, settledAt, reopened }
-      if (frames.length !== 30 || frames.slice(settledAt).some(frame => frame.out.length || frame.items < 2 || frame.shape !== reopened.shape) || final.shape !== reopened.shape) record.failures.push(`首挂载不变量: ${JSON.stringify(record.firstMount)}`)
+      record.firstMount = { frames, widthSettledAt, settledAt, reopened }
+      if (frames.length !== 30 || settledAt - widthSettledAt > 2 || frames.slice(widthSettledAt).some(frame => frame.out.length || frame.items < 2) || final.shape !== reopened.shape) record.failures.push(`首挂载不变量: ${JSON.stringify(record.firstMount)}`)
       await screenshotSettled(win, { path: shot(`first-mount-reopened-${lang(locale)}`) })
       record.passed = record.failures.length === 0
       if (!record.passed) { failed = true; for (const failure of record.failures) console.error(`✗ ${locale} · 关面板后出界或相压 · ${failure}`) }

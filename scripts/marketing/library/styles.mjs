@@ -3,7 +3,7 @@ import { baseCss, filmFrameCss } from '../styles.mjs'
 
 /** 长正文：技能正文、资料小页、模型的详细介绍。 */
 export const proseCss = `
-.prose { min-width: 0; color: var(--fg-secondary); }
+.prose { min-width: 0; color: var(--fg-secondary); overflow-wrap: break-word; }
 .prose > :first-child { margin-top: 0; }
 .prose h2 { margin: var(--space-5) 0 var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
 .prose > h2:first-child { padding-top: 0; border-top: 0; }
@@ -51,6 +51,11 @@ const libraryOnlyCss = `
 .slot { word-break: keep-all; padding-inline: var(--space-1); border-radius: var(--radius-control); background: var(--accent-tint); color: var(--accent); }
 .prompt-block .copy-button { position: absolute; right: var(--space-2); bottom: var(--space-2); }
 .alt-name { font: var(--type-caption); color: var(--fg-secondary); }
+
+/* 挑一个、填一格 */
+.jump .button[aria-pressed="true"] { background: var(--fg-primary); border-color: var(--fg-primary); color: var(--bg-canvas); }
+.field { width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-surface); }
+.field:focus { border-color: var(--accent); outline-offset: 1px; }
 
 /* 手机底部那条（phonebar.mjs） */
 .phonebar { display: none; }
@@ -177,9 +182,6 @@ const promptsOnlyCss = `
 .prompt-finder .jump { grid-column: 1 / -1; margin-top: 0; }
 .prompt-finder [hidden] { display: none; }
 .prompt-results { padding-top: 0; border-top: 0; }
-.jump .button[aria-pressed="true"] { background: var(--fg-primary); border-color: var(--fg-primary); color: var(--bg-canvas); }
-.field { width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-surface); }
-.field:focus { border-color: var(--accent); outline-offset: 1px; }
 .prompt-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5) var(--space-4); }
 .prompt-grid[hidden], .prompt-card[hidden], .prompt-empty[hidden] { display: none; }
 .prompt-grid + .prompt-grid { margin-top: var(--space-5); }

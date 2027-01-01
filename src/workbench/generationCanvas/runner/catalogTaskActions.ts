@@ -1,4 +1,4 @@
-import { taskRequestOutputCount } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { OUTPUT_COUNT_KEYS, taskRequestOutputCount } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { aspectRatioControlKey, imageDimensionRatio, isAutoOptionValue, parseAspectRatioValue } from '../../../../electron/shared/aspectRatioValue'
 import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
@@ -421,7 +421,7 @@ export function buildCatalogTaskRequest(
   // The confirmation counts only output controls declared by the resolved image mode,
   // plus batch upscale / unmapped custom models via the shared canonical request counter.
   const outputCountControl = sendArchetype?.kind === 'image'
-    ? sendMode?.mode.params.find(param => param.key === 'n' || param.key === 'num_images' || param.key === 'output_count')
+    ? sendMode?.mode.params.find(param => (OUTPUT_COUNT_KEYS as readonly string[]).includes(param.key))
     : undefined
   const builtRequest: TaskRequestDto = {
     kind,

@@ -2,12 +2,18 @@ import type { GenerationNodeResult } from '../model/generationCanvasTypes'
 import { canvasHistoryHead, recordPrimaryChange } from '../events/canvasPatchHistory'
 
 type Direction = 'undo' | 'redo'
+type TimelineReconcilerMedia = {
+  dimensions?: { width: number; height: number } | null
+  sourceAspectRatio?: number
+  durationSeconds?: number
+}
+
 type TimelineReconciler = {
   getState(): {
     timelineHistory: { entries: { pastStates: readonly object[]; futureStates: readonly object[] } }
     undoTimeline(): void
     redoTimeline(): void
-    reconcileTimelineForUpdatedNodes(nodeId: string, result: GenerationNodeResult): void
+    reconcileTimelineForUpdatedNodes(nodeId: string, result: GenerationNodeResult, media?: TimelineReconcilerMedia): void
     reconcileTimelineForDeletedNodes(nodeIds: readonly string[]): void
     reconcileTimelineForRestoredNodes(nodeIds: readonly string[]): void
   }
@@ -31,10 +37,12 @@ function timelineHead(direction: Direction) {
 export function reconcilePrimaryChange(
   nodeId: string,
   result: GenerationNodeResult,
-  change: { selected: object | undefined } | { generated: GenerationNodeResult | undefined; priorMeta?: Readonly<Record<string, unknown>> },
+  change:
+    | { selected: object | undefined; media?: TimelineReconcilerMedia }
+    | { generated: GenerationNodeResult | undefined; priorMeta?: Readonly<Record<string, unknown>>; media?: TimelineReconcilerMedia },
 ) {
   const previous = timelineHead('undo')
-  reconciler?.getState().reconcileTimelineForUpdatedNodes(nodeId, result)
+  reconciler?.getState().reconcileTimelineForUpdatedNodes(nodeId, result, change.media)
   const frame = timelineHead('undo')
   if (!frame || frame === previous) return
   const step = 'selected' in change ? change.selected

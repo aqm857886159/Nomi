@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as pause } from 'node:timers/promises'
 import { require as load } from 'tsx/cjs/api'
-import { resolveProductionDefaultAssistants } from '../../scripts/check-default-assistant-completeness.mjs'
 import { budget, quote, reserve } from './budget.mjs'
 import { median } from './summary.mjs'
 
@@ -9,12 +8,9 @@ import { median } from './summary.mjs'
 // Resolve from the installed entry. Failing to load it must fail the measurement.
 const { computeCacheWaste } = await import(new URL('./core/cache-stats.js', import.meta.resolve('@earendil-works/pi-coding-agent')))
 const { APIMART_TEXT_MODELS } = load('../../electron/catalog/apimartTexts.ts', import.meta.url)
-// Use the same in-memory fresh catalog and candidate ranking as the desktop default check.
-// It never opens a user catalog. Upgraded installations can have a different default.
-const defaults = await resolveProductionDefaultAssistants()
-const fresh = defaults.find(target => target.role.split('+').includes('fresh-install'))
-if (fresh?.vendorKey !== 'apimart' || !fresh.modelKey) throw Error('No supported fresh-install assistant for rehearsal')
-export const defaultModel = fresh.modelKey
+// The one model this tool reads and rehearses: native Gemini wire format, photo input, its own prices.
+// Written out on purpose. It is not the product's default assistant and does not follow it.
+export const meteredModel = 'gemini-4-neon'
 export const digest = data => createHash('sha256').update(data).digest('hex')
 
 export function priceOf(modelKey) {
@@ -82,9 +78,9 @@ const sum = (rows, f) => rows.reduce((n, row) => n + f(row), 0)
 const nonNegative = n => Number.isFinite(n) && n >= 0
 function checkedUsage(call) {
   const m = call.assistant, u = (call.summary ?? m)?.usage
-  if (call.body.model !== undefined && call.body.model !== defaultModel) throw Error('Unexpected wire model')
+  if (call.body.model !== undefined && call.body.model !== meteredModel) throw Error('Unexpected wire model')
   if (!call.summary) {
-    if (m?.provider !== 'apimart' || m.model !== defaultModel || (m.responseModel !== undefined && m.responseModel !== defaultModel)) {
+    if (m?.provider !== 'apimart' || m.model !== meteredModel || (m.responseModel !== undefined && m.responseModel !== meteredModel)) {
       throw Error('Default model changed, rerun the complete series')
     }
     if (m.role !== 'assistant' || !nonNegative(m.timestamp) || ['error', 'aborted'].includes(m.stopReason)) throw Error('Incomplete assistant response')
@@ -138,7 +134,7 @@ function sample(run, script = prompts) {
   if (turns.length !== script.length) throw Error(script === prompts ? 'Expected three separate turns' : 'Expected the opening photo task and both background edits')
   const breaks = [], entries = [], waste = [], rows = [], posts = []
   const protocol = turns[0].requests?.[0]?.protocol
-  const prices = { getModel: () => ({ cost: priceOf(defaultModel) }) }
+  const prices = { getModel: () => ({ cost: priceOf(meteredModel) }) }
   const since = from => Object.fromEntries(Object.entries(waste.at(-1)).map(([k, n]) => [k, n - (from?.[k] ?? 0)]))
   let prev, count = 0, compacted = false, cacheKnown = true
   for (const [i, turn] of turns.entries()) {
@@ -229,7 +225,7 @@ export function summarizeRuns(trials) {
   if (samples.some(s => s.protocol !== samples[0].protocol || s.thinking !== samples[0].thinking)) {
     throw Error('Different initial protocol or thinking configuration')
   }
-  return { mode, revision, model: defaultModel, media, samples, ...(guard ? {
+  return { mode, revision, model: meteredModel, media, samples, ...(guard ? {
     source: 'guard', missing: ['raw provider usage', ...(samples.some(s => s.all.summaryRequests) ? ['summary end time'] : [])],
   } : {}), medians: {
     turns: prompts.map((_, i) => middle(samples.map(s => s.turns[i]))),
@@ -246,7 +242,7 @@ export function middle(rows) {
 
 // The offline clock and ledger can consume a local fixture or prior receipts.
 // Neither path grants permission to issue a model request.
-export function probeInput(modelKey = defaultModel, protocol = 'openai') {
+export function probeInput(modelKey = meteredModel, protocol = 'openai') {
   const model = { provider: 'apimart', modelKey }
   const text = (prompts.join('\n') + '\n').repeat(80) + '只答好。'
   const body = protocol === 'gemini'

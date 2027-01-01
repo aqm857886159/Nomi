@@ -59,6 +59,17 @@ export function visualAnchorKindOf(node: VisualAnchorNodeLike | undefined | null
   return null
 }
 
+const REFERENCE_ONLY_EDGE_MODES: ReadonlySet<string> = new Set(['character_ref', 'style_ref', 'composition_ref'])
+
+/**
+ * 这张图不自动当尾帧：角色 / 场景 / 道具卡，或线上写明是角色、风格、构图参考。片子收在一张定妆图上，花了钱才看得到。
+ * 明说了首帧 / 尾帧（拖到那一格、外部助手写明）的照他说的走。
+ */
+export function staysOffTail(source: VisualAnchorNodeLike | undefined, edgeMode?: string): boolean {
+  if (edgeMode === 'first_frame' || edgeMode === 'last_frame') return false
+  return visualAnchorKindOf(source) !== null || REFERENCE_ONLY_EDGE_MODES.has(edgeMode ?? '')
+}
+
 /**
  * 锚种类 → 画布节点种类。角色/场景有专用卡；道具无专用节点种类 → 用 image（通用参考图节点），
  * 由 `meta.anchorKind:'prop'` 把它认回道具。文本锚（style）不落图，不走到这。

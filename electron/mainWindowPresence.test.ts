@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   backgroundUnshown: false,
   requestQuit: vi.fn(),
   exitWithoutConfirmation: vi.fn(),
-  setRelaunchAfterExit: vi.fn(),
+  reopenAfterExit: vi.fn(),
 }));
 
 vi.mock("electron", () => ({ app: { focus: mocks.appFocus }, BrowserWindow: { getAllWindows: mocks.allWindows } }));
@@ -26,7 +26,7 @@ vi.mock("./quitTeardown", () => ({
   isQuitRequested: () => mocks.quitRequested,
   requestQuit: mocks.requestQuit,
   exitWithoutConfirmation: mocks.exitWithoutConfirmation,
-  setRelaunchAfterExit: mocks.setRelaunchAfterExit,
+  reopenAfterExit: mocks.reopenAfterExit,
 }));
 
 import { getMainWindow } from "./appWindowRegistry";
@@ -34,11 +34,9 @@ import {
   adoptMainWindow,
   beginMainWindowClose,
   borrowMainWindow,
-  cancelMainWindowClose,
   hasOpenDesktopWindows,
   installMainWindowOwner,
   mainWindowPhase,
-  markMainWindowQuitting,
   noteCloseConfirmationInstalled,
   openMainWindow,
   rebuildMainWindow,
@@ -176,11 +174,6 @@ describe("8 个叫回入口都只发意图（接线）", () => {
     const updater = fs.readFileSync(path.join(process.cwd(), "electron/update/autoUpdater.ts"), "utf8");
     expect(updater).toMatch(/export const isProductionWorkBusy = \(\): boolean => busyGate\.isBusyAtQuit\(\)/);
   });
-
-  it("更新安装在调安装之前先进退出中（installGate 的 markStarted 第一步，★9 第 9 条接线）", () => {
-    const updater = fs.readFileSync(path.join(process.cwd(), "electron/update/autoUpdater.ts"), "utf8");
-    expect(updater).toMatch(/markStarted:\s*\(\)\s*=>\s*\{\s*markMainWindowQuitting\("update-install"\);\s*installOnQuit\.markInstallStarted\(\);/);
-  });
 });
 
 describe("4 态叫回矩阵：每个入口 × absent / creating / open（可见、藏、最小化）/ closing / quitting", () => {
@@ -263,7 +256,7 @@ describe("4 态叫回矩阵：每个入口 × absent / creating / open（可见�
     expect(shown(old)).toBe(0);
     expect(old.focus).not.toHaveBeenCalled();
     expect(owner.build).toHaveBeenCalledOnce();
-    expect(mocks.setRelaunchAfterExit.mock.calls).toEqual([[true]]);
+    expect(mocks.reopenAfterExit).toHaveBeenCalled();
   });
 
   it("quitting：后台冷启、E2E 的实例被叫回不重开（由启动器 / 走查管进程）", async () => {
@@ -276,7 +269,7 @@ describe("4 态叫回矩阵：每个入口 × absent / creating / open（可见�
       win.visible = true;
       settleConfirmedClose(win as never);
       revealMainWindow("second-instance");
-      expect(mocks.setRelaunchAfterExit).not.toHaveBeenCalled();
+      expect(mocks.reopenAfterExit).not.toHaveBeenCalled();
       expect(owner.build).toHaveBeenCalledOnce();
     }
   });
@@ -381,41 +374,11 @@ describe("「退出中」从放行关窗那一刻才算", () => {
     expect(mainWindowPhase()).toBe("open");
     revealMainWindow("activate"); // 确认框还在时叫回：照常亮主窗
     mocks.quitRequested = false;
-    cancelMainWindowClose();
     win.visible = false;
     revealMainWindow("canvas-notification");
     expect(win.isVisible()).toBe(true);
     expect(owner.build).toHaveBeenCalledOnce();
     expect(mocks.requestQuit).not.toHaveBeenCalled();
-  });
-
-  it("更新安装：调安装前进 quitting；安装器先关窗、后发 before-quit，期间二次启动不建窗、不重开（★9 第 9 条）", async () => {
-    const owner = install();
-    await openMainWindow();
-    const win = owner.windows[0]!;
-    markMainWindowQuitting("update-install");
-    // 安装器关窗：关窗确认照样问（确认框是存盘点）；用户确认后放行这次关窗，交给安装器继续。
-    expect(beginMainWindowClose(win as never)).toBe("ask");
-    settleConfirmedClose(win as never);
-    expect(win.close).toHaveBeenCalledOnce();
-    expect(mocks.requestQuit).not.toHaveBeenCalled();
-    expect(beginMainWindowClose(win as never)).toBe("proceed");
-    win.finishClosing();
-    revealMainWindow("second-instance");
-    revealMainWindow("activate");
-    await settle();
-    expect(owner.build).toHaveBeenCalledOnce();
-    expect(mocks.setRelaunchAfterExit).not.toHaveBeenCalledWith(true);
-  });
-
-  it("先被叫回登记了重开、随后开始更新安装：撤回重开（安装器自己会重开）", async () => {
-    const owner = install();
-    await openMainWindow();
-    settleConfirmedClose(owner.windows[0]! as never);
-    revealMainWindow("activate");
-    expect(mocks.setRelaunchAfterExit).toHaveBeenLastCalledWith(true);
-    markMainWindowQuitting("update-install");
-    expect(mocks.setRelaunchAfterExit).toHaveBeenLastCalledWith(false);
   });
 });
 

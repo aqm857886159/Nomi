@@ -2,6 +2,7 @@
 //   1. 中文、日文没有空格，浏览器会在任何两个字之间断行。标题和表格里按词（Intl.Segmenter）插 <wbr>，配上 keep-all：
 //      一行只在词和词之间断，「客户」不会拆成两行；表格一列最窄也放得下最长的那个词，「创作」竖不起来。
 //      句尾的几个词不给断点：「主题先行」整个下去，不会只掉一个「先行」。
+//      首屏那句和各段说明（SHORT_COPY）也这样排，只管中文：日文正文由浏览器按文节断（styles.mjs 的 auto-phrase），比按词断好。
 //   2. 表格第一列都很短，就一行放完，不和别的列抢宽度。
 //   3. 三列以上、格子里是话的普通表，手机上一行变一张小卡：第一格当标题，其余左边列名、右边内容，不左右滑、不切字。
 //      四列以内、后面都是数的表（价格）不拆：手机上放得下，竖着一眼能比。
@@ -101,9 +102,16 @@ function finishTable(table, lang) {
   return classes ? body.replace('<table>', `<table class="${classes}">`) : body
 }
 
+/** 标题里带数字的连写词（30-second、GPT-4o）不从短横线后面断开。 */
+const holdNumbered = (text) => text.replace(/\b(?:\w*\d\w*-|[A-Za-z]+-(?=\d))(?=\w)/g, '$&\u2060')
+
+/** 标题下面那几句短话。长文章不收：一段好几行，断在哪都读得顺。typeset.css 和 probeSplitWords 用同一份名单。 */
+const SHORT_COPY = /\bclass="(?:[^"]*\s)?(?:lede|body|section-intro)(?:\s[^"]*)?"/
+
 export function typeset(html) {
   const lang = /<html\b[^>]*\blang="([a-z]+)/.exec(html)?.[1] ?? 'zh'
   return html
     .replace(/<table\b[\s\S]*?<\/table>/g, (table) => finishTable(table, lang))
-    .replace(/(<h([1-4])\b[^>]*>)([\s\S]*?)(<\/h\2>)/g, (whole, open, level, inner, close) => (/\bvisually-hidden\b/.test(open) ? whole : `${open}${eachText(inner, (text, last) => breakAtWords(text, lang, last))}${close}`))
+    .replace(/(<h([1-4])\b[^>]*>)([\s\S]*?)(<\/h\2>)/g, (whole, open, level, inner, close) => (/\bvisually-hidden\b/.test(open) ? whole : `${open}${eachText(inner, (text, last) => breakAtWords(holdNumbered(text), lang, last))}${close}`))
+    .replace(/(<p\b[^>]*>)([\s\S]*?)(<\/p>)/g, (whole, open, inner, close) => (lang === 'zh' && SHORT_COPY.test(open) ? `${open}${eachText(inner, (text, last) => breakAtWords(text, lang, last))}${close}` : whole))
 }

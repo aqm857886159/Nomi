@@ -15,7 +15,7 @@ import { resultIdentity } from '../../generationCanvas/model/nodeResultLifecycle
 import { canvasVideoPosterOf } from '../../generationCanvas/nodes/canvasImageSource'
 import { LoopingClip, PlayMark } from '../../generationCanvas/nodes/shotTable/LoopingClip'
 import { frameInRow } from '../../generationCanvas/nodes/shotTable/shotTableRowMetrics'
-import { settledPrice } from '../../generationCanvas/spend/filmCost'
+import { takeCost } from '../../generationCanvas/spend/filmCost'
 import { priceInWords } from '../../generationCanvas/spend/sendCostFormat'
 import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { useNodesPricePreview } from '../../generationCanvas/spend/useNodePricePreview'
@@ -101,8 +101,9 @@ function FinishedTake({ node, shot }: { node: GenerationCanvasNode & { result: G
   const open = (take: GenerationNodeResult) => setOpened(canvasNodeToAssetRefs(node).find((asset) => asset.ownerResultId === resultIdentity(take)) ?? null)
 
   const facts = nodePointerSummaryFacts(nodeWhenTaken(node, choice.now), nameOf(nodeWhenTaken(node, choice.now)))
-  const settled = price && settledPrice(choice.now, price.price)
-  const paid = settled && priceInWords([{ vendorKey: price.vendorKey, price: settled }], i18n.language, unit, t)
+  // 这一句写的是「扣了」：供应商没回数的那一条不提钱。
+  const cost = price && takeCost(choice.now, price.vendorKey)
+  const paid = cost?.charged && priceInWords([cost], i18n.language, unit, t)
   const name = t('shotTable.remade.shotNumber', { shot: shot.number })
   const aspect = aspectFromText(facts.aspect)
   const playLabel = t('shotTable.remade.playShot', { shot: shot.number })

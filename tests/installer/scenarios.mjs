@@ -35,8 +35,15 @@ export const REQUIRED_COVERAGE = Object.freeze({
   'unowned-sidecar': '没有待恢复记录的同名旁边目录属于用户',
   'nested-old-upgrade': '旧版升级那一次的安装器子目录内用户文件',
   'user-data-three-places': '用户数据放三处（默认位置、安装目录外的自选位置、安装目录里），升级后、卸载后各验一遍',
-  'in-app-update': '在软件里查 → 下 → 重启装上，安装包从我们的域名拿到，装好自己重开，用户数据还在',
+  'in-app-update': '在软件里查 → 下 → 重启装上：安装包从我们的域名拿到，一个窗口都不弹，装在原来的位置、只有一份，自己重开，用户数据还在',
   'in-app-update-own-domain-down': '我们的域名断了，软件自己换 GitHub 下完',
+  'in-app-update-on-quit': '下好以后不点重启、正常退出：顺手装上，不重开',
+  'in-app-update-while-generating': '镜头还在生成时点更新：写明有任务在跑，不重启',
+  'in-app-update-unsaved-edit': '刚改的字还没存就点了重启：重开以后字和生成的图都在',
+  'in-app-update-default-place': '只给自己装、装在默认位置的，在软件里更新',
+  'in-app-update-impatient': '更新装到一半，他等不及自己又双击了图标',
+  'in-app-update-changed-place': '换过安装位置的，在软件里更新',
+  'in-app-update-all-users': '给所有人装的，在软件里更新',
 })
 
 /** 每个场景：id（执行器按它认领）、设计卡编号、认领的覆盖面、一句话。断言细节在执行器里，和设计卡 ★9 表逐行对应。 */
@@ -136,8 +143,18 @@ export const SCENARIOS = Object.freeze([
   },
   {
     id: 'latest-release-to-new-update', card: 'A17',
-    covers: ['latest-to-new', 'user-data-three-places', 'plain-uninstall', 'in-app-update', 'in-app-update-own-domain-down'],
-    title: '最近发布版 → 新版：靠旧版清单卸载器清掉已退出顶层的旧文件（不留旧图形库）；新版在软件里把自己更新到最近发布版，再断开我们的域名下一遍；三处用户数据原样保留，再卸载清空',
+    covers: ['latest-to-new', 'user-data-three-places', 'plain-uninstall', 'in-app-update', 'in-app-update-own-domain-down', 'in-app-update-on-quit', 'in-app-update-changed-place'],
+    title: '最近发布版 → 新版：靠旧版清单卸载器清掉已退出顶层的旧文件（不留旧图形库）；新版在软件里点重启更新到最近发布版，再断开我们的域名下一遍、正常退出时装上；三处用户数据原样保留，再卸载清空',
+  },
+  {
+    id: 'in-app-update-with-work-in-progress', card: 'A18',
+    covers: ['in-app-update', 'in-app-update-while-generating', 'in-app-update-unsaved-edit', 'in-app-update-default-place', 'in-app-update-impatient'],
+    title: '装在默认位置、手上有活时在软件里更新：镜头在生成就不重启；出完了、刚改的字还没存就点重启，装的时候又去双击图标；最后只开着一份新版，图和字都在',
+  },
+  {
+    id: 'in-app-update-for-all-users', card: 'A19',
+    covers: ['in-app-update', 'in-app-update-all-users'],
+    title: '给所有人装的，在软件里更新：还是给所有人装、还在原处、只有一份',
   },
 ])
 

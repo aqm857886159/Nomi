@@ -39,12 +39,14 @@ export const english = {
   stepLabels: { script: 'Script', storyboard: 'Storyboard', reference: 'Pictures', layer: 'Retouch', sound: 'Sound', formats: 'Delivery' },
   price: {
     titleLines: ['Same models,', 'lower prices'],
-    body: 'APIMart is built in: one key connects mainstream video, image and music models. Before every shot, you see roughly what it will cost.',
+    body: 'APIMart is built in: one key connects mainstream video, image and music models.',
     more: 'See full transparent pricing & sources',
   },
   yours: {
     titleLines: ['No subscription,', 'pay the models directly'],
     body: 'Use your own key, a relay, or local ComfyUI. It is open source, so connect whatever you want; projects and finished films stay on your own disk.',
+    beforeYouPay: 'Pick a model and resolution, and the Generate button shows roughly what this run costs before you click it. If it can’t be estimated, it says “No estimate”. Relays without a public price list show no number.',
+    shotAlt: 'First and last frames in place, the prompt written, and about 7.1 credits shown on the Generate button',
   },
   flow: {
     titleLines: ['One story,', 'shot by shot'],
@@ -76,7 +78,6 @@ export const english = {
   footer: {
     sitemapLabel: 'Site navigation',
     pricing: 'Pricing',
-    calculator: 'Cost calculator',
     changelog: 'Changelog',
     faq: 'FAQ',
     alternatives: 'Compare with LibTV',

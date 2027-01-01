@@ -3,6 +3,7 @@ import { isProductionRunRecord } from '../../../electron/shared/productionShotPh
 import { joinsBatchRetry, offersPaidRerun, pickFailureButtons } from '../../../electron/shared/generationFailureCopy'
 import type { GenerationErrorAction } from '../../../electron/shared/observability/errorTaxonomy'
 import { sampleFinalResolution } from '../../../electron/shared/videoCapabilities/sampleMode'
+import { spentOf } from '../../../electron/shared/contracts/vendorCharge'
 import type {
   GenerationCanvasNode,
   GenerationNodeResult,
@@ -207,18 +208,12 @@ function thumbnailForResult(result: GenerationNodeResult | undefined): string | 
   return undefined
 }
 
+/** 任务中心只说真扣了多少；没回数的那一笔不拿报价顶。 */
 function settledCreditsOf(run: GenerationNodeRunRecord | undefined, result: GenerationNodeResult | undefined): number | undefined {
-  if (typeof run?.settledCredits === 'number' && Number.isFinite(run.settledCredits)) return run.settledCredits
-  if (typeof result?.settledCredits === 'number' && Number.isFinite(result.settledCredits)) return result.settledCredits
-  if (
-    result?.provenance?.cost?.unit === 'actual'
-    && result.provenance.cost.currency === 'credits'
-    && typeof result.provenance.cost.amount === 'number'
-    && Number.isFinite(result.provenance.cost.amount)
-  ) {
-    return result.provenance.cost.amount
-  }
-  return undefined
+  const spent = spentOf(result?.provenance?.provider, {
+    settledCredits: run?.settledCredits ?? result?.settledCredits, settledUsd: run?.settledUsd ?? result?.settledUsd, provenance: result?.provenance,
+  })
+  return spent?.actual ? spent.price.credits : undefined
 }
 
 export function readSettlementAndSample(

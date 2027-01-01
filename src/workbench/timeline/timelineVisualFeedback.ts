@@ -1,14 +1,12 @@
+import {
+  evaluateTransitions,
+  type TransitionClipLike,
+  type TransitionLegalityReason,
+  type TransitionTrackLike,
+} from '../../../electron/shared/timeline/transitionRules'
 import type { TimelineClip, TimelineTrack, TimelineTransition } from './timelineTypes'
 
-export type TimelineTransitionFeedbackReason =
-  | 'missing_endpoint'
-  | 'non_visual'
-  | 'different_track'
-  | 'wrong_order'
-  | 'not_adjacent'
-  | 'not_contiguous'
-  | 'invalid_duration'
-  | 'duplicate_connection'
+export type TimelineTransitionFeedbackReason = TransitionLegalityReason
 
 export type TimelineTransitionFeedback = {
   transition: TimelineTransition
@@ -22,46 +20,7 @@ export type TimelineTransitionFeedback = {
   reason: TimelineTransitionFeedbackReason | null
 }
 
-type LocatedClip = {
-  track: TimelineTrack
-  clip: TimelineClip
-  index: number
-}
-
-function locateClips(tracks: readonly TimelineTrack[]): Map<string, LocatedClip> {
-  const located = new Map<string, LocatedClip>()
-  for (const track of tracks) {
-    track.clips.forEach((clip, index) => located.set(clip.id, { track, clip, index }))
-  }
-  return located
-}
-
-function resolveConnectionReason(
-  from: LocatedClip | undefined,
-  to: LocatedClip | undefined,
-): TimelineTransitionFeedbackReason | null {
-  if (!from || !to) return 'missing_endpoint'
-  if (from.clip.type === 'audio' || to.clip.type === 'audio') return 'non_visual'
-  if (from.track.id !== to.track.id) return 'different_track'
-  if (from.index >= to.index) return 'wrong_order'
-  if (to.index !== from.index + 1) return 'not_adjacent'
-  if (from.clip.endFrame !== to.clip.startFrame) return 'not_contiguous'
-  return null
-}
-
-/** 没写时长的转场：15 帧，短段最多占一半。 */
-const defaultTransitionFrames = (from: TimelineClip, to: TimelineClip): number =>
-  Math.min(15, Math.floor(Math.min(from.endFrame - from.startFrame, to.endFrame - to.startFrame) / 2))
-
-function resolvedTransitionDuration(
-  transition: TimelineTransition,
-  from: LocatedClip | undefined,
-  to: LocatedClip | undefined,
-): number | null {
-  if (transition.type !== 'dissolve' && transition.type !== 'fade') return 0
-  if (transition.durationFrames !== undefined) return transition.durationFrames
-  return from && to ? defaultTransitionFrames(from.clip, to.clip) : null
-}
+type WrappedClip = TransitionClipLike & { original: TimelineClip }
 
 export function resolveTimelineTransitionFeedback(
   tracks: readonly TimelineTrack[],
@@ -69,51 +28,28 @@ export function resolveTimelineTransitionFeedback(
 ): TimelineTransitionFeedback[] {
   // 播放和导出每一帧都来问，没有转场就别把整条片子过一遍。
   if (transitions.length === 0) return []
-  const located = locateClips(tracks)
-  const outgoing = new Set<string>()
-  const incoming = new Set<string>()
+  const normalizedTracks: TransitionTrackLike<WrappedClip>[] = tracks.map((track) => ({
+    id: track.id,
+    isVisual: track.type !== 'audio',
+    clips: track.clips.map((clip) => ({
+      id: clip.id,
+      startFrame: clip.startFrame,
+      endFrame: clip.endFrame,
+      isVisual: clip.type !== 'audio',
+      original: clip,
+    })),
+  }))
 
-  return transitions.map((transition) => {
-    const from = located.get(transition.fromClipId)
-    const to = located.get(transition.toClipId)
-    const placementTrackId = from?.track.id ?? to?.track.id ?? null
-    const boundaryFrame = from?.clip.endFrame ?? to?.clip.startFrame ?? 0
-    const connectionReason = resolveConnectionReason(from, to)
-    const connected = connectionReason === null
-    const durationFrames = resolvedTransitionDuration(transition, from, to)
-    let reason = connectionReason
-
-    if (reason === null && (transition.type === 'dissolve' || transition.type === 'fade')) {
-      const shortestClip = Math.min(
-        (from?.clip.endFrame ?? 0) - (from?.clip.startFrame ?? 0),
-        (to?.clip.endFrame ?? 0) - (to?.clip.startFrame ?? 0),
-      )
-      if (
-        !Number.isInteger(durationFrames) ||
-        durationFrames === null ||
-        durationFrames < 1 ||
-        durationFrames >= shortestClip
-      ) {
-        reason = 'invalid_duration'
-      } else if (outgoing.has(transition.fromClipId) || incoming.has(transition.toClipId)) {
-        reason = 'duplicate_connection'
-      } else {
-        outgoing.add(transition.fromClipId)
-        incoming.add(transition.toClipId)
-      }
-    }
-
-    return {
-      transition,
-      placementTrackId,
-      boundaryFrame,
-      connected,
-      from: from?.clip ?? null,
-      to: to?.clip ?? null,
-      durationFrames,
-      reason,
-    }
-  })
+  return evaluateTransitions(normalizedTracks, transitions).map((entry) => ({
+    transition: entry.transition,
+    placementTrackId: entry.placementTrackId,
+    boundaryFrame: entry.boundaryFrame,
+    connected: entry.connected,
+    from: entry.from?.original ?? null,
+    to: entry.to?.original ?? null,
+    durationFrames: entry.durationFrames,
+    reason: entry.reason,
+  }))
 }
 
 /** 这条轨上哪些接缝放得下这样一个转场。接缝上的「+」和右键「套用到所有接缝」读同一份。 */

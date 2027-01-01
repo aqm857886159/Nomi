@@ -318,6 +318,7 @@ export function sentReferenceSlots(
   return {
     unused: card.unused,
     parked: card.parked,
+    heldCards: card.heldCards,
     slots: card.slots.map((slot) => slot.fills
       .map((fill) => (fill.status === 'pending-extraction' ? relayed : fill.url?.trim() || ''))
       .filter(Boolean)),

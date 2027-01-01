@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { affectedTiles, checkSelection, isLabPictureInput, partitionTiles, tilesByFile, tilesForPart, touchedBy, unclaimedInputs } from './pairedSelection.mjs'
+import { affectedTiles, checkSelection, partitionTiles, tilesByFile, tilesForPart, touchedBy } from './pairedSelection.mjs'
 
 const modules = {
   'index.ts': ['one.tsx', 'two.tsx', 'shell.tsx'],
@@ -61,16 +61,11 @@ test('每一格写得出最可能是哪几份请求、凭哪个文件：只牵�
   })
 })
 
-test('画面会读到的才算改动：界面源码、被界面印出来的文档、对照自己；别的文档和官网不算', () => {
-  for (const file of ['src/workbench/timeline/TimelinePanel.tsx', 'electron/shared/mainWindowSize.json', 'electron/productionRun/budgetLedger.ts', 'tailwind.config.ts', 'public/fonts/mono.woff2', 'pnpm-lock.yaml', 'resources/first-film/1.mp4', 'docs/release-notes/v0.25.0.md', 'tests/ux/design-lab/design-lab.visual.spec.mjs'])
-    assert.equal(isLabPictureInput(file), true, file)
-  for (const file of ['README.md', 'resources/THIRD_PARTY_NOTICES.md', 'docs/plan/x.md', 'electron/preload.ts', 'src/workbench/README.md', 'marketing/site.css', 'scripts/check-design-lab.mjs'])
-    assert.equal(isLabPictureInput(file), false, file)
-})
-
-test('画面读到了没认领的仓内文件就点名；依赖包、虚拟模块、仓外文件不算', () => {
-  const graph = { bundled: new Set(['src/a.ts', 'electron/newcomer.ts', 'node_modules/react/index.js', '\0vite/preload', '/abs/pkg.js', 'virtual:x']), styles: new Set(['src/design/tokens.ts', '../up.ts']) }
-  assert.deepEqual(unclaimedInputs(graph, file => file !== 'virtual:x'), ['electron/newcomer.ts'])
+test('新放进来的素材不用先登记：图里读到它就拍那几格，没读到就不拍', () => {
+  const picture = 'marketing/assets/library/new-cover.webp'
+  const side = tilesByFile({ 'one.tsx': [picture], 'two.tsx': [], [picture]: [] }, { 'one.tsx': ['a/one'], 'two.tsx': ['b/two'] })
+  assert.deepEqual(affectedTiles([picture], side, side).tiles, ['a/one'])
+  assert.deepEqual(affectedTiles(['marketing/site.css', 'README.md'], side, side), { tiles: [], parts: 0 })
 })
 
 test('a shared change uses four partitions for a large selection', () => {
