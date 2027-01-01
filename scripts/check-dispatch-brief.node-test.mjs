@@ -1013,6 +1013,15 @@ describe('派给 Claude 子代理的每一份都答两行：为什么不给 Gemi
       assert.deepEqual(checker.dispatchAnswerProblems(`为什么不给 Gemini：${why}\n照谁做：资料/某页/照谁做.md`), [], why)
     }
   })
+  test('写额度用完：当场量，剩不到 5% 才认；还有、量不出来都拦；没写额度的不去量', () => {
+    const say = (why) => `为什么不给 Gemini：${why}\n${whom}`
+    const usage = (percent) => () => `Gemini Models\tWeekly Limit Remaining\t${percent}%\t2027-01-02T22:00:40Z\nClaude and GPT models\tWeekly Limit Remaining\t50%\n`
+    assert.deepEqual(checker.dispatchAnswerProblems(say('额度用完了'), usage(1)), [])
+    assert.match(checker.dispatchAnswerProblems(say('额度用完了'), usage(38))[0], /还剩 38%/)
+    assert.match(checker.dispatchAnswerProblems(say('额度快没了，只差收尾'), usage(38))[0], /还剩 38%/)
+    assert.match(checker.dispatchAnswerProblems(say('额度用完了'), () => '')[0], /量不出来/)
+    checker.dispatchAnswerProblems(say('要我签字'), () => assert.fail('没写额度，不该去量'))
+  })
   test('两行写在任务书里也认', () => {
     const file = path.join(makeTempDir('dispatch-answers'), 'film.md')
     fs.writeFileSync(file, `${work}\n${gemini}\n${whom}\n`)
