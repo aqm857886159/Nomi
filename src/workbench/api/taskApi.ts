@@ -9,7 +9,6 @@ import { trackNodeSubmit } from '../generationCanvas/runner/nodeSubmitInFlight'
 import { tryConsumeFirstGenerationTelemetry } from '../onboarding/onboardingState'
 import { describeSurfaceFailure } from '../observability/classifyError'
 import type { CanvasAdmission, CanvasReleasePayload, CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
-import type { SelectedCanvasReferences } from '../../../electron/shared/canvas/referenceApproval'
 import type { CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { ApprovedRequest, ApprovedRequestFill } from '../../../electron/shared/canvas/approvedRequest'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
@@ -97,7 +96,6 @@ export type TaskResultDto = {
 }
 
 export type TaskRequestDto = {
-  referenceSelection?: SelectedCanvasReferences
   kind: TaskKind
   prompt: string
   negativePrompt?: string

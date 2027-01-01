@@ -16,7 +16,6 @@ export type CatalogReferenceSelection = {
   references: Partial<ResolvedGenerationReferences>
   bindMention: (address: string, sent: ReadonlySet<string>, position: number) => string
   resolve: (bound: string) => string
-  identityOf: (bound: string) => ReferenceAssetId | null | undefined
 }
 
 type BoundReference =
@@ -114,12 +113,6 @@ export function catalogReferenceSelection(
       return key
     },
     resolve,
-    identityOf: key => {
-      const bound = byKey.get(key)
-      if (bound?.kind !== 'asset') return bound && null
-      const original = bound.extractedOriginal ?? assets.original(bound.id)
-      return original?.startsWith('nomi-local://asset/awaiting/') ? null : bound.id
-    },
     references: {
       ...raw,
       referenceImages: list(raw.referenceImages, 'image'),

@@ -4,7 +4,7 @@ import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendor
 import { semanticCanvasNodeSnapshotFromGraph, UI_RUNTIME_META_KEYS } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import { MODE_SWITCH_NOTICE_META_KEY } from '../store/canvasModeChoiceForget'
 import { NARROWED_MODE_GUIDANCE_DISMISSED_META_KEY } from '../nodes/controls/narrowedModeGuidance'
-import { matchCanvasReferenceApproval, selectCanvasReferencePositions } from '../../../../electron/shared/canvas/referenceApproval'
+import { matchApprovedRequest } from '../../../../electron/shared/canvas/approvedRequest'
 import { withAssetLocalizationFeedback } from './assetLocalizationFeedback'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import i18n from '../../../i18n'
@@ -400,7 +400,6 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
     }
     : listMeta
   const { referenceExtras, promptReferences } = buildReferenceExtras({ ...selection, meta }, sendMode)
-  const referenceSelection = selectCanvasReferencePositions(referenceExtras, selection.identityOf)
   // Materialize only the projected inputs. Parked or replaced previews never reach this step.
   const parameterKeys = readParameterReferenceSlots(meta).map(slot => slot.key)
   const finalMeta = projectReferenceFields({ ...meta, ...referenceExtras }, parameterKeys, selection.resolve)
@@ -429,7 +428,7 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
   // only to this submission so a retry fixes the flagged axis without rewriting the storyboard.
   const promptSuffix = asTrimmedString(options.promptSuffix)
   const finalPrompt = promptSuffix ? `${renderedPrompt}\n\n${promptSuffix}` : renderedPrompt
-  return { vendor, modelKey, kind, meta: finalMeta, sendMode, finalPrompt, exactParameterInputs, referenceSelection }
+  return { vendor, modelKey, kind, meta: finalMeta, sendMode, finalPrompt, exactParameterInputs }
 }
 
 function catalogRequest(
@@ -444,7 +443,7 @@ function catalogRequest(
     return { ...built, request: withRegionPaint(built.request, regionEdit.paint) }
   }
   // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
-  const { vendor, modelKey, kind, meta, sendMode, finalPrompt, exactParameterInputs, referenceSelection } = catalogTaskInputs(node, options, purpose)
+  const { vendor, modelKey, kind, meta, sendMode, finalPrompt, exactParameterInputs } = catalogTaskInputs(node, options, purpose)
   const width = asFiniteNumber(meta.width)
   const height = asFiniteNumber(meta.height)
   const steps = asFiniteNumber(meta.steps)
@@ -496,7 +495,6 @@ function catalogRequest(
     ? sendMode.mode.params.find(param => (OUTPUT_COUNT_KEYS as readonly string[]).includes(param.key))
     : undefined
   const builtRequest: TaskRequestDto = {
-    ...(referenceSelection.length ? { referenceSelection } : {}),
     kind,
     prompt: finalPrompt,
     ...(typeof seed === 'number' ? { seed } : {}),
@@ -543,8 +541,7 @@ function canvasRunSubmitter(
     const shot = { projectId, nodeId, ...run, vendor, request }
     try {
       if (!approved) return unlessStoppedInQueue(await submitCanvasShotRun({ ...shot, ...(quoteId ? { quoteId } : {}), ...(resendDecisionId ? { resendDecisionId } : {}) }))
-      const { fill, referencesChanged } = matchCanvasReferenceApproval(approved, request)
-      if (referencesChanged) throw new Error('generation_requote_required')
+      const fill = matchApprovedRequest(approved, request)
       if (!fill) throw new Error('generation_input_changed')
       return unlessStoppedInQueue(await submitCanvasShotRun({ ...shot, fill }))
     } catch (error) {

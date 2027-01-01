@@ -14,7 +14,6 @@ import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } fr
 import { encodeMention } from "../../src/workbench/assets/promptMentions";
 import { createComposerGraphSelector } from "../../src/workbench/generationCanvas/nodes/composerGraphSnapshot";
 import { storedReferenceAssetId, type ReferenceAssetId } from "../shared/canvas/canvasReferenceUrl";
-import { matchCanvasReferenceApproval, selectCanvasReferencePositions, type SelectedCanvasReferences } from "../shared/canvas/referenceApproval";
 import { classifyGenerationError } from "../../src/workbench/observability/classifyError";
 import i18n from "../../src/i18n";
 import { migrateProjectV51ToV60 } from "../../src/workbench/project/projectV51ToV60Migration";
@@ -405,33 +404,5 @@ it("names the unresolved mention and the remove-and-requote recovery in both loc
   } finally {
     await i18n.changeLanguage(priorLocale);
     restoreWorkbenchProjectPayload(snapshot, project.projectId);
-  }
-});
-
-it("requotes a legacy approval when duplicate images reduce the approved role's count", () => {
-  const url = media[0].original;
-  const current = { kind: "image_edit", prompt: "", extras: { archetypeInput: { image_urls: [url] } } };
-  const legacy = { ...current, extras: { archetypeInput: { image_urls: [url, url] } } };
-  const approval = { requests: [legacy] as const, awaits: [] };
-  expect(matchCanvasReferenceApproval(approval, current)).toEqual({ fill: null, referencesChanged: true });
-  expect(matchCanvasReferenceApproval(approval, legacy)).toEqual({ fill: { request: 0, values: {} }, referencesChanged: false });
-});
-
-it("keeps the frozen request for the same ordered roles and asset ids, and refuses role or identity swaps", () => {
-  const a = storedReferenceAssetId("a");
-  const b = storedReferenceAssetId("b");
-  const selected = (first: string, last: string) => selectCanvasReferencePositions(
-    { firstFrameUrl: first, lastFrameUrl: last }, key => key === "a" ? a : b,
-  );
-  expectTypeOf([{ role: "firstFrameUrl", position: "[]", asset: a }]).not.toExtend<SelectedCanvasReferences>();
-  const expected = { kind: "image_to_video", prompt: "", referenceSelection: selected("a", "b"), extras: { firstFrameUrl: media[0].original } };
-  const approval = { requests: [expected] as const, awaits: [] };
-  const newAddress = { ...expected, extras: { firstFrameUrl: media[0].thumbnail } };
-  const matched = matchCanvasReferenceApproval(approval, newAddress);
-  expect(matched).toEqual({ fill: { request: 0, values: {} }, referencesChanged: false });
-  expect(withAwaitedFilled(approval.requests[matched.fill!.request], matched.fill!.values)).toEqual(expected);
-  for (const changed of [selected("b", "a"), selected("a", "a")]) {
-    expect(matchCanvasReferenceApproval(approval, { ...expected, referenceSelection: changed }))
-      .toEqual({ fill: null, referencesChanged: true });
   }
 });
