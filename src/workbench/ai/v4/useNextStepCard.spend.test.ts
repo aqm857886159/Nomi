@@ -1,6 +1,6 @@
 import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import '../../../i18n'
+import i18n from '../../../i18n'
 import { createReactTestRenderer } from './testReactRenderer'
 import { useNextStepCard } from './useNextStepCard'
 import type { NextStepCardProps } from './AgentPanelV4NextStep'
@@ -44,7 +44,7 @@ describe('下一步卡 · 直接生成档', () => {
     useWorkbenchStore.setState({ storyboardDesignsByDocumentId: {}, activeStoryboardId: null })
   })
 
-  it('钮上带价，连点两下只发一次', async () => {
+  it('钮上带价，连点两下只发一次；中英都写「还差的」几镜', async () => {
     // 第一镜拍过了：钮上是「还差的」，镜数和价都只算剩下两镜。
     const done = { ...shot('a', 'success'), result: { id: 'r', type: 'video' as const, url: 'nomi-local://a.mp4', createdAt: 0 } }
     useGenerationCanvasStore.setState({ nodes: [done, shot('b', 'idle'), shot('c', 'idle')] })
@@ -56,6 +56,10 @@ describe('下一步卡 · 直接生成档', () => {
     click()
     await vi.waitFor(() => expect(send).toHaveBeenCalled())
     expect(send).toHaveBeenCalledTimes(1)
+
+    await i18n.changeLanguage('en')
+    expect(mount(send)()?.primary.label).toMatch(/^Shoot the remaining 2 · .*7 credits/)
+    await i18n.changeLanguage('zh-CN')
   })
 
   it('镜头还只在分镜里、没上画布，钮上也有价，价回来之前点不动', async () => {

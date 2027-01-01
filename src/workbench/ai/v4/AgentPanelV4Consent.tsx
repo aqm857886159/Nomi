@@ -46,24 +46,35 @@ export function V4ConsentCard({
   const [includeConversations, setIncludeConversations] = React.useState(false)
   const [dismissed, setDismissed] = React.useState(false)
   const disclosedRef = React.useRef(false)
-  // 下面放着下一步卡时：要么整张露出来，要么整块不露（否则只剩一截边框）。没露全就还不算告知过。
-  // 小窗口里卡比对话区还高、怎么滚都露不全时，占满对话区就算露全，否则这张告知永远看不到。
+  // 下面放着下一步卡时「显示」和「记已告知」分开判：
+  //   · 显示：整张露出来，否则整块不露（不留半截边框）。卡比对话区还高时占到九成就露，否则永远看不到。
+  //   · 记已告知：露着的时候上边和下边都进过屏幕（不必同时）。只看到下半截不算告诉过他。
   const [card, setCard] = React.useState<HTMLDivElement | null>(null)
   const [seenWhole, setWhole] = React.useState(() => typeof IntersectionObserver === 'undefined')
-  const whole = !wholeOnly || Boolean(force) || seenWhole
+  const [bothEdges, setBothEdges] = React.useState(() => typeof IntersectionObserver === 'undefined')
+  const shown = !wholeOnly || Boolean(force) || seenWhole
+  const told = !wholeOnly || bothEdges
   React.useEffect(() => {
     if (!card || !wholeOnly || force || typeof IntersectionObserver === 'undefined') return undefined
+    const edges = { top: false, bottom: false }
     const watcher = new IntersectionObserver(
       (entries) => {
         const seen = entries.at(-1)
         if (!seen) return
-        const tall = seen.boundingClientRect.height
+        const { boundingClientRect: whole, intersectionRect: part } = seen
+        const tall = whole.height
         // 每次现找：面板节点会在各页之间挪，挂上观察时它可能还没进文档，量不到样式。
         let area: HTMLElement | null = card.parentElement
         while (area && !/auto|scroll/.test(getComputedStyle(area).overflowY)) area = area.parentElement
         const room = area?.clientHeight ?? window.innerHeight
         // 放不下的那一种留一成余量：滚到最底时下方有内边距，卡占不满整个对话区。
-        setWhole(seen.intersectionRect.height >= (tall <= room ? tall * 0.98 : room * 0.9) && tall > 0)
+        const fits = tall <= room
+        const show = tall > 0 && part.height >= (fits ? tall * 0.98 : room * 0.9)
+        setWhole(show)
+        if (!show) return
+        edges.top ||= fits || part.top <= whole.top + 1
+        edges.bottom ||= fits || part.bottom >= whole.bottom - 1
+        if (edges.top && edges.bottom) setBothEdges(true)
       },
       { threshold: Array.from({ length: 101 }, (_, step) => step / 100) },
     )
@@ -102,14 +113,14 @@ export function V4ConsentCard({
 
   // 告知卡真正渲出来给用户看之后，才解锁本机排队的上报门（仅对默认开启地区会放行；opt-in 仍保持 enabled=false）。
   React.useEffect(() => {
-    if (force || !whole || !mode || !settings || settings.disclosedAt || disclosedRef.current) return undefined
+    if (force || !told || !mode || !settings || settings.disclosedAt || disclosedRef.current) return undefined
     disclosedRef.current = true
     void markTelemetryDisclosedInStore().catch((error: unknown) => {
       void error
       disclosedRef.current = false
     })
     return undefined
-  }, [force, mode, settings, whole])
+  }, [force, mode, settings, told])
 
   const answer = async (accepted: boolean): Promise<void> => {
     const activeMode = mode
@@ -158,7 +169,7 @@ export function V4ConsentCard({
       ref={setCard}
       data-v4-block="consent"
       data-v4-consent-mode={mode}
-      className={cn('mt-3 flex flex-col gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 text-left', !whole && 'invisible')}
+      className={cn('mt-3 flex flex-col gap-2.5 rounded-nomi border border-nomi-line bg-nomi-paper p-3.5 text-left', !shown && 'invisible')}
     >
       <p className="text-body-sm font-semibold text-nomi-ink">{title}</p>
 

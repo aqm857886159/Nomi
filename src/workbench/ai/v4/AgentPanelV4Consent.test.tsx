@@ -154,12 +154,15 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
     vi.unstubAllGlobals()
   })
 
-  it('告知卡只露一截时不显示也不记已告知；比对话区还高时占满对话区就显示', async () => {
-    let report: (visible: number) => void = () => {}
+  it('告知卡只露一截时不显示；比对话区还高时只看到下半截照样显示但不记，上下边都看过才记', async () => {
+    let report: (top: number) => void = () => {}
     vi.stubGlobal('IntersectionObserver', class {
       constructor(callback: (entries: unknown[]) => void) {
-        // 卡高 330，jsdom 的对话区高度取 window.innerHeight。
-        report = (visible) => callback([{ boundingClientRect: { height: 330 }, intersectionRect: { height: visible } }])
+        // 卡高 330，对话区是 92..369（jsdom 里高度取 window.innerHeight）；传卡的上边在哪。
+        report = (top) => {
+          const from = Math.max(top, 92), to = Math.min(top + 330, 369)
+          callback([{ boundingClientRect: { height: 330, top, bottom: top + 330 }, intersectionRect: { height: to - from, top: from, bottom: to } }])
+        }
       }
       observe() {}
       disconnect() {}
@@ -168,12 +171,15 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
     markChecklistStep('generated')
     await mount({ wholeOnly: true })
 
-    await act(async () => { report(60); await flushMicrotasks() })
+    await act(async () => { report(300); await flushMicrotasks() })
     expect(consentNode()?.className).toContain('invisible')
     expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
 
-    await act(async () => { report(265); await flushMicrotasks() })
+    await act(async () => { report(27); await flushMicrotasks() })
     expect(consentNode()?.className).not.toContain('invisible')
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+
+    await act(async () => { report(100); await flushMicrotasks() })
     expect(env.telemetryMarkDisclosed).toHaveBeenCalledTimes(1)
   })
 
