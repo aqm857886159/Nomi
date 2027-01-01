@@ -1,6 +1,6 @@
 vi.mock('../api/taskApi', async original => ({ ...await original<typeof import('../api/taskApi')>(), canvasOpenRuns: vi.fn(async () => []), consentCanvasShots: vi.fn() }))
 vi.mock('../generationCanvas/runner/generationRunWaves', () => ({ runGenerationNodesByPlan: vi.fn() }))
-import { autoReferencedMode, autoReferenceFromCanvas } from '../creation/storyboard/exec/storyboardAutoReference'
+import { autoReferencedMode } from '../creation/storyboard/exec/storyboardAutoReference'
 import { mentionUrlsInOrder } from '../assets/promptMentions'
 import { presentationTarget } from '../creation/storyboard/exec/storyboardNodeBinding'
 vi.mock('../generationCanvas/runner/runProjectDelivery', async original => ({ ...await original<typeof import('../generationCanvas/runner/runProjectDelivery')>(), isRunTargetLoaded: () => true }))
@@ -606,12 +606,11 @@ it('复制的成品图不进入助手的参考卡生成和询价', async () => {
 })
 
 /** 点了头就真出：参考卡那一波给卡上落图，镜头那一波只记下来。 */
-const drawAnchorsWhenSent = (after: () => void = () => undefined) => calls.confirm.mockImplementation(async (batch, options) => {
+const drawAnchorsWhenSent = () => calls.confirm.mockImplementation(async (batch, options) => {
   const graph = useGenerationCanvasStore.getState()
-  for (const id of batch.waves.flat()) {
+  for (const id of batch.waves.flat().reverse()) {
     if (graph.nodes.find(node => node.id === id)?.meta?.anchorId) graph.addNodeResult(id, { id: `image-${id}`, type: 'image', url: `https://fixture.invalid/${id}.png`, createdAt: 1 })
   }
-  after()
   options?.onConsented?.(batch.waves.flat())
   return 'started'
 })
@@ -635,7 +634,7 @@ it('A5: 参考和镜头一张报价、点一次头；参考先出，镜头带着
   expect(design().plan.shots.every(s => s.modeId === undefined && autoReferencedMode(s)?.id === 'omni')).toBe(true)
 })
 
-it('A5: 两张参考出来的时候编辑器正开着、自己也接了一遍参考，镜头照样只各带一份', async () => {
+it('A5: 两张参考倒序出图，助手发出的每一镜都按方案顺序各带一份', async () => {
   editPlan(next => {
     next.anchors = [
       { id: 'actor', kind: 'character', carrier: 'visual', name: 'Actor', description: 'Actor' },
@@ -643,10 +642,15 @@ it('A5: 两张参考出来的时候编辑器正开着、自己也接了一遍参
     ]
     next.shots = next.shots.map(s => ({ ...s, anchorIds: ['actor', 'shop'], prompt: 'Actor walks in Shop', modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 't2v' }))
   })
-  drawAnchorsWhenSent(() => editPlan(next => Object.assign(next, autoReferenceFromCanvas(next, 'run', useGenerationCanvasStore.getState().nodes, []))))
+  drawAnchorsWhenSent()
   await expect(presentStoryboard({ projectId: 'p', designId: 'run', sourceDocumentId: 'doc' })).resolves.toMatchObject({ decision: 'started' })
   expect(calls.spend).toHaveBeenCalledOnce()
-  expect(design().plan.shots.every(s => mentionUrlsInOrder(s.prompt).length === 2)).toBe(true)
+  await vi.waitFor(() => expect(calls.confirm).toHaveBeenCalledTimes(2))
+  const urls = ['actor', 'shop'].map(id => shotNodes().find(node => node.meta?.anchorId === id)!.result!.url)
+  for (const shot of design().plan.shots) {
+    expect(mentionUrlsInOrder(shot.prompt)).toEqual(urls)
+    expect(shot.referenceBindings?.image_ref?.map(ref => ref.url)).toEqual(urls)
+  }
 })
 
 it.each([

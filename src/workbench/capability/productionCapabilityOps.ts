@@ -2,7 +2,6 @@ import { selectPrimaryAspect, selectCompositionQuality, selectCompositionResolut
 import { computeTimelineDuration } from '../timeline/timelineMath'
 import { pictureRows, type TimelineState } from '../timeline/timelineTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { prepareTimelineExport } from '../export/exportApi'
@@ -71,7 +70,7 @@ export async function materializeProductionStoryboard(data: Record<string, unkno
     ...(videoDefault.modeId ? { defaultVideoModeId: videoDefault.modeId } : {}),
     ...(modelEntries ? { modelEntries } : {}),
     ...(materializationOperationId ? { materializationOperationId } : {}),
-  }, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries)
+  }, useGenerationCanvasStore.getState().nodes)
   // 幂等归写边界所有（applyCanvasToolCall 的 create_canvas_nodes 认物化章）：进程在画布已提交、
   // Production 合同还没挂上时挂掉，下一次重放会复用带章的旧节点而不是再建一份分镜。
   // 这里**不再手写第二份去重**（P1）——边也一并由写边界解析，不需要另调 connect_nodes。

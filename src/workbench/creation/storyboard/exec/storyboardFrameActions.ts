@@ -1,3 +1,4 @@
+import { storyboardModelDefaults } from './storyboardAutoReference'
 import { hasOpeningGeneratedFrame, shotFrameById } from '../../../../../electron/shared/storyboard/shotFrames'
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
 import { shotFrameClientId, type PlanCreateNodesArgs, type PlanShot, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
@@ -21,7 +22,6 @@ import {
   shotFrameArgs,
   shotFrameDraft,
   shotRowId,
-  storyboardModelDefaults,
   type RowDraft,
 } from './storyboardRowDrafts'
 import { storyboardBatchNeeds, type StoryboardBatchSelection } from './storyboardBatchSelection'

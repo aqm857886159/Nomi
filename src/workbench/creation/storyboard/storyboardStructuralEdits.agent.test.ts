@@ -662,7 +662,7 @@ describe('助手对分镜表的结构性操作（带 seen 记忆的真路径，#
     }
   })
 
-  it('点生成时软件补了参考图：不占撤销步，撤一次退回上一步自己的改动且参考图仍在，自己删过的参考图不重现', async () => {
+  it('定妆图落地时补参考图不占撤销步，撤一次退回上一步自己的改动且参考图仍在，自己删过的参考图不重现', async () => {
     const store = useWorkbenchStore.getState()
     const created = store.addStoryboardDesign({
       initiator: 'user',
@@ -690,30 +690,24 @@ describe('助手对分镜表的结构性操作（带 seen 记忆的真路径，#
       editShot(latest, 'shot-1', () => ({ prompt: '林薇走进房间，回头看' })),
     )
 
-    // 参考卡在画布上出图了；点「生成」触发 runStoryboardAction -> actionGuard.refreshReferences() 补参考图。
+    const canvas = useGenerationCanvasStore.getState()
+    canvas.restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] }, binding.projectId)
     const anchorUrl = 'nomi-local://project-1/linwei.png'
-    useGenerationCanvasStore.setState({
-      nodes: [{
-        id: 'node-anchor-linwei',
-        kind: 'image',
-        title: '林薇',
-        x: 0,
-        y: 0,
-        width: 240,
-        height: 240,
-        prompt: '短发女生',
-        status: 'success',
-        result: { id: 'res-linwei', type: 'image', url: anchorUrl, createdAt: 1 },
-        meta: { storyboardDesignId: designId, anchorId: 'a-linwei' },
-      }] as never,
+    const anchor = canvas.addNode({
+      kind: 'image', title: '林薇', prompt: '短发女生',
+      meta: { storyboardDesignId: designId, anchorId: 'a-linwei' },
     })
+    canvas.addNodeResult(anchor.id, { id: 'res-linwei', type: 'image', url: anchorUrl, createdAt: 1 })
+    await vi.waitFor(() => expect(planOf(designId).shots[0]?.referenceBindings?.image_ref?.map((r) => r.url)).toEqual([anchorUrl]))
+    const beforeGenerate = planOf(designId)
+    expect(beforeGenerate.shots[0]?.prompt).toBe(`林薇${encodeMention(anchorUrl)}走进房间，回头看`)
 
     const activeKeys = new Set<string>()
     await runStoryboardAction({
       projectId: binding.projectId,
       documentId: 'doc',
       designId,
-      plan: planOf(designId),
+      plan: beforeGenerate,
       shotIds: ['shot-1'],
       actionKey: 'shot:shot-1',
       activeKeys,
@@ -724,8 +718,7 @@ describe('助手对分镜表的结构性操作（带 seen 记忆的真路径，#
       action: async (context) => { await context.actionGuard!.refreshReferences() },
     })
 
-    expect(planOf(designId).shots[0]?.referenceBindings?.image_ref?.map((r) => r.url)).toEqual([anchorUrl])
-    expect(planOf(designId).shots[0]?.prompt).toBe(`林薇${encodeMention(anchorUrl)}走进房间，回头看`)
+    expect(planOf(designId)).toBe(beforeGenerate)
 
     // 按一次 ⌘Z：撤的是创作者刚才那句「，回头看」，软件补上的参考图仍在。
     expect(useWorkbenchStore.getState().undoStoryboardPlan('doc', designId)).toBe(true)

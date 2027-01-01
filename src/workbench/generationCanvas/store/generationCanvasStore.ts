@@ -1,3 +1,5 @@
+import { attachNewStoryboardImages } from '../../creation/storyboard/exec/storyboardAutoReference'
+import { useWorkbenchStore } from '../../workbenchStore'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
@@ -229,6 +231,7 @@ function settleInputChanges(): void {
   } finally {
     settlingInputChanges = false
   }
+  attachNewStoryboardImages(previous.nodes, useWorkbenchStore.getState, useGenerationCanvasStore.getState)
 }
 useGenerationCanvasStore.subscribe((state, previous) => {
   if (settlingInputChanges) return

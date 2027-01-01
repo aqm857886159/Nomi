@@ -1,5 +1,10 @@
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
-import type { GenerationQueueEntry } from '../../../generationCanvas/runner/generationQueueStore'
+import type { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
+import type { useWorkbenchStore } from '../../../workbenchStore'
+import type { StoryboardDesign } from '../../../workbenchTypes'
+import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../../../generationCanvas/agent/availableModels'
+import { getUndoJournalGeneration } from '../../../generationCanvas/events/canvasPatchHistory'
+import { useGenerationQueueStore, type GenerationQueueEntry } from '../../../generationCanvas/runner/generationQueueStore'
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import { encodeMention, hasMentions, insertAutoMentions, mentionUrlsInOrder, parsePromptSegments, removeMention, type AutoMentionCandidate } from '../../../assets/promptMentions'
 import { resultUrl } from '../../../../../electron/shared/canvas/canvasReferenceUrl'
@@ -11,9 +16,12 @@ import { LEGACY_OMITTED_SHOT_KIND } from '../../../../../electron/shared/storybo
 import { openingGeneratedFramePlan, patchOpeningGeneratedFrame } from '../../../../../electron/shared/storyboard/shotFrames'
 import { stableShotId } from '../../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
-import { resolveKeyframeModel } from '../shotRow/shotRowModel'
+import { resolveKeyframeModel, shotModelChoice } from '../shotRow/shotRowModel'
 import { slotAsArray } from '../../../generationCanvas/nodes/controls/archetypeMeta'
-import { appendBinding, bindingsOf } from '../shotRow/shotReferenceSlots'
+import { dismissedIds } from '../../../generationCanvas/store/canvasAutoReference'
+import { readReferenceList } from '../../../../../electron/shared/canvas/canvasReferenceList'
+import { findAnchorNode, findShotNode } from './storyboardNodeBinding'
+import { appendBinding, bindingsOf, removeReferenceWithMention } from '../shotRow/shotReferenceSlots'
 
 /**
  * 分镜这一侧的**自动引用调用方**（owner 是 `insertAutoMentions`；画布 2026-12-26 起改成写到名字按 Tab 连，不再自动补）。
@@ -41,7 +49,16 @@ type ReferenceTarget = Pick<PlanShot, 'prompt' | 'modelKey' | 'modelVendor' | 'm
   & Partial<Pick<PlanShot, 'shotKind' | 'frames' | 'endpointChoice'>>
 /** 没选模型的镜头 / 首帧图真会用的那一份，两种各一（异步的主人是 `storyboardModelDefaults`）。 */
 export type StoryboardModelDefaults = Readonly<Partial<Record<'image' | 'video', PlanModelChoice>>>
-export type ReadyAnchorImage = { anchorId: string; name: string; url: string; legacyUrl?: string }
+export type ReadyAnchorImage = { anchorId: string; name: string; url: string; legacyUrl?: string; sourceId?: string; existingOnly?: boolean }
+
+/**
+ * 没选模型的镜头和首帧图真会用哪个。报价、带参考、落画布、真发都只问这里；和整方案落画布同一套解析
+ * （图片偏好 GPT Image 2、视频偏好 Seedance；解析失败 = 空，不阻断）。
+ */
+export async function storyboardModelDefaults() {
+  const [image, video] = await Promise.all([resolveStoryboardImageDefault(), resolveStoryboardVideoDefault()])
+  return { image, video } satisfies StoryboardModelDefaults
+}
 
 function shotArchetype({ modelKey, modelVendor, variantId }: PlanModelChoice): ModelArchetype | null {
   if (!modelKey) return null
@@ -127,13 +144,14 @@ function readyForTarget(ready: readonly ReadyAnchorImage[], shot: ReferenceTarge
  */
 function autoReferenceTarget<T extends ReferenceTarget>(shot: T, rawReady: readonly ReadyAnchorImage[], knownNames: readonly string[], model: PlanModelChoice): T {
   const ready = readyForTarget(rawReady, shot)
-  if (!ready.length) return shot
+  const incoming = ready.filter(image => !image.existingOnly)
+  if (!incoming.length) return shot
   const archetype = shotArchetype(model)
   if (!archetype) return shot
-  const mode = referenceMode(archetype, shot, ready[0]!)
+  const mode = referenceMode(archetype, shot, incoming[0]!)
   if (!mode) return shot
   const slot = mode.slots.find((candidate) => candidate.kind === 'image_ref')!
-  const candidates: AutoMentionCandidate[] = ready.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
+  const candidates: AutoMentionCandidate[] = incoming.map((image) => ({ key: image.anchorId, name: image.name, url: image.url }))
   const result = insertAutoMentions(shot.prompt, candidates, shot.autoReferenced ?? [], knownNames)
   let prompt = result.prompt
   let bindings = shot.referenceBindings
@@ -177,12 +195,39 @@ function autoReferenceTarget<T extends ReferenceTarget>(shot: T, rawReady: reado
   }
 }
 
-export function autoReferenceShot(shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = [], defaults: StoryboardModelDefaults = {}): PlanShot {
-  return autoReferenceTarget(shot, ready, knownNames, modelInUse(shot, defaults))
+export function autoReferenceShot(
+  shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = [],
+  defaults: StoryboardModelDefaults = {}, node?: GenerationCanvasNode,
+): PlanShot {
+  const choice = shotModelChoice(shot, node)
+  const dismissed = node && dismissedIds(node)
+  const offered = dismissed?.length ? ready.filter(image => !image.sourceId || !dismissed.includes(image.sourceId)) : ready
+  return autoReferenceTarget(shot, offered, knownNames, choice.modelKey ? choice : modelInUse(shot, defaults))
+}
+
+/** 画布上叉掉的自动参考，后来投影其他改动或从分镜发，也不把它放回去。老卡仍在用的图继续保留。 */
+export function respectCanvasDismissals(
+  plan: StoryboardPlan, shot: PlanShot, node: GenerationCanvasNode, nodes: readonly GenerationCanvasNode[],
+): PlanShot {
+  const designId = node.meta?.storyboardDesignId
+  if (typeof designId !== 'string' || !shot.autoReferenced?.length) return shot
+  const dismissed = dismissedIds(node)
+  if (!dismissed.length) return shot
+  const kept = readReferenceList(node.meta)
+  let next = shot
+  for (const ref of bindingsOf(shot.referenceBindings, 'image_ref')) {
+    if (!ref.anchorId || !shot.autoReferenced.includes(ref.anchorId) || kept.includes(ref.url)) continue
+    const anchor = plan.anchors.find(card => card.id === ref.anchorId)
+    const source = anchor && findAnchorNode(nodes, designId, anchor)
+    if (!source || !dismissed.includes(source.id)) continue
+    const removed = removeReferenceWithMention(next.prompt, next.referenceBindings, 'image_ref', ref.url)
+    if (removed) next = { ...next, prompt: removed.prompt, referenceBindings: removed.bindings }
+  }
+  return next
 }
 
 /**
- * 整份方案：参考卡出图（或方案打开）时跑一次。`settledShotIds` = 已经出过结果、在跑或可找回的镜（`stableShotId`）——
+ * 整份方案：参考卡出图时跑一次。`settledShotIds` = 已经出过结果、在跑或可找回的镜（`stableShotId`）——
  * 这些镜**整镜不动**（提示词、参考、模式都不改）。没有变化就原样返回同一个方案对象（调用方据此不写盘）。
  */
 export function autoReferencePlan<P extends StoryboardPlan>(
@@ -190,13 +235,14 @@ export function autoReferencePlan<P extends StoryboardPlan>(
   ready: readonly ReadyAnchorImage[],
   settledShotIds: ReadonlySet<string> = new Set(),
   defaults: StoryboardModelDefaults = {},
+  landed?: ReadonlyMap<PlanShot, GenerationCanvasNode>,
 ): P {
   if (!ready.length) return plan
   const knownNames = plan.anchors.map((anchor) => anchor.name)
   let changed = false
   const shots = plan.shots.map((shot) => {
     if (settledShotIds.has(stableShotId(shot))) return shot
-    let next = autoReferenceShot(shot, ready, knownNames, defaults)
+    let next = autoReferenceShot(shot, ready, knownNames, defaults, landed?.get(shot))
     const framePlan = openingGeneratedFramePlan(shot)
     if (framePlan) {
       const resolved = resolveKeyframeModel(shot, defaults.image)
@@ -222,27 +268,104 @@ export function autoReferencePlan<P extends StoryboardPlan>(
   return changed ? { ...plan, shots } : plan
 }
 
-/** Editor effects and the reference-to-shot phase boundary share the same ready/settled census. */
+type ReferenceScope = { sourceIds?: ReadonlySet<string>; shotIds?: ReadonlySet<string> }
+
+/** 新出图、撤销和预估未出图的参考卡共用同一个判据。已在用的图参与排序，不因另一张出图而补进旧镜头。 */
 export function autoReferenceFromCanvas<P extends StoryboardPlan>(
   plan: P,
   designId: string,
   nodes: GenerationCanvasNode[],
   entries: readonly GenerationQueueEntry[],
   defaults?: StoryboardModelDefaults,
+  scope: ReferenceScope = {},
 ): P {
   const ready = deriveAnchorCardRuntimes({ plan, designId, nodes })
     .filter(card => card.node && card.visual && card.referenceUrl && !card.generating)
     .map(card => ({
+      sourceId: card.node!.id,
+      existingOnly: scope.sourceIds && !scope.sourceIds.has(card.node!.id),
       anchorId: card.anchor.id,
       name: card.anchor.name,
       url: card.referenceUrl!,
       ...(card.displayUrl && card.displayUrl !== card.referenceUrl ? { legacyUrl: card.displayUrl } : {}),
     }))
+  if (!ready.some(image => !image.existingOnly)) return plan
   const active = new Set(entries.filter(entry => entry.state === 'queued' || entry.state === 'running').map(entry => entry.nodeId))
   const rows = deriveStoryboardRowRuntimes({ plan, designId, nodes, imageModelOptions: [], videoModelOptions: [] })
-  const settled = new Set(rows.filter(row => hasUsableResult(row.exec.keyframeNode) || row.exec.displayUrl || row.exec.status === 'generating' || row.exec.status === 'recoverable'
+  const settled = new Set(rows.filter(row => (scope.shotIds && !scope.shotIds.has(stableShotId(row.shot)))
+    || hasUsableResult(row.exec.node) || hasUsableResult(row.exec.keyframeNode) || row.exec.displayUrl || row.exec.status === 'generating' || row.exec.status === 'recoverable'
     || (row.exec.node && active.has(row.exec.node.id)) || (row.exec.keyframeNode && active.has(row.exec.keyframeNode.id))).map(row => stableShotId(row.shot)))
-  return autoReferencePlan(plan, ready, settled, defaults)
+  const landed = new Map(rows.flatMap(row => row.exec.node ? [[row.shot, row.exec.node] as const] : []))
+  return autoReferencePlan(plan, ready, settled, defaults, landed)
+}
+
+type Workbench = typeof useWorkbenchStore.getState
+type Canvas = typeof useGenerationCanvasStore.getState
+const pending = new Map<string, Set<Promise<void>>>()
+
+/** 参考波结束只等已经触发的默认模型查询，不在生成入口再选一遍参考。 */
+export async function waitForStoryboardReferences(designId: string): Promise<void> {
+  const writes = pending.get(designId)
+  if (writes) await Promise.all(writes)
+}
+
+function attachReadyImages(
+  design: StoryboardDesign, scope: ReferenceScope, workbench: Workbench, canvas: Canvas,
+): void {
+  const { documentId, id: designId, plan } = design
+  const generation = getUndoJournalGeneration()
+  const apply = (defaults?: StoryboardModelDefaults) => {
+    if (generation !== getUndoJournalGeneration()) return
+    workbench().editStoryboardPlan({ documentId, designId, recordHistory: false }, latest =>
+      autoReferenceFromCanvas(latest, designId, canvas().nodes, useGenerationQueueStore.getState().entries, defaults, scope))
+  }
+  const needsDefaults = plan.shots.some(shot => {
+    const frame = openingGeneratedFramePlan(shot)
+    return (frame && !frame.modelKey) || (!shot.modelKey && !shotModelChoice(shot, findShotNode(canvas().nodes, designId, shot)).modelKey)
+  })
+  // 已选好模型的镜先接上，不能让其他镜的默认模型查询拖住画布上的单张生成。
+  apply()
+  if (!needsDefaults) return
+  const writes = pending.get(designId) ?? new Set<Promise<void>>()
+  pending.set(designId, writes)
+  const write = storyboardModelDefaults().then(apply).finally(() => {
+    writes.delete(write)
+    if (!writes.size) pending.delete(designId)
+  })
+  writes.add(write)
+}
+
+/** 只处理这一笔新就绪的参考卡。读盘、重放、撤销由画布提交口排除。 */
+export function attachNewStoryboardImages(before: readonly GenerationCanvasNode[], workbench: Workbench, canvas: Canvas): void {
+  const { nodes } = canvas()
+  if (nodes === before) return
+  const changed = new Map<string, Set<string>>()
+  for (const [index, node] of nodes.entries()) {
+    if (node === before[index] || !node.result || node.status === 'running' || node.status === 'queued') continue
+    const designId = node.meta?.storyboardDesignId
+    if (typeof designId !== 'string' || (!node.meta?.anchorId && !node.meta?.referenceSheet)) continue
+    const prior = before[index]?.id === node.id ? before[index] : before.find(value => value.id === node.id)
+    // 复制进来的成品卡不算刚出图。只认已在画布上的卡拿到结果或结束生成。
+    if (!prior || (prior.status !== 'running' && prior.status !== 'queued' && resultUrl(prior.result) === resultUrl(node.result))) continue
+    const ids = changed.get(designId) ?? new Set<string>()
+    ids.add(node.id)
+    changed.set(designId, ids)
+  }
+  if (!changed.size) return
+  for (const designs of Object.values(workbench().storyboardDesignsByDocumentId)) {
+    for (const design of designs) {
+      const sourceIds = changed.get(design.id)
+      if (sourceIds) attachReadyImages(design, { sourceIds }, workbench, canvas)
+    }
+  }
+}
+
+/** 首帧在定妆图之后启用时，只补新启用的行。普通打字不触发。 */
+export function attachOpeningFrameImages(design: StoryboardDesign, before: StoryboardPlan, workbench: Workbench, canvas: Canvas): void {
+  if (!design.plan.anchors.length || before.shots === design.plan.shots) return
+  const enabled = new Set(before.shots.filter(openingGeneratedFramePlan).map(stableShotId))
+  const shotIds = new Set(design.plan.shots.filter(shot => openingGeneratedFramePlan(shot) && !enabled.has(stableShotId(shot))).map(stableShotId))
+  if (shotIds.size) attachReadyImages(design, { shotIds }, workbench, canvas)
 }
 
 const fullUrlMaps = new WeakMap<readonly GenerationCanvasNode[], ReadonlyMap<string, string>>()

@@ -4,35 +4,13 @@ import { useWorkbenchStore } from '../../../workbenchStore'
 import type { RowActionContext } from './storyboardRowActions'
 import { stableProjectAgentJson } from '../../../../../electron/shared/legacyAgentJson'
 import { stableShotId, type StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { openingGeneratedFramePlan } from '../../../../../electron/shared/storyboard/shotFrames'
 import type { ReadApproval, RunGraph } from '../../../generationCanvas/runner/runProjectDelivery'
-import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
-import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboardNodeBinding'
-import { autoReferenceFromCanvas } from './storyboardAutoReference'
-import { storyboardModelDefaults } from './storyboardRowDrafts'
-import type { EditStoryboardPlan } from '../../../generationCanvas/agent/storyboardPlanEdits'
+import { waitForStoryboardReferences } from './storyboardAutoReference'
 
 /** Compare the same JSON shape that project persistence retains, including Agent optional fields. */
 function storyboardComparableContent(value: unknown): string {
   return stableProjectAgentJson(JSON.parse(JSON.stringify(value)))
-}
-
-/** Shared editor + guard helper: apply canvas auto-references (default models resolved only when a shot or its keyframe omits one). */
-export async function syncCanvasAutoReferences(
-  designId: string,
-  current: StoryboardPlan | null | undefined,
-  editPlan: EditStoryboardPlan,
-  isCurrent: () => boolean = () => true,
-): Promise<void> {
-  if (!current) return
-  const defaults = current.shots.some(shot => { const plan = openingGeneratedFramePlan(shot); return !shot.modelKey || Boolean(plan && !plan.modelKey) })
-    ? await storyboardModelDefaults()
-    : undefined
-  if (!isCurrent()) return
-  const referenced = <P extends StoryboardPlan>(plan: P): P =>
-    autoReferenceFromCanvas(plan, designId, useGenerationCanvasStore.getState().nodes, useGenerationQueueStore.getState().entries, defaults)
-  if (referenced(current) !== current) editPlan(referenced)
 }
 
 /** Approval owns its selected shots; execution owns only the row bound to that node. */
@@ -41,7 +19,6 @@ export function createStoryboardActionGuard(input: {
   designId: string
   shotIds: readonly string[]
   readPlan: () => Promise<StoryboardPlan | undefined>
-  editPlan: EditStoryboardPlan
 }) {
   let baseline = structuredClone(input.plan)
   const scope = new Set(input.shotIds)
@@ -76,8 +53,7 @@ export function createStoryboardActionGuard(input: {
       if (compare && compare(await currentPlan()) === 'content') throw new Error('storyboard_content_conflict')
     }, { inspect }),
     async refreshReferences() {
-      await syncCanvasAutoReferences(input.designId, await currentPlan(), input.editPlan)
-      // Re-read the canonical plan after the write; the editor effect can have committed first.
+      await waitForStoryboardReferences(input.designId)
       baseline = structuredClone(await currentPlan())
       return baseline
     },
@@ -117,7 +93,6 @@ export async function runStoryboardAction({ projectId, documentId, designId, pla
           : (await readRunProjectRecord(project.binding))?.payload.storyboardDesignsByDocumentId
         return designs?.[documentId]?.find(value => value.id === designId)?.plan
       },
-      editPlan: edit => { project.assertCurrent(); return useWorkbenchStore.getState().editStoryboardPlan({ documentId, designId, recordHistory: false }, edit)?.plan ?? null },
     })
     const assertAuthorCurrent = actionGuard.assertAuthorCurrent
     const assertCurrent = async () => {

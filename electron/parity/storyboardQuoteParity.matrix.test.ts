@@ -78,13 +78,12 @@ import type { PriceCandidate } from "../../src/workbench/generationCanvas/spend/
 import { planQuotes, stillAsShown, type ShownQuotes } from "../../src/workbench/generationCanvas/spend/shownQuote";
 import { confirmGenerationSpend, useSpendConfirmStore } from "../../src/workbench/generationCanvas/spend/spendConfirm";
 import { useGenerationCanvasStore } from "../../src/workbench/generationCanvas/store/generationCanvasStore";
-import { applyPlanEdit } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
+import type { StoryboardPlanEdit } from "../../src/workbench/generationCanvas/agent/storyboardPlanEdits";
 import { createStoryboardActionGuard } from "../../src/workbench/creation/storyboard/exec/storyboardActionGuard";
 import { materializeShotRow, runStoryboardBatch, type RowActionContext } from "../../src/workbench/creation/storyboard/exec/storyboardRowActions";
 import { storyboardBatchDrafts, storyboardBatchPrice } from "../../src/workbench/creation/storyboard/exec/storyboardRowDrafts";
 import { cardPriceKey, shotPriceKey, storyboardRowRequests } from "../../src/workbench/creation/storyboard/exec/storyboardRowPrices";
-import { autoReferencedMode, autoReferenceFromCanvas } from "../../src/workbench/creation/storyboard/exec/storyboardAutoReference";
-import { projectStoryboardDesign } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
+import { autoReferencedMode } from "../../src/workbench/creation/storyboard/exec/storyboardAutoReference";
 import { deriveStoryboardRowRuntimes } from "../../src/workbench/creation/storyboard/exec/storyboardRowStatus";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 
@@ -113,6 +112,7 @@ function requiredBindings(mode: ArchetypeMode): PlanShot["referenceBindings"] {
 }
 
 const canvas = () => useGenerationCanvasStore.getState();
+const savedDesigns = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc ?? [];
 /** 同一份请求：只抹掉「这张节点的号」（没落画布时是方案里的镜头号，落下后换成画布的号；供应商不收、不进价）。 */
 const asSent = <T extends { extras?: Record<string, unknown> } | null>(request: T): T =>
   request?.extras ? { ...request, extras: { ...request.extras, nodeId: "这张节点" } } : request;
@@ -208,16 +208,21 @@ function withOrdinalImages<T>(request: T): T {
 }
 
 /** 点了确认、第一波出图的工夫里别处改了东西：`edit` 改方案或画布；`uncheck` 是卡上去掉勾的那几行。 */
-type Meanwhile = { edit?: (plan: StoryboardPlan) => StoryboardPlan; uncheck?: string[] };
+type Meanwhile = { edit?: StoryboardPlanEdit; uncheck?: string[]; firstAnchor?: string };
 
 /**
  * 真跑整批：确认卡拿到的价目（报价）、卡上每行底下写的那句（拿什么做，或为什么发不出去）、之后每一波真要发的请求（真发）。供应商用假的：一发就出图。
  * `asked` = 每一波要不要再弹一张卡（现在要发的有没有哪一份不是卡上那一份）。
  */
-async function runBatch(plan: StoryboardPlan, designId?: string, meanwhile: Meanwhile = {}) {
+async function runBatch(plan: StoryboardPlan, designId = "design", meanwhile: Meanwhile = {}) {
   let card: Array<string | undefined> = [];
   let quoted: readonly PriceCandidate[] = [];
-  let current = plan;
+  const current = () => savedDesigns().find(design => design.id === designId)?.plan;
+  if (!current()) {
+    useWorkbenchStore.getState().hydrateStoryboardDesigns({ doc: [{ id: designId, documentId: "doc", title: plan.title, plan,
+      committed: false, status: "draft", sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] });
+  }
+  const base = context(current()!, designId);
   const sent: Array<ReturnType<typeof requestOf>> = [];
   const asked: boolean[] = [];
   useSpendConfirmStore.setState({ requestConfirm: async (request) => {
@@ -227,22 +232,29 @@ async function runBatch(plan: StoryboardPlan, designId?: string, meanwhile: Mean
   } });
   dispatch.runPlan.mockReset().mockImplementation(async (scope: GenerationScopePlan, { shown }: { shown: ShownQuotes }) => {
     asked.push(planQuotes(scope, canvas()).some((now) => !stillAsShown(shown.get(now.rowId), now)));
-    for (const id of scope.waves.flat()) {
+    for (const wave of scope.waves) {
       const { nodes, edges, updateNode } = canvas();
-      const node = nodes.find((candidate) => candidate.id === id)!;
-      sent.push(requestOf(node, { nodes, edges }));
-      updateNode(id, { status: "success", result: { id: `result-${id}`, type: node.kind === "video" ? "video" : "image", url: `nomi-local://asset/made-${id}.png`, createdAt: 1 } });
+      const pending = wave.map(id => nodes.find(node => node.id === id)!);
+      sent.push(...pending.map(node => requestOf(node, { nodes, edges })));
+      const firstWave = asked.length === 1 && wave === scope.waves[0];
+      if (firstWave && meanwhile.edit) {
+        expect(useWorkbenchStore.getState().editStoryboardPlan(base, meanwhile.edit)).not.toBeNull();
+      }
+      // 同一批发出两张卡，交换返回顺序，第一张出图时就应当写进镜头。
+      const first = firstWave && meanwhile.firstAnchor;
+      if (first) pending.sort((a, b) => Number(b.meta?.anchorId === first) - Number(a.meta?.anchorId === first));
+      for (const node of pending) {
+        const { id } = node;
+        updateNode(id, { status: "success", result: { id: `result-${id}`, type: node.kind === "video" ? "video" : "image", url: `nomi-local://asset/made-${id}.png`, createdAt: 1 } });
+        if (first && node === pending[0]) {
+          await vi.waitFor(() => expect(current()!.shots[0].referenceBindings?.image_ref?.map(ref => ref.anchorId)).toEqual([first]));
+        }
+      }
     }
-    if (asked.length === 1 && meanwhile.edit) current = meanwhile.edit(current);
     return "started";
   });
-  const base = context(plan, designId);
-  const actionGuard = createStoryboardActionGuard({ plan, designId: base.designId, shotIds: plan.shots.map((shot) => shot.shotId!), readPlan: async () => current, editPlan: (edit) => {
-    current = applyPlanEdit(current, edit);
-    projectStoryboardDesign({ id: base.designId, plan: current }, canvas()); // 和软件里一样：方案一改，画布上那几张跟着改
-    return current;
-  } });
-  await runStoryboardBatch(meanwhile.edit ? { ...base, actionGuard } : base, await rowsOf(plan, designId));
+  const actionGuard = createStoryboardActionGuard({ plan: base.plan, designId, shotIds: base.plan.shots.map((shot) => shot.shotId!), readPlan: async () => current() });
+  await runStoryboardBatch({ ...base, actionGuard }, await rowsOf(base.plan, designId));
   return {
     card, asked,
     quoted: quoted.map((candidate) => withOrdinalImages(candidate.request && { ...candidate.request, request: asSent(candidate.request.request) })),
@@ -416,14 +428,25 @@ describe("分镜表报价 = 真要发的那一份", () => {
     }, 60_000);
   }
 
-  it("参考一出好，方案写回画布时把没存名字的卡写成型号：要发的还是那一份，不许再弹一张", async () => {
+  it("参考出图只更新引用它的镜，缺显示名的卡写成型号也不再问价", async () => {
     const image = (index: number, prompt: string): PlanShot => ({ index, shotId: `shot-${index}`, shotKind: "image", durationSec: 3, anchorIds: [], prompt });
     const card = (id: string, prompt: string, meta: object) => ({ id, kind: "image" as const, title: prompt, prompt, position: { x: 0, y: 0 }, references: [], runs: [], status: "idle" as const,
       meta: { modelKey: "gpt-image-2", modelVendor: VENDOR, storyboardDesignId: "design", ...meta } });
     canvas().restoreSnapshot({ nodes: [card("one", "合上电脑", { shotId: "shot-1" }), card("two", "阿泽走进街口", { shotId: "shot-2" }), card("hero-card", "短发", { anchorId: "hero", referenceSheet: true })], edges: [], groups: [], selectedNodeIds: [] });
-    const { quoted, sent, asked } = await runBatch(planOf([image(1, "合上电脑"), image(2, "阿泽走进街口")], { anchors: [HERO] }), undefined, { edit: (now) => now });
+    const one = () => nodeWhere(meta => meta.shotId === "shot-1");
+    const two = () => nodeWhere(meta => meta.shotId === "shot-2");
+    const original = one();
+    expect(original.meta?.modelLabel).toBeUndefined();
+    expect(two().meta?.modelLabel).toBeUndefined();
+    let unreferencedAtArrival: GenerationCanvasNode | undefined;
+    const unsubscribe = useGenerationCanvasStore.subscribe(() => {
+      if (two().meta?.referenceImageUrls) unreferencedAtArrival ??= one();
+    });
+    const { quoted, sent, asked } = await runBatch(planOf([image(1, "合上电脑"), image(2, "阿泽走进街口")], { anchors: [HERO] })).finally(unsubscribe);
+    expect(unreferencedAtArrival).toBe(original);
     expect(sent.map((candidate) => summary(candidate.request))).toEqual(["gpt-image-2 · t2i · 1K · auto", "gpt-image-2 · t2i · 1K · auto", "gpt-image-2 · i2i · 1K · auto · 1 张图"]);
-    expect(canvas().nodes.find((node) => node.id === "one")?.meta?.modelLabel, "名字确实被写成了型号").toBe("gpt-image-2");
+    expect(one().meta?.modelLabel, "未引用的镜在生成时补齐目录显示名").toBe("GPT Image 2");
+    expect(two().meta?.modelLabel, "补参考的镜写回时用型号").toBe("gpt-image-2");
     expect(quoted).toHaveLength(3);
     expect(asked).toEqual([false, false]);
   }, 60_000);
@@ -458,37 +481,27 @@ describe("分镜表报价 = 真要发的那一份", () => {
 
   // 卡上点过头，参考卡先出图，这几十秒里别处改了东西：轮到镜头时，换了就照现在的价再问，没换就不问。
   const THREE = planOf([1, 2, 3].map((index) => seedanceShot({ index, shotId: `shot-${index}`, prompt: "阿泽走进街口", modeId: "omni" })), { anchors: [HERO] });
-  const change = (shotId: string, patch: Partial<PlanShot>) => (plan: StoryboardPlan) => ({ ...plan, shots: plan.shots.map((shot) => shot.shotId === shotId ? { ...shot, ...patch } : shot) });
+  const change = (shotId: string, patch: Partial<PlanShot>): StoryboardPlanEdit => plan => ({ ...plan, shots: plan.shots.map((shot) => shot.shotId === shotId ? { ...shot, ...patch } : shot) });
   const bookstore = planOf([{
     index: 1, shotId: "shot-1", shotKind: "image", prompt: "林薇走到旧书店窗边", durationSec: 0, anchorIds: ["hero", "store"],
     modelKey: HERO.modelKey, modelVendor: VENDOR, modeId: "t2i", params: { resolution: "1K", aspect_ratio: "16:9" },
   }], { anchors: [{ ...HERO, name: "林薇" }, { ...HERO, id: "store", kind: "scene", name: "旧书店" }] });
-  // 报价同时看到两张占位。编辑器先按第一张落图补引用，阶段边界再按真画布补齐。
-  const arrivedFirst = (id: string): Meanwhile => ({ edit: plan => {
-    const first = autoReferenceFromCanvas(plan, "design", [nodeWhere(meta => meta.anchorId === id)], []);
-    expect(first.shots[0].referenceBindings?.image_ref?.map(ref => ref.anchorId)).toEqual([id]);
-    return first;
-  } });
   it("先放到画布，参考出图切到图生图，原报价仍与实际请求一致", async () => {
     await runStoryboardBatch(context(bookstore), await rowsOf(bookstore), { groupTitle: bookstore.title, placementOnly: true });
     const shot = () => nodeWhere(meta => meta.shotId === "shot-1");
     const label = shot().meta?.modelLabel;
     expect(label).toBe("GPT Image 2");
-    const { asked, quoted, sent } = await runBatch(bookstore, "design", { edit: plan => {
-      const ready = autoReferenceFromCanvas(plan, "design", canvas().nodes, []);
-      expect(autoReferencedMode(ready.shots[0])?.id).toBe("i2i");
-      projectStoryboardDesign({ id: "design", plan: ready }, canvas());
-      return ready;
-    } });
+    const { asked, quoted, sent } = await runBatch(bookstore);
+    expect(autoReferencedMode(savedDesigns()[0].plan.shots[0])?.id).toBe("i2i");
     expect(shot().meta?.modelLabel).toBe(label);
     expect(sent).toHaveLength(3);
     expect(quoted, differences(quoted, sent).join("；")).toEqual(sent);
     expect(asked).toEqual([false, false]);
   });
   const WHILE_DRAWING: Array<[string, boolean, StoryboardPlan, Meanwhile, (() => Promise<void>)?]> = [
-    ["短名参考先出图", false, bookstore, arrivedFirst("hero")],
-    ["长名参考先出图", false, bookstore, arrivedFirst("store")],
-    ["什么都没改", false, THREE, { edit: (plan) => plan }],
+    ["短名参考先出图", false, bookstore, { firstAnchor: "hero" }],
+    ["长名参考先出图", false, bookstore, { firstAnchor: "store" }],
+    ["什么都没改", false, THREE, {}],
     ["只改了提示词", false, THREE, { edit: change("shot-2", { prompt: "阿泽走出街口" }) }],
     ["没勾的那一镜换了清晰度", false, THREE, { uncheck: ["shot:shot-3"], edit: change("shot-3", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
     ["勾着的一镜换了清晰度", true, THREE, { edit: change("shot-2", { params: { resolution: "720p", aspect_ratio: "9:16" } }) }],
@@ -526,7 +539,6 @@ describe("分镜表报价 = 真要发的那一份", () => {
     models: catalogModels.map((model) => ({ vendor: model.vendorKey, modelId: model.modelKey })),
     dependencies: (shared) => ({ catalog: createLiveGenerationRuntime(), ...shared }),
   });
-  const savedDesigns = () => useWorkbenchStore.getState().storyboardDesignsByDocumentId.doc ?? [];
   const WAYS: Array<[string, () => Promise<unknown>]> = [
     ["软件里的助手，起草时点了 Mini", () => inApp()("draft")({ ...PICK, model: MODEL, variantId: "mini", shots: SHOTS })],
     ["软件里的助手，起草时把 Mini 写进模型名", () => inApp()("draft")({ ...PICK, model: `${SEEDANCE}-mini@${VENDOR}`, shots: SHOTS })],
