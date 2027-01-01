@@ -5,7 +5,7 @@ import { declareStoreLifetime } from '../../project/storeLifetime'
 // 画布外面正指着哪个节点（2026-10-23 D2 指向元素「悬停两边同时亮」）。
 //
 // 写的人：聊天里的指向元素（`src/workbench/ai/pointer/`），悬停 / 聚焦时认领、离开 / 失焦 / 卸载时只放掉自己认领的那一条。
-// 读的人：画布投影（`useGenerationCanvasReactFlowProjection`），把它投成节点的 `externalHighlight: 'hover'`。
+// 画布卡片也能反向点亮对话中的附件。附件读最后一条认领，画布只投影来自外部的认领。
 // 定位那一下的「闪一下」不住这里：它是对焦的结果，仍由画布对焦那条路（FOCUS_GENERATION_NODE_EVENT）自己管时长。
 // 住这里的只有「完成时各亮一下」（SpendCardQ1 板 card.done）：付费卡交出去的那几镜在卡关掉那一刻一起闪一下，
 // 不挪视口、不选中——它说的是「这几张开始生成了」，不是「去这里」。时长和对焦那一下同一个数（EXTERNAL_FLASH_MS）。
@@ -19,6 +19,7 @@ type HoverClaim = Readonly<{
   /** 谁认领的（指向元素实例的 id）。 */
   owner: string
   nodeId: string
+  source: 'canvas' | 'external'
 }>
 
 /** 闪一下多久（对焦那一下与「完成时各亮一下」同一个数）。 */
@@ -30,7 +31,7 @@ type NodeExternalHighlightState = {
   /** 认领（先到的在前）。每个指向元素最多一条；亮谁看最后一条。 */
   claims: readonly HoverClaim[]
   /** 认领（同一个指向元素再认领就换成新的一条，排到最后）。 */
-  claimHover: (nodeId: string, owner: string) => void
+  claimHover: (nodeId: string, owner: string, source?: HoverClaim['source']) => void
   /** 只拿掉 `owner` 自己的那一条；没有就什么都不做。别人的认领原样留着，正亮着的节点不变。 */
   releaseHover: (owner: string) => void
   /** 此刻一起闪着的那几个节点（「完成时各亮一下」）；没有 = 空。 */
@@ -50,13 +51,22 @@ function settled(claims: readonly HoverClaim[]): Pick<NodeExternalHighlightState
   return { claims, hoverNodeId: claims.length ? claims[claims.length - 1]!.nodeId : null }
 }
 
+// 画布指向附件时，只点亮附件。把悬停再投回源卡会换掉受控节点，React Flow 在重新测量前拿不到起线把手。
+export function selectExternalHoverNodeId(state: NodeExternalHighlightState): string | null {
+  for (let i = state.claims.length - 1; i >= 0; i--) {
+    const claim = state.claims[i]!
+    if (claim.source === 'external') return claim.nodeId
+  }
+  return null
+}
+
 export const useNodeExternalHighlightStore = create<NodeExternalHighlightState>((set) => ({
   hoverNodeId: null,
   claims: [],
-  claimHover: (nodeId, owner) => set((state) => {
+  claimHover: (nodeId, owner, source = 'external') => set((state) => {
     const last = state.claims[state.claims.length - 1]
-    if (last?.owner === owner && last.nodeId === nodeId) return state
-    return settled([...state.claims.filter((claim) => claim.owner !== owner), { owner, nodeId }])
+    if (last?.owner === owner && last.nodeId === nodeId && last.source === source) return state
+    return settled([...state.claims.filter((claim) => claim.owner !== owner), { owner, nodeId, source }])
   }),
   releaseHover: (owner) => set((state) => (
     state.claims.some((claim) => claim.owner === owner) ? settled(state.claims.filter((claim) => claim.owner !== owner)) : state

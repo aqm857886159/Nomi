@@ -1,5 +1,7 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { useStore } from 'zustand'
+import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { canvasVersionFocus } from '../../generationCanvas/agent/canvasVersionFocus'
 import type { DocumentAnchorRef, TargetRef } from '../../../../electron/shared/capabilityTargeting'
 import { useWorkbenchStore } from '../../workbenchStore'
@@ -10,7 +12,7 @@ import { documentStateOnPage } from '../../project/documentSessionPort'
 import { agentReferenceContext } from './agentReferenceContext'
 import { pointedReferenceContext } from './pointedReferenceContext'
 import {
-  MAX_RESIDENT_CANVAS_SELECTION, mergeResidentContextHandles, omitResidentCanvasMember, residentCanvasSelector,
+  mergeResidentContextHandles, omitResidentCanvasMembers, residentCanvasNodes, residentCanvasSelector,
   residentSelectionInput, resolveResidentSelection, resolveResidentSelectionMembers,
   type AgentContextSnapshot, type ResidentCanvasDraft, type ResidentCanvasOmissions,
 } from './residentContextSnapshot'
@@ -62,11 +64,13 @@ export function captureResidentSendContext(
         }
       : null,
     workbench,
-    canvas,
+    canvas: surface === 'generation' ? { ...canvas, nodes: residentCanvasNodes(canvas) } : canvas,
     readTimelineRevision: () => timelineRevision(workbench.timeline),
-  }, { omitted, focus: canvasVersionFocus.getState() }))
-  const canvasBlocked = selection.canvasMembers.length > MAX_RESIDENT_CANVAS_SELECTION
-    || selection.canvasMembers.some(member => member.deleted)
+  }, {
+    omitted, focus: canvasVersionFocus.getState(),
+    labels: surface === 'generation' ? storyboardLabelSource(workbench.storyboardDesignsByDocumentId) : undefined,
+  }))
+  const canvasBlocked = selection.canvasMembers.some(member => member.deleted)
   // 3D-BOX：导演台里选中的计划镜头随这一句一起走（「正在改：镜头 N」的数据；模型按镜头名补丁）
   const directorShots = surface === 'generation'
     ? directorShotContextHandles(readDirectorShotFocus(), (index) => i18n.t('director.agent.focusShot', { index }), i18n.t('director.agent.boxPreview'))
@@ -90,18 +94,22 @@ function useCanvasReferences(
   const projectId = laneClient.context()?.binding?.projectId
   const select = React.useMemo(() => residentCanvasSelector(surface, projectId), [surface, projectId])
   const canvas = useGenerationCanvasStore(select)
+  const { t } = useTranslation()
+  const designs = useWorkbenchStore(state => canvas ? state.storyboardDesignsByDocumentId : null)
   const omitted = useStore(draft)
   const focus = useStore(canvasVersionFocus)
-  const members = React.useMemo(() => canvas
-    ? resolveResidentSelectionMembers({ canvas: { ...canvas, omitted, focus } }).canvasMembers
-    : [], [canvas, omitted, focus])
+  const members = React.useMemo(() => canvas && designs
+    ? resolveResidentSelectionMembers({ canvas: { ...canvas, omitted, focus, labels: storyboardLabelSource(designs) } }, t).canvasMembers
+    : [], [canvas, designs, omitted, focus, t])
   if (!canvas) return []
+  const omit = (ids: readonly string[]) => {
+    if (isCurrent() && select(useGenerationCanvasStore.getState()) === canvas) omitResidentCanvasMembers(draft, canvas, ids)
+  }
+  const onClearAll = () => omit(members.map(member => member.id))
   return members.map(member => ({
-    id: `canvas-node:${member.id}`, kind: 'node', label: member.title,
+    id: `canvas-node:${member.id}`, canvasNodeId: member.id, kind: 'node', label: member.title,
     cover: member.cover, versionNo: member.canvasResult?.versionNo ?? member.deletedVersionNo, deleted: member.deleted,
-    onRemove: () => {
-      if (isCurrent() && select(useGenerationCanvasStore.getState()) === canvas) omitResidentCanvasMember(draft, canvas, member.id)
-    },
+    onRemove: () => omit([member.id]), onClearAll,
   }))
 }
 

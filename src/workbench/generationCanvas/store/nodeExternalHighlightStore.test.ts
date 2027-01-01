@@ -54,7 +54,7 @@ describe('nodeExternalHighlightStore · claims', () => {
     store().claimHover('n1', 'p1')
     store().claimHover('n2', 'p1')
     expect(lit()).toBe('n2')
-    expect(store().claims).toEqual([{ owner: 'p1', nodeId: 'n2' }])
+    expect(store().claims).toEqual([{ owner: 'p1', nodeId: 'n2', source: 'external' }])
     store().releaseHover('p1')
     expect(lit()).toBeNull()
   })

@@ -293,7 +293,9 @@ try {
   const chosen = win.locator(AGENT_PANEL).locator('[data-v4-chip-id="canvas-node:image-versions"]')
   const v2 = uiText('zh-CN', 'generationCommon.versionCards.versionShort').replace('{{n}}', '2')
   await expect(chosen, '选择应只进入助手输入框一次').toHaveCount(1)
-  await expect(chosen, '助手收到刚看过的版本而非当前主图').toHaveAttribute('title', `雨夜入场 · ${v2}`)
+  // 名字照画布那张卡写：卡上带镜号，助手这里也带。
+  const shotOnCard = (await imageNode.locator('[data-shot-number="true"]').first().textContent())?.trim()
+  await expect(chosen, '助手收到刚看过的版本而非当前主图').toHaveAttribute('title', `${shotOnCard} · 雨夜入场 · ${v2}`)
   await expectVisible(chosen, '助手输入框标明当前预览版')
   await collapseAgentPanel(win)
   check('关闭预览和助手后主图仍为第一版', (await cardOrder()).join(',') === 'image-v3,image-v2')
