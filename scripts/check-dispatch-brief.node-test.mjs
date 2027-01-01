@@ -1016,6 +1016,10 @@ describe('派给 Claude 子代理的每一份都答两行：为什么不给 Gemi
       assert.deepEqual(checker.dispatchAnswerProblems(`为什么不给 Gemini：${why}\n照谁做：资料/某页/照谁做.md`, undefined, [dir]), [], why)
     }
   })
+  test('写成文件链接的真路径放行', () => {
+    const file = path.join(dir, '资料/某页/照谁做.md')
+    assert.deepEqual(checker.dispatchAnswerProblems(`${gemini}\n照谁做：[照谁做.md](file://${file})（校验过）`), [])
+  })
   test('填一个不存在的照谁做路径：拦，说出是哪个文件（01-01 Mac2 复跑放过了）', () => {
     const out = checker.dispatchAnswerProblems(`${gemini}\n照谁做：missing/照谁做.md`)
     assert.equal(out.length, 1)
