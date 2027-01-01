@@ -3,6 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { NODE_UUID_SOURCE } from '../electron/shared/redaction/internalId.ts'
 
 const ERROR_KINDS = new Set(['arg_rejected', 'domain_failed'])
 
@@ -35,8 +36,8 @@ function callsPerCaseStats(cases) {
 export function normalizeFailureMessage(resultText) {
   const first160 = String(resultText ?? '').slice(0, 160).replace(/\s+/g, ' ').trim()
   return first160
-    .replace(/gen-v\d+-[a-z_]+-[a-z0-9]+-[a-z0-9]+/gi, 'gen-v#-#-#-#')
     .replace(/op-[0-9a-f-]+/gi, 'op-#')
+    .replace(new RegExp(`gen-v\\d+-[a-z_]+-[a-z0-9]+-[a-z0-9]+|(?<![\\w-])${NODE_UUID_SOURCE}(?![\\w-])`, 'gi'), 'gen-v#-#-#-#')
     .replace(/call_[0-9a-f]+/gi, 'call_#')
     .replace(/\d+/g, '#')
 }

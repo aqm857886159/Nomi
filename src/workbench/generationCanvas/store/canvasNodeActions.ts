@@ -13,7 +13,7 @@ import { assignClonedShotIndexes, backfillShotIndexes, changesShotIdentity, isSh
 import { textNodeBody, tiptapDocFromPlainText } from '../../../../electron/shared/canvas/textNodeBody'
 import { buildCanvasNode } from '../../../../electron/shared/canvas/canvasNodeFactory'
 import { RENDERER_NODE_FACTORY_DEPS } from './rendererNodeFactoryDeps'
-import { CLIPBOARD_OFFSET, createClipboardNodeId, createNodeId } from './canvasIds'
+import { CLIPBOARD_OFFSET, createNodeId } from './canvasIds'
 import { bumpPersistRevision, isCategoryId, shouldEmitCanvasMutation, shouldPersistCanvasMutation } from './canvasGuards'
 import { getHistoryFlags, getActiveCanvasEditPosition, getUndoJournalGeneration, pushUndoSnapshot, sealUndoStep } from '../events/canvasPatchHistory'
 import { getActiveCanvasGestureContext } from '../events/canvasGestureContext'
@@ -442,7 +442,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       dupPosition = resolveInsertionPosition(node, { x: node.position.x, y: node.position.y + resolveNodeVisualSize(node).height + 48 }, dupSiblings)
     }
     const nextNode = createGenerationNode({
-      id: createNodeId(node.kind),
+      id: createNodeId(),
       kind: node.kind,
       title: node.title,
       prompt: node.prompt,
@@ -468,7 +468,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       .filter((edge) => edge.target === nodeId)
       .map((edge, index) => ({
         ...structuredClone(edge),
-        id: createEdgeId(edge.source, copiedNode.id, edge.order ?? index),
+        id: createEdgeId(edge.source, copiedNode.id, index),
         target: copiedNode.id,
       }))
     pushUndoSnapshot(state)
@@ -542,7 +542,7 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     )
     const copiedNode: GenerationCanvasNode = {
       ...rest,
-      id: createClipboardNodeId(source.id),
+      id: createNodeId(),
       title: source.title ? i18n.t('generationCommon.whiteboard.copyName', { name: source.title }) : source.title,
       position: copyPosition,
       categoryId: id,

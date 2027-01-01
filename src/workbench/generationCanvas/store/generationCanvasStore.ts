@@ -69,7 +69,7 @@ export const useGenerationCanvasStore = create<GenerationCanvasState>()(subscrib
     })
   },
   duplicateNodesForDrag: (nodeIds) => {
-    const payload = buildSelectedClipboard({ ...get(), selectedNodeIds: nodeIds })
+    const payload = buildSelectedClipboard({ ...get(), selectedNodeIds: nodeIds }, 'drag')
     if (!payload) return new Map()
     return pasteThroughBorrowedClipboard(payload, () => {
       get().pasteNodes({ x: Math.min(...payload.nodes.map((node) => node.position.x)), y: Math.min(...payload.nodes.map((node) => node.position.y)) })

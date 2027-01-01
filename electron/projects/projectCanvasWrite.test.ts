@@ -7,6 +7,7 @@ const dirs = vi.hoisted(() => ({ root: "" }));
 vi.mock("electron", () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => "Nomi", getVersion: () => "0.25.1", on: () => undefined } }));
 
 import { replayCanvasEvents, type CanvasProjection } from "../../src/workbench/generationCanvas/events/canvasEventReducer";
+import { normalizeSnapshot } from "../capabilityCore/canvasGraph";
 import { appendEvents, readRecoveryTail } from "../events/eventLogRepository";
 import { withWorkspaceManifestStagedTransaction } from "../workspace/workspaceManifestTransaction";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "../workspace/workspacePaths";
@@ -14,7 +15,7 @@ import { applyCanvasNodePatch, withCanvasOnDisk } from "./projectCanvasWrite";
 import { fixtureRename } from "./__tests__/fixtureRename";
 import { createProject, legacyProjectDirById, listProjects, projectDirById, readProject, readProjectAsync, saveProject, updateProject } from "./repository";
 
-type Payload = { generationCanvas: { nodes: Array<Record<string, unknown>> } } & Record<string, unknown>;
+type Payload = { generationCanvas: { nodes: Array<Record<string, unknown>>; edges: Array<Record<string, unknown>> } } & Record<string, unknown>;
 const payloadOf = (id: string) => readProject(id)!.payload as Payload;
 const titled = (id: string, title: string) => ({ id, kind: "text", title, position: { x: 0, y: 0 }, prompt: "" });
 
@@ -175,6 +176,22 @@ describe("a change made while the project is closed survives the tail the last c
     const node = reopened().nodes[0];
     expect(node).toMatchObject({ result, status: "success", prompt: "last words" });
     expect(node).not.toHaveProperty("error");
+  });
+
+  it("a closed-project edit can remove one legacy parallel edge without logging a rewrite of its sibling", async () => {
+    const first = edge("n1", "n2", "character_ref");
+    const second = { ...first, mode: "reference", order: 1 };
+    const legacy = { ...canvas, edges: [first, second] };
+    await saveProject(id, { kind: "content", baseRevision: readProject(id)!.revision ?? 0, payload: { generationCanvas: legacy } });
+    const [checkpoint] = appendEvents(id, [{ id: "legacy", source: "runtime", type: "canvas.snapshot.restored", payload: { snapshot: legacy } }]);
+    const saved = payloadOf(id).generationCanvas;
+    const graph = normalizeSnapshot(saved);
+    expect(saved.edges).toEqual(legacy.edges);
+    expect(graph.edges[0].id).not.toBe(graph.edges[1].id);
+    expect(graph.edges).toEqual(reopened().edges);
+    await updateProject(id, current => withCanvasOnDisk(current, raw => ({ ...raw, edges: graph.edges.slice(1) })));
+    expect(readRecoveryTail(id, checkpoint.seq).map(event => event.type)).toEqual(["canvas.edge.removed"]);
+    expect(reopened().edges).toEqual([graph.edges[1]]);
   });
 
   it("an outside agent adding, removing and rewiring", async () => {

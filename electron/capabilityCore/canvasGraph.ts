@@ -12,6 +12,7 @@
 // UI 建的节点**字段级等价**（meta/categoryId/shotIndex/size 全齐），不再是缺字段的「二等公民」。
 import { randomUUID } from 'node:crypto'
 import { backfillShotIndexes } from '../shared/canvas/shotNumbering'
+import { disambiguateSnapshotEdges } from '../shared/canvas/canvasEdgeIds'
 import { validateReferenceEdge, type EdgeAdmissionMode, type EdgeEndpoint } from '../shared/canvas/edgeAdmission'
 import { ANCHOR_META_KEYS } from '../shared/canvas/anchorBible'
 import { visualAnchorKindOf } from '../shared/visualAnchorKind'
@@ -145,7 +146,7 @@ export function normalizeSnapshot(value: unknown): CanvasSnapshot {
   }
   return {
     nodes: backfillShotIndexes(nodes).nodes,
-    edges: edges.filter((edge) => edge && typeof edge.id === 'string' && typeof edge.source === 'string' && typeof edge.target === 'string'),
+    edges: disambiguateSnapshotEdges(edges).filter((edge) => typeof edge.id === 'string' && typeof edge.source === 'string' && typeof edge.target === 'string'),
     groups: Array.isArray(raw.groups) ? (raw.groups as unknown[]) : [],
     selectedNodeIds: Array.isArray(raw.selectedNodeIds) ? (raw.selectedNodeIds as string[]) : [],
   }
