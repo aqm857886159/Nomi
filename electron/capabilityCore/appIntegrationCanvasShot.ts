@@ -51,7 +51,7 @@ import {
   openCanvasRuns,
 } from "../productionRun/canvasShotRunIndex";
 import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
-import { SubmissionReconciliationRequiredError } from "../productionRun/submissionOutbox";
+import { notSentIfOccupied, SubmissionReconciliationRequiredError } from "../productionRun/submissionOutbox";
 import type { ProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
 import type { ProductionRunService } from "../productionRun/productionRunService";
 import type {
@@ -259,6 +259,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     let ownsNode = false;
     let returnedQueueHandle = false;
     let wroteBack = false;
+    let reachedSubmission = false; // 进了提交出口之前，文件被占着的失败一律是「没发出去」
     const recordSettlement = (error: unknown) =>
       settleFromRun({
         projectId,
@@ -406,10 +407,13 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
             dispatchedScopeStamp: input.scopeStamp,
             readProject: deps.readProject, readRun: repository().read,
           },
-          () => submission.start({
-            projectId, operationId: runId, admission,
-            onQueued: () => { returnedQueueHandle = true; onQueued(); },
-          }),
+          () => {
+            reachedSubmission = true;
+            return submission.start({
+              projectId, operationId: runId, admission,
+              onQueued: () => { returnedQueueHandle = true; onQueued(); },
+            });
+          },
         );
       } catch (error) {
         const after = closeExpiredProviderQueue(repository(), projectId, runId, error, now);
@@ -442,7 +446,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       if (consented || approvedPrice) withdrawConsent(projectId, runId, { outcome: "not_sent", failure: handOverFailureOf(error) });
       // 交给画布的那一镜还没写回（封、批之后、交之前就失败）：按这个 Run 自己的作业说。
       if (!wroteBack) recordSettlement(error);
-      throw error;
+      throw reachedSubmission ? error : notSentIfOccupied(error);
     } finally {
       const handedOff = ownsNode && !nodesInFlight.get(nodeKey)?.has(runId);
       // 只放自己占的那一格：同节点在途被拒的那一下没占过它，放了会把正在交的那一笔的占位一起抹掉。

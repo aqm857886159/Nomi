@@ -5,7 +5,7 @@ import path from "node:path";
 import { assertPlainDirectories, readRegularFile } from "../fileIdentity";
 import { fsyncIfDurable } from "../durability";
 import { createRunListPublisher, inProductionRunList } from "./productionRunEventTap";
-import { writeJsonFileAtomic } from "../jsonFile";
+import { retryOnSharingViolation, writeJsonFileAtomic } from "../jsonFile";
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { resolveWorkspaceProjectDir } from "../workspace/workspaceRepository";
 import { initialPlaybookStages, requireProductionPlaybook } from "./productionPlaybooks";
@@ -107,19 +107,29 @@ function envelopeFor(run: ProductionRun): SnapshotEnvelope {
 }
 
 function appendDurableJsonLine(filePath: string, value: unknown): void {
-  appendDurableJsonLines(filePath, [value]);
+  appendDurableJsonLines([[filePath, [value]]]);
 }
 
-/** 几行一次写、一次落盘（同一条命令批里的几条事件 / 命令记录）。每一行仍是一条完整的 JSON，格式与逐行追加逐字相同。 */
-function appendDurableJsonLines(filePath: string, values: readonly unknown[]): void {
-  if (values.length === 0) return;
-  fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const fd = fs.openSync(filePath, "a");
+/**
+ * 几本账的几行一起追加。先把要写的账全部打开（被占着按共享退避重试），都打开了才写第一行：
+ * 事件账写进去而花费账 / 命令账打不开的「半批」造不出来——那会让没发出去的一笔看着像发了一半。
+ * 只重试打开：追加写到一半再重来会留下半行和重复行。每一行仍是一条完整的 JSON，格式与逐行追加逐字相同。
+ */
+function appendDurableJsonLines(batches: ReadonlyArray<readonly [filePath: string, values: readonly unknown[]]>): void {
+  const opened: Array<{ fd: number; lines: string }> = [];
   try {
-    fs.writeSync(fd, values.map((value) => `${JSON.stringify(value)}\n`).join(""), undefined, "utf8");
-    fsyncIfDurable(fd);
+    for (const [filePath, values] of batches) {
+      if (values.length === 0) continue;
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      const fd = retryOnSharingViolation(() => fs.openSync(filePath, "a"));
+      opened.push({ fd, lines: values.map((value) => `${JSON.stringify(value)}\n`).join("") });
+    }
+    for (const { fd, lines } of opened) {
+      fs.writeSync(fd, lines, undefined, "utf8");
+      fsyncIfDurable(fd);
+    }
   } finally {
-    fs.closeSync(fd);
+    for (const { fd } of opened) fs.closeSync(fd);
   }
 }
 
@@ -597,10 +607,12 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       results.push({ run: next, events });
       current = next;
     }
-    appendDurableJsonLines(paths.events, allEvents);
-    appendDurableJsonLines(paths.approvals, sideLedgers.newApprovals);
-    appendDurableJsonLines(paths.budgetLedger, sideLedgers.newBudgetEntries);
-    appendDurableJsonLines(paths.commands, records);
+    appendDurableJsonLines([
+      [paths.events, allEvents],
+      [paths.approvals, sideLedgers.newApprovals],
+      [paths.budgetLedger, sideLedgers.newBudgetEntries],
+      [paths.commands, records],
+    ]);
     commitSnapshot(paths.snapshot, current, previous, results);
     return results;
   }
