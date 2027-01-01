@@ -5,7 +5,7 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { contentTypeFromMagicBytes } from "../assets/mediaTypes";
-import { fileVersionStamp, sameFileIdentity } from "../fileIdentity";
+import { fileVersionStamp, hasFileIdentity, mayShareVolume, sameFileIdentity } from "../fileIdentity";
 import { renameOnce } from "../jsonFile";
 import { logWarn } from "../logging/logger";
 import { initializeFreshWorkspaceAsync, readWorkspaceManifestSnapshotAsync } from "../workspace/workspaceManifest";
@@ -41,7 +41,7 @@ const digest = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest(
 
 async function folderIdentity(root: string) {
   const info = await lstat(root, { bigint: true });
-  if (!path.isAbsolute(root) || !info.isDirectory() || info.ino === 0n || path.relative(root, await realpath(root))) {
+  if (!path.isAbsolute(root) || !info.isDirectory() || !hasFileIdentity(info) || path.relative(root, await realpath(root))) {
     throw new Error("Invalid case preparation folder");
   }
   return info;
@@ -217,7 +217,7 @@ export async function prepareCaseCreation(
         // 一旦移到库的第一层，启动扫描就能认出它。先在暂存处核卷和目录身份，
         // 并核移动后会替代暂存父级的库根。实例包含父级，移动后仍须重取。
         if (!await nativeDirectoryInstanceAsync(copy.rootPath) ||
-          libraryOwner.dev !== copy.identity.dev || libraryOwner.birthtimeNs <= 0n) throw new Error("project_binding_stale");
+          !mayShareVolume(libraryOwner, copy.identity) || libraryOwner.birthtimeNs <= 0n) throw new Error("project_binding_stale");
         const existing = await lstat(rootPath).catch((error: NodeJS.ErrnoException) => {
           if (error.code !== "ENOENT") throw error;
         });
