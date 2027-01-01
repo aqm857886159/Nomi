@@ -225,9 +225,10 @@ export class ComfyUiConnector {
     }
     if (history?.status === "failed") throw new ComfyTaskFailedError(history.error || "comfy_task_failed");
     if (history?.status !== "succeeded") throw new Error("comfy_history_incomplete");
-    const outputs = history.outputs || [];
-    if (outputs.length === 0) throw new Error("comfy_output_missing");
     const expectedKind = deps.expectedKind || prepared.imported.kind;
+    const mimeFamily = expectedKind === "model3d" ? "model/" : `${expectedKind}/`;
+    const outputs = (history.outputs || []).filter(output => output.contentType.toLowerCase().startsWith(mimeFamily));
+    if (outputs.length === 0) throw new Error("comfy_output_missing");
     const evidence: CertificationMediaEvidence[] = [];
     for (const output of outputs) {
       const viewed = await deps.readView(output.url);

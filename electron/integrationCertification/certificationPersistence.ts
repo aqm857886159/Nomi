@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fsyncDirectoryIfDurable } from "../durability";
 import { writeJsonBytesAtomic } from "../jsonFile";
+import type { CertificationOperationRecord } from "./types";
 
 /**
  * 这一族状态文件的硬上限：**最后一道兜底，不该是用户撞上的那一道**。谁在它之前按预算
@@ -26,6 +27,19 @@ export class CertificationPersistenceError extends Error {
     super(message);
     this.name = "CertificationPersistenceError";
   }
+}
+
+export class UnresolvedCertificationSubmissionError extends Error {
+  constructor(readonly operations: readonly CertificationOperationRecord[]) {
+    super("This provider already has an unresolved remote submission; reconcile it before starting another certification");
+  }
+}
+
+export function certificationRemoteTaskId(value: unknown): string {
+  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)) {
+    throw new CertificationPersistenceError("invalid_state", "Invalid remote task id");
+  }
+  return value;
 }
 
 export function certificationToken(value: unknown, name: string, max = 256): string {

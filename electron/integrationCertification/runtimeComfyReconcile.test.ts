@@ -31,7 +31,8 @@ const mocks = vi.hoisted(() => {
       modelKey: "recovery-workflow",
       taskKind: "text_to_image",
       enabled: false,
-      create: { method: "POST", path: "/prompt", body: {} },
+      create: { method: "POST", path: "/prompt", request_transform: "comfyui-prompt",
+        body: { prompt: { "1": { class_type: "SaveImage", inputs: {} } } } },
       createdAt: "2026-08-28T00:00:00.000Z",
       updatedAt: "2026-08-28T00:00:00.000Z",
     }],
@@ -70,12 +71,17 @@ vi.mock("../hardenedFetch", () => ({
   }),
 }));
 
-vi.mock("../comfyuiObjectInfo", async (load) => ({
-  ...await load<typeof import("../comfyuiObjectInfo")>(),
-  fetchComfyuiObjectInfoIndex: vi.fn().mockResolvedValue(null),
+vi.mock("../appFetch", async (load) => ({
+  ...await load<typeof import("../appFetch")>(),
+  appFetch: vi.fn(async (url: string) => new Response(JSON.stringify({
+    SaveImage: { python_module: "nodes", api_node: new URL(url).port === "18180" },
+  }))),
 }));
 
 vi.mock("../capabilityCore/rendererBridge", () => ({ requestRendererDecision: mocks.decide }));
+vi.mock("../comfyuiProgressSocket", () => ({
+  cancelComfyuiPrompt: vi.fn().mockResolvedValue({ ok: true, mode: "targeted" }),
+}));
 vi.mock("../catalog/comfyuiCandidateLifecycle", () => ({
   activeComfyCandidateRevision: () => mocks.active ? { vendorKey: "comfyui-local", modelKey: "recovery-workflow" } : undefined,
   failComfyCandidateRevision: vi.fn(),
@@ -112,7 +118,7 @@ async function comfyTrial(
   check: (trial: {
     submit: ReturnType<typeof vi.fn>;
     ledger: OperationLedger;
-    begin: () => { start: (key: string, confirmed?: boolean) => Promise<{ stage: string; revision: number; blockingReason?: { code: string } }>; replay: (revision: number, key: string) => Promise<{ stage: string }>; operation: (key: string) => ReturnType<OperationLedger["getByRunId"]> };
+    begin: () => { start: (key: string, confirmed?: boolean) => Promise<{ stage: string; revision: number; blockingReason?: { code: string } }>; replay: (revision: number, key: string) => Promise<{ stage: string }>; operation: (key: string) => ReturnType<OperationLedger["getByRunId"]>; stop: () => Promise<{ stage: string }> };
     runs: ReturnType<typeof createProductionRunRepository>;
   }) => Promise<void>,
 ): Promise<void> {
@@ -123,7 +129,7 @@ async function comfyTrial(
   try {
     vendor.baseUrlHint = answers.baseUrl ?? before;
     mocks.active = false;
-    mocks.decide.mockReset();
+    mocks.decide.mockReset().mockResolvedValue({ confirmed: true });
     const ledger = new OperationLedger(path.join(root, "operations.json"));
     const submit = vi.fn(answers.runTask);
     const service = createRuntimeIntegrationSessionService({
@@ -156,6 +162,7 @@ async function comfyTrial(
           start: (key, confirmed) => service.start(session.id, ready.revision, "codex", key, confirmed),
           replay: (revision, key) => service.start(session.id, revision, "codex", key),
           operation: (key) => ledger.getByIdempotencyKey(`${session.id}:${key}`),
+          stop: () => service.stopComfySelfCheck(session.id, "codex"),
         };
       },
     });
@@ -172,10 +179,79 @@ async function comfyTrial(
 const onTheWire = <T>(answer: () => Promise<T>) => () =>
   handOffToNetwork("http://127.0.0.1:8188/prompt", { method: "POST", body: "{}" }, answer);
 
+const accepted = () => ({ id: "opaque-prompt-42", kind: "text_to_image", status: "queued", assets: [], raw: {} });
+
 describe("runtime ComfyUI reconciliation", () => {
+  it("recovers B's known result before an older unknown A without issuing C", async () => {
+    let attempts = 0;
+    await comfyTrial({
+      runTask: onTheWire(async () => {
+        if (++attempts === 1) throw new TypeError("the first reply was lost");
+        return accepted();
+      }),
+      fetchTaskResult: async () => { throw new TypeError("the poll was interrupted"); },
+    }, async ({ begin, submit }) => {
+      const first = begin();
+      await first.start("a");
+      const second = begin();
+      await expect(second.start("b")).resolves.toMatchObject({
+        blockingReason: { code: "comfy_previous_unknown" },
+      });
+      mocks.decide.mockResolvedValue({ confirmed: true });
+      await second.start("b", true);
+      expect(first.operation("a")).toMatchObject({ checkpoint: "submission_unknown" });
+      expect(second.operation("b")).toMatchObject({ remoteTaskId: "opaque-prompt-42" });
+
+      mocks.history = "success";
+      mocks.urls.length = 0;
+      await expect(begin().start("c")).resolves.toMatchObject({ stage: "completed" });
+      expect(mocks.urls).toContain("http://127.0.0.1:8188/history/opaque-prompt-42");
+      expect(submit).toHaveBeenCalledTimes(2);
+      expect(first.operation("a")).toMatchObject({ checkpoint: "submission_unknown" });
+    });
+  });
+
+  it("keeps the receipt recoverable when ComfyUI acknowledges an interrupt and later completes", async () => {
+    let afterAcceptance!: () => void;
+    const querying = new Promise<void>((resolve) => { afterAcceptance = resolve; });
+    await comfyTrial({
+      runTask: onTheWire(async () => accepted()),
+      fetchTaskResult: () => { afterAcceptance(); return new Promise(() => {}); },
+    }, async ({ begin, submit }) => {
+      const first = begin();
+      const pending = first.start("stop-receipt");
+      await querying;
+      await expect(first.stop()).resolves.toMatchObject({ stage: "cancelled" });
+      await pending;
+      expect(first.operation("stop-receipt")).toMatchObject({ remoteTaskId: "opaque-prompt-42" });
+      expect(first.operation("stop-receipt")?.checkpoint).not.toBe("cancelled");
+
+      mocks.history = "success";
+      await expect(begin().start("retrieve")).resolves.toMatchObject({ stage: "completed" });
+      expect(submit).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("recovers an App acceptance when the ComfyUI ledger write was interrupted", () => comfyTrial({
+    runTask: onTheWire(async () => accepted()),
+  }, async ({ begin, ledger, submit, runs }) => {
+    vi.spyOn(ledger, "markSubmitted").mockImplementationOnce(() => { throw new Error("synthetic crash before ComfyUI receipt write"); });
+    const first = begin();
+    await expect(first.start("receipt-gap")).resolves.toMatchObject({ stage: "failed" });
+    const operation = first.operation("receipt-gap")!;
+    expect(operation.remoteTaskId).toBeUndefined();
+    expect(runs.read("app-executions", operation.runId)?.jobs[0]?.providerTaskId).toBe("opaque-prompt-42");
+
+    mocks.history = "success";
+    mocks.urls.length = 0;
+    await expect(begin().start("recover-gap")).resolves.toMatchObject({ stage: "completed" });
+    expect(mocks.urls).toContain("http://127.0.0.1:8188/history/opaque-prompt-42");
+    expect(submit).toHaveBeenCalledOnce();
+  }));
+
   it.each([
-    "http://127.0.0.1:8188", "http://192.168.1.25:8188", "https://cloud.invalid", "",
-  ])("ComfyUI certification at %s needs no card and submits once across replay", (baseUrl) => comfyTrial({
+    ["http://127.0.0.1:8188", 0], ["http://192.168.1.25:8188", 1], ["https://cloud.invalid", 1], ["", 1],
+  ] as const)("ComfyUI certification at %s asks for %i approvals and submits once across replay", (baseUrl, approvals) => comfyTrial({
     baseUrl,
     runTask: async () => {
       mocks.active = true;
@@ -186,7 +262,7 @@ describe("runtime ComfyUI reconciliation", () => {
     const key = "one-attempt";
     const result = await trial.start(key);
     const id = trial.operation(key)!.runId;
-    expect(mocks.decide).not.toHaveBeenCalled();
+    expect(mocks.decide).toHaveBeenCalledTimes(approvals);
     expect(result.stage).toBe("completed");
     expect(runs.read("app-executions", id)?.status).toBe("completed");
     expect(runs.readApprovals("app-executions", id)).toMatchObject([{ maxAttemptsPerJob: 1 }]);
@@ -194,7 +270,19 @@ describe("runtime ComfyUI reconciliation", () => {
       expect.objectContaining({ spendGate: expect.any(Function) }), { idempotencyKey: `${id}:attempt-1:1` });
     await expect(trial.replay(result.revision, key)).resolves.toMatchObject({ stage: "completed" });
     expect(submit).toHaveBeenCalledTimes(1);
-    expect(mocks.decide).not.toHaveBeenCalled();
+    expect(mocks.decide).toHaveBeenCalledTimes(approvals);
+  }));
+
+  it("requires a cost confirmation for a Partner node even on a loopback connection", () => comfyTrial({
+    baseUrl: "http://127.0.0.1:18180",
+    runTask: async () => { throw new Error("the declined request must not reach the transport"); },
+  }, async ({ begin, submit }) => {
+    mocks.decide.mockResolvedValue({ confirmed: false });
+    await expect(begin().start("partner")).resolves.toMatchObject({ stage: "failed" });
+    expect(mocks.decide).toHaveBeenCalledExactlyOnceWith("spend.confirm", expect.objectContaining({
+      quote: expect.objectContaining({ lines: [expect.objectContaining({ price: null })] }),
+    }));
+    expect(submit).not.toHaveBeenCalled();
   }));
 
   // 对方亲口说没做成 = 这一单有了结局，创作者换一张工作流再试不该被它挡住；不知道成没成的才挡。

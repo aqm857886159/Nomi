@@ -1,6 +1,7 @@
 // 创作者自己那台 ComfyUI 的只读出口：查一单的历史、取它的产物。只认会话里填的那个地址，不跟跳转。
 import { comfyuiHistoryTransform } from "../catalog/comfyuiLocal";
 import { hardenedFetch } from "../hardenedFetch";
+import { isJsonRecord } from "../jsonUtils";
 import type { ComfyProductionRunnerDependencies } from "./comfyuiConnector";
 
 /** The server has not given us a result. Once it has, import errors must not enable resubmission. */
@@ -39,20 +40,22 @@ export function comfyHistoryOf(address: string | undefined): Pick<ComfyProductio
       } catch {
         throw new Error("comfy_history_invalid_response");
       }
-      const normalized = comfyuiHistoryTransform(raw, { baseUrl: target.baseUrl });
-      if (normalized && typeof normalized === "object" && !Array.isArray(normalized)) {
-        const record = normalized as Record<string, unknown>;
-        if (typeof record.error === "string" && record.error.trim()) return { status: "failed" as const, error: record.error };
-        const output = (["image_url", "video_url", "model_url"] as const)
-          .map((key) => ({ key, url: record[key] }))
-          .find((entry) => typeof entry.url === "string" && entry.url.trim());
-        if (output) {
-          const contentType =
-            output.key === "video_url" ? "video/*" : output.key === "model_url" ? "model/gltf-binary" : "image/*";
-          return { status: "succeeded" as const, outputs: [{ url: output.url as string, contentType }] };
-        }
-      }
-      return { status: "queued" as const };
+      const entry = isJsonRecord(raw) ? raw[promptId] : undefined;
+      if (!isJsonRecord(entry)) return { status: "queued" };
+      const normalized = comfyuiHistoryTransform(entry, { baseUrl: target.baseUrl });
+      const record = isJsonRecord(normalized) ? normalized : {};
+      const status = isJsonRecord(entry.status) ? entry.status : {};
+      if (status.status_str === "error" && typeof record.error === "string") return { status: "failed", error: record.error };
+      const outputs = ([
+        ["image_url", "image/*"], ["video_url", "video/*"], ["model_url", "model/gltf-binary"],
+      ] as const).flatMap(([key, contentType]) => {
+        const url = record[key];
+        return typeof url === "string" && url.trim() ? [{ url, contentType }] : [];
+      });
+      // A job can complete with no usable artifact. It is still an accepted
+      // result and must not unlock another submission.
+      return outputs.length || status.completed === true || status.status_str === "success"
+        ? { status: "succeeded", outputs } : { status: "queued" };
     },
     readView: async (url) => {
       const parsed = parseUrl(url, "comfy_view_url_invalid");

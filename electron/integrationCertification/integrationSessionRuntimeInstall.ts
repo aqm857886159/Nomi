@@ -17,7 +17,7 @@
  * 根因合同：docs/fixes/2026-09-11-comfyui-certification-wiring.root-cause.json
  */
 import path from "node:path";
-import { claimAppTask } from "../productionRun/appOrder";
+import { appIntent, claimAppTask } from "../productionRun/appOrder";
 import { capabilityCoreDir } from "../capabilityCore/security";
 import { mutateCatalog, readCatalog } from "../catalog/catalogStore";
 import { decryptStoredApiKeyRecord } from "../catalog/secrets";
@@ -26,10 +26,11 @@ import type { ProfileKind } from "../catalog/types";
 import { parseComfyApiWorkflow } from "../catalog/comfyuiWorkflowImport";
 import { promoteCertifiedComfyCandidate, resolveComfyStagedCandidate } from "../catalog/comfyuiCandidateLifecycle";
 import { cancelComfyuiPrompt } from "../comfyuiProgressSocket";
-import { fetchComfyuiObjectInfoIndex } from "../comfyuiObjectInfo";
+import { comfyWorkflowBilling, fetchComfyuiObjectInfoIndex } from "../comfyuiObjectInfo";
 import { runComfyCandidateTest } from "../tasks/comfyCandidateTest";
 import { isLocalQueryBlockedRaw } from "../tasks/taskAdmission";
 import { endedBeforeAcceptance } from "../shared/productionSubmissionActions";
+import { resolvedVendorLineageRoot } from "../shared/vendorLineage";
 import { buildComfyCertificationFixtureParams } from "../shared/comfyCertificationFixtures";
 import { ComfyTaskFailedError } from "./comfyuiConnector";
 import { comfyHistoryOf, comfyOrigin, comfyPromptInQueue, ComfyHistoryUndeterminedError } from "./integrationSessionComfyHistory";
@@ -141,6 +142,9 @@ export function createRuntimeIntegrationSessionService(
     );
     if (!analyzed.ok) throw new Error("comfy_workflow_unresolved");
     const apiWorkflow = analyzed.convertedText || workflow;
+    // The price gate uses this same endpoint's live node definitions. A failed
+    // read leaves the price unknown and therefore requires confirmation.
+    await fetchComfyuiObjectInfoIndex(baseUrl);
     const certification = input.certification || getConnectionCertificationService();
     const stageInput = {
       workflowText: apiWorkflow,
@@ -270,6 +274,27 @@ export function createRuntimeIntegrationSessionService(
     certifyComfy,
     comfyOperationLedger,
     reconcileComfy,
+    comfyAppPromptId: (session, operation, mode) => {
+      const receipt = appIntent([operation.runId], operation.runId).read();
+      const order = receipt?.request;
+      // App receipts deliberately omit the certification parameters. Its
+      // operation id was allocated from this session/start before either send.
+      if (receipt?.recordDamage || receipt?.intentId !== operation.runId || receipt.operationId !== operation.runId
+        || receipt.attemptId !== "attempt-1" || receipt.accepted !== "accepted"
+        || !receipt.taskId || !order || order.model !== mode.modelKey || order.kind !== mode.taskKind) return undefined;
+      const origin = comfyOrigin(session.config.baseUrl).baseUrl;
+      const accepted = receipt.acceptance;
+      if (accepted) {
+        return accepted.vendorKey === order.vendor && accepted.modelKey === mode.modelKey
+          && accepted.remoteTaskId === receipt.taskId && comfyOrigin(accepted.baseUrl).baseUrl === origin
+          ? receipt.taskId : undefined;
+      }
+      const vendors = readCatalog().vendors;
+      const candidate = vendors.find((vendor) => vendor.key === order.vendor);
+      return candidate?.baseUrlHint && candidateRevisionId(candidate.meta)
+        && resolvedVendorLineageRoot(vendors, candidate.key) === operation.lineageRootVendorKey
+        && comfyOrigin(candidate.baseUrlHint).baseUrl === origin ? receipt.taskId : undefined;
+    },
     cancelComfy: async (session, promptId) => {
       const result = await cancelComfyuiPrompt(comfyOrigin(session.config.baseUrl).baseUrl, promptId, undefined, { targetedOnly: true });
       return result.ok && result.mode === "targeted";
@@ -277,15 +302,12 @@ export function createRuntimeIntegrationSessionService(
     comfyBilling: async (session) => {
       try {
         const graph = parseComfyApiWorkflow(session.config.workflow || "");
-        const index = await fetchComfyuiObjectInfoIndex(comfyOrigin(session.config.baseUrl).baseUrl);
-        const locations = Object.values(graph).map((node) => typeof node.class_type === "string" ? index?.executionByClass.get(node.class_type) : undefined);
-        if (locations.includes("partner")) return "partner";
-        if (locations.length && locations.every((location) => location === "local")) return "local";
+        const base = comfyOrigin(session.config.baseUrl).baseUrl;
+        return comfyWorkflowBilling(base, graph, await fetchComfyuiObjectInfoIndex(base));
       } catch {
         // An unrecognized or unavailable node does not establish a price.
         return "unknown";
       }
-      return "unknown";
     },
   });
 }

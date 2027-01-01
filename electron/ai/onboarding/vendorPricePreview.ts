@@ -28,6 +28,8 @@ import { isComfyuiVendor, type Model } from "../../catalog/types";
 import { tokenCostUsd } from "../modelCallBridge";
 import { LOCAL_SPEECH_VENDOR_KEY } from "../../catalog/localSpeech";
 import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, catalogPriceSelection, seededCatalogModelOf, selectPriceRequest, validateDynamicRangeRequest } from "./vendorPriceRequest";
+import { comfyWorkflowBilling } from "../../comfyuiObjectInfo";
+import { candidateRevisionId } from "../../shared/vendorLineage";
 
 /**
  * 价格的唯一主人（按最终请求体报价）：
@@ -537,14 +539,30 @@ function quoteUserCatalogPrice(
  * ② 定参数：选中了映射就用补完默认值的那一份（`selectPriceRequest`，默认值只补这一次，渲染报文吃的是同一个对象）；
  *    选不中（自定义调用、没映射、文本 / 读图类别）就用请求里的 `extras` 原样——用户填了价就按 ①+② 报，不受映射和快照形状检查影响；
  * ③ 渲染报文：只有官方价目那一支要（`renderSelectionForSnapshot`，把 ② 的同一份参数渲染成报文，按入仓带日期快照报）。
- * 本机跑的供应商（本地 ComfyUI、本机听写）不花供应商的钱：已知 0（`origin: "local"`），全仓只在这里判。
+ * 本机听写及已核对本机内置节点的 ComfyUI 工作流不花供应商的钱：已知 0（`origin: "local"`）。
  * 帮写和改写（`prompt_refine`）按目录里的 token 单价粗估，只给人看：合计、确认和账本照旧当「没有价」。
  * null = 这条连接不走官方公开价目（中转站 / 无快照家）、用户也没给这个模型填价（键上什么都不印，不是估不出）；
  * 官方快照连接上价目覆盖不了的请求是 unknown / not-listed，不是 null。
  */
 export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogState, file = snapshotFile): VendorPricePreview | null {
   const vendorName = typeof payload?.vendorKey === "string" ? vendorDisplayName(payload.vendorKey, catalog) : undefined;
-  if (typeof payload?.vendorKey === "string" && (isComfyuiVendor({ key: payload.vendorKey }) || payload.vendorKey === LOCAL_SPEECH_VENDOR_KEY)) {
+  if (typeof payload?.vendorKey === "string" && isComfyuiVendor({ key: payload.vendorKey })) {
+    const vendor = catalog.vendors.find(row => row.key === payload.vendorKey);
+    const extras = payload.request?.extras;
+    // A staged certification mapping is deliberately disabled for production.
+    // Only its exact revision may quote that mapping.
+    const revision = vendor && candidateRevisionId(vendor.meta);
+    const candidates = revision && extras?.certifyOutput === true && extras.comfyCertificationRevisionId === revision
+      ? catalog.mappings.filter(row => row.vendorKey === payload.vendorKey
+        && row.modelKey === extras.modelKey && row.taskKind === payload.request.kind)
+      : [];
+    const operation = candidates.length === 1 ? candidates[0].create : selectPriceRequest(payload, catalog)?.operation;
+    const body = operation?.body as { prompt?: unknown } | undefined;
+    if (!vendor?.baseUrlHint || operation?.request_transform !== "comfyui-prompt"
+      || comfyWorkflowBilling(vendor.baseUrlHint, body?.prompt) !== "local") return null;
+    return { kind: "local", origin: "local", unit: "usd", usd: 0, source: `local:${payload.vendorKey}`, ...(vendorName ? { vendorName } : {}) };
+  }
+  if (payload?.vendorKey === LOCAL_SPEECH_VENDOR_KEY) {
     return { kind: "local", origin: "local", unit: "usd", usd: 0, source: `local:${payload.vendorKey}`, ...(vendorName ? { vendorName } : {}) };
   }
   const snapshot = typeof payload?.vendorKey === "string" ? officialSnapshot(payload.vendorKey, catalog, file) : null;

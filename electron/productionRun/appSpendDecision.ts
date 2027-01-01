@@ -19,6 +19,7 @@ import type { PendingSpendConfirm } from "./productionPendingSpend";
 import { approvedRequestDigest } from "./runApprovedAdmission";
 import { productionGenerationPayloadHash } from "./productionGenerationAuthorization";
 import { ledgerShotPriceOf } from "./shotPricing";
+import { isComfyuiVendor } from "../catalog/types";
 
 export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" }
   /** 主窗口里他亲手点的写字：画布文本、改写、起草脚本。那一下点击就是同意，不另弹卡。 */
@@ -46,10 +47,11 @@ export async function askForAppSpend(
   if (source?.kind === "deconstruct") return agreement?.covers(order) === true;
   if (source?.kind === "text" || source?.kind === "adapter-compile" || source?.kind === "connector" || (source?.kind === "script-trial" && source.nth === 1)) return true;
   const browser = source?.kind === "browser" ? source : undefined;
-  const mustAsk = !!browser || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
   const quoted = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog("shared"));
   // A ComfyUI connection's zero quote does not price the nodes reached by a retry.
   const price = source?.kind === "certification" && order.priorOutcomeUnknown && quoted?.kind === "local" ? null : quoted;
+  const unpricedComfyCheck = source?.kind === "certification" && isComfyuiVendor({ key: vendor }) && price?.kind !== "local";
+  const mustAsk = !!browser || unpricedComfyCheck || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
   if (!mustAsk && (price?.kind === "local" || order.spendDecidedBy === "policy:full_auto")) return true;
   const lines = [{ vendorKey: vendor, modelKey, price }];
   const reply = await requestRendererDecision("spend.confirm", {

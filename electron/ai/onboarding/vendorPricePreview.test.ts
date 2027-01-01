@@ -17,6 +17,14 @@ import type { VendorPriceQuery, VendorPriceQuote, VendorPriceRequest } from "../
 //   把「模型不在快照」改回 null → not-listed 那条红；把目录价分支删掉 → 目录价那条红。
 
 const AS_OF = "2026-12-14";
+
+it("does not quote zero for ComfyUI without evidence about the selected workflow", () => {
+  const emptyCatalog: CatalogState = { version: 1, vendors: [], models: [], mappings: [], apiKeysByVendor: {} };
+  expect(quoteFinalRequest({
+    vendorKey: "comfyui-local",
+    request: { kind: "text_to_video", prompt: "", extras: { modelKey: "unverified-workflow" } },
+  }, emptyCatalog)).toBeNull();
+});
 const unit = (over: Partial<Extract<SnapshotModelRow, { billing: "per-unit" }>> = {}): SnapshotModelRow => ({
   billing: "per-unit", category: "video", unitRates: { "480p": 0.1, "720p": 0.2, "1080p": 0.5 },
   hasInputTier: false, imageRefKeepsTier: false, tokenSettledTiers: [], ...over,

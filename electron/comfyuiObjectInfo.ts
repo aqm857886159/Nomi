@@ -202,6 +202,18 @@ function cached(url: string): ComfyObjectInfoIndex | null {
   return hit && Date.now() - hit.at < CACHE_TTL_MS ? hit.value : null;
 }
 
+export function comfyWorkflowBilling(baseUrl: string, graph: unknown,
+  index = cached(comfyuiEndpoint(baseUrl, "objectInfo"))): "local" | "partner" | "unknown" {
+  if (!index || !isRec(graph)) return "unknown";
+  const locations = Object.values(graph).map(node =>
+    isRec(node) && typeof node.class_type === "string" ? index.executionByClass.get(node.class_type) : undefined);
+  if (locations.includes("partner")) return "partner";
+  const host = URL.canParse(baseUrl) ? new URL(baseUrl).hostname : "";
+  if (["127.0.0.1", "[::1]", "localhost"].includes(host)
+    && locations.length && locations.every(location => location === "local")) return "local";
+  return "unknown";
+}
+
 /** @internal 只给测试用 */
 export function _resetComfyObjectInfoCacheForTest(): void {
   cache.clear();

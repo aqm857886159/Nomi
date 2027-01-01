@@ -21,7 +21,7 @@ import {
   TERMINAL_CERTIFICATION_CHECKPOINTS,
   compactOperationLedgerState,
 } from "./operationLedgerArchive";
-import { CERTIFICATION_MAX_FILE_BYTES, CertificationPersistenceError, certificationToken as safeToken, certificationDigest as digest, certificationTimestamp as iso, cleanupStaleTemps, writeCertificationJsonAtomic } from "./certificationPersistence";
+import { CERTIFICATION_MAX_FILE_BYTES, CertificationPersistenceError, UnresolvedCertificationSubmissionError, certificationRemoteTaskId as opaqueRemoteTaskId, certificationToken as safeToken, certificationDigest as digest, certificationTimestamp as iso, cleanupStaleTemps, writeCertificationJsonAtomic } from "./certificationPersistence";
 import { migrateV2Operation } from "./operationLedgerMigration";
 const MAX_OPERATIONS = 1_000;
 const MAX_EVIDENCE = 32;
@@ -39,12 +39,6 @@ export type OperationLedgerBeginResult = {
   operation?: CertificationOperationRecord;
 };
 
-/** The same guarded claim supplies the old order to the ComfyUI recovery path. */
-export class UnresolvedCertificationSubmissionError extends Error {
-  constructor(readonly operation: CertificationOperationRecord) {
-    super("This provider already has an unresolved remote submission; reconcile it before starting another certification");
-  }
-}
 const EVIDENCE_KEYS = new Set(["kind", "contentType", "byteLength", "sha256", "metadata"]);
 const EVIDENCE_METADATA_NUMBERS = new Set([
   "width", "height", "durationSeconds", "fps", "sampleRate", "channels", "streamCount",
@@ -70,11 +64,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function hash(value: string): string {
   return crypto.createHash("sha256").update(value).digest("hex");
 }
-function opaqueRemoteTaskId(value: unknown): string {
-  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value)) {
-    throw new CertificationPersistenceError("invalid_state", "Invalid remote task id");
-  }
-  return value;
+export const submissionRevision = ({ runId, revision }: CertificationOperationRecord) => ({ runId, revision });
+
+function unresolvedAtRoot(state: CertificationOperationLedgerState, root: string) {
+  return state.operations.filter((item) => item.lineageRootVendorKey === root
+    && !TERMINAL_CERTIFICATION_CHECKPOINTS.has(item.checkpoint)
+    && Object.values(item.modeOperations).some((mode) => ["submitting", "submitted", "unknown"].includes(mode.submissionState)));
 }
 function rejectUnknownKeys(raw: Record<string, unknown>, allowed: ReadonlySet<string>, name: string): void {
   const unknown = Object.keys(raw).find((key) => !allowed.has(key));
@@ -484,6 +479,10 @@ export class OperationLedger {
     return this.archive.find(idempotencyHash, state.archives)?.canonicalRunId;
   }
 
+  unresolvedAtRoot(lineageRoot: string): CertificationOperationRecord[] {
+    return clone(unresolvedAtRoot(this.refresh(), lineageRoot));
+  }
+
   begin(input: {
     runId: string;
     contractDigest: string;
@@ -499,7 +498,7 @@ export class OperationLedger {
     customHeaderIdentityFingerprint?: string;
     sourceVendorKey?: string;
     selectedModels?: CertificationOperationRecord["startTransaction"]["selectedModels"];
-    acknowledgedComfySubmission?: { runId: string; revision: number };
+    acknowledgedComfySubmissions?: readonly ReturnType<typeof submissionRevision>[];
     now: string;
   }): OperationLedgerBeginResult {
     return this.mutate((state) => {
@@ -518,12 +517,11 @@ export class OperationLedger {
       if (input.childRunRef.runId !== input.runId || input.childRunRef.revisionDigest !== input.contractDigest) {
         throw new CertificationPersistenceError("invalid_state", "Certification child run reference must match its canonical run and contract digest");
       }
-      const unresolved = state.operations.find((item) => item.lineageRootVendorKey === input.lineageRootVendorKey
-        && Object.values(item.modeOperations).some((mode) => ["submitting", "submitted", "unknown"].includes(mode.submissionState))
-        && !["finalized", "cancelled", "superseded"].includes(item.checkpoint));
-      if (!unresolved && input.acknowledgedComfySubmission) throw new Error("comfy_retry_offer_changed");
-      if (unresolved && (unresolved.runId !== input.acknowledgedComfySubmission?.runId
-        || unresolved.revision !== input.acknowledgedComfySubmission.revision)) {
+      const unresolved = unresolvedAtRoot(state, input.lineageRootVendorKey);
+      const approved = input.acknowledgedComfySubmissions;
+      if (approved && !unresolved.length) throw new Error("comfy_retry_offer_changed");
+      if (unresolved.length && (!approved || approved.length !== unresolved.length
+        || unresolved.some((item, index) => item.runId !== approved[index].runId || item.revision !== approved[index].revision))) {
         throw new UnresolvedCertificationSubmissionError(clone(unresolved));
       }
       const operation = validateOperation({
