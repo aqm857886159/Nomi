@@ -23,6 +23,8 @@ import { IPC_REQUEST_CONTEXT_POLL_MS } from '../ipcRequestRegistry'
 import { NOTHING_PAUSED } from '../shared/contracts/pausedFeatures'
 import { adoptPausedList } from '../update/pausedFeatures'
 import { desktopT } from '../desktopStrings'
+import { buildWorld } from '../../tests/world'
+import { assertTrustedSender } from '../ipcSenderGuard'
 import { registerVideoIpc } from './videoIpc'
 
 const binding = { projectId: 'a', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }
@@ -56,6 +58,23 @@ it('treats a frame request without a binding as explicit project IO without inte
   await expect(mocks.handlers.get('nomi:video:extract-frame')!(event, { videoUrl: '/v.mp4', which: 'last', projectId: 'a' })).resolves.toEqual({ url: 'nomi-local://frame' })
   expect(capture.openProjectSession).not.toHaveBeenCalled()
   expect(mocks.extract).toHaveBeenCalledWith(expect.anything(), { assertCurrent: undefined })
+})
+
+it('read-only vision IPC goes through the same real catalog resolver and never opens a deconstruction run', async () => {
+  const identity = { vendorKey: 'reader', modelKey: 'eyes' }
+  const world = buildWorld({ builtinSeeds: false, catalog: {
+    vendors: [{ key: identity.vendorKey, name: 'Reader', enabled: true, authType: 'none', providerKind: 'openai-compatible', baseUrlHint: 'http://127.0.0.1:1' }],
+    models: [{ ...identity, kind: 'text', enabled: true, meta: { supportsImageInput: true }, pricing: { enabled: true, cost: 2, specCosts: [{ specKey: 'maxTokens:4000', cost: 3, enabled: true }] } }],
+  } })
+  const leave = world.activate()
+  try {
+    registerVideoIpc(() => { throw new Error('read-only query must not open a project session') })
+    const resolve = mocks.handlers.get('nomi:video:deconstruct-vision')!
+    await expect(resolve(event, {})).resolves.toEqual({ ...identity, price: { known: true, amount: 5 } })
+    await expect(resolve(event, { vision: { ...identity, vendorKey: 'missing' } })).rejects.toThrow()
+    expect(assertTrustedSender).toHaveBeenCalledWith(event)
+    expect(mocks.deconstruct).not.toHaveBeenCalled()
+  } finally { leave(); world.cleanup() }
 })
 
 // 拆解取消 · IPC 侧（第一刀，2026-10-27；设计卡 docs/plan/2026-10-27-deconstruct-cancel.md）。

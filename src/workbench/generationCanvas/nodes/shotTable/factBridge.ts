@@ -1,6 +1,6 @@
 import { describeOpaqueFailure } from '../../../observability/opaqueFailure'
 import { lastDeconstructModelChoice } from './shotTableModelChoice'
-import { readShotTable, type DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
+import { readShotTable, type DeconstructionShotTableDocument, type VisionPreclickObservation } from '../../../../../electron/shared/canvas/shotTable'
 import { getDesktopBridge } from '../../../../desktop/bridge'
 import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
@@ -13,6 +13,7 @@ import { createDeconstructionShotTable, deconstructionResultToShotTable, factRow
 import {
   canRestartDeconstruction,
   convergedDeconstructionEntries,
+  deconstructionReconfirmationReason,
   isDeconstructionRunCancelled,
   markDeconstructionCancelled,
   deconstructionReading,
@@ -22,18 +23,7 @@ import {
   releaseDeconstructionRun,
 } from './deconstructionLifecycle'
 import i18n from '../../../../i18n'
-import { resolveUsableAssistantModelPref } from '../../../ai/resolveUsableAssistantModelPref'
-
-/**
- * 读图腿用哪个模型，随这张表走（整表重拆与单镜重试同一份）：表上记着用户选的 `visionModel` 就是显式身份；
- * 没选过才带「用户在 Agent 面板选的脑」作**软偏好**（主进程判它能不能读图、此刻可不可用，用不了就回自动）。
- */
-async function visionLegPayload(table: DeconstructionShotTableDocument) {
-  const chosen = table.source.visionModel
-  if (chosen) return { vision: chosen }
-  const preferred = await resolveUsableAssistantModelPref()
-  return preferred?.vendorKey ? { visionPreferred: preferred } : {}
-}
+import { visionLegPayload } from './deconstructVisionChoice'
 
 /**
  * 撤主进程那次拆解（按 requestId，2026-10-27）。不等回话：撤了之后主进程不再起新的抽帧 / 读图 / 转写、
@@ -115,6 +105,7 @@ export async function deconstructToShotTable(
    * 代码不许在失败时自己切（那样用户会在不知情的情况下花钱，也就再没人知道本地那条坏了）。
    */
   transcribe?: { vendorKey: string; modelKey: string } | 'cloud',
+  shownVision?: VisionPreclickObservation,
 ): Promise<string | undefined> {
   const { projectId } = project.binding
   const generation = getUndoJournalGeneration()
@@ -134,8 +125,9 @@ export async function deconstructToShotTable(
     await writeTable(id, canWrite, current => ({ ...current, source: { ...current.source, status: 'failed', errorMessage: i18n.t('generationCommon.node.deconstruct.desktopOnly') } }))
     return id
   }
+  const reconfirmSpend = Boolean(deconstructionReconfirmationReason(table.source)) && !shownVision?.price.known
   const started = await writeTable(id, canWrite, current => !canRestartDeconstruction(current.source.status)
-    ? undefined : { ...current, source: { ...current.source, status: 'running', errorMessage: undefined, failureKind: undefined }, updatedAt: new Date().toISOString() })
+    ? undefined : { ...current, source: { ...current.source, status: 'running', errorMessage: reconfirmSpend ? deconstructionReconfirmationReason(current.source) : undefined, failureKind: undefined }, updatedAt: new Date().toISOString() })
   if (!started || !canWrite()) return id
   const requestId = crypto.randomUUID()
   // 在飞登记：从这里到 finally 之间，`running` 这一格才由一个**活着的 promise** 作保。
@@ -152,13 +144,13 @@ export async function deconstructToShotTable(
     void writeTable(id, canWrite, current => ({ ...current, source: { ...current.source, phase: event.phase, progressDetail: event.detail || undefined } }))
   })
   try {
-    const vision = await visionLegPayload(table)
+    const vision = await visionLegPayload(table.source.visionModel)
     if (project.signal.aborted || !canWrite() || isDeconstructionRunCancelled(id, requestId)) return id
     const result = await deconstruct({
       // nodeId：这次拆解的账按它认是哪张表（断了重来接着用已经读到的），主进程的一次报价卡也按它显示。
       // 转写腿：这一次显式给的（「改用云端」）优先，其次是表上选的，都没有 = 主进程自动挑。
       // requestId + projectBinding：主进程按它们登记这次拆解（取消口寻址、项目会话复核），缺了直接拒。
-      videoUrl: source.result.url, projectId, requestId, projectBinding: project.binding, nodeId: id, ...((transcribe ?? table.source.transcribeModel) ? { transcribe: transcribe ?? table.source.transcribeModel } : {}), ...vision,
+      videoUrl: source.result.url, projectId, requestId, projectBinding: project.binding, nodeId: id, ...(shownVision ? { shownVision } : {}), ...(reconfirmSpend ? { reconfirmSpend: true as const } : {}), ...((transcribe ?? table.source.transcribeModel) ? { transcribe: transcribe ?? table.source.transcribeModel } : {}), ...vision,
       customColumns: table.columns.filter((column) => column.kind === 'custom').map((column) => ({ name: column.columnId, hint: column.hint || column.labelKey })),
     })
     // 主进程回 null = 这次拆解被停下了（用户取消 / 项目换了 / 窗口没了）：不写结果、不落失败；
@@ -228,7 +220,8 @@ export function cancelDeconstruction(tableNodeId: string): void {
   store.updateNode(tableNodeId, { meta: { ...node.meta, shotTable: {
     ...table,
     // 同 convergeDeconstructionTable：取消没有原因可抄，那句话在渲染时按当前语言取。
-    source: { ...table.source, status: 'cancelled', phase: undefined, progressDetail: undefined, errorMessage: undefined },
+    source: { ...table.source, status: 'cancelled', phase: undefined, progressDetail: undefined,
+      errorMessage: deconstructionReconfirmationReason(table.source) },
     updatedAt: new Date().toISOString(),
   } } }, { history: false })
 }
@@ -248,7 +241,7 @@ export async function retryShot(tableNodeId: string, rowId: string, project: Pro
   const deconstruct = getDesktopBridge()?.video?.deconstruct
   if (!shot || !source?.result?.url || !deconstruct || project.signal.aborted) return
   const order = 'index' in shot ? shot.index : shot.order
-  const vision = await visionLegPayload(table)
+  const vision = await visionLegPayload(table.source.visionModel)
   if (project.signal.aborted || getUndoJournalGeneration() !== generation || !isProjectExecutionContextCurrent(project)) return
   // 单镜重试也走同一条停止边界：没有取消按钮（不改界面），项目被换走 / 窗口要关时撤主进程那 1 次读图。
   const requestId = crypto.randomUUID()

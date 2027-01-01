@@ -178,6 +178,8 @@ export const mediaBridge = {
       ipcRenderer.on("nomi:video:deconstruction-progress", listener);
       return () => { ipcRenderer.removeListener("nomi:video:deconstruction-progress", listener); };
     },
+    resolveVisionLeg: (payload: unknown) =>
+      ipcRenderer.invoke("nomi:video:deconstruct-vision", payload) as Promise<unknown>,
     deconstruct: (payload: unknown) =>
       ipcRenderer.invoke("nomi:video:deconstruct", payload) as Promise<unknown>,
     cancelDeconstruct: (payload: unknown) =>

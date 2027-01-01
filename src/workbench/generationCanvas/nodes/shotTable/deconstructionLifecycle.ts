@@ -18,8 +18,14 @@
 import type { DeconstructionReading, DeconstructionShot, DeconstructionShotTableDocument } from '../../../../../electron/shared/canvas/shotTable'
 import { readShotTable } from '../../../../../electron/shared/canvas/shotTable'
 import { quantizeShotSeconds } from '../../../../../electron/shared/canvas/shotTime'
+import { matchNomiErrorCode } from '../../../../../electron/shared/nomiErrorCodes'
 
 type DeconstructionStatus = DeconstructionShotTableDocument['source']['status']
+
+/** 报价变更后，用户尚未对新的完整报价点头。取消/中断那次重问也保留这个既有错误码。 */
+export function deconstructionReconfirmationReason(source: DeconstructionShotTableDocument['source']): string | undefined {
+  return matchNomiErrorCode(source.errorMessage ?? '') === 'price-changed' ? source.errorMessage : undefined
+}
 
 /** 终态 = 用户在这一格上有明确的下一步动作（看结果 / 看原因重试 / 重新拆解）。只有 `running` 不是。 */
 const TERMINAL_STATUSES: readonly DeconstructionStatus[] = ['idle', 'ready', 'failed', 'interrupted', 'cancelled']
@@ -175,9 +181,8 @@ export function convergeDeconstructionTable(
       status: 'interrupted',
       phase: undefined,
       progressDetail: undefined,
-      // 中断没有供应商原话可抄，所以这里**不留**上一次的 errorMessage（那是别的事的原因）。
-      // 要对用户说的那句话由 deconstructionNoticeKey 在渲染时按当前语言取，不冻进项目数据。
-      errorMessage: undefined,
+      // 中断那句话按语言现取；但未重问完成的变价码仍记着，避免重开后短片绕过确认。
+      errorMessage: deconstructionReconfirmationReason(table.source),
     },
   }
 }

@@ -71,6 +71,13 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
     const { detectShotCuts } = await import("./detectShotCuts");
     return detectShotCuts(payload);
   });
+  // 只读身份：首拆预估与翻拍成本一律问真实拆解的读图解析，不发模型请求。
+  ipcMain.handle("nomi:video:deconstruct-vision", async (event, payload) => {
+    assertTrustedSender(event);
+    const raw = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
+    const { quoteVisionPreclick } = await import("./deconstructVisionLeg");
+    return quoteVisionPreclick({ requested: raw.vision, preferred: raw.visionPreferred });
+  });
   // 视频拆解：切镜 + 每镜多帧读图 + 音轨转写 → 结构化分镜表（docs/plan/2026-08-13-…）。
   // 比 detect-shot-cuts 慢得多（要调模型），渲染层自己给进度态，别当同步调用用。
   //
@@ -94,7 +101,7 @@ export function registerVideoIpc(captureInteraction: ProjectInteractionCapture):
       return deconstructVideo(payload, {
         signal,
           // 这条通道只收主窗口里起的（上面 assertTrustedSender 已核）：他亲手点的、应用内助手替他起的，一样待遇（D-1216-a3）。
-          origin: { kind: "nomi-ui-click" },
+          origin: { kind: "nomi-ui-click", ...(raw.reconfirmSpend === true ? { reconfirm: true as const } : {}) },
           onPhase: (phase, detail) => report({ phase, ...(detail ? { detail } : {}) }),
           onReading: (reading) => report({ reading }),
       }).catch((error: unknown) => {

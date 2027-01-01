@@ -2,8 +2,7 @@
 // 9 格编号拆镜条（尾部淡出），手一动就停在定格态，下面停在「拆成一镜一镜，再换成你的产品？」
 // 与主按钮（接好模型写「拆开」或「拆开 · ≈…」，没接模型写「连接模型」），跨会话只演一次，点按钮才花钱。
 import { create } from 'zustand'
-import { createModelPricingResolver, deriveShotPrice, type PricedModelRow } from '../../../../../electron/shared/contracts/shotPricingRule'
-import type { ModelOption } from '../../../../config/models'
+import type { VisionPreclickObservation } from '../../../../../electron/shared/canvas/shotTable'
 import { shouldReduceMotion } from '../../../../design/motion'
 import { hasSeenVideoSplitFirstDemo, markVideoSplitFirstDemoSeen } from '../../../onboarding/onboardingState'
 import { declareStoreLifetime } from '../../../project/storeLifetime'
@@ -73,35 +72,13 @@ export type VisionPreclickEstimate =
   | Readonly<{ known: true; credits: number }>
   | Readonly<{ known: false }>
 
-/**
- * 纯函数：复用 `shotPricingRule.ts` 唯一目录计价式算读图预估总积分。
- * 仅在明确选定模型、或可用目录里所有带目录价的读图模型能诚实给出正数单价时才报约数；
- * 绝不编造写死价（如 `0.25`），读不到就诚实返回 `{ known: false }`（按钮只写「拆开」）。
- */
+/** 逐镜授权价由主进程报价；这里只乘展示用的镜数。真实切点数在付费之前才定下来。 */
 export function resolveVisionPreclickEstimate(
-  eligibleOptions: readonly ModelOption[],
-  chosen: Readonly<{ vendorKey: string; modelKey: string }> | undefined,
+  observed: VisionPreclickObservation | undefined,
   shotCount: number,
 ): VisionPreclickEstimate {
-  if (!Number.isFinite(shotCount) || shotCount <= 0 || eligibleOptions.length === 0) return { known: false }
-  const target = chosen
-    ? eligibleOptions.find((option) => option.vendor === chosen.vendorKey && option.modelKey === chosen.modelKey)
-    : eligibleOptions.length === 1
-      ? eligibleOptions[0]
-      : undefined
-  if (!target?.vendor || !target.modelKey) return { known: false }
-  const rows: PricedModelRow[] = [{
-    vendorKey: target.vendor,
-    modelKey: target.modelKey,
-    modelAlias: target.modelAlias,
-    pricing: target.pricing,
-  }]
-  const perShot = deriveShotPrice({
-    candidate: { providerId: target.vendor, modelId: target.modelKey },
-    resolvePricing: createModelPricingResolver(rows),
-  })
-  if (!perShot.known || perShot.amount <= 0 || !Number.isFinite(perShot.amount)) return { known: false }
-  const total = perShot.amount * shotCount
+  if (!Number.isFinite(shotCount) || shotCount <= 0 || !observed?.price.known) return { known: false }
+  const total = observed.price.amount * shotCount
   if (!Number.isFinite(total) || total <= 0) return { known: false }
   return { known: true, credits: total }
 }

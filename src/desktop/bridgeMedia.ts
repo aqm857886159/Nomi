@@ -1,6 +1,6 @@
 import type { ScreenshotPreview } from '../../electron/shared/contracts/screenshotPreview'
 import type { ProjectBinding } from '../../electron/shared/projectBinding'
-import type { DeconstructionProgress, ShotCutCoverage } from '../../electron/shared/canvas/shotTable'
+import type { DeconstructionProgress, ShotCutCoverage, VisionPreclickObservation } from '../../electron/shared/canvas/shotTable'
 import type { ListenResult } from '../../electron/shared/localSpeech/listenResult'
 import type { VideoDepthMainOwnedPhase } from '../../electron/shared/canvas/videoDepthRun'
 /**
@@ -79,6 +79,10 @@ export type DesktopMediaBridge = {
      * projectBinding 让主进程把这次拆解绑在发起项目的会话上——项目换了 / 窗口没了，主进程自己停。
      * 回 `null` = 这次拆解被停下了（取消、项目换了、窗口没了），不是失败，不写表。
      */
+    resolveVisionLeg: (payload: {
+      vision?: { vendorKey: string; modelKey: string }
+      visionPreferred?: { vendorKey: string; modelKey: string }
+    }) => Promise<VisionPreclickObservation>
     deconstruct: (payload: {
       requestId: string
       projectBinding: ProjectBinding
@@ -93,6 +97,9 @@ export type DesktopMediaBridge = {
       vision?: { vendorKey: string; modelKey: string }
       /** 软偏好：Agent 面板里选的脑；主进程判它能读图且可用才采用，否则回自动。 */
       visionPreferred?: { vendorKey: string; modelKey: string }
+      shownVision?: VisionPreclickObservation
+      /** 上次报价变了且这次未重新亮价：即使是短片也由现有批确认卡重新问一次。 */
+      reconfirmSpend?: true
       threshold?: number
       framesPerShot?: number
       customColumns?: { name: string; hint?: string }[]

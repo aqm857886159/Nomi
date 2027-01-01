@@ -5,6 +5,7 @@
 import type { TaskRequest, TaskResult } from "../runtime";
 import type { BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { endedBeforeAcceptance } from "../shared/productionSubmissionActions";
+import type { ShotPrice } from "../shared/contracts/shotPricingRule";
 import { appIntent, AppTaskAlreadyClaimedError, settleOrder, type AppOrderOutcome } from "./appOrder";
 import { askForAppBatch, type AppBatchLine, type AppBatchOrigin } from "./appSpendDecision";
 import { stoppableAdmission, type TaskAdmission } from "./runApprovedAdmission";
@@ -45,6 +46,7 @@ export async function openAppBatch(input: {
   scope: readonly string[];
   orders: readonly AppBatchOrder[];
   origin: AppBatchOrigin;
+  shownVisionPrice?: ShotPrice;
   projectId: string;
   projectName?: string;
   nodeId: string;
@@ -66,7 +68,7 @@ export async function openAppBatch(input: {
   input.count.quoted(unanswered.length);
   signal.throwIfAborted();
   const { origin, projectId, projectName, nodeId } = input;
-  const agreement = await askForAppBatch({ origin, projectId, ...(projectName ? { projectName } : {}), nodeId, lines: unanswered, signal });
+  const agreement = await askForAppBatch({ origin, projectId, ...(projectName ? { projectName } : {}), nodeId, lines: unanswered, signal, shownVisionPrice: input.shownVisionPrice });
   if (!agreement) return null;
 
   let broken: Error | null = null;

@@ -6,6 +6,8 @@
 // 问不问他归 `askForAppBatch`（2026-10-18 用户拍板「短片不弹，长片才弹」）；每单怎么记账、断了怎么接归 `openAppBatch`。
 import { firstString, isJsonRecord, parseLooseJsonObject } from "../jsonUtils";
 import { runTask, type TaskResult } from "../runtime";
+import type { ShotPrice } from "../shared/contracts/shotPricingRule";
+import { deconstructVisionRequest } from "../shared/canvas/shotTable";
 import { readProject } from "../projects/repository";
 import { answeredSubmissionFailure } from "../outboundDispatchEvidence";
 import { openAppBatch, type AppBatchOrder } from "../productionRun/appBatch";
@@ -17,8 +19,6 @@ import { stripNomiErrorCode, tagNomiError } from "../shared/nomiErrorCodes";
 import { hasTimedAnswer, runTranscription, transcribeLanguage, transcriptSourceOf } from "./understanding";
 
 type ModelIdentity = { vendorKey: string; modelKey: string };
-
-export const DECONSTRUCT_MAX_TOKENS = 4000;
 
 const frameToken = (shot: number, nth: number): string => awaitedMediaToken(`shot-${shot}-frame-${nth}`, "image");
 const AUDIO_TOKEN = awaitedMediaToken("audio-track", "audio");
@@ -64,6 +64,7 @@ export async function openDeconstructBatch(input: {
   nodeId: string;
   videoUrl: string;
   vision: ModelIdentity;
+  shownVisionPrice?: ShotPrice;
   /** 没有音轨、没有能转写的模型、已经有现成的字幕 → null，这次不转写。 */
   transcribe: ModelIdentity | null;
   shots: ReadonlyArray<{ index: number; prompt: string; frameSeconds: readonly number[] }>;
@@ -81,7 +82,7 @@ export async function openDeconstructBatch(input: {
     return {
       key: `shot-${index}`, role: "vision", ...vision,
       approved: {
-        requests: [{ kind: "image_to_prompt", prompt, extras: { projectId, modelKey: vision.modelKey, temperature: 0.2, maxTokens: DECONSTRUCT_MAX_TOKENS, referenceImages: tokens } }],
+        requests: [deconstructVisionRequest(vision.modelKey, prompt, projectId, tokens)],
         awaits: tokens.map((token) => ({ token, from: `shot-${index}`, gives: "frame" as const })),
       },
       basis: [fingerprint, ...frameSeconds.map(String)],
@@ -100,7 +101,7 @@ export async function openDeconstructBatch(input: {
   });
   const batch = await openAppBatch({
     scope: ["deconstruct", projectId, nodeId], orders, origin: input.origin, projectId, projectName: projectNameOf(projectId), nodeId,
-    signal: input.signal, count: input.count,
+    signal: input.signal, count: input.count, shownVisionPrice: input.shownVisionPrice,
     run: (payload, admission, options) => payload.request.kind === "transcribe"
       ? runTranscription(payload, admission, options, { onDetail: input.onSpeechDetail, signal: input.signal })
       : runTask(payload, admission, { ...options, resendTurnedAway: false }),

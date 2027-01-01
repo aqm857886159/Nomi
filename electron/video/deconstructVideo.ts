@@ -11,7 +11,7 @@ import pLimit from "p-limit";
 // 单帧会漏掉「出现又消失」的字幕/角标/价格——同一镜的 3 帧里，下载弹窗只在第 3 帧出现。
 // 而多帧几乎白送：image token 线性涨，**墙钟只慢 26%**（8.8s → 11.1s，瓶颈在模型思考不在传图）。
 //
-// 为什么 maxTokens 给到 4000（`deconstructSpend.DECONSTRUCT_MAX_TOKENS`）：gemini-3.5-flash 是**思考型**模型，回「可用」两个字都要烧 47
+// 为什么 maxTokens 给到 4000（`shared/canvas/shotTable.DECONSTRUCT_MAX_TOKENS`）：gemini-3.5-flash 是**思考型**模型，回「可用」两个字都要烧 47
 // completion_tokens。给小了 → 正文为空 + finishReason='length'，看着像模型不行，其实是自己截断的。
 import { detectShotCuts } from "./detectShotCuts";
 import { extractFilmFrame, resolveVideoLocalPath } from "./extractVideoFrame";
@@ -30,7 +30,7 @@ import {
   transcribeVideo,
 } from "./understanding";
 import { quantizeShotSeconds } from "../shared/canvas/shotTime";
-import type { DeconstructionReading, DeconstructionShot, ShotCutCoverage } from "../shared/canvas/shotTable";
+import type { DeconstructionReading, DeconstructionShot, ShotCutCoverage, VisionPreclickObservation } from "../shared/canvas/shotTable";
 import { firstString, trim } from "../jsonUtils";
 // main 上 chooseTextModel/resolveTextBrainKeys 已从 agentChatV2 抽到 textBrainResolver（1040 commit 间的重构）；
 // 旧分支从 agentChatV2 import 已失效，port 时改指真源（docs/ARCHITECTURE-NOW 的「文本大脑」判据同一处）。
@@ -79,6 +79,8 @@ export type DeconstructVideoPayload = {
   vision?: VisionLegIdentity;
   /** 软偏好（渲染层带来的「用户在 Agent 面板选的脑」）：它此刻可用且能读图才采用，否则当没给。 */
   visionPreferred?: VisionLegIdentity;
+  /** 首拆按钮当时解析的身份及逐镜授权价（可未知），在实际切点报价前验证。 */
+  shownVision?: VisionPreclickObservation;
 };
 
 /** 一镜分析完的中间形态（编排内部用；失败时带原因，不是只留一个空对象）。 */
@@ -331,7 +333,7 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
     coveredSeconds: cutSeconds.at(-1) ?? 0,
   } : null;
 
-  const visionIdentity = resolveVisionLeg({ requested: payload.vision, preferred: payload.visionPreferred });
+  const visionIdentity = resolveVisionLeg({ requested: payload.vision, preferred: payload.visionPreferred, shown: payload.shownVision });
 
   const targets = shotIndexes ? boundaries.filter((shot) => shotIndexes.includes(shot.index)) : boundaries;
   if (!targets.length) throw new DeconstructError("没能切出任何镜头");
@@ -353,7 +355,7 @@ async function runDeconstruction(payload: DeconstructVideoPayload, options: Deco
   // 报价卡之前、点头之后各看一眼：已取消就不弹卡；卡上确认与取消同时到，也不发。
   stopIfCancelled(signal);
   const batch = await openDeconstructBatch({
-    projectId, nodeId, videoUrl, vision: visionIdentity,
+    projectId, nodeId, videoUrl, vision: visionIdentity, shownVisionPrice: payload.shownVision?.price,
     // 已经有现成的字幕就不用再买一次转写，也不该算进问他的那几次里。
     transcribe: transcribeLeg && !hasTranscript(projectId, videoUrl) ? transcribeLeg : null,
     shots: plans.map(({ shot, prompt, frameSeconds }) => ({ index: shot.index, prompt, frameSeconds })),

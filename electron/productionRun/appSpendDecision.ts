@@ -9,7 +9,7 @@ import { fillApprovedRequest, type ApprovedRequest } from "../shared/canvas/appr
 import { DECONSTRUCT_ASK_ABOVE_CALLS } from "../shared/canvas/shotTable";
 import { PROMPT_EXTRACTION_SPEND_INTENT } from "../shared/contracts/browserPromptExtraction";
 import { SCRIPT_TRIAL_SPEND_INTENT, UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "../shared/contracts/modelTrialSpend";
-import { priceStillApproved } from "../shared/contracts/shotPricingRule";
+import { priceStillApproved, type ShotPrice } from "../shared/contracts/shotPricingRule";
 import { sumPricesByUnit } from "../shared/contracts/vendorPriceTotals";
 import type { TaskRequest } from "../taskTypes";
 import type { PendingSpendConfirm } from "./productionPendingSpend";
@@ -62,7 +62,7 @@ export async function askForAppSpend(
  * 谁起的这一批（D-1216-a3）：主窗口里起的——他亲手点的、应用内助手替他起的，走同一条通道、一样待遇（30 次以内直接做，
  * 31 次起整批问一次）；还是外部助手从别处起的（每次都问）。
  */
-export type AppBatchOrigin = { kind: "nomi-ui-click" } | { kind: "remote" };
+export type AppBatchOrigin = { kind: "nomi-ui-click"; reconfirm?: true } | { kind: "remote" };
 
 /** 一批里的一单：点头时就定死的那份请求，还没做出来的文件（帧、音轨）放一个声明过的占位。 */
 export type AppBatchLine = {
@@ -98,14 +98,22 @@ export async function askForAppBatch(input: {
   projectName?: string;
   nodeId: string;
   lines: readonly AppBatchLine[];
+  /** 首拆按钮点头时的逐镜授权价（已知的才比金额）。 */
+  shownVisionPrice?: ShotPrice;
   signal?: AbortSignal;
 }): Promise<BatchAgreement | null> {
   const catalog = readCatalog("shared");
   const quoteOf = (line: AppBatchLine, request: TaskRequest, now: CatalogView) => quoteSpendLine({ vendorKey: line.vendorKey, modelKey: line.modelKey, request }, now);
   const quoted = new Map(input.lines.map((line) => [line.key, { line, quote: quoteOf(line, line.approved.requests[0], catalog) }]));
+  // 和发之前的变价检查用同一判据、同一正式逐单报价。切镜数从按时长估的变成实测，不能拿总价跨镜数比较。
+  for (const { line, quote } of quoted.values()) {
+    if (line.role === "vision" && input.shownVisionPrice && !priceStillApproved(input.shownVisionPrice, ledgerShotPriceOf(quote.price))) {
+      throw new PreSendError("price-changed", "The price changed after the estimate was shown; nothing was sent");
+    }
+  }
   const lines = [...quoted.values()].map(({ quote }) => quote);
   const [first] = input.lines;
-  if (first && (input.origin.kind === "remote" || lines.length > DECONSTRUCT_ASK_ABOVE_CALLS)) {
+  if (first && (input.origin.kind === "remote" || input.origin.reconfirm === true || lines.length > DECONSTRUCT_ASK_ABOVE_CALLS)) {
     // 读图、转写各一行：卡上看到的就是拆解栏里选的，也是这一批真会叫的。
     const legs = (["vision", "transcribe"] as const).flatMap((role) => {
       const line = input.lines.find((entry) => entry.role === role);
