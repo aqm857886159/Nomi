@@ -212,6 +212,13 @@ function previewStem(url: string): string | undefined {
   return named ?? (old ? withoutExtension(beside) : undefined)
 }
 
+/** 画布缩小视图的查询串：还是那个文件，只是显示时缩小，发出去读的就是原文件。 */
+export const CANVAS_PREVIEW_QUERY = '?canvas-preview'
+
+/** 缩小视图的地址换成文件地址：两种写法是同一张图。 */
+export const withoutCanvasView = (url: string): string =>
+  url.startsWith('nomi-local:') && url.endsWith(CANVAS_PREVIEW_QUERY) ? url.slice(0, -CANVAS_PREVIEW_QUERY.length) : url
+
 /** 本机项目里派生出来的小图。网上的地址不看名字：别人的 `product.preview.jpg` 就是一张正经图。 */
 export function isCanvasPreviewAddress(url: string): boolean {
   return url.startsWith('nomi-local:') && previewStem(url) !== undefined

@@ -2,7 +2,7 @@ import { readProjectReferenceOriginals } from "../assets/projectAssetStore";
 import { isReferenceUrl } from "../catalog/taskParamsReferences";
 import { desktopT } from "../desktopStrings";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
-import { isCanvasPreviewAddress, originalBesidePreview } from "../shared/canvas/canvasReferenceUrl";
+import { isCanvasPreviewAddress, originalBesidePreview, withoutCanvasView } from "../shared/canvas/canvasReferenceUrl";
 import { readSelectedComfyReferenceContract, type ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 import { GENERIC_REFERENCE_KEYS, REFERENCE_PARKED_KEY } from "../shared/modelArchetypes/referenceKeys";
 import { tagNomiError } from "../shared/nomiErrorCodes";
@@ -33,14 +33,14 @@ export function resolvePaidReferenceOriginals(
 
   function resolve(address: string): string {
     const position = ++ordinal;
-    const alias = address.trim();
+    const given = address.trim(), alias = withoutCanvasView(given);
     registry ??= readProjectReferenceOriginals(projectId);
     const original = registry.byAddress.get(alias)?.url
       ?? (isCanvasPreviewAddress(alias)
         ? originalBesidePreview(alias, [...registry.byId.values()].map(asset => asset.url))
-        : address);
+        : alias === given ? address : alias);
     if (original === undefined) throw invalidReference(position);
-    normalized.set(alias, original);
+    normalized.set(given, original);
     return original;
   }
 

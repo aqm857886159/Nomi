@@ -23,7 +23,7 @@
 import { resolveModelArchetype, type ArchetypeMode, type ArchetypeReferenceSlotKind } from '../modelArchetypes'
 import { imageListCapacity } from '../modelArchetypes/modeForInputs'
 import { REFERENCE_PARKED_KEY } from '../modelArchetypes/referenceKeys'
-import { originalBesidePreview } from './canvasReferenceUrl'
+import { originalBesidePreview, withoutCanvasView } from './canvasReferenceUrl'
 import { referenceListFoldsLegacyKeys } from './edgeAdmission'
 
 /** 这份有序列表住的键（和参考数组槽的存储键同一个，旧数据里纯参考方式的节点因此不用迁移）。 */
@@ -68,7 +68,8 @@ function dedupe(values: readonly string[]): string[] {
 
 /** 同一份列表里原图和它旁边的小图都在，就是同一张图：并成原图（画面张数、报价、发出都从这份列表读）。 */
 function onePerPicture(list: readonly string[]): string[] {
-  return dedupe(list.map((url) => originalBesidePreview(url, list) ?? url))
+  const files = list.map(withoutCanvasView)
+  return dedupe(files.map((url) => originalBesidePreview(url, files) ?? url))
 }
 
 export function isImageUploadSlot(kind: ArchetypeReferenceSlotKind): boolean {

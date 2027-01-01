@@ -1,4 +1,4 @@
-import { asUrl, originalBesidePreview, type ReferenceAssetId, type ReferenceAssetIndex } from '../../../../electron/shared/canvas/canvasReferenceUrl'
+import { asUrl, originalBesidePreview, type ReferenceAssetId, type ReferenceAssetIndex, withoutCanvasView } from '../../../../electron/shared/canvas/canvasReferenceUrl'
 import { GENERIC_REFERENCE_KEYS } from '../../../../electron/shared/modelArchetypes/referenceKeys'
 import { hasIndexedStoryboardFrames } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
@@ -39,7 +39,7 @@ export function catalogReferenceSelection(
   const listed = readStringArray(meta.referenceImageUrls)
   const bind = (address: string, sourceId?: ReferenceAssetId, extractedOriginal?: string): string => {
     const id = sourceId ? assets.canonical(sourceId) : assets.identify(address)
-    const original = address.trim()
+    const original = withoutCanvasView(address.trim())
     if (!original || (!id && !asUrl(original) && !original.startsWith('/'))) return address
     // 列表里已经有它旁边那张原图：这个地址指的就是那一张。
     const beside = id ? undefined : originalBesidePreview(original, listed)
