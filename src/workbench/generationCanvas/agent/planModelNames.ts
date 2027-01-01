@@ -2,21 +2,24 @@ import { inputIssuesRefusal, type ToolInputIssue } from '../../../../electron/sh
 import { MODEL_NAME_CHECK_HINT } from '../../../../electron/shared/generationFailureCopy'
 import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { canonicalArchetypeVariantId, EVERY_VARIANT, resolveArchetypeVariant } from '../../../../electron/shared/modelArchetypes'
-import { LEGACY_OMITTED_SHOT_KIND } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { numericRangeOf } from '../../../../electron/shared/videoCapabilities/paramConstraints'
 import type { ModelParameterControl } from '../../../../electron/shared/videoCapabilities/types'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { listAvailableModelsForAgent, resolveStoryboardImageDefault, resolveStoryboardVideoDefault, type AgentModelEntry } from './availableModels'
 import { buildModelEntryIndex, entryArchetype, landedModeParams, plannedModelSurface } from '../../../../electron/shared/canvas/plannedNodeMeta'
 import { resolveShotModeFromInputs, statedShotMode } from '../../../../electron/shared/storyboard/shotFrameResolver'
-import { landedModelOf, stableShotId, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { stableShotId, type PlanModelChoice, type PlanShot, type StoryboardPlan } from './storyboardPlan'
+import { shotDefaultModel, storyboardDefaultLandingOptions } from './storyboardModelDefaults'
+import { shotModelChoice } from '../../creation/storyboard/shotRow/shotRowModel'
+import { findShotNode } from '../../creation/storyboard/exec/storyboardNodeBinding'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import i18n from '../../../i18n'
 import type { StoryboardPatchShotsInput } from './storyboardPatchShots'
 
 /** 认名字（`plannedNodeIdentity`），认不出的按端口放行的拒绝退回：只带字段位置和目录里的名字，不回放对方写来的字。 */
-function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentity>[0], model: string, vendor: string | undefined, field: string) {
+function plannedNameOrRefuse(models: Parameters<typeof plannedNodeIdentity>[0], model: string, vendor: string | undefined, vendorOrder: readonly string[], field: string) {
   try {
-    return plannedNodeIdentity(models, model, vendor)
+    return plannedNodeIdentity(models, model, vendor, vendorOrder)
   } catch (error) {
     const allowed = (error as { details?: { allowedValues?: readonly string[] } }).details?.allowedValues ?? []
     // 没有相近的名字就指去哪儿查：`note` 只给软件里的助手，外部助手读的是 `expected`。
@@ -68,22 +71,19 @@ export async function planModelNameResolver(plan: StoryboardPlan, previous?: Sto
   const needsCatalog = [...refs(plan)].some(([subject, identity]) => before.get(subject) !== identity)
   const [models, preference] = needsCatalog ? await Promise.all([listAvailableModelsForAgent(), getVendorPreference()]) : [[], { orderedVendorKeys: [] }] as const
   const entries = buildModelEntryIndex(models, preference.orderedVendorKeys)
-  return (next, latest) => withCatalogNames(next, before, refs(latest), models, entries)
+  return (next, latest) => withCatalogNames(next, before, refs(latest), models, entries, preference.orderedVendorKeys)
 }
 
 export async function resolvePlanModelNames(plan: StoryboardPlan, previous?: StoryboardPlan): Promise<StoryboardPlan> {
   return (await planModelNameResolver(plan, previous))(plan)
 }
 
-function withCatalogNames<P extends StoryboardPlan>(plan: P, before: ReadonlyMap<string, string>, latest: ReadonlyMap<string, string>, models: readonly AgentModelEntry[], entries: ReadonlyMap<string, AgentModelEntry>): P {
+function withCatalogNames<P extends StoryboardPlan>(plan: P, before: ReadonlyMap<string, string>, latest: ReadonlyMap<string, string>, models: readonly AgentModelEntry[], entries: ReadonlyMap<string, AgentModelEntry>, vendorOrder: readonly string[]): P {
   const kept = (subject: string, identity: string) => before.get(subject) === identity || latest.get(subject) === identity
   if ([...refs(plan)].every(([subject, identity]) => kept(subject, identity))) return plan
   const named = <T extends PlanModelChoice>(ref: T, path: string): T => {
     if (!ref.modelKey) return ref
-    // 精确裸 ID 按同一目录索引的用户渠道顺序定地址；明确点名的渠道仍走身份校验，不可换成同名另一家。
-    const exact = ref.modelVendor ? undefined : entries.get(ref.modelKey)
-    if (exact?.vendor) return { ...ref, modelKey: exact.modelId, modelVendor: exact.vendor }
-    const identity = plannedNameOrRefuse(models, ref.modelKey, ref.modelVendor, `${path}.modelKey`)
+    const identity = plannedNameOrRefuse(models, ref.modelKey, ref.modelVendor, vendorOrder, `${path}.modelKey`)
     if (!identity.vendor) throw inputIssuesRefusal([{ path: `${path}.modelVendor`, kind: 'missing', expected: 'nomi_read (target=models)' }])
     return { ...ref, modelKey: identity.modelKey, modelVendor: identity.vendor, ...(identity.modeId && !ref.modeId ? { modeId: identity.modeId } : {}) }
   }
@@ -125,14 +125,20 @@ function valuesOf(path: string, control: ModelParameterControl): ToolInputIssue 
   return range ? { path, kind: 'out_of_range', min: range.min, max: range.max } : { path, kind: 'wrong_type', expected: control.type }
 }
 
-/** 这一镜落到清单里的哪个模型：点了用点的，没点用默认的。要等的先等完，交出来的函数当场就能问。 */
-async function landedSurfaceReader() {
+/**
+ * 这一镜落到清单里的哪个模型：和行上亮的、报价、真发同一份（`shotModelChoice`）——点了用点的，出过图的沿用上次那个，
+ * 都没有才按这一镜真正的任务（有没有参考图、多长）读推荐。按整类主默认读，核对的就是另一个模型的方式和参数。
+ * 要等的先等完，交出来的函数当场就能问。
+ */
+async function landedSurfaceReader(designId: string | undefined) {
   const [models, preference, imageDefault, videoDefault] = await Promise.all([
     listAvailableModelsForAgent().catch(() => []), getVendorPreference(), resolveStoryboardImageDefault(), resolveStoryboardVideoDefault(),
   ])
   const entries = buildModelEntryIndex(models, preference.orderedVendorKeys)
+  const landing = { ...storyboardDefaultLandingOptions(imageDefault, videoDefault), modelEntries: entries }
   return (shot: PlanShot, modeId?: string) => {
-    const { modelKey, ...choice } = landedModelOf(shot, (shot.shotKind ?? LEGACY_OMITTED_SHOT_KIND) === 'image' ? imageDefault : videoDefault)
+    const node = designId ? findShotNode(useGenerationCanvasStore.getState().nodes, designId, shot) : null
+    const { modelKey, ...choice } = shotModelChoice(shot, node, shotDefaultModel(shot, landing))
     return modelKey ? plannedModelSurface({ ...choice, modelKey, ...(modeId ? { modeId } : {}) }, entries) : undefined
   }
 }
@@ -149,10 +155,10 @@ function withStatedMode(shot: PlanShot, before: PlanShot | undefined, surface: R
 }
 
 /** 整份方案：点名的方式收不了那一镜放着的画面，就不记进行里（和起草、改镜头同一条规矩）。 */
-export async function settlePlanModes(plan: StoryboardPlan, previous?: StoryboardPlan): Promise<{ plan: StoryboardPlan; notes: string[] }> {
+export async function settlePlanModes(plan: StoryboardPlan, previous?: StoryboardPlan, designId?: string): Promise<{ plan: StoryboardPlan; notes: string[] }> {
   const notes: string[] = []
   if (!plan.shots.some((shot) => shot.modeId && shot.frames?.length)) return { plan, notes }
-  const surfaceOf = await landedSurfaceReader()
+  const surfaceOf = await landedSurfaceReader(designId)
   const before = new Map(previous?.shots.map((shot) => [stableShotId(shot), shot]))
   const shots = plan.shots.map((shot) => withStatedMode(shot, before.get(stableShotId(shot)), surfaceOf(shot), notes))
   return { plan: notes.length ? { ...plan, shots } : plan, notes }
@@ -165,11 +171,11 @@ export async function settlePlanModes(plan: StoryboardPlan, previous?: Storyboar
  * 只查这次写来的（`patch`）：老稿里早就不对的不拦，也不改。模型清单读不出来、清单里没有这个模型就不查，照收。
  * 要等的（目录、默认模型）先等完，交出一个当场查的函数，和换名字一样在落盘那一下对着最新那份跑。
  */
-export async function shotSettingsCheck(patch: StoryboardPatchShotsInput['patch']): Promise<<P extends StoryboardPlan>(plan: P, shotIndexes: readonly number[], latest: StoryboardPlan) => { plan: P; notes: string[] }> {
+export async function shotSettingsCheck(patch: StoryboardPatchShotsInput['patch'], designId: string): Promise<<P extends StoryboardPlan>(plan: P, shotIndexes: readonly number[], latest: StoryboardPlan) => { plan: P; notes: string[] }> {
   const { modeId, aspectRatio } = patch
   const params = Object.fromEntries(Object.entries(patch.params ?? {}).filter(([, value]) => value !== null))
   if (modeId === undefined && aspectRatio === undefined && !Object.keys(params).length) return (plan) => ({ plan, notes: [] })
-  const surfaceOf = await landedSurfaceReader()
+  const surfaceOf = await landedSurfaceReader(designId)
   return (plan, shotIndexes, latest) => {
     const notes: string[] = []
     const shots = [...plan.shots]

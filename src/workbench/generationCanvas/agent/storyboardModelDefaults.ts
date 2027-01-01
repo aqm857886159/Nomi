@@ -34,6 +34,18 @@ export type StoryboardPlanToArgsOptions = {
   storyboardDesignId?: string
 }
 
+/** 两种镜头各自的默认，排成落画布、报价、核对设置共用的那一份。 */
+export function storyboardDefaultLandingOptions(image: StoryboardDefaultChoice, video: StoryboardDefaultChoice): StoryboardPlanToArgsOptions {
+  return {
+    defaultImageModelKey: image.modelKey, defaultImageModelVendor: image.modelVendor,
+    defaultImageModeId: image.modeId, defaultImageRefModeId: image.refModeId,
+    defaultImageVariantId: image.variantId, defaultImageAuto: image.modelAuto,
+    defaultVideoModelKey: video.modelKey, defaultVideoModelVendor: video.modelVendor,
+    defaultVideoModeId: video.modeId, defaultVideoVariantId: video.variantId,
+    defaultVideoAuto: video.modelAuto, defaultVideoStarterResolution: video.starterResolution,
+  }
+}
+
 /** Match each new row's actual task and duration with the same host recommendation. */
 export function defaultModelOf(options: StoryboardPlanToArgsOptions, kind: 'image' | 'video', wantsReference = false, parameters: Record<string, unknown> = {}): StoryboardDefaultChoice {
   const recommendations = peekGenerationRecommendations()

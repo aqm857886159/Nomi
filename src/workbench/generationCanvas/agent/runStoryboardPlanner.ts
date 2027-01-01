@@ -12,6 +12,7 @@ import { formatCanvasForAgent } from './canvasPromptContext'
 import { listAvailableModelsForAgent } from './availableModels'
 import { isAgentConfigurableModel } from '../../../../electron/shared/agentCapabilities/availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
+import { resolvePlanModelNames } from './planModelNames'
 
 type StoryboardPlannerInput = {
   target: 'production'
@@ -55,6 +56,8 @@ export async function runStoryboardPlanner(input: StoryboardPlannerInput) {
   const raw: unknown = JSON.parse(candidate)
   // 新拆的方案只收会出图的卡；改旧方案时，里面原有的风格卡、文字卡原样转回来。
   const authored = input.currentPlan ? raw : authoredStoryboardPlanSchema.parse(raw)
-  const plan = normalizeStoryboardAnchorDefaults(parseStoryboardPlan(authored), entries, (await getVendorPreference()).orderedVendorKeys)
+  // 点了名的型号在写进方案这一步就定下哪一家、哪一档（和助手直接写分镜同一个口）。
+  const named = await resolvePlanModelNames(parseStoryboardPlan(authored), input.currentPlan ?? undefined)
+  const plan = normalizeStoryboardAnchorDefaults(named, entries, (await getVendorPreference()).orderedVendorKeys)
   return { text, status: response.status, plan }
 }

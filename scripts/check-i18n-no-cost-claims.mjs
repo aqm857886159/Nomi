@@ -206,8 +206,8 @@ export const CHARGE_RISK_DISCLOSURE_EXACT = Object.freeze({
     en: 'Test run stopped. Your script draft is still here. If the request was already sent, the provider may still charge for it.',
   }),
   'shotTable.interrupted': Object.freeze({
-    'zh-CN': '这次拆解被中断了（应用关闭或切换了项目）。已读到的镜不会重读，点「重新拆解」接着来；断的那一刻正在读的几镜会再读一次，可能再扣一次。',
-    en: 'Interrupted (the app closed or the project changed). Deconstruct again to continue: shots already read are kept, but the few being read when it stopped are read once more and may be charged again.',
+    'zh-CN': '这次拆解被中断了（应用关闭或切换了项目）。已读到的镜不会重读，点「继续拆」接着来；断的那一刻正在读的几镜会再读一次，可能再扣一次。',
+    en: 'Interrupted (the app closed or the project changed). Resume to continue: shots already read are kept, but the few being read when it stopped are read once more and may be charged again.',
   }),
   'assetLibrary.pasteLink.errUpstream': Object.freeze({
     'zh-CN': 'TikHub 没有把结果传回来，这一次可能已经扣费。再点会重新查一次，可能再扣一次。',

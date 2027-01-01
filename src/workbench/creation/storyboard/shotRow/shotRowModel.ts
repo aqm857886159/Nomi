@@ -6,6 +6,7 @@ import { historicalGenerationModel, storedGenerationModel } from '../../../gener
 import { nodeShotField, overriddenShotFields } from '../../../generationCanvas/model/storyboardOverrides'
 import type { ModelOption } from '../../../../config/models'
 import { findModelOptionByIdentifier } from '../../../../config/modelOptionResolvers'
+import { peekCatalogModelOptions } from '../../../../config/modelCatalogCache'
 import { peekVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot, ModelArchetype } from '../../../../../electron/shared/modelArchetypes/types'
@@ -141,10 +142,33 @@ export function effectiveShotValue(shot: PlanShot, node: GenerationCanvasNode | 
   return shot[field as keyof PlanShot]
 }
 
-/** The latest explicit model address and the latest produced address are both atomic.
- * Older unmarked picker values remain evidence; only a new blank card or a marked unused automatic card follows a new suggestion. */
+/**
+ * 老镜头只记了型号、没记哪一家：落哪家和模型框、真发是同一把尺（只有一家接着就是那家；几家都接着按用户排的顺序）。
+ * 一家都没接、或目录还没读到 → undefined，不猜。
+ */
+function vendorOfBareModel(modelKey: string): string | undefined {
+  const options = (['image', 'video'] as const).flatMap(kind => peekCatalogModelOptions(kind, 'any-published') ?? [])
+  return findModelOptionByIdentifier(options, modelKey, undefined, peekVendorPreferenceOrder())?.vendor
+}
+
+/**
+ * 这一行此刻按哪个型号、哪一家算：行状态、模型框、报价、点头、落节点都读这一份。
+ * 只差「哪一家」时当场算出来亮着（只读，不写盘；他点了生成，那一家才随节点写下），按钮因此不会按不动。
+ */
 export function effectiveStoryboardModel(
   row: PlanModelChoice, node?: GenerationCanvasNode | null, defaults: StoryboardDefaultChoice = {},
+): EffectiveStoryboardModel {
+  const recorded = recordedStoryboardModel(row, node, defaults)
+  const modelVendor = recorded.modelKey && !recorded.modelVendor ? vendorOfBareModel(recorded.modelKey) : undefined
+  if (!modelVendor) return recorded
+  const { requiresModelSelection: _vendorWasMissing, ...choice } = recorded
+  return { ...choice, modelVendor }
+}
+
+/** The latest explicit model address and the latest produced address are both atomic.
+ * Older unmarked picker values remain evidence; only a new blank card or a marked unused automatic card follows a new suggestion. */
+function recordedStoryboardModel(
+  row: PlanModelChoice, node: GenerationCanvasNode | null | undefined, defaults: StoryboardDefaultChoice,
 ): EffectiveStoryboardModel {
   const fields = overriddenShotFields(node)
   const saved = storedGenerationModel(node?.meta)

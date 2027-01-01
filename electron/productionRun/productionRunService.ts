@@ -398,7 +398,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
         const jobs = gate.jobIds
           .map((jobId) => current.jobs.find((job) => job.jobId === jobId))
           .filter((job): job is ProductionRun['jobs'][number] => Boolean(job))
-        assertProductionPolicyReady(current.policy, jobs)
+        assertProductionPolicyReady(current, jobs)
       }
       // 任务中心的「批准并继续」没有后续 start 调用。首批需把 generation.submit 与决议一起落盘，
       // 否则 kickSchedulerForRun 会跳过仍是 sealed 的计划。外部客户端仍由自己的 start 提交。

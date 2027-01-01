@@ -1,4 +1,4 @@
-import { defaultModelOf, hasReferenceBindings, shotDefaultModel } from '../../../generationCanvas/agent/storyboardModelDefaults'
+import { defaultModelOf, hasReferenceBindings, shotDefaultModel, storyboardDefaultLandingOptions } from '../../../generationCanvas/agent/storyboardModelDefaults'
 import { deriveStoryboardRowRuntimes, type AnchorCardRuntime, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { autoReferenceFromCanvas, referenceWaveFromCanvas, autoReferencedMode, upgradeShotReferenceUrls, type StoryboardModelDefaults } from './storyboardAutoReference'
 import { draftParameterIssue, projectAnchorNode, projectFrameForGeneration, projectShotNode, rawShotParameters, resolveShotParameterMode, shotParameterIssue } from './storyboardProjection'
@@ -7,7 +7,7 @@ import { frameImagePlanFromSource, hasOpeningGeneratedFrame, openingGeneratedFra
 import { resolveShotFramesForModel } from '../../../../../electron/shared/storyboard/shotFrameResolver'
 import { assertKeyframeReferenceBindings } from '../shotRow/shotReferenceSlots'
 import { resolveFrameModel } from '../shotRow/shotRowModel'
-import { loadStoryboardDefaultModels, storyboardDefaultLandingOptions } from '../shotRow/useStoryboardDefaultModel'
+import { loadStoryboardDefaultModels } from '../shotRow/useStoryboardDefaultModel'
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode } from '../../../../../electron/shared/modelArchetypes/types'
@@ -49,7 +49,7 @@ import { useGenerationCanvasStore } from '../../../generationCanvas/store/genera
 import { peekGenerationRecommendations } from '../../../../config/modelCatalogCache'
 import { preloadModelOptions } from '../../../../config/useModelOptions'
 import type { AgentModelEntry } from '../../../../../electron/shared/agentCapabilities/availableModels'
-import { getVendorPreference } from '../../../api/vendorPreferenceApi'
+import { readVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import i18n from '../../../../i18n'
 import { resolveFrameParams } from '../../../generationCanvas/agent/storyboardShotScope'
 import { classifyGenerationError } from '../../../observability/classifyError'
@@ -79,7 +79,7 @@ export function anchorNodeFor(ctx: StoryboardRowDraftContext, nodes: GenerationC
  * （图片偏好 GPT Image 2、视频偏好 Seedance；解析失败 = 空，不阻断）。
  */
 export async function storyboardModelDefaults() {
-  const [image, video] = await Promise.all([resolveStoryboardImageDefault(), resolveStoryboardVideoDefault()])
+  const [image, video] = await Promise.all([resolveStoryboardImageDefault(), resolveStoryboardVideoDefault(), readVendorPreferenceOrder()])
   const modelEntries = peekGenerationRecommendations() ? await liveModelEntryIndex() : undefined
   const landing = { ...storyboardDefaultLandingOptions(image, video), ...(modelEntries ? { modelEntries } : {}) }
   return { image, video, landing } satisfies StoryboardModelDefaults
@@ -345,8 +345,8 @@ export async function anchorCardArgs(ctx: StoryboardRowDraftContext, anchor: Pla
  * 只记了模型名的旧镜头落哪家 = 模型框回显的那家：同一个判定口 + 同一份用户供应商顺序。
  */
 export async function liveModelEntryIndex(): Promise<ModelEntries> {
-  const [entries, preference] = await Promise.all([listAvailableModelsForAgent(), getVendorPreference(), preloadNodeModelRecords()])
-  return buildModelEntryIndex(entries, preference.orderedVendorKeys)
+  const [entries, orderedVendorKeys] = await Promise.all([listAvailableModelsForAgent(), readVendorPreferenceOrder(), preloadNodeModelRecords()])
+  return buildModelEntryIndex(entries, orderedVendorKeys)
 }
 
 /** 整批共用一份模型索引，真用到才读。 */

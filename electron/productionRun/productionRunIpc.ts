@@ -69,7 +69,7 @@ function gateApprovalEnvelope(current: ProductionRun, gate: ProductionGate, nowM
     if (!job || job.authorizationDigest !== gate.authorizationDigest) throw new Error(inconsistent);
     return job;
   });
-  if (gate.scope === "budget_envelope" && gate.jobIds.length > 0) assertProductionPolicyReady(current.policy, jobs);
+  if (gate.scope === "budget_envelope" && gate.jobIds.length > 0) assertProductionPolicyReady(current, jobs);
   return envelope;
 }
 

@@ -72,7 +72,8 @@ function landedAs(key: string, requested: Scalar, applied: Scalar | null): boole
 export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveGenerationCallCatalog>): CanvasNodeAdmission {
   return ({ projectId, nodes, edges, existingNodes }) => {
     const call = catalog.openCall();
-    const byKey = buildModelEntryIndex(call.modelEntries);
+    const vendorOrder = call.defaultModelForTaskKind.orderedVendorKeys?.() ?? [];
+    const byKey = buildModelEntryIndex(call.modelEntries, vendorOrder);
     const endpoints = new Map<string, EdgeEndpoint>([
       ...existingNodes.map((node) => [node.id, node] as const),
       ...nodes.map((node) => [node.clientId, node] as const),
@@ -83,7 +84,7 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
       return referenceDemandForEdge(source, edge.mode) ?? [];
     });
 
-    const settle = (node: PlannedCanvasNode): Settled & Readonly<{ mode?: string; model?: string; modelId?: string; modelSelection?: "saved" | "starter" | "recommendation" }> => {
+    const settle = (node: PlannedCanvasNode): Settled & Readonly<{ mode?: string; model?: string; modelId?: string; providerNote?: string; modelSelection?: "saved" | "starter" | "recommendation" }> => {
       const { model, modeId, variantId, params } = node;
       const marks = {
         referenceSheet: node.referenceSheet, storyboardKeyframe: node.storyboardKeyframe,
@@ -98,7 +99,7 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
         : demands.length && kind === "image" ? "image_edit"
         : demands.length && kind === "video" ? "image_to_video"
         : defaultTask;
-      const named = model ? plannedNodeIdentity(call.modelEntries, model) : undefined;
+      const named = model ? plannedNodeIdentity(call.modelEntries, model, undefined, vendorOrder) : undefined;
       if (named) {
         assertCatalogModelIdentity(
           call.modelEntries.map((entry) => ({ vendor: entry.vendor ?? "", modelKey: entry.modelId, kind: entry.kind })),
@@ -106,7 +107,7 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
         );
       }
       const fallback = !model && taskKind ? draftModelForTaskKind(call.defaultModelForTaskKind, taskKind, { ...params }, !variantId) : undefined;
-      const identity = named ?? (fallback && { vendor: fallback.providerId, modelKey: fallback.modelId });
+      const identity = named ? { vendor: named.vendor, modelKey: named.modelKey } : (fallback && { vendor: fallback.providerId, modelKey: fallback.modelId });
       if (!taskKind || !identity) {
         return {
           meta: plannedNodeMetaOf({ ...marks, ...identity, modeId, variantId, params }, byKey),
@@ -150,6 +151,7 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
         ...(effective ? { mode: effective } : {}),
         model: modelHandleOf({ vendor: admitted.candidate.providerId, modelId: admitted.candidate.modelId }),
         modelId: admitted.candidate.modelId,
+        ...(named?.note ? { providerNote: named.note } : {}),
         reasonFor: (field, applied) => admitted.adjustments.find((item) =>
           item.field === field || (item.field === "durationSec" && isSecondsKey(field)) || (item.field === "aspectRatio" && isRatioKey(field)))?.reason
           ?? (applied === null ? "This model has no such setting with these inputs." : "Not an offered value; the closest one is on the card."),
@@ -160,7 +162,7 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
     const adjustments: CanvasNodeAdjustment[] = [];
     const metas = nodes.map((node, index) => {
       try {
-        const { meta, mode, model, modelId, modelSelection, reasonFor } = settle(node);
+        const { meta, mode, model, modelId, providerNote, modelSelection, reasonFor } = settle(node);
         const archetype = meta?.archetype as { modeId?: string; variantId?: string } | undefined;
         const note = (field: string, requested: Scalar | null, applied: Scalar | null, reason = reasonFor(field, applied)) => {
           adjustments.push({ clientId: node.clientId, field, requested, applied, reason });
@@ -168,7 +170,8 @@ export function createCanvasNodeAdmission(catalog: GenerationCatalogSource<LiveG
         if (model && !node.model) note("model", null, model, modelSelection === "saved"
           ? "No model was named, so the user's default is on the card."
           : "No model was named, so the host's recommendation for this task is on the card.");
-        if (model && modelId && node.model && !sameValue(node.model, model) && !sameValue(node.model, modelId)) {
+        if (model && node.model && providerNote) note("model", node.model, model, providerNote);
+        else if (model && modelId && node.model && !sameValue(node.model, model) && !sameValue(node.model, modelId)) {
           note("model", node.model, model, "Closest catalog model name.");
         }
         const appliedMode = mode ?? archetype?.modeId ?? null;

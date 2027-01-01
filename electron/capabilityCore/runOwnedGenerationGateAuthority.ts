@@ -6,6 +6,7 @@ import type {
 } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { ProductionRun, RunCommand } from "../productionRun/productionRunTypes";
 import { ProductionPolicyIncompleteError } from "../productionRun/productionPolicyReadiness";
+import { modelHandleOf } from "../shared/agentCapabilities/modelHandle";
 import { gateDismissal, type GateDismissal } from "../shared/capabilityApplyReply";
 import { trustGrantCostScope } from "../productionRun/productionRunGateIdentity";
 import { reservationMaximumForDisplay } from "./approvalReceipt";
@@ -323,18 +324,19 @@ export function createRunOwnedGenerationGateAuthority(input: Readonly<{
         issuedAt: now(),
       });
     } catch (error) {
-      // Only translate the Run owner's model-list refusal for this external plan.
-      // Missing provider readiness and every other gate failure retain their own diagnosis.
-      const { allowedModels } = run.policy;
-      if (run.origin.host !== "nomi" && error instanceof ProductionPolicyIncompleteError
-        && error.readiness.missingProviders.length === 0 && error.readiness.missingModels.length > 0
-        && error.readiness.missingModels.every(model => !allowedModels.includes(model))) {
+      // Only translate the Run owner's plan-list refusal for this external plan.
+      // Every other gate failure retains its own diagnosis.
+      if (run.origin.host !== "nomi" && error instanceof ProductionPolicyIncompleteError && error.scope === "plan") {
+        const { allowedModels, allowedProviders } = run.policy;
+        // The same model from another provider is a different choice: then both sides carry their provider.
+        const byProvider = error.readiness.missingProviders.length > 0;
+        const nameOf = (provider: string, model: string) => byProvider ? modelHandleOf({ vendor: provider, modelId: model }) : model;
         throw Object.assign(new Error("The requested model requires a new draft and confirmation"), {
           code: "external_plan_model_scope",
           details: {
             // A multi-model plan may contain other shots. Only name A if its scope is unambiguous.
-            allowed: allowedModels.length === 1 ? allowedModels : [],
-            missing: error.readiness.missingModels,
+            allowed: allowedModels.length === 1 && allowedProviders.length === 1 ? [nameOf(allowedProviders[0]!, allowedModels[0]!)] : [],
+            missing: [...new Set(error.outside.map(({ provider, model }) => nameOf(provider, model)))],
           },
         });
       }

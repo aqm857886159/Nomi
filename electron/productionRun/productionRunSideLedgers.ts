@@ -159,7 +159,7 @@ export function bufferApprovedGateSideLedgers(
       throw new Error("Generation authorization gate is incomplete or inconsistent");
     }
   }
-  assertProductionPolicyReady(current.policy, jobs);
+  assertProductionPolicyReady(current, jobs);
   const maxSpend = authorizationEnvelope?.budget.maximum ?? current.policy.maxSpend!;
   const ledgerCeiling = authorizationEnvelope?.budget.ledgerCeiling ?? maxSpend;
   const approval: Approval = {

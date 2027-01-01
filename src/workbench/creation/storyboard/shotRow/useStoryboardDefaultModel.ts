@@ -5,26 +5,15 @@ import { peekVendorPreferenceOrder, useVendorPreferenceOrder } from '../../../co
 import { getGenerationModelDefaults, subscribeGenerationModelDefaults, type GenerationModelDefaultMap } from '../../../generationCanvas/model/generationModelDefaults'
 import { buildAgentModelEntries, resolveStoryboardImageDefault, resolveStoryboardVideoDefault, type StoryboardDefaultChoice } from '../../../generationCanvas/agent/availableModels'
 
-import { hasReferenceBindings, defaultModelOf, shotDefaultModel, type StoryboardPlanToArgsOptions } from '../../../generationCanvas/agent/storyboardModelDefaults'
+import { hasReferenceBindings, defaultModelOf, shotDefaultModel, storyboardDefaultLandingOptions, type StoryboardPlanToArgsOptions } from '../../../generationCanvas/agent/storyboardModelDefaults'
 import type { PlanShot } from '../../../../../electron/shared/storyboard/storyboardPlan'
 import { peekGenerationRecommendations, subscribeCatalogStore } from '../../../../config/modelCatalogCache'
 import { buildModelEntryIndex } from '../../../../../electron/shared/canvas/plannedNodeMeta'
 
 type DefaultModelRef = StoryboardDefaultChoice
 
-export function storyboardDefaultLandingOptions(image: StoryboardDefaultChoice, video: StoryboardDefaultChoice): StoryboardPlanToArgsOptions {
-  return {
-    defaultImageModelKey: image.modelKey, defaultImageModelVendor: image.modelVendor,
-    defaultImageModeId: image.modeId, defaultImageRefModeId: image.refModeId,
-    defaultImageVariantId: image.variantId, defaultImageAuto: image.modelAuto,
-    defaultVideoModelKey: video.modelKey, defaultVideoModelVendor: video.modelVendor,
-    defaultVideoModeId: video.modeId, defaultVideoVariantId: video.variantId,
-    defaultVideoAuto: video.modelAuto, defaultVideoStarterResolution: video.starterResolution,
-  }
-}
-
-function landingForOptions(image: StoryboardDefaultChoice, video: StoryboardDefaultChoice, options: readonly ModelOption[]): StoryboardPlanToArgsOptions {
-  return { ...storyboardDefaultLandingOptions(image, video), ...(peekGenerationRecommendations() ? { modelEntries: buildModelEntryIndex(buildAgentModelEntries(options)) } : {}) }
+function landingForOptions(image: StoryboardDefaultChoice, video: StoryboardDefaultChoice, options: readonly ModelOption[], orderedVendorKeys: readonly string[]): StoryboardPlanToArgsOptions {
+  return { ...storyboardDefaultLandingOptions(image, video), ...(peekGenerationRecommendations() ? { modelEntries: buildModelEntryIndex(buildAgentModelEntries(options), orderedVendorKeys) } : {}) }
 }
 
 /** 图片镜、视频镜各自的默认模型。行上写什么、报价、落画布，没选模型的镜头都照这一份。 */
@@ -64,7 +53,7 @@ export async function loadStoryboardDefaultModels(imageModelOptions: readonly Mo
   const [image, video] = await Promise.all([resolveDefault('image'), resolveDefault('video')])
   const option = (options: readonly ModelOption[], choice: StoryboardDefaultChoice) => choice.modelKey
     ? findModelOptionByIdentifier(options, choice.modelKey, choice.modelVendor, peekVendorPreferenceOrder()) : null
-  return { image: option(imageModelOptions, image), video: option(videoModelOptions, video), landing: landingForOptions(image, video, [...imageModelOptions, ...videoModelOptions]) }
+  return { image: option(imageModelOptions, image), video: option(videoModelOptions, video), landing: landingForOptions(image, video, [...imageModelOptions, ...videoModelOptions], peekVendorPreferenceOrder()) }
 }
 
 /** 整张表问两种镜头各自的默认模型。 */
@@ -76,7 +65,7 @@ export function useStoryboardDefaultModels(imageModelOptions: readonly ModelOpti
   return React.useMemo(() => ({
     image: findModelOptionByIdentifier(imageModelOptions, image.modelKey, image.modelVendor, orderedVendorKeys),
     video: findModelOptionByIdentifier(videoModelOptions, video.modelKey, video.modelVendor, orderedVendorKeys),
-    landing: landingForOptions(image, video, [...imageModelOptions, ...videoModelOptions]),
+    landing: landingForOptions(image, video, [...imageModelOptions, ...videoModelOptions], orderedVendorKeys),
   }), [image, video, imageModelOptions, videoModelOptions, orderedVendorKeys, recommendations])
 }
 
@@ -90,7 +79,7 @@ export function useStoryboardDefaultModel(
   const [ref, setRef] = React.useState<DefaultModelRef>({})
   const defaults = React.useSyncExternalStore(subscribeGenerationModelDefaults, getGenerationModelDefaults, getGenerationModelDefaults)
   const recommendations = React.useSyncExternalStore(subscribeCatalogStore, peekGenerationRecommendations, peekGenerationRecommendations)
-  const landing = React.useMemo(() => landingForOptions(kind === 'image' ? ref : {}, kind === 'video' ? ref : {}, modelOptions), [kind, ref, modelOptions, recommendations])
+  const landing = React.useMemo(() => landingForOptions(kind === 'image' ? ref : {}, kind === 'video' ? ref : {}, modelOptions, orderedVendorKeys), [kind, ref, modelOptions, orderedVendorKeys, recommendations])
   React.useEffect(() => {
     let live = true
     // 解析出来还是同一个模型就留着原来那份：不然清单引用一变就重画、重画又变引用，整张表停不下来。

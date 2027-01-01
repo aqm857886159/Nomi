@@ -44,10 +44,11 @@ const registry = createModuleRegistry([{
   modes: ["text-to-image"],
   parameterSchema: { aspectRatio: { type: "enum", enum: ["1:1", "16:9"] } },
   assetInputSchema: { references: { kind: "image", max: 4 } },
-  providers: [{
-    providerId: "fixture-provider",
+  // Two connected providers carry the same models: switching provider is a real choice, never "not connected".
+  providers: ["fixture-provider", "second-provider"].map(providerId => ({
+    providerId,
     models: ["fixture-model", "other-model"].map(modelId => ({ modelId, modes: ["text-to-image"], parameterSchema: {}, capabilities: { submitIdempotency: true, query: true, reconcile: true, cancel: true } })),
-  }],
+  })),
 }]);
 
 function authority(root: string) {
@@ -116,7 +117,7 @@ type CardOpenState = {
  * `whileCardOpen` runs after the challenge was sealed and the receipt minted, before the decide step —
  * the window in which a real confirmation card sits on screen.
  */
-async function semanticGateJourney(options: { surface?: ConfirmationSurface; whileCardOpen?: (state: CardOpenState) => unknown; replaceRecommendation?: boolean; reuseRecommendationPlan?: boolean; locale?: "zh-CN" | "en" } = {}) {
+async function semanticGateJourney(options: { surface?: ConfirmationSurface; whileCardOpen?: (state: CardOpenState) => unknown; replaceRecommendation?: boolean; reuseRecommendationPlan?: Readonly<{ modelId?: string; providerId?: string }>; locale?: "zh-CN" | "en" } = {}) {
   const surface = options.surface ?? "client";
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-semantic-confirmation-"));
   roots.push(root);
@@ -164,7 +165,7 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
     operations,
     start,
     now: () => "2026-08-23T00:00:00.000Z",
-    resolveModelPricing: (_providerId, modelId) => ({ cost: modelId === "fixture-model" ? 7 : 19, enabled: true, specCosts: [] }),
+    resolveModelPricing: (providerId, modelId) => ({ cost: modelId === "fixture-model" && providerId === "fixture-provider" ? 7 : 19, enabled: true, specCosts: [] }),
     prepareAuthorization: ({ lease: projectLease, operation, contract, multiShot }) => prepareProductionGenerationAuthorization({
       lease: projectLease,
       projectRevision,
@@ -173,8 +174,8 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
       // 授权站在真实 Run 上（`run` 必填）：不传曾经让这台 harness 恒停在 attempt=1。
       run: repository.read(operation.projectId, operation.operationId)!,
       ...(multiShot ? { multiShot } : {}),
-      providers: [provider],
-      resolveShotPrice: ({ modelId }) => ({ known: true, amount: modelId === "fixture-model" ? 7 : 19 }),
+      providers: [provider, { ...provider, providerId: "second-provider" }],
+      resolveShotPrice: ({ providerId, modelId }) => ({ known: true, amount: modelId === "fixture-model" && providerId === "fixture-provider" ? 7 : 19 }),
       now: "2026-08-23T00:00:00.000Z",
     }),
   }));
@@ -270,9 +271,9 @@ async function semanticGateJourney(options: { surface?: ConfirmationSurface; whi
   if (options.reuseRecommendationPlan) {
     expect(challenge.maximumCost).toBe(7);
     await operations.abandonWaitingAuthorization!(projectIdentity.projectId, operationId, "2026-08-23T00:00:00.000Z");
-    await operations.patch(projectIdentity.projectId, operationId, { modelId: "other-model" }, "2026-08-23T00:00:00.000Z");
+    await operations.patch(projectIdentity.projectId, operationId, options.reuseRecommendationPlan, "2026-08-23T00:00:00.000Z");
     const changed = repository.read(projectIdentity.projectId, operationId)!;
-    expect(changed.generationPlan?.candidate.modelId).toBe("other-model");
+    expect(changed.generationPlan?.candidate).toMatchObject(options.reuseRecommendationPlan);
     expect(changed.policy.allowedModels).toEqual(["fixture-model"]);
     challenge = await transport.invoke("nomi_request_generation_gate", { leaseHandle: lease, operationId }) as typeof challenge;
     expect(challenge.maximumCost).toBe(19);
@@ -405,13 +406,16 @@ describe("外部助手重新推荐模型时必须重新点头", () => {
 
 describe("外部助手换模型被同计划名单拒绝时，收到新草稿与新确认指引", () => {
   it.each([
-    ["client", "zh-CN", "这份计划只批准了模型 fixture-model", "other-model", "新草稿", "重新确认"],
-    ["nomi", "en", "This plan only authorizes model fixture-model", "other-model", "new draft", "new confirmation"],
-  ] as const)("%s / %s: a fresh receipt for B still cannot use A's plan", async (surface, locale, allowed, rejected, draft, confirm) => {
-    const { gate, start, provider, runTask, repository, operationId } = await semanticGateJourney({ surface, locale, reuseRecommendationPlan: true });
+    ["client", "zh-CN", { modelId: "other-model" }, "fixture-model", "other-model", "这份计划只批准了模型 fixture-model", "新草稿", "重新确认"],
+    ["nomi", "en", { modelId: "other-model" }, "fixture-model", "other-model", "This plan only authorizes model fixture-model", "new draft", "new confirmation"],
+    // 同一个型号换到另一家也接好的：说的是「这份计划没批过它」，不说它没接。
+    ["client", "zh-CN", { providerId: "second-provider" }, "fixture-model@fixture-provider", "fixture-model@second-provider", "这份计划只批准了模型 fixture-model@fixture-provider", "新草稿", "重新确认"],
+    ["nomi", "en", { providerId: "second-provider" }, "fixture-model@fixture-provider", "fixture-model@second-provider", "This plan only authorizes model fixture-model@fixture-provider", "new draft", "new confirmation"],
+  ] as const)("%s / %s / %o: a fresh receipt for B still cannot use A's plan", async (surface, locale, switchTo, approvedName, rejected, allowed, draft, confirm) => {
+    const { gate, start, provider, runTask, repository, operationId } = await semanticGateJourney({ surface, locale, reuseRecommendationPlan: switchTo });
     const result = gate.result as { isError?: boolean; content?: { text: string }[]; structuredContent?: { nomiOutcome?: { message?: string; nextAction?: string } } };
     expect(result).toMatchObject({ isError: true, structuredContent: { nomiOutcome: {
-      errorCode: "external_plan_model_scope", details: { allowed: ["fixture-model"], missing: ["other-model"] },
+      errorCode: "external_plan_model_scope", details: { allowed: [approvedName], missing: [rejected] },
     } } });
     expect(start).not.toHaveBeenCalled();
     expect(provider.submit).not.toHaveBeenCalled();
@@ -427,5 +431,6 @@ describe("外部助手换模型被同计划名单拒绝时，收到新草稿与�
     expect(result.content?.[0]?.text).toContain(rejected);
     expect(result.content?.[0]?.text).toContain(draft);
     expect(result.content?.[0]?.text).toContain(confirm);
+    expect(result.content?.[0]?.text).not.toMatch(/未接入|not connected/);
   });
 });

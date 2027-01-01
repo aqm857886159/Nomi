@@ -42,6 +42,14 @@ export function canRestartDeconstruction(status: DeconstructionStatus): boolean 
 }
 
 /**
+ * 起过又没拆完的表：再起一次之前，按钮先写明还剩几镜、多少钱。只看停没停，不看为什么停——
+ * 「价变了要重问」记在停下的原因里时，接着点、接着碰到断网，后一个原因会把前一个盖掉，再点就按新价直接发了。
+ */
+export function resumesDeconstruction(status: DeconstructionStatus): boolean {
+  return canRestartDeconstruction(status) && status !== 'idle'
+}
+
+/**
  * 在飞登记：key = 分镜表节点 id，value = 这次调用的 requestId。
  *
  * 模块级单例是故意的——它要和「这个渲染进程还活着」同寿命：进程没了，登记自然全空，
@@ -135,7 +143,7 @@ export function deconstructionRunningText({ phase, progressDetail }: Deconstruct
   return t('shotTable.running')
 }
 
-/** 0.26.0 只接受原来的 failureKind。报价变化按已有的机读码现认，无需把新类别写进项目。 */
+/** 停在涨价上的表：别的入口不能替他点。0.26.0 只接受原来的 failureKind，所以按已有的机读码现认，不把新类别写进项目。 */
 export function needsDeconstructionQuote(source: DeconstructionShotTableDocument['source'] | undefined): boolean {
   return source?.status === 'failed' && !source.failureKind && matchNomiErrorCode(source.errorMessage ?? '') === 'price-changed'
 }

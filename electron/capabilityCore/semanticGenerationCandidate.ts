@@ -34,6 +34,7 @@ type SemanticGenerationDefault = Readonly<{
 /** 「没点名时用哪个模型」的那一问。生产只有一个答案：`createGenerationDefaultModelResolver`。 */
 export type SemanticGenerationDefaultResolver = ((taskKind: GenerationDefaultTaskKind) => SemanticGenerationDefault | undefined) & {
   recommendationForTaskKind?: GenerationDraftRecommendationResolver;
+  orderedVendorKeys?: () => readonly string[];
 };
 
 export type SemanticGenerationCandidateDeps = Readonly<{
@@ -304,8 +305,8 @@ const hasReferencesIn = (params: SemanticGenerationCandidateParams): boolean => 
 
 /**
  * 点名的模型 → 目录里那一行。**名字只在名字主人认**（`resolveModelForTask`：整串 / 大小写 / 别名 / 近似写法，
- * 说了供应商就只在那一家里认）。同名多家又没说哪家：只有用户给「这一种任务」设的默认恰好是其中一家才落它（U1），
- * 否则拒并列出全部家——绝不取遍历到的第一家（2026-09-22「同名跨家在本仓是两个模型」）。
+ * 说了供应商就只在那一家里认）。同一个型号好几家都接着又没说哪家：用户给「这一种任务」设的默认恰好是其中一家就落它（U1），
+ * 否则落界面上默认会选的那一家（用户排的供应商顺序），回执写明是哪一家——绝不取遍历到的第一家。对上的是几个不同的型号才拒。
  * 没点名 = undefined；没有目录快照（隔离夹具）= undefined，身份原样交给后面的准入那一道判。
  */
 function namedCatalogModel(
@@ -328,6 +329,7 @@ function namedCatalogModel(
       const declared = defaultFor(taskKind);
       return declared && !declared.starter ? { vendor: declared.providerId, modelId: declared.modelId } : undefined;
     } } : {}),
+    ...(defaultFor?.orderedVendorKeys ? { vendorOrder: defaultFor.orderedVendorKeys() } : {}),
   });
   if (hit.ok) {
     const resolved = resolvedModelNameOf(written, hit);
@@ -345,7 +347,7 @@ function namedCatalogModel(
  * 改计划换模型时写下的（供应商, 模型）→ 目录里那一行。与起草同一个名字主人、同一套拒收（`unknown_model` 带最像的、
  * 多家同名按 U1）：`clip-x` 认成 `Clip-X`，别名认成原行。没有目录快照（隔离夹具）= 原样返回，交给后面的准入判。
  * 只换模型、没写供应商（`currentProviderId` 是这一镜现在那家）：现在那家认得出就留在这家（今天「同家换个模型」照旧能用）；
- * 这家认不出才当没说供应商、在全部家里认——和起草一样，同名多家按 U1，不悄悄落到别家。
+ * 这家认不出才当没说供应商、在全部家里认——和起草同一套（`namedCatalogModel`），落了哪一家回执里写明。
  */
 export function resolvePatchedModel(
   deps: Pick<SemanticGenerationCandidateDeps, "registry" | "defaultModelForTaskKind">,

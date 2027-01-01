@@ -34,8 +34,10 @@ export type GenerationDraftRecommendationResolver = (taskKind: GenerationDefault
 export type GenerationDefaultModelResolver = ((taskKind: GenerationDefaultTaskKind) => GenerationStoryboardDefault | undefined) & {
   /** Optional for isolated planner fixtures and legacy callers. Production always supplies it. */
   recommendationForTaskKind?: GenerationDraftRecommendationResolver;
+  /** 用户排的供应商顺序，和推荐出自同一次读取：点了型号没说哪家时，落界面上默认会选的那一家。隔离夹具可以不给（照旧要求点名哪家）。 */
+  orderedVendorKeys?: () => readonly string[];
 };
-type MainDefaultResolver = GenerationDefaultModelResolver & { recommendationForTaskKind: GenerationDraftRecommendationResolver };
+type MainDefaultResolver = GenerationDefaultModelResolver & Required<Pick<GenerationDefaultModelResolver, "recommendationForTaskKind" | "orderedVendorKeys">>;
 
 export type GenerationDefaultModelResolverDeps = Readonly<{
   keyStatusProbe?: KeyStatusProbe;
@@ -61,13 +63,14 @@ export function createGenerationDefaultModelResolver(
   deps: GenerationDefaultModelResolverDeps = {},
 ): MainDefaultResolver {
   let snapshot: GenerationRecommendationSnapshot | undefined;
+  const orderedVendorKeys = () => deps.orderedVendorKeys?.() ?? [];
   return resolverFromRecommendations(() => snapshot ??= buildGenerationRecommendations({
     rows: projectRecommendationRows(state, deps.keyStatusProbe), mappings: state.mappings, defaults,
-    orderedVendorKeys: deps.orderedVendorKeys?.() ?? [], isAiling: deps.isAiling,
-  }), starterVideoResolutionOf(defaults));
+    orderedVendorKeys: orderedVendorKeys(), isAiling: deps.isAiling,
+  }), starterVideoResolutionOf(defaults), orderedVendorKeys);
 }
 
-function resolverFromRecommendations(recommendations: () => GenerationRecommendationSnapshot, starter: StarterVideoResolution | null): MainDefaultResolver {
+function resolverFromRecommendations(recommendations: () => GenerationRecommendationSnapshot, starter: StarterVideoResolution | null, orderedVendorKeys: () => readonly string[]): MainDefaultResolver {
   const resolveDefault = (taskKind: GenerationDefaultTaskKind): GenerationStoryboardDefault | undefined => {
     const task = recommendations()[taskKind];
     if (task.saved) return base(taskKind, task.saved);
@@ -89,7 +92,7 @@ function resolverFromRecommendations(recommendations: () => GenerationRecommenda
       ...(picked.starterResolution ? { starterResolution: picked.starterResolution } : {}),
     };
   };
-  return Object.assign(resolveDefault, { recommendationForTaskKind });
+  return Object.assign(resolveDefault, { recommendationForTaskKind, orderedVendorKeys });
 }
 
 /** Read the same persisted catalog/settings used by the Workbench. */
@@ -101,5 +104,5 @@ export function readGenerationDefaultModelResolver(): MainDefaultResolver {
 export function generationDefaultModelResolverFor(state: CatalogState): MainDefaultResolver {
   const inputs = readGenerationRecommendationInputs();
   let snapshot: GenerationRecommendationSnapshot | undefined;
-  return resolverFromRecommendations(() => snapshot ??= recommendationsForCatalog(state, inputs), starterVideoResolutionOf(inputs.defaults));
+  return resolverFromRecommendations(() => snapshot ??= recommendationsForCatalog(state, inputs), starterVideoResolutionOf(inputs.defaults), () => inputs.orderedVendorKeys);
 }

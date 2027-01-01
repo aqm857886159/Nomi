@@ -10,9 +10,6 @@ import { placeShotInputs } from '../../../../electron/shared/storyboard/shotInpu
 import { resolveShotModeFromInputs } from '../../../../electron/shared/storyboard/shotFrameResolver'
 import { hasOpeningGeneratedFrame } from '../../../../electron/shared/storyboard/shotFrames'
 import { isVisualAnchor } from './storyboardPromptCompiler'
-import { resolveShotParams } from './storyboardShotScope'
-import { patchStoryboardSubject } from '../../../../electron/shared/storyboard/storyboardSubjectAdapter'
-import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
 import i18n from '../../../i18n'
 
 /**
@@ -66,7 +63,12 @@ function realCharacterReferences(plan: StoryboardPlan, shot: PlanShot) {
     && (!anchor.referenceKind || anchor.referenceKind === 'image'))
 }
 
-/** AI draft admission only. Stored plans and explicit row edits never call this. 方式只留助手自己点的那个；这里挑出来的不写进行里，行上照放着的参考现算。 */
+/**
+ * AI draft admission only. Stored plans and explicit row edits never call this.
+ * 这里只把角色参考放进这一镜真会用的那个模型收得下的格子里。型号、哪一家、档位、清晰度一个都不写：
+ * 助手点过名的由 `resolvePlanModelNames` 写下；没点名的那是推荐，写进行里就成了「他选过」，推荐再变也不会重新问。
+ * 方式只留助手自己点的那个；这里挑出来的不写进行里，行上照放着的参考现算。
+ */
 export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries: readonly AgentModelEntry[], orderedVendorKeys: readonly string[] = []): StoryboardPlan {
   const shots = plan.shots.map(shot => {
     // The image+video workflow already routes character anchors through its keyframe;
@@ -75,10 +77,8 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
     const anchors = realCharacterReferences(plan, shot)
     if (!anchors.length) return shot
     const kind = shot.shotKind ?? (shot.durationSec > 0 ? 'video' : 'image')
-    // 选了模型：按 (modelKey, modelVendor) 取那一家；只记了模型名（旧数据/Agent 没给 vendor）按
-    // pickImplicitVendorMatch——与模型框回显、执行落地同一把尺。下面会把解析出的 vendor 写回镜头，
-    // 所以这里绝不能是「列表里第一个同名的」：那等于替用户静默挑了一家并落盘（2026-09-21 同类扫描）。
-    // 没选模型：vendor 只属于 modelKey 的另一半，孤立的 modelVendor 不限制默认模型挑哪家。
+    // 选了模型：按 (modelKey, modelVendor) 取那一家；只记了模型名的旧镜头按 pickImplicitVendorMatch——
+    // 与模型框回显、执行落地同一把尺。没选模型：vendor 只属于 modelKey 的另一半，孤立的 modelVendor 不限制默认模型挑哪家。
     const sameModel = shot.modelKey
       ? entries.filter(candidate => candidate.kind === kind && candidate.modelId === shot.modelKey && (!shot.modelVendor || candidate.vendor === shot.modelVendor))
       : []
@@ -86,17 +86,12 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
     const entry = shot.modelKey
       ? pickImplicitVendorMatch(sameModel, candidate => candidate.vendor, orderedVendorKeys)
       : entries.find(candidate => candidate.kind === kind && candidate.modelId === automatic?.modelKey && candidate.vendor === automatic?.modelVendor)
-    const starter = automatic?.starterResolution
-    const baseShot = starter && resolveShotParams(plan, shot).resolution === undefined
-      ? patchStoryboardSubject(plan, stableShotId(shot), { parameters: { resolution: starter } }) as PlanShot
-      : shot
-    const chosenShot = automatic?.variantId ? { ...baseShot, variantId: automatic.variantId } : baseShot
     if (!entry) throw new Error(i18n.t('storyboardEditor.anchorPolicy.catalogMissing', { index: shot.index }))
     const archetype = resolveModelArchetype({ modelKey: entry.modelId, modelAlias: entry.modelAlias,
-      vendorKey: entry.vendor, meta: { archetypeId: entry.archetypeId } }, { variant: { variantId: chosenShot.variantId, modelId: entry.modelId } })
+      vendorKey: entry.vendor, meta: { archetypeId: entry.archetypeId } }, { variant: { variantId: automatic?.variantId ?? shot.variantId, modelId: entry.modelId } })
     const modes = archetype?.modes.filter(mode => entry.modes.some(candidate => candidate.modeId === mode.id)) ?? []
     const referenceModes = modes.filter(mode => mode.slots.some(slot => slot.kind === 'image_ref' || slot.kind === 'first_frame'))
-    if (!referenceModes.length) return { ...chosenShot, modelKey: entry.modelId, ...(entry.vendor ? { modelVendor: entry.vendor } : {}) }
+    if (!referenceModes.length) return shot
     // The model may put an anchor in an edge-named/unknown bucket. Only an
     // exact anchor-id + URL proof allows rebinding it; authored declared slots
     // and unrelated unknown inputs retain their original semantics.
@@ -139,7 +134,7 @@ export function normalizeStoryboardAnchorDefaults(plan: StoryboardPlan, entries:
         return count < required.min || (required.max !== undefined && count > required.max)
       })) continue
       if (mode.maxTotalReferences !== undefined && mode.slots.reduce((sum, slot) => sum + bindingsOf(bindings, slot.kind).length, 0) > mode.maxTotalReferences) continue
-      return { ...chosenShot, modelKey: entry.modelId, ...(entry.vendor ? { modelVendor: entry.vendor } : {}), modeId: shot.modeId === mode.id ? mode.id : undefined, referenceBindings: bindings }
+      return { ...shot, modeId: shot.modeId === mode.id ? mode.id : undefined, referenceBindings: bindings }
     }
     throw new Error(i18n.t('storyboardEditor.anchorPolicy.capacityExceeded', { index: shot.index }))
   })

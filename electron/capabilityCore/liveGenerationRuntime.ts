@@ -131,6 +131,7 @@ export function createLiveGenerationRuntime(factories: LiveGenerationRuntimeFact
     const defaultsForCall = () => defaults ??= generationDefaultModelResolverFor(version.state);
     const defaultModelForTaskKind: GenerationDefaultModelResolver = taskKind => defaultsForCall()(taskKind);
     defaultModelForTaskKind.recommendationForTaskKind = (taskKind, parameters) => defaultsForCall().recommendationForTaskKind(taskKind, parameters);
+    defaultModelForTaskKind.orderedVendorKeys = () => defaultsForCall().orderedVendorKeys();
     return {
       registry: version.registry,
       bootstrap: version.bootstrap,

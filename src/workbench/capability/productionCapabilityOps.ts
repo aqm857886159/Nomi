@@ -13,7 +13,7 @@ import { prepareStoryboardPlanMaterialization } from '../generationCanvas/agent/
 import { projectPlanShotsOntoCreatedNodes } from '../creation/storyboard/exec/storyboardProjection'
 import { liveModelEntryIndex } from '../creation/storyboard/exec/storyboardRowDrafts'
 import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSchema'
-import { storyboardDefaultLandingOptions } from '../creation/storyboard/shotRow/useStoryboardDefaultModel'
+import { storyboardDefaultLandingOptions } from '../generationCanvas/agent/storyboardModelDefaults'
 import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../generationCanvas/agent/availableModels'
 import { applyCanvasToolCall, resolveCanvasToolNodeId } from '../generationCanvas/agent/applyCanvasToolCall'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
