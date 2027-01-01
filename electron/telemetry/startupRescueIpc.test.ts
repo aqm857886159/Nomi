@@ -10,8 +10,8 @@ import { registerStartupRescueIpc } from './startupRescueIpc'
 describe('正常重开', () => {
   beforeEach(() => { h.handlers.clear(); h.quits = [] })
   const reopen = (busy: boolean) => {
-    registerStartupRescueIpc({ isBusyForRestart: () => busy })
-    return h.handlers.get('nomi:startup-rescue:reopen-normally')!({ sender: { id: 1 } })
+    registerStartupRescueIpc({ isBusy: () => busy })
+    return h.handlers.get('nomi:startup-rescue:reopen-normally')!({})
   }
 
   it('有活在跑（生成中）→ 不退出', () => {
