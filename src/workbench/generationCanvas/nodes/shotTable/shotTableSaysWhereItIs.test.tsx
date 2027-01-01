@@ -42,7 +42,9 @@ it('还在拆：远看的小卡和近看的表写同一句「读到第几镜」'
   const far = await shows('card', reading)
   expect(far).toContain(reading.progressDetail)
   expect(far).not.toContain(NONE())
-  expect(await shows('full', reading)).toContain(reading.progressDetail)
+  const near = await shows('full', reading)
+  expect(near).toContain(reading.progressDetail)
+  expect(near).not.toContain(NONE())
   // 刚起步、还没有细话：说在哪个阶段。
   expect(await shows('card', { status: 'running', phase: 0, progressDetail: undefined })).toContain(i18n.t('generationCommon.node.deconstruct.phaseCuts'))
 })
