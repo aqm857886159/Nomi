@@ -240,6 +240,9 @@ export type DesktopBridge = DesktopMediaBridge &
     diagnose?: (projectId: string) => Promise<WorkspaceProjectDiagnostic>
     recover?: (projectId: string) => Promise<unknown>
     save: ProjectSaveBridge
+    saveCopy?: (projectId: string, name: string, payload: unknown) => Promise<
+      | { ok: true; value: { id: string } }
+      | { ok: false; error: string; reason: import("../../electron/shared/contracts/projectSaveFailure").ProjectSaveFailure; missingBytes?: number; neededBytes?: number }>
     applyCanvasNodePatch?: (input: { projectId: string; nodeId: string; patch: Record<string, unknown>; expectedBinding?: unknown }) => Promise<{ applied: boolean }>
     /** intent = 用户在确认框里确认的那一种；主进程只照它执行（electron/shared/projectDeleteIntent.ts）。 */
     delete: (projectId: string, intent: ProjectDeleteIntent) => Promise<{ id: string; deleted: boolean }>

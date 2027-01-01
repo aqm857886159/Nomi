@@ -1,0 +1,74 @@
+import os from 'node:os'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { openPersistenceFixture } from '../../../tests/fixtures/openPersistenceSession'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import * as session from './workbenchProjectSession'
+
+vi.mock('../../design', () => ({ confirmDialog: async () => true }))
+vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }))
+
+const canvas = useGenerationCanvasStore.getState
+const denied = () => Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+
+async function openUnwritableProject() {
+  const opened = await openPersistenceFixture('A', undefined, record => {
+    record.payload.generationCanvas.nodes[0]!.prompt = 'saved before'
+  })
+  const disk = { writable: true }
+  const realSave = opened.save.getMockImplementation()!
+  const realAppend = opened.events.append.getMockImplementation()!
+  opened.save.mockImplementation(async (...args) => { if (!disk.writable) throw denied(); return realSave(...args) })
+  opened.events.append.mockImplementation(async (...args) => { if (!disk.writable) throw denied(); return realAppend(...args) })
+  const nodeId = canvas().nodes[0]!.id
+  const prompt = () => canvas().nodes.find(node => node.id === nodeId)?.prompt
+  const diskPrompt = () => opened.readDisk().payload.generationCanvas.nodes.find(node => node.id === nodeId)?.prompt
+  return { ...opened, disk, nodeId, prompt, diskPrompt }
+}
+
+/** 「仍然离开」= 认下这笔没存上的账，解绑订阅；解绑时那次保存照样失败。 */
+async function leaveAnyway(dispose: () => Promise<void>) {
+  session.acknowledgeUnsavedProjects()
+  await expect(dispose()).rejects.toThrow('EACCES')
+}
+
+describe('没存上的项目', () => {
+  // 欠账在模块里，上一条用例留下的不能带进下一条。
+  afterEach(() => { for (const { projectId } of session.unsavedProjects()) session.releaseUnsavedProject(projectId) })
+
+  it('认过的账不再挡着别的项目，但关软件时还认得它是谁', async () => {
+    const { disk, dispose, service, guard, projects, nodeId, original } = await openUnwritableProject()
+    disk.writable = false
+    canvas().updateNodePrompt(nodeId, 'only in memory')
+    await expect(session.persistActiveWorkbenchProjectNow()).rejects.toThrow('EACCES')
+    await leaveAnyway(dispose)
+
+    disk.writable = true
+    const other = projects.find(entry => entry.name.startsWith('项目B'))!
+    const opened = await service.hydrateProject(other.id, guard)
+    disk.writable = false
+    const originalSave = session.unsavedProjects()
+    expect(originalSave).toMatchObject([{ projectId: original.id }])
+    const disposeOther = service.bindProjectPersistence({
+      project: opened!, isHydrating: () => false, canPersist: () => true, onSaved: vi.fn(), onSaveError: vi.fn(),
+    })
+    await expect(session.persistActiveWorkbenchProjectNow()).resolves.toMatchObject({ id: other.id })
+    await expect(session.flushPendingWorkbenchProjectSaves()).rejects.toThrow('EACCES')
+    expect(session.unsavedProjects()).toMatchObject([{ projectId: original.id, name: original.name }])
+    disk.writable = true
+    await disposeOther()
+  })
+  it('另存走了的那份不再写回原项目', async () => {
+    const { disk, dispose, nodeId, original, diskPrompt } = await openUnwritableProject()
+    disk.writable = false
+    canvas().updateNodePrompt(nodeId, 'taken elsewhere')
+    await expect(session.persistActiveWorkbenchProjectNow()).rejects.toThrow('EACCES')
+    const content = await session.unsavedContent(original.id)
+    expect(content?.payload.generationCanvas.nodes.find(node => node.id === nodeId)?.prompt).toBe('taken elsewhere')
+    session.releaseUnsavedProject(original.id)
+    disk.writable = true
+    await dispose()
+    await session.flushPendingWorkbenchProjectSaves()
+    expect(diskPrompt()).toBe('saved before')
+    expect(session.unsavedProjects()).toEqual([])
+  })
+})

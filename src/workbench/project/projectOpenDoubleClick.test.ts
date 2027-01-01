@@ -19,7 +19,7 @@ describe('project card double-click and recency commit boundary (#250)', () => {
     // openProject ignores a duplicate click while the same project is already opening,
     // before touching workspace mode or starting a second hydrateProject call.
     const openProjectBlock = app.slice(
-      app.indexOf('const openProject = React.useCallback('),
+      app.indexOf('const openProject'),
       app.indexOf('useProjectNotificationTarget('),
     )
     const guardIndex = openProjectBlock.indexOf('if (openingProjectIdRef.current === projectId) return')

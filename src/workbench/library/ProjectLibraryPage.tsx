@@ -32,6 +32,7 @@ import { PROJECT_WALL_CLASS, PROJECT_WALL_ITEM_CLASS } from './projectWall'
 import { syncStatusBlocksOpen } from './projectSyncFace'
 import { librarySyncInspect, useLibrarySyncInspections } from './projectSyncInspectStore'
 import { useProjectSyncActions } from './useProjectSyncActions'
+import { UnsavedProjectsNotice } from '../project/UnsavedProjectsNotice'
 
 const SkillLibraryContent = lazyWithChunkBoundary('i18n:sidebar.skillLibrary', () =>
   import('../skillLibrary/SkillLibraryPanel').then((module) => ({ default: module.SkillLibraryContent })))
@@ -256,6 +257,7 @@ export default function ProjectLibraryPage({
       <main className={cn('nomi-library-page__main flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-8 pt-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', libraryTab ? 'pb-0' : firstRun ? 'pb-8' : 'pb-12')}>
         {/* 通知位（#1135）：热修横幅；没有要出的内容时自己隐藏。 */}
         <UpdateNotices />
+        <UnsavedProjectsNotice onOpen={onOpenProject} />
         {projectFeedback?.message && !filteredProjects.some((project) => project.id === projectFeedback.projectId) ? <p role="alert" className="m-0 text-caption text-nomi-danger">{projectFeedback.message}</p> : null}
         {/* ── 页签行：项目 · Skill · 提示词；项目页签有项目时同一行是筛选、搜索与右上两颗按钮 ── */}
         <section className="flex min-h-8 shrink-0 flex-wrap items-center gap-x-3 gap-y-2">

@@ -29,7 +29,7 @@ function listRoute(saveProject: () => unknown = vi.fn()) {
   const list = vi.fn(async () => ['original list'])
   registerProjectsIpc({
     registerSyncIpc: vi.fn(), listProjects: list, createProject: vi.fn(), readProject: vi.fn(),
-    readProjectAsync: vi.fn(), saveProject, deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn(),
+    readProjectAsync: vi.fn(), saveProject, saveProjectCopy: vi.fn(), deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn(),
   })
   const read = mocks.handle.mock.calls.find(([name]) => name === 'nomi:projects:list-async')![1]
   return { list, read }
@@ -155,13 +155,13 @@ describe('recent workspaces updates', () => {
 })
 
 function handler(saveProject: () => unknown) {
-  registerProjectsIpc({ registerSyncIpc: vi.fn(), listProjects: vi.fn(), createProject: vi.fn(), readProject: vi.fn(), readProjectAsync: vi.fn(), saveProject, deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn() })
+  registerProjectsIpc({ registerSyncIpc: vi.fn(), listProjects: vi.fn(), createProject: vi.fn(), readProject: vi.fn(), readProjectAsync: vi.fn(), saveProject, saveProjectCopy: vi.fn(), deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn() })
   return mocks.handle.mock.calls.find(([channel]) => channel === 'nomi:projects:save-async')![1]
 }
 it('desktop creation rejects untrusted senders and renderer paths before dispatch', async () => {
   const createProject = vi.fn(async () => ({ id: 'created' }))
   const registerSyncIpc = vi.fn()
-  registerProjectsIpc({ registerSyncIpc, listProjects: vi.fn(), createProject, readProject: vi.fn(), readProjectAsync: vi.fn(), saveProject: vi.fn(), deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn() })
+  registerProjectsIpc({ registerSyncIpc, listProjects: vi.fn(), createProject, readProject: vi.fn(), readProjectAsync: vi.fn(), saveProject: vi.fn(), saveProjectCopy: vi.fn(), deleteProject: vi.fn(), diagnoseProject: vi.fn(), recoverProject: vi.fn() })
   expect(registerSyncIpc.mock.calls.some(([channel]) => channel === 'nomi:projects:create')).toBe(false)
   const create = mocks.handle.mock.calls.find(([channel]) => channel === 'nomi:projects:create')![1]
   mocks.guard.mockImplementationOnce(() => { throw new Error('untrusted sender') })

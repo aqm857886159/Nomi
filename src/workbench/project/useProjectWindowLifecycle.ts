@@ -3,13 +3,12 @@ import { ignoreExpectedError } from '../../../electron/shared/expectedError'
 import { useTranslation } from 'react-i18next'
 import { confirmDialog } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { toast } from '../../ui/toast'
 import { shareInFlight } from './projectCreationFlight'
-import { projectOperationFailureText } from './projectOperationFailureText'
 import { logRendererError } from '../../desktop/rendererLog'
 import { flushLaneDeletes, pendingLaneDeletes } from '../ai/lane/pendingLaneDeletes'
 import { flushPermissionWrites, permissionPending } from '../ai/lane/pendingLanePermissions'
 import { laneClient } from '../ai/lane/laneClient'
+import { leaveWhenSaved, type ProjectExitPass } from './projectExit'
 import { ProjectHydrationSupersededError, type ProjectCanvasReadSurfaceCoordinator } from './projectCanvasReadSurface'
 
 /** Repeated library exits share the entire pending save/release operation. */
@@ -29,6 +28,13 @@ export async function saveBeforeProjectExit(unbind?: (() => Promise<void>) | nul
   if (permissionPending()) await flushPermissionWrites()
 }
 
+/** 关软件和硬重载会丢掉内存：当前项目之外、认过的欠账也要再问一次。 */
+async function saveBeforeAppExit() {
+  await saveBeforeProjectExit()
+  const { flushPendingWorkbenchProjectSaves } = await import('./workbenchProjectSession')
+  await flushPendingWorkbenchProjectSaves()
+}
+
 /** Suspension revokes the outgoing lane's authority. Dispatch synchronously
  * when nothing is owed, and never let a slower switch supersede a newer one.
  *
@@ -38,10 +44,11 @@ export async function saveBeforeProjectExit(unbind?: (() => Promise<void>) | nul
 export async function suspendProjectSession(
   surface: Pick<ProjectCanvasReadSurfaceCoordinator, 'beginHydration'>,
   isCurrent: () => boolean,
+  _asked: ProjectExitPass,
   unbind?: (() => Promise<void>) | null,
 ) {
   if (unbind || pendingLaneDeletes().size) {
-    // A failed save is reported by the subscription itself and must not block opening another project.
+    // 换项目的那次保存已经问过了（条子就是凭据）；走到这里还失败的只有同项目重读，内容由保存队列留着并在红字里报。
     if (unbind) await saveBeforeProjectExit(unbind).catch((error) => ignoreExpectedError('outgoing-project-save-already-reported', error))
     else await flushLaneDeletes()
     if (!isCurrent()) throw new ProjectHydrationSupersededError()
@@ -57,7 +64,7 @@ export async function suspendProjectSession(
   return epoch
 }
 
-export async function releaseProjectSession(surface: Pick<ProjectCanvasReadSurfaceCoordinator, 'releaseCurrent'>) {
+export async function releaseProjectSession(surface: Pick<ProjectCanvasReadSurfaceCoordinator, 'releaseCurrent'>, _asked: ProjectExitPass) {
   await flushLaneDeletes()
   if (permissionPending()) await flushPermissionWrites()
   await surface.releaseCurrent()
@@ -76,6 +83,10 @@ export function useProjectWindowLifecycle(projectId?: string): void {
   const { t } = useTranslation()
   const pendingClose = useRef<string | null>(null)
   const reloading = useRef(false)
+  const openId = useRef(projectId)
+  openId.current = projectId
+  // 红字里点「再存一次」/「仍然离开」后重新发起关窗：问过的不再问，认了丢的直接放行。
+  const resumedClose = useRef<'retry' | 'leave' | null>(null)
   useEffect(() => {
     // Unload cannot await IPC. Production close and quit both use the acknowledged path below.
     const flush = () => { void flushLaneDeletes().catch(error => logRendererError('lane-delete-failed', error)) }
@@ -95,16 +106,23 @@ export function useProjectWindowLifecycle(projectId?: string): void {
       if (!requestId) return
       if (pendingClose.current) { windowBridge.cancelClose?.(requestId); return }
       pendingClose.current = requestId
-      void (payload.confirmed ? Promise.resolve(true) : confirmDialog({ title: t('studio.closeTitle'), message: t('studio.closeMessage'), confirmLabel: t('common.close'), cancelLabel: t('common.cancel'), tone: 'info' }))
+      const resumed = resumedClose.current
+      resumedClose.current = null
+      if (resumed === 'leave') { pendingClose.current = null; windowBridge.confirmClose?.(requestId); return }
+      const reclose = (as: 'retry' | 'leave') => { resumedClose.current = as; window.close() }
+      void (payload.confirmed || resumed ? Promise.resolve(true) : confirmDialog({ title: t('studio.closeTitle'), message: t('studio.closeMessage'), confirmLabel: t('common.close'), cancelLabel: t('common.cancel'), tone: 'info' }))
         .then(async (confirmed) => {
           if (!confirmed) { getDesktopBridge()?.window?.cancelClose?.(requestId); return }
           // BrowserWindow.close() and app.quit() both wait for this decision.
-          await saveBeforeProjectExit()
-          getDesktopBridge()?.window?.confirmClose?.(requestId)
+          const closed = await leaveWhenSaved({
+            trigger: 'window-close', projectId: openId.current ?? '', losesDraft: true,
+            save: saveBeforeAppExit, proceed: () => getDesktopBridge()?.window?.confirmClose?.(requestId),
+            again: () => reclose('retry'), leaveAnyway: () => reclose('leave'),
+          })
+          if (!closed) getDesktopBridge()?.window?.cancelClose?.(requestId)
         })
         .catch((error: unknown) => {
           logRendererError('project-save-failed', error, { trigger: 'window-close' })
-          toast(projectOperationFailureText('save', error, t), 'error')
           getDesktopBridge()?.window?.cancelClose?.(requestId)
         })
         .finally(() => { if (pendingClose.current === requestId) pendingClose.current = null })
@@ -120,15 +138,14 @@ export function useProjectWindowLifecycle(projectId?: string): void {
       event.preventDefault(); event.stopPropagation()
       if (reloading.current) return
       reloading.current = true
-      void saveBeforeProjectExit()
-        .then(() => { app.hardReloadWindow?.() })
-        .catch((error: unknown) => {
-          logRendererError('project-save-failed', error, { trigger: 'hard-reload' })
-          toast(projectOperationFailureText('save', error, t), 'error')
-          reloading.current = false
-        })
+      const hardReload = () => { app.hardReloadWindow?.() }
+      const attempt = (): Promise<unknown> => leaveWhenSaved({
+        trigger: 'hard-reload', projectId: openId.current ?? '', losesDraft: true,
+        save: saveBeforeAppExit, proceed: hardReload, again: attempt, leaveAnyway: hardReload,
+      }).then((left) => { if (!left) reloading.current = false })
+      void attempt()
     }
     window.addEventListener('keydown', reload, { capture: true })
     return () => window.removeEventListener('keydown', reload, { capture: true })
-  }, [t])
+  }, [])
 }
