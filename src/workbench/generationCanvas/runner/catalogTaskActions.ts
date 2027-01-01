@@ -428,7 +428,9 @@ function catalogTaskInputs(node: GenerationCanvasNode, options: CatalogTaskActio
   // only to this submission so a retry fixes the flagged axis without rewriting the storyboard.
   const promptSuffix = asTrimmedString(options.promptSuffix)
   const finalPrompt = promptSuffix ? `${renderedPrompt}\n\n${promptSuffix}` : renderedPrompt
-  return { vendor, modelKey, kind, meta: finalMeta, sendMode, finalPrompt, exactParameterInputs }
+  // 请求里字段的先后不变（节点自己的在前、参考的跟在提交字段后面）：同一份内容换个顺序，请求指纹就变了。
+  const ordered = (keys: object) => Object.fromEntries(Object.keys(keys).map(key => [key, finalMeta[key]]))
+  return { vendor, modelKey, kind, meta: ordered(meta), referenceExtras: ordered(referenceExtras), sendMode, finalPrompt, exactParameterInputs }
 }
 
 function catalogRequest(
@@ -443,7 +445,7 @@ function catalogRequest(
     return { ...built, request: withRegionPaint(built.request, regionEdit.paint) }
   }
   // 出高清方式只从「出高清」那一下进来（带样片号、过第二次确认）；节点上万一留着这个方式，普通发送一律不发。
-  const { vendor, modelKey, kind, meta, sendMode, finalPrompt, exactParameterInputs } = catalogTaskInputs(node, options, purpose)
+  const { vendor, modelKey, kind, meta, referenceExtras, sendMode, finalPrompt, exactParameterInputs } = catalogTaskInputs(node, options, purpose)
   const width = asFiniteNumber(meta.width)
   const height = asFiniteNumber(meta.height)
   const steps = asFiniteNumber(meta.steps)
@@ -464,13 +466,14 @@ function catalogRequest(
     // 再点生成=用户要重抽 → 强制重跑绕指纹缓存;首次生成/批量补跑同配方命中缓存
     // 秒回零花费(防双击/重复受理重复扣费)。路由旗标,不进指纹。
     ...(node.result || (node.history && node.history.length > 0) ? { forceRerun: true } : {}),
+    ...referenceExtras,
   }
   // APIMart GPT 改图省略比例可能回方图。只改本次自动档，首张实发图尺寸未知就仍省略。
   if (kind === 'image_edit' && builtinVendorKeyOfKey(vendor) === 'apimart' && sendMode?.archetype.family === 'gpt-image') {
     const params = sendMode.mode.params
     const key = aspectRatioControlKey(params)
     const control = params.find(param => param.key === key)
-    const first = readStringArray(meta.referenceImages)[0]
+    const first = readStringArray(referenceExtras.referenceImages)[0]
     if (first && control && isAutoOptionValue(extras[control.key] ?? control.defaultValue)) {
       const source = options.referenceContext?.nodes?.find(n => n.result?.type === 'image' && resultUrl(n.result) === first)?.meta
       const ratio = parseAspectRatioValue(imageDimensionRatio(source?.imageWidth, source?.imageHeight))
