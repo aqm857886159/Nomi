@@ -5,9 +5,10 @@ import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { logWarn } from "../logging/logger";
 import { readWorkspaceManifestSnapshotAsync } from "./workspaceManifest";
+import { workspaceEntryStatSync, workspaceFileStamp, workspaceProjectFile } from "./workspacePaths";
 import { registeredLocationPath } from "./workspaceRegistryFile";
 import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, type WorkspaceRelocation } from "./workspaceSyncBaseline";
-import { normalizeRecentWorkspaceEntry, type RecentWorkspaceEntry, type WorkspaceOrigin } from "./workspaceTypes";
+import { normalizeRecentWorkspaceEntry, type RecentWorkspaceEntry, type WorkspaceOrigin, type WorkspaceProjectRecordV2 } from "./workspaceTypes";
 
 export type WorkspaceLocationBinding = {
   id: string;
@@ -54,6 +55,47 @@ function strictDescendantOf(rootPath: string, candidatePath: string): boolean {
   const root = path.resolve(rootPath);
   const candidate = path.resolve(candidatePath);
   return candidate !== root && candidate.startsWith(`${root}${path.sep}`);
+}
+
+type PreparedWorkspace = { record: WorkspaceProjectRecordV2; contentHash: string; nativeInstance: string };
+export type WorkspaceCreation = {
+  rootPath: string;
+  record: unknown;
+  origin?: WorkspaceOrigin;
+  /** 仅主进程提供。只允许在未占用的库内目录发布完整新副本。 */
+  prepareFresh?: (names: string[]) => Promise<PreparedWorkspace>;
+};
+
+export async function creationSnapshot(
+  rootPath: string, requestedId: string | undefined, prepared: PreparedWorkspace | undefined,
+  manifestStamp: (root: string) => string | null,
+) {
+  const before = prepared && manifestStamp(rootPath);
+  if (prepared) {
+    const { record, nativeInstance } = prepared;
+    if (record.id !== requestedId || record.lastKnownRootPath !== rootPath || record.revision !== 0 ||
+      !nativeInstance || nativeInstance !== await nativeDirectoryInstanceAsync(rootPath)) throw new Error("project_binding_stale");
+  }
+  const bytes = await fsp.readFile(workspaceProjectFile(rootPath)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT" || prepared) throw error;
+    return null;
+  });
+  if (bytes === null) return null;
+  const contentHash = crypto.createHash("sha256").update(bytes).digest("hex");
+  const stamp = manifestStamp(rootPath);
+  if (prepared && (!before || before !== stamp || contentHash !== prepared.contentHash)) throw new Error("project_binding_stale");
+  return { contentHash, stamp };
+}
+
+export type FreshBinding = { instance: string; stamp: string };
+
+/** 登记锁内复核。等待时若目录、正本或登记归属变了，禁止借「重新打开」改绑。 */
+export function assertFreshBinding(entries: RecentWorkspaceEntry[], binding: WorkspaceLocationBinding, fresh: FreshBinding) {
+  const conflict = entries.some(item => item.id === binding.id
+    ? item.rootPath !== binding.rootPath : path.relative(item.rootPath, binding.rootPath) === "");
+  if (conflict || nativeDirectoryInstance(binding.rootPath) !== fresh.instance) throw new Error("project_binding_stale");
+  const file = workspaceEntryStatSync(workspaceProjectFile(binding.rootPath));
+  if (!file.isFile() || file.nlink !== 1n || workspaceFileStamp(file) !== fresh.stamp) throw new Error("project_binding_stale");
 }
 
 export function computeBackfilledOrigins(entries: RecentWorkspaceEntry[], nativeRootPath: string): RecentWorkspaceEntry[] | null {

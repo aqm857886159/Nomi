@@ -9,9 +9,8 @@ import { isProjectExecutionContextCurrent, type ProjectExecutionContext } from '
 import { computeMediaMetaPatch } from '../../../nodes/nodeSizing'
 import { useGenerationCanvasStore } from '../../../store/generationCanvasStore'
 import { persistDirectorScreenshot } from '../bridge/persistOutputs'
-import { createOutputId } from '../model/directorIds'
-import { DIRECTOR_PROJECT_META_KEY, STAGING_AUTO_CAPTURE_META_KEY } from '../model/directorNodeMeta'
-import { normalizeDirectorProject } from '../model/directorProject'
+import { addDirectorOutput } from '../directorSessionRegistry'
+import { STAGING_AUTO_CAPTURE_META_KEY } from '../model/directorNodeMeta'
 import type { DirectorProject } from '../model/directorTypes'
 import { attachStagingReference, readStagingAutoCapture } from './createStagingReferenceNode'
 import { describeCapturedFramePositions } from './describeCharacterPositions'
@@ -23,13 +22,6 @@ function imageNodeSize(width: number, height: number): { width: number; height: 
   const nodeWidth = aspectRatio >= 1.75 ? 420 : aspectRatio <= 0.72 ? 260 : 340
   const previewHeight = Math.min(520, Math.max(120, Math.round(nodeWidth / Math.max(0.01, aspectRatio))))
   return { width: nodeWidth, height: previewHeight, previewHeight }
-}
-
-/** 截图写回工程产物清单（与全屏壳的截图同口径：只存资产句柄） */
-function projectWithScreenshot(project: DirectorProject, name: string, assetUrl: string): DirectorProject {
-  const cameraName = project.scenes[0]?.cameras[0]?.name ?? ''
-  const output = { id: createOutputId(), name, cameraName, assetUrl, createdAt: Date.now() }
-  return { ...project, outputs: { ...project.outputs, screenshots: [output, ...project.outputs.screenshots] } }
 }
 
 /** 站位图落盘与写回画布：必须吃出片时刻冻结的 capturedProject，禁止在异步落盘后再重读最新节点场景。 */
@@ -107,9 +99,7 @@ export async function persistStagingCaptureResult({
     const notice = attach.kind === 'not_connected'
       ? { nodeId: imageNode.id, identity: `staging-attach:${imageNode.id}`, reason: attach.reason, message: attach.message }
       : null
-    const latest = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === nodeId)
-    const latestProject = normalizeDirectorProject(latest?.meta?.[DIRECTOR_PROJECT_META_KEY] ?? capturedProject)
-    store.updateNode(nodeId, { meta: { ...(latest?.meta || node.meta || {}), [DIRECTOR_PROJECT_META_KEY]: projectWithScreenshot(latestProject, title, persisted.url) } })
+    addDirectorOutput(nodeId, { kind: 'image', value: { name: title, cameraName: capturedProject.scenes[0]?.cameras[0]?.name ?? '', assetUrl: persisted.url } })
     return notice
   } catch (error) {
     if (originProject && !isProjectExecutionContextCurrent(originProject)) return null

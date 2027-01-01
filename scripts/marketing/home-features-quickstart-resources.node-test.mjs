@@ -4,6 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { chromium } from 'playwright'
+import { imageDimensions } from './image-size.mjs'
 import { renderFeatures } from './features.mjs'
 import { FILMS, filmAssets } from './films.mjs'
 import { siteFilmById } from './site-films-manifest.mjs'
@@ -17,6 +18,8 @@ import { loadSiteData } from './library/data.mjs'
 import { siteOutputPlan } from './pages.mjs'
 import { localizedPath } from './routes.mjs'
 import { renderFaqPage } from './faq-page.mjs'
+import { listLaunches } from './library/launches.mjs'
+import { renderLaunchPage } from './library/launch-page.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const runtimeFacts = { ...shared, version: '0.24.1' }
@@ -47,6 +50,22 @@ test('setup shows a provider example and alternatives, with unpriced cases expla
     const faq = renderFaqPage(locale, runtimeFacts).replaceAll('<wbr>', '')
     for (const pattern of [unknown, missing, bill]) assert.match(faq, pattern, locale)
     assert.doesNotMatch(faq, /实时预估|estimated live in the canvas composer/, locale)
+  }
+})
+
+test('old launch page identifies APIMart pricing and setup as scoped examples', () => {
+  const launch = listLaunches().find(({ slug }) => slug === 'magi-2-5')
+  const data = loadSiteData()
+  for (const [locale, example, title, cta] of [
+    ['zh-CN', /以\s+APIMart\s+为例/, /APIMart\s+参考价/, /查看\s+APIMart\s+参考价/],
+    ['en', /APIMart.*example/i, /APIMart reference price/i, /View APIMart reference price/i],
+  ]) {
+    const html = renderLaunchPage(locale, runtimeFacts, data, launch)
+    assert.match(html, example, locale)
+    assert.match(html, title, locale)
+    assert.match(html, cta, locale)
+    assert.doesNotMatch(html, /去 APIMart 拿 Key|Get an APIMart key/, locale)
+    assert.match(html, /https:\/\/apimart\.ai\//, locale)
   }
 })
 
@@ -247,24 +266,12 @@ test('IndexNow: the payload only lists site URLs that changed', () => {
   assert.equal(indexNowPayload(sitemap, shared.siteUrl, '2026-01-01').urlList.length, 2)
 })
 
-/** WebP 文件头里的真实宽高（VP8X / VP8L / VP8 三种都认）。 */
-function webpSize(file) {
-  const bytes = fs.readFileSync(file)
-  const kind = bytes.toString('ascii', 12, 16)
-  if (kind === 'VP8X') return { width: bytes.readUIntLE(24, 3) + 1, height: bytes.readUIntLE(27, 3) + 1 }
-  if (kind === 'VP8L') {
-    const bits = bytes.readUInt32LE(21)
-    return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 }
-  }
-  return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff }
-}
-
 test('every registered picture is on disk at the written size, none is left over, and none is over 300 KB', () => {
   const inDir = (dir) => fs.readdirSync(path.join(repoRoot, 'marketing/assets', dir)).filter((name) => !name.startsWith('.')).sort()
   const home = homeImages()
   assert.deepEqual(home.map((image) => path.basename(image.src)).sort(), inDir('home'))
   assert.deepEqual([...stillFiles()].sort(), inDir('stills'))
-  for (const { src, width, height } of home) assert.deepEqual(webpSize(path.join(repoRoot, 'marketing', src)), { width, height }, src)
+  for (const { src, width, height } of home) assert.deepEqual(imageDimensions(path.join(repoRoot, 'marketing', src)), { width, height }, src)
   for (const dir of ['home', 'stills']) {
     for (const name of inDir(dir)) assert.ok(fs.statSync(path.join(repoRoot, 'marketing/assets', dir, name)).size <= 300 * 1024, `${dir}/${name}`)
   }
