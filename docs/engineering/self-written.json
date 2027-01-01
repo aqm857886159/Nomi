@@ -11289,6 +11289,26 @@
       ],
       "whyNotIntegrated": "领域约束：创作者的素材文件不能被盖，半个文件不能冒充素材。",
       "revisitWhen": "Node 提供不覆盖的改名时。"
+    },
+    {
+      "id": "text-entry-keys",
+      "capability": "键是不是打给输入框的、输入法在不在组字：工作区快捷键和文字框回车共用的判定",
+      "status": "justified",
+      "paths": [
+        "src/design/textEntry.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "原生 KeyboardEvent.isComposing：本判定就建立在它上面，另认 keyCode 229（组字事件的旧表示）",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/isComposing"
+        },
+        {
+          "name": "tinykeys defaultKeybindingsHandlerIgnore：只在它自己绑定的快捷键里生效，用 matches 看目标本身、不认可编辑区里的子元素，也不分滑杆勾选框",
+          "source": "https://raw.githubusercontent.com/jamiebuilds/tinykeys/main/src/tinykeys.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：画布、导演台、时间轴对「焦点在滑杆、勾选框上时快捷键要不要让开」答案不同，文字框的回车、React 的 onKeyDown、浮层和指针守卫都要问同一句，它们不经任何快捷键库绑定；约 30 行，不加依赖。",
+      "revisitWhen": "工作区快捷键整体换到一个按键绑定库、且它的忽略规则能表达上述两问时，删除本文件"
     }
   ]
 }

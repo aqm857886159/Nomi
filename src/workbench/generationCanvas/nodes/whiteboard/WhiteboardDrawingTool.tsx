@@ -17,7 +17,7 @@ import {
   type CanvasStroke,
   type LeaferCanvasHandle,
 } from './WhiteboardLeaferCanvas'
-import { isTextEntryTarget } from '../../../../design/textEntry'
+import { isImeComposing, isTextEntryTarget } from '../../../../design/textEntry'
 import type { WhiteboardInitialImage, WhiteboardInitialImageStatus, WhiteboardResultLibraryItem, WhiteboardState } from './whiteboardTypes'
 import {
   createImageAssetForCanvas,
@@ -48,7 +48,6 @@ import {
   type AssetPanelItem,
   type LibraryDragPayload,
 } from './whiteboardStateOps'
-import { isImeComposing } from '../../../../design/textEntry'
 
 export type WhiteboardDrawingToolHandle = {
   captureViewportFile: (filename?: string) => Promise<File>

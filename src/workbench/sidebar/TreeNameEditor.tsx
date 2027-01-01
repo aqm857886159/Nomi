@@ -4,8 +4,7 @@ import { cn } from '../../utils/cn'
 import { GROUP_VISUAL_CLASS } from '../generationCanvas/components/groupVisualContract'
 import { CUSTOM_CATEGORY_ICON_NAME, type ProjectCategory } from '../project/projectCategories'
 import { getCategoryIcon } from './categoryIcons'
-import { isImeComposing } from '../../design/textEntry'
-import { textEntryKey } from '../../design/textEntry'
+import { isImeComposing, textEntryKey } from '../../design/textEntry'
 
 type Props = {
   level: 'category' | 'group'
