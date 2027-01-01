@@ -251,6 +251,22 @@ describe('save handler envelopes retain only closed structural facts', () => {
     const result = await handler(() => { throw Object.assign(new Error('private'), { code, errno: -13, syscall: 'open' }) })({}, 'project', content)
     expect(result.reason).toMatchObject({ code, kind: code === 'EACCES' ? 'write-denied' : 'not-found' })
   })
+  it('logs an auto-retried failure once per project and reason, and again after a success', async () => {
+    let code: string | null = 'EACCES'
+    const save = handler(() => { if (code) throw Object.assign(new Error('private'), { code }); return { id: 'quiet', revision: 2 } })
+    const lines = () => mocks.log.mock.calls.filter(([, event]) => event === 'project-save-rejected').length
+    for (let i = 0; i < 3; i += 1) await save({}, 'quiet', content)
+    expect(lines()).toBe(1)
+    code = 'ENOSPC'
+    await save({}, 'quiet', content)
+    await save({}, 'quiet', content)
+    expect(lines()).toBe(2)
+    code = null
+    await save({}, 'quiet', content)
+    code = 'ENOSPC'
+    await save({}, 'quiet', content)
+    expect(lines()).toBe(3)
+  })
   it('awaits the save receipt before reporting success', async () => {
     let finish!: (value: unknown) => void
     const result = handler(() => new Promise(resolve => { finish = resolve }))({}, 'project', content)

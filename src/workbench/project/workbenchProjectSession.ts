@@ -94,6 +94,8 @@ type ActiveWorkbenchProjectSaveTarget = {
   rejectedDraft?: (reopened: WorkbenchProjectRecordV1) => WorkbenchProjectPayload | undefined
   /** 最后一次正文保存没成。成功一次就回到 undefined。 */
   unsaved?: () => UnsavedProject | undefined
+  /** 有一次写入超过 10 秒还没回来。 */
+  slow?: () => SlowSave | undefined
   /** 人点过「仍然离开」：这笔账照样留着、照样重试，但不再挡着他换项目；关软件和重载仍然要问。 */
   acknowledged?: boolean
   /** 已解绑、盘上一步没动过时，把没存上的那份交给重新打开的这一次。 */
@@ -106,6 +108,7 @@ type ActiveWorkbenchProjectSaveTarget = {
 }
 
 export type UnsavedProject = Readonly<{ projectId: string; name: string; error: unknown }>
+export type SlowSave = Readonly<{ projectId: string; name: string }>
 
 let activeWorkbenchProjectSaveTarget: ActiveWorkbenchProjectSaveTarget | null = null
 const projectSaveOwners = new Map<ActiveWorkbenchProjectSaveTarget, ActiveWorkbenchProjectSaveTarget['persist']>()
@@ -140,6 +143,7 @@ export function releaseRecoveredProjectWrites(reopened: WorkbenchProjectRecordV1
 
 // 「哪个项目没存上」只在这里算：答案来自各个保存队列自己，屏幕上的红字和离开前那一问都读它。
 let unsavedSnapshot: readonly UnsavedProject[] = []
+let slowSnapshot: readonly SlowSave[] = []
 const unsavedListeners = new Set<() => void>()
 
 function publishUnsavedProjects(): void {
@@ -156,6 +160,14 @@ function publishUnsavedProjects(): void {
 }
 
 export const unsavedProjects = (): readonly UnsavedProject[] => unsavedSnapshot
+export const slowSaves = (): readonly SlowSave[] => slowSnapshot
+
+function publishSlowSaves(): void {
+  const next = [...projectSaveOwners.keys()].flatMap((owner) => owner.slow?.() ?? [])
+  if (next.length === slowSnapshot.length && next.every((entry, index) => entry.projectId === slowSnapshot[index].projectId)) return
+  slowSnapshot = next
+  unsavedListeners.forEach((listener) => listener())
+}
 
 export function subscribeUnsavedProjects(listener: () => void): () => void {
   unsavedListeners.add(listener)
@@ -328,6 +340,8 @@ type QueuedWorkbenchProjectSave = {
 )
 
 const PROJECT_SAVE_DEBOUNCE_MS = 700
+/** 一次写入超过这么久还没回来，屏幕上要说「还在存」。 */
+const PROJECT_SAVE_SLOW_MS = 10_000
 
 function createProjectSaveQueue(input: {
   receipt: { savedRecord: WorkbenchProjectRecordV1 | null }
@@ -335,6 +349,7 @@ function createProjectSaveQueue(input: {
   onSaved: (record: WorkbenchProjectRecordV1) => void
   onSaveError?: (error: unknown) => void
   onOutcome: () => void
+  onSlow: (slow: boolean) => void
   isActive: () => boolean
 }) {
   let running = false
@@ -375,8 +390,13 @@ function createProjectSaveQueue(input: {
       while (pending) {
         const next = pending
         pending = null
+        let slow = false
+        const slowTimer = setTimeout(() => { slow = true; input.onSlow(true) }, PROJECT_SAVE_SLOW_MS)
         try {
-          const saved = await write(next)
+          const saved = await write(next).finally(() => {
+            clearTimeout(slowTimer)
+            if (slow) input.onSlow(false)
+          })
           if (saved === null) continue
           if (next.viewportsOnly) {
             // 视角落盘不代表编辑器已经吸收盘上的其他改动，也不能解除正文写入失败。
@@ -445,6 +465,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
   const { baseline } = options
   const receipt = baseline ?? { savedRecord: null }
   let owed = Boolean(baseline?.takenOver)
+  let slow = false
   const saveQueue = createProjectSaveQueue({
     receipt,
     saveProject: options.saveProject,
@@ -458,6 +479,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
       owed = saveQueue.hasFailed()
       publishUnsavedProjects()
     },
+    onSlow: (next) => { slow = next; publishSlowSaves() },
     isActive: () => !disposed && ownsRuntime(),
   })
   // 只更新仍属本项目、尚未发出的快照。切项目后的清理绝不从新项目取值。
@@ -560,6 +582,7 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
         || prior.revision === undefined || reopened.revision === undefined || reopened.revision <= prior.revision) return
       return saveQueue.rejectedDraft()
     },
+    slow: () => slow ? { projectId: options.projectId, name: receipt.savedRecord?.name ?? options.projectId } : undefined,
     unsaved() {
       const broken = saveQueue.failure()
       return broken && { projectId: options.projectId, name: receipt.savedRecord?.name ?? options.projectId, error: broken.error }

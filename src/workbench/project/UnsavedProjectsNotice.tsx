@@ -6,9 +6,9 @@ import { WorkbenchButton } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { logRendererError } from '../../desktop/rendererLog'
 import { announceSettled, settledSnapshot, subscribeSettled } from './projectCopyNotice'
-import { blockedExit, clearBlockedExit, subscribeBlockedExit } from './projectExit'
+import { blockedExit, clearBlockedExit, LaneDeleteUnfinished, subscribeBlockedExit } from './projectExit'
 import { projectOperationFailureText } from './projectOperationFailureText'
-import { releaseUnsavedProject, retryUnsavedProject, subscribeRecoveredProjects, subscribeUnsavedProjects, unsavedContent, unsavedProjects } from './workbenchProjectSession'
+import { releaseUnsavedProject, retryUnsavedProject, slowSaves, subscribeRecoveredProjects, subscribeUnsavedProjects, unsavedContent, unsavedProjects } from './workbenchProjectSession'
 
 /** 人在外面修好了（给了权限、腾了空间、关了占用的程序），不用他做什么，欠着的自己补上。 */
 const RETRY_MS = 10_000
@@ -22,6 +22,7 @@ const megabytes = (bytes: number) => Math.max(1, Math.ceil(bytes / 1_000_000))
 export function UnsavedProjectsNotice({ onOpen }: { onOpen: (projectId: string) => void }): React.JSX.Element | null {
   const { t } = useTranslation()
   const unsaved = React.useSyncExternalStore(subscribeUnsavedProjects, unsavedProjects, unsavedProjects)
+  const slow = React.useSyncExternalStore(subscribeUnsavedProjects, slowSaves, slowSaves)
   const exit = React.useSyncExternalStore(subscribeBlockedExit, blockedExit, blockedExit)
   const done = React.useSyncExternalStore(subscribeSettled, settledSnapshot, settledSnapshot)
   const [copying, setCopying] = React.useState<string | null>(null)
@@ -60,7 +61,9 @@ export function UnsavedProjectsNotice({ onOpen }: { onOpen: (projectId: string) 
     return () => clearInterval(timer)
   }, [unsaved])
 
-  const lines = unsaved.length ? unsaved : exit ? [{ projectId: exit.projectId, name: exit.name ?? '', error: exit.error }] : []
+  // 有欠账的行给出路（另存一份）；拦下来的不是存盘时另起一行说真原因。
+  const step = exit?.stepOnly ? exit : null
+  const lines = unsaved
   const doneLine = done ? (
     <div role="status" className="flex flex-wrap items-center gap-2 px-4 py-2 text-caption text-nomi-ink-60">
       <span>
@@ -73,11 +76,17 @@ export function UnsavedProjectsNotice({ onOpen }: { onOpen: (projectId: string) 
       {done.key !== 'studio.saveRecovered' ? <WorkbenchButton onClick={() => announceSettled(null)}>{t('studio.saveCopyDismiss')}</WorkbenchButton> : null}
     </div>
   ) : null
-  if (!lines.length) return doneLine
+  const slowLines = slow.map((entry) => (
+    <p key={entry.projectId} role="status" className="m-0 px-4 py-2 text-caption text-nomi-ink-60">
+      {t('studio.saveStillRunning', { name: entry.name || t('appBar.untitledProject') })}
+    </p>
+  ))
+  if (!lines.length && !step) return <>{doneLine}{slowLines}</>
   const stale = lines.some((line) => isStale(line.error))
   return (
     <>
     {doneLine}
+    {slowLines}
     <div role="alert" title={t('studio.saveDiagnosticsHint')} className="flex flex-col gap-1 px-4 py-2 text-caption text-nomi-danger">
       {lines.map((line) => (
         <div key={line.projectId} className="flex flex-wrap items-center gap-2">
@@ -85,15 +94,11 @@ export function UnsavedProjectsNotice({ onOpen }: { onOpen: (projectId: string) 
           {isStale(line.error) ? null : (
             <WorkbenchButton onClick={() => { void (exit ? exit.again() : retryUnsavedProject(line.projectId)) }}>{t('studio.saveAgain')}</WorkbenchButton>
           )}
-          {line.projectId ? (
-            <WorkbenchButton disabled={copying !== null} onClick={() => { void saveCopy(line.projectId) }}>{t('studio.saveCopy')}</WorkbenchButton>
-          ) : null}
-          {line.projectId ? (
-            <WorkbenchButton onClick={() => {
-              void getDesktopBridge()?.workspace?.revealProjectFolder?.({ projectId: line.projectId })
-                .catch((error: unknown) => logRendererError('project-reveal-folder-failed', error))
-            }}>{t('studio.quarantineRevealFolder')}</WorkbenchButton>
-          ) : null}
+          <WorkbenchButton disabled={copying !== null} onClick={() => { void saveCopy(line.projectId) }}>{t('studio.saveCopy')}</WorkbenchButton>
+          <WorkbenchButton onClick={() => {
+            void getDesktopBridge()?.workspace?.revealProjectFolder?.({ projectId: line.projectId })
+              .catch((error: unknown) => logRendererError('project-reveal-folder-failed', error))
+          }}>{t('studio.quarantineRevealFolder')}</WorkbenchButton>
           {copyFailure?.projectId === line.projectId ? (
             <span className="basis-full text-nomi-ink-60">
               {copyFailure.missingBytes ? t('studio.saveCopyShort', { size: megabytes(copyFailure.missingBytes) })
@@ -103,10 +108,16 @@ export function UnsavedProjectsNotice({ onOpen }: { onOpen: (projectId: string) 
           ) : null}
         </div>
       ))}
+      {step ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span>{t(step.error instanceof LaneDeleteUnfinished ? 'studio.exitLaneDeleteUnfinished' : 'studio.exitUnfinished')}</span>
+          <WorkbenchButton onClick={() => { void step.again() }}>{t('common.retry')}</WorkbenchButton>
+        </div>
+      ) : null}
       {exit ? (
         <div className="flex flex-wrap items-center gap-2">
           <WorkbenchButton onClick={() => { void exit.leaveAnyway() }}>{t('studio.saveLeaveAnyway')}</WorkbenchButton>
-          <span className="text-nomi-ink-60">{t(exit.losesDraft ? 'studio.saveLeaveLost' : stale ? 'studio.saveLeaveStale' : 'studio.saveLeaveKept')}</span>
+          {step ? null : <span className="text-nomi-ink-60">{t(exit.losesDraft ? 'studio.saveLeaveLost' : stale ? 'studio.saveLeaveStale' : 'studio.saveLeaveKept')}</span>}
         </div>
       ) : null}
     </div>

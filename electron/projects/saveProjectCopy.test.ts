@@ -66,4 +66,21 @@ describe("saveProjectCopy（另存一份）", () => {
     expect(fs.readFileSync(workspaceProjectFile(root))).toEqual(before);
     vi.restoreAllMocks();
   });
+
+  // 读不了的素材（被占用、没权限）不能把最后一条出路堵死。chmod 在 Windows 和 root 下拦不住读。
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("坏一个素材照样另存：用到的仍指原位置，没带上几个照实报", async () => {
+    const original = createProject({ name: "片子" });
+    const root = projectDirById(original.id)!;
+    fs.mkdirSync(path.join(root, "assets"), { recursive: true });
+    for (const name of ["good.png", "used-locked.png", "spare-locked.png"]) fs.writeFileSync(path.join(root, "assets", name), name);
+    for (const name of ["used-locked.png", "spare-locked.png"]) fs.chmodSync(path.join(root, "assets", name), 0o000);
+    const good = localAssetUrl(original.id, "assets/good.png"), locked = localAssetUrl(original.id, "assets/used-locked.png");
+
+    const copy = await saveProjectCopy(original.id, "片子 副本", { good, locked });
+
+    expect(copy.omitted).toBe(2);
+    expect(readProject(copy.id)).toMatchObject({ payload: { good: localAssetUrl(copy.id, "assets/good.png"), locked } });
+    expect(fs.readdirSync(path.join(projectDirById(copy.id)!, "assets")).filter((name) => name.endsWith(".png"))).toEqual(["good.png"]);
+  });
+
 });

@@ -30,19 +30,16 @@ import {
   findRecentWorkspace,
   findWorkspaceForEdit,
   findRegisteredWorkspaceRootAsync,
-  registeredProjectNames,
   removeWorkspaceReference,
 } from "../workspace/workspaceRegistry";
 import { hasTrashReceipt, pendingTrashReceipts, returnedNativeProjects } from "../workspace/workspaceTrashReceipt";
 import { assertUserOwnedLocation } from "../workspace/workspaceLocationPolicy";
 import type { RecentWorkspaceEntry } from "../workspace/workspaceTypes";
 import { resolveWorkspaceRelativePath, workspaceFileStamp, workspaceNomiDir, workspaceProjectFile } from "../workspace/workspacePaths";
-import { availableProjectName, projectNameAfterSave } from "../shared/projectNaming";
+import { projectNameAfterSave } from "../shared/projectNaming";
 import { copyAsNewProject, type ProjectCopyResult } from "./projectCopy";
 import { prepareWorkspaceConflict } from "../workspace/workspaceSync";
 import { hasWorkspaceReadTarget } from "../workspace/workspaceSyncBaseline";
-import { localAssetUrl, stableAssetId } from "../assets/assetPaths";
-import { readAssetSidecarMeta, writeAssetSidecarMeta } from "../assets/assetSidecar";
 import type { WorkspaceConflictNotice } from "../shared/workspaceSyncContracts";
 import { WorkspaceManifestLockBusyError } from "../workspace/workspaceManifestLock";
 import { logCanvasChange } from "./canvasChangeLog";

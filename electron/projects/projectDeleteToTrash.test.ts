@@ -356,9 +356,10 @@ describe("删项目目录只有进回收站这一种做法", () => {
     }
   });
   // 「另存一份」是唯一的例外：失败时收掉自己刚写、还没交给人的临时夹。
-  it("projectCopy.ts 里的永久删除只有一处，删的是临时夹里那份", () => {
+  it("projectCopy.ts 里的永久删除只有两处，删的都是临时夹里自己写的", () => {
     const source = fs.readFileSync(path.resolve(process.cwd(), "electron/projects/projectCopy.ts"), "utf8").replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(source.match(/\b(rmSync|rmdirSync|unlinkSync|rm|unlink)\s*\([^,)]*/g)).toEqual(["rm(written"]);
+    expect(source.match(/\b(rmSync|rmdirSync|unlinkSync|rm|unlink)\s*\([^,)]*/g)).toEqual(["rm(destination", "rm(written"]);
+    expect(source).toContain("const destination = resolveWorkspaceRelativePath(written, relative);");
     expect(source).toContain("const written = path.join(stagingRoot, path.basename(target.rootPath));");
   });
 });

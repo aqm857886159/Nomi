@@ -86,7 +86,8 @@ import { openCreatedProject, shareProjectCreation, type ProjectCreationOutcome }
 import { hydrateWorkbenchProjectWithRecovery } from './project/projectHydrationRecovery'
 import { UnsavedProjectsNotice } from './project/UnsavedProjectsNotice'
 import { leaveWhenSaved, passForDeletedProject, passToOpen, setAsideUnsaved, type ProjectExitPass } from './project/projectExit'
-import { unsavedProjects } from './project/workbenchProjectSession'
+import { subscribeRecoveredProjects, unsavedProjects } from './project/workbenchProjectSession'
+import { createRepeatFailureGate, projectSaveReason } from '../../electron/shared/contracts/projectSaveFailure'
 import { markProjectOpenMoment, markProjectOpenStart, measureProjectOpenStage } from './project/projectOpenTimeline'
 import { abandonPendingCanvasWrite } from './generationCanvas/events/canvasWriteBoundary'
 import { SurfacePortWireError } from '../../electron/shared/surfacePortBinding'
@@ -98,6 +99,9 @@ type AppView = 'library' | 'studio'
 // 项目创建规格：所有创建入口拼装项目的单一真相源（P1）。
 // 各入口各自决定 workspaceMode / 创建+刷新+hydrate 的编排时约定不统一——
 // 「落地视图不确定」「新建空白被当 legacy 迁移删默认节点」根子都在分头拼装。
+const firstAutosaveFailure = createRepeatFailureGate()
+subscribeRecoveredProjects(({ projectId }) => firstAutosaveFailure(projectId, null))
+
 type ProjectCreationSpec = {
   /** 落地视图：必填，每个入口显式声明，杜绝继承上一个项目残留 mode（审计 A11）。*/
   workspaceMode: WorkspaceMode
@@ -165,6 +169,8 @@ export default function NomiStudioApp(): JSX.Element {
   const hydratingProjectRef = React.useRef(false)
   const hydrationSequenceRef = React.useRef(0)
   const openingProjectIdRef = React.useRef<string | null>(null)
+  // 打开被拦下后的「再走一遍」要叫回 openProject，它排在 hydrateProject 后面。
+  const openProjectRef = React.useRef<(projectId: string, workspaceMode?: WorkspaceMode) => void>()
   const activeProjectIdRef = React.useRef<string | null>(null)
   const initialHydrationAttemptedRef = React.useRef(false)
   const projectPersistenceModuleRef = React.useRef<ProjectPersistenceModule | null>(null)
@@ -309,18 +315,20 @@ export default function NomiStudioApp(): JSX.Element {
   }, [])
 
   const hydrateProject = React.useCallback(
-    async (projectId: string, options: { replaceUrl?: boolean } = {}) => {
+    async (projectId: string, options: { replaceUrl?: boolean; workspaceMode?: WorkspaceMode } = {}) => {
       const leaving = currentProject.current
       const unbindLeaving = projectPersistenceUnbindRef.current
       const pass = await passToOpen({
-        leaving, nextProjectId: projectId, unbind: unbindLeaving, save: saveBeforeProjectExit, again: () => openProject(projectId),
+        leaving, nextProjectId: projectId, unbind: unbindLeaving, save: saveBeforeProjectExit, again: () => openProjectRef.current?.(projectId, options.workspaceMode),
         leaveAnyway: async () => {
           await setAsideUnsaved(unbindLeaving)
           if (projectPersistenceUnbindRef.current === unbindLeaving) projectPersistenceUnbindRef.current = null
-          openProject(projectId)
+          openProjectRef.current?.(projectId, options.workspaceMode)
         },
       })
       if (!pass) return false
+      // 拿到条子以后才切页：没存上被拦下时，人留在原来那一页。
+      if (options.workspaceMode) useWorkbenchStore.getState().setWorkspaceMode(options.workspaceMode)
       markProjectOpenStart()
       const hydrationSequence = ++hydrationSequenceRef.current
       hydratingProjectRef.current = true
@@ -402,18 +410,19 @@ export default function NomiStudioApp(): JSX.Element {
     [ensureProjectPersistenceService, navigate, projectSurface, refreshProjects, report, t],
   )
 
-  const openProject: (projectId: string) => void = React.useCallback(
-    (projectId: string) => {
+  const openProject = React.useCallback(
+    (projectId: string, workspaceMode: WorkspaceMode = 'generation') => {
       if (openingProjectIdRef.current === projectId) return
       // 常规打开默认落「生成」画布。显式设，避免继承上一个示例残留的 creation
       // （WorkbenchShell 挂载在 URL 无 step 时会沿用 store 当前模式）。
-      useWorkbenchStore.getState().setWorkspaceMode('generation')
-      void hydrateProject(projectId).catch((error: unknown) => {
+      void hydrateProject(projectId, { workspaceMode }).catch((error: unknown) => {
         if (!(error instanceof ProjectHydrationSupersededError)) logRendererError('project-hydrate-failed', error)
       })
     },
     [hydrateProject],
   )
+
+  openProjectRef.current = openProject
 
   useProjectNotificationTarget({ activeProjectId: activeProjectIdRef, isHydrating: hydratingProjectRef, hydrateProject })
 
@@ -469,8 +478,7 @@ export default function NomiStudioApp(): JSX.Element {
         refreshProjects()
         // 等创建落盘时用户可能已打开别的项目。保留新卡片，不抢回视图。
         if (sequence !== hydrationSequenceRef.current) return { projectId, opened: false }
-        useWorkbenchStore.getState().setWorkspaceMode(spec.workspaceMode)
-        const opened = await openCreatedProject(() => hydrateProject(projectId))
+        const opened = await openCreatedProject(() => hydrateProject(projectId, { workspaceMode: spec.workspaceMode }))
         return { projectId, opened }
       }),
     [hydrateProject, refreshProjects],
@@ -580,7 +588,7 @@ export default function NomiStudioApp(): JSX.Element {
     announceSavedCopy(saved, t, project => createAndOpenProject({ workspaceMode: useWorkbenchStore.getState().workspaceMode, project }))
   })
   const onAutosaveError = React.useEffectEvent((error: unknown) => {
-    logRendererError('project-save-failed', error, { trigger: 'autosave' })
+    if (firstAutosaveFailure(projectId ?? '', projectSaveReason(error) ?? String(error))) logRendererError('project-save-failed', error, { trigger: 'autosave' })
     // 没存上的红字由保存队列自己出（UnsavedProjectsNotice）；这里只补「订阅根本没接上」那一种。
     if (projectId && !unsavedProjects().some((entry) => entry.projectId === projectId)) report(projectId, projectOperationFailureText('save', error, t))
   })

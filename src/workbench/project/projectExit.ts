@@ -27,7 +27,16 @@ export type ProjectExit = Readonly<{
   losesDraft?: boolean
 }>
 
-type BlockedExit = Omit<ProjectExit, 'leaveAnyway'> & { error: unknown; leaveAnyway: () => unknown }
+/** 离开前删对话没删成：不是存盘的事，没有欠账，内容照常存了。 */
+export class LaneDeleteUnfinished extends Error {
+  constructor(cause: unknown) {
+    super('lane delete unfinished', { cause })
+    this.name = 'LaneDeleteUnfinished'
+  }
+}
+
+/** `stepOnly` = 拦下来的不是存盘欠账：没有「另存一份」可给，也没有改动留在软件里。 */
+type BlockedExit = Omit<ProjectExit, 'leaveAnyway'> & { error: unknown; stepOnly: boolean; leaveAnyway: () => unknown }
 
 let blocked: BlockedExit | null = null
 const listeners = new Set<() => void>()
@@ -41,7 +50,7 @@ export const subscribeBlockedExit = subscribe
 export const clearBlockedExit = (): void => setBlocked(null)
 
 // 欠账在后台补上了，那条「走不了」也就没了。
-subscribeUnsavedProjects(() => { if (blocked && unsavedProjects().length === 0) setBlocked(null) })
+subscribeUnsavedProjects(() => { if (blocked && !blocked.stepOnly && unsavedProjects().length === 0) setBlocked(null) })
 
 export async function leaveWhenSaved(exit: ProjectExit): Promise<ProjectExitPass | null> {
   try {
@@ -49,7 +58,8 @@ export async function leaveWhenSaved(exit: ProjectExit): Promise<ProjectExitPass
   } catch (error) {
     logRendererError('project-save-failed', error, { trigger: exit.trigger })
     // 「仍然离开」是人点的：条子只在这里发。
-    setBlocked({ ...exit, error, leaveAnyway: () => { setBlocked(null); return exit.leaveAnyway(PASS) } })
+    const stepOnly = error instanceof LaneDeleteUnfinished || unsavedProjects().length === 0
+    setBlocked({ ...exit, error, stepOnly, leaveAnyway: () => { setBlocked(null); return exit.leaveAnyway(PASS) } })
     return null
   }
   setBlocked(null)

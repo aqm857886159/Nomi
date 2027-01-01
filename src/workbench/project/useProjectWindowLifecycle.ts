@@ -8,7 +8,7 @@ import { logRendererError } from '../../desktop/rendererLog'
 import { flushLaneDeletes, pendingLaneDeletes } from '../ai/lane/pendingLaneDeletes'
 import { flushPermissionWrites, permissionPending } from '../ai/lane/pendingLanePermissions'
 import { laneClient } from '../ai/lane/laneClient'
-import { leaveWhenSaved, type ProjectExitPass } from './projectExit'
+import { LaneDeleteUnfinished, leaveWhenSaved, type ProjectExitPass } from './projectExit'
 import { ProjectHydrationSupersededError, type ProjectCanvasReadSurfaceCoordinator } from './projectCanvasReadSurface'
 
 /** Repeated library exits share the entire pending save/release operation. */
@@ -19,12 +19,15 @@ export function useProjectLeaveAction(leave: () => Promise<void>): () => Promise
 
 /** A second delete may arrive while persistence or a lock release is in flight. */
 export async function saveBeforeProjectExit(unbind?: (() => Promise<void>) | null) {
-  await flushLaneDeletes()
+  // 删对话没删成不许挡住存盘：先发出去，存完再报。
+  const laneDeletes = flushLaneDeletes().then(() => null, (error: unknown) => new LaneDeleteUnfinished(error))
   const [{ persistActiveWorkbenchProjectNow }, { settleTimelineVersions }] = await Promise.all([import('./workbenchProjectSession'), import('../timeline/versions/timelineVersionKeeper')])
   await settleTimelineVersions()
   await persistActiveWorkbenchProjectNow('close')
   await unbind?.()
-  await flushLaneDeletes()
+  const unfinished = await laneDeletes
+  if (unfinished) throw unfinished
+  await flushLaneDeletes().catch((error: unknown) => { throw new LaneDeleteUnfinished(error) })
   if (permissionPending()) await flushPermissionWrites()
 }
 

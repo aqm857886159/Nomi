@@ -19,7 +19,7 @@ import type { ProjectBinding } from "../shared/projectBinding";
 
 import { logError } from '../logging/logger'
 import { isProjectRenameNoop, projectRenameNotice, projectSaveRequestSchema, type ProjectRenameNotice, type ProjectSaveCommand } from '../shared/contracts/projectSave'
-import { projectSaveFailure, type ProjectSaveFailure } from '../shared/contracts/projectSaveFailure'
+import { createRepeatFailureGate, projectSaveFailure, type ProjectSaveFailure } from '../shared/contracts/projectSaveFailure'
 import type { IpcResult } from '../shared/contracts/ipcResult'
 import type { TimelineVersionFailure } from '../shared/contracts/timelineVersions'
 
@@ -161,6 +161,7 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
     assertTrustedSender(event);
     return recoverProject(String(projectId || ""));
   });
+  const firstOfReason = createRepeatFailureGate()
   ipcMain.handle("nomi:projects:save-async", async (event, ...args: unknown[]): Promise<IpcResult<unknown, ProjectSaveFailure>> => {
     let stage: ProjectSaveFailure['stage'] = 'authorize'
     try {
@@ -173,10 +174,11 @@ export function registerProjectsIpc(deps: ProjectsIpcDeps): void {
         const notice = projectRenameNotice(id, command, value)
         if (notice) notify(notice, event.sender)
       }
+      firstOfReason(id, null)
       return { ok: true, value }
     } catch (error) {
       const reason = projectSaveFailure(error, stage)
-      logError('workspace', 'project-save-rejected', undefined, { channel: 'nomi:projects:save-async', reason: reason.kind, code: reason.code, errno: reason.errno, syscall: reason.syscall, stage: reason.stage })
+      if (firstOfReason(String(args[0]), [reason.kind, reason.code, reason.syscall, reason.stage].join())) logError('workspace', 'project-save-rejected', undefined, { channel: 'nomi:projects:save-async', reason: reason.kind, code: reason.code, errno: reason.errno, syscall: reason.syscall, stage: reason.stage })
       return { ok: false, error: 'project-save-failed', reason }
     }
   });

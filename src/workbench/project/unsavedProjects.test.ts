@@ -71,4 +71,24 @@ describe('没存上的项目', () => {
     expect(diskPrompt()).toBe('saved before')
     expect(session.unsavedProjects()).toEqual([])
   })
+  it('写入卡住超过 10 秒说得出「还在存」，写完就收掉', async () => {
+    const { dispose, save, nodeId, original } = await openUnwritableProject()
+    const realSave = save.getMockImplementation()!
+    let finish!: () => void
+    const stuck = new Promise<void>((resolve) => { finish = resolve })
+    save.mockImplementation(async (...args) => { await stuck; return realSave(...args) })
+    vi.useFakeTimers()
+    canvas().updateNodePrompt(nodeId, 'slow disk')
+    const saving = session.persistActiveWorkbenchProjectNow()
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(session.slowSaves()).toEqual([])
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(session.slowSaves()).toMatchObject([{ projectId: original.id }])
+    finish()
+    await vi.advanceTimersByTimeAsync(0)
+    vi.useRealTimers()
+    await saving
+    expect(session.slowSaves()).toEqual([])
+    await dispose()
+  })
 })
