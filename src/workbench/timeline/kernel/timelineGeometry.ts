@@ -70,6 +70,11 @@ export function clipVisibleFrames(clip: Pick<TimelineClip, 'startFrame' | 'endFr
   return Math.max(0, clampInteger(clip.endFrame, 0) - clampInteger(clip.startFrame, 0))
 }
 
+/** 末尾有几帧停在最后一格：视频放到素材文件尽头就没有新画面了。成片一直这么做，预览、轨道、裁剪都照它。 */
+export function clipHoldFrames(clip: Pick<TimelineClip, 'type' | 'startFrame' | 'endFrame' | 'frameCount' | 'offsetStartFrame'>): number {
+  return clip.type === 'video' ? Math.max(0, clipVisibleFrames(clip) - Math.max(1, clip.frameCount - clip.offsetStartFrame)) : 0
+}
+
 export function clientXToFrame(clientX: number, trackLeft: number, scale: number): number {
   return pixelToFrame(clientX - trackLeft, scale)
 }

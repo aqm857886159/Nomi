@@ -109,3 +109,10 @@ test('ci:site：页面没生成出来就当场停，只报那一步；别的红�
   const lastBuild = SITE_STEPS.findLastIndex(({ generates }) => generates)
   assert.ok(lastBuild >= 0 && lastBuild < labels.findIndex((label) => label.startsWith('check-site-')), '生成页面要排在每一项页面检查之前')
 })
+
+test('整包下载链接只认清单 downloads 里登记过的名字', () => {
+  const pages = new Map([['marketing/a.html', '<a href="/clips/registered.zip">下</a><a href="/clips/other.zip">下</a>']])
+  const problems = findLinkProblems({ pages, fileExists: () => false, zipPaths: new Set(['/clips/registered.zip']) })
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /other\.zip/)
+})

@@ -1,14 +1,15 @@
 import React, { type JSX } from 'react'
-import { IconAlertTriangle, IconVolumeOff } from '@tabler/icons-react'
+import { IconAlertTriangle, IconScissors, IconVolumeOff } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
+import { WorkbenchButton } from '../../design/actions'
 import { NomiImage } from '../../design/media'
 import { ICON_TIERS } from '../../design/iconTiers'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { useFilmstrip } from '../../media/useFilmstrip'
 import { AudioPeakWaveform } from '../generationCanvas/nodes/render/AudioPeakWaveform'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
-import { clipVisibleFrames } from './kernel/timelineGeometry'
-import { CLIP_HANDLES_MIN_WIDTH, timelineClipFace } from './timelineClipFace'
+import { clipHoldFrames, clipVisibleFrames } from './kernel/timelineGeometry'
+import { CLIP_HANDLES_MIN_WIDTH, textWidth, timelineClipFace } from './timelineClipFace'
 import { filmstripCell, resolveTimelineClipPreviewMedia } from './timelineClipPreview'
 import type { TimelineClip } from './timelineTypes'
 import type { ClipSound } from './useClipSound'
@@ -38,10 +39,48 @@ export function ClipHint({ hint, children }: { hint: string; children: JSX.Eleme
   )
 }
 
+/** 占满剪点是默认行为。只有点动作才收掉停格，说明本身仍可以拖片段。
+ * 片上放得下什么摆什么：都放得下就都在；窄了先收按钮、留「停格几秒」；再窄什么都不画。收起的按钮停到片段上才出来。
+ * `head`：只有一行的片段（叠层）名字和这句话同一行，要让开名字。 */
+export function TimelineHoldNotice({ left, width, top, height, head, message, action, onShorten }: {
+  left: number; width: number; top: number; height: number; head?: TimelineClipName
+  message: string; action: string; onShorten: () => void
+}): JSX.Element {
+  const hiddenLeft = useHiddenLeft(left, width)
+  const hiddenRight = useHiddenRight(left, width)
+  const span = width - hiddenLeft - hiddenRight
+  // 小图加镜号（或标题开头）连两边的空。
+  const lead = head ? THUMB_WIDTH + 18 + Math.min(textWidth(head.shot || head.title), 60) : 0
+  const room = span - Math.max(32, lead + 6)
+  const both = textWidth(message) + textWidth(action) + 38 <= room
+  const words = both || textWidth(message) + 16 <= room
+  // 居中会压到名字时，改在名字右边居中；压不到就还在正中间。
+  const clear = words && (span - textWidth(message) - (both ? textWidth(action) + 38 : 16)) / 2 < lead ? lead : 0
+  return (
+    <div className="pointer-events-none absolute flex items-center justify-center" style={{ top, height, left: hiddenLeft + clear, right: hiddenRight }}>
+      <div className={cn('flex items-center gap-2 whitespace-nowrap rounded-nomi-sm text-micro font-medium tabular-nums text-nomi-media-ink', words && 'bg-nomi-overlay-chip-strong p-0.5 pl-2', words && !both && 'py-1 pr-2 group-hover/tlclip:p-0.5')}>
+        {words ? <span className={cn(!both && 'group-hover/tlclip:hidden')}>{message}</span> : null}
+        <WorkbenchButton
+          size="xs" iconTier="corner" data-shorten-hold aria-label={action} aria-description={message}
+          className={cn('h-5 px-1.5 font-semibold', both ? 'pointer-events-auto'
+            : 'pointer-events-none absolute opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/tlclip:pointer-events-auto group-hover/tlclip:static group-hover/tlclip:opacity-100')}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => { event.stopPropagation(); onShorten() }}
+        >
+          {textWidth(action) + 16 <= room ? action : <IconScissors aria-hidden="true" />}
+        </WorkbenchButton>
+      </div>
+    </div>
+  )
+}
+
 export function TimelineClipWave({ clip, left, width, height, sound }: LayerProps & { sound: ClipSound }): JSX.Element {
   const slice = useVisibleSlice(left, width)
   const muted = clip.audio?.muted === true
-  const at = (px: number) => (clip.offsetStartFrame + (px / width) * clipVisibleFrames(clip)) / Math.max(1, clip.frameCount)
+  const holdFrames = clipHoldFrames(clip)
+  const frames = clipVisibleFrames(clip)
+  const to = holdFrames ? Math.min(slice.to, width * (frames - holdFrames) / frames) : slice.to
+  const at = (px: number) => (clip.offsetStartFrame + (px / width) * frames) / Math.max(1, clip.frameCount)
   return (
     <div
       className={cn('absolute inset-x-0 bottom-0', muted ? 'text-nomi-ink-30' : clip.type === 'audio' ? 'text-workbench-audio-wave' : 'text-workbench-video-wave')}
@@ -50,9 +89,9 @@ export function TimelineClipWave({ clip, left, width, height, sound }: LayerProp
       data-wave={sound.wave}
       data-muted={muted}
     >
-      {sound.wave === 'drawn' && slice.to > slice.from ? (
+      {sound.wave === 'drawn' && to > slice.from ? (
         <div className="absolute inset-y-0" style={{ left: slice.from }}>
-          <AudioPeakWaveform variant="strip" peaks={sound.peaks} from={at(slice.from)} to={at(slice.to)} width={slice.to - slice.from} height={height} />
+          <AudioPeakWaveform variant="strip" peaks={sound.peaks} from={at(slice.from)} to={at(to)} width={to - slice.from} height={height} />
         </div>
       ) : null}
     </div>
@@ -71,9 +110,10 @@ export function TimelineClipPicture({ clip, left, width, height, top }: LayerPro
     // 只放得下一小条时露出画面中间，不露左边缘。
     const shift = width < tile / 2 ? (width - tile) / 2 : 0
     const framesPerPixel = clipVisibleFrames(clip) / width
+    const lastMoving = clipVisibleFrames(clip) - clipHoldFrames(clip) - 1
     picture = Array.from({ length: Math.max(0, Math.ceil(slice.to / tile) - Math.floor(slice.from / tile)) }, (_, offset) => {
       const index = Math.floor(slice.from / tile) + offset
-      const sourceFrame = clip.offsetStartFrame + Math.min(width, (index + 0.5) * tile) * framesPerPixel
+      const sourceFrame = clip.offsetStartFrame + Math.min(lastMoving, (index + 0.5) * tile * framesPerPixel)
       return <span key={index} className="absolute inset-y-0 bg-no-repeat" style={{ left: shift + index * tile, width: tile + 0.5, ...filmstripCell(filmstrip, clip, sourceFrame) }} />
     })
   } else if (still.kind === 'image') {
@@ -93,7 +133,7 @@ export function TimelineClipDissolve({ from, left, width, top, height }: { left:
   const filmstrip = useFilmstrip(url)
   const still = from ? resolveTimelineClipPreviewMedia(from) : null
   const last = from && filmstrip?.status === 'ready'
-    ? { width: height * filmstrip.tileAspect, ...filmstripCell(filmstrip, from, from.offsetStartFrame + clipVisibleFrames(from) - 1) }
+    ? { width: height * filmstrip.tileAspect, ...filmstripCell(filmstrip, from, from.offsetStartFrame + clipVisibleFrames(from) - clipHoldFrames(from) - 1) }
     : still?.kind === 'image' ? { width, backgroundImage: `url(${JSON.stringify(still.src)})`, backgroundSize: 'auto 100%' } : undefined
   return (
     <div className="pointer-events-none absolute left-0 overflow-hidden" style={{ top, width, height }} data-timeline-dissolve aria-hidden="true">

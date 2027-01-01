@@ -4,7 +4,7 @@
 //   build [id ...]                                    下载 → 截取 → 转码 → 认画面上的字，写回清单（缺 sha256 的，或指定 id）；认出别的模型名就报错
 //   read-screen [id ...]                              只认画面上的字（本机没有成片就从官网取，核对指纹）。一条短片必须从头到尾是同一个模型
 //   upload [id ...]                                   传到 R2（内容一样就跳过）
-//   upload-films <本机目录> [id ...] [--dry-run]      按 marketing/content/site-films.json 上传官网影片到 R2（内容一样就跳过、传完核校验和；写了 id 就只传那几条）
+//   upload-films <本机目录> [id ...] [--dry-run]      按 marketing/content/site-films.json 上传官网影片和整包到 R2（内容一样就跳过、传完核校验和；写了 id 就只传那几条）
 //   takedown <id> [原因]                              下架：删 R2 对象 + 删所有清单里的条目，并记进 _takedowns.json（之后不许再登记）
 // 中间文件放 $NOMI_CLIPS_WORKDIR（仓库之外）。怎么用、下架流程见 docs/engineering/site-clips.md。
 import { execFileSync } from 'node:child_process'
@@ -13,7 +13,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validateClipScreen } from '../marketing/library/clip-screen.mjs'
 import { CLIPS_DIR, validateCuration, clipKey, clipPosterKey, clipPreviewKey } from '../marketing/library/clips.mjs'
-import { readSiteFilmsManifest, siteFilmKey, validateSiteFilmEntry } from '../marketing/site-films-manifest.mjs'
+import { readSiteFilmsManifest, siteDownloadKey, siteFilmKey, validateSiteDownloadEntry, validateSiteFilmEntry } from '../marketing/site-films-manifest.mjs'
 import { readClipScreen } from './clips-screen.mjs'
 import { cutClip, sha256File } from './clips-media.mjs'
 import { deleteObject, uploadObject } from './clips-r2.mjs'
@@ -125,7 +125,11 @@ function uploadFilms(args) {
   const dryRun = args.includes('--dry-run')
   const [dir, ...ids] = args.filter((arg) => !arg.startsWith('--'))
   if (!dir) throw new Error('用法：pnpm run site:clips -- upload-films <本机视频目录> [id ...] [--dry-run]')
-  const all = readSiteFilmsManifest().items ?? []
+  const manifest = readSiteFilmsManifest()
+  const all = [
+    ...(manifest.items ?? []).map((item) => ({ ...item, ext: 'mp4', contentType: 'video/mp4', key: siteFilmKey(item.id), validate: validateSiteFilmEntry })),
+    ...(manifest.downloads ?? []).map((item) => ({ ...item, ext: 'zip', contentType: 'application/zip', key: siteDownloadKey(item.id), validate: validateSiteDownloadEntry })),
+  ]
   const unknown = ids.filter((id) => !all.some((item) => item.id === id))
   if (unknown.length) throw new Error(`清单里没有：${unknown.join('、')}`)
   const items = ids.length ? all.filter((item) => ids.includes(item.id)) : all
@@ -133,20 +137,20 @@ function uploadFilms(args) {
   let uploaded = 0
   let skipped = 0
   for (const [index, item] of items.entries()) {
-    const errors = validateSiteFilmEntry(item, item?.id ?? `#${index}`)
+    const errors = item.validate(item, item.id ?? `#${index}`)
     if (errors.length) throw new Error(`清单格式有误：\n${errors.join('\n')}`)
-    const file = path.join(dir, `${item.id}.mp4`)
+    const file = path.join(dir, `${item.id}.${item.ext}`)
     if (!existsSync(file)) throw new Error(`缺少本地文件：${file}`)
     const size = statSync(file).size
-    if (size !== item.bytes) throw new Error(`${item.id}.mp4 体积不符：本地 ${size}，清单 ${item.bytes}`)
+    if (size !== item.bytes) throw new Error(`${item.id}.${item.ext} 体积不符：本地 ${size}，清单 ${item.bytes}`)
     const actualSha = sha256File(file)
-    if (actualSha !== item.sha256) throw new Error(`${item.id}.mp4 sha256 不符：本地 ${actualSha}，清单 ${item.sha256}`)
-    const key = siteFilmKey(item.id)
+    if (actualSha !== item.sha256) throw new Error(`${item.id}.${item.ext} sha256 不符：本地 ${actualSha}，清单 ${item.sha256}`)
+    const { key, contentType } = item
     if (dryRun) {
       console.log(`[${index + 1}/${items.length}] ${key}: verified local sha256 (${(size / 1e6).toFixed(2)} MB)`)
       continue
     }
-    const status = uploadObject({ key, file, contentType: 'video/mp4', sha256: item.sha256 })
+    const status = uploadObject({ key, file, contentType, sha256: item.sha256 })
     if (status === 'uploaded') uploaded += 1
     else skipped += 1
     console.log(`[${index + 1}/${items.length}] ${key}: ${status}`)

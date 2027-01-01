@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validateClipScreen } from './marketing/library/clip-screen.mjs'
 import { validateClipEntry } from './marketing/library/clips.mjs'
-import { readSiteFilmsManifest, validateSiteFilmEntry } from './marketing/site-films-manifest.mjs'
+import { readSiteFilmsManifest, validateSiteDownloadEntry, validateSiteFilmEntry } from './marketing/site-films-manifest.mjs'
 import { catalogEligibleModels } from './marketing/library/data.mjs'
 import {
   ALLOWED_REPO_MEDIA_LICENSES,
@@ -260,6 +260,11 @@ export function validateSiteFilmsManifest(root) {
   for (const [idx, item] of items.entries()) {
     errors.push(...validateSiteFilmEntry(item, `site-films.json#${idx}`))
     if (seen.has(item?.id)) errors.push(`site-films.json#${idx}: id 重复：${item?.id}`)
+    seen.add(item?.id)
+  }
+  for (const [idx, item] of (manifest.downloads ?? []).entries()) {
+    errors.push(...validateSiteDownloadEntry(item, `site-films.json downloads#${idx}`))
+    if (seen.has(item?.id)) errors.push(`site-films.json downloads#${idx}: id 重复：${item?.id}`)
     seen.add(item?.id)
   }
   return { errors, filmCount: items.length }

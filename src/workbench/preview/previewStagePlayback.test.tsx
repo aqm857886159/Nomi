@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { host, instrumentMediaElement, makeTimeline, makeVideoClip, mountPlaying, tick, mountStage, unmountStage } from './testSupport/previewPlayback.test.utils'
+import { host, instrumentMediaElement, makeAudioClip, makeTimeline, makeVideoClip, mountPlaying, tick, mountStage, unmountStage } from './testSupport/previewPlayback.test.utils'
 import * as diagnostics from '../../media/videoPlaybackDiagnostics'
 import * as transitions from '../timeline/timelineTransition'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -11,6 +11,38 @@ import * as mediaSync from './previewMediaSync'
 import { createMediaPlayheadSyncTracker, syncMediaElementPlayhead } from './previewMediaSync'
 
 describe('PreviewVideoStage and backdrop playback', () => {
+  it('holds a short take on its final frame, leaves BGM running and hands off at the original cut', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(1000)
+    const shot = makeVideoClip({ endFrame: 60, frameCount: 30 })
+    const next = makeVideoClip({ id: 'next', startFrame: 60, endFrame: 90, url: 'next.mp4' })
+    mountPlaying(makeTimeline({ video: [shot, next], audio: [makeAudioClip()] }))
+    const [current, incoming] = host.querySelectorAll('video')
+    const spy = instrumentMediaElement(current, { currentTime: 1, paused: false })
+    instrumentMediaElement(incoming)
+    const music = host.querySelector('audio')!
+    instrumentMediaElement(music, { currentTime: 1, paused: false })
+    const [callback] = vi.mocked(window.requestAnimationFrame).mock.calls.at(-1)!
+    act(() => callback(1034))
+    expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(30)
+    expect(current.paused).toBe(true)
+    // Chromium 以整微秒定位，停格必须落在第 29 帧内，不能落回前一格。
+    expect(Math.floor(Math.trunc(current.currentTime * 1e6) * 30 / 1e6)).toBe(29)
+    act(() => callback(1534))
+    expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(45)
+    expect(music.paused).toBe(false)
+    expect(spy.currentTimeWrites).toEqual([current.currentTime])
+    act(() => useWorkbenchStore.getState().setTimelinePlayhead(20))
+    expect(current.paused).toBe(false)
+    act(() => useWorkbenchStore.getState().setTimelinePlayhead(59))
+    expect(current.paused).toBe(true)
+    // Chromium 以整微秒定位，停格必须落在第 29 帧内，不能落回前一格。
+    expect(Math.floor(Math.trunc(current.currentTime * 1e6) * 30 / 1e6)).toBe(29)
+    act(() => callback(1568))
+    expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(60)
+    expect(host.querySelector('.workbench-preview-player__video')).toBe(incoming)
+    expect(incoming.paused).toBe(false)
+  })
+
   it('uses each portrait clip’s fit on the outgoing freeze and incoming player', () => {
     const sourceAspectRatio = 480 / 832
     const from = makeVideoClip({ id: 'from', sourceAspectRatio, endFrame: 30 })

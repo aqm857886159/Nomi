@@ -63,7 +63,7 @@ const NBL: Official = {
 const VIDEO_RATIOS_AUTO = [...RATIOS_7, "auto"];
 // wan3.0-video/generation.md specifies the same parameters for the base and Prime channels.
 const WAN_30: Official = {
-  size: ["adaptive", "16:9", "4:3", "1:1", "3:4", "9:16"],
+  size: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"],
   resolution: ["480p", "720p", "1080p"],
   duration: { min: 2, max: 30 },
 };

@@ -14,8 +14,8 @@ import { sealAndApproveProductionGeneration } from "./productionGenerationAuthor
 import { createProductionRunRepository } from "./productionRunRepository";
 import type { ProductionGenerationShot, ProductionRun } from "./productionRunTypes";
 import { landedAdmission } from "./landFirstTestUtils";
-import { currentShotAttempt, shotCountsTowardBatch } from "../shared/productionShotJobs";
-import { deriveProductionShotState } from "../shared/productionShotPhase";
+import { currentShotAttempt } from "../shared/productionShotJobs";
+import { deriveProductionShotState, shotCountsTowardBatch } from "../shared/productionShotPhase";
 import { decideShotClaim } from "../shared/decideShotClaim";
 
 // P4 S1: multi-shot generationPlan schema + shot addressing.

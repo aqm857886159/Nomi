@@ -270,7 +270,7 @@ function renderQuickstartMain(content, shared, version) {
     <div>
       <p class="eyebrow">${escapeText(step.label)}</p>
       <h2>${escapeText(step.title)}</h2>
-      <p class="body">${escapeText(step.description)}</p>
+      ${renderTurns(step.description)}
     </div>
     ${aside}
   </div>

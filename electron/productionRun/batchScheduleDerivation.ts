@@ -7,9 +7,9 @@ import type {
   ProductionRun,
 } from "./productionRunTypes";
 import { productionGenerationJobId } from "./productionGenerationAuthorization";
-import { jobAwaitsHuman, productionJobPhase } from "../shared/productionShotPhase";
+import { isProductionJobDone, jobAwaitsHuman, productionJobPhase, shotCountsTowardBatch } from "../shared/productionShotPhase";
 import { decideShotClaim } from "../shared/decideShotClaim";
-import { effectiveAnchorJobForContract, isUnsubmittedJobStatus, jobsForShot, shotCountsTowardBatch, shotIncluded } from "../shared/productionShotJobs";
+import { effectiveAnchorJobForContract, isUnsubmittedJobStatus, jobsForShot, shotIncluded } from "../shared/productionShotJobs";
 import { isStoppedRunStatus } from "../shared/productionRunStop";
 
 /**
@@ -121,9 +121,6 @@ export type BatchDerivationResult = {
   failedUnits: string[];
 };
 
-/** Job statuses that mean "this unit finished successfully" — never re-dispatch. */
-const TERMINAL_DONE = new Set<ProductionJob["status"]>(["ready", "adopted"]);
-
 /**
  * Post-submission, still-pollable statuses. Deliberately narrow: `needs_attention`/`submission_unknown`/
  * `reconciling`/`cancel_requested` have their own recovery flows (resume/reconcile/cancel), and
@@ -146,7 +143,7 @@ function jobForShot(run: ProductionRun, shot: ProductionGenerationShot): Product
 
 function shotFinished(run: ProductionRun, shot: ProductionGenerationShot): boolean {
   const job = jobForShot(run, shot);
-  return Boolean(job && TERMINAL_DONE.has(job.status));
+  return Boolean(job && isProductionJobDone(job.status));
 }
 
 /** 这一镜的当前尝试确定没成：不会自己再出片，得有人重做或取消。 */
@@ -161,7 +158,7 @@ function shotInFlight(run: ProductionRun, shot: ProductionGenerationShot): boole
   // authorized/intent-persisted is dispatchable. Neither is provider work in flight.
   return Boolean(job
     && !jobAwaitsHuman(job.status)
-    && !TERMINAL_DONE.has(job.status)
+    && !isProductionJobDone(job.status)
     && !DISPATCHABLE.has(job.status));
 }
 
@@ -226,7 +223,7 @@ function deriveCheckpoint(input: BatchDerivationInput, anchors: ProductionGenera
       (job?.status === "detached" && job.errorCode === "canvas_detached")
       || (anchor.canvasDetached === true && (!job || isUnsubmittedJobStatus(job.status)));
     if (isDetachedAnchor) detachedAnchorIds.push(anchor.shotId);
-    if (job && TERMINAL_DONE.has(job.status)) readyAnchorJobIds.push(job.jobId);
+    if (job && isProductionJobDone(job.status)) readyAnchorJobIds.push(job.jobId);
   }
   if (readyAnchorJobIds.length !== anchors.length) {
     return { status: "pending_anchors", readyAnchorJobIds, detachedAnchorIds };

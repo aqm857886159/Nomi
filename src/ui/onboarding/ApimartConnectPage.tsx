@@ -339,11 +339,27 @@ export function ApimartConnectPage({
             {error}
           </p>
         ) : null}
-        <p data-apimart-return-line className="m-0 break-words text-body-sm leading-5 text-nomi-ink-60">
-          {shotAwaiting
-            ? t('onboardingProviders.apimartConnect.returnToSentence')
-            : t('modelSetup.apimartVerification.returnLine', { origin: originLabel })}
-        </p>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <p data-apimart-return-line className="m-0 break-words text-body-sm leading-5 text-nomi-ink-60">
+            {shotAwaiting
+              ? t('onboardingProviders.apimartConnect.returnToSentence')
+              : t('modelSetup.apimartVerification.returnLine', { origin: originLabel })}
+          </p>
+          {!lockingInput && (
+            <WorkbenchButton
+              size="sm"
+              variant="text"
+              className="text-body-sm font-normal leading-5 text-nomi-accent hover:underline"
+              data-apimart-other-provider
+              onClick={() => {
+                onBack()
+                openModelSettingsHome()
+              }}
+            >
+              {t('onboardingProviders.apimartConnect.otherProvider')}
+            </WorkbenchButton>
+          )}
+        </div>
       </div>
     </div>
   )

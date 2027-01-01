@@ -4,7 +4,7 @@
 //   · 点哪儿都只是把一句话填进输入框，最该换的那个词已经选上，打字就换掉——**不替他发送**。
 //   · 纸人不在这儿画，它站在输入框上（AgentPanelV4Panel 的 panelGreeting），一屏只有一个。
 //   · 画布还空着时主区正在教第一步，这边不抢着说第二遍，只留纸人。
-//   · 没连模型：画面照旧，「改成你的」换成「连接 APIMart」。
+//   · 没连模型：画面照旧，「改成你的」换成「连接模型」。
 // 首次「帮 Nomi 变好」询问卡（V4ConsentCard）答完就不再出现，放在最下面。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'

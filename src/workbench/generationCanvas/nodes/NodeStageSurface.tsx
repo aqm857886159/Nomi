@@ -437,11 +437,7 @@ function NodeStageSurfaceBody({
           <NodeLayerSplitStatus node={node} />
         </div>
       ) : null}
-      {node.result?.lastFrame?.url === null ? (
-        <div className="mt-2 flex items-center justify-center">
-          <NodeLastFrameStatus node={node} />
-        </div>
-      ) : null}
+      <NodeLastFrameStatus result={node.result} />
     </div>
   )
 

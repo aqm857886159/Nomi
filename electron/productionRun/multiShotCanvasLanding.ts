@@ -24,7 +24,7 @@ import type { PlanCandidate } from "../capabilityCore/executionContract";
 import type { LandedWrite } from "../shared/agentCapabilities/seenWrite";
 import type { MaterializeShotCandidateWire } from "../shared/canvas/materializeShotCandidate";
 import { logInfo, logWarn } from "../logging/logger";
-import { deriveProductionShotState, productionJobResults, productionRunRecordId } from "../shared/productionShotPhase";
+import { deriveProductionShotState, isProductionJobDone, productionJobResults, productionRunRecordId } from "../shared/productionShotPhase";
 
 /**
  * 这一镜此刻在节点上该是什么运行状态——**写进节点自己的运行记录**，与普通生成同一份状态、同一套画法
@@ -202,7 +202,7 @@ function latestReadyJobForShot(
 ): ProductionJob | undefined {
   let latest: ProductionJob | undefined;
   for (const job of run.jobs) {
-    if (job.status !== "ready" && job.status !== "adopted") continue;
+    if (!isProductionJobDone(job.status)) continue;
     if (!jobBelongsToShot(job, shot.shotId, multiShot)) continue;
     if (!jobMatchesShotKind(run, job, shot, kind, resolveNodeKind)) continue;
     if (!latest || isNewerJob(job, latest)) latest = job;
