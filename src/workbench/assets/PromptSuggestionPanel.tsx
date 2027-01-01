@@ -255,7 +255,9 @@ function FloatingList({ editor, listRef, match, mentionSearch, mentionUpload, on
   const { setPositionReference } = refs
   React.useLayoutEffect(() => { setPositionReference(reference) }, [reference, setPositionReference])
   const { getFloatingProps } = useFloatingOutsideDismiss({
-    open: true, reference: editor.view.dom, floating: refs.floating, onDismiss: () => dismissSuggestion(editor),
+    open: true, reference: editor.view.dom,
+    // 开列表的钮自己管开合：按下它不算「点在外面」，不然先收掉又被点开。
+    isInside: target => target instanceof Element && Boolean(target.closest('[data-v4-control="skill"]')), floating: refs.floating, onDismiss: () => dismissSuggestion(editor),
   })
   const canvas = slashMenu?.host === 'canvas' ? slashMenu : null
   const rows = char === '/' ? canvas?.rows(query) ?? [] :

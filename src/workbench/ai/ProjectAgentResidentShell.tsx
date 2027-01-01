@@ -238,19 +238,15 @@ export default function ProjectAgentResidentShell({ surface, projectName }: { su
   const conversationId = `${openProjectId}:${data.activeThreadId}`
   const mentions = useAgentReferenceMentions({ projectId: openProjectId, conversationKey: conversationId, attachments, api:attachmentApi, draft, setDraft, onError:setReferenceError })
   // 草稿一个项目一份，换对话照旧跟着，输入框也不换；换了对话只清撤销记录，退不出别的对话已经发出去的话。
-  // 输入框的 owner：store 里此刻的草稿（不是渲染时的 draft），编辑经 mentions.onChange 写回（它顺带删掉被删 @ 的附件），并同步「/」弹层状态。
+  // 输入框的 owner：store 里此刻的草稿（不是渲染时的 draft），编辑经 mentions.onChange 写回（它顺带删掉被删 @ 的附件）。
   const mentionsOnChange = mentions.onChange
-  const handleSlashDraftWrite = slashMenu.handleDraftWrite
   const draftOwner = React.useMemo<NomiEditorOwner<string>>(() => ({
     id: openProjectId ?? '',
     history: conversationId,
     subscribe: useWorkbenchStore.subscribe,
     getSnapshot: () => useWorkbenchStore.getState().projectAgentDraft,
-    write: (next, previous) => {
-      mentionsOnChange(next, previous())
-      handleSlashDraftWrite(next)
-    },
-  }), [openProjectId, conversationId, handleSlashDraftWrite, mentionsOnChange])
+    write: (next, previous) => mentionsOnChange(next, previous()),
+  }), [openProjectId, conversationId, mentionsOnChange])
   const togglePointing = () => {
     if (usePointing.getState().pointing) { stopPointing(); return }
     setPopover(null)

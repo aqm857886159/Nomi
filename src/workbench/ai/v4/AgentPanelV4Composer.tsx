@@ -22,7 +22,7 @@ import PromptEditor, { type PromptEditorProps } from '../../assets/PromptEditor'
 import type { Editor } from '@tiptap/react'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import { PromptSuggestionList } from '../../assets/PromptSuggestionPanel'
-import { AgentSuggestionContext, dismissSuggestion, insertSuggestionTrigger, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
+import { AgentSuggestionContext, dismissSuggestion, toggleSlashMenu, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
 import { AssetFileButton } from '../../assets/AssetReferenceButton'
 import { PointButton } from '../pointer/PointButton'
 import { dropThing, ThingTagRemoval } from '../pointer/pointedThings'
@@ -433,7 +433,7 @@ export function AgentPanelV4Composer({
                   disabled={Boolean(skillDisabledReason)}
                   type="button"
                   onMouseDown={event => event.preventDefault()}
-                  onClick={() => { if (editorRef.current && slashMenu) insertSuggestionTrigger(editorRef.current, '/') }}
+                  onClick={() => { if (editorRef.current && slashMenu) toggleSlashMenu(editorRef.current) }}
                   aria-haspopup="listbox"
                   aria-expanded={openPopover === 'skill'}
                   className={cn(

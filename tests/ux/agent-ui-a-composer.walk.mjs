@@ -99,7 +99,7 @@ try {
   // 截图直接粘进来、文件直接拖进来：2026-09 换面板时这两条路掉过一次，只剩「+」能加。
   // 入库后外置文件签会消失，编辑器里的引用才是完成信号。用方图和横图辨别错图、重复和删除顺序。
   const input = composer.locator(COMPOSER_INPUT)
-  check(await composerText(input) === '/人物三视图', 'Esc 收起菜单后保留原搜索词')
+  check(await composerText(input) === '人物三视图', '钮开的菜单不往框里写字：Esc 收起后只剩他打的搜索词')
   await clearComposerText(input)
   const mentions = input.locator('[data-asset-mention]')
   const expectPictures = async (shapes, message) => {
