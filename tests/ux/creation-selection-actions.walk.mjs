@@ -129,6 +129,7 @@ try {
   await dragSelect()
   await expect(popover.locator('[data-selection-action="storyboard"]')).toHaveText(uiText(locale, 'creationAi.selection.storyboard'))
   const tools = await popover.boundingBox()
+  // eslint-disable-next-line playwright-wait/no-restricted-syntax -- 段落已经在上面按 nth(1) 取过、画好了
   for (const p of await doc.locator('p').all()) {
     const line = await p.boundingBox()
     expect(tools.y >= line.y + line.height || tools.y + tools.height <= line.y, '选区工具压住了正文').toBe(true)
