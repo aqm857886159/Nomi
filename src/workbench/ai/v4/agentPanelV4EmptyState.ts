@@ -121,6 +121,8 @@ export function projectGlance(
 export const NEXT_STEPS = {
   write: { needs: 'document.write', say: 'agentPanelV4.nextWrite', ask: 'agentPanelV4.nextWriteAsk' },
   finish: { needs: 'canvas.write', say: 'agentPanelV4.nextFinish', ask: 'agentPanelV4.nextFinishAsk' },
+  // 「直接生成」档下发出去就开跑，字说的是拍，不是配。
+  shoot: { needs: 'canvas.write', say: 'agentPanelV4.nextShoot', ask: 'agentPanelV4.nextShootAsk' },
   flow: { needs: 'canvas.read', say: 'agentPanelV4.nextFlow', ask: 'agentPanelV4.nextFlowAsk' },
   export: { needs: 'export.write', say: 'agentPanelV4.nextExport', ask: 'agentPanelV4.nextExportAsk' },
 } as const satisfies Record<string, { needs: string; say: TranslationKey; ask: TranslationKey }>

@@ -7,9 +7,10 @@ import { useTranslation } from 'react-i18next'
 import { documentPlainText } from '../../../../electron/shared/document/documentContent'
 import { LANE_COMPOSER_CONTEXT_LIMITS } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import type { AssetRef } from '../../assets/assetTypes'
-import { actionWithPrice, priceOrUnknown, priceTotalsForDisplay, priceTotalsText } from '../../generationCanvas/spend/sendCostFormat'
+import { actionWithPrice, priceOrUnknown, priceTotalsForDisplay, priceTotalsText, sendCostUnknownPill } from '../../generationCanvas/spend/sendCostFormat'
 import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { useNodesPricePreview } from '../../generationCanvas/spend/useNodePricePreview'
+import { readStoryboardRestCost } from '../../creation/storyboard/exec/storyboardReceiptCosts'
 import { useAssetPool } from '../../assets/useAssetPool'
 import { useProjectStep } from './useProjectStep'
 import { NEXT_STEPS, type NextStep, type ShotCell } from './agentPanelV4EmptyState'
@@ -51,14 +52,29 @@ export function useNextStepCard(input: Readonly<{
   const scriptText = React.useMemo(() => (script ? documentPlainText(script).trim() : ''), [script])
   const splitLauncher = useWorkbenchStore((state) => state.storyboardPlannerLauncher)
   const { glance, step, cut, watch } = useProjectStep({ images: images.length, script: scriptText !== '' })
+  // 「直接生成」档下「拍完」点下去就花钱：有分镜按整批卡那份问价（镜头没上画布也问得出），散在画布上的按节点问。
+  const shooting = directSpend && step === 'finish'
+  const design = useWorkbenchStore((state) => (shooting && glance.designId
+    ? Object.values(state.storyboardDesignsByDocumentId).flat().find((item) => item.id === glance.designId) : undefined))
   const spending = React.useMemo(
-    () => (directSpend && step === 'finish' ? glance.shots.flatMap((shot) => (!shot.done && shot.nodeId ? [shot.nodeId] : [])) : []),
-    [directSpend, step, glance.shots],
+    () => (shooting && !glance.designId ? glance.shots.flatMap((shot) => (!shot.done && shot.nodeId ? [shot.nodeId] : [])) : []),
+    [shooting, glance.designId, glance.shots],
   )
   const priced = useNodesPricePreview(spending).items
-  const finishPrice = spending.length && priced ? priceOrUnknown(priceTotalsText(priceTotalsForDisplay(priced), i18n.language, unit, t), t) : null
+  const asking = design ? `${unit}:${i18n.language}:${glance.shots.filter((shot) => !shot.done).map((shot) => shot.number).join()}:${JSON.stringify(design.plan)}` : null
+  const [planPrice, setPlanPrice] = React.useState<Readonly<{ asked: string; text: string }>>()
+  React.useEffect(() => {
+    if (!asking || !glance.designId) return
+    let live = true
+    void readStoryboardRestCost(glance.designId).catch(() => sendCostUnknownPill(t))
+      .then((text) => { if (live) setPlanPrice({ asked: asking, text }) })
+    return () => { live = false }
+  }, [asking, glance.designId, t])
+  const finishPrice = asking
+    ? (planPrice?.asked === asking ? planPrice.text : null)
+    : spending.length && priced ? priceOrUnknown(priceTotalsText(priceTotalsForDisplay(priced), i18n.language, unit, t), t) : null
   /** 价还没问回来，花钱的那颗钮先点不动。 */
-  const waitingPrice = spending.length > 0 && !priced
+  const waitingPrice = asking ? planPrice?.asked !== asking : spending.length > 0 && !priced
   const [dismissed, setDismissed] = React.useState<ReadonlySet<string>>(new Set())
   const [busy, setBusy] = React.useState(false)
   const running = React.useRef(false)
@@ -97,10 +113,11 @@ export function useNextStepCard(input: Readonly<{
   const sentence = (kind: 'flow' | 'export' | 'finish'): string => {
     const missing = shots.filter((shot) => !shot.done)
     // 差得不多就一镜一镜点名；多了、或者有认不出号的，只说几镜。
+    const finish = NEXT_STEPS[directSpend ? 'shoot' : 'finish']
     const ask = kind !== 'finish' ? t(NEXT_STEPS[kind].ask, { count: done.length })
       : missing.length <= 6 && missing.every((shot) => shot.number)
-        ? t(NEXT_STEPS.finish.ask, { count: missing.length, numbers: missing.map((shot) => shot.number).join(t('agentPanelV4.listSeparator')) })
-        : t(NEXT_STEPS.finish.say, { count: missing.length })
+        ? t(finish.ask, { count: missing.length, numbers: missing.map((shot) => shot.number).join(t('agentPanelV4.listSeparator')) })
+        : t(finish.say, { count: missing.length })
     return storyboard ? t('agentPanelV4.nextInStoryboard', { storyboard, sentence: ask }) : ask
   }
   const canTalk = hasTextModel !== false
@@ -126,7 +143,7 @@ export function useNextStepCard(input: Readonly<{
     finish: () => (!canTalk ? null : {
       step: 'finish',
       primary: {
-        label: actionWithPrice(t(NEXT_STEPS.finish.say, { count: shots.length - done.length }), finishPrice),
+        label: actionWithPrice(t(NEXT_STEPS[directSpend ? 'shoot' : 'finish'].say, { count: shots.length - done.length }), finishPrice),
         onClick: () => run(() => sendSentence(sentence('finish'), [])),
       },
     }),

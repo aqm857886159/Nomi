@@ -21,14 +21,14 @@ export type NextStepCardProps = Readonly<{
   busy?: boolean
 }>
 
-const cardClass = 'mx-2 mb-1 flex shrink-0 gap-3 rounded-nomi-lg border border-solid border-nomi-line p-3 motion-safe:animate-nomi-next-in'
+const cardClass = 'mb-1 flex shrink-0 gap-3 rounded-nomi-lg border border-solid border-nomi-line p-3 motion-safe:animate-nomi-next-in'
 const tileClass = 'aspect-[9/16] min-w-0 flex-[0_1_44px] rounded-nomi-sm'
 
 export function AgentPanelV4NextStep({ step, head, thumbs, more, cover, primary, secondary, busy }: NextStepCardProps): JSX.Element {
   const actions = (
     <>
       <WorkbenchButton
-        className="h-[34px] max-w-full self-start truncate rounded-nomi border-0 bg-nomi-accent px-3.5 text-body-sm font-semibold text-nomi-paper hover:enabled:opacity-90"
+        variant="primary" className="h-[34px] max-w-full self-start truncate rounded-nomi bg-nomi-accent px-3.5 text-body-sm font-semibold hover:enabled:opacity-90 disabled:hover:bg-nomi-accent"
         disabled={busy} onClick={primary.onClick} data-v4-starter={step}
       >
         {primary.label}

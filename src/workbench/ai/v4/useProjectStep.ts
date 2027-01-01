@@ -17,6 +17,13 @@ function openFilm(): boolean {
   return true
 }
 
+/** 「看片」点了就放：翻到预览页、从头放。 */
+function watchFilm(): boolean {
+  openFilm()
+  useWorkbenchStore.getState().setTimelinePlaying(true)
+  return true
+}
+
 export function useProjectStep(materials: Readonly<{ images: number; script: boolean }>) {
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
@@ -41,5 +48,5 @@ export function useProjectStep(materials: Readonly<{ images: number; script: boo
     )
     return ok && openFilm()
   }, [glance])
-  return { glance, step: filming ? null : nextStep(glance.shots, materials), cut, watch: openFilm }
+  return { glance, step: filming ? null : nextStep(glance.shots, materials), cut, watch: watchFilm }
 }

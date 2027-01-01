@@ -621,7 +621,6 @@ export function AgentPanelV4Panel({
             {queueHint ? <p className="px-1 pt-1 text-micro text-nomi-ink-60">{queueHint}</p> : null}
           </div>
         ) : null}
-        {nextStep}
         <div className={cn('flex shrink-0 flex-col px-2 pb-2.5', errorBanner ? 'gap-1.5' : 'gap-1', !slot && !queue?.length && 'pt-1.5', card && 'px-2.5')}>
           {errorBanner}
           {composerBanner}
@@ -631,6 +630,7 @@ export function AgentPanelV4Panel({
                 <NomiAgentFigure place="panelGreeting" pose={personaFace} />
               </div>
             ) : null}
+            {nextStep}
             <AgentPanelV4Composer
               panelHeight={height}
               {...composer}
