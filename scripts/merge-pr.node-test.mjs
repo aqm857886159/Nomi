@@ -6,12 +6,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  PR_LIST_FIELDS,
   PR_VIEW_FIELDS,
   main as mergePrMain,
   parseMergePrArgs,
 } from './merge-pr.mjs'
 
 const HEAD40 = 'abcdef1234567890abcdef1234567890abcdef12'
+const look = { changes: () => ({ files: ['src/a.ts'], locks: [] }), committedAt: () => Date.now(), contains: () => false }
 const judge = () => ({ green: true, base: 'old', main: 'now', stale: '' })
 const trial = () => ''
 
@@ -29,6 +31,7 @@ function makeFakeGh({
     if (args[0] === 'pr' && args[1] === 'view') {
       return JSON.stringify({ baseRefName, headRefOid: headSha, isDraft, state })
     }
+    if (args[0] === 'pr' && args[1] === 'list') return '[]'
     throw new Error(`unexpected gh read: ${args.join(' ')}`)
   }
   const execWrite = (args) => {
@@ -54,18 +57,20 @@ function captureLogs() {
   }
 }
 
+const LIST = ['pr', 'list', '--state', 'open', '--limit', '200', '--json', PR_LIST_FIELDS]
+
 test('正例：绿了、能合 → 当场合并、锁准提交号、不挂 --auto；--dry-run 不写', () => {
   const gh = makeFakeGh()
   const out = captureLogs()
-  const code = mergePrMain(['42'], { execRead: gh.execRead, execWrite: gh.execWrite, judge, trial, log: out.log, err: out.err })
+  const code = mergePrMain(['42'], { execRead: gh.execRead, execWrite: gh.execWrite, judge, trial, look, log: out.log, err: out.err })
   assert.equal(code, 0, out.text())
-  assert.deepEqual(gh.reads, [['pr', 'view', '42', '--json', PR_VIEW_FIELDS]])
+  assert.deepEqual(gh.reads, [['pr', 'view', '42', '--json', PR_VIEW_FIELDS], LIST])
   assert.deepEqual(gh.writes, [['pr', 'merge', '42', '--merge', '--match-head-commit', HEAD40]])
 
   const dryGh = makeFakeGh()
   const dryOut = captureLogs()
-  assert.equal(mergePrMain(['--', '42', '--head', HEAD40.slice(0, 12), '--repo', 'o/r', '--dry-run'], { execRead: dryGh.execRead, execWrite: dryGh.execWrite, judge, trial, log: dryOut.log, err: dryOut.err }), 0)
-  assert.deepEqual(dryGh.reads, [['pr', 'view', '42', '--json', PR_VIEW_FIELDS, '--repo', 'o/r']])
+  assert.equal(mergePrMain(['--', '42', '--head', HEAD40.slice(0, 12), '--repo', 'o/r', '--dry-run'], { execRead: dryGh.execRead, execWrite: dryGh.execWrite, judge, trial, look, log: dryOut.log, err: dryOut.err }), 0)
+  assert.deepEqual(dryGh.reads, [['pr', 'view', '42', '--json', PR_VIEW_FIELDS, '--repo', 'o/r'], [...LIST, '--repo', 'o/r']])
   assert.deepEqual(dryGh.writes, [])
   assert.match(dryOut.text(), new RegExp(`DRY-RUN: gh pr merge 42 --merge --match-head-commit ${HEAD40} --repo o/r`))
 })
@@ -80,7 +85,7 @@ test('反例：Draft / CLOSED / MERGED / 无效 headRefOid / --head 不一致 / 
   ]) {
     const gh = makeFakeGh(opts)
     const out = captureLogs()
-    const code = mergePrMain(argv, { execRead: gh.execRead, execWrite: gh.execWrite, judge, trial, log: out.log, err: out.err })
+    const code = mergePrMain(argv, { execRead: gh.execRead, execWrite: gh.execWrite, judge, trial, look, log: out.log, err: out.err })
     assert.equal(code, 1, `${label}: ${out.text()}`)
     assert.deepEqual(gh.writes, [], `${label} 绝不能调用 gh pr merge`)
   }
@@ -94,7 +99,7 @@ test('反例：Draft / CLOSED / MERGED / 无效 headRefOid / --head 不一致 / 
     },
   })
   const outErr = captureLogs()
-  assert.equal(mergePrMain(['42'], { execRead: ghErr.execRead, execWrite: ghErr.execWrite, judge, trial, log: outErr.log, err: outErr.err }), 1)
+  assert.equal(mergePrMain(['42'], { execRead: ghErr.execRead, execWrite: ghErr.execWrite, judge, trial, look, log: outErr.log, err: outErr.err }), 1)
   assert.equal(ghErr.writes.length, 1)
   assert.match(outErr.text(), /合并失败/)
 })
@@ -122,7 +127,7 @@ test('绿灯过期、还没绿、试合红、没查成 → 都不合；目标不
   ]) {
     const gh = makeFakeGh()
     const out = captureLogs()
-    assert.equal(mergePrMain(['42'], { execRead: gh.execRead, execWrite: gh.execWrite, judge: verdict, trial: tried, log: out.log, err: out.err }), 1)
+    assert.equal(mergePrMain(['42'], { execRead: gh.execRead, execWrite: gh.execWrite, judge: verdict, trial: tried, look, log: out.log, err: out.err }), 1)
     assert.deepEqual(gh.writes, [])
     assert.match(out.text(), said)
   }
@@ -130,4 +135,36 @@ test('绿灯过期、还没绿、试合红、没查成 → 都不合；目标不
   const release = makeFakeGh({ baseRefName: 'release/0.26.0' })
   const out = captureLogs()
   assert.equal(mergePrMain(['42'], { execRead: release.execRead, execWrite: release.execWrite, judge, trial: red, log: out.log, err: out.err }), 0, out.text())
+})
+
+// 2027-01-01：Nomi#2849 给全仓上新锁，另一台自己跑 merge:pr 合了 Nomi#2862，它整轮作废。
+test('让道：上新锁的那份开着，别的代码不合；两份都上锁先开的先走；只改文档、红了、四小时没动静的不让', () => {
+  const LOCKER = 'b'.repeat(40)
+  const item = (number, headRefOid, createdAt, statusCheckRollup = []) => ({ number, headRefOid, createdAt, statusCheckRollup, baseRefName: 'main', isDraft: false })
+  const now = new Date().toISOString()
+  const run = ({ other = item(7, LOCKER, now), files = ['src/a.ts'], mine = [], committed = Date.now() } = {}) => {
+    const gh = makeFakeGh()
+    const open = [item(42, HEAD40, new Date(Date.parse(other.createdAt) + 1000).toISOString()), other]
+    const execRead = (args) => (args[1] === 'list' ? JSON.stringify(open) : gh.execRead(args))
+    const changes = (head) => (head === LOCKER ? { files: ['src/b.ts'], locks: ['新检查 check:x'] } : { files, locks: mine })
+    const out = captureLogs()
+    return { code: mergePrMain(['42'], { execRead, execWrite: gh.execWrite, judge, trial, look: { changes, committedAt: () => committed, contains: () => false }, log: out.log, err: out.err }), text: out.text() }
+  }
+  const held = run()
+  assert.equal(held.code, 4, held.text)
+  assert.match(held.text, /先等 #7 进主线/)
+  assert.equal(run({ mine: ['新检查 check:y'] }).code, 4, '自己也上锁、但后开：让先开的')
+  const later = item(99, LOCKER, now)
+  const first = (() => {
+    const gh = makeFakeGh()
+    const execRead = (args) => (args[1] === 'list' ? JSON.stringify([item(42, HEAD40, '2026-12-31T00:00:00Z'), later]) : gh.execRead(args))
+    return mergePrMain(['42'], { execRead, execWrite: gh.execWrite, judge, trial, look: { changes: () => ({ files: ['src/a.ts'], locks: ['新检查 check:x'] }), committedAt: () => Date.now(), contains: () => false }, log: () => {}, err: () => {} })
+  })()
+  assert.equal(first, 0, '先开的先走')
+  assert.equal(run({ files: ['docs/a.md'] }).code, 0, '只改文档照合')
+  const red = [{ name: 'Unit (1)', conclusion: 'FAILURE', status: 'COMPLETED' }]
+  assert.equal(run({ other: item(7, LOCKER, now, red) }).code, 0, '它红了不用让')
+  assert.equal(run({ other: item(7, LOCKER, now, [{ name: 'PR Body', conclusion: 'FAILURE', status: 'COMPLETED' }]) }).code, 4, 'PR Body 红不算红')
+  const old = Date.now() - 5 * 3600_000
+  assert.equal(run({ other: item(7, LOCKER, new Date(old).toISOString()), committed: old }).code, 0, '四小时没动静')
 })

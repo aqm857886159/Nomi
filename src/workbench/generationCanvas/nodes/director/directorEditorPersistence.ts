@@ -14,6 +14,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { registerEmbeddedEditorFlush } from '../../agent/embeddedEditorFlush'
+import type { CanvasMutationOptions } from '../../store/canvasGuards'
 import type { DirectorStore } from './model/directorStore'
 import type { DirectorProject } from './model/directorTypes'
 
@@ -22,7 +23,7 @@ export const DIRECTOR_AUTOSAVE_IDLE_MS = 2000
 
 export type DirectorEditorPersistence = Readonly<{
   /** 编辑器自己的一次落盘（自动保存 / 退出 / 外部写口回写）：记下写出去的对象与当时 store 的工程。 */
-  persist: (project: DirectorProject) => void
+  persist: (project: DirectorProject, options?: CanvasMutationOptions) => void
   /** store 里有没有还没落盘的改动。 */
   isDirty: () => boolean
   /** 有没落盘的改动就立刻落盘；没有就什么都不写（退出、撤销前都走它）。 */
@@ -39,14 +40,14 @@ export function createDirectorEditorPersistence(input: Readonly<{
   store: DirectorStore
   defaultSceneName: string
   initialRaw: unknown
-  write: (project: DirectorProject) => void
+  write: (project: DirectorProject, options?: CanvasMutationOptions) => void
 }>): DirectorEditorPersistence {
   let lastWritten: unknown = input.initialRaw
   let savedProject = input.store.getState().project
-  const persist = (project: DirectorProject) => {
+  const persist = (project: DirectorProject, options?: CanvasMutationOptions) => {
     // 写回抛错时仍有未保存的改动。写回期间新产生的编辑也不能算进这一次。
     const saving = input.store.getState().project
-    input.write(project)
+    input.write(project, options)
     lastWritten = project
     savedProject = saving
   }
