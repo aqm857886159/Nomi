@@ -339,7 +339,7 @@ export function ApimartConnectPage({
             {error}
           </p>
         ) : null}
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <p data-apimart-return-line className="m-0 break-words text-body-sm leading-5 text-nomi-ink-60">
             {shotAwaiting
               ? t('onboardingProviders.apimartConnect.returnToSentence')
