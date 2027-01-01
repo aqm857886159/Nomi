@@ -3,7 +3,7 @@ import { getDesktopBridge, type DesktopAssetDto, type DesktopBridge } from '../.
 import { logRendererWarn } from '../../desktop/rendererLog'
 import { reportCanvasFeedback } from '../generationCanvas/components/canvasFeedback'
 import type { TaskKind } from './taskApi'
-import { notifyWorkspaceFilesChanged } from '../workspace/workspaceFilesChanged'
+import { notifyWorkspaceFilesChanged } from '../workspace/useWorkspaceFiles'
 import type { AssetKind } from '../assets/assetTypes'
 import type { ProjectBinding } from '../../../electron/shared/projectBinding'
 import { AssetImportError, unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
