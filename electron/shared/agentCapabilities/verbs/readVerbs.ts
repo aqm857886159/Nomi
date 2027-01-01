@@ -159,7 +159,7 @@ export function readVerbs(): VerbDeclaration[] {
   });
   const laneModelDetail = laneModelRow.extend({
     archetypeId: entry.archetypeId, modelAlias: entry.modelAlias, defaultModeId: entry.defaultModeId, defaultVariantId: entry.defaultVariantId,
-    modes: entry.modes, variants: z.array(z.strictObject({ id: z.string(), label: z.string(),
+    modes: entry.modes, variants: z.array(entry.variants.unwrap().element.extend({
       modeIds: z.array(z.string()).optional(),
       parameterOverridesByMode: z.record(z.string(), z.record(z.string(), z.unknown())).optional() })).optional(),
   });

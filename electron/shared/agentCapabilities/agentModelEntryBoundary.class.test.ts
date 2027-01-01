@@ -88,14 +88,12 @@ describe("Agent 模型清单：全部内置档案经真实投影都过真实入�
     expect(parseInBatches(fromRenderer)).toBe(fromRenderer.length);
   });
 
-  it("list_models 输出校验收下主进程整张清单，每个模型详情里的方式 / 参数都认得", () => {
+  it("list_models 输出校验收下主进程整张清单，每个模型详情里的方式、参数和档位都认得", () => {
     const listModels = readVerbs().find((verb) => verb.name === "list_models")!;
     expect(() => listModels.outputSchema!.parse({ models: fromCatalog.map((entry) => modelSpecRow(entry)) })).not.toThrow();
-    // 这一条只管方式与参数（详情的 modes 复用条目 schema）；详情的 variants 另有一份键表，不在这次的类里（见根因合同 residual_risks）。
     const detailFailures = fromCatalog.flatMap((entry) => {
       const parsed = listModels.outputSchema!.safeParse({ model: modelSpecDetail(entry) });
-      const inModes = parsed.success ? [] : parsed.error.issues.filter((issue) => issue.path.includes("modes") || issue.code === "invalid_union");
-      return inModes.map((issue) => `${entry.vendor}/${entry.modelId}: ${issue.path.join(".")} ${issue.message}`);
+      return parsed.success ? [] : parsed.error.issues.map((issue) => `${entry.vendor}/${entry.modelId}: ${issue.path.join(".")} ${issue.message}`);
     });
     expect(detailFailures).toEqual([]);
   });
@@ -123,6 +121,10 @@ describe("Agent 模型清单：全部内置档案经真实投影都过真实入�
     expect(textRatio?.storedValueAliases).toMatchObject({ "720:720": "960:960" });
     const listModels = readVerbs().find((verb) => verb.name === "list_models")!;
     expect(listModels.outputSchema!.parse({ model: detail })).toEqual({ model: detail });
+    const variant = detail.variants!.find((item) => item.modelKey)!;
+    expect(variant.modelKey).toBeTruthy();
+    const extra = { ...detail, variants: [{ ...variant, undeclaredVariantKey: true }] };
+    expect(listModels.outputSchema!.safeParse({ model: extra }).success).toBe(false);
 
     const tampered = structuredClone(rendererEntry);
     const aliasedControl = tampered.modes.flatMap((mode) => mode.params)
