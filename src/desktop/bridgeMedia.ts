@@ -1,6 +1,7 @@
 import type { ScreenshotPreview } from '../../electron/shared/contracts/screenshotPreview'
 import type { ProjectBinding } from '../../electron/shared/projectBinding'
 import type { DeconstructionProgress, ShotCutCoverage } from '../../electron/shared/canvas/shotTable'
+import type { DeconstructionQuote } from '../../electron/shared/contracts/spendQuote'
 import type { ListenResult } from '../../electron/shared/localSpeech/listenResult'
 import type { VideoDepthMainOwnedPhase } from '../../electron/shared/canvas/videoDepthRun'
 /**
@@ -74,12 +75,14 @@ export type DesktopMediaBridge = {
      * `failedShotIndexes` 是画面分析没成功的镜号——诚实回报，那几镜其余字段（如对白）仍可用。
      */
     onDeconstructionProgress: (callback: (event: DeconstructionProgress) => void) => () => void
+    quoteDeconstruction: (payload: Omit<Parameters<DesktopMediaBridge['video']['deconstruct']>[0], 'resumeQuoteId'>) => Promise<DeconstructionQuote | null>
     /**
      * `requestId` 与 `projectBinding` 必填（主进程缺了直接拒）：requestId 是取消口 `cancelDeconstruct` 寻址用的，
      * projectBinding 让主进程把这次拆解绑在发起项目的会话上——项目换了 / 窗口没了，主进程自己停。
      * 回 `null` = 这次拆解被停下了（取消、项目换了、窗口没了），不是失败，不写表。
      */
     deconstruct: (payload: {
+      resumeQuoteId?: string
       requestId: string
       projectBinding: ProjectBinding
       videoUrl: string
