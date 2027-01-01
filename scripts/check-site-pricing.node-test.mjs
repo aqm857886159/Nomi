@@ -11,6 +11,7 @@ import {
   renderPriceTable as renderTable,
 } from './marketing/prices.mjs'
 import { readRelative, repoRoot, withoutBreakMarks } from './marketing/html-scan.mjs'
+import { unitRate } from './marketing/library/creator-guide.mjs'
 
 // 只管断行的记号不算字：比的是读者念到的那句话
 const renderPriceTable = (...args) => withoutBreakMarks(renderTable(...args))
@@ -233,4 +234,21 @@ test('新上架页：金额或取价日和价目表对不上就红', () => {
   assert.deepEqual(launchBlockProblems(block('$0.08', '2026-10-01'), pricing), [])
   assert.equal(launchBlockProblems(block('$0.80', '2026-10-01'), pricing).length, 1)
   assert.equal(launchBlockProblems(block('$0.08', '2026-09-01'), pricing).length, 1)
+})
+
+test('比较表按具体档位取价，保留小数，不能把参考视频价当作普通单价', () => {
+  const rate = { unit: 'second', resolution: '720p', audio: true }
+  const pricing = { alpha: { checkedAt: '2026-12-12', rows: [
+    { ...rate, id: 'with-video', apimart: '$0.0858' },
+    { ...rate, id: 'standard', apimart: '$0.142' },
+  ] } }
+  const cell = unitRate(pricing, 'alpha', 'standard')
+  assert.match(cell, />\$0\.142<\/span>/)
+  const checked = `${cell}<p>2026-12-12</p>`
+  assert.deepEqual(launchBlockProblems(checked, pricing), [])
+  for (const wrong of [cell, checked.replace('0.142', '0.14'), checked.replace('0.142', '0.0858'), checked.replace('2026-12-12', '2026-12-11')]) {
+    assert.ok(launchBlockProblems(wrong, pricing).length > 0)
+  }
+  assert.deepEqual(rules(pageText(checked, pricing)), [])
+  assert.ok(rules(pageText(checked + ' $0.142', pricing)).includes('currency-next-to-number'))
 })

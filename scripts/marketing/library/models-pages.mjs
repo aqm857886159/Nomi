@@ -18,7 +18,7 @@ import { modelCovers } from './model-covers.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { launchCard, renderLaunchPage } from './launch-page.mjs'
-import { launchStatus, loadModelSince, publishedLaunches } from './launches.mjs'
+import { launchStatus, loadModelSince, modelLaunches } from './launches.mjs'
 import { renderMarkdown } from './markdown.mjs'
 import { renderScoresSection } from './model-charts.mjs'
 import { hasSound, modelUse } from './model-use.mjs'
@@ -33,6 +33,8 @@ import {
   renderPromptsSection,
 } from './model-detail-sections.mjs'
 import { renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
+import { creatorGuide, guideFaqs } from './creator-guide.mjs'
+import { guideCss } from './creator-guide-style.mjs'
 import { phonebarJs } from './phonebar.mjs'
 import { libraryCss, modelCss } from './styles.mjs'
 import { selectWorksForLocale } from './works.mjs'
@@ -193,7 +195,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const copy = copyFor(locale)
   const models = publicModels(data)
   const detailLocale = locale === 'ja' ? 'en' : locale
-  const launches = publishedLaunches()
+  const { standalone: launches } = modelLaunches()
   const covers = modelCovers(launches)
   const byKind = KIND_ORDER.map((kind) => ({ kind, items: models.filter((model) => model.kind === kind) })).filter((group) => group.items.length)
   const count = (kind) => byKind.find((group) => group.kind === kind)?.items.length ?? 0
@@ -260,13 +262,12 @@ export function renderModelIndex(locale, runtimeFacts, data) {
 export function renderModelDetail(locale, runtimeFacts, data, model, options = {}) {
   const { worksDir, clipsDir, pricingMap = MODEL_PRICING_BY_SLUG, metasoPricingMap = METASO_PRICING_BY_SLUG } = options
   const isZh = locale === 'zh-CN'
-  const content = contentByLocale[locale]
   const copy = copyFor(locale)
+  const { guide } = options
   const editorial = modelEditorial(model.slug, locale)
   if (!editorial) throw new Error(`没有介绍的模型不出详情页：${model.slug}`)
 
   const name = editorial.name ?? model.label
-  const path = localizedPath(locale, libraryPaths.model(model.slug))
   const crumbs = [
     { name: copy.crumbHome, path: '/' },
     { name: copy.models.name, path: libraryPaths.models },
@@ -275,6 +276,11 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   ]
 
   const worksSelection = selectWorksForLocale(model.slug, locale, worksDir, clipsDir)
+  if (guide) {
+    const faqs = guideFaqs(editorial.faqs, model.facts, locale)
+    const { main, citations } = creatorGuide({ guide, model, locale, name, crumbs, editorial, faqs, worksSelection, data, pricingMap, modelName })
+    return modelDocument({ locale, runtimeFacts, model, editorial: { ...editorial, faqs }, name, crumbs, main, citations, css: modelCss() + guideCss, extraScripts: [worksWallClientJs()] })
+  }
   const resolvedEvaluations = resolveModelEvaluations(editorial.evaluation, model.slug, { locale, worksDir })
   const mdSections = extractMarkdownSections(editorial.body)
   const { html: articleHtml } = renderMarkdown(editorial.body)
@@ -383,6 +389,13 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 
   const extraScripts = [phonebarJs(), ...(works.mode === 'none' ? [] : [worksWallClientJs()])]
 
+  return modelDocument({ locale, runtimeFacts, model, editorial, name, crumbs, main, css: modelCss(), extraScripts })
+}
+
+function modelDocument({ locale, runtimeFacts, model, editorial, name, crumbs, main, css, extraScripts, citations = [] }) {
+  const content = contentByLocale[locale]
+  const copy = copyFor(locale)
+  const path = localizedPath(locale, libraryPaths.model(model.slug))
   const canonical = `${runtimeFacts.siteUrl}${path}`
   const article = {
     '@type': 'TechArticle',
@@ -394,7 +407,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     mainEntityOfPage: { '@id': canonical },
     about: { '@type': 'Thing', name },
     author: { '@id': `${runtimeFacts.siteUrl}/#organization` },
-    citation: editorial.sources.map((source) => source.url),
+    citation: [...editorial.sources.map((source) => source.url), ...citations],
   }
   const faqEntity = editorial.faqs?.length
     ? [{
@@ -422,7 +435,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     pageKey: 'models',
     runtimeFacts,
     metadata,
-    css: modelCss(),
+    css,
     main,
     alternateHref: localizedPath(otherLocale(locale), libraryPaths.model(model.slug)),
     extraScripts,
@@ -431,9 +444,10 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 
 /** 所有模型页：库首页 + 对比选型中心 + 写了介绍的模型（中英两份介绍都要有，缺一种语言就不出，免得 hreflang 指空）。 */
 export function modelPages(data) {
+  const { standalone, guides } = modelLaunches()
   const withEditorial = publicModels(data).filter((model) => modelEditorial(model.slug, 'zh-CN') && modelEditorial(model.slug, 'en'))
   return [
-    ...publishedLaunches().map((launch) => ({
+    ...standalone.map((launch) => ({
       render: (locale, facts) => renderLaunchPage(locale, facts, data, launch),
       output: { 'zh-CN': `marketing/models/${launch.slug}.html`, en: `marketing/en/models/${launch.slug}.html` },
     })),
@@ -443,7 +457,7 @@ export function modelPages(data) {
       output: { 'zh-CN': 'marketing/models/compare.html', en: 'marketing/en/models/compare.html' },
     },
     ...withEditorial.map((model) => ({
-      render: (locale, facts) => renderModelDetail(locale, facts, data, model),
+      render: (locale, facts) => renderModelDetail(locale, facts, data, model, { guide: guides.get(model.slug) }),
       output: { 'zh-CN': `marketing/models/${model.slug}.html`, en: `marketing/en/models/${model.slug}.html` },
     })),
   ]

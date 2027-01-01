@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findEditorialProblems } from './check-site-editorial.mjs'
 import { SECTION_HEADINGS } from './marketing/library/editorial.mjs'
-import { launchStatus, validateLaunches } from './marketing/library/launches.mjs'
+import { launchStatus, standaloneReady, validateLaunches } from './marketing/library/launches.mjs'
 
 const today = new Date('2026-10-01T12:00:00Z')
 const vendor = { key: 'kie', name: 'Kie.ai', authType: 'bearer' }
@@ -296,6 +296,11 @@ test('新上架：手填状态、没有价、进了目录还留着抄来的参�
 })
 
 test('新上架：没成片的记录不许有页面，页面在就红', () => {
+  const launch = { sample: { clip: { src: '/demo.mp4', poster: '/demo.webp' } } }
+  assert.equal(standaloneReady(launch), true)
+  assert.equal(standaloneReady({ ...launch, pendingSwaps: ['hero'] }), false)
+  assert.equal(standaloneReady({ ...launch, shots: [{ clip: null }] }), false)
+  assert.equal(standaloneReady({ ...launch, guide: {} }), false)
   const pagePaths = ['marketing/models/alpha.html', 'marketing/en/models/alpha.html', 'marketing/models/beta.html']
   const problems = problemsOf(goodFiles(), { pagePaths, launches: [{ slug: 'beta', specs: {}, sample: { clip: null, asked: [] } }], pricingMap: { beta: { rows: [{}] } } })
   assert.ok(problems.some((line) => line.startsWith('marketing/models/beta.html: 页面还在')), problems.join('\n'))

@@ -19,6 +19,7 @@
 //
 // 用法：node scripts/check-site-pricing.mjs [--root <官网副本目录>]
 import path from 'node:path'
+import { formatModelUsd } from './marketing/model-pricing.mjs'
 import { fileURLToPath } from 'node:url'
 import { listIndexableHtmlFiles, metaContent, readRelative, rootFromArgs, titleOf, visibleText } from './marketing/html-scan.mjs'
 import {
@@ -70,6 +71,9 @@ const AT_LEAST_TWO_DECIMALS_AMOUNT = /^[$¥￥€£]\d+\.\d{2,}$/
 // 新上架页：首屏与常见问题两节带 data-price-launch。日期跟价目表里这个模型自己的取价日，金额只认它自己的每秒单价（不替人加成一条的总价）。
 const LAUNCH_PRICE_BLOCK = /<section\b[^>]*\bdata-price-launch\b[^>]*>(?:(?!<section\b)[\s\S])*?<\/section>/gi
 
+// 跨型号比较只放行一格金额。型号、档位、日期和完整精度逐格核对，周围文字仍走普通检查。
+const GUIDE_RATE = /<span data-guide-rate="([a-z0-9-]+)" data-rate-row="([a-z0-9-]+)" data-checked="([\d-]+)">([^<]+)<\/span>/g
+
 function launchAmounts(slug, pricingMap) {
   const rates = (pricingMap[slug]?.rows ?? []).map((row) => Number(String(row.apimart).slice(1))).filter((rate) => rate > 0)
   return new Set(rates.map((rate) => `$${rate.toFixed(2)}`))
@@ -77,6 +81,12 @@ function launchAmounts(slug, pricingMap) {
 
 export function launchBlockProblems(html, pricingMap = MODEL_PRICING_BY_SLUG) {
   const problems = []
+  for (const [, slug, id, checked, value] of html.matchAll(GUIDE_RATE)) {
+    const entry = pricingMap[slug]
+    const row = entry?.rows?.find((r) => r.id === id && r.unit === 'second')
+    if (!row || value !== formatModelUsd(row.apimart)) problems.push(`${slug} / ${id} 的单价 ${value} 不符合官网价目表`)
+    if (!entry || checked !== entry.checkedAt || !visibleText(html).includes(checked)) problems.push(`${slug} / ${id} 的取价日期缺失或不一致`)
+  }
   for (const [block] of html.matchAll(LAUNCH_PRICE_BLOCK)) {
     const slug = block.match(/\bdata-price-model="([^"]+)"/)?.[1]
     const checked = block.match(/\bdata-checked="([^"]*)"/)?.[1]
@@ -106,7 +116,8 @@ export function pageText(html, pricingMap = MODEL_PRICING_BY_SLUG) {
         .replace(MODEL_HERO_PRICE_BLOCK, ' ')
         .replace(MODEL_SCORES_PRICE_BLOCK, ' ')
         .replace(MODEL_TABLE_PRICE_BLOCK, ' ')
-        .replace(LAUNCH_PRICE_BLOCK, ' '),
+        .replace(LAUNCH_PRICE_BLOCK, ' ')
+        .replace(GUIDE_RATE, ' '),
     ),
     head(titleOf(html) ?? ''),
     head(metaContent(html, 'name', 'description') ?? ''),

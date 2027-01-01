@@ -30,7 +30,8 @@ const STATUS_JA = { available: 'Nomi で使えます', next: '接続済み。次
 export function launchCard(launch, status, locale) {
   const meta = locale === 'ja' ? STATUS_JA[status.state] : statusText(status, locale === 'zh-CN')
   const body = locale === 'ja' ? `${launch.maker} の新しいモデル` : launch.maker
-  return { title: launch.name, body, meta, href: libraryPaths.model(launch.slug), locale }
+  const media = { src: launch.sample.clip.poster, alt: launch.sample.title[locale] ?? launch.sample.title.en }
+  return { title: launch.name, body, meta, media, href: libraryPaths.model(launch.slug), locale: locale === 'ja' ? 'en' : locale }
 }
 
 export function statusText({ state, since }, isZh) {

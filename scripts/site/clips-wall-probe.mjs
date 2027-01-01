@@ -63,14 +63,19 @@ for (const slug of slugs) {
       await page.waitForTimeout(2500)
       const m = await page.evaluate(() => {
         const tiles = [...document.querySelectorAll('[data-clip]')]
+        // 首屏铺满视口，下面的作品在版心内。每行都对它自己的容器检查两边，不跨区比较。
         const rowsByTop = new Map()
         for (const t of tiles) {
           const b = t.getBoundingClientRect()
           const key = Math.round(b.top + scrollY)
-          rowsByTop.set(key, [...(rowsByTop.get(key) ?? []), b])
+          rowsByTop.set(key, [...(rowsByTop.get(key) ?? []), { box: b, frame: t.closest('[data-wall]') }])
         }
-        const wall = document.querySelector('[data-wall]')?.getBoundingClientRect()
-        const edgeMiss = wall ? [...rowsByTop.values()].filter((r) => Math.abs(r[0].left - wall.left) > 1 || Math.abs(r.at(-1).right - wall.right) > 1).length : 0
+        const edgeMiss = [...rowsByTop.values()].filter((row) => {
+          const wall = row[0].frame?.getBoundingClientRect()
+          if (!wall) return Boolean(document.querySelector('[data-wall]'))
+          return row.some((tile) => tile.frame !== row[0].frame)
+            || Math.abs(row[0].box.left - wall.left) > 1 || Math.abs(row.at(-1).box.right - wall.right) > 1
+        }).length
         return {
           tiles: tiles.length,
           rows: [...rowsByTop.values()].map((r) => r.length),

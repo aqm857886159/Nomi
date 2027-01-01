@@ -1,0 +1,208 @@
+{
+  "slug": "seedance-2-0",
+  "guide": {
+    "hero": {
+      "id": "x-2020717903134204344-5",
+      "label": {
+        "zh-CN": "高架桥上的橘猫",
+        "en": "A cat above the city"
+      },
+      "note": {
+        "zh-CN": "从公交车旁到高架桥上，留意猫和车的大小关系。",
+        "en": "Watch the cat go from towering over a bus to curling up on an overpass."
+      }
+    },
+    "cases": [
+      {
+        "id": "x-2020267913316561195-1",
+        "label": {
+          "zh-CN": "产品广告",
+          "en": "Product ad"
+        },
+        "note": {
+          "zh-CN": "一张分镜图，一张香水照。鱼群绕着瓶身游过，留意瓶盖的鲸尾。",
+          "en": "Vicky supplied a storyboard and a bottle photo. Follow the whale-tail cap as fish circle the perfume."
+        }
+      },
+      {
+        "id": "x-2021260675960504802-4",
+        "label": {
+          "zh-CN": "品牌片",
+          "en": "Brand film"
+        },
+        "note": {
+          "zh-CN": "同一位置换过几把椅子，再拉远到整间客厅。这是作者的无印良品概念片。",
+          "en": "Chairs change in place before the camera pulls back into a sunlit room. An independent MUJI concept."
+        }
+      },
+      {
+        "id": "x-2020515830874636716-6",
+        "label": {
+          "zh-CN": "剧情短片",
+          "en": "Short film"
+        },
+        "note": {
+          "zh-CN": "从握紧方向盘的手切到车手的眼睛。绿灯一亮，视角落到两辆车中间。",
+          "en": "A grip tightens, then we see the driver’s eyes. At the green light, we’re between the cars."
+        }
+      },
+      {
+        "id": "x-2020794007291404726-6",
+        "label": {
+          "zh-CN": "动作特效",
+          "en": "Action & VFX"
+        },
+        "note": {
+          "zh-CN": "车冲上沙丘时，摄影机从侧面跟住它。看车轮离地后，沙尘怎样追上来。",
+          "en": "The camera tracks a car up a dune. Watch the sand catch up with the wheels as they leave the ground."
+        }
+      },
+      {
+        "id": "x-2020727853281628276-3",
+        "label": {
+          "zh-CN": "社媒短片",
+          "en": "Social video"
+        },
+        "note": {
+          "zh-CN": "一只手拉开天空的拉链，麦田背后露出霓虹城市。最后一次拉远又换了尺度。",
+          "en": "A hand unzips the sky to reveal a neon city beyond a wheat field. The last pullback changes the scale again."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "title": {
+          "zh-CN": "接入 APIMart",
+          "en": "Connect APIMart"
+        },
+        "text": {
+          "zh-CN": "在 Nomi 设置里填入自己的 APIMart 密钥。生成费用由服务商收取。",
+          "en": "Add your APIMart API key in Nomi settings. The provider charges for generation."
+        }
+      },
+      {
+        "title": {
+          "zh-CN": "选版本，放参考图",
+          "en": "Choose a version"
+        },
+        "text": {
+          "zh-CN": "在画布里选视频生成和 Seedance 2.0。粘贴提示词，按出现的顺序加参考图。",
+          "en": "Choose Seedance 2.0 for video on the canvas. Paste the prompt and attach the images in order."
+        }
+      },
+      {
+        "title": {
+          "zh-CN": "先看报价，再生成",
+          "en": "Check the estimate"
+        },
+        "text": {
+          "zh-CN": "先用短镜头看动作。确认预计费用再生成，导出前检查包装上的字和声音。",
+          "en": "Try a short take. Check the estimate before generating, then review label text and sound before export."
+        }
+      }
+    ],
+    "referenceRow": "seedance-2-0-720p-ref",
+    "versionTip": {
+      "zh-CN": "找不到 4K？切到标准版。",
+      "en": "Missing 4K? Switch to Standard."
+    },
+    "versionDetail": {
+      "zh-CN": "默认的 Fast 和 Mini 最高到 720p。要出 1080p 或 4K，在生成面板里改选标准版，再看一次报价。",
+      "en": "Nomi starts on Fast. Fast and Mini stop at 720p. For 1080p or 4K, select Standard in the video panel and check the new estimate."
+    },
+    "compare": [
+      {
+        "slug": "seedance-2-0",
+        "row": "seedance-2-0-720p",
+        "when": {
+          "zh-CN": "对齐产品照、动作和声音",
+          "en": "Match a product image, motion and sound"
+        }
+      },
+      {
+        "name": "Seedance 1.5 Pro",
+        "url": "https://seed.bytedance.com/en/seedance1_5_pro",
+        "limits": {
+          "min": 4,
+          "max": 12,
+          "resolution": "1080p",
+          "audio": true
+        },
+        "when": {
+          "zh-CN": "用前代模型续做原有镜头",
+          "en": "Continue a project made with the previous model"
+        }
+      },
+      {
+        "slug": "kling-3-0",
+        "row": "kling-3-720p-audio",
+        "when": {
+          "zh-CN": "首尾帧已定，优先省预算",
+          "en": "Keep costs down with fixed start and end frames"
+        }
+      },
+      {
+        "slug": "seedance-2-5",
+        "row": "seedance-2-5-720p",
+        "when": {
+          "zh-CN": "要一镜连续拍完更长的动作",
+          "en": "Keep a longer action in one continuous shot"
+        }
+      }
+    ],
+    "reviews": [
+      {
+        "name": "小堤一明",
+        "url": "https://note.com/pon_kozutsumi/n/n97a02c8ad035",
+        "vendor": false,
+        "worked": {
+          "zh-CN": "饮料广告里的跑步和运球有动感。",
+          "en": "The running and basketball shots felt lively in a drink ad."
+        },
+        "watch": {
+          "zh-CN": "喝水时人变了，结尾像定格。作者只重做收尾，用同一张瓶照固定首尾帧，让水珠动。",
+          "en": "The face changed and the final product shot froze. He reused one bottle photo at both ends and animated the droplets."
+        }
+      },
+      {
+        "name": "r/aivideos",
+        "url": "https://www.reddit.com/r/aivideos/comments/1smtzb9/",
+        "vendor": false,
+        "worked": {
+          "zh-CN": "每一镜都用同一张光线清楚的正脸照，人物更容易认。",
+          "en": "Reusing a well-lit front view helped keep the same character recognizable."
+        },
+        "watch": {
+          "zh-CN": "跨镜后发型、脸型和衣料会变。剪在一起前，先比对特写。",
+          "en": "Hair, face shape and fabric still drifted. Compare the close-ups before cutting shots together."
+        }
+      },
+      {
+        "name": "Emily Peng · Kapwing",
+        "url": "https://www.kapwing.com/resources/is-seedance-2-5-actually-better-than-2-0-heres-what-i-found/",
+        "vendor": true,
+        "worked": {
+          "zh-CN": "对比 2.5，作者更喜欢 2.0 拍出的追气球画面。",
+          "en": "In a balloon chase, Peng preferred the look of 2.0 over 2.5."
+        },
+        "watch": {
+          "zh-CN": "开汽水罐时，拉环不清楚，气泡声晚了。把手指碰到拉环的画面和声音对一遍。",
+          "en": "The soda tab was hard to see and the fizz came late. Check the sound against the moment the tab lifts."
+        }
+      },
+      {
+        "name": "Rohit Rao · Segmind",
+        "url": "https://blog.segmind.com/seedance-2-0-generated-video-examples-from-real-prompt-tests/",
+        "vendor": true,
+        "worked": {
+          "zh-CN": "摄影机绕着手表走，金属反光也跟着变化。",
+          "en": "Metal reflections shifted as the camera moved around a watch."
+        },
+        "watch": {
+          "zh-CN": "短片里同时要求三次切镜和细致音效时，请求失败了。原因未确认，可以先拆成单镜。",
+          "en": "A short three-shot request with detailed sound failed on Segmind. The cause is unclear. Try one shot at a time."
+        }
+      }
+    ]
+  }
+}

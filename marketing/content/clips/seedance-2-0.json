@@ -1,4 +1,209 @@
 {
   "slug": "seedance-2-0",
-  "clips": []
+  "clips": [
+    {
+      "id": "x-2020717903134204344-5",
+      "workUrl": "https://x.com/johnAGI168/status/2020717903134204344",
+      "start": 5.1,
+      "end": 14.9,
+      "curation": {
+        "reviewer": "Mac2-Codex",
+        "date": "2027-01-01",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      },
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 4448533,
+      "sha256": "874a83815e3006f17d6065a5e08d7c9db9c19e069b7aa6607f9501cd2c62542f",
+      "posterSha256": "4afa1d0f55e643deedabdc89bd66f13b67362b48e32dd08f8cffd714402376ba",
+      "previewBytes": 271312,
+      "previewSha256": "bea2452f032f2c4dadee314b1c0f618ecc9dabb474b96cd1752dfdc0f231d6aa",
+      "durationSec": 9.8,
+      "screen": {
+        "sha256": "874a83815e3006f17d6065a5e08d7c9db9c19e069b7aa6607f9501cd2c62542f",
+        "names": []
+      }
+    },
+    {
+      "id": "x-2020267913316561195-1",
+      "workUrl": "https://x.com/BFAVicky/status/2020267913316561195",
+      "start": 1.85,
+      "end": 7.55,
+      "curation": {
+        "reviewer": "Mac2-Codex",
+        "date": "2027-01-01",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      },
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 640,
+        "h": 360
+      },
+      "width": 640,
+      "height": 360,
+      "bytes": 710603,
+      "sha256": "efbba1151e34caef998d7fc3a578b8bad566ec960b06d39517323b276326eb93",
+      "posterSha256": "55ac4eec786d86716b3163c45a22b870175e1ac5bca5e6d5fc1be8e40814f04a",
+      "previewBytes": 148762,
+      "previewSha256": "f12a4d4b3d8eda6983234d70080da3836f2aa033b1783e2c0794ac587f680864",
+      "durationSec": 5.7,
+      "screen": {
+        "sha256": "efbba1151e34caef998d7fc3a578b8bad566ec960b06d39517323b276326eb93",
+        "names": []
+      }
+    },
+    {
+      "id": "x-2021260675960504802-4",
+      "workUrl": "https://x.com/op7418/status/2021260675960504802",
+      "start": 4.75,
+      "end": 13.25,
+      "curation": {
+        "reviewer": "Mac2-Codex",
+        "date": "2027-01-01",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      },
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 1153996,
+      "sha256": "72551f6c9347575d78dafb84a69579c49625940b981c6229901e52165ce630ed",
+      "posterSha256": "1bc33bf9b3b2150d68cfc2f9832e198a725d5cd4dac1a49f19c68b3fc76b3b4a",
+      "previewBytes": 268117,
+      "previewSha256": "a30d6a17f153bc58966efb631be58f15c2b6d34c4305b23ee2469ea6b79a0974",
+      "durationSec": 8.5,
+      "screen": {
+        "sha256": "72551f6c9347575d78dafb84a69579c49625940b981c6229901e52165ce630ed",
+        "names": []
+      }
+    },
+    {
+      "id": "x-2020515830874636716-6",
+      "workUrl": "https://x.com/johnAGI168/status/2020515830874636716",
+      "start": 6.2,
+      "end": 14.9,
+      "curation": {
+        "reviewer": "Mac2-Codex",
+        "date": "2027-01-01",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      },
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 2255594,
+      "sha256": "c3570bb47955aaea652f0b4b69a65c74c32c3852a268346d3bacc7ce23c88d66",
+      "posterSha256": "92a7890fa28b8896323e7a7403668cc06b9846555d64bc8a970af0e50ec89e4e",
+      "previewBytes": 266450,
+      "previewSha256": "841ecdf0bbd8d287b7d41b41ff3717921b8f3fb0e1495448ac1be20dd67fff60",
+      "durationSec": 8.7,
+      "screen": {
+        "sha256": "c3570bb47955aaea652f0b4b69a65c74c32c3852a268346d3bacc7ce23c88d66",
+        "names": []
+      }
+    },
+    {
+      "id": "x-2020794007291404726-6",
+      "workUrl": "https://x.com/johnAGI168/status/2020794007291404726",
+      "start": 6.3,
+      "end": 12.8,
+      "curation": {
+        "reviewer": "Mac2-Codex",
+        "date": "2027-01-01",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      },
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 860370,
+      "sha256": "81145f111b90696f4895fb13aca534f46a17f594dafb462bf6c55907f3fbdbaa",
+      "posterSha256": "acabd45e4d8a7083d800d092ebabb7c63da8371192e65bb4b5ebb231097bfc84",
+      "previewBytes": 176477,
+      "previewSha256": "7df7c86180b0c3f37127d23ff92dfeea34f11bdfa75e8f46e5b760c4c594889a",
+      "durationSec": 6.5,
+      "screen": {
+        "sha256": "81145f111b90696f4895fb13aca534f46a17f594dafb462bf6c55907f3fbdbaa",
+        "names": []
+      }
+    },
+    {
+      "id": "x-2020727853281628276-3",
+      "workUrl": "https://x.com/johnAGI168/status/2020727853281628276",
+      "start": 3.9,
+      "end": 12.5,
+      "curation": {
+        "reviewer": "Mac2-Codex",
+        "date": "2027-01-01",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      },
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 3637305,
+      "sha256": "8d997f6ddb648d59967148de135d271dee5e5fdccc4f6295891bc0c8d60054a8",
+      "posterSha256": "03de4202fda092f4b03be483eaa42f1c04b1b87593070176665f9eff8ac44b0d",
+      "previewBytes": 282468,
+      "previewSha256": "7f546b6cc204bd0b1a8060dc0b7e8c5333f81d8b580e25543b3ea4f47b974069",
+      "durationSec": 8.6,
+      "screen": {
+        "sha256": "8d997f6ddb648d59967148de135d271dee5e5fdccc4f6295891bc0c8d60054a8",
+        "names": []
+      }
+    }
+  ]
 }

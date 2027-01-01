@@ -32,17 +32,17 @@ function metaLine(work) {
   return [work.platformLabel, work.heatLabel, work.publishedAt].filter(Boolean).join(' · ')
 }
 
-function renderTile({ clip, work }, index, locale, spanClass) {
+export function renderTile({ clip, work }, index, locale, spanClass, { label, silent = false } = {}) {
   const t = LABELS[locale]
   const author = work.authorDisplay || work.author
   const data = [
     ['index', index], ['w', clip.width], ['h', clip.height], ['author', author], ['meta', metaLine(work)],
     ['range', t.range(formatClipRange(clip))], ['url', work.url], ['src', clipSrc(clip.id)], ['poster', clipPosterSrc(clip.id)],
   ].map(([k, v]) => `data-${k}="${escapeAttr(String(v))}"`).join(' ')
-  return `<button type="button" class="mp-clip${spanClass}" data-clip ${data} aria-label="${escapeAttr(`${t.play}${author}`)}"><video muted loop playsinline preload="none" width="${clip.width}" height="${clip.height}" poster="${escapeAttr(clipPosterSrc(clip.id))}" src="${escapeAttr(clipPreviewSrc(clip.id))}" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">${escapeText(author)}</span></button>`
+  return `<button type="button" class="mp-clip${spanClass}" data-clip ${data}${silent ? ' data-silent' : ''} aria-label="${escapeAttr(`${t.play}${label || author}`)}"><video muted loop playsinline preload="none" width="${clip.width}" height="${clip.height}" poster="${escapeAttr(clipPosterSrc(clip.id))}" src="${escapeAttr(clipPreviewSrc(clip.id))}" tabindex="-1" aria-hidden="true"></video>${label ? '' : `<span class="mp-clip-chip">${escapeText(author)}</span>`}</button>`
 }
 
-function renderDialog(locale) {
+export function renderDialog(locale) {
   const t = LABELS[locale]
   const btn = (label, svg, attr) => `<button type="button" class="mp-clip-btn" aria-label="${escapeAttr(label)}" ${attr}>${svg}</button>`
   return `<dialog class="mp-clip-dialog" id="mp-clip-dialog" data-board="model.work-open" aria-label="${escapeAttr(t.heading)}">
@@ -108,11 +108,12 @@ export function worksWallClientJs() {
   const sound = dialog.querySelector('[data-sound]')
   const area = new Map()
   let current = 0
+  const paused = new Set()
   const limit = () => (window.innerWidth <= ${WALL_NARROW_PX} ? ${WALL_MAX_PLAYING_NARROW} : ${WALL_MAX_PLAYING})
   const settle = () => {
     const winners = new Set()
     if (!still && !dialog.open) {
-      ;[...area.entries()].filter(([, a]) => a > 0).sort((a, b) => b[1] - a[1]).slice(0, limit()).forEach(([tile]) => winners.add(tile))
+      ;[...area.entries()].filter(([tile, a]) => a > 0 && !paused.has(tile)).sort((a, b) => b[1] - a[1]).slice(0, limit()).forEach(([tile]) => winners.add(tile))
     }
     tiles.forEach((tile) => {
       const video = tile.querySelector('video')
@@ -126,6 +127,18 @@ export function worksWallClientJs() {
   }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1] })
   const watch = () => tiles.forEach((tile) => { io.unobserve(tile); io.observe(tile) })
   window.addEventListener('resize', settle, { passive: true })
+  document.querySelectorAll('[data-motion]').forEach((btn) => {
+    const tile = tiles.find((t) => t.dataset.index === btn.dataset.motion)
+    if (!tile) return
+    if (still) { btn.hidden = true; return }
+    btn.addEventListener('click', () => {
+      if (paused.has(tile)) paused.delete(tile)
+      else paused.add(tile)
+      btn.setAttribute('aria-label', paused.has(tile) ? btn.dataset.play : btn.dataset.pause)
+      btn.classList.toggle('paused', paused.has(tile))
+      settle()
+    })
+  })
   const setMuted = (muted) => {
     stage.muted = muted
     sound.setAttribute('aria-pressed', String(!muted))
@@ -141,6 +154,8 @@ export function worksWallClientJs() {
     field('range').textContent = d.range
     field('url').href = d.url
     field('count').textContent = (current + 1) + ' / ' + tiles.length
+    sound.hidden = tiles[current].hasAttribute('data-silent')
+    stage.controls = sound.hidden
     stage.poster = d.poster
     stage.src = d.src
     setMuted(true)

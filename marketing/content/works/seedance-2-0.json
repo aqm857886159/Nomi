@@ -146,14 +146,14 @@
       "platform": "x",
       "url": "https://x.com/johnAGI168/status/2020515830874636716",
       "author": "John (@johnAGI168)",
-      "authorIsMaker": false,
-      "readBack": "Let's go! Points are burning, tests are ongoing. Seedance 2.0 prompt👇 Style: Hollywood Professional Racing Movie (Le Mans Style), Cinematic Night, Rain, High Stakes Sport. Duration: 15s. [00-05s] Shot 1: The Veteran (Interior/Close-up). Rain lashes the windshield of a…",
+      "authorIsMaker": true,
+      "readBack": "Let's go! Points are burning, tests are ongoing.",
       "publishedAt": "2026-02-08",
-      "checkedAt": "2026-12-12",
+      "checkedAt": "2027-01-01",
       "metrics": {
         "likes": null
       },
-      "usesModelEvidence": "Curated in ZeroLu/awesome-seedance (seedance-2-0 showcase): Let's go! Points are burning, tests are ongoing. Seedance 2.0 prompt👇 Style: Hollywood Professional Racing Movie (Le Ma",
+      "usesModelEvidence": "The post explicitly labels the three-shot racing prompt Seedance 2.0.",
       "via": {
         "name": "ZeroLu/awesome-seedance",
         "url": "https://github.com/ZeroLu/awesome-seedance"
@@ -163,14 +163,82 @@
       "platform": "x",
       "url": "https://x.com/johnAGI168/status/2020794007291404726",
       "author": "John (@johnAGI168)",
-      "authorIsMaker": false,
-      "readBack": "Funds are burning 🔥 Hollywood is calling it Amazing! MAX POWER! Seedance 2.0 NB👍 prompt👇 Style: IMAX 70mm Film, Denis Villeneuve Style, Gritty Realism, Epic Scale, Desaturated. Duration: 15s. [00-05s] Extreme Wide Shot (The Scale). A colossal sandstorm, miles high,…",
+      "authorIsMaker": true,
+      "readBack": "Funds are burning 🔥 Hollywood is calling it Amazing!",
       "publishedAt": "2026-02-09",
-      "checkedAt": "2026-12-12",
+      "checkedAt": "2027-01-01",
       "metrics": {
         "likes": null
       },
-      "usesModelEvidence": "Curated in ZeroLu/awesome-seedance (seedance-2-0 showcase): Funds are burning 🔥 Hollywood is calling it Amazing! MAX POWER! Seedance 2.0 NB👍 prompt👇 Style: IMAX 70mm Film, Denis",
+      "usesModelEvidence": "The post names Seedance 2.0 for the vehicle jumping ahead of a sandstorm.",
+      "via": {
+        "name": "ZeroLu/awesome-seedance",
+        "url": "https://github.com/ZeroLu/awesome-seedance"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/johnAGI168/status/2020717903134204344",
+      "author": "John (@johnAGI168)",
+      "authorIsMaker": true,
+      "readBack": "Seedance 2.0到底是什么神仙模型啊",
+      "publishedAt": "2026-02-09",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "Creator shared the giant cat meme with its Seedance 2.0 text prompt.",
+      "via": {
+        "name": "ZeroLu/awesome-seedance",
+        "url": "https://github.com/ZeroLu/awesome-seedance"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/BFAVicky/status/2020267913316561195",
+      "author": "尾鳍Vicky (@BFAVicky)",
+      "authorIsMaker": true,
+      "readBack": "根据@图片1的脚本生成@图片2香水产品的广告内容",
+      "publishedAt": "2026-02-07",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "The creator tagged the two-image perfume test #seedance 2.0 and shared the script and bottle reference.",
+      "via": {
+        "name": "ZeroLu/awesome-seedance",
+        "url": "https://github.com/ZeroLu/awesome-seedance"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/op7418/status/2021260675960504802",
+      "author": "歸藏(guizang.ai) (@op7418)",
+      "authorIsMaker": true,
+      "readBack": "Seedance 2.0 纯提示词生成",
+      "publishedAt": "2026-02-10",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "The post attributes this MUJI concept film to a text-only Seedance 2.0 prompt.",
+      "via": {
+        "name": "ZeroLu/awesome-seedance",
+        "url": "https://github.com/ZeroLu/awesome-seedance"
+      }
+    },
+    {
+      "platform": "x",
+      "url": "https://x.com/johnAGI168/status/2020727853281628276",
+      "author": "John (@johnAGI168)",
+      "authorIsMaker": true,
+      "readBack": "Seedance 2.0模型能力真没有边界了?",
+      "publishedAt": "2026-02-09",
+      "checkedAt": "2027-01-01",
+      "metrics": {
+        "likes": null
+      },
+      "usesModelEvidence": "The post includes the Seedance 2.0 text prompt for a zipper opening in the sky.",
       "via": {
         "name": "ZeroLu/awesome-seedance",
         "url": "https://github.com/ZeroLu/awesome-seedance"

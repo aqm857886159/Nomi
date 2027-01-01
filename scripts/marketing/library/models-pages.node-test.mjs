@@ -9,6 +9,8 @@ import { renderDocument } from '../shell.mjs'
 import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { frontProblems, loadFront, splitEditorial } from './editorial.mjs'
 import { CHART_TEXT_PX } from './model-charts.mjs'
+import { creditedClips, guideFaqs } from './creator-guide.mjs'
+import { modelLaunches } from './launches.mjs'
 import { renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
 import { modelMetaDescription, modelPages, renderModelDetail as renderDetail, specRows } from './models-pages.mjs'
 import { withoutBreakMarks } from '../html-scan.mjs'
@@ -26,6 +28,43 @@ const row = (rows, label) => rows.find(([name]) => name === label)?.[1]
 
 // 只管断行的记号不算字：比的是读者念到的那句话
 const renderModelDetail = (...args) => withoutBreakMarks(renderDetail(...args))
+
+test('Seedance 两种语言各保留一个正式网址，六个静音片段和实测都有可核对的来源', () => {
+  const pages = modelPages(loadSiteData())
+  const guide = modelLaunches().guides.get('seedance-2-0')
+  for (const locale of ['zh-CN', 'en']) {
+    const path = `marketing/${locale === 'en' ? 'en/' : ''}models/seedance-2-0.html`
+    const matches = pages.filter((p) => p.output[locale] === path)
+    assert.equal(matches.length, 1)
+    const html = withoutBreakMarks(matches[0].render(locale, { ...shared, version: '0.25.2' }))
+    const graph = JSON.parse(/<script type="application\/ld\+json">([\s\S]+?)<\/script>/.exec(html)[1])['@graph']
+    const citations = graph.find((e) => e['@type'] === 'TechArticle').citation
+    const questions = graph.find((e) => e['@type'] === 'FAQPage').mainEntity
+    assert.equal(questions.length, 11)
+    for (const question of questions) assert.doesNotMatch(question.acceptedAnswer.text, /\{\w+\}/)
+    const clips = [...html.matchAll(/<button [^>]*data-clip data-index="(\d+)"[^>]*data-url="([^"]+)"[^>]* data-silent [^>]*><video muted loop/g)]
+    assert.equal(clips.length, 6)
+    for (const url of [...clips.map((m) => m[2]), ...guide.reviews.map((r) => r.url)]) {
+      assert.ok(html.includes(`href="${url}"`) && citations.includes(url), url)
+    }
+    assert.match(html, /href="https:\/\/seed\.bytedance\.com\/en\/seedance2_0"/)
+    assert.doesNotMatch(html, /\bkie\b|data-launch-pending/i)
+  }
+})
+
+test('案例不能重复或缺署名，问答用当前供应商的时长、分辨率和参考图上限', () => {
+  const guide = modelLaunches().guides.get('seedance-2-0')
+  const selection = selectWorksForLocale('seedance-2-0', 'en')
+  assert.throws(() => creditedClips({ ...guide, cases: [guide.hero] }, selection), /只能出现一次/)
+  const missing = structuredClone(selection)
+  missing.clips[0].work.author = ''
+  assert.throws(() => creditedClips(guide, missing), /署名/)
+  assert.throws(() => creditedClips({ ...guide, cases: [] }, selection), /双语说明/)
+  const facts = model({ durationByVendor: { apimart: { min: 4, max: 15 } }, resolutionsByVendor: { apimart: ['720p'] } }).facts
+  const answer = (a) => guideFaqs([{ q: '?', a }], facts, 'en')[0].a
+  assert.equal(answer('{seconds}, {resolution}, {image_ref}'), '4–15 s, 720p, 2')
+  assert.throws(() => answer('{missing}'), /missing/)
+})
 
 test('meta description: an explicit description wins over the headline', () => {
   const editorial = { headline: '一句话定位，五十个字以内就够了。'.repeat(1), description: '这是专门写给搜索结果的描述，比一句话定位更完整，长度正好落在五十到一百六十个字符之间，说明这个模型是什么、适合谁。' }

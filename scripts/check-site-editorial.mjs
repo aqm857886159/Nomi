@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { listHtmlFiles, rootFromArgs } from './marketing/html-scan.mjs'
 import { findBenchmarkRow, getBenchmark } from './marketing/library/benchmarks.mjs'
 import { catalogEligibleModels } from './marketing/library/data.mjs'
-import { hasClip, listLaunches, validateLaunches } from './marketing/library/launches.mjs'
+import { listLaunches, standaloneReady, validateLaunches } from './marketing/library/launches.mjs'
 import { MODEL_PRICING_BY_SLUG } from './marketing/prices.mjs'
 import {
   EDITORIAL_LOCALES,
@@ -122,7 +122,7 @@ export function findEditorialProblems({
       const match = MODEL_PAGE.exec(pagePath)
       if (match && !NON_MODEL_ROUTES.has(match[2])) pages.set(`${match[2]}|${match[1] ? 'en' : 'zh-CN'}`, pagePath)
     }
-    const launched = new Set(launches.filter(hasClip).map((launch) => launch.slug))
+    const launched = new Set(launches.filter(standaloneReady).map((launch) => launch.slug))
     for (const slug of launched) {
       for (const locale of EDITORIAL_LOCALES) {
         if (!pages.has(`${slug}|${locale}`)) problems.push(`${slug}: 有带成片的新上架记录，但官网没有 ${locale} 的页面（跑 pnpm run build:site）`)

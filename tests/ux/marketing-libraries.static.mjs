@@ -1,3 +1,4 @@
+import { modelLaunches } from '../../scripts/marketing/library/launches.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { contentByLocale } from '../../scripts/marketing/content.mjs'
@@ -172,11 +173,9 @@ for (const locale of ['zh-CN', 'en']) {
   expect(!footerFull.includes('>更新说明<') && !footerFull.includes('>Release notes<'), `${tag} footer omits duplicate release-notes label`)
 }
 
-// ---- 有自家样片页就必须有封面：launches 记录里有成片的模型，模型库清单里要有它的卡，卡上的图是那条记录的 poster ----
+// ---- 有独立样片页就必须有封面：正式列表中的模型，模型库清单里要有它的卡，卡上的图是那条记录的 poster ----
 const launchesDir = path.join(root, 'marketing/content/launches')
-const launches = (fs.existsSync(launchesDir) ? fs.readdirSync(launchesDir).filter((name) => name.endsWith('.json')) : [])
-  .map((name) => JSON.parse(fs.readFileSync(path.join(launchesDir, name), 'utf8')))
-  .filter((launch) => launch.sample?.clip?.src && launch.sample.clip.poster)
+const { standalone: launches } = modelLaunches(launchesDir)
 for (const listPage of ['marketing/models.html', 'marketing/en/models.html', 'marketing/ja/models.html']) {
   const html = read(listPage)
   for (const { slug, sample } of launches) {
