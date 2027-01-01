@@ -165,7 +165,7 @@ function secondsOf(model) {
   return [...out].filter(Number.isFinite).sort((left, right) => left - right)
 }
 
-function modelCard(model, locale, detailLocale, art) {
+function modelCard(model, locale, detailLocale, art, guide) {
   const copy = copyFor(locale)
   const editorial = modelEditorial(model.slug, detailLocale)
   const duration = formatDurationRangeText(model, locale)
@@ -174,11 +174,16 @@ function modelCard(model, locale, detailLocale, art) {
   const vendorNames = apiVendors(model, locale).map((vendor) => vendor.name)
   const unit = locale === 'en' ? 's' : '秒'
   const use = modelUse(model, locale).text
+  // 版本共用同一页。带上用户在价格表看到的版本名，排除同表里的其它模型。
+  const aliases = guide ? [
+    model.slug, model.label.replaceAll(' ', ''), model.label.replaceAll(' ', '-'),
+    ...guide.compare.filter((row) => row.slug === model.slug).map((row) => row.version?.[locale]),
+  ] : []
   return {
     title,
     media: art ? { ...art, alt: art.alt[locale] ?? art.alt.en } : null,
     kind: model.kind,
-    find: [title, model.label, editorial?.maker, ...vendorNames, ...intentLabels(model, locale), copy.models.sections[model.kind], use, summary, ...secondsOf(model).map((second) => `${second}${unit}`)]
+    find: [title, model.label, ...aliases, editorial?.maker, ...vendorNames, ...intentLabels(model, locale), copy.models.sections[model.kind], use, summary, ...secondsOf(model).map((second) => `${second}${unit}`)]
       .filter(Boolean).join(' ').toLowerCase(),
     maker: editorial?.maker ?? null,
     body: use,
@@ -195,7 +200,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const copy = copyFor(locale)
   const models = publicModels(data)
   const detailLocale = locale === 'ja' ? 'en' : locale
-  const { standalone: launches } = modelLaunches()
+  const { standalone: launches, guides } = modelLaunches()
   const covers = modelCovers(launches)
   const byKind = KIND_ORDER.map((kind) => ({ kind, items: models.filter((model) => model.kind === kind) })).filter((group) => group.items.length)
   const count = (kind) => byKind.find((group) => group.kind === kind)?.items.length ?? 0
@@ -203,7 +208,8 @@ export function renderModelIndex(locale, runtimeFacts, data) {
   const crumbs = [{ name: copy.crumbHome, path: '/' }, { name: copy.models.name, path: libraryPaths.models }]
   const finder = copy.models.finder
   const picks = [{ id: '', label: finder.all, count: models.length }, ...byKind.map(({ kind, items }) => ({ id: kind, label: copy.models.sections[kind], count: items.length }))]
-  const cards = byKind.flatMap(({ items }) => items).map((model) => modelCard(model, locale, detailLocale, covers[model.slug]))
+  const cards = byKind.flatMap(({ items }) => items).map((model) =>
+    modelCard(model, locale, detailLocale, covers[model.slug], locale === detailLocale ? guides.get(model.slug) : undefined))
   const modelSince = loadModelSince()
   const launchSection = launches.length ? `<section class="block" id="new" aria-labelledby="new-title">
   <div class="wrap">

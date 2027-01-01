@@ -29,6 +29,20 @@ const row = (rows, label) => rows.find(([name]) => name === label)?.[1]
 // 只管断行的记号不算字：比的是读者念到的那句话
 const renderModelDetail = (...args) => withoutBreakMarks(renderDetail(...args))
 
+test('模型库能按版本和网址找到同一张 Seedance 样页，不把比较对象当成它的版本', () => {
+  const index = modelPages(loadSiteData()).find((p) => p.output.en === 'marketing/en/models.html')
+  for (const locale of ['zh-CN', 'en']) {
+    const html = index.render(locale, { ...shared, version: '0.25.2' })
+    const url = `${locale === 'en' ? '/en' : ''}/models/seedance-2-0`
+    const cards = [...html.matchAll(/<a [^>]*href="([^"]+)" [^>]*data-find="([^"]*)"/g)]
+    const hits = (query) => cards.filter(([, , words]) => query.toLowerCase().split(' ').every((word) => words.includes(word))).map(([, href]) => href)
+    for (const term of ['Seedance 2.0 Fast', 'Seedance 2.0 Mini', 'seedance2.0', 'seedance-2.0', 'seedance-2-0', locale === 'en' ? 'Seedance 2.0 Standard' : 'Seedance 2.0 标准版']) {
+      assert.deepEqual(hits(term), [url], `${locale} ${term}`)
+    }
+    for (const other of ['Kling', 'Seedance 2.5']) assert.ok(!hits(other).includes(url))
+  }
+})
+
 test('Seedance 两种语言各保留一个正式网址，六个静音片段和实测都有可核对的来源', () => {
   const pages = modelPages(loadSiteData())
   const guide = modelLaunches().guides.get('seedance-2-0')
