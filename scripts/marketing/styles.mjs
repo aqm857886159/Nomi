@@ -129,6 +129,7 @@ a.media-card:hover, .media-card:target { border-color: var(--accent); color: inh
 .card-media.square { aspect-ratio: 1 / 1; }
 .card-media img { width: 100%; height: 100%; object-fit: cover; }
 .card-body { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); }
+.card-maker { font: var(--type-caption); color: var(--fg-secondary); }
 .card-text { font: var(--type-caption); color: var(--fg-secondary); overflow-wrap: anywhere; }
 .media-card .card-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .card-meta { margin-top: auto; padding-top: var(--space-2); font: var(--type-caption); color: var(--fg-secondary); white-space: pre-line; }

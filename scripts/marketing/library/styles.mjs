@@ -54,6 +54,20 @@ const libraryOnlyCss = `
 
 /* 挑一个、填一格 */
 .jump .button[aria-pressed="true"] { background: var(--fg-primary); border-color: var(--fg-primary); color: var(--bg-canvas); }
+.jump .button span { color: var(--accent); font-variant-numeric: tabular-nums; }
+.jump .button[aria-pressed="true"] span { color: var(--bg-canvas); }
+.finder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-4); }
+.finder > .field:first-child { grid-column: 1 / -1; }
+.finder .jump { grid-column: 1 / -1; margin-top: 0; }
+.finder [hidden] { display: none; }
+.page-hero .actions + .finder { margin-top: var(--space-4); }
+.finder-results { padding-top: 0; border-top: 0; }
+.finder-results :is(.card-grid, .card, .media-card)[hidden], .finder-empty[hidden] { display: none; }
+.finder-empty { display: grid; justify-items: start; gap: var(--space-3); }
+@media (max-width: 760px) {
+  .finder { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .finder .jump { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); scrollbar-width: none; }
+}
 .field { width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-control); background: var(--bg-surface); }
 .field:focus { border-color: var(--accent); outline-offset: 1px; }
 
@@ -178,19 +192,13 @@ body.mp-lock { overflow: hidden; }
 
 /** 广告类目页的搜索和卡片、一条一页的版面。 */
 const promptsOnlyCss = `
-.prompt-finder { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--space-4); }
-.prompt-finder .jump { grid-column: 1 / -1; margin-top: 0; }
-.prompt-finder [hidden] { display: none; }
-.prompt-results { padding-top: 0; border-top: 0; }
 .prompt-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-5) var(--space-4); }
-.prompt-grid[hidden], .prompt-card[hidden], .prompt-empty[hidden] { display: none; }
 .prompt-grid + .prompt-grid { margin-top: var(--space-5); }
 .prompt-card { background: none; border: 0; border-radius: 0; overflow: visible; gap: var(--space-2); }
 .prompt-card .card-media { margin-bottom: var(--space-3); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); }
 .prompt-card-link:hover .card-media { border-color: var(--accent); }
 .prompt-card .card-text { display: block; }
 .prompt-card .copy-button { margin-top: auto; align-self: start; }
-.prompt-empty { display: grid; justify-items: start; gap: var(--space-3); }
 .prompt-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: var(--space-6); row-gap: var(--space-4); margin-top: var(--space-4); }
 /* 竖片放到第一屏装得下的最大：屏幕高就大，矮就小，底下不切掉。 */
 .is-portrait .prompt-layout { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-5); }
@@ -212,8 +220,6 @@ const promptsOnlyCss = `
 .prompt-shots p { color: var(--fg-secondary); }
 @media (max-width: 760px) {
   .prompt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-2); }
-  .prompt-finder { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
-  .prompt-finder .jump { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); scrollbar-width: none; }
   .prompt-layout, .is-portrait .prompt-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; row-gap: var(--space-3); margin-top: var(--space-3); }
   .prompt-cover { grid-row: auto; }
   .prompt-cover .film-frame { width: fit-content; margin-inline: auto; }
