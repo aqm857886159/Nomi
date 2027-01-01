@@ -248,7 +248,7 @@ describe('付费卡投影 · 等人决定', () => {
       realT('zh-CN'),
       { locale: 'zh-CN', unit: 'credits' },
     )!
-    expect(multiUnit.slot.price?.subtotal.amount).toBe('约 0.7 积分 + 5 点')
+    expect(multiUnit.slot.price?.subtotal.amount).toBe(`${realT('zh-CN')('generationCommon.composer.sendCost.amount.about', { amount: realT('zh-CN')('generationCommon.composer.sendCost.amount.credits', { value: '0.7' }) })} + ${realT('zh-CN')('generationCommon.composer.sendCost.amount.credits', { value: '5' })}`)
   })
 
   it('图片：主按钮说「张」；有一段视频就说视频', () => {

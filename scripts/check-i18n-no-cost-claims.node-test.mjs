@@ -206,3 +206,12 @@ test('任务中心仅结算回执可显示积分：只放行登记键的精确�
   assert.equal(scanDictionaries(dict({ taskCenter: { footer: { todaySpent: '今天免费 0 积分' } } }, { taskCenter: { footer: footerEn } })).hits.length, 1)
   assert.equal(scanDictionaries(dict({ other: { ...rowZh, ...footerZh } }, { other: { ...rowEn, ...footerEn } })).hits.length, 4)
 })
+
+test('钱的单位只叫「积分」：金额占位后面写「点」就红，即使那个键登记过原句', () => {
+  for (const zh of ['{{value}} 点', '这次约 {{value}}点。', '还差 {{shortfall}} 点', '{{amount}} 点']) {
+    const pill = { generationCommon: { composer: { sendCost: { creditsPill: zh } } } }
+    assert.deepEqual(scanDictionaries(dict(pill)).hits.map((hit) => hit.rule), ['retired-money-unit'], zh)
+  }
+  // 不是钱的「点」照旧：轨迹点的个数、钟点、「{{value}} 点击」。
+  assert.deepEqual(scanDictionaries(dict({ a: { pointCount: '{{count}} 个点', track: '{{count}} 点', hint: '{{value}} 点击' } })).hits, [])
+})

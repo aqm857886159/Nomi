@@ -101,11 +101,10 @@ export const COST_LABEL_EXACT = Object.freeze({
   // 目录价那一句的补充（草稿参数还没选全时）：只认这一句。
   'generationCommon.composer.sendCost.catalogPartialSelection': Object.freeze({ 'zh-CN': '参数还没选全，按已选的参数估。', en: 'Not every option is chosen yet; estimated from the ones you picked.' }),
   'generationCommon.composer.sendCost.amount.credits': Object.freeze({ 'zh-CN': '{{value}} 积分', en: '{{value}} credits' }),
-  'generationCommon.composer.sendCost.creditsPill': Object.freeze({ 'zh-CN': '{{value}} 点', en: '{{value}} credits' }),
-  'generationCommon.composer.sendCost.creditsEstimate': Object.freeze({ 'zh-CN': '这次约 {{value}} 点。按{{vendor}}公开价目估，出完按{{vendor}}实际扣费记。', en: 'About {{value}} credits this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.' }),
-  'generationCommon.composer.sendCost.creditsOutputEstimate': Object.freeze({ 'zh-CN': '仅输出约 {{value}} 点 · 实际按 token 结算，出完按{{vendor}}实际扣费记。', en: 'Output estimate {{value}} credits · billed by actual tokens. Recorded at the actual {{vendor}} charge once done.' }),
-  'generationCommon.composer.sendCost.creditsUpperBound': Object.freeze({ 'zh-CN': '最多约 {{value}} 点。按{{vendor}}公开价目和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。', en: 'At most about {{value}} credits. Estimated at the {{vendor}} public rate for {{bound}}; billed by {{settle}}, recorded at the actual {{vendor}} charge once done.' }),
-  'generationCommon.composer.sendCost.creditsLowerBound': Object.freeze({ 'zh-CN': '至少约 {{value}} 点。价目只公开了输出部分，参考素材另计，出完按{{vendor}}实际扣费记。', en: 'At least about {{value}} credits. The price list covers the output only; reference media are billed on top. Recorded at the actual {{vendor}} charge once done.' }),
+  'generationCommon.composer.sendCost.creditsEstimate': Object.freeze({ 'zh-CN': '这次约 {{amount}}。按{{vendor}}公开价目估，出完按{{vendor}}实际扣费记。', en: 'About {{amount}} this time. Estimated at the {{vendor}} public rate. Recorded at the actual {{vendor}} charge once done.' }),
+  'generationCommon.composer.sendCost.creditsOutputEstimate': Object.freeze({ 'zh-CN': '仅输出约 {{amount}} · 实际按 token 结算，出完按{{vendor}}实际扣费记。', en: 'Output estimate {{amount}} · billed by actual tokens. Recorded at the actual {{vendor}} charge once done.' }),
+  'generationCommon.composer.sendCost.creditsUpperBound': Object.freeze({ 'zh-CN': '最多约 {{amount}}。按{{vendor}}公开价目和{{bound}}估，实际按{{settle}}结算，出完按{{vendor}}实际扣费记。', en: 'At most about {{amount}}. Estimated at the {{vendor}} public rate for {{bound}}; billed by {{settle}}, recorded at the actual {{vendor}} charge once done.' }),
+  'generationCommon.composer.sendCost.creditsLowerBound': Object.freeze({ 'zh-CN': '至少约 {{amount}}。价目只公开了输出部分，参考素材另计，出完按{{vendor}}实际扣费记。', en: 'At least about {{amount}}. The price list covers the output only; reference media are billed on top. Recorded at the actual {{vendor}} charge once done.' }),
   'generationCommon.composer.sendCost.creditsUsdConversion': Object.freeze({ 'zh-CN': '按换算口径（{{date}}）约 {{usd}}。', en: 'About {{usd}} at the {{date}} conversion rate.' }),
   'generationCommon.composer.sendCost.durationDouble': Object.freeze({ 'zh-CN': '超过 {{after}} 秒整条按双倍计。', en: 'Clips over {{after}} s are billed at 2× for the entire clip.' }),
   'generationCommon.composer.sendCost.durationMultiplier': Object.freeze({ 'zh-CN': '超过 {{after}} 秒整条按 {{multiplier}} 倍计。', en: 'Clips over {{after}} s are billed at {{multiplier}}× for the entire clip.' }),
@@ -314,10 +313,17 @@ export const FIX_HINT = '界面不谈钱（#957）：只说动作事实；上游
 const flatOf = (node, prefix = '') => Object.entries(node).flatMap(([key, value]) => (typeof value === 'string' ? [[`${prefix}${key}`, value]] : value && typeof value === 'object' ? flatOf(value, `${prefix}${key}.`) : []))
 
 /** 返回 { hits: [{locale,key,text}]，stale: [key] }。dictionaries = { 'zh-CN': {...}, en: {...} }。 */
+/** 钱的单位只叫「积分」（词条在 sendCost.amount.credits）：金额占位后面写「点」就红，登记过原句也不放行。{{count}} 点这类计数不是钱。 */
+export const RETIRED_MONEY_UNIT = /\{\{\s*(?:value|amount|credits|cost|balance|need|shortfall)\s*\}\}\s*点(?![击钟])/
+
 export function scanDictionaries(dictionaries, { notMoney = NOT_MONEY, chargeRiskExact = CHARGE_RISK_DISCLOSURE_EXACT } = {}) {
   const hits = []
   for (const locale of Object.keys(NO_COST_CLAIMS)) {
     for (const [key, value] of flatOf(dictionaries[locale] ?? {})) {
+      if (locale === 'zh-CN' && RETIRED_MONEY_UNIT.test(value)) {
+        hits.push({ locale, key, text: value.slice(0, 60), rule: 'retired-money-unit' })
+        continue
+      }
       // 结构解：这个键只认精确值，**在原文上**逐字比较（不规整、不看正则）——带插值占位、罗马数字、软连字符、任何别的值都红。
       const exact = [COST_LABEL_EXACT, LOCAL_ONLY_NO_COST_EXACT, chargeRiskExact].find((table) => Object.prototype.hasOwnProperty.call(table, key))?.[key]
       if (exact) {
@@ -367,7 +373,7 @@ async function main() {
   })
   const hits = [...valueHits, ...keyHits, ...sourceHits]
   if (!hits.length) { console.log('check:i18n-no-cost-claims OK'); return }
-  for (const h of hits) console.error(`  ${h.locale} ${h.key}: ${h.text}`)
+  for (const h of hits) console.error(`  ${h.locale} ${h.key}: ${h.text}${h.rule === 'retired-money-unit' ? '  ← 钱的单位写「积分」，用 generationCommon.composer.sendCost.amount.credits' : ''}`)
   if (hits.length) console.error(FIX_HINT)
   process.exit(1)
 }
