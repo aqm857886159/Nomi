@@ -54,15 +54,18 @@ import { handOverShotsOp } from './productionHandOverShotsOp'
 import { AREA_EDIT_OP, AREA_EDIT_WITHDRAW_OP } from '../../../electron/shared/agentCapabilities/areaEdit'
 import { editAreaForAgent, withdrawAreaEdit } from '../generationCanvas/regionEdit/regionEditForAgent'
 import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdrawnNotice } from '../../../electron/shared/contracts/canvasHandOver'
-import { settleWithdrawnShots } from '../generationCanvas/runner/generationQueueStore'
+import { settleWithdrawnShots } from '../generationCanvas/runner/withdrawnShots'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
 import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskActions'
+import { STORYBOARD_CARDS_OP } from '../../../electron/shared/storyboardRunFacts'
+import { readStoryboardCards } from '../creation/storyboard/storyboardCards'
 import { arrangeAgentStoryboardDesign, extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, readAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
 import { readAgentPricedOverview, withStoryboardRowCosts } from '../creation/storyboard/exec/storyboardReceiptCosts'
 import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
 import { editingLayoutNow } from '../preview/editingPanelLayoutSlice'
 import { layoutPatchOf } from '../../../electron/shared/agentCapabilities/layout'
+import { projectPromptForDisplay } from '../../../electron/shared/storyboard/promptMentions'
 import { modelText } from '../ai/systemPrompt/modelText'
 import {
   arrangeProductionShots,
@@ -187,11 +190,11 @@ async function confirmSpendFromMainProcess(info: SpendConfirmPayload): Promise<{
   const nodeLabel =
     node?.title?.trim() ||
     (typeof node?.prompt === 'string' && node.prompt.trim()
-      ? node.prompt.trim().slice(0, 24)
+      ? projectPromptForDisplay(node.prompt, []).trim().slice(0, 24)
       : i18n.t('runtime.capability.newNode'))
   // 参考图门 vs 生成门（Phase B）：定妆/场景卡（meta.referenceSheet）= 参考图门（相机图标+措辞），否则生成门。
   const isReference = Boolean(node?.meta && (node.meta as Record<string, unknown>).referenceSheet === true)
-  const promptPreview = typeof info.prompt === 'string' && info.prompt.trim() ? info.prompt.trim().slice(0, 60) : ''
+  const promptPreview = typeof info.prompt === 'string' && info.prompt.trim() ? projectPromptForDisplay(info.prompt, []).trim().slice(0, 60) : ''
   const projectName = typeof info.projectName === 'string' ? info.projectName.trim() : ''
   // 拆解是**用户自己点的**那一下，不是 AI 代他花钱：金币图标、说清这一批要发几次调用。
   const isDeconstruct = info.intent === 'deconstruct'
@@ -471,6 +474,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (op === AREA_EDIT_OP) return editAreaForAgent(data)
   if (op === AREA_EDIT_WITHDRAW_OP) return withdrawAreaEdit(data)
   if (op === 'storyboard.has-design') return hasAgentStoryboardDesign(data)
+  if (op === STORYBOARD_CARDS_OP) return readStoryboardCards(data)
   if (op === 'storyboard.read-design') return readAgentStoryboardDesign(data)
   if (op === 'storyboard.read-priced') return readAgentPricedOverview({ ...(typeof data.documentId === 'string' ? { documentId: data.documentId } : {}) })
   if (op === 'storyboard.upsert-design') return withStoryboardRowCosts(data, upsertAgentStoryboardDesign(data))

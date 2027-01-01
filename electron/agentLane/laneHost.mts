@@ -331,7 +331,15 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     };
     let projection = currentProjection();
     const listeners = new Set<(next: LaneProjection) => void>();
+    let queueKey = '';
     const publish = (tracePublish?: LaneProjection['tracePublish']) => {
+      // 关宿主收尾时队列会被清空，那些话并没有说出去：盘上那份不跟着清。
+      const waiting = closed ? undefined : drive?.queued();
+      const nextKey = waiting?.map((item) => item.entryId).join() ?? queueKey;
+      if (waiting && nextKey !== queueKey) {
+        queueKey = nextKey;
+        options.onQueue?.({ laneName, sessionId }, waiting.map(projectQueuedMessage));
+      }
       snapshot = buildSnapshot();
       projection = tracePublish ? { ...currentProjection(), tracePublish } : currentProjection();
       for (const listener of listeners) listener(projection);
@@ -502,34 +510,19 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
           return {};
         }
         if (command.kind === 'steer' || command.kind === 'follow-up' || command.kind === 'prompt') {
-          const question = gate?.pending();
-          if (
-            gate
-            && question?.toolName === ASK_USER_VERB_NAME
-            && command.text.trim()
-            && gate.answer(question.toolCallId, 'answer', command.text)
-          ) {
-            failures.reset();
-            executionOptions?.onAccepted?.();
-            return {};
-          }
-          const held = gate?.holding();
-          if (
-            gate
-            && held
-            && command.text.trim()
-            && gate.settleHold(held.toolCallId, { kind: 'redirected', text: command.text.trim() })
-          ) {
-            failures.reset();
-            executionOptions?.onAccepted?.();
-            return {};
-          }
-          const steering = command.kind !== 'follow-up' || Boolean(gate?.pending());
           const message = await awaitWithAbortSignal(inputMessage(command.text), admission);
           admission.throwIfAborted();
           if (closed) throw new Error('Closed');
+          // 拼这句话的工夫里他可能已经点了卡，所以到这里才看哪张卡还开着。
+          const card = gate?.pending();
+          const question = card?.toolName === ASK_USER_VERB_NAME ? card : undefined;
+          const held = gate?.holding();
+          const steering = command.kind !== 'follow-up' || Boolean(card || held);
+          // 先排进队再收卡：pi 跑完这批工具就来取插话，和工具结果进同一次请求，不多跑一轮。
           const entryId = lane.enqueue(steering ? 'steer' : 'followUp', { message, submittedAt: command.submittedAt });
-          if (steering) {
+          if (question) gate?.answerInNextMessage(question.toolCallId, command.text);
+          else if (held) gate?.settleHold(held.toolCallId, { kind: 'redirected', text: command.text });
+          else {
             while (gate?.pending()) {
               gate.answer(
                 gate.pending()!.toolCallId,
@@ -538,6 +531,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
               );
             }
           }
+          if (question || held) failures.reset();
           lane.runQueued();
           executionOptions?.onAccepted?.();
           return { queuedEntryId: entryId };
@@ -581,6 +575,8 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
             const unsaid = await lane.stop('window-closed');
             // pi 按用途分两队。退回草稿按原入队次序，同文的两句也保留各自的编号。
             if (unsaid.length) onUnconsumed?.(unsaid.sort((a, b) => a.order - b.order).map(projectQueuedMessage));
+            // 主动切对话：这些话交回界面了，归它那份「未发送」列表。没有接手人（退出、换项目、刷新）就留在盘上。
+            if (onUnconsumed) options.onQueue?.({ laneName, sessionId }, []);
           }
         } finally {
           lane.dispose();

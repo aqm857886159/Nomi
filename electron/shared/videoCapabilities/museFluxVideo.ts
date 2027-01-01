@@ -30,6 +30,8 @@ function museMode(
     transportTaskKind: id === "t2v" ? "text_to_video" : "image_to_video",
     ...(id === "auto" || id === "t2v" ? {} : { fixedParams: { generation_type: id } }),
     ...(id === "t2v" ? {} : { maxTotalReferences: 30 }),
+    // Only explicit auto accepts a prompt alone. An unrecorded image task still needs a reference.
+    ...(id === "reference" ? { minReferences: 1 } : id === "auto" ? { minReferences: 0 } : {}),
     attachmentLimits: {
       maxBytes: 200 * MIB, maxImages: 20,
       files: [
@@ -39,8 +41,6 @@ function museMode(
         { slot: MUSE_VIDEOS.kind, key: MUSE_VIDEOS.inputKey!, maxBytes: 40 * MIB },
         { slot: MUSE_AUDIOS.kind, key: MUSE_AUDIOS.inputKey!, maxBytes: 32 * MIB },
       ],
-      // Only explicit auto accepts a prompt alone. An unrecorded image task still needs a reference.
-      ...(id === "reference" ? { minCount: 1 } : id === "auto" ? { minCount: 0 } : {}),
       documents: { key: "document_urls", max: id === "t2v" ? 0 : 10, maxBytes: 32 * MIB },
       sourceTask: { key: "extend_from_task_id", alias: "source_task_id", prefix: "task_", slot: "video_ref", enabled: fromVideo || id === "auto" },
     },
@@ -72,7 +72,7 @@ export const MUSE_VIDEO_EXT_ARCHETYPE: ModelArchetype = {
     museMode("i2v", "single", "图生视频", "使用 1–20 张图片，可加参考音频", [{ ...MUSE_IMAGES, min: 1 }, MUSE_AUDIOS]),
     museMode("frame", "single", "首帧", "用一张图片作为开场", [MUSE_HEAD, MUSE_AUDIOS]),
     museMode("first_last", "firstlast", "首尾帧", "首帧和尾帧各一张，可另加 18 张参考图", [MUSE_HEAD, MUSE_TAIL, { ...MUSE_IMAGES, max: 18 }, MUSE_AUDIOS]),
-    museMode("frames", "single", "首帧 / 首尾帧", "一张图作首帧，多张图的前两张作首尾帧", [{ ...MUSE_IMAGES, min: 1 }, MUSE_AUDIOS]),
+    museMode("frames", "single", "首帧 / 首尾帧", "一张图作首帧，多张图的前两张作首尾帧", [{ ...MUSE_IMAGES, min: 1, framesByPosition: true }, MUSE_AUDIOS]),
     museMode("reference", "character", "全能参考", "至少一份参考，可只用音频", [MUSE_IMAGES, MUSE_VIDEOS, MUSE_AUDIOS]),
     ...([
       ["v2v", "视频转视频", "用原视频生成新视频"],

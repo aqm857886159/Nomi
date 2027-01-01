@@ -66,8 +66,8 @@
     }
   },
   {
-    "source": "skills/curated-boardwalk-eyewear-heat-haze/assets/cover.webp",
-    "sourceHash": "51dcd1373c3d9b52",
+    "source": "skills/curated-boardwalk-eyewear-heat-haze/assets/cover.png",
+    "sourceHash": "6d336d66062816e2",
     "files": {
       "640": "/assets/library/curated-boardwalk-eyewear-heat-haze-640.webp",
       "1280": "/assets/library/curated-boardwalk-eyewear-heat-haze-1280.webp"
@@ -282,8 +282,8 @@
     }
   },
   {
-    "source": "skills/curated-green-screen-spec-reveal/assets/cover.webp",
-    "sourceHash": "a35bf8b7a095dc97",
+    "source": "skills/curated-green-screen-spec-reveal/assets/cover.png",
+    "sourceHash": "bfd80fd6b3ed94c5",
     "files": {
       "640": "/assets/library/curated-green-screen-spec-reveal-640.webp",
       "1280": "/assets/library/curated-green-screen-spec-reveal-1280.webp"

@@ -26,10 +26,10 @@ import { printableQuote, sendCostDescription, sendCostPrinted } from '../../../s
 import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
 import { buildWorld } from '../../../tests/world'
 import { readCatalog } from '../../catalog/catalogStore'
-import { compileProfileOperationSync } from '../../catalog/profileHttpRequest'
+import { buildNoMappingImageFallbackBody, compileProfileOperationSync } from '../../catalog/profileHttpRequest'
 import { prepareHeadlessTaskParams } from '../../catalog/taskParams'
 import { deriveShotPrice } from '../../productionRun/shotPricing'
-import type { VendorPricePreview } from '../../shared/contracts/vendorPricePreview'
+import { OUTPUT_COUNT_KEYS, type VendorPricePreview } from '../../shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
 import { quoteFinalRequest, quoteSpendLine } from './vendorPricePreview'
 
@@ -50,6 +50,11 @@ beforeAll(() => {
         // 目录模板渲染不了的两类（价目主人第 ② 步选不中映射）：自定义调用脚本、没有映射的图片（运行时走回落）。
         { vendorKey: RELAY, modelKey: 'relay-custom', kind: 'video', labelZh: 'Relay Custom', pricing, customCall: { script: 'return 1', updatedAt: '2026-12-15T00:00:00Z' } },
         { vendorKey: RELAY, modelKey: 'relay-image-nomap', kind: 'image', labelZh: 'Relay Image', pricing },
+        // 名单里每个张数键各一行：往名单里加新键，下面那条自动带上。
+        ...OUTPUT_COUNT_KEYS.map((key) => ({
+          vendorKey: RELAY, modelKey: `relay-count-${key}`, kind: 'image' as const, labelZh: key, pricing,
+          meta: { parameters: [{ key, label: '张数', type: 'select', options: [1, 4], defaultValue: 1 }] },
+        })),
       ],
     },
   })
@@ -204,5 +209,15 @@ describe('官方价目只覆盖图片 / 视频：别的类别用户没填价就�
   it('图片 / 视频选不中目录行仍是「估不出 · 价目里没有」（官方快照连接上的老口径不变）', () => {
     expect(quoteFinalRequest({ vendorKey: 'apimart', request: { kind: 'text_to_image', prompt: '', extras: { modelKey: 'not-a-model' } } }, readCatalog()))
       .toMatchObject({ kind: 'unknown', reason: 'not-listed' })
+  })
+})
+
+describe('张数键只有一份：发出去几张，就按几张报价', () => {
+  it.each([...OUTPUT_COUNT_KEYS])('%s 选 4：发 n=4，报价乘 4', (key) => {
+    const modelKey = `relay-count-${key}`
+    const request = { kind: 'text_to_image' as const, prompt: 'Waves breaking', extras: { modelKey, [key]: 4 } }
+    const model = readCatalog().models.find((row) => row.modelKey === modelKey)!
+    expect(buildNoMappingImageFallbackBody({ model, request }).n).toBe(4)
+    expect(quoteFinalRequest({ vendorKey: RELAY, request }, readCatalog())).toMatchObject({ origin: 'catalog', credits: 8 })
   })
 })

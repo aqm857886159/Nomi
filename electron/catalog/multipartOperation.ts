@@ -8,6 +8,7 @@ import { renderTemplateValue } from "../ai/requestPipeline";
 import { readNomiLocalAsset } from "../assets/localAssetFile";
 import { appFetch } from "../appFetch";
 import { templateContext, buildProfileHttpRequest } from "./profileHttpRequest";
+import { isReferenceUrl } from "./taskParamsReferences";
 import type { HttpOperation, Model, Vendor } from "./types";
 import type { TaskRequest } from "../runtime";
 import type { LocalAssetReader } from "./assetLocalization";
@@ -42,8 +43,6 @@ const resolveReferenceMediaBytes: MultipartFileResolver = async (url) => {
 /** 把组好的 FormData 发出去（runtime 注入 requestMultipart 闭包，带 vendor/apiKey/url/headers）。 */
 export type MultipartSender = (form: FormData) => Promise<unknown>;
 
-const REF_URL_RE = /^(https?:\/\/|nomi-local:\/\/|data:|blob:|\/)/i;
-
 /** 渲染 multipart op → FormData → 发送。文本字段走模板；fileSource 解析出的参考媒体逐个上传。 */
 export async function executeMultipartOperation(input: {
   multipart: MultipartSpec;
@@ -73,7 +72,7 @@ export async function executeMultipartOperation(input: {
   // 2. 参考媒体 URL(s)。整 token 渲染 → string | string[]；只留 URL 形状的值。
   const source = renderTemplateValue(fileSource, input.context);
   const urls = (Array.isArray(source) ? source : [source]).filter(
-    (u): u is string => typeof u === "string" && REF_URL_RE.test(u.trim()),
+    (u): u is string => isReferenceUrl(u),
   );
   const picked = fileField ? (spec.multiple ? urls : urls.slice(0, 1)) : [];
   if (fileField && picked.length === 0) {

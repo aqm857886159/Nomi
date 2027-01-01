@@ -1,12 +1,16 @@
 import fc from 'fast-check'
 import { expect, it } from 'vitest'
-import { resolveExactGroupPlacement, type Size } from './canvasNodeLayout'
+import { resolveExactGroupPlacement, type Size, NODE_RENDER_SAFETY } from './canvasNodeLayout'
 
 it('matches exhaustive integer placement for random rigid clusters, zooms and obstacles', () => {
   const size = fc.record({ width: fc.integer({ min: 1, max: 6 }), height: fc.integer({ min: 1, max: 6 }) })
   const coord = fc.tuple(fc.integer({ min: -12, max: 24 }), fc.constantFrom(1, 2, 3)).map(([n, d]) => n / d)
   const box = fc.record({ kind: fc.constant('card'), position: fc.record({ x: coord, y: coord }), size })
   const footprint = (_kind: string, s: Size = { width: 1, height: 1 }) => ({ width: s.width + 1, height: s.height + 1 })
+  const measure = (c: { kind: string; size?: Size }) => {
+    const spaced = footprint(c.kind, c.size)
+    return { width: spaced.width - NODE_RENDER_SAFETY, height: spaced.height - NODE_RENDER_SAFETY }
+  }
   fc.assert(fc.property(fc.array(box, { minLength: 1, maxLength: 3 }), fc.array(box, { maxLength: 7 }),
     fc.constantFrom(0.5, 0.75, 1, 1.5, 2), fc.integer({ min: 8, max: 20 }), fc.integer({ min: 8, max: 20 }),
     (boxes, existing, zoom, width, height) => {
@@ -20,7 +24,7 @@ it('matches exhaustive integer placement for random rigid clusters, zooms and ob
       const collision = (dx: number, dy: number) => boxes.some((b) => existing.some((e) =>
         b.position.x + dx < e.position.x + (e.size.width + 1) && b.position.x + dx + (b.size.width + 1) > e.position.x &&
         b.position.y + dy < e.position.y + (e.size.height + 1) && b.position.y + dy + (b.size.height + 1) > e.position.y))
-      const result = resolveExactGroupPlacement(footprint, boxes, existing, {
+      const result = resolveExactGroupPlacement(measure, boxes, existing, {
         area, visualBounds: { x, y, width: w, height: h }, overhang, pad,
       })
       expect(collision(result.x, result.y)).toBe(false)
@@ -54,6 +58,9 @@ it('matches exhaustive integer placement for random rigid clusters, zooms and ob
     }), { seed: 25608, numRuns: 2000 })
 })
 
+// 这几条按「带间距占多大」写期望；间距现在由排版自己加，量尺先扣掉。
+const bare = (s: Size) => ({ width: s.width - NODE_RENDER_SAFETY, height: s.height - NODE_RENDER_SAFETY })
+
 it('rejects a contact that still overlaps after applying a fractional card position', () => {
   const size = { width: 2, height: 2 }
   const box = { kind: 'card', size, position: { x: -40 / 3, y: 0 } }
@@ -61,7 +68,7 @@ it('rejects a contact that still overlaps after applying a fractional card posit
   const area = { x: -5.5, y: 0, width: 5, height: 2 }
   // At dx=8, the translated left edge is strictly left of the obstacle's right edge in JS.
   expect(box.position.x + 8).toBeLessThan(obstacle.position.x + size.width)
-  expect(resolveExactGroupPlacement(() => size, [box], [obstacle], {
+  expect(resolveExactGroupPlacement(() => bare(size), [box], [obstacle], {
     area, visualBounds: { ...box.position, ...size }, overhang: 0, pad: 0,
   })).toEqual({ x: 9, y: 0 })
 })
@@ -70,8 +77,8 @@ it('balances clipping of an oversized composer and retains the full card if its 
   const size = { width: 20, height: 20 }
   const box = { kind: 'card', size, position: { x: 0, y: 0 } }
   const view = { area: { x: 0, y: 0, width: 80, height: 20 }, visualBounds: { ...box.position, ...size }, overhang: 40, pad: 16 }
-  expect(resolveExactGroupPlacement(() => size, [box], [], view)).toEqual({ x: 30, y: 0 })
-  expect(resolveExactGroupPlacement(() => size, [box], [{ ...box, position: { x: 30, y: 0 } }], view)).toEqual({ x: 0, y: 0 })
+  expect(resolveExactGroupPlacement(() => bare(size), [box], [], view)).toEqual({ x: 30, y: 0 })
+  expect(resolveExactGroupPlacement(() => bare(size), [box], [{ ...box, position: { x: 30, y: 0 } }], view)).toEqual({ x: 0, y: 0 })
 })
 
 it('ignores obstacles from another category and falls below a completely occupied viewport', () => {
@@ -80,7 +87,7 @@ it('ignores obstacles from another category and falls below a completely occupie
   const area = { x: 0, y: 0, width: 40, height: 40 }
   const view = { area, visualBounds: { ...box.position, ...size }, overhang: 0, pad: 0 }
   const obstacle = { ...box, size: area }
-  const footprint = (_kind: string, s = size) => s
-  expect(resolveExactGroupPlacement(footprint, [box], [{ ...obstacle, categoryId: 'assets' }], view)).toEqual({ x: 0, y: 0 })
-  expect(resolveExactGroupPlacement(footprint, [box], [obstacle], view).y).toBeGreaterThanOrEqual(area.height)
+  const measure = (c: { size?: typeof size }) => ({ width: (c.size ?? size).width - NODE_RENDER_SAFETY, height: (c.size ?? size).height - NODE_RENDER_SAFETY })
+  expect(resolveExactGroupPlacement(measure, [box], [{ ...obstacle, categoryId: 'assets' }], view)).toEqual({ x: 0, y: 0 })
+  expect(resolveExactGroupPlacement(measure, [box], [obstacle], view).y).toBeGreaterThanOrEqual(area.height)
 })

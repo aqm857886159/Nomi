@@ -1,6 +1,7 @@
 // 节点下方那一行（板 docs/design/boards/2026-11-26-sample-mode/：sample.below-row 及其各态）。
 // 只在当前这一版是样片时出现：左边有效期小标，右边「出高清 · 价」（过期换「重拍样片 · 价」，在路上写「高清生成中」），
 // 出高清没成时下面多一行原因。高清版、普通视频、老项目节点读不出样片事实 → 这一行不存在。
+import { useGenerationNodeActivity } from '../../components/canvasProductionScope'
 import { userFailureText } from '../../../observability/userText'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -266,7 +267,8 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
   React.useEffect(() => { setActionError('') }, [node.id, node.status, sample.draftTaskId, run?.phase])
   const expired = expiry?.kind === 'expired'
   const hidden = useNodeOutsideRowsHidden() && !inFlow
-  const busy = node.status === 'queued' || node.status === 'running' || node.status === 'recoverable'
+  const activity = useGenerationNodeActivity(node)
+  const busy = activity.busy || node.status === 'recoverable'
   // 重拍样片照节点现在的设置发：节点已经换成别的模型时，这颗按钮不是「重拍样片」，不画（发新的走生成框）。
   const onSampleRow = (node.meta?.archetype as { id?: unknown } | undefined)?.id === sample.archetype.id
   const rowRef = React.useRef<HTMLDivElement>(null)
@@ -302,11 +304,10 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
           onSampleRow ? <RedraftButton node={node} onFeedback={reportActionError} /> : null
         ) : (
           <>
-            <span className="text-caption text-nomi-ink-60">{t('generationCommon.sample.fullPrice')}</span>
             {spec.finalResolutions.length > 1 ? (
               <NomiSegmented
                 fit="content"
-                density="compact"
+                density="row"
                 ariaLabel={t('generationCommon.sample.finalResolution')}
                 value={resolution}
                 onChange={setChoice}
@@ -403,10 +404,12 @@ const ROW_BUTTON_CLASS = cn(
 )
 
 /** 钮上的价：和发送键同一句（「约 8.46 积分」）；估不出 / 忙着 = 不印数、不印 0。 */
-function RowButton({ label, ariaLabel, cost, disabled, disabledReason, onClick, ...attrs }: {
+function RowButton({ label, ariaLabel, cost, note, disabled, disabledReason, onClick, ...attrs }: {
   label: string
   ariaLabel: string
   cost: SendCost
+  /** 只在悬停说明（读屏随悬停说明读到）里补的一句，不占行上的地方。 */
+  note?: string
   disabled?: boolean
   disabledReason?: string
   onClick: () => void
@@ -436,7 +439,9 @@ function RowButton({ label, ariaLabel, cost, disabled, disabledReason, onClick, 
     <TooltipProvider delayDuration={120}>
       <Tooltip delayDuration={120}>
         <TooltipTrigger asChild>{button}</TooltipTrigger>
-        <TooltipContent data-sample-button-hover="">{hover}</TooltipContent>
+        <TooltipContent data-sample-button-hover="">
+          {note ? `${hover}\n${note}` : hover}
+        </TooltipContent>
       </Tooltip>
     </TooltipProvider>
   )
@@ -470,6 +475,7 @@ function MakeFinalButton({ node, sample, resolution, disabled, onFeedback, onDec
       label={t('generationCommon.sample.makeFinal')}
       ariaLabel={t('generationCommon.sample.makeFinalAria', { resolution })}
       cost={cost}
+      note={t('generationCommon.sample.fullPrice')}
       disabled={effectiveDisabled}
       disabledReason={paused ? t('common.modelPaused') : undefined}
       onClick={() => { void makeFinal() }}
@@ -482,7 +488,7 @@ function RedraftButton({ node, onFeedback }: { node: GenerationCanvasNode; onFee
   const { t } = useTranslation()
   React.useSyncExternalStore(subscribeCatalogStore, getCatalogStoreState, getCatalogStoreState)
   const graph = useComposerGraph(node.id)
-  const busy = node.status === 'queued' || node.status === 'running'
+  const { busy } = useGenerationNodeActivity(node)
   const address = nodeSelectedModelAddress((node.meta || {}) as Record<string, unknown>)
   const paused = Boolean(address.vendorKey && address.modelKey && isCatalogRowPaused(address.vendorKey, address.modelKey))
   const effectiveDisabled = busy || paused

@@ -1,10 +1,11 @@
 // 「改一块」：在一张出好的图上框一块、写一句，照点下去那一刻的那一版改，原位多一版。
 //
-// 这里是唯一的主人：框的坐标、哪些模型改得了一块、圈图怎么画、发出去的那次执行长什么样，都从这里来。
+// 这里是唯一的主人：哪些模型改得了一块、圈图怎么画、发出去的那次执行长什么样，都从这里来（框怎么换成像素在 `imageRegion.ts`，助手看圈住的那一块也用它）。
 // 圈和那句话是这一次运行的输入（`RegionEditRequest`，随运行走），不写进节点：节点自己的提示词、参考、模型一个字不动，
 // 所以下一次整张重画照旧，不会带着上次的圈发出去。
 import type { ModelOption } from '../../../config/models'
 import type { AreaBox } from '../../../../electron/shared/agentCapabilities/areaEdit'
+import { MIN_REGION_SIDE, regionPixels, type PixelSize, type RegionRect } from '../../../../electron/shared/imageRegion'
 import type { ArchetypeRegionEdit, ModelArchetype } from '../../../../electron/shared/modelArchetypes/types'
 import { ASPECT_RATIO_META_KEYS } from '../../../../electron/shared/aspectRatioValue'
 import { modesInTask } from '../../../../electron/shared/modelArchetypes/modeForInputs'
@@ -18,10 +19,6 @@ import { readModeChannelBody, type VendorMappingsReader } from '../nodes/control
 import { resolveArchetypeForOption } from '../nodes/nodeModelArchetype'
 import { resolveTaskArchetype } from '../runner/catalogTaskResolve'
 
-/** 框的位置，按图的宽高算 0–1：画布放大缩小、换窗口、换张大小不同的图，都是同一块。 */
-export type RegionRect = Readonly<{ x: number; y: number; width: number; height: number }>
-export type PixelSize = Readonly<{ width: number; height: number }>
-
 /** 一次「改一块」要发的全部：点下去那一刻冻住，之后换主图、改模型、改提示词都不影响它。 */
 export type RegionEditRequest = Readonly<{
   source: Readonly<{ resultId: string; url: string } & PixelSize>
@@ -34,9 +31,6 @@ export type RegionEditRequest = Readonly<{
 
 /** 一次只要一张；比例固定跟原图（留着卡上选的比例，新旧两版就对不上）；台词只跟着整张画走。 */
 const DROPPED_META_KEYS: ReadonlySet<string> = new Set(['n', 'dialogue', ...ASPECT_RATIO_META_KEYS])
-
-/** 框最小占图宽 / 高的这么多：再小连一行小字都圈不住。 */
-export const MIN_REGION_SIDE = 0.02
 
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value))
 
@@ -53,17 +47,6 @@ const thousandth = (value: number): number => Math.round(clamp(value, 0, 1) * 10
 /** 同一块换成「左上右下」：助手读到的、写回来的都是这个形状（见 `areaEdit.ts`）。 */
 export function boxFromRegion(rect: RegionRect): AreaBox {
   return { left: thousandth(rect.x), top: thousandth(rect.y), right: thousandth(rect.x + rect.width), bottom: thousandth(rect.y + rect.height) }
-}
-
-/** 框在原图上的像素：向外取整（宁可多圈一个像素，不把边上那一笔字切掉）。 */
-export function regionPixels(rect: RegionRect, size: PixelSize): { x: number; y: number; width: number; height: number } {
-  const x = Math.floor(clamp(rect.x, 0, 1) * size.width)
-  const y = Math.floor(clamp(rect.y, 0, 1) * size.height)
-  return {
-    x, y,
-    width: Math.max(1, Math.ceil(clamp(rect.x + rect.width, 0, 1) * size.width) - x),
-    height: Math.max(1, Math.ceil(clamp(rect.y + rect.height, 0, 1) * size.height) - y),
-  }
 }
 
 /** 这个档案里「给图改图」的那个方式（放大、拆图层也收图，但它们不听一句话）。 */

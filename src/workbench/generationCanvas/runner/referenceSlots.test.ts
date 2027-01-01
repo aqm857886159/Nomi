@@ -1,12 +1,19 @@
 import { describe, expect, it, vi } from 'vitest'
 import { NODE_KIND_CONNECTS, validateReferenceEdge } from '../../../../electron/shared/canvas/edgeAdmission'
 import * as referenceCapabilities from '../agent/referenceEdgeCapability'
+import { SLOT_ACCEPTS } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import * as referenceLayout from './nodeReferenceLayout'
 import { buildArchetypeInputParams } from '../nodes/controls/archetypeMeta'
 import { canFitReferenceEdge, resolveReferencePlacement, resolveReferenceSlots, decideArrayReferenceRemoval, findOrphanArrayReferences } from './referenceSlots'
 import { resolveCanvasReferenceConnection, resolveMentionReference } from '../model/canvasReferenceConnection'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { referenceCapableSibling } from '../../creation/storyboard/shotRow/shotReferenceCells'
+import { autoReferenceShot } from '../../creation/storyboard/exec/storyboardAutoReference'
+import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
+import { compileShotOutbound } from '../../../../electron/shared/storyboard/storyboardPromptCompiler'
+import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
+import type { PlanShot } from '../agent/storyboardPlan'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 function node(
@@ -41,7 +48,7 @@ describe('generic reference admission and capacity', () => {
       const source = node('source', asset)
       const admitted = validateReferenceEdge(source, dest, 'reference').ok
       expect({
-        slot: slots.some(slot => referenceCapabilities.SLOT_ACCEPTS[slot.kind].includes(asset)),
+        slot: slots.some(slot => SLOT_ACCEPTS[slot.kind].includes(asset)),
         capacity: canFitReferenceEdge(source, dest, [source, dest], [], 'reference'),
         fromSource: referenceCapabilities.connectionCreateVerdictsForSource(source, [dest.kind])[0].ok,
         toTarget: referenceCapabilities.connectionCreateVerdictsForTarget(dest, [asset])[0].ok,
@@ -380,5 +387,96 @@ describe('findOrphanArrayReferences — 显示出的数组参考必有对应边�
     const tgt = target('video', 'runway-gen4.5', 'i2v') // meta 已清
     const edges: GenerationCanvasEdge[] = [{ id: 'e1', source: 'a', target: 'tgt', mode: 'character_ref', order: 0 }]
     expect(findOrphanArrayReferences([a, tgt], edges)).toEqual([])
+  })
+})
+
+describe('首帧不反：明说的帧排在普通参考前；首帧格里有上传图时，新连的线去尾帧', () => {
+  const urls = (tgt: GenerationCanvasNode, nodes: GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[]) =>
+    Object.fromEntries(resolveReferenceSlots(tgt, nodes, [...edges]).filter((slot) => slot.fills.length).map((slot) => [slot.slotKind, slot.fills.map((fill) => fill.url)]))
+  const sources = [node('a', 'image', { url: 'https://x/a.png' }), node('b', 'image', { url: 'https://x/b.png' })]
+  const edge = (source: string, mode: GenerationCanvasEdge['mode'], order: number): GenerationCanvasEdge => ({ id: source, source, target: 'tgt', mode, order })
+
+  it('先连普通参考、后连明说首帧：首帧是明说的那张；多参考方式原序不动', () => {
+    const edges = [edge('a', 'reference', 0), edge('b', 'first_frame', 1)]
+    const frames = target('video', 'seedance-2', 'firstlast')
+    expect(urls(frames, [...sources, frames], edges).first_frame).toEqual(['https://x/b.png'])
+    const omni = target('video', 'seedance-2', 'omni', { referenceVideoUrls: ['https://x/v.mp4'] })
+    expect(urls(omni, [...sources, omni], edges).image_ref).toEqual(['https://x/a.png', 'https://x/b.png'])
+  })
+
+  it.each([['kling-3.0', 'i2v'], ['wan-2.7', 'i2v'], ['viduq3-pro', 'i2v'], ['viduq3-turbo', 'i2v'], ['muse-video-ext', 'frames']])(
+    '%s %s 按位置读图：明说的首帧排第 1、尾帧排第 2', (archetype, mode) => {
+      const list = target('video', archetype, mode)
+      expect(urls(list, [...sources, list], [edge('a', 'reference', 0), edge('b', 'first_frame', 1)]).image_ref).toEqual(['https://x/b.png', 'https://x/a.png'])
+      // muse 同时连明说首尾帧时自动挑到带首尾帧格的方式，不经这张列表。
+      if (mode === 'i2v') expect(urls(list, [...sources, list], [edge('a', 'last_frame', 0), edge('b', 'first_frame', 1)]).image_ref).toEqual(['https://x/b.png', 'https://x/a.png'])
+    })
+
+  it.each(['拖线', '直接建线'])('首帧格里是上传图，再%s连一张：上传图留在首帧，这条线记成尾帧', (way) => {
+    const tgt = target('video', 'seedance-2', 'firstlast', { referenceImageUrls: ['https://x/b.png'] })
+    useGenerationCanvasStore.setState({ nodes: [...sources, tgt], edges: [], pendingConnectionSourceId: 'a' })
+    if (way === '拖线') useGenerationCanvasStore.getState().connectToNode('tgt')
+    else useGenerationCanvasStore.getState().connectNodes('a', 'tgt')
+    const state = useGenerationCanvasStore.getState()
+    expect(state.edges.map((item) => item.mode)).toEqual(['last_frame'])
+    expect(urls(tgt, state.nodes, state.edges)).toEqual({ first_frame: ['https://x/b.png'], last_frame: ['https://x/a.png'] })
+  })
+
+  it('首帧格里不是上传图、或这个节点是多参考：线还是原来的叫法', () => {
+    const empty = target('video', 'seedance-2', 'firstlast')
+    useGenerationCanvasStore.setState({ nodes: [...sources, empty], edges: [] })
+    useGenerationCanvasStore.getState().connectNodes('a', 'tgt')
+    useGenerationCanvasStore.getState().connectNodes('b', 'tgt')
+    expect(useGenerationCanvasStore.getState().edges.map((item) => item.mode)).toEqual(['reference', 'reference'])
+    const omni = target('video', 'seedance-2', 'omni', { referenceImageUrls: ['https://x/b.png'], referenceVideoUrls: ['https://x/v.mp4'] })
+    useGenerationCanvasStore.setState({ nodes: [...sources, omni], edges: [] })
+    useGenerationCanvasStore.getState().connectNodes('a', 'tgt')
+    expect(useGenerationCanvasStore.getState().edges.map((item) => item.mode)).toEqual(['reference'])
+  })
+})
+
+describe('参考类的图不自动当尾帧：角色 / 场景卡只在没有别的画面时补首帧', () => {
+  const sent = (tgt: GenerationCanvasNode, nodes: GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[] = []) =>
+    resolveReferencePlacement(tgt, nodes, [...edges]).slots.flatMap((slot) => slot.fills.map((fill) => `${slot.slotKind}:${fill.url}`))
+
+  it.each([['kling-3.0', 'i2v'], ['muse-video-ext', 'first_last']])('分镜表自动绑的角色图、场景图 + 接上一镜（%s %s）：只发上一镜', (archetypeId, modeId) => {
+    const archetype = MODEL_ARCHETYPES.find((item) => item.id === archetypeId)!
+    const shot = { id: 's2', index: 2, shotKind: 'video', durationSec: 5, prompt: '林薇走进后巷', anchorIds: ['c', 's'], modelKey: archetype.identifierPatterns[0], modeId,
+      frames: [{ id: 'f', source: { kind: 'previous-tail', sourceShotId: 's1', sourceNodeId: 'n', sourceResultId: 'r', binding: { url: 'https://x/prev.png' } } }] } as unknown as PlanShot
+    const bound = autoReferenceShot(shot, [{ anchorId: 'c', name: '林薇', url: 'https://x/linwei.png' }, { anchorId: 's', name: '后巷', url: 'https://x/alley.png' }])
+    const mode = archetype.modes.find((item) => item.id === modeId)!
+    const tgt = target('video', archetypeId, modeId, shotReferenceMetaPatch(mode, compileShotOutbound(bound, 'shot', { mode }).referenceBindings))
+    // 只有一张画面时发出去的样子，和不带角色卡的同一镜相同（muse 首尾帧缺尾帧会按「自动」方式发，这一点改前就是这样）。
+    expect(sent(tgt, [tgt])).toEqual(['image_ref:https://x/prev.png'])
+    // 行上建议换过去的方式，要真收得下参考图（muse 的「首帧」方式收不下）。
+    expect(referenceCapableSibling(mode, archetype)?.modeLabel).toBe(archetypeId === 'muse-video-ext' ? '自动' : undefined)
+  })
+
+  it.each(['拖线', '直接建线'])('手工%s：先角色卡、再上一镜，发上一镜；只有角色卡时它补首帧', (way) => {
+    const card = node('card', 'character', { url: 'https://x/linwei.png' })
+    const prev = node('prev', 'image', { url: 'https://x/prev.png' })
+    const tgt = target('video', 'kling-3.0', 'i2v')
+    useGenerationCanvasStore.setState({ nodes: [card, prev, tgt], edges: [] })
+    const connect = (id: string) => {
+      if (way === '直接建线') return useGenerationCanvasStore.getState().connectNodes(id, 'tgt')
+      useGenerationCanvasStore.setState({ pendingConnectionSourceId: id })
+      useGenerationCanvasStore.getState().connectToNode('tgt')
+    }
+    const now = () => sent(tgt, [card, prev, tgt], useGenerationCanvasStore.getState().edges)
+    connect('card')
+    expect(now()).toEqual(['image_ref:https://x/linwei.png'])
+    connect('prev')
+    expect(now()).toEqual(['image_ref:https://x/prev.png'])
+  })
+
+  it('明说了尾帧的角色卡照发尾帧', () => {
+    const card = node('card', 'character', { url: 'https://x/linwei.png' })
+    const prev = node('prev', 'image', { url: 'https://x/prev.png' })
+    const tgt = target('video', 'seedance-2.5-apimart', 'firstlast')
+    useGenerationCanvasStore.setState({ nodes: [card, prev, tgt], edges: [] })
+    useGenerationCanvasStore.getState().connectNodes('prev', 'tgt')
+    useGenerationCanvasStore.getState().connectNodes('card', 'tgt', 'last_frame')
+    expect(sent(tgt, [card, prev, tgt], useGenerationCanvasStore.getState().edges))
+      .toEqual(['first_frame:https://x/prev.png', 'last_frame:https://x/linwei.png'])
   })
 })

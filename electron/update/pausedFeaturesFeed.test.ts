@@ -12,7 +12,7 @@ const world = vi.hoisted(() => ({
   fetchText: vi.fn(),
 }));
 vi.mock("electron", () => ({
-  app: { get isPackaged() { return world.isPackaged; } },
+  app: { get isPackaged() { return world.isPackaged; }, getVersion: () => "0.26.1" },
   BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { send: (...args: unknown[]) => world.sent.push(args) } }] },
   ipcMain: { handle: (channel: string, handler: (event: unknown) => unknown) => world.handlers.set(channel, handler) },
 }));
@@ -79,12 +79,12 @@ describe("取名单", () => {
     expect(world.sent.at(-1)).toEqual(["nomi:paused-features:changed", []]);
   });
 
-  it("请求认不出是谁：只有一个固定地址，不带参数、不带头", async () => {
+  it("请求认不出是谁：只有一个固定地址，不带参数，只报 Nomi 和版本号", async () => {
     await open();
     await vi.advanceTimersByTimeAsync(3_000);
     const [url, options] = world.fetchText.mock.calls[0]!;
     expect(url).toBe("https://nomiaqm.com/paused-features.json");
-    expect(options).toEqual({ timeoutMs: 10_000, maxBytes: 64 * 1024, allowRedirect: false });
+    expect(options).toEqual({ timeoutMs: 10_000, maxBytes: 64 * 1024, allowRedirect: false, headers: { "User-Agent": "Nomi/0.26.1" } });
   });
 
   it("断网重开：上一次取到的马上算数；一直连不上，满一天自己恢复", async () => {

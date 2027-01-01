@@ -54,7 +54,7 @@ function ContextPanel({ usage, tidy, open = false, notice, draft = '', notes, lo
           thinking: { supportedLevels: ['low', 'medium', 'high'], level: 'medium', canTurnOff: false },
           draft: fixedEditorOwner(draft),
           draftReadOnly: true,
-          onAddReference: () => undefined,
+          onPoint: () => undefined,
           context: { usage: { ...fx.context.usage, ...usage }, tidy: { ...fx.context.tidy, ...tidy } },
           openPopover: open ? 'context' : null,
         }}

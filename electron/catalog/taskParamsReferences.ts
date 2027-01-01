@@ -5,10 +5,14 @@ import { firstString, isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind } from "../shared/modelArchetypes/types";
 import { referenceInputParams } from "./archetypeInput";
+import { bodyReferencedParamKeys } from "./paramTranslate";
 import { hasMentions, numberPromptReferences, projectPromptForSend } from "../shared/storyboard/promptMentions";
-import { classifyReferenceKey, type ReferenceFamily } from "./referenceReachability";
+import { referenceKeyDeclarationFor, type ReferenceFamily } from "../shared/modelArchetypes/referenceKeys";
 import { readSelectedComfyReferenceContract, type ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";
 import type { TaskParamsInput } from "./taskParams";
+
+// 键属于哪个参考族只认共享声明；未声明的键（包括名字像参考的控制键）回 null。
+const classifyReferenceKey = (key: string): ReferenceFamily | null => referenceKeyDeclarationFor(key)?.family ?? null;
 
 const REFERENCE_KEYS_BY_FAMILY: Record<ReferenceFamily, readonly string[]> = {
   image: ["referenceImages", "referenceImageUrls", "firstFrameUrl", "lastFrameUrl", "image_url", "image_urls", "first_frame_url", "last_frame_url", "reference_images", "reference_image_urls"],
@@ -62,6 +66,22 @@ export function firstReferenceImage(request: TaskParamsInput, selected?: Paramet
 }
 
 /**
+ * 请求体里的单图聚合位 `image_url`（模板拿它当首帧 / 那一张图）。
+ * 只凭「参考列表里排第一」认出来、而这张图已经以参考图的身份（reference_image_urls）进了请求体时，不再把它另当首帧发一次
+ * ——MiniMax H3 的参考生视频就是这样被拼成「首帧 + 参考」两样，在本机被拒（官方直连），或多带一个首帧发出去（kie）。
+ * 明说是首 / 尾帧、或点名了 image_url 的照旧；请求体读不到参考图键的渠道（通用中转只读 image_url）也照旧靠它过图。
+ */
+export function singleImageAlias(extras: JsonRecord, references: JsonRecord, selected?: ParameterReferenceSelection): string | undefined {
+  const url = firstReferenceImage({ extras }, selected);
+  if (!url) return undefined;
+  if (firstString(extras.image_url, extras.imageUrl, extras.firstFrameUrl, extras.lastFrameUrl)) return url;
+  const body = (selected?.operation as { body?: unknown } | null | undefined)?.body;
+  const sentAsReference = Array.isArray(references.reference_image_urls) && references.reference_image_urls.includes(url)
+    && bodyReferencedParamKeys(body).includes("reference_image_urls");
+  return sentAsReference ? undefined : url;
+}
+
+/**
  * 全部参考图（多模态理解用）。数据本来就是数组，只是 firstReferenceImage 按单图语义截了第 0 张。
  * 视频拆解要一次喂一镜的 3 帧，故补一个复数入口；单图调用方继续用 firstReferenceImage 不受影响。
  *
@@ -84,12 +104,17 @@ export function allReferenceImages(request: TaskParamsInput, selected?: Paramete
   return single ? [single] : [];
 }
 
-// 参考值的 URL 形状（http/nomi-local/data/blob/绝对路径）。护栏判定只认它——archetypeInput 里还混着
-// model enum（如 "gpt-image-2-image-to-image"）和 fixedParams 常量，按「有任意值」判会误报有参考。
+// 参考值的 URL 形状（mm_file/http/nomi-local/data/blob/绝对路径）的唯一真相源。护栏、上限计数与 multipart
+// 上传共用本判定——archetypeInput 里还混着 model enum（如 "gpt-image-2-image-to-image"）和 fixedParams 常量，
+// 按「有任意值」判会误报有参考。
 const REF_URL_RE = /^(mm_file:\/\/[a-z0-9_-]+$|https?:\/\/|nomi-local:\/\/|data:|blob:|\/)/i;
 
+export function isReferenceUrl(value: unknown): value is string {
+  return typeof value === "string" && REF_URL_RE.test(value.trim());
+}
+
 function containsRefUrl(value: unknown): boolean {
-  if (typeof value === "string") return REF_URL_RE.test(value.trim());
+  if (typeof value === "string") return isReferenceUrl(value);
   if (Array.isArray(value)) return value.some(containsRefUrl);
   if (value && typeof value === "object") return Object.values(value).some(containsRefUrl);
   return false;

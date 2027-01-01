@@ -26,7 +26,7 @@ import { isProjectExecutionContextCurrent, subscribeProjectOpened, type ProjectE
 import { isRemoteHttpUrl, relocalizedResult, saveRemoteMedia, subscribeRemoteMediaSaved, withCanvasPreview, type SavedRemoteMedia } from './runner/resultAssetLocalization'
 import { playableClip, projectTimelines, useSavedLinks } from '../timeline/timelinePlaybackUrl'
 import { useWorkbenchStore } from '../workbenchStore'
-import { computeMediaMetaPatch, readMediaDimensions } from './nodes/nodeSizing'
+import { computeMediaMetaPatch, readMediaDimensions, resolveNodeVisualSize } from './nodes/nodeSizing'
 import { lastCanvasView, visibleCanvasRect, type CanvasRect } from './store/canvasVisibleArea'
 import { deferredNodeMediaQuietForMs } from './nodes/deferredNodeMediaQueue'
 import {
@@ -206,7 +206,7 @@ async function backfillPreview(candidate: PreviewCandidate, session: BackfillSes
 type PreviewCandidate = { nodeId: string; url: string; type: GenerationNodeResult['type']; distance: number; primary: boolean }
 
 function nodeRect(node: GenerationCanvasNode): CanvasRect {
-  return { x: node.position.x, y: node.position.y, width: node.size?.width ?? 320, height: node.size?.height ?? 320 }
+  return { x: node.position.x, y: node.position.y, ...resolveNodeVisualSize(node) }
 }
 
 /** 节点离它所在分类可见区的距离（画布坐标）：可见区里 = 0；舞台未知 → 一律 0，按原顺序。 */

@@ -13,7 +13,7 @@ import { printedSendCost } from '../../../generationCanvas/spend/useSendCost'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../../workbenchStore'
 import { cardPriceKey, readStoryboardRowPrices, shotPriceKey, storyboardRowCost, storyboardRowRequests } from './storyboardRowPrices'
-import { currentShotRows } from './storyboardRowDrafts'
+import { currentShotRows, withLinkedDrawn } from './storyboardRowDrafts'
 
 /**
  * 助手写完一步读到的回执：这几行每一行「生成」钮上印的那个约价，一个字不差（同一份请求、同一个印法、同一个单位）。
@@ -105,7 +105,8 @@ export async function readAgentPricedOverview(input: { documentId?: string } = {
   const nodeRequests = new Map<string, VendorPriceRequest>()
   const uniqueRequests = new Map<string, VendorPriceRequest>()
   for (const node of nodes) {
-    const request = priceCandidateOf(node, graph).request
+    // 连着的卡还没图：按「它们出好了」报，和随后问价卡上的是同一个数。
+    const request = priceCandidateOf(node, withLinkedDrawn(graph, node.id)).request
     if (!request) continue
     nodeRequests.set(node.id, request)
     uniqueRequests.set(JSON.stringify(request), request)

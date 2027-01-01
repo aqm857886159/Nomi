@@ -31,7 +31,7 @@ vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: asyn
 vi.mock('../../../../ui/notificationPolicy', async original => ({ ...await original<typeof import('../../../../ui/notificationPolicy')>(), notify: calls.notify }))
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => [],
+  resolveStoryboardImageDefault: async () => ({ modelKey: 'gpt-image-2', modelVendor: 'apimart' }), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => [],
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
   applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {

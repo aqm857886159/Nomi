@@ -70,8 +70,11 @@ export function yieldChatToCanvas(target: NodePointerReturn): void {
   machineHold(target.surface, 'collapsed')
 }
 
-/** 去画布上的这个节点。`label` 是这个指向元素的镜号 / 名字，窄窗口「回到对话」上带着它。 */
-export async function revealNodeFromChat(input: Readonly<{ nodeId: string; label: string }>): Promise<void> {
+/**
+ * 去画布上的这个节点。`label` 是这个指向元素的镜号 / 名字，窄窗口「回到对话」上带着它。
+ * `select` 由叫它的那一处说清：去动手的（「去改镜 3」）选中，生成框当场打开；只是去看一眼的不选中。
+ */
+export async function revealNodeFromChat(input: Readonly<{ nodeId: string; label: string; select: boolean }>): Promise<void> {
   const workbench = useWorkbenchStore.getState()
   const views = useGenerationViewStore.getState()
   const switching = workbench.workspaceMode !== 'generation' || views.view !== 'canvas'
@@ -81,7 +84,7 @@ export async function revealNodeFromChat(input: Readonly<{ nodeId: string; label
   // 换页 / 换视图之后画布与浮窗要排一帧才量得到。
   if (switching) await nextFrame()
   collapseChatIfCovering(input.nodeId, input.label)
-  viewNodeInCanvas(input.nodeId)
+  viewNodeInCanvas(input.nodeId, { select: input.select })
 }
 
 /**

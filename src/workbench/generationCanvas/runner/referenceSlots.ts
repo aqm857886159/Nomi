@@ -1,6 +1,4 @@
 import { remainingReferenceCapacity } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
-import { isOrderedKeyframeSlot } from '../../../../electron/shared/storyboard/shotFrameResolver'
-import { LEGACY_KEYFRAME_FRAME_ID } from '../../../../electron/shared/storyboard/shotFrames'
 // 能力驱动的参考槽解析 —— **唯一真相源**（方案 docs/plan/2026-06-14-connection-reference-capability-model.md）。
 //
 // 一个函数把「目标当前模式声明的槽」+「指向它的画布边」+「meta 里手动上传的值」解析成
@@ -12,96 +10,24 @@ import { LEGACY_KEYFRAME_FRAME_ID } from '../../../../electron/shared/storyboard
 // - **未解析态**：连了边但源未生成 = pending-generation；视频源待抽帧 = pending-extraction。
 //   故 fills 即使 url 为 null 也保留，显示画「已连接·待生成」占位 → 不再「连线没用」。
 // - **来源判别**：每个 fill 标明来自边（带源节点 id + 语义）还是上传。
+import { staysOffTail } from '../../../../electron/shared/visualAnchorKind'
+import { takesFramesOnly } from '../../../../electron/shared/modelArchetypes/anchorPolicy'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { isVideoLikeGenerationNodeKind } from '../model/generationNodeKinds'
-import type { ArchetypeReferenceSlot, ArchetypeReferenceSlotKind } from '../../../../electron/shared/modelArchetypes'
-import { effectiveArchetypeMode, referenceSlotStorage, type ModeGraph } from '../nodes/controls/archetypeMeta'
-import { referenceAssetKindForNode, SLOT_ACCEPTS, preferredSlotKinds, validateReferenceEdge, type ReferenceAssetKind } from '../agent/referenceEdgeCapability'
+import { effectiveArchetypeMode, type ModeGraph } from '../nodes/controls/archetypeMeta'
+import { referenceAssetKindForNode, validateReferenceEdge, } from '../agent/referenceEdgeCapability'
 import { DECLARED_ONLY_LAYOUT, genericReferenceLayout, nodeReferenceArm, type ReferenceLayout } from './nodeReferenceLayout'
 import { sortEdgesByOrder } from '../model/graphOps'
 import { asUrl, findNodeResultUrl } from './referenceUrl'
 import { ARRAY_REFERENCE_SLOT_FIELD_PREFIX } from '../agent/reconcile'
-import { isImageUploadSlot, listPlacementInputs, placeUploadedImages } from '../nodes/controls/referenceList'
-
-type ReferenceFillOrigin =
-  | { type: 'edge'; sourceNodeId: string; semantic?: GenerationCanvasEdgeMode }
-  | { type: 'upload' }
-
-/** resolved=已可用；pending-generation=连了边但源还没出图；pending-extraction=视频源待抽帧成首帧。 */
-type ReferenceFillStatus = 'resolved' | 'pending-generation' | 'pending-extraction'
-
-type ReferenceFill = {
-  position: number
-  url: string | null
-  status: ReferenceFillStatus
-  origin: ReferenceFillOrigin
-}
-
-export type ResolvedReferenceSlot = {
-  slotKind: ArchetypeReferenceSlotKind
-  label: string
-  min: number
-  max?: number
-  /** 角色图按序对应 prompt character1..N（缩略图标 ①②③）。 */
-  numbered: boolean
-  accept: readonly ReferenceAssetKind[]
-  /** 已占用的填充，按 position 升序；空位不入列（length ≤ max）。 */
-  fills: ReferenceFill[]
-}
-
-/** 一条边该落到目标的哪个声明槽、优先哪个位置。落不下 → null。 */
-function assignEdgeToSlot(
-  mode: GenerationCanvasEdgeMode | undefined,
-  assetKind: ReferenceAssetKind,
-  slots: readonly ArchetypeReferenceSlot[],
-): { slotIndex: number; preferredPosition?: number } | null {
-  const accepts = (slot: ArchetypeReferenceSlot) => SLOT_ACCEPTS[slot.kind].includes(assetKind)
-  const findKind = (kind: ArchetypeReferenceSlotKind) => slots.findIndex((s) => s.kind === kind && accepts(s))
-
-  if (mode === 'first_frame') {
-    const ff = findKind('first_frame'); if (ff >= 0) return { slotIndex: ff, preferredPosition: 0 }
-    const ir = findKind('image_ref'); if (ir >= 0) return { slotIndex: ir, preferredPosition: 0 } // Kling/Sora 首帧 = image_ref[0]
-    return null
-  } else if (mode === 'last_frame') {
-    const lf = findKind('last_frame'); if (lf >= 0) return { slotIndex: lf, preferredPosition: 0 }
-    const ir = findKind('image_ref'); if (ir >= 0) return { slotIndex: ir, preferredPosition: 1 } // 尾帧 = image_ref[1]
-    return null
-  }
-  // 通用 reference / style_ref / character_ref / composition_ref / 未知：按源资产挑第一个能吃的槽
-  return genericSlotCandidates(assetKind, slots)[0] ?? null
-}
-
-/**
- * 一条边可以落的槽，按偏好排好序（第一格放不下就落下一格）。首 / 尾帧语义的边只认那一格（它们说的就是那一格）；
- * 参考类的边（reference / character_ref / style_ref / composition_ref / 未写语义）按 preferredSlotKinds 的顺序、
- * 再接上其余能吃这种资产的槽——所以首尾帧方式下，第一条参考连线落首帧、第二条落尾帧，和上传图按列表依次落首、尾帧
- * 同一个规矩（用户 10-22 拍板 ⑪）。
- */
-function edgeSlotCandidates(
-  mode: GenerationCanvasEdgeMode | undefined,
-  assetKind: ReferenceAssetKind,
-  slots: readonly ArchetypeReferenceSlot[],
-): Array<{ slotIndex: number; preferredPosition?: number }> {
-  if (mode === 'first_frame' || mode === 'last_frame') {
-    const single = assignEdgeToSlot(mode, assetKind, slots)
-    return single ? [single] : []
-  }
-  return genericSlotCandidates(assetKind, slots)
-}
-
-/** 参考类连线（没说是首 / 尾帧）能落的槽：先按 preferredSlotKinds 的偏好，再接上其余能吃这种资产的槽。 */
-function genericSlotCandidates(
-  assetKind: ReferenceAssetKind,
-  slots: readonly ArchetypeReferenceSlot[],
-): Array<{ slotIndex: number; preferredPosition?: number }> {
-  const accepts = (slot: ArchetypeReferenceSlot) => SLOT_ACCEPTS[slot.kind].includes(assetKind)
-  const ordered: number[] = []
-  for (const kind of preferredSlotKinds('reference', assetKind)) {
-    slots.forEach((slot, index) => { if (slot.kind === kind && accepts(slot) && !ordered.includes(index)) ordered.push(index) })
-  }
-  slots.forEach((slot, index) => { if (accepts(slot) && !ordered.includes(index)) ordered.push(index) })
-  return ordered.map((slotIndex) => ({ slotIndex }))
-}
+import { validateEdgeKinds } from '../../../../electron/shared/canvas/edgeAdmission'
+import { isDerivedOutputPair } from '../model/derivedOutput'
+import { LEGACY_KEYFRAME_FRAME_ID } from '../../../../electron/shared/storyboard/shotFrames'
+import {
+  arrangeReferences, edgeSlotCandidates, referenceSlotStorage,
+  type ReferenceArrangement, type ReferenceConnection, type ReferencePlacementOptions, type ResolvedReferenceSlot,
+} from './referencePlacementCore'
+export type { ReferencePlacementOptions, ResolvedReferenceSlot } from './referencePlacementCore'
 
 /**
  * 删掉连线中点的用途胶囊后，「这张图是首帧」要在节点上看得见（用户 10-08 拍板，铁律⑩）。
@@ -134,13 +60,6 @@ export function resolveReferenceSlots(
   return resolveReferencePlacement(target, nodes, edges).slots
 }
 
-export type ReferencePlacementOptions = {
-  /** 渠道只收得下更少时按槽收窄上限（参考行用：中转只有单图位）。不传按档案声明。 */
-  capOf?: (slot: ArchetypeReferenceSlot) => number | undefined
-  /** 按这个摆法排（判断「再连一条进来放不放得下」时用连上之后现算的摆法）；不传 = referenceLayoutOf 现算。 */
-  layout?: ReferenceLayout
-}
-
 /**
  * 同 resolveReferenceSlots，另给出节点参考列表里**这次用不上**的图（unused，参考行淡显「未用到」），
  * 其中「先放一边」的旧工程残留另列在 parked（点一下放回在用）。在用 ∪ unused = 节点上那一份参考列表，一张不少。
@@ -150,148 +69,46 @@ export function resolveReferencePlacement(
   nodes: GenerationCanvasNode[],
   edges: GenerationCanvasEdge[],
   options: ReferencePlacementOptions = {},
-): { slots: ResolvedReferenceSlot[]; unused: string[]; parked: string[]; orderedKeyframes?: string[] } {
-  const meta = (target.meta || {}) as Record<string, unknown>
+): ReferenceArrangement {
   // 参考行按这次真发的摆法摆（显示的 = 发的）。模型自己放不下的那几张落不进格子，留在 unused（淡显「不会发」）。
   const mode = options.layout ?? referenceLayoutOf(target, { nodes, edges })
-  const slots = mode.slots
-  const nodesById = new Map(nodes.map((n) => [n.id, n]))
-
-  // 按实际输入增长，不为未公开的上限分配 Infinity/NaN 长度数组，也不编造数量限制。
-  const positionsBySlot: (ReferenceFill | null)[][] = slots.map(() => [])
-  const seenUrlBySlot: Set<string>[] = slots.map(() => new Set<string>())
-
-  /** 放进去了返回 true；同一张已在这一格（去重）也算放好；槽满返回 false（交给下一个候选槽）。 */
-  const placeAt = (slotIndex: number, fill: Omit<ReferenceFill, 'position'>, preferred?: number): boolean => {
-    const row = positionsBySlot[slotIndex]
-    const max = slots[slotIndex].max
-    if (fill.url && seenUrlBySlot[slotIndex].has(fill.url)) return true
-    let pos = preferred != null && (max === undefined || preferred < max) && row[preferred] == null ? preferred : -1
-    if (pos < 0) pos = row.findIndex((cell) => cell === null)
-    if (pos < 0 && (max === undefined || row.length < max)) pos = row.length
-    if (pos < 0) return false // 槽已满
-    while (row.length <= pos) row.push(null)
-    if (fill.url) seenUrlBySlot[slotIndex].add(fill.url)
-    row[pos] = { ...fill, position: pos }
-    return true
-  }
-
-  // 1) 边：一对一落槽。dangling / 源无可参考资产 → 跳过（连了但不可作参考）。
-  //    **按 order 升序**落槽 → 数组参考 character1..N 顺序稳定，与生成侧同一口径（audit §1d）。
-  for (const edge of sortEdgesByOrder(edges)) {
-    if (edge.target !== target.id) continue
-    const source = nodesById.get(edge.source)
-    if (!source) continue
-    const assetKind = referenceAssetKindForNode(source)
-    if (!assetKind) continue
-    const rawUrl = findNodeResultUrl(nodesById, edge.source)
-    // 候选槽依次试：第一格满了落下一格（首尾帧方式下第二条参考连线落尾帧）。
-    for (const assignment of edgeSlotCandidates(edge.mode, assetKind, slots)) {
-      const slot = slots[assignment.slotIndex]
-      // 待抽帧接力判据必须按**媒体类型**（assetKind，line 110 已按 result.type 算），不能按 source.kind：
-      // 导入的视频素材 kind='asset'（图/视频同种类），按 kind 判会漏判 → 视频 URL 落 first_frame 图槽
-      // 渲染成 <img src=video.mp4> 加载失败（与「导入视频当参考被判成图」同一根因，只是换到 i2v 单首帧入口）。
-      const isRelay = slot.kind === 'first_frame' && assetKind === 'video'
-      const status: ReferenceFillStatus = isRelay ? 'pending-extraction' : rawUrl ? 'resolved' : 'pending-generation'
-      const placed = placeAt(assignment.slotIndex, {
-        // 待抽帧时不把视频 URL 当填充值（封死「视频/封面冒充首帧」）；待生成时 url 暂空。
-        url: isRelay ? null : rawUrl || null,
-        status,
-        origin: { type: 'edge', sourceNodeId: edge.source, ...(edge.mode ? { semantic: edge.mode } : {}) },
-      }, assignment.preferredPosition)
-      if (placed) break
-    }
-  }
-
-  // 2a) 视频 / 音频 / 源视频的上传：各住各的键，填剩余空位。
-  slots.forEach((slot, slotIndex) => {
-    if (isImageUploadSlot(slot.kind)) return
-    const storage = referenceSlotStorage(slot)
-    if (!storage) return
-    const raw = meta[storage.metaKey]
-    const uploads = storage.isArray
-      ? (Array.isArray(raw) ? raw : [])
-      : [raw]
-    for (const value of uploads) {
-      const url = asUrl(value)
-      if (!url) continue
-      placeAt(slotIndex, { url, status: 'resolved', origin: { type: 'upload' } })
-    }
-  })
-
-  // 2b) 图片上传：节点上那一份有序参考列表，按唯一规则 placeUploadedImages 依次落进收图的槽（与请求组装同一个函数、同一组输入）。
-  const occupiedUrls = new Set(positionsBySlot.flatMap((row) => row.flatMap((cell) => (cell?.url ? [cell.url] : []))))
-  const occupiedTotal = positionsBySlot.reduce((sum, row) => sum + row.filter(Boolean).length, 0)
-  const inputs = listPlacementInputs(meta, mode)
-  const placement = placeUploadedImages(mode, inputs.list, {
-    countBySlot: positionsBySlot.map((row) => row.filter(Boolean).length),
-    urls: occupiedUrls,
-  }, {
-    totalBudget: mode.maxTotalReferences === undefined ? undefined : mode.maxTotalReferences - occupiedTotal,
-    firstFrameEmpty: inputs.firstFrameEmpty,
-    parked: inputs.parked,
-    ...(options.capOf ? { capOf: (slotIndex: number) => options.capOf!(slots[slotIndex]!) } : {}),
-  })
-  placement.bySlot.forEach((urls, slotIndex) => {
-    for (const url of urls) placeAt(slotIndex, { url, status: 'resolved', origin: { type: 'upload' } })
-  })
-  const fills = positionsBySlot.map(row => row.filter((cell): cell is ReferenceFill => cell !== null))
-
-  const orderedKeyframes = storyboardSequence(meta, positionsBySlot, nodesById, inputs.list, mode, options)
-  return {
-    ...(orderedKeyframes ? { orderedKeyframes } : {}),
-    unused: placement.unused,
-    parked: placement.parked,
-    slots: slots.map((slot, slotIndex) => ({
-      slotKind: slot.kind,
-      label: slot.label,
-      min: slot.min,
-      // 新连线和 @ 都问实际剩余格。不能用空着的首尾帧挤掉已经在用的上传图。
-      max: placement.imagesLeft !== undefined && isImageUploadSlot(slot.kind)
-        ? Math.min(slot.max ?? Infinity, fills[slotIndex]!.length + placement.imagesLeft)
-        : slot.max,
-      numbered: Boolean(slot.characterIndexed),
-      accept: SLOT_ACCEPTS[slot.kind],
-      fills: fills[slotIndex]!,
-    })),
-  }
+  return arrangeReferences((target.meta || {}) as Record<string, unknown>, mode, referenceConnections(target, nodes, edges), options)
 }
 
-function storyboardSequence(
-  meta: Record<string, unknown>,
-  fills: (ReferenceFill | null)[][],
-  nodes: Map<string, GenerationCanvasNode>,
-  uploads: readonly string[],
-  mode: ReferenceLayout,
-  options: ReferencePlacementOptions,
-): string[] | undefined {
-  const order = meta.storyboardFrameOrder
-  if (!Array.isArray(order) || !order.length || !meta.shotId) return
-  const keyframes = mode.slots.findIndex(isOrderedKeyframeSlot)
-  const index = keyframes >= 0 ? keyframes : mode.slots.findIndex((slot) => slot.kind === 'image_ref')
-  const slot = mode.slots[index]
-  if (!slot || order.length > Math.min(slot.max ?? Infinity, options.capOf?.(slot) ?? Infinity)) return
-  const otherCount = fills.reduce((n, row, i) => i === index ? n : n + row.filter(Boolean).length, 0)
-  if (mode.maxTotalReferences !== undefined && order.length + otherCount > mode.maxTotalReferences) return
-  // 只重排已经准入的图。上传序号认当前规范列表，生成图认本方案、本镜、同帧的连线。
-  const byKey = new Map<string | number, ReferenceFill>()
-  for (const fill of fills[index]) {
-    if (!fill) continue
-    const upload = fill.url ? uploads.indexOf(fill.url) : -1
-    if (upload >= 0) byKey.set(upload, fill)
-    if (fill.origin.type !== 'edge') continue
-    const source = nodes.get(fill.origin.sourceNodeId)?.meta
-    if (!source || source.storyboardDesignId !== meta.storyboardDesignId || source.shotId !== meta.shotId) continue
-    const id = source.storyboardFrameId ?? (source.storyboardKeyframe === true ? LEGACY_KEYFRAME_FRAME_ID : null)
-    if (typeof id === 'string') byKey.set(id, fill)
-  }
-  // 画面按镜内顺序排在前，同一格里的参考图照原来的先后接在后面。少一张画面就不重排。
-  const pictures = order.map((key) => byKey.get(key))
-  if (!pictures.every((fill): fill is ReferenceFill => Boolean(fill))) return
-  // 首尾同一张的循环片：同一张图在画面里出现两次就发两次，不去重。
-  const sequence = [...pictures, ...fills[index].filter((fill): fill is ReferenceFill => fill !== null && !pictures.includes(fill))]
-  fills[index] = sequence.map((fill, position) => ({ ...fill, position }))
-  return sequence.every((fill) => fill.url) ? sequence.map((fill) => fill.url!) : undefined
+/**
+ * 画布上连进这个节点的东西，按 edge.order 排好。目标这一类不收的旧边、只属于某个命名参数槽的边、
+ * 源不是可参考资产的边都不算——卡和发送读同一份，连了但发不出的东西两边一起没有。
+ */
+export function referenceConnections(
+  target: GenerationCanvasNode,
+  nodes: GenerationCanvasNode[],
+  edges: GenerationCanvasEdge[],
+): ReferenceConnection[] {
+  const nodesById = new Map(nodes.map((n) => [n.id, n]))
+  return sortEdgesByOrder(edges).flatMap((edge): ReferenceConnection[] => {
+    if (edge.target !== target.id || edge.targetParamKey) return []
+    const source = nodesById.get(edge.source)
+    const asset = source && referenceAssetKindForNode(source)
+    if (!source || !asset || !isAdmittedEdge(source, target, edge)) return []
+    return [{
+      ...(edge.mode ? { edgeMode: edge.mode } : {}),
+      asset,
+      url: findNodeResultUrl(nodesById, edge.source),
+      sourceNodeId: edge.source,
+      ...(staysOffTail(source) ? { card: true as const } : {}),
+      ...storyboardFrameOf(source.meta),
+    }]
+  })
+}
+
+function storyboardFrameOf(meta: Record<string, unknown> | undefined): Pick<ReferenceConnection, 'frame'> {
+  const id = meta?.storyboardFrameId ?? (meta?.storyboardKeyframe === true ? LEGACY_KEYFRAME_FRAME_ID : null)
+  return meta && typeof id === 'string' ? { frame: { designId: meta.storyboardDesignId, shotId: meta.shotId, frameId: id } } : {}
+}
+
+/** 旧项目里已经存在的非法旧边不删用户数据，执行和显示时一律忽略；出处边（派生输出）不在此列。 */
+export function isAdmittedEdge(source: GenerationCanvasNode, target: GenerationCanvasNode, edge: GenerationCanvasEdge): boolean {
+  return validateEdgeKinds(source, target, edge.mode).ok || isDerivedOutputPair(source, target.kind)
 }
 
 /**
@@ -375,6 +192,24 @@ export function decideArrayReferenceRemoval(
   return { kind: 'noop' }
 }
 
+/**
+ * 一条没明说是哪一帧的图片线连上来时，它该叫什么。首帧格里现在落着的是用户传的图、尾帧空着 → 记成尾帧：
+ * 不记，这条线会把上传的那张从首帧格挤到尾帧（连线排在上传前面落格）。按连上之后的方式看；其余情况交回 null，照原样。
+ */
+export function tailModeWhenFirstHoldsUpload(source: GenerationCanvasNode, target: GenerationCanvasNode, nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[]): 'last_frame' | null {
+  if (staysOffTail(source) || referenceAssetKindForNode(source) !== 'image' || nodeReferenceArm(target.meta).kind !== 'archetype') return null
+  const pending: GenerationCanvasEdge = { id: `pending-${source.id}-${target.id}`, source: source.id, target: target.id, mode: 'reference' }
+  const layout = referenceLayoutOf(target, { nodes, edges: [...edges, pending] })
+  const placed = (withEdges: readonly GenerationCanvasEdge[]) => {
+    const { slots } = resolveReferencePlacement(target, [...nodes], [...withEdges], { layout })
+    return { first: slots.find((slot) => slot.slotKind === 'first_frame'), last: slots.find((slot) => slot.slotKind === 'last_frame') }
+  }
+  const before = placed(edges)
+  if (before.first?.fills[0]?.origin.type !== 'upload' || !before.last || before.last.fills.length) return null
+  // 只在这条线照原样连会占掉首帧格时才换：另有参考图位的方式里，它本来就不碰首帧。
+  return placed([...edges, pending]).first?.fills[0]?.origin.type === 'edge' ? 'last_frame' : null
+}
+
 /** Same slot placement and aggregate budget for uploads and pending connections. */
 export function canFitReferenceEdge(source: GenerationCanvasNode, target: GenerationCanvasNode, nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[], semantic: GenerationCanvasEdgeMode): boolean {
   const asset = referenceAssetKindForNode(source)
@@ -391,7 +226,10 @@ export function canFitReferenceEdge(source: GenerationCanvasNode, target: Genera
   const mode = referenceLayoutOf(target, { nodes, edges: [...edges, pending] })
   const candidates = edgeSlotCandidates(semantic, asset, mode.slots)
   if (!candidates.length) return false
-  const filled = resolveReferencePlacement(target, [...nodes], [...edges], { layout: mode }).slots
+  // 只有画面格的方式里参考类的图给别的画面让位：它占着首帧不算满。
+  const yields = !staysOffTail(source, semantic) && takesFramesOnly(mode.slots)
+  const held = yields ? edges.filter((edge) => !staysOffTail(nodes.find((node) => node.id === edge.source), edge.mode)) : edges
+  const filled = resolveReferencePlacement(target, [...nodes], [...held], { layout: mode }).slots
   const hasRoom = candidates.some(({ slotIndex }) => {
     const slot = filled[slotIndex]!
     return slot.max === undefined || slot.fills.length < slot.max

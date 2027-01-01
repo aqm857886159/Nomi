@@ -60,6 +60,7 @@ const ONLY = new Set((process.env.NOMI_SAMPLE_WALK_STATIONS || STATIONS.join(','
 const snapshotRows = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
 const creditsFor = (tier) => String(Math.round(snapshotRows.models['seedance-2.5'].unitRates[tier] * 5 * 10 * 100) / 100)
 const sampleCredits = (locale) => sendCostText(locale, creditsFor('480p'))
+const barSampleCredits = (locale) => sendCostText(locale, creditsFor('480p'), 'about', { bar: true })
 // 出高清（样片转成片）官方 Billing：「Settlement uses the corresponding token unit price」→ 价目主人读请求体里的 draft_task_id，印「价未知 · 按 token」。
 const OUT = walkEvidenceDir()
 fs.mkdirSync(OUT, { recursive: true })
@@ -360,6 +361,8 @@ for (const run of RUNS) {
     assert(ctx.sampleNodeId, 'sample node id')
     const knownIds = [ctx.sampleNodeId]
     const addVideo = async (label) => {
+      // 画布动着时来的新卡，停下后落在屏外会没有箭头：软件的毛病，由 useCanvasArrivalHint.test.ts 盯着。这里停稳了再加。
+      await waitForCanvasViewportSettled(win)
       await addCanvasNode(win, 'video')
       const { ids: [id] } = await expectArrivalsReachable(win, { knownIds, label })
       assert(id && !knownIds.includes(id), label)
@@ -421,7 +424,7 @@ for (const run of RUNS) {
       const sendKey = selectedNodeComposer(win).locator('button[data-bar-segment="generate"]').first()
       // 价读入仓快照：样片按父行 480p 约价（sampleBillingRequest 换成父行的 480p），发送键印真价 + 价目日期，不再有「算不出」。
       const sampleAsOf = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', { date: new Date(`${snapshotRows.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
-      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits(locale))
+      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(barSampleCredits(locale))
       assert((await sendKey.getAttribute('aria-description'))?.endsWith(sampleAsOf), 'board:SampleMode/sample.send-price：发送键读屏带价目日期')
       const before = videoCreates(fake)
       ctx.sendAt = await win.evaluate(() => Date.now())
@@ -453,7 +456,7 @@ for (const run of RUNS) {
       const hdDescription = (await hd.getAttribute('aria-description')) ?? ''
       assert(hdDescription.startsWith(uiText(locale, 'generationCommon.composer.sendCost.unknown.token')) && hdDescription.endsWith(sampleAsOf), `board:SampleMode/sample.hd-price：读屏说 token 原因并带价目日期，实际「${hdDescription}」`)
       // 价读入仓快照：样片这一行（480P × 5 秒）发送键印真价；出高清钮这一帧没有价（不印数、不印 0，也没有悬停句）。
-      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(sampleCredits(locale))
+      await expect(selectedNodeComposer(win).locator('[data-send-cost="credits"]'), 'board:SampleMode/sample.send-price：发送键印样片这一行的真价').toHaveText(barSampleCredits(locale))
       assert((await sendKey.getAttribute('aria-description'))?.endsWith(sampleAsOf), 'board:SampleMode/sample.send-price：发送键读屏带价目日期')
       await expectFont(chip, 'caption', 'board:SampleMode/sample.expiry-chip')
       await expectFont(hd, 'caption', 'board:SampleMode/sample.hd-button')
@@ -480,6 +483,16 @@ for (const run of RUNS) {
       await win.mouse.move(box.x + box.width / 2, box.y + box.height + 40, { steps: 6 })
       await win.mouse.move(box.x - 60, box.y + box.height + 60, { steps: 6 })
       await expectAbsent(win.locator('[data-sample-expiry-hover]'), { provenBy: tipShown, message: '指针移开，提示收起' })
+      // 「成片按全价另算」不占行上的地方，悬停「出高清」时看得到。
+      await onCanvas(win, hd, 'hover make HD', { hover: true })
+      const buttonTip = win.locator('[data-sample-button-hover][role="tooltip"]').first()
+      await expect(buttonTip, 'board:SampleMode/sample.hd-button：悬停说明里写着成片按全价另算').toContainText(uiText(locale, 'generationCommon.sample.fullPrice'))
+      const buttonTipShown = await proveProbe(win.locator('[data-sample-button-hover]'), '悬停时「出高清」的说明在')
+      await screenshotSettled(win, { path: shot('03-sample-ready-hd-hover') })
+      const hdBox = await hd.boundingBox()
+      await win.mouse.move(hdBox.x + hdBox.width / 2, hdBox.y + hdBox.height + 40, { steps: 6 })
+      await win.mouse.move(hdBox.x + hdBox.width + 60, hdBox.y + hdBox.height + 60, { steps: 6 })
+      await expectAbsent(win.locator('[data-sample-button-hover]'), { provenBy: buttonTipShown, message: '指针移开，「出高清」的说明收起' })
     })
 
     await station('hd', run, async () => {

@@ -157,8 +157,9 @@ function target(id, before, after, mp4) {
         track.endFrame !== end || track.offsetStartFrame !== 0 || track.audio?.muted || track.audio?.fadeOutFrames !== 15) return false
   } else if (id === 'T24') {
     const [track] = audio
+    // The whole recording, however its length was measured: ffprobe counts the mp3 padding (99 frames), the app does not (97).
     if (audio.length !== 1 || track.url !== node(before, 'node-s').url || track.startFrame !== 60 ||
-        track.endFrame !== 159 || track.offsetStartFrame !== 0 || track.audio?.muted) return false
+        track.endFrame - 60 !== track.frameCount || Math.abs(track.frameCount - 98) > 1 || track.offsetStartFrame !== 0 || track.audio?.muted) return false
   } else if (id === 'T25') {
     const [track] = audio
     if (audio.length !== 1 || track.url !== node(before, 'node-s').url || track.startFrame !== 240 ||

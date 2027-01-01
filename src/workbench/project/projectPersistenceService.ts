@@ -232,7 +232,7 @@ export function createWorkbenchProjectPersistenceService(deps: Dependencies): Wo
     }
     if (retiredTables > 0) retiredTableCounts.set(guard, retiredTables)
     // S5-b-1:上次离开时没存进项目文件的那几笔(强退恢复)。先读好,下面换画布时同一拍接上。
-    const tail = await measureProjectOpenStage('replay-events', () => readCanvasRecoveryTail(upgraded.id, upgraded.payload))
+    const tail = await measureProjectOpenStage('replay-events', () => readCanvasRecoveryTail(upgraded.id, project.payload))
     // A turn begun while the reads were pending still targets the outgoing project.
     abandonHydratingProjectOwnership()
     guard.assertCurrent()

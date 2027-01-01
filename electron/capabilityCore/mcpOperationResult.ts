@@ -1,7 +1,9 @@
 import { desktopT } from '../desktopStrings'
 import type { ProductionDirectionCandidate } from '../productionRun/productionRunTypes'
+import { aspectRatioParameter } from '../shared/aspectRatioValue'
 import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { isSecretFieldName, redactKernel } from '../shared/redaction/redactKernel'
+import { paramSeconds } from '../shared/videoCapabilities/paramValue'
 import { stripInternalEnrichFields } from './mcpResultEnrich'
 import { formatBatchProgressLines, readBatchProgress } from './mcpToolResultsRunHints'
 import type { ResultLocale, ToolOutcome } from './mcpToolResults'
@@ -208,9 +210,9 @@ export function generationView(result: unknown, args: Row = {}, locale: ResultLo
   const model = str(candidate.modelId ?? source.modelId ?? source.model ?? challenge.model ?? args.model)
   const mode = str(candidate.mode ?? source.mode ?? args.mode)
   const variant = str(candidate.variantId ?? source.variantId ?? args.variantId)
-  const ratio = str(params.aspectRatio ?? params.aspect_ratio ?? source.aspectRatio)
+  const ratio = str(aspectRatioParameter(params, 'recommendation') ?? source.aspectRatio)
   // A document receipt's duration covers the storyboard. Candidate parameters describe one clip.
-  const duration = scalar(source.durationSeconds ?? params.durationSeconds ?? params.duration ?? source.duration)
+  const duration = scalar(source.durationSeconds ?? paramSeconds(params) ?? source.duration)
   const total = rec(rec(source.pricing).total)
   const budget = rec(source.budget)
   const actual = budget.actual ?? source.cost
@@ -226,7 +228,7 @@ export function generationView(result: unknown, args: Row = {}, locale: ResultLo
   const link = str(source.openInNomi ?? value.openInNomi)
   const openInNomi = safeNomiDeepLink(link) || safeNomiDeepLink(`nomi://project/${projectId}/run/${operationId}`)
   const failed = ['failed', 'needs_attention'].includes(status)
-  const message = sanitizeCapabilityErrorText(str(source.notice) || str(rec(source.recovery).message) || str(rec(source.error).message) || str(source.error))
+  const message = sanitizeCapabilityErrorText(str(source.notice) || str(rec(source.recovery).message) || str(rec(source.error).message) || str(source.error) || str(rec(operation.stop).note))
     || (failed ? desktopT('operation.review', {}, locale) : '')
   const chips = [model, variant, mode, ratio, duration ? duration.replace(/s?$/, 's') : '', scalar(params.resolution), cost].filter(Boolean)
   return { projectId, operationId, model, mode, variant, aspectRatio: ratio, duration, cost, status, media, chips, message, openInNomi }

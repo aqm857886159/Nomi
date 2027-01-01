@@ -90,3 +90,26 @@ export function normalizeRecentWorkspaceEntry(input: unknown): RecentWorkspaceEn
     missing: parsed.missing ?? false,
   };
 }
+
+export type ManifestIdentity =
+  | { state: "none" }
+  | { state: "partial" }
+  | { state: "complete"; immutableProjectUuid: string; projectGeneration: number };
+
+export function manifestIdentity(record: Record<string, unknown> | null): ManifestIdentity {
+  if (!record) return { state: "none" };
+  const hasUuid = record.immutableProjectUuid !== undefined;
+  const hasGeneration = record.projectGeneration !== undefined;
+  if (!hasUuid && !hasGeneration) return { state: "none" };
+  if (!hasUuid || !hasGeneration) return { state: "partial" };
+  const parsed = workspaceProjectRecordSchema
+    .pick({ immutableProjectUuid: true, projectGeneration: true })
+    .required()
+    .safeParse(record);
+  if (!parsed.success) return { state: "partial" };
+  return {
+    state: "complete",
+    immutableProjectUuid: parsed.data.immutableProjectUuid,
+    projectGeneration: parsed.data.projectGeneration,
+  };
+}

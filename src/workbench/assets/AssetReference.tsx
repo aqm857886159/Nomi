@@ -38,6 +38,8 @@ export type AssetSlot = {
 
 type AssetReferenceProps = {
   slots: AssetSlot[]
+  /** 单帧格接着一条线、还没有图可摆时，由宿主画这一格（按槽 key 给）。 */
+  linkedCells?: Readonly<Record<string, React.ReactNode>>
   remainingCapacity?: number
   capacityMessage?: string
   /** 放满了：「3/3」，接在最后一格后面。没满不给。 */
@@ -107,7 +109,7 @@ function kindFromFile(file: File): AssetKind {
 export default function AssetReference({
   slots, remainingCapacity, capacityMessage, fullMark, valuesByKey, occupiedByKey, projectId, openSlotKey, uploadingSlotKey,
   onTogglePicker, onPick, onUpload, onRemove, onInsertMention, onReorder, onBrowseAll, onOpenMentions, firstFrameSlotKey,
-  referenceInfos, unusedUrls, onRemoveUnused, parkedUrls, onUseParked, onSwapFrames, swapFramesDisabledReason, disabledReason, tail, scrollClassName, addEntry,
+  linkedCells, referenceInfos, unusedUrls, onRemoveUnused, parkedUrls, onUseParked, onSwapFrames, swapFramesDisabledReason, disabledReason, tail, scrollClassName, addEntry,
 }: AssetReferenceProps): JSX.Element {
   const { t } = useTranslation()
   const dragRef = React.useRef<{ key: string; index: number } | null>(null)
@@ -141,7 +143,7 @@ export default function AssetReference({
   const routeByKind = (kind: AssetKind): AssetSlot => arraySlots.find((s) => s.accept === kind) ?? arraySlots[0]!
   const firstEmptySingle = singleSlots.find((slot) => {
     const raw = valuesByKey[slot.key]
-    return !(typeof raw === 'string' && raw)
+    return !(typeof raw === 'string' && raw) && !linkedCells?.[slot.key]
   })
   // 「+」：有数组槽 → 合并选择器；只有单帧槽 → 落到第一个空格。
   const plusKey = addEntry ? (addEntry.accept.length > 0 ? MERGED_ARRAY_KEY : '')
@@ -219,7 +221,7 @@ export default function AssetReference({
             <div data-asset-slot={slot.key} className="relative flex min-w-10 shrink-0 flex-col items-start gap-1">
               {url
                 ? <AssetTile {...tileProps(url, slot.accept, slot.label)} onRemove={() => onRemove(slot, 0)} dimmed={disabled} />
-                : <AssetEmptySlot label={t('assetLibrary.addNamed', { label: slot.label })} selected={isOpen} disabled={disabled} onClick={() => onTogglePicker(slot.key)} />}
+                : linkedCells?.[slot.key] ?? <AssetEmptySlot label={t('assetLibrary.addNamed', { label: slot.label })} selected={isOpen} disabled={disabled} onClick={() => onTogglePicker(slot.key)} />}
               {labelSingles ? <span data-asset-slot-label="true" className="whitespace-nowrap text-caption leading-4 text-nomi-ink-60">{label}</span> : null}
               {isOpen ? (
                 <AssetPickerPopover onClose={() => onTogglePicker(slot.key)}>
@@ -288,8 +290,8 @@ export default function AssetReference({
     </AssetRow>
     </div>
       {tailContent ? (
-        // 整句不折、不缩（whitespace-nowrap，按内容宽要位置、不收）：放不下就整句换到下一行；再吃满剩余宽、字靠右（justify-end）。
-        <span data-reference-tail="true" className="flex flex-[1_0_auto] items-center justify-end gap-1 whitespace-nowrap text-caption text-nomi-ink-60">{tailContent}</span>
+        // 按内容宽要位置：这一行放不下就整句换到下一行，再吃满剩余宽、字靠右（justify-end）。整行都放不下的长句才收、才折（只有点名那种长句放开折行）。
+        <span data-reference-tail="true" className="flex min-w-0 flex-[1_1_auto] items-center justify-end gap-1 whitespace-nowrap text-caption text-nomi-ink-60">{tailContent}</span>
       ) : null}
     </div>
   )

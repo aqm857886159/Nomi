@@ -290,8 +290,7 @@ test('端到端：Windows 检出缺 core.longpaths 时 main() 回 1，补在 che
   })
 })
 
-test('真实仓库全部 .github/workflows 中的 Windows 作业均在 actions/checkout 前启用 core.longpaths', () => {
-  const realFiles = listWorkflowFiles()
-  assert.ok(realFiles.length > 0, '应当扫到真实仓库的 workflow 文件')
-  assert.deepEqual(findWindowsCheckoutsWithoutLongpaths(realFiles), [])
+test('真实仓库的 .github/workflows 四条都成立', () => {
+  const lines = []
+  assert.equal(main({ log: (line) => lines.push(line) }), 0, lines.join('\n'))
 })

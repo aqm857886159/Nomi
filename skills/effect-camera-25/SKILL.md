@@ -1,6 +1,6 @@
 ---
 name: effect-camera-25
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求黑场转场时使用。
+description: "画面切入短暂黑场停顿再起下一镜，给段落画上干净休止符。 用户要求黑场转场时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 黑场转场
         en: Cut-to-black
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Cut-to-black: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "画面切入短暂黑场停顿再起下一镜，给段落画上干净休止符。"
+        en: "Drop to black for a beat before the next shot, like a full stop."
       appliesTo:
       - video
       group:

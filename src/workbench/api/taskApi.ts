@@ -12,6 +12,7 @@ import type { CanvasAdmission, CanvasReleasePayload, CanvasResendDecidePayload, 
 import type { CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { ApprovedRequest, ApprovedRequestFill } from '../../../electron/shared/canvas/approvedRequest'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
+import type { RecordedCost } from '../../../electron/shared/contracts/vendorCharge'
 
 export type TaskKind =
   | 'chat'
@@ -52,11 +53,14 @@ export type TaskResultDto = {
   kind: TaskKind
   status: TaskStatus
   providerQueued?: boolean
+  /** 主进程在供应商收下之前停住了这一笔：没发出去、没花钱。供应商自己回的取消不带它。 */
+  stoppedInQueue?: boolean
   assets: TaskAssetDto[]
   raw: unknown
   progressPercent?: number
   settledCredits?: number
   settledUsd?: number
+  priceAtLeast?: true
   actualDurationSec?: number
   estimatedDurationSec?: number
   remoteExpiresAt?: number
@@ -85,7 +89,7 @@ export type TaskResultDto = {
     seed?: number
     params?: Record<string, unknown>
     vendorRequestId?: string
-    cost?: { amount: number; currency: string; unit: 'estimate' | 'actual' }
+    cost?: RecordedCost
     timestamp: number
     agentRunId?: string
   }

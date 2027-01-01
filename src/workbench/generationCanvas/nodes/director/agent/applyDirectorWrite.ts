@@ -210,7 +210,7 @@ function createPlan(input: Extract<DirectorWriteInput, { operation: 'create_dire
   const revision = directorPlanRevision(plan)
   const preview = previewMetaFor(targetNodeId, revision, compiled.duration, context.proposalId, missingActionNotes(plan, compiled.issues))
   const planMeta: PlanMetaValue = { plan, revision, issueCount: compiled.issues.length, compiledBase: fingerprintDirectorProject(compiled.project) }
-  const position = layoutPlannedNodes(['image'], nodes)[0]
+  const position = layoutPlannedNodes([{ kind: 'image' }], nodes)[0]
   const created = context.inCtx(() => generationCanvasTools.create_nodes([{
     kind: DIRECTOR_NODE_KIND,
     categoryId: getDefaultCategoryForNodeKind(DIRECTOR_NODE_KIND),

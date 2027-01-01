@@ -20,12 +20,17 @@ function sourceForTimelineClip(meta: ClipNodeMeta, clip: TimelineClip): ClipNode
 }
 
 function sourceFromTimelineClip(source: ClipNodeSource, clip: TimelineClip, fps: number, instanceId: string): ClipNodeSource {
-  const isImage = clip.type === 'image'
-  const durationSeconds = isImage ? Math.max(0.1, clip.frameCount / fps) : source.durationSeconds
+  const previousFrameCount = Math.max(1, Math.round(Math.max(0.1, source.durationSeconds) * fps))
+  const durationSeconds = clip.type === 'image' || clip.frameCount !== previousFrameCount
+    ? Math.max(0.1, clip.frameCount / fps)
+    : source.durationSeconds
+  const { thumbnailUrl: _oldThumb, ...rest } = source
   return {
-    ...source,
+    ...rest,
     id: instanceId,
     sourceNodeId: source.sourceNodeId ?? source.id,
+    ...(clip.url ? { url: clip.url } : {}),
+    ...(clip.thumbnailUrl ? { thumbnailUrl: clip.thumbnailUrl } : {}),
     durationSeconds,
     trimStart: clip.offsetStartFrame / fps,
     trimEnd: (clip.frameCount - clip.offsetEndFrame) / fps,
@@ -54,11 +59,22 @@ function clipNodeMetaFromTimeline(meta: ClipNodeMeta, timeline: TimelineState, f
   }
 }
 
+/** 节点里批量应用内核操作（供统一换版等链路复用，不另写规则）。 */
+export function applyClipNodeOperations(
+  meta: ClipNodeMeta,
+  operations: readonly TimelineOperation[],
+  fps = DEFAULT_FPS,
+  withSources = meta,
+): ClipNodeMeta {
+  if (operations.length === 0) return meta
+  const timeline = clipNodeTimelineFromMeta(meta, fps)
+  const edited = editTimeline(timeline, operations).timeline
+  return edited === timeline ? meta : clipNodeMetaFromTimeline(withSources, edited, fps)
+}
+
 /** 节点里改片段：递操作给内核。被拒绝或没变化就把原来那份 meta 还回去。withSources：操作要放进新素材时，带着新素材的那份 meta。 */
 function editClipNode(meta: ClipNodeMeta, operation: TimelineOperation, fps: number, withSources = meta): ClipNodeMeta {
-  const timeline = clipNodeTimelineFromMeta(meta, fps)
-  const edited = editTimeline(timeline, [operation]).timeline
-  return edited === timeline ? meta : clipNodeMetaFromTimeline(withSources, edited, fps)
+  return applyClipNodeOperations(meta, [operation], fps, withSources)
 }
 
 export function moveClipNode(meta: ClipNodeMeta, clipId: string, startFrame: number, fps = DEFAULT_FPS): ClipNodeMeta {
@@ -107,7 +123,7 @@ export function insertClipNodeSourceAt(meta: ClipNodeMeta, source: ClipNodeSourc
   const instance: ClipNodeSource = { ...source, id, sourceNodeId: source.sourceNodeId ?? source.id }
   const [clip] = clipNodeTimelineFromMeta({ ...meta, clips: [instance] }, fps).tracks[0].clips
   const startFrame = Math.max(0, Math.round(boundaryFrame))
-  return editClipNode(meta, { kind: 'place', sequence: [{ clip }], startFrame }, fps, {
+  return editClipNode(meta, { kind: 'place', sequence: [{ clip }], startFrame, layer: 0 }, fps, {
     ...meta,
     clips: [...meta.clips, instance],
     excludedSourceNodeIds: (meta.excludedSourceNodeIds ?? []).filter((excluded) => excluded !== source.id && excluded !== source.sourceNodeId),

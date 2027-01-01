@@ -1,6 +1,16 @@
 import { BT709_SETPARAMS, buildColorNormalizeScaleFilter, buildTextOverlayColorFilter } from "./colorNormalize";
 import { filmFrame } from "../shared/filmFrameColors";
+import { clipAudioLinearGain, isClipAudioSilent } from "../shared/timeline/clipAudio";
+import { cleanFraming } from "../shared/timeline/clipFraming";
+import {
+  collectVisualTransitionGroups,
+  DEFAULT_TRANSITION_FRAMES,
+  resolveVisualTracksWithUnderlay,
+  type VisualTransitionGroup,
+} from "../shared/timeline/transitionRules";
 import type { NomiRenderAsset, NomiRenderClip, NomiRenderManifestV1, NomiRenderTrack, NomiRenderTransition } from "./exportManifest";
+
+export { collectVisualTransitionGroups };
 import {
   emitExactBlackSegment,
   emitExactClearSegment,
@@ -11,7 +21,6 @@ import {
   framingOverlayPosition,
   labelForClip,
   planVisualTrackSegments,
-  readManifestFraming,
   type VisualTrackSegmentPlan,
   type VisualTrackUnit,
 } from "./exportSegmentPlan";
@@ -56,12 +65,8 @@ type ResolvedClip = {
   inputIndex: number;
 };
 
-type VisualTransitionGroup = {
-  clips: ResolvedClip[];
-  transitions: NomiRenderTransition[];
-};
+type ResolvedVisualTransitionGroup = VisualTransitionGroup<ResolvedClip, NomiRenderTransition>;
 
-const DEFAULT_TRANSITION_FRAMES = 15;
 const TARGET_AUDIO_SAMPLE_RATE = 48_000;
 
 function samplesFromSeconds(seconds: number): number {
@@ -73,10 +78,11 @@ function clipAudioProcessingFilters(clip: NomiRenderClip, fps: number): string {
   if (!audio) return "";
 
   const filters: string[] = [];
-  if (audio.muted) {
+  const gain = clipAudioLinearGain(audio);
+  if (gain === 0) {
     filters.push("volume=0");
   } else if (audio.gainDb !== 0) {
-    filters.push(`volume=${formatNumber(10 ** (audio.gainDb / 20))}`);
+    filters.push(`volume=${formatNumber(gain)}`);
   }
   if (audio.fadeInFrames > 0) {
     filters.push(`afade=t=in:st=0:d=${formatSeconds(secondsFromFrames(audio.fadeInFrames, fps))}`);
@@ -106,7 +112,7 @@ function placeClearClip(options: {
 }): string {
   const { resolved, sourceLabel, range, fps, profile, key, filters } = options;
   const tb = frameTimebase(fps);
-  const framing = readManifestFraming(resolved.clip.transform);
+  const framing = cleanFraming(resolved.clip.transform);
   const segmentLabel = labelForClip(key, "segment");
   const fittedLabel = labelForClip(key, "fitted");
   const bgLabel = labelForClip(key, "bg");
@@ -174,87 +180,6 @@ function collectReferencedClips(manifest: NomiRenderManifestV1): ResolvedClip[] 
   return resolved;
 }
 
-/**
- * Resolve authored transitions into linear same-track groups. The persisted
- * timeline keeps clips contiguous and stores transitions as metadata, so the
- * exporter must reject ambiguous pairs instead of guessing across tracks.
- */
-export function collectVisualTransitionGroups(
-  transitions: NomiRenderTransition[] | undefined,
-  visualClips: ResolvedClip[],
-  fps: number,
-): { groups: VisualTransitionGroup[]; warnings: string[] } {
-  if (!transitions || transitions.length === 0) return { groups: [], warnings: [] };
-
-  const byClipId = new Map(visualClips.map((entry) => [entry.clip.id, entry]));
-  const outgoing = new Map<string, { transition: NomiRenderTransition; to: ResolvedClip; durationFrames: number }>();
-  const incoming = new Set<string>();
-  const warnings: string[] = [];
-
-  for (const transition of transitions) {
-    if (transition.type !== "dissolve" && transition.type !== "fade") continue;
-    const from = byClipId.get(transition.fromClipId);
-    const to = byClipId.get(transition.toClipId);
-    if (!from || !to) {
-      warnings.push(`Transition ${transition.fromClipId}->${transition.toClipId} was ignored because both endpoints must be visual clips.`);
-      continue;
-    }
-    if (from.trackIndex !== to.trackIndex) {
-      warnings.push(`Transition ${transition.fromClipId}->${transition.toClipId} was ignored because transitions must stay on one visual track.`);
-      continue;
-    }
-    if (from.clip.endFrame !== to.clip.startFrame) {
-      warnings.push(`Transition ${transition.fromClipId}->${transition.toClipId} was ignored because clips must be contiguous.`);
-      continue;
-    }
-    const minimumDuration = Math.min(
-      from.clip.endFrame - from.clip.startFrame,
-      to.clip.endFrame - to.clip.startFrame,
-    );
-    const durationFrames = transition.durationFrames ?? Math.min(DEFAULT_TRANSITION_FRAMES, Math.floor(minimumDuration / 2));
-    if (!Number.isInteger(durationFrames) || durationFrames < 1 || durationFrames >= minimumDuration) {
-      warnings.push(`Transition ${transition.fromClipId}->${transition.toClipId} was ignored because its duration must be shorter than both clips.`);
-      continue;
-    }
-    if (outgoing.has(from.clip.id) || incoming.has(to.clip.id)) {
-      warnings.push(`Transition ${transition.fromClipId}->${transition.toClipId} was ignored because a clip can only have one adjacent transition.`);
-      continue;
-    }
-    outgoing.set(from.clip.id, { transition, to, durationFrames });
-    incoming.add(to.clip.id);
-  }
-
-  const groups: VisualTransitionGroup[] = [];
-  const consumed = new Set<string>();
-  const ordered = [...visualClips].sort((left, right) =>
-    left.trackIndex - right.trackIndex || left.clip.startFrame - right.clip.startFrame || left.clip.id.localeCompare(right.clip.id),
-  );
-  for (const first of ordered) {
-    if (consumed.has(first.clip.id) || incoming.has(first.clip.id)) continue;
-    const firstEdge = outgoing.get(first.clip.id);
-    if (!firstEdge) continue;
-
-    const clips = [first];
-    const groupTransitions: NomiRenderTransition[] = [];
-    let current = first;
-    while (true) {
-      const edge = outgoing.get(current.clip.id);
-      if (!edge || consumed.has(edge.to.clip.id)) break;
-      clips.push(edge.to);
-      groupTransitions.push({ ...edge.transition, durationFrames: edge.durationFrames });
-      consumed.add(current.clip.id);
-      current = edge.to;
-    }
-    consumed.add(current.clip.id);
-    if (clips.length > 1) {
-      groups.push({ clips, transitions: groupTransitions });
-    }
-  }
-
-  void fps;
-  return { groups, warnings };
-}
-
 function buildFullInputs(resolvedClips: ResolvedClip[]): FfmpegFiltergraphPlanInput[] {
   return [...new Map(resolvedClips.map(({ asset }) => [asset.id, asset])).values()].map(
     ({ id, absolutePath, kind }) => ({ assetId: id, path: absolutePath, kind, inputArgs: [] }),
@@ -315,8 +240,9 @@ function buildAudioGraph(
       : `[${inputIndex}:a]`;
     const delaySamples = samplesFromSeconds(secondsFromFrames(clip.startFrame, fps));
     const clipDurationFrames = clip.endFrame - clip.startFrame;
-    const sourceStart = secondsFromFrames(clip.sourceStartFrame ?? 0, fps);
-    const sourceEnd = secondsFromFrames(clip.sourceEndFrame ?? (clip.sourceStartFrame ?? 0) + clipDurationFrames, fps);
+    const sourceStartFrames = clip.sourceStartFrame ?? 0;
+    const sourceStart = secondsFromFrames(sourceStartFrames, fps);
+    const sourceEnd = secondsFromFrames(sourceStartFrames + clipDurationFrames, fps);
     const clipAudioFilters = clipAudioProcessingFilters(clip, fps);
     const equalizeDuration = audioSources.length > 1
       ? `,apad,atrim=end_sample=${timelineSamples}`
@@ -374,7 +300,7 @@ function buildOverlayClipLayer(options: {
   filters: string[];
 }): { label: string; position: string } {
   const { resolved, sourceLabel, range, firstFrame, fps, profile, key, filters } = options;
-  const framing = readManifestFraming(resolved.clip.transform);
+  const framing = cleanFraming(resolved.clip.transform);
   const segmentLabel = labelForClip(key, "segment");
   const fittedLabel = labelForClip(key, "fitted");
 
@@ -392,13 +318,13 @@ function buildOverlayClipLayer(options: {
 
 function buildVisualUnits(
   visualClips: ResolvedClip[],
-  transitionGroups: VisualTransitionGroup[],
+  transitionGroups: ResolvedVisualTransitionGroup[],
 ): VisualTrackUnit<ResolvedClip>[] {
-  const groupByClipId = new Map<string, VisualTransitionGroup>();
+  const groupByClipId = new Map<string, ResolvedVisualTransitionGroup>();
   transitionGroups.forEach((group) => group.clips.forEach((clip) => groupByClipId.set(clip.clip.id, group)));
 
   const units: VisualTrackUnit<ResolvedClip>[] = [];
-  const seenGroups = new Set<VisualTransitionGroup>();
+  const seenGroups = new Set<ResolvedVisualTransitionGroup>();
   for (const resolved of visualClips) {
     if (resolved.asset.kind !== "image" && resolved.asset.kind !== "video") {
       throw new FfmpegFiltergraphError("unsupported_clip", `Asset ${resolved.asset.id} is not visual`);
@@ -482,12 +408,17 @@ function buildPartialVisualGraph(options: {
     currentLabel = "vbase";
   }
 
-  const overlayTrackIndices = basePlan.canConcatSequentially ? trackIndices.slice(1) : trackIndices;
+  const tracksWithUnderlay = resolveVisualTracksWithUnderlay(
+    trackIndices.map((idx) => manifest.timeline.tracks[idx]),
+  );
+  const overlayTracks = basePlan.canConcatSequentially ? trackIndices.slice(1) : trackIndices;
   let stackIndex = 0;
-  for (const trackIdx of overlayTrackIndices) {
-    for (const unit of unitsByTrack.get(trackIdx)!) {
-      for (const [wIndex, window] of windows.entries()) {
-        for (const [cIndex, entry] of unit.clips.entries()) {
+  for (const trackIdx of overlayTracks) {
+    const trackUnits = unitsByTrack.get(trackIdx)!;
+    for (const [unitIndex, unit] of trackUnits.entries()) {
+      if (!unit.grouped) {
+        const entry = unit.clips[0];
+        for (const [wIndex, window] of windows.entries()) {
           const begin = Math.max(window.startFrame, entry.clip.startFrame);
           const end = Math.min(window.endFrame, entry.clip.endFrame);
           if (begin >= end) continue;
@@ -500,13 +431,68 @@ function buildPartialVisualGraph(options: {
             firstFrame: at,
             fps,
             profile,
-            key: `po${wIndex}_t${trackIdx}_${entry.clip.id}_${cIndex}`,
+            key: `po${wIndex}_t${trackIdx}_${entry.clip.id}_0`,
             filters,
           });
           const out = `pvstack${stackIndex++}`;
           filters.push(`[${currentLabel}][${layer.label}]overlay=${layer.position}:shortest=0:eof_action=pass[${out}]`);
           currentLabel = out;
         }
+        continue;
+      }
+
+      const unitEnd = unit.clips[unit.clips.length - 1].clip.endFrame;
+      const shiftedClips = unit.clips.map((entry) => ({
+        ...entry,
+        clip: { ...entry.clip, startFrame: entry.clip.startFrame - unit.startFrame, endFrame: entry.clip.endFrame - unit.startFrame },
+      }));
+      const subPlan = planVisualTrackSegments({
+        units: [{ ...unit, startFrame: 0, clips: shiftedClips }],
+        durationFrames: unitEnd - unit.startFrame,
+        profile,
+        defaultTransitionFrames: DEFAULT_TRANSITION_FRAMES,
+      });
+      const clear = tracksWithUnderlay.has(unit.clips[0].track.id);
+      const placeUnitPartialClip = (
+        entry: ResolvedClip,
+        range: { startFrame: number; endFrame: number; sourceStartFrame: number },
+        key: string,
+      ) => {
+        const sourceLabel = addInput(entry.asset, range.sourceStartFrame);
+        return clear
+          ? placeClearClip({ resolved: entry, sourceLabel, range, fps, profile, key, filters })
+          : placeAndFrameClip({ resolved: entry, sourceLabel, range, fps, profile, key, filters });
+      };
+
+      for (const [wIndex, window] of windows.entries()) {
+        const winBegin = Math.max(window.startFrame, unit.startFrame);
+        const winEnd = Math.min(window.endFrame, unitEnd);
+        if (winBegin >= winEnd) continue;
+        const unitPrefix = `po${wIndex}_t${trackIdx}_u${unitIndex}_`;
+        const segLabels = emitPartialBaseWindows({
+          plan: subPlan,
+          windows: [{ startFrame: winBegin - unit.startFrame, endFrame: winEnd - unit.startFrame, at: 0 }],
+          placePartialClip: placeUnitPartialClip,
+          fps,
+          profile,
+          backgroundColor: filmFrame.background,
+          filters,
+          prefix: unitPrefix,
+          clear,
+        });
+        if (segLabels.length === 0) continue;
+        let unitStream = segLabels[0];
+        if (segLabels.length > 1) {
+          unitStream = `${unitPrefix}cat`;
+          filters.push(`${segLabels.map((l) => `[${l}]`).join("")}concat=n=${segLabels.length}:v=1:a=0,settb=${tb},setpts=N[${unitStream}]`);
+        }
+        const at = window.at + (winBegin - window.startFrame);
+        const colorFinish = clear ? `${buildTextOverlayColorFilter()},` : "";
+        const shiftedStream = `${unitPrefix}at`;
+        filters.push(`[${unitStream}]${colorFinish}settb=${tb},setpts=N+${at}[${shiftedStream}]`);
+        const out = `pvstack${stackIndex++}`;
+        filters.push(`[${currentLabel}][${shiftedStream}]overlay=0:0:shortest=0:eof_action=pass[${out}]`);
+        currentLabel = out;
       }
     }
   }
@@ -517,7 +503,7 @@ function buildPartialVisualGraph(options: {
 function buildVisualGraph(
   manifest: NomiRenderManifestV1,
   visualClips: ResolvedClip[],
-  transitionGroups: VisualTransitionGroup[],
+  transitionGroups: ResolvedVisualTransitionGroup[],
   textOverlays: readonly FfmpegTextOverlayInput[],
   windows: FrameWindow[],
   partial: boolean,
@@ -594,6 +580,9 @@ function buildVisualGraph(
     overlayTrackIndices = trackIndices;
   }
 
+  const tracksWithUnderlay = resolveVisualTracksWithUnderlay(
+    trackIndices.map((idx) => manifest.timeline.tracks[idx]),
+  );
   const overlayLayers: Array<{ label: string; position: string }> = [];
   for (const trackIdx of overlayTrackIndices) {
     for (const unit of unitsByTrack.get(trackIdx)!) {
@@ -621,7 +610,7 @@ function buildVisualGraph(
           profile,
           defaultTransitionFrames: DEFAULT_TRANSITION_FRAMES,
         });
-        const clear = unit.clips[0].track.over === true;
+        const clear = tracksWithUnderlay.has(unit.clips[0].track.id);
         const unitStream = labelForClip(unit.id, "unit");
         const shiftedStream = labelForClip(unit.id, "timeline");
         emitSequentialPlanStream({
@@ -667,7 +656,7 @@ export function compileFfmpegFiltergraph(input: FfmpegFiltergraphInput): FfmpegF
     ({ track, asset }) => isAudioTrack(track) || asset.kind === "audio" || (asset.kind === "video" && asset.hasAudio === true),
   );
   const audioFilters = buildAudioGraph(audioSources, fps, durationSeconds);
-  const transitionResolution = collectVisualTransitionGroups(manifest.timeline.transitions, visualClips, fps);
+  const transitionResolution = collectVisualTransitionGroups(manifest.timeline.transitions, visualClips);
   const partial = input.frames !== undefined;
   const windows = input.frames?.map((frame, at) => ({ startFrame: frame, endFrame: frame + 1, at }))
     ?? [{ startFrame: 0, endFrame: manifest.timeline.durationFrames, at: 0 }];
@@ -700,7 +689,7 @@ export function compileFfmpegFiltergraph(input: FfmpegFiltergraphInput): FfmpegF
     filterComplex: filters.join(";"),
     videoOutputLabel,
     audioOutputLabel: audioFilters.length > 0 ? "[aout]" : undefined,
-    audioExpected: audioSources.some(({ clip }) => !clip.audio?.muted),
+    audioExpected: audioSources.some(({ clip }) => !isClipAudioSilent(clip.audio)),
     warnings: transitionResolution.warnings,
     ...(visual.segmentStats ? { segmentStats: visual.segmentStats } : {}),
   };

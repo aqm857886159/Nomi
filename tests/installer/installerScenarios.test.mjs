@@ -17,12 +17,12 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import yaml from 'js-yaml'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { registerInstallerCompileTests } from '../../scripts/packaging/installer-compile.cases.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { installerRoute } from './in-app-update.mjs'
 import { COUNTEREXAMPLES, DEFAULT_PROJECTS_FOLDER, MARKER_VALUE_NAME, REQUIRED_COVERAGE, SCENARIOS } from './scenarios.mjs'
-import { DEFAULT_OLD_VERSION, SCENARIO_RUNNERS, applyMutation, expectedTopLevelNames, parseOldVersion } from './windows-installer-scenarios.mjs'
+import { DEFAULT_OLD_VERSION, SCENARIO_RUNNERS, appStarts, applyMutation, counterexamplesFor, expectedTopLevelNames, installerTrusts, parseOldVersion } from './windows-installer-scenarios.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const require = createRequire(import.meta.url)
@@ -333,6 +333,26 @@ describe('which side the in-app update got its installer from', () => {
   })
 })
 
+describe('which Nomi is the one left open', () => {
+  it('reads it from the log the app itself writes: an instance that found another one open and quit does not count', async () => {
+    const logs = makeTempDir('installer-app-logs-')
+    let version = '0.0.1'
+    vi.doMock('electron', () => ({ app: { isPackaged: true, getVersion: () => version, getPath: () => logs } }))
+    try {
+      expect(appStarts(path.join(logs, 'none'))).toEqual([])
+      const { installMainLogger, logError } = await import('../../electron/logging/logger')
+      installMainLogger()
+      version = '0.25.2'
+      installMainLogger()
+      expect(appStarts(logs)).toEqual(['0.0.1', '0.25.2'])
+      logError('main', 'single-instance-exit', undefined, { reason: 'another Nomi instance is already using this profile' })
+      expect(appStarts(logs)).toEqual(['0.0.1'])
+    } finally {
+      vi.doUnmock('electron')
+    }
+  })
+})
+
 describe('the default project location the runner seeds', () => {
   it('is still the app default: Documents\\Nomi Projects (electron/runtimePaths.ts)', () => {
     const source = read('electron/runtimePaths.ts')
@@ -427,6 +447,15 @@ describe('build/installer.nsh', () => {
     const runner = read('tests/installer/windows-installer-scenarios.mjs')
     expect(runner).toContain('for (const check of checks)')
     expect(runner).toContain('production installer bytes changed during mutation checks')
+  })
+
+  it('judges by the uninstaller the old version really registered, and only runs the counterexamples that can go red on it', () => {
+    expect(installerTrusts({ displayVersion: '0.24.0', marker: '' })).toBe(false)
+    expect(installerTrusts({ displayVersion: '0.25.2', marker: '0.25.2' })).toBe(true)
+    expect(installerTrusts({ displayVersion: '0.24.0', marker: '0.25.2' })).toBe(false)
+    const cards = (trusted) => counterexamplesFor(trusted).map((item) => item.card)
+    expect(cards(false)).toEqual(['CX1', 'CX2', 'CX11', 'CX3', 'CX10'])
+    expect(cards(true)).toEqual(['CX1', 'CX12', 'CX10'])
   })
 
   it('every counterexample changes exactly one place, and CX1 really reintroduces a recursive removal', () => {

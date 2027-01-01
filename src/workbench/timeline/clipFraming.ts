@@ -2,33 +2,22 @@
 // WebM canvas（computeFramedRect）、ffmpeg filtergraph（force_original_aspect_ratio + overlay）三处照同一个公式画，看到的就是导出的。
 
 import equal from 'fast-deep-equal'
-import { FRAMING_SCALE_MIN as SCALE_MIN, FRAMING_SCALE_MAX as SCALE_MAX } from '../../../electron/shared/agentCapabilities/timelineVisuals'
+import {
+  clampFramingScale,
+  cleanFraming,
+  computeFramedRect,
+  DEFAULT_CLIP_FRAMING,
+  type ClipFit,
+  type ClipFraming,
+} from '../../../electron/shared/timeline/clipFraming'
 import { previewRatioOf } from '../preview/previewAspectRatios'
 import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { TimelineClip } from './timelineTypes'
 
-type ClipFit = 'contain' | 'cover'
-
-export type ClipFraming = {
-  /** contain=适应（整画面内缩、留白边）/ cover=填充（铺满、裁边）。基准 fit。 */
-  fit: ClipFit
-  /** 在基准 fit 之上的额外缩放倍数（1 = 原样）。绕中心缩放。 */
-  scale: number
-  /** 平移：帧宽的归一化分数（非像素，正=右）。stage 尺寸≠导出分辨率，钉死像素会跨分辨率漂移。 */
-  offsetX: number
-  /** 平移：帧高的归一化分数（正=下）。 */
-  offsetY: number
-}
+export { clampFramingScale, cleanFraming, computeFramedRect, DEFAULT_CLIP_FRAMING, type ClipFraming }
 
 /** 一镜在各种画幅里手调过的样子。`every`：几种画幅共用的那份，单独调过的那种不听它的。 */
 export type ClipFramings = Readonly<Partial<Record<PreviewAspectRatio | 'every', ClipFraming>>>
-
-export const DEFAULT_CLIP_FRAMING: ClipFraming = { fit: 'contain', scale: 1, offsetX: 0, offsetY: 0 }
-
-export function clampFramingScale(value: number): number {
-  if (!Number.isFinite(value)) return 1
-  return Math.max(SCALE_MIN, Math.min(SCALE_MAX, value))
-}
 
 function finiteOr(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback
@@ -93,16 +82,6 @@ export function resolveClipFraming(clip: FramingSource | undefined, aspect: Prev
   return framing ? cleanFraming(framing) : { ...DEFAULT_CLIP_FRAMING, fit: automaticFit(clip, aspect) }
 }
 
-/** 缺的补默认，大小收进范围。 */
-export function cleanFraming(framing: Partial<ClipFraming>): ClipFraming {
-  return {
-    fit: framing.fit === 'cover' ? 'cover' : 'contain',
-    scale: clampFramingScale(finiteOr(framing.scale, DEFAULT_CLIP_FRAMING.scale)),
-    offsetX: finiteOr(framing.offsetX, DEFAULT_CLIP_FRAMING.offsetX),
-    offsetY: finiteOr(framing.offsetY, DEFAULT_CLIP_FRAMING.offsetY),
-  }
-}
-
 /** 铺满的画面挪到自己的边上就停，不露黑。缩小到盖不满的那个方向，和「适应」一样随便挪。 */
 export function keepFilled(clip: FramingSource | undefined, aspect: PreviewAspectRatio, framing: ClipFraming): ClipFraming {
   const source = clip?.sourceAspectRatio
@@ -119,34 +98,6 @@ export function keepFilled(clip: FramingSource | undefined, aspect: PreviewAspec
 
 /** framing 是否等同默认（用于 manifest 仅在非默认时才写 transform，省体积、保旧测试）。 */
 export const isDefaultFraming = (framing: ClipFraming): boolean => equal(framing, DEFAULT_CLIP_FRAMING)
-
-export type FramedRect = { x: number; y: number; width: number; height: number }
-
-/**
- * 把源 sourceW×sourceH 按 framing 摆进帧 frameW×frameH，返回目标矩形（可超出帧边，由调用方裁切）。
- * factor = (contain? min : max)(frameW/sw, frameH/sh) × scale；居中后加 offset（帧尺寸的分数）。
- * 预览缩小铺满画面时也用这份矩形，让舞台边界负责最终裁切。
- */
-export function computeFramedRect(
-  framing: ClipFraming,
-  frameW: number,
-  frameH: number,
-  sourceW: number,
-  sourceH: number,
-): FramedRect {
-  if (sourceW <= 0 || sourceH <= 0 || frameW <= 0 || frameH <= 0) {
-    return { x: 0, y: 0, width: 0, height: 0 }
-  }
-  const fitFactor = framing.fit === 'cover'
-    ? Math.max(frameW / sourceW, frameH / sourceH)
-    : Math.min(frameW / sourceW, frameH / sourceH)
-  const factor = fitFactor * framing.scale
-  const width = sourceW * factor
-  const height = sourceH * factor
-  const x = (frameW - width) / 2 + framing.offsetX * frameW
-  const y = (frameH - height) / 2 + framing.offsetY * frameH
-  return { x, y, width, height }
-}
 
 export type ClipFramingImpact =
   | { kind: 'bars'; edges: 'top-bottom' | 'left-right' | 'both'; barRatio: number }

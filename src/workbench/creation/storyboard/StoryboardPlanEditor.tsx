@@ -1,5 +1,6 @@
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import React, { type JSX } from 'react'
+import { useGenerationQueueKey } from '../../generationCanvas/components/canvasProductionScope'
 import { deleteStoryboardRows, useStoryboardDeletionFocus, withoutStoryboardRows } from './storyboardDeleteUndo'
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
@@ -43,6 +44,7 @@ import {
   deriveAnchorCardRuntimes,
   deriveStoryboardBatch,
   deriveStoryboardRowRuntimes,
+  excludedProgressText,
   type AnchorCardRuntime,
   type StoryboardRowRuntime,
 } from './exec/storyboardRowStatus'
@@ -57,7 +59,7 @@ import {
   toggleNodeFrozen,
   type RowActionContext,
 } from './exec/storyboardRowActions'
-import { isStoryboardPlaced } from './exec/storyboardRowDrafts'
+import { isStoryboardPlaced, storyboardBatchCards } from './exec/storyboardRowDrafts'
 import { resolveStoryboardBatchPlanMode } from './exec/storyboardFrameActions'
 import { StoryboardRowPricesProvider } from './StoryboardRowPricesProvider'
 import { recoverNodeResult } from '../../generationCanvas/runner/recoverTaskActions'
@@ -170,16 +172,17 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     }
   }
 
+  const queueKey = useGenerationQueueKey()
   // 行执行态：plan × 画布节点的实时 derive（F2：组头/标题/footer 计数同一份，禁静态快照）。
   const rows = React.useMemo(
-    () => (plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, defaultModels, nodes: canvasNodes, past: storyboardHistory?.past }) : []),
-    [plan, designId, imageModelOptions, videoModelOptions, defaultModels, canvasNodes, storyboardHistory?.past],
+    () => (void queueKey, plan ? deriveStoryboardRowRuntimes({ plan, designId, imageModelOptions, videoModelOptions, defaultModels, nodes: canvasNodes, past: storyboardHistory?.past }) : []),
+    [plan, designId, imageModelOptions, videoModelOptions, defaultModels, canvasNodes, storyboardHistory?.past, queueKey],
   )
   const batch = React.useMemo(() => deriveStoryboardBatch(rows), [rows])
   // 参考卡执行态（B3 图卡）：与行同一份 derive（生成态 / 是否出图）。
   const anchorCards = React.useMemo(
-    () => (plan ? deriveAnchorCardRuntimes({ plan, designId, nodes: canvasNodes, projectId }) : []),
-    [plan, designId, canvasNodes, projectId],
+    () => (void queueKey, plan ? deriveAnchorCardRuntimes({ plan, designId, nodes: canvasNodes, projectId }) : []),
+    [plan, designId, canvasNodes, projectId, queueKey],
   )
 
   // 自动引用（设计卡 §B，owner = `insertAutoMentions`，画布调同一个函数）：参考卡出图 → 提示词里出现它名字的镜头，
@@ -322,10 +325,10 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const onPlaceOnCanvas = (): void => {
     if (placed) {
       flushSync(() => setWorkspaceMode('generation'))
-      // 「查看画布」= 带我去看**这一批**落在哪儿，不是「打开第 1 镜开始改」。
-      // 所以只跳不选（`select: false`）：选中第 1 镜会浮出它那张 composer，
-      // 而 composer 比卡本身宽，正好盖住紧挨着的第 2 镜——用户点「查看」却看不见第二个。
-      if (rows[0]) onLocateInCanvasRow(rows[0])
+      // 「查看画布」= 带我去看**这一批**落在哪儿，不是「打开第 1 镜开始改」：整批装进一屏、一起亮一下，一张都不选
+      //（选中第 1 镜会浮出它那张 composer，比卡本身宽，正好盖住紧挨着的第 2 镜）。
+      const nodeIds = storyboardBatchCards(rows, anchorCards)
+      if (nodeIds.length) window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeIds, select: false } }))
       return
     }
     void runAction(context => runStoryboardBatch(context, rows, { groupTitle: plan.title, placementOnly: true }))
@@ -340,7 +343,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   const onGenerateFrameRow = (runtime: StoryboardRowRuntime, frameId: string): void => {
     void runAction(context => generateShotFrame(context, runtime.shot, frameId), [stableShotId(runtime.shot)], `shot:${stableShotId(runtime.shot)}:frame:${frameId}`)
   }
-  const batchMode = resolveStoryboardBatchPlanMode(plan, designId, batch.runnable, t)
+  const batchMode = resolveStoryboardBatchPlanMode(plan, designId, batch.runnable, batch.excluded, t)
   const onRunBatch = (): void => {
     const running = batch.runnable
     void guardMaterialize(
@@ -436,12 +439,6 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   }
   const previewNode = previewNodeId ? canvasNodes.find((node) => node.id === previewNodeId) ?? null : null
   const previewAsset = previewNode ? canvasNodeToAssetRefs(previewNode)[0] ?? null : null
-  // 不进批量的原因摘要（footer 写明原因，与批次判定同一份 derive）。
-  const excludedReasons: string[] = []
-  if (batch.excluded.missingRequired > 0) excludedReasons.push(t('storyboardEditor.footer.reasonMissing', { count: batch.excluded.missingRequired }))
-  if (batch.excluded.generating > 0) excludedReasons.push(t('storyboardEditor.footer.reasonGenerating', { count: batch.excluded.generating }))
-  if (batch.excluded.recoverable > 0) excludedReasons.push(t('storyboardEditor.footer.reasonRecoverable', { count: batch.excluded.recoverable }))
-  if (batch.excluded.locked > 0) excludedReasons.push(t('storyboardEditor.footer.reasonFrozen', { count: batch.excluded.locked }))
 
   return (
     <section
@@ -524,7 +521,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
               <IconPlayerPlay size={12} stroke={1.8} />
               {t('storyboardEditor.playback.start')}
             </button>
-            <StoryboardFilmAspect plan={plan} imageModelOptions={imageModelOptions} videoModelOptions={videoModelOptions} onChange={edit => {
+            <StoryboardFilmAspect plan={plan} rows={rows} imageModelOptions={imageModelOptions} videoModelOptions={videoModelOptions} defaultModels={defaultModels} onChange={edit => {
               const next = editPlan(edit)
               const aspect = next && planDefaultAspect(next)
               if (isPreviewAspectRatio(aspect)) useWorkbenchStore.getState().setCompositionAspect(aspect, 'storyboard')
@@ -604,7 +601,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       <StoryboardPlanEditorFooter
         done={batch.countByStatus.done + batch.countByStatus.locked}
         failed={batch.countByStatus.failed}
-        progress={excludedReasons.length > 0 ? `${excludedReasons.join(t('storyboardEditor.footer.reasonSeparator'))}${t('storyboardEditor.footer.excludedSuffix')}` : ''}
+        progress={excludedProgressText(batch.excluded, t)}
         issueLabel={visibleIssues.length > 0 ? t('storyboardEditor.issuesSummary', { count: visibleIssues.length, issue: firstIssueLabel(visibleIssues[0]) }) : undefined}
         summary={batchMode.summary}
       />

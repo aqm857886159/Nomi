@@ -16,6 +16,7 @@ import { isProjectImportCancellation } from '../../adapters/assetImportAdapter'
 import type { ProjectExecutionContext } from '../../../project/projectCanvasReadSurface'
 import { parseNomiLocalAssetUrl } from '../../../../media/nomiLocalAssetUrl'
 import i18n from '../../../../i18n'
+import { resolveNodeVisualSize } from '../nodeSizing'
 
 export type ReferenceAssetDeps = {
   /** 从产物 URL 取文件文本（nomi-local:// 可 fetch）。 */
@@ -127,7 +128,7 @@ export async function rasterizeArtifactToReferenceAsset(
     prompt: '',
     categoryId: source?.categoryId || 'shots',
     ...(source
-      ? { position: { x: source.position.x + (source.size?.width || 360) + REFERENCE_GAP_PX, y: source.position.y } }
+      ? { position: { x: source.position.x + resolveNodeVisualSize(source).width + REFERENCE_GAP_PX, y: source.position.y } }
       : {}),
   })
   const hostedResult = {

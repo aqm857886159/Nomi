@@ -2,6 +2,7 @@ import type { ProjectAgentAttachmentClaim } from '../../../electron/shared/workb
 import type { AgentAttachmentPayload, AgentsChatResponseDto } from '../../api/desktopClient'
 
 import type { AgentContextSnapshot } from '../../../electron/shared/agentContextSnapshot'
+import { withoutThingUrls } from '../../../electron/shared/thingLink'
 import { LaneCommandFailure } from './lane/laneCommandFailure'
 import { laneClient } from './lane/laneClient'
 import { resolveUsableAssistantModelPref } from './resolveUsableAssistantModelPref'
@@ -68,7 +69,7 @@ export async function runSingleShotAgent(request: SingleShotAgentRequest): Promi
   if (projection.parts.some((part) => part.kind === 'tool')) throw new Error('single_shot_tools_disabled')
   return {
     id: requestId, status: cancelled ? 'cancelled' : 'finished',
-    text: projection.parts.flatMap((part) => part.kind === 'assistant-text' ? [part.text] : []).join(''),
+    text: withoutThingUrls(projection.parts.flatMap((part) => part.kind === 'assistant-text' ? [part.text] : []).join('')),
     toolCalls: [], artifacts: [], usage, finishReason: cancelled ? 'aborted' : 'stop',
     ...(cancelled ? { raw: { cancelled: true as const } } : {}),
   }

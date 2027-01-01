@@ -20,7 +20,7 @@ import { settlementIdentity } from "../../telemetry/taskSettlement";
 import { generationIdentity, projectDomainProblem } from "../../shared/observability/errorTaxonomy";
 import type { ModelClass } from "../../shared/contracts/telemetry";
 
-import { readModelSettingsUsage, readModelUnitPrices } from "./modelSettingsUsage";
+import { readModelSettingsChatUsage, readModelSettingsUsage, readModelUnitPrices } from "./modelSettingsUsage";
 import { assertTrustedSender } from "../../ipcSenderGuard";
 import { registerAntigravityIpc } from "../antigravityIpc";
 // ---------------------------------------------------------------------------
@@ -74,6 +74,11 @@ export function registerOnboardingIpc(): void {
   ipcMain.handle("nomi:onboarding:model-usage", (event, vendorKey: string) => {
     assertTrustedSender(event);
     return readModelSettingsUsage(vendorKey);
+  });
+
+  ipcMain.handle("nomi:onboarding:model-chat-usage", (event, vendorKey: string) => {
+    assertTrustedSender(event);
+    return readModelSettingsChatUsage(vendorKey);
   });
 
   ipcMain.handle("nomi:onboarding:model-account", (event, vendorKey: string, refresh?: boolean) => {
