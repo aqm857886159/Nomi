@@ -28,7 +28,7 @@ import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import type { StoryboardProfile } from '../../../generationCanvas/agent/storyboardPlan'
 import type { ModelOption } from '../../../../config/models'
 import { modelChoiceOnNode, resolveKeyframeModel, resolveShotArchetypeMode, shotModelChoice, shotModelOption } from './shotRowModel'
-import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
+import { missingSlotText } from '../shotPresentation'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import { videoVisualExec, type ShotRowExec } from '../exec/storyboardRowStatus'
 import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
@@ -110,6 +110,7 @@ type Props = {
   /** 参考行小方块按原图地址查小图预览地址。 */
   thumbnailByUrl?: (url: string) => string | undefined
   storyboardProfile?: StoryboardProfile
+  onRevealAnchor?: ((anchorId: string) => void) | undefined
   onGenerate?: (() => void) | undefined
   onGenerateFrame?: ((frameId: string) => void) | undefined
   onOpenPreview?: (() => void) | undefined
@@ -289,12 +290,6 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         ? { icon: IconRefresh, label: t('storyboardEditor.frame.recoverable') }
         : null
   const missingRequired = visualExec?.status === 'missing-required'
-  const missingRequiredTitle = missingRequired
-    ? visualExec.missingSlots[0]?.label
-      ? t('storyboardEditor.row.missingRequired', { slot: translateModelDisplayText(visualExec.missingSlots[0].label) })
-      : t('storyboardEditor.row.missingRequiredHint')
-    : undefined
-
   const grip = (
     <div className="flex flex-col items-center gap-1">
       {/* 拖动把手。它和下面那颗「⋯」曾经**共用同一个 aria-label**（都叫「镜头操作」），
@@ -385,6 +380,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             exec={visualExec}
             aspect={sentAspect ?? aspect}
             box={frameBox}
+            onRevealAnchor={props.onRevealAnchor}
             onRecover={onRecover}
             onOpenPreview={onOpenPreview}
             selected={props.selected}
@@ -606,7 +602,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               queued={Boolean(exec?.queued)}
               queuedNodeId={exec?.queuedNodeId}
               generateDisabled={missingRequired}
-              generateDisabledReason={missingRequiredTitle}
+              generateDisabledReason={missingRequired ? missingSlotText(visualExec.missingSlots[0]?.label) : undefined}
               statusTag={statusTag}
               changePair={frameDisplay.canChangePair ? {
                 picking: pickingPair !== null,

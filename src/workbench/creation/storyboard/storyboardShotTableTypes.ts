@@ -35,6 +35,7 @@ export type StoryboardShotTableProps = {
   /** The resident Agent receives the same stable storyboard reference as the row selection UI. */
   onStoryboardShotSelect?: (shot: StoryboardPlan['shots'][number]) => void
   /** 行内「生成」（画面格常驻按钮 / 失败重试）。 */
+  onRevealAnchor?: (anchorId: string) => void
   onGenerateRow: (runtime: StoryboardRowRuntime) => void
   /** 单张画面「生成图片 / 重试」：只出这一张，不连带视频。 */
   onGenerateFrameRow?: ((runtime: StoryboardRowRuntime, frameId: string) => void) | undefined
