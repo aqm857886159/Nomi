@@ -33,6 +33,12 @@
       "screen": {
         "sha256": "3a84222f557eb64aae0cca3c27dc8419d6f6b3eb9bffdb53d789e66d2b29a607",
         "names": []
+      },
+      "cover": {
+        "of": "3a84222f557eb64aae0cca3c27dc8419d6f6b3eb9bffdb53d789e66d2b29a607",
+        "at": 3.8,
+        "sha256": "aab80b0fbef7851ecb3b2c6e5e3a6db8433e4e026554e1bea4fabb599cac6b86",
+        "bytes": 9834
       }
     }
   ]

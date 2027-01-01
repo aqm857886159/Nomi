@@ -38,6 +38,12 @@
             "Vidu"
           ]
         ]
+      },
+      "cover": {
+        "of": "f8cff983dd954addd9cfb20f160594ced13757a6199290fedec62c8e9a4fb523",
+        "at": 3.8,
+        "sha256": "f60bff7bfbd91e31002c60768eccd4120728bc4f2893b89dabcd79a463ead869",
+        "bytes": 28948
       }
     },
     {
@@ -72,6 +78,12 @@
       "screen": {
         "sha256": "3c1f0823bad7cb2d45c815ceade907c6a57b2d3c1207ff1a9042264d24f8c8bc",
         "names": []
+      },
+      "cover": {
+        "of": "3c1f0823bad7cb2d45c815ceade907c6a57b2d3c1207ff1a9042264d24f8c8bc",
+        "at": 3.8,
+        "sha256": "a45d79f7867870b39fa02c73c8b1d0256a4a753bda1c23dac7c7806372c9b52c",
+        "bytes": 19262
       }
     },
     {
@@ -106,6 +118,12 @@
       "screen": {
         "sha256": "112e7593ab6aed7761ba3a66cbb7e79a9bf35cbbeda309ede68a871cdd1aae9a",
         "names": []
+      },
+      "cover": {
+        "of": "112e7593ab6aed7761ba3a66cbb7e79a9bf35cbbeda309ede68a871cdd1aae9a",
+        "at": 0.3,
+        "sha256": "d996d7f2ff78542cb8c101e1c73f8f140e5d844caf16dec51b0a858948c06750",
+        "bytes": 16938
       }
     },
     {
@@ -140,6 +158,12 @@
       "screen": {
         "sha256": "33fba104c442951a979164da76b4b9eabb2c5548cc92dc5ba3a54c85e2b1c657",
         "names": []
+      },
+      "cover": {
+        "of": "33fba104c442951a979164da76b4b9eabb2c5548cc92dc5ba3a54c85e2b1c657",
+        "at": 3.8,
+        "sha256": "76f8b66d831942328dac3fe02bffcc7198916121987ad3ff944e493a65f37863",
+        "bytes": 34274
       }
     },
     {
@@ -174,6 +198,12 @@
       "screen": {
         "sha256": "673257ce7c200a2c23b30b6bb4c451cff9dc26c7a32f78c88bcd71982fb16edb",
         "names": []
+      },
+      "cover": {
+        "of": "673257ce7c200a2c23b30b6bb4c451cff9dc26c7a32f78c88bcd71982fb16edb",
+        "at": 3.8,
+        "sha256": "aaedb7816cfd6387e921e3c68dd0fd7de65b13d09683d8a5dc308da5908438ba",
+        "bytes": 12572
       }
     },
     {
@@ -208,6 +238,12 @@
       "screen": {
         "sha256": "7a846a8f8e337e708e02b5a60ac6dae6bb22fce5aa6dc6c10a83f9085c979170",
         "names": []
+      },
+      "cover": {
+        "of": "7a846a8f8e337e708e02b5a60ac6dae6bb22fce5aa6dc6c10a83f9085c979170",
+        "at": 3.8,
+        "sha256": "3500dbef16131e75f3cbc4d3a48365ad7c9edf9e5b8157a7e8df2d4bd22d7fa1",
+        "bytes": 9492
       }
     }
   ]

@@ -33,6 +33,12 @@
       "screen": {
         "sha256": "8935857d186f5d2a330274b20bc9c89f86175fcc95a2674198890d1d6a2fc923",
         "names": []
+      },
+      "cover": {
+        "of": "8935857d186f5d2a330274b20bc9c89f86175fcc95a2674198890d1d6a2fc923",
+        "at": 4.3,
+        "sha256": "ee68c30e72538971dfecdfd84515c27b93aeb8ab03e300d972c04adc79557697",
+        "bytes": 10924
       }
     },
     {
@@ -67,6 +73,12 @@
       "screen": {
         "sha256": "87043aec0fb98865140fe78635551877fce77504d6b13dfa05fd51b237c504f4",
         "names": []
+      },
+      "cover": {
+        "of": "87043aec0fb98865140fe78635551877fce77504d6b13dfa05fd51b237c504f4",
+        "at": 3.8,
+        "sha256": "c7ab67f6cf6eb36424e4cd11c9c250a0684825ba78dddc2569e50c56e529f7cf",
+        "bytes": 13048
       }
     },
     {
@@ -101,6 +113,12 @@
       "screen": {
         "sha256": "772f413250eff9b03c00f481371e24539a73a2eaffdc845106a120776f4f12a5",
         "names": []
+      },
+      "cover": {
+        "of": "772f413250eff9b03c00f481371e24539a73a2eaffdc845106a120776f4f12a5",
+        "at": 3.8,
+        "sha256": "84cc680bdb49641948f2db99269d2dc8312fecf870b3fb88d19ba88d341f3c0e",
+        "bytes": 9558
       }
     },
     {
@@ -140,6 +158,12 @@
             "MAGI-2"
           ]
         ]
+      },
+      "cover": {
+        "of": "58c1a052d625f6d14cbdcdcb200408c43fbf169ecb585ccb1a29ecd614a01030",
+        "at": 3.8,
+        "sha256": "5a2400e407b4036b98cdb334f1b04dbd12e6f5edfefe58b957cd8cf3e42d9138",
+        "bytes": 13366
       }
     }
   ]

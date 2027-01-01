@@ -224,7 +224,7 @@ export const zhCN = {
     upstream: '原仓库',
   },
   skills: {
-    finder: { search: '找技能，比如 分镜、广告、配音', empty: '没有对得上的技能。换个词试试。', showAll: '显示全部' },
+    finder: { search: '找技能，比如 分镜、广告、配音', empty: '没找到，换个词。', showAll: '清空' },
     path: '/skills',
     name: '技能库',
     metaTitle: (count) => `AI 视频创作技能库：${count} 个按工序分好的广告、剧本与镜头技能｜Nomi`,
