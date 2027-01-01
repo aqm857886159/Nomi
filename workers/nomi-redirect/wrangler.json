@@ -1,0 +1,14 @@
+{
+  // 只接两种进错门的请求；https://nomiaqm.com 仍直接归站点那个 Worker，不经过这里。
+  "name": "nomi-redirect",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-05-04",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    // 写了 http:// 的路由只认 http，且路由排在自定义域名前面。
+    { "pattern": "http://nomiaqm.com/*", "zone_name": "nomiaqm.com" },
+    // 自定义域名会自己建解析和证书。
+    { "pattern": "www.nomiaqm.com", "custom_domain": true }
+  ]
+}
