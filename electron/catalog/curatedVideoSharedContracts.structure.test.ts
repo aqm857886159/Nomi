@@ -24,7 +24,7 @@
 // 变成永久许可证，下次真出问题时它照样绿。凡是「过不了」的三元组，要么是真发得出（补 mapping），
 // 要么是真该隐藏（判据自会算出来）——两条路都不需要人肉名单。最后一个 describe 用**源码自查**
 // 把这条纪律钉死：本文件里再冒出这类名单，测试自己会红。
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -123,13 +123,11 @@ describe("结构上拒绝 per-triple 豁免名单", () => {
     // 记号名拆开拼装，免得这条断言自己成为「仓库里存在该字符串」的反例。
     const marker = ["KNOWN", "LEGACY", "GAPS"].join("_");
     const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
-    let hits = "";
-    try {
-      // git grep 只扫版本控制内的文件（天然跳过 node_modules / 构建产物）。
-      hits = execFileSync("git", ["grep", "-n", "--", marker], { cwd: repoRoot, encoding: "utf8" });
-    } catch {
-      hits = ""; // 无命中时 git grep 退出码为 1，这正是我们要的结果。
-    }
+    const scan = spawnSync("git", ["grep", "-n", "--", marker], { cwd: repoRoot, encoding: "utf8" });
+    if (scan.error) throw scan.error;
+    // git grep 只有 1 表示未命中。Git 自己失败不能当作仓库干净。
+    expect([0, 1], scan.stderr).toContain(scan.status);
+    const hits = scan.stdout;
     // 计划文档里那几行是在**说明这条纪律**（该记号必须不存在），不是豁免代码本身。
     const offending = hits.split("\n").filter((line) => line.trim() && !line.startsWith("docs/"));
     expect(offending, `豁免名单又回来了:\n${offending.join("\n")}`).toEqual([]);

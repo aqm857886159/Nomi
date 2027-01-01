@@ -69,8 +69,9 @@ function runGate(root?: string): { code: number; output: string } {
   } catch (error) {
     const failure = error as { status?: number; stdout?: string; stderr?: string; code?: string }
     // 超时不是「门岗判红」：不能让它混进 code !== 0，否则下面的红例会在门岗根本没跑完时假绿。
-    if (failure.code === 'ETIMEDOUT') throw new Error(`门岗子进程 ${CHILD_TIMEOUT_MS}ms 内没有返回，已被杀掉。超时当时的未跟踪文件（前 50 个）：\n${root ? describeUntrackedFiles(root) : '（真仓库）'}`)
-    return { code: failure.status ?? 1, output: `${failure.stdout ?? ''}${failure.stderr ?? ''}` }
+    if (failure.code === 'ETIMEDOUT') throw new Error(`门岗子进程 ${CHILD_TIMEOUT_MS}ms 内没有返回，已被杀掉。超时当时的未跟踪文件（前 50 个）：\n${root ? describeUntrackedFiles(root) : '（真仓库）'}`, { cause: error })
+    if (typeof failure.status !== 'number') throw error
+    return { code: failure.status, output: `${failure.stdout ?? ''}${failure.stderr ?? ''}` }
   }
 }
 
