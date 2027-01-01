@@ -2,6 +2,51 @@
 
 本项目的所有重要变更记录于此。版本遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.27.0](https://github.com/aqm857886159/Nomi/compare/v0.26.0...v0.27.0) (2027-01-01)
+
+
+### Features
+
+* **startup:** 连着两次没打开，这次关硬件加速打开，项目库顶上说一声 ([090e1a5](https://github.com/aqm857886159/Nomi/commit/090e1a51cc86bbf21841e529abbf088be9a2f6ae))
+
+
+### Bug Fixes
+
+* **agent,canvas:** 多选画布卡片直通助手输入，卡片同名与全量传递给看画布工具 ([b8fee37](https://github.com/aqm857886159/Nomi/commit/b8fee37d0d260b2fcc0554dedd9a26be3b660b83))
+* **agent:** 看过画布上那一镜，改它一次就写进去 ([5a66bbe](https://github.com/aqm857886159/Nomi/commit/5a66bbe375c0d2f25199b039516038ace35d12bf))
+* **canvas:** 按住 Alt 拖出旧版本按版本真实画幅落位，卡片中心偏差 ≤0.24px ([db598ea](https://github.com/aqm857886159/Nomi/commit/db598eabd96b89a4f7c497dca81efc9b76f173ab))
+* **canvas:** 按住「生成」时约价刚好到达，这一下不再丢 ([1ec9f2d](https://github.com/aqm857886159/Nomi/commit/1ec9f2d51f75005da3ee10e891dae0281069731c))
+* **canvas:** 画布视口移动中新建卡片待停稳后再判边沿提示箭头 ([5a9b006](https://github.com/aqm857886159/Nomi/commit/5a9b0069a1d84f32a02ab6ea1af83e1b56dbc0f0))
+* **ci:** judge older pull requests with current target rules ([588e06b](https://github.com/aqm857886159/Nomi/commit/588e06b679568e382a9a2a3d39643c0eeeddec54))
+* **ci:** 提交账本须独立审核，账本和发件箱改动都跑计费走查 ([f97151e](https://github.com/aqm857886159/Nomi/commit/f97151e6c38a78cc3f40083089b699d34b20f82f))
+* **diagnostics:** distinguish unreadable stall logs and preserve valid rows across rotations ([7eb2628](https://github.com/aqm857886159/Nomi/commit/7eb2628c1c3ae28c0d83480737ab8fd2e5c9940a))
+* **editor:** 纸人低头时保持剪辑助手按钮的可点击范围 ([974b87a](https://github.com/aqm857886159/Nomi/commit/974b87a1425358d6a487fa7ebadcddc2b17795d4))
+* **gates:** 按请求头与目标的共同祖先检查正文和画板 ([cc3e414](https://github.com/aqm857886159/Nomi/commit/cc3e414c361ef8fdf0e548e389080bc920d8b194))
+* **library:** 项目改完名，焦点回到铅笔按钮 ([4e5a5f6](https://github.com/aqm857886159/Nomi/commit/4e5a5f6f933bbd6e742f7c0cec137579b60c3edc))
+* **onboarding:** quote image and video cards with the actual default selection and display unit ([a6a8092](https://github.com/aqm857886159/Nomi/commit/a6a8092d6a74b20891e5489cfa7213c96234bf93))
+* **onboarding:** show the active canvas request when connecting a model ([1502b54](https://github.com/aqm857886159/Nomi/commit/1502b54ec5173fbdf1ee64a5548094e4f3ab94c2))
+* **onboarding:** 按会话状态验证自检，按实际候选来源及返回行为核对同址连接 ([e2b5707](https://github.com/aqm857886159/Nomi/commit/e2b5707e3ac06456775b33684183bb30932e6c85))
+* **onboarding:** 沿用模型固定时长和原有助手待发提醒 ([932ce43](https://github.com/aqm857886159/Nomi/commit/932ce43dfe67939e76f5761b5b9ff31885513e25))
+* **onboarding:** 连接模型时显示当前画布卡的需求和可用估价 ([cafebc6](https://github.com/aqm857886159/Nomi/commit/cafebc6afe33a655465a545b5f794a4bdbf1c837))
+* **pr-open:** 从哪个文件夹跑都找得到那套检查 ([34322c7](https://github.com/aqm857886159/Nomi/commit/34322c7c0a2c718d860b2d7ac009aedb1dcb743d))
+* **pr-open:** 开正式请求先在本机跑整套检查，不过就不开 ([123fb12](https://github.com/aqm857886159/Nomi/commit/123fb128bbb2c8f452653cd78597ebd6187cd475))
+* **release:** 发版日期只在发版那一步写，切版不再手写 ([0faf4ed](https://github.com/aqm857886159/Nomi/commit/0faf4ed5d68a28ed1ed583ae4e53bcc1cf7bdf04))
+* **release:** 发版日期只在发版那一步写，切版不再手写 ([44343ed](https://github.com/aqm857886159/Nomi/commit/44343edb3a78b8de3491f770b207e9afb598ec6e))
+* resolve the target fallback in the shared board argument parser ([2075ecb](https://github.com/aqm857886159/Nomi/commit/2075ecbb14c60a995584190795d62d0ed7e1f6a3))
+* **settings:** 切换工作流保护未保存编辑，按选定连接交回自检 ([2451774](https://github.com/aqm857886159/Nomi/commit/24517742507f31a13b1e4f96072a78286a9841d4))
+* **skills:** check reference text between thematic breaks ([3ce3c45](https://github.com/aqm857886159/Nomi/commit/3ce3c4575a8e3276e0a881378ba6d10d41a2f1a3))
+* **skills:** remove source comments from the English asset guide ([ff6d52c](https://github.com/aqm857886159/Nomi/commit/ff6d52cd17ab5992dad8e9d776d04205256667e0))
+* **skills:** remove stray source from the English asset spec and flag leaked declarations ([b03e1aa](https://github.com/aqm857886159/Nomi/commit/b03e1aab26dc064e1b7c69c40a97ee60a2b59812))
+* **spend:** 清理已过期操作账本键并保留有效预留记录 ([235d178](https://github.com/aqm857886159/Nomi/commit/235d1786e775cea813610d1cfb3fbc841d33bc54))
+* **spend:** 清理进程内提交账本中已过期的幂等键 ([e03b749](https://github.com/aqm857886159/Nomi/commit/e03b74926ffdfe10241387752962a4eaf907aa67))
+* **startup:** 忙不忙读关窗确认那一份，更新流程不改 ([f245158](https://github.com/aqm857886159/Nomi/commit/f245158c203d5d3e73834f8b3607316c5441dee9))
+* **startup:** 正常重开先问有没有活在跑；窗口没建出来就有意退出不算没打开 ([7f2823f](https://github.com/aqm857886159/Nomi/commit/7f2823f95584d602ea568a96d9b48540da6e177d))
+* **startup:** 记下每次启动走到哪一步，开窗前死掉的也看得见 ([49ada29](https://github.com/aqm857886159/Nomi/commit/49ada29bc129ea88eba6489f2d50e575a59e4e1e))
+* **toast:** 加镜撤销提示避开顶栏浮层，点击时保持原位 ([f433636](https://github.com/aqm857886159/Nomi/commit/f433636041b566516d4204287ba1e05fb77fe39e))
+* 按住「生成」时约价刚好到达，这一下不再丢 ([e307ef9](https://github.com/aqm857886159/Nomi/commit/e307ef9888567fce598b9e41deaaf22d9c96bc98))
+* 连着两次点开就没了，第三次换个方式打开 ([21d7dc7](https://github.com/aqm857886159/Nomi/commit/21d7dc712fec41e5cb418871f45c5fffdea21753))
+* 顶栏浮层展开时保留可点击的撤销提示 ([6f96434](https://github.com/aqm857886159/Nomi/commit/6f96434148d8bf4e8447347dd050722d553670a0))
+
 ## v0.26.0 — 拖进一条片子，照着拍你自己的（2027-01-01）
 
 **升级前请注意**　软件里查不到更新的，到 [nomiaqm.com](https://nomiaqm.com) 下 0.26 装上就行，项目都在。从这一版起，软件更新先走我们自己的域名，不用开代理。升级后不要退回 0.25.1：在旧版里保存过，画布上自己建的组会散开。一定要退，先把整个项目文件夹复制一份。
