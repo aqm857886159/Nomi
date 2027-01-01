@@ -30,7 +30,7 @@
 //   · 我们**有意**拒绝一次生成调用 → `GenerationRefusal`，带闭合原因（`generationProblem.ts`），正文由原因生成，原样交给模型；
 //   · 其它任何异常（TypeError、供应商抛的、上游库抛的）→ 只给码，一个字的正文都不带。
 // 判据不是「看起来像不像内部信息」，是**谁写的这句话**——后者有单一答案，前者没有。
-import { foreignFailureCode } from '../shared/agentLane/laneToolContract';
+import { foreignFailureCode, type LaneFailureCode } from '../shared/agentLane/laneToolContract';
 import type { RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import { GENERATION_INPUT_INVALID_CODE } from "../shared/agentCapabilities/admissionRejectionHints";
 import { sanitizeCapabilityErrorText } from "../shared/agentCapabilities/capabilityErrorProjection";
@@ -79,7 +79,7 @@ type SafeTransportFailureOptions = Readonly<{
   /** 这条传输路允许送到模型那里的码（`CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES` + 本路自有的几个）。 */
   allowedCodes: ReadonlySet<string>;
   /** 码不在放行表里时用它。 */
-  fallbackCode: string;
+  fallbackCode: LaneFailureCode;
   /** 本路认得的错误类 → 码（如 `ProductionRunNotFoundError` → `production_run_not_found`）。 */
   classify?: (error: unknown) => string | undefined;
   /** 我们自己 schema 产生的逐字段理由（**字段名**，不是收到的值）。 */

@@ -1763,8 +1763,8 @@ export default tseslint.config(
     rules: { 'pre-send-reason/no-restricted-syntax': ['error', { selector: ':matches(ThrowStatement, ReturnStatement) > NewExpression[callee.name="Error"]', message: PRE_SEND_REASON_MESSAGE }] },
   },
   {
-    files: ['electron/agentLane/**/*.{ts,mts}'],
-    ignores: ['**/*.test.{ts,mts}'],
+    files: ['electron/agentLane/**/*.{ts,mts}', 'electron/shared/agentLane/**/*.ts'],
+    ignores: ['**/*.test.{ts,mts}', 'electron/shared/agentLane/laneToolNextAction.ts'],
     plugins: { 'undo-key': undoKeyPlugin },
     rules: { 'undo-key/no-restricted-syntax': ['error', ...undoKeySelectors] },
   },
