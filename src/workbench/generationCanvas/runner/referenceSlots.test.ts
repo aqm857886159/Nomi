@@ -9,7 +9,7 @@ import { resolveCanvasReferenceConnection, resolveMentionReference } from '../mo
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { referenceCapableSibling } from '../../creation/storyboard/shotRow/shotReferenceCells'
-import { autoReferenceShot } from '../../creation/storyboard/exec/storyboardAutoReference'
+import { autoReferencePlan } from '../../creation/storyboard/exec/storyboardReferencePlan'
 import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import { compileShotOutbound } from '../../../../electron/shared/storyboard/storyboardPromptCompiler'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
@@ -443,7 +443,10 @@ describe('参考类的图不自动当尾帧：角色 / 场景卡只在没有别�
     const archetype = MODEL_ARCHETYPES.find((item) => item.id === archetypeId)!
     const shot = { id: 's2', index: 2, shotKind: 'video', durationSec: 5, prompt: '林薇走进后巷', anchorIds: ['c', 's'], modelKey: archetype.identifierPatterns[0], modeId,
       frames: [{ id: 'f', source: { kind: 'previous-tail', sourceShotId: 's1', sourceNodeId: 'n', sourceResultId: 'r', binding: { url: 'https://x/prev.png' } } }] } as unknown as PlanShot
-    const bound = autoReferenceShot(shot, [{ anchorId: 'c', name: '林薇', url: 'https://x/linwei.png' }, { anchorId: 's', name: '后巷', url: 'https://x/alley.png' }])
+    const bound = autoReferencePlan({ title: 'Scene', anchors: [], shots: [shot] }, [
+      { anchorId: 'c', name: '林薇', url: 'https://x/linwei.png' },
+      { anchorId: 's', name: '后巷', url: 'https://x/alley.png' },
+    ]).shots[0]
     const mode = archetype.modes.find((item) => item.id === modeId)!
     const tgt = target('video', archetypeId, modeId, shotReferenceMetaPatch(mode, compileShotOutbound(bound, 'shot', { mode }).referenceBindings))
     // 只有一张画面时发出去的样子，和不带角色卡的同一镜相同（muse 首尾帧缺尾帧会按「自动」方式发，这一点改前就是这样）。

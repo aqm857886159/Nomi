@@ -97,7 +97,7 @@ type TableItem =
 const promptEditorOf = (row: HTMLElement): HTMLElement | null =>
   row.querySelector<HTMLElement>('[data-prompt-box] [contenteditable="true"]')
 
-export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onGenerateRow, onGenerateFrameRow, onGenerateSelected, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef, selectionHost }: Props): JSX.Element {
+export default function StoryboardShotTable({ pendingActions, plan, planSource, projectId, rows, anchorCards, imageModelOptions, videoModelOptions, emptyPromptShots, durationWarnings, onChange, onStoryboardShotSelect, onRevealAnchor, onGenerateRow, onGenerateFrameRow, onGenerateSelected, onRegenerateRow, onRecoverRow, onToggleFrozenRow, onOpenPreviewRow, onLocateInCanvasRow, onRerunFreshRefsRow, onDeleteSelected, filterAnchorId, variantsByShotId, adoptedVariantByShotId, outputTagByShotId, onAgentHandoff, onPlayGroup, reservedShotIds, onAdoptVariant: props_onAdoptVariant, onDeleteVariant: props_onDeleteVariant, appendRevealRef, scrollRef, selectionHost }: Props): JSX.Element {
   const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
   const imageDefault = useStoryboardDefaultModel('image', imageModelOptions, orderedVendorKeys)
@@ -513,6 +513,7 @@ export default function StoryboardShotTable({ pendingActions, plan, planSource, 
       promptInvalid: emptyPromptShots.has(shot.index),
       durationWarning: durationWarnings?.get(shotKey),
       exec: runtime?.exec,
+      onRevealAnchor,
       onGenerate: runtime ? () => onGenerateRow(runtime) : undefined,
       onGenerateFrame: runtime && onGenerateFrameRow ? (frameId: string) => onGenerateFrameRow(runtime, frameId) : undefined,
       onRegenerate: runtime ? () => onRegenerateRow(runtime) : undefined,

@@ -1,16 +1,16 @@
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { StoryboardFailureActions } from './StoryboardFrameActions'
-import { shotPresentation } from '../shotPresentation'
+import { missingSlotText, needsReferenceText, shotPresentation } from '../shotPresentation'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconAlertTriangle, IconClockSearch, IconLock } from '../../../../vendor/tablerIcons'
+import { IconAlertTriangle, IconChevronUp, IconClockSearch, IconLock } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
+import { WorkbenchButton } from '../../../../design/actions'
 import { NomiImage } from '../../../../design/media'
 import { ICON_TIERS } from '../../../../design/iconTiers'
 import { DeferredNodeVideo } from '../../../generationCanvas/nodes/DeferredNodeMedia'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotDurationSec } from '../../../generationCanvas/agent/storyboardPlan'
-import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
 import { recoverableHintKey } from '../../../generationCanvas/model/recoverableCopy'
 import type { ShotRowExec } from '../exec/storyboardRowStatus'
 import { storyboardFailureCopy } from '../exec/storyboardFailureCopy'
@@ -39,6 +39,7 @@ type Props = {
   /** 整张表共用的预览框（整片默认画幅的框，宽档尺寸；窄档在这里按行的档位缩）。行不自己算，算了就又不齐了。 */
   box: FrameMediaBox
   /** 结果态双击 → 放大预览（AssetPreviewDialog，编辑器统一挂）。 */
+  onRevealAnchor?: ((anchorId: string) => void) | undefined
   onRecover?: (() => void) | undefined
   onOpenPreview?: (() => void) | undefined
   selected?: boolean
@@ -50,6 +51,7 @@ export default function StoryboardShotFrame({
   exec,
   aspect,
   box,
+  onRevealAnchor,
   onRecover,
   onOpenPreview,
   selected,
@@ -224,6 +226,27 @@ export default function StoryboardShotFrame({
     )
   }
 
+  if (exec.status === 'waiting-reference' && exec.waitingFor) {
+    const { id, name } = exec.waitingFor
+    const label = needsReferenceText(name.trim() || id)
+    return column(
+      exec.status,
+      <div className="relative" style={mediaStyle} data-storyboard-frame-media={aspect || 'default'} data-storyboard-visual-box="true">
+        {indexBadge(true)}
+        <WorkbenchButton
+          size="sm"
+          iconTier="corner"
+          className="h-full w-full gap-1 whitespace-normal rounded-nomi border-dashed border-nomi-ink-20 bg-nomi-ink-05 font-normal text-nomi-ink-80 hover:border-nomi-ink-40 hover:text-nomi-accent"
+          title={label}
+          onClick={() => onRevealAnchor?.(id)}
+        >
+          <span className="min-w-0 line-clamp-3 break-words">{label}</span>
+          <IconChevronUp className="shrink-0" aria-hidden />
+        </WorkbenchButton>
+      </div>,
+    )
+  }
+
   if (exec.status === 'missing-required') {
     return column(
       'missing-required',
@@ -236,9 +259,7 @@ export default function StoryboardShotFrame({
       >
         {indexBadge(true)}
         <span className="text-micro text-workbench-danger leading-normal">
-          {t('storyboardEditor.row.missingRequired', {
-            slot: translateModelDisplayText(exec.missingSlots[0]?.label ?? ''),
-          })}
+          {missingSlotText(exec.missingSlots[0]?.label)}
         </span>
       </div>,
     )

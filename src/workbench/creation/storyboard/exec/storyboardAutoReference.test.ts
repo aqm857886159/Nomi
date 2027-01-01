@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { encodeMention, mentionUrlsInOrder } from '../../../assets/promptMentions'
 import type { PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { autoReferencedMode, autoReferenceFromCanvas, autoReferencePlan, autoReferenceShot } from './storyboardAutoReference'
+import { autoReferencedMode, autoReferenceFromCanvas, autoReferencePlan } from './storyboardAutoReference'
 import { EVERY_VARIANT, resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import { MODEL_ARCHETYPES } from '../../../../../electron/shared/modelArchetypes/builtInCatalog'
 
@@ -15,28 +15,37 @@ function shot(over: Partial<PlanShot> = {}): PlanShot {
   return { index: 1, shotId: 'shot-1', durationSec: 5, anchorIds: [], prompt: '林薇冲进后巷', modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 'omni', ...over }
 }
 
-describe('autoReferenceShot', () => {
+function applySingleShotPlan(row: PlanShot, ready: Parameters<typeof autoReferencePlan>[1], defaults?: Parameters<typeof autoReferencePlan>[3]) {
+  const plan: StoryboardPlan = {
+    title: 'Scene',
+    anchors: ready.map(({ anchorId, name }) => ({ id: anchorId, name, kind: 'character', carrier: 'visual', description: '' })),
+    shots: [row],
+  }
+  return autoReferencePlan(plan, ready, undefined, defaults).shots[0]
+}
+
+describe('autoReferencePlan · 单镜方案', () => {
   it('新补的参考按方案排，保留手工顺序，满槽也不挤掉用户的图', () => {
     const store = { anchorId: 'a-store', name: '旧书店', url: 'nomi-local://asset/store.jpg' }
     const ready = [LINWEI, store]
     const manual = [{ url: 'nomi-local://asset/z.jpg' }, { url: 'nomi-local://asset/a.jpg' }]
     const before = shot({ modelKey: 'gpt-image-2', modelVendor: 'apimart', modeId: 'i2i', prompt: '林薇走进旧书店',
       referenceBindings: { image_ref: manual } })
-    const next = autoReferenceShot(before, ready)
+    const next = applySingleShotPlan(before, ready)
     expect(next.referenceBindings?.image_ref?.map(ref => ref.url)).toEqual([...manual.map(ref => ref.url), LINWEI.url, store.url])
     expect(before.referenceBindings?.image_ref).toHaveLength(2)
     const handPlaced = { ...before, prompt: before.prompt + encodeMention(store.url), referenceBindings: { image_ref: [...manual, store] } }
-    expect(autoReferenceShot(handPlaced, ready).referenceBindings?.image_ref).toEqual([...manual, store, LINWEI])
+    expect(applySingleShotPlan(handPlaced, ready).referenceBindings?.image_ref).toEqual([...manual, store, LINWEI])
     const limit = resolveModelArchetype({ modelKey: before.modelKey!, vendorKey: before.modelVendor! }, { variant: EVERY_VARIANT })!
       .modes.find(mode => mode.id === before.modeId)!.slots.find(slot => slot.kind === 'image_ref')!.max!
     const full = Array.from({ length: limit }, (_, i) => ({ url: 'nomi-local://asset/' + i + '.jpg' }))
     const filled = { ...before, referenceBindings: { image_ref: full } }
     expect(full.length).toBeGreaterThan(0)
-    expect(autoReferenceShot(filled, ready)).toBe(filled)
+    expect(applySingleShotPlan(filled, ready)).toBe(filled)
   })
 
   it('当前模式收参考图：名字后面补 @，同一张图绑进 image_ref（带锚 id），账本记下', () => {
-    const next = autoReferenceShot(shot(), [LINWEI])
+    const next = applySingleShotPlan(shot(), [LINWEI])
     expect(next.prompt).toBe(`林薇${encodeMention(LINWEI.url)}冲进后巷`)
     expect(next.referenceBindings?.image_ref).toEqual([{ url: LINWEI.url, name: '林薇', anchorId: 'a-linwei' }])
     expect(next.autoReferenced).toEqual(['a-linwei'])
@@ -44,20 +53,20 @@ describe('autoReferenceShot', () => {
   })
 
   it('用户删掉 @ 之后再跑：不补回来（账本挡住）', () => {
-    const once = autoReferenceShot(shot(), [LINWEI])
+    const once = applySingleShotPlan(shot(), [LINWEI])
     const userDeleted = { ...once, prompt: '林薇冲进后巷', referenceBindings: { image_ref: [] } }
-    expect(autoReferenceShot(userDeleted, [LINWEI])).toBe(userDeleted)
+    expect(applySingleShotPlan(userDeleted, [LINWEI])).toBe(userDeleted)
   })
 
   it('幂等：同一张图出图签名再触发一次，不会出现第二枚 @', () => {
-    const once = autoReferenceShot(shot(), [LINWEI])
-    const twice = autoReferenceShot(once, [LINWEI])
+    const once = applySingleShotPlan(shot(), [LINWEI])
+    const twice = applySingleShotPlan(once, [LINWEI])
     expect(twice).toBe(once)
     expect(mentionUrlsInOrder(twice.prompt)).toEqual([LINWEI.url])
   })
 
   it('方案 A：选着文生视频（无参考槽）且还没出过结果 → 放开回自动，按同模型能收参考图的模式发；算出来的不写进行里', () => {
-    const next = autoReferenceShot(shot({ modeId: 't2v' }), [LINWEI])
+    const next = applySingleShotPlan(shot({ modeId: 't2v' }), [LINWEI])
     expect(next.modeId).toBeUndefined()
     expect(autoReferencedMode(next)?.id).toBe('omni')
     expect(next.referenceBindings?.image_ref?.[0]?.url).toBe(LINWEI.url)
@@ -65,7 +74,7 @@ describe('autoReferenceShot', () => {
 
   it('当前是首尾帧模式：人像不塞进首帧槽，放开回自动，按同模型的「参考图」模式发', () => {
     const before = shot({ modelKey: 'veo-3.1', modeId: 'frame' })
-    const next = autoReferenceShot(before, [LINWEI])
+    const next = applySingleShotPlan(before, [LINWEI])
     expect(next.modeId).toBeUndefined()
     expect(autoReferencedMode(next)?.id).toBe('reference')
     expect(next.referenceBindings?.first_frame).toBeUndefined()
@@ -75,14 +84,14 @@ describe('autoReferenceShot', () => {
     const before = shot({ modelKey: undefined, modelVendor: undefined, modeId: undefined })
     const video = { modelKey: 'seedance-2-5', modelVendor: 'kie' }
     const textOnly = { modelKey: 'z-image-turbo', modelVendor: 'apimart' }
-    const next = autoReferenceShot(before, [LINWEI], [], { image: textOnly, video })
+    const next = applySingleShotPlan(before, [LINWEI], { image: textOnly, video })
     expect(next).toMatchObject({ prompt: `林薇${encodeMention(LINWEI.url)}冲进后巷`, referenceBindings: { image_ref: [{ url: LINWEI.url }] } })
     expect([next.modelKey, next.modelVendor, next.modeId]).toEqual([undefined, undefined, undefined])
     expect(autoReferencedMode(next, { video })?.id).toBe('omni')
     const picture = { ...before, shotKind: 'image' as const }
     expect(resolveModelArchetype({ modelKey: textOnly.modelKey, vendorKey: textOnly.modelVendor }, { variant: EVERY_VARIANT })?.modes.map(mode => mode.id)).toEqual(['t2i'])
-    expect(autoReferenceShot(picture, [LINWEI], [], { image: textOnly, video })).toBe(picture)
-    expect(autoReferenceShot(before, [LINWEI])).toBe(before)
+    expect(applySingleShotPlan(picture, [LINWEI], { image: textOnly, video })).toBe(picture)
+    expect(applySingleShotPlan(before, [LINWEI])).toBe(before)
   })
 })
 
@@ -173,7 +182,7 @@ describe('普查：所有档案 × 所有起步模式，@ 与绑定一起成、�
         const before: PlanShot = { index: 1, shotId: 'shot-1', durationSec: 5, anchorIds: [], prompt: '林薇冲进后巷', modelKey, modeId: mode.id }
         const resolvedHere = resolveModelArchetype({ modelKey, vendorKey: null }, { variant: EVERY_VARIANT })
         if (resolvedHere?.id !== archetype.id) return // 识别串命中了别的档案：这一格不归它
-        const next = autoReferenceShot(before, [LINWEI])
+        const next = applySingleShotPlan(before, [LINWEI])
         const mentioned = mentionUrlsInOrder(next.prompt).includes(LINWEI.url)
         const finalMode = autoReferencedMode(next)
         const bound = Object.entries(next.referenceBindings ?? {}).some(([slot, bindings]) => imageSlotKinds.has(slot) && bindings.some((binding) => binding.url === LINWEI.url))
@@ -191,12 +200,12 @@ describe('分镜表还按老规矩：整个卡名对得上才补', () => {
 
   it.each([['林夏 · 定妆', '林夏推开门'], ['深夜便利店', '便利店的灯亮着'], ['林夏', '看图1 的人']])('卡叫「%s」、字里写「%s」：不动', (name, prompt) => {
     const before = shot({ prompt })
-    expect(autoReferenceShot(before, [ready('a', name)])).toBe(before)
+    expect(applySingleShotPlan(before, [ready('a', name)])).toBe(before)
   })
 
   it('整个卡名写在字里就补；两张卡同名，两张都补（老方案里存着的就是这样）', () => {
-    expect(autoReferenceShot(shot({ prompt: '林夏 · 定妆推开门' }), [ready('a', '林夏 · 定妆')]).prompt).toBe(`林夏 · 定妆${chip('a')}推开门`)
-    const both = autoReferenceShot(shot({ prompt: '陈默回头' }), [ready('a', '陈默'), ready('b', '陈默')])
+    expect(applySingleShotPlan(shot({ prompt: '林夏 · 定妆推开门' }), [ready('a', '林夏 · 定妆')]).prompt).toBe(`林夏 · 定妆${chip('a')}推开门`)
+    const both = applySingleShotPlan(shot({ prompt: '陈默回头' }), [ready('a', '陈默'), ready('b', '陈默')])
     expect(both.prompt).toBe(`陈默${chip('b')}${chip('a')}回头`)
     expect(both.referenceBindings?.image_ref).toHaveLength(2)
   })
