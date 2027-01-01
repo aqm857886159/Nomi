@@ -75,7 +75,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   const isRunning = isWorkflow && isComfyVerificationRunning(session, handoff)
   const reasonCode = (session?.blockingReason as { code?: string } | undefined)?.code
   const { label: actionLabel, confirmRetry, canViewPrevious, recoverOnly } = comfyVerificationAction(reasonCode, sessionStage, isWorkflow)
-  const comfyNotice = isWorkflow ? comfyVerificationNotice(sessionStage, reasonCode, isRunning) : ''
+  const comfyNotice = isWorkflow ? comfyVerificationNotice(sessionStage, reasonCode, isRunning, session?.previousResultCompleted) : ''
 
   React.useEffect(() => {
     const get = bridge?.onboarding?.integrationSessionGet

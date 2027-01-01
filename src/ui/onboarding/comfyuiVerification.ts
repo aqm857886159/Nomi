@@ -30,16 +30,17 @@ export function comfyVerificationUnavailable(stage?: unknown): string {
 
 const recoveryReason = z.enum(COMFY_RECOVERY_REASONS)
 type RecoveryAction = 'start' | 'retrieve' | 'save' | 'confirm' | 'confirm-local' | 'view'
-type RecoveryState = { notice: string; action: RecoveryAction; view?: boolean }
+type RecoveryState = { notice: string; action: RecoveryAction; view?: boolean; completedNotice?: string }
 
 function recoveryState(reason: ComfyRecoveryReason): RecoveryState {
   switch (reason) {
-    case 'comfy_previous_not_found_local': return { notice: 'integrationComfyLocalNotFound', action: 'confirm-local', view: true }
-    case 'comfy_previous_partner': return { notice: 'integrationComfyPreviousPartner', action: 'confirm', view: true }
-    case 'comfy_previous_unknown': return { notice: 'integrationComfyPreviousUnknown', action: 'confirm', view: true }
+    case 'comfy_previous_not_found_local': return { notice: 'integrationComfyLocalNotFound', completedNotice: 'integrationComfyCompletedMissing', action: 'confirm-local', view: true }
+    case 'comfy_previous_partner': return { notice: 'integrationComfyPreviousPartner', completedNotice: 'integrationComfyCompletedMissing', action: 'confirm', view: true }
+    case 'comfy_previous_unknown': return { notice: 'integrationComfyPreviousUnknown', completedNotice: 'integrationComfyCompletedMissing', action: 'confirm', view: true }
     case 'comfy_certification_recovery_required': return { notice: 'integrationComfyRecoveryRequired', action: 'retrieve', view: true }
     case 'comfy_previous_running': return { notice: 'integrationComfyPreviousRunning', action: 'retrieve', view: true }
-    case 'comfy_previous_connection_changed': return { notice: 'integrationComfyPreviousConnectionChanged', action: 'view' }
+    case 'comfy_previous_connection_changed': return { notice: 'integrationComfyPreviousConnectionUnknown', completedNotice: 'integrationComfyPreviousConnectionChanged', action: 'view' }
+    case 'comfy_retry_group_pending': return { notice: 'integrationComfyRetryGroupPending', completedNotice: 'integrationComfyCompletedGroupPending', action: 'retrieve', view: true }
     case 'comfy_recovery_receipt_changed': return { notice: 'integrationComfyReceiptChanged', action: 'view' }
     case 'comfy_previous_import_failed': return { notice: 'integrationComfyImportFailed', action: 'save' }
     case 'comfy_previous_finished': return { notice: 'integrationComfyPreviousFinished', action: 'start', view: true }
@@ -59,9 +60,12 @@ const actionLabels = {
   view: null,
 } satisfies Record<RecoveryAction, string | null>
 
-export function comfyVerificationNotice(stage: string | null, reason: string | undefined, running: boolean): string {
+export function comfyVerificationNotice(stage: string | null, reason: string | undefined, running: boolean, previouslyCompleted: unknown): string {
   const parsed = recoveryReason.safeParse(reason)
-  if (parsed.success) return i18n.t(`modelSetup.${recoveryState(parsed.data).notice}`)
+  if (parsed.success) {
+    const { notice, completedNotice } = recoveryState(parsed.data)
+    return i18n.t(`modelSetup.${previouslyCompleted === true && completedNotice ? completedNotice : notice}`)
+  }
   if (stage === 'completed') return i18n.t('modelSetup.integrationComfyRecovered')
   if (stage === 'cancelled') return i18n.t('modelSetup.integrationComfyStopped')
   if (reason) return i18n.t('modelSetup.integrationUnavailable')

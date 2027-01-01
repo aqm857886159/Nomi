@@ -26,6 +26,7 @@ export type IntegrationStage = typeof INTEGRATION_STAGES[number];
 export const COMFY_RECOVERY_REASONS = [
   "comfy_certification_recovery_required", "comfy_previous_running", "comfy_previous_import_failed",
   "comfy_previous_connection_changed", "comfy_recovery_receipt_changed", "comfy_previous_finished",
+  "comfy_retry_group_pending",
   "comfy_previous_not_found_local", "comfy_previous_partner", "comfy_previous_unknown",
   "certification_abandoned_locally", "certification_cancelled",
 ] as const;

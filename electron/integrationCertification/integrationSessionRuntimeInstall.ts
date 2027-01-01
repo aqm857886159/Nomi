@@ -35,14 +35,14 @@ import { endedBeforeAcceptance } from "../shared/productionSubmissionActions";
 import { resolvedVendorLineageRoot } from "../shared/vendorLineage";
 import { buildComfyCertificationFixtureParams } from "../shared/comfyCertificationFixtures";
 import { ComfyTaskFailedError } from "./comfyuiConnector";
-import { comfyHistoryOf, comfyOrigin, observeComfyPrompt, ComfyPromptNotFoundError, ComfyRecoveryConnectionChangedError } from "./integrationSessionComfyHistory";
+import { comfyHistoryOf, comfyOrigin, observeComfyPrompt, ComfyHistoryUndeterminedError, ComfyPromptNotFoundError, ComfyRecoveryConnectionChangedError } from "./integrationSessionComfyHistory";
 import { findStagedComfyVendor, planComfySourceVendorKey } from "./comfySourceVendor";
 import { enqueueIntegrationHandoff, retireIntegrationHandoffs } from "./handoffQueue";
 import { certificationModeOperationKey } from "./modeIdentity";
 import { OperationLedger } from "./operationLedger";
 import { sessionVendorKey } from "./sessionVendorKey";
 import { getConnectionCertificationService, type ConnectionCertificationService } from "./service";
-import type { ComfyCertificationRuntime } from "./types";
+import { COMFY_COMPLETED_OUTPUT_TO_SAVE, type ComfyCertificationRuntime } from "./types";
 import {
   IntegrationSessionService,
   installRuntimeIntegrationSessionService,
@@ -82,7 +82,19 @@ export function createRuntimeIntegrationSessionService(
     if (!modelKey) throw new Error("comfy_recovery_model_missing");
     const history = comfyHistoryOf(session.config.baseUrl);
     const result = await observeComfyPrompt(session.config.baseUrl, remoteTaskId, history);
-    if (result.status === "failed") throw new ComfyTaskFailedError(result.error || "comfy_task_failed");
+    const current = comfyOperationLedger.getByRunId(operation.runId);
+    const previouslyCompleted = current?.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE;
+    if (result.status === "failed") {
+      if (previouslyCompleted) throw new ComfyHistoryUndeterminedError("comfy_history_conflicts_with_observed_completion");
+      throw new ComfyTaskFailedError(result.error || "comfy_task_failed");
+    }
+    if (result.completed && current?.remoteTaskId === remoteTaskId && !previouslyCompleted
+      && (current.submissionState === "submitted" || current.submissionState === "unknown")) {
+      comfyOperationLedger.markReconciled(current.runId, {
+        operationKey: current.operationKey, remoteTaskId, expectedRevision: current.revision, completedOutput: true,
+        now: (input.now || (() => new Date().toISOString()))(),
+      });
+    }
     const source = readCatalog().vendors.find((vendor) => vendor.key === operation.lineageRootVendorKey);
     if (!source || comfyOrigin(source.baseUrlHint ?? undefined).baseUrl !== comfyOrigin(session.config.baseUrl).baseUrl) {
       throw new ComfyRecoveryConnectionChangedError("comfy_previous_connection_changed");

@@ -45,7 +45,7 @@ const mocks = vi.hoisted(() => {
     }],
     apiKeysByVendor: {},
   };
-  return { catalog, urls: [] as string[], hiddenPrompts: new Set<string>(), queue: "empty" as "empty" | "running" | "offline" | "denied" | "invalid", active: false, viewFails: false, revealAfterQueue: false, decide: vi.fn(), history: "success" as "success" | "error" | "offline" | "missing" };
+  return { catalog, urls: [] as string[], hiddenPrompts: new Set<string>(), runningPrompts: new Set<string>(), queue: "empty" as "empty" | "running" | "offline" | "denied" | "invalid", active: false, viewFails: false, revealAfterQueue: false, decide: vi.fn(), history: "success" as "success" | "error" | "offline" | "missing" };
 });
 
 vi.mock("../catalog/catalogStore", () => ({
@@ -79,7 +79,7 @@ vi.mock("../hardenedFetch", () => ({
       if (mocks.queue === "denied") throw new Error("HTTP 403");
       const queue = mocks.queue === "invalid" ? {} : {
         queue_pending: [],
-        queue_running: mocks.queue === "running" ? [[1, "opaque-prompt-42"]] : [],
+        queue_running: mocks.queue === "running" ? [[1, "opaque-prompt-42"]] : Array.from(mocks.runningPrompts, (id) => [1, id]),
       };
       return { bytes: Buffer.from(JSON.stringify(queue)), contentType: "application/json" };
     }
@@ -194,6 +194,7 @@ async function comfyTrial(
     mocks.active = false;
     mocks.viewFails = false;
     mocks.hiddenPrompts.clear();
+    mocks.runningPrompts.clear();
     mocks.queue = "empty";
     mocks.revealAfterQueue = false;
     mocks.history = "success";
@@ -507,6 +508,88 @@ describe("runtime ComfyUI reconciliation", () => {
       source.baseUrlHint = original;
     }
   }));
+
+  it("reports a changed address without inferring completion after an original-address miss", () => comfyTrial({
+    runTask: onTheWire(async () => accepted()),
+    fetchTaskResult: async () => { throw new TypeError("poll interrupted"); },
+  }, async ({ begin, submit }) => {
+    const trial = begin();
+    const pending = await trial.start("original");
+    const source = mocks.catalog.vendors[1];
+    const original = source.baseUrlHint;
+    source.baseUrlHint = "http://127.0.0.1:8189";
+    mocks.history = "missing";
+    try {
+      const result = await trial.replay(pending.revision, "original", false, true);
+      expect(result).toMatchObject({ blockingReason: { code: "comfy_previous_connection_changed" }, previousComfyBaseUrl: original });
+      expect(result).not.toMatchObject({ previousResultCompleted: true });
+      expect(submit).toHaveBeenCalledOnce();
+    } finally {
+      source.baseUrlHint = original;
+    }
+  }));
+
+  it("keeps the observed completion when saving again after history has been cleared", () => comfyTrial({
+    runTask: onTheWire(async () => accepted()),
+    fetchTaskResult: async () => { throw new TypeError("poll interrupted"); },
+  }, async ({ begin, ledger, submit }) => {
+    const original = begin();
+    await original.start("original");
+    mocks.viewFails = true;
+    const open = begin();
+    const shown = await open.start("retrieve");
+    expect(shown.blockingReason?.code).toBe("comfy_previous_import_failed");
+    mocks.history = "missing";
+    const missing = await open.start("retrieve", false, true, shown.comfyRecoveryToken);
+    expect(missing).toMatchObject({
+      blockingReason: { code: "comfy_previous_not_found_local" }, previousResultCompleted: true,
+      comfyRecoveryToken: expect.any(String),
+    });
+    const operation = original.operation("original")!;
+    expect(ledger.getByRunId(operation.runId)).toMatchObject({ userAction: "save_completed_output", remoteTaskId: "opaque-prompt-42" });
+    expect(submit).toHaveBeenCalledOnce();
+    expect(mocks.decide).not.toHaveBeenCalled();
+    mocks.decide.mockResolvedValue({ confirmed: false });
+    await open.start("retrieve", true, false, missing.comfyRecoveryToken);
+    expect(mocks.decide).toHaveBeenCalledOnce();
+    expect(submit).toHaveBeenCalledOnce();
+  }));
+
+  it("withholds a new-send offer for a missing saved result while another receipt is running", () => {
+    let sent = 0;
+    return comfyTrial({
+      runTask: onTheWire(async () => ({ ...accepted(), id: ++sent === 1 ? "prior-a" : "prior-b" })),
+      fetchTaskResult: async () => { throw new TypeError("poll interrupted"); },
+    }, async ({ begin, submit }) => {
+      mocks.history = "missing";
+      await begin().start("a");
+      const b = begin();
+      const offer = await b.start("b");
+      await b.start("b", true, false, offer.comfyRecoveryToken);
+      expect(submit).toHaveBeenCalledTimes(2);
+
+      mocks.history = "success";
+      mocks.viewFails = true;
+      mocks.hiddenPrompts.add("prior-b");
+      const current = begin();
+      const shown = await current.start("save");
+      expect(shown.blockingReason?.code).toBe("comfy_previous_import_failed");
+      mocks.history = "missing";
+      mocks.runningPrompts.add("prior-b");
+      mocks.urls.length = 0;
+      const held = await current.start("save", false, true, shown.comfyRecoveryToken);
+      expect(held).toMatchObject({
+        blockingReason: { code: "comfy_retry_group_pending" }, previousResultCompleted: true,
+      });
+      expect(mocks.urls).toContain("http://127.0.0.1:8188/history/prior-b");
+      expect(mocks.urls.some((url) => url.includes("/view"))).toBe(false);
+      mocks.runningPrompts.clear();
+      await expect(current.start("save", false, true, held.comfyRecoveryToken)).resolves.toMatchObject({
+        blockingReason: { code: "comfy_previous_not_found_local" }, previousResultCompleted: true, comfyRecoveryToken: expect.any(String),
+      });
+      expect(submit).toHaveBeenCalledTimes(2);
+    });
+  });
 
   it("does not offer a new submission when the old job completed but its file cannot be retrieved", () => comfyTrial({
     runTask: onTheWire(async () => ({ id: "opaque-prompt-42", kind: "text_to_image", status: "queued", assets: [], raw: {} })),

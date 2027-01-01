@@ -4,6 +4,8 @@ import type { ProfileKind } from "../catalog/types";
 import type { FetchTaskResultFn, RunTaskFn } from "../capabilityCore/core";
 import type { CertificationMediaEvidence } from "../providerAdapter/certificationMedia";
 import type { AdapterVerificationResult } from "../providerAdapter/verifier";
+export const COMFY_COMPLETED_OUTPUT_TO_SAVE = "save_completed_output";
+
 export const CERTIFICATION_LEDGER_VERSION = 3 as const;
 export const PROMOTION_JOURNAL_VERSION = 2 as const;
 export const CERTIFICATION_START_TRANSACTION_STATES = ["intent", "run_persisted", "catalog_staged", "committed", "rolled_back"] as const;
@@ -60,7 +62,7 @@ export type CertificationModeOperation = {
   remoteTaskId?: string;
   artifactEvidence: CertificationMediaEvidence[];
   settledResult?: CertificationSettledResult;
-  userAction?: "reconcile_or_contact_provider";
+  userAction?: "reconcile_or_contact_provider" | typeof COMFY_COMPLETED_OUTPUT_TO_SAVE;
   createdAt: string;
   updatedAt: string;
 };
@@ -103,7 +105,7 @@ export type CertificationOperationRecord = {
     createdAt: string;
     updatedAt: string;
   };
-  userAction?: "reconcile_or_contact_provider" | "review_newer_certification";
+  userAction?: "reconcile_or_contact_provider" | "review_newer_certification" | typeof COMFY_COMPLETED_OUTPUT_TO_SAVE;
   createdAt: string;
   updatedAt: string;
 };

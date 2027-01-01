@@ -3,7 +3,7 @@ import { randomUUID, createHash } from "node:crypto";
 import { BoundedCache } from "../shared/boundedCache";
 import { logError } from "../logging/logger";
 import type { IntegrationSession } from "./integrationSession";
-import type { CertificationOperationRecord } from "./types";
+import { COMFY_COMPLETED_OUTPUT_TO_SAVE, type CertificationOperationRecord } from "./types";
 import type { ComfyRecoveryReason } from "../shared/integrationContract";
 import { submissionRevision } from "./operationLedger";
 import { comfyuiHistoryTransform } from "../catalog/comfyuiLocal";
@@ -33,7 +33,7 @@ function parseUrl(url: string, code: string): URL {
   }
 }
 
-type ComfyHistoryResult = Awaited<ReturnType<ComfyProductionRunnerDependencies["readHistory"]>> & { notFound?: true };
+type ComfyHistoryResult = Awaited<ReturnType<ComfyProductionRunnerDependencies["readHistory"]>> & { notFound?: true; completed?: true };
 
 export function comfyHistoryOf(address: string | undefined): Pick<ComfyProductionRunnerDependencies, "readView"> & {
   readHistory: (promptId: string) => Promise<ComfyHistoryResult>;
@@ -68,8 +68,9 @@ export function comfyHistoryOf(address: string | undefined): Pick<ComfyProductio
       });
       // A job can complete with no usable artifact. It is still an accepted
       // result and must not unlock another submission.
-      return outputs.length || record.status === "succeeded"
-        ? { status: "succeeded", outputs } : { status: "queued" };
+      const completed = record.status === "succeeded";
+      return outputs.length || completed
+        ? { status: "succeeded", outputs, ...(completed && { completed: true }) } : { status: "queued" };
     },
     readView: async (url) => {
       const parsed = parseUrl(url, "comfy_view_url_invalid");
@@ -125,6 +126,7 @@ export type ComfyHistoryObservation = {
   recovered?: IntegrationSession["childRunRef"];
   recoveryRunId?: string;
   previousComfyBaseUrl?: string;
+  previousResultCompleted?: true;
   retryGroup?: readonly CertificationOperationRecord[];
 };
 
@@ -167,9 +169,10 @@ export class ComfyHistoryRecovery {
       return { code: "comfy_certification_recovery_required", canRetry: false };
     }
     const previousComfyBaseUrl = comfyOrigin(previous.config.baseUrl).baseUrl;
-    const receipt = { recoveryRunId: operation.runId, previousComfyBaseUrl };
+    const completed = operation.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE;
+    const receipt = { recoveryRunId: operation.runId, previousComfyBaseUrl, ...(completed && { previousResultCompleted: true as const }) };
     if (this.deps.isActive(previous.id) || this.active.has(operation.runId)) {
-      return { code: "comfy_previous_running", canRetry: false, ...receipt };
+      return { code: completed ? "comfy_previous_import_failed" : "comfy_previous_running", canRetry: false, ...receipt };
     }
     const comparable = (config: IntegrationSession["config"]) => createHash("sha256").update(JSON.stringify([
       config.workflow, config.uiWorkflow, config.workflowBinding, config.workflowEnumOptions, config.name,
@@ -185,42 +188,43 @@ export class ComfyHistoryRecovery {
           recovered: sameWorkflow && saved?.settledResult?.ok === true ? saved.childRunRef : undefined };
       }
     } catch (error) {
-      if (error instanceof ComfyHistoryUndeterminedError && error.message === "comfy_previous_running") {
-        return { code: "comfy_previous_running", canRetry: false, ...receipt };
-      }
       logError("onboarding", "comfy-history-recovery-unavailable", error, { sessionId: previous.id });
+      const previousResultCompleted = this.deps.getOperation(operation.runId)?.userAction === COMFY_COMPLETED_OUTPUT_TO_SAVE;
+      const fact = { ...receipt, ...(previousResultCompleted && { previousResultCompleted: true as const }) };
+      if (!previousResultCompleted && error instanceof ComfyHistoryUndeterminedError && error.message === "comfy_previous_running") {
+        return { code: "comfy_previous_running", canRetry: false, ...fact };
+      }
       if (error instanceof ComfyRecoveryConnectionChangedError) {
-        return { code: "comfy_previous_connection_changed", canRetry: false, previousComfyBaseUrl };
+        return { code: "comfy_previous_connection_changed", canRetry: false, ...fact };
       }
       if (error instanceof ComfyPromptNotFoundError) {
         const billing = await this.deps.billing(session);
         const code = billing === "local" ? "comfy_previous_not_found_local"
           : billing === "partner" ? "comfy_previous_partner" : "comfy_previous_unknown";
-        return { code, canRetry: true, ...receipt };
+        return { code, canRetry: true, ...fact };
       }
-      if (!(error instanceof ComfyHistoryUndeterminedError)) {
-        return { code: "comfy_previous_import_failed", canRetry: false, ...receipt };
-      }
+      return { code: previousResultCompleted ? "comfy_previous_import_failed" : "comfy_certification_recovery_required", canRetry: false, ...fact };
     } finally {
       this.active.delete(operation.runId);
     }
     return { code: "comfy_certification_recovery_required", canRetry: false, ...receipt };
   }
   bind(session: IntegrationSession, observed: Omit<ComfyHistoryObservation, "canRetry">) {
-    const { code, recoveryRunId, previousComfyBaseUrl } = observed;
+    const { code, recoveryRunId, previousComfyBaseUrl, previousResultCompleted } = observed;
+    const projection = { blockingReason: { code }, previousComfyBaseUrl, previousResultCompleted };
     const operation = recoveryRunId && this.deps.getOperation(recoveryRunId);
-    if (!operation || !operation.remoteTaskId) return { blockingReason: { code }, previousComfyBaseUrl };
+    if (!operation || !operation.remoteTaskId) return projection;
     const comfyRecoveryToken = randomUUID();
     if (observed.retryGroup) {
       this.retryOffers.set(session.id, {
         token: comfyRecoveryToken, revision: session.revision, configDigest: session.configDigest,
         runId: operation.runId, promptId: operation.remoteTaskId, code, operations: observed.retryGroup.map(submissionRevision),
       });
-      return { blockingReason: { code }, previousComfyBaseUrl, comfyRecoveryToken };
+      return { ...projection, comfyRecoveryToken };
     }
     this.offers.set(comfyRecoveryToken, { sessionId: session.id, sessionRevision: session.revision,
       runId: operation.runId, revision: operation.revision, promptId: operation.remoteTaskId, baseUrl: previousComfyBaseUrl });
-    return { blockingReason: { code }, previousComfyBaseUrl, comfyRecoveryToken };
+    return { ...projection, comfyRecoveryToken };
   }
 
   async recoverReceipt(session: IntegrationSession, token: string): Promise<ComfyHistoryObservation> {
@@ -235,7 +239,22 @@ export class ComfyHistoryRecovery {
     }
     const group = this.deps.getUnresolved(operation.lineageRootVendorKey);
     const observed = await this.observe(session, operation);
-    return observed.canRetry ? { ...observed, retryGroup: group } : observed;
+    if (!observed.canRetry) return observed;
+    for (const peer of group) {
+      if (peer.runId !== operation.runId && !await this.peerIsMissing(session, peer)) {
+        return { ...observed, code: "comfy_retry_group_pending", canRetry: false };
+      }
+    }
+    return { ...observed, retryGroup: group };
+  }
+
+  /** Read siblings only for the retry gate. A save action still owns just its displayed receipt. */
+  private async peerIsMissing(session: IntegrationSession, peer: CertificationOperationRecord): Promise<boolean> {
+    const previous = this.deps.findSession(session.ownerClientId, peer.runId);
+    if (!previous || !peer.remoteTaskId || this.deps.isActive(previous.id) || this.active.has(peer.runId)) return false;
+    if (comfyOrigin(previous.config.baseUrl).baseUrl !== comfyOrigin(session.config.baseUrl).baseUrl) return false;
+    const result = await observeComfyPrompt(previous.config.baseUrl, peer.remoteTaskId).catch(() => undefined);
+    return result?.notFound === true && this.deps.getOperation(peer.runId)?.revision === peer.revision;
   }
 
   takeRetry(session: IntegrationSession, token: string | undefined) {

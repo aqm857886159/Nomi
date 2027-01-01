@@ -40,6 +40,7 @@ export type IntegrationSessionProjection = Omit<
   };
   credentialRef?: { status: IntegrationSession["credentialStatus"]; scope: string };
   previousComfyBaseUrl?: string;
+  previousResultCompleted?: true;
   comfyRecoveryToken?: string;
   /** 交底 + 目标 schema + 撰写规则。驱动 Agent 照着它回填 proposal.adapterDraft。 */
   compileRequest?: IntegrationCompileRequest & { contractSchema: Record<string, unknown>; instructions: string };
