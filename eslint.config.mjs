@@ -50,6 +50,7 @@ import { remoteTristateGuardBlocks } from './scripts/eslint-rules/remote-tristat
 import { modelFactsSingleSourceBlocks } from './scripts/eslint-rules/model-facts-single-source.mjs'
 import { testWaitBlocks } from './scripts/eslint-rules/test-waits.mjs'
 import { w2FoldedGuardBlocks } from './scripts/eslint-rules/w2-folded-guards.mjs'
+import { oneHomeBlocks } from './scripts/eslint-rules/one-home.mjs'
 
 // 用例 / 钩子不许单独设比 vitest 全局更短的超时（全局值见 vitest.config.ts 的 testTimeout / hookTimeout，都是 30_000；
 // 两处同值由 scripts/vitest-timeout-floor.test.mjs 核对）。超时被放弃的用例仍在后台跑完，把任务或半初始化模块留给下一个用例
@@ -290,6 +291,27 @@ const timelineStampSelectors = [
   ':matches(TSAsExpression, TSTypeAssertion, TSTypePredicate) > .typeAnnotation Identifier[name="KernelTimeline"]',
   'ImportSpecifier[imported.name="KernelTimeline"][local.name!="KernelTimeline"]',
 ].map((selector) => ({ selector, message: '时间轴只能由 src/workbench/timeline/kernel/ 造出来或改：改内容走 editTimeline / commitTimelineEdit，读存盘走 loadTimeline，不要用类型断言说「这就是时间轴」。' }))
+// 导演台节点上的工程只经登记处写（directorSessionRegistry 的 addDirectorOutput / replaceDirectorProject）：编辑器开着时它的 store 才是真相，
+// 拿节点 meta 上的旧工程整份写回，会把用户没落盘的手改冲掉、撤销也找不回。
+const directorProjectWritePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const directorProjectWriteSelectors = [
+  'ObjectExpression > Property[computed=true][key.name="DIRECTOR_PROJECT_META_KEY"]',
+  'AssignmentExpression > MemberExpression.left[computed=true][property.name="DIRECTOR_PROJECT_META_KEY"]',
+].map((selector) => ({ selector, message: '不要自己往节点上写导演工程：后台产物走 addDirectorOutput，整份换工程走 replaceDirectorProject（directorSessionRegistry.ts）。' }))
+const directorProjectReplacePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const directorProjectReplaceSelectors = [
+  { selector: 'ImportSpecifier[imported.name="replaceDirectorProject"]', message: '整份换导演工程只给 director.write（applyDirectorWrite.ts）。后台产物走 addDirectorOutput。' },
+]
+const DIRECTOR_PROJECT_WRITERS = [
+  'src/workbench/generationCanvas/nodes/director/directorSessionRegistry.ts',
+  // 开着的编辑器自己落盘
+  'src/workbench/generationCanvas/nodes/director/DirectorNode.tsx',
+  // 建一个还没有编辑器的新节点
+  'src/workbench/generationCanvas/nodes/director/agent/createCameraMoveReferenceNode.ts',
+  'src/workbench/generationCanvas/nodes/director/agent/createStagingReferenceNode.ts',
+  'src/workbench/generationCanvas/components/canvasExampleAssets.ts',
+  'src/workbench/generationCanvas/nodes/director/migration/migrateScene3dNode.ts',
+]
 // 生成底栏「窄了谁先让」只有一个量的人：InlineParameterBar（方向检查 docs/engineering/direction-checks/2026-11-17-bar-yield.md）。
 // 以前量的不是屏上画的、何时重量是手写清单；底栏里别的组件再自己量宽来挑样子，就又多一处会量错的地方。
 // 两目录内的尺寸读取默认禁止；与底栏无关的存量量法逐个列明用途，只豁免这些文件。
@@ -851,6 +873,8 @@ export default tseslint.config(
       'ds-bundle/**',
       '.design-sync/support/**',
       '**/*.config.{js,ts,mjs,cjs}',
+      '!scripts/**/*.config.{js,ts,mjs,cjs}',
+      '!.github/**/*.config.{js,ts,mjs,cjs}',
     ],
   },
   js.configs.recommended,
@@ -1024,6 +1048,18 @@ export default tseslint.config(
     ignores: ['**/*.{test,spec}.{ts,tsx,mts}', '**/__tests__/**'],
     plugins: { 'node-lock-removed': nodeLockRemovedPlugin },
     rules: { 'node-lock-removed/no-restricted-syntax': ['error', ...nodeLockRemovedSelectors] },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [...DIRECTOR_PROJECT_WRITERS, '**/*.test.{ts,tsx}', 'src/devlab/**'],
+    plugins: { 'director-project-write': directorProjectWritePlugin },
+    rules: { 'director-project-write/no-restricted-syntax': ['error', ...directorProjectWriteSelectors] },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/workbench/generationCanvas/nodes/director/agent/applyDirectorWrite.ts', '**/*.test.{ts,tsx}'],
+    plugins: { 'director-project-replace': directorProjectReplacePlugin },
+    rules: { 'director-project-replace/no-restricted-syntax': ['error', ...directorProjectReplaceSelectors] },
   },
   {
     files: ['src/**/*.{ts,tsx}'],
@@ -1759,6 +1795,7 @@ export default tseslint.config(
   ...modelFactsSingleSourceBlocks,
   ...testWaitBlocks,
   ...w2FoldedGuardBlocks,
+  ...oneHomeBlocks,
   prettier,
   {
     // B2-1（替代已退役的 check:mjs-parse）：拒绝 UTF-8 BOM（Node 遇 \uFEFF + #! 加载即 SyntaxError，ESLint 默认剥离 BOM，须显式开启，置于 prettier 之后防覆盖）。

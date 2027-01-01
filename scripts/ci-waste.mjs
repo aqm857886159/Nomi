@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// pnpm run ci:waste -- --since 24h
+// pnpm run report:ci-waste -- --since 24h
 import { execFileSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -20,7 +20,7 @@ const labels = {
 export function sinceMs(value, now) {
   const match = /^([1-9]\d*)([mhd])$/.exec(value)
   const time = match && now - Number(match[1]) * units[match[2]]
-  if (!Number.isSafeInteger(time) || time < 0) throw new Error('用法：pnpm run ci:waste -- --since 24h（m / h / d）')
+  if (!Number.isSafeInteger(time) || time < 0) throw new Error('用法：pnpm run report:ci-waste -- --since 24h（m / h / d）')
   return time
 }
 

@@ -291,12 +291,16 @@ describe('desktop lane lifecycle', () => {
         { kind: 'abort', workspaceId: opened.workspaceId },
         { kind: 'prompt', text: '', workspaceId: opened.workspaceId },
         { kind: 'nonsense', workspaceId: opened.workspaceId },
-        { kind: 'lane-create', laneName: '../escape', workspaceId: opened.workspaceId },
       ]) {
         const result = await send(wire) as { ok: boolean; code: string; diagnostic: string }
         expect(result.ok, JSON.stringify(wire)).toBe(false)
         expect(LANE_ERROR_CODES as readonly string[], JSON.stringify(wire)).toContain(result.code)
       }
+      expect(await send({ kind: 'lane-create', laneName: '../escape', workspaceId: opened.workspaceId })).toEqual({
+        ok: false,
+        code: 'agent_lane_invalid_command',
+        diagnostic: 'A lane name must be 1-64 characters of letters, digits, Chinese, space, "_" or "-"',
+      })
     } finally { await registration.dispose() }
   })
 

@@ -1,4 +1,4 @@
-// 官网样式。数只有一处：tokens.css（字、间距、宽度、圆角、颜色）；这里只写名字，直接写数 check:site 当场红（scripts/lib/siteStyleRules.mjs）。
+// 官网样式。数只有一处：tokens.css（字、间距、宽度、圆角、颜色）；这里只写名字，直接写数 ci:site 当场红（scripts/lib/siteStyleRules.mjs）。
 // 全站一套零件：.wrap（唯一外轨）、.block（一节）、.reading（左栏标签 + 右栏正文）、.card、.card-grid、.chips、.data-table、.faq、.prose、.toc、.button。
 // 新页面先挑现成的零件；真缺一种才加在这里，不在页面自己的样式里另起一份。
 // 换行规则的唯一主人：body 上那一条 `text-wrap: balance`（会继承，全站文字自动带上）。
@@ -336,7 +336,7 @@ export const homeCss = `${baseCss}${filmShowcaseCss}${priceCss}
 [data-live-demo] > iframe.live-demo.ready { opacity: 1; }
 .community > p { color: var(--fg-secondary); }
 .qr-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--rail-toc)), 1fr)); gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
-.qr-card { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.qr-card { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); min-width: 0; text-align: center; }
 .qr-card img { flex: none; width: calc(var(--space-7) + var(--space-5)); padding: var(--space-2); border-radius: var(--radius-control); background: var(--fg-primary); }
 .qr-card figcaption { display: grid; min-width: 0; font: var(--type-caption); color: var(--fg-secondary); overflow-wrap: anywhere; }
 .qr-card strong { color: var(--fg-primary); }

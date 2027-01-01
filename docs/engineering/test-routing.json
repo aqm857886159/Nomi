@@ -122,7 +122,7 @@
       "label": "数据格式",
       "fourClass": false,
       "evidence": [
-        { "id": "upgrade-path", "when": "pr", "paid": false, "label": "升级路径：老用户的项目、模型、设置升级后照常能用，用真实旧版本落的数据跑过（手写形状不算）；碰不到存量写「不适用：理由」；不接受「未验证」", "aliases": ["升级路径", "老项目", "旧项目", "老模型", "老用户", "upgrade"], "tool": "exists", "toolRef": "老项目：tests/ux/core-a-old-project.packaged.mjs；老模型：electron/catalog/upgradeKeepsWorkingModels.test.ts + tests/fixtures/old-user-data/" }
+        { "id": "upgrade-path", "when": "pr", "paid": false, "label": "升级路径：老用户的项目、模型、设置升级后照常能用，用真实旧版本落的数据跑过（手写形状不算）；碰不到存量写「不适用：理由」；不接受「未验证」", "aliases": ["升级路径", "老项目", "旧项目", "老模型", "老用户", "upgrade"], "tool": "exists", "toolRef": "老项目：tests/ux/core-a-old-project.packaged.mjs；老模型：electron/catalog/upgradeKeepsWorkingModels.structure.test.ts + tests/fixtures/old-user-data/" }
       ]
     },
     "perf": {

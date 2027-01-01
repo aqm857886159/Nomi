@@ -108,7 +108,7 @@ function run(scenario, ...args) {
 
 // 发布前线上的定时故意和新的不一样，这样「没动过」和「退回去了」都看得出来。
 const newCrons = '["*/5 * * * *"]'
-const trial = ['check:site', 'build:site-demo', '--built', 'upload', 'preview ' + preview]
+const trial = ['ci:site', 'build:site-demo', '--built', 'upload', 'preview ' + preview]
 const published = [...trial, 'deploy ' + after + '@100%', 'live']
 test('干净工作区先生成再核，试发只走预览，同版正式核对后才通知', () => {
   const dry = run('clean', '--', '只试')
@@ -125,7 +125,7 @@ test('页面里还有待拍的静帧或占位框：查站过了也不传、不�
   const result = run('unshot')
   assert.equal(result.status, 1, result.output)
   assert.match(result.output, /待拍的静帧或占位框/)
-  assert.deepEqual(result.steps, ['check:site', 'build:site-demo', '--built'])
+  assert.deepEqual(result.steps, ['ci:site', 'build:site-demo', '--built'])
 })
 test('不在主线上只提醒一句，不拦', () => {
   const result = run('off-main')

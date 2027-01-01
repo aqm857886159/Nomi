@@ -1,3 +1,5 @@
+import { PAUSED_MODEL_SENTENCE } from '../../../electron/shared/contracts/pausedFeatures'
+import type { LaneToolDisplayCode } from '../../../electron/shared/observability/errorTaxonomy'
 import { enGenerationCommon, zhGenerationCommon } from './generationCommon'
 
 // Agent 工具失败码 → 用户读到的那句话（C5，2026-09-18）。
@@ -10,14 +12,15 @@ import { enGenerationCommon, zhGenerationCommon } from './generationCommon'
 // 认得出的只有 schema 校验一种，其余一律落回英文。
 //
 // 现在结构化信封（`details.failure`）一路带到渲染层，这里按 `code` 查词条。
-// 码表真相源有两处：传输那一族是 `electron/shared/surfacePortBinding.ts` 的
-// `SURFACE_PORT_WIRE_ERROR_CODE_LIST` + `CAPABILITY_TRANSPORT_VERIFICATION_ERROR_CODE_LIST`，
-// lane 工具自有的是 `laneToolFailureEnvelope.ts` 的 `LANE_TOOL_OWN_FAILURE_CODE_LIST`；
-// 少一条或多一条由 `check:error-surface` 规则④ 报红。
+// LaneToolDisplayCode 从传输层和 lane 工具各自的码表推导，类型检查逐码核对。
 //
 // 写法约束（R2 用户视角 + 极简）：每句只说**发生了什么** + **他现在该做什么**。
 // 不出现 lane / port / capability / binding 这些我们内部的词——用户那里没有这些指称。
-import { PAUSED_MODEL_SENTENCE } from '../../../electron/shared/contracts/pausedFeatures'
+type DetailTextInitial =
+  | 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' | 'I' | 'J' | 'K' | 'L' | 'M'
+  | 'N' | 'O' | 'P' | 'Q' | 'R' | 'S' | 'T' | 'U' | 'V' | 'W' | 'X' | 'Y' | 'Z'
+type DetailTextKey = 'unknown' | 'argumentsWithField' | 'allowedValues'
+  | `${'problem' | 'issue' | 'type' | 'list'}${DetailTextInitial}${string}`
 
 export const zhAgentToolFailure = {
   task_reference_required: '任务信息不完整。请刷新任务或画布后重试，尚未取消任何任务。',
@@ -103,7 +106,7 @@ export const zhAgentToolFailure = {
   listSeparator: '、',
   listMore: '{{values}} 等',
   allowedValues: '可选值：{{values}}',
-} as const
+} as const satisfies Record<LaneToolDisplayCode, string> & Partial<Record<DetailTextKey, string>>
 
 export const enAgentToolFailure = {
   task_reference_required: 'The task reference is incomplete. Refresh tasks or the canvas and try again. No task was cancelled.',

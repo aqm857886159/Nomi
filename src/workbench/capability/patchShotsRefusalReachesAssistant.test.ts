@@ -3,8 +3,9 @@
 // 走真的一整条：主进程发请求 → 窗口落方案的事务 → 回执过桥 → 本机连接 → 交给外部助手的那段字。清单在哪一段丢了这里都会红。
 import { afterAll, beforeEach, expect, it, vi } from 'vitest'
 
-const { ipcOn } = vi.hoisted(() => ({ ipcOn: vi.fn() }))
-vi.mock('electron', () => ({ ipcMain: { on: ipcOn } }))
+// 主进程只在第一次时挂监听：挂上的监听记在自己的表里，不靠替身的调用记录（每条用例前会清）。
+const { listeners } = vi.hoisted(() => ({ listeners: new Map<string, (event: unknown, payload: unknown) => void>() }))
+vi.mock('electron', () => ({ ipcMain: { on: (name: string, listener: (event: unknown, payload: unknown) => void) => { listeners.set(name, listener) } } }))
 vi.mock('../../../electron/ipcSenderGuard', () => ({ assertTrustedSender: () => undefined, assertTrustedFireAndForget: () => true }))
 
 import { CAPABILITY_APPLY_READY_CHANNEL, CAPABILITY_APPLY_REPLY_CHANNEL, requestRenderer, setRendererTarget } from '../../../electron/capabilityCore/rendererBridge'
@@ -48,7 +49,7 @@ const target = {
   },
 }
 function emit(channel: string, payload: unknown) {
-  const listener = ipcOn.mock.calls.find(([name]) => name === channel)![1] as (event: unknown, payload: unknown) => void
+  const listener = listeners.get(channel)!
   listener({ sender: target, senderFrame: { routingId: 1, url: PAGE } }, payload)
 }
 
