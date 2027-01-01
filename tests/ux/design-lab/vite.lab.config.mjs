@@ -25,7 +25,7 @@ export default async (env) => {
       ...resolved.build,
       outDir: LAB_BUNDLE_DIR,
       emptyOutDir: true,
-      rollupOptions: { ...resolved.build?.rollupOptions, input: path.join(repoRoot, 'design-lab.html') },
+      rolldownOptions: { ...resolved.build?.rolldownOptions, input: path.join(repoRoot, 'design-lab.html') },
     },
   }
 }

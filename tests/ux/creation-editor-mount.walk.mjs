@@ -8,7 +8,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ② 根因只在 **dev 模式** 发作——Vite 的 optimizeDeps 把 @tiptap/starter-kit 预打包成 prosemirror-view
 //      实例 A，而 persistentSelection.ts 从 @tiptap/pm/view 引 Decoration/DecorationSet 走未优化的实例 B；
 //      两实例在 DecorationGroup.from 的 `m instanceof DecorationSet` 处分裂 → 装饰组里塞进 undefined 成员。
-//      生产构建用 rollup 的 prosemirror-vendor manualChunks 把 prosemirror-* 收敛成单实例，天然免疫——
+//      生产构建用 prosemirror-vendor 分包组把 prosemirror-* 收敛成单实例，天然免疫——
 //      **所以跑生产构建的走查根本照不出这个 bug**。这条走查因此必须像 react-flow-read-only.walk.mjs 一样，
 //      自己拉起 Vite dev server、以 dev 模式驱动真 app，才能把这个洞焊死。
 //   单测同样测不到：崩溃在 prosemirror-view 合并多个装饰源时才发生，而单测从不构造真实 EditorView。

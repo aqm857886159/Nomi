@@ -211,15 +211,15 @@ for (const section of STORYBOARD_SECTIONS) {
 // ── 3. 生产不可达 ────────────────────────────────────────────────────────────
 //
 // 实验室进不了生产包，靠的是「它是另一个根 HTML 入口，而 vite build 只吃 index.html」。
-// 这条只要被人不小心破坏（把 lab 接进 index.html 的模块图、或给 rollup 加 input），
+// 这条只要被人不小心破坏（把 lab 接进 index.html 的模块图、或给打包器加 input），
 // 实验室代码就会被打进安装包。三道静态断言把这三种破法都钉住。
 const indexHtml = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8')
 if (/design-lab/.test(indexHtml)) {
   fail('index.html 引到了 design-lab —— 实验室会被打进生产包')
 }
 const viteConfig = fs.readFileSync(path.join(repoRoot, 'vite.config.ts'), 'utf8')
-if (/rollupOptions[\s\S]{0,400}?\binput\b/.test(viteConfig)) {
-  fail('vite.config.ts 给 rollupOptions 加了 input —— 多入口一旦开启，design-lab.html 可能被打进生产包；改了这里就得同步改本门岗')
+if (/rolldownOptions[\s\S]{0,400}?\binput\b/.test(viteConfig)) {
+  fail('vite.config.ts 给 rolldownOptions 加了 input —— 多入口一旦开启，design-lab.html 可能被打进生产包；改了这里就得同步改本门岗')
 }
 const productionImports = []
 const walkSrc = (dir) => {

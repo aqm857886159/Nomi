@@ -45,7 +45,7 @@ export default defineConfig(async (env) => {
     build: {
       outDir: process.env.SITE_DEMO_OUT ?? resolve(__dirname, 'marketing', 'assets', 'demo'),
       emptyOutDir: true,
-      rollupOptions: { input: { 'site-demo': resolve(__dirname, 'site-demo.html') } },
+      rolldownOptions: { input: { 'site-demo': resolve(__dirname, 'site-demo.html') } },
     },
   })
 })

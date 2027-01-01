@@ -19,7 +19,9 @@ export async function generateMetaValidator() {
     .replace(/const (\w+) = require\("([^"]+)"\)\.default;/g,
       (_match, name, module) => `import ${name} from ${JSON.stringify(require.resolve(`${module}.js`))};`)
   // Bundle maintained runtime helpers too; no production dependency or dynamic compilation remains.
-  const id = '\0nomi-schema-meta-validator.mjs'
+  // .js 而不是 .mjs：Vite 8 对 .mjs 的引入方按 Node 的规矩取默认导出（拿到整个 module.exports），
+  // Ajv 运行时那几个 CommonJS 帮手就调不动了。
+  const id = '\0nomi-schema-meta-validator.js'
   const bundled = await build({
     root, configFile: false, logLevel: 'silent',
     plugins: [{ name: 'official-schema-standalone', resolveId: name => name.endsWith('nomi-schema-meta-validator') ? id : null,

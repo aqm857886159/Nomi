@@ -91,68 +91,20 @@ function createNomiLogger(): Logger {
   return logger
 }
 
-function createManualChunks(id: string): string | undefined {
-  const normalizedId = id.replace(/\\/g, '/')
-
-  if (
-    normalizedId.includes('vite/preload-helper') ||
-    normalizedId.includes('commonjsHelpers') ||
-    normalizedId.includes('/node_modules/@babel/runtime/helpers/') ||
-    normalizedId.includes('/node_modules/@babel/helpers/') ||
-    normalizedId.includes('/node_modules/tslib/')
-  ) {
-    return 'runtime-vendor'
-  }
-  if (
-    normalizedId.includes('/node_modules/react/') ||
-    normalizedId.includes('/node_modules/react-dom/') ||
-    normalizedId.includes('/node_modules/scheduler/') ||
-    normalizedId.includes('/node_modules/use-sync-external-store/')
-  ) {
-    return 'react-vendor'
-  }
-  if (normalizedId.includes('/node_modules/zustand/') || normalizedId.includes('/node_modules/immer/') || normalizedId.includes('/node_modules/zundo/')) {
-    return 'state-vendor'
-  }
-  if (normalizedId.includes('/node_modules/clsx/') || normalizedId.includes('/node_modules/tailwind-merge/')) {
-    return 'ui-vendor'
-  }
-  if (normalizedId.includes('/node_modules/@photo-sphere-viewer/core/')) {
-    return 'panorama-vendor'
-  }
-  if (
-    normalizedId.includes('/node_modules/prosemirror-') ||
-    normalizedId.includes('/node_modules/orderedmap/') ||
-    normalizedId.includes('/node_modules/w3c-keyname/')
-  ) {
-    return 'prosemirror-vendor'
-  }
-  if (normalizedId.includes('/node_modules/@tiptap/') || normalizedId.includes('/node_modules/@prosemirror')) {
-    return 'tiptap-vendor'
-  }
-  if (
-    normalizedId.includes('/node_modules/streamdown/') ||
-    normalizedId.includes('/node_modules/remark-') ||
-    normalizedId.includes('/node_modules/rehype-') ||
-    normalizedId.includes('/node_modules/unified/') ||
-    normalizedId.includes('/node_modules/mdast-') ||
-    normalizedId.includes('/node_modules/hast-')
-  ) {
-    return 'markdown-vendor'
-  }
-  if (normalizedId.includes('/node_modules/three/')) return 'three-vendor'
-  if (
-    normalizedId.includes('/node_modules/@react-three/') ||
-    normalizedId.includes('/node_modules/three-stdlib/') ||
-    normalizedId.includes('/node_modules/tunnel-rat/') ||
-    normalizedId.includes('/node_modules/suspend-react/')
-  ) {
-    return 'r3f-vendor'
-  }
-  if (normalizedId.includes('/src/ui/stats/')) return 'app-stats'
-  if (normalizedId.includes('/src/api/')) return 'app-api'
-  return undefined
-}
+/** 分包规则：靠前的先认领（priority 从高到低），认领时连它的依赖一起带走。 */
+const CHUNK_GROUPS: Array<[name: string, test: RegExp]> = [
+  ['runtime-vendor', /vite[\\/]preload-helper|rolldown[\\/]runtime|[\\/]node_modules[\\/](@babel[\\/]runtime[\\/]helpers|@babel[\\/]helpers|tslib)[\\/]/],
+  ['react-vendor', /[\\/]node_modules[\\/](react|react-dom|scheduler|use-sync-external-store)[\\/]/],
+  ['state-vendor', /[\\/]node_modules[\\/](zustand|immer|zundo)[\\/]/],
+  ['ui-vendor', /[\\/]node_modules[\\/](clsx|tailwind-merge)[\\/]/],
+  ['panorama-vendor', /[\\/]node_modules[\\/]@photo-sphere-viewer[\\/]core[\\/]/],
+  ['prosemirror-vendor', /[\\/]node_modules[\\/](prosemirror-|(orderedmap|w3c-keyname)[\\/])/],
+  ['tiptap-vendor', /[\\/]node_modules[\\/](@tiptap[\\/]|@prosemirror)/],
+  ['markdown-vendor', /[\\/]node_modules[\\/](streamdown[\\/]|unified[\\/]|remark-|rehype-|mdast-|hast-)/],
+  ['three-vendor', /[\\/]node_modules[\\/]three[\\/]/],
+  ['r3f-vendor', /[\\/]node_modules[\\/](@react-three|three-stdlib|tunnel-rat|suspend-react)[\\/]/],
+  ['app-api', /[\\/]src[\\/]api[\\/]/],
+]
 
 const DEFERRED_MODULE_PRELOAD_PATTERNS: RegExp[] = [
   /^AssetLibraryPanel-/,
@@ -269,10 +221,7 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
       force: command === 'serve' && process.env.NOMI_FORCE_VITE_OPTIMIZE_DEPS === '1',
       noDiscovery: true,
       holdUntilCrawlEnd: false,
-      esbuildOptions: {
-        minify: true,
-        sourcemap: false,
-      },
+      rolldownOptions: { output: { minify: true } },
       include: [
         'react',
         'react/jsx-runtime',
@@ -305,7 +254,7 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         '@tiptap/starter-kit',
         '@tiptap/suggestion',
         // 富文本内核直接从这些 @tiptap/pm 子路径引 ProseMirror（persistentSelection.ts 用 pm/view+pm/state，
-        // 内核 model 归一用 pm/model）。必须与上面的 @tiptap/starter-kit 一起进同一次 esbuild 预打包，
+        // 内核 model 归一用 pm/model）。必须与上面的 @tiptap/starter-kit 一起进同一次依赖预打包，
         // 让 prosemirror-* 在优化图里被去重成单实例；漏掉任一条都会让该子路径走未优化的独立 ESM，
         // 与预打包里的实例分裂，触发创作区 Decoration 崩溃（见 resolve.dedupe 注释）。
         '@tiptap/pm/view',
@@ -359,19 +308,17 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
           return deps.filter((dep) => !shouldDeferModulePreload(dep))
         },
       },
-      commonjsOptions: {
-        include: [/node_modules/],
-        transformMixedEsModules: true,
-      },
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks: createManualChunks,
+          codeSplitting: {
+            groups: CHUNK_GROUPS.map(([name, test], index) => ({ name, test, priority: CHUNK_GROUPS.length - index })),
+          },
         },
       },
     },
     worker: {
       format: 'es',
-      // worker 是独立的 Rollup 构建：顶层 plugins 不会自动进来，而 onnxruntime-web 的
+      // worker 是独立的一次构建：顶层 plugins 不会自动进来，而 onnxruntime-web 的
       // 两个入口（抠图 worker、深度视频推理 worker）都在 worker 链上，
       // 所以摘死 wasm 的插件必须挂在这里。
       plugins: () => [nomiDropDeadOrtWasmAsset(), imglyWorkerViews()],
