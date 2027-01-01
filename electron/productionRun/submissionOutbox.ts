@@ -270,17 +270,6 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
     }).run;
   }
 
-  function budgetCommand(request: SubmissionOutboxRequest, suffix: string, entry: Record<string, unknown>): ProductionRun {
-    const run = requiredRun(deps.repository, request.projectId, request.runId);
-    return deps.repository.execute(request.projectId, request.runId, {
-      commandId: `${request.runId}:${request.jobId}:${requiredJob(run, request.jobId).attempt}:budget:${suffix}`,
-      expectedRevision: run.revision,
-      type: "budget.entry",
-      payload: { entry },
-      issuedAt: now(),
-    }).run;
-  }
-
   function markSubmissionUnknown(request: SubmissionOutboxRequest, evidence: "interrupted" | "unconfirmed_script" = "interrupted"): ProductionRun {
     const run = requiredRun(deps.repository, request.projectId, request.runId);
     return markSubmissionUnconfirmed(deps.repository, run, requiredJob(run, request.jobId), now(), evidence);
@@ -324,26 +313,35 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
    * 判据不在这里：它由 `outboundDispatchEvidence.ts` 一个人答，而且拿不出证据就算 unknown。
    */
   function markNotDispatched(request: SubmissionOutboxRequest, reason: string): ProductionRun {
-    let run = requiredRun(deps.repository, request.projectId, request.runId);
+    const run = requiredRun(deps.repository, request.projectId, request.runId);
     const job = requiredJob(run, request.jobId);
-    if (job.status === "submitting" || job.status === "submit_intent_persisted") {
-      run = jobCommand(request, "not-dispatched", "needs_attention", {
-        errorCode: "provider_not_reached",
-        errorMessage: reason,
-      });
-    }
     const reservationId = `${request.runId}:${request.jobId}:${job.attempt}`;
-    const ledger = deps.repository.readBudgetLedger(request.projectId, request.runId);
-    if (ledger.reservations[reservationId]?.status === "reserved") {
-      run = budgetCommand(request, "release-not-dispatched", {
-        billingEntryId: `${reservationId}:release-not-dispatched`,
-        kind: "release",
-        reservationId,
-        providerSafe: true,
-        occurredAt: now(),
+    // 状态和放预留一次落盘：分两次写，第一次撞上占用就会断在中间，留下一笔永远占着的预留。
+    const issuedAt = now();
+    const commands: Array<Omit<RunCommand, "expectedRevision">> = [];
+    if (job.status === "submitting" || job.status === "submit_intent_persisted") {
+      commands.push({
+        commandId: `${reservationId}:not-dispatched`,
+        type: "job.status",
+        payload: { jobId: request.jobId, status: "needs_attention", patch: { errorCode: "provider_not_reached", errorMessage: reason } },
+        issuedAt,
       });
     }
-    return run;
+    if (deps.repository.readBudgetLedger(request.projectId, request.runId).reservations[reservationId]?.status === "reserved") {
+      commands.push({
+        commandId: `${reservationId}:budget:release-not-dispatched`,
+        type: "budget.entry",
+        payload: { entry: {
+          billingEntryId: `${reservationId}:release-not-dispatched`,
+          kind: "release",
+          reservationId,
+          providerSafe: true,
+          occurredAt: issuedAt,
+        } },
+        issuedAt,
+      });
+    }
+    return commands.length ? deps.repository.executeBatch(request.projectId, request.runId, run.revision, commands).at(-1)!.run : run;
   }
 
   /** 发之前的那几笔账写不下去：能记就记成「没发出去」，记不下也照样这么说（此时一个字节都没交给网络）。 */

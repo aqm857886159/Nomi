@@ -109,11 +109,14 @@ describe("文件被别的程序占着", () => {
   });
 
   it("发之前一直占着不放：说「没发出去」，不说「结果未知」，放开后再点只发一次", async () => {
-    const locks = { "花费账": ledger("budget-ledger.ndjson"), "命令账": ledger("commands.ndjson"), "意向账": ledger("intents.ndjson"), "收据": isReceipt };
+    const locks = { "花费账": ledger("budget-ledger.ndjson"), "命令账": ledger("commands.ndjson"), "意向账": ledger("intents.ndjson"), "收据": isReceipt,
+      "封好信封以后快照": ledger("run.json") };
     for (const [name, matches] of Object.entries(locks)) {
       const vendor = paidVendor();
       const h = setup(vendor.transport);
-      const hits = occupy((file) => file.includes(canvasRunIdFor("click-1")) && matches(file), () => true);
+      const jobs = `${h.root}/.nomi/runs/${canvasRunIdFor("click-1")}/jobs`;
+      const sealed = () => fs.existsSync(jobs) && fs.readdirSync(jobs).some((job) => fs.readdirSync(`${jobs}/${job}`).some((file) => file.endsWith(".json")));
+      const hits = occupy((file) => file.includes(canvasRunIdFor("click-1")) && matches(file), name === "封好信封以后快照" ? sealed : () => true);
       const error = await h.submit("node-1", "click-1").then(() => null, (reason: Error & { code?: string }) => reason);
       vi.restoreAllMocks();
       expect(hits.count, name).toBeGreaterThan(0);
