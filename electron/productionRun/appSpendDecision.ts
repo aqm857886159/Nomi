@@ -48,9 +48,10 @@ export async function askForAppSpend(
   if (source?.kind === "text" || source?.kind === "adapter-compile" || source?.kind === "connector" || (source?.kind === "script-trial" && source.nth === 1)) return true;
   const browser = source?.kind === "browser" ? source : undefined;
   const quoted = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog("shared"));
-  // A ComfyUI connection's zero quote does not price the nodes reached by a retry.
-  const price = source?.kind === "certification" && order.priorOutcomeUnknown && quoted?.kind === "local" ? null : quoted;
-  const unpricedComfyCheck = source?.kind === "certification" && isComfyuiVendor({ key: vendor }) && price?.kind !== "local";
+  const comfyCheck = source?.kind === "certification" && isComfyuiVendor({ key: vendor });
+  const price = source?.kind === "certification" && !comfyCheck && order.priorOutcomeUnknown && quoted?.kind === "local" ? null : quoted;
+  const unpricedComfyCheck = comfyCheck && price?.kind !== "local";
+  const priorMayCharge = order.priorOutcomeUnknown && !(comfyCheck && price?.kind === "local");
   const mustAsk = !!browser || unpricedComfyCheck || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
   if (!mustAsk && (price?.kind === "local" || order.spendDecidedBy === "policy:full_auto")) return true;
   const lines = [{ vendorKey: vendor, modelKey, price }];
@@ -58,7 +59,7 @@ export async function askForAppSpend(
     ...pending,
     projectId: browser?.projectId,
     nodeId: pending.operationId, vendor, modelKey, callCount: 1,
-    intent: browser ? PROMPT_EXTRACTION_SPEND_INTENT : source?.kind === "script-trial" ? SCRIPT_TRIAL_SPEND_INTENT : order.priorOutcomeUnknown ? UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT : "generation",
+    intent: browser ? PROMPT_EXTRACTION_SPEND_INTENT : source?.kind === "script-trial" ? SCRIPT_TRIAL_SPEND_INTENT : priorMayCharge ? UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT : "generation",
     prompt: browser?.subject ?? "",
     ...(browser ? { legs: [{ role: "vision", vendor, modelKey }] } : {}),
     quote: { quoteId: pending.quoteId, lines, totals: sumPricesByUnit(lines) },

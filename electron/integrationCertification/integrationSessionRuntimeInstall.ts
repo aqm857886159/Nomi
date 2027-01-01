@@ -35,7 +35,7 @@ import { endedBeforeAcceptance } from "../shared/productionSubmissionActions";
 import { resolvedVendorLineageRoot } from "../shared/vendorLineage";
 import { buildComfyCertificationFixtureParams } from "../shared/comfyCertificationFixtures";
 import { ComfyTaskFailedError } from "./comfyuiConnector";
-import { comfyHistoryOf, comfyOrigin, comfyPromptInQueue, ComfyHistoryUndeterminedError, ComfyRecoveryConnectionChangedError } from "./integrationSessionComfyHistory";
+import { comfyHistoryOf, comfyOrigin, observeComfyPrompt, ComfyPromptNotFoundError, ComfyRecoveryConnectionChangedError } from "./integrationSessionComfyHistory";
 import { findStagedComfyVendor, planComfySourceVendorKey } from "./comfySourceVendor";
 import { enqueueIntegrationHandoff, retireIntegrationHandoffs } from "./handoffQueue";
 import { certificationModeOperationKey } from "./modeIdentity";
@@ -81,23 +81,18 @@ export function createRuntimeIntegrationSessionService(
     const modelKey = String(session.config.modelKey || "").trim();
     if (!modelKey) throw new Error("comfy_recovery_model_missing");
     const history = comfyHistoryOf(session.config.baseUrl);
-    const result = await history.readHistory(remoteTaskId).catch((cause: unknown) => {
-      throw new ComfyHistoryUndeterminedError("comfy_history_unavailable", { cause });
-    });
+    const result = await observeComfyPrompt(session.config.baseUrl, remoteTaskId, history);
     if (result.status === "failed") throw new ComfyTaskFailedError(result.error || "comfy_task_failed");
-    if (result.status !== "succeeded") {
-      const running = await comfyPromptInQueue(session.config.baseUrl, remoteTaskId).catch(() => false);
-      throw new ComfyHistoryUndeterminedError(running ? "comfy_previous_running" : "comfy_history_incomplete");
+    const source = readCatalog().vendors.find((vendor) => vendor.key === operation.lineageRootVendorKey);
+    if (!source || comfyOrigin(source.baseUrlHint ?? undefined).baseUrl !== comfyOrigin(session.config.baseUrl).baseUrl) {
+      throw new ComfyRecoveryConnectionChangedError("comfy_previous_connection_changed");
     }
+    if (result.notFound) throw new ComfyPromptNotFoundError("comfy_prompt_not_found");
     const certification = input.certification || getConnectionCertificationService();
     const receipt = appIntent([operation.runId], operation.runId).read();
     const submittedVendor = receipt?.acceptance?.vendorKey ?? receipt?.request?.vendor;
     const stagedVendor = findStagedComfyVendor(session.config, modelKey, operation.lineageRootVendorKey, submittedVendor);
-    const source = readCatalog().vendors.find((vendor) => vendor.key === operation.lineageRootVendorKey);
     const revisionId = stagedVendor && candidateRevisionId(stagedVendor.meta);
-    if (!source || comfyOrigin(source.baseUrlHint ?? undefined).baseUrl !== comfyOrigin(session.config.baseUrl).baseUrl) {
-      throw new ComfyRecoveryConnectionChangedError("comfy_previous_connection_changed");
-    }
     if (!revisionId) throw new Error("comfy_staged_revision_missing");
     const sourceVendorKey = stagedVendor.key;
     const analyzed = await certification.analyzeComfyWorkflow(

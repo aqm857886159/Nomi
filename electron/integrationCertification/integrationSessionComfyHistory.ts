@@ -4,6 +4,8 @@ import { BoundedCache } from "../shared/boundedCache";
 import { logError } from "../logging/logger";
 import type { IntegrationSession } from "./integrationSession";
 import type { CertificationOperationRecord } from "./types";
+import type { ComfyRecoveryReason } from "../shared/integrationContract";
+import { submissionRevision } from "./operationLedger";
 import { comfyuiHistoryTransform } from "../catalog/comfyuiLocal";
 import { hardenedFetch } from "../hardenedFetch";
 import { isJsonRecord } from "../jsonUtils";
@@ -12,6 +14,7 @@ import type { ComfyProductionRunnerDependencies } from "./comfyuiConnector";
 /** The server has not given us a result. Once it has, import errors must not enable resubmission. */
 export class ComfyHistoryUndeterminedError extends Error {}
 export class ComfyRecoveryConnectionChangedError extends Error {}
+export class ComfyPromptNotFoundError extends Error {}
 
 export function comfyOrigin(address: string | undefined): { baseUrl: string; origin: string } {
   const baseUrl = String(address || "http://127.0.0.1:8188").trim().replace(/\/+$/, "");
@@ -30,7 +33,11 @@ function parseUrl(url: string, code: string): URL {
   }
 }
 
-export function comfyHistoryOf(address: string | undefined): Pick<ComfyProductionRunnerDependencies, "readHistory" | "readView"> {
+type ComfyHistoryResult = Awaited<ReturnType<ComfyProductionRunnerDependencies["readHistory"]>> & { notFound?: true };
+
+export function comfyHistoryOf(address: string | undefined): Pick<ComfyProductionRunnerDependencies, "readView"> & {
+  readHistory: (promptId: string) => Promise<ComfyHistoryResult>;
+} {
   const target = comfyOrigin(address);
   return {
     readHistory: async (promptId) => {
@@ -46,8 +53,9 @@ export function comfyHistoryOf(address: string | undefined): Pick<ComfyProductio
       } catch {
         throw new Error("comfy_history_invalid_response");
       }
+      if (isJsonRecord(raw) && Object.keys(raw).length === 0) return { status: "queued", notFound: true };
       const entry = isJsonRecord(raw) ? raw[promptId] : undefined;
-      if (!isJsonRecord(entry)) return { status: "queued" };
+      if (!isJsonRecord(entry)) throw new Error("comfy_history_invalid_response");
       const normalized = comfyuiHistoryTransform(entry, { baseUrl: target.baseUrl });
       const record = isJsonRecord(normalized) ? normalized : {};
       const status = isJsonRecord(entry.status) ? entry.status : {};
@@ -77,24 +85,47 @@ export function comfyHistoryOf(address: string | undefined): Pick<ComfyProductio
 }
 
 /** Only a positive membership result proves the same prompt is still queued or running. */
-export async function comfyPromptInQueue(address: string | undefined, promptId: string): Promise<boolean> {
+async function comfyPromptInQueue(address: string | undefined, promptId: string): Promise<boolean> {
   const target = comfyOrigin(address);
   const response = await hardenedFetch(`${target.baseUrl}/queue`, {
     allowRedirect: false,
     maxBytes: 8 * 1024 * 1024,
     allowContentTypes: ["application/json", "text/json", "text/plain"],
   });
-  const queue = JSON.parse(response.bytes.toString("utf8")) as { queue_pending?: unknown; queue_running?: unknown };
-  return [queue.queue_pending, queue.queue_running].some((rows) =>
-    Array.isArray(rows) && rows.some((row: unknown) => Array.isArray(row) && row[1] === promptId));
+  const queue: unknown = JSON.parse(response.bytes.toString("utf8"));
+  if (!isJsonRecord(queue)) throw new Error("comfy_queue_invalid_response");
+  const rows = [queue.queue_pending, queue.queue_running];
+  if (!rows.every((group): group is unknown[][] => Array.isArray(group)
+    && group.every((row: unknown) => Array.isArray(row) && typeof row[1] === "string" && row[1].length > 0))) {
+    throw new Error("comfy_queue_invalid_response");
+  }
+  return rows.some((group) => group.some((row) => row[1] === promptId));
+}
+
+/** A queue miss between two clean history misses avoids treating a completion race as absence. */
+export async function observeComfyPrompt(address: string | undefined, id: string, history = comfyHistoryOf(address)): Promise<ComfyHistoryResult> {
+  try {
+    const first = await history.readHistory(id);
+    if (first.status === "succeeded" || first.status === "failed") return first;
+    if (await comfyPromptInQueue(address, id)) throw new ComfyHistoryUndeterminedError("comfy_previous_running");
+    if (first.notFound) {
+      const second = await history.readHistory(id);
+      if (second.notFound || second.status === "succeeded" || second.status === "failed") return second;
+    }
+  } catch (cause) {
+    if (cause instanceof ComfyHistoryUndeterminedError) throw cause;
+    throw new ComfyHistoryUndeterminedError("comfy_history_unavailable", { cause });
+  }
+  throw new ComfyHistoryUndeterminedError("comfy_history_incomplete");
 }
 
 export type ComfyHistoryObservation = {
-  code: string;
+  code: ComfyRecoveryReason;
   canRetry: boolean;
   recovered?: IntegrationSession["childRunRef"];
   recoveryRunId?: string;
   previousComfyBaseUrl?: string;
+  retryGroup?: readonly CertificationOperationRecord[];
 };
 
 export class ComfyHistoryRecovery {
@@ -103,26 +134,31 @@ export class ComfyHistoryRecovery {
     sessionId: string; sessionRevision: number; runId: string; revision: number; promptId: string; baseUrl?: string;
   }>({ maxEntries: 100 });
 
+  private readonly retryOffers = new BoundedCache<string, {
+    token: string; revision: number; configDigest: string; runId: string; promptId: string;
+    code: ComfyRecoveryReason;
+    operations: ReturnType<typeof submissionRevision>[];
+  }>({ maxEntries: 100 });
+
   constructor(private readonly deps: {
     findSession: (owner: IntegrationSession["ownerClientId"], runId: string) => IntegrationSession | undefined;
     isActive: (id: string) => boolean;
     getOperation: (runId: string) => CertificationOperationRecord | undefined;
+    getUnresolved: (root: string) => CertificationOperationRecord[];
     recover: (session: IntegrationSession, operation: CertificationOperationRecord) => Promise<boolean>;
     billing: (session: IntegrationSession) => Promise<"local" | "partner" | "unknown"> | undefined;
   }) {}
 
   async observePrior(session: IntegrationSession, operations: readonly CertificationOperationRecord[]) {
-    let outcome: ComfyHistoryObservation = {
-      code: "comfy_previous_finished", canRetry: false,
-    };
-    const priority = ["comfy_previous_finished", "comfy_previous_unknown", "comfy_previous_partner",
+    let outcome: ComfyHistoryObservation | undefined;
+    const priority: ComfyRecoveryReason[] = ["comfy_previous_finished", "comfy_previous_not_found_local", "comfy_previous_unknown", "comfy_previous_partner",
       "comfy_previous_running", "comfy_previous_import_failed", "comfy_previous_connection_changed", "comfy_certification_recovery_required"];
     for (const operation of [...operations].reverse()) {
       const observed = await this.observe(session, operation);
       if (observed.recovered) return observed;
-      if (priority.indexOf(observed.code) > priority.indexOf(outcome.code)) outcome = observed;
+      if (!outcome || priority.indexOf(observed.code) > priority.indexOf(outcome.code)) outcome = observed;
     }
-    return outcome;
+    return outcome?.canRetry ? { ...outcome, retryGroup: operations } : outcome ?? { code: "comfy_previous_finished", canRetry: false };
   }
 
   async observe(session: IntegrationSession, operation: CertificationOperationRecord): Promise<ComfyHistoryObservation> {
@@ -144,7 +180,9 @@ export class ComfyHistoryRecovery {
     this.active.add(operation.runId);
     try {
       if (await this.deps.recover(previous, operation)) {
-        return { code: "comfy_previous_finished", canRetry: false, previousComfyBaseUrl, recovered: sameWorkflow && previous.stage === "completed" ? previous.childRunRef : undefined };
+        const saved = this.deps.getOperation(operation.runId);
+        return { code: "comfy_previous_finished", canRetry: false, previousComfyBaseUrl,
+          recovered: sameWorkflow && saved?.settledResult?.ok === true ? saved.childRunRef : undefined };
       }
     } catch (error) {
       if (error instanceof ComfyHistoryUndeterminedError && error.message === "comfy_previous_running") {
@@ -154,20 +192,32 @@ export class ComfyHistoryRecovery {
       if (error instanceof ComfyRecoveryConnectionChangedError) {
         return { code: "comfy_previous_connection_changed", canRetry: false, previousComfyBaseUrl };
       }
+      if (error instanceof ComfyPromptNotFoundError) {
+        const billing = await this.deps.billing(session);
+        const code = billing === "local" ? "comfy_previous_not_found_local"
+          : billing === "partner" ? "comfy_previous_partner" : "comfy_previous_unknown";
+        return { code, canRetry: true, ...receipt };
+      }
       if (!(error instanceof ComfyHistoryUndeterminedError)) {
         return { code: "comfy_previous_import_failed", canRetry: false, ...receipt };
       }
     } finally {
       this.active.delete(operation.runId);
     }
-    const billing = await this.deps.billing(previous);
-    return { code: billing === "partner" ? "comfy_previous_partner" : "comfy_previous_unknown", canRetry: true, previousComfyBaseUrl };
+    return { code: "comfy_certification_recovery_required", canRetry: false, ...receipt };
   }
-  bind(session: IntegrationSession, observed: Pick<ComfyHistoryObservation, "code" | "recoveryRunId" | "previousComfyBaseUrl">) {
+  bind(session: IntegrationSession, observed: Omit<ComfyHistoryObservation, "canRetry">) {
     const { code, recoveryRunId, previousComfyBaseUrl } = observed;
     const operation = recoveryRunId && this.deps.getOperation(recoveryRunId);
     if (!operation || !operation.remoteTaskId) return { blockingReason: { code }, previousComfyBaseUrl };
     const comfyRecoveryToken = randomUUID();
+    if (observed.retryGroup) {
+      this.retryOffers.set(session.id, {
+        token: comfyRecoveryToken, revision: session.revision, configDigest: session.configDigest,
+        runId: operation.runId, promptId: operation.remoteTaskId, code, operations: observed.retryGroup.map(submissionRevision),
+      });
+      return { blockingReason: { code }, previousComfyBaseUrl, comfyRecoveryToken };
+    }
     this.offers.set(comfyRecoveryToken, { sessionId: session.id, sessionRevision: session.revision,
       runId: operation.runId, revision: operation.revision, promptId: operation.remoteTaskId, baseUrl: previousComfyBaseUrl });
     return { blockingReason: { code }, previousComfyBaseUrl, comfyRecoveryToken };
@@ -183,6 +233,25 @@ export class ComfyHistoryRecovery {
     if (!operation || operation.revision !== offer.revision || operation.remoteTaskId !== offer.promptId) {
       return { code: "comfy_recovery_receipt_changed", canRetry: false, previousComfyBaseUrl: offer.baseUrl };
     }
-    return this.observe(session, operation);
+    const group = this.deps.getUnresolved(operation.lineageRootVendorKey);
+    const observed = await this.observe(session, operation);
+    return observed.canRetry ? { ...observed, retryGroup: group } : observed;
+  }
+
+  takeRetry(session: IntegrationSession, token: string | undefined) {
+    const offer = this.retryOffers.get(session.id);
+    if (!offer || offer.token !== token || offer.revision !== session.revision || offer.configDigest !== session.configDigest) return undefined;
+    this.retryOffers.delete(session.id);
+    return offer;
+  }
+
+  retryStillMatches(offer: NonNullable<ReturnType<ComfyHistoryRecovery["takeRetry"]>>, observed: ComfyHistoryObservation): boolean {
+    return observed.canRetry && observed.code === offer.code && observed.recoveryRunId === offer.runId
+      && this.deps.getOperation(offer.runId)?.remoteTaskId === offer.promptId
+      && JSON.stringify(offer.operations) === JSON.stringify(observed.retryGroup?.map(submissionRevision));
+  }
+
+  clearRetry(sessionId: string): void {
+    this.retryOffers.delete(sessionId);
   }
 }
