@@ -60,7 +60,12 @@ function clearRetiredFailure(node: GenerationCanvasNode): ReturnType<typeof dism
 }
 
 /** Single source of truth for both the per-node picker and bulk model changes. */
-export function buildNodeModelChangePatch({
+export function buildNodeModelChangePatch(input: BuildNodeModelChangePatchInput): Pick<GenerationCanvasNode, 'status' | 'error'> & { meta: Record<string, unknown> } {
+  return resolveNodeModelChange(input).patch
+}
+
+/** 回执独立于写入补丁，只保留实际生效的调整，不能把解释塞进项目。 */
+export function resolveNodeModelChange({
   node,
   nodes,
   edges,
@@ -69,7 +74,7 @@ export function buildNodeModelChangePatch({
   vendor,
   modelAuto = false,
   starter,
-}: BuildNodeModelChangePatchInput): Pick<GenerationCanvasNode, 'status' | 'error'> & { meta: Record<string, unknown> } {
+}: BuildNodeModelChangePatchInput) {
   // 旧数据（按槽存的首 / 尾帧键）先按**换模型前**看得见的顺序落成规范的一份参考列表：之后列表就不再动了。
   const previousArchetype = archetypeForNode(node)
   const currentMeta = (previousArchetype
@@ -139,10 +144,9 @@ export function buildNodeModelChangePatch({
   }
 
   const carriedMeta = carryRetiredVoice(currentAddress, nextOption, nextMeta)
-  return {
-    meta: nextArchetype ? ensureArchetypeNodeMeta(carriedMeta, nextArchetype, 'selection') ?? carriedMeta : carriedMeta,
-    ...(nextOption ? clearRetiredFailure(node) : {}),
-  }
+  const meta = nextArchetype ? ensureArchetypeNodeMeta(carriedMeta, nextArchetype, 'selection') ?? carriedMeta : carriedMeta
+  const changes = resolved.changes.filter(change => Object.is(meta[change.key], change.to))
+  return { patch: { meta, ...(nextOption ? clearRetiredFailure(node) : {}) }, changes }
 }
 
 /** 人手切方式（视频底栏方式菜单 / 声音方式栏）：写偏好，并让视频未手选比例问唯一出处 videoAspectSeed。 */

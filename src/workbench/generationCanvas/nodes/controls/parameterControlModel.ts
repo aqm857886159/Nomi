@@ -291,8 +291,8 @@ export function controlValueToString(value: unknown): string {
 }
 
 export function dropdownFallbackChange(control: ModelParameterControl, meta: Record<string, unknown>) {
-  if (control.type !== 'select' || control.defaultValue === undefined || !(control.key in meta)) return undefined
-  const { changes } = resolveModelParams({ controls: [control], intent: {}, previousParams: meta, policy: { author: '人手', invalid: '只修下拉不管数值' } })
+  if ((control.type !== 'select' && control.type !== 'number') || !(control.key in meta)) return undefined
+  const { changes } = resolveModelParams({ controls: [control], intent: {}, previousParams: meta, policy: { author: '人手', invalid: '按范围就近调整' } })
   return changes.find((change) => change.to !== undefined)
 }
 

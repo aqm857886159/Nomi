@@ -53,7 +53,7 @@ export function openProject(raw, target, canvas) {
 }
 
 export function adjustmentEvidence(output) {
-  // Current native model-switch receipts contain from/to but no reason; do not manufacture one from the test oracle.
+  // Use only native receipts. Never manufacture reasons or values from the test oracle.
   const native = output.receipt?.changeset?.changedDefaults ?? output.receipt?.changes ?? []
   return native.map(change => ({ key: change.key, from: change.from, to: change.to, reason: change.reason }))
 }

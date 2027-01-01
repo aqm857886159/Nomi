@@ -9,8 +9,9 @@ import { classifyAssetValue } from '../../catalog/assetValueScheme';
 import { SLOT_ACCEPTS } from '../modelArchetypes/anchorPolicy';
 import { modeForInputs, slotCountsForMode, type ModeInput } from '../modelArchetypes/modeForInputs';
 import type { ModelArchetype } from '../modelArchetypes/types';
-import { isParamValueAllowed } from './paramConstraints';
+import { hasNumericBounds, isParamValueAllowed, nearestParameterValue } from './paramConstraints';
 import { admitParamValue, isFiniteNumber } from './paramValue';
+import { resolveModelParams } from './resolveModelParams';
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetypeVariant, ModelParameterControl } from './types';
 
 /** Whether a model variant permits using the given mode id (omitted `allowedModeIds` means all modes). */
@@ -82,11 +83,14 @@ function ruleActive(rule: OptionConstraint, effective: Values, counts: Reference
 export type ParameterOptionFilter = (key: string, value: unknown) => boolean;
 
 export function constrainParameterControls(
-  controls: ModelParameterControl[], values: Values, counts?: ReferenceCounts, allowed?: ParameterOptionFilter,
+  controls: readonly ModelParameterControl[], values: Values, counts?: ReferenceCounts, allowed?: ParameterOptionFilter,
+  purpose: 'edit' | 'request' = 'edit',
 ): ModelParameterControl[] {
   const effective = Object.fromEntries(controls.map(control => [control.key, values[control.key] ?? control.defaultValue]));
   return controls.map(control => {
-    const active = control.optionConstraints?.filter(rule => ruleActive(rule, effective, counts));
+    // 发送已有的「保留原声」却没视频，交给缺槽检查明确拒绝，不能改成自动。数值限制始终按实发参考算。
+    const slots = purpose === 'request' && !hasNumericBounds(control) ? undefined : counts;
+    const active = control.optionConstraints?.filter(rule => ruleActive(rule, effective, slots));
     const budget = control.sharedSlotBudget;
     const remaining = budget && counts ? budget.max - (counts[budget.slot] ?? 0) : Infinity;
     if (!allowed && !active?.length && remaining === Infinity) return control;
@@ -95,21 +99,49 @@ export function constrainParameterControls(
       (remaining === Infinity || (isFiniteNumber(option.value) && option.value <= remaining)) &&
       (!active || active.every(rule => rule.values.some(value => sameValue(value, option.value)))));
     if (options.length === control.options.length && !active?.length && remaining === Infinity) return control;
-    const defaultValue = options.find(option => sameValue(option.value, control.defaultValue))?.value ?? options[0]?.value;
+    const defaultValue = options.find(option => sameValue(option.value, control.defaultValue))?.value
+      ?? nearestParameterValue({ ...control, options }, control.defaultValue) ?? options[0]?.value;
     return { ...control, options, defaultValue };
   });
 }
 
+/** 编辑、报价和提交复查都以这次真正可选的档位计算。 */
+export function resolveParameterBounds(
+  controls: readonly ModelParameterControl[], values: Values, counts?: ReferenceCounts,
+  scope: 'all' | 'numeric' | 'dependent' | 'request' = 'all', allowed?: ParameterOptionFilter,
+) {
+  // 上游档位也可能被调整。每轮用新条件重算，但取最近档时始终和原值比较，防止经过窄档后再也回不去。
+  const relevant = (control: ModelParameterControl) => scope === 'numeric' ? hasNumericBounds(control)
+    : scope !== 'dependent' || control.optionConstraints?.length || control.sharedSlotBudget;
+  const triggers = new Set(controls.flatMap(control => control.optionConstraints?.flatMap(
+    ({ when }) => 'key' in when ? [when.key] : [],
+  ) ?? []));
+  const resolve = (current: Values) => {
+    const choices = constrainParameterControls(controls, current, counts, allowed, scope === 'request' ? 'request' : 'edit');
+    const unavailable = choices.find((control, index) => relevant(controls[index]!) && !control.retainUnavailableValue
+      && controls[index]!.options.length && !control.options.length)?.key;
+    const resolved = resolveModelParams({
+      controls: choices.filter((_, index) => relevant(controls[index]!)),
+      intent: {}, previousParams: values, policy: { author: '人手', invalid: '按范围就近调整' },
+    });
+    return { ...resolved, unavailable };
+  };
+  let result = resolve(values);
+  if (!triggers.size) return result;
+  let current = values;
+  // 无环时最多传播到最后一项。声明形成矛盾环时保留原数，不生成不确定的报价。
+  for (let depth = 0; ; depth++) {
+    const changed = [...triggers].find(key => !Object.is(result.params[key], current[key]));
+    if (!changed) return result;
+    if (depth === triggers.size) return { params: values, changes: [], unavailable: changed };
+    current = result.params;
+    result = resolve(current);
+  }
+}
+
 /** Only conditional selections are corrected; ordinary parameter semantics remain with their owner. */
 export function normalizeConditionalParameters(controls: ModelParameterControl[], values: Values, counts?: ReferenceCounts): Values {
-  let next = values;
-  for (const control of constrainParameterControls(controls, values, counts)) {
-    if (control.retainUnavailableValue || (!control.optionConstraints?.length && !control.sharedSlotBudget)) continue;
-    const value = values[control.key] ?? control.defaultValue;
-    if (control.options.some(option => sameValue(option.value, value))) continue;
-    next = { ...next, [control.key]: control.defaultValue };
-  }
-  return next;
+  return resolveParameterBounds(controls, values, counts, 'dependent').params;
 }
 
 export function remainingReferenceCapacity(mode: Pick<ArchetypeMode, 'slots' | 'maxTotalReferences'>, counts: ReferenceCounts): number {
@@ -285,11 +317,11 @@ function validateModeControls(
 ): ModeConstraintViolation | null {
   const checkControls = Boolean(mode.validateParameters || mode.attachmentLimits || taskSourceFor(mode));
   for (const control of constrainParameterControls(mode.params, values, counts)) {
-    if (checkControls && values[control.key] != null) {
+    if ((checkControls || (!control.retainUnavailableValue && hasNumericBounds(control))) && values[control.key] != null) {
       const choice = admitParamValue(control, values[control.key]);
       if (!(typeof choice === 'string' || typeof choice === 'number' || typeof choice === 'boolean') ||
           !isParamValueAllowed(control, choice) || (control.type === 'text' && typeof choice !== 'string') ||
-          (control.step === 1 && !Number.isInteger(choice))) return { kind: 'parameter', key: control.key };
+          (checkControls && control.step === 1 && !Number.isInteger(choice))) return { kind: 'parameter', key: control.key };
     }
     const outputCount = control.key === 'n' && control.type === 'select';
     if (!control.optionConstraints?.length && !control.sharedSlotBudget && !outputCount) continue;

@@ -3220,6 +3220,10 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/controls/useParameterAdjustment.tsx",
+      "reason": "生成参数变动提示。对照原项目和当前实际可选档，在创作者采用前保留原值并暂停生成"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/copyFailureDetails.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
