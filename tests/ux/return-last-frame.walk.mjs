@@ -148,6 +148,15 @@ try {
   shot('LF04a-selected-39')
   assert.equal(read(visible(title)), false, '39% folds the video title')
   assert.equal(read(visible(missingStatus(next.id))), true, '39% still shows the missing notice on the selected video')
+  const notice = rectOf(missingStatus(next.id))
+  const videoBounds = rectOf(nodeSel(next.id))
+  const toolbar = rectOf(`${nodeSel(next.id)} [data-node-floating-toolbar]`)
+  assert.ok(notice && videoBounds && toolbar, '39% notice, video and selected toolbar all exist')
+  // The presence check alone passed even when the selection outline covered the bottom of the glyphs.
+  const clearance = videoBounds.top - notice.bottom
+  assert.ok(clearance >= 4, `39% notice clears the selected edge, gap ${clearance}px`)
+  assert.ok(notice.top >= toolbar.bottom - 0.5, `39% notice stays below its toolbar, gap ${notice.top - toolbar.bottom}px`)
+  console.log(`✓ 39% notice: ${clearance.toFixed(2)}px above video, ${(notice.top - toolbar.bottom).toFixed(2)}px below toolbar`)
   const blank = await findCanvasBlankPoint(probePage)
   assert.ok(blank, 'find an empty point to deselect the video')
   ui('click', `xy:${blank.x},${blank.y}`)
