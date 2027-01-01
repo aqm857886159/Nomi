@@ -170,7 +170,7 @@ export default function NomiStudioApp(): JSX.Element {
   const hydrationSequenceRef = React.useRef(0)
   const openingProjectIdRef = React.useRef<string | null>(null)
   // 打开被拦下后的「再走一遍」要叫回 openProject，它排在 hydrateProject 后面。
-  const openProjectRef = React.useRef<(projectId: string, workspaceMode?: WorkspaceMode) => void>()
+  const openProjectRef = React.useRef<((projectId: string, workspaceMode?: WorkspaceMode) => void) | null>(null)
   const activeProjectIdRef = React.useRef<string | null>(null)
   const initialHydrationAttemptedRef = React.useRef(false)
   const projectPersistenceModuleRef = React.useRef<ProjectPersistenceModule | null>(null)
