@@ -2,6 +2,8 @@ import React, { type JSX } from 'react'
 import { cn } from '../../../utils/cn'
 import { useViewportStore } from '@xyflow/react'
 import { selectFlowZoom } from '../reactFlow/canvasViewportScale'
+import type { GenerationNodeResult } from '../model/generationCanvasTypes'
+import { NodeLastFrameStatus } from './NodeLastFrameStatus'
 import { NodeOutsideRowsHidden, useNodeOutsideRowsHidden } from './nodeOutsideRows'
 
 /** 画布宿主只在缩放跨过 40% 时通知节点的标签行和样片行。 */
@@ -11,7 +13,11 @@ export function NodeOutsideRowsViewport({ children }: { children: React.ReactNod
 }
 
 /** Persistent metadata has one bounded home outside the media, below the action toolbar. */
-export function NodeLabelRow({ children, reserveTimelineHandle = false }: { children: React.ReactNode; reserveTimelineHandle?: boolean }): JSX.Element {
+export function NodeLabelRow({ children, reserveTimelineHandle = false, result }: {
+  children: React.ReactNode
+  reserveTimelineHandle?: boolean
+  result?: GenerationNodeResult
+}): JSX.Element {
   const hidden = useNodeOutsideRowsHidden()
   return <header
     data-node-label-row="true"
@@ -25,5 +31,8 @@ export function NodeLabelRow({ children, reserveTimelineHandle = false }: { chil
       reserveTimelineHandle ? 'right-11' : 'right-0',
     )}
     style={{ visibility: hidden ? 'hidden' : undefined }}
-  >{children}</header>
+  >
+    {children}
+    <NodeLastFrameStatus result={result} placement={hidden ? 'compact' : 'title'} />
+  </header>
 }
