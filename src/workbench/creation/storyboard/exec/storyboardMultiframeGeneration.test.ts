@@ -30,7 +30,7 @@ import { lazyModelEntryIndex, shotFrameArgs, shotFrameDraft, shotRowArgs, shotRo
 import { generateAnchorCard, generateShotFrame, regenerateAnchorCard, regenerateShotRow, runStoryboardBatch } from './storyboardRowActions'
 
 const calls = vi.hoisted(() => ({
-  execute: vi.fn<GenerationNodeExecutor>(), confirm: vi.fn(), consent: vi.fn(), imageDefault: 'gpt-image-2',
+  execute: vi.fn<GenerationNodeExecutor>(), confirm: vi.fn(), consent: vi.fn(), imageDefault: 'gpt-image-2', vendorOrder: [] as string[],
 }))
 
 const fixtureModels: ModelCatalogModelDto[] = [
@@ -103,7 +103,7 @@ vi.mock('../../../api/modelCatalogApi', async (importOriginal) => ({
   ],
   getWorkbenchModelCatalogHealth: async () => health,
 }))
-vi.mock('../../../api/vendorPreferenceApi', () => ({ getVendorPreference: async () => ({ orderedVendorKeys: [] }) }))
+vi.mock('../../../api/vendorPreferenceApi', () => ({ getVendorPreference: async () => ({ orderedVendorKeys: calls.vendorOrder }) }))
 vi.mock('../../../api/taskApi', () => ({
   canvasResendDecide: (input: Parameters<typeof import('../../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) =>
     import('../../../api/canvasResendDecideTestUtils').then((fake) => fake.canvasResendDecideLikeMain(input)),
@@ -625,14 +625,22 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     await quiet()
     expect(calls.execute.mock.calls[1]![0].meta).toMatchObject({ modelKey: 'gpt-image-2.6-sunburst', modelVendor: 'apimart' })
     expect(calls.confirm.mock.calls[1]![0].price[0].request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2.6-sunburst' } } })
-    // Historical success without a recorded connection cannot inherit another vendor's recommendation.
+    // 旧成片只记了型号、没记哪一家：打开不动画布；要花钱时按用户排的顺序定下哪一家，报价、点头、真发是同一家，不换成推荐的型号。
+    calls.vendorOrder = ['openai']
     canvas().restoreSnapshot({ nodes: [{ ...node, meta: { storyboardDesignId: 'design', shotId: 'shot-1' },
       result: { ...old, provenance: undefined }, history: [], runs: [] }], edges: [], groups: [] })
     const unknown = canvas().nodes[0]
-    expect(shotModelChoice(shot, unknown)).toMatchObject({ modelKey: 'gpt-image-2', requiresModelSelection: true })
-    expect(shotModelOption(options, shot, unknown, recommended)).toBeNull()
-    await expect(shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())).rejects.toThrow()
-    expect(calls.execute).toHaveBeenCalledTimes(2)
+    const opened = structuredClone(canvas().nodes)
+    const [unknownDraft] = await shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())
+    expect(unknownDraft.price.request).toMatchObject({ vendorKey: 'openai', request: { extras: { modelKey: 'gpt-image-2' } } })
+    expect(shotModelChoice(shot, unknown)).toMatchObject({ modelKey: 'gpt-image-2', modelVendor: 'openai' })
+    expect(shotModelOption(options, shot, unknown, recommended)).toMatchObject({ modelKey: 'gpt-image-2', vendor: 'openai' })
+    expect(canvas().nodes).toEqual(opened)
+    await regenerateShotRow(ctx, shot, unknown, null)
+    await quiet()
+    expect(calls.confirm.mock.calls[2]![0].price[0].request).toMatchObject({ vendorKey: 'openai', request: { extras: { modelKey: 'gpt-image-2' } } })
+    expect(calls.execute.mock.calls[2]![0].meta).toMatchObject({ modelKey: 'gpt-image-2', modelVendor: 'openai' })
+    expect(calls.execute).toHaveBeenCalledTimes(3)
 
     // A known failed address is used for a new quote and a fresh confirmation. No result existed.
     const failed = { ...node, status: 'error' as const, result: undefined, history: [],
@@ -644,15 +652,18 @@ describe('分镜多画面接上生成：出站、报价、批次与老项目一�
     expect(failedDraft.price.request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2.5-flare' } } })
     await regenerateShotRow(ctx, shot, canvas().nodes[0], null)
     await quiet()
-    expect(calls.execute.mock.calls[2]![0].meta).toMatchObject({ modelKey: 'gpt-image-2.5-flare', modelVendor: 'apimart' })
-    expect(calls.confirm.mock.calls[2]![0].price[0].request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2.5-flare' } } })
+    expect(calls.execute.mock.calls[3]![0].meta).toMatchObject({ modelKey: 'gpt-image-2.5-flare', modelVendor: 'apimart' })
+    expect(calls.confirm.mock.calls[3]![0].price[0].request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2.5-flare' } } })
     expect(canvas().nodes[0].runs?.[0].id).not.toBe('old-failed')
-    // A partial attempt does not borrow an address from the automatic picker, and a bare hand selection cannot either.
+    // 失败那次只记了型号：沿用那个型号、只有一家接着就是那家，不借自动挑的那张卡的型号。型号没接着就不猜。
     const partial = { ...failed, meta: { ...failed.meta, modelKey: 'gpt-image-2.6-sunburst', modelVendor: 'apimart', modelAuto: true },
       runs: [{ ...failed.runs[0], attempt: { modelKey: 'gpt-image-2.5-flare', vendorKey: '' } }] }
     canvas().restoreSnapshot({ nodes: [partial], edges: [], groups: [] })
+    const [partialDraft] = await shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())
+    expect(partialDraft.price.request).toMatchObject({ vendorKey: 'apimart', request: { extras: { modelKey: 'gpt-image-2.5-flare' } } })
+    canvas().restoreSnapshot({ nodes: [{ ...partial, runs: [{ ...failed.runs[0], attempt: { modelKey: 'gone-model', vendorKey: '' } }] }], edges: [], groups: [] })
     await expect(shotRowDrafts(ctx, shot, await shotRowArgs(ctx, shot, null), lazyModelEntryIndex())).rejects.toThrow()
-    expect(calls.execute).toHaveBeenCalledTimes(3)
+    expect(calls.execute).toHaveBeenCalledTimes(4)
   })
 
   it('从没出过图、没选过模型、仅旧版落过画布的主镜按新的推荐报价', async () => {

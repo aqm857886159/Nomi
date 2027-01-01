@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { captureCanvasReadResult } from './canvasReadResultSeal'
 
-const deps = vi.hoisted(() => ({ send: vi.fn(), models: vi.fn() }))
+const deps = vi.hoisted(() => ({ send: vi.fn(), models: vi.fn(), order: [] as string[] }))
+vi.mock('../../api/vendorPreferenceApi', () => ({ getVendorPreference: async () => ({ orderedVendorKeys: deps.order }) }))
 vi.mock('../../ai/agentLoopMode', () => ({ runSingleShotAgent: deps.send }))
 vi.mock('./availableModels', async importOriginal => ({ ...await importOriginal<typeof import('./availableModels')>(), listAvailableModelsForAgent: deps.models }))
 vi.mock('../../../../electron/shared/agentCapabilities/availableModels', async importOriginal => ({ ...await importOriginal<typeof import('../../../../electron/shared/agentCapabilities/availableModels')>(), formatAvailableModelsForPrompt: () => 'available-models' }))
@@ -15,6 +16,7 @@ const base = () => ({ storyText: 'story', projectId: 'A', target: 'production' a
 })
 beforeEach(() => {
   vi.clearAllMocks()
+  deps.order = []
   deps.models.mockResolvedValue([])
   deps.send.mockResolvedValue({ status: 'finished', text: JSON.stringify(plan) })
 })
@@ -63,6 +65,20 @@ describe('storyboard planning is a pure isolated proposal', () => {
     expect(autoReferencedMode(result.plan!.shots[0])?.id).toBe('ref')
     expect(result.plan?.shots[0].referenceBindings?.image_ref?.[0]).toMatchObject({ anchorId: 'hero', url: 'https://example.com/hero.png' })
     expect(JSON.parse(result.text).shots[0].modeId).toBe('t2v')
+  })
+
+  it('只点了型号的新镜：写进方案时就定下哪一家、哪一档，跟用户排的顺序', async () => {
+    const options = ['apimart', 'kie'].map(vendor => ({ value: 'MiniMax-H3', vendor, label: 'H3', kind: 'video' as const }))
+    deps.models.mockResolvedValue(buildAgentModelEntries([...options, { value: 'bytedance/seedance-2', vendor: 'kie', label: 'Seedance 2', kind: 'video' }]))
+    const shots = ['MiniMax-H3', 'bytedance/seedance-2', undefined].map((modelKey, i) => ({ index: i + 1, shotKind: 'video', durationSec: 6, prompt: 'walk', anchorIds: [], modelKey }))
+    deps.send.mockResolvedValue({ status: 'finished', text: JSON.stringify({ title: 'named', anchors: [], shots }) })
+    const write = async () => (await runStoryboardPlanner(base())).plan!.shots
+    expect((await write())[0]).toMatchObject({ modelKey: 'MiniMax-H3', modelVendor: 'apimart' })
+    deps.order = ['kie']
+    const [h3, seedance, unnamed] = await write()
+    expect(h3).toMatchObject({ modelKey: 'MiniMax-H3', modelVendor: 'kie' })
+    expect(seedance).toMatchObject({ modelVendor: 'kie', variantId: expect.any(String) })
+    expect(unnamed).not.toHaveProperty('modelKey', expect.anything())
   })
 
   it('new plans only know picture cards; the style goes into every shot', async () => {

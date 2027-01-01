@@ -176,6 +176,9 @@ export const zhStoryboardEditor = {
   composerBar: {
     doneTag: '已生成',
     frozenTag: '已定稿 · 不进批量',
+    notConnected: '这一镜用的是 {{model}}，现在没接',
+    notConnectedVendor: '这一镜用的是 {{model}}（{{vendor}}），现在没接',
+    switchProvider: '换一家',
   },
   variants: {
     open_one: '看这一镜的 {{count}} 个历史版本',
@@ -574,6 +577,9 @@ export const enStoryboardEditor = {
   composerBar: {
     doneTag: 'Generated',
     frozenTag: 'Finalized · out of batches',
+    notConnected: 'This shot uses {{model}}, which isn\'t connected right now',
+    notConnectedVendor: 'This shot uses {{model}} ({{vendor}}), which isn\'t connected right now',
+    switchProvider: 'Switch',
   },
   variants: {
     open_one: 'See 1 take of this shot',

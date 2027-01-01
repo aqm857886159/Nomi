@@ -19,6 +19,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
+import { app } from "electron";
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { ensureExecutable } from "../export/ensureExecutable";
 import { probeMediaMetadata, type MediaProbeMetadata } from "../export/mediaProbe";
@@ -274,7 +275,16 @@ export async function detectShotCuts(
       : 0;
 
     // ① 检测：单趟小图管道 + 自适应切点算法（快摇/闪光不误切，淡入淡出/叠化/划像不漏切）
-    const detected = await detectShotCutsFromFile(filePath, meta, ffmpegPath, signal);
+    // 同一条片子数过一次就记在项目缓存里：继续拆之前要先数还剩几镜，不该每次都等一遍。算法跟着版本走，所以换了版本重数一次。
+    const list = await projectCacheFile({
+      projectId,
+      bucket: "shot-cut-list",
+      sourceUrl: videoUrl,
+      recipe: [app.getVersion()],
+      produce: async () => Buffer.from(JSON.stringify(await detectShotCutsFromFile(filePath, meta, ffmpegPath, signal))),
+    });
+    const detected = JSON.parse(await fs.promises.readFile(list!.absolutePath, "utf8")) as RawShotCut[];
+    signal?.throwIfAborted();
     const { kept, appliedThreshold, capped } = capShotCutsByScore(detected, MAX_CUTS, SHOT_CUT_DEFAULT_THRESHOLD);
     const cuts: ShotCut[] = kept.map((cut) => ({ seconds: cut.seconds, score: cut.score }));
     // 行数在这里算一次，既喂给 tile 也随结果下发——渲染层不许再推一遍（B 那条阻断）。

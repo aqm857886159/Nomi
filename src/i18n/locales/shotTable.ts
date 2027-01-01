@@ -1,10 +1,14 @@
+/** 「继续拆」这颗钮的词：按钮和停下时那两句提示都取这里。 */
+const zhResume = '继续拆'
+const enResume = 'Resume'
+
 export const zhShotTable = {
   factsEmpty: '点击重新拆解，读取这段参考片',
   sourceVideoMissing: '来源视频已删除，无法重新拆解',
   // 中断 / 取消不是失败，也不是「还没拆过」：两句话各自说清发生了什么、下一步点哪儿。
   stoppedPartway: '拆到一半停了',
-  interrupted: '这次拆解被中断了（应用关闭或切换了项目）。已读到的镜不会重读，点「继续拆」接着来；断的那一刻正在读的几镜会再读一次，可能再扣一次。',
-  cancelled: '你取消了这次拆解。已读到的镜不会重读，点「继续拆」接着来。',
+  interrupted: `这次拆解被中断了（应用关闭或切换了项目）。已读到的镜不会重读，点「${zhResume}」接着来；断的那一刻正在读的几镜会再读一次，可能再扣一次。`,
+  cancelled: `你取消了这次拆解。已读到的镜不会重读，点「${zhResume}」接着来。`,
   cancel: '取消拆解',
   addColumn: '添加列', editCell: '编辑单元格', renameColumn: '重命名列', removeColumn: '删除列', running: '正在读取镜头', retry: '重新拆解', retryWithCloud: '改用云端', facts: { shotSize: '景别', motion: '运镜', visual: '画面', dialogue: '对白', onScreenText: '字幕', mood: '情绪' },
   title: '拆解表', count_one: '{{count}} 镜', count_other: '{{count}} 镜', duration: '{{duration}}s', timeRange: '{{start}}–{{end}}s',
@@ -26,8 +30,8 @@ export const zhShotTable = {
     vision: '读图', transcribe: '转写', transcribeAuto: '自动选择',
     transcribeHint: '对白用哪个模型转写；一共超过 {{calls}} 次调用的长片开拆前会先报价确认。',
     modelUnavailable: '用不了', modelUnavailableHint: '选的这个模型现在用不了（停用、删了或供应商断开）：先换一个再拆，不会悄悄替你换', noVisionModel: '没有能读图的模型', staleBlocked: '选的模型用不了，先换一个再拆', deconstruct: '拆解', idleHint: '选好下方的读图 / 转写模型后点「拆解」',
-    resume_one: '继续拆 {{count}} 镜', resume_other: '继续拆 {{count}} 镜', resumeOnly: '继续拆解',
-    quoting: '正在询价…', retryQuote: '重新询价',
+    resume_one: `${zhResume} {{count}} 镜`, resume_other: `${zhResume} {{count}} 镜`, resumeOnly: zhResume,
+    quoting: '正在数还剩几镜…', retryQuote: '重新询价',
     resumeRisk_one: '其中 {{count}} 镜上次没等到回话，可能已经扣过',
     resumeRisk_other: '其中 {{count}} 镜上次没等到回话，可能已经扣过',
     resumeSpeechRisk: '上次转写没等到回话，可能已经扣过',
@@ -74,8 +78,8 @@ export const enShotTable = {
   factsEmpty: 'Deconstruct again to read this reference video',
   sourceVideoMissing: 'Source video was deleted; cannot deconstruct again',
   stoppedPartway: 'Stopped partway',
-  interrupted: 'Interrupted (the app closed or the project changed). Resume to continue: shots already read are kept, but the few being read when it stopped are read once more and may be charged again.',
-  cancelled: 'You cancelled this deconstruction. Resume to continue: shots already read are kept.',
+  interrupted: `Interrupted (the app closed or the project changed). Click ${enResume} to continue. Shots already read are kept, but the few being read when it stopped are read once more and may be charged again.`,
+  cancelled: `You cancelled this deconstruction. Click ${enResume} to continue. Shots already read are kept.`,
   cancel: 'Cancel deconstruction',
   addColumn: 'Add column', editCell: 'Edit cell', renameColumn: 'Rename column', removeColumn: 'Delete column', running: 'Reading shots', retry: 'Deconstruct again', retryWithCloud: 'Use cloud', facts: { shotSize: 'Shot size', motion: 'Motion', visual: 'Visual', dialogue: 'Dialogue', onScreenText: 'On-screen text', mood: 'Mood' },
   title: 'Shot table', count_one: '1 shot', count_other: '{{count}} shots', duration: '{{duration}}s', timeRange: '{{start}}–{{end}}s',
@@ -97,8 +101,8 @@ export const enShotTable = {
     vision: 'Vision', transcribe: 'Transcribe', transcribeAuto: 'Automatic',
     transcribeHint: 'Which model transcribes the dialogue. Runs over {{calls}} calls ask you to confirm the quote first.',
     modelUnavailable: 'Unavailable', modelUnavailableHint: 'This model is unavailable now (disabled, removed or its provider disconnected). Pick another before deconstructing; Nomi will not switch it for you', noVisionModel: 'No vision model', staleBlocked: 'A chosen model is unavailable. Pick another before deconstructing', deconstruct: 'Deconstruct', idleHint: 'Pick the vision and transcription models below, then Deconstruct',
-    resume_one: 'Resume {{count}} shot', resume_other: 'Resume {{count}} shots', resumeOnly: 'Resume',
-    quoting: 'Updating estimate…', retryQuote: 'Retry estimate',
+    resume_one: `${enResume} {{count}} shot`, resume_other: `${enResume} {{count}} shots`, resumeOnly: enResume,
+    quoting: 'Counting the shots left…', retryQuote: 'Retry estimate',
     resumeRisk_one: 'No reply came back for {{count}} shot. You may have already been charged for it.',
     resumeRisk_other: 'No reply came back for {{count}} shots. You may have already been charged for them.',
     resumeSpeechRisk: 'The last transcription got no reply. You may have already been charged for it.',

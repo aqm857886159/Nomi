@@ -14,6 +14,7 @@ import { ComposerStatusTag } from '../../../generationCanvas/nodes/ComposerSendB
 import StoryboardComposerParams from './StoryboardComposerParams'
 import { shotPriceKey, useStoryboardRowCost } from '../exec/storyboardRowPrices'
 import type { EffectiveStoryboardModel } from './shotRowModel'
+import { ModelNotConnectedLine, openModelMenuIn } from './ModelNotConnectedLine'
 import { storyboardModeEdit, storyboardModelPick, storyboardParameterEdit } from './storyboardComposerModel'
 
 /**
@@ -58,6 +59,10 @@ type Props = {
   /** 必填槽缺失等前置阻断：生成钮置灰并带说明，不放任退化出站。 */
   generateDisabled?: boolean
   generateDisabledReason?: string | undefined
+  /** 模型现在用不了才灰着的：点灰钮就指到模型框。 */
+  disabledByModel?: boolean
+  /** 记着的那一家没接：在底栏上面直说，旁边给「换一家」。 */
+  notConnected?: string | undefined
   /** 已生成/已锁定/可找回时替代主按钮的那枚状态标签（文案 + 收成图标时用哪个图标）。 */
   statusTag?: { icon: Icon; label: string } | null
   /** 5 → 2 等两帧端点降级态的「更换首尾」入口与选两张确认条（取消在左、确认在右）。 */
@@ -74,10 +79,11 @@ type Props = {
 const modelKindOf = (shot: PlanShot): 'image' | 'video' => (shotTypeOf(shot) === 'image' ? 'image' : 'video')
 
 export default function ShotComposerBar({
-  shot, variantId, effectiveModeId, effectiveOption, effectiveChoice, followsDefault, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, queuedNodeId, generateDisabled = false, generateDisabledReason, statusTag, changePair,
+  shot, variantId, effectiveModeId, effectiveOption, effectiveChoice, followsDefault, modelOptions, aspect, onChangeAspect, onUpdate, onGenerate, generating = false, queued = false, queuedNodeId, generateDisabled = false, generateDisabledReason, disabledByModel = false, notConnected, statusTag, changePair,
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const labelCost = useStoryboardRowCost(shotPriceKey(shot))
+  const barRef = React.useRef<HTMLDivElement | null>(null)
   const isImageShot = modelKindOf(shot) === 'image'
   const duration = effectiveShotDurationSec(shot)
   const orderedVendorKeys = useVendorPreferenceOrder()
@@ -146,7 +152,10 @@ export default function ShotComposerBar({
 
   return (
     // 分隔线和内边距是分镜这只框自己的（今天主线就这样）；底栏本身和画布同一份。
-    <div className="mt-auto flex flex-col gap-1 border-t border-nomi-line-soft px-2 py-1.5">
+    <div ref={barRef} className="mt-auto flex flex-col gap-1 border-t border-nomi-line-soft px-2 py-1.5">
+      {notConnected ? (
+        <ModelNotConnectedLine text={notConnected} onSwitch={modelOptions?.length ? () => openModelMenuIn(barRef.current, '[data-bar-segment="model-params"]') : undefined} />
+      ) : null}
       {changePair ? (
         <div className="flex items-center">
           <WorkbenchButton
@@ -202,6 +211,7 @@ export default function ShotComposerBar({
             ...(queued ? { busyLabel: t('generationCommon.observability.progress.queued') } : {}),
             disabled: generateDisabled,
             ...(generateDisabled && generateDisabledReason ? { title: generateDisabledReason } : {}),
+            ...(disabledByModel ? { disabledTarget: 'model' as const } : {}),
             labelCost,
             onClick: onGenerate,
             ...(queuedNodeId ? { queue: { nodeId: queuedNodeId, shot: true } } : {}),

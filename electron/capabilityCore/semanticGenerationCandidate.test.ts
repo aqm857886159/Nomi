@@ -173,6 +173,9 @@ describe("semantic generation candidate", () => {
     expect(explicit.providerId).toBe("b");
     expect(declaredDefaultDeviations([{ params, candidate: explicit }], defaultFor)).toEqual([]);
     expect(recommendation).not.toHaveBeenCalled();
+    // 用户排过顺序：只给型号也定得下哪一家，报价之前就写进这一条。
+    const ordered = Object.assign(() => ({ ...choice, starter }), { recommendationForTaskKind: recommendation, orderedVendorKeys: () => ["b", "a"] });
+    expect(semanticCandidateFromParams({ operationId: "op-ordered", params, candidateFrom: parse, registry: twins, defaultModelForTaskKind: ordered })).toMatchObject({ providerId: "b", modelId: "video-model" });
     expect(semanticCandidateFromParams({ operationId: "op-saved", params, candidateFrom: parse, registry: twins, defaultModelForTaskKind: () => choice }).providerId).toBe("a");
   });
 

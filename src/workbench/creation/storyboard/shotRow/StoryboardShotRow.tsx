@@ -31,6 +31,7 @@ import { missingSlotText } from '../shotPresentation'
 import { isPortraitBox, visualColumnWidth, type FrameMediaBox } from './shotFrameGeometry'
 import { videoVisualExec, type ShotRowExec } from '../exec/storyboardRowStatus'
 import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
+import { useStoryboardModelAvailability } from './useStoryboardModelAvailability'
 import type { Editor } from '@tiptap/react'
 import StoryboardRowShell from './StoryboardRowShell'
 import { useStoryboardRowDensity } from './storyboardRowDensity'
@@ -268,10 +269,11 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
         ? { icon: IconRefresh, label: t('storyboardEditor.frame.recoverable') }
         : null
   const missingRequired = visualExec?.status === 'missing-required'
+  const model = useStoryboardModelAvailability(choice, modelOptions ?? NO_MODEL_OPTIONS, orderedVendorKeys)
   const generating = props.actionBusy || exec?.status === 'generating'
   // 「这一行现在能不能开生成」只在这里算：按钮和快捷键都读它，按钮没有 / 灰着时快捷键也开不出来。
   const offeredGenerate = statusTag ? undefined : onGenerate
-  const keyboardGenerate = missingRequired || generating ? undefined : offeredGenerate
+  const keyboardGenerate = missingRequired || model.blocked || generating ? undefined : offeredGenerate
   const grip = (
     <div className="flex flex-col items-center gap-1">
       {/* 拖动把手。它和下面那颗「⋯」曾经**共用同一个 aria-label**（都叫「镜头操作」），
@@ -586,8 +588,10 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               generating={generating}
               queued={Boolean(exec?.queued)}
               queuedNodeId={exec?.queuedNodeId}
-              generateDisabled={missingRequired || Boolean(choice.requiresModelSelection)}
-              generateDisabledReason={choice.requiresModelSelection ? t('generationCommon.composer.modelUnavailable') : missingRequired ? missingSlotText(visualExec.missingSlots[0]?.label) : undefined}
+              generateDisabled={missingRequired || model.blocked}
+              generateDisabledReason={model.blockedReason ?? (missingRequired ? missingSlotText(visualExec.missingSlots[0]?.label) : undefined)}
+              disabledByModel={model.blocked}
+              notConnected={offeredGenerate ? model.notConnected : undefined}
               statusTag={statusTag}
               changePair={frameDisplay.canChangePair ? {
                 picking: pickingPair !== null,

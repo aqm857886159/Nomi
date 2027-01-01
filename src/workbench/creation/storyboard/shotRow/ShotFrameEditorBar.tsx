@@ -30,8 +30,6 @@ import { modelDisplayLabel, modelOptionIdentity, modelOptionDisplayLabel, useDed
 import ModelPicker from '../../../common/ModelPicker'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import { composerYieldPick } from '../../../generationCanvas/nodes/composerBarYield'
-import { useSavedModelChip } from '../../../generationCanvas/nodes/retiredModelChip'
-import { pickRetiredSuccessor } from '../../../generationCanvas/nodes/sameCapabilityAlternative'
 import type { FrameMediaBox } from './shotFrameGeometry'
 import { storyboardContentColumnWidth, useStoryboardRowDensity, useStoryboardRowWidth } from './storyboardRowDensity'
 import AssetPicker from '../../../assets/AssetPicker'
@@ -41,6 +39,8 @@ import type { AssetRef } from '../../../assets/assetTypes'
 import { useStoryboardDefaultModel } from './useStoryboardDefaultModel'
 import { storyboardModelPick } from './storyboardComposerModel'
 import { effectiveStoryboardModel, effectiveStoryboardModelOption, type EffectiveStoryboardModel } from './shotRowModel'
+import { ModelNotConnectedLine, openModelMenuIn } from './ModelNotConnectedLine'
+import { useStoryboardModelAvailability } from './useStoryboardModelAvailability'
 
 /**
  * 选中单张画面编辑时的单行底栏（对照设计图并成一行，去掉多余滑杆图标只留 `⋯`）：
@@ -203,25 +203,6 @@ function resolveFrameModelTriggerLabel(input: {
     ?? input.fallbackLabel
 }
 
-function useFrameModelAvailability(
-  choice: EffectiveStoryboardModel,
-  imageModelOptions: readonly ModelOption[],
-  orderedVendorKeys: readonly string[],
-) {
-  const { t } = useTranslation()
-  const explicitOption = effectiveStoryboardModelOption(imageModelOptions, choice, orderedVendorKeys)
-  const unavailableModel = useSavedModelChip({
-    selectedOption: explicitOption,
-    vendorKey: choice.modelVendor,
-    modelKey: choice.modelKey,
-    candidateCount: imageModelOptions.length,
-  })
-  const pausedSentence = unavailableModel?.paused ? t('common.modelPaused') : undefined
-  const retiredBlocked = unavailableModel?.retired && !pickRetiredSuccessor(imageModelOptions, { vendorKey: choice.modelVendor, modelKey: choice.modelKey })
-  const blockedReason = choice.requiresModelSelection || retiredBlocked ? t('generationCommon.composer.modelUnavailable') : pausedSentence
-  return { unavailableModel, pausedSentence, blockedReason, blocked: Boolean(choice.requiresModelSelection || unavailableModel?.paused || retiredBlocked) }
-}
-
 export default function ShotFrameEditorBar({
   frame,
   frameIndex,
@@ -269,7 +250,8 @@ export default function ShotFrameEditorBar({
   const defaultChoice = defaultImageModel ?? recommended
   const choice = effectiveChoice ?? effectiveStoryboardModel(plan ?? {}, undefined, defaultChoice)
   const currentOption = plan ? effectiveStoryboardModelOption(imageModelOptions, choice, orderedVendorKeys) : null
-  const { unavailableModel, pausedSentence, blockedReason, blocked } = useFrameModelAvailability(choice, imageModelOptions, orderedVendorKeys)
+  const { unavailableModel, pausedSentence, notConnected, blockedReason, blocked } = useStoryboardModelAvailability(choice, imageModelOptions, orderedVendorKeys)
+  const barRef = React.useRef<HTMLDivElement | null>(null)
   const defaultIdentity = defaultModel ? modelOptionIdentity(imageModelOptions, defaultModel) : null
   const followingDefault = Boolean(plan && !plan.modelKey && !choice.requiresModelSelection && !choice.modelKey)
   const leadingModelOption = React.useMemo(() => (defaultIdentity ? {
@@ -368,9 +350,10 @@ export default function ShotFrameEditorBar({
     generateLabel,
   })
 
-  return (
+  const bar = (
     <div
-      className="mt-auto flex flex-nowrap items-center gap-1.5 border-t border-nomi-line-soft px-2 py-1.5"
+      ref={barRef}
+      className={cn('flex flex-nowrap items-center gap-1.5', notConnected ? '' : 'mt-auto border-t border-nomi-line-soft px-2 py-1.5')}
       data-shot-frame-editor-bar={plan ? 'generate' : 'asset'}
       data-shot-frame-composer-bar="true"
       data-shot-frame-actions-icon-only={actionsIconOnly ? 'true' : undefined}
@@ -484,4 +467,10 @@ export default function ShotFrameEditorBar({
       </div>
     </div>
   )
+  return notConnected ? (
+    <div className="mt-auto flex flex-col gap-1 border-t border-nomi-line-soft px-2 py-1.5">
+      <ModelNotConnectedLine text={notConnected} onSwitch={imageModelOptions.length > 0 ? () => openModelMenuIn(barRef.current, '[data-shot-frame-model-slot]') : undefined} />
+      {bar}
+    </div>
+  ) : bar
 }

@@ -105,7 +105,7 @@ describe('real character reference at the shared storyboard write boundary', () 
     unbound.shots.forEach(shot => { shot.referenceBindings = undefined })
     expect(deriveStoryboardRowRuntimes({ ...input, plan: unbound })[0].exec.status).toBe('ready')
   })
-  it('retains the existing project storyboard default identity when model is omitted', () => {
+  it('没点名型号：参考照推荐的那个模型放好，型号、哪一家、档位、清晰度一个都不写进行里', () => {
     const input = fixture()
     input.shots.forEach(shot => { shot.modelKey = undefined; shot.modelVendor = undefined; shot.modeId = undefined })
     const entries = buildAgentModelEntries([
@@ -115,8 +115,14 @@ describe('real character reference at the shared storyboard write boundary', () 
     expect(entries).toHaveLength(2)
     resetCatalogStoreForTests()
     try {
-      const recommendations = publishRecommendationRows(recommendationRowsForOptions(entries.map(entry => ({ value: entry.modelId, vendor: entry.vendor ?? undefined, label: entry.label, kind: entry.kind }))))
-      expect(normalizeStoryboardAnchorDefaults(input, entries).shots.every(shot => shot.modelKey === recommendations.image_to_video.short[0].modelKey)).toBe(true)
+      publishRecommendationRows(recommendationRowsForOptions(entries.map(entry => ({ value: entry.modelId, vendor: entry.vendor ?? undefined, label: entry.label, kind: entry.kind }))))
+      const before = structuredClone(input.shots)
+      for (const [index, shot] of normalizeStoryboardAnchorDefaults(input, entries).shots.entries()) {
+        const { referenceBindings, ...rest } = shot
+        expect(Object.values(referenceBindings ?? {}).flat()).toEqual([{ url: anchor.referenceUrl, name: anchor.name, anchorId: anchor.id }])
+        // 推荐写进行里就成了「他选过」：推荐再变也不会重新问他。
+        expect(rest).toEqual(before[index])
+      }
     } finally { resetCatalogStoreForTests() }
   })
   it('binds a real single-frame-only catalog mode and refuses an unfilled required tail', () => {
