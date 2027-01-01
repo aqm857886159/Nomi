@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { encodeMention, mentionUrlsInOrder } from '../../../assets/promptMentions'
 import type { PlanShot, StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
-import { autoReferencedMode, autoReferenceFromCanvas, autoReferencePlan, autoReferenceShot } from './storyboardAutoReference'
+import { autoReferencedMode, autoReferenceFromCanvas, autoReferencePlan } from './storyboardAutoReference'
+import { autoReferenceShot } from './storyboardReferencePlan'
 import { EVERY_VARIANT, resolveModelArchetype } from '../../../../../electron/shared/modelArchetypes'
 import { MODEL_ARCHETYPES } from '../../../../../electron/shared/modelArchetypes/builtInCatalog'
 

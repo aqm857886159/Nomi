@@ -42,7 +42,7 @@ type ReferenceTarget = Pick<PlanShot, 'prompt' | 'modelKey' | 'modelVendor' | 'm
   & Partial<Pick<PlanShot, 'shotKind' | 'frames' | 'endpointChoice'>>
 /** 没选模型的镜头 / 首帧图真会用的那一份，两种各一（异步的主人是 `storyboardModelDefaults`）。 */
 export type StoryboardModelDefaults = Readonly<Partial<Record<'image' | 'video', PlanModelChoice>>>
-export type ReadyAnchorImage = { anchorId: string; name: string; url: string; legacyUrl?: string; sourceId?: string; existingOnly?: boolean }
+type ReadyAnchorImage = { anchorId: string; name: string; url: string; legacyUrl?: string; sourceId?: string; existingOnly?: boolean }
 
 function shotArchetype({ modelKey, modelVendor, variantId }: PlanModelChoice): ModelArchetype | null {
   if (!modelKey) return null
@@ -179,6 +179,7 @@ function autoReferenceTarget<T extends ReferenceTarget>(shot: T, rawReady: reado
   }
 }
 
+/** @internal 只给测试用：外部按整份方案调用 autoReferencePlan，单镜入口仅用于验证各模型的槽位。 */
 export function autoReferenceShot(
   shot: PlanShot, ready: readonly ReadyAnchorImage[], knownNames: readonly string[] = [],
   defaults: StoryboardModelDefaults = {}, node?: GenerationCanvasNode,

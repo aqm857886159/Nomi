@@ -9,7 +9,7 @@ import { resolveCanvasReferenceConnection, resolveMentionReference } from '../mo
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { referenceCapableSibling } from '../../creation/storyboard/shotRow/shotReferenceCells'
-import { autoReferenceShot } from '../../creation/storyboard/exec/storyboardAutoReference'
+import { autoReferenceShot } from '../../creation/storyboard/exec/storyboardReferencePlan'
 import { shotReferenceMetaPatch } from '../../creation/storyboard/shotRow/shotReferenceSlots'
 import { compileShotOutbound } from '../../../../electron/shared/storyboard/storyboardPromptCompiler'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'

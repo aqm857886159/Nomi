@@ -18,7 +18,7 @@ import { stableShotId } from '../../../../../electron/shared/storyboard/storyboa
 import { hasUsableResult } from '../../../generationCanvas/runner/generationScopeFacts'
 import { encodeMention, hasMentions, parsePromptSegments } from '../../../assets/promptMentions'
 import { autoReferencePlan, projectReferenceWave, referenceImages, type StoryboardModelDefaults } from './storyboardReferencePlan'
-export { autoReferencePlan, autoReferenceShot, autoReferencedMode, imageReferenceMode, type ReadyAnchorImage, type StoryboardModelDefaults } from './storyboardReferencePlan'
+export { autoReferencePlan, autoReferencedMode, imageReferenceMode, type StoryboardModelDefaults } from './storyboardReferencePlan'
 
 /**
  * 没选模型的镜头和首帧图真会用哪个。报价、带参考、落画布、真发都只问这里；和整方案落画布同一套解析
