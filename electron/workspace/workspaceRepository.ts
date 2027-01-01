@@ -18,8 +18,8 @@ import path from "node:path";
 import pLimit from "p-limit";
 import { readJsonFile } from "../jsonFile";
 import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
-import { migrateLegacyProjectFolder, migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
-import { hasEverHadManifest, readLegacyProjectSnapshotSync } from "./legacyProjectSnapshot";
+import { migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
+import { hasEverHadManifest, readLegacyProjectRecordSync, readLegacyProjectSnapshotSync } from "./legacyProjectSnapshot";
 import {
   hasWorkspaceManifest,
   initializeWorkspace,
@@ -264,11 +264,15 @@ export function readWorkspaceProject(
     throw error;
   }
   instance ??= nativeDirectoryInstance(entry.rootPath);
-  const manifest = readManifestByPath(entry.rootPath)
-    ?? (baseline === null ? migrateLegacyProjectFolder(entry.rootPath, { settingsRoot: deps.settingsRoot, projectId, instance }) : null);
-  if (!manifest || manifest.id !== projectId) {
-    return null;
+  const manifest = readManifestByPath(entry.rootPath);
+  if (!manifest) {
+    if (baseline !== null) return null;
+    const draft = readLegacyProjectRecordSync(entry.rootPath, projectId);
+    if (!draft || findRecentEntry(projectId, deps)?.rootPath !== entry.rootPath
+      || readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered") !== null) return null;
+    return openedRecord(draft, entry.rootPath);
   }
+  if (manifest.id !== projectId) return null;
   const record = openedRecord(manifest, entry.rootPath);
   return openedInDirectory(record, instance, instance && nativeDirectoryInstance(entry.rootPath));
 }

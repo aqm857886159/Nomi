@@ -95,12 +95,11 @@ function serializeTransactionJson(value: unknown): { expected: unknown; bytes: B
   return { expected: JSON.parse(formatted), bytes, contentHash };
 }
 
-function persistJsonBytes(lease: WorkspaceManifestLockLease, target: string, bytes: Buffer, checks?: ImageChecks, verify?: () => void): void {
+function persistJsonBytes(lease: WorkspaceManifestLockLease, target: string, bytes: Buffer, checks?: ImageChecks): void {
   assertWorkspaceManifestLockOwned(lease);
-  const beforeReplace = checks?.active || verify ? () => {
+  const beforeReplace = checks?.active ? () => {
     assertWorkspaceManifestLockOwned(lease);
-    if (checks?.active) checks.confirmSync();
-    verify?.();
+    checks.confirmSync();
   } : undefined;
   writeJsonBytesAtomic(target, bytes, { beforeReplace });
   assertWorkspaceManifestLockOwned(lease);
@@ -336,15 +335,11 @@ function createTransaction(
       writeFile,
     },
     commit() {
-      const legacy = this.transaction.legacyMigration && createLegacyManifestPublication(
-        this.transaction.legacyMigration, manifestPath, workspaceProjectBackupFile(lease.canonicalRootPath),
-      );
+      if (this.transaction.legacyMigration) throw new Error("Legacy migration requires async publication");
       for (const operation of operations) {
         assertWorkspaceManifestLockOwned(lease);
         if (operation.type === "replace-json") {
-          persistJsonBytes(lease, operation.target, operation.bytes, forManifest(operation.target),
-            legacy && (() => legacy.beforeSync(operation.target)));
-          legacy?.recordSync(operation.target, operation.bytes);
+          persistJsonBytes(lease, operation.target, operation.bytes, forManifest(operation.target));
         } else if (operation.type === "copy-file") {
           fs.copyFileSync(operation.source, operation.target);
           assertWorkspaceManifestLockOwned(lease);

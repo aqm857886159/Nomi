@@ -1,14 +1,14 @@
 import crypto from "node:crypto";
 import type fs from "node:fs";
-import { lstatIfPresent, lstatIfPresentAsync } from "../fileIdentity";
-import { readJsonFile, readJsonFileAsync } from "../jsonFile";
+import { lstatIfPresentAsync } from "../fileIdentity";
+import { readJsonFileAsync } from "../jsonFile";
 import { workspaceFileStamp } from "./workspacePaths";
 
 export type LegacyDraftProof = {
   sourcePath: string;
   contentHash: string;
   verifySource: () => void;
-  verifySourceAsync?: () => Promise<void>;
+  verifySourceAsync: () => Promise<void>;
   verifyRegistration?: () => Promise<void>;
 };
 
@@ -39,16 +39,8 @@ export function createLegacyManifestPublication(proof: LegacyDraftProof, main: s
     if (target === main) publishedMain = { stamp: observed, contentHash };
   };
   return {
-    beforeSync(target: string) {
-      proof.verifySource();
-      verifyContent(readJsonFile(proof.sourcePath), proof.contentHash);
-      if (target === backup && publishedMain) verifyContent(readJsonFile(main), publishedMain.contentHash);
-      proof.verifySource();
-      before(target, lstatIfPresent(main), lstatIfPresent(backup));
-    },
     async beforeAsync(target: string, claimed = false) {
       const verifySource = proof.verifySourceAsync;
-      if (!verifySource) throw new Error("project_binding_stale");
       await proof.verifyRegistration?.();
       await verifySource();
       verifyContent(await readJsonFileAsync(proof.sourcePath), proof.contentHash);
@@ -57,12 +49,6 @@ export function createLegacyManifestPublication(proof: LegacyDraftProof, main: s
       const [mainEntry, backupEntry] = await Promise.all([lstatIfPresentAsync(main), lstatIfPresentAsync(backup)]);
       // 已占位的本次目标由 publishStagedFile 单独核对句柄身份。
       before(target, mainEntry, backupEntry, claimed);
-    },
-    recordSync(target: string, bytes: Buffer) {
-      const observed = stamp(lstatIfPresent(target));
-      const raw = readJsonFile(target);
-      record(target, raw, bytes, observed, stamp(lstatIfPresent(target)));
-      if (target === backup) verifyMain(readJsonFile(main), stamp(lstatIfPresent(main)));
     },
     async recordAsync(target: string, bytes: Buffer) {
       const observed = stamp(await lstatIfPresentAsync(target));

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { restoreProjectBackup } from "../tests/world/replicateProject";
-import { createProjectAsync, readProjectAsync } from "./projects/repository";
+import { createProjectAsync, readProjectAsync, updateProject } from "./projects/repository";
 import { getSettingsRoot } from "./runtimePaths";
 import { initializeWorkspace } from "./workspace/workspaceManifest";
 import { withWorkspaceManifestStagedTransaction } from "./workspace/workspaceManifestTransaction";
@@ -284,10 +284,12 @@ describe("runtime workspace project APIs", () => {
     expect(projects).toEqual([expect.objectContaining({ id: "legacy-id", name: "Legacy Project", version: 2 })]);
     expect(fs.existsSync(workspaceProjectFile(legacyRoot))).toBe(false);
     expect(readProject("legacy-id")?.payload).toEqual({ old: true });
+    expect(fs.existsSync(workspaceProjectFile(legacyRoot))).toBe(false);
+    expect((await readProjectAsync("legacy-id"))?.payload).toEqual({ old: true });
     expect(fs.existsSync(workspaceProjectFile(legacyRoot))).toBe(true);
   });
 
-  it("defers legacy payload migration from listProjects until readProject", async () => {
+  it("只列项目与同步读旧稿的文件清单和字节不变；异步打开才迁移内嵌媒体", async () => {
     const defaultRoot = path.join(mockedDocumentsRoot, "Nomi Projects");
     const legacyRoot = path.join(defaultRoot, "Bloated Legacy");
     const dataUrl = "data:image/png;base64,aGVsbG8=";
@@ -306,16 +308,31 @@ describe("runtime workspace project APIs", () => {
       }),
     );
 
+    const snapshot = () => (fs.readdirSync(legacyRoot, { recursive: true }) as string[]).sort().map(relative => {
+      const full = path.join(legacyRoot, relative);
+      return [relative, fs.lstatSync(full).isDirectory() ? null : fs.readFileSync(full)];
+    });
+    const before = snapshot();
+    const original = fs.readFileSync(path.join(legacyRoot, "project.json"));
+
     expect((await listProjects())).toEqual([expect.objectContaining({ id: "bloated-legacy-id", name: "Bloated Legacy" })]);
-    expect(fs.existsSync(workspaceProjectFile(legacyRoot))).toBe(false);
-    expect(fs.existsSync(path.join(legacyRoot, "assets", "generated"))).toBe(false);
+    expect(snapshot()).toEqual(before);
 
-    const read = readProject("bloated-legacy-id") as { payload: { image: string } } | null;
-    const rawLegacyAfterRead = fs.readFileSync(path.join(legacyRoot, "project.json"), "utf8");
+    const read = readProject("bloated-legacy-id") as { payload: { image: string }; revision: number } | null;
+    expect(snapshot()).toEqual(before);
+    expect(read?.payload.image).toBe(dataUrl);
+    // 同步旧稿是内存底稿，任何通常的整份内容、视角或未授权后台更新都不能借它创建现代正本。
+    await expect(saveProject("bloated-legacy-id", { kind: "content", baseRevision: 2, payload: read?.payload })).rejects.toThrow("project_binding_stale");
+    await expect(saveProject("bloated-legacy-id", { kind: "viewports", payload: { categoryViewports: {} } })).rejects.toThrow("project_binding_stale");
+    const change = vi.fn((current) => current);
+    await expect(updateProject("bloated-legacy-id", change)).rejects.toThrow("project_binding_stale");
+    expect(change).not.toHaveBeenCalled();
+    expect(snapshot()).toEqual(before);
+
+    const opened = await readProjectAsync("bloated-legacy-id") as { payload: { image: string } } | null;
     const rawManifestAfterRead = fs.readFileSync(workspaceProjectFile(legacyRoot), "utf8");
-
-    expect(read?.payload.image).toMatch(/^nomi-local:\/\/asset\//);
-    expect(rawLegacyAfterRead).not.toContain(dataUrl);
+    expect(opened?.payload.image).toMatch(/^nomi-local:\/\/asset\//);
+    expect(fs.readFileSync(path.join(legacyRoot, "project.json"))).toEqual(original);
     expect(rawManifestAfterRead).not.toContain(dataUrl);
     expect(rawManifestAfterRead).toContain("nomi-local://asset/");
     expect(fs.readdirSync(path.join(legacyRoot, "assets", "generated", "2026-05-31"))).toHaveLength(1);

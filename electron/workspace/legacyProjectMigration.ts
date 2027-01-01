@@ -1,13 +1,13 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { ensureWorkspaceFolders, ensureWorkspaceFoldersAsync, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestMutationSync, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
+import { ensureWorkspaceFolders, ensureWorkspaceFoldersAsync, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSnapshotAsync, readWorkspaceManifestSummary, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
-import { findRegisteredWorkspaceRootAsync, listRegisteredRootPaths, listRegisteredWorkspaceRoots } from "./workspaceRegistry";
-import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, readWorkspaceSyncBaseline, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { findRegisteredWorkspaceRootAsync, listRegisteredRootPaths } from "./workspaceRegistry";
+import { nativeDirectoryInstance, nativeDirectoryInstanceAsync, nativeOrigins, readWorkspaceSyncBaselineAsync, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import type { RecentWorkspaceEntry, WorkspaceProjectRecordV2 } from "./workspaceTypes";
 import type { LegacyDraftProof } from "./legacyManifestPublication";
-import { hasEverHadManifest, isLegacyProjectSuppressed, legacyDraftInstance, legacyDraftInstanceAsync, legacyDraftSourceInstance, legacyDraftSourceInstanceAsync, legacyProjectFile, readLegacyProjectSnapshot, readLegacyProjectSnapshotSync, removedFromLibraryMarkerPath, toWorkspaceRecord } from "./legacyProjectSnapshot";
+import { hasEverHadManifest, isLegacyProjectSuppressed, legacyDraftInstanceAsync, legacyDraftSourceInstance, legacyDraftSourceInstanceAsync, legacyProjectFile, readLegacyProjectSnapshot, removedFromLibraryMarkerPath, toWorkspaceRecord } from "./legacyProjectSnapshot";
 
 export { hasEverHadManifest, isLegacyProjectSuppressed, legacyProjectFile } from "./legacyProjectSnapshot";
 
@@ -98,37 +98,6 @@ function unreadableDraftIsNoDraft(error: unknown): null {
 }
 
 type LegacyOpenTarget = { settingsRoot: string; projectId: string; instance?: string };
-
-export function migrateLegacyProjectFolder(rootPath: string, target?: LegacyOpenTarget): WorkspaceProjectRecordV2 | null {
-  if (!hasDraftToMigrate(rootPath, !!target)) return null;
-  const draft = target && readLegacyProjectSnapshotSync(rootPath, target.projectId);
-  if (target && !draft) return null;
-  const expected = draft?.nativeDirectoryInstance ?? legacyDraftInstance(rootPath);
-  const verifyDraft = () => {
-    if (!expected || legacyDraftSourceInstance(rootPath) !== expected
-      || (target && (listRegisteredWorkspaceRoots(target.settingsRoot).get(target.projectId) !== rootPath
-        || readWorkspaceSyncBaseline(target.settingsRoot, target.projectId, rootPath, "registered") !== null))) throw new Error("project_binding_stale");
-  };
-  try {
-    const migrated = withWorkspaceManifestMutationSync(rootPath, (context) => {
-      if (target && hasEverHadManifest(context.canonicalRootPath)) throw new Error("project_binding_stale");
-      if (target) verifyDraft();
-      const record = applyLegacyMigration(rootPath, context, { verifySource: verifyDraft }, target?.projectId);
-      if (!record || context.current) return { record };
-      ensureWorkspaceFolders(context.canonicalRootPath);
-      if (target) verifyDraft();
-      const contentHash = context.manifestContentHash();
-      const nativeInstance = nativeDirectoryInstance(rootPath);
-      return { record, baseline: contentHash && { rootPath, revision: record.revision, contentHash, nativeInstance } };
-    });
-    if (target && migrated.baseline && readWorkspaceSyncBaseline(target.settingsRoot, target.projectId, rootPath, "registered") === null) {
-      writeWorkspaceSyncBaseline(target.settingsRoot, target.projectId, migrated.baseline);
-    }
-    return migrated.record;
-  } catch (error) {
-    return unreadableDraftIsNoDraft(error);
-  }
-}
 
 type LegacyRenameTarget = LegacyOpenTarget & { expectedName: string; expectedInstance: string };
 

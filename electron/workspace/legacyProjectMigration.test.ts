@@ -6,7 +6,6 @@ import {
   discoverLegacyProjects,
   discoverLegacyProjectsOnce,
   legacyProjectFile,
-  migrateLegacyProjectFolder,
   migrateLegacyProjectFolderAsync,
   resetLegacyDiscoveryGuard,
   suppressLegacyProjectRediscovery,
@@ -64,12 +63,12 @@ function writeLegacyProject(projectRoot: string, overrides: Record<string, unkno
   );
 }
 
-describe("migrateLegacyProjectFolder", () => {
-  it("migrates legacy project.json into .nomi/project.json", () => {
+describe("migrateLegacyProjectFolderAsync", () => {
+  it("migrates legacy project.json into .nomi/project.json", async () => {
     const projectRoot = makeTempDir();
     writeLegacyProject(projectRoot);
 
-    const migrated = migrateLegacyProjectFolder(projectRoot);
+    const migrated = await migrateLegacyProjectFolderAsync(projectRoot);
     const raw = JSON.parse(fs.readFileSync(workspaceProjectFile(projectRoot), "utf8"));
 
     expect(migrated).toMatchObject({
@@ -87,25 +86,22 @@ describe("migrateLegacyProjectFolder", () => {
     expect(fs.existsSync(path.join(projectRoot, "project.json"))).toBe(true);
   });
 
-  it("does not duplicate already migrated projects", () => {
+  it("does not duplicate already migrated projects", async () => {
     const projectRoot = makeTempDir();
     writeLegacyProject(projectRoot, { id: "legacy-id" });
-    const first = migrateLegacyProjectFolder(projectRoot);
+    const first = await migrateLegacyProjectFolderAsync(projectRoot);
     fs.writeFileSync(
       path.join(projectRoot, "project.json"),
       JSON.stringify({ id: "changed", name: "Changed", version: 1 }),
     );
 
-    const second = migrateLegacyProjectFolder(projectRoot);
+    const second = await migrateLegacyProjectFolderAsync(projectRoot);
 
-    expect(second).toEqual(first);
+    expect(second).toMatchObject({ id: first?.id, revision: first?.revision, payload: first?.payload });
     expect(JSON.parse(fs.readFileSync(workspaceProjectFile(projectRoot), "utf8")).id).toBe("legacy-id");
   });
 
-  it.each([
-    { mode: "sync", migrate: migrateLegacyProjectFolder },
-    { mode: "async", migrate: migrateLegacyProjectFolderAsync },
-  ])("preserves an external manifest arriving before $mode legacy migration", async ({ migrate }) => {
+  it("preserves an external manifest arriving before legacy migration", async () => {
     const root = makeTempDir();
     writeLegacyProject(root);
     const legacy = fs.readFileSync(legacyProjectFile(root));
@@ -119,7 +115,7 @@ describe("migrateLegacyProjectFolder", () => {
     const manifest = workspaceProjectFile(root);
     const before = fs.readFileSync(manifest);
 
-    const result = await migrate(root);
+    const result = await migrateLegacyProjectFolderAsync(root);
 
     expect(fs.readFileSync(manifest)).toEqual(before);
     expect(fs.readFileSync(legacyProjectFile(root))).toEqual(legacy);
@@ -138,22 +134,28 @@ describe("migrateLegacyProjectFolder", () => {
     const newer = JSON.stringify({ ...draft, revision: 3, payload: { cut: 2 } });
     const backup = workspaceProjectBackupFile(root);
     const main = workspaceProjectFile(root);
-    const rename = fs.renameSync.bind(fs);
+    const rename = fs.rename.bind(fs);
+    const renameAsync = fs.promises.rename.bind(fs.promises);
     let delivered = false;
     let keptSource = false;
-    const hook = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
-      rename(from, to);
-      // 真正的暂存文件写好，尚未进入正式正本的 beforeReplace。
+    const afterStage = (to: fs.PathLike) => {
+      // 真正的暂存文件写好，尚未进入正式正本的独占发表。
       if (path.basename(String(to)).startsWith(".project.json.") && String(to).endsWith(".tmp") && !delivered) {
         keptSource = fs.readFileSync(legacyProjectFile(root)).equals(original);
         expect(fs.existsSync(main)).toBe(false);
         delivered = true;
         fs.writeFileSync(legacyProjectFile(root), newer);
       }
+    };
+    const hook = vi.spyOn(fs, "rename").mockImplementation((from, to, done) =>
+      rename(from, to, error => { if (!error) afterStage(to); done(error); }));
+    const asyncHook = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      await renameAsync(from, to);
+      afterStage(to);
     });
     let failure: unknown;
-    try { migrateLegacyProjectFolder(root); } catch (error) { failure = error; }
-    finally { hook.mockRestore(); }
+    try { await migrateLegacyProjectFolderAsync(root); } catch (error) { failure = error; }
+    finally { hook.mockRestore(); asyncHook.mockRestore(); }
     expect(delivered).toBe(true);
     expect(keptSource).toBe(true);
     expect(failure).toMatchObject({ message: "project_binding_stale" });
@@ -182,16 +184,16 @@ describe("migrateLegacyProjectFolder", () => {
     bindWorkspaceLocation(settingsRoot, { id: draft.id, name: draft.name, rootPath: root, origin: { source: "folder" } });
     const main = workspaceProjectFile(root);
     const backup = workspaceProjectBackupFile(root);
-    const rename = fs.renameSync.bind(fs);
+    const rename = fs.promises.rename.bind(fs.promises);
     let failed = false;
-    const hook = vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+    const hook = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
       if (String(to) === backup) {
         failed = true;
         throw Object.assign(new Error("backup disk write interrupted"), { code: "EIO" });
       }
-      rename(from, to);
+      await rename(from, to);
     });
-    try { expect(() => migrateLegacyProjectFolder(root)).toThrow("backup disk write interrupted"); }
+    try { await expect(migrateLegacyProjectFolderAsync(root)).rejects.toThrow("backup disk write interrupted"); }
     finally { hook.mockRestore(); }
     expect(failed).toBe(true);
     expect(fs.readFileSync(legacyProjectFile(root))).toEqual(original);
@@ -291,7 +293,7 @@ describe("migrateLegacyProjectFolder", () => {
     expect(outcome).toMatchObject({ error: expect.objectContaining({ message: "project_binding_stale" }) });
   });
 
-  it("keeps existing assets and exports directories", () => {
+  it("keeps existing assets and exports directories", async () => {
     const projectRoot = makeTempDir();
     writeLegacyProject(projectRoot, { payload: { image: "data:image/png;base64,aGVsbG8=" } });
     const source = fs.readFileSync(legacyProjectFile(projectRoot));
@@ -300,7 +302,7 @@ describe("migrateLegacyProjectFolder", () => {
     fs.mkdirSync(path.join(projectRoot, "exports"), { recursive: true });
     fs.writeFileSync(path.join(projectRoot, "exports", "old.mp4"), "mp4");
 
-    const migrated = migrateLegacyProjectFolder(projectRoot);
+    const migrated = await migrateLegacyProjectFolderAsync(projectRoot);
 
     expect(fs.readFileSync(legacyProjectFile(projectRoot))).toEqual(source);
     expect(migrated?.payload).toMatchObject({ image: expect.stringMatching(/^nomi-local:\/\/asset\//) });
@@ -309,7 +311,8 @@ describe("migrateLegacyProjectFolder", () => {
     expect(fs.existsSync(path.join(projectRoot, "exports", "old.mp4"))).toBe(true);
   });
 
-  it("does not slim or migrate a legacy file outside the shared manifest transaction", () => {
+  it("does not slim or migrate a legacy file outside the shared manifest transaction", async () => {
+    vi.useRealTimers();
     const projectRoot = makeTempDir();
     writeLegacyProject(projectRoot, {
       payload: { image: "data:image/png;base64,aGVsbG8=" },
@@ -321,11 +324,11 @@ describe("migrateLegacyProjectFolder", () => {
       randomId: () => "other-writer-nonce",
     });
 
-    expect(() => migrateLegacyProjectFolder(projectRoot)).toThrow(WorkspaceManifestLockBusyError);
-    expect(fs.readFileSync(legacyPath, "utf8")).toBe(before);
-    expect(fs.existsSync(workspaceProjectFile(projectRoot))).toBe(false);
-
-    releaseWorkspaceManifestLock(held);
+    try {
+      await expect(migrateLegacyProjectFolderAsync(projectRoot)).rejects.toBeInstanceOf(WorkspaceManifestLockBusyError);
+      expect(fs.readFileSync(legacyPath, "utf8")).toBe(before);
+      expect(fs.existsSync(workspaceProjectFile(projectRoot))).toBe(false);
+    } finally { releaseWorkspaceManifestLock(held); }
   });
 });
 

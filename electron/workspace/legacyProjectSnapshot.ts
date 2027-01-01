@@ -102,12 +102,11 @@ export async function legacyDraftInstanceAsync(rootPath: string): Promise<string
   return !instance || hasEverHadManifest(rootPath) ? undefined : instance;
 }
 
-function legacySnapshot(rootPath: string, raw: unknown, instance: string, projectId?: string) {
+function legacyRecord(rootPath: string, raw: unknown, instance: string, projectId?: string) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || !("id" in raw) || typeof raw.id !== "string"
     || !raw.id || raw.id.trim() !== raw.id) return null;
   if (projectId === undefined ? !("version" in raw && raw.version === 1 && "payload" in raw) : raw.id !== projectId) return null;
-  const { payload: _payload, ...summary } = toWorkspaceRecord(rootPath, raw);
-  return { ...summary, nativeDirectoryInstance: instance };
+  return { ...toWorkspaceRecord(rootPath, raw), nativeDirectoryInstance: instance };
 }
 
 /** 手选文件夹或检查已登记项目的只读快照。移出标记只阻后台发现，不阻用户手选过的旧稿。 */
@@ -117,20 +116,32 @@ export async function readLegacyProjectSnapshot(rootPath: string, projectId?: st
     if (!instance) return null;
     const bytes = await fs.promises.readFile(legacyProjectFile(rootPath));
     if (await legacyDraftInstanceAsync(rootPath) !== instance) return null;
-    return legacySnapshot(rootPath, JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), instance, projectId);
+    const record = legacyRecord(rootPath, JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), instance, projectId);
+    if (!record) return null;
+    const { payload: _payload, ...summary } = record;
+    return summary;
   } catch {
     return null;
   }
 }
 
-/** 仅旧同步目录查询入口用；读时遵循和异步快照一样的身份及边界。 */
-export function readLegacyProjectSnapshotSync(rootPath: string, projectId: string) {
+/** 同步旧稿只在内存里升级结构。不取写锁，也不将嵌入媒体迁入磁盘。 */
+export function readLegacyProjectRecordSync(rootPath: string, projectId: string) {
   try {
     const instance = legacyDraftInstance(rootPath);
     if (!instance) return null;
     const raw = readJsonFile(legacyProjectFile(rootPath));
-    return legacyDraftInstance(rootPath) === instance ? legacySnapshot(rootPath, raw, instance, projectId) : null;
+    return legacyDraftInstance(rootPath) === instance ? legacyRecord(rootPath, raw, instance, projectId) : null;
   } catch {
     return null;
   }
+}
+
+
+/** 同步目录查询不消费旧稿正文，只用同一份核验结果。 */
+export function readLegacyProjectSnapshotSync(rootPath: string, projectId: string) {
+  const record = readLegacyProjectRecordSync(rootPath, projectId);
+  if (!record) return null;
+  const { payload: _payload, ...summary } = record;
+  return summary;
 }
