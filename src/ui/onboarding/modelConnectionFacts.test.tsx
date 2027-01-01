@@ -71,6 +71,8 @@ describe('featured platforms on the settings home', () => {
       expect([...doc.querySelectorAll('[data-model-account]')].map(el => el.getAttribute('data-model-account'))).toEqual([...connected])
       expect(result.moreBuiltinPlatforms.map(entry => entry.vendorKey)).toEqual(['fal'])
       expect(result.groups.legacyBuiltin).toEqual([])
+      // 两家都没接时标题下不写字：两行各自写着「还没连」，不替创作者认定要接哪一家。
+      if (!connected.length) expect(doc.querySelector('header p')).toBeNull()
     })
 
   it('tells a Metaso-only creator that the assistant still needs a text model', () => {

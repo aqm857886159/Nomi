@@ -94,6 +94,42 @@ describe('一条片子的预算行', () => {
   })
 })
 
+describe('两家的积分混在一句里：每一段写清是哪家', () => {
+  // APIMart 与秘塔的 1 积分差两百倍，同名并排会被当成能相加。
+  const apimartImage = { vendorKey: 'apimart', price: { ...amount, usd: 0.8, credits: 8, vendorName: 'APIMart' } as VendorPriceQuote }
+  const metasoVideo = { vendorKey: 'metaso', price: { ...amount, unit: 'credits', credits: 3, usd: undefined, vendorName: '秘塔 AI' } as unknown as VendorPriceQuote }
+  const init = async (locale: 'zh-CN' | 'en') => {
+    const inst = i18next.createInstance()
+    await inst.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
+    return inst.t.bind(inst)
+  }
+
+  it.each([['zh-CN', '秘塔 AI'], ['en', 'Metaso AI']] as const)('合计和预算行都带两家的名字（%s）', async (locale, metaso) => {
+    const t = await init(locale)
+    const w = words(locale)
+    const apimart = `APIMart ${w.credits('8')}`
+    const other = `${metaso} ${w.credits('3')}`
+    expect(priceTotalsText(sumPricesByUnit([apimartImage, metasoVideo]), locale, 'credits', t).amount).toBe(`${w.about(apimart)} + ${other}`)
+    const film = priceLinesText([[apimartImage], [metasoVideo]], locale, 'credits', t)
+    expect([...film.lines.flat(), ...film.total].map((part) => part.text)).toEqual([apimart, other, apimart, other])
+  })
+
+  it('只有一种积分时不加名字', async () => {
+    const t = await init('zh-CN')
+    const w = words('zh-CN')
+    expect(priceTotalsText(sumPricesByUnit([metasoVideo]), 'zh-CN', 'credits', t).amount).toBe(w.about(w.credits('3')))
+    expect(priceTotalsText(sumPricesByUnit([apimartImage, metasoVideo]), 'zh-CN', 'cny', t).amount).not.toContain('秘塔')
+  })
+
+  it('换算那一段说不出是哪家时写美元，不编名字', async () => {
+    const t = await init('zh-CN')
+    const unnamed = { vendorKey: 'apimart', price: { ...amount, usd: 0.8, credits: 8, vendorName: undefined } as VendorPriceQuote }
+    const said = priceTotalsText(sumPricesByUnit([unnamed, metasoVideo]), 'zh-CN', 'credits', t)
+    expect(said.parts.map((part) => part.unit)).toEqual(['usd', 'credits'])
+    expect(said.amount).not.toContain('秘塔')
+  })
+})
+
 describe('印给人看的合计', () => {
   const rough = {
     kind: 'rough', mediaKind: 'image', basis: 'official-token', sourceReason: 'token', origin: 'snapshot', source: 'test',

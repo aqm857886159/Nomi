@@ -21,7 +21,7 @@ const aboutCredits = (value: string): string => about(t('generationCommon.compos
 
 const DRAFTED = { providerId: 'apimart', modelId: 'seedance-2-fast' } as const
 /** 价目主人对 APIMart 一镜报的价（用户在目录里填的点数，带美元换算）：卡上照发送键那一格印。 */
-const priced = (credits: number): VendorPriceQuote => ({ kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', source: 'catalog:apimart/seedance-2-fast' })
+const priced = (credits: number): VendorPriceQuote => ({ kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', vendorName: 'APIMart', source: 'catalog:apimart/seedance-2-fast' })
 const rough = {
   kind: 'rough', mediaKind: 'video', origin: 'snapshot', source: 'test', sourceReason: 'token', basis: 'official-token',
   asOf: '2026-12-14', unit: 'usd', usd: 0.25, credits: 2.5, creditsConversionAsOf: '2026-11-23',
@@ -248,7 +248,7 @@ describe('付费卡投影 · 等人决定', () => {
       realT('zh-CN'),
       { locale: 'zh-CN', unit: 'credits' },
     )!
-    expect(multiUnit.slot.price?.subtotal.amount).toBe(`${realT('zh-CN')('generationCommon.composer.sendCost.amount.about', { amount: realT('zh-CN')('generationCommon.composer.sendCost.amount.credits', { value: '0.7' }) })} + ${realT('zh-CN')('generationCommon.composer.sendCost.amount.credits', { value: '5' })}`)
+    expect(multiUnit.slot.price?.subtotal.amount).toBe(`${realT('zh-CN')('generationCommon.composer.sendCost.amount.about', { amount: `APIMart ${realT('zh-CN')('generationCommon.composer.sendCost.amount.credits', { value: '0.7' })}` })} + Acme Relay ${realT('zh-CN')('generationCommon.composer.sendCost.amount.credits', { value: '5' })}`)
   })
 
   it('图片：主按钮说「张」；有一段视频就说视频', () => {

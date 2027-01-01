@@ -176,9 +176,8 @@ export function ModelSettingsHome({
   const counts = Object.fromEntries(['image', 'video', 'audio', 'text'].map(kind => [kind, models.filter(m => m.kind === kind && !isPromptRefineOnly(m.meta)).length]))
   const subtitle = [
     groups.legacyBuiltin.length ? t('settings.modelsHome.legacyCount', { count: groups.legacyBuiltin.length }) : '',
-    !accounts.length
-      ? t('settings.modelsHome.disconnected', { name: featured[0]?.name ?? '' })
-      : !models.length ? '' : accounts.length > 1
+    // 一家都没接时不写这一句：首屏各行自己写着还没连，标题下不替他认定要接哪一家。
+    !models.length ? '' : accounts.length > 1
         // 两家名字连起来会把后面的模型数挤出窄窗口；名字就在下面的卡上。
         ? t('settings.modelsHome.accountsConnected', { total: accounts.length })
         : t('settings.modelsHome.accountConnected', { name: translateModelDisplayText(accounts[0]!.name) }),
@@ -189,7 +188,7 @@ export function ModelSettingsHome({
     <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="home" data-board="settings.models.account-replace-key-and-search">
       <SettingsPageHeader
         title={t('onboardingProviders.drawer.home.title')}
-        subtitle={loaded && !loadError ? subtitle : undefined}
+        subtitle={loaded && !loadError && subtitle ? subtitle : undefined}
         boardAnchor="settings.header"
       />
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">

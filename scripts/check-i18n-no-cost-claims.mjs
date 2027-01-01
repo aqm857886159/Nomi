@@ -312,7 +312,6 @@ export const FIX_HINT = '界面不谈钱（#957）：只说动作事实；上游
 
 const flatOf = (node, prefix = '') => Object.entries(node).flatMap(([key, value]) => (typeof value === 'string' ? [[`${prefix}${key}`, value]] : value && typeof value === 'object' ? flatOf(value, `${prefix}${key}.`) : []))
 
-/** 返回 { hits: [{locale,key,text}]，stale: [key] }。dictionaries = { 'zh-CN': {...}, en: {...} }。 */
 /** 钱的单位只叫「积分」（词条在 sendCost.amount.credits）：金额占位后面写「点」就红，登记过原句也不放行。{{count}} 点这类计数不是钱。 */
 export const RETIRED_MONEY_UNIT = /\{\{\s*(?:value|amount|credits|cost|balance|need|shortfall|points)\s*\}\}\s*点(?![击钟])/
 
@@ -323,6 +322,7 @@ export function scanRetiredUnit(sources) {
   return hits
 }
 
+/** 返回 { hits: [{locale,key,text}]，stale: [key] }。dictionaries = { 'zh-CN': {...}, en: {...} }。 */
 export function scanDictionaries(dictionaries, { notMoney = NOT_MONEY, chargeRiskExact = CHARGE_RISK_DISCLOSURE_EXACT } = {}) {
   const hits = []
   for (const locale of Object.keys(NO_COST_CLAIMS)) {
