@@ -72,6 +72,13 @@ export const LAST_EXIT_VALUES = [
   'unresponsive-killed', 'abnormal', 'unknown',
 ] as const
 export type LastExit = typeof LAST_EXIT_VALUES[number]
+/**
+ * 一次启动最远走到哪一步（同一份标记记的），按先后排：开窗前 / 窗口建了还没画面 / 画面出来了。
+ * `app.previous_exit` 单独一条事件带它；不往 `app.started` 里加格子、也不给 lastExit 加值——
+ * 老收件口按整条校验，多一格就把整条启动事件丢了。
+ */
+export const STARTUP_STAGES = ['before-window', 'window-blank', 'first-frame'] as const
+export type StartupStage = typeof STARTUP_STAGES[number]
 /** 主进程最长一次停顿（stallMonitor 的估计值，≥100ms 才算）。unknown = 监视器没在跑。 */
 export const MAIN_STALL_MAX_VALUES = ['unknown', 'none', '100-250', '250-1000', '1000-5000', 'gt-5000'] as const
 export type MainStallMax = typeof MAIN_STALL_MAX_VALUES[number]

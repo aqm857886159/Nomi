@@ -2,15 +2,19 @@ import { describe, expect, it } from 'vitest'
 
 import {
   deriveProductionShotState,
+  isProductionArtifactReady,
+  isProductionJobDone,
   isProductionJobInFlight,
   jobAwaitsHuman,
   productionJobPhase,
+  productionJobResults,
   productionShotIdForNode,
+  shotCountsTowardBatch,
 } from './productionShotPhase'
 import { decideShotClaim } from './decideShotClaim'
-import { currentShotAttempt, shotCountsTowardBatch } from './productionShotJobs'
+import { currentShotAttempt } from './productionShotJobs'
 import { applyProductionCommand } from '../productionRun/productionRunReducer'
-import type { ProductionGenerationPlan, ProductionJob, ProductionJobStatus, ProductionRun, ProductionRunStatus, ProductionRunStopReason } from '../productionRun/productionRunTypes'
+import type { ProductionArtifact, ProductionGenerationPlan, ProductionJob, ProductionJobStatus, ProductionRun, ProductionRunStatus, ProductionRunStopReason } from '../productionRun/productionRunTypes'
 
 // 制作里「一镜在哪一段」的唯一判定：主进程的画布落地投影与渲染层的排队 / 已停小标读的是同一个函数。
 
@@ -245,13 +249,44 @@ describe('productionJobPhase is exhaustive over ProductionJobStatus', () => {
       submission_unknown: null, reconciling: null, cancel_requested: null, detached: null,
       needs_attention: 'failed', cancelled_remote: 'failed', too_late: 'failed',
     }
-    for (const [status, phase] of Object.entries(expected)) expect(productionJobPhase(status as ProductionJobStatus), status).toBe(phase)
+    for (const status of Object.keys(expected) as ProductionJobStatus[]) {
+      expect(productionJobPhase(status), status).toBe(expected[status])
+      expect(isProductionJobDone(status), status).toBe(expected[status] === 'done')
+    }
   })
 
   it('「还在等供应商」= 有供应商任务号且在生成段', () => {
     expect(isProductionJobInFlight({ status: 'polling', providerTaskId: 't' })).toBe(true)
     expect(isProductionJobInFlight({ status: 'polling' })).toBe(false)
     expect(isProductionJobInFlight({ status: 'ready', providerTaskId: 't' })).toBe(false)
+  })
+})
+
+describe('production artifact readiness', () => {
+  it('accepts only ready and adopted statuses, including for untyped projections', () => {
+    const expected: Record<ProductionArtifact['status'], boolean> = {
+      candidate: false, ready: true, adopted: true, rejected: false,
+    }
+    for (const [status, ready] of Object.entries(expected)) {
+      expect(isProductionArtifactReady(status), status).toBe(ready)
+    }
+    expect(isProductionArtifactReady(undefined)).toBe(false)
+    expect(isProductionArtifactReady({ toString: () => 'ready' })).toBe(false)
+  })
+
+  it('projects only available image and video results for the requested job in ledger order', () => {
+    const artifacts = [
+      { jobId: 'job', kind: 'video', status: 'adopted' },
+      { jobId: 'job', kind: 'audio', status: 'ready' },
+      { jobId: 'other-job', kind: 'image', status: 'ready' },
+      { jobId: 'job', kind: 'image', status: 'candidate' },
+      { jobId: 'job', kind: 'image', status: 'ready' },
+    ] as const
+
+    expect(productionJobResults(artifacts, 'job')).toEqual([
+      { id: 'production-job', artifact: artifacts[0] },
+      { id: 'production-job-2', artifact: artifacts[4] },
+    ])
   })
 })
 

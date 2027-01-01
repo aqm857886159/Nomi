@@ -17,20 +17,6 @@
     }
   ],
   "forbidden_derivations": [],
-  "identity_fields": [
-    "version",
-    "bindingId",
-    "projectId",
-    "immutableProjectUuid",
-    "projectGeneration",
-    "webContentsId",
-    "processId",
-    "frameRoutingId",
-    "origin",
-    "surfaceInstanceId",
-    "portRevision",
-    "nonce"
-  ],
   "allowed_consumers": [
     "electron/surfacePortPreloadBridge.ts",
     "electron/capabilityCore/canvasReadSurfaceRegistry.ts",

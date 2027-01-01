@@ -148,7 +148,7 @@ describe('分镜多画面单框界面与状态解析', () => {
     expect(fresh).not.toBe('frame-2')
     const reordered = { ...next, ...moveShotFrameById(next, fresh, 0) }
     const states = rows(reordered)[0].exec.frameStates
-    expect(states?.[fresh]).toMatchObject({ status: 'ready', nodeId: null, resultUrl: null })
+    expect(states?.[fresh]).toMatchObject({ status: 'ready', nodeId: null, displayUrl: null })
     expect(states?.['frame-1']?.nodeId).toBe('legacy')
   })
 
@@ -394,6 +394,43 @@ describe('分镜多画面单框界面与状态解析', () => {
     }
   })
 
+  it('点过第 1 镜的画面以后往下滚，第 1 镜再重画几次，表和画面条都停在他滚到的地方', async () => {
+    const strip = (): HTMLElement => container!.querySelector('[data-shot-frame-viewport="true"]')!
+    // 照浏览器的做法：不说只滚最近一层，就连外面整张表一起滚回来。
+    HTMLElement.prototype.scrollIntoView = (options) => {
+      strip().scrollLeft = 0
+      if ((options as { container?: string }).container !== 'nearest') container!.scrollTop = 0
+    }
+    const shot: PlanShot = {
+      index: 1, shotId: 's1', shotKind: 'video', durationSec: 5, anchorIds: [], prompt: '街景',
+      modelKey: 'flux-3-video', modelVendor: 'apimart', modeId: 'i2v', frames: makeFrames(2),
+    }
+    let redraw = (): void => {}
+    function Row() {
+      redraw = React.useReducer((count: number) => count + 1, 0)[1]
+      const mentions = useShotRowMentions(shot, [], { projectAssets: [], canvasAssets: [] })
+      return (
+        <StoryboardShotRow
+          {...mentions} shot={shot}
+          promptSource={{ id: 's1', subscribe: () => () => {}, getSnapshot: () => shot.prompt }}
+          anchors={[]} modelOptions={MODELS} imageModelOptions={[MODELS[2]!]}
+          aspect="16:9" frameBox={{ width: 240, height: 135 }}
+          onUpdate={() => null} onChangeAspect={() => {}} onRemove={() => {}}
+        />
+      )
+    }
+    try {
+      await act(async () => { root!.render(<MantineProvider><Row /></MantineProvider>) })
+      await act(async () => { container!.querySelector<HTMLButtonElement>('[data-shot-frame-item="frame-2"]')!.click() })
+      container!.scrollTop = 200
+      strip().scrollLeft = 50
+      for (let i = 0; i < 3; i += 1) await act(async () => redraw())
+      expect([container!.scrollTop, strip().scrollLeft]).toEqual([200, 50])
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
+  })
+
   it('勾选工具栏第一颗按钮是「生成」，整片表头「先出首帧」开关只作用于视频镜且保留草稿', async () => {
     const onGenerate = vi.fn()
     await act(async () => {
@@ -600,7 +637,7 @@ describe('分镜多画面单框界面与状态解析', () => {
               shotIndex={4}
               display={display}
               frameBox={{ width: 240, height: 135 }}
-              activeTarget={{ kind: 'video' }}
+              activeFrameId={null}
               hasInactiveDraft={false}
               pickingPair={null}
               onSelectVideo={() => {}}
@@ -632,7 +669,7 @@ describe('分镜多画面单框界面与状态解析', () => {
               shotIndex={5}
               display={display}
               frameBox={{ width: 240, height: 135 }}
-              activeTarget={{ kind: 'video' }}
+              activeFrameId={null}
               hasInactiveDraft={false}
               pickingPair={null}
               onSelectVideo={() => {}}

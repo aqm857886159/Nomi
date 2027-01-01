@@ -22,6 +22,7 @@ import { applyCanvasToolCall, resolveCanvasToolNodeId } from '../generationCanva
 import { listAvailableModelsForAgent } from '../generationCanvas/agent/availableModels'
 import { getVendorPreference } from '../api/vendorPreferenceApi'
 import { buildModelEntryIndex } from '../../../electron/shared/canvas/plannedNodeMeta'
+import { preloadNodeModelRecords } from '../generationCanvas/nodes/nodeModelRecord'
 import {
   materializedNodeIdsByClientId,
   productionShotStampId,
@@ -43,6 +44,7 @@ import { persistActiveWorkbenchProjectNow } from '../project/workbenchProjectSes
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
 import type { MediaDimensions } from '../generationCanvas/nodes/nodeSizing'
 import type { HeldNodeOutcome } from '../generationCanvas/store/nodeRunOutcome'
+import { isLiveRun } from '../generationCanvas/store/runRecordHelpers'
 import { findAnchorNode, findShotNode } from '../creation/storyboard/exec/storyboardNodeBinding'
 import { stableShotId, type PlanAnchor } from '../generationCanvas/agent/storyboardPlan'
 import { modelText } from '../ai/systemPrompt/modelText'
@@ -341,6 +343,7 @@ export async function materializeShots(payload: MaterializeShotsPayload): Promis
     const entryByKey = needsModels
       ? buildModelEntryIndex(await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
       : buildModelEntryIndex([])
+    if (needsModels) await preloadNodeModelRecords()
     project.assertCurrent()
     const live = useGenerationCanvasStore.getState().nodes
     const bindings = live === beforeEdit.nodes ? stampedByShot : materializedNodeIdsByClientId(live, materializationOperationId, targets)
@@ -543,7 +546,7 @@ function applyShotGeneration(nodeId: string, generation: MaterializeShotGenerati
   if (!node) return
   const latest = node.runs?.[0]
   const latestIsOurs = isProductionRunRecord(latest)
-  const latestInFlight = latest?.status === 'running' || latest?.status === 'queued'
+  const latestInFlight = isLiveRun(latest)
   if (generation.state === 'ended') {
     if (latestIsOurs && latestInFlight) store.setNodeStatus(nodeId, 'idle')
     return

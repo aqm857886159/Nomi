@@ -68,8 +68,9 @@ async function play({ win, panel, project, id, relay, fixture }) {
   if (initial !== kernel.timelineRevision(project.payload.timeline)) throw Error('Seed timeline drifted')
   const card = panel.locator(APPROVAL_CARD)
   const running = panel.locator(COMPOSER + '[data-mode="running"]')
-  // 面板开着时，改完的凭据就是聊天回执那一行（提示只在回执看不见时弹）。
-  const applyReceipt = id === 'T06' ? null : panel.locator('[data-v4-receipt-view]').first()
+  // 面板开着时，改完的凭据就是人话下面「撤销这 N 处」那一行；没全照要求改到的，是直接写着哪处没落到的那一行。
+  const applyReceipt = id === 'T06' ? null
+    : panel.locator('[data-v4-changes-row], [data-v4-editing-timeline-notice][data-status="output-available"]').first()
   const cards = []
   let sawReceipt = false, started = false, question = ''
   relay?.start()

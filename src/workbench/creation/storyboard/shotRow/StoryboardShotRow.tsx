@@ -107,6 +107,8 @@ type Props = {
   mentionUpload?: MentionUploadControls
   /** 提示词里多出来的一张图是谁（参考卡 / 画布结果 / 项目文件）。没给就只按地址认。 */
   referenceByUrl?: (url: string) => ShotReferencePick
+  /** 参考行小方块按原图地址查小图预览地址。 */
+  thumbnailByUrl?: (url: string) => string | undefined
   storyboardProfile?: StoryboardProfile
   onGenerate?: (() => void) | undefined
   onGenerateFrame?: ((frameId: string) => void) | undefined
@@ -169,7 +171,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
     onGenerate, onOpenPreview, onRegenerate, onRecover, onToggleFrozen,
     onInsertBelow,
     onRerunFreshRefs, onUpdate, onRemove, promptInvalid, durationWarning,
-    mentionSearch, onMentionSelect, referenceByUrl = referenceFromAddress, currentRefUrls, mentionUpload, storyboardProfile, sourceSegment,
+    mentionSearch, onMentionSelect, referenceByUrl = referenceFromAddress, thumbnailByUrl, currentRefUrls, mentionUpload, storyboardProfile, sourceSegment,
   } = props
   const orderedVendorKeys = useVendorPreferenceOrder()
   const referenceChipNames = React.useMemo(() => referenceChipNamesOf(shot.referenceBindings), [shot.referenceBindings])
@@ -231,7 +233,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
     frameImageUrls: props.frameImageUrls,
     frameStates: exec?.frameStates,
     reservedFrameIds: exec?.reservedFrameIds,
-    keyframeResultUrl: exec?.keyframeNode?.result?.url,
+    keyframeResultUrl: exec?.keyframeNode?.result?.thumbnailUrl || exec?.keyframeNode?.result?.url,
     onUpdate,
   })
   const { activeFrame, activeFrameIndex, frameDisplay, activeTransition, pickingPair } = frameEditing
@@ -247,7 +249,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
       : t('storyboardEditor.anchorPolicy.rowIgnoredNoAlt', { names, mode })
   }
   const ignoredNames = (exec?.ignoredAnchors ?? []).map((anchor) => anchor.name).join(t('storyboardEditor.anchorPolicy.nameSeparator'))
-  const referenceRow: ReferenceRow = { mode: resolvedMode, archetype: resolved?.archetype ?? null, canSwitchMode: !exec?.resultUrl && exec?.status !== 'generating' }
+  const referenceRow: ReferenceRow = { mode: resolvedMode, archetype: resolved?.archetype ?? null, canSwitchMode: !exec?.displayUrl && exec?.status !== 'generating' }
   const referenceNotice = useReferenceNotice()
   const editReferences = useReferenceEdits(onUpdate, referenceRow.canSwitchMode)
 
@@ -357,7 +359,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           ) : null}
           {props.onLocateInCanvas ? <ShotRowMenuItem icon={<IconFocus2 />} label={t('storyboardEditor.rowMenu.locateInCanvas')} onClick={() => { props.onLocateInCanvas?.(); closeMenus() }} /> : null}
           {/* 画幅不再住这里：参数面板里「比例」那一组就是它的家；首帧总开关已移到分镜表表头。 */}
-          {onToggleFrozen && exec?.resultUrl ? (
+          {onToggleFrozen && exec?.displayUrl ? (
             <ShotRowMenuItem
               icon={exec.locked ? <IconLockOpen /> : <IconLock />}
               label={exec.locked ? t('storyboardEditor.frame.undoFinalize') : t('storyboardEditor.frame.freeze')}
@@ -449,7 +451,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
           shotIndex={shot.index}
           display={frameDisplay}
           frameBox={frameBox}
-          activeTarget={activeFrame ? { kind: 'frame', frameId: activeFrame.id } : { kind: 'video' }}
+          activeFrameId={activeFrame?.id ?? null}
           frameImageUrls={frameEditing.mergedFrameImageUrls}
           frameStates={exec?.frameStates}
           hasInactiveDraft={Boolean(shot.inactiveFirstFrameDraft)}
@@ -547,6 +549,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
                     })
                   }}
                   onInsertMention={mentionSearch ? insertMention : undefined}
+                  thumbnailByUrl={thumbnailByUrl}
                   mention={mentionSearch ? { search: mentionSearch, upload: mentionUpload, start: startMention } : undefined}
                   canSwitchMode={referenceRow.canSwitchMode}
                   notice={referenceNotice}
@@ -600,6 +603,8 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
               onUpdate={onUpdate}
               onGenerate={statusTag ? undefined : onGenerate}
               generating={props.actionBusy || exec?.status === 'generating'}
+              queued={Boolean(exec?.queued)}
+              queuedNodeId={exec?.queuedNodeId}
               generateDisabled={missingRequired}
               generateDisabledReason={missingRequiredTitle}
               statusTag={statusTag}

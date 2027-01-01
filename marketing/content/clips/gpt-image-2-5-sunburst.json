@@ -29,6 +29,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "93b5a7ac723a3604e78e1a0d00d167e6ea22ff59483678bc462b20b26fc6d26d",
+        "names": []
       }
     },
     {
@@ -59,6 +63,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "c4690cd382dcce86b843f4ed84f9b2a3024991b75cf50f1f3c3d16918956e59b",
+        "names": []
       }
     },
     {
@@ -89,6 +97,10 @@
         "ui": "none",
         "celeb": "none",
         "weak": "none"
+      },
+      "screen": {
+        "sha256": "275eedf8d32ded9bf29815e7ee13fc69ebdfc24fe37d4f15e1e3dd064a4412dd",
+        "names": []
       }
     }
   ]

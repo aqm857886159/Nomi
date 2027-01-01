@@ -1,5 +1,6 @@
 import { userFailureText } from '../../observability/userText'
 import { ApimartConnectedHint } from '../../../ui/onboarding/ApimartConnectedHint'
+import { openApimartConnectForShot } from '../../../ui/onboarding/apimartConnectRoute'
 import { notify } from '../../../ui/notificationPolicy'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import React, { type JSX } from 'react'
@@ -20,6 +21,7 @@ import { nodePromptReferences } from './nodePromptReferences'
 import { useNodeMentionSource } from './useNodeMentionSource'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { isLiveGenerationStatus } from '../store/runRecordHelpers'
 import { NodeWriteAccessProvider, useNodeWriteAccess } from './nodeWriteAccess'
 import { canRunGenerationNode, unmetReferenceDependencyForNode } from '../runner/generationRunController'
 import { startGenerationFromComposer } from './composerRun'
@@ -59,6 +61,7 @@ import { IconArrowsDiagonal, IconArrowsDiagonalMinimize2, IconRefresh } from '@t
 import { layerSplitComposerState } from './layerSplitComposerState'
 import { LayerSplitComposerNote } from './LayerSplitComposerNote'
 import { useSendCost } from '../spend/useSendCost'
+import { canvasConnectShot } from '../../../ui/onboarding/apimartCanvasConnectShot'
 import { useSendCostLowBalance } from '../spend/useSendCostLowBalance'
 import { ReferenceNamesContext, resolveReferenceInfos } from '../../assets/referenceNames'
 import { calledName, mentionUrlsInOrder } from '../../assets/promptMentions'
@@ -169,8 +172,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
     },
   }), [latestNode, nodeId, updateNode])
   const writeAccess = React.useMemo(() => ({ updateNode, latestNode, canWrite: () => !readOnlyRef.current, ...(connectNodes ? { connectNodes: ((...args: Parameters<typeof connectNodes>) => { if (!readOnlyRef.current) return connectNodes(...args) }) as typeof connectNodes } : {}) }), [updateNode, latestNode, connectNodes])
-  const status = node.status || 'idle'
-  const isGenerating = status === 'queued' || status === 'running'
+  const isGenerating = isLiveGenerationStatus(node.status)
   const hasResult = Boolean(node.result?.url)
   const nodeExecutionKind = getGenerationNodeExecutionKind(node.kind)
   // 这张卡读得到的那一小片图（composerGraphSnapshot）：依赖面没变就是同一份，别的卡的生成进度、拖动不让生成框重渲。
@@ -603,7 +605,9 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
               disabled: !canGenerateNow || productionClaimBlocked || directorPreviewBlock !== null,
               disabledTarget: modelUnavailable ? 'model' : undefined,
               onClick: handleGenerate,
+              queue: { nodeId: node.id, shot: Boolean(node.meta?.shotId) },
             },
+            onConnectModel: () => openApimartConnectForShot(canvasConnectShot(latestNode(nodeId) ?? node, graph)),
             connectTooltip: nodeExecutionKind === 'image'
               ? t('onboardingProviders.entries.composerTooltipImage')
               : nodeExecutionKind === 'video'

@@ -1,4 +1,5 @@
 import type { TimelineState } from '../timeline/timelineTypes'
+import { movingEndFrame } from '../player/timelinePlayback'
 import { resolveActiveClipsAtFrame, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
 import { resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 
@@ -27,7 +28,12 @@ function cacheStageInterval(timeline: TimelineState, frame: number, seekEpoch: n
   // 转场始于入片起点，只需额外纳入当前转场的结束帧。
   const transitions = timeline.transitions?.length ? resolveTimelineTransitionsAtFrame(timeline, frame) : []
   for (const transition of transitions) end = Math.min(end, transition.endFrame)
-  const clips = resolveActiveClipsAtFrame(timeline, frame).map(clip => `${clip.type}:${clip.id}`).join(',')
+  // 短片的最后一格停住时只更新一次舞台，音乐、字幕和下一镜继续按原时间走。
+  const clips = resolveActiveClipsAtFrame(timeline, frame).map(clip => {
+    const movingEnd = movingEndFrame(clip)
+    if (movingEnd > frame) end = Math.min(end, movingEnd)
+    return `${clip.type}:${clip.id}${frame >= movingEnd ? ':hold' : ''}`
+  }).join(',')
   const text = resolveActiveTextClipsAtFrame(timeline, frame).map(clip => clip.id).join(',')
   const effects = transitions.map(({ transition: t }) => `${t.fromClipId}>${t.toClipId}:${t.type}`).join(',')
   const key = `playing|${seekEpoch}|${clips}|${effects}|${text}`

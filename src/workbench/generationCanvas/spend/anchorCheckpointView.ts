@@ -1,4 +1,6 @@
 import i18n from '../../../i18n'
+import { isProductionArtifactReady } from '../../../../electron/shared/productionShotPhase'
+import { projectPromptForDisplay } from '../../../../electron/shared/storyboard/promptMentions'
 import { buildNomiLocalAssetUrl } from '../../../media/nomiLocalAssetUrl'
 import type {
   ProductionArtifact,
@@ -56,7 +58,7 @@ function safeRelativePath(value: string | undefined): value is string {
 
 /** 从 candidate.prompt 取人话名称：取第一段（换行/句号/顿号前），剥掉角色前缀（「男生 · 」）+ 「定妆照/参考/形象」尾巴，截断。 */
 function anchorName(shot: ProductionGenerationShot | undefined): string {
-  const raw = shot?.candidate?.prompt?.trim() ?? ''
+  const raw = projectPromptForDisplay(shot?.candidate?.prompt ?? '', []).trim()
   if (!raw) return ''
   // 先在句读处断第一段（不含中点·，中点是角色分隔符另处理）。
   const firstSegment = raw.split(/[\n。，,、:：]/)[0]?.trim() ?? raw
@@ -119,7 +121,7 @@ function thumbnailForReference(run: ProductionRun, reference: { assetId: string;
     (candidate: ProductionArtifact) =>
       (candidate.artifactId === reference.assetId || candidate.contentHash === reference.contentHash) &&
       candidate.kind === 'image' &&
-      (candidate.status === 'ready' || candidate.status === 'adopted') &&
+      isProductionArtifactReady(candidate.status) &&
       (safeRelativePath(candidate.thumbnailRelativePath) || safeRelativePath(candidate.projectRelativePath)),
   )
   if (!artifact) return null
@@ -142,7 +144,7 @@ function thumbnailFor(
     (candidate: ProductionArtifact) =>
       candidate.jobId === jobId &&
       candidate.kind === 'image' &&
-      (candidate.status === 'ready' || candidate.status === 'adopted') &&
+      isProductionArtifactReady(candidate.status) &&
       (safeRelativePath(candidate.thumbnailRelativePath) || safeRelativePath(candidate.projectRelativePath)),
   )
   if (!artifact) return null

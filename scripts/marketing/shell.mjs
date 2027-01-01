@@ -1,12 +1,14 @@
 // 官网所有页面共用的外壳：<head> 里的 SEO 元数据、字体、顶栏、页脚、下载弹窗与页面脚本。
 // 首页、快速上手和三个库、功能介绍都从这里出壳——顶栏只有这一份（2026-09-28 之前首页与快速上手各拼一遍）。
-// 2026-12-07 换成 A 稿「片场暗房」（D-1207-site-style-a）：只有暗色一套，顶栏是衬线字标 + 文字导航 + 白色「免费下载」。
+// 样子全在 styles.mjs，数全在 tokens.css（用户 2026-12-31 点头的底子）：只有暗色一套。字体从 fonts.mjs 来：标题一款宋体，正文一款黑体。
 import { homepageClientJs } from './client.mjs'
 import { contentByLocale } from './content.mjs'
 import { downloadUrls } from './downloads.mjs'
+import { fontTags } from './fonts.mjs'
 import { renderCopyButton } from './library/common.mjs'
-import { localizedPath, localizedRoutes } from './routes.mjs'
-import { baseCss, japaneseTypography, multilingualNavCss } from './styles.mjs'
+import { NAV_ITEMS, localizedPath, localizedRoutes } from './routes.mjs'
+import { baseCss } from './styles.mjs'
+import { typeset } from './typeset.mjs'
 
 export { localizedPath }
 
@@ -18,6 +20,25 @@ export const escapeText = (value) => String(value)
 export const escapeAttr = (value) => escapeText(value)
   .replaceAll('"', '&quot;')
   .replaceAll("'", '&#39;')
+
+// 说明和标题的断行：每一截自己是一个整体，一行放不下就在两截之间断，一截自己超过一行才折。说明按问号、句号分截，标题再加上逗号、顿号。
+const SENTENCE_END = /(?<=[？！。])(?=\S)|(?<=[?!.])(?=\s+\S)/
+const CLAUSE_END = /(?<=[，、？！。])(?=\S)/
+
+function turns(text, end) {
+  const parts = String(text).split(end)
+  if (parts.length < 2) return escapeText(text)
+  return parts.map((part) => {
+    const words = part.trimStart()
+    return `${part.slice(0, part.length - words.length)}<span class="turn">${escapeText(words)}</span>`
+  }).join('')
+}
+
+/** 一问一答、几个短句连着说的那种说明。 */
+export const renderTurns = (text, className = 'body') => `<p class="${escapeAttr(className)}">${turns(text, SENTENCE_END)}</p>`
+
+/** 用逗号、顿号、问号连着几截的标题。 */
+export const titleTurns = (text) => turns(text, CLAUSE_END)
 
 export const externalAttrs = 'target="_blank" rel="noreferrer"'
 
@@ -34,16 +55,6 @@ function languageLinks(locale, route, footer = false) {
   }).join(' ')
 }
 
-/** 顶栏：六个站内去处（教程站顶栏也读这一份）。GitHub 是站外链接，单独排在最后，不进这张表。`pageKey` 决定哪一项高亮。 */
-export const NAV_ITEMS = [
-  { key: 'features', path: '/features' },
-  { key: 'models', path: '/models' },
-  { key: 'prompts', path: '/prompts' },
-  { key: 'skills', path: '/skills' },
-  { key: 'pricing', path: '/pricing' },
-  { key: 'quickstart', path: '/quickstart' },
-]
-
 function renderMetadata(metadata) {
   const alternates = metadata.alternates
     .map(({ lang, href }) => `<link rel="alternate" hreflang="${escapeAttr(lang)}" href="${escapeAttr(href)}" />`)
@@ -51,7 +62,7 @@ function renderMetadata(metadata) {
   const jsonLd = JSON.stringify(metadata.jsonLd).replaceAll('<', '\\u003c')
   return `<title>${escapeText(metadata.title)}</title>
 <meta name="description" content="${escapeAttr(metadata.description)}" />
-<meta name="robots" content="index,follow,max-image-preview:large" />
+<meta name="robots" content="${metadata.unlisted ? 'noindex,follow' : 'index,follow,max-image-preview:large'}" />
 <meta name="theme-color" content="#0b0b0c" />
 <link rel="canonical" href="${escapeAttr(metadata.canonical)}" />
 ${alternates}
@@ -72,15 +83,27 @@ ${alternates}
 }
 
 const siteIcon = '<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />'
-const wordmark = (locale) => `<a class="wordmark" data-board="topbar.wordmark" href="${escapeAttr(localizedPath(locale, '/'))}">Nomi</a>`
+/** 字标：和软件里一样，中间那个 m 是蓝的。 */
+export const WORDMARK = 'No<i>m</i>i'
+const wordmark = (locale) => `<a class="wordmark" data-board="topbar.wordmark" href="${escapeAttr(localizedPath(locale, '/'))}">${WORDMARK}</a>`
 
 // 任意深度的失效链接都返回同一份 HTML。两种语言同时可用，不加载页面脚本或下载弹窗。
 export function renderNotFound() {
-  const links = (locale, title, home) => `<section lang="${locale}">
-  <h2>${title}</h2>
-  <a class="button primary small" href="${localizedPath(locale, '/')}">${home}</a>
-  <a class="button quiet small" href="${localizedPath(locale, '/skills')}">${escapeText(contentByLocale[locale].nav.skills)}</a>
+  const links = (locale, title, home) => `<section class="block" lang="${locale}">
+  <div class="wrap">
+    <h2>${title}</h2>
+    <div class="actions">
+      <a class="button primary" href="${localizedPath(locale, '/')}">${home}</a>
+      <a class="button" href="${localizedPath(locale, '/skills')}">${escapeText(contentByLocale[locale].nav.skills)}</a>
+    </div>
+  </div>
 </section>`
+  const body = `<header class="site-header"><div class="nav wrap">${wordmark('zh-CN')}</div></header>
+<main>
+<section class="page-hero"><div class="wrap"><h1>404</h1></div></section>
+${links('zh-CN', '找不到这个页面', '返回首页')}
+${links('en', 'Page not found', 'Back to home')}
+</main>`
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -89,24 +112,11 @@ export function renderNotFound() {
 <meta name="robots" content="noindex" />
 <title>404 · 找不到页面 · Page not found · Nomi</title>
 ${siteIcon}
-<style>${baseCss}
-@media (prefers-color-scheme: light) {
-  :root { color-scheme: light; --ground: #faf9f6; --ink: #141416; --line-strong: #c8c5bc; --accent: #215cac; }
-  .button.primary:hover { background: var(--accent); }
-}
-main { text-align: center; padding-block: clamp(36px, 12vh, 144px); }
-h1 { color: var(--accent); font-size: clamp(84px, 14vw, 152px); line-height: 1; margin: 0; }
-h2 { font-size: clamp(24px, 4vw, 32px); margin: 32px 0 16px; }
-.button + .button { margin-inline-start: 6px; }
-</style>
+${fontTags(`<html lang="zh-CN">${body}`)}
+<style>${baseCss}</style>
 </head>
 <body>
-<header class="site-header"><div class="nav wrap">${wordmark('zh-CN')}</div></header>
-<main class="wrap">
-<h1>404</h1>
-${links('zh-CN', '找不到这个页面', '返回首页')}
-${links('en', 'Page not found', 'Back to home')}
-</main>
+${body}
 </body>
 </html>
 `
@@ -128,8 +138,8 @@ function renderNav(content, locale, pageKey, alternateHref, runtimeRepositoryUrl
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       ${languageLinks(locale, alternateHref)}
-      <a class="button primary small" data-download-nomi href="#download-options">${escapeText(content.nav.download)}</a>
-      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">${escapeText(content.nav.menu)}</button>
+      <a class="button primary" data-download-nomi href="#download-options">${escapeText(content.nav.download)}</a>
+      <button class="button menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">${escapeText(content.nav.menu)}</button>
     </div>
   </nav>
 </header>`
@@ -152,11 +162,10 @@ function renderFooter(content, shared, locale, alternateHref, pageKey) {
   const communityHref = pageKey === 'home' ? '#community' : `${localizedPath(locale, '/')}#community`
   return `<footer class="footer">
   <div class="wrap">
-    <span class="wordmark">Nomi</span>
+    <span class="wordmark">${WORDMARK}</span>
     <nav class="footer-links" aria-label="${escapeAttr(content.footer.sitemapLabel)}">
       ${libraries}
       <a href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(content.footer.pricing)}</a>
-      <a href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(content.footer.calculator)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/changelog'))}">${escapeText(content.footer.changelog)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/faq'))}">${escapeText(content.footer.faq)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/alternatives/libtv'))}" data-board="alt.footer-link">${escapeText(content.footer.alternatives)}</a>
@@ -186,8 +195,8 @@ function renderMacInstallGuide(content, commandId = '') {
     ? `<div class="mac-install-copy"><code class="mac-install-command" id="${commandId}">${escapeText(content.download.macCommand)}</code>${renderCopyButton(commandId, content.htmlLang)}</div>`
     : `<code class="mac-install-command">${escapeText(content.download.macCommand)}</code>`
   const steps = content.download.macSteps.map((step) => `<li>${escapeText(step)}</li>`).join('')
-  return `<section class="mac-install-guide" data-mac-install-guide>
-  <strong class="mac-install-guide-title">${escapeText(content.download.macGuideTitle)}</strong>
+  return `<section class="install-guide" data-mac-install-guide>
+  <strong class="install-guide-title">${escapeText(content.download.macGuideTitle)}</strong>
   <p>${escapeText(content.download.macGuideSummary)}</p>
   <ol>${steps}</ol>
   <p>${escapeText(content.download.macDamaged)}</p>
@@ -195,44 +204,31 @@ function renderMacInstallGuide(content, commandId = '') {
 </section>`
 }
 
+function renderWindowsInstallGuide(content) {
+  return `<section class="install-guide" data-windows-install-guide>
+  <strong class="install-guide-title">${escapeText(content.download.windowsGuideTitle)}</strong>
+  <p>${escapeText(content.download.windowsGuideSummary)}</p>
+  <ol>${content.download.windowsSteps.map((step) => `<li>${escapeText(step)}</li>`).join('')}</ol>
+</section>`
+}
+
 function renderDialogs(content) {
   return `<dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title" tabindex="-1"><span class="when-choosing">${escapeText(content.download.title)}</span><span class="when-started">${escapeText(content.download.startedTitle)}</span></strong><button class="dialog-close" type="button" aria-label="${escapeAttr(content.a11y.close)}">×</button></div>
-  <div class="dialog-body download-dialog-body"><details class="download-switch" open><summary>${escapeText(content.download.switchVersion)}</summary><div class="download-options">${renderDownloadOptions(content)}</div></details>${renderMacInstallGuide(content, 'mac-install-command')}</div>
+  <div class="dialog-body download-dialog-body"><details class="download-switch" open><summary>${escapeText(content.download.switchVersion)}</summary><div class="download-options">${renderDownloadOptions(content)}</div></details>${renderWindowsInstallGuide(content)}${renderMacInstallGuide(content, 'mac-install-command')}</div>
 </dialog>`
 }
 
 function renderNoScriptDownload(content) {
-  return `<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>${escapeText(content.download.title)}</h2><div class="download-options">${renderDownloadOptions(content)}</div>${renderMacInstallGuide(content)}</div></section></noscript>`
+  return `<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>${escapeText(content.download.title)}</h2><div class="download-options">${renderDownloadOptions(content)}</div>${renderWindowsInstallGuide(content)}${renderMacInstallGuide(content)}</div></section></noscript>`
 }
 
 // Tripo 联盟计划（走 impact.com）的站点归属验证：它抓首页 <head> 找这一行，原样照抄、不能改写法。
 const IMPACT_SITE_VERIFICATION = `<meta name='impact-site-verification' value='0000cd66-6785-40fa-969f-40fb56143c8d'>`
 
-// 字体两份请求（Google Fonts css2，都带 display=swap）：
-//   · 衬线标题字（Noto Serif SC 700）只要这一页标题里真出现的字：text= 子集由页面里 h1 / h2 / 字标的文字算出来，
-//     汉字字体几十 KB 而不是几 MB。text= 管整条请求，所以正文字（Inter、JetBrains Mono）另走一条。
-//   · 两条都不挡首屏：media=print 先下、加载完换成 all；不开脚本的人由 <noscript> 里同一个地址照常加载。
-const UI_FONTS = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap'
-const SERIF_SOURCES = /<(h1|h2)\b[^>]*>([\s\S]*?)<\/\1>|<[a-z]+ class="wordmark"[^>]*>([\s\S]*?)<\/[a-z]+>/g
-const decodeEntities = (value) => value
-  .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&')
-
-/** 页面上用衬线字的全部文字（去重、排序，空白不算）。门岗按同一个规则核对：每个标题字都在子集里。 */
-export function serifSubset(html) {
-  const chars = new Set()
-  for (const match of html.matchAll(SERIF_SOURCES)) {
-    const text = decodeEntities((match[2] ?? match[3]).replace(/<[^>]+>/g, ''))
-    for (const char of text) if (char.trim()) chars.add(char)
-  }
-  return [...chars].sort().join('')
-}
-
-export const serifStylesheet = (text, locale) => `https://fonts.googleapis.com/css2?family=Noto+Serif+${locale === 'ja' ? 'JP' : 'SC'}:wght@700&display=swap&text=${encodeURIComponent(text)}`
-
-function fontLinks(serifText, locale) {
-  return [serifStylesheet(serifText, locale), UI_FONTS].map((href) => `<link rel="stylesheet" href="${escapeAttr(href)}" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="${escapeAttr(href)}" /></noscript>`).join('\n')
+/** 问答清单：全站的常见问题（问答页、首页、模型页、对比页、算钱页、快速上手）都从这里出。答案里要放链接的传 `aHtml`。 */
+export function renderFaqList(items) {
+  return `<div class="faq">${items.map((item) => `<details${item.id ? ` id="${escapeAttr(item.id)}"` : ''}><summary>${escapeText(item.q)}</summary><p>${item.aHtml ?? escapeText(item.a)}</p></details>`).join('\n')}</div>`
 }
 
 /**
@@ -267,10 +263,9 @@ export function renderDocument({
     })
     .join('')
   const home = pageKey === 'home'
+  const hasFilms = home || main.includes('data-film-frame')
   const content = contentByLocale[locale]
   if (!content) throw new Error(`Unknown marketing locale: ${locale}`)
-  const localeCss = (metadata.alternates.some(({ lang }) => lang === 'ja') ? multilingualNavCss : '')
-    + (locale === 'ja' ? japaneseTypography : '')
   const body = `<a class="skip-link" href="#main">${escapeText(content.a11y.skip)}</a>
 ${renderNav(content, locale, pageKey, alternateHref, runtimeFacts.repositoryUrl)}
 ${home ? renderLocaleHint(content, locale, alternateHref) : ''}<main id="main">
@@ -279,22 +274,20 @@ ${locale === 'ja' ? main.replace(/^[ \t]+$/gm, '') : main}
 ${renderFooter(content, runtimeFacts, locale, alternateHref, pageKey)}
 ${renderDialogs(content)}
 ${renderNoScriptDownload(content)}
-<script>${homepageClientJs(downloadUrls, { home })}</script>${extraScriptTags}`
-  return `<!doctype html>
+<script>${homepageClientJs(downloadUrls, { home, hasFilms })}</script>${extraScriptTags}`
+  return typeset(`<!doctype html>
 <html lang="${escapeAttr(content.htmlLang)}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 ${renderMetadata(metadata)}
 ${home ? `${IMPACT_SITE_VERIFICATION}\n` : ''}${siteIcon}
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />\n` : ''}${fontLinks(serifSubset(body), locale)}
-<style>${css}${localeCss}</style>${extraHead ? `\n${extraHead}` : ''}
+${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />\n` : ''}${fontTags(`<html lang="${content.htmlLang}">${body}`)}
+<style>${css}</style>${extraHead ? `\n${extraHead}` : ''}
 </head>
 <body class="page-${pageKey}">
 ${body}
 </body>
 </html>
-`
+`)
 }

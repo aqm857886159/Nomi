@@ -181,11 +181,6 @@ const scenes = {
     await shot('04-听完一遍')
 
     const file = await film.export()
-    const size = checkFilm(file)
-    for (const [index, frame] of [[0, 3], [0, 76], [0, 151], [1, 153], [1, 200], [1, 273]]) {
-      expect(sameAsPhoto(file, frame, PHOTOS[index], size, `photo-${frame}`), `第 ${frame} 帧就是那张照片铺满画面，没有别的字`).toBeGreaterThanOrEqual(99)
-    }
-    for (const frame of [151, 273, 425]) execFileSync(ffmpeg, ['-v', 'error', '-y', '-ss', String(frame / FPS), '-i', file, '-frames:v', '1', path.join(outDir, `main-成片-${frame}.png`)])
     await expect(win.locator('[data-first-film-ask-open]'), '这时才请他说一个新画面').toBeVisible()
     await shot('05-手里有了一条片子')
 
@@ -205,6 +200,12 @@ const scenes = {
     await shot('07-开户')
     await win.keyboard.press('Escape')
     await expect(win.getByText('第一句改成欢迎光临', { exact: true }).first(), '退回来话还在').toBeVisible({ timeout: LONG })
+    // 逐格核成片要解码好几遍，放在走完之后：夹在中间，慢机器上「已导出」那句早就到点收了。
+    const size = checkFilm(file)
+    for (const [index, frame] of [[0, 3], [0, 76], [0, 151], [1, 153], [1, 200], [1, 273]]) {
+      expect(sameAsPhoto(file, frame, PHOTOS[index], size, `photo-${frame}`), `第 ${frame} 帧就是那张照片铺满画面，没有别的字`).toBeGreaterThanOrEqual(99)
+    }
+    for (const frame of [151, 273, 425]) execFileSync(ffmpeg, ['-v', 'error', '-y', '-ss', String(frame / FPS), '-i', file, '-frames:v', '1', path.join(outDir, `main-成片-${frame}.png`)])
 
     await backToLibrary(win)
     await expect(win.locator('[data-project-card]'), '项目库里就这一条，叫他写的那句').toContainText(LINE)

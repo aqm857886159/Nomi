@@ -13,6 +13,7 @@
 import { queuedForProvider, resumeProviderQueue } from '../productionRun/providerSubmissionQueue'
 import { closeExpiredProviderQueue } from './canvasShotHandover'
 import { latestJobForShot } from '../shared/productionShotJobs'
+import { isProductionArtifactReady, isProductionJobDone } from '../shared/productionShotPhase'
 import { logInfo, logWarn } from '../logging/logger'
 import { hasWorkToWatch, runWantsDriver } from '../productionRun/productionRunLifecycle'
 import type { MultiShotBatchScheduler } from '../productionRun/multiShotBatchScheduler'
@@ -300,10 +301,10 @@ export async function reconcileOpenProjectRuns(deps: {
           deps.kickSchedulerForRun(projectId, run.runId)
           continue
         }
-        const readyJob = refreshed.jobs.find((job) => ['ready', 'adopted'].includes(job.status))
+        const readyJob = refreshed.jobs.find((job) => isProductionJobDone(job.status))
         const readyArtifact = readyJob
           ? refreshed.artifacts.find((artifact) => artifact.jobId === readyJob.jobId
-            && ['ready', 'adopted'].includes(artifact.status)
+            && isProductionArtifactReady(artifact.status)
             && Boolean(artifact.contentHash)
             && Boolean(artifact.projectRelativePath || artifact.thumbnailRelativePath))
           : undefined

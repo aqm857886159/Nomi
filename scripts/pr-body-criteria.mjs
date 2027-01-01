@@ -292,7 +292,7 @@ export function checkBoardClaim(body, { inferred, files = [], strict = false, cl
  *   files: [{ path, status }]（status 用本地 git 的 A / D / M / T 等单字母状态）；
  *   fetch(path, side) → 文本 | null（side = 'base' | 'head'；取不到 = null）。
  * 「被删」= 条目文件在 base 有、head 没有（D，或 head 取不到而 base 取得到）。
- * 转换怎么算只有一份实现：fixedTransitions（check:escape-ledger 同源）。
+ * 转换怎么算只有一份实现：fixedTransitions（和账本自测同源）。
  */
 export function ledgerChanges(files, fetch) {
   const parse = (text) => { try { return text ? JSON.parse(text) : null } catch { return null } }

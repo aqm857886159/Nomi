@@ -8,7 +8,10 @@
   },
   "dependencies": {
     "@astrojs/starlight": "0.42.6",
-    "astro": "7.3.8"
+    "@fontsource/noto-serif-jp": "5.3.2",
+    "@fontsource/noto-serif-sc": "5.3.2",
+    "astro": "7.3.8",
+    "subset-font": "2.10.0"
   },
   "packageManager": "pnpm@10.34.10"
 }

@@ -1,16 +1,16 @@
 // 确认卡上的钱：这一下一共多少、两格各多少、从哪个账户扣。只算、只选词，不画。
 //
 // 数只有一个来源——每一镜问价目主人要回来的那一份（`SpendCardMoneyShot.price`，和这一镜发送键同一份请求）；
-// 停在便宜档的那几镜两档一起问回来（`starter.prices`），所以格子上写的、按钮上写的、点下去真发出去的是同一个数。
-// 求和只走 `sumPricesByUnit`，说法只走 `priceTotalsText`：有估不出的就说「至少」，一个都估不出就说「价未知」，不写 0。
+// 停在便宜档的那几镜两档一起问回来（`starter.prices`），格子和按钮共用同一份报价。
+// 展示合计包含粗估，账户缺额只认正式报价；两者都按原单位分桶。
 import {
   STARTER_VIDEO_RESOLUTIONS,
   type StarterVideoResolution,
 } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import type { VendorAccountBalance } from '../../../../electron/shared/contracts/vendorAccountBalance'
 import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
-import { sumPricesByUnit, type PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
-import { actionWithPrice, priceOrUnknown, priceTotalsText, printableQuote, type PriceTotalsPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import type { PricedItem, PriceTotals } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { actionWithPrice, priceOrUnknown, priceTotalsForDisplay, priceTotalsText, quotedPriceTotals, type PriceTotalsPrinted } from '../../generationCanvas/spend/sendCostFormat'
 import type { SendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import type { InterventionData } from './agentPanelV4Types'
 
@@ -37,32 +37,33 @@ export type SpendCardMoneyOptions = Readonly<{
   repricing?: boolean
 }>
 
-/** 这几镜一共多少（`at` 给了就按那一格算归两格管的那几镜）。非正数 / 坏价按估不出，本机跑的不要钱、跳过。 */
-export function spendCardTotals(shots: readonly SpendCardMoneyShot[], at?: StarterVideoResolution): PriceTotals {
-  return sumPricesByUnit(shots.map((shot) => {
-    const price = at && shot.starter ? shot.starter.prices[at] : shot.price
-    return {
-      vendorKey: shot.vendorKey ?? shot.selected?.providerId ?? '',
-      price: price?.kind === 'local' || printableQuote(price) ? price : null,
-    }
+/** 取这一档的原始报价，不在选档时决定哪些价能算。 */
+function cardPrices(shots: readonly SpendCardMoneyShot[], at?: StarterVideoResolution): PricedItem[] {
+  return shots.map((shot) => ({
+    vendorKey: shot.vendorKey ?? shot.selected?.providerId ?? '',
+    price: at && shot.starter ? shot.starter.prices[at] : shot.price,
   }))
 }
 
-/** 这几镜一共多少。价还没回齐时不说：半截的数会被当成真数。 */
-function printedOf(shots: readonly SpendCardMoneyShot[], options: SpendCardMoneyOptions, t: Translate, at?: StarterVideoResolution): PriceTotalsPrinted | null {
-  const totals = spendCardTotals(shots, at)
+function printedOf(totals: PriceTotals, options: SpendCardMoneyOptions, t: Translate): PriceTotalsPrinted | null {
   if (options.repricing && totals.unknownCount > 0) return null
   return priceTotalsText(totals, options.locale, options.unit, t)
 }
 
 /** 主按钮：做什么 + 这一下一共多少。带两格的卡再给一句占宽度的——两档里更长的那一句。 */
-export function spendCardConfirm(action: string, shots: readonly SpendCardMoneyShot[], tiered: boolean, options: SpendCardMoneyOptions, t: Translate): Readonly<{ label: string; reserve?: string }> {
-  const at = (value?: StarterVideoResolution): string => {
-    const printed = printedOf(shots, options, t, value)
-    return printed ? actionWithPrice(action, printed, t) : action
-  }
-  if (!tiered) return { label: at() }
-  return { label: at(), reserve: STARTER_VIDEO_RESOLUTIONS.map(at).reduce((widest, one) => (one.length > widest.length ? one : widest), at()) }
+export function spendCardConfirm(action: string, shots: readonly SpendCardMoneyShot[], tier: SpendCardTierChoice | undefined, options: SpendCardMoneyOptions, t: Translate) {
+  const prices = cardPrices(shots)
+  const totals = priceTotalsForDisplay(prices)
+  const printed = printedOf(totals, options, t)
+  const label = actionWithPrice(action, printed && priceOrUnknown(printed, t))
+  const reserve = tier?.cells.reduce((widest, cell) => {
+    const one = actionWithPrice(action, cell.price)
+    return one.length > widest.length ? one : widest
+  }, label)
+  const { payee } = options
+  const account = shots.some(shot => shot.starter) ? spendCardAccount(prices, totals, options, t) : undefined
+  const topUp = account?.short && payee?.topUpUrl ? { vendorKey: payee.vendorKey, url: payee.topUpUrl } : undefined
+  return { label, totals, reserve, account, topUp }
 }
 
 export type SpendCardTierChoice = Readonly<{
@@ -82,7 +83,7 @@ export function spendCardTierChoice(shots: readonly SpendCardMoneyShot[], option
     selected: at.size === 1 ? [...at][0]! : null,
     count: shots.length,
     cells: STARTER_VIDEO_RESOLUTIONS.map((value) => {
-      const printed = printedOf(shots, options, t, value)
+      const printed = printedOf(priceTotalsForDisplay(cardPrices(shots, value)), options, t)
       const price = printed && priceOrUnknown(printed, t)
       return { value, price, bare: printed?.bare ?? price }
     }),
@@ -126,10 +127,13 @@ export function spendCardTierNote(shot: SpendCardMoneyShot, shots: readonly Spen
 type SpendAccount = NonNullable<InterventionData['account']>
 
 /** 这一批都在一家出、余额读得到、又换算得出来时：余额按他选的单位怎么写、够不够、还差多少。 */
-export function balanceOf(totals: PriceTotals, options: SpendCardMoneyOptions, t: Translate): { left: string; short: string | null } | null {
+export function balanceOf(totals: PriceTotals, options: SpendCardMoneyOptions, t: Translate, prices?: readonly PricedItem[]): { left: string; short: string | null } | null {
   const balance = options.payee?.balance
-  const subtotal = totals.subtotals.length === 1 ? totals.subtotals[0]! : null
   if (!balance || balance.unlimited || balance.remainCredits === null || !Number.isFinite(balance.remainCredits)) return null
+  // 只有粗估时也能用它的换算显示余额。缺额只和正式报价比，不能把粗估算作必扣。
+  const quoted = prices && quotedPriceTotals(prices)
+  const required = quoted?.subtotals.length === 1 ? quoted.subtotals[0] : undefined
+  const subtotal = required ?? (totals.subtotals.length === 1 ? totals.subtotals[0] : undefined)
   if (!subtotal || subtotal.unit !== 'usd' || subtotal.credits === undefined) return null
   // 余额和报价都按这一家自己的积分比；要写成钱时用这份报价自带的换算，不另写汇率。
   const perCredit = subtotal.usd / subtotal.credits
@@ -139,7 +143,7 @@ export function balanceOf(totals: PriceTotals, options: SpendCardMoneyOptions, t
   }, options.locale, options.unit, t)
   const left = Math.max(0, balance.remainCredits)
   const shown = worth(left)
-  const short = subtotal.credits - left
+  const short = (required?.credits ?? 0) - left
   // 余额本来就是积分，是准数；换成钱才是约数。
   return { left: (shown.parts[0]!.unit === 'credits' ? shown.bare : shown.amount)!, short: short > 1e-6 ? worth(short).bare : null }
 }
@@ -148,10 +152,10 @@ export function balanceOf(totals: PriceTotals, options: SpendCardMoneyOptions, t
  * 按钮那一行左边：从谁的账户扣。只有带两格、又只有一家收钱的卡写它。
  * 余额读得到写「APIMart 余额 X」，读不到不编、写「从你的 APIMart 账户扣」；点开就是那一家的账户页；不够时上面多一句「还差 X」。
  */
-export function spendCardAccount(shots: readonly SpendCardMoneyShot[], options: SpendCardMoneyOptions, t: Translate): SpendAccount | undefined {
+function spendCardAccount(prices: readonly PricedItem[], totals: PriceTotals, options: SpendCardMoneyOptions, t: Translate): SpendAccount | undefined {
   const { payee } = options
-  if (!payee || !shots.some((shot) => shot.starter)) return undefined
-  const balance = balanceOf(spendCardTotals(shots), options, t)
+  if (!payee) return undefined
+  const balance = balanceOf(totals, options, t, prices)
   return {
     text: balance
       ? t('agentPanelV4.spendCard.account.balance', { vendor: payee.vendorName, amount: balance.left })

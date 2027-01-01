@@ -43,15 +43,16 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
 const { port } = server.address()
 // 2026-09-27 起快速上手由官网生成器按语言输出（docs/plan/2026-09-27-promo-0.22-site-readme.md）。
 const pages = [
-  { name: 'zh', url: `http://127.0.0.1:${port}/quickstart.html`, title: 'Nomi 快速上手', h1: '从下载， 到第一个镜头。' },
-  { name: 'en', url: `http://127.0.0.1:${port}/en/quickstart.html`, title: 'Nomi quick start', h1: 'From download to your first shot.' },
-  { name: 'ja', url: `http://127.0.0.1:${port}/ja/quickstart.html`, title: 'Nomiの使い方', h1: 'ダウンロードから 最初のカットまで。' },
+  { name: 'zh', url: `http://127.0.0.1:${port}/quickstart.html`, title: 'Nomi 快速上手', h1: '从下载，到第一个镜头' },
+  { name: 'en', url: `http://127.0.0.1:${port}/en/quickstart.html`, title: 'Nomi quick start', h1: 'From download to your first shot' },
+  { name: 'ja', url: `http://127.0.0.1:${port}/ja/quickstart.html`, title: 'Nomiの使い方', h1: 'ダウンロードから最初のカットまで' },
 ]
 
 async function auditViewport(browser, target, name, viewport) {
   const page = await browser.newPage({ viewport })
   await page.goto(target.url)
   await page.waitForLoadState('networkidle')
+  // eslint-disable-next-line playwright-wait/no-restricted-syntax -- 静态页，load 之后 DOM 不再增减
   for (const image of await page.locator('.step img').all()) {
     await image.scrollIntoViewIfNeeded()
     await image.evaluate((element) => element.decode())
@@ -82,7 +83,6 @@ async function auditViewport(browser, target, name, viewport) {
   assert(result.headings.length >= 5, `${label}: 四步 + 常见问题都有标题`)
   assert(result.links.includes(downloadUrls.macArm64), `${label}: Mac arm64 下载链接在位`)
   assert(result.links.includes(downloadUrls.windowsX64), `${label}: Windows 下载链接在位`)
-  // 2026-12-07 A 稿（D-1207-site-style-a）顶栏换成衬线字标「Nomi」，不再放标识图片。
   assert(result.images.length >= 3 && result.wordmark === 'Nomi', `${label}: 三张步骤截图和顶栏字标都在`)
   assert(result.blankImages.length === 0, `${label}: 图片非空渲染`)
   assert(result.missingAlt.length === 0, `${label}: 图片 alt 完整`)

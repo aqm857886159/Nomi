@@ -35,8 +35,15 @@ export const REQUIRED_COVERAGE = Object.freeze({
   'unowned-sidecar': '没有待恢复记录的同名旁边目录属于用户',
   'nested-old-upgrade': '旧版升级那一次的安装器子目录内用户文件',
   'user-data-three-places': '用户数据放三处（默认位置、安装目录外的自选位置、安装目录里），升级后、卸载后各验一遍',
-  'in-app-update': '在软件里查 → 下 → 重启装上，安装包从我们的域名拿到，装好自己重开，用户数据还在',
+  'in-app-update': '在软件里查 → 下 → 重启装上：安装包从我们的域名拿到，一个窗口都不弹，装在原来的位置、只有一份，自己重开，用户数据还在',
   'in-app-update-own-domain-down': '我们的域名断了，软件自己换 GitHub 下完',
+  'in-app-update-on-quit': '下好以后不点重启、正常退出：顺手装上，不重开',
+  'in-app-update-while-generating': '镜头还在生成时点更新：写明有任务在跑，不重启',
+  'in-app-update-unsaved-edit': '刚改的字还没存就点了重启：重开以后字和生成的图都在',
+  'in-app-update-default-place': '只给自己装、装在默认位置的，在软件里更新',
+  'in-app-update-impatient': '更新装到一半，他等不及自己又双击了图标',
+  'in-app-update-changed-place': '换过安装位置的，在软件里更新',
+  'in-app-update-all-users': '给所有人装的，在软件里更新',
 })
 
 /** 每个场景：id（执行器按它认领）、设计卡编号、认领的覆盖面、一句话。断言细节在执行器里，和设计卡 ★9 表逐行对应。 */
@@ -122,7 +129,7 @@ export const SCENARIOS = Object.freeze([
   {
     id: 'late-deleter-after-killed-installer', card: 'A14',
     covers: ['late-deleter', 'interrupted-run', 'old-to-new'],
-    title: 'IFEO 卡住旧卸载进程，只杀父安装器，重跑更新后放行迟到删除者，用户文件仍须原样',
+    title: 'IFEO 卡住旧卸载进程，只杀父安装器，重跑更新后放行迟到删除者，用户文件仍须原样；卡住的须是本版卸载程序，旧版自带的已经可信时须是它自己那份（没换）',
   },
   {
     id: 'unowned-sidecar-untouched', card: 'A15',
@@ -132,12 +139,22 @@ export const SCENARIOS = Object.freeze([
   {
     id: 'old-to-new-locked-uninstaller', card: 'A16',
     covers: ['locked-uninstaller', 'old-to-new'],
-    title: '独占登记卸载程序：静默下恰好一个双语框、退出 2、旧版字节与登记不变；释放后重试成功',
+    title: '独占登记卸载程序：静默下恰好一个双语框、退出 2、旧版字节与登记不变；释放后重试成功。旧版自带的已经可信时不用换：不弹框、升级成功，释放后再更新一次换上本版卸载程序',
   },
   {
     id: 'latest-release-to-new-update', card: 'A17',
-    covers: ['latest-to-new', 'user-data-three-places', 'plain-uninstall', 'in-app-update', 'in-app-update-own-domain-down'],
-    title: '最近发布版 → 新版：靠旧版清单卸载器清掉已退出顶层的旧文件（不留旧图形库）；新版在软件里把自己更新到最近发布版，再断开我们的域名下一遍；三处用户数据原样保留，再卸载清空',
+    covers: ['latest-to-new', 'user-data-three-places', 'plain-uninstall', 'in-app-update', 'in-app-update-own-domain-down', 'in-app-update-on-quit', 'in-app-update-changed-place'],
+    title: '最近发布版 → 新版：靠旧版清单卸载器清掉已退出顶层的旧文件（不留旧图形库）；新版在软件里点重启更新到最近发布版，再断开我们的域名下一遍、正常退出时装上；三处用户数据原样保留，再卸载清空',
+  },
+  {
+    id: 'in-app-update-with-work-in-progress', card: 'A18',
+    covers: ['in-app-update', 'in-app-update-while-generating', 'in-app-update-unsaved-edit', 'in-app-update-default-place', 'in-app-update-impatient'],
+    title: '装在默认位置、手上有活时在软件里更新：镜头在生成就不重启；出完了、刚改的字还没存就点重启，装的时候又去双击图标；最后只开着一份新版，图和字都在',
+  },
+  {
+    id: 'in-app-update-for-all-users', card: 'A19',
+    covers: ['in-app-update', 'in-app-update-all-users'],
+    title: '给所有人装的，在软件里更新：还是给所有人装、还在原处、只有一份',
   },
 ])
 
@@ -145,6 +162,7 @@ export const SCENARIOS = Object.freeze([
  * Windows 作业里的反例：执行器按 find → replace 临时生成一份 installer.nsh（只在 .tmp 里，不改仓库文件），
  * 用 electron-builder --prepackaged 重打安装包，再跑 expectRed 场景，必须红，而且红在 failureMatch。
  * 红不了，作业就红：说明那个场景量不到它声称守住的东西。
+ * oldUninstaller：只在旧版自带的卸载程序不可信（untrusted，如 0.24.0）或已可信（trusted，如 0.25.2）时才量得到；不写就都跑。
  */
 export const COUNTEREXAMPLES = Object.freeze([
   {
@@ -154,7 +172,7 @@ export const COUNTEREXAMPLES = Object.freeze([
     replace: 'RMDir /r "$INSTDIR"',
   },
   {
-    id: 'skip-replace', card: 'CX2',
+    id: 'skip-replace', card: 'CX2', oldUninstaller: 'untrusted',
     expectRed: 'old-to-new-user-folder', failureMatch: 'user file',
     alsoExpectRed: [
       { scenario: 'late-deleter-after-killed-installer', failureMatch: 'user file', additionalFailureMatch: 'held image is not the current uninstaller', legacyImage: true, card: 'CX9' },
@@ -164,7 +182,7 @@ export const COUNTEREXAMPLES = Object.freeze([
     replace: '    Function nomiReplaceUntrustedUninstaller\n      Return\n',
   },
   {
-    id: 'trust-every-version', card: 'CX11',
+    id: 'trust-every-version', card: 'CX11', oldUninstaller: 'untrusted',
     expectRed: 'old-to-new-user-folder', failureMatch: 'user file',
     alsoExpectRed: [
       { scenario: 'late-deleter-after-killed-installer', failureMatch: 'user file', additionalFailureMatch: 'held image is not the current uninstaller', legacyImage: true, card: 'CX11' },
@@ -174,7 +192,14 @@ export const COUNTEREXAMPLES = Object.freeze([
     replace: '    ${If} 0 == 1',
   },
   {
-    id: 'silent-dialog', card: 'CX3',
+    id: 'trust-no-version', card: 'CX12', oldUninstaller: 'trusted',
+    expectRed: 'old-to-new-locked-uninstaller', failureMatch: 'dialog',
+    alsoExpectRed: [{ scenario: 'late-deleter-after-killed-installer', failureMatch: 'the installer replaced an uninstaller it trusts', card: 'CX12' }],
+    find: '    ${If} $nomiMarker == ""\n    ${OrIf} $nomiMarker != $nomiVersion',
+    replace: '    ${If} 1 == 1',
+  },
+  {
+    id: 'silent-dialog', card: 'CX3', oldUninstaller: 'untrusted',
     expectRed: 'old-to-new-locked-uninstaller', failureMatch: 'dialog',
     find: 'check write permission, and update Nomi again."',
     replace: 'check write permission, and update Nomi again." /SD IDOK',

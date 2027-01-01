@@ -8,6 +8,7 @@ import { createReactTestRenderer } from '../../ai/v4/testReactRenderer'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { FOCUS_GENERATION_NODE_EVENT } from '../nodes/nodeSizing'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { useNodeExternalHighlightStore } from '../store/nodeExternalHighlightStore'
 import { useSelectionComposerPan } from './useSelectionComposerPan'
 import { useGenerationCanvasReactFlowHostEffects } from './useGenerationCanvasReactFlowEffects'
 
@@ -35,7 +36,7 @@ afterEach(() => {
 })
 
 describe('useGenerationCanvasReactFlowHostEffects focus vs selection pan', () => {
-  it('cancels selection composer pan so focusing an unselected node at 300% zoom keeps the zoomed-out focus animation', () => {
+  function focusAt300(detail: { nodeId?: string; nodeIds?: string[]; select?: boolean }, others: Array<{ id: string; x: number }> = []) {
     const callbacks = new Map<number, () => void>()
     let sequence = 0
     vi.stubGlobal('requestAnimationFrame', (cb: () => void) => { callbacks.set(++sequence, cb); return sequence })
@@ -47,9 +48,10 @@ describe('useGenerationCanvasReactFlowHostEffects focus vs selection pan', () =>
     })
     vi.stubGlobal('window', win)
 
-    const node = { id: 'shot-a', kind: 'image' as const, categoryId: 'shots', title: 'shot-a', position: { x: 200, y: 120 }, size: { width: 320, height: 220 } }
+    const node = { id: 'shot-a', kind: 'image' as const, categoryId: 'shots', title: 'shot-a', position: { x: 200, y: 120 }, size: { width: 480, height: 480 } }
+    const nodes = [node, ...others.map(({ id, x }) => ({ ...node, id, title: id, position: { x, y: 120 } }))]
     useWorkbenchStore.setState({ activeCategoryId: 'shots' })
-    useGenerationCanvasStore.setState({ nodes: [node], edges: [], selectedNodeIds: [] })
+    useGenerationCanvasStore.setState({ nodes, edges: [], selectedNodeIds: [] })
 
     let currentViewport = { x: -400, y: -240, zoom: 3 }
     const animateCalls: Array<{ zoom: number; x: number; y: number; duration?: number }> = []
@@ -59,13 +61,13 @@ describe('useGenerationCanvasReactFlowHostEffects focus vs selection pan', () =>
     }
     const host = Object.assign(new EventTarget(), {
       dataset: {},
-      getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 800, right: 1280, bottom: 800 }),
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 984, height: 512, right: 984, bottom: 512 }),
       querySelector: () => null,
       querySelectorAll: () => [],
       closest: () => null,
     }) as unknown as HTMLDivElement
 
-    const renderedNodesRef = { current: [node] }
+    const renderedNodesRef = { current: nodes }
     const draggingRef = { current: false }
     const hostRef = { current: host }
     const flowMock = {
@@ -89,8 +91,8 @@ describe('useGenerationCanvasReactFlowHostEffects focus vs selection pan', () =>
         cancelViewportAnimation,
         flow: flowMock as never,
         hostRef,
-        nodes: [node],
-        allNodes: [node],
+        nodes,
+        allNodes: nodes,
         setStageSize: vi.fn(),
         setFocusFlashNodeId: vi.fn(),
       })
@@ -102,7 +104,7 @@ describe('useGenerationCanvasReactFlowHostEffects focus vs selection pan', () =>
       renderer.render(<Probe />)
       renderer.flushPassiveEffects()
 
-      win.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId: 'shot-a' } }))
+      win.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail }))
       renderer.flushPassiveEffects()
 
       const tickAll = () => {
@@ -114,12 +116,33 @@ describe('useGenerationCanvasReactFlowHostEffects focus vs selection pan', () =>
         }
       }
       tickAll()
-
-      expect(animateCalls.length).toBe(1)
-      expect(animateCalls[0]!.zoom).toBeLessThanOrEqual(1)
-      expect(currentViewport.zoom).toBeLessThanOrEqual(1)
+      return { animateCalls, zoom: currentViewport.zoom, selected: useGenerationCanvasStore.getState().selectedNodeIds, x: currentViewport.x, lit: useNodeExternalHighlightStore.getState().flashNodeIds }
     } finally {
       renderer.close()
     }
+  }
+
+  it('cancels selection composer pan so focusing an unselected node at 300% zoom keeps the zoomed-out focus animation', () => {
+    const { animateCalls, zoom } = focusAt300({ nodeId: 'shot-a' })
+    expect(animateCalls.length).toBe(1)
+    expect(animateCalls[0]!.zoom).toBeLessThanOrEqual(1)
+    expect(zoom).toBeLessThanOrEqual(1)
+  })
+
+  it('only looking leaves the node unselected and does not shrink it for a composer that never opens', () => {
+    const editing = focusAt300({ nodeId: 'shot-a' })
+    const looking = focusAt300({ nodeId: 'shot-a', select: false })
+    expect(editing.selected).toEqual(['shot-a'])
+    expect(looking.selected).toEqual([])
+    expect(looking.zoom).toBeGreaterThan(editing.zoom)
+  })
+
+  it('looking at a batch frames just that batch, lights it up together and selects nothing', () => {
+    const { zoom, x, selected, lit } = focusAt300({ nodeIds: ['shot-a', 'shot-b'], select: false }, [{ id: 'shot-b', x: 900 }, { id: 'someone-else', x: 9000 }])
+    expect(selected).toEqual([])
+    expect(lit).toEqual(['shot-a', 'shot-b'])
+    expect(x + 200 * zoom).toBeGreaterThanOrEqual(0)
+    expect(x + (900 + 480) * zoom).toBeLessThanOrEqual(1280)
+    expect(zoom).toBeGreaterThan(0.9)
   })
 })

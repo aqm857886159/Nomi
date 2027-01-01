@@ -9,6 +9,11 @@ import {
   MAX_AGENT_CONTEXT_SNAPSHOT_HANDLES,
 } from '../../../../electron/shared/agentContextSnapshot'
 import type { DocumentAnchorRef } from '../../../../electron/shared/capabilityTargeting'
+import type { StoryboardLabelSource } from '../../../../electron/shared/canvas/storyboardShotLabel'
+import i18n from '../../../i18n'
+import { canvasLabelParts, resolveDisplayShotLabel } from '../../generation/list/storyboardLabels'
+import { selectFrameOwner } from '../../generation/list/useDisplayShotLabel'
+import { isGenerationNodeKind } from '../../generationCanvas/model/generationNodeKinds'
 import type { TimelineClipType } from '../../timeline/timelineTypes'
 import type { ResidentSurface } from './residentShellDisplay'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
@@ -19,10 +24,9 @@ import { canvasImageSourceOf, canvasVideoPosterOf } from '../../generationCanvas
 import type { CanvasVersionChoice } from '../../generationCanvas/agent/canvasVersionFocus'
 import { createStore } from 'zustand/vanilla'
 
-export const MAX_RESIDENT_CANVAS_SELECTION = 12
-
 export type ResidentCanvasOmissions = Readonly<{ selection: readonly string[]; ids: ReadonlySet<string> }>
 type CanvasOptions = Readonly<{
+  labels?: StoryboardLabelSource
   omitted?: ResidentCanvasOmissions | null
   focus?: Readonly<{ selection: readonly string[]; choices: ReadonlyMap<string, CanvasVersionChoice> }> | null
 }>
@@ -36,7 +40,8 @@ type ResidentDocumentSelection = Readonly<{
   posterUrl?: string
 }>
 
-type ResidentCanvasNodeSelection = Readonly<Pick<GenerationCanvasNode, 'result' | 'history' | 'resultVersionMax'> & {
+type ResidentCanvasNodeSelection = Readonly<Pick<GenerationCanvasNode, 'result' | 'history' | 'resultVersionMax' | 'categoryId' | 'shotIndex' | 'meta'> & {
+  frameOwner?: GenerationCanvasNode
   id: string
   title?: string
   kind?: string
@@ -146,11 +151,11 @@ export function createResidentCanvasDraft() {
 }
 export type ResidentCanvasDraft = ReturnType<typeof createResidentCanvasDraft>
 
-export function omitResidentCanvasMember(draft: ResidentCanvasDraft, canvas: CanvasInput, id: string): void {
+export function omitResidentCanvasMembers(draft: ResidentCanvasDraft, canvas: CanvasInput, removed: readonly string[]): void {
   const selection = canvas.selectedNodeIds
   draft.setState(before => {
     const ids = new Set(before?.selection === selection ? before.ids : undefined)
-    ids.add(id)
+    for (const id of removed) ids.add(id)
     return { selection, ids }
   }, true)
 }
@@ -168,9 +173,9 @@ type TimelineMember = Readonly<{
 /**
  * The single place that decides which objects are selected: drop ids that no
  * longer exist, drop duplicates, keep the creator's order, and name each one
- * the same way (a blank name falls back to the id).
+ * the same way as the canvas card, even when the stored title is a placeholder.
  */
-function selectCanvas(canvas: CanvasInput | null | undefined) {
+function selectCanvas(canvas: CanvasInput | null | undefined, t = i18n.t) {
   if (!canvas) return []
   const nodesById = new Map(canvas.nodes.filter((node) => nonEmpty(node.id)).map((node) => [node.id.trim(), node]))
   const ignored = canvas.omitted?.selection === canvas.selectedNodeIds ? canvas.omitted.ids : undefined
@@ -187,8 +192,12 @@ function selectCanvas(canvas: CanvasInput | null | undefined) {
           && (!choice || item.versionNo === choice.versionNo))
         : undefined
       const cover = result ? canvasVideoPosterOf(result) ?? canvasImageSourceOf(result) : undefined
+      const label = isGenerationNodeKind(node.kind)
+        ? resolveDisplayShotLabel({ ...node, kind: node.kind }, canvas.labels ?? [], node.frameOwner)
+        : null
+      const { shot, title } = canvasLabelParts(node.title, label, t)
       const member: ResidentCanvasMember = {
-        id, title: displayTitle(node.title, id),
+        id, title: [shot, title].filter(Boolean).join(' · ') || t('agentPanelV4.canvasBlankCard'),
         ...(result ? { canvasResult: { resultId: result.id, versionNo: result.versionNo } } : {}),
         ...(cover ? { cover } : {}),
         ...(visual && !result ? { deleted: true, deletedVersionNo: choice?.versionNo } : {}),
@@ -197,17 +206,33 @@ function selectCanvas(canvas: CanvasInput | null | undefined) {
     })
 }
 
+/** An unbound keyframe can borrow a shot number from an unselected video. */
+export function residentCanvasNodes(state: Pick<GenerationCanvasState, 'nodes' | 'edges' | 'selectedNodeIds'>) {
+  return state.selectedNodeIds.flatMap<ResidentCanvasNodeSelection>(id => {
+    const node = selectCanvasNodeById(state, id.trim())
+    if (!node) return []
+    const frameOwner = selectFrameOwner(state, node)
+    return frameOwner ? { ...node, frameOwner } : node
+  })
+}
+
+function sameShot(a?: ResidentCanvasNodeSelection, b?: ResidentCanvasNodeSelection): boolean {
+  return a === b || (!!a && !!b && a.kind === b.kind && a.categoryId === b.categoryId
+    && a.shotIndex === b.shotIndex && a.meta === b.meta)
+}
+
 /** Subscribe only to selected content. Drag coordinates and unrelated results must not repaint the panel. */
 export function residentCanvasSelector(surface: ResidentSurface, projectId?: string) {
   let cached: CanvasInput | null = null
   return (state: GenerationCanvasState): CanvasInput | null => {
     if (surface !== 'generation' || (projectId && state.projectId !== projectId)) return null
     const selectedNodeIds = state.selectedNodeIds
-    const nodes = selectedNodeIds.flatMap(id => selectCanvasNodeById(state, id.trim()) ?? [])
+    const nodes = residentCanvasNodes(state)
     if (cached && cached.selectedNodeIds === selectedNodeIds && cached.nodes.length === nodes.length
       && nodes.every((node, index) => {
         const seen = cached!.nodes[index]
         return seen.id === node.id && seen.title === node.title && seen.result === node.result
+          && sameShot(seen, node) && sameShot(seen.frameOwner, node.frameOwner)
           && seen.history === node.history && seen.resultVersionMax === node.resultVersionMax
       })) return cached
     cached = { selectedNodeIds, nodes, revision: '' }
@@ -244,10 +269,10 @@ function selectTimeline(timeline: TimelineInput | null | undefined): TimelineMem
  * path, without building handles (no revision needed; cheap on every render).
  */
 export function resolveResidentSelectionMembers(
-  input: ResidentContextCaptureInput,
+  input: ResidentContextCaptureInput, t = i18n.t,
 ): Pick<ResidentSelection, 'canvasMembers' | 'timelineMembers'> {
   return {
-    canvasMembers: selectCanvas(input.canvas).map(({ member }) => member),
+    canvasMembers: selectCanvas(input.canvas, t).map(({ member }) => member),
     timelineMembers: selectTimeline(input.timeline).map(({ id, title }) => ({ id, title })),
   }
 }
@@ -295,7 +320,7 @@ export function resolveResidentSelection(input: ResidentContextCaptureInput): Re
       // Each handle names only its own nodeId (O(N) wire size, not O(N^2) copies of canvasNodeIds).
       locator: { type: 'canvasSelection', nodeIds: [nodeId] },
       display: {
-        title: member.title,
+        title: boundHandleText(member.title),
         ...(nodeSubtitle ? { subtitle: nodeSubtitle } : {}),
         ...(nonEmpty(node.posterUrl) ? { posterUrl: node.posterUrl.trim() } : {}),
       },

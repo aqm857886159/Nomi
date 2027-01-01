@@ -1,4 +1,6 @@
 import { beginCanvasDragging, CANVAS_DRAGGING_OWNER, type CanvasDragLease } from '../components/canvasDraggingFlag'
+import { PointedOnCanvasCard } from '../../ai/pointer/PointedOnCard'
+import { usePointing } from '../../ai/pointer/pointedThings'
 import { useWhiteboardSession } from '../nodes/whiteboard/whiteboardSession'
 import { isCardRenderKind, resolveNodeRenderKind } from '../nodes/resolveRenderKind'
 import React, { type JSX } from 'react'
@@ -106,8 +108,11 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
     focusFlash: data.externalHighlight === 'flash',
   })
   const ownedByGroupPort = Boolean(data.ownedByGroupPort)
-  const leftAffordance = resolveGenerationFlowConnectionAffordance(node, 'left', primarySelection, pendingConnectionSourceId, ownedByGroupPort)
-  const rightAffordance = resolveGenerationFlowConnectionAffordance(node, 'right', primarySelection, pendingConnectionSourceId, ownedByGroupPort)
+  // 「指一处」按下时卡只接圈和点：连线的「+」和缩放把手都收起来。
+  const pointing = usePointing((state) => state.pointing)
+  const affordance = (side: 'left' | 'right') => pointing ? 'hidden' : resolveGenerationFlowConnectionAffordance(node, side, primarySelection, pendingConnectionSourceId, ownedByGroupPort)
+  const leftAffordance = affordance('left')
+  const rightAffordance = affordance('right')
   // 卡面压不压自己的把手看「有没有一侧是磁吸」（见 CSS 同名选择器）。
   const connectionAffordance = leftAffordance === 'magnetic' || rightAffordance === 'magnetic' ? 'magnetic' : leftAffordance === 'hover' || rightAffordance === 'hover' ? 'hover' : 'hidden'
   // 「在画布上点选」进行中：可点的卡描边（悬停加粗）、其余变灰（含正在编辑的那张）——store/canvasPickMode。
@@ -137,6 +142,8 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
         pickable === false && 'opacity-40 grayscale',
         // 画布外面点名了这张卡（D2 指向元素，2026-10-23）：中性样式，不用强调色描边（10-10「蓝色描边都删掉」）。
         externalHighlightShellClass(data.externalHighlight),
+        // 多选时每张卡已有深色外框。给正在指向的那一张加浅色内框，缩远仍可分辨。
+        selected && data.externalHighlight === 'hover' && 'after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-nomi after:border-4 after:border-nomi-paper',
       )}
       data-mention-source={node.id}
       data-hover-node-id={!data.readOnly && !groupPort ? node.id : undefined}
@@ -158,7 +165,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
       {/* 缩放把手只给「唯一选中」的那张卡：多选时每张卡各挂 8 个把手（全选 180 张 = 1440 个），每个都被浏览器
           提成一个合成层（实测 1137 层，拖动时每帧 Layerize 约 55ms）；多选时拖一张卡的角也只会缩那一张，不是用户要的。 */}
       <NodeResizer
-        isVisible={data.primarySelection && !data.readOnly && CARD_FIXED_WIDTH[resolveNodeRenderKind(node) ?? ''] === undefined}
+        isVisible={data.primarySelection && !data.readOnly && !pointing && CARD_FIXED_WIDTH[resolveNodeRenderKind(node) ?? ''] === undefined}
         keepAspectRatio={keepMediaAspect}
         minWidth={bounds.minWidth}
         minHeight={bounds.minHeight}
@@ -254,6 +261,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
           </NodeEmptyStateProvider>
         </GenerationFlowNodeScope>
       ) : null}
+      {groupPort || data.readOnly || whiteboardOpen ? null : <PointedOnCanvasCard node={node} height={size.height} />}
       {!data.readOnly ? (
         <>
           <GenerationFlowConnectionHandle nodeId={node.id} activeHandleId={activeHandleId} side="left" type="source" affordance={leftAffordance} active={isPendingConnectionSource} label={startConnectionLabel} />

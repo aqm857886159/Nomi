@@ -85,6 +85,14 @@ export function customShotTitle(title: string | undefined, number: number): stri
   return generationNodeDefaultTitles().has(value) || isAutoStoryboardShotTitle(value, number) ? '' : value
 }
 
+// 画布标题行与助手选区同名。首帧借镜号，不额外显示角色。
+export function canvasLabelParts(title: string | undefined, label: DisplayShotLabel | null, t: Translate) {
+  return {
+    shot: label ? formatStoryboardShotLabel(t, { ...label, firstFrame: false }) : '',
+    title: label ? customShotTitle(title, label.number) : title?.trim() ?? '',
+  }
+}
+
 /** 这个节点的分镜编号（不是分镜镜头 = null）。 */
 export function useStoryboardShotLabel(node: { meta?: Record<string, unknown> | null } | undefined): StoryboardShotLabel | null {
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)

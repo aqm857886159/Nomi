@@ -89,10 +89,10 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   //   - MiniMax-Hailuo-2.3-Fast 仅支持 i2v（allowedModeIds: ["i2v"]）：去掉 hailuo-2.3/fast/t2v（-1 无比例）；
   //   - PixVerse V6 补齐多图融合 reference 模式（img_references 1–7 + size 比例）：+1 有比例；
   //   - Grok Imagine 2.0 Ext（grok-imagine-image-2/apimart/i2i）改接 APIMart size 7 档比例，不再借 Runway 像素 ratio（+1 共享比例判据，-1 像素档）。
-  // 总数保持 524，有比例 364+2=366，无比例 147-1=146，像素档 53-1=52。
-  it("总数与「有比例控件」的数和验收线对得上：524 个组合，按共享判据 366 个有比例控件", () => {
-    expect(combos).toHaveLength(524);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(366);
+  // MAGI-2.5 新增 3 个模式，均可选比例。
+  it("总数与「有比例控件」的数和验收线对得上：527 个组合，按共享判据 369 个有比例控件", () => {
+    expect(combos).toHaveLength(527);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(369);
   });
 
   it("宿主翻译多认 12 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），146 个没有比例选择，没有一个组合有两个比例控件", () => {

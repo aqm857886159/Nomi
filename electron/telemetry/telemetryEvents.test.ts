@@ -16,9 +16,10 @@ const cancel = { ...genBase, result: 'cancel' } as const
 const perf = { interactionP75: '100-200', interactionP95: '200-500', longFramesPerMin: '1-3', longestFrame: '100-250', observedMinutes: '5-30', page: 'generation', nodes: '21-100', imageNodes: '1-20', generating: true, cpuCores: '9-16', memoryGb: '8plus', mainStallMax: '250-1000', mainStallCount: '1-3' }
 
 describe('事件清单（2026-11-28 全维度匿名漏斗闭环第 1 刀）', () => {
-  it('精确登记 11 个闭合事件；已废弃的 feature.used 与旧版死形状仍被拒', () => {
+  it('精确登记 12 个闭合事件；已废弃的 feature.used 与旧版死形状仍被拒', () => {
     expect([...TELEMETRY_EVENT_NAMES]).toEqual([
       'app.started',
+      'app.previous_exit',
       'onboarding.step',
       'generation.completed',
       'timeline.adopted',

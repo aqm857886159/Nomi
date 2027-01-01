@@ -33,7 +33,7 @@ export type CanvasScopeGraphInput = Readonly<{
 }>;
 
 /** Nomi UI 自写运行态戳：不属于用户生成意图，进入快照前统一剥离。 */
-const UI_RUNTIME_META_KEYS = [
+export const UI_RUNTIME_META_KEYS = [
   "resultStackOpen",
   "previewHeight",
   "intrinsicWidth",

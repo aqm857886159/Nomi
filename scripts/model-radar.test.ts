@@ -15,9 +15,9 @@ import {
   offlineFileName,
   parseApimart,
   parseApimartLlm,
-  parseKie,
   seededModelKeys,
   stripLocale,
+  VENDORS,
 } from "./model-radar";
 import path from "node:path";
 import type { RadarEntry } from "./model-radar";
@@ -26,23 +26,6 @@ import type { Mapping } from "../electron/catalog/types";
 // 全部用内联样本，**不打网络**：雷达的解析逻辑要能在 CI 里回归，
 // 而网络测试既慢又会因为对方改文档而随机翻红（那样门岗会被习惯性忽略）。
 // 样本行的形状 100% 抄自 2026-08-27 实抓的 llms.txt。
-
-const KIE_SAMPLE = [
-  "# docs.kie.ai",
-  "## Docs",
-  "- [Market](https://docs.kie.ai/market/quickstart.md): ",
-  "- Image    Models > Seedream [Seedream5.0 Pro - Text to Image](https://docs.kie.ai/market/seedream/5-pro-text-to-image.md): x",
-  "- Video    Models > Wan [Wan 3.0 - Video](https://docs.kie.ai/market/wan/3-0-video.md): x",
-  // 语言镜像：同一个模型的 /cn/ 复本，必须被去重掉，否则每个模型报两遍。
-  "- Video    Models > Wan [Wan 3.0 - 生成视频](https://docs.kie.ai/cn/market/wan/3-0-video.md): x",
-  "- Music Models > ElevenLabs [TTS Multilingual v2](https://docs.kie.ai/market/elevenlabs/text-to-speech-multilingual-v2.md): x",
-  // chat 不在盯的类别里。
-  "- Chat  Models > Claude [Claude Opus 5](https://docs.kie.ai/market/claude/claude-opus-5.md): x",
-  // Suno 那 94 条全是端点文档、不在 /market/ 下——一条都不该进来。
-  "- Suno API [Generate Music](https://docs.kie.ai/suno-api/generate-music.md): x",
-  "- Suno API [Generate Music Callbacks](https://docs.kie.ai/suno-api/generate-music-callbacks.md): x",
-  "- Veo3.1 API [Quickstart](https://docs.kie.ai/veo3-1-api/quickstart.md): x",
-].join("\n");
 
 const APIMART_SAMPLE = [
   "# APIMart",
@@ -69,30 +52,10 @@ describe("归一", () => {
   });
 });
 
-describe("kie 索引解析", () => {
-  const entries = parseKie(KIE_SAMPLE);
-  const slugs = entries.map((e) => e.slug);
-
-  it("只收 /market/ 下的模型页（Suno/Veo 的端点文档一条都不进）", () => {
-    // Suno 在真实索引里有 94 条端点文档；按分类收会是 94 条纯噪音。
-    expect(slugs).not.toContain("generate-music");
-    expect(entries.every((e) => e.url.includes("/market/"))).toBe(true);
-    expect(slugs).not.toContain("quickstart");
-  });
-
-  it("分类取自面包屑（官方就是不规则空格 'Image    Models'，必须塌空白）", () => {
-    const byslug = Object.fromEntries(entries.map((e) => [e.slug, e.category]));
-    expect(byslug["seedream/5-pro-text-to-image"]).toBe("image");
-    expect(byslug["wan/3-0-video"]).toBe("video");
-    expect(byslug["elevenlabs/text-to-speech-multilingual-v2"]).toBe("audio");
-  });
-
-  it("chat 类别被排除（用户拍板不盯 LLM）", () => {
-    expect(slugs).not.toContain("claude/claude-opus-5");
-  });
-
-  it("/cn/ 语言镜像被去重（否则每个模型报两遍）", () => {
-    expect(slugs.filter((s) => s === "wan/3-0-video")).toHaveLength(1);
+describe("供应商名单（2026-12-31 停盯 KIE 增量）", () => {
+  it("不再把 kie 纳入模型雷达抓取来源，保留 apimart 等现役渠道", () => {
+    expect(Object.keys(VENDORS)).not.toContain("kie");
+    expect(Object.keys(VENDORS)).toContain("apimart");
   });
 });
 

@@ -151,6 +151,11 @@ export function observeCanvasHistoryGesture(events: readonly HistoryEvent[]): vo
   }
 }
 
+/** 系统挪的东西（结果长高后让位）不算任何一步：同步进「上一步之后」的基准，下一次记账就看不到它。 */
+export function absorbIntoCanvasHistory(apply: (projection: CanvasProjection) => CanvasProjection) {
+  if (previous) previous = apply(previous)
+}
+
 export const canvasHistoryHead = (direction: 'undo' | 'redo'): object | undefined => (direction === 'undo' ? undo : redo).at(-1)
 export function sealUndoStep(step: object | undefined): void { if (step && active === step) active = previous = undefined }
 /** 生成已经落账。撤销只切回先前的主图与媒体元数据，版本历史和这次运行都留在节点上。 */

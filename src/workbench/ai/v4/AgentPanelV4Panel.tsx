@@ -148,7 +148,7 @@ function V4FlowRowImpl({
 }): JSX.Element {
   const labels = useV4Labels()
   const at = index ?? 0
-  if (item.kind === 'user') return <V4UserBubble text={item.text} chips={item.chips} aboutClipId={item.aboutClipId} darkMode={darkMode} />
+  if (item.kind === 'user') return <V4UserBubble text={item.text} chips={item.chips} aboutClipId={item.aboutClipId} pointed={item.pointed} darkMode={darkMode} />
   if (item.kind === 'assistant') {
     // 每个动作**接了才画钮**：没有 handler 的钮和能用的钮长得一模一样，而按下去一个有事、
     // 一个没事（2026-09-14 用户报的「重试点了没反应」）。「继续」和「重来」还各要一个条件：

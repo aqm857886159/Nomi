@@ -71,11 +71,11 @@ export default function StoryboardShotFrame({
   // One decoder boundary for final results and retained media during a rerun.
   // A raw video URL is never an image; an explicit thumbnail can use NomiImage.
   const renderResult = (className: string, alt: string): JSX.Element | null => {
-    if (!exec.resultUrl) return null
+    if (!exec.displayUrl) return null
     const result = exec.node?.result
     return result?.type === 'video' && !result.thumbnailUrl ? (
       <DeferredNodeVideo
-        src={exec.resultUrl}
+        src={exec.displayUrl}
         className={className}
         muted
         playsInline
@@ -83,7 +83,7 @@ export default function StoryboardShotFrame({
         aria-label={alt || undefined}
       />
     ) : (
-      <NomiImage src={exec.resultUrl} alt={alt} className={className} />
+      <NomiImage src={exec.displayUrl} alt={alt} className={className} />
     )
   }
 
@@ -119,7 +119,7 @@ export default function StoryboardShotFrame({
     </div>
   )
 
-  if (exec.resultUrl && (exec.status === 'done' || exec.status === 'locked')) {
+  if (exec.displayUrl && (exec.status === 'done' || exec.status === 'locked')) {
     const locked = exec.status === 'locked'
     return column(
       exec.status,
@@ -154,7 +154,8 @@ export default function StoryboardShotFrame({
     )
   }
 
-  if (exec.status === 'generating') {
+  // 只在排队、也没有旧结果可垫的那一镜还是空框（设计系统：排队 = 空卡，灰的等待面只给生成中）。
+  if (exec.status === 'generating' && !(exec.queued && !exec.displayUrl)) {
     return column(
       'generating',
       <div
@@ -245,7 +246,7 @@ export default function StoryboardShotFrame({
 
   // ready：虚线占位框按画幅撑出尺寸（合同 §2.4）。「生成」不在这里——同一行只有一颗，在提示词框底栏右端。
   return column(
-    'ready',
+    exec.queued ? 'queued' : 'ready',
     <div
       className={cn('relative grid place-items-center rounded-nomi bg-nomi-ink-05', !ownAspect && 'border border-dashed border-nomi-ink-20')}
       style={mediaStyle}

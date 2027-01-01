@@ -1,6 +1,6 @@
 ---
 name: effect-camera-27
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求声音转场时使用。
+description: "让下一场的声音提前几拍进场铺垫，带动画面顺滑切换到新场景。 用户要求声音转场时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 声音转场
         en: Sound bridge
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Sound bridge: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "让下一场的声音提前几拍进场铺垫，带动画面顺滑切换到新场景。"
+        en: "Let the next scene's sound start a few beats early and pull the picture along."
       appliesTo:
       - video
       group:

@@ -271,6 +271,8 @@ async function main() {
     runAttempt: process.env.GITHUB_RUN_ATTEMPT,
     token: process.env.GITHUB_TOKEN,
     allowlist,
+    // 额度最长一小时重置；汇总作业时限 70 分钟。
+    retryOptions: { waitForRateLimitUntil: Date.now() + 62 * 60_000 },
   })
   writeReport(outputPath, report)
   console.log(
@@ -281,7 +283,11 @@ async function main() {
   console.log(
     `advisory-smoke: ${report.advisorySmoke.length}${advisoryJobs.length > 0 ? ` (${advisoryJobs.join(', ')} -> ${ADVISORY_CORE_SMOKE_OWNER})` : ''}`,
   )
-  if (!report.passed) {
+  if (report.error?.message.startsWith('没查成')) {
+    // 没取到材料照样不放行，但别说成检查没过。
+    console.log(`::error title=没查成::${report.error.message}`)
+    process.exitCode = 1
+  } else if (!report.passed) {
     console.error(`CI annotation hygiene failed; inspect ${path.relative(repoRoot, outputPath)}`)
     process.exitCode = 1
   }

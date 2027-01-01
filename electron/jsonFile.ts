@@ -38,15 +38,13 @@ export { isSharingViolation, retryOnSharingViolationAsync };
 export function retryOnSharingViolation<T>(operation: () => T): T {
   const deadline = monotonicNowMs() + SHARING_RETRY_BUDGET_MS;
   for (let attempt = 0; ; attempt++) {
+    // 期限在试之前看：只有到期以后才开始的那一次也失败了才放弃。失败后再看的话，进程在中间被系统挂起，
+    // 醒来文件早放开了也不会再试。
+    const lastTry = attempt >= SHARING_RETRY_DELAYS_MS.length && monotonicNowMs() >= deadline;
     try {
       return operation();
     } catch (error) {
-      if (
-        !isSharingViolation(error) ||
-        (attempt >= SHARING_RETRY_DELAYS_MS.length && monotonicNowMs() >= deadline)
-      ) {
-        throw error;
-      }
+      if (!isSharingViolation(error) || lastTry) throw error;
     }
   }
 }
@@ -79,6 +77,13 @@ export type ReadJsonFileAsyncOptions = Readonly<{
 
 function serializeJsonBytes(value: unknown): Buffer {
   return Buffer.from(`${JSON.stringify(value, null, 2)}\n`, "utf8");
+}
+
+const ATOMIC_TEMP_FILE_NAME_RE = /^\..+\.[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.tmp$/i;
+
+/** 这个路径或文件名是不是本模块原子写盘留下的临时文件（`.<原名>.<uuid>.tmp`）。 */
+export function isAtomicTempFilePath(filePath: string): boolean {
+  return ATOMIC_TEMP_FILE_NAME_RE.test(path.basename(filePath));
 }
 
 function createTempPathTracker(stagedPaths: string[]): (targetPath: string) => string {
@@ -151,15 +156,16 @@ export async function writeJsonFileAtomicAsync(
 export function writeJsonBytesAtomic(
   filePath: string,
   bytes: Buffer,
-  options: WriteJsonFileAtomicOptions & { beforeReplace?: () => void } = {},
+  options: WriteJsonFileAtomicOptions & { beforeReplace?: () => void; retry?: (operation: () => void) => void } = {},
 ): void {
+  const retry = options.retry ?? retryOnSharingViolation;
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const stagedPaths: string[] = [];
   const stage = createTempPathTracker(stagedPaths);
   const { beforeReplace } = options;
   const ready = beforeReplace ? stage(filePath) : filePath;
   try {
-    retryOnSharingViolation(() =>
+    retry(() =>
       writeFileSync(ready, bytes, {
         chown: false,
         mode: options.mode ?? DEFAULT_JSON_FILE_MODE,
@@ -171,7 +177,7 @@ export function writeJsonBytesAtomic(
       }),
     );
     if (beforeReplace) {
-      retryOnSharingViolation(() => {
+      retry(() => {
         beforeReplace();
         renameSyncOnce(ready, filePath);
       });
@@ -189,6 +195,14 @@ export function writeJsonBytesAtomic(
 
 export function writeJsonFileAtomic(filePath: string, value: unknown, options: WriteJsonFileAtomicOptions = {}): void {
   writeJsonBytesAtomic(filePath, serializeJsonBytes(value), options);
+}
+
+/**
+ * 只写一次、撞上占用立刻抛：给自己用定时器退避重试整段「读—改—写」的调用方。
+ * 走 {@link writeJsonFileAtomic} 会在每一次重试里再同步空转 400ms。
+ */
+export function writeJsonFileAtomicOnce(filePath: string, value: unknown): void {
+  writeJsonBytesAtomic(filePath, serializeJsonBytes(value), { retry: (operation) => operation() });
 }
 
 export async function readJsonFileAsync(filePath: string, options: ReadJsonFileAsyncOptions = {}): Promise<unknown> {

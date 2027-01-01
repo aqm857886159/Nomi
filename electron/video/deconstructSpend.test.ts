@@ -9,6 +9,8 @@ import { FIXTURE_PNG } from "../../tests/fixtures/textTasks/textTaskCallerState"
 import { buildWorld, type World } from "../../tests/world";
 import * as bridge from "../capabilityCore/rendererBridge";
 import { desktopT } from "../i18n";
+import i18n from "../../src/i18n";
+import { describeSurfaceFailure } from "../../src/workbench/observability/classifyError";
 import { DECONSTRUCT_ASK_ABOVE_CALLS, type DeconstructionReading, type DeconstructionShot } from "../shared/canvas/shotTable";
 
 type Card = { intent: string; callCount: number; quote: { lines: unknown[] }; legs: unknown[] };
@@ -36,6 +38,8 @@ vi.mock("./extractAudioTrack", () => ({ extractAudioTrack: async () => ({ url: f
 
 const VISION = { vendorKey: "reader", modelKey: "eyes-1" };
 const SPEECH = { vendorKey: "reader", modelKey: "ears-1" };
+/** 只会配音、不会转写的声音模型。 */
+const MUTE = { vendorKey: "reader", modelKey: "mute-1" };
 const VIDEO = "nomi-local://asset/film/assets/film.mp4";
 const reading = (request: UpstreamRequest) => reply.text(JSON.stringify({ shotSize: "中景", visual: `第 ${shotOf(request)} 镜` }));
 const SPOKEN: UpstreamReply = reply.http(200, { text: "你好", language: "zh", segments: [{ start: 0, end: 1, text: "你好" }] });
@@ -59,12 +63,12 @@ beforeEach(async () => {
   vendor = await startTextUpstream("openai-compatible", (request, nth) => answer(request, nth));
   world = buildWorld({ projects: [{ id: "film", name: "雨夜" }], builtinSeeds: false, catalog: {
     vendors: [{ key: "reader", name: "Reader", enabled: true, authType: "none", providerKind: "openai-compatible", baseUrlHint: vendor.baseURL }],
-    models: [{ ...VISION, kind: "text", enabled: true, selectable: true }, { ...SPEECH, kind: "audio", enabled: true }],
+    models: [{ ...VISION, kind: "text", enabled: true, selectable: true }, { ...SPEECH, kind: "audio", enabled: true }, { ...MUTE, kind: "audio", enabled: true }],
     mappings: [{ id: "ears", vendorKey: "reader", modelKey: "ears-1", taskKind: "transcribe", name: "转写", enabled: true, create: {
       method: "POST", path: `${vendor.baseURL}/audio/transcriptions`, multipart: {
         fields: { model: "{{model.modelKey}}", language: "{{request.params.language}}" }, fileField: "file", fileSource: "{{request.params.file}}", fileKind: "audio", filename: "audio",
       }, response_mapping: { text: "text" },
-    } }],
+    } }, { id: "voice", vendorKey: "reader", modelKey: "mute-1", taskKind: "text_to_audio", name: "配音", enabled: true, create: { method: "POST", path: `${vendor.baseURL}/audio/speech`, body: { model: "{{model.modelKey}}" } } }],
   } });
   leave = world.activate();
   Object.assign(stand, { shots: 3, audio: false, say: true, cards: [], whileAsking: null, projectDir: await filmDir(), png: FIXTURE_PNG });
@@ -113,7 +117,7 @@ describe("问几次", () => {
 
   it("他说不：一个请求都没发", async () => {
     Object.assign(stand, { shots: DECONSTRUCT_ASK_ABOVE_CALLS + 1, say: false });
-    await expect(deconstruct()).rejects.toThrow("没有确认");
+    await expect(deconstruct()).rejects.toThrow("deconstruct cancelled");
     expect(sent()).toEqual([]);
   });
 });
@@ -123,7 +127,7 @@ describe("发出去的就是报过价的那一份", () => {
     const price = await priceSetter();
     price(2);
     stand.whileAsking = () => { price(9); };
-    await expect(deconstruct({ origin: { kind: "remote" } })).rejects.toThrow("价格变了");
+    await expect(deconstruct({ origin: { kind: "remote" } })).rejects.toThrow("price changed");
     expect(sent()).toEqual([]);
     // 按新价再点一次：照常三镜各一次。
     stand.whileAsking = null;
@@ -136,6 +140,46 @@ describe("发出去的就是报过价的那一份", () => {
     expect(await batch.readShot(1, ["https://elsewhere.example/a.png"])).toMatchObject({ kind: "not-accepted" });
     expect(batch.broken).toBeInstanceOf(Error);
     expect(sent()).toEqual([]);
+  });
+});
+
+// 拆解表顶上那一行和这里用同一个翻法（describeSurfaceFailure）；报错过一遍主进程边界，只剩一句话。
+describe("没拆成：屏上说的是真原因，不说「检查源素材」", () => {
+  type Payload = Parameters<typeof deconstruct>[1];
+  const setting = async () => await import("../catalog/rendererCatalogMutation");
+  const cases: Array<[string, () => Promise<Payload | void>, [string, string], [string, string]]> = [
+    ["那家供应商停用了", async () => { (await setting()).upsertRendererCatalogVendor({ key: "reader", enabled: false }); },
+      ["reader 已停用", "到模型接入把它打开"], ["reader is turned off", "Turn it on in model access"]],
+    ["没填密钥", async () => { (await setting()).upsertRendererCatalogVendor({ key: "reader", authType: "bearer" }); },
+      ["Reader 没连上", "到模型接入填上密钥"], ["Reader isn’t connected", "Add the key in model access"]],
+    ["选的模型看不了图", async () => { (await setting()).upsertRendererCatalogModel({ ...VISION, kind: "text", meta: { supportsImageInput: false } }); },
+      ["eyes-1 看不了图", "在拆解表下面换一个能读图的"], ["eyes-1 can’t read images", "Pick one that can below the breakdown table"]],
+    ["一个能读图的都没有", async () => { (await setting()).upsertRendererCatalogModel({ ...VISION, kind: "text", meta: { supportsImageInput: false } }); return { vision: undefined }; },
+      ["还没有能读图", "到模型接入打开一个"], ["No model can read images", "Turn one on in model access"]],
+    ["选的转写模型不会转写", async () => { stand.audio = true; return { transcribe: MUTE }; },
+      ["mute-1 听不了对白", "在拆解表下面换一个能转写的"], ["mute-1 can’t transcribe speech", "Pick one that can below the breakdown table"]],
+    ["开拆以后价变了", async () => { const price = await priceSetter(); price(2); stand.whileAsking = () => price(9); },
+      ["报价变了", "已经读到的不会重读"], ["The estimate changed", "what was already read is kept"]],
+  ];
+  it.each(cases)("%s", async (_name, arrange, zh, en) => {
+    const payload = await arrange();
+    const raw = await deconstruct({ origin: { kind: "remote" } }, payload || {}).then(() => "", (error: Error) => `Error invoking remote method 'nomi:video:deconstruct': ${error}`);
+    for (const [language, [reason, hint]] of [["zh-CN", zh], ["en", en]] as const) {
+      await i18n.changeLanguage(language);
+      const shown = describeSurfaceFailure(raw);
+      expect(shown.reason).toContain(reason);
+      expect(shown.hint).toContain(hint);
+    }
+    expect(sent()).toEqual([]);
+  });
+  afterEach(() => i18n.changeLanguage("zh-CN"));
+
+  it("画面拆好了、没有能转写的模型：说的是对白缺什么", async () => {
+    stand.audio = true;
+    (await setting()).upsertRendererCatalogModel({ ...SPEECH, kind: "audio", enabled: false });
+    const table = await deconstruct();
+    expect(table.shots.map((shot) => shot.visual)).toEqual(upTo(3).map((nth) => `第 ${nth} 镜`));
+    expect(describeSurfaceFailure(table.failureReason ?? "").reason).toContain("没有能转写对白的模型");
   });
 });
 

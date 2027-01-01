@@ -2,6 +2,9 @@
 // 剪映草稿格式归 capcut-cli；这里只决定每个字段是原样、换个近的，还是带不过去。
 // 取数只从成片导出的清单（加字幕的框）——两条路看同一份数据，内核改时间轴内存形状也不牵连这里。
 import type { JianyingDifference, JianyingDifferenceCode, JianyingTextLayer } from "../../shared/contracts/jianyingTypes";
+import { clipAudioLinearGain, isClipAudioSilent } from "../../shared/timeline/clipAudio";
+import { cleanFraming } from "../../shared/timeline/clipFraming";
+import { availableSourceFrames } from "../../shared/timeline/mediaFrames";
 import type { NomiRenderAsset, NomiRenderClip, NomiRenderManifestV1, NomiRenderTrack, NomiRenderTransition } from "../exportManifest";
 import { MISSING_PICTURE_SECONDS } from "../exportAssetProbe";
 import { collectVisualTransitionGroups } from "../ffmpegFiltergraph";
@@ -23,13 +26,21 @@ void everyFieldHandled;
 export type JianyingSource = { durationSeconds?: number; pictureSeconds?: number; width?: number; height?: number; hasAudio: boolean };
 
 /**
- * 素材能放到第几帧。视频按画面算：画面比整个文件短半秒以上（声音拖得长）就按画面的长度，
+ * 剪映从文件里能安全切出的最大帧数：只能往下取（留 0.01s 容差），多要一丁点，写草稿的工具就整条拒绝。
+ * 视频按画面算：画面比整个文件短半秒以上（声音拖得长）就按画面的长度，
  * 和成片导出判「画面少了」同一个阈值。图片没有长度。
  */
 export function sourceFrames(kind: NomiRenderAsset["kind"], { durationSeconds, pictureSeconds }: JianyingSource, fps: number): number | undefined {
   if (kind === "image" || durationSeconds === undefined) return undefined;
   const cut = kind === "video" && pictureSeconds !== undefined && durationSeconds - pictureSeconds >= MISSING_PICTURE_SECONDS;
   return Math.floor((cut ? pictureSeconds : durationSeconds) * fps + 0.01 * fps);
+}
+
+/** 提醒创作者「素材短了」用的可用帧数：差不到半帧不算短，和预览共用四舍五入的 availableSourceFrames。 */
+function reportedSourceFrames(kind: NomiRenderAsset["kind"], { durationSeconds, pictureSeconds }: JianyingSource, fps: number): number | undefined {
+  if (kind === "image" || durationSeconds === undefined) return undefined;
+  const cut = kind === "video" && pictureSeconds !== undefined && durationSeconds - pictureSeconds >= MISSING_PICTURE_SECONDS;
+  return availableSourceFrames(cut ? pictureSeconds : durationSeconds, fps);
 }
 
 type SpecItem = Record<string, unknown>;
@@ -99,14 +110,16 @@ export function buildJianyingSpec(input: {
   const visual = placed.filter((entry) => entry.asset.kind !== "audio");
 
   /** 一段媒体 → 一个清单项；`frames` 是素材真能放的帧数（视频可能是 0：从头就超出了画面）。 */
-  const mediaItem = (entry: Placed): { item: SpecItem; frames: number } => {
+  const mediaItem = (entry: Placed): { item: SpecItem; frames: number; reportedFrames: number | undefined } => {
     const { clip, asset, source } = entry;
     const wanted = clip.endFrame - clip.startFrame;
-    let sourceStart = clip.sourceStartFrame ?? 0;
+    const rawSourceStart = clip.sourceStartFrame ?? 0;
+    let sourceStart = rawSourceStart;
     const available = sourceFrames(asset.kind, source, fps);
+    const reportedFrames = reportedSourceFrames(asset.kind, source, fps);
     let frames = available === undefined ? wanted : Math.max(0, Math.min(wanted, available - sourceStart));
     if (asset.kind === "audio" && available !== undefined && frames < wanted) {
-      note("audioShort", clip.id);
+      if (reportedFrames === undefined || reportedFrames - rawSourceStart < wanted) note("audioShort", clip.id);
       sourceStart = Math.min(sourceStart, Math.max(0, available - 1));
       frames = Math.max(1, frames);
     }
@@ -114,30 +127,30 @@ export function buildJianyingSpec(input: {
     if (asset.kind !== "image" && sourceStart > 0) item.sourceStart = seconds(sourceStart);
     const audio = clip.audio;
     if (audio && asset.kind !== "image") {
-      const volume = audio.muted ? 0 : 10 ** (audio.gainDb / 20);
+      const volume = clipAudioLinearGain(audio);
       if (volume !== 1) item.volume = volume;
     }
-    return { item, frames };
+    return { item, frames, reportedFrames };
   };
 
   /** 画面上的一段。素材不够长时后面接一张末帧图，整段仍占满时间轴上那么长。 */
   const visualItem = (entry: Placed): { items: SpecItem[]; startFrame: number } => {
-    const { item, frames } = mediaItem(entry);
+    const { item, frames, reportedFrames } = mediaItem(entry);
     const { clip, asset, source } = entry;
     item.type = asset.kind === "image" ? "photo" : "video";
     const look: SpecItem = {};
     if (source.width) look.width = source.width;
     if (source.height) look.height = source.height;
-    const framing = clip.transform as { fit?: string; scale?: number; offsetX?: number; offsetY?: number } | undefined;
-    if (framing) {
+    if (clip.transform) {
+      const framing = cleanFraming(clip.transform);
       // 剪映 scale=1 就是「适应」；铺满再乘两个方向缩放比之差。位移单位是半个画布，向上为正。
-      let scale = Math.min(4, Math.max(0.25, framing.scale ?? 1));
+      let scale = framing.scale;
       if (framing.fit === "cover" && source.width && source.height) {
         const ratios = [width / source.width, height / source.height];
         scale *= Math.max(...ratios) / Math.min(...ratios);
       }
-      const x = (framing.offsetX ?? 0) * 2;
-      const y = 0 - (framing.offsetY ?? 0) * 2;
+      const x = framing.offsetX * 2;
+      const y = 0 - framing.offsetY * 2;
       // 和默认摆法一样（铺满但比例相同也算）就不用提。
       if (Math.abs(scale - 1) > 0.001 || x !== 0 || y !== 0) {
         Object.assign(look, { scale, x, y });
@@ -145,15 +158,18 @@ export function buildJianyingSpec(input: {
       }
     }
     const audio = clip.audio;
-    if (audio && asset.kind === "video" && source.hasAudio && !audio.muted && (audio.fadeInFrames > 0 || audio.fadeOutFrames > 0)) {
+    if (audio && asset.kind === "video" && source.hasAudio && !isClipAudioSilent(audio) && (audio.fadeInFrames > 0 || audio.fadeOutFrames > 0)) {
       note("videoAudioFade", clip.id);
     }
     Object.assign(item, look);
-    const hold = clip.endFrame - clip.startFrame - frames;
+    const wanted = clip.endFrame - clip.startFrame;
+    const hold = wanted - frames;
     if (asset.kind !== "video" || hold <= 0) return { items: [item], startFrame: clip.startFrame };
-    note("sourceShort", clip.id);
-    // 声音比画面长的那一截没地方放了。
-    if (source.hasAudio && !audio?.muted && (source.durationSeconds ?? 0) * fps >= (clip.sourceStartFrame ?? 0) + frames + 1) note("audioShort", clip.id);
+    const sourceStart = clip.sourceStartFrame ?? 0;
+    const shortForNotice = reportedFrames === undefined || reportedFrames - sourceStart < wanted;
+    if (shortForNotice) note("sourceShort", clip.id);
+    // 声音比画面长的那一截没地方放了（差不到半帧不报短）。
+    if (shortForNotice && source.hasAudio && !isClipAudioSilent(audio) && (source.durationSeconds ?? 0) * fps >= sourceStart + frames + 1) note("audioShort", clip.id);
     // 转场接在这一段的末尾，引用跟着最后一块走。
     delete item.ref;
     const still: SpecItem = { ref: clip.id, path: lastFrames[asset.id], type: "photo", start: seconds(clip.startFrame + frames), duration: seconds(hold), ...look };
@@ -197,7 +213,6 @@ export function buildJianyingSpec(input: {
   const { groups } = collectVisualTransitionGroups(
     manifest.timeline.transitions,
     visual.map((entry) => ({ ...entry, inputIndex: 0 })),
-    fps,
   );
   for (const group of groups) {
     group.transitions.forEach((transition, index) => {
@@ -221,7 +236,7 @@ export function buildJianyingSpec(input: {
       if (!lane) tracks.push((lane = { type: "audio", name, items: [] }));
       lane.items.push(mediaItem(entry).item);
       const audio = entry.clip.audio;
-      if (audio && !audio.muted && (audio.fadeInFrames > 0 || audio.fadeOutFrames > 0)) {
+      if (audio && !isClipAudioSilent(audio) && (audio.fadeInFrames > 0 || audio.fadeOutFrames > 0)) {
         operations.push({ op: "audio-fade", target: entry.clip.id, fadeIn: seconds(audio.fadeInFrames), fadeOut: seconds(audio.fadeOutFrames) });
       }
     });

@@ -1,6 +1,6 @@
 ---
 name: effect-camera-03
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求特写情绪时使用。
+description: "紧贴面部捕捉眼神与微表情波动，用浅景深放大人物情绪。 用户要求特写情绪时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 特写情绪
         en: Emotion close-up
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Emotion close-up: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "紧贴面部捕捉眼神与微表情波动，用浅景深放大人物情绪。"
+        en: "Stay close on the face with a shallow focus, so a small change in the eyes reads as emotion."
       appliesTo:
       - video
       group:

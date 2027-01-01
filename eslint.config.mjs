@@ -328,6 +328,7 @@ const NON_COMPOSER_MEASUREMENTS = [
   'src/workbench/generationCanvas/nodes/whiteboard/WhiteboardLeaferCanvas.tsx', // 白板坐标转换
   'src/workbench/generationCanvas/nodes/whiteboard/useWhiteboardCanvasDocument.ts', // 白板文档坐标转换
   'src/workbench/generationCanvas/nodes/render/ImageCropGridOverlay.tsx', // 裁剪格覆盖媒体框的位置
+  'src/workbench/generationCanvas/nodes/render/useContainedImageBox.ts', // 卡上那张图实际占哪一块（从 ImageCropGridOverlay 原样搬出）
   'src/workbench/generationCanvas/nodes/render/AudioStripNode.tsx', // 音频条指针位置
   'src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx', // 结果版本卡和节点对齐
   'src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.tsx', // 版本视频寻址
@@ -409,7 +410,7 @@ const directQuitSelectors = [
   { selector: `MemberExpression[object.property.name="app"][property.name=${appExitMember}]`, message: directQuitMessage },
   {
     selector: 'CallExpression[callee.type="MemberExpression"][callee.object.name="autoUpdater"][callee.property.name="quitAndInstall"]',
-    message: 'Call autoUpdater.quitAndInstall only from electron/quitTeardown.ts or a documented updater exemption.',
+    message: 'Never call autoUpdater.quitAndInstall: it quits past the save and teardown. Use requestQuit({ reopen: true }) from electron/quitTeardown.ts; the update installs as its last step.',
   },
 ]
 
@@ -446,7 +447,9 @@ const PLAYWRIGHT_COUNT_NO_WAIT_MESSAGE = "locator.count() is a one-shot snapshot
 const AWAIT_COUNT_EXPR = 'AwaitExpression:matches([argument.type="CallExpression"][argument.callee.property.name="count"], [argument.type="CallExpression"][argument.callee.property.name="catch"][argument.callee.object.type="CallExpression"][argument.callee.object.callee.property.name="count"])'
 const NOT_IN_EXPECT_POLL = ':not(CallExpression[callee.object.name="expect"][callee.property.name="poll"] *)'
 const COUNT_IF_FAIL = ':matches([consequent.type="ThrowStatement"], [consequent.type="ExpressionStatement"][consequent.expression.type="CallExpression"][consequent.expression.callee.name=/^(record|fail)$/], [consequent.type="ExpressionStatement"][consequent.expression.type="CallExpression"][consequent.expression.callee.type="MemberExpression"][consequent.expression.callee.object.name=/^(failures|errors|issues)$/][consequent.expression.callee.property.name="push"], :has(BlockStatement.consequent > ThrowStatement), :has(BlockStatement.consequent > ExpressionStatement[expression.type="CallExpression"][expression.callee.name=/^(record|fail)$/]), :has(BlockStatement.consequent > ExpressionStatement[expression.type="CallExpression"][expression.callee.type="MemberExpression"][expression.callee.object.name=/^(failures|errors|issues)$/][expression.callee.property.name="push"]))'
+const BARE_ALL_MESSAGE = '裸 locator.all() 不等人：列表还没画出来时拿到 0 个，循环一次不进、走查不报错。要遍历用 tests/ux/_assert.mjs 的 allOf(locator, 确切个数)，勾一排框用 checkEvery(boxes, 个数)。'
 export const playwrightCountNoWaitSelectors = [
+  { selector: 'CallExpression[arguments.length=0][callee.property.name="all"]', message: BARE_ALL_MESSAGE },
   {
     selector: `IfStatement${NOT_IN_EXPECT_POLL}${COUNT_IF_FAIL} > UnaryExpression.test[operator="!"] > ${AWAIT_COUNT_EXPR}.argument`,
     message: PLAYWRIGHT_COUNT_NO_WAIT_MESSAGE,
@@ -798,10 +801,6 @@ const directQuitExemptionFiles = [
   // Separate one-shot headless Electron entry (spawned as "electron host.js"); the GUI owner is
   // never installed in that process and its finally block is the whole lifecycle.
   'electron/capabilityCore/host.ts',
-  // (the single install entry, see electron/update/installGate.ts)
-  // electron-updater quitAndInstall closes windows and then calls app.quit(), so it re-enters the
-  // owner's before-quit / will-quit; the restart itself is the updater's platform primitive.
-  'electron/update/installGate.ts',
 ]
 
 export default tseslint.config(
@@ -877,7 +876,7 @@ export default tseslint.config(
     // `crypto` 在那儿是真的全局，不是我们忘了 import。所以声明环境，而不是在九行上各写一条
     // eslint-disable —— 逐行 disable 会把「这个文件跑在哪个运行时」这条事实藏起来，
     // 下一个人加第十行时还得重新发现一次。
-    // 它的测试用 node --test 跑（`check:feedback-worker`），所以 node 全局也给上。
+    // 它的测试用 node --test 跑，所以 node 全局也给上。
     files: ['infra/feedback-worker/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
@@ -1184,6 +1183,17 @@ export default tseslint.config(
     ignores: ['src/**/*.test.{ts,tsx}', 'src/**/__tests__/**', 'src/workbench/assets/assetFileDeletion.ts', 'src/workbench/assets/deleteAssetResult.ts', 'src/workbench/assets/pendingAssetDeletions.ts'],
     plugins: { 'asset-command-owner': { rules: { 'no-restricted-imports': builtinRules.get('no-restricted-imports') } } },
     rules: { 'asset-command-owner/no-restricted-imports': ['error', { patterns: [{ group: ['**/assetFileDeletion'], importNames: ['trashProjectFiles'], message: 'UI must request the asset deletion command; physical trash is private to the deletion domain.' }] }] },
+  },
+  {
+    // 永久删供应商 / 模型：设置页由用户自己点；助手只能走 modelOnboarding/providerRemoval.ts，在 Nomi 里确认过才删。
+    files: ['electron/**/*.{ts,tsx,mts,cts}'],
+    ignores: [...GENERATION_BOUNDARY_TEST_FILES, 'electron/main.ts', 'electron/runtime.ts'],
+    plugins: { 'catalog-delete-owner': boundaryPlugin('no-restricted-imports') },
+    rules: { 'catalog-delete-owner/no-restricted-imports': ['error', { patterns: [{
+      group: ['catalogStore', 'runtime'].flatMap(moduleSources),
+      importNames: ['deleteModelCatalogVendor', 'deleteModelCatalogModel', 'deleteModelCatalogModels'],
+      message: '助手要删供应商或模型，走 modelOnboarding/providerRemoval.ts：先在 Nomi 里确认，再由主进程核过删。',
+    }] }] },
   },
   {
     files: ['src/workbench/generationCanvas/nodes/versionCards/**/*.{ts,tsx}', 'src/workbench/assets/removeAssetVersion.ts', 'src/workbench/assets/assetResultMutation.ts'],

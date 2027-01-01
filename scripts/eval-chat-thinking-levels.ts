@@ -96,6 +96,7 @@ async function probeCell(params: {
   level: ActiveThinkingLevel;
   tier: ProbeTier;
   credential: string;
+  send?: ProbeTransport;
   projectDir: string;
   origin: string;
   maxOutputTokens: number;
@@ -182,10 +183,9 @@ async function probeCell(params: {
     observedWireToken = signal.token;
     observedIncludeThoughts = signal.includeThoughts;
     requestCount += 1;
-    const response = await fetch(request, {
-      redirect: 'error',
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(90_000)]),
-    });
+    const response = await (params.send
+      ? params.send(request)
+      : fetch(request, { redirect: 'error', signal: AbortSignal.any([request.signal, AbortSignal.timeout(90_000)]) }));
     observedStatus = response.status;
     if (response.status !== 200) {
       await response.body?.cancel();
@@ -299,9 +299,12 @@ async function probeCell(params: {
   };
 }
 
+/** 付费档的出网口：拿着密钥的那一方（被测 App 主进程）替探针把请求发出去。这里只有占位串。 */
+export type ProbeTransport = (request: Request) => Promise<Response>;
+
 export async function runThinkingLevelsRehearsal(options: {
   tier: ProbeTier;
-  credential?: string;
+  send?: ProbeTransport;
   modelKeys?: readonly UpstreamTextModelKey[];
   maxBudgetUsd?: number;
   maxOutputTokens?: number;
@@ -314,8 +317,9 @@ export async function runThinkingLevelsRehearsal(options: {
   const tier = options.tier;
   const maxBudgetUsd = options.maxBudgetUsd ?? DEFAULT_MAX_BUDGET_USD;
   const maxOutputTokens = options.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
-  const credential = tier === 'mock' ? 'local-fixture' : options.credential?.trim();
-  if (!credential) throw new Error('Missing APIMART_API_KEY for live tier');
+  const credential = tier === 'mock' ? 'local-fixture' : 'app-held-key';
+  if (tier !== 'mock' && !options.send) throw new Error('Paid tier starts from tests/ux/chat-thinking-levels.paid.mjs');
+  if (tier === 'mock' && options.send) throw new Error('send is only allowed in the paid tier');
   if (!Number.isFinite(maxBudgetUsd) || maxBudgetUsd <= 0) throw new Error(`Invalid maxBudgetUsd: ${String(maxBudgetUsd)}`);
   if (!Number.isInteger(maxOutputTokens) || maxOutputTokens <= 0) {
     throw new Error(`Invalid maxOutputTokens: ${String(maxOutputTokens)}`);
@@ -395,6 +399,7 @@ export async function runThinkingLevelsRehearsal(options: {
           level: pair.low,
           tier,
           credential,
+          send: options.send,
           projectDir: world.projectsDir,
           origin,
           maxOutputTokens,
@@ -426,6 +431,7 @@ export async function runThinkingLevelsRehearsal(options: {
               level: pair.high,
               tier,
               credential,
+              send: options.send,
               projectDir: world.projectsDir,
               origin,
               maxOutputTokens,
@@ -487,19 +493,15 @@ export async function runThinkingLevelsRehearsal(options: {
 
 async function cliMain() {
   const parsed = parseArgs(process.argv.slice(2));
-  const credential = parsed.tier === 'mock' ? 'local-fixture' : process.env.APIMART_API_KEY?.trim();
+  if (parsed.tier !== 'mock') throw new Error('Paid tier starts from tests/ux/chat-thinking-levels.paid.mjs');
   const report = await runThinkingLevelsRehearsal({
     tier: parsed.tier,
-    credential,
     modelKeys: parsed.modelKeys,
     maxBudgetUsd: parsed.maxBudgetUsd,
     maxOutputTokens: parsed.maxOutputTokens,
   });
   const rawJson = JSON.stringify(report, null, 2);
-  if (credential && parsed.tier === 'single' && rawJson.includes(credential)) {
-    throw new Error('Unsafe report: credential leaked');
-  }
-  const json = redactSecrets(rawJson, { extraSecrets: [credential] });
+  const json = redactSecrets(rawJson);
   if (parsed.outPath) {
     await writeProbeReportFile(parsed.outPath, `${json}\n`);
   }
@@ -509,7 +511,7 @@ async function cliMain() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   cliMain().catch((error) => {
-    console.error(`Thinking-level probe failed: ${formatProbeError(error, [process.env.APIMART_API_KEY])}`);
+    console.error(`Thinking-level probe failed: ${formatProbeError(error)}`);
     process.exitCode = 1;
   });
 }

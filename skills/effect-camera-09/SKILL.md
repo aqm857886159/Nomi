@@ -1,6 +1,6 @@
 ---
 name: effect-camera-09
-description: 用具体的机位与运动描述控制镜头节奏。 用户要求逆光剪影时使用。
+description: "强背光只勾勒边缘轮廓，把人物与物体压成高反差剪影。 用户要求逆光剪影时使用。"
 license: MIT
 disable-model-invocation: true
 metadata:
@@ -17,8 +17,8 @@ metadata:
         zh-CN: 逆光剪影
         en: Backlit silhouette
       summary:
-        zh-CN: 用具体的机位与运动描述控制镜头节奏。
-        en: 'Backlit silhouette: Add a precise camera or composition instruction to the scene.'
+        zh-CN: "强背光只勾勒边缘轮廓，把人物与物体压成高反差剪影。"
+        en: "Put a strong light behind the subject, so only the outline is left."
       appliesTo:
       - video
       group:

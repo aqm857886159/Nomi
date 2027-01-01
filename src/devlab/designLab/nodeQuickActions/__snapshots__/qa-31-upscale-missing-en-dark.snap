@@ -1,6 +1,5 @@
 # node-quick-actions/qa-31-upscale-missing-en-dark
 分组「Image actions」
-  按钮 「Ask Nomi」 图标：nomi-logo
   按钮 「Video」 图标：video 不能点
   按钮 「Remove background」 提示：Remove the background, add the result to the stack, and set it as primary 图标：scissors
   按钮 「Edit」 图标：adjustments-horizontal,chevron-down 展开

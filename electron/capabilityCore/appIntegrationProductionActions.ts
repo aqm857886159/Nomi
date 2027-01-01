@@ -20,6 +20,7 @@ import { retryLiftsStop } from '../productionRun/productionRunLifecycle'
 import { runStopReason } from '../shared/productionRunStop'
 import { NothingToResumeError, resumeOutlook } from '../productionRun/resumeOutlook'
 import { logError, logWarn } from '../logging/logger'
+import { projectPromptForDisplay } from '../shared/storyboard/promptMentions'
 import { authorizedReferenceUrls } from '../shared/productionSpendAuthority'
 import { reworkReferenceUrls } from './productionReferenceUrls'
 
@@ -208,7 +209,7 @@ export function createProductionActionHooks(deps: ActionDeps): {
     const shotContract = shot?.contract ?? run.generationPlan?.contract
     const modelLabel = shotContract?.modelId ?? run.generationPlan?.candidate.modelId ?? ''
     const shotSummary = typeof shot?.candidate.prompt === 'string' && shot.candidate.prompt.trim()
-      ? shot.candidate.prompt.trim().slice(0, 80)
+      ? projectPromptForDisplay(shot.candidate.prompt, []).trim().slice(0, 80)
       : undefined
     try {
       const decision = await decideRunOwnedGenerationGate({

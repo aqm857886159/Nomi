@@ -4,7 +4,7 @@
 // 为什么要它（10-08 晚一小时实据）：#1129 / #1131 / #1114 / #1094 在 CI 的 Contracts 上白耗了好几轮（每轮约 40 分钟），
 // 撞的全是本机几秒就能跑完的门岗——filesize、prior-art、self-written、test-waits、mjs-parse、
 // ipc-sender-binding、pr-judgement、lint。子 agent 的自述是「任务书没写要跑哪些」。靠任务书写是最弱的补法，
-// 所以改成推送时自动跑：门岗清单与命令来自 package.json 的 gates:contracts（只此一份，不另抄命令），本文件只存「哪些快、
+// 所以改成推送时自动跑：门岗清单与命令来自 package.json 的 `check:` 命令（只此一份，不另抄命令），本文件只存「哪些快、
 // 在哪些改动下才需要跑」。
 //
 // 三条边界（写死，别靠猜）：
@@ -26,8 +26,9 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
+import { prMergeBase } from './check-fresh-base.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
-import { datedDebtWarnings } from './lib/datedDebts.mjs'
 import { isWaitTestPath } from './lib/testWaitInputs.mjs'
 import { parsePushRefs, pushDecision } from './lib/pushRound.mjs'
 import { pushBodyEnv, resolvePullRequestBody } from './lib/prBody.mjs'
@@ -56,7 +57,7 @@ export const FAILURE_TAIL_LINES = 25
 const CODE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
 
 /**
- * 放进推送前的门岗。name 必须是 package.json gates:contracts 里的 check，命令取它的 package.json 脚本（见 gateCommands）。
+ * 放进推送前的门岗。name 必须是每次都跑的检查（contractGates），命令取它的 package.json 脚本（见 gateCommands）。
  * when: 什么改动才需要跑（null = 总跑）。选的依据是「这道门看哪片地」：
  *   filesize / self-written 看的是登记表与全仓体积，改什么都可能碰到 → 总跑；
  *   test-waits / ipc-sender-binding 只看代码，且各自只看一片地 → 该片地没动就不跑。
@@ -83,30 +84,20 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:storyboard-owner', when: (files) => touchesGateInputs('check:storyboard-owner', files) },
   { name: 'check:walkthroughs', when: (files) => touchesGateInputs('check:walkthroughs', files) },
   // 全仓登记一致性类的小门岗（本机 Windows 实测每项 1–5 秒、main 上是绿的）：它们看的是登记表 / 文档 / 工作流 / 清单，几乎任何改动都可能碰到 → 总跑（和 filesize / self-written 同一口径）
-  { name: 'check:gates-chain', when: null },
-  { name: 'check:desktop-rc-workflow', when: null },
-  { name: 'check:workflow-script-refs', when: null },
-  { name: 'check:icons', when: null },
   { name: 'check:supply-chain-pins', when: null },
-  { name: 'check:escape-ledger', when: null },
-  // 2026-10-11：性能场景登记表结构（纯 node，亚秒级）
-  { name: 'check:perf-scenarios', when: null },
   { name: 'check:skills-format', when: null },
   { name: 'check:model-facts', when: null },
   { name: 'check:rule-aliases', when: null },
   { name: 'check:push-bypass', when: null },
-  { name: 'check:full-walk-catalog', when: null },
   { name: 'check:real-media-fixture', when: null },
   { name: 'check:framework-boundary', when: null, draftWhen: (files) => touchesGateInputs('check:framework-boundary', files) },
-  { name: 'check:tikhub-search', when: null },
   { name: 'check:nul-bytes', when: null },
   { name: 'check:git-path-quoting', when: null },
   { name: 'check:boundaries', when: (files) => touchesGateInputs('check:boundaries', files) },
   // 2026-12-17：下面几道是大门里本机十几秒内能跑完的「检查本体」，按改动碰到的输入挑（输入范围见 GATE_INPUTS）。
-  // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
-  // docsToo：登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2026 是纯文档 diff 在 CI 才红）
+  // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）。
   { name: 'check:i18n-visible-text', when: (files) => touchesGateInputs('check:i18n-visible-text', files) },
-  { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
+  { name: 'check:concept-owners', when: (files) => touchesGateInputs('check:concept-owners', files) },
 ])
 
 /** 草稿原本只查公开证据。转正式不会再触发 Git，这里先检查与改动有关的规则。 */
@@ -176,7 +167,7 @@ export const SCAN_TESTS = Object.freeze([
   ...SCAN_GUARD_BATCHES,
 ])
 
-/** 正文类（需要 PR 正文）：正文取不到时只说「今天没查成」（CI 的「PR Body」仍然 fail-closed）。 */
+/** 正文类（需要 PR 正文）：正文取不到时只说「今天没查成」（CI 的「PR Body」仍然 fail-closed）。名字沿用被拦记录里的老名字，不是 package.json 里的命令。 */
 export const BODY_GATES = Object.freeze(['check:pr-judgement'])
 
 /** 改动文件的 eslint 子集（警告数不得比 base 多、错误一律拦、批量抑制只减不增）；脚本是 scripts/lint-changed.mjs，不在 package.json 里。 */
@@ -252,13 +243,15 @@ function git(args, cwd = repoRoot) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })
 }
 
-/** origin/main...HEAD 的改动路径（-z，非 ASCII 路径不被转义）；取不到 = null。 */
-export function changedFiles() {
+/** 分流时才知道真正的目标，按同一个起点挑门、查画板、判正文。 */
+export function pushComparison(cwd, head, target) {
   try {
-    const base = git(['merge-base', 'HEAD', 'origin/main']).trim()
-    return git(['diff', '-z', '--name-only', '--no-renames', base, 'HEAD']).split('\0').filter(Boolean)
-  } catch {
-    return null
+    const base = prMergeBase(cwd, head, target)
+    const files = gitPaths(['diff', '--name-only', '--no-renames', base, head], { cwd })
+    return { base, files }
+  } catch (error) {
+    if (target) throw error
+    return { base: null, files: null }
   }
 }
 
@@ -384,7 +377,6 @@ const tail = (text, lines) => String(text).trimEnd().split('\n').slice(-lines).j
 export const rerunCommand = (name) => {
   if (name === LINT_GATE.name) return `node ${LINT_GATE.script}`
   if (name === RELATED_TESTS_GATE.name) return '用上面输出里点名的测试文件单独重跑：node node_modules/vitest/vitest.mjs run <文件> 或 node --test <文件>'
-  // package.json 里同名的脚本只跑判据自己的测试；要判正文就直接跑判据。
   if (BODY_GATES.includes(name)) return 'node scripts/check-pr-judgement.mjs --pr --stage=push'
   const scan = SCAN_TESTS.find((item) => item.name === name)
   return scan ? scan.rerun : `pnpm run ${name}`
@@ -425,7 +417,7 @@ export function formatSummary(results) {
   const failed = results.filter((result) => result.status !== 0 && result.status !== TIMED_OUT)
   const out = []
   for (const result of results) out.push(`[pre-push] ${markOf(result)} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${verdictOf(result)}${result.note ? ` ${result.note}` : ''}`)
-  for (const result of results) if (result.status === 0) out.push(...datedDebtWarnings(result.output), ...bodyGateWarnings(result))
+  for (const result of results) if (result.status === 0) out.push(...bodyGateWarnings(result))
   if (failed.length === 0) return { text: out.join('\n'), failed }
   out.push('')
   for (const result of failed) out.push(`──── ${markOf(result)} ${result.name} ────`, tail(result.output, FAILURE_TAIL_LINES), '')
@@ -489,8 +481,14 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     try { stdinText = fs.readFileSync(0, 'utf8') } catch { stdinText = '' }
   }
   const inMain = (sha) => { try { git(['merge-base', '--is-ancestor', sha, 'origin/main']); return true } catch { return false } }
-  const files = changedFiles()
-  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, { remoteUrl: argv[1], cwd: repoRoot, changedFiles: files })
+  const comparisons = new Map()
+  const compare = (target) => {
+    if (!comparisons.has(target)) comparisons.set(target, pushComparison(repoRoot, headSha, target))
+    return comparisons.get(target)
+  }
+  const decision = pushDecision(parsePushRefs(stdinText), headSha, inMain, {
+    remoteUrl: argv[1], cwd: repoRoot, changedFiles: (target) => compare(target).files,
+  })
   if (!decision.check) {
     console.error(`[pre-push] 跳过：${decision.reason}`)
     return 0
@@ -501,7 +499,18 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     return 1
   }
 
-  if (files === null) console.error('[pre-push] 算不出 origin/main...HEAD 的改动（本地没有 origin/main？）——全部门岗都跑')
+  const pr = decision.draft ? null : resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'], pushRequest: decision.pullRequest })
+  // 手动提供的正文不能替换这次实际推往的远端分支目标。
+  const target = decision.pullRequest?.baseRefOid ?? decision.baseRefOid ?? pr?.baseRefOid
+    ?? (hooked ? undefined : process.env.PR_JUDGEMENT_BASE_REF || undefined)
+  let comparison
+  try { comparison = compare(target) } catch (error) {
+    console.error(`[pre-push] BLOCKED：${error.message}`)
+    blockContext.gates = ['pre-push:push-refs']
+    return 1
+  }
+  const { base, files } = comparison
+  if (files === null) console.error('[pre-push] 算不出与目标分支的差异（本地没有 origin/main？）——全部门岗都跑')
   const draft = decision.draft ? draftPlan(files) : null
   const selected = new Set(draft?.selected ?? [...selectGates(files), ...BODY_GATES])
   if (decision.draft) console.error('[pre-push] 请求还是草稿（或还没开），本机按文件查公开证据、测试等待、体积、框架、自写登记、测试文案与类型、应用导入、分层、控件与助手工具；转正式时云端全跑。想现在就全查：node scripts/pre-push-contracts.mjs')
@@ -522,6 +531,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
           const gateEnv = gate.name === 'check:filesize' && files !== null
             ? { NOMI_FILESIZE_PATHS: JSON.stringify(changed) }
             : {}
+          if (gate.name === 'check:board-parity' && base && !commandArgv.includes('--test')) commandArgv.push('--base', base)
           const partial = decision.draft && gate.name === 'check:test-waits' && !commandArgv.includes('--test') && useChangedWaits(files)
           last = await runNode(partial ? [...commandArgv, '--changed'] : commandArgv, gateEnv, { name: gate.name })
           if (last.status !== 0) break
@@ -552,7 +562,6 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
   // 优先复用分流时查到的正式请求，显式给的正文、文件或编号仍优先。推送档只提醒独立验收的报告链接。
   const bodyGates = BODY_GATES.filter((name) => selected.has(name))
   if (bodyGates.length) {
-    const pr = resolvePullRequestBody({ cwd: repoRoot, argv: [...process.argv, '--pr'], pushRequest: decision.pullRequest })
     if (!pr.available && (pr.required || !hooked)) {
       // 指定了来源却读不了 / gh 超时，或手动重跑却拿不到正文：明确报错退出，不能当「查过了」
       console.error(`[pre-push] BLOCKED：取不到 PR 正文：${pr.reason}。手动跑请给 NOMI_PR_BODY 或 NOMI_PR_BODY_FILE，或先写好 .tmp-pr-body.md`)
@@ -560,7 +569,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
       return 1
     }
     const args = [path.join(repoRoot, 'scripts/check-pr-judgement.mjs')]
-    const env = { NOMI_PR_JUDGEMENT_STAGE: 'push' }
+    const env = { NOMI_PR_JUDGEMENT_STAGE: 'push', PR_JUDGEMENT_HEAD_REF: headSha, PR_JUDGEMENT_BASE_REF: base ?? '' }
     if (pr.available) {
       console.error(`[pre-push] PR 正文取自 ${pr.source}`)
       args.push('--pr')

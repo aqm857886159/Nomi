@@ -975,6 +975,22 @@
       "modeId": "i2v"
     }
   },
+  "magi-2.5/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "magi-2.5",
+      "modelVendor": "kie",
+      "modeId": "i2v"
+    }
+  },
+  "magi-2.5/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "magi-2.5",
+      "modelVendor": "apimart",
+      "modeId": "i2v"
+    }
+  },
   "magi-2/kie": {
     "image": {},
     "video": {

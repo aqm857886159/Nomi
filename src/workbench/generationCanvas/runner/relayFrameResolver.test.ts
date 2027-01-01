@@ -4,6 +4,11 @@ import { classifyGenerationError } from '../../observability/classifyError'
 import { applyRelayFirstFrame } from './relayFrameResolver'
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import { awaitedFrameToken } from '../../../../electron/shared/canvas/approvedRequest'
+import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { createGenerationNode } from '../model/graphOps'
+import { priceRequest } from '../spend/useNodePricePreview'
+import { prepareCatalogTaskRequest } from './catalogTaskActions'
 
 vi.mock('../../../desktop/bridge', () => ({ getDesktopBridge: vi.fn() }))
 
@@ -113,4 +118,22 @@ describe('applyRelayFirstFrame — 视频接力帧（唯一消费 relayFromVideo
     await applyRelayFirstFrame(r, 'origin')
     expect(extractFrame).toHaveBeenCalledWith({ videoUrl: 'nomi-local://asset/origin/v.mp4', which: 'last', projectId: 'origin' })
   })
+})
+
+it('问价时的占位只活在问价那一步：先问过价再发，发出去的首帧还是上一镜的最后一帧', async () => {
+  const extractFrame = vi.fn().mockResolvedValue({ url: 'nomi-local://asset/p/prev-last.png' })
+  mockedBridge.mockReturnValue(bridgeWithExtract(extractFrame))
+  const made = (id: string, type: 'image' | 'video', url: string) => ({ ...createGenerationNode({ id, kind: type, prompt: '' }), result: { id: `r-${id}`, type, url, createdAt: 1 } }) as GenerationCanvasNode
+  const card = { ...createGenerationNode({ id: 'n', kind: 'video', prompt: '接着走' }), meta: { modelKey: 'doubao-seedance-2.0', modelVendor: 'apimart', vendor: 'apimart',
+    archetype: { id: 'seedance-2-apimart', modeId: 'firstlast', variantId: 'mini' }, resolution: '480p', duration: 4 } } as GenerationCanvasNode
+  const graph = { nodes: [card, made('prev', 'video', 'nomi-local://asset/p/prev.mp4'), made('tail', 'image', 'nomi-local://asset/p/tail.png')],
+    edges: [{ id: 'e1', source: 'prev', target: 'n', mode: 'first_frame', order: 0 }, { id: 'e2', source: 'tail', target: 'n', mode: 'last_frame', order: 1 }] as GenerationCanvasEdge[] }
+
+  expect(JSON.stringify(priceRequest(card, graph))).toContain(awaitedFrameToken('look'))
+  expect(extractFrame).not.toHaveBeenCalled()
+  const { request } = await prepareCatalogTaskRequest(card, { projectTarget: { projectId: 'p', immutableProjectUuid: '11111111-1111-4111-8111-111111111111', projectGeneration: 1 }, referenceContext: graph })
+  const sent = JSON.stringify(request)
+  expect(sent).toContain('nomi-local://asset/p/prev-last.png')
+  expect(sent).toContain('nomi-local://asset/p/tail.png')
+  expect(sent).not.toContain('nomi-local://asset/awaiting/')
 })

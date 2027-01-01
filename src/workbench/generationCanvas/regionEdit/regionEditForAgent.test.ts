@@ -56,6 +56,8 @@ describe('助手替他改一块', () => {
     updateRegionDraft(live(), { rect: null })
     await expect(ask()).resolves.toEqual({ status: 'refused', reason: 'no-box' })
     expect(isRegionEditOpen('card')).toBe(true)
+    // 编辑器只画在选中的那张卡上：他说话时没选中它，不选就是「请你框」却什么都没有。
+    expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual(['card'])
     expect(regionDraftOf(live())).toMatchObject({ rect: null, text: '杯子换成红的' })
     expect(useRegionEditAsks.getState().asks).toHaveLength(0)
     updateRegionDraft(live(), { rect: RECT })

@@ -229,7 +229,7 @@ describe("发送守卫里的例外放行只减不增", () => {
     const counts = Object.fromEntries(["executableModel", "referenceReachability", "taskParamsGuard", "modeInputRefusal", "multipartOperation"].map((name) =>
       [name, fs.readFileSync(path.join(__dirname, "../catalog", `${name}.ts`), "utf8").split("\n").filter((line) => /eslint-disable.*pre-send-reason|eslint-disable(?:-next-line)?\s*(?:--|\*\/|$)/.test(line)).length]));
     // 要改这张表只能往下改；新的拒发用 PreSendError 带码。
-    expect(counts).toEqual({ executableModel: 4, referenceReachability: 0, taskParamsGuard: 0, modeInputRefusal: 1, multipartOperation: 1 });
+    expect(counts).toEqual({ executableModel: 3, referenceReachability: 0, taskParamsGuard: 0, modeInputRefusal: 1, multipartOperation: 1 });
     // 批量豁免文件是另一扇门。
     expect(fs.readFileSync(path.join(__dirname, "../../eslint-suppressions.json"), "utf8")).not.toContain("pre-send-reason");
   });

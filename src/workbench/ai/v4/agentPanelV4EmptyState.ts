@@ -7,6 +7,7 @@ import type { TranslationKey } from '../../../i18n/translationKey'
 import { resolveDisplayShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { isEmptyStoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
 import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
+import { generationNodeDefaultTitles } from '../../generationCanvas/model/generationNodeKinds'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { canvasImageSourceOf, canvasVideoPosterOf, type CanvasImageSource } from '../../generationCanvas/nodes/canvasImageSource'
 import { timelineEnd } from '../../timeline/timelineMath'
@@ -51,6 +52,12 @@ export type ProjectGlance = Readonly<{
   seconds: number
 }>
 
+function isBlankCard(node: GenerationCanvasNode): boolean {
+  const title = node.title?.trim()
+  return (!title || generationNodeDefaultTitles().has(title)) && !node.prompt?.trim()
+    && !node.result && !node.history?.length
+}
+
 /** 这个项目拍到哪了。镜头谁好了、按什么顺序，和时间轴「按顺序排好」同一份规则；镜号和画布角标同一份。 */
 export function projectGlance(
   { nodes, edges }: { nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] },
@@ -58,16 +65,21 @@ export function projectGlance(
   activeStoryboardId: string | null,
   timeline: TimelineState,
 ): ProjectGlance {
-  const byId = new Map(nodes.map((node) => [node.id, node]))
   const source = storyboardLabelSource(designs)
   // 新项目自带的那两行空分镜是留给他写的地方，还不是镜头，也不算「开着的那份」。
   const written = new Set(Object.values(designs).flat().filter(({ plan }) => !isEmptyStoryboardPlan(plan)).map(({ id }) => id))
   const storyboards = source.filter(({ designId, shots }) => written.has(designId) && shots.length > 0)
+  // 全空的项目仍展示入门引导。已有内容时，只忽略未接入制作的空白图片卡。
+  const connected = new Set(edges.flatMap(edge => [edge.source, edge.target]))
+  const candidates = !storyboards.length && !edges.length && nodes.every(isBlankCard)
+    ? []
+    : nodes.filter(node => node.kind !== 'image' || node.meta?.storyboardDesignId || connected.has(node.id) || !isBlankCard(node))
+  const byId = new Map(candidates.map(node => [node.id, node]))
   const opened = activeStoryboardId && written.has(activeStoryboardId) ? activeStoryboardId : undefined
   // 有好几份分镜、又没开着哪一份：数最后放上画布的那份。
-  const latest = [...nodes].reverse().find((node) => typeof node.meta?.storyboardDesignId === 'string')?.meta?.storyboardDesignId
-  const open = planStoryboardTimeline(nodes, edges, { storyboardDesignId: opened })
-  const plan = open.scopeError ? planStoryboardTimeline(nodes, edges, { storyboardDesignId: String(latest) }) : open
+  const latest = [...candidates].reverse().find((node) => typeof node.meta?.storyboardDesignId === 'string')?.meta?.storyboardDesignId
+  const open = planStoryboardTimeline(candidates, edges, source, { storyboardDesignId: opened })
+  const plan = open.scopeError ? planStoryboardTimeline(candidates, edges, source, { storyboardDesignId: String(latest) }) : open
   const onTimeline = new Set(timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.sourceNodeId)))
 
   const cells = [

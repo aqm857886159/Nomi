@@ -143,6 +143,11 @@ export function printableRough(price: VendorPricePreview | null | undefined): Ve
   return price?.kind === 'rough' && validAmounts(price) ? price : null
 }
 
+/** 能写成「约 N」的一份价：正式报价，或只给人看的粗估。估不出 / 本机跑 / 坏价 → null。凡是印价、比「印着的数变没变」都用它。 */
+export function printableCost(price: VendorPricePreview | null | undefined): VendorPriceQuote | VendorPriceRough | null {
+  return printableQuote(price) ?? printableRough(price)
+}
+
 /** 价那一格的单位：三种货币单位，或 `none`（估不出：只有字，没有数）。 */
 export type SendCostAmountUnit = SendCostUnit | 'none'
 /** 键上那一格：字（单位写在字里：「约 1.95 积分」）+ 现在用的哪个单位。 */
@@ -155,6 +160,11 @@ export type SendCostPrinted = Readonly<{ text: string; unit: SendCostUnit }>
 export function sendCostPrinted(quote: VendorPriceQuote, locale: string, preferred: SendCostUnit, t: PriceTranslate): SendCostPrinted {
   const unit = resolveSendCostUnit(quote, preferred)
   return { text: sendCostPillText(quote, locale, unit, t), unit }
+}
+
+/** 发送键、付费条逐镜、「帮写」那一格写什么：正式报价和粗估各按自己的印法，调用的人不用分。 */
+export function sendCostText(price: VendorPriceQuote | VendorPriceRough, locale: string, preferred: SendCostUnit, t: PriceTranslate): SendCostPrinted {
+  return price.kind === 'rough' ? sendCostRoughPrinted(price, locale, preferred, t) : sendCostPrinted(price, locale, preferred, t)
 }
 
 /** 分镜行、参考卡按钮上的约价与悬停说明。 */
@@ -210,9 +220,8 @@ export function priceOrUnknown(price: PriceTotalsPrinted, t: PriceTranslate): st
 }
 
 /** 花钱的那颗按钮：做什么 · 这一下约多少（「生成 10 条 · 约 9.08 积分」）；不要钱的只写做什么。 */
-export function actionWithPrice(action: string, price: PriceTotalsPrinted, t: PriceTranslate): string {
-  const said = priceOrUnknown(price, t)
-  return said ? `${action} · ${said}` : action
+export function actionWithPrice(action: string, price: string | null): string {
+  return price ? `${action} · ${price}` : action
 }
 
 /** 四种口径各写成什么字（`Record<PriceQuoteKind, …>`：加一种口径漏写过不了类型检查）。 */
@@ -231,6 +240,8 @@ function amountText(quote: VendorPriceQuoteAmount, locale: string, unit: SendCos
   return effectiveUnit === 'credits' ? t('generationCommon.composer.sendCost.amount.credits', { value }) : value
 }
 
+export { amountText as sendCostAmountText }
+
 /**
  * 开拍前几张确认卡上的数：每镜、定妆照、合计、上限都是目录里填的价，单位是点数。
  * 授权单上那个 `CNY` 是核对额度用的标签，不是这个数的单位，不拿来印。
@@ -245,12 +256,30 @@ export function composerEstimateText(price: VendorPriceQuote | VendorPriceRough,
   return t('generationCommon.composerB3.estimate', { amount: amountText(price, locale, unit, t) })
 }
 
-/** 只给人看的合计：粗估也当约价加进来。要不要点头、名额扣多少仍认 `sumPricesByUnit`，那里粗估不算数。 */
-export function priceTotalsForDisplay(items: readonly PricedItem[]): PriceTotals {
-  return sumPricesByUnit(items.map((item) => {
-    const rough = printableRough(item.price)
-    return rough ? { ...item, price: { ...rough, kind: 'estimate' } as VendorPriceQuote } : item
+// takeCost 标出的实扣已经过 spentOf 校验，实扣 0 也要保留。只有询价才要求金额为正。
+type DisplayPriceItem = PricedItem & { readonly charged?: boolean }
+
+function previewTotals(items: readonly DisplayPriceItem[], purpose: 'display' | 'quoted'): PriceTotals {
+  return sumPricesByUnit(items.map((item): PricedItem => {
+    if (item.price?.kind === 'local' || (purpose === 'display' && item.charged)) return item
+    const price = purpose === 'display' ? printableCost(item.price) : printableQuote(item.price)
+    return { ...item, price: price?.kind === 'rough' ? { ...price, kind: 'estimate' } : price }
   }))
+}
+
+/** 只给人看的合计：有效粗估也按约价展示，原始报价不变。 */
+export function priceTotalsForDisplay(items: readonly DisplayPriceItem[]): PriceTotals {
+  return previewTotals(items, 'display')
+}
+
+/** 批量条和权限菜单等报价回来再显示，询价中不印「价未知」。 */
+export function previewTotalsWhenReady(items: readonly PricedItem[] | undefined): PriceTotals | null {
+  return items ? priceTotalsForDisplay(items) : null
+}
+
+/** 只计正式报价。粗估不能作为判断资金是否充足的依据。 */
+export function quotedPriceTotals(items: readonly PricedItem[]): PriceTotals {
+  return previewTotals(items, 'quoted')
 }
 
 /** 每种单位平常印到小数点后几位（更小的按两位有效数字）；和上面三个印法同一把尺子。 */

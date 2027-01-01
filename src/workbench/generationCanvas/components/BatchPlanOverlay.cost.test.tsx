@@ -1,78 +1,100 @@
 // @vitest-environment jsdom
-/**
- * 批量条那一格合计（A2.1 验收第 2 轮）：同一组镜头，条上画出来的合计 === 发送键那一套格式函数对 `sumPricesByUnit` 结果印的字，
- * 单位写成字，不是一个裸数。中文、英文各一条。
- * 取价钩子换成定好的合计（取价本身由 useNodePricePreview.test 管）；条本身、React Flow 外壳、格式函数、词典、单位偏好都是真的。
- */
-import React from 'react'
-import { flushSync } from 'react-dom'
+// 固定供应商报价，依赖图、询价钩子、合计和文案都走真实批量条。
+import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sumPricesByUnit, type PriceTotals, type PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
-import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
-
-const harness = vi.hoisted(() => ({ totals: null as PriceTotals | null }))
-
-vi.mock('./useBatchPlanCost', () => ({ useBatchPlanCost: () => harness.totals }))
-
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
+import type { PricedItem } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { ReactFlowProvider } from '@xyflow/react'
 import i18n from '../../../i18n'
 import { BatchPlanOverlay } from './BatchPlanOverlay'
 import { useBatchPlanPreviewStore } from './batchPlanPreview'
-import { priceTotalsText } from '../spend/sendCostFormat'
-import { getSendCostUnit } from '../spend/sendCostUnitStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { planOfWaves } from '../runner/generationScopeTestPlans.testkit'
 
-const asOf = '2026-12-14'
-const apimart = (credits: number): VendorPricePreview => ({
-  kind: 'estimate', origin: 'snapshot', asOf, unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', source: 'fake',
-})
-const kie = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'catalog', unit: 'credits', credits, source: 'catalog', vendorName: 'Kie' })
+const harness = vi.hoisted(() => new Map<string, PricedItem>())
+vi.mock('../runner/catalogTaskActions', () => ({
+  buildCatalogTaskRequest: ({ id }: { id: string }, { references }: { references: { referenceImages: string[] } }) => ({
+    vendor: harness.get(id)?.vendorKey,
+    request: { kind: 'text_to_image', extras: { id, images: references.referenceImages.length } },
+  }),
+}))
 
-// 真窗那一组：A（APIMart 0.1）+ C（APIMart 0.21）+ B 估不出；再混一家点数供应商，看多单位怎么连。
-const items: PricedItem[] = [
-  { vendorKey: 'apimart', price: apimart(0.1) },
-  { vendorKey: 'apimart', price: apimart(0.21) },
-  { vendorKey: 'apimart', price: null },
-  { vendorKey: 'kie', price: kie(5) },
-]
+const asOf = '2026-12-14'
+function apimart(credits: number, kind: 'estimate' | 'lower-bound' | 'rough' = 'estimate'): PricedItem {
+  const amount = { origin: 'snapshot', asOf, unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', source: 'test' } as const
+  return {
+    vendorKey: 'apimart',
+    price: kind === 'rough'
+      ? { ...amount, kind, mediaKind: 'image', basis: 'official-token', sourceReason: 'token' }
+      : { ...amount, kind },
+  }
+}
+const kie: PricedItem = { vendorKey: 'kie', price: { kind: 'estimate', origin: 'catalog', unit: 'credits', credits: 5, source: 'catalog', vendorName: 'Kie' } }
+const rough = apimart(0.21, 'rough')
+const needsReference = apimart(0.44, 'rough')
+const unknown: PricedItem = { vendorKey: 'apimart', price: { kind: 'unknown', reason: 'token', asOf } }
+const local: PricedItem = { vendorKey: 'comfy', price: { kind: 'local', origin: 'local', source: 'comfy', unit: 'usd', usd: 0 } }
 
 // 真挂到 DOM 上（服务端渲染读的是 store 的初始值，看不到测试摆好的计划）。
-function renderBar(): HTMLElement {
+async function renderBar(items: readonly PricedItem[] | undefined): Promise<HTMLElement> {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('nomiDesktop', { onboarding: {
+    vendorPricePreview: async ({ request }: { request: { extras: { id: string; images: number } } }) => {
+      const item = harness.get(request.extras.id)
+      if (!item) return new Promise(() => {})
+      return item === needsReference && !request.extras.images ? null : item.price
+    },
+  } })
+  harness.clear()
+  useGenerationCanvasStore.setState({ nodes: [], edges: [] })
+  const ids = Array.from({ length: items?.length ?? 2 }, (_, i) =>
+    useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: `镜头 ${i}` }).id)
+  items?.forEach((item, index) => harness.set(ids[index]!, item))
+  const linked = items?.includes(needsReference)
+  if (linked) useGenerationCanvasStore.setState({ edges: [{ id: 'ref', source: ids[0]!, target: ids[1]!, mode: 'reference' }] })
+  useBatchPlanPreviewStore.setState({ plan: planOfWaves(linked ? ids.map(id => [id]) : [ids]) })
   const host = document.createElement('div')
   const root = createRoot(host)
-  flushSync(() => root.render(<ReactFlowProvider><BatchPlanOverlay /></ReactFlowProvider>))
-  unmounts.push(() => flushSync(() => root.unmount()))
+  unmounts.push(() => act(() => root.unmount()))
+  await act(async () => root.render(<ReactFlowProvider><BatchPlanOverlay /></ReactFlowProvider>))
   return host
 }
 const unmounts: Array<() => void> = []
 
-beforeEach(() => {
-  harness.totals = sumPricesByUnit(items)
-  // 四个镜头一波：计划经共用主人规划（不手拼）；条上的计数、徽标不是这里要验的，只要条画出来。
-  useGenerationCanvasStore.setState({ nodes: [], edges: [] })
-  const ids = ['A', 'C', 'B', 'K'].map((name) => useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: `镜头 ${name}` }).id)
-  useBatchPlanPreviewStore.setState({ plan: planOfWaves([ids]) })
+afterEach(() => {
+  for (const unmount of unmounts.splice(0)) unmount()
+  vi.unstubAllGlobals()
 })
-afterEach(() => { for (const unmount of unmounts.splice(0)) unmount() })
 afterAll(() => {
   useBatchPlanPreviewStore.setState({ plan: null })
   useGenerationCanvasStore.setState({ nodes: [], edges: [] })
 })
 
-describe('批量条合计 = 发送键那一套格式函数印的字', () => {
-  for (const locale of ['zh-CN', 'en'] as const) {
-    it(locale, async () => {
-      await i18n.changeLanguage(locale)
-      const expected = priceTotalsText(sumPricesByUnit(items), locale, getSendCostUnit(), i18n.t.bind(i18n))
-      expect(expected.parts.length, '这一组有两种单位（APIMart 一桶、Kie 一桶）').toBe(2)
-      // 字面钉住（期望值由同一个函数算，比不出叠字）：有一项价未知 → 最前面写一次「至少」，后面那段只有数和单位。
-      expect(expected.amount).toBe(locale === 'zh-CN' ? '至少 0.31 积分 + 5 点' : 'at least 0.31 credits + 5 credits')
+describe.each(['zh-CN', 'en'])('批量条合计 %s', (locale) => {
+  const zh = locale === 'zh-CN'
+  const missing = zh ? '其中 1 项价未知，未计入' : '1 with no estimate, not included'
+  it.each([
+    { name: '多单位和缺价', items: [apimart(0.1), apimart(0.21), { vendorKey: 'apimart', price: null }, kie], amount: zh ? '至少 0.31 积分 + 5 点' : 'at least 0.31 credits + 5 credits', note: missing },
+    { name: '报价加粗估', items: [apimart(0.1), rough], amount: zh ? '约 0.31 积分' : 'about 0.31 credits' },
+    { name: '全粗估', items: [rough, rough], amount: zh ? '约 0.42 积分' : 'about 0.42 credits' },
+    { name: '第二波引用同批第一波的图', items: [apimart(0.35, 'rough'), needsReference], amount: zh ? '约 0.79 积分' : 'about 0.79 credits' },
+    { name: '粗估加真未知', items: [rough, unknown], amount: zh ? '至少 0.21 积分' : 'at least 0.21 credits', note: missing },
+    { name: '下限加粗估和免费', items: [apimart(0.1, 'lower-bound'), rough, local], amount: zh ? '至少 0.31 积分' : 'at least 0.31 credits' },
+  ])('$name', async ({ items, amount, note }) => {
+    await i18n.changeLanguage(locale)
+    const bar = await renderBar(items)
+    expect(bar.querySelector('[data-batch-plan-cost-amount]')?.textContent).toBe(amount)
+    expect(bar.querySelector('[data-batch-plan-cost-unknown]')?.textContent).toBe(note)
+  })
 
-      const amount = renderBar().querySelector('[data-batch-plan-cost-amount]')
-      expect(amount, '条上有合计那一格').not.toBeNull()
-      expect(amount!.textContent).toBe(expected.amount)
-    })
-  }
+  it.each([
+    { name: '还在询价', items: undefined, label: undefined },
+    { name: '全免费', items: [local], label: undefined },
+    { name: '全未知', items: [unknown], label: zh ? '价未知' : 'No estimate' },
+  ])('$name', async ({ items, label }) => {
+    await i18n.changeLanguage(locale)
+    const bar = await renderBar(items)
+    expect(bar.querySelector('[data-batch-plan-overlay]')).not.toBeNull()
+    expect(bar.querySelector('[data-batch-plan-cost]')?.textContent).toBe(label)
+  })
 })

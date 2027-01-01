@@ -51,7 +51,7 @@ node evals/agent-editing/short-film.mjs --probe-capture /private/path/to/pairs.j
 
 These commands are offline. `--replay` edits three fresh timelines with the production kernel and replays temporary session JSONL, raw Gemini receipts, panel events and snapshots through the same reader as `--capture`. It uses the three original portrait shots registered under `video-canvas-follow-hand-1080p15` plus the repository's black serum still. These substitute for the product footage. Each rehearsal includes a tool continuation and a paid-shaped compaction record. Timings and costs are simulated. `--dry-run` also waits for five pairs of local replies.
 
-Use three or more **fresh copies of the same isolated project**, each with an empty timeline and no prior conversation. Only the existing three five-second clips should be used. Start a new series whenever the default assistant, protocol, initial thinking configuration, system prompt or tool declarations change.
+Use three or more **fresh copies of the same isolated project**, each with an empty timeline and no prior conversation. Only the existing three five-second clips should be used. Start a new series whenever the metered model, protocol, initial thinking configuration, system prompt or tool declarations change.
 
 1. Attach the product image and send “做一条 15 秒竖屏带货片”.
 2. Check the 9:16 cut has three five-second shots in order, a caption covering shot two, and a title ending with shot three. Then send “第二段剪短一秒，节奏快一点，字幕跟着对上”.
@@ -61,7 +61,7 @@ Use three or more **fresh copies of the same isolated project**, each with an em
 
 The full Node suite automatically discovers the short-film tests. Its test output includes a synthetic short-film receipt for this checkout and separate photo and control observations. For a focused assistant change, run the same offline tests with `node --test evals/agent-editing/short-film*.node-test.mjs`. Look for the checkout revision, model, three trials and `synthetic: true`. These timings and estimates exercise the measurement code. They cannot establish a change in real latency, cache behavior or spending.
 
-The fresh-install assistant is resolved by the production seed and candidate selector. If it changes, collect a new series. A pair recorded on the previous default is rejected even when both files name the same old model. If the new default has no tested offline transport, adapt the fixture before running it. The existing-install default can differ and needs its own evidence.
+This tool meters one model, `gemini-4-neon`, named in `short-film-metrics.mjs`. It is not the default assistant and does not follow it, so a report here says nothing about the model a new install starts with. A capture of any other model is rejected. To meter another model, change that name and adapt the offline transport, then collect a new series. A pair recorded on another model is rejected even when both files name the same one.
 
 Run one series per task. Each command starts three separate samples and prints JSON. Keep the original failures if the run stops.
 

@@ -13,15 +13,16 @@
 //   ④ 产物真的落回草稿那一刻建的那个节点，卡收起来；
 //   ⑤ 英文一样（EN 串长 1.5-2 倍，截断只有眼睛看得出）；
 //   ⑥ 两张一起摆：主按钮「全部生成（2）· 两张一共约多少」，动作行只有取消和主按钮，主按钮的文字占一行（数行盒，不看盒子高度）。中英各拍一张；
-//   ⑦ 两张价不同（第二张 2K，目录里 2K 加价）：卡上出「逐镜」明细，每一行的字和单位就是那一镜节点发送键上印的那一格
-//      （价只有一个主人 `quoteFinalRequest`，卡和键走同一条约价 IPC、同一个印价出口）。中英各拍一张。
-//      明细展开着在节点上换比例（不影响价）：卡重问价那一下明细不消失、不被收起，回来后仍 = 发送键。
+//   ⑦ 两张价不同（第二张 2K，目录里 2K 加价）：卡上出「逐镜」明细，卡上写完整约价，节点发送键用紧凑约价
+//      （卡和键都要按目录标出同一镜的金额和单位）。中英各拍一张。
+//      明细展开着在节点上换比例（不影响价）：卡重问价那一下明细不消失、不被收起，回来后两处金额都不变。
 import { clickOrFail, expect, expectAbsent, proveProbe, textLineBoxes } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { sendCostText } from './full-walk/invariants.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import {
   CARD_PER_SHOT, CARD_PRIMARY, FIXTURE_IMAGE_BASE_PRICE, NODE_COMPOSER, armCanvasBridges, canvasRunsOf, createPresenter,
-  fixtureImageConfirmLabel, offerFacts, pointerAway, pointerFace, pressPrimary, readRun, shotNodes,
+  fixtureImageConfirmLabel, offerFacts, pointerAway, pointerFace, pressPrimary, readRun, say, shotNodes,
 } from './_spendCardWalk.mjs'
 import { closeSpendCard, createRuntimeWalk, openCanvas, recorded } from './agent-runtime-walk-support.mjs'
 
@@ -72,7 +73,7 @@ async function twoShotPricedCard(walk, win, locale, lines) {
 
 /**
  * ⑦ 两张价不同：第二张 2K（`APIMART_FIXTURE_PRICING` 里 2K 加价），卡上才出「逐镜」明细（同价不出，见 ⑥）。
- * 每一行比的是**看得见的字**：卡上那一行的数和单位记号 = 点那一镜、它的生成框打开后发送键上印的那一格。
+ * 按回环目录独立核对两种印法；上限、下限、未知价都不能当作约价。
  */
 async function perShotPricesMatchSendKeys(walk, win, locale, lines) {
   const two = await present(walk, win, {
@@ -86,31 +87,33 @@ async function perShotPricesMatchSendKeys(walk, win, locale, lines) {
   const cardAmounts = fold.locator('[data-v4-price-amount]')
   await expect(cardAmounts, `${locale}：逐镜明细一镜一行`).toHaveCount(2)
   const onCard = await cardAmounts.evaluateAll((cells) => cells.map((cell) => ({ text: cell.textContent.trim(), unit: cell.getAttribute('data-v4-price-amount') })))
-  expect(onCard[0].text, `${locale}：两镜的价印出来不一样（2K 那一镜加了价）`).not.toBe(onCard[1].text)
+  const amounts = [FIXTURE_IMAGE_BASE_PRICE, FIXTURE_IMAGE_BASE_PRICE + 0.2].map(value =>
+    say(locale, 'generationCommon.composer.sendCost.creditsPill', { value }))
+  const compact = amounts.map(amount => sendCostText(locale, amount, 'about', { bar: true }))
+  expect(onCard, `${locale}：卡上两镜分别报基价和 2K 加价后的完整约价`).toEqual(
+    amounts.map(amount => ({ text: sendCostText(locale, amount), unit: 'credits' })),
+  )
   const file = await walk.snap(`priced-per-shot-${locale}`)
   await two.card.screenshot({ path: file.replace(/\.png$/, '-card.png') })
   const nodes = await shotNodes(win, walk.report.projectId, two.operationId)
+  expect(nodes).toHaveLength(amounts.length)
   const onKeys = []
+  const key = win.locator(`${NODE_COMPOSER} [data-send-cost][data-send-cost-unit]`).first()
   for (const [index, shot] of nodes.entries()) {
     await clickOrFail(pointerFace(two.card, shot.nodeId), `${locale}：点对话里第 ${index + 1} 镜那一行`)
-    const key = win.locator(`${NODE_COMPOSER} [data-send-cost][data-send-cost-unit]`).first()
     await expect(key, `${locale}：第 ${index + 1} 镜的生成框打开、发送键印着价`).toBeVisible({ timeout: stationTimeout() })
-    await expect.poll(async () => (await key.textContent())?.trim(), { message: `${locale}：第 ${index + 1} 镜卡上那一行的字 = 它发送键上的字`, timeout: stationTimeout() }).toBe(onCard[index].text)
+    await expect(key, `${locale}：第 ${index + 1} 镜发送键显示同一金额的紧凑约价`).toHaveText(compact[index], { timeout: stationTimeout() })
     onKeys.push({ text: (await key.textContent()).trim(), unit: await key.getAttribute('data-send-cost-unit') })
     expect(onKeys[index].unit, `${locale}：第 ${index + 1} 镜卡上那一行的单位记号 = 发送键上的`).toBe(onCard[index].unit)
   }
   ;(walk.report.perShotPrices ??= []).push({ locale, onCard, onKeys })
   // 明细展开着，在第 2 镜的生成框里换一个不影响价的参数（比例）：卡要按新请求再问一次价，
-  // 新价回来前整组旧价留着（和发送键同一条暂留规则）——明细不先消失一下、展开的不被收起，回来后仍 = 发送键。
+  // 新价回来前整组旧价留着（和发送键同一条暂留规则）——明细不先消失一下、展开的不被收起，回来后两处金额都不变。
   await clickOrFail(win.locator(`${NODE_COMPOSER} [data-parameter-summary]`).first(), `${locale}：打开第 2 镜的参数面板`)
   const panel = win.locator('[data-agent-parameter-panel="true"]').first()
   await expect(panel, `${locale}：第 2 镜的参数面板打开`).toBeVisible({ timeout: stationTimeout() })
-  let aspect = null
-  for (const control of ['aspect_ratio', 'size', 'ratio', 'image_size']) {
-    const option = panel.locator(`[data-agent-parameter-control="${control}"] [role="radio"][aria-checked="false"]:not([disabled])`).first()
-    if (await option.count()) { aspect = option; break }
-  }
-  expect(aspect, `${locale}：第 2 镜的参数面板里有可换的比例`).not.toBeNull()
+  const aspect = panel.getByRole('radio', { name: '9:16', exact: true })
+  await expect(aspect).toHaveAttribute('aria-checked', 'false')
   const unfolded = await fold.evaluate((details) => {
     window.__perShotFoldDropped = false
     const observer = new MutationObserver(() => {
@@ -122,8 +125,10 @@ async function perShotPricesMatchSendKeys(walk, win, locale, lines) {
   })
   expect(unfolded, `${locale}：换比例之前逐镜明细是展开的`).toBe(true)
   await clickOrFail(aspect, `${locale}：第 2 镜换一个比例（不影响价）`)
-  await expect.poll(async () => (await win.locator(`${NODE_COMPOSER} [data-send-cost][data-send-cost-unit]`).first().textContent())?.trim(), { message: `${locale}：换比例后第 2 镜发送键的价不变`, timeout: stationTimeout() }).toBe(onCard[1].text)
-  await expect.poll(async () => (await cardAmounts.allTextContents()).map((text) => text.trim()), { message: `${locale}：换比例后卡上逐镜价仍 = 发送键`, timeout: stationTimeout() }).toEqual(onCard.map((cell) => cell.text))
+  await expect(aspect).toBeChecked()
+  await expect(key, `${locale}：换比例后第 2 镜发送键的价不变`).toHaveText(compact[1], { timeout: stationTimeout() })
+  await expect(key).toHaveAttribute('data-send-cost-unit', onCard[1].unit)
+  await expect.poll(async () => (await cardAmounts.allTextContents()).map((text) => text.trim()), { message: `${locale}：换比例后卡上逐镜完整约价不变`, timeout: stationTimeout() }).toEqual(onCard.map((cell) => cell.text))
   const dropped = await win.evaluate(() => { window.__perShotFoldObserver?.disconnect(); return window.__perShotFoldDropped })
   expect(dropped, `${locale}：换比例那一下逐镜明细没有消失、没有被收起`).toBe(false)
   await win.keyboard.press('Escape')
@@ -199,7 +204,7 @@ try {
   walk.report.verified = [
     'priced-card-keeps-count-on-primary-not-footer-zh-and-en', 'generate-really-reaches-the-vendor', 'canvas-run-ledger-records-the-catalog-price',
     'artifact-lands-on-the-node-the-draft-created', 'two-shot-primary-one-line-zh-and-en',
-    'per-shot-price-on-card-equals-send-key-zh-and-en', 'per-shot-fold-survives-node-param-edit-zh-and-en',
+    'per-shot-full-and-compact-estimates-match-catalog-zh-and-en', 'per-shot-fold-survives-node-param-edit-zh-and-en',
   ]
 } catch (error) {
   failure = error

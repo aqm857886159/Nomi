@@ -46,7 +46,6 @@ http.createServer((_, reply) => reply.setHeader('content-type', 'text/html').end
   write('tests/ux/design-lab/playwright.config.mjs', `export default { testMatch: /visual\\.spec\\.mjs$/, workers: 1, updateSnapshots: 'none', use: { baseURL: '${origin}' }, webServer: { command: 'node serve.mjs ${port}', url: '${origin}' } }`)
   write('tests/ux/design-lab/labOwnershipSetup.mjs', 'export default () => {}')
   write('tests/ux/design-lab/labServer.mjs', "export const labOriginFor = () => 'http://127.0.0.1:5197'")
-  write('tests/ux/design-lab/pairTolerance.mjs', '')
   write('tests/ux/design-lab/labStates.mjs', "export const LAB_SCREEN_IDS = ['demo']; export const readLabStates = () => [{ id: 'one' }]")
   write('tests/ux/design-lab/design-lab.visual.spec.mjs', `import { expect, test } from '@playwright/test'
 import { LAB_SCREEN_IDS, readLabStates } from './labStates.mjs'
@@ -76,7 +75,7 @@ describe('Linux paired', () => {
     }
     const lab = 'tests/ux/design-lab'
     fs.mkdirSync(path.join(dispatch, lab), { recursive: true })
-    for (const name of ['design-lab.visual.spec.mjs', 'pairTolerance.mjs']) fs.writeFileSync(path.join(dispatch, lab, name), 'this dispatch')
+    fs.writeFileSync(path.join(dispatch, lab, 'design-lab.visual.spec.mjs'), 'this dispatch')
     const git = (_, args) => {
       if (args[1] !== 'add') return
       fs.mkdirSync(path.join(args[3], lab), { recursive: true })
@@ -87,7 +86,7 @@ describe('Linux paired', () => {
     for (const commit of ['historical', 'dispatcher']) {
       await withBaselineSource({ ...options, commit, preparing }, async source => {
         expect(fs.readFileSync(path.join(source, 'node_modules/build-tool'), 'utf8')).toBe(commit)
-        expect(fs.readFileSync(path.join(source, lab, 'pairTolerance.mjs'), 'utf8')).toBe('this dispatch')
+        expect(fs.readFileSync(path.join(source, lab, 'design-lab.visual.spec.mjs'), 'utf8')).toBe('this dispatch')
       })
     }
     const paired = { prepared: preparing }
@@ -174,16 +173,16 @@ describe('Linux paired', () => {
     expect(comparisonPlan({ head, mode: 'self', git })).toEqual({ head, commit: head, passes: 5 })
     expect(() => comparisonPlan({ head: '--help', mode: 'self', git })).toThrow(/SHA/)
   })
-  it('只看这一对之间画面会读到的文件；package.json 只加了条检查命令不算，换依赖才算', () => {
+  it('这一对之间改过的文件全交给依赖图去认；package.json 只加了条检查命令不算，换依赖才算', () => {
     const files = ['src/App.tsx', 'electron/main.ts', 'package.json', 'docs/plan.md', 'docs/release-notes/v0.25.0.md']
     const inputs = (before, after) => changedInputs({ commit: 'old', head: 'new' }, (_root, args) =>
       args[0] === 'diff' ? files.join('\0') + '\0' : JSON.stringify(args[1].startsWith('old:') ? before : after))
     const manifest = { dependencies: { react: '1' }, scripts: { build: 'vite build' } }
     const command = { ...manifest, scripts: { ...manifest.scripts, 'check:x': 'node x.mjs' } }
-    expect(inputs(manifest, command)).toEqual(['src/App.tsx', 'docs/release-notes/v0.25.0.md'])
+    expect(inputs(manifest, command)).toEqual(files.filter(file => file !== 'package.json'))
     expect(inputs(manifest, { ...manifest, dependencies: { react: '2' } })).toContain('package.json')
   })
-  it('这段主干上合过哪几份、各改了哪些画面文件；没碰画面的不列，直接提交的用提交号', () => {
+  it('这段主干上合过哪几份、各改了哪些文件；直接提交的用提交号', () => {
     const [merge, squash, docs, plain] = ['a', 'b', 'c', 'd'].map(letter => letter.repeat(40))
     const log = [`${merge}\tMerge pull request #12 from o/x\tfix(ui): 换个颜色\n\n第二段`, `${squash}\tfeat: 搬家 (#13)\t`, `${docs}\tMerge pull request #14 from o/y\tdocs`, `${plain}\t直接提交\t`].join('\0\n') + '\0'
     const files = { [merge]: 'src/a.tsx', [squash]: 'src/b.tsx', [docs]: 'docs/a.md', [plain]: 'public/c.png' }
@@ -191,6 +190,7 @@ describe('Linux paired', () => {
     expect(mergesBetween({ commit: 'old', head: 'new' }, git)).toEqual([
       { number: '#12', title: 'fix(ui): 换个颜色', files: ['src/a.tsx'] },
       { number: '#13', title: 'feat: 搬家 (#13)', files: ['src/b.tsx'] },
+      { number: '#14', title: 'docs', files: ['docs/a.md'] },
       { number: 'd'.repeat(10), title: '直接提交', files: ['public/c.png'] },
     ])
   })
@@ -322,7 +322,7 @@ describe('本机相对视觉检查', () => {
     fs.writeFileSync(path.join(lab, 'playwright.config.mjs'), "throw new Error('baseline render failed')")
     fs.writeFileSync(path.join(lab, 'labServer.mjs'), "export const labOriginFor = () => 'http://127.0.0.1:5197'")
     fs.writeFileSync(path.join(lab, 'labStates.mjs'), "export const LAB_SCREEN_IDS = ['demo']; export const readLabStates = () => [{ id: 'one' }]")
-    for (const name of ['design-lab.visual.spec.mjs', 'pairTolerance.mjs']) fs.writeFileSync(path.join(lab, name), '')
+    fs.writeFileSync(path.join(lab, 'design-lab.visual.spec.mjs'), '')
     git('init', '--quiet')
     git('add', 'package.json', 'pnpm-lock.yaml', 'tests')
     git('-c', 'commit.gpgsign=false', '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--quiet', '-m', 'fixture')
@@ -344,7 +344,15 @@ describe('本机相对视觉检查', () => {
     fs.writeFileSync(path.join(root, 'pnpm-lock.yaml'), 'lock')
     fs.mkdirSync(path.join(root, 'node_modules'))
     fs.mkdirSync(path.join(root, 'tests/ux/design-lab'), { recursive: true })
-    for (const name of ['design-lab.visual.spec.mjs', 'pairTolerance.mjs']) fs.writeFileSync(path.join(root, 'tests/ux/design-lab', name), name)
+    // 拍照脚本引用 labPage，labPage 又引用 clock；样张清单 labStates 各用各的。
+    const lab = 'tests/ux/design-lab'
+    const now = {
+      'design-lab.visual.spec.mjs': "import { page } from './labPage.mjs'\nimport { ids } from './labStates.mjs'",
+      'labPage.mjs': "import {\n  clock,\n} from './clock.mjs'\nexport const page = clock",
+      'clock.mjs': 'export const clock = 1',
+    }
+    for (const [name, text] of Object.entries({ ...now, 'labStates.mjs': '这一版的清单', 'labServer.mjs': '这一版的服务' })) fs.writeFileSync(path.join(root, lab, name), text)
+    const old = { 'labPage.mjs': '旧版没有 page 这个名字', 'labStates.mjs': '旧版的清单', 'labServer.mjs': '旧版的服务' }
     const uncommitted = path.join(root, 'draft.txt')
     fs.writeFileSync(uncommitted, '未提交\n')
     const calls = []
@@ -354,15 +362,17 @@ describe('本机相对视觉检查', () => {
       if (args[0] === 'worktree' && args[1] === 'add') {
         fs.mkdirSync(args[3], { recursive: true })
         fs.writeFileSync(path.join(args[3], 'pnpm-lock.yaml'), 'lock')
-        fs.mkdirSync(path.join(args[3], 'tests/ux/design-lab'), { recursive: true })
+        fs.mkdirSync(path.join(args[3], lab), { recursive: true })
+        for (const [name, text] of Object.entries(old)) fs.writeFileSync(path.join(args[3], lab, name), text)
       }
       return ''
     }
     await expect(withBaselineSource({ repoRoot: root, commit: 'abc', tempRoot: root, git }, async (source) => {
       expect(source).not.toBe(root)
       expect(fs.realpathSync(path.join(source, 'node_modules'))).toBe(path.join(root, 'node_modules'))
-      // 改前那一版也用这次的截图脚本和容差，不用它自己当时的。
-      for (const name of ['design-lab.visual.spec.mjs', 'pairTolerance.mjs']) expect(fs.readFileSync(path.join(source, 'tests/ux/design-lab', name), 'utf8')).toBe(name)
+      // 改前那一版用这次的拍照脚本，连它一路引用到的文件；样张清单和服务用它自己当时的。
+      const here = Object.fromEntries(fs.readdirSync(path.join(source, lab)).map((name) => [name, fs.readFileSync(path.join(source, lab, name), 'utf8')]))
+      expect(here).toEqual({ ...old, ...now })
       throw new Error('baseline render failed')
     })).rejects.toThrow('baseline render failed')
     expect(fs.statSync(path.join(root, 'node_modules')).isDirectory()).toBe(true)

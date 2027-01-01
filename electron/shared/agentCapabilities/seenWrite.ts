@@ -261,7 +261,8 @@ export function landedCells(target: Target, draft: object, { created, fields, li
   return Array.from(names, field => ({ target, field, stamp: stamp(cellValue(field, own, live).value), coverage: 'full' as const }))
 }
 
-function fieldsOf(row: object, prefix = ''): Record<string, unknown> {
+/** 一行摊成一格一格（`params.aspect_ratio`）。核「看过」比的就是这些格，记的那一头也从这里取。 */
+export function fieldsOf(row: object, prefix = ''): Record<string, unknown> {
   const result: Record<string, unknown> = {}
   for (const [field, value] of Object.entries(row)) {
     if (field === 'keyframe' || field === 'params' || field === 'parameters') {

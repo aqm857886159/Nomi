@@ -140,7 +140,7 @@
     { "category": "disclosure", "pattern": "^src/workbench/(?:settings/TelemetrySection\\.tsx|ai/v4/AgentPanelV4Consent\\.tsx|onboarding/onboarding(?:Progress|State)\\.ts)$" },
     { "category": "disclosure", "pattern": "^(?:electron/(?:update/|shared/(?:updateReminder|releaseNotesDigest|releaseShowcase)\\.ts$)|src/(?:ui/app-shell/(?:update|useUpdate|HotfixBanner|WhatsNewDialog|ReleaseShowcaseView)|i18n/locales/updateReminder\\.ts$))" },
     { "category": "perf", "pattern": "^(?:electron/(?:jsonFile\\.ts$|workspace/|assets/|events/|logging/|productionRun/)|src/workbench/project/)" },
-    { "category": "spend", "legacy": "花钱", "pattern": "(?:^|/)(?:[^/]*spend[^/]*|[^/]*pricing[^/]*|[^/]*variant[^/]*|[^/]*credits[^/]*|[^/]*charge[^/]*|generationScheduler[^/]*)$", "scope": "^(?:src|electron)/" },
+    { "category": "spend", "legacy": "花钱", "pattern": "(?:^|/)(?:[^/]*spend[^/]*|[^/]*pricing[^/]*|[^/]*variant[^/]*|[^/]*credits[^/]*|[^/]*charge[^/]*|generationScheduler[^/]*|submission(?:Ledger|Outbox)\\.[cm]?[jt]sx?)$", "scope": "^(?:src|electron)/" },
     { "category": ["long-run", "perf"], "legacy": "长跑", "pattern": "^electron/export/|(?:^|/)[^/]*(?:task|queue|production|retriev|export|import)[^/]*$", "scope": "^(?:src|electron)/" },
     { "category": ["long-run", "perf"], "legacy": "可打断", "pattern": "(?:^|/)[^/]*(?:cancel|resume|stop|abort)[^/]*$", "scope": "^(?:src|electron)/" },
     { "category": ["ui", "perf"], "legacy": "新界面", "pattern": "^src/design/" },
@@ -159,7 +159,6 @@
     "script": "scripts/experience-full-run.mjs",
     "note": "全量入口：用户手动触发（没有 schedule）；把所有零花费层串起来跑，每层独立计结果，出一份汇总报告。真付费、真模型的层（paid）不在这里跑。",
     "commands": [
-      { "id": "catalog", "label": "全功能走查清单一致性", "script": "check:full-walk-catalog" },
       { "id": "laws", "label": "体验铁律测试（⑩ 说的=摆的、⑪ 能选到）", "script": "test:experience-laws" },
       { "id": "feel", "label": "界面体感机制（feel observer）", "script": "test:feel:browser" },
       { "id": "experience", "label": "体验评分采集与报告单测", "script": "experience:test" },

@@ -7,7 +7,7 @@ import { getGenerationNodeExecutionKind, isGenerationNodeKind } from '../model/g
 import { hasUsableModelForGenerationNode } from '../adapters/modelOptionsAdapter'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import { buildCatalogTaskRequest } from '../runner/catalogTaskActions'
-import { resolveGenerationReferences } from '../runner/generationReferenceResolver'
+import { holdRelayFirstFrame, resolveGenerationReferences } from '../runner/generationReferenceResolver'
 import { layerSplitComposerState } from '../nodes/layerSplitComposerState'
 import { regionEditExecutionNode, type RegionEditRequest } from '../regionEdit/regionEdit'
 import { sampleByTaskId, type SampleFacts, type SampleFinalRequest } from '../model/sampleFacts'
@@ -18,7 +18,7 @@ import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { createComposerGraphSelector } from '../nodes/composerGraphSnapshot'
 import { STARTER_VIDEO_RESOLUTIONS } from '../../../../electron/shared/contracts/generationModelDefaultsContract'
 import { starterResolutionOfNode, withStarterResolution } from './starterResolutionOfNode'
-import { printableQuote } from './sendCostFormat'
+import { printableCost } from './sendCostFormat'
 
 /** 改参数后等这么久再问价（连着改只问最后一次）。 */
 export const PRICE_DEBOUNCE_MS = 100
@@ -42,12 +42,18 @@ function generationPriceCandidate(node: GenerationCanvasNode, graph: ComposerGra
   const execution = isGenerationNodeKind(node.kind) ? getGenerationNodeExecutionKind(node.kind) : undefined
   if (execution !== 'image' && execution !== 'video' && execution !== 'audio') return { rowId, request: null }
   if (!hasUsableModelForGenerationNode(node, graph)) return { rowId, request: null }
+  return projectPriceCandidate(node, graph, rowId, regionEdit)
+}
+
+/** Project an already selected model into a local, prompt-free price request. */
+export function projectPriceCandidate(node: GenerationCanvasNode, graph: ComposerGraph, rowId: string, regionEdit?: RegionEditRequest): PriceCandidate {
   try {
     const prompted = node.prompt?.trim() ? node : { ...node, prompt: '…' }
     const draft = layerSplitComposerState(node, graph)?.inputCount === 0
       ? { ...prompted, meta: { ...(prompted.meta ?? {}), referenceImageUrls: [LAYER_SPLIT_PRICE_PLACEHOLDER] } }
       : prompted
     const references = resolveGenerationReferences(draft, { nodes: graph.nodes, edges: graph.edges })
+    holdRelayFirstFrame(references)
     // 改一块的比例按源图定（建请求时从这张图里读源图尺寸），问价和真发给的是同一张图，约价才不会按方图报。
     const { vendor, request, outputCount } = buildCatalogTaskRequest(draft, { references, ...(regionEdit ? { regionEdit, referenceContext: graph } : {}) })
     const spokenSeconds = node.prompt?.trim() && request.extras?.preset_voice ? spokenLineSeconds(request.prompt, request.extras.speech_rate) : null
@@ -87,7 +93,7 @@ export async function readPricePreviewOnce(input: VendorPriceRequest | null): Pr
   return read(input).catch(() => null)
 }
 
-/** 一批问价请求一起读回来，排成合计函数要的那一份（`sumPricesByUnit` 的入参）。批量条、确认卡同一个读法；只串一层 then，回来的那一拍和改前一样。 */
+/** 一批问价请求一起读回来，排成合计函数要的那一份（`priceTotalsForDisplay` 的入参）。批量条、确认卡同一个读法；只串一层 then，回来的那一拍和改前一样。 */
 function readPricedItems(requests: readonly (VendorPriceRequest | null)[], onItems: (items: PricedItem[]) => void): void {
   void Promise.all(requests.map((request) => readPricePreviewOnce(request))).then((prices) => {
     onItems(requests.map((request, index) => ({ vendorKey: request?.vendorKey ?? '', price: prices[index] ?? null })))
@@ -291,7 +297,7 @@ function useHeldNodePrices(nodeIds: readonly string[], requestsOf: NodePriceRequ
     const latest = live === key ? rendered : requests(live)
     const priced = batch && batch.key !== key ? requests(batch.key) : rendered
     return nodeIds.every((id, index) => !selected.has(id) || (latest[index] === rendered[index]
-      && (priced[index] === rendered[index] || !batch?.items[index]?.some(item => printableQuote(item.price)))))
+      && (priced[index] === rendered[index] || !batch?.items[index]?.some(item => printableCost(item.price)))))
   }
   return { prices: batch?.items, settled: result?.key === key && result.revision === revision, currentFor, refreshPrices }
 }

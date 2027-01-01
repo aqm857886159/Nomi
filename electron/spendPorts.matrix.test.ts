@@ -15,7 +15,7 @@ import { tryModel } from "./capabilityCore/modelOnboarding/tryModel";
 import { CAPABILITY_APPLY_READY_CHANNEL, CAPABILITY_APPLY_REPLY_CHANNEL, RendererUnavailableError, setRendererTarget } from "./capabilityCore/rendererBridge";
 import { readCatalog } from "./catalog/catalogStore";
 import { COMFYUI_VENDOR_KEY } from "./catalog/types";
-import { stagedVendorKey } from "./catalog/stagedVendorIdentity";
+import { candidateLineageMeta, stagedVendorKey } from "./catalog/stagedVendorIdentity";
 import { createRuntimeIntegrationSessionService } from "./integrationCertification/integrationSession";
 import { integrationSessionRuntimeDependencies } from "./integrationCertification/integrationSessionRuntimeInstall";
 import { OperationLedger } from "./integrationCertification/operationLedger";
@@ -89,7 +89,10 @@ function configureImages(vendorKey: string, baseUrlHint: string) {
   const root = configure({
     vendors: staged ? [
       { ...vendor, key: COMFYUI_VENDOR_KEY },
-      { ...vendor, meta: { adapterCandidateRevisionId: revisionId } },
+      { ...vendor, meta: candidateLineageMeta({
+        vendorKey, isolated: true, revisionId, sourceVendorKey: COMFYUI_VENDOR_KEY, rootVendorKey: COMFYUI_VENDOR_KEY,
+        supersededVendorKeys: [], modelPredecessors: {},
+      }) },
     ] : [vendor],
     models: [{ vendorKey, modelKey, labelZh: modelKey, kind: "image", enabled,
       ...(staged ? { meta: { adapter: { state: "testing", runId: revisionId } } } : {}) }],

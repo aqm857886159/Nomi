@@ -135,12 +135,12 @@ describe('timeline viewport', () => {
 
   it('double-clicking a caption asks the preview to edit it', () => {
     const host = mount(true)
-    const asked: string[] = []
+    const asked: Array<{ id: string; draft?: string } | null> = []
     const listen = () => { asked.push(takePreviewTextEdit()) }
     window.addEventListener(PREVIEW_TEXT_EDIT_EVENT, listen)
     act(() => { host.querySelector('[data-text-clip-id="t1"]')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })) })
     window.removeEventListener(PREVIEW_TEXT_EDIT_EVENT, listen)
-    expect(asked).toEqual(['t1'])
+    expect(asked).toEqual([{ id: 't1' }])
   })
 })
 

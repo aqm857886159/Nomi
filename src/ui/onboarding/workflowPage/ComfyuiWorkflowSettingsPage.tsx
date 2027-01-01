@@ -25,6 +25,9 @@ import { cn } from '../../../utils/cn'
 import { confirmDialog, NOMI_OVERLAY_Z_INDEX } from '../../../design'
 import { currentFullscreenOverlayTopOffset } from '../../app-shell/windowChrome'
 import { getDesktopBridge } from '../../../desktop/bridge'
+import type { WorkflowResume } from '../modelSettingsNavigation'
+import { prepareComfyVerification, type OpenComfyVerification } from '../comfyuiVerification'
+import { useSettingsDiscard } from '../../../workbench/settings/settingsUnsavedChanges'
 import { notify } from '../../notificationPolicy'
 import { buildWorkflowGraphView, type GraphInput } from '../comfyuiWorkflowGraphView'
 import { buildCanvasPreview } from '../comfyuiCanvasPreview'
@@ -52,11 +55,12 @@ type ComfyuiWorkflowSettingsPageProps = {
   vendorKey: string
   /** 进来时直接打开哪条工作流（从工作流行进来时带上）。 */
   initialModelKey?: string
+  workflowResume?: WorkflowResume
   onClose: () => void
   /** 保存/删除后冒泡，让底下的模型面重查。 */
   onChanged: () => void
   /** Navigate to the trusted verification handoff after save prepares a session. */
-  onVerificationRequested?: (modelKey?: string) => void
+  onVerificationRequested?: OpenComfyVerification
 }
 
 type LoadedWorkflowDraft = { owner: string; text: string; bindingSignature: string }
@@ -80,6 +84,7 @@ function shouldKeepLoadedWorkflowDraft(
 export function ComfyuiWorkflowSettingsPage({
   vendorKey: initialVendorKey,
   initialModelKey,
+  workflowResume,
   onClose,
   onChanged,
   onVerificationRequested,
@@ -115,18 +120,30 @@ export function ComfyuiWorkflowSettingsPage({
   const [running, setRunning] = React.useState(false)
   const [previewValues, setPreviewValues] = React.useState<Record<string, string>>({})
   const [verificationPending, setVerificationPending] = React.useState(false)
-  const closePage = React.useCallback(() => { onClose() }, [onClose])
+  // 同名重访也已是另一份草稿。旧请求仍可在主进程完成，回执只能推进发起它的那一版。
+  const draftRevision = React.useRef(0)
+  React.useLayoutEffect(() => () => {
+    draftRevision.current += 1
+  }, [feedbackOwner, name, binding, graphText, uiWorkflowText])
+
+  const requestLeave = useSettingsDiscard()
+  const closePage = React.useCallback(() => { void requestLeave(dirty, onClose) }, [requestLeave, dirty, onClose])
   // Esc 关整页：经 modalInputLayer 唯一派发器，并由其 preventDefault + stopPropagation，不误关底下的设置对话框。
   // 节点菜单开着时其 capture 监听先吃掉 Esc（WorkflowNodeMenu）。
   useModalInputLayer(true, null, { onEscape: closePage, priority: NOMI_OVERLAY_Z_INDEX.dialog })
-  const selectVendor = React.useCallback((next: string) => {
-    setVerificationPending(false)
-    setVendorKey(next)
-  }, [])
-  const selectWorkflow = React.useCallback((next: string) => {
-    setVerificationPending(false)
-    setSelectedModelKey(next)
-  }, [])
+  const switchDraft = (select: () => void) => {
+    const scope = name.trim() || (selectedModelKey ? catalog.labelOf(selectedModelKey) : '')
+    void requestLeave(dirty, () => {
+      setVerificationPending(false)
+      select()
+    }, { message: t('settings.unsaved.scopeDiscardMessage', { scope }) })
+  }
+  const selectVendor = (next: string) => {
+    if (next !== vendorKey) switchDraft(() => setVendorKey(next))
+  }
+  const selectWorkflow = (next: string) => {
+    if (next !== selectedModelKey) switchDraft(() => setSelectedModelKey(next))
+  }
 
   const bumpAll = React.useCallback(() => {
     setRefreshToken((v) => v + 1)
@@ -146,6 +163,8 @@ export function ComfyuiWorkflowSettingsPage({
   }, [workflowKeys, catalog.ready])
 
   // 目录重查期间保留上次成功加载的草稿。重新就绪后先比对归属、正文和绑定，再决定是否回填。
+  // Acknowledged edits belong to this exact workflow. The catalog still describes the last certified version.
+  const returned = selectedModelKey === initialModelKey && vendorKey === initialVendorKey ? workflowResume : undefined
   const draftOf = catalog.draftOf
   const labelOf = catalog.labelOf
   React.useEffect(() => {
@@ -160,12 +179,13 @@ export function ComfyuiWorkflowSettingsPage({
       return
     }
     const draft = draftOf(selectedModelKey)
-    const bindingSignature = JSON.stringify(draft?.binding ?? null)
+    const savedBinding = returned?.binding ?? draft?.binding
+    const bindingSignature = JSON.stringify(savedBinding ?? null)
     if (shouldKeepLoadedWorkflowDraft(loadedDraftRef.current, feedbackOwner, draft, bindingSignature, dirtyRef.current)) return
     setError('')
     setDirty(false)
     setPreviewValues({})
-    setName(labelOf(selectedModelKey))
+    setName(returned?.name ?? labelOf(selectedModelKey))
     if (!draft) {
       loadedDraftRef.current = null
       setAnalysis(null)
@@ -189,11 +209,11 @@ export function ComfyuiWorkflowSettingsPage({
     const parsed = result.analysis as WorkflowAnalysis
     setAnalysis(parsed)
     // 老导入没存绑定 → 回落到自动识别的建议（总比空绑定强，用户看到的是「猜的」而不是「空的」）。
-    setBinding(normalizeBinding(draft.binding ?? parsed.suggested))
+    setBinding(normalizeBinding(savedBinding ?? parsed.suggested))
     loadedDraftRef.current = { owner: feedbackOwner, text: draft.text, bindingSignature }
   // draftOf/labelOf 随目录重查换引用，只在选中项、清单或就绪状态变化时读取最新值。
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedModelKey, vendorKey, feedbackOwner, workflowKeys, catalog.ready, t])
+  }, [selectedModelKey, vendorKey, feedbackOwner, workflowKeys, catalog.ready, returned, t])
 
   // 原始 JSON → 图。**必须容错**：草稿是落库的用户数据，手改坏过的、老版本存的半形态都可能进来，
   // 一个 throw 就是整页白屏（buildWorkflowGraphView 内部对畸形节点已经是逐个跳过，不会炸）。
@@ -250,34 +270,36 @@ export function ComfyuiWorkflowSettingsPage({
   }, [patchBinding])
 
   const save = React.useCallback(async (): Promise<boolean> => {
-    if (!selectedModelKey || !binding) return false
+    if (!selectedModelKey || !binding || busy) return false
     if (verificationPending && !dirty) return true
-    const prepare = getDesktopBridge()?.onboarding?.integrationSessionPrepareComfy
-    if (!prepare) { setError(t('comfyuiWorkflowPage.errors.unsupported')); return false }
     const label = name.trim() || labelOf(selectedModelKey)
     setError('')
+    const revision = draftRevision.current
     setBusy(true)
     try {
-      await prepare({
+      const prepared = await prepareComfyVerification({
         vendorKey,
         name: label,
         modelKey: selectedModelKey,
+        ...(returned ? { resume: { sessionId: returned.sessionId, revision: returned.revision } } : {}),
         workflow: graphText,
         binding,
         ...(reconcile?.enumOptions?.length ? { enumOptions: reconcile.enumOptions } : {}),
         ...(uiWorkflowText ? { uiWorkflow: uiWorkflowText } : {}),
       })
+      if (revision !== draftRevision.current) return false
       setDirty(false)
       setError('')
       onChanged()
       if (onVerificationRequested) {
         onClose()
-        onVerificationRequested(selectedModelKey)
+        onVerificationRequested(prepared)
       } else {
         setVerificationPending(true)
       }
       return true
     } catch (value) {
+      if (revision !== draftRevision.current) return false
       setError(t('comfyuiWorkflowPage.errors.saveFailed', {
         error: value instanceof Error ? value.message : String(value),
       }))
@@ -285,7 +307,7 @@ export function ComfyuiWorkflowSettingsPage({
     } finally {
       setBusy(false)
     }
-  }, [selectedModelKey, binding, verificationPending, dirty, name, labelOf, vendorKey, graphText, reconcile?.enumOptions, uiWorkflowText, setError, onChanged, onClose, onVerificationRequested, t])
+  }, [selectedModelKey, returned, binding, busy, verificationPending, dirty, name, labelOf, vendorKey, graphText, reconcile?.enumOptions, uiWorkflowText, setError, onChanged, onClose, onVerificationRequested, t])
 
   const remove = React.useCallback(async () => {
     if (!selectedModelKey) return
@@ -384,6 +406,7 @@ export function ComfyuiWorkflowSettingsPage({
         aria-modal="true"
         aria-label={t('comfyuiWorkflowPage.aria')}
         data-comfyui-workflow-page
+        data-settings-unsaved={dirty ? 'true' : undefined}
       >
         <header className="flex flex-none items-center gap-2 border-b border-nomi-line px-3 py-2">
           <button
@@ -441,7 +464,7 @@ export function ComfyuiWorkflowSettingsPage({
                 isEmpty={preview.isEmpty}
                 values={previewValues}
                 onChangeValue={(key, value) => setPreviewValues((current) => ({ ...current, [key]: value }))}
-                blockedReason={runBlockedReason}
+                blockedReason={busy ? t('comfyuiWorkflowPage.header.saving') : runBlockedReason}
                 running={running}
                 onRun={() => void runTest()}
               />

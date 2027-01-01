@@ -14,9 +14,9 @@ import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, parseToolResult, repoRoot, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
-import { ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { ensureAgentPanelOpen, imageResultReady, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM } from './agent-runtime-walk-support.mjs'
+import { APPROVAL_CARD, CANVAS_PANEL, COMPOSER, COMPOSER_CHIP, INTERVENTION_CONFIRM } from './agent-runtime-walk-support.mjs'
 
 const dirs = makeIsolatedDirs('nomi-semantic-gui-fallback-')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/mcp-generation-single-shot-gui-fallback')
@@ -180,6 +180,18 @@ try {
   const artifacts = Array.isArray(runData.artifacts) ? runData.artifacts : []
   check(artifacts.length >= 1 && Boolean(artifacts[0]?.artifactId), '终态结果落成可持久化 Artifact')
 
+  // Run 落盘早于界面出图。一镜已完成且尚未上时间轴时不显示项目概览，只验主图和引用。
+  const timeout = stationTimeout()
+  const panel = window.locator(CANVAS_PANEL)
+  await expect.poll(() => imageResultReady(window), { timeout, message: '单镜主图未就绪' }).toBe(true)
+  await Promise.all([
+    ['画布主图', window.locator('.generation-canvas-v2-node__preview img')],
+    ['输入框引用图', panel.locator(`${COMPOSER} ${COMPOSER_CHIP}[data-v4-chip="node"] img`)],
+  ].map(async ([label, image]) => {
+    await expect(image, label).toBeVisible({ timeout })
+    await expect(image, label).toBeInViewport({ timeout })
+    await image.evaluate((element) => element.decode(), undefined, { timeout })
+  }))
   await window.screenshot({ path: path.join(shotsDir, '02-semantic-complete.png') })
   console.log(`\nSEMANTIC GUI FALLBACK PASS: ${passed} assertions; provider POST=1, GET=1, real quota=0.`)
   console.log('  screenshots →', shotsDir)

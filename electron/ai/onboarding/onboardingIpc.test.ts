@@ -64,6 +64,7 @@ describe("onboarding discovery IPC preserves the shared result contract", () => 
         "nomi:onboarding:guess-kinds",
         "nomi:onboarding:list-models",
         "nomi:onboarding:model-account",
+        "nomi:onboarding:model-chat-usage",
         "nomi:onboarding:model-unit-prices",
         "nomi:onboarding:model-usage",
         "nomi:onboarding:vendor-account-balance",

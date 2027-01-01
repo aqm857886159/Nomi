@@ -1,13 +1,15 @@
 // 更新日志独立页（/changelog 与 /en/changelog）。
-// 以正式 .md 文件枚举版本。有亮点清单时直接消费同一导出，旧版解析 Markdown。
+// 只列已经发了正式版的版本：和提示词、技能认同一处（site-data.json 的 releasedVersion）。说明可以先进仓，发版后刷新那份记录，它自己就出来。
+// 有亮点清单时直接消费同一导出，旧版解析 Markdown。
 // 日期优先读正文日期行，缺失时读已提交的 marketing/data/release-dates.json（由 pnpm run site:refresh-releases 从 git 标签刷新），构建期不读 git。
 // 无主题筛选（协调 2026-12-12 方案 A 裁决：发版说明无主题标记，按版本倒序展示）。
 import fs from 'node:fs'
 import { changelogEntry, releaseManifest } from '../prepare-release-showcase.mjs'
+import { isReleasedForSite } from '../site/released-version.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { contentByLocale } from './content.mjs'
-import { renderBreadcrumbs } from './library/common.mjs'
+import { contentByLocale, shared } from './content.mjs'
+import { renderBreadcrumbs, renderDownloadBand, renderJump } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from './shell.mjs'
@@ -263,14 +265,15 @@ export function parseReleaseNote(version, raw, tagDate = '') {
   }
 }
 
-export function loadReleaseEntries({ notesDir = DEFAULT_NOTES_DIR, tagDates = readCommittedReleaseDates() } = {}) {
+export function loadReleaseEntries({ notesDir = DEFAULT_NOTES_DIR, tagDates = readCommittedReleaseDates(), releasedVersion = shared.version } = {}) {
   const files = fs.readdirSync(notesDir)
     .filter((name) => OFFICIAL_RELEASE_FILE.test(name))
     .map((name) => name.replace(/\.md$/, ''))
+    .filter((version) => isReleasedForSite(version, releasedVersion))
     .sort(compareSemverDesc)
   return files.map((version, index) => {
     const manifest = releaseManifest(version, notesDir)
-    if (manifest) return { ...changelogEntry(manifest), date: tagDates.get(version) ?? manifest.releasedAt, latest: index === 0 }
+    if (manifest) return { ...changelogEntry(manifest), date: tagDates.get(version) ?? '', latest: index === 0 }
     const raw = fs.readFileSync(path.join(notesDir, `${version}.md`), 'utf8')
     return {
       ...parseReleaseNote(version, raw, tagDates.get(version) ?? ''),
@@ -288,7 +291,7 @@ const zhCN = {
   },
   crumbHome: '首页',
   crumbSelf: '更新日志',
-  title: '每一版改了什么。',
+  title: '每一版改了什么',
   lede: '写给创作者看的说明：改了哪里、为什么改、老用户升级后哪里不一样。装好 Nomi 后，有新版会在应用里提示。',
   indexAria: '版本导航',
   earlierJump: (count) => `更早 ${count} 个版本 →`,
@@ -310,7 +313,7 @@ const english = {
   },
   crumbHome: 'Home',
   crumbSelf: 'Changelog',
-  title: 'What changed in every release.',
+  title: 'What changed in every release',
   lede: 'Release notes written for creators: what changed, why it changed, and what to expect when upgrading. Once installed, Nomi notifies you in-app when a new build arrives.',
   indexAria: 'Release index',
   earlierJump: (count) => `${count} earlier releases →`,
@@ -326,11 +329,11 @@ const english = {
 
 const byLocale = { 'zh-CN': zhCN, en: english }
 
-function renderMedia(media, className) {
+function renderMedia(media) {
   if (media.kind === 'video') {
-    return `<video class="${className}" controls preload="none" playsinline${media.poster ? ` poster="${escapeAttr(sitePath(media.poster))}"` : ''} src="${escapeAttr(sitePath(media.src))}" aria-label="${escapeAttr(media.alt)}"></video>`
+    return `<video class="cl-shot" controls preload="none" playsinline${media.poster ? ` poster="${escapeAttr(sitePath(media.poster))}"` : ''} src="${escapeAttr(sitePath(media.src))}" aria-label="${escapeAttr(media.alt)}"></video>`
   }
-  return `<img class="${className}" loading="lazy" src="${escapeAttr(sitePath(media.src))}" alt="${escapeAttr(media.alt)}" />`
+  return `<img class="cl-shot" loading="lazy" src="${escapeAttr(sitePath(media.src))}" alt="${escapeAttr(media.alt)}" />`
 }
 
 /** 清单版本：封面片 + 配图；旧版本：正文里的第一张截图；都没有就不放。 */
@@ -339,8 +342,8 @@ const cardMedia = (data) => [data.hero?.media, ...(data.highlights ?? []).map((i
 function renderCardMedia(data) {
   const [first, ...rest] = cardMedia(data)
   if (!first) return ''
-  const row = rest.length ? `<div class="cl-shots">${rest.map((media) => renderMedia(media, 'cl-shot')).join('')}</div>` : ''
-  return `<div class="cl-media" data-board="changelog.media">${renderMedia(first, 'cl-cover')}${row}</div>`
+  const row = rest.length ? `<div class="cl-shots">${rest.map(renderMedia).join('')}</div>` : ''
+  return `<div class="stack" data-board="changelog.media">${renderMedia(first)}${row}</div>`
 }
 
 /** 本页要用到的发版素材：[{ relativePath（marketing/ 下）, source（仓里真源） }]，构建脚本照这张表拷。 */
@@ -366,10 +369,10 @@ function renderImprovements(improvements, page) {
   const groups = improvements.every((item) => typeof item === 'string') ? [{ items: improvements }] : improvements
   const count = groups.reduce((total, group) => total + group.items.length, 0)
   const content = groups.map(({ heading, items }) => {
-    const label = heading ? `<span class="cl-point-head">${escapeText(heading)}</span>` : ''
-    return `${label}<ul class="cl-points">${items.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul>`
+    const label = heading ? `<strong>${escapeText(heading)}</strong>` : ''
+    return `${label}<ul class="bullets">${items.map((item) => `<li>${escapeText(item)}</li>`).join('')}</ul>`
   }).join('')
-  return `<details class="cl-more"><summary>${escapeText(page.moreImprovements(count))}</summary>${content}</details>`
+  return `<details class="fold"><summary>${escapeText(page.moreImprovements(count))}</summary><div class="fold-body">${content}</div></details>`
 }
 
 function renderReleaseCard(entry, locale, page, repositoryUrl) {
@@ -379,28 +382,32 @@ function renderReleaseCard(entry, locale, page, repositoryUrl) {
   const sep = locale === 'zh-CN' ? '：' : ': '
   const pointsHtml = data.points
     .map((point) => (point.head
-      ? `<li><span class="cl-point-head">${escapeText(point.head)}</span>${point.body ? `${sep}${escapeText(point.body)}` : ''}</li>`
+      ? `<li><strong>${escapeText(point.head)}</strong>${point.body ? `${sep}${escapeText(point.body)}` : ''}</li>`
       : `<li>${escapeText(point.body)}</li>`))
     .join('')
   const meta = [
-    `<span class="cl-ver">${escapeText(entry.version)}</span>`,
-    entry.date && `<time class="cl-date" datetime="${escapeAttr(entry.date)}">${escapeText(entry.date)}</time>`,
-    entry.latest && `<span class="cl-badge" data-board="changelog.latest-badge">${escapeText(page.latestBadge)}</span>`,
+    `<h2>${escapeText(entry.version)}</h2>`,
+    entry.date && `<time datetime="${escapeAttr(entry.date)}">${escapeText(entry.date)}</time>`,
+    entry.latest && `<span class="chip" data-board="changelog.latest-badge">${escapeText(page.latestBadge)}</span>`,
   ].filter(Boolean).join('\n    ')
   const content = [
-    `<h2>${escapeText(data.title)}</h2>`,
+    `<h3>${escapeText(data.title)}</h3>`,
     renderCardMedia(data),
-    pointsHtml && `<ul class="cl-points">${pointsHtml}</ul>`,
+    pointsHtml && `<ul class="bullets">${pointsHtml}</ul>`,
     renderImprovements(data.improvements, page),
-  ].filter(Boolean).join('\n  ')
-  return `<article class="cl-card" id="${escapeAttr(entry.anchorId)}"${entry.latest ? ' data-board="changelog.latest-card"' : ''}>
-  <div class="cl-card-meta">
+  ].filter(Boolean).join('\n    ')
+  return `<article class="block cl-release" id="${escapeAttr(entry.anchorId)}"${entry.latest ? ' data-board="changelog.latest-card"' : ''}>
+  <div class="wrap reading">
+    <div class="cl-meta">
     ${meta}
-  </div>
-  ${content}
-  <div class="cl-card-links" data-board="changelog.card-links">
-    <a class="cl-link-primary" href="${escapeAttr(notesUrl)}" ${externalAttrs}>${escapeText(page.fullNotes)}</a>
-    <a class="cl-link-muted" href="${escapeAttr(tagUrl)}" ${externalAttrs}>${escapeText(page.githubRelease)}</a>
+    </div>
+    <div class="stack">
+    ${content}
+      <div class="actions" data-board="changelog.card-links">
+        <a class="text-link" href="${escapeAttr(notesUrl)}" ${externalAttrs}>${escapeText(page.fullNotes)}</a>
+        <a class="text-link" href="${escapeAttr(tagUrl)}" ${externalAttrs}>${escapeText(page.githubRelease)}</a>
+      </div>
+    </div>
   </div>
 </article>`
 }
@@ -411,25 +418,23 @@ function renderEarlierList(entries, locale, page, repositoryUrl) {
     const notesUrl = `${repositoryUrl}/blob/main/docs/release-notes/${entry.version}.md`
     const tagUrl = `${repositoryUrl}/releases/tag/${entry.version}`
     const summary = locale === 'zh-CN'
-      ? `<span class="cl-archive-title">${escapeText(entry.zh.title)}</span>`
-      : `<span class="cl-archive-tag">${escapeText(page.chineseOnlyBadge)}</span>`
-    return `<li class="cl-archive-row" id="${escapeAttr(entry.anchorId)}">
-      <div class="cl-archive-main">
+      ? `<span>${escapeText(entry.zh.title)}</span>`
+      : `<span>${escapeText(page.chineseOnlyBadge)}</span>`
+    return `<li id="${escapeAttr(entry.anchorId)}">
         <span class="cl-ver">${escapeText(entry.version)}</span>
-        ${entry.date ? `<time class="cl-date" datetime="${escapeAttr(entry.date)}">${escapeText(entry.date)}</time>` : ''}
+        ${entry.date ? `<time datetime="${escapeAttr(entry.date)}">${escapeText(entry.date)}</time>` : ''}
         ${summary}
-      </div>
-      <div class="cl-archive-links">
-        <a href="${escapeAttr(notesUrl)}" ${externalAttrs}>${escapeText(page.archiveNotesLink)}</a>
-        <a href="${escapeAttr(tagUrl)}" ${externalAttrs}>${escapeText(page.archiveReleaseLink)}</a>
-      </div>
-    </li>`
+        <span class="actions">
+          <a class="text-link" href="${escapeAttr(notesUrl)}" ${externalAttrs}>${escapeText(page.archiveNotesLink)}</a>
+          <a class="text-link" href="${escapeAttr(tagUrl)}" ${externalAttrs}>${escapeText(page.archiveReleaseLink)}</a>
+        </span>
+      </li>`
   }).join('')
-  return `<section class="cl-archive" id="earlier-releases" aria-labelledby="earlier-releases-title" data-board="changelog.earlier-archive">
-  <div class="cl-archive-head">
+  return `<section class="block" id="earlier-releases" aria-labelledby="earlier-releases-title" data-board="changelog.earlier-archive">
+  <div class="wrap reading">
     <h2 id="earlier-releases-title">${escapeText(page.earlierTitle(entries.length))}</h2>
+    <ol class="cl-archive">${rows}</ol>
   </div>
-  <ol class="cl-archive-list">${rows}</ol>
 </section>`
 }
 
@@ -446,29 +451,25 @@ export function renderChangelogPage(locale, runtimeFacts, { entries = loadReleas
     { name: page.crumbHome, path: '/' },
     { name: page.crumbSelf, path: '/changelog' },
   ]
-  const indexLinks = featured.map((entry, idx) => `<a class="cl-index-link${idx === 0 ? ' is-current' : ''}" href="#${escapeAttr(entry.anchorId)}">${escapeText(entry.version)}</a>`).join('')
-  const earlierLink = earlier.length > 0
-    ? `<a class="cl-index-more" href="#earlier-releases">${escapeText(page.earlierJump(earlier.length))}</a>`
-    : ''
+  const indexLinks = [
+    ...featured.map((entry) => ({ id: entry.anchorId, label: entry.version })),
+    ...(earlier.length ? [{ id: 'earlier-releases', label: page.earlierJump(earlier.length) }] : []),
+  ]
   const cardsHtml = featured.map((entry) => renderReleaseCard(entry, locale, page, runtimeFacts.repositoryUrl)).join('\n')
   const archiveHtml = renderEarlierList(earlier, locale, page, runtimeFacts.repositoryUrl)
-  const main = `<section class="cl-hero">
+  const main = `<section class="page-hero">
   <div class="wrap">
     ${renderBreadcrumbs(crumbs, locale)}
-    <h1 class="display cl-title" data-board="changelog.hero">${escapeText(page.title)}</h1>
+    <h1 data-board="changelog.hero">${escapeText(page.title)}</h1>
     <p class="lede">${escapeText(page.lede)}</p>
-    <div class="cl-layout">
-      <nav class="cl-index" aria-label="${escapeAttr(page.indexAria)}" data-board="changelog.version-index">
-        ${indexLinks}
-        ${earlierLink}
-      </nav>
-      <div class="cl-feed" data-board="changelog.cards">
-        ${cardsHtml}
-        ${archiveHtml}
-      </div>
-    </div>
   </div>
-</section>`
+</section>
+<div class="jump-bar" data-board="changelog.version-index"><div class="wrap">${renderJump(indexLinks, page.indexAria)}</div></div>
+<div data-board="changelog.cards">
+${cardsHtml}
+${archiveHtml}
+</div>
+${renderDownloadBand(locale)}`
   const metadata = buildMetadata(locale, {
     path: page.path,
     htmlLang: content.htmlLang,
@@ -489,14 +490,14 @@ export function renderChangelogPage(locale, runtimeFacts, { entries = loadReleas
   })
 }
 
-// 左栏跟着滚动走：视口上三分之一以上、最靠下的那张卡就是「正在看的版本」。
+// 版本条跟着滚动走：视口上三分之一以上、最靠下的那张卡就是「正在看的版本」。
 const changelogScript = `(() => {
-  const links = [...document.querySelectorAll('.cl-index-link')]
+  const links = [...document.querySelectorAll('.jump a')]
   const cards = links.map((link) => document.getElementById(link.hash.slice(1)))
   const mark = () => {
     let current = 0
     cards.forEach((card, index) => { if (card && card.getBoundingClientRect().top <= innerHeight / 3) current = index })
-    links.forEach((link, index) => link.classList.toggle('is-current', index === current))
+    links.forEach((link, index) => link.classList.toggle('is-active', index === current))
   }
   addEventListener('scroll', mark, { passive: true })
   addEventListener('hashchange', mark)
@@ -504,79 +505,22 @@ const changelogScript = `(() => {
 })()`
 
 const changelogCss = `
-.cl-media { display: flex; flex-direction: column; gap: 10px; }
-.cl-cover, .cl-shot { display: block; width: 100%; height: auto; border-radius: var(--radius); border: 1px solid var(--line); background: var(--ground); }
-.cl-shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
-.cl-more summary { cursor: pointer; font-size: 15px; color: var(--ink-3); }
-.cl-more ul { margin-top: 10px; }
-.cl-hero { padding-block: 32px 96px; }
-.cl-title { font-size: clamp(38px, 5vw, 64px); line-height: 1.12; }
-.cl-layout { margin-top: 40px; display: flex; flex-wrap: wrap; gap: 36px 48px; align-items: flex-start; }
-.cl-index {
-  flex: 1 1 200px; min-width: 0; max-width: 240px; position: sticky; top: calc(var(--header-stuck) + 8px);
-  display: flex; flex-direction: column; gap: 4px;
-  font-family: var(--font-mono); font-size: 14px;
+.cl-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.cl-meta time { flex-basis: 100%; }
+.cl-meta :is(time, .chip), .cl-archive { font: var(--type-caption); color: var(--fg-secondary); }
+.cl-meta .chip { color: var(--accent); }
+.cl-shot { width: 100%; height: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); background: var(--bg-surface); }
+.cl-shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.cl-release .bullets strong { color: var(--fg-primary); }
+.cl-archive { list-style: none; padding: 0; }
+.cl-archive li { display: grid; grid-template-columns: calc(var(--space-7) * 0.75) var(--space-7) minmax(0, 1fr) auto; align-items: baseline; gap: var(--space-1) var(--space-3); padding-block: var(--space-3); border-bottom: 1px solid var(--border-subtle); }
+.cl-archive li:first-child { padding-top: 0; }
+.cl-archive .cl-ver { color: var(--fg-primary); font: var(--type-caption-strong); }
+@media (max-width: 760px) {
+  .cl-archive li { grid-template-columns: calc(var(--space-7) * 0.75) minmax(0, 1fr); }
+  .cl-archive li > :nth-child(n + 3) { grid-column: 1 / -1; }
+  .cl-shots { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 860px) {
-  .cl-index { position: static; max-width: none; flex: 1 1 100%; }
-}
-.cl-index-link {
-  text-decoration: none; padding: 6px 10px; border-radius: 8px; color: var(--ink-3);
-  transition: background-color 140ms ease, color 140ms ease;
-}
-.cl-index-link:hover { color: var(--ink); background: var(--paper); }
-.cl-index-link.is-current { color: var(--ink); background: var(--paper); }
-.cl-index-more {
-  margin-top: 8px; padding: 6px 10px; color: var(--ink-3); text-decoration: none;
-  font-family: var(--font-ui); font-size: 14px;
-}
-.cl-index-more:hover { color: var(--accent); }
-.cl-feed { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
-.cl-card {
-  background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 28px;
-  display: flex; flex-direction: column; gap: 14px; scroll-margin-top: 8px;
-}
-@media (max-width: 560px) {
-  .cl-hero { padding-block: 24px 64px; }
-  .cl-card { padding: 20px; }
-}
-.cl-card-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
-.cl-ver { font-family: var(--font-mono); font-size: 15px; color: var(--accent); font-variant-numeric: tabular-nums; }
-.cl-date { font-family: var(--font-mono); font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.cl-badge {
-  font-family: var(--font-ui); font-size: 12px; line-height: 1.4;
-  padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line-strong); color: var(--ink-2);
-}
-.cl-card h2 { margin: 0; font-size: clamp(22px, 2.4vw, 26px); line-height: 1.35; }
-.cl-points { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: var(--ink-2); font-size: 16px; line-height: 1.65; }
-.cl-point-head { color: var(--ink); font-weight: 500; }
-.cl-card-links { display: flex; flex-wrap: wrap; gap: 12px 20px; font-size: 15px; padding-top: 2px; }
-.cl-link-primary { text-decoration: none; color: var(--ink); font-weight: 500; }
-.cl-link-primary:hover { color: var(--accent); }
-.cl-link-muted { text-decoration: none; color: var(--ink-3); }
-.cl-link-muted:hover { color: var(--accent); }
-.cl-archive {
-  margin-top: 12px; background: var(--paper); border: 1px solid var(--line);
-  border-radius: var(--radius-lg); padding: 28px; scroll-margin-top: 8px;
-}
-@media (max-width: 560px) { .cl-archive { padding: 20px; } }
-.cl-archive-head h2 { margin: 0; font-size: clamp(22px, 2.4vw, 26px); line-height: 1.3; }
-.cl-archive-head p { margin: 8px 0 0; font-size: 14px; color: var(--ink-3); }
-.cl-archive-list { list-style: none; margin: 18px 0 0; padding: 0; border-top: 1px solid var(--line); }
-.cl-archive-row {
-  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
-  gap: 8px 16px; padding-block: 12px; border-bottom: 1px solid var(--line-soft);
-}
-.cl-archive-row:last-child { border-bottom: 0; padding-bottom: 0; }
-.cl-archive-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; min-width: 0; flex: 1 1 280px; }
-.cl-archive-title { font-size: 15px; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
-.cl-archive-tag {
-  font-family: var(--font-mono); font-size: 12px; color: var(--ink-3);
-  padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line);
-}
-.cl-archive-links { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; flex-shrink: 0; }
-.cl-archive-links a { text-decoration: none; color: var(--ink-3); white-space: nowrap; }
-.cl-archive-links a:hover { color: var(--accent); }
 `
 
 export function changelogPages() {

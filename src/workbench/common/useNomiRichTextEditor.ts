@@ -36,6 +36,8 @@ const NOMI_TIPTAP_EDITOR_OPTIONS = {
 export type NomiEditorOwner<V> = {
   /** 这是谁的字（文稿号、节点号、镜头号、项目加对话）。换了就换一个编辑器实例：撤销只退得到这一份自己的字。 */
   id: string
+  /** 字还是这一份、只是不许撤销回上一段（助手草稿换对话）：换了就清撤销记录，实例和光标都不动，正打着的字不掉。 */
+  history?: string
   /** owner 的值变了就通知（zustand store 的 `subscribe` 直接能用）。 */
   subscribe: (onStoreChange: () => void) => () => void
   /** owner 此刻的值。值没变时必须返回同一个引用（useSyncExternalStore 的要求）。 */
@@ -158,7 +160,7 @@ function stateAfterReplacing(editor: Editor, before: JSONContent, truth: JSONCon
  *     造文档之前（`beforeCreate`，@tiptap/core Editor 构造顺序）调 owner 的 getSnapshot()，把 content 设成它。
  *     读的是 owner 此刻的值，不是上一次渲染拿到的值（藏起期间 effect 断开、渲染可能被 memo 挡住，渲染值会旧）。
  *     这是初始文档，不是一次编辑：不进撤销历史、不发 update（不回写），也不会空一帧。受控同步账从这一版重开。
- *   · 一个实例只属于一份字：owner 的 id 变了（换篇、换对话）就换一个实例，撤销历史跟着旧的那个走，退不到别人的字里；
+ *   · 一个实例只属于一份字：owner 的 id 变了（换篇、换节点）就换一个实例，撤销历史跟着旧的那个走，退不到别人的字里；
  *     旧实例拆掉之前来的字，仍写给它自己那一份。owner 给了 leftUndo，回到同一版内容时撤销接着用。
  *   · 回写：只有改了文档、且值真的变了的编辑才写给 owner（账见 controlledEditorSync.ts）。
  *   · 外部写入：owner 的值真来自外部才写进编辑器（不发 update）；自己发出去的回声、和当前文档等价的写法都不写。
@@ -265,6 +267,15 @@ export function useNomiTiptapEditor<V>(options: NomiTiptapEditorOptions<V>, deps
       return true
     })
   }, [editor, valueKey, sync])
+
+  // 放在外部写入后面：换过来的那一版先写进去，再从它起记。
+  const historyRef = React.useRef(owner.history)
+  React.useLayoutEffect(() => {
+    if (!isEditorReady(editor) || historyRef.current === owner.history) return
+    historyRef.current = owner.history
+    const { doc, selection, plugins } = editor.state
+    editor.view.updateState(EditorState.create({ doc, selection, plugins }))
+  }, [editor, owner.history])
 
   return unreadRef.current === editor ? null : editor
 }

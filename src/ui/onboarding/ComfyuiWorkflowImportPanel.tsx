@@ -21,6 +21,7 @@ import { cn } from '../../utils/cn'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import { NomiSelect } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
+import { prepareComfyVerification, type OpenComfyVerification } from './comfyuiVerification'
 import { paramCandidates } from './comfyuiParamCandidates'
 import { buildGitHubIssueUrl } from '../community/communityLinks'
 // 类型与参数塑形规则的单一真相源——整页（工作流设置）与这条导入路共用同一份，
@@ -83,7 +84,7 @@ type ComfyuiWorkflowImportPanelProps = {
   onImported: () => void
   /** The canonical integration session has been staged and is awaiting the
    * trusted verification handoff. The owner surface decides where to show it. */
-  onVerificationRequested?: () => void
+  onVerificationRequested?: OpenComfyVerification
   /** 多实例：这张面板属于**哪一台** ComfyUI（对账打它的 /object_info、工作流落它名下）。缺省=第一台。 */
   vendorKey?: string
 }
@@ -218,14 +219,12 @@ export function ComfyuiWorkflowImportPanel({ onImported, onVerificationRequested
 
   const doImport = React.useCallback(async () => {
     if (!binding) return
-    const prepare = getDesktopBridge()?.onboarding?.integrationSessionPrepareComfy
-    if (!prepare) { setError(t('onboardingProviders.comfyWorkflow.unsupported')); return }
     if (paramKeyError) { setError(paramKeyError); return }
     setBusy(true)
     try {
       const name = labelZh.trim() || t('onboardingProviders.comfyWorkflow.defaultName')
       const enumOptions = reconcile && reconcile.enumOptions?.length ? reconcile.enumOptions : undefined
-      await prepare({
+      const prepared = await prepareComfyVerification({
         vendorKey: vendorKey || 'comfyui-local',
         name,
         workflow: text,
@@ -236,7 +235,7 @@ export function ComfyuiWorkflowImportPanel({ onImported, onVerificationRequested
       reset()
       setOpen(false)
       onImported()
-      onVerificationRequested?.()
+      onVerificationRequested?.(prepared)
     } catch (value) {
       setError(value instanceof Error ? value.message : String(value))
     } finally { setBusy(false) }

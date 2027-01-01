@@ -3,11 +3,11 @@
 // independent of images, cache, thinking and length. Never use it for fetch.
 import { classifyPaidRequest, recordChatResponse } from './chat.mjs'
 import { photoTrial } from './short-film-capture.mjs'
-import { defaultModel, photoPrompts, prompts } from './short-film-metrics.mjs'
+import { meteredModel, photoPrompts, prompts } from './short-film-metrics.mjs'
 
 export function openPhotoUpload({ trial, provider, modelKey, protocol, via, arm }) {
   if (via !== 'rehearsal-vendor') throw Error('No proved upper bound for a real POST')
-  if (provider !== 'apimart' || modelKey !== 'gemini-4-neon' || modelKey !== defaultModel ||
+  if (provider !== 'apimart' || modelKey !== meteredModel ||
       protocol !== 'gemini' || !['photo', 'text', 'film'].includes(arm)) throw Error('Unknown photo fixture')
   const identity = { provider, model: modelKey, protocol, via }
   const wire = []

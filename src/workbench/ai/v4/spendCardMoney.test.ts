@@ -13,6 +13,7 @@ import type { SpendCardMoneyOptions } from './spendCardMoney'
 const SAID: Record<string, string> = { credits: '{} 积分', about: '约 {}', atLeast: '至少 {}', unknownPill: '价未知' }
 const t = (key: string, options?: Record<string, unknown>): string =>
   SAID[key.split('.').pop()!]?.replace('{}', String(options && Object.values(options)[0])) ?? (options ? `${key.split('.').slice(-2).join('.')}(${Object.values(options).join('|')})` : key.split('.').slice(-2).join('.'))
+const realT = (locale: string) => i18n.getFixedT(locale) as unknown as typeof t
 const PER_SECOND: Record<StarterVideoResolution, number> = { '480p': 0.0181512, '720p': 0.0390344 }
 const usd = (value: number, kind: 'estimate' | 'lower-bound' = 'estimate'): VendorPricePreview =>
   ({ kind, origin: 'snapshot', asOf: '2026-12-27', unit: 'usd', usd: value, credits: value * 10, creditsConversionAsOf: '2026-11-23', source: 'snapshot' })
@@ -36,7 +37,8 @@ function card(facts: readonly SpendCardShotFacts[], options: Partial<SpendCardMo
   return projectSpendCard({
     projectId: 'p', runId: 'r', operationId: 'op', planVersion: 1, quoteId: 'q', handOverRevision: 0, currency: 'CNY',
     shots: facts.map((_, index) => ({ shotId: `s${index}`, nodeId: `n${index}`, index: index + 1, kind: 'video' as const, draftedModel: { providerId: 'apimart', modelId: 'mini' }, offer: offers[index] ?? 'undecided' as const })),
-  }, facts, { busy: false, stopping: false, ...view }, t, { locale: 'zh-CN', unit: 'cny', payee: PAYEE, ...options })!
+  }, facts, { busy: false, stopping: false, ...view }, options.locale ? realT(options.locale) : t,
+  { locale: 'zh-CN', unit: 'cny', payee: PAYEE, ...options })!
 }
 const cells = (facts: readonly SpendCardShotFacts[], options: Partial<SpendCardMoneyOptions> = {}) =>
   Object.fromEntries(card(facts, options).tier!.cells.map(({ value, price }) => [value, price]))
@@ -101,6 +103,40 @@ describe('从谁的账户扣', () => {
   const at = (remain: VendorAccountBalance | null, options: Partial<SpendCardMoneyOptions> = {}) =>
     card(three(), { payee: { ...PAYEE, balance: remain }, ...options })
 
+  it.each(['zh-CN', 'en'])('%s：两档和回执含粗估，只有正式报价超过余额才改为充值', (locale) => {
+    const zh = locale === 'zh-CN'
+    const rough = (credits: number): VendorPricePreview => ({
+      kind: 'rough', origin: 'snapshot', asOf: '2026-12-27', source: 'snapshot', mediaKind: 'video',
+      basis: 'official-token', sourceReason: 'token', unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23',
+    })
+    const starter = starterShot('480p', { prices: { '480p': rough(2), '720p': rough(4) } })
+    const show = (remain: number, price: VendorPricePreview | null) => card([starter, named({ price })], {
+      locale, unit: 'credits', payee: { ...PAYEE, balance: balance(remain) },
+    })
+    const mixed = show(1, usd(0.1))
+    expect(mixed.tier!.cells.map(cell => cell.price)).toEqual(zh ? ['约 3 积分', '约 5 积分'] : ['about 3 credits', 'about 5 credits'])
+    expect(mixed.slot.confirmLabel).toBe(zh ? '生成 2 条 · 约 3 积分' : 'Generate 2 · about 3 credits')
+    expect(mixed.asking).toMatchObject({ nodeIds: ['n0', 'n1'], totals: { unknownCount: 0, subtotals: [{ credits: 3 }] } })
+    expect(mixed.primary).toEqual({ kind: 'generate', shotIds: ['s0', 's1'] })
+    expect(mixed.slot.account?.short).toBeUndefined()
+
+    const short = show(0.25, usd(0.1))
+    expect(short.primary).toEqual({ kind: 'topUp', vendorKey: PAYEE.vendorKey, url: PAYEE.topUpUrl })
+    expect(short.slot.confirmLabel).toBe(zh ? '去充值' : 'Top up')
+    expect(short.slot.account?.short).toBe(zh ? '还差 0.75 积分' : '0.75 credits short')
+
+    const onlyRough = show(0, rough(1))
+    expect(onlyRough.slot.confirmLabel).toBe(mixed.slot.confirmLabel)
+    expect(onlyRough.primary).toEqual(mixed.primary)
+    expect(onlyRough.slot.account?.short).toBeUndefined()
+    expect(show(0, { kind: 'local', origin: 'local', unit: 'usd', usd: 0, source: 'local' }).slot.confirmLabel)
+      .toBe(zh ? '生成 2 条 · 约 2 积分' : 'Generate 2 · about 2 credits')
+    for (const price of [null, usd(NaN), rough(0), usd(0.1, 'lower-bound')]) {
+      const floor = price?.kind === 'lower-bound' ? 3 : 2
+      expect(show(2, price).slot.confirmLabel).toBe(zh ? `生成 2 条 · 至少 ${floor} 积分` : `Generate 2 · at least ${floor} credits`)
+    }
+  })
+
   it('输入变化后，按重试镜当前 720p 的金额核余额，不借已过期或尚未决定镜头的付款方', () => {
     const facts = [named({ vendorKey: 'expired' }), starterShot('720p'), named({ vendorKey: 'other' })]
     const pending = {
@@ -138,6 +174,11 @@ describe('从谁的账户扣', () => {
     expect([short.slot.confirmLabel, short.slot.confirmReserve]).toEqual(['sendCostLowBalance.topUp', 'tier.generate(3) · 约 ¥1.83'])
     expect(short.primary).toEqual({ kind: 'topUp', vendorKey: 'apimart', url: PAYEE.topUpUrl })
     expect(short.slot.confirmIcon).toBe('external')
+    // 只有粗估时价照写、余额照写，但粗估可能比真扣的高：不说「还差」，也不把他拦去充值。
+    const guess = Object.fromEntries((['480p', '720p'] as const).map((value) => [value, { ...usd(PER_SECOND[value] * 5), kind: 'rough' }])) as unknown as Record<StarterVideoResolution, VendorPricePreview>
+    const rough = card([starterShot('480p', { prices: guess })], { payee: { ...PAYEE, balance: balance(0.1) } })
+    expect(rough.slot).toMatchObject({ confirmLabel: expect.stringContaining('约 ¥0.61'), account: { text: expect.stringContaining('account.balance') } })
+    expect(rough.primary.kind).toBe('generate')
     expect(at(balance(2.8)).primary).toMatchObject({ kind: 'generate' })
   })
 
@@ -161,7 +202,7 @@ describe('从谁的账户扣', () => {
 })
 
 it.each(['zh-CN', 'en'] as const)('%s 词典里每一句都有，没有露出占位', (locale) => {
-  const real = i18n.getFixedT(locale) as unknown as typeof t
+  const real = realT(locale)
   for (const remain of [null, balance(23.4), balance(1.5)]) {
     const model = projectSpendCard({
       projectId: 'p', runId: 'r', operationId: 'op', planVersion: 1, quoteId: 'q', handOverRevision: 0, currency: 'CNY',

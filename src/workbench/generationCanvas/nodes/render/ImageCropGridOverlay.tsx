@@ -2,8 +2,10 @@ import React, { type JSX } from 'react'
 import { ICON_TIERS } from '../../../../design'
 import { IconPointer } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
-import { MIN_REGION_SIDE, regionFromDrag, type PixelSize, type RegionRect } from '../../regionEdit/regionEdit'
-import { containedImageBox, defaultCropRect, type DisplayBox } from './cropGridGeometry'
+import { regionFromDrag } from '../../regionEdit/regionEdit'
+import { MIN_REGION_SIDE, type PixelSize, type RegionRect } from '../../../../../electron/shared/imageRegion'
+import { defaultCropRect, draggedRect, type DisplayBox, type RectHold } from './cropGridGeometry'
+import { useContainedImageBox } from './useContainedImageBox'
 
 export type CropRect = { x: number; y: number; w: number; h: number }
 export type CropGridResult = { rect: CropRect; cols: number[]; rows: number[] }
@@ -37,11 +39,9 @@ export type CropRegion = Readonly<{
   onNaturalSize: (size: PixelSize) => void
 }>
 
-type CornerMode = 'nw' | 'ne' | 'sw' | 'se'
 type DragTarget =
   | { kind: 'draw' }
-  | { kind: 'move' }
-  | { kind: 'corner'; corner: CornerMode }
+  | RectHold
   | { kind: 'col'; index: number }
   | { kind: 'row'; index: number }
 
@@ -63,12 +63,6 @@ type ActiveDrag = {
 const MIN_CROP = 0.06
 // 框内相邻分割线（或线与边）最小间距，防止线叠在一起切出 0 宽 cell。
 const MIN_GAP = 0.06
-
-function clamp01(value: number): number {
-  if (value < 0) return 0
-  if (value > 1) return 1
-  return value
-}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
@@ -104,23 +98,8 @@ export default function ImageCropGridOverlay({
   const dragRef = React.useRef<ActiveDrag | null>(null)
   // 默认取景框归 cropGridGeometry.defaultCropRect（切图 = 整图，裁剪 = 居中八分）。
   // 取景框的坐标系 = 图片真实显示矩形（object-contain 后），不是整个卡片：stage 就是那块矩形。
-  const [stage, setStage] = React.useState<DisplayBox | null>(null)
   const [measured, setMeasured] = React.useState<PixelSize | null>(null)
-  const natural = measured ?? region?.size ?? null
-  const naturalWidth = natural?.width
-  const naturalHeight = natural?.height
-  React.useLayoutEffect(() => {
-    const outer = outerRef.current
-    if (!outer) return
-    const measure = () => setStage(containedImageBox(
-      { width: outer.clientWidth, height: outer.clientHeight },
-      naturalWidth && naturalHeight ? { width: naturalWidth, height: naturalHeight } : null,
-    ))
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(outer)
-    return () => observer.disconnect()
-  }, [naturalWidth, naturalHeight])
+  const stage = useContainedImageBox(outerRef, measured ?? region?.size ?? null)
   const [ownRect, setOwnRect] = React.useState<CropRect>(() => defaultCropRect(gridSize))
   const regionRect = region?.rect
   const rect = regionRect ? { x: regionRect.x, y: regionRect.y, w: regionRect.width, h: regionRect.height } : ownRect
@@ -178,39 +157,9 @@ export default function ImageCropGridOverlay({
       return
     }
 
-    if (t.kind === 'move') {
-      const x = clamp01(Math.min(s.x + dx, 1 - s.w))
-      const y = clamp01(Math.min(s.y + dy, 1 - s.h))
+    if (t.kind === 'move' || t.kind === 'corner') {
       drag.didModify = true
-      setRect({ x: Math.max(0, x), y: Math.max(0, y), w: s.w, h: s.h })
-      return
-    }
-
-    if (t.kind === 'corner') {
-      const right = s.x + s.w
-      const bottom = s.y + s.h
-      let nx = s.x
-      let ny = s.y
-      let nr = right
-      let nb = bottom
-      if (t.corner === 'nw') {
-        nx = clamp01(Math.min(s.x + dx, right - minSide))
-        ny = clamp01(Math.min(s.y + dy, bottom - minSide))
-      }
-      if (t.corner === 'ne') {
-        nr = clamp01(Math.max(right + dx, s.x + minSide))
-        ny = clamp01(Math.min(s.y + dy, bottom - minSide))
-      }
-      if (t.corner === 'sw') {
-        nx = clamp01(Math.min(s.x + dx, right - minSide))
-        nb = clamp01(Math.max(bottom + dy, s.y + minSide))
-      }
-      if (t.corner === 'se') {
-        nr = clamp01(Math.max(right + dx, s.x + minSide))
-        nb = clamp01(Math.max(bottom + dy, s.y + minSide))
-      }
-      drag.didModify = true
-      setRect({ x: nx, y: ny, w: Math.max(minSide, nr - nx), h: Math.max(minSide, nb - ny) })
+      setRect(draggedRect(s, t, dx, dy, minSide))
       return
     }
 
@@ -410,11 +359,13 @@ const REGION_CORNERS = [
   { corner: 'se', x: 1, y: 1, cursor: 'cursor-nwse-resize' },
 ] as const
 
-/** 改一块的那个框：白线加一圈很细的深色，浅图深图上都看得见；把手贴着边、框再小也不叠在一起。 */
-function RegionBox({ region, stage, beginDrag }: {
-  region: CropRegion
+/** 图上圈一块的那个框（「改一块」「指一处」同一个）：白线加一圈很细的深色，浅图深图上都看得见；把手贴着边、框再小也不叠在一起。 */
+export function RegionBox({ region, stage, grips = true, beginDrag }: {
+  region: Pick<CropRegion, 'rect' | 'away' | 'busy' | 'zoom' | 'label'>
   stage: DisplayBox
-  beginDrag: (target: DragTarget) => (event: React.PointerEvent) => void
+  /** 四角的把手画不画；不画也照样能拖着走。 */
+  grips?: boolean
+  beginDrag: (hold: RectHold) => (event: React.PointerEvent) => void
 }): JSX.Element | null {
   const { rect, away, busy } = region
   if (!rect) return null
@@ -425,6 +376,8 @@ function RegionBox({ region, stage, beginDrag }: {
   // 框太小时四个把手往外让开，彼此不叠；贴边时留在图里，拖得到。
   const spread = (side: number) => Math.max(0, (edge * 3 - side) / 2)
   const inside = (value: number, max: number) => Math.min(max - edge, Math.max(edge, value))
+  // 把手周围多给 8 像素好按；框小时少给，中间始终留三分之一用来挪，不然四个把手盖满整个框，只能拉不能挪。
+  const reach = Math.max(0, Math.min(8, Math.min(box.width, box.height) / px / 3 - 6))
   return (
     <>
       <div
@@ -442,11 +395,11 @@ function RegionBox({ region, stage, beginDrag }: {
       >
         {busy ? <span aria-hidden className="absolute inset-0 bg-nomi-media-ink/25 animate-remove-bg-pulse" /> : null}
       </div>
-      {editing ? REGION_CORNERS.map(({ corner, x, y, cursor }) => (
+      {editing && grips ? REGION_CORNERS.map(({ corner, x, y, cursor }) => (
         <span
           key={corner}
           data-region-corner={corner}
-          className={cn('absolute size-3 rounded-full bg-nomi-media-ink before:absolute before:-inset-2 before:content-[""]', cursor)}
+          className={cn('absolute size-3 rounded-full bg-nomi-media-ink', cursor)}
           style={{
             left: inside(box.left + (x > 0 ? box.width : 0) + x * spread(box.width), stage.width),
             top: inside(box.top + (y > 0 ? box.height : 0) + y * spread(box.height), stage.height),
@@ -454,7 +407,7 @@ function RegionBox({ region, stage, beginDrag }: {
             boxShadow: '0 0 0 1px var(--nomi-media-veil)',
           }}
           onPointerDown={beginDrag({ kind: 'corner', corner })}
-        />
+        ><span aria-hidden="true" className="absolute" style={{ inset: -reach }} /></span>
       )) : null}
     </>
   )

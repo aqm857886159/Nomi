@@ -4,6 +4,7 @@ import { collectFilesRecursively } from "../assets/assetBytes";
 import { localAssetUrl, stableAssetId } from "../assets/assetPaths";
 import { isStoredAssetPreviewPath } from "../assets/assetPreview";
 import { readAssetSidecarMeta } from "../assets/assetSidecar";
+import { isAtomicTempFilePath } from "../jsonFile";
 import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 import { productionRunsRoot } from "../productionRun/productionRunPaths";
 import type { ProductionArtifact } from "../productionRun/productionRunTypes";
@@ -36,7 +37,7 @@ function readAssets(rootPath: string, projectId: string): Assets {
   for (const file of filesIn(path.join(rootPath, "assets"))) {
     const relativePath = path.relative(rootPath, file).split(path.sep).join("/");
     if (isStoredAssetPreviewPath(file)) assets.previews.add(relativePath);
-    if (file.endsWith(".meta") || isStoredAssetPreviewPath(file)) continue;
+    if (file.endsWith(".meta") || isStoredAssetPreviewPath(file) || isAtomicTempFilePath(file)) continue;
     const name = path.basename(file);
     assets.paths.add(relativePath);
     assets.byId.set(stableAssetId(projectId, relativePath), relativePath);

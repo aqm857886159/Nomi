@@ -3,6 +3,7 @@ import { readShotTable, type ShotTableDocument } from '../../../electron/shared/
 import { deconstructionNextShot } from '../generationCanvas/nodes/shotTable/deconstructionLifecycle'
 import { cancelDeconstruction, deconstructToShotTable } from '../generationCanvas/nodes/shotTable/factBridge'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { stripNomiErrorCode } from '../../../electron/shared/nomiErrorCodes'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 
 /**
@@ -45,7 +46,7 @@ export function takeApartVideoOp(data: Readonly<Record<string, unknown>>, projec
   if (starting.has(filmId) && status !== 'ready') return { ...facts, status: 'running' }
   // 表在、却没在拆也没拆成：和「拆到一半停了」一样，再叫一次就行。
   if (status === 'idle') return { ...facts, status: 'interrupted' }
-  return { ...facts, status, ...(errorMessage ? { detail: errorMessage } : {}) }
+  return { ...facts, status, ...(errorMessage ? { detail: stripNomiErrorCode(errorMessage) } : {}) }
 }
 
 function noTable(detail: string): TakeApartVideoState {

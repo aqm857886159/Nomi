@@ -696,10 +696,8 @@ describe("OperationLedger", () => {
     expect(fs.existsSync(stale)).toBe(false);
     expect(fs.existsSync(active)).toBe(true);
 
-    const original = fs.writeFileSync;
-    vi.spyOn(fs, "writeFileSync").mockImplementation((target, ...args) => {
-      if (typeof target === "number") throw new Error("simulated write failure");
-      return (original as (...values: unknown[]) => unknown)(target, ...args) as never;
+    vi.spyOn(fs, "writeSync").mockImplementation(() => {
+      throw new Error("simulated write failure");
     });
     expect(() => new OperationLedger(filePath).begin(beginInput())).toThrowError(/write failure/);
     expect(fs.readdirSync(path.dirname(filePath)).filter((name) =>

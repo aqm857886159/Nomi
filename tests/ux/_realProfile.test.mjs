@@ -1,11 +1,12 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 钉住「真实资料目录」与「付费走查护栏」两个 owner 的判据。全部用合成目录，不碰任何真实资料、不起 App、不花钱。
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 import {
-  REAL_PROFILE_ENV, realNomiProcessesAlive, realNomiProfile, realProfileFingerprint, removeRealCredentials, seedRealCredentials, seedRealModels,
+  REAL_PROFILE_ENV, realNomiIsRunning, realNomiProcessesAlive, realNomiProfile, realProfileFingerprint, removeRealCredentials, seedRealCredentials, seedRealModels,
 } from './_realProfile.mjs'
 import { assertPaidRunAllowed, paidRunRefusal, spendReceipt } from './_paidRun.mjs'
 import { builtinCatalogModelKeys } from '../../electron/catalog/seedBuiltins'
@@ -184,6 +185,40 @@ describe('付费走查的闸', () => {
 })
 
 // 真实测试 ④ 前：tasklist 只按进程名判，本仓打的测试包（同名 Nomi.exe）和 0 线程的僵尸都被当成「用户的 Nomi 开着」而拒跑。
+// POSIX 的锁是软链；Windows 那一支问进程，不走这里。
+describe.skipIf(process.platform === 'win32')('真资料目录被占用没有：问它自己的单实例锁，不猜进程名', () => {
+  const profileWithLock = (target) => {
+    const dir = tempRoot()
+    if (target) fs.symlinkSync(target, path.join(dir, 'SingletonLock'))
+    return realNomiProfile({ env: { [REAL_PROFILE_ENV]: dir } })
+  }
+  const alive = `some-host-${process.pid}`
+  // 起一个马上退出的子进程：它的进程号此刻没人用。
+  const gone = `some-host-${spawnSync(process.execPath, ['-e', '']).pid}`
+
+  test('别的资料目录上开着 Nomi（旧版本测试包）、真资料没被占 → 放行', () => {
+    profileWithLock(alive)
+    expect(realNomiIsRunning(profileWithLock(null))).toBe(false)
+  })
+
+  test('真资料被活着的进程占着 → 拒，付费闸一并拒', () => {
+    const profile = profileWithLock(alive)
+    expect(realNomiIsRunning(profile)).toBe(true)
+    expect(() => assertPaidRunAllowed('x.mjs', { NOMI_SPEND_OK: '1' }, undefined, profile)).toThrow(/Nomi/)
+  })
+
+  test('锁还在、进程已经没了（崩掉 / 强杀）→ 放行', () => {
+    expect(realNomiIsRunning(profileWithLock(gone))).toBe(false)
+  })
+
+  test('锁读不到或认不出 → 拒', () => {
+    const unreadable = profileWithLock(null)
+    fs.writeFileSync(path.join(unreadable.userDataDir, 'SingletonLock'), 'not a link')
+    expect(() => realNomiIsRunning(unreadable)).toThrow(/查不了/)
+    expect(() => realNomiIsRunning(profileWithLock('garbage'))).toThrow(/查不了/)
+  })
+})
+
 describe('realNomiProcessesAlive：只算活着、且不是本仓测试包的 Nomi.exe', () => {
   const installed = 'C:\\Users\\me\\AppData\\Local\\Programs\\Nomi\\Nomi.exe'
   test('用户装的 Nomi 活着 = 开着', () => {

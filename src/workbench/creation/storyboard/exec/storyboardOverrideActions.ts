@@ -1,5 +1,6 @@
 import { editShot } from '../../../generationCanvas/agent/storyboardPlanEdits'
 import { shotOfNode } from './storyboardNodeBinding'
+import { upgradePromptReferenceUrls } from './storyboardAutoReference'
 import { projectShotNode } from './storyboardProjection'
 import { buildAgentModelEntries } from '../../../generationCanvas/agent/availableModels'
 import { buildModelEntryIndex } from '../../../../../electron/shared/canvas/plannedNodeMeta'
@@ -38,13 +39,13 @@ export function resolveStoryboardOverride(nodeId: string, field: string, action:
     // 放弃画布上选的档位：节点上那一档先拿掉，方案里没写就回默认档（留着的话会被当成「行上没写、画布已选好」又带回来）。
     const archetype = field === 'variantId' ? { archetype: { ...(meta.archetype as object), variantId: undefined } } : {}
     const cleared = { ...node, meta: { ...meta, ...archetype } }
-    const patch = projectShotNode(design.plan, shot, cleared, 'shot', entries)
+    const patch = projectShotNode(design.plan, shot, cleared, 'shot', entries, canvas.nodes)
     canvas.updateNode(nodeId, patch, { origin: 'storyboard-projection', history: false })
     return
   }
   const value = effectiveShotValue(shot, null, field)
   if (field === 'prompt') {
-    canvas.updateNode(nodeId, { prompt: renderShotNodePrompt(design.plan, shot), meta }, { origin: 'storyboard-projection', history: false })
+    canvas.updateNode(nodeId, { prompt: upgradePromptReferenceUrls(renderShotNodePrompt(design.plan, shot), canvas.nodes), meta }, { origin: 'storyboard-projection', history: false })
   } else {
     canvas.updateNode(nodeId, { meta: { ...meta, [field.startsWith('params.') ? field.slice(7) : field]: value } }, { origin: 'storyboard-projection', history: false })
   }

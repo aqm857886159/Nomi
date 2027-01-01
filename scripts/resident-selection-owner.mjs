@@ -9,7 +9,7 @@
 // 点号、可选链、方括号字面量、解构、选择器 `(s) => s.selectedX` 都算（它们都是 MemberExpression 或 ObjectPattern 属性）。
 //
 // 有意接受的缺口（静态看不出）：先把整个 store 状态传给别的函数、在那里读；用拼出来的属性名取值；换了名字、自己 `.filter` 时间轴片段
-// 重建成员（这一类靠 concept-owners 里 agent.resident-selection 的定义禁令拦同名旧函数，拦不住任意改名重写，不声称全封）。
+// 重建成员（不声称全封）。
 
 const FIELDS = '/^(?:selectedNodeIds|selectedTimelineClipIds|selectedTextClipId)$/'
 
