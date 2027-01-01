@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { copyFileSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import fsp from "node:fs/promises";
 import { basename, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -19,7 +19,7 @@ import { listWorkspaceProjects, readWorkspaceProjectAsync, saveWorkspaceProject 
 import { protectStoryboardFrames } from "../workspace/workspaceStoryboardFrames";
 import { readWorkspaceSyncBaselineAsync } from "../workspace/workspaceSyncBaseline";
 import { caseProjectContent } from "./caseProjectContent";
-import { prepareCaseProject } from "./prepareCaseProject";
+import { prepareCaseCreation, prepareCaseProject } from "./prepareCaseProject";
 import { openCaseProject } from "./repository";
 
 function destination(id = "project-A") {
@@ -254,6 +254,21 @@ describe("case shot table persistence", () => {
       for (const asset of original.assets) {
         expect(createHash("sha256").update(bytes(asset.relativePath)).digest("hex")).toBe(asset.sha256);
       }
+    } finally {
+      cleanupTestTemp(root);
+    }
+  });
+
+  it("refuses to publish over a target that appeared after reservation and leaves it untouched", async () => {
+    const root = makeTempDir("nomi-case-occupied-");
+    try {
+      const creation = await prepareCaseCreation("workspace-taken", "case", caseRelease().resolveTrusted, root);
+      mkdirSync(creation.rootPath);
+      const theirs = join(creation.rootPath, "theirs.txt");
+      writeFileSync(theirs, "原件");
+      await expect(creation.prepareFresh!([])).rejects.toThrow("Workspace already exists");
+      expect(readdirSync(creation.rootPath)).toEqual(["theirs.txt"]);
+      expect(readFileSync(theirs, "utf8")).toBe("原件");
     } finally {
       cleanupTestTemp(root);
     }
