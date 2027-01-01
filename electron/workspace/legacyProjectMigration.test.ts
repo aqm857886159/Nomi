@@ -239,6 +239,58 @@ describe("migrateLegacyProjectFolder", () => {
     expect(outcome).toMatchObject({ error: expect.objectContaining({ message: "project_binding_stale" }) });
   });
 
+  it.each(["before claim", "after claim"] as const)("异步首迁在 %s 外部送达新版，保留外来正本并拒绝发表", async (phase) => {
+    const folder = makeTempDir();
+    const settingsRoot = makeTempDir();
+    const deps = { settingsRoot, defaultProjectsRoot: makeTempDir() };
+    writeLegacyProject(folder);
+    const original = fs.readFileSync(legacyProjectFile(folder));
+    const draft = JSON.parse(original.toString());
+    bindWorkspaceLocation(settingsRoot, { id: draft.id, name: draft.name, rootPath: folder, origin: { source: "folder" } });
+    const main = workspaceProjectFile(folder);
+    const external = JSON.stringify({ ...draft, version: 2, revision: 3, payload: { cut: 2 } });
+    let delivered = false;
+    let observedClaim = false;
+    const sendExternal = (target: fs.PathLike, occupied: boolean) => {
+      if (String(target) !== main || delivered) return;
+      if (occupied) {
+        expect(fs.readFileSync(main)).toHaveLength(0);
+        fs.renameSync(main, path.join(folder, "interrupted-claim"));
+        observedClaim = true;
+      }
+      delivered = true;
+      fs.writeFileSync(main, external, { flag: "wx" });
+      expect(fs.readFileSync(main, "utf8")).toBe(external);
+    };
+    const open = fs.promises.open.bind(fs.promises);
+    const lstat = fs.promises.lstat.bind(fs.promises);
+    const rename = fs.promises.rename.bind(fs.promises);
+    const openHook = vi.spyOn(fs.promises, "open").mockImplementation(async (...args) => {
+      if (phase === "before claim" && args[1] === "wx") sendExternal(String(args[0]), false);
+      return open(...args);
+    });
+    const statHook = vi.spyOn(fs.promises, "lstat").mockImplementation(async (...args) => {
+      if (phase === "after claim" && String(args[0]) === main && fs.existsSync(main) && !delivered) {
+        sendExternal(main, true);
+      }
+      return lstat(...args);
+    });
+    // 修复前没有独占身份，外来写者只能在普通原子替换调用这一点送入；用于同一条真实 I/O 红测。
+    const renameHook = vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      if (!fs.existsSync(main)) sendExternal(to, false);
+      await rename(from, to);
+    });
+    const outcome = await readWorkspaceProjectAsync(draft.id, deps).then(record => ({ record }), error => ({ error }))
+      .finally(() => { openHook.mockRestore(); statHook.mockRestore(); renameHook.mockRestore(); });
+    expect(delivered).toBe(true);
+    expect(fs.readFileSync(main, "utf8")).toBe(external);
+    expect(observedClaim).toBe(phase === "after claim");
+    expect(fs.readFileSync(legacyProjectFile(folder))).toEqual(original);
+    expect(fs.existsSync(workspaceProjectBackupFile(folder))).toBe(false);
+    expect(fs.existsSync(path.join(settingsRoot, "workspace-sync-baseline.json"))).toBe(false);
+    expect(outcome).toMatchObject({ error: expect.objectContaining({ message: "project_binding_stale" }) });
+  });
+
   it("keeps existing assets and exports directories", () => {
     const projectRoot = makeTempDir();
     writeLegacyProject(projectRoot, { payload: { image: "data:image/png;base64,aGVsbG8=" } });

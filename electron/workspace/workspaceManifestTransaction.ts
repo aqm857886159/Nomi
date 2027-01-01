@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { WorkspaceImageWrite, createImageChecks, prepareEmbeddedImages, type ImageChecks } from "./workspaceEmbeddedImages";
 import { assetIdentityOf } from "../assets/assetReferenceIdentity";
+import { publishStagedFile, StagedPublishChangedError, type StagedPublishPhase } from "../assets/publishStagedFile";
 import { createLegacyManifestPublication, legacyJsonFingerprint, type LegacyDraftProof } from "./legacyManifestPublication";
 import { sameFileIdentity } from "../fileIdentity";
 import { readJsonFile, readJsonFileAsync, writeJsonBytesAtomic, writeJsonBytesAtomicAsync } from "../jsonFile";
@@ -109,10 +110,10 @@ type CheckProjectBeforePublish = () => Promise<string | undefined>;
 
 async function persistJsonBytesAsync(
   lease: WorkspaceManifestLockLease, target: string, bytes: Buffer, checks?: ImageChecks,
-  checkProject?: CheckProjectBeforePublish, finalCheck?: () => Promise<void>,
+  checkProject?: CheckProjectBeforePublish, finalCheck?: (phase: StagedPublishPhase) => Promise<void>,
 ): Promise<void> {
   await assertWorkspaceManifestLockOwnedAsync(lease);
-  const beforeReplace = checks?.active || checkProject || finalCheck ? async () => {
+  const beforeReplace = checks?.active || checkProject || finalCheck ? async (phase: StagedPublishPhase = "beforeClaim") => {
     await assertWorkspaceManifestLockOwnedAsync(lease);
     const expected = await checkProject?.();
     if (checks?.active) {
@@ -122,9 +123,18 @@ async function persistJsonBytesAsync(
         throw new Error("project_binding_stale");
       }
     }
-    await finalCheck?.();
+    await finalCheck?.(phase);
   } : undefined;
-  await writeJsonBytesAtomicAsync(target, bytes, { beforeReplace });
+  if (finalCheck) {
+    try {
+      await writeJsonBytesAtomicAsync(target, bytes, {
+        publishStaged: async (ready, file) => { await publishStagedFile(ready, file, { beforePublishAsync: beforeReplace }); },
+      });
+    } catch (error) {
+      if (error instanceof StagedPublishChangedError || (error as NodeJS.ErrnoException).code === "EEXIST") throw new Error("project_binding_stale", { cause: error });
+      throw error;
+    }
+  } else await writeJsonBytesAtomicAsync(target, bytes, { beforeReplace });
 }
 
 function persistFile(lease: WorkspaceManifestLockLease, target: string, data: Uint8Array, flag: "w" | "wx", checks: ImageChecks): void {
@@ -372,7 +382,7 @@ function createTransaction(
             persistJsonBytesAsync(lease, operation.target, operation.bytes, forManifest(operation.target), checkProject);
           if (legacy) {
             await persistJsonBytesAsync(lease, operation.target, operation.bytes, forManifest(operation.target),
-              undefined, () => legacy.beforeAsync(operation.target));
+              undefined, phase => legacy.beforeAsync(operation.target, phase === "beforeRename"));
             await legacy.recordAsync(operation.target, operation.bytes);
           } else if (sync && initial?.status === "ok" && initial.original) {
             const { settingsRoot, rootPath, id, revision, kind, retained } = sync;

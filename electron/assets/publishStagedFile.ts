@@ -19,9 +19,15 @@ import { closedWriteSnapshot, sameScratchFile, type VerifyStagedFile } from "./s
 
 export const STAGED_PUBLISH_COPY = "publish-copy";
 
+export type StagedPublishPhase = "beforeClaim" | "beforeRename";
+
+export class StagedPublishChangedError extends Error {}
+
 export type PublishStagedFileOptions = Readonly<{
   /** 每次尝试发布前（含共享冲突重试）复核：项目身份、取消信号、暂存件身份。 */
   beforePublish?: () => void;
+  /** 需要异步核验的事务可区分占位前和替换前；两阶段之间的占位身份仍由本模块核实。 */
+  beforePublishAsync?: (phase: StagedPublishPhase) => Promise<void>;
   /** 改名落盘后复核目标仍是同一份已校验文件（仅非 keepStaged 路径）。 */
   verifyTarget?: VerifyStagedFile;
   /** 暂存件仍需留在原位（如外部子进程清理失败可能重开它）：先拷出同目录副本再原子发布。 */
@@ -63,8 +69,10 @@ async function claimAndRename(
   target: string,
   beforePublish?: () => void,
   verifyTarget?: VerifyStagedFile,
+  beforePublishAsync?: PublishStagedFileOptions["beforePublishAsync"],
 ): Promise<fs.BigIntStats> {
   beforePublish?.();
+  if (beforePublishAsync) await beforePublishAsync("beforeClaim");
   const claim = await fs.promises.open(target, "wx");
   const reserved = await claim.stat({ bigint: true }).finally(() => claim.close());
   let owned: fs.BigIntStats | undefined = reserved;
@@ -75,7 +83,8 @@ async function claimAndRename(
     try {
       await retryOnSharingViolationAsync(async () => {
         beforePublish?.();
-        if (!sameScratchFile(before, await lstatOrUndefined(sourcePath))) throw new Error("Staged file changed");
+        if (beforePublishAsync) await beforePublishAsync("beforeRename");
+        if (!sameScratchFile(before, await lstatOrUndefined(sourcePath))) throw new StagedPublishChangedError("Staged file changed");
         if (reserved.size !== 0n || !sameScratchFile(reserved, await lstatOrUndefined(target))) throw eexistError(target);
         await renameOnce(sourcePath, target);
       });
@@ -85,7 +94,7 @@ async function claimAndRename(
       // Windows 快速重建同名文件时，新文件可继承目标的创建时间。只接受这一个已占有的名字。
       const inheritedBirth = process.platform === "win32" && reserved.birthtimeNs === after.birthtimeNs;
       if (before.size !== after.size || (!inheritedBirth && before.birthtimeNs !== after.birthtimeNs) || before.mtimeNs !== after.mtimeNs
-        || !sameScratchFile(after, await lstatOrUndefined(target))) throw new Error("Published file changed");
+        || !sameScratchFile(after, await lstatOrUndefined(target))) throw new StagedPublishChangedError("Published file changed");
       owned = after;
       verifyTarget?.(target, { before, after });
       return after;
@@ -104,22 +113,24 @@ export async function publishStagedFile(
   target: string,
   options: PublishStagedFileOptions = {},
 ): Promise<fs.BigIntStats> {
-  const { beforePublish, verifyTarget, keepStaged } = options;
+  const { beforePublish, beforePublishAsync, verifyTarget, keepStaged } = options;
   if (!keepStaged) {
-    return claimAndRename(stagedPath, target, beforePublish, verifyTarget);
+    return claimAndRename(stagedPath, target, beforePublish, verifyTarget, beforePublishAsync);
   }
   beforePublish?.();
+  if (beforePublishAsync) await beforePublishAsync("beforeClaim");
   if (await lstatOrUndefined(target)) throw eexistError(target);
   const copyPath = path.join(path.dirname(stagedPath), STAGED_PUBLISH_COPY);
   // COPYFILE_EXCL 失败时从未取得这个名字。不能把早已存在的同名文件当作自己的残片。
   await retryOnSharingViolationAsync(async () => {
     beforePublish?.();
+    if (beforePublishAsync) await beforePublishAsync("beforeClaim");
     await fs.promises.copyFile(stagedPath, copyPath, fs.constants.COPYFILE_EXCL);
   });
   const copy = await fs.promises.lstat(copyPath, { bigint: true });
   let moved = false;
   try {
-    const published = await claimAndRename(copyPath, target, beforePublish);
+    const published = await claimAndRename(copyPath, target, beforePublish, undefined, beforePublishAsync);
     moved = true;
     return published;
   } finally {

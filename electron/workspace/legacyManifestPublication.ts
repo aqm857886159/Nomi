@@ -24,10 +24,9 @@ export function createLegacyManifestPublication(proof: LegacyDraftProof, main: s
   const verifyContent = (raw: unknown, expected: string) => {
     if (legacyJsonFingerprint(raw) !== expected) stale();
   };
-  const before = (target: string, mainEntry: fs.BigIntStats | undefined, backupEntry: fs.BigIntStats | undefined) => {
-    if (backupEntry) stale();
-    if (target === main && !publishedMain && !mainEntry) return;
-    if (target !== backup || !publishedMain || stamp(mainEntry) !== publishedMain.stamp) stale();
+  const before = (target: string, mainEntry: fs.BigIntStats | undefined, backupEntry: fs.BigIntStats | undefined, claimed = false) => {
+    if (target === main && !publishedMain && !backupEntry && (claimed || !mainEntry)) return;
+    if (target !== backup || !publishedMain || (!claimed && backupEntry) || stamp(mainEntry) !== publishedMain.stamp) stale();
   };
   const verifyMain = (raw: unknown, observed: string | undefined) => {
     if (!publishedMain || observed !== publishedMain.stamp) throw new Error("project_binding_stale");
@@ -47,7 +46,7 @@ export function createLegacyManifestPublication(proof: LegacyDraftProof, main: s
       proof.verifySource();
       before(target, lstatIfPresent(main), lstatIfPresent(backup));
     },
-    async beforeAsync(target: string) {
+    async beforeAsync(target: string, claimed = false) {
       const verifySource = proof.verifySourceAsync;
       if (!verifySource) throw new Error("project_binding_stale");
       await proof.verifyRegistration?.();
@@ -56,7 +55,8 @@ export function createLegacyManifestPublication(proof: LegacyDraftProof, main: s
       if (target === backup && publishedMain) verifyContent(await readJsonFileAsync(main), publishedMain.contentHash);
       await verifySource();
       const [mainEntry, backupEntry] = await Promise.all([lstatIfPresentAsync(main), lstatIfPresentAsync(backup)]);
-      before(target, mainEntry, backupEntry);
+      // 已占位的本次目标由 publishStagedFile 单独核对句柄身份。
+      before(target, mainEntry, backupEntry, claimed);
     },
     recordSync(target: string, bytes: Buffer) {
       const observed = stamp(lstatIfPresent(target));

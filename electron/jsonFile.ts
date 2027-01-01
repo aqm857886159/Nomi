@@ -100,7 +100,10 @@ function createTempPathTracker(stagedPaths: string[]): (targetPath: string) => s
 export async function writeJsonBytesAtomicAsync(
   filePath: string,
   bytes: Buffer,
-  options: WriteJsonFileAtomicOptions & { beforeReplace?: () => Promise<void> } = {},
+  options: WriteJsonFileAtomicOptions & (
+    | { beforeReplace?: () => Promise<void>; publishStaged?: never }
+    | { publishStaged: (ready: string, target: string) => Promise<void>; beforeReplace?: never }
+  ) = {},
 ): Promise<void> {
   await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
   const stagedPaths: string[] = [];
@@ -108,8 +111,9 @@ export async function writeJsonBytesAtomicAsync(
   // An external sync client can deliver a revision during a slow write or fsync.
   // For a checked publish, prepare the bytes in the same directory and run the
   // check immediately before each rename attempt, including Windows retries.
-  const { beforeReplace } = options;
-  const ready = beforeReplace ? stage(filePath) : filePath;
+  const { beforeReplace, publishStaged } = options;
+  const checked = beforeReplace || publishStaged;
+  const ready = checked ? stage(filePath) : filePath;
   try {
     await writeFile(ready, Readable.from([bytes]), {
       chown: false,
@@ -117,10 +121,12 @@ export async function writeJsonBytesAtomicAsync(
       fsync: isDurable(),
       fsyncWait: true,
       timeout: SHARING_RETRY_BUDGET_MS,
-      tmpCreate: beforeReplace ? () => stage(filePath) : stage,
+      tmpCreate: checked ? () => stage(filePath) : stage,
       tmpPurge: false,
     });
-    if (beforeReplace) {
+    if (publishStaged) {
+      await publishStaged(ready, filePath);
+    } else if (beforeReplace) {
       // Match atomically's asynchronous rename jitter (0–200 ms), but rerun
       // the destination checks on every attempt, including a sharing retry.
       let budget = SHARING_RETRY_BUDGET_MS;
