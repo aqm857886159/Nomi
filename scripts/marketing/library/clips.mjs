@@ -19,7 +19,7 @@ export const CLIP_MAX_UPSCALE = 1.25
 export const CLIP_ID_RE = /^[a-z0-9][a-z0-9_-]{2,80}$/
 export const clipKey = (id) => `clips/${id}.mp4`
 export const clipPosterKey = (id) => `clips/${id}.webp`
-/** 宫格用的预览版：无音轨、长边 640；点开才加载成片。 */
+/** 自动播放时用无音轨的轻量预览，长边 640。点听或放大时加载有声成片。 */
 export const clipPreviewKey = (id) => `clips/${id}.preview.mp4`
 /** 预览版的预算（check-site-works 与量具共用）：单条体积上限、宽度。 */
 export const CLIP_PREVIEW_WIDTH = 640

@@ -65,21 +65,39 @@ for (const slug of slugs) {
         const tiles = [...document.querySelectorAll('[data-clip]')]
         // 首屏铺满视口，下面的作品在版心内。每行都对它自己的容器检查两边，不跨区比较。
         const rowsByTop = new Map()
+        let pairMiss = 0
         for (const t of tiles) {
-          const b = t.getBoundingClientRect()
+          // 图文行由片子和说明共同铺满。横片靠左，窄竖片在左栏居中，说明靠右。
+          const pair = t.closest('figure.pair')
+          const b = (pair ?? t).getBoundingClientRect()
+          const frame = pair?.parentElement ?? t.closest('[data-wall]')
+          if (pair) {
+            const film = t.getBoundingClientRect()
+            const words = pair.querySelector('figcaption')?.getBoundingClientRect()
+            const stacked = words && words.top >= film.bottom - 1
+            const column = stacked ? b.width : words?.width
+            if (!words || Math.abs(words.right - b.right) > 1 || film.left < b.left - 1
+              || (!stacked && film.right > words.left + 1)
+              || Math.abs(film.left + film.width / 2 - (b.left + column / 2)) > 1) pairMiss++
+          }
           const key = Math.round(b.top + scrollY)
-          rowsByTop.set(key, [...(rowsByTop.get(key) ?? []), { box: b, frame: t.closest('[data-wall]') }])
+          rowsByTop.set(key, [...(rowsByTop.get(key) ?? []), { box: b, frame }])
         }
         const boxes = [...rowsByTop.values()].flat()
         const edgeMiss = [...rowsByTop.values()].filter((row) => {
-          const wall = row[0].frame?.getBoundingClientRect()
-          if (!wall) return Boolean(document.querySelector('[data-wall]'))
+          const { frame } = row[0]
+          if (!frame) return Boolean(document.querySelector('[data-wall]'))
+          const wall = frame.getBoundingClientRect()
+          // 图文行直接放在 .wrap 里，内容的两边要扣除版心留白。
+          const style = getComputedStyle(frame)
+          const left = wall.left + parseFloat(style.paddingLeft)
+          const right = wall.right - parseFloat(style.paddingRight)
           // 同一面墙里的竖片可能横跨两行，按这一行实际占到的左右边检查。
           const line = row[0].box.top + 1
           const across = boxes.filter((item) => item.frame === row[0].frame && item.box.top <= line && item.box.bottom > line)
           return row.some((tile) => tile.frame !== row[0].frame)
-            || Math.abs(Math.min(...across.map((item) => item.box.left)) - wall.left) > 1
-            || Math.abs(Math.max(...across.map((item) => item.box.right)) - wall.right) > 1
+            || Math.abs(Math.min(...across.map((item) => item.box.left)) - left) > 1
+            || Math.abs(Math.max(...across.map((item) => item.box.right)) - right) > 1
         }).length
         // 手机首屏的导航压进视频下沿，检查两个控件有没有遮住实际文字。
         const controls = [...document.querySelectorAll('.cg-hero [data-listen], .cg-hero .cg-motion')]
@@ -94,6 +112,7 @@ for (const slug of slugs) {
         return {
           tiles: tiles.length,
           coversCrumbs,
+          pairMiss,
           rows: [...rowsByTop.values()].map((r) => r.length),
           edgeMiss,
           playing: [...document.querySelectorAll('[data-clip] video, [data-demo] video')].filter((v) => !v.paused).length,
@@ -120,6 +139,7 @@ for (const slug of slugs) {
         if (m.playing > budget.playing) failures.push(`${tag}: 同时在播 ${m.playing} 条超过上限 ${budget.playing}`)
         if (upscale && upscale > CLIP_MAX_UPSCALE + 0.01) failures.push(`${tag}: 打开态放大 ${upscale.toFixed(2)} 倍超过 ${CLIP_MAX_UPSCALE}`)
         if (m.edgeMiss) failures.push(`${tag}: ${m.edgeMiss} 行没有贴两边`)
+        if (m.pairMiss) failures.push(`${tag}: ${m.pairMiss} 处图文行的画面和说明未对齐`)
       }
       if (m.thirdParty) failures.push(`${tag}: 有 ${m.thirdParty} 个第三方播放器`)
       if (m.coversCrumbs) failures.push(`${tag}: 视频控件遮住了面包屑导航`)

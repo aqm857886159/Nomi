@@ -1,4 +1,4 @@
-// 模型页作品墙（方案 A）：转存的静音循环短片，站内 <video> 直放，不嵌任何第三方播放器。
+// 模型页作品墙：轻量预览默认不出声，原声和放大播放都在本站完成。
 // 条数怎么排见 clips.mjs 的 wallRowCounts；点开是页面内的原生 <dialog>（作者、出处、原帖链接、声音开关）。
 import { note } from '../note.mjs'
 import { escapeAttr, escapeText, externalAttrs } from '../shell.mjs'
@@ -91,7 +91,7 @@ export function renderWorksZone(selection, locale) {
   }
 }
 
-/** 宫格只放预览版（无音轨、宽 640），同时播的条数有上限，按露出面积最大挑；点开才加载带声音的成片。 */
+/** 宫格只放预览版（无音轨、长边 640），同时播的条数有上限，按露出面积最大挑；点「听原声」或放大才加载带声音的成片。 */
 export const WALL_MAX_PLAYING = 4
 export const WALL_MAX_PLAYING_NARROW = 2
 export const WALL_NARROW_PX = 768
