@@ -136,7 +136,7 @@ export type IntegrationSessionDependencies = {
   certifyComfy?: (
     session: IntegrationSession,
     idempotencyKey: string,
-    options?: { signal: AbortSignal; previousOutcomeUnknown: boolean },
+    options?: { signal: AbortSignal; previousOutcomeUnknown: boolean; locallyConfirmedRetry?: true },
   ) => Promise<{ runId: string; revisionDigest: string; remoteTaskId?: string }>;
   /**
    * The only restart path for a remote ComfyUI submission. The caller gets
@@ -986,7 +986,10 @@ export class IntegrationSessionService {
         this.comfyActive.set(session.id, controller);
         let callbackRef: Awaited<ReturnType<NonNullable<IntegrationSessionDependencies["certifyComfy"]>>>;
         try {
-          callbackRef = await this.deps.certifyComfy(session, normalizedIdempotencyKey, { signal: controller.signal, previousOutcomeUnknown });
+          callbackRef = await this.deps.certifyComfy(session, normalizedIdempotencyKey, {
+            signal: controller.signal, previousOutcomeUnknown,
+            ...(previousOutcomeUnknown && offer?.code === "comfy_previous_not_found_local" ? { locallyConfirmedRetry: true } : {}),
+          });
         } finally {
           this.comfyActive.delete(session.id);
         }

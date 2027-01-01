@@ -241,7 +241,7 @@ export function createRuntimeIntegrationSessionService(
       },
       {
         runTask: async (_payload, signal) => {
-          task = claimAppTask(reserved.runId, { source: { kind: "certification" }, vendor: staged.vendorKey, model: staged.modelKey,
+          task = claimAppTask(reserved.runId, { source: { kind: "certification", ...(options?.locallyConfirmedRetry ? { locallyConfirmedRetry: true } : {}) }, vendor: staged.vendorKey, model: staged.modelKey,
             kind: request.kind, prompt: request.prompt, params: request.extras,
             ...(options?.previousOutcomeUnknown ? { priorOutcomeUnknown: true } : {}) });
           return observe(await task.submit((payload, admission, options) => {

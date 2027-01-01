@@ -387,6 +387,7 @@ describe("runtime ComfyUI reconciliation", () => {
   }));
 
   it("requires a new approval before sending after an unresolved previous attempt", () => comfyTrial({
+    baseUrl: "http://127.0.0.1:18180",
     runTask: onTheWire(async () => ({ id: "opaque-prompt-42", kind: "text_to_image", status: "queued", assets: [], raw: {} })),
     fetchTaskResult: async () => { throw new TypeError("the first connection was interrupted"); },
   }, async ({ begin, submit }) => {
@@ -397,18 +398,18 @@ describe("runtime ComfyUI reconciliation", () => {
     await expect(next.start("retry", true)).resolves.toMatchObject({ stage: "ready_to_certify" });
     expect(submit).toHaveBeenCalledOnce();
     const offer = await next.start("retry");
-    expect(offer).toMatchObject({ stage: "ready_to_certify", blockingReason: { code: "comfy_previous_not_found_local" } });
+    expect(offer).toMatchObject({ stage: "ready_to_certify", blockingReason: { code: "comfy_previous_partner" } });
     expect(submit).toHaveBeenCalledOnce();
     mocks.decide.mockResolvedValue({ confirmed: false });
     await expect(next.start("retry", true, false, offer.comfyRecoveryToken)).resolves.toMatchObject({ stage: "failed" });
-    expect(mocks.decide).toHaveBeenCalledOnce();
+    expect(mocks.decide).toHaveBeenCalledTimes(2);
     expect(submit).toHaveBeenCalledOnce();
   }));
 
   it.each([
-    { baseUrl: "http://127.0.0.1:8188", code: "comfy_previous_not_found_local", intent: "generation", startsPriced: false },
-    { baseUrl: "http://127.0.0.1:18180", code: "comfy_previous_partner", intent: "model-trial-uncertain-prior", startsPriced: true },
-  ])("offers a confirmed retry in the same check only after an exact clean miss ($code)", ({ baseUrl, code, intent, startsPriced }) => {
+    { baseUrl: "http://127.0.0.1:8188", code: "comfy_previous_not_found_local", startsPriced: false },
+    { baseUrl: "http://127.0.0.1:18180", code: "comfy_previous_partner", startsPriced: true },
+  ])("offers a confirmed retry in the same check only after an exact clean miss ($code)", ({ baseUrl, code, startsPriced }) => {
     let sends = 0;
     return comfyTrial({
       baseUrl,
@@ -434,14 +435,36 @@ describe("runtime ComfyUI reconciliation", () => {
       const refreshed = await first.replay(offer.revision, "first", false, true);
       await expect(first.replay(refreshed.revision, "first", true, false, refreshed.comfyRecoveryToken)).resolves.toMatchObject({ stage: "completed" });
       expect(submit).toHaveBeenCalledTimes(2);
-      expect(mocks.decide).toHaveBeenCalledTimes(startsPriced ? 2 : 1);
-      expect(mocks.decide).toHaveBeenLastCalledWith("spend.confirm", expect.objectContaining({
-        intent, quote: expect.objectContaining({ lines: [expect.objectContaining({ price: startsPriced ? null : expect.objectContaining({ kind: "local" }) })] }),
+      expect(mocks.decide).toHaveBeenCalledTimes(startsPriced ? 2 : 0);
+      if (startsPriced) expect(mocks.decide).toHaveBeenLastCalledWith("spend.confirm", expect.objectContaining({
+        intent: "model-trial-uncertain-prior", quote: expect.objectContaining({ lines: [expect.objectContaining({ price: null })] }),
       }));
       expect(first.operation("first")).toMatchObject({ remoteTaskId: "opaque-prompt-42" });
       expect(ledger.snapshot().operations.some((operation) => operation.remoteTaskId === "retry-prompt")).toBe(true);
     });
   });
+
+  it("still asks for spend approval when the final retry quote is unverified", () => comfyTrial({
+    runTask: onTheWire(async () => accepted()),
+    fetchTaskResult: async () => { throw new TypeError("poll interrupted"); },
+  }, async ({ begin, submit }) => {
+    const trial = begin();
+    const pending = await trial.start("original");
+    mocks.history = "missing";
+    const offer = await trial.replay(pending.revision, "original", false, true);
+    expect(offer).toMatchObject({ blockingReason: { code: "comfy_previous_not_found_local" }, comfyRecoveryToken: expect.any(String) });
+    const body = mocks.catalog.mappings[0].create.body;
+    const original = body.prompt;
+    body.prompt = { "1": { class_type: "UnverifiedCustomNode", inputs: { filename_prefix: "recovery" } } };
+    try {
+      mocks.decide.mockResolvedValue({ confirmed: false });
+      await expect(trial.replay(offer.revision, "original", true, false, offer.comfyRecoveryToken)).resolves.toMatchObject({ stage: "failed" });
+      expect(mocks.decide).toHaveBeenCalledExactlyOnceWith("spend.confirm", expect.objectContaining({ intent: "model-trial-uncertain-prior" }));
+      expect(submit).toHaveBeenCalledOnce();
+    } finally {
+      body.prompt = original;
+    }
+  }));
 
   it("rechecks the exact receipt at confirmation and refuses a formerly offered retry during an outage", () => comfyTrial({
     runTask: onTheWire(async () => accepted()),
@@ -530,6 +553,7 @@ describe("runtime ComfyUI reconciliation", () => {
   }));
 
   it("keeps the observed completion when saving again after history has been cleared", () => comfyTrial({
+    baseUrl: "http://127.0.0.1:18180",
     runTask: onTheWire(async () => accepted()),
     fetchTaskResult: async () => { throw new TypeError("poll interrupted"); },
   }, async ({ begin, ledger, submit }) => {
@@ -542,16 +566,16 @@ describe("runtime ComfyUI reconciliation", () => {
     mocks.history = "missing";
     const missing = await open.start("retrieve", false, true, shown.comfyRecoveryToken);
     expect(missing).toMatchObject({
-      blockingReason: { code: "comfy_previous_not_found_local" }, previousResultCompleted: true,
+      blockingReason: { code: "comfy_previous_partner" }, previousResultCompleted: true,
       comfyRecoveryToken: expect.any(String),
     });
     const operation = original.operation("original")!;
     expect(ledger.getByRunId(operation.runId)).toMatchObject({ userAction: "save_completed_output", remoteTaskId: "opaque-prompt-42" });
     expect(submit).toHaveBeenCalledOnce();
-    expect(mocks.decide).not.toHaveBeenCalled();
+    expect(mocks.decide).toHaveBeenCalledOnce();
     mocks.decide.mockResolvedValue({ confirmed: false });
     await open.start("retrieve", true, false, missing.comfyRecoveryToken);
-    expect(mocks.decide).toHaveBeenCalledOnce();
+    expect(mocks.decide).toHaveBeenCalledTimes(2);
     expect(submit).toHaveBeenCalledOnce();
   }));
 

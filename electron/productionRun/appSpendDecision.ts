@@ -21,7 +21,7 @@ import { productionGenerationPayloadHash } from "./productionGenerationAuthoriza
 import { ledgerShotPriceOf } from "./shotPricing";
 import { isComfyuiVendor } from "../catalog/types";
 
-export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" }
+export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification"; locallyConfirmedRetry?: true }
   /** 主窗口里他亲手点的写字：画布文本、改写、起草脚本。那一下点击就是同意，不另弹卡。 */
   | { kind: "text" }
   /** 接入模型时读文档写说明卡：跟着「接入」那一下走，不另弹卡。回答留在账上，重启后接着用，不再叫一次。 */
@@ -50,6 +50,8 @@ export async function askForAppSpend(
   const quoted = quoteFinalRequest({ vendorKey: vendor, request }, readCatalog("shared"));
   const comfyCheck = source?.kind === "certification" && isComfyuiVendor({ key: vendor });
   const price = source?.kind === "certification" && !comfyCheck && order.priorOutcomeUnknown && quoted?.kind === "local" ? null : quoted;
+  // The self-check click approved this exact retry. The actual request still has to quote as free.
+  if (comfyCheck && source.locallyConfirmedRetry && order.priorOutcomeUnknown && price?.kind === "local") return true;
   const unpricedComfyCheck = comfyCheck && price?.kind !== "local";
   const priorMayCharge = order.priorOutcomeUnknown && !(comfyCheck && price?.kind === "local");
   const mustAsk = !!browser || unpricedComfyCheck || order.priorOutcomeUnknown || (order.explicitNew && newAttemptRequiresUserConfirmation);
