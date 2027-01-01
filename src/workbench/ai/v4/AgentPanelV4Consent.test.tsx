@@ -154,7 +154,7 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
     vi.unstubAllGlobals()
   })
 
-  it('告知卡只露一截时不显示；比对话区还高时只看到下半截照样显示但不记，上下边都看过才记', async () => {
+  it('告知卡只露一截时不显示；比对话区还高时只看到下半截照样显示但不记，上下边都看过、露满 1 秒才记', async () => {
     let report: (top: number) => void = () => {}
     vi.stubGlobal('IntersectionObserver', class {
       constructor(callback: (entries: unknown[]) => void) {
@@ -171,16 +171,28 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
     markChecklistStep('generated')
     await mount({ wholeOnly: true })
 
-    await act(async () => { report(300); await flushMicrotasks() })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const at = async (top: number, ms: number): Promise<void> => {
+      await act(async () => { report(top); vi.advanceTimersByTime(ms) })
+    }
+
+    await at(300, 2000)
     expect(consentNode()?.className).toContain('invisible')
     expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
 
-    await act(async () => { report(27); await flushMicrotasks() })
+    await at(27, 2000)
     expect(consentNode()?.className).not.toContain('invisible')
     expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
 
-    await act(async () => { report(100); await flushMicrotasks() })
+    await at(100, 500) // 闪一下就滚走
+    await at(300, 2000)
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+
+    await at(100, 999)
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+    await at(100, 1)
     expect(env.telemetryMarkDisclosed).toHaveBeenCalledTimes(1)
+    vi.useRealTimers()
   })
 
   it('新装空白项目在首次生成或首轮对话前不出现，也不解锁 markDisclosed', async () => {

@@ -46,17 +46,21 @@ export function V4ConsentCard({
   const [includeConversations, setIncludeConversations] = React.useState(false)
   const [dismissed, setDismissed] = React.useState(false)
   const disclosedRef = React.useRef(false)
-  // 下面放着下一步卡时「显示」和「记已告知」分开判：
-  //   · 显示：整张露出来，否则整块不露（不留半截边框）。卡比对话区还高时占到九成就露，否则永远看不到。
-  //   · 记已告知：露着的时候上边和下边都进过屏幕（不必同时）。只看到下半截不算告诉过他。
+  // 「显示」和「记已告知」分开判：
+  //   · 显示（只在下面放着下一步卡时挑）：整张露出来，否则整块不露。卡比对话区还高时占到九成就露，否则永远看不到。
+  //   · 记已告知：按上面那个尺度露着时上边和下边都进过屏幕（不必同时），并且连着露满 1 秒。
   const [card, setCard] = React.useState<HTMLDivElement | null>(null)
   const [seenWhole, setWhole] = React.useState(() => typeof IntersectionObserver === 'undefined')
-  const [bothEdges, setBothEdges] = React.useState(() => typeof IntersectionObserver === 'undefined')
+  const [read, setRead] = React.useState(() => typeof IntersectionObserver === 'undefined')
   const shown = !wholeOnly || Boolean(force) || seenWhole
-  const told = !wholeOnly || bothEdges
   React.useEffect(() => {
-    if (!card || !wholeOnly || force || typeof IntersectionObserver === 'undefined') return undefined
+    if (!card || force || typeof IntersectionObserver === 'undefined') return undefined
     const edges = { top: false, bottom: false }
+    let dwell: ReturnType<typeof setTimeout> | undefined
+    const leave = (): void => {
+      clearTimeout(dwell)
+      dwell = undefined
+    }
     const watcher = new IntersectionObserver(
       (entries) => {
         const seen = entries.at(-1)
@@ -71,16 +75,19 @@ export function V4ConsentCard({
         const fits = tall <= room
         const show = tall > 0 && part.height >= (fits ? tall * 0.98 : room * 0.9)
         setWhole(show)
-        if (!show) return
+        if (!show) return leave()
         edges.top ||= fits || part.top <= whole.top + 1
         edges.bottom ||= fits || part.bottom >= whole.bottom - 1
-        if (edges.top && edges.bottom) setBothEdges(true)
+        if (edges.top && edges.bottom) dwell ??= setTimeout(() => setRead(true), 1000)
       },
       { threshold: Array.from({ length: 101 }, (_, step) => step / 100) },
     )
     watcher.observe(card)
-    return () => watcher.disconnect()
-  }, [card, force, wholeOnly])
+    return () => {
+      leave()
+      watcher.disconnect()
+    }
+  }, [card, force])
 
   React.useEffect(() => {
     if (force) return undefined
@@ -113,14 +120,14 @@ export function V4ConsentCard({
 
   // 告知卡真正渲出来给用户看之后，才解锁本机排队的上报门（仅对默认开启地区会放行；opt-in 仍保持 enabled=false）。
   React.useEffect(() => {
-    if (force || !told || !mode || !settings || settings.disclosedAt || disclosedRef.current) return undefined
+    if (force || !read || !mode || !settings || settings.disclosedAt || disclosedRef.current) return undefined
     disclosedRef.current = true
     void markTelemetryDisclosedInStore().catch((error: unknown) => {
       void error
       disclosedRef.current = false
     })
     return undefined
-  }, [force, mode, settings, told])
+  }, [force, mode, settings, read])
 
   const answer = async (accepted: boolean): Promise<void> => {
     const activeMode = mode

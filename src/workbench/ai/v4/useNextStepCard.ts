@@ -79,7 +79,8 @@ export function useNextStepCard(input: Readonly<{
   const [busy, setBusy] = React.useState(false)
   const running = React.useRef(false)
   const attaching = images.slice(0, Math.max(0, LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments - attachedCount))
-  const key = step ? `${projectId}:${step}:${glance.designId ?? ''}:${step === 'write' ? images.length : glance.shots.length}` : null
+  // 拍好几镜也进 key：发出去后这张卡收起；拍成一部分、坏了几镜，是新的一步，还得出来。一镜没成则不再冒。
+  const key = step ? `${projectId}:${step}:${glance.designId ?? ''}:${step === 'write' ? images.length : `${glance.shots.filter((shot) => shot.done).length}/${glance.shots.length}`}` : null
   const dismiss = React.useCallback(() => {
     if (key) setDismissed((known) => new Set(known).add(key))
   }, [key])

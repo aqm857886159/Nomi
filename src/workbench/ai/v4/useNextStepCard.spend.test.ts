@@ -5,6 +5,7 @@ import { createReactTestRenderer } from './testReactRenderer'
 import { useNextStepCard } from './useNextStepCard'
 import type { NextStepCardProps } from './AgentPanelV4NextStep'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 
@@ -71,6 +72,39 @@ describe('下一步卡 · 直接生成档', () => {
     expect(card()?.busy).toBe(true)
     await vi.waitFor(() => expect(card()?.primary.label).toMatch(/拍出来 · 约 9 积分/))
     expect(card()?.busy).toBe(false)
+  })
+
+  it('拍到一半坏了一镜：拍的时候卡不出来，停下来才出「还差的 1 镜」；一镜没成就不再冒', async () => {
+    const land = (id: string, status: GenerationCanvasNode['status']): GenerationCanvasNode => (status === 'success'
+      ? { ...shot(id, status), result: { id, type: 'video', url: `nomi-local://${id}.mp4`, createdAt: 0 } }
+      : shot(id, status))
+    const show = (...statuses: GenerationCanvasNode['status'][]): void => {
+      useGenerationCanvasStore.setState({ nodes: statuses.map((status, at) => land('abc'[at], status)) })
+    }
+    for (const [ending, expected] of [
+      [['success', 'success', 'error'], /把还差的 1 镜拍完 · .*3\.5 积分/],
+      [['error', 'error', 'error'], null],
+    ] as const) {
+      show('idle', 'idle', 'idle')
+      const send = vi.fn(async () => true)
+      const card = mount(send)
+      card()!.primary.onClick()
+      await vi.waitFor(() => expect(card()).toBeNull()) // 发出去了、还没开拍
+      show('running', 'idle', 'idle')
+      await vi.waitFor(() => expect(card()).toBeNull())
+      show('success', 'running', 'idle') // 边拍边好
+      await vi.waitFor(() => expect(card()).toBeNull())
+      const quiet = useGenerationQueueStore.getState()
+      quiet.enqueueBatch([['b', 'c']], 'p1') // 一镜刚好、下两镜还排着
+      show('success', 'idle', 'idle')
+      await vi.waitFor(() => expect(card()).toBeNull())
+      useGenerationQueueStore.setState(quiet, true)
+      show(...ending)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      if (expected) expect(card()?.primary.label).toMatch(expected)
+      else expect(card()).toBeNull()
+      expect(send).toHaveBeenCalledTimes(1)
+    }
   })
 
   it('差的镜头里有正在拍的，不再给「拍完」那一步', () => {
