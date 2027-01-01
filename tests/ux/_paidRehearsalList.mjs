@@ -53,6 +53,8 @@ export const REHEARSAL_TIMEOUTS = Object.freeze({
   // 中英各一遍。2026-12-31 本机忙的时候演练两遍共 84 秒；夜跑机还没量过，按每遍 90 秒给。
   'agent-stop-real-brain.paid.mjs': Object.freeze({ samples: 2, fixedSeconds: 60, perSampleSeconds: 90 }),
   'archetype-batch1-samples.paid.mjs': Object.freeze({ samples: 4, fixedSeconds: 60, perSampleSeconds: 30 }),
+  // 带参考卡 + 不带参考卡各一遍（2027-01-01 本机实测整场 78 秒：with-anchor 29 秒 + no-anchor 19 秒）；夜跑机按每遍 60 秒给。
+  'script-to-film-real.paid.mjs': Object.freeze({ samples: 2, fixedSeconds: 60, perSampleSeconds: 60 }),
 })
 
 /** 这一份的时限（毫秒）：声明了就取「声明」与命令行缺省里大的那个，没声明用缺省。 */
