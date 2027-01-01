@@ -159,14 +159,36 @@ describe('integration self-check exit', () => {
     ['comfy_certification_recovery_required', 'integrationComfyRetrieve'],
     ['comfy_previous_import_failed', 'integrationComfySaveAgain'],
   ])('only requests receipt recovery after a restarted self-check (%s)', async (code, label) => {
-    const paused = { ...workflow, revision: 3, blockingReason: { code } }
+    const token = code === 'comfy_previous_import_failed' ? { comfyRecoveryToken: 'opaque-receipt' } : {}
+    const paused = { ...workflow, revision: 3, blockingReason: { code }, ...token }
     const { start, click, shows } = await mount(async () => paused)
     expect(shows(i18n.t(`modelSetup.${label}`))).toBe(true)
     start.mockResolvedValueOnce(paused)
     await click(startButton)
     expect(start).toHaveBeenCalledExactlyOnceWith({
-      sessionId: handoff.sessionId, expectedRevision: 3, recoverComfyOnly: true,
+      sessionId: handoff.sessionId, expectedRevision: 3, recoverComfyOnly: true, ...token,
     })
+  })
+
+  it('opens the original ComfyUI after the connection address changes', async () => {
+    const previousComfyBaseUrl = 'http://127.0.0.1:8189'
+    const { find, shows, start } = await mount(async () => ({
+      ...workflow, revision: 3, blockingReason: { code: 'comfy_previous_connection_changed' }, previousComfyBaseUrl,
+    }))
+    const open = vi.fn()
+    window.open = open
+    expect(shows(i18n.t('modelSetup.integrationComfyPreviousConnectionChanged'))).toBe(true)
+    expect(shows(i18n.t('modelSetup.integrationComfySaveAgain'))).toBe(false)
+    const view = find('data-self-check-view-previous').onClick as () => void
+    view()
+    expect(open).toHaveBeenCalledExactlyOnceWith(previousComfyBaseUrl, '_blank', 'noopener')
+    expect(start).not.toHaveBeenCalled()
+  })
+
+  it('shows the saved success when reopened after session recovery', async () => {
+    const { shows, start } = await mount(async () => ({ ...workflow, revision: 3, stage: 'completed' }))
+    expect(shows(i18n.t('modelSetup.integrationComfyRecovered'))).toBe(true)
+    expect(start).not.toHaveBeenCalled()
   })
 
   it('can stop the original self-check when reopened while it is running', async () => {

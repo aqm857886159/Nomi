@@ -35,7 +35,7 @@ import { endedBeforeAcceptance } from "../shared/productionSubmissionActions";
 import { resolvedVendorLineageRoot } from "../shared/vendorLineage";
 import { buildComfyCertificationFixtureParams } from "../shared/comfyCertificationFixtures";
 import { ComfyTaskFailedError } from "./comfyuiConnector";
-import { comfyHistoryOf, comfyOrigin, comfyPromptInQueue, ComfyHistoryUndeterminedError } from "./integrationSessionComfyHistory";
+import { comfyHistoryOf, comfyOrigin, comfyPromptInQueue, ComfyHistoryUndeterminedError, ComfyRecoveryConnectionChangedError } from "./integrationSessionComfyHistory";
 import { findStagedComfyVendor, planComfySourceVendorKey } from "./comfySourceVendor";
 import { enqueueIntegrationHandoff, retireIntegrationHandoffs } from "./handoffQueue";
 import { certificationModeOperationKey } from "./modeIdentity";
@@ -95,9 +95,10 @@ export function createRuntimeIntegrationSessionService(
     const stagedVendor = findStagedComfyVendor(session.config, modelKey, operation.lineageRootVendorKey, submittedVendor);
     const source = readCatalog().vendors.find((vendor) => vendor.key === operation.lineageRootVendorKey);
     const revisionId = stagedVendor && candidateRevisionId(stagedVendor.meta);
-    if (!revisionId || !source || comfyOrigin(source.baseUrlHint ?? undefined).baseUrl !== comfyOrigin(session.config.baseUrl).baseUrl) {
-      throw new Error("comfy_staged_revision_missing");
+    if (!source || comfyOrigin(source.baseUrlHint ?? undefined).baseUrl !== comfyOrigin(session.config.baseUrl).baseUrl) {
+      throw new ComfyRecoveryConnectionChangedError("comfy_previous_connection_changed");
     }
+    if (!revisionId) throw new Error("comfy_staged_revision_missing");
     const sourceVendorKey = stagedVendor.key;
     const analyzed = await certification.analyzeComfyWorkflow(
       session.config.workflow,

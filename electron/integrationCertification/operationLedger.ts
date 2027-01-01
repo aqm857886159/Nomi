@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isComfyuiVendor } from "../catalog/types";
 import { ProductionRunLockBusyError, createProductionRunLock, type ProductionRunLock } from "../productionRun/productionRunLock";
 import type { CertificationMediaEvidence } from "../providerAdapter/certificationMedia";
 import {
@@ -69,7 +70,8 @@ export const submissionRevision = ({ runId, revision }: CertificationOperationRe
 function unresolvedAtRoot(state: CertificationOperationLedgerState, root: string) {
   return state.operations.filter((item) => item.lineageRootVendorKey === root
     && !TERMINAL_CERTIFICATION_CHECKPOINTS.has(item.checkpoint)
-    && Object.values(item.modeOperations).some((mode) => ["submitting", "submitted", "unknown"].includes(mode.submissionState)));
+    && (isComfyuiVendor({ key: root }) && item.checkpoint === "settled" && item.settledResult?.ok === true
+      || Object.values(item.modeOperations).some((mode) => ["submitting", "submitted", "unknown"].includes(mode.submissionState))));
 }
 function rejectUnknownKeys(raw: Record<string, unknown>, allowed: ReadonlySet<string>, name: string): void {
   const unknown = Object.keys(raw).find((key) => !allowed.has(key));

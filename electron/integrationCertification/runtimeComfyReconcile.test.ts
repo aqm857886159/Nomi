@@ -45,7 +45,7 @@ const mocks = vi.hoisted(() => {
     }],
     apiKeysByVendor: {},
   };
-  return { catalog, urls: [] as string[], active: false, viewFails: false, decide: vi.fn(), history: "success" as "success" | "error" | "offline" | "missing" };
+  return { catalog, urls: [] as string[], hiddenPrompts: new Set<string>(), active: false, viewFails: false, decide: vi.fn(), history: "success" as "success" | "error" | "offline" | "missing" };
 });
 
 vi.mock("../catalog/catalogStore", () => ({
@@ -60,9 +60,10 @@ vi.mock("../hardenedFetch", () => ({
     mocks.urls.push(url);
     if (url.includes("/history/")) {
       if (mocks.history === "offline") throw new TypeError("fetch failed");
+      const promptId = url.split("/").at(-1)!;
       return {
-        bytes: Buffer.from(JSON.stringify(mocks.history === "missing" ? {} : {
-          "opaque-prompt-42": mocks.history === "error"
+        bytes: Buffer.from(JSON.stringify(mocks.history === "missing" || mocks.hiddenPrompts.has(promptId) ? {} : {
+          [promptId]: mocks.history === "error"
             ? { status: { status_str: "error", completed: false, messages: [["execution_error", { exception_message: "CUDA out of memory" }]] }, outputs: {} }
             : {
               status: { status_str: "success", completed: true },
@@ -126,7 +127,7 @@ async function comfyTrial(
   check: (trial: {
     submit: ReturnType<typeof vi.fn>;
     ledger: OperationLedger;
-    begin: (workflowText?: string, baseUrl?: string) => { start: (key: string, confirmed?: boolean, recoverOnly?: boolean) => Promise<{ stage: string; revision: number; blockingReason?: { code: string } }>; replay: (revision: number, key: string) => Promise<{ stage: string }>; operation: (key: string) => ReturnType<OperationLedger["getByRunId"]>; stop: () => Promise<{ stage: string }> };
+    begin: (workflowText?: string, baseUrl?: string) => { start: (key: string, confirmed?: boolean, recoverOnly?: boolean, recoveryToken?: string) => Promise<{ comfyRecoveryToken?: string; stage: string; revision: number; blockingReason?: { code: string } }>; replay: (revision: number, key: string) => Promise<{ stage: string }>; operation: (key: string) => ReturnType<OperationLedger["getByRunId"]>; stop: () => Promise<{ stage: string }> };
     runs: ReturnType<typeof createProductionRunRepository>;
   }) => Promise<void>,
 ): Promise<void> {
@@ -172,7 +173,7 @@ async function comfyTrial(
         const workflow = service.submitWorkflow(session.id, session.revision, "codex", workflowText, { outputNodeId: "1", outputKind: "image" });
         const ready = service.resolveInput(session.id, workflow.revision, "codex", {});
         return {
-          start: (key, confirmed, recoverOnly) => service.start(session.id, ready.revision, "codex", key, confirmed, recoverOnly),
+          start: (key, confirmed, recoverOnly, recoveryToken) => service.start(session.id, ready.revision, "codex", key, confirmed, recoverOnly, recoveryToken),
           replay: (revision, key) => service.start(session.id, revision, "codex", key),
           operation: (key) => ledger.getByIdempotencyKey(`${session.id}:${key}`),
           stop: () => service.stopComfySelfCheck(session.id, "codex"),
@@ -183,6 +184,7 @@ async function comfyTrial(
     source.baseUrlHint = vendor.baseUrlHint = before;
     mocks.active = false;
     mocks.viewFails = false;
+    mocks.hiddenPrompts.clear();
     vi.unstubAllEnvs();
     fs.rmSync(root, { recursive: true, force: true });
   }
@@ -258,7 +260,11 @@ describe("runtime ComfyUI reconciliation", () => {
       source.baseUrlHint = "http://127.0.0.1:8189";
       mocks.history = "success";
       mocks.urls.length = 0;
-      await begin(WORKFLOW, source.baseUrlHint).start("edited-address");
+      const oldResult = await begin(WORKFLOW, source.baseUrlHint).start("edited-address");
+      expect(oldResult).toMatchObject({
+        blockingReason: { code: "comfy_previous_connection_changed" },
+        previousComfyBaseUrl: original,
+      });
       expect(mocks.urls).toContain("http://127.0.0.1:8188/history/opaque-prompt-42");
       expect(mocks.urls).not.toContain("http://127.0.0.1:8189/history/opaque-prompt-42");
       expect(submit).toHaveBeenCalledOnce();
@@ -394,14 +400,61 @@ describe("runtime ComfyUI reconciliation", () => {
     const first = begin();
     await expect(first.start("first")).resolves.toMatchObject({ stage: "ready_to_certify", blockingReason: { code: "comfy_certification_recovery_required" } });
     const next = begin();
-    await expect(next.start("retry")).resolves.toMatchObject({
+    const shown = await next.start("retry");
+    expect(shown).toMatchObject({
       stage: "ready_to_certify", blockingReason: { code: "comfy_previous_import_failed" },
     });
     mocks.viewFails = false;
-    await expect(next.start("retry", false, true)).resolves.toMatchObject({ stage: "completed" });
+    await expect(next.start("retry", false, true, shown.comfyRecoveryToken)).resolves.toMatchObject({ stage: "completed" });
     expect(submit).toHaveBeenCalledOnce();
     expect(mocks.decide).not.toHaveBeenCalled();
   }));
+
+  it.each(["same revision", "expired revision"] as const)(
+    "saves the displayed receipt A even if accepted B completes before the click (%s)", (revision) => {
+    let submissions = 0;
+    return comfyTrial({
+      runTask: onTheWire(async () => ({ ...accepted(), id: ++submissions === 1 ? "prompt-a" : "prompt-b" })),
+      fetchTaskResult: async () => { throw new TypeError("poll interrupted"); },
+    }, async ({ begin, ledger, submit }) => {
+      mocks.history = "missing";
+      const a = begin();
+      const b = begin();
+      await a.start("a");
+      await b.start("b");
+      await b.start("b", true);
+      expect(b.operation("b")?.remoteTaskId).toBe("prompt-b");
+
+      mocks.history = "success";
+      mocks.hiddenPrompts.add("prompt-b");
+      mocks.viewFails = true;
+      const recovered = begin();
+      const shown = await recovered.start("save");
+      expect(shown.blockingReason?.code).toBe("comfy_previous_import_failed");
+
+      expect(shown.comfyRecoveryToken).toBeTruthy();
+      mocks.hiddenPrompts.clear();
+      mocks.viewFails = false;
+      mocks.urls.length = 0;
+      if (revision === "expired revision") {
+        const original = a.operation("a")!;
+        ledger.markReconciled(original.runId, {
+          operationKey: original.operationKey, remoteTaskId: "prompt-a", expectedRevision: original.revision,
+          now: new Date().toISOString(),
+        });
+        await expect(recovered.start("save", false, true, shown.comfyRecoveryToken)).resolves.toMatchObject({
+          blockingReason: { code: "comfy_recovery_receipt_changed" },
+        });
+        expect(mocks.urls).toEqual([]);
+        expect(submit).toHaveBeenCalledTimes(2);
+        return;
+      }
+      await expect(recovered.start("save", false, true, shown.comfyRecoveryToken)).resolves.toMatchObject({ stage: "completed" });
+      expect(mocks.urls.filter((url) => url.includes("/history/"))).toEqual(["http://127.0.0.1:8188/history/prompt-a"]);
+      expect(b.operation("b")?.checkpoint).not.toBe("finalized");
+      expect(submit).toHaveBeenCalledTimes(2);
+    });
+  });
 
   it("checks the accepted prompt's history when the creator retries from a new self-check", () => comfyTrial({
     runTask: onTheWire(async () => ({ id: "opaque-prompt-42", kind: "text_to_image", status: "queued", assets: [], raw: {} })),
@@ -426,11 +479,13 @@ describe("runtime ComfyUI reconciliation", () => {
 
   // 上次交出去就退出了：重启后只去问那一单的结局，任何一种回答都不会再发一次 /prompt。
   it.each([
-    ["success", "completed", "finalized"],
-    ["error", "failed", "cancelled"],
+    ["success", "completed", "finalized", "watching"],
+    ["success", "completed", "finalized", "settled"],
+    ["success", "completed", "finalized", "finalized"],
+    ["error", "failed", "cancelled", "watching"],
     // 连不上时原回执留着，恢复后同一下再点仍只查原单。
-    ["offline", "completed", "finalized"],
-  ] as const)("reconciles a submitted prompt through history/view after a fresh service boot without /prompt (history: %s)", async (history, stage, checkpoint) => {
+    ["offline", "completed", "finalized", "watching"],
+  ] as const)("reconciles a submitted prompt through history/view after a fresh service boot without /prompt (history: %s, stage: %s, checkpoint: %s, crash: %s)", async (history, stage, checkpoint, crash) => {
     mocks.history = history;
     mocks.urls.length = 0;
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-runtime-comfy-reconcile-"));
@@ -502,6 +557,17 @@ describe("runtime ComfyUI reconciliation", () => {
       now: "2026-08-28T00:00:02.000Z",
     });
 
+    if (crash !== "watching") {
+      const accepted = ledger.getByRunId(runId)!;
+      const settled = ledger.markSettled(runId, {
+        operationKey, expectedRevision: accepted.revision,
+        result: { ok: true, taskKind: "text_to_image" }, now: "2026-08-28T00:00:03.000Z",
+      });
+      if (crash === "finalized") ledger.markCheckpoint(runId, {
+        checkpoint: "finalized", expectedRevision: settled.revision, now: "2026-08-28T00:00:04.000Z",
+      });
+    }
+
     const certification = {
       analyzeComfyWorkflow: vi.fn(async () => ({ ok: true as const, analysis: { suggested: {} }, convertedText: WORKFLOW })),
       prepareComfyWorkflow: vi.fn(() => ({
@@ -536,6 +602,18 @@ describe("runtime ComfyUI reconciliation", () => {
       certification: certification as never,
       comfyOperationLedger: ledger,
     });
+
+    if (crash !== "watching") {
+      restarted.resumeInterrupted();
+      restarted.stopWatchdog();
+      const completed = restarted.get(ready.id, "codex");
+      expect(completed).toMatchObject({ stage: "completed", childRunRef: { runId } });
+      await expect(restarted.start(ready.id, completed.revision, "codex", key)).resolves.toMatchObject({ stage: "completed" });
+      expect(ledger.getByRunId(runId)?.checkpoint).toBe("finalized");
+      expect(mocks.urls).toEqual([]);
+      expect(certification.reconcileComfyProduction).not.toHaveBeenCalled();
+      return;
+    }
 
     if (history === "success") {
       expect(restarted.resumeInterrupted()).toContain(ready.id);

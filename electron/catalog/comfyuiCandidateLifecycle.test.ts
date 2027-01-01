@@ -10,6 +10,16 @@ vi.mock("electron", () => ({
   safeStorage: { isEncryptionAvailable: () => false, encryptString: (value: string) => Buffer.from(value), decryptString: (value: Buffer) => value.toString() },
 }));
 
+const io = vi.hoisted(() => ({ fetch: vi.fn(), land: vi.fn() }));
+vi.mock("../hardenedFetch", async (load) => ({
+  ...await load<typeof import("../hardenedFetch")>(),
+  hardenedFetch: io.fetch,
+}));
+vi.mock("../assets/localizeTaskAsset", async (load) => ({
+  ...await load<typeof import("../assets/localizeTaskAsset")>(),
+  localizeTaskAsset: io.land,
+}));
+
 const workflow = (prompt: string) => JSON.stringify({
   "1": { class_type: "LoadImage", inputs: { image: "source.png" } },
   "2": { class_type: "CLIPTextEncode", inputs: { text: prompt } },
@@ -45,6 +55,52 @@ describe("ComfyUI staged certification lifecycle", () => {
     });
     expect(() => resolveComfyStagedCandidate({ ...staged, revisionId: "wrong" })).toThrow(/not found/);
   });
+
+  it.each(["no output", "download error", "write error"] as const)(
+    "keeps the staged candidate retryable after accepted history returns %s",
+    async (fault) => {
+      const { analyzeComfyWorkflowText, importComfyWorkflowToCatalog } = await import("./comfyuiWorkflowImportStore");
+      const { resolveComfyStagedCandidate, activeComfyCandidateRevision } = await import("./comfyuiCandidateLifecycle");
+      const { buildProfileTaskResult } = await import("../runtime");
+      const text = JSON.stringify({
+        "1": { class_type: "LoadImage", inputs: { image: "source.png" } },
+        "2": { class_type: "SaveImage", inputs: { images: ["1", 0] } },
+      });
+      const analyzed = analyzeComfyWorkflowText(text);
+      if (!analyzed.ok) throw new Error(analyzed.error);
+      const staged = importComfyWorkflowToCatalog({ text, binding: analyzed.analysis.suggested, labelZh: "Recovery" }, "retry");
+      if (!staged.ok) throw new Error(staged.error);
+      const { taskKind } = staged;
+      if (taskKind !== "text_to_image" && taskKind !== "image_edit") throw new Error("Expected an image workflow");
+      const identity = { revisionId: staged.revisionId, modelKey: staged.modelKey, taskKind } as const;
+      const candidate = resolveComfyStagedCandidate(identity);
+      const operation = candidate.mapping.query!;
+      const bytes = fs.readFileSync(path.join(__dirname, "../providerAdapter/__fixtures__/certification-media/valid.png"));
+      const fixture = { bytes, contentType: "image/png" };
+      io.fetch.mockReset().mockResolvedValue(fixture);
+      io.land.mockReset().mockResolvedValue({ type: "image", url: "nomi-local://asset/image.png" });
+      if (fault === "download error") io.fetch.mockRejectedValueOnce(new Error("fixture download refused"));
+      if (fault === "write error") io.land.mockRejectedValueOnce(new Error("fixture write refused"));
+      const status = { status_str: "success", completed: true };
+      const outputs = { "2": { images: [{ filename: "result.png", subfolder: "", type: "output" }] } };
+      const poll = (files: object) => buildProfileTaskResult({
+        response: { "accepted-id": { status, outputs: files } },
+        mapping: candidate.mapping, operation, taskIdFallback: "accepted-id",
+        request: { kind: taskKind, prompt: "", extras: { certifyOutput: true, comfyCertificationRevisionId: staged.revisionId } },
+        wantedKind: "image", projectId: "fake-project", vendor: candidate.vendor, model: candidate.model,
+      });
+      const first = await Promise.allSettled([poll(fault === "no output" ? {} : outputs)]);
+      expect(activeComfyCandidateRevision(staged.revisionId)).toBeNull();
+      expect(() => resolveComfyStagedCandidate(identity)).not.toThrow();
+      if (fault === "no output") {
+        expect(first[0]).toMatchObject({ status: "fulfilled", value: { result: { status: "succeeded", assets: [] } } });
+      } else {
+        expect(first[0].status).toBe("rejected");
+      }
+      await expect(poll(outputs)).resolves.toMatchObject({ result: { status: "succeeded", assets: [{ type: "image" }] } });
+      expect(activeComfyCandidateRevision(staged.revisionId)).toMatchObject({ modelKey: staged.modelKey });
+    },
+  );
 
   it("atomically promotes certified evidence and leaves the active revision unchanged when an edit fails", async () => {
     const { analyzeComfyWorkflowText, importComfyWorkflowToCatalog, updateComfyWorkflowInCatalog } = await import("./comfyuiWorkflowImportStore");

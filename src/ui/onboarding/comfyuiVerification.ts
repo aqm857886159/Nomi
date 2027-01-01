@@ -33,9 +33,12 @@ export function comfyVerificationNotice(stage: string | null, reason: string | u
     case 'comfy_certification_recovery_required': return i18n.t('modelSetup.integrationComfyRecoveryRequired')
     case 'comfy_previous_unknown': return i18n.t('modelSetup.integrationComfyPreviousUnknown')
     case 'comfy_previous_running': return i18n.t('modelSetup.integrationComfyPreviousRunning')
+    case 'comfy_previous_connection_changed': return i18n.t('modelSetup.integrationComfyPreviousConnectionChanged')
+    case 'comfy_recovery_receipt_changed': return i18n.t('modelSetup.integrationComfyReceiptChanged')
     case 'comfy_previous_import_failed': return i18n.t('modelSetup.integrationComfyImportFailed')
     case 'comfy_previous_finished': return i18n.t('modelSetup.integrationComfyPreviousFinished')
   }
+  if (stage === 'completed') return i18n.t('modelSetup.integrationComfyRecovered')
   if (stage === 'cancelled') {
     return i18n.t(reason === 'certification_abandoned_locally'
       ? 'modelSetup.integrationComfyStoppedWaiting' : 'modelSetup.integrationComfyStopped')
@@ -43,16 +46,16 @@ export function comfyVerificationNotice(stage: string | null, reason: string | u
   return running ? i18n.t('modelSetup.integrationWorkflowRunning') : ''
 }
 
-export function comfyVerificationAction(reason: string | undefined) {
+export function comfyVerificationAction(reason: string | undefined, stage: string | null) {
   const confirmRetry = reason === 'comfy_previous_unknown' || reason === 'comfy_previous_partner'
   const recoverOnly = ['comfy_previous_import_failed', 'comfy_previous_running', 'comfy_certification_recovery_required'].includes(reason ?? '')
-  const finished = reason === 'comfy_previous_finished'
-  const label = finished ? null
+  const viewOnly = ['comfy_previous_finished', 'comfy_previous_connection_changed', 'comfy_recovery_receipt_changed'].includes(reason ?? '')
+  const label = viewOnly || stage === 'completed' ? null
     : confirmRetry ? 'modelSetup.integrationComfyConfirmRetry'
     : reason === 'comfy_previous_import_failed' ? 'modelSetup.integrationComfySaveAgain'
     : recoverOnly ? 'modelSetup.integrationComfyRetrieve'
     : 'modelSetup.integrationSelfCheckAction'
-  return { label, confirmRetry, recoverOnly, canViewPrevious: confirmRetry || finished || reason === 'comfy_certification_recovery_required' }
+  return { label, confirmRetry, recoverOnly, canViewPrevious: confirmRetry || viewOnly || reason === 'comfy_certification_recovery_required' }
 }
 
 function projectionFor(value: unknown, target: VerificationTarget) {
@@ -70,7 +73,8 @@ export function isComfyVerificationRecovery(value: unknown, target: Verification
   const current = projectionFor(value, target)
   const reason = (value as { blockingReason?: { code?: string } } | null)?.blockingReason?.code
   return current?.stage === 'ready_to_certify' && current.revision > target.revision
-    && ['comfy_certification_recovery_required', 'comfy_previous_import_failed', 'comfy_previous_running'].includes(reason ?? '')
+    && ['comfy_certification_recovery_required', 'comfy_previous_import_failed', 'comfy_previous_running',
+      'comfy_previous_connection_changed', 'comfy_recovery_receipt_changed'].includes(reason ?? '')
 }
 
 export function isComfyVerificationRunning(value: unknown, target: VerificationTarget): boolean {

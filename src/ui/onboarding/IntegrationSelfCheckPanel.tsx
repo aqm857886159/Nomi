@@ -52,7 +52,8 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
         if (!alive) return
         const current = value && typeof value === 'object' ? value as Record<string, unknown> : null
         if (!current || (current.kind === 'comfyui-workflow' && !isComfyVerificationReady(current, handoff)
-          && !isComfyVerificationRunning(current, handoff) && !isComfyVerificationRecovery(current, handoff))) {
+          && !isComfyVerificationRunning(current, handoff) && !isComfyVerificationRecovery(current, handoff)
+          && !(current.stage === 'completed' && isComfyVerificationFinished(current, handoff)))) {
           setSession(null)
           setError(comfyVerificationUnavailable(current?.stage))
           return
@@ -73,7 +74,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   const isWorkflow = session?.kind === 'comfyui-workflow'
   const isRunning = isWorkflow && isComfyVerificationRunning(session, handoff)
   const reasonCode = (session?.blockingReason as { code?: string } | undefined)?.code
-  const { label: actionLabel, confirmRetry, canViewPrevious, recoverOnly } = comfyVerificationAction(reasonCode)
+  const { label: actionLabel, confirmRetry, canViewPrevious, recoverOnly } = comfyVerificationAction(reasonCode, sessionStage)
   const comfyNotice = isWorkflow ? comfyVerificationNotice(sessionStage, reasonCode, isRunning) : ''
 
   React.useEffect(() => {
@@ -125,7 +126,9 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
         }
       }
       const projection = await run({ sessionId: handoff.sessionId, expectedRevision: revision,
-        ...(confirmRetry ? { confirmComfyRetry: true } : {}), ...(recoverOnly ? { recoverComfyOnly: true } : {}) })
+        ...(confirmRetry ? { confirmComfyRetry: true } : {}), ...(recoverOnly ? {
+          recoverComfyOnly: true, ...(typeof session.comfyRecoveryToken === 'string' ? { comfyRecoveryToken: session.comfyRecoveryToken } : {}),
+        } : {}) })
       if (session.kind === 'comfyui-workflow' && (isComfyVerificationReady(projection, handoff) || isComfyVerificationRecovery(projection, handoff))) {
         setSession(projection as Record<string, unknown>)
         return
@@ -163,6 +166,7 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
   const selections = Array.isArray(session?.selections) ? (session.selections as Array<Record<string, unknown>>) : []
   const displayName = String(config.name || handoff.display?.name || '')
   const origin = String(config.baseUrl || handoff.display?.origin || '')
+  const previousOrigin = typeof session?.previousComfyBaseUrl === 'string' ? session.previousComfyBaseUrl : origin.trim()
   const models = selections.map((item) => String(item.modelKey || '')).filter(Boolean).join('、')
     || (isWorkflow ? String(config.modelKey || '') : t('modelSetup.integrationPending'))
 
@@ -212,10 +216,11 @@ export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): J
           >
             {t('modelSetup.integrationSelfCheckBack')}
           </DesignButton>
-          {canViewPrevious && origin && <DesignButton
+          {canViewPrevious && previousOrigin && <DesignButton
+            data-self-check-view-previous
             size="xs"
             variant="subtle"
-            onClick={() => window.open(typeof session?.previousComfyBaseUrl === 'string' ? session.previousComfyBaseUrl : origin.trim(), '_blank', 'noopener')}
+            onClick={() => window.open(previousOrigin, '_blank', 'noopener')}
           >{t('modelSetup.integrationComfyOpenResults')}</DesignButton>}
           {isRunning && bridge?.onboarding?.integrationSessionStopComfySelfCheck && <DesignButton
             data-self-check-stop

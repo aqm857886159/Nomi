@@ -142,19 +142,23 @@ export async function certifyTaskOutputAndSettleComfyCandidate(input: {
   modelKey?: string;
   status: TaskStatus;
   urls: readonly string[];
+  retryOutput?: boolean;
   kind: Extract<CertificationMediaKind, "image" | "video" | "audio" | "model3d">;
-}): Promise<{ candidate?: ComfyStagedCandidate; evidence: CertificationMediaEvidence[] }> {
+}): Promise<{ candidate?: ComfyStagedCandidate; evidence: CertificationMediaEvidence[]; retryOutput?: boolean }> {
   const revisionId = text(input.request.extras?.comfyCertificationRevisionId);
   if (revisionId && !input.modelKey) throw new Error("ComfyUI staged candidate model is missing");
   const candidate = revisionId
     ? resolveComfyStagedCandidate({ revisionId, modelKey: input.modelKey || "", taskKind: input.request.kind })
     : undefined;
   if (input.request.extras?.certifyOutput === true && input.status === "succeeded") {
+    // The query still owns the receipt when no file has landed. A later read
+    // may return or save the artifact without issuing the prompt again.
+    if (input.retryOutput && !input.urls.length) return { evidence: [] };
     try {
       const evidence = await certifyTaskOutputUrls({ urls: input.urls, kind: input.kind });
-      return { ...(candidate ? { candidate } : {}), evidence };
+      return { ...(candidate ? { candidate } : {}), evidence, retryOutput: input.retryOutput };
     } catch (error) {
-      if (candidate) failComfyCandidate(candidate, (error as { reasonCode?: string })?.reasonCode);
+      if (candidate && !input.retryOutput) failComfyCandidate(candidate, (error as { reasonCode?: string })?.reasonCode);
       throw error;
     }
   } else if (candidate && input.status === "failed") {
@@ -182,7 +186,7 @@ export function failComfyCandidateRevision(input: { revisionId: string; modelKey
 }
 
 export async function materializeCertifiedComfyAssets<T>(input: {
-  certification: { candidate?: ComfyStagedCandidate; evidence: CertificationMediaEvidence[] };
+  certification: { candidate?: ComfyStagedCandidate; evidence: CertificationMediaEvidence[]; retryOutput?: boolean };
   status: TaskStatus;
   urls: readonly string[];
   materialize: (url: string, index: number) => Promise<T>;
@@ -194,7 +198,7 @@ export async function materializeCertifiedComfyAssets<T>(input: {
     }
     return assets;
   } catch (error) {
-    if (input.certification.candidate) failComfyCandidate(input.certification.candidate, (error as { reasonCode?: string })?.reasonCode);
+    if (input.certification.candidate && !input.certification.retryOutput) failComfyCandidate(input.certification.candidate, (error as { reasonCode?: string })?.reasonCode);
     throw error;
   }
 }
