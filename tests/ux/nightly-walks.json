@@ -457,6 +457,7 @@
     "点深链，跳到对的地方": "deep-link-navigate.walk.mjs",
     "Mac 安装窗口的样子": "dmg-install-window.walk.mjs",
     "失败提示在各种窗口大小下都完整": "failure-toast-layout.e2e.mjs",
+    "预览加镜后的提示不挡顶栏，撤销仍能点": "preview-topbar-toast.walk.mjs",
     "第一次打开跟系统语言走": "first-launch-system-locale.walk.mjs",
     "没注册没花钱，把随包片子改成自己的存下来": "newcomer-first-film.walk.mjs",
     "藏起来的界面不抢键盘": "hidden-surface-input.walk.mjs",

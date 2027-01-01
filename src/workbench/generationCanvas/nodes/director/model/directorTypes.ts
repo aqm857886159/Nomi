@@ -257,7 +257,7 @@ type DirectorAssetLibrary = { folders: DirectorAssetFolder[]; items: DirectorAss
 // 画布连线带进来的引用（全景节点 / 资产节点的泼溅或模型文件）：只读，不入工程，随连线增减
 export type DirectorLinkedAsset = { id: string; name: string; kind: Exclude<DirectorAssetKind, 'scene'>; url: string }
 
-// 产物只存资产句柄（nomi-local:// 等），禁 base64（check:heavy-path）
+// 产物只存资产句柄（nomi-local:// 等），禁 base64（w2-heavy-path/zero-debt）
 export type DirectorOutputImage = { id: string; name: string; cameraName: string; assetUrl: string; createdAt: number }
 export type DirectorOutputVideo = {
   id: string

@@ -385,8 +385,8 @@ function startEncoder(session: Session & { plan: VideoDepthProcessingPlan }): Ch
     stderr += String(chunk);
   });
   // stdin 的 error 必须有人接：取消时我们会 kill 编码器，此后仍在途的 write 会 EPIPE，
-  // 没有监听器的 EPIPE 是**未捕获异常**，会直接崩主进程（check:heavy-path 的
-  // child-stdin-write-unguarded 守的就是这条）。
+  // 没有监听器的 EPIPE 是**未捕获异常**，会直接崩主进程（w2-heavy-path/zero-debt 的
+  // stdinError 守的就是这条）。
   child.stdin.on("error", (error) => {
     ignoreExpectedError("video-depth-encoder-stdin-epipe", error);
   });

@@ -219,11 +219,12 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
   }
   const parsed = parseReviewBlock(bottomLine.selfWritten ? extractProseLines(body).join('\n') : body)
   const lines = []
-  let ok = true
-  const flag = (message, { hardAlways = false } = {}) => {
+  let blockedBy = null
+  const flag = (message, { hardAlways = false, pending = false } = {}) => {
     if (!hardAlways && stage === 'push') lines.push(`⚠ ${message}（推送档只提醒，合并档必过）`)
     else {
-      ok = false
+      // A pending signature never hides a wrong head, veto, or invalid report.
+      if (!pending || !blockedBy) blockedBy = pending ? 'review' : 'invalid'
       lines.push(`✖ ${message}`)
     }
   }
@@ -232,7 +233,9 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
     if (bottomLine.selfWritten.category === 'missing-registry') flag('请先取齐登记表的基线和 PR 头再核对')
     const reviewer = LINE_ID_KEY(parsed.reviewer)
     if (!parsed.authors.length || !reviewer || parsed.authors.some((id) => PLACEHOLDER_FIELD.test(id)) || PLACEHOLDER_FIELD.test(reviewer)) {
-      flag('新增或扩大自写登记，请写作者和实际复核人，如「作者：甲」与「【乙】通过：核对登记范围 加提交号」')
+      flag('新增或扩大自写登记，请写作者和实际复核人，如「作者：甲」与「【乙】通过：核对登记范围 加提交号」', {
+        pending: !parsed.verdictLine && !reviewer && parsed.authors.length > 0 && !parsed.authors.some((id) => PLACEHOLDER_FIELD.test(id)),
+      })
     }
     if (parsed.verdictTag && LINE_ID_KEY(parsed.verdictTag) !== reviewer && parsed.authors.includes(LINE_ID_KEY(parsed.verdictTag))) {
       flag('自写登记的通过由作者本人署名，须由非作者复核', { hardAlways: true })
@@ -246,7 +249,7 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
 
   // 1) 必须有明确的「通过」结论（无未解除阻断）
   if (!parsed.verdictLine) {
-    flag(`碰底线（${bottomLine.labels.join('、')}）需要一份非作者「通过」+ 提交号（如 \`通过：<一句话> <提交号>\`）`)
+    flag(`碰底线（${bottomLine.labels.join('、')}）需要一份非作者「通过」+ 提交号（如 \`通过：<一句话> <提交号>\`）`, { pending: true })
   } else {
     const { verdict, blocked } = classifyVerdictLine(parsed.verdictLine)
     const excerpt = parsed.verdictLine.slice(0, 60)
@@ -318,7 +321,7 @@ export function checkBottomLineReview(body, { bottomLine, stage = 'merge', headS
     }
   }
 
-  return { ok, applicable: true, lines }
+  return { ok: !blockedBy, waitingForReview: blockedBy === 'review', applicable: true, lines }
 }
 
 export function checkPaidRunId(body, { paidStrict = false } = {}) {
@@ -654,6 +657,7 @@ export function runBodyBlockers({
   const secrets = checkBodySecrets(body)
   const selfWritten = checkSelfWrittenLine(body, { growth: selfWrittenGrowth, stage })
   const dependencies = checkNewDependencyLine(body, { names: newDependencyNames, stage })
+  const otherChecksOk = appearanceNodOk && commentVeto.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok && dependencies.ok && uiShortWords.ok
   const headerLine = bottomLine.hit
     ? `· 底线命中：${bottomLine.labels.join('、')}（${bottomLine.hits.slice(0, 4).map((h) => h.path).join('、')}${bottomLine.hits.length > 4 ? ' …' : ''}）`
     : '· 未碰底线（扣钱 / 放行权限 / 改存盘格式 / 动用户文件）'
@@ -662,7 +666,8 @@ export function runBodyBlockers({
     boardContracts: resolvedBoardContracts,
     ratchets: resolvedRatchets,
     blockers: { review, commentVeto, paidRun, saveFormat, secrets, selfWritten, dependencies, uiShortWords },
-    ok: review.ok && appearanceNodOk && commentVeto.ok && paidRun.ok && saveFormat.ok && secrets.ok && selfWritten.ok && dependencies.ok && uiShortWords.ok,
+    ok: review.ok && otherChecksOk,
+    waitingForReview: Boolean(review.waitingForReview && otherChecksOk),
     lines: [headerLine, ...resolvedBoardContracts.lines, ...resolvedRatchets.lines, ...uiShortWords.lines, ...appearanceNodLines, ...review.lines, ...commentVeto.lines, ...paidRun.lines, ...saveFormat.lines, ...secrets.lines, ...selfWritten.lines, ...dependencies.lines],
   }
 }

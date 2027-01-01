@@ -18,7 +18,7 @@
   "status": "fixed",
   "manualReview": "reviewed",
   "evidence": [
-    "electron/capabilityCore/projectAgentProposalReceiptStore.test.ts：按目录遍历已发布格式档案（v0.22.0 … v0.23.0），每份都读出正确结果或被隔离；当前版本缺档案即红",
+    "electron/capabilityCore/projectAgentProposalReceiptStore.structure.test.ts：按目录遍历已发布格式档案（v0.22.0 … v0.23.0），每份都读出正确结果或被隔离；当前版本缺档案即红",
     "electron/capabilityCore/__fixtures__/published-receipts/README.md：每份档案由当时标签的写入代码真实生成",
     "tests/ux/upgrade-0225-to-0230-open.e2e.mjs：真实资料库卡片打开，断言回执被隔离且进入 studio",
     "docs/fixes/2026-10-07-agent-proposal-receipt-read-recovery.root-cause.json"
@@ -31,6 +31,6 @@
   "fixedInPr": 1102,
   "classCheck": {
     "kind": "matrix",
-    "file": "electron/capabilityCore/projectAgentProposalReceiptStore.test.ts"
+    "file": "electron/capabilityCore/projectAgentProposalReceiptStore.structure.test.ts"
   }
 }

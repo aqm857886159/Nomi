@@ -43,7 +43,7 @@
 
 ## 门岗
 
-`pnpm run check:site` 里的 `check-site-works` 逐条校验清单：id 规范、长度 5–10 秒、宽 ≥480、16:9、sha256 齐全、`workUrl` 必须是同一模型作品文件里的一条、id 不重复、`curation` 齐全且六类都为 `none`。页面生成函数只认清单里的片段，拿不到片段的模型页没有作品区。
+`pnpm run ci:site` 里的 `check-site-works` 逐条校验清单：id 规范、长度 5–10 秒、宽 ≥480、16:9、sha256 齐全、`workUrl` 必须是同一模型作品文件里的一条、id 不重复、`curation` 齐全且六类都为 `none`。页面生成函数只认清单里的片段，拿不到片段的模型页没有作品区。
 
 ## 性能预算与量具
 

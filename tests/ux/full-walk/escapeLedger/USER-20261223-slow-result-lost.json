@@ -13,10 +13,10 @@
   "manualReview": "reviewed",
   "classCheck": {
     "kind": "matrix",
-    "file": "electron/productionRun/productionRunLockRenewal.test.ts"
+    "file": "electron/productionRun/productionRunLockRenewal.structure.test.ts"
   },
   "evidence": [
-    "electron/productionRun/productionRunLockRenewal.test.ts",
+    "electron/productionRun/productionRunLockRenewal.structure.test.ts",
     "electron/productionRun/productionGenerationSubmissionLock.test.ts"
   ],
   "completionCommits": [
