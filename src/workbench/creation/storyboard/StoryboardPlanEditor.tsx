@@ -189,8 +189,8 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
   // 在名字后面补一枚 @、参考框绑上这张图。只在「出图的那几张」变化时跑（含打开方案时补一次），
   // 用户打字时不跑——打着字突然冒出一枚芯片会抢光标；名字是之后才写进去的，用户自己 @ 一下即可。
   const readyAnchorSignature = anchorCards
-    .filter((card) => card.node && card.visual && card.resultUrl && !card.generating)
-    .map((card) => `${card.anchor.id}=${card.resultUrl}`)
+    .filter((card) => card.node && card.visual && card.referenceUrl && !card.generating)
+    .map((card) => `${card.anchor.id}=${card.referenceUrl}`)
     .join('|')
   const enabledKeyframeSignature = plan?.shots.filter(hasOpeningGeneratedFrame).map(stableShotId).join('|')
   React.useEffect(() => {
@@ -411,13 +411,13 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
     if (runtime.node) toggleNodeFrozen(runtime.node.id)
   }
   const onOpenPreviewRow = (runtime: StoryboardRowRuntime): void => {
-    if (runtime.exec.node && runtime.exec.resultUrl) {
+    if (runtime.exec.node && runtime.exec.displayUrl) {
       setMentionPreviewAsset(null)
       setPreviewNodeId(runtime.exec.node.id)
     }
   }
   const onOpenPreviewAnchor = (runtime: AnchorCardRuntime): void => {
-    const url = runtime.resultUrl
+    const url = runtime.referenceUrl ?? runtime.displayUrl
     if (!url) return
     if (runtime.node) {
       setMentionPreviewAsset(null)

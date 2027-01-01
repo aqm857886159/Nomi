@@ -111,10 +111,10 @@ export async function presentStoryboard(data: Record<string, unknown>): Promise<
     // 镜头要用的参考卡跟着镜头报：同一张报价、他点一次头、参考先出。没有镜头带得上的，他点了名、或这次没有镜头要出才单独问。
     const shotsToSend = runtimes().filter(row => scope.includes(row.shot.shotId!) && !rowUnofferedBecause(row))
     const withShots = new Set((await cardsBeforeShots(context, shotsToSend)).anchors.map(anchor => anchor.id))
-    for (const { anchor, node, visual, resultUrl } of anchors) {
+    for (const { anchor, node, visual, referenceUrl } of anchors) {
       if (!scope.includes(anchor.id) || !visual) continue
       // 他自己放进来的设定图没有卡，谈不上重出一版。
-      if (!node && resultUrl) {
+      if (!node && referenceUrl) {
         if (named) leftOut.push({ shotId: anchor.id, reason: 'frozen' })
         continue
       }

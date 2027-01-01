@@ -103,8 +103,8 @@ function TableStageWithPlan({ plan, clip = true }: { plan: StoryboardPlan; clip?
 }
 
 const ANCHOR_RUNTIMES = [
-  labAnchorRuntime(LAB_ANCHORS[0], { resultUrl: STILL_PORTRAIT, locked: true, referencedByCount: 4 }),
-  labAnchorRuntime(LAB_ANCHORS[1], { resultUrl: STILL_ROOFTOP, referencedByCount: 3 }),
+  labAnchorRuntime(LAB_ANCHORS[0], { displayUrl: STILL_PORTRAIT, locked: true, referencedByCount: 4 }),
+  labAnchorRuntime(LAB_ANCHORS[1], { displayUrl: STILL_ROOFTOP, referencedByCount: 3 }),
   labAnchorRuntime(LAB_ANCHORS[2], { referencedByCount: 1 }),
   labAnchorRuntime(LAB_ANCHORS[3], { referencedByCount: 5 }),
 ]
@@ -113,8 +113,8 @@ const ANCHOR_STATE_MATRIX = [
   labAnchorRuntime({ ...LAB_ANCHORS[0], id: 'm-empty', name: '未生成' }),
   labAnchorRuntime({ ...LAB_ANCHORS[0], id: 'm-generating', name: '生成中' }, { generating: true, progressPercent: 48 }),
   labAnchorRuntime({ ...LAB_ANCHORS[0], id: 'm-failed', name: '失败' }, { failed: true, errorMessage: '厂商未启用' }),
-  labAnchorRuntime({ ...LAB_ANCHORS[1], id: 'm-done', name: '已生成' }, { resultUrl: STILL_NEON, referencedByCount: 2 }),
-  labAnchorRuntime({ ...LAB_ANCHORS[2], id: 'm-locked', name: '已锁定' }, { resultUrl: STILL_PROP, locked: true, referencedByCount: 3 }),
+  labAnchorRuntime({ ...LAB_ANCHORS[1], id: 'm-done', name: '已生成' }, { displayUrl: STILL_NEON, referencedByCount: 2 }),
+  labAnchorRuntime({ ...LAB_ANCHORS[2], id: 'm-locked', name: '已锁定' }, { displayUrl: STILL_PROP, locked: true, referencedByCount: 3 }),
   labAnchorRuntime({ ...LAB_ANCHORS[3], id: 'm-text', name: '仅文字' }, { referencedByCount: 5 }),
 ]
 

@@ -111,8 +111,47 @@ export function assertWithinBudget(budgetState, nextUsd, label) {
   }
 }
 
-/** 校验发往供应商（或演练替身）的出图与出视频请求体：图按真点条数核对（≤ 6 张，1K），视频按真点条数核对（≤ 3 条，Mini / 480p / 最短时长 / 带首帧图）。 */
-export function inspectVendorMediaRequests(allowedRequests, { expectedImages, expectedVideos, minSeconds }) {
+/** 读取落盘项目里已生成参考卡原图在磁盘上的真实字节数。 */
+export function readLandedAnchorOriginalBytes(projectRoot, projectId) {
+  const project = JSON.parse(fs.readFileSync(path.join(projectRoot, '.nomi', 'project.json'), 'utf8'))
+  const nodes = project?.payload?.generationCanvas?.nodes ?? []
+  const rootReal = fs.realpathSync(projectRoot)
+  const anchors = []
+  for (const node of nodes) {
+    const anchorId = node?.meta?.anchorId ?? node?.meta?.storyboardAnchorId
+    const rawUrl = node?.result?.url
+    if (!anchorId || typeof rawUrl !== 'string' || !rawUrl.startsWith('nomi-local://asset/')) continue
+    const parsed = new URL(rawUrl)
+    const [ownerId, ...parts] = parsed.pathname.slice(1).split('/').map(decodeURIComponent)
+    if (ownerId !== projectId) continue
+    const filePath = fs.realpathSync(path.resolve(projectRoot, ...parts))
+    const rel = path.relative(rootReal, filePath)
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue
+    anchors.push({ nodeId: node.id, anchorId, title: node.title ?? anchorId, url: rawUrl, filePath, bytes: fs.statSync(filePath).size })
+  }
+  return anchors
+}
+
+function anchorReferenceUrlsInBody(body, kind) {
+  if (!body || typeof body !== 'object') return []
+  const roleItems = Array.isArray(body.image_with_roles) ? body.image_with_roles : []
+  const plainUrls = Array.isArray(body.image_urls) ? body.image_urls.filter((u) => typeof u === 'string' && u) : []
+  if (kind === 'image') {
+    const roleUrls = roleItems.map((item) => item?.url).filter((u) => typeof u === 'string' && u)
+    return plainUrls.length ? plainUrls : roleUrls
+  }
+  if (roleItems.length > 0) {
+    const nonFirst = roleItems.filter((item) => item?.role !== 'first_frame').map((item) => item?.url).filter((u) => typeof u === 'string' && u)
+    return nonFirst.length ? nonFirst : roleItems.slice(1).map((item) => item?.url).filter((u) => typeof u === 'string' && u)
+  }
+  return plainUrls.slice(1)
+}
+
+/** 校验发往供应商（或演练替身）的出图与出视频请求体：图按真点条数核对（≤ 6 张，1K），视频按真点条数核对（≤ 3 条，Mini / 480p / 最短时长 / 带首帧图），带参考卡时核对发出的参考图字节数等于原图。 */
+export async function inspectVendorMediaRequests(
+  allowedRequests,
+  { expectedImages, expectedVideos, minSeconds, anchorOriginalBytes = [], resolveMediaBytes = null },
+) {
   const isPostPath = (entry, re) => entry?.kind === 'allowed-request' && entry.method === 'POST' && re.test(new URL(entry.url).pathname)
   const parseBody = (entry) => { try { return JSON.parse(String(entry?.body?.text ?? '')) } catch { return null } }
   const imageReqs = allowedRequests.filter((e) => isPostPath(e, /\/images\/generations$/))
@@ -126,17 +165,37 @@ export function inspectVendorMediaRequests(allowedRequests, { expectedImages, ex
     problems.push(`出视频请求 ${videoReqs.length} 次（预期 ${expectedVideos}，硬上限 ${MAX_VIDEOS}）`)
   }
 
-  const imageBodies = imageReqs.map((e, idx) => {
+  const anchorRefChecks = []
+  const checkAnchorRefs = async (label, urls) => {
+    if (!anchorOriginalBytes.length) return
+    const minOriginal = Math.min(...anchorOriginalBytes)
+    for (const refUrl of urls) {
+      const sentBytes = resolveMediaBytes ? await resolveMediaBytes(refUrl) : null
+      anchorRefChecks.push({ label, url: refUrl, sentBytes, originalBytes: anchorOriginalBytes })
+      if (!Number.isFinite(sentBytes) || sentBytes <= 0) {
+        problems.push(`${label} 读不到传给供应商的参考图字节数（${refUrl}）`)
+      } else if (sentBytes < minOriginal) {
+        problems.push(`${label} 传给供应商的参考图字节数 ${sentBytes} 小于原图 ${minOriginal}（疑似发了压小的预览图）`)
+      } else if (!anchorOriginalBytes.includes(sentBytes)) {
+        problems.push(`${label} 传给供应商的参考图字节数 ${sentBytes} 不等于原图 ${anchorOriginalBytes.join('/')}`)
+      }
+    }
+  }
+
+  const imageBodies = []
+  for (const [idx, e] of imageReqs.entries()) {
     const body = parseBody(e)
     if (!body) problems.push(`第 ${idx + 1} 张图请求体读不出来`)
     else {
       if (body.model !== IMAGE_MODEL.modelKey) problems.push(`第 ${idx + 1} 张图模型是 ${body.model}，应是 ${IMAGE_MODEL.modelKey}`)
       if (body.resolution && String(body.resolution).toLowerCase() !== '1k') problems.push(`第 ${idx + 1} 张图清晰度是 ${body.resolution}，要求 1K 或以下`)
+      await checkAnchorRefs(`第 ${idx + 1} 张图`, anchorReferenceUrlsInBody(body, 'image'))
     }
-    return { model: body?.model ?? null, resolution: body?.resolution ?? null, size: body?.size ?? null }
-  })
+    imageBodies.push({ model: body?.model ?? null, resolution: body?.resolution ?? null, size: body?.size ?? null })
+  }
 
-  const videoBodies = videoReqs.map((e, idx) => {
+  const videoBodies = []
+  for (const [idx, e] of videoReqs.entries()) {
     const body = parseBody(e)
     const hasFirstFrame = Boolean(
       (Array.isArray(body?.image_urls) && body.image_urls.length > 0)
@@ -148,9 +207,14 @@ export function inspectVendorMediaRequests(allowedRequests, { expectedImages, ex
       if (String(body.resolution ?? '').toLowerCase() !== '480p') problems.push(`第 ${idx + 1} 条视频清晰度是 ${body.resolution}，应是 480p`)
       if (minSeconds && Number(body.duration) !== minSeconds) problems.push(`第 ${idx + 1} 条视频时长是 ${body.duration}，应是最短档 ${minSeconds}`)
       if (!hasFirstFrame) problems.push(`第 ${idx + 1} 条视频请求体里没带首帧图（image_urls / image_with_roles 为空）`)
+      await checkAnchorRefs(`第 ${idx + 1} 条视频`, anchorReferenceUrlsInBody(body, 'video'))
     }
-    return { model: body?.model ?? null, resolution: body?.resolution ?? null, duration: body?.duration ?? null, hasFirstFrame }
-  })
+    videoBodies.push({ model: body?.model ?? null, resolution: body?.resolution ?? null, duration: body?.duration ?? null, hasFirstFrame })
+  }
 
-  return { imageCount: imageReqs.length, videoCount: videoReqs.length, imageBodies, videoBodies, problems }
+  if (anchorOriginalBytes.length > 0 && anchorRefChecks.length === 0) {
+    problems.push(`带参考卡场景下，发往供应商的出图/出视频请求体里未携带任何参考图`)
+  }
+
+  return { imageCount: imageReqs.length, videoCount: videoReqs.length, imageBodies, videoBodies, anchorRefChecks, problems }
 }
