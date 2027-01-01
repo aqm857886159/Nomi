@@ -19,7 +19,7 @@ import pLimit from "p-limit";
 import { readJsonFile } from "../jsonFile";
 import { inputPayload, workspaceCreateInitInput } from "./workspaceManifestInit";
 import { migrateLegacyProjectFolderAsync } from "./legacyProjectMigration";
-import { hasEverHadManifest, readLegacyProjectRecordSync, readLegacyProjectSnapshotSync } from "./legacyProjectSnapshot";
+import { hasEverHadManifest, legacyDraftInstance, readLegacyProjectRecordSync, readLegacyProjectSnapshotSync } from "./legacyProjectSnapshot";
 import {
   hasWorkspaceManifest,
   initializeWorkspace,
@@ -47,10 +47,13 @@ import {
 import {
   normalizeWorkspaceProjectRecord,
   workspaceProjectRecordSchema,
+  type RecentWorkspaceEntry,
   type WorkspaceOrigin,
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
-import { workspaceFileStamp, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { workspaceFileStamp, workspaceNomiDir, workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
+import { lstatIfPresent } from "../fileIdentity";
+import { sameRegistration } from "./workspaceRegistryOrigins";
 import {
   drainWorkspaceSyncBaselines, nativeDirectoryInstance, nativeDirectoryInstanceAsync, readWorkspaceSyncBaseline,
   readWorkspaceSyncBaselineAsync, WorkspaceFolderChangedError, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync,
@@ -492,37 +495,61 @@ export async function deleteWorkspaceProject(
 ): Promise<{ id: string; deleted: boolean }> {
   backfillWorkspaceOrigins(deps.settingsRoot, deps.defaultProjectsRoot);
   const entry = findRecentWorkspace(deps.settingsRoot, projectId);
-  const dir = resolveWorkspaceProjectDir(projectId, deps); // 解析必须在解绑引用之前
-  const resolved = dir ? path.resolve(dir) : null;
+  const selected = resolveWorkspaceDirectory(projectId, deps); // 解析必须在解绑引用之前
+  const resolved = selected ? path.resolve(selected.rootPath) : null;
   const nativeRoot = entry?.source === "native" && entry.nativeRootPath ? path.resolve(entry.nativeRootPath) : null;
   const isNative = Boolean(resolved && nativeRoot && resolved !== nativeRoot && resolved.startsWith(`${nativeRoot}${path.sep}`));
-  if (!resolved || !isNative) {
+  if (!selected || !resolved || !isNative) {
     await removeWorkspaceReference(deps.settingsRoot, projectId, undefined, { observed: entry }); // 外部文件夹 / 解析不出：只解绑，不碰用户内容
     return { id: projectId, deleted: false };
   }
-  // Capturing recovery evidence yields to other opens and file replacements. Reuse the manifest
-  // identity already checked by resolveWorkspaceProjectDir before handing a path to the OS.
-  const selected = resolvedProjectDirs.get(resolvedProjectDirKey(projectId, deps))?.manifestStamp;
+  // Capturing recovery evidence yields to other opens and file replacements. Keep the exact
+  // identity that resolved the location, including a still-unmigrated root draft.
   const receipt = entry && entry.rootPath === resolved
     ? await nativeTrashReceipt(deps.settingsRoot, entry, deps.defaultProjectsRoot) : undefined;
-  const live = findRecentWorkspace(deps.settingsRoot, projectId);
-  if (!selected || selected !== manifestStamp(resolved) || !live || live.rootPath !== resolved
-    || live.source !== "native" || live.nativeRootPath !== entry?.nativeRootPath) {
-    throw Object.assign(new Error(`${PROJECT_DELETE_STATE_CHANGED_ERROR_NAME}: project changed before trash; refresh and confirm again`),
-      { name: PROJECT_DELETE_STATE_CHANGED_ERROR_NAME });
-  }
+  assertTrashSelection(selected, entry, projectId, deps);
   // 别的写者此刻正锁着这个项目（另一个 Nomi 窗口 / 另一台电脑经同步盘）：照常报「正被别处占用」，不删。
   // 这一步只拿来探「别处占用」，所以**只把 WorkspaceManifestLockBusyError 往外抛**：取锁 / 放锁碰到别的错（只读卷、没权限写
   // .nomi：EROFS / EACCES / EPERM…）不是占用，往外抛会绕过回收站那一步的分类，界面把真原因说成「可能有别的程序正占用它的
   // 文件夹」（V-library-trash 建议 1，真只读卷实测）。这里吞掉，让 moveToTrash 去试、去报真原因（进不了就抛，登记不摘、文件不动）。
   try {
-    releaseWorkspaceManifestLock(tryAcquireWorkspaceManifestLock(resolved));
+    // A root-only draft has no writer lock until .nomi exists. Do not create it merely to delete.
+    if (!selected.draftInstance || lstatIfPresent(workspaceNomiDir(resolved))) {
+      releaseWorkspaceManifestLock(tryAcquireWorkspaceManifestLock(resolved));
+    }
   } catch (error) {
     if (error instanceof WorkspaceManifestLockBusyError) throw error;
   }
+  assertTrashSelection(selected, entry, projectId, deps);
   await moveToTrash(resolved); // 失败就抛：登记不摘、文件不动
   await removeWorkspaceReference(deps.settingsRoot, projectId, receipt, { observed: entry, movedToTrash: true });
   return { id: projectId, deleted: true };
+}
+
+type WorkspaceDirectorySelection = { rootPath: string; manifestStamp: string | null; draftInstance?: never }
+  | { rootPath: string; manifestStamp?: never; draftInstance: string };
+
+function selectionStillMatches(selected: WorkspaceDirectorySelection, projectId: string, deps: WorkspaceRepositoryDeps): boolean {
+  const { rootPath, draftInstance } = selected;
+  if (!draftInstance) return !!selected.manifestStamp && selected.manifestStamp === manifestStamp(rootPath);
+  try {
+    const root = lstatIfPresent(rootPath);
+    const meta = lstatIfPresent(workspaceNomiDir(rootPath));
+    return Boolean(root?.isDirectory() && (!meta || meta.isDirectory())
+      && readWorkspaceSyncBaseline(deps.settingsRoot, projectId, rootPath, "registered") === null
+      && legacyDraftInstance(rootPath) === draftInstance);
+  } catch {
+    return false;
+  }
+}
+
+function assertTrashSelection(selected: WorkspaceDirectorySelection, observed: RecentWorkspaceEntry | null, projectId: string, deps: WorkspaceRepositoryDeps) {
+  const live = findRecentWorkspace(deps.settingsRoot, projectId);
+  if (!live || live.rootPath !== path.resolve(selected.rootPath) || live.source !== "native"
+    || !sameRegistration(live, observed) || !selectionStillMatches(selected, projectId, deps)) {
+    throw Object.assign(new Error(`${PROJECT_DELETE_STATE_CHANGED_ERROR_NAME}: project changed before trash; refresh and confirm again`),
+      { name: PROJECT_DELETE_STATE_CHANGED_ERROR_NAME });
+  }
 }
 
 /**
@@ -574,7 +601,7 @@ export function resolvedWorkspaceProjectName(binding: ProjectBinding, deps: Pick
   return label && sameProjectAgentBinding(label, binding) ? label.name.trim() || null : null;
 }
 
-export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRepositoryDeps): string | null {
+function resolveWorkspaceDirectory(projectId: string, deps: WorkspaceRepositoryDeps): WorkspaceDirectorySelection | null {
   const key = resolvedProjectDirKey(projectId, deps);
   const entry = findRecentEntry(projectId, deps);
   if (!entry || entry.missing) {
@@ -583,19 +610,24 @@ export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRep
   }
   const stamp = manifestStamp(entry.rootPath);
   const known = resolvedProjectDirs.get(key);
-  if (known && stamp && known.manifestStamp === stamp) return entry.rootPath;
+  if (known && stamp && known.manifestStamp === stamp) return { rootPath: entry.rootPath, manifestStamp: stamp };
   projectDirManifestReads += 1;
   // 查位置不升级旧稿。真正打开时才迁移；查到的旧稿只能是登记里没有新版凭据的那份。
   if (!hasEverHadManifest(entry.rootPath)) {
-    return readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered") === null
-      && readLegacyProjectSnapshotSync(entry.rootPath, projectId) ? entry.rootPath : null;
+    if (readWorkspaceSyncBaseline(deps.settingsRoot, projectId, entry.rootPath, "registered") !== null) return null;
+    const draft = readLegacyProjectSnapshotSync(entry.rootPath, projectId);
+    return draft ? { rootPath: entry.rootPath, draftInstance: draft.nativeDirectoryInstance } : null;
   }
   const manifest = readManifestByPath(entry.rootPath);
   if (!manifest || manifest.id !== projectId) {
     resolvedProjectDirs.delete(key);
     return null;
   }
-  // 旧格式迁移会新写项目文件：迁移前没有凭据，这一次不记，下一次按迁移后的文件认一次再记。
+  // 只记住读前读后的同一份清单凭据。
   rememberResolvedProjectDir(key, entry.rootPath, stamp, manifest);
-  return entry.rootPath;
+  return { rootPath: entry.rootPath, manifestStamp: resolvedProjectDirs.get(key)?.manifestStamp ?? null };
+}
+
+export function resolveWorkspaceProjectDir(projectId: string, deps: WorkspaceRepositoryDeps): string | null {
+  return resolveWorkspaceDirectory(projectId, deps)?.rootPath ?? null;
 }
