@@ -270,14 +270,14 @@ describe('拷贝流上报的字节就是渐显的进度', () => {
     expect(head.equals(Buffer.alloc(8, 0x5a))).toBe(true)
   })
 
-  it('访达锁定的原件（chflags uchg）导入后副本可写可删、原件仍锁着、不留 .nomi-clone- 残留', async () => {
+  it.each(['uchg', 'uappnd'])('访达锁定、只许追加的原件（chflags %s）导入后副本可写可删、原件仍锁着、不留 .nomi-clone- 残留', async (flag) => {
     if (process.platform !== 'darwin') return
     const dir = workdir()
     const source = path.join(dir, 'locked-source.bin')
     const target = path.join(dir, 'imported.bin')
     const payload = Buffer.from('locked-by-finder-payload')
     fs.writeFileSync(source, payload)
-    execFileSync('/usr/bin/chflags', ['-h', '--', 'uchg', source])
+    execFileSync('/usr/bin/chflags', ['-h', '--', flag, source])
     try {
       const expected = fs.lstatSync(source, { bigint: true })
       await copyFileWithProgress(source, target, () => {}, undefined, undefined, expected)
@@ -288,17 +288,33 @@ describe('拷贝流上报的字节就是渐显的进度', () => {
       expect(fs.existsSync(target)).toBe(false)
       // 原件仍锁着且字节未变
       const flags = execFileSync('/usr/bin/stat', ['-f', '%Sf', source], { encoding: 'utf8' }).trim()
-      expect(flags).toContain('uchg')
+      expect(flags).toContain(flag)
       expect(fs.readFileSync(source).equals(payload)).toBe(true)
       // 目录里不留任何 .nomi-clone- 残留
       expect(fs.readdirSync(dir).filter((name) => name.startsWith('.nomi-clone-'))).toEqual([])
     } finally {
-      execFileSync('/usr/bin/chflags', ['-h', '--', 'nouchg', source])
+      execFileSync('/usr/bin/chflags', ['-h', '--', `no${flag}`, source])
       for (const name of fs.readdirSync(dir)) {
         if (name.startsWith('.nomi-clone-')) {
-          try { execFileSync('/usr/bin/chflags', ['-h', '--', 'nouchg', path.join(dir, name)]) } catch (error) { void error }
+          try { execFileSync('/usr/bin/chflags', ['-h', '--', `no${flag}`, path.join(dir, name)]) } catch (error) { void error }
         }
       }
+    }
+  })
+
+  it('克隆那一刻原件被换成软链：不改软链指着的文件，也不落目标', async () => {
+    if (process.platform !== 'darwin') return
+    const dir = workdir()
+    const [source, target, other] = ['source.bin', 'imported.bin', 'other.bin'].map((name) => path.join(dir, name))
+    fs.writeFileSync(source, 'picked')
+    fs.writeFileSync(other, 'not-picked', { mode: 0o644 })
+    const clone = mockDarwinCp(() => { fs.unlinkSync(source); fs.symlinkSync(other, source); return null })
+    try {
+      await expect(copyFileWithProgress(source, target, () => {})).rejects.toThrow('source file is unavailable')
+      expect(fs.statSync(other).mode & 0o777).toBe(0o644)
+      expect(fs.readdirSync(dir).sort()).toEqual(['other.bin', 'source.bin'])
+    } finally {
+      clone.mockRestore()
     }
   })
 

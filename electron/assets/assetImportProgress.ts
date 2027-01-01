@@ -52,14 +52,14 @@ async function isApfsVolume(dir: string, dev: bigint, signal?: AbortSignal): Pro
 }
 
 async function clearDarwinImmutableFlags(filePath: string, signal?: AbortSignal): Promise<void> {
-  await runExecFile("/usr/bin/chflags", ["-h", "--", "nouchg,noschg", filePath], signal);
+  await runExecFile("/usr/bin/chflags", ["-h", "--", "nouchg,noschg,nouappnd,nosappnd", filePath], signal);
 }
 
 /**
  * macOS 上 Node/Electron 自带的 libuv 对 COPYFILE_FICLONE_FORCE 直接报 ENOSYS，
  * 对 COPYFILE_FICLONE 也会退回整份字节复制（200 MB 实测多占 200 MB 磁盘）。
  * 同卷 APFS 改走系统自带 /bin/cp -cP（底层调 clonefile(2)，不引入原生模块）：
- * 先克隆到同目录临时名，去掉访达锁定标志（nouchg,noschg）再 chmod 和原子 link 到目标，
+ * 先克隆到同目录临时名，去掉访达锁定和「只许追加」标志再 chmod 和原子 link 到目标，
  * 保住原件锁不动、EEXIST、可取消、无半份/临时残留、跨盘/非 APFS 退回带进度的流式复制。
  */
 async function cloneAssetOnDarwin(
@@ -82,6 +82,8 @@ async function cloneAssetOnDarwin(
     await clearDarwinImmutableFlags(tempTarget, signal);
     signal?.throwIfAborted();
     if (expected) await assetSourceStat(sourcePath, signal, sourceStat);
+    // 克隆那一刻原件被换成了软链：-P 拷到的是链子本身，改权限会改到它指着的那个文件。
+    if (!(await fs.promises.lstat(tempTarget)).isFile()) throw new Error("source file is unavailable");
     await fs.promises.chmod(tempTarget, 0o600);
     signal?.throwIfAborted();
     await fs.promises.link(tempTarget, target);
